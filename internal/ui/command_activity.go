@@ -7,8 +7,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -454,7 +452,7 @@ func ensureCommandActivityLocked(s *chatState, m Message) *commandActivityState 
 	return st
 }
 
-func requestCommandActivity(c *ui.Context, s *chatState, threadID string, now time.Time) {
+func requestCommandActivity(s *chatState, threadID string, now time.Time) {
 	if s == nil || threadID == "" {
 		return
 	}

@@ -63,8 +63,8 @@ func TestUIReview9QueuedEditRespectsDisabled(t *testing.T) {
 	s.queue["t1"] = []QueuedFollowUp{{ID: "q1", Text: "修改后排队消息"}}
 	s.beginEditQueued("q1")
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposer(c, s)
+	tt := ui.NewTester(func() {
+		renderComposer(s)
 	}, 900, 500)
 	waitFor(t, tt, func() bool {
 		s.mu.Lock()
@@ -175,8 +175,8 @@ func TestUIReview9PlanPillCached(t *testing.T) {
 	}}
 	s.messagesRev = 1
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposer(c, s)
+	tt := ui.NewTester(func() {
+		renderComposer(s)
 	}, 900, 500)
 	tt.Frame()
 

@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/agentconf"
 	"mcode/internal/locale"
@@ -118,7 +119,7 @@ func runSkillOperationFor(st *SettingsState, projectDir string, operation func()
 	}()
 }
 
-func renderSkillDeleteDialog(c *ui.Context, st *SettingsState) {
+func renderSkillDeleteDialog(st *SettingsState) {
 	st.mu.Lock()
 	page := st.skillsPage
 	var skill *agentconf.Skill
@@ -148,7 +149,7 @@ func renderSkillDeleteDialog(c *ui.Context, st *SettingsState) {
 	if brokenLinks > 0 {
 		body += locale.T("setExtSkillsDeleteBrokenLinks", "count", brokenLinks)
 	}
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key: "skill-delete", Open: true, Tone: ConfirmDanger,
 		Title: locale.T("setExtSkillsDeleteTitle"), Body: body,
 		ConfirmLabel: locale.T("setExtMoveToTrash"), ConfirmA11y: locale.T("setExtSkillsDeleteConfirmA11y"),
@@ -424,7 +425,8 @@ type projectSkillsSnapshotItem struct {
 	errMsg  string
 }
 
-func renderSkillsContent(c *ui.Context, st *SettingsState) {
+func renderSkillsContent(st *SettingsState) {
+	c := ui.Current()
 	snap := snapshotSkillsState(st)
 	page := snap.page
 
@@ -464,17 +466,15 @@ func renderSkillsContent(c *ui.Context, st *SettingsState) {
 	searchText := getSkillsSearchText(st)
 	searchQuery := strings.TrimSpace(*searchText)
 
-	ui.Column(c.Key("skills-content")).FillWidth().Gap(settingsSectionGap).Children(func() {
+	ui.Column().Key("skills-content").Style(ui.Style{Width: style.Fill, Gap: settingsSectionGap}).Children(func() {
 		// 工具栏：搜索框（占满剩余宽度）、范围 Select、「导入」。
-		ui.Row(c.Key("skills-search-row")).
-			FillWidth().
-			AlignItems(ui.Center).
-			Gap(Space2).
+		ui.Row().Key("skills-search-row").
+			Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
 			Children(func() {
-				renderSkillsSearchBox(c, st, searchText)
-				renderExtensionsScopeSelect(c, st, "sel-skills-scope", currentFilter, scopeLabels, labelToFilter, filterToLabel)
+				renderSkillsSearchBox(st, searchText)
+				renderExtensionsScopeSelect(st, "sel-skills-scope", currentFilter, scopeLabels, labelToFilter, filterToLabel)
 				importLabel := locale.T("setExtImport")
-				Button(c, ButtonOpts{
+				Button(ButtonOpts{
 					Key:      "btn-skills-import",
 					Text:     importLabel,
 					Label:    importLabel,
@@ -488,46 +488,48 @@ func renderSkillsContent(c *ui.Context, st *SettingsState) {
 			})
 
 		if snap.loading || snap.operating || (anyProjLoading && currentFilter != extensionsScopeAll) {
-			LoadingIndicator(c, "skills-loading", "", IconSM)
+			LoadingIndicator("skills-loading", "", IconSM)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if snap.errMsg != "" {
-			ui.Text(c, snap.errMsg).
-				FontSize(uiFont(TypeBody)).
-				TextColor(ThemeDanger(c))
+			ui.Text(snap.errMsg).
+				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if snap.writeErr != "" {
-			ui.Text(c, snap.writeErr).
-				FontSize(uiFont(TypeBody)).
-				TextColor(ThemeDanger(c))
+			ui.Text(snap.writeErr).
+				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
 		}
 
 		isFiltered := searchQuery != ""
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if showGlobal {
 			filteredGlobal := filterSkillEntries(globalEntries, searchQuery)
 			globalTitle := locale.T("setExtSkillsGlobalCount", "count", len(filteredGlobal))
-			ui.Column(c.Key("sec-skills-global")).FillWidth().Gap(settingsSectionTitleGap).Children(func() {
-				renderSettingsSectionHeading(c, "sec-skills-global-title", globalTitle)
-				SectionCard(c, "skills.list-card", "", func() {
+			ui.Column().Key("sec-skills-global").Style(ui.Style{Width: style.Fill, Gap: settingsSectionTitleGap}).Children(func() {
+				renderSettingsSectionHeading("sec-skills-global-title", globalTitle)
+				SectionCard("skills.list-card", "", func() {
 					if len(filteredGlobal) == 0 && !snap.loading {
 						emptyTitle := locale.T("setExtSkillsEmpty")
 						if isFiltered {
 							emptyTitle = locale.T("setExtSkillsGlobalNoMatch")
 						}
-						EmptyState(c, EmptyStateProps{
+						EmptyState(EmptyStateProps{
 							Key:     "skills-empty",
 							Icon:    IconSparkles(),
 							Title:   emptyTitle,
 							Compact: true,
-						}).FillWidth().Padding(Space5, settingsRowPadX)
+						}).Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space5, settingsRowPadX)})
 						return
 					}
 					if len(filteredGlobal) > 0 {
-						renderSkillList(c, st, page, "global", "", locale.T("setExtScopeGlobal"), filteredGlobal)
+						renderSkillList(st, page, "global", "", locale.T("setExtScopeGlobal"), filteredGlobal)
 					}
 				}).Label(locale.T("setCoreSectionCard", "key", "skills.list"))
 			})
 		}
 
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, ps := range projSnaps {
 			psVal := ps
 			filteredProj := filterSkillEntries(psVal.entries, searchQuery)
@@ -543,10 +545,10 @@ func renderSkillsContent(c *ui.Context, st *SettingsState) {
 			title := locale.T("setExtScopeProjectCount", "name", psVal.proj.Name, "count", len(filteredProj))
 			highlightActive := jumpProjectID != "" && jumpProjectID == psVal.proj.ID
 
-			ui.Column(c.Key("sec-skills-" + groupKey)).FillWidth().Gap(settingsSectionTitleGap).Children(func() {
-				renderSettingsSectionHeading(c, "sec-skills-"+groupKey+"-title", title)
+			ui.Column().Key("sec-skills-" + groupKey).Style(ui.Style{Width: style.Fill, Gap: settingsSectionTitleGap}).Children(func() {
+				renderSettingsSectionHeading("sec-skills-"+groupKey+"-title", title)
 				renderHighlightableSectionCard(
-					c,
+
 					"sec-skills-"+groupKey+"-card",
 					"sec-skills-"+groupKey,
 					highlightActive,
@@ -554,14 +556,14 @@ func renderSkillsContent(c *ui.Context, st *SettingsState) {
 					func() { clearExtensionsJumpHighlight(st, psVal.proj.ID, jumpSeq) },
 					func() {
 						if psVal.loading && !psVal.loaded {
-							LoadingIndicator(c, "skills-loading-"+groupKey, "", IconSM).Margin(settingsRowPadY, settingsRowPadX)
+							LoadingIndicator("skills-loading-"+groupKey, "", IconSM).Style(ui.Style{Margin: style.Pad(settingsRowPadY, settingsRowPadX)})
 							return
 						}
 						if psVal.errMsg != "" {
-							ui.Text(c, psVal.errMsg).
-								FontSize(uiFont(TypeBody)).
-								TextColor(ThemeDanger(c)).
-								Margin(settingsRowPadY, settingsRowPadX)
+							ui.Text(psVal.errMsg).
+								Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Margin: style.Pad(
+
+									settingsRowPadY, settingsRowPadX)})
 							return
 						}
 						if len(filteredProj) == 0 {
@@ -569,13 +571,13 @@ func renderSkillsContent(c *ui.Context, st *SettingsState) {
 							if len(psVal.entries) > 0 && isFiltered {
 								emptyTitle = locale.T("setExtSkillsNoMatch")
 							}
-							ui.Row(c.Key("skills-empty-"+groupKey)).
-								FillWidth().
-								MinHeight(settingsRowMinHeight).
-								Padding(settingsRowPadY, settingsRowPadX).
-								AlignItems(ui.Center).
+							ui.Row().Key("skills-empty-" + groupKey).
+								Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
+									settingsRowMinHeight), Padding: style.Pad(
+
+									settingsRowPadY, settingsRowPadX), Align: style.Center}).
 								Children(func() {
-									EmptyState(c, EmptyStateProps{
+									EmptyState(EmptyStateProps{
 										Key:     "skills-empty-state-" + groupKey,
 										Title:   emptyTitle,
 										Compact: true,
@@ -583,18 +585,19 @@ func renderSkillsContent(c *ui.Context, st *SettingsState) {
 								})
 							return
 						}
-						renderSkillList(c, st, page, groupKey, psVal.proj.Path, locale.T("setExtScopeProject", "name", psVal.proj.Name), filteredProj)
+						renderSkillList(st, page, groupKey, psVal.proj.Path, locale.T("setExtScopeProject", "name", psVal.proj.Name), filteredProj)
 					},
 				)
 			})
 		}
 		if currentFilter == extensionsScopeAll && anyProjLoading {
-			LoadingIndicator(c, "skills-projects-loading", locale.T("setExtScanningProjects"), IconSM, ThemeSecondaryText(c)).Padding(settingsRowPadY, settingsRowPadX)
+			LoadingIndicator("skills-projects-loading", locale.T("setExtScanningProjects"), IconSM, ThemeSecondaryText()).Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)})
 		}
 	})
 }
 
-func renderProjectSkillsBody(c *ui.Context, st *SettingsState) {
+func renderProjectSkillsBody(st *SettingsState) {
+	c := ui.Current()
 	snap := snapshotSkillsState(st)
 	defer renderSkillDeleteDialog(c, st)
 
@@ -603,38 +606,41 @@ func renderProjectSkillsBody(c *ui.Context, st *SettingsState) {
 	staleProject := currentDir != "" && !projLoaded && snap.scannedDir != currentDir
 
 	if snap.loading || snap.operating || projLoading || staleProject {
-		LoadingIndicator(c, "project-skills-loading", "", IconSM).Margin(Space3, settingsRowPadX, Space1, settingsRowPadX)
+		LoadingIndicator("project-skills-loading", "", IconSM).Style(ui.Style{Margin: style.Pad(Space3, settingsRowPadX, Space1, settingsRowPadX)})
 	}
 	errMsg := snap.errMsg
 	if errMsg == "" {
 		errMsg = projErr
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if errMsg != "" {
-		ui.Text(c, errMsg).
-			FontSize(uiFont(TypeBody)).
-			TextColor(ThemeDanger(c)).
-			Margin(Space3, settingsRowPadX, Space1, settingsRowPadX)
+		ui.Text(errMsg).
+			Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Margin: style.Pad(
+
+				Space3, settingsRowPadX, Space1, settingsRowPadX)})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if snap.writeErr != "" {
-		ui.Text(c, snap.writeErr).
-			FontSize(uiFont(TypeBody)).
-			TextColor(ThemeDanger(c)).
-			Margin(Space3, settingsRowPadX, Space1, settingsRowPadX)
+		ui.Text(snap.writeErr).
+			Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Margin: style.Pad(
+
+				Space3, settingsRowPadX, Space1, settingsRowPadX)})
 	}
 	if staleProject {
 		return
 	}
 
 	projectEntries := mergeSkills(projSkills)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(projectEntries) == 0 {
 		if !snap.loading && !projLoading {
-			ui.Row(c.Key("project-skills-empty")).
-				FillWidth().
-				MinHeight(settingsRowMinHeight).
-				Padding(settingsRowPadY, settingsRowPadX).
-				AlignItems(ui.Center).
+			ui.Row().Key("project-skills-empty").
+				Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
+					settingsRowMinHeight), Padding: style.Pad(
+
+					settingsRowPadY, settingsRowPadX), Align: style.Center}).
 				Children(func() {
-					EmptyState(c, EmptyStateProps{
+					EmptyState(EmptyStateProps{
 						Key:     "project-skills-empty-state",
 						Title:   locale.T("setExtSkillsThisProjectEmpty"),
 						Compact: true,
@@ -644,13 +650,13 @@ func renderProjectSkillsBody(c *ui.Context, st *SettingsState) {
 		return
 	}
 
-	renderSkillList(c, st, snap.page, "project-page", currentDir, "", projectEntries)
+	renderSkillList(st, snap.page, "project-page", currentDir, "", projectEntries)
 }
 
 // renderSkillGroupTitle 渲染卡片内的来源标题。
-func renderSkillGroupTitle(c *ui.Context, title string) {
-	SectionHeading(c, nil, title).
-		Margin(Space3, Space0, Space0, settingsRowPadX)
+func renderSkillGroupTitle(title string) {
+	SectionHeading(nil, title).
+		Style(ui.Style{Margin: style.Pad(Space3, Space0, Space0, settingsRowPadX)})
 }
 
 // setSkillsEnabled 批量设置一组技能的启用状态：沿用默认写选项，供测试和单项目入口调用。
@@ -806,7 +812,7 @@ func countSkillBrokenSymlinks(target agentconf.Skill, members []agentconf.Skill)
 }
 
 // renderSkillAgentMenu 渲染技能行右侧「Agent (启用数/总数)」幽灵按钮及浮层，列出每个 Agent 的启停状态并支持单独切换。
-func renderSkillAgentMenu(c *ui.Context, st *SettingsState, page *skillsPageState, skillKey, projectDir string, entryVal skillEntry) {
+func renderSkillAgentMenu(st *SettingsState, page *skillsPageState, skillKey, projectDir string, entryVal skillEntry) {
 	total := len(entryVal.Members)
 	if total == 0 {
 		return
@@ -818,32 +824,34 @@ func renderSkillAgentMenu(c *ui.Context, st *SettingsState, page *skillsPageStat
 		}
 	}
 	btnText := locale.T("setExtSkillsAgentCount", "enabled", enabledCount, "total", total)
-	btn := ui.ButtonBase(c.Key(skillKey+"-btn-agent")).
-		Height(ControlSM).
-		Padding(Space0, Space2).
-		Radius(RadiusSM).
-		Gap(Space1).
-		AlignItems(ui.Center).
-		Label(locale.T("setExtSkillsAgentMenuA11y", "name", entryVal.Name)).
-		Tooltip(locale.T("setExtSkillsAgentMenuTip")).
-		Cursor(ui.CursorPointer)
+	btn := ui.ButtonBase().Key(skillKey + "-btn-agent").
+		Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(
+			Space0, Space2), Radius: RadiusSM, Gap: Space1, Align: style.Center, Cursor: style.CursorPointer}).Label(locale.T("setExtSkillsAgentMenuA11y", "name", entryVal.Name)).
+		Tooltip(locale.T("setExtSkillsAgentMenuTip"))
+
 	hoverTarget, pressTarget := float32(0), float32(0)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if btn.Hovered() {
 		hoverTarget = 1
 	}
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
 	if btn.Pressed() {
 		pressTarget = 1
 	}
-	hover := btn.AnimateTo("agent-btn-hover", hoverTarget, ui.Animation{Duration: animateDuration(c, DurSnap), Ease: EaseSnap})
-	press := btn.AnimateTo("agent-btn-press", pressTarget, ui.Animation{Duration: animateDuration(c, DurFast), Ease: EaseSnap})
-	bg := buttonBackground(ButtonGhost, page.agentMenuOpen && page.agentMenuKey == skillKey, windowActiveFor(c), hover, press, buttonColors{
-		accent: ThemeAccent(c), accentHover: ThemeAccentHover(c), accentPressed: ThemeAccentPressed(c),
-		tertiary: ThemeTertiaryText(c), overlaySelected: ThemeOverlaySelected(c),
-		overlayHover: ThemeOverlayHover(c), overlayPressed: ThemeOverlayPressed(c), danger: ThemeDanger(c),
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
+	hover := btn.AnimateTo("agent-btn-hover", hoverTarget, ui.Animation{Duration: animateDuration(DurSnap), Ease: EaseSnap})
+	press := btn.AnimateTo("agent-btn-press", pressTarget, ui.Animation{Duration: animateDuration(DurFast), Ease: EaseSnap})
+	bg := buttonBackground(ButtonGhost, page.agentMenuOpen && page.agentMenuKey == skillKey, windowActiveFor(), hover, press, buttonColors{
+		accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
+		tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
+		overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 	})
+	// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	btn.Background(bg)
-	focusRing(c, btn)
-	scale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+	focusRing(btn)
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
+	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 	btn.Scale(scale, scale)
 	btn.OnClick(func() {
 		page.rowMenuOpen = false
@@ -857,29 +865,26 @@ func renderSkillAgentMenu(c *ui.Context, st *SettingsState, page *skillsPageStat
 		st.invalidate()
 	})
 	btn.Children(func() {
-		ui.Text(c, btnText).
-			FontSize(uiFont(TypeFootnote)).
-			FontWeight(500).
-			TextColor(ThemeSecondaryText(c)).
-			SingleLine()
-		ui.Icon(c, IconChevronDown()).
-			Size(skillAgentChevronSize, skillAgentChevronSize).
-			TextColor(ThemeSecondaryText(c)).
-			Shrink(0)
+		ui.Text(btnText).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSecondaryText(), MaxLines: 1})
+		ui.Icon(IconChevronDown()).
+			Style(ui.Style{Width: style.Px(skillAgentChevronSize), Height: style.Px(skillAgentChevronSize), TextColor: ThemeSecondaryText(), NoShrink: true})
 	})
 	if page.agentMenuKey != skillKey {
 		return
 	}
-	appPopover(c.Key(skillKey+"-agent-popover"), btn, &page.agentMenuOpen, func() {
+	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+	appPopover(btn, &page.agentMenuOpen, func() {
 		st.invalidate()
 	}, func() {
-		popoverCard(c, ui.Column(c.Key(skillKey+"-agent-menu"))).
-			MinWidth(skillAgentMenuMinWidth).
-			MaxWidth(skillAgentMenuMaxWidth).
-			Padding(Space1).
-			Gap(Space0).
+		popoverCard(ui.Column().Key(skillKey + "-agent-menu")).
+			Style(ui.Style{MinWidth: style.Px(skillAgentMenuMinWidth), MaxWidth: style.Px(
+				skillAgentMenuMaxWidth), Padding: style.Pad(
+
+				Space1), Gap: Space0}).
 			FocusGroup(ui.Vertical).
 			Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for j, m := range entryVal.Members {
 					mVal := m
 					agentText := skillMemberAgentLabel(mVal)
@@ -895,33 +900,28 @@ func renderSkillAgentMenu(c *ui.Context, st *SettingsState, page *skillsPageStat
 					}
 					a11yLabel := locale.T("setExtSkillsAgentItemA11y", "agent", agentText, "state", stateText, "name", entryVal.Name)
 					optKey := fmt.Sprintf("%s-agent-%d-%s-%s-%s", skillKey, j, mVal.Agent, mVal.Scope, mVal.Plugin)
-					optBtn := ui.ButtonBase(c.Key(optKey)).
+					// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+					optBtn := ui.ButtonBase().Key(optKey).
 						Label(a11yLabel).
-						Padding(Space2, Space3).
-						Radius(RadiusSM).
-						FillWidth().
-						Justify(ui.SpaceBetween).
-						AlignItems(ui.Center).
-						Gap(Space3).
-						Cursor(ui.CursorPointer).
-						Transition(motionFeedback(c))
+						Style(ui.Style{Padding: style.Pad(Space2, Space3), Radius: RadiusSM, Width: style.Fill, Justify: style.SpaceBetween, Align: style.Center, Gap: Space3, Cursor: style.CursorPointer}).
+						Transition(motionFeedback())
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 					if optBtn.Hovered() {
-						optBtn.Background(ThemeHover(c))
+						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						optBtn.Background(ThemeHover())
 					}
-					focusRing(c, optBtn)
+					focusRing(optBtn)
 					optBtn.OnClick(func() {
 						applySkillEnabledIn(st, projectDir, mVal, !enabled)
 					})
 					optBtn.Children(func() {
-						ui.Text(c, agentText).
-							FontSize(uiFont(TypeBody)).
-							TextColor(ThemePrimaryText(c)).
-							Grow(1).
-							Shrink(1).
-							MinWidth(0).
-							SingleLine().
-							Ellipsis("…")
-						Badge(c, optKey+"-state", stateText, tone)
+						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						ui.Text(agentText).
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(
+
+								0), MaxLines: 1, Ellipsis: "…"}).Shrink(1)
+
+						Badge(optKey+"-state", stateText, tone)
 					})
 				}
 			})
@@ -955,11 +955,12 @@ func skillRowSubText(scopeLabel, projectDir, home string, members []agentconf.Sk
 }
 
 // renderSkillList 渲染一组归并后的技能行（行间细分隔线）；项目与全局组共用。
-func renderSkillList(c *ui.Context, st *SettingsState, page *skillsPageState, groupKey, projectDir, scopeLabel string, entries []skillEntry) {
+func renderSkillList(st *SettingsState, page *skillsPageState, groupKey, projectDir, scopeLabel string, entries []skillEntry) {
 	opts := st.agentConfWriteOptionsFor(projectDir)
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for i, entry := range entries {
 		if i > 0 {
-			renderSettingsDivider(c, fmt.Sprintf("div-skill-%s-%d", groupKey, i))
+			renderSettingsDivider(fmt.Sprintf("div-skill-%s-%d", groupKey, i))
 		}
 		entryVal := entry
 		digest := ""
@@ -969,49 +970,42 @@ func renderSkillList(c *ui.Context, st *SettingsState, page *skillsPageState, gr
 		skillKey := fmt.Sprintf("skill-%s-%s-%s-%d", groupKey, entryVal.Name, digest, i)
 		subText := skillRowSubText(scopeLabel, opts.ProjectDir, opts.Home, entryVal.Members)
 
-		ui.Row(c.Key(skillKey)).
-			FillWidth().
-			MinHeight(settingsRowMinHeight).
-			Padding(settingsRowPadY, settingsRowPadX).
-			AlignItems(ui.Center).
-			Gap(Space3).
+		ui.Row().Key(skillKey).
+			Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
+				settingsRowMinHeight), Padding: style.Pad(
+
+				settingsRowPadY, settingsRowPadX), Align: style.Center, Gap: Space3}).
 			Children(func() {
 				// 左侧展示技能名与精简状态摘要，窄窗下自动截断。
-				ui.Column(c.Key(skillKey + "-main")).
-					Grow(1).
-					Shrink(1).
-					MinWidth(0).
-					Gap(Space0).
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				ui.Column().Key(skillKey + "-main").
+					Style(ui.Style{Grow: 1, MinWidth: style.Px(
+
+						0), Gap: Space0}).Shrink(1).
 					Children(func() {
-						ui.Text(c, entryVal.Name).
-							FontSize(uiFont(TypeProse)).
-							FontWeight(500).
-							TextColor(ThemePrimaryText(c)).
-							Shrink(1).
-							MinWidth(0).
-							SingleLine().
-							Ellipsis("…").
+						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						ui.Text(entryVal.Name).
+							Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 500, TextColor: ThemePrimaryText(), MinWidth: style.Px(
+
+								0), MaxLines: 1, Ellipsis: "…"}).Shrink(1).
 							Tooltip(entryVal.Name)
 						if subText != "" {
-							ui.Text(c, subText).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(ThemeSecondaryText(c)).
-								Shrink(1).
-								MinWidth(0).
-								SingleLine().
-								Ellipsis("…")
+							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							ui.Text(subText).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MinWidth: style.Px(
+
+									0), MaxLines: 1, Ellipsis: "…"}).Shrink(1)
+
 						}
 					})
 
-				settingRowRight(c, skillKey+"-actions", func() {
-					ui.Row(c.Key(skillKey + "-controls")).
-						Shrink(0).
-						AlignItems(ui.Center).
-						Gap(Space2).
+				settingRowRight(skillKey+"-actions", func() {
+					ui.Row().Key(skillKey + "-controls").
+						Style(ui.Style{NoShrink: true, Align: style.Center, Gap: Space2}).
 						Children(func() {
-							renderSkillAgentMenu(c, st, page, skillKey, projectDir, entryVal)
-							renderSkillRowMenu(c, st, page, skillKey, projectDir, entryVal)
-							renderSkillToggleIn(c, st, skillKey, projectDir, entryVal.Name, entryVal.Members)
+							renderSkillAgentMenu(st, page, skillKey, projectDir, entryVal)
+							renderSkillRowMenu(st, page, skillKey, projectDir, entryVal)
+							renderSkillToggleIn(st, skillKey, projectDir, entryVal.Name, entryVal.Members)
 						})
 				})
 			})
@@ -1019,8 +1013,8 @@ func renderSkillList(c *ui.Context, st *SettingsState, page *skillsPageState, gr
 }
 
 // renderSkillRowMenu 渲染技能行右侧 ··· 按钮及其浮层菜单（逐成员列出 Agent 来源、路径、真实目录、在访达中显示、移到废纸篓）。
-func renderSkillRowMenu(c *ui.Context, st *SettingsState, page *skillsPageState, skillKey, projectDir string, entryVal skillEntry) {
-	moreBtn := IconButton(c, IconButtonProps{
+func renderSkillRowMenu(st *SettingsState, page *skillsPageState, skillKey, projectDir string, entryVal skillEntry) {
+	moreBtn := IconButton(IconButtonProps{
 		Key:     skillKey + "-btn-more",
 		Icon:    IconMoreHorizontal(),
 		Label:   locale.T("setExtMoreActionsItem", "name", entryVal.Name),
@@ -1053,15 +1047,15 @@ func renderSkillRowMenu(c *ui.Context, st *SettingsState, page *skillsPageState,
 	if page.rowMenuKey != skillKey {
 		return
 	}
-	appPopover(c.Key(skillKey+"-popover"), moreBtn, &page.rowMenuOpen, func() {
+	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+	appPopover(moreBtn, &page.rowMenuOpen, func() {
 		page.rowMenuLinks = nil
 		st.invalidate()
 	}, func() {
-		popoverCard(c, ui.Column(c.Key(skillKey+"-menu"))).
-			MinWidth(240).
-			MaxWidth(360).
-			Padding(Space1).
-			Gap(Space0).
+		popoverCard(ui.Column().Key(skillKey + "-menu")).
+			Style(ui.Style{MinWidth: 240, MaxWidth: 360, Padding: style.Pad(
+
+				Space1), Gap: Space0}).
 			FocusGroup(ui.Vertical).
 			Children(func() {
 				hasMeta := false
@@ -1071,11 +1065,11 @@ func renderSkillRowMenu(c *ui.Context, st *SettingsState, page *skillsPageState,
 						break
 					}
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if hasMeta {
-					ui.Column(c.Key(skillKey+"-menu-meta")).
-						FillWidth().
-						Padding(Space1, Space3).
-						Gap(Space2).
+					ui.Column().Key(skillKey + "-menu-meta").
+						Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+							Space1, Space3), Gap: Space2}).
 						Children(func() {
 							for j, m := range entryVal.Members {
 								agentText := skillMemberAgentLabel(m)
@@ -1083,45 +1077,38 @@ func renderSkillRowMenu(c *ui.Context, st *SettingsState, page *skillsPageState,
 								if agentText == "" && m.Path == "" && !hasLink {
 									continue
 								}
-								ui.Column(c.Key(fmt.Sprintf("%s-menu-meta-%d", skillKey, j))).
-									FillWidth().
-									Gap(Space0).
+								ui.Column().Key(fmt.Sprintf("%s-menu-meta-%d", skillKey, j)).
+									Style(ui.Style{Width: style.Fill, Gap: Space0}).
 									Children(func() {
 										if agentText != "" || m.Plugin != "" {
-											ui.Row(c.Key(fmt.Sprintf("%s-menu-agent-%d", skillKey, j))).
-												AlignItems(ui.Center).
-												Gap(Space1).
+											ui.Row().Key(fmt.Sprintf("%s-menu-agent-%d", skillKey, j)).
+												Style(ui.Style{Align: style.Center, Gap: Space1}).
 												Children(func() {
 													if agentText != "" {
-														settingBadge(c, fmt.Sprintf("%s-menu-badge-%d", skillKey, j), agentText)
+														settingBadge(fmt.Sprintf("%s-menu-badge-%d", skillKey, j), agentText)
 													}
 													if m.Plugin != "" {
-														ui.Text(c, m.Plugin).
-															FontSize(uiFont(TypeCaption)).
-															TextColor(ThemeSecondaryText(c))
+														ui.Text(m.Plugin).
+															Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 													}
 												})
 										}
 										if m.Path != "" {
-											ui.Text(c, m.Path).
-												FontSize(uiFont(TypeCaption)).
-												TextColor(ThemeTertiaryText(c)).
-												FillWidth()
+											ui.Text(m.Path).
+												Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), Width: style.Fill})
 										}
 										if hasLink {
-											ui.Text(c, locale.T("setExtSkillsRealDir", "dir", page.rowMenuLinks[j].realDir)).
-												FontSize(uiFont(TypeCaption)).
-												TextColor(ThemeTertiaryText(c)).
-												FillWidth()
+											ui.Text(locale.T("setExtSkillsRealDir", "dir", page.rowMenuLinks[j].realDir)).
+												Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), Width: style.Fill})
 										}
 									})
 							}
 						})
-					ui.Box(c.Key(skillKey+"-menu-div")).
-						FillWidth().
-						Height(Hairline).
-						Background(ThemeHairline(c)).
-						Margin(Space1, Space0)
+					ui.Box().Key(skillKey + "-menu-div").
+						Style(ui.Style{Width: style.Fill, Height: style.Px(
+							Hairline), Background: ThemeHairline(), Margin: style.Pad(
+
+							Space1, Space0)})
 				}
 
 				for j, m := range entryVal.Members {
@@ -1131,7 +1118,7 @@ func renderSkillRowMenu(c *ui.Context, st *SettingsState, page *skillsPageState,
 					if agentText != "" {
 						revealTitle += " · " + agentText
 					}
-					menuRow(c, menuRowProps{
+					menuRow(menuRowProps{
 						Key:   fmt.Sprintf("%s-menu-reveal-%d", skillKey, j),
 						Icon:  IconFolderOpen(),
 						Title: revealTitle,
@@ -1152,7 +1139,7 @@ func renderSkillRowMenu(c *ui.Context, st *SettingsState, page *skillsPageState,
 						if len(entryVal.Members) > 1 && agentText != "" {
 							deleteLabel += " · " + agentText
 						}
-						menuRow(c, menuRowProps{
+						menuRow(menuRowProps{
 							Key:      fmt.Sprintf("%s-menu-delete-%d", skillKey, j),
 							Icon:     IconTrash2(),
 							Title:    deleteTitle,

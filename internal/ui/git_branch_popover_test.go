@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 	"mcode/internal/testenv"
@@ -48,7 +49,7 @@ func TestGitBranchPopoverReopenCached(t *testing.T) {
 	p.loadStarted = time.Now().Add(-time.Second)
 	p.mu.Unlock()
 	open := true
-	tt := ui.NewTester(func(c *ui.Context) { renderGitBranchPopoverContent(c, s, "thread", 300, &open) }, 800, 600)
+	tt := ui.NewTester(func() { renderGitBranchPopoverContent(s, "thread", 300, &open) }, 800, 600)
 	if !tt.HasText("cached-branch") || tt.HasText("正在加载…") {
 		t.Fatal("后台刷新时应显示缓存分支且不显示加载行")
 	}
@@ -437,7 +438,7 @@ func TestGitBranchPopoverPRRow(t *testing.T) {
 		}
 		chatHeaderMu.Unlock()
 		open := true
-		tt := ui.NewTester(func(c *ui.Context) { renderGitBranchPopoverContent(c, s, "thread", 300, &open) }, 800, 600)
+		tt := ui.NewTester(func() { renderGitBranchPopoverContent(s, "thread", 300, &open) }, 800, 600)
 		return s, tt, &open
 	}
 	newEnv := func(t *testing.T, remote string, pr *git.PRSummary) (*chatState, *ui.Tester, *bool) {
@@ -511,9 +512,9 @@ func TestGitBranchPopoverRowHighlightSpansMoreButton(t *testing.T) {
 	s.loadGitState("t1")
 	openBranchPopover(s, "t1")
 	open := true
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Fill().Padding(24).Children(func() {
-			gitPaneBranchPopover(c, s, "t1", 320, &open)
+	tt := ui.NewTesterWith(func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(24)}).Children(func() {
+			gitPaneBranchPopover(s, "t1", 320, &open)
 		})
 	}, 600, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	p := branchPopoverFor(s, "t1")

@@ -85,7 +85,7 @@ func openFileManagerInSplit(s *chatState, threadID, path string) {
 
 // fileManagerEntryMenu 返回文件 / 目录行的菜单：行右键与行尾「更多操作」按钮共用。
 // 若目标条目位于多选选区内且选区达到 2 项或更多，则展示批量菜单；否则按单条菜单展示。
-func fileManagerEntryMenu(c *ui.Context, s *chatState, threadID string, entry FileEntry) func(*ui.Menu) {
+func fileManagerEntryMenu(s *chatState, threadID string, entry FileEntry) func(*ui.Menu) {
 	return func(m *ui.Menu) {
 		st := getFileManagerState(s)
 		isBatch := false
@@ -111,10 +111,10 @@ func fileManagerEntryMenu(c *ui.Context, s *chatState, threadID string, entry Fi
 				s.addInspectorFileRefs(batchPayload.refs())
 			}
 			if m.Item(locale.T("sideFileCopyPath")).Disabled(len(absPaths) == 0).Chosen() {
-				fileManagerCopyPathsToClipboard(c, s, absPaths, false)
+				fileManagerCopyPathsToClipboard(s, absPaths, false)
 			}
 			if m.Item(locale.T("sideFileCopyRelPath")).Disabled(len(allPaths) == 0).Chosen() {
-				fileManagerCopyPathsToClipboard(c, s, allPaths, true)
+				fileManagerCopyPathsToClipboard(s, allPaths, true)
 			}
 			if _, ok := fileOpsClient(s); ok {
 				m.Separator()
@@ -190,10 +190,10 @@ func fileManagerEntryMenu(c *ui.Context, s *chatState, threadID string, entry Fi
 			s.addInspectorFileRefs(payload.refs())
 		}
 		if m.Item(locale.T("sideFileCopyPath")).Disabled(abs == "").Chosen() {
-			fileManagerCopyPathsToClipboard(c, s, []string{abs}, false)
+			fileManagerCopyPathsToClipboard(s, []string{abs}, false)
 		}
 		if m.Item(locale.T("sideFileCopyRelPath")).Chosen() {
-			fileManagerCopyPathsToClipboard(c, s, []string{entry.Path}, true)
+			fileManagerCopyPathsToClipboard(s, []string{entry.Path}, true)
 		}
 
 		// Git
@@ -262,7 +262,7 @@ func fileManagerEntryMenu(c *ui.Context, s *chatState, threadID string, entry Fi
 }
 
 // fileManagerTabMenu 返回预览 tab 的菜单：关闭、固定与复制路径。
-func fileManagerTabMenu(c *ui.Context, s *chatState, snap fileManagerPanelSnapshot, tab fileManagerTabSnapshot) func(*ui.Menu) {
+func fileManagerTabMenu(s *chatState, snap fileManagerPanelSnapshot, tab fileManagerTabSnapshot) func(*ui.Menu) {
 	return func(m *ui.Menu) {
 		// 关闭右侧只在不是最后一个 tab 时可用。
 		lastIndex := -1
@@ -292,10 +292,10 @@ func fileManagerTabMenu(c *ui.Context, s *chatState, snap fileManagerPanelSnapsh
 
 		abs := fileManagerWorkspacePath(s, fileManagerThreadID(s), tab.path)
 		if m.Item(locale.T("sideFileCopyPath")).Disabled(abs == "").Chosen() {
-			fileManagerCopyPathsToClipboard(c, s, []string{abs}, false)
+			fileManagerCopyPathsToClipboard(s, []string{abs}, false)
 		}
 		if m.Item(locale.T("sideFileCopyRelPath")).Chosen() {
-			fileManagerCopyPathsToClipboard(c, s, []string{tab.path}, true)
+			fileManagerCopyPathsToClipboard(s, []string{tab.path}, true)
 		}
 		if fileManagerLocalPath(abs) {
 			if m.Item(revealInFileManagerLabel()).Chosen() {
@@ -307,7 +307,7 @@ func fileManagerTabMenu(c *ui.Context, s *chatState, snap fileManagerPanelSnapsh
 
 // fileManagerDirMenu 是列表头部「新建」按钮与列表空白处的菜单：新建与刷新。
 // 客户端不支持文件操作时只留刷新。
-func fileManagerDirMenu(c *ui.Context, s *chatState) func(*ui.Menu) {
+func fileManagerDirMenu(s *chatState) func(*ui.Menu) {
 	return func(m *ui.Menu) {
 		_, dir := fileManagerLocation(s)
 		if _, ok := fileOpsClient(s); ok {

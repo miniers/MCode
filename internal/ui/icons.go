@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -854,15 +855,15 @@ func ProviderIconColor(id string) *ui.SVG {
 //   - currentColor 换成当前主题的 secondary 文字色（Zai 本身就使用 currentColor）；
 //   - 纯黑资源（Antigravity、Codex、CommandCode 等）在深浅主题下均适配为当前主题的主文字色，
 //     避免在深色背景上因纯黑而不可见；其余品牌原色原样保留。
-func providerIconColorFor(c *ui.Context, id string) *ui.SVG {
+func providerIconColorFor(id string) *ui.SVG {
 	key := providerIconKey(id)
 	base := colorProviderIcons[key]
 	if base == nil {
 		return ProviderIcon(id)
 	}
-	dark := isDark(c)
-	secondary := ThemeSecondaryText(c)
-	primary := ThemePrimaryText(c)
+	dark := isDark()
+	secondary := ThemeSecondaryText()
+	primary := ThemePrimaryText()
 	hex := fmt.Sprintf("%02X%02X%02X", secondary.R, secondary.G, secondary.B)
 	iconColorTintMu.Lock()
 	cacheKey := fmt.Sprintf("%s|%s|%t|%02X%02X%02X", key, hex, dark, primary.R, primary.G, primary.B)
@@ -950,7 +951,7 @@ func providerIconKey(id string) string {
 
 // renderProviderIconColor 以 size×size 绘制供应商彩色图标：有原色资源时用 ui.Image
 // 保留品牌颜色，否则退回 ui.Icon 并按 fallback 着色。找不到资源时回退到通用图标。
-func renderProviderIconColor(c *ui.Context, id string, size float32, fallback ui.Color) {
+func renderProviderIconColor(id string, size float32, fallback s.Color) {
 	if size <= 0 {
 		size = 14
 	}
@@ -965,12 +966,10 @@ func renderProviderIconColor(c *ui.Context, id string, size float32, fallback ui
 				boxW = size * w / h
 			}
 		}
-		ui.Image(c, providerIconColorFor(c, id)).
-			Size(boxW, boxH).
-			Fit(ui.Contain)
+		ui.Image(providerIconColorFor(id)).
+			Style(ui.Style{Width: s.Px(boxW), Height: s.Px(boxH)})
 		return
 	}
-	ui.Icon(c, ProviderIcon(id)).
-		Size(size, size).
-		TextColor(fallback)
+	ui.Icon(ProviderIcon(id)).
+		Style(ui.Style{Width: s.Px(size), Height: s.Px(size), TextColor: fallback})
 }

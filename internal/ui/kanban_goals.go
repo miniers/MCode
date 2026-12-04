@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -32,7 +33,7 @@ func goalStatusBadgeText(status string) string {
 	}
 }
 
-func renderGoalDetailContent(c *ui.Context, s *chatState, ks *kanbanState) {
+func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 	kanbanMu.Lock()
 	goalID, board, reviewGoalID := ks.goalID, ks.board, ks.planReviewGoalID
 	replanID, feedback := ks.replanGoalID, ks.replanFeedback
@@ -53,9 +54,10 @@ func renderGoalDetailContent(c *ui.Context, s *chatState, ks *kanbanState) {
 		kanbanMu.Unlock()
 		s.invalidate()
 	}
-	ui.Column(c.Key("kanban-goal-detail")).Label("kanban-goal-detail").Fill().Children(func() {
+	ui.Column().Key("kanban-goal-detail").Label("kanban-goal-detail").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if goal == nil {
-			renderTaskDetailDrawerHeader(c, taskDetailDrawerHeaderOpts{
+			renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
 				Key:           "kanban-goal-detail-header",
 				FallbackTitle: locale.T("swmGoalDetailTitle"),
 				CloseKey:      "kanban-goal-detail-close",
@@ -63,15 +65,15 @@ func renderGoalDetailContent(c *ui.Context, s *chatState, ks *kanbanState) {
 				CloseTooltip:  locale.T("swmGoalDetailCloseA11y"),
 				OnClose:       closeGoal,
 			})
-			ui.Column(c.Key("kanban-goal-detail-empty-wrap")).Grow(1).FillWidth().Center().Padding(Space5).Children(func() {
-				renderTaskDetailDrawerEmpty(c, "kanban-goal-detail-empty", locale.T("swmGoalNotFound"))
+			ui.Column().Key("kanban-goal-detail-empty-wrap").Style(ui.Style{Grow: 1, Width: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(Space5)}).Children(func() {
+				renderTaskDetailDrawerEmpty("kanban-goal-detail-empty", locale.T("swmGoalNotFound"))
 			})
 			return
 		}
-		renderTaskDetailDrawerHeader(c, taskDetailDrawerHeaderOpts{
+		renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
 			Key:           "kanban-goal-detail-header",
 			StatusLabel:   goalStatusBadgeText(goal.Status),
-			StatusColor:   goalStatusBadgeColor(c, goal.Status),
+			StatusColor:   goalStatusBadgeColor(goal.Status),
 			Title:         goal.Title,
 			FallbackTitle: locale.T("swmGoalDetailTitle"),
 			ProjectName:   projectNameFor(s, goal.ProjectID),
@@ -80,13 +82,15 @@ func renderGoalDetailContent(c *ui.Context, s *chatState, ks *kanbanState) {
 			CloseTooltip:  locale.T("swmGoalDetailCloseA11y"),
 			OnClose:       closeGoal,
 		})
-		ui.Scroll(c.Key("kanban-goal-detail-scroll")).Grow(1).FillWidth().TrackScroll(&ks.goalDetailScroll).Children(func() {
-			ui.Column(c.Key("kanban-goal-detail-body")).FillWidth().Padding(Space3, Space5).Gap(Space3).Children(func() {
+		ui.ScrollView().Key("kanban-goal-detail-scroll").Style(ui.Style{Grow: 1, Width: style.Fill}).TrackScroll(&ks.goalDetailScroll).Children(func() {
+			ui.Column().Key("kanban-goal-detail-body").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space5), Gap: Space3}).Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if goal.PlanSummary != "" {
-					ui.Text(c, goal.PlanSummary).TextColor(ThemePrimaryText(c))
+					ui.Text(goal.PlanSummary).Style(ui.Style{TextColor: ThemePrimaryText()})
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if goal.StatusReason != "" {
-					ui.Text(c, goal.StatusReason).TextColor(ThemeSecondaryText(c))
+					ui.Text(goal.StatusReason).Style(ui.Style{TextColor: ThemeSecondaryText()})
 				}
 				var tasks []KanbanTask
 				for _, task := range board.Tasks {
@@ -98,49 +102,59 @@ func renderGoalDetailContent(c *ui.Context, s *chatState, ks *kanbanState) {
 				for i, task := range tasks {
 					numbers[task.ID] = i + 1
 				}
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i, layer := range planLayers(tasks) {
-					ui.Text(c, locale.T("swmGoalLayer", "n", i+1)).TextColor(ThemeSecondaryText(c))
+					ui.Text(locale.T("swmGoalLayer", "n", i+1)).Style(ui.Style{TextColor: ThemeSecondaryText()})
 					for _, task := range layer {
-						renderPlanReviewTaskCard(c, s, task, numbers)
+						renderPlanReviewTaskCard(s, task, numbers)
 						if task.AcceptanceCriteria != "" {
-							ui.Text(c, task.AcceptanceCriteria).TextColor(ThemeSecondaryText(c))
+							ui.Text(task.AcceptanceCriteria).Style(ui.Style{TextColor: ThemeSecondaryText()})
 						}
 					}
 				}
-				ui.Text(c, locale.T("swmGoalOutputs")).FontWeight(600).TextColor(ThemePrimaryText(c))
+				ui.Text(locale.T("swmGoalOutputs")).Style(ui.Style{FontWeight: 600, TextColor: ThemePrimaryText()})
 				for _, output := range goalOutputs(board, goalID) {
-					renderGoalOutputRow(c, s, ks, output)
+					renderGoalOutputRow(s, ks, output)
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if replanID == goalID {
-					ui.TextInput(c.Key("goal-replan-input-"+goalID), &ks.replanFeedback).Label("goal-replan-input").FillWidth()
-					Button(c.Key("goal-replan-submit-"+goalID), ButtonOpts{Disabled: busy != "", Loading: busy == "replan", Text: locale.T("swmSubmit"), Label: locale.T("swmGoalSubmitReplanA11y"), OnClick: func() { s.replanGoal(goalID, feedback, goal.Revision) }})
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep ks.replanFeedback in a *ui.Signal and pass it
+					ui.TextInput(&ks.replanFeedback).Key("goal-replan-input-" + goalID).Label("goal-replan-input").Style(ui.Style{Width: style.Fill})
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{Disabled: busy != "", Loading: busy == "replan", Text: locale.T("swmSubmit"), Label: locale.T("swmGoalSubmitReplanA11y"), OnClick: func() { s.replanGoal(goalID, feedback, goal.Revision) }})
 				}
 			})
 		})
-		ui.Row(c.Key("kanban-goal-detail-actions")).Padding(Space4, Space5).Gap(Space2).Children(func() {
+		ui.Row().Key("kanban-goal-detail-actions").Style(ui.Style{Padding: style.Pad(Space4, Space5), Gap: Space2}).Children(func() {
 			if goal.Status == "plan_review" && reviewGoalID != goalID {
 				reviewPlan := locale.T("swmGoalReviewPlan")
-				Button(c.Key("goal-plan-review"), ButtonOpts{Disabled: busy != "", Text: reviewPlan, Label: reviewPlan, OnClick: func() { kanbanMu.Lock(); ks.planReviewGoalID = goalID; kanbanMu.Unlock(); s.invalidate() }})
+				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+				Button(ButtonOpts{Disabled: busy != "", Text: reviewPlan, Label: reviewPlan, OnClick: func() { kanbanMu.Lock(); ks.planReviewGoalID = goalID; kanbanMu.Unlock(); s.invalidate() }})
 			}
 			if goal.Status == "plan_review" && reviewGoalID == goalID {
 				approveStart := locale.T("swmGoalApproveAndStart")
-				Button(c.Key("goal-plan-start"), ButtonOpts{Disabled: busy != "", Loading: busy == "start", Text: approveStart, Label: approveStart, Variant: ButtonPrimary, OnClick: func() { s.startGoal(goalID, goal.Revision) }})
+				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+				Button(ButtonOpts{Disabled: busy != "", Loading: busy == "start", Text: approveStart, Label: approveStart, Variant: ButtonPrimary, OnClick: func() { s.startGoal(goalID, goal.Revision) }})
 			}
 			if goal.Status == "paused" {
 				resume := locale.T("swmKanbanActionResume")
-				Button(c.Key("goal-resume"), ButtonOpts{Disabled: busy != "", Loading: busy == "start", Text: resume, Label: resume, OnClick: func() { s.startGoal(goalID, goal.Revision) }})
+				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+				Button(ButtonOpts{Disabled: busy != "", Loading: busy == "start", Text: resume, Label: resume, OnClick: func() { s.startGoal(goalID, goal.Revision) }})
 			}
 			if goal.Status == "running" {
 				pause := locale.T("swmGoalPause")
-				Button(c.Key("goal-pause"), ButtonOpts{Disabled: busy != "", Loading: busy == "pause", Text: pause, Label: pause, OnClick: func() { s.pauseGoal(goalID, goal.Revision) }})
+				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+				Button(ButtonOpts{Disabled: busy != "", Loading: busy == "pause", Text: pause, Label: pause, OnClick: func() { s.pauseGoal(goalID, goal.Revision) }})
 			}
 			if goal.Status == "plan_review" || goal.Status == "plan_failed" || goal.Status == "paused" {
 				replan := locale.T("swmGoalReplan")
-				Button(c.Key("goal-replan-toggle"), ButtonOpts{Disabled: busy != "", Text: replan, Label: replan, OnClick: func() { kanbanMu.Lock(); ks.replanGoalID = goalID; kanbanMu.Unlock(); s.invalidate() }})
+				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+				Button(ButtonOpts{Disabled: busy != "", Text: replan, Label: replan, OnClick: func() { kanbanMu.Lock(); ks.replanGoalID = goalID; kanbanMu.Unlock(); s.invalidate() }})
 			}
 			if goal.Status != "completed" && goal.Status != "cancelled" {
 				cancelGoal := locale.T("swmGoalCancel")
-				Button(c.Key("goal-cancel"), ButtonOpts{Disabled: busy != "", Loading: busy == "cancel", Text: cancelGoal, Label: cancelGoal, Variant: ButtonDanger, OnClick: func() {
+				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+				Button(ButtonOpts{Disabled: busy != "", Loading: busy == "cancel", Text: cancelGoal, Label: cancelGoal, Variant: ButtonDanger, OnClick: func() {
 					kanbanMu.Lock()
 					ks.cancelGoalID = goalID
 					kanbanMu.Unlock()
@@ -148,7 +162,7 @@ func renderGoalDetailContent(c *ui.Context, s *chatState, ks *kanbanState) {
 				}})
 			}
 		})
-		RenderConfirmDialog(c, ConfirmDialog{
+		RenderConfirmDialog(ConfirmDialog{
 			Key:             "kanban-goal-cancel-" + goal.ID,
 			Open:            cancelGoalID == goal.ID,
 			Tone:            ConfirmDanger,
@@ -176,8 +190,8 @@ func renderGoalDetailContent(c *ui.Context, s *chatState, ks *kanbanState) {
 }
 
 // goalStatusBadgeColor 返回目标状态标签的强调色，与 goalStatusBadgeText 的映射保持一致。
-func goalStatusBadgeColor(c *ui.Context, status string) ui.Color {
-	return semanticStatusColor(c, goalStatusSemantic(status))
+func goalStatusBadgeColor(status string) style.Color {
+	return semanticStatusColor(goalStatusSemantic(status))
 }
 
 // planLayers 按依赖关系用 Kahn 算法把规划任务分层：第 1 层是无依赖任务，
@@ -246,53 +260,39 @@ func planLayers(tasks []KanbanTask) [][]KanbanTask {
 }
 
 // renderGoalCard 渲染单个目标卡片。
-func renderGoalCard(c *ui.Context, s *chatState, ks *kanbanState, goal KanbanGoal, replanID, replanFeedback string) {
+func renderGoalCard(s *chatState, ks *kanbanState, goal KanbanGoal, replanID, replanFeedback string) {
 	busy := kanbanGoalBusy(ks, goal.ID)
-	primaryText := ThemePrimaryText(c)
-	secondaryText := ThemeSecondaryText(c)
+	primaryText := ThemePrimaryText()
+	secondaryText := ThemeSecondaryText()
 
-	ui.Column(c.Key("goal-card-"+goal.ID)).
-		Grow(1).
-		Padding(Space3, Space4).
-		Radius(RadiusMD).
-		Background(ThemeSurface(c)).
-		BorderWidth(Hairline).
-		BorderColor(ThemeBorder(c)).
-		Gap(Space2).
+	ui.Column().Key("goal-card-" + goal.ID).
+		Style(ui.Style{Grow: 1, Padding: style.Pad(
+			Space3, Space4), Radius: RadiusMD, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Gap: Space2}).
 		Children(func() {
 			// 标题与状态标签
-			ui.Row(c.Key("goal-header-" + goal.ID)).
-				FillWidth().
-				AlignItems(ui.Center).
-				Gap(Space3).
+			ui.Row().Key("goal-header-" + goal.ID).
+				Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
 				Children(func() {
 					title := goal.Title
 					if title == "" {
 						title = goal.Prompt
 					}
-					ui.Text(c, title).
-						FontSize(uiFont(TypeBody)).
-						FontWeight(600).
-						TextColor(primaryText).
-						Grow(1).
-						SingleLine()
+					ui.Text(title).
+						Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: primaryText, Grow: 1, MaxLines: 1})
 
 					// 状态标签：文案与颜色分开映射，未知状态也不会露出原始英文。
-					badgeColor := goalStatusBadgeColor(c, goal.Status)
+					badgeColor := goalStatusBadgeColor(goal.Status)
 					badgeText := goalStatusBadgeText(goal.Status)
-					ui.Row(c.Key("goal-status-badge-"+goal.ID)).
-						Padding(Space0, Space2).
-						Radius(RadiusXS).
-						Background(badgeColor.Alpha(0.12)).
+					ui.Row().Key("goal-status-badge-" + goal.ID).
+						Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: badgeColor.Alpha(0.12)}).
 						Children(func() {
-							ui.Text(c, badgeText).
-								FontSize(uiFont(TypeCaption)).
-								FontWeight(500).
-								TextColor(badgeColor)
+							ui.Text(badgeText).
+								Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: badgeColor})
 						})
 				})
 
 			// 进度条与数字
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if goal.Total > 0 {
 				ratio := float32(goal.Done) / float32(goal.Total)
 				if ratio < 0 {
@@ -300,32 +300,26 @@ func renderGoalCard(c *ui.Context, s *chatState, ks *kanbanState, goal KanbanGoa
 				} else if ratio > 1 {
 					ratio = 1
 				}
-				ui.Row(c.Key("goal-progress-row-" + goal.ID)).
-					FillWidth().
-					AlignItems(ui.Center).
-					Gap(Space3).
+				ui.Row().Key("goal-progress-row-" + goal.ID).
+					Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
 					Children(func() {
 						// 进度条轨道
-						ui.Row(c.Key("goal-progress-track-" + goal.ID)).
-							Grow(1).
-							Height(Space1).
-							Radius(RadiusXS).
-							Background(ThemeHover(c)).
+						ui.Row().Key("goal-progress-track-" + goal.ID).
+							Style(ui.Style{Grow: 1, Height: style.Px(
+								Space1), Radius: RadiusXS, Background: ThemeHover()}).
 							Children(func() {
 								if ratio > 0 {
-									ui.Box(c.Key("goal-progress-fill-" + goal.ID)).
-										FillHeight().Width(0).Grow(ratio).
-										Radius(RadiusXS).Background(ThemeAccent(c))
+									ui.Box().Key("goal-progress-fill-" + goal.ID).
+										Style(ui.Style{Height: style.Fill, Width: style.Px(0), Grow: ratio, Radius: RadiusXS, Background: ThemeAccent()})
 								}
 								if ratio < 1 {
-									ui.Box(c.Key("goal-progress-remaining-" + goal.ID)).
-										Width(0).Grow(1 - ratio)
+									ui.Box().Key("goal-progress-remaining-" + goal.ID).
+										Style(ui.Style{Width: style.Px(0), Grow: 1 - ratio})
 								}
 							})
 
-						ui.Text(c, fmt.Sprintf("%d/%d", goal.Done, goal.Total)).
-							FontSize(uiFont(TypeCaption)).
-							TextColor(secondaryText)
+						ui.Textf("%d/%d", goal.Done, goal.Total).
+							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: secondaryText})
 					})
 			}
 
@@ -337,23 +331,21 @@ func renderGoalCard(c *ui.Context, s *chatState, ks *kanbanState, goal KanbanGoa
 			if desc == "" {
 				desc = goal.ResultSummary
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if desc != "" {
-				ui.Text(c, desc).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(secondaryText).
-					SingleLine()
+				ui.Text(desc).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: secondaryText, MaxLines: 1})
 			}
 
 			// 操作按钮行
-			ui.Row(c.Key("goal-actions-" + goal.ID)).
-				FillWidth().
-				AlignItems(ui.Center).
-				Gap(Space2).
+			ui.Row().Key("goal-actions-" + goal.ID).
+				Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
 				Children(func() {
 					// plan_review 或 paused 时显示开始
 					if goal.Status == "plan_review" || goal.Status == "paused" {
 						startLabel := locale.T("swmKanbanActionStart")
-						Button(c.Key("goal-start-"+goal.ID), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Disabled: busy != "", Loading: busy == "start",
 							Text:    startLabel,
 							Label:   startLabel,
@@ -367,7 +359,8 @@ func renderGoalCard(c *ui.Context, s *chatState, ks *kanbanState, goal KanbanGoa
 					// plan_review 时提供规划审查入口
 					if goal.Status == "plan_review" {
 						planReviewLabel := locale.T("swmGoalStatusPlanReview")
-						Button(c.Key("goal-plan-review-"+goal.ID), ButtonOpts{Disabled: busy != "",
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{Disabled: busy != "",
 							Text:    planReviewLabel,
 							Label:   planReviewLabel,
 							Variant: ButtonSecondary,
@@ -389,7 +382,8 @@ func renderGoalCard(c *ui.Context, s *chatState, ks *kanbanState, goal KanbanGoa
 					// running 时显示暂停
 					if goal.Status == "running" {
 						pauseLabel := locale.T("swmGoalPause")
-						Button(c.Key("goal-pause-"+goal.ID), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Disabled: busy != "", Loading: busy == "pause",
 							Text:    pauseLabel,
 							Label:   pauseLabel,
@@ -403,7 +397,8 @@ func renderGoalCard(c *ui.Context, s *chatState, ks *kanbanState, goal KanbanGoa
 					// 未完成时显示取消
 					if goal.Status != "completed" && goal.Status != "cancelled" {
 						cancelLabel := locale.T("commonCancel")
-						Button(c.Key("goal-cancel-"+goal.ID), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Disabled: busy != "", Loading: busy == "cancel",
 							Text:    cancelLabel,
 							Label:   cancelLabel,
@@ -416,7 +411,8 @@ func renderGoalCard(c *ui.Context, s *chatState, ks *kanbanState, goal KanbanGoa
 
 					if goal.Status == "plan_failed" || goal.Status == "paused" || goal.Status == "plan_review" {
 						replanLabel := locale.T("swmGoalReplan")
-						Button(c.Key("goal-replan-toggle-"+goal.ID), ButtonOpts{Disabled: busy != "",
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{Disabled: busy != "",
 							Text:    replanLabel,
 							Label:   replanLabel,
 							Variant: ButtonSecondary,
@@ -434,7 +430,8 @@ func renderGoalCard(c *ui.Context, s *chatState, ks *kanbanState, goal KanbanGoa
 					}
 
 					// 目标产物查看入口（D-KB-035）
-					Button(c.Key("goal-outputs-"+goal.ID), ButtonOpts{
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:    locale.T("swmGoalOutputsBtn"),
 						Label:   "goal-outputs-" + goal.ID,
 						Variant: ButtonSecondary,
@@ -448,18 +445,19 @@ func renderGoalCard(c *ui.Context, s *chatState, ks *kanbanState, goal KanbanGoa
 				})
 
 			// 重新规划反馈输入框
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if replanID == goal.ID {
-				ui.Row(c.Key("goal-replan-form-" + goal.ID)).
-					FillWidth().
-					AlignItems(ui.Center).
-					Gap(Space2).
+				ui.Row().Key("goal-replan-form-" + goal.ID).
+					Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
 					Children(func() {
-						ui.TextInput(c.Key("goal-replan-input-"+goal.ID), &ks.replanFeedback).
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep ks.replanFeedback in a *ui.Signal and pass it
+						ui.TextInput(&ks.replanFeedback).Key("goal-replan-input-" + goal.ID).
 							Placeholder(locale.T("swmGoalReplanPlaceholder")).
 							Label("goal-replan-input").
-							Grow(1)
+							Style(ui.Style{Grow: 1})
 						submitLabel := locale.T("swmSubmit")
-						Button(c.Key("goal-replan-submit-"+goal.ID), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Disabled: busy != "", Loading: busy == "replan",
 							Text:    submitLabel,
 							Label:   submitLabel,
@@ -474,7 +472,7 @@ func renderGoalCard(c *ui.Context, s *chatState, ks *kanbanState, goal KanbanGoa
 }
 
 // renderPlanReviewTaskCard 渲染规划审查里的单张任务卡，点击进入任务详情编辑。
-func renderPlanReviewTaskCard(c *ui.Context, s *chatState, task KanbanTask, numbers map[string]int) {
+func renderPlanReviewTaskCard(s *chatState, task KanbanTask, numbers map[string]int) {
 	// 依赖标签按序号排序，仅保留仍在规划里的依赖
 	depNums := make([]int, 0, len(task.DependsOn))
 	for _, dep := range task.DependsOn {
@@ -484,72 +482,54 @@ func renderPlanReviewTaskCard(c *ui.Context, s *chatState, task KanbanTask, numb
 	}
 	sort.Ints(depNums)
 
-	card := ui.Column(c.Key("kanban-plan-review-task-"+task.ID)).
+	card := ui.Column().Key("kanban-plan-review-task-" + task.ID).
 		Label(locale.T("swmGoalTaskCardA11y", "title", task.Title)).
-		FillWidth().
-		Padding(Space3, Space3).
-		Radius(RadiusMD).
-		Background(ThemeHover(c).Alpha(0.20)).
-		BorderWidth(Hairline).
-		BorderColor(ThemeBorder(c)).
-		Gap(Space1).
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			Space3, Space3), Radius: RadiusMD, Background: ThemeHover().Alpha(0.20), BorderWidth: Hairline, BorderColor: ThemeBorder(), Gap: Space1}).
 		OnClick(func() {
 			s.openTaskDetailFromGoal(task, true)
 		})
 
 	card.Children(func() {
-		ui.Row(c.Key("kanban-plan-review-task-head-" + task.ID)).
-			FillWidth().
-			AlignItems(ui.Center).
-			Gap(Space3).
+		ui.Row().Key("kanban-plan-review-task-head-" + task.ID).
+			Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
 			Children(func() {
-				ui.Row(c.Key("kanban-plan-review-task-number-" + task.ID)).
-					Width(ControlXS).
-					Height(ControlXS).
-					Radius(RadiusMD).
-					Center().
-					Background(ThemeAccent(c).Alpha(0.15)).
+				ui.Row().Key("kanban-plan-review-task-number-" + task.ID).
+					Style(ui.Style{Width: style.Px(ControlXS), Height: style.Px(
+						ControlXS), Radius: RadiusMD, Align: style.Center, Justify: style.Center, Background: ThemeAccent().Alpha(0.15)}).
 					Children(func() {
-						ui.Text(c, fmt.Sprintf("%d", numbers[task.ID])).
-							FontSize(uiFont(TypeCaption)).
-							FontWeight(600).
-							TextColor(ThemeAccent(c))
+						ui.Textf("%d", numbers[task.ID]).
+							Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeAccent()})
 					})
 
-				ui.Text(c, task.Title).
-					FontSize(uiFont(TypeBody)).
-					FontWeight(500).
-					TextColor(ThemePrimaryText(c)).
-					Grow(1)
+				ui.Text(task.Title).
+					Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), Grow: 1})
 
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if task.Status != "" && task.Status != "todo" {
-					ui.Row(c.Key("kanban-plan-review-task-status-"+task.ID)).
-						Padding(Space0, Space1).
-						Radius(RadiusXS).
-						Background(ThemeHover(c)).
+					ui.Row().Key("kanban-plan-review-task-status-" + task.ID).
+						Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeHover()}).
 						Children(func() {
-							ui.Text(c, taskStatusLabel(task.Status)).
-								FontSize(uiFont(TypeCaption)).
-								TextColor(ThemeSecondaryText(c))
+							ui.Text(taskStatusLabel(task.Status)).
+								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 						})
 				}
 			})
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(depNums) > 0 {
 			labels := make([]string, 0, len(depNums))
 			for _, n := range depNums {
 				labels = append(labels, fmt.Sprintf("#%d", n))
 			}
-			ui.Text(c, locale.T("swmGoalDependsOn", "deps", strings.Join(labels, locale.T("swmListSepEnum")))).
-				FontSize(uiFont(TypeCaption)).
-				TextColor(ThemeSecondaryText(c))
+			ui.Text(locale.T("swmGoalDependsOn", "deps", strings.Join(labels, locale.T("swmListSepEnum")))).
+				Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 		}
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if task.Notes != "" {
-			ui.Text(c, task.Notes).
-				FontSize(uiFont(TypeCaption)).
-				TextColor(ThemeSecondaryText(c).Alpha(0.80)).
-				SingleLine()
+			ui.Text(task.Notes).
+				Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText().Alpha(0.80), MaxLines: 1})
 		}
 	})
 }
@@ -613,41 +593,29 @@ func goalOutputStatusLabel(status string) string {
 }
 
 // renderGoalOutputRow 渲染目标产物弹窗中的单条任务行。
-func renderGoalOutputRow(c *ui.Context, s *chatState, ks *kanbanState, out goalOutputTask) {
+func renderGoalOutputRow(s *chatState, ks *kanbanState, out goalOutputTask) {
 	task := out.Task
 
-	ui.Column(c.Key("kanban-goal-output-row-"+task.ID)).
-		FillWidth().
-		Padding(Space3, Space3).
-		Radius(RadiusMD).
-		Background(ThemeHover(c).Alpha(0.20)).
-		BorderWidth(Hairline).
-		BorderColor(ThemeBorder(c)).
-		Gap(Space1).
+	ui.Column().Key("kanban-goal-output-row-" + task.ID).
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			Space3, Space3), Radius: RadiusMD, Background: ThemeHover().Alpha(0.20), BorderWidth: Hairline, BorderColor: ThemeBorder(), Gap: Space1}).
 		Children(func() {
-			ui.Row(c.Key("kanban-goal-output-head-" + task.ID)).
-				FillWidth().
-				AlignItems(ui.Center).
-				Gap(Space3).
+			ui.Row().Key("kanban-goal-output-head-" + task.ID).
+				Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
 				Children(func() {
-					ui.Text(c, task.Title).
-						FontSize(uiFont(TypeBody)).
-						FontWeight(500).
-						TextColor(ThemePrimaryText(c)).
-						Grow(1)
+					ui.Text(task.Title).
+						Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), Grow: 1})
 
-					ui.Row(c.Key("kanban-goal-output-status-"+task.ID)).
-						Padding(Space0, Space1).
-						Radius(RadiusXS).
-						Background(ThemeHover(c)).
+					ui.Row().Key("kanban-goal-output-status-" + task.ID).
+						Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeHover()}).
 						Children(func() {
-							ui.Text(c, goalOutputStatusLabel(task.Status)).
-								FontSize(uiFont(TypeCaption)).
-								TextColor(ThemeSecondaryText(c))
+							ui.Text(goalOutputStatusLabel(task.Status)).
+								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 						})
 
 					if out.HasDiff {
-						Button(c.Key("kanban-goal-output-diff-"+task.ID), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Text:    locale.T("swmGoalViewDiff"),
 							Label:   "kanban-goal-output-diff-" + task.ID,
 							Size:    ControlXS,
@@ -663,11 +631,10 @@ func renderGoalOutputRow(c *ui.Context, s *chatState, ks *kanbanState, out goalO
 					}
 				})
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if out.Summary != "" {
-				ui.Text(c, out.Summary).
-					FontSize(uiFont(TypeCaption)).
-					TextColor(ThemeSecondaryText(c)).
-					SingleLine()
+				ui.Text(out.Summary).
+					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
 			}
 		})
 }

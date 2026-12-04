@@ -64,11 +64,13 @@ func selectedThreadIDSnapshot(s *chatState) string {
 // cachedMessageMedia 返回已加载的消息媒体图片，首次调用时在独立 goroutine 中开始加载，
 // 加载完成后触发重绘（与 cachedPreviewImage 的写法一致）。客户端不支持该接口、
 // 会话/消息/媒体 ID 缺失时返回 nil。
-func cachedMessageMedia(c *ui.Context, s *chatState, threadID, messageID, mediaID, variant string) ui.ImageSource {
+func cachedMessageMedia(s *chatState, threadID, messageID, mediaID, variant string) ui.ImageSource {
+	c := ui.Current()
 	if c == nil || s == nil || threadID == "" || messageID == "" || mediaID == "" {
 		return nil
 	}
 	// 先确保已开始加载，再读当前状态：缓存命中时 prefetchMessageMedia 立即返回。
+	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 	prefetchMessageMedia(c.Services(), s, threadID, messageID, mediaID, variant)
 	v, ok := messageMediaCache.Load(messageMediaKey(threadID, messageID, mediaID, variant))
 	if !ok {
@@ -93,6 +95,7 @@ func messageMediaStatus(threadID, messageID, mediaID, variant string) (messageMe
 	return e.state, e.errText
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // retryMessageMedia 丢弃一条处于失败状态的缓存条目并触发重绘，
 // 让下一帧的 cachedMessageMedia 重新发起加载；未失败时什么都不做。
 func retryMessageMedia(services ui.Services, threadID, messageID, mediaID, variant string) {
@@ -113,6 +116,7 @@ func retryMessageMedia(services ui.Services, threadID, messageID, mediaID, varia
 	services.Invalidate()
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // prefetchMessageMedia 在后台读取并解码一条消息媒体，完成后触发重绘。
 // 已有缓存条目时不重复请求；失败时在缓存里记下失败原因，避免反复重试。
 func prefetchMessageMedia(services ui.Services, s *chatState, threadID, messageID, mediaID, variant string) {

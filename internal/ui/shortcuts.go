@@ -702,17 +702,19 @@ type registeredShortcut struct {
 }
 
 // dispatchActiveShortcut 遍历检测当前帧触发的应用快捷键。
-func dispatchActiveShortcut(c *ui.Context) (id string, index int, ok bool) {
+func dispatchActiveShortcut() (id string, index int, ok bool) {
 	bindings := effectiveShortcutBindings()
 	shortcutOverridesMu.RLock()
 	list := registeredShortcutsList
 	shortcutOverridesMu.RUnlock()
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, s := range list {
-		if c.Shortcut(s.mods, s.key) {
+		// TODO(mygo 1.0): this handler changes id, index, ok, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		ui.Shortcut(s.mods, s.key, func() {
 			if !ok {
 				id, index, ok = matchShortcutIn(bindings, s.mods, s.key)
 			}
-		}
+		})
 	}
 	return id, index, ok
 }

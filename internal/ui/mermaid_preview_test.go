@@ -58,8 +58,8 @@ func TestMermaidPreviewCodeBlockStreamingAndClosed(t *testing.T) {
 	}
 
 	source := "```mermaid\ngraph TD\nA-->B\n"
-	tester := ui.NewTester(func(c *ui.Context) {
-		markdown.View(c, source, &s.mdOpts)
+	tester := ui.NewTester(func() {
+		markdown.View(source, &s.mdOpts)
 	}, 500, 300)
 
 	if tester.HasText("预览") {

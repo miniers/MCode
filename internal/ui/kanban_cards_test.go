@@ -55,7 +55,7 @@ func TestKanbanCardProjectSignalAndPriority(t *testing.T) {
 		if mixed {
 			ks.scopeID = ""
 		}
-		tt := ui.NewTester(func(c *ui.Context) { renderTaskCard(c, s, ks, task, kanbanTaskCardState{}) }, 400, 200)
+		tt := ui.NewTester(func() { renderTaskCard(s, ks, task, kanbanTaskCardState{}) }, 400, 200)
 		_, hasSignal := tt.Find("kanban-task-signal-t1")
 		if hasSignal != mixed || tt.HasText("项目一") != mixed || tt.HasText(task.Notes) {
 			t.Fatalf("mixed=%v，文本：%v", mixed, tt.Texts())
@@ -64,7 +64,7 @@ func TestKanbanCardProjectSignalAndPriority(t *testing.T) {
 	for priority, label := range map[string]string{"": "", "none": "", "urgent": "紧急", "high": "高", "medium": "中", "low": "低"} {
 		task.Priority = priority
 		ks := &kanbanState{scopeID: "p1"}
-		tt := ui.NewTester(func(c *ui.Context) { renderTaskCard(c, s, ks, task, kanbanTaskCardState{}) }, 400, 200)
+		tt := ui.NewTester(func() { renderTaskCard(s, ks, task, kanbanTaskCardState{}) }, 400, 200)
 		if label != "" {
 			if _, ok := tt.Find("优先级：" + label); !ok {
 				t.Errorf("优先级 %s 缺少可访问名称", priority)
@@ -80,7 +80,7 @@ func TestKanbanWaitingCardDoesNotAnimate(t *testing.T) {
 	t.Cleanup(s.close)
 	ks := &kanbanState{projectID: "p1"}
 	task := KanbanTask{ID: "waiting", Title: "等待任务", Status: "waiting", Column: "in_progress", WaitKind: "children"}
-	tt := ui.NewTester(func(c *ui.Context) { renderTaskCard(c, s, ks, task, kanbanTaskCardState{}) }, 400, 200)
+	tt := ui.NewTester(func() { renderTaskCard(s, ks, task, kanbanTaskCardState{}) }, 400, 200)
 	if !tt.HasText("等待子任务") || tt.FramePending() {
 		t.Fatalf("等待任务应显示静态信号：%v", tt.Texts())
 	}
@@ -91,7 +91,7 @@ func TestKanbanCardKeyboardActions(t *testing.T) {
 	t.Cleanup(s.close)
 	ks := &kanbanState{projectID: "p1"}
 	task := KanbanTask{ID: "key", Title: "键盘任务", Status: "todo", Column: "todo", CanStart: true}
-	tt := ui.NewTester(func(c *ui.Context) { renderTaskCard(c, s, ks, task, kanbanTaskCardState{}) }, 400, 200)
+	tt := ui.NewTester(func() { renderTaskCard(s, ks, task, kanbanTaskCardState{}) }, 400, 200)
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused(task.Title) {
 		t.Fatal("卡片应可用键盘聚焦")
@@ -116,7 +116,7 @@ func TestKanbanListRowProjectAndSignal(t *testing.T) {
 		if mixed {
 			ks.scopeID = ""
 		}
-		tt := ui.NewTester(func(c *ui.Context) { renderKanbanListRow(c, s, task) }, 600, 100)
+		tt := ui.NewTester(func() { renderKanbanListRow(s, task) }, 600, 100)
 		if !tt.HasText("等待子任务") || tt.HasText("项目一") != mixed || tt.HasText("更新于") {
 			t.Fatalf("mixed=%v，文本：%v", mixed, tt.Texts())
 		}

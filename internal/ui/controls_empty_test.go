@@ -7,8 +7,8 @@ import (
 )
 
 func TestEmptyStateWithoutOptionalContent(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) {
-		EmptyState(c, EmptyStateProps{Title: "空态标题"}).Label("空态外框")
+	tester := ui.NewTester(func() {
+		EmptyState(EmptyStateProps{Title: "空态标题"}).Label("空态外框")
 	}, 300, 200)
 	outer, ok := tester.Find("空态外框")
 	if !ok {
@@ -24,8 +24,8 @@ func TestEmptyStateWithoutOptionalContent(t *testing.T) {
 }
 
 func TestEmptyStateCompact(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) {
-		EmptyState(c, EmptyStateProps{Title: "紧凑标题", Compact: true}).Label("紧凑外框")
+	tester := ui.NewTester(func() {
+		EmptyState(EmptyStateProps{Title: "紧凑标题", Compact: true}).Label("紧凑外框")
 	}, 300, 200)
 	outer, ok := tester.Find("紧凑外框")
 	if !ok {
@@ -39,9 +39,9 @@ func TestEmptyStateCompact(t *testing.T) {
 
 func TestEmptyStateAction(t *testing.T) {
 	clicks := 0
-	tester := ui.NewTester(func(c *ui.Context) {
-		EmptyState(c, EmptyStateProps{Title: "空态标题", Action: func() {
-			Button(c, ButtonOpts{Text: "执行操作", OnClick: func() { clicks++ }})
+	tester := ui.NewTester(func() {
+		EmptyState(EmptyStateProps{Title: "空态标题", Action: func() {
+			Button(ButtonOpts{Text: "执行操作", OnClick: func() { clicks++ }})
 		}})
 	}, 300, 200)
 	if err := tester.Click("执行操作"); err != nil {

@@ -35,8 +35,8 @@ func TestKanbanDetailHandleDragAndKeyboard(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	t.Cleanup(s.close)
 	ks := &kanbanState{detailWidth: 480, detailTaskID: "task"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderKanbanDetailSplit(c, s, ks, 1219, func(float32) {}, func() { ui.Text(c, "detail") })
+	tt := ui.NewTester(func() {
+		renderKanbanDetailSplit(s, ks, 1219, func(float32) {}, func() { ui.Text("detail") })
 	}, 1219, 700)
 	tt.Frame()
 	r, ok := tt.Find("调整详情宽度")

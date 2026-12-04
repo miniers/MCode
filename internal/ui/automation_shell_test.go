@@ -106,8 +106,8 @@ func TestAutomationShellClearSearchIsolation(t *testing.T) {
 	as := getAutomationState(s)
 	as.initialized, as.filter, as.unreadOnly = true, 1, true
 	autoSearch, taskSearch := "自动化", "任务"
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderAutomationWorkspaceInScope(c, s, automationWorkspaceProps{SearchText: autoSearch, ClearSearch: func() { autoSearch = "" }})
+	tt := ui.NewTester(func() {
+		renderAutomationWorkspaceInScope(s, automationWorkspaceProps{SearchText: autoSearch, ClearSearch: func() { autoSearch = "" }})
 	}, 800, 600)
 	tt.Frame()
 	if err := tt.Click("清除筛选"); err != nil {
@@ -134,8 +134,8 @@ func TestAutomationVisualEmptyStates(t *testing.T) {
 			s := &chatState{}
 			as := getAutomationState(s)
 			as.initialized, as.projectID, as.loading, as.err = true, tc.scope, tc.loading, tc.err
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderAutomationWorkspaceInScope(c, s, automationWorkspaceProps{ScopeID: tc.scope, SearchText: tc.search})
+			tt := ui.NewTester(func() {
+				renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: tc.scope, SearchText: tc.search})
 			}, 800, 600)
 			tt.Frame()
 			if !tt.HasText(tc.want) {
@@ -200,8 +200,8 @@ func TestAutomationProjectPickerSearch(t *testing.T) {
 		s := &chatState{projects: []Project{{ID: "p1", Name: "项目一"}, {ID: "p2", Name: "项目二"}}}
 		as := getAutomationState(s)
 		as.initialized = true
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderAutomationScopedBody(c, s, automationWorkspaceProps{})
+		tt := ui.NewTester(func() {
+			renderAutomationScopedBody(s, automationWorkspaceProps{})
 		}, 1140, 720)
 		tt.Frame()
 

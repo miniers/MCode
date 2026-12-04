@@ -94,7 +94,7 @@ func TestUIReview14_KanbanDetailEmptyNotesHidesLabel(t *testing.T) {
 		ks.detailTaskID = task.ID
 		ks.detailTab = "result"
 
-		tt := ui.NewTester(func(c *ui.Context) { renderTaskDetailContent(c, s, ks) }, 640, 480)
+		tt := ui.NewTester(func() { renderTaskDetailContent(s, ks) }, 640, 480)
 		tt.Frame()
 		if tt.HasText("需求") {
 			t.Fatalf("Notes=%q 时不应显示「需求」: %v", notes, tt.Texts())
@@ -117,7 +117,7 @@ func TestUIReview14_KanbanDetailEmptyNotesHidesLabel(t *testing.T) {
 	ks.detailTaskID = task.ID
 	ks.detailTab = "result"
 
-	tt := ui.NewTester(func(c *ui.Context) { renderTaskDetailContent(c, s, ks) }, 640, 480)
+	tt := ui.NewTester(func() { renderTaskDetailContent(s, ks) }, 640, 480)
 	tt.Frame()
 	if !tt.HasText("实现缓存逻辑") {
 		t.Fatalf("应显示备注正文，实际文本：%v", tt.Texts())
@@ -231,7 +231,7 @@ func TestUIReview14_KanbanGoalCancelConfirm(t *testing.T) {
 	ks.goalDetailOpen = true
 	ks.board.Goals = []KanbanGoal{goal}
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGoalDetailContent(c, s, ks) }, 840, 520)
+	tt := ui.NewTester(func() { renderGoalDetailContent(s, ks) }, 840, 520)
 	tt.Frame()
 	if err := tt.Click("取消目标"); err != nil {
 		t.Fatal(err)
@@ -255,7 +255,7 @@ func TestUIReview14_KanbanCardEmptyTitleFallbackAndBusy(t *testing.T) {
 	defer s.close()
 	ks := getKanbanState(s)
 	task := KanbanTask{ID: "empty-title", ProjectID: "p1", Title: "", Status: "todo", Column: "todo", CanStart: true, CanMove: true}
-	tt := ui.NewTester(func(c *ui.Context) { renderTaskCard(c, s, ks, task, kanbanTaskCardState{}) }, 400, 200)
+	tt := ui.NewTester(func() { renderTaskCard(s, ks, task, kanbanTaskCardState{}) }, 400, 200)
 	tt.Frame()
 	if _, ok := tt.Find("任务"); !ok {
 		t.Fatal("空标题卡片应回退到无障碍标签「任务」")

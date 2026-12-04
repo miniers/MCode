@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 	"mcode/internal/locale"
@@ -630,13 +631,14 @@ func (ps *gitPaneState) stopSyncAndRefresh(s *chatState, dp *diffPanelState) {
 	}
 }
 
-func renderGitPane(c *ui.Context, s *chatState) {
+func renderGitPane(s *chatState) {
+	c := ui.Current()
 	ps := getGitPaneState(s)
 	if ps == nil {
 		return
 	}
 	if ps.threadID == "" {
-		renderGitPaneEmpty(c, locale.T("gitNoChatSelected"), IconGitBranch())
+		renderGitPaneEmpty(locale.T("gitNoChatSelected"), IconGitBranch())
 		return
 	}
 	dp := getDiffPanelState(s)
@@ -657,7 +659,7 @@ func renderGitPane(c *ui.Context, s *chatState) {
 	_, modern := s.client.(reviewClient)
 	_, hasHist := s.client.(gitHistoryClient)
 	if !hasGit && scope == "all" && !(modern && hasLoadedReview) {
-		renderGitPaneEmpty(c, "Git", IconGitBranch())
+		renderGitPaneEmpty("Git", IconGitBranch())
 		return
 	}
 	if hasGit {
@@ -673,11 +675,12 @@ func renderGitPane(c *ui.Context, s *chatState) {
 	}
 	notRepo := hasGit && scope == "all" && !loading && state.WorkDir == ""
 	if hasGit && modern && hasHist && state.WorkDir != "" && scope == "all" {
-		handleGitHistorySearchShortcut(c, gitHistoryStateFor(ps))
+		handleGitHistorySearchShortcut(gitHistoryStateFor(ps))
 	}
-	pane := ui.Column(c.Key("git-pane")).Fill().MinWidth(0)
+	pane := ui.Column().Key("git-pane").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0)})
 	pane.Draw(func(_ *ui.Painter, r ui.Rect) {
 		if updateReviewPanelWidth(dp, r.W) {
+			// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
 			c.Invalidate()
 		}
 	})
@@ -687,43 +690,44 @@ func renderGitPane(c *ui.Context, s *chatState) {
 	}
 	pane.Children(func() {
 		if notRepo {
-			renderGitPaneNotRepoEmpty(c, s, ps.threadID)
+			renderGitPaneNotRepoEmpty(s, ps.threadID)
 			return
 		}
 		if hasGit {
-			renderGitPaneToolbar(c, s, ps, state, width)
+			renderGitPaneToolbar(s, ps, state, width)
 			if syncing && progress.Percent >= 0 {
-				ProgressBar(c, ProgressBarProps{Key: "git-pane-progress", Label: locale.T("gitSyncProgress"), Ratio: float32(progress.Percent) / 100, Height: Space0, Fill: ThemeAccent(c), Track: ThemeBorder(c)})
+				ProgressBar(ProgressBarProps{Key: "git-pane-progress", Label: locale.T("gitSyncProgress"), Ratio: float32(progress.Percent) / 100, Height: Space0, Fill: ThemeAccent(), Track: ThemeBorder()})
 			}
-			renderGitPaneOpBanner(c, s, ps)
-			renderGitPaneFailure(c, ps)
-			renderGitPaneSwitchStash(c, ps)
+			renderGitPaneOpBanner(s, ps)
+			renderGitPaneFailure(ps)
+			renderGitPaneSwitchStash(ps)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if modern {
-			ui.Row(c.Key("git-pane-filter-bar")).
-				FillWidth().
-				MinWidth(0).
-				Height(diffHeaderHeight).
-				Shrink(0).
-				Padding(0, Space2, 0, Space3).
-				BorderWidth(0, 0, Hairline, 0).
-				BorderColor(ThemeBorder(c)).
-				AlignItems(ui.Center).
-				Gap(Space1).
+			ui.Row().Key("git-pane-filter-bar").
+				Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
+					0), Height: style.Px(
+
+					diffHeaderHeight), NoShrink: true, Padding: style.Pad(
+
+					0, Space2, 0, Space3), Borders: style.Pad(
+
+					0, 0, Hairline, 0), BorderColor: ThemeBorder(), Align: style.Center, Gap: Space1}).
 				Children(func() {
 					if !hasGit {
-						renderReviewScope(c, s, dp)
-						ui.Spacer(c).Grow(1).Shrink(1).MinWidth(0)
-						renderDiffHeaderActions(c, s, dp, ps.threadID, turnID, reviewTurns(s), diffLoading, true)
+						renderReviewScope(s, dp)
+						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						ui.Spacer().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Shrink(1)
+						renderDiffHeaderActions(s, dp, ps.threadID, turnID, reviewTurns(s), diffLoading, true)
 						return
 					}
-					renderGitPaneFilterBar(c, s, ps, dp, state, scope, hasHist)
+					renderGitPaneFilterBar(s, ps, dp, state, scope, hasHist)
 				})
 			if hasGit {
-				renderGitPaneCommentsStrip(c, s, dp, ps.threadID)
+				renderGitPaneCommentsStrip(s, dp, ps.threadID)
 			}
 		}
-		content := ui.Column(c.Key("git-pane-content")).Grow(1).MinHeight(0).FillWidth()
+		content := ui.Column().Key("git-pane-content").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill})
 		contentH := content.Bounds().H
 		if contentH <= 0 {
 			_, winH := c.Size()
@@ -732,50 +736,53 @@ func renderGitPane(c *ui.Context, s *chatState) {
 		content.Children(func() {
 			if scope != "all" {
 				if modern {
-					inspectorFollowSurface(c, s, ps.threadID, "review-follow-surface").Children(func() {
-						renderDiffPanelBody(c, s)
+					inspectorFollowSurface(s, ps.threadID, "review-follow-surface").Children(func() {
+						renderDiffPanelBody(s)
 					})
 				} else {
-					renderDiffPanelBody(c, s)
+					renderDiffPanelBody(s)
 				}
 				return
 			}
 			if !hasGit {
-				inspectorFollowSurface(c, s, ps.threadID, "review-follow-surface").Children(func() {
-					renderReviewPanelBody(c, s, dp)
+				inspectorFollowSurface(s, ps.threadID, "review-follow-surface").Children(func() {
+					renderReviewPanelBody(s, dp)
 				})
 				return
 			}
 			if loading && state.WorkDir == "" {
-				LoadingIndicator(c, "git-pane-loading", "", IconMD)
+				LoadingIndicator("git-pane-loading", "", IconMD)
 				return
 			}
 			if state.WorkDir == "" {
-				renderGitPaneNotRepoEmpty(c, s, ps.threadID)
+				renderGitPaneNotRepoEmpty(s, ps.threadID)
 				return
 			}
-			renderGitPaneAllScope(c, s, ps, dp, pane, contentH, modern)
+			renderGitPaneAllScope(s, ps, dp, pane, contentH, modern)
 		})
 		if hasGit {
-			renderGitPaneUndo(c, ps)
+			renderGitPaneUndo(ps)
 		}
 	})
 	if hasGit {
-		renderGitPaneForceConfirm(c, ps)
+		renderGitPaneForceConfirm(ps)
 		if ps.stash != nil {
-			renderGitStashDialog(c, ps.stash)
+			renderGitStashDialog(ps.stash)
 		}
-		renderGitPRCreateDialog(c, ps.prCreate)
+		renderGitPRCreateDialog(ps.prCreate)
 		if gitPaneRemotesDialog != nil && ps.remotesOpen {
-			gitPaneRemotesDialog(c, s, ps.threadID, &ps.remotesOpen)
+			gitPaneRemotesDialog(s, ps.threadID, &ps.remotesOpen)
 		}
 	}
 }
 
-func renderGitPaneFilterBar(c *ui.Context, s *chatState, ps *gitPaneState, dp *diffPanelState, state GitState, scope string, hasHist bool) {
+func renderGitPaneFilterBar(s *chatState, ps *gitPaneState, dp *diffPanelState, state GitState, scope string, hasHist bool) {
+	c := ui.Current()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if scope != "all" || !hasHist || state.WorkDir == "" {
-		renderReviewScope(c, s, dp)
-		ui.Spacer(c).Grow(1).Shrink(1).MinWidth(0)
+		renderReviewScope(s, dp)
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		ui.Spacer().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Shrink(1)
 		return
 	}
 	h := gitHistoryStateFor(ps)
@@ -783,52 +790,53 @@ func renderGitPaneFilterBar(c *ui.Context, s *chatState, ps *gitPaneState, dp *d
 	searchOpen, search, all, path, writeIndicator := h.searchOpen, h.search, h.opts.All, h.opts.Path, h.writeIndicator
 	h.mu.Unlock()
 	closeSearch := func() { gitHistoryCloseSearch(ps, h) }
+	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 	if searchOpen && c.Shortcut(0, ui.KeyEscape) {
 		closeSearch()
 		searchOpen = false
 	}
 	if searchOpen {
-		renderGitHistorySearchField(c, ps, h, search, closeSearch)
-		renderGitHistoryFileChip(c, ps, h, path)
-		renderGitHistoryScopeDropdown(c, ps, h, all)
+		renderGitHistorySearchField(ps, h, search, closeSearch)
+		renderGitHistoryFileChip(ps, h, path)
+		renderGitHistoryScopeDropdown(ps, h, all)
 		if writeIndicator {
-			LoadingIndicator(c, "git-history-writing", "", IconSM)
+			LoadingIndicator("git-history-writing", "", IconSM)
 		}
 		return
 	}
-	renderReviewScope(c, s, dp)
-	ui.Spacer(c).Grow(1).Shrink(1).MinWidth(0)
-	renderGitHistoryFileChip(c, ps, h, path)
-	renderGitHistorySearchButton(c, ps, h)
-	renderGitHistoryScopeDropdown(c, ps, h, all)
+	renderReviewScope(s, dp)
+	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	ui.Spacer().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Shrink(1)
+	renderGitHistoryFileChip(ps, h, path)
+	renderGitHistorySearchButton(ps, h)
+	renderGitHistoryScopeDropdown(ps, h, all)
 	if writeIndicator {
-		LoadingIndicator(c, "git-history-writing", "", IconSM)
+		LoadingIndicator("git-history-writing", "", IconSM)
 	}
 }
 
-func renderGitPaneCommentsStrip(c *ui.Context, s *chatState, dp *diffPanelState, tid string) {
+func renderGitPaneCommentsStrip(s *chatState, dp *diffPanelState, tid string) {
 	count, queueable, busy, show := reviewCommentsActionState(s, dp, tid)
 	if !show {
 		return
 	}
-	ui.Row(c.Key("git-pane-comments-strip")).
-		FillWidth().
-		Height(ControlLG).
-		Shrink(0).
-		Padding(0, Space3).
-		BorderWidth(0, 0, Hairline, 0).
-		BorderColor(ThemeBorder(c)).
-		Background(ThemeAccent(c).Alpha(0.08)).
-		AlignItems(ui.Center).
-		Transition(motionCollapse(c)).
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Row().Key("git-pane-comments-strip").
+		Style(ui.Style{Width: style.Fill, Height: style.Px(
+			ControlLG), NoShrink: true, Padding: style.Pad(
+
+			0, Space3), Borders: style.Pad(
+
+			0, 0, Hairline, 0), BorderColor: ThemeBorder(), Background: ThemeAccent().Alpha(0.08), Align: style.Center}).
+		Transition(motionCollapse()).
 		Children(func() {
-			renderReviewCommentsActionButton(c, s, dp, tid, count, queueable, busy)
+			renderReviewCommentsActionButton(s, dp, tid, count, queueable, busy)
 		})
 }
 
 type gitTimelineRowKey string
 
-func renderGitTimelineWipHead(c *ui.Context, tid string, files []ReviewFile, entries []git.StatusEntry, graphWidth float32, g *reviewGit, connectDown bool) {
+func renderGitTimelineWipHead(tid string, files []ReviewFile, entries []git.StatusEntry, graphWidth float32, g *reviewGit, connectDown bool) {
 	fileCount := len(files)
 	if fileCount == 0 {
 		fileCount = len(entries)
@@ -838,24 +846,28 @@ func renderGitTimelineWipHead(c *ui.Context, tid string, files []ReviewFile, ent
 		totalAdd += f.Additions
 		totalDel += f.Deletions
 	}
-	ui.Row(c.Key("git-all-wip-head")).FillWidth().Height(RowHeight).AlignItems(ui.Stretch).Background(ThemeWindowBg(c)).Children(func() {
-		renderGitTimelineRailNode(c, graphWidth, ThemeWindowBg(c), connectDown)
-		ui.Row(c.Key("git-all-wip-head-content")).Grow(1).MinWidth(0).FillHeight().Padding(0, Space2, 0, Space1).Gap(Space2).AlignItems(ui.Center).BorderWidth(0, 0, Hairline, 0).BorderColor(ThemeBorder(c)).Children(func() {
-			ui.Text(c, locale.T("gitUncommitted")).FontSize(uiFont(TypeFootnote)).FontWeight(600).TextColor(ThemePrimaryText(c)).SingleLine()
+	ui.Row().Key("git-all-wip-head").Style(ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Align: style.Stretch, Background: ThemeWindowBg()}).Children(func() {
+		renderGitTimelineRailNode(graphWidth, ThemeWindowBg(), connectDown)
+		ui.Row().Key("git-all-wip-head-content").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill, Padding: style.Pad(0, Space2, 0, Space1), Gap: Space2, Align: style.Center, Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder()}).Children(func() {
+			ui.Text(locale.T("gitUncommitted")).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if fileCount > 0 {
-				ui.Text(c, locale.T("gitFilesCount", "count", fileCount)).FontSize(uiFont(TypeCaption)).TextColor(ThemeTertiaryText(c)).SingleLine().Shrink(1).MinWidth(0)
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				ui.Text(locale.T("gitFilesCount", "count", fileCount)).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, MinWidth: style.Px(0)}).Shrink(1)
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if totalAdd > 0 {
-				ui.Text(c, "+"+strconv.Itoa(totalAdd)).Font("monospace").FontSize(uiFont(TypeCaption)).TextColor(ThemeSuccess(c)).Shrink(0)
+				ui.Text("+" + strconv.Itoa(totalAdd)).Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCaption), TextColor: ThemeSuccess(), NoShrink: true})
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if totalDel > 0 {
-				ui.Text(c, "−"+strconv.Itoa(totalDel)).Font("monospace").FontSize(uiFont(TypeCaption)).TextColor(ThemeDanger(c)).Shrink(0)
+				ui.Text("−" + strconv.Itoa(totalDel)).Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), NoShrink: true})
 			}
-			ui.Spacer(c)
+			ui.Spacer()
 			if g != nil {
 				groups := gitChangesGroups(entries)
 				if len(groups[2].entries) > 0 {
-					Button(c, ButtonOpts{
+					Button(ButtonOpts{
 						Key:      "git-all-stage-all",
 						Text:     locale.T("gitStageAll"),
 						Variant:  ButtonGhost,
@@ -868,7 +880,7 @@ func renderGitTimelineWipHead(c *ui.Context, tid string, files []ReviewFile, ent
 						},
 					})
 				} else if len(groups[1].entries) > 0 {
-					Button(c, ButtonOpts{
+					Button(ButtonOpts{
 						Key:      "git-all-unstage-all",
 						Text:     locale.T("gitUnstageAll"),
 						Variant:  ButtonGhost,
@@ -886,7 +898,8 @@ func renderGitTimelineWipHead(c *ui.Context, tid string, files []ReviewFile, ent
 	})
 }
 
-func renderGitPaneAllScope(c *ui.Context, s *chatState, ps *gitPaneState, dp *diffPanelState, host ui.Element, contentH float32, modern bool) {
+func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, host ui.Element, contentH float32, modern bool) {
+	c := ui.Current()
 	tid := ps.threadID
 	var g *reviewGit
 	var detail, errMsg string
@@ -909,10 +922,10 @@ func renderGitPaneAllScope(c *ui.Context, s *chatState, ps *gitPaneState, dp *di
 			reviewGitSyncPaths(s, dp, g, tid, diffLoading)
 		}
 	}
-	surface := inspectorFollowSurface(c, s, tid, "review-follow-surface")
+	surface := inspectorFollowSurface(s, tid, "review-follow-surface")
 	if g != nil && detail != "" && gitPaneDiffView != nil {
 		surface.Children(func() {
-			gitPaneDiffView(c, s, tid, g.ps, detail, false, func() {
+			gitPaneDiffView(s, tid, g.ps, detail, false, func() {
 				diffPanelMu.Lock()
 				dp.gitDetail = ""
 				diffPanelMu.Unlock()
@@ -928,7 +941,7 @@ func renderGitPaneAllScope(c *ui.Context, s *chatState, ps *gitPaneState, dp *di
 	var width, height float32
 	var mode, sha, blamePath string
 	if hasHist {
-		branch, width, height, mode, sha, blamePath = syncGitHistoryState(c, s, ps, h, histClient, surface, contentH)
+		branch, width, height, mode, sha, blamePath = syncGitHistoryState(s, ps, h, histClient, surface, contentH)
 	} else {
 		width = surface.Bounds().W
 		if width <= 0 {
@@ -941,18 +954,21 @@ func renderGitPaneAllScope(c *ui.Context, s *chatState, ps *gitPaneState, dp *di
 
 	surface.Children(func() {
 		if hasHist && mode == "blame" {
-			renderGitHistoryBlamePane(c, s, tid, ps, h, blamePath)
+			renderGitHistoryBlamePane(s, tid, ps, h, blamePath)
 			return
 		}
 		if hasHist && mode == "commit" && width < 640 {
-			renderGitHistoryNarrowCommitPane(c, s, ps, h, histClient, sha)
+			renderGitHistoryNarrowCommitPane(s, ps, h, histClient, sha)
 			return
 		}
 
-		listPane := ui.Column(c.Key("git-all-timeline-pane")).FillWidth().MinHeight(0)
+		listPane := ui.Column().Key("git-all-timeline-pane").Style(ui.Style{Width: style.Fill, MinHeight: style.Px(0)})
 		if hasHist && mode == "commit" {
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .Height is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			listPane.Height(max(RowHeight, height*.45)).Shrink(0)
 		} else {
+			// TODO(mygo 1.0): .Grow is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			listPane.Grow(1)
 		}
 		listPane.Children(func() {
@@ -983,18 +999,19 @@ func renderGitPaneAllScope(c *ui.Context, s *chatState, ps *gitPaneState, dp *di
 				h.mu.Unlock()
 			}
 			if reset {
+				// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 				h.list = ui.ListState{}
 				h.selected = -1
 			}
 			if !hasWorkspace && len(commits) == 0 {
 				if indicator {
-					LoadingIndicator(c, "git-history-loading", "", IconSM)
+					LoadingIndicator("git-history-loading", "", IconSM)
 				} else if !loading {
 					label := locale.T("gitNoCommits")
 					if query != "" {
 						label = locale.T("gitNoMatchingCommits")
 					}
-					renderGitPaneEmpty(c, label, IconGitBranch())
+					renderGitPaneEmpty(label, IconGitBranch())
 				}
 				return
 			}
@@ -1018,7 +1035,7 @@ func renderGitPaneAllScope(c *ui.Context, s *chatState, ps *gitPaneState, dp *di
 
 			if hasHist && len(commits) > 0 {
 				h.list.Selected = &h.selected
-				applyQuietChosen(c, &h.list)
+				applyQuietChosen(&h.list)
 			} else {
 				h.list.Selected = nil
 				h.selected = -1
@@ -1062,7 +1079,7 @@ func renderGitPaneAllScope(c *ui.Context, s *chatState, ps *gitPaneState, dp *di
 					return commits[row-commitOffset].Subject
 				}
 			}
-			if reduceMotion(c) {
+			if reduceMotion() {
 				h.list.MoveAnimation = nil
 			} else {
 				h.list.MoveAnimation = &springGentle
@@ -1070,51 +1087,58 @@ func renderGitPaneAllScope(c *ui.Context, s *chatState, ps *gitPaneState, dp *di
 
 			var ctrl reviewCardsController
 			if len(files) > 0 {
-				ctrl = prepareReviewCards(c, s, dp, host, tid, snapshot, g, reviewHost{}, &h.list, filesOffset, graphWidth)
+				ctrl = prepareReviewCards(s, dp, host, tid, snapshot, g, reviewHost{}, &h.list, filesOffset, graphWidth)
 			}
 
-			list := ui.List(c.Key("git-all-timeline"), &h.list, totalRows, func(row int) {
+			// TODO(mygo 1.0): ui.List takes a signal in 1.0, not a pointer: keep h.list in a *ui.Signal and pass it
+			list := ui.List(&h.list, totalRows, func(row int) {
+				// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				switch {
 				case nodeHeadRows == 1 && row == 0:
-					renderGitTimelineWipHead(c, tid, files, entries, graphWidth, g, totalRows > 1)
+					renderGitTimelineWipHead(tid, files, entries, graphWidth, g, totalRows > 1)
 				case statusRowCount == 1 && row == nodeHeadRows:
-					ui.Row(c.Key("git-all-wip-status")).FillWidth().AlignItems(ui.Stretch).Background(ThemeWindowBg(c)).Children(func() {
+					ui.Row().Key("git-all-wip-status").Style(ui.Style{Width: style.Fill, Align: style.Stretch, Background: ThemeWindowBg()}).Children(func() {
 						if composerRows == 1 || len(commits) > 0 {
-							renderGitTimelineRailLine(c, graphWidth)
+							renderGitTimelineRailLine(graphWidth)
 						} else {
-							ui.Box(c).Width(graphWidth).Shrink(0)
+							ui.Box().Style(ui.Style{Width: style.Px(graphWidth), NoShrink: true})
 						}
-						ui.Column(c.Key("git-all-wip-status-content")).Grow(1).MinWidth(0).Padding(Space3).BorderWidth(0, 0, Hairline, 0).BorderColor(ThemeBorder(c)).Children(func() {
+						ui.Column().Key("git-all-wip-status-content").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Padding: style.Pad(Space3), Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder()}).Children(func() {
 							if errMsg != "" {
-								renderDiffStatusState(c, "review-error", IconOctagonAlert(), errMsg, "", func() { s.loadDiff(tid, "") })
+								renderDiffStatusState("review-error", IconOctagonAlert(), errMsg, "", func() { s.loadDiff(tid, "") })
 							} else {
-								renderDiffStatusState(c, "review-unavailable", iconFileSearch, reviewUnavailableText(snapshot.Unavailable), "", nil)
+								renderDiffStatusState("review-unavailable", iconFileSearch, reviewUnavailableText(snapshot.Unavailable), "", nil)
 							}
 						})
 					})
 				case row >= filesOffset && row < filesOffset+fileRowCount:
 					ctrl.renderRow(row - filesOffset)
 				case composerRows == 1 && row == composerOffset:
-					ui.Row(c.Key("git-all-composer-row")).FillWidth().AlignItems(ui.Stretch).Background(ThemeWindowBg(c)).Children(func() {
-						renderGitTimelineRailLine(c, graphWidth)
-						col := ui.Column(c.Key("git-all-composer-content")).Grow(1).MinWidth(0)
+					ui.Row().Key("git-all-composer-row").Style(ui.Style{Width: style.Fill, Align: style.Stretch, Background: ThemeWindowBg()}).Children(func() {
+						renderGitTimelineRailLine(graphWidth)
+						col := ui.Column().Key("git-all-composer-content").Style(ui.Style{Grow: 1, MinWidth: style.Px(0)})
 						if len(commits) > 0 {
-							col.BorderWidth(0, 0, Hairline, 0).BorderColor(ThemeBorder(c))
+							// TODO(mygo 1.0): .BorderColor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							// TODO(mygo 1.0): .BorderWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							col.BorderWidth(0, 0, Hairline, 0).BorderColor(ThemeBorder())
 						}
 						col.Children(func() {
-							renderGitCommitComposerCard(c, s, tid, g.ps, host)
+							renderGitCommitComposerCard(s, tid, g.ps, host)
 						})
 					})
 				default:
 					j := row - commitOffset
-					renderGitHistoryRow(c, s, ps, h, histClient, branch, width, graphWidth, commits[j], graph[j], row == h.selected, j == 0 && hasWorkspace)
+					renderGitHistoryRow(s, ps, h, histClient, branch, width, graphWidth, commits[j], graph[j], row == h.selected, j == 0 && hasWorkspace)
 				}
-			}).FillWidth().Grow(1).MinHeight(0)
+			}).Key("git-all-timeline").
+				Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)})
 
 			if h.selected >= 0 && h.selected < commitOffset {
 				h.selected = -1
+				// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
 				c.Invalidate()
 			}
+			// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 			if hasHist && list.Submitted() && h.selected >= commitOffset && h.selected < commitOffset+len(commits) {
 				openGitCommitDetail(ps, commits[h.selected-commitOffset].SHA)
 			}
@@ -1124,31 +1148,33 @@ func renderGitPaneAllScope(c *ui.Context, s *chatState, ps *gitPaneState, dp *di
 					h.load(ps, histClient, false)
 				}
 				if indicator {
-					LoadingIndicator(c, "git-history-more", "", IconSM)
+					LoadingIndicator("git-history-more", "", IconSM)
 				}
 			}
 		})
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if hasHist && mode == "commit" {
-			ui.Column(c.Key("git-history-detail-pane")).FillWidth().Grow(1).MinHeight(0).BorderWidth(Hairline, 0, 0, 0).BorderColor(ThemeBorder(c)).Children(func() { renderGitHistoryDetail(c, s, ps, h, histClient) })
+			ui.Column().Key("git-history-detail-pane").Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0), Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeBorder()}).Children(func() { renderGitHistoryDetail(s, ps, h, histClient) })
 		}
 	})
 
 	if hasHist {
-		renderGitHistoryDialog(c, s, ps, h, histClient)
+		renderGitHistoryDialog(s, ps, h, histClient)
 	}
 	if g != nil {
-		renderGitChangesDialogsFor(c, s, tid, g.ps)
+		renderGitChangesDialogsFor(s, tid, g.ps)
 	}
 }
 
-func renderGitSyncSpin(c *ui.Context) {
-	if reduceMotion(c) {
-		ui.Icon(c, IconRefreshCw()).Size(IconSM, IconSM)
+func renderGitSyncSpin() {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	if reduceMotion() {
+		ui.Icon(IconRefreshCw()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM)})
 		return
 	}
-	color := c.Theme().Text
-	ui.Box(c).Size(IconSM, IconSM).Draw(func(p *ui.Painter, r ui.Rect) {
+	color := style.Palette.Text
+	ui.Box().Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM)}).Draw(func(p *ui.Painter, r ui.Rect) {
 		angle := float32(p.Now().UnixNano()%int64(4*DurBase)) / float32(4*DurBase) * 360
 		p.Transform(ui.Rotation(angle), r.X+r.W/2, r.Y+r.H/2, func() {
 			p.Icon(IconRefreshCw(), r, color)
@@ -1160,8 +1186,9 @@ func renderGitSyncSpin(c *ui.Context) {
 // gitPaneMenuWidth 是 Git 面板更多菜单的固定列宽，能放下最长的「合并子代理改动（PR）」/「Merge Bee Changes (PR)」。
 const gitPaneMenuWidth = 248
 
-func renderGitPaneToolbar(c *ui.Context, s *chatState, ps *gitPaneState, state GitState, width float32) {
-	ui.Row(c.Key("git-pane-toolbar")).FillWidth().Height(diffHeaderHeight).Shrink(0).Padding(0, Space3).Gap(Space2).AlignItems(ui.Center).BorderWidth(0, 0, Hairline, 0).BorderColor(ThemeBorder(c)).Children(func() {
+func renderGitPaneToolbar(s *chatState, ps *gitPaneState, state GitState, width float32) {
+	c := ui.Current()
+	ui.Row().Key("git-pane-toolbar").Style(ui.Style{Width: style.Fill, Height: style.Px(diffHeaderHeight), NoShrink: true, Padding: style.Pad(0, Space3), Gap: Space2, Align: style.Center, Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder()}).Children(func() {
 		branch := state.Branch
 		if state.Detached {
 			branch = state.Head
@@ -1172,35 +1199,45 @@ func renderGitPaneToolbar(c *ui.Context, s *chatState, ps *gitPaneState, state G
 		if branch == "" {
 			branch = "Git"
 		}
-		btn := ui.ButtonBase(c.Key("git-pane-branch-btn")).Label(branch).Height(ControlMD).Padding(0, Space2).Radius(RadiusSM).MaxWidth(width * 0.4).MinWidth(0).Shrink(1).Gap(Space2).AlignItems(ui.Center).Transition(motionFeedback(c))
-		scale := motionPressScale(c, btn, "git-pane-branch-press", btn.Pressed())
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		btn := ui.ButtonBase().Key("git-pane-branch-btn").Label(branch).Style(ui.Style{Height: style.Px(ControlMD), Padding: style.Pad(0, Space2), Radius: RadiusSM, MaxWidth: style.Px(width * 0.4), MinWidth: style.Px(0), Gap: Space2, Align: style.Center}).Shrink(1).Transition(motionFeedback())
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+		scale := motionPressScale(btn, "git-pane-branch-press", btn.Pressed())
+		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 		btn.Scale(scale, scale)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 		if btn.Hovered() {
-			btn.Background(ThemeHover(c))
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			btn.Background(ThemeHover())
 		}
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		if btn.Clicked() && gitPaneBranchPopover != nil {
 			openBranchPopover(s, ps.threadID)
 			ps.branchOpen = true
 			s.invalidate()
 		}
 		btn.Children(func() {
-			ui.Icon(c, IconGitBranch()).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
-			ui.Text(c, branch).FontSize(uiFont(TypeFootnote)).SingleLine().Shrink(1).MinWidth(0)
+			ui.Icon(IconGitBranch()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Text(branch).Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, MinWidth: style.Px(0)}).Shrink(1)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if state.HasUpstream {
 				if state.Ahead > 0 {
-					ui.Text(c, fmt.Sprintf("↑%d", state.Ahead)).FontSize(uiFont(TypeCaption)).TextColor(ThemeSuccess(c))
+					ui.Textf("↑%d", state.Ahead).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSuccess()})
 				}
 				if state.Behind > 0 {
-					ui.Text(c, fmt.Sprintf("↓%d", state.Behind)).FontSize(uiFont(TypeCaption)).TextColor(ThemeWarning(c))
+					ui.Textf("↓%d", state.Behind).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeWarning()})
 				}
 			}
 		})
-		appPopover(c.Key("git-pane-branch-popover"), btn, &ps.branchOpen, nil, func() {
+		// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+		appPopover(btn, &ps.branchOpen, nil, func() {
 			if gitPaneBranchPopover != nil {
-				gitPaneBranchPopover(c, s, ps.threadID, width, &ps.branchOpen)
+				gitPaneBranchPopover(s, ps.threadID, width, &ps.branchOpen)
 			}
 		})
-		ui.Spacer(c)
+		ui.Spacer()
 		dp := getDiffPanelState(s)
 		var diffLoading bool
 		var turnID string
@@ -1226,16 +1263,21 @@ func renderGitPaneToolbar(c *ui.Context, s *chatState, ps *gitPaneState, state G
 		if state.WorkDir == "" && !busy {
 			tip = locale.T("gitStatusUnavailable")
 		}
-		b := ui.ButtonBase(c.Key("git-pane-sync")).Label(btnLabel).Tooltip(tip).Height(ControlMD).Padding(0, Space2).Radius(RadiusSM).Gap(Space1).AlignItems(ui.Center).Disabled(disabled).Transition(motionFeedback(c))
-		scale = motionPressScale(c, b, "git-pane-sync-press", !disabled && b.Pressed())
+		b := ui.ButtonBase().Key("git-pane-sync").Label(btnLabel).Tooltip(tip).Style(ui.Style{Height: style.Px(ControlMD), Padding: style.Pad(0, Space2), Radius: RadiusSM, Gap: Space1, Align: style.Center}).Disabled(disabled).Transition(motionFeedback())
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+		scale = motionPressScale(b, "git-pane-sync-press", !disabled && b.Pressed())
 		b.Scale(scale, scale)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 		if b.Hovered() {
-			b.Background(ThemeHover(c))
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			b.Background(ThemeHover())
 		}
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 		stop := busy && b.Hovered()
 		if busy {
 			b.Label(locale.T("gitStop")).Tooltip(locale.T("gitStop"))
 		}
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		if b.Clicked() && !disabled {
 			if busy {
 				ps.stopSyncAndRefresh(s, dp)
@@ -1251,31 +1293,34 @@ func renderGitPaneToolbar(c *ui.Context, s *chatState, ps *gitPaneState, state G
 			}
 		}
 		b.Children(func() {
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case stop:
-				ui.Icon(c, IconSquare()).Size(IconSM, IconSM)
+				ui.Icon(IconSquare()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM)})
 			case busy:
-				renderGitSyncSpin(c)
+				renderGitSyncSpin()
 			default:
-				ui.Icon(c, IconRefreshCw()).Size(IconSM, IconSM)
+				ui.Icon(IconRefreshCw()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM)})
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if width >= KanbanBoardPaneMinWidth {
 				switch {
 				case stop:
-					ui.Text(c, locale.T("gitStop")).FontSize(uiFont(TypeFootnote))
+					ui.Text(locale.T("gitStop")).Style(ui.Style{FontSize: uiFont(TypeFootnote)})
 				case busy:
 					text := locale.T("gitRefreshing")
 					if syncing && !iconOnly {
 						text = label
 					}
-					ui.Text(c, text).FontSize(uiFont(TypeFootnote))
+					ui.Text(text).Style(ui.Style{FontSize: uiFont(TypeFootnote)})
 				case !iconOnly:
-					ui.Text(c, label).FontSize(uiFont(TypeFootnote))
+					ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeFootnote)})
 				}
 			}
 		})
-		more := IconButton(c, IconButtonProps{Key: "git-pane-more", Icon: IconMoreHorizontal(), Label: locale.T("gitMoreActions"), Tooltip: locale.T("gitMoreActions"), Variant: ButtonGhost, Size: ControlMD, OnClick: func() { ps.menuOpen = true; s.invalidate() }})
-		appPopover(c.Key("git-pane-more-popover"), more, &ps.menuOpen, func() {
+		more := IconButton(IconButtonProps{Key: "git-pane-more", Icon: IconMoreHorizontal(), Label: locale.T("gitMoreActions"), Tooltip: locale.T("gitMoreActions"), Variant: ButtonGhost, Size: ControlMD, OnClick: func() { ps.menuOpen = true; s.invalidate() }})
+		// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+		appPopover(more, &ps.menuOpen, func() {
 			s.cancelPushPRConfirm()
 			ps.turnsOpen = false
 		}, func() {
@@ -1296,10 +1341,10 @@ func renderGitPaneToolbar(c *ui.Context, s *chatState, ps *gitPaneState, state G
 				reviewData = buildReviewHeaderMenuData(s, dp, ps.threadID, reviewTurns(s), turnID, scope)
 			}
 			_, winH := c.Size()
-			popoverCard(c, ui.Column(c.Key("git-pane-menu")).Width(gitPaneMenuWidth)).Padding(Space1).Gap(Space0).Children(func() {
+			popoverCard(ui.Column().Key("git-pane-menu").Style(ui.Style{Width: style.Px(gitPaneMenuWidth)})).Style(ui.Style{Padding: style.Pad(Space1), Gap: Space0}).Children(func() {
 				// 菜单项左对齐，按刷新与同步、视图与轮次、暂存与贮藏、PR、仓库分组，组间用细分隔线；禁用时保留原因提示。
 				option := func(key, label string, blocked, checked, danger bool, tip string, onClick func()) {
-					el := menuRow(c, menuRowProps{
+					el := menuRow(menuRowProps{
 						Key:      "git-pane-menu-" + key,
 						Label:    label,
 						Title:    label,
@@ -1317,8 +1362,8 @@ func renderGitPaneToolbar(c *ui.Context, s *chatState, ps *gitPaneState, state G
 						el.Tooltip(tip)
 					}
 				}
-				ui.Scroll(c.Key("git-pane-menu-scroll")).MaxHeight(max(120, winH-80)).FillWidth().Children(func() {
-					ui.Column(c.Key("git-pane-menu-rows")).FillWidth().Gap(Space0).FocusGroup(ui.Vertical).Children(func() {
+				ui.ScrollView().Key("git-pane-menu-scroll").Style(ui.Style{MaxHeight: style.Px(max(120, winH-80)), Width: style.Fill}).Children(func() {
+					ui.Column().Key("git-pane-menu-rows").Style(ui.Style{Width: style.Fill, Gap: Space0}).FocusGroup(ui.Vertical).Children(func() {
 						// 1. 刷新与同步
 						option("refresh", locale.T("gitRefreshChanges"), ps.threadID == "", false, false, "", func() {
 							s.loadDiff(ps.threadID, turnID)
@@ -1344,7 +1389,7 @@ func renderGitPaneToolbar(c *ui.Context, s *chatState, ps *gitPaneState, state G
 
 						// 2. 视图与轮次
 						if modern && dp != nil {
-							gitMenuDivider(c)
+							gitMenuDivider()
 							for _, it := range reviewData.viewItems {
 								it := it
 								tip := ""
@@ -1361,7 +1406,7 @@ func renderGitPaneToolbar(c *ui.Context, s *chatState, ps *gitPaneState, state G
 										break
 									}
 								}
-								menuRow(c, menuRowProps{
+								menuRow(menuRowProps{
 									Key:      "git-pane-menu-turns",
 									Label:    locale.T("gitTurns"),
 									Title:    locale.T("gitTurns"),
@@ -1382,7 +1427,7 @@ func renderGitPaneToolbar(c *ui.Context, s *chatState, ps *gitPaneState, state G
 						}
 
 						// 3. 暂存与贮藏
-						gitMenuDivider(c)
+						gitMenuDivider()
 						for _, it := range reviewData.stageItems {
 							it := it
 							option(it.key, it.label, it.disabled, it.checked, it.danger, "", it.onClick)
@@ -1405,7 +1450,7 @@ func renderGitPaneToolbar(c *ui.Context, s *chatState, ps *gitPaneState, state G
 						}
 
 						// 4. PR
-						gitMenuDivider(c)
+						gitMenuDivider()
 						prTip := ""
 						if repoURL == "" {
 							prTip = locale.T("gitNoRemoteURL")
@@ -1433,7 +1478,7 @@ func renderGitPaneToolbar(c *ui.Context, s *chatState, ps *gitPaneState, state G
 						// 5. 仓库
 						showRepo, showRemotes := repoURL != "", gitPaneRemotesDialog != nil
 						if showRepo || showRemotes {
-							gitMenuDivider(c)
+							gitMenuDivider()
 							if showRepo {
 								option("repo", locale.T("gitOpenRepo"), false, false, false, "", func() {
 									c.OpenURL(repoURL)
@@ -1450,7 +1495,7 @@ func renderGitPaneToolbar(c *ui.Context, s *chatState, ps *gitPaneState, state G
 					})
 				})
 				if pushConfirm {
-					renderGitPushPRConfirm(c, s, state)
+					renderGitPushPRConfirm(s, state)
 				}
 			})
 		})
@@ -1488,7 +1533,7 @@ func gitPaneAIResolvePrompt(conflicts []git.ConflictFile) string {
 	return b.String()
 }
 
-func renderGitPaneOpBanner(c *ui.Context, s *chatState, ps *gitPaneState) {
+func renderGitPaneOpBanner(s *chatState, ps *gitPaneState) {
 	ps.mu.Lock()
 	op, syncing := ps.op, ps.syncing
 	ps.mu.Unlock()
@@ -1496,10 +1541,12 @@ func renderGitPaneOpBanner(c *ui.Context, s *chatState, ps *gitPaneState) {
 		return
 	}
 	busy := gitPaneAgentBusy(s, ps.threadID)
-	ui.Row(c.Key("git-pane-op-banner")).FillWidth().Height(ControlLG).Shrink(0).Radius(RadiusMD).Background(ThemeWarning(c).Alpha(0.12)).Padding(0, Space3).Gap(Space2).AlignItems(ui.Center).Transition(motionCollapse(c)).Children(func() {
-		ui.Text(c, gitPaneOpTitle(op)).FontSize(uiFont(TypeFootnote)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Row().Key("git-pane-op-banner").Style(ui.Style{Width: style.Fill, Height: style.Px(ControlLG), NoShrink: true, Radius: RadiusMD, Background: ThemeWarning().Alpha(0.12), Padding: style.Pad(0, Space3), Gap: Space2, Align: style.Center}).Transition(motionCollapse()).Children(func() {
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		ui.Text(gitPaneOpTitle(op)).Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, Grow: 1, MinWidth: style.Px(0)}).Shrink(1)
 		if len(op.Conflicts) > 0 {
-			Button(c, ButtonOpts{Key: "git-pane-op-conflicts", Text: locale.T("gitConflictsBadge", "count", len(op.Conflicts)), Variant: ButtonGhost, Size: ControlSM, OnClick: func() {
+			Button(ButtonOpts{Key: "git-pane-op-conflicts", Text: locale.T("gitConflictsBadge", "count", len(op.Conflicts)), Variant: ButtonGhost, Size: ControlSM, OnClick: func() {
 				openReviewUncommitted(s, op.Conflicts[0].Path)
 			}})
 			// 禁用条件与「中止」一致：Git 操作进行中或 Agent 正在修改工作区。
@@ -1510,7 +1557,7 @@ func renderGitPaneOpBanner(c *ui.Context, s *chatState, ps *gitPaneState) {
 			if busy {
 				tip = locale.T("gitAgentBusy")
 			}
-			Button(c, ButtonOpts{Key: "git-pane-op-ai-resolve", Text: locale.T("gitResolveWithAI"), Variant: ButtonGhost, Size: ControlSM, Disabled: syncing || busy, Tooltip: tip, OnClick: func() {
+			Button(ButtonOpts{Key: "git-pane-op-ai-resolve", Text: locale.T("gitResolveWithAI"), Variant: ButtonGhost, Size: ControlSM, Disabled: syncing || busy, Tooltip: tip, OnClick: func() {
 				s.sendDraft(ps.threadID, gitPaneAIResolvePrompt(op.Conflicts))
 			}})
 		}
@@ -1536,12 +1583,12 @@ func renderGitPaneOpBanner(c *ui.Context, s *chatState, ps *gitPaneState) {
 			if busy {
 				tip = locale.T("gitAgentBusy")
 			}
-			Button(c, ButtonOpts{Key: "git-pane-op-" + item.action, Text: item.label, Size: ControlSM, Variant: variant, Disabled: disabled, Tooltip: tip, OnClick: func() { ps.run(item.action) }})
+			Button(ButtonOpts{Key: "git-pane-op-" + item.action, Text: item.label, Size: ControlSM, Variant: variant, Disabled: disabled, Tooltip: tip, OnClick: func() { ps.run(item.action) }})
 		}
 	})
 }
 
-func renderGitPaneFailure(c *ui.Context, ps *gitPaneState) {
+func renderGitPaneFailure(ps *gitPaneState) {
 	ps.mu.Lock()
 	failure, syncing := ps.failure, ps.syncing
 	ps.mu.Unlock()
@@ -1552,29 +1599,32 @@ func renderGitPaneFailure(c *ui.Context, ps *gitPaneState) {
 	if syncing {
 		tip = locale.T("gitOpInProgress")
 	}
-	ui.Column(c.Key("git-pane-error")).FillWidth().Padding(Space3).Gap(Space2).Radius(RadiusMD).Background(ThemeDanger(c).Alpha(0.12)).Transition(motionCollapse(c)).Children(func() {
-		ui.Row(c).FillWidth().Gap(Space2).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, failure.Title).FontSize(uiFont(TypeBody)).Grow(1).Shrink(1).MinWidth(0)
-			Button(c, ButtonOpts{Text: locale.T("gitDetails"), Variant: ButtonGhost, Size: ControlSM, OnClick: func() {
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Column().Key("git-pane-error").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3), Gap: Space2, Radius: RadiusMD, Background: ThemeDanger().Alpha(0.12)}).Transition(motionCollapse()).Children(func() {
+		ui.Row().Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Text(failure.Title).Style(ui.Style{FontSize: uiFont(TypeBody), Grow: 1, MinWidth: style.Px(0)}).Shrink(1)
+			Button(ButtonOpts{Text: locale.T("gitDetails"), Variant: ButtonGhost, Size: ControlSM, OnClick: func() {
 				ps.detailOpen = !ps.detailOpen
 				if ps.owner != nil {
 					ps.owner.invalidate()
 				}
 			}})
-			IconButton(c, IconButtonProps{Icon: IconX(), Label: locale.T("gitDismissError"), Size: ControlSM, Variant: ButtonGhost, OnClick: func() { ps.fail(nil) }})
+			IconButton(IconButtonProps{Icon: IconX(), Label: locale.T("gitDismissError"), Size: ControlSM, Variant: ButtonGhost, OnClick: func() { ps.fail(nil) }})
 		})
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch failure.Kind {
 		case git.FailureDiverged:
-			ui.Row(c).Gap(Space2).Children(func() {
-				Button(c, ButtonOpts{Text: locale.T("gitPullRebase"), Variant: ButtonSecondary, Disabled: syncing, Tooltip: tip, OnClick: func() { ps.run("rebase") }})
-				Button(c, ButtonOpts{Text: locale.T("gitPullMerge"), Variant: ButtonSecondary, Disabled: syncing, Tooltip: tip, OnClick: func() { ps.run("merge") }})
+			ui.Row().Style(ui.Style{Gap: Space2}).Children(func() {
+				Button(ButtonOpts{Text: locale.T("gitPullRebase"), Variant: ButtonSecondary, Disabled: syncing, Tooltip: tip, OnClick: func() { ps.run("rebase") }})
+				Button(ButtonOpts{Text: locale.T("gitPullMerge"), Variant: ButtonSecondary, Disabled: syncing, Tooltip: tip, OnClick: func() { ps.run("merge") }})
 			})
 		case git.FailureNoUpstream:
-			Button(c, ButtonOpts{Text: locale.T("gitPublish"), Variant: ButtonSecondary, Disabled: syncing, Tooltip: tip, OnClick: func() { ps.run("push") }})
+			Button(ButtonOpts{Text: locale.T("gitPublish"), Variant: ButtonSecondary, Disabled: syncing, Tooltip: tip, OnClick: func() { ps.run("push") }})
 		case git.FailureRejected:
-			Button(c, ButtonOpts{Text: locale.T("gitPullAndRetry"), Variant: ButtonSecondary, Disabled: syncing, Tooltip: tip, OnClick: func() { ps.run("retry") }})
+			Button(ButtonOpts{Text: locale.T("gitPullAndRetry"), Variant: ButtonSecondary, Disabled: syncing, Tooltip: tip, OnClick: func() { ps.run("retry") }})
 		case git.FailureLease:
-			Button(c, ButtonOpts{Text: locale.T("gitForcePushDots"), Variant: ButtonSecondary, Disabled: syncing, Tooltip: tip, OnClick: func() {
+			Button(ButtonOpts{Text: locale.T("gitForcePushDots"), Variant: ButtonSecondary, Disabled: syncing, Tooltip: tip, OnClick: func() {
 				ps.mu.Lock()
 				ps.forceBranch, ps.forceOpen = ps.state.Branch, true
 				ps.mu.Unlock()
@@ -1584,31 +1634,34 @@ func renderGitPaneFailure(c *ui.Context, ps *gitPaneState) {
 			}})
 		default:
 			if failure.Hint != "" {
-				ui.Text(c, failure.Hint).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+				ui.Text(failure.Hint).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			}
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if ps.detailOpen {
-			ui.Scroll(c.Key("git-pane-error-detail")).FillWidth().MaxHeight(inspectorDefaultWidth).Children(func() {
-				ui.Text(c, failure.Detail).Font("monospace").FontSize(uiFont(TypeCode)).Selectable()
+			ui.ScrollView().Key("git-pane-error-detail").Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(inspectorDefaultWidth)}).Children(func() {
+				ui.Text(failure.Detail).Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCode)}).Selectable()
 			})
 		}
 	})
 }
 
-func renderGitPaneSwitchStash(c *ui.Context, ps *gitPaneState) {
+func renderGitPaneSwitchStash(ps *gitPaneState) {
 	ps.mu.Lock()
 	entry, syncing := ps.switchStash, ps.syncing
 	ps.mu.Unlock()
 	if entry == nil {
 		return
 	}
-	ui.Row(c.Key("git-pane-switch-stash")).FillWidth().Height(ControlLG).Shrink(0).Padding(0, Space3).Gap(Space2).AlignItems(ui.Center).Background(ThemeSelected(c)).Transition(motionCollapse(c)).Children(func() {
-		ui.Text(c, locale.T("gitSwitchStashBanner")).FontSize(uiFont(TypeFootnote)).Grow(1).Shrink(1).MinWidth(0)
-		Button(c, ButtonOpts{Text: locale.T("gitRestore"), Variant: ButtonGhost, Size: ControlSM, Disabled: syncing, OnClick: func() { ps.run("restore-switch-stash") }})
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Row().Key("git-pane-switch-stash").Style(ui.Style{Width: style.Fill, Height: style.Px(ControlLG), NoShrink: true, Padding: style.Pad(0, Space3), Gap: Space2, Align: style.Center, Background: ThemeSelected()}).Transition(motionCollapse()).Children(func() {
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		ui.Text(locale.T("gitSwitchStashBanner")).Style(ui.Style{FontSize: uiFont(TypeFootnote), Grow: 1, MinWidth: style.Px(0)}).Shrink(1)
+		Button(ButtonOpts{Text: locale.T("gitRestore"), Variant: ButtonGhost, Size: ControlSM, Disabled: syncing, OnClick: func() { ps.run("restore-switch-stash") }})
 	})
 }
 
-func renderGitPaneForceConfirm(c *ui.Context, ps *gitPaneState) {
+func renderGitPaneForceConfirm(ps *gitPaneState) {
 	ps.mu.Lock()
 	blocked := ps.syncing || ps.state.Detached || ps.state.Branch != ps.forceBranch
 	open, branch := ps.forceOpen, ps.forceBranch
@@ -1617,7 +1670,7 @@ func renderGitPaneForceConfirm(c *ui.Context, ps *gitPaneState) {
 	if blocked {
 		tip = locale.T("gitOpOrBranchChanged")
 	}
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:             "git-pane-force-dialog",
 		Open:            open,
 		Tone:            ConfirmDanger,
@@ -1647,7 +1700,7 @@ func renderGitPaneForceConfirm(c *ui.Context, ps *gitPaneState) {
 	})
 }
 
-func renderGitPaneUndo(c *ui.Context, ps *gitPaneState) {
+func renderGitPaneUndo(ps *gitPaneState) {
 	ps.mu.Lock()
 	label, snap, syncing := ps.undoLabel, ps.undoSnap, ps.syncing
 	ps.mu.Unlock()
@@ -1658,20 +1711,21 @@ func renderGitPaneUndo(c *ui.Context, ps *gitPaneState) {
 	if syncing {
 		tip = locale.T("gitOpInProgress")
 	}
-	ui.Row(c.Key("git-pane-undo")).FillWidth().Padding(Space3).Gap(Space2).AlignItems(ui.Center).Background(ThemeSelected(c)).Transition(motionCollapse(c)).Children(func() {
-		ui.Text(c, label+" ·").FontSize(uiFont(TypeFootnote))
-		Button(c, ButtonOpts{Text: locale.T("gitUndo"), Variant: ButtonGhost, Size: ControlSM, Disabled: syncing, Tooltip: tip, OnClick: func() { ps.run("undo") }})
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Row().Key("git-pane-undo").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3), Gap: Space2, Align: style.Center, Background: ThemeSelected()}).Transition(motionCollapse()).Children(func() {
+		ui.Text(label + " ·").Style(ui.Style{FontSize: uiFont(TypeFootnote)})
+		Button(ButtonOpts{Text: locale.T("gitUndo"), Variant: ButtonGhost, Size: ControlSM, Disabled: syncing, Tooltip: tip, OnClick: func() { ps.run("undo") }})
 	})
 }
 
-func renderGitPaneEmpty(c *ui.Context, title string, icon *ui.SVG) {
-	ui.Column(c.Key("git-pane-empty")).Fill().Center().Gap(Space3).Children(func() {
-		EmptyState(c, EmptyStateProps{Icon: icon, Title: title})
+func renderGitPaneEmpty(title string, icon *ui.SVG) {
+	ui.Column().Key("git-pane-empty").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Gap: Space3}).Children(func() {
+		EmptyState(EmptyStateProps{Icon: icon, Title: title})
 	})
 }
 
-func renderGitPaneNotRepoEmpty(c *ui.Context, s *chatState, threadID string) {
-	ui.Column(c.Key("git-pane-empty")).Fill().Center().Gap(Space3).Children(func() {
+func renderGitPaneNotRepoEmpty(s *chatState, threadID string) {
+	ui.Column().Key("git-pane-empty").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Gap: Space3}).Children(func() {
 		var action func()
 		if canGitInit(s) {
 			initBusy := isGitInitBusy(s, threadID)
@@ -1685,7 +1739,7 @@ func renderGitPaneNotRepoEmpty(c *ui.Context, s *chatState, threadID string) {
 				btnText = locale.T("gitInitBusy")
 			}
 			action = func() {
-				Button(c, ButtonOpts{
+				Button(ButtonOpts{
 					Key:      "git-pane-init-btn",
 					Text:     btnText,
 					Icon:     IconPlus(),
@@ -1700,6 +1754,6 @@ func renderGitPaneNotRepoEmpty(c *ui.Context, s *chatState, threadID string) {
 				})
 			}
 		}
-		EmptyState(c, EmptyStateProps{Icon: IconGitBranch(), Title: locale.T("gitNotRepoDir"), Action: action})
+		EmptyState(EmptyStateProps{Icon: IconGitBranch(), Title: locale.T("gitNotRepoDir"), Action: action})
 	})
 }

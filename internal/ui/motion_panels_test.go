@@ -5,11 +5,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestMotionPanelsQuotaBounds(t *testing.T) {
-	color := ui.Color{R: 1, G: 2, B: 3, A: 255}
+	color := style.Color{R: 1, G: 2, B: 3, A: 255}
 	for _, tc := range []struct {
 		outer, inner         float64
 		wantOuter, wantInner float64
@@ -30,15 +31,15 @@ func TestMotionPanelsQuotaReducedJump(t *testing.T) {
 	setAppReduceMotion(t, true)
 	used := float64(0)
 	options := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
-	actual := ui.NewTesterWith(func(c *ui.Context) {
-		renderComposerQuotaRing(c, "motion-test", "额度", &quotaRingWindow{used: used}, nil)
+	actual := ui.NewTesterWith(func() {
+		renderComposerQuotaRing("motion-test", "额度", &quotaRingWindow{used: used}, nil)
 	}, 40, 40, options)
 	for _, used = range []float64{0, 100, 0, 100} {
 		actual.Frame()
-		expected := ui.NewTesterWith(func(c *ui.Context) {
-			color := quotaLevelColor(c, used)
-			ui.Box(c.Key("expected")).Size(IconMD, IconMD).Children(func() {
-				ui.Image(c, makeQuotaRingSVG(isDark(c), used/100, 0, true, false, color, ThemeSecondaryText(c))).Size(IconMD, IconMD).Fit(ui.Contain)
+		expected := ui.NewTesterWith(func() {
+			color := quotaLevelColor(used)
+			ui.Box().Key("expected").Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD)}).Children(func() {
+				ui.Image(makeQuotaRingSVG(isDark(), used/100, 0, true, false, color, ThemeSecondaryText())).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD)}).Fit(ui.Contain)
 			})
 		}, 40, 40, options)
 		expected.Frame()
@@ -54,15 +55,16 @@ func TestMotionPanelsQuotaReducedJump(t *testing.T) {
 func TestMotionPanelsReducedFeedback(t *testing.T) {
 	setAppReduceMotion(t, true)
 	x := float32(0)
-	color := ui.Color{R: 255, A: 255}
+	color := style.Color{R: 255, A: 255}
 	options := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
-	actual := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c.Key("item")).Absolute().Left(x).Top(0).Size(20, 20).Background(color).Label("item").Transition(motionFeedback(c))
+	actual := ui.NewTesterWith(func() {
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		ui.Box().Key("item").Style(ui.Style{Position: style.Absolute, Left: style.Px(x), Top: style.Px(0), Width: 20, Height: 20, Background: color}).Label("item").Transition(motionFeedback())
 	}, 100, 40, options)
-	x, color = 50, ui.Color{B: 255, A: 255}
+	x, color = 50, style.Color{B: 255, A: 255}
 	actual.Frame()
-	expected := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c.Key("item")).Absolute().Left(x).Top(0).Size(20, 20).Background(color).Label("item")
+	expected := ui.NewTesterWith(func() {
+		ui.Box().Key("item").Style(ui.Style{Position: style.Absolute, Left: style.Px(x), Top: style.Px(0), Width: 20, Height: 20, Background: color}).Label("item")
 	}, 100, 40, options)
 	expected.Frame()
 	if !bytes.Equal(actual.Image().Pix, expected.Image().Pix) {
@@ -78,11 +80,11 @@ func TestMotionPanelsModelPageReduced(t *testing.T) {
 	depth, selected := 0, float32(0)
 	state := &ModelPickerState{}
 	var slide float32
-	tester := ui.NewTesterWith(func(c *ui.Context) {
-		page := ui.Column(c.Key("page"))
-		modelPickerPageTransition(c, page, state, depth)
-		page.Children(func() { ui.Text(c, "模型页") })
-		slide = modelPickerTabSlide(c, ui.Box(c.Key("tab")), selected)
+	tester := ui.NewTesterWith(func() {
+		page := ui.Column().Key("page")
+		modelPickerPageTransition(page, state, depth)
+		page.Children(func() { ui.Text("模型页") })
+		slide = modelPickerTabSlide(ui.Box().Key("tab"), selected)
 	}, 200, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	for _, d := range []int{1, 2, 1, 0} {
 		depth = d
@@ -101,11 +103,11 @@ func TestMotionPanelsModelPageRapidReverse(t *testing.T) {
 	depth, selected := 0, float32(0)
 	state := &ModelPickerState{}
 	var slide float32
-	tester := ui.NewTester(func(c *ui.Context) {
-		page := ui.Column(c.Key("page"))
-		modelPickerPageTransition(c, page, state, depth)
-		page.Children(func() { ui.Text(c, "模型页") })
-		slide = modelPickerTabSlide(c, ui.Box(c.Key("tab")), selected)
+	tester := ui.NewTester(func() {
+		page := ui.Column().Key("page")
+		modelPickerPageTransition(page, state, depth)
+		page.Children(func() { ui.Text("模型页") })
+		slide = modelPickerTabSlide(ui.Box().Key("tab"), selected)
 	}, 200, 100)
 	depth, selected = 1, 1
 	tester.Frame()
@@ -139,10 +141,10 @@ func TestMotionPanelsSwarmReduced(t *testing.T) {
 	}}
 	show := true
 	s := &chatState{}
-	tester := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c.Key("shell")).Fill().Children(func() {
+	tester := ui.NewTesterWith(func() {
+		ui.Column().Key("shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			if show {
-				renderSwarmPanelCard(c, s, frame, teamPanelID, nil)
+				renderSwarmPanelCard(s, frame, teamPanelID, nil)
 			}
 		})
 	}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

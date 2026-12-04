@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	git "mcode/internal/git"
 
@@ -125,7 +126,7 @@ func TestComposerPlanCapsuleEmbeddedBee(t *testing.T) {
 	if !ok || !view.Visible || view.Done != 2 || view.Total != 3 {
 		t.Fatalf("子代理待办视图 = %+v, ok=%v", view, ok)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderComposerPlanBar(c, s, "bee") }, 600, 200)
+	tt := ui.NewTester(func() { renderComposerPlanBar(s, "bee") }, 600, 200)
 	tt.Frame()
 	if _, ok := tt.Find("待办进度 2/3"); ok || tt.HasText("三") {
 		t.Fatalf("子代理输入框不应显示待办条: %v", tt.Texts())
@@ -316,8 +317,8 @@ func TestComposerCapsulesMergeIntoChangesRow(t *testing.T) {
 		Label: "测试胶囊",
 		Text:  "1 个后台任务",
 	}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderThreadChangesTab(c, s, 10, 2, 3, capsules)
+	tt := ui.NewTester(func() {
+		renderThreadChangesTab(s, 10, 2, 3, capsules)
 	}, 800, 200)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
@@ -346,7 +347,7 @@ func TestComposerCapsulesMergeIntoChangesRow(t *testing.T) {
 func TestComposerCapsulePopoverOpensAbove(t *testing.T) {
 	testenv.TempHome(t)
 	open := true
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		capsules := []composerCapsule{{
 			Key:         "test-pill",
 			Label:       "测试胶囊",
@@ -354,18 +355,18 @@ func TestComposerCapsulePopoverOpensAbove(t *testing.T) {
 			PopoverKey:  "test-popover",
 			PopoverOpen: &open,
 			PopoverBody: func() {
-				ui.Column(c.Key("test-popover-body")).
+				ui.Column().Key("test-popover-body").
 					Label("测试浮层").
-					Width(200).
-					Padding(8).
+					Style(ui.Style{Width: 200, Padding: style.Pad(
+						8)}).
 					Children(func() {
-						ui.Text(c, "浮层内容").FontSize(12)
+						ui.Text("浮层内容").Style(ui.Style{FontSize: 12})
 					})
 			},
 		}}
-		ui.Column(c.Key("test-host")).Fill().Children(func() {
-			ui.Spacer(c).Grow(1)
-			renderComposerCapsuleRow(c, nil, capsules)
+		ui.Column().Key("test-host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Spacer().Style(ui.Style{Grow: 1})
+			renderComposerCapsuleRow(nil, capsules)
 		})
 	}, 600, 600)
 	for i := 0; i < 5; i++ {

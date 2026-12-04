@@ -38,7 +38,7 @@ func TestUIReview31_MemorySimilarLoadingEmptyPath(t *testing.T) {
 	}}
 	memoryPanelMu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderMemoryModal(c, s) }, 1000, 700)
+	tt := ui.NewTester(func() { renderMemoryModal(s) }, 1000, 700)
 	waitFor(t, tt, func() bool { return tt.HasText("无路径提议") })
 
 	if err := tt.Click("查看 / 编辑"); err != nil {
@@ -201,8 +201,8 @@ func TestUIReview31_UpdatePopoverShowsErrMsg(t *testing.T) {
 		Installable: true,
 		URL:         "https://example.com",
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderUpdatePopover(c, s, nil, "MCode v2.0.0", "更新内容", &status)
+	tt := ui.NewTester(func() {
+		renderUpdatePopover(s, nil, "MCode v2.0.0", "更新内容", &status)
 	}, 500, 500)
 
 	if !tt.HasText("安装失败：签名校验未通过") {
@@ -269,10 +269,10 @@ func TestUIReview31_BlockingClientTimeoutResetsState(t *testing.T) {
 		t.Cleanup(s.close)
 
 		var triggered bool
-		ui.NewTester(func(c *ui.Context) {
+		ui.NewTester(func() {
 			if !triggered {
 				triggered = true
-				s.copyThreadMarkdown(c, "t2")
+				s.copyThreadMarkdown("t2")
 			}
 		}, 400, 300)
 

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/testenv"
 )
@@ -244,9 +245,9 @@ func TestPlanPillRunningNoFramePending(t *testing.T) {
 		messages: []Message{todoToolMsg("plan", `{"todos":[{"content":"进行中","status":"in_progress"}]}`)},
 	}
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		builds++
-		renderComposerPlanBar(c, s, "thread")
+		renderComposerPlanBar(s, "thread")
 	}, 400, 100)
 	tt.Frame()
 	beforeBuilds := builds
@@ -377,10 +378,10 @@ func TestPlanPillCurrentOps(t *testing.T) {
 func planBarHarness(t *testing.T, s *chatState, reduce bool) *ui.Tester {
 	t.Helper()
 	setAppReduceMotion(t, reduce)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c.Key("plan-bar-host")).FillWidth().Gap(Space3).Children(func() {
-			renderComposerPlanBar(c, s, "t1")
-			ui.Box(c.Key("plan-bar-card")).Label("输入卡片").FillWidth().Height(60).Background(ThemeSurface(c))
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Key("plan-bar-host").Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+			renderComposerPlanBar(s, "t1")
+			ui.Box().Key("plan-bar-card").Label("输入卡片").Style(ui.Style{Width: style.Fill, Height: 60, Background: ThemeSurface()})
 		})
 	}, 600, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduce}})
 	tt.Frame()

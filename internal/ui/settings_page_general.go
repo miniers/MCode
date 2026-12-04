@@ -3,7 +3,6 @@ package mcodeui
 import (
 	"runtime"
 
-	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
 )
@@ -244,6 +243,6 @@ func init() {
 }
 
 // renderPageGeneral 渲染通用页；渲染器只认页面树，保留这个入口给既有调用方。
-func renderPageGeneral(c *ui.Context, st *SettingsState) {
-	renderSettingsTreePage(c, st, pageGeneral)
+func renderPageGeneral(st *SettingsState) {
+	renderSettingsTreePage(st, pageGeneral)
 }

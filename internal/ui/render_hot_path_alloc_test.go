@@ -58,11 +58,11 @@ func TestRenderHotPathAllocs(t *testing.T) {
 			reduced = true
 			allocs  float64
 		)
-		ui.NewTester(func(c *ui.Context) {
-			reduced = reduceMotion(c)
-			_ = ThemeSurfaceCanvas(c)
+		ui.NewTester(func() {
+			reduced = reduceMotion()
+			_ = ThemeSurfaceCanvas()
 			allocs = testing.AllocsPerRun(100, func() {
-				_ = ThemeSurfaceCanvas(c)
+				_ = ThemeSurfaceCanvas()
 			})
 		}, 100, 100)
 		if reduced {

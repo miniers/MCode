@@ -120,19 +120,19 @@ func TestTaskStatusDictCompleteness(t *testing.T) {
 		}
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		for _, tc := range colCases {
-			if col := kanbanStatusColor(c, tc.key); col.A == 0 {
+			if col := kanbanStatusColor(tc.key); col.A == 0 {
 				t.Errorf("kanbanStatusColor(%q) returned transparent color", tc.key)
 			}
 		}
 		for _, tc := range taskCases {
-			if col := semanticStatusColor(c, taskStatusSemantic(tc.status)); col.A == 0 {
+			if col := semanticStatusColor(taskStatusSemantic(tc.status)); col.A == 0 {
 				t.Errorf("task semantic color(%q) returned transparent color", tc.status)
 			}
 		}
 		for _, tc := range goalCases {
-			if col := goalStatusBadgeColor(c, tc.status); col.A == 0 {
+			if col := goalStatusBadgeColor(tc.status); col.A == 0 {
 				t.Errorf("goalStatusBadgeColor(%q) returned transparent color", tc.status)
 			}
 		}
@@ -202,8 +202,8 @@ func TestKanbanOriginFilterAndBadge(t *testing.T) {
 		{ID: "a-steward", Name: "总管巡检", Origin: "steward", Enabled: true, Schedule: AutomationSchedule{Type: "daily"}},
 		{ID: "a-plain", Name: "常规巡检", Origin: "", Enabled: true, Schedule: AutomationSchedule{Type: "daily"}},
 	}
-	autoTT := ui.NewTester(func(c *ui.Context) {
-		renderAutomationList(c, automationListProps{Visible: autos, Now: time.Now()})
+	autoTT := ui.NewTester(func() {
+		renderAutomationList(automationListProps{Visible: autos, Now: time.Now()})
 	}, 360, 320)
 	autoTT.Frame()
 	if _, ok := autoTT.Find("automation-origin-a-steward"); !ok {

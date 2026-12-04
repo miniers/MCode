@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -21,7 +22,7 @@ type taskDetailDrawerSplitOpts struct {
 }
 
 // renderTaskDetailDrawerSplit 在宽屏下渲染主区、可拖拽分隔手柄与右侧详情分栏，空间不足时仅渲染主区。
-func renderTaskDetailDrawerSplit(c *ui.Context, opts taskDetailDrawerSplitOpts) {
+func renderTaskDetailDrawerSplit(opts taskDetailDrawerSplitOpts) {
 	pane, boardWidth, detailWidth := kanbanDetailLayout(opts.AvailableWidth, opts.PreferredWidth)
 	if !pane {
 		if opts.Board != nil {
@@ -46,14 +47,16 @@ func renderTaskDetailDrawerSplit(c *ui.Context, opts taskDetailDrawerSplitOpts) 
 		paneKey = "task-detail-pane"
 	}
 
-	ui.Row(c.Key(splitKey)).Fill().Children(func() {
-		ui.Column(c.Key(boardKey)).Width(boardWidth).FillHeight().Shrink(0).Children(func() {
+	ui.Row().Key(splitKey).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+		ui.Column().Key(boardKey).Style(ui.Style{Width: s.Px(boardWidth), Height: s.Fill, NoShrink: true}).Children(func() {
 			if opts.Board != nil {
 				opts.Board(boardWidth)
 			}
 		})
-		handle := ui.Box(c.Key(handleKey)).Label(locale.T("sideTaskResizeDetail")).Width(sidePaneHandleWidth).FillHeight().Shrink(0).Focusable().Role(ui.RoleSplitter).Cursor(ui.CursorResizeEW)
+		handle := ui.Box().Key(handleKey).Label(locale.T("sideTaskResizeDetail")).Style(ui.Style{Width: s.Px(sidePaneHandleWidth), Height: s.Fill, NoShrink: true, Cursor: s.CursorResizeEW}).Focusable().Role(ui.RoleSplitter)
+		// TODO(mygo 1.0): .Dragged is not in 1.0: see docs/ui/migration.md
 		dx, _, held := handle.Dragged()
+		// TODO(mygo 1.0): DragEnded() is gone: use .OnDragging(func(bool) { … })
 		_, _, released := handle.DragEnded()
 		adjust := func(delta float32) float32 {
 			_, _, width := kanbanDetailLayout(opts.AvailableWidth, max(KanbanDetailMinWidth, detailWidth+delta))
@@ -68,6 +71,7 @@ func renderTaskDetailDrawerSplit(c *ui.Context, opts taskDetailDrawerSplitOpts) 
 		if released && opts.OnWidthCommit != nil {
 			opts.OnWidthCommit(clampTasksDetailWidth(detailWidth))
 		}
+		// TODO(mygo 1.0): .OnShortcut is not in 1.0: see docs/ui/migration.md
 		handle.OnShortcut(0, ui.KeyLeft, func() {
 			width := adjust(sidePaneHandleStep)
 			if opts.OnWidthCommit != nil {
@@ -80,14 +84,16 @@ func renderTaskDetailDrawerSplit(c *ui.Context, opts taskDetailDrawerSplitOpts) 
 				opts.OnWidthCommit(clampTasksDetailWidth(width))
 			}
 		})
-		color := ThemeDivider(c)
+		color := ThemeDivider()
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 		if held || handle.Hovered() {
-			color = ThemeAccent(c)
+			color = ThemeAccent()
 		}
 		handle.Children(func() {
-			ui.Box(c.Key(handleKey + "-line")).Absolute().Top(0).Bottom(0).Left((sidePaneHandleWidth - Hairline) / 2).Width(Hairline).Background(color)
+			ui.Box().Key(handleKey + "-line").Style(ui.Style{Position: s.Absolute, Top: s.Px(0), Bottom: s.Px(0), Left: s.Px((sidePaneHandleWidth - Hairline) / 2), Width: s.Px(Hairline), Background: color})
 		})
-		ui.Column(c.Key(paneKey)).Width(detailWidth).FillHeight().Shrink(0).Background(ThemeSurfaceRaised(c)).Transition(motionSidePanel(c, false)).Children(func() {
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		ui.Column().Key(paneKey).Style(ui.Style{Width: s.Px(detailWidth), Height: s.Fill, NoShrink: true, Background: ThemeSurfaceRaised()}).Transition(motionSidePanel(false)).Children(func() {
 			if opts.Detail != nil {
 				opts.Detail()
 			}
@@ -103,7 +109,8 @@ type taskDetailDrawerSheetOpts struct {
 }
 
 // renderTaskDetailDrawerSheet 在窄屏下以 ui.DialogBase 弹层承载详情内容，支持遮罩点击与 Esc 关闭。
-func renderTaskDetailDrawerSheet(c *ui.Context, opts taskDetailDrawerSheetOpts) {
+func renderTaskDetailDrawerSheet(opts taskDetailDrawerSheetOpts) {
+	c := ui.Current()
 	sheetKey := opts.SheetKey
 	if sheetKey == "" {
 		sheetKey = "task-detail-sheet"
@@ -112,12 +119,13 @@ func renderTaskDetailDrawerSheet(c *ui.Context, opts taskDetailDrawerSheetOpts) 
 	sheetWidth, sheetHeight := min(settingsSheetWidth, winWidth-Space8), winHeight-Space8
 	open := true
 	backdropClicked := false
-	ui.DialogBase(c, &open, func(backdrop, panel ui.Element) {
-		backdrop.Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().Background(ui.Color{}.Alpha(ScrimOpacity))
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
+	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
+		backdrop.Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().Background(s.Color{}.Alpha(ScrimOpacity))
 		panel.MaxWidth(winWidth - Space8).MaxHeight(winHeight - Space8).Padding(0)
-		ui.Box(c.Key(sheetKey + "-backdrop")).Fill().OnClick(func() { backdropClicked = true })
-		ui.Column(c.Key(sheetKey)).Label(sheetKey).Width(sheetWidth).Height(sheetHeight).
-			Background(ThemeSurface(c)).Radius(RadiusLG).Transition(motionDialog(c)).Children(func() {
+		ui.Box().Key(sheetKey + "-backdrop").Style(ui.Style{Width: s.Fill, Height: s.Fill}).OnClick(func() { backdropClicked = true })
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		ui.Column().Key(sheetKey).Label(sheetKey).Style(ui.Style{Width: s.Px(sheetWidth), Height: s.Px(sheetHeight), Background: ThemeSurface(), Radius: RadiusLG}).Transition(motionDialog()).Children(func() {
 			if opts.Content != nil {
 				opts.Content()
 			}
@@ -137,7 +145,7 @@ type taskDetailDrawerHeaderOpts struct {
 	Leading       func()
 	OriginSteward bool
 	StatusLabel   string
-	StatusColor   ui.Color
+	StatusColor   s.Color
 	Title         string
 	FallbackTitle string
 	ProjectName   string
@@ -151,7 +159,7 @@ type taskDetailDrawerHeaderOpts struct {
 }
 
 // renderTaskDetailDrawerHeader 渲染统一的详情抽屉顶栏（返回入口、总管标记、状态徽标、项目名、标题、打开会话与关闭按钮）。
-func renderTaskDetailDrawerHeader(c *ui.Context, opts taskDetailDrawerHeaderOpts) {
+func renderTaskDetailDrawerHeader(opts taskDetailDrawerHeaderOpts) {
 	key := opts.Key
 	if key == "" {
 		key = "task-detail-header"
@@ -163,44 +171,44 @@ func renderTaskDetailDrawerHeader(c *ui.Context, opts taskDetailDrawerHeaderOpts
 	projectName := strings.TrimSpace(opts.ProjectName)
 	hasMeta := opts.OriginSteward || opts.StatusLabel != "" || projectName != ""
 
-	ui.Column(c.Key(key)).FillWidth().Padding(Space4, Space5).Gap(Space2).Children(func() {
-		ui.Row(c.Key(key + "-bar")).FillWidth().AlignItems(ui.Center).Gap(Space2).Children(func() {
+	ui.Column().Key(key).Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space4, Space5), Gap: Space2}).Children(func() {
+		ui.Row().Key(key + "-bar").Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space2}).Children(func() {
 			if opts.Leading != nil {
 				opts.Leading()
 			}
-			ui.Row(c.Key(key + "-meta")).Grow(1).Shrink(1).MinWidth(0).AlignItems(ui.Center).Gap(Space2).Children(func() {
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Row().Key(key + "-meta").Style(ui.Style{Grow: 1, MinWidth: s.Px(0), Align: s.Center, Gap: Space2}).Shrink(1).Children(func() {
 				if opts.OriginSteward {
-					renderStewardOriginBadge(c, key+"-origin")
+					renderStewardOriginBadge(key + "-origin")
 				}
 				if opts.StatusLabel != "" {
-					kanbanToneBadge(c, key+"-status", opts.StatusLabel, opts.StatusColor)
+					kanbanToneBadge(key+"-status", opts.StatusLabel, opts.StatusColor)
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if projectName != "" {
-					ui.Text(c.Key(key+"-project"), projectName).
-						FontSize(uiFont(TypeCaption)).
-						TextColor(ThemeSecondaryText(c)).
-						SingleLine().
-						Ellipsis("…").
-						Tooltip(projectName).
-						Shrink(1).
-						MinWidth(0)
+					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					ui.Text(projectName).Key(key + "-project").
+						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(
+
+							0)}).Tooltip(projectName).
+						Shrink(1)
+
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if !hasMeta && displayTitle != "" {
-					ui.Text(c.Key(key+"-title"), displayTitle).
-						FontSize(uiFont(TypeHeading)).
-						FontWeight(600).
-						TextColor(ThemePrimaryText(c)).
-						SingleLine().
-						Ellipsis("…").
-						Tooltip(displayTitle).
-						Grow(1).
-						Shrink(1).
-						MinWidth(0)
+					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					ui.Text(displayTitle).Key(key + "-title").
+						Style(ui.Style{FontSize: uiFont(TypeHeading), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: s.Px(
+
+							0)}).Tooltip(displayTitle).
+						Shrink(1)
+
 				}
 			})
-			ui.Row(c.Key(key + "-actions")).Shrink(0).AlignItems(ui.Center).Gap(Space1).Children(func() {
+			ui.Row().Key(key + "-actions").Style(ui.Style{NoShrink: true, Align: s.Center, Gap: Space1}).Children(func() {
 				if opts.ThreadID != "" && opts.OnOpenThread != nil {
-					Button(c.Key(key+"-open-thread"), ButtonOpts{
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:    locale.T("sideThreadOpen"),
 						Label:   locale.T("sideThreadOpen"),
 						Variant: ButtonSecondary,
@@ -224,7 +232,8 @@ func renderTaskDetailDrawerHeader(c *ui.Context, opts taskDetailDrawerHeaderOpts
 					if closeTooltip == "" {
 						closeTooltip = closeLabel
 					}
-					IconButton(c.Key(closeKey), IconButtonProps{
+					// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+					IconButton(IconButtonProps{
 						Icon:    IconX(),
 						Label:   closeLabel,
 						Tooltip: closeTooltip,
@@ -234,23 +243,20 @@ func renderTaskDetailDrawerHeader(c *ui.Context, opts taskDetailDrawerHeaderOpts
 				}
 			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if hasMeta && displayTitle != "" {
-			ui.Text(c.Key(key+"-title"), displayTitle).
-				FontSize(uiFont(TypeTitle)).
-				FontWeight(600).
-				TextColor(ThemePrimaryText(c)).
-				SingleLine().
-				Ellipsis("…").
-				Tooltip(displayTitle).
-				FillWidth().
-				MinWidth(0)
+			ui.Text(displayTitle).Key(key + "-title").
+				Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", Width: s.Fill, MinWidth: s.Px(
+
+					0)}).Tooltip(displayTitle)
+
 		}
 	})
 }
 
 // renderTaskDetailDrawerEmpty 渲染详情抽屉对象缺失时的统一空态。
-func renderTaskDetailDrawerEmpty(c *ui.Context, key, title string) {
-	EmptyState(c, EmptyStateProps{
+func renderTaskDetailDrawerEmpty(key, title string) {
+	EmptyState(EmptyStateProps{
 		Key:     key,
 		Title:   title,
 		Compact: true,

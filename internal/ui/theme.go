@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"mcode/internal/config"
@@ -15,46 +16,46 @@ import (
 // 基础颜色令牌 (Hex / RGBA)
 var (
 	// 主文本色 (85% labelColor)
-	ColorTextPrimaryLight = ui.RGBA(0, 0, 0, 0.85)       // 近似 #000000
-	ColorTextPrimaryDark  = ui.RGBA(255, 255, 255, 0.85) // 近似 #FFFFFF
+	ColorTextPrimaryLight = s.RGBA(0, 0, 0, 0.85)       // 近似 #000000
+	ColorTextPrimaryDark  = s.RGBA(255, 255, 255, 0.85) // 近似 #FFFFFF
 
 	// 次要文本色 (60% secondaryText)
-	ColorTextSecondaryLight = ui.RGBA(0, 0, 0, 0.60)       // 近似 #4D4D4D
-	ColorTextSecondaryDark  = ui.RGBA(255, 255, 255, 0.60) // 近似 #B3B3B3
+	ColorTextSecondaryLight = s.RGBA(0, 0, 0, 0.60)       // 近似 #4D4D4D
+	ColorTextSecondaryDark  = s.RGBA(255, 255, 255, 0.60) // 近似 #B3B3B3
 
 	// 三级文本色 (58% 浅色 / 38% 深色)：读数、次要辅助信息
-	ColorTextTertiaryLight = ui.RGBA(0, 0, 0, 0.58)
-	ColorTextTertiaryDark  = ui.RGBA(255, 255, 255, 0.38)
+	ColorTextTertiaryLight = s.RGBA(0, 0, 0, 0.58)
+	ColorTextTertiaryDark  = s.RGBA(255, 255, 255, 0.38)
 
 	// 强调色 (accent)
-	ColorAccentLight = ui.Hex("#0062CC") // 系统强调色 (浅色默认，WCAG AA >= 4.5:1)
-	ColorAccentDark  = ui.Hex("#0A84FF") // 系统强调色 (深色默认)
+	ColorAccentLight = s.Hex("#0062CC") // 系统强调色 (浅色默认，WCAG AA >= 4.5:1)
+	ColorAccentDark  = s.Hex("#0A84FF") // 系统强调色 (深色默认)
 
 	// 状态语义色
-	ColorDangerLight  = ui.Hex("#C82333") // 危险/失败/删除 (浅色，WCAG AA >= 4.5:1)
-	ColorDangerDark   = ui.Hex("#FF453A") // 危险/失败/删除 (深色)
-	ColorWarningLight = ui.Hex("#A85500") // 警告/审批等待 (#A85500，WCAG AA >= 4.5:1)
-	ColorWarningDark  = ui.Hex("#FF9F0A") // 警告/审批等待 (#FF9F0A)
-	ColorSuccessLight = ui.Hex("#167936") // 成功/已完成归档 (浅色，WCAG AA >= 4.5:1)
-	ColorSuccessDark  = ui.Hex("#30D158") // 成功/已完成归档 (深色)
-	ColorCautionLight = ui.Hex("#8A6700") // 配额黄色档 (配额使用过半, 浅色，WCAG AA >= 4.5:1)
-	ColorCautionDark  = ui.Hex("#E8C15A") // 配额黄色档 (配额使用过半, 深色)
-	ColorPlanLight    = ui.Hex("#8A2BB8") // Plan 模式高亮 (系统紫，浅色，WCAG AA >= 4.5:1)
-	ColorPlanDark     = ui.Hex("#BF5AF2") // Plan 模式高亮 (系统紫，深色)
+	ColorDangerLight  = s.Hex("#C82333") // 危险/失败/删除 (浅色，WCAG AA >= 4.5:1)
+	ColorDangerDark   = s.Hex("#FF453A") // 危险/失败/删除 (深色)
+	ColorWarningLight = s.Hex("#A85500") // 警告/审批等待 (#A85500，WCAG AA >= 4.5:1)
+	ColorWarningDark  = s.Hex("#FF9F0A") // 警告/审批等待 (#FF9F0A)
+	ColorSuccessLight = s.Hex("#167936") // 成功/已完成归档 (浅色，WCAG AA >= 4.5:1)
+	ColorSuccessDark  = s.Hex("#30D158") // 成功/已完成归档 (深色)
+	ColorCautionLight = s.Hex("#8A6700") // 配额黄色档 (配额使用过半, 浅色，WCAG AA >= 4.5:1)
+	ColorCautionDark  = s.Hex("#E8C15A") // 配额黄色档 (配额使用过半, 深色)
+	ColorPlanLight    = s.Hex("#8A2BB8") // Plan 模式高亮 (系统紫，浅色，WCAG AA >= 4.5:1)
+	ColorPlanDark     = s.Hex("#BF5AF2") // Plan 模式高亮 (系统紫，深色)
 
 	// 交互叠加态 (8% hover, 12% selected)
-	ColorHoverLight = ui.RGBA(0, 0, 0, 0.08)
-	ColorHoverDark  = ui.RGBA(255, 255, 255, 0.08)
+	ColorHoverLight = s.RGBA(0, 0, 0, 0.08)
+	ColorHoverDark  = s.RGBA(255, 255, 255, 0.08)
 	// 深色面板里与选中态并存的列表行悬停底色
-	ColorHoverSubtleDark = ui.RGBA(255, 255, 255, 0.04)
-	ColorSelectedLight   = ui.RGBA(0, 0, 0, 0.12)
-	ColorSelectedDark    = ui.RGBA(255, 255, 255, 0.12)
+	ColorHoverSubtleDark = s.RGBA(255, 255, 255, 0.04)
+	ColorSelectedLight   = s.RGBA(0, 0, 0, 0.12)
+	ColorSelectedDark    = s.RGBA(255, 255, 255, 0.12)
 
 	// 分隔线与边框 (Divider 22%, Border 14%)
-	ColorDividerLight = ui.RGBA(0, 0, 0, 0.22)
-	ColorDividerDark  = ui.RGBA(255, 255, 255, 0.22)
-	ColorBorderLight  = ui.RGBA(0, 0, 0, 0.14)
-	ColorBorderDark   = ui.RGBA(255, 255, 255, 0.14)
+	ColorDividerLight = s.RGBA(0, 0, 0, 0.22)
+	ColorDividerDark  = s.RGBA(255, 255, 255, 0.22)
+	ColorBorderLight  = s.RGBA(0, 0, 0, 0.14)
+	ColorBorderDark   = s.RGBA(255, 255, 255, 0.14)
 )
 
 // 字号与字重常量
@@ -119,89 +120,89 @@ const (
 
 // 表面颜色令牌。
 var (
-	ColorSurfaceCanvasLight  = ui.Hex("#F5F5F3")
-	ColorSurfaceCanvasDark   = ui.Hex("#141414")
-	ColorSurfaceMainLight    = ui.Hex("#FAFAF9")
-	ColorSurfaceMainDark     = ui.Hex("#1C1C1C")
-	ColorSurfaceCardLight    = ui.Hex("#FFFFFF")
-	ColorSurfaceCardDark     = ui.Hex("#1F1F1F")
-	ColorSurfaceRaisedLight  = ui.Hex("#FFFFFF")
-	ColorSurfaceRaisedDark   = ui.Hex("#242424")
-	ColorSurfacePopoverLight = ui.Hex("#FFFFFF")
-	ColorSurfacePopoverDark  = ui.Hex("#2B2B2B")
+	ColorSurfaceCanvasLight  = s.Hex("#F5F5F3")
+	ColorSurfaceCanvasDark   = s.Hex("#141414")
+	ColorSurfaceMainLight    = s.Hex("#FAFAF9")
+	ColorSurfaceMainDark     = s.Hex("#1C1C1C")
+	ColorSurfaceCardLight    = s.Hex("#FFFFFF")
+	ColorSurfaceCardDark     = s.Hex("#1F1F1F")
+	ColorSurfaceRaisedLight  = s.Hex("#FFFFFF")
+	ColorSurfaceRaisedDark   = s.Hex("#242424")
+	ColorSurfacePopoverLight = s.Hex("#FFFFFF")
+	ColorSurfacePopoverDark  = s.Hex("#2B2B2B")
 )
 
 // 力度滑块的模型品牌色：档位标题、滑轨填充与融合色的取色表。
 // 这些颜色固定画在模型选择浮层的深色面板上（见 visual_style_guard_test.go 的 fixedDarkSurfaceFiles），
 // 是 Provider 品牌色，不随主题变化；数值与原实现逐一对齐。
 var (
-	effortBoltYellow = ui.Hex("#FFD60A") // 快速模式系统黄
-	effortFastTitle  = ui.Hex("#FFD65C") // 快速模式标题金
-	effortFastFill   = ui.Hex("#EDA821") // 快速模式填充金
+	effortBoltYellow = s.Hex("#FFD60A") // 快速模式系统黄
+	effortFastTitle  = s.Hex("#FFD65C") // 快速模式标题金
+	effortFastFill   = s.Hex("#EDA821") // 快速模式填充金
 
 	// Gemini 扫色：蓝 → 紫 → 珊瑚。
-	effortGeminiColors = []ui.Color{ui.Hex("#4285F5"), ui.Hex("#9C73CC"), ui.Hex("#D96670")}
+	effortGeminiColors = []s.Color{s.Hex("#4285F5"), s.Hex("#9C73CC"), s.Hex("#D96670")}
 
-	effortClaudeTitle   = ui.Hex("#ED9470")
-	effortClaudeFill    = ui.Hex("#CC6B47")
-	effortDeepseekTitle = ui.Hex("#7D94FF")
-	effortDeepseekFill  = ui.Hex("#3D5CFA")
-	effortMetaTitle     = ui.Hex("#4FA3FF")
-	effortMetaFill      = ui.Hex("#0063E0")
-	effortMetaFillLight = ui.Hex("#0082FA")
-	effortMetaFillDeep  = ui.Hex("#0073ED")
-	effortGeminiFill    = ui.Hex("#8F73CC")
-	effortSilverTitle   = ui.Hex("#EBEBF0")
-	effortSilverFill    = ui.Hex("#E0E0E8")
-	effortSilverPair    = ui.Hex("#CCCCCC")
-	effortSilverPairHi  = ui.Hex("#F2F2F2")
-	effortPurpleTitle   = ui.Hex("#BD8CFF")
-	effortPurpleFill    = ui.Hex("#8C57F7")
+	effortClaudeTitle   = s.Hex("#ED9470")
+	effortClaudeFill    = s.Hex("#CC6B47")
+	effortDeepseekTitle = s.Hex("#7D94FF")
+	effortDeepseekFill  = s.Hex("#3D5CFA")
+	effortMetaTitle     = s.Hex("#4FA3FF")
+	effortMetaFill      = s.Hex("#0063E0")
+	effortMetaFillLight = s.Hex("#0082FA")
+	effortMetaFillDeep  = s.Hex("#0073ED")
+	effortGeminiFill    = s.Hex("#8F73CC")
+	effortSilverTitle   = s.Hex("#EBEBF0")
+	effortSilverFill    = s.Hex("#E0E0E8")
+	effortSilverPair    = s.Hex("#CCCCCC")
+	effortSilverPairHi  = s.Hex("#F2F2F2")
+	effortPurpleTitle   = s.Hex("#BD8CFF")
+	effortPurpleFill    = s.Hex("#8C57F7")
 )
 
 // 看图遮罩固定为深色，不随主题变化；下列具名颜色是浮层专用色：
 // 全窗口遮罩、遮罩上的白字（主/次/弱）与半透明白色按钮底。
 var (
-	imagePreviewScrimColor     = ui.RGBA(0, 0, 0, 0.78)
-	imagePreviewMutedTextColor = ui.RGBA(255, 255, 255, 0.72)
-	imagePreviewWeakTextColor  = ui.RGBA(255, 255, 255, 0.8)
-	imagePreviewTextColor      = ui.RGB(255, 255, 255)
-	imagePreviewNavBgColor     = ui.RGBA(255, 255, 255, 0.16)
-	imagePreviewNavHoverBg     = ui.RGBA(255, 255, 255, 0.28)
-	imagePreviewBtnBgColor     = ui.RGBA(255, 255, 255, 0.12)
-	imagePreviewBtnHoverBg     = ui.RGBA(255, 255, 255, 0.22)
+	imagePreviewScrimColor     = s.RGBA(0, 0, 0, 0.78)
+	imagePreviewMutedTextColor = s.RGBA(255, 255, 255, 0.72)
+	imagePreviewWeakTextColor  = s.RGBA(255, 255, 255, 0.8)
+	imagePreviewTextColor      = s.RGB(255, 255, 255)
+	imagePreviewNavBgColor     = s.RGBA(255, 255, 255, 0.16)
+	imagePreviewNavHoverBg     = s.RGBA(255, 255, 255, 0.28)
+	imagePreviewBtnBgColor     = s.RGBA(255, 255, 255, 0.12)
+	imagePreviewBtnHoverBg     = s.RGBA(255, 255, 255, 0.22)
 )
 
 // Swarm 档位色：与主题无关的固定档位强调色。
 var (
 	// swarmTierTealColor 是 read 档位的蓝绿色 (48, 176, 199)。
-	swarmTierTealColor = ui.RGBA(48, 176, 199, 1.0)
+	swarmTierTealColor = s.RGBA(48, 176, 199, 1.0)
 	// swarmTierPurpleColor 是 deep 档位的紫色 (175, 82, 222)。
-	swarmTierPurpleColor = ui.RGBA(175, 82, 222, 1.0)
+	swarmTierPurpleColor = s.RGBA(175, 82, 222, 1.0)
 )
 
 // identityPalette 是人设色：Swarm 名册（小写名字）与外部代理各一色。
 // 名册色由 ThemeIdentity 取用，浮卡外发光与头像、名字因此始终同色。
-var identityPalette = map[string]ui.Color{
-	"aria": ui.Hex("#3B82F6"), "bram": ui.Hex("#E05A47"),
-	"cora": ui.Hex("#10B981"), "dean": ui.Hex("#8B5CF6"),
-	"eva": ui.Hex("#F59E0B"), "finn": ui.Hex("#06B6D4"),
-	"gwen": ui.Hex("#EC4899"), "hugo": ui.Hex("#6366F1"),
-	"iris": ui.Hex("#14B8A6"), "jude": ui.Hex("#F97316"),
-	"kai": ui.Hex("#0EA5E9"), "leo": ui.Hex("#22C55E"),
-	"milo": ui.Hex("#A855F7"), "nora": ui.Hex("#E11D48"),
-	"owen": ui.Hex("#D97706"), "pia": ui.Hex("#2563EB"),
-	"quinn": ui.Hex("#059669"), "remy": ui.Hex("#7C3AED"),
-	"sora": ui.Hex("#0891B2"), "theo": ui.Hex("#DB2777"),
-	"uma": ui.Hex("#CA8A04"), "vera": ui.Hex("#4F46E5"),
-	"wynn": ui.Hex("#0D9488"), "yuki": ui.Hex("#EA580C"),
-	"zoe":    ui.Hex("#9333EA"),
-	"claude": ui.Hex("#D97757"), "codex": ui.Hex("#10A37F"),
-	"gemini": ui.Hex("#4285F4"), "deepseek": ui.Hex("#4D6BFE"),
-	"meta": ui.Hex("#0082FB"),
+var identityPalette = map[string]s.Color{
+	"aria": s.Hex("#3B82F6"), "bram": s.Hex("#E05A47"),
+	"cora": s.Hex("#10B981"), "dean": s.Hex("#8B5CF6"),
+	"eva": s.Hex("#F59E0B"), "finn": s.Hex("#06B6D4"),
+	"gwen": s.Hex("#EC4899"), "hugo": s.Hex("#6366F1"),
+	"iris": s.Hex("#14B8A6"), "jude": s.Hex("#F97316"),
+	"kai": s.Hex("#0EA5E9"), "leo": s.Hex("#22C55E"),
+	"milo": s.Hex("#A855F7"), "nora": s.Hex("#E11D48"),
+	"owen": s.Hex("#D97706"), "pia": s.Hex("#2563EB"),
+	"quinn": s.Hex("#059669"), "remy": s.Hex("#7C3AED"),
+	"sora": s.Hex("#0891B2"), "theo": s.Hex("#DB2777"),
+	"uma": s.Hex("#CA8A04"), "vera": s.Hex("#4F46E5"),
+	"wynn": s.Hex("#0D9488"), "yuki": s.Hex("#EA580C"),
+	"zoe":    s.Hex("#9333EA"),
+	"claude": s.Hex("#D97757"), "codex": s.Hex("#10A37F"),
+	"gemini": s.Hex("#4285F4"), "deepseek": s.Hex("#4D6BFE"),
+	"meta": s.Hex("#0082FB"),
 }
 
-func ThemeIdentity(key string) ui.Color {
+func ThemeIdentity(key string) s.Color {
 	if color, ok := identityPalette[strings.ToLower(key)]; ok {
 		return color
 	}
@@ -209,20 +210,20 @@ func ThemeIdentity(key string) ui.Color {
 }
 
 type themePalette struct {
-	Canvas, Main, Card, Raised, Popover, Text, TextSecondary, TextTertiary, Accent, Danger, Warning, Success, Caution, Plan, Border, Divider ui.Color
-	CodeText, CodeBackground                                                                                                                 ui.Color
-	CodeHeading, CodeMuted, CodeLink, CodeStrong                                                                                             ui.Color
-	QuoteText, QuoteBar                                                                                                                      ui.Color
-	TableHeader                                                                                                                              ui.Color
+	Canvas, Main, Card, Raised, Popover, Text, TextSecondary, TextTertiary, Accent, Danger, Warning, Success, Caution, Plan, Border, Divider s.Color
+	CodeText, CodeBackground                                                                                                                 s.Color
+	CodeHeading, CodeMuted, CodeLink, CodeStrong                                                                                             s.Color
+	QuoteText, QuoteBar                                                                                                                      s.Color
+	TableHeader                                                                                                                              s.Color
 	// ComposerBackground 是输入卡片底色；未设置时为 Card。
-	ComposerBackground ui.Color
+	ComposerBackground s.Color
 	// UserMessageBackground 是用户消息气泡底色；未设置时为 Card。
-	UserMessageBackground ui.Color
+	UserMessageBackground s.Color
 	AccentSystem          bool
 }
 
-func paletteFields(p *themePalette) map[string]*ui.Color {
-	return map[string]*ui.Color{
+func paletteFields(p *themePalette) map[string]*s.Color {
+	return map[string]*s.Color{
 		"canvas": &p.Canvas, "main": &p.Main, "card": &p.Card, "raised": &p.Raised, "popover": &p.Popover,
 		"text": &p.Text, "text_secondary": &p.TextSecondary, "text_tertiary": &p.TextTertiary,
 		"code_text": &p.CodeText, "code_background": &p.CodeBackground, "code_heading": &p.CodeHeading,
@@ -253,37 +254,37 @@ func paletteFromColors(colors map[string]string) themePalette {
 }
 
 func derivePalette(p *themePalette) {
-	if p.CodeText == (ui.Color{}) {
+	if p.CodeText == (s.Color{}) {
 		p.CodeText = p.Text
 	}
-	if p.CodeBackground == (ui.Color{}) {
+	if p.CodeBackground == (s.Color{}) {
 		p.CodeBackground = p.Text.Alpha(0.07)
 	}
-	if p.CodeHeading == (ui.Color{}) {
+	if p.CodeHeading == (s.Color{}) {
 		p.CodeHeading = p.Text
 	}
-	if p.CodeMuted == (ui.Color{}) {
+	if p.CodeMuted == (s.Color{}) {
 		p.CodeMuted = p.TextSecondary
 	}
-	if p.CodeLink == (ui.Color{}) && !p.AccentSystem {
+	if p.CodeLink == (s.Color{}) && !p.AccentSystem {
 		p.CodeLink = p.Accent
 	}
-	if p.CodeStrong == (ui.Color{}) {
+	if p.CodeStrong == (s.Color{}) {
 		p.CodeStrong = p.Text
 	}
-	if p.QuoteText == (ui.Color{}) {
+	if p.QuoteText == (s.Color{}) {
 		p.QuoteText = p.TextSecondary
 	}
-	if p.QuoteBar == (ui.Color{}) {
+	if p.QuoteBar == (s.Color{}) {
 		p.QuoteBar = p.Border
 	}
-	if p.ComposerBackground == (ui.Color{}) {
+	if p.ComposerBackground == (s.Color{}) {
 		p.ComposerBackground = p.Card
 	}
-	if p.UserMessageBackground == (ui.Color{}) {
+	if p.UserMessageBackground == (s.Color{}) {
 		p.UserMessageBackground = p.Card
 	}
-	if p.TableHeader == (ui.Color{}) {
+	if p.TableHeader == (s.Color{}) {
 		p.TableHeader = p.Text.Alpha(0.04)
 	}
 }
@@ -297,8 +298,22 @@ type resolvedTheme struct {
 }
 
 // 发布后不再修改调色板或字号，渲染与配置回调可并发读取。
-var activeTheme atomic.Pointer[resolvedTheme]
+var (
+	// activeThemeSig 是当前主题的信号，只在主线程写（setActiveTheme 负责切到主线程）。
+	activeThemeSig = ui.NewSignal[*resolvedTheme](nil)
+	// activeThemeNow 是同一个值的原子镜像，写入即生效，供非响应式和跨线程读取。
+	activeThemeNow atomic.Pointer[resolvedTheme]
+	// themeHost 是最近一个窗口的上下文，后台线程写主题时用它的 Post 切回主线程。
+	themeHost atomic.Pointer[ui.Context]
+)
 var themeDark atomic.Bool
+
+// activeTheme 在 Style 函数、Effect、Watch 里读取并被追踪，切换主题会触发更新；
+// 视图体里不要直接读，Draw 回调和后台线程用 activeThemePeek。
+func activeTheme() *resolvedTheme { return activeThemeSig.Get() }
+
+// activeThemePeek 读取当前主题但不追踪，任何线程都可调用。
+func activeThemePeek() *resolvedTheme { return activeThemeNow.Load() }
 
 func init() { setActiveTheme(config.AppearanceConfig{}) }
 
@@ -306,18 +321,18 @@ func builtinThemeOrder() []string {
 	return []string{config.ThemeLight, config.ThemeDark, config.ThemeColorfulLight, config.ThemeColorfulDark}
 }
 
-func parseThemeColor(value string) (ui.Color, bool) {
+func parseThemeColor(value string) (s.Color, bool) {
 	if (len(value) != 7 && len(value) != 9) || value[0] != '#' {
-		return ui.Color{}, false
+		return s.Color{}, false
 	}
 	n, err := strconv.ParseUint(value[1:], 16, 32)
 	if err != nil {
-		return ui.Color{}, false
+		return s.Color{}, false
 	}
 	if len(value) == 7 {
 		n = n<<8 | 255
 	}
-	return ui.Color{R: uint8(n >> 24), G: uint8(n >> 16), B: uint8(n >> 8), A: uint8(n)}, true
+	return s.Color{R: uint8(n >> 24), G: uint8(n >> 16), B: uint8(n >> 8), A: uint8(n)}, true
 }
 
 func resolvePalette(cfg config.AppearanceConfig, id string) themePalette {
@@ -349,8 +364,8 @@ func resolvePalette(cfg config.AppearanceConfig, id string) themePalette {
 	return p
 }
 
+// setActiveTheme 可在任何线程调用：原子镜像立即更新，信号写入切到主线程（没有窗口时直接写）。
 func setActiveTheme(cfg config.AppearanceConfig) {
-	appReduceMotion.Store(cfg.ReduceMotion)
 	next := &resolvedTheme{
 		light: resolvePalette(cfg, config.ThemeLight), dark: resolvePalette(cfg, config.ThemeDark),
 		lightFonts: resolveThemeFonts(cfg, config.ThemeLight), darkFonts: resolveThemeFonts(cfg, config.ThemeDark),
@@ -366,14 +381,23 @@ func setActiveTheme(cfg config.AppearanceConfig) {
 			next.fixedDark = base != config.ThemeLight && base != config.ThemeColorfulLight
 		}
 	}
-	activeTheme.Store(next)
+	activeThemeNow.Store(next)
+	publish := func() {
+		storeReduceMotion(cfg.ReduceMotion)
+		activeThemeSig.Set(next)
+	}
+	if c := themeHost.Load(); c != nil {
+		c.Post(publish)
+	} else {
+		publish()
+	}
 	syncOpenArtifactThemeFromResolved(next)
 }
 
 var openArtifactThemeSync struct {
 	mu        sync.Mutex
 	client    OpenArtifactClient
-	sysAccent ui.Color
+	sysAccent s.Color
 	hasSys    bool
 	sent      bool
 	lastDark  bool
@@ -383,7 +407,7 @@ var openArtifactThemeSync struct {
 func resetOpenArtifactThemeSyncForTest() {
 	openArtifactThemeSync.mu.Lock()
 	openArtifactThemeSync.client = nil
-	openArtifactThemeSync.sysAccent = ui.Color{}
+	openArtifactThemeSync.sysAccent = s.Color{}
 	openArtifactThemeSync.hasSys = false
 	openArtifactThemeSync.sent = false
 	openArtifactThemeSync.lastDark = false
@@ -391,14 +415,15 @@ func resetOpenArtifactThemeSyncForTest() {
 	openArtifactThemeSync.mu.Unlock()
 }
 
-func openArtifactAccentHex(color ui.Color) string {
+func openArtifactAccentHex(color s.Color) string {
 	if color.A == 0 {
 		return ""
 	}
 	return fmt.Sprintf("#%02x%02x%02x", color.R, color.G, color.B)
 }
 
-func registerOpenArtifactThemeClient(c *ui.Context, client OpenArtifactClient) {
+func registerOpenArtifactThemeClient(client OpenArtifactClient) {
+	c := ui.Current()
 	openArtifactThemeSync.mu.Lock()
 	if !sameOpenArtifactClient(openArtifactThemeSync.client, client) {
 		openArtifactThemeSync.client = client
@@ -406,10 +431,10 @@ func registerOpenArtifactThemeClient(c *ui.Context, client OpenArtifactClient) {
 	}
 	openArtifactThemeSync.mu.Unlock()
 	if c != nil && c.Theme() != nil {
-		syncOpenArtifactThemeFromContext(c, c.Theme().Dark)
+		syncOpenArtifactThemeFromContext(c.Theme().Dark)
 		return
 	}
-	syncOpenArtifactThemeFromResolved(activeTheme.Load())
+	syncOpenArtifactThemeFromResolved(activeThemePeek())
 }
 
 func syncOpenArtifactThemeValues(dark bool, accentHex string) {
@@ -451,8 +476,9 @@ func syncOpenArtifactThemeFromResolved(theme *resolvedTheme) {
 	syncOpenArtifactThemeValues(dark, openArtifactAccentHex(accent))
 }
 
-func syncOpenArtifactThemeFromContext(c *ui.Context, baseDark bool) {
-	theme := activeTheme.Load()
+func syncOpenArtifactThemeFromContext(baseDark bool) {
+	c := ui.Current()
+	theme := activeThemePeek()
 	if theme == nil {
 		return
 	}
@@ -480,56 +506,50 @@ func syncOpenArtifactThemeFromContext(c *ui.Context, baseDark bool) {
 	syncOpenArtifactThemeValues(dark, openArtifactAccentHex(accent))
 }
 
-func paletteOf(c *ui.Context) themePalette {
-	theme := activeTheme.Load()
+func paletteOf() themePalette {
+	theme := activeTheme()
 	if theme.fixed != nil {
 		return *theme.fixed
 	}
-	if isDark(c) {
+	if isDark() {
 		return theme.dark
 	}
 	return theme.light
 }
 
-// 动画状态由窗口根节点持有，窗口关闭时随节点释放，不共享多窗口的过渡进度。
-// 调用点直接传入完整常量 key，避免每帧拼接 "app-theme/"+key 产生堆分配。
-// 参数用 any 是为了让调用点的常量在编译期装箱，避免每帧分配。
-func themeColor(c *ui.Context, key any, target ui.Color) ui.Color {
-	if c == nil || reduceMotion(c) {
-		return target
-	}
-	return c.Root().AnimateColor(key, target, ui.Animation{Duration: motionFast, Ease: motionEaseStandard})
-}
+// 1.0 没有按 key 的颜色动画：切换主题时的颜色过渡由使用方 Style 的 Transition 负责，这里只返回目标色。
+// key 保留给现有调用点。
+func themeColor(_ any, target s.Color) s.Color { return target }
 
-func ThemeSurfaceCanvas(c *ui.Context) ui.Color {
-	return themeColor(c, "app-theme/Canvas", paletteOf(c).Canvas)
+func ThemeSurfaceCanvas() s.Color {
+	return themeColor("app-theme/Canvas", paletteOf().Canvas)
 }
-func ThemeSurfaceMain(c *ui.Context) ui.Color {
-	return themeColor(c, "app-theme/Main", paletteOf(c).Main)
+func ThemeSurfaceMain() s.Color {
+	return themeColor("app-theme/Main", paletteOf().Main)
 }
-func ThemeSurfaceCard(c *ui.Context) ui.Color {
-	return themeColor(c, "app-theme/Card", paletteOf(c).Card)
+func ThemeSurfaceCard() s.Color {
+	return themeColor("app-theme/Card", paletteOf().Card)
 }
-func ThemeSurfaceRaised(c *ui.Context) ui.Color {
-	return themeColor(c, "app-theme/Raised", paletteOf(c).Raised)
+func ThemeSurfaceRaised() s.Color {
+	return themeColor("app-theme/Raised", paletteOf().Raised)
 }
-func ThemeSurfacePopover(c *ui.Context) ui.Color {
-	return themeColor(c, "app-theme/Popover", paletteOf(c).Popover)
+func ThemeSurfacePopover() s.Color {
+	return themeColor("app-theme/Popover", paletteOf().Popover)
 }
-func ThemeOverlayHover(c *ui.Context) ui.Color    { return ThemeOverlay(c, 0.05) }
-func ThemeOverlaySelected(c *ui.Context) ui.Color { return ThemeOverlay(c, 0.10) }
-func ThemeOverlayPressed(c *ui.Context) ui.Color  { return ThemeOverlay(c, 0.14) }
-func ThemeAccentHover(c *ui.Context) ui.Color     { return ThemeAccent(c).Mix(ThemePrimaryText(c), 0.10) }
-func ThemeAccentPressed(c *ui.Context) ui.Color   { return ThemeAccent(c).Mix(ThemePrimaryText(c), 0.18) }
-func ThemeAccentSubtle(c *ui.Context) ui.Color    { return ThemeAccent(c).Alpha(0.12) }
-func ThemeOnAccent(c *ui.Context) ui.Color        { return ui.Hex("#FFFFFF") }
-func ThemeHairline(c *ui.Context) ui.Color        { return ThemeOverlay(c, 0.10) }
+func ThemeOverlayHover() s.Color    { return ThemeOverlay(0.05) }
+func ThemeOverlaySelected() s.Color { return ThemeOverlay(0.10) }
+func ThemeOverlayPressed() s.Color  { return ThemeOverlay(0.14) }
+func ThemeAccentHover() s.Color     { return ThemeAccent().Mix(ThemePrimaryText(), 0.10) }
+func ThemeAccentPressed() s.Color   { return ThemeAccent().Mix(ThemePrimaryText(), 0.18) }
+func ThemeAccentSubtle() s.Color    { return ThemeAccent().Alpha(0.12) }
+func ThemeOnAccent() s.Color        { return s.Hex("#FFFFFF") }
+func ThemeHairline() s.Color        { return ThemeOverlay(0.10) }
 
 // nativeTheme 保留基础主题的系统偏好，并覆盖应用颜色。
 func nativeTheme(base ui.Theme, colors ui.Theme, highContrast bool) ui.Theme {
 	accent := colors.Accent
 	accent.A = 255
-	black, white := ui.Color{A: 255}, ui.Color{R: 255, G: 255, B: 255, A: 255}
+	black, white := s.Color{A: 255}, s.Color{R: 255, G: 255, B: 255, A: 255}
 	base.Background, base.Surface = colors.Background, colors.Surface
 	base.SurfaceHover, base.SurfacePressed = colors.SurfaceHover, colors.SurfacePressed
 	base.Border, base.Text, base.TextMuted = colors.Border, colors.Text, colors.TextMuted
@@ -556,16 +576,16 @@ func nativeTheme(base ui.Theme, colors ui.Theme, highContrast bool) ui.Theme {
 	return base
 }
 
-func nativeThemeColors(c *ui.Context) ui.Theme {
+func nativeThemeColors() ui.Theme {
 	return ui.Theme{
-		Background: ThemeSurfaceCanvas(c), Surface: ThemeSurfaceCard(c),
-		SurfaceHover: ThemeOverlayHover(c), SurfacePressed: ThemeOverlayPressed(c),
-		Border: ThemeBorder(c), Text: ThemePrimaryText(c), TextMuted: ThemeSecondaryText(c),
-		Accent: ThemeAccent(c), AccentText: ThemeOnAccent(c),
-		Danger: ThemeDanger(c), Warning: ThemeWarning(c), Success: ThemeSuccess(c),
-		Selection: ThemeAccentSubtle(c), Focus: ThemeAccent(c),
-		Inverse: ThemeSurfacePopover(c), InverseText: ThemePrimaryText(c),
-		Scrollbar: ThemeOverlay(c, 0.28),
+		Background: ThemeSurfaceCanvas(), Surface: ThemeSurfaceCard(),
+		SurfaceHover: ThemeOverlayHover(), SurfacePressed: ThemeOverlayPressed(),
+		Border: ThemeBorder(), Text: ThemePrimaryText(), TextMuted: ThemeSecondaryText(),
+		Accent: ThemeAccent(), AccentText: ThemeOnAccent(),
+		Danger: ThemeDanger(), Warning: ThemeWarning(), Success: ThemeSuccess(),
+		Selection: ThemeAccentSubtle(), Focus: ThemeAccent(),
+		Inverse: ThemeSurfacePopover(), InverseText: ThemePrimaryText(),
+		Scrollbar: ThemeOverlay(0.28),
 	}
 }
 
@@ -576,25 +596,28 @@ var appThemeCache struct {
 	theme        *ui.Theme
 }
 
-func applyAppTheme(c *ui.Context) {
-	c.Root().FontFeatures("tnum")
+func applyAppTheme() {
+	c := ui.Current()
+	themeHost.Store(c)
+	c.Root().Style(ui.Style{FontFeatures: "tnum"})
 	base := c.Theme()
 	if base == nil {
 		return
 	}
 	themeDark.Store(base.Dark)
-	colors := nativeThemeColors(c)
+	colors := nativeThemeColors()
 	highContrast := c.Preferences().HighContrast
 	if appThemeCache.theme == nil || appThemeCache.base != *base || appThemeCache.colors != colors || appThemeCache.highContrast != highContrast {
 		theme := nativeTheme(*base, colors, highContrast)
 		appThemeCache.base, appThemeCache.colors, appThemeCache.highContrast, appThemeCache.theme = *base, colors, highContrast, &theme
 	}
-	syncOpenArtifactThemeFromContext(c, base.Dark)
+	syncOpenArtifactThemeFromContext(base.Dark)
 	c.SetTheme(appThemeCache.theme)
 }
 
 // isDark 辅助判断当前上下文是否处于深色模式。
-func isDark(c *ui.Context) bool {
+func isDark() bool {
+	c := ui.Current()
 	if c == nil || c.Theme() == nil {
 		return true // 默认深色
 	}
@@ -602,65 +625,65 @@ func isDark(c *ui.Context) bool {
 }
 
 // ThemeOverlay 返回指定不透明度的主文本遮罩色 (浅色黑色遮罩，深色白色遮罩)。
-func ThemeOverlay(c *ui.Context, opacity float32) ui.Color {
-	color := ThemePrimaryText(c)
-	return ui.RGBA(color.R, color.G, color.B, opacity)
+func ThemeOverlay(opacity float32) s.Color {
+	color := ThemePrimaryText()
+	return s.RGBA(color.R, color.G, color.B, opacity)
 }
 
 // ThemePrimaryText 返回当前模式的主文本色。
-func ThemePrimaryText(c *ui.Context) ui.Color {
-	return themeColor(c, "app-theme/Text", paletteOf(c).Text)
+func ThemePrimaryText() s.Color {
+	return themeColor("app-theme/Text", paletteOf().Text)
 }
 
 // ThemeCodeText 返回 Markdown 行内代码的文字色。
 // 不走主题过渡：这两个值被 Markdown 主题缓存（mdOpts.Theme）逐帧比较，
 // 过渡中间色会让缓存每帧重建。
-func ThemeCodeText(c *ui.Context) ui.Color { return paletteOf(c).CodeText }
+func ThemeCodeText() s.Color { return paletteOf().CodeText }
 
 // ThemeCodeBackground 返回 Markdown 行内代码的底色。
 // 不走主题过渡，原因同 ThemeCodeText。
-func ThemeCodeBackground(c *ui.Context) ui.Color { return paletteOf(c).CodeBackground }
+func ThemeCodeBackground() s.Color { return paletteOf().CodeBackground }
 
 // ThemeCodeHeading 返回 Markdown 标题色。
 // 不走主题过渡，原因同 ThemeCodeText。
-func ThemeCodeHeading(c *ui.Context) ui.Color { return paletteOf(c).CodeHeading }
+func ThemeCodeHeading() s.Color { return paletteOf().CodeHeading }
 
 // ThemeCodeMuted 返回 Markdown 次要标记色（列表圆点、序号、引用、语言标签、脚注）。
 // 不走主题过渡，原因同 ThemeCodeText。
-func ThemeCodeMuted(c *ui.Context) ui.Color { return paletteOf(c).CodeMuted }
+func ThemeCodeMuted() s.Color { return paletteOf().CodeMuted }
 
 // ThemeCodeLink 返回 Markdown 链接色。
 // 不走主题过渡，原因同 ThemeCodeText。
-func ThemeCodeLink(c *ui.Context) ui.Color {
-	if codeLink := paletteOf(c).CodeLink; codeLink != (ui.Color{}) {
+func ThemeCodeLink() s.Color {
+	if codeLink := paletteOf().CodeLink; codeLink != (s.Color{}) {
 		return codeLink
 	}
-	return ThemeAccent(c)
+	return ThemeAccent()
 }
 
 // ThemeCodeStrong 返回 Markdown 粗体色。
 // 不走主题过渡，原因同 ThemeCodeText。
-func ThemeCodeStrong(c *ui.Context) ui.Color { return paletteOf(c).CodeStrong }
+func ThemeCodeStrong() s.Color { return paletteOf().CodeStrong }
 
 // ThemeQuoteText 返回 Markdown 引用块的文字色。
 // 不走主题过渡，原因同 ThemeCodeText。
-func ThemeQuoteText(c *ui.Context) ui.Color { return paletteOf(c).QuoteText }
+func ThemeQuoteText() s.Color { return paletteOf().QuoteText }
 
 // ThemeQuoteBar 返回 Markdown 引用块左侧竖线色。
 // 不走主题过渡，原因同 ThemeCodeText。
-func ThemeQuoteBar(c *ui.Context) ui.Color { return paletteOf(c).QuoteBar }
+func ThemeQuoteBar() s.Color { return paletteOf().QuoteBar }
 
 // ThemeComposerBackground 返回输入卡片底色。
 // 不走主题过渡，原因同 ThemeCodeText：它被输入卡片元素逐帧比较。
-func ThemeComposerBackground(c *ui.Context) ui.Color { return paletteOf(c).ComposerBackground }
+func ThemeComposerBackground() s.Color { return paletteOf().ComposerBackground }
 
 // ThemeUserMessageBackground 返回用户消息气泡底色。
 // 不走主题过渡，原因同 ThemeCodeText：气泡与渐隐终点逐帧比较该色。
-func ThemeUserMessageBackground(c *ui.Context) ui.Color { return paletteOf(c).UserMessageBackground }
+func ThemeUserMessageBackground() s.Color { return paletteOf().UserMessageBackground }
 
 // ThemeTableHeader 返回 Markdown 表格表头底色。
 // 不走主题过渡，原因同 ThemeCodeText。
-func ThemeTableHeader(c *ui.Context) ui.Color { return paletteOf(c).TableHeader }
+func ThemeTableHeader() s.Color { return paletteOf().TableHeader }
 
 // newCodeEditorTheme 返回代码块的语法高亮配色：以 mygo 的 DefaultTheme 为底，
 // 把 mcode 的语义色映射进各类 token，换主题时代码块随之变色。
@@ -668,13 +691,14 @@ func ThemeTableHeader(c *ui.Context) ui.Color { return paletteOf(c).TableHeader 
 // 过渡中的当前色，保证 Markdown 主题缓存逐帧比较不会因过渡中间值每帧重建。
 // 可变色的 token 都落在 text_secondary/success/accent/plan 四个覆盖项上，
 // markdownThemeChanged 按同样的源色判断是否重建。
-func newCodeEditorTheme(c *ui.Context) *editor.Theme {
+func newCodeEditorTheme() *editor.Theme {
+	c := ui.Current()
 	ct := editor.DefaultTheme(c.Theme())
-	p := paletteOf(c)
-	ct.Background = ThemeCodeBackground(c)
-	ct.Text = ThemeCodeText(c)
+	p := paletteOf()
+	ct.Background = ThemeCodeBackground()
+	ct.Text = ThemeCodeText()
 	secondary := p.TextSecondary // 声明、注释、标点等低饱和结构色
-	set := func(k editor.TokenKind, color ui.Color) {
+	set := func(k editor.TokenKind, color s.Color) {
 		style := ct.Tokens[k]
 		style.Color = color
 		ct.Tokens[k] = style
@@ -704,78 +728,79 @@ func newCodeEditorTheme(c *ui.Context) *editor.Theme {
 }
 
 // ThemeSecondaryText 返回当前模式的次要文本色。
-func ThemeSecondaryText(c *ui.Context) ui.Color {
-	return themeColor(c, "app-theme/TextSecondary", paletteOf(c).TextSecondary)
+func ThemeSecondaryText() s.Color {
+	return themeColor("app-theme/TextSecondary", paletteOf().TextSecondary)
 }
 
 // ThemeAccent 返回当前模式的强调色 (#0A84FF 深色 / #0062CC 浅色)。
-func ThemeAccent(c *ui.Context) ui.Color {
-	p := paletteOf(c)
+func ThemeAccent() s.Color {
+	c := ui.Current()
+	p := paletteOf()
 	if p.AccentSystem && c != nil {
 		if accent := c.Preferences().Accent; accent.A != 0 {
-			return themeColor(c, "app-theme/Accent", accent)
+			return themeColor("app-theme/Accent", accent)
 		}
 	}
-	return themeColor(c, "app-theme/Accent", p.Accent)
+	return themeColor("app-theme/Accent", p.Accent)
 }
 
 // ThemeDanger 返回当前模式的危险色。
-func ThemeDanger(c *ui.Context) ui.Color {
-	return themeColor(c, "app-theme/Danger", paletteOf(c).Danger)
+func ThemeDanger() s.Color {
+	return themeColor("app-theme/Danger", paletteOf().Danger)
 }
 
 // ThemeWarning 返回当前模式的警告/审批等待色 (#A85500 / #FF9F0A)。
-func ThemeWarning(c *ui.Context) ui.Color {
-	return themeColor(c, "app-theme/Warning", paletteOf(c).Warning)
+func ThemeWarning() s.Color {
+	return themeColor("app-theme/Warning", paletteOf().Warning)
 }
 
 // ThemeSuccess 返回当前模式的成功/完成色。
-func ThemeSuccess(c *ui.Context) ui.Color {
-	return themeColor(c, "app-theme/Success", paletteOf(c).Success)
+func ThemeSuccess() s.Color {
+	return themeColor("app-theme/Success", paletteOf().Success)
 }
 
 // ThemeCaution 返回当前模式的配额黄色档色 (#8A6700 / #E8C15A)：配额使用过半但尚未进入警告。
-func ThemeCaution(c *ui.Context) ui.Color {
-	return themeColor(c, "app-theme/Caution", paletteOf(c).Caution)
+func ThemeCaution() s.Color {
+	return themeColor("app-theme/Caution", paletteOf().Caution)
 }
 
 // ThemeTertiaryText 返回当前模式的三级文本色 (58% 浅色 / 38% 深色)，用于低优先级的辅助读数。
-func ThemeTertiaryText(c *ui.Context) ui.Color {
-	return themeColor(c, "app-theme/TextTertiary", paletteOf(c).TextTertiary)
+func ThemeTertiaryText() s.Color {
+	return themeColor("app-theme/TextTertiary", paletteOf().TextTertiary)
 }
 
 // ThemePlan 返回当前模式的 Plan 模式高亮紫色 (#8A2BB8 / #BF5AF2)。
-func ThemePlan(c *ui.Context) ui.Color { return themeColor(c, "app-theme/Plan", paletteOf(c).Plan) }
+func ThemePlan() s.Color { return themeColor("app-theme/Plan", paletteOf().Plan) }
 
 // ThemeWindowBg 返回当前模式的窗口底色。
-func ThemeWindowBg(c *ui.Context) ui.Color {
-	return ThemeSurfaceCanvas(c)
+func ThemeWindowBg() s.Color {
+	return ThemeSurfaceCanvas()
 }
 
 // ThemeSidebarBg 返回当前模式的侧边栏底色（不透明实心，不再依赖毛玻璃）。
-func ThemeSidebarBg(c *ui.Context) ui.Color {
-	return ThemeSurfaceCanvas(c)
+func ThemeSidebarBg() s.Color {
+	return ThemeSurfaceCanvas()
 }
 
 // ThemeSurface 返回当前模式的卡片/浮层底色。
-func ThemeSurface(c *ui.Context) ui.Color {
-	return ThemeSurfaceCard(c)
+func ThemeSurface() s.Color {
+	return ThemeSurfaceCard()
 }
 
 // ThemeHover 返回当前模式的悬停态叠加色 (8%)。
-func ThemeHover(c *ui.Context) ui.Color { return ThemeOverlay(c, 0.08) }
+func ThemeHover() s.Color { return ThemeOverlay(0.08) }
 
 // ThemeSelected 返回当前模式的选中态叠加色 (12%)。
-func ThemeSelected(c *ui.Context) ui.Color { return ThemeOverlay(c, 0.12) }
+func ThemeSelected() s.Color { return ThemeOverlay(0.12) }
 
 // ThemeDivider 返回当前模式的分隔线颜色 (22%)。
-func ThemeDivider(c *ui.Context) ui.Color {
-	return themeColor(c, "app-theme/Divider", paletteOf(c).Divider)
+func ThemeDivider() s.Color {
+	return themeColor("app-theme/Divider", paletteOf().Divider)
 }
 
 // ThemeBorder 返回当前模式的边框颜色 (14%)。
-func ThemeBorder(c *ui.Context) ui.Color {
-	return themeColor(c, "app-theme/Border", paletteOf(c).Border)
+func ThemeBorder() s.Color {
+	return themeColor("app-theme/Border", paletteOf().Border)
 }
 
 // effortBrandColor 返回推理强度最高档使用的 Provider 品牌色（集中原先散落在
@@ -785,30 +810,30 @@ func ThemeBorder(c *ui.Context) ui.Color {
 //   - deepseek → DeepSeek 蓝 #4D6BFE，meta → Meta 蓝 #0082FB；
 //   - cursor/opencode/copilot/commandcode/pi/omp/zai 等黑白标识品牌统一白色；
 //   - 未知 provider 返回主题 accent（composer 卡片固定深色玻璃底，取深色 accent）。
-func effortBrandColor(provider string) ui.Color {
+func effortBrandColor(provider string) s.Color {
 	switch strings.ToLower(provider) {
 	case "claude":
-		return ui.Hex("#D97757")
+		return s.Hex("#D97757")
 	case "codex":
-		return ui.Hex("#10A37F")
+		return s.Hex("#10A37F")
 	case "gemini", "antigravity", "agy":
-		return ui.Hex("#4285F4")
+		return s.Hex("#4285F4")
 	case "deepseek":
-		return ui.Hex("#4D6BFE")
+		return s.Hex("#4D6BFE")
 	case "meta":
-		return ui.Hex("#0082FB")
+		return s.Hex("#0082FB")
 	case "cursor", "opencode", "opencode go", "opencodego", "opencode zen", "zen",
 		"copilot", "github", "commandcode", "command code", "cmd",
 		"mcode", "pi", "mu", "omp", "zai", "z.ai", "glm", "grok", "devin", "vibe", "cline", "droid":
-		return ui.RGB(255, 255, 255)
+		return s.RGB(255, 255, 255)
 	default:
 		return ColorAccentDark
 	}
 }
 
 // effortFastColor 返回快速模式的金色（与快速模式按钮、标题快速态取同一色）。
-func effortFastColor() ui.Color {
-	return ui.Hex("#FACC15")
+func effortFastColor() s.Color {
+	return s.Hex("#FACC15")
 }
 
 // codeFontFamily 返回配置的代码等宽字体，未配置时回退到系统等宽字体 "monospace"。

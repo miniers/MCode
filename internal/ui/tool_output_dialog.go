@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -44,7 +45,7 @@ func (s *chatState) toolOutputScrollStateFor(id string) *ui.ScrollState {
 	}
 	st := s.toolOutputScroll[id]
 	if st == nil {
-		st = &ui.ScrollState{}
+		st = ui.NewScrollState()
 		s.toolOutputScroll[id] = st
 	}
 	return st
@@ -80,7 +81,10 @@ func (s *chatState) closeToolOutputDialog() {
 
 // renderToolOutputDialog 渲染「显示完整输出」弹窗。它在会话根上渲染，同一时刻只有一个弹窗：
 // 时间线行在虚拟列表内部，弹窗挂在行里不会成为根级弹窗。
-func renderToolOutputDialog(c *ui.Context, s *chatState) {
+// 弹窗用自己的 open 信号：点遮罩、按 Esc 与「关闭」都写 open=false，由 Watch 清掉 s.toolOutputDialog。
+// TODO(mygo 1.0): 等待 chatState 迁移：toolOutputDialog 改成信号后，调用方用 ui.Show 挂载本函数
+func renderToolOutputDialog(s *chatState) {
+	c := ui.Current()
 	if s == nil {
 		return
 	}
@@ -98,72 +102,69 @@ func renderToolOutputDialog(c *ui.Context, s *chatState) {
 	fontFam := codeFontFamily(appCfg)
 	codeSz := codeFontSize()
 
-	winW, winH := c.Size()
-	width, height := modalResizeSize(toolOutputDialogKey, 640, max(360, winH-toolDialogMargin), 360, 240, winW, winH)
-	open := true
-	modalDragModal(c, toolOutputDialogKey, &open, func() {
-		ui.Column(c.Key(toolOutputDialogKey + "-card")).
+	win := c.Size()
+	// 用户拖拽缩放写信号：卡片尺寸在 Style 函数里读，随之更新。
+	cardSize := func() (float32, float32) {
+		sz := win.Get()
+		return modalResizeSize(toolOutputDialogKey, 640, max(360, sz.Height-toolDialogMargin), 360, 240, sz.Width, sz.Height)
+	}
+	// 抓手以没被用户调整过时的卡片尺寸为起点，只在构建时取一次。
+	var gripW, gripH float32
+	ui.Untrack(func() struct{} { gripW, gripH = cardSize(); return struct{}{} })
+
+	open := ui.NewSignal(true)
+	ui.Watch(open.Get, func(on, _ bool) {
+		if !on {
+			s.closeToolOutputDialog()
+		}
+	})
+	modalDragModal(toolOutputDialogKey, open, func() {
+		ui.Column().Key(toolOutputDialogKey + "-card").
 			Label(toolOutputDialogKey + "-card").
-			Width(width).
-			Height(height).
-			Background(ThemeSurface(c)).
-			BorderColor(ThemeBorder(c)).
-			BorderWidth(Hairline).
-			Radius(RadiusLG).
-			Padding(Space6).
-			Gap(Space4).
+			Style(func() ui.Style {
+				width, height := cardSize()
+				return ui.Style{Width: style.Px(width), Height: style.Px(height), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: Hairline, Radius: RadiusLG, Padding: style.Pad(Space6), Gap: Space4}
+			}).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
-				modalDragHandle(c, toolOutputDialogKey, ui.Row(c.Key(toolOutputDialogKey+"-title-row")).FillWidth().Gap(Space3).Children(func() {
-					ui.Text(c, dlg.title).
-						SingleLine().
-						MinWidth(0).
-						Shrink(1).
-						Ellipsis("…").
-						FontSize(scaledFont(TypeTitle)).
-						FontWeight(600).
-						TextColor(ThemePrimaryText(c))
-					ui.Text(c, locale.T("miscToolOutputLines", "count", strings.Count(dlg.text, "\n")+1)).
-						FontSize(scaledFont(TypeCaption)).
-						TextColor(ThemeSecondaryText(c))
+				modalDragHandle(toolOutputDialogKey, ui.Row().Key(toolOutputDialogKey+"-title-row").Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+					ui.Text(dlg.title).
+						Style(func() ui.Style {
+							return ui.Style{MaxLines: 1, MinWidth: style.Px(0), Ellipsis: "…", FontSize: scaledFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()}
+						})
+
+					ui.Text(locale.T("miscToolOutputLines", "count", strings.Count(dlg.text, "\n")+1)).
+						Style(func() ui.Style { return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()} })
 				}))
-				ui.Scroll(c.Key(toolOutputDialogKey + "-scroll")).
-					FillWidth().
-					Grow(1).
-					MinHeight(0).
+				ui.ScrollView().Key(toolOutputDialogKey + "-scroll").
+					Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}).
 					Children(func() {
-						ui.Text(c, dlg.text).
-							Font(fontFam).
-							FontSize(scaledFont(codeSz)).
-							LineHeight(1.4).
-							TextColor(ThemeSecondaryText(c)).
+						ui.Text(dlg.text).
+							Style(func() ui.Style {
+								return ui.Style{Font: fontFam, FontSize: scaledFont(codeSz), LineHeight: 1.4, TextColor: ThemeSecondaryText()}
+							}).
 							Selectable()
 					})
-				ui.Row(c.Key(toolOutputDialogKey + "-actions")).
-					FillWidth().
-					Justify(ui.End).
-					Gap(Space3).
+				ui.Row().Key(toolOutputDialogKey + "-actions").
+					Style(ui.Style{Width: style.Fill, Justify: style.End, Gap: Space3}).
 					Children(func() {
 						// 「复制输出」全页唯一，免得按可见文字或无障碍名定位时撞到时间线里的「复制」。
-						Button(c.Key(toolOutputDialogKey+"-copy"), ButtonOpts{
+						Button(ButtonOpts{
 							Text:    locale.T("miscCopyOutput"),
 							Variant: ButtonSecondary,
 							OnClick: func() {
 								c.WriteClipboard(dlg.text)
 							},
-						})
-						Button(c.Key(toolOutputDialogKey+"-close"), ButtonOpts{
+						}).Key(toolOutputDialogKey + "-copy")
+						Button(ButtonOpts{
 							Text:    locale.T("commonClose"),
 							Variant: ButtonSecondary,
 							OnClick: func() {
-								s.closeToolOutputDialog()
+								open.Set(false)
 							},
-						})
+						}).Key(toolOutputDialogKey + "-close")
 					})
-				modalResizeGrips(c, toolOutputDialogKey, width, height)
+				modalResizeGrips(toolOutputDialogKey, gripW, gripH)
 			})
 	})
-	if !open {
-		s.closeToolOutputDialog()
-	}
 }

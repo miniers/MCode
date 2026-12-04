@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
@@ -164,7 +165,7 @@ func TestInstallTableExpandHookOnce(t *testing.T) {
 	o.Theme = theme
 	called := false
 	o.LinkMenu = func(*ui.Menu, string) { called = true }
-	o.Preview = func(*ui.Context, string) func(ui.Element) { return nil }
+	o.Preview = func(string) func(ui.Element) { return nil }
 	if got := tableBodyOptions(o); got != body {
 		t.Fatal("同一份选项应复用同一份表格本体选项")
 	}
@@ -322,9 +323,9 @@ func TestExpandableTableCentersAndButtonHugsTable(t *testing.T) {
 		s := &chatState{}
 		installTableExpandHook(o, s)
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(containerW).Label("table-container").Children(func() {
-				markdown.View(c, src, o)
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: style.Px(containerW)}).Label("table-container").Children(func() {
+				markdown.View(src, o)
 			})
 		}, containerW+40, 300)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -375,9 +376,9 @@ func TestExpandableTableCentersAndButtonHugsTable(t *testing.T) {
 		installTableExpandHook(o, s)
 
 		var mdWidth float32
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(containerW).AlignItems(ui.Start).Label("wide-table-container").Children(func() {
-				el := markdown.View(c, wideSrc, o)
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: style.Px(containerW), Align: style.Start}).Label("wide-table-container").Children(func() {
+				el := markdown.View(wideSrc, o)
 				mdWidth = el.LayoutBounds().W
 			})
 		}, 600, 300)

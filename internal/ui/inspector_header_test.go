@@ -30,7 +30,7 @@ func TestInspectorMoreMenuPreservesMemoryBadge(t *testing.T) {
 	memoryPanelMu.Lock()
 	memory.pendingCount, memory.pendingCountAt = 17, time.Now()
 	memoryPanelMu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) { renderChatHeaderAuxGroup(c, s) }, 500, 200)
+	tt := ui.NewTester(func() { renderChatHeaderAuxGroup(s) }, 500, 200)
 	if !tt.HasText("17") {
 		t.Fatal("更多入口缺少待审数量")
 	}
@@ -50,7 +50,7 @@ func TestInspectorMoreMenuPreservesMemoryBadge(t *testing.T) {
 }
 
 func TestInspectorEmptyStatesNoDescriptions(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) { renderDiffEmptyState(c) }, 400, 300)
+	tt := ui.NewTester(func() { renderDiffEmptyState() }, 400, 300)
 	if !tt.HasText(diffEmptyTitle) || tt.HasText("每轮对话后，Agent 改动的文件会显示在这里。") {
 		t.Fatal("改动空态应只有简短标题")
 	}
@@ -108,7 +108,7 @@ func TestInspectorHeaderShortcutOverride(t *testing.T) {
 	t.Cleanup(func() { setShortcutOverrides(nil) })
 	s := sidePaneTestState(t)
 	defer s.close()
-	tt := ui.NewTester(func(c *ui.Context) { renderInspectorHeader(c, s, inspectorSession(s), false) }, 500, 60)
+	tt := ui.NewTester(func() { renderInspectorHeader(s, inspectorSession(s), false) }, 500, 60)
 	if node, ok := tt.Access("关闭右栏"); !ok || node.Description != "关闭（"+shortcutDisplay("⌥⌘B")+"）" {
 		t.Fatalf("默认关闭按钮说明：%+v %v", node, ok)
 	}
@@ -134,7 +134,7 @@ func TestInspectorHeaderCloseRightInset(t *testing.T) {
 			s := sidePaneTestState(t)
 			defer s.close()
 			const width = 500
-			tt := ui.NewTester(func(c *ui.Context) { renderInspectorHeader(c, s, inspectorSession(s), topAligned) }, width, 60)
+			tt := ui.NewTester(func() { renderInspectorHeader(s, inspectorSession(s), topAligned) }, width, 60)
 			img := tt.Image()
 			y := int(diffHeaderHeight) - 1
 			if topAligned {
@@ -155,7 +155,7 @@ func TestInspectorHeaderAccessibleTabs(t *testing.T) {
 	s := sidePaneTestState(t)
 	defer s.close()
 	inspectorSelect(s, sidePaneFileID, false)
-	tt := ui.NewTester(func(c *ui.Context) { renderInspectorHeader(c, s, inspectorSession(s), false) }, 500, 60)
+	tt := ui.NewTester(func() { renderInspectorHeader(s, inspectorSession(s), false) }, 500, 60)
 	if err := tt.Click("文件"); err != nil {
 		t.Fatal(err)
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -60,10 +61,10 @@ func benchInlineToolDiffMessages(count, lines int) []Message {
 func BenchmarkInlineToolDiffFrame10msgs(b *testing.B) {
 	s := newChatState(NewFakeClient())
 	msgs := benchInlineToolDiffMessages(10, 2000)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			for _, m := range msgs {
-				renderInlineToolDiff(c, s, m)
+				renderInlineToolDiff(s, m)
 			}
 		})
 	}, 1200, 900)

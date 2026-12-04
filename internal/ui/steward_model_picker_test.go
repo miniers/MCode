@@ -33,7 +33,7 @@ func TestStewardComposerModelCachesAutoLabel(t *testing.T) {
 		{ID: "openai", Name: "OpenAI", Models: []ModelInfo{{ID: "gpt-test", Name: "GPT Test"}}},
 		{ID: "anthropic", Name: "Anthropic", Models: []ModelInfo{{ID: "claude-opus-5-5", Name: "Opus Test"}}},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderStewardComposerModel(c, s) }, 1000, 700)
+	tt := ui.NewTester(func() { renderStewardComposerModel(s) }, 1000, 700)
 	waitFor(t, tt, func() bool { return tt.HasText("GPT Test") && secrets.gets.Load() == 1 })
 	for i := 0; i < 20; i++ {
 		tt.Frame()
@@ -98,7 +98,7 @@ func TestStewardComposerModel(t *testing.T) {
 	}
 	s.selectedThreadID = "steward"
 	s.threads = []Thread{{ID: "steward"}, {ID: "ordinary", Provider: "claude", Model: "cli-test"}}
-	tt := ui.NewTester(func(c *ui.Context) { renderComposer(c, s) }, 1000, 700)
+	tt := ui.NewTester(func() { renderComposer(s) }, 1000, 700)
 	if _, ok := tt.Find("选择前台模型"); !ok {
 		t.Fatal("总管输入框缺少前台模型胶囊")
 	}
@@ -146,7 +146,7 @@ func TestStewardComposerModelLegacySelection(t *testing.T) {
 	s.providers = []ProviderInfo{{ID: "openai", Name: "OpenAI", Models: []ModelInfo{{ID: "gpt-test", Name: "GPT Test"}}}}
 	st.cfg.Orchestration.Steward.Provider = "pi"
 	st.cfg.Orchestration.Steward.Model = "magpie-jp/auto/deepseek-v4.1-flash"
-	tt := ui.NewTester(func(c *ui.Context) { renderStewardComposerModel(c, s) }, 1000, 700)
+	tt := ui.NewTester(func() { renderStewardComposerModel(s) }, 1000, 700)
 	waitFor(t, tt, func() bool { return tt.HasText("GPT Test") })
 	if tt.HasText("pi") || tt.HasText(st.cfg.Orchestration.Steward.Model) {
 		t.Fatalf("旧来源应显示回退模型: %v", tt.Texts())
@@ -183,7 +183,7 @@ func TestStewardComposerModelShowsMagpieSource(t *testing.T) {
 	if len(filtered) != 1 || filtered[0].ID != id {
 		t.Fatalf("前台 Magpie 来源被隐藏: %+v", filtered)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderStewardComposerModel(c, s) }, 1000, 700)
+	tt := ui.NewTester(func() { renderStewardComposerModel(s) }, 1000, 700)
 	if err := tt.Click("选择前台模型"); err != nil {
 		t.Fatal(err)
 	}
@@ -269,8 +269,8 @@ func TestUIReview12_StewardAutoLabelAsyncNoRenderIO(t *testing.T) {
 	}
 	t.Cleanup(func() { computeStewardModelEmptyLabel = origCompute })
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderStewardComposerModel(c, s)
+	tt := ui.NewTester(func() {
+		renderStewardComposerModel(s)
 	}, 1000, 700)
 
 	// 首帧返回时异步计算仍在阻塞，证明渲染线程未同步等待凭据读取；同 key 多次重绘不重复起 goroutine。
@@ -332,7 +332,7 @@ func TestUIReview12_StewardAutoLabelDiscardsStale(t *testing.T) {
 	}
 	t.Cleanup(func() { computeStewardModelEmptyLabel = origCompute })
 
-	tt := ui.NewTester(func(c *ui.Context) { renderStewardComposerModel(c, s) }, 1000, 700)
+	tt := ui.NewTester(func() { renderStewardComposerModel(s) }, 1000, 700)
 	<-enteredOld
 
 	st.cfg.Orchestration.Steward.Provider = "anthropic"

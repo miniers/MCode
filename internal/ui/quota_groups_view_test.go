@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/config"
@@ -22,7 +23,7 @@ func TestQuotaWarningThreshold(t *testing.T) {
 		{100, time.Date(2026, 1, 1, 13, 45, 0, 0, time.Local), "100%"},
 	} {
 		groups := []trayQuotaGroupModel{{Title: "测试", Accounts: []trayQuotaAccountModel{{Windows: []trayQuotaWindowModel{{ShortLabel: "5h", UsedPercent: tc.used, resetsAt: tc.reset}}}}}}
-		tt := ui.NewTester(func(c *ui.Context) { renderQuotaGroupList(c, "test-", groups, quotaGroupListOptions{}) }, 500, 300)
+		tt := ui.NewTester(func() { renderQuotaGroupList("test-", groups, quotaGroupListOptions{}) }, 500, 300)
 		tt.Frame()
 		if !tt.HasText("5h") || !tt.HasText(tc.pct) {
 			t.Fatalf("%.1f 缺少窗口或百分比 %q: %v", tc.used, tc.pct, tt.Texts())
@@ -41,9 +42,9 @@ func TestQuotaBarMotion(t *testing.T) {
 		t.Run(fmt.Sprintf("reduced=%v", reduced), func(t *testing.T) {
 			setAppReduceMotion(t, reduced)
 			used := 0.2
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				ui.Row(c.Key("bar")).Width(200).Height(4).Children(func() {
-					renderQuotaBar(c, "motion-quota", used, 0.5, false, false, ThemeAccent(c), "marker")
+			tt := ui.NewTesterWith(func() {
+				ui.Row().Key("bar").Style(ui.Style{Width: 200, Height: 4}).Children(func() {
+					renderQuotaBar("motion-quota", used, 0.5, false, false, ThemeAccent(), "marker")
 				})
 			}, 220, 50, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			tt.Frame()
@@ -134,10 +135,10 @@ func TestQuotaBarSettlesWhileClockAdvances(t *testing.T) {
 		t.Run(fmt.Sprintf("wide=%v", wide), func(t *testing.T) {
 			elapsed := 0.4
 			used := 20.0
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
 				win := trayQuotaWindowModel{ShortLabel: "5h", UsedPercent: used, Wide: wide, elapsedRatio: elapsed, hasElapsed: true, paceKnown: true}
 				groups := []trayQuotaGroupModel{{Accounts: []trayQuotaAccountModel{{Windows: []trayQuotaWindowModel{win}}}}}
-				renderQuotaGroupList(c, "test-", groups, quotaGroupListOptions{})
+				renderQuotaGroupList("test-", groups, quotaGroupListOptions{})
 			}, 500, 300)
 			tt.Frame()
 			used = 30
@@ -177,11 +178,11 @@ func TestUIReview26_QuotaGroupErrorDangerColorAndPercentWidth(t *testing.T) {
 		t.Fatalf("ErrFull = %q, want %q", model.Groups[0].ErrFull, longErr)
 	}
 
-	var wantDanger ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		applyAppTheme(c)
-		wantDanger = ThemeDanger(c)
-		renderQuotaGroupList(c, "u26-", model.Groups, quotaGroupListOptions{})
+	var wantDanger style.Color
+	tt := ui.NewTester(func() {
+		applyAppTheme()
+		wantDanger = ThemeDanger()
+		renderQuotaGroupList("u26-", model.Groups, quotaGroupListOptions{})
 	}, 360, 200)
 	tt.Frame()
 
@@ -229,10 +230,10 @@ func TestUIReview26_QuotaGroupErrorDangerColorAndPercentWidth(t *testing.T) {
 			},
 		}},
 	}}
-	ttPct := ui.NewTester(func(c *ui.Context) {
-		applyAppTheme(c)
-		scaledWidth = quotaPercentWidth(c)
-		renderQuotaGroupList(c, "u26-pct-", pctGroups, quotaGroupListOptions{})
+	ttPct := ui.NewTester(func() {
+		applyAppTheme()
+		scaledWidth = quotaPercentWidth()
+		renderQuotaGroupList("u26-pct-", pctGroups, quotaGroupListOptions{})
 	}, 440, 200)
 	ttPct.Frame()
 	if scaledWidth <= 40 {
@@ -317,9 +318,9 @@ func TestQuotaBarHoverSettles(t *testing.T) {
 		t.Run(fmt.Sprintf("reduced=%v", reduced), func(t *testing.T) {
 			setAppReduceMotion(t, reduced)
 			projected := false
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				ui.Row(c.Key("bar")).Width(200).Height(4).Children(func() {
-					renderQuotaBar(c, "hover", 0.2, 0.4, true, projected, ThemeAccent(c), "marker")
+			tt := ui.NewTesterWith(func() {
+				ui.Row().Key("bar").Style(ui.Style{Width: 200, Height: 4}).Children(func() {
+					renderQuotaBar("hover", 0.2, 0.4, true, projected, ThemeAccent(), "marker")
 				})
 			}, 220, 50, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			tt.Frame()
@@ -350,8 +351,8 @@ func TestQuotaRedesign_MultiAccountWindowLabelsOnce(t *testing.T) {
 		},
 	}}, now, now, false)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderQuotaGroupList(c, "redesign-once-", model.Groups, quotaGroupListOptions{})
+	tt := ui.NewTester(func() {
+		renderQuotaGroupList("redesign-once-", model.Groups, quotaGroupListOptions{})
 	}, 456, 300)
 	tt.Frame()
 
@@ -382,8 +383,8 @@ func TestQuotaRedesign_MultiAccountWindowLabelsOnce(t *testing.T) {
 		},
 	}}, now, now, false)
 
-	ttMix := ui.NewTester(func(c *ui.Context) {
-		renderQuotaGroupList(c, "redesign-mix-", codexModel.Groups, quotaGroupListOptions{})
+	ttMix := ui.NewTester(func() {
+		renderQuotaGroupList("redesign-mix-", codexModel.Groups, quotaGroupListOptions{})
 	}, 456, 300)
 	ttMix.Frame()
 	if !ttMix.HasText("月") || !ttMix.HasText("—") {
@@ -408,8 +409,8 @@ func TestQuotaRedesign_NoReadingDisclosure(t *testing.T) {
 		t.Fatalf("期望 2 项无读数，实际 %+v", model.Groups)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderQuotaGroupList(c, "redesign-nr-", model.Groups, quotaGroupListOptions{})
+	tt := ui.NewTester(func() {
+		renderQuotaGroupList("redesign-nr-", model.Groups, quotaGroupListOptions{})
 	}, 456, 360)
 	tt.Frame()
 
@@ -472,9 +473,9 @@ func TestQuotaRedesign_SelectableAccountsAndActiveBadge(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		opts.SelectedAccount = selected
-		renderQuotaGroupList(c, "redesign-sel-", model.Groups, opts)
+		renderQuotaGroupList("redesign-sel-", model.Groups, opts)
 	}, 456, 300)
 	tt.Frame()
 
@@ -537,9 +538,9 @@ func TestQuotaRedesign_HoverAndExpandMotionSettles(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reduced=%v", reduced), func(t *testing.T) {
 			setAppReduceMotion(t, reduced)
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				ui.Scroll(c.Key("scroll")).FillWidth().MaxHeight(260).Children(func() {
-					renderQuotaGroupList(c, "redesign-motion-", model.Groups, quotaGroupListOptions{})
+			tt := ui.NewTesterWith(func() {
+				ui.ScrollView().Key("scroll").Style(ui.Style{Width: style.Fill, MaxHeight: 260}).Children(func() {
+					renderQuotaGroupList("redesign-motion-", model.Groups, quotaGroupListOptions{})
 				})
 			}, 456, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			tt.Frame()
@@ -607,8 +608,8 @@ func TestQuotaRedesignReduceMotionDisclosure(t *testing.T) {
 		},
 	}}, now, now, false)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderQuotaGroupList(c, "redesign-rm-nr-", model.Groups, quotaGroupListOptions{})
+	tt := ui.NewTesterWith(func() {
+		renderQuotaGroupList("redesign-rm-nr-", model.Groups, quotaGroupListOptions{})
 	}, 456, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 	if tt.FramePending() {
@@ -657,9 +658,9 @@ func TestQuotaGroupList_TableColumnsAlign(t *testing.T) {
 		HideSingleGroupTitle: true,
 		OnSelectAccount:      func(string) {},
 	}
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Width(quotaPopoverWidth).Children(func() {
-			renderQuotaGroupList(c, "align-", model.Groups, opts)
+	tt := ui.NewTesterWith(func() {
+		ui.Box().Style(ui.Style{Width: style.Px(quotaPopoverWidth)}).Children(func() {
+			renderQuotaGroupList("align-", model.Groups, opts)
 		})
 	}, 480, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
@@ -765,8 +766,8 @@ func TestQuotaRowHoverTooltip(t *testing.T) {
 		}},
 	}}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderQuotaGroupList(c, "tooltip-test-", groups, quotaGroupListOptions{})
+	tt := ui.NewTesterWith(func() {
+		renderQuotaGroupList("tooltip-test-", groups, quotaGroupListOptions{})
 	}, 456, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 

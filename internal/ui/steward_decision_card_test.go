@@ -54,7 +54,7 @@ func TestStewardDecisionSubmittingDisablesOptions(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("提交未开始")
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderStewardDecisionCard(c, s, m) }, 840, 520)
+	tt := ui.NewTester(func() { renderStewardDecisionCard(s, m) }, 840, 520)
 	tt.Frame()
 	for _, label := range []string{"A 方案一", "B 方案二", "忽略", "其他指示"} {
 		if node, ok := tt.Access(label); !ok || !node.Disabled {
@@ -216,7 +216,7 @@ func TestUIReview12_DecisionCardTooltipAndSubmitting(t *testing.T) {
 		Text: `{"id":"D-12","task":"` + longTask + `","task_id":"T-12","thread":"thread-12","question":"这是一个问题？","options":[{"key":"A","text":"方案一"}]}`,
 	}
 	s.messages = []Message{m}
-	tt := ui.NewTester(func(c *ui.Context) { renderStewardDecisionCard(c, s, m) }, 840, 520)
+	tt := ui.NewTester(func() { renderStewardDecisionCard(s, m) }, 840, 520)
 	tt.Frame()
 
 	rect, ok := tt.Find(longTask)

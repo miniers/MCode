@@ -50,7 +50,9 @@ func TestRevealThreadRoutesFromTasksWindowToMain(t *testing.T) {
 func TestRevealThreadFallsBackToLocalState(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	t.Cleanup(s.close)
-	ui.NewTester(func(c *ui.Context) {
+	ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.services = c.Services()
 	}, 100, 100)
 

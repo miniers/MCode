@@ -83,8 +83,8 @@ func newFloatTestState(t *testing.T) *chatState {
 // TestRenderSwarmBeeFloats_StripShowsRunningBee 验证面板顶栏显示子代理计数和运行中的子代理。
 func TestRenderSwarmBeeFloats_StripShowsRunningBee(t *testing.T) {
 	s := newFloatTestState(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSwarmBeeFloats(c, s)
+	tt := ui.NewTester(func() {
+		renderSwarmBeeFloats(s)
 	}, 1600, 900)
 
 	if !tt.HasText("2") {
@@ -109,7 +109,7 @@ func TestSwarmFloatAcceptanceProgress(t *testing.T) {
 		swarmPanelMu.Unlock()
 	}
 	setStep(2)
-	tt := ui.NewTester(func(c *ui.Context) { renderSwarmBeeFloats(c, s) }, 1600, 900)
+	tt := ui.NewTester(func() { renderSwarmBeeFloats(s) }, 1600, 900)
 	tt.Frame()
 	if !tt.HasText("验收 2/2 · go test ./internal/ui/") {
 		t.Fatalf("浮窗未显示验收进度: %v", tt.Texts())
@@ -125,8 +125,8 @@ func TestSwarmFloatAcceptanceProgress(t *testing.T) {
 func TestSwarmFloatFrameReservesSpaceBesideComposer(t *testing.T) {
 	s := newFloatTestState(t)
 	var reserve panelReserve
-	tt := ui.NewTester(func(c *ui.Context) {
-		reserve = swarmFloatReserve(c, s)
+	tt := ui.NewTester(func() {
+		reserve = swarmFloatReserve(s)
 	}, 1600, 900)
 	_ = tt
 	if reserve.trailing != panelDefaultWidth+panelSideGap || reserve.leading != 0 {
@@ -134,8 +134,8 @@ func TestSwarmFloatFrameReservesSpaceBesideComposer(t *testing.T) {
 	}
 
 	dismissSwarmFloatPanel("lead-thread-1", getActiveSwarmBees(getSwarmPanelState(s).state))
-	ui.NewTester(func(c *ui.Context) {
-		reserve = swarmFloatReserve(c, s)
+	ui.NewTester(func() {
+		reserve = swarmFloatReserve(s)
 	}, 1600, 900)
 	if reserve != (panelReserve{}) {
 		t.Fatalf("关闭面板后不应让出宽度: %+v", reserve)
@@ -149,8 +149,8 @@ func TestSwarmFloatFrameExcludesSidePane(t *testing.T) {
 	// 打开自动分散展示，让不开分栏时两个子代理分别停到左右两侧。
 	withFloatSettings(t, s, func(st *SettingsState) { st.cfg.Orchestration.AutoPopsBees = true })
 	var frame swarmFloatFrame
-	ui.NewTester(func(c *ui.Context) {
-		frame = swarmFloatFrameFor(c, s)
+	ui.NewTester(func() {
+		frame = swarmFloatFrameFor(s)
 	}, 1600, 900)
 	baseW := frame.scene.layout.paneW
 	if baseW <= 0 {
@@ -164,8 +164,8 @@ func TestSwarmFloatFrameExcludesSidePane(t *testing.T) {
 	inspector.Width = paneW
 	s.mu.Unlock()
 
-	ui.NewTester(func(c *ui.Context) {
-		frame = swarmFloatFrameFor(c, s)
+	ui.NewTester(func() {
+		frame = swarmFloatFrameFor(s)
 	}, 1600, 900)
 	if got, want := frame.scene.layout.paneW, baseW-paneW-sidePaneHandleWidth; got != want {
 		t.Fatalf("打开分栏后 paneW = %v，want %v", got, want)
@@ -239,9 +239,9 @@ func TestRenderSwarmBeeFloats_AutoPopsKeepsPanelsOnTrailingSide(t *testing.T) {
 	withFloatSettings(t, s, func(st *SettingsState) { st.cfg.Orchestration.AutoPopsBees = true })
 
 	var reserve panelReserve
-	tt := ui.NewTester(func(c *ui.Context) {
-		reserve = swarmFloatReserve(c, s)
-		renderSwarmBeeFloats(c, s)
+	tt := ui.NewTester(func() {
+		reserve = swarmFloatReserve(s)
+		renderSwarmBeeFloats(s)
 	}, 1800, 900)
 	if reserve.leading != 0 || reserve.trailing == 0 {
 		t.Fatalf("面板应都在右侧，reserve = %+v", reserve)
@@ -255,8 +255,8 @@ func TestRenderSwarmBeeFloats_AutoPopsKeepsPanelsOnTrailingSide(t *testing.T) {
 // TestRenderSwarmBeeFloats_ShowsTimeline 验证面板显示对话时间线。
 func TestRenderSwarmBeeFloats_ShowsTimeline(t *testing.T) {
 	s := newFloatTestState(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSwarmBeeFloats(c, s)
+	tt := ui.NewTester(func() {
+		renderSwarmBeeFloats(s)
 	}, 1600, 900)
 	if _, ok := tt.Find("swarm-progress"); ok {
 		t.Fatal("面板不应包含进度视图")
@@ -739,8 +739,8 @@ func TestTurnWorkHeaderAccessibleLabel(t *testing.T) {
 		if open {
 			want = "工具调用，用时 5.0s，点按收起"
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderTurnWorkItem(c, s, item, TokenUsage{}, false)
+		tt := ui.NewTester(func() {
+			renderTurnWorkItem(s, item, TokenUsage{}, false)
 		}, 900, 600)
 		if _, ok := tt.AccessByRole(ui.RoleButton, want); !ok {
 			t.Fatalf("组头应带无障碍按钮标签 %q", want)
@@ -898,8 +898,8 @@ func TestSwarmQuestionNoAutoPop(t *testing.T) {
 	})
 
 	dismissSwarmFloatPanel("lead-thread-1", bees)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSwarmBeeFloats(c, s)
+	tt := ui.NewTester(func() {
+		renderSwarmBeeFloats(s)
 	}, 1600, 900)
 	tt.Frame()
 
@@ -999,8 +999,8 @@ func TestSwarmQuestionKeepsDismissedDoneHidden(t *testing.T) {
 		t.Fatal("用户关闭后浮窗应先隐藏")
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSwarmBeeFloats(c, s)
+	tt := ui.NewTester(func() {
+		renderSwarmBeeFloats(s)
 	}, 1600, 900)
 	tt.Frame()
 	if swarmFloatVisible(leadID, bees) {
@@ -1203,8 +1203,8 @@ func TestBeesMenuScroll(t *testing.T) {
 		reset()
 	})
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderSwarmBeeFloats(c, s)
+	tt := ui.NewTesterWith(func() {
+		renderSwarmBeeFloats(s)
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	tt.Frame()
 
@@ -1281,9 +1281,9 @@ func TestSwarmFloatPendingLead(t *testing.T) {
 	})
 
 	var frame swarmFloatFrame
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		frame = swarmFloatFrameFor(c, s)
-		renderSwarmBeeFloats(c, s)
+	tt := ui.NewTesterWith(func() {
+		frame = swarmFloatFrameFor(s)
+		renderSwarmBeeFloats(s)
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 
 	// 先模拟之前关闭过浮窗；标记待派发后应立即清除关闭记录并弹出空团队面板。
@@ -1392,9 +1392,9 @@ func TestSwarmFloatHiddenWhenBeeSelected(t *testing.T) {
 	})
 
 	var frame swarmFloatFrame
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		frame = swarmFloatFrameFor(c, s)
-		renderSwarmBeeFloats(c, s)
+	tt := ui.NewTesterWith(func() {
+		frame = swarmFloatFrameFor(s)
+		renderSwarmBeeFloats(s)
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	tt.Frame()
 
@@ -1425,8 +1425,8 @@ func TestSwarmPanelStripMergedSwitcher(t *testing.T) {
 		swarmFloatMu.Unlock()
 	})
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderSwarmBeeFloats(c, s)
+	tt := ui.NewTesterWith(func() {
+		renderSwarmBeeFloats(s)
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	tt.Frame()
 
@@ -1586,9 +1586,9 @@ func TestSwarmFloatShowsClearedKeptOpenBee(t *testing.T) {
 	openSwarmFloatForBee(leadID, "bee-cleared")
 
 	var frame swarmFloatFrame
-	tt := ui.NewTester(func(c *ui.Context) {
-		frame = swarmFloatFrameFor(c, s)
-		renderSwarmBeeFloats(c, s)
+	tt := ui.NewTester(func() {
+		frame = swarmFloatFrameFor(s)
+		renderSwarmBeeFloats(s)
 	}, 1600, 900)
 	tt.Frame()
 
@@ -1655,9 +1655,9 @@ func TestSwarmFloatPulseGlow(t *testing.T) {
 		openSwarmFloatForBee(leadID, "h-birch")
 
 		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := ui.NewTester(func() {
 			builds++
-			renderSwarmBeeFloats(c, s)
+			renderSwarmBeeFloats(s)
 		}, 1600, 900)
 		tt.Frame()
 		// p.After 走 repaintAt 定时器，不经由 FramePending 请求整窗重建。
@@ -1714,8 +1714,8 @@ func TestSwarmFloatPulseGlow(t *testing.T) {
 		s := setup(t, leadID)
 		openSwarmFloatForBee(leadID, "h-birch")
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderSwarmBeeFloats(c, s)
+		tt := ui.NewTester(func() {
+			renderSwarmBeeFloats(s)
 		}, 1600, 900)
 		tt.Frame()
 		if tt.FramePending() {
@@ -1849,8 +1849,8 @@ func TestDismissSwarmFloatBee(t *testing.T) {
 		withFloatSettings(t, s, func(st *SettingsState) { st.cfg.Orchestration.AutoPopsBees = true })
 		t.Cleanup(func() { cleanLead("lead-thread-1") })
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderSwarmBeeFloats(c, s)
+		tt := ui.NewTester(func() {
+			renderSwarmBeeFloats(s)
 		}, 1800, 900)
 		tt.Frame()
 

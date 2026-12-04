@@ -477,8 +477,8 @@ func TestReviewReadButtonSettles(t *testing.T) {
 		t.Run(fmt.Sprint(reduce), func(t *testing.T) {
 			setAppReduceMotion(t, reduce)
 			read := false
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				renderReviewReadButton(c, "a.go", read, true, func() { read = !read })
+			tt := ui.NewTesterWith(func() {
+				renderReviewReadButton("a.go", read, true, func() { read = !read })
 			}, 320, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduce}})
 			tt.Frame()
 			clickText(t, tt, "标记为已查看")

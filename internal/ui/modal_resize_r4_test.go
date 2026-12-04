@@ -14,7 +14,7 @@ func TestTablePopup_PublicResize(t *testing.T) {
 	t.Cleanup(func() { closeTablePopup(nil, "table") })
 	src := "| A | B |\n| --- | --- |\n" + strings.Repeat("| a | b |\n", 100)
 	openTablePopup(s, "table", src, &markdown.Options{}, nil)
-	tt := ui.NewTester(func(c *ui.Context) { renderTablePopupOverlay(c, s) }, 1200, 1000)
+	tt := ui.NewTester(func() { renderTablePopupOverlay(s) }, 1200, 1000)
 	tt.Frame()
 	initial, ok := tt.Find("table-popup-card")
 	if !ok {
@@ -58,8 +58,8 @@ func TestDialog_ResizeOptIn(t *testing.T) {
 			key := "resize-dialog-" + name
 			t.Cleanup(func() { modalDragReset(key) })
 			open := true
-			tt := ui.NewTester(func(c *ui.Context) {
-				testDraggableSheet(c, key, &open, "测试", 500, false, resizable, func() { ui.Text(c, "正文") })
+			tt := ui.NewTester(func() {
+				testDraggableSheet(key, &open, "测试", 500, false, resizable, func() { ui.Text("正文") })
 			}, 1200, 1000)
 			tt.Frame()
 			initial, ok := tt.Find("dialog-card-" + key)

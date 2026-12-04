@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -15,7 +16,7 @@ func newTestFileManagerState() *fileManagerState {
 
 // 高亮透明度只按淡入进度缩放，不再与基础色的柔和透明度相乘。
 func TestFileManagerLineHighlightColor(t *testing.T) {
-	base := ui.Color{R: 10, G: 20, B: 30, A: 31}
+	base := style.Color{R: 10, G: 20, B: 30, A: 31}
 	if got := fileManagerLineHighlightColor(base, 1); got != base {
 		t.Fatalf("progress = 1 时颜色 = %+v，期望 %+v", got, base)
 	}
@@ -203,10 +204,12 @@ func TestFileManagerCodeRevealBounded(t *testing.T) {
 		revealSeq: 1,
 	}
 	before := s.invalidateGen.Load()
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.setUIServices(c.Services())
-		ui.Box(c).Width(400).Height(0).Children(func() {
-			renderFileManagerCodePreview(c, s, tab, "file-manager-pane-0-")
+		ui.Box().Style(ui.Style{Width: 400, Height: style.Px(0)}).Children(func() {
+			renderFileManagerCodePreview(s, tab, "file-manager-pane-0-")
 		})
 	}, 400, 300)
 

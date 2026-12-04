@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -353,10 +354,10 @@ func TestRenderMentionParagraphInline(t *testing.T) {
 	paraText := mentionParagraphLabel(line, bees)
 	iconSize := swarmMentionIconSize()
 	// 与 renderMentionLine 一致：一行只建一个段落，普通文本与 bee 名字都作为它的行内子元素。
-	view := func(c *ui.Context) {
-		ui.Column(c.Key("mention-inline-shell")).Fill().Padding(10).Children(func() {
+	view := func() {
+		ui.Column().Key("mention-inline-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10)}).Children(func() {
 			pieces := splitLineByMentions(line, matchSwarmMentions(line, bees))
-			renderMentionParagraph(c, nil, "mention-inline", pieces, scaledFont(13), 0)
+			renderMentionParagraph(nil, "mention-inline", pieces, scaledFont(13), 0)
 		})
 	}
 
@@ -621,9 +622,9 @@ func TestSwarmMentionClickOpensFloat(t *testing.T) {
 		popped++
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("mention-click-shell")).Fill().Padding(10).Children(func() {
-			renderAssistantContentWithMentions(c, s, Message{
+	tt := ui.NewTester(func() {
+		ui.Column().Key("mention-click-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10)}).Children(func() {
+			renderAssistantContentWithMentions(s, Message{
 				ID:   "m-mention-float",
 				Role: "assistant",
 				Text: "进展请查看 " + beeTask + " 的汇报。",

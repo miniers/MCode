@@ -85,11 +85,11 @@ func newEmbeddedBeeState(parent *chatState) *chatState {
 	return child
 }
 
-// syncEmbeddedBeeState 把父会话的服务、供应商与 bee 的会话信息同步到子会话状态。
+// syncEmbeddedBeeState 把父会话的窗口上下文、供应商与 bee 的会话信息同步到子会话状态。
 // 首次同步（尚未初始化）时启动队列监听并选中该 bee 的会话。
 func syncEmbeddedBeeState(parent, child *chatState, bee SwarmBee) {
 	parent.mu.Lock()
-	services := parent.uiServices()
+	hostCtx := parent.uiContext()
 	providers := slices.Clone(parent.providers)
 	newProvider := parent.newThreadProvider
 	var known *Thread
@@ -105,7 +105,7 @@ func syncEmbeddedBeeState(parent, child *chatState, bee SwarmBee) {
 	child.mu.Lock()
 	first := !child.initialized
 	if first {
-		child.setUIServices(services)
+		child.bindUIContext(hostCtx)
 		child.initialized = true
 	}
 	child.providers = providers

@@ -1029,7 +1029,7 @@ func (s *chatState) cancelDiscardFileManagerTabs() {
 	s.invalidate()
 }
 
-func renderFileManagerDiscardDialog(c *ui.Context, s *chatState) {
+func renderFileManagerDiscardDialog(s *chatState) {
 	st := getFileManagerState(s)
 	if st == nil {
 		return
@@ -1046,10 +1046,10 @@ func renderFileManagerDiscardDialog(c *ui.Context, s *chatState) {
 	}
 	fileManagerMu.Unlock()
 	if !dc.open {
-		RenderConfirmDialog(c, ConfirmDialog{Key: modalDragFileManagerDiscard, Open: false})
+		RenderConfirmDialog(ConfirmDialog{Key: modalDragFileManagerDiscard, Open: false})
 		return
 	}
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:             modalDragFileManagerDiscard,
 		Open:            true,
 		Tone:            ConfirmDanger,

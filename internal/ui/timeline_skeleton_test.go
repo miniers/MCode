@@ -9,7 +9,7 @@ import (
 
 func TestSkeletonRowsReduceMotion(t *testing.T) {
 	setAppReduceMotion(t, true)
-	view := func(c *ui.Context) { renderSkeletonRows(c, "test-skeleton", 3, 30, Space2) }
+	view := func() { renderSkeletonRows("test-skeleton", 3, 30, Space2) }
 	reduced := ui.NewTesterWith(view, 300, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	reduced.Frame()
 	if reduced.FramePending() {
@@ -26,7 +26,7 @@ func TestSkeletonRowsReduceMotion(t *testing.T) {
 func TestLoadingSkeletonViews(t *testing.T) {
 	t.Run("inbox", func(t *testing.T) {
 		s := newChatState(NewFakeClient())
-		tt := ui.NewTester(func(c *ui.Context) { renderAttentionInboxPopover(c, s) }, 500, 500)
+		tt := ui.NewTester(func() { renderAttentionInboxPopover(s) }, 500, 500)
 		tt.Advance(50 * time.Millisecond)
 		if tt.HasText("加载中…") || !tt.FramePending() {
 			t.Fatal("收件箱首次加载未显示呼吸骨架")
@@ -46,7 +46,7 @@ func TestLoadingSkeletonViews(t *testing.T) {
 		s.selectedThreadID = "t1"
 		hp := getSwarmPanelState(s)
 		hp.open, hp.loading = true, true
-		tt := ui.NewTester(func(c *ui.Context) { renderSwarmPanel(c, s) }, 800, 600)
+		tt := ui.NewTester(func() { renderSwarmPanel(s) }, 800, 600)
 		tt.Advance(50 * time.Millisecond)
 		if tt.HasText("正在加载…") || !tt.FramePending() {
 			t.Fatal("Swarm 首次加载未显示呼吸骨架")
@@ -72,9 +72,9 @@ func TestLoadingSkeletonViews(t *testing.T) {
 			delete(mentionPreviewDigests, "skeleton-thread")
 			mentionPreviewMu.Unlock()
 		})
-		tt := ui.NewTester(func(c *ui.Context) {
-			anchor := ui.Box(c.Key("anchor")).Size(50, 30)
-			renderMentionPreview(c, s, anchor, key, mentionSegment{ThreadID: "skeleton-thread", Text: "@目标会话"})
+		tt := ui.NewTester(func() {
+			anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 50, Height: 30})
+			renderMentionPreview(s, anchor, key, mentionSegment{ThreadID: "skeleton-thread", Text: "@目标会话"})
 		}, 800, 600)
 		tt.Advance(50 * time.Millisecond)
 		if tt.HasText("正在读取会话摘要…") || !tt.FramePending() {

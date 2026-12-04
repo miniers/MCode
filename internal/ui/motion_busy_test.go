@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,30 +18,31 @@ func TestMotionBusyLoops(t *testing.T) {
 		label string
 		view  func(*ui.Context)
 	}{
-		{"总管角标", "", func(c *ui.Context) {
-			renderStewardSectionAvatarBusy(c, "steward", "管", ThemeAccent(c))
+		{"总管角标", "", func() {
+			renderStewardSectionAvatarBusy("steward", "管", ThemeAccent())
 		}},
-		{"子代理运行状态", "", func(c *ui.Context) {
-			renderRunningGlyph(c, "bee", IconMD, ThemeAccent(c))
+		{"子代理运行状态", "", func() {
+			renderRunningGlyph("bee", IconMD, ThemeAccent())
 		}},
-		{"派发占位", "正在派发", func(c *ui.Context) {
-			renderSwarmDispatchPlaceholder(c, "dispatch", swarmDispatchPlaceholderView{Visible: true, Text: "正在派发"})
+		{"派发占位", "正在派发", func() {
+			renderSwarmDispatchPlaceholder("dispatch", swarmDispatchPlaceholderView{Visible: true, Text: "正在派发"})
 		}},
-		{"实时胶囊", "实时胶囊", func(c *ui.Context) {
-			renderComposerCapsule(c, nil, composerCapsule{Key: "live", Label: "实时胶囊", Text: "运行中", Live: true})
+		{"实时胶囊", "实时胶囊", func() {
+			renderComposerCapsule(nil, composerCapsule{Key: "live", Label: "实时胶囊", Text: "运行中", Live: true})
 		}},
-		{"计划进度", "待办进度 0/1", func(c *ui.Context) {
-			renderComposerPlanBar(c, plan, "thread")
+		{"计划进度", "待办进度 0/1", func() {
+			renderComposerPlanBar(plan, "thread")
 		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			setAppReduceMotion(t, true)
 			visible := true
-			view := func(c *ui.Context) {
-				ui.Column(c).Fill().Children(func() {
+			view := func() {
+				ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if visible {
-						ui.Column(c.Key("busy")).Label("忙碌图形").Children(func() { tc.view(c) })
+						ui.Column().Key("busy").Label("忙碌图形").Children(func() { tc.view() })
 					}
 				})
 			}
@@ -80,9 +82,9 @@ func TestMotionBusyLoops(t *testing.T) {
 
 func TestMotionBusyMarqueePreferenceChange(t *testing.T) {
 	setAppReduceMotion(t, false)
-	tester := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Row(c).Width(100).Children(func() {
-			renderSidebarScrollingTitle(c, "title", "很长的会话标题很长的会话标题很长的会话标题", true, 0, FontSizeThreadTitle, 0, ThemePrimaryText(c))
+	tester := ui.NewTesterWith(func() {
+		ui.Row().Style(ui.Style{Width: 100}).Children(func() {
+			renderSidebarScrollingTitle("title", "很长的会话标题很长的会话标题很长的会话标题", true, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
 		})
 	}, 120, 40, ui.TesterOptions{
 		Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),

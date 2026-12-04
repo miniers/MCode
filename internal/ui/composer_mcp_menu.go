@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/agentconf"
 	"mcode/internal/locale"
@@ -212,19 +213,20 @@ func (s *chatState) mcpMenuSaving() bool {
 // renderAttachMenuPanel 渲染附件按钮浮层的内容：
 // 一级页从上到下依次为「选择文件或文件夹…」「粘贴剪贴板内容」「最近下载」（可折叠，默认展开）与「MCP 服务器」入口；
 // 点「MCP 服务器」后在同一浮层切到二级页，点返回回到一级页。
-func renderAttachMenuPanel(c *ui.Context, s *chatState, threadID string, onClose func()) {
+func renderAttachMenuPanel(s *chatState, threadID string, onClose func()) {
+	c := ui.Current()
 	if s.composerView.mcpMenuOpen {
-		renderMCPSelectionPanel(c, s, threadID, func() {
+		renderMCPSelectionPanel(s, threadID, func() {
 			s.composerView.mcpMenuOpen = false
 			s.invalidate()
 		})
 		return
 	}
 
-	panel := ui.Column(c.Key("composer-attach-menu")).
-		Width(360).
-		Padding(Space3).
-		Gap(Space1).
+	// TODO(mygo 1.0): OnUnmount is gone: call ui.OnCleanup(fn) in the component
+	panel := ui.Column().Key("composer-attach-menu").
+		Style(ui.Style{Width: 360, Padding: style.Pad(
+			Space3), Gap: Space1}).
 		OnUnmount(func() {
 			if !s.composerView.mcpMenuOpen {
 				setMCPMenuVisited(s, false)
@@ -232,7 +234,9 @@ func renderAttachMenuPanel(c *ui.Context, s *chatState, threadID string, onClose
 		})
 
 	if mcpMenuVisited(s) {
-		panel.Transition(motionTransition(c, ui.ElementTransition{
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		// TODO(mygo 1.0): ui.Motion is not in 1.0: see docs/ui/migration.md
+		panel.Transition(motionTransition(ui.ElementTransition{
 			Duration: DurSnap,
 			Ease:     EaseSnap,
 			Colors:   true,
@@ -240,56 +244,47 @@ func renderAttachMenuPanel(c *ui.Context, s *chatState, threadID string, onClose
 		}))
 	}
 
+	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 	if !isAppFlyoutServices(c.Services()) {
-		panel = popoverCard(c, panel)
+		panel = popoverCard(panel)
 	}
 
 	panel.Children(func() {
 		// 主操作：选择文件或文件夹…
-		pickBtn := ui.ButtonBase(c.Key("composer-attach-pick-files")).
+		pickBtn := ui.ButtonBase().Key("composer-attach-pick-files").
 			Label(locale.T("cmpAttachPickFiles")).
-			FillWidth().
-			Height(ControlLG).
-			Radius(RadiusSM).
-			Padding(0, Space3).
-			Justify(ui.Start).
-			Background(ui.Transparent).
+			Style(ui.Style{Width: style.Fill, Height: style.Px(
+				ControlLG), Radius: RadiusSM, Padding: style.Pad(
+
+				0, Space3), Justify: style.Start, Background: style.Transparent}).
 			OnClick(func() {
 				promptChooseFiles(s)
 				if onClose != nil {
 					onClose()
 				}
 			})
-		composerHoverBg(c, pickBtn, pickBtn.Hovered())
-		focusRing(c, pickBtn)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
+		composerHoverBg(pickBtn, pickBtn.Hovered())
+		focusRing(pickBtn)
 		pickBtn.Children(func() {
-			ui.Row(c.Key("composer-attach-pick-files-row")).
-				FillWidth().
-				AlignItems(ui.Center).
-				Gap(Space3).
+			ui.Row().Key("composer-attach-pick-files-row").
+				Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
 				Children(func() {
-					ui.Icon(c, iconAttachUpload).
-						Size(IconMD, IconMD).
-						TextColor(ThemeAccent(c)).
-						Shrink(0)
-					ui.Text(c, locale.T("cmpAttachPickFiles")).
-						FontSize(uiFont(TypeBody)).
-						FontWeight(weightFor(c, 500)).
-						TextColor(ThemePrimaryText(c)).
-						Grow(1).
-						SingleLine()
+					ui.Icon(iconAttachUpload).
+						Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeAccent(), NoShrink: true})
+					ui.Text(locale.T("cmpAttachPickFiles")).
+						Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(
+							weightFor(500)), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
 				})
 		})
 
 		// 次操作：粘贴剪贴板内容（与 ⌘V 走相同的剪贴板附件入口）
-		pasteBtn := ui.ButtonBase(c.Key("composer-attach-paste-clipboard")).
+		pasteBtn := ui.ButtonBase().Key("composer-attach-paste-clipboard").
 			Label(locale.T("cmpAttachPasteClipboard")).
-			FillWidth().
-			Height(ControlLG).
-			Radius(RadiusSM).
-			Padding(0, Space3).
-			Justify(ui.Start).
-			Background(ui.Transparent).
+			Style(ui.Style{Width: style.Fill, Height: style.Px(
+				ControlLG), Radius: RadiusSM, Padding: style.Pad(
+
+				0, Space3), Justify: style.Start, Background: style.Transparent}).
 			OnClick(func() {
 				if s != nil {
 					if !s.tryPasteImage() {
@@ -300,55 +295,47 @@ func renderAttachMenuPanel(c *ui.Context, s *chatState, threadID string, onClose
 					onClose()
 				}
 			})
-		composerHoverBg(c, pasteBtn, pasteBtn.Hovered())
-		focusRing(c, pasteBtn)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
+		composerHoverBg(pasteBtn, pasteBtn.Hovered())
+		focusRing(pasteBtn)
 		pasteBtn.Children(func() {
-			ui.Row(c.Key("composer-attach-paste-clipboard-row")).
-				FillWidth().
-				AlignItems(ui.Center).
-				Gap(Space3).
+			ui.Row().Key("composer-attach-paste-clipboard-row").
+				Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
 				Children(func() {
-					ui.Icon(c, iconAttachClipboard).
-						Size(IconMD, IconMD).
-						TextColor(ThemeSecondaryText(c)).
-						Shrink(0)
-					ui.Text(c, locale.T("cmpAttachPasteClipboard")).
-						FontSize(uiFont(TypeBody)).
-						TextColor(ThemePrimaryText(c)).
-						Grow(1).
-						SingleLine()
-					ui.Text(c, shortcutDisplay("⌘V")).
-						FontSize(uiFont(TypeCaption)).
-						TextColor(ThemeTertiaryText(c)).
-						Shrink(0)
+					ui.Icon(iconAttachClipboard).
+						Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText(), NoShrink: true})
+					ui.Text(locale.T("cmpAttachPasteClipboard")).
+						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+					ui.Text(shortcutDisplay("⌘V")).
+						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), NoShrink: true})
 				})
 		})
 
 		// 分隔线
-		ui.Row(c.Key("composer-attach-divider-top")).
-			FillWidth().
-			Height(Hairline).
-			Background(ThemeDivider(c)).
-			Margin(Space1, 0, Space1, 0)
+		ui.Row().Key("composer-attach-divider-top").
+			Style(ui.Style{Width: style.Fill, Height: style.Px(
+				Hairline), Background: ThemeDivider(), Margin: style.Pad(
+
+				Space1, 0, Space1, 0)})
 
 		// 可折叠的「最近下载」分组
-		renderDownloadsPanel(c, s, onClose)
+		renderDownloadsPanel(s, onClose)
 
 		// 分隔线
-		ui.Row(c.Key("composer-attach-divider-bottom")).
-			FillWidth().
-			Height(Hairline).
-			Background(ThemeDivider(c)).
-			Margin(Space1, 0, Space1, 0)
+		ui.Row().Key("composer-attach-divider-bottom").
+			Style(ui.Style{Width: style.Fill, Height: style.Px(
+				Hairline), Background: ThemeDivider(), Margin: style.Pad(
+
+				Space1, 0, Space1, 0)})
 
 		// 底部：MCP 服务器二级页入口
-		renderMCPMenuEntry(c, s, threadID)
+		renderMCPMenuEntry(s, threadID)
 	})
 }
 
 // renderMCPMenuEntry 渲染附件浮层里的「MCP 服务器」入口行。
 // 当前 Agent 不支持按会话启停时整行置灰并在行尾写明原因，点击只给提示。
-func renderMCPMenuEntry(c *ui.Context, s *chatState, threadID string) {
+func renderMCPMenuEntry(s *chatState, threadID string) {
 	supported := s.threadSupportsThreadMCP(threadID)
 	tooltip := locale.T("cmpMCPSelectTip")
 	trailing := "›"
@@ -356,7 +343,7 @@ func renderMCPMenuEntry(c *ui.Context, s *chatState, threadID string) {
 		tooltip = locale.T("cmpMCPAgentUnsupported")
 		trailing = locale.T("cmpMCPUnsupportedBadge")
 	}
-	menuRow(c, menuRowProps{
+	menuRow(menuRowProps{
 		Key:      "composer-mcp-menu-entry",
 		Label:    locale.T("cmpMCPTitle"),
 		Icon:     iconAttachServer,
@@ -371,7 +358,7 @@ func renderMCPMenuEntry(c *ui.Context, s *chatState, threadID string) {
 
 // renderMCPSelectionPanel 渲染 MCP 逐会话选择页：顶部返回、中间服务器开关列表、底部「应用」。
 // 只改本地待提交集合，点「应用」才调 SetThreadMCPDisabled。
-func renderMCPSelectionPanel(c *ui.Context, s *chatState, threadID string, onBack func()) {
+func renderMCPSelectionPanel(s *chatState, threadID string, onBack func()) {
 	supported := s.threadSupportsThreadMCP(threadID)
 	s.mu.Lock()
 	projectPath := s.projectPathForThreadLocked(threadID)
@@ -383,11 +370,12 @@ func renderMCPSelectionPanel(c *ui.Context, s *chatState, threadID string, onBac
 	}
 	saving := s.mcpMenuSaving()
 
-	panel := ui.Column(c.Key("composer-mcp-panel")).
-		Width(360).
-		Padding(Space4).
-		Gap(Space3).
-		Transition(motionTransition(c, ui.ElementTransition{
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	// TODO(mygo 1.0): ui.Motion is not in 1.0: see docs/ui/migration.md
+	panel := ui.Column().Key("composer-mcp-panel").
+		Style(ui.Style{Width: 360, Padding: style.Pad(
+			Space4), Gap: Space3}).
+		Transition(motionTransition(ui.ElementTransition{
 			Duration: DurSnap,
 			Ease:     EaseSnap,
 			Colors:   true,
@@ -396,101 +384,95 @@ func renderMCPSelectionPanel(c *ui.Context, s *chatState, threadID string, onBac
 
 	panel.Children(func() {
 		// 标题栏：返回按钮 + 标题
-		ui.Row(c.Key("composer-mcp-header")).
-			FillWidth().
-			Height(ControlSM).
-			AlignItems(ui.Center).
-			Gap(Space2).
+		ui.Row().Key("composer-mcp-header").
+			Style(ui.Style{Width: style.Fill, Height: style.Px(
+				ControlSM), Align: style.Center, Gap: Space2}).
 			Children(func() {
-				pressButton0 := ui.ButtonBase(c.Key("composer-mcp-back")).
+				pressButton0 := ui.ButtonBase().Key("composer-mcp-back").
 					Label(locale.T("cmpBack")).
 					Tooltip(locale.T("cmpBack")).
-					Height(ControlXS).
-					Radius(RadiusPill).
-					Padding(0, Space3).
-					Background(ui.Transparent).
+					Style(ui.Style{Height: style.Px(ControlXS), Radius: RadiusPill, Padding: style.Pad(
+
+						0, Space3), Background: style.Transparent}).
 					OnClick(onBack)
-				pressScale0 := motionPressScale(c, pressButton0, "button-press-scale", true && pressButton0.Pressed())
+				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+				pressScale0 := motionPressScale(pressButton0, "button-press-scale", true && pressButton0.Pressed())
+				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 				pressButton0.Scale(pressScale0, pressScale0)
 				pressButton0.Children(func() {
-					ui.Text(c, locale.T("cmpBackChevron")).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(locale.T("cmpBackChevron")).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 				})
-				ui.Text(c, locale.T("cmpMCPTitle")).
-					FontSize(uiFont(TypeBody)).
-					FontWeight(600).
-					TextColor(ThemePrimaryText(c))
+				ui.Text(locale.T("cmpMCPTitle")).
+					Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText()})
 			})
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !supported {
-			ui.Text(c, locale.T("cmpMCPAgentUnsupportedPeriod")).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(ThemeSecondaryText(c)).
-				Padding(Space1, 0, Space1, 0)
+			ui.Text(locale.T("cmpMCPAgentUnsupportedPeriod")).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: style.Pad(
+
+					Space1, 0, Space1, 0)})
 			return
 		}
 
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case !ready:
-			ui.Text(c, locale.T("cmpMCPLoading")).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(ThemeSecondaryText(c)).
-				Padding(Space3, 0, Space3, 0)
+			ui.Text(locale.T("cmpMCPLoading")).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: style.Pad(
+
+					Space3, 0, Space3, 0)})
 		case len(servers) == 0:
-			ui.Text(c, locale.T("cmpMCPNoneFound")).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(ThemeSecondaryText(c)).
-				Padding(Space3, 0, Space3, 0)
+			ui.Text(locale.T("cmpMCPNoneFound")).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: style.Pad(
+
+					Space3, 0, Space3, 0)})
 		default:
-			ui.Scroll(c.Key("composer-mcp-list")).
-				MaxHeight(240).
+			ui.ScrollView().Key("composer-mcp-list").
+				Style(ui.Style{MaxHeight: 240}).
 				Children(func() {
-					ui.Column(c.Key("composer-mcp-rows")).
-						FillWidth().
-						Gap(2).
+					ui.Column().Key("composer-mcp-rows").
+						Style(ui.Style{Width: style.Fill, Gap: 2}).
 						FocusGroup(ui.Vertical).
 						Children(func() {
 							for i := range servers {
-								renderMCPSelectionRow(c, s, servers[i])
+								renderMCPSelectionRow(s, servers[i])
 							}
 						})
 				})
 		}
 
 		// 底部应用条：下发中置灰，避免重复提交。
-		ui.Row(c.Key("composer-mcp-footer")).
-			FillWidth().
-			Justify(ui.End).
-			AlignItems(ui.Center).
+		ui.Row().Key("composer-mcp-footer").
+			Style(ui.Style{Width: style.Fill, Justify: style.End, Align: style.Center}).
 			Children(func() {
-				applyBtn := ui.ButtonBase(c.Key("composer-mcp-apply")).
+				applyBtn := ui.ButtonBase().Key("composer-mcp-apply").
 					Label(locale.T("cmpApply")).
 					Tooltip(locale.T("cmpMCPApplyTip")).
-					Height(ControlSM).
-					Radius(RadiusLG).
-					Padding(0, Space4).
-					Background(ThemeAccent(c)).
+					Style(ui.Style{Height: style.Px(ControlSM), Radius: RadiusLG, Padding: style.Pad(
+
+						0, Space4), Background: ThemeAccent()}).
 					OnClick(func() {
 						s.applyThreadMCPDisabled(threadID, mcpDisabledKeys(s.composerView.mcpPendingDisabled))
 					})
 				applyBtn.Disabled(saving)
-				scale := motionPressScale(c, applyBtn, "button-press-scale", true && applyBtn.Pressed())
+				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+				scale := motionPressScale(applyBtn, "button-press-scale", true && applyBtn.Pressed())
 				applyBtn.Scale(scale, scale)
 				applyBtn.Children(func() {
-					ui.Text(c, locale.T("cmpApply")).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeOnAccent(c))
+					ui.Text(locale.T("cmpApply")).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeOnAccent()})
 				})
 			})
 	})
 
-	popoverCard(c, panel)
+	popoverCard(panel)
 }
 
 // renderMCPSelectionRow 渲染单个 MCP 服务器的勾选行。
 // 全局停用、未信任或只读的服务不可在这里改，行内直接写明原因。
-func renderMCPSelectionRow(c *ui.Context, s *chatState, srv agentconf.MCPServer) {
+func renderMCPSelectionRow(s *chatState, srv agentconf.MCPServer) {
 	key := mcp.EndpointKey(srv.Agent, srv.Scope, srv.Name)
 	locked, reason := mcpServerLockReason(srv)
 	enabled := !s.composerView.mcpPendingDisabled[key]
@@ -499,7 +481,7 @@ func renderMCPSelectionRow(c *ui.Context, s *chatState, srv agentconf.MCPServer)
 	}
 
 	label := mcpServerRowLabel(srv)
-	menuRow(c, menuRowProps{
+	menuRow(menuRowProps{
 		Key:      "composer-mcp-row-" + key,
 		Label:    label,
 		Title:    label,

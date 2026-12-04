@@ -15,6 +15,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/config"
@@ -796,12 +797,12 @@ type sidebarMetrics struct {
 }
 
 // currentSidebarMetrics 返回侧栏行高与边距指标：行高跟界面密度与文字大小缩放，紧凑模式下再压低行高与缩进。
-func currentSidebarMetrics(c *ui.Context, s *chatState) sidebarMetrics {
+func currentSidebarMetrics(s *chatState) sidebarMetrics {
 	isCompact := false
 	if st := getChatSettings(s); st != nil {
 		isCompact = st.cfg.Appearance.SidebarCompact
 	}
-	dens := currentDensity(c, s)
+	dens := currentDensity(s)
 	rowScale := sidebarScaleFactor()
 	m := sidebarMetrics{
 		compact:      isCompact,
@@ -1131,26 +1132,28 @@ func filterOutFocusZone(ths []Thread, stateGroups map[string]sidebarStateGroup) 
 }
 
 // renderSidebarFoldRow 渲染侧栏内的次级折叠行（如「已休眠会话（N）」「更早（N）」）。
-func renderSidebarFoldRow(c *ui.Context, m sidebarMetrics, key, label, accessibleLabel string, open bool, onToggle func()) {
-	secondaryText := ThemeSecondaryText(c)
-	hoverBg := ThemeHover(c)
+func renderSidebarFoldRow(m sidebarMetrics, key, label, accessibleLabel string, open bool, onToggle func()) {
+	secondaryText := ThemeSecondaryText()
+	hoverBg := ThemeHover()
 
-	row := ui.Row(c.Key(key)).
-		Height(m.rowHeight).
-		Padding(m.padY, m.padX).
-		Margin(1, ListInset, 1, ListInset+m.folderIndent).
-		Gap(Space2).
-		AlignItems(ui.Center).
-		Radius(RowCornerRadius).
+	// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
+	row := ui.Row().Key(key).
+		Style(ui.Style{Height: style.Px(m.rowHeight), Padding: style.Pad(
+			m.padY, m.padX), Margin: style.Pad(
+
+			1, ListInset, 1, ListInset+m.folderIndent), Gap: Space2, Align: style.Center, Radius: RowCornerRadius}).
 		Label(accessibleLabel).
 		Focusable().
 		KeepFocus()
 
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if row.Hovered() {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		row.Background(hoverBg)
 	}
-	focusRing(c, row)
+	focusRing(row)
 
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if row.Clicked() && onToggle != nil {
 		onToggle()
 	}
@@ -1160,33 +1163,28 @@ func renderSidebarFoldRow(c *ui.Context, m sidebarMetrics, key, label, accessibl
 		if open {
 			chevronIcon = IconChevronDown()
 		}
-		ui.Icon(c, chevronIcon).
-			Size(10, 10).
-			TextColor(secondaryText)
+		ui.Icon(chevronIcon).
+			Style(ui.Style{Width: 10, Height: 10, TextColor: secondaryText})
 
-		ui.Text(c, label).
-			FontSize(sidebarFont(FontSizeDormantTitle)).
-			TextColor(secondaryText).
-			Grow(1).
-			SingleLine()
+		ui.Text(label).
+			Style(ui.Style{FontSize: sidebarFont(FontSizeDormantTitle), TextColor: secondaryText, Grow: 1, MaxLines: 1})
 	})
 }
 
 // renderSidebarThreadLimitBar 渲染超过默认展示条数时的「加载更多」「收起」操作栏。
-func renderSidebarThreadLimitBar(c *ui.Context, s *chatState, m sidebarMetrics, projectID string, threadLimit, hiddenThs int) {
+func renderSidebarThreadLimitBar(s *chatState, m sidebarMetrics, projectID string, threadLimit, hiddenThs int) {
 	// 分页栏文字左边缘要与会话标题文字对齐：会话行是「状态图标 14 + Gap 8」之后再放标题
 	// （见 renderSidebarThreadRow），这里把同样的偏移追加到左内边距上。
-	limitBar := ui.Row(c.Key("thread-limit-"+projectID)).
-		Height(m.rowHeight).
-		Padding(m.padY, m.padX+sidebarThreadTitleOffset).
-		Margin(1, ListInset, 1, ListInset+m.folderIndent).
-		Gap(Space4).
-		AlignItems(ui.Center).
-		Radius(RowCornerRadius)
+	limitBar := ui.Row().Key("thread-limit-" + projectID).
+		Style(ui.Style{Height: style.Px(m.rowHeight), Padding: style.Pad(
+			m.padY, m.padX+sidebarThreadTitleOffset), Margin: style.Pad(
+
+			1, ListInset, 1, ListInset+m.folderIndent), Gap: Space4, Align: style.Center, Radius: RowCornerRadius})
 
 	limitBar.Children(func() {
 		barButton := func(key, label string, onClick func()) {
-			Button(c.Key(key), ButtonOpts{
+			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+			Button(ButtonOpts{
 				Text:    label,
 				Label:   label,
 				Variant: ButtonGhost,
@@ -1223,7 +1221,7 @@ func renderSidebarThreadLimitBar(c *ui.Context, s *chatState, m sidebarMetrics, 
 }
 
 // appendSidebarBulkMenuItems 向项目或临时会话标题行的右键菜单追加批量整理与撤销菜单项。
-func appendSidebarBulkMenuItems(m *ui.Menu, c *ui.Context, s *chatState, projectID string, allThs []Thread) {
+func appendSidebarBulkMenuItems(m *ui.Menu, s *chatState, projectID string, allThs []Thread) {
 	// 整理会话…
 	if m.Item(locale.T("sideBulkMenuOrganize")).Chosen() {
 		s.mu.Lock()
@@ -1284,19 +1282,20 @@ func appendSidebarBulkMenuItems(m *ui.Menu, c *ui.Context, s *chatState, project
 }
 
 // mountSidebarBulkPopover 挂载整理会话浮窗 Popover 并锚定在标题行上。
-func mountSidebarBulkPopover(c *ui.Context, s *chatState, anchor ui.Element, projectID string) {
+func mountSidebarBulkPopover(s *chatState, anchor ui.Element, projectID string) {
 	s.mu.Lock()
 	wasBulkPopoverOpen := s.bulkPopoverProjectID == projectID
 	s.mu.Unlock()
 	bulkPopoverOpen := wasBulkPopoverOpen
-	appPopover(c.Key("bulk-popover-"+projectID), anchor, &bulkPopoverOpen, func() {
+	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+	appPopover(anchor, &bulkPopoverOpen, func() {
 		s.mu.Lock()
 		if s.bulkPopoverProjectID == projectID {
 			s.bulkPopoverProjectID = ""
 		}
 		s.mu.Unlock()
 	}, func() {
-		renderBulkPopover(c, s, projectID)
+		renderBulkPopover(s, projectID)
 	})
 	if bulkPopoverOpen != wasBulkPopoverOpen {
 		s.mu.Lock()
@@ -1357,7 +1356,8 @@ func mergeProjectSwarmStateBees(s *chatState, projectID, selectedID string, topT
 	return cleanTop, clonedBees
 }
 
-func renderSidebar(c *ui.Context, s *chatState) {
+func renderSidebar(s *chatState) {
+	c := ui.Current()
 	sidebarMu.Lock()
 	if state := sidebarSearch[s]; state != nil {
 		state.visible = nil
@@ -1395,9 +1395,9 @@ func renderSidebar(c *ui.Context, s *chatState) {
 	s.beeBusyFrame = s.computeRunningBeeParents()
 	defer func() { s.beeBusyFrame = nil }()
 
-	primaryText := ThemePrimaryText(c)
-	secondaryText := ThemeSecondaryText(c)
-	hoverBg := ThemeHover(c)
+	primaryText := ThemePrimaryText()
+	secondaryText := ThemeSecondaryText()
+	hoverBg := ThemeHover()
 
 	s.mu.Lock()
 	selectedID := s.selectedThreadID
@@ -1522,22 +1522,21 @@ func renderSidebar(c *ui.Context, s *chatState) {
 		sidebarStateGroupLatchState.split(nil)
 	}
 
-	ui.Column(c.Key("sidebar-column")).Fill().Background(ThemeSidebarBg(c)).Children(func() {
+	ui.Column().Key("sidebar-column").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeSidebarBg()}).Children(func() {
 		// 1. 顶部避让系统窗口按钮：macOS 在交通灯占位基础上额外加 Space2 留白，Windows 按钮在右侧，占位为 0。
-		topOffset := titleBarTopOffset(c)
+		topOffset := titleBarTopOffset()
 		padHeight := topOffset
 		if topOffset > 0 {
 			padHeight = topOffset + Space2
 		}
-		ui.Box(c.Key("traffic-light-pad")).Height(padHeight).DragWindow()
+		ui.Box().Key("traffic-light-pad").Style(ui.Style{Height: style.Px(padHeight)}).DragWindow()
 
 		// 2. 顶部工具栏：搜索输入框占满整行，内部右侧嵌入过滤与动态视图按钮，行内空白处仍能拖动窗口。
-		topBar := ui.Row(c.Key("sidebar-top-bar")).
+		topBar := ui.Row().Key("sidebar-top-bar").
 			DragWindow().
-			Padding(Space1, ListInset, Space1, ListInset).
-			Gap(Space2).
-			AlignItems(ui.Center)
+			Style(ui.Style{Padding: style.Pad(Space1, ListInset, Space1, ListInset), Gap: Space2, Align: style.Center})
 		if height := sidebarTopBarHeight(topOffset); height > 0 {
+			// TODO(mygo 1.0): .Height is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			topBar.Height(height)
 		}
 		topBar.Children(func() {
@@ -1558,7 +1557,8 @@ func renderSidebar(c *ui.Context, s *chatState) {
 
 			// 搜索输入框（根据标题即时过滤，上下键移动高亮，回车打开会话）；
 			// 右侧内嵌过滤与动态视图按钮，搜索框占满整行。
-			SearchField(c.Key("sidebar-search-field"), TextFieldProps{
+			// TODO(mygo 1.0): SearchField no longer takes a context: give the key to the element it makes with .Key
+			SearchField(TextFieldProps{
 				Value:       searchQueryPtr,
 				Placeholder: locale.T("sideSidebarSearchPlaceholder"),
 				Label:       locale.T("sideSidebarSearchPlaceholder"),
@@ -1576,14 +1576,15 @@ func renderSidebar(c *ui.Context, s *chatState) {
 				},
 				Trailing: func() {
 					// 过滤入口固定放在搜索框内右侧、动态视图开关旁，保证任意视图下过滤状态都可见、可清除。
-					renderSidebarFilterControl(c, s)
+					renderSidebarFilterControl(s)
 					// 动态视图开关：铃铛图标按钮（开启时用强调色高亮底），与 ⌥⌘U 共用入口
 					activityOn := s.activityViewEnabled()
 					activityTip := locale.T("sideActivityEnableTip", "keys", shortcutDisplay("⌥⌘U"))
 					if activityOn {
 						activityTip = locale.T("sideActivityDisableTip", "keys", shortcutDisplay("⌥⌘U"))
 					}
-					IconButton(c.Key("sidebar-activity-btn"), IconButtonProps{
+					// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+					IconButton(IconButtonProps{
 						Icon:    IconBell(),
 						Size:    ControlXS,
 						Variant: ButtonGhost,
@@ -1594,18 +1595,18 @@ func renderSidebar(c *ui.Context, s *chatState) {
 						},
 					})
 				},
-			}).Grow(1).Label(locale.T("sideSidebarSearchBoxLabel"))
+			}).Style(ui.Style{Grow: 1}).Label(locale.T("sideSidebarSearchBoxLabel"))
 		})
 
 		// 回落态（搜索/过滤/动态视图）没有顶部聚焦区，总管段留在列表上方保持可达；
 		// 启用聚焦区时总管行作为聚焦区第一行渲染在滚动区顶部。
 		if !focusZoneActive {
-			renderSidebarStewardSection(c, s)
+			renderSidebarStewardSection(s)
 		}
 
 		// 3. 聚焦区 + 项目与会话列表
-		ui.Scroll(c.Key("sidebar-projects-list")).Grow(1).Children(func() {
-			m := currentSidebarMetrics(c, s)
+		ui.ScrollView().Key("sidebar-projects-list").Style(ui.Style{Grow: 1}).Children(func() {
+			m := currentSidebarMetrics(s)
 			isCompact := m.compact
 			threadRowHeight := m.rowHeight
 			threadPadY := m.padY
@@ -1620,7 +1621,7 @@ func renderSidebar(c *ui.Context, s *chatState) {
 				noMatch = len(matchingThreads) == 0 && len(chatsMatches) == 0
 			}
 			if lowerQuery != "" && noMatch {
-				renderSidebarNoResultsCard(c)
+				renderSidebarNoResultsCard()
 				return
 			}
 
@@ -1629,7 +1630,7 @@ func renderSidebar(c *ui.Context, s *chatState) {
 				if lowerQuery != "" {
 					groups := searchActivityGroups
 					if len(groups) == 0 && len(chatsMatches) == 0 {
-						renderSidebarNoResultsCard(c)
+						renderSidebarNoResultsCard()
 						return
 					}
 					for gi, group := range groups {
@@ -1641,9 +1642,9 @@ func renderSidebar(c *ui.Context, s *chatState) {
 						if keyID == "" {
 							keyID = title
 						}
-						renderActivityGroupHeader(c, title, keyID, gi == 0, threadPadX)
+						renderActivityGroupHeader(title, keyID, gi == 0, threadPadX)
 						for _, th := range group.Threads {
-							renderSidebarThreadRow(c, s, sidebarThreadRowOptions{
+							renderSidebarThreadRow(s, sidebarThreadRowOptions{
 								projectID: th.ProjectID, thread: th, selected: th.ID == selectedID,
 								highlighted: s.searchHighlightIndex >= 0 && s.searchHighlightIndex < len(matchingThreads) && matchingThreads[s.searchHighlightIndex].ID == th.ID,
 								rowHeight:   threadRowHeight, padY: threadPadY, padX: threadPadX,
@@ -1653,7 +1654,7 @@ func renderSidebar(c *ui.Context, s *chatState) {
 					}
 					return
 				}
-				renderActivityThreadList(c, s, sidebarActivityListOptions{
+				renderActivityThreadList(s, sidebarActivityListOptions{
 					threads:         threads,
 					groups:          snap.ensureActivityGroups(now),
 					groupsCached:    true,
@@ -1672,7 +1673,7 @@ func renderSidebar(c *ui.Context, s *chatState) {
 			}
 
 			if focusZoneActive {
-				renderSidebarFocusZone(c, s, sidebarFocusZoneOptions{
+				renderSidebarFocusZone(s, sidebarFocusZoneOptions{
 					needsYou:     needsYouAll,
 					threadProjID: focusThreadProjID,
 					beesByProj:   resolvedBeesByProj,
@@ -1687,14 +1688,14 @@ func renderSidebar(c *ui.Context, s *chatState) {
 			}
 
 			if lowerQuery == "" {
-				renderSidebarChatsSection(c, s, snap, selectedID, nil, focusZoneActive, stateGroups, resolvedTopByProj[chatsProjID], resolvedBeesByProj[chatsProjID])
+				renderSidebarChatsSection(s, snap, selectedID, nil, focusZoneActive, stateGroups, resolvedTopByProj[chatsProjID], resolvedBeesByProj[chatsProjID])
 			} else if len(chatsMatches) > 0 {
-				renderSidebarChatsSection(c, s, snap, selectedID, chatsMatches, false, nil, nil, nil)
+				renderSidebarChatsSection(s, snap, selectedID, chatsMatches, false, nil, nil, nil)
 			}
 
 			if len(projects) == 0 {
 				if lowerQuery == "" {
-					EmptyState(c, EmptyStateProps{Title: locale.T("sideSidebarNoProjects"), Compact: true}).Padding(Space5, Space5)
+					EmptyState(EmptyStateProps{Title: locale.T("sideSidebarNoProjects"), Compact: true}).Style(ui.Style{Padding: style.Pad(Space5, Space5)})
 				}
 				return
 			}
@@ -1802,17 +1803,19 @@ func renderSidebar(c *ui.Context, s *chatState) {
 				}
 
 				// 项目标题行：文件夹图标 + 名称（13 号 medium），右侧是会话数与“+”图标按钮
-				headerRow := ui.Row(c.Key("proj-header-"+pVal.ID)).
-					Height(threadRowHeight).
-					Padding(0, threadPadX).
-					Margin(1, ListInset, 1, ListInset).
-					Radius(RowCornerRadius).
-					AlignItems(ui.Center)
+				headerRow := ui.Row().Key("proj-header-" + pVal.ID).
+					Style(ui.Style{Height: style.Px(threadRowHeight), Padding: style.Pad(
+						0, threadPadX), Margin: style.Pad(
 
+						1, ListInset, 1, ListInset), Radius: RowCornerRadius, Align: style.Center})
+
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if projectHoldsSelection {
-					headerRow.Background(ThemeSelected(c))
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					headerRow.Background(ThemeSelected())
 				} else if headerRow.Hovered() {
-					headerRow.Background(ThemeOverlayHover(c))
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					headerRow.Background(ThemeOverlayHover())
 				}
 
 				headerRow.ContextMenu(func(m *ui.Menu) {
@@ -1850,7 +1853,7 @@ func renderSidebar(c *ui.Context, s *chatState) {
 						openProjectSettings(s, pVal.ID)
 					}
 
-					appendSidebarBulkMenuItems(m, c, s, pVal.ID, allThs)
+					appendSidebarBulkMenuItems(m, s, pVal.ID, allThs)
 
 					m.Separator()
 					if m.Item(locale.T("sideProjRemoveFromSidebar")).Chosen() {
@@ -1880,7 +1883,7 @@ func renderSidebar(c *ui.Context, s *chatState) {
 					}
 				})
 
-				mountSidebarBulkPopover(c, s, headerRow, pVal.ID)
+				mountSidebarBulkPopover(s, headerRow, pVal.ID)
 
 				headerRow.Children(func() {
 					projToggleLabel := locale.T("sideProjExpand")
@@ -1894,18 +1897,16 @@ func renderSidebar(c *ui.Context, s *chatState) {
 							projToggleLabel = locale.T("sideProjCollapseNamed", "name", projName)
 						}
 					}
-					titleArea := ui.Row(c.Key("proj-toggle-" + pVal.ID)).
-						AlignItems(ui.Center).
-						Grow(1).
-						Gap(Space3).
-						Radius(RadiusXS).
+					// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
+					titleArea := ui.Row().Key("proj-toggle-" + pVal.ID).
+						Style(ui.Style{Align: style.Center, Grow: 1, Gap: Space3, Radius: RadiusXS}).
 						Label(projToggleLabel).
 						Focusable().
 						KeepFocus()
 					if projectHoldsSelection {
 						titleArea.Current(ui.CurrentItem)
 					}
-					focusRing(c, titleArea)
+					focusRing(titleArea)
 
 					// 标题区悬停显示项目绝对路径
 					if missingPaths[pVal.ID] {
@@ -1914,6 +1915,7 @@ func renderSidebar(c *ui.Context, s *chatState) {
 						titleArea.Tooltip(pVal.Path)
 					}
 
+					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 					if titleArea.Clicked() && lowerQuery == "" {
 						s.mu.Lock()
 						if s.collapsedProj == nil {
@@ -1939,10 +1941,11 @@ func renderSidebar(c *ui.Context, s *chatState) {
 
 						// 文件夹图标：折叠且有非休眠运行中会话时显示点阵运行图标，保持 12×12 尺寸不变。
 						if projectRunning {
-							renderRunningGlyph(c, "proj-run-"+pVal.ID, 12, ThemeAccent(c))
+							renderRunningGlyph("proj-run-"+pVal.ID, 12, ThemeAccent())
 						} else if icon := projectIcons[pVal.ID]; showProjectIcons && icon != nil {
-							img := ui.Image(c, icon).Size(12, 12).Fit(ui.Contain)
+							img := ui.Image(icon).Style(ui.Style{Width: 12, Height: 12}).Fit(ui.Contain)
 							if !projectActive {
+								// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 								img.Opacity(0.5)
 							}
 						} else {
@@ -1950,32 +1953,28 @@ func renderSidebar(c *ui.Context, s *chatState) {
 							if isCollapsed {
 								folderIcon = IconFolder()
 							}
-							ui.Icon(c, folderIcon).
-								Size(12, 12).
-								TextColor(iconColor)
+							ui.Icon(folderIcon).
+								Style(ui.Style{Width: 12, Height: 12, TextColor: iconColor})
 						}
 
 						name := pVal.Name
 						if name == "" {
 							name = locale.T("sideProjUnnamed")
 						}
-						ui.Text(c, name).
-							FontSize(sidebarFont(FontSizeThreadTitle)).
-							FontWeight(500).
-							TextColor(nameColor).
-							Grow(1).
-							SingleLine()
+						ui.Text(name).
+							Style(ui.Style{FontSize: sidebarFont(FontSizeThreadTitle), FontWeight: 500, TextColor: nameColor, Grow: 1, MaxLines: 1})
 					})
 
 					// 右侧：会话计数（次要色、小号） + 新建会话 "+" 图标按钮（始终可点）
 					if len(ths) > 0 {
-						ui.Text(c, "("+strconv.Itoa(len(ths))+")").
-							FontSize(sidebarFont(TypeCaption)).
-							TextColor(ThemeTertiaryText(c)).
-							Margin(0, Space1, 0, 0)
+						ui.Text("(" + strconv.Itoa(len(ths)) + ")").
+							Style(ui.Style{FontSize: sidebarFont(TypeCaption), TextColor: ThemeTertiaryText(), Margin: style.Pad(
+
+								0, Space1, 0, 0)})
 					}
 
-					IconButton(c.Key("proj-add-thread-"+pVal.ID), IconButtonProps{
+					// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+					IconButton(IconButtonProps{
 						Icon:    IconPlus(),
 						Size:    ControlMD,
 						Variant: ButtonGhost,
@@ -1993,7 +1992,7 @@ func renderSidebar(c *ui.Context, s *chatState) {
 				})
 
 				// 展开状态下展示该项目的会话列表与已休眠折叠组
-				motionUnfoldBody(c, "proj-body-"+pVal.ID, !isCollapsed, func() {
+				motionUnfoldBody("proj-body-"+pVal.ID, !isCollapsed, func() {
 					prepareBody()
 					beesByParent := body.beesByParent
 					allBeesByParent := body.allBeesByParent
@@ -2006,7 +2005,7 @@ func renderSidebar(c *ui.Context, s *chatState) {
 						isHighlighted := (searchQuery != "" && len(matchingThreads) > 0 &&
 							s.searchHighlightIndex >= 0 && s.searchHighlightIndex < len(matchingThreads) &&
 							matchingThreads[s.searchHighlightIndex].ID == th.ID)
-						renderSidebarThreadRow(c, s, sidebarThreadRowOptions{
+						renderSidebarThreadRow(s, sidebarThreadRowOptions{
 							projectID:      pVal.ID,
 							thread:         th,
 							bees:           beesByParent[th.ID],
@@ -2030,10 +2029,10 @@ func renderSidebar(c *ui.Context, s *chatState) {
 						if lowerQuery != "" && !strings.Contains(strings.ToLower(pVal.Name), lowerQuery) {
 							emptyTip = locale.T("sideProjNoMatchingChats")
 						}
-						ui.Text(c, emptyTip).
-							TextColor(secondaryText).
-							FontSize(sidebarFont(TypeFootnote)).
-							Padding(Space1, Space8)
+						ui.Text(emptyTip).
+							Style(ui.Style{TextColor: secondaryText, FontSize: sidebarFont(TypeFootnote), Padding: style.Pad(
+
+								Space1, Space8)})
 					} else {
 						// 启用聚焦区时，已进聚焦区的「等你处理」会话从下方项目树去重；
 						// 搜索/过滤回落态保持单一列表，不再按状态拆分。
@@ -2044,10 +2043,11 @@ func renderSidebar(c *ui.Context, s *chatState) {
 						pageEnter := body.pageEnter
 						visibleThs, hiddenThs := body.visibleThs, body.hiddenThs
 						for _, th := range visibleThs {
-							enterCol := ui.Column(c.Key("thread-enter-" + th.ID)).
-								FillWidth()
+							enterCol := ui.Column().Key("thread-enter-" + th.ID).
+								Style(ui.Style{Width: style.Fill})
 							if pageEnter {
-								enterCol.Transition(motionCollapse(c))
+								// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+								enterCol.Transition(motionCollapse())
 							}
 							enterCol.Children(func() {
 								renderThreadItem(th, false)
@@ -2057,7 +2057,7 @@ func renderSidebar(c *ui.Context, s *chatState) {
 						// 搜索时不分页（结果本身就是筛选后的全集），只有默认状态下超过一页才给操作栏；
 						// 分页只覆盖其余会话，等你处理会话始终全量显示。
 						if lowerQuery == "" && len(restThs) > sidebarThreadPageInit {
-							renderSidebarThreadLimitBar(c, s, m, pVal.ID, threadLimit, hiddenThs)
+							renderSidebarThreadLimitBar(s, m, pVal.ID, threadLimit, hiddenThs)
 						}
 
 						// 2. 已休眠会话折叠分组「已休眠会话（N）」
@@ -2081,7 +2081,7 @@ func renderSidebar(c *ui.Context, s *chatState) {
 								}
 							}
 							renderSidebarFoldRow(
-								c, m,
+								m,
 								"dormant-group-"+pVal.ID,
 								locale.T("sideProjDormantGroupCount", "count", len(dormantThs)),
 								dormantGroupLabel,
@@ -2089,7 +2089,7 @@ func renderSidebar(c *ui.Context, s *chatState) {
 								toggleDormant,
 							)
 
-							motionUnfoldBody(c, "dormant-group-body-"+pVal.ID, isDormantOpen, func() {
+							motionUnfoldBody("dormant-group-body-"+pVal.ID, isDormantOpen, func() {
 								for _, th := range dormantThs {
 									renderThreadItem(th, true)
 								}
@@ -2099,12 +2099,13 @@ func renderSidebar(c *ui.Context, s *chatState) {
 				})
 
 				// 项目行之间的间距（紧凑模式 6，常规模式 10）
-				ui.Box(c.Key("proj-gap-" + pVal.ID)).
-					Height(projectGap)
+				ui.Box().Key("proj-gap-" + pVal.ID).
+					Style(ui.Style{Height: style.Px(projectGap)})
 				return true
 			}
 
 			renderedProject := false
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if lowerQuery == "" && filter == sidebarFilterAll {
 				recentProjects, dormantProjects := splitRecentAndDormantProjects(projects, bulkThreadsByProj, selectedID, s.threadStillBusy, now)
 				for _, p := range recentProjects {
@@ -2118,39 +2119,35 @@ func renderSidebar(c *ui.Context, s *chatState) {
 					if dormantProjectsOpen {
 						toggleLabel = locale.T("sideSidebarCollapseMoreProjects")
 					}
-					toggleRow := ui.Row(c.Key("sidebar-dormant-projects-toggle")).
-						Height(threadRowHeight).
-						Padding(threadPadY, threadPadX).
-						Margin(1, ListInset, 1, ListInset).
-						Gap(Space2).
-						AlignItems(ui.Center).
-						Radius(RowCornerRadius).
+					toggleRow := ui.Row().Key("sidebar-dormant-projects-toggle").
+						Style(ui.Style{Height: style.Px(threadRowHeight), Padding: style.Pad(
+							threadPadY, threadPadX), Margin: style.Pad(
+
+							1, ListInset, 1, ListInset), Gap: Space2, Align: style.Center, Radius: RowCornerRadius}).
 						Label(toggleLabel).
 						Focusable().
 						KeepFocus()
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 					if toggleRow.Hovered() {
+						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 						toggleRow.Background(hoverBg)
 					}
-					focusRing(c, toggleRow)
-					if toggleRow.Clicked() {
+					focusRing(toggleRow)
+					toggleRow.OnClick(func() {
 						setSidebarDormantProjectsOpen(s, !dormantProjectsOpen)
 						s.invalidate()
-					}
+					})
 					toggleRow.Children(func() {
 						chevronIcon := IconChevronRight()
 						if dormantProjectsOpen {
 							chevronIcon = IconChevronDown()
 						}
-						ui.Icon(c, chevronIcon).
-							Size(10, 10).
-							TextColor(secondaryText)
-						ui.Text(c, locale.T("sideSidebarMoreProjectsCount", "count", len(dormantProjects))).
-							FontSize(sidebarFont(FontSizeDormantTitle)).
-							TextColor(secondaryText).
-							Grow(1).
-							SingleLine()
+						ui.Icon(chevronIcon).
+							Style(ui.Style{Width: 10, Height: 10, TextColor: secondaryText})
+						ui.Text(locale.T("sideSidebarMoreProjectsCount", "count", len(dormantProjects))).
+							Style(ui.Style{FontSize: sidebarFont(FontSizeDormantTitle), TextColor: secondaryText, Grow: 1, MaxLines: 1})
 					})
-					motionUnfoldBody(c, "sidebar-dormant-projects-body", dormantProjectsOpen, func() {
+					motionUnfoldBody("sidebar-dormant-projects-body", dormantProjectsOpen, func() {
 						for _, p := range dormantProjects {
 							if renderProjectBlock(p) {
 								renderedProject = true
@@ -2168,15 +2165,15 @@ func renderSidebar(c *ui.Context, s *chatState) {
 
 			// 过滤把「对话」段和所有项目会话都收窄掉时，明确告诉用户列表为空的原因。
 			if filter != sidebarFilterAll && !renderedProject && len(threadsByProj[chatsProjID]) == 0 {
-				EmptyState(c, EmptyStateProps{Title: locale.T("sideSidebarNoFilteredChats"), Compact: true}).Padding(Space1, sidebarEmptyPadX)
+				EmptyState(EmptyStateProps{Title: locale.T("sideSidebarNoFilteredChats"), Compact: true}).Style(ui.Style{Padding: style.Pad(Space1, sidebarEmptyPadX)})
 			}
 		})
 
 		// 撤销提示条（在列表下方、底部常驻工具栏上方）
-		renderBulkUndoNotice(c, s)
+		renderBulkUndoNotice(s)
 
 		// 4. 底部常驻工具栏：一排无边框图标按钮（添加项目、看板、设置齿轮、更多）
-		renderSidebarBottomBar(c, s)
+		renderSidebarBottomBar(s)
 	})
 }
 
@@ -2196,7 +2193,7 @@ type sidebarFocusZoneOptions struct {
 
 // renderSidebarFocusZone 渲染搜索栏下方的唯一聚焦区：首行是总管/待处理入口，
 // 其下依次列出全部项目（含对话段）里「等你处理」的会话，底部用中性细线与列表隔开。
-func renderSidebarFocusZone(c *ui.Context, s *chatState, o sidebarFocusZoneOptions) {
+func renderSidebarFocusZone(s *chatState, o sidebarFocusZoneOptions) {
 	stewardVisible := sidebarStewardSectionVisible(s)
 	focusedCount := len(o.needsYou)
 	if !stewardVisible && focusedCount == 0 {
@@ -2226,11 +2223,12 @@ func renderSidebarFocusZone(c *ui.Context, s *chatState, o sidebarFocusZoneOptio
 		if pid == "" {
 			pid = th.ProjectID
 		}
-		ui.Column(c.Key("focus-item-" + th.ID)).
-			FillWidth().
-			Transition(motionCollapse(c)).
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		ui.Column().Key("focus-item-" + th.ID).
+			Style(ui.Style{Width: style.Fill}).
+			Transition(motionCollapse()).
 			Children(func() {
-				renderSidebarThreadRow(c, s, sidebarThreadRowOptions{
+				renderSidebarThreadRow(s, sidebarThreadRowOptions{
 					projectID:      pid,
 					thread:         th,
 					bees:           focusBees[th.ID],
@@ -2249,24 +2247,24 @@ func renderSidebarFocusZone(c *ui.Context, s *chatState, o sidebarFocusZoneOptio
 			})
 	}
 
-	ui.Column(c.Key("sidebar-focus-zone")).
-		FillWidth().
-		Padding(Space0, 0, Space2, 0).
-		Transition(motionCollapse(c)).
+	ui.Column().Key("sidebar-focus-zone").
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			Space0, 0, Space2, 0)}).
+		Transition(motionCollapse()).
 		Children(func() {
 			if stewardVisible {
-				renderSidebarStewardSection(c, s)
+				renderSidebarStewardSection(s)
 			}
 			for _, th := range o.needsYou {
 				renderFocusRow(th)
 			}
 		})
 
-	ui.Box(c.Key("sidebar-focus-zone-divider")).
-		FillWidth().
-		Height(Hairline).
-		Background(ThemeHairline(c)).
-		Margin(0, 0, Space1, 0)
+	ui.Box().Key("sidebar-focus-zone-divider").
+		Style(ui.Style{Width: style.Fill, Height: style.Px(
+			Hairline), Background: ThemeHairline(), Margin: style.Pad(
+
+			0, 0, Space1, 0)})
 }
 
 // sidebarThreadRowOptions 是会话行渲染的参数，项目树、聚焦区与动态视图共用。
@@ -2292,11 +2290,11 @@ type sidebarThreadRowOptions struct {
 // renderSidebarThreadRow 渲染一条会话行：状态前缀、标题、模型徽章与状态点，右侧是相对时间
 // （悬停时改为「更多操作」按钮），并挂载右键菜单与点击选中行为。
 // 项目树与动态视图共用同一份渲染，避免两处样式漂移。
-func renderSidebarThreadRow(c *ui.Context, s *chatState, o sidebarThreadRowOptions) {
-	primaryText := ThemePrimaryText(c)
-	secondaryText := ThemeSecondaryText(c)
-	accent := ThemeAccent(c)
-	hoverBg := ThemeHover(c)
+func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
+	primaryText := ThemePrimaryText()
+	secondaryText := ThemeSecondaryText()
+	accent := ThemeAccent()
+	hoverBg := ThemeHover()
 
 	thVal := o.thread
 	isSelected := o.selected
@@ -2308,13 +2306,12 @@ func renderSidebarThreadRow(c *ui.Context, s *chatState, o sidebarThreadRowOptio
 	if thVal.Title != "" {
 		rowLabel = locale.T("sideThreadOpenNamed", "title", thVal.Title)
 	}
-	row := ui.Row(c.Key("th-"+o.projectID+"-"+thVal.ID)).
-		MinHeight(o.rowHeight).
-		Padding(o.padY, o.padX).
-		Margin(1, ListInset, 1, ListInset+o.indent).
-		Gap(Space3).
-		AlignItems(ui.Center).
-		Radius(RowCornerRadius).
+	// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
+	row := ui.Row().Key("th-" + o.projectID + "-" + thVal.ID).
+		Style(ui.Style{MinHeight: style.Px(o.rowHeight), Padding: style.Pad(
+			o.padY, o.padX), Margin: style.Pad(
+
+			1, ListInset, 1, ListInset+o.indent), Gap: Space3, Align: style.Center, Radius: RowCornerRadius}).
 		Label(rowLabel).
 		Role(ui.RoleListItem).
 		Focusable().
@@ -2332,29 +2329,32 @@ func renderSidebarThreadRow(c *ui.Context, s *chatState, o sidebarThreadRowOptio
 	}
 
 	// 行悬停状态：驱动浅底遮罩与右侧操作按钮的显隐
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	rowHovered := row.Hovered()
 	if rowHovered && o.latchHover {
 		// 项目树：记录「指针还在列表内」，让悬停期间的状态变化延迟到指针离开后再归组。
 		sidebarStateGroupLatchState.markRowHovered()
 	}
 	// 悬停一段时间后在行尾浮出只读信息卡（标题、项目、分支、状态等）。
-	renderSidebarHoverCard(c, s, row, rowHovered, o, thVal)
+	renderSidebarHoverCard(s, row, rowHovered, o, thVal)
 	// 指针悬停或键盘焦点落入行内时显示右侧操作按钮。
 	showRowActions := rowHovered || row.FocusWithin()
 
 	if isSelected {
-		row.Background(ThemeSelected(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		row.Background(ThemeSelected())
 	} else if o.highlighted || rowHovered {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		row.Background(hoverBg)
 	}
-	focusRing(c, row)
+	focusRing(row)
 
-	row.ContextMenu(threadContextMenu(c, s, o.projectID, thVal))
+	row.ContextMenu(threadContextMenu(s, o.projectID, thVal))
 
-	if row.Clicked() {
+	row.OnClick(func() {
 		s.closeWorkspace()
 		s.selectThread(thVal.ID)
-	}
+	})
 
 	row.Children(func() {
 		// 状态前缀：本会话或它派出的子代理仍在运行时显示点阵动态图标；
@@ -2363,23 +2363,23 @@ func renderSidebarThreadRow(c *ui.Context, s *chatState, o sidebarThreadRowOptio
 		busy := s.threadStillBusy(thVal)
 		turnDone := ""
 		if busy {
-			renderRunningGlyph(c, "th-run-"+o.projectID+"-"+thVal.ID, 14, accent)
+			renderRunningGlyph("th-run-"+o.projectID+"-"+thVal.ID, 14, accent)
 		} else {
 			turnDone = s.threadTurnFinished(thVal.ID)
 			if turnDone != "" {
-				renderProviderIconDone(c, "th-done-"+o.projectID+"-"+thVal.ID, thVal.Provider, 14, turnDone)
+				renderProviderIconDone("th-done-"+o.projectID+"-"+thVal.ID, thVal.Provider, 14, turnDone)
 			} else {
-				renderProviderIcon(c, thVal.Provider, 14)
+				renderProviderIcon(thVal.Provider, 14)
 			}
 		}
 
 		// 来源标识：转发或分支会话在标题左侧展示来源类型小图标
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if originIcon := threadOriginIcon(thVal); originIcon != nil {
-			ui.Icon(c, originIcon).
-				Size(12, 12).
-				Shrink(0).
-				TextColor(secondaryText.Alpha(0.65)).
-				Margin(0, -3, 0, 0)
+			ui.Icon(originIcon).
+				Style(ui.Style{Width: 12, Height: 12, NoShrink: true, TextColor: secondaryText.Alpha(0.65), Margin: style.Pad(
+
+					0, -3, 0, 0)})
 		}
 
 		// 会话标题：紧凑模式单行展示，常规模式最多两行，已休眠/已归档使用次要灰度色（12pt），活跃选中时 500 Medium（13pt）
@@ -2391,7 +2391,7 @@ func renderSidebarThreadRow(c *ui.Context, s *chatState, o sidebarThreadRowOptio
 		// 换成单行滚动会让行高在悬停瞬间跳变。
 		var titleSize float32
 		var titleWeight int
-		var titleColor ui.Color
+		var titleColor style.Color
 		if o.dormant {
 			titleSize = FontSizeDormantTitle
 			if isSelected {
@@ -2406,81 +2406,84 @@ func renderSidebarThreadRow(c *ui.Context, s *chatState, o sidebarThreadRowOptio
 				titleColor = primaryText
 			} else if turnDone != "" {
 				// 跑完未查看：标题与角标同色，长列表里一眼能挑出来；报错才用红色。
-				titleColor = turnDoneColor(c, turnDone)
+				titleColor = turnDoneColor(turnDone)
 			} else {
 				titleColor = primaryText.Alpha(0.92)
 			}
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if o.compact {
-			renderSidebarScrollingTitle(c, "th-title-"+o.projectID+"-"+thVal.ID, title, rowHovered, 0, titleSize, titleWeight, titleColor)
+			renderSidebarScrollingTitle("th-title-"+o.projectID+"-"+thVal.ID, title, rowHovered, 0, titleSize, titleWeight, titleColor)
 		} else {
-			tTitle := ui.Text(c, title).Grow(1).Shrink(1).MinWidth(0).MaxLines(2).Ellipsis("…").
-				FontSize(sidebarFont(titleSize)).TextColor(titleColor).Tooltip(title)
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			tTitle := ui.Text(title).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), MaxLines: 2, Ellipsis: "…", FontSize: sidebarFont(titleSize), TextColor: titleColor}).Shrink(1).
+				Tooltip(title)
 			if titleWeight > 0 {
+				// TODO(mygo 1.0): .FontWeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				tTitle.FontWeight(titleWeight)
 			}
 		}
 
 		// 动态视图：标题后附带所属项目名（弱化色小字）
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if o.projectName != "" {
-			ui.Text(c, o.projectName).
-				FontSize(sidebarFont(FontSizeProjectName)).
-				TextColor(secondaryText).
-				SingleLine()
+			ui.Text(o.projectName).
+				Style(ui.Style{FontSize: sidebarFont(FontSizeProjectName), TextColor: secondaryText, MaxLines: 1})
 		}
 
 		// 当前会话开启 Swarm 时，标题旁展示一个小 Swarm 标识。
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if isSelected && swarmPanelEnabled(s) {
-			ui.Icon(c, IconSwarm()).
-				Size(11, 11).
-				TextColor(accent)
+			ui.Icon(IconSwarm()).
+				Style(ui.Style{Width: 11, Height: 11, TextColor: accent})
 		}
 
 		// AI 自建 worktree 标识：会话实际写在一个自己建的 worktree 里，悬停可看路径
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if aiWorktree != "" {
-			ui.Icon(c, IconGitBranch()).
-				Size(11, 11).
-				TextColor(accent).
+			ui.Icon(IconGitBranch()).
+				Style(ui.Style{Width: 11, Height: 11, TextColor: accent}).
 				Tooltip("AI Worktree\n" + aiWorktree)
 		}
 
 		// 总管会话标识：长列表里一眼认出总管；stewardThreadID 只做类型断言加一次接口调用，很轻。
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if stewardID := s.stewardThreadID(); stewardID != "" && stewardID == thVal.ID {
 			nickname, _ := s.stewardIdentity()
-			ui.Icon(c, IconSparkles()).
-				Size(11, 11).
-				TextColor(accent).
+			ui.Icon(IconSparkles()).
+				Style(ui.Style{Width: 11, Height: 11, TextColor: accent}).
 				Tooltip(stewardName(nickname))
 		}
 
 		// 未发送草稿标识：非当前选中且非运行中时，在标题右侧展示极简铅笔图标。
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !isSelected && !busy && s.hasDraftThread(thVal.ID) {
-			ui.Icon(c, IconSquarePen()).
-				Size(11, 11).
-				TextColor(accent.Alpha(0.75)).
+			ui.Icon(IconSquarePen()).
+				Style(ui.Style{Width: 11, Height: 11, TextColor: accent.Alpha(0.75)}).
 				Label(locale.T("sideThreadDraft")).
 				Tooltip(locale.T("sideThreadDraftTooltip"))
 		}
 
 		// 状态内容始终占位，悬停或聚焦操作覆盖在行尾，避免标题宽度跳变与行高撑大。
-		ui.Row(c.Key("th-slot-" + thVal.ID)).MinWidth(ControlMD).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-			status := ui.Row(c.Key("th-status-" + thVal.ID)).AlignItems(ui.Center)
+		ui.Row().Key("th-slot-" + thVal.ID).Style(ui.Style{MinWidth: style.Px(ControlMD), NoShrink: true, Align: style.Center, Justify: style.End}).Children(func() {
+			status := ui.Row().Key("th-status-" + thVal.ID).Style(ui.Style{Align: style.Center})
 			if showRowActions {
+				// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				status.Opacity(0).Disabled(true)
 			}
 			status.Children(func() {
-				renderSidebarStatusSlot(c, s, thVal, secondaryText)
+				renderSidebarStatusSlot(s, thVal, secondaryText)
 			})
 		})
 		// 菜单选中项只交给下一帧仍构建的按钮，指针移进菜单后行不再悬停，因此常驻构建并用 Hidden 隐藏。
-		ui.Row(c.Key("th-actions-" + thVal.ID)).Absolute().Right(o.padX).Top(0).Bottom(0).AlignItems(ui.Center).Hidden(!showRowActions).Children(func() {
-			renderThreadRowHoverActions(c, s, o, thVal)
+		ui.Row().Key("th-actions-" + thVal.ID).Style(ui.Style{Position: style.Absolute, Right: style.Px(o.padX), Top: style.Px(0), Bottom: style.Px(0), Align: style.Center}).Hidden(!showRowActions).Children(func() {
+			renderThreadRowHoverActions(s, o, thVal)
 		})
 	})
 
 	// 步骤 3: 渲染完父会话行之后调用 bee 子行（含全部空闲被自动隐藏时的展开触发行）
 	if len(o.bees) > 0 || o.hiddenBeeCount > 0 {
-		renderSidebarBeeSubRow(c, s, o)
+		renderSidebarBeeSubRow(s, o)
 	}
 
 	ws := getWorktreeUIState(s)
@@ -2488,7 +2491,7 @@ func renderSidebarThreadRow(c *ui.Context, s *chatState, o sidebarThreadRowOptio
 	showMoveToProject := ws.moveToProjectOpen && ws.moveToProjectThreadID == thVal.ID
 	ws.mu.Unlock()
 	if showMoveToProject {
-		renderMoveToProjectPopover(c, s, thVal.ID, row)
+		renderMoveToProjectPopover(s, thVal.ID, row)
 	}
 }
 
@@ -2554,68 +2557,55 @@ func sidebarRunningLabel(th Thread, now time.Time) string {
 }
 
 // renderSidebarStatusSlot 渲染会话行尾的单一状态位。
-func renderSidebarStatusSlot(c *ui.Context, s *chatState, thVal Thread, secondaryText ui.Color) {
+func renderSidebarStatusSlot(s *chatState, thVal Thread, secondaryText style.Color) {
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch s.sidebarStatusSlotKind(thVal) {
 	case sidebarStatusPending:
 		// 待审批用警示三角加一行同样的短字说明原因，比单个图标更明确；
 		// 宽度紧张时只截断文字，行高保持不变。
-		ui.Row(c.Key("pending-mark-"+thVal.ID)).
-			Margin(0, 2, 0, 2).
-			Gap(Space1).
-			AlignItems(ui.Center).
+		ui.Row().Key("pending-mark-" + thVal.ID).
+			Style(ui.Style{Margin: style.Pad(0, 2, 0, 2), Gap: Space1, Align: style.Center}).
 			Label(locale.T("sideThreadNeedsApproval")).
 			Children(func() {
-				ui.Icon(c, IconAlertTriangle()).
-					Size(12, 12).
-					TextColor(ThemeWarning(c))
-				ui.Text(c, locale.T("sideThreadNeedsApproval")).
-					FontSize(sidebarFont(FontSizeRelativeTime)).
-					TextColor(ThemeWarning(c)).
-					SingleLine()
+				ui.Icon(IconAlertTriangle()).
+					Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeWarning()})
+				ui.Text(locale.T("sideThreadNeedsApproval")).
+					Style(ui.Style{FontSize: sidebarFont(FontSizeRelativeTime), TextColor: ThemeWarning(), MaxLines: 1})
 			})
 	case sidebarStatusRunning:
 		// 运行中用相对时长说明这一轮已经跑了多久；同一时间只占行尾，不再显示相对时间。
-		ui.Text(c, sidebarRunningLabel(thVal, time.Now())).
-			FontSize(sidebarFont(FontSizeRelativeTime)).
-			TextColor(secondaryText).
-			SingleLine()
+		ui.Text(sidebarRunningLabel(thVal, time.Now())).
+			Style(ui.Style{FontSize: sidebarFont(FontSizeRelativeTime), TextColor: secondaryText, MaxLines: 1})
 	case sidebarStatusWaiting:
 		// 回合已结束但仍有后台任务在跑：强调色时钟加「后台 N」，与运行中的时长文案区分开。
 		label := locale.T("sideThreadBg")
 		if thVal.BackgroundTasks > 1 {
 			label = locale.T("sideThreadBgCount", "count", thVal.BackgroundTasks)
 		}
-		ui.Row(c.Key("waiting-bg-"+thVal.ID)).
-			Margin(0, 2, 0, 2).
-			Gap(Space1).
-			AlignItems(ui.Center).
+		ui.Row().Key("waiting-bg-" + thVal.ID).
+			Style(ui.Style{Margin: style.Pad(0, 2, 0, 2), Gap: Space1, Align: style.Center}).
 			Label(locale.T("sideThreadWaitingBgLabel")).
 			Tooltip(locale.T("sideThreadWaitingBgTip", "count", thVal.BackgroundTasks)).
 			Children(func() {
-				ui.Icon(c, IconClock()).
-					Size(11, 11).
-					TextColor(ThemeAccent(c))
-				ui.Text(c, label).
-					FontSize(sidebarFont(FontSizeRelativeTime)).
-					TextColor(ThemeAccent(c)).
-					SingleLine()
+				ui.Icon(IconClock()).
+					Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeAccent()})
+				ui.Text(label).
+					Style(ui.Style{FontSize: sidebarFont(FontSizeRelativeTime), TextColor: ThemeAccent(), MaxLines: 1})
 			})
 	case sidebarStatusUnread:
 		// 仍在忙的会话不算未读，见 hasThreadUnread。
-		ui.Box(c.Key("unread-dot-"+thVal.ID)).
-			Size(6, 6).
-			Radius(RadiusPill).
-			Background(ThemeAccent(c)).
-			Margin(0, 2, 0, 2)
+		ui.Box().Key("unread-dot-" + thVal.ID).
+			Style(ui.Style{Width: 6, Height: 6, Radius: RadiusPill, Background: ThemeAccent(), Margin: style.Pad(
+
+				0, 2, 0, 2)})
 	case sidebarStatusPinned:
-		ui.Icon(c, IconPin()).
-			Size(11, 11).
-			TextColor(secondaryText).
-			Margin(0, 2, 0, 0)
+		ui.Icon(IconPin()).
+			Style(ui.Style{Width: 11, Height: 11, TextColor: secondaryText, Margin: style.Pad(
+
+				0, 2, 0, 0)})
 	case sidebarStatusTime:
-		ui.Text(c, formatRelativeTime(threadActivityTime(thVal))).
-			FontSize(sidebarFont(FontSizeRelativeTime)).
-			TextColor(secondaryText)
+		ui.Text(formatRelativeTime(threadActivityTime(thVal))).
+			Style(ui.Style{FontSize: sidebarFont(FontSizeRelativeTime), TextColor: secondaryText})
 	}
 }
 
@@ -2714,7 +2704,8 @@ func agentResumeCommand(provider, binary, sessionID string) string {
 
 // threadContextMenu 返回会话行的上下文菜单构建函数：右键菜单与悬停时的「更多操作」按钮共用，
 // 保证两条入口的菜单项完全一致。
-func threadContextMenu(c *ui.Context, s *chatState, projectID string, thVal Thread) func(*ui.Menu) {
+func threadContextMenu(s *chatState, projectID string, thVal Thread) func(*ui.Menu) {
+	c := ui.Current()
 	return func(m *ui.Menu) {
 		// 第一组：主操作，最常用的转发与新窗口打开。
 		if m.Item(locale.T("sideThreadForwardToNew")).Chosen() {
@@ -2765,7 +2756,7 @@ func threadContextMenu(c *ui.Context, s *chatState, projectID string, thVal Thre
 			s.exportThread(thVal.ID)
 		}
 		if m.Item(locale.T("sideThreadCopyMarkdown")).Chosen() {
-			s.copyThreadMarkdown(c, thVal.ID)
+			s.copyThreadMarkdown(thVal.ID)
 		}
 		// 会话目录：存在 AI worktree 时用 worktree 路径，否则用项目路径。
 		threadDir := s.aiWorktreePath(thVal.ID)
@@ -2822,31 +2813,32 @@ func threadContextMenu(c *ui.Context, s *chatState, projectID string, thVal Thre
 // renderThreadRowHoverActions 渲染会话行悬停或焦点进入时右侧的「更多操作」按钮（ellipsis 图标，
 // 热区至少 ControlSM，点击打开该会话的上下文菜单）。休眠入口只保留在右键菜单与项目菜单里，
 // 行悬停不再提供按钮，避免误点把会话休眠掉。
-func renderThreadRowHoverActions(c *ui.Context, s *chatState, o sidebarThreadRowOptions, thVal Thread) {
-	IconButton(c, IconButtonProps{
+func renderThreadRowHoverActions(s *chatState, o sidebarThreadRowOptions, thVal Thread) {
+	IconButton(IconButtonProps{
 		Key:     "th-more-" + thVal.ID,
 		Icon:    IconMoreHorizontal(),
 		Size:    ControlSM,
 		Variant: ButtonGhost,
 		Label:   locale.T("sideSidebarMoreActions"),
 		Tooltip: locale.T("sideSidebarMoreActions"),
-	}).Menu(threadContextMenu(c, s, o.projectID, thVal))
+	}).Menu(threadContextMenu(s, o.projectID, thVal))
 }
 
 // renderSidebarModals 统一渲染侧边栏相关的模态弹窗（重命名、删除会话、移除项目）。
-func renderSidebarModals(c *ui.Context, s *chatState) {
+func renderSidebarModals(s *chatState) {
 	if s == nil {
 		return
 	}
-	renderRenameThreadModal(c, s)
-	renderDeleteThreadModal(c, s)
-	renderRemoveProjectModal(c, s)
-	renderWorktreeManageModal(c, s)
-	renderWorktreeMoveModal(c, s)
-	renderSidebarUpdateConfirmModal(c, s)
+	renderRenameThreadModal(s)
+	renderDeleteThreadModal(s)
+	renderRemoveProjectModal(s)
+	renderWorktreeManageModal(s)
+	renderWorktreeMoveModal(s)
+	renderSidebarUpdateConfirmModal(s)
 }
 
-func renderRenameThreadModal(c *ui.Context, s *chatState) {
+func renderRenameThreadModal(s *chatState) {
+	c := ui.Current()
 	s.mu.Lock()
 	open := s.renameModalOpen
 	title := s.renameThreadTitle
@@ -2859,36 +2851,26 @@ func renderRenameThreadModal(c *ui.Context, s *chatState) {
 	const renameModalHeight = 200
 	winW, winH := c.Size()
 	width, height := modalResizeSize(modalDragRenameThread, 380, renameModalHeight, 360, 160, winW, winH)
-	modalDragModal(c, modalDragRenameThread, &open, func() {
-		ui.Column(c.Key("modal-rename-card")).
+	modalDragModal(modalDragRenameThread, &open, func() {
+		ui.Column().Key("modal-rename-card").
 			Label("modal-rename-card").
-			Width(width).
-			Height(height).
-			Background(ThemeSurface(c)).
-			BorderColor(ThemeBorder(c)).
-			BorderWidth(1).
-			Radius(RadiusLG).
-			Padding(Space5).
-			Gap(Space4).
+			Style(ui.Style{Width: style.Px(width), Height: style.Px(
+				height), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: 1, Radius: RadiusLG, Padding: style.Pad(
+
+				Space5), Gap: Space4}).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
-				modalDragHandle(c, modalDragRenameThread, ui.Row(c.Key("modal-rename-title-row")).FillWidth().Children(func() {
-					ui.Text(c, locale.T("sideThreadRenameTitle")).
-						FontSize(sidebarFont(TypeTitle)).
-						FontWeight(600).
-						TextColor(ThemePrimaryText(c))
+				modalDragHandle(modalDragRenameThread, ui.Row().Key("modal-rename-title-row").Style(ui.Style{Width: style.Fill}).Children(func() {
+					ui.Text(locale.T("sideThreadRenameTitle")).
+						Style(ui.Style{FontSize: sidebarFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
 				}))
 
-				in := ui.TextInput(c.Key("modal-rename-input"), &s.renameThreadTitle).
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.renameThreadTitle in a *ui.Signal and pass it
+				in := ui.TextInput(&s.renameThreadTitle).Key("modal-rename-input").
 					Placeholder(locale.T("sideThreadRenamePlaceholder")).
-					FontSize(sidebarFont(TypeBody)).
-					TextColor(ThemePrimaryText(c)).
-					Background(ThemeHover(c).Alpha(0.25)).
-					BorderColor(ThemeBorder(c)).
-					BorderWidth(1).
-					Radius(RadiusSM).
-					Padding(Space2, Space4).
-					FillWidth().
+					Style(ui.Style{FontSize: sidebarFont(TypeBody), TextColor: ThemePrimaryText(), Background: ThemeHover().Alpha(0.25), BorderColor: ThemeBorder(), BorderWidth: 1, Radius: RadiusSM, Padding: style.Pad(
+
+						Space2, Space4), Width: style.Fill}).
 					AutoFocus()
 
 				in.OnTextKey(func(k ui.TextKey) bool {
@@ -2905,12 +2887,11 @@ func renderRenameThreadModal(c *ui.Context, s *chatState) {
 					return false
 				})
 
-				ui.Row(c.Key("modal-rename-actions")).
-					FillWidth().
-					Justify(ui.End).
-					Gap(Space3).
+				ui.Row().Key("modal-rename-actions").
+					Style(ui.Style{Width: style.Fill, Justify: style.End, Gap: Space3}).
 					Children(func() {
-						Button(c.Key("modal-rename-cancel-btn"), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Text:    locale.T("commonCancel"),
 							Variant: ButtonSecondary,
 							OnClick: func() {
@@ -2919,7 +2900,8 @@ func renderRenameThreadModal(c *ui.Context, s *chatState) {
 						})
 
 						canSave := strings.TrimSpace(title) != ""
-						Button(c.Key("modal-rename-confirm-btn"), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Text:     locale.T("sideThreadConfirm"),
 							Variant:  ButtonPrimary,
 							Disabled: !canSave,
@@ -2930,7 +2912,7 @@ func renderRenameThreadModal(c *ui.Context, s *chatState) {
 							},
 						})
 					})
-				modalResizeGripsMin(c, modalDragRenameThread, width, height, 360, 160)
+				modalResizeGripsMin(modalDragRenameThread, width, height, 360, 160)
 			})
 	})
 	if !open {
@@ -2976,7 +2958,7 @@ func (s *chatState) removeProjectNow(id string) {
 	s.confirmRemoveProject()
 }
 
-func renderDeleteThreadModal(c *ui.Context, s *chatState) {
+func renderDeleteThreadModal(s *chatState) {
 	s.mu.Lock()
 	open := s.deleteModalOpen
 	title := s.deleteThreadTitle
@@ -2986,7 +2968,7 @@ func renderDeleteThreadModal(c *ui.Context, s *chatState) {
 	if title != "" {
 		desc = locale.T("sideThreadDeleteDescNamed", "title", fmt.Sprintf("%q", title))
 	}
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:          modalDragDeleteThread,
 		Open:         open,
 		Tone:         ConfirmDanger,
@@ -2999,7 +2981,7 @@ func renderDeleteThreadModal(c *ui.Context, s *chatState) {
 	})
 }
 
-func renderRemoveProjectModal(c *ui.Context, s *chatState) {
+func renderRemoveProjectModal(s *chatState) {
 	s.mu.Lock()
 	open := s.removeProjModalOpen
 	name := s.removeProjName
@@ -3009,7 +2991,7 @@ func renderRemoveProjectModal(c *ui.Context, s *chatState) {
 	if name != "" {
 		desc = locale.T("sideProjRemoveModalDescNamed", "name", fmt.Sprintf("%q", name))
 	}
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:          modalDragRemoveProject,
 		Open:         open,
 		Tone:         ConfirmDanger,
@@ -3372,7 +3354,8 @@ func (s *chatState) submitWorktreeMove() {
 	}()
 }
 
-func renderWorktreeManageModal(c *ui.Context, s *chatState) {
+func renderWorktreeManageModal(s *chatState) {
+	c := ui.Current()
 	ws := getWorktreeUIState(s)
 	ws.mu.Lock()
 	open := ws.manageOpen
@@ -3401,45 +3384,37 @@ func renderWorktreeManageModal(c *ui.Context, s *chatState) {
 
 	winW, winH := c.Size()
 	width, height := modalResizeSize(modalDragWorktreeManage, 480, 500, min(360, max(0, winW-modalDragPanelInset)), min(240, max(0, winH-modalDragPanelInset)), winW, winH)
-	modalDragModal(c, modalDragWorktreeManage, &open, func() {
-		ui.Column(c.Key("modal-worktree-card")).
-			Width(width).
-			Height(height).
-			Background(ThemeSurface(c)).
-			BorderColor(ThemeBorder(c)).
-			BorderWidth(1).
-			Radius(RadiusLG).
-			Padding(Space5).
-			Gap(Space4).
+	modalDragModal(modalDragWorktreeManage, &open, func() {
+		ui.Column().Key("modal-worktree-card").
+			Style(ui.Style{Width: style.Px(width), Height: style.Px(
+				height), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: 1, Radius: RadiusLG, Padding: style.Pad(
+
+				Space5), Gap: Space4}).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
-				modalDragHandle(c, modalDragWorktreeManage, ui.Row(c.Key("modal-worktree-title-row")).FillWidth().Children(func() {
-					ui.Text(c, locale.T("sideWorktreeManageTitle")).
-						FontSize(sidebarFont(TypeTitle)).
-						FontWeight(600).
-						TextColor(ThemePrimaryText(c))
+				modalDragHandle(modalDragWorktreeManage, ui.Row().Key("modal-worktree-title-row").Style(ui.Style{Width: style.Fill}).Children(func() {
+					ui.Text(locale.T("sideWorktreeManageTitle")).
+						Style(ui.Style{FontSize: sidebarFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
 				}))
 
+				// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				switch {
 				case scanning:
-					ui.Row(c.Key("modal-worktree-scanning")).
-						Gap(Space2).
-						AlignItems(ui.Center).
+					ui.Row().Key("modal-worktree-scanning").
+						Style(ui.Style{Gap: Space2, Align: style.Center}).
 						Children(func() {
-							LoadingIndicator(c, nil, "", IconSM, ThemeAccent(c))
-							ui.Text(c, locale.T("sideWorktreeScanning")).
-								FontSize(sidebarFont(TypeBody)).
-								TextColor(ThemeSecondaryText(c))
+							LoadingIndicator(nil, "", IconSM, ThemeAccent())
+							ui.Text(locale.T("sideWorktreeScanning")).
+								Style(ui.Style{FontSize: sidebarFont(TypeBody), TextColor: ThemeSecondaryText()})
 						})
 				case scanErr != "":
-					ui.Row(c.Key("modal-worktree-error")).
-						Gap(Space3).
-						AlignItems(ui.Center).
+					ui.Row().Key("modal-worktree-error").
+						Style(ui.Style{Gap: Space3, Align: style.Center}).
 						Children(func() {
-							ui.Text(c, scanErr).
-								FontSize(sidebarFont(TypeBody)).
-								TextColor(ThemeDanger(c))
-							Button(c.Key("modal-worktree-retry-btn"), ButtonOpts{
+							ui.Text(scanErr).
+								Style(ui.Style{FontSize: sidebarFont(TypeBody), TextColor: ThemeDanger()})
+							// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+							Button(ButtonOpts{
 								Text:    locale.T("commonRetry"),
 								Variant: ButtonSecondary,
 								OnClick: func() {
@@ -3448,35 +3423,33 @@ func renderWorktreeManageModal(c *ui.Context, s *chatState) {
 							})
 						})
 				case len(items) == 0:
-					ui.Text(c, locale.T("sideWorktreeNone")).
-						FontSize(sidebarFont(TypeBody)).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(locale.T("sideWorktreeNone")).
+						Style(ui.Style{FontSize: sidebarFont(TypeBody), TextColor: ThemeSecondaryText()})
 				default:
-					ui.Scroll(c.Key("modal-worktree-scroll")).MaxHeight(max(0, height-180)).Grow(1).Children(func() {
-						ui.Column(c.Key("modal-worktree-list")).
-							FillWidth().
-							Gap(Space0).
+					ui.ScrollView().Key("modal-worktree-scroll").Style(ui.Style{MaxHeight: style.Px(max(0, height-180)), Grow: 1}).Children(func() {
+						ui.Column().Key("modal-worktree-list").
+							Style(ui.Style{Width: style.Fill, Gap: Space0}).
 							Children(func() {
 								for _, it := range items {
-									renderWorktreeRow(c, it)
+									renderWorktreeRow(it)
 								}
 							})
 					})
 				}
 
-				ui.Row(c.Key("modal-worktree-actions")).
-					FillWidth().
-					Justify(ui.End).
-					Gap(Space3).
+				ui.Row().Key("modal-worktree-actions").
+					Style(ui.Style{Width: style.Fill, Justify: style.End, Gap: Space3}).
 					Children(func() {
-						Button(c.Key("modal-worktree-close-btn"), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Text:    locale.T("commonClose"),
 							Variant: ButtonSecondary,
 							OnClick: func() {
 								closeManage()
 							},
 						})
-						Button(c.Key("modal-worktree-clean-btn"), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Text:     locale.T("sideWorktreeCleanSafe"),
 							Variant:  ButtonPrimary,
 							Disabled: scanning,
@@ -3486,7 +3459,7 @@ func renderWorktreeManageModal(c *ui.Context, s *chatState) {
 							},
 						})
 					})
-				modalResizeGrips(c, modalDragWorktreeManage, width, height)
+				modalResizeGrips(modalDragWorktreeManage, width, height)
 			})
 	})
 	if !open {
@@ -3495,51 +3468,40 @@ func renderWorktreeManageModal(c *ui.Context, s *chatState) {
 	}
 }
 
-func renderWorktreeRow(c *ui.Context, it WorktreeInfo) {
+func renderWorktreeRow(it WorktreeInfo) {
 	key := "modal-worktree-row-" + it.Path
-	ui.Row(c.Key(key)).
-		FillWidth().
-		Padding(Space2, Space3).
-		Gap(Space3).
-		AlignItems(ui.Center).
+	ui.Row().Key(key).
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			Space2, Space3), Gap: Space3, Align: style.Center}).
 		Children(func() {
-			ui.Text(c, filepath.Base(it.Path)).
-				FontSize(sidebarFont(TypeBody)).
-				TextColor(ThemePrimaryText(c)).
-				SingleLine()
-			ui.Text(c, it.Branch).
-				FontSize(sidebarFont(TypeCaption)).
-				TextColor(ThemeSecondaryText(c)).
-				SingleLine().
-				Grow(1)
-			ui.Text(c, formatFileSize(it.SizeBytes)).
-				FontSize(sidebarFont(TypeCaption)).
-				TextColor(ThemeSecondaryText(c))
-			ui.Text(c, locale.T("sideWorktreeAgeDays", "days", it.AgeDays)).
-				FontSize(sidebarFont(TypeCaption)).
-				TextColor(ThemeSecondaryText(c))
+			ui.Text(filepath.Base(it.Path)).
+				Style(ui.Style{FontSize: sidebarFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1})
+			ui.Text(it.Branch).
+				Style(ui.Style{FontSize: sidebarFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Grow: 1})
+			ui.Text(formatFileSize(it.SizeBytes)).
+				Style(ui.Style{FontSize: sidebarFont(TypeCaption), TextColor: ThemeSecondaryText()})
+			ui.Text(locale.T("sideWorktreeAgeDays", "days", it.AgeDays)).
+				Style(ui.Style{FontSize: sidebarFont(TypeCaption), TextColor: ThemeSecondaryText()})
 			if it.Merged {
-				renderWorktreeTag(c, key+"-merged", locale.T("sideWorktreeMerged"), ThemeAccent(c))
+				renderWorktreeTag(key+"-merged", locale.T("sideWorktreeMerged"), ThemeAccent())
 			}
 			if it.Active {
-				renderWorktreeTag(c, key+"-active", locale.T("sideWorktreeActive"), ThemeDanger(c))
+				renderWorktreeTag(key+"-active", locale.T("sideWorktreeActive"), ThemeDanger())
 			}
 		})
 }
 
-func renderWorktreeTag(c *ui.Context, key, text string, color ui.Color) {
-	ui.Row(c.Key(key)).
-		Padding(Hairline, Space2).
-		Radius(RadiusXS).
-		Background(color.Alpha(0.15)).
+func renderWorktreeTag(key, text string, color style.Color) {
+	ui.Row().Key(key).
+		Style(ui.Style{Padding: style.Pad(Hairline, Space2), Radius: RadiusXS, Background: color.Alpha(0.15)}).
 		Children(func() {
-			ui.Text(c, text).
-				FontSize(sidebarFont(TypeCaption)).
-				TextColor(color)
+			ui.Text(text).
+				Style(ui.Style{FontSize: sidebarFont(TypeCaption), TextColor: color})
 		})
 }
 
-func renderWorktreeMoveModal(c *ui.Context, s *chatState) {
+func renderWorktreeMoveModal(s *chatState) {
+	c := ui.Current()
 	ws := getWorktreeUIState(s)
 	ws.mu.Lock()
 	open := ws.moveOpen
@@ -3553,36 +3515,26 @@ func renderWorktreeMoveModal(c *ui.Context, s *chatState) {
 	const worktreeMoveModalHeight = 240
 	winW, winH := c.Size()
 	width, height := modalResizeSize(modalDragWorktreeMove, 380, worktreeMoveModalHeight, 360, 160, winW, winH)
-	modalDragModal(c, modalDragWorktreeMove, &open, func() {
-		ui.Column(c.Key("modal-worktree-move-card")).
+	modalDragModal(modalDragWorktreeMove, &open, func() {
+		ui.Column().Key("modal-worktree-move-card").
 			Label("modal-worktree-move-card").
-			Width(width).
-			Height(height).
-			Background(ThemeSurface(c)).
-			BorderColor(ThemeBorder(c)).
-			BorderWidth(1).
-			Radius(RadiusLG).
-			Padding(Space5).
-			Gap(Space4).
+			Style(ui.Style{Width: style.Px(width), Height: style.Px(
+				height), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: 1, Radius: RadiusLG, Padding: style.Pad(
+
+				Space5), Gap: Space4}).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
-				modalDragHandle(c, modalDragWorktreeMove, ui.Row(c.Key("modal-worktree-move-title-row")).FillWidth().Children(func() {
-					ui.Text(c, locale.T("sideWorktreeMoveTitle")).
-						FontSize(sidebarFont(TypeTitle)).
-						FontWeight(600).
-						TextColor(ThemePrimaryText(c))
+				modalDragHandle(modalDragWorktreeMove, ui.Row().Key("modal-worktree-move-title-row").Style(ui.Style{Width: style.Fill}).Children(func() {
+					ui.Text(locale.T("sideWorktreeMoveTitle")).
+						Style(ui.Style{FontSize: sidebarFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
 				}))
 
-				in := ui.TextInput(c.Key("modal-worktree-move-input"), &ws.moveBranch).
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep ws.moveBranch in a *ui.Signal and pass it
+				in := ui.TextInput(&ws.moveBranch).Key("modal-worktree-move-input").
 					Placeholder(locale.T("sideWorktreeMovePlaceholder")).
-					FontSize(sidebarFont(TypeBody)).
-					TextColor(ThemePrimaryText(c)).
-					Background(ThemeHover(c).Alpha(0.25)).
-					BorderColor(ThemeBorder(c)).
-					BorderWidth(1).
-					Radius(RadiusSM).
-					Padding(Space2, Space4).
-					FillWidth().
+					Style(ui.Style{FontSize: sidebarFont(TypeBody), TextColor: ThemePrimaryText(), Background: ThemeHover().Alpha(0.25), BorderColor: ThemeBorder(), BorderWidth: 1, Radius: RadiusSM, Padding: style.Pad(
+
+						Space2, Space4), Width: style.Fill}).
 					AutoFocus()
 				in.OnTextKey(func(k ui.TextKey) bool {
 					if k.Key == ui.KeyEnter {
@@ -3596,29 +3548,28 @@ func renderWorktreeMoveModal(c *ui.Context, s *chatState) {
 					return false
 				})
 
-				ui.Row(c.Key("modal-worktree-move-transfer")).
-					Gap(Space2).
-					AlignItems(ui.Center).
+				ui.Row().Key("modal-worktree-move-transfer").
+					Style(ui.Style{Gap: Space2, Align: style.Center}).
 					Children(func() {
-						ui.Toggle(c.Key("modal-worktree-move-transfer-check"), &ws.moveTransfer, locale.T("sideWorktreeMoveTransfer"))
-						ui.Text(c, locale.T("sideWorktreeMoveTransfer")).
-							FontSize(sidebarFont(TypeBody)).
-							TextColor(ThemePrimaryText(c))
+						// TODO(mygo 1.0): ui.Toggle takes a signal in 1.0, not a pointer: keep ws.moveTransfer in a *ui.Signal and pass it
+						ui.Toggle(&ws.moveTransfer, locale.T("sideWorktreeMoveTransfer")).Key("modal-worktree-move-transfer-check")
+						ui.Text(locale.T("sideWorktreeMoveTransfer")).
+							Style(ui.Style{FontSize: sidebarFont(TypeBody), TextColor: ThemePrimaryText()})
 					})
 
-				ui.Row(c.Key("modal-worktree-move-actions")).
-					FillWidth().
-					Justify(ui.End).
-					Gap(Space3).
+				ui.Row().Key("modal-worktree-move-actions").
+					Style(ui.Style{Width: style.Fill, Justify: style.End, Gap: Space3}).
 					Children(func() {
-						Button(c.Key("modal-worktree-move-cancel-btn"), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Text:    locale.T("commonCancel"),
 							Variant: ButtonSecondary,
 							OnClick: func() {
 								s.closeWorktreeMove()
 							},
 						})
-						Button(c.Key("modal-worktree-move-confirm-btn"), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Text:    locale.T("sideWorktreeMoveConfirm"),
 							Variant: ButtonPrimary,
 							Loading: moving,
@@ -3627,7 +3578,7 @@ func renderWorktreeMoveModal(c *ui.Context, s *chatState) {
 							},
 						})
 					})
-				modalResizeGripsMin(c, modalDragWorktreeMove, width, height, 360, 160)
+				modalResizeGripsMin(modalDragWorktreeMove, width, height, 360, 160)
 			})
 	})
 	if !open {
@@ -3711,7 +3662,7 @@ func (s *chatState) submitMoveToProject(projectID string) {
 	}()
 }
 
-func renderMoveToProjectPopover(c *ui.Context, s *chatState, threadID string, anchor ui.Element) {
+func renderMoveToProjectPopover(s *chatState, threadID string, anchor ui.Element) {
 	ws := getWorktreeUIState(s)
 	ws.mu.Lock()
 	open := ws.moveToProjectOpen && ws.moveToProjectThreadID == threadID
@@ -3732,14 +3683,14 @@ func renderMoveToProjectPopover(c *ui.Context, s *chatState, threadID string, an
 		items = append(items, searchListItem{ID: p.ID, Title: p.Name})
 	}
 
-	appPopover(c.Key("move-to-project-popover-"+threadID), anchor, &open, s.closeMoveToProjectModal, func() {
-		popoverCard(c, ui.Column(c.Key("move-to-project-content"))).
+	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+	appPopover(anchor, &open, s.closeMoveToProjectModal, func() {
+		popoverCard(ui.Column().Key("move-to-project-content")).
 			Label(locale.T("sideThreadMoveToProject")).
-			Width(320).
-			Padding(Space2).
-			Gap(Space1).
+			Style(ui.Style{Width: 320, Padding: style.Pad(
+				Space2), Gap: Space1}).
 			Children(func() {
-				searchList(c, searchListProps{
+				searchList(searchListProps{
 					Key:         "move-to-project",
 					Label:       locale.T("sideThreadSearchProject"),
 					Placeholder: locale.T("sideThreadMoveToProjectPlaceholder"),

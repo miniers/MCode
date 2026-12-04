@@ -12,7 +12,7 @@ import (
 func TestAppearanceLanguageRowEnglish(t *testing.T) {
 	useTestLocale(t, "en")
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageAppearance(c, st) }, 1000, 3000)
+	tt := ui.NewTester(func() { renderPageAppearance(st) }, 1000, 3000)
 	for _, want := range []string{"Language", "System", "English", "简体中文"} {
 		if !tt.HasText(want) {
 			t.Fatalf("英文界面缺少 %q: %v", want, tt.Texts())
@@ -30,7 +30,7 @@ func TestAppearanceLanguageCommit(t *testing.T) {
 	resetAppLanguageForTest(t)
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, nil, newChatState(NewFakeClient()))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageAppearance(c, st) }, 1000, 3000)
+	tt := ui.NewTester(func() { renderPageAppearance(st) }, 1000, 3000)
 
 	if err := tt.Click("English"); err != nil {
 		t.Fatalf("点击 English 失败: %v", err)

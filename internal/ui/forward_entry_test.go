@@ -22,8 +22,8 @@ func TestChatHeaderForwardButtonVisibilityAndAction(t *testing.T) {
 	s.threads = []Thread{{ID: "t1", ProjectID: "p1", Title: "长对话"}}
 	s.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderChatHeader(c, s, "t1", ThreadUsage{}, 0)
+	tt := ui.NewTester(func() {
+		renderChatHeader(s, "t1", ThreadUsage{}, 0)
 	}, 1000, 120)
 
 	fwdLabel := "转发到新会话 " + shortcutKeysDisplay("forward-thread", "⇧⌘D")
@@ -88,8 +88,8 @@ func TestChatHeaderForwardButtonVisibilityAndAction(t *testing.T) {
 	sSteward.messages = []Message{{ID: "m1", Role: "user", Text: "hello"}}
 	sSteward.mu.Unlock()
 
-	ttSteward := ui.NewTester(func(c *ui.Context) {
-		renderChatHeader(c, sSteward, "steward-1", ThreadUsage{}, 0)
+	ttSteward := ui.NewTester(func() {
+		renderChatHeader(sSteward, "steward-1", ThreadUsage{}, 0)
 	}, 1000, 120)
 	if err := ttSteward.RightClick("会话标题拖动区"); err != nil {
 		t.Fatalf("右键总管标题失败: %v", err)
@@ -113,8 +113,8 @@ func TestRenderUsagePanel_ForwardAction(t *testing.T) {
 	s.composerView.usageOpen = true
 	s.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderUsagePanel(c, s, th)
+	tt := ui.NewTester(func() {
+		renderUsagePanel(s, th)
 	}, 420, 420)
 
 	if tt.HasText("转发到新会话") {
@@ -182,7 +182,7 @@ func TestSlashForwardLocalCommand(t *testing.T) {
 		t.Fatalf("执行 /forward 后应清空草稿，实际 %q", draftAfter)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {}, 100, 100)
+	tt := ui.NewTester(func() {}, 100, 100)
 	waitFor(t, tt, func() bool {
 		return forwardCallsContain(fake, "t1")
 	})

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -51,17 +52,15 @@ func getSidebarFooterState(s *chatState) *sidebarFooterState {
 }
 
 // renderUnreadDot 渲染 6x6 的强调色圆点；样式与侧边栏会话行的未读点一致，返回元素以便调用方继续定位。
-func renderUnreadDot(c *ui.Context, key string) ui.Element {
-	return ui.Box(c.Key(key)).
-		Size(6, 6).
-		Radius(RadiusXS).
-		Background(ThemeAccent(c))
+func renderUnreadDot(key string) ui.Element {
+	return ui.Box().Key(key).
+		Style(ui.Style{Width: 6, Height: 6, Radius: RadiusXS, Background: ThemeAccent()})
 }
 
 // renderSidebarBottomBar 渲染底部常驻工具栏：
 // 左侧「添加项目」主按钮（浮层：选择文件夹 / 从 GitHub 克隆），
 // 右侧紧凑图标按钮组（任务与看板、自动化、设置及更新胶囊）。
-func renderSidebarBottomBar(c *ui.Context, s *chatState) {
+func renderSidebarBottomBar(s *chatState) {
 	if s == nil {
 		return
 	}
@@ -73,18 +72,16 @@ func renderSidebarBottomBar(c *ui.Context, s *chatState) {
 
 	fs := getSidebarFooterState(s)
 
-	ui.Row(c.Key("sidebar-bottom-bar")).
-		FillWidth().
-		MinWidth(0).
-		Shrink(0).
-		Padding(Space2, ListInset).
-		BorderWidth(Hairline, 0, 0, 0).
-		BorderColor(ThemeHairline(c)).
-		Gap(Space2).
-		AlignItems(ui.Center).
+	ui.Row().Key("sidebar-bottom-bar").
+		Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
+			0), NoShrink: true, Padding: style.Pad(
+
+			Space2, ListInset), Borders: style.Pad(
+
+			Hairline, 0, 0, 0), BorderColor: ThemeHairline(), Gap: Space2, Align: style.Center}).
 		Children(func() {
 			// 点击展开「选择文件夹 / 从 GitHub 克隆」浮层。
-			addBtn := Button(c, ButtonOpts{
+			addBtn := Button(ButtonOpts{
 				Key:     "sidebar-add-project-btn",
 				Text:    locale.T("sideFooterAddProject"),
 				Icon:    IconPlus(),
@@ -97,24 +94,23 @@ func renderSidebarBottomBar(c *ui.Context, s *chatState) {
 					s.invalidate()
 				},
 			})
-			appPopover(c.Key("sidebar-add-project-popover"), addBtn, &fs.addProjectOpen, func() {
+			// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+			appPopover(addBtn, &fs.addProjectOpen, func() {
 				fs.addProjectOpen = false
 			}, func() {
-				renderAddProjectPopover(c, s)
+				renderAddProjectPopover(s)
 			})
 
-			ui.Spacer(c)
+			ui.Spacer()
 
-			ui.Row(c.Key("sidebar-footer-actions")).
-				Gap(Space0).
-				AlignItems(ui.Center).
-				Shrink(0).
+			ui.Row().Key("sidebar-footer-actions").
+				Style(ui.Style{Gap: Space0, Align: style.Center, NoShrink: true}).
 				Children(func() {
 					// 任务与看板入口：待处理或待审阅数大于 0 时在右上角显示纯数字角标
-					ui.Row(c.Key("sidebar-kanban-wrapper")).
-						AlignItems(ui.Center).
+					ui.Row().Key("sidebar-kanban-wrapper").
+						Style(ui.Style{Align: style.Center}).
 						Children(func() {
-							IconButton(c, IconButtonProps{
+							IconButton(IconButtonProps{
 								Key:     "sidebar-kanban-btn",
 								Icon:    IconColumns3(),
 								Size:    ControlSM,
@@ -125,25 +121,23 @@ func renderSidebarBottomBar(c *ui.Context, s *chatState) {
 									s.openTasksWindow("tasks")
 								},
 							})
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if count > 0 {
-								ui.Row(c.Key("sidebar-kanban-review-dot")).
-									Height(IconSM).
-									MinWidth(IconSM).
-									Padding(0, Space1).
-									Radius(RadiusPill).
-									Center().
-									Background(ThemeAccent(c)).
-									Attach(ui.AnchorTopRight, ui.AnchorCenter).
+								ui.Row().Key("sidebar-kanban-review-dot").
+									Style(ui.Style{Height: style.Px(IconSM), MinWidth: style.Px(
+										IconSM), Padding: style.Pad(
+
+										0, Space1), Radius: RadiusPill, Align: style.Center, Justify: style.Center, Background: ThemeAccent(), Attach: style.Attach(
+
+										style.AnchorTopRight, style.AnchorCenter)}).
 									Children(func() {
-										rollingNumber(c, fmt.Sprintf("sidebar-kanban-count-%p", s), count).
-											FontSize(sidebarFont(TypeMicro)).
-											FontWeight(600).
-											TextColor(ThemeOnAccent(c))
+										rollingNumber(fmt.Sprintf("sidebar-kanban-count-%p", s), count).
+											Style(ui.Style{FontSize: sidebarFont(TypeMicro), FontWeight: 600, TextColor: ThemeOnAccent()})
 									})
 							}
 						})
 
-					IconButton(c, IconButtonProps{
+					IconButton(IconButtonProps{
 						Key:     "sidebar-automations-btn",
 						Icon:    IconCalendarClock(),
 						Size:    ControlSM,
@@ -158,7 +152,7 @@ func renderSidebarBottomBar(c *ui.Context, s *chatState) {
 					// 设置入口图标按钮
 					if st := getChatSettings(s); st != nil {
 						initWhatsNew(s, st, fs)
-						settingsBtn := IconButton(c, IconButtonProps{
+						settingsBtn := IconButton(IconButtonProps{
 							Key:     "sidebar-settings-btn",
 							Icon:    IconSettings(),
 							Size:    ControlSM,
@@ -169,12 +163,13 @@ func renderSidebarBottomBar(c *ui.Context, s *chatState) {
 								openSettingsWindow(s, "")
 							},
 						})
-						appPopoverAbove(c.Key("sidebar-whats-new-popover"), settingsBtn, &fs.whatsNewOpen, nil, func() {
-							renderUpdatePopover(c, s, st, locale.T("sideFooterUpdatedTo", "version", fs.whatsNewVersion), fs.whatsNewSection, nil)
+						// TODO(mygo 1.0): appPopoverAbove no longer takes a context: give the key to the element it makes with .Key
+						appPopoverAbove(settingsBtn, &fs.whatsNewOpen, nil, func() {
+							renderUpdatePopover(s, st, locale.T("sideFooterUpdatedTo", "version", fs.whatsNewVersion), fs.whatsNewSection, nil)
 						})
 						status, _ := latestUpdateStatus(s.client)
 						if status.Available {
-							renderUpdateCapsule(c, s, st, fs, status)
+							renderUpdateCapsule(s, st, fs, status)
 						} else {
 							fs.updateOpen = false
 						}
@@ -185,15 +180,14 @@ func renderSidebarBottomBar(c *ui.Context, s *chatState) {
 }
 
 // renderAddProjectPopover 渲染「添加项目」浮层：选择本地文件夹或从 GitHub 克隆。
-func renderAddProjectPopover(c *ui.Context, s *chatState) {
+func renderAddProjectPopover(s *chatState) {
 	fs := getSidebarFooterState(s)
-	popoverCard(c, ui.Column(c.Key("sidebar-add-project-menu"))).
-		Gap(Space0).
-		Padding(Space1).
-		MinWidth(190).
+	popoverCard(ui.Column().Key("sidebar-add-project-menu")).
+		Style(ui.Style{Gap: Space0, Padding: style.Pad(
+			Space1), MinWidth: 190}).
 		FocusGroup(ui.Vertical).
 		Children(func() {
-			menuRow(c, menuRowProps{
+			menuRow(menuRowProps{
 				Key:   "sidebar-add-project-folder",
 				Label: locale.T("sideFooterChooseFolder"),
 				Title: locale.T("sideFooterChooseFolder"),
@@ -204,7 +198,7 @@ func renderAddProjectPopover(c *ui.Context, s *chatState) {
 					s.invalidate()
 				},
 			})
-			menuRow(c, menuRowProps{
+			menuRow(menuRowProps{
 				Key:   "sidebar-add-project-clone",
 				Label: locale.T("sideFooterCloneGitHub"),
 				Title: locale.T("sideFooterCloneGitHub"),

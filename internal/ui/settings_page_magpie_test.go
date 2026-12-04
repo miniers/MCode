@@ -29,23 +29,24 @@ func magpiePageWithFake(t *testing.T, fake *FakeClient, connected bool) (*ui.Tes
 		fake.SetPiMagpieEndpoints([]PiMagpieEndpoint{{ID: "gw"}})
 	}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(&catalogRefreshWatchClient{Client: &routeTestClient{FakeClient: fake}}))
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		id, _ := settingsTreeSheetState(st)
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch id {
 		case "magpie-gateway":
-			ui.Column(c).Children(func() {
-				sheetMagpieGateway.Body(c, st)
-				ui.Row(c).Children(func() { sheetMagpieGateway.Footer(c, st) })
+			ui.Column().Children(func() {
+				sheetMagpieGateway.Body(st)
+				ui.Row().Children(func() { sheetMagpieGateway.Footer(st) })
 			})
 		case "magpie-personas":
-			ui.Column(c).Children(func() {
-				sheetMagpiePersonas.Body(c, st)
-				ui.Row(c).Children(func() { sheetMagpiePersonas.Footer(c, st) })
+			ui.Column().Children(func() {
+				sheetMagpiePersonas.Body(st)
+				ui.Row().Children(func() { sheetMagpiePersonas.Footer(st) })
 			})
 		case "provider":
-			renderProviderSheetBody(c, st)
+			renderProviderSheetBody(st)
 		default:
-			renderPageMagpie(c, st)
+			renderPageMagpie(st)
 		}
 	}, 1000, 4000)
 	waitMagpie(t, tt, func() bool { _, known := magpieConnected(st); return known })
@@ -285,7 +286,7 @@ func TestSettingsMagpie_AgentAndModelSectionsStayWithBrokenPi(t *testing.T) {
 	fake.customEndpoints = []CustomEndpoint{{ID: "gw", Name: "测试网关", Enabled: true, Magpie: true, HasAPIKey: true}}
 	fake.SetPiMagpieEndpoints([]PiMagpieEndpoint{{ID: "gw", Err: "网关不可用"}})
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(&catalogRefreshWatchClient{Client: &routeTestClient{FakeClient: fake}}))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageMagpie(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageMagpie(st) }, 1000, 4000)
 	waitMagpie(t, tt, func() bool {
 		connected, _ := magpieConnected(st)
 		_, _, loaded, _, _ := magpieEndpointsFor(st, "pi")

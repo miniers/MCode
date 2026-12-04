@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -113,9 +114,9 @@ func TestPlanMarkdownExecutionDetailsFold(t *testing.T) {
 	t.Run("带展开收起动效", func(t *testing.T) {
 		setAppReduceMotion(t, false)
 		s := newChatState(nil)
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).FillWidth().Gap(Space3).Children(func() {
-				renderPlanMarkdown(c, s, "plan-fold-test", plan, 0)
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+				renderPlanMarkdown(s, "plan-fold-test", plan, 0)
 			})
 		}, 800, 600)
 		tt.Frame()
@@ -152,9 +153,9 @@ func TestPlanMarkdownExecutionDetailsFold(t *testing.T) {
 	t.Run("减少动效直接展开", func(t *testing.T) {
 		setAppReduceMotion(t, true)
 		s := newChatState(nil)
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).FillWidth().Gap(Space3).Children(func() {
-				renderPlanMarkdown(c, s, "plan-fold-reduce", plan, 0)
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+				renderPlanMarkdown(s, "plan-fold-reduce", plan, 0)
 			})
 		}, 800, 600)
 		tt.Frame()

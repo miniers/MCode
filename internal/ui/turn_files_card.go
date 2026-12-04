@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 	"mcode/internal/locale"
@@ -335,7 +336,8 @@ func openTurnFileAt(s *chatState, threadID, workDir string, f turnEditedFile, fi
 }
 
 // turnFileContextMenu 是文件胶囊的右键菜单：打开、在访达中显示、复制路径。
-func turnFileContextMenu(c *ui.Context, s *chatState, threadID, workDir string, f turnEditedFile) func(*ui.Menu) {
+func turnFileContextMenu(s *chatState, threadID, workDir string, f turnEditedFile) func(*ui.Menu) {
+	c := ui.Current()
 	return func(m *ui.Menu) {
 		if m.Item(locale.T("tlMenuOpenInFilesPane")).Chosen() {
 			openTurnFile(s, threadID, workDir, f)
@@ -351,21 +353,21 @@ func turnFileContextMenu(c *ui.Context, s *chatState, threadID, workDir string, 
 }
 
 // turnFileStatusInk 返回状态字母胶囊的文字色：新增绿、删除红、修改用强调色。
-func turnFileStatusInk(c *ui.Context, status string) ui.Color {
+func turnFileStatusInk(status string) style.Color {
 	switch status {
 	case "A":
-		return ThemeSuccess(c)
+		return ThemeSuccess()
 	case "D":
-		return ThemeDanger(c)
+		return ThemeDanger()
 	default:
-		return ThemeAccent(c)
+		return ThemeAccent()
 	}
 }
 
 // turnFileStatColumnWidth 返回右侧增删数字列的宽度：按 4 个数字字符测量，
 // 各行共用同一宽度，右对齐后上下自然成列。
-func turnFileStatColumnWidth(c *ui.Context) float32 {
-	width, _ := cachedMeasureText(c, 0, ui.Span{Text: "0000", Size: scaledFont(11)})
+func turnFileStatColumnWidth() float32 {
+	width, _ := cachedMeasureText(0, ui.Span{Text: "0000", Size: scaledFont(11)})
 	if width < 24 {
 		return 24
 	}
@@ -375,15 +377,12 @@ func turnFileStatColumnWidth(c *ui.Context) float32 {
 // renderTurnFileRow 渲染改动卡里的一行文件：状态字母胶囊、文件图标、单行省略的文件名，
 // 右侧两列定宽的 +N / -N。statusShown 为真时每一行都给状态列留出同样宽度，
 // 状态未知的文件空着，保证图标与文件名上下对齐。
-func renderTurnFileRow(c *ui.Context, s *chatState, threadID, workDir, turnID string, f turnEditedFile, key string, statusShown bool) {
-	row := ui.Row(c.Key("turn-file-"+key)).
-		FillWidth().
-		Height(ControlSM).
-		Padding(0, Space2, 0, Space2).
-		Gap(Space2).
-		Radius(RadiusSM).
-		AlignItems(ui.Center).
-		Cursor(ui.CursorPointer).
+func renderTurnFileRow(s *chatState, threadID, workDir, turnID string, f turnEditedFile, key string, statusShown bool) {
+	row := ui.Row().Key("turn-file-" + key).
+		Style(ui.Style{Width: style.Fill, Height: style.Px(
+			ControlSM), Padding: style.Pad(
+
+			0, Space2, 0, Space2), Gap: Space2, Radius: RadiusSM, Align: style.Center, Cursor: style.CursorPointer}).
 		Tooltip(f.abs).
 		OnClick(func() {
 			if rel := turnFilePreviewPath(workDir, f); turnID != "" && rel != "" && !getChatHeaderState(s).isNotGitRepo(threadID) {
@@ -392,39 +391,37 @@ func renderTurnFileRow(c *ui.Context, s *chatState, threadID, workDir, turnID st
 				openTurnFile(s, threadID, workDir, f)
 			}
 		}).
-		ContextMenu(turnFileContextMenu(c, s, threadID, workDir, f))
+		ContextMenu(turnFileContextMenu(s, threadID, workDir, f))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if row.Hovered() {
-		row.Background(ThemeHover(c).Alpha(0.5))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		row.Background(ThemeHover().Alpha(0.5))
 	}
 	row.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if statusShown {
 			if f.status != "" {
-				ink := turnFileStatusInk(c, f.status)
-				ui.Row(c.Key("turn-file-status-" + key)).
-					Width(16).
-					Height(IconMD).
-					Radius(RadiusXS).
-					AlignItems(ui.Center).
-					Background(ink.Alpha(0.08).Over(ThemeSurface(c))).
+				ink := turnFileStatusInk(f.status)
+				ui.Row().Key("turn-file-status-" + key).
+					Style(ui.Style{Width: 16, Height: style.Px(
+						IconMD), Radius: RadiusXS, Align: style.Center, Background: ink.Alpha(0.08).Over(ThemeSurface())}).
 					Children(func() {
-						ui.Text(c, f.status).
-							FillWidth().
-							TextAlign(ui.Center).
-							FontSize(scaledFont(TypeCaption)).
-							TextColor(ink)
+						ui.Text(f.status).
+							Style(ui.Style{Width: style.Fill, TextAlign: style.Center, FontSize: scaledFont(TypeCaption), TextColor: ink})
 					})
 			} else {
 				// 未知状态也占同样的宽度，避免同一列里图标左右跳。
-				ui.Row(c.Key("turn-file-status-empty-" + key)).Width(16)
+				ui.Row().Key("turn-file-status-empty-" + key).Style(ui.Style{Width: 16})
 			}
 		}
-		ui.Icon(c, IconFile()).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
-		ui.Text(c, f.name).
-			FontSize(scaledFont(TypeCaption)).
-			TextColor(ThemePrimaryText(c)).
-			SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
-		ui.Spacer(c)
-		statWidth := turnFileStatColumnWidth(c)
+		ui.Icon(IconFile()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		ui.Text(f.name).
+			Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+				0)}).Shrink(1)
+		ui.Spacer()
+		statWidth := turnFileStatColumnWidth()
 		adds, dels := "", ""
 		if f.hasStat {
 			if f.adds > 0 {
@@ -435,44 +432,31 @@ func renderTurnFileRow(c *ui.Context, s *chatState, threadID, workDir, turnID st
 			}
 		}
 		// 每列都用定宽容器占位：文件没有可信统计时也保留列宽，上下行才不会错位。
-		ui.Row(c.Key("turn-file-adds-" + key)).
-			Width(statWidth).
-			Height(ControlSM).
-			AlignItems(ui.Center).
+		ui.Row().Key("turn-file-adds-" + key).
+			Style(ui.Style{Width: style.Px(statWidth), Height: style.Px(
+				ControlSM), Align: style.Center}).
 			Children(func() {
-				ui.Text(c, adds).
-					FillWidth().
-					TextAlign(ui.End).
-					FontSize(scaledFont(TypeCaption)).
-					TextColor(ThemeSuccess(c))
+				ui.Text(adds).
+					Style(ui.Style{Width: style.Fill, TextAlign: style.End, FontSize: scaledFont(TypeCaption), TextColor: ThemeSuccess()})
 			})
-		ui.Row(c.Key("turn-file-dels-" + key)).
-			Width(statWidth).
-			Height(ControlSM).
-			AlignItems(ui.Center).
+		ui.Row().Key("turn-file-dels-" + key).
+			Style(ui.Style{Width: style.Px(statWidth), Height: style.Px(
+				ControlSM), Align: style.Center}).
 			Children(func() {
-				ui.Text(c, dels).
-					FillWidth().
-					TextAlign(ui.End).
-					FontSize(scaledFont(TypeCaption)).
-					TextColor(ThemeDanger(c))
+				ui.Text(dels).
+					Style(ui.Style{Width: style.Fill, TextAlign: style.End, FontSize: scaledFont(TypeCaption), TextColor: ThemeDanger()})
 			})
 	})
 }
 
 // renderTurnFilesToggleCapsule 渲染卡片底部的「还有 N 个」/「收起」胶囊。
-func renderTurnFilesToggleCapsule(c *ui.Context, key, label string, onClick func()) {
-	ui.Row(c.Key(key)).
-		Padding(Space0, Space3, Space0, Space3).
-		Radius(RadiusLG).
-		Border(Hairline, ThemeBorder(c)).
-		AlignItems(ui.Center).
-		Cursor(ui.CursorPointer).
+func renderTurnFilesToggleCapsule(key, label string, onClick func()) {
+	ui.Row().Key(key).
+		Style(ui.Style{Padding: style.Pad(Space0, Space3, Space0, Space3), Radius: RadiusLG, BorderWidth: Hairline, BorderColor: ThemeBorder(), Align: style.Center, Cursor: style.CursorPointer}).
 		OnClick(onClick).
 		Children(func() {
-			ui.Text(c, label).
-				FontSize(scaledFont(TypeCaption)).
-				TextColor(ThemeSecondaryText(c))
+			ui.Text(label).
+				Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
 		})
 }
 
@@ -481,7 +465,7 @@ func renderTurnFilesToggleCapsule(c *ui.Context, key, label string, onClick func
 // （状态字母、图标、文件名、右侧定宽的 +N / -N），收起时最多 turnFilesDisplayLimit 行。
 // 本回合没有可展示的改动文件时什么都不画。
 // 增删行数只来自回合级 git diff：未就绪、失败、被截断时只显示文件数，绝不显示 0/0。
-func renderTurnFilesCard(c *ui.Context, s *chatState, m Message) {
+func renderTurnFilesCard(s *chatState, m Message) {
 	threadID := selectedThreadIDSnapshot(s)
 	files := turnFilesForTurn(s, threadID, m.TurnIndex)
 	if len(files) == 0 {
@@ -530,81 +514,74 @@ func renderTurnFilesCard(c *ui.Context, s *chatState, m Message) {
 		titleTooltip = locale.T("tlTurnDiffUnavailableTooltip")
 	}
 
-	ui.Column(c.Key("turn-files-card-"+m.ID)).
-		FillWidth().
-		MaxWidth(timelineContentMaxWidth(s)).
-		Padding(Space3, Space3).
-		Radius(RadiusMD).
-		Background(ThemeSurface(c)).
-		Border(Hairline, ThemeBorder(c)).
-		Gap(Space2).
+	ui.Column().Key("turn-files-card-" + m.ID).
+		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
+			timelineContentMaxWidth(s)), Padding: style.Pad(
+
+			Space3, Space3), Radius: RadiusMD, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Gap: Space2}).
 		Children(func() {
-			titleRow := ui.Row(c.Key("turn-files-card-title-" + m.ID)).
-				FillWidth().
-				AlignItems(ui.Center).
-				Gap(Space2)
+			titleRow := ui.Row().Key("turn-files-card-title-" + m.ID).
+				Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2})
 			if titleTooltip != "" {
 				titleRow = titleRow.Tooltip(titleTooltip)
 			}
 			titleRow.Children(func() {
-				ui.Text(c, title).
-					FontSize(scaledFont(TypeCaption)).
-					TextColor(ThemeSecondaryText(c))
+				ui.Text(title).
+					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
 				// 每个文件都拿到统计时才给总计，避免小计被误读为全量。
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if totalAdds > 0 || totalDels > 0 {
-					ui.Spacer(c)
+					ui.Spacer()
 					if totalAdds > 0 {
-						ui.Text(c, fmt.Sprintf("+%d", totalAdds)).
-							FontSize(scaledFont(TypeCaption)).
-							TextColor(ThemeSuccess(c))
+						ui.Textf("+%d", totalAdds).
+							Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSuccess()})
 					}
 					if totalDels > 0 {
-						ui.Text(c, fmt.Sprintf("-%d", totalDels)).
-							FontSize(scaledFont(TypeCaption)).
-							TextColor(ThemeDanger(c))
+						ui.Textf("-%d", totalDels).
+							Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeDanger()})
 					}
 				}
 			})
-			ui.Column(c.Key("turn-files-rows-" + m.ID)).
-				FillWidth().
-				Gap(Space0).
+			ui.Column().Key("turn-files-rows-" + m.ID).
+				Style(ui.Style{Width: style.Fill, Gap: Space0}).
 				Children(func() {
 					head := len(files)
 					if head > turnFilesDisplayLimit {
 						head = turnFilesDisplayLimit
 					}
 					for i := 0; i < head; i++ {
-						renderTurnFileRow(c, s, threadID, workDir, m.TurnID, files[i],
+						renderTurnFileRow(s, threadID, workDir, m.TurnID, files[i],
 							fmt.Sprintf("%s-%d", m.ID, i), statusShown)
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if len(files) > turnFilesDisplayLimit {
-						motionUnfoldBody(c, "turn-files-extra-"+m.ID, expanded, func() {
-							ui.Column(c.Key("turn-files-extra-rows-" + m.ID)).
-								FillWidth().
-								Gap(Space0).
+						motionUnfoldBody("turn-files-extra-"+m.ID, expanded, func() {
+							ui.Column().Key("turn-files-extra-rows-" + m.ID).
+								Style(ui.Style{Width: style.Fill, Gap: Space0}).
 								Children(func() {
 									for i := turnFilesDisplayLimit; i < len(files); i++ {
-										renderTurnFileRow(c, s, threadID, workDir, m.TurnID, files[i],
+										renderTurnFileRow(s, threadID, workDir, m.TurnID, files[i],
 											fmt.Sprintf("%s-%d", m.ID, i), statusShown)
 									}
 								})
 						})
 					}
 				})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if hidden > 0 {
-				ui.Row(c.Key("turn-files-toggle-"+m.ID)).
-					Padding(Space0, 0, 0, 0).
+				ui.Row().Key("turn-files-toggle-" + m.ID).
+					Style(ui.Style{Padding: style.Pad(Space0, 0, 0, 0)}).
 					Children(func() {
-						renderTurnFilesToggleCapsule(c, "turn-files-more-"+m.ID,
+						renderTurnFilesToggleCapsule("turn-files-more-"+m.ID,
 							locale.T("tlMoreCount", "count", hidden), func() {
 								s.toggleTurnFilesCard(m.ID)
 							})
 					})
 			} else if expanded && len(files) > turnFilesDisplayLimit {
-				ui.Row(c.Key("turn-files-toggle-"+m.ID)).
-					Padding(Space0, 0, 0, 0).
+				ui.Row().Key("turn-files-toggle-" + m.ID).
+					Style(ui.Style{Padding: style.Pad(Space0, 0, 0, 0)}).
 					Children(func() {
-						renderTurnFilesToggleCapsule(c, "turn-files-less-"+m.ID, locale.T("tlCollapse"), func() {
+						renderTurnFilesToggleCapsule("turn-files-less-"+m.ID, locale.T("tlCollapse"), func() {
 							s.toggleTurnFilesCard(m.ID)
 						})
 					})

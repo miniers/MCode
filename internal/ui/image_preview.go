@@ -2,7 +2,7 @@ package mcodeui
 
 import (
 	"errors"
-	"fmt"
+
 	"math"
 	"os"
 	"path/filepath"
@@ -12,6 +12,7 @@ import (
 	"mcode/internal/fsutil"
 	"mcode/internal/locale"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
@@ -168,13 +169,15 @@ var imagePreviewHooksInstalled sync.Map // *markdown.Options → struct{}
 
 // ensurePreviewImageEntry 返回 url 对应的缓存条目，首次调用时在独立 goroutine 中开始加载，
 // 加载完成后触发重绘（与 markdown 包 viewState.image 的写法一致）。
-func ensurePreviewImageEntry(c *ui.Context, url string) *previewImageEntry {
+func ensurePreviewImageEntry(url string) *previewImageEntry {
+	c := ui.Current()
 	if url == "" {
 		return nil
 	}
 	v, loaded := imagePreviewCache.LoadOrStore(url, &previewImageEntry{})
 	e := v.(*previewImageEntry)
 	if !loaded {
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		services := c.Services()
 		go func() {
 			src, gifData, err := decodePreviewLocalImage(url)
@@ -192,8 +195,8 @@ func ensurePreviewImageEntry(c *ui.Context, url string) *previewImageEntry {
 
 // cachedPreviewImage 返回已加载的图片，首次调用时在独立 goroutine 中开始加载，
 // 加载完成后触发重绘（与 markdown 包 viewState.image 的写法一致）。
-func cachedPreviewImage(c *ui.Context, url string) ui.ImageSource {
-	e := ensurePreviewImageEntry(c, url)
+func cachedPreviewImage(url string) ui.ImageSource {
+	e := ensurePreviewImageEntry(url)
 	if e == nil {
 		return nil
 	}
@@ -235,34 +238,34 @@ func imagePreviewBlockHook(s *chatState, prev func(c *ui.Context, d *parser.Docu
 }
 
 func imagePreviewBlockHookWithBaseDir(s *chatState, baseDir string, prev func(c *ui.Context, d *parser.Document, i int) bool) func(c *ui.Context, d *parser.Document, i int) bool {
-	return func(c *ui.Context, d *parser.Document, i int) bool {
-		if prev != nil && prev(c, d, i) {
+	return func(d *parser.Document, i int) bool {
+		if prev != nil && prev(d, i) {
 			return true
 		}
 		if s == nil {
 			return false
 		}
-		items, hasInlineHTML, ok := collectParagraphImages(d, i, baseDir, isDark(c))
+		items, hasInlineHTML, ok := collectParagraphImages(d, i, baseDir, isDark())
 		if !ok || len(items) == 0 {
 			return false
 		}
 		// 预加载并检查是否至少有一张本地图片可用；若全是 Markdown 图片且暂无可用本地图片，交给默认渲染。
-		if !hasLoadedImageItems(c, items) && !hasInlineHTML {
+		if !hasLoadedImageItems(items) && !hasInlineHTML {
 			return false
 		}
-		renderMarkdownImages(c, s, items)
+		renderMarkdownImages(s, items)
 		return true
 	}
 }
 
 // hasLoadedImageItems 报告图片列表是否至少有一张已加载好，同时触发异步加载。
-func hasLoadedImageItems(c *ui.Context, items []markdownImageItem) bool {
+func hasLoadedImageItems(items []markdownImageItem) bool {
 	loaded := false
 	for _, it := range items {
 		if it.pending {
 			continue
 		}
-		if cachedPreviewImage(c, it.url) != nil {
+		if cachedPreviewImage(it.url) != nil {
 			loaded = true
 		}
 	}
@@ -339,36 +342,37 @@ func collectParagraphImages(d *parser.Document, i int, baseDir string, dark bool
 }
 
 // renderImageParagraph 渲染只有图片的段落：提取段落内图片后复用 renderMarkdownImages 绘制。
-func renderImageParagraph(c *ui.Context, s *chatState, d *parser.Document, i int) {
-	items, _, ok := collectParagraphImages(d, i, "", isDark(c))
+func renderImageParagraph(s *chatState, d *parser.Document, i int) {
+	items, _, ok := collectParagraphImages(d, i, "", isDark())
 	if !ok {
 		return
 	}
-	renderMarkdownImages(c, s, items)
+	renderMarkdownImages(s, items)
 }
 
 // renderMarkdownImages 渲染一组图片：与 markdown 包 images 一致（Wrap 的 Row、
 // 最大宽度 100%、保持宽高比、未加载时显示替代文字），并给已加载的图片加上点击放大。
-func renderMarkdownImages(c *ui.Context, s *chatState, items []markdownImageItem) {
+func renderMarkdownImages(s *chatState, items []markdownImageItem) {
 	if len(items) == 0 {
 		return
 	}
-	ui.Row(c).Wrap().Gap(Space2).AlignSelf(ui.Stretch).Children(func() {
+	ui.Row().Style(ui.Style{Wrap: true, Gap: Space2, AlignSelf: style.Stretch}).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, item := range items {
-			src := cachedPreviewImage(c, item.url)
+			src := cachedPreviewImage(item.url)
 			if src == nil || item.pending {
 				label := item.alt
 				if label == "" {
 					label = locale.T("miscImageFallback")
 				}
-				ph := ui.Row(c).Padding(Space1, Space2).Radius(RadiusXS).Background(ThemeOverlay(c, 0.06))
+				ph := ui.Row().Style(ui.Style{Padding: style.Pad(Space1, Space2), Radius: RadiusXS, Background: ThemeOverlay(0.06)})
 				ph.Role(ui.RoleImage).Label(item.alt)
 				ph.Children(func() {
-					ui.Text(c, label).TextColor(ThemeSecondaryText(c)).FontSize(uiFont(TypeBody))
+					ui.Text(label).Style(ui.Style{TextColor: ThemeSecondaryText(), FontSize: uiFont(TypeBody)})
 				})
 				continue
 			}
-			img := ui.Image(c, src).Radius(RadiusXS).MaxWidthPercent(100).Label(item.alt)
+			img := ui.Image(src).Style(ui.Style{Radius: RadiusXS, MaxWidth: style.Percent(100)}).Label(item.alt)
 			var w, h float32
 			switch v := src.(type) {
 			case *ui.Bitmap:
@@ -378,6 +382,7 @@ func renderMarkdownImages(c *ui.Context, s *chatState, items []markdownImageItem
 				w, h = v.Size()
 			}
 			if w > 0 && h > 0 {
+				// TODO(mygo 1.0): .AspectRatio is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				img.AspectRatio(w / h)
 			}
 			if item.title != "" {
@@ -388,7 +393,8 @@ func renderMarkdownImages(c *ui.Context, s *chatState, items []markdownImageItem
 			}
 			// 点击看大图：记录图片来源、解析后地址与替代文字，再由重绘画出浮层。
 			previewSrc, previewAlt, previewURL := src, item.alt, item.url
-			img.Cursor(ui.CursorPointer).OnClick(func() {
+			// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			img.Cursor(style.CursorPointer).OnClick(func() {
 				setImagePreview(s, &imagePreviewState{src: previewSrc, alt: previewAlt, url: previewURL})
 			})
 		}
@@ -414,18 +420,18 @@ type imagePreviewState struct {
 }
 
 // previewImageSource 返回浮层应当显示的图片源：原图已加载好时用原图，否则用当前图片。
-func previewImageSource(c *ui.Context, s *chatState, pv *imagePreviewState) ui.ImageSource {
+func previewImageSource(s *chatState, pv *imagePreviewState) ui.ImageSource {
 	if pv == nil {
 		return nil
 	}
 	if pv.full != nil {
 		// 首次调用会启动原图加载，加载完成后重绘再换成原图。
-		if full := cachedMessageMedia(c, s, pv.full.threadID, pv.full.messageID, pv.full.mediaID, "full"); full != nil {
+		if full := cachedMessageMedia(s, pv.full.threadID, pv.full.messageID, pv.full.mediaID, "full"); full != nil {
 			return full
 		}
 	}
 	if pv.src == nil && pv.url != "" {
-		return cachedPreviewImage(c, pv.url)
+		return cachedPreviewImage(pv.url)
 	}
 	return pv.src
 }
@@ -443,7 +449,8 @@ func previewImageError(url string) error {
 
 // renderImagePreviewOverlay 渲染大图浮层：全窗口半透明遮罩、可缩放平移的图片、
 // 翻页按钮与底部动作条。点击遮罩或按 Esc 关闭，方向键左右翻页。
-func renderImagePreviewOverlay(c *ui.Context, s *chatState) {
+func renderImagePreviewOverlay(s *chatState) {
+	c := ui.Current()
 	if s == nil {
 		return
 	}
@@ -458,7 +465,7 @@ func renderImagePreviewOverlay(c *ui.Context, s *chatState) {
 	snap.zoom = previewClampZoom(snap.zoom)
 	s.mu.Unlock()
 
-	src, player := previewImageMedia(c, s, pv, &snap)
+	src, player := previewImageMedia(s, pv, &snap)
 
 	winW, winH := c.Size()
 	maxW, maxH := winW*0.9, winH*0.9
@@ -473,7 +480,7 @@ func renderImagePreviewOverlay(c *ui.Context, s *chatState) {
 		if i < 0 || i >= len(items) {
 			return
 		}
-		next := previewGalleryState(c, s, items[i])
+		next := previewGalleryState(s, items[i])
 		if next == nil {
 			return
 		}
@@ -481,7 +488,8 @@ func renderImagePreviewOverlay(c *ui.Context, s *chatState) {
 	}
 
 	open := true
-	ui.DialogBase(c, &open, func(backdrop, panel ui.Element) {
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
+	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
 		// 半透明遮罩铺满窗口；点击遮罩与 Esc 由 DialogBase 写回 open。
 		backdrop.
 			Absolute().
@@ -503,26 +511,22 @@ func renderImagePreviewOverlay(c *ui.Context, s *chatState) {
 				goTo(index + 1)
 			}
 		}
-		ui.Column(c.Key("image-preview-content")).
+		ui.Column().Key("image-preview-content").
 			Label("image-preview-content").
-			AlignItems(ui.Center).
-			Justify(ui.Center).
-			Gap(Space3).
+			Style(ui.Style{Align: style.Center, Justify: style.Center, Gap: Space3}).
 			Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if hasGallery {
-					ui.Text(c.Key("image-preview-counter"), fmt.Sprintf("%d / %d", index+1, len(items))).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(imagePreviewMutedTextColor)
+					ui.Textf("%d / %d", index+1, len(items)).Key("image-preview-counter").
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: imagePreviewMutedTextColor})
 				}
-				renderImagePreviewStage(c, s, &snap, src, player, dispW, dispH, index, len(items), goTo)
+				renderImagePreviewStage(s, &snap, src, player, dispW, dispH, index, len(items), goTo)
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if snap.alt != "" {
-					ui.Text(c.Key("image-preview-caption"), snap.alt).
-						MaxWidth(maxW).
-						MaxLines(2).
-						FontSize(uiFont(TypeBody)).
-						TextColor(imagePreviewTextColor)
+					ui.Text(snap.alt).Key("image-preview-caption").
+						Style(ui.Style{MaxWidth: style.Px(maxW), MaxLines: 2, FontSize: uiFont(TypeBody), TextColor: imagePreviewTextColor})
 				}
-				renderImagePreviewActions(c, s, &snap)
+				renderImagePreviewActions(s, &snap)
 			})
 	})
 	// DialogBase 已经把遮罩点击与 Esc 写回 open，这里据此关闭。
@@ -533,40 +537,41 @@ func renderImagePreviewOverlay(c *ui.Context, s *chatState) {
 
 // renderImagePreviewStage 渲染图片区：滚轮与捏合缩放、双击切换 1x/2x、放大后拖动平移；
 // 画廊有多张时在两侧叠加上一张与下一张按钮。
-func renderImagePreviewStage(c *ui.Context, s *chatState, pv *imagePreviewState, src ui.ImageSource, player *ui.VideoPlayer, dispW, dispH float32, index, total int, goTo func(int)) {
-	stage := ui.Box(c.Key("image-preview-stage")).
-		Width(dispW).
-		Height(dispH).
-		Clip().
-		Center()
+func renderImagePreviewStage(s *chatState, pv *imagePreviewState, src ui.ImageSource, player *ui.VideoPlayer, dispW, dispH float32, index, total int, goTo func(int)) {
+	stage := ui.Box().Key("image-preview-stage").
+		Style(ui.Style{Width: style.Px(dispW), Height: style.Px(
+			dispH), Overflow: style.Clip, Align: style.Center, Justify: style.Center})
 	stage.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if src == nil && player == nil {
 			if pv.url != "" && previewImageError(pv.url) != nil {
-				ui.Column(c.Key("image-preview-error")).AlignItems(ui.Center).Gap(Space3).Children(func() {
-					ui.Text(c.Key("image-preview-error-text"), locale.T("miscImageLoadFailed")).FontSize(uiFont(TypeBody)).TextColor(ThemeDanger(c))
+				ui.Column().Key("image-preview-error").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
+					ui.Text(locale.T("miscImageLoadFailed")).Key("image-preview-error-text").Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
 					closeText := locale.T("commonClose")
-					previewActionButton(c, "image-preview-close", closeText, closeText, func() { closeImagePreview(s) })
+					previewActionButton("image-preview-close", closeText, closeText, func() { closeImagePreview(s) })
 				})
 				return
 			}
 			// 原图或缩略图还没加载好，先给一行提示，加载完成后由重绘换成图片。
-			ui.Text(c.Key("image-preview-loading"), locale.T("miscImageLoading")).
-				FontSize(uiFont(TypeBody)).
-				TextColor(imagePreviewWeakTextColor)
+			ui.Text(locale.T("miscImageLoading")).Key("image-preview-loading").
+				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: imagePreviewWeakTextColor})
 			return
 		}
 		zoom := previewClampZoom(pv.zoom)
-		img := previewStageElement(c, src, player).
-			Width(dispW).
-			Height(dispH).
-			Label(pv.alt).
+		// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
+		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
+		// TODO(mygo 1.0): .TransformOrigin is not in 1.0: see docs/ui/migration.md
+		img := previewStageElement(src, player).
+			Style(ui.Style{Width: style.Px(dispW), Height: style.Px(
+				dispH), Cursor: style.CursorPointer}).Label(pv.alt).
 			TransformOrigin(0.5, 0.5).
 			Scale(zoom, zoom).
 			Translate(pv.offsetX, pv.offsetY).
-			Cursor(ui.CursorPointer).
+
 			// 空点击处理器让图片本身成为点击目标，点图片不会落到遮罩上关掉浮层。
 			OnClick(func() {}).
 			HandleInput(func(ev ui.InputEvent) bool {
+				// TODO(mygo 1.0): ui.InputEvent is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll and OnTouch
 				switch ev.Kind {
 				case ui.InputZoom:
 					if !(ev.Scale > 0) {
@@ -588,6 +593,7 @@ func renderImagePreviewStage(c *ui.Context, s *chatState, pv *imagePreviewState,
 				}
 				return false
 			})
+		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
 		if img.DoubleClicked() {
 			// 双击在 1x 与 2x 之间切换。
 			target := float32(2)
@@ -596,16 +602,17 @@ func renderImagePreviewStage(c *ui.Context, s *chatState, pv *imagePreviewState,
 			}
 			previewZoomStep(s, dispW, dispH, target/zoom)
 		}
+		// TODO(mygo 1.0): .Dragged is not in 1.0: see docs/ui/migration.md
 		if dx, dy, ok := img.Dragged(); ok && zoom > previewMinZoom {
 			panPreviewImage(s, dispW, dispH, dx, dy)
 		}
 		if index > 0 {
-			renderImagePreviewNavButton(c, "image-preview-prev", "‹", locale.T("miscPrevImage"), true, dispH, func() {
+			renderImagePreviewNavButton("image-preview-prev", "‹", locale.T("miscPrevImage"), true, dispH, func() {
 				goTo(index - 1)
 			})
 		}
 		if index >= 0 && index+1 < total {
-			renderImagePreviewNavButton(c, "image-preview-next", "›", locale.T("miscNextImage"), false, dispH, func() {
+			renderImagePreviewNavButton("image-preview-next", "›", locale.T("miscNextImage"), false, dispH, func() {
 				goTo(index + 1)
 			})
 		}
@@ -613,43 +620,47 @@ func renderImagePreviewStage(c *ui.Context, s *chatState, pv *imagePreviewState,
 }
 
 // renderImagePreviewNavButton 在图片两侧渲染半透明的上一张/下一张按钮。
-func renderImagePreviewNavButton(c *ui.Context, key, glyph, tip string, left bool, dispH float32, onClick func()) {
+func renderImagePreviewNavButton(key, glyph, tip string, left bool, dispH float32, onClick func()) {
 	top := dispH/2 - imagePreviewNavSize/2
 	if top < 0 {
 		top = 0
 	}
-	btn := ui.ButtonBase(c.Key(key)).
-		Absolute().
-		Top(top).
-		Width(imagePreviewNavSize).
-		Height(imagePreviewNavSize).
-		Radius(RadiusPill).
-		Center().
-		Background(imagePreviewNavBgColor).
-		Label(tip).
-		Tooltip(tip).
-		Cursor(ui.CursorPointer)
+	btn := ui.ButtonBase().Key(key).
+		Style(ui.Style{Position: style.Absolute, Top: style.Px(
+			top), Width: style.Px(
+
+			imagePreviewNavSize), Height: style.Px(
+
+			imagePreviewNavSize), Radius: RadiusPill, Align: style.Center, Justify: style.Center, Background: imagePreviewNavBgColor, Cursor: style.CursorPointer}).Label(tip).
+		Tooltip(tip)
+
 	if left {
+		// TODO(mygo 1.0): .Left is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		btn.Left(Space3)
 	} else {
+		// TODO(mygo 1.0): .Right is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		btn.Right(Space3)
 	}
 	{
-		scale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+		scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
+		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 		btn.Scale(scale, scale)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if btn.Hovered() {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		btn.Background(imagePreviewNavHoverBg)
 	}
 	btn.Children(func() {
-		ui.Text(c, glyph).FontSize(imagePreviewNavGlyphSize).TextColor(imagePreviewTextColor)
+		ui.Text(glyph).Style(ui.Style{FontSize: imagePreviewNavGlyphSize, TextColor: imagePreviewTextColor})
 	})
 	btn.OnClick(onClick)
 }
 
 // renderImagePreviewActions 渲染底部动作条：在访达中显示、另存为、发送到对话。
 // 输入框附件既没有本地路径也没有消息引用，拿不到原文件时整条不显示。
-func renderImagePreviewActions(c *ui.Context, s *chatState, pv *imagePreviewState) {
+func renderImagePreviewActions(s *chatState, pv *imagePreviewState) {
 	if pv == nil {
 		return
 	}
@@ -657,41 +668,41 @@ func renderImagePreviewActions(c *ui.Context, s *chatState, pv *imagePreviewStat
 	if localPath == "" && pv.full == nil {
 		return
 	}
-	ui.Row(c.Key("image-preview-actions")).Gap(Space3).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	ui.Row().Key("image-preview-actions").Style(ui.Style{Gap: Space3, Align: style.Center, Justify: style.Center}).Children(func() {
 		if localPath != "" {
-			previewActionButton(c, "image-preview-reveal", revealInFileManagerLabel(), revealInFileManagerLabel(), func() {
+			previewActionButton("image-preview-reveal", revealInFileManagerLabel(), revealInFileManagerLabel(), func() {
 				openItemInFinder(localPath)
 			})
 		}
-		previewActionButton(c, "image-preview-save", locale.T("miscSaveAs"), locale.T("miscSaveAsEllipsis"), func() {
+		previewActionButton("image-preview-save", locale.T("miscSaveAs"), locale.T("miscSaveAsEllipsis"), func() {
 			savePreviewImage(s, pv)
 		})
-		previewActionButton(c, "image-preview-send", locale.T("miscSendToChat"), "", func() {
+		previewActionButton("image-preview-send", locale.T("miscSendToChat"), "", func() {
 			sendPreviewToComposer(s, pv)
 		})
 	})
 }
 
 // previewActionButton 渲染动作条上的一枚小按钮。
-func previewActionButton(c *ui.Context, key, label, tip string, onClick func()) {
-	btn := ui.ButtonBase(c.Key(key)).
-		Height(RowHeightCompact).
-		Padding(0, Space3).
-		Radius(RadiusSM).
-		Center().
-		Background(imagePreviewBtnBgColor).
-		Label(label).
-		Tooltip(tip).
-		Cursor(ui.CursorPointer)
+func previewActionButton(key, label, tip string, onClick func()) {
+	btn := ui.ButtonBase().Key(key).
+		Style(ui.Style{Height: style.Px(RowHeightCompact), Padding: style.Pad(
+			0, Space3), Radius: RadiusSM, Align: style.Center, Justify: style.Center, Background: imagePreviewBtnBgColor, Cursor: style.CursorPointer}).Label(label).
+		Tooltip(tip)
+
 	{
-		scale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+		scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
+		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 		btn.Scale(scale, scale)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if btn.Hovered() {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		btn.Background(imagePreviewBtnHoverBg)
 	}
 	btn.Children(func() {
-		ui.Text(c, label).FontSize(uiFont(TypeFootnote)).TextColor(imagePreviewTextColor)
+		ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: imagePreviewTextColor})
 	})
 	btn.OnClick(onClick)
 }

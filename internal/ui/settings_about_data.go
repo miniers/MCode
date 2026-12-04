@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
 
@@ -236,12 +235,12 @@ func requestAppUpdateInstallFromPopover(s *chatState, st *SettingsState, install
 	s.invalidate()
 }
 
-func renderAppUpdateConfirmDialog(c *ui.Context, key string, state appUpdateConfirmState, onClear, onConfirm func()) {
+func renderAppUpdateConfirmDialog(key string, state appUpdateConfirmState, onClear, onConfirm func()) {
 	var body string
 	if state.open {
 		body = appUpdateConfirmBody(state.counts)
 	}
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:             key,
 		Open:            state.open,
 		Tone:            ConfirmDanger,
@@ -255,7 +254,7 @@ func renderAppUpdateConfirmDialog(c *ui.Context, key string, state appUpdateConf
 	})
 }
 
-func renderAboutUpdateConfirmDialog(c *ui.Context, st *SettingsState) {
+func renderAboutUpdateConfirmDialog(st *SettingsState) {
 	globalAboutState.mu.Lock()
 	confirm := globalAboutState.updateConfirm
 	globalAboutState.mu.Unlock()
@@ -267,7 +266,7 @@ func renderAboutUpdateConfirmDialog(c *ui.Context, st *SettingsState) {
 			st.invalidate()
 		}
 	}
-	renderAppUpdateConfirmDialog(c, "about-update-confirm", confirm, clear, func() {
+	renderAppUpdateConfirmDialog("about-update-confirm", confirm, clear, func() {
 		targetSt := confirm.st
 		if targetSt == nil {
 			targetSt = st
@@ -280,7 +279,7 @@ func renderAboutUpdateConfirmDialog(c *ui.Context, st *SettingsState) {
 	})
 }
 
-func renderSidebarUpdateConfirmModal(c *ui.Context, s *chatState) {
+func renderSidebarUpdateConfirmModal(s *chatState) {
 	if s == nil {
 		return
 	}
@@ -299,7 +298,7 @@ func renderSidebarUpdateConfirmModal(c *ui.Context, s *chatState) {
 		sidebarFooterMu.Unlock()
 		s.invalidate()
 	}
-	renderAppUpdateConfirmDialog(c, "sidebar-update-confirm", confirm, clear, func() {
+	renderAppUpdateConfirmDialog("sidebar-update-confirm", confirm, clear, func() {
 		targetSt := confirm.st
 		targetInstaller := confirm.installer
 		clear()

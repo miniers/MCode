@@ -30,8 +30,8 @@ func openStorageTestPage(t *testing.T, fake *FakeClient) (*SettingsState, *ui.Te
 		time.Sleep(5 * time.Millisecond)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsDetail(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsDetail(st)
 	}, 1000, 800)
 	tt.Frame()
 	return st, tt

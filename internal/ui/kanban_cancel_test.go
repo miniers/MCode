@@ -59,7 +59,7 @@ func TestStewardTaskBandCancel(t *testing.T) {
 	s.stewardTask = stewardTaskSnapshot{ID: "task-1", Status: "in_progress"}
 	s.mu.Unlock()
 
-	tt := ui.NewTesterWith(func(c *ui.Context) { renderStewardTaskBand(c, s, "t1") }, 800, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(func() { renderStewardTaskBand(s, "t1") }, 800, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	if _, ok := tt.Find("取消任务"); !ok {
 		t.Fatal("in_progress 状态总管任务状态带应显示取消任务按钮")
 	}

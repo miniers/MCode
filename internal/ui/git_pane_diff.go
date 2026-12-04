@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"mcode/internal/git"
@@ -51,6 +52,7 @@ type gitDiffDiscardConfirm struct {
 	count int
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type gitDiffViewState struct {
 	mu                                   sync.Mutex
 	key                                  gitDiffKey
@@ -270,13 +272,14 @@ func loadGitDiff(s *chatState, ps *gitPaneState, st *gitDiffViewState, client gi
 	}()
 }
 
-func renderGitPaneDiff(c *ui.Context, s *chatState, threadID string, ps *gitPaneState, path string, staged bool, onBack func()) {
+func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path string, staged bool, onBack func()) {
+	c := ui.Current()
 	if ps == nil || s == nil || path == "" {
 		return
 	}
 	client, ok := s.client.(gitDiffClient)
 	if !ok {
-		renderGitPaneEmpty(c, locale.T("gitOpsUnavailable"), IconGitBranch())
+		renderGitPaneEmpty(locale.T("gitOpsUnavailable"), IconGitBranch())
 		return
 	}
 	key, refreshSeq, refreshing, disposed := gitDiffIdentity(ps, threadID, path, staged)
@@ -304,6 +307,7 @@ func renderGitPaneDiff(c *ui.Context, s *chatState, threadID string, ps *gitPane
 		}
 		st.applied, st.appliedKey, st.menuOpen = result, key, false
 		if !sameKey {
+			// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 			st.conflictList = ui.ListState{}
 		}
 		if st.view == nil && result != nil && !key.conflict && !result.file.Binary && !result.large && !gitDiffTooLarge(result.file) {
@@ -311,13 +315,13 @@ func renderGitPaneDiff(c *ui.Context, s *chatState, threadID string, ps *gitPane
 			st.view.SetPatch(gitFilePatch(result.file))
 		}
 	}
-	container := ui.Column(c.Key("git-pane-diff")).Fill().MinWidth(0).MinHeight(0)
+	container := ui.Column().Key("git-pane-diff").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0), MinHeight: style.Px(0)})
 	width := container.Bounds().W
 	container.Children(func() {
 		if key.conflict {
-			renderGitConflict(c, s, ps, st, client, key, result, loading || pending, width, onBack)
+			renderGitConflict(s, ps, st, client, key, result, loading || pending, width, onBack)
 			if result == nil && showLoading {
-				LoadingIndicator(c, "git-conflict-loading", "", IconMD)
+				LoadingIndicator("git-conflict-loading", "", IconMD)
 			}
 			return
 		}
@@ -325,11 +329,11 @@ func renderGitPaneDiff(c *ui.Context, s *chatState, threadID string, ps *gitPane
 		if result != nil {
 			f = result.file
 		}
-		ui.Row(c.Key("git-diff-toolbar")).FillWidth().Height(diffHeaderHeight).Gap(Space2).AlignItems(ui.Center).Padding(0, Space3).Children(func() {
+		ui.Row().Key("git-diff-toolbar").Style(ui.Style{Width: style.Fill, Height: style.Px(diffHeaderHeight), Gap: Space2, Align: style.Center, Padding: style.Pad(0, Space3)}).Children(func() {
 			if onBack != nil {
-				IconButton(c, IconButtonProps{Key: "git-diff-back", Icon: IconArrowLeft(), Label: locale.T("gitBack"), Variant: ButtonGhost, Size: ControlSM, OnClick: onBack})
+				IconButton(IconButtonProps{Key: "git-diff-back", Icon: IconArrowLeft(), Label: locale.T("gitBack"), Variant: ButtonGhost, Size: ControlSM, OnClick: onBack})
 			}
-			gitDiffPath(c, path, width)
+			gitDiffPath(path, width)
 			adds, dels := f.Additions, f.Deletions
 			if !f.IsDeferred {
 				adds, dels = 0, 0
@@ -344,44 +348,44 @@ func renderGitPaneDiff(c *ui.Context, s *chatState, threadID string, ps *gitPane
 					}
 				}
 			}
-			ui.Text(c, fmt.Sprintf("+%d", adds)).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSuccess(c))
-			ui.Text(c, fmt.Sprintf("−%d", dels)).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
+			ui.Textf("+%d", adds).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSuccess()})
+			ui.Textf("−%d", dels).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 			modeIdx := 0
 			if st.split && width >= gitDiffSplitWidth {
 				modeIdx = 1
 			}
-			Segmented(c, "git-diff-unified", &modeIdx, []Segment{
+			Segmented("git-diff-unified", &modeIdx, []Segment{
 				{Label: locale.T("gitDiffUnified")},
 				{Label: locale.T("gitDiffSplit"), Disabled: width < gitDiffSplitWidth},
 			}, func(idx int) {
 				st.split = idx == 1
-			}).Shrink(0)
-			renderGitDiffMenu(c, s, ps, st, client, key, nil, loading || pending)
+			}).Style(ui.Style{NoShrink: true})
+			renderGitDiffMenu(s, ps, st, client, key, nil, loading || pending)
 			if result != nil && loading && showLoading {
-				LoadingIndicator(c, "git-diff-refresh", "", IconSM)
+				LoadingIndicator("git-diff-refresh", "", IconSM)
 			}
 		})
 		if result == nil {
 			if showLoading {
-				LoadingIndicator(c, "git-diff-loading", "", IconMD)
+				LoadingIndicator("git-diff-loading", "", IconMD)
 			}
 			return
 		}
 		if result.err != nil {
-			renderGitPaneEmpty(c, git.ClassifyError(result.err).Title, IconGitBranch())
+			renderGitPaneEmpty(git.ClassifyError(result.err).Title, IconGitBranch())
 			return
 		}
 		if f.Binary {
-			renderGitPaneEmpty(c, locale.T("gitBinaryFile"), IconFile())
+			renderGitPaneEmpty(locale.T("gitBinaryFile"), IconFile())
 			return
 		}
 		if result.large || gitDiffTooLarge(f) {
-			renderGitPaneEmpty(c, locale.T("gitFileTooLarge"), IconFile())
+			renderGitPaneEmpty(locale.T("gitFileTooLarge"), IconFile())
 			label := locale.T("gitStageFile")
 			if staged {
 				label = locale.T("gitUnstageFile")
 			}
-			Button(c, ButtonOpts{Text: label, Disabled: loading || pending, OnClick: func() {
+			Button(ButtonOpts{Text: label, Disabled: loading || pending, OnClick: func() {
 				runGitDiffWrite(s, ps, st, key, false, "", func(ctx context.Context) (*git.Snapshot, error) {
 					if staged {
 						return nil, client.GitUnstageFiles(ctx, threadID, []string{path})
@@ -392,7 +396,7 @@ func renderGitPaneDiff(c *ui.Context, s *chatState, threadID string, ps *gitPane
 			return
 		}
 		if len(f.Hunks) == 0 {
-			renderGitPaneEmpty(c, locale.T("gitNoChanges"), IconFile())
+			renderGitPaneEmpty(locale.T("gitNoChanges"), IconFile())
 			return
 		}
 		d := st.view
@@ -404,12 +408,13 @@ func renderGitPaneDiff(c *ui.Context, s *chatState, threadID string, ps *gitPane
 		d.Font.Size = uiFont(TypeCode)
 		d.HunkActions, d.LineSelection = true, true
 		d.OnLineSelection = func(editor.DiffLineRange) { s.invalidate() }
-		d.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions) {
+		d.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
 			if a.Index == st.currentHunk {
-				bar.Background(ThemeSelected(c))
+				bar.Background(ThemeSelected())
 			}
-			renderGitHunkActions(c, bar, s, ps, st, client, key, f, a.Hunk, loading || pending)
+			renderGitHunkActions(bar, s, ps, st, client, key, f, a.Hunk, loading || pending)
 		}
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		editor.DiffView(c.Key("git-diff-view"), d).Grow(1).FillWidth().MinHeight(0).Label(locale.T("gitFileDiff"))
 		hunks := d.Hunks()
 		if len(hunks) > 0 {
@@ -418,6 +423,7 @@ func renderGitPaneDiff(c *ui.Context, s *chatState, threadID string, ps *gitPane
 				st.currentHunk = moveGitHunk(st.currentHunk, delta, len(hunks))
 				d.GoToHunk(st.currentHunk)
 			}
+			// TODO(mygo 1.0): .OnShortcut is not in 1.0: see docs/ui/migration.md
 			container.OnShortcut(0, ui.KeyJ, func() { move(1) })
 			container.OnShortcut(0, ui.KeyK, func() { move(-1) })
 			container.OnShortcut(0, ui.KeyS, func() {
@@ -433,6 +439,9 @@ func renderGitPaneDiff(c *ui.Context, s *chatState, threadID string, ps *gitPane
 					applyGitSelections(s, ps, st, client, key, diffRangeSelections(f, selection), false, false)
 				}
 			})
+			// TODO(mygo 1.0):  (left as it is: the if has an init, an else, or leaves the function)
+			// TODO(mygo 1.0): c.Shortcut(mods, key) is gone: use ui.Shortcut(mods, key, func() { … })
+			// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 			if c.Shortcut(0, ui.KeyEscape) {
 				d.SetSelectedLines(editor.DiffLineRange{}, false)
 			} else {
@@ -440,10 +449,10 @@ func renderGitPaneDiff(c *ui.Context, s *chatState, threadID string, ps *gitPane
 				if c.Shortcut(0, ui.KeySpace) && !loading && !pending {
 					applyGitSelections(s, ps, st, client, key, sels, false, false)
 				}
-				renderGitSelectionBar(c, s, ps, st, client, key, f, selection, sels, selection.End-selection.Start+1, loading || pending)
+				renderGitSelectionBar(s, ps, st, client, key, f, selection, sels, selection.End-selection.Start+1, loading || pending)
 			}
 		}
-		renderGitDiffDiscardConfirm(c, s, ps, st, client, key, loading || pending)
+		renderGitDiffDiscardConfirm(s, ps, st, client, key, loading || pending)
 	})
 }
 
@@ -511,31 +520,31 @@ func addGitDiffSelectionToConversation(s *chatState, key gitDiffKey, file git.Fi
 	return true
 }
 
-func gitDiffPath(c *ui.Context, path string, width float32) {
+func gitDiffPath(path string, width float32) {
 	// 根据等宽字宽预留工具按钮空间，尾部路径始终可见。
 	r := []rune(path)
 	limit := max(8, int((width-300)/(uiFont(TypeCode)*0.65)))
 	if len(r) > limit {
 		path = "…" + string(r[len(r)-limit+1:])
 	}
-	ui.Text(c, path).Font("monospace").FontSize(uiFont(TypeCode)).SingleLine().Grow(1).MinWidth(0)
+	ui.Text(path).Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), MaxLines: 1, Grow: 1, MinWidth: style.Px(0)})
 }
 
-func renderGitHunkActions(c *ui.Context, bar ui.Element, s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, file git.FileDiff, h editor.DiffHunk, disabled bool) {
+func renderGitHunkActions(bar ui.Element, s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, file git.FileDiff, h editor.DiffHunk, disabled bool) {
 	sels := diffHunkSelections(file, h)
 	bar.Row().Gap(Space1).Children(func() {
 		label := locale.T("gitStageHunk")
 		if key.staged {
 			label = locale.T("gitUnstageHunk")
 		}
-		Button(c, ButtonOpts{Text: label, Size: ControlSM, Disabled: disabled, OnClick: func() { applyGitSelections(s, ps, st, client, key, sels, false, true) }})
+		Button(ButtonOpts{Text: label, Size: ControlSM, Disabled: disabled, OnClick: func() { applyGitSelections(s, ps, st, client, key, sels, false, true) }})
 		if !key.staged {
 			busy := gitPaneAgentBusy(s, key.threadID)
 			tip := locale.T("gitDiscardHunk")
 			if busy {
 				tip = locale.T("gitAgentBusy")
 			}
-			Button(c, ButtonOpts{Text: "↺", Label: locale.T("gitDiscardHunk"), Tooltip: tip, Size: ControlSM, Disabled: disabled || busy, OnClick: func() {
+			Button(ButtonOpts{Text: "↺", Label: locale.T("gitDiscardHunk"), Tooltip: tip, Size: ControlSM, Disabled: disabled || busy, OnClick: func() {
 				st.mu.Lock()
 				st.confirmDiscard = &gitDiffDiscardConfirm{
 					key:  key,
@@ -549,7 +558,7 @@ func renderGitHunkActions(c *ui.Context, bar ui.Element, s *chatState, ps *gitPa
 	})
 }
 
-func renderGitDiffDiscardConfirm(c *ui.Context, s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, disabled bool) {
+func renderGitDiffDiscardConfirm(s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, disabled bool) {
 	st.mu.Lock()
 	pending := st.confirmDiscard
 	if pending != nil && pending.key != key {
@@ -558,7 +567,7 @@ func renderGitDiffDiscardConfirm(c *ui.Context, s *chatState, ps *gitPaneState, 
 	}
 	st.mu.Unlock()
 	if pending == nil {
-		RenderConfirmDialog(c, ConfirmDialog{Key: "git-diff-discard-confirm", Open: false})
+		RenderConfirmDialog(ConfirmDialog{Key: "git-diff-discard-confirm", Open: false})
 		return
 	}
 	clear := func() {
@@ -580,7 +589,7 @@ func renderGitDiffDiscardConfirm(c *ui.Context, s *chatState, ps *gitPaneState, 
 	}
 	sels := append([]git.LineSel(nil), pending.sels...)
 	hunk := pending.hunk
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:             "git-diff-discard-confirm",
 		Open:            true,
 		Tone:            ConfirmDanger,
@@ -662,33 +671,34 @@ func runGitDiffWrite(s *chatState, ps *gitPaneState, st *gitDiffViewState, key g
 	}()
 }
 
-func renderGitSelectionBar(c *ui.Context, s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, file git.FileDiff, selection editor.DiffLineRange, sels []git.LineSel, selectedCount int, disabled bool) {
+func renderGitSelectionBar(s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, file git.FileDiff, selection editor.DiffLineRange, sels []git.LineSel, selectedCount int, disabled bool) {
 	n := 0
 	for _, sel := range sels {
 		n += sel.End - sel.Start + 1
 	}
-	ui.Row(c.Key("git-diff-selection")).Radius(RadiusPill).Background(ThemeSurface(c)).Border(Hairline, ThemeBorder(c)).Padding(Space2, Space3).Gap(Space2).AlignItems(ui.Center).Transition(motionPopover(c, motionRiseOffset)).Children(func() {
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Row().Key("git-diff-selection").Style(ui.Style{Radius: RadiusPill, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Padding: style.Pad(Space2, Space3), Gap: Space2, Align: style.Center}).Transition(motionPopover(motionRiseOffset)).Children(func() {
 		s.mu.Lock()
 		current := s.selectedThreadID == key.threadID
 		s.mu.Unlock()
-		Button(c, ButtonOpts{Text: locale.T("gitAddToChat"), Size: ControlSM, Disabled: !current, OnClick: func() {
+		Button(ButtonOpts{Text: locale.T("gitAddToChat"), Size: ControlSM, Disabled: !current, OnClick: func() {
 			if addGitDiffSelectionToConversation(s, key, file, selection) {
 				st.view.SetSelectedLines(editor.DiffLineRange{}, false)
 			}
 		}})
-		ui.Text(c, locale.T("gitSelectedLines", "count", selectedCount)).FontSize(uiFont(TypeFootnote))
+		ui.Text(locale.T("gitSelectedLines", "count", selectedCount)).Style(ui.Style{FontSize: uiFont(TypeFootnote)})
 		label := locale.T("gitStage")
 		if key.staged {
 			label = locale.T("gitUnstage")
 		}
-		Button(c, ButtonOpts{Text: label, Size: ControlSM, Disabled: disabled || n == 0, OnClick: func() { applyGitSelections(s, ps, st, client, key, sels, false, false) }})
+		Button(ButtonOpts{Text: label, Size: ControlSM, Disabled: disabled || n == 0, OnClick: func() { applyGitSelections(s, ps, st, client, key, sels, false, false) }})
 		if !key.staged {
 			busy := gitPaneAgentBusy(s, key.threadID)
 			tip := ""
 			if busy {
 				tip = locale.T("gitAgentBusy")
 			}
-			Button(c, ButtonOpts{Text: locale.T("gitDiscardAction"), Size: ControlSM, Disabled: disabled || busy || n == 0, Tooltip: tip, OnClick: func() {
+			Button(ButtonOpts{Text: locale.T("gitDiscardAction"), Size: ControlSM, Disabled: disabled || busy || n == 0, Tooltip: tip, OnClick: func() {
 				st.mu.Lock()
 				st.confirmDiscard = &gitDiffDiscardConfirm{
 					key:   key,
@@ -699,15 +709,15 @@ func renderGitSelectionBar(c *ui.Context, s *chatState, ps *gitPaneState, st *gi
 				s.invalidate()
 			}})
 		}
-		Button(c, ButtonOpts{Text: "esc", Size: ControlSM, Variant: ButtonGhost, OnClick: func() { st.view.SetSelectedLines(editor.DiffLineRange{}, false) }})
+		Button(ButtonOpts{Text: "esc", Size: ControlSM, Variant: ButtonGhost, OnClick: func() { st.view.SetSelectedLines(editor.DiffLineRange{}, false) }})
 	})
 }
 
-func renderGitDiffMenu(c *ui.Context, s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, conflict *gitConflictState, disabled bool) {
-	trigger := Button(c, ButtonOpts{Text: "⋯", Label: locale.T("gitDiffMenu"), Variant: ButtonGhost, Size: ControlSM, OnClick: func() { st.menuOpen = true }})
-	appPopover(c, trigger, &st.menuOpen, nil, func() {
-		popoverCard(c, ui.Column(c)).Padding(Space1).Children(func() {
-			Button(c, ButtonOpts{Text: locale.T("gitFileHistory"), Variant: ButtonGhost, OnClick: func() {
+func renderGitDiffMenu(s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, conflict *gitConflictState, disabled bool) {
+	trigger := Button(ButtonOpts{Text: "⋯", Label: locale.T("gitDiffMenu"), Variant: ButtonGhost, Size: ControlSM, OnClick: func() { st.menuOpen = true }})
+	appPopover(trigger, &st.menuOpen, nil, func() {
+		popoverCard(ui.Column()).Style(ui.Style{Padding: style.Pad(Space1)}).Children(func() {
+			Button(ButtonOpts{Text: locale.T("gitFileHistory"), Variant: ButtonGhost, OnClick: func() {
 				st.menuOpen = false
 				openGitFileHistory(ps, key.path)
 			}})
@@ -724,7 +734,7 @@ func renderGitDiffMenu(c *ui.Context, s *chatState, ps *gitPaneState, st *gitDif
 			if blocked {
 				tip = locale.T("gitBlameDisabledTip")
 			}
-			Button(c, ButtonOpts{Text: locale.T("gitBlame"), Variant: ButtonGhost, Disabled: blocked, Tooltip: tip, OnClick: func() {
+			Button(ButtonOpts{Text: locale.T("gitBlame"), Variant: ButtonGhost, Disabled: blocked, Tooltip: tip, OnClick: func() {
 				st.menuOpen = false
 				openGitBlame(ps, key.path)
 			}})
@@ -734,7 +744,7 @@ func renderGitDiffMenu(c *ui.Context, s *chatState, ps *gitPaneState, st *gitDif
 					firstLine, lastLine, _ = gitDiffSelectionLineRange(st.applied.file, selection)
 				}
 			}
-			Button(c, ButtonOpts{Text: locale.T("gitOpenInEditor"), Variant: ButtonGhost, OnClick: func() {
+			Button(ButtonOpts{Text: locale.T("gitOpenInEditor"), Variant: ButtonGhost, OnClick: func() {
 				st.menuOpen = false
 				s.openFileAtLocation(fileJumpRequest{
 					Path:     key.path,
@@ -745,7 +755,7 @@ func renderGitDiffMenu(c *ui.Context, s *chatState, ps *gitPaneState, st *gitDif
 					Target:   fileJumpExternal,
 				})
 			}})
-			Button(c, ButtonOpts{Text: locale.T("gitOpenInFiles"), Variant: ButtonGhost, OnClick: func() {
+			Button(ButtonOpts{Text: locale.T("gitOpenInFiles"), Variant: ButtonGhost, OnClick: func() {
 				st.menuOpen = false
 				s.openFileAtLocation(fileJumpRequest{
 					Path:     key.path,
@@ -757,7 +767,7 @@ func renderGitDiffMenu(c *ui.Context, s *chatState, ps *gitPaneState, st *gitDif
 				})
 			}})
 			if conflict != nil {
-				renderGitConflictMenu(c, s, ps, st, client, key, conflict, disabled)
+				renderGitConflictMenu(s, ps, st, client, key, conflict, disabled)
 			}
 		})
 	})

@@ -492,8 +492,8 @@ func TestMessageMoreButtonOpensContextMenu(t *testing.T) {
 
 	// 单独渲染⋯按钮：完整界面里侧边栏底部也有一个「更多」，定位会歧义
 	m := msgs[0]
-	bar := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() { renderMessageMoreButton(c, s, m) })
+	bar := ui.NewTester(func() {
+		ui.Row().Children(func() { renderMessageMoreButton(s, m) })
 	}, 400, 120)
 	if !bar.HasText("更多") {
 		t.Fatalf("⋯按钮没有可读标签: %q", bar.Texts())

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -177,50 +178,57 @@ func stewardFocusTasks(groups stewardGroups) []KanbanTask {
 	return tasks
 }
 
-func renderStewardFocusStrip(c *ui.Context, s *chatState, groups stewardGroups) {
+func renderStewardFocusStrip(s *chatState, groups stewardGroups) {
 	if s == nil {
 		return
 	}
 	s.mu.Lock()
 	selectedID := s.selectedThreadID
 	s.mu.Unlock()
-	if !stewardSelected(s, selectedID) || (stewardBoardWide(chatAreaWidth(c, s)) && stewardBoardCount(groups) > 0) {
+	if !stewardSelected(s, selectedID) || (stewardBoardWide(chatAreaWidth(s)) && stewardBoardCount(groups) > 0) {
 		return
 	}
 	tasks := stewardFocusTasks(groups)
 	if len(tasks) == 0 {
 		return
 	}
-	ui.Row(c.Key("steward-focus-strip")).FillWidth().MaxWidth(timelineContentMaxWidth(s)).AlignSelf(ui.Center).
-		Gap(Space2).Wrap().PassThrough().Transition(motionListItem(c)).Children(func() {
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Row().Key("steward-focus-strip").Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), AlignSelf: style.Center, Gap: Space2, Wrap: true}).PassThrough().Transition(motionListItem()).Children(func() {
 		for _, task := range tasks {
-			renderStewardTaskChip(c, s, "steward-focus-task-"+task.ID, task)
+			renderStewardTaskChip(s, "steward-focus-task-"+task.ID, task)
 		}
 	})
 }
 
-func renderStewardTaskDot(c *ui.Context, key string, task KanbanTask) {
-	ui.Box(c.Key(key)).Size(Space2, Space2).Radius(RadiusPill).Background(kanbanStatusColor(c, kanbanDisplayColumn(task))).Shrink(0).Transition(motionFeedback(c))
+func renderStewardTaskDot(key string, task KanbanTask) {
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Box().Key(key).Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: kanbanStatusColor(kanbanDisplayColumn(task)), NoShrink: true}).Transition(motionFeedback())
 }
 
-func renderStewardTaskCard(c *ui.Context, s *chatState, key string, task KanbanTask) {
-	card := ui.Column(c.Key(key)).FillWidth().MaxWidth(timelineContentMaxWidth(s)).AlignSelf(ui.Center).
-		Padding(Space3, Space3).Gap(Space1).Radius(RadiusSM).BorderWidth(1, 1, 1, 1).BorderColor(ThemeBorder(c)).
-		Focusable().KeepFocus().Label(task.Title).Cursor(ui.CursorPointer).Transition(motionListItem(c))
+func renderStewardTaskCard(s *chatState, key string, task KanbanTask) {
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
+	card := ui.Column().Key(key).Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), AlignSelf: style.Center, Padding: style.Pad(
+		Space3, Space3), Gap: Space1, Radius: RadiusSM, Borders: style.Pad(
+		1, 1, 1, 1), BorderColor: ThemeBorder(), Cursor: style.CursorPointer}).Focusable().KeepFocus().Label(task.Title).Transition(motionListItem())
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if card.Hovered() {
-		card.Background(ThemeHover(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		card.Background(ThemeHover())
 	}
-	focusRing(c, card)
-	if card.Clicked() {
+	focusRing(card)
+	card.OnClick(func() {
 		stewardTaskOpen(s, task)
-	}
+	})
 	card.Children(func() {
-		ui.Row(c.Key(key + "-title")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(Space2).Children(func() {
+		ui.Row().Key(key + "-title").Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Align: style.Center, Gap: Space2}).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if stewardTaskUnread(s, task) {
-				ui.Box(c.Key(key+"-unread")).Size(Space1, Space1).Radius(RadiusPill).Background(ThemeAccent(c)).Shrink(0)
+				ui.Box().Key(key + "-unread").Style(ui.Style{Width: style.Px(Space1), Height: style.Px(Space1), Radius: RadiusPill, Background: ThemeAccent(), NoShrink: true})
 			}
-			renderStewardTaskDot(c, key+"-dot", task)
-			titleText := ui.Text(c, task.Title).FontSize(uiFont(TypeBody)).TextColor(ThemePrimaryText(c)).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
+			renderStewardTaskDot(key+"-dot", task)
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			titleText := ui.Text(task.Title).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"}).Shrink(1)
 			if titleText.Truncated() {
 				titleText.Tooltip(task.Title)
 			}
@@ -228,10 +236,11 @@ func renderStewardTaskCard(c *ui.Context, s *chatState, key string, task KanbanT
 			if task.Status == "waiting" && task.WaitKind == "human" {
 				status = kanbanColumnLabel("needs_you")
 			}
-			ui.Text(c.Key(key+"-status-"+status), status).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)).Shrink(0).Transition(motionListItem(c))
+			ui.Text(status).Key(key + "-status-" + status).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), NoShrink: true}).Transition(motionListItem())
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if signal := stewardTaskSignal(task); signal != "" {
-			signalText := ui.Text(c, signal).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+			signalText := ui.Text(signal).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Width: style.Fill, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
 			if signalText.Truncated() {
 				signalText.Tooltip(signal)
 			}
@@ -239,40 +248,47 @@ func renderStewardTaskCard(c *ui.Context, s *chatState, key string, task KanbanT
 	})
 }
 
-func renderStewardTaskChip(c *ui.Context, s *chatState, key string, task KanbanTask) {
-	chip := ui.Row(c.Key(key)).MaxWidth(240).MinWidth(0).AlignItems(ui.Center).Gap(Space2).
-		Padding(Space1, Space3).Radius(RadiusPill).BorderWidth(1, 1, 1, 1).BorderColor(ThemeBorder(c)).
-		Focusable().KeepFocus().Label(task.Title).Cursor(ui.CursorPointer).Transition(motionListItem(c))
+func renderStewardTaskChip(s *chatState, key string, task KanbanTask) {
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
+	chip := ui.Row().Key(key).Style(ui.Style{MaxWidth: 240, MinWidth: style.Px(0), Align: style.Center, Gap: Space2, Padding: style.Pad(
+		Space1, Space3), Radius: RadiusPill, Borders: style.Pad(
+		1, 1, 1, 1), BorderColor: ThemeBorder(), Cursor: style.CursorPointer}).Focusable().KeepFocus().Label(task.Title).Transition(motionListItem())
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if chip.Hovered() {
-		chip.Background(ThemeHover(c).Over(ThemeSurface(c)))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		chip.Background(ThemeHover().Over(ThemeSurface()))
 	} else {
-		chip.Background(ThemeSurface(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		chip.Background(ThemeSurface())
 	}
-	focusRing(c, chip)
-	if chip.Clicked() {
+	focusRing(chip)
+	chip.OnClick(func() {
 		if strings.HasPrefix(key, "steward-result-open-") {
 			markStewardTaskSeen(s, task)
 			openStewardTaskDetail(s, task)
 		} else {
 			stewardTaskOpen(s, task)
 		}
-	}
+	})
 	chip.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if stewardTaskUnread(s, task) {
-			ui.Box(c.Key(key+"-unread")).Size(Space1, Space1).Radius(RadiusPill).Background(ThemeAccent(c)).Shrink(0)
+			ui.Box().Key(key + "-unread").Style(ui.Style{Width: style.Px(Space1), Height: style.Px(Space1), Radius: RadiusPill, Background: ThemeAccent(), NoShrink: true})
 		}
-		renderStewardTaskDot(c, key+"-dot", task)
-		titleText := ui.Text(c, task.Title).FontSize(uiFont(TypeFootnote)).TextColor(ThemePrimaryText(c)).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
+		renderStewardTaskDot(key+"-dot", task)
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		titleText := ui.Text(task.Title).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"}).Shrink(1)
 		if titleText.Truncated() {
 			titleText.Tooltip(task.Title)
 		}
 	})
 }
 
-func renderStewardTaskChips(c *ui.Context, s *chatState, key string, tasks []KanbanTask) {
-	ui.Row(c.Key(key)).FillWidth().MaxWidth(timelineContentMaxWidth(s)).AlignSelf(ui.Center).Wrap().Gap(Space2).Children(func() {
+func renderStewardTaskChips(s *chatState, key string, tasks []KanbanTask) {
+	ui.Row().Key(key).Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), AlignSelf: style.Center, Wrap: true, Gap: Space2}).Children(func() {
 		for _, task := range tasks {
-			renderStewardTaskChip(c, s, key+"-"+task.ID, task)
+			renderStewardTaskChip(s, key+"-"+task.ID, task)
 		}
 	})
 }

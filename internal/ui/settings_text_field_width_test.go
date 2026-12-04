@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 )
@@ -40,11 +41,11 @@ func TestSettingsStackedTextFieldFillsRow(t *testing.T) {
 		).withWidth(150),
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Children(func() {
-			renderSettingsTreeSetting(c, st, webhookRow)
-			renderSettingsTreeSetting(c, st, lockedRow)
-			renderSettingsTreeSetting(c, st, narrowRow)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: s.Fill}).Children(func() {
+			renderSettingsTreeSetting(st, webhookRow)
+			renderSettingsTreeSetting(st, lockedRow)
+			renderSettingsTreeSetting(st, narrowRow)
 		})
 	}, windowW, 400)
 	tt.Frame()
@@ -110,10 +111,10 @@ func TestSettingsClonePatternsFillsRow(t *testing.T) {
 	disabledRow.TitleKey = ""
 	disabledRow.Enabled = func(*SettingsState) bool { return false }
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Children(func() {
-			renderSettingsTreeSetting(c, st, cloneRow)
-			renderSettingsTreeSetting(c, st, disabledRow)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: s.Fill}).Children(func() {
+			renderSettingsTreeSetting(st, cloneRow)
+			renderSettingsTreeSetting(st, disabledRow)
 		})
 	}, windowW, 400)
 	tt.Frame()

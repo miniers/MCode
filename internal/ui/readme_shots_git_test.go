@@ -342,8 +342,9 @@ func TestReadmeShotsGit(t *testing.T) {
 	state.toggleTodoCard("pag-todo1", true)
 
 	opened := false
-	wrappedView := func(c *ui.Context) {
-		view(c)
+	wrappedView := func() {
+		c := ui.Current()
+		view()
 		if !opened {
 			state.mu.Lock()
 			tid := state.selectedThreadID
@@ -356,6 +357,7 @@ func TestReadmeShotsGit(t *testing.T) {
 				dp.selectedPath = "internal/order/repository.go"
 				setReviewCardOpenLocked(dp, "internal/order/repository.go", true)
 				diffPanelMu.Unlock()
+				// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
 				c.Invalidate()
 			}
 		}

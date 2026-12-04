@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,10 +16,10 @@ func TestRenderStewardReplyPlainLine(t *testing.T) {
 	s.selectedThreadID = "thread"
 	s.threads = []Thread{{ID: "thread", Provider: "claude", UpdatedAt: time.Date(2024, 1, 2, 3, 4, 5, 0, time.Local)}}
 	s.messages = []Message{msg}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("steward-reply-test-col")).Width(timelineContentMaxWidth(s)).Children(func() {
+	tt := ui.NewTester(func() {
+		ui.Column().Key("steward-reply-test-col").Style(ui.Style{Width: style.Px(timelineContentMaxWidth(s))}).Children(func() {
 			// 容器的 key 只是身份，不是 Tester.Find 的查找标签；给整行补一个测试用 label。
-			row := renderMessageItem(c, s, msg, "", "", true, false, TokenUsage{}, 0, false)
+			row := renderMessageItem(s, msg, "", "", true, false, TokenUsage{}, 0, false)
 			row.Label("steward-reply-" + msg.ID)
 		})
 	}, 800, 200)
@@ -42,9 +43,9 @@ func TestStewardReplyWrapsInNarrowWindow(t *testing.T) {
 	const text = "这是一段较长的回复，用于确认窄窗口中正文能够正常换行，并且最后的内容仍然完整显示。https://example.com/result"
 	s := newChatState(NewFakeClient())
 	msg := Message{ID: "long", Role: "assistant", Kind: stewardReplyKind, Text: text}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("narrow")).Width(180).Children(func() {
-			renderStewardReply(c, s, msg).Label("long-reply")
+	tt := ui.NewTester(func() {
+		ui.Column().Key("narrow").Style(ui.Style{Width: 180}).Children(func() {
+			renderStewardReply(s, msg).Label("long-reply")
 		})
 	}, 180, 400)
 	if !tt.HasText(text) {

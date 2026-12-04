@@ -77,8 +77,8 @@ func TestModelPickerPersonaButton(t *testing.T) {
 		var picked []string
 		curPersona := ""
 		state := &ModelPickerState{MenuOpen: true}
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderModelPicker(c, ModelPickerProps{
+		tt := ui.NewTester(func() {
+			renderModelPicker(ModelPickerProps{
 				Mode:         ModelPickerSwarm,
 				KeyPrefix:    "test-persona-",
 				ScopeKey:     "test-persona",
@@ -137,8 +137,8 @@ func TestModelPickerPersonaButton(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				state := &ModelPickerState{MenuOpen: true}
-				tt := ui.NewTester(func(c *ui.Context) {
-					renderModelPicker(c, ModelPickerProps{
+				tt := ui.NewTester(func() {
+					renderModelPicker(ModelPickerProps{
 						Mode:          ModelPickerSwarm,
 						KeyPrefix:     "test-hide-persona-",
 						ScopeKey:      "test-hide-persona",

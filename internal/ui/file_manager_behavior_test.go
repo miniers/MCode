@@ -69,8 +69,8 @@ func TestFileManagerPreviewInflightAndError(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			client := newBehaviorClient()
 			s := newInspectorPreviewState(t, client)
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderFileManagerBrowserOpenButton(c, s, fileManagerTabSnapshot{path: path}, "test-")
+			tt := ui.NewTester(func() {
+				renderFileManagerBrowserOpenButton(s, fileManagerTabSnapshot{path: path}, "test-")
 			}, 100, 100)
 			tt.Frame()
 			if path == "doc.pdf" {
@@ -141,11 +141,11 @@ func TestPreviewConsoleFeedback(t *testing.T) {
 	s.mu.Lock()
 	s.attachments = make([]composerAttachment, limit)
 	s.mu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		previewMu.Lock()
 		snap := previewSnapshotLocked(tab)
 		previewMu.Unlock()
-		renderPreviewConsoleDrawer(c, s, tab, snap)
+		renderPreviewConsoleDrawer(s, tab, snap)
 	}, 700, 250)
 	tt.Advance(DurSheet + 50*time.Millisecond)
 	if err := tt.Click("复制"); err != nil {
@@ -166,13 +166,13 @@ func TestPaletteMessageSearchFailure(t *testing.T) {
 	client := newBehaviorClient()
 	s := newChatState(client)
 	t.Cleanup(s.close)
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
+	tt := ui.NewTester(func() {
+		s.init()
 		s.applyWorkspaceUpdates()
-		if c.Shortcut(ui.Cmd, ui.KeyK) {
+		ui.Shortcut(ui.Cmd, ui.KeyK, func() {
 			togglePalette(s)
-		}
-		renderCommandPalette(c, s)
+		})
+		renderCommandPalette(s)
 	}, 1000, 700)
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyK)

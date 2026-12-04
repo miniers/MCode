@@ -67,6 +67,7 @@ func fileTreeDragReference(s *chatState, threadID string, entry FileEntry) (file
 	return payload, len(payload.Paths) > 0
 }
 
+// TODO(mygo 1.0): ui.OutlineState is not in 1.0: see docs/ui/migration.md
 // fileTreeDragRowsPayload 根据 Outline 行号切片构造拖拽载荷；无有效可拖条目时返回 false。
 func fileTreeDragRowsPayload(s *chatState, threadID string, outline *ui.OutlineState[string], rows []int) (fileTreeDragPayload, bool) {
 	if s == nil || threadID == "" || outline == nil || len(rows) == 0 {
@@ -97,6 +98,7 @@ func fileTreeDragRowsPayload(s *chatState, threadID string, outline *ui.OutlineS
 	return payload, len(payload.Paths) > 0
 }
 
+// TODO(mygo 1.0): ui.OutlineState is not in 1.0: see docs/ui/migration.md
 // fileTreeDragLabel 返回拖拽行对应的浮标文案：单项为文件名，多项为数量。
 func fileTreeDragLabel(s *chatState, threadID string, outline *ui.OutlineState[string], rows []int) string {
 	payload, ok := fileTreeDragRowsPayload(s, threadID, outline, rows)
@@ -118,11 +120,13 @@ func (p fileTreeDragPayload) refs() []inspectorFileRef {
 }
 
 func composerInspectorDrop(s *chatState, target ui.Element) bool {
+	// TODO(mygo 1.0): ui.DragOver is not in 1.0: see docs/ui/migration.md
 	payload, over := ui.DragOver[fileTreeDragPayload](target)
 	if over {
 		threadID, root, main := getSelectedThreadDirs(s)
 		over = payload.ThreadID == threadID && payload.Identity == root+"\x00"+main
 	}
+	// TODO(mygo 1.0): ui.Drop is not in 1.0: see docs/ui/migration.md
 	if payload, ok := ui.Drop[fileTreeDragPayload](target); ok {
 		s.addInspectorFileRefs(payload.refs())
 	}

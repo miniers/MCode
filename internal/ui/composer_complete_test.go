@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/agentconf"
 	"mcode/internal/testenv"
@@ -323,8 +324,8 @@ func TestCompletion_DismissEsc(t *testing.T) {
 func composerTester(s *chatState) *ui.Tester {
 	s.selectedThreadID = "t1"
 	s.threads = []Thread{{ID: "t1"}}
-	return ui.NewTester(func(c *ui.Context) {
-		renderComposer(c, s)
+	return ui.NewTester(func() {
+		renderComposer(s)
 	}, 900, 500)
 }
 
@@ -389,13 +390,13 @@ func TestComposerMentionTagAndMouseConfirmation(t *testing.T) {
 	if s.draft != "查看　@src/文件 名.go " {
 		t.Fatalf("mention = %q", s.draft)
 	}
-	ranges := s.mentionRanges(ui.RGB(0, 100, 200))
+	ranges := s.mentionRanges(style.RGB(0, 100, 200))
 	if len(ranges) != 1 || s.draftText.AttributesAt(ranges[0].Start).Tag != "src/文件 名.go" {
 		t.Fatalf("missing file Tag: %+v", ranges)
 	}
 	s.draft += "说明"
 	s.syncDraftTags()
-	if len(s.mentionRanges(ui.RGB(0, 100, 200))) != 1 {
+	if len(s.mentionRanges(style.RGB(0, 100, 200))) != 1 {
 		t.Fatal("editing after mention lost its Tag")
 	}
 }
@@ -453,7 +454,7 @@ func TestCompletionRejectsStaleResults(t *testing.T) {
 	second := nextCompletionRequest(t, fake)
 	first.reply <- []FileMatch{{Name: "old.go", Path: "old.go"}}
 	second.reply <- []FileMatch{{Name: "new.go", Path: "new.go"}}
-	tt := ui.NewTester(func(c *ui.Context) {}, 100, 100)
+	tt := ui.NewTester(func() {}, 100, 100)
 	waitFor(t, tt, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -904,7 +905,7 @@ func TestConfirmCompletion_ThreadMention(t *testing.T) {
 	if len(s.draftThreadMentions) != 1 || s.draftThreadMentions[0].ThreadID != "t9" || s.draftThreadMentions[0].Title != "新会话" {
 		t.Fatalf("missing draftThreadMentions entry: %+v", s.draftThreadMentions)
 	}
-	if ranges := s.mentionRanges(ui.RGB(0, 0, 0)); len(ranges) != 0 {
+	if ranges := s.mentionRanges(style.RGB(0, 0, 0)); len(ranges) != 0 {
 		t.Fatalf("thread mention must not tag the draft text, got %+v", ranges)
 	}
 
@@ -1297,7 +1298,7 @@ func TestSkillConfirmInsertsTag(t *testing.T) {
 		t.Fatalf("confirm skill = (%v, %q), draft=%q", handled, newText, s.draft)
 	}
 
-	ranges := s.mentionRanges(ui.RGB(0, 100, 200))
+	ranges := s.mentionRanges(style.RGB(0, 100, 200))
 	if len(ranges) != 1 {
 		t.Fatalf("expected 1 tag range, got %+v", ranges)
 	}
@@ -1308,12 +1309,12 @@ func TestSkillConfirmInsertsTag(t *testing.T) {
 	// 后续输入保留已有技能 Tag；删改 Token 区间后清除 Tag。
 	s.draft += "出稿"
 	s.syncDraftTags()
-	if len(s.mentionRanges(ui.RGB(0, 100, 200))) != 1 {
+	if len(s.mentionRanges(style.RGB(0, 100, 200))) != 1 {
 		t.Fatal("editing after skill token lost its Tag")
 	}
 	s.draft = "请用 出稿"
 	s.syncDraftTags()
-	if len(s.mentionRanges(ui.RGB(0, 100, 200))) != 0 {
+	if len(s.mentionRanges(style.RGB(0, 100, 200))) != 0 {
 		t.Fatal("deleting skill token must remove its Tag")
 	}
 }
@@ -1369,9 +1370,11 @@ func TestCompletionRowKeepsLabelWidth(t *testing.T) {
 	s.commandsCache["t1"] = []SlashCommand{{Name: "dispatching", Detail: longDetail}}
 
 	var naturalLabelW float32
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.MeasureText is not in 1.0's *ui.Context
 		naturalLabelW, _ = c.MeasureText(0, ui.Span{Text: label, Size: uiFont(TypeBody)})
-		renderComposer(c, s)
+		renderComposer(s)
 	}, 900, 500)
 
 	tt.Type("/dis")
@@ -1397,10 +1400,10 @@ func TestCompletionPreviewWrapsLongText(t *testing.T) {
 	longItems := []completionItem{{Label: "/dispatching", Insert: "/dispatching", Detail: longDetail}}
 
 	var shortH, longH, maxAllowed float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		shortH = completionPreviewHeight(c, completionSlash, shortItems, composerCompleteWidth)
-		longH = completionPreviewHeight(c, completionSlash, longItems, composerCompleteWidth)
-		_, threeLineH := cachedMeasureText(c, 0, ui.Span{Text: "A\nA\nA", Size: uiFont(TypeFootnote)})
+	tt := ui.NewTester(func() {
+		shortH = completionPreviewHeight(completionSlash, shortItems, composerCompleteWidth)
+		longH = completionPreviewHeight(completionSlash, longItems, composerCompleteWidth)
+		_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Size: uiFont(TypeFootnote)})
 		maxAllowed = threeLineH + 2*Space1 + Hairline
 	}, 400, 200)
 	tt.Frame()
@@ -1428,8 +1431,8 @@ func TestCompletionPreviewSingleLineCentered(t *testing.T) {
 		t.Fatalf("预期说明包含参数提示，实际=%q", wantPreview)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposer(c, s)
+	tt := ui.NewTester(func() {
+		renderComposer(s)
 	}, 900, 500)
 
 	tt.Type("/pl")
@@ -1467,8 +1470,8 @@ func TestCompletionPreviewHeightStableAcrossSelection(t *testing.T) {
 		t.Fatalf("无说明命令应返回空说明，实际=%q", got)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposer(c, s)
+	tt := ui.NewTester(func() {
+		renderComposer(s)
 	}, 900, 500)
 
 	tt.Type("/zz")
@@ -1717,8 +1720,8 @@ func TestCompletionWheelScrollKeepsOffset(t *testing.T) {
 	}
 	s.commandsCache["t1"] = cmds
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposer(c, s)
+	tt := ui.NewTester(func() {
+		renderComposer(s)
 	}, 900, 500)
 
 	// "/" 空查询展示全部命令，不会被过滤上限（8 条）截断，从而触发内部滚动。
@@ -1774,8 +1777,8 @@ func TestCompletionHoverSelectsRow(t *testing.T) {
 		{Name: "zz-third", Detail: "第三项说明"},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposer(c, s)
+	tt := ui.NewTester(func() {
+		renderComposer(s)
 	}, 900, 500)
 
 	tt.Type("/zz")
@@ -1796,7 +1799,7 @@ func TestCompletionHoverSelectsRow(t *testing.T) {
 	if selected != 1 {
 		t.Fatalf("悬停第二项后 completionSelected = %d, want 1", selected)
 	}
-	if tt.Cursor() != ui.CursorPointer {
+	if tt.Cursor() != style.CursorPointer {
 		t.Fatalf("悬停可点击行时指针样式 = %v, want ui.CursorPointer", tt.Cursor())
 	}
 	if !tt.HasText("第二项说明") {
@@ -1867,10 +1870,10 @@ func TestCompletionHidesWhenComposerBlurred(t *testing.T) {
 	s.threads = []Thread{{ID: "t1"}}
 	s.commandsCache["t1"] = []SlashCommand{{Name: "plan", Detail: "制定计划"}}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Children(func() {
-			ui.Button(c, "外部按钮").OnClick(func() {})
-			renderComposer(c, s)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill}).Children(func() {
+			ui.Button("外部按钮").OnClick(func() {})
+			renderComposer(s)
 		})
 	}, 900, 500)
 

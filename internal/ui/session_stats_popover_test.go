@@ -47,7 +47,8 @@ func TestSessionDurationMixedTurnSources(t *testing.T) {
 // 轮 0 用权威起止 10s（usage 99s 是干扰项）、轮 1 用 usage 20s、轮 2 用消息回退 30s，
 // 轮 3 正在运行：起点在 now-5s，带重复消息与 usage 5s（都不应双计）。
 // 时间戳按真实精度对齐到整秒，避免帧格边界漂移；返回创建时刻。
-func newSessionStatsLiveFixture(c *ui.Context) (*chatState, time.Time) {
+func newSessionStatsLiveFixture() (*chatState, time.Time) {
+	c := ui.Current()
 	now := c.Now().Truncate(time.Second)
 	hist := now.Add(-time.Hour)
 	stamp := func(t time.Time) string { return t.Format(time.RFC3339Nano) }
@@ -85,11 +86,11 @@ func TestSessionStatsLiveTotalGrowsWithoutMessages(t *testing.T) {
 		t.Run(map[bool]string{true: "reduced", false: "normal"}[reduced], func(t *testing.T) {
 			setAppReduceMotion(t, reduced)
 			var s *chatState
-			tt := ui.NewTesterWith(func(c *ui.Context) {
+			tt := ui.NewTesterWith(func() {
 				if s == nil {
-					s, _ = newSessionStatsLiveFixture(c)
+					s, _ = newSessionStatsLiveFixture()
 				}
-				renderSessionStatsPopover(c, s, "t1", "stats", true)
+				renderSessionStatsPopover(s, "t1", "stats", true)
 			}, 330, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			assert := func(want string) {
 				t.Helper()
@@ -115,15 +116,16 @@ func TestSessionStatsLiveTotalGrowsWithoutMessages(t *testing.T) {
 func TestSessionStatsLiveZeroStartTicks(t *testing.T) {
 	var s *chatState
 	renders := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		renders++
 		if s == nil {
-			s, _ = newSessionStatsLiveFixture(c)
+			s, _ = newSessionStatsLiveFixture()
 			start := c.Now().Truncate(time.Second).Format(time.RFC3339Nano)
 			s.messages = []Message{{ID: "u1", Role: "user", TurnIndex: 1, CreatedAt: start}}
 			s.threadUsage = ThreadUsage{}
 		}
-		renderSessionStatsPopover(c, s, "t1", "stats", true)
+		renderSessionStatsPopover(s, "t1", "stats", true)
 	}, 330, 400)
 	if !hasExactText(tt, "0s") {
 		t.Fatalf("起点 0 秒应显示 0s: %v", tt.Texts())
@@ -166,14 +168,14 @@ func TestSessionStatsLiveFrozenWhenMainTurnDone(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var s *chatState
 			renders := 0
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
 				renders++
 				if s == nil {
 					var now time.Time
-					s, now = newSessionStatsLiveFixture(c)
+					s, now = newSessionStatsLiveFixture()
 					tc.setup(s, now)
 				}
-				renderSessionStatsPopover(c, s, "t1", "stats", true)
+				renderSessionStatsPopover(s, "t1", "stats", true)
 			}, 330, 400)
 			if !hasExactText(tt, tc.want) {
 				t.Fatalf("总用时应冻结为 %q: %v", tc.want, tt.Texts())
@@ -198,7 +200,8 @@ func TestSessionStatsLiveFrozenWhenMainTurnDone(t *testing.T) {
 func TestSessionStatsLiveReplacesRunningTurnContribution(t *testing.T) {
 	var s *chatState
 	renders := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		renders++
 		if s == nil {
 			now := c.Now().Truncate(time.Second)
@@ -212,7 +215,7 @@ func TestSessionStatsLiveReplacesRunningTurnContribution(t *testing.T) {
 				threadUsage: ThreadUsage{Turns: map[int]TokenUsage{1: {DurationMs: 25_000}}},
 			}
 		}
-		renderSessionStatsPopover(c, s, "t1", "stats", true)
+		renderSessionStatsPopover(s, "t1", "stats", true)
 	}, 330, 400)
 	if !hasExactText(tt, "30s") {
 		t.Fatalf("运行轮 usage 25s 不应叠加到实时 30s 上: %v", tt.Texts())
@@ -256,13 +259,13 @@ func TestSessionStatsLiveRequiresSelectedRunningThread(t *testing.T) {
 			var s *chatState
 			var now time.Time
 			renders := 0
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
 				renders++
 				if s == nil {
-					s, now = newSessionStatsLiveFixture(c)
+					s, now = newSessionStatsLiveFixture()
 					tc.setup(s)
 				}
-				renderSessionStatsPopover(c, s, "t1", "stats", true)
+				renderSessionStatsPopover(s, "t1", "stats", true)
 			}, 330, 400)
 			st := collectSessionStats(s, "t1", now)
 			if st.liveRunning {
@@ -428,8 +431,8 @@ func TestSessionStatsCostRowRendered(t *testing.T) {
 			Total: TokenUsage{Input: 10},
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSessionStatsPopover(c, s, "t1", "stats", true)
+	tt := ui.NewTester(func() {
+		renderSessionStatsPopover(s, "t1", "stats", true)
 	}, 330, 400)
 	if !hasExactText(tt, "累计花费") || !hasExactText(tt, "$1.50") {
 		t.Fatalf("应显示累计花费行: %v", tt.Texts())
@@ -460,8 +463,8 @@ func TestSessionStatsCostIncludesBees(t *testing.T) {
 		t.Fatalf("累计花费应为 1.5 + 2.25 + 0.75 = 4.5，得到 %v (hasCost=%v)", st.costUSD, st.hasCost)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSessionStatsPopover(c, s, "t1", "stats", true)
+	tt := ui.NewTester(func() {
+		renderSessionStatsPopover(s, "t1", "stats", true)
 	}, 330, 500)
 	if !hasExactText(tt, "$4.50") || !hasExactText(tt, "含子代理累计花费") {
 		t.Fatalf("卡片应显示含子代理的累计花费: %v", tt.Texts())

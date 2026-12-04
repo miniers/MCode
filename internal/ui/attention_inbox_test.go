@@ -192,7 +192,7 @@ func hoverAttentionItem(t *testing.T, tt *ui.Tester, label string) {
 func TestAttentionInboxRowActions(t *testing.T) {
 	s := &chatState{client: newAttentionFakeClient()}
 	item := attentionItem("a", "thread_failed", "thread", "t1", "测试事项", time.Minute)
-	tt := ui.NewTesterWith(func(c *ui.Context) { renderAttentionInboxItem(c, s, item) }, 500, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(func() { renderAttentionInboxItem(s, item) }, 500, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Move(490, 190)
 	tt.Frame()
 	if tt.HasText("标记已处理") {
@@ -212,10 +212,10 @@ func TestAttentionInboxReducedMotionRemoval(t *testing.T) {
 	s := &chatState{client: newAttentionFakeClient()}
 	item := attentionItem("a", "thread_failed", "thread", "t1", "测试事项", time.Minute)
 	visible := true
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c.Key("attention-test-list")).Children(func() {
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Key("attention-test-list").Children(func() {
 			if visible {
-				renderAttentionInboxItem(c, s, item)
+				renderAttentionInboxItem(s, item)
 			}
 		})
 	}, 500, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -789,8 +789,8 @@ func TestAttentionInboxHoverShortcutHint(t *testing.T) {
 	s := &chatState{client: newAttentionFakeClient()}
 	st := getAttentionInboxState(s)
 	st.loaded = true
-	pt := ui.NewTesterWith(func(c *ui.Context) {
-		renderAttentionInboxPopover(c, s)
+	pt := ui.NewTesterWith(func() {
+		renderAttentionInboxPopover(s)
 	}, 450, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	pt.Move(440, 290)
 	pt.Frame()

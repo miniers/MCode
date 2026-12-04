@@ -3,24 +3,25 @@ package mcodeui
 import (
 	"strconv"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func renderSkeletonRows(c *ui.Context, key string, rows int, rowHeight, gap float32) {
+func renderSkeletonRows(key string, rows int, rowHeight, gap float32) {
 	widths := [...]float32{78, 56, 70}
-	ui.Column(c.Key(key)).FillWidth().Gap(gap).Children(func() {
+	ui.Column().Key(key).Style(ui.Style{Width: style.Fill, Gap: gap}).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i := 0; i < rows; i++ {
-			line := ui.Box(c.Key(key + "-" + strconv.Itoa(i))).
-				WidthPercent(widths[i%len(widths)]).Height(rowHeight).
-				Radius(timelineSkeletonRadius)
-			drawSkeletonLine(c, line)
+			line := ui.Box().Key(key + "-" + strconv.Itoa(i)).
+				Style(ui.Style{Width: style.Percent(widths[i%len(widths)]), Height: style.Px(rowHeight), Radius: timelineSkeletonRadius})
+			drawSkeletonLine(line)
 		}
 	})
 }
 
-func drawSkeletonLine(c *ui.Context, line ui.Element) {
-	color := ThemeHover(c).Alpha(timelineSkeletonFillAlpha)
-	reduced := reduceMotion(c)
+func drawSkeletonLine(line ui.Element) {
+	color := ThemeHover().Alpha(timelineSkeletonFillAlpha)
+	reduced := reduceMotion()
 	line.Draw(func(p *ui.Painter, r ui.Rect) {
 		alpha := float32(1)
 		if !reduced {
@@ -48,35 +49,34 @@ const (
 
 // renderTimelineSkeleton 画 3 条呼吸中的骨架行，宽度分别为父容器的 40% / 78% / 56%。
 // 减少动效时不呼吸，停在 35% 的静态填充上。
-func renderTimelineSkeleton(c *ui.Context) {
+func renderTimelineSkeleton() {
 	rows := []struct {
 		key    string
 		width  float32
 		height float32
-		align  ui.Align
+		align  style.Align
 	}{
-		{key: "user", width: timelineSkeletonUserWidth, height: timelineSkeletonLineHeight, align: ui.End},
-		{key: "assistant", width: timelineSkeletonAssistantWidth, height: timelineSkeletonLineHeight, align: ui.Start},
-		{key: "tool", width: timelineSkeletonToolWidth, height: timelineSkeletonToolHeight, align: ui.Start},
+		{key: "user", width: timelineSkeletonUserWidth, height: timelineSkeletonLineHeight, align: style.End},
+		{key: "assistant", width: timelineSkeletonAssistantWidth, height: timelineSkeletonLineHeight, align: style.Start},
+		{key: "tool", width: timelineSkeletonToolWidth, height: timelineSkeletonToolHeight, align: style.Start},
 	}
 
-	ui.Column(c.Key("timeline-skeleton")).
-		Gap(blockGap).
+	ui.Column().Key("timeline-skeleton").
+		Style(ui.Style{Gap: blockGap}).
 		Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, row := range rows {
-				line := ui.Box(c.Key("timeline-skeleton-" + row.key)).
-					WidthPercent(row.width).
-					Height(row.height).
-					Radius(timelineSkeletonRadius).
-					AlignSelf(row.align)
-				drawSkeletonLine(c, line)
+				line := ui.Box().Key("timeline-skeleton-" + row.key).
+					Style(ui.Style{Width: style.Percent(row.width), Height: style.Px(
+						row.height), Radius: timelineSkeletonRadius, AlignSelf: row.align})
+				drawSkeletonLine(line)
 			}
 		})
 }
 
 // renderTimelineSkeletonLayer 在聊天区顶部铺骨架层；数据落地后用 motionFast 淡出。
 // 骨架是绝对定位的 PassThrough 层，不参与布局、不改变已有滚动位置。
-func renderTimelineSkeletonLayer(c *ui.Context, s *chatState, threadID string, hasMessages bool) {
+func renderTimelineSkeletonLayer(s *chatState, threadID string, hasMessages bool) {
 	s.mu.Lock()
 	loading := threadID != "" && s.timelineLoadingThread == threadID && s.timelineLoadErrors[threadID] == ""
 	hasError := s.timelineLoadErrors[threadID] != ""
@@ -89,20 +89,25 @@ func renderTimelineSkeletonLayer(c *ui.Context, s *chatState, threadID string, h
 		return
 	}
 
-	layer := ui.Column(c.Key("timeline-skeleton-layer")).
-		Absolute().
-		Left(0).
-		Top(0).
-		Right(0).
-		Padding(Space5, Space7).
+	layer := ui.Column().Key("timeline-skeleton-layer").
+		Style(ui.Style{Position: style.Absolute, Left: style.Px(
+			0), Top: style.Px(
+
+			0), Right: style.Px(
+
+			0), Padding: style.Pad(
+
+			Space5, Space7)}).
 		PassThrough().
 		IgnoreInput(true)
-	alpha := layer.AnimateWith("timeline-skeleton-layer/alpha", target, animateDuration(c, motionFast), motionEaseStandard)
+	// TODO(mygo 1.0): .AnimateWith is not in 1.0: see docs/ui/migration.md
+	alpha := layer.AnimateWith("timeline-skeleton-layer/alpha", target, animateDuration(motionFast), motionEaseStandard)
+	// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	layer.Opacity(alpha)
 	if alpha <= 0.01 {
 		return
 	}
 	layer.Children(func() {
-		renderTimelineSkeleton(c)
+		renderTimelineSkeleton()
 	})
 }

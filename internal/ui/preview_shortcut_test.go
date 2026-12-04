@@ -192,7 +192,7 @@ func TestBrowserShortcutPanelKeyAndKeepsAddressEditing(t *testing.T) {
 	browserNewTab(s)
 	second, _ := browserAttachTestPage(s, "https://example.test/b")
 
-	tt := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 640, 480)
+	tt := ui.NewTester(func() { renderPreviewPanel(s) }, 640, 480)
 	tt.Frame()
 	tt.Advance(DurSheet + 50*time.Millisecond)
 

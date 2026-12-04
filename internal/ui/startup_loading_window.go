@@ -4,6 +4,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -17,6 +18,7 @@ const (
 	startupCardPaddingX float32 = 28
 )
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // StartupLoadingWindow 是启动加载窗口的句柄。进度由 app.Open 所在的后台 goroutine
 // 写入，因此状态用 mu 保护，重绘通过 ui.Services 请求（Invalidate 允许跨 goroutine 调用）。
 type StartupLoadingWindow struct {
@@ -39,7 +41,7 @@ func OpenStartupLoadingWindow() *StartupLoadingWindow {
 			Height:          startupLoadingWindowHeight,
 			DisableResize:   true,
 			DisableMaximize: true,
-			Content:         ui.View(func(c *ui.Context) { w.render(c) }),
+			Content:         ui.View(func() { w.render() }),
 		})
 		w.mu.Lock()
 		w.win = win
@@ -65,6 +67,7 @@ func (w *StartupLoadingWindow) SetProgress(done, total int64) {
 	w.done, w.total = done, total
 	services, closed := w.services, w.closed
 	w.mu.Unlock()
+	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	if closed || services == (ui.Services{}) {
 		return
 	}
@@ -88,16 +91,19 @@ func (w *StartupLoadingWindow) Close() {
 }
 
 // render 是窗口每帧的内容：记下本窗口的 ui.Services 供 SetProgress 请求重绘，并按最新进度渲染。
-func (w *StartupLoadingWindow) render(c *ui.Context) {
-	applyAppTheme(c)
+func (w *StartupLoadingWindow) render() {
+	c := ui.Current()
+	applyAppTheme()
 	w.mu.Lock()
+	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	if w.services == (ui.Services{}) {
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		w.services = c.Services()
 	}
 	done, total := w.done, w.total
 	w.mu.Unlock()
 
-	renderStartupLoading(c, done, total)
+	renderStartupLoading(done, total)
 }
 
 // startupMB 把字节换成 MB 并四舍五入到整数：进度文字里的用量只保留到 MB。
@@ -127,7 +133,7 @@ func startupProgressLabel(done, total int64) string {
 
 // renderStartupLoading 渲染加载窗口内容：主文字、副文字、进度条与进度文字。
 // 抽成不依赖窗口对象的函数，方便测试直接构建内容树。
-func renderStartupLoading(c *ui.Context, done, total int64) {
+func renderStartupLoading(done, total int64) {
 	// total 未知时进度条保持空：不确定状态靠「请稍候…」说明，不做动画，避免额外定时器。
 	ratio := float32(0)
 	if total > 0 && done > 0 {
@@ -137,26 +143,24 @@ func renderStartupLoading(c *ui.Context, done, total int64) {
 		}
 	}
 
-	ui.Column(c.Key("startup-loading-root")).
-		Fill().
-		Background(ThemeWindowBg(c)).
-		Padding(Space6, startupCardPaddingX).
-		Justify(ui.Center).
+	ui.Column().Key("startup-loading-root").
+		Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: ThemeWindowBg(), Padding: s.Pad(
+
+			Space6, startupCardPaddingX), Justify: s.Center}).
 		Children(func() {
-			ui.Column(c.Key("startup-loading-text")).
-				FillWidth().
-				Gap(Space1).
+			ui.Column().Key("startup-loading-text").
+				Style(ui.Style{Width: s.Fill, Gap: Space1}).
 				Children(func() {
-					ui.Text(c, locale.T("miscStartupCompactingDB")).FontSize(uiFont(TypeProse)).FontWeight(600).TextColor(ThemePrimaryText(c))
-					ui.Text(c, locale.T("miscStartupUpgradeHint")).FontSize(uiFont(TypeCaption)).TextColor(ThemeSecondaryText(c))
+					ui.Text(locale.T("miscStartupCompactingDB")).Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText()})
+					ui.Text(locale.T("miscStartupUpgradeHint")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 				})
 
 			// 进度条：高 6、圆角 3，轨道是低透明度主文本色，填充用强调色。
-			ProgressBar(c, ProgressBarProps{
+			ProgressBar(ProgressBarProps{
 				Key: "startup-loading-bar", Label: locale.T("miscStartupProgressLabel"), Ratio: ratio, Height: Space2,
-				Track: ThemeOverlay(c, 0.1), Fill: ThemeAccent(c),
-			}).MarginY(12).Clip()
+				Track: ThemeOverlay(0.1), Fill: ThemeAccent(),
+			}).Style(ui.Style{Margin: s.Pad(12, 0, 12, 0), Overflow: s.Clip})
 
-			ui.Text(c, startupProgressLabel(done, total)).FontSize(uiFont(TypeCaption)).TextColor(ThemeSecondaryText(c))
+			ui.Text(startupProgressLabel(done, total)).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 		})
 }

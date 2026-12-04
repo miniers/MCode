@@ -15,11 +15,11 @@ func TestSettingsPageGeneral_Tree(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), map[string]bool{"mode": true}, newChatState(NewFakeClient()))
 
 	// 页面与面板是两个独立渲染入口：面板由外壳叠在页面之上，测试里自己补一遍。
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderPageGeneral(c, st)
+	tt := ui.NewTester(func() {
+		renderPageGeneral(st)
 		if openSheet, _ := settingsTreeSheetState(st); openSheet != "" {
 			if sheet, ok := settingsTreeSheetOf(openSheet); ok {
-				renderSettingsTreeSheet(c, st, sheet)
+				renderSettingsTreeSheet(st, sheet)
 			}
 		}
 	}, 1000, 2400)
@@ -90,11 +90,11 @@ func TestSettingsGeneral_AboutFooter(t *testing.T) {
 	t.Cleanup(resetAboutPageStateForTest)
 	client := &generalAboutClient{&fakeUpdateClient{FakeClient: NewFakeClient(), version: "9.8.7"}}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(client))
-	general := ui.NewTester(func(c *ui.Context) { renderPageGeneral(c, st) }, 1000, 3000)
+	general := ui.NewTester(func() { renderPageGeneral(st) }, 1000, 3000)
 	if general.HasText("版本号") || general.HasText("检查更新") {
 		t.Fatal("通用页不应显示关于信息")
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderPageAbout(c, st) }, 1000, 3000)
+	tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 3000)
 	for _, text := range []string{"9.8.7", "数据目录", "导出诊断日志"} {
 		if n := countText(tt, text); n != 1 {
 			t.Fatalf("%q 出现 %d 次", text, n)
@@ -146,7 +146,7 @@ func TestUIReview14_GeneralGlobalShortcutStackedLayout(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	st.open = true
 	st.currentPage = "general"
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsWindow(c, st) }, 640, 1400)
+	tt := ui.NewTester(func() { renderSettingsWindow(st) }, 640, 1400)
 	tt.Frame()
 
 	titleRect, ok := tt.Find("全局快捷键")

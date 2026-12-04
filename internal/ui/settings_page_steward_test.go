@@ -21,7 +21,7 @@ func clearStewardTestDefaults(st *SettingsState) {
 
 func newStewardSettingsTester(t *testing.T, st *SettingsState, _ bool) *ui.Tester {
 	t.Helper()
-	return ui.NewTester(func(c *ui.Context) { renderPageSteward(c, st) }, 1000, 4000)
+	return ui.NewTester(func() { renderPageSteward(st) }, 1000, 4000)
 }
 
 func assertNoStewardWord(t *testing.T, tt *ui.Tester, forbidden string) {
@@ -51,7 +51,7 @@ func TestStewardSettingsModelLegacySelection(t *testing.T) {
 	st := NewSettingsState(t.TempDir(), nil, s)
 	st.cfg.Orchestration.Steward.Provider = "pi"
 	st.cfg.Orchestration.Steward.Model = "magpie-jp/auto/deepseek-v4.1-flash"
-	tt := ui.NewTester(func(c *ui.Context) { renderStewardModelControl(c, st) }, 1000, 700)
+	tt := ui.NewTester(func() { renderStewardModelControl(st) }, 1000, 700)
 	waitFor(t, tt, func() bool { return tt.HasText("GPT Test") })
 	if tt.HasText("自动") || tt.HasText("pi") || tt.HasText(st.cfg.Orchestration.Steward.Model) {
 		t.Fatalf("旧来源应显示自动解析出的模型: %v", tt.Texts())
@@ -334,7 +334,7 @@ func TestSettingsSteward_PageOperations(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.OpenPage("steward")
-	tt := ui.NewTester(func(c *ui.Context) { renderPageSteward(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageSteward(st) }, 1000, 4000)
 	if id, _ := settingsTreeSheetState(st); st.currentPage != "steward" || id != "" {
 		t.Fatalf("页面或面板不正确: %s/%s", st.currentPage, id)
 	}
@@ -388,7 +388,7 @@ func TestStewardEffort_ModelCapsules(t *testing.T) {
 	})
 
 	// 1. 设置页「前台模型」胶囊通过 OnEffort 写入 Steward.Effort，点「自动」一并清空。
-	ttFront := ui.NewTester(func(c *ui.Context) { renderStewardModelControl(c, st) }, 1000, 700)
+	ttFront := ui.NewTester(func() { renderStewardModelControl(st) }, 1000, 700)
 	if err := ttFront.Click("选择前台模型"); err != nil {
 		t.Fatalf("打开前台模型胶囊失败: %v", err)
 	}
@@ -408,7 +408,7 @@ func TestStewardEffort_ModelCapsules(t *testing.T) {
 	}
 
 	// 2. 设置页「任务模型」胶囊通过 OnEffort 写入 TaskEffort，点「自动」一并清空。
-	ttTask := ui.NewTester(func(c *ui.Context) { renderStewardTaskModelControl(c, st) }, 1000, 700)
+	ttTask := ui.NewTester(func() { renderStewardTaskModelControl(st) }, 1000, 700)
 	if err := ttTask.Click("选择任务模型"); err != nil {
 		t.Fatalf("打开任务模型胶囊失败: %v", err)
 	}
@@ -433,7 +433,7 @@ func TestStewardEffort_ModelCapsules(t *testing.T) {
 	st.cfg.Orchestration.Steward.Provider = "openai"
 	st.cfg.Orchestration.Steward.Model = "gpt-test"
 	st.cfg.Orchestration.Steward.Effort = "low"
-	ttComp := ui.NewTester(func(c *ui.Context) { renderStewardComposerModel(c, s) }, 1000, 700)
+	ttComp := ui.NewTester(func() { renderStewardComposerModel(s) }, 1000, 700)
 	if err := ttComp.Click("选择前台模型"); err != nil {
 		t.Fatalf("打开输入区前台模型胶囊失败: %v", err)
 	}

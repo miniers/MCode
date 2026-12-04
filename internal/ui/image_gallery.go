@@ -247,13 +247,13 @@ func previewGalleryFromSnapshot(messages []Message, threadID string, rev uint64)
 // previewGalleryState 把画廊条目转成浮层状态：附件先显示缩略图，
 // 原图由 full 引用在加载完成后替换；正文图片按地址加载本地文件。
 // 翻页时缩放与平移使用零值，由 previewClampZoom 归一为 1x。
-func previewGalleryState(c *ui.Context, s *chatState, item previewGalleryItem) *imagePreviewState {
+func previewGalleryState(s *chatState, item previewGalleryItem) *imagePreviewState {
 	if s == nil {
 		return nil
 	}
 	if item.Kind == previewGalleryMarkdown {
 		return &imagePreviewState{
-			src: cachedPreviewImage(c, item.URL),
+			src: cachedPreviewImage(item.URL),
 			alt: item.Alt,
 			url: item.URL,
 		}
@@ -265,10 +265,10 @@ func previewGalleryState(c *ui.Context, s *chatState, item previewGalleryItem) *
 	}
 	// 原图还没加载好时先用缩略图顶上，和附件入口的行为一致。
 	var src ui.ImageSource
-	if full := cachedMessageMedia(c, s, ref.threadID, ref.messageID, ref.mediaID, "full"); full != nil {
+	if full := cachedMessageMedia(s, ref.threadID, ref.messageID, ref.mediaID, "full"); full != nil {
 		src = full
 	} else {
-		src = cachedMessageMedia(c, s, ref.threadID, ref.messageID, ref.mediaID, "thumb")
+		src = cachedMessageMedia(s, ref.threadID, ref.messageID, ref.mediaID, "thumb")
 	}
 	return &imagePreviewState{src: src, alt: item.Name, full: ref}
 }

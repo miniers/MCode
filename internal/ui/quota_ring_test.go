@@ -3,7 +3,7 @@ package mcodeui
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 func TestQuotaRingWindows(t *testing.T) {
@@ -29,7 +29,7 @@ func TestQuotaRingWindows(t *testing.T) {
 }
 
 func TestQuotaRingSVGCache(t *testing.T) {
-	color := ui.Color{R: 1, G: 2, B: 3, A: 255}
+	color := s.Color{R: 1, G: 2, B: 3, A: 255}
 	a := makeQuotaRingSVG(false, 0.421, 0.8, true, true, color, color)
 	b := makeQuotaRingSVG(false, 0.424, 0.8, true, true, color, color)
 	if a != b {

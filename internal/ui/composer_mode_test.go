@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -52,8 +53,8 @@ func TestInteractionModeToggleIconAndTooltip(t *testing.T) {
 				s := newChatState(NewFakeClient())
 				t.Cleanup(s.close)
 				_, radius := composerShellRadii(false)
-				tt := ui.NewTester(func(c *ui.Context) {
-					renderModePermissionCombo(c, s, "t1", tc.mode, false, radius)
+				tt := ui.NewTester(func() {
+					renderModePermissionCombo(s, "t1", tc.mode, false, radius)
 				}, width, 400)
 				bounds, found := tt.Find(tc.title)
 				if !found {
@@ -112,37 +113,33 @@ func TestComposerModePermissionQuietColors(t *testing.T) {
 	s.mu.Unlock()
 	_, radius := composerShellRadii(false)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Gap(Space2).Children(func() {
-			renderModePermissionCombo(c, s, "t1", "build", false, radius)
-			ui.Row(c).Gap(Space1).Children(func() {
-				ui.ButtonBase(c.Key("ref-mode-tertiary")).
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Gap: Space2}).Children(func() {
+			renderModePermissionCombo(s, "t1", "build", false, radius)
+			ui.Row().Style(ui.Style{Gap: Space1}).Children(func() {
+				ui.ButtonBase().Key("ref-mode-tertiary").
 					Label("ref-mode-tertiary").
-					Size(composerActionBtnSize, composerActionBtnSize).
-					Radius(radius).
+					Style(ui.Style{Width: style.Px(composerActionBtnSize), Height: style.Px(composerActionBtnSize), Radius: radius}).
 					Children(func() {
-						ui.Icon(c, interactionModeIcon("build")).Size(IconSM, IconSM).TextColor(ThemeTertiaryText(c))
+						ui.Icon(interactionModeIcon("build")).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()})
 					})
-				ui.ButtonBase(c.Key("ref-mode-warning")).
+				ui.ButtonBase().Key("ref-mode-warning").
 					Label("ref-mode-warning").
-					Size(composerActionBtnSize, composerActionBtnSize).
-					Radius(radius).
+					Style(ui.Style{Width: style.Px(composerActionBtnSize), Height: style.Px(composerActionBtnSize), Radius: radius}).
 					Children(func() {
-						ui.Icon(c, interactionModeIcon("build")).Size(IconSM, IconSM).TextColor(ThemeWarning(c))
+						ui.Icon(interactionModeIcon("build")).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeWarning()})
 					})
-				ui.ButtonBase(c.Key("ref-perm-tertiary")).
+				ui.ButtonBase().Key("ref-perm-tertiary").
 					Label("ref-perm-tertiary").
-					Size(composerActionBtnSize, composerActionBtnSize).
-					Radius(radius).
+					Style(ui.Style{Width: style.Px(composerActionBtnSize), Height: style.Px(composerActionBtnSize), Radius: radius}).
 					Children(func() {
-						ui.Icon(c, composerPermissionIcon("fullAccess")).Size(IconSM, IconSM).TextColor(ThemeTertiaryText(c))
+						ui.Icon(composerPermissionIcon("fullAccess")).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()})
 					})
-				ui.ButtonBase(c.Key("ref-perm-warning")).
+				ui.ButtonBase().Key("ref-perm-warning").
 					Label("ref-perm-warning").
-					Size(composerActionBtnSize, composerActionBtnSize).
-					Radius(radius).
+					Style(ui.Style{Width: style.Px(composerActionBtnSize), Height: style.Px(composerActionBtnSize), Radius: radius}).
 					Children(func() {
-						ui.Icon(c, composerPermissionIcon("fullAccess")).Size(IconSM, IconSM).TextColor(ThemeWarning(c))
+						ui.Icon(composerPermissionIcon("fullAccess")).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeWarning()})
 					})
 			})
 		})

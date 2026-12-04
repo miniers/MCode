@@ -14,39 +14,39 @@ func TestSettingsRowInset_AllBlocksAndSheets(t *testing.T) {
 		render        func(*ui.Context, *SettingsState)
 	}
 	fixtures := map[string]fixture{
-		"block-themes": {"设置卡片 theme-section-强调", "强调色", func(c *ui.Context, st *SettingsState) {
-			renderSettingsTreeSection(c, st, sheetThemes.Sections[0], false)
+		"block-themes": {"设置卡片 theme-section-强调", "强调色", func(st *SettingsState) {
+			renderSettingsTreeSection(st, sheetThemes.Sections[0], false)
 		}},
-		"sheet:themes": {"设置卡片 theme-section-强调", "强调色", func(c *ui.Context, st *SettingsState) {
-			renderSettingsTreeSheet(c, st, sheetThemes)
+		"sheet:themes": {"设置卡片 theme-section-强调", "强调色", func(st *SettingsState) {
+			renderSettingsTreeSheet(st, sheetThemes)
 		}},
-		"block-swarm-pairs": {"设置卡片 swarm.pairs", "已配置 0 组", func(c *ui.Context, st *SettingsState) {
-			renderSettingsSection(c, "swarm.pairs", "模型配对", func() { renderSwarmPairsBody(c, st) })
+		"block-swarm-pairs": {"设置卡片 swarm.pairs", "已配置 0 组", func(st *SettingsState) {
+			renderSettingsSection("swarm.pairs", "模型配对", func() { renderSwarmPairsBody(st) })
 		}},
-		"block-mcp-custom": {"设置卡片 mcp.custom", "正在扫描 MCP 服务…", func(c *ui.Context, st *SettingsState) {
+		"block-mcp-custom": {"设置卡片 mcp.custom", "正在扫描 MCP 服务…", func(st *SettingsState) {
 			st.agentConfLoading = true
-			renderSettingsSection(c, "mcp.custom", "MCP 服务", func() { renderMCPCustomBody(c, st) })
+			renderSettingsSection("mcp.custom", "MCP 服务", func() { renderMCPCustomBody(st) })
 		}},
-		"block-project-skills": {"设置卡片 project.skills", "此项目暂无项目技能", func(c *ui.Context, st *SettingsState) {
+		"block-project-skills": {"设置卡片 project.skills", "此项目暂无项目技能", func(st *SettingsState) {
 			st.agentConfLoaded = true
 			for _, sec := range pageProject.Sections {
 				if sec.ID == "project.skills" {
-					renderSettingsTreeSection(c, st, sec, false)
+					renderSettingsTreeSection(st, sec, false)
 					return
 				}
 			}
 		}},
-		"block-project-mcp": {"设置卡片 project.mcp", "暂无项目级 MCP 服务", func(c *ui.Context, st *SettingsState) {
+		"block-project-mcp": {"设置卡片 project.mcp", "暂无项目级 MCP 服务", func(st *SettingsState) {
 			st.agentConfLoaded = true
 			for _, sec := range pageProject.Sections {
 				if sec.ID == "project.mcp" {
-					renderSettingsTreeSection(c, st, sec, false)
+					renderSettingsTreeSection(st, sec, false)
 					return
 				}
 			}
 		}},
-		"sheet:quick-replies": {"设置卡片 sec-quick-replies", "还没有快捷回复。", func(c *ui.Context, st *SettingsState) {
-			renderSettingsTreeSheet(c, st, sheetQuickReplies)
+		"sheet:quick-replies": {"设置卡片 sec-quick-replies", "还没有快捷回复。", func(st *SettingsState) {
+			renderSettingsTreeSheet(st, sheetQuickReplies)
 		}},
 	}
 	// shortcut: 以下面板和块尚无稳定的内容矩形 fixture，补齐后删除对应条目。
@@ -85,7 +85,7 @@ func TestSettingsRowInset_AllBlocksAndSheets(t *testing.T) {
 				openSettingsSheet(st, strings.TrimPrefix(id, "sheet:"), "")
 				t.Cleanup(func() { closeSettingsSheet(st) })
 			}
-			tt := ui.NewTester(func(c *ui.Context) { f.render(c, st) }, 1000, 4000)
+			tt := ui.NewTester(func() { f.render(st) }, 1000, 4000)
 			tt.Frame()
 			card, ok := tt.Find(f.card)
 			if !ok {
@@ -138,7 +138,7 @@ func assertProviderRowBox(t *testing.T, name string, row, card ui.Rect) {
 func TestSettingsRowInset_SwarmPairsHeader(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.selectSettingsPage("swarm")
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 4000)
 	tt.Frame()
 
 	card, ok := tt.Find("设置卡片 swarm.pairs")
@@ -156,8 +156,8 @@ func TestSettingsRowInset_SwarmPairsHeader(t *testing.T) {
 func TestSettingsRowInset_ModelsCards(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	st.providerRows.loaded = true
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsTreePage(c, st, pageModels)
+	tt := ui.NewTester(func() {
+		renderSettingsTreePage(st, pageModels)
 	}, 1000, 4000)
 	tt.Frame()
 	waitFor(t, tt, func() bool { return tt.HasText("尚未选择模型") })
@@ -211,9 +211,9 @@ func TestSettingsRowInset_ModelsCards(t *testing.T) {
 func TestSettingsRowInset_MCPCustomLoading(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.agentConfLoading = true
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsSection(c, "mcp.custom", "MCP 服务", func() {
-			renderMCPCustomBody(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsSection("mcp.custom", "MCP 服务", func() {
+			renderMCPCustomBody(st)
 		})
 	}, 1000, 4000)
 	tt.Frame()
@@ -233,7 +233,7 @@ func TestSettingsRowInset_MCPCustomLoading(t *testing.T) {
 func TestSettingsRowInset_AboutFooter(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.selectSettingsPage("about")
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 4000)
 	tt.Frame()
 
 	card, ok := tt.Find("设置卡片 about.app")

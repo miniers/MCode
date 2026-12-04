@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -57,9 +58,9 @@ func routeControlTesterWith(t *testing.T, client *routeTestClient, agent string)
 	t.Helper()
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(client))
 	row := magpieAgentRouteRow(agent)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("route-section-test")).FillWidth().Children(func() {
-			renderSettingsTreeSetting(c, st, row)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("route-section-test").Style(ui.Style{Width: style.Fill}).Children(func() {
+			renderSettingsTreeSetting(st, row)
 		})
 	}, 1000, 4000)
 	waitFor(t, tt, func() bool { _, known := magpieAgentRouteValue(st, agent); return known })
@@ -230,7 +231,7 @@ func TestMagpieAgentRouteControl_LoadError(t *testing.T) {
 	fake.agentMagpieErr = errors.New("读取失败")
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
 	row := magpieAgentRouteRow("claude")
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSetting(c, st, row) }, 1000, 1000)
+	tt := ui.NewTester(func() { renderSettingsTreeSetting(st, row) }, 1000, 1000)
 	waitFor(t, tt, func() bool { return tt.HasText("加载 Magpie 设置失败: 读取失败") })
 	for _, text := range []string{"正在加载路由…", "使用 Claude 自身的登录与配置", "在 mcode 中选用 Magpie 模型时经网关；不改 ~/.claude 配置", "已写入 Claude 全局配置，mcode 外启动的 Claude 也经 Magpie"} {
 		if tt.HasText(text) {
@@ -294,7 +295,7 @@ func TestMagpieAgentRouteControl_NoModels(t *testing.T) {
 	client := &routeTestClient{FakeClient: fake}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(client))
 	row := magpieAgentRouteRow("claude")
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSetting(c, st, row) }, 1000, 2000)
+	tt := ui.NewTester(func() { renderSettingsTreeSetting(st, row) }, 1000, 2000)
 	waitFor(t, tt, func() bool { _, known := magpieAgentRouteValue(st, "claude"); return known })
 	for _, option := range []string{"仅 mcode", "全局"} {
 		if err := tt.Click(option); err != nil {
@@ -437,8 +438,8 @@ func agentMagpiePageTester(t *testing.T, setting AgentMagpieSetting) (*ui.Tester
 	fake.SetAgentMagpie(setting)
 	client := &routeTestClient{FakeClient: fake}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(client))
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderPageMagpie(c, st)
+	tt := ui.NewTester(func() {
+		renderPageMagpie(st)
 	}, 1000, 4000)
 	waitFor(t, tt, func() bool {
 		connected, known := magpieConnected(st)

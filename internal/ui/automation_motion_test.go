@@ -73,11 +73,11 @@ func TestAutomationMotionReduceMotion(t *testing.T) {
 			runs := []AutomationRun{{ID: "r1", Status: "running", StartedAt: time.Now()}}
 			tab := 0
 			open := ""
-			tt := ui.NewTesterWith(func(c *ui.Context) {
+			tt := ui.NewTesterWith(func() {
 				if tab == 0 {
-					LoadingIndicator(c, "automation-motion-loading", "运行中", IconSM)
+					LoadingIndicator("automation-motion-loading", "运行中", IconSM)
 				} else {
-					renderAutomationRunHistory(c, s, as, false, "a", 0, false, false, "", runs, nil, nil, open)
+					renderAutomationRunHistory(s, as, false, "a", 0, false, false, "", runs, nil, nil, open)
 				}
 			}, 1000, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			tt.Frame()

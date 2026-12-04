@@ -9,6 +9,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/agentconf"
 	"mcode/internal/config"
@@ -618,7 +619,7 @@ func TestSettingsNav_ItemJumpAndHighlight(t *testing.T) {
 	st.open = true
 	st.currentPage = "conversation"
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsNav(c, st) }, 900, 1400)
+	tt := ui.NewTester(func() { renderSettingsNav(st) }, 900, 1400)
 	tt.Frame()
 
 	st.navSearch = "排队"
@@ -688,14 +689,14 @@ func TestSettingsNav_SearchSwitchUsesLazyLoad(t *testing.T) {
 	st.endpoints.loaded = true
 	st.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		// 与设置面板真实布局一致：左导航、右详情，导航的切页请求下一帧由详情区执行。
-		ui.Row(c.Key("test-settings-split")).Fill().Children(func() {
-			ui.Column(c.Key("test-settings-nav")).Width(300).FillHeight().Children(func() {
-				renderSettingsNav(c, st)
+		ui.Row().Key("test-settings-split").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Column().Key("test-settings-nav").Style(ui.Style{Width: 300, Height: style.Fill}).Children(func() {
+				renderSettingsNav(st)
 			})
-			ui.Column(c.Key("test-settings-main")).Grow(1).Children(func() {
-				renderSettingsDetail(c, st)
+			ui.Column().Key("test-settings-main").Style(ui.Style{Grow: 1}).Children(func() {
+				renderSettingsDetail(st)
 			})
 		})
 	}, 1200, 1600)

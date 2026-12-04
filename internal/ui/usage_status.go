@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -193,25 +194,24 @@ type usageSettingsTarget struct {
 }
 
 // renderUsageStatusLine 渲染状态说明行，额度浮窗可附带供应商设置入口。
-func renderUsageStatusLine(c *ui.Context, st usageStatus, fontSize float32, targets ...usageSettingsTarget) {
+func renderUsageStatusLine(st usageStatus, fontSize float32, targets ...usageSettingsTarget) {
 	message := strings.TrimSpace(st.Message)
 	if message == "" {
 		return
 	}
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch st.State {
 	case usageStateNeedsAuth, usageStateUnsupported:
 		if st.State != usageStateNeedsAuth || len(targets) == 0 || targets[0].owner == nil {
-			ui.Text(c, message).
-				FontSize(fontSize).
-				TextColor(ThemeSecondaryText(c))
+			ui.Text(message).
+				Style(ui.Style{FontSize: fontSize, TextColor: ThemeSecondaryText()})
 			return
 		}
-		ui.Column(c.Key("usage-status-line")).Gap(Space1).Children(func() {
-			ui.Text(c, message).
-				FontSize(fontSize).
-				TextColor(ThemeSecondaryText(c))
+		ui.Column().Key("usage-status-line").Style(ui.Style{Gap: Space1}).Children(func() {
+			ui.Text(message).
+				Style(ui.Style{FontSize: fontSize, TextColor: ThemeSecondaryText()})
 			target := targets[0]
-			Button(c, ButtonOpts{
+			Button(ButtonOpts{
 				Key:     "usage-status-settings",
 				Text:    locale.T("sideUsageOpenProviderSettings"),
 				Variant: ButtonSecondary,
@@ -221,9 +221,8 @@ func renderUsageStatusLine(c *ui.Context, st usageStatus, fontSize float32, targ
 			})
 		})
 	case usageStateError:
-		ui.Text(c, message).
-			FontSize(fontSize).
-			TextColor(ThemeWarning(c))
+		ui.Text(message).
+			Style(ui.Style{FontSize: fontSize, TextColor: ThemeWarning()})
 	}
 }
 
@@ -242,9 +241,9 @@ func usageStatusStripLabel(st usageStatus) string {
 }
 
 // usageStatusColor 返回状态短标签的颜色：出错用警告色，未登录/不支持用次要灰。
-func usageStatusColor(c *ui.Context, st usageStatus) ui.Color {
+func usageStatusColor(st usageStatus) style.Color {
 	if st.State == usageStateError {
-		return ThemeWarning(c)
+		return ThemeWarning()
 	}
-	return ThemeSecondaryText(c)
+	return ThemeSecondaryText()
 }

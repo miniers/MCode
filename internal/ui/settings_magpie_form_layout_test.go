@@ -10,8 +10,8 @@ func TestMagpiePersonaFormLayout(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.endpoints.loaded = true
 	st.endpoints.endpoints = []CustomEndpoint{{ID: "gw", Name: "网关", Magpie: true, Enabled: true, PersonaWebURL: "https://example.com"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Gap(Space6).Children(func() { renderMagpiePersonasSheetBody(c, st) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Gap: Space6}).Children(func() { renderMagpiePersonasSheetBody(st) })
 	}, 600, 2000)
 	tt.Frame()
 

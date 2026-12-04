@@ -16,8 +16,8 @@ func TestSettingsSearch_OpenInHitOpensSheet(t *testing.T) {
 		{Name: "Zed", AppPath: "/Applications/Zed.app", Enabled: true},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsWindow(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsWindow(st)
 	}, 1200, 1600)
 	tt.Frame()
 	if err := tt.Click("搜索设置"); err != nil {

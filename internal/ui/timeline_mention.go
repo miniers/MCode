@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -297,11 +298,13 @@ func clipMentionPreviewText(text string, limit int) string {
 // 浮层锚定在气泡段落上（胶囊是段落里的内联文本，无法单独作为锚点）。
 // 开合状态在渲染结束后写回，关闭记录按帧刷新，避免收起后下一次点击被旧记录挡住
 // （同 renderSwarmCapsule 的处理）。
-func renderMentionPreview(c *ui.Context, s *chatState, anchor ui.Element, key string, seg mentionSegment) {
+func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg mentionSegment) {
+	c := ui.Current()
 	open, _ := mentionPreviewState(key)
 	openedBefore := open
 	closeRequested := false
-	panel := appPopover(c.Key("mention-preview-"+key), anchor, &open, nil, func() {
+	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+	panel := appPopover(anchor, &open, nil, func() {
 		_, winHeight := c.Size()
 		maxH := max(160, winHeight-200)
 		if maxH > mentionPreviewMaxHeight {
@@ -309,31 +312,26 @@ func renderMentionPreview(c *ui.Context, s *chatState, anchor ui.Element, key st
 		}
 		exists := mentionThreadExists(s, seg.ThreadID)
 		digest := mentionPreviewDigestOf(seg.ThreadID)
-		card := ui.Column(c.Key("mention-preview-card-"+key)).
-			Width(mentionPreviewWidth).
-			Padding(Space4, Space5, Space4, Space5).
-			Gap(Space3).
-			Radius(RadiusLG).
-			Background(ThemeSurface(c)).
-			Border(Hairline, ThemeBorder(c))
-		applyElevation(c, card, ElevPopover).
+		card := ui.Column().Key("mention-preview-card-" + key).
+			Style(ui.Style{Width: style.Px(mentionPreviewWidth), Padding: style.Pad(
+				Space4, Space5, Space4, Space5), Gap: Space3, Radius: RadiusLG, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()})
+		applyElevation(card, ElevPopover).
 			Children(func() {
-				renderMentionPreviewHeader(c, s, seg)
+				renderMentionPreviewHeader(s, seg)
+				// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				switch {
 				case !exists || (digest != nil && digest.missing):
-					ui.Text(c, locale.T("tlMentionChatMissing")).FontSize(scaledFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+					ui.Text(locale.T("tlMentionChatMissing")).Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 				case digest == nil || digest.loading:
-					renderSkeletonRows(c, "mention-preview-skeleton-"+key, 3, scaledFont(TypeCaption)+scaledFont(TypeFootnote)*1.45, Space3)
+					renderSkeletonRows("mention-preview-skeleton-"+key, 3, scaledFont(TypeCaption)+scaledFont(TypeFootnote)*1.45, Space3)
 				case digest.err != "":
-					ui.Text(c, locale.T("tlMentionLoadFailed", "err", digest.err)).
-						FontSize(scaledFont(TypeFootnote)).
-						LineHeight(1.4).
-						TextColor(ThemeDanger(c))
+					ui.Text(locale.T("tlMentionLoadFailed", "err", digest.err)).
+						Style(ui.Style{FontSize: scaledFont(TypeFootnote), LineHeight: 1.4, TextColor: ThemeDanger()})
 				default:
-					renderMentionPreviewBody(c, key, digest, maxH)
+					renderMentionPreviewBody(key, digest, maxH)
 				}
 				if exists {
-					renderMentionPreviewJump(c, s, key, seg, func() { closeRequested = true })
+					renderMentionPreviewJump(s, key, seg, func() { closeRequested = true })
 				}
 			})
 	})
@@ -342,6 +340,7 @@ func renderMentionPreview(c *ui.Context, s *chatState, anchor ui.Element, key st
 	}
 	mentionPreviewMu.Lock()
 	mentionPreviewOpen[key] = open
+	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
 	mentionPreviewDismissed[key] = openedBefore && !open && panel.Dismissed()
 	if !open && mentionPreviewActive == key {
 		mentionPreviewActive = ""
@@ -350,95 +349,82 @@ func renderMentionPreview(c *ui.Context, s *chatState, anchor ui.Element, key st
 }
 
 // renderMentionPreviewHeader 渲染浮层头部：被引用会话的当前标题。
-func renderMentionPreviewHeader(c *ui.Context, s *chatState, seg mentionSegment) {
+func renderMentionPreviewHeader(s *chatState, seg mentionSegment) {
 	title := mentionThreadTitle(s, seg.ThreadID)
 	if title == "" {
 		title = strings.TrimPrefix(seg.Text, "@")
 	}
-	ui.Text(c, title).
-		FontSize(scaledFont(TypeBody)).
-		FontWeight(600).
-		TextColor(ThemePrimaryText(c)).
-		SingleLine()
+	ui.Text(title).
+		Style(ui.Style{FontSize: scaledFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
 }
 
 // renderMentionPreviewBody 渲染三段式摘要正文：目标、近期对话与结论，超出高度上限时内部滚动。
-func renderMentionPreviewBody(c *ui.Context, key string, digest *mentionPreviewDigest, maxH float32) {
+func renderMentionPreviewBody(key string, digest *mentionPreviewDigest, maxH float32) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if strings.TrimSpace(digest.goal) == "" && strings.TrimSpace(digest.conclusion) == "" && len(digest.recent) == 0 {
-		ui.Text(c, locale.T("tlMentionEmpty")).FontSize(scaledFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+		ui.Text(locale.T("tlMentionEmpty")).Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 		return
 	}
-	ui.Scroll(c.Key("mention-preview-scroll-" + key)).FillWidth().MaxHeight(maxH).Children(func() {
-		ui.Column(c.Key("mention-preview-body-" + key)).FillWidth().Gap(Space3).Children(func() {
-			renderMentionPreviewSection(c, key+"-goal", locale.T("tlMentionGoal"), digest.goal)
+	ui.ScrollView().Key("mention-preview-scroll-" + key).Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(maxH)}).Children(func() {
+		ui.Column().Key("mention-preview-body-" + key).Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+			renderMentionPreviewSection(key+"-goal", locale.T("tlMentionGoal"), digest.goal)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(digest.recent) > 0 {
-				ui.Text(c, locale.T("tlMentionRecent")).
-					FontSize(scaledFont(TypeCaption)).
-					FontWeight(600).
-					TextColor(ThemeAccent(c))
-				ui.Column(c.Key("mention-preview-recent-" + key)).FillWidth().Gap(Space2).Children(func() {
+				ui.Text(locale.T("tlMentionRecent")).
+					Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 600, TextColor: ThemeAccent()})
+				ui.Column().Key("mention-preview-recent-" + key).Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
 					for i, line := range digest.recent {
-						ui.Column(c.Key(fmt.Sprintf("mention-preview-recent-%s-%d", key, i))).
-							FillWidth().
-							Gap(Space0).
+						ui.Column().Key(fmt.Sprintf("mention-preview-recent-%s-%d", key, i)).
+							Style(ui.Style{Width: style.Fill, Gap: Space0}).
 							Children(func() {
-								ui.Text(c, line.role).
-									FontSize(scaledFont(TypeCaption)).
-									FontWeight(600).
-									TextColor(ThemeSecondaryText(c))
-								ui.Text(c, line.text).
+								ui.Text(line.role).
+									Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText()})
+								ui.Text(line.text).
 									Selectable().
-									FontSize(scaledFont(TypeFootnote)).
-									LineHeight(1.4).
-									TextColor(ThemePrimaryText(c).Alpha(0.9))
+									Style(ui.Style{FontSize: scaledFont(TypeFootnote), LineHeight: 1.4, TextColor: ThemePrimaryText().Alpha(0.9)})
 							})
 					}
 				})
 			}
-			renderMentionPreviewSection(c, key+"-conclusion", locale.T("tlMentionConclusion"), digest.conclusion)
+			renderMentionPreviewSection(key+"-conclusion", locale.T("tlMentionConclusion"), digest.conclusion)
 		})
 	})
 }
 
 // renderMentionPreviewSection 渲染摘要里的一段（标题 + 正文），内容为空时整段不占位。
-func renderMentionPreviewSection(c *ui.Context, key, label, text string) {
+func renderMentionPreviewSection(key, label, text string) {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
-	ui.Column(c.Key("mention-preview-" + key)).FillWidth().Gap(Space0).Children(func() {
-		ui.Text(c, label).
-			FontSize(scaledFont(TypeCaption)).
-			FontWeight(600).
-			TextColor(ThemeAccent(c))
-		ui.Text(c, text).
+	ui.Column().Key("mention-preview-" + key).Style(ui.Style{Width: style.Fill, Gap: Space0}).Children(func() {
+		ui.Text(label).
+			Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 600, TextColor: ThemeAccent()})
+		ui.Text(text).
 			Selectable().
-			FontSize(scaledFont(TypeFootnote)).
-			LineHeight(1.45).
-			TextColor(ThemePrimaryText(c))
+			Style(ui.Style{FontSize: scaledFont(TypeFootnote), LineHeight: 1.45, TextColor: ThemePrimaryText()})
 	})
 }
 
 // renderMentionPreviewJump 渲染浮层底部的「跳转到该会话」按钮：切换会话并收起浮层。
-func renderMentionPreviewJump(c *ui.Context, s *chatState, key string, seg mentionSegment, onJumped func()) {
-	btn := ui.ButtonBase(c.Key("mention-preview-jump-"+key)).
+func renderMentionPreviewJump(s *chatState, key string, seg mentionSegment, onJumped func()) {
+	btn := ui.ButtonBase().Key("mention-preview-jump-" + key).
 		Label(locale.T("tlMentionJump")).
-		Radius(RadiusSM).
-		Padding(Space1, Space3).
-		Background(ThemeAccent(c).Alpha(0.14))
+		Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+			Space1, Space3), Background: ThemeAccent().Alpha(0.14)})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if btn.Hovered() {
-		btn.Background(ThemeAccent(c).Alpha(0.24))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		btn.Background(ThemeAccent().Alpha(0.24))
 	}
-	if btn.Clicked() {
+	btn.OnClick(func() {
 		if onJumped != nil {
 			onJumped()
 		}
 		s.headerSelectThread(seg.ThreadID)
-	}
+	})
 	btn.Children(func() {
-		ui.Text(c, locale.T("tlMentionJump")).
-			FontSize(scaledFont(TypeFootnote)).
-			FontWeight(500).
-			TextColor(ThemeAccent(c))
+		ui.Text(locale.T("tlMentionJump")).
+			Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemeAccent()})
 	})
 }
 
@@ -448,17 +434,15 @@ func renderMentionPreviewJump(c *ui.Context, s *chatState, key string, seg menti
 // mygo 的段落只允许文本元素内联（非文本子元素会 panic），所以胶囊内不放图标，
 // 浮层锚定在整段气泡上。
 // MaxWidthPercent(100)：与普通正文同理，段落要压回气泡内容宽度，否则超宽段落会向左溢出气泡。
-func renderUserMentionParagraph(c *ui.Context, s *chatState, m Message, segments []mentionSegment) {
-	para := ui.RichText(c).
-		MaxWidthPercent(100).
-		FontSize(scaledFont(TypeBody)).
-		LineHeight(1.45).
-		TextColor(ThemePrimaryText(c))
+func renderUserMentionParagraph(s *chatState, m Message, segments []mentionSegment) {
+	para := ui.RichText().
+		Style(ui.Style{MaxWidth: style.Percent(100), FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemePrimaryText()})
 	para.Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, seg := range segments {
 			if seg.ThreadID == "" {
 				if seg.Text != "" {
-					ui.Text(c, seg.Text)
+					ui.Text(seg.Text)
 				}
 				continue
 			}
@@ -468,13 +452,8 @@ func renderUserMentionParagraph(c *ui.Context, s *chatState, m Message, segments
 			if tooltip == "" {
 				tooltip = seg.Text
 			}
-			ui.Text(c.Key("mention-"+key), seg.Text).
-				TextColor(ThemeAccent(c)).
-				FontWeight(500).
-				Background(ThemeAccent(c).Alpha(0.18)).
-				Radius(RadiusSM).
-				Tooltip(tooltip).
-				Cursor(ui.CursorPointer).
+			ui.Text(seg.Text).Key("mention-" + key).
+				Style(ui.Style{TextColor: ThemeAccent(), FontWeight: 500, Background: ThemeAccent().Alpha(0.18), Radius: RadiusSM, Cursor: style.CursorPointer}).Tooltip(tooltip).
 				OnClick(func() {
 					// 浮层展开时点胶囊，PopoverBase 已先把状态置为关闭并把这次按下传给胶囊，
 					// 这里不能反手再打开，否则会互相抵消（同 renderSwarmCapsule）。
@@ -495,7 +474,7 @@ func renderUserMentionParagraph(c *ui.Context, s *chatState, m Message, segments
 		}
 		key := mentionPreviewKey(m.ID, i)
 		if open, _ := mentionPreviewState(key); open && mentionPreviewIsActive(key) {
-			renderMentionPreview(c, s, para, key, seg)
+			renderMentionPreview(s, para, key, seg)
 			continue
 		}
 		// 未展开时每帧清掉旧的关闭记录，避免浮层收起后下一次点击又被它挡住。

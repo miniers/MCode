@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,7 +20,7 @@ var quotaRingCache = struct {
 	items map[string]*ui.SVG
 }{items: make(map[string]*ui.SVG)}
 
-func makeQuotaRingSVG(dark bool, outer, inner float64, hasOuter, hasInner bool, outerColor, innerColor ui.Color) *ui.SVG {
+func makeQuotaRingSVG(dark bool, outer, inner float64, hasOuter, hasInner bool, outerColor, innerColor s.Color) *ui.SVG {
 	outer = math.Round(math.Max(0, math.Min(1, outer))*100) / 100
 	inner = math.Round(math.Max(0, math.Min(1, inner))*100) / 100
 	key := fmt.Sprintf("%t|%.2f|%.2f|%t|%t|%v|%v", dark, outer, inner, hasOuter, hasInner, outerColor, innerColor)
@@ -33,7 +34,7 @@ func makeQuotaRingSVG(dark bool, outer, inner float64, hasOuter, hasInner bool, 
 		track = "rgba(255, 255, 255, 0.12)"
 	}
 	var content strings.Builder
-	draw := func(radius, fraction float64, color ui.Color) {
+	draw := func(radius, fraction float64, color s.Color) {
 		circumference := 2 * math.Pi * radius
 		fmt.Fprintf(&content, `<circle cx="12" cy="12" r="%g" fill="none" stroke="%s" stroke-width="%g"/>`, radius, track, quotaRingStrokeWidth)
 		if fraction > 0 {
@@ -98,27 +99,30 @@ func quotaRingWindows(provider string, windows []ProviderQuotaWindow) (outer, in
 	return
 }
 
-func renderComposerQuotaRing(c *ui.Context, key, label string, outer, inner *quotaRingWindow) {
-	host := ui.Box(c.Key("composer-quota-ring-"+key)).Label(label).Size(IconMD, IconMD)
-	var outerValue, innerValue float32
-	if outer != nil {
-		outerValue = float32(outer.used / 100)
+// renderComposerQuotaRing 渲染输入框旁的额度圆环。rings 在响应式作用域里读取：
+// 额度变化时圆环按动画过渡，减少动效时直接落在终点。
+func renderComposerQuotaRing(key, label string, rings func() (outer, inner *quotaRingWindow)) {
+	usedOf := func(w *quotaRingWindow) float32 {
+		if w == nil {
+			return 0
+		}
+		return float32(w.used / 100)
 	}
-	if inner != nil {
-		innerValue = float32(inner.used / 100)
-	}
-	if !reduceMotion(c) {
-		outerValue = host.AnimateTo("outer", outerValue, ui.Animation{Duration: animateDuration(c, DurSlow), Ease: ui.EaseOut})
-		innerValue = host.AnimateTo("inner", innerValue, ui.Animation{Duration: animateDuration(c, DurSlow), Ease: ui.EaseOut})
-	}
-	outerColor, innerColor := ThemeSecondaryText(c), ThemeSecondaryText(c)
-	if outer != nil {
-		outerColor = quotaLevelColor(c, outer.used)
-	}
-	if inner != nil {
-		innerColor = quotaLevelColor(c, inner.used)
-	}
-	host.Children(func() {
-		ui.Image(c, makeQuotaRingSVG(isDark(c), float64(outerValue), float64(innerValue), outer != nil, inner != nil, outerColor, innerColor)).Size(IconMD, IconMD).Fit(ui.Contain)
-	})
+	outerAnim := motionAnimateTo(func() float32 { outer, _ := rings(); return usedOf(outer) }, DurSlow, ui.EaseOut)
+	innerAnim := motionAnimateTo(func() float32 { _, inner := rings(); return usedOf(inner) }, DurSlow, ui.EaseOut)
+	ui.Box().Key("composer-quota-ring-" + key).Label(label).
+		Style(ui.Style{Width: s.Px(IconMD), Height: s.Px(IconMD)}).
+		Children(func() {
+			ui.Image(func() ui.ImageSource {
+				outer, inner := rings()
+				outerColor, innerColor := ThemeSecondaryText(), ThemeSecondaryText()
+				if outer != nil {
+					outerColor = quotaLevelColor(outer.used)
+				}
+				if inner != nil {
+					innerColor = quotaLevelColor(inner.used)
+				}
+				return makeQuotaRingSVG(isDark(), float64(outerAnim.Get()), float64(innerAnim.Get()), outer != nil, inner != nil, outerColor, innerColor)
+			}).Style(ui.Style{Width: s.Px(IconMD), Height: s.Px(IconMD)})
+		})
 }

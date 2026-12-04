@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -12,9 +13,9 @@ func TestMotionTimelineMessageEnter(t *testing.T) {
 	setAppReduceMotion(t, true)
 	options := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
 	view := func(animate bool) func(*ui.Context) {
-		return func(c *ui.Context) {
-			row := ui.Box(c.Key("message")).Size(40, 20).Background(ui.Color{R: 255, A: 255}).Label("message")
-			animateMessageEnter(c, row, "new", animate)
+		return func() {
+			row := ui.Box().Key("message").Style(ui.Style{Width: 40, Height: 20, Background: style.Color{R: 255, A: 255}}).Label("message")
+			animateMessageEnter(row, "new", animate)
 		}
 	}
 	actual := ui.NewTesterWith(view(true), 100, 60, options)
@@ -44,8 +45,8 @@ func TestMotionTimelineSkeletonAndShimmer(t *testing.T) {
 	options := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
 	t.Run("skeleton", func(t *testing.T) {
 		setAppReduceMotion(t, true)
-		view := func(c *ui.Context) {
-			renderTimelineSkeleton(c)
+		view := func() {
+			renderTimelineSkeleton()
 		}
 		tester := ui.NewTesterWith(view, 200, 100, options)
 		tester.Frame()
@@ -68,9 +69,9 @@ func TestMotionTimelineSkeletonAndShimmer(t *testing.T) {
 	})
 	t.Run("shimmer", func(t *testing.T) {
 		setAppReduceMotion(t, true)
-		view := func(c *ui.Context) {
-			renderShimmerTitle(c, "shimmer", "扫光", true, func() ui.Element {
-				return ui.Text(c, "标题")
+		view := func() {
+			renderShimmerTitle("shimmer", "扫光", true, func() ui.Element {
+				return ui.Text("标题")
 			})
 		}
 		tester := ui.NewTesterWith(view, 200, 100, options)
@@ -99,9 +100,9 @@ func TestMotionTimelineSkeletonDisappears(t *testing.T) {
 	setAppReduceMotion(t, true)
 	s := newChatState(NewFakeClient())
 	s.timelineLoadingThread = "motion-skeleton"
-	tester := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c.Key("host")).Fill().Children(func() {
-			renderTimelineSkeletonLayer(c, s, "motion-skeleton", false)
+	tester := ui.NewTesterWith(func() {
+		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderTimelineSkeletonLayer(s, "motion-skeleton", false)
 		})
 	}, 300, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tester.Frame()
@@ -121,12 +122,12 @@ func TestMotionTimelineSkeletonLoadError(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	s.timelineLoadingThread = "motion-skeleton"
 	s.timelineLoadErrors = map[string]string{"motion-skeleton": "加载失败"}
-	view := func(c *ui.Context) {
-		ui.Column(c.Key("host")).Fill().Children(func() {
-			renderTimelineSkeletonLayer(c, s, "motion-skeleton", false)
+	view := func() {
+		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderTimelineSkeletonLayer(s, "motion-skeleton", false)
 		})
 	}
-	empty := func(c *ui.Context) { ui.Column(c.Key("host")).Fill() }
+	empty := func() { ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}) }
 	options := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
 	tester := ui.NewTesterWith(view, 300, 200, options)
 	baseline := ui.NewTesterWith(empty, 300, 200, options)

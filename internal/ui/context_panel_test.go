@@ -804,9 +804,9 @@ func TestContextPanel_OpenDocInDefaultEditor(t *testing.T) {
 	cp.open = true
 	contextPanelMu.Unlock()
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		applyAppTheme(c)
-		renderContextDocView(c, s)
+	tt := ui.NewTesterWith(func() {
+		applyAppTheme()
+		renderContextDocView(s)
 	}, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	if err := tt.Click("在编辑器中打开"); err != nil {
 		t.Fatalf("点击「在编辑器中打开」失败: %v", err)
@@ -925,9 +925,9 @@ func TestContextModalHeadingJump(t *testing.T) {
 		cp.editing = false
 		contextPanelMu.Unlock()
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			applyAppTheme(c)
-			renderContextModal(c, s)
+		tt := ui.NewTesterWith(func() {
+			applyAppTheme()
+			renderContextModal(s)
 		}, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		if _, ok := tt.Find("context-heading-bar"); ok {
 			t.Fatal("没有 ## 标题时不应渲染章节跳转条")

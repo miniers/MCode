@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 	"mcode/internal/openartifact"
@@ -574,16 +575,15 @@ func checkOpenArtifactUpdate(st *SettingsState) {
 	}()
 }
 
-func renderOpenArtifactErrorText(c *ui.Context, errText string) {
+func renderOpenArtifactErrorText(errText string) {
 	if errText == "" {
 		return
 	}
-	ui.Text(c, errText).
-		FontSize(uiFont(TypeFootnote)).
-		TextColor(ThemeDanger(c)).
-		SingleLine().
-		Shrink(1).
-		MinWidth(0).
+	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	ui.Text(errText).
+		Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1, MinWidth: style.Px(
+
+			0)}).Shrink(1).
 		Tooltip(errText)
 }
 
@@ -596,7 +596,7 @@ func openArtifactFeatureEnabled(st *SettingsState) bool {
 
 type openArtifactEnabledControl struct{}
 
-func (openArtifactEnabledControl) render(c *ui.Context, st *SettingsState, s setting) {
+func (openArtifactEnabledControl) render(st *SettingsState, s setting) {
 	ensureOpenArtifactLoaded(st)
 
 	var enabled bool
@@ -614,22 +614,22 @@ func (openArtifactEnabledControl) render(c *ui.Context, st *SettingsState, s set
 	}
 	openArtifactUI.mu.Unlock()
 
-	renderOpenArtifactErrorText(c, errText)
+	renderOpenArtifactErrorText(errText)
 
 	label := locale.T("setExtToggleItem", "title", s.resolved().Title)
 	if busy {
-		SwitchDisabled(c, s.ID+"-switch", enabled, label)
+		SwitchDisabled(s.ID+"-switch", enabled, label)
 		return
 	}
 	val := enabled
-	Switch(c, s.ID+"-switch", &val, label, func(next bool) {
+	Switch(s.ID+"-switch", &val, label, func(next bool) {
 		setOpenArtifactEnabled(st, next)
 	})
 }
 
 type openArtifactPrewarmControl struct{}
 
-func (openArtifactPrewarmControl) render(c *ui.Context, st *SettingsState, s setting) {
+func (openArtifactPrewarmControl) render(st *SettingsState, s setting) {
 	ensureOpenArtifactLoaded(st)
 
 	var featureEnabled, prewarm bool
@@ -645,22 +645,22 @@ func (openArtifactPrewarmControl) render(c *ui.Context, st *SettingsState, s set
 	errText := openArtifactUI.prewarmErr
 	openArtifactUI.mu.Unlock()
 
-	renderOpenArtifactErrorText(c, errText)
+	renderOpenArtifactErrorText(errText)
 
 	label := locale.T("setExtToggleItem", "title", s.resolved().Title)
 	if busy || !featureEnabled {
-		SwitchDisabled(c, s.ID+"-switch", prewarm, label)
+		SwitchDisabled(s.ID+"-switch", prewarm, label)
 		return
 	}
 	val := prewarm
-	Switch(c, s.ID+"-switch", &val, label, func(next bool) {
+	Switch(s.ID+"-switch", &val, label, func(next bool) {
 		setOpenArtifactPrewarm(st, next)
 	})
 }
 
 type openArtifactNodeControl struct{}
 
-func (openArtifactNodeControl) render(c *ui.Context, st *SettingsState, s setting) {
+func (openArtifactNodeControl) render(st *SettingsState, s setting) {
 	ensureOpenArtifactLoaded(st)
 
 	openArtifactUI.mu.Lock()
@@ -671,22 +671,21 @@ func (openArtifactNodeControl) render(c *ui.Context, st *SettingsState, s settin
 	downloadErr := openArtifactUI.downloadErr
 	openArtifactUI.mu.Unlock()
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if downloading {
-		ui.Text(c, locale.T("setExtDownloadingPct", "pct", pct)).
-			FontSize(uiFont(TypeFootnote)).
-			TextColor(ThemeSecondaryText(c)).
-			SingleLine()
-		ui.Column(c.Key("artifact-node-progress-wrap")).Width(96).Children(func() {
-			ProgressBar(c, ProgressBarProps{
+		ui.Text(locale.T("setExtDownloadingPct", "pct", pct)).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+		ui.Column().Key("artifact-node-progress-wrap").Style(ui.Style{Width: 96}).Children(func() {
+			ProgressBar(ProgressBarProps{
 				Key:    "artifact-node-progress",
 				Label:  locale.T("setExtDownloadNode"),
 				Ratio:  float32(pct) / 100,
 				Height: Space0,
-				Track:  ThemeAccent(c).Alpha(0.22),
-				Fill:   ThemeAccent(c),
+				Track:  ThemeAccent().Alpha(0.22),
+				Fill:   ThemeAccent(),
 			})
 		})
-		Button(c, ButtonOpts{
+		Button(ButtonOpts{
 			Key:     "btn-artifact-cancel-download",
 			Text:    locale.T("commonCancel"),
 			Variant: ButtonSecondary,
@@ -695,30 +694,27 @@ func (openArtifactNodeControl) render(c *ui.Context, st *SettingsState, s settin
 		return
 	}
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !loaded {
-		ui.Text(c, locale.T("setExtDetecting")).
-			FontSize(uiFont(TypeFootnote)).
-			TextColor(ThemeSecondaryText(c)).
-			SingleLine()
+		ui.Text(locale.T("setExtDetecting")).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 		return
 	}
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if status.OK {
 		verText := locale.T("setExtAvailable")
 		if ver := strings.TrimPrefix(strings.TrimSpace(status.Version), "v"); ver != "" {
 			verText = "v" + ver
 		}
-		ui.Text(c, verText).
-			FontSize(uiFont(TypeFootnote)).
-			TextColor(ThemeSecondaryText(c)).
-			SingleLine()
+		ui.Text(verText).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 		if status.Path != "" {
-			ui.Text(c, status.Path).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(ThemeSecondaryText(c)).
-				SingleLine().
-				Shrink(1).
-				MinWidth(0).
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Text(status.Path).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(
+
+					0)}).Shrink(1).
 				Tooltip(status.Path)
 		}
 		return
@@ -728,12 +724,10 @@ func (openArtifactNodeControl) render(c *ui.Context, st *SettingsState, s settin
 	if ver := strings.TrimPrefix(strings.TrimSpace(status.Version), "v"); ver != "" {
 		statusText = locale.T("setExtNodeTooOld", "version", ver, "min", noderuntime.MinVersion)
 	}
-	ui.Text(c, statusText).
-		FontSize(uiFont(TypeFootnote)).
-		TextColor(ThemeSecondaryText(c)).
-		SingleLine()
-	renderOpenArtifactErrorText(c, downloadErr)
-	Button(c, ButtonOpts{
+	ui.Text(statusText).
+		Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+	renderOpenArtifactErrorText(downloadErr)
+	Button(ButtonOpts{
 		Key:     "btn-artifact-download-node",
 		Text:    locale.T("setExtDownloadNode"),
 		Variant: ButtonSecondary,
@@ -743,7 +737,7 @@ func (openArtifactNodeControl) render(c *ui.Context, st *SettingsState, s settin
 
 type openArtifactVersionControl struct{}
 
-func (openArtifactVersionControl) render(c *ui.Context, st *SettingsState, s setting) {
+func (openArtifactVersionControl) render(st *SettingsState, s setting) {
 	ensureOpenArtifactLoaded(st)
 
 	openArtifactUI.mu.Lock()
@@ -754,25 +748,23 @@ func (openArtifactVersionControl) render(c *ui.Context, st *SettingsState, s set
 	updateErr := openArtifactUI.updateErr
 	openArtifactUI.mu.Unlock()
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if ver := strings.TrimPrefix(strings.TrimSpace(version), "v"); ver != "" {
-		ui.Text(c, "v"+ver).
-			FontSize(uiFont(TypeFootnote)).
-			TextColor(ThemeSecondaryText(c)).
-			SingleLine()
+		ui.Text("v" + ver).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if upToDate && updateErr == "" && !updating {
-		ui.Text(c, locale.T("setExtLatestShort")).
-			FontSize(uiFont(TypeFootnote)).
-			TextColor(ThemeSecondaryText(c)).
-			SingleLine()
+		ui.Text(locale.T("setExtLatestShort")).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 	}
-	renderOpenArtifactErrorText(c, updateErr)
+	renderOpenArtifactErrorText(updateErr)
 
 	label := locale.T("setExtCheckUpdate")
 	if updating {
 		label = locale.T("setExtChecking")
 	}
-	Button(c, ButtonOpts{
+	Button(ButtonOpts{
 		Key:      "btn-artifact-check-update",
 		Text:     label,
 		Variant:  ButtonSecondary,

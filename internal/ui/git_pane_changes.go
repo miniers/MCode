@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 	"mcode/internal/locale"
@@ -187,7 +188,8 @@ func gitChangesDiscard(ps *gitPaneState, st *gitChangesState, client gitChangesC
 }
 
 // gitFileMenu 是改动卡片「⋯」与右键共用的文件菜单；entry 为空表示文件已不在工作区状态里。
-func gitFileMenu(m *ui.Menu, c *ui.Context, s *chatState, threadID string, ps *gitPaneState, entry git.StatusEntry, onLineStage func()) {
+func gitFileMenu(m *ui.Menu, s *chatState, threadID string, ps *gitPaneState, entry git.StatusEntry, onLineStage func()) {
+	c := ui.Current()
 	st := gitChangesStateFor(ps)
 	client, _ := s.client.(gitChangesClient)
 	st.mu.Lock()
@@ -245,15 +247,15 @@ func gitFileMenu(m *ui.Menu, c *ui.Context, s *chatState, threadID string, ps *g
 
 // renderGitCommitComposer 是「未提交」改动底部的提交框：AI 生成提交信息、提交、提交并推送与修改上次提交。
 // ⌘⏎ 注册在 host 上；工作区干净且不在修改上次提交时只保留确认弹窗，有远端时原地换成同步按钮。
-func renderGitCommitComposer(c *ui.Context, s *chatState, threadID string, ps *gitPaneState, host ui.Element) {
-	renderGitCommitComposerBody(c, s, threadID, ps, host, true)
+func renderGitCommitComposer(s *chatState, threadID string, ps *gitPaneState, host ui.Element) {
+	renderGitCommitComposerBody(s, threadID, ps, host, true)
 }
 
-func renderGitCommitComposerCard(c *ui.Context, s *chatState, threadID string, ps *gitPaneState, host ui.Element) {
-	renderGitCommitComposerBody(c, s, threadID, ps, host, false)
+func renderGitCommitComposerCard(s *chatState, threadID string, ps *gitPaneState, host ui.Element) {
+	renderGitCommitComposerBody(s, threadID, ps, host, false)
 }
 
-func renderGitChangesDialogsFor(c *ui.Context, s *chatState, threadID string, ps *gitPaneState) {
+func renderGitChangesDialogsFor(s *chatState, threadID string, ps *gitPaneState) {
 	client, ok := s.client.(gitChangesClient)
 	if !ok || ps == nil {
 		return
@@ -261,10 +263,11 @@ func renderGitChangesDialogsFor(c *ui.Context, s *chatState, threadID string, ps
 	ps.mu.Lock()
 	entries := append([]git.StatusEntry(nil), ps.entries...)
 	ps.mu.Unlock()
-	renderGitChangesDialogs(c, ps, gitChangesStateFor(ps), client, threadID, gitChangesGroups(entries))
+	renderGitChangesDialogs(ps, gitChangesStateFor(ps), client, threadID, gitChangesGroups(entries))
 }
 
-func renderGitCommitComposerBody(c *ui.Context, s *chatState, threadID string, ps *gitPaneState, host ui.Element, withDialogs bool) {
+func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState, host ui.Element, withDialogs bool) {
+	c := ui.Current()
 	ps.mu.Lock()
 	entries := append([]git.StatusEntry(nil), ps.entries...)
 	state, syncing := ps.state, ps.syncing
@@ -347,21 +350,25 @@ func renderGitCommitComposerBody(c *ui.Context, s *chatState, threadID string, p
 	if autoGenerate {
 		generate()
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(entries) == 0 && !amend && !success {
 		label, action := gitPaneSyncAction(state)
 		if action == "fetch" || state.RemoteURL == "" || state.Detached {
 			return
 		}
-		ui.Column(c.Key("git-changes-sync-card")).FillWidth().Shrink(0).Padding(Space3).BorderWidth(Hairline, 0, 0, 0).BorderColor(ThemeBorder(c)).Transition(motionCollapse(c)).Children(func() {
-			b := ui.ButtonBase(c.Key("git-changes-sync")).Label(label).FillWidth().Height(ControlLG).Gap(Space2).AlignItems(ui.Center).Radius(RadiusSM).Disabled(syncing).Background(ThemeAccent(c)).Transition(motionFeedback(c))
-			scale := motionPressScale(c, b, "git-changes-sync-press", !syncing && b.Pressed())
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		ui.Column().Key("git-changes-sync-card").Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(Space3), Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeBorder()}).Transition(motionCollapse()).Children(func() {
+			b := ui.ButtonBase().Key("git-changes-sync").Label(label).Style(ui.Style{Width: style.Fill, Height: style.Px(ControlLG), Gap: Space2, Align: style.Center, Radius: RadiusSM, Background: ThemeAccent()}).Disabled(syncing).Transition(motionFeedback())
+			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+			scale := motionPressScale(b, "git-changes-sync-press", !syncing && b.Pressed())
+			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 			b.Scale(scale, scale)
 			b.OnClick(func() { ps.run(action) })
 			b.Children(func() {
 				if syncing {
-					LoadingIndicator(c, "git-changes-sync-loading", "", IconSM, ThemeOnAccent(c))
+					LoadingIndicator("git-changes-sync-loading", "", IconSM, ThemeOnAccent())
 				}
-				ui.Text(c, label).FontSize(uiFont(TypeFootnote)).TextColor(ThemeOnAccent(c))
+				ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeOnAccent()})
 			})
 		})
 		return
@@ -448,35 +455,37 @@ func renderGitCommitComposerBody(c *ui.Context, s *chatState, threadID string, p
 	if width <= 0 {
 		width = inspectorSession(s).Width
 	}
-	ui.Column(c.Key("git-changes-commit-card")).FillWidth().Shrink(0).Padding(Space3).Gap(Space2).BorderWidth(Hairline, 0, 0, 0).BorderColor(ThemeBorder(c)).Transition(motionCollapse(c)).Children(func() {
+	ui.Column().Key("git-changes-commit-card").Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(Space3), Gap: Space2, Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeBorder()}).Transition(motionCollapse()).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if amend {
-			chip := ui.ButtonBase(c.Key("git-changes-amend-chip")).Label(locale.T("gitCloseAmendCommit")).Tooltip(locale.T("gitAmendCommit")).Height(ControlSM).Padding(0, Space2).Gap(Space1).Radius(RadiusSM).AlignItems(ui.Center).Background(ThemeHover(c))
+			chip := ui.ButtonBase().Key("git-changes-amend-chip").Label(locale.T("gitCloseAmendCommit")).Tooltip(locale.T("gitAmendCommit")).Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(0, Space2), Gap: Space1, Radius: RadiusSM, Align: style.Center, Background: ThemeHover()})
 			if pushed {
 				chip.Tooltip(locale.T("gitAmendPushedTip"))
 			}
 			chip.OnClick(func() { st.mu.Lock(); st.amend = false; st.mu.Unlock() })
 			chip.Children(func() {
 				if pushed {
-					ui.Icon(c, IconAlertTriangle()).Size(IconSM, IconSM).TextColor(ThemeWarning(c))
+					ui.Icon(IconAlertTriangle()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeWarning()})
 				}
-				ui.Text(c, locale.T("gitAmendCommit")).FontSize(uiFont(TypeCaption))
-				ui.Icon(c, IconX()).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
+				ui.Text(locale.T("gitAmendCommit")).Style(ui.Style{FontSize: uiFont(TypeCaption)})
+				ui.Icon(IconX()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
 			})
 		}
 		var area ui.Element
-		ui.Column(c.Key("git-changes-input-row")).FillWidth().Children(func() {
+		ui.Column().Key("git-changes-input-row").Style(ui.Style{Width: style.Fill}).Children(func() {
 			const messageRightPadding = ControlSM + Space3
 			placeholder := locale.T("gitCommitMessage")
 			if generating || autoGenerate {
 				placeholder = locale.T("gitGenerating")
 			}
-			area = ui.TextArea(c.Key("git-changes-message"), &draft).Label(locale.T("gitCommitMessage")).Placeholder(placeholder).FontSize(uiFont(TypeBody)).FillWidth().MinWidth(0).Padding(Space2, messageRightPadding, Space2, Space3)
+			// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep draft in a *ui.Signal and pass it
+			area = ui.TextArea(&draft).Key("git-changes-message").Label(locale.T("gitCommitMessage")).Placeholder(placeholder).Style(ui.Style{FontSize: uiFont(TypeBody), Width: style.Fill, MinWidth: style.Px(0), Padding: style.Pad(Space2, messageRightPadding, Space2, Space3)})
 			textWidth := area.Bounds().W - ControlSM - Space3*2
 			if textWidth <= 0 {
 				textWidth = max(ControlLG, width-Space8*2)
 			}
 			lineHeight := uiFont(TypeBody) * 1.4
-			_, textHeight := cachedMeasureText(c, textWidth, ui.Span{Text: draft + "\n", Size: uiFont(TypeBody)})
+			_, textHeight := cachedMeasureText(textWidth, ui.Span{Text: draft + "\n", Size: uiFont(TypeBody)})
 			area.Height(min(max(textHeight+Space5, lineHeight*2+Space5), lineHeight*6+Space5))
 			area.OnChange(func() {
 				st.mu.Lock()
@@ -489,7 +498,7 @@ func renderGitCommitComposerBody(c *ui.Context, s *chatState, threadID string, p
 			if generating || autoGenerate {
 				aiLabel, aiIcon = locale.T("gitCancelGenerate"), IconStopFilled()
 			}
-			IconButton(c, IconButtonProps{Key: "git-changes-ai", Icon: aiIcon, Label: aiLabel, Tooltip: aiLabel, Variant: ButtonGhost, Size: ControlSM, Disabled: !generating && !autoGenerate && !isGenerateCommitMessageEnabled(s), OnClick: generate}).Absolute().Right(Space2).Bottom(Space2)
+			IconButton(IconButtonProps{Key: "git-changes-ai", Icon: aiIcon, Label: aiLabel, Tooltip: aiLabel, Variant: ButtonGhost, Size: ControlSM, Disabled: !generating && !autoGenerate && !isGenerateCommitMessageEnabled(s), OnClick: generate}).Style(ui.Style{Position: style.Absolute, Right: style.Px(Space2), Bottom: style.Px(Space2)})
 		})
 		area.OnTextKey(func(k ui.TextKey) bool {
 			if k.Key != ui.KeyUp || k.Mods != 0 {
@@ -533,9 +542,10 @@ func renderGitCommitComposerBody(c *ui.Context, s *chatState, threadID string, p
 		}
 		disabled := (gitChangesCommitDisabled(draft, len(entries), amend, busy) && !(generating && strings.TrimSpace(draft) == "" && len(entries) > 0 && !busy)) || len(groups[0].entries) > 0 || syncing
 
-		ui.Row(c.Key("git-changes-commit-actions")).FillWidth().Gap(Hairline).Children(func() {
-			b := ui.ButtonBase(c.Key("git-changes-commit")).Label(label).Grow(1).Height(ControlLG).Gap(Space2).AlignItems(ui.Center).Radius(RadiusSM).Disabled(disabled).Background(ThemeAccent(c)).Transition(motionFeedback(c))
-			scale := motionPressScale(c, b, "git-changes-commit-press", !disabled && b.Pressed())
+		ui.Row().Key("git-changes-commit-actions").Style(ui.Style{Width: style.Fill, Gap: Hairline}).Children(func() {
+			b := ui.ButtonBase().Key("git-changes-commit").Label(label).Style(ui.Style{Grow: 1, Height: style.Px(ControlLG), Gap: Space2, Align: style.Center, Radius: RadiusSM, Background: ThemeAccent()}).Disabled(disabled).Transition(motionFeedback())
+			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+			scale := motionPressScale(b, "git-changes-commit-press", !disabled && b.Pressed())
 			b.Scale(scale, scale)
 			if strings.TrimSpace(draft) == "" && !generating {
 				b.Tooltip(locale.T("gitEnterCommitMessage"))
@@ -548,42 +558,48 @@ func renderGitCommitComposerBody(c *ui.Context, s *chatState, threadID string, p
 			}
 			b.OnClick(func() { commit(false) })
 			b.Children(func() {
+				// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				switch {
 				case success:
-					ui.Icon(c, IconCheck()).Size(IconSM, IconSM).TextColor(ThemeOnAccent(c))
+					ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeOnAccent()})
 					return
 				case queued || pending == "commit" || pending == "push":
-					LoadingIndicator(c, "git-changes-commit-loading", "", IconSM, ThemeOnAccent(c))
+					LoadingIndicator("git-changes-commit-loading", "", IconSM, ThemeOnAccent())
 				}
-				ui.Text(c, label).FontSize(uiFont(TypeFootnote)).TextColor(ThemeOnAccent(c))
+				ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeOnAccent()})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if !queued {
-					ui.Text(c, shortcutDisplay("⌘⏎")).FontSize(uiFont(TypeCaption)).TextColor(ThemeOnAccent(c).Alpha(0.7))
+					ui.Text(shortcutDisplay("⌘⏎")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeOnAccent().Alpha(0.7)})
 				}
 			})
-			more := ui.ButtonBase(c.Key("git-changes-commit-more")).Label(locale.T("gitCommitOptions")).Height(ControlLG).Width(ControlLG).Radius(RadiusSM).Disabled(busy).Background(ThemeAccent(c)).Transition(motionFeedback(c))
-			scale = motionPressScale(c, more, "git-changes-more-press", !busy && more.Pressed())
+			more := ui.ButtonBase().Key("git-changes-commit-more").Label(locale.T("gitCommitOptions")).Style(ui.Style{Height: style.Px(ControlLG), Width: style.Px(ControlLG), Radius: RadiusSM, Background: ThemeAccent()}).Disabled(busy).Transition(motionFeedback())
+			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+			scale = motionPressScale(more, "git-changes-more-press", !busy && more.Pressed())
 			more.Scale(scale, scale)
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			if more.Hovered() && !busy {
-				more.Background(ThemeAccent(c).Alpha(gitCommitMoreHoverOpacity))
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				more.Background(ThemeAccent().Alpha(gitCommitMoreHoverOpacity))
 			}
 			more.OnClick(func() { st.menu = true })
 			more.Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if pending == "amend" && pendingShown {
-					LoadingIndicator(c, "git-changes-amend-loading", "", IconSM, ThemeOnAccent(c))
+					LoadingIndicator("git-changes-amend-loading", "", IconSM, ThemeOnAccent())
 				} else {
-					ui.Icon(c, IconChevronDown()).Size(IconSM, IconSM).TextColor(ThemeOnAccent(c))
+					ui.Icon(IconChevronDown()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeOnAccent()})
 				}
 			})
-			appPopover(c, more, &st.menu, nil, func() {
-				popoverCard(c, ui.Column(c.Key("git-changes-commit-menu"))).Padding(Space1).FocusGroup(ui.Vertical).Children(func() {
-					menuRow(c, menuRowProps{
+			appPopover(more, &st.menu, nil, func() {
+				popoverCard(ui.Column().Key("git-changes-commit-menu")).Style(ui.Style{Padding: style.Pad(Space1)}).FocusGroup(ui.Vertical).Children(func() {
+					menuRow(menuRowProps{
 						Key:      "git-changes-commit-push",
 						Label:    locale.T("gitCommitAndPush"),
 						Title:    locale.T("gitCommitAndPush"),
 						Disabled: disabled,
 						OnClick:  func() { st.menu = false; commit(true) },
 					})
-					menuRow(c, menuRowProps{
+					menuRow(menuRowProps{
 						Key:      "git-changes-commit-amend",
 						Label:    locale.T("gitAmendCommit"),
 						Title:    locale.T("gitAmendCommit"),
@@ -614,11 +630,11 @@ func renderGitCommitComposerBody(c *ui.Context, s *chatState, threadID string, p
 }
 
 // renderGitChangesDialogs 渲染「全部撤销」、「单文件撤销」与「Agent 仍在修改时提交」确认弹窗。
-func renderGitChangesDialogs(c *ui.Context, ps *gitPaneState, st *gitChangesState, client gitChangesClient, threadID string, groups [3]gitChangesGroup) {
+func renderGitChangesDialogs(ps *gitPaneState, st *gitChangesState, client gitChangesClient, threadID string, groups [3]gitChangesGroup) {
 	st.mu.Lock()
 	confirm, confirmPath, pendingCommit := st.confirm, st.confirmDiscardPath, st.confirmCommit
 	st.mu.Unlock()
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:             "git-changes-discard-confirm",
 		Open:            confirm,
 		Tone:            ConfirmDanger,
@@ -649,7 +665,7 @@ func renderGitChangesDialogs(c *ui.Context, ps *gitPaneState, st *gitChangesStat
 	if busy {
 		tip = locale.T("gitAgentBusy")
 	}
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:             "git-changes-discard-file-confirm",
 		Open:            confirmPath != "",
 		Tone:            ConfirmDanger,
@@ -678,7 +694,7 @@ func renderGitChangesDialogs(c *ui.Context, ps *gitPaneState, st *gitChangesStat
 			}
 		},
 	})
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:             "git-changes-commit-confirm",
 		Open:            pendingCommit != nil,
 		Tone:            ConfirmSafe,

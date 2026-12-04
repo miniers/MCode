@@ -4,6 +4,7 @@ package mcodeui
 import (
 	"context"
 	"fmt"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"mcode/internal/locale"
@@ -14,7 +15,7 @@ import (
 // renderTimelineItem 渲染时间线中的一个元素（单条消息或连续工具合并组）。
 // 每行占满列表宽度并居中；内容列最宽由外观设置的内容宽度决定（标准 768），左右 padding 20 放在列上，不放在列表上，使滚动条留在列表右边缘。
 // topGap 是该行上方要留的间距（列表不再统一设 Gap），由 timelineItemTopGap 决定。
-func renderTimelineItem(c *ui.Context, s *chatState, item timelineItem, liveID, lastLiveID string, isLastAssistant bool, hasUsage bool, turnUsage TokenUsage, topGap float32) ui.Element {
+func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID string, isLastAssistant bool, hasUsage bool, turnUsage TokenUsage, topGap float32) ui.Element {
 	if item.kind == timelineItemTurnTime && item.stampAt.IsZero() {
 		return ui.Element{}
 	}
@@ -65,68 +66,68 @@ func renderTimelineItem(c *ui.Context, s *chatState, item timelineItem, liveID, 
 			turnDur = d
 		}
 	}
-	return flashTimelineRow(c, s, item, ui.Row(c.Key("timeline-row-"+item.id)).
-		FillWidth().
-		Justify(ui.Center).
-		Padding(topGap, 0, 0, 0).
+	return flashTimelineRow(s, item, ui.Row().Key("timeline-row-"+item.id).
+		Style(ui.Style{Width: style.Fill, Justify: style.Center, Padding: style.Pad(
+
+			topGap, 0, 0, 0)}).
 		Children(func() {
-			ui.Column(c.Key("timeline-col-"+item.id)).FillWidth().MaxWidth(timelineContentMaxWidth(s)).Padding(0, colPadX).Children(func() {
+			ui.Column().Key("timeline-col-" + item.id).Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), Padding: style.Pad(0, colPadX)}).Children(func() {
 				switch item.kind {
 				case timelineItemLoadError:
-					renderTimelineLoadError(c, s, item)
+					renderTimelineLoadError(s, item)
 				case timelineItemStewardTask:
-					renderStewardTaskCard(c, s, item.id, item.stewardTask)
+					renderStewardTaskCard(s, item.id, item.stewardTask)
 				case timelineItemStewardAmend:
-					renderStewardTaskChip(c, s, item.id, item.stewardTask)
+					renderStewardTaskChip(s, item.id, item.stewardTask)
 				case timelineItemStewardTaskChips:
-					renderStewardTaskChips(c, s, item.id, item.stewardTasks)
+					renderStewardTaskChips(s, item.id, item.stewardTasks)
 				case timelineItemTurnTime:
-					renderTurnTimeRow(c, s, item)
+					renderTurnTimeRow(s, item)
 				case timelineItemToolGroup:
-					renderToolGroupItem(c, s, item.tools, item.id, liveID, item.groupExpanded)
+					renderToolGroupItem(s, item.tools, item.id, liveID, item.groupExpanded)
 				case timelineItemToolBeat:
-					renderToolBeatItem(c, s, item, liveID)
+					renderToolBeatItem(s, item, liveID)
 				case timelineItemTurnWork:
 					// 回合的工作过程折叠成一行：运行中只显示「已处理 Ns」，结束后显示可展开的「用时」。
-					renderTurnWorkItem(c, s, item, turnUsage, hasUsage)
+					renderTurnWorkItem(s, item, turnUsage, hasUsage)
 				case timelineItemSwarmReport:
 					// 合并后的汇报行：相邻汇报消息在同一个胶囊行里流式排列。
 					msgs := item.reportMsgs
 					if len(msgs) == 0 {
 						msgs = []Message{item.msg}
 					}
-					renderSwarmReportRow(c, s, msgs...)
+					renderSwarmReportRow(s, msgs...)
 				case timelineItemSwarmCapsules:
-					renderSwarmTimelineCapsules(c, s, item.id, capsuleLeadID, capsuleBees)
+					renderSwarmTimelineCapsules(s, item.id, capsuleLeadID, capsuleBees)
 				case timelineItemSwarmDispatch:
-					renderSwarmDispatchPlaceholder(c, item.id, dispatchView)
+					renderSwarmDispatchPlaceholder(item.id, dispatchView)
 				case timelineItemPendingPlan:
-					renderTimelinePlanCard(c, s, item.resolvedPlan, true)
+					renderTimelinePlanCard(s, item.resolvedPlan, true)
 				case timelineItemResolvedPlan:
-					renderResolvedPlanCard(c, s, item.resolvedPlan)
+					renderResolvedPlanCard(s, item.resolvedPlan)
 				case timelineItemAnsweredQuestion:
-					renderAnsweredQuestionCard(c, s, item.answeredQuestion)
+					renderAnsweredQuestionCard(s, item.answeredQuestion)
 				case timelineItemRunning:
-					renderRunningIndicator(c, item.id+"-row")
+					renderRunningIndicator(item.id + "-row")
 				case timelineItemBackgroundWait:
-					renderBackgroundWaitBar(c, s, item.id)
+					renderBackgroundWaitBar(s, item.id)
 				case timelineItemSessionUsage:
-					renderSessionUsageRow(c, s, item.threadID, item.id)
+					renderSessionUsageRow(s, item.threadID, item.id)
 				case timelineItemForkOrigin:
-					renderForkOriginRow(c, s, item)
+					renderForkOriginRow(s, item)
 				case timelineItemForwardedContext:
-					renderForwardedContextRow(c, s, item)
+					renderForwardedContextRow(s, item)
 				default:
 					// 有折叠头承载完成信息时，收尾答复不再单独画完成行（只保留改动文件卡片）。
 					suppressTurnEnd := item.workHeaderID != ""
-					renderMessageItem(c, s, item.msg, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, turnDur, suppressTurnEnd)
+					renderMessageItem(s, item.msg, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, turnDur, suppressTurnEnd)
 				}
 				// 工具组的行也可能承载回合完成块（例如以思考行收尾的工具组）：
 				// 流式中的最后一条消息还在组内时不渲染，等它定稿后再算。
 				if isGroupRowKind(item.kind) && isLastAssistant && hasUsage &&
 					!containsMessageID(item.tools, liveID) {
 					if m, ok := groupTurnEndMessage(item.tools); ok {
-						renderTurnFinishedBlock(c, s, m, turnUsage, turnDur)
+						renderTurnFinishedBlock(s, m, turnUsage, turnDur)
 					}
 				}
 			})
@@ -136,24 +137,24 @@ func renderTimelineItem(c *ui.Context, s *chatState, item timelineItem, liveID, 
 // flashTimelineRow 给跳转落点所在行加上淡出高亮：背景用强调色的 14% 透明度、2pt 描边用 50%，
 // 1.4s 内淡到透明；动画 key 带跳转序号，连续两次跳转时从头重播。减少动效时直接给静态高亮，
 // 直到 flashMessageID 被清除后自然消失。未命中目标时原样返回。
-func flashTimelineRow(c *ui.Context, s *chatState, item timelineItem, row ui.Element) ui.Element {
+func flashTimelineRow(s *chatState, item timelineItem, row ui.Element) ui.Element {
 	s.mu.Lock()
 	flashID, flashSeq := s.flashMessageID, s.flashSeq
 	s.mu.Unlock()
 	if flashID == "" || !timelineItemContainsMessageID(item, flashID) {
 		return row
 	}
-	if reduceMotion(c) {
-		return row.Background(ThemeAccent(c).Alpha(0.14)).
-			Border(2, ThemeAccent(c).Alpha(0.5))
+	if reduceMotion() {
+		return row.Background(ThemeAccent().Alpha(0.14)).
+			Border(2, ThemeAccent().Alpha(0.5))
 	}
 	k := row.Keyframes(fmt.Sprintf("jump-flash-%d", flashSeq), []ui.Keyframe{
 		{Value: 1},
 		{At: 80 * time.Millisecond, Value: 1},
 		{At: jumpFlashDuration, Value: 0, Ease: motionEaseStandard},
 	})
-	return row.Background(ThemeAccent(c).Alpha(0.14*k)).
-		Border(2, ThemeAccent(c).Alpha(0.5*k))
+	return row.Background(ThemeAccent().Alpha(0.14*k)).
+		Border(2, ThemeAccent().Alpha(0.5*k))
 }
 
 // turnEndDuration 从界面现有的字段推导本回合生成时长：回合完成时间减去本回合用户消息的发送时间。
@@ -218,15 +219,15 @@ func turnStartTimeFor(s *chatState, turnIndex int) time.Time {
 
 // renderRunningIndicator 渲染“回复中”指示行：会话运行期间常驻展示，
 // 在时间线末尾提示正在等待回复（低频点阵图标，只重绘该图形）。key 为元素唯一 Key。
-func renderRunningIndicator(c *ui.Context, key string) ui.Element {
-	return ui.Row(c.Key(key)).Gap(Space3).AlignItems(ui.Center).Padding(Space0, 0).Children(func() {
-		renderRunningGlyph(c, "timeline-reply-run", 12, ThemeSecondaryText(c))
-		ui.Text(c, locale.T("tlReplying")).FontSize(scaledFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+func renderRunningIndicator(key string) ui.Element {
+	return ui.Row().Key(key).Style(ui.Style{Gap: Space3, Align: style.Center, Padding: style.Pad(Space0, 0)}).Children(func() {
+		renderRunningGlyph("timeline-reply-run", 12, ThemeSecondaryText())
+		ui.Text(locale.T("tlReplying")).Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 	})
 }
 
 // renderForwardedContextRow 渲染历史消息及其来源分隔线。
-func renderForwardedContextRow(c *ui.Context, s *chatState, item timelineItem) {
+func renderForwardedContextRow(s *chatState, item timelineItem) {
 	fc, loaded := s.loadedForwardedContext(item.threadID)
 	info, ok := continuationStartInfoFor(s, item.threadID)
 	if !loaded || !ok {
@@ -239,99 +240,109 @@ func renderForwardedContextRow(c *ui.Context, s *chatState, item timelineItem) {
 			count++
 		}
 	}
-	ui.Column(c.Key(item.id + "-context")).FillWidth().Gap(turnGap).Children(func() {
-		ui.Column(c.Key(item.id + "-history")).FillWidth().Opacity(0.7).Gap(turnGap).Selectable().Children(func() {
+	ui.Column().Key(item.id + "-context").Style(ui.Style{Width: style.Fill, Gap: turnGap}).Children(func() {
+		ui.Column().Key(item.id + "-history").Style(ui.Style{Width: style.Fill, Opacity: style.Frac(0.7), Gap: turnGap}).Selectable().Children(func() {
 			expanded := s.forwardedContextExpanded(item.threadID, false)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if count > 0 {
 				label := locale.T("tlEarlierCount", "count", count)
-				btn := ui.ButtonBase(c.Key(item.id+"-earlier")).Label(label).Cursor(ui.CursorPointer).Padding(Space1, Space2).Radius(RadiusSM)
+				btn := ui.ButtonBase().Key(item.id + "-earlier").Label(label).Style(ui.Style{Cursor: style.CursorPointer, Padding: style.Pad(Space1, Space2), Radius: RadiusSM})
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if btn.Hovered() {
-					btn.Background(ThemeHover(c))
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					btn.Background(ThemeHover())
 				}
-				if btn.Clicked() {
+				btn.OnClick(func() {
 					s.toggleForwardedContext(item.threadID, false)
-				}
+				})
 				btn.Children(func() {
 					icon := IconChevronRight()
 					if expanded {
 						icon = IconChevronDown()
 					}
-					ui.Icon(c, icon).Size(10, 10).TextColor(ThemeSecondaryText(c))
-					ui.Text(c, label).FontSize(scaledFont(TypeCaption)).TextColor(ThemeSecondaryText(c)).Unselectable()
+					ui.Icon(icon).Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()})
+					ui.Text(label).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}).Unselectable()
 				})
 			}
 			renderEarlier := func() {
 				for i, turn := range earlier {
-					renderForwardedTurn(c, s, fmt.Sprintf("%s-earlier-%d", item.id, i), turn)
+					renderForwardedTurn(s, fmt.Sprintf("%s-earlier-%d", item.id, i), turn)
 				}
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if count > 0 {
-				motionUnfoldBody(c, item.id+"-earlier-body", expanded, func() {
-					ui.Column(c.Key(item.id + "-earlier-turns")).FillWidth().Gap(turnGap).Children(renderEarlier)
+				motionUnfoldBody(item.id+"-earlier-body", expanded, func() {
+					ui.Column().Key(item.id + "-earlier-turns").Style(ui.Style{Width: style.Fill, Gap: turnGap}).Children(renderEarlier)
 				})
 			} else {
 				renderEarlier()
 			}
 			for i, turn := range tail {
-				renderForwardedTurn(c, s, fmt.Sprintf("%s-tail-%d", item.id, i), turn)
+				renderForwardedTurn(s, fmt.Sprintf("%s-tail-%d", item.id, i), turn)
 			}
 		})
-		renderForwardedOriginRow(c, s, item.id, info)
+		renderForwardedOriginRow(s, item.id, info)
 	})
 }
 
-func renderForwardedTurn(c *ui.Context, s *chatState, key string, turn forwardedTurn) {
+func renderForwardedTurn(s *chatState, key string, turn forwardedTurn) {
+	c := ui.Current()
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch turn.Role {
 	case "user":
-		ui.Row(c.Key(key)).FillWidth().Justify(ui.End).Children(func() {
-			ui.Column(c.Key(key+"-bubble")).MaxWidth(userBubbleMaxWidth(s)).Padding(Space4, Space5).Radius(RadiusLG).Background(userBubbleColor(c)).Children(func() {
-				ui.Text(c, turn.Text).MaxWidthPercent(100).Selectable().FontSize(scaledFont(TypeBody)).LineHeight(1.45).TextColor(ThemePrimaryText(c))
+		ui.Row().Key(key).Style(ui.Style{Width: style.Fill, Justify: style.End}).Children(func() {
+			ui.Column().Key(key + "-bubble").Style(ui.Style{MaxWidth: style.Px(userBubbleMaxWidth(s)), Padding: style.Pad(Space4, Space5), Radius: RadiusLG, Background: userBubbleColor()}).Children(func() {
+				ui.Text(turn.Text).Style(ui.Style{MaxWidth: style.Percent(100), FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemePrimaryText()}).Selectable()
 			})
 		})
 	case "assistant":
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		markdown.View(c.Key(key), turn.Text, &s.mdStaticOpts)
 	case "omitted":
-		ui.Row(c.Key(key)).FillWidth().AlignItems(ui.Center).Gap(Space3).Children(func() {
-			ui.Box(c.Key(key + "-left")).Height(Hairline).Grow(1).Background(ThemeDivider(c))
-			ui.Text(c, "…").FontSize(scaledFont(TypeCaption)).TextColor(ThemeSecondaryText(c)).Unselectable()
-			ui.Box(c.Key(key + "-right")).Height(Hairline).Grow(1).Background(ThemeDivider(c))
+		ui.Row().Key(key).Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).Children(func() {
+			ui.Box().Key(key + "-left").Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeDivider()})
+			ui.Text("…").Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}).Unselectable()
+			ui.Box().Key(key + "-right").Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeDivider()})
 		})
 	}
 }
 
-func renderForwardedOriginRow(c *ui.Context, s *chatState, key string, info continuationStartInfo) {
+func renderForwardedOriginRow(s *chatState, key string, info continuationStartInfo) {
 	label := locale.T("tlOriginWithTitle", "label", info.Label, "title", info.DisplayTitle)
-	ui.Row(c.Key(key+"-origin-row")).FillWidth().AlignItems(ui.Center).Gap(Space3).Margin(0, 0, 10, 0).Children(func() {
-		ui.Box(c.Key(key + "-origin-left")).Height(Hairline).Grow(1).Background(ThemeDivider(c))
-		color := ThemeSecondaryText(c)
+	ui.Row().Key(key + "-origin-row").Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3, Margin: style.Pad(0, 0, 10, 0)}).Children(func() {
+		ui.Box().Key(key + "-origin-left").Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeDivider()})
+		color := ThemeSecondaryText()
 		if info.TargetThreadID != "" {
-			color = ThemeAccent(c)
+			color = ThemeAccent()
 		}
 		content := func() {
-			ui.Icon(c, IconGitBranch()).Size(11, 11).TextColor(color)
-			text := ui.Text(c, label).FontSize(scaledFont(TypeCaption)).TextColor(color).SingleLine()
+			ui.Icon(IconGitBranch()).Style(ui.Style{Width: 11, Height: 11, TextColor: color})
+			text := ui.Text(label).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: color, MaxLines: 1})
 			if info.DisplayTitle != info.SourceTitle {
 				text.Tooltip(info.SourceTitle)
 			}
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if info.TargetThreadID == "" {
-			ui.Row(c.Key(key+"-origin-label")).Gap(Space2).AlignItems(ui.Center).Padding(Space0, Space1).Children(content)
+			ui.Row().Key(key + "-origin-label").Style(ui.Style{Gap: Space2, Align: style.Center, Padding: style.Pad(Space0, Space1)}).Children(content)
 		} else {
-			btn := ui.ButtonBase(c.Key(key+"-origin-link")).Label(label).Cursor(ui.CursorPointer).Padding(Space0, Space1).Radius(RadiusSM)
+			btn := ui.ButtonBase().Key(key + "-origin-link").Label(label).Style(ui.Style{Cursor: style.CursorPointer, Padding: style.Pad(Space0, Space1), Radius: RadiusSM})
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			if btn.Hovered() {
-				btn.Background(ThemeHover(c))
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				btn.Background(ThemeHover())
 			}
-			if btn.Clicked() {
+			btn.OnClick(func() {
 				s.headerSelectThread(info.TargetThreadID)
-			}
+			})
 			btn.Children(content)
 		}
-		ui.Box(c.Key(key + "-origin-right")).Height(Hairline).Grow(1).Background(ThemeDivider(c))
+		ui.Box().Key(key + "-origin-right").Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeDivider()})
 	})
 }
 
 // renderForkOriginRow 渲染可跳转的 fork 来源条；来源缺失时显示已删除。
-func renderForkOriginRow(c *ui.Context, s *chatState, item timelineItem) {
+func renderForkOriginRow(s *chatState, item timelineItem) {
 	sourceThreadID := item.forkFromThreadID
 	title := mentionThreadTitle(s, sourceThreadID)
 	missing := title == ""
@@ -339,58 +350,59 @@ func renderForkOriginRow(c *ui.Context, s *chatState, item timelineItem) {
 		title = locale.T("tlDeletedChat")
 	}
 	label := locale.T("tlForkedFromTitle", "title", title)
-	ui.Row(c.Key(item.id+"-row")).
-		FillWidth().
-		AlignItems(ui.Center).
-		Gap(Space3).
-		Margin(0, 0, 10, 0).
+	ui.Row().Key(item.id + "-row").
+		Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3, Margin: style.Pad(
+
+			0, 0, 10, 0)}).
 		Children(func() {
-			ui.Box(c.Key(item.id + "-line-left")).Height(Hairline).Grow(1).Background(ThemeDivider(c))
+			ui.Box().Key(item.id + "-line-left").Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeDivider()})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if missing {
-				ui.Row(c.Key(item.id+"-label")).Gap(Space2).AlignItems(ui.Center).Padding(Space0, Space1).Children(func() {
-					ui.Icon(c, IconGitBranch()).Size(11, 11).TextColor(ThemeSecondaryText(c))
-					ui.Text(c, label).FontSize(scaledFont(TypeCaption)).TextColor(ThemeSecondaryText(c)).SingleLine()
+				ui.Row().Key(item.id + "-label").Style(ui.Style{Gap: Space2, Align: style.Center, Padding: style.Pad(Space0, Space1)}).Children(func() {
+					ui.Icon(IconGitBranch()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeSecondaryText()})
+					ui.Text(label).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
 				})
 			} else {
-				btn := ui.ButtonBase(c.Key(item.id+"-link")).
+				btn := ui.ButtonBase().Key(item.id + "-link").
 					Label(label).
-					Cursor(ui.CursorPointer).
-					Padding(Space0, Space1).
-					Radius(RadiusSM)
+					Style(ui.Style{Cursor: style.CursorPointer, Padding: style.Pad(
+						Space0, Space1), Radius: RadiusSM})
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if btn.Hovered() {
-					btn.Background(ThemeHover(c))
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					btn.Background(ThemeHover())
 				}
-				if btn.Clicked() {
+				btn.OnClick(func() {
 					s.headerSelectThread(sourceThreadID)
-				}
+				})
 				btn.Children(func() {
-					ui.Icon(c, IconGitBranch()).Size(11, 11).TextColor(ThemeAccent(c))
-					ui.Text(c, label).FontSize(scaledFont(TypeCaption)).TextColor(ThemeAccent(c)).SingleLine()
+					ui.Icon(IconGitBranch()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeAccent()})
+					ui.Text(label).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeAccent(), MaxLines: 1})
 				})
 			}
-			ui.Box(c.Key(item.id + "-line-right")).Height(Hairline).Grow(1).Background(ThemeDivider(c))
+			ui.Box().Key(item.id + "-line-right").Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeDivider()})
 		})
 }
 
 // renderSessionUsageRow 渲染时间线底部的会话统计入口：右对齐的一个小号「会话统计」按钮，
 // 点击弹出完整会话统计浮层（见 session_stats_popover.go）。有改动时按钮由输入框上方的
 // 改动行承载（sessionStatsRowInComposer），这一行已在 renderTimelineItem 里跳过。
-func renderSessionUsageRow(c *ui.Context, s *chatState, threadID, key string) {
-	ui.Row(c.Key(key)).
-		FillWidth().
-		Justify(ui.End).
-		Margin(4, 0, 0, 0).
+func renderSessionUsageRow(s *chatState, threadID, key string) {
+	ui.Row().Key(key).
+		Style(ui.Style{Width: style.Fill, Justify: style.End, Margin: style.Pad(
+
+			4, 0, 0, 0)}).
 		Children(func() {
-			renderSessionStatsButton(c, s, threadID, key)
+			renderSessionStatsButton(s, threadID, key)
 		})
 }
 
 // renderResolvedPlanCard 默认只显示一行，整行点击展开计划。
-func renderResolvedPlanCard(c *ui.Context, s *chatState, plan resolvedPlan) {
-	renderTimelinePlanCard(c, s, plan, false)
+func renderResolvedPlanCard(s *chatState, plan resolvedPlan) {
+	renderTimelinePlanCard(s, plan, false)
 }
 
-func renderTimelinePlanCard(c *ui.Context, s *chatState, plan resolvedPlan, pending bool) {
+func renderTimelinePlanCard(s *chatState, plan resolvedPlan, pending bool) {
 	id := plan.ID
 	if id == "" {
 		id = fmt.Sprintf("plan-%d", plan.Time.UnixNano())
@@ -406,12 +418,14 @@ func renderTimelinePlanCard(c *ui.Context, s *chatState, plan resolvedPlan, pend
 		key = pendingPlanCardID(id)
 		collapsed = false
 	}
-	ui.Column(c.Key(key)).Radius(RadiusXL).Background(ThemeSurface(c)).
-		Border(Hairline, ThemeBorder(c)).Padding(Space4).Gap(Space3).
-		MaxWidth(timelineContentMaxWidth(s)).Children(func() {
-		header := ui.Row(c.Key(key + "-header")).Gap(Space3).AlignItems(ui.Center).FillWidth()
+	ui.Column().Key(key).Style(ui.Style{Radius: RadiusXL, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Padding: style.Pad(
+		Space4), Gap: Space3, MaxWidth: style.Px(
+
+		timelineContentMaxWidth(s))}).Children(func() {
+		header := ui.Row().Key(key + "-header").Style(ui.Style{Gap: Space3, Align: style.Center, Width: style.Fill})
 		if !pending {
-			header.Cursor(ui.CursorPointer).OnClick(func() {
+			// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			header.Cursor(style.CursorPointer).OnClick(func() {
 				s.mu.Lock()
 				if s.collapsedPlans == nil {
 					s.collapsedPlans = make(map[string]bool)
@@ -423,29 +437,34 @@ func renderTimelinePlanCard(c *ui.Context, s *chatState, plan resolvedPlan, pend
 			})
 		}
 		header.Children(func() {
-			ui.Icon(c, IconClipboardList()).Size(IconSM, IconSM).TextColor(ThemeAccent(c))
+			ui.Icon(IconClipboardList()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeAccent()})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !pending {
 				status := locale.T("tlPlanRejected")
 				if plan.Approved {
 					status = locale.T("tlPlanApproved")
 				}
-				ui.Text(c, status).FontSize(scaledFont(TypeBody)).TextColor(ThemeSecondaryText(c)).Shrink(0)
+				ui.Text(status).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText(), NoShrink: true})
 			}
-			ui.Text(c, planTitle(plan.Plan)).Bold().FontSize(scaledFont(TypeBody)).TextColor(ThemePrimaryText(c)).MaxLines(1).Shrink(1)
-			ui.Spacer(c)
-			renderPlanCopyButton(c, key+"-copy", plan.Plan)
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Text(planTitle(plan.Plan)).Style(ui.Style{FontWeight: style.Bold, FontSize: scaledFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1}).Shrink(1)
+			ui.Spacer()
+			renderPlanCopyButton(key+"-copy", plan.Plan)
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !collapsed {
-			body := ui.Column(c.Key(key + "-body")).FillWidth().Gap(Space3).
-				Transition(motionCollapse(c)).Selectable()
-			body = body.ContextMenu(messageContextMenuWithSelection(c, s, Message{Role: "assistant", Text: plan.Plan}, func() []ui.SelectedText {
+			// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+			body := ui.Column().Key(key + "-body").Style(ui.Style{Width: style.Fill, Gap: Space3}).
+				Transition(motionCollapse()).Selectable()
+			body = body.ContextMenu(messageContextMenuWithSelection(s, Message{Role: "assistant", Text: plan.Plan}, func() []ui.SelectedText {
 				return body.SelectedTexts()
 			}))
 			body.Children(func() {
-				renderPlanMarkdown(c, s, key+"-markdown", plan.Plan, 0)
+				renderPlanMarkdown(s, key+"-markdown", plan.Plan, 0)
 				if !pending && !plan.Approved && plan.Feedback != "" {
-					ui.Row(c.Key(key+"-feedback")).BorderStartWidth(Space1).BorderColor(ThemeBorder(c)).Padding(0, Space3).Children(func() {
-						ui.Text(c, plan.Feedback).FontSize(scaledFont(TypeBody)).TextColor(ThemeSecondaryText(c)).Selectable()
+					// TODO(mygo 1.0): .BorderStartWidth is not in 1.0: see docs/ui/migration.md
+					ui.Row().Key(key + "-feedback").BorderStartWidth(Space1).Style(ui.Style{BorderColor: ThemeBorder(), Padding: style.Pad(0, Space3)}).Children(func() {
+						ui.Text(plan.Feedback).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText()}).Selectable()
 					})
 				}
 			})
@@ -758,7 +777,7 @@ func (s *chatState) toggleForwardedContext(threadID string, defaultExpanded bool
 
 // renderContinuationStartCard 在空转发/分叉会话的空态位置渲染居中的来源引导卡片，
 // 返回是否渲染了卡片：渲染后调用方不再展示通用的新会话引导。
-func renderContinuationStartCard(c *ui.Context, s *chatState, threadID string) bool {
+func renderContinuationStartCard(s *chatState, threadID string) bool {
 	info, ok := continuationStartFor(s, threadID)
 	if !ok {
 		// 标题被改过的空转发会话解析不到前缀：也试一次加载，加载成功后下一帧按来源标题显示。
@@ -767,38 +786,29 @@ func renderContinuationStartCard(c *ui.Context, s *chatState, threadID string) b
 		}
 		return false
 	}
-	return renderContinuationContextCard(c, s, info)
+	return renderContinuationContextCard(s, info)
 }
 
 // renderContinuationContextCard 渲染无带入内容时的来源卡片。
-func renderContinuationContextCard(c *ui.Context, s *chatState, info continuationStartInfo) bool {
+func renderContinuationContextCard(s *chatState, info continuationStartInfo) bool {
 	key := "continuation-start"
 
-	ui.Column(c.Key(key+"-card")).
-		FillWidth().
-		MaxWidth(continuationStartCardMaxWidth).
-		AlignSelf(ui.Center).
-		AlignItems(ui.Start).
-		Background(ThemeSurface(c)).
-		Border(1, ThemeBorder(c)).
-		Radius(RadiusXL).
-		Padding(Space5).
-		Gap(Space4).
-		Margin(0, 0, 22, 0).
+	ui.Column().Key(key + "-card").
+		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
+			continuationStartCardMaxWidth), AlignSelf: style.Center, Align: style.Start, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusXL, Padding: style.Pad(
+
+			Space5), Gap: Space4, Margin: style.Pad(
+
+			0, 0, 22, 0)}).
 		Children(func() {
 			// 来源标题过长时用 tooltip 展示完整标题。
-			header := ui.Row(c.Key(key + "-header")).
-				FillWidth().
-				Gap(Space3).
-				AlignItems(ui.Center)
+			header := ui.Row().Key(key + "-header").
+				Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center})
 			header.Children(func() {
-				ui.Icon(c, IconGitBranch()).Size(14, 14).TextColor(ThemeAccent(c))
+				ui.Icon(IconGitBranch()).Style(ui.Style{Width: 14, Height: 14, TextColor: ThemeAccent()})
 				label := locale.T("tlOriginWithTitle", "label", info.Label, "title", info.DisplayTitle)
-				origin := ui.Text(c, label).
-					Grow(1).
-					FontSize(scaledFont(TypeBody)).
-					TextColor(ThemeSecondaryText(c)).
-					SingleLine()
+				origin := ui.Text(label).
+					Style(ui.Style{Grow: 1, FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText(), MaxLines: 1})
 				if info.DisplayTitle != info.SourceTitle {
 					// 标题被截断时用 tooltip 补回完整原文，卡片宽度不必为长标题让步。
 					origin.Tooltip(info.SourceTitle)
@@ -806,16 +816,17 @@ func renderContinuationContextCard(c *ui.Context, s *chatState, info continuatio
 			})
 
 			if info.TargetThreadID != "" {
-				renderOpenOriginalThreadButton(c, s, key, info.TargetThreadID)
+				renderOpenOriginalThreadButton(s, key, info.TargetThreadID)
 			}
 		})
 	return true
 }
 
 // renderOpenOriginalThreadButton 渲染「打开原会话」按钮：点击切回来源会话。
-func renderOpenOriginalThreadButton(c *ui.Context, s *chatState, key, targetThreadID string) {
-	ui.Row(c.Key(key+"-actions")).Margin(2, 0, 0, 0).Children(func() {
-		Button(c.Key(key+"-open-original"), ButtonOpts{
+func renderOpenOriginalThreadButton(s *chatState, key, targetThreadID string) {
+	ui.Row().Key(key + "-actions").Style(ui.Style{Margin: style.Pad(2, 0, 0, 0)}).Children(func() {
+		// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+		Button(ButtonOpts{
 			Text:    locale.T("tlOpenOriginalChat"),
 			Variant: ButtonSecondary,
 			Size:    ControlMD,
@@ -827,7 +838,7 @@ func renderOpenOriginalThreadButton(c *ui.Context, s *chatState, key, targetThre
 }
 
 // renderTerminalOriginCard 在接续终端会话的首屏（已有 SessionID 且暂无消息）展示居中的来源卡片。
-func renderTerminalOriginCard(c *ui.Context, s *chatState, threadID string) bool {
+func renderTerminalOriginCard(s *chatState, threadID string) bool {
 	if s == nil || threadID == "" || stewardSelected(s, threadID) {
 		return false
 	}
@@ -863,66 +874,51 @@ func renderTerminalOriginCard(c *ui.Context, s *chatState, threadID string) bool
 		meta = locale.T("cmpTerminalOriginBranchMeta", "agent", agentName)
 	}
 
-	ui.Column(c.Key("terminal-origin-card")).
-		FillWidth().
-		MaxWidth(continuationStartCardMaxWidth).
-		AlignSelf(ui.Center).
-		AlignItems(ui.Start).
-		Background(ThemeSurface(c)).
-		Border(Hairline, ThemeBorder(c)).
-		Radius(RadiusXL).
-		Padding(Space5).
-		Gap(Space2).
-		Margin(0, 0, Space6, 0).
-		Transition(motionListItem(c)).
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Column().Key("terminal-origin-card").
+		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
+			continuationStartCardMaxWidth), AlignSelf: style.Center, Align: style.Start, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusXL, Padding: style.Pad(
+
+			Space5), Gap: Space2, Margin: style.Pad(
+
+			0, 0, Space6, 0)}).
+		Transition(motionListItem()).
 		Children(func() {
-			ui.Row(c.Key("terminal-origin-header")).
-				FillWidth().
-				Gap(Space3).
-				AlignItems(ui.Center).
+			ui.Row().Key("terminal-origin-header").
+				Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).
 				Children(func() {
-					ui.Icon(c, icon).Size(IconSM, IconSM).TextColor(ThemeAccent(c))
-					origin := ui.Text(c, label).
-						Grow(1).
-						FontSize(scaledFont(TypeBody)).
-						FontWeight(weightFor(c, 500)).
-						TextColor(ThemePrimaryText(c)).
-						SingleLine().
-						Ellipsis("…")
+					ui.Icon(icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeAccent()})
+					origin := ui.Text(label).
+						Style(ui.Style{Grow: 1, FontSize: scaledFont(TypeBody), FontWeight: style.Weight(
+
+							weightFor(500)), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"})
 					origin.Tooltip(title)
 				})
 
-			ui.Row(c.Key("terminal-origin-meta")).
-				Padding(0, 0, 0, Space7).
-				AlignItems(ui.Center).
+			ui.Row().Key("terminal-origin-meta").
+				Style(ui.Style{Padding: style.Pad(0, 0, 0, Space7), Align: style.Center}).
 				Children(func() {
-					ui.Text(c, meta).
-						FontSize(scaledFont(TypeFootnote)).
-						TextColor(ThemeSecondaryText(c)).
-						SingleLine()
+					ui.Text(meta).
+						Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 				})
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(previewTurns) > 0 {
-				ui.Column(c.Key("terminal-origin-preview-"+threadID)).
-					FillWidth().
-					Padding(0, 0, 0, Space7).
-					Gap(Space2).
-					Transition(motionListItem(c)).
+				ui.Column().Key("terminal-origin-preview-" + threadID).
+					Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+						0, 0, 0, Space7), Gap: Space2}).
+					Transition(motionListItem()).
 					Children(func() {
 						for _, turn := range previewTurns {
 							fontSize := scaledFont(TypeFootnote)
-							color := ThemeSecondaryText(c)
+							color := ThemeSecondaryText()
 							if turn.Role == "user" {
 								fontSize = scaledFont(TypeBody)
-								color = ThemePrimaryText(c)
+								color = ThemePrimaryText()
 							}
-							ui.Text(c, turn.Text).
-								FillWidth().
-								MinWidth(0).
-								FontSize(fontSize).
-								TextColor(color).
-								MaxLines(3).
-								Ellipsis("…")
+							ui.Text(turn.Text).
+								Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
+									0), FontSize: fontSize, TextColor: color, MaxLines: 3, Ellipsis: "…"})
 						}
 					})
 			}
@@ -932,33 +928,26 @@ func renderTerminalOriginCard(c *ui.Context, s *chatState, threadID string) bool
 
 // renderHostEventCard 渲染宿主事件消息：这类消息以 Role user 落库，但不是用户自己说的话，
 // 所以不套用户气泡，也不给编辑、重发、回退等操作，而是一张整宽卡片。
-func renderHostEventCard(c *ui.Context, s *chatState, m Message) ui.Element {
-	return ui.Column(c.Key("msg-host-event-"+m.ID)).
-		FillWidth().
-		MaxWidth(timelineContentMaxWidth(s)).
-		AlignSelf(ui.Center).
-		AlignItems(ui.Start).
-		Background(ThemeSurface(c)).
-		Border(1, ThemeBorder(c)).
-		Radius(RadiusXL).
-		Padding(Space4, Space5, Space4, Space5).
-		Gap(Space3).
-		Margin(0, 0, 22, 0).
+func renderHostEventCard(s *chatState, m Message) ui.Element {
+	return ui.Column().Key("msg-host-event-" + m.ID).
+		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
+			timelineContentMaxWidth(s)), AlignSelf: style.Center, Align: style.Start, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusXL, Padding: style.Pad(
+
+			Space4, Space5, Space4, Space5), Gap: Space3, Margin: style.Pad(
+
+			0, 0, 22, 0)}).
 		Children(func() {
-			ui.Row(c.Key("msg-host-event-meta-" + m.ID)).Gap(Space2).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, IconSparkles()).Size(11, 11).TextColor(ThemeSecondaryText(c).Alpha(0.7))
+			ui.Row().Key("msg-host-event-meta-" + m.ID).Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
+				ui.Icon(IconSparkles()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeSecondaryText().Alpha(0.7)})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if at, ok := messageTime(m); ok {
-					ui.Text(c, formatRelativeTime(at)).
-						FontSize(scaledFont(FontSizeRelativeTime)).
-						TextColor(ThemeSecondaryText(c).Alpha(0.85))
+					ui.Text(formatRelativeTime(at)).
+						Style(ui.Style{FontSize: scaledFont(FontSizeRelativeTime), TextColor: ThemeSecondaryText().Alpha(0.85)})
 				}
 			})
 			// 正文与普通消息一致：同样的字号、行高与可选中，只是没有气泡底色。
-			ui.Text(c, swarmStripNoticePrefix(m.Text)).
-				FillWidth().
-				Selectable().
-				FontSize(scaledFont(TypeBody)).
-				LineHeight(1.45).
-				TextColor(ThemePrimaryText(c))
+			ui.Text(swarmStripNoticePrefix(m.Text)).
+				Style(ui.Style{Width: style.Fill, FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemePrimaryText()}).Selectable()
+
 		})
 }

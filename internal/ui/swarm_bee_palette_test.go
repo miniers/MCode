@@ -5,7 +5,7 @@ import (
 	"go/ast"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // TestSwarmRosterUsesIdentityPalette 断言 25 位名册都能从 identityPalette 取到互不相同的颜色，
@@ -17,7 +17,7 @@ func TestSwarmRosterUsesIdentityPalette(t *testing.T) {
 	if swarmRosterPersonas[0].Name != "Aria" || swarmRosterPersonas[len(swarmRosterPersonas)-1].Name != "Zoe" {
 		t.Fatalf("名册首末位 = %q / %q，期望 Aria / Zoe", swarmRosterPersonas[0].Name, swarmRosterPersonas[len(swarmRosterPersonas)-1].Name)
 	}
-	seen := make(map[ui.Color]string, len(swarmRosterPersonas))
+	seen := make(map[s.Color]string, len(swarmRosterPersonas))
 	for i, p := range swarmRosterPersonas {
 		if p.Name == "" {
 			t.Fatalf("名册第 %d 条缺少名字", i)

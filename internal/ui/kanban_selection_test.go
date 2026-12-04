@@ -185,7 +185,7 @@ func TestKanbanBatchDeleteNeedsConfirm(t *testing.T) {
 	kanbanKeyboardMu.Lock()
 	kanbanKeyboardStates[s] = keyboard
 	kanbanKeyboardMu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) { renderKanbanSelectionBar(c, s, getKanbanState(s)) }, 900, 400)
+	tt := ui.NewTester(func() { renderKanbanSelectionBar(s, getKanbanState(s)) }, 900, 400)
 	if err := tt.Click("kanban-selection-delete"); err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestKanbanBatchBarNoHelperText(t *testing.T) {
 	kanbanKeyboardMu.Lock()
 	kanbanKeyboardStates[s] = &kanbanKeyboardState{tasks: []KanbanTask{task}, selected: map[string]bool{"one": true}}
 	kanbanKeyboardMu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) { renderKanbanSelectionBar(c, s, getKanbanState(s)) }, 900, 400)
+	tt := ui.NewTester(func() { renderKanbanSelectionBar(s, getKanbanState(s)) }, 900, 400)
 	for _, text := range []string{"已选 1 项", "移回待办 1/1", "删除 1/1", "取消选择"} {
 		if !tt.HasText(text) {
 			t.Fatalf("missing %q", text)

@@ -9,6 +9,7 @@ import (
 	"time"
 	"weak"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"mcode/internal/git"
@@ -63,7 +64,8 @@ func reviewContentHash(text string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func configureReviewHunkActions(c *ui.Context, s *chatState, dp *diffPanelState, tid string, snapshot ReviewSnapshot, file ReviewFile, content ReviewFileContent, view *reviewDiffView) {
+func configureReviewHunkActions(s *chatState, dp *diffPanelState, tid string, snapshot ReviewSnapshot, file ReviewFile, content ReviewFileContent, view *reviewDiffView) {
+	c := ui.Current()
 	client, ok := s.client.(reviewHunkReverter)
 	diffPanelMu.Lock()
 	isPR := dp.scope == "pr" || snapshot.Scope == "pr"
@@ -74,20 +76,25 @@ func configureReviewHunkActions(c *ui.Context, s *chatState, dp *diffPanelState,
 		return
 	}
 	view.state.HunkActions = true
-	view.state.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions) {
+	view.state.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
+		c := ui.Current()
 		state := reviewHunkState(view, a.Index)
 		state.mu.Lock()
 		pending := state.pending
 		state.mu.Unlock()
 		bar.Children(func() {
-			btn := ui.ButtonBase(c.Key(fmt.Sprintf("review-revert-hunk-%d", a.Index))).Label(locale.T("gitRevertHunk")).Padding(Space1, Space2).Radius(RadiusXS).Disabled(pending)
-			btnScale := motionPressScale(c, btn, "button-press-scale", !pending && btn.Pressed())
+			btn := ui.ButtonBase().Key(fmt.Sprintf("review-revert-hunk-%d", a.Index)).Label(locale.T("gitRevertHunk")).Style(ui.Style{Padding: style.Pad(Space1, Space2), Radius: RadiusXS}).Disabled(pending)
+			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+			btnScale := motionPressScale(btn, "button-press-scale", !pending && btn.Pressed())
+			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 			btn.Scale(btnScale, btnScale)
-			btn.Children(func() { ui.Icon(c, iconRotateCcw).Size(IconSM, IconSM) })
+			btn.Children(func() { ui.Icon(iconRotateCcw).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM)}) })
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			if btn.Clicked() && !pending {
 				state.mu.Lock()
 				state.open, state.err = true, ""
 				state.mu.Unlock()
+				// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
 				c.Invalidate()
 			}
 		})
@@ -102,6 +109,7 @@ func configureReviewHunkActions(c *ui.Context, s *chatState, dp *diffPanelState,
 		}
 	}
 	reviewHunkStates.Unlock()
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for index, hunk := range view.state.Hunks() {
 		state := states[index]
 		if state == nil {
@@ -111,7 +119,7 @@ func configureReviewHunkActions(c *ui.Context, s *chatState, dp *diffPanelState,
 		open, pending, actionErr := state.open, state.pending, state.err
 		state.mu.Unlock()
 		start, count := hunk.NewStart+1, hunk.NewEnd-hunk.NewStart
-		RenderConfirmDialog(c, ConfirmDialog{Key: fmt.Sprintf("review-revert-confirm-%p-%d", view, index), Open: open, Title: locale.T("gitRevertHunkConfirmTitle"), ConfirmLabel: locale.T("gitRevertHunkConfirm"), CancelLabel: locale.T("commonCancel"), CancelAutoFocus: true, ConfirmDisabled: pending,
+		RenderConfirmDialog(ConfirmDialog{Key: fmt.Sprintf("review-revert-confirm-%p-%d", view, index), Open: open, Title: locale.T("gitRevertHunkConfirmTitle"), ConfirmLabel: locale.T("gitRevertHunkConfirm"), CancelLabel: locale.T("commonCancel"), CancelAutoFocus: true, ConfirmDisabled: pending,
 			OnCancel: func() { state.mu.Lock(); state.open = false; state.mu.Unlock() },
 			OnConfirm: func() {
 				hash, err := reviewHunkHash(content.NewText, start, count)
@@ -147,7 +155,7 @@ func configureReviewHunkActions(c *ui.Context, s *chatState, dp *diffPanelState,
 				}()
 			}})
 		if actionErr != "" {
-			ui.Text(c, actionErr).FontSize(uiFont(TypeCaption)).TextColor(ThemeDanger(c))
+			ui.Text(actionErr).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
 		}
 	}
 }

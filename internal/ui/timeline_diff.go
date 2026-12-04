@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 	"mcode/internal/locale"
@@ -669,9 +670,9 @@ func (s *chatState) loadToolDiff(threadID string, turnIndex int, turnID string, 
 }
 
 // renderInlineToolDiff 在文件修改工具步骤下方渲染该步骤涉及文件的行级 diff。
-func renderInlineToolDiff(c *ui.Context, s *chatState, m Message) {
+func renderInlineToolDiff(s *chatState, m Message) {
 	if _, ok := s.client.(reviewClient); ok && (m.TurnID != "" || toolEmbeddedDiff(m.Text) == "") {
-		renderTimelineReview(c, s, m)
+		renderTimelineReview(s, m)
 		return
 	}
 	var (
@@ -709,48 +710,42 @@ func renderInlineToolDiff(c *ui.Context, s *chatState, m Message) {
 		}
 	}
 
-	ui.Column(c.Key("tool-diff-" + m.ID)).
-		FillWidth().
-		Gap(Space3).
+	ui.Column().Key("tool-diff-" + m.ID).
+		Style(ui.Style{Width: style.Fill, Gap: Space3}).
 		Children(func() {
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case entry.loading:
-				ui.Row(c.Key("tool-diff-loading-"+m.ID)).
-					Gap(Space3).
-					AlignItems(ui.Center).
-					Padding(Space2, Space3).
+				ui.Row().Key("tool-diff-loading-" + m.ID).
+					Style(ui.Style{Gap: Space3, Align: style.Center, Padding: style.Pad(
+
+						Space2, Space3)}).
 					Children(func() {
-						LoadingIndicator(c, nil, locale.T("tlDiffLoading"), IconSM)
+						LoadingIndicator(nil, locale.T("tlDiffLoading"), IconSM)
 					})
 				return
 			case entry.err != "":
-				ui.Row(c.Key("tool-diff-error-"+m.ID)).
-					Padding(Space3, Space3).
-					Radius(RadiusMD).
-					Background(ThemeDanger(c).Alpha(0.12)).
+				ui.Row().Key("tool-diff-error-" + m.ID).
+					Style(ui.Style{Padding: style.Pad(Space3, Space3), Radius: RadiusMD, Background: ThemeDanger().Alpha(0.12)}).
 					Children(func() {
-						ui.Text(c, locale.T("tlDiffReadFailed", "err", entry.err)).
-							FontSize(scaledFont(TypeFootnote)).
-							TextColor(ThemeDanger(c)).
+						ui.Text(locale.T("tlDiffReadFailed", "err", entry.err)).
+							Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeDanger()}).
 							Selectable()
 					})
 				return
 			case entry.failure != "":
-				ui.Row(c.Key("tool-diff-failure-"+m.ID)).
-					Padding(Space3, Space3).
-					Radius(RadiusMD).
-					Background(ThemeHover(c)).
+				ui.Row().Key("tool-diff-failure-" + m.ID).
+					Style(ui.Style{Padding: style.Pad(Space3, Space3), Radius: RadiusMD, Background: ThemeHover()}).
 					Children(func() {
-						ui.Text(c, entry.failure).
-							FontSize(scaledFont(TypeFootnote)).
-							TextColor(ThemeSecondaryText(c))
+						ui.Text(entry.failure).
+							Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 					})
 				return
 			case len(data.files) == 0:
-				ui.Text(c, locale.T("tlDiffEmptyStep")).
-					FontSize(scaledFont(TypeFootnote)).
-					TextColor(ThemeSecondaryText(c)).
-					Padding(Space2, Space3)
+				ui.Text(locale.T("tlDiffEmptyStep")).
+					Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: style.Pad(
+
+						Space2, Space3)})
 				return
 			}
 
@@ -760,12 +755,12 @@ func renderInlineToolDiff(c *ui.Context, s *chatState, m Message) {
 				if idx < len(data.stats) {
 					stats = data.stats[idx]
 				}
-				renderInlineToolDiffFileData(c, s, m.ID, idx, file, stats, m.TurnID)
+				renderInlineToolDiffFileData(s, m.ID, idx, file, stats, m.TurnID)
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if entry.truncated {
-				ui.Text(c, locale.T("tlDiffTruncated")).
-					FontSize(scaledFont(TypeCaption)).
-					TextColor(ThemeWarning(c))
+				ui.Text(locale.T("tlDiffTruncated")).
+					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeWarning()})
 			}
 		})
 }
@@ -845,14 +840,15 @@ func (s *chatState) loadToolReview(client reviewClient, tid string, index int, t
 }
 
 // 工具摘要只在拿不到该轮完整版本时回退为 patch，绝不把上下文片段交给 DiffState。
-func renderTimelineReview(c *ui.Context, s *chatState, m Message) {
+func renderTimelineReview(s *chatState, m Message) {
 	s.mu.Lock()
 	tid := s.selectedThreadID
 	s.mu.Unlock()
 	entry := s.toolReviewEntryFor(tid, m)
-	ui.Column(c.Key("timeline-review-" + m.ID)).FillWidth().Transition(motionCollapse(c)).Children(func() {
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Column().Key("timeline-review-" + m.ID).Style(ui.Style{Width: style.Fill}).Transition(motionCollapse()).Children(func() {
 		if entry.loading {
-			reviewBusy(c, "timeline-review-loading")
+			reviewBusy("timeline-review-loading")
 			return
 		}
 		if entry.snapshot == nil || entry.failure != "" || entry.err != "" {
@@ -866,7 +862,7 @@ func renderTimelineReview(c *ui.Context, s *chatState, m Message) {
 			if ok {
 				for i, file := range data.files {
 					// 拿不到文件版本时改动面板同样打不开，不给「在改动中打开」
-					renderInlineToolDiffFileData(c, nil, m.ID, i, file, data.stats[i], m.TurnID)
+					renderInlineToolDiffFileData(nil, m.ID, i, file, data.stats[i], m.TurnID)
 				}
 				return
 			}
@@ -877,10 +873,10 @@ func renderTimelineReview(c *ui.Context, s *chatState, m Message) {
 			if reason == "" {
 				reason = locale.T("tlDiffFileUnavailable")
 			}
-			renderDiffStatusState(c, "timeline-review-unavailable", IconFile(), reason, "", nil)
+			renderDiffStatusState("timeline-review-unavailable", IconFile(), reason, "", nil)
 			for _, path := range toolEditedPaths(m) {
 				path := path
-				Button(c, ButtonOpts{Key: "timeline-open-" + path, Text: locale.T("tlDiffOpenInChanges"), Variant: ButtonSecondary, OnClick: func() { openReviewPath(s, m.TurnID, path) }})
+				Button(ButtonOpts{Key: "timeline-open-" + path, Text: locale.T("tlDiffOpenInChanges"), Variant: ButtonSecondary, OnClick: func() { openReviewPath(s, m.TurnID, path) }})
 			}
 			return
 		}
@@ -888,6 +884,7 @@ func renderTimelineReview(c *ui.Context, s *chatState, m Message) {
 		paths := toolEditedPaths(m)
 		dp := getDiffPanelState(s)
 		shown := false
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, file := range snapshot.Files {
 			matched := len(paths) == 0
 			for _, path := range paths {
@@ -897,15 +894,16 @@ func renderTimelineReview(c *ui.Context, s *chatState, m Message) {
 				continue
 			}
 			file := file
-			ui.Text(c, file.Path).FontSize(TypeFootnote).SingleLine()
+			ui.Text(file.Path).Style(ui.Style{FontSize: TypeFootnote, MaxLines: 1})
 			if !shown {
 				shown = true
-				ui.Column(c.Key("timeline-review-file-" + m.ID)).FillWidth().Height(timelineReviewViewportHeight).Children(func() { renderReviewFile(c, s, dp, tid, snapshot, file, false, 0, m.ID) })
+				ui.Column().Key("timeline-review-file-" + m.ID).Style(ui.Style{Width: style.Fill, Height: style.Px(timelineReviewViewportHeight)}).Children(func() { renderReviewFile(s, dp, tid, snapshot, file, false, 0, m.ID) })
 			}
-			Button(c, ButtonOpts{Key: "timeline-open-" + m.ID + file.Path, Text: locale.T("tlDiffOpenInChanges"), Variant: ButtonSecondary, OnClick: func() { openReviewPath(s, m.TurnID, file.Path) }})
+			Button(ButtonOpts{Key: "timeline-open-" + m.ID + file.Path, Text: locale.T("tlDiffOpenInChanges"), Variant: ButtonSecondary, OnClick: func() { openReviewPath(s, m.TurnID, file.Path) }})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !shown {
-			ui.Text(c, locale.T("tlDiffEmptyStep")).FontSize(TypeFootnote)
+			ui.Text(locale.T("tlDiffEmptyStep")).Style(ui.Style{FontSize: TypeFootnote})
 		}
 	})
 }
@@ -989,13 +987,13 @@ func openReviewPath(s *chatState, turn, path string) {
 }
 
 // renderInlineToolDiffFile 按当前折叠状态现算统计与显示行，供未接入缓存的调用方使用。
-func renderInlineToolDiffFile(c *ui.Context, s *chatState, msgID string, fileIdx int, file git.FileDiff) {
-	renderInlineToolDiffFileData(c, s, msgID, fileIdx, file, toolDiffFileStatsFor(file))
+func renderInlineToolDiffFile(s *chatState, msgID string, fileIdx int, file git.FileDiff) {
+	renderInlineToolDiffFileData(s, msgID, fileIdx, file, toolDiffFileStatsFor(file))
 }
 
 // renderInlineToolDiffFileData 渲染单个文件：一行路径与 +N/-M，下面逐行显示 hunk，行样式与改动面板一致。
 // stats 为预先算好的增删统计，hunkLines 返回某个 hunk 的显示行，两者由调用方从缓存取出。
-func renderInlineToolDiffFileData(c *ui.Context, s *chatState, msgID string, fileIdx int, file git.FileDiff, stats toolDiffFileStats, turn ...string) {
+func renderInlineToolDiffFileData(s *chatState, msgID string, fileIdx int, file git.FileDiff, stats toolDiffFileStats, turn ...string) {
 	filePath := file.NewPath
 	if file.Status == "deleted" || filePath == "" {
 		filePath = file.OldPath
@@ -1004,43 +1002,30 @@ func renderInlineToolDiffFileData(c *ui.Context, s *chatState, msgID string, fil
 
 	adds, dels := stats.adds, stats.dels
 
-	ui.Column(c.Key("tool-diff-file-"+fileKey)).
-		Radius(RadiusMD).
-		Background(ThemeSurface(c)).
-		Border(Hairline, ThemeBorder(c)).
-		Clip().
-		FillWidth().
+	ui.Column().Key("tool-diff-file-" + fileKey).
+		Style(ui.Style{Radius: RadiusMD, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Overflow: style.Clip, Width: style.Fill}).
 		Children(func() {
-			ui.Row(c.Key("tool-diff-file-hdr-"+fileKey)).
-				Gap(Space2).
-				AlignItems(ui.Center).
-				FillWidth().
-				Padding(Space2, Space3).
+			ui.Row().Key("tool-diff-file-hdr-" + fileKey).
+				Style(ui.Style{Gap: Space2, Align: style.Center, Width: style.Fill, Padding: style.Pad(
+
+					Space2, Space3)}).
 				Children(func() {
-					ui.Icon(c, IconFile()).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
-					ui.Text(c, filePath).
-						FontSize(scaledFont(TypeFootnote)).
-						FontWeight(500).
-						TextColor(ThemePrimaryText(c)).
-						Grow(1).
-						SingleLine()
-					ui.Text(c, fmt.Sprintf("+%d", adds)).
-						FontSize(scaledFont(TypeFootnote)).
-						FontWeight(500).
-						TextColor(ThemeSuccess(c))
-					ui.Text(c, fmt.Sprintf("-%d", dels)).
-						FontSize(scaledFont(TypeFootnote)).
-						FontWeight(500).
-						TextColor(ThemeDanger(c))
+					ui.Icon(IconFile()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+					ui.Text(filePath).
+						Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+					ui.Textf("+%d", adds).
+						Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSuccess()})
+					ui.Textf("-%d", dels).
+						Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemeDanger()})
 				})
 
-			renderPatchSummary(c, "tool-patch-"+fileKey, file)
+			renderPatchSummary("tool-patch-"+fileKey, file)
 			if s != nil {
 				turnID := ""
 				if len(turn) > 0 {
 					turnID = turn[0]
 				}
-				Button(c, ButtonOpts{Key: "tool-open-review-" + fileKey, Text: locale.T("tlDiffOpenInChanges"), Variant: ButtonSecondary, OnClick: func() { openReviewPath(s, turnID, filePath) }})
+				Button(ButtonOpts{Key: "tool-open-review-" + fileKey, Text: locale.T("tlDiffOpenInChanges"), Variant: ButtonSecondary, OnClick: func() { openReviewPath(s, turnID, filePath) }})
 			}
 		})
 }

@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"mcode/internal/locale"
@@ -407,7 +408,7 @@ type mentionIconSlot struct {
 	// 只留占位元素的字框读取函数，在 DrawOver 里取本帧布局。
 	box   func() ui.Rect
 	icon  *ui.SVG
-	color ui.Color
+	color mygostyle.Color
 	size  float32
 }
 
@@ -430,7 +431,7 @@ func (slot mentionIconSlot) paint(p *ui.Painter) {
 // （U+FFFC，按对象宽度占位、行会绕开它折行），名字本身仍是专属人设颜色加粗、悬停时叠加
 // 主题悬停底色、Tooltip 与点击打开子代理浮窗，与前后正文连排、一起折行。
 // 段落里只放得下文本元素，图标画不进来：返回占位元素，段落用 DrawOver 把头像叠画在它的字框里。
-func renderSwarmMentionInline(c *ui.Context, s *chatState, key string, bee SwarmBee, label string) mentionIconSlot {
+func renderSwarmMentionInline(s *chatState, key string, bee SwarmBee, label string) mentionIconSlot {
 	persona := findSwarmPersona(bee.Name)
 	color := persona.Color
 	if color.A == 0 {
@@ -449,22 +450,27 @@ func renderSwarmMentionInline(c *ui.Context, s *chatState, key string, bee Swarm
 	// 占位元素自己的文字是对象替换符，只有它的对象宽高算进段落；点图标与点文字一样打开浮窗。
 	openFloatTip := locale.T("swmOpenFloat")
 	size := swarmMentionIconSize()
-	slot := ui.RichText(c.Key(key+"-icon"), ui.Span{
+	slot := ui.RichText(ui.Span{
 		Text:         "\uFFFC",
 		ObjectWidth:  size,
 		ObjectHeight: size,
-	}).Tooltip(openFloatTip).OnClick(open)
+	}).Key(key + "-icon").
+		Tooltip(openFloatTip).OnClick(open)
 
-	name := ui.Text(c.Key(key), label).
-		FontWeight(700).
-		TextColor(color).
-		Radius(RadiusSM).
-		PaddingX(Space0).
+	name := ui.Text(label).Key(key).
+		Style(ui.Style{FontWeight: 700, TextColor: color, Radius: RadiusSM, Padding: mygostyle.Pad(0,
+
+			Space0, 0,
+
+			Space0)}).
 		Tooltip(openFloatTip).
 		OnClick(open)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if name.Hovered() {
-		name.Background(ThemeHover(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		name.Background(ThemeHover())
 	} else {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		name.Background(color.Alpha(0.12))
 	}
 	return mentionIconSlot{box: slot.LayoutBounds, icon: safePersonaIcon(persona.Asset), color: color, size: size}
@@ -472,17 +478,18 @@ func renderSwarmMentionInline(c *ui.Context, s *chatState, key string, bee Swarm
 
 // renderSwarmPersonaIcon 画 bee 的人设图标：正文行内与底部胶囊共用同一套图标，无圆底，
 // 颜色用人设色（人设为空时退回按名字取色），图标资源缺失时退化成同色圆点。
-func renderSwarmPersonaIcon(c *ui.Context, key, name string, size float32) {
+func renderSwarmPersonaIcon(key, name string, size float32) {
 	persona := findSwarmPersona(name)
 	color := persona.Color
 	if color.A == 0 {
 		color = swarmAvatarColor(name)
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if icon := safePersonaIcon(persona.Asset); icon != nil {
-		ui.Icon(c.Key(key), icon).Size(size, size).TextColor(color)
+		ui.Icon(icon).Key(key).Style(ui.Style{Width: mygostyle.Px(size), Height: mygostyle.Px(size), TextColor: color})
 		return
 	}
-	ui.Box(c.Key(key)).Size(size, size).Radius(size / 2).Background(color)
+	ui.Box().Key(key).Style(ui.Style{Width: mygostyle.Px(size), Height: mygostyle.Px(size), Radius: size / 2, Background: color})
 }
 
 // mentionPiece 表示单行富文本中的切图片段。
@@ -751,11 +758,12 @@ func mentionBlockUsesMarkdown(block mentionBlock) bool {
 
 // renderAssistantContentWithMentions 为助手回复正文渲染 Markdown 与 Swarm Bee 提及富文本，
 // 返回正文这一帧是否已完全显示（markdown.Revealed），供上层决定何时露出时间与操作栏。
-func renderAssistantContentWithMentions(c *ui.Context, s *chatState, m Message, isStreamingNow bool, lastLiveID string) bool {
+func renderAssistantContentWithMentions(s *chatState, m Message, isStreamingNow bool, lastLiveID string) bool {
+	c := ui.Current()
 	bees := getSwarmBeesForChat(s)
 	// 若无已派出 bee，或正文中未提及任何 bee，完全走原有 markdown 渲染
 	if len(bees) == 0 || len(s.swarmMentionMatches(m.Text)) == 0 {
-		return renderAssistantMarkdownDefault(c, s, m, isStreamingNow, lastLiveID)
+		return renderAssistantMarkdownDefault(s, m, isStreamingNow, lastLiveID)
 	}
 
 	// 按块渲染：代码块、表格块与不含 bee 名字的块交给 Markdown，表格中的 bee 名字显示为普通文字，
@@ -763,39 +771,40 @@ func renderAssistantContentWithMentions(c *ui.Context, s *chatState, m Message, 
 	// 流式只会在末尾追加新块，已有块的 key 不变，避免整段重建闪烁。
 	blocks := splitMentionBlocks(m.Text, bees)
 	if len(blocks) == 0 {
-		return renderAssistantMarkdownDefault(c, s, m, isStreamingNow, lastLiveID)
+		return renderAssistantMarkdownDefault(s, m, isStreamingNow, lastLiveID)
 	}
 	// 只有走 Markdown 的块带揭示动画：所有块都显示完才算整条正文已完全显示。
 	revealed := true
 	for blockIdx, block := range blocks {
 		blockKey := fmt.Sprintf("mention-block-%s-%d", m.ID, blockIdx)
 		if mentionBlockUsesMarkdown(block) {
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 			if !markdown.Revealed(markdown.View(c.Key(blockKey), block.text, &s.mdStaticOpts)) {
 				revealed = false
 			}
 			continue
 		}
-		renderMentionBlock(c, s, blockKey, block.text)
+		renderMentionBlock(s, blockKey, block.text)
 	}
 
 	// 流式输出末尾光标
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if isStreamingNow {
-		ui.Text(c.Key("msg-cursor-"+m.ID), streamingCursor).
-			FontSize(scaledFont(13)).
-			TextColor(ThemePrimaryText(c))
+		ui.Text(streamingCursor).Key("msg-cursor-" + m.ID).
+			Style(ui.Style{FontSize: scaledFont(13), TextColor: ThemePrimaryText()})
 	}
 	return revealed
 }
 
 // renderMentionBlock 渲染含 bee 提及的块：逐行做「正文+bee 名字」行内混排。
-func renderMentionBlock(c *ui.Context, s *chatState, blockKey, text string) {
+func renderMentionBlock(s *chatState, blockKey, text string) {
 	lines := strings.Split(text, "\n")
-	ui.Column(c.Key(blockKey)).AlignSelf(ui.Stretch).Gap(4).Margin(2, 0).Children(func() {
+	ui.Column().Key(blockKey).Style(ui.Style{AlignSelf: mygostyle.Stretch, Gap: 4, Margin: mygostyle.Pad(2, 0)}).Children(func() {
 		for lineIdx, line := range lines {
 			if strings.TrimSpace(line) == "" {
 				continue
 			}
-			renderMentionLine(c, s, fmt.Sprintf("%s-l-%d", blockKey, lineIdx), line)
+			renderMentionLine(s, fmt.Sprintf("%s-l-%d", blockKey, lineIdx), line)
 		}
 	})
 }
@@ -804,7 +813,7 @@ func renderMentionBlock(c *ui.Context, s *chatState, blockKey, text string) {
 // 列表项补上与正文列表一致的圆点缩进，行内 ** 粗体标记剥离后加粗，bee 名字是段落里的行内文字。
 // 每行只建一个段落：普通文字与 bee 名字同属一段、一起自然折行，
 // 不会因为标签放不下就整块换行、把后面的正文挤到下一行行首。
-func renderMentionLine(c *ui.Context, s *chatState, lineKey, line string) {
+func renderMentionLine(s *chatState, lineKey, line string) {
 	style := parseMentionLineStyle(line)
 	// 正文基准字号同样跟随「文字大小」，与同一块里的 Markdown 正文保持一致。
 	baseSize := scaledFont(13)
@@ -817,9 +826,10 @@ func renderMentionLine(c *ui.Context, s *chatState, lineKey, line string) {
 
 	pieces := splitLineByMentions(style.content, s.swarmMentionMatches(style.content))
 	if !style.list {
-		para := renderMentionParagraph(c, s, lineKey, pieces, size, weight)
+		para := renderMentionParagraph(s, lineKey, pieces, size, weight)
 		if style.heading > 0 {
 			// 标题上方留白略大，与 Markdown 标题一致
+			// TODO(mygo 1.0): .Margin is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			para.Margin(baseSize*0.46, 0, 0, 0)
 		}
 		return
@@ -827,28 +837,24 @@ func renderMentionLine(c *ui.Context, s *chatState, lineKey, line string) {
 
 	// 列表项：圆点占固定宽度、位于行首，正文是可伸缩的段落，
 	// 折行时留在圆点右侧，不会回到圆点下方。
-	row := ui.Row(c.Key(lineKey)).AlignSelf(ui.Stretch).Gap(2)
+	row := ui.Row().Key(lineKey).Style(ui.Style{AlignSelf: mygostyle.Stretch, Gap: 2})
 	row.Children(func() {
-		ui.Text(c, "•").
-			FontSize(baseSize).
-			TextColor(ThemeSecondaryText(c)).
-			Width(baseSize * mentionListIndentEm).
-			TextAlign(ui.Center).
-			AlignSelf(ui.Start)
-		renderMentionParagraph(c, s, lineKey+"-text", pieces, size, weight).Grow(1)
+		ui.Text("•").
+			Style(ui.Style{FontSize: baseSize, TextColor: ThemeSecondaryText(), Width: mygostyle.Px(
+
+				baseSize * mentionListIndentEm), TextAlign: mygostyle.Center, AlignSelf: mygostyle.Start})
+		renderMentionParagraph(s, lineKey+"-text", pieces, size, weight).Style(ui.Style{Grow: 1})
 	})
 }
 
 // renderMentionParagraph 把一行的片段建成一个段落：普通文字按 ** 切分加粗，bee 名字是段落里的
 // 行内文字，名字前是 12pt 的头像占位（行内对象），头像本身在段落画完文字后叠画在占位框上。
 // 字号、行高与字重由段落统一给出，行内片段只覆盖自己的颜色与粗细。
-func renderMentionParagraph(c *ui.Context, s *chatState, key string, pieces []mentionPiece, size float32, weight int) ui.Element {
-	para := ui.RichText(c.Key(key)).
-		AlignSelf(ui.Stretch).
-		FontSize(size).
-		LineHeight(1.45).
-		TextColor(ThemePrimaryText(c))
+func renderMentionParagraph(s *chatState, key string, pieces []mentionPiece, size float32, weight int) ui.Element {
+	para := ui.RichText().Key(key).
+		Style(ui.Style{AlignSelf: mygostyle.Stretch, FontSize: size, LineHeight: 1.45, TextColor: ThemePrimaryText()})
 	if weight > 0 {
+		// TODO(mygo 1.0): .FontWeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		para.FontWeight(weight)
 	}
 	var icons []mentionIconSlot
@@ -857,10 +863,10 @@ func renderMentionParagraph(c *ui.Context, s *chatState, key string, pieces []me
 		for pIdx, piece := range pieces {
 			itemKey := fmt.Sprintf("%s-it-%d", key, pIdx)
 			if piece.isBee {
-				icons = append(icons, renderSwarmMentionInline(c, s, itemKey, piece.bee, piece.text))
+				icons = append(icons, renderSwarmMentionInline(s, itemKey, piece.bee, piece.text))
 				continue
 			}
-			bold = renderMentionText(c, itemKey, piece.text, size, weight, bold)
+			bold = renderMentionText(itemKey, piece.text, size, weight, bold)
 		}
 	})
 	if len(icons) > 0 {
@@ -877,7 +883,8 @@ func renderMentionParagraph(c *ui.Context, s *chatState, key string, pieces []me
 
 // renderMentionText 渲染一段不含 bee 名字的文本，作为段落的行内子元素：** 粗体标记被剥离并按加粗渲染。
 // 返回值是这段文本末尾的加粗状态，供同一行的后续片段延续（** 可以跨过 bee 名字）。
-func renderMentionText(c *ui.Context, key, text string, size float32, weight int, bold bool) bool {
+func renderMentionText(key, text string, size float32, weight int, bold bool) bool {
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for segIdx, seg := range strings.Split(text, "**") {
 		if segIdx > 0 {
 			bold = !bold
@@ -889,11 +896,10 @@ func renderMentionText(c *ui.Context, key, text string, size float32, weight int
 		if bold && w < mentionStrongWeight {
 			w = mentionStrongWeight
 		}
-		el := ui.Text(c.Key(fmt.Sprintf("%s-b-%d", key, segIdx)), seg).
-			FontSize(size).
-			LineHeight(1.45).
-			TextColor(ThemePrimaryText(c))
+		el := ui.Text(seg).Key(fmt.Sprintf("%s-b-%d", key, segIdx)).
+			Style(ui.Style{FontSize: size, LineHeight: 1.45, TextColor: ThemePrimaryText()})
 		if w > 0 {
+			// TODO(mygo 1.0): .FontWeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			el.FontWeight(w)
 		}
 	}
@@ -903,11 +909,11 @@ func renderMentionText(c *ui.Context, key, text string, size float32, weight int
 // renderLiveMarkdown 渲染正在流式输出的正文：需要逐字揭示时走 markdown.Stream，
 // 否则（打开会话时已有的正文、视图重建后已显示过的正文）整段显示，不重播打字机动画。
 // takeStreamReveal 会推进基线，每帧每条消息只调用一次。
-func renderLiveMarkdown(c *ui.Context, s *chatState, m Message, o *markdown.Options) bool {
+func renderLiveMarkdown(s *chatState, m Message, o *markdown.Options) bool {
 	if s.takeStreamReveal(m) {
-		return markdown.Revealed(markdown.Stream(c, m.Text, o))
+		return markdown.Revealed(markdown.Stream(m.Text, o))
 	}
-	return markdown.Revealed(markdown.View(c, m.Text, o))
+	return markdown.Revealed(markdown.View(m.Text, o))
 }
 
 // renderAssistantMarkdownDefault 执行原本的 Markdown 渲染，分三种情况：
@@ -918,11 +924,13 @@ func renderLiveMarkdown(c *ui.Context, s *chatState, m Message, o *markdown.Opti
 //
 // 四处文本都包一层 findHighlightSource：查找条打开且本条命中时它会在源码层注入 <mark>，
 // 查找条关闭时原样返回、不扫描（字级高亮的来源见 chat_find.go）。
-func renderAssistantMarkdownDefault(c *ui.Context, s *chatState, m Message, isStreamingNow bool, lastLiveID string) bool {
+func renderAssistantMarkdownDefault(s *chatState, m Message, isStreamingNow bool, lastLiveID string) bool {
+	c := ui.Current()
 	key := "msg-body-" + m.ID
 	if isStreamingNow {
 		// takeStreamReveal 会推进基线，每帧只调用一次。
 		if s.takeStreamReveal(m) {
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 			return markdown.Revealed(markdown.Stream(c.Key(key), findHighlightSource(s, m.ID, m.Text+streamingCursor), &s.mdOpts))
 		}
 		return markdown.Revealed(markdown.View(c.Key(key), findHighlightSource(s, m.ID, m.Text+streamingCursor), &s.mdStaticOpts))

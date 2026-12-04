@@ -18,7 +18,7 @@ func TestSettingsNavGroupHeadersAndMagpieDot(t *testing.T) {
 	t.Cleanup(s.close)
 	st := NewSettingsState(settingsTestDir(t), nil, s)
 	st.open = true
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsNav(c, st) }, 900, 1400)
+	tt := ui.NewTester(func() { renderSettingsNav(st) }, 900, 1400)
 	waitMagpie(t, tt, func() bool {
 		_, ok := tt.Find("已连接")
 		return ok
@@ -40,7 +40,7 @@ func TestSettingsNavGroupHeadersAndMagpieDot(t *testing.T) {
 		t.Cleanup(s.close)
 		st := NewSettingsState(settingsTestDir(t), nil, s)
 		st.open = true
-		tt := ui.NewTester(func(c *ui.Context) { renderSettingsNav(c, st) }, 900, 1400)
+		tt := ui.NewTester(func() { renderSettingsNav(st) }, 900, 1400)
 		waitMagpie(t, tt, func() bool {
 			_, known := magpieConnected(st)
 			_, ok := tt.Find("Magpie")
@@ -71,8 +71,8 @@ func TestSettingsNavSearchTriggersLazyLoad(t *testing.T) {
 	st.navSearch = "供应商"
 
 	// 真实布局里导航先渲染、详情区随后在同一帧开头执行待切页，这里照样复现。
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsNav(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsNav(st)
 		st.applyPendingPageSwitch()
 	}, 900, 1400)
 	tt.Frame()
@@ -118,7 +118,7 @@ func TestSettingsExtra_GlobalShortcutInputDebounced(t *testing.T) {
 	st.cfg.Shortcuts.GlobalShortcutEnabled = true
 
 	// 全局快捷键已搬到「通用」页的快捷键分节。
-	tt := ui.NewTester(func(c *ui.Context) { renderPageGeneral(c, st) }, 1000, 3000)
+	tt := ui.NewTester(func() { renderPageGeneral(st) }, 1000, 3000)
 	tt.Frame()
 	if err := tt.Click("全局快捷键输入"); err != nil {
 		t.Fatalf("focus global shortcut input failed: %v", err)

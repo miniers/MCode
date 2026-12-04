@@ -1,14 +1,12 @@
 package mcodeui
 
-import "github.com/egoist/mygo/ui"
-
 var sheetMagpieGateway = settingsSheet{
 	ID: "magpie-gateway", Title: "Magpie 网关", TitleKey: "setCoreSheetMagpieGateway",
-	Body: func(c *ui.Context, st *SettingsState) {
+	Body: func(st *SettingsState) {
 		st.mu.Lock()
 		id := st.magpieHub.sheetGatewayID
 		st.mu.Unlock()
-		renderMagpieGatewaySheetBody(c, st, id)
+		renderMagpieGatewaySheetBody(st, id)
 	},
 	Footer: renderMagpieGatewaySheetFooter,
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -236,10 +237,10 @@ func TestFileJumpBusReviewCommentAndConsoleJump(t *testing.T) {
 	normal := *dp.comments[0]
 	diffPanelMu.Unlock()
 
-	reviewTT := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("review-jump-host")).FillWidth().Children(func() {
-			renderReviewComment(c, s, dp, normal)
-			renderReviewOrphanComments(c, s, dp, key, content)
+	reviewTT := ui.NewTester(func() {
+		ui.Column().Key("review-jump-host").Style(ui.Style{Width: style.Fill}).Children(func() {
+			renderReviewComment(s, dp, normal)
+			renderReviewOrphanComments(s, dp, key, content)
 		})
 	}, 600, 320)
 	reviewTT.Advance(DurSheet + 50*time.Millisecond)
@@ -264,11 +265,11 @@ func TestFileJumpBusReviewCommentAndConsoleJump(t *testing.T) {
 	}
 	previewMu.Unlock()
 
-	consoleTT := ui.NewTester(func(c *ui.Context) {
+	consoleTT := ui.NewTester(func() {
 		previewMu.Lock()
 		snap := previewSnapshotLocked(tab)
 		previewMu.Unlock()
-		renderPreviewConsoleDrawer(c, s, tab, snap)
+		renderPreviewConsoleDrawer(s, tab, snap)
 	}, 720, 260)
 	consoleTT.Advance(DurSheet + 50*time.Millisecond)
 

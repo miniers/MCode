@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 	"mcode/internal/locale"
@@ -431,7 +432,7 @@ func composerPRMergedSnapshot(s *chatState, threadID string, currentThread *Thre
 }
 
 // renderComposerPRMergedBar 在会话处于「已合并」只读归档态时替代输入框编辑区渲染状态条与新建会话按钮。
-func renderComposerPRMergedBar(c *ui.Context, s *chatState, threadID string, currentThread *Thread) bool {
+func renderComposerPRMergedBar(s *chatState, threadID string, currentThread *Thread) bool {
 	merged, number, projectID := composerPRMergedSnapshot(s, threadID, currentThread)
 	if !merged {
 		return false
@@ -442,34 +443,24 @@ func renderComposerPRMergedBar(c *ui.Context, s *chatState, threadID string, cur
 		label = locale.T("cmpPRMergedNumber", "number", number)
 	}
 
-	banner := ui.Row(c.Key("composer-pr-merged-bar")).
+	banner := ui.Row().Key("composer-pr-merged-bar").
 		Label(label).
-		FillWidth().
-		Shrink(0).
-		AlignItems(ui.Center).
-		Justify(ui.SpaceBetween).
-		Gap(Space3).
-		Padding(Space3, Space4).
-		Radius(RadiusLG).
-		Border(Hairline, ThemePlan(c).Alpha(0.30)).
-		Background(ThemePlan(c).Alpha(0.12))
+		Style(ui.Style{Width: style.Fill, NoShrink: true, Align: style.Center, Justify: style.SpaceBetween, Gap: Space3, Padding: style.Pad(
+
+			Space3, Space4), Radius: RadiusLG, BorderWidth: Hairline, BorderColor: ThemePlan().Alpha(0.30), Background: ThemePlan().Alpha(0.12)})
 
 	banner.Children(func() {
-		ui.Row(c.Key("composer-pr-merged-info")).
-			AlignItems(ui.Center).
-			Gap(Space2).
-			Grow(1).
-			MinWidth(0).
+		ui.Row().Key("composer-pr-merged-info").
+			Style(ui.Style{Align: style.Center, Gap: Space2, Grow: 1, MinWidth: style.Px(
+
+				0)}).
 			Children(func() {
-				ui.Icon(c, IconMerge()).Size(IconMD, IconMD).TextColor(ThemePlan(c))
-				ui.Text(c, label).
-					FontSize(uiFont(TypeBody)).
-					FontWeight(500).
-					TextColor(ThemePrimaryText(c)).
-					SingleLine()
+				ui.Icon(IconMerge()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemePlan()})
+				ui.Text(label).
+					Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
 			})
 
-		Button(c, ButtonOpts{
+		Button(ButtonOpts{
 			Key:     "composer-pr-new-thread-btn",
 			Text:    locale.T("cmpNewChat"),
 			Icon:    IconPlus(),
@@ -508,7 +499,8 @@ func composerPRStepLabel(stepKey string) string {
 }
 
 // renderComposerPRBar 在输入卡片正上方渲染 PR 会话条：显示 PR 状态、合并确认浮层以及四步合并进度与重试。
-func renderComposerPRBar(c *ui.Context, s *chatState, threadID string) {
+func renderComposerPRBar(s *chatState, threadID string) {
+	c := ui.Current()
 	if s == nil || s.embeddedBee || threadID == "" {
 		return
 	}
@@ -543,14 +535,16 @@ func renderComposerPRBar(c *ui.Context, s *chatState, threadID string) {
 	if snap.merging && v.prConfirmOpen {
 		v.prConfirmOpen = false
 	}
+	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 	if v.prConfirmOpen && c.Shortcut(0, ui.KeyEscape) {
 		v.prConfirmOpen = false
 	}
 
-	wrap := ui.Column(c.Key("composer-pr-bar")).FillWidth().Shrink(0).Padding(0, Space4)
+	wrap := ui.Column().Key("composer-pr-bar").Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(0, Space4)})
 	if visible && !v.prBarShown {
 		v.prBarShown = true
-		if !reduceMotion(c) {
+		if !reduceMotion() {
+			// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
 			wrap.Jump("composer-pr-bar/show", 0)
 		}
 	}
@@ -559,11 +553,12 @@ func renderComposerPRBar(c *ui.Context, s *chatState, threadID string) {
 		show = 0
 	}
 	var k float32
-	if reduceMotion(c) {
+	if reduceMotion() {
 		k = wrap.Jump("composer-pr-bar/show", show)
 	} else {
+		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
 		k = wrap.AnimateTo("composer-pr-bar/show", show, ui.Animation{
-			Duration: animateDuration(c, DurBase),
+			Duration: animateDuration(DurBase),
 			Ease:     motionEaseStandard,
 		})
 	}
@@ -573,90 +568,78 @@ func renderComposerPRBar(c *ui.Context, s *chatState, threadID string) {
 		return
 	}
 	// 与 renderComposerPlanBar 一致：负下边距抵掉列间距并让输入卡片（或下一条）盖住底部重叠区。
+	// TODO(mygo 1.0): .Margin is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	wrap.Margin(0, 0, -(Space3 + planBarOverlap*k), 0)
 	wrap.Children(func() {
-		strip := ui.Column(c.Key("composer-pr-bar-strip")).
-			FillWidth().
-			Shrink(0).
-			Padding(0, 0, planBarOverlap, 0).
-			Radius(RadiusLG, RadiusLG, 0, 0).
-			Border(Hairline, ThemeBorder(c)).
-			BorderWidth(Hairline, Hairline, 0, Hairline).
-			Background(ThemeOverlayHover(c).Over(ThemeSurface(c)))
+		strip := ui.Column().Key("composer-pr-bar-strip").
+			Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(
+
+				0, 0, planBarOverlap, 0), Corners: style.Round(
+
+				RadiusLG, RadiusLG, 0, 0), BorderWidth: Hairline, BorderColor: ThemeBorder(), Borders: style.Pad(
+
+				Hairline, Hairline, 0, Hairline), Background: ThemeOverlayHover().Over(ThemeSurface())})
 
 		strip.Children(func() {
 			if snap.merging || snap.mergeErr != "" {
-				renderComposerPRFlowBar(c, s, threadID, snap)
+				renderComposerPRFlowBar(s, threadID, snap)
 			} else {
-				renderComposerPRIdleBar(c, s, threadID, snap)
+				renderComposerPRIdleBar(s, threadID, snap)
 			}
 		})
 
 		if h := strip.LayoutBounds().H; h > 0 && k < 1 {
+			// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .Height is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .ClipY is not in 1.0: see docs/ui/migration.md
 			wrap.ClipY().Height(k * h).Opacity(k)
 		} else if k < 1 {
+			// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			wrap.Opacity(k)
 		}
 	})
 }
 
-func renderComposerPRIdleBar(c *ui.Context, s *chatState, threadID string, snap composerPRThreadSnapshot) {
+func renderComposerPRIdleBar(s *chatState, threadID string, snap composerPRThreadSnapshot) {
 	v := &s.composerView
 	prNumText := fmt.Sprintf("#%d", snap.state.Number)
 
-	ui.Row(c.Key("composer-pr-bar-head")).
-		Label("PR "+prNumText).
-		FillWidth().
-		Height(ControlLG).
-		Padding(0, Space3, 0, Space4).
-		Gap(Space2).
-		AlignItems(ui.Center).
+	ui.Row().Key("composer-pr-bar-head").
+		Label("PR " + prNumText).
+		Style(ui.Style{Width: style.Fill, Height: style.Px(
+			ControlLG), Padding: style.Pad(
+
+			0, Space3, 0, Space4), Gap: Space2, Align: style.Center}).
 		Children(func() {
-			ui.Row(c.Key("composer-pr-bar-left")).
-				Grow(1).
-				MinWidth(0).
-				Gap(Space2).
-				AlignItems(ui.Center).
+			ui.Row().Key("composer-pr-bar-left").
+				Style(ui.Style{Grow: 1, MinWidth: style.Px(
+					0), Gap: Space2, Align: style.Center}).
 				Children(func() {
-					ui.Icon(c, IconGitPullRequest()).Size(IconSM, IconSM).TextColor(ThemeAccent(c))
-					ui.Text(c, prNumText).
-						FontSize(uiFont(TypeFootnote)).
-						FontWeight(500).
-						TextColor(ThemePrimaryText(c)).
-						SingleLine().
-						Shrink(0)
+					ui.Icon(IconGitPullRequest()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeAccent()})
+					ui.Text(prNumText).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, NoShrink: true})
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if snap.state.LocalCommits > 0 {
-						ui.Row(c.Key("composer-pr-local-commits")).
-							Padding(Space0, Space2).
-							Radius(RadiusPill).
-							Background(ThemeAccent(c).Alpha(0.12)).
-							Shrink(0).
+						ui.Row().Key("composer-pr-local-commits").
+							Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusPill, Background: ThemeAccent().Alpha(0.12), NoShrink: true}).
 							Children(func() {
-								ui.Text(c, locale.T("cmpPRLocalCommitsBadge", "count", snap.state.LocalCommits)).
-									FontSize(uiFont(TypeCaption)).
-									FontWeight(500).
-									TextColor(ThemeAccent(c)).
-									SingleLine()
+								ui.Text(locale.T("cmpPRLocalCommitsBadge", "count", snap.state.LocalCommits)).
+									Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeAccent(), MaxLines: 1})
 							})
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if snap.state.CrossRepo {
-						ui.Row(c.Key("composer-pr-fork-badge")).
-							Padding(Space0, Space2).
-							Radius(RadiusPill).
-							Background(ThemeWarning(c).Alpha(0.12)).
-							Shrink(0).
+						ui.Row().Key("composer-pr-fork-badge").
+							Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusPill, Background: ThemeWarning().Alpha(0.12), NoShrink: true}).
 							Children(func() {
-								ui.Text(c, "Fork").
-									FontSize(uiFont(TypeCaption)).
-									FontWeight(500).
-									TextColor(ThemeWarning(c)).
-									SingleLine()
+								ui.Text("Fork").
+									Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeWarning(), MaxLines: 1})
 							})
 					}
 				})
 
 			btnText, btnDisabled, btnVariant := composerPRPrimaryButtonSpec(snap.state)
-			mergeBtn := Button(c, ButtonOpts{
+			mergeBtn := Button(ButtonOpts{
 				Key:      "composer-pr-merge-btn",
 				Text:     btnText,
 				Variant:  btnVariant,
@@ -669,66 +652,53 @@ func renderComposerPRIdleBar(c *ui.Context, s *chatState, threadID string, snap 
 				},
 			})
 
-			anchoredPopover(c, mergeBtn, anchoredPopoverProps{
+			anchoredPopover(mergeBtn, anchoredPopoverProps{
 				Key:       "composer-pr-merge-popover",
 				Open:      &v.prConfirmOpen,
 				Align:     AboveEnd,
 				MaxWidth:  composerPRPopoverMaxWidth,
 				OnDismiss: func() { v.prConfirmOpen = false },
 			}, func(_ ui.Element) {
-				renderComposerPRMergePopover(c, s, threadID, snap)
+				renderComposerPRMergePopover(s, threadID, snap)
 			})
 		})
 }
 
-func renderComposerPRMergePopover(c *ui.Context, s *chatState, threadID string, snap composerPRThreadSnapshot) {
+func renderComposerPRMergePopover(s *chatState, threadID string, snap composerPRThreadSnapshot) {
 	v := &s.composerView
 	method := gitPRCurrentMergeMethod(snap.mergeMethod)
 
-	popoverCard(c, ui.Column(c.Key("composer-pr-merge-card")).Width(composerPRPopoverMaxWidth).Padding(Space4).Gap(Space3)).Children(func() {
-		ui.Row(c.Key("composer-pr-merge-popover-head")).
-			FillWidth().
-			AlignItems(ui.Center).
-			Justify(ui.SpaceBetween).
-			Gap(Space2).
+	popoverCard(ui.Column().Key("composer-pr-merge-card").Style(ui.Style{Width: style.Px(composerPRPopoverMaxWidth), Padding: style.Pad(Space4), Gap: Space3})).Children(func() {
+		ui.Row().Key("composer-pr-merge-popover-head").
+			Style(ui.Style{Width: style.Fill, Align: style.Center, Justify: style.SpaceBetween, Gap: Space2}).
 			Children(func() {
-				ui.Text(c, locale.T("cmpPRMergeModalTitle", "number", snap.state.Number)).
-					FontSize(uiFont(TypeHeading)).
-					FontWeight(600).
-					TextColor(ThemePrimaryText(c)).
-					SingleLine()
+				ui.Text(locale.T("cmpPRMergeModalTitle", "number", snap.state.Number)).
+					Style(ui.Style{FontSize: uiFont(TypeHeading), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if snap.state.CrossRepo {
-					ui.Row(c.Key("composer-pr-merge-popover-fork")).
-						Padding(Space0, Space2).
-						Radius(RadiusPill).
-						Background(ThemeWarning(c).Alpha(0.12)).
+					ui.Row().Key("composer-pr-merge-popover-fork").
+						Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusPill, Background: ThemeWarning().Alpha(0.12)}).
 						Children(func() {
-							ui.Text(c, "Fork").
-								FontSize(uiFont(TypeCaption)).
-								FontWeight(500).
-								TextColor(ThemeWarning(c)).
-								SingleLine()
+							ui.Text("Fork").
+								Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeWarning(), MaxLines: 1})
 						})
 				}
 			})
 
-		ui.Row(c.Key("composer-pr-merge-methods")).
-			FillWidth().
-			Padding(Space0).
-			Gap(Space0).
-			Radius(RadiusSM).
-			Background(ThemeOverlayHover(c)).
+		ui.Row().Key("composer-pr-merge-methods").
+			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+				Space0), Gap: Space0, Radius: RadiusSM, Background: ThemeOverlayHover()}).
 			Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, m := range []string{"squash", "merge", "rebase"} {
 					methodVal := m
 					active := method == methodVal
-					btn := ui.ButtonBase(c.Key("composer-pr-method-" + methodVal)).
+					// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+					btn := ui.ButtonBase().Key("composer-pr-method-" + methodVal).
 						Label(gitPRMergeMethodShortLabel(methodVal)).
-						Grow(1).
-						Height(ControlSM).
-						Center().
-						Radius(RadiusXS).
-						Transition(motionFeedback(c)).
+						Style(ui.Style{Grow: 1, Height: style.Px(
+							ControlSM), Align: style.Center, Justify: style.Center, Radius: RadiusXS}).
+						Transition(motionFeedback()).
 						OnClick(func() {
 							composerPRBarMu.Lock()
 							st := getComposerPRBarStateLocked(s)
@@ -737,65 +707,60 @@ func renderComposerPRMergePopover(c *ui.Context, s *chatState, threadID string, 
 							composerPRBarMu.Unlock()
 							s.invalidate()
 						})
-					fg := ThemeSecondaryText(c)
+					fg := ThemeSecondaryText()
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 					if active {
-						btn.Background(ThemeSurface(c)).Border(Hairline, ThemeHairline(c))
-						fg = ThemePrimaryText(c)
+						// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						btn.Background(ThemeSurface()).Border(Hairline, ThemeHairline())
+						fg = ThemePrimaryText()
 					} else if btn.Hovered() {
-						btn.Background(ThemeOverlayHover(c))
-						fg = ThemePrimaryText(c)
+						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						btn.Background(ThemeOverlayHover())
+						fg = ThemePrimaryText()
 					}
-					focusRing(c, btn)
+					focusRing(btn)
 					btn.Children(func() {
-						ui.Text(c, gitPRMergeMethodShortLabel(methodVal)).
-							FontSize(uiFont(TypeFootnote)).
-							FontWeight(500).
-							TextColor(fg).
-							SingleLine()
+						ui.Text(gitPRMergeMethodShortLabel(methodVal)).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: fg, MaxLines: 1})
 					})
 				}
 			})
 
 		commitSummary := locale.T("cmpPRSummaryRemoteOnly")
-		summaryColor := ThemeSecondaryText(c)
+		summaryColor := ThemeSecondaryText()
 		switch {
 		case snap.state.Dirty:
 			commitSummary = locale.T("cmpPRSummaryDirty")
-			summaryColor = ThemeWarning(c)
+			summaryColor = ThemeWarning()
 		case snap.state.LocalCommits > 0 && snap.state.CrossRepo:
 			commitSummary = locale.T("cmpPRSummaryFork", "count", snap.state.LocalCommits)
 		case snap.state.LocalCommits > 0:
 			commitSummary = locale.T("cmpPRSummaryPush", "count", snap.state.LocalCommits)
 		}
-		ui.Row(c.Key("composer-pr-merge-commits")).
-			FillWidth().
-			Padding(Space2, Space3).
-			Radius(RadiusSM).
-			Border(Hairline, ThemeHairline(c)).
-			Background(ThemeSurface(c)).
+		ui.Row().Key("composer-pr-merge-commits").
+			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+				Space2, Space3), Radius: RadiusSM, BorderWidth: Hairline, BorderColor: ThemeHairline(), Background: ThemeSurface()}).
 			Children(func() {
-				ui.Text(c, commitSummary).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(summaryColor)
+				ui.Text(commitSummary).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: summaryColor})
 			})
 
 		confirmText := locale.T("cmpHeaderConfirmMerge")
 		if snap.state.LocalCommits > 0 && !snap.state.CrossRepo {
 			confirmText = locale.T("cmpPRConfirmPushAndMerge")
 		}
-		ui.Row(c.Key("composer-pr-merge-actions")).
-			FillWidth().
-			Justify(ui.End).
-			Gap(Space2).
+		ui.Row().Key("composer-pr-merge-actions").
+			Style(ui.Style{Width: style.Fill, Justify: style.End, Gap: Space2}).
 			Children(func() {
-				Button(c, ButtonOpts{
+				Button(ButtonOpts{
 					Key:     "composer-pr-merge-cancel",
 					Text:    locale.T("commonCancel"),
 					Variant: ButtonGhost,
 					Size:    ControlSM,
 					OnClick: func() { v.prConfirmOpen = false },
 				})
-				Button(c, ButtonOpts{
+				Button(ButtonOpts{
 					Key:      "composer-pr-merge-confirm",
 					Text:     confirmText,
 					Variant:  ButtonPrimary,
@@ -810,43 +775,36 @@ func renderComposerPRMergePopover(c *ui.Context, s *chatState, threadID string, 
 	})
 }
 
-func renderComposerPRFlowBar(c *ui.Context, s *chatState, threadID string, snap composerPRThreadSnapshot) {
+func renderComposerPRFlowBar(s *chatState, threadID string, snap composerPRThreadSnapshot) {
 	prNum := snap.mergedNumber
 	if prNum <= 0 {
 		prNum = snap.state.Number
 	}
 
-	ui.Column(c.Key("composer-pr-flow-body")).
-		FillWidth().
-		Padding(Space2, Space3, Space2, Space4).
-		Gap(Space2).
+	ui.Column().Key("composer-pr-flow-body").
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			Space2, Space3, Space2, Space4), Gap: Space2}).
 		Children(func() {
-			ui.Row(c.Key("composer-pr-flow-steps")).
-				FillWidth().
-				AlignItems(ui.Center).
-				Justify(ui.SpaceBetween).
-				Gap(Space2).
+			ui.Row().Key("composer-pr-flow-steps").
+				Style(ui.Style{Width: style.Fill, Align: style.Center, Justify: style.SpaceBetween, Gap: Space2}).
 				Children(func() {
-					ui.Row(c.Key("composer-pr-flow-step-list")).
-						AlignItems(ui.Center).
-						Wrap().
-						Gap(Space2).
-						Grow(1).
-						MinWidth(0).
+					ui.Row().Key("composer-pr-flow-step-list").
+						Style(ui.Style{Align: style.Center, Wrap: true, Gap: Space2, Grow: 1, MinWidth: style.Px(
+
+							0)}).
 						Children(func() {
+							// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							for i, step := range composerPRMergeSteps {
 								if i > 0 {
-									ui.Text(c, "→").
-										FontSize(uiFont(TypeCaption)).
-										TextColor(ThemeTertiaryText(c)).
-										SingleLine()
+									ui.Text("→").
+										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1})
 								}
-								renderComposerPRStepItem(c, step.key, locale.T(step.labelKey), snap)
+								renderComposerPRStepItem(step.key, locale.T(step.labelKey), snap)
 							}
 						})
 
 					if !snap.merging && snap.mergeErr != "" {
-						Button(c, ButtonOpts{
+						Button(ButtonOpts{
 							Key:     "composer-pr-retry-btn",
 							Text:    locale.T("commonRetry"),
 							Variant: ButtonPrimary,
@@ -858,32 +816,28 @@ func renderComposerPRFlowBar(c *ui.Context, s *chatState, threadID string, snap 
 					}
 				})
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !snap.merging && snap.mergeErr != "" {
 				errText := locale.T("cmpPRMergeFailedWithErr", "err", snap.mergeErr)
 				if snap.failedStep != "" {
 					errText = locale.T("cmpPRStepFailedWithErr", "step", composerPRStepLabel(snap.failedStep), "err", snap.mergeErr)
 				}
-				ui.Row(c.Key("composer-pr-flow-error")).
-					FillWidth().
-					AlignItems(ui.Center).
-					Gap(Space2).
-					Padding(Space1, Space2).
-					Radius(RadiusSM).
-					Border(Hairline, ThemeDanger(c).Alpha(0.30)).
-					Background(ThemeDanger(c).Alpha(0.12)).
+				ui.Row().Key("composer-pr-flow-error").
+					Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2, Padding: style.Pad(
+
+						Space1, Space2), Radius: RadiusSM, BorderWidth: Hairline, BorderColor: ThemeDanger().Alpha(0.30), Background: ThemeDanger().Alpha(0.12)}).
 					Children(func() {
-						ui.Icon(c, IconAlertTriangle()).Size(IconSM, IconSM).TextColor(ThemeDanger(c))
-						ui.Text(c, errText).
-							FontSize(uiFont(TypeFootnote)).
-							TextColor(ThemeDanger(c)).
-							Grow(1).
-							MinWidth(0)
+						ui.Icon(IconAlertTriangle()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
+						ui.Text(errText).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Grow: 1, MinWidth: style.Px(
+
+								0)})
 					})
 			}
 		})
 }
 
-func renderComposerPRStepItem(c *ui.Context, stepKey, stepLabel string, snap composerPRThreadSnapshot) {
+func renderComposerPRStepItem(stepKey, stepLabel string, snap composerPRThreadSnapshot) {
 	const (
 		stepPending = iota
 		stepRunning
@@ -900,29 +854,25 @@ func renderComposerPRStepItem(c *ui.Context, stepKey, stepLabel string, snap com
 		state = stepFailed
 	}
 
-	ui.Row(c.Key("composer-pr-step-" + stepKey)).
-		AlignItems(ui.Center).
-		Gap(Space1).
-		Shrink(0).
+	ui.Row().Key("composer-pr-step-" + stepKey).
+		Style(ui.Style{Align: style.Center, Gap: Space1, NoShrink: true}).
 		Children(func() {
-			textColor := ThemeTertiaryText(c)
+			textColor := ThemeTertiaryText()
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch state {
 			case stepDone:
-				ui.Icon(c, IconCheck()).Size(IconSM, IconSM).TextColor(ThemeSuccess(c))
-				textColor = ThemeSecondaryText(c)
+				ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()})
+				textColor = ThemeSecondaryText()
 			case stepRunning:
-				renderRunningGlyph(c, "composer-pr-step-run-"+stepKey, IconSM, ThemeAccent(c))
-				textColor = ThemePrimaryText(c)
+				renderRunningGlyph("composer-pr-step-run-"+stepKey, IconSM, ThemeAccent())
+				textColor = ThemePrimaryText()
 			case stepFailed:
-				ui.Icon(c, IconCircleX()).Size(IconSM, IconSM).TextColor(ThemeDanger(c))
-				textColor = ThemeDanger(c)
+				ui.Icon(IconCircleX()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
+				textColor = ThemeDanger()
 			default:
-				ui.Icon(c, IconCircleSmall()).Size(IconSM, IconSM).TextColor(ThemeTertiaryText(c))
+				ui.Icon(IconCircleSmall()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()})
 			}
-			ui.Text(c, stepLabel).
-				FontSize(uiFont(TypeFootnote)).
-				FontWeight(500).
-				TextColor(textColor).
-				SingleLine()
+			ui.Text(stepLabel).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: textColor, MaxLines: 1})
 		})
 }

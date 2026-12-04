@@ -47,7 +47,7 @@ func TestStewardTaskBandApprovalStatus(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	s.stewardTaskThreadID = "t1"
 	s.stewardTask = stewardTaskSnapshot{ID: "task-1", Status: "needs_approval"}
-	tt := ui.NewTester(func(c *ui.Context) { renderStewardTaskBand(c, s, "t1") }, 800, 300)
+	tt := ui.NewTester(func() { renderStewardTaskBand(s, "t1") }, 800, 300)
 	if !tt.HasText("待审批") || tt.HasText("needs_approval") || tt.HasText("—") {
 		t.Fatalf("任务状态显示错误: %q", tt.Texts())
 	}
@@ -139,8 +139,8 @@ func TestStewardResultCompatibility(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newChatState(NewFakeClient())
 			msg := Message{ID: "result", Role: tc.role, Kind: stewardResultKind, Text: tc.text, IsFinal: true}
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderMessageItem(c, s, msg, "", "", true, false, TokenUsage{}, 0, false)
+			tt := ui.NewTester(func() {
+				renderMessageItem(s, msg, "", "", true, false, TokenUsage{}, 0, false)
 			}, 800, 300)
 			if !tt.HasText(tc.want) {
 				t.Fatalf("结果正文不匹配: %q", tt.Texts())
@@ -207,9 +207,9 @@ func TestUIReview12_TaskPageUsesByIDAndTooltip(t *testing.T) {
 
 	resultText, _ := json.Marshal(stewardResult{Task: "task-1", Thread: "task-thread", Title: "整理任务", Summary: "已完成", Status: "done", Owner: true})
 	msg := Message{ID: "r1", Role: "assistant", Kind: stewardResultKind, Text: string(resultText), IsFinal: true}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderStewardResult(c, s, msg, "", "", true, false, TokenUsage{}, 0, false)
-		renderStewardTaskBand(c, s, "task-thread")
+	tt := ui.NewTester(func() {
+		renderStewardResult(s, msg, "", "", true, false, TokenUsage{}, 0, false)
+		renderStewardTaskBand(s, "task-thread")
 	}, 800, 400)
 	tt.Frame()
 	if !tt.HasText("整理任务") || tt.HasText("打开任务") {
@@ -239,8 +239,8 @@ func TestUIReview12_TaskPageUsesByIDAndTooltip(t *testing.T) {
 	shortState.stewardTaskThreadID = "task-thread"
 	shortState.stewardTask = stewardTaskSnapshot{ID: "task-1", Status: "waiting", ResultSummary: "等待文件同步完成"}
 	shortState.mu.Unlock()
-	shortTT := ui.NewTester(func(c *ui.Context) {
-		renderStewardTaskBand(c, shortState, "task-thread")
+	shortTT := ui.NewTester(func() {
+		renderStewardTaskBand(shortState, "task-thread")
 	}, 800, 400)
 	shortTT.Frame()
 	if acc, ok := shortTT.Access("等待文件同步完成"); !ok || acc.Description != "" {

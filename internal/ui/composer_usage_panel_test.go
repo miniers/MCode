@@ -94,8 +94,8 @@ func TestRenderUsagePanel_UnknownContextLimit(t *testing.T) {
 
 	SetChatQuotaWindowsForProvider(s, th.Provider, nil)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderUsagePanel(c, s, th)
+	tt := ui.NewTester(func() {
+		renderUsagePanel(s, th)
 	}, 400, 400)
 
 	if !tt.HasText("上下文窗口") {
@@ -125,8 +125,8 @@ func TestRenderUsagePanel_UsesLatestTurnForContext(t *testing.T) {
 		Total: TokenUsage{Input: 1200, Output: 80},
 	}
 	SetChatQuotaWindowsForProvider(s, "claude", nil)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderUsagePanel(c, s, &Thread{ID: "t1", Provider: "claude"})
+	tt := ui.NewTester(func() {
+		renderUsagePanel(s, &Thread{ID: "t1", Provider: "claude"})
 	}, 400, 400)
 	if !tt.HasText("1.3k / 200k (1%)") {
 		t.Fatalf("context usage must come from the latest turn, got %q", tt.Texts())
@@ -149,8 +149,8 @@ func TestRenderUsagePanel_PrefersSingleRequestContext(t *testing.T) {
 		Total: TokenUsage{Input: 9_100_000, Output: 948_000},
 	}
 	SetChatQuotaWindowsForProvider(s, "claude", nil)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderUsagePanel(c, s, &Thread{ID: "t1", Provider: "claude"})
+	tt := ui.NewTester(func() {
+		renderUsagePanel(s, &Thread{ID: "t1", Provider: "claude"})
 	}, 400, 400)
 	if !tt.HasText("190k / 1M (19%)") {
 		t.Fatalf("context usage must come from ContextTokens, got %q", tt.Texts())
@@ -163,8 +163,8 @@ func TestRenderUsagePanel_OmitsQuota(t *testing.T) {
 	th := &Thread{ID: "t1", Provider: "claude"}
 	SetChatQuotaWindowsForProvider(s, th.Provider, []ProviderQuotaWindow{{Label: "5 小时限额", UsedPercent: 62}})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderUsagePanel(c, s, th)
+	tt := ui.NewTester(func() {
+		renderUsagePanel(s, th)
 	}, 400, 400)
 	if !tt.HasText("上下文窗口") || tt.HasText("额度") || tt.HasText("62%") || tt.HasText("38%") {
 		t.Fatalf("浮窗应显示上下文窗口且不显示额度，texts: %q", tt.Texts())
@@ -182,8 +182,8 @@ func TestRenderUsagePanel_Credits(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	SetChatCreditsForProvider(s, th.Provider, healthy)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderUsagePanel(c, s, th)
+	tt := ui.NewTester(func() {
+		renderUsagePanel(s, th)
 	}, 400, 400)
 	if !tt.HasText("余额") || !tt.HasText("$12.50") {
 		t.Fatalf("expected balance row with amount, got %v", tt.Texts())
@@ -196,10 +196,10 @@ func TestRenderUsagePanel_Credits(t *testing.T) {
 	s2 := newChatState(NewFakeClient())
 	SetChatCreditsForProvider(s2, th.Provider, depleted)
 	var colorOK bool
-	tt2 := ui.NewTester(func(c *ui.Context) {
-		colorOK = creditsAmountColor(c, depleted) == ThemeDanger(c) &&
-			creditsAmountColor(c, healthy) == ThemePrimaryText(c)
-		renderUsagePanel(c, s2, th)
+	tt2 := ui.NewTester(func() {
+		colorOK = creditsAmountColor(depleted) == ThemeDanger() &&
+			creditsAmountColor(healthy) == ThemePrimaryText()
+		renderUsagePanel(s2, th)
 	}, 400, 400)
 	if !tt2.HasText("$0.00") || !tt2.HasText("余额不足") {
 		t.Fatalf("depleted credits must render amount and '余额不足', got %v", tt2.Texts())
@@ -209,8 +209,8 @@ func TestRenderUsagePanel_Credits(t *testing.T) {
 	}
 
 	s3 := newChatState(NewFakeClient())
-	tt3 := ui.NewTester(func(c *ui.Context) {
-		renderUsagePanel(c, s3, th)
+	tt3 := ui.NewTester(func() {
+		renderUsagePanel(s3, th)
 	}, 400, 400)
 	if tt3.HasText("余额") {
 		t.Fatalf("no credits data must omit the balance row, got %v", tt3.Texts())
@@ -425,8 +425,8 @@ func TestQuotaSoleAccountReadouts(t *testing.T) {
 		th := &Thread{ID: "t1", Provider: provider}
 		SetChatQuotaWindowsForProvider(s, provider, windows)
 		t.Cleanup(func() { SetChatQuotaWindowsForProvider(s, provider, nil) })
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderComposerQuotaStrip(c, s, th)
+		tt := ui.NewTester(func() {
+			renderComposerQuotaStrip(s, th)
 		}, 420, 400)
 		return s, tt
 	}
@@ -559,8 +559,8 @@ func TestRenderUsagePanel_TurnCost(t *testing.T) {
 		Total: TokenUsage{Input: 1200, Output: 80},
 	}
 	SetChatQuotaWindowsForProvider(s, "claude", nil)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderUsagePanel(c, s, &Thread{ID: "t1", Provider: "claude"})
+	tt := ui.NewTester(func() {
+		renderUsagePanel(s, &Thread{ID: "t1", Provider: "claude"})
 	}, 400, 400)
 	if !tt.HasText("本轮费用 $0.1234") {
 		t.Fatalf("expected turn cost line, got %q", tt.Texts())
@@ -583,8 +583,8 @@ func TestRenderUsagePanel_TurnCostHiddenWhenZero(t *testing.T) {
 		Total: TokenUsage{Input: 1200, Output: 80},
 	}
 	SetChatQuotaWindowsForProvider(s, "claude", nil)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderUsagePanel(c, s, &Thread{ID: "t1", Provider: "claude"})
+	tt := ui.NewTester(func() {
+		renderUsagePanel(s, &Thread{ID: "t1", Provider: "claude"})
 	}, 400, 400)
 	if tt.HasText("本轮费用") {
 		t.Fatalf("cost line must be omitted when CostUSD is 0, got %q", tt.Texts())
@@ -609,8 +609,8 @@ func TestUsagePanelCumulativeCostDelta(t *testing.T) {
 			Total: TokenUsage{Input: 1200, Output: 80},
 		}
 		SetChatQuotaWindowsForProvider(s, provider, nil)
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderUsagePanel(c, s, &Thread{ID: "t1", Provider: provider})
+		tt := ui.NewTester(func() {
+			renderUsagePanel(s, &Thread{ID: "t1", Provider: provider})
 		}, 400, 400)
 		return tt.Texts()
 	}
@@ -670,8 +670,8 @@ func TestRenderUsagePanel_PrefersReportedContextWindow(t *testing.T) {
 		Total: TokenUsage{Input: 1200, Output: 80},
 	}
 	SetChatQuotaWindowsForProvider(s, "claude", nil)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderUsagePanel(c, s, &Thread{ID: "t1", Provider: "claude"})
+	tt := ui.NewTester(func() {
+		renderUsagePanel(s, &Thread{ID: "t1", Provider: "claude"})
 	}, 400, 400)
 	if !tt.HasText("1.2k / 1M (0%)") {
 		t.Fatalf("context limit must come from reported ContextWindow, got %q", tt.Texts())
@@ -779,8 +779,8 @@ func TestComposerQuotaPopoverAccountsMergedIntoList(t *testing.T) {
 	s.composerView.quotaOpen = true
 	s.composerView.quotaPopoverKey = "agy"
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposerQuotaPopover(c, s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
+	tt := ui.NewTester(func() {
+		renderComposerQuotaPopover(s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
 	}, 480, 480)
 
 	// 账号与额度列表合并后，每个账号只在「额度列表」内出现（ButtonBase.Label + 文本各 1 次，共 2 次），
@@ -916,8 +916,8 @@ func TestComposerQuotaPopoverBeesAccountSelect(t *testing.T) {
 	s.composerView.quotaPopoverKey = "agy"
 
 	beeGroup := quotaStripGroup{provider: "agy", model: "gemini-2.5-pro"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposerQuotaPopover(c, s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0, beeGroup)
+	tt := ui.NewTester(func() {
+		renderComposerQuotaPopover(s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0, beeGroup)
 	}, 480, 480)
 
 	autoBtn, ok := tt.AccessByRole(ui.RoleButton, "自动选号")

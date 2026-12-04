@@ -49,7 +49,7 @@ func TestSwarmEnglish_PanelRender(t *testing.T) {
 	})
 	swarmPanelMu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSwarmPanel(c, s) }, 1000, 700)
+	tt := ui.NewTester(func() { renderSwarmPanel(s) }, 1000, 700)
 	waitFor(t, tt, func() bool { return tt.HasText("Bees Summary") })
 
 	texts := collectTesterTexts(tt)

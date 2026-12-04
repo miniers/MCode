@@ -48,6 +48,7 @@ func TestMermaidInlineCacheDedupAndDone(t *testing.T) {
 
 	code := "graph TD\nA-->B\n"
 	for i := 0; i < 4; i++ {
+		// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 		mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code, false)
 	}
 
@@ -75,6 +76,7 @@ func TestMermaidInlineErrorAndForeignObjectFailed(t *testing.T) {
 			return "", errors.New("boom")
 		})
 		code := "graph TD\nErr-->Fail\n"
+		// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 		mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code, false)
 		entry := waitMermaidEntryDone(t, code, false)
 		if entry.status != mermaidStatusFailed || entry.svg != nil {
@@ -106,6 +108,7 @@ func TestMermaidInlineThemeKeySeparate(t *testing.T) {
 	})
 
 	code := "graph LR\nLight-->Dark\n"
+	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code, false)
 	mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code, true)
 
@@ -136,8 +139,8 @@ func TestMermaidInlineHeadlessRenderDoneAndFailed(t *testing.T) {
 		defer s.close()
 
 		source := "```mermaid\ngraph TD\nA-->B\n"
-		tester := ui.NewTester(func(c *ui.Context) {
-			markdown.View(c, source, &s.mdOpts)
+		tester := ui.NewTester(func() {
+			markdown.View(source, &s.mdOpts)
 		}, 600, 400)
 
 		if _, ok := tester.AccessByRole(ui.RoleImage, "Mermaid 图表"); ok {
@@ -195,8 +198,8 @@ func TestMermaidInlineHeadlessRenderDoneAndFailed(t *testing.T) {
 		defer s.close()
 
 		source := "```mermaid\ngraph TD\nFail-->Source\n```\n"
-		tester := ui.NewTester(func(c *ui.Context) {
-			markdown.View(c, source, &s.mdOpts)
+		tester := ui.NewTester(func() {
+			markdown.View(source, &s.mdOpts)
 		}, 600, 400)
 
 		waitMermaidEntryDone(t, "graph TD\nFail-->Source\n", false)
@@ -279,6 +282,7 @@ func TestMermaidInlineIdleRelease(t *testing.T) {
 		mermaidReleaseIdleWebView = prevRelease
 	})
 
+	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code1, false)
 	waitMermaidEntryDone(t, code1, false)
 
@@ -353,6 +357,7 @@ func TestMermaidInlineCacheBound(t *testing.T) {
 				oldestCode = code
 			}
 			latestCode = code
+			// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 			mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code, false)
 		}
 

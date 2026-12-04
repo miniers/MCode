@@ -458,8 +458,8 @@ func TestTimelineMinimapMore_PlusCountRolls(t *testing.T) {
 	defer s.close()
 
 	row := minimapRow{Plus: 9, Entry: minimapEntry{Index: 0}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderTimelineMinimapMore(c, s, row, 1)
+	tt := ui.NewTester(func() {
+		renderTimelineMinimapMore(s, row, 1)
 	}, 80, 40)
 	tt.Frame()
 	// 首次渲染不滚动：数字位的 Label 就是当前值。

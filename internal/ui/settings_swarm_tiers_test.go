@@ -15,9 +15,9 @@ func TestSwarmTiers_DefaultRender(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, nil, nil)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(1100).Children(func() {
-			renderPageSwarm(c, st)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 1100}).Children(func() {
+			renderPageSwarm(st)
 		})
 	}, 1200, 6000)
 	tt.Frame()
@@ -59,8 +59,8 @@ func TestSwarmTierRowCustomizedIndicator(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := &swarmTiersUIState{}
-			tester := ui.NewTester(func(c *ui.Context) {
-				renderSwarmTierRow(c, st, state, tc.tier, nil)
+			tester := ui.NewTester(func() {
+				renderSwarmTierRow(st, state, tc.tier, nil)
 			}, 1000, 200)
 			tester.Frame()
 			if _, got := tester.Find("已修改"); got != tc.want {
@@ -107,9 +107,9 @@ func TestSwarmTiers_AddTierPersists(t *testing.T) {
 	}
 
 	// 验证界面渲染新增的档位
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(1100).Children(func() {
-			renderPageSwarm(c, st)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 1100}).Children(func() {
+			renderPageSwarm(st)
 		})
 	}, 1200, 6000)
 	tt.Frame()
@@ -140,9 +140,9 @@ func TestSwarmTiers_DeleteDefaultTierBlocked(t *testing.T) {
 		}
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(1100).Children(func() {
-			renderPageSwarm(c, st)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 1100}).Children(func() {
+			renderPageSwarm(st)
 		})
 	}, 1200, 6000)
 	tt.Frame()
@@ -216,9 +216,9 @@ func TestSwarmTiers_PairOverridePersistenceAndReset(t *testing.T) {
 	pairUISt.isNew = false
 	pairUISt.draft = saved
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(1100).Children(func() {
-			renderPageSwarm(c, st)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 1100}).Children(func() {
+			renderPageSwarm(st)
 		})
 	}, 1200, 6000)
 	tt.Frame()

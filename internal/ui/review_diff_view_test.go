@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -57,7 +58,9 @@ func TestReviewUnifiedSplitSharedState(t *testing.T) {
 	view := newReviewDiffView(content, "go")
 	old, next := view.state.Old, view.state.New
 	split, width := false, float32(800)
-	tt := ui.NewTester(func(c *ui.Context) { renderReviewDiffView(c, "diff", view, split, width, false).Fill() }, 800, 300)
+	tt := ui.NewTester(func() {
+		renderReviewDiffView("diff", view, split, width, false).Style(ui.Style{Width: style.Fill, Height: style.Fill})
+	}, 800, 300)
 	tt.Frame()
 	view.state.SetScrollY(1000)
 	tt.Frame()
@@ -276,7 +279,7 @@ func TestTimelineAndInspectorUseSameRevision(t *testing.T) {
 	s.loadToolReview(fake, "t1", 0, "turn-1", s.toolDiff.generation)
 	dp := getDiffPanelState(s)
 	s.loadDiff("t1", "turn-1")
-	tt := ui.NewTester(func(c *ui.Context) { renderReviewPanel(c, s, dp) }, 480, 600)
+	tt := ui.NewTester(func() { renderReviewPanel(s, dp) }, 480, 600)
 	waitFor(t, tt, func() bool {
 		diffPanelMu.Lock()
 		defer diffPanelMu.Unlock()
@@ -315,7 +318,7 @@ func TestReviewRejectsChangedRevision(t *testing.T) {
 	t.Cleanup(s.close)
 	dp := getDiffPanelState(s)
 	key := reviewKey(s, "t1", list, "a.go")
-	tt := ui.NewTester(func(c *ui.Context) { ui.Text(c, "wait") }, 400, 300)
+	tt := ui.NewTester(func() { ui.Text("wait") }, 400, 300)
 	reviewContentFor(s, dp, key)
 	waitFor(t, tt, func() bool { return !reviewContentFor(s, dp, key).loading })
 	entry := reviewContentFor(s, dp, key)
@@ -383,7 +386,7 @@ func TestReviewScopeLegacyUncommitted(t *testing.T) {
 	diffPanelMu.Lock()
 	dp.scope = "uncommitted"
 	diffPanelMu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) { renderReviewScope(c, s, dp) }, 400, 60)
+	tt := ui.NewTester(func() { renderReviewScope(s, dp) }, 400, 60)
 	for _, want := range []string{"全部", "本轮", "会话"} {
 		if !tt.HasText(want) {
 			t.Fatalf("renderReviewScope 缺少 %q, texts=%v", want, tt.Texts())
@@ -453,7 +456,9 @@ func TestTimelineReviewOpensInspectorPath(t *testing.T) {
 	s.mu.Unlock()
 	m := Message{ID: "tool", Role: "tool", ToolName: "edit", ToolInput: `{"path":"a.go"}`, TurnID: "turn-1"}
 	dp := getDiffPanelState(s)
-	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { renderTimelineReview(c, s, m) }) }, 800, 600)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderTimelineReview(s, m) })
+	}, 800, 600)
 	waitFor(t, tt, func() bool { return len(dp.views) == 1 && tt.HasText("在改动中打开") })
 	clickText(t, tt, "在改动中打开")
 	waitFor(t, tt, func() bool {
@@ -481,7 +486,9 @@ func TestTimelineReviewFallsBackToToolInput(t *testing.T) {
 	s.selectedThreadID = "t1"
 	s.mu.Unlock()
 	m := Message{ID: "tool", Role: "tool", ToolName: "Edit", ToolInput: `{"file_path":"/tmp/a.md","old_string":"keep\nOLD-LINE","new_string":"keep\nNEW-LINE"}`, TurnID: "turn-1"}
-	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { renderTimelineReview(c, s, m) }) }, 800, 600)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderTimelineReview(s, m) })
+	}, 800, 600)
 	waitFor(t, tt, func() bool { return tt.HasText("NEW-LINE") })
 	if !tt.HasText("OLD-LINE") || tt.HasText("not a git repository") || tt.HasText("在改动中打开") {
 		t.Fatalf("应显示入参合成的改动: %q", tt.Texts())

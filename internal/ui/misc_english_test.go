@@ -94,8 +94,8 @@ func TestMiscEnglishRevertDialogPlural(t *testing.T) {
 			s := newChatState(NewFakeClient())
 			t.Cleanup(s.close)
 			preview := &RevertPreview{Files: tc.files}
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderRevertDialogActions(c, s, false, "", false, preview)
+			tt := ui.NewTester(func() {
+				renderRevertDialogActions(s, false, "", false, preview)
 			}, 600, 120)
 
 			if !tt.HasText(tc.want) {

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 )
@@ -65,9 +66,9 @@ func TestInlineToolDiffLineLimitAndBinary(t *testing.T) {
 	for i := range lines {
 		lines[i] = git.Line{Kind: '+', Text: fmt.Sprintf("LINE-%d", i)}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			renderInlineToolDiffFile(c, nil, "m1", 0, git.FileDiff{
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderInlineToolDiffFile(nil, "m1", 0, git.FileDiff{
 				NewPath: "large.go", Hunks: []git.Hunk{{Lines: lines}},
 			})
 		})
@@ -75,8 +76,8 @@ func TestInlineToolDiffLineLimitAndBinary(t *testing.T) {
 	if !tt.HasText("LINE-199") || tt.HasText("LINE-200") || !tt.HasText("已截断，还有 1 行未显示") {
 		t.Fatal("单文件 diff 未按 200 行限制显示")
 	}
-	binary := ui.NewTester(func(c *ui.Context) {
-		renderInlineToolDiffFile(c, nil, "m2", 0, git.FileDiff{OldPath: "old.bin", Status: "deleted", Binary: true})
+	binary := ui.NewTester(func() {
+		renderInlineToolDiffFile(nil, "m2", 0, git.FileDiff{OldPath: "old.bin", Status: "deleted", Binary: true})
 	}, 1000, 700)
 	if !binary.HasText("old.bin") || !binary.HasText("二进制文件") {
 		t.Fatal("二进制删除应显示原路径及文件类型提示")
@@ -104,7 +105,7 @@ func TestInlineDiffFourDigitLineNumbers(t *testing.T) {
 		{Kind: '-', OldNo: 1234, Text: "old"},
 		{Kind: '+', NewNo: 5678, Text: "new"},
 	}}}}
-	tt := ui.NewTester(func(c *ui.Context) { renderInlineToolDiffFile(c, nil, "number-test", 0, file) }, 800, 600)
+	tt := ui.NewTester(func() { renderInlineToolDiffFile(nil, "number-test", 0, file) }, 800, 600)
 	oldRect, oldOK := tt.Find("1234")
 	newRect, newOK := tt.Find("5678")
 	if !oldOK || !newOK || oldRect.W != toolDiffLineNumberWidth || newRect.W != toolDiffLineNumberWidth {
@@ -333,8 +334,8 @@ func TestInlineToolDiffParseOnce(t *testing.T) {
 	}
 	t.Cleanup(func() { toolDiffParse = orig })
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() { renderInlineToolDiff(c, s, msg) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderInlineToolDiff(s, msg) })
 	}, 900, 700)
 
 	tt.Frame()
@@ -365,8 +366,8 @@ func TestInlineToolDiffReparsesWhenPatchChanges(t *testing.T) {
 	}
 	t.Cleanup(func() { toolDiffParse = orig })
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() { renderInlineToolDiff(c, s, msg) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderInlineToolDiff(s, msg) })
 	}, 900, 700)
 	tt.Frame()
 	tt.Frame()
@@ -409,8 +410,8 @@ func TestInlineToolDiffPatchContext(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	msg := inlineToolDiffMsg("fold-1", inlineToolDiffFoldPatch)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() { renderInlineToolDiff(c, s, msg) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderInlineToolDiff(s, msg) })
 	}, 900, 700)
 	tt.Frame()
 	if !tt.HasText("CTX-A2") || !tt.HasText("CTX-A9") || !tt.HasText("在改动中打开") {

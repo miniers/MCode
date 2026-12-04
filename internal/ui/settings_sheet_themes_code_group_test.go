@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 )
@@ -64,7 +65,7 @@ func TestComposerCardBackground(t *testing.T) {
 		t.Fatalf("登记后配置校验失败：%v", err)
 	}
 	palette = resolvePalette(cfg, config.ThemeLight)
-	want := ui.Color{R: 0x12, G: 0x34, B: 0x56, A: 255}
+	want := style.Color{R: 0x12, G: 0x34, B: 0x56, A: 255}
 	if palette.ComposerBackground != want {
 		t.Fatalf("设置 %s=#123456 后调色板底色 = %v，期望 %v", key, palette.ComposerBackground, want)
 	}
@@ -77,7 +78,7 @@ func TestComposerCardBackground(t *testing.T) {
 	if err := cardCfg.SetThemeColor(config.ThemeLight, "card", "#0A0B0C"); err != nil {
 		t.Fatalf("SetThemeColor(card) 失败：%v", err)
 	}
-	if p := resolvePalette(cardCfg, config.ThemeLight); p.ComposerBackground != p.Card || p.ComposerBackground != (ui.Color{R: 0x0A, G: 0x0B, B: 0x0C, A: 255}) {
+	if p := resolvePalette(cardCfg, config.ThemeLight); p.ComposerBackground != p.Card || p.ComposerBackground != (style.Color{R: 0x0A, G: 0x0B, B: 0x0C, A: 255}) {
 		t.Fatalf("只设置 card 后输入框底色 = %v，期望跟随卡片色 %v", p.ComposerBackground, p.Card)
 	}
 }
@@ -409,8 +410,8 @@ func sampleComposerCardBg(t *testing.T, cfg config.AppearanceConfig, id string) 
 	if _, ok := cfg.ThemeByID(id); !ok {
 		t.Fatalf("主题 %q 不存在", id)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(10, 10).Background(ThemeComposerBackground(c))
+	tt := ui.NewTester(func() {
+		ui.Box().Style(ui.Style{Width: 10, Height: 10, Background: ThemeComposerBackground()})
 	}, 100, 100)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
@@ -422,4 +423,4 @@ func pixelRGB(img *image.RGBA) [3]int {
 	return [3]int{int(px.R), int(px.G), int(px.B)}
 }
 
-func rgbOf(c ui.Color) [3]int { return [3]int{int(c.R), int(c.G), int(c.B)} }
+func rgbOf(c style.Color) [3]int { return [3]int{int(c.R), int(c.G), int(c.B)} }

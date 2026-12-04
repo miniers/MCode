@@ -15,11 +15,11 @@ func TestKanbanCardAndListRowListMotion(t *testing.T) {
 			ks := &kanbanState{scopeID: "p1"}
 			task := KanbanTask{ID: "motion", ProjectID: "p1", Title: "动效任务", Status: "todo", Column: "todo"}
 			show := false
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				ui.Column(c.Key("kanban-motion-root")).Children(func() {
+			tt := ui.NewTesterWith(func() {
+				ui.Column().Key("kanban-motion-root").Children(func() {
 					if show {
-						renderTaskCard(c, s, ks, task, kanbanTaskCardState{})
-						renderKanbanListRow(c, s, task)
+						renderTaskCard(s, ks, task, kanbanTaskCardState{})
+						renderKanbanListRow(s, task)
 					}
 				})
 			}, 600, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
@@ -73,8 +73,8 @@ func TestKanbanEmptyColumnPlaceholder(t *testing.T) {
 					break
 				}
 			}
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				renderKanbanColumn(c, s, ks, def, tc.tasks, tc.all, tc.searching, 280, kanbanTaskCardState{})
+			tt := ui.NewTesterWith(func() {
+				renderKanbanColumn(s, ks, def, tc.tasks, tc.all, tc.searching, 280, kanbanTaskCardState{})
 			}, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			if _, got := tt.Find(def.title() + "为空"); got != tc.want {
 				t.Fatalf("占位框存在=%v，期望=%v", got, tc.want)

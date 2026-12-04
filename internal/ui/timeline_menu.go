@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/egoist/mygo/ui/richtext"
@@ -13,12 +14,13 @@ import (
 )
 
 // messageContextMenu 返回时间线消息的右键菜单构建函数，由 timeline_rows.go 挂载到消息元素上。
-func messageContextMenu(c *ui.Context, s *chatState, m Message) func(*ui.Menu) {
-	return messageContextMenuWithSelection(c, s, m, nil)
+func messageContextMenu(s *chatState, m Message) func(*ui.Menu) {
+	return messageContextMenuWithSelection(s, m, nil)
 }
 
 // messageContextMenuWithSelection 在消息可选区存在时优先使用选中的正文片段。
-func messageContextMenuWithSelection(c *ui.Context, s *chatState, m Message, sel func() []ui.SelectedText) func(*ui.Menu) {
+func messageContextMenuWithSelection(s *chatState, m Message, sel func() []ui.SelectedText) func(*ui.Menu) {
+	c := ui.Current()
 	return func(menu *ui.Menu) {
 		selected := ""
 		if sel != nil {
@@ -554,8 +556,9 @@ func (s *chatState) sendToParentThread(leadID string, m Message) {
 }
 
 // renderSendToParentButton 渲染助手操作栏的「回报父会话」按钮，只在子会话中显示。
-func renderSendToParentButton(c *ui.Context, s *chatState, m Message, leadID string) {
-	Button(c.Key("send-parent-btn-"+m.ID), ButtonOpts{
+func renderSendToParentButton(s *chatState, m Message, leadID string) {
+	// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+	Button(ButtonOpts{
 		Text:    locale.T("tlReportToParent"),
 		Icon:    IconReply(),
 		Label:   locale.T("tlReportToParent"),
@@ -576,8 +579,9 @@ var (
 
 // renderEditMessageButton 渲染用户消息操作栏的「修改」按钮：进入就地编辑，
 // 与右键菜单的「编辑」项同一条件（仅用户消息）与同一入口 startInlineEdit。
-func renderEditMessageButton(c *ui.Context, s *chatState, m Message) {
-	Button(c.Key("edit-btn-"+m.ID), ButtonOpts{
+func renderEditMessageButton(s *chatState, m Message) {
+	// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+	Button(ButtonOpts{
 		Text:    locale.T("tlEditAction"),
 		Icon:    IconPencilLine(),
 		Label:   locale.T("tlEditAction"),
@@ -604,10 +608,11 @@ func branchPopoverState(msgID string) *bool {
 }
 
 // renderBranchActionButton 渲染助手操作栏的分支按钮：点击弹出确认浮层，确认后从这条回复分出新会话。
-func renderBranchActionButton(c *ui.Context, s *chatState, m Message) {
+func renderBranchActionButton(s *chatState, m Message) {
 	open := branchPopoverState(m.ID)
 
-	btn := Button(c.Key("branch-btn-"+m.ID), ButtonOpts{
+	// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+	btn := Button(ButtonOpts{
 		Text:    locale.T("tlMenuBranch"),
 		Icon:    IconGitBranch(),
 		Label:   locale.T("tlMenuBranch"),
@@ -621,15 +626,14 @@ func renderBranchActionButton(c *ui.Context, s *chatState, m Message) {
 		},
 	})
 
-	appPopover(c.Key("branch-popover-"+m.ID), btn, open, nil, func() {
-		popoverCard(c, ui.Column(c.Key("branch-popover-body-"+m.ID)).Gap(Space3).Padding(Space3).MaxWidth(branchPopoverMaxWidth)).Children(func() {
-			ui.Text(c, locale.T("tlBranchConfirmTitle")).FontSize(uiFont(TypeBody)).FontWeight(600).TextColor(ThemePrimaryText(c))
-			ui.Text(c, locale.T("tlBranchConfirmDesc")).
-				FontSize(uiFont(TypeFootnote)).
-				LineHeight(1.4).
-				TextColor(ThemeSecondaryText(c))
-			ui.Row(c.Key("branch-popover-actions-" + m.ID)).Gap(Space3).Justify(ui.End).Children(func() {
-				Button(c, ButtonOpts{
+	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+	appPopover(btn, open, nil, func() {
+		popoverCard(ui.Column().Key("branch-popover-body-" + m.ID).Style(ui.Style{Gap: Space3, Padding: style.Pad(Space3), MaxWidth: style.Px(branchPopoverMaxWidth)})).Children(func() {
+			ui.Text(locale.T("tlBranchConfirmTitle")).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText()})
+			ui.Text(locale.T("tlBranchConfirmDesc")).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), LineHeight: 1.4, TextColor: ThemeSecondaryText()})
+			ui.Row().Key("branch-popover-actions-" + m.ID).Style(ui.Style{Gap: Space3, Justify: style.End}).Children(func() {
+				Button(ButtonOpts{
 					Key:     "branch-cancel-" + m.ID,
 					Text:    locale.T("commonCancel"),
 					Label:   locale.T("tlBranchCancelLabel"),
@@ -639,7 +643,7 @@ func renderBranchActionButton(c *ui.Context, s *chatState, m Message) {
 						s.invalidate()
 					},
 				})
-				Button(c, ButtonOpts{
+				Button(ButtonOpts{
 					Key:     "branch-confirm-" + m.ID,
 					Text:    locale.T("tlMenuBranch"),
 					Label:   locale.T("tlBranchConfirmLabel"),

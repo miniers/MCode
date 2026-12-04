@@ -44,9 +44,10 @@ func TestTitleBarInsetsHelpers(t *testing.T) {
 	// 而不是复用第一帧回调里留下的 ctx（那样读到的是过期数据）。
 	var ctx *ui.Context
 	var leading, top, trailing float32
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		ctx = c
-		leading, top, trailing = titleBarLeadingInset(c), titleBarTopOffset(c), titleBarTrailingInset(c)
+		leading, top, trailing = titleBarLeadingInset(), titleBarTopOffset(), titleBarTrailingInset()
 	}, 800, 600)
 	tt.Frame()
 	if ctx == nil {
@@ -93,8 +94,8 @@ func TestTitleBarInsetsHelpers(t *testing.T) {
 
 func TestSidebarTopBarHeight(t *testing.T) {
 	var height float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		height = sidebarTopBarHeight(titleBarTopOffset(c))
+	tt := ui.NewTester(func() {
+		height = sidebarTopBarHeight(titleBarTopOffset())
 	}, 800, 600)
 
 	withTitleBarGOOS(t, "windows")

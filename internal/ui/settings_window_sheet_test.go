@@ -11,7 +11,7 @@ func TestSettingsWindowSheetCloseKeepsWindow(t *testing.T) {
 	st.open = true
 	st.currentPage = "general"
 	openSettingsSheet(st, "shortcuts", "")
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsWindow(c, st) }, 640, 420)
+	tt := ui.NewTester(func() { renderSettingsWindow(st) }, 640, 420)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	if sheet, _ := settingsTreeSheetState(st); sheet != "shortcuts" {

@@ -4,6 +4,7 @@ package mcodeui
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"strconv"
 	"strings"
@@ -463,30 +464,25 @@ func (s *chatState) toggleTodoCard(msgID string, open bool) {
 
 // renderTodoCard 在回合头正下方渲染逐行打勾的清单卡片：展开/收起走 motionUnfoldBody，
 // 每步一行（左侧状态图标 + 步骤文本），不放标题行、摘要与进度条。
-func renderTodoCard(c *ui.Context, s *chatState, m Message, items []todoItem) {
+func renderTodoCard(s *chatState, m Message, items []todoItem) {
 	running := s.isThreadRunning(selectedThreadIDSnapshot(s))
 	expanded := s.todoCardExpanded(m, running)
 
-	motionUnfoldBody(c, "todo-body-"+m.ID, expanded, func() {
-		ui.Column(c.Key("msg-todo-"+m.ID)).
-			FillWidth().
-			MaxWidth(timelineContentMaxWidth(s)).
-			Padding(Space3, Space4).
-			Radius(RadiusLG).
-			Background(ThemeSurface(c)).
-			Border(1, ThemeBorder(c)).
-			Gap(Space2).
+	motionUnfoldBody("todo-body-"+m.ID, expanded, func() {
+		ui.Column().Key("msg-todo-" + m.ID).
+			Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
+				timelineContentMaxWidth(s)), Padding: style.Pad(
+
+				Space3, Space4), Radius: RadiusLG, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Gap: Space2}).
 			Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i, it := range items {
-					ui.Row(c.Key(fmt.Sprintf("todo-item-%s-%d", m.ID, i))).
-						Gap(Space3).
-						AlignItems(ui.Start).
+					ui.Row().Key(fmt.Sprintf("todo-item-%s-%d", m.ID, i)).
+						Style(ui.Style{Gap: Space3, Align: style.Start}).
 						Children(func() {
-							renderTodoStatusIcon(c, fmt.Sprintf("todo-icon-%s-%d", m.ID, i), it.Status, running)
-							ui.Text(c, it.Text).
-								FontSize(scaledFont(TypeFootnote)).
-								LineHeight(1.4).
-								TextColor(ThemePrimaryText(c))
+							renderTodoStatusIcon(fmt.Sprintf("todo-icon-%s-%d", m.ID, i), it.Status, running)
+							ui.Text(it.Text).
+								Style(ui.Style{FontSize: scaledFont(TypeFootnote), LineHeight: 1.4, TextColor: ThemePrimaryText()})
 						})
 				}
 			})
@@ -495,23 +491,24 @@ func renderTodoCard(c *ui.Context, s *chatState, m Message, items []todoItem) {
 
 // renderTodoStatusIcon 渲染待办项前的状态图标：待处理为空心圆，进行中在运行时为点阵动效、
 // 停止后为强调色实心点，已完成为绿色圆圈对勾。
-func renderTodoStatusIcon(c *ui.Context, key, status string, run bool) {
+func renderTodoStatusIcon(key, status string, run bool) {
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch status {
 	case "completed":
-		ui.Box(c.Key(key+"-box")).Size(11, 16).Center().Children(func() {
-			ui.Icon(c, IconCircleCheck()).Size(11, 11).TextColor(ThemeSuccess(c))
+		ui.Box().Key(key + "-box").Style(ui.Style{Width: 11, Height: 16, Align: style.Center, Justify: style.Center}).Children(func() {
+			ui.Icon(IconCircleCheck()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeSuccess()})
 		})
 	case "in_progress":
-		ui.Box(c.Key(key+"-box")).Size(11, 16).Center().Children(func() {
+		ui.Box().Key(key + "-box").Style(ui.Style{Width: 11, Height: 16, Align: style.Center, Justify: style.Center}).Children(func() {
 			if run {
-				renderRunningGlyph(c, key+"-run", 9, ThemeAccent(c))
+				renderRunningGlyph(key+"-run", 9, ThemeAccent())
 				return
 			}
-			ui.Box(c.Key(key+"-dot")).Size(9, 9).Radius(RadiusPill).Background(ThemeAccent(c))
+			ui.Box().Key(key + "-dot").Style(ui.Style{Width: 9, Height: 9, Radius: RadiusPill, Background: ThemeAccent()})
 		})
 	default:
-		ui.Box(c.Key(key+"-box")).Size(11, 16).Center().Children(func() {
-			ui.Box(c.Key(key+"-ring")).Size(9, 9).Radius(RadiusPill).Border(1.5, ThemeBorder(c))
+		ui.Box().Key(key + "-box").Style(ui.Style{Width: 11, Height: 16, Align: style.Center, Justify: style.Center}).Children(func() {
+			ui.Box().Key(key + "-ring").Style(ui.Style{Width: 9, Height: 9, Radius: RadiusPill, BorderWidth: 1.5, BorderColor: ThemeBorder()})
 		})
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"mcode/internal/config"
@@ -340,7 +341,8 @@ func (s *chatState) startSwarmWatch() {
 	}
 }
 
-func (s *chatState) ensureSwarm(c *ui.Context) {
+func (s *chatState) ensureSwarm() {
+	c := ui.Current()
 	s.startSwarmWatch()
 	hp := getSwarmPanelState(s)
 	s.mu.Lock()
@@ -911,20 +913,20 @@ const (
 // swarmTogglePaint 描述「编排」开关按钮的底，对应模型选择面板里的编排开关
 // （effort_slider.go 的 renderProviderRainbowAvatar）的同一套外观。
 type swarmTogglePaint struct {
-	On      bool     // 开关态：开启时画名册色角向渐变环
-	Hovered bool     // 悬停：关闭态底色从 6% 加深到 10%
-	RingW   float32  // 环宽，也是镂空环内侧的内缩量；<=0 时按 2 处理
-	Glow    float32  // 镂空环内侧 accent 微光的不透明度，0 表示不叠
-	InnerBg ui.Color // 镂空环内侧的底色（用调用方所在视图的底，环心才能透出本视图底色）
+	On      bool        // 开关态：开启时画名册色角向渐变环
+	Hovered bool        // 悬停：关闭态底色从 6% 加深到 10%
+	RingW   float32     // 环宽，也是镂空环内侧的内缩量；<=0 时按 2 处理
+	Glow    float32     // 镂空环内侧 accent 微光的不透明度，0 表示不叠
+	InnerBg style.Color // 镂空环内侧的底色（用调用方所在视图的底，环心才能透出本视图底色）
 }
 
 // paintSwarmToggle 按统一外观绘制编排开关按钮的底：关闭时白 6%（悬停 10%）圆底；
 // 开启时先用名册色角向渐变铺满圆，再用视图底色盖出镂空的环，最后叠一层 accent 微光。
-func paintSwarmToggle(c *ui.Context, painter *ui.Painter, r ui.Rect, p swarmTogglePaint) {
+func paintSwarmToggle(painter *ui.Painter, r ui.Rect, p swarmTogglePaint) {
 	if !p.On {
-		bg := ThemeOverlay(c, 0.06)
+		bg := ThemeOverlay(0.06)
 		if p.Hovered {
-			bg = ThemeOverlay(c, 0.10)
+			bg = ThemeOverlay(0.10)
 		}
 		painter.Fill(r, bg, r.W/2)
 		return
@@ -942,7 +944,7 @@ func paintSwarmToggle(c *ui.Context, painter *ui.Painter, r ui.Rect, p swarmTogg
 	inner := ui.Rect{X: r.X + ringW, Y: r.Y + ringW, W: r.W - 2*ringW, H: r.H - 2*ringW}
 	painter.Fill(inner, p.InnerBg, inner.W/2)
 	if p.Glow > 0 {
-		painter.Fill(inner, ThemeAccent(c).Alpha(p.Glow), inner.W/2)
+		painter.Fill(inner, ThemeAccent().Alpha(p.Glow), inner.W/2)
 	}
 }
 
@@ -1000,7 +1002,7 @@ func swarmDragHandle(s *chatState, handle ui.Element) {
 		hp.offsetX += dx
 		hp.offsetY += dy
 		swarmPanelMu.Unlock()
-		handle.Cursor(ui.CursorGrabbing)
+		handle.Cursor(style.CursorGrabbing)
 	}
 }
 
@@ -1143,11 +1145,11 @@ func mergeSwarmFailedSeenMemory(records map[string]map[string]string) {
 
 // renderSwarmHeaderButton 渲染会话头部的 Swarm 按钮：开启时外圈绘制名册色角向渐变环，
 // 关闭时与标题栏其它 Ghost 图标按钮统一，右键弹出会话专属工作模式菜单。
-func renderSwarmHeaderButton(c *ui.Context, s *chatState) {
+func renderSwarmHeaderButton(s *chatState) {
 	if s == nil {
 		return
 	}
-	s.ensureSwarm(c)
+	s.ensureSwarm()
 	s.mu.Lock()
 	selected := s.selectedThreadID
 	s.mu.Unlock()
@@ -1192,53 +1194,59 @@ func renderSwarmHeaderButton(c *ui.Context, s *chatState) {
 	haloSpec := swarmHaloStyle(enabled, runningCount, false)
 	on := haloSpec.Width > 0
 
-	ui.Box(c.Key("chat-header-swarm-btn-wrap")).
-		Shrink(0).
+	ui.Box().Key("chat-header-swarm-btn-wrap").
+		Style(ui.Style{NoShrink: true}).
 		Children(func() {
-			btn := ui.ButtonBase(c.Key("chat-header-swarm-btn")).
+			btn := ui.ButtonBase().Key("chat-header-swarm-btn").
 				Label(locale.T("swmSwarm")).
 				Value(map[bool]string{true: locale.T("swmAutoSwitchOn"), false: locale.T("swmAutoSwitchOff")}[on]).
 				Tooltip(tooltip).
-				Size(ControlMD, ControlMD).
-				Radius(RadiusPill).
-				Center()
+				Style(ui.Style{Width: style.Px(ControlMD), Height: style.Px(ControlMD), Radius: RadiusPill, Align: style.Center, Justify: style.Center})
 
 			if on {
 				glow := swarmToggleGlow
 				if floatShown {
 					glow = swarmToggleGlowOpen
 				}
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				hovered := btn.Hovered()
 				btn.Draw(func(painter *ui.Painter, r ui.Rect) {
-					paintSwarmToggle(c, painter, r, swarmTogglePaint{
+					paintSwarmToggle(painter, r, swarmTogglePaint{
 						On:      true,
 						Hovered: hovered,
 						RingW:   haloSpec.Width,
 						Glow:    glow,
-						InnerBg: ThemeWindowBg(c),
+						InnerBg: ThemeWindowBg(),
 					})
 				})
 			} else {
 				hoverTarget, pressTarget := float32(0), float32(0)
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if btn.Hovered() {
 					hoverTarget = 1
 				}
+				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
 				if btn.Pressed() {
 					pressTarget = 1
 				}
-				hover := btn.AnimateTo("button-hover", hoverTarget, ui.Animation{Duration: animateDuration(c, DurSnap), Ease: EaseSnap})
-				press := btn.AnimateTo("button-press", pressTarget, ui.Animation{Duration: animateDuration(c, DurFast), Ease: EaseSnap})
-				bg := buttonBackground(ButtonGhost, false, windowActiveFor(c), hover, press, buttonColors{
-					accent: ThemeAccent(c), accentHover: ThemeAccentHover(c), accentPressed: ThemeAccentPressed(c),
-					tertiary: ThemeTertiaryText(c), overlaySelected: ThemeOverlaySelected(c),
-					overlayHover: ThemeOverlayHover(c), overlayPressed: ThemeOverlayPressed(c), danger: ThemeDanger(c),
+				// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
+				hover := btn.AnimateTo("button-hover", hoverTarget, ui.Animation{Duration: animateDuration(DurSnap), Ease: EaseSnap})
+				press := btn.AnimateTo("button-press", pressTarget, ui.Animation{Duration: animateDuration(DurFast), Ease: EaseSnap})
+				bg := buttonBackground(ButtonGhost, false, windowActiveFor(), hover, press, buttonColors{
+					accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
+					tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
+					overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 				})
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				btn.Background(bg)
 			}
-			focusRing(c, btn)
-			scale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+			focusRing(btn)
+			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+			scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
+			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 			btn.Scale(scale, scale)
 
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			if btn.Clicked() && !isBee {
 				switch {
 				case len(waitingBees) > 0 && leadID != "":
@@ -1271,42 +1279,35 @@ func renderSwarmHeaderButton(c *ui.Context, s *chatState) {
 				})
 			}
 
-			fg := ThemeSecondaryText(c)
+			fg := ThemeSecondaryText()
 			if on {
-				fg = ThemePrimaryText(c)
+				fg = ThemePrimaryText()
 			}
 			btn.Children(func() {
-				ui.Icon(c, IconSwarm()).Size(IconMD, IconMD).TextColor(fg)
+				ui.Icon(IconSwarm()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: fg})
 			})
 
 			// 右上角只显示单个数字角标，按优先级取一：等待回答 > 未查看失败 > 待审查 > 运行与排队数。
 			switch {
 			case len(waitingBees) > 0:
-				renderSwarmHeaderBadge(c, "chat-header-swarm-waiting-badge", len(waitingBees), ThemeDanger(c))
+				renderSwarmHeaderBadge("chat-header-swarm-waiting-badge", len(waitingBees), ThemeDanger())
 			case !isBee && failedCount > 0:
-				renderSwarmHeaderBadge(c, "chat-header-swarm-failed-badge", failedCount, ThemeDanger(c))
+				renderSwarmHeaderBadge("chat-header-swarm-failed-badge", failedCount, ThemeDanger())
 			case !isBee && reviewCount > 0:
-				renderSwarmHeaderBadge(c, "chat-header-swarm-review-badge", reviewCount, ThemeWarning(c))
+				renderSwarmHeaderBadge("chat-header-swarm-review-badge", reviewCount, ThemeWarning())
 			case !isBee && pendingCount > 0:
-				renderSwarmHeaderBadge(c, "chat-header-swarm-count-badge", pendingCount, ThemeAccent(c))
+				renderSwarmHeaderBadge("chat-header-swarm-count-badge", pendingCount, ThemeAccent())
 			}
 
 			// 右下角 6px 静态运行点：仅在有 bee 运行中时显示，不做任何循环动画。
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !isBee && runningCount > 0 {
-				ui.Box(c.Key("chat-header-swarm-running-dot")).
+				ui.Box().Key("chat-header-swarm-running-dot").
 					Label(locale.T("swmFilterRunning")).
-					Absolute().
-					Bottom(1.5).
-					Right(1.5).
-					Size(9, 9).
-					Radius(RadiusPill).
-					Background(ThemeSurfaceMain(c)).
-					Center().
+					Style(ui.Style{Position: style.Absolute, Bottom: 1.5, Right: 1.5, Width: 9, Height: 9, Radius: RadiusPill, Background: ThemeSurfaceMain(), Align: style.Center, Justify: style.Center}).
 					Children(func() {
-						ui.Box(c.Key("chat-header-swarm-running-dot-core")).
-							Size(Space2, Space2).
-							Radius(RadiusPill).
-							Background(ThemeSuccess(c))
+						ui.Box().Key("chat-header-swarm-running-dot-core").
+							Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: ThemeSuccess()})
 					})
 			}
 		})
@@ -1314,55 +1315,51 @@ func renderSwarmHeaderButton(c *ui.Context, s *chatState) {
 
 // renderSwarmHeaderBadge 渲染编排按钮右上角的数字角标：用 Absolute 叠在按钮容器上，
 // 不占布局宽度也不撑高按钮；背景色由调用方指定，白字，超过 99 显示 99+。
-func renderSwarmHeaderBadge(c *ui.Context, key string, count int, bg ui.Color) {
+func renderSwarmHeaderBadge(key string, count int, bg style.Color) {
 	text := strconv.Itoa(count)
 	if count > 99 {
 		text = "99+"
 	}
-	fg, bg := swarmHeaderBadgeColors(c, bg)
-	ui.Row(c.Key(key)).Label(text).Absolute().
-		Top(-4).
-		Right(-6).
-		Height(IconSM).
-		MinWidth(14).
-		Padding(0, Space1).
-		Radius(CapsuleRadius).
-		Center().
-		Background(bg).Children(func() {
-		ui.Text(c, text).FontSize(uiFont(TypeCaption)).FontWeight(600).TextColor(fg).SingleLine()
+	fg, bg := swarmHeaderBadgeColors(bg)
+	ui.Row().Key(key).Label(text).Style(ui.Style{Position: style.Absolute, Top: -4, Right: -6, Height: style.Px(
+
+		IconSM), MinWidth: 14, Padding: style.Pad(
+
+		0, Space1), Radius: CapsuleRadius, Align: style.Center, Justify: style.Center, Background: bg}).Children(func() {
+		ui.Text(text).Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: fg, MaxLines: 1})
 	})
 }
 
-func swarmHeaderBadgeColors(c *ui.Context, bg ui.Color) (ui.Color, ui.Color) {
-	return ThemeOnAccent(c), bg
+func swarmHeaderBadgeColors(bg style.Color) (style.Color, style.Color) {
+	return ThemeOnAccent(), bg
 }
 
 // reviewBeeStatusTag 计算 bee 在审查器中的状态标签文本与语义颜色。
-func reviewBeeStatusTag(c *ui.Context, h SwarmBee) (string, ui.Color) {
+func reviewBeeStatusTag(h SwarmBee) (string, style.Color) {
 	if len(h.ConflictFiles) > 0 {
-		return locale.T("swmReviewConflicts"), ThemeDanger(c)
+		return locale.T("swmReviewConflicts"), ThemeDanger()
 	}
 	switch h.ReviewState {
 	case "running":
-		return locale.T("swmReviewRunning"), ThemeAccent(c)
+		return locale.T("swmReviewRunning"), ThemeAccent()
 	case "rejected":
-		return locale.T("swmReviewRejected"), ThemeDanger(c)
+		return locale.T("swmReviewRejected"), ThemeDanger()
 	case "needs_human":
-		return locale.T("swmReviewPending"), semanticStatusColor(c, semanticWarning)
+		return locale.T("swmReviewPending"), semanticStatusColor(semanticWarning)
 	}
 	if h.PendingMerge {
-		return locale.T("swmReviewPending"), semanticStatusColor(c, semanticWarning)
+		return locale.T("swmReviewPending"), semanticStatusColor(semanticWarning)
 	}
 	if h.MergeError != "" {
-		return locale.T("swmReviewMergeFailed"), ThemeDanger(c)
+		return locale.T("swmReviewMergeFailed"), ThemeDanger()
 	}
 	if h.Merged {
-		return locale.T("swmReviewMerged"), ThemeSuccess(c)
+		return locale.T("swmReviewMerged"), ThemeSuccess()
 	}
 	if h.MergeDiscarded {
-		return locale.T("swmReviewDiscarded"), ThemeSecondaryText(c)
+		return locale.T("swmReviewDiscarded"), ThemeSecondaryText()
 	}
-	return locale.T("swmAutoCompleted"), ThemeSuccess(c)
+	return locale.T("swmAutoCompleted"), ThemeSuccess()
 }
 
 // reviewLayerLabel 把审查决定层标识转换为界面文案，未知取值原样展示。
@@ -1392,7 +1389,7 @@ func formatReviewTokenCount(n int, estimated bool) string {
 }
 
 // renderSwarmMergeReview 渲染 Swarm 多 Bee 代码合并审查器。
-func renderSwarmMergeReview(c *ui.Context, s *chatState, st SwarmState) {
+func renderSwarmMergeReview(s *chatState, st SwarmState) {
 	hp := getSwarmPanelState(s)
 	if hp == nil {
 		return
@@ -1437,25 +1434,21 @@ func renderSwarmMergeReview(c *ui.Context, s *chatState, st SwarmState) {
 	// 汇总增删行数
 	adds, dels := changeReviewTotalStats(reviewFiles)
 
-	ui.Column(c.Key("swarm-review-root")).
-		FillWidth().
-		Gap(Space3).
+	ui.Column().Key("swarm-review-root").
+		Style(ui.Style{Width: style.Fill, Gap: Space3}).
 		Children(func() {
 			// 顶部标题栏与关闭按钮；整行兼作浮动面板的拖拽手柄
-			reviewHeader := ui.Row(c.Key("swarm-review-header")).
-				FillWidth().
-				AlignItems(ui.Center).
-				Margin(0, 0, Space1, 0).
-				Cursor(ui.CursorGrab).
+			reviewHeader := ui.Row().Key("swarm-review-header").
+				Style(ui.Style{Width: style.Fill, Align: style.Center, Margin: style.Pad(
+
+					0, 0, Space1, 0), Cursor: style.CursorGrab}).
 				Children(func() {
-					ui.Text(c, locale.T("swmMergeReviewTitle")).
-						FontSize(uiFont(TypeProse)).
-						FontWeight(600).
-						TextColor(ThemePrimaryText(c))
+					ui.Text(locale.T("swmMergeReviewTitle")).
+						Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText()})
 
-					ui.Spacer(c)
+					ui.Spacer()
 
-					Button(c, ButtonOpts{
+					Button(ButtonOpts{
 						Key:     "swarm-review-close-btn",
 						Text:    locale.T("swmBack"),
 						Icon:    IconArrowLeft(),
@@ -1471,84 +1464,81 @@ func renderSwarmMergeReview(c *ui.Context, s *chatState, st SwarmState) {
 
 			swarmDragHandle(s, reviewHeader)
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(reviewBees) == 0 {
-				ui.Row(c.Key("swarm-review-no-bees")).
-					Padding(Space3, 0).
+				ui.Row().Key("swarm-review-no-bees").
+					Style(ui.Style{Padding: style.Pad(Space3, 0)}).
 					Children(func() {
-						ui.Text(c, locale.T("swmNoReviewBees")).
-							FontSize(uiFont(TypeBody)).
-							TextColor(ThemeSecondaryText(c))
+						ui.Text(locale.T("swmNoReviewBees")).
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 					})
 				return
 			}
 
 			// bee 切换条：窄宽下允许自动换行并收缩长名字
-			ui.Row(c.Key("swarm-review-tabs")).
-				FillWidth().
-				MinWidth(0).
-				Wrap().
-				Gap(Space2).
-				AlignItems(ui.Center).
+			ui.Row().Key("swarm-review-tabs").
+				Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
+					0), Wrap: true, Gap: Space2, Align: style.Center}).
 				Children(func() {
+					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for _, h := range reviewBees {
 						beeItem := h
 						isSelected := beeItem.ThreadID == selectedBeeID
-						tagText, tagColor := reviewBeeStatusTag(c, beeItem)
+						tagText, tagColor := reviewBeeStatusTag(beeItem)
 						displayName := beeItem.Name
 						if displayName == "" {
 							displayName = locale.T("swmBeeIndexed", "index", beeItem.Index)
 						}
 
-						tabBtn := ui.ButtonBase(c.Key("swarm-review-tab-"+beeItem.ThreadID)).
+						tabBtn := ui.ButtonBase().Key("swarm-review-tab-" + beeItem.ThreadID).
 							Label(displayName).
-							Tooltip(displayName+" · "+tagText).
-							MinWidth(0).
-							MaxWidthPercent(100).
-							Radius(RadiusSM).
-							Padding(Space1, Space3)
-						focusRing(c, tabBtn)
+							Tooltip(displayName + " · " + tagText).
+							Style(ui.Style{MinWidth: style.Px(0), MaxWidth: style.Percent(
+								100), Radius: RadiusSM, Padding: style.Pad(
+
+								Space1, Space3)})
+						focusRing(tabBtn)
 						{
-							scale := motionPressScale(c, tabBtn, "button-press-scale", tabBtn.Pressed())
+							// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+							scale := motionPressScale(tabBtn, "button-press-scale", tabBtn.Pressed())
+							// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 							tabBtn.Scale(scale, scale)
 						}
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 						if isSelected {
-							tabBtn.Background(ThemeSelected(c))
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							tabBtn.Background(ThemeSelected())
 						} else if tabBtn.Hovered() {
-							tabBtn.Background(ThemeHover(c))
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							tabBtn.Background(ThemeHover())
 						}
-						if tabBtn.Clicked() {
+						tabBtn.OnClick(func() {
 							s.selectSwarmReviewBee(beeItem.ThreadID)
-						}
+						})
 						tabBtn.Children(func() {
-							ui.Row(c.Key("swarm-review-tab-inner-" + beeItem.ThreadID)).
-								MinWidth(0).
-								Gap(Space1).
-								AlignItems(ui.Center).
+							ui.Row().Key("swarm-review-tab-inner-" + beeItem.ThreadID).
+								Style(ui.Style{MinWidth: style.Px(0), Gap: Space1, Align: style.Center}).
 								Children(func() {
-									titleColor := ThemePrimaryText(c)
+									titleColor := ThemePrimaryText()
 									if isSelected {
-										titleColor = ThemeAccent(c)
+										titleColor = ThemeAccent()
 									}
-									ui.Text(c, displayName).
-										FontSize(uiFont(TypeFootnote)).
-										FontWeight(500).
-										TextColor(titleColor).
-										SingleLine().
-										Ellipsis("…").
-										MinWidth(0).
+									// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+									ui.Text(displayName).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: titleColor, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+											0)}).
 										Shrink(1)
 
-									ui.Text(c, tagText).
-										FontSize(uiFont(TypeCaption)).
-										TextColor(tagColor).
-										SingleLine().
-										Shrink(0)
+									ui.Text(tagText).
+										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: tagColor, MaxLines: 1, NoShrink: true})
 								})
 						})
 					}
 				})
 
 			// 选中 bee 的元信息与操作栏
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if curBee != nil {
 				beeSnapshot := *curBee
 				var warningNotice, metaText, reasonText, concernsTitle string
@@ -1584,7 +1574,7 @@ func renderSwarmMergeReview(c *ui.Context, s *chatState, st SwarmState) {
 					reviewThreadID := beeSnapshot.ReviewThreadID
 					footerAction = func() {
 						viewReviewThread := locale.T("swmViewReviewThread")
-						Button(c, ButtonOpts{
+						Button(ButtonOpts{
 							Key:     "swarm-review-open-review-thread-btn",
 							Text:    viewReviewThread,
 							Icon:    IconEye(),
@@ -1600,79 +1590,52 @@ func renderSwarmMergeReview(c *ui.Context, s *chatState, st SwarmState) {
 					}
 				}
 
-				renderChangeReviewBanner(c, "swarm-review-bee-info", changeReviewBannerOpts{
+				renderChangeReviewBanner("swarm-review-bee-info", changeReviewBannerOpts{
 					SummaryRow: func() {
-						ui.Row(c.Key("swarm-review-action-row")).
-							FillWidth().
-							MinWidth(0).
-							Wrap().
-							AlignItems(ui.Center).
-							Gap(Space2).
+						ui.Row().Key("swarm-review-action-row").
+							Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
+								0), Wrap: true, Align: style.Center, Gap: Space2}).
 							Children(func() {
 								fileCountText := locale.T("swmChangedFilesCount", "count", len(reviewFiles))
-								ui.Text(c, fileCountText).
-									FontSize(uiFont(TypeBody)).
-									FontWeight(500).
-									TextColor(ThemePrimaryText(c)).
-									SingleLine().
-									Shrink(0)
+								ui.Text(fileCountText).
+									Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, NoShrink: true})
 
 								if adds > 0 {
-									ui.Text(c, fmt.Sprintf("+%d", adds)).
-										FontSize(uiFont(TypeFootnote)).
-										FontWeight(500).
-										TextColor(ThemeSuccess(c)).
-										SingleLine().
-										Shrink(0)
+									ui.Textf("+%d", adds).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSuccess(), MaxLines: 1, NoShrink: true})
 								}
 								if dels > 0 {
-									ui.Text(c, fmt.Sprintf("-%d", dels)).
-										FontSize(uiFont(TypeFootnote)).
-										FontWeight(500).
-										TextColor(ThemeDanger(c)).
-										SingleLine().
-										Shrink(0)
+									ui.Textf("-%d", dels).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeDanger(), MaxLines: 1, NoShrink: true})
 								}
 
-								ui.Spacer(c)
+								ui.Spacer()
 
 								switch {
 								case beeSnapshot.ReviewState == "running":
-									ui.Text(c, locale.T("swmReviewModelReviewing")).
-										FontSize(uiFont(TypeFootnote)).
-										TextColor(ThemeAccent(c)).
-										Shrink(0)
+									ui.Text(locale.T("swmReviewModelReviewing")).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent(), NoShrink: true})
 								case beeSnapshot.ReviewState == "rejected":
-									ui.Text(c, locale.T("swmReviewRejected")).
-										FontSize(uiFont(TypeFootnote)).
-										FontWeight(500).
-										TextColor(ThemeDanger(c)).
-										Shrink(0)
+									ui.Text(locale.T("swmReviewRejected")).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeDanger(), NoShrink: true})
 								case beeSnapshot.PendingMerge:
 									// 审批操作按钮由下方共享审批栏统一渲染
 								case beeSnapshot.Merged:
-									ui.Text(c, locale.T("swmReviewMerged")).
-										FontSize(uiFont(TypeFootnote)).
-										FontWeight(500).
-										TextColor(ThemeSuccess(c)).
-										Shrink(0)
+									ui.Text(locale.T("swmReviewMerged")).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSuccess(), NoShrink: true})
 								case beeSnapshot.MergeDiscarded:
-									ui.Text(c, locale.T("swmMergeDiscarded")).
-										FontSize(uiFont(TypeFootnote)).
-										TextColor(ThemeSecondaryText(c)).
-										Shrink(0)
+									ui.Text(locale.T("swmMergeDiscarded")).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), NoShrink: true})
 								default:
 									beeStatus := MapSwarmBeeStatus(beeSnapshot)
-									_, statusColor := swarmStatusTone(c, beeStatus)
-									ui.Text(c, swarmStatusLabel(beeStatus)).
-										FontSize(uiFont(TypeFootnote)).
-										TextColor(statusColor).
-										Shrink(0)
+									_, statusColor := swarmStatusTone(beeStatus)
+									ui.Text(swarmStatusLabel(beeStatus)).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: statusColor, NoShrink: true})
 								}
 
 								// 把当前选中的 bee 弹出为独立窗口
 								openNewWin := locale.T("swmOpenInNewWindow")
-								IconButton(c, IconButtonProps{
+								IconButton(IconButtonProps{
 									Key:     "swarm-review-pop-out-btn",
 									Icon:    IconSquareArrowOutUpRight(),
 									Label:   openNewWin,
@@ -1689,7 +1652,7 @@ func renderSwarmMergeReview(c *ui.Context, s *chatState, st SwarmState) {
 							approveDisabled := reviewLoading || len(reviewFiles) == 0
 							approveLabel := locale.T("swmApproveMerge")
 							discardLabel := locale.T("swmDiscard")
-							renderChangeReviewApprovalBar(c, "swarm-review-"+beeSnapshot.ThreadID, changeReviewApprovalBarOpts{
+							renderChangeReviewApprovalBar("swarm-review-"+beeSnapshot.ThreadID, changeReviewApprovalBarOpts{
 								Busy:         reviewBusy,
 								BusyKey:      "swarm-panel-run-merge-busy-" + beeSnapshot.ThreadID,
 								BusyText:     locale.T("swmProcessingDots"),
@@ -1741,7 +1704,7 @@ func renderSwarmMergeReview(c *ui.Context, s *chatState, st SwarmState) {
 			if curBee != nil {
 				curBeeID = curBee.ThreadID
 			}
-			renderChangeReviewDiff(c, "swarm-review-diff", changeReview, changeReviewDiffOpts{
+			renderChangeReviewDiff("swarm-review-diff", changeReview, changeReviewDiffOpts{
 				Files:              reviewFiles,
 				Loading:            reviewLoading,
 				LoadingText:        locale.T("commonLoading"),
@@ -1829,44 +1792,37 @@ func swarmPanelHeaderSummary(st SwarmState) string {
 	return strings.Join(parts, " · ")
 }
 
-func renderSwarmPanelHeader(c *ui.Context, s *chatState, isLoading bool, errMsg string, st SwarmState, reviewOpen bool) {
+func renderSwarmPanelHeader(s *chatState, isLoading bool, errMsg string, st SwarmState, reviewOpen bool) {
 	normalReady := !isLoading && errMsg == "" && st.Available && !st.IsBee
-	header := ui.Row(c.Key("swarm-panel-header")).
-		FillWidth().
-		MinWidth(0).
-		Shrink(0).
-		AlignItems(ui.Center).
-		Gap(Space2).
-		Padding(Space3, Space4).
-		BorderWidth(0, 0, Hairline, 0).
-		BorderColor(ThemeBorder(c)).
-		Cursor(ui.CursorGrab).
-		Children(func() {
-			ui.Text(c, locale.T("swmPanelTitle")).
-				FontSize(uiFont(TypeProse)).
-				FontWeight(600).
-				TextColor(ThemePrimaryText(c)).
-				SingleLine().
-				Shrink(0)
+	header := ui.Row().Key("swarm-panel-header").
+		Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
+			0), NoShrink: true, Align: style.Center, Gap: Space2, Padding: style.Pad(
 
+			Space3, Space4), Borders: style.Pad(
+
+			0, 0, Hairline, 0), BorderColor: ThemeBorder(), Cursor: style.CursorGrab}).
+		Children(func() {
+			ui.Text(locale.T("swmPanelTitle")).
+				Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, NoShrink: true})
+
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if normalReady {
 				if summary := swarmPanelHeaderSummary(st); summary != "" {
-					ui.Text(c, summary).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeSecondaryText(c)).
-						SingleLine().
-						Ellipsis("…").
-						MinWidth(0).
+					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					ui.Text(summary).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+							0)}).
 						Shrink(1)
 				}
 			}
 
-			ui.Spacer(c)
+			ui.Spacer()
 
 			if normalReady && !reviewOpen {
 				if beeID := swarmPopOutBeeID(st); beeID != "" {
 					openNewWin := locale.T("swmOpenInNewWindow")
-					IconButton(c, IconButtonProps{
+					IconButton(IconButtonProps{
 						Key:     "swarm-pop-out-btn",
 						Icon:    IconSquareArrowOutUpRight(),
 						Label:   openNewWin,
@@ -1881,7 +1837,7 @@ func renderSwarmPanelHeader(c *ui.Context, s *chatState, isLoading bool, errMsg 
 			}
 
 			closePanelA11y := locale.T("swmClosePanelA11y")
-			IconButton(c, IconButtonProps{
+			IconButton(IconButtonProps{
 				Key:     "swarm-panel-close-btn",
 				Icon:    IconX(),
 				Label:   closePanelA11y,
@@ -1897,7 +1853,7 @@ func renderSwarmPanelHeader(c *ui.Context, s *chatState, isLoading bool, errMsg 
 	swarmDragHandle(s, header)
 }
 
-func renderSwarmPanelToolbar(c *ui.Context, s *chatState, hp *swarmPanelState, st SwarmState, filter swarmPanelFilter) {
+func renderSwarmPanelToolbar(s *chatState, hp *swarmPanelState, st SwarmState, filter swarmPanelFilter) {
 	var hasRunning, hasFinished bool
 	for _, h := range st.Bees {
 		if h.Status == "running" {
@@ -1910,21 +1866,17 @@ func renderSwarmPanelToolbar(c *ui.Context, s *chatState, hp *swarmPanelState, s
 		hasRunning = true
 	}
 
-	ui.Column(c.Key("swarm-panel-toolbar")).
-		FillWidth().
-		MinWidth(0).
-		Shrink(0).
-		Gap(Space2).
-		Padding(Space2, Space4, Space3, Space4).
-		BorderWidth(0, 0, Hairline, 0).
-		BorderColor(ThemeBorder(c)).
+	ui.Column().Key("swarm-panel-toolbar").
+		Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
+			0), NoShrink: true, Gap: Space2, Padding: style.Pad(
+
+			Space2, Space4, Space3, Space4), Borders: style.Pad(
+
+			0, 0, Hairline, 0), BorderColor: ThemeBorder()}).
 		Children(func() {
-			ui.Row(c.Key("swarm-panel-actions")).
-				FillWidth().
-				MinWidth(0).
-				Wrap().
-				AlignItems(ui.Center).
-				Gap(Space2).
+			ui.Row().Key("swarm-panel-actions").
+				Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
+					0), Wrap: true, Align: style.Center, Gap: Space2}).
 				Children(func() {
 					if st.Enabled {
 						plansVariant := ButtonGhost
@@ -1934,7 +1886,7 @@ func renderSwarmPanelToolbar(c *ui.Context, s *chatState, hp *swarmPanelState, s
 							plansIcon = IconCheck()
 						}
 						plansOnly := locale.T("swmPlansOnly")
-						Button(c, ButtonOpts{
+						Button(ButtonOpts{
 							Key:      "swarm-plans-only-btn",
 							Text:     plansOnly,
 							Icon:     plansIcon,
@@ -1954,7 +1906,7 @@ func renderSwarmPanelToolbar(c *ui.Context, s *chatState, hp *swarmPanelState, s
 					if st.Enabled {
 						toggleLabel = locale.T("swmToggleOff")
 					}
-					Button(c, ButtonOpts{
+					Button(ButtonOpts{
 						Key:      "swarm-toggle-btn",
 						Text:     toggleLabel,
 						Label:    toggleLabel,
@@ -1970,7 +1922,7 @@ func renderSwarmPanelToolbar(c *ui.Context, s *chatState, hp *swarmPanelState, s
 
 					if hasRunning {
 						stopAll := locale.T("swmStopAll")
-						Button(c, ButtonOpts{
+						Button(ButtonOpts{
 							Key:      "swarm-stop-all-btn",
 							Text:     stopAll,
 							Label:    stopAll,
@@ -1987,7 +1939,7 @@ func renderSwarmPanelToolbar(c *ui.Context, s *chatState, hp *swarmPanelState, s
 
 					if hasFinished {
 						clearFinished := locale.T("swmClearFinished")
-						Button(c, ButtonOpts{
+						Button(ButtonOpts{
 							Key:      "swarm-clear-finished-btn",
 							Text:     clearFinished,
 							Label:    clearFinished,
@@ -2009,7 +1961,7 @@ func renderSwarmPanelToolbar(c *ui.Context, s *chatState, hp *swarmPanelState, s
 				if selected < 0 || selected > int(swarmFilterFinished) {
 					selected = 0
 				}
-				SegmentedFill(c, "swarm-panel-filter", &selected, []Segment{
+				SegmentedFill("swarm-panel-filter", &selected, []Segment{
 					{Label: locale.T("swmAll"), Count: allCount},
 					{Label: locale.T("swmFilterRunning"), Count: runningCount},
 					{Label: locale.T("swmStatusWaitingReview"), Count: reviewCount},
@@ -2025,7 +1977,8 @@ func renderSwarmPanelToolbar(c *ui.Context, s *chatState, hp *swarmPanelState, s
 }
 
 // renderSwarmPanel 渲染 Swarm 浮动协作面板：不透明大圆角卡片，固定顶栏可拖拽，靠近左右边缘时吸附停靠。
-func renderSwarmPanel(c *ui.Context, s *chatState) {
+func renderSwarmPanel(s *chatState) {
+	c := ui.Current()
 	if s == nil {
 		return
 	}
@@ -2058,6 +2011,9 @@ func renderSwarmPanel(c *ui.Context, s *chatState) {
 		return
 	}
 
+	// TODO(mygo 1.0):  (left as it is: the if has an init, an else, or leaves the function)
+	// TODO(mygo 1.0): c.Shortcut(mods, key) is gone: use ui.Shortcut(mods, key, func() { … })
+	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 	if c.Shortcut(0, ui.KeyEscape) {
 		swarmPanelMu.Lock()
 		hp.open = false
@@ -2080,55 +2036,50 @@ func renderSwarmPanel(c *ui.Context, s *chatState) {
 	panelMaxH := min(targetH, availH)
 	isInitialLoading := loading && !loaded
 
-	ui.Overlay(c, func() {
-		card := ui.Column(c.Key("swarm-panel-root")).
-			Width(panelW).
-			MaxWidth(availW).
-			MaxHeight(panelMaxH).
-			Radius(swarmPanelRadius).
-			Background(ThemeSurface(c)).
-			BorderWidth(1).
-			BorderColor(ThemeBorder(c)).
-			Clip().
+	ui.Overlay(func() {
+		card := ui.Column().Key("swarm-panel-root").
+			Style(ui.Style{Width: style.Px(panelW), MaxWidth: style.Px(
+				availW), MaxHeight: style.Px(
+
+				panelMaxH), Radius: swarmPanelRadius, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Overflow: style.Clip}).
 			Children(func() {
 				// 1. 固定顶栏：所有状态分支统一共用固定顶栏与关闭按钮
-				renderSwarmPanelHeader(c, s, isInitialLoading, errMsg, st, reviewOpen)
+				renderSwarmPanelHeader(s, isInitialLoading, errMsg, st, reviewOpen)
 
 				// 2. 快捷操作与四态分段筛选条（常规视图下固定在滚动区上方）
 				if !isInitialLoading && errMsg == "" && st.Available && !st.IsBee && !reviewOpen {
-					renderSwarmPanelToolbar(c, s, hp, st, filter)
+					renderSwarmPanelToolbar(s, hp, st, filter)
 				}
 
 				// 3. 独立内容滚动区
-				ui.Scroll(c.Key("swarm-panel-scroll")).
-					FillWidth().
-					MinHeight(0).
-					Shrink(1).
-					Padding(Space3, Space4).
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				ui.ScrollView().Key("swarm-panel-scroll").
+					Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
+						0), Padding: style.Pad(
+
+						Space3, Space4)}).Shrink(1).
 					Children(func() {
 						if isInitialLoading {
-							renderSkeletonRows(c, "swarm-skeleton", 3, uiFont(TypeBody)+2*Space3, Space2)
+							renderSkeletonRows("swarm-skeleton", 3, uiFont(TypeBody)+2*Space3, Space2)
 							return
 						}
 
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if errMsg != "" {
-							ui.Row(c.Key("swarm-error-row")).
-								FillWidth().
-								MinWidth(0).
-								Wrap().
-								Gap(Space3).
-								AlignItems(ui.Center).
-								Padding(Space2, Space3).
-								Radius(RadiusSM).
-								Background(ThemeDanger(c).Alpha(0.12)).
+							ui.Row().Key("swarm-error-row").
+								Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
+									0), Wrap: true, Gap: Space3, Align: style.Center, Padding: style.Pad(
+
+									Space2, Space3), Radius: RadiusSM, Background: ThemeDanger().Alpha(0.12)}).
 								Children(func() {
-									ui.Text(c, errMsg).
-										FontSize(uiFont(TypeBody)).
-										TextColor(ThemeDanger(c)).
-										MinWidth(0).
+									// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+									ui.Text(errMsg).
+										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), MinWidth: style.Px(
+
+											0)}).
 										Shrink(1)
 									retryLabel := locale.T("commonRetry")
-									Button(c, ButtonOpts{
+									Button(ButtonOpts{
 										Key:     "swarm-retry-btn",
 										Text:    retryLabel,
 										Label:   retryLabel,
@@ -2143,20 +2094,19 @@ func renderSwarmPanel(c *ui.Context, s *chatState) {
 							return
 						}
 
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if !st.Available {
-							ui.Row(c.Key("swarm-unavailable-row")).
-								FillWidth().
-								Padding(Space2, Space3).
-								Radius(RadiusSM).
-								Background(ThemeHover(c)).
+							ui.Row().Key("swarm-unavailable-row").
+								Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+									Space2, Space3), Radius: RadiusSM, Background: ThemeHover()}).
 								Children(func() {
-									ui.Text(c, locale.T("swmUnavailableNoGit")).
-										FontSize(uiFont(TypeBody)).
-										TextColor(ThemeSecondaryText(c))
+									ui.Text(locale.T("swmUnavailableNoGit")).
+										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 								})
 							return
 						}
 
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if st.IsBee {
 							leadShort := st.LeadThreadID
 							if len(leadShort) > 8 {
@@ -2166,31 +2116,28 @@ func renderSwarmPanel(c *ui.Context, s *chatState) {
 							if leadShort != "" {
 								desc = locale.T("swmIsBeeNoticeWithLead", "lead", leadShort)
 							}
-							ui.Row(c.Key("swarm-is-bee-row")).
-								FillWidth().
-								Padding(Space2, Space3).
-								Radius(RadiusSM).
-								Background(ThemeHover(c)).
+							ui.Row().Key("swarm-is-bee-row").
+								Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+									Space2, Space3), Radius: RadiusSM, Background: ThemeHover()}).
 								Children(func() {
-									ui.Text(c, desc).
-										FontSize(uiFont(TypeBody)).
-										TextColor(ThemeSecondaryText(c)).
-										Wrap().
-										MinWidth(0)
+									ui.Text(desc).
+										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), MinWidth: style.Px(
+
+											0)})
 								})
 							return
 						}
 
 						if reviewOpen {
-							renderSwarmMergeReview(c, s, st)
+							renderSwarmMergeReview(s, st)
 							return
 						}
 
-						renderSwarmNormal(c, s, st)
+						renderSwarmNormal(s, st)
 					})
 			})
 		// 面板阴影统一取 ElevDialog，不再写死一档 rgba 阴影。
-		card = applyElevation(c, card, ElevDialog)
+		card = applyElevation(card, ElevDialog)
 
 		// 位置：默认贴窗口右侧、会话头下方，叠加用户拖拽的偏移；先限制在容器内，再按左右边缘吸附停靠。
 		// 写回偏移后容器尺寸变化时只需重新 clamp，面板始终可见。
@@ -2202,12 +2149,15 @@ func renderSwarmPanel(c *ui.Context, s *chatState) {
 		swarmPanelMu.Lock()
 		hp.offsetX, hp.offsetY = x-baseX, y-swarmPanelAnchorY
 		swarmPanelMu.Unlock()
+		// TODO(mygo 1.0): .Top is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		// TODO(mygo 1.0): .Left is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		// TODO(mygo 1.0): .Absolute is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		card.Absolute().Left(x).Top(y)
 	})
 
 	// 放弃合并的二次确认挂在根层、且在浮动面板之后渲染：嵌在面板卡片里会被裁剪，
 	// 后渲染的弹窗同时能优先拿到 Esc。
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:          modalDragSwarmDiscard,
 		Open:         discardOpen,
 		Tone:         ConfirmDanger,
@@ -2233,7 +2183,7 @@ func renderSwarmPanel(c *ui.Context, s *chatState) {
 }
 
 // renderSwarmNormal 渲染 normal 状态下的 Swarm 成员列表内容区。
-func renderSwarmNormal(c *ui.Context, s *chatState, st SwarmState) {
+func renderSwarmNormal(s *chatState, st SwarmState) {
 	// 重启后被中断的子代理/排队条目：在 bee 列表上方给出一条续跑横幅；
 	// 子代理自己的会话视图由 renderSwarmPanel 提前返回，这里再兜一层 IsBee 判断。
 	if !st.IsBee {
@@ -2241,16 +2191,16 @@ func renderSwarmNormal(c *ui.Context, s *chatState, st SwarmState) {
 		if leadID == "" {
 			leadID = s.swarmTargetLeadID()
 		}
-		renderSwarmInterruptedBanner(c, s, leadID, st.Interrupted)
+		renderSwarmInterruptedBanner(s, leadID, st.Interrupted)
 	}
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(st.Bees) == 0 {
-		ui.Row(c.Key("swarm-empty-bees")).
-			Padding(Space3, 0).
+		ui.Row().Key("swarm-empty-bees").
+			Style(ui.Style{Padding: style.Pad(Space3, 0)}).
 			Children(func() {
-				ui.Text(c, locale.T("swmNoBees")).
-					FontSize(uiFont(TypeBody)).
-					TextColor(ThemeSecondaryText(c))
+				ui.Text(locale.T("swmNoBees")).
+					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 			})
 		return
 	}
@@ -2263,24 +2213,23 @@ func renderSwarmNormal(c *ui.Context, s *chatState, st SwarmState) {
 	}
 
 	filtered := swarmFilterBees(st.Bees, filter)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(filtered) == 0 {
-		ui.Row(c.Key("swarm-filter-empty")).
-			FillWidth().
-			Padding(Space3, 0).
+		ui.Row().Key("swarm-filter-empty").
+			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+				Space3, 0)}).
 			Children(func() {
-				ui.Text(c, swarmFilterEmptyText(filter)).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeSecondaryText(c))
+				ui.Text(swarmFilterEmptyText(filter)).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			})
 		return
 	}
 
-	ui.Column(c.Key("swarm-bees-list")).
-		FillWidth().
-		Gap(Space2).
+	ui.Column().Key("swarm-bees-list").
+		Style(ui.Style{Width: style.Fill, Gap: Space2}).
 		Children(func() {
 			for i, h := range filtered {
-				renderSwarmBeeRow(c, s, h, i)
+				renderSwarmBeeRow(s, h, i)
 			}
 		})
 }
@@ -2306,29 +2255,26 @@ func swarmTierName(s *chatState, tierID string) string {
 }
 
 // renderSwarmBeeRow 渲染单个可点击的 bee 卡片行。
-func renderSwarmBeeRow(c *ui.Context, s *chatState, h SwarmBee, idx int) {
+func renderSwarmBeeRow(s *chatState, h SwarmBee, idx int) {
 	key := fmt.Sprintf("swarm-bee-%d-%s", h.Index, h.ThreadID)
 	rowLabel := fmt.Sprintf("#%d %s", h.Index, h.Name)
-	row := ui.Row(c.Key(key)).
-		FillWidth().
-		MinWidth(0).
-		Padding(Space3, Space3).
-		Gap(Space2).
-		AlignItems(ui.Start).
-		Radius(RadiusSM).
-		Background(ThemeSurface(c)).
-		BorderWidth(1).
-		BorderColor(ThemeBorder(c))
+	row := ui.Row().Key(key).
+		Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
+			0), Padding: style.Pad(
+
+			Space3, Space3), Gap: Space2, Align: style.Start, Radius: RadiusSM, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder()})
 	row.Children(func() {
-		openBtn := ui.ButtonBase(c.Key(key + "-open")).
+		openBtn := ui.ButtonBase().Key(key + "-open").
 			Label(rowLabel).
-			Grow(1).
-			MinWidth(0)
-		focusRing(c, openBtn)
+			Style(ui.Style{Grow: 1, MinWidth: style.Px(
+				0)})
+		focusRing(openBtn)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 		if openBtn.Hovered() {
-			row.Background(ThemeHover(c))
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			row.Background(ThemeHover())
 		}
-		if openBtn.Clicked() {
+		openBtn.OnClick(func() {
 			if h.PendingMerge || h.ReviewState == "rejected" {
 				s.openSwarmReview(h.ThreadID)
 			} else if h.ThreadID != "" {
@@ -2337,43 +2283,35 @@ func renderSwarmBeeRow(c *ui.Context, s *chatState, h SwarmBee, idx int) {
 				markSwarmFailedBeeSeen(s, leadID, h)
 				s.invalidate()
 			}
-		}
+		})
 		openBtn.Children(func() {
-			ui.Column(c.Key(key + "-body")).
-				FillWidth().
-				Grow(1).
-				MinWidth(0).
-				Gap(Space1).
+			ui.Column().Key(key + "-body").
+				Style(ui.Style{Width: style.Fill, Grow: 1, MinWidth: style.Px(
+
+					0), Gap: Space1}).
 				Children(func() {
-					ui.Row(c.Key(key + "-meta")).
-						FillWidth().
-						MinWidth(0).
-						Wrap().
-						AlignItems(ui.Center).
-						Gap(Space2).
+					ui.Row().Key(key + "-meta").
+						Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
+							0), Wrap: true, Align: style.Center, Gap: Space2}).
 						Children(func() {
 							// #Index Name
 							title := fmt.Sprintf("#%d %s", h.Index, h.Name)
-							ui.Text(c, title).
-								FontSize(uiFont(TypeBody)).
-								FontWeight(600).
-								TextColor(ThemePrimaryText(c)).
-								SingleLine().
-								Ellipsis("…").
-								MinWidth(0).
+							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							ui.Text(title).
+								Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+									0)}).
 								Shrink(1)
 
 							if h.Tier != "" {
-								renderSwarmTierChip(c, "bee-tier-"+h.ThreadID, swarmTierName(s, h.Tier), h.Tier, h.ReadOnly)
+								renderSwarmTierChip("bee-tier-"+h.ThreadID, swarmTierName(s, h.Tier), h.Tier, h.ReadOnly)
 							}
 
 							// status label in status color
 							beeStatus := MapSwarmBeeStatus(h)
-							_, statusColor := swarmStatusTone(c, beeStatus)
-							ui.Text(c, swarmStatusLabel(beeStatus)).
-								FontSize(uiFont(TypeFootnote)).
-								FontWeight(500).
-								TextColor(statusColor)
+							_, statusColor := swarmStatusTone(beeStatus)
+							ui.Text(swarmStatusLabel(beeStatus)).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: statusColor})
 
 							// provider/model small (show short model name: last path segment of Model)
 							provModel := strings.TrimSpace(h.Provider)
@@ -2391,170 +2329,145 @@ func renderSwarmBeeRow(c *ui.Context, s *chatState, h SwarmBee, idx int) {
 									provModel = shortModel
 								}
 							}
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if provModel != "" {
-								ui.Text(c, provModel).
-									FontSize(uiFont(TypeCaption)).
-									TextColor(ThemeSecondaryText(c))
+								ui.Text(provModel).
+									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 							}
 
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if h.DirectModel {
-								ui.Row(c.Key(key+"-direct-model-tag")).
-									BorderWidth(1).
-									BorderColor(ThemeAccent(c).Alpha(0.5)).
-									Radius(RadiusXS).
-									Padding(Space0, Space1).
+								ui.Row().Key(key + "-direct-model-tag").
+									Style(ui.Style{BorderWidth: 1, BorderColor: ThemeAccent().Alpha(0.5), Radius: RadiusXS, Padding: style.Pad(
+
+										Space0, Space1)}).
 									Tooltip(locale.T("swmDirectModelTip")).
 									Children(func() {
-										ui.Text(c, locale.T("swmDirectModelTag")).
-											FontSize(uiFont(TypeCaption)).
-											TextColor(ThemeAccent(c))
+										ui.Text(locale.T("swmDirectModelTag")).
+											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
 									})
 							}
 
 							// tokens & toolCalls
 							usageText := locale.T("swmUsageTools", "tokens", formatTokenCount(int64(h.Tokens)), "tools", h.ToolCalls)
-							ui.Text(c, usageText).
-								FontSize(uiFont(TypeCaption)).
-								TextColor(ThemeSecondaryText(c))
+							ui.Text(usageText).
+								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 
 							// 越权写入 tag when ReadOnlyViolation
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if h.ReadOnlyViolation {
-								ui.Row(c.Key(key+"-read-only-violation-tag")).
-									Padding(Space0, Space1).
-									Radius(RadiusXS).
-									Background(ThemeDanger(c).Alpha(0.15)).
+								ui.Row().Key(key + "-read-only-violation-tag").
+									Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeDanger().Alpha(0.15)}).
 									Tooltip(locale.T("swmReadOnlyViolationTip")).
 									Children(func() {
-										ui.Text(c, locale.T("swmReadOnlyViolationTag")).
-											FontSize(uiFont(TypeCaption)).
-											FontWeight(600).
-											TextColor(ThemeDanger(c))
+										ui.Text(locale.T("swmReadOnlyViolationTag")).
+											Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeDanger()})
 									})
 							} else if h.Credibility != nil && h.Credibility.Cited > 0 {
-								badgeColor := ThemeSuccess(c)
+								badgeColor := ThemeSuccess()
 								badgeIcon := IconCircleCheck()
 								if h.Credibility.Verified != h.Credibility.Cited ||
 									swarmCredibilityWarns(h.Credibility.Summary) {
-									badgeColor = ThemeWarning(c)
+									badgeColor = ThemeWarning()
 									badgeIcon = IconOctagonAlert()
 								}
-								ui.Row(c.Key(key+"-credibility-badge")).
-									Padding(Space0, Space2).
-									Radius(RadiusXS).
-									Gap(Space1).
-									AlignItems(ui.Center).
-									Background(badgeColor.Alpha(0.15)).
+								ui.Row().Key(key + "-credibility-badge").
+									Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Gap: Space1, Align: style.Center, Background: badgeColor.Alpha(0.15)}).
 									Tooltip(locale.T("swmCredibilityTooltip", "summary", swarmCredibilityText(h.Credibility.Summary))).
 									Children(func() {
-										ui.Icon(c, badgeIcon).
-											Size(10, 10).
-											TextColor(badgeColor)
-										ui.Text(c, fmt.Sprintf("%d/%d", h.Credibility.Verified, h.Credibility.Cited)).
-											FontSize(uiFont(TypeCaption)).
-											FontWeight(600).
-											TextColor(badgeColor)
+										ui.Icon(badgeIcon).
+											Style(ui.Style{Width: 10, Height: 10, TextColor: badgeColor})
+										ui.Textf("%d/%d", h.Credibility.Verified, h.Credibility.Cited).
+											Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: badgeColor})
 									})
 							}
 
 							// 审查状态 tag：审查中、审查未通过或待审查
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if h.ReviewState == "running" {
-								ui.Row(c.Key(key+"-review-running-tag")).
-									Padding(Space0, Space1).
-									Radius(RadiusXS).
-									Background(ThemeAccent(c).Alpha(0.15)).
+								ui.Row().Key(key + "-review-running-tag").
+									Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeAccent().Alpha(0.15)}).
 									Children(func() {
-										ui.Text(c, locale.T("swmReviewRunning")).
-											FontSize(uiFont(TypeCaption)).
-											TextColor(ThemeAccent(c))
+										ui.Text(locale.T("swmReviewRunning")).
+											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
 									})
 							} else if h.ReviewState == "rejected" {
-								ui.Row(c.Key(key+"-review-rejected-tag")).
-									Padding(Space0, Space1).
-									Radius(RadiusXS).
-									Background(ThemeDanger(c).Alpha(0.15)).
+								ui.Row().Key(key + "-review-rejected-tag").
+									Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeDanger().Alpha(0.15)}).
 									Children(func() {
-										ui.Text(c, locale.T("swmReviewRejected")).
-											FontSize(uiFont(TypeCaption)).
-											TextColor(ThemeDanger(c))
+										ui.Text(locale.T("swmReviewRejected")).
+											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
 									})
 							} else if h.PendingMerge {
-								ui.Row(c.Key(key+"-pending-merge-tag")).
-									Padding(Space0, Space1).
-									Radius(RadiusXS).
-									Background(ThemeAccent(c).Alpha(0.15)).
+								ui.Row().Key(key + "-pending-merge-tag").
+									Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeAccent().Alpha(0.15)}).
 									Children(func() {
-										ui.Text(c, locale.T("swmStatusWaitingReview")).
-											FontSize(uiFont(TypeCaption)).
-											TextColor(ThemeAccent(c))
+										ui.Text(locale.T("swmStatusWaitingReview")).
+											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
 									})
 							}
 
 							// 已合并 tag when Merged
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if h.Merged {
-								ui.Row(c.Key(key+"-merged-tag")).
-									Padding(Space0, Space1).
-									Radius(RadiusXS).
-									Background(ThemeSuccess(c).Alpha(0.15)).
+								ui.Row().Key(key + "-merged-tag").
+									Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeSuccess().Alpha(0.15)}).
 									Children(func() {
-										ui.Text(c, locale.T("swmReviewMerged")).
-											FontSize(uiFont(TypeCaption)).
-											TextColor(ThemeSuccess(c))
+										ui.Text(locale.T("swmReviewMerged")).
+											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSuccess()})
 									})
 							}
 
 							// 已放弃合并 tag when MergeDiscarded
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if h.MergeDiscarded {
-								ui.Row(c.Key(key+"-discarded-tag")).
-									Padding(Space0, Space1).
-									Radius(RadiusXS).
-									Background(ThemeSecondaryText(c).Alpha(0.15)).
+								ui.Row().Key(key + "-discarded-tag").
+									Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeSecondaryText().Alpha(0.15)}).
 									Children(func() {
-										ui.Text(c, locale.T("swmMergeDiscarded")).
-											FontSize(uiFont(TypeCaption)).
-											TextColor(ThemeSecondaryText(c))
+										ui.Text(locale.T("swmMergeDiscarded")).
+											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 									})
 							}
 						})
 
 					// preview text in secondary color
 					preview := swarmBeePreview(h)
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if preview != "" {
-						ui.Text(c, preview).
-							FontSize(uiFont(TypeFootnote)).
-							TextColor(ThemeSecondaryText(c)).
-							Wrap().
-							MinWidth(0)
+						ui.Text(preview).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MinWidth: style.Px(
+
+								0)})
 					}
 
 					// conflict files line in error color
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if len(h.ConflictFiles) > 0 {
 						conflictText := locale.T("swmConflictFilesLine", "files", strings.Join(h.ConflictFiles, ", "))
-						ui.Text(c, conflictText).
-							FontSize(uiFont(TypeFootnote)).
-							TextColor(ThemeDanger(c)).
-							Wrap().
-							MinWidth(0)
+						ui.Text(conflictText).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: style.Px(
+
+								0)})
 					}
 
 					// MergeError in error color
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if h.MergeError != "" {
-						ui.Text(c, locale.T("swmMergeErrorLine", "err", h.MergeError)).
-							FontSize(uiFont(TypeFootnote)).
-							TextColor(ThemeDanger(c)).
-							Wrap().
-							MinWidth(0)
+						ui.Text(locale.T("swmMergeErrorLine", "err", h.MergeError)).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: style.Px(
+
+								0)})
 					}
 				})
 		})
 
-		ui.Row(c.Key(key + "-actions")).
-			AlignItems(ui.Center).
-			Gap(Space1).
+		ui.Row().Key(key + "-actions").
+			Style(ui.Style{Align: style.Center, Gap: Space1}).
 			Children(func() {
 				// 审查 / 查看改动 / 停止 / 独立窗口 按钮
 				if h.PendingMerge || h.ReviewState == "rejected" {
 					reviewLabel := locale.T("swmReviewAction")
-					Button(c, ButtonOpts{
+					Button(ButtonOpts{
 						Key:     key + "-review-btn",
 						Text:    reviewLabel,
 						Label:   reviewLabel,
@@ -2567,7 +2480,7 @@ func renderSwarmBeeRow(c *ui.Context, s *chatState, h SwarmBee, idx int) {
 					})
 				} else if (h.Merged || len(h.ConflictFiles) > 0) && (h.Status == "completed" || h.Status == "failed") {
 					viewDiffLabel := locale.T("swmViewDiffAction")
-					Button(c, ButtonOpts{
+					Button(ButtonOpts{
 						Key:     key + "-view-diff-btn",
 						Text:    viewDiffLabel,
 						Label:   viewDiffLabel,
@@ -2582,7 +2495,7 @@ func renderSwarmBeeRow(c *ui.Context, s *chatState, h SwarmBee, idx int) {
 
 				if h.Status == "running" {
 					stopLabel := locale.T("swmStopAction")
-					Button(c, ButtonOpts{
+					Button(ButtonOpts{
 						Key:      key + "-stop-btn",
 						Text:     stopLabel,
 						Label:    stopLabel,
@@ -2596,7 +2509,7 @@ func renderSwarmBeeRow(c *ui.Context, s *chatState, h SwarmBee, idx int) {
 						},
 					})
 				} else if h.ThreadID != "" {
-					IconButton(c, IconButtonProps{
+					IconButton(IconButtonProps{
 						Key:     key + "-popout-btn",
 						Icon:    IconSquareArrowOutUpRight(),
 						Label:   locale.T("swmOpenBeeInNewWindowA11y", "name", h.Name),
@@ -3148,7 +3061,7 @@ func swarmReportCaptionParts(e swarmReportEntry, h *SwarmBee) (duration string, 
 
 // swarmAvatarColors 是名册头像按名字哈希取用的固定八色，依次为蓝、绿、紫、琥珀、珊瑚红、青、粉、靛蓝；
 // 取自 identityPalette 的人设色，与浮卡外发光、名字同一套色，同一名字颜色恒定。
-var swarmAvatarColors = []ui.Color{
+var swarmAvatarColors = []style.Color{
 	ThemeIdentity("aria"),
 	ThemeIdentity("cora"),
 	ThemeIdentity("dean"),
@@ -3160,7 +3073,7 @@ var swarmAvatarColors = []ui.Color{
 }
 
 // swarmAvatarColor 根据名字哈希返回一组固定的主题色，保证同一名字的颜色稳定。
-func swarmAvatarColor(name string) ui.Color {
+func swarmAvatarColor(name string) style.Color {
 	if len(swarmAvatarColors) == 0 {
 		return ThemeIdentity("aria")
 	}
@@ -3173,7 +3086,7 @@ func swarmAvatarColor(name string) ui.Color {
 
 // renderSwarmAvatarStack 渲染重叠头像组，每个 entry 一个直径约 22 的圆形，圆内显示名字首字符（按 rune 取）。
 // 最多显示 4 个，超出部分用一个 +N 圆表示；后续头像以负外边距重叠 4px。
-func renderSwarmAvatarStack(c *ui.Context, keyPrefix string, entries []swarmReportEntry) {
+func renderSwarmAvatarStack(keyPrefix string, entries []swarmReportEntry) {
 	const maxAvatars = 4
 	total := len(entries)
 	showCount := total
@@ -3185,9 +3098,9 @@ func renderSwarmAvatarStack(c *ui.Context, keyPrefix string, entries []swarmRepo
 		moreCount = total - maxAvatars
 	}
 
-	ui.Row(c.Key(keyPrefix + "-avatars")).
-		AlignItems(ui.Center).
-		Gap(0).
+	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+	ui.Row().Key(keyPrefix + "-avatars").
+		Style(ui.Style{Align: style.Center}).
 		Children(func() {
 			for i := 0; i < showCount; i++ {
 				entry := entries[i]
@@ -3196,18 +3109,18 @@ func renderSwarmAvatarStack(c *ui.Context, keyPrefix string, entries []swarmRepo
 				if i > 0 {
 					margin = -4
 				}
-				Avatar(c, AvatarProps{
+				Avatar(AvatarProps{
 					Key: avatarKey, Name: entry.Name, Size: 22, FontSize: TypeCaption,
-					Foreground: ThemeOnAccent(c), Background: findSwarmPersona(entry.Name).Color, Border: ThemeSurface(c),
+					Foreground: ThemeOnAccent(), Background: findSwarmPersona(entry.Name).Color, Border: ThemeSurface(),
 					Gradient: true,
-				}).Margin(0, 0, 0, margin)
+				}).Style(ui.Style{Margin: style.Pad(0, 0, 0, margin)})
 			}
 			if hasMore {
 				moreKey := fmt.Sprintf("%s-avatar-more", keyPrefix)
-				Avatar(c, AvatarProps{
+				Avatar(AvatarProps{
 					Key: moreKey, Text: fmt.Sprintf("+%d", moreCount), Size: 22, FontSize: TypeCaption,
-					Foreground: ThemeSecondaryText(c), Background: ThemeSecondaryText(c).Alpha(0.18), Border: ThemeSurface(c),
-				}).Margin(0, 0, 0, -4)
+					Foreground: ThemeSecondaryText(), Background: ThemeSecondaryText().Alpha(0.18), Border: ThemeSurface(),
+				}).Style(ui.Style{Margin: style.Pad(0, 0, 0, -4)})
 			}
 		})
 }
@@ -3223,7 +3136,7 @@ func shouldKeepSwarmReportOpen(opened, dismissed bool) bool {
 // renderSwarmReportCapsule 渲染汇报行中的一枚胶囊及其详情浮窗。
 // key 同时用作控件 key 后缀与 reportOpen/reportDismissed 的 map 键，
 // view 描述胶囊内容，body 使用浮窗自己的 Context 渲染浮窗里的内容。
-func renderSwarmReportCapsule(c *ui.Context, s *chatState, hp *swarmPanelState, key string, view swarmCapsuleView, body func(*ui.Context)) {
+func renderSwarmReportCapsule(s *chatState, hp *swarmPanelState, key string, view swarmCapsuleView, body func(*ui.Context)) {
 	swarmPanelMu.Lock()
 	if hp != nil && hp.reportOpen == nil {
 		hp.reportOpen = make(map[string]bool)
@@ -3240,9 +3153,9 @@ func renderSwarmReportCapsule(c *ui.Context, s *chatState, hp *swarmPanelState, 
 	swarmPanelMu.Unlock()
 
 	// 胶囊外观由 renderSwarmCapsuleButton 统一负责，与运行中的子线程胶囊完全一致。
-	open, wasDismissed := renderSwarmCapsuleButton(c, key, view, opened, dismissed, body)
+	open, wasDismissed := renderSwarmCapsuleButton(key, view, opened, dismissed, body)
 	if open && s != nil {
-		s.ensureSwarm(c)
+		s.ensureSwarm()
 	}
 
 	swarmPanelMu.Lock()
@@ -3256,16 +3169,16 @@ func renderSwarmReportCapsule(c *ui.Context, s *chatState, hp *swarmPanelState, 
 }
 
 // swarmReportStatusColor 返回汇报条目状态点的颜色，与详情卡片里的状态色保持一致。
-func swarmReportStatusColor(c *ui.Context, status string) ui.Color {
+func swarmReportStatusColor(status string) style.Color {
 	switch status {
 	case "已完成":
-		return ThemeSuccess(c)
+		return ThemeSuccess()
 	case "失败":
-		return ThemeDanger(c)
+		return ThemeDanger()
 	case "已停止":
-		return ThemeWarning(c)
+		return ThemeWarning()
 	default:
-		return ThemeSecondaryText(c)
+		return ThemeSecondaryText()
 	}
 }
 
@@ -3290,27 +3203,28 @@ func swarmReportPillText(e swarmReportEntry) string {
 }
 
 // renderSwarmReportAvatar 渲染汇报里的单人头像：直径 size 的圆形，圆内是名字首字符。
-func renderSwarmReportAvatar(c *ui.Context, key, name string, size, fontSize float32) {
-	Avatar(c, AvatarProps{
+func renderSwarmReportAvatar(key, name string, size, fontSize float32) {
+	Avatar(AvatarProps{
 		Key: key, Name: name, Size: size, FontSize: fontSize,
-		Foreground: ThemeOnAccent(c), Background: findSwarmPersona(name).Color,
+		Foreground: ThemeOnAccent(), Background: findSwarmPersona(name).Color,
 		Gradient: true,
 	})
 }
 
 // renderSwarmReportCopyButton 渲染表头右侧的汇总复制按钮：只显示图标，复制后短暂换成对勾。
-func renderSwarmReportCopyButton(c *ui.Context, s *chatState, key, text string) {
+func renderSwarmReportCopyButton(s *chatState, key, text string) {
 	copyKey := key + "-copy"
 	copied := copyFeedbackActive(copyKey, time.Now())
 	copyReport := locale.T("swmCopyReport")
-	CopyButton(c, CopyButtonProps{
+	CopyButton(CopyButtonProps{
 		Key: copyKey, Label: copyReport, Tooltip: copyReport, Mode: CopyIcon, Copied: copied,
 		Value: func() string { return text }, OnCopy: func() { markCopyFeedback(s, copyKey) },
 	})
 }
 
 // renderSwarmReportCopyTextButton 渲染报告浮层底栏的文字复制按钮：显示「复制汇报」，复制后短暂变为对勾反馈。
-func renderSwarmReportCopyTextButton(c *ui.Context, s *chatState, key, text string) {
+func renderSwarmReportCopyTextButton(s *chatState, key, text string) {
+	c := ui.Current()
 	copyKey := key + "-copy"
 	copied := copyFeedbackActive(copyKey, time.Now())
 	icon := IconCopy()
@@ -3320,7 +3234,7 @@ func renderSwarmReportCopyTextButton(c *ui.Context, s *chatState, key, text stri
 		icon = IconCheck()
 		btnText = locale.T("commonCopied")
 	}
-	Button(c, ButtonOpts{
+	Button(ButtonOpts{
 		Key:     copyKey,
 		Icon:    icon,
 		Text:    btnText,
@@ -3337,7 +3251,7 @@ func renderSwarmReportCopyTextButton(c *ui.Context, s *chatState, key, text stri
 
 // renderSwarmReportRow 渲染时间线中的 Swarm 汇报行：相邻的汇报消息合并成一行，
 // 每个 bee 一枚胶囊，胶囊横向流式排列、放不下时自动换行；点开各自弹出详情卡片。
-func renderSwarmReportRow(c *ui.Context, s *chatState, msgs ...Message) ui.Element {
+func renderSwarmReportRow(s *chatState, msgs ...Message) ui.Element {
 	if len(msgs) == 0 {
 		return ui.Element{}
 	}
@@ -3355,9 +3269,9 @@ func renderSwarmReportRow(c *ui.Context, s *chatState, msgs ...Message) ui.Eleme
 			return ui.Element{}
 		}
 	}
-	return renderSwarmCapsuleFlow(c, "msg-swarm-report-"+msgs[0].ID, func() {
+	return renderSwarmCapsuleFlow("msg-swarm-report-"+msgs[0].ID, func() {
 		for _, m := range msgs {
-			renderSwarmReportMessageCapsules(c, s, hp, m)
+			renderSwarmReportMessageCapsules(s, hp, m)
 		}
 	})
 }
@@ -3413,25 +3327,26 @@ func swarmReportMessageMerged(hp *swarmPanelState, m Message) bool {
 
 // renderSwarmReportMessageCapsules 渲染一条汇报消息里的所有胶囊：每个 bee 一枚胶囊，
 // 解析不出条目时整条消息渲染成一枚兜底胶囊。
-func renderSwarmReportMessageCapsules(c *ui.Context, s *chatState, hp *swarmPanelState, m Message) {
+func renderSwarmReportMessageCapsules(s *chatState, hp *swarmPanelState, m Message) {
 	// 汇报正文不再每帧解析：按消息 ID + 长度缓存。
 	title, entries := parseSwarmReportCached(m.ID, m.Text)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(entries) == 0 {
 		label := title
 		if label == "" {
 			label = locale.T("swmBeeReportTitle")
 		}
-		renderSwarmReportCapsule(c, s, hp, m.ID, swarmCapsuleView{
+		renderSwarmReportCapsule(s, hp, m.ID, swarmCapsuleView{
 			Label:       locale.T("swmBeeReportDetailA11y"),
 			Name:        label,
 			Text:        label,
-			StatusColor: ThemeSecondaryText(c),
-		}, func(fc *ui.Context) {
-			ui.Column(fc.Key("swarm-report-fallback-"+m.ID)).
-				FillWidth().
-				Padding(Space4, Space5).
+			StatusColor: ThemeSecondaryText(),
+		}, func() {
+			ui.Column().Key("swarm-report-fallback-" + m.ID).
+				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+					Space4, Space5)}).
 				Children(func() {
-					ui.Text(fc, swarmStripNoticePrefix(m.Text)).Selectable().TextColor(ThemePrimaryText(fc))
+					ui.Text(swarmStripNoticePrefix(m.Text)).Selectable().Style(ui.Style{TextColor: ThemePrimaryText()})
 				})
 		})
 		return
@@ -3451,28 +3366,28 @@ func renderSwarmReportMessageCapsules(c *ui.Context, s *chatState, hp *swarmPane
 				tier = bee.Tier
 			}
 		}
-		chipColor, chipName, chipReadOnly := resolveSwarmReportTier(c, s, tier)
-		renderSwarmReportCapsule(c, s, hp, key, swarmCapsuleView{
+		chipColor, chipName, chipReadOnly := resolveSwarmReportTier(s, tier)
+		renderSwarmReportCapsule(s, hp, key, swarmCapsuleView{
 			Label:        locale.T("swmBeeReportDetailA11y"),
 			Name:         entry.Name,
 			Text:         swarmReportPillText(entry),
-			StatusColor:  swarmReportStatusColor(c, entry.Status),
-			Tint:         swarmCapsuleTint(c, entry.Status),
+			StatusColor:  swarmReportStatusColor(entry.Status),
+			Tint:         swarmCapsuleTint(entry.Status),
 			TierName:     chipName,
 			TierColor:    chipColor,
 			TierReadOnly: chipReadOnly,
-		}, func(fc *ui.Context) {
-			renderSwarmReportEntryCard(fc, s, hp, m.ID, entryIdx, entry)
+		}, func() {
+			renderSwarmReportEntryCard(s, hp, m.ID, entryIdx, entry)
 		})
 	}
 }
 
 // resolveSwarmReportTier 解析汇报中记录的档位文本，返回对应的视觉颜色、展示名与只读标记。
 // 若匹配配置中（或默认内置）档位的 Name 或 ID，返回档位视觉强调色；否则返回次要文本色。
-func resolveSwarmReportTier(c *ui.Context, s *chatState, tierStr string) (chipColor ui.Color, displayName string, isReadOnly bool) {
+func resolveSwarmReportTier(s *chatState, tierStr string) (chipColor style.Color, displayName string, isReadOnly bool) {
 	trimmed := strings.TrimSpace(tierStr)
 	if trimmed == "" {
-		return ThemeSecondaryText(c), "", false
+		return ThemeSecondaryText(), "", false
 	}
 	var tiers []config.SwarmTier
 	if st := getChatSettings(s); st != nil && len(st.cfg.Orchestration.Tiers) > 0 {
@@ -3486,10 +3401,10 @@ func resolveSwarmReportTier(c *ui.Context, s *chatState, tierStr string) (chipCo
 			if disp == "" {
 				disp = t.ID
 			}
-			return swarmTierColor(c, t.ID), disp, t.ReadOnly
+			return swarmTierColor(t.ID), disp, t.ReadOnly
 		}
 	}
-	return ThemeSecondaryText(c), trimmed, false
+	return ThemeSecondaryText(), trimmed, false
 }
 
 // matchSwarmReportBee 为一条汇报条目找出归属的 bee，用作档位/模型/文件/ThreadID 的回退来源。
@@ -3600,11 +3515,11 @@ type swarmReportPopoverHeaderProps struct {
 	KeyPrefix    string
 	Name         string
 	Avatar       func()
-	TierColor    ui.Color
+	TierColor    style.Color
 	TierName     string
 	TierReadOnly bool
 	Status       string
-	StatusColor  ui.Color
+	StatusColor  style.Color
 	Duration     string
 	ToolCalls    int
 	FileCount    int
@@ -3617,68 +3532,57 @@ type swarmReportPopoverHeaderProps struct {
 
 // renderSwarmReportPopoverHeader 渲染统一的报告浮层顶栏：全宽信息、不放操作按钮，
 // 统计项自动换行不截断，模型名超长时允许单独截断。
-func renderSwarmReportPopoverHeader(c *ui.Context, p swarmReportPopoverHeaderProps) {
-	ui.Column(c.Key(p.KeyPrefix+"-header")).
-		FillWidth().
-		Padding(Space4, Space5, Space3, Space5).
-		Gap(Space2).
+func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
+	ui.Column().Key(p.KeyPrefix + "-header").
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			Space4, Space5, Space3, Space5), Gap: Space2}).
 		Children(func() {
-			ui.Row(c.Key(p.KeyPrefix + "-title")).
-				FillWidth().
-				AlignItems(ui.Center).
-				Gap(Space3).
-				MinWidth(0).
+			ui.Row().Key(p.KeyPrefix + "-title").
+				Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3, MinWidth: style.Px(
+
+					0)}).
 				Children(func() {
 					if p.Avatar != nil {
 						p.Avatar()
 					}
-					ui.Row(c.Key(p.KeyPrefix + "-identity")).
-						Grow(1).
-						MinWidth(0).
-						AlignItems(ui.Center).
-						Gap(Space2).
+					ui.Row().Key(p.KeyPrefix + "-identity").
+						Style(ui.Style{Grow: 1, MinWidth: style.Px(
+							0), Align: style.Center, Gap: Space2}).
 						Children(func() {
-							ui.Text(c, p.Name).
-								FontSize(uiFont(TypeProse)).
-								FontWeight(600).
-								TextColor(ThemePrimaryText(c)).
-								SingleLine().
-								Ellipsis("…").
-								Shrink(1).
-								MinWidth(0)
+							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							ui.Text(p.Name).
+								Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+									0)}).Shrink(1)
+
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if p.TierName != "" {
-								ui.Box(c.Key(p.KeyPrefix + "-tier-wrap")).Shrink(0).Children(func() {
-									renderSwarmTierChipColored(c, p.KeyPrefix+"-tier-chip", p.TierName, p.TierColor, p.TierReadOnly)
+								ui.Box().Key(p.KeyPrefix + "-tier-wrap").Style(ui.Style{NoShrink: true}).Children(func() {
+									renderSwarmTierChipColored(p.KeyPrefix+"-tier-chip", p.TierName, p.TierColor, p.TierReadOnly)
 								})
 							}
 						})
 				})
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if p.Status != "" || p.Duration != "" || p.ToolCalls > 0 || p.FileCount > 0 || p.LinesAdded+p.LinesDeleted > 0 {
-				ui.Row(c.Key(p.KeyPrefix+"-caption")).
-					FillWidth().
-					Padding(0, 0, 0, swarmReportPopoverHeaderIndent).
-					Wrap().
-					AlignItems(ui.Center).
-					Gap(0).
-					GapY(Space1).
+				// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+				ui.Row().Key(p.KeyPrefix + "-caption").
+					Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+						0, 0, 0, swarmReportPopoverHeaderIndent), Wrap: true, Align: style.Center, GapY: Space1}).
 					Children(func() {
-						captionText := func(text string, color ui.Color) {
-							ui.Text(c, text).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(color).
-								SingleLine().
-								Shrink(0)
+						captionText := func(text string, color style.Color) {
+							ui.Text(text).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color, MaxLines: 1, NoShrink: true})
 						}
 						hasPrev := false
 						renderSeg := func(segKey string, fn func()) {
-							ui.Row(c.Key(p.KeyPrefix + "-cap-" + segKey)).
-								AlignItems(ui.Center).
-								Gap(0).
-								Shrink(0).
+							// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+							ui.Row().Key(p.KeyPrefix + "-cap-" + segKey).
+								Style(ui.Style{Align: style.Center, NoShrink: true}).
 								Children(func() {
 									if hasPrev {
-										captionText(" · ", ThemeSecondaryText(c))
+										captionText(" · ", ThemeSecondaryText())
 									}
 									fn()
 								})
@@ -3686,115 +3590,94 @@ func renderSwarmReportPopoverHeader(c *ui.Context, p swarmReportPopoverHeaderPro
 						}
 						if p.Status != "" {
 							renderSeg("status", func() {
-								ui.Text(c, p.Status).
-									FontSize(uiFont(TypeFootnote)).
-									FontWeight(500).
-									TextColor(p.StatusColor).
-									SingleLine().
-									Shrink(0)
+								ui.Text(p.Status).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: p.StatusColor, MaxLines: 1, NoShrink: true})
 							})
 						}
 						if p.Duration != "" {
 							renderSeg("dur", func() {
-								captionText(p.Duration, ThemeSecondaryText(c))
+								captionText(p.Duration, ThemeSecondaryText())
 							})
 						}
 						if p.ToolCalls > 0 {
 							renderSeg("tools", func() {
-								captionText(locale.T("swmReportToolCalls", "count", p.ToolCalls), ThemeSecondaryText(c))
+								captionText(locale.T("swmReportToolCalls", "count", p.ToolCalls), ThemeSecondaryText())
 							})
 						}
 						if p.FileCount > 0 {
 							renderSeg("files", func() {
-								captionText(locale.T("swmReportFiles", "count", p.FileCount), ThemeSecondaryText(c))
+								captionText(locale.T("swmReportFiles", "count", p.FileCount), ThemeSecondaryText())
 							})
 						}
 						if p.LinesAdded+p.LinesDeleted > 0 {
 							renderSeg("diff", func() {
-								captionText(fmt.Sprintf("+%d", p.LinesAdded), ThemeSuccess(c))
-								captionText(" ", ThemeSecondaryText(c))
-								captionText(fmt.Sprintf("−%d", p.LinesDeleted), ThemeDanger(c))
+								captionText(fmt.Sprintf("+%d", p.LinesAdded), ThemeSuccess())
+								captionText(" ", ThemeSecondaryText())
+								captionText(fmt.Sprintf("−%d", p.LinesDeleted), ThemeDanger())
 							})
 						}
 					})
 			}
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if p.Model != "" || p.DirectModel || p.Violation != "" {
-				ui.Row(c.Key(p.KeyPrefix+"-meta")).
-					FillWidth().
-					Padding(0, 0, 0, swarmReportPopoverHeaderIndent).
-					AlignItems(ui.Center).
-					Gap(Space2).
-					MinWidth(0).
+				ui.Row().Key(p.KeyPrefix + "-meta").
+					Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+						0, 0, 0, swarmReportPopoverHeaderIndent), Align: style.Center, Gap: Space2, MinWidth: style.Px(
+
+						0)}).
 					Children(func() {
 						if p.Model != "" {
-							ui.Text(c, p.Model).
-								FontSize(uiFont(TypeCaption)).
-								TextColor(ThemeTertiaryText(c)).
-								SingleLine().
-								Ellipsis("…").
-								Shrink(1).
-								MinWidth(0)
+							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							ui.Text(p.Model).
+								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+									0)}).Shrink(1)
+
 						}
 						if p.DirectModel {
-							ui.Row(c.Key(p.KeyPrefix+"-direct-model-tag")).
-								BorderWidth(1).
-								BorderColor(ThemeAccent(c).Alpha(0.5)).
-								Radius(RadiusXS).
-								Padding(Space0, Space1).
-								Shrink(0).
+							ui.Row().Key(p.KeyPrefix + "-direct-model-tag").
+								Style(ui.Style{BorderWidth: 1, BorderColor: ThemeAccent().Alpha(0.5), Radius: RadiusXS, Padding: style.Pad(
+
+									Space0, Space1), NoShrink: true}).
 								Tooltip(locale.T("swmDirectModelTip")).
 								Children(func() {
-									ui.Text(c, locale.T("swmDirectModelTag")).
-										FontSize(uiFont(TypeCaption)).
-										TextColor(ThemeAccent(c)).
-										SingleLine().
-										Shrink(0)
+									ui.Text(locale.T("swmDirectModelTag")).
+										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent(), MaxLines: 1, NoShrink: true})
 								})
 						}
 						if p.Violation != "" {
-							ui.Row(c.Key(p.KeyPrefix+"-violation-tag")).
-								Padding(Space0, Space1).
-								Radius(RadiusXS).
-								Background(ThemeDanger(c).Alpha(0.15)).
-								Shrink(0).
+							ui.Row().Key(p.KeyPrefix + "-violation-tag").
+								Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeDanger().Alpha(0.15), NoShrink: true}).
 								Tooltip(p.Violation).
 								Children(func() {
-									ui.Text(c, locale.T("swmReadOnlyViolationTag")).
-										FontSize(uiFont(TypeCaption)).
-										FontWeight(600).
-										TextColor(ThemeDanger(c)).
-										SingleLine().
-										Shrink(0)
+									ui.Text(locale.T("swmReadOnlyViolationTag")).
+										Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeDanger(), MaxLines: 1, NoShrink: true})
 								})
 						}
 					})
 			}
 		})
 
-	ui.Row(c.Key(p.KeyPrefix + "-divider")).
-		FillWidth().
-		Height(Hairline).
-		Background(ThemeBorder(c))
+	ui.Row().Key(p.KeyPrefix + "-divider").
+		Style(ui.Style{Width: style.Fill, Height: style.Px(
+			Hairline), Background: ThemeBorder()})
 }
 
 // renderSwarmReportTaskQuote 用浅色左边框引用条渲染任务描述（不带「任务目标: 」前缀）。
-func renderSwarmReportTaskQuote(c *ui.Context, key, task string) {
+func renderSwarmReportTaskQuote(key, task string) {
 	task = strings.TrimSpace(task)
 	if task == "" {
 		return
 	}
-	ui.Column(c.Key(key)).
-		FillWidth().
-		Padding(Space2, Space3).
-		Radius(RadiusMD).
-		Background(ThemeHover(c).Alpha(0.35)).
-		BorderWidth(0, 0, 0, 2).
-		BorderColor(ThemeBorder(c)).
+	ui.Column().Key(key).
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			Space2, Space3), Radius: RadiusMD, Background: ThemeHover().Alpha(0.35), Borders: style.Pad(
+
+			0, 0, 0, 2), BorderColor: ThemeBorder()}).
 		Children(func() {
-			ui.Text(c, task).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(ThemeSecondaryText(c))
+			ui.Text(task).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 		})
 }
 
@@ -3809,43 +3692,47 @@ func swarmReportPopoverScrollMaxHeight(winH float32) float32 {
 
 // renderSwarmReportPopoverLayout 渲染三层统一浮层结构：
 // (a) 顶栏与正文共用的滚动区；(b) Hairline 分隔线；(c) 固定在底部的操作栏。
-func renderSwarmReportPopoverLayout(c *ui.Context, keyPrefix, scrollKey string, renderTopAndBody, renderActions func()) {
+func renderSwarmReportPopoverLayout(keyPrefix, scrollKey string, renderTopAndBody, renderActions func()) {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 	native := flyoutHostWindow(c.Services()) != nil
-	ui.Column(c.Key(keyPrefix)).
-		FillWidth().
-		MaxHeightPercent(100).
+	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	ui.Column().Key(keyPrefix).
+		Style(ui.Style{Width: style.Fill, MaxHeight: style.Percent(
+			100)}).
 		Shrink(1).
 		Children(func() {
-			scroll := ui.Scroll(c.Key(scrollKey)).
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			scroll := ui.ScrollView().Key(scrollKey).
 				Label(scrollKey).
-				FillWidth().
-				Shrink(1).
-				MinHeight(0)
+				Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
+
+					0)}).Shrink(1)
+
 			if !native {
 				_, winH := c.Size()
+				// TODO(mygo 1.0): .MaxHeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				scroll = scroll.MaxHeight(swarmReportPopoverScrollMaxHeight(winH))
 			}
 			scroll.Children(renderTopAndBody)
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if renderActions != nil {
-				ui.Box(c.Key(keyPrefix + "-footer-divider")).
-					FillWidth().
-					Height(Hairline).
-					Shrink(0).
-					Background(ThemeBorder(c))
-				ui.Row(c.Key(keyPrefix+"-actions")).
-					FillWidth().
-					Shrink(0).
-					Padding(Space2, Space4).
-					Gap(Space2).
-					AlignItems(ui.Center).
+				ui.Box().Key(keyPrefix + "-footer-divider").
+					Style(ui.Style{Width: style.Fill, Height: style.Px(
+						Hairline), NoShrink: true, Background: ThemeBorder()})
+				ui.Row().Key(keyPrefix + "-actions").
+					Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(
+
+						Space2, Space4), Gap: Space2, Align: style.Center}).
 					Children(renderActions)
 			}
 		})
 }
 
 // renderSwarmReportEntryCard 渲染单个 bee 的汇报详情。
-func renderSwarmReportEntryCard(c *ui.Context, s *chatState, hp *swarmPanelState, msgID string, idx int, e swarmReportEntry) {
+func renderSwarmReportEntryCard(s *chatState, hp *swarmPanelState, msgID string, idx int, e swarmReportEntry) {
+	c := ui.Current()
 	cardKey := fmt.Sprintf("swarm-report-card-%s-%d", msgID, idx)
 
 	matchedBee := matchSwarmReportBee(s, hp, e)
@@ -3890,31 +3777,33 @@ func renderSwarmReportEntryCard(c *ui.Context, s *chatState, hp *swarmPanelState
 		violation = locale.T("swmReadOnlyViolationTip")
 	}
 
-	statusColor := ThemeSecondaryText(c)
+	statusColor := ThemeSecondaryText()
 	switch e.Status {
 	case "失败":
-		statusColor = ThemeDanger(c)
+		statusColor = ThemeDanger()
 	case "已停止":
-		statusColor = ThemeWarning(c)
+		statusColor = ThemeWarning()
 	case "已完成":
-		statusColor = ThemeSuccess(c)
+		statusColor = ThemeSuccess()
 	}
 	duration, toolCount, fileCount, linesAdded, linesDeleted := swarmReportCaptionParts(e, matchedBee)
 
-	var chipColor ui.Color
+	var chipColor style.Color
 	var chipName string
 	var isReadOnly bool
 	if tier != "" {
-		chipColor, chipName, isReadOnly = resolveSwarmReportTier(c, s, tier)
+		chipColor, chipName, isReadOnly = resolveSwarmReportTier(s, tier)
 	}
 
 	summary := swarmReportDisplaySummary(s, e)
 	hasSummary := strings.TrimSpace(summary) != ""
 
 	var renderActions func()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if beeThreadID != "" || hasSummary {
 		reportKey := fmt.Sprintf("%s#%d", msgID, idx)
 		popoverKey := "swarm-capsule-popover-" + reportKey
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		host := c.Services()
 		closeReportPopover := func() {
 			if hp != nil {
@@ -3925,6 +3814,7 @@ func renderSwarmReportEntryCard(c *ui.Context, s *chatState, hp *swarmPanelState
 				swarmPanelMu.Unlock()
 			}
 			closeAppFlyoutPopover(host, popoverKey)
+			// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 			if host != (ui.Services{}) {
 				host.Invalidate()
 			}
@@ -3932,7 +3822,7 @@ func renderSwarmReportEntryCard(c *ui.Context, s *chatState, hp *swarmPanelState
 		renderActions = func() {
 			if beeThreadID != "" {
 				openFloatLabel := locale.T("swmOpenFloat")
-				Button(c, ButtonOpts{
+				Button(ButtonOpts{
 					Key:     cardKey + "-open-float-btn",
 					Icon:    IconPanelLeft(),
 					Text:    openFloatLabel,
@@ -3950,7 +3840,7 @@ func renderSwarmReportEntryCard(c *ui.Context, s *chatState, hp *swarmPanelState
 					},
 				})
 				viewChatLabel := locale.T("swmViewChat")
-				Button(c, ButtonOpts{
+				Button(ButtonOpts{
 					Key:     cardKey + "-open-thread-btn",
 					Icon:    IconExternalLink(),
 					Text:    viewChatLabel,
@@ -3967,18 +3857,18 @@ func renderSwarmReportEntryCard(c *ui.Context, s *chatState, hp *swarmPanelState
 				})
 			}
 			if hasSummary {
-				ui.Box(c.Key(cardKey + "-actions-spacer")).Grow(1)
-				renderSwarmReportCopyTextButton(c, s, cardKey, summary)
+				ui.Box().Key(cardKey + "-actions-spacer").Style(ui.Style{Grow: 1})
+				renderSwarmReportCopyTextButton(s, cardKey, summary)
 			}
 		}
 	}
 
-	renderSwarmReportPopoverLayout(c, cardKey, cardKey+"-body-scroll", func() {
-		renderSwarmReportPopoverHeader(c, swarmReportPopoverHeaderProps{
+	renderSwarmReportPopoverLayout(cardKey, cardKey+"-body-scroll", func() {
+		renderSwarmReportPopoverHeader(swarmReportPopoverHeaderProps{
 			KeyPrefix: cardKey,
 			Name:      e.Name,
 			Avatar: func() {
-				renderSwarmReportAvatar(c, cardKey+"-avatar", e.Name, swarmReportPopoverAvatarSize, 13)
+				renderSwarmReportAvatar(cardKey+"-avatar", e.Name, swarmReportPopoverAvatarSize, 13)
 			},
 			TierColor:    chipColor,
 			TierName:     chipName,
@@ -3995,92 +3885,84 @@ func renderSwarmReportEntryCard(c *ui.Context, s *chatState, hp *swarmPanelState
 			Violation:    violation,
 		})
 
-		ui.Column(c.Key(cardKey+"-body")).
-			FillWidth().
-			Padding(Space4, Space5, Space5, Space5).
-			Gap(Space3).
+		ui.Column().Key(cardKey + "-body").
+			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+				Space4, Space5, Space5, Space5), Gap: Space3}).
 			Children(func() {
-				renderSwarmReportTaskQuote(c, cardKey+"-task", e.Task)
+				renderSwarmReportTaskQuote(cardKey+"-task", e.Task)
 
 				// 可信度（没有“不可核实 / 未读却引用”时用成功色，否则警告色）
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if e.Credibility != "" {
-					credColor := ThemeSuccess(c)
+					credColor := ThemeSuccess()
 					if swarmCredibilityWarns(e.Credibility) {
-						credColor = ThemeWarning(c)
+						credColor = ThemeWarning()
 					}
 					credText := swarmCredibilityText(e.Credibility)
 					if !hasAnyPrefix(credText, "可信度", "Credibility") {
 						credText = locale.T("swmCredibilityLine", "summary", credText)
 					}
-					ui.Text(c, credText).
-						FontSize(uiFont(TypeCaption)).
-						TextColor(credColor)
+					ui.Text(credText).
+						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: credColor})
 				}
 
 				// 合并结果
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if e.MergeResult != "" {
-					ui.Text(c, locale.T("swmMergeResultLine", "result", swarmMergeResultText(e.MergeResult))).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(locale.T("swmMergeResultLine", "result", swarmMergeResultText(e.MergeResult))).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 				}
 
 				// 改动文件与冲突文件
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if matchedBee != nil {
 					if len(matchedBee.ChangedFiles) > 0 {
-						ui.Column(c.Key(cardKey + "-changed-files")).
-							Gap(Space1).
+						ui.Column().Key(cardKey + "-changed-files").
+							Style(ui.Style{Gap: Space1}).
 							Children(func() {
-								ui.Text(c, locale.T("swmChangedFilesHeader", "count", len(matchedBee.ChangedFiles))).
-									FontSize(uiFont(TypeCaption)).
-									FontWeight(600).
-									TextColor(ThemeSecondaryText(c))
+								ui.Text(locale.T("swmChangedFilesHeader", "count", len(matchedBee.ChangedFiles))).
+									Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText()})
 								for _, f := range matchedBee.ChangedFiles {
-									ui.Text(c, f).
-										FontSize(uiFont(TypeCaption)).
-										TextColor(ThemeSecondaryText(c))
+									ui.Text(f).
+										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 								}
 							})
 					}
 
 					if len(matchedBee.ConflictFiles) > 0 {
-						ui.Column(c.Key(cardKey + "-conflict-files")).
-							Gap(Space1).
+						ui.Column().Key(cardKey + "-conflict-files").
+							Style(ui.Style{Gap: Space1}).
 							Children(func() {
-								ui.Text(c, locale.T("swmConflictFilesHeader", "count", len(matchedBee.ConflictFiles))).
-									FontSize(uiFont(TypeCaption)).
-									FontWeight(600).
-									TextColor(ThemeDanger(c))
+								ui.Text(locale.T("swmConflictFilesHeader", "count", len(matchedBee.ConflictFiles))).
+									Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeDanger()})
 								for _, f := range matchedBee.ConflictFiles {
-									ui.Text(c, f).
-										FontSize(uiFont(TypeCaption)).
-										TextColor(ThemeDanger(c))
+									ui.Text(f).
+										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
 								}
 							})
 					}
 				}
 
 				// 汇报总结全文沿用聊天区的 Markdown 样式；消息里被截断的总结从存档读全文。
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if hasSummary {
-					ui.Column(c.Key(cardKey + "-summary")).
-						FillWidth().
-						Gap(Space2).
+					ui.Column().Key(cardKey + "-summary").
+						Style(ui.Style{Width: style.Fill, Gap: Space2}).
 						Selectable().
 						Children(func() {
-							renderSwarmReportSplitMarkdown(c, cardKey, summary, func(text string) {
+							renderSwarmReportSplitMarkdown(cardKey, summary, func(text string) {
 								if s != nil {
-									markdown.View(c, text, &s.mdStaticOpts)
+									markdown.View(text, &s.mdStaticOpts)
 								} else {
-									ui.Text(c, text).
+									ui.Text(text).
 										Selectable().
-										FontSize(uiFont(TypeFootnote)).
-										TextColor(ThemePrimaryText(c))
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
 								}
 							})
 						})
 				} else {
-					ui.Text(c, locale.T("swmNoReportYet")).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(locale.T("swmNoReportYet")).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 				}
 			})
 	}, renderActions)

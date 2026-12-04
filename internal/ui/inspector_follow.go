@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -343,7 +344,7 @@ func inspectorFollowReveal(s *chatState, tid, id string, target inspectorFollowT
 	return true
 }
 
-func inspectorFollowCodePreview(c *ui.Context, s *chatState, tab fileManagerTabSnapshot, keyPrefix string) ui.Element {
+func inspectorFollowCodePreview(s *chatState, tab fileManagerTabSnapshot, keyPrefix string) ui.Element {
 	manager := getFileManagerState(s)
 	s.mu.Lock()
 	slot := inspectorExistingSessionLocked(s, s.selectedThreadID)
@@ -354,11 +355,12 @@ func inspectorFollowCodePreview(c *ui.Context, s *chatState, tab fileManagerTabS
 	if reveal {
 		tab.reveal = false
 	}
-	e := renderFileManagerCodePreview(c, s, tab, keyPrefix)
+	e := renderFileManagerCodePreview(s, tab, keyPrefix)
 	type scrollMotion struct {
 		active       bool
 		from, to, at float64
 	}
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	motion := ui.Local(e, "inspector-follow-scroll", func() scrollMotion { return scrollMotion{} })
 	if !following {
 		motion.active = false
@@ -381,8 +383,9 @@ func inspectorFollowCodePreview(c *ui.Context, s *chatState, tab fileManagerTabS
 		span := 2 * state.ViewportHeight()
 		motion.from = min(max(state.ScrollY(), motion.to-span), motion.to+span)
 		motion.active = true
+		// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
 		e.Jump("follow-scroll", 0)
-		if !reduceMotion(c) {
+		if !reduceMotion() {
 			e.Jump("line-highlight", 0)
 		}
 		fileManagerMu.Lock()
@@ -393,9 +396,10 @@ func inspectorFollowCodePreview(c *ui.Context, s *chatState, tab fileManagerTabS
 	}
 	if motion.active {
 		progress := float32(1)
-		if reduceMotion(c) {
+		if reduceMotion() {
 			e.Jump("follow-scroll", 1)
 		} else {
+			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
 			progress = e.AnimateTo("follow-scroll", 1, ui.Animation{Duration: DurBase, Ease: EaseSnap})
 		}
 		state.SetScrollY(motion.from + (motion.to-motion.from)*float64(progress))
@@ -411,16 +415,19 @@ func inspectorFollowCodePreview(c *ui.Context, s *chatState, tab fileManagerTabS
 }
 
 // 父级输入观察覆盖键盘和拖动；Draw 比较编辑器滚动，避免子编辑器吞掉滚轮后漏掉接管。
-func inspectorFollowSurface(c *ui.Context, s *chatState, tid, key string) ui.Element {
+func inspectorFollowSurface(s *chatState, tid, key string) ui.Element {
 	st := inspectorSession(s)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if st == nil {
-		return ui.Column(c.Key(key)).Fill()
+		return ui.Column().Key(key).Style(ui.Style{Width: style.Fill, Height: style.Fill})
 	}
-	return ui.Column(c.Key(key)).Fill().ObserveInput(func(ev ui.InputEvent) {
+	// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
+	return ui.Column().Key(key).Style(ui.Style{Width: style.Fill, Height: style.Fill}).ObserveInput(func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
 			inspectorFollowPause(s, tid)
 		}
 	}).HandleInput(func(ev ui.InputEvent) bool {
+		// TODO(mygo 1.0): ui.InputEvent is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll and OnTouch
 		if ev.Kind == ui.InputScroll {
 			inspectorFollowPause(s, tid)
 		}

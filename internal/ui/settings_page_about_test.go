@@ -57,7 +57,7 @@ func TestAboutDataDirPinnedHidesChange(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = datadir.Export("", false) })
 	st := NewSettingsState(dir, nil, nil)
-	tt := ui.NewTester(func(c *ui.Context) { renderAboutDataDirValue(c, st) }, 800, 120)
+	tt := ui.NewTester(func() { renderAboutDataDirValue(st) }, 800, 120)
 	tt.Frame()
 	if _, ok := tt.Find("更改…"); ok {
 		t.Fatal("固定目录不应显示更改按钮")
@@ -108,7 +108,7 @@ func TestAboutDataDirMigrationError(t *testing.T) {
 		t.Fatal("应记录迁移错误")
 	}
 	st := NewSettingsState(old, nil, nil)
-	tt := ui.NewTester(func(c *ui.Context) { renderAboutDataDirValue(c, st) }, 800, 200)
+	tt := ui.NewTester(func() { renderAboutDataDirValue(st) }, 800, 200)
 	tt.Frame()
 	if !tt.HasText(old) || !tt.HasText("迁移失败："+err.Error()) {
 		t.Fatalf("应在数据目录下显示迁移错误: %v", tt.Texts())
@@ -179,7 +179,7 @@ func TestAboutInstallUpdate(t *testing.T) {
 		latest: AppUpdateStatus{Latest: "2.0.0", URL: "https://example.com", Available: true, Installable: true},
 	}}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fc))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageAbout(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
 	waitFor(t, tt, func() bool { return tt.HasText("更新并重启") })
 	if _, ok := tt.Find("更新并重启"); !ok || tt.HasText("前往下载页") {
 		t.Fatal("可安装更新应显示更新按钮而不是下载页")
@@ -315,7 +315,7 @@ func TestSettingsPageAbout_VersionRowLoadsOnce(t *testing.T) {
 
 	fc := &fakeUpdateClient{FakeClient: NewFakeClient(), version: "3.2.1"}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fc))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageAbout(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
 
 	waitFor(t, tt, func() bool { return tt.HasText("版本号") && tt.HasText("3.2.1") })
 	for i := 0; i < 3; i++ {
@@ -333,7 +333,7 @@ func TestSettingsAbout_BackgroundUpdate(t *testing.T) {
 	resetAboutPageStateForTest()
 	fc := &fakeUpdateClient{FakeClient: NewFakeClient(), version: "1.0.0", latest: AppUpdateStatus{Latest: "1.1.0", URL: "https://example.com", Available: true}}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fc))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageAbout(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
 	waitFor(t, tt, func() bool {
 		return tt.HasText("发现新版本 v1.1.0") && tt.HasText("前往下载页") && tt.HasText("自动检查更新")
 	})
@@ -352,8 +352,8 @@ func TestSettingsAbout_BackgroundUpdate(t *testing.T) {
 func TestSettingsNavUpdateDot(t *testing.T) {
 	fc := &fakeUpdateClient{FakeClient: NewFakeClient()}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fc))
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsNavItem(c, st, settingsNavDef{id: "about", title: "关于", icon: IconInfo()}, nil)
+	tt := ui.NewTester(func() {
+		renderSettingsNavItem(st, settingsNavDef{id: "about", title: "关于", icon: IconInfo()}, nil)
 	}, 400, 100)
 	tt.Frame()
 	if _, ok := tt.Find("settings-nav-update-dot"); ok {
@@ -372,7 +372,7 @@ func TestSidebarUpdateCapsule(t *testing.T) {
 	chat := newChatState(fc)
 	st := NewSettingsState(settingsTestDir(t), nil, chat)
 	setChatSettings(chat, st)
-	tt := ui.NewTester(func(c *ui.Context) { renderSidebarBottomBar(c, chat) }, 400, 100)
+	tt := ui.NewTester(func() { renderSidebarBottomBar(chat) }, 400, 100)
 
 	tt.Frame()
 	if _, ok := tt.Find("有新版本 9.9.9"); ok {
@@ -396,7 +396,7 @@ func TestSettingsAbout_CheckUpdateRow(t *testing.T) {
 		status:     AppUpdateStatus{Current: "1.2.3", Latest: "1.2.4", URL: "https://example.com/dl", Available: true},
 	}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fc))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageAbout(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
 
 	waitFor(t, tt, func() bool {
 		return tt.HasText("1.2.3") && tt.HasText("检查更新")
@@ -431,7 +431,7 @@ func TestUIReview14_AboutButtonsAndChangelogA11y(t *testing.T) {
 		status:     AppUpdateStatus{Current: "1.2.3", Latest: "1.2.4", URL: "https://example.com/dl", Available: true},
 	}}
 	st := NewSettingsState(filepath.Join(t.TempDir(), "very/long/data/directory/path/for/mcode/settings"), nil, newChatState(fc))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageAbout(c, st) }, 640, 4000)
+	tt := ui.NewTester(func() { renderPageAbout(st) }, 640, 4000)
 
 	label := "版本 " + firstVer
 	waitFor(t, tt, func() bool {
@@ -514,7 +514,7 @@ func TestAboutCLIInstall(t *testing.T) {
 	}
 
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(&fakeUpdateClient{FakeClient: NewFakeClient(), version: "1.0.0"}))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageAbout(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
 
 	waitFor(t, tt, func() bool {
 		return tt.HasText("命令行工具") && tt.HasText("安装 mcode 命令")

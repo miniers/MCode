@@ -351,12 +351,13 @@ func TestTaskLifecycleChatRunningTicks(t *testing.T) {
 			setAppReduceMotion(t, reduced)
 			var s *chatState
 			var origin time.Time
-			tt := ui.NewTesterWith(func(c *ui.Context) {
+			tt := ui.NewTesterWith(func() {
+				c := ui.Current()
 				if s == nil {
 					origin = c.Now().Truncate(time.Second).Add(-838 * time.Second)
 					s = taskLifecycleState(taskLifecycleRootMsgs(origin), false, true)
 				}
-				renderChat(c, s)
+				renderChat(s)
 			}, 1100, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced, TextScale: 1}})
 			taskLifecycleAssertTick(t, tt, "已处理 13m 58s")
 			// settle 可能停在扫光帧上（比重建帧晚 16ms）：先补一帧让计时文字落地，
@@ -404,7 +405,8 @@ func TestTaskLifecycleChatCompletedFreezes(t *testing.T) {
 	setAppReduceMotion(t, true)
 	var s *chatState
 	var origin, report2End time.Time
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		if s == nil {
 			origin = c.Now().Truncate(time.Second).Add(-838 * time.Second)
 			root := taskLifecycleRootMsgs(origin)
@@ -414,7 +416,7 @@ func TestTaskLifecycleChatCompletedFreezes(t *testing.T) {
 			s = taskLifecycleState(msgs, true, false)
 			s.threadUsage = ThreadUsage{Turns: map[int]TokenUsage{19: {Output: 1000}}}
 		}
-		renderChat(c, s)
+		renderChat(s)
 	}, 1100, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	taskLifecycleAssertTick(t, tt, "已处理 13m 58s")
 
@@ -548,7 +550,8 @@ func TestTaskLifecycleBeeWindowOwnStart(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var s *chatState
 			bee := SwarmBee{ThreadID: tc.id, Name: tc.name, Status: "running"}
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
+				c := ui.Current()
 				if s == nil {
 					start := c.Now().Truncate(time.Second).Add(-time.Duration(tc.secs) * time.Second)
 					s = newChatState(NewFakeClient())
@@ -560,7 +563,7 @@ func TestTaskLifecycleBeeWindowOwnStart(t *testing.T) {
 					s.messages = msgs
 					s.markRevealBaselineLocked(msgs)
 				}
-				renderBeeTimeline(c, s, bee)
+				renderBeeTimeline(s, bee)
 			}, 900, 700)
 			if !hasExactText(tt, tc.want) {
 				t.Fatalf("子窗口应按自身起点显示 %q: %v", tc.want, tt.Texts())

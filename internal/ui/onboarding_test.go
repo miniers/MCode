@@ -43,7 +43,7 @@ func TestOnboardingSinglePage(t *testing.T) {
 
 		u := onboardingState(s)
 		u.open = true
-		tt := ui.NewTester(func(c *ui.Context) { renderOnboardingDialog(c, s) }, 800, 900)
+		tt := ui.NewTester(func() { renderOnboardingDialog(s) }, 800, 900)
 		tt.UseScreenReader()
 		tt.Advance(time.Second)
 		tt.Frame()
@@ -135,7 +135,7 @@ func TestOnboardingSinglePage(t *testing.T) {
 
 		// 已就绪的 claude 行没有按钮；unknown 的 codex 行同样就绪且不显示「登录状态未知」。
 		for _, id := range []string{"claude", "codex"} {
-			tt := ui.NewTester(func(c *ui.Context) { onboardingProviderRow(c, s, st, id, 0) }, 600, 120)
+			tt := ui.NewTester(func() { onboardingProviderRow(s, st, id, 0) }, 600, 120)
 			tt.UseScreenReader()
 			for _, a := range tt.AccessAll() {
 				if a.Role == ui.RoleButton {
@@ -148,13 +148,13 @@ func TestOnboardingSinglePage(t *testing.T) {
 		}
 
 		// 未登录的 agy 行有「登录」按钮；未连接的 Magpie 行有「打开设置」按钮。
-		ttAgy := ui.NewTester(func(c *ui.Context) { onboardingProviderRow(c, s, st, "agy", 2) }, 600, 120)
+		ttAgy := ui.NewTester(func() { onboardingProviderRow(s, st, "agy", 2) }, 600, 120)
 		ttAgy.UseScreenReader()
 		if _, ok := ttAgy.AccessByRole(ui.RoleButton, "登录"); !ok {
 			t.Fatalf("未登录的 agy 行应显示「登录」按钮：%v", ttAgy.Texts())
 		}
 
-		ttMagpie := ui.NewTester(func(c *ui.Context) { onboardingMagpieRow(c, s, st, 3) }, 600, 120)
+		ttMagpie := ui.NewTester(func() { onboardingMagpieRow(s, st, 3) }, 600, 120)
 		ttMagpie.UseScreenReader()
 		if _, ok := ttMagpie.AccessByRole(ui.RoleButton, "打开设置"); !ok {
 			t.Fatalf("未连接的 Magpie 行应显示「打开设置」按钮：%v", ttMagpie.Texts())
@@ -217,7 +217,7 @@ func TestOnboardingIgnoresOtherSettingsWindow(t *testing.T) {
 
 	u := onboardingState(s)
 	u.open = true
-	tt := ui.NewTester(func(c *ui.Context) { renderOnboardingDialog(c, s) }, 800, 700)
+	tt := ui.NewTester(func() { renderOnboardingDialog(s) }, 800, 700)
 	if !tt.HasText("欢迎使用 mcode") {
 		t.Fatalf("其他窗口的设置不应隐藏引导：%q", tt.Texts())
 	}
@@ -280,7 +280,7 @@ func TestOnboardingRender(t *testing.T) {
 	t.Cleanup(s.close)
 	u := onboardingState(s)
 	u.open = true
-	tt := ui.NewTester(func(c *ui.Context) { renderOnboardingDialog(c, s) }, 800, 700)
+	tt := ui.NewTester(func() { renderOnboardingDialog(s) }, 800, 700)
 	if !tt.HasText("欢迎使用 mcode") {
 		t.Fatalf("未找到标题：%q", tt.Texts())
 	}
@@ -292,7 +292,7 @@ func TestOnboardingSinglePageRenderSmoke(t *testing.T) {
 		s := newChatState(NewFakeClient())
 		u := onboardingState(s)
 		u.open = true
-		tt := ui.NewTester(func(c *ui.Context) { renderOnboardingDialog(c, s) }, 800, 900)
+		tt := ui.NewTester(func() { renderOnboardingDialog(s) }, 800, 900)
 		if reduced {
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 		}
@@ -341,7 +341,7 @@ func TestOnboardingMagpieRow(t *testing.T) {
 
 	u := onboardingState(s)
 	u.open = true
-	tt := ui.NewTester(func(c *ui.Context) { renderOnboardingDialog(c, s) }, 800, 900)
+	tt := ui.NewTester(func() { renderOnboardingDialog(s) }, 800, 900)
 	if !tt.HasText("Magpie") || !tt.HasText("未连接") {
 		t.Fatalf("未找到 Magpie 行：%q", tt.Texts())
 	}
@@ -392,7 +392,7 @@ func TestOnboardingProviderErrorMessage(t *testing.T) {
 	st.mu.Lock()
 	st.providerRows.updateMsg = map[string]string{"claude": "打开终端失败：测试"}
 	st.mu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) { onboardingProviderRow(c, s, st, "claude", 0) }, 800, 700)
+	tt := ui.NewTester(func() { onboardingProviderRow(s, st, "claude", 0) }, 800, 700)
 	if !tt.HasText("打开终端失败：测试") {
 		t.Fatalf("未显示错误：%v", tt.Texts())
 	}
@@ -408,7 +408,7 @@ func TestOnboardingProbingDisablesInstall(t *testing.T) {
 	st.mu.Unlock()
 	u := onboardingState(s)
 	u.open, u.probing = true, true
-	tt := ui.NewTester(func(c *ui.Context) { onboardingProviderRow(c, s, st, "claude", 0) }, 800, 200)
+	tt := ui.NewTester(func() { onboardingProviderRow(s, st, "claude", 0) }, 800, 200)
 	tt.UseScreenReader()
 	info, ok := tt.AccessByRole(ui.RoleButton, "安装")
 	if !ok || !info.Disabled {
@@ -432,8 +432,8 @@ func TestOnboardingHeroNoTreeRebuild(t *testing.T) {
 		view   func(*ui.Context)
 	}{
 		{"hero", 0, renderOnboardingHero},
-		{"badge", 2 * motionIconFade, func(c *ui.Context) {
-			onboardingBadge(c, "check", "检查中", ToneNeutral)
+		{"badge", 2 * motionIconFade, func() {
+			onboardingBadge("check", "检查中", ToneNeutral)
 		}},
 	}
 	for _, tc := range cases {
@@ -445,9 +445,9 @@ func TestOnboardingHeroNoTreeRebuild(t *testing.T) {
 			t.Run(tc.name+"/"+mode, func(t *testing.T) {
 				setAppReduceMotion(t, reduced)
 				builds := 0
-				tt := ui.NewTesterWith(func(c *ui.Context) {
+				tt := ui.NewTesterWith(func() {
 					builds++
-					tc.view(c)
+					tc.view()
 				}, 600, 200, ui.TesterOptions{
 					Preferences: ui.Preferences{ReduceMotion: reduced},
 					Now:         time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -485,7 +485,7 @@ func TestOnboardingProviderLoadErrorAndRecheck(t *testing.T) {
 	if got := onboardingProviderStatus(st, "claude"); got.Summary != "检测失败" {
 		t.Fatalf("loadErr 非空时状态 = %q，期望 检测失败", got.Summary)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { onboardingProviderRow(c, s, st, "claude", 0) }, 800, 700)
+	tt := ui.NewTester(func() { onboardingProviderRow(s, st, "claude", 0) }, 800, 700)
 	if !tt.HasText("检测失败") || tt.HasText("未安装") {
 		t.Fatalf("应显示检测失败而非未安装：%v", tt.Texts())
 	}
@@ -510,7 +510,7 @@ func TestOnboardingRemovedCopyAbsent(t *testing.T) {
 
 	u := onboardingState(s)
 	u.open = true
-	tt := ui.NewTester(func(c *ui.Context) { renderOnboardingDialog(c, s) }, 800, 900)
+	tt := ui.NewTester(func() { renderOnboardingDialog(s) }, 800, 900)
 	banned := []string{
 		"深度整合", "也可以只用 Claude",
 		"装好任意一个就能开始", "选择 Google 登录",

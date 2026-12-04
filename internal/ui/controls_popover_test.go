@@ -3,16 +3,17 @@ package mcodeui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestPopoverCardDismissedAfterOutsideClick(t *testing.T) {
 	open, dismissed := true, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Children(func() {
-			anchor := ui.Box(c).Absolute().Left(20).Top(20).Width(80).Height(24)
-			PopoverCard(c, anchor, PopoverProps{Open: &open, Width: 120, OnDismiss: func() { dismissed++ }}, func() {
-				ui.Text(c, "浮层内容")
+	tt := ui.NewTester(func() {
+		ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+			anchor := ui.Box().Style(ui.Style{Position: s.Absolute, Left: 20, Top: 20, Width: 80, Height: 24})
+			PopoverCard(anchor, PopoverProps{Open: &open, Width: 120, OnDismiss: func() { dismissed++ }}, func() {
+				ui.Text("浮层内容")
 			})
 		})
 	}, 400, 300)
@@ -27,10 +28,10 @@ func TestPopoverCardDismissedAfterOutsideClick(t *testing.T) {
 
 func TestPopoverCardClosedDoesNotRender(t *testing.T) {
 	open, rendered := false, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		anchor := ui.Box(c).Width(80).Height(24)
-		PopoverCard(c, anchor, PopoverProps{Open: &open}, func() { rendered++ })
-		PopoverCard(c, anchor, PopoverProps{}, func() { rendered++ })
+	tt := ui.NewTester(func() {
+		anchor := ui.Box().Style(ui.Style{Width: 80, Height: 24})
+		PopoverCard(anchor, PopoverProps{Open: &open}, func() { rendered++ })
+		PopoverCard(anchor, PopoverProps{}, func() { rendered++ })
 	}, 400, 300)
 	tt.Frame()
 	if rendered != 0 {

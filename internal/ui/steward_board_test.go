@@ -107,7 +107,7 @@ func newStewardBoardTester(t *testing.T, width int, selected string, tasks []Kan
 	}
 	s.mu.Unlock()
 	t.Cleanup(s.close)
-	tt := ui.NewTesterWith(func(c *ui.Context) { renderChat(c, s) }, width, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(func() { renderChat(s) }, width, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	return tt, s, fake
 }
 
@@ -328,8 +328,8 @@ func TestUIReview12_DoneUnfoldAnimationSettles(t *testing.T) {
 	s.stewardBoard.rev = 1
 	s.mu.Unlock()
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderStewardBoard(c, s, s.stewardBoardGroupsCached())
+	tt := ui.NewTesterWith(func() {
+		renderStewardBoard(s, s.stewardBoardGroupsCached())
 	}, 300, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
 	for i := 0; i < 30; i++ {
 		tt.Advance(16 * time.Millisecond)

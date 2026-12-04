@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -364,9 +365,9 @@ func TestUIReview3OpenChatFindKeepsCursorWhenOpen(t *testing.T) {
 	f := getChatFindState(s)
 	f.query = "keyword"
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("host")).Fill().Children(func() {
-			renderChatFindBar(c, s, "t1", 1, msgs, items)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderChatFindBar(s, "t1", 1, msgs, items)
 		})
 	}, 600, 200)
 

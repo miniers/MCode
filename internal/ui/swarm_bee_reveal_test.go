@@ -37,11 +37,11 @@ func TestBeeTimelineRevealNotReplayedAfterViewRecreated(t *testing.T) {
 
 	// visible 模拟浮窗的显示与否：关掉再打开时视图会被销毁重建。
 	visible := true
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		if !visible {
 			return
 		}
-		renderBeeTimeline(c, s, bee)
+		renderBeeTimeline(s, bee)
 	}, 900, 700)
 
 	// 视图 A：正文逐字显示完。
@@ -90,11 +90,11 @@ func TestBeeTimelineReasoningNotReplayedAfterViewRecreated(t *testing.T) {
 	bee := SwarmBee{ThreadID: "h-birch", Name: "Birch", Status: "running"}
 
 	visible := true
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		if !visible {
 			return
 		}
-		renderBeeTimeline(c, s, bee)
+		renderBeeTimeline(s, bee)
 	}, 900, 700)
 	tt.Advance(3 * time.Second)
 	if !tt.HasText(text) {
@@ -124,8 +124,8 @@ func TestBeeTimelineRevealStillAnimatesNewText(t *testing.T) {
 	s := newBeeRevealState(base)
 	bee := SwarmBee{ThreadID: "h-birch", Name: "Birch", Status: "running"}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderBeeTimeline(c, s, bee)
+	tt := ui.NewTester(func() {
+		renderBeeTimeline(s, bee)
 	}, 900, 700)
 	tt.Advance(3 * time.Second)
 	if !tt.HasText(base) {

@@ -124,8 +124,8 @@ func TestSwarmReportCapsuleReopen(t *testing.T) {
 			{Name: "Dune", Task: "验证已清理卡片重开", Status: swarm.StatusFailed, Summary: "执行失败"},
 		}))
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			renderSwarmReportEntryCard(c, s, hp, "msg-cleared", 0, entries[0])
+		tt := ui.NewTesterWith(func() {
+			renderSwarmReportEntryCard(s, hp, "msg-cleared", 0, entries[0])
 		}, 600, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		tt.Frame()
 
@@ -188,8 +188,8 @@ func TestSwarmReportCapsuleReopen(t *testing.T) {
 			{Name: "Cove", Task: "验证仍在 Bees 中重开浮窗", Status: swarm.StatusCompleted, Summary: "已完成"},
 		}))
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			renderSwarmReportEntryCard(c, s, hp, "msg-active", 0, entries[0])
+		tt := ui.NewTesterWith(func() {
+			renderSwarmReportEntryCard(s, hp, "msg-active", 0, entries[0])
 		}, 600, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		tt.Frame()
 
@@ -223,8 +223,8 @@ func TestSwarmReportCapsuleReopen(t *testing.T) {
 			Status:   "failed",
 			Summary:  "失败原因",
 		}
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			renderSwarmTimelineCapsules(c, s, swarmCapsuleRowID, leadID, []SwarmBee{bee})
+		tt := ui.NewTesterWith(func() {
+			renderSwarmTimelineCapsules(s, swarmCapsuleRowID, leadID, []SwarmBee{bee})
 		}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		tt.Frame()
 
@@ -281,8 +281,8 @@ func TestSwarmSummaryPanelEntryAndFilter(t *testing.T) {
 		hp.setStateLocked(reviewOnly)
 		swarmPanelMu.Unlock()
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			renderSwarmHeaderButton(c, s)
+		tt := ui.NewTesterWith(func() {
+			renderSwarmHeaderButton(s)
 		}, 900, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		tt.Frame()
 
@@ -358,8 +358,8 @@ func TestSwarmSummaryPanelEntryAndFilter(t *testing.T) {
 		hp.setStateLocked(st)
 		swarmPanelMu.Unlock()
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			renderSwarmPanel(c, s)
+		tt := ui.NewTesterWith(func() {
+			renderSwarmPanel(s)
 		}, 900, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		tt.Frame()
 
@@ -439,8 +439,8 @@ func TestSwarmSummaryPanelEntryAndFilter(t *testing.T) {
 				hp.err = tc.errMsg
 				swarmPanelMu.Unlock()
 
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					renderSwarmPanel(c, s)
+				tt := ui.NewTesterWith(func() {
+					renderSwarmPanel(s)
 				}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 				tt.Frame()
 
@@ -499,8 +499,8 @@ func TestSwarmSummaryPanelEntryAndFilter(t *testing.T) {
 		hp.setStateLocked(st)
 		swarmPanelMu.Unlock()
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			renderSwarmPanel(c, s)
+		tt := ui.NewTesterWith(func() {
+			renderSwarmPanel(s)
 		}, 900, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		tt.Frame()
 

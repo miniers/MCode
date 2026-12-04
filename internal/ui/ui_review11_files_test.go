@@ -56,9 +56,11 @@ func TestUIReview11LoadURLErrorResetsLoading(t *testing.T) {
 	}
 
 	inspectorSelect(s, sidePanePreviewID, false)
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.setUIServices(c.Services())
-		renderPreviewPanel(c, s)
+		renderPreviewPanel(s)
 	}, 800, 600)
 	tester.Frame()
 
@@ -101,9 +103,11 @@ func TestUIReview11ConsoleBadgeWithoutErrors(t *testing.T) {
 	previewMu.Unlock()
 
 	inspectorSelect(s, sidePanePreviewID, false)
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.setUIServices(c.Services())
-		renderPreviewPanel(c, s)
+		renderPreviewPanel(s)
 	}, 800, 600)
 	tester.Frame()
 
@@ -274,8 +278,8 @@ func TestUIReview11TreeEnterOpensFile(t *testing.T) {
 func TestUIReview11RootFileHeaderHidesPath(t *testing.T) {
 	s := &chatState{}
 	defer inspectorDisposeAllSessions(s)
-	tester := ui.NewTester(func(c *ui.Context) {
-		renderFileManagerPanes(c, s, fileManagerPanelSnapshot{
+	tester := ui.NewTester(func() {
+		renderFileManagerPanes(s, fileManagerPanelSnapshot{
 			tabs:   []fileManagerTabSnapshot{{path: "README.md", kind: "text", content: "body", mdPreview: true}},
 			active: "README.md",
 		}, true)
@@ -286,8 +290,8 @@ func TestUIReview11RootFileHeaderHidesPath(t *testing.T) {
 		t.Fatalf("未拆分时窗格顶部不应显示文件头或路径条，Texts=%v", tester.Texts())
 	}
 
-	testerSub := ui.NewTester(func(c *ui.Context) {
-		renderFileManagerContent(c, s, fileManagerPanelSnapshot{
+	testerSub := ui.NewTester(func() {
+		renderFileManagerContent(s, fileManagerPanelSnapshot{
 			tabs:   []fileManagerTabSnapshot{{path: "docs/README.md", kind: "text", content: "body", mdPreview: true}},
 			active: "docs/README.md",
 		}, false, false)
@@ -297,8 +301,8 @@ func TestUIReview11RootFileHeaderHidesPath(t *testing.T) {
 		t.Fatalf("未拆分时不应显示路径副标题，Texts=%v", testerSub.Texts())
 	}
 
-	testerSplit := ui.NewTester(func(c *ui.Context) {
-		renderFileManagerContent(c, s, fileManagerPanelSnapshot{
+	testerSplit := ui.NewTester(func() {
+		renderFileManagerContent(s, fileManagerPanelSnapshot{
 			tabs: []fileManagerTabSnapshot{
 				{path: "README.md", kind: "text", content: "root", mdPreview: true},
 				{path: "docs/README.md", kind: "text", content: "sub", mdPreview: true},
@@ -319,9 +323,9 @@ func TestUIReview11TruncatedRowTooltip(t *testing.T) {
 	defer inspectorDisposeAllSessions(s)
 	longName := "very_long_component_filename_that_must_truncate_in_narrow_sidebar.tsx"
 	entry := FileEntry{Name: longName, Path: "src/components/" + longName}
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(120).Children(func() {
-			renderFileManagerRow(c, s, fileManagerRowProps{
+	tester := ui.NewTester(func() {
+		ui.Box().Style(ui.Style{Width: 120}).Children(func() {
+			renderFileManagerRow(s, fileManagerRowProps{
 				key:   "trunc-row",
 				icon:  IconFile(),
 				name:  entry.Name,

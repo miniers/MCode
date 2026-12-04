@@ -9,6 +9,7 @@ import (
 	"mcode/internal/locale"
 )
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 type swarmTierEditorSession struct {
 	parent *mygo.Window
 	appFlyout
@@ -22,11 +23,13 @@ type swarmTierModelSession struct {
 	appFlyout
 }
 
-func setSwarmTierEditorViewport(c *ui.Context, st *SettingsState, viewport ui.Rect) {
+func setSwarmTierEditorViewport(st *SettingsState, viewport ui.Rect) {
+	c := ui.Current()
 	if viewport.W <= 0 || viewport.H <= 0 {
 		return
 	}
 	st.mu.Lock()
+	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 	if state := st.swarmTiersPage; state != nil && state.editor != nil && state.editor.hostServices == c.Services() {
 		state.editor.viewport = viewport
 	}
@@ -112,10 +115,12 @@ func createSwarmTierModelFlyout(st *SettingsState, state *swarmTiersUIState, ses
 	if !active || parent == nil {
 		return
 	}
-	view := func(c *ui.Context) {
+	view := func() {
+		c := ui.Current()
 		st.mu.Lock()
 		active := st.swarmTiersPage == state && state.editor == session && session.model == model
 		if active {
+			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 			model.services = c.Services()
 		}
 		st.mu.Unlock()
@@ -130,8 +135,8 @@ func createSwarmTierModelFlyout(st *SettingsState, state *swarmTiersUIState, ses
 			pick(side, provider, item)
 			closeSwarmTierModel(st, state, session, model, true)
 		}
-		renderAppFlyout(c, "swarm-tier-model-flyout-root", "swarm-tier-model-flyout-scroll", 330, &modelPickerPanelBg, 0, func() {
-			renderModelPickerMenuBody(c, props, props.State)
+		renderAppFlyout("swarm-tier-model-flyout-root", "swarm-tier-model-flyout-scroll", 330, &modelPickerPanelBg, 0, func() {
+			renderModelPickerMenuBody(props, props.State)
 		})
 	}
 	st.mu.Lock()
@@ -142,7 +147,9 @@ func createSwarmTierModelFlyout(st *SettingsState, state *swarmTiersUIState, ses
 	model.create(&st.mu, opts, nil, func() { closeSwarmTierModel(st, state, session, model, false) })
 }
 
-func openSwarmTierEditor(c *ui.Context, st *SettingsState, state *swarmTiersUIState, anchor ui.Element, key string, tier config.SwarmTier) {
+func openSwarmTierEditor(st *SettingsState, state *swarmTiersUIState, anchor ui.Element, key string, tier config.SwarmTier) {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 	services := c.Services()
 	parent := flyoutHostWindow(services)
 	st.mu.Lock()
@@ -179,11 +186,12 @@ func openSwarmTierEditor(c *ui.Context, st *SettingsState, state *swarmTiersUISt
 	session := &swarmTierEditorSession{parent: parent, hostServices: services, key: key}
 	state.editor = session
 	st.mu.Unlock()
-	updateSwarmTierEditorAnchor(c, st, anchor, key)
+	updateSwarmTierEditorAnchor(st, anchor, key)
 	st.invalidate()
 }
 
-func updateSwarmTierEditorAnchor(c *ui.Context, st *SettingsState, element ui.Element, key string) {
+func updateSwarmTierEditorAnchor(st *SettingsState, element ui.Element, key string) {
+	c := ui.Current()
 	bounds := element.Bounds()
 	r, valid := flyoutAnchor(bounds, c.Zoom())
 	if !valid {
@@ -196,6 +204,7 @@ func updateSwarmTierEditorAnchor(c *ui.Context, st *SettingsState, element ui.El
 	}
 	state := st.swarmTiersPage
 	session := state.editor
+	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 	if session == nil || session.key != key || session.hostServices != c.Services() {
 		st.mu.Unlock()
 		return
@@ -231,18 +240,20 @@ func createSwarmTierEditor(st *SettingsState, state *swarmTiersUIState, session 
 		}
 		return
 	}
-	view := func(c *ui.Context) {
+	view := func() {
+		c := ui.Current()
 		st.mu.Lock()
 		active := st.swarmTiersPage == state && state.editor == session
 		if active {
+			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 			session.services = c.Services()
 		}
 		st.mu.Unlock()
 		if !active {
 			return
 		}
-		renderAppFlyout(c, "swarm-tier-flyout-root", "swarm-tier-editor-scroll-"+session.key, 360, nil, 0, func() {
-			renderSwarmTierEditorForm(c, st, state, session.key)
+		renderAppFlyout("swarm-tier-flyout-root", "swarm-tier-editor-scroll-"+session.key, 360, nil, 0, func() {
+			renderSwarmTierEditorForm(st, state, session.key)
 		})
 	}
 	st.mu.Lock()

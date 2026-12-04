@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 )
@@ -26,10 +27,10 @@ func newThemesTester(t *testing.T) (*SettingsState, *ui.Tester) {
 	st.cfg.Appearance.Theme = config.ThemeLight
 	restoreActiveTheme(t)
 	t.Cleanup(st.Close)
-	return st, ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
-			renderThemesSheet(c, st)
-			renderThemeActions(c, st, getThemesSheetState(st))
+	return st, ui.NewTester(func() {
+		ui.Column().Children(func() {
+			renderThemesSheet(st)
+			renderThemeActions(st, getThemesSheetState(st))
 		})
 	}, 1000, 4000)
 }
@@ -40,8 +41,8 @@ func TestThemeControl_ColorfulBuiltinSelection(t *testing.T) {
 	restoreActiveTheme(t)
 	setAppReduceMotion(t, true)
 	t.Cleanup(st.Close)
-	tt := ui.NewTester(func(c *ui.Context) {
-		themeControl{}.render(c, st, appearanceThemeSection.Rows[0])
+	tt := ui.NewTester(func() {
+		themeControl{}.render(st, appearanceThemeSection.Rows[0])
 	}, 1000, 600)
 
 	if !tt.HasText("多彩浅色") || !tt.HasText("多彩深色") {
@@ -65,8 +66,8 @@ func TestThemeControl_CustomSelectionAndReset(t *testing.T) {
 	before := cloneConfig(st.cfg).Appearance.Themes
 	restoreActiveTheme(t)
 	t.Cleanup(st.Close)
-	tt := ui.NewTester(func(c *ui.Context) {
-		themeControl{}.render(c, st, appearanceThemeSection.Rows[0])
+	tt := ui.NewTester(func() {
+		themeControl{}.render(st, appearanceThemeSection.Rows[0])
 	}, 1000, 600)
 	if err := tt.Click("测试主题"); err != nil {
 		t.Fatal(err)
@@ -226,12 +227,12 @@ func TestThemesSheet_ExportImport(t *testing.T) {
 
 func TestFormatThemeColor(t *testing.T) {
 	for _, tc := range []struct {
-		color ui.Color
+		color style.Color
 		want  string
 	}{
-		{ui.Color{R: 18, G: 52, B: 86, A: 255}, "#123456"},
-		{ui.Color{R: 18, G: 52, B: 86, A: 128}, "#12345680"},
-		{ui.Color{}, "#00000000"},
+		{style.Color{R: 18, G: 52, B: 86, A: 255}, "#123456"},
+		{style.Color{R: 18, G: 52, B: 86, A: 128}, "#12345680"},
+		{style.Color{}, "#00000000"},
 	} {
 		if got := formatThemeColor(tc.color); got != tc.want {
 			t.Errorf("formatThemeColor(%+v) = %s, want %s", tc.color, got, tc.want)
@@ -371,8 +372,8 @@ func TestThemesSheet_LayoutAndValues(t *testing.T) {
 	if !tt.HasText("200%") {
 		t.Fatal("字号未限制到上限")
 	}
-	reference := ui.NewTester(func(c *ui.Context) {
-		SettingRow(c, "reference", "普通行", func() { ui.Box(c).Size(Space6, Space6) }).Label("reference")
+	reference := ui.NewTester(func() {
+		SettingRow("reference", "普通行", func() { ui.Box().Style(ui.Style{Width: style.Px(Space6), Height: style.Px(Space6)}) }).Label("reference")
 	}, 1000, 200)
 	normal, ok := reference.Find("reference")
 	if !ok {

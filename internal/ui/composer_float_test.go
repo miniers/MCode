@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/config"
@@ -134,10 +135,10 @@ func TestComposerDockNoOpaqueMask(t *testing.T) {
 	setChatSettings(state, &SettingsState{cfg: config.Config{Appearance: config.AppearanceConfig{ContentWidth: config.ContentWidthWide}}})
 	t.Cleanup(func() { setChatSettings(state, nil) })
 
-	var mainBg ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		view(c)
-		mainBg = ThemeSurfaceMain(c)
+	var mainBg s.Color
+	tt := ui.NewTester(func() {
+		view()
+		mainBg = ThemeSurfaceMain()
 	}, 1400, 700)
 
 	waitFor(t, tt, func() bool {
@@ -239,10 +240,10 @@ func TestComposerDockChipsOpaque(t *testing.T) {
 	state, view := buildRoot(fake, WithInitialThread("t1"))
 	t.Cleanup(state.close)
 
-	var wantBg ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		view(c)
-		wantBg = ThemeHover(c).Over(ThemeSurface(c))
+	var wantBg s.Color
+	tt := ui.NewTester(func() {
+		view()
+		wantBg = ThemeHover().Over(ThemeSurface())
 	}, 1200, 700)
 
 	waitFor(t, tt, func() bool {

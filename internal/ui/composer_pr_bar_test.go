@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 	"mcode/internal/testenv"
@@ -117,10 +118,12 @@ func composerPRTestHarness(t *testing.T, client Client, thread Thread, reduce bo
 	}
 	s.mu.Unlock()
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.setUIServices(c.Services())
-		ui.Column(c.Key("composer-pr-test-root")).Fill().Justify(ui.End).Children(func() {
-			renderComposer(c, s)
+		ui.Column().Key("composer-pr-test-root").Style(ui.Style{Width: style.Fill, Height: style.Fill, Justify: style.End}).Children(func() {
+			renderComposer(s)
 		})
 	}, 900, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduce}})
 	tt.Frame()
@@ -178,10 +181,12 @@ func TestComposerPRBarNonPRHidden(t *testing.T) {
 		s.threads = []Thread{{ID: "bee-1", ProjectID: "p1", IsHelper: true}}
 		s.selectedThreadID = "bee-1"
 		s.mu.Unlock()
-		tt := ui.NewTesterWith(func(c *ui.Context) {
+		tt := ui.NewTesterWith(func() {
+			c := ui.Current()
+			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 			s.setUIServices(c.Services())
-			ui.Column(c.Key("bee-root")).Fill().Children(func() {
-				renderComposer(c, s)
+			ui.Column().Key("bee-root").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+				renderComposer(s)
 			})
 		}, 600, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()

@@ -14,8 +14,8 @@ func TestSwarmAvatarStackConsolidated(t *testing.T) {
 	}
 	for _, count := range []int{0, 1, 4, 5} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
-			tester := ui.NewTester(func(c *ui.Context) {
-				renderSwarmAvatarStack(c, "test-stack", entries[:count])
+			tester := ui.NewTester(func() {
+				renderSwarmAvatarStack("test-stack", entries[:count])
 			}, 300, 100)
 			for i, initial := range []string{"中", "B", "C", "D", "E"} {
 				want := i < count && i < 4
@@ -28,8 +28,8 @@ func TestSwarmAvatarStackConsolidated(t *testing.T) {
 			}
 		})
 	}
-	tester := ui.NewTester(func(c *ui.Context) {
-		renderSwarmReportAvatar(c, "test-report-avatar", " 中文名 ", ControlSM, TypeCaption)
+	tester := ui.NewTester(func() {
+		renderSwarmReportAvatar("test-report-avatar", " 中文名 ", ControlSM, TypeCaption)
 	}, 100, 100)
 	if !tester.HasText("中") || tester.HasText("中文名") {
 		t.Fatal("汇报头像应显示中文名首字")
@@ -43,8 +43,8 @@ func TestSwarmReportCopyConsolidated(t *testing.T) {
 		delete(copyFeedbackAt, key+"-copy")
 		copyFeedbackMu.Unlock()
 	})
-	tester := ui.NewTester(func(c *ui.Context) {
-		renderSwarmReportCopyButton(c, nil, key, "汇报正文")
+	tester := ui.NewTester(func() {
+		renderSwarmReportCopyButton(nil, key, "汇报正文")
 	}, 200, 100)
 	if err := tester.Click("复制汇报"); err != nil {
 		t.Fatal(err)
@@ -70,9 +70,9 @@ func TestSwarmEmptyPanelConsolidated(t *testing.T) {
 		swarmFloatMu.Unlock()
 	})
 	s := &chatState{}
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Size(300, 200).Children(func() {
-			renderSwarmEmptyTeamPanel(c, s, swarmFloatFrame{leadID: leadID})
+	tester := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 300, Height: 200}).Children(func() {
+			renderSwarmEmptyTeamPanel(s, swarmFloatFrame{leadID: leadID})
 		})
 	}, 300, 200)
 	if !tester.HasText("暂无子代理") {
@@ -96,9 +96,9 @@ func TestAttachmentProgressConsolidated(t *testing.T) {
 		{"完成", 1, "上传进度 100%"}, {"超出", 2, "上传进度 100%"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tester := ui.NewTester(func(c *ui.Context) {
-				ui.Box(c).Size(200, 100).Children(func() {
-					renderAttachmentUploadBar(c, composerAttachment{LocalID: "progress", Progress: tc.progress})
+			tester := ui.NewTester(func() {
+				ui.Box().Style(ui.Style{Width: 200, Height: 100}).Children(func() {
+					renderAttachmentUploadBar(composerAttachment{LocalID: "progress", Progress: tc.progress})
 				})
 			}, 200, 100)
 			if tc.label == "" {
@@ -127,8 +127,8 @@ func TestAttachmentStoppedDoesNotShowProgress(t *testing.T) {
 		{"取消", ""}, {"失败", "上传失败"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tester := ui.NewTester(func(c *ui.Context) {
-				renderImageAttachmentCard(c, &chatState{}, composerAttachment{
+			tester := ui.NewTester(func() {
+				renderImageAttachmentCard(&chatState{}, composerAttachment{
 					LocalID: "stopped", Name: "图片", Err: tc.err, Progress: 1,
 				}, false)
 			}, 200, 100)

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,8 +15,8 @@ func TestModelPickerFlyoutRisesFromBelow(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
 			setAppReduceMotion(t, reduced)
-			tester := ui.NewTesterWith(func(c *ui.Context) {
-				renderAppFlyout(c, "root", "scroll", 330, nil, Space4, func() { ui.Text(c, "内容") })
+			tester := ui.NewTesterWith(func() {
+				renderAppFlyout("root", "scroll", 330, nil, Space4, func() { ui.Text("内容") })
 			}, 330, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			tester.Frame()
 			if reduced {
@@ -178,9 +179,15 @@ func TestAppFlyoutCreationCancellationAndMovingAnchor(t *testing.T) {
 }
 
 func TestFlyoutHostWindow(t *testing.T) {
+	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	var services, other ui.Services
-	ui.NewTester(func(c *ui.Context) { services = c.Services() }, 10, 10).Frame()
-	ui.NewTester(func(c *ui.Context) { other = c.Services() }, 10, 10).Frame()
+	// TODO(mygo 1.0): .Frame is not in 1.0: see docs/ui/migration.md
+	ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
+		services = c.Services()
+	}, 10, 10).Frame()
+	ui.NewTester(func() { c := ui.Current(); other = c.Services() }, 10, 10).Frame()
 	settingsWindowMu.Lock()
 	old := settingsWindow
 	settings := &mygo.Window{}
@@ -270,6 +277,7 @@ func setupPopoverFlyoutTest(t *testing.T) (*settingsWindowEntry, *swarmTierFlyou
 	return entry, capture
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 func popoverTestView(t *testing.T, services ui.Services, key string) func(*ui.Context) {
 	t.Helper()
 	appFlyoutPopoverMu.Lock()
@@ -286,12 +294,14 @@ func TestFlyoutComposerKeysAreIndependent(t *testing.T) {
 	mainKey := composerKeyPrefix(&chatState{}, "lead") + "model-popover"
 	beeKey := composerKeyPrefix(&chatState{embeddedBee: true}, "bee") + "model-popover"
 	mainOpen, beeOpen := true, false
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
-		mainAnchor := ui.ButtonBase(c.Key("main-anchor")).Size(100, 30)
-		appFlyoutPopover(c, mainKey, mainAnchor, &mainOpen, nil, appFlyoutProps{Width: 120}, func(*ui.Context) {})
-		beeAnchor := ui.ButtonBase(c.Key("bee-anchor")).Size(100, 30)
-		appFlyoutPopover(c, beeKey, beeAnchor, &beeOpen, nil, appFlyoutProps{Width: 120}, func(*ui.Context) {})
+		mainAnchor := ui.ButtonBase().Key("main-anchor").Style(ui.Style{Width: 100, Height: 30})
+		appFlyoutPopover(mainKey, mainAnchor, &mainOpen, nil, appFlyoutProps{Width: 120}, func() {})
+		beeAnchor := ui.ButtonBase().Key("bee-anchor").Style(ui.Style{Width: 100, Height: 30})
+		appFlyoutPopover(beeKey, beeAnchor, &beeOpen, nil, appFlyoutProps{Width: 120}, func() {})
 	}, 400, 300)
 	host.Frame()
 	host.Frame()
@@ -307,17 +317,20 @@ func TestFlyoutPopoverLifecycle(t *testing.T) {
 	entry, capture := setupPopoverFlyoutTest(t)
 	open, dismissed, dismissCount, frames, version := false, 0, 0, 0, 1
 	var bounds ui.Rect
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
 		frames++
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
-		trigger := ui.ButtonBase(c.Key("trigger")).Label("打开").Size(100, 30).OnClick(func() { open = true })
+		trigger := ui.ButtonBase().Key("trigger").Label("打开").Style(ui.Style{Width: 100, Height: 30}).OnClick(func() { open = true })
 		bounds = trigger.Bounds()
 		currentVersion := version
-		appFlyoutPopover(c, "test-popover", trigger, &open, func() { dismissed = currentVersion; dismissCount++ }, appFlyoutProps{Width: 120}, func(c *ui.Context) {
+		appFlyoutPopover("test-popover", trigger, &open, func() { dismissed = currentVersion; dismissCount++ }, appFlyoutProps{Width: 120}, func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if currentVersion == 1 {
-				ui.Text(c, "旧内容")
+				ui.Text("旧内容")
 			} else {
-				ui.Text(c, "新内容")
+				ui.Text("新内容")
 			}
 		})
 	}, 400, 300)
@@ -386,11 +399,14 @@ func TestFlyoutPopoverClosesWhenHostUnmounts(t *testing.T) {
 	t.Run("宿主卸载", func(t *testing.T) {
 		entry, capture := setupPopoverFlyoutTest(t)
 		show, open := true, false
-		host := ui.NewTester(func(c *ui.Context) {
+		host := ui.NewTester(func() {
+			c := ui.Current()
+			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 			entry.services = c.Services()
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if show {
-				trigger := ui.ButtonBase(c.Key("trigger")).Label("打开").Size(100, 30).OnClick(func() { open = true })
-				appFlyoutPopover(c, "test-popover", trigger, &open, nil, appFlyoutProps{Width: 120}, func(*ui.Context) {})
+				trigger := ui.ButtonBase().Key("trigger").Label("打开").Style(ui.Style{Width: 100, Height: 30}).OnClick(func() { open = true })
+				appFlyoutPopover("test-popover", trigger, &open, nil, appFlyoutProps{Width: 120}, func() {})
 			}
 		}, 400, 300)
 		host.Frame()
@@ -413,10 +429,11 @@ func TestFlyoutPopoverClosesWhenHostUnmounts(t *testing.T) {
 	t.Run("切换浮层键", func(t *testing.T) {
 		entry, capture := setupPopoverFlyoutTest(t)
 		key, open := "session-one", false
-		host := ui.NewTester(func(c *ui.Context) {
+		host := ui.NewTester(func() {
+			c := ui.Current()
 			entry.services = c.Services()
-			trigger := ui.ButtonBase(c.Key("trigger")).Label("打开").Size(100, 30).OnClick(func() { open = true })
-			appFlyoutPopover(c, key, trigger, &open, nil, appFlyoutProps{Width: 120}, func(*ui.Context) {})
+			trigger := ui.ButtonBase().Key("trigger").Label("打开").Style(ui.Style{Width: 100, Height: 30}).OnClick(func() { open = true })
+			appFlyoutPopover(key, trigger, &open, nil, appFlyoutProps{Width: 120}, func() {})
 		}, 400, 300)
 		host.Frame()
 		if err := host.Click("打开"); err != nil {
@@ -441,10 +458,12 @@ func TestFlyoutPopoverClosesWhenHostUnmounts(t *testing.T) {
 func TestFlyoutPopoverDismissWithoutCallback(t *testing.T) {
 	entry, capture := setupPopoverFlyoutTest(t)
 	open := true
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
-		trigger := ui.ButtonBase(c.Key("trigger")).Label("锚点").Size(100, 30)
-		appFlyoutPopover(c, "nil-dismiss", trigger, &open, nil, appFlyoutProps{Width: 120}, func(c *ui.Context) { ui.Text(c, "内容") })
+		trigger := ui.ButtonBase().Key("trigger").Label("锚点").Style(ui.Style{Width: 100, Height: 30})
+		appFlyoutPopover("nil-dismiss", trigger, &open, nil, appFlyoutProps{Width: 120}, func() { ui.Text("内容") })
 	}, 400, 300)
 	host.Frame()
 	if len(capture.options) != 1 {
@@ -464,12 +483,14 @@ func TestFlyoutPopoverDismissWithoutCallback(t *testing.T) {
 func TestFlyoutPopoverNestedLifecycle(t *testing.T) {
 	entry, capture := setupPopoverFlyoutTest(t)
 	parentOpen, childOpen := true, true
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
-		anchor := ui.ButtonBase(c.Key("parent-anchor")).Size(100, 30)
-		appFlyoutPopover(c, "parent", anchor, &parentOpen, nil, appFlyoutProps{Width: 150}, func(c *ui.Context) {
-			anchor := ui.ButtonBase(c.Key("child-anchor")).Size(80, 30)
-			appFlyoutPopover(c, "child", anchor, &childOpen, nil, appFlyoutProps{Width: 100}, func(c *ui.Context) { ui.Text(c, "子浮层") })
+		anchor := ui.ButtonBase().Key("parent-anchor").Style(ui.Style{Width: 100, Height: 30})
+		appFlyoutPopover("parent", anchor, &parentOpen, nil, appFlyoutProps{Width: 150}, func() {
+			anchor := ui.ButtonBase().Key("child-anchor").Style(ui.Style{Width: 80, Height: 30})
+			appFlyoutPopover("child", anchor, &childOpen, nil, appFlyoutProps{Width: 100}, func() { ui.Text("子浮层") })
 		})
 	}, 300, 300)
 	host.Frame()
@@ -516,9 +537,11 @@ func TestFlyoutSessionStats(t *testing.T) {
 	entry, capture := setupPopoverFlyoutTest(t)
 	s := &chatState{}
 	t.Cleanup(func() { setSessionStatsOpen(s, false) })
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
-		renderSessionStatsButton(c, s, "thread", "test")
+		renderSessionStatsButton(s, "thread", "test")
 	}, 400, 300)
 	if err := host.Click("会话统计"); err != nil {
 		t.Fatal(err)
@@ -540,12 +563,14 @@ func TestFlyoutSessionStatsTicksAndStopsNative(t *testing.T) {
 	var s *chatState
 	renders := 0
 	t.Cleanup(func() { setSessionStatsOpen(s, false) })
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
 		if s == nil {
-			s, _ = newSessionStatsLiveFixture(c)
+			s, _ = newSessionStatsLiveFixture()
 		}
-		renderSessionStatsButton(c, s, "t1", "test")
+		renderSessionStatsButton(s, "t1", "test")
 	}, 400, 300)
 	if err := host.Click("会话统计"); err != nil {
 		t.Fatal(err)
@@ -555,7 +580,8 @@ func TestFlyoutSessionStatsTicksAndStopsNative(t *testing.T) {
 	}
 	view := popoverTestView(t, entry.services, "test-stats-popover")
 	anchored := false
-	menu := ui.NewTester(func(c *ui.Context) {
+	menu := ui.NewTester(func() {
+		c := ui.Current()
 		renders++
 		if !anchored {
 			anchored = true
@@ -575,7 +601,7 @@ func TestFlyoutSessionStatsTicksAndStopsNative(t *testing.T) {
 			}
 			s.mu.Unlock()
 		}
-		view(c)
+		view()
 	}, 330, 400)
 	if !hasExactText(menu, "1m 05s") {
 		t.Fatalf("总用时应含历史累计与当前轮: %v", menu.Texts())
@@ -632,14 +658,15 @@ func TestFlyoutSessionStatsTicksAndStopsNative(t *testing.T) {
 func TestFlyoutSessionStatsFallbackTicksAndStops(t *testing.T) {
 	setAppReduceMotion(t, true)
 	var s *chatState
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		if s == nil {
 			s = &chatState{selectedThreadID: "t1", threads: []Thread{{ID: "t1", IsRunning: true}}}
 			start := c.Now().Truncate(time.Second).Format(time.RFC3339Nano)
 			s.messages = []Message{{Role: "user", TurnIndex: 1, CreatedAt: start}}
 		}
-		ui.Box(c).Fill().Children(func() {
-			renderSessionStatsButton(c, s, "t1", "fb")
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderSessionStatsButton(s, "t1", "fb")
 		})
 	}, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	t.Cleanup(func() { setSessionStatsOpen(s, false) })
@@ -711,9 +738,9 @@ func TestFlyoutAutomationProject(t *testing.T) {
 
 func TestFlyoutPopoverFallback(t *testing.T) {
 	open := true
-	host := ui.NewTester(func(c *ui.Context) {
-		trigger := ui.ButtonBase(c.Key("trigger")).Label("锚点").Size(100, 30)
-		appFlyoutPopover(c, "fallback", trigger, &open, nil, appFlyoutProps{Width: 120}, func(c *ui.Context) { ui.Text(c, "退回内容") })
+	host := ui.NewTester(func() {
+		trigger := ui.ButtonBase().Key("trigger").Label("锚点").Style(ui.Style{Width: 100, Height: 30})
+		appFlyoutPopover("fallback", trigger, &open, nil, appFlyoutProps{Width: 120}, func() { ui.Text("退回内容") })
 	}, 400, 300)
 	host.Frame()
 	if !host.HasText("退回内容") {
@@ -725,9 +752,11 @@ func TestFlyoutDiffTurnMenu(t *testing.T) {
 	entry, capture := setupPopoverFlyoutTest(t)
 	s := &chatState{}
 	dp := getDiffPanelState(s)
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
-		renderDiffTurnSelector(c, s, dp, ThreadDiff{Turns: []DiffTurn{{TurnID: "one", Index: 0, HasChanges: true}}}, "")
+		renderDiffTurnSelector(s, dp, ThreadDiff{Turns: []DiffTurn{{TurnID: "one", Index: 0, HasChanges: true}}}, "")
 	}, 400, 300)
 	if err := host.Click("整个会话"); err != nil {
 		t.Fatal(err)
@@ -751,9 +780,11 @@ func TestFlyoutNewThreadProjectMenu(t *testing.T) {
 	t.Setenv("MCODE_DATA", t.TempDir())
 	entry, capture := setupPopoverFlyoutTest(t)
 	s := &chatState{closed: true, projects: []Project{{ID: "p1", Name: "项目Alpha"}, {ID: "p2", Name: "项目Beta"}}, threads: []Thread{{ID: "t1", ProjectID: "p1"}}, threadsByProj: map[string][]Thread{"p2": {{ID: "t2"}}}}
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
-		renderNewThreadPrompt(c, s, "t1")
+		renderNewThreadPrompt(s, "t1")
 	}, 800, 400)
 	if err := host.Click("切换项目"); err != nil {
 		t.Fatalf("%v: %v", err, host.Texts())
@@ -782,11 +813,13 @@ func TestAppFlyoutReopensAtLastFitHeight(t *testing.T) {
 		appFlyoutPopoverMu.Unlock()
 	})
 	open := true
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
-		anchor := ui.ButtonBase(c.Key("anchor")).Size(100, 30)
-		appFlyoutPopover(c, key, anchor, &open, nil, appFlyoutProps{Width: 120}, func(c *ui.Context) {
-			ui.Text(c, "内容")
+		anchor := ui.ButtonBase().Key("anchor").Style(ui.Style{Width: 100, Height: 30})
+		appFlyoutPopover(key, anchor, &open, nil, appFlyoutProps{Width: 120}, func() {
+			ui.Text("内容")
 		})
 	}, 400, 300)
 	host.Frame()

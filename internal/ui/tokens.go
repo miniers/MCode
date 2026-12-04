@@ -188,8 +188,8 @@ func densityFor(s *chatState) Density {
 	return DensityComfortable
 }
 
-func weightFor(c *ui.Context, w int) int {
-	return weightForTheme(w, isDark(c))
+func weightFor(w int) int {
+	return weightForTheme(w, isDark())
 }
 
 func weightForTheme(w int, dark bool) int {

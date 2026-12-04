@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -27,13 +28,13 @@ func assertVerticalGutterPixel(t *testing.T, tt *ui.Tester, borderX, padX int, b
 }
 
 func TestTimelineGutterHelper(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Children(func() {
-			ui.Column(c.Key("plain")).FillWidth().Children(func() {
-				ui.Text(c, "PLAIN-TEXT")
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill}).Children(func() {
+			ui.Column().Key("plain").Style(ui.Style{Width: style.Fill}).Children(func() {
+				ui.Text("PLAIN-TEXT")
 			})
-			timelineGutter(c, ui.Column(c.Key("gutter")).FillWidth(), Space2).Children(func() {
-				ui.Text(c, "GUTTER-TEXT")
+			timelineGutter(ui.Column().Key("gutter").Style(ui.Style{Width: style.Fill}), Space2).Children(func() {
+				ui.Text("GUTTER-TEXT")
 			})
 		})
 	}, 800, 300)
@@ -59,8 +60,8 @@ func TestTimelineGutterToolDetail(t *testing.T) {
 
 	const bodyText = "TOOL-DETAIL-GUTTER"
 	m := Message{ID: "t1", Role: "tool", Text: bodyText}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderToolDetail(c, s, m)
+	tt := ui.NewTester(func() {
+		renderToolDetail(s, m)
 	}, 800, 300)
 
 	detailRect, ok := tt.Find(bodyText)
@@ -81,8 +82,8 @@ func TestTimelineGutterReasoningBody(t *testing.T) {
 
 	const bodyText = "THINK-BODY-GUTTER"
 	m := Message{ID: "r1", Role: "assistant", Kind: "reasoning", Text: bodyText}
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderReasoningMessage(c, s, m, "", false, false, TokenUsage{}, 0)
+	tt := ui.NewTesterWith(func() {
+		renderReasoningMessage(s, m, "", false, false, TokenUsage{}, 0)
 	}, 800, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Advance(motionUnfold + time.Second)
 
@@ -109,8 +110,8 @@ func TestTimelineGutterToolBeatReasoningBody(t *testing.T) {
 		Kind: "reasoning",
 		Text: firstPara + "\n\nBEAT-THINK-PARA-2\n\nBEAT-THINK-PARA-3",
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderToolBeatReasoning(c, s, m, "")
+	tt := ui.NewTester(func() {
+		renderToolBeatReasoning(s, m, "")
 	}, 800, 300)
 
 	bodyRect, ok := tt.Find(firstPara)

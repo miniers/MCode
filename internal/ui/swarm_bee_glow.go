@@ -3,7 +3,7 @@ package mcodeui
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // 子代理浮窗的「已结束」外发光：卡片与顶栏胶囊在该子线程的人设色上亮一圈，
@@ -37,6 +37,6 @@ func swarmBeeWaiting(s *chatState, h SwarmBee) bool {
 // swarmDoneGlowColor 返回子代理结束时外发光与描边用的颜色：取该子线程的人设色并按 alpha 淡化。
 // 人设色由 findSwarmPersona 给出（名单外/带轮次后缀的名字由它回落到 swarmAvatarColor），
 // 因此发光的色相与卡片里名字、头像的配色一致。
-func swarmDoneGlowColor(name string, alpha float32) ui.Color {
+func swarmDoneGlowColor(name string, alpha float32) style.Color {
 	return findSwarmPersona(strings.TrimSpace(name)).Color.Alpha(alpha)
 }

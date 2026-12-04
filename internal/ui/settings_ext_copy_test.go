@@ -32,10 +32,10 @@ func TestMCPToolRowsNoRepeatedLabels(t *testing.T) {
 		{Name: "tool-three", Description: "third"},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(900).Children(func() {
-			renderMCPServerRow(c, st, uiSt, srv, 0, nil, nil, nil, nil, true)
-			renderMCPServerToolsSection(c, st, uiSt, srv, 0)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 900}).Children(func() {
+			renderMCPServerRow(st, uiSt, srv, 0, nil, nil, nil, nil, true)
+			renderMCPServerToolsSection(st, uiSt, srv, 0)
 		})
 	}, 1000, 1000)
 
@@ -85,10 +85,10 @@ func TestMCPProbedNoToolsShowsEmpty(t *testing.T) {
 	key := mcp.EndpointKey(srv.Agent, srv.Scope, srv.Name)
 	uiSt.expandedServers[key] = true
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(900).Children(func() {
-			renderMCPServerRow(c, st, uiSt, srv, 0, nil, nil, nil, nil, true)
-			renderMCPServerToolsSection(c, st, uiSt, srv, 0)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 900}).Children(func() {
+			renderMCPServerRow(st, uiSt, srv, 0, nil, nil, nil, nil, true)
+			renderMCPServerToolsSection(st, uiSt, srv, 0)
 		})
 	}, 1000, 800)
 
@@ -117,7 +117,7 @@ func TestSkillSearchMatchesDescription(t *testing.T) {
 		{Agent: "claude", Scope: "global", Name: "beta-skill", Description: "生成单元测试", Enabled: true},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) { renderPageExtensions(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageExtensions(st) }, 1000, 4000)
 	if err := tt.Click("搜索技能"); err != nil {
 		t.Fatalf("点击搜索框失败: %v", err)
 	}
@@ -151,7 +151,7 @@ func TestSkillBadgesDeduplicatedByGroup(t *testing.T) {
 		{Agent: "cursor", Scope: "external", Plugin: "demo-plugin", Name: "e-skill", Path: "/tmp/cursor/e-skill/SKILL.md", Enabled: true},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSkillsContent(c, st) }, 1000, 2000)
+	tt := ui.NewTester(func() { renderSkillsContent(st) }, 1000, 2000)
 
 	// 作用域不单独做成徽标而是写进副标题；技能页默认「全部范围」，没有项目目录的项目技能不显示。
 	for _, hidden := range []string{"全局", "项目", "外部", "项目技能 (1)", "p-skill"} {
@@ -193,7 +193,7 @@ func TestSkillBadgesDeduplicatedByGroup(t *testing.T) {
 	}
 
 	// 项目技能只在项目页渲染：保留 Codex 摘要、Agent (1/1) 按钮与行菜单路径。
-	projTT := ui.NewTester(func(c *ui.Context) { renderProjectSkillsBody(c, st) }, 1000, 2000)
+	projTT := ui.NewTester(func() { renderProjectSkillsBody(st) }, 1000, 2000)
 	if !projTT.HasText("p-skill") || !projTT.HasText("Codex") || !projTT.HasText("Agent (1/1)") {
 		t.Fatalf("项目技能列表缺少 p-skill、Codex 或 Agent 按钮；全部文本=%v", projTT.Texts())
 	}

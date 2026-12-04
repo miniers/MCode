@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"context"
 	"errors"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"testing"
 	"time"
@@ -18,9 +19,9 @@ func TestAutomationSchedulePreviewError(t *testing.T) {
 	s := &chatState{client: &failingAutomationPreviewClient{NewFakeClient()}}
 	as := &automationState{scheduleType: "daily", timeOfDay: "09:00"}
 	defer as.stopSchedulePreview()
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		s.applyWorkspaceUpdates()
-		ui.Column(c).Fill().Children(func() { renderAutomationScheduleFields(c, s, as) })
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderAutomationScheduleFields(s, as) })
 	}, 660, 600)
 	waitFor(t, tt, func() bool { return tt.HasText("预览失败") })
 }
@@ -32,8 +33,8 @@ func TestAutomationScheduleVisualAllTypes(t *testing.T) {
 				s := &chatState{client: NewFakeClient()}
 				as := &automationState{scheduleType: tc.kind, intervalInput: "1", intervalUnit: "分钟", timeOfDay: "09:00", onceDateStr: "2030-01-01 09:00", cronExpr: "0 9 * * *"}
 				defer as.stopSchedulePreview()
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c.Key("host")).Fill().Children(func() { renderAutomationScheduleFields(c, s, as) })
+				tt := ui.NewTester(func() {
+					ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderAutomationScheduleFields(s, as) })
 				}, width, 600)
 				tt.Frame()
 				for _, label := range []string{"调度类型", tc.field, "时区"} {
@@ -57,8 +58,8 @@ func TestAutomationScheduleVisualPreviewPlacement(t *testing.T) {
 	as.previewVisible = true
 	now := time.Now()
 	as.preview.Times = []time.Time{now.Add(24 * time.Hour), now.Add(48 * time.Hour), now.Add(72 * time.Hour), now.Add(96 * time.Hour)}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("host")).Fill().Children(func() { renderAutomationScheduleFields(c, s, as) })
+	tt := ui.NewTester(func() {
+		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderAutomationScheduleFields(s, as) })
 	}, 660, 600)
 	tt.Frame()
 	if !tt.HasText("预计运行") || tt.HasText(automationShortTime(as.preview.Times[3], now)) {

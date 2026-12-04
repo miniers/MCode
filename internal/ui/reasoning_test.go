@@ -10,8 +10,8 @@ import (
 func TestLiveReasoningClickDoesNotChangeState(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	m := Message{ID: "live-reasoning", Role: "assistant", Kind: "reasoning", Text: "正在推理的正文"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderReasoningMessage(c, s, m, m.ID, false, false, TokenUsage{}, 0)
+	tt := ui.NewTester(func() {
+		renderReasoningMessage(s, m, m.ID, false, false, TokenUsage{}, 0)
 	}, 800, 600)
 	clickText(t, tt, "收起思考过程")
 	s.mu.Lock()
@@ -32,11 +32,11 @@ func TestThinkLabelLiveNoFramePending(t *testing.T) {
 		name string
 		view func(*ui.Context, *chatState, Message)
 	}{
-		{"reasoning", func(c *ui.Context, s *chatState, m Message) {
-			renderReasoningMessage(c, s, m, m.ID, false, false, TokenUsage{}, 0)
+		{"reasoning", func(s *chatState, m Message) {
+			renderReasoningMessage(s, m, m.ID, false, false, TokenUsage{}, 0)
 		}},
-		{"tool_beat", func(c *ui.Context, s *chatState, m Message) {
-			renderToolBeatReasoning(c, s, m, m.ID)
+		{"tool_beat", func(s *chatState, m Message) {
+			renderToolBeatReasoning(s, m, m.ID)
 		}},
 	}
 	for _, tc := range cases {
@@ -45,9 +45,9 @@ func TestThinkLabelLiveNoFramePending(t *testing.T) {
 			t.Cleanup(s.close)
 			m := Message{ID: "live-reasoning", Role: "assistant", Kind: "reasoning", Text: "正在推理的正文"}
 			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
 				builds++
-				tc.view(c, s, m)
+				tc.view(s, m)
 			}, 800, 300)
 			tt.Frame()
 			// 等待一次性的展开过渡与流式正文揭示收敛，之后流式标签静止时不应再请求帧或重建视图。

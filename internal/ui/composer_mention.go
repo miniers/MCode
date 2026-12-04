@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"mcode/internal/locale"
@@ -646,30 +647,29 @@ func (s *chatState) projectNameForThreadLocked(threadID string) string {
 }
 
 // renderMentionBreadcrumbs 渲染方案 B 顶部固定高度的路径面包屑；「会话」页签下也保留同高度。
-func renderMentionBreadcrumbs(c *ui.Context, s *chatState, tab, dir, rootName string) {
-	ui.Column(c.Key("mention-breadcrumbs-wrap")).FillWidth().Gap(0).Children(func() {
-		ui.Row(c.Key("mention-breadcrumbs")).
-			FillWidth().
-			Height(ControlMD).
-			Padding(0, Space3).
-			Gap(Space0).
-			AlignItems(ui.Center).
-			Clip().
+func renderMentionBreadcrumbs(s *chatState, tab, dir, rootName string) {
+	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+	ui.Column().Key("mention-breadcrumbs-wrap").Style(ui.Style{Width: style.Fill}).Children(func() {
+		ui.Row().Key("mention-breadcrumbs").
+			Style(ui.Style{Width: style.Fill, Height: style.Px(
+				ControlMD), Padding: style.Pad(
+
+				0, Space3), Gap: Space0, Align: style.Center, Overflow: style.Clip}).
 			Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if tab == mentionTabThread {
-					ui.Text(c, locale.T("cmpMentionRecentChats")).
-						FontSize(uiFont(TypeCaption)).
-						FontWeight(weightFor(c, 500)).
-						TextColor(ThemePrimaryText(c)).
-						SingleLine()
+					ui.Text(locale.T("cmpMentionRecentChats")).
+						Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(
+							weightFor(500)), TextColor: ThemePrimaryText(), MaxLines: 1})
 					return
 				}
 				parts := []string(nil)
 				if clean := trimMentionSlashes(dir); clean != "" {
 					parts = strings.Split(clean, "/")
 				}
-				renderMentionCrumbButton(c, s, "mention-crumb-root", rootName, "", len(parts) == 0)
+				renderMentionCrumbButton(s, "mention-crumb-root", rootName, "", len(parts) == 0)
 				acc := ""
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i, part := range parts {
 					if acc == "" {
 						acc = part
@@ -678,27 +678,26 @@ func renderMentionBreadcrumbs(c *ui.Context, s *chatState, tab, dir, rootName st
 					}
 					targetDir := acc
 					isLast := i == len(parts)-1
-					ui.Icon(c, IconChevronRight()).
-						Size(mentionMenuCrumbSepSize, mentionMenuCrumbSepSize).
-						TextColor(ThemeTertiaryText(c))
-					renderMentionCrumbButton(c, s, fmt.Sprintf("mention-crumb-%d", i), part, targetDir, isLast)
+					ui.Icon(IconChevronRight()).
+						Style(ui.Style{Width: style.Px(mentionMenuCrumbSepSize), Height: style.Px(mentionMenuCrumbSepSize), TextColor: ThemeTertiaryText()})
+					renderMentionCrumbButton(s, fmt.Sprintf("mention-crumb-%d", i), part, targetDir, isLast)
 				}
 			})
-		ui.Box(c.Key("mention-breadcrumbs-divider")).FillWidth().Height(Hairline).Background(ThemeBorder(c))
+		ui.Box().Key("mention-breadcrumbs-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
 	})
 }
 
-func renderMentionCrumbButton(c *ui.Context, s *chatState, key, label, targetDir string, current bool) {
-	btn := ui.ButtonBase(c.Key(key)).
+func renderMentionCrumbButton(s *chatState, key, label, targetDir string, current bool) {
+	btn := ui.ButtonBase().Key(key).
 		Label(label).
-		Height(ControlXS).
-		Padding(0, Space1).
-		Radius(RadiusXS)
-	color := ThemeSecondaryText(c)
+		Style(ui.Style{Height: style.Px(ControlXS), Padding: style.Pad(
+			0, Space1), Radius: RadiusXS})
+	color := ThemeSecondaryText()
 	if current {
-		color = ThemePrimaryText(c)
+		color = ThemePrimaryText()
 	} else {
-		btn.Cursor(ui.CursorPointer).OnClick(func() {
+		// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		btn.Cursor(style.CursorPointer).OnClick(func() {
 			s.mu.Lock()
 			if s.completionKind == completionMention {
 				s.enterMentionDirLocked(targetDir, "back")
@@ -706,18 +705,19 @@ func renderMentionCrumbButton(c *ui.Context, s *chatState, key, label, targetDir
 			s.mu.Unlock()
 			s.invalidate()
 		})
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 		if btn.Hovered() {
-			btn.Background(ThemeOverlayHover(c))
-			color = ThemePrimaryText(c)
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			btn.Background(ThemeOverlayHover())
+			color = ThemePrimaryText()
 		}
 	}
 	btn.Children(func() {
-		txt := ui.Text(c, label).
-			FontSize(uiFont(TypeCaption)).
-			TextColor(color).
-			SingleLine()
+		txt := ui.Text(label).
+			Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: color, MaxLines: 1})
 		if current {
-			txt.FontWeight(weightFor(c, 500))
+			// TODO(mygo 1.0): .FontWeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			txt.FontWeight(weightFor(500))
 		}
 	})
 }
@@ -831,10 +831,11 @@ func lowerRunes(s string) []rune {
 }
 
 // renderMentionHighlightedText 用 ui.RichText 对命中字符分段着色；无命中时直接渲染 ui.Text。
-func renderMentionHighlightedText(c *ui.Context, text string, hits []int, mono bool, size float32, baseColor ui.Color, maxW float32) ui.Element {
+func renderMentionHighlightedText(text string, hits []int, mono bool, size float32, baseColor style.Color, maxW float32) ui.Element {
 	var el ui.Element
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(hits) == 0 {
-		el = ui.Text(c, text)
+		el = ui.Text(text)
 	} else {
 		runes := []rune(text)
 		hitSet := make(map[int]bool, len(hits))
@@ -842,9 +843,9 @@ func renderMentionHighlightedText(c *ui.Context, text string, hits []int, mono b
 			hitSet[h] = true
 		}
 		spans := make([]ui.Span, 0, len(hits)*2+1)
-		hlColor := ThemeAccent(c)
-		hlBg := ThemeAccentSubtle(c)
-		hlWeight := weightFor(c, 600)
+		hlColor := ThemeAccent()
+		hlBg := ThemeAccentSubtle()
+		hlWeight := weightFor(600)
 		start := 0
 		curHit := hitSet[0]
 		for i := 1; i <= len(runes); i++ {
@@ -862,7 +863,7 @@ func renderMentionHighlightedText(c *ui.Context, text string, hits []int, mono b
 				curHit = nextHit
 			}
 		}
-		el = ui.RichText(c, spans...)
+		el = ui.RichText(spans...)
 	}
 	el.FontSize(size).TextColor(baseColor).SingleLine().Ellipsis("…")
 	if mono {
@@ -876,7 +877,7 @@ func renderMentionHighlightedText(c *ui.Context, text string, hits []int, mono b
 
 // renderMentionBody 渲染方案 B 固定高度主体：左侧候选列表 +（宽面板下）右侧预览区。
 func renderMentionBody(
-	c *ui.Context,
+
 	s *chatState,
 	threadID string,
 	panelW float32,
@@ -899,26 +900,29 @@ func renderMentionBody(
 		listW = mentionMenuListWidth
 	}
 
-	ui.Row(c.Key("mention-body")).
-		FillWidth().
-		Height(mentionMenuBodyHeight).
-		Gap(0).
-		Clip().
+	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+	ui.Row().Key("mention-body").
+		Style(ui.Style{Width: style.Fill, Height: style.Px(
+			mentionMenuBodyHeight), Overflow: style.Clip}).
 		Children(func() {
-			listPane := ui.Column(c.Key("mention-list-pane")).
-				FillHeight().
-				Gap(0).
-				Clip()
+			// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+			listPane := ui.Column().Key("mention-list-pane").
+				Style(ui.Style{Height: style.Fill, Overflow: style.Clip})
 			if showPreview {
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				// TODO(mygo 1.0): .Width is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				listPane.Width(listW).Shrink(0)
 			} else {
+				// TODO(mygo 1.0): .MinWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				// TODO(mygo 1.0): .Grow is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				listPane.Grow(1).MinWidth(0)
 			}
 			listPane.Children(func() {
-				renderMentionListPane(c, s, listW, items, reasons, selected, scrollSelection, tab, query, errMsg, loading, dirAnim, dirAnimRun, draft, hoveredIdx)
+				renderMentionListPane(s, listW, items, reasons, selected, scrollSelection, tab, query, errMsg, loading, dirAnim, dirAnimRun, draft, hoveredIdx)
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if showPreview {
-				ui.Box(c.Key("mention-split-divider")).Width(Hairline).FillHeight().Background(ThemeBorder(c))
+				ui.Box().Key("mention-split-divider").Style(ui.Style{Width: style.Px(Hairline), Height: style.Fill, Background: ThemeBorder()})
 				var selItem *completionItem
 				var selReason string
 				previewErr := errMsg
@@ -932,13 +936,13 @@ func renderMentionBody(
 						selReason = reasons[selected]
 					}
 				}
-				renderMentionPreviewPane(c, s, threadID, selItem, selReason, loading && len(items) == 0, previewErr)
+				renderMentionPreviewPane(s, threadID, selItem, selReason, loading && len(items) == 0, previewErr)
 			}
 		})
 }
 
 func renderMentionListPane(
-	c *ui.Context,
+
 	s *chatState,
 	listW float32,
 	items []completionItem,
@@ -954,96 +958,88 @@ func renderMentionListPane(
 	draft string,
 	hoveredIdx *int,
 ) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if errMsg != "" && tab != mentionTabThread {
-		ui.Column(c.Key("mention-error-state")).
-			FillWidth().
-			FillHeight().
-			Center().
-			Padding(Space4).
-			Gap(Space2).
+		ui.Column().Key("mention-error-state").
+			Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(
+
+				Space4), Gap: Space2}).
 			Children(func() {
-				ui.Icon(c, IconAlertTriangle()).Size(IconMD, IconMD).TextColor(ThemeDanger(c))
-				ui.Text(c, locale.T("cmpMentionSearchError")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
-				ui.Text(c, errMsg).
-					FontSize(uiFont(TypeCaption)).
-					Font("monospace").
-					TextColor(ThemeSecondaryText(c)).
-					MaxLines(2).
-					Ellipsis("…")
+				ui.Icon(IconAlertTriangle()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeDanger()})
+				ui.Text(locale.T("cmpMentionSearchError")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				ui.Text(errMsg).
+					Style(ui.Style{FontSize: uiFont(TypeCaption), Font: "monospace", TextColor: ThemeSecondaryText(), MaxLines: 2, Ellipsis: "…"})
 			})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if loading && len(items) == 0 {
-		ui.Column(c.Key("mention-loading-state")).
-			FillWidth().
-			FillHeight().
-			Center().
-			Padding(Space4).
-			Gap(Space2).
+		ui.Column().Key("mention-loading-state").
+			Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(
+
+				Space4), Gap: Space2}).
 			Children(func() {
-				if reduceMotion(c) {
-					ui.Icon(c, IconLoader()).Size(IconMD, IconMD).TextColor(ThemeSecondaryText(c))
+				if reduceMotion() {
+					ui.Icon(IconLoader()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText()})
 				} else {
-					renderRunningGlyph(c, "mention-loading-glyph", IconMD, ThemeSecondaryText(c))
+					renderRunningGlyph("mention-loading-glyph", IconMD, ThemeSecondaryText())
 				}
-				ui.Text(c, locale.T("cmpMentionSearching")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+				ui.Text(locale.T("cmpMentionSearching")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(items) == 0 {
 		emptyMsg := locale.T("cmpCompleteNoFileMatch")
 		if tab == mentionTabThread {
 			emptyMsg = locale.T("cmpCompleteNoChatMatch")
 		}
-		ui.Column(c.Key("mention-empty-state")).
-			FillWidth().
-			FillHeight().
-			Center().
-			Padding(Space4).
-			Gap(Space2).
+		ui.Column().Key("mention-empty-state").
+			Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(
+
+				Space4), Gap: Space2}).
 			Children(func() {
-				ui.Icon(c, IconSearch()).Size(IconMD, IconMD).TextColor(ThemeSecondaryText(c))
-				ui.Text(c, emptyMsg).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+				ui.Icon(IconSearch()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText()})
+				ui.Text(emptyMsg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			})
 		return
 	}
 
-	ui.Scroll(c.Key("composer-complete-scroll")).
-		FillWidth().
-		FillHeight().
+	ui.ScrollView().Key("composer-complete-scroll").
+		Style(ui.Style{Width: style.Fill, Height: style.Fill}).
 		Children(func() {
-			listCol := ui.Column(c.Key("composer-complete-list")).
-				FillWidth().
-				Padding(Space1).
-				Gap(Space0)
+			listCol := ui.Column().Key("composer-complete-list").
+				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+					Space1), Gap: Space0})
 			slide := float32(0)
-			if !reduceMotion(c) && dirAnimRun > 0 && dirAnim != "" {
+			if !reduceMotion() && dirAnimRun > 0 && dirAnim != "" {
 				startX := mentionMenuDirSlideOffset
 				if dirAnim == "back" {
 					startX = -mentionMenuDirSlideOffset
 				}
+				// TODO(mygo 1.0): .Keyframes is not in 1.0: see docs/ui/migration.md
 				slide = listCol.Keyframes("mention-dir-slide", []ui.Keyframe{
 					{At: 0, Value: startX},
 					{At: DurFast, Value: 0, Ease: EaseOut},
 				}, ui.KeyframeOptions{Run: dirAnimRun})
 			}
 			if slide != 0 {
+				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 				listCol.Translate(slide, 0)
 			}
 			listCol.Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i, item := range items {
 					idx := i
 					it := item
 					if it.Header {
-						ui.Row(c.Key(fmt.Sprintf("composer-complete-header-%d", idx))).
-							FillWidth().
-							Padding(Space1, Space3).
-							AlignItems(ui.Center).
+						ui.Row().Key(fmt.Sprintf("composer-complete-header-%d", idx)).
+							Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+								Space1, Space3), Align: style.Center}).
 							Children(func() {
-								ui.Text(c, it.Label).
-									FontSize(uiFont(TypeCaption)).
-									FontWeight(weightFor(c, 600)).
-									TextColor(ThemeTertiaryText(c))
+								ui.Text(it.Label).
+									Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(
+										weightFor(600)), TextColor: ThemeTertiaryText()})
 							})
 						continue
 					}
@@ -1051,16 +1047,16 @@ func renderMentionListPane(
 					if idx < len(reasons) {
 						reason = reasons[idx]
 					}
-					renderMentionRow(c, s, listW, idx, it, reason, idx == selected, scrollSelection, query, draft, hoveredIdx)
+					renderMentionRow(s, listW, idx, it, reason, idx == selected, scrollSelection, query, draft, hoveredIdx)
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if loading {
-					ui.Row(c.Key("composer-complete-loading")).
-						FillWidth().
-						Padding(Space1, Space3).
+					ui.Row().Key("composer-complete-loading").
+						Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+							Space1, Space3)}).
 						Children(func() {
-							ui.Text(c, locale.T("cmpAttachReadingText")).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(ThemeSecondaryText(c))
+							ui.Text(locale.T("cmpAttachReadingText")).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 						})
 				}
 			})
@@ -1068,7 +1064,7 @@ func renderMentionListPane(
 }
 
 func renderMentionRow(
-	c *ui.Context,
+
 	s *chatState,
 	listW float32,
 	idx int,
@@ -1080,14 +1076,12 @@ func renderMentionRow(
 	draft string,
 	hoveredIdx *int,
 ) {
-	row := ui.Row(c.Key(fmt.Sprintf("composer-complete-%d", idx))).
-		FillWidth().
-		Padding(Space1, Space3).
-		Radius(RadiusSM).
-		AlignItems(ui.Center).
-		Gap(Space2)
+	row := ui.Row().Key(fmt.Sprintf("composer-complete-%d", idx)).
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			Space1, Space3), Radius: RadiusSM, Align: style.Center, Gap: Space2})
 	if reason == "" {
-		row.Cursor(ui.CursorPointer).OnClick(func() {
+		// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		row.Cursor(style.CursorPointer).OnClick(func() {
 			s.mu.Lock()
 			if s.draft == draft && s.completionKind == completionMention && !s.isComposing && !s.completionSuspended {
 				if it.IsDir {
@@ -1099,12 +1093,14 @@ func renderMentionRow(
 			s.mu.Unlock()
 			s.invalidate()
 		})
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 		if row.Hovered() {
 			*hoveredIdx = idx
 		}
 	}
 	if isSelected {
-		row.Background(ThemeOverlaySelected(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		row.Background(ThemeOverlaySelected())
 		if scrollSelection {
 			row.ScrollIntoView()
 		}
@@ -1118,91 +1114,90 @@ func renderMentionRow(
 		case it.IsDir:
 			icon = IconFolder()
 		}
-		iconColor := ThemeSecondaryText(c)
+		iconColor := ThemeSecondaryText()
 		if isSelected && reason == "" {
-			iconColor = ThemeAccent(c)
+			iconColor = ThemeAccent()
 		} else if it.Ignored && reason == "" {
-			iconColor = ThemeSecondaryText(c).Alpha(mentionMenuIgnoredOpacity)
+			iconColor = ThemeSecondaryText().Alpha(mentionMenuIgnoredOpacity)
 		}
-		ui.Icon(c, icon).Size(IconSM, IconSM).TextColor(iconColor)
+		ui.Icon(icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: iconColor})
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if reason != "" {
-			ui.Text(c, locale.T("cmpMentionExpiredChat", "reason", reason)).
-				FontSize(uiFont(TypeBody)).
-				TextColor(ThemeSecondaryText(c)).
-				Shrink(0).
-				MaxWidth(listW * mentionMenuNameMaxRatio).
-				SingleLine().
-				Ellipsis("…")
-			ui.Spacer(c)
-			ui.Text(c, reason).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(ThemeDanger(c)).
-				SingleLine().
-				Ellipsis("…").
-				Shrink(1).
-				MinWidth(0)
+			ui.Text(locale.T("cmpMentionExpiredChat", "reason", reason)).
+				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), NoShrink: true, MaxWidth: style.Px(
+
+					listW * mentionMenuNameMaxRatio), MaxLines: 1, Ellipsis: "…"})
+			ui.Spacer()
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Text(reason).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+					0)}).Shrink(1)
+
 			return
 		}
 
 		nameHits, dirHits := mentionMatchHits(query, it)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if it.ThreadID != "" {
-			nameColor := ThemePrimaryText(c)
-			renderMentionHighlightedText(c, it.Label, nameHits, false, uiFont(TypeBody), nameColor, 0).
+			nameColor := ThemePrimaryText()
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			renderMentionHighlightedText(it.Label, nameHits, false, uiFont(TypeBody), nameColor, 0).
 				Shrink(1).
-				MinWidth(0)
-			ui.Spacer(c)
+				Style(ui.Style{MinWidth: style.Px(0)})
+			ui.Spacer()
 			if it.Detail != "" {
-				ui.Text(c, it.Detail).
-					FontSize(uiFont(TypeCaption)).
-					TextColor(ThemeTertiaryText(c)).
-					SingleLine().
-					Shrink(0)
+				ui.Text(it.Detail).
+					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, NoShrink: true})
 			}
 			return
 		}
 
-		nameColor := ThemePrimaryText(c)
-		hintColor := ThemeSecondaryText(c)
+		nameColor := ThemePrimaryText()
+		hintColor := ThemeSecondaryText()
 		if it.Ignored {
-			nameColor = ThemePrimaryText(c).Alpha(mentionMenuIgnoredOpacity)
-			hintColor = ThemeSecondaryText(c).Alpha(mentionMenuIgnoredOpacity)
+			nameColor = ThemePrimaryText().Alpha(mentionMenuIgnoredOpacity)
+			hintColor = ThemeSecondaryText().Alpha(mentionMenuIgnoredOpacity)
 		}
-		nameEl := renderMentionHighlightedText(c, it.Label, nameHits, true, uiFont(TypeBody), nameColor, listW*mentionMenuNameMaxRatio)
+		nameEl := renderMentionHighlightedText(it.Label, nameHits, true, uiFont(TypeBody), nameColor, listW*mentionMenuNameMaxRatio)
 		if it.Detail != "" {
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			nameEl.Shrink(0)
-			renderMentionHighlightedText(c, it.Detail, dirHits, true, uiFont(TypeFootnote), hintColor, 0).
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			renderMentionHighlightedText(it.Detail, dirHits, true, uiFont(TypeFootnote), hintColor, 0).
 				Shrink(1).
-				MinWidth(0)
+				Style(ui.Style{MinWidth: style.Px(0)})
 		} else {
+			// TODO(mygo 1.0): .MinWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			nameEl.Shrink(1).MinWidth(0)
 		}
-		ui.Spacer(c)
+		ui.Spacer()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if it.IsDir {
-			ui.Icon(c, IconChevronRight()).Size(IconSM, IconSM).TextColor(ThemeTertiaryText(c))
+			ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()})
 		}
 	})
 }
 
-func renderMentionPreviewPane(c *ui.Context, s *chatState, threadID string, item *completionItem, unavailableReason string, listLoading bool, listErr string) {
-	ui.Column(c.Key("mention-preview-pane")).
-		Grow(1).
-		MinWidth(0).
-		FillHeight().
-		Padding(Space3).
-		Gap(Space2).
-		Background(ThemeSurfaceMain(c)).
-		Clip().
+func renderMentionPreviewPane(s *chatState, threadID string, item *completionItem, unavailableReason string, listLoading bool, listErr string) {
+	ui.Column().Key("mention-preview-pane").
+		Style(ui.Style{Grow: 1, MinWidth: style.Px(
+			0), Height: style.Fill, Padding: style.Pad(
+
+			Space3), Gap: Space2, Background: ThemeSurfaceMain(), Overflow: style.Clip}).
 		Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if listLoading || listErr != "" || item == nil {
-				ui.Column(c.Key("mention-preview-empty")).FillWidth().FillHeight().Center().Children(func() {
-					ui.Text(c, "—").FontSize(uiFont(TypeCaption)).TextColor(ThemeTertiaryText(c))
+				ui.Column().Key("mention-preview-empty").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center}).Children(func() {
+					ui.Text("—").Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText()})
 				})
 				return
 			}
 
 			if item.ThreadID != "" {
-				renderMentionThreadPreview(c, s, item, unavailableReason)
+				renderMentionThreadPreview(s, item, unavailableReason)
 				return
 			}
 
@@ -1214,75 +1209,67 @@ func renderMentionPreviewPane(c *ui.Context, s *chatState, threadID string, item
 			s.mu.Unlock()
 
 			if item.IsDir {
-				renderMentionDirPreview(c, item, cached)
+				renderMentionDirPreview(item, cached)
 				return
 			}
-			renderMentionFilePreview(c, item, cached)
+			renderMentionFilePreview(item, cached)
 		})
 }
 
-func renderMentionItemPreviewHeader(c *ui.Context, icon *ui.SVG, title, meta string, mono bool) {
-	ui.Column(c.Key("mention-preview-head-wrap")).FillWidth().Gap(0).Children(func() {
-		ui.Row(c.Key("mention-preview-head")).
-			FillWidth().
-			Padding(0, 0, Space2, 0).
-			Gap(Space2).
-			AlignItems(ui.Center).
+func renderMentionItemPreviewHeader(icon *ui.SVG, title, meta string, mono bool) {
+	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+	ui.Column().Key("mention-preview-head-wrap").Style(ui.Style{Width: style.Fill}).Children(func() {
+		ui.Row().Key("mention-preview-head").
+			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+				0, 0, Space2, 0), Gap: Space2, Align: style.Center}).
 			Children(func() {
-				ui.Icon(c, icon).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
-				t := ui.Text(c, title).
-					FontSize(uiFont(TypeFootnote)).
-					FontWeight(weightFor(c, 600)).
-					TextColor(ThemePrimaryText(c)).
-					SingleLine().
-					Ellipsis("…").
-					Shrink(1).
-					MinWidth(0)
+				ui.Icon(icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				t := ui.Text(title).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(
+						weightFor(600)), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+						0)}).Shrink(1)
+
 				if mono {
+					// TODO(mygo 1.0): .Font is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					t.Font("monospace")
 				}
-				ui.Spacer(c)
+				ui.Spacer()
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if meta != "" {
-					ui.Text(c, meta).
-						FontSize(uiFont(TypeCaption)).
-						TextColor(ThemeTertiaryText(c)).
-						SingleLine().
-						Shrink(0)
+					ui.Text(meta).
+						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, NoShrink: true})
 				}
 			})
-		ui.Box(c.Key("mention-preview-head-divider")).FillWidth().Height(Hairline).Background(ThemeBorder(c))
+		ui.Box().Key("mention-preview-head-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
 	})
 }
 
-func renderMentionThreadPreview(c *ui.Context, s *chatState, item *completionItem, unavailableReason string) {
-	renderMentionItemPreviewHeader(c, IconMessageSquarePlus(), item.Label, item.Detail, false)
+func renderMentionThreadPreview(s *chatState, item *completionItem, unavailableReason string) {
+	renderMentionItemPreviewHeader(IconMessageSquarePlus(), item.Label, item.Detail, false)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if unavailableReason != "" {
-		ui.Text(c, unavailableReason).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
+		ui.Text(unavailableReason).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 		return
 	}
 	digest := mentionPreviewDigestOf(item.ThreadID)
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case digest == nil || digest.loading:
-		ui.Text(c, locale.T("cmpAttachReadingText")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+		ui.Text(locale.T("cmpAttachReadingText")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 	case digest.err != "":
-		ui.Text(c, locale.T("cmpLoadFailedWithErr", "err", digest.err)).
-			FontSize(uiFont(TypeFootnote)).
-			TextColor(ThemeDanger(c)).
-			MaxLines(4).
-			Ellipsis("…")
+		ui.Text(locale.T("cmpLoadFailedWithErr", "err", digest.err)).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 4, Ellipsis: "…"})
 	default:
 		summary := mentionThreadPreviewSummary(digest)
 		if summary == "" {
 			summary = locale.T("cmpMentionChatNoContent")
 		}
-		ui.Text(c, summary).
-			FontSize(uiFont(TypeFootnote)).
-			LineHeight(1.5).
-			TextColor(ThemeSecondaryText(c)).
-			FillWidth().
-			MinWidth(0).
-			MaxLines(8).
-			Ellipsis("…")
+		ui.Text(summary).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), LineHeight: 1.5, TextColor: ThemeSecondaryText(), Width: style.Fill, MinWidth: style.Px(
+
+				0), MaxLines: 8, Ellipsis: "…"})
 	}
 }
 
@@ -1306,23 +1293,21 @@ func mentionThreadPreviewSummary(d *mentionPreviewDigest) string {
 	return strings.Join(parts, "\n\n")
 }
 
-func renderMentionDirPreview(c *ui.Context, item *completionItem, preview *mentionItemPreview) {
+func renderMentionDirPreview(item *completionItem, preview *mentionItemPreview) {
 	meta := ""
 	if preview != nil && !preview.loading && preview.err == "" {
 		meta = locale.T("cmpItemsCount", "count", len(preview.dirEntries))
 	}
-	renderMentionItemPreviewHeader(c, IconFolderOpen(), item.Path+"/", meta, true)
+	renderMentionItemPreviewHeader(IconFolderOpen(), item.Path+"/", meta, true)
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case preview == nil || preview.loading:
-		ui.Text(c, locale.T("cmpAttachReadingText")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+		ui.Text(locale.T("cmpAttachReadingText")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 	case preview.err != "":
-		ui.Text(c, locale.T("cmpLoadFailedWithErr", "err", preview.err)).
-			FontSize(uiFont(TypeFootnote)).
-			TextColor(ThemeDanger(c)).
-			MaxLines(4).
-			Ellipsis("…")
+		ui.Text(locale.T("cmpLoadFailedWithErr", "err", preview.err)).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 4, Ellipsis: "…"})
 	case len(preview.dirEntries) == 0:
-		ui.Text(c, locale.T("cmpMentionEmptyDir")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeTertiaryText(c))
+		ui.Text(locale.T("cmpMentionEmptyDir")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeTertiaryText()})
 	default:
 		shown := preview.dirEntries
 		extra := 0
@@ -1330,7 +1315,7 @@ func renderMentionDirPreview(c *ui.Context, item *completionItem, preview *menti
 			extra = len(shown) - mentionPreviewMaxDirRows
 			shown = shown[:mentionPreviewMaxDirRows]
 		}
-		ui.Column(c.Key("mention-preview-dir-list")).FillWidth().Gap(Space1).Children(func() {
+		ui.Column().Key("mention-preview-dir-list").Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
 			for i, entry := range shown {
 				icon := IconFile()
 				name := entry.Name
@@ -1340,27 +1325,21 @@ func renderMentionDirPreview(c *ui.Context, item *completionItem, preview *menti
 						name += "/"
 					}
 				}
-				ui.Row(c.Key(fmt.Sprintf("mention-preview-dir-item-%d", i))).
-					FillWidth().
-					Gap(Space2).
-					AlignItems(ui.Center).
+				ui.Row().Key(fmt.Sprintf("mention-preview-dir-item-%d", i)).
+					Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
 					Children(func() {
-						ui.Icon(c, icon).Size(mentionMenuCrumbSepSize, mentionMenuCrumbSepSize).TextColor(ThemeTertiaryText(c))
-						ui.Text(c, name).
-							FontSize(uiFont(TypeCaption)).
-							Font("monospace").
-							TextColor(ThemeSecondaryText(c)).
-							SingleLine().
-							Ellipsis("…").
-							Shrink(1).
-							MinWidth(0)
+						ui.Icon(icon).Style(ui.Style{Width: style.Px(mentionMenuCrumbSepSize), Height: style.Px(mentionMenuCrumbSepSize), TextColor: ThemeTertiaryText()})
+						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						ui.Text(name).
+							Style(ui.Style{FontSize: uiFont(TypeCaption), Font: "monospace", TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+								0)}).Shrink(1)
+
 					})
 			}
 			if extra > 0 {
-				ui.Text(c, locale.T("cmpMentionMoreItems", "count", extra)).
-					FontSize(uiFont(TypeCaption)).
-					Font("monospace").
-					TextColor(ThemeTertiaryText(c))
+				ui.Text(locale.T("cmpMentionMoreItems", "count", extra)).
+					Style(ui.Style{FontSize: uiFont(TypeCaption), Font: "monospace", TextColor: ThemeTertiaryText()})
 			}
 		})
 	}
@@ -1374,7 +1353,7 @@ func isMentionPreviewUnsupportedErr(err error) bool {
 	return strings.Contains(msg, "unsupported") || strings.Contains(msg, "not supported")
 }
 
-func renderMentionFilePreview(c *ui.Context, item *completionItem, preview *mentionItemPreview) {
+func renderMentionFilePreview(item *completionItem, preview *mentionItemPreview) {
 	meta := ""
 	if item.Ignored {
 		meta = ".gitignore"
@@ -1390,46 +1369,37 @@ func renderMentionFilePreview(c *ui.Context, item *completionItem, preview *ment
 			}
 		}
 	}
-	renderMentionItemPreviewHeader(c, IconFile(), item.Path, meta, true)
+	renderMentionItemPreviewHeader(IconFile(), item.Path, meta, true)
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case preview == nil || preview.loading:
-		ui.Text(c, locale.T("cmpAttachReadingText")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+		ui.Text(locale.T("cmpAttachReadingText")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 	case preview.err != "":
-		ui.Text(c, locale.T("cmpLoadFailedWithErr", "err", preview.err)).
-			FontSize(uiFont(TypeFootnote)).
-			TextColor(ThemeDanger(c)).
-			MaxLines(4).
-			Ellipsis("…")
+		ui.Text(locale.T("cmpLoadFailedWithErr", "err", preview.err)).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 4, Ellipsis: "…"})
 	case preview.kind == "binary":
-		ui.Text(c, locale.T("cmpMentionBinaryNoPreview")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeTertiaryText(c))
+		ui.Text(locale.T("cmpMentionBinaryNoPreview")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeTertiaryText()})
 	case preview.kind == "image":
-		ui.Text(c, locale.T("cmpMentionImageNoPreview")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeTertiaryText(c))
+		ui.Text(locale.T("cmpMentionImageNoPreview")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeTertiaryText()})
 	case preview.kind == "" && len(preview.lines) == 0 && preview.totalSize == 0 && preview.err == "":
 		// 客户端不支持或空响应时保持空白。
 	case len(preview.lines) == 0:
-		ui.Text(c, locale.T("cmpMentionEmptyFile")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeTertiaryText(c))
+		ui.Text(locale.T("cmpMentionEmptyFile")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeTertiaryText()})
 	default:
-		ui.Column(c.Key("mention-preview-code")).FillWidth().Gap(0).Clip().Children(func() {
+		// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+		ui.Column().Key("mention-preview-code").Style(ui.Style{Width: style.Fill, Overflow: style.Clip}).Children(func() {
 			for i, line := range preview.lines {
-				ui.Row(c.Key(fmt.Sprintf("mention-preview-code-line-%d", i))).
-					FillWidth().
-					Gap(Space2).
-					AlignItems(ui.Center).
+				ui.Row().Key(fmt.Sprintf("mention-preview-code-line-%d", i)).
+					Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
 					Children(func() {
-						ui.Text(c, strconv.Itoa(i+1)).
-							Width(mentionPreviewLineNumW).
-							FontSize(uiFont(TypeCaption)).
-							Font("monospace").
-							TextColor(ThemeTertiaryText(c)).
-							Shrink(0)
-						ui.Text(c, line).
-							FontSize(uiFont(TypeCaption)).
-							Font("monospace").
-							TextColor(ThemeSecondaryText(c)).
-							SingleLine().
-							Ellipsis("…").
-							Shrink(1).
-							MinWidth(0)
+						ui.Text(strconv.Itoa(i + 1)).
+							Style(ui.Style{Width: style.Px(mentionPreviewLineNumW), FontSize: uiFont(TypeCaption), Font: "monospace", TextColor: ThemeTertiaryText(), NoShrink: true})
+						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						ui.Text(line).
+							Style(ui.Style{FontSize: uiFont(TypeCaption), Font: "monospace", TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+								0)}).Shrink(1)
+
 					})
 			}
 		})

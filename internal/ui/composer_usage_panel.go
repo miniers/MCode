@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 	"mcode/internal/providers/agy/quota"
@@ -753,57 +754,47 @@ func quotaGroupPlan(windows []ProviderQuotaWindow) string {
 }
 
 // creditsAmountColor 返回余额金额文本颜色：余额不足（Depleted）时用错误色，否则主文本色。
-func creditsAmountColor(c *ui.Context, credits ProviderCredits) ui.Color {
+func creditsAmountColor(credits ProviderCredits) style.Color {
 	if credits.Depleted() {
-		return ThemeDanger(c)
+		return ThemeDanger()
 	}
-	return ThemePrimaryText(c)
+	return ThemePrimaryText()
 }
 
 // renderComposerCreditsRow 渲染一行预付费余额：金额与设置页余额面板同格式（AmountText 优先，
 // 缺失时用「金额 + 币种」），余额不足时金额标红并跟一个「余额不足」标记。
-func renderComposerCreditsRow(c *ui.Context, key string, credits ProviderCredits) {
+func renderComposerCreditsRow(key string, credits ProviderCredits) {
 	amount := strings.TrimSpace(credits.AmountText)
 	if amount == "" {
 		amount = strings.TrimSpace(fmt.Sprintf("%.2f %s", credits.Total, credits.Currency))
 	}
 	depleted := credits.Depleted()
-	ui.Row(c.Key(key)).
-		FillWidth().
-		AlignItems(ui.Center).
-		Gap(Space3).
+	ui.Row().Key(key).
+		Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
 		Children(func() {
-			ui.Text(c, locale.T("cmpBalance")).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(ThemeSecondaryText(c))
-			ui.Box(c.Key(key + "-spacer")).Grow(1)
-			ui.Text(c, amount).
-				FontSize(uiFont(TypeFootnote)).
-				FontWeight(500).
-				TextColor(creditsAmountColor(c, credits)).
-				SingleLine()
+			ui.Text(locale.T("cmpBalance")).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+			ui.Box().Key(key + "-spacer").Style(ui.Style{Grow: 1})
+			ui.Text(amount).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: creditsAmountColor(credits), MaxLines: 1})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if depleted {
-				ui.Text(c, locale.T("cmpBalanceInsufficient")).
-					FontSize(uiFont(TypeCaption)).
-					TextColor(ThemeDanger(c)).
-					SingleLine()
+				ui.Text(locale.T("cmpBalanceInsufficient")).
+					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1})
 			}
 		})
 }
 
 // renderComposerCreditsErrRow 在原本显示余额的位置展示一行错误色简短提示。
-func renderComposerCreditsErrRow(c *ui.Context, key, errText string) {
-	ui.Row(c.Key(key)).
-		FillWidth().
-		AlignItems(ui.Center).
-		Gap(Space3).
+func renderComposerCreditsErrRow(key, errText string) {
+	ui.Row().Key(key).
+		Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
 		Children(func() {
-			ui.Text(c, errText).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(ThemeDanger(c)).
-				SingleLine().
-				Ellipsis("…").
-				MinWidth(0).
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Text(errText).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+					0)}).
 				Shrink(1)
 		})
 }
@@ -871,7 +862,7 @@ func latestTurnCostLocked(u ThreadUsage, cumulative bool) float64 {
 const usagePopoverWidth float32 = 360
 
 // renderUsagePanel 渲染上下文用量浮窗内容（卡片外观由 PopoverBase 的外层面板提供）。
-func renderUsagePanel(c *ui.Context, s *chatState, th *Thread) {
+func renderUsagePanel(s *chatState, th *Thread) {
 	if s != nil && s.composerView.usageOpen {
 		markComposerCreditsPopoverOpen(s, true, false)
 	}
@@ -879,14 +870,10 @@ func renderUsagePanel(c *ui.Context, s *chatState, th *Thread) {
 	if th != nil {
 		threadProvider = th.Provider
 	}
-	popoverCardShadow(ui.Column(c.Key("composer-usage-panel")).
+	popoverCardShadow(ui.Column().Key("composer-usage-panel").
 		Label(locale.T("cmpUsagePanelLabel")).
-		Width(clampPopoverWidth(c, usagePopoverWidth)).
-		Padding(Space4, Space5, Space4, Space5).
-		Gap(Space4).
-		Radius(RadiusMD).
-		Background(ThemeSurface(c)).
-		Border(Hairline, ThemeBorder(c)).
+		Style(ui.Style{Width: style.Px(clampPopoverWidth(usagePopoverWidth)), Padding: style.Pad(
+			Space4, Space5, Space4, Space5), Gap: Space4, Radius: RadiusMD, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).
 		Children(func() {
 			// 1. 上下文窗口区域
 			used, limit, ok := currentThreadContextTokens(s, th)
@@ -901,127 +888,116 @@ func renderUsagePanel(c *ui.Context, s *chatState, th *Thread) {
 				canForward = false
 			}
 
-			ui.Column(c.Key("composer-usage-context-section")).
-				FillWidth().
-				Gap(Space3).
+			ui.Column().Key("composer-usage-context-section").
+				Style(ui.Style{Width: style.Fill, Gap: Space3}).
 				Children(func() {
 					// 标题行与数字
-					ui.Row(c.Key("composer-usage-context-header")).
-						FillWidth().
-						AlignItems(ui.Center).
+					ui.Row().Key("composer-usage-context-header").
+						Style(ui.Style{Width: style.Fill, Align: style.Center}).
 						Children(func() {
-							ui.Text(c, locale.T("cmpUsageContextWindow")).
-								FontSize(uiFont(TypeBody)).
-								FontWeight(600).
-								TextColor(ThemePrimaryText(c))
+							ui.Text(locale.T("cmpUsageContextWindow")).
+								Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText()})
 
-							ui.Box(c.Key("composer-usage-context-spacer")).Grow(1)
+							ui.Box().Key("composer-usage-context-spacer").Style(ui.Style{Grow: 1})
 
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if hasContextData {
 								pct := int(math.Round(contextUsagePercent(used, limit)))
 								txt := fmt.Sprintf("%s / %s (%d%%)", formatTokenCount(used), formatTokenCount(limit), pct)
-								ui.Text(c, txt).
-									FontSize(uiFont(TypeFootnote)).
-									TextColor(ThemeSecondaryText(c))
+								ui.Text(txt).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 							}
 						})
 
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if hasContextData {
 						fraction := contextUsageFraction(used, limit)
 						clamped := math.Max(0, math.Min(1.0, fraction))
 						ratio := float32(clamped)
-						barColor := ThemeAccent(c)
+						barColor := ThemeAccent()
 						if fraction > 0.85 {
-							barColor = ThemeWarning(c)
+							barColor = ThemeWarning()
 						}
 						if fraction > 0.95 {
-							barColor = ThemeDanger(c)
+							barColor = ThemeDanger()
 						}
 
-						ui.Row(c.Key("composer-usage-context-bar")).
-							FillWidth().
-							Height(Space2).
-							Radius(RadiusPill).
-							Background(ThemeOverlay(c, 0.1)).
-							Clip().
+						ui.Row().Key("composer-usage-context-bar").
+							Style(ui.Style{Width: style.Fill, Height: style.Px(
+								Space2), Radius: RadiusPill, Background: ThemeOverlay(0.1), Overflow: style.Clip}).
 							Children(func() {
 								if ratio > 0 {
-									ui.Box(c.Key("composer-usage-context-bar-fill")).
-										FillHeight().
-										Width(0).
-										Grow(ratio).
-										Radius(RadiusPill).
-										Background(barColor)
+									ui.Box().Key("composer-usage-context-bar-fill").
+										Style(ui.Style{Height: style.Fill, Width: style.Px(
+											0), Grow: ratio, Radius: RadiusPill, Background: barColor})
 								}
 								if ratio < 1 {
-									ui.Box(c.Key("composer-usage-context-bar-empty")).
-										Width(0).
-										Grow(1 - ratio)
+									ui.Box().Key("composer-usage-context-bar-empty").
+										Style(ui.Style{Width: style.Px(0), Grow: 1 - ratio})
 								}
 							})
 					} else {
-						ui.Text(c, locale.T("cmpUsageNoContextData")).
-							FontSize(uiFont(TypeFootnote)).
-							TextColor(ThemeSecondaryText(c))
+						ui.Text(locale.T("cmpUsageNoContextData")).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if total.Input > 0 || total.Output > 0 || total.Cached > 0 {
-						ui.Text(c, locale.T("cmpUsageTokensSummary",
+						ui.Text(locale.T("cmpUsageTokensSummary",
 							"in", formatTokenCount(total.Input),
 							"out", formatTokenCount(total.Output),
 							"cached", formatTokenCount(total.Cached),
 							"rate", cacheHitRateText(total.Input, total.Cached))).
-							FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if costLine := formatTurnCostUSD(costUSD); costLine != "" {
-						ui.Text(c, costLine).
-							FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+						ui.Text(costLine).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if canForward {
-						ui.Row(c.Key("composer-usage-forward-divider")).
-							FillWidth().
-							Height(Hairline).
-							Background(ThemeDivider(c))
+						ui.Row().Key("composer-usage-forward-divider").
+							Style(ui.Style{Width: style.Fill, Height: style.Px(
+								Hairline), Background: ThemeDivider()})
 
 						btnLabel := locale.T("cmpChatForwardToNew")
 						if forwarding {
 							btnLabel = locale.T("cmpUsageForwarding")
 						}
-						fwdBtn := ui.ButtonBase(c.Key("composer-usage-forward-btn")).
+						fwdBtn := ui.ButtonBase().Key("composer-usage-forward-btn").
 							Label(btnLabel).
 							Disabled(forwarding).
-							FillWidth().
-							Height(ControlMD).
-							Padding(0, Space2).
-							Radius(RadiusSM).
-							Cursor(ui.CursorPointer).
+							Style(ui.Style{Width: style.Fill, Height: style.Px(
+								ControlMD), Padding: style.Pad(
+
+								0, Space2), Radius: RadiusSM, Cursor: style.CursorPointer}).
 							OnClick(func() {
 								s.composerView.usageOpen = false
 								s.forwardThread(th.ProjectID, th.ID)
 							})
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 						if !forwarding && fwdBtn.Hovered() {
-							fwdBtn.Background(ThemeHover(c))
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							fwdBtn.Background(ThemeHover())
 						}
 						if forwarding {
+							// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 							fwdBtn.Opacity(0.55)
 						}
-						scale := motionPressScale(c, fwdBtn, "button-press-scale", !forwarding && fwdBtn.Pressed())
+						// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+						scale := motionPressScale(fwdBtn, "button-press-scale", !forwarding && fwdBtn.Pressed())
+						// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 						fwdBtn.Scale(scale, scale)
 						fwdBtn.Children(func() {
-							ui.Row(c.Key("composer-usage-forward-row")).
-								FillWidth().
-								AlignItems(ui.Center).
-								Gap(Space2).
+							ui.Row().Key("composer-usage-forward-row").
+								Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
 								Children(func() {
-									ui.Icon(c, IconForward()).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
-									ui.Text(c, btnLabel).
-										FontSize(uiFont(TypeBody)).
-										TextColor(ThemePrimaryText(c)).
-										SingleLine()
-									ui.Spacer(c)
-									ui.Text(c, shortcutKeysDisplay("forward-thread", "⇧⌘D")).
-										FontSize(uiFont(TypeFootnote)).
-										TextColor(ThemeSecondaryText(c)).
-										SingleLine()
+									ui.Icon(IconForward()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+									ui.Text(btnLabel).
+										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1})
+									ui.Spacer()
+									ui.Text(shortcutKeysDisplay("forward-thread", "⇧⌘D")).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 								})
 						})
 					}
@@ -1031,15 +1007,15 @@ func renderUsagePanel(c *ui.Context, s *chatState, th *Thread) {
 			s.loadComposerCreditsForProvider(threadProvider, false)
 			credits, hasCredits := getChatCreditsForProvider(s, threadProvider)
 			creditsErr := getChatCreditsErrForProvider(s, threadProvider)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if creditsErr != "" || hasCredits {
-				ui.Row(c.Key("composer-usage-credits-divider")).
-					FillWidth().
-					Height(Hairline).
-					Background(ThemeDivider(c))
+				ui.Row().Key("composer-usage-credits-divider").
+					Style(ui.Style{Width: style.Fill, Height: style.Px(
+						Hairline), Background: ThemeDivider()})
 				if creditsErr != "" {
-					renderComposerCreditsErrRow(c, "composer-usage-credits-err", creditsErr)
+					renderComposerCreditsErrRow("composer-usage-credits-err", creditsErr)
 				} else {
-					renderComposerCreditsRow(c, "composer-usage-credits", credits)
+					renderComposerCreditsRow("composer-usage-credits", credits)
 				}
 			}
 		}))
@@ -1215,7 +1191,8 @@ const (
 )
 
 // clampPopoverWidth 把浮层理想宽度限制在「窗口宽 - 2*边距」之内，避免窄窗口溢出。
-func clampPopoverWidth(c *ui.Context, ideal float32) float32 {
+func clampPopoverWidth(ideal float32) float32 {
+	c := ui.Current()
 	if c == nil {
 		return ideal
 	}
@@ -1418,7 +1395,7 @@ func quotaStripPlans(s *chatState, groups []quotaStripGroup) []quotaStripPlan {
 // 有唯一在用账户时显示它，否则显示 Magpie 记录的最近应答账户（悬停注明最近使用）；
 // 两者都没有时这组显示「额度未知」，不借用其他账户的数字。
 // 嵌入状态（浮动面板里的子代理输入框）同样渲染，用的是该子代理会话的供应商。
-func renderComposerQuotaStrip(c *ui.Context, s *chatState, th *Thread, tiers ...composerChinSize) {
+func renderComposerQuotaStrip(s *chatState, th *Thread, tiers ...composerChinSize) {
 	syncComposerCreditsPopoverState(s)
 	tier := composerChinFull
 	if len(tiers) > 0 {
@@ -1452,45 +1429,39 @@ func renderComposerQuotaStrip(c *ui.Context, s *chatState, th *Thread, tiers ...
 		return
 	}
 
-	viewport := ui.Row(c.Key("composer-quota-chip")).
+	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+	viewport := ui.Row().Key("composer-quota-chip").
 		Label(locale.T("cmpUsageProviderQuotaLabel")).
-		Gap(0).
-		AlignItems(ui.Center)
+		Style(ui.Style{Align: style.Center})
 
 	viewport.Children(func() {
-		ui.Row(c.Key("composer-quota-chip-content")).
-			Gap(0).
-			AlignItems(ui.Center).
+		// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+		ui.Row().Key("composer-quota-chip-content").
+			Style(ui.Style{Align: style.Center}).
 			Children(func() {
+				// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				switch {
 				case !anyWindows && quotaErr != "":
 					// 没有任何一组数据时才落在整体状态上：图标 + 状态短标签，不可点击。
-					ui.Row(c.Key("composer-quota-status")).
-						Gap(Space2).
-						AlignItems(ui.Center).
+					ui.Row().Key("composer-quota-status").
+						Style(ui.Style{Gap: Space2, Align: style.Center}).
 						Children(func() {
-							ui.Icon(c, IconOctagonAlert()).
-								Size(usageStripSmallSize, usageStripSmallSize).
-								TextColor(usageStatusColor(c, stripStatus))
-							ui.Text(c, usageStatusStripLabel(stripStatus)).
-								FontSize(uiFont(FontSizeProjectName)).
-								FontWeight(500).
-								TextColor(usageStatusColor(c, stripStatus))
+							ui.Icon(IconOctagonAlert()).
+								Style(ui.Style{Width: style.Px(usageStripSmallSize), Height: style.Px(usageStripSmallSize), TextColor: usageStatusColor(stripStatus)})
+							ui.Text(usageStatusStripLabel(stripStatus)).
+								Style(ui.Style{FontSize: uiFont(FontSizeProjectName), FontWeight: 500, TextColor: usageStatusColor(stripStatus)})
 						})
 				case !anyWindows && loading:
-					ui.Row(c.Key("composer-quota-status")).
-						Gap(Space2).
-						AlignItems(ui.Center).
+					ui.Row().Key("composer-quota-status").
+						Style(ui.Style{Gap: Space2, Align: style.Center}).
 						Children(func() {
 							if tier >= composerChinIcons {
-								renderComposerQuotaRing(c, "loading", locale.T("cmpUsageLabel"), &quotaRingWindow{}, nil)
+								renderComposerQuotaRing("loading", locale.T("cmpUsageLabel"), &quotaRingWindow{}, nil)
 								return
 							}
-							renderRunningGlyph(c, "quota-loading", usageStripSmallSize, ThemeSecondaryText(c))
-							ui.Text(c, locale.T("commonLoading")).
-								FontSize(uiFont(FontSizeProjectName)).
-								FontWeight(500).
-								TextColor(ThemeSecondaryText(c))
+							renderRunningGlyph("quota-loading", usageStripSmallSize, ThemeSecondaryText())
+							ui.Text(locale.T("commonLoading")).
+								Style(ui.Style{FontSize: uiFont(FontSizeProjectName), FontWeight: 500, TextColor: ThemeSecondaryText()})
 						})
 				default:
 					// 最窄档只保留使用率最高的供应商组。
@@ -1517,17 +1488,15 @@ func renderComposerQuotaStrip(c *ui.Context, s *chatState, th *Thread, tiers ...
 					}
 					rendered := false
 					for _, plan := range plans {
-						if !renderComposerQuotaProviderGroup(c, s, th, plan, rendered, tier, len(plans) > 1) {
+						if !renderComposerQuotaProviderGroup(s, th, plan, rendered, tier, len(plans) > 1) {
 							continue
 						}
 						rendered = true
 					}
 					if !rendered {
 						// 有窗口但都无法映射成短标签时，不能再显示「加载中…」。
-						ui.Text(c, locale.T("cmpUsageNoData")).
-							FontSize(uiFont(FontSizeProjectName)).
-							FontWeight(500).
-							TextColor(ThemeSecondaryText(c))
+						ui.Text(locale.T("cmpUsageNoData")).
+							Style(ui.Style{FontSize: uiFont(FontSizeProjectName), FontWeight: 500, TextColor: ThemeSecondaryText()})
 					}
 				}
 			})
@@ -1857,7 +1826,7 @@ func selectComposerBeesAccount(s *chatState, th *Thread, targetAccountID string)
 // 以及组间的 secondary 色竖线（竖线属于组外，不可点击）。不是第一组时前置竖线。
 // 组内顺序：供应商图标，然后每个窗口「短标签 + 迷你进度条 + 已用百分比」。
 // 没有可展示的窗口时返回 false。
-func renderComposerQuotaProviderGroup(c *ui.Context, s *chatState, th *Thread, plan quotaStripPlan, separated bool, tier composerChinSize, showProvider bool) bool {
+func renderComposerQuotaProviderGroup(s *chatState, th *Thread, plan quotaStripPlan, separated bool, tier composerChinSize, showProvider bool) bool {
 	windows := plan.windows
 	// 账户未知时 windows 为空（quotaAccountWindows 不再回退第一组），这组仍要渲染，
 	// 只是把读数换成「额度未知」，不能整组消失。
@@ -1964,17 +1933,15 @@ func renderComposerQuotaProviderGroup(c *ui.Context, s *chatState, th *Thread, p
 		readouts = readouts[best : best+1]
 	}
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if separated {
 		// 竖线两侧各留 Space2，与组内更紧的 Gap(0) 区分开分组边界。
-		ui.Row(c.Key("composer-quota-separator-"+keySuffix)).
-			Gap(0).
-			Margin(0, Space2).
-			AlignItems(ui.Center).
+		// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+		ui.Row().Key("composer-quota-separator-" + keySuffix).
+			Style(ui.Style{Margin: style.Pad(0, Space2), Align: style.Center}).
 			Children(func() {
-				ui.Text(c, "｜").
-					FontSize(uiFont(FontSizeProjectName)).
-					TextColor(ThemeTertiaryText(c)).
-					SingleLine()
+				ui.Text("｜").
+					Style(ui.Style{FontSize: uiFont(FontSizeProjectName), TextColor: ThemeTertiaryText(), MaxLines: 1})
 			})
 	}
 
@@ -1996,13 +1963,11 @@ func renderComposerQuotaProviderGroup(c *ui.Context, s *chatState, th *Thread, p
 		}
 		groupTooltip = strings.Join(parts, " · ")
 	}
-	group := ui.ButtonBase(c.Key("composer-quota-provider-"+keySuffix)).
+	group := ui.ButtonBase().Key("composer-quota-provider-" + keySuffix).
 		Label(locale.T("cmpUsageItemLabel", "name", s.providerDisplayName(provider))).
 		Tooltip(groupTooltip).
 		// 纵向与横向都取半格间距：额度条在输入框上方的行高里只占一行，保持紧凑。
-		Padding(Space0, Space0, Space0, Space0).
-		Radius(RadiusXS).
-		Background(ui.Transparent).
+		Style(ui.Style{Padding: style.Pad(Space0, Space0, Space0, Space0), Radius: RadiusXS, Background: style.Transparent}).
 		OnClick(func() {
 			if s.composerView.quotaOpen && s.composerView.quotaPopoverKey == keySuffix {
 				s.composerView.quotaOpen = false
@@ -2018,80 +1983,73 @@ func renderComposerQuotaProviderGroup(c *ui.Context, s *chatState, th *Thread, p
 				s.loadComposerQuotaForProvider(provider, plan.group.threadID, plan.group.model, false)
 			}
 		})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if groupOpen || group.Hovered() {
-		group.Background(ThemeHover(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		group.Background(ThemeHover())
 	}
 
 	group.Children(func() {
-		ui.Row(c.Key("composer-quota-provider-content-" + keySuffix)).
-			Gap(Space2).
-			AlignItems(ui.Center).
+		ui.Row().Key("composer-quota-provider-content-" + keySuffix).
+			Style(ui.Style{Gap: Space2, Align: style.Center}).
 			Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if showProvider {
-					ui.Box(c.Key("composer-quota-provider-icon-" + keySuffix)).
+					ui.Box().Key("composer-quota-provider-icon-" + keySuffix).
 						Label(s.providerDisplayName(provider)).
-						Children(func() { renderProviderIconColor(c, provider, IconSM, ThemeSecondaryText(c)) })
+						Children(func() { renderProviderIconColor(provider, IconSM, ThemeSecondaryText()) })
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if tier < composerChinIcons && accountLabel != "" {
-					ui.Text(c, accountLabel).
-						FontSize(uiFont(FontSizeProjectName)).
-						FontWeight(500).
-						TextColor(ThemeSecondaryText(c)).
-						SingleLine().
-						Ellipsis("…").
-						Shrink(1).
-						MinWidth(0).
-						MaxWidth(120)
+					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					ui.Text(accountLabel).
+						Style(ui.Style{FontSize: uiFont(FontSizeProjectName), FontWeight: 500, TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+							0), MaxWidth: 120}).Shrink(1)
+
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if unknownAccount {
-					ui.Text(c, locale.T("cmpUsageUnknown")).
-						FontSize(uiFont(FontSizeProjectName)).
-						FontWeight(500).
-						TextColor(ThemeSecondaryText(c)).
-						SingleLine()
+					ui.Text(locale.T("cmpUsageUnknown")).
+						Style(ui.Style{FontSize: uiFont(FontSizeProjectName), FontWeight: 500, TextColor: ThemeSecondaryText(), MaxLines: 1})
 					return
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if tier >= composerChinIcons && outer != nil {
-					renderComposerQuotaRing(c, keySuffix, groupTooltip, outer, inner)
+					renderComposerQuotaRing(keySuffix, groupTooltip, outer, inner)
 					if tier == composerChinIcons {
 						used := outer.used
 						if inner != nil && inner.used > used {
 							used = inner.used
 						}
-						ui.Row(c.Key("composer-quota-ring-percent-" + keySuffix)).Label(fmt.Sprintf("%d%%", int(math.Round(used)))).FontSize(uiFont(FontSizeProjectName)).FontWeight(500).TextColor(ThemeSecondaryText(c)).Children(func() {
-							rollingNumber(c, "composer-quota-ring-number-"+keySuffix, int(math.Round(used)))
-							ui.Text(c, "%")
+						ui.Row().Key("composer-quota-ring-percent-" + keySuffix).Label(fmt.Sprintf("%d%%", int(math.Round(used)))).Style(ui.Style{FontSize: uiFont(FontSizeProjectName), FontWeight: 500, TextColor: ThemeSecondaryText()}).Children(func() {
+							rollingNumber("composer-quota-ring-number-"+keySuffix, int(math.Round(used)))
+							ui.Text("%")
 						})
 					}
 					return
 				}
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, r := range readouts {
 					if r.text != "" {
-						ui.Text(c, r.text).
-							FontSize(uiFont(FontSizeProjectName)).
-							FontWeight(500).
-							TextColor(ThemeSecondaryText(c)).
-							SingleLine()
+						ui.Text(r.text).
+							Style(ui.Style{FontSize: uiFont(FontSizeProjectName), FontWeight: 500, TextColor: ThemeSecondaryText(), MaxLines: 1})
 						continue
 					}
 					// 每个窗口自己一组：短标签、迷你进度条、已用百分比，窗口之间靠外层 Gap 留白。
-					ui.Row(c.Key(fmt.Sprintf("composer-quota-provider-window-%s-%s", keySuffix, r.label))).
-						Gap(Space0).
-						AlignItems(ui.Center).
+					ui.Row().Key(fmt.Sprintf("composer-quota-provider-window-%s-%s", keySuffix, r.label)).
+						Style(ui.Style{Gap: Space0, Align: style.Center}).
 						Children(func() {
 							if tier != composerChinNarrow {
-								ui.Text(c, r.label).
-									FontSize(uiFont(FontSizeProjectName)).
-									FontWeight(500).
-									TextColor(ThemeSecondaryText(c)).
-									SingleLine()
+								ui.Text(r.label).
+									Style(ui.Style{FontSize: uiFont(FontSizeProjectName), FontWeight: 500, TextColor: ThemeSecondaryText(), MaxLines: 1})
 								if tier < composerChinIcons {
-									renderComposerQuotaMiniGauge(c, keySuffix+"-"+r.label, r.used, r.resetsAt, r.minutes)
+									renderComposerQuotaMiniGauge(keySuffix+"-"+r.label, r.used, r.resetsAt, r.minutes)
 								}
 							}
-							ui.Row(c.Key("composer-quota-percent-" + keySuffix + "-" + r.label)).Label(fmt.Sprintf("%d%%", int(math.Round(r.used)))).FontSize(uiFont(FontSizeProjectName)).FontWeight(500).TextColor(ThemeSecondaryText(c)).Children(func() {
-								rollingNumber(c, "composer-quota-number-"+keySuffix+"-"+r.label, int(math.Round(r.used)))
-								ui.Text(c, "%")
+							ui.Row().Key("composer-quota-percent-" + keySuffix + "-" + r.label).Label(fmt.Sprintf("%d%%", int(math.Round(r.used)))).Style(ui.Style{FontSize: uiFont(FontSizeProjectName), FontWeight: 500, TextColor: ThemeSecondaryText()}).Children(func() {
+								rollingNumber("composer-quota-number-"+keySuffix+"-"+r.label, int(math.Round(r.used)))
+								ui.Text("%")
 							})
 						})
 				}
@@ -2103,23 +2061,25 @@ func renderComposerQuotaProviderGroup(c *ui.Context, s *chatState, th *Thread, p
 	// 点外部或 Esc 时 PopoverCard 会把局部开关置回 false，仅当本组原本打开时才据此清空全局状态。
 	// 卡片贴在锚点下方左对齐，与原来 PopoverBase 的默认位置一致，圆角、边框、Popover 阴影与入场动画由 PopoverCard 统一负责。
 	open := groupOpen
-	popoverMaxHeight := composerQuotaPopoverMaxHeight(c, group)
+	popoverMaxHeight := composerQuotaPopoverMaxHeight(group)
 	// PopoverCard 的卡片自带 Space2 内边距，内容可用高度要扣掉它，否则内容会顶出卡片。
 	contentMaxHeight := popoverMaxHeight
 	if contentMaxHeight > Space2*2 {
 		contentMaxHeight -= Space2 * 2
 	}
-	popoverW := clampPopoverWidth(c, quotaPopoverWidth)
-	popover := PopoverCard(c, group, PopoverProps{
+	popoverW := clampPopoverWidth(quotaPopoverWidth)
+	popover := PopoverCard(group, PopoverProps{
 		Key:       "composer-quota-popover-" + keySuffix,
 		Open:      &open,
 		Width:     popoverW,
 		MaxWidth:  popoverW,
 		MaxHeight: popoverMaxHeight,
 	}, func() {
-		renderComposerQuotaPopover(c, s, th, provider, contentMaxHeight, plan.group)
+		renderComposerQuotaPopover(s, th, provider, contentMaxHeight, plan.group)
 	})
+	// TODO(mygo 1.0): .Margin is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	popover.Margin(Space1, 0, 0, 0)
+	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
 	if groupOpen && popover.Dismissed() {
 		s.composerView.quotaOpen = false
 		s.composerView.quotaPopoverKey = ""
@@ -2131,32 +2091,33 @@ func renderComposerQuotaProviderGroup(c *ui.Context, s *chatState, th *Thread, p
 // renderComposerQuotaMiniGauge 渲染额度条里的迷你进度条：宽 18 高 3、圆角 1.5，底色 ThemeBorder。
 // 有重置时间与周期时按时间进度分段渲染（竖线 1px，整条同色，虚影为同色 35% 透明）；
 // 没有时间信息时按已用比例填充，颜色取配额分档色。
-func renderComposerQuotaMiniGauge(c *ui.Context, key string, used float64, resetsAt time.Time, minutes int) {
+func renderComposerQuotaMiniGauge(key string, used float64, resetsAt time.Time, minutes int) {
 	const width, height = 18.0, 3.0
 	ratio := float32(1)
 	if used < 100 {
 		ratio = float32(used / 100)
 	}
-	fill := quotaLevelColor(c, used)
+	fill := quotaLevelColor(used)
 	elapsed, hasElapsed := quotaElapsedRatioAt(usagePanelNow(), resetsAt, minutes)
 	// 竖线固定 1px，从总宽里扣掉，其余段按比例分配，保证整条仍是 18px。
 	const markerWidth = 1.0
 	contentWidth := float32(width - markerWidth)
-	ui.Row(c.Key("composer-quota-gauge-"+key)).
-		Label("composer-quota-gauge-"+key).
-		Size(width, height).
-		Radius(RadiusPill).
-		Background(ThemeBorder(c)).
-		Clip().
-		AlignItems(ui.Center).
+	ui.Row().Key("composer-quota-gauge-" + key).
+		Label("composer-quota-gauge-" + key).
+		Style(ui.Style{Width: style.Px(width), Height: style.Px(height), Radius: RadiusPill, Background: ThemeBorder(), Overflow: style.Clip, Align: style.Center}).
 		Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !hasElapsed {
 				// 零填充也保留一个等高的空盒，保证进度条元素始终存在。
-				box := ui.Box(c.Key("composer-quota-gauge-" + key + "-fill"))
-				if reduceMotion(c) {
+				box := ui.Box().Key("composer-quota-gauge-" + key + "-fill")
+				if reduceMotion() {
+					// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
 					box.Jump("ratio", ratio)
 				}
-				ratio = box.AnimateTo("ratio", ratio, ui.Animation{Duration: animateDuration(c, DurBase), Ease: ui.EaseOut})
+				// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
+				ratio = box.AnimateTo("ratio", ratio, ui.Animation{Duration: animateDuration(DurBase), Ease: ui.EaseOut})
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				// TODO(mygo 1.0): .Size is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				box.Size(width*ratio, height).Background(fill)
 				return
 			}
@@ -2165,25 +2126,28 @@ func renderComposerQuotaMiniGauge(c *ui.Context, key string, used float64, reset
 			usedRatio = math.Round(usedRatio*float64(contentWidth)) / float64(contentWidth)
 			elapsed = math.Round(elapsed*float64(contentWidth)) / float64(contentWidth)
 			segs := quotaBarSegments(usedRatio, elapsed, paceKnown, false)
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, seg := range segs {
 				segKey := fmt.Sprintf("composer-quota-gauge-%s-seg-%d", key, i)
 				if seg.kind == quotaBarSegmentMarker {
-					ui.Box(c.Key(segKey)).
-						Label("composer-quota-gauge-"+key+"-marker").
-						Size(markerWidth, height).
-						Background(ThemePrimaryText(c))
+					ui.Box().Key(segKey).
+						Label("composer-quota-gauge-" + key + "-marker").
+						Style(ui.Style{Width: style.Px(markerWidth), Height: style.Px(height), Background: ThemePrimaryText()})
 					continue
 				}
-				box := ui.Box(c.Key(segKey))
-				if reduceMotion(c) {
+				box := ui.Box().Key(segKey)
+				if reduceMotion() {
 					box.Jump("grow", seg.grow)
 				}
-				grow := box.AnimateTo("grow", seg.grow, ui.Animation{Duration: animateDuration(c, DurBase), Ease: ui.EaseOut})
+				grow := box.AnimateTo("grow", seg.grow, ui.Animation{Duration: animateDuration(DurBase), Ease: ui.EaseOut})
+				// TODO(mygo 1.0): .Size is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				box.Size(contentWidth*grow, height)
 				switch seg.kind {
 				case quotaBarSegmentNormal, quotaBarSegmentOver:
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					box.Background(fill)
 				case quotaBarSegmentGhost, quotaBarSegmentGhostOver:
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					box.Background(fill.Alpha(0.35))
 				}
 			}
@@ -2590,17 +2554,13 @@ func buildComposerQuotaAccountState(s *chatState, th *Thread, provider string, g
 	return state
 }
 
-func renderComposerQuotaRouteSeg(c *ui.Context, acct composerQuotaAccountState) {
-	track := ui.Row(c.Key("composer-quota-route-seg")).
+func renderComposerQuotaRouteSeg(acct composerQuotaAccountState) {
+	track := ui.Row().Key("composer-quota-route-seg").
 		Label(locale.T("cmpUsageAccountRouting")).
-		Height(ControlSM).
-		Padding(Space0).
-		Gap(Space0).
-		Radius(RadiusPill).
-		Background(ThemeHover(c)).
-		AlignItems(ui.Center).
-		Shrink(0)
+		Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(
+			Space0), Gap: Space0, Radius: RadiusPill, Background: ThemeHover(), Align: style.Center, NoShrink: true})
 	if acct.locked {
+		// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		track.Disabled(true).Opacity(switchDisabledOpacity)
 	}
 	segments := []struct {
@@ -2635,64 +2595,62 @@ func renderComposerQuotaRouteSeg(c *ui.Context, acct composerQuotaAccountState) 
 		},
 	}
 	track.Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, seg := range segments {
-			item := ui.ButtonBase(c.Key("composer-quota-route-"+seg.key)).
+			// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+			item := ui.ButtonBase().Key("composer-quota-route-" + seg.key).
 				Label(seg.label).
-				Height(ControlXS).
-				Padding(0, Space2).
-				Radius(RadiusPill).
-				Center().
-				Shrink(0).
+				Style(ui.Style{Height: style.Px(ControlXS), Padding: style.Pad(
+					0, Space2), Radius: RadiusPill, Align: style.Center, Justify: style.Center, NoShrink: true}).
 				Checked(seg.selected).
 				Disabled(acct.locked).
-				Transition(motionFeedback(c)).
+				Transition(motionFeedback()).
 				OnClick(seg.onClick)
-			bg := ui.Transparent
-			textColor := ThemeSecondaryText(c)
+			bg := style.Transparent
+			textColor := ThemeSecondaryText()
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			if seg.selected {
-				bg = ThemeSurface(c)
-				textColor = ThemePrimaryText(c)
+				bg = ThemeSurface()
+				textColor = ThemePrimaryText()
 			} else if item.Hovered() && !acct.locked {
-				bg = ThemeOverlay(c, OverlayFaint)
-				textColor = ThemePrimaryText(c)
+				bg = ThemeOverlay(OverlayFaint)
+				textColor = ThemePrimaryText()
 			}
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			item.Background(bg)
 			item.Children(func() {
-				ui.Text(c, seg.label).
-					FontSize(uiFont(TypeFootnote)).
-					FontWeight(weightFor(c, 500)).
-					TextColor(textColor).
-					SingleLine().
-					Transition(motionFeedback(c))
+				ui.Text(seg.label).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(
+						weightFor(500)), TextColor: textColor, MaxLines: 1}).
+					Transition(motionFeedback())
 			})
 		}
 	})
 }
 
-func renderComposerQuotaRefreshButton(c *ui.Context, s *chatState, provider string, g quotaStripGroup) {
+func renderComposerQuotaRefreshButton(s *chatState, provider string, g quotaStripGroup) {
 	refreshing := composerQuotaRefreshing(s, provider)
-	refresh := ui.ButtonBase(c.Key("composer-quota-refresh")).
+	refresh := ui.ButtonBase().Key("composer-quota-refresh").
 		Label(locale.T("cmpUsageRefresh")).
 		Tooltip(locale.T("cmpUsageRefresh")).
-		Size(ControlSM, ControlSM).
-		Center().
-		Radius(RadiusSM).
-		Shrink(0).
+		Style(ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), Align: style.Center, Justify: style.Center, Radius: RadiusSM, NoShrink: true}).
 		OnClick(func() {
 			// 先让网关重新向厂商读取，结束后无论成败都会重新拉额度与余额。
 			s.refreshComposerQuotaForProvider(provider, g.threadID, g.model)
 		})
-	iconColor := ThemeSecondaryText(c)
+	iconColor := ThemeSecondaryText()
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if refresh.Hovered() {
-		refresh.Background(ThemeHover(c))
-		iconColor = ThemePrimaryText(c)
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		refresh.Background(ThemeHover())
+		iconColor = ThemePrimaryText()
 	}
 	refresh.Children(func() {
-		if refreshing && !reduceMotion(c) {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if refreshing && !reduceMotion() {
 			// 仅重绘图标本身，不重建组件树；静止或减少动效时退回静态图标。
-			ui.Box(c.Key("composer-quota-refresh-spin")).
-				Size(IconSM, IconSM).
-				Shrink(0).
+			ui.Box().Key("composer-quota-refresh-spin").
+				Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), NoShrink: true}).
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					const periodMs, frameMs = 900, 33
 					ms := int(p.Now().UnixMilli() % periodMs)
@@ -2704,13 +2662,14 @@ func renderComposerQuotaRefreshButton(c *ui.Context, s *chatState, provider stri
 				})
 			return
 		}
-		ui.Icon(c, IconRefreshCw()).Size(IconSM, IconSM).TextColor(iconColor)
+		ui.Icon(IconRefreshCw()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: iconColor})
 	})
 }
 
 // composerQuotaPopoverMaxHeight 返回额度弹层的最大高度：弹层在额度条上方展开，优先用
 // 锚点上方到窗口顶部的空间（留 16 像素呼吸空间），拿不到锚点位置时退回窗口高度的 70%。
-func composerQuotaPopoverMaxHeight(c *ui.Context, anchor ui.Element) float32 {
+func composerQuotaPopoverMaxHeight(anchor ui.Element) float32 {
+	c := ui.Current()
 	const margin = 8
 	_, winH := c.Size()
 	if winH <= 0 {
@@ -2730,7 +2689,7 @@ func composerQuotaPopoverMaxHeight(c *ui.Context, anchor ui.Element) float32 {
 // renderComposerQuotaPopover 渲染额度详情浮窗：标题行固定，下面是可滚动的按账户分组的
 // 额度列表。弹层由额度条里被点击的 provider 组锚定，因此只展示这一个 provider 的额度。
 // maxHeight 大于 0 时面板与列表都不超过它，供应商再多也不会长出窗口。
-func renderComposerQuotaPopover(c *ui.Context, s *chatState, th *Thread, provider string, maxHeight float32, quotaGroups ...quotaStripGroup) {
+func renderComposerQuotaPopover(s *chatState, th *Thread, provider string, maxHeight float32, quotaGroups ...quotaStripGroup) {
 	if s != nil && s.composerView.quotaOpen {
 		markComposerCreditsPopoverOpen(s, false, true)
 	}
@@ -2744,12 +2703,12 @@ func renderComposerQuotaPopover(c *ui.Context, s *chatState, th *Thread, provide
 	}
 	// 卡片外观（圆角、边框、Popover 阴影、背景）由外层 PopoverCard 统一提供，这里只排内容。
 	// 面板保留上下内边距，水平内边距由各行和列表提供；字号不随全局字号缩放。
-	panel := ui.Column(c.Key("composer-quota-popover-panel")).
+	panel := ui.Column().Key("composer-quota-popover-panel").
 		Label(locale.T("cmpUsageDetails")).
-		FillWidth().
-		Padding(Space4, 0).
-		Gap(Space4)
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			Space4, 0), Gap: Space4})
 	if maxHeight > 0 {
+		// TODO(mygo 1.0): .MaxHeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		panel.MaxHeight(maxHeight)
 	}
 	windows := quotaGroupWindows(s, g)
@@ -2763,63 +2722,55 @@ func renderComposerQuotaPopover(c *ui.Context, s *chatState, th *Thread, provide
 	}
 	acct := buildComposerQuotaAccountState(s, th, provider, g, windows)
 	panel.Children(func() {
-		ui.Row(c.Key("composer-quota-popover-header")).
-			FillWidth().
-			Padding(0, Space4).
-			Shrink(0).
-			AlignItems(ui.Center).
-			Gap(Space2).
+		ui.Row().Key("composer-quota-popover-header").
+			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+				0, Space4), NoShrink: true, Align: style.Center, Gap: Space2}).
 			Children(func() {
-				ui.Box(c.Key("composer-quota-popover-icon")).
-					Size(IconMD, IconMD).
-					Center().
-					Shrink(0).
+				ui.Box().Key("composer-quota-popover-icon").
+					Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), Align: style.Center, Justify: style.Center, NoShrink: true}).
 					Children(func() {
-						renderProviderIconColor(c, provider, IconMD, ThemeSecondaryText(c))
+						renderProviderIconColor(provider, IconMD, ThemeSecondaryText())
 					})
-				ui.Text(c, title).
-					FontSize(uiFont(FontSizeTitle3)).
-					FontWeight(600).
-					TextColor(ThemePrimaryText(c)).
-					SingleLine().
-					MinWidth(0).
-					Shrink(1).
-					Ellipsis("…")
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				ui.Text(title).
+					Style(ui.Style{FontSize: uiFont(FontSizeTitle3), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, MinWidth: style.Px(
 
+						0), Ellipsis: "…"}).Shrink(1)
+
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(groups) == 1 && groups[0].Plan != "" {
-					ui.Text(c, "· "+groups[0].Plan).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeSecondaryText(c)).
-						SingleLine().
-						Shrink(0)
+					ui.Text("· " + groups[0].Plan).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
 				}
-				ui.Spacer(c)
+				ui.Spacer()
 				if acct.selectable {
-					renderComposerQuotaRouteSeg(c, acct)
+					renderComposerQuotaRouteSeg(acct)
 				}
-				renderComposerQuotaRefreshButton(c, s, provider, g)
+				renderComposerQuotaRefreshButton(s, provider, g)
 			})
 
 		// 预付费余额：仅当 provider 支持余额接口时出现，与额度列表并列。
 		s.loadComposerCreditsForProvider(provider, false)
 		credits, hasCredits := getChatCreditsForProvider(s, provider)
 		creditsErr := getChatCreditsErrForProvider(s, provider)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if creditsErr != "" {
-			ui.Row(c.Key("composer-quota-credits-wrapper")).FillWidth().Padding(0, Space4).Children(func() {
-				renderComposerCreditsErrRow(c, "composer-quota-credits-err", creditsErr)
+			ui.Row().Key("composer-quota-credits-wrapper").Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space4)}).Children(func() {
+				renderComposerCreditsErrRow("composer-quota-credits-err", creditsErr)
 			})
 		} else if hasCredits {
-			ui.Row(c.Key("composer-quota-credits-wrapper")).FillWidth().Padding(0, Space4).Children(func() {
-				renderComposerCreditsRow(c, "composer-quota-credits", credits)
+			ui.Row().Key("composer-quota-credits-wrapper").Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space4)}).Children(func() {
+				renderComposerCreditsRow("composer-quota-credits", credits)
 			})
 		}
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(windows) > 0 {
 			errText := composerQuotaRefreshErr(s, provider)
 			if errText != "" {
 				// 有旧数据时列表照常展示，但刷新失败要看得见。
-				ui.Row(c.Key("composer-quota-popover-refresh-error")).FillWidth().Padding(0, Space4).Children(func() {
-					renderUsageStatusLine(c, usageStatusFor(errText, nil, time.Time{}, usagePanelNow()), FontSizeCallout, usageSettingsTarget{s, settingsProvider})
+				ui.Row().Key("composer-quota-popover-refresh-error").Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space4)}).Children(func() {
+					renderUsageStatusLine(usageStatusFor(errText, nil, time.Time{}, usagePanelNow()), FontSizeCallout, usageSettingsTarget{s, settingsProvider})
 				})
 			}
 			// 标题行固定在面板顶部，账户列表放进滚动容器：窗口矮或供应商多时只滚列
@@ -2836,48 +2787,46 @@ func renderComposerQuotaPopover(c *ui.Context, s *chatState, th *Thread, provide
 				}
 				listMax = max(listMax, 40)
 			}
-			list := ui.Scroll(c.Key("composer-quota-popover-scroll")).
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			list := ui.ScrollView().Key("composer-quota-popover-scroll").
 				Label(locale.T("cmpUsageList")).
-				FillWidth().
-				Grow(1).
+				Style(ui.Style{Width: style.Fill, Grow: 1}).
 				Shrink(1).
-				ScrollbarInsets(4, 0, 4, 0)
+				ScrollbarInsets(style.Pad(4, 0, 4, 0))
 			if listMax > 0 {
+				// TODO(mygo 1.0): .MaxHeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				list.MaxHeight(listMax)
 			}
 			list.Children(func() {
-				renderQuotaGroupList(c, "composer-quota-", groups, acct.listOpts)
+				renderQuotaGroupList("composer-quota-", groups, acct.listOpts)
 			})
 			return
 		}
 
 		loading, quotaErr := composerQuotaStatus(s, quotaGroupKey(provider, g.threadID, g.model, s.selectedThreadID))
 		status := chatUsageStatus(s, provider, usagePanelNow())
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case quotaErr != "":
 			if status.State == usageStateOK {
 				status = usageStatusFor(quotaErr, nil, time.Time{}, usagePanelNow())
 			}
-			ui.Row(c.Key("composer-quota-popover-error")).FillWidth().Padding(0, Space4).Children(func() {
-				renderUsageStatusLine(c, status, FontSizeCallout, usageSettingsTarget{s, settingsProvider})
+			ui.Row().Key("composer-quota-popover-error").Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space4)}).Children(func() {
+				renderUsageStatusLine(status, FontSizeCallout, usageSettingsTarget{s, settingsProvider})
 			})
 		case loading:
-			ui.Row(c.Key("composer-quota-popover-loading")).
-				FillWidth().
-				Padding(0, Space4).
-				Gap(Space2).
-				AlignItems(ui.Center).
+			ui.Row().Key("composer-quota-popover-loading").
+				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+					0, Space4), Gap: Space2, Align: style.Center}).
 				Children(func() {
-					renderRunningGlyph(c, "quota-popover-loading", IconSM, ThemeSecondaryText(c))
-					ui.Text(c, locale.T("cmpUsageLoading")).
-						FontSize(uiFont(FontSizeCallout)).
-						TextColor(ThemeSecondaryText(c))
+					renderRunningGlyph("quota-popover-loading", IconSM, ThemeSecondaryText())
+					ui.Text(locale.T("cmpUsageLoading")).
+						Style(ui.Style{FontSize: uiFont(FontSizeCallout), TextColor: ThemeSecondaryText()})
 				})
 		default:
-			ui.Row(c.Key("composer-quota-popover-empty")).FillWidth().Padding(0, Space4).Children(func() {
-				ui.Text(c, locale.T("cmpUsageNoData")).
-					FontSize(uiFont(FontSizeCallout)).
-					TextColor(ThemeSecondaryText(c))
+			ui.Row().Key("composer-quota-popover-empty").Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space4)}).Children(func() {
+				ui.Text(locale.T("cmpUsageNoData")).
+					Style(ui.Style{FontSize: uiFont(FontSizeCallout), TextColor: ThemeSecondaryText()})
 			})
 		}
 	})

@@ -17,7 +17,7 @@ func TestSwarmLeadCheckSettingRendersWhenReviewOff(t *testing.T) {
 		st := newSwarmReviewSettingsWithProject(t, settingsTestDir(t), t.TempDir())
 		st.cfg.Orchestration.ReviewMode = mode
 
-		tt := ui.NewTester(func(c *ui.Context) { renderPageProject(c, st) }, 1000, 1600)
+		tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 1600)
 		tt.Frame()
 		for _, title := range []string{"合并后检查", "合并前格式化"} {
 			if !tt.HasText(title) {
@@ -43,7 +43,7 @@ func TestSwarmFormatSettingSaves(t *testing.T) {
 
 	st := newSwarmReviewSettingsWithProject(t, dataDir, projectDir)
 	st.cfg.Orchestration.ReviewMode = config.ReviewModeOff
-	tt := ui.NewTester(func(c *ui.Context) { renderPageProject(c, st) }, 1000, 1600)
+	tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 1600)
 	tt.Frame()
 
 	if err := tt.Click("编辑合并前格式化"); err != nil {

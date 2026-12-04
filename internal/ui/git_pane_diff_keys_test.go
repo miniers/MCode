@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"mcode/internal/git"
@@ -100,10 +101,10 @@ func TestGitDiffKeysDoNotInterruptTextInput(t *testing.T) {
 	}
 	s, ps, f, _ := newGitDiffTester(t, files[0], "")
 	var value string
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			TextField(c, TextFieldProps{Key: "input", Label: "输入", Value: &value})
-			renderGitPaneDiff(c, s, "diff-test", ps, "a.go", false, nil)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			TextField(TextFieldProps{Key: "input", Label: "输入", Value: &value})
+			renderGitPaneDiff(s, "diff-test", ps, "a.go", false, nil)
 		})
 	}, 900, 500)
 	tt.Frame()

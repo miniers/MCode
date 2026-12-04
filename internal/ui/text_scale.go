@@ -18,8 +18,9 @@ func resolveThemeFonts(cfg config.AppearanceConfig, id string) themeFonts {
 	return themeFonts{fonts["sidebar"], fonts["conversation"], fonts["interface"], fonts["code"], fonts["terminal"], fonts["editor"]}
 }
 
+// currentThemeFonts 的读取随 activeTheme 追踪：在 Style 函数、Effect、Watch 里调用，切换主题才会更新。
 func currentThemeFonts() themeFonts {
-	theme := activeTheme.Load()
+	theme := activeTheme()
 	if theme.fixedFonts != nil {
 		return *theme.fixedFonts
 	}

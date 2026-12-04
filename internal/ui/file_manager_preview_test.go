@@ -174,7 +174,7 @@ func TestFilePreviewRoutesPDFAndHTML(t *testing.T) {
 		t.Fatal("打开 HTML 后离开了文件目的")
 	}
 
-	tester := ui.NewTester(func(c *ui.Context) { renderFileManagerPanel(c, s) }, 900, 600)
+	tester := ui.NewTester(func() { renderFileManagerPanel(s) }, 900, 600)
 	tester.Frame()
 	tester.Advance(DurSheet + 50*time.Millisecond)
 	if err := tester.Click("在浏览器打开"); err != nil {
@@ -209,7 +209,7 @@ func TestFilePreviewRoutesPDFAndHTML(t *testing.T) {
 	}
 	other.openFileManagerFile("t1", "plain.html", false)
 	waitInspectorPreviewTab(t, other, "plain.html")
-	tester = ui.NewTester(func(c *ui.Context) { renderFileManagerPanel(c, other) }, 900, 600)
+	tester = ui.NewTester(func() { renderFileManagerPanel(other) }, 900, 600)
 	tester.Frame()
 	if _, ok := tester.Find("在浏览器打开"); ok {
 		t.Fatal("不支持的客户端仍显示浏览器按钮")
@@ -254,7 +254,7 @@ func TestFilePreviewSVGFallback(t *testing.T) {
 	if tab.svg != nil || tab.svgPreview {
 		t.Fatalf("失败 SVG 状态: svg=%v preview=%v", tab.svg, tab.svgPreview)
 	}
-	tester := ui.NewTester(func(c *ui.Context) { renderFileManagerPanel(c, s) }, 900, 600)
+	tester := ui.NewTester(func() { renderFileManagerPanel(s) }, 900, 600)
 	tester.Frame()
 	if _, ok := tester.Find("源码"); ok {
 		t.Fatal("失败 SVG 仍显示预览/源码切换")
@@ -269,7 +269,7 @@ func TestFilePreviewSVGFallback(t *testing.T) {
 	if tab.svg == nil || !tab.svgPreview {
 		t.Fatal("合法 SVG 未默认预览")
 	}
-	tester = ui.NewTester(func(c *ui.Context) { renderFileManagerPanel(c, s) }, 900, 600)
+	tester = ui.NewTester(func() { renderFileManagerPanel(s) }, 900, 600)
 	tester.Frame()
 	if err := tester.Click("源码"); err != nil {
 		t.Fatal(err)
@@ -358,7 +358,7 @@ func TestFileManagerBinaryOpenDefault(t *testing.T) {
 		t.Fatalf("二进制文件类型=%q binaryLocal=%v", tab.kind, tab.binaryLocal)
 	}
 
-	tester := ui.NewTester(func(c *ui.Context) { renderFileManagerPanel(c, s) }, 900, 600)
+	tester := ui.NewTester(func() { renderFileManagerPanel(s) }, 900, 600)
 	tester.Frame()
 	if !tester.HasText("无法预览此文件") {
 		t.Fatalf("缺少「无法预览此文件」文案: %v", tester.Texts())
@@ -413,7 +413,7 @@ func TestFileManagerBinaryLocalNoRenderIO(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tester := ui.NewTester(func(c *ui.Context) { renderFileManagerPanel(c, s) }, 900, 600)
+	tester := ui.NewTester(func() { renderFileManagerPanel(s) }, 900, 600)
 	for i := 0; i < 3; i++ {
 		tester.Frame()
 		if _, ok := tester.Find("用默认应用打开"); !ok {

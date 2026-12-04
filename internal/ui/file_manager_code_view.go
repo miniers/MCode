@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"mcode/internal/locale"
@@ -114,7 +115,8 @@ func fileManagerCodeViewFor(st *fileManagerState, key, filePath, content string,
 
 // renderFileManagerCodePreview 渲染代码编辑器：按文件名识别语言做语法高亮，显示行号，
 // 完整加载的文本文件可直接编辑并按 Cmd/Ctrl+S 保存，未完整加载或非文本保持只读。
-func renderFileManagerCodePreview(c *ui.Context, s *chatState, tab fileManagerTabSnapshot, keyPrefix string) ui.Element {
+func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyPrefix string) ui.Element {
+	c := ui.Current()
 	s.applyFileManagerUpdates()
 	manager := getFileManagerState(s)
 	key := keyPrefix + tab.path
@@ -134,11 +136,12 @@ func renderFileManagerCodePreview(c *ui.Context, s *chatState, tab fileManagerTa
 			st.Run(editor.Find)
 		}
 	}
-	e := ui.Column(c.Key(keyPrefix + "code-view-container")).
-		Grow(1).
-		FillWidth().
-		MinWidth(0).
-		MinHeight(0)
+	e := ui.Column().Key(keyPrefix + "code-view-container").
+		Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(
+
+			0), MinHeight: style.Px(
+
+			0)})
 	if tab.reveal {
 		lineCount := st.Buffer.LineCount()
 		switch {
@@ -159,6 +162,7 @@ func renderFileManagerCodePreview(c *ui.Context, s *chatState, tab fileManagerTa
 			}
 		case lineCount > 0:
 			st.GoTo(editor.Pos{Line: min(tab.hlFirst, lineCount) - 1})
+			// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
 			e.Jump("line-highlight", 0)
 			fileManagerMu.Lock()
 			if live := manager.findTabLocked(tab.path); live != nil && live.revealSeq == tab.revealSeq {
@@ -169,17 +173,19 @@ func renderFileManagerCodePreview(c *ui.Context, s *chatState, tab fileManagerTa
 	}
 	if tab.hlFirst > 0 && tab.hlLast >= tab.hlFirst {
 		progress := float32(1)
-		if reduceMotion(c) {
+		if reduceMotion() {
 			e.Jump("line-highlight", 1)
 		} else {
+			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
 			progress = e.AnimateTo("line-highlight", 1, ui.Animation{Duration: DurBase, Ease: EaseSnap})
 		}
-		st.LineBackgrounds = []editor.LineBackground{{First: tab.hlFirst - 1, Last: tab.hlLast - 1, Color: fileManagerLineHighlightColor(ThemeAccentSubtle(c), progress)}}
+		st.LineBackgrounds = []editor.LineBackground{{First: tab.hlFirst - 1, Last: tab.hlLast - 1, Color: fileManagerLineHighlightColor(ThemeAccentSubtle(), progress)}}
 	} else {
 		st.LineBackgrounds = nil
 	}
 	var edEl ui.Element
 	e.Children(func() {
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		edEl = editor.View(c.Key(keyPrefix+"code-view"), st).
 			Grow(1).
 			FillWidth().
@@ -349,7 +355,7 @@ func (s *chatState) finishFileManagerSave(st *fileManagerState, tab *fileManager
 }
 
 // fileManagerLineHighlightColor 按淡入进度缩放高亮透明度；base 已是柔和透明色，这里只做线性缩放。
-func fileManagerLineHighlightColor(base ui.Color, progress float32) ui.Color {
+func fileManagerLineHighlightColor(base style.Color, progress float32) style.Color {
 	progress = min(max(progress, 0), 1)
 	return base.Alpha(progress)
 }

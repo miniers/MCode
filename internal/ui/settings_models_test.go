@@ -766,7 +766,7 @@ func TestBackgroundCatalogUpdateInvalidatesSettingsSnapshot(t *testing.T) {
 	if version == 0 {
 		t.Fatal("后台目录更新应递增版本")
 	}
-	tt := ui.NewTester(func(c *ui.Context) { modelsPageLibrary(c, st) }, 1000, 1000)
+	tt := ui.NewTester(func() { modelsPageLibrary(st) }, 1000, 1000)
 	tt.Frame()
 	if !reflect.DeepEqual(ps.providers, updated) {
 		t.Fatalf("设置页应使用新目录且忽略旧异步结果: %+v", ps.providers)
@@ -807,7 +807,7 @@ func TestSettingsModelsRefreshUpdatesCatalogAndPreservesPins(t *testing.T) {
 			releaseLoad := func() { releaseOnce.Do(func() { close(release) }) }
 			t.Cleanup(releaseLoad)
 			st.currentPage = "models"
-			tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 3000)
+			tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 3000)
 			waitFor(t, tt, func() bool { return tt.HasText("Old Model") })
 			if err := tt.Click("刷新"); err != nil {
 				t.Fatal(err)
@@ -870,7 +870,7 @@ func TestSettingsModelsRefreshIgnoresOlderPageLoad(t *testing.T) {
 	t.Cleanup(releaseLoad)
 	st.currentPage = "models"
 	state := observeModelsPageState(t)
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 1600)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 1600)
 	<-started
 	if err := tt.Click("刷新"); err != nil {
 		t.Fatal(err)
@@ -953,7 +953,7 @@ func TestSettingsModels_TwoSections(t *testing.T) {
 		t.Fatal("缺少添加收藏行")
 	}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreePage(c, st, pageModels) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderSettingsTreePage(st, pageModels) }, 1000, 4000)
 	tt.Frame()
 	first := modelsPageStateOf(st)
 	tt.Frame()
@@ -968,9 +968,9 @@ func modelsPageTester(t *testing.T, client Client, providers []ProviderInfo) (*u
 	chat.providers = providers
 	st := NewSettingsState(settingsTestDir(t), nil, chat)
 	state := observeModelsPageState(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("models-test-page")).Children(func() {
-			renderSettingsTreePage(c, st, pageModels)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("models-test-page").Children(func() {
+			renderSettingsTreePage(st, pageModels)
 		})
 	}, 1000, 4000)
 	waitModelsPageLoaded(t, tt, state)
@@ -985,8 +985,8 @@ func modelsPageWithProvidersTester(t *testing.T, client Client, providers []Prov
 	st := NewSettingsState(settingsTestDir(t), nil, chat)
 	st.currentPage = "models"
 	state := observeModelsPageState(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsDetail(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsDetail(st)
 	}, 1000, 4000)
 	waitModelsPageLoaded(t, tt, state)
 	return tt, st
@@ -1000,7 +1000,7 @@ func modelsDialogWithProvidersTester(t *testing.T, client Client, providers []Pr
 	st.currentPage = "models"
 	st.open = true
 	state := observeModelsPageState(t)
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsWindow(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderSettingsWindow(st) }, 1000, 4000)
 	waitModelsPageLoaded(t, tt, state)
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
@@ -1031,9 +1031,9 @@ func TestSettingsModelsFirstFrameShowsConfigPins(t *testing.T) {
 	st.cfg.Models.Pins = []ModelPin{pin}
 	st.cfg.Models.SetModelPreference(pin, ModelPreference{FastMode: true})
 	state := observeModelsPageState(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("models-test-page")).Children(func() {
-			renderSettingsTreePage(c, st, pageModels)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("models-test-page").Children(func() {
+			renderSettingsTreePage(st, pageModels)
 		})
 	}, 1000, 4000)
 	<-started
@@ -1362,9 +1362,9 @@ func TestSettings_ModelsPage_LoadingDisablesAdd(t *testing.T) {
 	var releaseOnce sync.Once
 	releaseLoad := func() { releaseOnce.Do(func() { close(release) }) }
 	t.Cleanup(releaseLoad)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("page")).Children(func() {
-			renderSettingsTreePage(c, st, pageModels)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("page").Children(func() {
+			renderSettingsTreePage(st, pageModels)
 		})
 	}, 1000, 4000)
 	clickWhenSettled(t, tt, "添加收藏")

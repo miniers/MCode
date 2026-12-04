@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -205,7 +206,7 @@ func confirmDeleteQuickReply(st *SettingsState, page *quickRepliesPageState) {
 }
 
 // renderPageQuickReplies 渲染「快捷回复」设置页：列表里维护标题与正文，可增删和上下排序。
-func renderPageQuickReplies(c *ui.Context, st *SettingsState) {
+func renderPageQuickReplies(st *SettingsState) {
 	page := getQuickRepliesPage(st)
 	syncQuickRepliesPage(st, page)
 
@@ -215,23 +216,24 @@ func renderPageQuickReplies(c *ui.Context, st *SettingsState) {
 	deleteAt := page.deleteAt
 	page.mu.Unlock()
 
-	ui.Column(c.Key("quick-replies-container")).Gap(Space5).Children(func() {
-		renderSettingsSection(c, "sec-quick-replies", "", func() {
+	ui.Column().Key("quick-replies-container").Style(ui.Style{Gap: Space5}).Children(func() {
+		renderSettingsSection("sec-quick-replies", "", func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(rows) == 0 {
-				ui.Column(c.Key("quick-replies-empty")).Padding(settingsRowPadY, settingsRowPadX).Gap(Space1).Children(func() {
-					settingStatus(c, "quick-replies-empty-status", locale.T("setExtQuickRepliesEmpty"))
+				ui.Column().Key("quick-replies-empty").Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX), Gap: Space1}).Children(func() {
+					settingStatus("quick-replies-empty-status", locale.T("setExtQuickRepliesEmpty"))
 				})
 			}
 			for i := range rows {
 				if i > 0 {
-					renderSettingsDivider(c, "div-quick-replies-"+strconv.Itoa(i))
+					renderSettingsDivider("div-quick-replies-" + strconv.Itoa(i))
 				}
-				renderQuickReplyRow(c, st, page, i, rows[i], quickReplyRowErr(errs, i), len(rows))
+				renderQuickReplyRow(st, page, i, rows[i], quickReplyRowErr(errs, i), len(rows))
 			}
 		})
 	})
 
-	renderQuickReplyDeleteConfirm(c, st, page, rows, deleteAt)
+	renderQuickReplyDeleteConfirm(st, page, rows, deleteAt)
 }
 
 // quickReplyRowErr 取第 i 行的行内错误，越界时返回空串。
@@ -251,11 +253,11 @@ func quickReplyActionLabel(action, title string, idx int) string {
 }
 
 // renderQuickReplyRow 渲染一行快捷回复：标题、正文两个输入框，加上移/下移/删除按钮。
-func renderQuickReplyRow(c *ui.Context, st *SettingsState, page *quickRepliesPageState, i int, row *quickReplyRow, errText string, total int) {
+func renderQuickReplyRow(st *SettingsState, page *quickRepliesPageState, i int, row *quickReplyRow, errText string, total int) {
 	idx := i + 1
-	ui.Column(c.Key("quick-replies-row-"+strconv.Itoa(i))).Padding(settingsRowPadY, settingsRowPadX).Gap(Space3).Children(func() {
-		ui.Column(c.Key("quick-reply-label-field-" + strconv.Itoa(i))).Gap(Space1).Children(func() {
-			ui.Text(c, locale.T("setExtQuickReplyLabelField")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+	ui.Column().Key("quick-replies-row-" + strconv.Itoa(i)).Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX), Gap: Space3}).Children(func() {
+		ui.Column().Key("quick-reply-label-field-" + strconv.Itoa(i)).Style(ui.Style{Gap: Space1}).Children(func() {
+			ui.Text(locale.T("setExtQuickReplyLabelField")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			textFunc(
 				func(*SettingsState) (string, bool) { return row.Label, false },
 				func(st *SettingsState, v string) {
@@ -263,13 +265,13 @@ func renderQuickReplyRow(c *ui.Context, st *SettingsState, page *quickRepliesPag
 					quickReplyTextChanged(st, page)
 				},
 				locale.T("setExtQuickReplyLabelPlaceholder"),
-			).render(c, st, setting{ID: "quick-reply-label-" + strconv.Itoa(i), Title: locale.T("setExtQuickReplyRowLabelA11y", "index", idx)})
+			).render(st, setting{ID: "quick-reply-label-" + strconv.Itoa(i), Title: locale.T("setExtQuickReplyRowLabelA11y", "index", idx)})
 		})
 
-		ui.Column(c.Key("quick-reply-message-field-" + strconv.Itoa(i))).Gap(Space1).Children(func() {
-			ui.Text(c, locale.T("setExtQuickReplyMessageField")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+		ui.Column().Key("quick-reply-message-field-" + strconv.Itoa(i)).Style(ui.Style{Gap: Space1}).Children(func() {
+			ui.Text(locale.T("setExtQuickReplyMessageField")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			msg := row.Message
-			TextField(c, TextFieldProps{
+			TextField(TextFieldProps{
 				Key:         "quick-reply-message-" + strconv.Itoa(i) + "-input",
 				Value:       &msg,
 				Label:       locale.T("setExtQuickReplyRowMsgA11y", "index", idx),
@@ -286,21 +288,22 @@ func renderQuickReplyRow(c *ui.Context, st *SettingsState, page *quickRepliesPag
 			})
 		})
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errText != "" {
-			ui.Text(c, errText).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
+			ui.Text(errText).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 		}
 
-		ui.Row(c.Key("quick-replies-row-actions-" + strconv.Itoa(i))).Gap(Space1).AlignItems(ui.Center).Children(func() {
+		ui.Row().Key("quick-replies-row-actions-" + strconv.Itoa(i)).Style(ui.Style{Gap: Space1, Align: s.Center}).Children(func() {
 			moveUpLabel := locale.T("setExtMoveUp")
-			quickReplyIconButton(c, "btn-quick-reply-up-"+strconv.Itoa(i), quickReplyActionLabel(moveUpLabel, row.Label, idx), moveUpLabel, IconArrowUp(), false, i == 0, func() {
+			quickReplyIconButton("btn-quick-reply-up-"+strconv.Itoa(i), quickReplyActionLabel(moveUpLabel, row.Label, idx), moveUpLabel, IconArrowUp(), false, i == 0, func() {
 				moveQuickReplyRow(st, page, i, -1)
 			})
 			moveDownLabel := locale.T("setExtMoveDown")
-			quickReplyIconButton(c, "btn-quick-reply-down-"+strconv.Itoa(i), quickReplyActionLabel(moveDownLabel, row.Label, idx), moveDownLabel, IconMoveDown(), false, i >= total-1, func() {
+			quickReplyIconButton("btn-quick-reply-down-"+strconv.Itoa(i), quickReplyActionLabel(moveDownLabel, row.Label, idx), moveDownLabel, IconMoveDown(), false, i >= total-1, func() {
 				moveQuickReplyRow(st, page, i, 1)
 			})
 			delLabel := locale.T("commonDelete")
-			quickReplyIconButton(c, "btn-quick-reply-delete-"+strconv.Itoa(i), quickReplyActionLabel(delLabel, row.Label, idx), delLabel, IconTrash2(), true, false, func() {
+			quickReplyIconButton("btn-quick-reply-delete-"+strconv.Itoa(i), quickReplyActionLabel(delLabel, row.Label, idx), delLabel, IconTrash2(), true, false, func() {
 				requestDeleteQuickReply(st, page, i)
 			})
 		})
@@ -308,36 +311,37 @@ func renderQuickReplyRow(c *ui.Context, st *SettingsState, page *quickRepliesPag
 }
 
 // renderQuickRepliesSheetFooter 渲染快捷回复面板底栏：左侧「添加一条」，右侧「完成」。
-func renderQuickRepliesSheetFooter(c *ui.Context, st *SettingsState) {
+func renderQuickRepliesSheetFooter(st *SettingsState) {
 	page := getQuickRepliesPage(st)
 	addLabel := locale.T("setExtQuickReplyAdd")
-	addBtn := ui.ButtonBase(c.Key("btn-quick-reply-add")).
+	addBtn := ui.ButtonBase().Key("btn-quick-reply-add").
 		Label(addLabel).
-		Padding(settingsBadgePadY, settingsCompactPadX).
-		Radius(RadiusSM).
-		Border(Hairline, ThemeBorder(c)).
-		Cursor(ui.CursorPointer)
+		Style(ui.Style{Padding: s.Pad(settingsBadgePadY, settingsCompactPadX), Radius: RadiusSM, BorderWidth: Hairline, BorderColor: ThemeBorder(), Cursor: s.CursorPointer})
 	{
-		scale := motionPressScale(c, addBtn, "button-press-scale", addBtn.Pressed())
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+		scale := motionPressScale(addBtn, "button-press-scale", addBtn.Pressed())
+		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 		addBtn.Scale(scale, scale)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if addBtn.Hovered() {
-		addBtn.Background(ThemeHover(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		addBtn.Background(ThemeHover())
 	}
-	focusRing(c, addBtn)
-	if addBtn.Clicked() {
+	focusRing(addBtn)
+	addBtn.OnClick(func() {
 		addQuickReplyRow(st, page)
-	}
+	})
 	addBtn.Children(func() {
-		ui.Row(c.Key("btn-quick-reply-add-row")).Gap(Space2).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, IconPlus()).Size(IconSM, IconSM).TextColor(ThemePrimaryText(c))
-			ui.Text(c, addLabel).FontSize(uiFont(TypeFootnote)).TextColor(ThemePrimaryText(c))
+		ui.Row().Key("btn-quick-reply-add-row").Style(ui.Style{Gap: Space2, Align: s.Center}).Children(func() {
+			ui.Icon(IconPlus()).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemePrimaryText()})
+			ui.Text(addLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
 		})
 	})
 
-	ui.Spacer(c)
+	ui.Spacer()
 
-	Button(c, ButtonOpts{
+	Button(ButtonOpts{
 		Key:     "btn-quick-replies-done",
 		Text:    locale.T("commonDone"),
 		Variant: ButtonPrimary,
@@ -346,7 +350,7 @@ func renderQuickRepliesSheetFooter(c *ui.Context, st *SettingsState) {
 }
 
 // renderQuickReplyDeleteConfirm 渲染删除确认弹窗；deleteAt 越界（列表刚被改动）时按关闭处理。
-func renderQuickReplyDeleteConfirm(c *ui.Context, st *SettingsState, page *quickRepliesPageState, rows []*quickReplyRow, deleteAt int) {
+func renderQuickReplyDeleteConfirm(st *SettingsState, page *quickRepliesPageState, rows []*quickReplyRow, deleteAt int) {
 	open := deleteAt >= 0 && deleteAt < len(rows)
 	body := locale.T("setExtQuickReplyDeleteBody")
 	if open {
@@ -361,7 +365,7 @@ func renderQuickReplyDeleteConfirm(c *ui.Context, st *SettingsState, page *quick
 			body = locale.T("setExtQuickReplyDeleteNamedBody", "name", name)
 		}
 	}
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:             modalDragQuickReplyDelete,
 		Open:            open,
 		Tone:            ConfirmDanger,
@@ -377,41 +381,45 @@ func renderQuickReplyDeleteConfirm(c *ui.Context, st *SettingsState, page *quick
 }
 
 // quickReplyIconButton 渲染行内的方形图标按钮：hover 有底色，danger 用危险色，disabled 时不可点。
-func quickReplyIconButton(c *ui.Context, key, label, tooltip string, icon *ui.SVG, danger, disabled bool, onClick func()) {
-	btn := ui.ButtonBase(c.Key(key)).
+func quickReplyIconButton(key, label, tooltip string, icon *ui.SVG, danger, disabled bool, onClick func()) {
+	btn := ui.ButtonBase().Key(key).
 		Label(label).
 		Tooltip(tooltip).
-		Size(ControlSM, ControlSM).
-		Radius(RadiusSM).
-		Center()
+		Style(ui.Style{Width: s.Px(ControlSM), Height: s.Px(ControlSM), Radius: RadiusSM, Align: s.Center, Justify: s.Center})
 	{
-		scale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+		scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
+		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 		btn.Scale(scale, scale)
 	}
 	if disabled {
 		btn.Disabled(true)
 	} else {
-		btn.Cursor(ui.CursorPointer)
+		// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		btn.Cursor(s.CursorPointer)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if !disabled && btn.Hovered() {
 		if danger {
-			btn.Background(ThemeDanger(c).Alpha(0.12))
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			btn.Background(ThemeDanger().Alpha(0.12))
 		} else {
-			btn.Background(ThemeHover(c))
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			btn.Background(ThemeHover())
 		}
 	}
-	focusRing(c, btn)
+	focusRing(btn)
 	if !disabled {
 		btn.OnClick(onClick)
 	}
-	color := ThemePrimaryText(c).Alpha(0.70)
+	color := ThemePrimaryText().Alpha(0.70)
 	if danger {
-		color = ThemeDanger(c)
+		color = ThemeDanger()
 	}
 	if disabled {
 		color = color.Alpha(0.35)
 	}
 	btn.Children(func() {
-		ui.Icon(c, icon).Size(IconSM, IconSM).TextColor(color)
+		ui.Icon(icon).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: color})
 	})
 }

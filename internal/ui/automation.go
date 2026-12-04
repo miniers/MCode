@@ -29,6 +29,7 @@ const (
 	automationPromptMinHeight float32 = 90
 )
 
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // automationState 维护自动化工作区列表、表单与运行记录的本地状态。
 type automationState struct {
 	projectID       string
@@ -1199,15 +1200,15 @@ func filterAutomationStatusWithOrigin(autos []Automation, query string, filter i
 }
 
 // renderAutomationWorkspace 渲染自动化工作区主视图。
-func renderAutomationWorkspace(c *ui.Context, s *chatState) {
-	renderAutomationWorkspaceWithSearch(c, s, "")
+func renderAutomationWorkspace(s *chatState) {
+	renderAutomationWorkspaceWithSearch(s, "")
 }
 
 // renderAutomationWorkspaceWithSearch 带搜索词渲染自动化工作区并协调详情。
 // 调用处（看板「自动化」标签页）应传入看板搜索框文本 ks.searchText；
 // 传空串时等价于不过滤。
-func renderAutomationWorkspaceWithSearch(c *ui.Context, s *chatState, searchText string) {
+func renderAutomationWorkspaceWithSearch(s *chatState, searchText string) {
 	if s != nil {
-		renderAutomationWorkspaceInScope(c, s, automationWorkspaceProps{ScopeID: s.currentWorkspaceProjectID(), SearchText: searchText})
+		renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: s.currentWorkspaceProjectID(), SearchText: searchText})
 	}
 }

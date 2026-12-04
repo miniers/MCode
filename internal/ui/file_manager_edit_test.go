@@ -384,9 +384,9 @@ func TestFileManagerHeaderSaveButton(t *testing.T) {
 		tabs:   []fileManagerTabSnapshot{{path: "a.txt", kind: "text", dirty: true}},
 		active: "a.txt",
 	}
-	headerTester := ui.NewTester(func(c *ui.Context) {
+	headerTester := ui.NewTester(func() {
 		activeTab, _ := snap.activeTab()
-		renderFileManagerHeaderActions(c, s, snap, activeTab, false)
+		renderFileManagerHeaderActions(s, snap, activeTab, false)
 	}, 400, 100)
 	headerTester.Frame()
 	headerTester.Advance(DurBase + 50*time.Millisecond)

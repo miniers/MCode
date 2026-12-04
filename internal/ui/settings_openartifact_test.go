@@ -207,7 +207,7 @@ func newOpenArtifactTestState(t *testing.T, client Client) *SettingsState {
 
 func TestSettingsOpenArtifact_HiddenWhenClientUnsupported(t *testing.T) {
 	st := newOpenArtifactTestState(t, NewFakeClient())
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 	tt.Frame()
 	if tt.HasText("Artifact") || tt.HasText("下载 Node") {
 		t.Fatalf("未实现 OpenArtifactClient 时不应渲染 Artifact 分组: %v", tt.Texts())
@@ -247,7 +247,7 @@ func TestSettingsOpenArtifact_NodeOKShowsVersionWithoutDownload(t *testing.T) {
 		},
 	}
 	st := newOpenArtifactTestState(t, client)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 	waitFor(t, tt, func() bool {
 		return tt.HasText("v22.18.0") && tt.HasText("/usr/local/bin/node")
 	})
@@ -285,7 +285,7 @@ func TestSettingsOpenArtifact_NodeMissingAndDownloadFlow(t *testing.T) {
 	st.cfg.OpenArtifact.Enabled = true
 	st.cfgMu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 	waitFor(t, tt, func() bool {
 		return tt.HasText("未找到（需要 >= "+noderuntime.MinVersion+"）") && tt.HasText("下载 Node")
 	})
@@ -328,7 +328,7 @@ func TestSettingsOpenArtifact_CancelNodeDownload(t *testing.T) {
 		},
 	}
 	st := newOpenArtifactTestState(t, client)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 	waitFor(t, tt, func() bool { return tt.HasText("下载 Node") })
 
 	if err := tt.Click("下载 Node"); err != nil {
@@ -371,7 +371,7 @@ func TestSettingsOpenArtifact_ToggleSyncsDraftAndShowsBridgeError(t *testing.T) 
 	st.textSaveDue = time.Now().Add(time.Minute)
 	st.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 	waitFor(t, tt, func() bool { return tt.HasText("v22.18.0") })
 
 	if err := tt.Click("切换启用"); err != nil {
@@ -418,7 +418,7 @@ func TestOpenArtifactSettingsNoHomeRow(t *testing.T) {
 		nodeStatus: noderuntime.Status{Path: "/usr/local/bin/node", Version: "22.18.0", OK: true},
 	}
 	st := newOpenArtifactTestState(t, client)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 	waitFor(t, tt, func() bool { return tt.HasText("v22.18.0") })
 	if tt.HasText("主页") || tt.HasText("打开主页") {
 		t.Fatalf("设置页不应再渲染「主页」行: %v", tt.Texts())
@@ -456,7 +456,7 @@ func TestSettingsOpenArtifact_PrewarmSwitch(t *testing.T) {
 	st.textSaveDue = time.Now().Add(time.Minute)
 	st.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 	waitFor(t, tt, func() bool { return tt.HasText("v22.18.0") })
 
 	// 功能未启用时，「后台预热」开关应禁用。
@@ -530,7 +530,7 @@ func TestSettingsOpenArtifact_VersionAndCheckUpdate(t *testing.T) {
 		version:    "0.5.0",
 	}
 	noNodeState := newOpenArtifactTestState(t, noNodeClient)
-	noNodeTT := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, noNodeState) }, 1000, 4000)
+	noNodeTT := ui.NewTester(func() { renderPageWorkbench(noNodeState) }, 1000, 4000)
 	waitFor(t, noNodeTT, func() bool { return noNodeTT.HasText("v0.5.0") && noNodeTT.HasText("下载 Node") })
 	btn, ok := noNodeTT.AccessByRole(ui.RoleButton, "检查更新")
 	if !ok || !btn.Disabled {
@@ -549,7 +549,7 @@ func TestSettingsOpenArtifact_VersionAndCheckUpdate(t *testing.T) {
 		},
 	}
 	st := newOpenArtifactTestState(t, client)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 	waitFor(t, tt, func() bool { return tt.HasText("v0.5.0") && tt.HasText("检查更新") })
 
 	if err := tt.Click("检查更新"); err != nil {
@@ -603,7 +603,7 @@ func TestSettingsOpenArtifact_NoPollingWhenNotStarting(t *testing.T) {
 		starting:   false,
 	}
 	st := newOpenArtifactTestState(t, client)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 	waitFor(t, tt, func() bool { return tt.HasText("v22.18.0") })
 
 	before := client.stateCalls.Load()

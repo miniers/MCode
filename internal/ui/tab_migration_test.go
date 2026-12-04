@@ -18,13 +18,13 @@ func TestFileManagerTabClickAndClose(t *testing.T) {
 		delete(fileManagerStates, s)
 		fileManagerMu.Unlock()
 	})
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
 		fileManagerMu.Lock()
 		snap := fileManagerSnapshotLocked(st)
 		fileManagerMu.Unlock()
-		ui.Row(c).Children(func() {
+		ui.Row().Children(func() {
 			for _, tab := range snap.tabs {
-				renderFileManagerTabItem(c, s, snap, tab)
+				renderFileManagerTabItem(s, snap, tab)
 			}
 		})
 	}, 400, 100)
@@ -62,14 +62,15 @@ func TestFileManagerSameNameTabsKeepSeparateState(t *testing.T) {
 		delete(fileManagerStates, s)
 		fileManagerMu.Unlock()
 	})
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
 		fileManagerMu.Lock()
 		snap := fileManagerSnapshotLocked(st)
 		fileManagerMu.Unlock()
-		ui.Row(c).Children(func() {
+		ui.Row().Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, tab := range snap.tabs {
-				ui.Row(c).Label(tab.path).Children(func() {
-					renderFileManagerTabItem(c, s, snap, tab)
+				ui.Row().Label(tab.path).Children(func() {
+					renderFileManagerTabItem(s, snap, tab)
 				})
 			}
 		})
@@ -100,11 +101,12 @@ func TestFileManagerSameNameTabsKeepSeparateState(t *testing.T) {
 func TestFileManagerHiddenCloseKeepsTabWidth(t *testing.T) {
 	s, _ := buildRoot(newGitFakeClient())
 	snap := fileManagerPanelSnapshot{active: "one/file.txt"}
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() {
+	tester := ui.NewTester(func() {
+		ui.Row().Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, path := range []string{"one/file.txt", "two/file.txt"} {
-				ui.Row(c).Label(path).Children(func() {
-					renderFileManagerTabItem(c, s, snap, fileManagerTabSnapshot{path: path})
+				ui.Row().Label(path).Children(func() {
+					renderFileManagerTabItem(s, snap, fileManagerTabSnapshot{path: path})
 				})
 			}
 		})

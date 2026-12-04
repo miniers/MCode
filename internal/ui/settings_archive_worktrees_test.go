@@ -196,7 +196,7 @@ func TestArchiveWorktreeCheckbox(t *testing.T) {
 		openSettingsSheet(st, "worktree", "")
 		t.Cleanup(func() { closeSettingsSheet(st) })
 
-		tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSheet(c, st, sheetWorktree) }, 1000, 800)
+		tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sheetWorktree) }, 1000, 800)
 		waitFor(t, tt, func() bool { return tt.HasText(wtPath) })
 		tt.Advance(300 * time.Millisecond)
 		tt.Frame()
@@ -261,7 +261,7 @@ func TestArchiveWorktreeCheckbox(t *testing.T) {
 		openSettingsSheet(st, "worktree", "")
 		t.Cleanup(func() { closeSettingsSheet(st) })
 
-		tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSheet(c, st, sheetWorktree) }, 1000, 800)
+		tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sheetWorktree) }, 1000, 800)
 		waitFor(t, tt, func() bool {
 			globalArchiveWorktreeState.mu.Lock()
 			ready := globalArchiveWorktreeState.loaded && !globalArchiveWorktreeState.scanning

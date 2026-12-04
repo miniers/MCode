@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -100,26 +101,26 @@ func kanbanTaskBadgeLabel(task KanbanTask) string {
 
 // kanbanPriorityStyle 返回任务优先级的徽标样式：文案、图标与颜色。
 // 服务端默认值是 "none"，此时 ok 为 false，卡片不渲染优先级徽标。
-func kanbanPriorityStyle(c *ui.Context, p string) (label string, icon *ui.SVG, color ui.Color, ok bool) {
+func kanbanPriorityStyle(p string) (label string, icon *ui.SVG, color s.Color, ok bool) {
 	switch strings.ToLower(strings.TrimSpace(p)) {
 	case "", "none":
-		return "", nil, ui.Color{}, false
+		return "", nil, s.Color{}, false
 	case "urgent":
-		return locale.T("swmKanbanPriorityUrgent"), IconFlame(), ThemeDanger(c), true
+		return locale.T("swmKanbanPriorityUrgent"), IconFlame(), ThemeDanger(), true
 	case "high":
-		return locale.T("swmKanbanPriorityHigh"), IconChevronsUp(), ThemeWarning(c), true
+		return locale.T("swmKanbanPriorityHigh"), IconChevronsUp(), ThemeWarning(), true
 	case "medium":
-		return locale.T("swmKanbanPriorityMedium"), IconCircleSmall(), ThemeCaution(c), true
+		return locale.T("swmKanbanPriorityMedium"), IconCircleSmall(), ThemeCaution(), true
 	case "low":
-		return locale.T("swmKanbanPriorityLow"), IconCircleSmall(), ThemeAccent(c), true
+		return locale.T("swmKanbanPriorityLow"), IconCircleSmall(), ThemeAccent(), true
 	default:
-		return p, IconCircleSmall(), ThemeSecondaryText(c), true
+		return p, IconCircleSmall(), ThemeSecondaryText(), true
 	}
 }
 
 // kanbanStatusColor 返回看板列对应的状态色。
-func kanbanStatusColor(c *ui.Context, col string) ui.Color {
-	return semanticStatusColor(c, taskStatusSemantic(col))
+func kanbanStatusColor(col string) s.Color {
+	return semanticStatusColor(taskStatusSemantic(col))
 }
 
 // kanbanDisplayColumn 返回任务所在的展示列：优先服务端派生的 Column，

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/git"
@@ -324,12 +325,12 @@ func closeArchiveWorktreeConfirm(st *SettingsState) {
 
 // renderArchiveWorktreeSection 渲染归档页「Worktree 清理」区块：
 // 列出各项目遗留的 worktree（含孤立目录、已合入、有未提交改动），勾选后确认清理。
-func renderArchiveWorktreeSection(c *ui.Context, st *SettingsState) {
-	renderArchiveWorktreeSectionWithTitle(c, st, locale.T("setExtWorktreeCleanup"))
+func renderArchiveWorktreeSection(st *SettingsState) {
+	renderArchiveWorktreeSectionWithTitle(st, locale.T("setExtWorktreeCleanup"))
 }
 
 // renderArchiveWorktreeSectionWithTitle 渲染「Worktree 清理」区块，允许按入口控制是否显示卡片外小标题。
-func renderArchiveWorktreeSectionWithTitle(c *ui.Context, st *SettingsState, title string) {
+func renderArchiveWorktreeSectionWithTitle(st *SettingsState, title string) {
 	globalArchiveWorktreeState.mu.Lock()
 	loaded := globalArchiveWorktreeState.loaded
 	scanning := globalArchiveWorktreeState.scanning
@@ -355,14 +356,12 @@ func renderArchiveWorktreeSectionWithTitle(c *ui.Context, st *SettingsState, tit
 		loadArchiveWorktrees(st)
 	}
 
-	renderSettingsSection(c, "sec-archive-worktrees", title, func() {
-		ui.Row(c.Key("archive-wt-header")).
-			Padding(settingsCardPad, Space5).
-			Gap(Space4).
-			Justify(ui.End).
-			AlignItems(ui.Center).
+	renderSettingsSection("sec-archive-worktrees", title, func() {
+		ui.Row().Key("archive-wt-header").
+			Style(ui.Style{Padding: s.Pad(settingsCardPad, Space5), Gap: Space4, Justify: s.End, Align: s.Center}).
 			Children(func() {
-				Button(c.Key("btn-archive-wt-scan"), ButtonOpts{
+				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+				Button(ButtonOpts{
 					Icon:     IconRefreshCw(),
 					Text:     locale.T("setExtScan"),
 					Variant:  ButtonSecondary,
@@ -370,7 +369,8 @@ func renderArchiveWorktreeSectionWithTitle(c *ui.Context, st *SettingsState, tit
 					Disabled: scanning || purging,
 					OnClick:  func() { loadArchiveWorktrees(st) },
 				})
-				Button(c.Key("btn-archive-wt-purge"), ButtonOpts{
+				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+				Button(ButtonOpts{
 					Icon:     IconTrash2(),
 					Text:     locale.T("setExtWorktreePurgeSelected"),
 					Variant:  ButtonDanger,
@@ -388,33 +388,29 @@ func renderArchiveWorktreeSectionWithTitle(c *ui.Context, st *SettingsState, tit
 				})
 			})
 
-		renderSettingsDivider(c, "div-archive-wt")
+		renderSettingsDivider("div-archive-wt")
 
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case client == nil:
-			ui.Text(c, locale.T("setExtWorktreeClientUnavailable")).
-				FontSize(uiFont(TypeBody)).
-				TextColor(ThemeSecondaryText(c)).
-				Padding(settingsCompactPadX, Space5)
+			ui.Text(locale.T("setExtWorktreeClientUnavailable")).
+				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Padding: s.Pad(
+
+					settingsCompactPadX, Space5)})
 		case scanning:
-			ui.Row(c.Key("archive-wt-scanning")).
-				Padding(settingsCompactPadX, Space5).
-				Gap(Space2).
-				AlignItems(ui.Center).
+			ui.Row().Key("archive-wt-scanning").
+				Style(ui.Style{Padding: s.Pad(settingsCompactPadX, Space5), Gap: Space2, Align: s.Center}).
 				Children(func() {
-					LoadingIndicator(c, nil, locale.T("setExtWorktreeScanning"), IconSM)
+					LoadingIndicator(nil, locale.T("setExtWorktreeScanning"), IconSM)
 				})
 		case scanErr != "":
-			ui.Row(c.Key("archive-wt-scan-error")).
-				Padding(settingsCompactPadX, Space5).
-				Gap(Space3).
-				AlignItems(ui.Center).
+			ui.Row().Key("archive-wt-scan-error").
+				Style(ui.Style{Padding: s.Pad(settingsCompactPadX, Space5), Gap: Space3, Align: s.Center}).
 				Children(func() {
-					ui.Text(c, locale.T("setExtWorktreeScanFailed", "err", scanErr)).
-						FontSize(uiFont(TypeBody)).
-						TextColor(ThemeDanger(c)).
-						Grow(1)
-					Button(c.Key("btn-archive-wt-retry"), ButtonOpts{
+					ui.Text(locale.T("setExtWorktreeScanFailed", "err", scanErr)).
+						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Grow: 1})
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:    locale.T("commonRetry"),
 						Variant: ButtonSecondary,
 						Size:    ControlMD,
@@ -422,12 +418,12 @@ func renderArchiveWorktreeSectionWithTitle(c *ui.Context, st *SettingsState, tit
 					})
 				})
 		case len(items) == 0:
-			ui.Text(c, locale.T("setExtWorktreeEmpty")).
-				FontSize(uiFont(TypeBody)).
-				TextColor(ThemeSecondaryText(c)).
-				Padding(settingsCompactPadX, Space5)
+			ui.Text(locale.T("setExtWorktreeEmpty")).
+				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Padding: s.Pad(
+
+					settingsCompactPadX, Space5)})
 		default:
-			ui.Column(c.Key("archive-wt-list")).Gap(Space0).Padding(0, 0, Space2, 0).Children(func() {
+			ui.Column().Key("archive-wt-list").Style(ui.Style{Gap: Space0, Padding: s.Pad(0, 0, Space2, 0)}).Children(func() {
 				rendered := make(map[string]bool, len(items))
 				rowIdx := 0
 				for _, it := range items {
@@ -437,69 +433,66 @@ func renderArchiveWorktreeSectionWithTitle(c *ui.Context, st *SettingsState, tit
 					}
 					rendered[cleanPath] = true
 					if rowIdx > 0 {
-						renderSettingsDivider(c, "div-archive-wt-"+cleanPath)
+						renderSettingsDivider("div-archive-wt-" + cleanPath)
 					}
 					rowIdx++
-					renderArchiveWorktreeRow(c, st, it, selected[it.Path])
+					renderArchiveWorktreeRow(st, it, selected[it.Path])
 				}
 			})
 		}
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if purging {
-			ui.Row(c.Key("archive-wt-purging")).
-				Padding(0, Space5, Space4, Space5).
-				Gap(Space2).
-				AlignItems(ui.Center).
+			ui.Row().Key("archive-wt-purging").
+				Style(ui.Style{Padding: s.Pad(0, Space5, Space4, Space5), Gap: Space2, Align: s.Center}).
 				Children(func() {
-					LoadingIndicator(c, nil, locale.T("setExtWorktreePurging"), IconSM)
+					LoadingIndicator(nil, locale.T("setExtWorktreePurging"), IconSM)
 				})
 		}
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if resultText != "" {
-			renderSettingsDivider(c, "div-archive-wt-result")
-			ui.Column(c.Key("archive-wt-result")).
-				Padding(0, Space5, settingsCardPad, Space5).
-				Gap(Space1).
+			renderSettingsDivider("div-archive-wt-result")
+			ui.Column().Key("archive-wt-result").
+				Style(ui.Style{Padding: s.Pad(0, Space5, settingsCardPad, Space5), Gap: Space1}).
 				Children(func() {
-					color := ThemeSuccess(c)
+					color := ThemeSuccess()
 					switch {
 					case resultRemoved == 0 && len(resultFailed) > 0:
-						color = ThemeDanger(c)
+						color = ThemeDanger()
 					case len(resultFailed) > 0:
-						color = ThemeWarning(c)
+						color = ThemeWarning()
 					}
-					ui.Text(c, resultText).
-						FontSize(uiFont(TypeFootnote)).
-						FontWeight(500).
-						TextColor(color)
+					ui.Text(resultText).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: color})
 					for _, line := range resultFailed {
-						ui.Text(c, line).
-							FontSize(uiFont(TypeCaption)).
-							TextColor(ThemeDanger(c))
+						ui.Text(line).
+							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
 					}
 				})
 		}
 	})
 
 	if confirmOpen && len(selectedItems) > 0 {
-		renderArchiveWorktreeConfirmModal(c, st, selectedItems, &globalArchiveWorktreeState.confirmDirty, &globalArchiveWorktreeState.confirmOpen)
+		renderArchiveWorktreeConfirmModal(st, selectedItems, &globalArchiveWorktreeState.confirmDirty, &globalArchiveWorktreeState.confirmOpen)
 	}
 }
 
 // renderArchiveWorktreeRow 渲染列表中的一行：勾选、路径、分支、大小与状态标签。
-func renderArchiveWorktreeRow(c *ui.Context, st *SettingsState, it archiveWorktreeItem, checked bool) {
+func renderArchiveWorktreeRow(st *SettingsState, it archiveWorktreeItem, checked bool) {
+	c := ui.Current()
 	key := "archive-wt-row-" + it.Path
-	ui.Row(c.Key(key)).
-		Padding(settingsCompactPadX, Space5).
-		Gap(settingsCompactPadX).
-		AlignItems(ui.Center).
+	ui.Row().Key(key).
+		Style(ui.Style{Padding: s.Pad(settingsCompactPadX, Space5), Gap: settingsCompactPadX, Align: s.Center}).
 		Children(func() {
 			selectable := archiveWtSelectable(it)
-			cb := ui.Checkbox(c.Key("archive-wt-check-"+it.Path), &checked, "").
+			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep checked in a *ui.Signal and pass it
+			cb := ui.Checkbox(&checked, "").Key("archive-wt-check-" + it.Path).
 				Label(filepath.Base(it.Path))
 			if !selectable {
 				cb.Disabled(true)
 			}
+			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 			if cb.Changed() && selectable {
 				globalArchiveWorktreeState.mu.Lock()
 				if globalArchiveWorktreeState.selected == nil {
@@ -510,46 +503,42 @@ func renderArchiveWorktreeRow(c *ui.Context, st *SettingsState, it archiveWorktr
 				if st != nil {
 					st.invalidate()
 				}
+				// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
 				c.Invalidate()
 			}
 
-			ui.Column(c.Key(key + "-info")).Grow(1).Gap(Space0).Children(func() {
-				ui.Text(c, it.Path).
-					FontSize(uiFont(TypeBody)).
-					TextColor(ThemePrimaryText(c)).
-					SingleLine()
+			ui.Column().Key(key + "-info").Style(ui.Style{Grow: 1, Gap: Space0}).Children(func() {
+				ui.Text(it.Path).
+					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1})
 				branch := it.Branch
 				if branch == "" {
 					branch = locale.T("setExtWorktreeNoBranch")
 				}
-				ui.Text(c, branch).
-					FontSize(uiFont(TypeCaption)).
-					TextColor(ThemeSecondaryText(c)).
-					SingleLine()
+				ui.Text(branch).
+					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
 			})
 
-			ui.Text(c, formatFileSize(it.SizeBytes)).
-				FontSize(uiFont(TypeCaption)).
-				TextColor(ThemeSecondaryText(c))
+			ui.Text(formatFileSize(it.SizeBytes)).
+				Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 
 			if it.InUse {
-				renderWorktreeTag(c, key+"-tag-inuse", locale.T("setExtWorktreeInUse"), ThemeDanger(c))
+				renderWorktreeTag(key+"-tag-inuse", locale.T("setExtWorktreeInUse"), ThemeDanger())
 			}
 			if archiveWtItemDirty(it) {
-				renderWorktreeTag(c, key+"-tag-dirty", locale.T("setExtWorktreeDirty"), ThemeWarning(c))
+				renderWorktreeTag(key+"-tag-dirty", locale.T("setExtWorktreeDirty"), ThemeWarning())
 			}
 			if it.Orphan {
-				renderWorktreeTag(c, key+"-tag-orphan", locale.T("setExtWorktreeOrphan"), ThemeSecondaryText(c))
+				renderWorktreeTag(key+"-tag-orphan", locale.T("setExtWorktreeOrphan"), ThemeSecondaryText())
 			}
 			if it.Merged {
-				renderWorktreeTag(c, key+"-tag-merged", locale.T("setExtWorktreeMerged"), ThemeAccent(c))
+				renderWorktreeTag(key+"-tag-merged", locale.T("setExtWorktreeMerged"), ThemeAccent())
 			}
 		})
 }
 
 // renderArchiveWorktreeConfirmModal 渲染清理确认弹窗：
 // 逐条列出将删除的路径与大小；含未提交改动时必须勾选「我确认丢弃这些未提交改动」才能执行。
-func renderArchiveWorktreeConfirmModal(c *ui.Context, st *SettingsState, targets []archiveWorktreeItem, dirtyConfirmed *bool, open *bool) {
+func renderArchiveWorktreeConfirmModal(st *SettingsState, targets []archiveWorktreeItem, dirtyConfirmed *bool, open *bool) {
 	if !*open {
 		modalDragReset(modalDragArchiveWorktree)
 		return
@@ -568,7 +557,7 @@ func renderArchiveWorktreeConfirmModal(c *ui.Context, st *SettingsState, targets
 		detail = append(detail, line)
 	}
 
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:             modalDragArchiveWorktree,
 		Open:            true,
 		Tone:            ConfirmDanger,
@@ -584,28 +573,21 @@ func renderArchiveWorktreeConfirmModal(c *ui.Context, st *SettingsState, targets
 			if len(dirtyItems) == 0 {
 				return
 			}
-			ui.Column(c.Key("modal-archive-wt-dirty")).
-				FillWidth().
-				Padding(settingsCompactPadX, Space4).
-				Radius(RadiusMD).
-				Gap(Space2).
-				Background(ThemeDanger(c).Alpha(0.12)).
+			ui.Column().Key("modal-archive-wt-dirty").
+				Style(ui.Style{Width: s.Fill, Padding: s.Pad(
+					settingsCompactPadX, Space4), Radius: RadiusMD, Gap: Space2, Background: ThemeDanger().Alpha(0.12)}).
 				Children(func() {
-					ui.Text(c, locale.T("setExtWorktreeDirtyCount", "count", len(dirtyItems))).
-						FontSize(uiFont(TypeFootnote)).
-						FontWeight(600).
-						TextColor(ThemeDanger(c))
+					ui.Text(locale.T("setExtWorktreeDirtyCount", "count", len(dirtyItems))).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeDanger()})
 					for _, it := range dirtyItems {
-						ui.Text(c, it.Path).
-							FontSize(uiFont(TypeCaption)).
-							TextColor(ThemeDanger(c)).
-							SingleLine()
+						ui.Text(it.Path).
+							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1})
 					}
-					ui.Row(c.Key("modal-archive-wt-dirty-confirm-row")).
-						Gap(Space2).
-						AlignItems(ui.Center).
+					ui.Row().Key("modal-archive-wt-dirty-confirm-row").
+						Style(ui.Style{Gap: Space2, Align: s.Center}).
 						Children(func() {
-							cb := ui.Checkbox(c.Key("modal-archive-wt-dirty-confirm"), dirtyConfirmed, locale.T("setExtWorktreeConfirmDirty"))
+							cb := ui.Checkbox(dirtyConfirmed, locale.T("setExtWorktreeConfirmDirty")).Key("modal-archive-wt-dirty-confirm")
+							// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 							if cb.Changed() && st != nil {
 								st.invalidate()
 							}

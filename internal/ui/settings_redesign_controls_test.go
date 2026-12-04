@@ -12,8 +12,8 @@ import (
 // TestSettingsRedesignControls_SegmentedHeight 验证分段控件每个选项按钮高度为 24（ControlSM）。
 func TestSettingsRedesignControls_SegmentedHeight(t *testing.T) {
 	selected := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		Segmented(c, "seg-height", &selected, []Segment{{Label: "stdio"}, {Label: "http"}}, nil)
+	tt := ui.NewTester(func() {
+		Segmented("seg-height", &selected, []Segment{{Label: "stdio"}, {Label: "http"}}, nil)
 	}, 400, 100)
 	for _, label := range []string{"stdio", "http"} {
 		rect, ok := tt.Find(label)
@@ -82,7 +82,7 @@ func TestSettingsRedesignControls_MCPEmptyState(t *testing.T) {
 
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.selectSettingsPage("mcp")
-	tt := ui.NewTester(func(c *ui.Context) { renderPageExtensions(c, st) }, 1000, 2000)
+	tt := ui.NewTester(func() { renderPageExtensions(st) }, 1000, 2000)
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
 		loaded := st.agentConfLoaded
@@ -146,7 +146,7 @@ func TestSettingsRedesignControls_MCPAddFormAndRemoteLoading(t *testing.T) {
 	}
 
 	st := NewSettingsState(dataDir, nil, nil)
-	remoteTT := ui.NewTester(func(c *ui.Context) { renderRemoteDevicesBlock(c, st) }, 800, 200)
+	remoteTT := ui.NewTester(func() { renderRemoteDevicesBlock(st) }, 800, 200)
 	if !remoteTT.HasText("正在加载设备…") {
 		t.Fatalf("加载中应显示「正在加载设备…」: %v", remoteTT.Texts())
 	}

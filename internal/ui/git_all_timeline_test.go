@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 )
@@ -27,7 +28,7 @@ func gitAllTimelineSetup(t *testing.T, width, height int) (*chatState, *gitPaneS
 	dp.scope = "all"
 	diffPanelMu.Unlock()
 	start := func() *ui.Tester {
-		return ui.NewTester(func(c *ui.Context) { renderGitPane(c, s) }, width, height)
+		return ui.NewTester(func() { renderGitPane(s) }, width, height)
 	}
 	return s, ps, h, client, dp, start
 }
@@ -153,7 +154,7 @@ func TestGitAllTimeline_OffsetPaginationAndSubmitted(t *testing.T) {
 	}
 
 	// 滚回顶部选中提交并用键盘 Enter 打开，验证偏移换算后打开正确 SHA 且宽屏分栏保留统一列表
-	h.list.ScrollTo(0, ui.Start)
+	h.list.ScrollTo(0, style.Start)
 	tt.Frame()
 	waitFor(t, tt, func() bool {
 		return tt.HasText("提交 000") && tt.HasText("提交 001")

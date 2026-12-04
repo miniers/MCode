@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/providers/agy/quota"
@@ -79,10 +80,10 @@ func TestComposerAgyAccountPopoverListsAutoAndAccounts(t *testing.T) {
 	th := Thread{ID: "t1", ProjectID: "p1", Provider: "agy"}
 	_, s := newAgyAccountTestState(t, th, agyAccountTestWindows(32))
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("agy-account-host")).Fill().Children(func() {
-			ui.Box(c.Key("agy-account-spacer")).Grow(1)
-			renderComposerQuotaStrip(c, s, currentTestThreadSnapshot(s, th.ID, th))
+	tt := ui.NewTester(func() {
+		ui.Column().Key("agy-account-host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Box().Key("agy-account-spacer").Style(ui.Style{Grow: 1})
+			renderComposerQuotaStrip(s, currentTestThreadSnapshot(s, th.ID, th))
 		})
 	}, 520, 480)
 
@@ -119,10 +120,10 @@ func TestComposerAgyAccountSelectSwitchesAccountAndStripReadout(t *testing.T) {
 	th := Thread{ID: "t1", ProjectID: "p1", Provider: "agy"}
 	fake, s := newAgyAccountTestState(t, th, agyAccountTestWindows(32))
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("agy-account-host")).Fill().Children(func() {
-			ui.Box(c.Key("agy-account-spacer")).Grow(1)
-			renderComposerQuotaStrip(c, s, currentTestThreadSnapshot(s, th.ID, th))
+	tt := ui.NewTester(func() {
+		ui.Column().Key("agy-account-host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Box().Key("agy-account-spacer").Style(ui.Style{Grow: 1})
+			renderComposerQuotaStrip(s, currentTestThreadSnapshot(s, th.ID, th))
 		})
 	}, 520, 480)
 
@@ -185,8 +186,8 @@ func TestComposerAgyAccountLockingInPopover(t *testing.T) {
 		_, s := newAgyAccountTestState(t, th, agyAccountTestWindows(32))
 		s.messages = []Message{{ID: "m1", Role: "user", Text: "hello"}}
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderComposerQuotaPopover(c, s, &th, "agy", 0)
+		tt := ui.NewTester(func() {
+			renderComposerQuotaPopover(s, &th, "agy", 0)
 		}, 480, 420)
 
 		for _, label := range []string{"自动选号", "指定", "个人账号", "工作账号"} {
@@ -206,8 +207,8 @@ func TestComposerAgyAccountLockingInPopover(t *testing.T) {
 		_, s := newAgyAccountTestState(t, th, agyAccountTestWindows(100))
 		s.messages = []Message{{ID: "m1", Role: "user", Text: "hello"}}
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderComposerQuotaPopover(c, s, &th, "agy", 0)
+		tt := ui.NewTester(func() {
+			renderComposerQuotaPopover(s, &th, "agy", 0)
 		}, 480, 420)
 
 		for _, label := range []string{"自动选号", "指定", "个人账号"} {

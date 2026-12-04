@@ -338,8 +338,8 @@ func TestSwarmPreset_ReadyPresetClickPersists(t *testing.T) {
 			{ID: "opus", Name: "Opus"},
 		}},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSwarmPresetsPanel(c, st, providers)
+	tt := ui.NewTester(func() {
+		renderSwarmPresetsPanel(st, providers)
 	}, 900, 900)
 	tt.Frame()
 	if err := tt.Click("预设组合"); err != nil {
@@ -370,9 +370,11 @@ func TestSwarmPreset_Flyout(t *testing.T) {
 	providers := []ProviderInfo{{ID: config.ProviderClaude, Available: true, Models: []ModelInfo{
 		{ID: "fable", Name: "Fable"}, {ID: "opus", Name: "Opus"},
 	}}}
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
-		renderSwarmPresetsPanel(c, st, providers)
+		renderSwarmPresetsPanel(st, providers)
 	}, 900, 900)
 	if err := host.Click("预设组合"); err != nil {
 		t.Fatal(err)

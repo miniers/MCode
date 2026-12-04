@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,8 +18,8 @@ func TestAvatarContent(t *testing.T) {
 		{name: "中文名", text: "文字", icon: IconSearch(), absent: "文字"},
 	} {
 		t.Run(tc.name+tc.text, func(t *testing.T) {
-			tester := ui.NewTester(func(c *ui.Context) {
-				Avatar(c, AvatarProps{Name: tc.name, Text: tc.text, Icon: tc.icon, Size: 40, FontSize: 16}).Label("头像外框")
+			tester := ui.NewTester(func() {
+				Avatar(AvatarProps{Name: tc.name, Text: tc.text, Icon: tc.icon, Size: 40, FontSize: 16}).Label("头像外框")
 			}, 100, 100)
 			if tc.want != "" && !tester.HasText(tc.want) {
 				t.Errorf("头像没有显示 %q", tc.want)
@@ -39,9 +40,9 @@ func TestAvatarContent(t *testing.T) {
 
 func TestAvatarInsideButton(t *testing.T) {
 	clicks := 0
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.ButtonBase(c).Size(40, 40).Label("头像按钮").OnClick(func() { clicks++ }).Children(func() {
-			Avatar(c, AvatarProps{Name: "中文", Size: 30, FontSize: 14})
+	tester := ui.NewTester(func() {
+		ui.ButtonBase().Style(ui.Style{Width: 40, Height: 40}).Label("头像按钮").OnClick(func() { clicks++ }).Children(func() {
+			Avatar(AvatarProps{Name: "中文", Size: 30, FontSize: 14})
 		})
 	}, 100, 100)
 	if err := tester.Click("头像按钮"); err != nil {
@@ -54,12 +55,12 @@ func TestAvatarInsideButton(t *testing.T) {
 
 func TestAvatarGradientAndIconScale(t *testing.T) {
 	base := ThemeIdentity("aria")
-	textTester := ui.NewTester(func(c *ui.Context) {
-		Avatar(c, AvatarProps{
+	textTester := ui.NewTester(func() {
+		Avatar(AvatarProps{
 			Name:       "Aria",
 			Size:       40,
 			FontSize:   16,
-			Foreground: ui.Hex("#FFFFFF"),
+			Foreground: s.Hex("#FFFFFF"),
 			Background: base,
 			Gradient:   true,
 		}).Label("渐变文字头像")
@@ -74,8 +75,8 @@ func TestAvatarGradientAndIconScale(t *testing.T) {
 		t.Error("渐变头像应为静态绘制，不应触发下一帧动画")
 	}
 
-	iconTester := ui.NewTester(func(c *ui.Context) {
-		Avatar(c, AvatarProps{
+	iconTester := ui.NewTester(func() {
+		Avatar(AvatarProps{
 			Name:       "Aria",
 			Icon:       IconSearch(),
 			Size:       36,

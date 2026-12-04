@@ -14,7 +14,7 @@ func TestSettingsPageSourceControl_Tree(t *testing.T) {
 	locked := map[string]bool{"default-workspace-mode": true}
 	st := NewSettingsState(settingsTestDir(t), locked, newChatState(NewFakeClient()))
 
-	tt := ui.NewTester(func(c *ui.Context) { renderPageSourceControl(c, st) }, 1000, 3000)
+	tt := ui.NewTester(func() { renderPageSourceControl(st) }, 1000, 3000)
 
 	texts := make(map[string]bool)
 	for _, text := range tt.Texts() {
@@ -54,7 +54,7 @@ func TestSettingsPageSourceControl_Tree(t *testing.T) {
 func TestSettingsPageSourceControlChangeBadgeToggle(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, nil, newChatState(NewFakeClient()))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageSourceControl(c, st) }, 1000, 3000)
+	tt := ui.NewTester(func() { renderPageSourceControl(st) }, 1000, 3000)
 
 	waitFor(t, tt, func() bool { return tt.HasText("显示改动数角标") })
 	if !st.cfg.SourceControl.ShowChangeBadgeEnabled() {
@@ -78,7 +78,7 @@ func TestSettingsSourceControl_PageRows(t *testing.T) {
 	dataDir := settingsTestDir(t)
 
 	st := NewSettingsState(dataDir, nil, newChatState(fake))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageSourceControl(c, st) }, 1000, 5000)
+	tt := ui.NewTester(func() { renderPageSourceControl(st) }, 1000, 5000)
 
 	waitFor(t, tt, func() bool {
 		return tt.HasText("提交信息生成") &&
@@ -128,7 +128,7 @@ func TestSettingsSourceControl_LockedKeys(t *testing.T) {
 	}
 
 	st := NewSettingsState(dataDir, locked, newChatState(fake))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageSourceControl(c, st) }, 1000, 5000)
+	tt := ui.NewTester(func() { renderPageSourceControl(st) }, 1000, 5000)
 
 	waitFor(t, tt, func() bool {
 		return tt.HasText("锁定")

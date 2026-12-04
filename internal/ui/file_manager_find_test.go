@@ -233,9 +233,9 @@ func TestFileManagerFind_HiddenForImageBinaryErrorAndLoading(t *testing.T) {
 		tabs:   []fileManagerTabSnapshot{{path: "loading.txt", fileLoading: true}},
 		active: "loading.txt",
 	}
-	loadingTester := ui.NewTester(func(c *ui.Context) {
+	loadingTester := ui.NewTester(func() {
 		activeTab, _ := loadingSnap.activeTab()
-		renderFileManagerHeaderActions(c, s, loadingSnap, activeTab, false)
+		renderFileManagerHeaderActions(s, loadingSnap, activeTab, false)
 	}, 400, 100)
 	loadingTester.Frame()
 	if _, ok := loadingTester.Find("搜索"); ok {

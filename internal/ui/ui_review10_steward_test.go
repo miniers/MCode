@@ -61,8 +61,8 @@ func TestUIReview10DecisionResultCached(t *testing.T) {
 	s.messagesRev = 1
 	s.mu.Unlock()
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderStewardDecisionCard(c, s, m)
+	tt := ui.NewTesterWith(func() {
+		renderStewardDecisionCard(s, m)
 	}, 840, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 
@@ -113,8 +113,8 @@ func TestUIReview10QuotaWarningText(t *testing.T) {
 			}},
 		}},
 	}}
-	tt96 := ui.NewTester(func(c *ui.Context) {
-		renderQuotaGroupList(c, "warn96-", groups96, quotaGroupListOptions{})
+	tt96 := ui.NewTester(func() {
+		renderQuotaGroupList("warn96-", groups96, quotaGroupListOptions{})
 	}, 500, 300)
 	tt96.Frame()
 	if !tt96.HasText("5 小时") || !tt96.HasText("96%") {
@@ -134,8 +134,8 @@ func TestUIReview10QuotaWarningText(t *testing.T) {
 			}},
 		}},
 	}}
-	tt100 := ui.NewTester(func(c *ui.Context) {
-		renderQuotaGroupList(c, "warn100-", groups100, quotaGroupListOptions{})
+	tt100 := ui.NewTester(func() {
+		renderQuotaGroupList("warn100-", groups100, quotaGroupListOptions{})
 	}, 500, 300)
 	tt100.Frame()
 	if !tt100.HasText("每周") || !tt100.HasText("100%") {

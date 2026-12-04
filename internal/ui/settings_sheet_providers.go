@@ -1,7 +1,5 @@
 package mcodeui
 
-import "github.com/egoist/mygo/ui"
-
 func init() {
 	settingsTreeSheetDefs = append(settingsTreeSheetDefs,
 		settingsSheet{
@@ -18,12 +16,12 @@ func init() {
 			},
 			Header: renderProviderSheetHero,
 			Body:   renderProviderSheetBody,
-			Footer: func(c *ui.Context, st *SettingsState) {
+			Footer: func(st *SettingsState) {
 				kind, id := currentProviderSheet(st)
 				if id == "" || (kind != "preset" && kind != "custom") {
 					return
 				}
-				renderAPIProviderSheetFooter(c, st, kind, id)
+				renderAPIProviderSheetFooter(st, kind, id)
 			},
 		},
 		settingsSheet{
@@ -31,8 +29,8 @@ func init() {
 			Width:    720,
 			Title:    "添加供应商",
 			TitleKey: "setCoreSheetProviderAdd",
-			Body: func(c *ui.Context, st *SettingsState) {
-				renderProviderAddSheetBody(c, st, cliProviderListEntries(st, modelsPageLibrary(c, st)))
+			Body: func(st *SettingsState) {
+				renderProviderAddSheetBody(st, cliProviderListEntries(st, modelsPageLibrary(st)))
 			},
 			FooterVisible: func(st *SettingsState) bool {
 				st.mu.Lock()

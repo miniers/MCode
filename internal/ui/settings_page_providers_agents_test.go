@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/providers/agy/accounts"
 	"mcode/internal/testenv"
@@ -222,9 +223,9 @@ func TestSettingsModels_MagpieSettingsLinkInModelsSection(t *testing.T) {
 	state.loaded = true
 	state.setting = routeTestSetting("claude", agentMagpieModeInject)
 	openProviderSheet(st, "cli", "claude")
-	body := ui.NewTester(func(c *ui.Context) {
+	body := ui.NewTester(func() {
 		for _, def := range cliProviderSheetSections(st, "claude", nil) {
-			def.Render(c, st)
+			def.Render(st)
 		}
 	}, 1200, 2400)
 	body.Frame()
@@ -582,7 +583,7 @@ func TestProviders_AnthropicAPIKeyOnly(t *testing.T) {
 	}
 
 	openProviderSheet(st, "preset", "anthropic")
-	panel := ui.NewTester(func(c *ui.Context) { renderAPIProviderSheetSections(c, st, "preset", "anthropic") }, 1000, 1200)
+	panel := ui.NewTester(func() { renderAPIProviderSheetSections(st, "preset", "anthropic") }, 1000, 1200)
 	panel.Frame()
 	if !panel.HasText("密钥（API Key）") || panel.HasText("接口地址（BaseURL）") || panel.HasText("默认模型") {
 		t.Fatalf("anthropic 面板应只有 API Key 行：%v", panel.Texts())
@@ -727,7 +728,7 @@ func TestProviders_SaveBinSendsProviderSetting(t *testing.T) {
 	if draft != "/opt/homebrew/bin/copilot" {
 		t.Fatalf("expected trimmed draft synced from save result, got %q", draft)
 	}
-	saved := ui.NewTester(func(c *ui.Context) { renderProviderCLIExpanded(c, st, "copilot", false, false) }, 1000, 4000)
+	saved := ui.NewTester(func() { renderProviderCLIExpanded(st, "copilot", false, false) }, 1000, 4000)
 	if !saved.HasText("已保存") {
 		t.Fatal("保存成功后缺少已保存状态")
 	}
@@ -1667,9 +1668,9 @@ func TestSettingsPageProviders_AgentMagpieSettingsLink(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(&routeTestClient{FakeClient: fake}))
 	lib := &modelsLibraryView{providers: []ProviderInfo{{ID: "claude", Name: "Claude", Models: []ModelInfo{{ID: "claude-test", Name: "Claude 测试模型"}}}}}
 	id := "claude"
-	panel := ui.NewTester(func(c *ui.Context) {
+	panel := ui.NewTester(func() {
 		for _, def := range cliProviderSheetSections(st, id, lib) {
-			def.Render(c, st)
+			def.Render(st)
 		}
 	}, 1000, 4000)
 	waitMagpie(t, panel, func() bool {
@@ -1694,9 +1695,9 @@ func TestSettingsPageProviders_AgentMagpieSettingsLink(t *testing.T) {
 	}
 
 	id = "cline"
-	cline := ui.NewTester(func(c *ui.Context) {
+	cline := ui.NewTester(func() {
 		for _, def := range cliProviderSheetSections(st, id, lib) {
-			def.Render(c, st)
+			def.Render(st)
 		}
 	}, 1000, 4000)
 	cline.Frame()
@@ -1712,7 +1713,7 @@ func TestSettingsPageProviders_CodexMagpieSettingsRow(t *testing.T) {
 	fake.SetAgentMagpie(routeTestSetting("codex", agentMagpieModeOff))
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
 	openProviderSheet(st, "cli", "codex")
-	panel := ui.NewTester(func(c *ui.Context) { renderCLIProviderSheetSections(c, st, "codex", nil) }, 1000, 4000)
+	panel := ui.NewTester(func() { renderCLIProviderSheetSections(st, "codex", nil) }, 1000, 4000)
 	waitFor(t, panel, func() bool { value, known := magpieAgentRouteValue(st, "codex"); return known && value == "直连" })
 	if !panel.HasText("Magpie 接入") || !panel.HasText("直连") || panel.HasText("全局") || panel.HasText("仅 mcode") {
 		t.Fatalf("Codex 模型节应显示只读 Magpie 接入行：%v", panel.Texts())
@@ -1811,7 +1812,7 @@ func TestProviders_TrayQuotaSwitchLivesInAccountTab(t *testing.T) {
 	testenv.TempHome(t)
 	tt, st := openProvidersPageTest(t, NewFakeClient())
 	clickProviderDetailTabForTest(t, tt, "claude", "")
-	panel := ui.NewTester(func(c *ui.Context) { renderCLIProviderSheetSections(c, st, "claude", nil) }, 1000, 4000)
+	panel := ui.NewTester(func() { renderCLIProviderSheetSections(st, "claude", nil) }, 1000, 4000)
 	panel.Frame()
 	account, ok := panel.Find("设置卡片 sec-provider-account")
 	if !ok {
@@ -1838,9 +1839,9 @@ func TestProviders_TrayQuotaSwitchRespectsAccountCardInsets(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
-			panel := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c.Key("test-provider-sheet")).FillWidth().Children(func() {
-					renderCLIProviderSheetSections(c, st, "claude", nil)
+			panel := ui.NewTester(func() {
+				ui.Column().Key("test-provider-sheet").Style(ui.Style{Width: style.Fill}).Children(func() {
+					renderCLIProviderSheetSections(st, "claude", nil)
 				})
 			}, tc.width, 4000)
 			panel.Frame()
@@ -1896,7 +1897,7 @@ func Test供应商面板_Cline不显示Magpie设置行(t *testing.T) {
 	fake.SetAgentMagpie(AgentMagpieSetting{Agent: "cline", Mode: agentMagpieModeOff})
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
 	openProviderSheet(st, "cli", "cline")
-	tt := ui.NewTester(func(c *ui.Context) { renderProviderSheetBody(c, st) }, 1200, 4000)
+	tt := ui.NewTester(func() { renderProviderSheetBody(st) }, 1200, 4000)
 	if tt.HasText("Magpie 接入") {
 		t.Fatalf("Cline 不应显示 Magpie 设置行: %v", tt.Texts())
 	}
@@ -1931,9 +1932,9 @@ func TestCLIProviderSheetSectionsNonMagpieAgentKeepsOwnModels(t *testing.T) {
 	fake.SetPiMagpieEndpoints([]PiMagpieEndpoint{{ID: "gw"}})
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(&routeTestClient{FakeClient: fake}))
 	lib := &modelsLibraryView{providers: []ProviderInfo{{ID: "antigravity", Name: "Antigravity", Models: []ModelInfo{{ID: "gemini-3-pro", Name: "Gemini 3 Pro"}}}}}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		for _, def := range cliProviderSheetSections(st, "antigravity", lib) {
-			def.Render(c, st)
+			def.Render(st)
 		}
 	}, 1000, 4000)
 	waitMagpie(t, tt, func() bool { connected, known := magpieConnected(st); return known && connected })

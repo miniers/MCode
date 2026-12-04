@@ -4,6 +4,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -160,7 +161,8 @@ func filterShortcutHelpGroups(groups []shortcutHelpGroup, query string) []shortc
 
 // renderShortcutHelp 渲染快捷键浮层（D-15）：搜索、按组两列网格与「在设置中编辑」。
 // Esc 与点击浮层外由 ui.DialogBase 关闭；关闭后把状态写回，避免下一帧重新弹出。
-func renderShortcutHelp(c *ui.Context, s *chatState) {
+func renderShortcutHelp(s *chatState) {
+	c := ui.Current()
 	st := getShortcutHelpState(s)
 	if st == nil {
 		return
@@ -177,28 +179,25 @@ func renderShortcutHelp(c *ui.Context, s *chatState) {
 	width, height := modalResizeSize(shortcutHelpKey, shortcutHelpWidth, shortcutHelpHeight, 360, 240, windowWidth, windowHeight)
 
 	list := appShortcuts()
-	Sheet(c, SheetProps{Key: shortcutHelpKey, CardKey: "shortcut-help-card", Label: "shortcut-help-card", Open: &open, Width: width, Height: height}, func() {
-		modalDragHandle(c, shortcutHelpKey, ui.Row(c.Key("shortcut-help-header")).
-			FillWidth().
-			Height(shortcutHelpHeaderHeight).
-			Padding(0, Space5).
-			AlignItems(ui.Center).
-			BorderWidth(0, 0, Hairline, 0).
-			BorderColor(ThemeBorder(c)).
+	Sheet(SheetProps{Key: shortcutHelpKey, CardKey: "shortcut-help-card", Label: "shortcut-help-card", Open: &open, Width: width, Height: height}, func() {
+		modalDragHandle(shortcutHelpKey, ui.Row().Key("shortcut-help-header").
+			Style(ui.Style{Width: style.Fill, Height: style.Px(
+				shortcutHelpHeaderHeight), Padding: style.Pad(
+
+				0, Space5), Align: style.Center, Borders: style.Pad(
+
+				0, 0, Hairline, 0), BorderColor: ThemeBorder()}).
 			Children(func() {
-				ui.Text(c, locale.T("sideScHelpTitle")).
-					FontSize(uiFont(TypeTitle)).
-					FontWeight(600).
-					TextColor(ThemePrimaryText(c))
+				ui.Text(locale.T("sideScHelpTitle")).
+					Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
 			}))
 
-		ui.Column(c.Key("shortcut-help-body")).
-			FillWidth().
-			Grow(1).
-			Padding(Space5, Space5).
-			Gap(Space3).
+		ui.Column().Key("shortcut-help-body").
+			Style(ui.Style{Width: style.Fill, Grow: 1, Padding: style.Pad(
+
+				Space5, Space5), Gap: Space3}).
 			Children(func() {
-				SearchField(c, TextFieldProps{
+				SearchField(TextFieldProps{
 					Key: "shortcut-help-search", Value: st.query,
 					Label: locale.T("sideScHelpSearch"), Placeholder: locale.T("sideScHelpSearch"), FillWidth: true,
 					Focused: st.focusPending,
@@ -206,44 +205,42 @@ func renderShortcutHelp(c *ui.Context, s *chatState) {
 				st.focusPending = false
 
 				groups := filterShortcutHelpGroups(shortcutHelpGroups(list), *st.query)
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(groups) == 0 {
-					ui.Text(c, locale.T("sideScHelpEmpty")).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(locale.T("sideScHelpEmpty")).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 					return
 				}
 				conflicts := shortcutConflicts(effectiveShortcutBindings())
-				ui.Scroll(c.Key("shortcut-help-scroll")).
-					FillWidth().
-					Grow(1).
+				ui.ScrollView().Key("shortcut-help-scroll").
+					Style(ui.Style{Width: style.Fill, Grow: 1}).
 					Children(func() {
-						ui.Column(c.Key("shortcut-help-groups")).
-							FillWidth().
-							Gap(Space3).
+						ui.Column().Key("shortcut-help-groups").
+							Style(ui.Style{Width: style.Fill, Gap: Space3}).
 							Children(func() {
 								for _, grp := range groups {
-									renderShortcutHelpGroup(c, grp, conflicts)
+									renderShortcutHelpGroup(grp, conflicts)
 								}
 							})
 					})
 			})
 
-		ui.Row(c.Key("shortcut-help-footer")).
-			FillWidth().
-			Height(shortcutHelpHeaderHeight).
-			Padding(0, Space5).
-			Gap(Space3).
-			AlignItems(ui.Center).
-			BorderWidth(Hairline, 0, 0, 0).
-			BorderColor(ThemeBorder(c)).
+		ui.Row().Key("shortcut-help-footer").
+			Style(ui.Style{Width: style.Fill, Height: style.Px(
+				shortcutHelpHeaderHeight), Padding: style.Pad(
+
+				0, Space5), Gap: Space3, Align: style.Center, Borders: style.Pad(
+
+				Hairline, 0, 0, 0), BorderColor: ThemeBorder()}).
 			Children(func() {
-				ui.Text(c, locale.T("sideScHelpCount", "count", len(list))).
-					FontSize(uiFont(TypeCaption)).
-					TextColor(ThemeSecondaryText(c))
+				ui.Text(locale.T("sideScHelpCount", "count", len(list))).
+					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 				// 没有设置状态时（如精简窗口/测试未注入设置）不渲染按钮，避免点了没反应。
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if getChatSettings(s) != nil {
-					ui.Box(c.Key("shortcut-help-footer-spacer")).Grow(1)
-					Button(c.Key("shortcut-help-open-settings"), ButtonOpts{
+					ui.Box().Key("shortcut-help-footer-spacer").Style(ui.Style{Grow: 1})
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:    locale.T("sideScHelpEditInSettings"),
 						Label:   locale.T("sideScHelpEditInSettingsLabel"),
 						Variant: ButtonSecondary,
@@ -254,7 +251,7 @@ func renderShortcutHelp(c *ui.Context, s *chatState) {
 					})
 				}
 			})
-		modalResizeGrips(c, shortcutHelpKey, width, height)
+		modalResizeGrips(shortcutHelpKey, width, height)
 	})
 
 	if !open {
@@ -263,55 +260,42 @@ func renderShortcutHelp(c *ui.Context, s *chatState) {
 }
 
 // renderShortcutHelpGroup 渲染一组快捷键：组名在上，组内每行左侧标题、右侧键位。
-func renderShortcutHelpGroup(c *ui.Context, grp shortcutHelpGroup, conflicts map[string][]string) {
-	ui.Column(c.Key("shortcut-help-group-"+grp.name)).
-		FillWidth().
-		Padding(Space3, Space4).
-		Radius(RadiusLG).
-		Gap(Space0).
-		Background(ThemeSurface(c)).
-		Border(Hairline, ThemeBorder(c)).
+func renderShortcutHelpGroup(grp shortcutHelpGroup, conflicts map[string][]string) {
+	ui.Column().Key("shortcut-help-group-" + grp.name).
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			Space3, Space4), Radius: RadiusLG, Gap: Space0, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).
 		Children(func() {
-			ui.Text(c, grp.name).
-				FontSize(uiFont(TypeCaption)).
-				FontWeight(600).
-				TextColor(ThemeSecondaryText(c))
+			ui.Text(grp.name).
+				Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText()})
 			for _, sc := range grp.items {
-				renderShortcutHelpRow(c, sc, conflicts[sc.id])
+				renderShortcutHelpRow(sc, conflicts[sc.id])
 			}
 		})
 }
 
 // renderShortcutHelpRow 渲染一行快捷键：左边标题（冲突项带 10pt 红色角标），右边键位。
-func renderShortcutHelpRow(c *ui.Context, sc appShortcut, conflicts []string) {
-	ui.Row(c.Key("shortcut-help-row-" + sc.id)).
-		FillWidth().
-		Height(ControlMD).
-		Gap(Space3).
-		AlignItems(ui.Center).
+func renderShortcutHelpRow(sc appShortcut, conflicts []string) {
+	ui.Row().Key("shortcut-help-row-" + sc.id).
+		Style(ui.Style{Width: style.Fill, Height: style.Px(
+			ControlMD), Gap: Space3, Align: style.Center}).
 		Children(func() {
-			ui.Text(c, sc.title).
-				FontSize(uiFont(TypeBody)).
-				TextColor(ThemePrimaryText(c)).
-				Grow(1).
-				MinWidth(0).
-				Shrink(1).
-				SingleLine().
-				Ellipsis("…")
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Text(sc.title).
+				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(
+
+					0), MaxLines: 1, Ellipsis: "…"}).Shrink(1)
+
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(conflicts) > 0 {
-				ui.Row(c.Key("shortcut-help-conflict-"+sc.id)).
-					Padding(Space0, Space2).
-					Radius(RadiusXS).
-					Background(ThemeDanger(c).Alpha(0.14)).
+				ui.Row().Key("shortcut-help-conflict-" + sc.id).
+					Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeDanger().Alpha(0.14)}).
 					Children(func() {
-						ui.Text(c, locale.T("sideScHelpConflict")).
-							FontSize(uiFont(TypeCaption)).
-							FontWeight(600).
-							TextColor(ThemeDanger(c))
+						ui.Text(locale.T("sideScHelpConflict")).
+							Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeDanger()})
 					})
 			}
 			if sc.keys != "" {
-				Kbd(c, "shortcut-help-kbd-"+sc.id, sc.keys)
+				Kbd("shortcut-help-kbd-"+sc.id, sc.keys)
 			}
 		})
 }

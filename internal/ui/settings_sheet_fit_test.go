@@ -1,9 +1,9 @@
 package mcodeui
 
 import (
-	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,12 +18,12 @@ func TestSettingsSheet_重新打开保留实测高度(t *testing.T) {
 	reset()
 	t.Cleanup(reset)
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
-	sh := settingsSheet{ID: id, Title: "重新打开", FitContent: true, Body: func(c *ui.Context, st *SettingsState) {
-		ui.Text(c, "短正文")
+	sh := settingsSheet{ID: id, Title: "重新打开", FitContent: true, Body: func(st *SettingsState) {
+		ui.Text("短正文")
 	}}
 	openSettingsSheet(st, id, "")
 	t.Cleanup(func() { closeSettingsSheet(st) })
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSheet(c, st, sh) }, 1200, 1000)
+	tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sh) }, 1200, 1000)
 	for i := 0; i < 5; i++ {
 		tt.Frame()
 	}
@@ -96,7 +96,7 @@ func Test供应商面板_接口供应商保留操作栏(t *testing.T) {
 			if !ok {
 				t.Fatal("缺少供应商面板")
 			}
-			tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSheet(c, st, sh) }, 1200, 1000)
+			tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sh) }, 1200, 1000)
 			waitFor(t, tt, func() bool {
 				_, ok := tt.Find("面板操作栏 供应商")
 				return ok && tt.HasText("保存")
@@ -118,25 +118,27 @@ func Test设置面板_长内容封顶且正文可滚动(t *testing.T) {
 		Title:          "长内容",
 		FitContent:     true,
 		BodyOwnsScroll: true,
-		Footer: func(c *ui.Context, st *SettingsState) {
-			ui.Text(c, "固定操作")
+		Footer: func(st *SettingsState) {
+			ui.Text("固定操作")
 		},
-		Body: func(c *ui.Context, st *SettingsState) {
-			scroll := ui.Scroll(c.Key("fit-long-scroll")).Grow(1).Shrink(1).FillWidth().Clip()
+		Body: func(st *SettingsState) {
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			scroll := ui.ScrollView().Key("fit-long-scroll").Style(ui.Style{Grow: 1, Width: s.Fill, Overflow: s.Clip}).Shrink(1)
 			viewport = scroll.Bounds()
 			scroll.Children(func() {
-				column := ui.Column(c.Key("fit-long-content")).FillWidth()
+				column := ui.Column().Key("fit-long-content").Style(ui.Style{Width: s.Fill})
 				content = column.Bounds()
 				column.Children(func() {
+					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for i := 0; i < 60; i++ {
-						ui.Text(c, fmt.Sprintf("长正文第%d行", i+1)).Height(32).Shrink(0)
+						ui.Textf("长正文第%d行", i+1).Style(ui.Style{Height: 32, NoShrink: true})
 					}
 				})
 				reportSettingsSheetContentHeight(id, content.H)
 			})
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSheet(c, st, sh) }, 1200, 1000)
+	tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sh) }, 1200, 1000)
 	for i := 0; i < 5; i++ {
 		tt.Frame()
 	}
@@ -210,11 +212,11 @@ func Test设置面板_用户高度优先且其他面板保持固定高度(t *tes
 				ID:         id,
 				Title:      "尺寸测试",
 				FitContent: tc.fit,
-				Body: func(c *ui.Context, st *SettingsState) {
-					ui.Text(c, "短正文")
+				Body: func(st *SettingsState) {
+					ui.Text("短正文")
 				},
 			}
-			tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSheet(c, st, sh) }, 1200, tc.windowHeight)
+			tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sh) }, 1200, tc.windowHeight)
 			tt.Frame()
 			card, ok := tt.Find("设置面板 尺寸测试")
 			if !ok || card.H != tc.want {

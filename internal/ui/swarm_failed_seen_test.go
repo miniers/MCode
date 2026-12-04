@@ -108,8 +108,8 @@ func TestSwarmFailedBadgeSeenHeaderButtonClick(t *testing.T) {
 	})
 	swarmPanelMu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSwarmHeaderButton(c, s)
+	tt := ui.NewTester(func() {
+		renderSwarmHeaderButton(s)
 	}, 900, 600)
 
 	tt.Frame()
@@ -160,8 +160,8 @@ func TestSwarmFailedBadgeSeenSingleBeeAndPersistence(t *testing.T) {
 	WithUIStatePersistence()(s)
 
 	// 模拟在时间轴/胶囊浮窗里点开第一个失败 bee。
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSwarmCapsuleOpenFloatButton(c, s, leadID, b1, "cap-b1", nil)
+	tt := ui.NewTester(func() {
+		renderSwarmCapsuleOpenFloatButton(s, leadID, b1, "cap-b1", nil)
 	}, 400, 200)
 	if err := tt.Click("打开浮窗"); err != nil {
 		t.Fatalf("点击打开浮窗失败: %v", err)

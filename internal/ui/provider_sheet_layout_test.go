@@ -88,7 +88,7 @@ func Test供应商面板_模型节顶部Magpie接入(t *testing.T) {
 	fake.SetAgentMagpie(setting)
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
 	openProviderSheet(st, "cli", "claude")
-	body := ui.NewTester(func(c *ui.Context) { renderProviderSheetBody(c, st) }, 1200, 4000)
+	body := ui.NewTester(func() { renderProviderSheetBody(st) }, 1200, 4000)
 	waitFor(t, body, func() bool { value, known := magpieAgentRouteValue(st, "claude"); return known && value == "仅 mcode" })
 	if !body.HasText("Magpie 接入") {
 		t.Fatalf("模型节缺少 Magpie 接入行：%v", body.Texts())
@@ -102,7 +102,7 @@ func Test供应商面板_模型节顶部Magpie接入(t *testing.T) {
 		}
 	}
 	// 标题栏不再重复分段。
-	hero := ui.NewTester(func(c *ui.Context) { renderProviderSheetHero(c, st) }, 1200, 2400)
+	hero := ui.NewTester(func() { renderProviderSheetHero(st) }, 1200, 2400)
 	hero.Frame()
 	if _, ok := hero.Find(magpieAgentRouteLabel(magpieAgentTitle("claude"))); ok {
 		t.Fatalf("标题栏不应再显示路由分段：%v", hero.Texts())

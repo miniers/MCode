@@ -183,7 +183,7 @@ func newKanbanDetailEditorTester(fake *kanbanEditFakeClient, task KanbanTask) (*
 	ks := getKanbanState(s)
 	ks.board.Tasks = []KanbanTask{task}
 	ks.detailTaskID, ks.detailRevision = task.ID, task.Revision
-	tt := ui.NewTester(func(c *ui.Context) { renderTaskDetailContent(c, s, ks) }, 900, 700)
+	tt := ui.NewTester(func() { renderTaskDetailContent(s, ks) }, 900, 700)
 	return tt, s
 }
 

@@ -19,7 +19,7 @@ func TestSettingsProvidersGroups(t *testing.T) {
 	st.endpoints.loaded = true
 	st.endpoints.endpoints = []CustomEndpoint{{ID: "local", Name: "本地端点", Enabled: true, HasAPIKey: true}}
 
-	tt := ui.NewTester(func(c *ui.Context) { renderProvidersCard(c, st, nil) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderProvidersCard(st, nil) }, 1000, 4000)
 	tt.Frame()
 	texts := tt.Texts()
 	sheetSectionOrder(t, texts, []string{"智能体", "Pi", "API Key", "DeepSeek", "本地端点"})

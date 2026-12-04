@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,9 +24,9 @@ type systemNoticeTestRects struct {
 func renderSystemNoticeForTest(t *testing.T, id, text string) (*ui.Tester, systemNoticeTestRects) {
 	t.Helper()
 	s := &chatState{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("sys-notice-test-col")).Width(systemNoticeTestWidth).Children(func() {
-			renderSystemMessage(c, s, Message{ID: id, Role: "system", Text: text})
+	tt := ui.NewTester(func() {
+		ui.Column().Key("sys-notice-test-col").Style(ui.Style{Width: style.Px(systemNoticeTestWidth)}).Children(func() {
+			renderSystemMessage(s, Message{ID: id, Role: "system", Text: text})
 		})
 	}, 800, 200)
 	find := func(label string) ui.Rect {

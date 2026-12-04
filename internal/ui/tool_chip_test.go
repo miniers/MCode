@@ -22,11 +22,11 @@ func TestConversationArrowsAnimate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newChatState(NewFakeClient())
 			s.embeddedBee = true
-			view := func(c *ui.Context) {
+			view := func() {
 				if name == "group" {
-					renderToolGroupItem(c, s, []Message{{ID: "tool", ToolName: "read", ToolStatus: "completed"}}, "group", "", false)
+					renderToolGroupItem(s, []Message{{ID: "tool", ToolName: "read", ToolStatus: "completed"}}, "group", "", false)
 				} else {
-					renderComposerTabSlot(c, s, "thread", []QueuedFollowUp{{ID: "item", Text: "排队内容"}}, false, nil)
+					renderComposerTabSlot(s, "thread", []QueuedFollowUp{{ID: "item", Text: "排队内容"}}, false, nil)
 				}
 			}
 			tt := ui.NewTester(view, 800, 600)
@@ -70,9 +70,9 @@ func TestChatOverlaysReducedMotion(t *testing.T) {
 		s.threads = []Thread{{ID: "t1", UpdatedAt: time.Now().Add(-2 * time.Hour)}}
 		s.threadUsage = ThreadUsage{Turns: map[int]TokenUsage{1: {Input: 180_000, ContextWindow: 200_000}}}
 		show := false
-		tt := ui.NewTesterWith(func(c *ui.Context) {
+		tt := ui.NewTesterWith(func() {
 			if show {
-				renderCompactSuggestionCard(c, s, "t1")
+				renderCompactSuggestionCard(s, "t1")
 			}
 		}, 800, 600, options)
 		tt.Frame()
@@ -108,11 +108,11 @@ func TestConversationArrowsReducedMotion(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newChatState(NewFakeClient())
 			s.embeddedBee = true
-			view := func(c *ui.Context) {
+			view := func() {
 				if name == "group" {
-					renderToolGroupItem(c, s, []Message{{ID: "tool", ToolName: "read", ToolStatus: "completed"}}, "group", "", false)
+					renderToolGroupItem(s, []Message{{ID: "tool", ToolName: "read", ToolStatus: "completed"}}, "group", "", false)
 				} else {
-					renderComposerTabSlot(c, s, "thread", []QueuedFollowUp{{ID: "item", Text: "排队内容"}}, false, nil)
+					renderComposerTabSlot(s, "thread", []QueuedFollowUp{{ID: "item", Text: "排队内容"}}, false, nil)
 				}
 			}
 			tester := ui.NewTesterWith(view, 800, 600, options)
@@ -136,7 +136,7 @@ func TestToolDetailUnfoldMotion(t *testing.T) {
 	setAppReduceMotion(t, false)
 	s := newChatState(NewFakeClient())
 	m := Message{ID: "motion-tool", Role: "tool", ToolName: "read", ToolStatus: "completed", ToolInput: `{"path":"motion-detail-file"}`}
-	tt := ui.NewTester(func(c *ui.Context) { renderSingleToolItem(c, s, m) }, 800, 600)
+	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 800, 600)
 	tt.Frame()
 	s.toggleToolChip(m, []Message{m})
 	tt.Frame()
@@ -155,8 +155,8 @@ func TestToolDetailUnfoldMotion(t *testing.T) {
 func TestChatFindReducedMotion(t *testing.T) {
 	setAppReduceMotion(t, true)
 	s := newChatState(NewFakeClient())
-	tester := ui.NewTesterWith(func(c *ui.Context) {
-		renderChatFindBar(c, s, "thread", 0, nil, nil)
+	tester := ui.NewTesterWith(func() {
+		renderChatFindBar(s, "thread", 0, nil, nil)
 	}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tester.Frame()
 	s.openChatFind()
@@ -188,12 +188,12 @@ func TestToolMessageState(t *testing.T) {
 func TestPendingToolInputClosesOnCompletion(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	m := Message{ID: "pending-input", Role: "tool", ToolName: "read", ToolStatus: "pending", ToolInput: `{"path":"unique-pending-file"}`}
-	tt := ui.NewTester(func(c *ui.Context) { renderSingleToolItem(c, s, m) }, 800, 600)
+	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 800, 600)
 	if !tt.HasText("unique-pending-file") {
 		t.Fatal("等待时应显示入参")
 	}
 	m.ToolStatus = "completed"
-	tt = ui.NewTester(func(c *ui.Context) { renderSingleToolItem(c, s, m) }, 800, 600)
+	tt = ui.NewTester(func() { renderSingleToolItem(s, m) }, 800, 600)
 	if tt.HasText(m.ToolInput) {
 		t.Fatal("完成后应收起入参")
 	}

@@ -97,8 +97,8 @@ func TestUIReview27SwarmSummaryPanelNarrow(t *testing.T) {
 
 	const winW float32 = 360
 	const winH float32 = 640
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderSwarmPanel(c, s)
+	tt := ui.NewTesterWith(func() {
+		renderSwarmPanel(s)
 	}, int(winW), int(winH), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	tt.Frame()
 
@@ -172,8 +172,8 @@ func TestUIReview27SwarmMenuLongTask(t *testing.T) {
 		s.close()
 	})
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderSwarmBeeFloats(c, s)
+	tt := ui.NewTesterWith(func() {
+		renderSwarmBeeFloats(s)
 	}, 900, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	tt.Frame()
 
@@ -262,8 +262,8 @@ func TestUIReview27SwarmFloatStripAndBeeWindowNarrow(t *testing.T) {
 
 		const winW float32 = 420
 		const winH float32 = 600
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			renderSwarmBeeFloats(c, s)
+		tt := ui.NewTesterWith(func() {
+			renderSwarmBeeFloats(s)
 		}, int(winW), int(winH), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		tt.Frame()
 
@@ -327,8 +327,8 @@ func TestUIReview27SwarmFloatStripAndBeeWindowNarrow(t *testing.T) {
 
 		const winW float32 = beeWindowMinWidth
 		const winH float32 = beeWindowMinHeight
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			renderBeeWindow(c, parent, "bee-win", child)
+		tt := ui.NewTesterWith(func() {
+			renderBeeWindow(parent, "bee-win", child)
 		}, int(winW), int(winH), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		tt.Frame()
 
@@ -401,8 +401,8 @@ func TestUIReview27KanbanListRowLongTitle(t *testing.T) {
 	}
 
 	// 同宽度下单独渲染列表行，核对项目名称与信号同时不越界。
-	rowTT := ui.NewTesterWith(func(c *ui.Context) {
-		renderKanbanListRow(c, s, ks.board.Tasks[0])
+	rowTT := ui.NewTesterWith(func() {
+		renderKanbanListRow(s, ks.board.Tasks[0])
 	}, int(rowRect.W), 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	rowTT.Frame()
 	standaloneRow, ok := rowTT.Find("kanban-list-row-task-long-1")

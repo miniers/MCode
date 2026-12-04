@@ -21,9 +21,9 @@ func modelsAsyncRowTester(t *testing.T, client Client, pins []ModelPin) (*ui.Tes
 	ps.loaded, ps.seeded = true, true
 	ps.pins = append([]ModelPin(nil), pins...)
 	ps.syncSettings(st)
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		ps.applyOperations()
-		renderProviderModelRow(c, st, ps, client, ProviderInfo{ID: "claude"}, ModelInfo{ID: "sonnet", Name: "Sonnet"})
+		renderProviderModelRow(st, ps, client, ProviderInfo{ID: "claude"}, ModelInfo{ID: "sonnet", Name: "Sonnet"})
 	}, 800, 500)
 	return tt, st, ps
 }

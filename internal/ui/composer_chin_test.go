@@ -72,8 +72,8 @@ func TestComposerChinTierForEmbedded(t *testing.T) {
 		{Label: "a@example.com · Gemini Models 7d", UsedPercent: 58, Active: true},
 	})
 	t.Cleanup(func() { SetChatQuotaWindowsForProvider(s, "agy", nil) })
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposerQuotaStrip(c, s, th, composerChinTierFor(s, 400))
+	tt := ui.NewTester(func() {
+		renderComposerQuotaStrip(s, th, composerChinTierFor(s, 400))
 	}, 400, 400)
 	for _, want := range []string{"42%", "58%"} {
 		if !hasExactQuotaText(tt, want) {
@@ -94,8 +94,8 @@ func TestComposerChinQuotaReadouts(t *testing.T) {
 	t.Cleanup(func() { SetChatQuotaWindowsForProvider(s, "agy", nil) })
 	for _, width := range []int{600, 520, 420, 320} {
 		t.Run(composerChinTierName(width), func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderComposerQuotaStrip(c, s, th, composerChinTier(float32(width)))
+			tt := ui.NewTester(func() {
+				renderComposerQuotaStrip(s, th, composerChinTier(float32(width)))
 			}, width, 400)
 			if width >= 384 && !hasExactQuotaText(tt, "58%") {
 				t.Fatalf("额度读数不可见: %v", tt.Texts())
@@ -134,8 +134,8 @@ func TestComposerChinContextMeterAlwaysVisible(t *testing.T) {
 	th := &Thread{ID: "t1"}
 	for _, used := range []int64{0, 20, 85, 86} {
 		s.threadUsage = ThreadUsage{Turns: map[int]TokenUsage{0: {ContextTokens: used, ContextWindow: 100}}}
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderContextMeter(c, s, th)
+		tt := ui.NewTester(func() {
+			renderContextMeter(s, th)
 		}, 320, 400)
 		if _, found := tt.Find("上下文用量"); !found {
 			t.Errorf("用量 %d%% 时圆环不可见", used)
@@ -149,8 +149,8 @@ func TestComposerChinNonNarrowHasContextMeterWithoutMore(t *testing.T) {
 	th := &Thread{ID: "t1"}
 	s.threadUsage = ThreadUsage{Turns: map[int]TokenUsage{0: {ContextTokens: 20, ContextWindow: 100}}}
 	for _, tier := range []composerChinSize{composerChinFull, composerChinNoShortcut, composerChinIcons} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderContextMeter(c, s, th)
+		tt := ui.NewTester(func() {
+			renderContextMeter(s, th)
 		}, 600, 400)
 		if _, found := tt.Find("上下文用量"); !found {
 			t.Errorf("档位 %v 低用量时应显示圆环", tier)

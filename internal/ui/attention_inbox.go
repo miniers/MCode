@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -525,28 +526,25 @@ func attentionKindMark(kind string) (symbol string, tone Tone) {
 	}
 }
 
-func attentionToneColor(c *ui.Context, tone Tone) ui.Color {
+func attentionToneColor(tone Tone) style.Color {
 	switch tone {
 	case ToneDanger:
-		return ThemeDanger(c)
+		return ThemeDanger()
 	case ToneWarning:
-		return ThemeWarning(c)
+		return ThemeWarning()
 	case ToneAccent:
-		return ThemeAccent(c)
+		return ThemeAccent()
 	default:
-		return ThemeSecondaryText(c)
+		return ThemeSecondaryText()
 	}
 }
 
-func renderAttentionKindMark(c *ui.Context, kind string) {
+func renderAttentionKindMark(kind string) {
 	symbol, tone := attentionKindMark(kind)
-	ui.Text(c, symbol).
-		FontSize(scaledFont(TypeCaption)).
-		TextColor(attentionToneColor(c, tone)).
-		Width(IconSM).
-		TextAlign(ui.Center).
-		SingleLine().
-		Shrink(0)
+	ui.Text(symbol).
+		Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: attentionToneColor(tone), Width: style.Px(
+
+			IconSM), TextAlign: style.Center, MaxLines: 1, NoShrink: true})
 }
 
 func attentionInboxShortcutLabel() string {
@@ -560,17 +558,17 @@ func attentionInboxShortcutLabel() string {
 
 // renderAttentionCountBadge 渲染数量胶囊，label 是徽标的可访问性标签；count <= 0 时不渲染。
 // 返回徽标元素，调用方可以再给它挂点击（总管段里的徽标就是弹浮层的按钮）。
-func renderAttentionCountBadge(c *ui.Context, key, label string, count int) ui.Element {
+func renderAttentionCountBadge(key, label string, count int) ui.Element {
 	if count <= 0 {
 		return ui.Element{}
 	}
 	label = strings.Replace(label, "待处理", "待你处理", 1)
-	return Badge(c, key, strconv.Itoa(count), ToneAccent).Label(label)
+	return Badge(key, strconv.Itoa(count), ToneAccent).Label(label)
 }
 
 // renderAttentionInboxEntry 渲染侧栏「待处理」固定入口行：图标、文字与未处理数量胶囊，
 // 点击展开按类型分组的列表浮层。客户端未实现 AttentionClient 时整行不渲染。
-func renderAttentionInboxEntry(c *ui.Context, s *chatState) {
+func renderAttentionInboxEntry(s *chatState) {
 	if _, ok := s.attentionClient(); !ok {
 		return
 	}
@@ -586,67 +584,67 @@ func renderAttentionInboxEntry(c *ui.Context, s *chatState) {
 	actionable, infoOnly := attentionBadgeCounts(st.items, st.loaded, st.count)
 	st.mu.Unlock()
 
-	row := ui.Row(c.Key("sidebar-attention-inbox")).
-		MinHeight(HeightThreadRow).
-		Padding(Space1, ListInset, Space1, ListInset).
-		Margin(Space0, ListInset, 0, ListInset).
-		Gap(Space3).
-		AlignItems(ui.Center).
-		Radius(RowCornerRadius).
+	// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
+	row := ui.Row().Key("sidebar-attention-inbox").
+		Style(ui.Style{MinHeight: style.Px(HeightThreadRow), Padding: style.Pad(
+			Space1, ListInset, Space1, ListInset), Margin: style.Pad(
+
+			Space0, ListInset, 0, ListInset), Gap: Space3, Align: style.Center, Radius: RowCornerRadius}).
 		Label(locale.T("miscAttentionTitle")).
 		Focusable().
 		KeepFocus()
 
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if st.open {
-		row.Background(ThemeSelected(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		row.Background(ThemeSelected())
 	} else if row.Hovered() {
-		row.Background(ThemeHover(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		row.Background(ThemeHover())
 	}
-	focusRing(c, row)
+	focusRing(row)
 
-	if row.Clicked() {
+	// TODO(mygo 1.0): this handler changes st.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	row.OnClick(func() {
 		st.open = !st.open
 		s.invalidate()
-	}
+	})
 
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	showShortcut := row.Hovered() || row.FocusWithin()
 
 	row.Children(func() {
-		ui.Icon(c, IconTray()).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
-		ui.Text(c, locale.T("miscAttentionTitle")).
-			FontSize(scaledFont(TypeBody)).
-			TextColor(ThemePrimaryText(c).Alpha(0.92)).
-			Grow(1).
-			SingleLine()
+		ui.Icon(IconTray()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+		ui.Text(locale.T("miscAttentionTitle")).
+			Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemePrimaryText().Alpha(0.92), Grow: 1, MaxLines: 1})
 		if showShortcut {
-			Kbd(c, "sidebar-attention-inbox-kbd", attentionInboxShortcutLabel()).Shrink(0)
+			Kbd("sidebar-attention-inbox-kbd", attentionInboxShortcutLabel()).Style(ui.Style{NoShrink: true})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if actionable > 0 {
-			renderAttentionCountBadge(c, "sidebar-attention-inbox-count", locale.T("miscAttentionCountLabel", "count", actionable), actionable)
+			renderAttentionCountBadge("sidebar-attention-inbox-count", locale.T("miscAttentionCountLabel", "count", actionable), actionable)
 		} else if infoOnly > 0 {
-			ui.Row(c.Key("sidebar-attention-inbox-info-dot")).
+			ui.Row().Key("sidebar-attention-inbox-info-dot").
 				Label(locale.T("miscAttentionNewResults")).
 				Tooltip(locale.T("miscAttentionNewResultsTooltip")).
-				AlignItems(ui.Center).
-				Shrink(0).
+				Style(ui.Style{Align: style.Center, NoShrink: true}).
 				Children(func() {
-					ui.Text(c, "○").
-						FontSize(scaledFont(TypeCaption)).
-						TextColor(ThemeSecondaryText(c)).
-						SingleLine()
+					ui.Text("○").
+						Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
 				})
 		}
 	})
 
-	appPopover(c.Key("sidebar-attention-inbox-popover"), row, &st.open, func() {
+	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+	appPopover(row, &st.open, func() {
 		st.open = false
 	}, func() {
-		renderAttentionInboxPopover(c, s)
+		renderAttentionInboxPopover(s)
 	})
 }
 
 // renderAttentionInboxPopover 渲染收件箱浮层：按类型分组列出未处理事件，逐条提供跳转与「标记已处理」。
-func renderAttentionInboxPopover(c *ui.Context, s *chatState) {
+func renderAttentionInboxPopover(s *chatState) {
 	st := getAttentionInboxState(s)
 	if st == nil {
 		return
@@ -660,32 +658,30 @@ func renderAttentionInboxPopover(c *ui.Context, s *chatState) {
 
 	groups := groupAttentionItems(items)
 
-	popoverCard(c, ui.Column(c.Key("sidebar-attention-inbox-menu")).
-		MinWidth(attentionInboxMinWidth).
-		MaxWidth(attentionInboxMaxWidth).
-		Padding(Space2).
-		Gap(Space0)).
+	popoverCard(ui.Column().Key("sidebar-attention-inbox-menu").
+		Style(ui.Style{MinWidth: style.Px(attentionInboxMinWidth), MaxWidth: style.Px(
+			attentionInboxMaxWidth), Padding: style.Pad(
+
+			Space2), Gap: Space0})).
 		Children(func() {
-			header := ui.Row(c.Key("sidebar-attention-inbox-header")).
-				FillWidth().
-				AlignItems(ui.Center).
-				Gap(Space2).
-				Padding(Space0, Space2, Space1, Space2)
+			header := ui.Row().Key("sidebar-attention-inbox-header").
+				Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2, Padding: style.Pad(
+
+					Space0, Space2, Space1, Space2)})
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			headerHovered := header.Hovered()
 			header.Children(func() {
-				ui.Text(c, locale.T("miscAttentionTitle")).
-					FontSize(scaledFont(TypeBody)).
-					FontWeight(600).
-					TextColor(ThemePrimaryText(c)).
-					Grow(1)
+				ui.Text(locale.T("miscAttentionTitle")).
+					Style(ui.Style{FontSize: scaledFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1})
 				if headerHovered {
-					Kbd(c, "sidebar-attention-inbox-header-kbd", attentionInboxShortcutLabel()).Shrink(0)
+					Kbd("sidebar-attention-inbox-header-kbd", attentionInboxShortcutLabel()).Style(ui.Style{NoShrink: true})
 				}
 				// 总管入口：只用于查看已存在的总管会话，还没有会话时不显示。
 				if s.stewardThreadID() != "" {
 					nickname, _ := s.stewardIdentity()
 					name := stewardName(nickname)
-					Button(c.Key("sidebar-attention-inbox-steward"), ButtonOpts{
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:    name,
 						Label:   locale.T("miscAttentionOpenStewardLabel", "name", name),
 						Size:    ControlXS,
@@ -694,21 +690,21 @@ func renderAttentionInboxPopover(c *ui.Context, s *chatState) {
 							st.open = false
 							s.openStewardThread()
 						},
-					}).Margin(0, Space2, 0, 0)
+					}).Style(ui.Style{Margin: style.Pad(0, Space2, 0, 0)})
 				}
 			})
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if errText != "" {
-				ui.Row(c.Key("sidebar-attention-inbox-error")).
-					FillWidth().
-					AlignItems(ui.Center).
-					Padding(Space0, Space2, Space1, Space2).
+				ui.Row().Key("sidebar-attention-inbox-error").
+					Style(ui.Style{Width: style.Fill, Align: style.Center, Padding: style.Pad(
+
+						Space0, Space2, Space1, Space2)}).
 					Children(func() {
-						ui.Text(c, errText).
-							FontSize(scaledFont(TypeCaption)).
-							TextColor(ThemeDanger(c)).
-							Grow(1)
-						Button(c.Key("sidebar-attention-inbox-retry"), ButtonOpts{
+						ui.Text(errText).
+							Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeDanger(), Grow: 1})
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Text:    locale.T("commonRetry"),
 							Label:   locale.T("miscAttentionRetryLabel"),
 							Size:    ControlXS,
@@ -723,129 +719,120 @@ func renderAttentionInboxPopover(c *ui.Context, s *chatState) {
 			if !loaded {
 				// 首次加载失败时上面已经显示错误行与重试按钮，不能再显示「加载中…」。
 				if errText == "" {
-					renderSkeletonRows(c, "attention-inbox-skeleton", 3, max(ControlXS, scaledFont(TypeFootnote)+scaledFont(TypeCaption))+2*Space1, Space0)
+					renderSkeletonRows("attention-inbox-skeleton", 3, max(ControlXS, scaledFont(TypeFootnote)+scaledFont(TypeCaption))+2*Space1, Space0)
 				}
 				return
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(items) == 0 {
-				ui.Text(c, locale.T("miscAttentionEmpty")).
-					FontSize(scaledFont(TypeCaption)).
-					TextColor(ThemeSecondaryText(c)).
-					Padding(Space2, Space2)
+				ui.Text(locale.T("miscAttentionEmpty")).
+					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), Padding: style.Pad(
+
+						Space2, Space2)})
 				return
 			}
 
-			ui.Scroll(c.Key("sidebar-attention-inbox-scroll")).
-				MaxHeight(attentionInboxPopoverMaxHeight).
+			ui.ScrollView().Key("sidebar-attention-inbox-scroll").
+				Style(ui.Style{MaxHeight: style.Px(attentionInboxPopoverMaxHeight)}).
 				Children(func() {
-					ui.Column(c.Key("sidebar-attention-inbox-list")).
-						Gap(Space0).
+					ui.Column().Key("sidebar-attention-inbox-list").
+						Style(ui.Style{Gap: Space0}).
 						Children(func() {
 							for _, g := range attentionInboxGroups {
 								if list := groups[g.kind]; len(list) > 0 {
-									renderAttentionInboxGroup(c, s, g.kind, attentionKindTitle(g.kind), list)
+									renderAttentionInboxGroup(s, g.kind, attentionKindTitle(g.kind), list)
 								}
 							}
 							if rest := groups[attentionInboxOtherKind]; len(rest) > 0 {
-								renderAttentionInboxGroup(c, s, "other", locale.T("miscOther"), rest)
+								renderAttentionInboxGroup(s, "other", locale.T("miscOther"), rest)
 							}
 						})
 				})
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(items) >= attentionInboxLimit {
-				ui.Text(c, locale.T("miscAttentionLimitHint", "limit", attentionInboxLimit)).
-					FontSize(scaledFont(TypeCaption)).
-					TextColor(ThemeSecondaryText(c)).
-					Padding(Space1, Space2, Space0, Space2)
+				ui.Text(locale.T("miscAttentionLimitHint", "limit", attentionInboxLimit)).
+					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), Padding: style.Pad(
+
+						Space1, Space2, Space0, Space2)})
 			}
 		})
 }
 
 // renderAttentionInboxGroup 渲染一组事件：标题行带该组条数，下面是逐条事件。
-func renderAttentionInboxGroup(c *ui.Context, s *chatState, key, title string, items []AttentionItem) {
-	ui.Row(c.Key("attention-group-"+key)).
-		FillWidth().
-		AlignItems(ui.Center).
-		Gap(Space2).
-		Padding(Space1, Space2, Space0, Space2).
+func renderAttentionInboxGroup(s *chatState, key, title string, items []AttentionItem) {
+	ui.Row().Key("attention-group-" + key).
+		Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2, Padding: style.Pad(
+
+			Space1, Space2, Space0, Space2)}).
 		Children(func() {
-			renderAttentionKindMark(c, key)
-			ui.Text(c, title).
-				FontSize(scaledFont(TypeCaption)).
-				FontWeight(600).
-				TextColor(ThemeSecondaryText(c)).
-				Grow(1)
-			ui.Text(c, strconv.Itoa(len(items))).
-				FontSize(scaledFont(TypeCaption)).
-				TextColor(ThemeSecondaryText(c))
+			renderAttentionKindMark(key)
+			ui.Text(title).
+				Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText(), Grow: 1})
+			ui.Text(strconv.Itoa(len(items))).
+				Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
 		})
 	for _, item := range items {
-		renderAttentionInboxItem(c, s, item)
+		renderAttentionInboxItem(s, item)
 	}
 }
 
 // renderAttentionInboxItem 渲染一条事件：标题、单行详情与相对时间，右侧是「标记已处理」。
 // 点击行本身按所属对象跳转，不自动标记已处理。
-func renderAttentionInboxItem(c *ui.Context, s *chatState, item AttentionItem) {
+func renderAttentionInboxItem(s *chatState, item AttentionItem) {
 	title := item.Title
 	if title == "" {
 		title = locale.T("miscAttentionUntitled")
 	}
 
-	row := ui.Row(c.Key("attention-item-"+item.ID)).
-		FillWidth().
-		Focusable().
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
+	row := ui.Row().Key("attention-item-" + item.ID).
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+
+			Space1, Space2), Radius: RadiusSM, Gap: Space3, Align: style.Center}).Focusable().
 		KeepFocus().
-		Transition(motionListItem(c)).
-		Padding(Space1, Space2).
-		Radius(RadiusSM).
-		Gap(Space3).
-		AlignItems(ui.Center).
+		Transition(motionListItem()).
 		Label(locale.T("miscAttentionItemLabel", "title", title))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	rowHovered := row.Hovered()
 	showRowActions := rowHovered || row.FocusWithin()
 	if rowHovered {
-		row.Background(ThemeHover(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		row.Background(ThemeHover())
 	}
-	focusRing(c, row)
-	if row.Clicked() {
+	focusRing(row)
+	row.OnClick(func() {
 		s.openAttentionItem(item)
-	}
+	})
 
 	row.Children(func() {
-		renderAttentionKindMark(c, item.Kind)
-		ui.Column(c.Key("attention-item-text-" + item.ID)).
-			Gap(Space0).
-			Grow(1).
+		renderAttentionKindMark(item.Kind)
+		ui.Column().Key("attention-item-text-" + item.ID).
+			Style(ui.Style{Gap: Space0, Grow: 1}).
 			Children(func() {
-				ui.Text(c, title).
-					FontSize(scaledFont(TypeFootnote)).
-					FontWeight(500).
-					TextColor(ThemePrimaryText(c)).
-					SingleLine()
-				ui.Row(c.Key("attention-item-meta-" + item.ID)).
-					FillWidth().
-					Gap(Space2).
-					AlignItems(ui.Center).
+				ui.Text(title).
+					Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
+				ui.Row().Key("attention-item-meta-" + item.ID).
+					Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
 					Children(func() {
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if item.Detail != "" {
-							ui.Text(c, item.Detail).
-								FontSize(scaledFont(TypeCaption)).
-								TextColor(ThemeSecondaryText(c)).
-								Grow(1).
-								SingleLine()
+							ui.Text(item.Detail).
+								Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), Grow: 1, MaxLines: 1})
 						}
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if rel := formatRelativeTime(item.CreatedAt); rel != "" {
-							ui.Text(c, rel).
-								FontSize(scaledFont(TypeCaption)).
-								TextColor(ThemeSecondaryText(c))
+							ui.Text(rel).
+								Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
 						}
 					})
 			})
 
 		if showRowActions {
 			id := item.ID
-			Button(c.Key("attention-resolve-"+id), ButtonOpts{
+			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+			Button(ButtonOpts{
 				Text:     locale.T("miscAttentionMarkDone"),
 				Label:    locale.T("miscAttentionMarkDoneLabel", "title", title),
 				Size:     ControlXS,

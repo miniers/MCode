@@ -4,6 +4,7 @@ import (
 	"math"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -369,7 +370,7 @@ func (s *chatState) chatAnchorRowID() string {
 // chatAnchorPadExtra 返回这一帧要额外垫在时间线列表底部的空白，并推进垫高动画。
 // 必须在构建列表之前调用（列表的 Padding 只能用当前帧就绪的值），host 用时间线的 chatBody。
 // 通道第一次建立时会直接停在目标值上，所以首帧先用 Jump 把起点写回 0，动画才能从底部滑起。
-func (s *chatState) chatAnchorPadExtra(c *ui.Context, host ui.Element) float32 {
+func (s *chatState) chatAnchorPadExtra(host ui.Element) float32 {
 	if s == nil {
 		return 0
 	}
@@ -388,7 +389,7 @@ func (s *chatState) chatAnchorPadExtra(c *ui.Context, host ui.Element) float32 {
 		a.padJumped = true
 	}
 	var v float32
-	if reduceMotion(c) {
+	if reduceMotion() {
 		// 减少动效：垫高直接到位，不走弹簧。
 		v = host.Jump(anchorPadKey, a.padTarget)
 	} else {
@@ -484,7 +485,7 @@ func (s *chatState) applyChatAnchor(selectedThreadID string, items []timelineIte
 			a.padAnimating = false
 			a.padHeld = true
 			s.chatListState.FollowEnd = false
-			s.chatListState.ScrollTo(row, ui.Start)
+			s.chatListState.ScrollTo(row, style.Start)
 		default: // anchorGlideInstant
 			// 退化路径：与改动前的即时跳转一致，垫高直接给足（本帧已算过，下一帧生效），
 			// 之后由 padHeld 每帧走一次收口，直到列表确认贴顶。
@@ -493,7 +494,7 @@ func (s *chatState) applyChatAnchor(selectedThreadID string, items []timelineIte
 			a.padAnimating = false
 			a.padHeld = true
 			s.chatListState.FollowEnd = false
-			s.chatListState.ScrollTo(row, ui.Start)
+			s.chatListState.ScrollTo(row, style.Start)
 		}
 	}
 }

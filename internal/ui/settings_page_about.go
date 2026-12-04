@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"mcode/internal/config"
@@ -42,15 +43,19 @@ func updateAvailable(client any) bool {
 	return ok && latest.LatestUpdate().Available
 }
 
-func renderUpdateDot(c *ui.Context, key string, appearing bool) ui.Element {
-	dot := renderUnreadDot(c, key).Label(locale.T("setExtUpdateAvailableLabel"))
+func renderUpdateDot(key string, appearing bool) ui.Element {
+	dot := renderUnreadDot(key).Label(locale.T("setExtUpdateAvailableLabel"))
 	progress := float32(1)
-	if !reduceMotion(c) {
+	if !reduceMotion() {
 		if appearing {
+			// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
 			dot.Jump("update-dot", 0)
 		}
-		progress = dot.AnimateTo("update-dot", 1, ui.Animation{Duration: animateDuration(c, DurFast), Ease: motionEaseStandard})
+		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
+		progress = dot.AnimateTo("update-dot", 1, ui.Animation{Duration: animateDuration(DurFast), Ease: motionEaseStandard})
 	}
+	// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 	return dot.Scale(progress, progress).Opacity(progress)
 }
 
@@ -252,46 +257,49 @@ var pageAbout = settingsPage{
 
 func init() { settingsTreePageDefs = append(settingsTreePageDefs, pageAbout) }
 
-func renderPageAbout(c *ui.Context, st *SettingsState) { renderSettingsTreePage(c, st, pageAbout) }
+func renderPageAbout(st *SettingsState) { renderSettingsTreePage(st, pageAbout) }
 
 var aboutChangelogExpanded = map[string]bool{}
 
-func renderAboutChangelog(c *ui.Context, st *SettingsState) {
-	ui.Column(c.Key("about-changelog-content")).FillWidth().Children(func() {
+func renderAboutChangelog(st *SettingsState) {
+	c := ui.Current()
+	ui.Column().Key("about-changelog-content").Style(ui.Style{Width: style.Fill}).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, version := range changelogVersions() {
 			expanded := aboutChangelogExpanded[version.Version]
-			header := ui.ButtonBase(c.Key("about-changelog-header-"+version.Version)).
+			header := ui.ButtonBase().Key("about-changelog-header-" + version.Version).
 				Label(locale.T("setExtAboutVersionA11y", "version", version.Version)).
 				Expanded(expanded).
-				Padding(settingsRowPadY, settingsRowPadX).
-				Radius(RadiusLG)
-			focusRing(c, header)
+				Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Radius: RadiusLG})
+			focusRing(header)
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			if header.Hovered() {
-				header.Background(ThemeHover(c))
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				header.Background(ThemeHover())
 			} else {
-				header.Background(ui.Transparent)
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				header.Background(style.Transparent)
 			}
 			header.OnClick(func() {
 				aboutChangelogExpanded[version.Version] = !expanded
 				st.invalidate()
 			})
 			header.Children(func() {
-				ui.Row(c.Key("about-changelog-row-" + version.Version)).
-					Grow(1).
-					AlignItems(ui.Center).
-					Justify(ui.SpaceBetween).
+				ui.Row().Key("about-changelog-row-" + version.Version).
+					Style(ui.Style{Grow: 1, Align: style.Center, Justify: style.SpaceBetween}).
 					Children(func() {
-						ui.Text(c, version.Version).FontSize(uiFont(TypeProse)).TextColor(ThemePrimaryText(c))
+						ui.Text(version.Version).Style(ui.Style{FontSize: uiFont(TypeProse), TextColor: ThemePrimaryText()})
 						icon := IconChevronRight()
 						if expanded {
 							icon = IconChevronDown()
 						}
-						ui.Icon(c, icon).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
+						ui.Icon(icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
 					})
 			})
-			motionUnfoldBody(c, "about-changelog-unfold-"+version.Version, expanded, func() {
-				ui.Column(c.Key("about-changelog-body-"+version.Version)).FillWidth().Padding(settingsRowPadY, settingsRowPadX).Children(func() {
-					markdown.View(c.Key("about-changelog-markdown-"+version.Version), version.Body, swarmReportMarkdownOptions(c, st.chat, TypeBody))
+			motionUnfoldBody("about-changelog-unfold-"+version.Version, expanded, func() {
+				ui.Column().Key("about-changelog-body-" + version.Version).Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX)}).Children(func() {
+					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+					markdown.View(c.Key("about-changelog-markdown-"+version.Version), version.Body, swarmReportMarkdownOptions(st.chat, TypeBody))
 				})
 			})
 		}
@@ -339,7 +347,7 @@ func aboutRowDivider(id string) string {
 	return ""
 }
 
-func renderAboutFooter(c *ui.Context, st *SettingsState) {
+func renderAboutFooter(st *SettingsState) {
 	loadAboutPageData(st)
 
 	globalAboutState.mu.Lock()
@@ -353,31 +361,33 @@ func renderAboutFooter(c *ui.Context, st *SettingsState) {
 			continue
 		}
 		if key := aboutRowDivider(s.ID); key != "" {
-			renderSettingsDivider(c, key)
+			renderSettingsDivider(key)
 		}
-		renderSettingsTreeSetting(c, st, s)
+		renderSettingsTreeSetting(st, s)
 	}
 }
 
-func renderAboutVersionValue(c *ui.Context, st *SettingsState) {
-	ui.Text(c, aboutVersion(st)).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+func renderAboutVersionValue(st *SettingsState) {
+	ui.Text(aboutVersion(st)).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 }
 
-func renderAboutDataDirValue(c *ui.Context, st *SettingsState) {
+func renderAboutDataDirValue(st *SettingsState) {
 	migrationErr := datadir.MigrationError()
-	ui.Row(c.Key("about-data-dir-value")).AlignItems(ui.Center).Gap(Space3).Children(func() {
+	ui.Row().Key("about-data-dir-value").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if migrationErr != nil {
-			ui.Column(c.Key("about-data-dir-path")).Grow(1).Gap(Space1).Children(func() {
-				ui.Text(c, st.dataDir).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)).SingleLine()
-				ui.Text(c, locale.T("setExtMigrationFailed", "err", migrationErr.Error())).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c)).FillWidth()
+			ui.Column().Key("about-data-dir-path").Style(ui.Style{Grow: 1, Gap: Space1}).Children(func() {
+				ui.Text(st.dataDir).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+				ui.Text(locale.T("setExtMigrationFailed", "err", migrationErr.Error())).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Width: style.Fill})
 			})
 		} else {
-			ui.Text(c, st.dataDir).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)).SingleLine().Grow(1).Shrink(1).MinWidth(0).Tooltip(st.dataDir)
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Text(st.dataDir).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Grow: 1, MinWidth: style.Px(0)}).Shrink(1).Tooltip(st.dataDir)
 		}
 		if datadir.Pinned() {
 			return
 		}
-		Button(c, ButtonOpts{
+		Button(ButtonOpts{
 			Key:     "btn-about-change-data-dir",
 			Text:    locale.T("setExtChangeEllipsis"),
 			Variant: ButtonSecondary,
@@ -390,7 +400,7 @@ func renderAboutDataDirValue(c *ui.Context, st *SettingsState) {
 	open := globalAboutState.dataDirConfirm
 	errMsg := globalAboutState.dataDirErr
 	globalAboutState.mu.Unlock()
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:          "about-data-dir-move",
 		Open:         open,
 		Tone:         ConfirmSafe,
@@ -399,7 +409,7 @@ func renderAboutDataDirValue(c *ui.Context, st *SettingsState) {
 		ConfirmLabel: locale.T("setExtSheetDataDirMoveBtn"),
 		Footer: func() {
 			if errMsg != "" {
-				ui.Text(c, errMsg).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
+				ui.Text(errMsg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 			}
 		},
 		OnCancel: func() {
@@ -453,7 +463,7 @@ func clearAboutDataDirChange() {
 }
 
 // renderAboutUpdateControls 渲染「检查更新」行的状态文本与按钮，只读快照。
-func renderAboutUpdateControls(c *ui.Context, st *SettingsState) {
+func renderAboutUpdateControls(st *SettingsState) {
 	globalAboutState.mu.Lock()
 	checking := globalAboutState.checking
 	done := globalAboutState.done
@@ -464,28 +474,28 @@ func renderAboutUpdateControls(c *ui.Context, st *SettingsState) {
 	globalAboutState.mu.Unlock()
 	installer, canInstall := archiveClient(st).(appUpdateInstallClient)
 
-	ui.Row(c.Key("row-about-update-controls")).
-		AlignItems(ui.Center).
-		Gap(Space3).
+	ui.Row().Key("row-about-update-controls").
+		Style(ui.Style{Align: style.Center, Gap: Space3}).
 		Children(func() {
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case installing:
-				ui.Text(c, locale.T("setExtDownloadingPct", "pct", fmt.Sprintf("%.0f", progress*100))).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+				ui.Text(locale.T("setExtDownloadingPct", "pct", fmt.Sprintf("%.0f", progress*100))).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			case checking:
-				ui.Text(c, locale.T("setExtChecking")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+				ui.Text(locale.T("setExtChecking")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			case errMsg != "":
-				ui.Text(c, errMsg).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
+				ui.Text(errMsg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 			case done && status.Available:
-				ui.Text(c, locale.T("setExtNewVersionFound", "version", status.Latest)).FontSize(uiFont(TypeFootnote)).TextColor(ThemePrimaryText(c))
+				ui.Text(locale.T("setExtNewVersionFound", "version", status.Latest)).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
 			case done:
-				ui.Text(c, locale.T("setExtUpToDate")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+				ui.Text(locale.T("setExtUpToDate")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			}
 
 			if installing {
 				return
 			}
 			if done && status.Available && status.Installable && canInstall {
-				Button(c, ButtonOpts{
+				Button(ButtonOpts{
 					Key:      "btn-about-install-update",
 					Text:     locale.T("setExtUpdateAndRelaunch"),
 					Variant:  ButtonPrimary,
@@ -493,7 +503,7 @@ func renderAboutUpdateControls(c *ui.Context, st *SettingsState) {
 					OnClick:  func() { requestAppUpdateInstallFromAbout(st, installer) },
 				})
 			} else if done && status.Available && status.URL != "" {
-				Button(c, ButtonOpts{
+				Button(ButtonOpts{
 					Key:     "btn-about-download",
 					Text:    locale.T("setExtOpenDownloadPage"),
 					Variant: ButtonSecondary,
@@ -501,7 +511,7 @@ func renderAboutUpdateControls(c *ui.Context, st *SettingsState) {
 				})
 			}
 
-			Button(c, ButtonOpts{
+			Button(ButtonOpts{
 				Key:      "btn-about-check-update",
 				Text:     locale.T("setExtCheckUpdate"),
 				Variant:  ButtonSecondary,
@@ -510,31 +520,32 @@ func renderAboutUpdateControls(c *ui.Context, st *SettingsState) {
 				OnClick:  func() { startUpdateCheck(st) },
 			})
 		})
-	renderAboutUpdateConfirmDialog(c, st)
+	renderAboutUpdateConfirmDialog(st)
 }
 
 // renderAboutDiagnosticsControls 渲染「导出诊断日志」行的状态文本与按钮，只读快照。
-func renderAboutDiagnosticsControls(c *ui.Context, st *SettingsState) {
+func renderAboutDiagnosticsControls(st *SettingsState) {
 	globalAboutState.mu.Lock()
 	exporting := globalAboutState.exporting
 	diagMsg := globalAboutState.diagMsg
 	diagErr := globalAboutState.diagErr
 	globalAboutState.mu.Unlock()
 
-	ui.Row(c.Key("row-about-diag-controls")).
-		AlignItems(ui.Center).
-		Gap(Space3).
+	ui.Row().Key("row-about-diag-controls").
+		Style(ui.Style{Align: style.Center, Gap: Space3}).
 		Children(func() {
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case exporting:
-				ui.Text(c, locale.T("setExtExporting")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+				ui.Text(locale.T("setExtExporting")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			case diagErr != "":
-				ui.Text(c, diagErr).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
+				ui.Text(diagErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 			case diagMsg != "":
-				ui.Text(c, diagMsg).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)).SingleLine().Shrink(1).MinWidth(0).Tooltip(diagMsg)
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				ui.Text(diagMsg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(0)}).Shrink(1).Tooltip(diagMsg)
 			}
 
-			Button(c, ButtonOpts{
+			Button(ButtonOpts{
 				Key:      "btn-about-export-diag",
 				Text:     locale.T("setExtExportEllipsis"),
 				Variant:  ButtonSecondary,
@@ -614,25 +625,26 @@ func runDiagnosticsExport(st *SettingsState, client appDiagnosticsClient) {
 }
 
 // renderAboutCLIControls 渲染「命令行工具」行的状态文本与安装按钮，只读快照。
-func renderAboutCLIControls(c *ui.Context, st *SettingsState) {
+func renderAboutCLIControls(st *SettingsState) {
 	globalAboutState.mu.Lock()
 	installing := globalAboutState.installingCLI
 	cliMsg := globalAboutState.cliMsg
 	cliErr := globalAboutState.cliErr
 	globalAboutState.mu.Unlock()
 
-	ui.Row(c.Key("row-about-cli-controls")).
-		AlignItems(ui.Center).
-		Gap(Space3).
+	ui.Row().Key("row-about-cli-controls").
+		Style(ui.Style{Align: style.Center, Gap: Space3}).
 		Children(func() {
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case cliErr != "":
-				ui.Text(c, cliErr).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
+				ui.Text(cliErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 			case cliMsg != "":
-				ui.Text(c, cliMsg).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)).SingleLine().Shrink(1).MinWidth(0).Tooltip(cliMsg)
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				ui.Text(cliMsg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(0)}).Shrink(1).Tooltip(cliMsg)
 			}
 
-			Button(c, ButtonOpts{
+			Button(ButtonOpts{
 				Key:      "btn-about-install-cli",
 				Text:     locale.T("setExtAboutInstallCLI"),
 				Variant:  ButtonSecondary,

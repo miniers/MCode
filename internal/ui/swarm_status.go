@@ -3,7 +3,7 @@ package mcodeui
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"mcode/internal/locale"
 )
 
@@ -69,18 +69,18 @@ func swarmStatusLabel(status string) string {
 
 // swarmStatusTone 返回状态对应的 StatusDot 状态与文字颜色。
 // 形状只取 StatusDot 的 idle/running/attention/error；completed 复用 idle 的点配成功色文字。
-func swarmStatusTone(c *ui.Context, status string) (Status, ui.Color) {
+func swarmStatusTone(status string) (Status, s.Color) {
 	switch normalizeSwarmStatus(status) {
 	case swarmStatusRunning:
-		return StatusRunning, semanticStatusColor(c, semanticAccent)
+		return StatusRunning, semanticStatusColor(semanticAccent)
 	case swarmStatusWaitingReview, swarmStatusAwaitingFinalize:
-		return StatusAttention, semanticStatusColor(c, semanticWarning)
+		return StatusAttention, semanticStatusColor(semanticWarning)
 	case swarmStatusCompleted:
-		return StatusIdle, semanticStatusColor(c, semanticSuccess)
+		return StatusIdle, semanticStatusColor(semanticSuccess)
 	case swarmStatusErrored:
-		return StatusError, semanticStatusColor(c, semanticDanger)
+		return StatusError, semanticStatusColor(semanticDanger)
 	default:
-		return StatusIdle, semanticStatusColor(c, semanticNeutral)
+		return StatusIdle, semanticStatusColor(semanticNeutral)
 	}
 }
 
@@ -102,7 +102,7 @@ func swarmReportStatusText(status string) string {
 }
 
 // swarmStatusColor 返回状态对应的文字颜色，供暂未升级到状态点的视图使用。
-func swarmStatusColor(c *ui.Context, status string) ui.Color {
-	_, color := swarmStatusTone(c, status)
+func swarmStatusColor(status string) s.Color {
+	_, color := swarmStatusTone(status)
 	return color
 }

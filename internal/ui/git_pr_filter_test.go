@@ -184,7 +184,7 @@ func TestGitPRViewStateAndLocalFilterBehavior(t *testing.T) {
 	s.openGitPRDialog()
 	waitGitPRDialog(t, s, func(st *gitPRDialogState) bool { return !st.listLoading })
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 
 	// 切换视图会重新请求列表。
@@ -237,7 +237,7 @@ func TestGitPREmptyStates(t *testing.T) {
 			s.openGitPRDialog()
 			waitGitPRDialog(t, s, func(st *gitPRDialogState) bool { return !st.listLoading })
 
-			tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+			tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 			tt.Advance(time.Second)
 			if !tt.HasText("没有开放的 PR") || !tt.HasText("创建 PR") {
 				t.Fatalf("view=%s 空态缺少期望文案: %v", view, tt.Texts())
@@ -252,7 +252,7 @@ func TestGitPREmptyStates(t *testing.T) {
 		s.openGitPRDialog()
 		waitGitPRDialog(t, s, func(st *gitPRDialogState) bool { return !st.listLoading })
 
-		tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+		tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 		tt.Advance(time.Second)
 		if !tt.HasText("没有待你评审的 PR") {
 			t.Fatalf("review 空态缺少期望文案: %v", tt.Texts())
@@ -296,7 +296,7 @@ func TestGitPREmptyStates(t *testing.T) {
 			return !st.listLoading && len(f.queriesSnapshot()) == 2
 		})
 
-		tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+		tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 		tt.Advance(time.Second)
 		if !tt.HasText("没有符合筛选条件的 PR") || !tt.HasText("清除筛选") {
 			t.Fatalf("筛选空态缺少期望文案: %v", tt.Texts())
@@ -333,7 +333,7 @@ func TestGitPRFilterPopoverAnimationSettles(t *testing.T) {
 	s.openGitPRDialog()
 	waitGitPRDialog(t, s, func(st *gitPRDialogState) bool { return !st.listLoading })
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	if tt.FramePending() {
 		t.Fatal("初始静止状态下不应继续请求下一帧")

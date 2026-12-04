@@ -36,6 +36,7 @@ var (
 // 避免监听注册卡住时把关窗线程无限拖住。用变量而不是常量，方便测试调小。
 var contextPanelCloseWait = 2 * time.Second
 
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // contextPanelState 维护单个聊天窗口下的项目文档弹窗状态。
 type contextPanelState struct {
 	open         bool
@@ -1368,6 +1369,7 @@ func (cp *contextPanelState) resetHeadingJumpLocked() {
 	cp.jumpHeadingIdx = -1
 	cp.jumpSeq = 0
 	cp.pendingEditorJump = false
+	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 	cp.previewScroll = ui.ScrollState{}
 }
 

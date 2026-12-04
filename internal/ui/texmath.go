@@ -6,6 +6,7 @@ import (
 	"sync"
 	"unicode"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 )
@@ -19,7 +20,7 @@ import (
 // draw 在 (x, baseline) 处用 ink 画出内容，同一帧可能被调用多次（只绘制，不建元素）。
 type mathBox struct {
 	w, asc, desc float32
-	draw         func(p *ui.Painter, x, baseline float32, ink ui.Color)
+	draw         func(p *ui.Painter, x, baseline float32, ink style.Color)
 }
 
 const (
@@ -79,7 +80,7 @@ func mathEmptyBox(w float32) mathBox {
 	if w < 0 {
 		w = 0
 	}
-	return mathBox{w: w, draw: func(*ui.Painter, float32, float32, ui.Color) {}}
+	return mathBox{w: w, draw: func(*ui.Painter, float32, float32, style.Color) {}}
 }
 
 // mathHBox 把若干盒子横向拼接：宽度相加，高度取并集。
@@ -92,7 +93,7 @@ func mathHBox(boxes []mathBox) mathBox {
 	}
 	return mathBox{
 		w: w, asc: asc, desc: desc,
-		draw: func(p *ui.Painter, x, baseline float32, ink ui.Color) {
+		draw: func(p *ui.Painter, x, baseline float32, ink style.Color) {
 			for _, b := range boxes {
 				if b.draw != nil {
 					b.draw(p, x, baseline, ink)
@@ -151,7 +152,7 @@ func mathTextRun(s string, size float32) mathBox {
 	y := -mathAscent * size
 	return mathBox{
 		w: w, asc: mathAscent * size, desc: mathDescent * size,
-		draw: func(p *ui.Painter, x, baseline float32, ink ui.Color) {
+		draw: func(p *ui.Painter, x, baseline float32, ink style.Color) {
 			p.Text(x, baseline+y, s, size, ink)
 		},
 	}
@@ -179,7 +180,7 @@ func mathScripts(base, sup, sub mathBox, hasSup, hasSub bool, size float32) math
 	}
 	return mathBox{
 		w: base.w + pad + scriptW, asc: asc, desc: desc,
-		draw: func(p *ui.Painter, x, baseline float32, ink ui.Color) {
+		draw: func(p *ui.Painter, x, baseline float32, ink style.Color) {
 			if base.draw != nil {
 				base.draw(p, x, baseline, ink)
 			}
@@ -207,7 +208,7 @@ func mathFraction(num, den mathBox, size float32) mathBox {
 	barH := max(1, 0.06*size)
 	return mathBox{
 		w: w, asc: asc, desc: desc,
-		draw: func(p *ui.Painter, x, baseline float32, ink ui.Color) {
+		draw: func(p *ui.Painter, x, baseline float32, ink style.Color) {
 			if num.draw != nil {
 				num.draw(p, x+(w-num.w)/2, baseline-(gap+num.desc), ink)
 			}
@@ -235,7 +236,7 @@ func mathRadical(inner mathBox, size float32) mathBox {
 	}
 	return mathBox{
 		w: w, asc: asc, desc: desc,
-		draw: func(p *ui.Painter, x, baseline float32, ink ui.Color) {
+		draw: func(p *ui.Painter, x, baseline float32, ink style.Color) {
 			pts := make([][2]float32, len(points))
 			for i, pt := range points {
 				pts[i] = [2]float32{x + pt[0], baseline + pt[1]}
@@ -499,7 +500,7 @@ func cachedTypesetTeX(tex string, size float32) (mathBox, bool) {
 }
 
 // mathInk 取画公式用的颜色：优先 Markdown 主题的文字色，退回窗口主题的文字色。
-func mathInk(o *markdown.Options, p *ui.Painter) ui.Color {
+func mathInk(o *markdown.Options, p *ui.Painter) style.Color {
 	if o != nil && o.Theme != nil && o.Theme.Text.A != 0 {
 		return o.Theme.Text
 	}
@@ -540,23 +541,28 @@ func installMathHooks(o *markdown.Options) {
 			},
 		}, true
 	}
-	o.Math = func(c *ui.Context, tex string) {
+	o.Math = func(tex string) {
 		size := mathBlockSize(o)
 		box, ok := cachedTypesetTeX(tex, size)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !ok || box.w <= 0 {
 			// 排不出（或不支持的语法）：等宽小字显示原文，不画空白。
-			el := ui.Text(c, tex)
+			el := ui.Text(tex)
 			if o.Theme != nil && o.Theme.CodeFont != "" {
+				// TODO(mygo 1.0): .Font is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				el.Font(o.Theme.CodeFont)
 			}
+			// TODO(mygo 1.0): .Margin is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .NoWrap is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .FontSize is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			el.FontSize(size*0.875).NoWrap().Margin(0.15*size, 0)
 			return
 		}
 		// 铺满整行后自己把公式画在中间，避免依赖父容器的对齐方式。
-		ui.Box(c).
-			Height(box.asc+box.desc).
-			AlignSelf(ui.Stretch).
-			Margin(0.2*size, 0).
+		ui.Box().
+			Style(ui.Style{Height: style.Px(box.asc + box.desc), AlignSelf: style.Stretch, Margin: style.Pad(
+
+				0.2*size, 0)}).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				x := r.X + (r.W-box.w)/2
 				if x < r.X {

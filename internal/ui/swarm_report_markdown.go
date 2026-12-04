@@ -4,6 +4,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
@@ -87,7 +88,7 @@ func installMarkdownHooksWithBaseDir(o *markdown.Options, s *chatState, baseDir 
 }
 
 // applyDocMarkdownTheme 为文档或汇报类的静态 Markdown 选项应用主题、字号与即时揭示配置。
-func applyDocMarkdownTheme(c *ui.Context, s *chatState, opts *markdown.Options, baseSize float32) {
+func applyDocMarkdownTheme(s *chatState, opts *markdown.Options, baseSize float32) {
 	if opts.Theme == nil {
 		opts.Theme = &markdown.Theme{
 			LineHeight:      1.45,
@@ -108,13 +109,13 @@ func applyDocMarkdownTheme(c *ui.Context, s *chatState, opts *markdown.Options, 
 	// 颜色与字号每帧同步，跟随主题切换与「文字大小」的即时改动。
 	th := opts.Theme
 	th.FontSize = scaledFont(baseSize)
-	th.Text = ThemePrimaryText(c)
-	th.Muted = ThemeSecondaryText(c).Alpha(0.75)
-	th.Link = ThemeAccent(c)
-	th.QuoteBar = ThemeBorder(c)
-	th.QuoteText = ThemeSecondaryText(c)
-	th.CodeBlockBackground = ThemeSurface(c)
-	th.CodeBlockBorder = ThemeBorder(c)
+	th.Text = ThemePrimaryText()
+	th.Muted = ThemeSecondaryText().Alpha(0.75)
+	th.Link = ThemeAccent()
+	th.QuoteBar = ThemeBorder()
+	th.QuoteText = ThemeSecondaryText()
+	th.CodeBlockBackground = ThemeSurface()
+	th.CodeBlockBorder = ThemeBorder()
 	// 代码块跟随设置里的等宽字体与字号（CodeSize 是相对基准字号的 em 值）。
 	var appCfg config.AppearanceConfig
 	if st := getChatSettings(s); st != nil {
@@ -122,7 +123,7 @@ func applyDocMarkdownTheme(c *ui.Context, s *chatState, opts *markdown.Options, 
 	}
 	th.CodeFont = codeFontFamily(appCfg)
 	th.CodeSize = codeFontSize() / baseSize
-	setMarkdownMissingLinkColor(opts, ThemeSecondaryText(c))
+	setMarkdownMissingLinkColor(opts, ThemeSecondaryText())
 
 	if opts.Reveal == nil {
 		opts.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
@@ -133,9 +134,9 @@ func applyDocMarkdownTheme(c *ui.Context, s *chatState, opts *markdown.Options, 
 // 「工作汇报」共用。汇报是已经写好的文字，所以整段静态呈现（Reveal 用 AtOnce，不做逐字揭示）；
 // 正文字号按 baseSize 指定并跟随「文字大小」，颜色沿用原来的正文色与主题色；
 // 代码块沿用助手正文的标题栏与复制按钮，图片支持点击看大图。
-func swarmReportMarkdownOptions(c *ui.Context, s *chatState, baseSize float32) *markdown.Options {
+func swarmReportMarkdownOptions(s *chatState, baseSize float32) *markdown.Options {
 	opts := cachedSwarmReportOptions(baseSize)
-	applyDocMarkdownTheme(c, s, opts, baseSize)
+	applyDocMarkdownTheme(s, opts, baseSize)
 	if s != nil {
 		installMarkdownHooks(opts, s)
 	}
@@ -145,9 +146,9 @@ func swarmReportMarkdownOptions(c *ui.Context, s *chatState, baseSize float32) *
 // markdownDocOptions 返回绑定了基准目录 baseDir 的文档 Markdown 配置：
 // 按 (state, baseSize, baseDir) 缓存，复用汇报正文的主题与全套公共钩子，
 // 并把文档中的相对图片路径按 baseDir 解析为本地绝对路径。
-func markdownDocOptions(c *ui.Context, s *chatState, baseSize float32, baseDir string) *markdown.Options {
+func markdownDocOptions(s *chatState, baseSize float32, baseDir string) *markdown.Options {
 	opts := cachedMarkdownDocOptions(s, baseSize, baseDir)
-	applyDocMarkdownTheme(c, s, opts, baseSize)
+	applyDocMarkdownTheme(s, opts, baseSize)
 	if s != nil {
 		installMarkdownHooksWithBaseDir(opts, s, baseDir)
 	}
@@ -233,46 +234,43 @@ func swarmReportHeadline(summary string) string {
 }
 
 // renderDetailFold 渲染带 chevron 开关的折叠区：点击开关调用 onToggle(!open)，内容由 motionUnfoldBody 展开收起。
-func renderDetailFold(c *ui.Context, key, label string, open bool, onToggle func(bool), body func()) {
-	ui.Row(c.Key(key + "-detail-toggle-row")).
+func renderDetailFold(key, label string, open bool, onToggle func(bool), body func()) {
+	ui.Row().Key(key + "-detail-toggle-row").
 		Children(func() {
-			btn := ui.ButtonBase(c.Key(key+"-detail-toggle")).
+			btn := ui.ButtonBase().Key(key + "-detail-toggle").
 				Label(label).
-				Padding(Space0, Space3, Space0, Space3).
-				Radius(RadiusLG).
-				Border(Hairline, ThemeBorder(c)).
-				AlignItems(ui.Center).
-				Gap(Space1).
-				Cursor(ui.CursorPointer)
-			focusRing(c, btn)
+				Style(ui.Style{Padding: style.Pad(Space0, Space3, Space0, Space3), Radius: RadiusLG, BorderWidth: Hairline, BorderColor: ThemeBorder(), Align: style.Center, Gap: Space1, Cursor: style.CursorPointer})
+			focusRing(btn)
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			if btn.Hovered() {
-				btn.Background(ThemeHover(c))
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				btn.Background(ThemeHover())
 			}
-			if btn.Clicked() {
+			// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			btn.OnClick(func() {
 				open = !open
 				if onToggle != nil {
 					onToggle(open)
 				}
-			}
+			})
 			btn.Children(func() {
 				chevron := IconChevronRight()
 				if open {
 					chevron = IconChevronDown()
 				}
-				ui.Icon(c, chevron).Size(10, 10).TextColor(ThemeSecondaryText(c))
-				ui.Text(c, label).
-					FontSize(scaledFont(TypeCaption)).
-					TextColor(ThemeSecondaryText(c))
+				ui.Icon(chevron).Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()})
+				ui.Text(label).
+					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
 			})
 		})
 
-	motionUnfoldBody(c, key+"-detail-unfold", open, body)
+	motionUnfoldBody(key+"-detail-unfold", open, body)
 }
 
 // renderSwarmReportSplitMarkdown 渲染拆分后的汇报正文：有结论时先渲染结论，
 // 有详情时在下方渲染默认收起的「详情」开关与 motionUnfoldBody 折叠区；
 // 没有「## 结论」时保持整段原样渲染。
-func renderSwarmReportSplitMarkdown(c *ui.Context, detailKey, text string, renderMD func(string)) {
+func renderSwarmReportSplitMarkdown(detailKey, text string, renderMD func(string)) {
 	conclusion, detail := splitSwarmReport(text)
 	if conclusion == "" {
 		renderMD(text)
@@ -287,7 +285,7 @@ func renderSwarmReportSplitMarkdown(c *ui.Context, detailKey, text string, rende
 	detailOpen := swarmReportDetailOpen[detailKey]
 	swarmFloatMu.Unlock()
 
-	renderDetailFold(c, detailKey, locale.T("swmDetails"), detailOpen, func(next bool) {
+	renderDetailFold(detailKey, locale.T("swmDetails"), detailOpen, func(next bool) {
 		swarmFloatMu.Lock()
 		swarmReportDetailOpen[detailKey] = next
 		swarmFloatMu.Unlock()

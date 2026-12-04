@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/providers/agy/quota"
@@ -28,10 +29,10 @@ func quotaPopoverWindows(accounts int) []ProviderQuotaWindow {
 
 // quotaPopoverTester 把额度条放在窗口底部，模拟 composer 里的真实位置。
 func quotaPopoverTester(s *chatState, th *Thread, width, height int) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("quota-popover-host")).Fill().Children(func() {
-			ui.Box(c.Key("quota-popover-spacer")).Grow(1)
-			renderComposerQuotaStrip(c, s, th)
+	return ui.NewTester(func() {
+		ui.Column().Key("quota-popover-host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Box().Key("quota-popover-spacer").Style(ui.Style{Grow: 1})
+			renderComposerQuotaStrip(s, th)
 		})
 	}, width, height)
 }
@@ -137,9 +138,9 @@ func TestComposerQuotaPopoverUsesSharedGroups(t *testing.T) {
 	}
 	SetChatQuotaWindowsForProvider(s, th.Provider, windows)
 	t.Cleanup(func() { SetChatQuotaWindowsForProvider(s, th.Provider, nil) })
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(quotaPopoverWidth).Children(func() {
-			renderComposerQuotaPopover(c, s, th, th.Provider, 0)
+	tt := ui.NewTester(func() {
+		ui.Box().Style(ui.Style{Width: style.Px(quotaPopoverWidth)}).Children(func() {
+			renderComposerQuotaPopover(s, th, th.Provider, 0)
 		})
 	}, 480, 480)
 	if !tt.HasText(s.providerDisplayName(th.Provider) + " · Claude") {
@@ -162,8 +163,8 @@ func TestComposerQuotaPopoverUsesSharedGroups(t *testing.T) {
 		th := &Thread{ID: "t2", Provider: "claude"}
 		SetChatQuotaWindowsForProvider(s, th.Provider, []ProviderQuotaWindow{{Label: "5 hours", UsedPercent: 42}})
 		t.Cleanup(func() { SetChatQuotaWindowsForProvider(s, th.Provider, nil) })
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderComposerQuotaPopover(c, s, th, th.Provider, 0)
+		tt := ui.NewTester(func() {
+			renderComposerQuotaPopover(s, th, th.Provider, 0)
 		}, 480, 480)
 		title := s.providerDisplayName(th.Provider)
 		if !tt.HasText(title) || tt.HasText(title+" · "+title) {
@@ -262,9 +263,9 @@ func TestQuotaResetDayInPopoverAndTray(t *testing.T) {
 	SetChatQuotaWindowsForProvider(s, th.Provider, windows)
 	t.Cleanup(func() { SetChatQuotaWindowsForProvider(s, th.Provider, nil) })
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(quotaPopoverWidth).Children(func() {
-			renderComposerQuotaPopover(c, s, th, th.Provider, 0)
+	tt := ui.NewTester(func() {
+		ui.Box().Style(ui.Style{Width: style.Px(quotaPopoverWidth)}).Children(func() {
+			renderComposerQuotaPopover(s, th, th.Provider, 0)
 		})
 	}, 480, 560)
 	tt.Frame()
@@ -331,8 +332,8 @@ func TestQuotaResetDayInPopoverAndTray(t *testing.T) {
 		},
 	}}, now, now, false)
 	panel := NewTrayQuotaPanel(TrayQuotaPanelOptions{})
-	ttTray := ui.NewTester(func(c *ui.Context) {
-		panel.renderModelView(c, trayModel)
+	ttTray := ui.NewTester(func() {
+		panel.renderModelView(trayModel)
 	}, 400, 480)
 	ttTray.Frame()
 
@@ -360,9 +361,9 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 	})
 	t.Cleanup(func() { SetChatQuotaWindowsForProvider(s, th.Provider, nil) })
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Width(quotaPopoverWidth).Children(func() {
-			renderComposerQuotaPopover(c, s, th, th.Provider, 0)
+	tt := ui.NewTesterWith(func() {
+		ui.Box().Style(ui.Style{Width: style.Px(quotaPopoverWidth)}).Children(func() {
+			renderComposerQuotaPopover(s, th, th.Provider, 0)
 		})
 	}, 480, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
@@ -428,10 +429,10 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 		s.quotaRefreshingProviders[th.Provider] = false
 		s.mu.Unlock()
 		builds := 0
-		ttSpin := ui.NewTesterWith(func(c *ui.Context) {
+		ttSpin := ui.NewTesterWith(func() {
 			builds++
-			ui.Box(c).Width(quotaPopoverWidth).Children(func() {
-				renderComposerQuotaPopover(c, s, th, th.Provider, 0)
+			ui.Box().Style(ui.Style{Width: style.Px(quotaPopoverWidth)}).Children(func() {
+				renderComposerQuotaPopover(s, th, th.Provider, 0)
 			})
 		}, 480, 320, ui.TesterOptions{
 			Now: fixedNow,
@@ -484,9 +485,9 @@ func TestComposerQuotaRedesignHeaderRouteSegmentedAndSelection(t *testing.T) {
 	s.composerView.quotaOpen = true
 	s.composerView.quotaPopoverKey = "agy"
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(quotaPopoverWidth).Children(func() {
-			renderComposerQuotaPopover(c, s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
+	tt := ui.NewTester(func() {
+		ui.Box().Style(ui.Style{Width: style.Px(quotaPopoverWidth)}).Children(func() {
+			renderComposerQuotaPopover(s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
 		})
 	}, 480, 480)
 
@@ -562,9 +563,9 @@ func TestComposerQuotaRedesignManualFallbackAndAllDisabled(t *testing.T) {
 			{Label: "账号2 · " + quota.GroupGemini, Account: "账号2", AccountID: "acc-2", Period: "5h", UsedPercent: 20},
 		}
 		fake, s := newAgyAccountTestState(t, th, windows)
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Width(quotaPopoverWidth).Children(func() {
-				renderComposerQuotaPopover(c, s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
+		tt := ui.NewTester(func() {
+			ui.Box().Style(ui.Style{Width: style.Px(quotaPopoverWidth)}).Children(func() {
+				renderComposerQuotaPopover(s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
 			})
 		}, 480, 480)
 
@@ -587,9 +588,9 @@ func TestComposerQuotaRedesignManualFallbackAndAllDisabled(t *testing.T) {
 			{Label: "账号2 · " + quota.GroupGemini, Account: "账号2", AccountID: "acc-2", Period: "5h", UsedPercent: 100},
 		}
 		fake, s := newAgyAccountTestState(t, th, windows)
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Width(quotaPopoverWidth).Children(func() {
-				renderComposerQuotaPopover(c, s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
+		tt := ui.NewTester(func() {
+			ui.Box().Style(ui.Style{Width: style.Px(quotaPopoverWidth)}).Children(func() {
+				renderComposerQuotaPopover(s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
 			})
 		}, 480, 480)
 
@@ -612,9 +613,9 @@ func TestComposerQuotaRedesignLockedDisablesSegmented(t *testing.T) {
 	s.messages = []Message{{ID: "m1", Role: "user", Text: "hello"}}
 	s.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(quotaPopoverWidth).Children(func() {
-			renderComposerQuotaPopover(c, s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
+	tt := ui.NewTester(func() {
+		ui.Box().Style(ui.Style{Width: style.Px(quotaPopoverWidth)}).Children(func() {
+			renderComposerQuotaPopover(s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
 		})
 	}, 480, 480)
 
@@ -655,9 +656,9 @@ func TestComposerQuotaRedesignRouteSegmentedTransitionSettles(t *testing.T) {
 		th := Thread{ID: "t1", ProjectID: "p1", Provider: "agy"}
 		_, s := newAgyAccountTestState(t, th, agyAccountTestWindows(32))
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Width(quotaPopoverWidth).Children(func() {
-				renderComposerQuotaPopover(c, s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
+		tt := ui.NewTester(func() {
+			ui.Box().Style(ui.Style{Width: style.Px(quotaPopoverWidth)}).Children(func() {
+				renderComposerQuotaPopover(s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
 			})
 		}, 480, 480)
 		tt.Frame()
@@ -677,9 +678,9 @@ func TestComposerQuotaRedesignRouteSegmentedTransitionSettles(t *testing.T) {
 		th := Thread{ID: "t1", ProjectID: "p1", Provider: "agy"}
 		_, s := newAgyAccountTestState(t, th, agyAccountTestWindows(32))
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Width(quotaPopoverWidth).Children(func() {
-				renderComposerQuotaPopover(c, s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
+		tt := ui.NewTesterWith(func() {
+			ui.Box().Style(ui.Style{Width: style.Px(quotaPopoverWidth)}).Children(func() {
+				renderComposerQuotaPopover(s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
 			})
 		}, 480, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()

@@ -12,8 +12,8 @@ func TestSettingsNavHitA11yLabelIsTitle(t *testing.T) {
 	st.open = true
 	st.currentPage = "general"
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsNav(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsNav(st)
 	}, 900, 1400)
 	tt.Frame()
 
@@ -48,8 +48,8 @@ func TestSettingsShortcutResetConfirmEscKeepsWindow(t *testing.T) {
 	openSettingsWindowHeadless(owner, "")
 	openSettingsSheet(st, "shortcuts", "")
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsWindow(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsWindow(st)
 	}, 960, 680)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
@@ -92,8 +92,8 @@ func TestSettingsVisualTileA11yLabel(t *testing.T) {
 		{value: "shared", label: "共享工作区 (Shared)", icon: IconFolder()},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderVisualPicker(c, "picker-test-visual", &selected, opts, false, nil)
+	tt := ui.NewTester(func() {
+		renderVisualPicker("picker-test-visual", &selected, opts, false, nil)
 	}, 600, 200)
 	tt.Frame()
 

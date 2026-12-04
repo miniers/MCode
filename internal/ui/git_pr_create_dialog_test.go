@@ -27,7 +27,7 @@ func TestGitPRCreatePrefillsAndOpensURL(t *testing.T) {
 	if title != "feat: 登录" || body != "修复登录流程" {
 		t.Fatalf("预填内容 = %q/%q", title, body)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRCreateDialog(c, d) }, 800, 700)
+	tt := ui.NewTester(func() { renderGitPRCreateDialog(d) }, 800, 700)
 	tt.Advance(DurSheet)
 	if err := tt.Click("创建"); err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestGitPRCreateErrorsAndEscape(t *testing.T) {
 	openGitPRCreateDialog(s, ps.threadID)
 	d := ps.prCreate
 	gitPaneWait(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.generating })
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRCreateDialog(c, d) }, 800, 700)
+	tt := ui.NewTester(func() { renderGitPRCreateDialog(d) }, 800, 700)
 	tt.Advance(DurSheet)
 	if !tt.HasText("AI 生成失败: 模型不可用") {
 		t.Fatal("生成错误未显示")
@@ -117,7 +117,7 @@ func TestGitPRCreateLateGenerationPreservesDraftAndClose(t *testing.T) {
 			if closeDialog {
 				ps.dispose()
 			} else {
-				tt := ui.NewTester(func(c *ui.Context) { renderGitPRCreateDialog(c, d) }, 800, 700)
+				tt := ui.NewTester(func() { renderGitPRCreateDialog(d) }, 800, 700)
 				tt.Advance(DurSheet)
 				if err := tt.Click("标题"); err != nil {
 					t.Fatal(err)
@@ -200,7 +200,7 @@ func TestGitPRCreatePushBeforeOpen(t *testing.T) {
 			openGitPRCreateDialog(s, ps.threadID)
 			d := ps.prCreate
 			gitPaneWait(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.generating })
-			tt := ui.NewTester(func(c *ui.Context) { renderGitPRCreateDialog(c, d) }, 800, 700)
+			tt := ui.NewTester(func() { renderGitPRCreateDialog(d) }, 800, 700)
 			tt.Advance(DurSheet)
 			if err := tt.Click("推送并创建"); err != nil {
 				t.Fatal(err)
@@ -338,7 +338,7 @@ func TestGitPRCreateDialogInAppPushedCreatesAndOpensPR(t *testing.T) {
 	d := ps.prCreate
 	gitPaneWait(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.generating })
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRCreateDialog(c, d) }, 800, 700)
+	tt := ui.NewTester(func() { renderGitPRCreateDialog(d) }, 800, 700)
 	tt.Advance(DurSheet)
 	if !tt.HasText("创建") || tt.HasText("推送并创建") {
 		t.Fatal("已推送时主按钮应为「创建」")
@@ -411,7 +411,7 @@ func TestGitPRCreateDialogInAppUnpushedPushesThenCreates(t *testing.T) {
 			d := ps.prCreate
 			gitPaneWait(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.generating })
 
-			tt := ui.NewTester(func(c *ui.Context) { renderGitPRCreateDialog(c, d) }, 800, 700)
+			tt := ui.NewTester(func() { renderGitPRCreateDialog(d) }, 800, 700)
 			tt.Advance(DurSheet)
 			if err := tt.Click("推送并创建"); err != nil {
 				t.Fatal(err)
@@ -474,7 +474,7 @@ func TestGitPRCreateDialogInAppSwitchBaseBranch(t *testing.T) {
 		return !d.generating && len(d.branches) == 2 && d.base == "main"
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRCreateDialog(c, d) }, 800, 700)
+	tt := ui.NewTester(func() { renderGitPRCreateDialog(d) }, 800, 700)
 	tt.Advance(DurSheet)
 	if err := tt.Click("目标分支"); err != nil {
 		t.Fatal(err)
@@ -519,7 +519,7 @@ func TestGitPRCreateDialogInAppUnsupportedFallsBackToBrowser(t *testing.T) {
 	d := ps.prCreate
 	gitPaneWait(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.generating })
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRCreateDialog(c, d) }, 800, 700)
+	tt := ui.NewTester(func() { renderGitPRCreateDialog(d) }, 800, 700)
 	tt.Advance(DurSheet)
 	if err := tt.Click("创建"); err != nil {
 		t.Fatal(err)
@@ -560,7 +560,7 @@ func TestGitPRCreateDialogInAppErrorKeepsDialogAndInput(t *testing.T) {
 	d := ps.prCreate
 	gitPaneWait(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.generating })
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRCreateDialog(c, d) }, 800, 700)
+	tt := ui.NewTester(func() { renderGitPRCreateDialog(d) }, 800, 700)
 	tt.Advance(DurSheet)
 	if err := tt.Click("创建"); err != nil {
 		t.Fatal(err)
@@ -600,7 +600,7 @@ func TestGitPRCreateDialogInAppAIGenerateEmptyDisableAndReduceMotion(t *testing.
 	d := ps.prCreate
 	gitPaneWait(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.generating })
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRCreateDialog(c, d) }, 800, 700)
+	tt := ui.NewTester(func() { renderGitPRCreateDialog(d) }, 800, 700)
 	setAppReduceMotion(t, true)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Advance(DurSheet)
@@ -661,7 +661,7 @@ func TestGitPRCreateDialogInAppCloseCancelsAndDropsLateResult(t *testing.T) {
 	d := ps.prCreate
 	gitPaneWait(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.generating })
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRCreateDialog(c, d) }, 800, 700)
+	tt := ui.NewTester(func() { renderGitPRCreateDialog(d) }, 800, 700)
 	tt.Advance(DurSheet)
 	if err := tt.Click("创建"); err != nil {
 		t.Fatal(err)

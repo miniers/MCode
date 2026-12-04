@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -12,11 +13,11 @@ import (
 
 type themeControl struct{}
 
-func (themeControl) render(c *ui.Context, st *SettingsState, s setting) {
-	themeControl{}.renderDisabled(c, st, s, false)
+func (themeControl) render(st *SettingsState, s setting) {
+	themeControl{}.renderDisabled(st, s, false)
 }
 
-func (themeControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (themeControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	ids := []string{config.ThemeSystem, config.ThemeLight, config.ThemeDark}
 	selected := -1
 	for i, id := range ids {
@@ -24,28 +25,29 @@ func (themeControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, 
 			selected = i
 		}
 	}
-	ui.Column(c.Key(s.ID + "-choices")).Gap(Space2).AlignItems(ui.End).Children(func() {
-		Segmented(c, s.ID+"-seg", &selected, []Segment{
+	ui.Column().Key(s.ID + "-choices").Style(ui.Style{Gap: Space2, Align: style.End}).Children(func() {
+		Segmented(s.ID+"-seg", &selected, []Segment{
 			{Label: locale.T("commonSystem"), Disabled: disabled},
 			{Label: locale.T("setCoreThemeLight"), Disabled: disabled},
 			{Label: locale.T("setCoreThemeDark"), Disabled: disabled},
 		}, func(i int) {
 			commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = ids[i] })
 		}).Label(locale.T("setCoreRowTheme"))
-		ui.Row(c.Key(s.ID + "-custom")).Wrap().Gap(Space2).Children(func() {
+		ui.Row().Key(s.ID + "-custom").Style(ui.Style{Wrap: true, Gap: Space2}).Children(func() {
 			for _, id := range builtinThemeOrder()[2:] {
-				Capsule(c, CapsuleProps{Key: id, Text: themeDisplayName(st.cfg.Appearance, id), Selected: st.cfg.Appearance.Theme == id, Interactive: !disabled, OnClick: func() {
+				// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+				Capsule(CapsuleProps{Key: id, Text: themeDisplayName(st.cfg.Appearance, id), Selected: st.cfg.Appearance.Theme == id, Interactive: !disabled, OnClick: func() {
 					commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = id })
-				}}).Transition(motionFeedback(c))
+				}}).Transition(motionFeedback())
 			}
 			for _, theme := range st.cfg.Appearance.Themes {
 				if config.IsBuiltinTheme(theme.ID) {
 					continue
 				}
 				id := theme.ID
-				Capsule(c, CapsuleProps{Key: id, Text: themeDisplayName(st.cfg.Appearance, id), Selected: st.cfg.Appearance.Theme == id, Interactive: !disabled, OnClick: func() {
+				Capsule(CapsuleProps{Key: id, Text: themeDisplayName(st.cfg.Appearance, id), Selected: st.cfg.Appearance.Theme == id, Interactive: !disabled, OnClick: func() {
 					commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = id })
-				}}).Transition(motionFeedback(c))
+				}}).Transition(motionFeedback())
 			}
 		})
 	})
@@ -109,15 +111,15 @@ func syncAppearanceTheme(st *SettingsState) {
 
 type motionControl struct{}
 
-func (motionControl) render(c *ui.Context, st *SettingsState, s setting) {
-	motionControl{}.renderDisabled(c, st, s, false)
+func (motionControl) render(st *SettingsState, s setting) {
+	motionControl{}.renderDisabled(st, s, false)
 }
 
-func (motionControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (motionControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	toggleFunc(func(st *SettingsState) (bool, bool) { return !st.cfg.Appearance.ReduceMotion, false },
 		func(st *SettingsState, on bool) {
 			commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.ReduceMotion = !on })
-		}).renderDisabled(c, st, s, disabled)
+		}).renderDisabled(st, s, disabled)
 }
 
 func (motionControl) reset(cfg *config.Config) { cfg.Appearance.ReduceMotion = false }
@@ -242,7 +244,7 @@ func init() {
 }
 
 // renderPageAppearance 渲染外观页；渲染器只认页面树，保留这个入口给既有调用方。
-func renderPageAppearance(c *ui.Context, st *SettingsState) {
+func renderPageAppearance(st *SettingsState) {
 	syncAppearanceTheme(st)
-	renderSettingsTreePage(c, st, pageAppearance)
+	renderSettingsTreePage(st, pageAppearance)
 }

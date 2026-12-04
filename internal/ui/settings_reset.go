@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -104,7 +105,7 @@ func settingsResetTargetFor(page string, st *SettingsState) (settingsResetTarget
 
 // renderSettingsResetArea 在支持重置的页面底部（高级区之后）渲染「恢复本页默认」按钮，
 // 点击后弹出二次确认，确认时才真正重置本页对应的配置段。
-func renderSettingsResetArea(c *ui.Context, st *SettingsState, page string) {
+func renderSettingsResetArea(st *SettingsState, page string) {
 	if st == nil {
 		return
 	}
@@ -116,48 +117,47 @@ func renderSettingsResetArea(c *ui.Context, st *SettingsState, page string) {
 		st.resetPendingPage = ""
 	}
 
-	ui.Row(c.Key("settings-reset-row-" + page)).
-		FillWidth().
-		Justify(ui.End).
-		AlignItems(ui.Center).
-		Gap(Space4).
+	ui.Row().Key("settings-reset-row-" + page).
+		Style(ui.Style{Width: style.Fill, Justify: style.End, Align: style.Center, Gap: Space4}).
 		Children(func() {
 			resetText := locale.T("setCoreResetPageButton")
-			btn := ui.ButtonBase(c.Key("btn-settings-reset-"+page)).
+			btn := ui.ButtonBase().Key("btn-settings-reset-" + page).
 				Label(resetText).
-				Height(ControlMD).
-				PaddingX(Space4).
-				Radius(RadiusSM).
-				Border(Hairline, ThemeBorder(c)).
-				Cursor(ui.CursorPointer)
-			bg := ThemeSurfaceMain(c)
+				Style(ui.Style{Height: style.Px(ControlMD), Padding: style.Pad(0,
+					Space4, 0,
+					Space4), Radius: RadiusSM, BorderWidth: Hairline, BorderColor: ThemeBorder(), Cursor: style.CursorPointer})
+			bg := ThemeSurfaceMain()
+			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			if btn.Pressed() {
-				bg = ThemeOverlayPressed(c).Over(bg)
+				bg = ThemeOverlayPressed().Over(bg)
 			} else if btn.Hovered() {
-				bg = ThemeOverlayHover(c).Over(bg)
+				bg = ThemeOverlayHover().Over(bg)
 			}
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			btn.Background(bg)
-			focusRing(c, btn)
+			focusRing(btn)
 			{
-				scale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+				scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
+				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 				btn.Scale(scale, scale)
 			}
-			if btn.Clicked() {
+			// TODO(mygo 1.0): this handler changes st.resetPendingPage, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			btn.OnClick(func() {
 				st.resetPendingPage = page
 				st.invalidate()
-			}
+			})
 			btn.Children(func() {
-				ui.Text(c, resetText).
-					FontSize(uiFont(TypeFootnote)).
-					FontWeight(500).
-					TextColor(ThemePrimaryText(c))
+				ui.Text(resetText).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()})
 			})
 		})
 
 }
 
 // renderSettingsResetConfirm 把确认框放在设置卡片及二级面板之上。
-func renderSettingsResetConfirm(c *ui.Context, st *SettingsState) {
+func renderSettingsResetConfirm(st *SettingsState) {
 	if st == nil || st.resetPendingPage == "" {
 		return
 	}
@@ -166,7 +166,7 @@ func renderSettingsResetConfirm(c *ui.Context, st *SettingsState) {
 	if !ok {
 		return
 	}
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:   "settings-reset-" + page,
 		Open:  true,
 		Tone:  ConfirmDanger,

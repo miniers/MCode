@@ -60,9 +60,9 @@ func TestSwarmApproveDisabled(t *testing.T) {
 			swarmPanelMu.Unlock()
 
 			st, _ := fake.Swarm(context.Background(), "lead-1")
-			tt := ui.NewTester(func(c *ui.Context) {
-				s.init(c)
-				renderSwarmMergeReview(c, s, st)
+			tt := ui.NewTester(func() {
+				s.init()
+				renderSwarmMergeReview(s, st)
 			}, 800, 600)
 			tt.Frame()
 
@@ -113,9 +113,9 @@ func TestSwarmApproveDisabled(t *testing.T) {
 		swarmPanelMu.Unlock()
 
 		st, _ := fake.Swarm(context.Background(), "lead-1")
-		tt := ui.NewTester(func(c *ui.Context) {
-			s.init(c)
-			renderSwarmMergeReview(c, s, st)
+		tt := ui.NewTester(func() {
+			s.init()
+			renderSwarmMergeReview(s, st)
 		}, 800, 600)
 		tt.Frame()
 

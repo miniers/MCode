@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/testenv"
@@ -101,14 +102,14 @@ func TestSettings_EnterAndPageList(t *testing.T) {
 // Magpie 账号入口；只有它是唯一可见项时才切过去。
 func TestSettingsNav_SearchSkipsPinnedMagpie(t *testing.T) {
 	newTester := func(st *SettingsState) *ui.Tester {
-		return ui.NewTester(func(c *ui.Context) {
+		return ui.NewTester(func() {
 			// 与设置面板真实布局一致：左导航、右详情，导航的切页请求下一帧由详情区执行。
-			ui.Row(c.Key("test-settings-split")).Fill().Children(func() {
-				ui.Column(c.Key("test-settings-nav")).Width(300).FillHeight().Children(func() {
-					renderSettingsNav(c, st)
+			ui.Row().Key("test-settings-split").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+				ui.Column().Key("test-settings-nav").Style(ui.Style{Width: 300, Height: style.Fill}).Children(func() {
+					renderSettingsNav(st)
 				})
-				ui.Column(c.Key("test-settings-main")).Grow(1).Children(func() {
-					renderSettingsDetail(c, st)
+				ui.Column().Key("test-settings-main").Style(ui.Style{Grow: 1}).Children(func() {
+					renderSettingsDetail(st)
 				})
 			})
 		}, 1200, 1600)
@@ -252,7 +253,7 @@ func TestSettings_UnknownPermissionModeHint(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.cfg.Permissions.Mode = "bogus"
 
-	tt := ui.NewTester(func(c *ui.Context) { renderPageGeneral(c, st) }, 1000, 2400)
+	tt := ui.NewTester(func() { renderPageGeneral(st) }, 1000, 2400)
 	if !tt.HasText("当前：bogus（未知档位）") {
 		t.Fatalf("未知权限档应兜底显示当前值: %v", tt.Texts())
 	}
@@ -583,7 +584,7 @@ func TestSettingsNav_SearchPageKeywords(t *testing.T) {
 		t.Run(tc.query, func(t *testing.T) {
 			st := NewSettingsState(settingsTestDir(t), nil, nil)
 			st.navSearch = tc.query
-			tt := ui.NewTester(func(c *ui.Context) { renderSettingsNav(c, st) }, 400, 1600)
+			tt := ui.NewTester(func() { renderSettingsNav(st) }, 400, 1600)
 			tt.Frame()
 			if _, ok := tt.Find(tc.want); !ok {
 				t.Errorf("搜索 %q 应显示页面 %q", tc.query, tc.want)
@@ -654,8 +655,8 @@ func TestConversationPageMovedRows(t *testing.T) {
 		"删除会话前确认",
 	}
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
-	conv := ui.NewTester(func(c *ui.Context) {
-		renderPageConversation(c, st)
+	conv := ui.NewTester(func() {
+		renderPageConversation(st)
 	}, 1000, 2800)
 	for _, title := range titles {
 		if !conv.HasText(title) {
@@ -663,7 +664,7 @@ func TestConversationPageMovedRows(t *testing.T) {
 		}
 	}
 
-	general := ui.NewTester(func(c *ui.Context) { renderPageGeneral(c, st) }, 1000, 2800)
+	general := ui.NewTester(func() { renderPageGeneral(st) }, 1000, 2800)
 	for _, title := range titles {
 		if general.HasText(title) {
 			t.Fatalf("通用页不应再包含行 %q", title)
@@ -797,6 +798,7 @@ func TestChatStateServicesRaceWithInvalidate(t *testing.T) {
 	}()
 	// 主 goroutine 反复登记服务句柄，模拟 init 与子窗口绑定。
 	for i := 0; i < 200; i++ {
+		// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 		state.setUIServices(ui.Services{})
 	}
 	close(stop)
@@ -932,8 +934,8 @@ func TestSettings_NavSearchFieldHeight(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, s)
 	st.open = true
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsNav(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsNav(st)
 	}, 900, 1400)
 	tt.Frame()
 
@@ -953,8 +955,8 @@ func TestSettings_AppearanceSectionsUseCards(t *testing.T) {
 	st.open = true
 	st.currentPage = "appearance"
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsDetail(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsDetail(st)
 	}, 1200, 1600)
 	tt.Frame()
 
@@ -980,7 +982,7 @@ func TestSettings_ExtensionsRefreshLoading(t *testing.T) {
 	st.open = true
 	st.currentPage = "extensions"
 	st.agentConfLoading = true
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1200, 1600)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1200, 1600)
 	if !tt.HasText("刷新中…") {
 		t.Fatalf("未显示刷新状态：%v", tt.Texts())
 	}
@@ -1004,7 +1006,7 @@ func TestSettingsErrorBannerStaysOutsideScroll(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.currentPage = "general"
 	st.noteError("保存失败")
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 800, 350)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 800, 350)
 	tt.Frame()
 	banner, ok := tt.Find("设置错误")
 	if !ok {
@@ -1043,7 +1045,7 @@ func TestSettingsQuickReplySearchAliases(t *testing.T) {
 func TestSettingsCompactSuggestRows(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, nil, newChatState(NewFakeClient()))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageConversation(c, st) }, 1200, 3000)
+	tt := ui.NewTester(func() { renderPageConversation(st) }, 1200, 3000)
 	waitFor(t, tt, func() bool {
 		return tt.HasText("建议压缩比例") && tt.HasText("建议压缩上限")
 	})

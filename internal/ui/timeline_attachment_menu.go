@@ -149,20 +149,21 @@ func openTimelineInspectorRef(s *chatState, threadID string, ref parsedTimelineI
 }
 
 // timelineFileCapsuleMenu 返回用户消息文件胶囊的右键菜单。
-func timelineFileCapsuleMenu(c *ui.Context, s *chatState, threadID string, m Message, med MessageMedia) func(*ui.Menu) {
+func timelineFileCapsuleMenu(s *chatState, threadID string, m Message, med MessageMedia) func(*ui.Menu) {
 	return func(menu *ui.Menu) {
 		if s == nil {
 			return
 		}
 		if ref := cachedTimelineAttachmentRef(threadID, m.ID, med.ID); ref != nil {
-			buildTimelineRefCapsuleMenu(c, menu, s, threadID, *ref)
+			buildTimelineRefCapsuleMenu(menu, s, threadID, *ref)
 			return
 		}
-		buildTimelineMediaCapsuleMenu(c, menu, s, threadID, m.ID, med)
+		buildTimelineMediaCapsuleMenu(menu, s, threadID, m.ID, med)
 	}
 }
 
-func buildTimelineRefCapsuleMenu(c *ui.Context, menu *ui.Menu, s *chatState, threadID string, ref parsedTimelineInspectorRef) {
+func buildTimelineRefCapsuleMenu(menu *ui.Menu, s *chatState, threadID string, ref parsedTimelineInspectorRef) {
+	c := ui.Current()
 	abs := fileManagerWorkspacePath(s, threadID, ref.path)
 	local := fileManagerLocalPath(abs)
 	isDir := false
@@ -270,7 +271,8 @@ func openTimelinePathAttachment(s *chatState, path string, openFn func(string) e
 	}()
 }
 
-func buildTimelineMediaCapsuleMenu(c *ui.Context, menu *ui.Menu, s *chatState, threadID, messageID string, med MessageMedia) {
+func buildTimelineMediaCapsuleMenu(menu *ui.Menu, s *chatState, threadID, messageID string, med MessageMedia) {
+	c := ui.Current()
 	_, hasReader := timelineMediaReader(s)
 	canRead := hasReader && threadID != "" && messageID != "" && med.ID != ""
 	isPath := med.Path != ""

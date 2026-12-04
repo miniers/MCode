@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -16,6 +17,8 @@ const browserInactivePageLimit = 4
 
 var browserNextTabID uint64
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // browserTab 的页面、输入和采集状态统一由 previewMu 保护。
 type browserTab struct {
 	tabID                          uint64
@@ -123,6 +126,7 @@ func browserActiveTabLocked(st *previewState) *browserTab {
 		}
 	}
 	if st.empty == nil {
+		// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 		st.empty = &browserTab{owner: st, threadID: st.threadID, viewport: previewViewportDesktop, visible: st.visible, consoleList: ui.ListState{FollowEnd: true}, consoleListReady: true}
 	}
 	return st.empty
@@ -149,6 +153,7 @@ func browserNewTab(s *chatState) *browserTab {
 	st := current.owner
 	hideBrowserTab(s, current)
 	previewMu.Lock()
+	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 	tab := &browserTab{owner: st, threadID: st.threadID, viewport: previewViewportDesktop, visible: st.visible, consoleList: ui.ListState{FollowEnd: true}, consoleListReady: true}
 	browserPromoteTabLocked(tab)
 	previewMu.Unlock()
@@ -456,14 +461,14 @@ func handleBrowserShortcut(s *chatState, mods ui.Modifiers, key ui.Key) bool {
 	}
 }
 
-func renderBrowserHistory(c *ui.Context, s *chatState, tab *browserTab, snap previewSnapshot) {
-	IconButton(c, IconButtonProps{Key: "preview-back", Icon: IconArrowLeft(), Label: locale.T("sidePreviewTabBack"), Tooltip: locale.T("sidePreviewTabBack"), Size: ControlXS, Variant: ButtonGhost, Disabled: !snap.canGoBack, OnClick: func() { browserNavigateHistory(s, tab, false) }}).Shrink(0)
-	IconButton(c, IconButtonProps{Key: "preview-forward", Icon: IconArrowRight(), Label: locale.T("sidePreviewTabForward"), Tooltip: locale.T("sidePreviewTabForward"), Size: ControlXS, Variant: ButtonGhost, Disabled: !snap.canGoForward, OnClick: func() { browserNavigateHistory(s, tab, true) }}).Shrink(0)
+func renderBrowserHistory(s *chatState, tab *browserTab, snap previewSnapshot) {
+	IconButton(IconButtonProps{Key: "preview-back", Icon: IconArrowLeft(), Label: locale.T("sidePreviewTabBack"), Tooltip: locale.T("sidePreviewTabBack"), Size: ControlXS, Variant: ButtonGhost, Disabled: !snap.canGoBack, OnClick: func() { browserNavigateHistory(s, tab, false) }}).Style(ui.Style{NoShrink: true})
+	IconButton(IconButtonProps{Key: "preview-forward", Icon: IconArrowRight(), Label: locale.T("sidePreviewTabForward"), Tooltip: locale.T("sidePreviewTabForward"), Size: ControlXS, Variant: ButtonGhost, Disabled: !snap.canGoForward, OnClick: func() { browserNavigateHistory(s, tab, true) }}).Style(ui.Style{NoShrink: true})
 	label, icon := locale.T("sideFileRefresh"), IconRefreshCw()
 	if snap.loading {
 		label, icon = locale.T("sidePreviewTabStop"), IconX()
 	}
-	IconButton(c, IconButtonProps{Key: "preview-reload-btn", Icon: icon, Label: label, Tooltip: label, Size: ControlXS, Variant: ButtonGhost, Disabled: snap.url == "" && snap.html == "", OnClick: func() { browserReloadOrStop(s, tab) }}).Shrink(0)
+	IconButton(IconButtonProps{Key: "preview-reload-btn", Icon: icon, Label: label, Tooltip: label, Size: ControlXS, Variant: ButtonGhost, Disabled: snap.url == "" && snap.html == "", OnClick: func() { browserReloadOrStop(s, tab) }}).Style(ui.Style{NoShrink: true})
 }
 
 var previewDesignPickPollInterval = 400 * time.Millisecond
@@ -590,7 +595,7 @@ func browserStartPolling(s *chatState, tab *browserTab) {
 	}()
 }
 
-func renderBrowserTabs(c *ui.Context, s *chatState, st *previewState) {
+func renderBrowserTabs(s *chatState, st *previewState) {
 	type item struct {
 		id     uint64
 		title  string
@@ -616,81 +621,98 @@ func renderBrowserTabs(c *ui.Context, s *chatState, st *previewState) {
 	if len(items) < 2 {
 		return
 	}
-	row := ui.Row(c.Key("browser-tabs-row")).
-		FillWidth().
-		Height(ControlLG).
-		Padding(Space1, Space2, 0, Space2).
-		Gap(Space1).
-		AlignItems(ui.Center).
-		Background(ThemeSurfaceCanvas(c)).
-		BorderWidth(0, 0, Hairline, 0).
-		BorderColor(ThemeHairline(c)).
-		Shrink(0)
+	row := ui.Row().Key("browser-tabs-row").
+		Style(ui.Style{Width: style.Fill, Height: style.Px(
+			ControlLG), Padding: style.Pad(
+
+			Space1, Space2, 0, Space2), Gap: Space1, Align: style.Center, Background: ThemeSurfaceCanvas(), Borders: style.Pad(
+
+			0, 0, Hairline, 0), BorderColor: ThemeHairline(), NoShrink: true})
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	selection := ui.Local(row, "selection", func() int { return selected })
 	*selection = selected
 	row.Children(func() {
-		tabs := ui.TabsBase(c.Key("browser-tabs"), selection, len(items))
+		tabs := ui.TabsBase(selection, len(items)).Key("browser-tabs")
 		tabs.List.Gap(Space0).FillHeight().Shrink(1).MinWidth(0).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, item := range items {
 				id := item.id
 				active := *selection == i
-				tabRow := ui.Row(c.Key(fmt.Sprintf("browser-tab-%d", id))).
-					Transition(motionListItem(c)).
-					FillHeight().
-					AlignItems(ui.Center).
-					MinWidth(0).
-					MaxWidth(184).
-					Shrink(1).
-					Padding(0, Space1, 0, 0).
-					Radius(RadiusSM, RadiusSM, 0, 0)
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+				tabRow := ui.Row().Key(fmt.Sprintf("browser-tab-%d", id)).
+					Transition(motionListItem()).
+					Style(ui.Style{Height: style.Fill, Align: style.Center, MinWidth: style.Px(
+
+						0), MaxWidth: 184, Padding: style.Pad(
+
+						0, Space1, 0, 0), Corners: style.Round(
+
+						RadiusSM, RadiusSM, 0, 0)}).Shrink(1)
+
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if active {
-					tabRow.Background(ThemeSurfaceMain(c)).
+					// TODO(mygo 1.0): .BorderColor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					// TODO(mygo 1.0): .BorderWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					tabRow.Background(ThemeSurfaceMain()).
 						BorderWidth(Hairline, Hairline, 0, Hairline).
-						BorderColor(ThemeHairline(c))
+						BorderColor(ThemeHairline())
 				} else if tabRow.Hovered() {
-					tabRow.Background(ThemeOverlayHover(c))
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					tabRow.Background(ThemeOverlayHover())
 				}
 				target := float32(0)
 				if active {
 					target = 1
 				}
-				if reduceMotion(c) {
+				if reduceMotion() {
+					// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
 					tabRow.Jump("indicator", target)
 				}
+				// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
 				ink := tabRow.AnimateTo("indicator", target, springSnappy)
 				tabRow.Children(func() {
+					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					// TODO(mygo 1.0): .MinWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					// TODO(mygo 1.0): .AlignItems is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					// TODO(mygo 1.0): .Gap is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					// TODO(mygo 1.0): .FillHeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					// TODO(mygo 1.0): .Tab is not in 1.0: see docs/ui/migration.md
 					tab := tabs.Tab(i).
 						Label(item.title).
 						FillHeight().
 						Padding(0, Space1, 0, Space2).
 						Gap(Space1).
-						AlignItems(ui.Center).
+						AlignItems(style.Center).
 						MinWidth(0).
 						Shrink(1)
-					dotColor := ThemeTertiaryText(c)
+					dotColor := ThemeTertiaryText()
 					if item.hasErr {
-						dotColor = ThemeDanger(c)
+						dotColor = ThemeDanger()
 					} else if active {
-						dotColor = ThemeSuccess(c)
+						dotColor = ThemeSuccess()
 					}
-					textColor := ThemeSecondaryText(c)
+					textColor := ThemeSecondaryText()
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 					if active || tabRow.Hovered() {
-						textColor = ThemePrimaryText(c)
+						textColor = ThemePrimaryText()
 					}
 					tab.Children(func() {
-						ui.Box(c).Size(Space1+Space0, Space1+Space0).Radius(RadiusPill).Background(dotColor).Shrink(0)
-						text := ui.Text(c, item.title).
-							FontSize(uiFont(TypeCaption)).
-							TextColor(textColor).
-							SingleLine().
-							Ellipsis("…").
-							MinWidth(0).
+						ui.Box().Style(ui.Style{Width: style.Px(Space1 + Space0), Height: style.Px(Space1 + Space0), Radius: RadiusPill, Background: dotColor, NoShrink: true})
+						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						text := ui.Text(item.title).
+							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: textColor, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+								0)}).
 							Shrink(1)
 						if active {
-							text.FontWeight(weightFor(c, 500))
+							// TODO(mygo 1.0): .FontWeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							text.FontWeight(weightFor(500))
 						}
 					})
-					IconButton(c, IconButtonProps{
+					IconButton(IconButtonProps{
 						Key:     fmt.Sprintf("browser-close-%d", id),
 						Icon:    IconX(),
 						Label:   locale.T("sidePreviewTabClose"),
@@ -698,19 +720,20 @@ func renderBrowserTabs(c *ui.Context, s *chatState, st *previewState) {
 						Size:    ControlXS,
 						Variant: ButtonGhost,
 						OnClick: func() { browserCloseTab(s, st, id) },
-					}).Shrink(0)
-					ui.Box(c).
-						Absolute().
-						Left(Space2).
-						Right(Space2).
-						Bottom(0).
-						Height(Space0).
-						Radius(RadiusPill).
-						Background(ThemeAccent(c).Alpha(ink))
+					}).Style(ui.Style{NoShrink: true})
+					ui.Box().
+						Style(ui.Style{Position: style.Absolute, Left: style.Px(
+							Space2), Right: style.Px(
+
+							Space2), Bottom: style.Px(
+
+							0), Height: style.Px(
+
+							Space0), Radius: RadiusPill, Background: ThemeAccent().Alpha(ink)})
 				})
 			}
 		})
-		IconButton(c, IconButtonProps{
+		IconButton(IconButtonProps{
 			Key:     "browser-tabs-new",
 			Icon:    IconPlus(),
 			Label:   locale.T("sidePreviewNewTab"),
@@ -718,7 +741,7 @@ func renderBrowserTabs(c *ui.Context, s *chatState, st *previewState) {
 			Size:    ControlSM,
 			Variant: ButtonGhost,
 			OnClick: func() { browserNewTab(s) },
-		}).Shrink(0)
+		}).Style(ui.Style{NoShrink: true})
 	})
 	if *selection >= 0 && *selection < len(items) && *selection != selected {
 		browserActivateTab(s, st, items[*selection].id)

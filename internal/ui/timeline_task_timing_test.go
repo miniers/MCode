@@ -306,11 +306,11 @@ func TestTaskTimingFinishedBlockUI(t *testing.T) {
 		stampForTaskTest(t, taskTimingReportEnd).Local().Format("01-02 15:04:05")
 	var s *chatState
 	var final Message
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		if s == nil {
 			s, final = taskTimingFixtureState()
 		}
-		renderTurnFinishedBlockWithDuration(c, s, final, usage, round)
+		renderTurnFinishedBlockWithDuration(s, final, usage, round)
 	}, 900, 200)
 	if !hasExactText(tt, wantText) {
 		t.Fatalf("完成行文本不符，want %q，got %v", wantText, tt.Texts())
@@ -363,8 +363,8 @@ func TestTaskTimingFinishedBlockOrdinary(t *testing.T) {
 	// 1000 tokens ÷ 119.307091s ≈ 8 t/s，速度分母仍是本轮。
 	wantText := "已完成 · 用时 1m 59s · 输出 1k · 8 t/s · 结束 " +
 		stampForTaskTest(t, taskTimingOriginEnd).Local().Format("01-02 15:04:05")
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderTurnFinishedBlockWithDuration(c, s, final, usage, round)
+	tt := ui.NewTester(func() {
+		renderTurnFinishedBlockWithDuration(s, final, usage, round)
 	}, 900, 200)
 	if !hasExactText(tt, wantText) {
 		t.Fatalf("普通完成行应保持原样，want %q，got %v", wantText, tt.Texts())
@@ -401,8 +401,8 @@ func TestTaskTimingReportItemPath(t *testing.T) {
 	round := stampForTaskTest(t, taskTimingReportEnd).Sub(stampForTaskTest(t, taskTimingReportAt))
 	wantText := "已完成 · 任务用时 6m 25s · 输出 1k · 10 t/s · 结束 " +
 		stampForTaskTest(t, taskTimingReportEnd).Local().Format("01-02 15:04:05")
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderMessageItem(c, s, finalItem.msg, "", "", true, true, usage, round, false)
+	tt := ui.NewTester(func() {
+		renderMessageItem(s, finalItem.msg, "", "", true, true, usage, round, false)
 	}, 900, 300)
 	if !hasExactText(tt, wantText) {
 		t.Fatalf("真实路径完成行文本不符，want %q，got %v", wantText, tt.Texts())

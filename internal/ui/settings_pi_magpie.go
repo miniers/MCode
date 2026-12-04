@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/locale"
@@ -480,7 +481,7 @@ func filterPiModelGroups(groups []piModelGroup, queries ...string) []piModelGrou
 
 // renderMagpieAgentModels 渲染某个 agent 的模型列表：已启用模型 + agent 自身配置的模型，
 // 由公共的 Magpie 模型面板统一渲染。首次渲染时异步加载端点。
-func renderMagpieAgentModels(c *ui.Context, st *SettingsState, lib *modelsLibraryView, catalog ProviderInfo, agent string) {
+func renderMagpieAgentModels(st *SettingsState, lib *modelsLibraryView, catalog ProviderInfo, agent string) {
 	opts := magpieModelPanelOptions{}
 	if agent == "pi" {
 		opts.Footer = locale.T("setExtMagpiePiFooter")
@@ -492,23 +493,26 @@ func renderMagpieAgentModels(c *ui.Context, st *SettingsState, lib *modelsLibrar
 			opts.Footer = locale.T("setExtMagpieCodexFooter")
 		}
 	}
-	renderMagpieModelPanel(c, st, lib, catalog, agent, opts)
+	renderMagpieModelPanel(st, lib, catalog, agent, opts)
 }
 
 // renderMagpieRefreshButton 渲染端点卡片头部右侧的刷新按钮；刷新期间禁用并显示进度文案。
-func renderMagpieRefreshButton(c *ui.Context, st *SettingsState, agent, key string, loading bool) {
+func renderMagpieRefreshButton(st *SettingsState, agent, key string, loading bool) {
 	refreshLabel := locale.T("setExtRefresh")
-	btn := ui.ButtonBase(c.Key(key)).
+	btn := ui.ButtonBase().Key(key).
 		Label(refreshLabel).
-		Radius(RadiusXS).
-		Padding(0, Space0)
+		Style(ui.Style{Radius: RadiusXS, Padding: s.Pad(
+			0, Space0)})
 	{
-		scale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+		scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
+		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 		btn.Scale(scale, scale)
 	}
 	if loading {
 		btn.Disabled(true)
 	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if btn.Clicked() && !loading {
 		magpieLoadFor(st, agent)()
 	}
@@ -517,23 +521,22 @@ func renderMagpieRefreshButton(c *ui.Context, st *SettingsState, agent, key stri
 		if loading {
 			label = locale.T("setExtRefreshing")
 		}
-		color := ThemeSecondaryText(c)
+		color := ThemeSecondaryText()
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 		if btn.Hovered() && !loading {
-			color = ThemeAccent(c)
+			color = ThemeAccent()
 		}
-		ui.Text(c, label).
-			FontSize(uiFont(TypeFootnote)).
-			TextColor(color)
+		ui.Text(label).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color})
 	})
 }
 
 // renderPiMagpieNotice 渲染区块内的一行提示文字（加载中或加载失败）。
-func renderPiMagpieNotice(c *ui.Context, key, text string, color ui.Color) {
-	ui.Row(c.Key("row-"+key)).
-		Padding(0, Space5, Space4, Space5).
+func renderPiMagpieNotice(key, text string, color s.Color) {
+	ui.Row().Key("row-" + key).
+		Style(ui.Style{Padding: s.Pad(0, Space5, Space4, Space5)}).
 		Children(func() {
-			ui.Text(c, text).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(color)
+			ui.Text(text).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color})
 		})
 }

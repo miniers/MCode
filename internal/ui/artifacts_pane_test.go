@@ -37,7 +37,7 @@ func artifactsPaneTestState(t *testing.T, items []openartifact.ArtifactSummary) 
 }
 
 func artifactsPaneTester(s *chatState, width int) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) { renderArtifactsPane(c, s) }, width, 600)
+	return ui.NewTester(func() { renderArtifactsPane(s) }, width, 600)
 }
 
 func TestArtifactsPaneGroupsSortedByUpdatedAt(t *testing.T) {

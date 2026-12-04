@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -133,7 +134,8 @@ func closeGlobalInstructionsEditor(st *SettingsState) {
 	st.invalidate()
 }
 
-func renderGlobalInstructionsEditor(c *ui.Context, st *SettingsState) {
+func renderGlobalInstructionsEditor(st *SettingsState) {
+	c := ui.Current()
 	if st == nil {
 		return
 	}
@@ -148,7 +150,7 @@ func renderGlobalInstructionsEditor(c *ui.Context, st *SettingsState) {
 
 	if !open || ed == nil || ed.Buffer == nil {
 		modalDragReset(modalDragGlobalInstructionsEditor)
-		RenderConfirmDialog(c, ConfirmDialog{
+		RenderConfirmDialog(ConfirmDialog{
 			Key:  modalDragGlobalInstructionsEditor + "-discard",
 			Open: false,
 		})
@@ -173,7 +175,7 @@ func renderGlobalInstructionsEditor(c *ui.Context, st *SettingsState) {
 	)
 
 	dialogOpen := true
-	Sheet(c, SheetProps{
+	Sheet(SheetProps{
 		Key:     modalDragGlobalInstructionsEditor,
 		CardKey: "global-instructions-editor-card",
 		Label:   locale.T("setExtGlobalInstrEditor"),
@@ -181,19 +183,13 @@ func renderGlobalInstructionsEditor(c *ui.Context, st *SettingsState) {
 		Width:   width,
 		Height:  height,
 	}, func() {
-		modalDragHandle(c, modalDragGlobalInstructionsEditor, ui.Row(c.Key("global-instructions-editor-head")).
-			Padding(Space4, Space5).
-			AlignItems(ui.Center).
-			Gap(Space3).
-			Shrink(0)).Children(func() {
-			ui.Text(c, "AGENTS.md").
-				FontSize(uiFont(TypeTitle)).
-				FontWeight(600).
-				TextColor(ThemePrimaryText(c)).
-				SingleLine()
+		modalDragHandle(modalDragGlobalInstructionsEditor, ui.Row().Key("global-instructions-editor-head").
+			Style(ui.Style{Padding: s.Pad(Space4, Space5), Align: s.Center, Gap: Space3, NoShrink: true})).Children(func() {
+			ui.Text("AGENTS.md").
+				Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
 			if modified {
 				dotStatus := StatusAttention
-				Capsule(c, CapsuleProps{
+				Capsule(CapsuleProps{
 					Key:        "global-instructions-editor-dirty",
 					Text:       locale.T("setExtUnsaved"),
 					LeadingDot: &dotStatus,
@@ -202,7 +198,7 @@ func renderGlobalInstructionsEditor(c *ui.Context, st *SettingsState) {
 				})
 			}
 			if displayPath != "" {
-				Button(c, ButtonOpts{
+				Button(ButtonOpts{
 					Key:     "global-instructions-editor-path",
 					Text:    displayPath,
 					Icon:    IconFolderOpen(),
@@ -212,43 +208,39 @@ func renderGlobalInstructionsEditor(c *ui.Context, st *SettingsState) {
 					OnClick: func() { revealGlobalInstructionsPath(path) },
 				})
 			}
-			ui.Spacer(c)
-			IconButton(c, IconButtonProps{
+			ui.Spacer()
+			IconButton(IconButtonProps{
 				Key:     "global-instructions-editor-close",
 				Icon:    IconX(),
 				Label:   locale.T("setExtCloseEditor"),
 				Size:    ControlSM,
 				Variant: ButtonGhost,
 				OnClick: func() { requestCloseGlobalInstructionsEditor(st) },
-			}).Shrink(0).Cursor(ui.CursorPointer)
+			}).Style(ui.Style{NoShrink: true, Cursor: s.CursorPointer})
 		})
 
-		ui.Box(c.Key("global-instructions-editor-head-rule")).
-			Height(Hairline).
-			Background(ThemeHairline(c)).
-			Shrink(0)
+		ui.Box().Key("global-instructions-editor-head-rule").
+			Style(ui.Style{Height: s.Px(Hairline), Background: ThemeHairline(), NoShrink: true})
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errMsg != "" {
-			ui.Row(c.Key("global-instructions-editor-error")).
-				FillWidth().
-				Padding(Space2, Space5).
-				Background(ThemeDanger(c).Alpha(0.15)).
-				Shrink(0).
+			ui.Row().Key("global-instructions-editor-error").
+				Style(ui.Style{Width: s.Fill, Padding: s.Pad(
+					Space2, Space5), Background: ThemeDanger().Alpha(0.15), NoShrink: true}).
 				Children(func() {
-					ui.Text(c, errMsg).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeDanger(c))
+					ui.Text(errMsg).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 				})
 		}
 
-		ui.Column(c.Key("global-instructions-editor-body")).
-			Grow(1).
-			FillWidth().
-			MinWidth(0).
-			MinHeight(0).
-			Background(ThemeSurfaceCanvas(c)).
-			Clip().
+		ui.Column().Key("global-instructions-editor-body").
+			Style(ui.Style{Grow: 1, Width: s.Fill, MinWidth: s.Px(
+
+				0), MinHeight: s.Px(
+
+				0), Background: ThemeSurfaceCanvas(), Overflow: s.Clip}).
 			Children(func() {
+				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 				editor.View(c.Key("global-instructions-editor-view"), ed).
 					Grow(1).
 					FillWidth().
@@ -256,26 +248,21 @@ func renderGlobalInstructionsEditor(c *ui.Context, st *SettingsState) {
 					MinHeight(0)
 			})
 
-		ui.Box(c.Key("global-instructions-editor-foot-rule")).
-			Height(Hairline).
-			Background(ThemeHairline(c)).
-			Shrink(0)
+		ui.Box().Key("global-instructions-editor-foot-rule").
+			Style(ui.Style{Height: s.Px(Hairline), Background: ThemeHairline(), NoShrink: true})
 
-		ui.Row(c.Key("global-instructions-editor-footer")).
-			FillWidth().
-			Padding(Space3, Space5).
-			AlignItems(ui.Center).
-			Gap(Space3).
-			Shrink(0).
+		ui.Row().Key("global-instructions-editor-footer").
+			Style(ui.Style{Width: s.Fill, Padding: s.Pad(
+				Space3, Space5), Align: s.Center, Gap: Space3, NoShrink: true}).
 			Children(func() {
-				ui.Spacer(c)
-				Button(c, ButtonOpts{
+				ui.Spacer()
+				Button(ButtonOpts{
 					Key:     "global-instructions-editor-cancel",
 					Text:    locale.T("commonCancel"),
 					Variant: ButtonSecondary,
 					OnClick: func() { requestCloseGlobalInstructionsEditor(st) },
 				})
-				Button(c, ButtonOpts{
+				Button(ButtonOpts{
 					Key:     "global-instructions-editor-save",
 					Text:    locale.T("commonSave"),
 					Variant: ButtonPrimary,
@@ -284,15 +271,16 @@ func renderGlobalInstructionsEditor(c *ui.Context, st *SettingsState) {
 			})
 
 		modalResizeGripsMin(
-			c,
+
 			modalDragGlobalInstructionsEditor,
 			width,
 			height,
 			globalInstructionsEditorMinW,
 			globalInstructionsEditorMinH,
 		)
-	}).Clip()
+	}).Style(ui.Style{Overflow: s.Clip})
 
+	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 	if !confirmOpenBefore && c.Shortcut(ui.Cmd, ui.KeyS) {
 		saveGlobalInstructionsEditor(st)
 	}
@@ -300,7 +288,7 @@ func renderGlobalInstructionsEditor(c *ui.Context, st *SettingsState) {
 		requestCloseGlobalInstructionsEditor(st)
 	}
 
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:          modalDragGlobalInstructionsEditor + "-discard",
 		Open:         confirmOpenBefore,
 		Tone:         ConfirmDanger,

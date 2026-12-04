@@ -51,7 +51,7 @@ func TestFileManagerSearchMigrationCurrentThreadAndClear(t *testing.T) {
 		fileManagerMu.Unlock()
 	})
 
-	tester := ui.NewTester(func(c *ui.Context) { renderFileManagerPanel(c, s) }, 800, 600)
+	tester := ui.NewTester(func() { renderFileManagerPanel(s) }, 800, 600)
 	tester.Advance(DurSheet + 50*time.Millisecond)
 	if err := tester.Click("搜索文件"); err != nil {
 		t.Fatal(err)

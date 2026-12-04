@@ -11,10 +11,11 @@ import (
 )
 
 func renderPreviewTester(dest string, width, height int) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		preview := localFileLinkPreview(c, dest)
+	return ui.NewTester(func() {
+		preview := localFileLinkPreview(dest)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if preview != nil {
-			preview(ui.Column(c))
+			preview(ui.Column())
 		}
 	}, width, height)
 }

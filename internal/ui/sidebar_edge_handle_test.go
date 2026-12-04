@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -35,9 +36,9 @@ func TestSidebarEdgeHandleDrag(t *testing.T) {
 	t.Cleanup(s.close)
 	s.sidebarCollapsed = true
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c.Key("edge-test-shell")).Fill().Children(func() {
-			renderSidebarEdgeHandle(c, s)
+	tt := ui.NewTester(func() {
+		ui.Box().Key("edge-test-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderSidebarEdgeHandle(s)
 		})
 	}, 400, 300)
 

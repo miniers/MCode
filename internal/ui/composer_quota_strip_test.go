@@ -19,8 +19,8 @@ func TestQuotaMiniGaugeSettlesWhileClockAdvances(t *testing.T) {
 	usagePanelNow = func() time.Time { return now }
 	t.Cleanup(func() { usagePanelNow = oldNow })
 	used := 20.0
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposerQuotaMiniGauge(c, "test", used, start.Add(150*time.Minute), 300)
+	tt := ui.NewTester(func() {
+		renderComposerQuotaMiniGauge("test", used, start.Add(150*time.Minute), 300)
 	}, 100, 30)
 	tt.Frame()
 	used = 40
@@ -54,8 +54,8 @@ func TestRenderComposerQuotaStrip_WithWindows(t *testing.T) {
 	})
 	defer SetChatQuotaWindowsForProvider(s, th.Provider, nil)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposerQuotaStrip(c, s, th)
+	tt := ui.NewTester(func() {
+		renderComposerQuotaStrip(s, th)
 	}, 400, 400)
 
 	// 额度条每个窗口渲染为「短标签 + 迷你进度条 + 已用百分比」。
@@ -136,8 +136,8 @@ func TestRenderComposerQuotaStrip_MultipleAccounts(t *testing.T) {
 	})
 	defer SetChatQuotaWindowsForProvider(s, "agy", nil)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposerQuotaStrip(c, s, th)
+	tt := ui.NewTester(func() {
+		renderComposerQuotaStrip(s, th)
 	}, 400, 400)
 
 	// 只有后端标了 Active 的 b@ 账户算在用，a@ 即使排在前面也不展示。
@@ -154,8 +154,8 @@ func TestRenderComposerQuotaStrip_MultipleAccounts(t *testing.T) {
 		{Label: "c@example.com · 5-hour limit", UsedPercent: 90, Active: true},
 	})
 
-	tt = ui.NewTester(func(c *ui.Context) {
-		renderComposerQuotaStrip(c, s, th)
+	tt = ui.NewTester(func() {
+		renderComposerQuotaStrip(s, th)
 	}, 400, 400)
 	if !tt.HasText("20%") || !tt.HasText("｜") || !tt.HasText("90%") {
 		t.Fatalf("expected one group per provider separated by '｜', texts: %q", tt.Texts())
@@ -175,8 +175,8 @@ func TestRenderComposerQuotaStrip_MultipleAccounts(t *testing.T) {
 	if s.composerView.quotaPopoverKey != "claude" {
 		t.Fatalf("expected popover anchored on claude, got %q", s.composerView.quotaPopoverKey)
 	}
-	popover := ui.NewTester(func(c *ui.Context) {
-		renderComposerQuotaPopover(c, s, th, s.composerView.quotaPopoverKey, 0)
+	popover := ui.NewTester(func() {
+		renderComposerQuotaPopover(s, th, s.composerView.quotaPopoverKey, 0)
 	}, 400, 400)
 	if !popover.HasText("90%") {
 		t.Fatalf("expected claude quota section, texts: %q", popover.Texts())
@@ -192,8 +192,8 @@ func TestRenderComposerQuotaStrip_WithoutWindows(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	SetChatQuotaWindowsForProvider(s, "claude", nil)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposerQuotaStrip(c, s, &Thread{ID: "t1", Provider: "claude"})
+	tt := ui.NewTester(func() {
+		renderComposerQuotaStrip(s, &Thread{ID: "t1", Provider: "claude"})
 	}, 400, 400)
 
 	if len(tt.Texts()) != 0 {
@@ -214,8 +214,8 @@ func TestRenderComposerQuotaStrip_AgyGeminiOnly(t *testing.T) {
 	})
 	defer SetChatQuotaWindowsForProvider(s, th.Provider, nil)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposerQuotaStrip(c, s, th)
+	tt := ui.NewTester(func() {
+		renderComposerQuotaStrip(s, th)
 	}, 400, 400)
 
 	if !tt.HasText("5h") || !tt.HasText("18%") {
@@ -267,8 +267,8 @@ func TestRenderComposerQuotaStrip_IgnoresBeeModelForAccount(t *testing.T) {
 				BeesProvider: "pi", BeesModel: beeModel,
 			}
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderComposerQuotaStrip(c, s, th)
+			tt := ui.NewTester(func() {
+				renderComposerQuotaStrip(s, th)
 			}, 400, 400)
 
 			if !tt.HasText("12%") {
@@ -304,8 +304,8 @@ func TestRenderComposerQuotaStrip_SwarmOffHidesBeeGroup(t *testing.T) {
 	th := &Thread{ID: "t1", Provider: "claude", BeesProvider: "codex", BeesModel: "gpt-5"}
 
 	render := func() *ui.Tester {
-		return ui.NewTester(func(c *ui.Context) {
-			renderComposerQuotaStrip(c, s, th)
+		return ui.NewTester(func() {
+			renderComposerQuotaStrip(s, th)
 		}, 400, 400)
 	}
 
@@ -342,8 +342,8 @@ func TestRenderComposerQuotaStrip_PaceMarker(t *testing.T) {
 	})
 	defer SetChatQuotaWindowsForProvider(s, th.Provider, nil)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposerQuotaStrip(c, s, th)
+	tt := ui.NewTester(func() {
+		renderComposerQuotaStrip(s, th)
 	}, 400, 400)
 	if _, ok := tt.Find("composer-quota-gauge-claude-5h-marker"); !ok {
 		t.Fatalf("expected pace marker in mini gauge, texts: %q", tt.Texts())
@@ -353,8 +353,8 @@ func TestRenderComposerQuotaStrip_PaceMarker(t *testing.T) {
 	SetChatQuotaWindowsForProvider(s, th.Provider, []ProviderQuotaWindow{
 		{Label: "5-hour limit", UsedPercent: 62, Active: true},
 	})
-	tt = ui.NewTester(func(c *ui.Context) {
-		renderComposerQuotaStrip(c, s, th)
+	tt = ui.NewTester(func() {
+		renderComposerQuotaStrip(s, th)
 	}, 400, 400)
 	if _, ok := tt.Find("composer-quota-gauge-claude-5h-marker"); ok {
 		t.Fatalf("must not render pace marker without reset time, texts: %q", tt.Texts())
@@ -449,8 +449,8 @@ func TestQuotaStripBeeModelWithoutSession(t *testing.T) {
 	if got := getChatQuotaWindowsForProvider(s, "codex"); len(got) != 0 {
 		t.Fatalf("模型缓存不可写入 provider 共用缓存: %+v", got)
 	}
-	popover := ui.NewTester(func(c *ui.Context) {
-		renderComposerQuotaPopover(c, s, th, "codex", 0, groups[1])
+	popover := ui.NewTester(func() {
+		renderComposerQuotaPopover(s, th, "codex", 0, groups[1])
 	}, 480, 400)
 	if !popover.HasText("0%") {
 		t.Fatalf("弹层应读取模型缓存: %q", popover.Texts())
@@ -497,8 +497,8 @@ func TestRenderComposerQuotaStrip_BalanceText(t *testing.T) {
 			s := newChatState(NewFakeClient())
 			t.Cleanup(s.close)
 			SetChatQuotaWindowsForProvider(s, "codex", []ProviderQuotaWindow{window})
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderComposerQuotaStrip(c, s, &Thread{ID: "lead", Provider: "codex"}, tier)
+			tt := ui.NewTester(func() {
+				renderComposerQuotaStrip(s, &Thread{ID: "lead", Provider: "codex"}, tier)
 			}, 400, 400)
 			if !tt.HasText("$12.30") || tt.HasText("0%") {
 				t.Fatalf("余额应只显示文字: %q", tt.Texts())
@@ -619,8 +619,8 @@ func TestEmbeddedBeeQuotaStripHidesAccountLabel(t *testing.T) {
 	}
 	SetChatQuotaWindowsForProvider(s, "agy", windows)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposerQuotaStrip(c, s, th)
+	tt := ui.NewTester(func() {
+		renderComposerQuotaStrip(s, th)
 	}, 400, 400)
 
 	if tt.HasText("工作账号") || tt.HasText("个人账号") {

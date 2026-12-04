@@ -134,7 +134,7 @@ func TestGitTabMerged_AllAndTurnScopesRender(t *testing.T) {
 	ps.visible = true
 	ps.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPane(c, s) }, 480, 720)
+	tt := ui.NewTester(func() { renderGitPane(s) }, 480, 720)
 	// 工作区有改动（all 范围）：上部渲染改动卡片与提交框，下部渲染历史区。
 	histClient.entries = []git.StatusEntry{{Path: "dirty.go", Worktree: 'M'}}
 	ps.mu.Lock()

@@ -49,7 +49,7 @@ func TestSettingsProjectPage_DefaultSelectsCurrentThreadProject(t *testing.T) {
 		{ID: "proj-b", Name: "ProjectB", Path: dirB},
 	}
 	st := newProjectPageTestState(t, dataDir, projects, "proj-b")
-	tt := ui.NewTester(func(c *ui.Context) { renderPageProject(c, st) }, 1000, 1600)
+	tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 1600)
 	tt.Frame()
 
 	if !tt.HasText("ProjectB") {
@@ -87,7 +87,7 @@ func TestSettingsProjectPage_SwitchFlushesDraftAndLoadsTarget(t *testing.T) {
 	}
 	st := newProjectPageTestState(t, dataDir, projects, "proj-a")
 	st.cfg.Orchestration.ReviewMode = config.ReviewModeAI
-	tt := ui.NewTester(func(c *ui.Context) { renderPageProject(c, st) }, 1000, 1600)
+	tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 1600)
 	tt.Frame()
 
 	if err := tt.Click("编辑合并前格式化"); err != nil {
@@ -131,7 +131,7 @@ func TestSettingsProjectPage_NonAIModeDisablesReviewCheckAndJumpsToSwarm(t *test
 		t.Run(mode, func(t *testing.T) {
 			st := newProjectPageTestState(t, dataDir, projects, "proj-a")
 			st.cfg.Orchestration.ReviewMode = mode
-			tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 1600)
+			tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 1600)
 			tt.Frame()
 
 			if !tt.HasText("未开启 AI 审查") || !tt.HasText("前往开启") {
@@ -160,7 +160,7 @@ func TestSettingsProjectPage_NonAIModeDisablesReviewCheckAndJumpsToSwarm(t *test
 func TestSettingsProjectPage_EmptyState(t *testing.T) {
 	testenv.TempHome(t)
 	st := newProjectPageTestState(t, settingsTestDir(t), nil, "")
-	tt := ui.NewTester(func(c *ui.Context) { renderPageProject(c, st) }, 1000, 1600)
+	tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 1600)
 	tt.Frame()
 
 	if !tt.HasText("还没有项目") {
@@ -212,7 +212,7 @@ func TestSettingsProjectPage_SwitchAnimationSettles(t *testing.T) {
 		{ID: "proj-b", Name: "ProjectB", Path: dirB},
 	}
 	st := newProjectPageTestState(t, dataDir, projects, "proj-a")
-	tt := ui.NewTester(func(c *ui.Context) { renderPageProject(c, st) }, 1000, 1600)
+	tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 1600)
 	tt.Frame()
 	waitFor(t, tt, func() bool {
 		ps := getNowledgeSpacePageState(st)
@@ -303,7 +303,7 @@ func TestSettingsProjectPage_ScopeSeparationAndMCPDetail(t *testing.T) {
 
 	projects := []Project{{ID: "proj-a", Name: "ProjectA", Path: dirA}}
 	st := newProjectPageTestState(t, dataDir, projects, "proj-a")
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsWindow(c, st) }, 1100, 2000)
+	tt := ui.NewTester(func() { renderSettingsWindow(st) }, 1100, 2000)
 	waitFor(t, tt, func() bool {
 		return tt.HasText("proj-only-skill") && tt.HasText("proj-mcp-srv")
 	})
@@ -426,7 +426,7 @@ func TestSettingsProjectPage_EmptySkillsAndMCP(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	projects := []Project{{ID: "proj-empty", Name: "EmptyProj", Path: t.TempDir()}}
 	st := newProjectPageTestState(t, dataDir, projects, "proj-empty")
-	tt := ui.NewTester(func(c *ui.Context) { renderPageProject(c, st) }, 1000, 1600)
+	tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 1600)
 	waitFor(t, tt, func() bool {
 		return tt.HasText("此项目暂无项目技能") && tt.HasText("暂无项目级 MCP 服务")
 	})
@@ -445,7 +445,7 @@ func TestSettingsProjectPage_SwitchProjectAndToggleSkillWritesSelected(t *testin
 		{ID: "proj-b", Name: "ProjectB", Path: dirB},
 	}
 	st := newProjectPageTestState(t, dataDir, projects, "proj-a")
-	tt := ui.NewTester(func(c *ui.Context) { renderPageProject(c, st) }, 1000, 1600)
+	tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 1600)
 	waitFor(t, tt, func() bool {
 		return tt.HasText("skill-alpha")
 	})
@@ -481,7 +481,7 @@ func TestSettingsProjectPage_ScriptsSectionAndSheet(t *testing.T) {
 		dataDir := settingsTestDir(t)
 		projects := []Project{{ID: "proj-no-threads", Name: "NoThreads", Path: t.TempDir()}}
 		st := newProjectPageTestState(t, dataDir, projects, "")
-		tt := ui.NewTester(func(c *ui.Context) { renderSettingsWindow(c, st) }, 1000, 1600)
+		tt := ui.NewTester(func() { renderSettingsWindow(st) }, 1000, 1600)
 		tt.Frame()
 		if tt.HasText("项目脚本") || tt.HasText("编辑脚本…") {
 			t.Fatalf("无会话项目不应显示项目脚本分组：%v", tt.Texts())
@@ -507,7 +507,7 @@ func TestSettingsProjectPage_ScriptsSectionAndSheet(t *testing.T) {
 		st.open = true
 		st.currentPage = "project"
 
-		tt := ui.NewTester(func(c *ui.Context) { renderSettingsWindow(c, st) }, 1000, 1600)
+		tt := ui.NewTester(func() { renderSettingsWindow(st) }, 1000, 1600)
 		waitFor(t, tt, func() bool {
 			return tt.HasText("项目脚本") && tt.HasText("编辑脚本…") && tt.HasText("lint") && tt.HasText("go vet ./...")
 		})
@@ -536,7 +536,7 @@ func TestSettingsProjectPage_ScriptsSectionAndSheet(t *testing.T) {
 		st.open = true
 		st.currentPage = "project"
 
-		tt := ui.NewTester(func(c *ui.Context) { renderSettingsWindow(c, st) }, 1000, 1600)
+		tt := ui.NewTester(func() { renderSettingsWindow(st) }, 1000, 1600)
 		waitFor(t, tt, func() bool {
 			return tt.HasText("暂无项目脚本") && tt.HasText("添加脚本…")
 		})
@@ -642,7 +642,7 @@ func TestSettingsProjectPageHeader(t *testing.T) {
 	st.open = true
 	st.currentPage = "project"
 
-	tt := ui.NewTester(func(c *ui.Context) { renderPageProject(c, st) }, 1000, 1600)
+	tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 1600)
 	waitFor(t, tt, func() bool {
 		ps := getNowledgeSpacePageState(st)
 		st.mu.Lock()
@@ -739,7 +739,7 @@ func TestProjectPageDesignFidelity(t *testing.T) {
 	st.open = true
 	st.currentPage = "project"
 
-	tt := ui.NewTester(func(c *ui.Context) { renderPageProject(c, st) }, 1000, 2000)
+	tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 2000)
 	waitFor(t, tt, func() bool {
 		return tt.HasText("项目脚本 (2)") && tt.HasText("项目技能 (1)") && tt.HasText("项目 MCP 服务 (1)")
 	})

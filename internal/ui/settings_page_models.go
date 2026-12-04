@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -35,6 +36,7 @@ type modelsPageLoadResult struct {
 	catalogErr error
 }
 
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 type modelsPageState struct {
 	// 后台仅提交完成回调；列表与错误仍只由 UI 线程读写。
 	opMu        sync.Mutex
@@ -142,6 +144,7 @@ func (ps *modelsPageState) providerSearchInput(providerID string) *string {
 	return q
 }
 
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // magpieListScrollState 返回 Magpie 端点模型列表的滚动状态，首次使用时创建。
 func (ps *modelsPageState) magpieListScrollState(key string) *ui.ScrollState {
 	if ps.magpieListScroll == nil {
@@ -565,8 +568,8 @@ var pageModels = settingsPage{
 			{ID: "row-models-add", Aliases: []string{"添加收藏", "添加模型", "add model"}, Control: custom(renderAddModelPin)},
 		}},
 		{ID: "sec-providers", Title: "供应商", TitleKey: "setExtModelsSecProviders", Rows: []setting{
-			{ID: "row-providers-list", Aliases: []string{"供应商", "provider", "模型"}, Control: customFullWidth(func(c *ui.Context, st *SettingsState) {
-				renderProvidersCard(c, st, modelsPageLibrary(c, st))
+			{ID: "row-providers-list", Aliases: []string{"供应商", "provider", "模型"}, Control: customFullWidth(func(st *SettingsState) {
+				renderProvidersCard(st, modelsPageLibrary(st))
 			})},
 		}},
 	},
@@ -574,17 +577,21 @@ var pageModels = settingsPage{
 
 func init() { settingsTreePageDefs = append(settingsTreePageDefs, pageModels) }
 
-func renderAddModelPin(c *ui.Context, st *SettingsState) {
-	lib := modelsPageLibrary(c, st)
+func renderAddModelPin(st *SettingsState) {
+	lib := modelsPageLibrary(st)
 	ps, client := lib.ps, lib.client
 	const key = "models-add-pin"
 	// 外层自定义行已经提供 settingsRowPadX，按钮不再叠加水平内边距。
-	btn := ui.ButtonBase(c.Key(key+"-button")).Label(locale.T("setExtAddPin")).Padding(Space4, 0).Radius(RadiusSM).Cursor(ui.CursorPointer)
+	btn := ui.ButtonBase().Key(key + "-button").Label(locale.T("setExtAddPin")).Style(ui.Style{Padding: style.Pad(Space4, 0), Radius: RadiusSM, Cursor: style.CursorPointer})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if btn.Hovered() {
-		btn.Background(ThemeHover(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		btn.Background(ThemeHover())
 	}
-	focusRing(c, btn)
-	scale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+	focusRing(btn)
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
+	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 	btn.Scale(scale, scale)
 	btn.OnClick(func() {
 		if ps.openPopoverKey == key {
@@ -595,7 +602,7 @@ func renderAddModelPin(c *ui.Context, st *SettingsState) {
 		st.invalidate()
 	})
 	btn.Children(func() {
-		ui.Text(c, locale.T("setExtAddPinBtn")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeAccent(c))
+		ui.Text(locale.T("setExtAddPinBtn")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 	})
 	st.mu.Lock()
 	cfg := st.cfg
@@ -625,7 +632,7 @@ func renderAddModelPin(c *ui.Context, st *SettingsState) {
 			items = append(items, item)
 		}
 	}
-	renderModelPickerPopoverWithNotice(c, st, ps, key, btn, items, locale.T("setExtNoModelsToAdd"), providerModelLimitHint(ps), func(item modelPickerItem, checked bool) {
+	renderModelPickerPopoverWithNotice(st, ps, key, btn, items, locale.T("setExtNoModelsToAdd"), providerModelLimitHint(ps), func(item modelPickerItem, checked bool) {
 		pin := pins[item.Key]
 		if checked {
 			magpieAddModelPin(st, ps, client, pin)
@@ -635,8 +642,8 @@ func renderAddModelPin(c *ui.Context, st *SettingsState) {
 	}, modelPickerCustom{})
 }
 
-func renderPinnedModels(c *ui.Context, st *SettingsState) {
-	lib := modelsPageLibrary(c, st)
+func renderPinnedModels(st *SettingsState) {
+	lib := modelsPageLibrary(st)
 	ps, client, providers := lib.ps, lib.client, lib.providers
 	st.mu.Lock()
 	cfg := st.cfg
@@ -651,12 +658,13 @@ func renderPinnedModels(c *ui.Context, st *SettingsState) {
 	if loadErrText == "" {
 		loadErrText = ps.catalogErr
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if loadErrText != "" || ps.opErr != "" || (refreshDone && refreshErr != "") {
-		status := ui.Column(c.Key("models-pinned-status")).Padding(settingsRowPadY, settingsRowPadX)
+		status := ui.Column().Key("models-pinned-status").Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)})
 		status.Children(func() {
 			if loadErrText != "" {
-				ui.Text(c, loadErrText).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
-				ui.Button(c.Key("models-retry"), locale.T("setExtReload")).OnClick(func() {
+				ui.Text(loadErrText).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				ui.Button(locale.T("setExtReload")).Key("models-retry").OnClick(func() {
 					ps.loaded = false
 					ps.loadErr = ""
 					ps.catalogErr = ""
@@ -664,10 +672,10 @@ func renderPinnedModels(c *ui.Context, st *SettingsState) {
 				})
 			}
 			if ps.opErr != "" {
-				ui.Text(c, ps.opErr).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
+				ui.Text(ps.opErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 			}
 			if refreshDone && refreshErr != "" {
-				ui.Text(c, refreshErr).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
+				ui.Text(refreshErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 			}
 		})
 	}
@@ -680,22 +688,23 @@ func renderPinnedModels(c *ui.Context, st *SettingsState) {
 		return
 	}
 	if len(ps.pins) == 0 {
-		EmptyState(c, EmptyStateProps{
+		EmptyState(EmptyStateProps{
 			Key:     "row-models-none",
 			Title:   locale.T("setExtNoPinnedModels"),
 			Compact: true,
-		}).FillWidth().Padding(settingsRowPadY, settingsRowPadX)
+		}).Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX)})
 	} else {
 		for i, pin := range visiblePins {
 			if i > 0 {
-				renderSettingsDivider(c, fmt.Sprintf("div-models-pin-%d", i))
+				renderSettingsDivider(fmt.Sprintf("div-models-pin-%d", i))
 			}
-			renderPinnedModelRow(c, st, ps, client, providers, visiblePins, i, pin)
+			renderPinnedModelRow(st, ps, client, providers, visiblePins, i, pin)
 		}
 	}
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if hint := providerModelLimitHint(ps); hint != "" {
-		ui.Text(c, hint).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c)).Padding(0, settingsRowPadX)
+		ui.Text(hint).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: style.Pad(0, settingsRowPadX)})
 	}
 }
 
@@ -728,7 +737,7 @@ func leftoverProviderModels(providers []ProviderInfo, rowIDs []string) []Provide
 	return left
 }
 
-func renderPinnedModelRow(c *ui.Context, st *SettingsState, ps *modelsPageState, client Client, providers []ProviderInfo, visiblePins []ModelPin, idx int, pin ModelPin) {
+func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client, providers []ProviderInfo, visiblePins []ModelPin, idx int, pin ModelPin) {
 	pinKey := pin.Key()
 	modelName := resolveModelName(providers, pin)
 	if modelName == pin.ModelID {
@@ -738,43 +747,40 @@ func renderPinnedModelRow(c *ui.Context, st *SettingsState, ps *modelsPageState,
 	accessibleName := modelPinAgentName(providers, pin) + " " + modelName
 	rowKey := "row-models-pin-" + pinKey
 
-	row := ui.Row(c.Key(rowKey)).
-		Height(settingsModelRowHeight).
-		Padding(Space4, Space5).
-		Gap(Space4).
-		AlignItems(ui.Center).
+	row := ui.Row().Key(rowKey).
+		Style(ui.Style{Height: style.Px(settingsModelRowHeight), Padding: style.Pad(
+			Space4, Space5), Gap: Space4, Align: style.Center}).
 		Children(func() {
-			handle := ui.Row(c.Key("handle-"+pinKey)).
+			handle := ui.Row().Key("handle-" + pinKey).
 				Label(locale.T("setExtDragReorderItem", "name", accessibleName)).
 				Tooltip(locale.T("setExtDragReorder")).
-				Size(ControlSM, ControlSM).
-				AlignItems(ui.Center).
-				Justify(ui.Center).
-				Cursor(ui.CursorGrab)
+				Style(ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), Align: style.Center, Justify: style.Center, Cursor: style.CursorGrab})
+			// TODO(mygo 1.0): .Dragged is not in 1.0: see docs/ui/migration.md
 			if _, dy, held := handle.Dragged(); held {
 				if ps.dragFrom < 0 {
 					ps.dragFrom = idx
 				}
 				ps.dragDy += dy
-				handle.Cursor(ui.CursorGrabbing)
+				// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				handle.Cursor(style.CursorGrabbing)
 			}
 			handle.Children(func() {
 				opacity := float32(0.7)
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if handle.Hovered() {
 					opacity = 1
 				}
-				ui.Icon(c, iconGrip).Size(IconMD, IconMD).TextColor(ThemeSecondaryText(c)).Opacity(opacity)
+				ui.Icon(iconGrip).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText(), Opacity: style.Frac(opacity)})
 			})
 
 			// agent 图标：固定 16×16 槽位，没有原色图标的 provider 用通用图标保持对齐。
-			ui.Row(c.Key("icon-"+pinKey)).
-				Size(IconMD, IconMD).
-				AlignItems(ui.Center).
-				Justify(ui.Center).
+			ui.Row().Key("icon-" + pinKey).
+				Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), Align: style.Center, Justify: style.Center}).
 				Children(func() {
-					renderProviderRowIcon(c, pin.Provider, 16)
+					renderProviderRowIcon(pin.Provider, 16)
 				})
 
+			// TODO(mygo 1.0): DragEnded() is gone: use .OnDragging(func(bool) { … })
 			if _, _, ended := handle.DragEnded(); ended && ps.dragFrom == idx {
 				target := modelDragTargetIndex(idx, ps.dragDy, 59, len(visiblePins))
 				from, to := -1, -1
@@ -792,21 +798,21 @@ func renderPinnedModelRow(c *ui.Context, st *SettingsState, ps *modelsPageState,
 			}
 
 			// 2. 行主体（点击打开 Popover）
-			rowBody := ui.ButtonBase(c.Key("body-"+pinKey)).
+			rowBody := ui.ButtonBase().Key("body-" + pinKey).
 				Label(accessibleName).
-				Grow(1).
-				Justify(ui.Start).
-				AlignItems(ui.Center).
-				Padding(Space1, Space2).
-				Radius(RadiusSM).
-				Cursor(ui.CursorPointer)
+				Style(ui.Style{Grow: 1, Justify: style.Start, Align: style.Center, Padding: style.Pad(
 
+					Space1, Space2), Radius: RadiusSM, Cursor: style.CursorPointer})
+
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			if rowBody.Hovered() {
-				rowBody.Background(ThemeHover(c))
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				rowBody.Background(ThemeHover())
 			} else {
-				rowBody.Background(ui.Transparent)
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				rowBody.Background(style.Transparent)
 			}
-			focusRing(c, rowBody)
+			focusRing(rowBody)
 
 			rowBody.OnClick(func() {
 				if ps.openPopoverKey == pinKey {
@@ -818,41 +824,39 @@ func renderPinnedModelRow(c *ui.Context, st *SettingsState, ps *modelsPageState,
 			})
 
 			rowBody.Children(func() {
-				ui.Column(c.Key("col-" + pinKey)).
-					Gap(Space0).
+				ui.Column().Key("col-" + pinKey).
+					Style(ui.Style{Gap: Space0}).
 					Children(func() {
-						ui.Row(c.Key("pin-name-" + pinKey)).Gap(Space2).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, modelName).Tooltip(pin.ModelID).FontSize(uiFont(TypeBody)).FontWeight(500).TextColor(ThemePrimaryText(c))
+						ui.Row().Key("pin-name-" + pinKey).Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
+							ui.Text(modelName).Tooltip(pin.ModelID).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if _, ok := magpieModelSource(st, pin.Provider, pin.ModelID); ok {
-								ui.Text(c, "Magpie").FontSize(uiFont(TypeCaption)).TextColor(ThemeSecondaryText(c))
+								ui.Text("Magpie").Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 							}
 						})
-						ui.Text(c, summary).
-							FontSize(uiFont(TypeCaption)).
-							TextColor(ThemeSecondaryText(c))
+						ui.Text(summary).
+							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 					})
 			})
 
 			isPopOpen := (ps.openPopoverKey == pinKey)
-			appPopover(c.Key("popover-"+pinKey), rowBody, &isPopOpen, func() {
+			// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+			appPopover(rowBody, &isPopOpen, func() {
 				if ps.openPopoverKey == pinKey {
 					ps.openPopoverKey = ""
 				}
 			}, func() {
-				popover := ui.Column(c.Key("popover-content-"+pinKey)).
-					Width(settingsModelsPanelWidth).
-					Padding(Space2).
-					Radius(RadiusLG).
-					Background(ThemeSurface(c)).
-					Border(Hairline, ThemeBorder(c))
-				applyElevation(c, popover, ElevPopover).Children(func() {
+				popover := ui.Column().Key("popover-content-" + pinKey).
+					Style(ui.Style{Width: style.Px(settingsModelsPanelWidth), Padding: style.Pad(
+						Space2), Radius: RadiusLG, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()})
+				applyElevation(popover, ElevPopover).Children(func() {
 					pref := ps.preferences[pinKey]
 					var curEffort string
 					if pref.Effort != nil {
 						curEffort = *pref.Effort
 					}
 					// 固定模型的推理强度卡片：复用公共模型选择组件的 Simple 模式（Inline 只渲染卡片）。
-					renderModelPicker(c, ModelPickerProps{
+					renderModelPicker(ModelPickerProps{
 						Mode:      ModelPickerSimple,
 						Inline:    true,
 						KeyPrefix: "model-pref-" + pinKey + "-",
@@ -883,27 +887,30 @@ func renderPinnedModelRow(c *ui.Context, st *SettingsState, ps *modelsPageState,
 			}
 
 			// 3. 减号移除按钮
-			btnRemove := ui.ButtonBase(c.Key("models-pin-remove-"+pinKey)).
+			btnRemove := ui.ButtonBase().Key("models-pin-remove-" + pinKey).
 				Label(locale.T("setExtRemovePinItem", "name", accessibleName)).
-				Size(ControlSM, ControlSM).
-				AlignItems(ui.Center).
-				Justify(ui.Center).
-				Radius(RadiusXS)
+				Style(ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), Align: style.Center, Justify: style.Center, Radius: RadiusXS})
 
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			if btnRemove.Hovered() {
-				btnRemove.Background(ThemeHover(c))
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				btnRemove.Background(ThemeHover())
 			} else {
-				btnRemove.Background(ui.Transparent)
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				btnRemove.Background(style.Transparent)
 			}
 
 			busy := ps.pinBusy(pin)
 			disabled := client == nil || busy
 			btnRemove.Disabled(disabled)
 			if !disabled {
-				btnRemove.Cursor(ui.CursorPointer)
+				// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				btnRemove.Cursor(style.CursorPointer)
 			}
-			focusRing(c, btnRemove)
-			scale := motionPressScale(c, btnRemove, "button-press-scale", !disabled && btnRemove.Pressed())
+			focusRing(btnRemove)
+			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+			scale := motionPressScale(btnRemove, "button-press-scale", !disabled && btnRemove.Pressed())
+			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 			btnRemove.Scale(scale, scale)
 			btnRemove.OnClick(func() {
 				ps.removePin(st, client, pin)
@@ -911,12 +918,11 @@ func renderPinnedModelRow(c *ui.Context, st *SettingsState, ps *modelsPageState,
 
 			btnRemove.Children(func() {
 				if busy {
-					LoadingIndicator(c, nil, "", IconSM)
+					LoadingIndicator(nil, "", IconSM)
 					return
 				}
-				ui.Icon(c, iconMinusCircle).
-					Size(IconMD, IconMD).
-					TextColor(ThemeSecondaryText(c))
+				ui.Icon(iconMinusCircle).
+					Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText()})
 			})
 		})
 	offset := float32(0)
@@ -924,7 +930,9 @@ func renderPinnedModelRow(c *ui.Context, st *SettingsState, ps *modelsPageState,
 		target := modelDragTargetIndex(ps.dragFrom, ps.dragDy, 59, len(visiblePins))
 		if idx == ps.dragFrom {
 			offset = ps.dragDy
-			row.Background(ThemeSurface(c)).Radius(RadiusMD)
+			// TODO(mygo 1.0): .Radius is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			row.Background(ThemeSurface()).Radius(RadiusMD)
 		} else if idx > ps.dragFrom && idx <= target {
 			offset = -59
 		} else if idx < ps.dragFrom && idx >= target {
@@ -932,11 +940,13 @@ func renderPinnedModelRow(c *ui.Context, st *SettingsState, ps *modelsPageState,
 		}
 	}
 	if ps.dragFrom < 0 {
+		// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
 		row.Jump("models-pin-offset", 0)
 		offset = 0
-	} else if idx == ps.dragFrom || reduceMotion(c) {
+	} else if idx == ps.dragFrom || reduceMotion() {
 		row.Jump("models-pin-offset", offset)
 	} else {
+		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
 		offset = row.AnimateTo("models-pin-offset", offset, springSnappy)
 	}
 	row.Translate(0, offset)
@@ -944,8 +954,8 @@ func renderPinnedModelRow(c *ui.Context, st *SettingsState, ps *modelsPageState,
 
 // renderProviderModelSearchBox 渲染某个供应商模型列表顶部的局部搜索框：左侧放大镜图标，
 // 右侧在搜索词非空时显示清除按钮。返回节点，便于调用方按需控制宽度（如 Grow）。
-func renderProviderModelSearchBox(c *ui.Context, st *SettingsState, id string, query *string) ui.Element {
-	field := SearchField(c, TextFieldProps{
+func renderProviderModelSearchBox(st *SettingsState, id string, query *string) ui.Element {
+	field := SearchField(TextFieldProps{
 		Key:         "input-provider-models-search-" + id,
 		Value:       query,
 		Label:       "input-provider-models-search-" + id,
@@ -957,6 +967,7 @@ func renderProviderModelSearchBox(c *ui.Context, st *SettingsState, id string, q
 			st.invalidate()
 		},
 	})
+	// TODO(mygo 1.0): .Margin is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	return field.Margin(0, 0, Space3, 0)
 }
 
@@ -968,27 +979,28 @@ type providerModelsListOptions struct {
 
 // renderProviderModelsList 渲染某个供应商的模型区：页面只列出已添加的模型，
 // 其余模型收进「添加模型」浮层；设置页全局搜索非空时仍平铺命中的模型。
-func renderProviderModelsList(c *ui.Context, st *SettingsState, ps *modelsPageState, client Client, p ProviderInfo) {
+func renderProviderModelsList(st *SettingsState, ps *modelsPageState, client Client, p ProviderInfo) {
 	if strings.TrimSpace(ps.searchQuery) != "" {
 		// 全局搜索时按供应商平铺命中模型，保持跨供应商浏览的习惯。
 		for i, m := range p.Models {
-			renderSettingsDivider(c, fmt.Sprintf("div-provider-%s-%d", p.ID, i))
-			renderProviderModelRow(c, st, ps, client, p, m)
+			renderSettingsDivider(fmt.Sprintf("div-provider-%s-%d", p.ID, i))
+			renderProviderModelRow(st, ps, client, p, m)
 		}
 		return
 	}
-	renderProviderModelsListExt(c, st, ps, client, p, providerModelsListOptions{})
+	renderProviderModelsListExt(st, ps, client, p, providerModelsListOptions{})
 }
 
 // renderProviderModelsListExt 渲染「收藏（N）+ 添加模型」布局；
 // opts.ExcludePin 可以把某些 pin 排除在「收藏」之外，供 Magpie 面板复用。
-func renderProviderModelsListExt(c *ui.Context, st *SettingsState, ps *modelsPageState, client Client, p ProviderInfo, opts providerModelsListOptions) {
+func renderProviderModelsListExt(st *SettingsState, ps *modelsPageState, client Client, p ProviderInfo, opts providerModelsListOptions) {
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, model := range p.Models {
 		name := strings.TrimSpace(model.Name)
 		if name == "" {
 			name = model.ID
 		}
-		ui.Text(c, name).FontSize(uiFont(TypeBody)).TextColor(ThemePrimaryText(c)).Padding(Space2, Space5)
+		ui.Text(name).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Padding: style.Pad(Space2, Space5)})
 	}
 }
 
@@ -1073,11 +1085,11 @@ func providerModelRowInset(inset int) float32 {
 	return float32(inset)
 }
 
-func renderProviderModelRow(c *ui.Context, st *SettingsState, ps *modelsPageState, client Client, p ProviderInfo, m ModelInfo) {
-	renderProviderModelRowExt(c, st, ps, client, p, m, providerModelRowExtras{})
+func renderProviderModelRow(st *SettingsState, ps *modelsPageState, client Client, p ProviderInfo, m ModelInfo) {
+	renderProviderModelRowExt(st, ps, client, p, m, providerModelRowExtras{})
 }
 
-func renderProviderModelRowExt(c *ui.Context, st *SettingsState, ps *modelsPageState, client Client, p ProviderInfo, m ModelInfo, extras providerModelRowExtras) {
+func renderProviderModelRowExt(st *SettingsState, ps *modelsPageState, client Client, p ProviderInfo, m ModelInfo, extras providerModelRowExtras) {
 	pin := ModelPin{Provider: p.ID, ModelID: m.ID}
 	pinKey := pin.Key()
 	dispName := m.Name
@@ -1103,56 +1115,54 @@ func renderProviderModelRowExt(c *ui.Context, st *SettingsState, ps *modelsPageS
 	busy := ps.pinBusy(pin)
 	canAdd := !busy && ps.canEdit() && ps.loadErr == "" && client != nil && canAddModel(ps.pins, ps.limit, pin)
 
-	ui.Row(c.Key("row-provider-model-"+pinKey)).
-		Padding(Space4, providerModelRowInset(extras.inset)).
-		Gap(Space4).
-		AlignItems(ui.Center).
+	ui.Row().Key("row-provider-model-" + pinKey).
+		Style(ui.Style{Padding: style.Pad(Space4, providerModelRowInset(extras.inset)), Gap: Space4, Align: style.Center}).
 		Children(func() {
 			if extras.leading != nil {
 				extras.leading()
 			}
-			ui.Column(c.Key("col-provider-model-" + pinKey)).
-				Grow(1).
-				Gap(Space0).
+			ui.Column().Key("col-provider-model-" + pinKey).
+				Style(ui.Style{Grow: 1, Gap: Space0}).
 				Children(func() {
-					ui.Text(c, dispName).
-						FontSize(uiFont(TypeBody)).
-						FontWeight(500).
-						TextColor(ThemePrimaryText(c))
+					ui.Text(dispName).
+						Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if desc != "" {
-						ui.Text(c, desc).
-							FontSize(uiFont(TypeCaption)).
-							TextColor(ThemeSecondaryText(c))
+						ui.Text(desc).
+							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 					}
 				})
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if isAdded {
 				// 已添加的模型可以在这里直接移除：高度固定 24 与「+」按钮一致，行高不变。
 				// 宽度也固定 72 并右对齐内容：悬停时文字从「已收藏」换成「移除」，若宽度随内容收缩，
 				// 按钮左边缘会移动，指针停在左侧那一段时会在悬停/非悬停之间来回切换而闪烁。
 				canRemove := !busy && ps.canEdit() && ps.loadErr == "" && client != nil
-				btnAdded := ui.ButtonBase(c.Key("models-added-"+pinKey)).
-					Label("models-added-"+pinKey).
-					Size(max(settingsModelPickerWidth, 84), ControlSM).
-					Padding(0, Space2).
-					AlignItems(ui.Center).
-					Justify(ui.End).
-					Gap(Space1).
-					Radius(RadiusXS).
+				btnAdded := ui.ButtonBase().Key("models-added-" + pinKey).
+					Label("models-added-" + pinKey).
+					Style(ui.Style{Width: style.Px(max(settingsModelPickerWidth, 84)), Height: style.Px(ControlSM), Padding: style.Pad(
+						0, Space2), Align: style.Center, Justify: style.End, Gap: Space1, Radius: RadiusXS}).
 					Disabled(!canRemove)
 
-				scale := motionPressScale(c, btnAdded, "button-press-scale", canRemove && btnAdded.Pressed())
+				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+				scale := motionPressScale(btnAdded, "button-press-scale", canRemove && btnAdded.Pressed())
+				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 				btnAdded.Scale(scale, scale)
 
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if btnAdded.Hovered() && canRemove {
-					btnAdded.Background(ThemeHover(c))
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					btnAdded.Background(ThemeHover())
 				} else {
-					btnAdded.Background(ui.Transparent)
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					btnAdded.Background(style.Transparent)
 				}
 				if canRemove {
-					btnAdded.Cursor(ui.CursorPointer)
+					// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					btnAdded.Cursor(style.CursorPointer)
 				}
-				focusRing(c, btnAdded)
+				focusRing(btnAdded)
 
 				if canRemove {
 					btnAdded.OnClick(func() {
@@ -1162,49 +1172,48 @@ func renderProviderModelRowExt(c *ui.Context, st *SettingsState, ps *modelsPageS
 
 				btnAdded.Children(func() {
 					if busy {
-						LoadingIndicator(c, nil, "", IconSM)
+						LoadingIndicator(nil, "", IconSM)
 						return
 					}
 					// 悬停且可移除时显示危险色的「移除」，其余时候保持静态的「已收藏」。
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 					if canRemove && btnAdded.Hovered() {
-						ui.Icon(c, iconMinusCircle).
-							Size(IconSM, IconSM).
-							TextColor(ThemeDanger(c))
-						ui.Text(c, locale.T("setExtRemove")).
-							FontSize(uiFont(TypeFootnote)).
-							TextColor(ThemeDanger(c))
+						ui.Icon(iconMinusCircle).
+							Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
+						ui.Text(locale.T("setExtRemove")).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 						return
 					}
-					ui.Icon(c, IconCheck()).
-						Size(IconSM, IconSM).
-						TextColor(ThemeSecondaryText(c))
-					ui.Text(c, locale.T("setExtPinned")).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeSecondaryText(c))
+					ui.Icon(IconCheck()).
+						Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+					ui.Text(locale.T("setExtPinned")).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 				})
 			} else {
-				btnAdd := ui.ButtonBase(c.Key("models-add-"+pinKey)).
-					Label("models-add-"+pinKey).
-					Size(ControlSM, ControlSM).
-					AlignItems(ui.Center).
-					Justify(ui.Center).
-					Disabled(!canAdd).
-					Radius(RadiusXS)
-				scale := motionPressScale(c, btnAdd, "button-press-scale", canAdd && btnAdd.Pressed())
+				btnAdd := ui.ButtonBase().Key("models-add-" + pinKey).
+					Label("models-add-" + pinKey).
+					Style(ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), Align: style.Center, Justify: style.Center, Radius: RadiusXS}).Disabled(!canAdd)
+
+				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+				scale := motionPressScale(btnAdd, "button-press-scale", canAdd && btnAdd.Pressed())
 				btnAdd.Scale(scale, scale)
 				if extras.addTooltip != "" {
 					btnAdd.Tooltip(extras.addTooltip)
 				}
 
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if btnAdd.Hovered() && canAdd {
-					btnAdd.Background(ThemeHover(c))
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					btnAdd.Background(ThemeHover())
 				} else {
-					btnAdd.Background(ui.Transparent)
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					btnAdd.Background(style.Transparent)
 				}
 				if canAdd {
-					btnAdd.Cursor(ui.CursorPointer)
+					// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					btnAdd.Cursor(style.CursorPointer)
 				}
-				focusRing(c, btnAdd)
+				focusRing(btnAdd)
 
 				if canAdd {
 					btnAdd.OnClick(func() {
@@ -1224,19 +1233,19 @@ func renderProviderModelRowExt(c *ui.Context, st *SettingsState, ps *modelsPageS
 
 				btnAdd.Children(func() {
 					if busy {
-						LoadingIndicator(c, nil, "", IconSM)
+						LoadingIndicator(nil, "", IconSM)
 						return
 					}
-					col := ThemeAccent(c)
+					col := ThemeAccent()
 					op := float32(1.0)
 					if !canAdd {
-						col = ThemeSecondaryText(c)
+						col = ThemeSecondaryText()
 						op = 0.35
 					}
-					ui.Icon(c, IconPlus()).
-						Size(IconMD, IconMD).
-						TextColor(col).
-						Opacity(op)
+					ui.Icon(IconPlus()).
+						Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: col, Opacity: style.Frac(
+
+							op)})
 				})
 			}
 		})

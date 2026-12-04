@@ -31,11 +31,11 @@ func modelPickerPageDepth(p ModelPickerProps, state *ModelPickerState, side Mode
 // depth 是当前页的深度：深度变化的那一帧把进度重置为 0 并记下方向（变深视为进入、
 // 变浅视为返回），进度随后按 DurBase ease-out 插值到 1；
 // 进度 0 时内容朝来向偏移 modelPickerPageSlide 且完全透明，进度 1 时回到原位并全不透明。
-func modelPickerPageTransition(c *ui.Context, el ui.Element, state *ModelPickerState, depth int) {
+func modelPickerPageTransition(el ui.Element, state *ModelPickerState, depth int) {
 	if state == nil {
 		return
 	}
-	if reduceMotion(c) {
+	if reduceMotion() {
 		state.pageDepth = depth
 		el.Translate(0, 0).Opacity(1)
 		return
@@ -56,7 +56,7 @@ func modelPickerPageTransition(c *ui.Context, el ui.Element, state *ModelPickerS
 		dir = 1
 	}
 	progress := el.AnimateTo(modelPickerPageProgressKey, 1, ui.Animation{
-		Duration: animateDuration(c, DurBase),
+		Duration: animateDuration(DurBase),
 		Ease:     ui.EaseOut,
 	})
 	el.Translate(dir*(1-progress)*modelPickerPageSlide, 0).Opacity(progress)
@@ -65,8 +65,8 @@ func modelPickerPageTransition(c *ui.Context, el ui.Element, state *ModelPickerS
 // modelPickerTabSlide 驱动主导/执行分段指示块的位置：sel 为 0（主导段）或 1（执行段），
 // 返回当前帧插值出的位置。切换分段时框架按 springSnappy 逐帧
 // 滑动，动画结束后停止请求重绘。
-func modelPickerTabSlide(c *ui.Context, el ui.Element, sel float32) float32 {
-	if reduceMotion(c) {
+func modelPickerTabSlide(el ui.Element, sel float32) float32 {
+	if reduceMotion() {
 		el.Jump(modelPickerTabSlideKey, sel)
 		return sel
 	}

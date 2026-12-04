@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -24,12 +25,12 @@ const headerScriptsCollapseThreshold = 10
 // 脚本（只读展示），只要存在项目脚本就提供「编辑脚本…」入口打开应用内的脚本编辑弹窗
 // （scripts_sheet.go）。
 // 数据复用 chat_header.go 的缓存（loadHeaderScripts 加载、getChatHeaderState 读取），不重复实现。
-func renderHeaderScriptsMenuButton(c *ui.Context, s *chatState, threadID string) {
+func renderHeaderScriptsMenuButton(s *chatState, threadID string) {
 	if s == nil {
 		return
 	}
 	// 脚本编辑弹窗独立于菜单与按钮可见性：打开后每帧都要渲染。
-	renderScriptsSheet(c, s)
+	renderScriptsSheet(s)
 	if !s.headerScriptsButtonVisible(threadID) {
 		return
 	}
@@ -57,7 +58,8 @@ func renderHeaderScriptsMenuButton(c *ui.Context, s *chatState, threadID string)
 		s.loadHeaderScripts(threadID)
 	}
 
-	trigger := IconButton(c.Key("chat-header-scripts-btn-unified"), IconButtonProps{
+	// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+	trigger := IconButton(IconButtonProps{
 		Icon:   IconPlay(),
 		Label:  locale.T("cmpToolsRunScript"),
 		Active: hs.scriptsMenuOpen,
@@ -74,22 +76,20 @@ func renderHeaderScriptsMenuButton(c *ui.Context, s *chatState, threadID string)
 		Size:    ControlMD,
 	})
 
-	appPopover(c.Key("chat-header-scripts-popover-unified"), trigger, &hs.scriptsMenuOpen, func() {
+	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+	appPopover(trigger, &hs.scriptsMenuOpen, func() {
 		hs.scriptsMenuOpen = false
 	}, func() {
-		popoverCard(c, ui.Column(c.Key("chat-header-scripts-menu-unified"))).
+		popoverCard(ui.Column().Key("chat-header-scripts-menu-unified")).
 			Label("chat-header-scripts-menu-unified").
-			Gap(Space0).
-			Padding(Space1).
-			MinWidth(220).
-			MaxWidth(320).
+			Style(ui.Style{Gap: Space0, Padding: style.Pad(
+				Space1), MinWidth: 220, MaxWidth: 320}).
 			Children(func() {
-				ui.Scroll(c.Key("chat-header-scripts-scroll")).
+				ui.ScrollView().Key("chat-header-scripts-scroll").
 					Label("chat-header-scripts-scroll").
-					FillWidth().
-					MaxHeight(360).
+					Style(ui.Style{Width: style.Fill, MaxHeight: 360}).
 					Children(func() {
-						renderHeaderScriptsMenuRows(c, s, threadID, func() {
+						renderHeaderScriptsMenuRows(s, threadID, func() {
 							hs.scriptsMenuOpen = false
 						})
 					})
@@ -98,7 +98,7 @@ func renderHeaderScriptsMenuButton(c *ui.Context, s *chatState, threadID string)
 }
 
 // renderHeaderScriptsMenuRows 渲染脚本菜单内的脚本列表与编辑入口；供标题栏按钮弹层与窄屏「…」弹层共用。
-func renderHeaderScriptsMenuRows(c *ui.Context, s *chatState, threadID string, closeMenu func()) {
+func renderHeaderScriptsMenuRows(s *chatState, threadID string, closeMenu func()) {
 	hs := getChatHeaderState(s)
 	chatHeaderMu.Lock()
 	scripts := append([]Script(nil), hs.scripts[threadID]...)
@@ -121,16 +121,16 @@ func renderHeaderScriptsMenuRows(c *ui.Context, s *chatState, threadID string, c
 	}
 	mn := headerScriptsViewState(s)
 
-	ui.Column(c.Key("chat-header-scripts-menu-list")).
-		Gap(Space0).
-		FillWidth().
+	ui.Column().Key("chat-header-scripts-menu-list").
+		Style(ui.Style{Gap: Space0, Width: style.Fill}).
 		FocusGroup(ui.Vertical).
 		Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if loaded && len(scripts) == 0 {
-				ui.Text(c, locale.T("cmpToolsNoScripts")).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeSecondaryText(c)).
-					Padding(Space1, Space3)
+				ui.Text(locale.T("cmpToolsNoScripts")).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: style.Pad(
+
+						Space1, Space3)})
 			}
 			visible := scripts
 			if len(scripts) > headerScriptsCollapseThreshold && !mn.expanded {
@@ -142,7 +142,7 @@ func renderHeaderScriptsMenuRows(c *ui.Context, s *chatState, threadID string, c
 				if script.ID != "" {
 					key = "chat-header-script-" + script.ID
 				}
-				menuRow(c, menuRowProps{
+				menuRow(menuRowProps{
 					Key:      key,
 					Label:    script.Name,
 					Icon:     IconTerminal(),
@@ -158,15 +158,16 @@ func renderHeaderScriptsMenuRows(c *ui.Context, s *chatState, threadID string, c
 				})
 			}
 			if len(scripts) > headerScriptsCollapseThreshold {
-				renderHeaderScriptsExpandRow(c, s, mn, len(scripts))
+				renderHeaderScriptsExpandRow(s, mn, len(scripts))
 			}
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(scripts) > 0 {
-				ui.Box(c.Key("chat-header-scripts-divider")).
-					FillWidth().
-					Height(Hairline).
-					Background(ThemeDivider(c)).
-					Margin(4, 4, 4, 4)
+				ui.Box().Key("chat-header-scripts-divider").
+					Style(ui.Style{Width: style.Fill, Height: style.Px(
+						Hairline), Background: ThemeDivider(), Margin: style.Pad(
+
+						4, 4, 4, 4)})
 			}
 
 			// 只有项目脚本能在弹窗里编辑，package.json 脚本只读展示。
@@ -177,7 +178,7 @@ func renderHeaderScriptsMenuRows(c *ui.Context, s *chatState, threadID string, c
 					break
 				}
 			}
-			menuRow(c, menuRowProps{
+			menuRow(menuRowProps{
 				Key:   "chat-header-scripts-edit",
 				Label: label,
 				Icon:  IconPencilLine(),
@@ -193,35 +194,37 @@ func renderHeaderScriptsMenuRows(c *ui.Context, s *chatState, threadID string, c
 }
 
 // renderHeaderScriptsExpandRow 渲染脚本菜单的「全部脚本（n）」折叠行；点击只展开/收起，不关闭菜单。
-func renderHeaderScriptsExpandRow(c *ui.Context, s *chatState, mn *headerScriptsState, total int) {
+func renderHeaderScriptsExpandRow(s *chatState, mn *headerScriptsState, total int) {
 	label := locale.T("cmpToolsAllScriptsCount", "count", total)
-	more := ui.ButtonBase(c.Key("chat-header-script-toggle-all")).
+	more := ui.ButtonBase().Key("chat-header-script-toggle-all").
 		Label(label).
-		Padding(Space2, Space3).
-		Radius(RadiusPill).
-		FillWidth()
+		Style(ui.Style{Padding: style.Pad(Space2, Space3), Radius: RadiusPill, Width: style.Fill})
 	{
-		scale := motionPressScale(c, more, "button-press-scale", more.Pressed())
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+		scale := motionPressScale(more, "button-press-scale", more.Pressed())
+		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 		more.Scale(scale, scale)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if more.Hovered() {
-		more.Background(ThemeHover(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		more.Background(ThemeHover())
 	}
-	if more.Clicked() {
+	// TODO(mygo 1.0): this handler changes mn.expanded, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	more.OnClick(func() {
 		mn.expanded = !mn.expanded
 		s.invalidate()
-	}
+	})
 	more.Children(func() {
-		ui.Row(c.Key("chat-header-script-toggle-all-row")).
-			Gap(Space3).
-			AlignItems(ui.Center).
+		ui.Row().Key("chat-header-script-toggle-all-row").
+			Style(ui.Style{Gap: Space3, Align: style.Center}).
 			Children(func() {
 				chevron := IconChevronRight()
 				if mn.expanded {
 					chevron = IconChevronDown()
 				}
-				ui.Icon(c, chevron).Size(14, 14).TextColor(ThemeSecondaryText(c))
-				ui.Text(c, label).FontSize(uiFont(TypeBody)).TextColor(ThemePrimaryText(c))
+				ui.Icon(chevron).Style(ui.Style{Width: 14, Height: 14, TextColor: ThemeSecondaryText()})
+				ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
 			})
 	})
 }
@@ -404,7 +407,7 @@ func openInDefaultEditor(s *chatState, dir string) {
 
 // renderHeaderOpenInButton 渲染标题栏「打开方式」按钮：菜单列出配置中已启用且已安装的应用，
 // 末尾是「自定义…」，跳到设置里的「打开方式」页。打开逻辑复用 openInWithApp，不改原函数。
-func renderHeaderOpenInButton(c *ui.Context, s *chatState, threadID string) {
+func renderHeaderOpenInButton(s *chatState, threadID string) {
 	if s == nil || threadID == "" {
 		return
 	}
@@ -414,7 +417,8 @@ func renderHeaderOpenInButton(c *ui.Context, s *chatState, threadID string) {
 	}
 	hs := getChatHeaderState(s)
 
-	trigger := IconButton(c.Key("chat-header-open-in-btn-unified"), IconButtonProps{
+	// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+	trigger := IconButton(IconButtonProps{
 		Icon:   IconSquareArrowOutUpRight(),
 		Label:  locale.T("cmpToolsOpenInOtherApp"),
 		Active: hs.openInMenuOpen,
@@ -431,17 +435,16 @@ func renderHeaderOpenInButton(c *ui.Context, s *chatState, threadID string) {
 		Size:    ControlMD,
 	})
 
-	appPopover(c.Key("chat-header-open-in-popover-unified"), trigger, &hs.openInMenuOpen, func() {
+	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+	appPopover(trigger, &hs.openInMenuOpen, func() {
 		hs.openInMenuOpen = false
 	}, func() {
-		popoverCard(c, ui.Column(c.Key("chat-header-open-in-menu-unified"))).
-			Gap(Space0).
-			Padding(Space1).
-			MinWidth(200).
-			MaxWidth(300).
+		popoverCard(ui.Column().Key("chat-header-open-in-menu-unified")).
+			Style(ui.Style{Gap: Space0, Padding: style.Pad(
+				Space1), MinWidth: 200, MaxWidth: 300}).
 			FocusGroup(ui.Vertical).
 			Children(func() {
-				renderHeaderOpenInMenuRows(c, s, dir, func() {
+				renderHeaderOpenInMenuRows(s, dir, func() {
 					hs.openInMenuOpen = false
 				})
 			})
@@ -449,7 +452,8 @@ func renderHeaderOpenInButton(c *ui.Context, s *chatState, threadID string) {
 }
 
 // renderHeaderOpenInMenuRows 渲染「在其它应用中打开」的菜单行，供标题栏按钮弹层与窄屏「…」弹层共用。
-func renderHeaderOpenInMenuRows(c *ui.Context, s *chatState, dir string, closeMenu func()) {
+func renderHeaderOpenInMenuRows(s *chatState, dir string, closeMenu func()) {
+	c := ui.Current()
 	apps := cachedOpenInApps(s, currentWorkbenchConfig(s))
 	openSettings := func() {
 		if closeMenu != nil {
@@ -459,7 +463,7 @@ func renderHeaderOpenInMenuRows(c *ui.Context, s *chatState, dir string, closeMe
 		s.invalidate()
 	}
 
-	menuRow(c, menuRowProps{
+	menuRow(menuRowProps{
 		Key:   "chat-header-open-in-unified-finder",
 		Label: openInFileManagerName(),
 		Icon:  IconFolderOpen(),
@@ -473,7 +477,7 @@ func renderHeaderOpenInMenuRows(c *ui.Context, s *chatState, dir string, closeMe
 		},
 	})
 	// 终端读取 General.TerminalShell 配置的终端应用，空则默认 Terminal。
-	menuRow(c, menuRowProps{
+	menuRow(menuRowProps{
 		Key:   "chat-header-open-in-unified-terminal",
 		Label: locale.T("cmpToolsOpenInTerminal"),
 		Icon:  IconTerminal(),
@@ -490,7 +494,7 @@ func renderHeaderOpenInMenuRows(c *ui.Context, s *chatState, dir string, closeMe
 	})
 	for _, app := range apps {
 		a := app
-		menuRow(c, menuRowProps{
+		menuRow(menuRowProps{
 			Key:   "chat-header-open-in-unified-" + a.Name,
 			Label: a.Name,
 			Icon:  IconExternalLink(),
@@ -504,12 +508,12 @@ func renderHeaderOpenInMenuRows(c *ui.Context, s *chatState, dir string, closeMe
 			},
 		})
 	}
-	ui.Box(c.Key("chat-header-open-in-unified-divider")).
-		FillWidth().
-		Height(Hairline).
-		Background(ThemeDivider(c)).
-		Margin(4, 4, 4, 4)
-	menuRow(c, menuRowProps{
+	ui.Box().Key("chat-header-open-in-unified-divider").
+		Style(ui.Style{Width: style.Fill, Height: style.Px(
+			Hairline), Background: ThemeDivider(), Margin: style.Pad(
+
+			4, 4, 4, 4)})
+	menuRow(menuRowProps{
 		Key:   "chat-header-open-in-unified-copy-path",
 		Label: locale.T("cmpToolsCopyPath"),
 		Icon:  IconCopy(),
@@ -523,7 +527,7 @@ func renderHeaderOpenInMenuRows(c *ui.Context, s *chatState, dir string, closeMe
 			s.invalidate()
 		},
 	})
-	menuRow(c, menuRowProps{
+	menuRow(menuRowProps{
 		Key:     "chat-header-open-in-unified-custom",
 		Label:   locale.T("cmpToolsCustomize"),
 		Icon:    IconSettings(),

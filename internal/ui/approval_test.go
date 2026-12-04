@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -375,8 +376,8 @@ func TestQuestionCardSubmit(t *testing.T) {
 func TestQuestionCardActionChangesOnLastQuestion(t *testing.T) {
 	a := questionApproval()
 	s := newChatState(NewFakeClient())
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderQuestionCard(c, s, a, false)
+	tt := ui.NewTester(func() {
+		renderQuestionCard(s, a, false)
 	}, 1000, 700)
 	waitFor(t, tt, func() bool { return tt.HasText("选择实现方案") })
 	if !tt.HasText("下一题") || tt.HasText("提交") {
@@ -1101,8 +1102,8 @@ func TestApprovalCard_NoDeliveryErrorNotice(t *testing.T) {
 func newQuestionCardTester(t *testing.T, a Approval) *ui.Tester {
 	t.Helper()
 	s := newChatState(NewFakeClient())
-	return ui.NewTester(func(c *ui.Context) {
-		renderQuestionCard(c, s, a, false)
+	return ui.NewTester(func() {
+		renderQuestionCard(s, a, false)
 	}, 1000, 700)
 }
 
@@ -1198,16 +1199,15 @@ func TestApprovalCardSurfaceBackground(t *testing.T) {
 		Reason:    "列出目录",
 		Options:   allowDenyOptions(),
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Gap(Space3).Children(func() {
-			ui.Row(c).Gap(Space3).Children(func() {
-				ui.Box(c.Key("surface-swatch")).Size(12, 12).Background(ThemeSurfaceCard(c)).Label("surface-swatch")
-				ui.Box(c.Key("tint-swatch")).Size(12, 12).
-					Background(ThemeWarning(c).Alpha(0.08).Over(ThemeSurface(c))).
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+			ui.Row().Style(ui.Style{Gap: Space3}).Children(func() {
+				ui.Box().Key("surface-swatch").Style(ui.Style{Width: 12, Height: 12, Background: ThemeSurfaceCard()}).Label("surface-swatch")
+				ui.Box().Key("tint-swatch").Style(ui.Style{Width: 12, Height: 12, Background: ThemeWarning().Alpha(0.08).Over(ThemeSurface())}).
 					Label("tint-swatch")
 			})
-			renderTypedApprovalCard(c, nil, appr, false, IconTerminal(), func() {
-				renderApprovalCode(c, "approval-detail-"+appr.RequestID, appr.Detail)
+			renderTypedApprovalCard(nil, appr, false, IconTerminal(), func() {
+				renderApprovalCode("approval-detail-"+appr.RequestID, appr.Detail)
 			})
 		})
 	}, 640, 480)
@@ -1303,18 +1303,18 @@ func TestUIReview4_DeliveryErrorUsesDangerTone(t *testing.T) {
 	for _, tc := range cards {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newChatState(NewFakeClient())
-			tt := ui.NewTester(func(c *ui.Context) {
-				cardBg := ThemeSurfaceCard(c)
+			tt := ui.NewTester(func() {
+				cardBg := ThemeSurfaceCard()
 				switch tc.appr.Kind {
 				case ApprovalKindPlan:
-					cardBg = ThemeSurface(c)
+					cardBg = ThemeSurface()
 				}
-				ui.Column(c).FillWidth().Gap(Space2).Children(func() {
-					ui.Column(c).FillWidth().Gap(Space1).Background(cardBg).Children(func() {
-						Banner(c, BannerProps{Key: "ref-danger", Tone: ToneDanger, Text: "ref-danger"})
-						Banner(c, BannerProps{Key: "ref-warning", Tone: ToneWarning, Text: "ref-warning"})
+				ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
+					ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space1, Background: cardBg}).Children(func() {
+						Banner(BannerProps{Key: "ref-danger", Tone: ToneDanger, Text: "ref-danger"})
+						Banner(BannerProps{Key: "ref-warning", Tone: ToneWarning, Text: "ref-warning"})
 					})
-					renderApprovalCard(c, s, tc.appr, false)
+					renderApprovalCard(s, tc.appr, false)
 				})
 			}, 720, 480)
 
@@ -1375,10 +1375,10 @@ func TestUIReview4_NarrowLayoutAndRespondingLock(t *testing.T) {
 		Detail:    "diff",
 		Options:   allowDenyOptions(),
 	}
-	ttNarrow := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Gap(Space3).Padding(Space2).Children(func() {
-			renderApprovalCard(c, s, plan, false)
-			renderApprovalCard(c, s, fileAppr, false)
+	ttNarrow := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3, Padding: style.Pad(Space2)}).Children(func() {
+			renderApprovalCard(s, plan, false)
+			renderApprovalCard(s, fileAppr, false)
 		})
 	}, 320, 600)
 	waitFor(t, ttNarrow, func() bool {
@@ -1407,8 +1407,8 @@ func TestUIReview4_NarrowLayoutAndRespondingLock(t *testing.T) {
 		}},
 	}
 	sLock := newChatState(NewFakeClient())
-	ttLock := ui.NewTester(func(c *ui.Context) {
-		renderQuestionCard(c, sLock, qAppr, true)
+	ttLock := ui.NewTester(func() {
+		renderQuestionCard(sLock, qAppr, true)
 	}, 720, 480)
 	waitFor(t, ttLock, func() bool { return ttLock.HasText("锁定测试") })
 
@@ -1557,16 +1557,16 @@ func TestApprovalRiskGrading(t *testing.T) {
 		Detail:    "ls -la",
 		Options:   allowDenyOptions(),
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Gap(Space3).Children(func() {
-			ui.Row(c).Gap(Space3).Children(func() {
-				ui.Box(c.Key("danger-swatch")).Size(12, 12).Background(ThemeDanger(c)).Label("danger-swatch")
-				ui.Box(c.Key("warning-swatch")).Size(12, 12).Background(ThemeWarning(c)).Label("warning-swatch")
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+			ui.Row().Style(ui.Style{Gap: Space3}).Children(func() {
+				ui.Box().Key("danger-swatch").Style(ui.Style{Width: 12, Height: 12, Background: ThemeDanger()}).Label("danger-swatch")
+				ui.Box().Key("warning-swatch").Style(ui.Style{Width: 12, Height: 12, Background: ThemeWarning()}).Label("warning-swatch")
 			})
-			renderApprovalCard(c, s, highAppr, false)
-			renderApprovalCard(c, s, netAppr, false)
-			renderApprovalCard(c, s, fileAppr, false)
-			renderApprovalCard(c, s, roAppr, false)
+			renderApprovalCard(s, highAppr, false)
+			renderApprovalCard(s, netAppr, false)
+			renderApprovalCard(s, fileAppr, false)
+			renderApprovalCard(s, roAppr, false)
 		})
 	}, 720, 900)
 
@@ -1677,8 +1677,8 @@ func TestApprovalTypingHoldAndHighRiskEnter(t *testing.T) {
 	s.composerFocused = false
 	s.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderApproval(c, s)
+	tt := ui.NewTester(func() {
+		renderApproval(s)
 	}, 800, 600)
 	waitFor(t, tt, func() bool { return tt.HasText("高风险") })
 
@@ -1896,8 +1896,8 @@ func TestQuestionSingleAutoAdvanceAndFocusComposer(t *testing.T) {
 	s5.mu.Lock()
 	s5.approvals = []Approval{focusAppr}
 	s5.mu.Unlock()
-	tt5 := ui.NewTester(func(c *ui.Context) {
-		renderQuestionCard(c, s5, focusAppr, false)
+	tt5 := ui.NewTester(func() {
+		renderQuestionCard(s5, focusAppr, false)
 	}, 720, 480)
 	waitFor(t, tt5, func() bool { return tt5.HasText("补充要求") })
 	if err := tt5.Click("甲"); err != nil {
@@ -1924,7 +1924,7 @@ func TestQuestionBodyShowsPromptOnly(t *testing.T) {
 	show := func(id string, q ApprovalQuestion) *ui.Tester {
 		a := Approval{ThreadID: "t1", RequestID: id, Kind: ApprovalKindQuestion, Questions: []ApprovalQuestion{q}}
 		s := newChatState(NewFakeClient())
-		tt := ui.NewTester(func(c *ui.Context) { renderQuestionCard(c, s, a, false) }, 720, 480)
+		tt := ui.NewTester(func() { renderQuestionCard(s, a, false) }, 720, 480)
 		tt.Frame()
 		return tt
 	}
@@ -1955,8 +1955,8 @@ func compactQuestionTester(t *testing.T, a Approval, reduced bool) (*chatState, 
 	t.Helper()
 	setAppReduceMotion(t, reduced)
 	s := newChatState(NewFakeClient())
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderQuestionCard(c, s, a, false)
+	tt := ui.NewTesterWith(func() {
+		renderQuestionCard(s, a, false)
 	}, 720, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 	return s, tt
 }
@@ -2055,7 +2055,7 @@ func TestQuestionCardCompactKeyboardSubmit(t *testing.T) {
 			s.approvals = []Approval{a}
 			s.composerFocused = false
 			s.mu.Unlock()
-			tt := ui.NewTester(func(c *ui.Context) { renderApproval(c, s) }, 800, 600)
+			tt := ui.NewTester(func() { renderApproval(s) }, 800, 600)
 			waitFor(t, tt, func() bool { return tt.HasText("选哪个？") })
 			for _, k := range tc.keys {
 				tt.Key(0, k)
@@ -2292,7 +2292,7 @@ func TestQuestionProgressPickerDisabledWhileResponding(t *testing.T) {
 	a := questionPickerApproval("r-picker-busy", 5, "")
 	s := newChatState(NewFakeClient())
 	responding := false
-	tt := ui.NewTester(func(c *ui.Context) { renderQuestionCard(c, s, a, responding) }, 720, 520)
+	tt := ui.NewTester(func() { renderQuestionCard(s, a, responding) }, 720, 520)
 	tt.Advance(time.Second)
 	if info, ok := tt.Access("第 1 题，共 5 题"); !ok || info.Disabled {
 		t.Fatalf("空闲时触发器应可点：%+v 存在=%v", info, ok)
@@ -2334,7 +2334,7 @@ func TestQuestionProgressPickerHoldsCardShortcuts(t *testing.T) {
 	s.composerFocused = false
 	s.questionDraftFor(a).pickerOpen = true
 	s.mu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) { renderApproval(c, s) }, 800, 600)
+	tt := ui.NewTester(func() { renderApproval(s) }, 800, 600)
 	waitFor(t, tt, func() bool { _, ok := tt.Find("第 2 题：题目2"); return ok })
 	tt.Key(0, ui.Key1)
 	tt.Frame()

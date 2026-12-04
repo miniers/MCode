@@ -8,12 +8,12 @@ var sheetShortcuts = settingsSheet{
 	ID:       "shortcuts",
 	Title:    "快捷键",
 	TitleKey: "setCoreSheetShortcuts",
-	Body: func(c *ui.Context, st *SettingsState) {
-		renderShortcutTable(c, st, "")
+	Body: func(st *SettingsState) {
+		renderShortcutTable(st, "")
 	},
-	Footer: func(c *ui.Context, st *SettingsState) {
-		ui.Spacer(c)
-		renderShortcutResetAll(c, st)
+	Footer: func(st *SettingsState) {
+		ui.Spacer()
+		renderShortcutResetAll(st)
 	},
 }
 

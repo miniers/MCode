@@ -98,7 +98,7 @@ func newMCPDetailUnfoldTestSetup(t *testing.T, expanded bool) (*SettingsState, *
 func TestUnfoldMotionSettingsMCPDetailEdit(t *testing.T) {
 	setAppReduceMotion(t, false)
 	st, _ := newMCPDetailUnfoldTestSetup(t, true)
-	tt := ui.NewTester(func(c *ui.Context) { renderMCPDetailSheet(c, st) }, 900, 1200)
+	tt := ui.NewTester(func() { renderMCPDetailSheet(st) }, 900, 1200)
 	waitFor(t, tt, func() bool {
 		return tt.HasText("编辑") && tt.HasText("支持的工具 (2):")
 	})
@@ -109,10 +109,10 @@ func TestUnfoldMotionSettingsMCPDetailEdit(t *testing.T) {
 func TestUnfoldMotionSettingsMCPTools(t *testing.T) {
 	setAppReduceMotion(t, false)
 	st, _ := newMCPDetailUnfoldTestSetup(t, false)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-mcp-tools-shell")).Width(900).Children(func() {
-			renderMCPDetailSheet(c, st)
-			ui.Text(c, "mcp-tools-below")
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-mcp-tools-shell").Style(ui.Style{Width: 900}).Children(func() {
+			renderMCPDetailSheet(st)
+			ui.Text("mcp-tools-below")
 		})
 	}, 900, 1200)
 	waitFor(t, tt, func() bool {
@@ -145,10 +145,10 @@ func TestUnfoldMotionSettingsMCPCatalogForm(t *testing.T) {
 			},
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-mcp-catalog-shell")).Width(900).Children(func() {
-			renderMCPCatalogCard(c, st, catSt, uiSt, row, nil)
-			ui.Text(c, "mcp-catalog-below")
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-mcp-catalog-shell").Style(ui.Style{Width: 900}).Children(func() {
+			renderMCPCatalogCard(st, catSt, uiSt, row, nil)
+			ui.Text("mcp-catalog-below")
 		})
 	}, 900, 1200)
 	waitFor(t, tt, func() bool {
@@ -178,7 +178,7 @@ func TestUnfoldMotionSettingsAboutChangelog(t *testing.T) {
 		status:     AppUpdateStatus{Current: "1.2.3", Latest: "1.2.4", URL: "https://example.com/dl", Available: true},
 	}}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fc))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageAbout(c, st) }, 640, 4000)
+	tt := ui.NewTester(func() { renderPageAbout(st) }, 640, 4000)
 	waitFor(t, tt, func() bool {
 		_, ok1 := tt.Find(firstVer)
 		_, ok2 := tt.Find(secondVer)
@@ -191,10 +191,10 @@ func TestUnfoldMotionSettingsAboutChangelog(t *testing.T) {
 func TestUnfoldMotionSettingsOpenInAddForm(t *testing.T) {
 	setAppReduceMotion(t, false)
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-openin-shell")).Width(800).Children(func() {
-			renderPageOpenIn(c, st)
-			ui.Text(c, "openin-below")
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-openin-shell").Style(ui.Style{Width: 800}).Children(func() {
+			renderPageOpenIn(st)
+			ui.Text("openin-below")
 		})
 	}, 800, 1000)
 	waitFor(t, tt, func() bool {
@@ -224,10 +224,10 @@ func TestUnfoldMotionSettingsMagpieOwnGroup(t *testing.T) {
 			{Model: ModelInfo{ID: "claude-haiku", Name: "Claude Haiku"}},
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-magpie-own-shell")).Width(800).Children(func() {
-			renderMagpieOwnModelGroup(c, st, nil, nil, ProviderInfo{}, "claude", nil, g, false)
-			ui.Text(c, "magpie-own-below")
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-magpie-own-shell").Style(ui.Style{Width: 800}).Children(func() {
+			renderMagpieOwnModelGroup(st, nil, nil, ProviderInfo{}, "claude", nil, g, false)
+			ui.Text("magpie-own-below")
 		})
 	}, 800, 1000)
 	waitFor(t, tt, func() bool {
@@ -269,7 +269,7 @@ func newMemoryProposalUnfoldTestTester(t *testing.T, reduced bool) *ui.Tester {
 	}
 	memoryPanelMu.Unlock()
 
-	return ui.NewTesterWith(func(c *ui.Context) { renderMemoryModal(c, s) }, 760, 1000, ui.TesterOptions{
+	return ui.NewTesterWith(func() { renderMemoryModal(s) }, 760, 1000, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: reduced},
 	})
 }
@@ -305,7 +305,7 @@ func TestUnfoldMotionSettingsContextDraftPreview(t *testing.T) {
 		s.mu.Unlock()
 		openComposerContextDraftModal(s, "")
 
-		tt := ui.NewTester(func(c *ui.Context) { renderComposerContextDraftModal(c, s) }, 800, 800)
+		tt := ui.NewTester(func() { renderComposerContextDraftModal(s) }, 800, 800)
 		waitFor(t, tt, func() bool {
 			return tt.HasText("评论.txt") && tt.HasText("片段一标题")
 		})
@@ -329,7 +329,7 @@ func TestUnfoldMotionSettingsContextDraftPreview(t *testing.T) {
 		s.mu.Unlock()
 		openComposerContextDraftModal(s, "")
 
-		tt := ui.NewTester(func(c *ui.Context) { renderComposerContextDraftModal(c, s) }, 800, 800)
+		tt := ui.NewTester(func() { renderComposerContextDraftModal(s) }, 800, 800)
 		waitFor(t, tt, func() bool {
 			return tt.HasText("片段一标题") && tt.HasText("片段二标题")
 		})
@@ -343,10 +343,10 @@ func TestUnfoldMotionSettingsReduceMotion(t *testing.T) {
 	t.Run("mcp_tools", func(t *testing.T) {
 		setAppReduceMotion(t, true)
 		st, _ := newMCPDetailUnfoldTestSetup(t, false)
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Column(c.Key("test-mcp-tools-reduced")).Width(900).Children(func() {
-				renderMCPDetailSheet(c, st)
-				ui.Text(c, "mcp-tools-below")
+		tt := ui.NewTesterWith(func() {
+			ui.Column().Key("test-mcp-tools-reduced").Style(ui.Style{Width: 900}).Children(func() {
+				renderMCPDetailSheet(st)
+				ui.Text("mcp-tools-below")
 			})
 		}, 900, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		waitFor(t, tt, func() bool {
@@ -375,7 +375,7 @@ func TestUnfoldMotionSettingsReduceMotion(t *testing.T) {
 			status:     AppUpdateStatus{Current: "1.2.3", Latest: "1.2.4", URL: "https://example.com/dl", Available: true},
 		}}
 		st := NewSettingsState(settingsTestDir(t), nil, newChatState(fc))
-		tt := ui.NewTesterWith(func(c *ui.Context) { renderPageAbout(c, st) }, 640, 4000, ui.TesterOptions{
+		tt := ui.NewTesterWith(func() { renderPageAbout(st) }, 640, 4000, ui.TesterOptions{
 			Preferences: ui.Preferences{ReduceMotion: true},
 		})
 		waitFor(t, tt, func() bool {

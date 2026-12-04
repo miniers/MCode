@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -160,15 +161,15 @@ func TestEffortSignalTip(t *testing.T) {
 
 // TestEffortSignalSampleColor 验证色标首尾取到首尾色。
 func TestEffortSignalSampleColor(t *testing.T) {
-	first, last := ui.RGB(10, 20, 30), ui.RGB(200, 210, 220)
-	colors := []ui.Color{first, last}
+	first, last := s.RGB(10, 20, 30), s.RGB(200, 210, 220)
+	colors := []s.Color{first, last}
 	if got := effortSignalSampleColor(colors, 0, 5); got != first {
 		t.Fatalf("首格取色 = %v, want %v", got, first)
 	}
 	if got := effortSignalSampleColor(colors, 4, 5); got != last {
 		t.Fatalf("末格取色 = %v, want %v", got, last)
 	}
-	if got := effortSignalSampleColor([]ui.Color{first}, 3, 5); got != first {
+	if got := effortSignalSampleColor([]s.Color{first}, 3, 5); got != first {
 		t.Fatalf("单色取色 = %v, want %v", got, first)
 	}
 }
@@ -222,9 +223,9 @@ func TestModelCapsuleShortNames(t *testing.T) {
 	providers := capsuleTestProviders()
 
 	render := func(props ModelPickerProps) *ui.Tester {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(420).Children(func() {
-				renderModelPicker(c, props)
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: 420}).Children(func() {
+				renderModelPicker(props)
 			})
 		}, 460, 320)
 		tt.Frame()

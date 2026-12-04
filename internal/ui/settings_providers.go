@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/config"
@@ -603,7 +604,7 @@ func loadMagpieQuotaProviders(st *SettingsState, endpointID string) {
 }
 
 // renderPageCustomEndpoints 渲染自定义 OpenAI 兼容端点设置区域。
-func renderPageCustomEndpoints(c *ui.Context, st *SettingsState) {
+func renderPageCustomEndpoints(st *SettingsState) {
 	st.mu.Lock()
 	loaded := st.endpoints.loaded
 	loading := st.endpoints.loading
@@ -645,66 +646,65 @@ func renderPageCustomEndpoints(c *ui.Context, st *SettingsState) {
 		loadCustomEndpoints(st)
 	}
 
-	renderSettingsSection(c, "sec-custom-endpoints", locale.T("setExtCustomEndpointsSection"), func() {
+	renderSettingsSection("sec-custom-endpoints", locale.T("setExtCustomEndpointsSection"), func() {
 		// 客户端全局错误显示在区块内
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errText != "" {
-			ui.Row(c.Key("custom-endpoints-err-row")).
-				Padding(Space4, Space5).
+			ui.Row().Key("custom-endpoints-err-row").
+				Style(ui.Style{Padding: style.Pad(Space4, Space5)}).
 				Children(func() {
-					ui.Text(c, errText).
-						FontSize(uiFont(TypeBody)).
-						TextColor(ThemeDanger(c))
+					ui.Text(errText).
+						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
 				})
-			renderSettingsDivider(c, "div-custom-endpoints-err")
+			renderSettingsDivider("div-custom-endpoints-err")
 		}
 
 		// 空列表提示
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(eps) == 0 {
-			ui.Row(c.Key("custom-endpoints-empty-row")).
-				Padding(Space4, Space5).
+			ui.Row().Key("custom-endpoints-empty-row").
+				Style(ui.Style{Padding: style.Pad(Space4, Space5)}).
 				Children(func() {
 					text := locale.T("setExtCustomEndpointsEmpty")
 					if loading || !loaded {
 						text = locale.T("setExtLoadingEndpoints")
 					}
-					ui.Text(c, text).
-						FontSize(uiFont(TypeBody)).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(text).
+						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 				})
 		} else {
 			// 端点列表
 			for i, ep := range eps {
 				if i > 0 {
-					renderSettingsDivider(c, fmt.Sprintf("div-custom-ep-%d", i))
+					renderSettingsDivider(fmt.Sprintf("div-custom-ep-%d", i))
 				}
 				epVal := ep
 
-				renderCustomEndpointRow(c, "row-custom-ep-"+epVal.ID, epVal.ID, epVal.Name, epVal, busy,
+				renderCustomEndpointRow("row-custom-ep-"+epVal.ID, epVal.ID, epVal.Name, epVal, busy,
 					func(enabled bool) { toggleCustomEndpointEnabled(st, epVal, enabled) },
 					func() {
 						// 编辑按钮
-						editBtn := ui.ButtonBase(c.Key("btn-edit-ep-"+epVal.ID)).
+						editBtn := ui.ButtonBase().Key("btn-edit-ep-" + epVal.ID).
 							Label(locale.T("setExtEditItem", "name", epVal.Name)).
 							Disabled(busy).
-							Radius(RadiusSM).
-							Padding(Space1, Space4).
-							Background(ThemeHover(c)).
-							Cursor(ui.CursorPointer)
+							Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+								Space1, Space4), Background: ThemeHover(), Cursor: style.CursorPointer})
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 						if !busy && editBtn.Hovered() {
-							editBtn.Background(ThemeOverlay(c, 0.15))
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							editBtn.Background(ThemeOverlay(0.15))
 						}
-						focusRing(c, editBtn)
-						if editBtn.Clicked() {
+						focusRing(editBtn)
+						editBtn.OnClick(func() {
 							epCopy := epVal
 							st.mu.Lock()
 							openCustomEndpointForm(st, &epCopy, endpointFormScopeCustom)
 							st.mu.Unlock()
 							st.invalidate()
-						}
+						})
 						editBtn.Children(func() {
-							ui.Text(c, locale.T("commonEdit")).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(ThemeAccent(c))
+							ui.Text(locale.T("commonEdit")).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 						})
 
 						// 删除按钮（需二次确认）
@@ -729,28 +729,35 @@ func renderPageCustomEndpoints(c *ui.Context, st *SettingsState) {
 						default:
 							delA11y = locale.T("setExtActionEndpoint", "action", delLabel)
 						}
-						delBtn := ui.ButtonBase(c.Key("btn-del-ep-"+epVal.ID)).
+						delBtn := ui.ButtonBase().Key("btn-del-ep-" + epVal.ID).
 							Label(delA11y).
 							Disabled(busy).
-							Radius(RadiusSM).
-							Padding(Space1, Space4).
-							Cursor(ui.CursorPointer)
-						scale := motionPressScale(c, delBtn, "button-press-scale", !busy && delBtn.Pressed())
+							Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+								Space1, Space4), Cursor: style.CursorPointer})
+						// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+						scale := motionPressScale(delBtn, "button-press-scale", !busy && delBtn.Pressed())
+						// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 						delBtn.Scale(scale, scale)
 						if isConfirm {
-							delBtn.Background(ThemeDanger(c).Alpha(0.12))
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							delBtn.Background(ThemeDanger().Alpha(0.12))
 						} else {
-							delBtn.Background(ThemeHover(c))
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							delBtn.Background(ThemeHover())
 						}
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 						if !busy && delBtn.Hovered() {
 							if isConfirm {
-								delBtn.Background(ThemeDanger(c).Alpha(0.2))
+								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+								delBtn.Background(ThemeDanger().Alpha(0.2))
 							} else {
-								delBtn.Background(ThemeOverlay(c, 0.15))
+								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+								delBtn.Background(ThemeOverlay(0.15))
 							}
 						}
-						focusRing(c, delBtn)
-						if delBtn.Clicked() {
+						focusRing(delBtn)
+						// TODO(mygo 1.0): this handler changes st.endpoints.deleteConfirmID, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						delBtn.OnClick(func() {
 							if isConfirm {
 								deleteCustomEndpoint(st, epVal.ID)
 							} else {
@@ -759,170 +766,162 @@ func renderPageCustomEndpoints(c *ui.Context, st *SettingsState) {
 								st.mu.Unlock()
 								st.invalidate()
 							}
-						}
+						})
 						delBtn.Children(func() {
-							delColor := ThemeSecondaryText(c)
+							delColor := ThemeSecondaryText()
 							if isConfirm {
-								delColor = ThemeDanger(c)
+								delColor = ThemeDanger()
 							}
-							ui.Text(c, delLabel).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(delColor)
+							ui.Text(delLabel).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: delColor})
 						})
 					})
 			}
 		}
 
 		// “添加端点”按钮（未在编辑表单时展示）
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !editing {
-			renderSettingsDivider(c, "div-custom-ep-add")
-			ui.Row(c.Key("row-custom-ep-add")).
-				Padding(Space4, Space5).
+			renderSettingsDivider("div-custom-ep-add")
+			ui.Row().Key("row-custom-ep-add").
+				Style(ui.Style{Padding: style.Pad(Space4, Space5)}).
 				Children(func() {
-					addBtn := ui.ButtonBase(c.Key("btn-add-custom-ep")).
+					addBtn := ui.ButtonBase().Key("btn-add-custom-ep").
 						Label(locale.T("setExtAddEndpoint")).
 						Disabled(busy).
-						Radius(RadiusSM).
-						Padding(Space2, Space4).
-						Background(ThemeHover(c)).
-						Cursor(ui.CursorPointer)
+						Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+							Space2, Space4), Background: ThemeHover(), Cursor: style.CursorPointer})
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 					if !busy && addBtn.Hovered() {
-						addBtn.Background(ThemeOverlay(c, 0.15))
+						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						addBtn.Background(ThemeOverlay(0.15))
 					}
-					focusRing(c, addBtn)
-					if addBtn.Clicked() {
+					focusRing(addBtn)
+					addBtn.OnClick(func() {
 						st.mu.Lock()
 						openCustomEndpointForm(st, nil, endpointFormScopeCustom)
 						st.mu.Unlock()
 						st.invalidate()
-					}
+					})
 					addBtn.Children(func() {
-						ui.Text(c, locale.T("setExtAddEndpoint")).
-							FontSize(uiFont(TypeBody)).
-							TextColor(ThemeAccent(c))
+						ui.Text(locale.T("setExtAddEndpoint")).
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
 					})
 				})
 		} else {
 			// 编辑表单展开
-			renderSettingsDivider(c, "div-custom-ep-form-start")
+			renderSettingsDivider("div-custom-ep-form-start")
 
 			formTitle := locale.T("setExtAddCustomEndpoint")
 			if editID != "" {
 				formTitle = locale.T("setExtEditCustomEndpoint")
 			}
-			ui.Row(c.Key("row-ep-form-title")).
-				Padding(Space4, Space5, Space1, Space5).
+			ui.Row().Key("row-ep-form-title").
+				Style(ui.Style{Padding: style.Pad(Space4, Space5, Space1, Space5)}).
 				Children(func() {
-					ui.Text(c, formTitle).
-						FontSize(uiFont(TypeProse)).
-						FontWeight(600).
-						TextColor(ThemePrimaryText(c))
+					ui.Text(formTitle).
+						Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText()})
 				})
 
 			// 1. 名称
-			renderSettingRow(c, "row-ep-form-name", locale.T("setExtName"), func() {
-				providerDraftInput(c, st, "input-ep-name", locale.T("setExtEndpointName"), locale.T("setExtEndpointName"), nameDraft, false, func(v string) { st.endpoints.editName = v })
+			renderSettingRow("row-ep-form-name", locale.T("setExtName"), func() {
+				providerDraftInput(st, "input-ep-name", locale.T("setExtEndpointName"), locale.T("setExtEndpointName"), nameDraft, false, func(v string) { st.endpoints.editName = v })
 			})
 
-			renderSettingsDivider(c, "div-ep-form-1")
+			renderSettingsDivider("div-ep-form-1")
 
 			// 2. BaseURL
-			renderSettingRow(c, "row-ep-form-baseurl", locale.T("setExtBaseURL"), func() {
-				providerDraftInput(c, st, "input-ep-baseurl", locale.T("setExtEndpointBaseURL"), "https://host/v1", baseDraft, false, func(v string) { st.endpoints.editBaseURL = v })
+			renderSettingRow("row-ep-form-baseurl", locale.T("setExtBaseURL"), func() {
+				providerDraftInput(st, "input-ep-baseurl", locale.T("setExtEndpointBaseURL"), "https://host/v1", baseDraft, false, func(v string) { st.endpoints.editBaseURL = v })
 			})
 
-			renderSettingsDivider(c, "div-ep-form-2")
+			renderSettingsDivider("div-ep-form-2")
 
 			// 3. 默认模型（可选，留空则由端点自动选择）
-			renderSettingRow(c, "row-ep-form-model", locale.T("setExtDefaultModel"), func() {
-				providerDraftInput(c, st, "input-ep-model", locale.T("setExtEndpointDefaultModel"), locale.T("setExtEndpointModelPlaceholder"), modelDraft, false, func(v string) { st.endpoints.editModel = v })
+			renderSettingRow("row-ep-form-model", locale.T("setExtDefaultModel"), func() {
+				providerDraftInput(st, "input-ep-model", locale.T("setExtEndpointDefaultModel"), locale.T("setExtEndpointModelPlaceholder"), modelDraft, false, func(v string) { st.endpoints.editModel = v })
 			})
 
-			renderSettingsDivider(c, "div-ep-form-3")
+			renderSettingsDivider("div-ep-form-3")
 
 			// 4. API Key（编辑已有端点时 Key 框留空并提示“留空则保留已保存的 Key”）
 			keyPlaceholder := "API Key"
 			if editID != "" {
 				keyPlaceholder = locale.T("setExtKeepSavedKeyPlaceholder")
 			}
-			renderSettingRow(c, "row-ep-form-apikey", locale.T("setExtAPIKey"), func() {
-				providerDraftInput(c, st, "input-ep-apikey", locale.T("setExtEndpointAPIKey"), keyPlaceholder, keyDraft, true, func(v string) { st.endpoints.editAPIKey = v })
+			renderSettingRow("row-ep-form-apikey", locale.T("setExtAPIKey"), func() {
+				providerDraftInput(st, "input-ep-apikey", locale.T("setExtEndpointAPIKey"), keyPlaceholder, keyDraft, true, func(v string) { st.endpoints.editAPIKey = v })
 			})
 
 			// 测试结果展示
 			if testErr != "" {
-				renderSettingsDivider(c, "div-ep-form-test-err")
-				ui.Row(c.Key("row-ep-form-test-err")).
-					Padding(Space3, Space5).
+				renderSettingsDivider("div-ep-form-test-err")
+				ui.Row().Key("row-ep-form-test-err").
+					Style(ui.Style{Padding: style.Pad(Space3, Space5)}).
 					Children(func() {
-						ui.Text(c, testErr).
-							FontSize(uiFont(TypeFootnote)).
-							TextColor(ThemeDanger(c))
+						ui.Text(testErr).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 					})
 			} else if testResult != nil {
-				renderSettingsDivider(c, "div-ep-form-test-res")
-				ui.Row(c.Key("row-ep-form-test-res")).
-					Padding(Space3, Space5).
+				renderSettingsDivider("div-ep-form-test-res")
+				ui.Row().Key("row-ep-form-test-res").
+					Style(ui.Style{Padding: style.Pad(Space3, Space5)}).
 					Children(func() {
 						if testResult.OK {
 							msg := locale.T("setExtConnectSuccessModels", "ms", testResult.Latency.Milliseconds(), "count", len(testResult.Models))
-							ui.Text(c, msg).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(ThemeSuccess(c))
+							ui.Text(msg).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSuccess()})
 						} else {
 							msg := testResult.Message
 							if msg == "" {
 								msg = locale.T("setExtConnectFailed")
 							}
-							ui.Text(c, msg).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(ThemeDanger(c))
+							ui.Text(msg).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 						}
 					})
 			}
 
 			// 保存表单错误
 			if editErr != "" {
-				renderSettingsDivider(c, "div-ep-form-edit-err")
-				ui.Row(c.Key("row-ep-form-edit-err")).
-					Padding(Space3, Space5).
+				renderSettingsDivider("div-ep-form-edit-err")
+				ui.Row().Key("row-ep-form-edit-err").
+					Style(ui.Style{Padding: style.Pad(Space3, Space5)}).
 					Children(func() {
-						ui.Text(c, editErr).
-							FontSize(uiFont(TypeFootnote)).
-							TextColor(ThemeDanger(c))
+						ui.Text(editErr).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 					})
 			}
 
-			renderSettingsDivider(c, "div-ep-form-actions")
+			renderSettingsDivider("div-ep-form-actions")
 
 			// 操作按钮栏：“测试连接”“保存”“取消”
-			ui.Row(c.Key("row-ep-form-buttons")).
-				Padding(Space4, Space5).
-				Gap(Space4).
+			ui.Row().Key("row-ep-form-buttons").
+				Style(ui.Style{Padding: style.Pad(Space4, Space5), Gap: Space4}).
 				Children(func() {
 					// 测试连接
 					testBtnText := locale.T("setExtTestConnection")
 					if testing {
 						testBtnText = locale.T("setExtTesting")
 					}
-					testBtn := ui.ButtonBase(c.Key("btn-ep-test")).
+					testBtn := ui.ButtonBase().Key("btn-ep-test").
 						Label(testBtnText).
-						Radius(RadiusSM).
-						Padding(Space2, Space4).
-						Background(ThemeHover(c)).
-						Disabled(busy).
-						Cursor(ui.CursorPointer)
+						Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+							Space2, Space4), Background: ThemeHover(), Cursor: style.CursorPointer}).Disabled(busy)
+
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 					if !busy && testBtn.Hovered() {
-						testBtn.Background(ThemeOverlay(c, 0.15))
+						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						testBtn.Background(ThemeOverlay(0.15))
 					}
-					focusRing(c, testBtn)
+					focusRing(testBtn)
+					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 					if !testing && testBtn.Clicked() {
 						testCustomEndpoint(st)
 					}
 					testBtn.Children(func() {
-						ui.Text(c, testBtnText).
-							FontSize(uiFont(TypeBody)).
-							TextColor(ThemePrimaryText(c))
+						ui.Text(testBtnText).
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
 					})
 
 					// 保存按钮
@@ -930,48 +929,47 @@ func renderPageCustomEndpoints(c *ui.Context, st *SettingsState) {
 					if saving {
 						saveBtnText = locale.T("setExtSaving")
 					}
-					saveBtn := ui.ButtonBase(c.Key("btn-ep-save")).
+					saveBtn := ui.ButtonBase().Key("btn-ep-save").
 						Label(saveBtnText).
-						Radius(RadiusSM).
-						Padding(Space2, Space4).
-						Background(ThemeAccent(c)).
-						Disabled(busy).
-						Cursor(ui.CursorPointer)
+						Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+							Space2, Space4), Background: ThemeAccent(), Cursor: style.CursorPointer}).Disabled(busy)
+
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 					if !busy && saveBtn.Hovered() {
-						saveBtn.Background(ThemeAccent(c).Alpha(0.85))
+						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						saveBtn.Background(ThemeAccent().Alpha(0.85))
 					}
-					focusRing(c, saveBtn)
+					focusRing(saveBtn)
+					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 					if !saving && saveBtn.Clicked() {
 						saveCustomEndpoint(st)
 					}
 					saveBtn.Children(func() {
-						ui.Text(c, saveBtnText).
-							FontSize(uiFont(TypeBody)).
-							TextColor(ThemeOnAccent(c))
+						ui.Text(saveBtnText).
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeOnAccent()})
 					})
 
 					// 取消按钮
-					cancelBtn := ui.ButtonBase(c.Key("btn-ep-cancel")).
+					cancelBtn := ui.ButtonBase().Key("btn-ep-cancel").
 						Label(locale.T("commonCancel")).
-						Radius(RadiusSM).
-						Padding(Space2, Space4).
-						Background(ThemeHover(c)).
-						Disabled(busy).
-						Cursor(ui.CursorPointer)
+						Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+							Space2, Space4), Background: ThemeHover(), Cursor: style.CursorPointer}).Disabled(busy)
+
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 					if !busy && cancelBtn.Hovered() {
-						cancelBtn.Background(ThemeOverlay(c, 0.15))
+						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						cancelBtn.Background(ThemeOverlay(0.15))
 					}
-					focusRing(c, cancelBtn)
-					if cancelBtn.Clicked() {
+					focusRing(cancelBtn)
+					cancelBtn.OnClick(func() {
 						st.mu.Lock()
 						closeCustomEndpointForm(st)
 						st.mu.Unlock()
 						st.invalidate()
-					}
+					})
 					cancelBtn.Children(func() {
-						ui.Text(c, locale.T("commonCancel")).
-							FontSize(uiFont(TypeBody)).
-							TextColor(ThemeSecondaryText(c))
+						ui.Text(locale.T("commonCancel")).
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 					})
 				})
 		}
@@ -1027,7 +1025,7 @@ func apiProviderListEntries(st *SettingsState) []providerListEntry {
 }
 
 // providerDraftInput 只把本帧快照交给控件，避免与后台保存协程竞争。
-func providerDraftInput(c *ui.Context, st *SettingsState, key, label, placeholder string, value string, password bool, set func(string)) {
+func providerDraftInput(st *SettingsState, key, label, placeholder string, value string, password bool, set func(string)) {
 	ctl := textFunc(
 		func(*SettingsState) (string, bool) { return value, false },
 		func(_ *SettingsState, v string) {
@@ -1040,7 +1038,7 @@ func providerDraftInput(c *ui.Context, st *SettingsState, key, label, placeholde
 	if password {
 		ctl = ctl.withSecret()
 	}
-	ctl.render(c, st, setting{ID: key, Title: label})
+	ctl.render(st, setting{ID: key, Title: label})
 }
 
 // providerDefaultPlaceholder 用供应商默认值当占位符；没有默认值时说明可以留空。
@@ -1051,32 +1049,36 @@ func providerDefaultPlaceholder(defaultValue string) string {
 	return defaultValue
 }
 
-func providerSheetButton(c *ui.Context, key, label string, disabled bool, action func()) {
-	providerSheetButtonWithColor(c, key, label, disabled, ThemePrimaryText(c), action)
+func providerSheetButton(key, label string, disabled bool, action func()) {
+	providerSheetButtonWithColor(key, label, disabled, ThemePrimaryText(), action)
 }
 
-func providerSheetButtonWithColor(c *ui.Context, key, label string, disabled bool, textColor ui.Color, action func()) {
-	b := ui.ButtonBase(c.Key(key)).Label(label).Disabled(disabled).Radius(RadiusSM).Padding(Space2, Space4).Background(ThemeHover(c)).Cursor(ui.CursorPointer)
+func providerSheetButtonWithColor(key, label string, disabled bool, textColor style.Color, action func()) {
+	b := ui.ButtonBase().Key(key).Label(label).Disabled(disabled).Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(Space2, Space4), Background: ThemeHover(), Cursor: style.CursorPointer})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if !disabled && b.Hovered() {
-		b.Background(ThemeOverlay(c, 0.15))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		b.Background(ThemeOverlay(0.15))
 	}
-	focusRing(c, b)
-	if b.Clicked() {
+	focusRing(b)
+	b.OnClick(func() {
 		action()
-	}
-	b.Children(func() { ui.Text(c, label).FontSize(uiFont(TypeBody)).TextColor(textColor) })
+	})
+	b.Children(func() { ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: textColor}) })
 }
 
-func providerSheetPrimaryButton(c *ui.Context, key, label string, disabled bool, action func()) {
-	b := ui.ButtonBase(c.Key(key)).Label(label).Disabled(disabled).Radius(RadiusSM).Padding(Space2, Space4).Background(ThemeAccent(c)).Cursor(ui.CursorPointer)
+func providerSheetPrimaryButton(key, label string, disabled bool, action func()) {
+	b := ui.ButtonBase().Key(key).Label(label).Disabled(disabled).Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(Space2, Space4), Background: ThemeAccent(), Cursor: style.CursorPointer})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if !disabled && b.Hovered() {
-		b.Background(ThemeAccent(c).Alpha(0.85))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		b.Background(ThemeAccent().Alpha(0.85))
 	}
-	focusRing(c, b)
-	if b.Clicked() {
+	focusRing(b)
+	b.OnClick(func() {
 		action()
-	}
-	b.Children(func() { ui.Text(c, label).FontSize(uiFont(TypeBody)).TextColor(ThemeOnAccent(c)) })
+	})
+	b.Children(func() { ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeOnAccent()}) })
 }
 
 // apiProviderSheetState 是 API 供应商面板一帧的状态快照；草稿字段来自编辑态，避免与后台保存竞争。
@@ -1176,70 +1178,71 @@ func apiProviderSheetSections(st *SettingsState, kind, id string) []providerShee
 		{
 			ID:    "sec-provider-account",
 			Title: locale.T("setExtAccounts"),
-			Render: func(c *ui.Context, st *SettingsState) {
+			Render: func(st *SettingsState) {
 				state, ok := apiProviderSheetStateFor(st, kind, id)
 				if !ok {
 					return
 				}
-				renderSettingsSection(c, "sec-provider-account", "", func() {
+				renderSettingsSection("sec-provider-account", "", func() {
 					rowIndex := 0
 					nextRow := func(divKey string, render func()) {
 						if rowIndex > 0 {
-							renderSettingsDivider(c, divKey)
+							renderSettingsDivider(divKey)
 						}
 						render()
 						rowIndex++
 					}
-					if providerSheetHasStatusRow(c, st, kind, id) {
+					if providerSheetHasStatusRow(st, kind, id) {
 						nextRow("div-provider-status", func() {
-							renderProviderSheetStatusRow(c, st, kind, id)
+							renderProviderSheetStatusRow(st, kind, id)
 						})
 					}
 					if kind == "custom" {
 						nextRow("div-ep-form-name", func() {
-							renderSettingRow(c, "row-ep-form-name", locale.T("setExtName"), func() {
-								providerDraftInput(c, st, "input-ep-sheet-name", locale.T("setExtEndpointName"), locale.T("setExtEndpointName"), state.name, false, func(v string) { st.endpoints.editName = v })
+							renderSettingRow("row-ep-form-name", locale.T("setExtName"), func() {
+								providerDraftInput(st, "input-ep-sheet-name", locale.T("setExtEndpointName"), locale.T("setExtEndpointName"), state.name, false, func(v string) { st.endpoints.editName = v })
 							})
 						})
 						nextRow("div-ep-form-baseurl", func() {
-							renderSettingRow(c, "row-ep-form-baseurl", locale.T("setExtBaseURL"), func() {
-								providerDraftInput(c, st, "input-ep-sheet-baseurl", locale.T("setExtEndpointBaseURL"), "https://host/v1", state.base, false, func(v string) { st.endpoints.editBaseURL = v })
+							renderSettingRow("row-ep-form-baseurl", locale.T("setExtBaseURL"), func() {
+								providerDraftInput(st, "input-ep-sheet-baseurl", locale.T("setExtEndpointBaseURL"), "https://host/v1", state.base, false, func(v string) { st.endpoints.editBaseURL = v })
 							})
 						})
 						nextRow("div-ep-form-model", func() {
-							renderSettingRow(c, "row-ep-form-model", locale.T("setExtDefaultModel"), func() {
-								providerDraftInput(c, st, "input-ep-sheet-model", locale.T("setExtEndpointDefaultModel"), locale.T("setExtDefaultModel"), state.model, false, func(v string) { st.endpoints.editModel = v })
+							renderSettingRow("row-ep-form-model", locale.T("setExtDefaultModel"), func() {
+								providerDraftInput(st, "input-ep-sheet-model", locale.T("setExtEndpointDefaultModel"), locale.T("setExtDefaultModel"), state.model, false, func(v string) { st.endpoints.editModel = v })
 							})
 						})
 						nextRow("div-ep-form-apikey", func() {
-							renderSettingRow(c, "row-ep-form-apikey", locale.T("setExtAPIKey"), func() {
-								providerDraftInput(c, st, "input-ep-sheet-apikey", locale.T("setExtEndpointAPIKey"), locale.T("setExtKeepSavedKeyPlaceholder"), state.key, true, func(v string) { st.endpoints.editAPIKey = v })
+							renderSettingRow("row-ep-form-apikey", locale.T("setExtAPIKey"), func() {
+								providerDraftInput(st, "input-ep-sheet-apikey", locale.T("setExtEndpointAPIKey"), locale.T("setExtKeepSavedKeyPlaceholder"), state.key, true, func(v string) { st.endpoints.editAPIKey = v })
 							})
 						})
 						return
 					}
 					if needsEndpoint {
 						nextRow("div-preset-form-baseurl", func() {
-							renderSettingRow(c, "row-preset-form-baseurl", locale.T("setExtBaseURL"), func() {
-								providerDraftInput(c, st, "input-preset-sheet-baseurl", locale.T("setExtPresetBaseURL"), providerDefaultPlaceholder(state.provider.DefaultBaseURL), state.base, false, func(v string) { st.presets.baseURLDraft = v })
+							renderSettingRow("row-preset-form-baseurl", locale.T("setExtBaseURL"), func() {
+								providerDraftInput(st, "input-preset-sheet-baseurl", locale.T("setExtPresetBaseURL"), providerDefaultPlaceholder(state.provider.DefaultBaseURL), state.base, false, func(v string) { st.presets.baseURLDraft = v })
 							})
 						})
 						nextRow("div-preset-form-model", func() {
-							renderSettingRow(c, "row-preset-form-model", locale.T("setExtDefaultModel"), func() {
-								providerDraftInput(c, st, "input-preset-sheet-model", locale.T("setExtPresetDefaultModel"), providerDefaultPlaceholder(state.provider.DefaultModel), state.model, false, func(v string) { st.presets.modelDraft = v })
+							renderSettingRow("row-preset-form-model", locale.T("setExtDefaultModel"), func() {
+								providerDraftInput(st, "input-preset-sheet-model", locale.T("setExtPresetDefaultModel"), providerDefaultPlaceholder(state.provider.DefaultModel), state.model, false, func(v string) { st.presets.modelDraft = v })
 							})
 						})
 					}
 					nextRow("div-preset-form-apikey", func() {
-						renderSettingRow(c, "row-preset-form-apikey", locale.T("setExtAPIKey"), func() {
-							providerDraftInput(c, st, "input-preset-sheet-apikey", locale.T("setExtPresetAPIKey"), locale.T("setExtKeepSavedKeyPlaceholder"), state.key, true, func(v string) { st.presets.apiKeyDraft = v })
+						renderSettingRow("row-preset-form-apikey", locale.T("setExtAPIKey"), func() {
+							providerDraftInput(st, "input-preset-sheet-apikey", locale.T("setExtPresetAPIKey"), locale.T("setExtKeepSavedKeyPlaceholder"), state.key, true, func(v string) { st.presets.apiKeyDraft = v })
 						})
 					})
-					renderProviderBalancePanel(c, st, id)
+					renderProviderBalancePanel(st, id)
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if state.credits.BreakdownText != "" {
-						renderSettingsDivider(c, "div-provider-balance-breakdown")
-						renderSettingRow(c, "row-provider-balance-breakdown", locale.T("setExtBalanceBreakdown"), func() {
-							ui.Text(c, state.credits.BreakdownText).FontSize(uiFont(TypeBody)).TextColor(ThemeSecondaryText(c))
+						renderSettingsDivider("div-provider-balance-breakdown")
+						renderSettingRow("row-provider-balance-breakdown", locale.T("setExtBalanceBreakdown"), func() {
+							ui.Text(state.credits.BreakdownText).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 						})
 					}
 				})
@@ -1248,48 +1251,46 @@ func apiProviderSheetSections(st *SettingsState, kind, id string) []providerShee
 	}
 }
 
-func renderAPIProviderSheetFooter(c *ui.Context, st *SettingsState, kind, id string) {
+func renderAPIProviderSheetFooter(st *SettingsState, kind, id string) {
 	state, ok := apiProviderSheetStateFor(st, kind, id)
 	if !ok {
 		return
 	}
-	ui.Column(c.Key("provider-sheet-status")).
+	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	ui.Column().Key("provider-sheet-status").
 		Shrink(1).
 		Children(func() {
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case state.errText != "":
-				ui.Text(c, state.errText).FontSize(uiFont(TypeCaption)).TextColor(ThemeDanger(c)).SingleLine()
+				ui.Text(state.errText).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1})
 			case state.testErr != "":
-				ui.Text(c, state.testErr).FontSize(uiFont(TypeCaption)).TextColor(ThemeDanger(c)).SingleLine()
+				ui.Text(state.testErr).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1})
 			case state.result != nil && state.result.OK:
-				ui.Row(c.Key("provider-sheet-status-ok")).
-					AlignItems(ui.Center).
-					Gap(Space2).
+				ui.Row().Key("provider-sheet-status-ok").
+					Style(ui.Style{Align: style.Center, Gap: Space2}).
 					Children(func() {
-						ui.Icon(c, IconCheck()).Size(IconSM, IconSM).TextColor(ThemeSuccess(c))
-						ui.Text(c, locale.T("setExtLatencyModels", "ms", state.result.Latency.Milliseconds(), "count", len(state.result.Models))).
-							FontSize(uiFont(TypeCaption)).
-							TextColor(ThemeSecondaryText(c))
+						ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()})
+						ui.Text(locale.T("setExtLatencyModels", "ms", state.result.Latency.Milliseconds(), "count", len(state.result.Models))).
+							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 					})
 			case state.result != nil:
 				msg := state.result.Message
 				if msg == "" {
 					msg = locale.T("setExtConnectFailed")
 				}
-				ui.Text(c, msg).FontSize(uiFont(TypeCaption)).TextColor(ThemeDanger(c)).SingleLine()
+				ui.Text(msg).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1})
 			}
 		})
-	ui.Row(c.Key("provider-sheet-actions")).
-		Grow(1).
-		AlignItems(ui.Center).
-		Gap(Space4).
+	ui.Row().Key("provider-sheet-actions").
+		Style(ui.Style{Grow: 1, Align: style.Center, Gap: Space4}).
 		Children(func() {
 			if kind == "custom" {
 				label := locale.T("commonDelete")
 				if state.confirm {
 					label = locale.T("setExtConfirmDelete")
 				}
-				providerSheetButtonWithColor(c, "provider-sheet-delete", label, state.busy, ThemeDanger(c), func() {
+				providerSheetButtonWithColor("provider-sheet-delete", label, state.busy, ThemeDanger(), func() {
 					if state.confirm {
 						deleteCustomEndpoint(st, id)
 						return
@@ -1300,8 +1301,8 @@ func renderAPIProviderSheetFooter(c *ui.Context, st *SettingsState, kind, id str
 					st.invalidate()
 				})
 			}
-			ui.Box(c.Key("provider-sheet-footer-spacer")).Grow(1)
-			providerSheetButton(c, "provider-sheet-cancel", locale.T("commonCancel"), state.busy, func() {
+			ui.Box().Key("provider-sheet-footer-spacer").Style(ui.Style{Grow: 1})
+			providerSheetButton("provider-sheet-cancel", locale.T("commonCancel"), state.busy, func() {
 				st.mu.Lock()
 				if kind == "custom" {
 					closeCustomEndpointForm(st)
@@ -1318,13 +1319,13 @@ func renderAPIProviderSheetFooter(c *ui.Context, st *SettingsState, kind, id str
 				if state.testing {
 					label = locale.T("setExtTesting")
 				}
-				providerSheetButton(c, "provider-sheet-test", label, state.busy, func() { testCustomEndpoint(st) })
+				providerSheetButton("provider-sheet-test", label, state.busy, func() { testCustomEndpoint(st) })
 			}
 			label := locale.T("commonSave")
 			if state.busy && !state.testing {
 				label = locale.T("setExtSaving")
 			}
-			providerSheetPrimaryButton(c, "provider-sheet-save", label, state.busy, func() {
+			providerSheetPrimaryButton("provider-sheet-save", label, state.busy, func() {
 				if kind == "custom" {
 					saveCustomEndpoint(st)
 				} else {
@@ -1335,14 +1336,14 @@ func renderAPIProviderSheetFooter(c *ui.Context, st *SettingsState, kind, id str
 }
 
 // renderAPIProviderSheetSections 整块堆叠，仅供测试与调试；生产路径由 providerSheet 外壳按节渲染。
-func renderAPIProviderSheetSections(c *ui.Context, st *SettingsState, kind, id string) {
+func renderAPIProviderSheetSections(st *SettingsState, kind, id string) {
 	if _, ok := apiProviderSheetStateFor(st, kind, id); !ok {
 		return
 	}
 	for _, def := range apiProviderSheetSections(st, kind, id) {
-		def.Render(c, st)
+		def.Render(st)
 	}
-	renderAPIProviderSheetFooter(c, st, kind, id)
+	renderAPIProviderSheetFooter(st, kind, id)
 }
 
 func providerAddAvailablePresets(presets []ProviderSetting) []ProviderSetting {
@@ -1370,7 +1371,7 @@ func providerAddSelectedPreset(available []ProviderSetting, selected string) (*P
 	return &p, 0
 }
 
-func renderProviderAddSheetBody(c *ui.Context, st *SettingsState, cliCandidates []providerListEntry) {
+func renderProviderAddSheetBody(st *SettingsState, cliCandidates []providerListEntry) {
 	st.mu.Lock()
 	kind := st.presets.addType
 	selected := st.presets.addPresetID
@@ -1403,8 +1404,8 @@ func renderProviderAddSheetBody(c *ui.Context, st *SettingsState, cliCandidates 
 	if choice == 2 {
 		choice = 1
 	}
-	renderSettingsSection(c, "sec-provider-add", "", func() {
-		renderSettingRow(c, "row-provider-add-type", locale.T("setExtType"), func() {
+	renderSettingsSection("sec-provider-add", "", func() {
+		renderSettingRow("row-provider-add-type", locale.T("setExtType"), func() {
 			choiceFunc(
 				[]string{locale.T("setExtAgents"), "API Key"},
 				func(*SettingsState) (int, bool) { return choice, false },
@@ -1429,7 +1430,7 @@ func renderProviderAddSheetBody(c *ui.Context, st *SettingsState, cliCandidates 
 					st.mu.Unlock()
 					st.invalidate()
 				},
-			).render(c, st, setting{ID: "provider-add-type", Title: locale.T("setExtType")})
+			).render(st, setting{ID: "provider-add-type", Title: locale.T("setExtType")})
 		})
 
 		switch kind {
@@ -1439,9 +1440,9 @@ func renderProviderAddSheetBody(c *ui.Context, st *SettingsState, cliCandidates 
 					continue
 				}
 				e := entry
-				renderSettingsDivider(c, "div-provider-add-cli-"+e.ID)
-				renderSettingRow(c, "row-provider-add-cli-"+e.ID, e.Name, func() {
-					providerSheetButton(c, "provider-add-cli-"+e.ID, locale.T("setExtEnableItem", "name", e.Name), e.Locked || !e.CanToggle || e.Toggle == nil, func() { e.Toggle(true) })
+				renderSettingsDivider("div-provider-add-cli-" + e.ID)
+				renderSettingRow("row-provider-add-cli-"+e.ID, e.Name, func() {
+					providerSheetButton("provider-add-cli-"+e.ID, locale.T("setExtEnableItem", "name", e.Name), e.Locked || !e.CanToggle || e.Toggle == nil, func() { e.Toggle(true) })
 				})
 			}
 		case 1, 2:
@@ -1454,9 +1455,9 @@ func renderProviderAddSheetBody(c *ui.Context, st *SettingsState, cliCandidates 
 			if customMode {
 				presetIdx = len(available)
 			}
-			renderSettingsDivider(c, "div-provider-add-preset")
+			renderSettingsDivider("div-provider-add-preset")
 			// 沿用 row-provider-add-preset- 前缀以匹配 settings.go 的搜索定位分支。
-			renderSettingRow(c, "row-provider-add-preset-select", locale.T("setExtPreset"), func() {
+			renderSettingRow("row-provider-add-preset-select", locale.T("setExtPreset"), func() {
 				choiceFunc(
 					presetOptions,
 					func(*SettingsState) (int, bool) { return presetIdx, busy },
@@ -1483,46 +1484,47 @@ func renderProviderAddSheetBody(c *ui.Context, st *SettingsState, cliCandidates 
 						st.mu.Unlock()
 						st.invalidate()
 					},
-				).render(c, st, setting{ID: "provider-add-preset", Title: locale.T("setExtPreset")})
+				).render(st, setting{ID: "provider-add-preset", Title: locale.T("setExtPreset")})
 			})
 
 			if customMode {
-				renderSettingsDivider(c, "div-provider-add-name")
-				renderSettingRow(c, "row-provider-add-name", locale.T("setExtName"), func() {
-					providerDraftInput(c, st, "provider-add-name", locale.T("setExtEndpointName"), locale.T("setExtEndpointName"), name, false, func(v string) { st.endpoints.editName = v })
+				renderSettingsDivider("div-provider-add-name")
+				renderSettingRow("row-provider-add-name", locale.T("setExtName"), func() {
+					providerDraftInput(st, "provider-add-name", locale.T("setExtEndpointName"), locale.T("setExtEndpointName"), name, false, func(v string) { st.endpoints.editName = v })
 				})
-				renderSettingsDivider(c, "div-provider-add-baseurl")
-				renderSettingRow(c, "row-provider-add-baseurl", locale.T("setExtBaseURL"), func() {
-					providerDraftInput(c, st, "provider-add-baseurl", locale.T("setExtEndpointBaseURL"), "https://api.example.com/v1", base, false, func(v string) { st.endpoints.editBaseURL = v })
+				renderSettingsDivider("div-provider-add-baseurl")
+				renderSettingRow("row-provider-add-baseurl", locale.T("setExtBaseURL"), func() {
+					providerDraftInput(st, "provider-add-baseurl", locale.T("setExtEndpointBaseURL"), "https://api.example.com/v1", base, false, func(v string) { st.endpoints.editBaseURL = v })
 				})
-				renderSettingsDivider(c, "div-provider-add-model")
-				renderSettingRow(c, "row-provider-add-model", locale.T("setExtDefaultModel"), func() {
-					providerDraftInput(c, st, "provider-add-model", locale.T("setExtEndpointDefaultModel"), locale.T("setExtDefaultModel"), model, false, func(v string) { st.endpoints.editModel = v })
+				renderSettingsDivider("div-provider-add-model")
+				renderSettingRow("row-provider-add-model", locale.T("setExtDefaultModel"), func() {
+					providerDraftInput(st, "provider-add-model", locale.T("setExtEndpointDefaultModel"), locale.T("setExtDefaultModel"), model, false, func(v string) { st.endpoints.editModel = v })
 				})
-				renderSettingsDivider(c, "div-provider-add-apikey")
-				renderSettingRow(c, "row-provider-add-apikey", locale.T("setExtAPIKey"), func() {
-					providerDraftInput(c, st, "provider-add-key", locale.T("setExtEndpointAPIKey"), "API Key", key, true, func(v string) { st.endpoints.editAPIKey = v })
+				renderSettingsDivider("div-provider-add-apikey")
+				renderSettingRow("row-provider-add-apikey", locale.T("setExtAPIKey"), func() {
+					providerDraftInput(st, "provider-add-key", locale.T("setExtEndpointAPIKey"), "API Key", key, true, func(v string) { st.endpoints.editAPIKey = v })
 				})
 			} else if chosen, _ := providerAddSelectedPreset(available, selected); chosen != nil {
-				renderSettingsDivider(c, "div-provider-add-apikey")
-				renderSettingRow(c, "row-provider-add-apikey", locale.T("setExtAPIKey"), func() {
-					providerDraftInput(c, st, "provider-add-preset-key", locale.T("setExtPresetAPIKey"), "API Key", presetKey, true, func(v string) { st.presets.apiKeyDraft = v })
+				renderSettingsDivider("div-provider-add-apikey")
+				renderSettingRow("row-provider-add-apikey", locale.T("setExtAPIKey"), func() {
+					providerDraftInput(st, "provider-add-preset-key", locale.T("setExtPresetAPIKey"), "API Key", presetKey, true, func(v string) { st.presets.apiKeyDraft = v })
 				})
 			}
 		}
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errText != "" {
-			renderSettingsDivider(c, "div-provider-add-err")
-			ui.Row(c.Key("row-provider-add-err")).
-				Padding(settingsRowPadY, settingsRowPadX).
+			renderSettingsDivider("div-provider-add-err")
+			ui.Row().Key("row-provider-add-err").
+				Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)}).
 				Children(func() {
-					ui.Text(c, errText).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
+					ui.Text(errText).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 				})
 		}
 	})
 }
 
-func renderProviderAddSheetFooter(c *ui.Context, st *SettingsState) {
+func renderProviderAddSheetFooter(st *SettingsState) {
 	st.mu.Lock()
 	kind := st.presets.addType
 	selected := st.presets.addPresetID
@@ -1536,14 +1538,14 @@ func renderProviderAddSheetFooter(c *ui.Context, st *SettingsState) {
 	}
 	st.mu.Unlock()
 
-	ui.Box(c.Key("provider-add-footer-spacer")).Grow(1)
+	ui.Box().Key("provider-add-footer-spacer").Style(ui.Style{Grow: 1})
 	if customMode {
-		providerSheetPrimaryButton(c, "provider-add-custom-save", locale.T("commonAdd"), busy, func() { saveCustomEndpoint(st) })
+		providerSheetPrimaryButton("provider-add-custom-save", locale.T("commonAdd"), busy, func() { saveCustomEndpoint(st) })
 		return
 	}
 	if chosen, _ := providerAddSelectedPreset(available, selected); chosen != nil {
 		p := *chosen
-		providerSheetPrimaryButton(c, "provider-add-preset-save", locale.T("commonAdd"), busy || strings.TrimSpace(presetKey) == "", func() { p.Enabled = true; savePresetProvider(st, p, presetKey) })
+		providerSheetPrimaryButton("provider-add-preset-save", locale.T("commonAdd"), busy || strings.TrimSpace(presetKey) == "", func() { p.Enabled = true; savePresetProvider(st, p, presetKey) })
 	}
 }
 
@@ -1711,74 +1713,59 @@ func togglePresetProviderEnabled(st *SettingsState, s ProviderSetting, enabled b
 // renderCustomEndpointRow 渲染单个自定义端点的行头部：左侧图标 + 名称 + 一行状态摘要
 // （与 API Key 型 Provider 同一套文案），右侧固定列宽的启用开关与操作区。
 // extra 为调用方追加的状态行（如 Magpie 网关的连通状态）。
-func renderCustomEndpointRow(c *ui.Context, key, id, name string, ep CustomEndpoint, disabled bool, toggle func(enabled bool), controls func(), extra ...string) {
+func renderCustomEndpointRow(key, id, name string, ep CustomEndpoint, disabled bool, toggle func(enabled bool), controls func(), extra ...string) {
 	status := providerStatusSummary(providerStatusInput{Kind: providerKindAPIKey, HasAPIKey: ep.HasAPIKey})
-	summaryColor := ThemeSecondaryText(c)
+	summaryColor := ThemeSecondaryText()
 	if !status.Ready {
-		summaryColor = ThemeWarning(c)
+		summaryColor = ThemeWarning()
 	}
 	// 端点地址与模型名单独占一行，便于识别当前指向哪个服务。
 	endpointText := ep.BaseURL
 	if model := strings.TrimSpace(ep.Model); model != "" {
 		endpointText += " · " + model
 	}
-	ui.Row(c.Key(key)).
-		Padding(Space4, Space5).
-		Gap(Space5).
-		AlignItems(ui.Center).
+	ui.Row().Key(key).
+		Style(ui.Style{Padding: style.Pad(Space4, Space5), Gap: Space5, Align: style.Center}).
 		Children(func() {
-			ui.Row(c.Key(key + "-info")).
-				Grow(1).
-				MinWidth(160).
-				Gap(Space4).
-				AlignItems(ui.Center).
+			ui.Row().Key(key + "-info").
+				Style(ui.Style{Grow: 1, MinWidth: 160, Gap: Space4, Align: style.Center}).
 				Children(func() {
-					ui.Icon(c, ProviderIcon(id)).
-						Size(IconMD, IconMD).
-						TextColor(ThemeSecondaryText(c))
-					ui.Column(c.Key(key + "-texts")).
-						Gap(Space1).
+					ui.Icon(ProviderIcon(id)).
+						Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText()})
+					ui.Column().Key(key + "-texts").
+						Style(ui.Style{Gap: Space1}).
 						Children(func() {
-							ui.Text(c, name).
-								FontSize(uiFont(TypeProse)).
-								FontWeight(500).
-								TextColor(ThemePrimaryText(c)).
-								SingleLine()
-							ui.Text(c, providerSubtitleText(status)).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(summaryColor).
-								SingleLine()
+							ui.Text(name).
+								Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
+							ui.Text(providerSubtitleText(status)).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: summaryColor, MaxLines: 1})
+							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							if endpointText != "" {
-								ui.Text(c, endpointText).
-									FontSize(uiFont(TypeFootnote)).
-									TextColor(ThemeSecondaryText(c)).
-									SingleLine()
+								ui.Text(endpointText).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 							}
+							// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							for _, line := range extra {
 								if strings.TrimSpace(line) == "" {
 									continue
 								}
-								ui.Text(c, line).
-									FontSize(uiFont(TypeFootnote)).
-									TextColor(ThemeSecondaryText(c)).
-									SingleLine()
+								ui.Text(line).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 							}
 						})
 				})
 
-			ui.Box(c.Key(key + "-switch-slot")).
-				Width(providerSwitchSlotWidth).
-				AlignItems(ui.Center).
+			ui.Box().Key(key + "-switch-slot").
+				Style(ui.Style{Width: style.Px(providerSwitchSlotWidth), Align: style.Center}).
 				Children(func() {
 					toggleFunc(
 						func(*SettingsState) (bool, bool) { return ep.Enabled, false },
 						func(_ *SettingsState, on bool) { toggle(on) },
-					).withDisabled(func(*SettingsState) bool { return disabled }).render(c, nil, setting{ID: key, Title: name})
+					).withDisabled(func(*SettingsState) bool { return disabled }).render(nil, setting{ID: key, Title: name})
 				})
 
-			ui.Row(c.Key(key + "-actions")).
-				AlignItems(ui.Center).
-				Gap(Space4).
+			ui.Row().Key(key + "-actions").
+				Style(ui.Style{Align: style.Center, Gap: Space4}).
 				Children(controls)
 		})
 }

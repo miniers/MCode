@@ -1,10 +1,8 @@
 package mcodeui
 
-import "github.com/egoist/mygo/ui"
-
 // currentDensity 返回本帧的界面密度：沿用外观设置里的 conversation_density，
 // 没有会话状态时按舒适档。密度只由配置决定，参数 c 让所有调用点保持同一写法。
-func currentDensity(c *ui.Context, s *chatState) Density {
+func currentDensity(s *chatState) Density {
 	return densityFor(s)
 }
 

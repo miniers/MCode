@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -32,10 +33,12 @@ func stewardQuietClockOptions(current string) []string {
 
 // renderStewardQuietClock 渲染安静时段的一个时刻选择框；选到与另一端相同的时刻时不保存，
 // 配置归一化会把首尾相等的时段清空，界面表现为开关自己关掉。
-func renderStewardQuietClock(c *ui.Context, st *SettingsState, key, label, initial, other string, write func(*config.Config, string)) {
+func renderStewardQuietClock(st *SettingsState, key, label, initial, other string, write func(*config.Config, string)) {
 	current := initial
-	sel := ui.Select(c.Key(key), &current, stewardQuietClockOptions(current)).
-		Label(label).Width(settingsFieldNarrowWidth)
+	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep current in a *ui.Signal and pass it
+	sel := ui.Select(&current, stewardQuietClockOptions(current)).Key(key).
+		Label(label).Style(ui.Style{Width: s.Px(settingsFieldNarrowWidth)})
+	// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 	if !sel.Changed() || current == initial {
 		return
 	}
@@ -137,7 +140,7 @@ var stewardModelSection = settingsSection{
 
 // renderStewardTaskModelControl 画总管下发任务的模型胶囊：选编排配对即任务走编排，选单个模型即不走编排；
 // 选过之后可退回自动。
-func renderStewardTaskModelControl(c *ui.Context, st *SettingsState) {
+func renderStewardTaskModelControl(st *SettingsState) {
 	catalog := settingsModelPickerCatalog(st)
 	sel := stewardTaskModelSelection(st.cfg, catalog)
 	pairs := readySwarmPairs(st.cfg, st.cfg.Orchestration.Pairs, catalog.Providers, catalog.Pins)
@@ -145,9 +148,8 @@ func renderStewardTaskModelControl(c *ui.Context, st *SettingsState) {
 	if hasPair {
 		sel = ModelSelection{}
 	}
-	ui.Row(c.Key("wrap-steward-task-model")).
-		AlignItems(ui.Center).
-		Gap(Space1).
+	ui.Row().Key("wrap-steward-task-model").
+		Style(ui.Style{Align: s.Center, Gap: Space1}).
 		Children(func() {
 			props := swarmModelCapsuleProps(st, "steward-task-model", "steward-task-model", sel, locale.T("setPageAuto"), locale.T("setPageStewardSelectTaskModel"), func(next ModelSelection) {
 				commitSettingsControl(st, func(cfg *config.Config) {
@@ -171,49 +173,49 @@ func renderStewardTaskModelControl(c *ui.Context, st *SettingsState) {
 				props.CapsuleLabel = swarmPairTitle(pair, catalog.Providers)
 				props.Tooltip = swarmPairTooltip(pair, "", catalog.Providers)
 			}
-			renderModelPicker(c, catalog.apply(props))
+			renderModelPicker(catalog.apply(props))
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if hasPair || !swarmEmptySelection(sel) {
-				btnClear := ui.ButtonBase(c.Key("btn-steward-task-model-clear")).
+				btnClear := ui.ButtonBase().Key("btn-steward-task-model-clear").
 					Label(locale.T("setPageAuto")).
-					Padding(settingsBadgePadY, Space3).
-					Radius(RadiusSM).
-					Background(ui.Transparent).
-					Cursor(ui.CursorPointer)
+					Style(ui.Style{Padding: s.Pad(settingsBadgePadY, Space3), Radius: RadiusSM, Background: s.Transparent, Cursor: s.CursorPointer})
 				{
-					scale := motionPressScale(c, btnClear, "button-press-scale", btnClear.Pressed())
+					// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+					scale := motionPressScale(btnClear, "button-press-scale", btnClear.Pressed())
+					// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 					btnClear.Scale(scale, scale)
 				}
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if btnClear.Hovered() {
-					btnClear.Background(ThemeHover(c))
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					btnClear.Background(ThemeHover())
 				}
-				focusRing(c, btnClear)
-				if btnClear.Clicked() {
+				focusRing(btnClear)
+				btnClear.OnClick(func() {
 					commitSettingsControl(st, func(cfg *config.Config) {
 						cfg.Orchestration.Steward.TaskProvider = ""
 						cfg.Orchestration.Steward.TaskModel = ""
 						cfg.Orchestration.Steward.TaskEffort = ""
 						cfg.Orchestration.Steward.TaskPairID = ""
 					})
-				}
+				})
 				btnClear.Children(func() {
-					ui.Text(c, locale.T("setPageAuto")).
-						FontSize(uiFont(TypeCaption)).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(locale.T("setPageAuto")).
+						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 				})
 			}
 		})
 }
 
 // renderStewardModelControl 画模型胶囊，以及选过模型后出现的「自动」退回按钮。
-func renderStewardModelControl(c *ui.Context, st *SettingsState) {
+func renderStewardModelControl(st *SettingsState) {
 	catalog := frontdeskModelPickerCatalog(settingsModelPickerCatalog(st), st.cfg)
 	sel := stewardModelSelection(st.cfg, catalog)
-	ui.Row(c.Key("wrap-steward-model")).
-		AlignItems(ui.Center).
-		Gap(Space1).
+	ui.Row().Key("wrap-steward-model").
+		Style(ui.Style{Align: s.Center, Gap: Space1}).
 		Children(func() {
-			renderSwarmModelCapsuleCatalog(c, st, "steward-model", "steward-model", sel, st.stewardAutoLabel(catalog, sel), locale.T("setPageStewardSelectFrontModel"), func(next ModelSelection) {
+			renderSwarmModelCapsuleCatalog(st, "steward-model", "steward-model", sel, st.stewardAutoLabel(catalog, sel), locale.T("setPageStewardSelectFrontModel"), func(next ModelSelection) {
 				commitSettingsControl(st, func(cfg *config.Config) {
 					cfg.Orchestration.Steward.Provider = next.Provider
 					cfg.Orchestration.Steward.Model = next.Model
@@ -222,32 +224,33 @@ func renderStewardModelControl(c *ui.Context, st *SettingsState) {
 			}, catalog, false)
 
 			// 选过模型后可以退回自动选择。
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !swarmEmptySelection(sel) {
-				btnClear := ui.ButtonBase(c.Key("btn-steward-model-clear")).
+				btnClear := ui.ButtonBase().Key("btn-steward-model-clear").
 					Label(locale.T("setPageAuto")).
-					Padding(settingsBadgePadY, Space3).
-					Radius(RadiusSM).
-					Background(ui.Transparent).
-					Cursor(ui.CursorPointer)
+					Style(ui.Style{Padding: s.Pad(settingsBadgePadY, Space3), Radius: RadiusSM, Background: s.Transparent, Cursor: s.CursorPointer})
 				{
-					scale := motionPressScale(c, btnClear, "button-press-scale", btnClear.Pressed())
+					// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+					scale := motionPressScale(btnClear, "button-press-scale", btnClear.Pressed())
+					// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 					btnClear.Scale(scale, scale)
 				}
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if btnClear.Hovered() {
-					btnClear.Background(ThemeHover(c))
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					btnClear.Background(ThemeHover())
 				}
-				focusRing(c, btnClear)
-				if btnClear.Clicked() {
+				focusRing(btnClear)
+				btnClear.OnClick(func() {
 					commitSettingsControl(st, func(cfg *config.Config) {
 						cfg.Orchestration.Steward.Provider = ""
 						cfg.Orchestration.Steward.Model = ""
 						cfg.Orchestration.Steward.Effort = ""
 					})
-				}
+				})
 				btnClear.Children(func() {
-					ui.Text(c, locale.T("setPageAuto")).
-						FontSize(uiFont(TypeCaption)).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(locale.T("setPageAuto")).
+						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 				})
 			}
 		})
@@ -282,7 +285,7 @@ var stewardQuietSection = settingsSection{ID: "sec-steward-quiet", Title: "值�
 		Control: custom(renderStewardQuietRange)},
 }}
 
-func renderStewardNoProgress(c *ui.Context, st *SettingsState) {
+func renderStewardNoProgress(st *SettingsState) {
 	minutes := st.cfg.Orchestration.Steward.NoProgressMinutes
 	if minutes <= 0 {
 		minutes = config.DefaultNoProgressMinutes
@@ -305,8 +308,10 @@ func renderStewardNoProgress(c *ui.Context, st *SettingsState) {
 		options = append(options, minuteLabel)
 	}
 	old := current
-	pick := ui.Select(c.Key("row-steward-no-progress-select"), &current, options).
-		Label(locale.T("setPageStewardNoProgress")).MinWidth(settingsFieldNarrowWidth).MaxWidth(160)
+	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep current in a *ui.Signal and pass it
+	pick := ui.Select(&current, options).Key("row-steward-no-progress-select").
+		Label(locale.T("setPageStewardNoProgress")).Style(ui.Style{MinWidth: s.Px(settingsFieldNarrowWidth), MaxWidth: 160})
+	// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 	if !pick.Changed() && current == old {
 		return
 	}
@@ -326,28 +331,27 @@ func renderStewardNoProgress(c *ui.Context, st *SettingsState) {
 }
 
 // renderStewardQuietRange 画安静时段的起止时刻。
-func renderStewardQuietRange(c *ui.Context, st *SettingsState) {
+func renderStewardQuietRange(st *SettingsState) {
 	st.mu.Lock()
 	st.cfgMu.Lock()
 	quietStart := st.cfg.Orchestration.Steward.QuietStart
 	quietEnd := st.cfg.Orchestration.Steward.QuietEnd
 	st.cfgMu.Unlock()
 	st.mu.Unlock()
-	ui.Row(c.Key("wrap-steward-quiet-range")).
-		Gap(Space3).
-		AlignItems(ui.Center).
+	ui.Row().Key("wrap-steward-quiet-range").
+		Style(ui.Style{Gap: Space3, Align: s.Center}).
 		Children(func() {
-			renderStewardQuietClock(c, st, "sel-steward-quiet-start", locale.T("setPageStewardQuietStart"), quietStart, quietEnd, func(cfg *config.Config, v string) {
+			renderStewardQuietClock(st, "sel-steward-quiet-start", locale.T("setPageStewardQuietStart"), quietStart, quietEnd, func(cfg *config.Config, v string) {
 				cfg.Orchestration.Steward.QuietStart = v
 			})
-			ui.Text(c, locale.T("setPageStewardQuietTo")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
-			renderStewardQuietClock(c, st, "sel-steward-quiet-end", locale.T("setPageStewardQuietEnd"), quietEnd, quietStart, func(cfg *config.Config, v string) {
+			ui.Text(locale.T("setPageStewardQuietTo")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+			renderStewardQuietClock(st, "sel-steward-quiet-end", locale.T("setPageStewardQuietEnd"), quietEnd, quietStart, func(cfg *config.Config, v string) {
 				cfg.Orchestration.Steward.QuietEnd = v
 			})
 		})
 }
 
 // renderPageSteward 渲染总管页；渲染器只认页面树，保留此入口给既有调用方。
-func renderPageSteward(c *ui.Context, st *SettingsState) {
-	renderSettingsTreePage(c, st, pageSteward)
+func renderPageSteward(st *SettingsState) {
+	renderSettingsTreePage(st, pageSteward)
 }

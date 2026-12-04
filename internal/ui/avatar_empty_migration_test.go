@@ -7,8 +7,8 @@ import (
 )
 
 func TestDiffEmptyStateAndRetry(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) {
-		renderDiffEmptyState(c)
+	tester := ui.NewTester(func() {
+		renderDiffEmptyState()
 	}, 400, 300)
 	if !tester.HasText(diffEmptyTitle) || tester.HasText("每轮对话后，Agent 改动的文件会显示在这里。") {
 		t.Fatal("Diff 空态应显示标题且不显示说明")
@@ -18,8 +18,8 @@ func TestDiffEmptyStateAndRetry(t *testing.T) {
 	}
 
 	clicks := 0
-	tester = ui.NewTester(func(c *ui.Context) {
-		renderDiffStatusState(c, "diff-error", IconOctagonAlert(), "读取失败", "错误详情", func() { clicks++ })
+	tester = ui.NewTester(func() {
+		renderDiffStatusState("diff-error", IconOctagonAlert(), "读取失败", "错误详情", func() { clicks++ })
 	}, 400, 300)
 	if tester.HasText("读取失败") || !tester.HasText("错误详情") {
 		t.Fatal("Diff 错误态应只显示错误详情")
@@ -33,8 +33,8 @@ func TestDiffEmptyStateAndRetry(t *testing.T) {
 }
 
 func TestSidebarNoResultsCard(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) {
-		renderSidebarNoResultsCard(c)
+	tester := ui.NewTester(func() {
+		renderSidebarNoResultsCard()
 	}, 300, 200)
 	if _, ok := tester.Find("无结果"); !ok {
 		t.Fatal("侧栏未显示无结果")

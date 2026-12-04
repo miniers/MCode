@@ -141,8 +141,8 @@ func TestMathHooksRenderHeadless(t *testing.T) {
 	}
 
 	src := "行内 $x^2$ 公式。\n\n$$\\frac{a}{b}$$\n"
-	tt := ui.NewTester(func(c *ui.Context) {
-		markdown.View(c, src, opts)
+	tt := ui.NewTester(func() {
+		markdown.View(src, opts)
 	}, 600, 400)
 	texts := strings.Join(tt.Texts(), "\n")
 	if strings.Contains(texts, "$") {

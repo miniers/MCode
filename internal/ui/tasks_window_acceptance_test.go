@@ -184,14 +184,15 @@ func TestTasksAcceptanceMatrix(t *testing.T) {
 					pane, _, _ := kanbanDetailLayout(float32(size[0])-TasksSidebarWidth, ks.detailWidth)
 					title := "这是一个非常长的任务标题，用于检查标题是否越过内容区域边界"
 					ks.board = KanbanBoard{Tasks: []KanbanTask{{ID: "long", Title: title, Status: "todo", Column: "todo"}}}
+					// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
 					var transition ui.ElementTransition
-					tt := ui.NewTesterWith(func(c *ui.Context) {
+					tt := ui.NewTesterWith(func() {
 						if !pane {
-							transition = motionDialog(c)
+							transition = motionDialog()
 						} else {
-							transition = motionSidePanel(c, false)
+							transition = motionSidePanel(false)
 						}
-						view(c)
+						view()
 					}, size[0], size[1], ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 					tt.SetDark(dark)
 					tt.Frame()

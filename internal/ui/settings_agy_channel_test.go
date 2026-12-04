@@ -47,9 +47,9 @@ func TestAgyChannelRowRendersConfirmOnlyWhenUnsupported(t *testing.T) {
 	}
 	st.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderAgyChannelRow(c, st, false)
-		renderAgyPrintModeConfirm(c, st)
+	tt := ui.NewTester(func() {
+		renderAgyChannelRow(st, false)
+		renderAgyPrintModeConfirm(st)
 	}, 900, 600)
 	tt.Frame()
 	if !tt.HasText("使用单次输出") || !tt.HasText("需要 1.5.8 以上") {

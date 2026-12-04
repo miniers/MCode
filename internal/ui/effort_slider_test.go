@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -57,8 +58,8 @@ func TestEffortSliderCardInteraction(t *testing.T) {
 	testenv.TempHome(t)
 	efforts := []string{"low", "medium", "high", "max"}
 	current := "low"
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderEffortSliderCard(c, EffortSliderCardProps{
+	tt := ui.NewTester(func() {
+		renderEffortSliderCard(EffortSliderCardProps{
 			ModelTitle: "Claude 3.7 Sonnet",
 			Efforts:    efforts,
 			Current:    current,
@@ -102,8 +103,8 @@ func TestEffortSliderCardInteraction(t *testing.T) {
 func TestEffortSliderCardSingleLevel(t *testing.T) {
 	testenv.TempHome(t)
 	// 无档位或只有 1 档时不显示说明文字也不渲染滑轨。
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderEffortSliderCard(c, EffortSliderCardProps{})
+	tt := ui.NewTester(func() {
+		renderEffortSliderCard(EffortSliderCardProps{})
 	}, 330, 240)
 	tt.Frame()
 	if tt.HasText("不支持调节强度") {
@@ -113,8 +114,8 @@ func TestEffortSliderCardSingleLevel(t *testing.T) {
 		t.Fatalf("model without efforts must hide slider: %v", tt.Texts())
 	}
 
-	tt = ui.NewTester(func(c *ui.Context) {
-		renderEffortSliderCard(c, EffortSliderCardProps{Efforts: []string{"medium"}})
+	tt = ui.NewTester(func() {
+		renderEffortSliderCard(EffortSliderCardProps{Efforts: []string{"medium"}})
 	}, 330, 240)
 	tt.Frame()
 	if tt.HasText("不支持调节强度") {
@@ -137,8 +138,8 @@ func TestEffortSliderHidesSingleEffort(t *testing.T) {
 		{name: "two", efforts: []string{"low", "high"}, wantSlider: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderEffortSliderCard(c, EffortSliderCardProps{
+			tt := ui.NewTester(func() {
+				renderEffortSliderCard(EffortSliderCardProps{
 					ModelTitle: "Test Model",
 					Efforts:    tc.efforts,
 				})
@@ -308,19 +309,19 @@ func TestEffortThumbLabel(t *testing.T) {
 
 // 测试 effortBrandColor：已知 provider 映射与未知 provider 回退主题 accent。
 func TestEffortBrandColor(t *testing.T) {
-	white := ui.RGB(255, 255, 255)
+	white := style.RGB(255, 255, 255)
 	cases := []struct {
 		provider string
-		want     ui.Color
+		want     style.Color
 	}{
-		{provider: "claude", want: ui.Hex("#D97757")},
-		{provider: "Claude", want: ui.Hex("#D97757")},
-		{provider: "codex", want: ui.Hex("#10A37F")},
-		{provider: "gemini", want: ui.Hex("#4285F4")},
-		{provider: "antigravity", want: ui.Hex("#4285F4")},
-		{provider: "agy", want: ui.Hex("#4285F4")},
-		{provider: "deepseek", want: ui.Hex("#4D6BFE")},
-		{provider: "meta", want: ui.Hex("#0082FB")},
+		{provider: "claude", want: style.Hex("#D97757")},
+		{provider: "Claude", want: style.Hex("#D97757")},
+		{provider: "codex", want: style.Hex("#10A37F")},
+		{provider: "gemini", want: style.Hex("#4285F4")},
+		{provider: "antigravity", want: style.Hex("#4285F4")},
+		{provider: "agy", want: style.Hex("#4285F4")},
+		{provider: "deepseek", want: style.Hex("#4D6BFE")},
+		{provider: "meta", want: style.Hex("#0082FB")},
 		// 黑白标识品牌统一白色
 		{provider: "cursor", want: white},
 		{provider: "opencode", want: white},
@@ -366,14 +367,14 @@ func TestEffortTrackEffect(t *testing.T) {
 func TestEffortTitleColors(t *testing.T) {
 	plain := effortTitleColor(EffortSliderCardProps{}) // 普通档：accent 提亮色
 	gold := effortFastColor()
-	claude := ui.Hex("#D97757")
-	codex := ui.Hex("#10A37F")
+	claude := style.Hex("#D97757")
+	codex := style.Hex("#10A37F")
 
 	cases := []struct {
 		name       string
 		mutate     func(p *EffortSliderCardProps)
-		wantFrom   ui.Color
-		wantTo     ui.Color
+		wantFrom   style.Color
+		wantTo     style.Color
 		wantColors int // 去重后颜色数量：实色 1，渐变 2
 	}{
 		{
@@ -473,8 +474,8 @@ func TestEffortTitleColors(t *testing.T) {
 func TestEffortSliderCardShowsCurrentTierTitle(t *testing.T) {
 	testenv.TempHome(t)
 	current := "low"
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderEffortSliderCard(c, EffortSliderCardProps{
+	tt := ui.NewTester(func() {
+		renderEffortSliderCard(EffortSliderCardProps{
 			ModelTitle: "Claude 3.7 Sonnet",
 			Efforts:    []string{"low", "medium", "high", "max"},
 			Current:    current,
@@ -513,8 +514,8 @@ func TestEffortSliderCardShowsCurrentTierTitle(t *testing.T) {
 func TestEffortSliderCardShowsModelTitleAndPillTier(t *testing.T) {
 	testenv.TempHome(t)
 	current := "low"
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderEffortSliderCard(c, EffortSliderCardProps{
+	tt := ui.NewTester(func() {
+		renderEffortSliderCard(EffortSliderCardProps{
 			ProviderID: "claude",
 			ModelTitle: "Claude Opus 4.6",
 			Efforts:    []string{"low", "medium", "high", "max"},
@@ -576,8 +577,8 @@ func TestEffortLockedTip(t *testing.T) {
 // 测试配对说明行：主模型在标题行、加号与子代理模型在副标题行，主模型不重复出现。
 func TestEffortSliderCardPairedSubtitleRow(t *testing.T) {
 	testenv.TempHome(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderEffortSliderCard(c, EffortSliderCardProps{
+	tt := ui.NewTester(func() {
+		renderEffortSliderCard(EffortSliderCardProps{
 			Paired:         true,
 			IsBees:         false,
 			ModelTitle:     "模型A",
@@ -608,9 +609,9 @@ func TestEffortSliderCardRosterPairedLayout(t *testing.T) {
 	testenv.TempHome(t)
 	var selectBeesCalls, openLeadCalls int
 	var favClicked bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(modelPickerPanelWidth).Background(modelPickerPanelBg).Children(func() {
-			renderEffortSliderCard(c, EffortSliderCardProps{
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Px(modelPickerPanelWidth), Background: modelPickerPanelBg}).Children(func() {
+			renderEffortSliderCard(EffortSliderCardProps{
 				KeyPrefix:     "roster-",
 				ProviderID:    "claude",
 				SwarmOn:       true,

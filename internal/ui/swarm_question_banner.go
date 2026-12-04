@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -35,7 +36,7 @@ func swarmQuestionBannerKey(leadID, beeID string) string {
 
 // renderSwarmQuestionBanner 渲染主线程输入框上方的子线程提问提示条；
 // 没有待回答提问（或当前本身就是嵌入的子线程输入框）时不占布局。
-func renderSwarmQuestionBanner(c *ui.Context, s *chatState) {
+func renderSwarmQuestionBanner(s *chatState) {
 	if s == nil || s.embeddedBee {
 		return
 	}
@@ -59,7 +60,7 @@ func renderSwarmQuestionBanner(c *ui.Context, s *chatState) {
 		return
 	}
 
-	f := swarmFloatFrameFor(c, s)
+	f := swarmFloatFrameFor(s)
 	pending := bees[:0]
 	var answeredKeys []string
 	for _, h := range bees {
@@ -93,27 +94,28 @@ func renderSwarmQuestionBanner(c *ui.Context, s *chatState) {
 		shown = shown[:swarmQuestionBannerMaxRows]
 	}
 
-	accent := ThemeWarning(c)
-	ui.Row(c.Key("swarm-question-banner-container")).
-		FillWidth().
-		MinWidth(0).
-		Justify(ui.Center).
-		Padding(0, Space6, Space2, Space6).
+	accent := ThemeWarning()
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Row().Key("swarm-question-banner-container").
+		Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
+			0), Justify: style.Center, Padding: style.Pad(
+
+			0, Space6, Space2, Space6)}).
 		PassThrough().
-		Transition(motionCollapse(c)).
+		Transition(motionCollapse()).
 		Children(func() {
-			ui.Column(c.Key("swarm-question-banner-stack")).Grow(1).MinWidth(0).MaxWidth(composerDockMaxWidth).Gap(Space2).PassThrough().Children(func() {
+			ui.Column().Key("swarm-question-banner-stack").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), MaxWidth: style.Px(composerDockMaxWidth), Gap: Space2}).PassThrough().Children(func() {
 				for i, h := range shown {
 					if i == 0 {
-						renderSwarmQuestionBannerInline(c, s, leadID, h, accent)
+						renderSwarmQuestionBannerInline(s, leadID, h, accent)
 					} else {
-						renderSwarmQuestionBannerRow(c, s, leadID, h, accent)
+						renderSwarmQuestionBannerRow(s, leadID, h, accent)
 					}
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if hidden > 0 {
-					ui.Text(c, locale.T("swmQuestionMoreBees", "count", hidden)).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeSecondaryText(c)).
+					ui.Text(locale.T("swmQuestionMoreBees", "count", hidden)).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}).
 						Selectable()
 				}
 			})
@@ -244,7 +246,7 @@ func syncBeeQuestionApproval(child *chatState, h SwarmBee) (Approval, bool) {
 }
 
 // renderSwarmQuestionBannerInline 为排在第一位的待答 bee 渲染标题栏与内联提问卡。
-func renderSwarmQuestionBannerInline(c *ui.Context, s *chatState, leadID string, h SwarmBee, accent ui.Color) {
+func renderSwarmQuestionBannerInline(s *chatState, leadID string, h SwarmBee, accent style.Color) {
 	key := "swarm-question-banner-" + h.ThreadID
 	rec := swarmQuestionBannerKey(leadID, h.ThreadID)
 
@@ -271,24 +273,25 @@ func renderSwarmQuestionBannerInline(c *ui.Context, s *chatState, leadID string,
 		}
 	}
 
-	ui.Column(c.Key(key)).FillWidth().MinWidth(0).Gap(Space2).Transition(motionListItem(c)).Children(func() {
-		renderSwarmQuestionBannerHeaderRow(c, s, leadID, h, accent, key, locale.T("swmQuestionAsking", "name", name), swarmQuestionBannerFullSummary(h), forwarding, forwarded)
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Column().Key(key).Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Gap: Space2}).Transition(motionListItem()).Children(func() {
+		renderSwarmQuestionBannerHeaderRow(s, leadID, h, accent, key, locale.T("swmQuestionAsking", "name", name), swarmQuestionBannerFullSummary(h), forwarding, forwarded)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if hasAppr {
-			ui.Column(c.Key(key + "-inline-card")).FillWidth().MinWidth(0).Transition(motionCollapse(c)).Children(func() {
-				renderQuestionCard(c, child, appr, responding)
+			ui.Column().Key(key + "-inline-card").Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0)}).Transition(motionCollapse()).Children(func() {
+				renderQuestionCard(child, appr, responding)
 			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errText != "" {
-			ui.Text(c, locale.T("swmQuestionErrForward", "err", errText)).
-				FontSize(uiFont(TypeCaption)).
-				TextColor(ThemeDanger(c)).
-				MaxLines(2)
+			ui.Text(locale.T("swmQuestionErrForward", "err", errText)).
+				Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 2})
 		}
 	})
 }
 
 // renderSwarmQuestionBannerRow 渲染其余待答子线程的提问摘要行。
-func renderSwarmQuestionBannerRow(c *ui.Context, s *chatState, leadID string, h SwarmBee, accent ui.Color) {
+func renderSwarmQuestionBannerRow(s *chatState, leadID string, h SwarmBee, accent style.Color) {
 	key := "swarm-question-banner-" + h.ThreadID
 	rec := swarmQuestionBannerKey(leadID, h.ThreadID)
 
@@ -301,64 +304,52 @@ func renderSwarmQuestionBannerRow(c *ui.Context, s *chatState, leadID string, h 
 	fullSummary := swarmQuestionBannerFullSummary(h)
 	summary := swarmQuestionSingleLine(fullSummary, swarmQuestionBannerMaxRunes)
 
-	ui.Column(c.Key(key)).FillWidth().MinWidth(0).Gap(Space1).Transition(motionListItem(c)).Children(func() {
-		renderSwarmQuestionBannerHeaderRow(c, s, leadID, h, accent, key, summary, fullSummary, forwarding, forwarded)
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Column().Key(key).Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Gap: Space1}).Transition(motionListItem()).Children(func() {
+		renderSwarmQuestionBannerHeaderRow(s, leadID, h, accent, key, summary, fullSummary, forwarding, forwarded)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errText != "" {
-			ui.Text(c, locale.T("swmQuestionErrForward", "err", errText)).
-				FontSize(uiFont(TypeCaption)).
-				TextColor(ThemeDanger(c)).
-				MaxLines(2)
+			ui.Text(locale.T("swmQuestionErrForward", "err", errText)).
+				Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 2})
 		}
 	})
 }
 
 // renderSwarmQuestionBannerHeaderRow 渲染单个子线程提问提示的头部行（头像、标题/摘要与操作按钮）。
-func renderSwarmQuestionBannerHeaderRow(c *ui.Context, s *chatState, leadID string, h SwarmBee, accent ui.Color, key, summary, tooltip string, forwarding, forwarded bool) {
-	ui.Row(c.Key(key+"-row")).
-		FillWidth().
-		MinWidth(0).
-		Wrap().
-		Radius(RadiusXL).
-		Background(accent.Alpha(0.10).Over(ThemeSurface(c))).
-		Border(1, accent.Alpha(0.40)).
-		Padding(Space3, Space4, Space3, Space3).
-		Gap(Space3).
-		AlignItems(ui.Center).
+func renderSwarmQuestionBannerHeaderRow(s *chatState, leadID string, h SwarmBee, accent style.Color, key, summary, tooltip string, forwarding, forwarded bool) {
+	c := ui.Current()
+	ui.Row().Key(key + "-row").
+		Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
+			0), Wrap: true, Radius: RadiusXL, Background: accent.Alpha(0.10).Over(ThemeSurface()), BorderWidth: 1, BorderColor: accent.Alpha(0.40), Padding: style.Pad(
+
+			Space3, Space4, Space3, Space3), Gap: Space3, Align: style.Center}).
 		Children(func() {
-			ui.Row(c.Key(key + "-summary")).
-				Grow(1).
-				Basis(240).
-				MinWidth(0).
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): Basis is gone: set Width (in a row) or Height (in a column), with Grow
+			ui.Row().Key(key + "-summary").
+				Style(ui.Style{Grow: 1, MinWidth: style.Px(
+
+					0), Gap: Space3, Align: style.Center}).Basis(240).
 				Shrink(1).
-				Gap(Space3).
-				AlignItems(ui.Center).
 				Children(func() {
-					ui.Box(c.Key(key + "-avatar-wrap")).Label(locale.T("swmQuestionAvatarA11y", "name", h.Name)).Shrink(0).Children(func() {
-						renderSwarmGlyph(c, key+"-avatar", h, 22)
+					ui.Box().Key(key + "-avatar-wrap").Label(locale.T("swmQuestionAvatarA11y", "name", h.Name)).Style(ui.Style{NoShrink: true}).Children(func() {
+						renderSwarmGlyph(key+"-avatar", h, 22)
 					})
-					ui.Text(c, summary).
-						Grow(1).
-						MinWidth(0).
-						Shrink(1).
-						Wrap().
-						FontSize(uiFont(TypeBody)).
-						TextColor(ThemePrimaryText(c)).
-						MaxLines(2).
-						Ellipsis("…").
+					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					ui.Text(summary).
+						Style(ui.Style{Grow: 1, MinWidth: style.Px(
+							0), FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 2, Ellipsis: "…"}).Shrink(1).
 						Tooltip(tooltip)
 				})
-			ui.Row(c.Key(key + "-actions")).
-				Wrap().
-				MinWidth(0).
-				Gap(Space2).
-				AlignItems(ui.Center).
+			ui.Row().Key(key + "-actions").
+				Style(ui.Style{Wrap: true, MinWidth: style.Px(
+					0), Gap: Space2, Align: style.Center}).
 				Children(func() {
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if forwarded {
-						ui.Text(c, locale.T("swmQuestionForwarded")).
-							MinWidth(0).
-							Shrink(1).
-							FontSize(uiFont(TypeFootnote)).
-							TextColor(ThemeSecondaryText(c)).
+						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						ui.Text(locale.T("swmQuestionForwarded")).
+							Style(ui.Style{MinWidth: style.Px(0), FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}).Shrink(1).
 							Selectable()
 					} else {
 						now := c.Now()
@@ -366,13 +357,10 @@ func renderSwarmQuestionBannerHeaderRow(c *ui.Context, s *chatState, leadID stri
 							if d, ok := swarmQuestionAutoForwardNextChange(h.PendingQuestion, now); ok {
 								c.After(d)
 							}
-							ui.Text(c, hint).
-								FontSize(uiFont(TypeFootnote)).
-								FontFeatures("tnum").
-								TextColor(ThemeSecondaryText(c)).
-								MaxLines(1)
+							ui.Text(hint).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), FontFeatures: "tnum", TextColor: ThemeSecondaryText(), MaxLines: 1})
 						}
-						Button(c, ButtonOpts{
+						Button(ButtonOpts{
 							Key:     key + "-forward",
 							Text:    locale.T("swmQuestionForwardBtn"),
 							Variant: ButtonSecondary,
@@ -384,7 +372,7 @@ func renderSwarmQuestionBannerHeaderRow(c *ui.Context, s *chatState, leadID stri
 							},
 						})
 					}
-					Button(c, ButtonOpts{
+					Button(ButtonOpts{
 						Key:     key + "-open",
 						Text:    locale.T("swmQuestionAnswerBtn"),
 						Variant: ButtonPrimary,

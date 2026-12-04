@@ -42,8 +42,8 @@ func Test供应商面板_Claude常用节顺序(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	st.providerRows.currentProvider = "claude"
 	st.providerRows.currentProviderKind = "cli"
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderProviderSheetBody(c, st)
+	tt := ui.NewTester(func() {
+		renderProviderSheetBody(st)
 	}, 1000, 4000)
 	tt.Frame()
 	previous := float32(-1)

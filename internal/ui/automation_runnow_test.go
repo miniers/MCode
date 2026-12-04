@@ -58,9 +58,9 @@ func TestAutomationRunNowDoubleClickAndLateProject(t *testing.T) {
 		t.Fatal("运行未开始")
 	}
 	s.runAutomationNow("a")
-	tt = ui.NewTester(func(c *ui.Context) {
+	tt = ui.NewTester(func() {
 		s.applyWorkspaceUpdates()
-		renderAutomationWorkspaceInScope(c, s, automationWorkspaceProps{ScopeID: "p2"})
+		renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: "p2"})
 	}, 1320, 860)
 	waitFor(t, tt, func() bool { return tt.HasText("b") })
 	if err := tt.Click("b"); err != nil {

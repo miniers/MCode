@@ -19,7 +19,7 @@ func TestNarrowLayoutP1SidebarFooter240(t *testing.T) {
 	s.sidebarWidth = SidebarMinWidth
 	s.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSidebarBottomBar(c, s) }, int(SidebarMinWidth), 100)
+	tt := ui.NewTester(func() { renderSidebarBottomBar(s) }, int(SidebarMinWidth), 100)
 	tt.Frame()
 
 	labels := []string{"添加项目", "任务", "自动化", "设置"}
@@ -72,8 +72,8 @@ func TestNarrowLayoutP1TasksSidebarGoalsScrollAndButtons(t *testing.T) {
 		board:       KanbanBoard{Goals: goals},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderTasksWindowSidebar(c, s, ks, props)
+	tt := ui.NewTester(func() {
+		renderTasksWindowSidebar(s, ks, props)
 	}, int(TasksSidebarWidth), 400)
 	tt.Frame()
 
@@ -153,8 +153,8 @@ func TestNarrowLayoutP1ChatHeaderNarrow(t *testing.T) {
 	s.mu.Unlock()
 
 	const narrowW = 460
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderChatHeader(c, s, "t1", ThreadUsage{}, 0)
+	tt := ui.NewTester(func() {
+		renderChatHeader(s, "t1", ThreadUsage{}, 0)
 	}, narrowW, 320)
 	waitFor(t, tt, func() bool {
 		_, hasMore := tt.Find("更多头部操作")
@@ -254,8 +254,8 @@ func TestNarrowLayoutP1PaneMinWidthContracts(t *testing.T) {
 
 	measureChatArea := func(winW int) float32 {
 		var got float32
-		tt := ui.NewTester(func(c *ui.Context) {
-			got = chatAreaWidth(c, s)
+		tt := ui.NewTester(func() {
+			got = chatAreaWidth(s)
 		}, winW, 600)
 		tt.Frame()
 		return got

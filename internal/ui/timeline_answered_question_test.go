@@ -527,7 +527,7 @@ func TestAnsweredQuestionCardMultiExpandsOnClick(t *testing.T) {
 		{Prompt: "先做哪一项？", Answers: []string{"界面", "存储"}},
 		{Prompt: "要不要迁移？"},
 	}}
-	tt := ui.NewTester(func(c *ui.Context) { renderAnsweredQuestionCard(c, s, q) }, 720, 400)
+	tt := ui.NewTester(func() { renderAnsweredQuestionCard(s, q) }, 720, 400)
 	tt.Advance(time.Second)
 	if !tt.HasText("2 个问题") || tt.HasText("先做哪一项？") {
 		t.Fatalf("默认应只显示一行「2 个问题」：%q", tt.Texts())

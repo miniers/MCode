@@ -134,8 +134,8 @@ func TestRenderDownloadsPanel_Empty(t *testing.T) {
 	fake := NewFakeClient()
 	s := newChatState(fake)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderDownloadsPanel(c, s, nil)
+	tt := ui.NewTester(func() {
+		renderDownloadsPanel(s, nil)
 	}, 400, 400)
 	waitFor(t, tt, func() bool {
 		downloadsCacheMu.Lock()
@@ -165,7 +165,12 @@ func TestComposerDownloadFlyout(t *testing.T) {
 	entry, capture := setupPopoverFlyoutTest(t)
 	s, view := buildRoot(newStewardFakeClient("other"), WithInitialThread("t1"))
 	t.Cleanup(s.close)
-	host := ui.NewTester(func(c *ui.Context) { entry.services = c.Services(); view(c) }, 1000, 700)
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
+		entry.services = c.Services()
+		view()
+	}, 1000, 700)
 	waitChatReady(t, host)
 	if err := host.Click("添加附件"); err != nil {
 		t.Fatal(err)
@@ -208,8 +213,8 @@ func TestRenderDownloadsPanel_ClickItemAndFooter(t *testing.T) {
 		doneCalls++
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderAttachMenuPanel(c, s, "", onDone)
+	tt := ui.NewTester(func() {
+		renderAttachMenuPanel(s, "", onDone)
 	}, 400, 500)
 
 	waitFor(t, tt, func() bool { return tt.HasText("snap.png") })
@@ -306,8 +311,8 @@ func TestDownloadsPanelScroll(t *testing.T) {
 	}
 
 	s := newChatState(NewFakeClient())
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderDownloadsPanel(c, s, nil)
+	tt := ui.NewTesterWith(func() {
+		renderDownloadsPanel(s, nil)
 	}, 400, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	waitFor(t, tt, func() bool {
 		_, ok := tt.Find("composer-downloads-scroll")

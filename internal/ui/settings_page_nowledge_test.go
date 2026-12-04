@@ -9,10 +9,10 @@ import (
 	"mcode/internal/config"
 )
 
-func renderTestNowledgeSections(c *ui.Context, st *SettingsState) {
-	ui.Column(c.Key("test-nowledge-sections")).Children(func() {
+func renderTestNowledgeSections(st *SettingsState) {
+	ui.Column().Key("test-nowledge-sections").Children(func() {
 		for _, section := range nowledgeSections {
-			renderSettingsTreeSection(c, st, section, false)
+			renderSettingsTreeSection(st, section, false)
 		}
 	})
 }
@@ -22,7 +22,7 @@ func renderTestNowledgeSections(c *ui.Context, st *SettingsState) {
 func TestNowledgeSettings_SetMemoryBackendPersists(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, nil, nil)
-	tt := ui.NewTester(func(c *ui.Context) { renderTestNowledgeSections(c, st) }, 1000, 1600)
+	tt := ui.NewTester(func() { renderTestNowledgeSections(st) }, 1000, 1600)
 
 	// 后端是分段控件，按可见文案定位（Tester 认 Label，不认 c.Key）。
 	if err := tt.Click("本地文档"); err != nil {
@@ -46,7 +46,7 @@ func TestNowledgeSettings_SetMemoryBackendPersists(t *testing.T) {
 func TestNowledgeSettings_SectionsAndKeys(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	st := NewSettingsState(settingsTestDir(t), nil, s)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageNowledge(c, st) }, 1000, 5000)
+	tt := ui.NewTester(func() { renderPageNowledge(st) }, 1000, 5000)
 
 	for _, text := range []string{
 		"Nowledge Mem", // 后端分段控件的选项
@@ -93,7 +93,7 @@ func TestNowledgeSettings_ToggleAndPersist(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, nil, s)
-	tt := ui.NewTester(func(c *ui.Context) { renderTestNowledgeSections(c, st) }, 1000, 1600)
+	tt := ui.NewTester(func() { renderTestNowledgeSections(st) }, 1000, 1600)
 
 	initialInject := st.cfg.Memory.WorkingMemoryEnabled()
 	if err := tt.Click("切换新会话注入 Working Memory"); err != nil {
@@ -226,8 +226,8 @@ func TestNowledgeSpaceSettings_Rows(t *testing.T) {
 		{ID: "p2", Name: "Other", Path: "/repo/other"},
 	}
 	st := NewSettingsState(settingsTestDir(t), nil, s)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderPageProject(c, st)
+	tt := ui.NewTester(func() {
+		renderPageProject(st)
 	}, 1000, 1600)
 
 	waitFor(t, tt, func() bool {
@@ -268,7 +268,7 @@ func TestNowledgeSpaceSettings_LoadFailureShowsOneGrayLine(t *testing.T) {
 	s := newChatState(fc)
 	s.projects = []Project{{ID: "p1", Name: "MCode", Path: "/repo/mcode"}}
 	st := NewSettingsState(settingsTestDir(t), nil, s)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageProject(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 4000)
 
 	waitFor(t, tt, func() bool { return tt.HasText("读取记忆空间失败：nmem 不可用") })
 	if tt.HasText("自动匹配：mcode") {
@@ -291,7 +291,7 @@ func TestLocalMemorySettings(t *testing.T) {
 	s := newChatState(fake)
 	t.Cleanup(s.close)
 	st := NewSettingsState(settingsTestDir(t), nil, s)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageNowledge(c, st) }, 1000, 5000)
+	tt := ui.NewTester(func() { renderPageNowledge(st) }, 1000, 5000)
 
 	for _, text := range []string{
 		"记忆后端", "当前生效：本地文档",
@@ -339,7 +339,7 @@ func TestNowledgeSettings_SearchFindsRows(t *testing.T) {
 
 			// 旧说明文字里的检索词搬到了别名：搜「空闲」仍能命中会话同步行。
 			st.navSearch = "空闲"
-			tt := ui.NewTester(func(c *ui.Context) { renderSettingsNav(c, st) }, 900, 1400)
+			tt := ui.NewTester(func() { renderSettingsNav(st) }, 900, 1400)
 			tt.Frame()
 			if !tt.HasText("同步会话到 Nowledge") {
 				t.Fatalf("%s 后端搜索空闲少了会话同步行：%v", backend, tt.Texts())
@@ -355,7 +355,7 @@ func TestSettingsPageNowledge_Tree(t *testing.T) {
 	s := newChatState(fc)
 	s.projects = []Project{{ID: "p1", Name: "MCode", Path: "/repo/mcode"}}
 	st := NewSettingsState(settingsTestDir(t), nil, s)
-	tt := ui.NewTester(func(c *ui.Context) { renderTestNowledgeSections(c, st) }, 1000, 1600)
+	tt := ui.NewTester(func() { renderTestNowledgeSections(st) }, 1000, 1600)
 
 	if !tt.HasText("记忆") {
 		t.Fatalf("缺少节标题「记忆」: %v", tt.Texts())
@@ -399,7 +399,7 @@ func TestSettingsSectionCollapsed_MemoryAdvanced(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	t.Cleanup(s.close)
 	st := NewSettingsState(settingsTestDir(t), nil, s)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageNowledge(c, st) }, 1000, 1600)
+	tt := ui.NewTester(func() { renderPageNowledge(st) }, 1000, 1600)
 	tt.Frame()
 	if tt.FramePending() {
 		t.Fatal("初始静止时不应请求下一帧")
@@ -481,7 +481,7 @@ func TestNowledgeSpaceSettings_ExtensionsAndProjectShareOverrides(t *testing.T) 
 	st.extensionsTab = extensionsTabMemory
 	st.agentConfLoaded = true
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 2400)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 2400)
 	waitFor(t, tt, func() bool {
 		return tt.HasText("项目记忆空间") && tt.HasText("自动匹配 (2)")
 	})
@@ -570,7 +570,7 @@ func TestNowledgeSpaceAllScopeFoldsAutoProjects(t *testing.T) {
 			st.currentPage = "extensions"
 			st.extensionsTab = extensionsTabMemory
 
-			tt := ui.NewTesterWith(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 2400, ui.TesterOptions{
+			tt := ui.NewTesterWith(func() { renderSettingsDetail(st) }, 1000, 2400, ui.TesterOptions{
 				Preferences: ui.Preferences{ReduceMotion: tc.reduced},
 			})
 			waitFor(t, tt, func() bool {

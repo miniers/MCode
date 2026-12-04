@@ -74,7 +74,7 @@ func TestCommandCardRunningMultiStep(t *testing.T) {
 	setAppReduceMotion(t, true)
 	m := commandCardTestMessage("card-multi", commandCardTestMultiStep, "running", 10*time.Second)
 	s := commandCardTestState(m, commandCardTestActivity(commandCardTestMultiStep, true))
-	tt := ui.NewTester(func(c *ui.Context) { renderSingleToolItem(c, s, m) }, 900, 500)
+	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 900, 500)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
@@ -111,7 +111,7 @@ func TestCommandCardBackground(t *testing.T) {
 	setAppReduceMotion(t, true)
 	m := backgroundTasksTestBackground("card-bg")
 	s := commandCardTestState(m, commandCardTestActivity("npm run build", false))
-	tt := ui.NewTester(func(c *ui.Context) { renderSingleToolItem(c, s, m) }, 900, 500)
+	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 900, 500)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
@@ -132,7 +132,7 @@ func TestCommandCardGaugePopover(t *testing.T) {
 	m := commandCardTestMessage("card-gauge", commandCardTestMultiStep, "running", 10*time.Second)
 	st := commandCardTestActivity(commandCardTestMultiStep, true)
 	s := commandCardTestState(m, st)
-	tt := ui.NewTester(func(c *ui.Context) { renderSingleToolItem(c, s, m) }, 900, 500)
+	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 900, 500)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
@@ -154,7 +154,7 @@ func TestCommandCardNoGaugeWithoutSample(t *testing.T) {
 	setAppReduceMotion(t, true)
 	m := commandCardTestMessage("card-nosample", "go test ./...", "running", 10*time.Second)
 	s := commandCardTestState(m, commandCardTestActivity("go test ./...", false))
-	tt := ui.NewTester(func(c *ui.Context) { renderSingleToolItem(c, s, m) }, 900, 500)
+	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 900, 500)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
@@ -172,7 +172,7 @@ func TestCommandCardUnknownStatusStaysChip(t *testing.T) {
 		t.Fatal("状态为空且没有完成时间的命令不应是运行中卡片")
 	}
 	s := commandCardTestState(m, commandCardTestActivity("go test ./...", true))
-	tt := ui.NewTester(func(c *ui.Context) { renderSingleToolItem(c, s, m) }, 900, 500)
+	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 900, 500)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
@@ -191,7 +191,7 @@ func TestCommandCardIdleAfterSampleAnimation(t *testing.T) {
 	setAppReduceMotion(t, false)
 	m := commandCardTestMessage("card-anim", commandCardTestMultiStep, "running", 2*time.Second)
 	s := commandCardTestState(m, commandCardTestActivity(commandCardTestMultiStep, true))
-	tt := ui.NewTester(func(c *ui.Context) { renderSingleToolItem(c, s, m) }, 900, 500)
+	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 900, 500)
 	tt.Frame()
 	s.mu.Lock()
 	updateCommandActivity(s.commandActivity[m.ID], []CommandProc{
@@ -224,7 +224,7 @@ func TestCommandCardStalled(t *testing.T) {
 			st.lastBusyAt = time.Now().Add(-2 * time.Minute)
 			s := commandCardTestState(m, st)
 			s.toolRunIdle = map[string]toolRunIdleState{m.ID: {textLen: len(m.Text), changedAt: time.Now().Add(-2 * time.Minute)}}
-			tt := ui.NewTester(func(c *ui.Context) { renderSingleToolItem(c, s, m) }, 900, 500)
+			tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 900, 500)
 			for i := 0; i < 3; i++ {
 				tt.Frame()
 			}
@@ -240,7 +240,7 @@ func TestCommandCardBadgeHasNoStepsOrCPU(t *testing.T) {
 	s := commandCardTestState(m, commandCardTestActivity(commandCardTestMultiStep, true))
 	var badge string
 	var stalled bool
-	tt := ui.NewTester(func(c *ui.Context) { badge, stalled = s.runningCommandBadge(c, m) }, 400, 200)
+	tt := ui.NewTester(func() { badge, stalled = s.runningCommandBadge(m) }, 400, 200)
 	tt.Frame()
 	if stalled || badge == "" || strings.Contains(badge, "CPU") || strings.Contains(badge, "/3") {
 		t.Fatalf("badge = %q, stalled = %v", badge, stalled)

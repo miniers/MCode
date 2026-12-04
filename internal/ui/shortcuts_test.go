@@ -181,8 +181,8 @@ func TestForwardThreadSkipsInflight(t *testing.T) {
 func TestDispatchActiveShortcutRegistersEveryFrame(t *testing.T) {
 	testenv.TempHome(t)
 	var got []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		if id, _, ok := dispatchActiveShortcut(c); ok {
+	tt := ui.NewTester(func() {
+		if id, _, ok := dispatchActiveShortcut(); ok {
 			got = append(got, id)
 		}
 	}, 200, 100)

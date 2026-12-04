@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/config"
@@ -24,16 +25,16 @@ func srgbToLinear(v uint8) float64 {
 	return math.Pow((s+0.055)/1.055, 2.4)
 }
 
-func relativeLuminance(c ui.Color) float64 {
+func relativeLuminance(c style.Color) float64 {
 	return 0.2126*srgbToLinear(c.R) + 0.7152*srgbToLinear(c.G) + 0.0722*srgbToLinear(c.B)
 }
 
-func compositeOverOpaque(fg, bg ui.Color) ui.Color {
+func compositeOverOpaque(fg, bg style.Color) style.Color {
 	if fg.A >= 255 {
 		return fg
 	}
 	a := float64(fg.A) / 255.0
-	return ui.Color{
+	return style.Color{
 		R: uint8(math.Round(float64(fg.R)*a + float64(bg.R)*(1-a))),
 		G: uint8(math.Round(float64(fg.G)*a + float64(bg.G)*(1-a))),
 		B: uint8(math.Round(float64(fg.B)*a + float64(bg.B)*(1-a))),
@@ -41,7 +42,7 @@ func compositeOverOpaque(fg, bg ui.Color) ui.Color {
 	}
 }
 
-func wcagContrastRatio(fg, bg ui.Color) float64 {
+func wcagContrastRatio(fg, bg style.Color) float64 {
 	l1 := relativeLuminance(compositeOverOpaque(fg, bg))
 	l2 := relativeLuminance(bg)
 	if l1 < l2 {
@@ -53,14 +54,14 @@ func wcagContrastRatio(fg, bg ui.Color) float64 {
 func TestVisualIOP1LightContrastWCAG(t *testing.T) {
 	backgrounds := []struct {
 		name  string
-		color ui.Color
+		color style.Color
 	}{
-		{name: "#FFFFFF", color: ui.Hex("#FFFFFF")},
-		{name: "#F5F5F3", color: ui.Hex("#F5F5F3")},
+		{name: "#FFFFFF", color: style.Hex("#FFFFFF")},
+		{name: "#F5F5F3", color: style.Hex("#F5F5F3")},
 	}
 	foregrounds := []struct {
 		name  string
-		color ui.Color
+		color style.Color
 	}{
 		{name: "ColorTextTertiaryLight", color: ColorTextTertiaryLight},
 		{name: "ColorAccentLight", color: ColorAccentLight},
@@ -104,8 +105,8 @@ func TestVisualIOP1NoEmojiInMigratedFiles(t *testing.T) {
 	}
 
 	s := newChatState(NewFakeClient())
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderDraftThreadMentions(c, s, []ThreadMention{{ThreadID: "t2", Title: "关联会话"}})
+	tt := ui.NewTester(func() {
+		renderDraftThreadMentions(s, []ThreadMention{{ThreadID: "t2", Title: "关联会话"}})
 	}, 400, 120)
 	for _, txt := range tt.Texts() {
 		if strings.Contains(txt, "💬") {
@@ -222,9 +223,11 @@ func TestVisualIOP1OpenInAndDownloadsNoSyncIOInRender(t *testing.T) {
 		}
 
 		s := newChatState(NewFakeClient())
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := ui.NewTester(func() {
+			c := ui.Current()
+			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 			s.setUIServices(c.Services())
-			renderDownloadsPanel(c, s, nil)
+			renderDownloadsPanel(s, nil)
 		}, 400, 400)
 
 		select {

@@ -8,17 +8,18 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/providers/agy/quota"
 )
 
 func TestTrayPanelRootBackground(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		tester := ui.NewTester(func(c *ui.Context) {
-			if got := trayPanelRootBackground(c, "darwin"); got != ui.Transparent {
+		tester := ui.NewTester(func() {
+			if got := trayPanelRootBackground("darwin"); got != s.Transparent {
 				t.Errorf("dark=%v: macOS 背景应透明，得到 %v", dark, got)
 			}
-			if got := trayPanelRootBackground(c, "windows"); got.A != 255 {
+			if got := trayPanelRootBackground("windows"); got.A != 255 {
 				t.Errorf("dark=%v: Windows 背景应不透明，得到 %v", dark, got)
 			}
 		}, 100, 100)

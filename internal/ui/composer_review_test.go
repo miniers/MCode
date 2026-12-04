@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -131,9 +132,9 @@ func TestComposer_HeroFitsNarrowViewport(t *testing.T) {
 	t.Cleanup(s.close)
 	s.selectedThreadID = "t1"
 	for _, width := range []int{480, 800} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c.Key("hero-host")).Fill().AlignItems(ui.Center).Children(func() {
-				renderComposer(c, s)
+		tt := ui.NewTester(func() {
+			ui.Column().Key("hero-host").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center}).Children(func() {
+				renderComposer(s)
 			})
 		}, width, 500)
 		rect, ok := tt.Find("消息输入框")
@@ -164,7 +165,7 @@ func TestComposer_QuotaLoadsFromClientAndChangesProvider(t *testing.T) {
 	s := newChatState(fake)
 	t.Cleanup(s.close)
 	th := &Thread{ID: "t1", Provider: "agy"}
-	tt := ui.NewTester(func(c *ui.Context) { renderComposerQuotaStrip(c, s, th) }, 400, 400)
+	tt := ui.NewTester(func() { renderComposerQuotaStrip(s, th) }, 400, 400)
 	waitFor(t, tt, func() bool {
 		windows := getChatQuotaWindowsForProvider(s, "agy")
 		return len(windows) == 1 && windows[0].Label == "agy quota"
@@ -208,7 +209,7 @@ func TestComposer_QueueAttachmentEditingRestoresDraftAttachments(t *testing.T) {
 	s.attachments = []composerAttachment{{ID: "draft-image", LocalID: "original", Name: "draft.png"}}
 	s.queue["t1"] = []QueuedFollowUp{{ID: "q", Text: "queued", AttachmentCount: 1}}
 	s.beginEditQueued("q")
-	tt := ui.NewTester(func(c *ui.Context) { renderComposer(c, s) }, 800, 500)
+	tt := ui.NewTester(func() { renderComposer(s) }, 800, 500)
 	waitFor(t, tt, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()

@@ -28,7 +28,7 @@ func TestMagpiePageShowsLoadErrorWithRetry(t *testing.T) {
 	st.piMagpie.err = "pi 端点读取失败"
 	st.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderPageMagpie(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageMagpie(st) }, 1000, 4000)
 	tt.Frame()
 
 	if !tt.HasText("加载失败：pi 端点读取失败") {
@@ -57,7 +57,7 @@ func TestAgentMagpieLoadErrorRenderedOnce(t *testing.T) {
 	st.mu.Unlock()
 
 	row := magpieAgentRouteRow("claude")
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSetting(c, st, row) }, 1000, 1000)
+	tt := ui.NewTester(func() { renderSettingsTreeSetting(st, row) }, 1000, 1000)
 	tt.Frame()
 
 	count := 0
@@ -81,7 +81,7 @@ func TestProvidersCardShowsEndpointsError(t *testing.T) {
 	st.endpoints.failedAt = time.Now()
 	st.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderProvidersCard(c, st, nil) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderProvidersCard(st, nil) }, 1000, 4000)
 	tt.Frame()
 
 	if !tt.HasText("自定义端点加载失败") {

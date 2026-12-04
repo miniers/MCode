@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"mcode/internal/agent/prompt"
@@ -124,10 +125,13 @@ type SettingsState struct {
 	dataDir    string
 	lockedKeys map[string]bool
 	chat       *chatState
+	// rev 是设置面板的刷新修订号信号：invalidate 递增，视图用 track() 订阅；自带锁，不取 mu。
+	rev uiRev
 
 	open        bool
 	currentPage string
-	navSearch   string
+	// navSearch 是左侧导航的搜索词；信号只在主线程读写，不要在持有 mu 时 Set。
+	navSearch *ui.Signal[string]
 	// pendingPage 是在渲染期请求切到的页。渲染中不能直接切页（selectSettingsPage 要加锁、
 	// 补拉目标页数据并请求重绘，中途改页会重入渲染），所以先记在这里，由下一帧的
 	// renderSettingsDetail 在渲染前走同一条切页入口执行。
@@ -322,7 +326,7 @@ func NewSettingsState(dataDir string, lockedKeys map[string]bool, chat *chatStat
 		chat:            chat,
 		open:            false,
 		currentPage:     "general",
-		navSearch:       "",
+		navSearch:       ui.NewSignal(""),
 		cfg:             cfg,
 		base:            cloneConfig(cfg),
 		remoteHostsText: strings.Join(cfg.Remote.ExtraHosts, ", "),
@@ -560,7 +564,6 @@ func (s *SettingsState) Open() {
 	s.extensionsJumpHighlightSeq = 0
 	s.endpoints.failedAt = time.Time{}
 	s.currentPage = normalizeSettingsPageID(s.currentPage)
-	s.navSearch = ""
 	s.jumpToItemID = ""
 	s.highlightItemID = ""
 	cfg, warnings, err := config.LoadWithWarnings(s.dataDir)
@@ -593,6 +596,7 @@ func (s *SettingsState) Open() {
 	loadMagpieProviders := s.currentPage == "magpie"
 	s.mu.Unlock()
 
+	s.navSearch.Set("")
 	if loadMagpieProviders {
 		s.loadProviderRows()
 	}
@@ -648,25 +652,19 @@ func (s *SettingsState) setToast(msg string) {
 	s.invalidate()
 }
 
+// track 订阅设置面板的修订号；只在 ui.Dynamic/Style/Text 等响应式函数内调用。
+func (s *SettingsState) track() { s.rev.track() }
+
 func (s *SettingsState) invalidate() {
 	s.mu.Lock()
 	chat := s.chat
-	var editorServices, hostServices, modelServices ui.Services
-	if s.swarmTiersPage != nil && s.swarmTiersPage.editor != nil {
-		editorServices = s.swarmTiersPage.editor.services
-		hostServices = s.swarmTiersPage.editor.hostServices
-		if model := s.swarmTiersPage.editor.model; model != nil {
-			modelServices = model.services
-		}
-	}
 	s.mu.Unlock()
+	s.rev.bump()
 	if chat != nil {
 		chat.invalidate()
 	}
 	invalidateSettingsWindow(s)
-	hostServices.Invalidate()
-	editorServices.Invalidate()
-	modelServices.Invalidate()
+	// TODO(mygo 1.0): 等待 settings_swarm_tiers.go 迁移：swarmTiersPage.editor 的浮窗（appFlyout）要在自己的状态上调 invalidate()
 }
 
 func (s *SettingsState) isLocked(key string) bool {
@@ -1577,7 +1575,7 @@ func (s *SettingsState) syncSettingsRowFocus() {
 
 // renderSettingsNavHits 在页名下方缩进列出命中项（最多 settingsNavHitLimit 条），
 // 标题后附小号灰字的分节名，超出部分给一行「还有 N 项」。
-func renderSettingsNavHits(c *ui.Context, st *SettingsState, hits []settingsItemHit) {
+func renderSettingsNavHits(st *SettingsState, hits []settingsItemHit) {
 	if len(hits) == 0 {
 		return
 	}
@@ -1585,59 +1583,50 @@ func renderSettingsNavHits(c *ui.Context, st *SettingsState, hits []settingsItem
 	if len(shown) > settingsNavHitLimit {
 		shown = shown[:settingsNavHitLimit]
 	}
+	// 由 renderSettingsNav 的 Dynamic 区域调用，随修订号与搜索词重建。
 	for _, hit := range shown {
-		hitRow := ui.Row(c.Key("settings-nav-hit-"+hit.Item.ID)).
-			Height(ControlSM).
-			Padding(0, Space2, 0, Space7).
-			Margin(0, 0, 0, 0).
-			Radius(RowCornerRadius).
-			Gap(Space2).
-			AlignItems(ui.Center).
-			Focusable().
-			KeepFocus().
-			Cursor(ui.CursorPointer).
+		hitRow := ui.Row().Key("settings-nav-hit-" + hit.Item.ID).
+			Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(
+				0, Space2, 0, Space7), Margin: style.Pad(
+
+				0, 0, 0, 0), Radius: RowCornerRadius, Gap: Space2, Align: style.Center, Cursor: style.CursorPointer,
+				Hover: &ui.Style{Background: ThemeHover()}}.With(motionFeedback())).Focusable().
 			Label(hit.Item.Title)
 
-		if hitRow.Hovered() {
-			hitRow.Background(ThemeHover(c))
-		}
-		focusRing(c, hitRow)
-		if hitRow.Clicked() {
+		focusRing(hitRow)
+		hitRow.OnClick(func() {
 			st.focusSettingsItem(hit)
-		}
+		})
 
 		hitRow.Children(func() {
-			ui.Text(c, hit.Item.Title).
-				FontSize(uiFont(TypeFootnote)).
-				SingleLine().
-				TextColor(ThemeSecondaryText(c)).
-				Grow(1)
+			ui.Text(hit.Item.Title).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, TextColor: ThemeSecondaryText(), Grow: 1})
 			if hit.Item.Section != "" {
-				ui.Text(c, hit.Item.Section).
-					FontSize(uiFont(TypeCaption)).
-					SingleLine().
-					TextColor(ThemeTertiaryText(c))
+				ui.Text(hit.Item.Section).
+					Style(ui.Style{FontSize: uiFont(TypeCaption), MaxLines: 1, TextColor: ThemeTertiaryText()})
 			}
 		})
 	}
 	if more := len(hits) - len(shown); more > 0 {
-		ui.Text(c, locale.T("setCoreNavMoreHits", "count", more)).
-			FontSize(uiFont(TypeCaption)).
-			TextColor(ThemeSecondaryText(c)).
-			Padding(Space0, Space3, Space2, Space7)
+		ui.Text(locale.T("setCoreNavMoreHits", "count", more)).
+			Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), Padding: style.Pad(
+
+				Space0, Space3, Space2, Space7)})
 	}
 }
 
-// renderSettingsNav 渲染设置面板左侧搜索与导航。
-func renderSettingsNav(c *ui.Context, st *SettingsState) {
+// settingsNavVisible 算出左侧导航当前可见的页与每页的命中项；在 Dynamic 内调用，随修订号与搜索词重算。
+func settingsNavVisible(st *SettingsState) ([]settingsNavDef, map[string][]settingsItemHit) {
+	st.track()
 	pages := settingsPages()
 
-	q := strings.TrimSpace(strings.ToLower(st.navSearch))
+	search := st.navSearch.Get()
+	q := strings.TrimSpace(strings.ToLower(search))
 
 	// 逐项命中：查询为空时跳过索引构造与匹配；查询不足 2 个字符时只按页名过滤（matchSettingsItems 自身也会拦一道）。
 	// 本地记忆后端下部分行不渲染，搜索结果也要滤掉，否则点进去没有对应行。
 	var hitsByPage map[string][]settingsItemHit
-	if strings.TrimSpace(st.navSearch) != "" {
+	if q != "" {
 		localBackend := settingsMemoryBackend(st) == config.MemoryBackendLocal
 		hitsByPage = map[string][]settingsItemHit{}
 		items := settingsItems()
@@ -1653,7 +1642,7 @@ func renderSettingsNav(c *ui.Context, st *SettingsState) {
 				items = append(items, row)
 			}
 		}
-		for _, h := range matchVisibleSettingsItemsIn(st, st.navSearch, items) {
+		for _, h := range matchVisibleSettingsItemsIn(st, search, items) {
 			if localBackend && h.Item.NmemOnly {
 				continue
 			}
@@ -1685,6 +1674,11 @@ func renderSettingsNav(c *ui.Context, st *SettingsState) {
 		}
 	}
 
+	return visible, hitsByPage
+}
+
+// settingsNavEnsureCurrent 在搜索把当前页滤掉时登记切到第一个可见页。
+func settingsNavEnsureCurrent(st *SettingsState, visible []settingsNavDef) {
 	hasCurrent := false
 	for _, p := range visible {
 		if p.id == st.currentPage {
@@ -1708,15 +1702,19 @@ func renderSettingsNav(c *ui.Context, st *SettingsState) {
 		}
 		st.requestSettingsPageSwitch(target)
 	}
+}
 
-	ui.Column(c.Key("settings-nav-col")).Fill().Background(ThemeSidebarBg(c)).BorderWidth(0, Hairline, 0, 0).BorderColor(ThemeHairline(c)).Children(func() {
+// renderSettingsNav 渲染设置面板左侧搜索与导航。
+// 搜索框与滚动容器在 Dynamic 之外，重建导航行不会丢失输入焦点与滚动位置。
+func renderSettingsNav(st *SettingsState) {
+	ui.Column().Key("settings-nav-col").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeSidebarBg(), Borders: style.Pad(0, Hairline, 0, 0), BorderColor: ThemeHairline()}).Children(func() {
 		// 按页面名和设置项过滤导航。
-		ui.Row(c.Key("settings-nav-search-wrap")).
-			Padding(Space4, Space3, Space2, Space3).
+		ui.Row().Key("settings-nav-search-wrap").
+			Style(ui.Style{Padding: style.Pad(Space4, Space3, Space2, Space3)}).
 			Children(func() {
-				SearchField(c, TextFieldProps{
+				SearchField(TextFieldProps{
 					Key:         "settings-nav-search-input",
-					Value:       &st.navSearch,
+					Value:       st.navSearch,
 					Label:       locale.T("setCoreSearchSettingsLabel"),
 					Placeholder: locale.T("commonSearch"),
 					Clearable:   true,
@@ -1725,98 +1723,89 @@ func renderSettingsNav(c *ui.Context, st *SettingsState) {
 					OnChange: func(string) {
 						st.invalidate()
 					},
-				}).Label(locale.T("setCoreSearchSettingsBox")).Radius(RadiusSM).Background(ThemeSurfaceCard(c))
+				}).Label(locale.T("setCoreSearchSettingsBox")).Style(ui.Style{Radius: RadiusSM, Background: ThemeSurfaceCard()})
 			})
 
-		var aboutItem *settingsNavDef
 		// 导航列表纵向滚动，命中项在页名下缩进列出；「关于」单独固定在侧栏底部。
-		ui.Scroll(c.Key("settings-nav-scroll")).Grow(1).MinHeight(0).Padding(Space1, ListInset, Space4, ListInset).Children(func() {
-			previousGroup := ""
-			scrollIndex := 0
+		ui.ScrollView().Key("settings-nav-scroll").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Padding: style.Pad(Space1, ListInset, Space4, ListInset)}).Children(func() {
+			ui.Dynamic(func() {
+				visible, hitsByPage := settingsNavVisible(st)
+				settingsNavEnsureCurrent(st, visible)
+				previousGroup := ""
+				scrollIndex := 0
+				for _, item := range visible {
+					if item.id == "about" {
+						continue
+					}
+					if item.group != previousGroup && item.group != "" {
+						topPad := Space4
+						if scrollIndex == 0 {
+							topPad = Space2
+						}
+						ui.Row().Key("settings-nav-group-" + item.group).Style(ui.Style{Align: style.Center, Padding: style.Pad(topPad, Space3, Space1, Space3)}).Children(func() {
+							SectionHeading(nil, item.displayGroup()).Style(ui.Style{FontWeight: 600, MaxLines: 1})
+						})
+					}
+					previousGroup = item.group
+					scrollIndex++
+					renderSettingsNavItem(st, item, hitsByPage[item.id])
+				}
+				if len(visible) == 0 {
+					ui.Text(locale.T("setCoreNoMatchingResults")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: style.Pad(Space4, Space3)})
+				}
+			})
+		})
+		ui.Dynamic(func() {
+			visible, hitsByPage := settingsNavVisible(st)
 			for _, item := range visible {
-				if item.id == "about" {
-					aboutCopy := item
-					aboutItem = &aboutCopy
+				if item.id != "about" {
 					continue
 				}
-				if item.group != previousGroup && item.group != "" {
-					topPad := Space4
-					if scrollIndex == 0 {
-						topPad = Space2
-					}
-					ui.Row(c.Key("settings-nav-group-"+item.group)).AlignItems(ui.Center).Padding(topPad, Space3, Space1, Space3).Children(func() {
-						SectionHeading(c, nil, item.displayGroup()).FontWeight(600).SingleLine()
+				ui.Column().Key("settings-nav-footer").
+					Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(
+
+						Space2, ListInset, Space2, ListInset), Borders: style.Pad(
+
+						Hairline, 0, 0, 0), BorderColor: ThemeHairline()}).
+					Children(func() {
+						renderSettingsNavItem(st, item, hitsByPage[item.id])
 					})
-				}
-				previousGroup = item.group
-				scrollIndex++
-				renderSettingsNavItem(c, st, item, hitsByPage[item.id])
-			}
-			if len(visible) == 0 {
-				ui.Text(c, locale.T("setCoreNoMatchingResults")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)).Padding(Space4, Space3)
+				break
 			}
 		})
-		if aboutItem != nil {
-			ui.Column(c.Key("settings-nav-footer")).
-				FillWidth().
-				Shrink(0).
-				Padding(Space2, ListInset, Space2, ListInset).
-				BorderWidth(Hairline, 0, 0, 0).
-				BorderColor(ThemeHairline(c)).
-				Children(func() {
-					renderSettingsNavItem(c, st, *aboutItem, hitsByPage[aboutItem.id])
-				})
-		}
 	})
 }
 
 const settingsNavTitleFontSize = TypeBody
 
 // renderSettingsNavItem 渲染一个导航项：图标、名称与选中底色，命中项缩进列在页名下。
-func renderSettingsNavItem(c *ui.Context, st *SettingsState, item settingsNavDef, hits []settingsItemHit) {
+func renderSettingsNavItem(st *SettingsState, item settingsNavDef, hits []settingsItemHit) {
 	isSelected := st.currentPage == item.id
 	// 行高 RowHeight 加上下各 1 的外边距：10 项加三处组间空隙约 400pt，700 高的窗口里最后一项仍完整可见可点。
-	row := ui.Row(c.Key("settings-nav-item-"+item.id)).
-		Height(RowHeight).
-		Padding(0, Space3).
-		Margin(Hairline, 0, Hairline, 0).
-		Radius(RowCornerRadius).
-		Gap(Space3).
-		AlignItems(ui.Center).
-		Focusable().
-		KeepFocus().
-		Cursor(ui.CursorPointer).
+	rowStyle := ui.Style{Height: style.Px(RowHeight), Padding: style.Pad(
+		0, Space3), Margin: style.Pad(
+
+		Hairline, 0, Hairline, 0), Radius: RowCornerRadius, Gap: Space3, Align: style.Center, Cursor: style.CursorPointer}
+	if isSelected {
+		rowStyle.Background = ThemeSelected()
+	} else {
+		rowStyle.Hover = &ui.Style{Background: ThemeHover()}
+	}
+	row := ui.Row().Key("settings-nav-item-" + item.id).
+		Style(rowStyle.With(motionFeedback())).Focusable().
 		Label(item.displayTitle())
+	focusRing(row)
 
-	hoverTarget, selTarget := float32(0), float32(0)
-	if isSelected {
-		selTarget = 1
-	} else if row.Hovered() {
-		hoverTarget = 1
-	}
-	hover := row.AnimateTo("settings-nav-hover", hoverTarget, ui.Animation{Duration: animateDuration(c, DurSnap), Ease: EaseSnap})
-	sel := row.AnimateTo("settings-nav-sel", selTarget, ui.Animation{Duration: animateDuration(c, DurFast), Ease: EaseSnap})
-	if isSelected {
-		hover = 0
-	}
-	if hover > 0 || sel > 0 {
-		bg := ThemeHover(c)
-		bg.A = uint8(float32(bg.A)*hover + 0.5)
-		bg = bg.Mix(ThemeSelected(c), sel)
-		row.Background(bg)
-	}
-	focusRing(c, row)
-
-	if row.Clicked() {
+	row.OnClick(func() {
 		st.selectSettingsPage(item.id)
-	}
+	})
 
 	row.Children(func() {
-		iconColor := ThemeTertiaryText(c)
+		iconColor := ThemeTertiaryText()
 		if isSelected {
-			iconColor = ThemeAccent(c)
+			iconColor = ThemeAccent()
 		}
-		ui.Icon(c, item.icon).Size(IconMD, IconMD).TextColor(iconColor)
+		ui.Icon(item.icon).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: iconColor})
 
 		title := item.displayTitle()
 		connected := false
@@ -1828,34 +1817,32 @@ func renderSettingsNavItem(c *ui.Context, st *SettingsState, item settingsNavDef
 				title, connected = magpieNavStatus(st)
 			}
 		}
-		tElem := ui.Text(c, title).
-			FontSize(uiFont(settingsNavTitleFontSize)).
-			SingleLine().
-			Grow(1)
+		titleStyle := ui.Style{FontSize: uiFont(settingsNavTitleFontSize), MaxLines: 1, Grow: 1, TextColor: ThemeSecondaryText()}
 		if isSelected {
-			tElem.FontWeight(500).TextColor(ThemePrimaryText(c))
-		} else {
-			tElem.TextColor(ThemeSecondaryText(c))
+			titleStyle.FontWeight = 500
+			titleStyle.TextColor = ThemePrimaryText()
 		}
+		ui.Text(title).Style(titleStyle)
 		if connected {
-			ui.Box(c.Key("settings-nav-magpie-dot")).Size(Space2, Space2).Radius(RadiusPill).Background(ThemeSuccess(c)).Label(locale.T("setCoreConnected")).Shrink(0)
+			ui.Box().Key("settings-nav-magpie-dot").Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: ThemeSuccess(), NoShrink: true}).Label(locale.T("setCoreConnected"))
 		}
 		if item.id == "about" {
 			available := updateAvailable(archiveClient(st))
 			if available {
-				renderUpdateDot(c, "settings-nav-update-dot", !st.updateDotVisible)
+				renderUpdateDot("settings-nav-update-dot", !st.updateDotVisible)
 			}
 			st.updateDotVisible = available
 		}
 	})
 
 	// 页名下缩进列出命中项（最多 5 条），标题后附小号灰字的分节名。
-	renderSettingsNavHits(c, st, hits)
+	renderSettingsNavHits(st, hits)
 }
 
 // renderSettingsDetail 渲染设置面板右侧详情展示区，内容列最大宽度 720、窗口更窄时自适应。
-func renderSettingsDetail(c *ui.Context, st *SettingsState) {
+func renderSettingsDetail(st *SettingsState) {
 	// 文本输入的防抖落盘必须在界面线程做，这里每帧检查一次到期时间。
+	c := ui.Current()
 	st.flushTextSave(false)
 	// 快捷键输入同理：定时器只负责叫醒界面线程，真正的落盘在这里。
 	st.flushShortcutDrafts(false)
@@ -1885,52 +1872,50 @@ func renderSettingsDetail(c *ui.Context, st *SettingsState) {
 	errMsg := st.errorMessage
 	st.cfgMu.Unlock()
 
-	ui.Column(c.Key("settings-detail-root")).Fill().Children(func() {
+	ui.Column().Key("settings-detail-root").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errMsg != "" {
-			ui.Row(c.Key("settings-error-outer")).FillWidth().Justify(ui.Center).Padding(Space5, Space7, settingsVerticalPadding, Space7).Children(func() {
-				ui.Row(c.Key("settings-error-banner")).
+			ui.Row().Key("settings-error-outer").Style(ui.Style{Width: style.Fill, Justify: style.Center, Padding: style.Pad(Space5, Space7, settingsVerticalPadding, Space7)}).Children(func() {
+				ui.Row().Key("settings-error-banner").
 					Label(locale.T("setCoreSettingsErrorLabel")).
-					MaxWidth(settingsContentMaxWidth).
-					FillWidth().
-					Padding(Space3, Space4).
-					Radius(RadiusMD).
-					Background(ThemeDanger(c).Alpha(0.15)).
+					Style(ui.Style{MaxWidth: style.Px(settingsContentMaxWidth), Width: style.Fill, Padding: style.Pad(
+
+						Space3, Space4), Radius: RadiusMD, Background: ThemeDanger().Alpha(0.15)}).
 					Children(func() {
-						ui.Text(c, errMsg).
-							TextColor(ThemeDanger(c)).
-							FontSize(uiFont(TypeBody))
+						ui.Text(errMsg).
+							Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeBody)})
 					})
 			})
 		}
-		detailScroll := ui.Scroll(c.Key(fmt.Sprintf("settings-detail-scroll-%d", st.detailScrollGen))).FillWidth().Grow(1).MinHeight(0).Background(ThemeWindowBg(c))
-		setSwarmTierEditorViewport(c, st, detailScroll.Bounds())
+		detailScroll := ui.ScrollView().Key(fmt.Sprintf("settings-detail-scroll-%d", st.detailScrollGen)).Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0), Background: ThemeWindowBg()})
+		setSwarmTierEditorViewport(st, detailScroll.Bounds())
 		detailScroll.Children(func() {
-			ui.Row(c.Key("settings-detail-outer")).FillWidth().Justify(ui.Center).Padding(Space5, Space7, Space8, Space7).Children(func() {
-				ui.Column(c.Key("settings-detail-container")).
+			ui.Row().Key("settings-detail-outer").Style(ui.Style{Width: style.Fill, Justify: style.Center, Padding: style.Pad(Space5, Space7, Space8, Space7)}).Children(func() {
+				ui.Column().Key("settings-detail-container").
 					Label(locale.T("setCoreSettingsDetailLabel")).
-					MaxWidth(settingsContentMaxWidth).
-					FillWidth().
-					Gap(settingsSectionGap).
+					Style(ui.Style{MaxWidth: style.Px(settingsContentMaxWidth), Width: style.Fill, Gap: settingsSectionGap}).
 					Children(func() {
-						title := locale.T("setCoreNavGeneral")
-						for _, p := range settingsPages() {
-							if p.id == normalizeSettingsPageID(st.currentPage) {
-								title = p.displayTitle()
-								break
-							}
-						}
-
 						// 顶部标题及支持刷新的页面操作。
-						ui.Row(c.Key("settings-detail-title-row")).
-							AlignItems(ui.Center).
+						ui.Row().Key("settings-detail-title-row").
+							Style(ui.Style{Align: style.Center}).
 							Children(func() {
-								ui.Text(c, title).
-									FontSize(uiFont(TypePageTitle)).
-									FontWeight(600).
-									TextColor(ThemePrimaryText(c)).
-									Grow(1)
+								ui.Text(func() string {
+									st.track()
+									title := locale.T("setCoreNavGeneral")
+									for _, p := range settingsPages() {
+										if p.id == normalizeSettingsPageID(st.currentPage) {
+											title = p.displayTitle()
+											break
+										}
+									}
+									return title
+								}).Style(ui.Style{FontSize: uiFont(TypePageTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1})
 
-								if st.currentPage == "extensions" || st.currentPage == "models" {
+								ui.Dynamic(func() {
+									st.track()
+									if st.currentPage != "extensions" && st.currentPage != "models" {
+										return
+									}
 									st.mu.Lock()
 									modelsBusy := st.currentPage == "models" && st.modelsRefreshing
 									st.mu.Unlock()
@@ -1939,23 +1924,21 @@ func renderSettingsDetail(c *ui.Context, st *SettingsState) {
 									if refreshing {
 										refreshLabel = locale.T("setCoreRefreshing")
 									}
-									refreshBtn := ui.ButtonBase(c.Key("settings-refresh-btn")).
+									refreshStyle := ui.Style{Height: style.Px(ControlMD), Align: style.Center, Radius: RadiusSM, Padding: style.Pad(
+
+										0, Space4)}
+									if !refreshing {
+										refreshStyle.Cursor = style.CursorPointer
+										refreshStyle.Hover = &ui.Style{Background: ThemeAccentSubtle()}
+										refreshStyle.Pressed = &ui.Style{Pose: style.Pose{Scale: 0.975}}
+										refreshStyle = refreshStyle.With(motionPressScale(false))
+									}
+									refreshBtn := ui.ButtonBase().Key("settings-refresh-btn").
 										Label(refreshLabel).
 										Disabled(refreshing).
-										Height(ControlMD).
-										AlignItems(ui.Center).
-										Radius(RadiusSM).
-										Padding(0, Space4)
-									if !refreshing {
-										refreshBtn.Cursor(ui.CursorPointer)
-									}
-									scale := motionPressScale(c, refreshBtn, "button-press-scale", !refreshing && refreshBtn.Pressed())
-									refreshBtn.Scale(scale, scale)
-									if !refreshing && refreshBtn.Hovered() {
-										refreshBtn.Background(ThemeAccentSubtle(c))
-									}
-									focusRing(c, refreshBtn)
-									if refreshBtn.Clicked() {
+										Style(refreshStyle)
+									focusRing(refreshBtn)
+									refreshBtn.OnClick(func() {
 										if st.currentPage == "models" {
 											// 合并页同时刷新模型库与供应商目录。
 											st.refreshModels()
@@ -1966,44 +1949,39 @@ func renderSettingsDetail(c *ui.Context, st *SettingsState) {
 										} else {
 											st.refreshAllAgentConf()
 										}
-									}
-									refreshBtn.Children(func() {
-										txt := ui.Text(c, refreshLabel).
-											FontSize(uiFont(TypeFootnote)).
-											FontWeight(500).
-											TextColor(ThemeAccent(c))
-										if refreshing {
-											txt.Opacity(settingsRowDisabledOpacity)
-										}
 									})
-								}
+									refreshBtn.Children(func() {
+										txtStyle := ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeAccent()}
+										if refreshing {
+											txtStyle.Opacity = style.Frac(settingsRowDisabledOpacity)
+										}
+										ui.Text(refreshLabel).Style(txtStyle)
+									})
+								})
 							})
 
 						// 非法值已被重置，不是错误：只在错误条下面补一条黄色提示，保存照常进行（E-07）。
-						if st.configWarning != "" {
-							ui.Row(c.Key("settings-warning-banner")).
-								Padding(Space3, Space4).
-								Radius(RadiusMD).
-								Background(ThemeWarning(c).Alpha(0.15)).
+						ui.Show(func() bool { st.track(); return st.configWarning != "" }, func() {
+							ui.Row().Key("settings-warning-banner").
+								Style(ui.Style{Padding: style.Pad(Space3, Space4), Radius: RadiusMD, Background: ThemeWarning().Alpha(0.15)}).
 								Children(func() {
-									ui.Text(c, st.configWarning).
-										TextColor(ThemeWarning(c)).
-										FontSize(uiFont(TypeBody))
+									ui.Text(func() string { st.track(); return st.configWarning }).
+										Style(ui.Style{TextColor: ThemeWarning(), FontSize: uiFont(TypeBody)})
 								})
-						}
+						})
 
 						// 页面树里的页面由声明式渲染器画，重置也按行派生；其余页面走原有实现。
 						page := normalizeSettingsPageID(st.currentPage)
 						if treePage, ok := settingsTreePageOf(page); ok {
 							switch page {
 							case "extensions":
-								renderPageExtensions(c, st)
+								renderPageExtensions(st)
 							case "project":
-								renderPageProject(c, st)
+								renderPageProject(st)
 							default:
-								renderSettingsTreePage(c, st, treePage)
+								renderSettingsTreePage(st, treePage)
 							}
-							renderSettingsResetArea(c, st, treePage.ID)
+							renderSettingsResetArea(st, treePage.ID)
 						}
 					})
 			})
@@ -2015,7 +1993,7 @@ func renderSettingsDetail(c *ui.Context, st *SettingsState) {
 const settingsVerticalPadding = 0
 
 // renderSettingsWindow 绘制设置窗口及其子弹窗。
-func renderSettingsWindow(c *ui.Context, st *SettingsState) {
+func renderSettingsWindow(st *SettingsState) {
 	if st == nil || !st.IsOpen() {
 		return
 	}
@@ -2023,43 +2001,48 @@ func renderSettingsWindow(c *ui.Context, st *SettingsState) {
 	chat := st.chat
 	st.mu.Unlock()
 	// shortcutResetConfirmOpen 仅在 shortcuts 二级面板打开时才渲染 DialogBase，无面板态仍需在此兜底拦截 Esc。
-	if !st.shortcutResetConfirmOpen && !st.globalInstructionsEditorModalOpen() && !scriptsSheetInSettingsOpen(chat) && c.Shortcut(0, ui.KeyEscape) {
-		closeSettingsWindowForOwner(chat)
-	}
-	ui.Column(c.Key("settings-window-root")).Label(locale.T("commonSettings")).Fill().Background(ThemeWindowBg(c)).Children(func() {
-		titleInset := max(titleBarLeadingInset(c), titleBarTrailingInset(c))
-		ui.Row(c.Key("settings-window-titlebar")).FillWidth().Height(HeaderHeight).DragWindow().AlignItems(ui.Center).
-			Padding(settingsVerticalPadding, titleInset, settingsVerticalPadding, titleInset).Children(func() {
-			ui.Spacer(c)
-			if st.savedBadgeVisible() {
-				ui.Row(c.Key("settings-saved-badge-wrap")).Transition(motionTransition(c, ui.ElementTransition{
-					Duration: DurSnap, ExitDuration: DurSnap, Enter: &ui.Motion{Opacity: 0}, Exit: &ui.Motion{Opacity: 0},
-				})).Children(func() {
-					Capsule(c, CapsuleProps{Key: "settings-saved-badge", Text: locale.T("setCoreSaved"), Icon: IconCheck(), Tone: ToneSuccess, Size: ControlXS})
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if !st.shortcutResetConfirmOpen && !st.globalInstructionsEditorModalOpen() && !scriptsSheetInSettingsOpen(chat) {
+			closeSettingsWindowForOwner(chat)
+		}
+	})
+	savedFade := &ui.Style{Opacity: style.Frac(0)}
+	savedMotion := motionTransition(ui.Transition{
+		Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap}, Opacity: true, ExitDuration: DurSnap,
+	}, savedFade, savedFade)
+	ui.Column().Key("settings-window-root").Label(locale.T("commonSettings")).Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeWindowBg()}).Children(func() {
+		titleInset := max(titleBarLeadingInset(), titleBarTrailingInset())
+		ui.Row().Key("settings-window-titlebar").Style(ui.Style{Width: style.Fill, Height: style.Px(HeaderHeight), Align: style.Center, Padding: style.Pad(
+			settingsVerticalPadding, titleInset, settingsVerticalPadding, titleInset)}).DragWindow().
+			Children(func() {
+				ui.Spacer()
+				ui.Show(func() bool { st.track(); return st.savedBadgeVisible() }, func() {
+					ui.Row().Key("settings-saved-badge-wrap").Style(savedMotion).Children(func() {
+						Capsule(CapsuleProps{Key: "settings-saved-badge", Text: locale.T("setCoreSaved"), Icon: IconCheck(), Tone: ToneSuccess, Size: ControlXS})
+					})
 				})
-			}
-			ui.Spacer(c)
-		})
-		ui.Row(c.Key("settings-dialog-body")).FillWidth().Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c.Key("settings-dialog-nav")).Width(settingsNavWidth).Shrink(0).FillHeight().Children(func() {
-				renderSettingsNav(c, st)
+				ui.Spacer()
 			})
-			ui.Column(c.Key("settings-dialog-detail")).Grow(1).MinWidth(0).FillHeight().Children(func() {
-				renderSettingsDetail(c, st)
+		ui.Row().Key("settings-dialog-body").Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}).Children(func() {
+			ui.Column().Key("settings-dialog-nav").Style(ui.Style{Width: style.Px(settingsNavWidth), NoShrink: true, Height: style.Fill}).Children(func() {
+				renderSettingsNav(st)
+			})
+			ui.Column().Key("settings-dialog-detail").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
+				renderSettingsDetail(st)
 			})
 		})
 	})
 
 	if openSheet, _ := settingsTreeSheetState(st); openSheet != "" {
 		if sheet, ok := settingsTreeSheetOf(openSheet); ok {
-			renderSettingsTreeSheet(c, st, sheet)
+			renderSettingsTreeSheet(st, sheet)
 		}
 	}
 
-	renderSettingsResetConfirm(c, st)
-	renderAgyPrintModeConfirm(c, st)
-	renderGlobalInstructionsEditor(c, st)
-	renderSettingsScriptsSheet(c, chat)
+	renderSettingsResetConfirm(st)
+	renderAgyPrintModeConfirm(st)
+	renderGlobalInstructionsEditor(st)
+	renderSettingsScriptsSheet(chat)
 
 	// 跳转目标行如果本帧没被任何行消费（条件行、模板行未渲染），清掉它，
 	// 否则下一帧还会把用户拉回同一个位置。

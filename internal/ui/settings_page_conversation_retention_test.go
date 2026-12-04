@@ -18,8 +18,8 @@ func TestBeeMessageRetentionSwitch(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, nil, s)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderPageConversation(c, st)
+	tt := ui.NewTester(func() {
+		renderPageConversation(st)
 	}, 1000, 2200)
 
 	if !st.cfg.Retention.BeeMessagesEnabled() {

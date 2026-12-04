@@ -3,6 +3,7 @@ package mcodeui
 
 import (
 	"fmt"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"math"
 	"mcode/internal/locale"
@@ -25,20 +26,20 @@ func classifyNotice(text string) noticeKind {
 
 // noticeStyle 返回通知行的图标与前景色：错误用 ThemeDanger，警告用 ThemeWarning，
 // 工作树 / 模型 / 压缩用 ThemeAccent，普通信息用次要文本色。底色由 systemNoticePillBackground 决定。
-func noticeStyle(c *ui.Context, kind noticeKind) (*ui.SVG, ui.Color) {
+func noticeStyle(kind noticeKind) (*ui.SVG, style.Color) {
 	switch kind {
 	case noticeError:
-		return IconOctagonAlert(), ThemeDanger(c)
+		return IconOctagonAlert(), ThemeDanger()
 	case noticeWarning:
-		return IconOctagonAlert(), ThemeWarning(c)
+		return IconOctagonAlert(), ThemeWarning()
 	case noticeWorktree:
-		return IconGitBranch(), ThemeAccent(c)
+		return IconGitBranch(), ThemeAccent()
 	case noticeModel:
-		return IconCpu(), ThemeAccent(c)
+		return IconCpu(), ThemeAccent()
 	case noticeCompact:
-		return IconFoldVertical(), ThemeAccent(c)
+		return IconFoldVertical(), ThemeAccent()
 	default:
-		return IconInfo(), ThemeSecondaryText(c)
+		return IconInfo(), ThemeSecondaryText()
 	}
 }
 
@@ -56,59 +57,62 @@ func systemNoticeActionable(text string) bool {
 
 // systemNoticePillBackground 返回系统通知药丸的底色：错误与警告保留约 8% 的低饱和底色，
 // 其余类型透明；可操作的通知 hover 时统一换成悬停底色。
-func systemNoticePillBackground(c *ui.Context, kind noticeKind, hovered bool) ui.Color {
+func systemNoticePillBackground(kind noticeKind, hovered bool) style.Color {
 	if hovered {
-		return ThemeHover(c)
+		return ThemeHover()
 	}
 	switch kind {
 	case noticeError:
-		return ThemeDanger(c).Alpha(0.08)
+		return ThemeDanger().Alpha(0.08)
 	case noticeWarning:
-		return ThemeWarning(c).Alpha(0.08)
+		return ThemeWarning().Alpha(0.08)
 	}
-	return ui.Transparent
+	return style.Transparent
 }
 
 // renderSystemMessage 渲染系统通知行：左右两条发丝线夹住居中的浅色药丸，左侧按通知类型显示图标。
 // 供应商限流、额度耗尽、登录失效这几类需要用户干预的提示（或带着后端上报的失败类别）
 // 改用横幅行。
-func renderSystemMessage(c *ui.Context, s *chatState, m Message) ui.Element {
+func renderSystemMessage(s *chatState, m Message) ui.Element {
 	if providerKind, resetHint := classifyMessageNotice(m); providerKind != providerNoticeNone {
-		return renderProviderNoticeBanner(c, s, m, providerKind, resetHint)
+		return renderProviderNoticeBanner(s, m, providerKind, resetHint)
 	}
 	kind := classifyNotice(m.Text)
-	icon, fg := noticeStyle(c, kind)
-	return ui.Row(c.Key("msg-sys-" + m.ID)).
-		FillWidth().
-		MaxWidth(timelineContentMaxWidth(s)).
-		AlignItems(ui.Center).
-		Gap(Space4).
+	icon, fg := noticeStyle(kind)
+	return ui.Row().Key("msg-sys-" + m.ID).
+		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
+			timelineContentMaxWidth(s)), Align: style.Center, Gap: Space4}).
 		Children(func() {
-			ui.Box(c.Key("sys-rule-left-" + m.ID)).Label("sys-rule-left-" + m.ID).
-				Height(Hairline).Grow(1).Shrink(1).MinWidth(0).Background(ThemeDivider(c))
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Box().Key("sys-rule-left-" + m.ID).Label("sys-rule-left-" + m.ID).
+				Style(ui.Style{Height: style.Px(Hairline), Grow: 1, MinWidth: style.Px(0), Background: ThemeDivider()}).Shrink(1)
 			// 药丸要能被压缩到行宽以内：MinWidth(0) 让自动最小宽度不再等于整段文本的宽度，
 			// Shrink(1) 让它与两条发丝线一起分配剩余空间；文本单行截断，完整内容放进 tooltip。
 			// 药丸必须在行的 Children 里创建：mygo 在元素创建那一刻就把它挂到当前父节点，
 			// 在 return 之前创建会变成通知行的前一个兄弟节点，进不了行内布局。
-			pill := ui.Row(c.Key("sys-pill-"+m.ID)).
-				Label("sys-pill-"+m.ID).
-				AlignItems(ui.Center).
-				Gap(Space2).
-				Height(ControlSM).
-				Padding(0, Space4).
-				Radius(RadiusLG).
-				Border(1, ThemeBorder(c)).
-				Shrink(1).
-				MinWidth(0).
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			pill := ui.Row().Key("sys-pill-" + m.ID).
+				Label("sys-pill-" + m.ID).
+				Style(ui.Style{Align: style.Center, Gap: Space2, Height: style.Px(
+
+					ControlSM), Padding: style.Pad(
+
+					0, Space4), Radius: RadiusLG, BorderWidth: 1, BorderColor: ThemeBorder(), MinWidth: style.Px(
+
+					0)}).Shrink(1).
 				Tooltip(m.Text)
 			// 可操作的通知 hover 时药丸上底色；纯提示不加 hover。
-			pill.Background(systemNoticePillBackground(c, kind, systemNoticeActionable(m.Text) && pill.Hovered()))
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
+			pill.Background(systemNoticePillBackground(kind, systemNoticeActionable(m.Text) && pill.Hovered()))
 			pill.Children(func() {
-				ui.Icon(c, icon).Size(11, 11).TextColor(fg)
-				ui.Text(c, m.Text).FontSize(scaledFont(TypeCaption)).TextColor(ThemeSecondaryText(c)).Selectable().SingleLine().Shrink(1).MinWidth(0)
+				ui.Icon(icon).Style(ui.Style{Width: 11, Height: 11, TextColor: fg})
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				ui.Text(m.Text).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(0)}).Selectable().Shrink(1)
 			})
-			ui.Box(c.Key("sys-rule-right-" + m.ID)).Label("sys-rule-right-" + m.ID).
-				Height(Hairline).Grow(1).Shrink(1).MinWidth(0).Background(ThemeDivider(c))
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Box().Key("sys-rule-right-" + m.ID).Label("sys-rule-right-" + m.ID).
+				Style(ui.Style{Height: style.Px(Hairline), Grow: 1, MinWidth: style.Px(0), Background: ThemeDivider()}).Shrink(1)
 		})
 }
 
@@ -257,11 +261,11 @@ func turnFinishedDuration(s *chatState, m Message, usage TokenUsage) time.Durati
 // 用时、工具调用与改动文件数、token 统计与输出速度；悬停显示 token 明细、费用、常用工具与起止时间。
 // 只在该轮结束（非流式）时由该轮最后一条助手消息调用；用时见 turnFinishedDuration。
 // Swarm 主会话仍有运行中或排队中的子代理时，最后一轮先不显示完成块，等它们全部结束后自动恢复。
-func renderTurnFinishedBlock(c *ui.Context, s *chatState, m Message, usage TokenUsage, _ time.Duration) {
+func renderTurnFinishedBlock(s *chatState, m Message, usage TokenUsage, _ time.Duration) {
 	if swarmTurnEndDeferred(s, m.TurnIndex) {
 		return
 	}
-	renderTurnFinishedBlockWithDuration(c, s, m, usage, turnFinishedDuration(s, m, usage))
+	renderTurnFinishedBlockWithDuration(s, m, usage, turnFinishedDuration(s, m, usage))
 }
 
 // renderTurnFinishedBlockWithDuration 是完成块的实际渲染：duration 是本轮开始到结束的墙钟用时，
@@ -269,7 +273,7 @@ func renderTurnFinishedBlock(c *ui.Context, s *chatState, m Message, usage Token
 // 为 0 或不足 0.5 秒则不显示（见 formatTokensPerSecond）。
 // 模型短名、工具调用与改动文件数都从已加载的会话状态里按回合统计，缺数据时相应分段自动省略。
 // 「已完成」行下面再挂一张本回合改动文件卡片（见 renderTurnFilesCard），没有改动时它不画。
-func renderTurnFinishedBlockWithDuration(c *ui.Context, s *chatState, m Message, usage TokenUsage, duration time.Duration) {
+func renderTurnFinishedBlockWithDuration(s *chatState, m Message, usage TokenUsage, duration time.Duration) {
 	stats := turnToolStatsFor(s, m.TurnIndex)
 	// 精确识别为自动汇报续跑时，完成行用时段显示从原始请求到本报告回合完成的任务整体跨度；
 	// duration 保持本轮口径，速度分母不吞等待时间。普通完成行走原有回退。
@@ -303,20 +307,20 @@ func renderTurnFinishedBlockWithDuration(c *ui.Context, s *chatState, m Message,
 	if task.ok {
 		tooltip = taskFinishedTooltip(info, duration)
 	}
-	row := ui.Row(c.Key("turn-finished-"+m.ID)).
-		AlignItems(ui.Center).
-		Gap(Space3).
-		Margin(4, 0, 0, 0)
+	row := ui.Row().Key("turn-finished-" + m.ID).
+		Style(ui.Style{Align: style.Center, Gap: Space3, Margin: style.Pad(
+
+			4, 0, 0, 0)})
 	if tooltip != "" {
 		row = row.Tooltip(tooltip)
 	}
 	row.Children(func() {
-		ui.Box(c.Key("turn-finished-line-" + m.ID)).Height(Hairline).Grow(1).Background(ThemeBorder(c))
-		ui.Icon(c, IconCheck()).Size(11, 11).TextColor(ThemeSuccess(c))
-		ui.Text(c, text).FontSize(scaledFont(TypeCaption)).TextColor(ThemeSecondaryText(c))
+		ui.Box().Key("turn-finished-line-" + m.ID).Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeBorder()})
+		ui.Icon(IconCheck()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeSuccess()})
+		ui.Text(text).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
 	})
 	// 「已完成」行下面补一张本回合改动文件卡片，没有改动时它什么都不画。
-	renderTurnFilesCard(c, s, m)
+	renderTurnFilesCard(s, m)
 }
 
 // formatTurnFinishedBlockText 拼装回合完成块的完整文本（不带模型与工具信息）：本回合 token 统计（含用时）

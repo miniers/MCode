@@ -4,14 +4,12 @@ import (
 	"context"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"mcode/internal/config"
 	"mcode/internal/locale"
 )
 
 // renderPageModels 渲染模型设置页：已启用模型列表、搜索过滤及采样参数，并把过滤后的供应商目录交给模型供应商卡片渲染。
-func modelsPageLibrary(c *ui.Context, st *SettingsState) *modelsLibraryView {
+func modelsPageLibrary(st *SettingsState) *modelsLibraryView {
 	ps := modelsPageStateOf(st)
 	ps.applyOperations()
 	if modelsPageStateHook != nil {

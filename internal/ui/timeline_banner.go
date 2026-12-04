@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -257,59 +258,51 @@ func providerNoticeOpensSettings(kind providerNoticeKind, errKind string) bool {
 
 // providerNoticeStyle 返回横幅的图标与主色：限流用警告色、额度耗尽用危险色、
 // 登录失效用强调色（提示用户去设置里重新登录）。
-func providerNoticeStyle(c *ui.Context, kind providerNoticeKind) (*ui.SVG, ui.Color) {
+func providerNoticeStyle(kind providerNoticeKind) (*ui.SVG, style.Color) {
 	switch kind {
 	case providerNoticeRateLimit:
-		return IconOctagonAlert(), ThemeWarning(c)
+		return IconOctagonAlert(), ThemeWarning()
 	case providerNoticeQuota:
-		return IconOctagonAlert(), ThemeDanger(c)
+		return IconOctagonAlert(), ThemeDanger()
 	case providerNoticeAuth:
-		return IconLogIn(), ThemeAccent(c)
+		return IconLogIn(), ThemeAccent()
 	case providerNoticeContext:
-		return IconFoldVertical(), ThemeWarning(c)
+		return IconFoldVertical(), ThemeWarning()
 	}
-	return IconInfo(), ThemeSecondaryText(c)
+	return IconInfo(), ThemeSecondaryText()
 }
 
 // renderProviderNoticeBanner 渲染限流 / 额度耗尽 / 登录失效 / 上下文已满的横幅行：
 // 标题行（图标 + 标题）、原文正文、可选的「预计 X 后恢复」与处理引导。
 // 未命中分类的 warning、error 仍走原来的药丸样式，由调用方决定。
-func renderProviderNoticeBanner(c *ui.Context, s *chatState, m Message, kind providerNoticeKind, resetHint string) ui.Element {
-	icon, fg := providerNoticeStyle(c, kind)
-	return ui.Row(c.Key("msg-provider-banner-" + m.ID)).MaxWidth(timelineContentMaxWidth(s)).Children(func() {
-		ui.Column(c.Key("provider-banner-"+m.ID)).
-			FillWidth().
-			Padding(Space3, Space4).
-			Radius(RadiusLG).
-			Gap(Space1).
-			Background(fg.Alpha(0.08)).
-			Border(Hairline, fg.Alpha(0.28)).
+func renderProviderNoticeBanner(s *chatState, m Message, kind providerNoticeKind, resetHint string) ui.Element {
+	icon, fg := providerNoticeStyle(kind)
+	return ui.Row().Key("msg-provider-banner-" + m.ID).Style(ui.Style{MaxWidth: style.Px(timelineContentMaxWidth(s))}).Children(func() {
+		ui.Column().Key("provider-banner-" + m.ID).
+			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+				Space3, Space4), Radius: RadiusLG, Gap: Space1, Background: fg.Alpha(0.08), BorderWidth: Hairline, BorderColor: fg.Alpha(0.28)}).
 			Children(func() {
-				ui.Row(c.Key("provider-banner-head-" + m.ID)).Gap(Space3).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, icon).Size(IconSM, IconSM).TextColor(fg)
-					ui.Text(c, providerNoticeTitle(kind)).
-						FontSize(scaledFont(TypeFootnote)).
-						Bold().
-						TextColor(fg)
+				ui.Row().Key("provider-banner-head-" + m.ID).Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
+					ui.Icon(icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fg})
+					ui.Text(providerNoticeTitle(kind)).
+						Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: style.Bold, TextColor: fg})
 				})
-				ui.Text(c, strings.TrimSpace(m.Text)).
-					FontSize(scaledFont(TypeFootnote)).
-					LineHeight(1.45).
-					TextColor(ThemeSecondaryText(c)).
+				ui.Text(strings.TrimSpace(m.Text)).
+					Style(ui.Style{FontSize: scaledFont(TypeFootnote), LineHeight: 1.45, TextColor: ThemeSecondaryText()}).
 					Selectable()
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if resetHint != "" {
-					ui.Text(c, locale.T("tlBannerResetHint", "hint", resetHint)).
-						FontSize(scaledFont(TypeFootnote)).
-						TextColor(fg.Alpha(0.85))
+					ui.Text(locale.T("tlBannerResetHint", "hint", resetHint)).
+						Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if hint := providerNoticeActionHint(kind, m.ErrKind); hint != "" {
-					ui.Text(c, hint).
-						FontSize(scaledFont(TypeFootnote)).
-						TextColor(fg.Alpha(0.85))
+					ui.Text(hint).
+						Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
 				}
 				if s != nil && providerNoticeOpensSettings(kind, m.ErrKind) {
 					providerID := s.threadProvider(selectedThreadIDSnapshot(s))
-					Button(c, ButtonOpts{
+					Button(ButtonOpts{
 						Key:     "provider-banner-settings-" + m.ID,
 						Text:    locale.T("tlBannerOpenProviderSettings"),
 						Variant: ButtonSecondary,
@@ -319,7 +312,7 @@ func renderProviderNoticeBanner(c *ui.Context, s *chatState, m Message, kind pro
 					})
 				}
 				if kind == providerNoticeRateLimit || kind == providerNoticeQuota {
-					renderCapacityAutoRetry(c, s, m, fg)
+					renderCapacityAutoRetry(s, m, fg)
 				}
 			})
 	})
@@ -352,21 +345,22 @@ func capacityRetryRedrawDelay(remaining time.Duration) time.Duration {
 
 // renderCapacityAutoRetry 渲染满载/限流横幅里的自动重试进度：等待期间显示倒计时与取消按钮，
 // 到点就由 tickCapacityRetry 发一条「继续」；次数用尽后换成手动「继续」按钮。
-func renderCapacityAutoRetry(c *ui.Context, s *chatState, m Message, fg ui.Color) {
+func renderCapacityAutoRetry(s *chatState, m Message, fg style.Color) {
+	c := ui.Current()
 	if s == nil {
 		return
 	}
 	isLast, running := providerNoticeProgress(s, m)
 	remaining, attempts, armed := s.tickCapacityRetry(c.Now(), m, isLast, running)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if armed {
 		// 等待期间按整秒边界（或剩余时长）登记一次重绘，既让倒计时按秒走，也能按时自动重试。
 		c.After(capacityRetryRedrawDelay(remaining))
 		secs := capacityRetrySeconds(remaining)
-		ui.Row(c.Key("provider-banner-retry-" + m.ID)).Gap(Space3).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locale.T("tlBannerAutoRetryIn", "secs", secs, "attempt", attempts+1, "max", capacityRetryMaxAttempts)).
-				FontSize(scaledFont(TypeFootnote)).
-				TextColor(fg.Alpha(0.85))
-			Button(c, ButtonOpts{
+		ui.Row().Key("provider-banner-retry-" + m.ID).Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
+			ui.Text(locale.T("tlBannerAutoRetryIn", "secs", secs, "attempt", attempts+1, "max", capacityRetryMaxAttempts)).
+				Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
+			Button(ButtonOpts{
 				Key:     "provider-banner-cancel-" + m.ID,
 				Text:    locale.T("tlBannerCancelAutoRetry"),
 				Variant: ButtonSecondary,
@@ -377,23 +371,23 @@ func renderCapacityAutoRetry(c *ui.Context, s *chatState, m Message, fg ui.Color
 		})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if errorRetryVisible(isLast, running) && attempts < capacityRetryMaxAttempts {
 		// 额度窗口这类要几个小时才恢复：自动重发没有意义，直接说明并给手动「继续」。
 		if kind, _ := classifyMessageNotice(m); !capacityRetryWorthwhile(kind, m.Text) {
-			ui.Text(c, locale.T("tlBannerQuotaNoAutoRetry")).
-				FontSize(scaledFont(TypeFootnote)).
-				TextColor(fg.Alpha(0.85))
-			renderErrorActionButton(c, "err-retry-btn-"+m.ID, locale.T("tlContinue"), locale.T("tlContinueTooltip"), IconRefreshCw(), fg, func() {
+			ui.Text(locale.T("tlBannerQuotaNoAutoRetry")).
+				Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
+			renderErrorActionButton("err-retry-btn-"+m.ID, locale.T("tlContinue"), locale.T("tlContinueTooltip"), IconRefreshCw(), fg, func() {
 				retryErrorMessage(s, m)
 			})
 			return
 		}
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if attempts >= capacityRetryMaxAttempts && errorRetryVisible(isLast, running) {
-		ui.Text(c, locale.T("tlBannerAutoRetryExhausted")).
-			FontSize(scaledFont(TypeFootnote)).
-			TextColor(fg.Alpha(0.85))
-		renderErrorActionButton(c, "err-retry-btn-"+m.ID, locale.T("tlContinue"), locale.T("tlContinueTooltip"), IconRefreshCw(), fg, func() {
+		ui.Text(locale.T("tlBannerAutoRetryExhausted")).
+			Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
+		renderErrorActionButton("err-retry-btn-"+m.ID, locale.T("tlContinue"), locale.T("tlContinueTooltip"), IconRefreshCw(), fg, func() {
 			retryErrorMessage(s, m)
 		})
 	}

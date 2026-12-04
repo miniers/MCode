@@ -13,14 +13,14 @@ func TestSettingsSheetHeaderFooterHooks(t *testing.T) {
 		Title:          "外壳",
 		MinWidth:       720,
 		BodyOwnsScroll: true,
-		Header: func(c *ui.Context, st *SettingsState) {
-			ui.Text(c, "身份区").Grow(1).SingleLine()
+		Header: func(st *SettingsState) {
+			ui.Text("身份区").Style(ui.Style{Grow: 1, MaxLines: 1})
 		},
-		Footer: func(c *ui.Context, st *SettingsState) {
-			ui.Text(c, "底栏")
+		Footer: func(st *SettingsState) {
+			ui.Text("底栏")
 		},
-		Body: func(c *ui.Context, st *SettingsState) {
-			ui.Text(c, "正文")
+		Body: func(st *SettingsState) {
+			ui.Text("正文")
 		},
 	}
 	settingsTreeSheetDefs = append(settingsTreeSheetDefs, shell)
@@ -32,7 +32,7 @@ func TestSettingsSheetHeaderFooterHooks(t *testing.T) {
 		settingsTreeSheetDefs = settingsTreeSheetDefs[:origLen]
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSheet(c, st, shell) }, 1200, 1000)
+	tt := ui.NewTester(func() { renderSettingsTreeSheet(st, shell) }, 1200, 1000)
 	tt.Frame()
 	if !tt.HasText("身份区") {
 		t.Fatal("缺少 Header 内容")

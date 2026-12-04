@@ -1,8 +1,10 @@
 package mcodeui
 
 import (
+	"slices"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,27 +16,29 @@ type searchListItem struct {
 	Checked  bool
 }
 
-// searchListState 保存搜索列表的查询词、选中行与悬停指针状态。
+// searchListState 保存搜索列表的查询词、选中行与是否要把选中行滚进视野。
+// 零值可用：信号在第一次使用时创建。
 type searchListState struct {
-	mu        sync.Mutex
-	query     string
-	selected  int
-	scroll    bool
-	pointerOn bool
-	pointerX  float32
-	pointerY  float32
+	once     sync.Once
+	query    *ui.Signal[string]
+	selected *ui.Signal[int]
+	scroll   *ui.Signal[bool]
 }
 
-// reset 清空搜索列表除锁以外的所有交互状态。
+func (st *searchListState) init() {
+	st.once.Do(func() {
+		st.query = ui.NewSignal("")
+		st.selected = ui.NewSignal(0)
+		st.scroll = ui.NewSignal(false)
+	})
+}
+
+// reset 清空搜索列表的所有交互状态。
 func (st *searchListState) reset() {
-	st.mu.Lock()
-	st.query = ""
-	st.selected = 0
-	st.scroll = false
-	st.pointerOn = false
-	st.pointerX = 0
-	st.pointerY = 0
-	st.mu.Unlock()
+	st.init()
+	st.query.Set("")
+	st.selected.Set(0)
+	st.scroll.Set(false)
 }
 
 // searchListProps 配置 searchList 的文案、数据源、状态与回调。
@@ -49,41 +53,38 @@ type searchListProps struct {
 	MaxHeight   float32
 	OnSelect    func(id string)
 	OnDismiss   func()
-	Invalidate  func()
 }
 
 // searchList 渲染浮层卡片内部的搜索框与可键盘/指针导航的滚动列表。
-func searchList(c *ui.Context, p searchListProps) {
+// Items 按构建时的值生成；状态都在 State 的信号里，输入、键盘与指针只改信号。
+func searchList(p searchListProps) {
 	st := p.State
 	if st == nil {
 		return
 	}
-	st.mu.Lock()
-	query := st.query
-	selected := st.selected
-	scrollSelected := st.scroll
-	prevPointerOn := st.pointerOn
-	prevPointerX := st.pointerX
-	prevPointerY := st.pointerY
-	st.mu.Unlock()
+	st.init()
 
-	filtered := make([]searchListItem, 0, len(p.Items))
-	for _, item := range p.Items {
-		if branchMatches(item.Title, query) {
-			filtered = append(filtered, item)
+	filtered := ui.NewMemoFunc(func() []searchListItem {
+		query := st.query.Get()
+		out := make([]searchListItem, 0, len(p.Items))
+		for _, item := range p.Items {
+			if branchMatches(item.Title, query) {
+				out = append(out, item)
+			}
 		}
-	}
-	if selected < 0 || selected >= len(filtered) {
-		selected = 0
-	}
-
-	invalidate := func() {
-		if p.Invalidate != nil {
-			p.Invalidate()
+		return out
+	}, slices.Equal[[]searchListItem])
+	// selected 是越界时回到 0 的选中行下标。
+	selected := ui.NewMemo(func() int {
+		if i := st.selected.Get(); i >= 0 && i < len(filtered.Get()) {
+			return i
 		}
-	}
+		return 0
+	})
 
-	SearchField(c, TextFieldProps{
+	// TODO(mygo 1.0): 等待 controls_input.go 迁移：TextFieldProps.Value 改为 *ui.Signal[string] 后直接传 st.query
+	query := st.query.Peek()
+	SearchField(TextFieldProps{
 		Key:         p.Key + "-search",
 		Value:       &query,
 		Label:       p.Label,
@@ -91,12 +92,9 @@ func searchList(c *ui.Context, p searchListProps) {
 		FillWidth:   true,
 		AutoFocus:   true,
 		OnChange: func(v string) {
-			st.mu.Lock()
-			st.query = v
-			st.selected = 0
-			st.scroll = false
-			st.mu.Unlock()
-			invalidate()
+			st.query.Set(v)
+			st.selected.Set(0)
+			st.scroll.Set(false)
 		},
 		OnKeyDown: func(k ui.TextKey) bool {
 			switch k.Key {
@@ -106,38 +104,18 @@ func searchList(c *ui.Context, p searchListProps) {
 				}
 				return true
 			case ui.KeyUp:
-				st.mu.Lock()
-				if selected > 0 {
-					st.selected = selected - 1
-				} else {
-					st.selected = 0
-				}
-				st.scroll = true
-				st.mu.Unlock()
-				invalidate()
+				st.selected.Set(max(0, selected.Peek()-1))
+				st.scroll.Set(true)
 				return true
 			case ui.KeyDown:
-				st.mu.Lock()
-				if selected+1 < len(filtered) {
-					st.selected = selected + 1
-				} else if len(filtered) > 0 {
-					st.selected = selected
+				if n := len(filtered.Peek()); n > 0 {
+					st.selected.Set(min(selected.Peek()+1, n-1))
 				}
-				st.scroll = true
-				st.mu.Unlock()
-				invalidate()
+				st.scroll.Set(true)
 				return true
 			case ui.KeyEnter:
-				if len(filtered) > 0 && !p.Disabled {
-					st.mu.Lock()
-					idx := st.selected
-					st.mu.Unlock()
-					if idx < 0 || idx >= len(filtered) {
-						idx = selected
-					}
-					if p.OnSelect != nil {
-						p.OnSelect(filtered[idx].ID)
-					}
+				if items := filtered.Peek(); len(items) > 0 && !p.Disabled && p.OnSelect != nil {
+					p.OnSelect(items[selected.Peek()].ID)
 				}
 				return true
 			}
@@ -149,59 +127,54 @@ func searchList(c *ui.Context, p searchListProps) {
 	if maxHeight <= 0 {
 		maxHeight = 360
 	}
-	scrollEl := ui.Scroll(c.Key(p.Key + "-scroll")).FillWidth().MaxHeight(maxHeight)
-	px, py, pointerOver := scrollEl.PointerPosition()
-	pointerMoved := pointerOver && (!prevPointerOn || px != prevPointerX || py != prevPointerY)
-	scrollEl.Children(func() {
-		ui.Column(c.Key(p.Key + "-list")).FillWidth().Children(func() {
-			hoveredIdx := -1
-			if len(filtered) == 0 {
-				ui.Row(c.Key(p.Key+"-empty")).FillWidth().Padding(Space2, Space3).Children(func() {
-					ui.Text(c, p.Empty).
-						FontSize(uiFont(TypeBody)).
-						TextColor(ThemeSecondaryText(c)).
-						SingleLine()
+	ui.ScrollView().Key(p.Key + "-scroll").Style(ui.Style{Width: s.Fill, MaxHeight: s.Px(maxHeight)}).Children(func() {
+		ui.Column().Key(p.Key + "-list").Style(ui.Style{Width: s.Fill}).Children(func() {
+			ui.Show(func() bool { return len(filtered.Get()) == 0 }, func() {
+				ui.Row().Key(p.Key + "-empty").Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space2, Space3)}).Children(func() {
+					ui.Text(p.Empty).
+						Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), MaxLines: 1}
+						})
 				})
-			} else {
-				for i, entry := range filtered {
-					item := menuRow(c, menuRowProps{
-						Key:         p.Key + "-item-" + entry.ID,
-						Title:       entry.Title,
-						Trailing:    entry.Trailing,
-						Checked:     entry.Checked,
-						Disabled:    p.Disabled,
-						Highlighted: i == selected,
-					})
-					if item.Hovered() {
-						hoveredIdx = i
-					}
-					if i == selected && scrollSelected {
-						item.ScrollIntoView()
-					}
-					if !p.Disabled && item.Clicked() && p.OnSelect != nil {
-						p.OnSelect(entry.ID)
-					}
+			})
+			ui.For(filtered, func(entry searchListItem) string { return entry.ID }, func(entry searchListItem) {
+				highlighted := func() bool {
+					items := filtered.Get()
+					i := selected.Get()
+					return i < len(items) && items[i].ID == entry.ID
 				}
-			}
-			if pointerOver != prevPointerOn || pointerMoved || scrollSelected {
-				needInvalidate := false
-				st.mu.Lock()
-				st.pointerOn = pointerOver
-				st.pointerX = px
-				st.pointerY = py
-				// 仅在指针实际进入或移动时按悬停切换选中，防止静止悬停在滚动或键盘导航时抢回选中。
-				if pointerMoved && hoveredIdx >= 0 && hoveredIdx != st.selected {
-					st.selected = hoveredIdx
-					st.scroll = false
-					needInvalidate = true
-				} else if scrollSelected && st.selected == selected {
-					st.scroll = false
-				}
-				st.mu.Unlock()
-				if needInvalidate {
-					invalidate()
-				}
-			}
+				item := menuRow(menuRowProps{
+					Key:         p.Key + "-item-" + entry.ID,
+					Title:       entry.Title,
+					Trailing:    entry.Trailing,
+					Checked:     entry.Checked,
+					Disabled:    p.Disabled,
+					Highlighted: highlighted,
+					OnClick: func() {
+						if p.OnSelect != nil {
+							p.OnSelect(entry.ID)
+						}
+					},
+				})
+				// 只在指针实际移动时按悬停切换选中，静止悬停在滚动或键盘导航时不会抢回选中。
+				item.OnPointerMove(func(_, _ float32) {
+					if p.Disabled || highlighted() {
+						return
+					}
+					for i, it := range filtered.Peek() {
+						if it.ID == entry.ID {
+							st.selected.Set(i)
+							st.scroll.Set(false)
+							return
+						}
+					}
+				})
+				ui.Watch(func() bool { return highlighted() && st.scroll.Get() }, func(on, _ bool) {
+					if on {
+						item.ScrollIntoView(ui.ScrollIntoViewOptions{})
+					}
+				})
+			})
 		})
 	})
 }

@@ -66,8 +66,8 @@ var stewardAdvancedSection = settingsSection{
 		{
 			ID: "row-steward-home-dir", TitleKey: "setPageStewardHomeDir",
 			Aliases: []string{"总管", "存储", "目录", "默认"},
-			Control: custom(func(c *ui.Context, st *SettingsState) {
-				ui.Text(c, st.cfg.Orchestration.Steward.ResolvedHomeDir(st.dataDir)).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+			Control: custom(func(st *SettingsState) {
+				ui.Text(st.cfg.Orchestration.Steward.ResolvedHomeDir(st.dataDir)).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			}),
 		},
 	},

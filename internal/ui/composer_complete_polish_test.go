@@ -50,8 +50,8 @@ func TestCompletionThreadRowsDropEmoji(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	s.selectedThreadID = "t1"
 	s.threads = []Thread{{ID: "t1"}, {ID: "t2", Title: "另一个会话"}}
-	tester := ui.NewTester(func(c *ui.Context) {
-		renderComposer(c, s)
+	tester := ui.NewTester(func() {
+		renderComposer(s)
 	}, 900, 500)
 
 	tester.Type("@")

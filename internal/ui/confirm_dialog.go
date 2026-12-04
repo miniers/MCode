@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -65,7 +66,8 @@ type ConfirmDialog struct {
 }
 
 // RenderConfirmDialog 渲染确认弹窗；d.Open 为 false 时只复位拖拽偏移。
-func RenderConfirmDialog(c *ui.Context, d ConfirmDialog) {
+func RenderConfirmDialog(d ConfirmDialog) {
+	c := ui.Current()
 	key := d.Key
 	if key == "" {
 		key = "confirm-dialog"
@@ -122,46 +124,37 @@ func RenderConfirmDialog(c *ui.Context, d ConfirmDialog) {
 	}
 
 	open := true
-	modalDragModal(c, key, &open, func() {
+	modalDragModal(key, &open, func() {
 		var cancelBtn, extraBtn, confirmBtn ui.Element
-		ui.Column(c.Key("confirm-" + key + "-card")).
-			Width(panelWidth).
-			MaxWidth(width - confirmDialogWindowInset).
-			Background(ThemeSurface(c)).
-			BorderColor(ThemeBorder(c)).
-			BorderWidth(Hairline).
-			Radius(RadiusLG).
-			Padding(Space6).
-			Gap(Space4).
+		ui.Column().Key("confirm-" + key + "-card").
+			Style(ui.Style{Width: s.Px(panelWidth), MaxWidth: s.Px(
+				width - confirmDialogWindowInset), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: Hairline, Radius: RadiusLG, Padding: s.Pad(
+
+				Space6), Gap: Space4}).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
-				modalDragHandle(c, key, ui.Row(c.Key("confirm-"+key+"-title-row")).FillWidth().Children(func() {
-					ui.Text(c, d.Title).
-						FontSize(uiFont(TypeTitle)).
-						FontWeight(600).
-						TextColor(ThemePrimaryText(c))
+				modalDragHandle(key, ui.Row().Key("confirm-"+key+"-title-row").Style(ui.Style{Width: s.Fill}).Children(func() {
+					ui.Text(d.Title).
+						Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
 				}))
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if d.Body != "" {
-					ui.Text(c, d.Body).
-						FontSize(uiFont(TypeBody)).
-						LineHeight(1.45).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(d.Body).
+						Style(ui.Style{FontSize: uiFont(TypeBody), LineHeight: 1.45, TextColor: ThemeSecondaryText()})
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(d.Detail) > 0 {
-					ui.Scroll(c.Key("confirm-" + key + "-detail-scroll")).
-						FillWidth().
-						MaxHeight(240).
+					ui.ScrollView().Key("confirm-" + key + "-detail-scroll").
+						Style(ui.Style{Width: s.Fill, MaxHeight: 240}).
 						Children(func() {
-							ui.Column(c.Key("confirm-" + key + "-detail")).
-								FillWidth().
-								Gap(Space2).
+							ui.Column().Key("confirm-" + key + "-detail").
+								Style(ui.Style{Width: s.Fill, Gap: Space2}).
 								Children(func() {
 									for i, line := range d.Detail {
 										itemKey := fmt.Sprintf("confirm-%s-detail-%d", key, i)
-										ui.Row(c.Key(itemKey)).FillWidth().Children(func() {
-											ui.Text(c, line).
-												FontSize(uiFont(TypeFootnote)).
-												TextColor(ThemePrimaryText(c))
+										ui.Row().Key(itemKey).Style(ui.Style{Width: s.Fill}).Children(func() {
+											ui.Text(line).
+												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
 										})
 									}
 								})
@@ -171,14 +164,13 @@ func RenderConfirmDialog(c *ui.Context, d ConfirmDialog) {
 					d.Footer()
 				}
 
-				ui.Row(c.Key("confirm-" + key + "-actions")).
-					FillWidth().
-					Justify(ui.End).
-					Gap(Space3).
+				ui.Row().Key("confirm-" + key + "-actions").
+					Style(ui.Style{Width: s.Fill, Justify: s.End, Gap: Space3}).
 					Children(func() {
 						// 提示态没有取消与第三个动作，只有「知道了」。
 						if d.Tone != ConfirmNotice {
-							cancelBtn = Button(c.Key("confirm-"+key+"-cancel"), ButtonOpts{
+							// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+							cancelBtn = Button(ButtonOpts{
 								Text:    cancelText,
 								Label:   d.CancelA11y,
 								Variant: ButtonSecondary,
@@ -192,7 +184,8 @@ func RenderConfirmDialog(c *ui.Context, d ConfirmDialog) {
 								if d.Tone == ConfirmDanger {
 									extraVariant = ButtonDanger
 								}
-								extraBtn = Button(c.Key("confirm-"+key+"-extra"), ButtonOpts{
+								// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+								extraBtn = Button(ButtonOpts{
 									Text:    d.ExtraLabel,
 									Variant: extraVariant,
 									OnClick: func() { run(d.OnExtra) },
@@ -201,7 +194,8 @@ func RenderConfirmDialog(c *ui.Context, d ConfirmDialog) {
 						}
 						// 默认焦点通常在确认按钮上，让 Enter 直接确认；
 						// CancelAutoFocus 为 true 时把焦点放到「取消」上，防止不可撤销操作误按 Enter。
-						confirmBtn = Button(c.Key("confirm-"+key+"-confirm"), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						confirmBtn = Button(ButtonOpts{
 							Text:     confirmText,
 							Label:    d.ConfirmA11y,
 							Variant:  confirmVariant,
@@ -214,6 +208,9 @@ func RenderConfirmDialog(c *ui.Context, d ConfirmDialog) {
 						}
 					})
 			})
+		// TODO(mygo 1.0):  (left as it is: the if has an init, an else, or leaves the function)
+		// TODO(mygo 1.0): c.Shortcut(mods, key) is gone: use ui.Shortcut(mods, key, func() { … })
+		// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 		if c.Shortcut(0, ui.KeyEnter) {
 			switch {
 			case cancelBtn.Valid() && cancelBtn.Focused():

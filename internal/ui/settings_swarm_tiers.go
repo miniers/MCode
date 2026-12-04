@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -225,13 +226,10 @@ func swarmTierDeleteGuard(st *SettingsState, id string, draftReadOnly bool) (dis
 }
 
 // renderSwarmTierEditorForm 渲染共享草稿。
-func renderSwarmTierEditorForm(c *ui.Context, st *SettingsState, uiSt *swarmTiersUIState, popKey string) {
-	card := ui.Column(c.Key("swarm-tier-editor-card-"+popKey)).
-		FillWidth().
-		Padding(Space4, Space5).
-		Gap(Space4).
-		Background(ThemeSurface(c)).
-		Radius(RadiusMD)
+func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKey string) {
+	card := ui.Column().Key("swarm-tier-editor-card-" + popKey).
+		Style(ui.Style{Width: s.Fill, Padding: s.Pad(
+			Space4, Space5), Gap: Space4, Background: ThemeSurface(), Radius: RadiusMD})
 	card.Children(func() {
 		formTitle := locale.T("setPageTierEditTitle")
 		if uiSt.isNew {
@@ -239,23 +237,20 @@ func renderSwarmTierEditorForm(c *ui.Context, st *SettingsState, uiSt *swarmTier
 		}
 		// 标题按顶边对齐：按文本查找时取到的是单个字形行高的矩形，胶囊定位与滚动
 		// 都要求它从弹层顶边开始。
-		ui.Row(c.Key("swarm-tier-editor-bee-" + popKey)).
-			AlignItems(ui.Start).
+		ui.Row().Key("swarm-tier-editor-bee-" + popKey).
+			Style(ui.Style{Align: s.Start}).
 			Children(func() {
-				ui.Text(c, formTitle).
-					FontSize(uiFont(TypeProse)).
-					FontWeight(600).
-					TextColor(ThemePrimaryText(c))
+				ui.Text(formTitle).
+					Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText()})
 			})
 
 		// 1. ID 字段（新建时可编辑，仅支持小写字母与数字）
-		ui.Column(c.Key("field-tier-id-" + popKey)).
-			Gap(Space1).
+		ui.Column().Key("field-tier-id-" + popKey).
+			Style(ui.Style{Gap: Space1}).
 			Children(func() {
-				ui.Text(c, locale.T("setPageTierID")).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeSecondaryText(c))
-				TextField(c, TextFieldProps{
+				ui.Text(locale.T("setPageTierID")).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+				TextField(TextFieldProps{
 					Key: "swarm-tier-id-" + popKey + "-input", Value: &uiSt.draft.ID,
 					Label: locale.T("setPageTierEditID"), Placeholder: locale.T("setPageTierIDPlaceholder"),
 					Disabled: !uiSt.isNew, FillWidth: true,
@@ -264,27 +259,25 @@ func renderSwarmTierEditorForm(c *ui.Context, st *SettingsState, uiSt *swarmTier
 			})
 
 		// 2. 名称
-		ui.Column(c.Key("field-tier-name-" + popKey)).
-			Gap(Space1).
+		ui.Column().Key("field-tier-name-" + popKey).
+			Style(ui.Style{Gap: Space1}).
 			Children(func() {
-				ui.Text(c, locale.T("setPageTierName")).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeSecondaryText(c))
-				TextField(c, TextFieldProps{
+				ui.Text(locale.T("setPageTierName")).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+				TextField(TextFieldProps{
 					Key: "swarm-tier-name-" + popKey + "-input", Value: &uiSt.draft.Name,
 					Label: locale.T("setPageTierEditName"), Placeholder: locale.T("setPageTierNamePlaceholder"), FillWidth: true,
 				})
 			})
 
 		// 3. 用途说明（多行，此文本用于指引 Lead 决策）
-		ui.Column(c.Key("field-tier-desc-" + popKey)).
-			Gap(Space1).
+		ui.Column().Key("field-tier-desc-" + popKey).
+			Style(ui.Style{Gap: Space1}).
 			Children(func() {
-				ui.Text(c, locale.T("setPageTierPurpose")).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeSecondaryText(c)).
+				ui.Text(locale.T("setPageTierPurpose")).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}).
 					Tooltip(settingHint("swarm-tier-purpose"))
-				TextField(c, TextFieldProps{
+				TextField(TextFieldProps{
 					Key:         "area-swarm-tier-desc-" + popKey,
 					Value:       &uiSt.draft.Description,
 					Label:       locale.T("setPageTierPurpose"),
@@ -297,69 +290,59 @@ func renderSwarmTierEditorForm(c *ui.Context, st *SettingsState, uiSt *swarmTier
 			})
 
 		// 4. 只读 switch
-		ui.Row(c.Key("row-swarm-tier-readonly-" + popKey)).
-			AlignItems(ui.Center).
-			Justify(ui.SpaceBetween).
+		ui.Row().Key("row-swarm-tier-readonly-" + popKey).
+			Style(ui.Style{Align: s.Center, Justify: s.SpaceBetween}).
 			Children(func() {
 				readOnlyTitle := locale.T("setPageTierReadOnly")
-				ui.Text(c, readOnlyTitle).
-					FontSize(uiFont(TypeFootnote)).
-					FontWeight(500).
-					TextColor(ThemePrimaryText(c)).
+				ui.Text(readOnlyTitle).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()}).
 					Tooltip(locale.T("setPageTierReadOnlyTip"))
 				toggleFunc(func(*SettingsState) (bool, bool) {
 					return uiSt.draft.ReadOnly, false
 				}, func(_ *SettingsState, on bool) {
 					uiSt.draft.ReadOnly = on
-				}).render(c, st, setting{ID: "swarm-tier-readonly-" + popKey, Title: readOnlyTitle})
+				}).render(st, setting{ID: "swarm-tier-readonly-" + popKey, Title: readOnlyTitle})
 			})
 
 		// 4.1 共享工作区与写入白名单（只读档没有写权限，不渲染）
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !uiSt.draft.ReadOnly {
-			ui.Row(c.Key("row-swarm-tier-shared-workspace-" + popKey)).
-				AlignItems(ui.Center).
-				Justify(ui.SpaceBetween).
+			ui.Row().Key("row-swarm-tier-shared-workspace-" + popKey).
+				Style(ui.Style{Align: s.Center, Justify: s.SpaceBetween}).
 				Children(func() {
 					sharedTitle := locale.T("setPageTierSharedWorkspace")
-					ui.Text(c, sharedTitle).
-						FontSize(uiFont(TypeFootnote)).
-						FontWeight(500).
-						TextColor(ThemePrimaryText(c)).
+					ui.Text(sharedTitle).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()}).
 						Tooltip(locale.T("setPageTierSharedWorkspaceTip"))
 					toggleFunc(func(*SettingsState) (bool, bool) {
 						return uiSt.draft.SharedWorkspace, false
 					}, func(_ *SettingsState, on bool) {
 						uiSt.draft.SharedWorkspace = on
-					}).render(c, st, setting{ID: "swarm-tier-shared-workspace-" + popKey, Title: sharedTitle})
+					}).render(st, setting{ID: "swarm-tier-shared-workspace-" + popKey, Title: sharedTitle})
 				})
 
-			ui.Row(c.Key("row-swarm-tier-interactive-" + popKey)).
-				AlignItems(ui.Center).
-				Justify(ui.SpaceBetween).
+			ui.Row().Key("row-swarm-tier-interactive-" + popKey).
+				Style(ui.Style{Align: s.Center, Justify: s.SpaceBetween}).
 				Children(func() {
 					interactiveTitle := locale.T("setPageTierInteractive")
-					ui.Text(c, interactiveTitle).
-						FontSize(uiFont(TypeFootnote)).
-						FontWeight(500).
-						TextColor(ThemePrimaryText(c)).
+					ui.Text(interactiveTitle).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()}).
 						Tooltip(locale.T("setPageTierInteractiveTip"))
 					toggleFunc(func(*SettingsState) (bool, bool) {
 						return uiSt.draft.Interactive, false
 					}, func(_ *SettingsState, on bool) {
 						uiSt.draft.Interactive = on
-					}).render(c, st, setting{ID: "swarm-tier-interactive-" + popKey, Title: interactiveTitle})
+					}).render(st, setting{ID: "swarm-tier-interactive-" + popKey, Title: interactiveTitle})
 				})
 
-			ui.Column(c.Key("sec-tier-writepaths-" + popKey)).
-				Gap(Space1).
+			ui.Column().Key("sec-tier-writepaths-" + popKey).
+				Style(ui.Style{Gap: Space1}).
 				Children(func() {
 					writePathsTitle := locale.T("setPageTierWritePaths")
-					ui.Text(c, writePathsTitle).
-						FontSize(uiFont(TypeFootnote)).
-						FontWeight(500).
-						TextColor(ThemePrimaryText(c)).
+					ui.Text(writePathsTitle).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()}).
 						Tooltip(settingHint("swarm-tier-write-allow"))
-					TextField(c, TextFieldProps{
+					TextField(TextFieldProps{
 						Key:         "area-swarm-tier-writepaths-" + popKey,
 						Value:       &uiSt.writePathsText,
 						Label:       writePathsTitle,
@@ -374,13 +357,11 @@ func renderSwarmTierEditorForm(c *ui.Context, st *SettingsState, uiSt *swarmTier
 		}
 
 		// 5. 模型配置
-		ui.Column(c.Key("sec-tier-model-" + popKey)).
-			Gap(Space2).
+		ui.Column().Key("sec-tier-model-" + popKey).
+			Style(ui.Style{Gap: Space2}).
 			Children(func() {
-				ui.Text(c, locale.T("setPageTierModelConfig")).
-					FontSize(uiFont(TypeFootnote)).
-					FontWeight(600).
-					TextColor(ThemePrimaryText(c)).
+				ui.Text(locale.T("setPageTierModelConfig")).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText()}).
 					Tooltip(settingHint("swarm-tier-model"))
 
 				tierSel := ModelSelection{
@@ -389,10 +370,9 @@ func renderSwarmTierEditorForm(c *ui.Context, st *SettingsState, uiSt *swarmTier
 					Effort:   uiSt.draft.Effort,
 					Fast:     uiSt.draft.FastMode,
 				}
-				ui.Row(c.Key("row-tier-capsule-" + popKey)).
+				ui.Row().Key("row-tier-capsule-" + popKey).
 					Label("tier-model-capsule").
-					AlignItems(ui.Center).
-					Gap(Space3).
+					Style(ui.Style{Align: s.Center, Gap: Space3}).
 					Children(func() {
 						catalog := settingsModelPickerCatalog(st)
 						props := swarmTierModelProps(st, uiSt, popKey, catalog)
@@ -402,47 +382,49 @@ func renderSwarmTierEditorForm(c *ui.Context, st *SettingsState, uiSt *swarmTier
 								updateSwarmTierModelFlyout(st, uiSt, session, bounds, zoom, open)
 							}
 						}
-						renderModelPicker(c, catalog.apply(props))
+						renderModelPicker(catalog.apply(props))
 
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if !swarmEmptySelection(tierSel) {
 							followChat := locale.T("setPageTierFollowChat")
-							btnClear := ui.ButtonBase(c.Key("btn-clear-tier-model-"+popKey)).
+							btnClear := ui.ButtonBase().Key("btn-clear-tier-model-" + popKey).
 								Label(followChat).
-								Padding(Space1, Space4).
-								Radius(RadiusSM).
-								Background(ui.Transparent)
+								Style(ui.Style{Padding: s.Pad(Space1, Space4), Radius: RadiusSM, Background: s.Transparent})
 							{
-								scale := motionPressScale(c, btnClear, "button-press-scale", btnClear.Pressed())
+								// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+								scale := motionPressScale(btnClear, "button-press-scale", btnClear.Pressed())
+								// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 								btnClear.Scale(scale, scale)
 							}
+							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 							if btnClear.Hovered() {
-								btnClear.Background(ThemeHover(c))
+								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+								btnClear.Background(ThemeHover())
 							}
-							if btnClear.Clicked() {
+							// TODO(mygo 1.0): this handler changes uiSt.draft.Provider, uiSt.draft.Model, uiSt.draft.Effort, uiSt.draft.FastMode, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+							btnClear.OnClick(func() {
 								uiSt.draft.Provider = ""
 								uiSt.draft.Model = ""
 								uiSt.draft.Effort = ""
 								uiSt.draft.FastMode = false
 								st.invalidate()
-							}
+							})
 							btnClear.Children(func() {
-								ui.Text(c, followChat).
-									FontSize(uiFont(TypeFootnote)).
-									TextColor(ThemeSecondaryText(c))
+								ui.Text(followChat).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 							})
 						}
 					})
 			})
 
 		// 7. 档位要求多行输入（可选）
-		ui.Column(c.Key("field-system-prompt-" + popKey)).
-			Gap(Space1).
+		ui.Column().Key("field-system-prompt-" + popKey).
+			Style(ui.Style{Gap: Space1}).
 			Children(func() {
-				ui.Text(c, locale.T("setPageTierRequirementsOpt")).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeSecondaryText(c)).
+				ui.Text(locale.T("setPageTierRequirementsOpt")).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}).
 					Tooltip(settingHint("swarm-tier-requirements"))
-				TextField(c, TextFieldProps{
+				TextField(TextFieldProps{
 					Key:         "area-swarm-tier-prompt-" + popKey,
 					Value:       &uiSt.draft.SystemPrompt,
 					Label:       locale.T("setPageTierRequirements"),
@@ -455,72 +437,73 @@ func renderSwarmTierEditorForm(c *ui.Context, st *SettingsState, uiSt *swarmTier
 			})
 
 		// 保存校验错误提示
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if uiSt.saveError != "" {
-			ui.Row(c.Key("row-tier-save-error-" + popKey)).
-				Gap(Space1).
-				AlignItems(ui.Center).
+			ui.Row().Key("row-tier-save-error-" + popKey).
+				Style(ui.Style{Gap: Space1, Align: s.Center}).
 				Children(func() {
-					ui.Icon(c, IconOctagonAlert()).
-						Size(Space4, Space4).
-						TextColor(ThemeDanger(c))
-					ui.Text(c, uiSt.saveError).
-						FontSize(uiFont(TypeCaption)).
-						TextColor(ThemeDanger(c)).
-						Grow(1)
+					ui.Icon(IconOctagonAlert()).
+						Style(ui.Style{Width: s.Px(Space4), Height: s.Px(Space4), TextColor: ThemeDanger()})
+					ui.Text(uiSt.saveError).
+						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), Grow: 1})
 				})
 		}
 
 		// 8. 底部操作区：删除、重置、取消、保存
-		ui.Row(c.Key("actions-tier-" + popKey)).
-			AlignItems(ui.Center).
-			Justify(ui.SpaceBetween).
+		ui.Row().Key("actions-tier-" + popKey).
+			Style(ui.Style{Align: s.Center, Justify: s.SpaceBetween}).
 			Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if !uiSt.isNew {
-					ui.Row(c.Key("actions-left-" + popKey)).Gap(Space3).AlignItems(ui.Center).Children(func() {
+					ui.Row().Key("actions-left-" + popKey).Style(ui.Style{Gap: Space3, Align: s.Center}).Children(func() {
 						deleteDisabled, deleteTooltip := swarmTierDeleteGuard(st, uiSt.draft.ID, uiSt.draft.ReadOnly)
 
-						btnDelete := ui.ButtonBase(c.Key("btn-tier-delete-"+popKey)).
+						btnDelete := ui.ButtonBase().Key("btn-tier-delete-" + popKey).
 							Label(locale.T("commonDelete")).
 							Tooltip(deleteTooltip).
 							Disabled(deleteDisabled).
-							Padding(Space1, Space4).
-							Radius(RadiusSM).
-							Background(ui.Transparent)
+							Style(ui.Style{Padding: s.Pad(Space1, Space4), Radius: RadiusSM, Background: s.Transparent})
 						{
-							scale := motionPressScale(c, btnDelete, "button-press-scale", !deleteDisabled && btnDelete.Pressed())
+							// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+							scale := motionPressScale(btnDelete, "button-press-scale", !deleteDisabled && btnDelete.Pressed())
 							btnDelete.Scale(scale, scale)
 						}
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 						if !deleteDisabled && btnDelete.Hovered() {
-							btnDelete.Background(ThemeDanger(c).Alpha(0.12))
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							btnDelete.Background(ThemeDanger().Alpha(0.12))
 						}
+						// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 						if (!deleteDisabled) && btnDelete.Clicked() {
 							uiSt.deleteConfirmID = uiSt.draft.ID
 							st.invalidate()
 						}
 						btnDelete.Children(func() {
-							textColor := ThemeDanger(c)
+							textColor := ThemeDanger()
 							if deleteDisabled {
-								textColor = ThemeSecondaryText(c).Alpha(0.5)
+								textColor = ThemeSecondaryText().Alpha(0.5)
 							}
-							ui.Text(c, locale.T("commonDelete")).FontSize(uiFont(TypeFootnote)).TextColor(textColor)
+							ui.Text(locale.T("commonDelete")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: textColor})
 						})
 
 						if defaultTier, ok := defaultSwarmTier(uiSt.draft.ID); ok {
 							resetDisabled := swarmTierDraftIsDefault(uiSt.draft, uiSt.writePathsText)
-							btnReset := ui.ButtonBase(c.Key("btn-tier-reset-"+popKey)).
+							btnReset := ui.ButtonBase().Key("btn-tier-reset-" + popKey).
 								Label(locale.T("setPageReset")).
 								Tooltip(locale.T("setPageTierRestoreDefaultTip")).
 								Disabled(resetDisabled).
-								Padding(Space1, Space4).
-								Radius(RadiusSM).
-								Background(ui.Transparent)
+								Style(ui.Style{Padding: s.Pad(Space1, Space4), Radius: RadiusSM, Background: s.Transparent})
 							{
-								scale := motionPressScale(c, btnReset, "button-press-scale", !resetDisabled && btnReset.Pressed())
+								// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+								scale := motionPressScale(btnReset, "button-press-scale", !resetDisabled && btnReset.Pressed())
 								btnReset.Scale(scale, scale)
 							}
+							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 							if !resetDisabled && btnReset.Hovered() {
-								btnReset.Background(ThemeHover(c))
+								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+								btnReset.Background(ThemeHover())
 							}
+							// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 							if !resetDisabled && btnReset.Clicked() {
 								uiSt.draft = defaultTier
 								uiSt.writePathsText = formatWritePaths(defaultTier.WritePaths)
@@ -528,49 +511,47 @@ func renderSwarmTierEditorForm(c *ui.Context, st *SettingsState, uiSt *swarmTier
 								st.invalidate()
 							}
 							btnReset.Children(func() {
-								textColor := ThemeSecondaryText(c)
+								textColor := ThemeSecondaryText()
 								if resetDisabled {
 									textColor = textColor.Alpha(0.5)
 								}
-								ui.Text(c, locale.T("setPageReset")).FontSize(uiFont(TypeFootnote)).TextColor(textColor)
+								ui.Text(locale.T("setPageReset")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: textColor})
 							})
 						}
 					})
 				} else {
-					ui.Box(c.Key("spacer-delete-" + popKey))
+					ui.Box().Key("spacer-delete-" + popKey)
 				}
 
-				ui.Row(c.Key("actions-right-" + popKey)).
-					Gap(Space3).
-					AlignItems(ui.Center).
+				ui.Row().Key("actions-right-" + popKey).
+					Style(ui.Style{Gap: Space3, Align: s.Center}).
 					Children(func() {
-						btnCancel := ui.ButtonBase(c.Key("btn-tier-cancel-"+popKey)).
+						btnCancel := ui.ButtonBase().Key("btn-tier-cancel-" + popKey).
 							Label(locale.T("commonCancel")).
-							Padding(Space1, Space4).
-							Radius(RadiusSM).
-							Background(ThemeHover(c))
+							Style(ui.Style{Padding: s.Pad(Space1, Space4), Radius: RadiusSM, Background: ThemeHover()})
 						{
-							scale := motionPressScale(c, btnCancel, "button-press-scale", btnCancel.Pressed())
+							// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+							scale := motionPressScale(btnCancel, "button-press-scale", btnCancel.Pressed())
 							btnCancel.Scale(scale, scale)
 						}
-						if btnCancel.Clicked() {
+						btnCancel.OnClick(func() {
 							disposeSwarmTierEditor(st)
 							st.invalidate()
-						}
+						})
 						btnCancel.Children(func() {
-							ui.Text(c, locale.T("commonCancel")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+							ui.Text(locale.T("commonCancel")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 						})
 
-						btnSave := ui.ButtonBase(c.Key("btn-tier-save-"+popKey)).
+						btnSave := ui.ButtonBase().Key("btn-tier-save-" + popKey).
 							Label(locale.T("commonSave")).
-							Padding(Space1, Space4).
-							Radius(RadiusSM).
-							Background(ThemeAccent(c))
+							Style(ui.Style{Padding: s.Pad(Space1, Space4), Radius: RadiusSM, Background: ThemeAccent()})
 						{
-							scale := motionPressScale(c, btnSave, "button-press-scale", btnSave.Pressed())
+							// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+							scale := motionPressScale(btnSave, "button-press-scale", btnSave.Pressed())
 							btnSave.Scale(scale, scale)
 						}
-						if btnSave.Clicked() {
+						// TODO(mygo 1.0): this handler changes uiSt.draft.ID, uiSt.draft.WritePaths, uiSt.draft.SharedWorkspace, uiSt.draft.Interactive, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						btnSave.OnClick(func() {
 							uiSt.draft.ID = strings.ToLower(strings.TrimSpace(uiSt.draft.ID))
 							if uiSt.draft.ReadOnly {
 								uiSt.draft.WritePaths = nil
@@ -583,9 +564,9 @@ func renderSwarmTierEditorForm(c *ui.Context, st *SettingsState, uiSt *swarmTier
 								disposeSwarmTierEditor(st)
 							}
 							st.invalidate()
-						}
+						})
 						btnSave.Children(func() {
-							ui.Text(c, locale.T("commonSave")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeOnAccent(c))
+							ui.Text(locale.T("commonSave")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeOnAccent()})
 						})
 					})
 			})
@@ -596,7 +577,7 @@ func renderSwarmTierEditorForm(c *ui.Context, st *SettingsState, uiSt *swarmTier
 	if tierLabel == "" {
 		tierLabel = uiSt.draft.ID
 	}
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:          "modal-drag-swarm-tier-delete",
 		Open:         confirmOpen,
 		Tone:         ConfirmDanger,
@@ -622,95 +603,80 @@ func renderSwarmTierEditorForm(c *ui.Context, st *SettingsState, uiSt *swarmTier
 }
 
 // renderSwarmTierRow 渲染单个 Bee 档位条目。
-func renderSwarmTierRow(c *ui.Context, st *SettingsState, uiSt *swarmTiersUIState, tier config.SwarmTier, providers []ProviderInfo) {
+func renderSwarmTierRow(st *SettingsState, uiSt *swarmTiersUIState, tier config.SwarmTier, providers []ProviderInfo) {
 	popKey := "edit-" + tier.ID
-	rowBtn := ui.ButtonBase(c.Key("row-swarm-tier-"+tier.ID)).
+	rowBtn := ui.ButtonBase().Key("row-swarm-tier-" + tier.ID).
 		Label(tier.Name).
-		Padding(settingsRowPadY, settingsRowPadX).
-		Radius(RadiusSM).
-		Grow(1)
+		Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX), Radius: RadiusSM, Grow: 1})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if rowBtn.Hovered() {
-		rowBtn.Background(ThemeHover(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		rowBtn.Background(ThemeHover())
 	} else {
-		rowBtn.Background(ui.Transparent)
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		rowBtn.Background(s.Transparent)
 	}
-	if rowBtn.Clicked() {
-		openSwarmTierEditor(c, st, uiSt, rowBtn, popKey, tier)
-	}
-	updateSwarmTierEditorAnchor(c, st, rowBtn, popKey)
+	rowBtn.OnClick(func() {
+		openSwarmTierEditor(st, uiSt, rowBtn, popKey, tier)
+	})
+	updateSwarmTierEditorAnchor(st, rowBtn, popKey)
 
 	rowBtn.Children(func() {
-		ui.Row(c.Key("row-swarm-tier-content-" + tier.ID)).
-			Gap(Space4).
-			AlignItems(ui.Center).
-			Justify(ui.SpaceBetween).
-			Grow(1).
+		ui.Row().Key("row-swarm-tier-content-" + tier.ID).
+			Style(ui.Style{Gap: Space4, Align: s.Center, Justify: s.SpaceBetween, Grow: 1}).
 			Children(func() {
 				// 左侧列：Chip + ID + 只读标签，下方为用途说明
-				ui.Column(c.Key("col-swarm-tier-left-" + tier.ID)).
-					Gap(Space1).
-					Grow(1).
-					MinWidth(0).
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				ui.Column().Key("col-swarm-tier-left-" + tier.ID).
+					Style(ui.Style{Gap: Space1, Grow: 1, MinWidth: s.Px(
+
+						0)}).
 					Shrink(1).
 					Children(func() {
-						ui.Row(c.Key("row-swarm-tier-top-" + tier.ID)).
-							Gap(Space3).
-							AlignItems(ui.Center).
+						ui.Row().Key("row-swarm-tier-top-" + tier.ID).
+							Style(ui.Style{Gap: Space3, Align: s.Center}).
 							Children(func() {
-								renderSwarmTierChip(c, "chip-"+tier.ID, tier.Name, tier.ID, tier.ReadOnly)
-								ui.Text(c, tier.ID).
-									FontSize(uiFont(TypeCaption)).
-									TextColor(ThemeSecondaryText(c))
+								renderSwarmTierChip("chip-"+tier.ID, tier.Name, tier.ID, tier.ReadOnly)
+								ui.Text(tier.ID).
+									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+								// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 								if config.BuiltinTierCustomized(tier) {
 									cust := locale.T("setPageTierCustomized")
-									ui.Box(c.Key("tier-customized-"+tier.ID)).
-										Size(Space2, Space2).Radius(RadiusPill).Background(ThemeAccent(c)).Label(cust).Tooltip(cust).Shrink(0)
+									ui.Box().Key("tier-customized-" + tier.ID).
+										Style(ui.Style{Width: s.Px(Space2), Height: s.Px(Space2), Radius: RadiusPill, Background: ThemeAccent(), NoShrink: true}).Label(cust).Tooltip(cust)
 								}
+								// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 								if tier.ReadOnly {
-									ui.Text(c, locale.T("setPageTierReadOnlyBadge")).
-										FontSize(uiFont(TypeCaption)).
-										TextColor(ThemeSecondaryText(c)).
-										Padding(Hairline, Space1).
-										Radius(RadiusXS).
-										Background(ThemeOverlay(c, 0.08))
+									ui.Text(locale.T("setPageTierReadOnlyBadge")).
+										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), Padding: s.Pad(
+
+											Hairline, Space1), Radius: RadiusXS, Background: ThemeOverlay(0.08)})
 								}
 							})
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if tier.Description != "" {
-							ui.Text(c, tier.Description).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(ThemeSecondaryText(c)).
-								SingleLine()
+							ui.Text(tier.Description).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 						}
 					})
 
 				// 右侧列：模型胶囊
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if tier.Provider == "" && tier.Model == "" {
-					ui.Row(c.Key("tier-capsule-"+tier.ID)).
-						Padding(Space1, Space3).
-						Radius(RadiusMD).
-						Border(Hairline, ThemeBorder(c).Alpha(0.4)).
-						AlignItems(ui.Center).
-						Shrink(0).
+					ui.Row().Key("tier-capsule-" + tier.ID).
+						Style(ui.Style{Padding: s.Pad(Space1, Space3), Radius: RadiusMD, BorderWidth: Hairline, BorderColor: ThemeBorder().Alpha(0.4), Align: s.Center, NoShrink: true}).
 						Children(func() {
-							ui.Text(c, locale.T("setPageTierFollowChatBee")).
-								FontSize(uiFont(TypeFootnote)).
-								Italic().
-								TextColor(ThemeSecondaryText(c))
+							ui.Text(locale.T("setPageTierFollowChatBee")).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), Italic: true, TextColor: ThemeSecondaryText()})
 						})
 				} else {
-					ui.Row(c.Key("tier-capsule-"+tier.ID)).
-						Padding(Space1, Space3).
-						Radius(RadiusMD).
-						Border(Hairline, ThemeBorder(c)).
-						AlignItems(ui.Center).
-						Gap(Space2).
-						Shrink(0).
+					ui.Row().Key("tier-capsule-" + tier.ID).
+						Style(ui.Style{Padding: s.Pad(Space1, Space3), Radius: RadiusMD, BorderWidth: Hairline, BorderColor: ThemeBorder(), Align: s.Center, Gap: Space2, NoShrink: true}).
 						Children(func() {
-							renderProviderIcon(c, tier.Provider, 14)
+							renderProviderIcon(tier.Provider, 14)
 							txt := swarmModelCapsuleText(providers, tier.Provider, tier.Model, tier.Effort, tier.FastMode)
-							ui.Text(c, txt).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(ThemePrimaryText(c))
+							ui.Text(txt).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
 						})
 				}
 			})

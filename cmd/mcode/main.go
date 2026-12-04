@@ -18,7 +18,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater"
-	updaternative "github.com/egoist/mygo/plugins/updater/native"
 
 	"mcode/internal/agentconf"
 	"mcode/internal/app"
@@ -506,7 +505,7 @@ func main() {
 	}
 	startuptrace.Mark("theme set")
 
-	mygo.Use(updaternative.New(updater.Options{
+	mygo.Use(updater.New(updater.Options{
 		Language: "zh-Hans",
 	}))
 	startuptrace.Mark("updater registered")

@@ -260,7 +260,7 @@ func TestSettingsArchive_DataLoadOnce(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
 
 	render := func() *ui.Tester {
-		return ui.NewTester(func(c *ui.Context) { renderPageArchive(c, st) }, 1000, 4000)
+		return ui.NewTester(func() { renderPageArchive(st) }, 1000, 4000)
 	}
 	tt := render()
 	waitFor(t, tt, func() bool { return tt.HasText("归档会话一") })

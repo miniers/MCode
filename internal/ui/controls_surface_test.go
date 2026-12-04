@@ -3,12 +3,13 @@ package mcodeui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestSectionCardContent(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		SectionCard(c, "section", "设置分组", func() { ui.Text(c, "分组内容") })
+	tt := ui.NewTester(func() {
+		SectionCard("section", "设置分组", func() { ui.Text("分组内容") })
 	}, 400, 200)
 	if !tt.HasText("设置分组") || !tt.HasText("分组内容") {
 		t.Fatal("分组标题或内容未显示")
@@ -17,14 +18,14 @@ func TestSectionCardContent(t *testing.T) {
 
 func TestBannerTonesAndAction(t *testing.T) {
 	clicked := 0
-	var colors []ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		palette := bannerPalette{ThemeAccent(c), ThemeWarning(c), ThemeDanger(c), ThemeSuccess(c)}
+	var colors []s.Color
+	tt := ui.NewTester(func() {
+		palette := bannerPalette{ThemeAccent(), ThemeWarning(), ThemeDanger(), ThemeSuccess()}
 		colors = nil
-		ui.Column(c).Children(func() {
+		ui.Column().Children(func() {
 			for _, tone := range []Tone{ToneAccent, ToneWarning, ToneDanger, ToneSuccess} {
 				colors = append(colors, bannerToneColor(tone, palette))
-				Banner(c, BannerProps{Tone: tone, Text: "提示", Action: "执行操作", OnAction: func() { clicked++ }})
+				Banner(BannerProps{Tone: tone, Text: "提示", Action: "执行操作", OnAction: func() { clicked++ }})
 			}
 		})
 	}, 400, 400)

@@ -171,7 +171,7 @@ func TestGitPaneEmptyInit(t *testing.T) {
 	ps.state = GitState{}
 	ps.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPane(c, s) }, 480, 360)
+	tt := ui.NewTester(func() { renderGitPane(s) }, 480, 360)
 	waitFor(t, tt, func() bool {
 		_, ok := tt.Find("初始化 Git")
 		return ok && tt.HasText("当前目录不是 Git 仓库")
@@ -235,7 +235,7 @@ func TestGitPaneNotRepoEmptyMatchesDesign(t *testing.T) {
 	}
 	client.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPane(c, s) }, 480, 360)
+	tt := ui.NewTester(func() { renderGitPane(s) }, 480, 360)
 	waitFor(t, tt, func() bool {
 		_, ok := tt.Find("初始化 Git")
 		return ok && tt.HasText("当前目录不是 Git 仓库")

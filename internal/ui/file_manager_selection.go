@@ -6,6 +6,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// TODO(mygo 1.0): ui.OutlineState is not in 1.0: see docs/ui/migration.md
+// TODO(mygo 1.0): ui.Selection is not in 1.0: see docs/ui/migration.md
 // fileTreeActiveViewsLocked 返回当前视图（普通树或只看改动）的 Outline、选区、焦点下标与条目映射。
 // 调用方持 fileManagerMu。
 func fileTreeActiveViewsLocked(tree *fileTreeState) (*ui.OutlineState[string], *ui.Selection[string], *int, map[string]FileEntry) {

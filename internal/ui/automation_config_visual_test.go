@@ -8,7 +8,7 @@ import (
 func TestAutomationConfigVisualGroups(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		a := Automation{Prompt: "任务", Enabled: enabled, RunMode: "heartbeat", Model: "model-x", RuntimeMode: "readonly", MaxIterations: 7, CatchUp: true}
-		tt := ui.NewTester(func(c *ui.Context) { renderAutomationConfig(c, a) }, 660, 800)
+		tt := ui.NewTester(func() { renderAutomationConfig(a) }, 660, 800)
 		tt.Frame()
 		status := "状态：已暂停"
 		if enabled {

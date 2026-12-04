@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -160,7 +161,8 @@ func openAutomationRun(as *automationState, runID string) {
 	as.openRunID = runID
 }
 
-func renderAutomationRunHistory(c *ui.Context, s *chatState, as *automationState, isNew bool, selectedID string, selectedUnread int, includeArchived, runsLoading bool, runsErr string, runs []AutomationRun, runRead map[string]time.Time, runArchived map[string]bool, openRunID string) {
+func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, selectedID string, selectedUnread int, includeArchived, runsLoading bool, runsErr string, runs []AutomationRun, runRead map[string]time.Time, runArchived map[string]bool, openRunID string) {
+	c := ui.Current()
 	if isNew || selectedID == "" {
 		return
 	}
@@ -175,11 +177,13 @@ func renderAutomationRunHistory(c *ui.Context, s *chatState, as *automationState
 	errText, retry := view.err, view.retry
 	running := as.runningIDs[selectedID]
 	automationMu.Unlock()
-	ui.Column(c.Key("automation-runs-section")).FillWidth().Gap(Space3).Children(func() {
+	ui.Column().Key("automation-runs-section").Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errText != "" {
-			ui.Row(c.Key("automation-runs-action-error")).FillWidth().Gap(Space2).Children(func() {
-				ui.Text(c, errText).FontSize(uiFont(TypeCaption)).TextColor(ThemeDanger(c)).Grow(1)
-				Button(c.Key("automation-runs-retry"), ButtonOpts{Text: locale.T("commonRetry"), Label: locale.T("commonRetry"), OnClick: retry, Variant: ButtonSecondary, Size: ControlXS})
+			ui.Row().Key("automation-runs-action-error").Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
+				ui.Text(errText).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), Grow: 1})
+				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+				Button(ButtonOpts{Text: locale.T("commonRetry"), Label: locale.T("commonRetry"), OnClick: retry, Variant: ButtonSecondary, Size: ControlXS})
 			})
 		}
 		var selected *AutomationRun
@@ -189,18 +193,25 @@ func renderAutomationRunHistory(c *ui.Context, s *chatState, as *automationState
 				break
 			}
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if selected != nil {
 			run := *selected
-			ui.Column(c.Key("automation-run-detail-" + run.ID)).FillWidth().Gap(Space3).Transition(motionTransition(c, ui.ElementTransition{Duration: DurBase, Enter: &ui.Motion{Opacity: 0}})).Children(func() {
-				ui.Row(c.Key("run-detail-header")).FillWidth().AlignItems(ui.Center).Gap(Space2).Children(func() {
-					Button(c.Key("run-detail-back"), ButtonOpts{Text: locale.T("swmAutoBackToRuns"), Label: locale.T("swmAutoBackToRunsA11y"), OnClick: func() { automationMu.Lock(); as.openRunID = ""; automationMu.Unlock(); s.invalidate() }, Variant: ButtonGhost, Size: ControlXS})
+			// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+			// TODO(mygo 1.0): ui.Motion is not in 1.0: see docs/ui/migration.md
+			ui.Column().Key("automation-run-detail-" + run.ID).Style(ui.Style{Width: style.Fill, Gap: Space3}).Transition(motionTransition(ui.ElementTransition{Duration: DurBase, Enter: &ui.Motion{Opacity: 0}})).Children(func() {
+				ui.Row().Key("run-detail-header").Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).Children(func() {
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{Text: locale.T("swmAutoBackToRuns"), Label: locale.T("swmAutoBackToRunsA11y"), OnClick: func() { automationMu.Lock(); as.openRunID = ""; automationMu.Unlock(); s.invalidate() }, Variant: ButtonGhost, Size: ControlXS})
 					status, kind := automationRunStatus(run.Status)
-					ui.Text(c, status).TextColor(automationCardStatusColor(c, kind)).Grow(1)
-					Button(c.Key("run-again"), ButtonOpts{Text: locale.T("swmAutoRunAgain"), Disabled: running, OnClick: func() { s.requestAutomationRun(selectedID) }, Variant: ButtonSecondary, Size: ControlXS})
+					ui.Text(status).Style(ui.Style{TextColor: automationCardStatusColor(kind), Grow: 1})
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{Text: locale.T("swmAutoRunAgain"), Disabled: running, OnClick: func() { s.requestAutomationRun(selectedID) }, Variant: ButtonSecondary, Size: ControlXS})
 					if run.ThreadID != "" {
-						Button(c.Key("run-open-thread-"+run.ID), ButtonOpts{Text: locale.T("swmOpenThread"), Label: "run-open-thread-" + run.ID, OnClick: func() { s.revealThread(run.ThreadID) }, Variant: ButtonSecondary, Size: ControlXS})
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{Text: locale.T("swmOpenThread"), Label: "run-open-thread-" + run.ID, OnClick: func() { s.revealThread(run.ThreadID) }, Variant: ButtonSecondary, Size: ControlXS})
 					}
-					IconButton(c.Key("run-detail-more"), IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmAutoRunDetailMoreA11y"), Variant: ButtonGhost, Size: ControlXS}).Menu(func(m *ui.Menu) {
+					// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+					IconButton(IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmAutoRunDetailMoreA11y"), Variant: ButtonGhost, Size: ControlXS}).Menu(func(m *ui.Menu) {
 						if m.Item(locale.T("swmAutoCopyRunID")).Chosen() {
 							c.WriteClipboard(run.ID)
 						}
@@ -212,32 +223,33 @@ func renderAutomationRunHistory(c *ui.Context, s *chatState, as *automationState
 				} else if run.Status != "running" {
 					end = "—"
 				}
-				ui.Text(c, run.StartedAt.Local().Format("2006-01-02 15:04:05")+" → "+end+" · "+automationRunDuration(run)).FontSize(uiFont(TypeCaption)).TextColor(ThemeSecondaryText(c))
+				ui.Text(run.StartedAt.Local().Format("2006-01-02 15:04:05") + " → " + end + " · " + automationRunDuration(run)).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 				if badge := automationRunTriggerBadge(run); badge != "" {
-					ui.Text(c, badge).FontSize(uiFont(TypeCaption)).TextColor(ThemeSecondaryText(c))
+					ui.Text(badge).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 				} else if run.Trigger == "scheduled" {
-					ui.Text(c, locale.T("swmAutoSectionSchedule")).FontSize(uiFont(TypeCaption)).TextColor(ThemeSecondaryText(c))
+					ui.Text(locale.T("swmAutoSectionSchedule")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 				}
 				for _, part := range []struct{ key, label, text string }{{"summary", locale.T("swmAutoRunSummary"), run.Summary}, {"error", locale.T("swmAutoRunError"), run.Error}} {
 					if part.text == "" {
 						continue
 					}
 					part := part
-					ui.Column(c.Key("run-detail-" + part.key)).FillWidth().Gap(Space1).Children(func() {
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+					ui.Column().Key("run-detail-" + part.key).Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
+						ui.Row().Style(ui.Style{Width: style.Fill, Align: style.Center}).Children(func() {
 							if part.key == "error" {
-								ui.Icon(c, IconCircleX()).Size(IconSM, IconSM).TextColor(ThemeDanger(c))
+								ui.Icon(IconCircleX()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
 							}
-							ui.Text(c, part.label).Grow(1).FontSize(uiFont(TypeCaption)).TextColor(ThemeSecondaryText(c))
-							CopyButton(c, CopyButtonProps{Key: "run-copy-" + part.key, Label: locale.T("swmAutoCopyPartA11y", "part", part.label), Text: locale.T("commonCopy"), Value: func() string { return part.text }})
+							ui.Text(part.label).Style(ui.Style{Grow: 1, FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+							CopyButton(CopyButtonProps{Key: "run-copy-" + part.key, Label: locale.T("swmAutoCopyPartA11y", "part", part.label), Text: locale.T("commonCopy"), Value: func() string { return part.text }})
 						})
-						ui.Text(c, part.text).FillWidth().Shrink(1).FontSize(uiFont(TypeBody)).TextColor(ThemePrimaryText(c)).Selectable()
+						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						ui.Text(part.text).Style(ui.Style{Width: style.Fill, FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()}).Shrink(1).Selectable()
 					})
 				}
 			})
 			return
 		}
-		ui.Row(c.Key("automation-runs-header")).FillWidth().AlignItems(ui.Center).Gap(Space2).Children(func() {
+		ui.Row().Key("automation-runs-header").Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).Children(func() {
 			filterLabel := locale.T("swmAll")
 			if failedOnly {
 				filterLabel = locale.T("swmAutoRunStatusFailed")
@@ -245,9 +257,11 @@ func renderAutomationRunHistory(c *ui.Context, s *chatState, as *automationState
 			if unreadOnly || includeArchived {
 				filterLabel += " •"
 			}
-			filter := Button(c.Key("automation-runs-filter-trigger"), ButtonOpts{Text: filterLabel + " ▾", Label: locale.T("swmAutoFilterRunsA11y"), Variant: ButtonSecondary, Size: ControlXS, OnClick: func() { popovers.filter = true }})
-			appPopover(c.Key("automation-runs-filter-popover"), filter, &popovers.filter, nil, func() {
-				popoverCard(c, ui.Column(c.Key("automation-runs-filters"))).Padding(Space2).Gap(Space1).Children(func() {
+			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+			filter := Button(ButtonOpts{Text: filterLabel + " ▾", Label: locale.T("swmAutoFilterRunsA11y"), Variant: ButtonSecondary, Size: ControlXS, OnClick: func() { popovers.filter = true }})
+			// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+			appPopover(filter, &popovers.filter, nil, func() {
+				popoverCard(ui.Column().Key("automation-runs-filters")).Style(ui.Style{Padding: style.Pad(Space2), Gap: Space1}).Children(func() {
 					for _, f := range []struct {
 						keySuffix, label string
 						active           bool
@@ -260,11 +274,13 @@ func renderAutomationRunHistory(c *ui.Context, s *chatState, as *automationState
 						if f.active {
 							variant = ButtonSecondary
 						}
-						Button(c.Key("automation-runs-filter-"+f.keySuffix), ButtonOpts{Text: f.label, Label: locale.T("swmAutoFilterOptionA11y", "label", f.label), OnClick: func() { automationMu.Lock(); f.click(); automationMu.Unlock(); s.invalidate() }, Variant: variant, Size: ControlXS})
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{Text: f.label, Label: locale.T("swmAutoFilterOptionA11y", "label", f.label), OnClick: func() { automationMu.Lock(); f.click(); automationMu.Unlock(); s.invalidate() }, Variant: variant, Size: ControlXS})
 					}
 					value := includeArchived
-					ui.Switch(c.Key("automation-runs-include-archived"), &value).Label(locale.T("swmAutoShowArchived"))
-					ui.Text(c, locale.T("swmAutoShowArchived")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+					// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep value in a *ui.Signal and pass it
+					ui.Switch(&value).Key("automation-runs-include-archived").Label(locale.T("swmAutoShowArchived"))
+					ui.Text(locale.T("swmAutoShowArchived")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 					if value != includeArchived {
 						automationMu.Lock()
 						as.includeArchived = value
@@ -275,31 +291,39 @@ func renderAutomationRunHistory(c *ui.Context, s *chatState, as *automationState
 					}
 				})
 			})
-			ui.Box(c).Grow(1)
-			more := IconButton(c.Key("automation-runs-more"), IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmAutoRunsMoreA11y"), Variant: ButtonGhost, Size: ControlXS, OnClick: func() { popovers.more = true }})
-			appPopover(c.Key("automation-runs-more-popover"), more, &popovers.more, nil, func() {
-				popoverCard(c, ui.Column(c.Key("automation-runs-more-menu"))).Padding(Space2).Gap(Space1).Children(func() {
-					Button(c.Key("automation-runs-mark-all-read"), ButtonOpts{Text: locale.T("swmAutoMarkAllRead"), Label: locale.T("swmAutoMarkAllRead"), Disabled: selectedUnread == 0, OnClick: func() { popovers.more = false; s.markAllAutomationRunsRead(selectedID) }, Variant: ButtonGhost, Size: ControlXS})
-					Button(c.Key("automation-runs-refresh"), ButtonOpts{Text: locale.T("swmAutoRefreshRuns"), Label: locale.T("swmAutoRefreshRuns"), Loading: runsLoading, OnClick: func() { popovers.more = false; s.loadAutomationRuns(selectedID) }, Variant: ButtonGhost, Size: ControlXS})
+			ui.Box().Style(ui.Style{Grow: 1})
+			// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+			more := IconButton(IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmAutoRunsMoreA11y"), Variant: ButtonGhost, Size: ControlXS, OnClick: func() { popovers.more = true }})
+			// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+			appPopover(more, &popovers.more, nil, func() {
+				popoverCard(ui.Column().Key("automation-runs-more-menu")).Style(ui.Style{Padding: style.Pad(Space2), Gap: Space1}).Children(func() {
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{Text: locale.T("swmAutoMarkAllRead"), Label: locale.T("swmAutoMarkAllRead"), Disabled: selectedUnread == 0, OnClick: func() { popovers.more = false; s.markAllAutomationRunsRead(selectedID) }, Variant: ButtonGhost, Size: ControlXS})
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{Text: locale.T("swmAutoRefreshRuns"), Label: locale.T("swmAutoRefreshRuns"), Loading: runsLoading, OnClick: func() { popovers.more = false; s.loadAutomationRuns(selectedID) }, Variant: ButtonGhost, Size: ControlXS})
 				})
 			})
 		})
 		if runsLoading && len(runs) == 0 {
-			LoadingIndicator(c, nil, locale.T("swmAutoLoadingRuns"), IconSM)
+			LoadingIndicator(nil, locale.T("swmAutoLoadingRuns"), IconSM)
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if runsErr != "" {
-			ui.Text(c, locale.T("swmAutoLoadRunsFailed", "err", runsErr)).FontSize(uiFont(TypeCaption)).TextColor(ThemeDanger(c))
-			Button(c.Key("automation-runs-retry"), ButtonOpts{Text: locale.T("commonRetry"), OnClick: func() { s.loadAutomationRuns(selectedID) }, Variant: ButtonSecondary, Size: ControlXS})
+			ui.Text(locale.T("swmAutoLoadRunsFailed", "err", runsErr)).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
+			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+			Button(ButtonOpts{Text: locale.T("commonRetry"), OnClick: func() { s.loadAutomationRuns(selectedID) }, Variant: ButtonSecondary, Size: ControlXS})
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(runs) == 0 {
-			ui.Text(c, locale.T("swmAutoNoRuns")).FontSize(uiFont(TypeCaption)).TextColor(ThemeSecondaryText(c))
+			ui.Text(locale.T("swmAutoNoRuns")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 			return
 		}
 		ordered := sortedAutomationRuns(selectedID, runs)
 		shown, lastDay := 0, ""
-		ui.Column(c.Key("runs-list-col")).FillWidth().Gap(Space0).Transition(motionTransition(c, ui.ElementTransition{Duration: DurBase, Enter: &ui.Motion{Opacity: 0}})).Children(func() {
+		ui.Column().Key("runs-list-col").Style(ui.Style{Width: style.Fill, Gap: Space0}).Transition(motionTransition(ui.ElementTransition{Duration: DurBase, Enter: &ui.Motion{Opacity: 0}})).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, run := range ordered {
 				run := run
 				unread := automationRunUnread(runRead, run.ID)
@@ -311,7 +335,7 @@ func renderAutomationRunHistory(c *ui.Context, s *chatState, as *automationState
 				shown++
 				day := automationRunDate(run.StartedAt, time.Now())
 				if day != lastDay {
-					ui.Text(c, day).FontSize(uiFont(TypeFootnote)).FontWeight(weightFor(c, 500)).TextColor(ThemeSecondaryText(c)).Margin(Space5, 0, Space2, 0)
+					ui.Text(day).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(500)), TextColor: ThemeSecondaryText(), Margin: style.Pad(Space5, 0, Space2, 0)})
 					lastDay = day
 				}
 				open := func() {
@@ -323,13 +347,15 @@ func renderAutomationRunHistory(c *ui.Context, s *chatState, as *automationState
 						s.markAutomationRunRead(selectedID, run.ID)
 					}
 				}
-				row := ui.Column(c.Key("run-item-"+run.ID)).Focusable().Label(locale.T("swmAutoRunItemA11y", "id", run.ID)).FillWidth().Padding(Space2, Space3).Radius(RadiusSM).Gap(Space1).Transition(motionListItem(c))
+				row := ui.Column().Key("run-item-" + run.ID).Focusable().Label(locale.T("swmAutoRunItemA11y", "id", run.ID)).Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space2, Space3), Radius: RadiusSM, Gap: Space1}).Transition(motionListItem())
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if row.Hovered() {
-					row.Background(ThemeHover(c))
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					row.Background(ThemeHover())
 				}
-				if row.Clicked() {
+				row.OnClick(func() {
 					open()
-				}
+				})
 				row.Children(func() {
 					summary := run.Summary
 					if kind == "failed" && run.Error != "" {
@@ -338,14 +364,15 @@ func renderAutomationRunHistory(c *ui.Context, s *chatState, as *automationState
 					narrow := row.Bounds().W < 700
 					renderSummary := func() {
 						if summary != "" {
-							ui.Text(c, summary).FontSize(uiFont(TypeBody)).TextColor(ThemeSecondaryText(c)).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
+							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							ui.Text(summary).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"}).Shrink(1)
 						}
 					}
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(Space2).Children(func() {
+					ui.Row().Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).Children(func() {
 						status, kind := automationRunStatus(run.Status)
-						ui.Row(c.Key("run-status-" + run.ID)).Shrink(0).AlignItems(ui.Center).Gap(Space2).Children(func() {
+						ui.Row().Key("run-status-" + run.ID).Style(ui.Style{NoShrink: true, Align: style.Center, Gap: Space2}).Children(func() {
 							if unread {
-								StatusDot(c, "run-unread-dot-"+run.ID, StatusAttention, locale.T("swmAutoUnreadRunA11y"))
+								StatusDot("run-unread-dot-"+run.ID, StatusAttention, locale.T("swmAutoUnreadRunA11y"))
 							}
 							icon := IconCircleSmall()
 							switch kind {
@@ -358,27 +385,30 @@ func renderAutomationRunHistory(c *ui.Context, s *chatState, as *automationState
 							case "stopped":
 								icon = IconCircleStop()
 							}
-							ui.Icon(c, icon).Size(IconSM, IconSM).TextColor(automationCardStatusColor(c, kind))
+							ui.Icon(icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: automationCardStatusColor(kind)})
 							weight := 400
 							if unread {
-								weight = weightFor(c, 500)
+								weight = weightFor(500)
 							}
-							ui.Text(c, status).FontSize(uiFont(TypeBody)).FontWeight(weight).TextColor(ThemePrimaryText(c)).SingleLine()
+							ui.Text(status).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(weight), TextColor: ThemePrimaryText(), MaxLines: 1})
 						})
-						ui.Row(c.Key("run-start-" + run.ID)).Shrink(0).Children(func() {
-							ui.Text(c, run.StartedAt.Local().Format("15:04")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+						ui.Row().Key("run-start-" + run.ID).Style(ui.Style{NoShrink: true}).Children(func() {
+							ui.Text(run.StartedAt.Local().Format("15:04")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 						})
 						duration := automationRunDuration(run)
 						if run.FinishedAt.IsZero() && run.Status == "running" {
 							duration = "—"
 						}
-						ui.Row(c.Key("run-duration-" + run.ID)).Shrink(0).Children(func() { ui.Text(c, duration).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)) })
+						ui.Row().Key("run-duration-" + run.ID).Style(ui.Style{NoShrink: true}).Children(func() {
+							ui.Text(duration).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+						})
 						if narrow || summary == "" {
-							ui.Box(c).Grow(1)
+							ui.Box().Style(ui.Style{Grow: 1})
 						} else {
 							renderSummary()
 						}
-						IconButton(c.Key("run-more-"+run.ID), IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmAutoRunMoreItemA11y", "id", run.ID), Variant: ButtonGhost, Size: ControlXS}).Menu(func(m *ui.Menu) {
+						// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+						IconButton(IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmAutoRunMoreItemA11y", "id", run.ID), Variant: ButtonGhost, Size: ControlXS}).Menu(func(m *ui.Menu) {
 							if m.Item(locale.T("swmViewDetails")).Chosen() {
 								open()
 							}
@@ -391,15 +421,17 @@ func renderAutomationRunHistory(c *ui.Context, s *chatState, as *automationState
 						})
 					})
 					if narrow && summary != "" {
-						ui.Row(c).FillWidth().Padding(0, Space5).Children(renderSummary)
+						ui.Row().Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space5)}).Children(renderSummary)
 					}
 				})
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if shown == 0 {
-				ui.Text(c, locale.T("swmAutoNoMatchingRuns")).FontSize(uiFont(TypeCaption)).TextColor(ThemeSecondaryText(c))
+				ui.Text(locale.T("swmAutoNoMatchingRuns")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(runs) >= 100 {
-				ui.Text(c, locale.T("swmAutoRecentLimitHint")).FontSize(uiFont(TypeCaption)).TextColor(ThemeSecondaryText(c))
+				ui.Text(locale.T("swmAutoRecentLimitHint")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 			}
 		})
 	})

@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/kanban"
@@ -22,7 +23,7 @@ type kanbanDragPayload struct {
 type kanbanColumnDef struct {
 	key      string
 	labelKey string
-	color    func(*ui.Context) ui.Color
+	color    func(*ui.Context) style.Color
 }
 
 func (d kanbanColumnDef) title() string {
@@ -31,11 +32,11 @@ func (d kanbanColumnDef) title() string {
 
 // 列定义：五列依次为待办、进行中、待你处理、待审阅、已完成。
 var kanbanColumnDefs = []kanbanColumnDef{
-	{key: "todo", labelKey: "swmKanbanColTodo", color: func(c *ui.Context) ui.Color { return kanbanStatusColor(c, "todo") }},
-	{key: "in_progress", labelKey: "swmKanbanColInProgress", color: func(c *ui.Context) ui.Color { return kanbanStatusColor(c, "in_progress") }},
-	{key: "needs_you", labelKey: "swmKanbanColNeedsYou", color: func(c *ui.Context) ui.Color { return kanbanStatusColor(c, "needs_you") }},
-	{key: "review", labelKey: "swmKanbanColReview", color: func(c *ui.Context) ui.Color { return kanbanStatusColor(c, "review") }},
-	{key: "done", labelKey: "swmKanbanColDone", color: func(c *ui.Context) ui.Color { return kanbanStatusColor(c, "done") }},
+	{key: "todo", labelKey: "swmKanbanColTodo", color: func() style.Color { return kanbanStatusColor("todo") }},
+	{key: "in_progress", labelKey: "swmKanbanColInProgress", color: func() style.Color { return kanbanStatusColor("in_progress") }},
+	{key: "needs_you", labelKey: "swmKanbanColNeedsYou", color: func() style.Color { return kanbanStatusColor("needs_you") }},
+	{key: "review", labelKey: "swmKanbanColReview", color: func() style.Color { return kanbanStatusColor("review") }},
+	{key: "done", labelKey: "swmKanbanColDone", color: func() style.Color { return kanbanStatusColor("done") }},
 }
 
 // kanbanListGroup 是列表视图里按状态聚合的一组任务。
@@ -158,31 +159,27 @@ func kanbanListGroups(tasks []KanbanTask) []kanbanListGroup {
 }
 
 // renderKanbanListView 渲染按状态分组的任务列表视图。
-func renderKanbanListView(c *ui.Context, s *chatState, tasks []KanbanTask) {
-	ui.Scroll(c.Key("kanban-list-scroll")).
+func renderKanbanListView(s *chatState, tasks []KanbanTask) {
+	ui.ScrollView().Key("kanban-list-scroll").
 		TrackScroll(&getKanbanState(s).listScroll).
-		Grow(1).
-		FillWidth().
+		Style(ui.Style{Grow: 1, Width: style.Fill}).
 		Children(func() {
-			ui.Column(c.Key("kanban-list-root")).
-				FillWidth().
-				Gap(Space4).
+			ui.Column().Key("kanban-list-root").
+				Style(ui.Style{Width: style.Fill, Gap: Space4}).
 				Children(func() {
+					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for _, group := range kanbanListGroups(tasks) {
 						group := group
-						ui.Column(c.Key("kanban-list-group-" + group.status)).
+						ui.Column().Key("kanban-list-group-" + group.status).
 							Label("kanban-list-group-" + group.status).
-							FillWidth().
-							Gap(Space2).
+							Style(ui.Style{Width: style.Fill, Gap: Space2}).
 							Children(func() {
-								ui.Text(c, fmt.Sprintf("%s · %d", group.label, len(group.tasks))).
-									FontSize(uiFont(TypeFootnote)).
-									FontWeight(600).
-									TextColor(ThemeSecondaryText(c))
+								ui.Textf("%s · %d", group.label, len(group.tasks)).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText()})
 
 								for _, task := range group.tasks {
 									task := task
-									renderKanbanListRow(c, s, task)
+									renderKanbanListRow(s, task)
 								}
 							})
 					}
@@ -191,7 +188,7 @@ func renderKanbanListView(c *ui.Context, s *chatState, tasks []KanbanTask) {
 }
 
 // renderKanbanListRow 渲染列表视图中的单条任务行，点击打开与看板卡片相同的详情。
-func renderKanbanListRow(c *ui.Context, s *chatState, task KanbanTask) {
+func renderKanbanListRow(s *chatState, task KanbanTask) {
 	ks := getKanbanState(s)
 	kanbanMu.Lock()
 	mixed := ks.scopeID == ""
@@ -199,15 +196,13 @@ func renderKanbanListRow(c *ui.Context, s *chatState, task KanbanTask) {
 	signal, tone := kanbanTaskSignal(task)
 
 	var row ui.Element
-	row = ui.Row(c.Key("kanban-list-row-"+task.ID)).
-		Label("kanban-list-row-"+task.ID).
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	row = ui.Row().Key("kanban-list-row-" + task.ID).
+		Label("kanban-list-row-" + task.ID).
 		Focusable().
-		FillWidth().
-		Padding(Space3, Space3).
-		Radius(RadiusMD).
-		AlignItems(ui.Center).
-		Gap(Space3).
-		Transition(motionListItem(c)).
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			Space3, Space3), Radius: RadiusMD, Align: style.Center, Gap: Space3}).
+		Transition(motionListItem()).
 		OnClick(func() {
 			if row.ClickModifiers()&ui.Shift != 0 {
 				kanbanKeyboardSelect(s, task.ID, "range")
@@ -217,30 +212,29 @@ func renderKanbanListRow(c *ui.Context, s *chatState, task KanbanTask) {
 		})
 	selected := kanbanKeyboardSelected(s, task.ID)
 	if selected {
-		row.BorderWidth(kanbanDropBorder).BorderColor(ThemeAccent(c))
+		row.BorderWidth(kanbanDropBorder).BorderColor(ThemeAccent())
 	}
-	kanbanKeyboardItem(c, s, row, task)
+	kanbanKeyboardItem(s, row, task)
 	row.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if selected {
-			ui.Icon(c, IconCheck()).Size(kanbanBadgeIconSize, kanbanBadgeIconSize).TextColor(ThemeAccent(c))
+			ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(kanbanBadgeIconSize), Height: style.Px(kanbanBadgeIconSize), TextColor: ThemeAccent()})
 		}
-		renderKanbanPriority(c, task)
-		ui.Text(c, task.Title).
-			FontSize(uiFont(TypeBody)).
-			FontWeight(500).
-			TextColor(ThemePrimaryText(c)).
-			Grow(1).
-			SingleLine()
+		renderKanbanPriority(task)
+		ui.Text(task.Title).
+			Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
 
 		if isStewardTaskOrigin(task.Origin) {
-			renderStewardOriginBadge(c, "kanban-list-origin-"+task.ID)
+			renderStewardOriginBadge("kanban-list-origin-" + task.ID)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if signal != "" {
-			ui.Text(c, signal).FontSize(uiFont(TypeCaption)).TextColor(kanbanSignalColor(c, tone)).SingleLine()
+			ui.Text(signal).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: kanbanSignalColor(tone), MaxLines: 1})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if mixed {
 			if name := projectNameFor(s, task.ProjectID); name != "" {
-				ui.Text(c, name).FontSize(uiFont(TypeCaption)).TextColor(ThemeSecondaryText(c)).SingleLine()
+				ui.Text(name).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
 			}
 		}
 	})
@@ -307,24 +301,25 @@ func kanbanTaskSignal(task KanbanTask) (string, string) {
 	return "", "neutral"
 }
 
-func kanbanSignalColor(c *ui.Context, tone string) ui.Color {
+func kanbanSignalColor(tone string) style.Color {
 	switch tone {
 	case "danger":
-		return ThemeDanger(c)
+		return ThemeDanger()
 	case "warning":
-		return ThemeWarning(c)
+		return ThemeWarning()
 	default:
-		return ThemeSecondaryText(c)
+		return ThemeSecondaryText()
 	}
 }
 
-func renderKanbanPriority(c *ui.Context, task KanbanTask) {
-	if label, icon, color, ok := kanbanPriorityStyle(c, task.Priority); ok {
+func renderKanbanPriority(task KanbanTask) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	if label, icon, color, ok := kanbanPriorityStyle(task.Priority); ok {
 		switch strings.ToLower(strings.TrimSpace(task.Priority)) {
 		case "urgent", "high", "medium", "low":
 			prioLabel := locale.T("swmKanbanPriorityLabel", "label", label)
-			ui.Icon(c, icon).Label(prioLabel).Tooltip(prioLabel).
-				Size(cardGlyphSize, cardGlyphSize).TextColor(color)
+			ui.Icon(icon).Label(prioLabel).Tooltip(prioLabel).
+				Style(ui.Style{Width: style.Px(cardGlyphSize), Height: style.Px(cardGlyphSize), TextColor: color})
 		}
 	}
 }
@@ -349,13 +344,14 @@ func kanbanQuickAddAction(s *chatState) {
 }
 
 // renderTodoQuickAdd 渲染待办列底部的「+ 添加任务」：点击展开单行输入，回车提交、Esc 取消。
-func renderTodoQuickAdd(c *ui.Context, s *chatState, ks *kanbanState) {
+func renderTodoQuickAdd(s *chatState, ks *kanbanState) {
 	kanbanMu.Lock()
 	open, busy := ks.quickAddOpen, ks.quickAddBusy
 	kanbanMu.Unlock()
 
 	if !open {
-		Button(c.Key("kanban-quick-add-toggle"), ButtonOpts{
+		// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+		Button(ButtonOpts{
 			Icon:    IconPlus(),
 			Text:    locale.T("swmKanbanAddTask"),
 			Label:   "kanban-quick-add-toggle",
@@ -365,27 +361,21 @@ func renderTodoQuickAdd(c *ui.Context, s *chatState, ks *kanbanState) {
 		return
 	}
 
-	ui.Row(c.Key("kanban-quick-add-row")).
+	ui.Row().Key("kanban-quick-add-row").
 		Label("kanban-quick-add-row").
-		FillWidth().
-		Padding(Space2, Space3).
-		Radius(RadiusMD).
-		Background(ThemeSurface(c)).
-		BorderWidth(Hairline).
-		BorderColor(ThemeAccent(c).Alpha(0.60)).
-		AlignItems(ui.Center).
-		Gap(Space2).
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			Space2, Space3), Radius: RadiusMD, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeAccent().Alpha(0.60), Align: style.Center, Gap: Space2}).
 		Children(func() {
-			ui.Icon(c, IconPlus()).Size(inlineIconSize, inlineIconSize).TextColor(ThemeAccent(c))
+			ui.Icon(IconPlus()).Style(ui.Style{Width: style.Px(inlineIconSize), Height: style.Px(inlineIconSize), TextColor: ThemeAccent()})
 
-			in := ui.TextInput(c.Key("kanban-quick-add-input"), &ks.quickAddText).
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep ks.quickAddText in a *ui.Signal and pass it
+			// TODO(mygo 1.0): a BorderWidth of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own BorderWidth stays
+			in := ui.TextInput(&ks.quickAddText).Key("kanban-quick-add-input").
 				Placeholder(locale.T("swmKanbanAddTaskPlaceholder")).
 				Label("kanban-quick-add-input").
-				FontSize(uiFont(TypeFootnote)).
-				BorderWidth(0).
-				Background(ui.Transparent).
-				Padding(0).
-				Grow(1).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), Background: style.Transparent, Padding: style.Pad(
+
+					0), Grow: 1}).
 				AutoFocus()
 
 			in.OnTextKey(func(k ui.TextKey) bool {
@@ -398,10 +388,11 @@ func renderTodoQuickAdd(c *ui.Context, s *chatState, ks *kanbanState) {
 			})
 
 			if busy {
-				LoadingIndicator(c, nil, "", IconSM)
+				LoadingIndicator(nil, "", IconSM)
 			}
 
 			// Esc 登记为输入框自己的快捷键：根窗口的 Esc（关闭工作区）会先于 OnTextKey 收到按键。
+			// TODO(mygo 1.0): .Shortcut is not in 1.0: see docs/ui/migration.md
 			if in.Shortcut(0, ui.KeyEscape) {
 				kanbanMu.Lock()
 				ks.quickAddOpen = false
@@ -433,25 +424,25 @@ func projectNameFor(s *chatState, projectID string) string {
 }
 
 // kanbanToneBadge 渲染看板与总管任务共用的状态徽标。
-func kanbanToneBadge(c *ui.Context, key, label string, color ui.Color) {
+func kanbanToneBadge(key, label string, color style.Color) {
 	tone := ToneNeutral
 	switch color {
-	case ThemeAccent(c):
+	case ThemeAccent():
 		tone = ToneAccent
-	case ThemeSuccess(c):
+	case ThemeSuccess():
 		tone = ToneSuccess
-	case ThemeWarning(c), ThemeCaution(c):
+	case ThemeWarning(), ThemeCaution():
 		tone = ToneWarning
-	case ThemeDanger(c):
+	case ThemeDanger():
 		tone = ToneDanger
 	}
-	Badge(c, key, label, tone).Label(key)
+	Badge(key, label, tone).Label(key)
 }
 
 // renderTaskCard 渲染标题、一条信号和按需显示的操作。
-func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTask, st kanbanTaskCardState) {
-	primaryText := ThemePrimaryText(c)
-	secondaryText := ThemeSecondaryText(c)
+func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTaskCardState) {
+	primaryText := ThemePrimaryText()
+	secondaryText := ThemeSecondaryText()
 	busy := kanbanTaskBusy(ks, task.ID)
 	actions := kanbanActions(task, busy)
 
@@ -461,17 +452,12 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 	}
 
 	var card ui.Element
-	card = ui.Column(c.Key("kanban-task-card-"+task.ID)).
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	card = ui.Column().Key("kanban-task-card-" + task.ID).
 		Label(cardLabel).
 		Focusable().
-		FillWidth().
-		Padding(Space4, Space4).
-		Radius(RadiusMD).
-		Background(ThemeSurfaceCard(c)).
-		BorderWidth(Hairline).
-		BorderColor(ThemeBorder(c)).
-		Transition(motionListItem(c)).
-		Gap(Space2).
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			Space4, Space4), Radius: RadiusMD, Background: ThemeSurfaceCard(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Gap: Space2}).Transition(motionListItem()).
 		OnClick(func() {
 			if card.ClickModifiers()&ui.Shift != 0 {
 				kanbanKeyboardSelect(s, task.ID, "range")
@@ -490,16 +476,16 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 	if returnFocus {
 		card.Focus()
 	}
-	kanbanKeyboardItem(c, s, card, task)
+	kanbanKeyboardItem(s, card, task)
 	// 悬停时提亮底色与描边，让指针下的卡片更清晰
 	if card.Hovered() {
-		card.Background(ThemeHover(c)).BorderColor(ThemeAccent(c))
+		card.Background(ThemeHover()).BorderColor(ThemeAccent())
 	}
 	if opened || selected {
-		card.Background(ThemeSelected(c))
+		card.Background(ThemeSelected())
 	}
 	if selected {
-		card.BorderColor(ThemeAccent(c))
+		card.BorderColor(ThemeAccent())
 	}
 
 	// 右键菜单：与卡片内的按钮复用同一批调用
@@ -554,37 +540,40 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 	menuOpen := st.moveMenuTaskID == task.ID || st.rescueMenuTaskID == task.ID
 	var more ui.Element
 	card.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if opened {
-			ui.Box(c.Key("kanban-task-open-" + task.ID)).Label("kanban-task-open-" + task.ID).
-				Absolute().Left(0).Right(0).Top(0).Bottom(0)
+			ui.Box().Key("kanban-task-open-" + task.ID).Label("kanban-task-open-" + task.ID).
+				Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Top: style.Px(0), Bottom: style.Px(0)})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if card.Focused() {
-			ui.Box(c.Key("kanban-task-focus-"+task.ID)).Label("kanban-task-focus-"+task.ID).
-				Absolute().Left(0).Right(0).Top(0).Bottom(0).Radius(RadiusMD).
-				Border(KanbanFocusRingWidth, ThemeAccent(c))
+			ui.Box().Key("kanban-task-focus-" + task.ID).Label("kanban-task-focus-" + task.ID).
+				Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Top: style.Px(0), Bottom: style.Px(0), Radius: RadiusMD, BorderWidth: KanbanFocusRingWidth, BorderColor: ThemeAccent()})
 		}
-		ui.Row(c.Key("kanban-task-title-row-" + task.ID)).FillWidth().AlignItems(ui.Center).Gap(Space2).Children(func() {
+		ui.Row().Key("kanban-task-title-row-" + task.ID).Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if selected {
 				icon, color := IconSquare(), secondaryText
 				if selected {
-					icon, color = IconCircleCheck(), ThemeAccent(c)
+					icon, color = IconCircleCheck(), ThemeAccent()
 				}
-				ui.Icon(c, icon).Label("kanban-task-selection-"+task.ID).Size(IconSM, IconSM).TextColor(color)
+				ui.Icon(icon).Label("kanban-task-selection-" + task.ID).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: color})
 			}
-			renderKanbanPriority(c, task)
-			ui.Text(c, task.Title).Label(task.Title).Tooltip(task.Title).FontSize(uiFont(TypeBody)).FontWeight(500).
-				MaxLines(2).TextColor(primaryText).Grow(1).MinWidth(0)
+			renderKanbanPriority(task)
+			ui.Text(task.Title).Label(task.Title).Tooltip(task.Title).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, MaxLines: 2, TextColor: primaryText, Grow: 1, MinWidth: style.Px(
+				0)})
 			if isStewardTaskOrigin(task.Origin) {
-				renderStewardOriginBadge(c, "kanban-task-origin-"+task.ID)
+				renderStewardOriginBadge("kanban-task-origin-" + task.ID)
 			}
-			ui.Row(c.Key("kanban-task-actions-" + task.ID)).MinWidth(KanbanCardActionSlotWidth).Height(ControlXS).Shrink(0).AlignItems(ui.Center).Children(func() {
+			ui.Row().Key("kanban-task-actions-" + task.ID).Style(ui.Style{MinWidth: style.Px(KanbanCardActionSlotWidth), Height: style.Px(ControlXS), NoShrink: true, Align: style.Center}).Children(func() {
 				if card.Hovered() || card.FocusWithin() || menuOpen || busy {
 					if actions.primary == locale.T("swmKanbanActionStart") {
 						label := locale.T("swmKanbanActionStart")
 						if kanbanDisplayColumn(task) == "in_progress" {
 							label = locale.T("swmKanbanActionResume")
 						}
-						btn := Button(c.Key("kanban-task-"+task.ID+"-start"), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						btn := Button(ButtonOpts{
 							Text: label, Label: "kanban-task-" + task.ID + "-start", Size: ControlXS, Variant: ButtonPrimary, Loading: busy, Disabled: busy,
 							OnClick: func() {
 								if kanbanTaskBusy(ks, task.ID) {
@@ -602,7 +591,8 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 						}
 					} else if actions.primary != "" {
 						label := actions.primary
-						Button(c.Key("kanban-task-"+task.ID+"-primary"), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Text: label, Label: label + " " + task.Title, Size: ControlXS, Variant: ButtonPrimary,
 							OnClick: func() {
 								if !kanbanTaskBusy(ks, task.ID) {
@@ -611,7 +601,8 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 							},
 						})
 					}
-					more = Button(c.Key("kanban-task-"+task.ID+"-more"), ButtonOpts{
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					more = Button(ButtonOpts{
 						Icon: IconMoreHorizontal(), Label: "kanban-task-" + task.ID + "-more", Size: ControlXS, Variant: ButtonSecondary,
 						OnClick: func() {
 							kanbanMu.Lock()
@@ -631,37 +622,37 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 				}
 			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if signal != "" || project != "" {
 			if signal != "" && project != "" {
 				signal += " · "
 			}
-			ui.Row(c.Key("kanban-task-signal-" + task.ID)).Label("kanban-task-signal-" + task.ID).Children(func() {
-				ui.Text(c, signal+project).FontSize(uiFont(TypeCaption)).TextColor(kanbanSignalColor(c, tone)).SingleLine()
+			ui.Row().Key("kanban-task-signal-" + task.ID).Label("kanban-task-signal-" + task.ID).Children(func() {
+				ui.Text(signal + project).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: kanbanSignalColor(tone), MaxLines: 1})
 			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if menuOpen {
-			appPopover(c.Key("kanban-task-more-popover-"+task.ID), more, &menuOpen, func() {
+			// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+			appPopover(more, &menuOpen, func() {
 				kanbanMu.Lock()
 				ks.moveMenuTaskID = ""
 				ks.rescueMenuTaskID = ""
 				kanbanMu.Unlock()
 				s.invalidate()
 			}, func() {
-				popoverCard(c, ui.Column(c.Key("kanban-task-more-menu-"+task.ID))).Padding(Space2).Children(func() {
+				popoverCard(ui.Column().Key("kanban-task-more-menu-" + task.ID)).Style(ui.Style{Padding: style.Pad(Space2)}).Children(func() {
 					// 移动选项菜单展开
 					if st.moveMenuTaskID == task.ID {
-						ui.Row(c.Key("kanban-task-move-options-"+task.ID)).
-							FillWidth().
-							Wrap().
-							Padding(Space1, Space2).
-							Radius(RadiusSM).
-							Background(ThemeHover(c)).
-							AlignItems(ui.Center).
-							Gap(Space1).
+						ui.Row().Key("kanban-task-move-options-" + task.ID).
+							Style(ui.Style{Width: style.Fill, Wrap: true, Padding: style.Pad(
+
+								Space1, Space2), Radius: RadiusSM, Background: ThemeHover(), Align: style.Center, Gap: Space1}).
 							Children(func() {
 								for _, opt := range actions.menu {
 									optVal := opt
-									Button(c.Key(optVal.key), ButtonOpts{
+									// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+									Button(ButtonOpts{
 										Text:    optVal.label,
 										Label:   optVal.key,
 										Size:    ControlXS,
@@ -680,24 +671,22 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 					// 救援菜单展开：打开会话、提醒 Agent、中断并重置、删除
 					if st.rescueMenuTaskID == task.ID && !kanbanTaskBusy(ks, task.ID) {
 						rescuable := task.Status == "in_progress" || len(task.AttentionFlags) > 0
-						ui.Row(c.Key("kanban-task-rescue-options-"+task.ID)).
-							Label("kanban-task-rescue-options-"+task.ID).
-							FillWidth().
-							Wrap().
-							Padding(Space1, Space2).
-							Radius(RadiusSM).
-							Background(ThemeHover(c)).
-							AlignItems(ui.Center).
-							Gap(Space1).
+						ui.Row().Key("kanban-task-rescue-options-" + task.ID).
+							Label("kanban-task-rescue-options-" + task.ID).
+							Style(ui.Style{Width: style.Fill, Wrap: true, Padding: style.Pad(
+
+								Space1, Space2), Radius: RadiusSM, Background: ThemeHover(), Align: style.Center, Gap: Space1}).
 							Children(func() {
 								if (task.Status == "done" || task.Column == "done") && actions.targets["todo"] != "" {
-									Button(c.Key("kanban-task-"+task.ID+"-reopen"), ButtonOpts{
+									// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+									Button(ButtonOpts{
 										Text: locale.T("swmKanbanReopen"), Label: "kanban-task-" + task.ID + "-reopen", Size: ControlXS, Variant: ButtonSecondary,
 										OnClick: func() { s.performKanbanTarget(task, "todo") },
 									})
 								}
 								if len(actions.menu) > 0 && task.Status != "done" && !(task.Status == "cancelled" && task.Column == "done") {
-									Button(c.Key("kanban-task-"+task.ID+"-move"), ButtonOpts{
+									// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+									Button(ButtonOpts{
 										Text: locale.T("swmKanbanMove"), Label: "kanban-task-" + task.ID + "-move", Size: ControlXS, Variant: ButtonSecondary,
 										OnClick: func() {
 											kanbanMu.Lock()
@@ -710,7 +699,8 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 								}
 
 								if task.ThreadID != "" {
-									Button(c.Key("kanban-task-rescue-open-"+task.ID), ButtonOpts{
+									// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+									Button(ButtonOpts{
 										Text:    locale.T("swmOpenThread"),
 										Label:   "kanban-task-rescue-open-" + task.ID,
 										Size:    ControlXS,
@@ -727,7 +717,8 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 								}
 
 								if rescuable {
-									Button(c.Key("kanban-task-rescue-nudge-"+task.ID), ButtonOpts{
+									// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+									Button(ButtonOpts{
 										Text:    locale.T("swmKanbanNudgeAgent"),
 										Label:   "kanban-task-rescue-nudge-" + task.ID,
 										Size:    ControlXS,
@@ -737,7 +728,8 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 										},
 									})
 
-									Button(c.Key("kanban-task-rescue-interrupt-"+task.ID), ButtonOpts{
+									// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+									Button(ButtonOpts{
 										Text:    locale.T("swmKanbanInterruptReset"),
 										Label:   "kanban-task-rescue-interrupt-" + task.ID,
 										Size:    ControlXS,
@@ -755,7 +747,8 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 									})
 
 									if kanban.CanTransition(kanban.TaskStatus(task.Status), kanban.TaskStatusDone) && task.Status != "done" {
-										Button(c.Key("kanban-task-rescue-complete-"+task.ID), ButtonOpts{
+										// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+										Button(ButtonOpts{
 											Text:    locale.T("swmKanbanInterruptComplete"),
 											Label:   "kanban-task-rescue-complete-" + task.ID,
 											Size:    ControlXS,
@@ -774,7 +767,8 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 									}
 								}
 
-								Button(c.Key("kanban-task-rescue-delete-"+task.ID), ButtonOpts{
+								// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+								Button(ButtonOpts{
 									Text:    locale.T("commonDelete"),
 									Label:   "kanban-task-rescue-delete-" + task.ID,
 									Size:    ControlXS,
@@ -809,7 +803,7 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 			interruptBody = locale.T("swmKanbanInterruptDoneBody")
 			interruptConfirmLabel = locale.T("swmKanbanInterruptDoneConfirm")
 		}
-		RenderConfirmDialog(c, ConfirmDialog{
+		RenderConfirmDialog(ConfirmDialog{
 			Key:          "kanban-task-interrupt-" + task.ID,
 			Open:         st.interruptTaskID == task.ID,
 			Tone:         ConfirmDanger,
@@ -836,7 +830,7 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 		})
 
 		// 删除二次确认：确认后调用客户端删除任务，成功时刷新看板。
-		RenderConfirmDialog(c, ConfirmDialog{
+		RenderConfirmDialog(ConfirmDialog{
 			Key:          "kanban-task-delete-" + task.ID,
 			Open:         st.deleteTaskID == task.ID,
 			Tone:         ConfirmDanger,
@@ -858,19 +852,20 @@ func renderTaskCard(c *ui.Context, s *chatState, ks *kanbanState, task KanbanTas
 		})
 
 		// 验收驳回反馈输入框
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.reviewTaskID == task.ID {
-			ui.Row(c.Key("kanban-task-reject-form-" + task.ID)).
-				FillWidth().
-				AlignItems(ui.Center).
-				Gap(Space2).
+			ui.Row().Key("kanban-task-reject-form-" + task.ID).
+				Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
 				Children(func() {
-					ui.TextInput(c.Key("kanban-task-reject-feedback-"+task.ID), &st.reviewFeedback).
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep st.reviewFeedback in a *ui.Signal and pass it
+					ui.TextInput(&st.reviewFeedback).Key("kanban-task-reject-feedback-" + task.ID).
 						Placeholder(locale.T("swmKanbanRejectPlaceholder")).
 						Label("kanban-task-reject-feedback").
-						Grow(1)
+						Style(ui.Style{Grow: 1})
 
 					rejectLabel := locale.T("swmKanbanConfirmReject")
-					Button(c.Key("kanban-task-reject-submit-"+task.ID), ButtonOpts{
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:    rejectLabel,
 						Label:   rejectLabel,
 						Variant: ButtonDanger,
@@ -900,17 +895,18 @@ func kanbanColumnIcon(colKey string) *ui.SVG {
 }
 
 // kanbanColumnCountBadge 渲染列头计数徽标；搜索时显示「过滤后/总数」。
-func kanbanColumnCountBadge(c *ui.Context, key string, filtered, total int, searching bool) {
+func kanbanColumnCountBadge(key string, filtered, total int, searching bool) {
 	text := fmt.Sprintf("%d", filtered)
 	if searching {
 		text = fmt.Sprintf("%d/%d", filtered, total)
 	}
-	Badge(c, key+"-badge", text, ToneNeutral).Label(key + "-" + text)
+	Badge(key+"-badge", text, ToneNeutral).Label(key + "-" + text)
 }
 
 // kanbanBoardColumnWidth 计算看板单列宽度：至少 270，窗口够宽时五列均分内容区。
 // 窄窗口下回落到 270，由外层横向滚动容纳，不再压窄列。
-func kanbanBoardColumnWidth(c *ui.Context, s *chatState) float32 {
+func kanbanBoardColumnWidth(s *chatState) float32 {
+	c := ui.Current()
 	winWidth, _ := c.Size()
 	avail := winWidth - 2*16 // 内容区左右各 16pt padding
 	if s == nil || s.tasksWindowView == "" {
@@ -937,7 +933,7 @@ func kanbanStatusBadge(task KanbanTask) string {
 // 可纵向滚动的卡片区与待办列的快速添加。tasks 是搜索过滤后的任务，
 // allTasks 是未过滤的看板任务，搜索时用于显示「过滤后/总数」。
 func renderKanbanColumn(
-	c *ui.Context,
+
 	s *chatState,
 	ks *kanbanState,
 	colDef kanbanColumnDef,
@@ -948,8 +944,8 @@ func renderKanbanColumn(
 	st kanbanTaskCardState,
 ) {
 	colKey := colDef.key
-	primaryText := ThemePrimaryText(c)
-	secondaryText := ThemeSecondaryText(c)
+	primaryText := ThemePrimaryText()
+	secondaryText := ThemeSecondaryText()
 
 	// 过滤归属于该列的任务（Column 优先，回退 Status）
 	var colTasks []KanbanTask
@@ -972,42 +968,54 @@ func renderKanbanColumn(
 	kanbanMu.Lock()
 	doneExpanded := ks.doneExpanded
 	kanbanMu.Unlock()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if colKey == "done" && !doneExpanded {
-		rail := ui.Column(c.Key("kanban-col-done-rail")).
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		rail := ui.Column().Key("kanban-col-done-rail").
 			Label("kanban-column-" + colKey).
-			Transition(motionCollapse(c)).
-			Focusable().Width(KanbanDoneRailWidth).MinWidth(KanbanDoneRailWidth).
-			FillHeight().MinHeight(KanbanEmptyDropMinHeight).
-			Padding(Space2).Gap(Space2).AlignItems(ui.Center).
+			Transition(motionCollapse()).
+			Focusable().Style(ui.Style{Width: style.Px(KanbanDoneRailWidth), MinWidth: style.Px(KanbanDoneRailWidth), Height: style.Fill, MinHeight: style.Px(
+			KanbanEmptyDropMinHeight), Padding: style.Pad(
+
+			Space2), Gap: Space2, Align: style.Center}).
 			OnClick(func() {
 				kanbanMu.Lock()
 				ks.doneExpanded = true
 				kanbanMu.Unlock()
 				s.invalidate()
 			})
+		// TODO(mygo 1.0): .Shortcut is not in 1.0: see docs/ui/migration.md
 		if rail.Focused() && rail.Shortcut(0, ui.KeyEnter) {
 			kanbanMu.Lock()
 			ks.doneExpanded = true
 			kanbanMu.Unlock()
 			s.invalidate()
 		}
+		// TODO(mygo 1.0): ui.Drop is not in 1.0: see docs/ui/migration.md
 		if payload, ok := ui.Drop[kanbanDragPayload](rail); ok {
 			s.performKanbanTarget(payload.Task, colKey)
 		}
+		// TODO(mygo 1.0): ui.DragOver is not in 1.0: see docs/ui/migration.md
 		if payload, over := ui.DragOver[kanbanDragPayload](rail); over && kanbanActions(payload.Task, kanbanTaskBusy(ks, payload.Task.ID)).targets[colKey] != "" {
-			rail.BorderWidth(KanbanFocusRingWidth).BorderColor(ThemeAccent(c)).Background(ThemeSelected(c))
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .BorderColor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .BorderWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			rail.BorderWidth(KanbanFocusRingWidth).BorderColor(ThemeAccent()).Background(ThemeSelected())
 		} else if rail.Focused() {
-			rail.BorderWidth(KanbanFocusRingWidth).BorderColor(ThemeAccent(c))
+			// TODO(mygo 1.0): .BorderColor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .BorderWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			rail.BorderWidth(KanbanFocusRingWidth).BorderColor(ThemeAccent())
 		}
 		rail.Children(func() {
 			colTitle := colDef.title()
-			ui.Icon(c, IconCircleCheck()).Size(IconSM, IconSM).TextColor(secondaryText)
-			ui.Column(c.Key("kanban-done-rail-title")).Label(colTitle).Gap(0).AlignItems(ui.Center).Children(func() {
+			ui.Icon(IconCircleCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: secondaryText})
+			// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+			ui.Column().Key("kanban-done-rail-title").Label(colTitle).Style(ui.Style{Align: style.Center}).Children(func() {
 				for _, char := range colTitle {
-					ui.Text(c, string(char)).FontSize(uiFont(TypeCaption)).TextColor(secondaryText)
+					ui.Text(string(char)).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: secondaryText})
 				}
 			})
-			kanbanColumnCountBadge(c, "kanban-col-count-"+colKey, len(colTasks), totalCount, searching)
+			kanbanColumnCountBadge("kanban-col-count-"+colKey, len(colTasks), totalCount, searching)
 		})
 		return
 	}
@@ -1016,49 +1024,47 @@ func renderKanbanColumn(
 	if colKey == "done" {
 		columnKey += "-expanded"
 	}
-	colBox := ui.Column(c.Key(columnKey)).
+	colBox := ui.Column().Key(columnKey).
 		Label("kanban-column-" + colKey).
-		Width(colWidth).
-		MinWidth(kanbanColumnMinWidth).
-		FillHeight().
-		MinHeight(KanbanEmptyDropMinHeight).
-		Padding(Space3).
-		Gap(Space3)
+		Style(ui.Style{Width: style.Px(colWidth), MinWidth: style.Px(
+			kanbanColumnMinWidth), Height: style.Fill, MinHeight: style.Px(
+
+			KanbanEmptyDropMinHeight), Padding: style.Pad(
+
+			Space3), Gap: Space3})
 	if colKey == "done" {
-		colBox.Transition(motionCollapse(c))
+		colBox.Transition(motionCollapse())
 	}
 
 	// 原生拖拽投放响应 (Drop)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if payload, ok := ui.Drop[kanbanDragPayload](colBox); ok {
 		s.performKanbanTarget(payload.Task, colKey)
 	}
 
 	// 拖拽悬停高亮：目标列边框变 accent 2pt；needs_you 列不接受投放，不高亮
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if payload, over := ui.DragOver[kanbanDragPayload](colBox); over && kanbanActions(payload.Task, kanbanTaskBusy(ks, payload.Task.ID)).targets[colKey] != "" {
-		colBox.BorderWidth(kanbanDropBorder).BorderColor(ThemeAccent(c))
+		// TODO(mygo 1.0): .BorderColor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		// TODO(mygo 1.0): .BorderWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		colBox.BorderWidth(kanbanDropBorder).BorderColor(ThemeAccent())
 	}
 
 	colBox.Children(func() {
 		colTitle := colDef.title()
 		// 列头：状态图标、列名、数量徽标，待办列另加「+」
-		ui.Row(c.Key("kanban-col-header-" + colKey)).
-			FillWidth().
-			AlignItems(ui.Center).
-			Gap(Space3).
+		ui.Row().Key("kanban-col-header-" + colKey).
+			Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
 			Children(func() {
-				ui.Icon(c, kanbanColumnIcon(colKey)).
-					Size(IconSM, IconSM).
-					TextColor(colDef.color(c)).
-					Shrink(0)
-				ui.Text(c, colTitle).
-					FontSize(uiFont(TypeFootnote)).
-					FontWeight(600).
-					TextColor(primaryText).
-					Grow(1)
+				ui.Icon(kanbanColumnIcon(colKey)).
+					Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: colDef.color(), NoShrink: true})
+				ui.Text(colTitle).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: primaryText, Grow: 1})
 
-				kanbanColumnCountBadge(c, "kanban-col-count-"+colKey, len(colTasks), totalCount, searching)
+				kanbanColumnCountBadge("kanban-col-count-"+colKey, len(colTasks), totalCount, searching)
 				if colKey == "done" {
-					IconButton(c.Key("kanban-col-collapse-done"), IconButtonProps{
+					// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+					IconButton(IconButtonProps{
 						Icon: IconChevronRight(), Label: locale.T("swmKanbanCollapseDone"), Variant: ButtonGhost, Size: ControlMD,
 						OnClick: func() {
 							kanbanMu.Lock()
@@ -1070,7 +1076,8 @@ func renderKanbanColumn(
 				}
 
 				if colKey == "todo" {
-					IconButton(c.Key("kanban-col-add-"+colKey), IconButtonProps{
+					// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+					IconButton(IconButtonProps{
 						Icon:  IconPlus(),
 						Label: locale.T("swmKanbanAddTask"),
 						OnClick: func() {
@@ -1084,38 +1091,35 @@ func renderKanbanColumn(
 
 		// 列内卡片滚动区域
 		if ks.columnScroll == nil {
+			// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 			ks.columnScroll = make(map[string]*ui.ScrollState)
 		}
 		if ks.columnScroll[colKey] == nil {
 			ks.columnScroll[colKey] = &ui.ScrollState{}
 		}
-		ui.Scroll(c.Key("kanban-col-scroll-" + colKey)).
+		ui.ScrollView().Key("kanban-col-scroll-" + colKey).
 			TrackScroll(ks.columnScroll[colKey]).
-			Grow(1).
-			FillWidth().
-			MinWidth(0).
+			Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(
+
+				0)}).
 			Children(func() {
-				ui.Column(c.Key("kanban-col-cards-" + colKey)).
-					FillWidth().
-					Gap(Space3).
+				ui.Column().Key("kanban-col-cards-" + colKey).
+					Style(ui.Style{Width: style.Fill, Gap: Space3}).
 					Children(func() {
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if len(colTasks) == 0 && colKey != "todo" {
-							ui.Box(c.Key("kanban-col-empty-drop-" + colKey)).
+							ui.Box().Key("kanban-col-empty-drop-" + colKey).
 								Label(locale.T("swmKanbanColEmpty", "col", colTitle)).
-								FillWidth().
-								Height(KanbanEmptyDropMinHeight).
-								Radius(RadiusMD).
-								BorderWidth(Hairline).
-								BorderColor(ThemeBorder(c)).
-								BorderStyle(ui.BorderDashed)
+								Style(ui.Style{Width: style.Fill, Height: style.Px(
+									KanbanEmptyDropMinHeight), Radius: RadiusMD, BorderWidth: Hairline, BorderColor: ThemeBorder(), BorderStyle: style.Dashed})
 						}
 						for _, task := range colTasks {
 							taskVal := task
-							renderTaskCard(c, s, ks, taskVal, st)
+							renderTaskCard(s, ks, taskVal, st)
 						}
 						// 待办列底部的快速添加
 						if colKey == "todo" {
-							renderTodoQuickAdd(c, s, ks)
+							renderTodoQuickAdd(s, ks)
 						}
 					})
 			})

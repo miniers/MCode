@@ -115,7 +115,7 @@ func newGitDiffTester(t *testing.T, file git.FileDiff, conflictText string) (*ch
 	ps.entries = base.entries
 	ps.mu.Unlock()
 	t.Cleanup(func() { s.close(); gitDiffStates.Delete(ps) })
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPaneDiff(c, s, "diff-test", ps, "a.go", false, nil) }, 900, 500)
+	tt := ui.NewTester(func() { renderGitPaneDiff(s, "diff-test", ps, "a.go", false, nil) }, 900, 500)
 	waitFor(t, tt, func() bool {
 		st := gitDiffStateFor(ps)
 		st.mu.Lock()
@@ -132,8 +132,8 @@ func TestGitDiffBackButton(t *testing.T) {
 		t.Fatal("unexpected back button without callback")
 	}
 	called := false
-	withBack := ui.NewTester(func(c *ui.Context) {
-		renderGitPaneDiff(c, s, "diff-test", ps, "a.go", false, func() { called = true })
+	withBack := ui.NewTester(func() {
+		renderGitPaneDiff(s, "diff-test", ps, "a.go", false, func() { called = true })
 	}, 900, 500)
 	withBack.Frame()
 	if err := withBack.Click("返回"); err != nil {
@@ -150,8 +150,8 @@ func TestGitConflictBackButton(t *testing.T) {
 		t.Fatal("unexpected back button without callback")
 	}
 	called := false
-	withBack := ui.NewTester(func(c *ui.Context) {
-		renderGitPaneDiff(c, s, "diff-test", ps, "a.go", false, func() { called = true })
+	withBack := ui.NewTester(func() {
+		renderGitPaneDiff(s, "diff-test", ps, "a.go", false, func() { called = true })
 	}, 500, 400)
 	withBack.Frame()
 	if err := withBack.Click("返回"); err != nil {
@@ -524,7 +524,7 @@ func TestGitDiffRefreshReloadsSameStatus(t *testing.T) {
 
 func TestGitDiffStagedAndNarrowLayout(t *testing.T) {
 	s, ps, f, _ := newGitDiffTester(t, gitDiffFixture(t), "")
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPaneDiff(c, s, "diff-test", ps, "a.go", true, nil) }, 500, 400)
+	tt := ui.NewTester(func() { renderGitPaneDiff(s, "diff-test", ps, "a.go", true, nil) }, 500, 400)
 	waitFor(t, tt, func() bool {
 		st := gitDiffStateFor(ps)
 		st.mu.Lock()
@@ -626,11 +626,12 @@ func TestGitConflictAISendsMessage(t *testing.T) {
 func TestGitDiffSelectionEscapePrecedesWindowShortcut(t *testing.T) {
 	s, ps, _, _ := newGitDiffTester(t, gitDiffFixture(t), "")
 	escaped := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		if c.Shortcut(0, ui.KeyEscape) {
+	tt := ui.NewTester(func() {
+		// TODO(mygo 1.0): this handler changes escaped, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		ui.Shortcut(0, ui.KeyEscape, func() {
 			escaped = true
-		}
-		renderGitPaneDiff(c, s, "diff-test", ps, "a.go", false, nil)
+		})
+		renderGitPaneDiff(s, "diff-test", ps, "a.go", false, nil)
 	}, 900, 500)
 	tt.Frame()
 	d := gitDiffStateFor(ps).view

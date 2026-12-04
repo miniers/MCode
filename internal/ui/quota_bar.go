@@ -3,7 +3,9 @@ package mcodeui
 import (
 	"fmt"
 	"math"
+	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -69,54 +71,57 @@ func quotaBarSlots(keyPrefix string, segs []quotaBarSegment) []quotaBarSlot {
 	return slots
 }
 
+// quotaBarProps 是额度进度条随数据变化的输入：renderQuotaBar 接收返回它的函数，数据变化时条会动画过渡。
+type quotaBarProps struct {
+	Used, Elapsed        float64
+	PaceKnown, Projected bool
+	// Fill 是整条额度条的分档色：正常段与超出时间进度的段同色，虚影段用同色 35% 透明。
+	Fill s.Color
+}
+
 // renderQuotaBar 渲染额度进度条的分段子元素（弹窗额度条使用）。
 // 对 used、elapsed、ghost 三个语义标量做动画而非分别动画各槽 grow，使虚影只从单一前沿扫过竖线并保持总 grow 为 1。
 // 必须在调用方进度条 Row 的 Children 里调用：固定渲染竖线前后共 10 个按「侧+类型」命名的槽位，避免段数变化时 key 复用错位；
 // Marker 段用固定宽度 quotaMarkerWidth 并带 markerLabel，方便测试按文字标签定位竖线。keyPrefix 是各段 key 的前缀。
-// fill 是整条额度条的分档色：正常段与超出时间进度的段同色，虚影段用同色 35% 透明。
-func renderQuotaBar(c *ui.Context, keyPrefix string, used, elapsed float64, paceKnown, projected bool, fill ui.Color, markerLabel string) {
-	firstBox := ui.Box(c.Key(keyPrefix + "-before-normal")).Width(0).FillHeight()
-	anim := ui.Animation{Duration: animateDuration(c, DurBase), Ease: ui.EaseOut}
-	usedTarget := float32(math.Max(0, math.Min(1, used)))
-	elapsedTarget := float32(math.Max(0, math.Min(1, elapsed)))
-	ghostTarget := float32(quotaBarGhostEnd(used, elapsed, paceKnown, projected))
-	if reduceMotion(c) {
-		firstBox.Jump("used", usedTarget)
-		firstBox.Jump("elapsed", elapsedTarget)
-		firstBox.Jump("ghost", ghostTarget)
-	}
-	animUsed := float64(firstBox.AnimateTo("used", usedTarget, anim))
-	animElapsed := float64(firstBox.AnimateTo("elapsed", elapsedTarget, anim))
-	animGhost := float64(firstBox.AnimateTo("ghost", ghostTarget, anim))
-	markerAlphaTarget := float32(0.72)
-	if projected {
-		markerAlphaTarget = 1
-	}
-	if reduceMotion(c) {
-		firstBox.Jump("marker-alpha", markerAlphaTarget)
-	}
-	markerAlpha := firstBox.AnimateTo("marker-alpha", markerAlphaTarget, ui.Animation{Duration: animateDuration(c, DurFast), Ease: ui.EaseOut})
+// props 在 Style 函数里读取，读到的信号变化时各槽位跟着过渡，减少动效时直接落在终点。
+func renderQuotaBar(keyPrefix string, props func() quotaBarProps, markerLabel string) {
+	cur := ui.NewMemo(props)
+	usedAnim := motionAnimateTo(func() float32 { return float32(math.Max(0, math.Min(1, cur.Get().Used))) }, DurBase, ui.EaseOut)
+	elapsedAnim := motionAnimateTo(func() float32 { return float32(math.Max(0, math.Min(1, cur.Get().Elapsed))) }, DurBase, ui.EaseOut)
+	ghostAnim := motionAnimateTo(func() float32 {
+		p := cur.Get()
+		return float32(quotaBarGhostEnd(p.Used, p.Elapsed, p.PaceKnown, p.Projected))
+	}, DurBase, ui.EaseOut)
+	markerAlpha := motionAnimateTo(func() float32 {
+		if cur.Get().Projected {
+			return 1
+		}
+		return 0.72
+	}, DurFast, ui.EaseOut)
+	slots := ui.NewMemoFunc(func() []quotaBarSlot {
+		segs := quotaBarSegmentsTo(float64(usedAnim.Get()), float64(elapsedAnim.Get()), float64(ghostAnim.Get()), cur.Get().PaceKnown)
+		return quotaBarSlots(keyPrefix, segs)
+	}, slices.Equal[[]quotaBarSlot])
 
-	segs := quotaBarSegmentsTo(animUsed, animElapsed, animGhost, paceKnown)
-	for i, slot := range quotaBarSlots(keyPrefix, segs) {
+	// 槽位的 key 与类型固定，只有 grow 与颜色随数据变化。
+	for i, slot := range quotaBarSlots(keyPrefix, nil) {
 		if slot.kind == quotaBarSegmentMarker {
-			ui.Box(c.Key(slot.key)).
+			ui.Box().Key(slot.key).
 				Label(markerLabel).
-				Width(quotaMarkerWidth).
-				FillHeight().
-				Background(ThemePrimaryText(c).Alpha(markerAlpha))
+				Style(func() ui.Style {
+					return ui.Style{Width: s.Px(quotaMarkerWidth), Height: s.Fill, Background: ThemePrimaryText().Alpha(markerAlpha.Get())}
+				})
 			continue
 		}
-		box := firstBox
-		if i > 0 {
-			box = ui.Box(c.Key(slot.key)).Width(0).FillHeight()
-		}
-		box.Grow(slot.grow)
-		switch slot.kind {
-		case quotaBarSegmentNormal, quotaBarSegmentOver:
-			box.Background(fill)
-		case quotaBarSegmentGhost, quotaBarSegmentGhostOver:
-			box.Background(fill.Alpha(0.35))
-		}
+		ui.Box().Key(slot.key).Style(func() ui.Style {
+			st := ui.Style{Width: s.Px(0), Height: s.Fill, Grow: slots.Get()[i].grow}
+			switch slot.kind {
+			case quotaBarSegmentNormal, quotaBarSegmentOver:
+				st.Background = cur.Get().Fill
+			case quotaBarSegmentGhost, quotaBarSegmentGhostOver:
+				st.Background = cur.Get().Fill.Alpha(0.35)
+			}
+			return st
+		})
 	}
 }

@@ -4,18 +4,19 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func newSearchListTester(items []searchListItem, propsMod func(*searchListProps)) (*ui.Tester, *searchListState) {
 	st := &searchListState{}
 	var ctx *ui.Context
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		ctx = c
-		ui.Column(c.Key("search-list-test-wrap")).
-			Width(320).
-			Padding(Space2).
-			Gap(Space1).
+		ui.Column().Key("search-list-test-wrap").
+			Style(ui.Style{Width: 320, Padding: s.Pad(
+				Space2), Gap: Space1}).
 			Children(func() {
 				p := searchListProps{
 					Key:         "test-search-list",
@@ -33,7 +34,7 @@ func newSearchListTester(items []searchListItem, propsMod func(*searchListProps)
 				if propsMod != nil {
 					propsMod(&p)
 				}
-				searchList(c, p)
+				searchList(p)
 			})
 	}, 400, 500)
 	tt.Frame()

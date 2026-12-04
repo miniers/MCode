@@ -405,7 +405,7 @@ func TestPreviewDesignPickCapsuleAndPopover(t *testing.T) {
 	}
 	previewMu.Unlock()
 
-	tester := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tester.Frame()
 	tester.Advance(time.Second)
 
@@ -612,7 +612,7 @@ func TestPreviewDesignPickFinalizeStatesAndMotion(t *testing.T) {
 			Choices: []previewDesignPickChoice{{Question: "Q", Option: "A", Recommended: true, Options: []string{"A", "B"}}},
 		}
 		previewMu.Unlock()
-		tt1 := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s1) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt1 := ui.NewTesterWith(func() { renderPreviewPanel(s1) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt1.Frame()
 		tt1.Advance(time.Second)
 		if !tt1.HasText("1 项推荐") || !tt1.HasText("定稿") {
@@ -629,7 +629,7 @@ func TestPreviewDesignPickFinalizeStatesAndMotion(t *testing.T) {
 			Choices: []previewDesignPickChoice{{Question: "Q", Option: "A", Recommended: true, Options: []string{"A", "B"}}},
 		}
 		previewMu.Unlock()
-		tt2 := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s2) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt2 := ui.NewTesterWith(func() { renderPreviewPanel(s2) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt2.Frame()
 		tt2.Advance(time.Second)
 		btn2, ok := tt2.AccessByRole(ui.RoleButton, "定稿中")
@@ -650,7 +650,7 @@ func TestPreviewDesignPickFinalizeStatesAndMotion(t *testing.T) {
 			Choices: []previewDesignPickChoice{{Question: "Q", Option: "A", Recommended: true, Options: []string{"A", "B"}}},
 		}
 		previewMu.Unlock()
-		tt3 := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s3) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt3 := ui.NewTesterWith(func() { renderPreviewPanel(s3) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt3.Frame()
 		tt3.Advance(time.Second)
 		if !tt3.HasText("已定稿") {
@@ -674,7 +674,7 @@ func TestPreviewDesignPickFinalizeStatesAndMotion(t *testing.T) {
 			}
 			previewMu.Unlock()
 
-			tt := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			tt := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			tt.Frame()
 			if reduced && tt.FramePending() {
 				t.Fatal("ReduceMotion 开启时首帧不应请求下一帧")

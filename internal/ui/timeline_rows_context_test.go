@@ -20,15 +20,13 @@ func TestUIReview3FlashTimelineRowReduceMotion(t *testing.T) {
 		msg:  Message{ID: "m1", Role: "assistant", Text: "目标消息"},
 	}
 
-	view := func(c *ui.Context) {
-		row := ui.Row(c.Key("timeline-row-"+item.id)).Size(120, 40)
-		flashTimelineRow(c, s, item, row)
+	view := func() {
+		row := ui.Row().Key("timeline-row-" + item.id).Style(ui.Style{Width: 120, Height: 40})
+		flashTimelineRow(s, item, row)
 	}
-	expectedView := func(c *ui.Context) {
-		ui.Row(c.Key("timeline-row-"+item.id)).
-			Size(120, 40).
-			Background(ThemeAccent(c).Alpha(0.14)).
-			Border(2, ThemeAccent(c).Alpha(0.5))
+	expectedView := func() {
+		ui.Row().Key("timeline-row-" + item.id).
+			Style(ui.Style{Width: 120, Height: 40, Background: ThemeAccent().Alpha(0.14), BorderWidth: 2, BorderColor: ThemeAccent().Alpha(0.5)})
 	}
 
 	tester := ui.NewTesterWith(view, 160, 80, options)

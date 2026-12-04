@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,7 +15,7 @@ func historyVisualTester(runs []AutomationRun) (*ui.Tester, *chatState, *automat
 	s := &chatState{client: f}
 	as := getAutomationState(s)
 	as.projectID, as.selectedID, as.runRead, as.runs = "p1", "auto-1", map[string]time.Time{}, runs
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func() {
 		s.applyWorkspaceUpdates()
 		automationMu.Lock()
 		open := as.openRunID
@@ -23,8 +24,8 @@ func historyVisualTester(runs []AutomationRun) (*ui.Tester, *chatState, *automat
 			reads[id] = at
 		}
 		automationMu.Unlock()
-		ui.Scroll(c).Fill().Children(func() {
-			renderAutomationRunHistory(c, s, as, false, "auto-1", 1, false, false, "", runs, reads, nil, open)
+		ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderAutomationRunHistory(s, as, false, "auto-1", 1, false, false, "", runs, reads, nil, open)
 		})
 	}, 620, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	return tt, s, as, f
@@ -78,9 +79,9 @@ func TestAutomationHistoryRetry(t *testing.T) {
 	s := &chatState{client: client}
 	as := getAutomationState(s)
 	as.projectID, as.selectedID, as.runsErr = "p1", "auto-1", "读取失败"
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		s.applyWorkspaceUpdates()
-		renderAutomationRunHistory(c, s, as, false, "auto-1", 0, false, as.runsLoading, as.runsErr, as.runs, as.runRead, as.runArchived, "")
+		renderAutomationRunHistory(s, as, false, "auto-1", 0, false, as.runsLoading, as.runsErr, as.runs, as.runRead, as.runArchived, "")
 	}, 620, 800)
 	if err := tt.Click("重试"); err != nil {
 		t.Fatal(err)

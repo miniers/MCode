@@ -101,9 +101,9 @@ func TestSettingsSearchCustomEndpointRows(t *testing.T) {
 			if st.openSheet != "provider-add" || st.presets.addType != 2 || st.jumpToItemID != tc.row {
 				t.Fatalf("面板 %q 类型 %d 定位 %q", st.openSheet, st.presets.addType, st.jumpToItemID)
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
 				st.syncSettingsRowFocus()
-				renderProviderAddSheetBody(c, st, nil)
+				renderProviderAddSheetBody(st, nil)
 			}, 900, 1000)
 			tt.Frame()
 			if !tt.HasText(tc.label) || st.jumpToItemID != "" || st.highlightItemID != tc.row {
@@ -135,10 +135,10 @@ func TestSettingsSearchDynamicFocusFirstRow(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	st.currentPage = "workbench"
 	st.focusSettingsItem(searchSettingsItem(t, "打开方式", "row-openin-"))
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		st.syncSettingsRowFocus()
-		renderSettingRow(c, "row-openin-first", "第一个", func() {})
-		renderSettingRow(c, "row-openin-second", "第二个", func() {})
+		renderSettingRow("row-openin-first", "第一个", func() {})
+		renderSettingRow("row-openin-second", "第二个", func() {})
 	}, 900, 1000)
 	tt.Frame()
 	if st.openSheet != "open-in" || st.jumpToItemID != "" || st.highlightItemID != "row-openin-first" {

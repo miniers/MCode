@@ -142,8 +142,8 @@ func TestSwarmBeeRow_RenderTags(t *testing.T) {
 		Model:             "anthropic/claude-3-5-sonnet",
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSwarmBeeRow(c, s, bee, 0)
+	tt := ui.NewTester(func() {
+		renderSwarmBeeRow(s, bee, 0)
 	}, 800, 600)
 
 	if !tt.HasText("指定模型") {
@@ -171,8 +171,8 @@ func TestSwarmReportEntryCard_RenderTags(t *testing.T) {
 		Credibility: "高（已核实）",
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSwarmReportEntryCard(c, s, nil, "msg-1", 0, entry)
+	tt := ui.NewTester(func() {
+		renderSwarmReportEntryCard(s, nil, "msg-1", 0, entry)
 	}, 800, 600)
 
 	if !tt.HasText("指定模型") {
@@ -202,8 +202,8 @@ func TestSwarmBeeRow_CredibilityBadge(t *testing.T) {
 			Summary:  "引用 3/3 核实",
 		},
 	}
-	ttFull := ui.NewTester(func(c *ui.Context) {
-		renderSwarmBeeRow(c, s, beeFull, 0)
+	ttFull := ui.NewTester(func() {
+		renderSwarmBeeRow(s, beeFull, 0)
 	}, 800, 600)
 
 	if !ttFull.HasText("3/3") {
@@ -223,8 +223,8 @@ func TestSwarmBeeRow_CredibilityBadge(t *testing.T) {
 			Summary:    "引用 2/3 核实，不可核实：parser.go:15",
 		},
 	}
-	ttPartial := ui.NewTester(func(c *ui.Context) {
-		renderSwarmBeeRow(c, s, beePartial, 0)
+	ttPartial := ui.NewTester(func() {
+		renderSwarmBeeRow(s, beePartial, 0)
 	}, 800, 600)
 
 	if !ttPartial.HasText("2/3") {
@@ -244,8 +244,8 @@ func TestSwarmBeeRow_CredibilityBadge(t *testing.T) {
 			Summary:  "引用 3/3 核实",
 		},
 	}
-	ttViolation := ui.NewTester(func(c *ui.Context) {
-		renderSwarmBeeRow(c, s, beeViolation, 0)
+	ttViolation := ui.NewTester(func() {
+		renderSwarmBeeRow(s, beeViolation, 0)
 	}, 800, 600)
 
 	if ttViolation.HasText("3/3") {

@@ -5,16 +5,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestMotionContentReducedAttachment(t *testing.T) {
 	setAppReduceMotion(t, true)
 	show := false
-	tester := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c.Key("attachment-shell")).Fill().Children(func() {
+	tester := ui.NewTesterWith(func() {
+		ui.Column().Key("attachment-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			if show {
-				renderImageAttachmentCard(c, &chatState{}, composerAttachment{LocalID: "motion-content", Name: "图片"}, false)
+				renderImageAttachmentCard(&chatState{}, composerAttachment{LocalID: "motion-content", Name: "图片"}, false)
 			}
 		})
 	}, 200, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -40,8 +41,8 @@ func TestMotionContentReducedNumber(t *testing.T) {
 		rollingNumbers.mu.Unlock()
 	})
 	value := 9
-	tester := ui.NewTesterWith(func(c *ui.Context) {
-		rollingNumber(c, key, value)
+	tester := ui.NewTesterWith(func() {
+		rollingNumber(key, value)
 	}, 200, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	for _, tc := range []struct {
 		value int
@@ -68,8 +69,8 @@ func TestMotionContentNumberAnimation(t *testing.T) {
 		rollingNumbers.mu.Unlock()
 	})
 	value := 9
-	tester := ui.NewTester(func(c *ui.Context) {
-		rollingNumber(c, key, value)
+	tester := ui.NewTester(func() {
+		rollingNumber(key, value)
 	}, 200, 100)
 	tester.Frame()
 	if tester.FramePending() {
@@ -105,8 +106,8 @@ func TestMotionContentReducedOnboarding(t *testing.T) {
 	t.Cleanup(s.close)
 	u := onboardingState(s)
 	u.open = true
-	tester := ui.NewTesterWith(func(c *ui.Context) {
-		renderOnboardingDialog(c, s)
+	tester := ui.NewTesterWith(func() {
+		renderOnboardingDialog(s)
 	}, 800, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	for _, want := range []string{"欢迎使用 mcode", "Claude", "Codex", "Antigravity", "Magpie"} {
 		if !tester.HasText(want) {

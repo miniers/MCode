@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 )
@@ -23,10 +24,10 @@ func TestGitEnglishPaneRender(t *testing.T) {
 			Conflicts: []git.ConflictFile{{Path: "conflict.go"}},
 		}
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Children(func() {
-				renderGitPaneToolbar(c, s, ps, state, 600)
-				renderGitPaneOpBanner(c, s, ps)
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+				renderGitPaneToolbar(s, ps, state, 600)
+				renderGitPaneOpBanner(s, ps)
 			})
 		}, 700, 200)
 
@@ -47,8 +48,8 @@ func TestGitEnglishPaneRender(t *testing.T) {
 
 	t.Run("not repo empty state", func(t *testing.T) {
 		s, _, _ := gitPaneTestState(t)
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderGitPaneNotRepoEmpty(c, s, "git-test")
+		tt := ui.NewTester(func() {
+			renderGitPaneNotRepoEmpty(s, "git-test")
 		}, 480, 240)
 
 		for _, want := range []string{"Current directory is not a Git repository", "Initialize Git"} {

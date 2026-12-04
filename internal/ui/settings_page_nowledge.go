@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -115,32 +116,31 @@ func init() {
 	pageNowledge.Sections = append(append([]settingsSection{}, nowledgeSections...), advancedMemory)
 }
 
-func renderPageNowledge(c *ui.Context, st *SettingsState) {
-	renderSettingsTreePage(c, st, pageNowledge)
+func renderPageNowledge(st *SettingsState) {
+	renderSettingsTreePage(st, pageNowledge)
 }
 
 // renderExtensionsMemoryTab 渲染扩展页「记忆」页签：范围筛选工具栏、全局记忆设置、项目记忆空间与高级设置。
-func renderExtensionsMemoryTab(c *ui.Context, st *SettingsState) {
+func renderExtensionsMemoryTab(st *SettingsState) {
 	currentFilter, showGlobal, projsToShow, scopeLabels, labelToFilter, filterToLabel := extensionsScopeState(st)
-	ui.Column(c.Key("extensions-memory-content")).FillWidth().Gap(settingsSectionGap).Children(func() {
-		ui.Row(c.Key("memory-toolbar-row")).
-			FillWidth().
-			AlignItems(ui.Center).
+	ui.Column().Key("extensions-memory-content").Style(ui.Style{Width: style.Fill, Gap: settingsSectionGap}).Children(func() {
+		ui.Row().Key("memory-toolbar-row").
+			Style(ui.Style{Width: style.Fill, Align: style.Center}).
 			Children(func() {
-				renderExtensionsScopeSelect(c, st, "sel-memory-scope", currentFilter, scopeLabels, labelToFilter, filterToLabel)
+				renderExtensionsScopeSelect(st, "sel-memory-scope", currentFilter, scopeLabels, labelToFilter, filterToLabel)
 			})
 		if showGlobal {
 			if rows := visibleSettingsRows(st, nowledgeSections[0], false); len(rows) > 0 {
-				renderSettingsTreeSectionRows(c, st, nowledgeSections[0], locale.T("setExtGlobalMemorySettings"), rows)
+				renderSettingsTreeSectionRows(st, nowledgeSections[0], locale.T("setExtGlobalMemorySettings"), rows)
 			}
 		}
 		if memoryBackendNmem(st) && currentFilter != extensionsScopeGlobal {
 			if rows := visibleSettingsRows(st, nowledgeSections[1], false); len(rows) > 0 {
 				title := locale.T("setExtMemorySpacesCount", "count", len(projsToShow))
-				renderSettingsTreeSectionRows(c, st, nowledgeSections[1], title, rows)
+				renderSettingsTreeSectionRows(st, nowledgeSections[1], title, rows)
 			}
 		}
-		renderSettingsTreeSection(c, st, advancedMemory, false)
+		renderSettingsTreeSection(st, advancedMemory, false)
 	})
 }
 
@@ -155,12 +155,12 @@ func (nowledgeBudgetControl) control() numberControl {
 	)
 }
 
-func (n nowledgeBudgetControl) render(c *ui.Context, st *SettingsState, s setting) {
-	n.control().render(c, st, s)
+func (n nowledgeBudgetControl) render(st *SettingsState, s setting) {
+	n.control().render(st, s)
 }
 
-func (n nowledgeBudgetControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
-	n.control().renderDisabled(c, st, s, disabled)
+func (n nowledgeBudgetControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
+	n.control().renderDisabled(st, s, disabled)
 }
 
 func (n nowledgeBudgetControl) reset(cfg *config.Config) {
@@ -273,7 +273,7 @@ func getNowledgeSpacePageState(st *SettingsState) *nowledgeSpacePageState {
 
 // renderNowledgeSpaceList 画「项目记忆空间」行的内容：每个项目一行，显示解析到的空间并可改。
 // 首次渲染触发一次加载，加载结果通过通道回到 UI 线程；失败时只显示一行灰字，不弹窗。
-func renderNowledgeSpaceList(c *ui.Context, st *SettingsState) {
+func renderNowledgeSpaceList(st *SettingsState) {
 	ps := getNowledgeSpacePageState(st)
 
 	st.mu.Lock()
@@ -300,15 +300,14 @@ func renderNowledgeSpaceList(c *ui.Context, st *SettingsState) {
 		projects = filteredProjects
 	}
 
-	ui.Column(c.Key("nowledge-space-list")).Children(func() {
+	ui.Column().Key("nowledge-space-list").Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if ps.loadErr != "" {
-			ui.Row(c.Key("row-nowledge-space-error")).
-				Padding(settingsRowPadY, settingsRowPadX).
-				Gap(Space3).
-				AlignItems(ui.Center).
+			ui.Row().Key("row-nowledge-space-error").
+				Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space3, Align: style.Center}).
 				Children(func() {
-					ui.Text(c, ps.loadErr).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)).Grow(1)
-					Button(c, ButtonOpts{
+					ui.Text(ps.loadErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Grow: 1})
+					Button(ButtonOpts{
 						Key:     "btn-nowledge-space-retry",
 						Text:    locale.T("commonRetry"),
 						Variant: ButtonGhost,
@@ -325,18 +324,19 @@ func renderNowledgeSpaceList(c *ui.Context, st *SettingsState) {
 		}
 		if !ps.loaded {
 			// 加载中用转圈代替说明句；结果回来前不列项目行，免得先闪出错的解析结果。
-			LoadingIndicator(c, nil, "", IconSM, ThemeSecondaryText(c)).Margin(settingsRowPadY, settingsRowPadX)
+			LoadingIndicator(nil, "", IconSM, ThemeSecondaryText()).Style(ui.Style{Margin: style.Pad(settingsRowPadY, settingsRowPadX)})
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(projects) == 0 {
-			ui.Text(c, locale.T("setExtNoProjectsYet")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)).Margin(settingsRowPadY, settingsRowPadX)
+			ui.Text(locale.T("setExtNoProjectsYet")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Margin: style.Pad(settingsRowPadY, settingsRowPadX)})
 			return
 		}
 		if currentFilter != extensionsScopeAll {
 			for i, p := range projects {
-				renderNowledgeSpaceRow(c, st, ps, i, p, overrides)
+				renderNowledgeSpaceRow(st, ps, i, p, overrides)
 				if i != len(projects)-1 {
-					renderSettingsDivider(c, fmt.Sprintf("div-rgfwhs-tmoxl-%d", i))
+					renderSettingsDivider(fmt.Sprintf("div-rgfwhs-tmoxl-%d", i))
 				}
 			}
 			return
@@ -354,9 +354,9 @@ func renderNowledgeSpaceList(c *ui.Context, st *SettingsState) {
 			}
 		}
 		for idx, item := range manual {
-			renderNowledgeSpaceRow(c, st, ps, item.origIndex, item.proj, overrides)
+			renderNowledgeSpaceRow(st, ps, item.origIndex, item.proj, overrides)
 			if idx != len(manual)-1 || len(auto) > 0 {
-				renderSettingsDivider(c, fmt.Sprintf("div-rgfwhs-tmoxl-%d", item.origIndex))
+				renderSettingsDivider(fmt.Sprintf("div-rgfwhs-tmoxl-%d", item.origIndex))
 			}
 		}
 		if len(auto) == 0 {
@@ -364,22 +364,23 @@ func renderNowledgeSpaceList(c *ui.Context, st *SettingsState) {
 		}
 		autoTitle := locale.T("setExtMemoryAutoCount", "count", len(auto))
 		expanded := ps.autoExpanded
-		header := ui.ButtonBase(c.Key("row-memory-space-auto-toggle")).
-			FillWidth().
-			MinHeight(settingsRowMinHeight).
-			Padding(settingsRowPadY, settingsRowPadX).
-			AlignItems(ui.Center).
-			Gap(Space4).
-			Label(autoTitle).
-			Expanded(expanded).
-			Cursor(ui.CursorPointer)
+		header := ui.ButtonBase().Key("row-memory-space-auto-toggle").
+			Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
+				settingsRowMinHeight), Padding: style.Pad(
+
+				settingsRowPadY, settingsRowPadX), Align: style.Center, Gap: Space4, Cursor: style.CursorPointer}).Label(autoTitle).
+			Expanded(expanded)
+
 		if len(manual) == 0 && !expanded {
+			// TODO(mygo 1.0): .Radius is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			header.Radius(RadiusLG)
 		}
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 		if header.Hovered() {
-			header.Background(ThemeHover(c))
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			header.Background(ThemeHover())
 		}
-		focusRing(c, header)
+		focusRing(header)
 		header.OnClick(func() {
 			ps.autoExpanded = !ps.autoExpanded
 			if st != nil {
@@ -387,40 +388,39 @@ func renderNowledgeSpaceList(c *ui.Context, st *SettingsState) {
 			}
 		})
 		header.Children(func() {
-			ui.Text(c, autoTitle).
-				FontSize(uiFont(TypeBody)).
-				FontWeight(400).
-				TextColor(ThemePrimaryText(c)).
-				Grow(1).
-				MinWidth(0).
-				SingleLine()
-			chevron := ui.Icon(c.Key("row-memory-space-auto-chevron"), IconChevronRight()).
-				Size(IconSM, IconSM).
-				TextColor(ThemeSecondaryText(c)).
-				Shrink(0)
+			ui.Text(autoTitle).
+				Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 400, TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(
+
+					0), MaxLines: 1})
+			chevron := ui.Icon(IconChevronRight()).Key("row-memory-space-auto-chevron").
+				Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText(), NoShrink: true})
 			targetAngle := float32(0)
 			if expanded {
 				targetAngle = 90
 			}
-			if reduceMotion(c) {
+			if reduceMotion() {
+				// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
 				chevron.Jump("row-memory-space-auto-chevron", targetAngle)
+				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 				chevron.Rotate(targetAngle)
 			} else {
+				// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
 				chevron.Rotate(chevron.AnimateTo("row-memory-space-auto-chevron", targetAngle, ui.Animation{Duration: DurFast, Ease: EaseSnap}))
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if expanded {
-			ui.Column(c.Key("row-memory-space-auto-body")).
-				FillWidth().
-				BorderWidth(Hairline, 0, 0, 0).
-				BorderColor(ThemeHairline(c)).
-				Transition(motionCollapse(c)).
+			// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+			ui.Column().Key("row-memory-space-auto-body").
+				Style(ui.Style{Width: style.Fill, Borders: style.Pad(
+					Hairline, 0, 0, 0), BorderColor: ThemeHairline()}).
+				Transition(motionCollapse()).
 				Children(func() {
 					for idx, item := range auto {
 						if idx > 0 {
-							renderSettingsDivider(c, fmt.Sprintf("div-rgfwhs-tmoxl-%d", item.origIndex))
+							renderSettingsDivider(fmt.Sprintf("div-rgfwhs-tmoxl-%d", item.origIndex))
 						}
-						renderNowledgeSpaceRow(c, st, ps, item.origIndex, item.proj, overrides)
+						renderNowledgeSpaceRow(st, ps, item.origIndex, item.proj, overrides)
 					}
 				})
 		}
@@ -428,7 +428,7 @@ func renderNowledgeSpaceList(c *ui.Context, st *SettingsState) {
 }
 
 // renderNowledgeSpaceRow 渲染一个项目一行：左侧项目名与解析结果，右侧空间下拉框。
-func renderNowledgeSpaceRow(c *ui.Context, st *SettingsState, ps *nowledgeSpacePageState, index int, p Project, overrides map[string]string) {
+func renderNowledgeSpaceRow(st *SettingsState, ps *nowledgeSpacePageState, index int, p Project, overrides map[string]string) {
 	key := fmt.Sprintf("row-memory-space-%d", index)
 	override := strings.TrimSpace(overrides[p.Path])
 
@@ -455,44 +455,36 @@ func renderNowledgeSpaceRow(c *ui.Context, st *SettingsState, ps *nowledgeSpaceP
 		options = append(options, override)
 	}
 
-	ui.Row(c.Key(key)).
-		FillWidth().
-		Padding(settingsRowPadY, settingsRowPadX).
-		MinHeight(settingsRowMinHeight).
-		Label(key).
-		Gap(Space5).
-		AlignItems(ui.Center).
+	ui.Row().Key(key).
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			settingsRowPadY, settingsRowPadX), MinHeight: style.Px(
+
+			settingsRowMinHeight), Gap: Space5, Align: style.Center}).Label(key).
 		Children(func() {
-			ui.Column(c.Key(key + "-left")).
-				Grow(1).
-				MinWidth(0).
-				Gap(settingsBadgePadY).
+			ui.Column().Key(key + "-left").
+				Style(ui.Style{Grow: 1, MinWidth: style.Px(
+					0), Gap: settingsBadgePadY}).
 				Children(func() {
-					ui.Text(c, p.Name).
-						FontSize(uiFont(TypeProse)).
-						FontWeight(500).
-						TextColor(ThemePrimaryText(c)).
-						SingleLine().
-						Ellipsis("…").
+					ui.Text(p.Name).
+						Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"}).
 						Tooltip(settingHint("row-nowledge-project-spaces"))
-					ui.Text(c, subtitle).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeSecondaryText(c)).
-						SingleLine().
-						Ellipsis("…")
+					ui.Text(subtitle).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…"})
 				})
-			ui.Row(c.Key(key + "-right")).
-				MinWidth(0).
-				Shrink(1).
-				AlignItems(ui.Center).
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Row().Key(key + "-right").
+				Style(ui.Style{MinWidth: style.Px(0), Align: style.Center}).Shrink(1).
 				Children(func() {
 					initial := current
-					sel := ui.Select(c.Key(fmt.Sprintf("sel-rgfwhs-tmoxl-%d", index)), &current, options).
+					// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep current in a *ui.Signal and pass it
+					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					sel := ui.Select(&current, options).Key(fmt.Sprintf("sel-rgfwhs-tmoxl-%d", index)).
 						Label(locale.T("setExtMemorySpaceA11y", "name", p.Name)).
-						Width(settingsFieldMediumWidth).
-						MinWidth(96).
-						MaxWidth(settingsFieldMediumWidth).
+						Style(ui.Style{Width: style.Px(settingsFieldMediumWidth), MinWidth: 96, MaxWidth: style.Px(
+
+							settingsFieldMediumWidth)}).
 						Shrink(1)
+					// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 					if sel.Changed() && current != initial {
 						st.setProjectSpaceOverride(p.Path, current)
 						// 解析结果要按新的覆盖重算：清掉加载标记，下一帧重新拉空间与解析结果。

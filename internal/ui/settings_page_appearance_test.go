@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 )
@@ -22,7 +23,7 @@ func TestSettingsDetail_SyncAppearanceTheme(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	st.currentPage = "appearance"
 	st.cfg.Appearance.Theme = config.ThemeLight
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 2400)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 2400)
 	tt.Frame()
 	if len(applied) != 1 || applied[0] != mygo.ThemeSource(config.ThemeLight) {
 		t.Fatalf("浅色主题调用 = %v，想要 [light]", applied)
@@ -41,12 +42,12 @@ func TestSettingsDetail_SyncAppearanceTheme(t *testing.T) {
 	st.cfg.Appearance.Theme = "custom"
 	st.cfg.Appearance.Themes = []config.ThemeDef{{ID: "custom", Base: config.ThemeLight, Colors: map[string]string{"accent": "#123456"}}}
 	tt.Frame()
-	if len(applied) != 3 || applied[2] != mygo.ThemeSource(config.ThemeLight) || activeTheme.Load().fixed.Accent != ui.Hex("#123456") {
+	if len(applied) != 3 || applied[2] != mygo.ThemeSource(config.ThemeLight) || activeTheme.Load().fixed.Accent != s.Hex("#123456") {
 		t.Fatalf("用户主题未使用明暗基底: %v", applied)
 	}
 	st.cfg.Appearance.Themes[0].Colors["accent"] = "#654321"
 	tt.Frame()
-	if len(applied) != 4 || activeTheme.Load().fixed.Accent != ui.Hex("#654321") {
+	if len(applied) != 4 || activeTheme.Load().fixed.Accent != s.Hex("#654321") {
 		t.Fatalf("同一主题颜色修改未刷新: %v", applied)
 	}
 	tt.Frame()
@@ -90,7 +91,7 @@ func TestSettingsPageAppearance_Tree(t *testing.T) {
 
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, map[string]bool{"code-font": true}, newChatState(NewFakeClient()))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageAppearance(c, st) }, 1000, 3000)
+	tt := ui.NewTester(func() { renderPageAppearance(st) }, 1000, 3000)
 
 	texts := make(map[string]bool)
 	for _, text := range tt.Texts() {
@@ -128,7 +129,7 @@ func TestSettingsPageAppearance_Tree(t *testing.T) {
 
 func TestSettingsAppearance_FontSettingsMoved(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageAppearance(c, st) }, 1000, 3000)
+	tt := ui.NewTester(func() { renderPageAppearance(st) }, 1000, 3000)
 	for _, title := range []string{"文字大小", "代码字号", "终端字号", "编辑器字号"} {
 		if tt.HasText(title) {
 			t.Fatalf("外观页仍有旧字号行 %s", title)
@@ -145,7 +146,7 @@ func TestSettingsAppearanceMotion(t *testing.T) {
 	appReduceMotion.Store(false)
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	var reduced bool
-	tt := ui.NewTester(func(c *ui.Context) { renderPageAppearance(c, st); reduced = reduceMotion(c) }, 1000, 3000)
+	tt := ui.NewTester(func() { renderPageAppearance(st); reduced = reduceMotion() }, 1000, 3000)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
 	tt.Frame()
 	info, ok := tt.Access("切换动效")

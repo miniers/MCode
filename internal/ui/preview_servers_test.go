@@ -89,7 +89,7 @@ func TestBrowserServerCandidatesRenderedInBlankPage(t *testing.T) {
 	tab.url, tab.addr = "", ""
 	previewMu.Unlock()
 	inspectorSelect(s, sidePanePreviewID, false)
-	tester := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 1800, 600)
+	tester := ui.NewTester(func() { renderPreviewPanel(s) }, 1800, 600)
 	tester.Frame()
 	tester.Advance(DurSheet + 50*time.Millisecond)
 	if _, ok := tester.Find("3000"); !ok {
@@ -144,7 +144,7 @@ func TestBrowserServerDiscoveryIdleWhenHidden(t *testing.T) {
 	s := sidePaneTestState(t)
 	defer s.close()
 	inspectorSelect(s, sidePanePreviewID, false)
-	tester := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 1800, 600)
+	tester := ui.NewTester(func() { renderPreviewPanel(s) }, 1800, 600)
 	tester.Frame()
 	tester.Advance(DurSheet + 50*time.Millisecond)
 	browserServerObserveToolOutput(s, ThreadUpdate{ThreadID: "t1", Messages: []Message{{Role: "tool", Text: srv.URL}}})
@@ -168,9 +168,9 @@ func TestBrowserServerDiscoveryIdleWhenHidden(t *testing.T) {
 		t.Fatal("隐藏后发现状态仍在运行")
 	}
 	frames := 0
-	idle := ui.NewTester(func(c *ui.Context) {
+	idle := ui.NewTester(func() {
 		frames++
-		browserServerDiscoveryTick(c, s, "t1")
+		browserServerDiscoveryTick(s, "t1")
 	}, 100, 100)
 	idle.Frame()
 	initialFrames := frames
@@ -207,9 +207,11 @@ func TestBrowserServerProbeChangesInvalidateWithoutTicks(t *testing.T) {
 	s := sidePaneTestState(t)
 	defer s.close()
 	inspectorSelect(s, sidePanePreviewID, false)
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.setUIServices(c.Services())
-		renderPreviewPanel(c, s)
+		renderPreviewPanel(s)
 	}, 800, 600)
 	tester.Advance(time.Second)
 	browserServerObserveToolOutput(s, ThreadUpdate{ThreadID: "t1", Messages: []Message{{Role: "tool", Text: srv.URL}}})

@@ -1009,8 +1009,8 @@ func TestTimelineRows_UserMessageExpandedStaysInBubble(t *testing.T) {
 		}
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderUserMessage(c, s, msg)
+	tt := ui.NewTester(func() {
+		renderUserMessage(s, msg)
 	}, winW, winH)
 
 	var rect ui.Rect
@@ -1054,8 +1054,8 @@ func TestTimelineRows_ShowReasoningFiltering(t *testing.T) {
 	setChatSettings(s, st)
 
 	var renderedOpen ui.Element
-	ttOpen := ui.NewTester(func(c *ui.Context) {
-		renderedOpen = renderTimelineItem(c, s, item, "", "", false, false, TokenUsage{}, 0)
+	ttOpen := ui.NewTester(func() {
+		renderedOpen = renderTimelineItem(s, item, "", "", false, false, TokenUsage{}, 0)
 	}, 800, 600)
 	if renderedOpen == (ui.Element{}) {
 		t.Fatalf("expected reasoning row to be rendered when ShowReasoning is enabled")
@@ -1068,8 +1068,8 @@ func TestTimelineRows_ShowReasoningFiltering(t *testing.T) {
 	bFalse := false
 	st.cfg.Session.ShowReasoning = &bFalse
 	var renderedClosed ui.Element
-	ttClosed := ui.NewTester(func(c *ui.Context) {
-		renderedClosed = renderTimelineItem(c, s, item, "", "", false, false, TokenUsage{}, 0)
+	ttClosed := ui.NewTester(func() {
+		renderedClosed = renderTimelineItem(s, item, "", "", false, false, TokenUsage{}, 0)
 	}, 800, 600)
 	if renderedClosed != (ui.Element{}) {
 		t.Fatalf("expected reasoning row to be filtered (zero Element) when ShowReasoning is disabled, got %v", renderedClosed)
@@ -1080,8 +1080,8 @@ func TestTimelineRows_ShowReasoningFiltering(t *testing.T) {
 
 	// 3. renderMessageItem 直接调用校验
 	var msgRenderedClosed ui.Element
-	ui.NewTester(func(c *ui.Context) {
-		msgRenderedClosed = renderMessageItem(c, s, reasoningMsg, "", "", false, false, TokenUsage{}, 0, false)
+	ui.NewTester(func() {
+		msgRenderedClosed = renderMessageItem(s, reasoningMsg, "", "", false, false, TokenUsage{}, 0, false)
 	}, 800, 600)
 	if msgRenderedClosed != (ui.Element{}) {
 		t.Fatalf("expected renderMessageItem to return zero Element for reasoning when ShowReasoning is disabled")
@@ -1625,10 +1625,10 @@ func TestTimelineRows_GroupedTodoCard(t *testing.T) {
 			s.embeddedBee = bee
 			s.messages = msgs
 			items := applyTurnWorkFold(s, "t1", buildTimelineItems(msgs, map[string]bool{"toolgroup-r1": true}))
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c.Key("timeline")).Children(func() {
+			tt := ui.NewTester(func() {
+				ui.Column().Key("timeline").Children(func() {
 					for _, item := range items {
-						renderTimelineItem(c, s, item, "", "", false, false, TokenUsage{}, 0)
+						renderTimelineItem(s, item, "", "", false, false, TokenUsage{}, 0)
 					}
 				})
 			}, 1000, 700)
@@ -3189,7 +3189,7 @@ func TestAssistantHeaderOmitsModelName(t *testing.T) {
 	s.selectedThreadID = "thread"
 	s.threads = []Thread{{ID: "thread", Provider: "openai", Model: "unique-model-name"}}
 	s.messages = []Message{m}
-	tt := ui.NewTester(func(c *ui.Context) { renderAssistantHeader(c, s, m, true) }, 800, 600)
+	tt := ui.NewTester(func() { renderAssistantHeader(s, m, true) }, 800, 600)
 	if tt.HasText("unique-model-name") {
 		t.Fatal("助手元信息行不应显示模型名")
 	}
@@ -3198,12 +3198,12 @@ func TestAssistantHeaderOmitsModelName(t *testing.T) {
 func TestPendingToolInputClosesAfterCompletion(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	m := Message{ID: "pending-input", Role: "tool", ToolName: "read", ToolStatus: "pending", ToolInput: `{"path":"unique-pending-file"}`}
-	tt := ui.NewTester(func(c *ui.Context) { renderSingleToolItem(c, s, m) }, 800, 600)
+	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 800, 600)
 	if !tt.HasText(m.ToolInput) {
 		t.Fatal("等待时应显示入参")
 	}
 	m.ToolStatus = "completed"
-	tt = ui.NewTester(func(c *ui.Context) { renderSingleToolItem(c, s, m) }, 800, 600)
+	tt = ui.NewTester(func() { renderSingleToolItem(s, m) }, 800, 600)
 	if tt.HasText(m.ToolInput) {
 		t.Fatal("完成后应收起入参")
 	}
@@ -3266,8 +3266,8 @@ func TestAssistantHeaderFirstFrameForHistoryMessage(t *testing.T) {
 	s.threads = []Thread{{ID: "thread", Provider: "claude", UpdatedAt: time.Date(2024, 1, 2, 3, 4, 5, 0, time.Local)}}
 	s.messages = []Message{m}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderAssistantMessage(c, s, m, "", "", true, false, TokenUsage{}, 0, false)
+	tt := ui.NewTester(func() {
+		renderAssistantMessage(s, m, "", "", true, false, TokenUsage{}, 0, false)
 	}, 800, 600)
 	if !tt.HasText("03:04") {
 		t.Fatalf("历史消息首帧就应显示时间: %q", tt.Texts())
@@ -3294,8 +3294,8 @@ func TestAssistantRevealGate(t *testing.T) {
 	if shouldShowAssistantActions(m, false, true, s.assistantRevealed(m.ID)) {
 		t.Fatalf("正文未完全显示时不应显示操作栏")
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderAssistantHeader(c, s, m, s.assistantRevealed(m.ID))
+	tt := ui.NewTester(func() {
+		renderAssistantHeader(s, m, s.assistantRevealed(m.ID))
 	}, 800, 600)
 	if tt.HasText("03:04") {
 		t.Fatalf("正文未完全显示时不应显示时间: %q", tt.Texts())

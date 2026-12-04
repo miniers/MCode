@@ -142,8 +142,8 @@ func TestUnknownCommandDetailKeepsFirstOutputLine(t *testing.T) {
 	}
 	s := newChatState(NewFakeClient())
 	s.expandedTool["tool-output-fold-"+m.ID] = true
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderToolDetail(c, s, m)
+	tt := ui.NewTester(func() {
+		renderToolDetail(s, m)
 	}, 900, 500)
 	for i := 0; i < 2; i++ {
 		tt.Frame()
@@ -174,7 +174,7 @@ func TestCommandActivityBackgroundCandidate(t *testing.T) {
 	s := newChatState(client)
 	s.messages = []Message{m}
 	s.selectedThreadID = "t1"
-	tt := ui.NewTester(func(c *ui.Context) { requestCommandActivity(c, s, "t1", c.Now()) }, 400, 200)
+	tt := ui.NewTester(func() { c := ui.Current(); requestCommandActivity(s, "t1", c.Now()) }, 400, 200)
 	tt.Frame()
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
@@ -199,8 +199,8 @@ func TestRunningCommandCardUsesActivityLayout(t *testing.T) {
 	}
 	s := newChatState(NewFakeClient())
 	s.expandedTool[m.ID] = true
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSingleToolItem(c, s, m)
+	tt := ui.NewTester(func() {
+		renderSingleToolItem(s, m)
 	}, 900, 500)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
@@ -219,8 +219,8 @@ func TestRunningCommandCardUsesActivityLayout(t *testing.T) {
 	done := m
 	done.ToolStatus = "completed"
 	done.ToolCompletedAt = time.Now().Format(time.RFC3339Nano)
-	tt = ui.NewTester(func(c *ui.Context) {
-		renderToolDetail(c, s, done)
+	tt = ui.NewTester(func() {
+		renderToolDetail(s, done)
 	}, 900, 500)
 	for i := 0; i < 2; i++ {
 		tt.Frame()
@@ -249,8 +249,8 @@ func TestRunningCommandCopyButton(t *testing.T) {
 			}
 			s := newChatState(NewFakeClient())
 			s.expandedTool[m.ID] = true
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderSingleToolItem(c, s, m)
+			tt := ui.NewTester(func() {
+				renderSingleToolItem(s, m)
 			}, 900, 500)
 			for i := 0; i < 3; i++ {
 				tt.Frame()
@@ -282,8 +282,8 @@ func TestRunningCommandStepsCollapse(t *testing.T) {
 	}
 	s := newChatState(NewFakeClient())
 	s.expandedTool[mLong.ID] = true
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSingleToolItem(c, s, mLong)
+	tt := ui.NewTester(func() {
+		renderSingleToolItem(s, mLong)
 	}, 900, 500)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
@@ -313,8 +313,8 @@ func TestRunningCommandStepsCollapse(t *testing.T) {
 	}
 	sShort := newChatState(NewFakeClient())
 	sShort.expandedTool[mShort.ID] = true
-	ttShort := ui.NewTester(func(c *ui.Context) {
-		renderSingleToolItem(c, sShort, mShort)
+	ttShort := ui.NewTester(func() {
+		renderSingleToolItem(sShort, mShort)
 	}, 900, 500)
 	for i := 0; i < 3; i++ {
 		ttShort.Frame()

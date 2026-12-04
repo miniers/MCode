@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/config"
@@ -25,7 +26,7 @@ func TestSettingsP2Slim_NinePagesAndThreeGroups(t *testing.T) {
 
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	st.open = true
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsNav(c, st) }, 320, 1000)
+	tt := ui.NewTester(func() { renderSettingsNav(st) }, 320, 1000)
 	tt.Frame()
 
 	for _, want := range []string{"基础", "通用", "外观", "远程控制", "模型与代理", "模型与供应商", "Magpie", "会话", "编排", "总管", "能力与工作区", "项目", "扩展", "工作台", "版本与存储", "关于"} {
@@ -67,7 +68,7 @@ func TestSettingsP2Slim_LegacyPageDeepLinksAndJump(t *testing.T) {
 			chat := newChatState(fake)
 			t.Cleanup(chat.close)
 			st := NewSettingsState(settingsTestDir(t), nil, chat)
-			tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 1200)
+			tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 1200)
 
 			st.OpenPage(tc.legacy)
 			st.mu.Lock()
@@ -93,7 +94,7 @@ func TestSettingsP2Slim_SwarmReviewCheckAutoSave(t *testing.T) {
 	st.currentPage = "project"
 	st.cfg.Orchestration.ReviewMode = config.ReviewModeAI
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsWindow(c, st) }, 1100, 7000)
+	tt := ui.NewTester(func() { renderSettingsWindow(st) }, 1100, 7000)
 	tt.Frame()
 
 	if tt.HasText("保存检查命令") {
@@ -145,7 +146,7 @@ func TestSettingsP2Slim_SheetUnsavedCloseConfirm(t *testing.T) {
 	st.presets.items = []ProviderSetting{{ID: "deepseek", Name: "DeepSeek", Kind: "api"}}
 	st.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsWindow(c, st) }, 1100, 900)
+	tt := ui.NewTester(func() { renderSettingsWindow(st) }, 1100, 900)
 
 	// 1. 无未保存修改时，Esc 直接关闭面板。
 	openSettingsSheet(st, "provider-add", "")
@@ -291,7 +292,7 @@ func TestSettingsP2Slim_NoDuplicateOnboardingButtons(t *testing.T) {
 	t.Cleanup(s.close)
 	u := onboardingState(s)
 	u.open = true
-	onboardTT := ui.NewTester(func(c *ui.Context) { renderOnboardingDialog(c, s) }, 800, 900)
+	onboardTT := ui.NewTester(func() { renderOnboardingDialog(s) }, 800, 900)
 	onboardTT.Frame()
 	if !onboardTT.HasText("开始使用") {
 		t.Fatal("引导弹窗应保留「开始使用」主按钮")
@@ -302,7 +303,7 @@ func TestSettingsP2Slim_NoDuplicateOnboardingButtons(t *testing.T) {
 
 	st := NewSettingsState(settingsTestDir(t), nil, s)
 	st.open = true
-	navTT := ui.NewTester(func(c *ui.Context) { renderSettingsNav(c, st) }, 320, 900)
+	navTT := ui.NewTester(func() { renderSettingsNav(st) }, 320, 900)
 	navTT.Frame()
 	if navTT.HasText("新用户引导") {
 		t.Fatal("设置导航底部不应再显示重复的「新用户引导」按钮")
@@ -353,9 +354,9 @@ func TestSettingsModuleDividers_MergedPages(t *testing.T) {
 			st.cfg.Orchestration.Steward.Enabled = true
 			st.agentConfLoaded = true
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).FillWidth().MaxWidth(settingsContentMaxWidth).Children(func() {
-					renderSettingsTreePage(c, st, page)
+			tt := ui.NewTester(func() {
+				ui.Column().Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(settingsContentMaxWidth)}).Children(func() {
+					renderSettingsTreePage(st, page)
 				})
 			}, 1000, 4000)
 			tt.Frame()
@@ -399,9 +400,9 @@ func TestSettingsModuleDividers_MergedPages(t *testing.T) {
 				}
 			}
 
-			ttNarrow := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).FillWidth().MaxWidth(settingsContentMaxWidth).Children(func() {
-					renderSettingsTreePage(c, st, page)
+			ttNarrow := ui.NewTester(func() {
+				ui.Column().Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(settingsContentMaxWidth)}).Children(func() {
+					renderSettingsTreePage(st, page)
 				})
 			}, 640, 4000)
 			ttNarrow.Frame()
@@ -438,7 +439,7 @@ func TestSettingsModuleDividers_HiddenModuleNoOrphanRule(t *testing.T) {
 				{ID: "sec-c", Title: "丙一", Module: "模块丙", Rows: []setting{{ID: "r-c", Title: "丙行", Control: ctl}}},
 			},
 		}
-		tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreePage(c, st, page) }, 1000, 1200)
+		tt := ui.NewTester(func() { renderSettingsTreePage(st, page) }, 1000, 1200)
 		tt.Frame()
 
 		if _, ok := tt.Find("模块分隔 模块乙"); ok || tt.HasText("模块乙") {
@@ -466,7 +467,7 @@ func TestSettingsModuleDividers_HiddenModuleNoOrphanRule(t *testing.T) {
 				{ID: "sec-a2", Title: "甲二", Module: "测试页", Rows: []setting{{ID: "r-a2", Title: "行二", Control: ctl}}},
 			},
 		}
-		tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreePage(c, st, page) }, 1000, 1200)
+		tt := ui.NewTester(func() { renderSettingsTreePage(st, page) }, 1000, 1200)
 		tt.Frame()
 
 		for _, forbidden := range []string{"隐藏首", "模块分隔 隐藏首", "隐藏中", "模块分隔 隐藏中", "模块分隔 测试页"} {

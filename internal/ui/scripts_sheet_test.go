@@ -132,7 +132,7 @@ func TestScriptsSheetOpenForProjectUsesLatestThreadAndRendersInSettings(t *testi
 		t.Fatalf("应按最新会话加载脚本: got=%v want=[t-new]", calls)
 	}
 
-	mainTT := ui.NewTester(func(c *ui.Context) { renderScriptsSheet(c, s) }, 1000, 800)
+	mainTT := ui.NewTester(func() { renderScriptsSheet(s) }, 1000, 800)
 	mainTT.Frame()
 	if mainTT.HasText("项目脚本") {
 		t.Fatal("inSettings 为真时主窗口不应渲染脚本弹窗")
@@ -145,7 +145,7 @@ func TestScriptsSheetOpenForProjectUsesLatestThreadAndRendersInSettings(t *testi
 		t.Fatalf("主窗口选中别的会话时不应关闭设置弹窗: open=%v inSettings=%v", open, inSettings)
 	}
 
-	settingsTT := ui.NewTester(func(c *ui.Context) { renderSettingsScriptsSheet(c, s) }, 1000, 800)
+	settingsTT := ui.NewTester(func() { renderSettingsScriptsSheet(s) }, 1000, 800)
 	settingsTT.Frame()
 	if !settingsTT.HasText("项目脚本") {
 		t.Fatal("设置窗口应渲染脚本弹窗")
@@ -218,7 +218,7 @@ func TestScriptsSheetInSettingsResetsOnCloseSaveAndDiscard(t *testing.T) {
 			defer st.mu.Unlock()
 			return !st.loading && len(st.rows) == 1
 		})
-		tt := ui.NewTester(func(c *ui.Context) { renderSettingsScriptsSheet(c, s) }, 1000, 800)
+		tt := ui.NewTester(func() { renderSettingsScriptsSheet(s) }, 1000, 800)
 		tt.Frame()
 		return s, client, st, tt
 	}
@@ -331,13 +331,13 @@ func TestScriptsSheetOpenThreadFlowUnchanged(t *testing.T) {
 		t.Fatalf("原打开路径状态异常: open=%v inSettings=%v threadID=%q", open, inSettings, threadID)
 	}
 
-	settingsTT := ui.NewTester(func(c *ui.Context) { renderSettingsScriptsSheet(c, s) }, 1000, 800)
+	settingsTT := ui.NewTester(func() { renderSettingsScriptsSheet(s) }, 1000, 800)
 	settingsTT.Frame()
 	if settingsTT.HasText("项目脚本") {
 		t.Fatal("非设置打开路径不应在设置窗口渲染")
 	}
 
-	mainTT := ui.NewTester(func(c *ui.Context) { renderScriptsSheet(c, s) }, 1000, 800)
+	mainTT := ui.NewTester(func() { renderScriptsSheet(s) }, 1000, 800)
 	mainTT.Frame()
 	if !mainTT.HasText("项目脚本") {
 		t.Fatal("主窗口应正常渲染脚本弹窗")
@@ -386,7 +386,7 @@ func TestScriptsSheetAccordionAndReorder(t *testing.T) {
 		return !st.loading && len(st.rows) == 2
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsScriptsSheet(c, s) }, 1000, 800)
+	tt := ui.NewTester(func() { renderSettingsScriptsSheet(s) }, 1000, 800)
 	tt.Advance(DurSlow + 100*time.Millisecond)
 	tt.Frame()
 
@@ -531,7 +531,7 @@ func TestScriptsSheetDesignFidelity(t *testing.T) {
 		return !st.loading && len(st.rows) == 1
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsScriptsSheet(c, s) }, 1000, 800)
+	tt := ui.NewTester(func() { renderSettingsScriptsSheet(s) }, 1000, 800)
 	tt.Advance(DurSlow + 100*time.Millisecond)
 	tt.Frame()
 

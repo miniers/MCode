@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,8 +20,8 @@ func newMentionMenuTester(t *testing.T, fake *FakeClient, threads []Thread) (*ch
 	s.projects = []Project{{ID: "p1", Name: "mcode", Path: "/repo"}}
 	s.threads = threads
 	s.selectedThreadID = "t1"
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposer(c, s)
+	tt := ui.NewTester(func() {
+		renderComposer(s)
 	}, 900, 500)
 	return s, tt
 }
@@ -207,7 +208,7 @@ func TestMentionMenuDirectoryBrowse(t *testing.T) {
 	if s.draft != "@internal/ui/ " || s.completionKind != completionNone {
 		t.Fatalf("Tab on dir: draft=%q kind=%v", s.draft, s.completionKind)
 	}
-	if ranges := s.mentionRanges(ui.RGB(0, 100, 200)); len(ranges) != 1 || s.draftText.AttributesAt(ranges[0].Start).Tag != "internal/ui/" {
+	if ranges := s.mentionRanges(style.RGB(0, 100, 200)); len(ranges) != 1 || s.draftText.AttributesAt(ranges[0].Start).Tag != "internal/ui/" {
 		t.Fatalf("dir Tab must keep Tag: %+v", ranges)
 	}
 
@@ -224,7 +225,7 @@ func TestMentionMenuDirectoryBrowse(t *testing.T) {
 	if s.draft != wantDraft || s.completionKind != completionNone {
 		t.Fatalf("Enter on subdir file: draft=%q want=%q kind=%v", s.draft, wantDraft, s.completionKind)
 	}
-	if ranges := s.mentionRanges(ui.RGB(0, 100, 200)); len(ranges) != 2 || s.draftText.AttributesAt(ranges[1].Start).Tag != "internal/ui/composer.go" {
+	if ranges := s.mentionRanges(style.RGB(0, 100, 200)); len(ranges) != 2 || s.draftText.AttributesAt(ranges[1].Start).Tag != "internal/ui/composer.go" {
 		t.Fatalf("subdir file Enter must insert full path Tag: %+v", ranges)
 	}
 	_ = utf8.RuneCountInString(wantDraft)

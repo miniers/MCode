@@ -38,7 +38,7 @@ func TestSkillsDeleteButtonAndConfirm(t *testing.T) {
 		{Agent: "codex", Scope: "global", Name: "local-skill", Path: filepath.Join(dir, "SKILL.md"), Enabled: true},
 		{Agent: "claude", Scope: "external", Plugin: "plugin", Name: "plugin-skill", Enabled: true},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderSkillsContent(c, st) }, 1200, 1000)
+	tt := ui.NewTester(func() { renderSkillsContent(st) }, 1200, 1000)
 	if _, ok := tt.Find("删除技能「local-skill」"); ok {
 		t.Fatal("主行不应直接露出删除按钮")
 	}
@@ -117,7 +117,7 @@ func TestSkillsImportPicker(t *testing.T) {
 	}
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.agentConfLoaded = true
-	tt := ui.NewTester(func(c *ui.Context) { renderSkillsContent(c, st) }, 1200, 800)
+	tt := ui.NewTester(func() { renderSkillsContent(st) }, 1200, 800)
 	if err := tt.Click("导入"); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestSkillsImportPickerErrorAndCancel(t *testing.T) {
 	pickSkillFolder = func() (string, bool, error) { return "", false, errors.New("选择失败") }
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.agentConfLoaded = true
-	tt := ui.NewTester(func(c *ui.Context) { renderSkillsContent(c, st) }, 1200, 800)
+	tt := ui.NewTester(func() { renderSkillsContent(st) }, 1200, 800)
 	if err := tt.Click("导入"); err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestSkillsOperationCompletionAfterClose(t *testing.T) {
 	st.mu.Unlock()
 	st.Close()
 	close(release)
-	tt := ui.NewTester(func(c *ui.Context) {}, 100, 100)
+	tt := ui.NewTester(func() {}, 100, 100)
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -221,7 +221,7 @@ func TestSettings_SkillToggle(t *testing.T) {
 
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, nil, nil)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageExtensions(c, st) }, 1000, 2000)
+	tt := ui.NewTester(func() { renderPageExtensions(st) }, 1000, 2000)
 
 	// 确认技能名称与行更多操作按钮存在
 	waitFor(t, tt, func() bool {
@@ -251,7 +251,7 @@ func TestSkills_SingleCard(t *testing.T) {
 		{Agent: "claude", Scope: "global", Name: "global-skill", Enabled: true},
 		{Scope: "external", Name: "external-skill", Enabled: true},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderPageExtensions(c, st) }, 1000, 2000)
+	tt := ui.NewTester(func() { renderPageExtensions(st) }, 1000, 2000)
 	for _, text := range []string{"设置卡片 skills.list", "全局技能 (2)", "导入", "全部范围"} {
 		if _, ok := tt.Find(text); !ok {
 			t.Fatalf("缺少 %q", text)
@@ -279,7 +279,7 @@ func TestSettingsPageSkills_Tree(t *testing.T) {
 	first := agentconf.Skill{Agent: "claude", Scope: "global", Name: "first-skill", Enabled: true}
 	second := agentconf.Skill{Agent: "claude", Scope: "global", Name: "second-skill", Enabled: true}
 	st.skills = []agentconf.Skill{first, second}
-	tt := ui.NewTester(func(c *ui.Context) { renderPageExtensions(c, st) }, 1000, 1000)
+	tt := ui.NewTester(func() { renderPageExtensions(st) }, 1000, 1000)
 	if !tt.HasText("技能") {
 		t.Fatal("缺少技能标题")
 	}
@@ -469,7 +469,7 @@ func TestRenderSkillListShowsPluginBadge(t *testing.T) {
 	}
 
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageExtensions(c, st) }, 1000, 2000)
+	tt := ui.NewTester(func() { renderPageExtensions(st) }, 1000, 2000)
 
 	waitFor(t, tt, func() bool {
 		return tt.HasText("Claude · 插件") && tt.HasText("brainstorming")
@@ -517,7 +517,7 @@ func TestRenderSkillListShowsInjectBadge(t *testing.T) {
 	}
 
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageExtensions(c, st) }, 1000, 2000)
+	tt := ui.NewTester(func() { renderPageExtensions(st) }, 1000, 2000)
 
 	waitFor(t, tt, func() bool {
 		return tt.HasText("mcode 注入") && !tt.HasText("Agent 自行加载") && tt.HasText("injected-skill")
@@ -537,7 +537,7 @@ func TestSettingsPageSkills_SearchFiltersByTitle(t *testing.T) {
 		{Agent: "claude", Scope: "global", Name: "first-skill", Enabled: true},
 		{Agent: "claude", Scope: "global", Name: "second-skill", Enabled: true},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderPageExtensions(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageExtensions(st) }, 1000, 4000)
 	if !tt.HasText("first-skill") || !tt.HasText("second-skill") {
 		t.Fatalf("未过滤时应列出全部技能: %v", tt.Texts())
 	}
@@ -572,7 +572,7 @@ func TestSkillsEmptyAndSheetClose(t *testing.T) {
 	sh := settingsSheet{ID: "skills-test", Title: "技能", Body: renderSkillsContent}
 	openSettingsSheet(st, sh.ID, "")
 	t.Cleanup(func() { closeSettingsSheet(st) })
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSheet(c, st, sh) }, 1000, 800)
+	tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sh) }, 1000, 800)
 	if _, ok := tt.Find("未发现技能"); !ok {
 		t.Fatal("无技能时应显示空态")
 	}
@@ -696,7 +696,7 @@ func TestSkillsRowMenu(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.agentConfLoaded = true
 	st.skills = []agentconf.Skill{skill1, skill2}
-	tt := ui.NewTester(func(c *ui.Context) { renderSkillsContent(c, st) }, 1000, 900)
+	tt := ui.NewTester(func() { renderSkillsContent(st) }, 1000, 900)
 
 	// 主行不直接露出路径、访达入口、移到废纸篓。
 	for _, hidden := range []string{skill1.Path, skill2.Path, revealInFileManagerLabel() + " · Claude", "移到废纸篓 · Claude"} {
@@ -824,7 +824,7 @@ func TestSkillAgentBadgeTogglesOnlyThatAgent(t *testing.T) {
 	st.agentConfLoaded = true
 	st.skills = append([]agentconf.Skill(nil), baseSkills...)
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSkillsContent(c, st) }, 1000, 800)
+	tt := ui.NewTester(func() { renderSkillsContent(st) }, 1000, 800)
 
 	if !tt.HasText("Agent (2/2)") {
 		t.Fatalf("技能行缺少 Agent (2/2) 幽灵按钮: %v", tt.Texts())
@@ -884,7 +884,7 @@ func TestSkillRowToggleAffectsAllMembers(t *testing.T) {
 	st.agentConfLoaded = true
 	st.skills = append([]agentconf.Skill(nil), baseSkills...)
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSkillsContent(c, st) }, 1000, 800)
+	tt := ui.NewTester(func() { renderSkillsContent(st) }, 1000, 800)
 
 	if err := tt.Click("切换row-toggle-skill"); err != nil {
 		t.Fatalf("点击整行开关失败: %v", err)
@@ -991,7 +991,7 @@ func TestSkillBadgeAnimationSettles(t *testing.T) {
 		st.agentConfLoaded = true
 		st.skills = append([]agentconf.Skill(nil), base...)
 
-		tt := ui.NewTester(func(c *ui.Context) { renderSkillsContent(c, st) }, 1000, 600)
+		tt := ui.NewTester(func() { renderSkillsContent(st) }, 1000, 600)
 		tt.Frame()
 
 		if err := tt.Click("Agent「anim-skill」"); err != nil {
@@ -1036,7 +1036,7 @@ func TestSkillBadgeAnimationSettles(t *testing.T) {
 		st.agentConfLoaded = true
 		st.skills = append([]agentconf.Skill(nil), base...)
 
-		tt := ui.NewTesterWith(func(c *ui.Context) { renderSkillsContent(c, st) }, 1000, 600, ui.TesterOptions{
+		tt := ui.NewTesterWith(func() { renderSkillsContent(st) }, 1000, 600, ui.TesterOptions{
 			Preferences: ui.Preferences{ReduceMotion: true},
 		})
 		tt.Frame()

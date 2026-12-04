@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"fmt"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -22,14 +23,15 @@ func toggleInspector(s *chatState) {
 	}
 }
 
-func renderInspectorHeader(c *ui.Context, s *chatState, st *inspectorSessionState, topAligned bool) {
+func renderInspectorHeader(s *chatState, st *inspectorSessionState, topAligned bool) {
 	inspectorFollowTick(s, st)
 	height := diffHeaderHeight
-	header := ui.Row(c.Key("inspector-header")).Shrink(0).FillWidth().Padding(0, Space3, 0, 0).AlignItems(ui.Center)
+	header := ui.Row().Key("inspector-header").Style(ui.Style{NoShrink: true, Width: style.Fill, Padding: style.Pad(0, Space3, 0, 0), Align: style.Center})
 	if topAligned {
 		height = HeaderHeight
 		header.DragWindow()
 	}
+	// TODO(mygo 1.0): .Height is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	header.Height(height)
 	type selection struct {
 		index  int
@@ -39,6 +41,7 @@ func renderInspectorHeader(c *ui.Context, s *chatState, st *inspectorSessionStat
 	s.mu.Lock()
 	active := st.Active
 	s.mu.Unlock()
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	selectionState := ui.Local(header, "inspector-selection", func() selection { return selection{} })
 	// 页签按可见面板的下标选中：「作品」被隐藏时下标不能按 sidePanes 对齐。
 	panes := visibleSidePanes(s)
@@ -52,12 +55,21 @@ func renderInspectorHeader(c *ui.Context, s *chatState, st *inspectorSessionStat
 		}
 	}
 	header.Children(func() {
-		tabs := ui.TabsBase(c.Key("inspector-tabs"), &selectionState.index, len(panes))
+		// TODO(mygo 1.0): ui.TabsBase takes a signal in 1.0, not a pointer: keep selectionState.index in a *ui.Signal and pass it
+		tabs := ui.TabsBase(&selectionState.index, len(panes)).Key("inspector-tabs")
 		tabs.List.Grow(1).Shrink(1).MinWidth(0).ClipX().Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, pane := range panes {
 				paneTitle := pane.displayTitle()
-				tab := tabs.Tab(i).Height(height).Padding(0, Space4).Gap(Space2).AlignItems(ui.Center).Label(paneTitle).MinWidth(0).Shrink(1)
-				focusRing(c, tab)
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				// TODO(mygo 1.0): .MinWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				// TODO(mygo 1.0): .AlignItems is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				// TODO(mygo 1.0): .Gap is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				// TODO(mygo 1.0): .Height is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				// TODO(mygo 1.0): .Tab is not in 1.0: see docs/ui/migration.md
+				tab := tabs.Tab(i).Height(height).Padding(0, Space4).Gap(Space2).AlignItems(style.Center).Label(paneTitle).MinWidth(0).Shrink(1)
+				focusRing(tab)
 				s.mu.Lock()
 				count := 0
 				if st.follow != nil {
@@ -73,17 +85,18 @@ func renderInspectorHeader(c *ui.Context, s *chatState, st *inspectorSessionStat
 				if selectionState.index == i {
 					target = 1
 				}
-				if reduceMotion(c) {
+				if reduceMotion() {
 					tab.Jump("indicator", target)
 				}
 				ink := tab.AnimateTo("indicator", target, springSnappy)
 				tab.Children(func() {
-					ui.Text(c, paneTitle).FontSize(uiFont(TypeBody)).SingleLine().MinWidth(0).Shrink(1)
+					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					ui.Text(paneTitle).Style(ui.Style{FontSize: uiFont(TypeBody), MaxLines: 1, MinWidth: style.Px(0)}).Shrink(1)
 					if count > 0 {
-						rollingNumber(c, fmt.Sprintf("inspector-follow-%p-%p-%s", s, st, pane.id), count).
-							Padding(0, Space1).Radius(RadiusSM).Background(ThemeAccentSubtle(c)).TextColor(ThemeAccent(c)).Shrink(0)
+						rollingNumber(fmt.Sprintf("inspector-follow-%p-%p-%s", s, st, pane.id), count).
+							Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusSM, Background: ThemeAccentSubtle(), TextColor: ThemeAccent(), NoShrink: true})
 					}
-					ui.Box(c).Absolute().Left(Space4).Right(Space4).Bottom(0).Height(Space0).Background(ThemeAccent(c).Alpha(ink))
+					ui.Box().Style(ui.Style{Position: style.Absolute, Left: style.Px(Space4), Right: style.Px(Space4), Bottom: style.Px(0), Height: style.Px(Space0), Background: ThemeAccent().Alpha(ink)})
 				})
 			}
 		})
@@ -102,7 +115,7 @@ func renderInspectorHeader(c *ui.Context, s *chatState, st *inspectorSessionStat
 				inspectorSelect(s, nextID, false)
 			}
 		}
-		IconButton(c, IconButtonProps{Key: "inspector-close", Icon: IconX(), Label: locale.T("miscCloseInspector"), Tooltip: shortcutTitleWithKey("toggle-inspector", locale.T("commonClose")), Size: ControlXS, Variant: ButtonGhost, OnClick: func() { inspectorClose(s) }}).Shrink(0)
-		ui.Box(c.Key("inspector-header-border")).Absolute().Left(0).Right(0).Bottom(0).Height(Hairline).Background(ThemeBorder(c))
+		IconButton(IconButtonProps{Key: "inspector-close", Icon: IconX(), Label: locale.T("miscCloseInspector"), Tooltip: shortcutTitleWithKey("toggle-inspector", locale.T("commonClose")), Size: ControlXS, Variant: ButtonGhost, OnClick: func() { inspectorClose(s) }}).Style(ui.Style{NoShrink: true})
+		ui.Box().Key("inspector-header-border").Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Height: style.Px(Hairline), Background: ThemeBorder()})
 	})
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,21 +15,21 @@ func TestMotionLoadingMigrationReduced(t *testing.T) {
 		label string
 		view  func(*ui.Context, bool)
 	}{
-		{"文件预览", "正在读取文件…", func(c *ui.Context, loading bool) {
-			renderFileManagerFileBody(c, nil, fileManagerTabSnapshot{fileLoading: loading}, "test-")
+		{"文件预览", "正在读取文件…", func(loading bool) {
+			renderFileManagerFileBody(nil, fileManagerTabSnapshot{fileLoading: loading}, "test-")
 		}},
-		{"PR 列表", "正在读取 PR 列表…", func(c *ui.Context, loading bool) {
-			renderGitPRListPane(c, nil, nil, 0, loading, "", 200)
+		{"PR 列表", "正在读取 PR 列表…", func(loading bool) {
+			renderGitPRListPane(nil, nil, 0, loading, "", 200)
 		}},
-		{"PR 详情", "正在读取 PR 详情…", func(c *ui.Context, loading bool) {
-			renderGitPRDetailPane(c, nil, nil, 1, loading, "", 200)
+		{"PR 详情", "正在读取 PR 详情…", func(loading bool) {
+			renderGitPRDetailPane(nil, nil, 1, loading, "", 200)
 		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			loading := true
-			tester := ui.NewTesterWith(func(c *ui.Context) {
-				tc.view(c, loading)
+			tester := ui.NewTesterWith(func() {
+				tc.view(loading)
 			}, 500, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tester.Frame()
 			if _, ok := tester.Find(tc.label); !ok {
@@ -56,17 +57,16 @@ func TestSettingsSearchFocusReduced(t *testing.T) {
 	jumps := 0
 	settingsRowFocus.onJump = func(string) { jumps++ }
 	options := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
-	actual := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Scroll(c).Fill().Children(func() {
-			row := ui.Row(c.Key("target")).FillWidth().Height(ControlMD).Background(ThemeSelected(c))
-			applySettingsRowFocus(c, row, "target").Children(func() { ui.Text(c, "目标") })
+	actual := ui.NewTesterWith(func() {
+		ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+			row := ui.Row().Key("target").Style(ui.Style{Width: s.Fill, Height: s.Px(ControlMD), Background: ThemeSelected()})
+			applySettingsRowFocus(row, "target").Children(func() { ui.Text("目标") })
 		})
 	}, 300, 100, options)
-	expected := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Scroll(c).Fill().Children(func() {
-			ui.Row(c.Key("target")).FillWidth().Height(ControlMD).Background(ThemeSelected(c)).
-				Border(settingsSearchPulseBorder, ThemeAccent(c).Alpha(settingsSearchPulseMaxAlpha)).Radius(settingsSearchPulseRadius).
-				Children(func() { ui.Text(c, "目标") })
+	expected := ui.NewTesterWith(func() {
+		ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+			ui.Row().Key("target").Style(ui.Style{Width: s.Fill, Height: s.Px(ControlMD), Background: ThemeSelected(), BorderWidth: settingsSearchPulseBorder, BorderColor: ThemeAccent().Alpha(settingsSearchPulseMaxAlpha), Radius: settingsSearchPulseRadius}).
+				Children(func() { ui.Text("目标") })
 		})
 	}, 300, 100, options)
 	actual.Frame()

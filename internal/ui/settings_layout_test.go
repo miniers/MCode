@@ -12,8 +12,8 @@ func newSettingsDetailOnlyTester(t *testing.T, page string, width, height int) *
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.open = true
 	st.currentPage = page
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsDetail(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsDetail(st)
 	}, width, height)
 	tt.Frame()
 	return tt
@@ -62,7 +62,7 @@ func TestSettingsLayout_Dialog(t *testing.T) {
 		st := NewSettingsState(settingsTestDir(t), nil, nil)
 		st.open = true
 		st.currentPage = "general"
-		tt := ui.NewTester(func(c *ui.Context) { renderSettingsWindow(c, st) }, size.width, size.height)
+		tt := ui.NewTester(func() { renderSettingsWindow(st) }, size.width, size.height)
 		tt.Frame()
 		card, ok := tt.Find("设置")
 		if !ok {
@@ -92,11 +92,11 @@ func TestSettingsLayout_PageTitleSmallerThanLegacyTitle(t *testing.T) {
 	st.open = true
 	st.currentPage = "general"
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-legacy-title-probe")).Children(func() {
-			ui.Text(c, "二十号字参照").FontSize(20)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-legacy-title-probe").Children(func() {
+			ui.Text("二十号字参照").Style(ui.Style{FontSize: 20})
 		})
-		renderSettingsDetail(c, st)
+		renderSettingsDetail(st)
 	}, 1200, 1600)
 	tt.Frame()
 

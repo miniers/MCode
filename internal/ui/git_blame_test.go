@@ -45,10 +45,10 @@ func TestGitBlameView(t *testing.T) {
 	ps := &gitPaneState{owner: s}
 	path := "first"
 	var opened string
-	tt := ui.NewTester(func(c *ui.Context) { renderGitBlameView(c, s, "thread", ps, path, func(sha string) { opened = sha }) }, 600, 300)
+	tt := ui.NewTester(func() { renderGitBlameView(s, "thread", ps, path, func(sha string) { opened = sha }) }, 600, 300)
 	st := gitBlameStateFor(ps)
 	gitPaneWait(t, func() bool { st.mu.Lock(); defer st.mu.Unlock(); return len(st.lines) == 3 })
-	tt = ui.NewTester(func(c *ui.Context) { renderGitBlameView(c, s, "thread", ps, path, func(sha string) { opened = sha }) }, 600, 300)
+	tt = ui.NewTester(func() { renderGitBlameView(s, "thread", ps, path, func(sha string) { opened = sha }) }, 600, 300)
 	if !tt.HasText("first") {
 		t.Fatal("缺少提交标题")
 	}
@@ -65,7 +65,7 @@ func TestGitBlameView(t *testing.T) {
 		t.Fatal("未提交行触发回调")
 	}
 	path = "second"
-	tt = ui.NewTester(func(c *ui.Context) { renderGitBlameView(c, s, "thread", ps, path, nil) }, 600, 300)
+	tt = ui.NewTester(func() { renderGitBlameView(s, "thread", ps, path, nil) }, 600, 300)
 	_ = tt
 	gitPaneWait(t, func() bool { client.mu.Lock(); defer client.mu.Unlock(); return len(client.paths) == 2 })
 	client.mu.Lock()
@@ -80,7 +80,7 @@ func TestGitBlameTitleOnlyFirstLine(t *testing.T) {
 	blocks := git.BlameBlocks(lines)
 	st := &gitBlameState{blockByRow: []int{0, 0}, hoverBlock: -1, hoverRow: -1}
 	for i := range lines {
-		tt := ui.NewTester(func(c *ui.Context) { renderGitBlameLine(c, st, lines, blocks, i, nil) }, 600, 40)
+		tt := ui.NewTester(func() { renderGitBlameLine(st, lines, blocks, i, nil) }, 600, 40)
 		if got := tt.HasText("独特的标题"); got != (i == 0) {
 			t.Fatalf("第 %d 行标题显示 = %v", i+1, got)
 		}

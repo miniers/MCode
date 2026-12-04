@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -121,7 +122,7 @@ func kanbanBatchRun(s *chatState, kind string, tasks []KanbanTask) {
 	}()
 }
 
-func renderKanbanSelectionBar(c *ui.Context, s *chatState, ks *kanbanState) {
+func renderKanbanSelectionBar(s *chatState, ks *kanbanState) {
 	kanbanKeyboardMu.Lock()
 	var tasks []KanbanTask
 	if keyboard := kanbanKeyboardStates[s]; keyboard != nil {
@@ -146,11 +147,14 @@ func renderKanbanSelectionBar(c *ui.Context, s *chatState, ks *kanbanState) {
 	confirmDelete := st.confirmDelete
 	failures := append([]kanbanBatchFailure(nil), st.failures...)
 	kanbanBatchMu.Unlock()
-	ui.Column(c.Key("kanban-selection-wrap")).FillWidth().Gap(Space2).Transition(motionDialog(c)).Children(func() {
-		ui.Row(c.Key("kanban-selection-bar")).FillWidth().Padding(Space3, Space4).Radius(RadiusMD).Background(ThemeHover(c)).AlignItems(ui.Center).Gap(Space3).Children(func() {
-			ui.Text(c, locale.T("swmKanbanSelectedCount", "count", len(tasks))).FontSize(uiFont(TypeFootnote)).FontWeight(600).TextColor(ThemePrimaryText(c)).SingleLine().Shrink(0)
-			Button(c.Key("kanban-selection-move"), ButtonOpts{Text: locale.T("swmKanbanMoveToTodoCount", "ready", len(moveable), "total", len(tasks)), Label: locale.T("swmKanbanMoveToTodoA11y"), Loading: running, Disabled: running || len(moveable) == 0, Variant: ButtonSecondary, Size: ControlSM, OnClick: func() { kanbanBatchRun(s, "todo", moveable) }})
-			Button(c.Key("kanban-selection-delete"), ButtonOpts{Text: locale.T("swmKanbanDeleteCount", "ready", len(deletable), "total", len(tasks)), Label: "kanban-selection-delete", Loading: running, Disabled: running || len(deletable) == 0, Variant: ButtonSecondary, Size: ControlSM, OnClick: func() {
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Column().Key("kanban-selection-wrap").Style(ui.Style{Width: style.Fill, Gap: Space2}).Transition(motionDialog()).Children(func() {
+		ui.Row().Key("kanban-selection-bar").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space4), Radius: RadiusMD, Background: ThemeHover(), Align: style.Center, Gap: Space3}).Children(func() {
+			ui.Text(locale.T("swmKanbanSelectedCount", "count", len(tasks))).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, NoShrink: true})
+			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+			Button(ButtonOpts{Text: locale.T("swmKanbanMoveToTodoCount", "ready", len(moveable), "total", len(tasks)), Label: locale.T("swmKanbanMoveToTodoA11y"), Loading: running, Disabled: running || len(moveable) == 0, Variant: ButtonSecondary, Size: ControlSM, OnClick: func() { kanbanBatchRun(s, "todo", moveable) }})
+			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+			Button(ButtonOpts{Text: locale.T("swmKanbanDeleteCount", "ready", len(deletable), "total", len(tasks)), Label: "kanban-selection-delete", Loading: running, Disabled: running || len(deletable) == 0, Variant: ButtonSecondary, Size: ControlSM, OnClick: func() {
 				kanbanBatchMu.Lock()
 				if st := kanbanBatchStates[s]; st != nil {
 					st.confirmDelete = len(deletable)
@@ -159,9 +163,11 @@ func renderKanbanSelectionBar(c *ui.Context, s *chatState, ks *kanbanState) {
 				s.invalidate()
 			}})
 			clearSel := locale.T("swmKanbanClearSelection")
-			Button(c.Key("kanban-selection-clear"), ButtonOpts{Text: clearSel, Label: clearSel, Disabled: running, Variant: ButtonSecondary, Size: ControlSM, OnClick: func() { kanbanKeyboardClearSelection(s); s.invalidate() }})
+			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+			Button(ButtonOpts{Text: clearSel, Label: clearSel, Disabled: running, Variant: ButtonSecondary, Size: ControlSM, OnClick: func() { kanbanKeyboardClearSelection(s); s.invalidate() }})
 			if failed > 0 {
-				Button(c.Key("kanban-selection-failures"), ButtonOpts{Text: locale.T("swmKanbanBatchFailedCount", "count", failed), OnClick: func() {
+				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+				Button(ButtonOpts{Text: locale.T("swmKanbanBatchFailedCount", "count", failed), OnClick: func() {
 					kanbanBatchMu.Lock()
 					if st := kanbanBatchStates[s]; st != nil {
 						st.expanded = !st.expanded
@@ -171,14 +177,15 @@ func renderKanbanSelectionBar(c *ui.Context, s *chatState, ks *kanbanState) {
 				}, Variant: ButtonGhost, Size: ControlSM})
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if expanded {
 			for i, failure := range failures {
-				ui.Text(c, failure.Title+"："+failure.Reason).Key(fmt.Sprintf("kanban-selection-failure-%d", i)).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+				ui.Text(failure.Title + "：" + failure.Reason).Key(fmt.Sprintf("kanban-selection-failure-%d", i)).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			}
 		}
 	})
 	if confirmDelete > 0 {
-		RenderConfirmDialog(c, ConfirmDialog{Key: "kanban-batch-delete", Open: true, Tone: ConfirmDanger, Title: locale.T("swmKanbanBatchDeleteTitle", "count", confirmDelete), ConfirmLabel: locale.T("commonDelete"), ConfirmA11y: "confirm-kanban-batch-delete-confirm", CancelLabel: locale.T("commonCancel"), CancelA11y: "confirm-kanban-batch-delete-cancel", OnConfirm: func() {
+		RenderConfirmDialog(ConfirmDialog{Key: "kanban-batch-delete", Open: true, Tone: ConfirmDanger, Title: locale.T("swmKanbanBatchDeleteTitle", "count", confirmDelete), ConfirmLabel: locale.T("commonDelete"), ConfirmA11y: "confirm-kanban-batch-delete-confirm", CancelLabel: locale.T("commonCancel"), CancelA11y: "confirm-kanban-batch-delete-cancel", OnConfirm: func() {
 			kanbanBatchMu.Lock()
 			if st := kanbanBatchStates[s]; st != nil {
 				st.confirmDelete = 0

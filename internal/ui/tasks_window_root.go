@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"context"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -22,11 +23,12 @@ func tasksRootView(s *chatState) func(*ui.Context) {
 	ks.persistTasksDetailWidth = true
 	ks.detailWidth = loadTasksDetailWidth()
 	started := false
-	return func(c *ui.Context) {
-		applyAppTheme(c)
+	return func() {
+		c := ui.Current()
+		applyAppTheme()
 		if !started {
 			started = true
-			s.setUIServices(c.Services())
+			s.bindUIContext(c)
 			if s.tasksWindowView != "" && !kanbanModalOpen(s) {
 				s.openWorkspace("tasks")
 			}
@@ -77,10 +79,11 @@ func tasksRootView(s *chatState) func(*ui.Context) {
 			}
 		}
 		s.applyWorkspaceUpdates()
-		if c.Shortcut(ui.Cmd, ui.KeyF) {
+		ui.Shortcut(ui.Cmd, ui.KeyF, func() {
 			kanbanKeyboardSearchFocus(s, true)
-		}
-		if c.Shortcut(0, ui.KeyEscape) {
+		})
+		// TODO(mygo 1.0): this handler changes ks.detailDecisionID, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		ui.Shortcut(0, ui.KeyEscape, func() {
 			kanbanMu.Lock()
 			automations := ks.destination == "automations"
 			hasModal := ks.newMenuOpen || ks.showNewTask || ks.showNewGoal || ks.quickAddOpen
@@ -101,17 +104,17 @@ func tasksRootView(s *chatState) func(*ui.Context) {
 			} else {
 				consumeKanbanEscape(s)
 			}
-		}
-		ui.Column(c.Key("root-shell")).Fill().Children(func() {
+		})
+		ui.Column().Key("root-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			s.mu.Lock()
 			if s.toastMessage != "" {
 				c.Toast(s.toastMessage)
 				s.toastMessage = ""
 			}
 			s.mu.Unlock()
-			renderTasksShell(c, s)
-			renderKanbanNewTaskSheet(c, s)
-			renderKanbanNewGoalSheet(c, s)
+			renderTasksShell(s)
+			renderKanbanNewTaskSheet(s)
+			renderKanbanNewGoalSheet(s)
 		})
 	}
 }

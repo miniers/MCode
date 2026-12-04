@@ -22,8 +22,8 @@ func TestSwarmCapsuleActions_StopAndDiscard(t *testing.T) {
 		t.Cleanup(s.close)
 		s.selectedThreadID = leadID
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderSwarmCapsuleOpenFloatButton(c, s, leadID, bee, "cap-run", nil)
+		tt := ui.NewTester(func() {
+			renderSwarmCapsuleOpenFloatButton(s, leadID, bee, "cap-run", nil)
 		}, 500, 200)
 		tt.Frame()
 
@@ -63,8 +63,8 @@ func TestSwarmCapsuleActions_StopAndDiscard(t *testing.T) {
 		t.Cleanup(s.close)
 		s.selectedThreadID = leadID
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderSwarmCapsuleOpenFloatButton(c, s, leadID, bee, key, nil)
+		tt := ui.NewTester(func() {
+			renderSwarmCapsuleOpenFloatButton(s, leadID, bee, key, nil)
 		}, 500, 260)
 		tt.Frame()
 
@@ -99,8 +99,8 @@ func TestSwarmCapsuleActions_StopAndDiscard(t *testing.T) {
 		t.Cleanup(s.close)
 		s.selectedThreadID = leadID
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderSwarmCapsuleOpenFloatButton(c, s, leadID, bee, "cap-done", nil)
+		tt := ui.NewTester(func() {
+			renderSwarmCapsuleOpenFloatButton(s, leadID, bee, "cap-done", nil)
 		}, 500, 200)
 		tt.Frame()
 

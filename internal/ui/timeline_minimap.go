@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -361,7 +362,8 @@ func minimapPlusLabel(hidden int) string {
 // 只有预览卡片走 Overlay；条目不足门槛时不渲染；长会话先压缩间距、再截断成最近的一段，
 // 渲染的行数有上限，被隐藏的更早条目由最上面的「+N」一格代表。
 // 指针不在轨道上且列表静止超过 minimapIdleDelay 后，轨道降到 minimapIdleAlpha，但仍可点击。
-func renderTimelineMinimap(c *ui.Context, s *chatState, entries []minimapEntry) {
+func renderTimelineMinimap(s *chatState, entries []minimapEntry) {
+	c := ui.Current()
 	if c == nil || s == nil || !minimapShown(entries) {
 		return
 	}
@@ -380,19 +382,18 @@ func renderTimelineMinimap(c *ui.Context, s *chatState, entries []minimapEntry) 
 	var hoveredRow ui.Element
 	hasHovered := false
 
-	ui.Column(c.Key("timeline-minimap-wrap")).
-		Absolute().Right(6).Top(0).Bottom(bottomInset).Width(minimapRailWidth).
-		Justify(ui.Center).
+	ui.Column().Key("timeline-minimap-wrap").
+		Style(ui.Style{Position: style.Absolute, Right: 6, Top: style.Px(0), Bottom: style.Px(bottomInset), Width: style.Px(minimapRailWidth), Justify: style.Center}).
 		PassThrough().
 		Children(func() {
-			rail := ui.Column(c.Key("timeline-minimap")).
-				Width(minimapRailWidth).
-				Padding(0, minimapRailPadX).
-				Gap(0).
-				AlignItems(ui.End).
+			// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+			rail := ui.Column().Key("timeline-minimap").
+				Style(ui.Style{Width: style.Px(minimapRailWidth), Padding: style.Pad(
+					0, minimapRailPadX), Align: style.End}).
 				Label(locale.T("tlMinimapLabel"))
 			// 悬停读的是上一帧的状态（mygo 的 Hovered 就是这样），本轮真正悬停的那根刻度
 			// 还要看行自己的 Hovered；两者只用来决定提亮程度与是否弹卡片。
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			railHovered := rail.Hovered()
 			dim := minimapOpacity(railHovered, sinceRoll)
 			if dim >= 1 && !railHovered {
@@ -404,7 +405,7 @@ func renderTimelineMinimap(c *ui.Context, s *chatState, entries []minimapEntry) 
 			}
 			rail.Children(func() {
 				for _, row := range plan.Rows {
-					el, hovered := renderTimelineMinimapRow(c, s, row, plan.Spacing, railHovered, dim)
+					el, hovered := renderTimelineMinimapRow(s, row, plan.Spacing, railHovered, dim)
 					if hovered && row.Plus == 0 {
 						hoveredEntry, hoveredRow, hasHovered = row.Entry, el, true
 					}
@@ -413,9 +414,10 @@ func renderTimelineMinimap(c *ui.Context, s *chatState, entries []minimapEntry) 
 		})
 
 	// 预览卡片仍走 Overlay（AttachTo 到悬停的那根刻度行），它是唯一需要盖在上层的部分。
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if hasHovered {
-		ui.Overlay(c, func() {
-			renderTimelineMinimapCard(c, hoveredEntry, hoveredRow)
+		ui.Overlay(func() {
+			renderTimelineMinimapCard(hoveredEntry, hoveredRow)
 		})
 	}
 }
@@ -425,18 +427,17 @@ func renderTimelineMinimap(c *ui.Context, s *chatState, entries []minimapEntry) 
 // 当前条目用强调色满宽高亮，指针进入轨道后其余刻度变亮加宽，悬停的那根最宽也最亮。
 // dim 是变淡时乘进不透明度的系数，指针下的那根始终清晰。
 // 返回行元素与它是否被悬停（「+N」不弹预览卡片），供调用方决定是否弹预览卡片。
-func renderTimelineMinimapRow(c *ui.Context, s *chatState, row minimapRow, spacing float32, railHovered bool, dim float32) (ui.Element, bool) {
+func renderTimelineMinimapRow(s *chatState, row minimapRow, spacing float32, railHovered bool, dim float32) (ui.Element, bool) {
 	if row.Plus > 0 {
-		return renderTimelineMinimapMore(c, s, row, dim), false
+		return renderTimelineMinimapMore(s, row, dim), false
 	}
 	entry := row.Entry
-	el := ui.Row(c.Key("timeline-minimap-row-" + entry.ID)).
-		Width(minimapRailWidth - 2*minimapRailPadX).
-		Height(minimapTickHeight + spacing).
-		AlignItems(ui.Center).
-		Justify(ui.End).
+	el := ui.Row().Key("timeline-minimap-row-" + entry.ID).
+		Style(ui.Style{Width: style.Px(minimapRailWidth - 2*minimapRailPadX), Height: style.Px(
+			minimapTickHeight + spacing), Align: style.Center, Justify: style.End}).
 		Label(minimapTickLabel(entry)).
 		Description(minimapTickTooltip(entry))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	hovered := el.Hovered()
 
 	base := minimapTickWidthMin + float32(entry.Weight)*(minimapTickWidthMax-minimapTickWidthMin)
@@ -461,24 +462,22 @@ func renderTimelineMinimapRow(c *ui.Context, s *chatState, row minimapRow, spaci
 		// 空闲变淡时整体降透明度，指针下的那根刻度不跟着淡
 		alpha *= dim
 	}
-	color := ThemePrimaryText(c).Alpha(alpha)
+	color := ThemePrimaryText().Alpha(alpha)
 	if accent {
-		color = ThemeAccent(c).Alpha(alpha)
+		color = ThemeAccent().Alpha(alpha)
 	}
 
 	el.Children(func() {
-		ui.Box(c.Key("timeline-minimap-tick-" + entry.ID)).
-			Width(width).
-			Height(minimapTickHeight).
-			Radius(RadiusPill).
-			Background(color)
+		ui.Box().Key("timeline-minimap-tick-" + entry.ID).
+			Style(ui.Style{Width: style.Px(width), Height: style.Px(
+				minimapTickHeight), Radius: RadiusPill, Background: color})
 	})
 
 	index := entry.Index
 	el.OnClick(func() {
 		// 跳到目标块时把目标带到顶部。mygo 的 ListState 只有按行滚动
 		// （ScrollTo / ScrollIntoView / ScrollToEnd），没有带像素偏移的滚动 API。
-		s.chatListState.ScrollTo(index, ui.Start)
+		s.chatListState.ScrollTo(index, style.Start)
 	})
 	return el, hovered
 }
@@ -486,15 +485,14 @@ func renderTimelineMinimapRow(c *ui.Context, s *chatState, row minimapRow, spaci
 // renderTimelineMinimapMore 渲染轨道最上面的「+N」一格：N 是被隐藏的更早条目数，
 // 悬停提示写「更早还有 N 条」，点击跳到最早一条被隐藏的条目；
 // 视口落在被隐藏的区间时这一格点亮，免得当前条目的高亮因为截断而消失。
-func renderTimelineMinimapMore(c *ui.Context, s *chatState, row minimapRow, dim float32) ui.Element {
+func renderTimelineMinimapMore(s *chatState, row minimapRow, dim float32) ui.Element {
 	hint := minimapPlusLabel(row.Plus)
-	el := ui.Row(c.Key("timeline-minimap-more")).
-		Width(minimapRailWidth - 2*minimapRailPadX).
-		Height(minimapPlusRowHeight).
-		AlignItems(ui.Center).
-		Justify(ui.End).
+	el := ui.Row().Key("timeline-minimap-more").
+		Style(ui.Style{Width: style.Px(minimapRailWidth - 2*minimapRailPadX), Height: style.Px(
+			minimapPlusRowHeight), Align: style.Center, Justify: style.End}).
 		Label(hint).
 		Description(hint)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	hovered := el.Hovered()
 	alpha := float32(0.55)
 	switch {
@@ -506,25 +504,22 @@ func renderTimelineMinimapMore(c *ui.Context, s *chatState, row minimapRow, dim 
 	if !hovered {
 		alpha *= dim
 	}
-	color := ThemePrimaryText(c).Alpha(alpha)
+	color := ThemePrimaryText().Alpha(alpha)
 	if row.Active {
-		color = ThemeAccent(c).Alpha(alpha)
+		color = ThemeAccent().Alpha(alpha)
 	}
 	el.Children(func() {
 		// 「+」固定不动，只让数字滚动：隐藏条数变化时先右对齐再逐位滚动，
 		// 位数不变的那几位原地不动。字号与颜色由父元素透给数字（rollingNumber 内部的
 		// 文本不单独设字体，靠 mygo 的文字样式继承）。
-		ui.Text(c, "+").
-			FontSize(scaledFont(minimapPlusFontSize)).
-			TextColor(color).
-			SingleLine()
-		rollingNumber(c, "timeline-minimap-more/plus", row.Plus).
-			FontSize(scaledFont(minimapPlusFontSize)).
-			TextColor(color)
+		ui.Text("+").
+			Style(ui.Style{FontSize: scaledFont(minimapPlusFontSize), TextColor: color, MaxLines: 1})
+		rollingNumber("timeline-minimap-more/plus", row.Plus).
+			Style(ui.Style{FontSize: scaledFont(minimapPlusFontSize), TextColor: color})
 	})
 	index := row.Entry.Index
 	el.OnClick(func() {
-		s.chatListState.ScrollTo(index, ui.Start)
+		s.chatListState.ScrollTo(index, style.Start)
 	})
 	return el
 }
@@ -532,29 +527,22 @@ func renderTimelineMinimapMore(c *ui.Context, s *chatState, row minimapRow, dim 
 // renderTimelineMinimapCard 在悬停刻度所在行的左侧弹出预览卡片：标题一行、摘要至多三行，
 // 卡片右缘比刻度行再左 10pt，纵向以该行为中心（AttachTo 会把它夹在窗口可视区域内）。
 // 卡片随手出现、随手消失（不像 Tooltip 那样要停留 600ms），指针可穿透它，不抢轨道与列表的悬停。
-func renderTimelineMinimapCard(c *ui.Context, entry minimapEntry, row ui.Element) {
-	column := ui.Column(c.Key("timeline-minimap-card")).
-		Width(minimapCardWidth).
-		Padding(Space3, Space4).
-		Gap(Space0)
+func renderTimelineMinimapCard(entry minimapEntry, row ui.Element) {
+	column := ui.Column().Key("timeline-minimap-card").
+		Style(ui.Style{Width: style.Px(minimapCardWidth), Padding: style.Pad(
+			Space3, Space4), Gap: Space0})
 	column.Children(func() {
-		ui.Text(c, entry.Title).
-			FontSize(scaledFont(TypeBody)).
-			FontWeight(600).
-			TextColor(ThemePrimaryText(c)).
-			SingleLine().
-			Ellipsis("…")
+		ui.Text(entry.Title).
+			Style(ui.Style{FontSize: scaledFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if entry.Snippet != "" {
-			ui.Text(c, entry.Snippet).
-				FontSize(scaledFont(TypeFootnote)).
-				LineHeight(1.45).
-				TextColor(ThemeSecondaryText(c)).
-				MaxLines(3).
-				Ellipsis("…")
+			ui.Text(entry.Snippet).
+				Style(ui.Style{FontSize: scaledFont(TypeFootnote), LineHeight: 1.45, TextColor: ThemeSecondaryText(), MaxLines: 3, Ellipsis: "…"})
 		}
 	})
-	popoverCard(c, column).
+	// TODO(mygo 1.0): .AttachTo is not in 1.0: see docs/ui/migration.md
+	popoverCard(column).
 		PassThrough().
-		AttachTo(row, ui.AnchorLeft, ui.AnchorRight).
-		Margin(0, Space3, 0, 0)
+		AttachTo(row, style.AnchorLeft, style.AnchorRight).
+		Style(ui.Style{Margin: style.Pad(0, Space3, 0, 0)})
 }

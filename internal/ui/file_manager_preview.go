@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -143,34 +144,36 @@ func (s *chatState) openInspectorPreview(threadID, filePath string) bool {
 }
 
 // renderFileManagerBrowserOpenButton 渲染文件头的「在浏览器打开」图标按钮。
-func renderFileManagerBrowserOpenButton(c *ui.Context, s *chatState, tab fileManagerTabSnapshot, keyPrefix string) {
+func renderFileManagerBrowserOpenButton(s *chatState, tab fileManagerTabSnapshot, keyPrefix string) {
 	threadID := fileManagerThreadID(s)
 	previewMu.Lock()
 	loading := inspectorPreviewInflight[s][threadID+"\x00"+tab.path]
 	previewMu.Unlock()
-	btn := ui.ButtonBase(c.Key(keyPrefix+"file-manager-open-browser")).
+	btn := ui.ButtonBase().Key(keyPrefix + "file-manager-open-browser").
 		Label(locale.T("sideFileOpenInBrowser")).
 		Disabled(loading).
 		Tooltip(locale.T("sideFileOpenInBrowser")).
-		Size(ControlSM, ControlSM).
-		Radius(RadiusSM).
-		Center().
-		Shrink(0)
-	scale := motionPressScale(c, btn, "button-press-scale", !loading && btn.Pressed())
+		Style(ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), Radius: RadiusSM, Align: style.Center, Justify: style.Center, NoShrink: true})
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	scale := motionPressScale(btn, "button-press-scale", !loading && btn.Pressed())
+	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 	btn.Scale(scale, scale)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if btn.Hovered() {
-		btn.Background(ThemeHover(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		btn.Background(ThemeHover())
 	}
-	if btn.Clicked() {
+	btn.OnClick(func() {
 		if threadID := fileManagerThreadID(s); threadID != "" {
 			s.openInspectorPreview(threadID, tab.path)
 		}
-	}
+	})
 	btn.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if loading {
-			LoadingIndicator(c, nil, "", IconSM)
+			LoadingIndicator(nil, "", IconSM)
 		} else {
-			ui.Icon(c, IconExternalLink()).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
+			ui.Icon(IconExternalLink()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
 		}
 	})
 }
@@ -227,27 +230,28 @@ func fileManagerSVGHasExternalReference(data []byte) bool {
 }
 
 // renderFileManagerSVGPreview 用 mygo 的 SVG 绘制能力显示矢量图，按栏宽等比缩放。
-func renderFileManagerSVGPreview(c *ui.Context, tab fileManagerTabSnapshot, keyPrefix string) {
+func renderFileManagerSVGPreview(tab fileManagerTabSnapshot, keyPrefix string) {
 	if tab.svg == nil {
 		return
 	}
-	ui.Column(c.Key(keyPrefix + "file-manager-svg-col")).
-		Fill().
-		Center().
-		Padding(Space3).
+	ui.Column().Key(keyPrefix + "file-manager-svg-col").
+		Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(
+
+			Space3)}).
 		Children(func() {
-			img := ui.Image(c.Key(keyPrefix+"file-manager-svg"), tab.svg).
-				MaxWidthPercent(100).
-				MaxHeightPercent(100)
+			img := ui.Image(tab.svg).Key(keyPrefix + "file-manager-svg").
+				Style(ui.Style{MaxWidth: style.Percent(100), MaxHeight: style.Percent(
+					100)})
 			if w, h := tab.svg.Size(); w > 0 && h > 0 {
+				// TODO(mygo 1.0): .AspectRatio is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				img.AspectRatio(w / h)
 			}
 		})
 }
 
 // renderFileManagerSVGToggle 渲染 SVG 的「预览/源码」切换，与 Markdown 的切换同构。
-func renderFileManagerSVGToggle(c *ui.Context, s *chatState, tab fileManagerTabSnapshot, keyPrefix string) {
-	renderFileManagerPreviewToggle(c, keyPrefix+"file-manager-svg-toggle", tab.svgPreview, func(preview bool) {
+func renderFileManagerSVGToggle(s *chatState, tab fileManagerTabSnapshot, keyPrefix string) {
+	renderFileManagerPreviewToggle(keyPrefix+"file-manager-svg-toggle", tab.svgPreview, func(preview bool) {
 		s.setFileManagerTabSVGPreview(tab.path, preview)
 	})
 }

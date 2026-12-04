@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -241,8 +242,8 @@ func remotePageLoad(st *SettingsState) {
 
 // renderPageRemote 渲染远程控制页；结构与运行时区块都在 pageRemote 里声明。
 // 三个确认框由触发的行自己渲染，页面这里不再兜底。
-func renderPageRemote(c *ui.Context, st *SettingsState) {
-	renderSettingsTreePage(c, st, pageRemote)
+func renderPageRemote(st *SettingsState) {
+	renderSettingsTreePage(st, pageRemote)
 }
 
 // remoteRunningState 是“服务运行中”的可见性判断，供各 section 共用。
@@ -365,7 +366,8 @@ func remotePushStatus(st *SettingsState, _ bool) string {
 }
 
 // renderRemotePairingBlock 渲染配对进行中的卡片：二维码、配对码、入口切换与操作按钮。
-func renderRemotePairingBlock(c *ui.Context, st *SettingsState) {
+func renderRemotePairingBlock(st *SettingsState) {
+	c := ui.Current()
 	st.mu.Lock()
 	pairing := st.remote.pairing
 	pairingErr := st.remote.pairingErr
@@ -388,13 +390,13 @@ func renderRemotePairingBlock(c *ui.Context, st *SettingsState) {
 	}
 
 	renderPairNewButton := func() {
-		btn := ui.ButtonBase(c.Key("btn-remote-pair-new")).
+		btn := ui.ButtonBase().Key("btn-remote-pair-new").
 			Label(locale.T("setPageRemotePairNew")).
-			Radius(RadiusSM).
-			Padding(Space1, Space4).
-			Background(ThemeAccent(c).Alpha(0.12))
-		stylePairingButton(c, btn, busy)
-		focusRing(c, btn)
+			Style(ui.Style{Radius: RadiusSM, Padding: s.Pad(
+				Space1, Space4), Background: ThemeAccent().Alpha(0.12)})
+		stylePairingButton(btn, busy)
+		focusRing(btn)
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		if btn.Clicked() && !busy {
 			loadRemotePairing(st, false, false)
 		}
@@ -403,10 +405,11 @@ func renderRemotePairingBlock(c *ui.Context, st *SettingsState) {
 			if busy {
 				label = locale.T("setPageRemotePairingBusy")
 			}
-			ui.Text(c, label).FontSize(uiFont(TypeBody)).TextColor(ThemeAccent(c))
+			ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
 		})
 	}
 
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch pairingState {
 	case "active":
 		// 每 2 秒静默确认一次配对状态：手机扫码授权后无需手动刷新即可看到结果。
@@ -430,27 +433,21 @@ func renderRemotePairingBlock(c *ui.Context, st *SettingsState) {
 			}
 		}
 
-		ui.Column(c.Key("card-remote-pairing")).
-			Padding(Space1, 0).
-			Gap(Space4).
-			AlignItems(ui.Center).
+		ui.Column().Key("card-remote-pairing").
+			Style(ui.Style{Padding: s.Pad(Space1, 0), Gap: Space4, Align: s.Center}).
 			Children(func() {
 				if qr != nil {
-					ui.Image(c, qr).Size(settingsQRCodeSize, settingsQRCodeSize)
+					ui.Image(qr).Style(ui.Style{Width: s.Px(settingsQRCodeSize), Height: s.Px(settingsQRCodeSize)})
 				}
 
-				ui.Row(c.Key("row-remote-shortcode")).
-					Gap(Space4).
-					AlignItems(ui.Center).
+				ui.Row().Key("row-remote-shortcode").
+					Style(ui.Style{Gap: Space4, Align: s.Center}).
 					Children(func() {
-						ui.Text(c, formatShortCode(pairing.ShortCode)).
-							Font("monospace").
-							FontSize(settingsRemoteHeadlineFont).
-							FontWeight(600).
-							TextColor(ThemePrimaryText(c))
+						ui.Text(formatShortCode(pairing.ShortCode)).
+							Style(ui.Style{Font: "monospace", FontSize: settingsRemoteHeadlineFont, FontWeight: 600, TextColor: ThemePrimaryText()})
 
 						copyCode := locale.T("setPageRemoteCopyCode")
-						renderRemoteCopyButton(c, st, "btn-remote-copy-code", copyCode, locale.T("setPageRemoteCopiedCode"), copyCode, pairing.ShortCode, copiedKey, copiedAt)
+						renderRemoteCopyButton(st, "btn-remote-copy-code", copyCode, locale.T("setPageRemoteCopiedCode"), copyCode, pairing.ShortCode, copiedKey, copiedAt)
 					})
 
 				if !pairing.ExpiresAt.IsZero() {
@@ -462,47 +459,50 @@ func renderRemotePairingBlock(c *ui.Context, st *SettingsState) {
 					if remaining <= 0 {
 						countdownText = locale.T("setPageRemoteExpiredRefresh")
 					}
-					ui.Text(c, countdownText).
-						FontSize(uiFont(TypeBody)).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(countdownText).
+						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 				}
 
 				if availableTargets >= 2 {
-					ui.Row(c.Key("row-remote-pairing-target")).
-						Gap(Space3).
-						AlignItems(ui.Center).
+					ui.Row().Key("row-remote-pairing-target").
+						Style(ui.Style{Gap: Space3, Align: s.Center}).
 						Children(func() {
-							ui.Text(c, locale.T("setPageRemoteQRTarget")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)).Tooltip(settingHint("row-remote-pairing-target"))
+							ui.Text(locale.T("setPageRemoteQRTarget")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}).Tooltip(settingHint("row-remote-pairing-target"))
 							for _, opt := range targetOptions {
 								selected := opt.Value == selectedTarget
-								btn := ui.ButtonBase(c.Key("btn-remote-pairing-target-"+opt.Value)).
+								btn := ui.ButtonBase().Key("btn-remote-pairing-target-" + opt.Value).
 									Label(opt.Label).
 									Tooltip(locale.T("setPageRemoteQRTargetTip", "target", opt.Label)).
-									Padding(Space1, settingsCompactPadX).
-									Radius(RadiusSM)
+									Style(ui.Style{Padding: s.Pad(Space1, settingsCompactPadX), Radius: RadiusSM})
 								if selected {
-									btn.Background(ThemeAccent(c).Alpha(0.14).Over(ThemeSurface(c)))
+									// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+									btn.Background(ThemeAccent().Alpha(0.14).Over(ThemeSurface()))
 								} else {
-									btn.Background(ThemeHover(c))
+									// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+									btn.Background(ThemeHover())
 								}
 								if opt.URL == "" {
 									btn.Disabled(true)
 								} else {
-									btn.Cursor(ui.CursorPointer)
+									// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+									btn.Cursor(s.CursorPointer)
+									// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 									if !selected && btn.Hovered() {
-										btn.Background(ThemeSelected(c))
+										// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+										btn.Background(ThemeSelected())
 									}
 								}
-								focusRing(c, btn)
+								focusRing(btn)
+								// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 								if btn.Clicked() && opt.URL != "" && !selected {
 									setRemotePairingTarget(st, pairing, opt.Value)
 								}
 								btn.Children(func() {
-									color := ThemeSecondaryText(c)
+									color := ThemeSecondaryText()
 									if selected {
-										color = ThemeAccent(c)
+										color = ThemeAccent()
 									}
-									ui.Text(c, opt.Label).FontSize(uiFont(TypeFootnote)).TextColor(color)
+									ui.Text(opt.Label).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color})
 								})
 							}
 						})
@@ -512,29 +512,26 @@ func renderRemotePairingBlock(c *ui.Context, st *SettingsState) {
 				// 按钮文字要足够独特：UI 测试按文字定位，和其它复制按钮重名会命中别的按钮。
 				if tailscaleFQDN != "" {
 					fqdn := tailscaleFQDN
-					ui.Row(c.Key("row-remote-pairing-magicdns")).
-						Gap(Space3).
-						AlignItems(ui.Center).
+					ui.Row().Key("row-remote-pairing-magicdns").
+						Style(ui.Style{Gap: Space3, Align: s.Center}).
 						Children(func() {
-							ui.Text(c, locale.T("setPageRemoteMagicDNSDomain")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
-							ui.Text(c, fqdn).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)).SingleLine()
+							ui.Text(locale.T("setPageRemoteMagicDNSDomain")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+							ui.Text(fqdn).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 							copyFQDN := locale.T("setPageRemoteCopyFQDN")
-							renderRemoteCopyButton(c, st, "btn-remote-pairing-copy-fqdn", copyFQDN, locale.T("setPageRemoteCopiedFQDN"), copyFQDN, fqdn, copiedKey, copiedAt)
+							renderRemoteCopyButton(st, "btn-remote-pairing-copy-fqdn", copyFQDN, locale.T("setPageRemoteCopiedFQDN"), copyFQDN, fqdn, copiedKey, copiedAt)
 						})
 				}
 
-				ui.Row(c.Key("row-remote-pairing-actions")).
-					Gap(Space3).
-					AlignItems(ui.Center).
+				ui.Row().Key("row-remote-pairing-actions").
+					Style(ui.Style{Gap: Space3, Align: s.Center}).
 					Children(func() {
-						btnRefresh := ui.ButtonBase(c.Key("btn-remote-pair-refresh")).
+						btnRefresh := ui.ButtonBase().Key("btn-remote-pair-refresh").
 							Label(locale.T("setPageRemoteRefreshCode")).
 							Tooltip(locale.T("setPageRemoteRefreshTip")).
-							Padding(Space1, settingsCompactPadX).
-							Radius(RadiusSM).
-							Background(ThemeHover(c))
-						stylePairingButton(c, btnRefresh, busy)
-						focusRing(c, btnRefresh)
+							Style(ui.Style{Padding: s.Pad(Space1, settingsCompactPadX), Radius: RadiusSM, Background: ThemeHover()})
+						stylePairingButton(btnRefresh, busy)
+						focusRing(btnRefresh)
+						// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 						if btnRefresh.Clicked() && !busy {
 							st.mu.Lock()
 							st.remote.pairingConfirm = true
@@ -546,40 +543,40 @@ func renderRemotePairingBlock(c *ui.Context, st *SettingsState) {
 							if busy {
 								label = locale.T("setPageRemoteRefreshing")
 							}
-							ui.Text(c, label).FontSize(uiFont(TypeFootnote)).TextColor(ThemeAccent(c))
+							ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 						})
 
 						copyLink := locale.T("setPageRemoteCopyLink")
 						if targetURL != "" {
-							renderRemoteCopyButton(c, st, "btn-remote-copy-link", copyLink, locale.T("setPageRemoteCopiedLink"), copyLink, targetURL, copiedKey, copiedAt)
+							renderRemoteCopyButton(st, "btn-remote-copy-link", copyLink, locale.T("setPageRemoteCopiedLink"), copyLink, targetURL, copiedKey, copiedAt)
 						} else {
-							disabledCopyButton(c, "btn-remote-copy-link", copyLink)
+							disabledCopyButton("btn-remote-copy-link", copyLink)
 						}
 
 						copyLANLink := locale.T("setPageRemoteCopyLANLink")
 						if pairing.LANPairingURL != "" {
-							renderRemoteCopyButton(c, st, "btn-remote-copy-lan-link", copyLANLink, locale.T("setPageRemoteCopiedLANLink"), locale.T("setPageRemoteCopyLANLinkTip"), pairing.LANPairingURL, copiedKey, copiedAt)
+							renderRemoteCopyButton(st, "btn-remote-copy-lan-link", copyLANLink, locale.T("setPageRemoteCopiedLANLink"), locale.T("setPageRemoteCopyLANLinkTip"), pairing.LANPairingURL, copiedKey, copiedAt)
 						} else {
-							disabledCopyButton(c, "btn-remote-copy-lan-link", copyLANLink)
+							disabledCopyButton("btn-remote-copy-lan-link", copyLANLink)
 						}
 					})
 
 				if pairingErr != "" {
-					ui.Text(c, pairingErr).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
+					ui.Text(pairingErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 				}
 			})
 
 	case "expired":
-		renderPairingNotice(c, locale.T("setPageRemoteNoticeExpired"), renderPairNewButton, pairingErr, false)
+		renderPairingNotice(locale.T("setPageRemoteNoticeExpired"), renderPairNewButton, pairingErr, false)
 	case "used":
-		renderPairingNotice(c, locale.T("setPageRemoteNoticeSuccess"), renderPairNewButton, pairingErr, true)
+		renderPairingNotice(locale.T("setPageRemoteNoticeSuccess"), renderPairNewButton, pairingErr, true)
 	default:
-		renderPairingNotice(c, locale.T("setPageRemoteNoticeDone"), renderPairNewButton, pairingErr, false)
+		renderPairingNotice(locale.T("setPageRemoteNoticeDone"), renderPairNewButton, pairingErr, false)
 	}
 }
 
 // renderRemoteDevicesBlock 渲染已授权设备列表：错误、加载中、空态与逐台设备复用原有行结构。
-func renderRemoteDevicesBlock(c *ui.Context, st *SettingsState) {
+func renderRemoteDevicesBlock(st *SettingsState) {
 	st.mu.Lock()
 	devices := st.remote.devices
 	devicesLoaded := st.remote.devicesLoaded
@@ -591,50 +588,53 @@ func renderRemoteDevicesBlock(c *ui.Context, st *SettingsState) {
 	deviceActionErr := st.remote.deviceActionErr
 	st.mu.Unlock()
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if devicesErr != "" {
-		ui.Row(c.Key("row-remote-devices-err")).
-			Padding(settingsRowPadY, settingsRowPadX).
+		ui.Row().Key("row-remote-devices-err").
+			Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX)}).
 			Children(func() {
-				ui.Text(c, locale.T("setPageRemoteDevicesLoadErr", "err", devicesErr)).
-					FontSize(uiFont(TypeBody)).
-					TextColor(ThemeSecondaryText(c))
+				ui.Text(locale.T("setPageRemoteDevicesLoadErr", "err", devicesErr)).
+					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 			})
 		return
 	}
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !devicesLoaded {
-		ui.Row(c.Key("row-remote-devices-loading")).
-			Padding(settingsRowPadY, settingsRowPadX).
+		ui.Row().Key("row-remote-devices-loading").
+			Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX)}).
 			Children(func() {
-				LoadingIndicator(c, "remote-devices-loading-indicator", locale.T("setPageRemoteLoadingDevices"), IconSM)
+				LoadingIndicator("remote-devices-loading-indicator", locale.T("setPageRemoteLoadingDevices"), IconSM)
 			})
 		return
 	}
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(devices) == 0 {
-		ui.Column(c.Key("remote-devices-empty")).Padding(settingsRowPadY, settingsRowPadX).Children(func() {
-			settingStatus(c, "row-remote-devices-empty-status", locale.T("setPageRemoteNoDevices"))
+		ui.Column().Key("remote-devices-empty").Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX)}).Children(func() {
+			settingStatus("row-remote-devices-empty-status", locale.T("setPageRemoteNoDevices"))
 		})
 		return
 	}
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if deviceActionErr != "" {
-		ui.Row(c.Key("row-remote-device-action-err")).
-			Padding(settingsRowPadY, settingsRowPadX).
+		ui.Row().Key("row-remote-device-action-err").
+			Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX)}).
 			Children(func() {
-				ui.Text(c, deviceActionErr).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeDanger(c))
+				ui.Text(deviceActionErr).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 			})
 	}
 
-	ui.Column(c.Key("remote-device-list")).Children(func() {
+	ui.Column().Key("remote-device-list").Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, dev := range devices {
 			if i > 0 {
-				renderSettingsDivider(c, fmt.Sprintf("remote-device-divider-%d", i))
+				renderSettingsDivider(fmt.Sprintf("remote-device-divider-%d", i))
 			}
-			ui.Column(c.Key("remote-device-wrapper-"+dev.ID)).Padding(settingsRowPadY, settingsRowPadX).Children(func() {
-				renderRemoteDeviceRow(c, st, dev, renameDeviceID, renameBusyID, revokeConfirmID, revokeBusyID)
+			ui.Column().Key("remote-device-wrapper-" + dev.ID).Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX)}).Children(func() {
+				renderRemoteDeviceRow(st, dev, renameDeviceID, renameBusyID, revokeConfirmID, revokeBusyID)
 			})
 		}
 	})

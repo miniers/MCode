@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -99,12 +100,12 @@ func turnTimeTooltip(at time.Time) string {
 }
 
 // renderTurnTimeRow 渲染居中的日期时间小字，时间取分隔行记录的时刻，拿不到时不画。
-func renderTurnTimeRow(c *ui.Context, s *chatState, item timelineItem) {
+func renderTurnTimeRow(s *chatState, item timelineItem) {
 	label := turnTimeLabel(item.stampAt, time.Now())
 	if label == "" {
 		return
 	}
-	ui.Row(c.Key(item.id + "-label")).FillWidth().Justify(ui.Center).Children(func() {
-		ui.Text(c, label).FontSize(scaledFont(TypeCaption)).TextColor(ThemeSecondaryText(c)).Tooltip(turnTimeTooltip(item.stampAt))
+	ui.Row().Key(item.id + "-label").Style(ui.Style{Width: style.Fill, Justify: style.Center}).Children(func() {
+		ui.Text(label).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}).Tooltip(turnTimeTooltip(item.stampAt))
 	})
 }

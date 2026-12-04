@@ -12,8 +12,8 @@ func TestSettingsVisual_RowSpacing(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	section := pageGeneral.Sections[1]
 	section.Rows = section.Rows[:1]
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsTreeSection(c, st, section, false)
+	tt := ui.NewTester(func() {
+		renderSettingsTreeSection(st, section, false)
 	}, 1000, 4000)
 	card, ok := tt.Find("设置卡片 general.notifications")
 	if !ok {
@@ -34,7 +34,7 @@ func TestSettingsVisual_RowSpacing(t *testing.T) {
 func TestSettingsVisual_SwarmNoDoubleInset(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.selectSettingsPage("swarm")
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 4000)
 	mainCard, ok := tt.Find("设置卡片 swarm.main")
 	if !ok {
 		t.Fatal("缺少编排卡片")
@@ -95,7 +95,7 @@ func TestSettingsVisual_MCPNoDoubleInset(t *testing.T) {
 	st.agentConfLoaded = true
 	st.mcpServers = []agentconf.MCPServer{{Agent: "custom", Name: "视觉测试 MCP 服务"}}
 	st.selectSettingsPage("mcp")
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 4000)
 	card, ok := tt.Find("设置卡片 mcp.custom")
 	if !ok {
 		t.Fatal("缺少 MCP 服务卡片")

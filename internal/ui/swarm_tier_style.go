@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -14,12 +15,12 @@ import (
 //
 // read 与 deep 的色值在 theme.go 的 swarmTierTealColor / swarmTierPurpleColor，
 // settings_swarm_tiers_test.go 逐个断言 (48, 176, 199) 与 (175, 82, 222)。
-func swarmTierColor(c *ui.Context, tierID string) ui.Color {
+func swarmTierColor(tierID string) s.Color {
 	switch strings.ToLower(strings.TrimSpace(tierID)) {
 	case "read":
 		return swarmTierTealColor
 	case "edit":
-		return ThemeAccent(c)
+		return ThemeAccent()
 	case "deep":
 		return swarmTierPurpleColor
 	case "chore":
@@ -33,43 +34,36 @@ func swarmTierColor(c *ui.Context, tierID string) ui.Color {
 		}
 		switch h % 4 {
 		case 0:
-			return ThemeWarning(c) // 橙色
+			return ThemeWarning() // 橙色
 		case 1:
 			return ThemeIdentity("gwen") // 粉色
 		case 2:
 			return ThemeIdentity("hugo") // 靛蓝色
 		default:
-			return ThemeSuccess(c) // 绿色
+			return ThemeSuccess() // 绿色
 		}
 	}
 }
 
 // renderSwarmTierChip 渲染统一的档位徽章（pill），背景为档位色 15% 透明度，文本 11pt 加粗；
 // 只读档位在文字前追加 10px 闭合锁图标。
-func renderSwarmTierChip(c *ui.Context, key string, name string, tierID string, readOnly bool) {
-	renderSwarmTierChipColored(c, key, name, swarmTierColor(c, tierID), readOnly)
+func renderSwarmTierChip(key string, name string, tierID string, readOnly bool) {
+	renderSwarmTierChipColored(key, name, swarmTierColor(tierID), readOnly)
 }
 
 // renderSwarmTierChipColored 用调用方给定的强调色渲染档位徽章：外观与 renderSwarmTierChip 完全一致，
 // 只是颜色由调用方直接提供（例如汇报胶囊已解析出档位颜色，无需再按 ID 查一次）。
-func renderSwarmTierChipColored(c *ui.Context, key string, name string, col ui.Color, readOnly bool) {
-	ui.Row(c.Key(key)).
-		Padding(Space0, Space2).
-		Radius(RadiusMD).
-		Background(col.Alpha(0.15)).
-		AlignItems(ui.Center).
-		Gap(Space1).
+func renderSwarmTierChipColored(key string, name string, col s.Color, readOnly bool) {
+	ui.Row().Key(key).
+		Style(ui.Style{Padding: s.Pad(Space0, Space2), Radius: RadiusMD, Background: col.Alpha(0.15), Align: s.Center, Gap: Space1}).
 		Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if readOnly {
-				ui.Icon(c, IconLock()).
-					Size(10, 10).
-					TextColor(col)
+				ui.Icon(IconLock()).
+					Style(ui.Style{Width: 10, Height: 10, TextColor: col})
 			}
-			ui.Text(c, name).
-				FontSize(uiFont(TypeCaption)).
-				FontWeight(600).
-				TextColor(col).
-				SingleLine()
+			ui.Text(name).
+				Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: col, MaxLines: 1})
 		})
 }
 

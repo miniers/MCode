@@ -29,8 +29,8 @@ func TestStartupProgressLabel(t *testing.T) {
 
 // 加载窗口的内容里能看到主提示、副提示与进度文字。
 func TestStartupLoadingWindowContent(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderStartupLoading(c, 0, 0)
+	tt := ui.NewTester(func() {
+		renderStartupLoading(0, 0)
 	}, startupLoadingWindowWidth, startupLoadingWindowHeight)
 
 	waitFor(t, tt, func() bool { return tt.HasText("正在整理数据库…") })
@@ -44,8 +44,8 @@ func TestStartupLoadingWindowContent(t *testing.T) {
 // 有进度时窗口内容跟着更新。
 func TestStartupLoadingWindowShowsProgress(t *testing.T) {
 	const mb = int64(1024 * 1024)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderStartupLoading(c, 270*mb, 640*mb)
+	tt := ui.NewTester(func() {
+		renderStartupLoading(270*mb, 640*mb)
 	}, startupLoadingWindowWidth, startupLoadingWindowHeight)
 
 	waitFor(t, tt, func() bool { return tt.HasText("已完成 42%（270 MB / 640 MB）") })

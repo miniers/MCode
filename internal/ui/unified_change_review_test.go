@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"mcode/internal/git"
@@ -53,9 +54,9 @@ func testUnifiedReviewFiles() []git.FileDiff {
 func TestUnifiedChangeReviewSplitToggleExpandCollapseAndRead(t *testing.T) {
 	files := testUnifiedReviewFiles()
 	st := newChangeReviewState()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c.Key("test-review-scroll")).Fill().Children(func() {
-			renderChangeReviewDiff(c, "test-review", st, changeReviewDiffOpts{
+	tt := ui.NewTester(func() {
+		ui.ScrollView().Key("test-review-scroll").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderChangeReviewDiff("test-review", st, changeReviewDiffOpts{
 				Files:              files,
 				MaxExpandedDefault: 3,
 				ShowReadToggle:     true,
@@ -221,14 +222,15 @@ func TestUnifiedChangeReviewSwarmAndKanbanIntegration(t *testing.T) {
 				swarmPanelMu.Unlock()
 
 				builds := 0
-				tt := ui.NewTesterWith(func(c *ui.Context) {
+				tt := ui.NewTesterWith(func() {
+					c := ui.Current()
 					builds++
-					s.init(c)
+					s.init()
 					if st.Bees[0].AcceptanceStep > 0 && st.Bees[0].AcceptanceStartedAt.IsZero() {
 						st.Bees[0].AcceptanceStartedAt = c.Now().Truncate(time.Second)
 					}
-					ui.Scroll(c.Key("swarm-test-scroll")).Fill().Children(func() {
-						renderSwarmMergeReview(c, s, st)
+					ui.ScrollView().Key("swarm-test-scroll").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+						renderSwarmMergeReview(s, st)
 					})
 				}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 				tt.Frame()
@@ -308,11 +310,11 @@ func TestUnifiedChangeReviewSwarmAndKanbanIntegration(t *testing.T) {
 				kanbanMu.Unlock()
 
 				builds := 0
-				tt := ui.NewTesterWith(func(c *ui.Context) {
+				tt := ui.NewTesterWith(func() {
 					builds++
-					s.init(c)
+					s.init()
 					s.applyWorkspaceUpdates()
-					renderTaskDetailContent(c, s, ks)
+					renderTaskDetailContent(s, ks)
 				}, 900, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 
 				s.openTaskDetail(task)

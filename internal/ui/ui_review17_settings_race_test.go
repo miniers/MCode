@@ -113,8 +113,8 @@ func TestUIReview17_MagpieGatewayFormDraftLockRace(t *testing.T) {
 	st.endpoints.editModel = "auto"
 	st.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderMagpieFormSnapshot(c, st, "", "hub")
+	tt := ui.NewTester(func() {
+		renderMagpieFormSnapshot(st, "", "hub")
 	}, 900, 1200)
 
 	done := make(chan struct{})
@@ -163,8 +163,8 @@ func TestUIReview17_RemotePushToggleRollback(t *testing.T) {
 	}
 
 	row := setting{ID: "row-remote-push", Title: "手机离线时推送", Control: remotePushToggleControl{}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsTreeSetting(c, st, row)
+	tt := ui.NewTester(func() {
+		renderSettingsTreeSetting(st, row)
 	}, 900, 200)
 
 	if err := tt.Click("切换手机离线时推送"); err != nil {

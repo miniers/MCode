@@ -31,8 +31,8 @@ func TestKbdKeys(t *testing.T) {
 }
 
 func TestKbdRowVisibleKeys(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		KbdRow(c, "test-kbd", "Cmd+Shift+P", "Esc")
+	tt := ui.NewTester(func() {
+		KbdRow("test-kbd", "Cmd+Shift+P", "Esc")
 	}, 400, 100)
 	for _, label := range append(kbdKeys("Cmd+Shift+P"), "Esc") {
 		if _, ok := tt.Find(label); !ok {

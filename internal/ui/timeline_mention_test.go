@@ -59,9 +59,9 @@ func TestMentionPreviewRefresh(t *testing.T) {
 				delete(mentionPreviewDigests, id)
 				mentionPreviewMu.Unlock()
 			})
-			tt := ui.NewTester(func(c *ui.Context) {
-				anchor := ui.Box(c.Key("anchor")).Size(50, 30)
-				renderMentionPreview(c, s, anchor, key, mentionSegment{ThreadID: id, Text: "@目标会话"})
+			tt := ui.NewTester(func() {
+				anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 50, Height: 30})
+				renderMentionPreview(s, anchor, key, mentionSegment{ThreadID: id, Text: "@目标会话"})
 			}, 800, 600)
 			startMentionPreviewLoad(s, id)
 			select {
@@ -255,9 +255,9 @@ func TestUIReview4MentionPreviewOmitsSubtitle(t *testing.T) {
 		mentionPreviewMu.Unlock()
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		anchor := ui.Box(c.Key("anchor")).Size(50, 30)
-		renderMentionPreview(c, s, anchor, key, mentionSegment{ThreadID: id, Text: "@目标会话"})
+	tt := ui.NewTester(func() {
+		anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 50, Height: 30})
+		renderMentionPreview(s, anchor, key, mentionSegment{ThreadID: id, Text: "@目标会话"})
 	}, 800, 600)
 	tt.Frame()
 	if !tt.HasText("目标会话") {

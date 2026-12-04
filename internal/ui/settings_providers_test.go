@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/testenv"
@@ -42,7 +43,7 @@ func TestSettingsPresetToggleShowsSaveError(t *testing.T) {
 	st.presets.loaded, st.endpoints.loaded = true, true
 	st.presets.items = []ProviderSetting{p}
 	togglePresetProviderEnabled(st, p, false)
-	tt := ui.NewTester(func(c *ui.Context) { renderProvidersCard(c, st, nil) }, 1000, 2000)
+	tt := ui.NewTester(func() { renderProvidersCard(st, nil) }, 1000, 2000)
 	waitFor(t, tt, func() bool { return tt.HasText("preset save failed") })
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -105,7 +106,7 @@ func TestAPIProviderSheet_NativePresets(t *testing.T) {
 				t.Fatalf("供应商条目错误: %+v", entries)
 			}
 			openProviderSheet(st, entries[0].Kind, entries[0].ID)
-			tt := ui.NewTester(func(c *ui.Context) { renderProviderSheetBody(c, st) }, 1000, 3000)
+			tt := ui.NewTester(func() { renderProviderSheetBody(st) }, 1000, 3000)
 			if !tt.HasText("密钥（API Key）") {
 				t.Fatalf("供应商面板缺少 API Key: %v", tt.Texts())
 			}
@@ -125,10 +126,10 @@ func TestProviderAddSheet_TwoKinds(t *testing.T) {
 	st.presets.items = []ProviderSetting{{ID: "api", Name: "示例预置", Kind: "api"}, {ID: "configured", Name: "已配置预置", Kind: "api", HasAPIKey: true}, {ID: "magpie", Name: "Magpie", Kind: "api"}}
 	enabled := false
 	candidates := []providerListEntry{{ID: "cli", Name: "示例 CLI", CanToggle: true, Toggle: func(v bool) { enabled = v }}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-add")).Children(func() {
-			renderProviderAddSheetBody(c, st, candidates)
-			renderProviderAddSheetFooter(c, st)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-add").Children(func() {
+			renderProviderAddSheetBody(st, candidates)
+			renderProviderAddSheetFooter(st)
 		})
 	}, 1000, 3000)
 	waitFor(t, tt, func() bool { return tt.HasText("启用 示例 CLI") })
@@ -201,8 +202,8 @@ func TestSettingsProviders_ListRender(t *testing.T) {
 	if len(entries) != 1 || entries[0].ID != "ep-1" || entries[0].Name != "本地网关" || entries[0].Status != "未配置密钥" || entries[0].Kind != "custom" {
 		t.Fatalf("列表错误: %+v", entries)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-sheet")).Children(func() { renderAPIProviderSheetSections(c, st, "custom", "ep-1") })
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-sheet").Children(func() { renderAPIProviderSheetSections(st, "custom", "ep-1") })
 	}, 1000, 3000)
 	if _, ok := tt.Find("编辑端点 BaseURL"); !ok {
 		t.Fatal("面板缺少地址输入框")
@@ -220,10 +221,10 @@ func TestSettingsProviders_CreateCustomEndpoint(t *testing.T) {
 	fake := NewFakeClient()
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
 	st.presets.loaded = true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-add")).Children(func() {
-			renderProviderAddSheetBody(c, st, nil)
-			renderProviderAddSheetFooter(c, st)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-add").Children(func() {
+			renderProviderAddSheetBody(st, nil)
+			renderProviderAddSheetFooter(st)
 		})
 	}, 1000, 3000)
 	if err := tt.Click("API Key"); err != nil {
@@ -258,8 +259,8 @@ func TestSettingsProviders_EditEndpointKeepKey(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
 	st.endpoints.loaded = true
 	st.endpoints.endpoints = []CustomEndpoint{ep}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-sheet")).Children(func() { renderAPIProviderSheetSections(c, st, "custom", ep.ID) })
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-sheet").Children(func() { renderAPIProviderSheetSections(st, "custom", ep.ID) })
 	}, 1000, 3000)
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -285,7 +286,7 @@ func TestSettingsProviders_ToggleEnabled(t *testing.T) {
 		t.Fatal("缺少启用开关")
 	}
 	entries[0].Toggle(false)
-	tt := ui.NewTester(func(c *ui.Context) {}, 100, 100)
+	tt := ui.NewTester(func() {}, 100, 100)
 	waitFor(t, tt, func() bool {
 		fake.mu.Lock()
 		defer fake.mu.Unlock()
@@ -301,8 +302,8 @@ func TestSettingsProviders_DeleteWithConfirmation(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
 	st.endpoints.loaded = true
 	st.endpoints.endpoints = []CustomEndpoint{ep}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-sheet")).Children(func() { renderAPIProviderSheetSections(c, st, "custom", ep.ID) })
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-sheet").Children(func() { renderAPIProviderSheetSections(st, "custom", ep.ID) })
 	}, 1000, 3000)
 	if err := tt.Click("删除"); err != nil {
 		t.Fatal(err)
@@ -340,8 +341,8 @@ func TestSettingsProviders_TestConnection(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
 	st.endpoints.loaded = true
 	st.endpoints.endpoints = []CustomEndpoint{ep}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-sheet")).Children(func() { renderAPIProviderSheetSections(c, st, "custom", ep.ID) })
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-sheet").Children(func() { renderAPIProviderSheetSections(st, "custom", ep.ID) })
 	}, 1000, 3000)
 	if err := tt.Click("测试连接"); err != nil {
 		t.Fatal(err)
@@ -364,8 +365,8 @@ func TestSettingsProviders_ClientError(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
 	st.endpoints.loaded = true
 	st.endpoints.endpoints = []CustomEndpoint{ep}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-sheet")).Children(func() { renderAPIProviderSheetSections(c, st, "custom", ep.ID) })
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-sheet").Children(func() { renderAPIProviderSheetSections(st, "custom", ep.ID) })
 	}, 1000, 3000)
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -464,8 +465,8 @@ func TestSettingsProviders_PresetRowShowsCredits(t *testing.T) {
 	st.presets.loaded = true
 	st.presets.items = []ProviderSetting{{ID: "deepseek", Name: "DeepSeek", Kind: "api", Enabled: true, HasAPIKey: true}}
 	st.providerRows.credits = map[string]ProviderCredits{"deepseek": {Provider: "deepseek", Total: 3.5, Currency: "USD", AmountText: "$3.50", BreakdownText: "充值 $5.00 · 已用 $1.50", Usable: true}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-sheet")).Children(func() { renderAPIProviderSheetSections(c, st, "preset", "deepseek") })
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-sheet").Children(func() { renderAPIProviderSheetSections(st, "preset", "deepseek") })
 	}, 1000, 3000)
 	for _, text := range []string{"余额", "$3.50", "充值 $5.00 · 已用 $1.50"} {
 		if !tt.HasText(text) {
@@ -490,8 +491,8 @@ func TestSettingsProviders_PresetSectionInSettingsPage(t *testing.T) {
 	st.presets.loaded = true
 	st.presets.items = []ProviderSetting{{ID: "deepseek", Name: "DeepSeek", Kind: "api", DefaultModel: "deepseek-chat", DefaultBaseURL: "https://api.deepseek.com"}}
 	openProviderSheet(st, "preset", "deepseek")
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("preset-sheet-test")).Children(func() { renderProviderSheetBody(c, st) })
+	tt := ui.NewTester(func() {
+		ui.Column().Key("preset-sheet-test").Children(func() { renderProviderSheetBody(st) })
 	}, 1000, 3000)
 	waitFor(t, tt, func() bool {
 		return tt.HasText("设置卡片 sec-provider-account") &&
@@ -507,8 +508,8 @@ func TestSettingsProviders_FooterTestResultState(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.endpoints.loaded = true
 	st.endpoints.endpoints = []CustomEndpoint{ep}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c.Key("footer-test")).Children(func() { renderAPIProviderSheetFooter(c, st, "custom", ep.ID) })
+	tt := ui.NewTester(func() {
+		ui.Row().Key("footer-test").Children(func() { renderAPIProviderSheetFooter(st, "custom", ep.ID) })
 	}, 1000, 3000)
 	waitFor(t, tt, func() bool { return tt.HasText("保存") })
 
@@ -531,8 +532,8 @@ func TestSettingsProviders_FooterButtonsRightAligned(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.endpoints.loaded = true
 	st.endpoints.endpoints = []CustomEndpoint{ep}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c.Key("footer-align-test")).FillWidth().Children(func() { renderAPIProviderSheetFooter(c, st, "custom", ep.ID) })
+	tt := ui.NewTester(func() {
+		ui.Row().Key("footer-align-test").Style(ui.Style{Width: s.Fill}).Children(func() { renderAPIProviderSheetFooter(st, "custom", ep.ID) })
 	}, 720, 600)
 	waitFor(t, tt, func() bool { return tt.HasText("保存") })
 
@@ -713,10 +714,10 @@ func TestSettingsProviders_MagpieEndpointNotListed(t *testing.T) {
 	if len(entries) != 1 || entries[0].ID != "plain" {
 		t.Fatalf("列表包含 Magpie: %+v", entries)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-add")).Children(func() {
-			renderProviderAddSheetBody(c, st, nil)
-			renderProviderAddSheetFooter(c, st)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-add").Children(func() {
+			renderProviderAddSheetBody(st, nil)
+			renderProviderAddSheetFooter(st)
 		})
 	}, 1000, 3000)
 	if err := tt.Click("API Key"); err != nil {
@@ -732,10 +733,10 @@ func TestSettingsProviders_MagpieEndpointNotListed(t *testing.T) {
 func TestSettingsProviders_FormHasNoMagpieCheckbox(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	st.presets.loaded = true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("test-add")).Children(func() {
-			renderProviderAddSheetBody(c, st, nil)
-			renderProviderAddSheetFooter(c, st)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("test-add").Children(func() {
+			renderProviderAddSheetBody(st, nil)
+			renderProviderAddSheetFooter(st)
 		})
 	}, 1000, 3000)
 	if err := tt.Click("API Key"); err != nil {
@@ -767,10 +768,10 @@ func TestSettingsProviders_RowDescriptionsReplacedByPlaceholders(t *testing.T) {
 	openCustomEndpointForm(st, &ep, endpointFormScopeCustom)
 	st.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("desc-test")).Children(func() {
-			renderAPIProviderSheetSections(c, st, "preset", "deepseek")
-			renderPageCustomEndpoints(c, st)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("desc-test").Children(func() {
+			renderAPIProviderSheetSections(st, "preset", "deepseek")
+			renderPageCustomEndpoints(st)
 		})
 	}, 1000, 4000)
 	for _, desc := range []string{"这个网关在列表里显示的名字", "例如 https://host/v1", "不填则按请求里的 model 透传", "只保存在本机配置文件", "留空则用供应商默认值"} {

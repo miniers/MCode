@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -21,9 +22,9 @@ type ButtonOpts struct {
 	Label    string
 	Variant  ButtonVariant
 	Size     float32
-	Muted    bool // 前景用次要文字色，用于消息操作栏这类淡色按钮
-	Disabled bool
-	Loading  bool
+	Muted    bool        // 前景用次要文字色，用于消息操作栏这类淡色按钮
+	Disabled func() bool // 可变状态：传 sig.Get 或闭包；nil 为否
+	Loading  func() bool // 同 Disabled
 	OnClick  func()
 	Tooltip  string
 }
@@ -36,13 +37,16 @@ type IconButtonProps struct {
 	Label    string // 必填；为空时依次使用 Tooltip 和「按钮」。
 	Size     float32
 	Variant  ButtonVariant
-	Muted    bool // 前景用次要文字色，用于消息操作栏这类淡色按钮
-	Active   bool
-	Disabled bool
-	Loading  bool
+	Muted    bool        // 前景用次要文字色，用于消息操作栏这类淡色按钮
+	Active   func() bool // 可变状态：传 sig.Get 或闭包；nil 为否
+	Disabled func() bool // 同 Active
+	Loading  func() bool // 同 Active
 	OnClick  func()
 	Tooltip  string
 }
+
+// isOn 读取可变布尔属性，nil 为否。在 Style 函数、Show、Dynamic 里调用会被追踪。
+func isOn(f func() bool) bool { return f != nil && f() }
 
 func (s *chatState) setWindowActive(active bool) {
 	if s.windowActive.Swap(active) != active {
@@ -50,22 +54,13 @@ func (s *chatState) setWindowActive(active bool) {
 	}
 }
 
-func windowActiveFor(c *ui.Context) bool {
+// windowActiveFor 返回当前窗口是否处于活动态；在 Style 函数里调用会随窗口激活切换更新。
+func windowActiveFor() bool {
+	c := ui.Current()
 	if c == nil {
 		return true
 	}
-	services := c.Services()
-	if services == (ui.Services{}) {
-		return true
-	}
-	chatWindowsMu.RLock()
-	defer chatWindowsMu.RUnlock()
-	for _, state := range chatWindows {
-		if state.uiServices() == services {
-			return state.windowActive.Load()
-		}
-	}
-	return true
+	return c.WindowActive().Get()
 }
 
 func buttonSize(size float32) float32 {
@@ -81,7 +76,7 @@ func buttonSize(size float32) float32 {
 const inactiveAccentAlpha float32 = 0.18
 
 // inactiveAccentFor 按窗口聚焦状态降级强调色：失焦时退为三级文本色的低透明叠加。
-func inactiveAccentFor(active bool, accent, tertiary ui.Color) ui.Color {
+func inactiveAccentFor(active bool, accent, tertiary style.Color) style.Color {
 	if !active {
 		return tertiary.Alpha(inactiveAccentAlpha)
 	}
@@ -89,11 +84,11 @@ func inactiveAccentFor(active bool, accent, tertiary ui.Color) ui.Color {
 }
 
 // inactiveAccent 用当前窗口的聚焦状态降级强调色。
-func inactiveAccent(c *ui.Context, accent ui.Color) ui.Color {
-	return inactiveAccentFor(windowActiveFor(c), accent, ThemeTertiaryText(c))
+func inactiveAccent(accent style.Color) style.Color {
+	return inactiveAccentFor(windowActiveFor(), accent, ThemeTertiaryText())
 }
 
-func buttonPrimaryColor(active bool, accent, tertiary ui.Color) ui.Color {
+func buttonPrimaryColor(active bool, accent, tertiary style.Color) style.Color {
 	return inactiveAccentFor(active, accent, tertiary)
 }
 
@@ -104,24 +99,24 @@ const (
 )
 
 type buttonColors struct {
-	accent, accentHover, accentPressed, tertiary  ui.Color
-	overlaySelected, overlayHover, overlayPressed ui.Color
-	danger                                        ui.Color
+	accent, accentHover, accentPressed, tertiary  style.Color
+	overlaySelected, overlayHover, overlayPressed style.Color
+	danger                                        style.Color
 }
 
-func buttonOverlay(base, overlay ui.Color) ui.Color {
+func buttonOverlay(base, overlay style.Color) style.Color {
 	alpha := float32(overlay.A) / 255
 	baseAlpha := float32(base.A) / 255
 	combined := alpha + baseAlpha*(1-alpha)
 	if combined == 0 {
-		return ui.Transparent
+		return style.Transparent
 	}
 	color := base.Mix(overlay, alpha/combined)
 	color.A = uint8(combined*255 + 0.5)
 	return color
 }
 
-func buttonBackground(variant ButtonVariant, active, windowActive bool, hover, press float32, colors buttonColors) ui.Color {
+func buttonBackground(variant ButtonVariant, active, windowActive bool, hover, press float32, colors buttonColors) style.Color {
 	if variant == ButtonPrimary {
 		bg := buttonPrimaryColor(windowActive, colors.accent, colors.tertiary)
 		if windowActive {
@@ -129,7 +124,7 @@ func buttonBackground(variant ButtonVariant, active, windowActive bool, hover, p
 		}
 		return bg
 	}
-	bg := ui.Transparent
+	bg := style.Transparent
 	if variant == ButtonDanger {
 		bg = colors.danger.Alpha(dangerBaseAlpha)
 	}
@@ -147,7 +142,7 @@ func buttonBackground(variant ButtonVariant, active, windowActive bool, hover, p
 	return bg.Mix(buttonOverlay(bg, colors.overlayHover), hover).Mix(buttonOverlay(bg, colors.overlayPressed), press)
 }
 
-func buttonForeground(variant ButtonVariant, muted, disabled bool, primary, secondary, tertiary, onAccent, danger ui.Color) ui.Color {
+func buttonForeground(variant ButtonVariant, muted, disabled bool, primary, secondary, tertiary, onAccent, danger style.Color) style.Color {
 	if disabled {
 		return tertiary
 	}
@@ -163,29 +158,32 @@ func buttonForeground(variant ButtonVariant, muted, disabled bool, primary, seco
 	return primary
 }
 
-func Button(c *ui.Context, p ButtonOpts) ui.Element {
-	return renderButton(c, p, false, false)
+func Button(p ButtonOpts) ui.Element {
+	return renderButton(p, false, nil)
 }
 
-func IconButton(c *ui.Context, p IconButtonProps) ui.Element {
+func IconButton(p IconButtonProps) ui.Element {
 	if p.Label == "" {
 		p.Label = p.Tooltip
 		if p.Label == "" {
 			p.Label = locale.T("miscButtonLabel")
 		}
 	}
-	return renderButton(c, ButtonOpts{
+	return renderButton(ButtonOpts{
 		Key: p.Key, Icon: p.Icon, Label: p.Label, Size: p.Size,
 		Variant: p.Variant, Muted: p.Muted, Disabled: p.Disabled, Loading: p.Loading,
 		OnClick: p.OnClick, Tooltip: p.Tooltip,
 	}, true, p.Active)
 }
 
-func renderButton(c *ui.Context, p ButtonOpts, iconOnly, active bool) ui.Element {
-	ctx := c
-	if p.Key != nil {
-		ctx = c.Key(p.Key)
-	}
+// buttonMotionStyle 让按钮的底色与按下缩放一起过渡；减少动效时用 motionStyle 清零。
+var buttonMotionStyle = ui.Style{Transition: &ui.Transition{
+	Animation: ui.Animation{Duration: DurFast, Ease: EaseSnap}, Colors: true, Pose: true,
+}}
+
+const buttonPressScale = 0.975
+
+func renderButton(p ButtonOpts, iconOnly bool, active func() bool) ui.Element {
 	size := buttonSize(p.Size)
 	pad, radius, font, iconSize := Space3, RadiusMD, TypeBody, IconMD
 	switch size {
@@ -200,85 +198,108 @@ func renderButton(c *ui.Context, p ButtonOpts, iconOnly, active bool) ui.Element
 	if label == "" {
 		label = p.Text
 	}
-	wrapDisabledTooltip := p.Disabled && p.Tooltip != ""
-	buildButton := func(btnCtx *ui.Context) ui.Element {
-		// 布局尺寸等于视觉尺寸：底框自身就是绘制矩形，也不再撑大所在行。
-		// mygo 没有不占布局的扩展命中区，所以命中区只能等于 Size。
-		b := ui.ButtonBase(btnCtx).Height(size).Radius(radius).Gap(Space2).Label(label)
-		if iconOnly {
-			b.Width(size)
-		} else {
-			b.Padding(0, pad)
-		}
+	disabled := func() bool { return isOn(p.Disabled) || isOn(p.Loading) }
+	// mygo 的 Tooltip 会跳过禁用的元素；可能被禁用的按钮带 Tooltip 时，包一层未禁用容器承载它，布局尺寸仍跟随按钮。
+	wrapTooltip := p.Disabled != nil && p.Tooltip != ""
+	fg := func() style.Color {
+		return buttonForeground(
+			p.Variant, p.Muted, isOn(p.Disabled),
+			ThemePrimaryText(), ThemeSecondaryText(), ThemeTertiaryText(),
+			ThemeOnAccent(), ThemeDanger(),
+		)
+	}
+	// 布局尺寸等于视觉尺寸：底框自身就是绘制矩形，也不再撑大所在行。
+	// mygo 没有不占布局的扩展命中区，所以命中区只能等于 Size。
+	build := func() ui.Element {
+		b := ui.ButtonBase().Label(label).Disabled(disabled).Style(func() ui.Style {
+			off := disabled()
+			colors := buttonColors{
+				accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
+				tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
+				overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
+			}
+			on, win := isOn(active), windowActiveFor()
+			st := ui.Style{
+				Height: style.Px(size), Radius: radius, Gap: Space2, TextColor: fg(),
+				Background: buttonBackground(p.Variant, on, win, 0, 0, colors),
+			}
+			if iconOnly {
+				st.Width = style.Px(size)
+			} else {
+				st.Padding = style.Pad(0, pad)
+			}
+			if p.Variant == ButtonSecondary {
+				st.BorderWidth, st.BorderColor = 1, ThemeBorder()
+			}
+			still := reduceMotion()
+			if !still {
+				st = st.With(motionStyle(buttonMotionStyle))
+				st.Pose = style.Pose{Scale: 1}
+			}
+			if !off {
+				st.Hover = &ui.Style{Background: buttonBackground(p.Variant, on, win, 1, 0, colors)}
+				st.Pressed = &ui.Style{Background: buttonBackground(p.Variant, on, win, 1, 1, colors)}
+				if !still {
+					st.Pressed.Pose = style.Pose{Scale: buttonPressScale}
+				}
+			}
+			return st
+		})
 		switch {
-		case wrapDisabledTooltip:
-			b.Description(p.Tooltip)
+		case wrapTooltip:
+			b.Description(func() string {
+				if disabled() {
+					return p.Tooltip
+				}
+				return ""
+			})
 		case p.Tooltip != "":
 			b.Tooltip(p.Tooltip)
 		case iconOnly:
 			b.Tooltip(label)
 		}
-		disabled := p.Disabled || p.Loading
-		if disabled {
-			b.Disabled(true)
-		} else if p.OnClick != nil {
+		if p.OnClick != nil {
 			b.OnClick(p.OnClick)
 		}
-
-		fg := buttonForeground(
-			p.Variant, p.Muted, p.Disabled,
-			ThemePrimaryText(c), ThemeSecondaryText(c), ThemeTertiaryText(c),
-			ThemeOnAccent(c), ThemeDanger(c),
-		)
-		hoverTarget, pressTarget := float32(0), float32(0)
-		if !disabled && b.Hovered() {
-			hoverTarget = 1
-		}
-		if !disabled && b.Pressed() {
-			pressTarget = 1
-		}
-		hover := b.AnimateTo("button-hover", hoverTarget, ui.Animation{Duration: animateDuration(c, DurSnap), Ease: EaseSnap})
-		press := b.AnimateTo("button-press", pressTarget, ui.Animation{Duration: animateDuration(c, DurFast), Ease: EaseSnap})
-		bg := buttonBackground(p.Variant, active, windowActiveFor(c), hover, press, buttonColors{
-			accent: ThemeAccent(c), accentHover: ThemeAccentHover(c), accentPressed: ThemeAccentPressed(c),
-			tertiary: ThemeTertiaryText(c), overlaySelected: ThemeOverlaySelected(c),
-			overlayHover: ThemeOverlayHover(c), overlayPressed: ThemeOverlayPressed(c), danger: ThemeDanger(c),
-		})
-		b.Background(bg)
-		if p.Variant == ButtonSecondary {
-			b.Border(1, ThemeBorder(c))
-		}
-		focusRing(c, b)
-		scale := motionPressScale(c, b, "button-press-scale", !disabled && b.Pressed())
-		b.Scale(scale, scale).Children(func() {
-			if p.Loading {
-				LoadingIndicator(c, nil, "", iconSize, fg)
-			} else if p.Icon != nil {
-				ui.Icon(c, p.Icon).Size(iconSize, iconSize).TextColor(fg)
+		focusRing(b)
+		b.Children(func() {
+			icon := func() {
+				if p.Icon != nil {
+					ui.Icon(p.Icon).Style(ui.Style{Width: style.Px(iconSize), Height: style.Px(iconSize)})
+				}
+			}
+			if p.Loading != nil {
+				ui.Show(p.Loading, func() {
+					ui.Dynamic(func() { LoadingIndicator(nil, "", iconSize, fg()) })
+				}, icon)
+			} else {
+				icon()
 			}
 			if p.Text != "" {
-				ui.Text(c, p.Text).FontSize(font).TextColor(fg)
+				ui.Text(p.Text).Style(ui.Style{FontSize: font})
 			}
 		})
 		return b
 	}
-	if !wrapDisabledTooltip {
-		return buildButton(ctx)
+	if !wrapTooltip {
+		b := build()
+		if p.Key != nil {
+			b.Key(p.Key)
+		}
+		return b
 	}
-	// mygo 的 Tooltip 会跳过带 flagDisabled 的元素；包一层未禁用容器承载 Tooltip，布局尺寸仍跟随按钮。
-	wrap := ui.Box(ctx).Shrink(0).Tooltip(p.Tooltip)
+	wrapStyle := ui.Style{NoShrink: true}
 	if iconOnly {
-		wrap.Width(size)
+		wrapStyle.Width = style.Px(size)
 	}
-	wrap.Children(func() {
-		buildButton(c)
-	})
-	return wrap
+	wrap := ui.Box().Style(wrapStyle).Tooltip(p.Tooltip)
+	if p.Key != nil {
+		wrap.Key(p.Key)
+	}
+	return wrap.Children(func() { build() })
 }
 
-// focusRing 在元素具备键盘焦点可见态时绘制双层零模糊聚焦描边。
-func focusRing(c *ui.Context, e ui.Element) {
-	if e.FocusVisible() {
-		e.Shadow(0, 0, 0, 2, ThemeAccent(c)).Shadow(0, 0, 0, 1, ThemeSurfaceCard(c))
-	}
+// focusRing 让元素的键盘焦点环用强调色；环本身由引擎在键盘聚焦时绘制。
+func focusRing(e ui.Element) {
+	ui.Effect(func() { e.FocusRingColor(ThemeAccent()) })
 }

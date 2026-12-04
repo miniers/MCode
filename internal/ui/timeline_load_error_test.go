@@ -52,7 +52,7 @@ func TestTimelineLoadErrorRetry(t *testing.T) {
 				if !s.composerDockDecisionFor(true, "t1").Docked {
 					t.Fatal("错误行需要显示在时间线")
 				}
-				tt := ui.NewTester(func(c *ui.Context) { renderTimelineLoadError(c, s, items[0]) }, 800, 300)
+				tt := ui.NewTester(func() { renderTimelineLoadError(s, items[0]) }, 800, 300)
 				for i := 0; i < 3; i++ {
 					tt.Frame()
 				}
@@ -97,7 +97,7 @@ func TestImagePreviewLoadErrorState(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	defer s.close()
 	s.imagePreview = &imagePreviewState{url: path}
-	tt := ui.NewTester(func(c *ui.Context) { renderImagePreviewOverlay(c, s) }, 800, 600)
+	tt := ui.NewTester(func() { renderImagePreviewOverlay(s) }, 800, 600)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}

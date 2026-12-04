@@ -34,7 +34,7 @@ func TestSettingsAdvancedPage_TogglePersists(t *testing.T) {
 	t.Cleanup(func() { setSettingsSectionExpanded(advancedMemory.ID, false) })
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, nil, newChatState(NewFakeClient()))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageNowledge(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageNowledge(st) }, 1000, 4000)
 	tt.Frame()
 	if err := tt.Click("高级设置"); err != nil {
 		t.Fatalf("展开高级设置失败: %v", err)

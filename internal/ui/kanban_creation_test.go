@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -232,8 +233,8 @@ func TestKanbanQuickAddUsesSelectedScope(t *testing.T) {
 	s, ks, client := creationSetup()
 	s.setKanbanScope("p2", false)
 	defer stopKanbanWatch(s)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() { renderTodoQuickAdd(c, s, ks) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderTodoQuickAdd(s, ks) })
 	}, 840, 520)
 	tt.Frame()
 	if err := tt.Click("kanban-quick-add-toggle"); err != nil {
@@ -255,9 +256,9 @@ func TestKanbanQuickAddAllProjectsRequiresSelection(t *testing.T) {
 	s.projects = []Project{{ID: "p1", Name: "项目 A", Path: "/a"}, {ID: "p2", Name: "项目 B", Path: "/b"}}
 	s.setKanbanScope("", true)
 	defer stopKanbanWatch(s)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() { renderTodoQuickAdd(c, s, ks) })
-		renderKanbanNewTaskSheet(c, s)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderTodoQuickAdd(s, ks) })
+		renderKanbanNewTaskSheet(s)
 	}, 840, 520)
 	tt.Frame()
 	if err := tt.Click("kanban-quick-add-toggle"); err != nil {

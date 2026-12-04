@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -29,7 +30,7 @@ func modelIndexByID(models []ModelInfo, id string) int {
 }
 
 // renderModelPickerListPage 渲染模型列表选择页：顶部返回按钮与搜索框，其下为单列分组可折叠模型列表。
-func renderModelPickerListPage(c *ui.Context, p ModelPickerProps, state *ModelPickerState, side ModelPickerSide) {
+func renderModelPickerListPage(p ModelPickerProps, state *ModelPickerState, side ModelPickerSide) {
 	scopeKey := p.ScopeKey
 	// 分组保留当前会话正在使用的供应商，精选仅显示已启用供应商的模型。
 	// 只影响展示，配置里的 ModelList 不做任何改动。
@@ -109,41 +110,42 @@ func renderModelPickerListPage(c *ui.Context, p ModelPickerProps, state *ModelPi
 		}
 	}
 
-	body := ui.Column(c.Key(p.KeyPrefix + "model-list-column")).
-		MinWidth(0).
-		FillWidth()
+	body := ui.Column().Key(p.KeyPrefix + "model-list-column").
+		Style(ui.Style{MinWidth: s.Px(0), Width: s.Fill})
 	body.Children(func() {
 		// 搜索框固定在正文顶部：列表滚动时返回按钮与搜索框都不动。
-		ui.Row(c.Key(p.KeyPrefix+"model-list-search-row")).
-			AlignItems(ui.Center).
-			Gap(Space2).
-			Padding(Space2, Space3, Space1, Space1).
-			FillWidth().
+		ui.Row().Key(p.KeyPrefix + "model-list-search-row").
+			Style(ui.Style{Align: s.Center, Gap: Space2, Padding: s.Pad(
+
+				Space2, Space3, Space1, Space1), Width: s.Fill}).
 			Children(func() {
 				if !p.ListOnly {
-					renderModelPickerBackButton(c, p.KeyPrefix, onBack)
+					renderModelPickerBackButton(p.KeyPrefix, onBack)
 				}
-				SearchField(c, TextFieldProps{Key: p.KeyPrefix + "model-list-search", Value: &state.searchQuery, Label: "model-list-search-input", Placeholder: locale.T("cmpSearchModelsPlaceholder"), FillWidth: true, AutoFocus: true, OnChange: func(string) { modelPickerInvalidate(p) }})
+				SearchField(TextFieldProps{Key: p.KeyPrefix + "model-list-search", Value: &state.searchQuery, Label: "model-list-search-input", Placeholder: locale.T("cmpSearchModelsPlaceholder"), FillWidth: true, AutoFocus: true, OnChange: func(string) { modelPickerInvalidate(p) }})
 			})
-		renderModelPickerListRegion(c, p, state, side, selection, query, providers, pinned, onPick)
+		renderModelPickerListRegion(p, state, side, selection, query, providers, pinned, onPick)
 	})
-	modelPickerPageTransition(c, body, state, modelPickerPageDepth(p, state, side))
+	modelPickerPageTransition(body, state, modelPickerPageDepth(p, state, side))
 }
 
 // renderModelPickerListRegion 渲染搜索框下方的列表：固定为按 Agent 折叠的分组列表，
 // 搜索词非空时同一套卡片只显示命中的模型并强制展开。
-func renderModelPickerListRegion(c *ui.Context, p ModelPickerProps, state *ModelPickerState, side ModelPickerSide,
+func renderModelPickerListRegion(p ModelPickerProps, state *ModelPickerState, side ModelPickerSide,
 	selection ModelSelection, query string,
 	providers []ProviderInfo, pinned []modelPickerPinnedEntry, onPick func(ProviderInfo, ModelInfo)) {
+	c := ui.Current()
 	var list ui.Element
+	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if isAppFlyoutServices(c.Services()) && p.NativeMenu == nil {
-		list = ui.Column(c.Key(p.KeyPrefix + "model-list-rows"))
+		list = ui.Column().Key(p.KeyPrefix + "model-list-rows")
 	} else {
-		list = ui.Scroll(c.Key(p.KeyPrefix+"model-list-rows")).MaxHeight(400).ScrollbarInsets(4, 0, 4, 0)
+		list = ui.ScrollView().Key(p.KeyPrefix + "model-list-rows").Style(ui.Style{MaxHeight: 400}).ScrollbarInsets(s.Pad(4, 0, 4, 0))
 	}
 	list.MinWidth(0).FillWidth().Children(func() {
 		// 搜索态复用同一套分组卡片：保留 Agent 标题行，只显示命中的模型。
-		renderModelPickerGroupedList(c, p, state, side, selection, providers, pinned, query, onPick)
+		renderModelPickerGroupedList(p, state, side, selection, providers, pinned, query, onPick)
 	})
 }
 
@@ -180,33 +182,28 @@ func modelPickerDefaultOpenCard(providers []ProviderInfo, pinned []modelPickerPi
 }
 
 // renderModelPickerListCard 渲染列表页的分组卡片容器，用于分隔收藏与各 Agent 分组。
-func renderModelPickerListCard(c *ui.Context, key string, body func()) {
-	ui.Column(c.Key(key)).
-		Gap(Space0).
-		Padding(Space1).
-		Radius(RadiusLG).
-		Background(modelPickerCardBg).
-		FillWidth().
+func renderModelPickerListCard(key string, body func()) {
+	ui.Column().Key(key).
+		Style(ui.Style{Gap: Space0, Padding: s.Pad(
+			Space1), Radius: RadiusLG, Background: modelPickerCardBg, Width: s.Fill}).
 		Children(body)
 }
 
 // renderModelPickerCollapsibleCard 渲染列表页可折叠分组卡片：标题行固定在顶部，展开时渲染分隔线与带折叠动效的行体。
-func renderModelPickerCollapsibleCard(c *ui.Context, keyPrefix, keySuffix, title string, open bool,
+func renderModelPickerCollapsibleCard(keyPrefix, keySuffix, title string, open bool,
 	icon, trailing, onToggle, body func()) {
-	renderModelPickerListCard(c, keyPrefix+"-wrap"+keySuffix, func() {
-		renderModelPickerAgentHeader(c, keyPrefix+keySuffix, icon, title, !open, trailing, onToggle)
+	renderModelPickerListCard(keyPrefix+"-wrap"+keySuffix, func() {
+		renderModelPickerAgentHeader(keyPrefix+keySuffix, icon, title, !open, trailing, onToggle)
 		if !open {
 			return
 		}
-		ui.Box(c.Key(keyPrefix+"-divider"+keySuffix)).
-			Height(Hairline).
-			Margin(0, Space3).
-			Background(modelPickerDivider).
-			FillWidth()
-		ui.Column(c.Key(keyPrefix + "-body" + keySuffix)).
-			Gap(Space0).
-			FillWidth().
-			Transition(motionCollapse(c)).
+		ui.Box().Key(keyPrefix + "-divider" + keySuffix).
+			Style(ui.Style{Height: s.Px(Hairline), Margin: s.Pad(
+				0, Space3), Background: modelPickerDivider, Width: s.Fill})
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		ui.Column().Key(keyPrefix + "-body" + keySuffix).
+			Style(ui.Style{Gap: Space0, Width: s.Fill}).
+			Transition(motionCollapse()).
 			Children(body)
 	})
 }
@@ -214,28 +211,28 @@ func renderModelPickerCollapsibleCard(c *ui.Context, keyPrefix, keySuffix, title
 // renderModelPickerGroupedList 渲染列表页纵向分组：非搜索态依次包含档位编辑提示、主导侧配对、
 // 执行侧跟随主导、执行侧档位、收藏以及按 Agent 折叠的模型分组；搜索态复用同一套分组卡片，
 // 只保留命中模型的 Agent 组（标题行照常显示，卡片强制展开），便于分辨模型属于哪个 Agent。
-func renderModelPickerGroupedList(c *ui.Context, p ModelPickerProps, state *ModelPickerState, side ModelPickerSide,
+func renderModelPickerGroupedList(p ModelPickerProps, state *ModelPickerState, side ModelPickerSide,
 	selection ModelSelection, providers []ProviderInfo, pinned []modelPickerPinnedEntry,
 	query string, onPick func(ProviderInfo, ModelInfo)) {
 	searching := strings.TrimSpace(query) != ""
-	ui.Column(c.Key(p.KeyPrefix+"model-list-items")).
-		Gap(Space3).
-		MinWidth(0).
-		Padding(0, 0, Space2, 0).
-		FillWidth().
+	ui.Column().Key(p.KeyPrefix + "model-list-items").
+		Style(ui.Style{Gap: Space3, MinWidth: s.Px(
+			0), Padding: s.Pad(
+
+			0, 0, Space2, 0), Width: s.Fill}).
 		Children(func() {
 			if side == ModelPickerSideBees && state != nil && state.TierEditing != "" {
-				renderTierEditingBanner(c, p, state)
+				renderTierEditingBanner(p, state)
 			}
 			if !searching {
 				if side == ModelPickerSideLead {
-					renderModelPickerPairsSection(c, p, state)
+					renderModelPickerPairsSection(p, state)
 				}
 				if p.Mode == ModelPickerSwarm && side == ModelPickerSideBees {
-					renderModelPickerFollowLeadRow(c, p, state)
+					renderModelPickerFollowLeadRow(p, state)
 				}
 				if side == ModelPickerSideBees && len(p.Tiers) > 0 {
-					renderModelPickerTiersSection(c, p, state)
+					renderModelPickerTiersSection(p, state)
 				}
 			}
 
@@ -269,6 +266,7 @@ func renderModelPickerGroupedList(c *ui.Context, p ModelPickerProps, state *Mode
 					}
 				}
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(pinnedShown) > 0 {
 				renderedAny = true
 				open := openCard == modelPickerPinnedCardID
@@ -278,18 +276,17 @@ func renderModelPickerGroupedList(c *ui.Context, p ModelPickerProps, state *Mode
 				} else {
 					onToggle = func() { toggleCard(modelPickerPinnedCardID, open) }
 				}
-				renderModelPickerCollapsibleCard(c, p.KeyPrefix+"pinned-group", "", locale.T("cmpModelPinnedGroup"), open,
+				renderModelPickerCollapsibleCard(p.KeyPrefix+"pinned-group", "", locale.T("cmpModelPinnedGroup"), open,
 					func() {
-						ui.Icon(c, IconByName("star-filled")).
-							Size(IconSM, IconSM).
-							TextColor(modelPickerTextSecondary)
+						ui.Icon(IconByName("star-filled")).
+							Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: modelPickerTextSecondary})
 					},
 					nil,
 					onToggle,
 					func() {
 						for _, entry := range pinnedShown {
 							mIdx := modelIndexByID(entry.Provider.Models, entry.Model.ID)
-							renderModelPickerListRow(c, p, modelRowOptions{
+							renderModelPickerListRow(p, modelRowOptions{
 								KeyPrefix: "pinned-",
 								Provider:  entry.Provider,
 								Model:     entry.Model,
@@ -321,8 +318,8 @@ func renderModelPickerGroupedList(c *ui.Context, p ModelPickerProps, state *Mode
 				}
 				if len(prov.Models) == 0 && !searching {
 					if prov.Available && prov.UnavailableReason != "" {
-						renderModelPickerListCard(c, p.KeyPrefix+"agent-notice-card-"+prov.ID, func() {
-							renderProviderCatalogNotice(c, p, "", prov)
+						renderModelPickerListCard(p.KeyPrefix+"agent-notice-card-"+prov.ID, func() {
+							renderProviderCatalogNotice(p, "", prov)
 						})
 						renderedAny = true
 					}
@@ -340,14 +337,14 @@ func renderModelPickerGroupedList(c *ui.Context, p ModelPickerProps, state *Mode
 				} else {
 					onToggle = func() { toggleCard(prov.ID, open) }
 				}
-				renderModelPickerCollapsibleCard(c, p.KeyPrefix+"agent-group", "-"+prov.ID, modelPickerAgentName(prov), open,
-					func() { renderProviderIcon(c, prov.ID, IconSM) },
-					func() { renderModelPickerQuotaPercent(c, p.QuotaUsed, prov.ID) },
+				renderModelPickerCollapsibleCard(p.KeyPrefix+"agent-group", "-"+prov.ID, modelPickerAgentName(prov), open,
+					func() { renderProviderIcon(prov.ID, IconSM) },
+					func() { renderModelPickerQuotaPercent(p.QuotaUsed, prov.ID) },
 					onToggle,
 					func() {
 						for _, mIdx := range matches {
 							m := prov.Models[mIdx]
-							renderModelPickerListRow(c, p, modelRowOptions{
+							renderModelPickerListRow(p, modelRowOptions{
 								KeyPrefix: "model-",
 								Provider:  prov,
 								Model:     m,
@@ -360,15 +357,16 @@ func renderModelPickerGroupedList(c *ui.Context, p ModelPickerProps, state *Mode
 					},
 				)
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !renderedAny {
 				emptyText := locale.T("cmpModelNoneAvailable")
 				if searching {
 					emptyText = locale.T("cmpModelNoneMatching")
 				}
-				ui.Text(c, emptyText).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(modelPickerTextSecondary).
-					Padding(Space2, Space3)
+				ui.Text(emptyText).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: modelPickerTextSecondary, Padding: s.Pad(
+
+						Space2, Space3)})
 			}
 		})
 }
@@ -385,7 +383,7 @@ func modelPickerQuotaDisplay(usedPercent float64) (text string, lowRemaining boo
 }
 
 // renderModelPickerQuotaPercent 渲染供应商配额已用百分比；未提供回调或无数据时不渲染。
-func renderModelPickerQuotaPercent(c *ui.Context, quotaUsed func(string) (float64, bool), providerID string) {
+func renderModelPickerQuotaPercent(quotaUsed func(string) (float64, bool), providerID string) {
 	if quotaUsed == nil {
 		return
 	}
@@ -396,40 +394,32 @@ func renderModelPickerQuotaPercent(c *ui.Context, quotaUsed func(string) (float6
 	clamped := math.Max(0, math.Min(100, usedPercent))
 	text, lowRemaining, tooltip := modelPickerQuotaDisplay(clamped)
 	if lowRemaining {
-		Badge(c, "model-picker-quota-low-"+providerID, text, ToneDanger).
+		Badge("model-picker-quota-low-"+providerID, text, ToneDanger).
 			Tooltip(tooltip).
-			Shrink(0)
+			Style(ui.Style{NoShrink: true})
 		return
 	}
-	ui.Text(c, text).
-		FontSize(uiFont(TypeCaption)).
-		TextColor(quotaPercentColor(c, clamped)).
-		Tooltip(tooltip).
-		SingleLine().
-		Shrink(0)
+	ui.Text(text).
+		Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: quotaPercentColor(clamped), MaxLines: 1, NoShrink: true}).Tooltip(tooltip)
+
 }
 
 // renderModelPickerAgentHeader 渲染列表页分组标题：可折叠时为可点击按钮（带悬停底与折叠箭头），不可折叠时为静态容器。
-func renderModelPickerAgentHeader(c *ui.Context, key string, icon func(), title string, collapsed bool, trailing func(), onToggle func()) {
+func renderModelPickerAgentHeader(key string, icon func(), title string, collapsed bool, trailing func(), onToggle func()) {
 	renderContent := func() {
-		ui.Box(c.Key(key+"-icon-slot")).
-			Size(IconSM, IconSM).
-			Center().
-			Shrink(0).
+		ui.Box().Key(key + "-icon-slot").
+			Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), Align: s.Center, Justify: s.Center, NoShrink: true}).
 			Children(func() {
 				if icon != nil {
 					icon()
 				}
 			})
-		ui.Text(c, title).
-			FontSize(uiFont(TypeBody)).
-			FontWeight(600).
-			TextColor(modelPickerTextPrimary).
-			SingleLine().
-			MinWidth(0).
-			Shrink(1).
-			Ellipsis("…").
-			Grow(1)
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		ui.Text(title).
+			Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: modelPickerTextPrimary, MaxLines: 1, MinWidth: s.Px(
+
+				0), Ellipsis: "…", Grow: 1}).Shrink(1)
+
 		if trailing != nil {
 			trailing()
 		}
@@ -438,26 +428,23 @@ func renderModelPickerAgentHeader(c *ui.Context, key string, icon func(), title 
 			if collapsed {
 				angle = 0
 			}
-			arrow := ui.Icon(c.Key(key+"-arrow"), IconChevronRight()).
-				Size(10, 10).
-				TextColor(modelPickerTextSecondary).
-				Shrink(0)
-			if reduceMotion(c) {
+			arrow := ui.Icon(IconChevronRight()).Key(key + "-arrow").
+				Style(ui.Style{Width: 10, Height: 10, TextColor: modelPickerTextSecondary, NoShrink: true})
+			if reduceMotion() {
+				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 				arrow.Rotate(angle)
 			} else {
-				arrow.Rotate(arrow.AnimateTo(key+"-arrow", angle, ui.Animation{Duration: animateDuration(c, DurFast), Ease: ui.EaseOut}))
+				// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
+				arrow.Rotate(arrow.AnimateTo(key+"-arrow", angle, ui.Animation{Duration: animateDuration(DurFast), Ease: ui.EaseOut}))
 			}
 		}
 	}
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if onToggle == nil {
-		ui.Row(c.Key(key)).
-			Height(ControlMD).
-			Padding(Space0, Space3).
-			Radius(RadiusMD).
-			FillWidth().
-			AlignItems(ui.Center).
-			Gap(Space2).
+		ui.Row().Key(key).
+			Style(ui.Style{Height: s.Px(ControlMD), Padding: s.Pad(
+				Space0, Space3), Radius: RadiusMD, Width: s.Fill, Align: s.Center, Gap: Space2}).
 			Children(renderContent)
 		return
 	}
@@ -466,37 +453,36 @@ func renderModelPickerAgentHeader(c *ui.Context, key string, icon func(), title 
 	if collapsed {
 		label = locale.T("cmpExpandGroup", "title", title)
 	}
-	btn := ui.ButtonBase(c.Key(key)).
+	btn := ui.ButtonBase().Key(key).
 		Label(label).
 		Tooltip(label).
-		Height(ControlMD).
-		Padding(Space0, Space3).
-		Radius(RadiusMD).
-		FillWidth()
+		Style(ui.Style{Height: s.Px(ControlMD), Padding: s.Pad(
+			Space0, Space3), Radius: RadiusMD, Width: s.Fill})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if btn.Hovered() {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		btn.Background(ColorHoverSubtleDark)
 	} else {
-		btn.Background(ui.Transparent)
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		btn.Background(s.Transparent)
 	}
 	btn.OnClick(onToggle)
 	btn.Children(func() {
-		ui.Row(c.Key(key + "-content")).
-			AlignItems(ui.Center).
-			Gap(Space2).
-			FillWidth().
+		ui.Row().Key(key + "-content").
+			Style(ui.Style{Align: s.Center, Gap: Space2, Width: s.Fill}).
 			Children(renderContent)
 	})
 }
 
 // renderModelPickerFollowLeadRow 渲染执行侧列表顶部的「跟随主导模型」行。
-func renderModelPickerFollowLeadRow(c *ui.Context, p ModelPickerProps, state *ModelPickerState) {
+func renderModelPickerFollowLeadRow(p ModelPickerProps, state *ModelPickerState) {
 	selected := modelPickerSideInfo(p, ModelPickerSideBees).FollowsLead
 	disabled := p.Disabled || p.BeesDisabled
 	tip := locale.T("cmpFollowLeadShort")
 	if disabled {
 		tip = modelSideDisabledReason(p.Disabled, p.BeesDisabled)
 	}
-	row := menuRow(c, menuRowProps{
+	row := menuRow(menuRowProps{
 		Key:         p.KeyPrefix + "follow-lead-row",
 		Label:       locale.T("cmpFollowLeadShort"),
 		Icon:        IconByName("merge"),
@@ -516,13 +502,14 @@ func renderModelPickerFollowLeadRow(c *ui.Context, p ModelPickerProps, state *Mo
 		},
 	}).Tooltip(tip)
 	if disabled {
+		// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		row.Opacity(0.45)
 	}
 }
 
 // renderModelPickerPairsSection 渲染主导侧列表顶部的 Swarm 配对分组：
 // 只有存在就绪配对模板时出现，选中项按当前两侧选择解析。
-func renderModelPickerPairsSection(c *ui.Context, p ModelPickerProps, state *ModelPickerState) {
+func renderModelPickerPairsSection(p ModelPickerProps, state *ModelPickerState) {
 	if (p.Mode != ModelPickerSwarm && p.OnApplyPair == nil) || len(p.Pairs) == 0 {
 		return
 	}
@@ -532,7 +519,7 @@ func renderModelPickerPairsSection(c *ui.Context, p ModelPickerProps, state *Mod
 	} else if p.SwarmOn {
 		curPair, hasCurPair = currentSwarmPairFor(p.Pairs, p.PairID, p.Selection.Provider, p.Selection.Model, p.Bees.Provider, p.Bees.Model)
 	}
-	renderProviderGroupHeader(c, p.KeyPrefix+"pair-group-header", locale.T("cmpModelPairsGroup"))
+	renderProviderGroupHeader(p.KeyPrefix+"pair-group-header", locale.T("cmpModelPairsGroup"))
 	for idx, pair := range p.Pairs {
 		pair := pair
 		if p.HasMessages && p.Selection.Provider != "" && pair.LeadProvider != "" && pair.LeadProvider != p.Selection.Provider {
@@ -548,26 +535,24 @@ func renderModelPickerPairsSection(c *ui.Context, p ModelPickerProps, state *Mod
 			}
 			modelPickerInvalidate(p)
 		}
-		renderModelListPairRow(c, p, fmt.Sprintf("%spair-row-%d", p.KeyPrefix, idx), pair, selected, onEnter)
+		renderModelListPairRow(p, fmt.Sprintf("%spair-row-%d", p.KeyPrefix, idx), pair, selected, onEnter)
 	}
 }
 
 // renderModelPickerBackButton 渲染搜索框左侧的返回按钮：回到该侧的推理强度卡片。
-func renderModelPickerBackButton(c *ui.Context, keyPrefix string, onBack func()) {
-	btn := ui.ButtonBase(c.Key(keyPrefix+"model-list-back")).
+func renderModelPickerBackButton(keyPrefix string, onBack func()) {
+	btn := ui.ButtonBase().Key(keyPrefix + "model-list-back").
 		Label(locale.T("cmpBack")).
 		Tooltip(locale.T("cmpBack")).
-		Size(ControlMD, ControlMD).
-		Radius(RadiusSM).
-		Shrink(0).
-		Center().
-		Background(ui.Transparent)
+		Style(ui.Style{Width: s.Px(ControlMD), Height: s.Px(ControlMD), Radius: RadiusSM, NoShrink: true, Align: s.Center, Justify: s.Center, Background: s.Transparent})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if btn.Hovered() {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		btn.Background(ColorHoverDark)
 	}
 	btn.OnClick(onBack)
 	btn.Children(func() {
-		ui.Icon(c, iconChevronLeft).Size(IconSM, IconSM).TextColor(modelPickerTextSecondary)
+		ui.Icon(iconChevronLeft).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: modelPickerTextSecondary})
 	})
 }
 
@@ -636,7 +621,7 @@ func modelPickerStripGroupPrefix(displayName, groupName string) string {
 
 // renderModelPickerListRow 渲染模型列表页的一行：左侧图标槽（供应商图标或已收藏星标）、模型名与 5B 行内分组名，右侧按需展示当前选中或快速标记。
 // 星标只反映模型是否在配置的精选列表里（见 ModelPickerProps.Pins），不可点击。
-func renderModelPickerListRow(c *ui.Context, p ModelPickerProps, opt modelRowOptions) {
+func renderModelPickerListRow(p ModelPickerProps, opt modelRowOptions) {
 	prov := opt.Provider
 	modelItem := opt.Model
 	rowKey := p.KeyPrefix + opt.KeyPrefix + "model-opt-" + prov.ID + "-" + modelItem.ID
@@ -660,28 +645,32 @@ func renderModelPickerListRow(c *ui.Context, p ModelPickerProps, opt modelRowOpt
 	if groupName != "" && name != groupName && !strings.HasPrefix(name, groupName+"/") {
 		tip = name + " · " + groupName
 	}
-	btn := ui.ButtonBase(c.Key(rowKey)).
+	btn := ui.ButtonBase().Key(rowKey).
 		Label(name).
 		Tooltip(tip).
 		Checked(opt.IsChecked).
-		Height(modelPickerRowHeight).
-		Padding(Space2, Space3).
-		Radius(RadiusMD).
-		FillWidth()
+		Style(ui.Style{Height: s.Px(modelPickerRowHeight), Padding: s.Pad(
+			Space2, Space3), Radius: RadiusMD, Width: s.Fill})
 	if opt.IsLocked {
 		tip := opt.LockedReason
 		if tip == "" {
 			tip = locale.T("cmpModelSameAgentOnly")
 		}
-		btn.Disabled(true).Opacity(0.45).Background(ui.Transparent).Tooltip(tip)
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		btn.Disabled(true).Opacity(0.45).Background(s.Transparent).Tooltip(tip)
 	} else {
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 		switch {
 		case opt.IsChecked:
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			btn.Background(ColorSelectedDark)
 		case btn.Hovered():
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			btn.Background(ColorHoverSubtleDark)
 		default:
-			btn.Background(ui.Transparent)
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			btn.Background(s.Transparent)
 		}
 		btn.OnClick(func() {
 			if opt.OnPick != nil {
@@ -690,62 +679,53 @@ func renderModelPickerListRow(c *ui.Context, p ModelPickerProps, opt modelRowOpt
 		})
 	}
 	btn.Children(func() {
-		ui.Row(c.Key(rowKey + "-content")).
-			AlignItems(ui.Center).
-			Gap(Space2).
-			FillWidth().
+		ui.Row().Key(rowKey + "-content").
+			Style(ui.Style{Align: s.Center, Gap: Space2, Width: s.Fill}).
 			Children(func() {
 				pinnedStar := !opt.ShowGroup && providerHasPinnedModel(prov.ID, modelItem.ID, p.Pins)
-				iconSlot := ui.Box(c.Key(rowKey+"-icon-slot")).
-					Size(IconSM, IconSM).
-					Center().
-					Shrink(0)
+				iconSlot := ui.Box().Key(rowKey + "-icon-slot").
+					Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), Align: s.Center, Justify: s.Center, NoShrink: true})
 				if pinnedStar {
 					iconSlot.Label(locale.T("cmpModelPinned")).Tooltip(locale.T("cmpModelPinned"))
 				}
 				iconSlot.Children(func() {
 					// 收藏分组行已有供应商图标；普通分组内已收藏的模型在左侧图标槽显示星标。
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if opt.ShowGroup {
-						renderProviderIcon(c, prov.ID, IconSM)
+						renderProviderIcon(prov.ID, IconSM)
 					} else if pinnedStar {
-						ui.Icon(c, IconByName("star-filled")).
-							Size(10, 10).
-							TextColor(modelPickerTextSecondary)
+						ui.Icon(IconByName("star-filled")).
+							Style(ui.Style{Width: 10, Height: 10, TextColor: modelPickerTextSecondary})
 					}
 				})
-				ui.Row(c.Key(rowKey + "-label-wrap")).
-					AlignItems(ui.Center).
-					Gap(Space1).
-					Grow(1).
-					MinWidth(0).
+				ui.Row().Key(rowKey + "-label-wrap").
+					Style(ui.Style{Align: s.Center, Gap: Space1, Grow: 1, MinWidth: s.Px(
+
+						0)}).
 					Children(func() {
-						ui.Text(c, displayName).
-							FontSize(uiFont(TypeBody)).
-							TextColor(modelPickerTextPrimary).
-							SingleLine().
-							Ellipsis("…").
-							Shrink(1).
-							MinWidth(0)
+						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						ui.Text(displayName).
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: modelPickerTextPrimary, MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(
+
+								0)}).Shrink(1)
+
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if groupName != "" {
-							ui.Text(c, "· "+groupName).
-								FontSize(uiFont(TypeMicro)).
-								TextColor(modelPickerTextSecondary).
-								SingleLine().
-								Ellipsis("…").
-								Shrink(10).
-								MinWidth(0)
+							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							ui.Text("· " + groupName).
+								Style(ui.Style{FontSize: uiFont(TypeMicro), TextColor: modelPickerTextSecondary, MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(
+
+									0)}).Shrink(10)
+
 						}
 					})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if opt.IsChecked {
-					ui.Icon(c, IconCheck()).
-						Size(IconSM, IconSM).
-						TextColor(modelPickerTextPrimary).
-						Shrink(0)
+					ui.Icon(IconCheck()).
+						Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: modelPickerTextPrimary, NoShrink: true})
 				} else if modelItem.SupportsFast {
-					ui.Icon(c, IconByName("zap")).
-						Size(12, 12).
-						TextColor(modelPickerTextSecondary).
-						Shrink(0)
+					ui.Icon(IconByName("zap")).
+						Style(ui.Style{Width: 12, Height: 12, TextColor: modelPickerTextSecondary, NoShrink: true})
 				}
 			})
 	})

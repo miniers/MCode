@@ -23,7 +23,7 @@ func TestSettingsControls_LinkRowClick(t *testing.T) {
 				Enabled: func(*SettingsState) bool { return tc.enabled },
 				Control: link(func(*SettingsState) string { return "值" }, "test-sheet"),
 			}
-			tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSetting(c, st, row) }, 600, 100)
+			tt := ui.NewTester(func() { renderSettingsTreeSetting(st, row) }, 600, 100)
 			tt.Frame()
 			label, ok := tt.Find("入口")
 			if !ok {
@@ -49,7 +49,7 @@ func TestSettingsControls_ToggleByLabel(t *testing.T) {
 	st.open = true
 	st.currentPage = "general"
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1200, 1600)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1200, 1600)
 	tt.Frame()
 
 	const label = "切换完成后通知"

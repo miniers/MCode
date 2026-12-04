@@ -46,7 +46,7 @@ func catalogRefreshCount(st *SettingsState) int32 {
 
 func waitCatalogRefreshCycles(t *testing.T, st *SettingsState, before int32, cycles int32) {
 	t.Helper()
-	tt := ui.NewTester(func(c *ui.Context) {}, 100, 100)
+	tt := ui.NewTester(func() {}, 100, 100)
 	waitMagpie(t, tt, func() bool {
 		return catalogRefreshCount(st) >= before+2*cycles
 	})
@@ -64,7 +64,7 @@ func TestMagpieMatrixPiRetryReloadsAgent(t *testing.T) {
 	state.loaded = true
 	st.mu.Unlock()
 	retryMagpieMatrixAgent(st, "pi")
-	tt := ui.NewTester(func(c *ui.Context) {}, 100, 100)
+	tt := ui.NewTester(func() {}, 100, 100)
 	waitMagpie(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -110,7 +110,7 @@ func setGatewaySnapshotFixture(fake *FakeClient, endpoints []PiMagpieEndpoint) {
 
 func waitGatewaySnapshots(t *testing.T, st *SettingsState, want []PiMagpieEndpoint) {
 	t.Helper()
-	tt := ui.NewTester(func(c *ui.Context) {}, 100, 100)
+	tt := ui.NewTester(func() {}, 100, 100)
 	waitMagpie(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -165,8 +165,8 @@ func TestMagpieGatewaySaveRefreshesLoadedMatrix(t *testing.T) {
 			if rows := matrixRows(magpieMatrixData(st, "")); len(rows) != 7 {
 				t.Fatalf("矩阵模型数 = %d，期望 7", len(rows))
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderSettingsTreeSetting(c, st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
+			tt := ui.NewTester(func() {
+				renderSettingsTreeSetting(st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
 			}, 1000, 2000)
 			tt.Frame()
 			if tt.HasText("网关没有返回模型") {
@@ -403,8 +403,8 @@ func TestRenderMagpieModelMatrix_GatewayName(t *testing.T) {
 			st.agentMagpie["claude"].setting.Endpoints = append(st.agentMagpie["claude"].setting.Endpoints, PiMagpieEndpoint{ID: gateways[1].ID, Models: models})
 			st.mu.Unlock()
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderSettingsTreeSetting(c, st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
+		tt := ui.NewTester(func() {
+			renderSettingsTreeSetting(st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
 		}, 1000, 2000)
 		tt.Frame()
 		return tt
@@ -454,8 +454,8 @@ func TestRenderMagpieModelMatrix_ModelID(t *testing.T) {
 		"codex":  {Agent: "codex", Mode: "inject"},
 		"pi":     {Agent: "pi", Mode: "inject"},
 	})
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsTreeSetting(c, st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
+	tt := ui.NewTester(func() {
+		renderSettingsTreeSetting(st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
 	}, 1000, 2000)
 	tt.Frame()
 	texts := tt.Texts()
@@ -509,8 +509,8 @@ func TestMagpieMatrixColumnGeometry(t *testing.T) {
 		"pi":     {Agent: "pi", Mode: "inject", DefaultEndpointID: "gw-a", DefaultModel: "gpt-default", Endpoints: endpoints()},
 		"mcode":  {Agent: "mcode", Mode: "off", Endpoints: []PiMagpieEndpoint{{ID: "gw-a", Name: "甲网关", Models: models}}},
 	})
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsTreeSetting(c, st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
+	tt := ui.NewTester(func() {
+		renderSettingsTreeSetting(st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
 	}, 1000, 2000)
 	tt.Frame()
 
@@ -602,8 +602,8 @@ func TestRenderMagpieModelMatrix_DedupEndpointError(t *testing.T) {
 		settings[agent] = AgentMagpieSetting{Agent: agent, Mode: "inject", Endpoints: []PiMagpieEndpoint{{ID: "gw-a", Err: "未设置 API Key"}}}
 	}
 	st := matrixTestState(t, fake, gateways, settings)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsTreeSetting(c, st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
+	tt := ui.NewTester(func() {
+		renderSettingsTreeSetting(st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
 	}, 1000, 2000)
 	tt.Frame()
 	if count := countExactText(tt.Texts(), "未设置 API Key"); count != 1 {
@@ -655,8 +655,8 @@ func TestMagpieMatrixAgents_AlwaysIncludesMcode(t *testing.T) {
 		t.Fatalf("未安装其它智能体时的列 = %v", agents)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsTreeSetting(c, st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
+	tt := ui.NewTester(func() {
+		renderSettingsTreeSetting(st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
 	}, 1000, 2000)
 	tt.Frame()
 	if _, ok := tt.Find(magpieBuiltinAgent); !ok {
@@ -683,8 +683,8 @@ func TestMagpieMatrixMcode_OffModeStillCheckable(t *testing.T) {
 		"pi":     {Agent: "pi", Mode: "inject"},
 		"mcode":  {Agent: "mcode", Mode: "off", Endpoints: []PiMagpieEndpoint{{ID: "gw-a", Name: "甲网关", Models: models}}},
 	})
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsTreeSetting(c, st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
+	tt := ui.NewTester(func() {
+		renderSettingsTreeSetting(st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
 	}, 1000, 2000)
 	tt.Frame()
 	access, ok := tt.Access("切换 mcode 模型 A")

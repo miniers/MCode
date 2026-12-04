@@ -525,7 +525,7 @@ func TestGitPRDialogEmptyStateOffersCreate(t *testing.T) {
 	s.openGitPRDialog()
 	waitGitPRDialog(t, s, func(st *gitPRDialogState) bool { return !st.listLoading && st.listErr == "" })
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	for _, text := range []string{"开放的 PR/MR", "从左侧选择一条 PR 查看详情", "Esc 关闭"} {
 		if tt.HasText(text) {
@@ -557,7 +557,7 @@ func TestGitPRDialogAutoSelectsFirst(t *testing.T) {
 		t.Fatalf("详情请求 = %v，期望只请求第一条 #7", calls)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	if !tt.HasText("第一条") {
 		t.Error("左列没有显示第一条 PR")
@@ -585,7 +585,7 @@ func TestGitPRDialogConflictList(t *testing.T) {
 		t.Fatalf("冲突预演调用 = %+v，期望 #42 base main", calls)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	if !tt.HasText("2 个文件冲突") {
 		t.Fatal("状态条缺少冲突文件数量")
@@ -625,7 +625,7 @@ func TestGitPRDialogConflictResolve(t *testing.T) {
 		return st.selected == 42 && st.detail != nil && !st.detailLoading && !st.conflictLoading
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	if err := tt.Click("解决冲突"); err != nil {
 		t.Fatalf("点击解决冲突: %v", err)
@@ -685,7 +685,7 @@ func TestGitPRAIReviewThread(t *testing.T) {
 		return st.selected == 42 && st.detail != nil && !st.detailLoading
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	// 拿不到改动文件数的客户端（如 GitLab）也要显示这个按钮。
 	if !tt.HasText("AI 审查") {
@@ -776,7 +776,7 @@ func TestGitPRAIReviewCrossRepo(t *testing.T) {
 				return st.selected == 42 && st.detail != nil && !st.detailLoading
 			})
 
-			tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+			tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 			tt.Advance(time.Second)
 			if tc.inMore {
 				if err := tt.Click("更多操作"); err != nil {
@@ -822,7 +822,7 @@ func TestGitPRDialogCrossRepoBlocksResolve(t *testing.T) {
 		return st.selected == 42 && st.detail != nil && !st.detailLoading
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	if !tt.HasText("解决冲突") {
 		t.Fatal("缺少解决冲突按钮")
@@ -848,8 +848,8 @@ func TestGitPRCheckRowURL(t *testing.T) {
 		wantOpen  bool
 	}{{"有链接", "https://ci.example.com/run/1", true}, {"无链接", "", false}} {
 		t.Run(tc.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderGitPRCheckRow(c, "modal-git-pr-detail-check-0", git.PRCheck{Name: "build", State: "success", URL: tc.url})
+			tt := ui.NewTester(func() {
+				renderGitPRCheckRow("modal-git-pr-detail-check-0", git.PRCheck{Name: "build", State: "success", URL: tc.url})
 			}, 600, 100)
 			tt.Frame()
 			if !tt.HasText("build") || !tt.HasText("检查通过") {
@@ -891,7 +891,7 @@ func TestGitPRResolveSendsPrompt(t *testing.T) {
 		return st.selected == 42 && st.detail != nil && !st.detailLoading && !st.conflictLoading
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	if err := tt.Click("解决冲突"); err != nil {
 		t.Fatalf("点击解决冲突: %v", err)
@@ -930,7 +930,7 @@ func TestGitPRCheckout(t *testing.T) {
 		return st.selected == 42 && st.detail != nil && !st.detailLoading
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	if err := tt.Click("更多操作"); err != nil {
 		t.Fatalf("打开更多操作菜单: %v", err)
@@ -1075,7 +1075,7 @@ func TestGitPRResolveSendFailureSelectsThreadAndToasts(t *testing.T) {
 		return st.selected == 42 && st.detail != nil && !st.detailLoading
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	if err := tt.Click("解决冲突"); err != nil {
 		t.Fatalf("点击解决冲突: %v", err)
@@ -1129,8 +1129,8 @@ func TestGitPRCheckRowRejectsUnsafeURL(t *testing.T) {
 				t.Fatalf("gitPRCheckURLSafe(%q) = (%q, %v), want ok=%v", tc.url, gotURL, ok, tc.want)
 			}
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderGitPRCheckRow(c, "modal-git-pr-detail-check-0", git.PRCheck{Name: "build", State: "success", URL: tc.url})
+			tt := ui.NewTester(func() {
+				renderGitPRCheckRow("modal-git-pr-detail-check-0", git.PRCheck{Name: "build", State: "success", URL: tc.url})
 			}, 600, 100)
 			tt.Frame()
 			_ = tt.Click("build")
@@ -1353,7 +1353,7 @@ func TestGitPRDialogEmptySameSize(t *testing.T) {
 	emptyState.openGitPRDialog()
 	waitGitPRDialog(t, emptyState, func(st *gitPRDialogState) bool { return !st.listLoading })
 
-	emptyTT := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, emptyState) }, 1200, 800)
+	emptyTT := ui.NewTester(func() { renderGitPRWindow(emptyState) }, 1200, 800)
 	emptyTT.Advance(time.Second)
 	emptyBox, ok := emptyTT.Find("PR 窗口")
 	if !ok {
@@ -1372,7 +1372,7 @@ func TestGitPRDialogEmptySameSize(t *testing.T) {
 		return st.selected == 7 && st.detail != nil && !st.detailLoading
 	})
 
-	nonEmptyTT := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, nonEmptyState) }, 1200, 800)
+	nonEmptyTT := ui.NewTester(func() { renderGitPRWindow(nonEmptyState) }, 1200, 800)
 	nonEmptyTT.Advance(time.Second)
 	nonEmptyBox, ok := nonEmptyTT.Find("PR 窗口")
 	if !ok {
@@ -1406,7 +1406,7 @@ func TestGitPRListSearch(t *testing.T) {
 		return st.selected == 101 && st.detail != nil && !st.detailLoading
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	for _, title := range []string{"Fix auth bug", "Add dark mode", "Refactor parser"} {
 		if !tt.HasText(title) {
@@ -1461,7 +1461,7 @@ func TestGitPRDialogStatusActionsAndBrowser(t *testing.T) {
 		return st.selected == 42 && st.detail != nil && !st.detailLoading
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	if tt.FramePending() {
 		t.Fatal("弹窗静止后仍在请求下一帧")
@@ -1543,7 +1543,7 @@ func TestGitPRDialogChangesTab(t *testing.T) {
 		return st.selected == 42 && st.detail != nil && !st.detailLoading
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 
 	if err := tt.Click("改动 2"); err != nil {
@@ -1658,7 +1658,7 @@ func TestGitPRDetailAIReviewButtonVisible(t *testing.T) {
 		return st.selected == 42 && st.detail != nil && !st.detailLoading
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1200, 800)
+	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 
 	// 不打开更多操作菜单时，标题栏就能找到且未禁用。

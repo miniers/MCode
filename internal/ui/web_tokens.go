@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"mcode/internal/config"
 )
 
@@ -189,21 +189,21 @@ func webDarkVars() []webVar {
 }
 
 // webAlpha 把颜色透明度设为 pct%。用整数百分比，生成结果可以逐字节核对。
-func webAlpha(c ui.Color, pct int) ui.Color {
+func webAlpha(c style.Color, pct int) style.Color {
 	c.A = uint8((255*pct + 50) / 100)
 	return c
 }
 
 // webMix 把 c 向 o 混合 pct%，取整方式与 ui.Color.Mix 一致。
-func webMix(c, o ui.Color, pct int) ui.Color {
+func webMix(c, o style.Color, pct int) style.Color {
 	mix := func(a, b uint8) uint8 {
 		return uint8((int(a)*(100-pct) + int(b)*pct + 50) / 100)
 	}
-	return ui.Color{R: mix(c.R, o.R), G: mix(c.G, o.G), B: mix(c.B, o.B), A: mix(c.A, o.A)}
+	return style.Color{R: mix(c.R, o.R), G: mix(c.G, o.G), B: mix(c.B, o.B), A: mix(c.A, o.A)}
 }
 
 // webCSSColor 输出 #RRGGBB；不透明以外的颜色输出 rgba()。
-func webCSSColor(c ui.Color) string {
+func webCSSColor(c style.Color) string {
 	if c.A == 255 {
 		return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
 	}

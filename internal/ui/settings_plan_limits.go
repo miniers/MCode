@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/locale"
@@ -21,8 +22,8 @@ type planLimit struct {
 }
 
 // limitBarColor 按配额分档取色，与托盘、额度浮窗共用 quotaLevelColor。
-func limitBarColor(c *ui.Context, percent float64) ui.Color {
-	return quotaLevelColor(c, percent)
+func limitBarColor(percent float64) s.Color {
+	return quotaLevelColor(percent)
 }
 
 // formatLimitReset 生成中文的重置时间文案：
@@ -82,7 +83,7 @@ func formatLimitReset(now, resetsAt time.Time) string {
 // 数据过期时在百分比后追加 usageStaleSuffix；未登录/不支持用灰色说明行，出错用警告色并保留原错误。
 // 下方进度条尺寸取 quota_style.go 的共用常量，底槽浅灰叠层，填充宽度按百分比（0..100），颜色 limitBarColor；行间距 8。
 // bankedResets>0 时底部加一行 "储存的重置次数" 和数字。
-func renderPlanLimitsView(c *ui.Context, key, planName string, limits []planLimit, bankedResets int, refreshing bool) {
+func renderPlanLimitsView(key, planName string, limits []planLimit, bankedResets int, refreshing bool) {
 	if len(limits) == 0 && bankedResets == 0 {
 		return
 	}
@@ -92,112 +93,95 @@ func renderPlanLimitsView(c *ui.Context, key, planName string, limits []planLimi
 		headerText += " · " + planName
 	}
 
-	ui.Column(c.Key(key)).
-		FillWidth().
-		Padding(settingsRowPadY, settingsRowPadX).
-		Gap(settingsCardPad).
+	ui.Column().Key(key).
+		Style(ui.Style{Width: s.Fill, Padding: s.Pad(
+			settingsRowPadY, settingsRowPadX), Gap: settingsCardPad}).
 		Children(func() {
 			// 标题行
-			ui.Row(c.Key(key + "-header")).
-				FillWidth().
-				AlignItems(ui.Center).
+			ui.Row().Key(key + "-header").
+				Style(ui.Style{Width: s.Fill, Align: s.Center}).
 				Children(func() {
-					ui.Text(c, headerText).
-						FontSize(uiFont(TypeBody)).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(headerText).
+						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if refreshing {
-						ui.Box(c.Key(key + "-header-spacer")).Grow(1)
-						LoadingIndicator(c, nil, "", IconSM, ThemeSecondaryText(c))
+						ui.Box().Key(key + "-header-spacer").Style(ui.Style{Grow: 1})
+						LoadingIndicator(nil, "", IconSM, ThemeSecondaryText())
 					}
 				})
 
 			// 额度行（LimitRow）
 			now := time.Now()
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, lim := range limits {
 				idx := i
 				limit := lim
 				status := usageStatusForData(limit.Err, true, limit.RefreshedAt, now)
 
-				ui.Column(c.Key(fmt.Sprintf("%s-limit-%d", key, idx))).
-					FillWidth().
-					Gap(Space3).
+				ui.Column().Key(fmt.Sprintf("%s-limit-%d", key, idx)).
+					Style(ui.Style{Width: s.Fill, Gap: Space3}).
 					Children(func() {
 						// 文本行：左侧 Label 主色 13 号字，右侧重置时间与百分比 次要色 11 号字
-						ui.Row(c.Key(fmt.Sprintf("%s-limit-%d-row", key, idx))).
-							FillWidth().
-							AlignItems(ui.Center).
-							Gap(Space3).
+						ui.Row().Key(fmt.Sprintf("%s-limit-%d-row", key, idx)).
+							Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space3}).
 							Children(func() {
-								ui.Text(c, limit.Label).
-									FontSize(uiFont(TypeBody)).
-									TextColor(ThemePrimaryText(c))
+								ui.Text(limit.Label).
+									Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
 
-								ui.Box(c.Key(fmt.Sprintf("%s-limit-%d-spacer", key, idx))).Grow(1)
+								ui.Box().Key(fmt.Sprintf("%s-limit-%d-spacer", key, idx)).Style(ui.Style{Grow: 1})
 
 								resetStr := formatLimitReset(now, limit.ResetsAt)
 								if resetStr != "" {
-									ui.Text(c, resetStr).
-										FontSize(uiFont(TypeCaption)).
-										TextColor(ThemeSecondaryText(c))
+									ui.Text(resetStr).
+										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 								}
 
 								percentStr := fmt.Sprintf("%d%%", int(math.Round(limit.UsedPercent)))
-								ui.Text(c, percentStr).
-									FontSize(uiFont(TypeCaption)).
-									TextColor(quotaPercentColor(c, limit.UsedPercent))
+								ui.Text(percentStr).
+									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: quotaPercentColor(limit.UsedPercent)})
 
 								if usageStatusForData("", true, limit.RefreshedAt, now).Stale() {
-									ui.Text(c, usageStaleSuffix()).
-										FontSize(uiFont(TypeCaption)).
-										TextColor(ThemeSecondaryText(c))
+									ui.Text(usageStaleSuffix()).
+										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 								}
 							})
 
 						// 未登录/不支持用灰色说明行，出错用警告色并保留原错误。
-						renderUsageStatusLine(c, status, 11)
+						renderUsageStatusLine(status, 11)
 
 						// 进度条：尺寸与底槽走 quota_style.go 的共用样式，填充宽度按百分比（0..100），颜色 limitBarColor
 						clamped := math.Max(0, math.Min(100, limit.UsedPercent))
 						ratio := float32(clamped / 100.0)
-						barColor := limitBarColor(c, limit.UsedPercent)
+						barColor := limitBarColor(limit.UsedPercent)
 
-						ui.Row(c.Key(fmt.Sprintf("%s-limit-%d-bar", key, idx))).
-							FillWidth().
-							Height(quotaBarHeight).
-							Radius(quotaBarRadius).
-							Background(quotaBarTrackColor(c)).
-							Clip().
+						ui.Row().Key(fmt.Sprintf("%s-limit-%d-bar", key, idx)).
+							Style(ui.Style{Width: s.Fill, Height: s.Px(
+								quotaBarHeight), Radius: quotaBarRadius, Background: quotaBarTrackColor(), Overflow: s.Clip}).
 							Children(func() {
 								if ratio > 0 {
-									ui.Box(c.Key(fmt.Sprintf("%s-limit-%d-fill", key, idx))).
-										FillHeight().
-										Width(0).
-										Grow(ratio).
-										Radius(quotaBarRadius).
-										Background(barColor)
+									ui.Box().Key(fmt.Sprintf("%s-limit-%d-fill", key, idx)).
+										Style(ui.Style{Height: s.Fill, Width: s.Px(
+											0), Grow: ratio, Radius: quotaBarRadius, Background: barColor})
 								}
 								if ratio < 1 {
-									ui.Box(c.Key(fmt.Sprintf("%s-limit-%d-empty", key, idx))).
-										Width(0).
-										Grow(1 - ratio)
+									ui.Box().Key(fmt.Sprintf("%s-limit-%d-empty", key, idx)).
+										Style(ui.Style{Width: s.Px(0), Grow: 1 - ratio})
 								}
 							})
 					})
 			}
 
 			// 储存的重置次数（BankedResetsView 只读版）
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if bankedResets > 0 {
-				ui.Row(c.Key(key + "-banked-resets")).
-					AlignItems(ui.Center).
-					Gap(Space2).
+				ui.Row().Key(key + "-banked-resets").
+					Style(ui.Style{Align: s.Center, Gap: Space2}).
 					Children(func() {
-						ui.Text(c, locale.T("setExtPlanBankedResets")).
-							FontSize(uiFont(TypeBody)).
-							TextColor(ThemePrimaryText(c))
-						ui.Text(c, fmt.Sprintf("%d", bankedResets)).
-							FontSize(uiFont(TypeBody)).
-							TextColor(ThemeSecondaryText(c))
+						ui.Text(locale.T("setExtPlanBankedResets")).
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+						ui.Textf("%d", bankedResets).
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 					})
 			}
 		})

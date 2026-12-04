@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -37,15 +38,15 @@ func TestUIReview21ConcurrentInspectorReadWrite(t *testing.T) {
 	getGitPaneState(s)
 
 	tabSnap := fileManagerTabSnapshot{path: "a.txt", kind: "text", content: "line1\nline2\nline3\n", hlFirst: 1, hlLast: 2, reveal: true, revealSeq: 1}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		st := inspectorSession(s)
 		if st == nil {
 			return
 		}
 		inspectorSyncVisibility(st)
-		ui.Column(c.Key("repro-root")).Fill().Children(func() {
-			renderInspectorHeader(c, s, st, false)
-			inspectorFollowCodePreview(c, s, tabSnap, "repro-")
+		ui.Column().Key("repro-root").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderInspectorHeader(s, st, false)
+			inspectorFollowCodePreview(s, tabSnap, "repro-")
 		})
 	}, 800, 500)
 
@@ -203,8 +204,8 @@ func TestUIReview21NarrowHeaderCloseButtonBounds(t *testing.T) {
 
 	const width = 260
 	const height = 60
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderInspectorHeader(c, s, st, false)
+	tt := ui.NewTester(func() {
+		renderInspectorHeader(s, st, false)
 	}, width, height)
 	tt.Frame()
 

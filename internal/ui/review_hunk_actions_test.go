@@ -9,6 +9,7 @@ import (
 	"time"
 	"weak"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -27,10 +28,10 @@ func newReviewHunkTester(t *testing.T, client Client, snapshot ReviewSnapshot, f
 	ensureFileTreeLocked(fm)
 	fileManagerMu.Unlock()
 	view := newReviewDiffView(content, "go")
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			configureReviewHunkActions(c, s, dp, "t1", snapshot, file, content, view)
-			renderReviewDiffView(c, "hunk-test", view, false, 800, false).Label("review-hunk-viewer")
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			configureReviewHunkActions(s, dp, "t1", snapshot, file, content, view)
+			renderReviewDiffView("hunk-test", view, false, 800, false).Label("review-hunk-viewer")
 		})
 	}, 800, 400)
 	tt.Frame()
@@ -192,9 +193,9 @@ func TestReviewHunkActionsHiddenWhenUnsupported(t *testing.T) {
 			t.Cleanup(s.close)
 			view := newReviewDiffView(*full.File, "go")
 			view.state.HunkActions = true
-			tt := ui.NewTester(func(c *ui.Context) {
-				configureReviewHunkActions(c, s, &diffPanelState{}, "t1", list, file, content, view)
-				renderReviewDiffView(c, "unsupported", view, false, 800, false)
+			tt := ui.NewTester(func() {
+				configureReviewHunkActions(s, &diffPanelState{}, "t1", list, file, content, view)
+				renderReviewDiffView("unsupported", view, false, 800, false)
 			}, 800, 400)
 			tt.Frame()
 			tt.Advance(DurSheet + 50*time.Millisecond)

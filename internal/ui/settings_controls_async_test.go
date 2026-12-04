@@ -46,7 +46,7 @@ func TestSettingsControls_AsyncFuncs(t *testing.T) {
 		}},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreePage(c, st, page) }, 1000, 800)
+	tt := ui.NewTester(func() { renderSettingsTreePage(st, page) }, 1000, 800)
 	tt.Frame()
 	tt.Frame()
 

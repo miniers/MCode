@@ -110,9 +110,11 @@ func TestSwarmReportDetailFold(t *testing.T) {
 	})
 
 	report := "## 结论\n第一行结论摘要\n\n## 详情\n这里是默认折叠的详情正文。"
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
-		renderSwarmTimelineCapsules(c, &chatState{}, swarmCapsuleRowID, leadID, []SwarmBee{{
+		renderSwarmTimelineCapsules(&chatState{}, swarmCapsuleRowID, leadID, []SwarmBee{{
 			ThreadID: beeID,
 			Name:     "Aspen",
 			Status:   "completed",

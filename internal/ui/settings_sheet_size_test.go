@@ -19,7 +19,7 @@ func TestSettingsSheetSize(t *testing.T) {
 			st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 			openSettingsSheet(st, tc.id, "")
 			t.Cleanup(func() { closeSettingsSheet(st) })
-			tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSheet(c, st, sh) }, 1200, 1000)
+			tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sh) }, 1200, 1000)
 			tt.Frame()
 			bounds, ok := tt.Find("设置面板 " + sh.Title)
 			if !ok || bounds.W != tc.width {

@@ -371,11 +371,11 @@ func TestBrowserConsoleDrawerFiltersCopyAndAdd(t *testing.T) {
 	}
 	tab.consoleSelected = map[uint64]bool{5: true}
 	previewMu.Unlock()
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
 		previewMu.Lock()
 		snap := previewSnapshotLocked(tab)
 		previewMu.Unlock()
-		renderPreviewConsoleDrawer(c, s, tab, snap)
+		renderPreviewConsoleDrawer(s, tab, snap)
 	}, 700, 250)
 	tester.Advance(DurSheet + 50*time.Millisecond)
 	for _, level := range []string{"log", "info", "debug", "warn", "error"} {
@@ -429,10 +429,12 @@ func TestBrowserVisibleIdleNoFrames(t *testing.T) {
 	previewMu.Unlock()
 	inspectorSelect(s, sidePanePreviewID, false)
 	frames := 0
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		frames++
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.setUIServices(c.Services())
-		renderPreviewPanel(c, s)
+		renderPreviewPanel(s)
 	}, 800, 600)
 	tester.Advance(time.Second)
 	initial := frames
@@ -473,9 +475,11 @@ func TestBrowserPollingNewRecordInvalidates(t *testing.T) {
 	tab.page, tab.url = page, "https://example.test/new"
 	previewMu.Unlock()
 	inspectorSelect(s, sidePanePreviewID, false)
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.setUIServices(c.Services())
-		renderPreviewPanel(c, s)
+		renderPreviewPanel(s)
 	}, 800, 600)
 	tester.Advance(time.Second)
 	deadline := time.Now().Add(500 * time.Millisecond)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -51,95 +52,98 @@ type composerCapsule struct {
 
 // renderComposerCapsuleRow 渲染输入框上方的胶囊行：Wrap 布局、6pt 间距。
 // 没有胶囊时整行不渲染，Column 的间距也因此不会多出一段空白。
-func renderComposerCapsuleRow(c *ui.Context, s *chatState, capsules []composerCapsule) {
+func renderComposerCapsuleRow(s *chatState, capsules []composerCapsule) {
 	if len(capsules) == 0 {
 		return
 	}
-	ui.Row(c.Key("composer-capsule-row")).
+	ui.Row().Key("composer-capsule-row").
 		Label(locale.T("cmpCapsulesRegionLabel")).
-		Wrap().
-		Gap(composerCapsuleGap).
-		AlignItems(ui.Center).
+		Style(ui.Style{Wrap: true, Gap: composerCapsuleGap, Align: style.Center}).
 		PassThrough().
 		Children(func() {
 			for _, capsule := range capsules {
-				renderComposerCapsule(c, s, capsule)
+				renderComposerCapsule(s, capsule)
 			}
 		})
 }
 
 // renderComposerCapsule 渲染单枚胶囊：图标 + 单行正文 + 可选的关闭按钮，
 // 以及可选的锚定浮层（浮层只在 open 为真时构建）。
-func renderComposerCapsule(c *ui.Context, s *chatState, capsule composerCapsule) {
+func renderComposerCapsule(s *chatState, capsule composerCapsule) {
 	if capsule.Key == "" || (capsule.Text == "") {
 		return
 	}
 	// 弹层展开时保持高亮，避免指针移进浮层后胶囊看起来被选中又落空。
 	open := capsule.PopoverOpen != nil && *capsule.PopoverOpen
-	btn := ui.ButtonBase(c.Key(capsule.Key)).
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	btn := ui.ButtonBase().Key(capsule.Key).
 		Label(capsule.Label).
-		Height(composerCapsuleHeight).
-		Radius(composerCapsuleRadius).
-		Padding(0, Space3).
-		Transition(motionFeedback(c))
+		Style(ui.Style{Height: style.Px(composerCapsuleHeight), Radius: composerCapsuleRadius, Padding: style.Pad(
+
+			0, Space3)}).
+		Transition(motionFeedback())
 	// 实时状态胶囊用强调色描边，普通胶囊用通用描边。
 	if capsule.Live {
-		btn.Border(Hairline, ThemeAccent(c))
+		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		btn.Border(Hairline, ThemeAccent())
 	} else {
-		btn.Border(Hairline, ThemeBorder(c))
+		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		btn.Border(Hairline, ThemeBorder())
 	}
 	if capsule.Tooltip != "" {
 		btn.Tooltip(capsule.Tooltip)
 	}
 	if capsule.MaxWidth > 0 {
+		// TODO(mygo 1.0): .MaxWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		btn.MaxWidth(capsule.MaxWidth)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if open || btn.Hovered() {
-		btn.Background(ThemeHover(c).Over(ThemeSurface(c)))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		btn.Background(ThemeHover().Over(ThemeSurface()))
 	} else {
-		btn.Background(ThemeSurface(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		btn.Background(ThemeSurface())
 	}
 	if capsule.OnClick != nil {
 		btn.OnClick(capsule.OnClick)
 	}
-	scale := motionPressScale(c, btn, "button-press-scale", true && btn.Pressed())
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	scale := motionPressScale(btn, "button-press-scale", true && btn.Pressed())
+	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 	btn.Scale(scale, scale)
 	btn.Children(func() {
-		ui.Row(c.Key(capsule.Key + "-content")).
-			Gap(composerCapsuleGap).
-			AlignItems(ui.Center).
+		ui.Row().Key(capsule.Key + "-content").
+			Style(ui.Style{Gap: composerCapsuleGap, Align: style.Center}).
 			Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if capsule.Live {
-					renderComposerCapsuleLiveDot(c, capsule)
+					renderComposerCapsuleLiveDot(capsule)
 				} else if capsule.Icon != nil {
-					ui.Icon(c, capsule.Icon).
-						Size(composerCapsuleIconSize, composerCapsuleIconSize).
-						TextColor(ThemeSecondaryText(c)).
-						Shrink(0)
+					ui.Icon(capsule.Icon).
+						Style(ui.Style{Width: style.Px(composerCapsuleIconSize), Height: style.Px(composerCapsuleIconSize), TextColor: ThemeSecondaryText(), NoShrink: true})
 				}
-				ui.Text(c, capsule.Text).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemePrimaryText(c)).
-					SingleLine()
+				ui.Text(capsule.Text).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1})
 				if capsule.OnDismiss != nil {
-					renderComposerCapsuleDismiss(c, capsule)
+					renderComposerCapsuleDismiss(capsule)
 				}
 			})
 	})
 	if capsule.PopoverOpen != nil && capsule.PopoverBody != nil && capsule.PopoverKey != "" {
-		appPopoverAbove(c.Key(capsule.PopoverKey), btn, capsule.PopoverOpen, capsule.PopoverDismiss, capsule.PopoverBody)
+		// TODO(mygo 1.0): appPopoverAbove no longer takes a context: give the key to the element it makes with .Key
+		appPopoverAbove(btn, capsule.PopoverOpen, capsule.PopoverDismiss, capsule.PopoverBody)
 	}
 }
 
 // renderComposerCapsuleLiveDot 以派发占位胶囊的三角波重绘圆点，不重建视图。
-func renderComposerCapsuleLiveDot(c *ui.Context, capsule composerCapsule) {
-	color := ThemeAccent(c)
-	ui.Box(c.Key(capsule.Key+"-live-dot")).
-		Size(composerCapsuleLiveDotSize, composerCapsuleLiveDotSize).
-		Radius(RadiusPill).
+func renderComposerCapsuleLiveDot(capsule composerCapsule) {
+	color := ThemeAccent()
+	ui.Box().Key(capsule.Key + "-live-dot").
+		Style(ui.Style{Width: style.Px(composerCapsuleLiveDotSize), Height: style.Px(composerCapsuleLiveDotSize), Radius: RadiusPill}).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			pulse := 1.0
-			if !reduceMotion(c) {
+			if !reduceMotion() {
 				pulse = swarmDispatchPulseAlpha(p.Now())
 				p.After(swarmDispatchPulsePeriod / swarmDispatchPulseSteps)
 			}
@@ -149,28 +153,28 @@ func renderComposerCapsuleLiveDot(c *ui.Context, capsule composerCapsule) {
 
 // renderComposerCapsuleDismiss 渲染胶囊尾随的关闭按钮：点击只关闭胶囊本身。
 // 框架按命中链最内层的可交互元素派发点击，所以点关闭不会同时触发胶囊主体的点击。
-func renderComposerCapsuleDismiss(c *ui.Context, capsule composerCapsule) {
-	closeBtn := ui.ButtonBase(c.Key(capsule.Key+"-dismiss")).
+func renderComposerCapsuleDismiss(capsule composerCapsule) {
+	closeBtn := ui.ButtonBase().Key(capsule.Key + "-dismiss").
 		Label(capsule.DismissLabel).
-		Size(composerCapsuleDismissSize, composerCapsuleDismissSize).
-		Radius(RadiusPill).
-		Background(ui.Transparent).
+		Style(ui.Style{Width: style.Px(composerCapsuleDismissSize), Height: style.Px(composerCapsuleDismissSize), Radius: RadiusPill, Background: style.Transparent}).
 		OnClick(capsule.OnDismiss)
-	composerHoverBg(c, closeBtn, closeBtn.Hovered())
-	scale := motionPressScale(c, closeBtn, "button-press-scale", true && closeBtn.Pressed())
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
+	composerHoverBg(closeBtn, closeBtn.Hovered())
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	scale := motionPressScale(closeBtn, "button-press-scale", true && closeBtn.Pressed())
+	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 	closeBtn.Scale(scale, scale)
 	closeBtn.Children(func() {
-		ui.Icon(c, IconX()).
-			Size(composerCapsuleIconSize, composerCapsuleIconSize).
-			TextColor(ThemeSecondaryText(c))
+		ui.Icon(IconX()).
+			Style(ui.Style{Width: style.Px(composerCapsuleIconSize), Height: style.Px(composerCapsuleIconSize), TextColor: ThemeSecondaryText()})
 	})
 }
 
 // composerCapsules 收集本帧要显示的胶囊，排序固定为状态类（后台任务、继续提示）
 // 在左、内容类（运行中改动）在右。待办进度不在胶囊行里，见 renderComposerPlanBar。
-func composerCapsules(c *ui.Context, s *chatState, threadID string, continueKind continuePillKind, lastMessageID string, isRunning, isEditing, hasContent bool) []composerCapsule {
+func composerCapsules(s *chatState, threadID string, continueKind continuePillKind, lastMessageID string, isRunning, isEditing, hasContent bool) []composerCapsule {
 	var capsules []composerCapsule
-	if capsule, ok := composerBackgroundTasksCapsule(c, s, threadID); ok {
+	if capsule, ok := composerBackgroundTasksCapsule(s, threadID); ok {
 		capsules = append(capsules, capsule)
 	}
 	if capsule, ok := composerContinueCapsule(s, threadID, continueKind, lastMessageID, isRunning, isEditing, hasContent); ok {
@@ -215,8 +219,9 @@ func composerPlanView(s *chatState, threadID string) (planPillView, bool) {
 // composerBackgroundTasksCapsule 返回后台任务胶囊：存在 provider 托管的后台任务、回合结束后
 // 仍在跑的命令或运行中的子智能体时显示，正文是「最早任务名 · 计时 +N」，点击在胶囊上弹出浮层列出各项。
 // 胶囊是实时状态胶囊：强调色描边加脉动圆点，计时每秒刷新；后台项清空后胶囊消失并收起浮层。
-func composerBackgroundTasksCapsule(c *ui.Context, s *chatState, threadID string) (composerCapsule, bool) {
+func composerBackgroundTasksCapsule(s *chatState, threadID string) (composerCapsule, bool) {
 	// 浮动面板里的子代理输入框空间太小，不显示后台任务胶囊。
+	c := ui.Current()
 	if s == nil || s.embeddedBee {
 		return composerCapsule{}, false
 	}
@@ -247,7 +252,7 @@ func composerBackgroundTasksCapsule(c *ui.Context, s *chatState, threadID string
 		elapsed = now.Sub(start)
 		if c != nil {
 			// 计时每秒刷新一次，与浮层里后台任务行的时长口径一致。
-			afterNextSecond(c)
+			afterNextSecond()
 		}
 	}
 	return composerCapsule{
@@ -267,7 +272,7 @@ func composerBackgroundTasksCapsule(c *ui.Context, s *chatState, threadID string
 		PopoverOpen:    &s.composerView.backgroundTasksOpen,
 		PopoverDismiss: func() { closeBackgroundTasks(s) },
 		PopoverBody: func() {
-			renderBackgroundTasksPanel(c, s, "background-tasks-panel", data, func() {
+			renderBackgroundTasksPanel(s, "background-tasks-panel", data, func() {
 				closeBackgroundTasks(s)
 			})
 		},

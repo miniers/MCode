@@ -4,17 +4,18 @@ import (
 	"strings"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
 
 // 应用内弹窗（ui.DialogBase）按住标题栏可拖动：
-//   - 偏移按弹窗 key 记在包级表里，渲染时给整块面板套一层位移（Translate）；
+//   - 偏移与用户尺寸按弹窗 key 记在信号里，给整块面板套一层位移（Style 的 Pose）；
 //   - 拖动累加偏移，并限制面板不拖出窗口可视区域；
 //   - 弹窗关闭后偏移清空，下次打开重新居中。
 //
-// 缩放用法：卡片宽高取 modalResizeSize，卡片子元素末尾调用 modalResizeGrips，
-// 标题行调用 modalDragHandle，面板调用 modalDragPanel。
+// 缩放用法：卡片宽高在 Style 函数里取 modalResizeSize，卡片子元素末尾调用 modalResizeGrips，
+// 标题行调用 modalDragHandle 并并入 modalDragHandleStyle，面板调用 modalDragPanel。
 //
 // 弹窗居中由 mygo 的遮罩（DialogBase）完成，卡片本身不参与定位，
 // 所以这里只做视觉位移，不改变弹窗的布局与居中基准。
@@ -49,131 +50,166 @@ const (
 	modalDragTerminalSessions  = "modal-drag-terminal-sessions"
 )
 
-// modalDragOffset 是一个弹窗的拖拽状态：当前偏移，加上上一帧面板的布局框
-// （不含偏移），后者用来把面板限制在窗口里。
-type modalDragOffset struct {
-	dx, dy float32
-	x, y   float32
-	w, h   float32
-	rw, rh float32
+// modalDragState 是一个弹窗的拖拽状态，全是信号：拖拽偏移、用户调整后的尺寸（0 表示没调整过）。
+// panel 是当前面板元素，拖动时读它的布局框（不含偏移）来限制范围。
+type modalDragState struct {
+	dx, dy *ui.Signal[float32]
+	rw, rh *ui.Signal[float32]
+	panel  ui.Element
 }
 
 var (
-	modalDragMu      sync.Mutex
-	modalDragOffsets = make(map[string]*modalDragOffset)
+	modalDragMu     sync.Mutex
+	modalDragStates = make(map[string]*modalDragState)
 )
 
-// modalDragReset 清空弹窗的拖拽偏移，下次打开回到居中。
-// 弹窗关闭时调用（渲染函数里的 !open 分支即可）。
+// modalDragStateFor 返回 key 对应的状态，没有就新建；状态只增不减，信号常驻。
+func modalDragStateFor(key string) *modalDragState {
+	modalDragMu.Lock()
+	defer modalDragMu.Unlock()
+	st := modalDragStates[key]
+	if st == nil {
+		st = &modalDragState{dx: ui.NewSignal(float32(0)), dy: ui.NewSignal(float32(0)), rw: ui.NewSignal(float32(0)), rh: ui.NewSignal(float32(0))}
+		modalDragStates[key] = st
+	}
+	return st
+}
+
+// clamped 返回把面板限制在窗口里的偏移（追踪 dx、dy）；窗口缩小后也要把面板拉回可视区域。
+func (st *modalDragState) clamped(win ui.Size) (dx, dy float32) {
+	box := st.panel.LayoutBounds()
+	return clampModalDrag(st.dx.Get(), box.X, box.W, win.Width), clampModalDrag(st.dy.Get(), box.Y, box.H, win.Height)
+}
+
+// modalDragReset 清空弹窗的拖拽偏移与用户尺寸，下次打开回到居中与默认大小。
+// modalDragModal 会在弹窗关闭时自动调用；点「复位」之类的场合也可以直接调。
 func modalDragReset(key string) {
 	if key == "" {
 		return
 	}
 	modalDragMu.Lock()
-	delete(modalDragOffsets, key)
+	st := modalDragStates[key]
 	modalDragMu.Unlock()
+	if st == nil {
+		return
+	}
+	st.dx.Set(0)
+	st.dy.Set(0)
+	st.rw.Set(0)
+	st.rh.Set(0)
 }
 
 // modalDragPanelInset 是弹窗面板四周相对窗口边缘保留的留白。
 const modalDragPanelInset float32 = 40
 
-// modalDragModal 渲染弹窗并给整块面板套上按 key 记录的拖拽偏移，弹窗已关闭时顺带复位偏移；
-// 这里用 DialogBase 而不是 Modal，因为 Modal 给面板自带背景与内边距，卡片外会多出一圈黑框，
-// 卡片的外观全部由 UI 自己负责。
-func modalDragModal(c *ui.Context, key string, open *bool, fn func()) {
-	if open == nil || !*open {
+// modalDragHandleStyle 是拖拽把手的光标样式，调用方并进标题行自己的 Style：
+// modalDragHandle 只接线指针事件，不碰元素样式（再调 .Style 会覆盖调用方的）。
+var modalDragHandleStyle = ui.Style{Cursor: s.CursorGrab, Pressed: &ui.Style{Cursor: s.CursorGrabbing}}
+
+// modalDragModal 渲染弹窗并给整块面板套上按 key 记录的拖拽偏移，弹窗关闭时（open 变 false）自动复位偏移；
+// 这里用 DialogBase 而不是 Dialog，因为 Dialog 给面板自带背景与内边距，卡片外会多出一圈黑框，
+// 卡片的外观全部由 UI 自己负责。必须在组件挂载时调用一次；fn 只在 open 为 true 时运行。
+func modalDragModal(key string, open *ui.Signal[bool], fn func()) {
+	if open == nil {
 		modalDragReset(key)
 		return
 	}
-	modalDragPanel(c, key, ui.DialogBase(c, open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.Color{}.Alpha(ScrimOpacity))
+	size := ui.Current().Size()
+	ui.Watch(open.Get, func(on, _ bool) {
+		if !on {
+			modalDragReset(key)
+		}
+	})
+	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		// DialogBase 的遮罩没有自带外观，居中要自己写。
+		backdrop.Style(ui.Style{Align: s.Center, Justify: s.Center, Background: s.RGBA(0, 0, 0, ScrimOpacity)})
 		// 保留 ui.Modal 原本的窗口尺寸限制：只限制面板大小，不额外添加任何外观。
-		winW, winH := c.Size()
-		panel.MaxWidth(winW - modalDragPanelInset).MaxHeight(winH - modalDragPanelInset)
+		modalDragPanel(key, panel, func() ui.Style {
+			sz := size.Get()
+			return ui.Style{MaxWidth: s.Px(max(0, sz.Width-modalDragPanelInset)), MaxHeight: s.Px(max(0, sz.Height-modalDragPanelInset))}
+		})
 		fn()
-	}))
+	})
 }
 
-// modalDragPanel 记录面板的布局框并应用拖拽偏移；偏移为零时不动。
-// 用 ui.DialogBase 自己搭遮罩的弹窗直接对 panel 调用。
-func modalDragPanel(c *ui.Context, key string, panel ui.Element) {
-	if c == nil || key == "" {
+// modalDragPanel 登记面板并给它套上拖拽偏移（Pose 位移，偏移为零时不动）。
+// 用 ui.DialogBase 自己搭遮罩的弹窗直接对 panel 调用，panel 自己的样式从 style 传入
+// （可为 nil）：一个元素只有一份 Style，再单独调 panel.Style 会覆盖这里的位移。
+func modalDragPanel(key string, panel ui.Element, style func() ui.Style) {
+	if key == "" {
 		return
 	}
-	winW, winH := c.Size()
-	box := panel.LayoutBounds()
-
-	modalDragMu.Lock()
-	st := modalDragOffsets[key]
-	if st == nil {
-		st = &modalDragOffset{}
-		modalDragOffsets[key] = st
-	}
-	if box.W > 0 && box.H > 0 {
-		st.x, st.y, st.w, st.h = box.X, box.Y, box.W, box.H
-	}
-	// 窗口缩小后也要把面板拉回可视区域。
-	st.dx = clampModalDrag(st.dx, st.x, st.w, winW)
-	st.dy = clampModalDrag(st.dy, st.y, st.h, winH)
-	dx, dy := st.dx, st.dy
-	modalDragMu.Unlock()
-
-	if dx == 0 && dy == 0 {
-		return
-	}
-	panel.Translate(dx, dy)
+	st := modalDragStateFor(key)
+	st.panel = panel
+	size := ui.Current().Size()
+	panel.Style(func() ui.Style {
+		var out ui.Style
+		if style != nil {
+			out = style()
+		}
+		dx, dy := st.clamped(size.Get())
+		return out.With(ui.Style{Pose: s.Pose{X: dx, Y: dy}})
+	})
 }
 
 // modalDragHandle 把弹窗的标题行变成拖拽把手：按住拖动累加偏移，
 // 面板始终留在窗口可视区域内。标题行里的按钮（如「取消」）照常响应点击，
 // 因为在按钮上按下的指针由按钮自己接管，不会走到把手。
-func modalDragHandle(c *ui.Context, key string, handle ui.Element) ui.Element {
-	handle.Cursor(ui.CursorGrab)
-	dx, dy, held := handle.Dragged()
-	if !held || (dx == 0 && dy == 0) {
-		return handle
-	}
-
-	winW, winH := c.Size()
-	modalDragMu.Lock()
-	st := modalDragOffsets[key]
-	if st == nil {
-		st = &modalDragOffset{}
-		modalDragOffsets[key] = st
-	}
-	st.dx = clampModalDrag(st.dx+dx, st.x, st.w, winW)
-	st.dy = clampModalDrag(st.dy+dy, st.y, st.h, winH)
-	modalDragMu.Unlock()
-
-	handle.Cursor(ui.CursorGrabbing)
-	c.Invalidate()
-	return handle
+// 光标样式由调用方把 modalDragHandleStyle 并进标题行的 Style。
+func modalDragHandle(key string, handle ui.Element) ui.Element {
+	st := modalDragStateFor(key)
+	size := ui.Current().Size()
+	held := false
+	var last ui.Point
+	return handle.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Button != 0 {
+			return
+		}
+		switch ev.Kind {
+		case ui.PointerPress:
+			held, last = true, ev.Window
+		case ui.PointerMove:
+			if !held {
+				return
+			}
+			dx, dy := ev.Window.X-last.X, ev.Window.Y-last.Y
+			last = ev.Window
+			if dx == 0 && dy == 0 {
+				return
+			}
+			win := size.Peek()
+			box := st.panel.LayoutBounds()
+			st.dx.Set(clampModalDrag(st.dx.Peek()+dx, box.X, box.W, win.Width))
+			st.dy.Set(clampModalDrag(st.dy.Peek()+dy, box.Y, box.H, win.Height))
+		case ui.PointerRelease, ui.PointerCancel:
+			held = false
+		}
+	})
 }
 
 // modalResizeSize 返回用户尺寸或默认尺寸，并限制在窗口内。
+// 读的是信号：放进 .Style(func() ui.Style { ... }) 里调用，用户拖拽缩放时样式才会跟着变。
 func modalResizeSize(key string, defW, defH, minW, minH, winW, winH float32) (w, h float32) {
+	st := modalDragStateFor(key)
+	return modalResizeClamp(defW, defH, st.rw.Get(), st.rh.Get(), minW, minH, winW, winH)
+}
+
+func modalResizeClamp(defW, defH, userW, userH, minW, minH, winW, winH float32) (w, h float32) {
 	w, h = defW, defH
-	modalDragMu.Lock()
-	if st := modalDragOffsets[key]; st != nil {
-		if st.rw > 0 {
-			w = st.rw
-		}
-		if st.rh > 0 {
-			h = st.rh
-		}
+	if userW > 0 {
+		w = userW
 	}
-	modalDragMu.Unlock()
+	if userH > 0 {
+		h = userH
+	}
 	maxW := max(0, winW-modalDragPanelInset)
 	maxH := max(0, winH-modalDragPanelInset)
 	return min(maxW, max(minW, min(w, maxW))), min(maxH, max(minH, min(h, maxH)))
 }
 
-// modalResizeUserHeight 判断用户是否手动调整过高度，供随内容取高的面板保留用户尺寸。
+// modalResizeUserHeight 判断用户是否手动调整过高度，供随内容取高的面板保留用户尺寸（读信号，规则同 modalResizeSize）。
 func modalResizeUserHeight(key string) bool {
-	modalDragMu.Lock()
-	defer modalDragMu.Unlock()
-	st := modalDragOffsets[key]
-	return st != nil && st.rh > 0
+	return modalDragStateFor(key).rh.Get() > 0
 }
 
 // modalResizeApply 按实际尺寸变化补偿位移，保持对边不动。
@@ -209,47 +245,72 @@ func modalResizeApply(edge string, dx, dy, w, h, offX, offY, minW, minH, maxW, m
 }
 
 // modalResizeGrips 放在卡片子元素末尾，使边角抓手处于最上层。
-func modalResizeGrips(c *ui.Context, key string, w, h float32) {
-	modalResizeGripsMin(c, key, w, h, 360, 240)
+// w、h 是没被用户调整过时的卡片尺寸，拖动时以它们（或用户已调整的尺寸）为起点。
+func modalResizeGrips(key string, w, h float32) {
+	modalResizeGripsMin(key, w, h, 360, 240)
 }
 
-func modalResizeGripsMin(c *ui.Context, key string, w, h, minW, minH float32) {
-	winW, winH := c.Size()
+func modalResizeGripsMin(key string, w, h, minW, minH float32) {
+	st := modalDragStateFor(key)
+	size := ui.Current().Size()
+	// 抓手贴着卡片四边四角用 Top/Right/Bottom/Left 定位，不依赖卡片当前尺寸，缩放时不用重建。
 	grips := []struct {
-		edge       string
-		x, y, w, h float32
-		cursor     ui.Cursor
-		corner     bool
+		edge   string
+		pos    ui.Style
+		cursor s.Cursor
+		corner bool
 	}{
-		{"left", 0, 12, 6, max(0, h-24), ui.CursorResizeEW, false},
-		{"right", w - 6, 12, 6, max(0, h-24), ui.CursorResizeEW, false},
-		{"top", 12, 0, max(0, w-24), 6, ui.CursorResizeNS, false},
-		{"bottom", 12, h - 6, max(0, w-24), 6, ui.CursorResizeNS, false},
-		{"top-left", 0, 0, 12, 12, ui.CursorResizeNWSE, true},
-		{"top-right", w - 12, 0, 12, 12, ui.CursorResizeNESW, true},
-		{"bottom-left", 0, h - 12, 12, 12, ui.CursorResizeNESW, true},
-		{"bottom-right", w - 12, h - 12, 12, 12, ui.CursorResizeNWSE, true},
+		{"left", ui.Style{Left: s.Px(0), Top: s.Px(12), Bottom: s.Px(12), Width: s.Px(6)}, s.CursorResizeEW, false},
+		{"right", ui.Style{Right: s.Px(0), Top: s.Px(12), Bottom: s.Px(12), Width: s.Px(6)}, s.CursorResizeEW, false},
+		{"top", ui.Style{Top: s.Px(0), Left: s.Px(12), Right: s.Px(12), Height: s.Px(6)}, s.CursorResizeNS, false},
+		{"bottom", ui.Style{Bottom: s.Px(0), Left: s.Px(12), Right: s.Px(12), Height: s.Px(6)}, s.CursorResizeNS, false},
+		{"top-left", ui.Style{Left: s.Px(0), Top: s.Px(0), Width: s.Px(12), Height: s.Px(12)}, s.CursorResizeNWSE, true},
+		{"top-right", ui.Style{Right: s.Px(0), Top: s.Px(0), Width: s.Px(12), Height: s.Px(12)}, s.CursorResizeNESW, true},
+		{"bottom-left", ui.Style{Left: s.Px(0), Bottom: s.Px(0), Width: s.Px(12), Height: s.Px(12)}, s.CursorResizeNESW, true},
+		{"bottom-right", ui.Style{Right: s.Px(0), Bottom: s.Px(0), Width: s.Px(12), Height: s.Px(12)}, s.CursorResizeNWSE, true},
 	}
 	for _, g := range grips {
-		grip := ui.Box(c.Key(key + "-resize-" + g.edge)).Absolute().Left(g.x).Top(g.y).Width(g.w).Height(g.h).Cursor(g.cursor).Label(locale.T("miscResizeDialogLabel"))
-		if g.corner && grip.DoubleClicked() {
-			modalDragReset(key)
-			c.Invalidate()
-			continue
-		}
-		dx, dy, held := grip.Dragged()
-		if !held || (dx == 0 && dy == 0) {
-			continue
-		}
-		modalDragMu.Lock()
-		st := modalDragOffsets[key]
-		if st == nil {
-			st = &modalDragOffset{}
-			modalDragOffsets[key] = st
-		}
-		st.rw, st.rh, st.dx, st.dy = modalResizeApply(g.edge, dx, dy, w, h, st.dx, st.dy, minW, minH, winW-modalDragPanelInset, winH-modalDragPanelInset)
-		modalDragMu.Unlock()
-		c.Invalidate()
+		held := false
+		var last ui.Point
+		look := g.pos.With(ui.Style{Position: s.Absolute, Cursor: g.cursor})
+		ui.Box().Key(key + "-resize-" + g.edge).Style(look).Label(locale.T("miscResizeDialogLabel")).OnPointer(func(ev ui.PointerEvent) {
+			if ev.Button != 0 {
+				return
+			}
+			switch ev.Kind {
+			case ui.PointerPress:
+				held, last = true, ev.Window
+				// 角上双击复位位置与尺寸。
+				if g.corner && ev.Clicks == 2 {
+					held = false
+					modalDragReset(key)
+				}
+			case ui.PointerMove:
+				if !held {
+					return
+				}
+				dx, dy := ev.Window.X-last.X, ev.Window.Y-last.Y
+				last = ev.Window
+				if dx == 0 && dy == 0 {
+					return
+				}
+				win := size.Peek()
+				curW, curH := w, h
+				if v := st.rw.Peek(); v > 0 {
+					curW = v
+				}
+				if v := st.rh.Peek(); v > 0 {
+					curH = v
+				}
+				rw, rh, offX, offY := modalResizeApply(g.edge, dx, dy, curW, curH, st.dx.Peek(), st.dy.Peek(), minW, minH, win.Width-modalDragPanelInset, win.Height-modalDragPanelInset)
+				st.rw.Set(rw)
+				st.rh.Set(rh)
+				st.dx.Set(offX)
+				st.dy.Set(offY)
+			case ui.PointerRelease, ui.PointerCancel:
+				held = false
+			}
+		})
 	}
 }
 

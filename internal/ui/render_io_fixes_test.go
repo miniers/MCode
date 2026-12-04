@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/config"
@@ -90,11 +91,13 @@ func TestRenderDoesNotLoadConfigSync(t *testing.T) {
 	s.threads = []Thread{{ID: "t1", ProjectID: "p1", Title: "测试会话1"}}
 	s.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.setUIServices(c.Services())
 		renderGID.Store(testGoroutineID())
-		ui.Column(c).Fill().Children(func() {
-			renderComposer(c, s)
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderComposer(s)
 		})
 	}, 1000, 700)
 
@@ -166,10 +169,12 @@ func TestToolDiffStatCached(t *testing.T) {
 	}
 
 	var renderFrames atomic.Int32
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.setUIServices(c.Services())
 		renderFrames.Add(1)
-		renderToolChip(c, s, m, nil)
+		renderToolChip(s, m, nil)
 	}, 800, 600)
 
 	s.invalidate()
@@ -213,9 +218,11 @@ func TestToolOutputExpandTruncated(t *testing.T) {
 			t.Cleanup(s.close)
 			m := Message{ID: "expand-trunc-" + tc.name, Role: "tool", Text: tc.text}
 
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
+				c := ui.Current()
+				// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 				s.setUIServices(c.Services())
-				renderToolDetail(c, s, m)
+				renderToolDetail(s, m)
 			}, 800, 600)
 
 			if !tt.HasText("展开全部") {
@@ -247,9 +254,11 @@ func TestToolOutputExpandLongUnbrokenLine(t *testing.T) {
 		Text: strings.Repeat("a", 500_000),
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.setUIServices(c.Services())
-		renderToolDetail(c, s, m)
+		renderToolDetail(s, m)
 	}, 800, 600)
 
 	if !tt.HasText("展开全部") {

@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/locale"
@@ -157,25 +158,25 @@ func setExtensionsTab(st *SettingsState, tab extensionsTab) {
 	}
 }
 
-func renderPageExtensions(c *ui.Context, st *SettingsState) {
+func renderPageExtensions(st *SettingsState) {
 	tab := syncExtensionsTab(st)
-	ui.Column(c.Key("extensions-page")).FillWidth().Gap(settingsSectionGap).Children(func() {
+	ui.Column().Key("extensions-page").Style(ui.Style{Width: s.Fill, Gap: settingsSectionGap}).Children(func() {
 		selected := int(tab)
-		SegmentedFill(c, "extensions-tab", &selected, []Segment{
+		SegmentedFill("extensions-tab", &selected, []Segment{
 			{Label: locale.T("setExtTabSkills")},
 			{Label: locale.T("setExtTabMCP")},
 			{Label: locale.T("setExtTabMemory")},
 		}, func(next int) {
 			setExtensionsTab(st, extensionsTab(next))
-		}).FillWidth()
+		}).Style(ui.Style{Width: s.Fill})
 
 		switch tab {
 		case extensionsTabMCP:
-			renderExtensionsMCPTab(c, st)
+			renderExtensionsMCPTab(st)
 		case extensionsTabMemory:
-			renderExtensionsMemoryTab(c, st)
+			renderExtensionsMemoryTab(st)
 		default:
-			renderSkillsContent(c, st)
+			renderSkillsContent(st)
 		}
 	})
 }

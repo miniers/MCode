@@ -4,6 +4,7 @@ package mcodeui
 import (
 	"fmt"
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"math"
 	"mcode/internal/config"
@@ -18,13 +19,15 @@ import (
 )
 
 // afterNextSecond 对齐整秒，避免中间重建推迟计时刷新。
-func afterNextSecond(c *ui.Context) {
+func afterNextSecond() {
+	c := ui.Current()
 	c.After(time.Second - time.Duration(c.Now().UnixNano()%int64(time.Second)))
 }
 
 // toolBackgroundRunDuration 计算后台任务从创建到现在的运行时长，并按秒请求下一帧，
 // 让时长像运行中的命令一样每秒刷新；时间戳缺失或解析失败时 ok 为 false。
-func toolBackgroundRunDuration(c *ui.Context, m Message) (string, bool) {
+func toolBackgroundRunDuration(m Message) (string, bool) {
+	c := ui.Current()
 	start, okStart := parseRFC3339Time(m.CreatedAt)
 	if !okStart {
 		return "", false
@@ -33,17 +36,17 @@ func toolBackgroundRunDuration(c *ui.Context, m Message) (string, bool) {
 	if elapsed < 0 {
 		elapsed = 0
 	}
-	afterNextSecond(c)
+	afterNextSecond()
 	return formatDuration(elapsed), true
 }
 
 // toolBackgroundBadge 返回后台任务胶囊上的状态文本「后台 · 12s」；不是后台任务时 ok 为 false。
 // 缺少创建时间时只显示「后台」，时长由下一秒的刷新补上。
-func toolBackgroundBadge(c *ui.Context, m Message) (text string, ok bool) {
+func toolBackgroundBadge(m Message) (text string, ok bool) {
 	if !isToolBackground(m) {
 		return "", false
 	}
-	duration, okStart := toolBackgroundRunDuration(c, m)
+	duration, okStart := toolBackgroundRunDuration(m)
 	if !okStart {
 		return locale.T("tlBackground"), true
 	}
@@ -151,7 +154,8 @@ func (s *chatState) threadIsBusy(threadID string) bool {
 // 后台任务的文本以「后台 · 」开头且不判停滞。不是运行中的命令或后台任务，或时间戳解析不了时返回空文本。
 // 当前会话确实还在运行时才按秒取下一帧（与 renderBeeWindow 同一套机制），让时长每秒刷新；
 // 历史/中断会话里状态未知的工具不再触发每秒整窗重建。
-func (s *chatState) runningCommandBadge(c *ui.Context, m Message) (text string, stalled bool) {
+func (s *chatState) runningCommandBadge(m Message) (text string, stalled bool) {
+	c := ui.Current()
 	background := isToolBackground(m) && isCommandTool(m)
 	if !background && !toolIsRunningCommand(m) {
 		return "", false
@@ -175,13 +179,13 @@ func (s *chatState) runningCommandBadge(c *ui.Context, m Message) (text string, 
 	ensureCommandActivityLocked(s, m)
 	s.mu.Unlock()
 	if elapsed >= commandActivityStartAfter {
-		requestCommandActivity(c, s, threadID, now)
+		requestCommandActivity(s, threadID, now)
 	}
 	activity := commandActivitySnapshot(s, m.ID)
 	// 后台任务与状态明确为 running 的工具照旧每秒刷新时长；其余靠兜底判为运行中的工具，
 	// 只有当前会话仍在跑（IsRunning 或 SwarmBusy）时才继续每秒重建。
 	if background || isToolRunning(m) || s.threadIsBusy(threadID) {
-		afterNextSecond(c)
+		afterNextSecond()
 	}
 	text = formatDuration(elapsed)
 	if activity.estimateSet && activity.estimate > elapsed {
@@ -217,7 +221,7 @@ func toolCallRowLabel(verb, target, detail string) string {
 }
 
 // renderSingleToolItem 渲染单条工具调用：一个左对齐的动作胶囊，点开后下方展开详情（按 2.4 节）。
-func renderSingleToolItem(c *ui.Context, s *chatState, m Message) ui.Element {
+func renderSingleToolItem(s *chatState, m Message) ui.Element {
 	// 待办清单只在回合头渲染，活动列表跳过。
 	if _, ok := todoItemsFromMessage(m); ok {
 		return ui.Element{}
@@ -225,22 +229,21 @@ func renderSingleToolItem(c *ui.Context, s *chatState, m Message) ui.Element {
 
 	// 单条工具没有节拍同伴，传自己即可满足“同一节拍只展开一个”的约定
 	siblings := []Message{m}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if isCommandCard(m) {
-		return ui.Column(c.Key("msg-tool-" + m.ID)).FillWidth().MaxWidth(timelineContentMaxWidth(s)).Children(func() {
-			renderCommandCard(c, s, m, siblings)
+		return ui.Column().Key("msg-tool-" + m.ID).Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s))}).Children(func() {
+			renderCommandCard(s, m, siblings)
 		})
 	}
 	open := s.toolMessageExpanded(m)
-	return ui.Column(c.Key("msg-tool-" + m.ID)).FillWidth().MaxWidth(timelineContentMaxWidth(s)).Gap(Space1).Children(func() {
-		ui.Row(c.Key("tool-chips-" + m.ID)).
-			Gap(Space2).
-			Wrap().
-			AlignItems(ui.Center).
+	return ui.Column().Key("msg-tool-" + m.ID).Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), Gap: Space1}).Children(func() {
+		ui.Row().Key("tool-chips-" + m.ID).
+			Style(ui.Style{Gap: Space2, Wrap: true, Align: style.Center}).
 			Children(func() {
-				renderToolChip(c, s, m, siblings)
+				renderToolChip(s, m, siblings)
 			})
-		motionUnfoldBody(c, "tool-body-"+m.ID, open, func() {
-			renderToolDetail(c, s, m)
+		motionUnfoldBody("tool-body-"+m.ID, open, func() {
+			renderToolDetail(s, m)
 		})
 	})
 }
@@ -558,34 +561,36 @@ func toolStateMarker(state ToolState) (toolMarkerShape, Tone) {
 }
 
 // renderToolChipStatus 渲染工具状态形状及语义色。
-func renderToolChipStatus(c *ui.Context, m Message) {
+func renderToolChipStatus(m Message) {
 	shape, tone := toolStateMarker(toolMessageState(m))
-	color := ThemeTertiaryText(c)
+	color := ThemeTertiaryText()
 	switch tone {
 	case ToneAccent:
-		color = ThemeAccent(c)
+		color = ThemeAccent()
 	case ToneSuccess:
-		color = ThemeSuccess(c)
+		color = ThemeSuccess()
 	case ToneDanger:
-		color = ThemeDanger(c)
+		color = ThemeDanger()
 	}
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch shape {
 	case toolMarkerSpinner:
-		LoadingIndicator(c, nil, "", IconSM, color)
+		LoadingIndicator(nil, "", IconSM, color)
 	case toolMarkerHollow:
-		ui.Box(c).Size(IconSM, IconSM).Radius(RadiusPill).Border(Space1/4, color)
+		ui.Box().Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), Radius: RadiusPill, BorderWidth: Space1 / 4, BorderColor: color})
 	case toolMarkerCheck:
-		ui.Icon(c, IconCheck()).Size(IconSM, IconSM).TextColor(color)
+		ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: color})
 	case toolMarkerAlert:
-		ui.Icon(c, IconAlertTriangle()).Size(IconSM, IconSM).TextColor(color)
+		ui.Icon(IconAlertTriangle()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: color})
 	}
 }
 
 // renderToolChipCategoryMark 渲染胶囊里的类别标记：命令用等宽的 $，编辑用笔图标，读取用眼睛图标，
 // 搜索用放大镜图标，其余工具用扳手图标。
-func renderToolChipCategoryMark(c *ui.Context, category toolCategory, isCommand bool, fontFam string) {
+func renderToolChipCategoryMark(category toolCategory, isCommand bool, fontFam string) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if isCommand {
-		ui.Text(c, "$").Font(fontFam).FontSize(scaledFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+		ui.Text("$").Style(ui.Style{Font: fontFam, FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 		return
 	}
 	icon := IconWrench()
@@ -597,21 +602,21 @@ func renderToolChipCategoryMark(c *ui.Context, category toolCategory, isCommand 
 	case toolCategorySearch:
 		icon = IconGlobe()
 	}
-	ui.Icon(c, icon).Size(11, 11).TextColor(ThemeSecondaryText(c))
+	ui.Icon(icon).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeSecondaryText()})
 }
 
 // renderToolChipTitle 渲染工具胶囊的标题：运行中时在标题上扫一道高光。扫光动画与常量
 // 统一交给 renderShimmerTitle，与后台任务卡、运行中的回合头共用同一套实现；
 // 离开 running / background 状态后高光消失。
-func renderToolChipTitle(c *ui.Context, m Message, fn func() ui.Element) {
-	renderShimmerTitle(c, "tool-shimmer-"+m.ID, locale.T("tlToolShimmer"), isToolRunning(m) || isToolBackground(m), fn)
+func renderToolChipTitle(m Message, fn func() ui.Element) {
+	renderShimmerTitle("tool-shimmer-"+m.ID, locale.T("tlToolShimmer"), isToolRunning(m) || isToolBackground(m), fn)
 }
 
 // renderToolChip 渲染一个动作胶囊：状态字形、类别标记、短标题、diff 统计与耗时，点击展开或收起这个工具的详情。
 // beatTools 是同一节拍里的全部工具，用于保证同一节拍同时只展开一个胶囊。
 // 编辑类工具的胶囊本身就是这次改动的开关，它的 Label 用「查看改动 <文件名>」/「收起改动 <文件名>」，
 // 其余工具用完整标题（toolCallRowLabel），测试与屏幕阅读器都按它定位。
-func renderToolChip(c *ui.Context, s *chatState, m Message, beatTools []Message) {
+func renderToolChip(s *chatState, m Message, beatTools []Message) {
 	verb, target, detail := toolCallTitle(m)
 	// 动词按时态显示：运行中「正在读取」、完成后「已读取」；命令行「$」与未知工具名原样保留。
 	verb = toolCallVerb(verb, m)
@@ -624,11 +629,11 @@ func renderToolChip(c *ui.Context, s *chatState, m Message, beatTools []Message)
 	}
 	// 运行中的命令工具改显示「已运行多久」；长时间没有新输出时改警告色并标注「无输出」。
 	runStalled := false
-	if toolText, stalled := s.runningCommandBadge(c, m); toolText != "" {
+	if toolText, stalled := s.runningCommandBadge(m); toolText != "" {
 		duration, runStalled = toolText, stalled
 	}
 	// provider 托管的后台任务还在跑，耗时改成「后台 · 已运行时长」，每秒刷新。
-	if toolText, ok := toolBackgroundBadge(c, m); ok {
+	if toolText, ok := toolBackgroundBadge(m); ok {
 		duration = toolText
 	}
 
@@ -652,85 +657,87 @@ func renderToolChip(c *ui.Context, s *chatState, m Message, beatTools []Message)
 	}
 	fontFam := codeFontFamily(appCfg)
 
-	chip := ui.ButtonBase(c.Key("tool-chip-"+m.ID)).
-		Gap(Space2).
-		Height(toolChipHeight).
-		Radius(toolChipHeight/2).
-		Padding(0, Space3).
-		Cursor(ui.CursorPointer).
+	chip := ui.ButtonBase().Key("tool-chip-" + m.ID).
+		Style(ui.Style{Gap: Space2, Height: style.Px(
+			toolChipHeight), Radius: toolChipHeight / 2, Padding: style.Pad(
+
+			0, Space3), Cursor: style.CursorPointer}).
 		Label(label).
 		Tooltip(toolCallRowLabel(verb, target, detail)).
 		OnClick(func() {
 			s.toggleToolChip(m, beatTools)
 		})
 	// 底色按状态分层：常态最淡，悬停加深，详情已展开时最深；失败的工具再加一圈红描边
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case open:
-		chip.Background(ThemeSurfaceRaised(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		chip.Background(ThemeSurfaceRaised())
 	case chip.Hovered():
-		chip.Background(ThemeSecondaryText(c).Alpha(0.14))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		chip.Background(ThemeSecondaryText().Alpha(0.14))
 	default:
-		chip.Background(ThemeSurfaceCard(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		chip.Background(ThemeSurfaceCard())
 	}
 	if failed {
-		chip.Border(1, ThemeDanger(c))
+		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		chip.Border(1, ThemeDanger())
 	} else if toolMessageState(m) == ToolPending {
-		chip.Border(1, ThemeOverlay(c, toolPendingBorderOpacity))
+		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		chip.Border(1, ThemeOverlay(toolPendingBorderOpacity))
 	}
 
-	scale := motionPressScale(c, chip, "button-press-scale", true && chip.Pressed())
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	scale := motionPressScale(chip, "button-press-scale", true && chip.Pressed())
+	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 	chip.Scale(scale, scale)
 	chip.Children(func() {
-		renderToolChipStatus(c, m)
-		renderToolChipCategoryMark(c, category, cmdInfo.IsCommand, fontFam)
+		renderToolChipStatus(m)
+		renderToolChipCategoryMark(category, cmdInfo.IsCommand, fontFam)
 		// 运行中的工具在标题上扫一道高光，动词时态也在这里变成「正在读取」这类现在进行时。
-		renderToolChipTitle(c, m, func() ui.Element {
-			title := ui.Text(c, toolChipShortTitle(m, verb, target)).
-				FontSize(scaledFont(TypeFootnote)).
-				TextColor(ThemePrimaryText(c)).
-				SingleLine()
+		renderToolChipTitle(m, func() ui.Element {
+			title := ui.Text(toolChipShortTitle(m, verb, target)).
+				Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1})
 			if cmdInfo.IsCommand && toolChipDescription(m) == "" {
 				// 命令文本用等宽字体，和终端的观感保持一致；有 description 时是自然语言，用默认字体
+				// TODO(mygo 1.0): .Font is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				title.Font(fontFam)
 			}
 			return title
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if adds > 0 || dels > 0 {
-			ui.Row(c.Key("tool-chip-diff-" + m.ID)).Gap(Space1).AlignItems(ui.Center).Children(func() {
+			ui.Row().Key("tool-chip-diff-" + m.ID).Style(ui.Style{Gap: Space1, Align: style.Center}).Children(func() {
 				if adds > 0 {
-					ui.Text(c, fmt.Sprintf("+%d", adds)).
-						Font(fontFam).
-						FontSize(scaledFont(TypeCaption)).
-						FontWeight(500).
-						TextColor(ThemeSuccess(c))
+					ui.Textf("+%d", adds).
+						Style(ui.Style{Font: fontFam, FontSize: scaledFont(TypeCaption), FontWeight: 500, TextColor: ThemeSuccess()})
 				}
 				if dels > 0 {
-					ui.Text(c, fmt.Sprintf("−%d", dels)).
-						Font(fontFam).
-						FontSize(scaledFont(TypeCaption)).
-						FontWeight(500).
-						TextColor(ThemeDanger(c))
+					ui.Textf("−%d", dels).
+						Style(ui.Style{Font: fontFam, FontSize: scaledFont(TypeCaption), FontWeight: 500, TextColor: ThemeDanger()})
 				}
 			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if duration != "" {
-			color := ThemeSecondaryText(c).Alpha(0.85)
+			color := ThemeSecondaryText().Alpha(0.85)
 			if runStalled {
-				color = ThemeWarning(c)
+				color = ThemeWarning()
 			}
-			ui.Text(c, duration).FontSize(scaledFont(TypeCaption)).TextColor(color)
+			ui.Text(duration).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: color})
 		}
 	})
 }
 
 // timelineGutter 给时间线展开容器左侧加上发丝宽（Hairline）的导引竖线，
 // 竖线与正文之间留 Space3 内边距，外侧按 marginLeft 与折叠头对齐。
-func timelineGutter(c *ui.Context, e ui.Element, marginLeft float32) ui.Element {
+func timelineGutter(e ui.Element, marginLeft float32) ui.Element {
 	if marginLeft > 0 {
 		e.Margin(0, 0, 0, marginLeft)
 	}
 	return e.BorderStartWidth(Hairline).
-		BorderColor(ThemeBorder(c)).
+		BorderColor(ThemeBorder()).
 		Padding(0, 0, 0, Space3)
 }
 
@@ -738,7 +745,7 @@ func timelineGutter(c *ui.Context, e ui.Element, marginLeft float32) ui.Element 
 // 编辑类工具先在顶部给「收起改动」按钮与这次调用的行级 diff，下面是等宽小号字体的输出正文
 // （超过 300 字符时默认折叠，用户可就地展开全文）。
 // 工具组里的胶囊详情与未分组的单条工具共用这套渲染。
-func renderToolDetail(c *ui.Context, s *chatState, m Message) {
+func renderToolDetail(s *chatState, m Message) {
 	// 被 hook 拦截/改道的结果末尾会跟一行 [failed]，它只是改道的标记，详情区不显示这一行
 	text := m.Text
 	if isToolBlockedByHook(m) {
@@ -760,46 +767,45 @@ func renderToolDetail(c *ui.Context, s *chatState, m Message) {
 	codeSz := codeFontSize()
 
 	// 详情区卡片的内边距跟界面密度走；outputMax 是正文滚动区的最大高度，紧凑档更矮，避免占满时间线。
-	dens := currentDensity(c, s)
+	dens := currentDensity(s)
 	detailPad := dens.PadX
 	outputMax := toolOutputMaxHeight
 	if dens.isCompact() {
 		outputMax = toolOutputMaxHeightCompact
 	}
 
-	timelineGutter(c, ui.Column(c.Key("tool-detail-wrap-"+m.ID)).FillWidth(), Space3).
+	timelineGutter(ui.Column().Key("tool-detail-wrap-"+m.ID).Style(ui.Style{Width: style.Fill}), Space3).
 		Children(func() {
-			ui.Column(c.Key("tool-detail-"+m.ID)).
-				FillWidth().
-				Padding(detailPad).
-				Radius(RadiusMD).
-				Background(ThemeHover(c)).
-				Border(1, ThemeBorder(c)).
-				Gap(Space2).
+			ui.Column().Key("tool-detail-" + m.ID).
+				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+					detailPad), Radius: RadiusMD, Background: ThemeHover(), BorderWidth: 1, BorderColor: ThemeBorder(), Gap: Space2}).
 				Children(func() {
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if toolMessageState(m) == ToolPending && strings.TrimSpace(m.ToolInput) != "" {
-						ui.Text(c, m.ToolInput).Font(fontFam).FontSize(scaledFont(codeSz)).TextColor(ThemeSecondaryText(c)).Selectable()
+						ui.Text(m.ToolInput).Style(ui.Style{Font: fontFam, FontSize: scaledFont(codeSz), TextColor: ThemeSecondaryText()}).Selectable()
 					}
 					// 编辑类工具：胶囊展开后直接看到这次改动的行级 diff，顶部保留收起入口
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if diffOpen {
-						pressButton0 := ui.ButtonBase(c.Key("tool-detail-diff-toggle-"+m.ID)).
+						pressButton0 := ui.ButtonBase().Key("tool-detail-diff-toggle-" + m.ID).
 							Label(locale.T("tlHideChanges")).
 							Tooltip(locale.T("tlHideChanges")).
-							Padding(0, Space0).
-							Cursor(ui.CursorPointer).
+							Style(ui.Style{Padding: style.Pad(0, Space0), Cursor: style.CursorPointer}).
 							OnClick(func() {
 								s.hideToolDetail(m)
 							})
-						pressScale0 := motionPressScale(c, pressButton0, "button-press-scale", true && pressButton0.Pressed())
+						// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+						pressScale0 := motionPressScale(pressButton0, "button-press-scale", true && pressButton0.Pressed())
+						// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 						pressButton0.Scale(pressScale0, pressScale0)
 						pressButton0.Children(func() {
-							ui.Text(c, locale.T("tlHideChanges")).
-								FontSize(scaledFont(TypeCaption)).
-								TextColor(ThemeAccent(c))
+							ui.Text(locale.T("tlHideChanges")).
+								Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeAccent()})
 						})
-						renderInlineToolDiff(c, s, m)
+						renderInlineToolDiff(s, m)
 					}
 
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if strings.TrimSpace(m.Text) != "" {
 						// 输出正文：等宽小号字，超长时保留前 300 个字符；
 						// 正文区限高后可滚动，运行中默认贴底跟随新输出，用户上滚则停止跟随。
@@ -817,17 +823,17 @@ func renderToolDetail(c *ui.Context, s *chatState, m Message) {
 						if !folded && isToolRunning(m) && (st.MaxY <= 0 || st.Y >= st.MaxY-toolOutputFollowThreshold) {
 							st.Y = math.MaxFloat32
 						}
-						ui.Box(c.Key("tool-output-wrap-" + m.ID)).FillWidth().Children(func() {
-							ui.Scroll(c.Key("tool-output-scroll-" + m.ID)).FillWidth().MaxHeight(outputMax).TrackScroll(st).Children(func() {
-								ui.Text(c, preview).Font(fontFam).FontSize(scaledFont(codeSz)).LineHeight(1.4).TextColor(ThemeSecondaryText(c)).Selectable()
+						ui.Box().Key("tool-output-wrap-" + m.ID).Style(ui.Style{Width: style.Fill}).Children(func() {
+							ui.ScrollView().Key("tool-output-scroll-" + m.ID).Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(outputMax)}).TrackScroll(st).Children(func() {
+								ui.Text(preview).Style(ui.Style{Font: fontFam, FontSize: scaledFont(codeSz), LineHeight: 1.4, TextColor: ThemeSecondaryText()}).Selectable()
 							})
 							if folded {
-								color := ThemeHover(c)
-								ui.Box(c.Key("tool-output-fade-" + m.ID)).Absolute().Left(0).Right(0).Bottom(0).Height(toolOutputFadeHeight).LinearGradient(ui.LinearGradient{Angle: 180, From: color.Alpha(0), To: color}).PassThrough()
+								color := ThemeHover()
+								ui.Box().Key("tool-output-fade-" + m.ID).Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Height: style.Px(toolOutputFadeHeight), Gradient: &ui.LinearGradient{Angle: 180, From: color.Alpha(0), To: color}}).PassThrough()
 							}
 						})
 						if folded {
-							Capsule(c, CapsuleProps{Text: locale.T("tlExpandAll"), Interactive: true, OnClick: func() {
+							Capsule(CapsuleProps{Text: locale.T("tlExpandAll"), Interactive: true, OnClick: func() {
 								s.mu.Lock()
 								if s.expandedTool == nil {
 									s.expandedTool = make(map[string]bool)

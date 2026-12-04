@@ -177,11 +177,12 @@ func newTimelineFrameBenchState(b *testing.B) *timelineFrameBenchState {
 	st := NewSettingsState(b.TempDir(), nil, s)
 	setChatSettings(s, st)
 
-	frozen := func(c *ui.Context) {
+	frozen := func() {
 		// 基准只量“静止的一帧”：动画（侧边栏滑动、时间线淡入）会让测试框架反复请求下一帧，
 		// 关闭动画后每次 Frame 就是一次完整的界面构建，数值才是可比较的单帧成本。
+		c := ui.Current()
 		c.DisableAnimations()
-		view(c)
+		view()
 	}
 	tt := ui.NewTester(frozen, 1920, 1080)
 	// 会话列表与历史消息都是异步加载的，等会话选中并且 200 条工具消息都进了时间线。

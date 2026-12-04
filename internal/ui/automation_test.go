@@ -374,9 +374,9 @@ func TestAutomationWorkspace_ProjectIsolation(t *testing.T) {
 	t.Cleanup(s.close)
 	s.projects = []Project{{ID: "p1", Name: "项目一"}, {ID: "p2", Name: "项目二"}}
 	scope := "p1"
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		s.applyWorkspaceUpdates()
-		renderAutomationWorkspaceInScope(c, s, automationWorkspaceProps{ScopeID: scope})
+		renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: scope})
 	}, 1320, 860)
 	waitFor(t, tt, func() bool { return tt.HasText("auto-p1") })
 	if err := tt.Click("auto-p1"); err != nil {

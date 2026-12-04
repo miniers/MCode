@@ -32,8 +32,8 @@ func TestUIReview4UserMessageMentions(t *testing.T) {
 	t.Run("不含@跳过快照", func(t *testing.T) {
 		snapshotCalls = 0
 		msg := Message{ID: "u-plain", Role: "user", Text: "普通提问不需要查会话", TurnIndex: 1, IsFinal: true}
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderUserMessage(c, s, msg)
+		tt := ui.NewTester(func() {
+			renderUserMessage(s, msg)
 		}, 700, 200)
 		tt.Frame()
 		if snapshotCalls != 0 {
@@ -47,8 +47,8 @@ func TestUIReview4UserMessageMentions(t *testing.T) {
 	t.Run("含@会话标题渲染引用胶囊", func(t *testing.T) {
 		snapshotCalls = 0
 		msg := Message{ID: "u-mention", Role: "user", Text: "接着 @发布计划 继续做", TurnIndex: 2, IsFinal: true}
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderUserMessage(c, s, msg)
+		tt := ui.NewTester(func() {
+			renderUserMessage(s, msg)
 		}, 700, 200)
 		tt.Frame()
 		if snapshotCalls == 0 {

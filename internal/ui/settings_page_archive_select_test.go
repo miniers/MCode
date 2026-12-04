@@ -68,11 +68,11 @@ func seedArchiveState(t *testing.T, threads []Thread, projects map[string]string
 
 // archivePageTester 与 conversationSheetsTester 同构，窗口给到 1000×4000，避免归档行与弹窗被裁掉。
 func archivePageTester(st *SettingsState) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		renderPageConversation(c, st)
+	return ui.NewTester(func() {
+		renderPageConversation(st)
 		if id, _ := settingsTreeSheetState(st); id != "" {
 			if sheet, ok := settingsTreeSheetOf(id); ok {
-				renderSettingsTreeSheet(c, st, sheet)
+				renderSettingsTreeSheet(st, sheet)
 			}
 		}
 	}, 1000, 4000)

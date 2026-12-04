@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/harness"
@@ -72,47 +73,50 @@ func sessionStatsRowInComposer(s *chatState, threadID string) bool {
 
 // renderSessionStatsButton 渲染底部紧凑的「会话统计」文字按钮，点击展开完整会话统计浮层；
 // 浮层由 appFlyoutPopover 承载。
-func renderSessionStatsButton(c *ui.Context, s *chatState, threadID, key string) {
-	renderSessionStatsButtonFloating(c, s, threadID, key, false)
+func renderSessionStatsButton(s *chatState, threadID, key string) {
+	renderSessionStatsButtonFloating(s, threadID, key, false)
 }
 
-func renderSessionStatsButtonFloating(c *ui.Context, s *chatState, threadID, key string, floating bool) {
+func renderSessionStatsButtonFloating(s *chatState, threadID, key string, floating bool) {
+	c := ui.Current()
 	open := sessionStatsOpen(s)
-	btn := ui.ButtonBase(c.Key(key+"-stats-btn")).
+	btn := ui.ButtonBase().Key(key + "-stats-btn").
 		Label(locale.T("tlStatsTitle")).
 		Tooltip(locale.T("tlStatsTooltip")).
-		Height(ControlSM).
-		Radius(RadiusLG).
-		Padding(Space0, Space3).
+		Style(ui.Style{Height: style.Px(ControlSM), Radius: RadiusLG, Padding: style.Pad(
+
+			Space0, Space3)}).
 		OnClick(func() {
 			setSessionStatsOpen(s, !sessionStatsOpen(s))
 		})
 	{
-		scale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+		scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
+		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 		btn.Scale(scale, scale)
 	}
-	composerFloatingTabBg(c, btn, btn.Hovered() || open, floating)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
+	composerFloatingTabBg(btn, btn.Hovered() || open, floating)
 	btn.Children(func() {
-		ui.Row(c.Key(key + "-stats-btn-content")).
-			Gap(Space1).
-			AlignItems(ui.Center).
+		ui.Row().Key(key + "-stats-btn-content").
+			Style(ui.Style{Gap: Space1, Align: style.Center}).
 			Children(func() {
-				ui.Icon(c, IconLayoutDashboard()).Size(inlineIconSize, inlineIconSize).TextColor(ThemeSecondaryText(c))
-				ui.Text(c, locale.T("tlStatsTitle")).
-					FontSize(scaledFont(TypeCaption)).
-					TextColor(ThemeSecondaryText(c))
+				ui.Icon(IconLayoutDashboard()).Style(ui.Style{Width: style.Px(inlineIconSize), Height: style.Px(inlineIconSize), TextColor: ThemeSecondaryText()})
+				ui.Text(locale.T("tlStatsTitle")).
+					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
 			})
 	})
 
 	// 局部开关在点外部或 Esc 时写回 false，再据此清空全局状态，
 	// 避免按钮的取反与面板的关闭相互抵消。
 	panelOpen := open
-	background := ThemeSurfacePopover(c)
+	background := ThemeSurfacePopover()
+	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 	native := flyoutHostWindow(c.Services()) != nil
-	appFlyoutPopover(c, key+"-stats-popover", btn, &panelOpen, func() {
+	appFlyoutPopover(key+"-stats-popover", btn, &panelOpen, func() {
 		setSessionStatsOpen(s, false)
-	}, appFlyoutProps{Width: int(sessionStatsMaxWidth), Background: &background}, func(c *ui.Context) {
-		renderSessionStatsPopover(c, s, threadID, key, native)
+	}, appFlyoutProps{Width: int(sessionStatsMaxWidth), Background: &background}, func() {
+		renderSessionStatsPopover(s, threadID, key, native)
 	})
 	if open && !panelOpen {
 		setSessionStatsOpen(s, false)
@@ -509,12 +513,13 @@ func formatLiveStatsDuration(d time.Duration) string {
 
 // renderSessionStatsPopover 渲染会话统计浮层内容：Token、活动、常用工具、时间、改动、
 // 子代理与费用分组，没有数据的分组整组跳过。
-func renderSessionStatsPopover(c *ui.Context, s *chatState, threadID, key string, native bool) {
+func renderSessionStatsPopover(s *chatState, threadID, key string, native bool) {
+	c := ui.Current()
 	st := collectSessionStats(s, threadID, c.Now())
 	// 主回合仍在执行时每秒重渲染读秒；起点 0 秒也要安排下一帧。
 	// 浮层关闭后内容不再渲染，终态不再续帧；读秒与 ReduceMotion 无关。
 	if st.liveRunning {
-		afterNextSecond(c)
+		afterNextSecond()
 	}
 
 	var tokenRows, activityRows, toolRows, timeRows, changeRows, beeRows [][2]string
@@ -580,25 +585,25 @@ func renderSessionStatsPopover(c *ui.Context, s *chatState, threadID, key string
 		}
 	}
 
-	card := ui.Column(c.Key(key+"-stats-card")).
-		Gap(Space2).
-		Padding(Space4, Space4).
-		MinWidth(sessionStatsMinWidth).
-		MaxWidth(sessionStatsMaxWidth)
+	card := ui.Column().Key(key + "-stats-card").
+		Style(ui.Style{Gap: Space2, Padding: style.Pad(
+			Space4, Space4), MinWidth: style.Px(
+
+			sessionStatsMinWidth), MaxWidth: style.Px(
+
+			sessionStatsMaxWidth)})
 	if !native {
-		card = popoverCard(c, card)
+		card = popoverCard(card)
 	}
 	card.Children(func() {
-		ui.Text(c, locale.T("tlStatsTitle")).
-			FontSize(scaledFont(TypeFootnote)).
-			Bold().
-			TextColor(ThemePrimaryText(c))
-		sessionStatsGroup(c, key+"-token", "Token", tokenRows)
-		sessionStatsGroup(c, key+"-activity", locale.T("tlStatsGroupActivity"), activityRows)
-		sessionStatsGroup(c, key+"-tools", locale.T("tlStatsGroupTopTools"), toolRows)
-		sessionStatsGroup(c, key+"-time", locale.T("tlStatsGroupTime"), timeRows)
-		sessionStatsGroup(c, key+"-change", locale.T("tlStatsGroupChanges"), changeRows)
-		sessionStatsGroup(c, key+"-bees", locale.T("tlStatsGroupBees"), beeRows)
+		ui.Text(locale.T("tlStatsTitle")).
+			Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: style.Bold, TextColor: ThemePrimaryText()})
+		sessionStatsGroup(key+"-token", "Token", tokenRows)
+		sessionStatsGroup(key+"-activity", locale.T("tlStatsGroupActivity"), activityRows)
+		sessionStatsGroup(key+"-tools", locale.T("tlStatsGroupTopTools"), toolRows)
+		sessionStatsGroup(key+"-time", locale.T("tlStatsGroupTime"), timeRows)
+		sessionStatsGroup(key+"-change", locale.T("tlStatsGroupChanges"), changeRows)
+		sessionStatsGroup(key+"-bees", locale.T("tlStatsGroupBees"), beeRows)
 		if st.hasCost {
 			label := locale.T("tlStatsEstCost")
 			value := fmt.Sprintf("≈ $%.2f", st.costUSD)
@@ -609,47 +614,41 @@ func renderSessionStatsPopover(c *ui.Context, s *chatState, threadID, key string
 				}
 				value = fmt.Sprintf("$%.2f", st.costUSD)
 			}
-			sessionStatsGroup(c, key+"-cost", "", [][2]string{{label, value}})
+			sessionStatsGroup(key+"-cost", "", [][2]string{{label, value}})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(tokenRows)+len(activityRows)+len(toolRows)+len(timeRows)+len(changeRows)+len(beeRows) == 0 {
-			ui.Text(c, locale.T("tlStatsEmpty")).
-				FontSize(scaledFont(TypeCaption)).
-				TextColor(ThemeSecondaryText(c))
+			ui.Text(locale.T("tlStatsEmpty")).
+				Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
 		}
 	})
 }
 
 // sessionStatsGroup 渲染一个统计分组：小号加粗标题加一条细分隔线，下面是「标签 …… 数值」行。
 // rows 为空时整组不渲染。
-func sessionStatsGroup(c *ui.Context, key, title string, rows [][2]string) {
+func sessionStatsGroup(key, title string, rows [][2]string) {
 	if len(rows) == 0 {
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if title != "" {
-		ui.Row(c.Key(key + "-header")).Gap(Space2).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, title).
-				FontSize(scaledFont(TypeCaption)).
-				Bold().
-				TextColor(ThemeSecondaryText(c))
-			ui.Box(c.Key(key + "-header-line")).Height(Hairline).Grow(1).Background(ThemeDivider(c))
+		ui.Row().Key(key + "-header").Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
+			ui.Text(title).
+				Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: style.Bold, TextColor: ThemeSecondaryText()})
+			ui.Box().Key(key + "-header-line").Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeDivider()})
 		})
 	} else {
-		ui.Box(c.Key(key + "-divider")).Height(Hairline).FillWidth().Background(ThemeDivider(c))
+		ui.Box().Key(key + "-divider").Style(ui.Style{Height: style.Px(Hairline), Width: style.Fill, Background: ThemeDivider()})
 	}
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for i, r := range rows {
-		ui.Row(c.Key(fmt.Sprintf("%s-row-%d", key, i))).
-			FillWidth().
-			Justify(ui.SpaceBetween).
-			AlignItems(ui.Center).
-			Gap(Space5).
+		ui.Row().Key(fmt.Sprintf("%s-row-%d", key, i)).
+			Style(ui.Style{Width: style.Fill, Justify: style.SpaceBetween, Align: style.Center, Gap: Space5}).
 			Children(func() {
-				ui.Text(c, r[0]).
-					FontSize(scaledFont(TypeCaption)).
-					TextColor(ThemeSecondaryText(c))
-				ui.Text(c, r[1]).
-					FontSize(scaledFont(TypeCaption)).
-					FontWeight(500).
-					TextColor(ThemePrimaryText(c)).
+				ui.Text(r[0]).
+					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
+				ui.Text(r[1]).
+					Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 500, TextColor: ThemePrimaryText()}).
 					Selectable()
 			})
 	}

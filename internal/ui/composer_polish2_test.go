@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -79,9 +80,9 @@ func TestQueueCollapsedSummary(t *testing.T) {
 // 松开或离开后淡出移除；覆盖层不参与点击，只有提示文案。
 func TestComposerDropOverlayPillFollowsDragState(t *testing.T) {
 	s := &chatState{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("composer-drop-overlay-test-root")).Fill().Children(func() {
-			renderComposerDropOverlay(c, s)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("composer-drop-overlay-test-root").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderComposerDropOverlay(s)
 		})
 	}, 600, 300)
 

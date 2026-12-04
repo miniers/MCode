@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"testing"
 )
@@ -9,9 +10,9 @@ func TestAutomationEditorVisualFooterAtMinimumWindow(t *testing.T) {
 	s := &chatState{client: NewFakeClient()}
 	as := &automationState{isNew: true, name: "名称", prompt: "任务", scheduleType: "daily", timeOfDay: "09:00"}
 	defer as.stopSchedulePreview()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("host")).Fill().Children(func() {
-			renderAutomationEditor(c, s, as, true, "", "", false, false, nil, nil, 0, false, false, "", nil, nil, nil, "")
+	tt := ui.NewTester(func() {
+		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderAutomationEditor(s, as, true, "", "", false, false, nil, nil, 0, false, false, "", nil, nil, nil, "")
 		})
 	}, 840, 520)
 	tt.Frame()
@@ -27,9 +28,9 @@ func TestAutomationEditorVisualTabOrder(t *testing.T) {
 	s := &chatState{client: NewFakeClient()}
 	as := &automationState{isNew: true, scheduleType: "daily", timeOfDay: "09:00"}
 	defer as.stopSchedulePreview()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("host")).Fill().Children(func() {
-			renderAutomationEditor(c, s, as, true, "", "", false, false, nil, nil, 0, false, false, "", nil, nil, nil, "")
+	tt := ui.NewTester(func() {
+		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderAutomationEditor(s, as, true, "", "", false, false, nil, nil, 0, false, false, "", nil, nil, nil, "")
 		})
 	}, 840, 520)
 	tt.Frame()

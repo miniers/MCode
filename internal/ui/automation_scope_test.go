@@ -50,7 +50,7 @@ func TestAutomationScopeAllProjects(t *testing.T) {
 	as := getAutomationState(s)
 	as.projectID, as.initialized = "", true
 	s.loadAutomationList("", true)
-	testUI := ui.NewTester(func(c *ui.Context) { s.applyWorkspaceUpdates() }, 800, 600)
+	testUI := ui.NewTester(func() { s.applyWorkspaceUpdates() }, 800, 600)
 	waitFor(t, testUI, func() bool { return as.unreadKnown })
 	s.loadAutomationUnread("")
 	waitAutomationRunsQueued(t, s)
@@ -68,9 +68,9 @@ func TestAutomationScopeLateResult(t *testing.T) {
 	client.SetAutomations([]Automation{testAutomation("p2-item", "p2")})
 	s := &chatState{client: client, projects: []Project{{ID: "p1"}, {ID: "p2"}}}
 	scope := "p1"
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		s.applyWorkspaceUpdates()
-		renderAutomationWorkspaceInScope(c, s, automationWorkspaceProps{ScopeID: scope})
+		renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: scope})
 	}, 800, 600)
 	tt.Frame()
 	select {

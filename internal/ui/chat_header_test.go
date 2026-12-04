@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/config"
@@ -1016,7 +1017,7 @@ func TestChatHeaderManualPushPR(t *testing.T) {
 	swarmPanelMu.Unlock()
 	ps := getGitPaneState(s)
 	state := GitState{WorkDir: "/repo", Branch: "feature/login"}
-	tt = ui.NewTester(func(c *ui.Context) { renderGitPaneToolbar(c, s, ps, state, 600) }, 1000, 700)
+	tt = ui.NewTester(func() { renderGitPaneToolbar(s, ps, state, 600) }, 1000, 700)
 	if err := tt.Click("Git 更多操作"); err != nil {
 		t.Fatalf("click commit button failed: %v", err)
 	}
@@ -1087,7 +1088,7 @@ func TestChatHeaderManualPushPRUsesSwarmLeadID(t *testing.T) {
 	swarmPanelMu.Unlock()
 	ps := getGitPaneState(s)
 	state := GitState{WorkDir: "/repo", Branch: "feature/login"}
-	tt = ui.NewTester(func(c *ui.Context) { renderGitPaneToolbar(c, s, ps, state, 600) }, 1000, 700)
+	tt = ui.NewTester(func() { renderGitPaneToolbar(s, ps, state, 600) }, 1000, 700)
 	if err := tt.Click("Git 更多操作"); err != nil {
 		t.Fatalf("click commit button failed: %v", err)
 	}
@@ -1491,8 +1492,8 @@ func TestChatHeaderCommitBadgeFollowsSetting(t *testing.T) {
 	setChatSettings(s, st)
 	t.Cleanup(func() { setChatSettings(s, nil) })
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderChatHeaderInspectorButton(c, s, 27)
+	tt := ui.NewTester(func() {
+		renderChatHeaderInspectorButton(s, 27)
 	}, 400, 100)
 	if _, ok := tt.Find("27 个文件有改动"); ok {
 		t.Fatal("关掉角标后仍渲染出改动小点")
@@ -1540,8 +1541,8 @@ func TestChatHeaderNoUnmergedBeesMenu(t *testing.T) {
 	tt := ui.NewTester(root, 1000, 700)
 	waitFor(t, tt, func() bool { return tt.HasText("feature/login") })
 	ps := getGitPaneState(s)
-	tt = ui.NewTester(func(c *ui.Context) {
-		renderGitPaneToolbar(c, s, ps, GitState{WorkDir: "/repo", Branch: "feature/login"}, 600)
+	tt = ui.NewTester(func() {
+		renderGitPaneToolbar(s, ps, GitState{WorkDir: "/repo", Branch: "feature/login"}, 600)
 	}, 1000, 700)
 	if err := tt.Click("Git 更多操作"); err != nil {
 		t.Fatal(err)
@@ -1659,9 +1660,9 @@ func TestUIReview2BranchPopoverSingleCard(t *testing.T) {
 	s := newChatState(fake)
 	defer s.close()
 	open := true
-	paneTT := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Fill().Padding(24).Children(func() {
-			gitPaneBranchPopover(c, s, "t1", 320, &open)
+	paneTT := ui.NewTesterWith(func() {
+		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(24)}).Children(func() {
+			gitPaneBranchPopover(s, "t1", 320, &open)
 		})
 	}, 600, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	paneCard, ok := paneTT.Find("分支列表")
@@ -1791,8 +1792,8 @@ func newHeaderPRTestEnv(t *testing.T, branch, remoteURL string, pr *git.PRSummar
 	}}
 	s.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderChatHeader(c, s, "t1", ThreadUsage{}, 0)
+	tt := ui.NewTester(func() {
+		renderChatHeader(s, "t1", ThreadUsage{}, 0)
 	}, 1000, 320)
 	return fake, s, tt
 }
@@ -1980,8 +1981,8 @@ func TestChatHeaderRedesign(t *testing.T) {
 	s.sidebarCollapsed = false
 	s.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderChatHeader(c, s, "t1", ThreadUsage{}, 0)
+	tt := ui.NewTester(func() {
+		renderChatHeader(s, "t1", ThreadUsage{}, 0)
 	}, 1200, 720)
 	waitFor(t, tt, func() bool {
 		_, loaded := s.headerGitPR("t1")
@@ -2045,8 +2046,8 @@ func TestChatHeaderRedesign(t *testing.T) {
 	tt.Frame()
 
 	// 窄屏（<760）只保留单一「…」，弹层平铺无第二个「…」。
-	narrowTT := ui.NewTester(func(c *ui.Context) {
-		renderChatHeader(c, s, "t1", ThreadUsage{}, 0)
+	narrowTT := ui.NewTester(func() {
+		renderChatHeader(s, "t1", ThreadUsage{}, 0)
 	}, 640, 320)
 	waitFor(t, narrowTT, func() bool {
 		_, ok := narrowTT.Find("更多头部操作")
@@ -2181,8 +2182,8 @@ func TestChatHeaderNarrowMoreGitItems(t *testing.T) {
 	}}
 	s.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderChatHeader(c, s, "t1", ThreadUsage{}, 0)
+	tt := ui.NewTester(func() {
+		renderChatHeader(s, "t1", ThreadUsage{}, 0)
 	}, 460, 320)
 	waitFor(t, tt, func() bool {
 		_, hasMore := tt.Find("更多头部操作")

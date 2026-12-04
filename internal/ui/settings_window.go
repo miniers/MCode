@@ -8,6 +8,7 @@ import (
 	"mcode/internal/locale"
 )
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 type settingsWindowEntry struct {
 	win      *mygo.Window
 	owner    *chatState
@@ -188,12 +189,14 @@ func openSettingsWindowNative(owner *chatState, page string) *mygo.Window {
 			TrafficLightPosition: &mygo.Point{X: 18, Y: 16},
 			TitleBarHeight:       hiddenTitleBarHeight(titleBarGOOS, int(HeaderHeight)),
 			StateKey:             "settings-window",
-			Content: ui.View(func(c *ui.Context) {
-				applyAppTheme(c)
+			Content: ui.View(func() {
+				c := ui.Current()
+				applyAppTheme()
 				settingsWindowMu.Lock()
+				// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 				entry.services = c.Services()
 				settingsWindowMu.Unlock()
-				renderSettingsWindow(c, st)
+				renderSettingsWindow(st)
 			}),
 		})
 		entry.win = win
@@ -210,6 +213,7 @@ func openSettingsWindowNative(owner *chatState, page string) *mygo.Window {
 			if settingsWindow == entry {
 				settingsWindow = nil
 			}
+			// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 			entry.services = ui.Services{}
 			settingsWindowMu.Unlock()
 			st.Close()
@@ -223,6 +227,7 @@ func openSettingsWindowNative(owner *chatState, page string) *mygo.Window {
 
 func invalidateSettingsWindow(st *SettingsState) {
 	settingsWindowMu.Lock()
+	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	var services ui.Services
 	if settingsWindow != nil && settingsWindow.state == st {
 		services = settingsWindow.services

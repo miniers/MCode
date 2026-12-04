@@ -108,7 +108,7 @@ func TestSidebarFooter_AttentionBadge(t *testing.T) {
 	)
 	s := newChatState(fake)
 	t.Cleanup(s.close)
-	tt := ui.NewTester(func(c *ui.Context) { renderSidebarBottomBar(c, s) }, 500, 100)
+	tt := ui.NewTester(func() { renderSidebarBottomBar(s) }, 500, 100)
 	waitFor(t, tt, func() bool { _, ok := tt.Find("2"); return ok })
 	if fake.KanbanBoardCalls() != 0 || fake.watchCount() != 1 {
 		t.Fatal("收件箱可用时应订阅收件箱，不应轮询看板")
@@ -131,7 +131,7 @@ func TestSidebarFooter_AttentionBadgeFallback(t *testing.T) {
 	if count, ok := sidebarKanbanAttentionCount(s); ok || count != 0 {
 		t.Fatalf("无收件箱客户端时应返回 (0, false)，得到 (%d, %v)", count, ok)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderSidebarBottomBar(c, s) }, 500, 100)
+	tt := ui.NewTester(func() { renderSidebarBottomBar(s) }, 500, 100)
 	waitFor(t, tt, func() bool { _, ok := tt.Find("1"); return ok })
 	if fake.KanbanBoardCalls() != 1 {
 		t.Fatalf("应轮询看板一次，实际 %d 次", fake.KanbanBoardCalls())
@@ -207,7 +207,7 @@ func TestSidebarFooterUnified(t *testing.T) {
 				s.sidebarWidth = float32(width)
 				s.mu.Unlock()
 
-				tt := ui.NewTester(func(c *ui.Context) { renderSidebarBottomBar(c, s) }, width, 100)
+				tt := ui.NewTester(func() { renderSidebarBottomBar(s) }, width, 100)
 				tt.Frame()
 
 				texts := tt.Texts()
@@ -270,7 +270,7 @@ func TestSidebarFooterUnified(t *testing.T) {
 			fake := newAttentionFakeClient()
 			s := newChatState(fake)
 			t.Cleanup(s.close)
-			tt := ui.NewTester(func(c *ui.Context) { renderSidebarBottomBar(c, s) }, 280, 100)
+			tt := ui.NewTester(func() { renderSidebarBottomBar(s) }, 280, 100)
 			tt.Frame()
 
 			if tt.HasText("0") {
@@ -289,7 +289,7 @@ func TestSidebarFooterUnified(t *testing.T) {
 			)
 			s := newChatState(fake)
 			t.Cleanup(s.close)
-			tt := ui.NewTester(func(c *ui.Context) { renderSidebarBottomBar(c, s) }, 280, 100)
+			tt := ui.NewTester(func() { renderSidebarBottomBar(s) }, 280, 100)
 			waitFor(t, tt, func() bool { _, ok := tt.Find("3"); return ok })
 
 			texts := tt.Texts()

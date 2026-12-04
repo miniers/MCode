@@ -21,11 +21,11 @@ func TestSortableNativeDrop(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var moves []string
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Children(func() {
-					source := ui.Row(c.Key("source")).Label("拖拽源").Width(200).Height(50)
+			tt := ui.NewTester(func() {
+				ui.Column().Children(func() {
+					source := ui.Row().Key("source").Label("拖拽源").Style(ui.Style{Width: 200, Height: 50})
 					SortableSource(source, tc.sourceScope, "a")
-					target := ui.Row(c.Key("target")).Label("拖拽目标").Width(200).Height(50)
+					target := ui.Row().Key("target").Label("拖拽目标").Style(ui.Style{Width: 200, Height: 50})
 					if _, id := SortableTarget(target, tc.targetScope, tc.targetID); id != "" {
 						moves = append(moves, id)
 					}
@@ -70,11 +70,11 @@ func TestSortableQueueWindowScopes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var overOnDrop, dropped string
 			var crossScopeOver bool
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Children(func() {
-					source := ui.Row(c).Label("拖拽源").Width(200).Height(50)
+			tt := ui.NewTester(func() {
+				ui.Column().Children(func() {
+					source := ui.Row().Label("拖拽源").Style(ui.Style{Width: 200, Height: 50})
 					SortableSource(source, tc.source, "a")
-					target := ui.Row(c).Label("队列容器").Width(200).Height(50)
+					target := ui.Row().Label("队列容器").Style(ui.Style{Width: 200, Height: 50})
 					over, id := SortableTarget(target, tc.target, "")
 					if tc.source != tc.target && over != "" {
 						crossScopeOver = true

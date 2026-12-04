@@ -1,6 +1,9 @@
 package mcodeui
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // menuRowProps 配置共用菜单行 menuRow 的键、文案、图标、状态与点击回调。
 type menuRowProps struct {
@@ -12,7 +15,7 @@ type menuRowProps struct {
 	Checked     bool   // 右侧勾选
 	Danger      bool   // 标题与图标用 ThemeDanger
 	Disabled    bool
-	Highlighted bool // 键盘选中或当前项：常亮 ThemeHover 背景
+	Highlighted func() bool // 键盘选中或当前项：常亮 ThemeHover 背景；在 Style 函数里读取，可以是读信号的函数，nil 表示不高亮
 	OnClick     func()
 }
 
@@ -23,65 +26,58 @@ const (
 	menuRowTrailingMaxWidth float32 = 140
 )
 
-// menuRow 渲染浮层菜单中的单行选项，返回 ButtonBase 元素供调用方继续链式配置或读取交互状态。
-func menuRow(c *ui.Context, p menuRowProps) ui.Element {
+// menuRow 渲染浮层菜单中的单行选项，返回 ButtonBase 元素供调用方继续链式配置。
+// 除 Highlighted 外，props 的状态字段按构建时的值生成：浮层内容在每次打开时才挂载，状态变化时随之重建。
+func menuRow(p menuRowProps) ui.Element {
 	label := p.Label
 	if label == "" {
 		label = p.Title
 	}
-	btn := ui.ButtonBase(c.Key(p.Key)).
+	btn := ui.ButtonBase().Key(p.Key).
 		Label(label).
-		Padding(Space2, Space3).
-		Radius(RadiusSM).
-		FillWidth().
-		Justify(ui.Start).
-		Disabled(p.Disabled)
-
-	if p.Highlighted || (!p.Disabled && btn.Hovered()) {
-		btn.Background(ThemeHover(c))
-	}
+		Disabled(p.Disabled).
+		Style(func() ui.Style {
+			st := ui.Style{Padding: s.Pad(Space2, Space3), Radius: RadiusSM, Width: s.Fill, Justify: s.Start}
+			if p.Highlighted != nil && p.Highlighted() {
+				st.Background = ThemeHover()
+			} else if !p.Disabled {
+				st.Hover = &ui.Style{Background: ThemeHover()}
+			}
+			return st
+		})
 	if !p.Disabled {
-		focusRing(c, btn)
+		focusRing(btn)
 	}
 	if !p.Disabled && p.OnClick != nil {
 		btn.OnClick(p.OnClick)
 	}
 
-	titleColor := ThemePrimaryText(c)
-	iconColor := ThemeSecondaryText(c)
+	tint := ThemeSecondaryText
+	titleTint := ThemePrimaryText
 	if p.Danger {
-		titleColor = ThemeDanger(c)
-		iconColor = ThemeDanger(c)
+		tint, titleTint = ThemeDanger, ThemeDanger
 	}
 
 	btn.Children(func() {
-		ui.Row(c.Key(p.Key + "-row")).
-			Gap(Space2).
-			AlignItems(ui.Center).
-			Grow(1).
+		ui.Row().Key(p.Key + "-row").
+			Style(ui.Style{Gap: Space2, Align: s.Center, Grow: 1}).
 			Children(func() {
 				if p.Icon != nil {
-					ui.Icon(c, p.Icon).Size(14, 14).TextColor(iconColor)
+					ui.Icon(p.Icon).Style(func() ui.Style { return ui.Style{Width: 14, Height: 14, TextColor: tint()} })
 				}
-				ui.Text(c, p.Title).
-					FontSize(uiFont(TypeBody)).
-					TextColor(titleColor).
-					Grow(1).
-					Shrink(1).
-					MinWidth(menuRowTitleMinWidth).
-					SingleLine().
-					Ellipsis("…")
+				ui.Text(p.Title).
+					Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeBody), TextColor: titleTint(), Grow: 1, MinWidth: s.Px(menuRowTitleMinWidth), MaxLines: 1, Ellipsis: "…"}
+					})
+
 				if p.Trailing != "" {
-					ui.Text(c, p.Trailing).
-						FontSize(uiFont(TypeCaption)).
-						TextColor(ThemeSecondaryText(c)).
-						Shrink(1).
-						MaxWidth(menuRowTrailingMaxWidth).
-						SingleLine().
-						Ellipsis("…")
+					ui.Text(p.Trailing).
+						Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxWidth: s.Px(menuRowTrailingMaxWidth), MaxLines: 1, Ellipsis: "…"}
+						})
 				}
 				if p.Checked {
-					ui.Icon(c, IconCheck()).Size(14, 14).TextColor(ThemeAccent(c))
+					ui.Icon(IconCheck()).Style(func() ui.Style { return ui.Style{Width: 14, Height: 14, TextColor: ThemeAccent()} })
 				}
 			})
 	})

@@ -11,8 +11,8 @@ func TestFocusP1TimelineFoldHeadersKeyboard(t *testing.T) {
 	t.Run("工具组折叠头", func(t *testing.T) {
 		s := newChatState(NewFakeClient())
 		tools := []Message{{ID: "tool-1", ToolName: "read", ToolStatus: "completed"}}
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderToolGroupItem(c, s, tools, "group-focus-1", "", false)
+		tt := ui.NewTester(func() {
+			renderToolGroupItem(s, tools, "group-focus-1", "", false)
 		}, 800, 300)
 		tt.Frame()
 
@@ -55,8 +55,8 @@ func TestFocusP1TimelineFoldHeadersKeyboard(t *testing.T) {
 			workElapsed: "5.0s",
 			tools:       []Message{{ID: "tool-1", ToolName: "read", ToolStatus: "completed"}},
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderTurnWorkItem(c, s, item, TokenUsage{}, false)
+		tt := ui.NewTester(func() {
+			renderTurnWorkItem(s, item, TokenUsage{}, false)
 		}, 800, 400)
 		tt.Frame()
 
@@ -94,8 +94,8 @@ func TestFocusP1TimelineFoldHeadersKeyboard(t *testing.T) {
 	t.Run("思考过程折叠头", func(t *testing.T) {
 		s := newChatState(NewFakeClient())
 		m := Message{ID: "reason-focus-1", Role: "assistant", Kind: "reasoning", Text: "先分析调用链再修改"}
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderReasoningMessage(c, s, m, "", false, false, TokenUsage{}, 0)
+		tt := ui.NewTester(func() {
+			renderReasoningMessage(s, m, "", false, false, TokenUsage{}, 0)
 		}, 800, 300)
 		tt.Frame()
 
@@ -147,8 +147,8 @@ func TestFocusP1FindAndBackgroundTaskButtons(t *testing.T) {
 		s := newChatState(NewFakeClient())
 		f := getChatFindState(s)
 		f.open = true
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderChatFindBar(c, s, "t1", 1, nil, nil)
+		tt := ui.NewTester(func() {
+			renderChatFindBar(s, "t1", 1, nil, nil)
 		}, 800, 300)
 		tt.Frame()
 
@@ -167,8 +167,8 @@ func TestFocusP1FindAndBackgroundTaskButtons(t *testing.T) {
 			threadID: "t1",
 			tasks:    []Message{task},
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderBackgroundTasksPanel(c, s, "tasks", data, nil)
+		tt := ui.NewTester(func() {
+			renderBackgroundTasksPanel(s, "tasks", data, nil)
 		}, 800, 500)
 		tt.Frame()
 
@@ -178,8 +178,8 @@ func TestFocusP1FindAndBackgroundTaskButtons(t *testing.T) {
 		s.mu.Lock()
 		s.messages = []Message{task}
 		s.mu.Unlock()
-		waitTester := ui.NewTester(func(c *ui.Context) {
-			renderBackgroundWaitBar(c, s, "wait-focus")
+		waitTester := ui.NewTester(func() {
+			renderBackgroundWaitBar(s, "wait-focus")
 		}, 800, 200)
 		waitTester.Frame()
 
@@ -191,8 +191,8 @@ func TestFocusP1FindAndBackgroundTaskButtons(t *testing.T) {
 func TestClickableSpaceActivatesOnRelease(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	tools := []Message{{ID: "tool-1", ToolName: "read", ToolStatus: "completed"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderToolGroupItem(c, s, tools, "group-space-release", "", false)
+	tt := ui.NewTester(func() {
+		renderToolGroupItem(s, tools, "group-space-release", "", false)
 	}, 800, 300)
 	tt.Frame()
 

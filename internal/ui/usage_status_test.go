@@ -49,8 +49,8 @@ func TestUsageStatusSettingsButton(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, owner)
 	setChatSettings(owner, st)
 	status := usageStatusFor("401 Unauthorized", nil, time.Time{}, time.Now())
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderUsageStatusLine(c, status, TypeFootnote, usageSettingsTarget{owner, "claude"})
+	tt := ui.NewTester(func() {
+		renderUsageStatusLine(status, TypeFootnote, usageSettingsTarget{owner, "claude"})
 	}, 600, 300)
 	waitFor(t, tt, func() bool { _, ok := tt.Find("打开供应商设置"); return ok })
 	if err := tt.Click("打开供应商设置"); err != nil {

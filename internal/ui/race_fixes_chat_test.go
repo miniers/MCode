@@ -32,8 +32,8 @@ func TestRaceQuickRepliesRender(t *testing.T) {
 	st.cfgMu.Unlock()
 	st.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderQuickReplies(c, s)
+	tt := ui.NewTester(func() {
+		renderQuickReplies(s)
 	}, 800, 200)
 
 	done := make(chan struct{})

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/git"
@@ -673,12 +674,12 @@ func TestFileTreeModifierClickSelectsWithoutOpening(t *testing.T) {
 func TestQuietChosenRowColor(t *testing.T) {
 	testenv.TempHome(t)
 	client := newTreeListRecorder(treeTestBase(), fileManagerTestTree())
-	var wantColor, wantText ui.Color
+	var wantColor, wantText style.Color
 	s, root := buildRoot(client)
-	tt := ui.NewTester(func(c *ui.Context) {
-		root(c)
-		wantColor = ThemeSelected(c)
-		wantText = ThemePrimaryText(c)
+	tt := ui.NewTester(func() {
+		root()
+		wantColor = ThemeSelected()
+		wantText = ThemePrimaryText()
 	}, 1400, 800)
 	waitFor(t, tt, func() bool {
 		s.mu.Lock()
@@ -696,13 +697,13 @@ func TestQuietChosenRowColor(t *testing.T) {
 		t.Fatal("fileManagerState 为空")
 	}
 	fileManagerMu.Lock()
-	var gotColor, gotText ui.Color
+	var gotColor, gotText style.Color
 	if st.tree != nil {
 		gotColor = st.tree.outline.List.SelectionColor
 		gotText = st.tree.outline.List.SelectionTextColor
 	}
 	fileManagerMu.Unlock()
-	if gotColor == (ui.Color{}) {
+	if gotColor == (style.Color{}) {
 		t.Fatal("文件树 ListState.SelectionColor 为零值")
 	}
 	if gotColor != wantColor {
@@ -714,15 +715,15 @@ func TestQuietChosenRowColor(t *testing.T) {
 
 	gs, gps, gh, gclient := gitHistoryTestState(t)
 	gclient.log = []git.LogCommit{{SHA: "abcdef012345", Subject: "测试提交", AuthorTime: time.Now()}}
-	var gitWantColor, gitWantText ui.Color
-	gtt := ui.NewTester(func(c *ui.Context) {
-		renderGitPaneHistory(c, gs, gps.threadID, gps)
-		gitWantColor = ThemeSelected(c)
-		gitWantText = ThemePrimaryText(c)
+	var gitWantColor, gitWantText style.Color
+	gtt := ui.NewTester(func() {
+		renderGitPaneHistory(gs, gps.threadID, gps)
+		gitWantColor = ThemeSelected()
+		gitWantText = ThemePrimaryText()
 	}, 500, 320)
 	gitHistoryWaitLoaded(t, gh)
 	gtt.Frame()
-	if gh.list.SelectionColor == (ui.Color{}) {
+	if gh.list.SelectionColor == (style.Color{}) {
 		t.Fatal("Git 历史 ListState.SelectionColor 为零值")
 	}
 	if gh.list.SelectionColor != gitWantColor {

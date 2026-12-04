@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 	"mcode/internal/swarm"
@@ -114,9 +115,9 @@ func TestSwarmTargetFollowsSelectedThread(t *testing.T) {
 func TestSwarmHeaderUpdatesWhileClosed(t *testing.T) {
 	fake := NewFakeClient()
 	state := newChatState(fake)
-	tt := ui.NewTester(func(c *ui.Context) {
-		state.init(c)
-		renderSwarmHeaderButton(c, state)
+	tt := ui.NewTester(func() {
+		state.init()
+		renderSwarmHeaderButton(state)
 	}, 1000, 700)
 	waitFor(t, tt, func() bool {
 		hp := getSwarmPanelState(state)
@@ -154,7 +155,7 @@ func TestSwarmPanelStates(t *testing.T) {
 			hp := getSwarmPanelState(s)
 			hp.open, hp.loadedFor = true, "t1"
 			hp.state, hp.err, hp.loading = tc.state, tc.err, tc.loading
-			tt := ui.NewTester(func(c *ui.Context) { renderSwarmPanel(c, s) }, 800, 600)
+			tt := ui.NewTester(func() { renderSwarmPanel(s) }, 800, 600)
 			if !tt.HasText(tc.want) {
 				t.Fatalf("missing %q in %v", tc.want, tt.Texts())
 			}
@@ -466,7 +467,7 @@ func TestSwarm_RenderNoPanic(t *testing.T) {
 	swarmPanelMu.Unlock()
 
 	// 直接展开汇总面板渲染（编排按钮现在只切换浮窗，不再展开面板）。
-	tt := ui.NewTester(func(c *ui.Context) { renderSwarmPanel(c, s) }, 1000, 700)
+	tt := ui.NewTester(func() { renderSwarmPanel(s) }, 1000, 700)
 
 	// 断言渲染出两个 Bee 的关键文本且无 panic
 	waitFor(t, tt, func() bool {
@@ -569,9 +570,9 @@ func TestSwarmReportFilesSurviveBeeCleanup(t *testing.T) {
 		{Name: "Ives", Task: "修复解析器", Status: swarm.StatusCompleted, Summary: "修复完成",
 			ChangedFiles: []string{"parser.go"}, ConflictFiles: []string{"conflict.go"}},
 	})}
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmReportRow(c, s, msg)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmReportRow(s, msg)
 	}, 800, 700)
 	if err := tt.Click("子代理汇报详情"); err != nil {
 		t.Fatal(err)
@@ -594,9 +595,9 @@ func TestSwarmReportFallbackBodyStripsNoticePrefix(t *testing.T) {
 	s := newChatState(fake)
 	s.selectedThreadID = "t1"
 	msg := Message{ID: "notice-body", Role: "user", Text: "[编排] 子代理汇报：Ives 已结束工作。\n补充一句：正文细节。"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmReportRow(c, s, msg)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmReportRow(s, msg)
 	}, 800, 700)
 	if err := tt.Click("子代理汇报详情"); err != nil {
 		t.Fatal(err)
@@ -643,8 +644,8 @@ func TestSwarmReportLegacyDoesNotMatchReusedBee(t *testing.T) {
 			}}
 			// 旧前缀 [Hydra] 协作者汇报：… 仍按汇报解析（历史会话兼容）。
 			_, entries := parseSwarmReport("[Hydra] 协作者汇报：Ives 已结束工作。\n\n## Ives：旧任务 (已完成)\n- 合并结果：已合并\n- 汇报总结：旧汇报")
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderSwarmReportEntryCard(c, s, hp, "legacy", 0, entries[0])
+			tt := ui.NewTester(func() {
+				renderSwarmReportEntryCard(s, hp, "legacy", 0, entries[0])
 			}, 800, 600)
 			if tt.HasText("current.go") != tc.wantFiles {
 				t.Fatalf("文件匹配错误: %v", tt.Texts())
@@ -654,8 +655,8 @@ func TestSwarmReportLegacyDoesNotMatchReusedBee(t *testing.T) {
 }
 
 func TestSwarmAvatarStackOverlaps(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSwarmAvatarStack(c, "test", []swarmReportEntry{
+	tt := ui.NewTester(func() {
+		renderSwarmAvatarStack("test", []swarmReportEntry{
 			{Name: "Ives"}, {Name: "Dune"}, {Name: "Cove"}, {Name: "Ember"}, {Name: "Aspen"},
 		})
 	}, 400, 100)
@@ -726,9 +727,9 @@ func TestRenderSwarmReportRow_Smoke(t *testing.T) {
 		Text: "[编排] 子代理汇报：Ives 已结束工作。\n\n## Ives：Fix parser (已完成)\n- 合并结果：已合并\n- 汇报总结：解析器已修复。",
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmReportRow(c, s, msg)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmReportRow(s, msg)
 	}, 800, 600)
 
 	if !tt.HasText("Ives 已完成工作") {
@@ -769,13 +770,13 @@ func TestSwarmCapsuleUnifiedAppearance(t *testing.T) {
 	s := newChatState(fake)
 	s.selectedThreadID = "t1"
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		ui.Column(c.Key("capsule-compare")).
-			FillWidth().
+	tt := ui.NewTester(func() {
+		s.init()
+		ui.Column().Key("capsule-compare").
+			Style(ui.Style{Width: style.Fill}).
 			Children(func() {
-				renderSwarmTimelineCapsules(c, s, swarmCapsuleRowID, "t1", []SwarmBee{{ThreadID: "h1", Name: "Ives", Status: "completed"}})
-				renderSwarmReportRow(c, s, report)
+				renderSwarmTimelineCapsules(s, swarmCapsuleRowID, "t1", []SwarmBee{{ThreadID: "h1", Name: "Ives", Status: "completed"}})
+				renderSwarmReportRow(s, report)
 			})
 	}, 800, 400)
 
@@ -816,9 +817,9 @@ func TestRenderSwarmReportRow_SplitsPerBee(t *testing.T) {
 		Text: "[编排] 子代理汇报：Ives, Flint 已结束工作。\n\n## Ives：Fix parser (已完成)\n- 合并结果：已合并\n- 汇报总结：解析器已修复。\n\n## Flint：Fix lexer (失败)\n- 合并结果：未合并\n- 汇报总结：词法器未修复。",
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmReportRow(c, s, msg)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmReportRow(s, msg)
 	}, 800, 600)
 
 	if !tt.HasText("Ives 已完成工作") || !tt.HasText("Flint 失败") {
@@ -1023,9 +1024,9 @@ func TestSwarmReview_DiscardConfirm(t *testing.T) {
 	fake := NewFakeClient()
 	s := prepareSwarmDiscardReview(fake)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmPanel(c, s)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmPanel(s)
 	}, 900, 700)
 
 	if err := tt.Click("放弃"); err != nil {
@@ -1055,9 +1056,9 @@ func TestSwarmReview_DiscardConfirmCancel(t *testing.T) {
 	fake := NewFakeClient()
 	s := prepareSwarmDiscardReview(fake)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmPanel(c, s)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmPanel(s)
 	}, 900, 700)
 
 	if err := tt.Click("放弃"); err != nil {
@@ -1114,9 +1115,9 @@ func TestSwarmReview_RunningShowsProgress(t *testing.T) {
 		ReviewState:  "running",
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmMergeReview(c, s, st)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
 	if !tt.HasText("审查模型正在审查…") {
@@ -1138,9 +1139,9 @@ func TestSwarmReview_RejectedShowsReason(t *testing.T) {
 		ReviewReason: "改动不完整，缺少测试",
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmMergeReview(c, s, st)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
 	if !tt.HasText("审查意见：改动不完整，缺少测试") {
@@ -1168,9 +1169,9 @@ func TestSwarmReview_ShowsReviewLayerAndConcerns(t *testing.T) {
 		ReviewConcerns:        []string{"foo.go:10 缺少错误处理", "bar.go:20 测试不足"},
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmMergeReview(c, s, st)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
 	if !tt.HasText("L2 模型审查") {
@@ -1200,9 +1201,9 @@ func TestSwarmReview_HidesFunnelInfoWhenEmpty(t *testing.T) {
 		ReviewReason: "改动不完整，缺少测试",
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmMergeReview(c, s, st)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
 	if tt.HasText("审查疑点") {
@@ -1228,9 +1229,9 @@ func TestSwarmReview_HidesAcceptancePassedMarker(t *testing.T) {
 		ReviewConcerns: []string{"验收命令通过：2 条"},
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmMergeReview(c, s, st)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
 	if !tt.HasText("L2 模型审查") {
@@ -1251,9 +1252,9 @@ func TestSwarmReview_HidesAcceptancePassedMarker(t *testing.T) {
 		ReviewConcerns: []string{"验收命令通过：2 条", "foo.go:10 缺少错误处理"},
 	})
 
-	tt2 := ui.NewTester(func(c *ui.Context) {
-		s2.init(c)
-		renderSwarmMergeReview(c, s2, st2)
+	tt2 := ui.NewTester(func() {
+		s2.init()
+		renderSwarmMergeReview(s2, st2)
 	}, 800, 600)
 
 	if !tt2.HasText("L2 模型审查") {
@@ -1313,9 +1314,9 @@ func TestSwarmReview_OpenReviewThread(t *testing.T) {
 		ReviewThreadID: "review-1",
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmMergeReview(c, s, st)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
 	if !tt.HasText("查看审查会话") {
@@ -1348,9 +1349,9 @@ func TestSwarmReview_OpenReviewThreadHiddenWithoutThread(t *testing.T) {
 		ReviewReason: "改动不完整，缺少测试",
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmMergeReview(c, s, st)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
 	if tt.HasText("查看审查会话") {
@@ -1448,9 +1449,9 @@ func TestSwarmReview_RenderSmoke(t *testing.T) {
 
 	st, _ := fake.Swarm(context.Background(), "lead-1")
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmMergeReview(c, s, st)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
 	if !tt.HasText("合并审查") {
@@ -1522,9 +1523,9 @@ new file mode 100644
 	st := SwarmState{LeadThreadID: "lead-1", Bees: []SwarmBee{
 		{ThreadID: "bee-2", Name: "Bee2", Status: "completed", PendingMerge: true},
 	}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmMergeReview(c, s, st)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 	if tt.HasText("old.go") {
 		t.Fatal("新 bee 不应展示已移除 bee 的差异")
@@ -1832,7 +1833,7 @@ func TestSwarmIdlePopover(t *testing.T) {
 	hp.setStateLocked(SwarmState{LeadThreadID: "t1", Available: true, Enabled: true})
 	swarmPanelMu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSwarmHeaderButton(c, s) }, 900, 600)
+	tt := ui.NewTester(func() { renderSwarmHeaderButton(s) }, 900, 600)
 	clickSwarmButton := func() {
 		tt.Frame()
 		if err := tt.Click("编排"); err != nil {
@@ -1864,7 +1865,7 @@ func TestSwarmHeaderToggleHitArea(t *testing.T) {
 	hp.setStateLocked(SwarmState{LeadThreadID: "t1", Available: true, Enabled: true})
 	swarmPanelMu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSwarmHeaderButton(c, s) }, 900, 600)
+	tt := ui.NewTester(func() { renderSwarmHeaderButton(s) }, 900, 600)
 	tt.Frame()
 	rect, ok := tt.Find("编排")
 	if !ok {
@@ -1889,11 +1890,11 @@ func TestSwarmHeaderButtonRainbowRing(t *testing.T) {
 		hp.setStateLocked(SwarmState{LeadThreadID: "t1", Available: true, Enabled: enabled})
 		swarmPanelMu.Unlock()
 
-		var winBg ui.Color
-		tt := ui.NewTester(func(c *ui.Context) {
-			winBg = ThemeWindowBg(c)
-			ui.Box(c.Key("swarm-ring-test-root")).Fill().Background(winBg).Padding(16).Children(func() {
-				renderSwarmHeaderButton(c, s)
+		var winBg style.Color
+		tt := ui.NewTester(func() {
+			winBg = ThemeWindowBg()
+			ui.Box().Key("swarm-ring-test-root").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: winBg, Padding: style.Pad(16)}).Children(func() {
+				renderSwarmHeaderButton(s)
 			})
 		}, 200, 120)
 		tt.Frame()
@@ -1955,7 +1956,7 @@ func TestSwarmHeaderWaitingBadge(t *testing.T) {
 		swarmFloatMu.Unlock()
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSwarmHeaderButton(c, s) }, 900, 600)
+	tt := ui.NewTester(func() { renderSwarmHeaderButton(s) }, 900, 600)
 	tt.Frame()
 
 	// 三个 bee 都是终态，运行中计数为 0，因此文本 "2" 只可能来自等待角标，且不显示运行点。
@@ -1999,7 +2000,7 @@ func TestSwarmHeaderReviewBadge(t *testing.T) {
 		swarmFloatMu.Unlock()
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSwarmHeaderButton(c, s) }, 900, 600)
+	tt := ui.NewTester(func() { renderSwarmHeaderButton(s) }, 900, 600)
 	tt.Frame()
 
 	if tt.HasText("待审查 1") {
@@ -2096,7 +2097,7 @@ func TestSwarmStopBusy(t *testing.T) {
 	if calls != 1 || !s.swarmActionBusy("stop:b1") {
 		t.Fatalf("busy=%v calls=%d", s.swarmActionBusy("stop:b1"), calls)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderSwarmBeeRow(c, s, SwarmBee{ThreadID: "b1", Status: "running"}, 0) }, 800, 500)
+	tt := ui.NewTester(func() { renderSwarmBeeRow(s, SwarmBee{ThreadID: "b1", Status: "running"}, 0) }, 800, 500)
 	tt.Frame()
 	if node, ok := tt.Access("停止"); !ok || !node.Disabled {
 		t.Fatalf("停止按钮未禁用: %+v", node)
@@ -2115,7 +2116,7 @@ func TestSwarmHeaderFailedBadge(t *testing.T) {
 		{ThreadID: "h1", Status: "failed"}, {ThreadID: "h2", Status: "failed"}, {ThreadID: "h3", Status: "running"},
 	}})
 	swarmPanelMu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) { renderSwarmHeaderButton(c, s) }, 900, 600)
+	tt := ui.NewTester(func() { renderSwarmHeaderButton(s) }, 900, 600)
 	tt.Frame()
 	// 失败与运行同时存在时只取一个角标（失败优先），不叠两个角标；运行状态改由右下角运行点指示。
 	if !tt.HasText("2") {
@@ -2130,9 +2131,9 @@ func TestSwarmHeaderFailedBadge(t *testing.T) {
 }
 
 func TestSwarmHeaderBadgeColors(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		for _, bg := range []ui.Color{ThemeAccent(c), ThemeDanger(c), ThemeWarning(c)} {
-			fg, actualBG := swarmHeaderBadgeColors(c, bg)
+	tt := ui.NewTester(func() {
+		for _, bg := range []style.Color{ThemeAccent(), ThemeDanger(), ThemeWarning()} {
+			fg, actualBG := swarmHeaderBadgeColors(bg)
 			if fg == actualBG {
 				t.Errorf("角标文字与背景颜色相同: %v", fg)
 			}
@@ -2165,7 +2166,7 @@ func TestSwarmHeaderMergedButton(t *testing.T) {
 		})
 		swarmPanelMu.Unlock()
 
-		tt := ui.NewTester(func(c *ui.Context) { renderSwarmHeaderButton(c, s) }, 900, 600)
+		tt := ui.NewTester(func() { renderSwarmHeaderButton(s) }, 900, 600)
 		tt.Frame()
 
 		if _, ok := tt.Find("子代理汇总面板"); ok {
@@ -2217,7 +2218,7 @@ func TestSwarmHeaderMergedButton(t *testing.T) {
 		})
 		swarmPanelMu.Unlock()
 
-		tt := ui.NewTester(func(c *ui.Context) { renderSwarmHeaderButton(c, s) }, 900, 600)
+		tt := ui.NewTester(func() { renderSwarmHeaderButton(s) }, 900, 600)
 		tt.Frame()
 
 		if _, ok := tt.Find("子代理汇总面板"); ok {
@@ -2240,15 +2241,15 @@ func TestSwarmHeaderMergedButton(t *testing.T) {
 }
 
 func TestSwarmCapsuleTint(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		if got, want := swarmCapsuleTint(c, "已完成"), ThemeSuccess(c).Alpha(0.12); got != want {
+	tt := ui.NewTester(func() {
+		if got, want := swarmCapsuleTint("已完成"), ThemeSuccess().Alpha(0.12); got != want {
 			t.Errorf("已完成底色 = %+v, want %+v", got, want)
 		}
-		if got, want := swarmCapsuleTint(c, "失败"), ThemeDanger(c).Alpha(0.12); got != want {
+		if got, want := swarmCapsuleTint("失败"), ThemeDanger().Alpha(0.12); got != want {
 			t.Errorf("失败底色 = %+v, want %+v", got, want)
 		}
 		for _, status := range []string{"运行中", "已停止"} {
-			if got := swarmCapsuleTint(c, status); got != (ui.Color{}) {
+			if got := swarmCapsuleTint(status); got != (style.Color{}) {
 				t.Errorf("%s底色 = %+v, want zero", status, got)
 			}
 		}

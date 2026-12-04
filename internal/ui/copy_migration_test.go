@@ -11,12 +11,12 @@ func TestCodeBlockCopyStreamingAndToast(t *testing.T) {
 	state := &chatState{}
 	source := "```go\nprintln(1)\n"
 	open := false
-	opts := &markdown.Options{CodeBlock: func(c *ui.Context, block *markdown.CodeBlockView) {
+	opts := &markdown.Options{CodeBlock: func(block *markdown.CodeBlockView) {
 		open = block.Open
-		renderCodeBlockContainer(c, state, block)
+		renderCodeBlockContainer(state, block)
 	}}
-	tester := ui.NewTester(func(c *ui.Context) {
-		markdown.View(c, source, opts)
+	tester := ui.NewTester(func() {
+		markdown.View(source, opts)
 	}, 500, 300)
 	if !open {
 		t.Fatal("未闭合的代码块应处于流式状态")

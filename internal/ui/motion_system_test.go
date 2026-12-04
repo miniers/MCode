@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,8 +23,8 @@ func TestMotionSystemReduceMotion(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			setAppReduceMotion(t, tc.reduced)
 			var phase float32
-			tester := ui.NewTesterWith(func(c *ui.Context) {
-				phase = motionLoop(c, ui.Box(c.Key("loop")), "phase", tc.period, ui.Linear)
+			tester := ui.NewTesterWith(func() {
+				phase = motionLoop(ui.Box().Key("loop"), "phase", tc.period, ui.Linear)
 			}, 100, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduced}})
 			tester.Frame()
 			start := phase
@@ -44,14 +45,15 @@ func TestMotionSystemReduceMotion(t *testing.T) {
 
 func TestMotionSystemPresets(t *testing.T) {
 	setAppReduceMotion(t, true)
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
 	presets := []struct {
 		name string
 		make func(*ui.Context) ui.ElementTransition
 	}{
-		{"popover", func(c *ui.Context) ui.ElementTransition { return motionPopover(c, -motionRiseOffset) }},
+		{"popover", func() ui.ElementTransition { return motionPopover(-motionRiseOffset) }},
 		{"dialog", motionDialog},
-		{"side left", func(c *ui.Context) ui.ElementTransition { return motionSidePanel(c, true) }},
-		{"side right", func(c *ui.Context) ui.ElementTransition { return motionSidePanel(c, false) }},
+		{"side left", func() ui.ElementTransition { return motionSidePanel(true) }},
+		{"side right", func() ui.ElementTransition { return motionSidePanel(false) }},
 		{"collapse", motionCollapse},
 		{"list", motionListItem},
 		{"toast", motionToast},
@@ -61,11 +63,12 @@ func TestMotionSystemPresets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			show, width := true, float32(40)
 			var preset ui.ElementTransition
-			tester := ui.NewTesterWith(func(c *ui.Context) {
-				preset = tc.make(c)
-				ui.Column(c.Key("shell")).Fill().Children(func() {
+			tester := ui.NewTesterWith(func() {
+				preset = tc.make()
+				ui.Column().Key("shell").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if show {
-						ui.Box(c.Key("item")).Width(width).Height(20).Label("item").Transition(preset)
+						ui.Box().Key("item").Style(ui.Style{Width: s.Px(width), Height: 20}).Label("item").Transition(preset)
 					}
 				})
 			}, 200, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -94,23 +97,25 @@ func TestMotionSystemPresets(t *testing.T) {
 }
 
 func TestMotionSystemPresetFields(t *testing.T) {
-	ui.NewTester(func(c *ui.Context) {
+	ui.NewTester(func() {
 		if springSnappy.Duration != 0 || springSnappy.Spring.Duration != DurSheet || springSnappy.Spring.Bounce != 0.15 || springSnappy.NonMotion || springGentle.Duration != 0 || springGentle.Spring.Duration != DurSlow || springGentle.Spring.Bounce != 0 || springGentle.NonMotion {
 			t.Error("弹簧预设与约定不符")
 		}
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		// TODO(mygo 1.0): ui.Motion is not in 1.0: see docs/ui/migration.md
 		cases := []struct {
 			name           string
 			got            ui.ElementTransition
 			duration, exit time.Duration
 			enter, leave   ui.Motion
 		}{
-			{"popover", motionPopover(c, -4), DurBase, DurFast, ui.Motion{Y: -4, Scale: 0.98}, ui.Motion{Y: -4, Scale: 0.99}},
-			{"dialog", motionDialog(c), 0, DurSnap, ui.Motion{Y: 4, Scale: 0.98}, ui.Motion{Y: 4, Scale: 0.99}},
-			{"left", motionSidePanel(c, true), DurSheet, DurBase, ui.Motion{XPercent: -100, Opacity: 1}, ui.Motion{XPercent: -100, Opacity: 1}},
-			{"right", motionSidePanel(c, false), DurSheet, DurBase, ui.Motion{XPercent: 100, Opacity: 1}, ui.Motion{XPercent: 100, Opacity: 1}},
-			{"collapse", motionCollapse(c), DurBase, DurSnap, ui.Motion{Collapse: true}, ui.Motion{Collapse: true}},
-			{"list", motionListItem(c), DurBase, DurSnap, ui.Motion{Y: 4, Collapse: true}, ui.Motion{Y: -4, Collapse: true}},
-			{"toast", motionToast(c), DurSheet, DurSnap, ui.Motion{Y: 8}, ui.Motion{Y: 4}},
+			{"popover", motionPopover(-4), DurBase, DurFast, ui.Motion{Y: -4, Scale: 0.98}, ui.Motion{Y: -4, Scale: 0.99}},
+			{"dialog", motionDialog(), 0, DurSnap, ui.Motion{Y: 4, Scale: 0.98}, ui.Motion{Y: 4, Scale: 0.99}},
+			{"left", motionSidePanel(true), DurSheet, DurBase, ui.Motion{XPercent: -100, Opacity: 1}, ui.Motion{XPercent: -100, Opacity: 1}},
+			{"right", motionSidePanel(false), DurSheet, DurBase, ui.Motion{XPercent: 100, Opacity: 1}, ui.Motion{XPercent: 100, Opacity: 1}},
+			{"collapse", motionCollapse(), DurBase, DurSnap, ui.Motion{Collapse: true}, ui.Motion{Collapse: true}},
+			{"list", motionListItem(), DurBase, DurSnap, ui.Motion{Y: 4, Collapse: true}, ui.Motion{Y: -4, Collapse: true}},
+			{"toast", motionToast(), DurSheet, DurSnap, ui.Motion{Y: 8}, ui.Motion{Y: 4}},
 		}
 		for _, tc := range cases {
 			p := tc.got
@@ -118,15 +123,15 @@ func TestMotionSystemPresetFields(t *testing.T) {
 				t.Errorf("%s 预设不符：%+v", tc.name, p)
 			}
 		}
-		dialog := motionDialog(c)
+		dialog := motionDialog()
 		if dialog.Animation == nil || dialog.Animation.Spring.Duration != DurSlow {
 			t.Error("dialog 应使用 gentle 弹簧")
 		}
-		feedback := motionFeedback(c)
+		feedback := motionFeedback()
 		if feedback.Duration != DurSnap || !feedback.Colors || feedback.Enter != nil || feedback.Exit != nil || feedback.Position || feedback.Size || feedback.Width || feedback.Height || feedback.Shadows {
 			t.Errorf("feedback 预设不符：%+v", feedback)
 		}
-		first, second := motionPopover(c, 4), motionPopover(c, 4)
+		first, second := motionPopover(4), motionPopover(4)
 		first.Enter.Y = 99
 		if second.Enter.Y != 4 {
 			t.Error("预设共享了 Motion 指针")
@@ -136,10 +141,10 @@ func TestMotionSystemPresetFields(t *testing.T) {
 
 func TestMotionSystemPreferenceChange(t *testing.T) {
 	var phase, enter float32
-	tester := ui.NewTester(func(c *ui.Context) {
-		e := ui.Box(c.Key("item"))
-		phase = motionLoop(c, e, "loop", time.Second, ui.Linear)
-		enter = motionEnter(c, e, "enter", staggerLimit)
+	tester := ui.NewTester(func() {
+		e := ui.Box().Key("item")
+		phase = motionLoop(e, "loop", time.Second, ui.Linear)
+		enter = motionEnter(e, "enter", staggerLimit)
 	}, 100, 100)
 	tester.Advance(50 * time.Millisecond)
 	if !tester.FramePending() {
@@ -165,11 +170,11 @@ func TestMotionSystemPreferenceChange(t *testing.T) {
 
 func TestMotionSystemEnterStagger(t *testing.T) {
 	var first, negative, limited, capped float32
-	tester := ui.NewTester(func(c *ui.Context) {
-		first = motionEnter(c, ui.Box(c.Key("first")), "enter", 0)
-		negative = motionEnter(c, ui.Box(c.Key("negative")), "enter", -1)
-		limited = motionEnter(c, ui.Box(c.Key("limited")), "enter", staggerLimit)
-		capped = motionEnter(c, ui.Box(c.Key("capped")), "enter", staggerLimit+10)
+	tester := ui.NewTester(func() {
+		first = motionEnter(ui.Box().Key("first"), "enter", 0)
+		negative = motionEnter(ui.Box().Key("negative"), "enter", -1)
+		limited = motionEnter(ui.Box().Key("limited"), "enter", staggerLimit)
+		capped = motionEnter(ui.Box().Key("capped"), "enter", staggerLimit+10)
 	}, 100, 100)
 	tester.Advance(DurBase / 2)
 	if first <= 0 || first >= 1 || negative != first || limited != capped || limited != 0 {
@@ -182,21 +187,23 @@ func TestMotionSystemEnterStagger(t *testing.T) {
 }
 
 func TestMotionSystemCustomTransitions(t *testing.T) {
-	ui.NewTester(func(c *ui.Context) {
+	ui.NewTester(func() {
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		// TODO(mygo 1.0): ui.Motion is not in 1.0: see docs/ui/migration.md
 		for _, original := range []ui.ElementTransition{
 			{Duration: DurSnap, Colors: true},
 			{ExitDuration: DurBase, Colors: true, Exit: &ui.Motion{Y: 4}},
 		} {
-			got := motionTransition(c, original)
+			got := motionTransition(original)
 			if got.Duration != original.Duration || got.ExitDuration != original.ExitDuration || got.Colors != original.Colors || got.Exit != original.Exit {
 				t.Errorf("正常模式应保留自定义过渡：%+v", got)
 			}
 		}
 	}, 100, 100)
 	setAppReduceMotion(t, true)
-	ui.NewTesterWith(func(c *ui.Context) {
+	ui.NewTesterWith(func() {
 		original := ui.ElementTransition{Animation: &springSnappy, Position: true, Exit: &ui.Motion{Opacity: 0}}
-		got := motionTransition(c, original)
+		got := motionTransition(original)
 		if got.Duration >= 0 || got.ExitDuration >= 0 || !got.Colors || got.Position || got.Animation != nil || got.Enter != nil || got.Exit != nil {
 			t.Errorf("减少动效应清除自定义过渡：%+v", got)
 		}
@@ -206,10 +213,12 @@ func TestMotionSystemCustomTransitions(t *testing.T) {
 // 退出快照在移除那一帧按当时的过渡创建，退出途中切换偏好由 mygo 运行时处理，不在本测试覆盖范围内。
 func TestMotionSystemTransitionPreferenceChange(t *testing.T) {
 	show := false
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("shell")).Fill().Children(func() {
+	tester := ui.NewTester(func() {
+		ui.Column().Key("shell").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if show {
-				ui.Box(c.Key("item")).Width(40).Height(20).Label("item").Transition(motionPopover(c, 4))
+				// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+				ui.Box().Key("item").Style(ui.Style{Width: 40, Height: 20}).Label("item").Transition(motionPopover(4))
 			}
 		})
 	}, 200, 100)
@@ -236,11 +245,11 @@ func TestMotionSystemTransitionPreferenceChange(t *testing.T) {
 func TestMotionSystemScalars(t *testing.T) {
 	changed := false
 	var press, hover, progress, fade float32
-	tester := ui.NewTester(func(c *ui.Context) {
-		e := ui.Box(c.Key("scalar"))
-		press = motionPressScale(c, e, "press", true)
-		hover = motionHoverScale(c, e, "hover", true)
-		progress, fade = motionNumberProgress(c, e, changed)
+	tester := ui.NewTester(func() {
+		e := ui.Box().Key("scalar")
+		press = motionPressScale(e, "press", true)
+		hover = motionHoverScale(e, "hover", true)
+		progress, fade = motionNumberProgress(e, changed)
 	}, 100, 100)
 	tester.Advance(time.Second)
 	changed = true
@@ -268,8 +277,8 @@ func TestMotionSystemScalars(t *testing.T) {
 func TestMotionSystemReducedUnfold(t *testing.T) {
 	setAppReduceMotion(t, true)
 	open := false
-	tester := ui.NewTesterWith(func(c *ui.Context) {
-		motionUnfoldBody(c, "unfold", open, func() { ui.Text(c, "body") })
+	tester := ui.NewTesterWith(func() {
+		motionUnfoldBody("unfold", open, func() { ui.Text("body") })
 	}, 200, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	open = true
 	tester.Frame()

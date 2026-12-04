@@ -1,7 +1,6 @@
 package mcodeui
 
 import (
-	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
 
@@ -18,8 +17,8 @@ var sheetWorktree = settingsSheet{
 	ID:       "worktree",
 	Title:    "Worktree 清理",
 	TitleKey: "setCoreSheetWorktree",
-	Body: func(c *ui.Context, st *SettingsState) {
-		renderArchiveWorktreeSectionWithTitle(c, st, "")
+	Body: func(st *SettingsState) {
+		renderArchiveWorktreeSectionWithTitle(st, "")
 	},
 }
 

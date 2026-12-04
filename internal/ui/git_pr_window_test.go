@@ -13,6 +13,7 @@ func resetGitPRWindowStateForTest() {
 	gitPRWindowMu.Lock()
 	gitPRWindow = nil
 	gitPRWindowOwner = nil
+	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	gitPRWindowServices = ui.Services{}
 	gitPRWindowClosing = false
 	gitPRWindowMu.Unlock()
@@ -54,10 +55,10 @@ func TestGitPRWindowRenderAndWidth(t *testing.T) {
 		return st.selected == 7 && st.detail != nil && !st.detailLoading
 	})
 
-	ttNarrow := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 900, 720)
+	ttNarrow := ui.NewTester(func() { renderGitPRWindow(s) }, 900, 720)
 	ttNarrow.Advance(time.Second)
 
-	ttWide := ui.NewTester(func(c *ui.Context) { renderGitPRWindow(c, s) }, 1300, 720)
+	ttWide := ui.NewTester(func() { renderGitPRWindow(s) }, 1300, 720)
 	ttWide.Advance(time.Second)
 
 	for _, text := range []string{"Pull Request", "第一条 PR", "这是 PR 详情正文", "可以合并"} {
@@ -134,8 +135,8 @@ func TestGitPRWindowClosesOnThreadChange(t *testing.T) {
 	s.threads = append(s.threads, Thread{ID: "thread-2", ProjectID: "p1"})
 	s.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		syncChatHeaderGit(c, s, "thread-2")
+	tt := ui.NewTester(func() {
+		syncChatHeaderGit(s, "thread-2")
 	}, 800, 120)
 	tt.Frame()
 

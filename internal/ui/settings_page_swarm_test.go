@@ -189,8 +189,8 @@ func TestSwarmAutoMergeAndAutoPush_Independent(t *testing.T) {
 }
 
 func newSwarmPageTester(st *SettingsState) *ui.Tester {
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(1100).Children(func() { renderPageSwarm(c, st) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 1100}).Children(func() { renderPageSwarm(st) })
 	}, 1200, 7000)
 	tt.Frame()
 	return tt
@@ -269,8 +269,8 @@ func TestSwarmSettings_AutoForwardQuestionDelay(t *testing.T) {
 			break
 		}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsTreeSection(c, st, messages, false)
+	tt := ui.NewTester(func() {
+		renderSettingsTreeSection(st, messages, false)
 	}, 1000, 4000)
 	tt.Frame()
 	for _, text := range []string{"无人回答时转给主代理", "关闭"} {
@@ -300,7 +300,7 @@ func TestSwarmSettings_MaxRoundsRow(t *testing.T) {
 	testenv.TempHome(t)
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSection(c, st, advancedOrchestration, false) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderSettingsTreeSection(st, advancedOrchestration, false) }, 1000, 4000)
 	if !tt.HasText("最多派发轮次") {
 		t.Fatalf("max rounds row must render with its description: %v", tt.Texts())
 	}
@@ -314,7 +314,7 @@ func TestSwarmSettings_MaxRoundsRow(t *testing.T) {
 	}
 
 	st.cfg.Orchestration.MaxRounds = 7
-	tt2 := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSection(c, st, advancedOrchestration, false) }, 1000, 4000)
+	tt2 := ui.NewTester(func() { renderSettingsTreeSection(st, advancedOrchestration, false) }, 1000, 4000)
 	if err := tt2.Click("编辑最多派发轮次"); err != nil {
 		t.Fatal(err)
 	}
@@ -459,7 +459,7 @@ func TestSwarmReviewModePicker_WritesConsumedField(t *testing.T) {
 			break
 		}
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSection(c, st, done, false) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderSettingsTreeSection(st, done, false) }, 1000, 4000)
 	tt.Frame()
 	if err := tt.Click("AI 审查"); err != nil {
 		t.Fatalf("click 'AI 审查' failed: %v", err)
@@ -577,7 +577,7 @@ func TestSwarmReviewFunnelRowsInAIMode(t *testing.T) {
 		}
 	}
 
-	projTT := ui.NewTester(func(c *ui.Context) { renderPageProject(c, st) }, 1000, 1600)
+	projTT := ui.NewTester(func() { renderPageProject(st) }, 1000, 1600)
 	projTT.Frame()
 	if !projTT.HasText("审查检查命令") {
 		t.Fatalf("项目页缺少审查检查命令，实际文本：%v", projTT.Texts())
@@ -615,7 +615,7 @@ func TestSwarmReviewCheckCommandSave(t *testing.T) {
 
 	st := newSwarmReviewSettingsWithProject(t, dataDir, projectDir)
 	st.cfg.Orchestration.ReviewMode = config.ReviewModeAI
-	tt := ui.NewTester(func(c *ui.Context) { renderPageProject(c, st) }, 1000, 1600)
+	tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 1600)
 	tt.Frame()
 
 	if tt.HasText("保存检查命令") {
@@ -650,7 +650,7 @@ func TestSwarmReviewMaxChangedLinesSave(t *testing.T) {
 	testenv.TempHome(t)
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.cfg.Orchestration.ReviewMode = config.ReviewModeAI
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSection(c, st, advancedOrchestration, false) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderSettingsTreeSection(st, advancedOrchestration, false) }, 1000, 4000)
 	if err := tt.Click("编辑自动通过行数上限"); err != nil {
 		t.Fatal(err)
 	}
@@ -764,8 +764,8 @@ func TestSwarmSettings_PairEditorRedesignLayoutAndReset(t *testing.T) {
 		}
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Width(1100).Children(func() { renderPageSwarm(c, st) })
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(ui.Style{Width: 1100}).Children(func() { renderPageSwarm(st) })
 	}, 1200, 7000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 

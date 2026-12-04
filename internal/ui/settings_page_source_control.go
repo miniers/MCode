@@ -87,12 +87,12 @@ var pageSourceControl = settingsPage{
 					TitleKey: "setExtScCommitModel",
 					Aliases:  []string{"模型", "model", "utility", "会话标题", "提交"},
 					Control: resettableCustomControl{
-						renderFn: func(c *ui.Context, st *SettingsState, s setting) {
+						renderFn: func(st *SettingsState, s setting) {
 							catalog := settingsModelPickerCatalog(st)
 							providers := catalog.Providers
 							sel := modelSelectionFromConfig(st.cfg.SourceControl.CommitMessageModel)
 							sel = resolveModelPickerSelection(providers, sel, st.invalidate)
-							renderModelPicker(c, catalog.apply(ModelPickerProps{
+							renderModelPicker(catalog.apply(ModelPickerProps{
 								Mode:         ModelPickerSimple,
 								KeyPrefix:    "sc-commit-",
 								ScopeKey:     "sc-commit",
@@ -196,24 +196,24 @@ func init() {
 	settingsTreePageDefs = append(settingsTreePageDefs, pageSourceControl)
 }
 
-func renderPageSourceControl(c *ui.Context, st *SettingsState) {
-	renderSettingsTreePage(c, st, pageSourceControl)
+func renderPageSourceControl(st *SettingsState) {
+	renderSettingsTreePage(st, pageSourceControl)
 }
 
 // commitInstructionsControl 保留多行输入：text 控件只有单行，附加说明需要整段编辑。
 type commitInstructionsControl struct{}
 
-func (commitInstructionsControl) render(c *ui.Context, st *SettingsState, s setting) {
-	commitInstructionsControl{}.renderDisabled(c, st, s, false)
+func (commitInstructionsControl) render(st *SettingsState, s setting) {
+	commitInstructionsControl{}.renderDisabled(st, s, false)
 }
 
-func (commitInstructionsControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (commitInstructionsControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	st.mu.Lock()
 	st.cfgMu.Lock()
 	draft := st.cfg.SourceControl.CommitInstructions
 	st.cfgMu.Unlock()
 	st.mu.Unlock()
-	TextField(c, TextFieldProps{
+	TextField(TextFieldProps{
 		Key:         s.ID + "-area",
 		Value:       &draft,
 		Label:       s.resolved().Title,
@@ -244,12 +244,12 @@ type resettableCustomControl struct {
 	resetFn  func(cfg *config.Config)
 }
 
-func (r resettableCustomControl) render(c *ui.Context, st *SettingsState, s setting) {
-	r.renderFn(c, st, s)
+func (r resettableCustomControl) render(st *SettingsState, s setting) {
+	r.renderFn(st, s)
 }
 
-func (r resettableCustomControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
-	r.renderFn(c, st, s)
+func (r resettableCustomControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
+	r.renderFn(st, s)
 }
 
 func (r resettableCustomControl) reset(cfg *config.Config) {
@@ -262,13 +262,13 @@ type gitToggleControl struct {
 	sync func(cfg *config.Config)
 }
 
-func (g gitToggleControl) render(c *ui.Context, st *SettingsState, s setting) {
-	g.renderDisabled(c, st, s, false)
+func (g gitToggleControl) render(st *SettingsState, s setting) {
+	g.renderDisabled(st, s, false)
 }
 
-func (g gitToggleControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (g gitToggleControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	old := g.b.value(&st.cfg)
-	toggle(g.b).renderDisabled(c, st, s, disabled)
+	toggle(g.b).renderDisabled(st, s, disabled)
 	if disabled || g.b.value(&st.cfg) == old {
 		return
 	}
@@ -294,13 +294,13 @@ func (gitPatternsControl) bind() bind[string] {
 	}
 }
 
-func (g gitPatternsControl) render(c *ui.Context, st *SettingsState, s setting) {
-	g.renderDisabled(c, st, s, false)
+func (g gitPatternsControl) render(st *SettingsState, s setting) {
+	g.renderDisabled(st, s, false)
 }
 
-func (g gitPatternsControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (g gitPatternsControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	old := st.cfg.SourceControl.CloneIgnoredPatternsText()
-	text(g.bind(), config.DefaultCloneIgnoredPatterns).renderDisabled(c, st, s, disabled)
+	text(g.bind(), config.DefaultCloneIgnoredPatterns).renderDisabled(st, s, disabled)
 	if disabled || st.cfg.SourceControl.CloneIgnoredPatternsText() == old {
 		return
 	}

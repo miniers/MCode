@@ -13,7 +13,7 @@ func newNumberFieldTestState(t *testing.T) (*SettingsState, *ui.Tester, string) 
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, nil, newChatState(NewFakeClient()))
 	st.cfg.Appearance.ContentWidth = config.ContentWidthFull
-	tt := ui.NewTester(func(c *ui.Context) { renderPageAppearance(c, st) }, 1200, 1200)
+	tt := ui.NewTester(func() { renderPageAppearance(st) }, 1200, 1200)
 	waitFor(t, tt, func() bool { return tt.HasText("比例宽度") })
 	return st, tt, dataDir
 }
@@ -129,7 +129,7 @@ func newSwarmNumberFieldTestState(t *testing.T) (*SettingsState, *ui.Tester, str
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, nil, newChatState(NewFakeClient()))
 	st.currentPage = "swarm"
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSection(c, st, advancedOrchestration, false) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderSettingsTreeSection(st, advancedOrchestration, false) }, 1000, 4000)
 	tt.Frame()
 	return st, tt, dataDir
 }

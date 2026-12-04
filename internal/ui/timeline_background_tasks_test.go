@@ -52,7 +52,7 @@ func TestBackgroundTaskExpandAndStop(t *testing.T) {
 	s.selectedThreadID = "t1"
 	s.composerView.backgroundTasksOpen = true
 	data := backgroundTasksItem{threadID: "t1", tasks: []Message{backgroundTasksTestBackground("bg1")}, commands: []Message{backgroundTasksTestCommandLine("c1", 1, "running", "echo command")}}
-	tt := ui.NewTester(func(c *ui.Context) { renderBackgroundTasksPanel(c, s, "tasks", data, nil) }, 800, 500)
+	tt := ui.NewTester(func() { renderBackgroundTasksPanel(s, "tasks", data, nil) }, 800, 500)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	clickText(t, tt, "npm run build")
@@ -137,8 +137,8 @@ func TestBackgroundTaskExpandAndStop(t *testing.T) {
 	if _, ok := tt.Find("npm run build"); !ok {
 		t.Fatal("停止失败应保留任务行")
 	}
-	commandOnly := ui.NewTester(func(c *ui.Context) {
-		renderBackgroundTasksPanel(c, s, "commands", backgroundTasksItem{threadID: "t1", commands: data.commands}, nil)
+	commandOnly := ui.NewTester(func() {
+		renderBackgroundTasksPanel(s, "commands", backgroundTasksItem{threadID: "t1", commands: data.commands}, nil)
 	}, 800, 500)
 	commandOnly.Frame()
 	command, ok := commandOnly.Find("echo command")
@@ -167,7 +167,7 @@ func TestBackgroundTaskSingleLogScroll(t *testing.T) {
 	empty := newChatState(nil)
 	empty.composerView.backgroundTasksOpen = true
 	empty.composerView.backgroundTaskExpanded = "bg1"
-	emptyTester := ui.NewTester(func(c *ui.Context) { renderBackgroundTasksPanel(c, empty, "tasks", data, nil) }, 800, 500)
+	emptyTester := ui.NewTester(func() { renderBackgroundTasksPanel(empty, "tasks", data, nil) }, 800, 500)
 	emptyTester.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	emptyTester.Frame()
 	if _, ok := emptyTester.Find("后台任务日志 bg1"); ok {
@@ -176,7 +176,7 @@ func TestBackgroundTaskSingleLogScroll(t *testing.T) {
 	if _, ok := emptyTester.Find("暂无输出"); ok {
 		t.Fatal("空日志不应显示暂无输出")
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderBackgroundTasksPanel(c, s, "tasks", data, nil) }, 800, 500)
+	tt := ui.NewTester(func() { renderBackgroundTasksPanel(s, "tasks", data, nil) }, 800, 500)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	clickText(t, tt, "first task")
@@ -488,8 +488,8 @@ func TestRenderBackgroundTasksPanelCard(t *testing.T) {
 	}
 	title := "后台任务 · 3 个运行中"
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderBackgroundTasksPanel(c, s, "background-tasks-t1", data, nil)
+	tt := ui.NewTesterWith(func() {
+		renderBackgroundTasksPanel(s, "background-tasks-t1", data, nil)
 	}, 800, 500, ui.TesterOptions{Now: fixedNow})
 	for i := 0; i < 3; i++ {
 		tt.Frame()
@@ -521,8 +521,8 @@ func TestRenderBackgroundTasksPanelCard(t *testing.T) {
 	}
 
 	// 没有后台项时面板不渲染，页面上不出现「后台」。
-	empty := ui.NewTester(func(c *ui.Context) {
-		renderBackgroundTasksPanel(c, s, "background-tasks-t1", backgroundTasksItem{threadID: "t1"}, nil)
+	empty := ui.NewTester(func() {
+		renderBackgroundTasksPanel(s, "background-tasks-t1", backgroundTasksItem{threadID: "t1"}, nil)
 	}, 800, 400)
 	for i := 0; i < 3; i++ {
 		empty.Frame()
@@ -547,8 +547,8 @@ func TestRenderBackgroundTasksPanelLimitsRows(t *testing.T) {
 	}
 	data := backgroundTasksItem{threadID: "t1", tasks: tasks}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderBackgroundTasksPanel(c, s, "background-tasks-t1", data, nil)
+	tt := ui.NewTester(func() {
+		renderBackgroundTasksPanel(s, "background-tasks-t1", data, nil)
 	}, 800, 600)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
@@ -590,8 +590,8 @@ func TestRenderBackgroundTasksPanelBeeClickOpensFloat(t *testing.T) {
 	}
 
 	navigated := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderBackgroundTasksPanel(c, s, "background-tasks-t1", data, func() { navigated = true })
+	tt := ui.NewTester(func() {
+		renderBackgroundTasksPanel(s, "background-tasks-t1", data, func() { navigated = true })
 	}, 800, 400)
 	tt.Frame()
 
@@ -626,8 +626,8 @@ func TestRenderBackgroundTasksPanelBeeAlignedLeft(t *testing.T) {
 		leadID:   "lead-bg-align",
 		bees:     []SwarmBee{{ThreadID: "b1", Name: "Birch", Status: "running", Activity: "编写代码中"}},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderBackgroundTasksPanel(c, s, "background-tasks-t1", data, nil)
+	tt := ui.NewTester(func() {
+		renderBackgroundTasksPanel(s, "background-tasks-t1", data, nil)
 	}, 800, 400)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
@@ -654,8 +654,8 @@ func TestRenderBackgroundTasksPanelReduceMotion(t *testing.T) {
 		threadID: "t1",
 		commands: []Message{backgroundTasksTestCommand("c1", 1, "running")},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderBackgroundTasksPanel(c, s, "background-tasks-t1", data, nil)
+	tt := ui.NewTester(func() {
+		renderBackgroundTasksPanel(s, "background-tasks-t1", data, nil)
 	}, 800, 400)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	for i := 0; i < 3; i++ {
@@ -685,8 +685,8 @@ func TestRenderBackgroundTasksPanelBeeShowsElapsed(t *testing.T) {
 		}},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderBackgroundTasksPanel(c, s, "background-tasks-t1", data, nil)
+	tt := ui.NewTester(func() {
+		renderBackgroundTasksPanel(s, "background-tasks-t1", data, nil)
 	}, 800, 400)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	for i := 0; i < 3; i++ {
@@ -789,8 +789,8 @@ func TestTimelineBackgroundToolChip(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	s.selectedThreadID = "t1"
 	s.expandedTool[m.ID] = true
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSingleToolItem(c, s, m)
+	tt := ui.NewTester(func() {
+		renderSingleToolItem(s, m)
 	}, 900, 500)
 	for i := 0; i < 3; i++ {
 		tt.Frame()

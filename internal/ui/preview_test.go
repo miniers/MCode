@@ -14,7 +14,7 @@ import (
 func TestPreviewEmptyState(t *testing.T) {
 	s := sidePaneTestState(t)
 	defer s.close()
-	tt := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600)
+	tt := ui.NewTester(func() { renderPreviewPanel(s) }, 800, 600)
 	if !tt.HasText("3000") {
 		t.Fatal("缺少网页空状态")
 	}
@@ -578,7 +578,7 @@ func TestBrowserToolbarRedesign(t *testing.T) {
 		browserNewTab(s)
 		browserAttachTestPage(s, "https://example.test/b")
 
-		tester := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600)
+		tester := ui.NewTester(func() { renderPreviewPanel(s) }, 800, 600)
 		tester.Frame()
 		tester.Advance(time.Second)
 
@@ -619,7 +619,7 @@ func TestBrowserToolbarRedesign(t *testing.T) {
 		tab := getPreviewState(s)
 		inspectorSelect(s, sidePanePreviewID, false)
 
-		tester := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600)
+		tester := ui.NewTester(func() { renderPreviewPanel(s) }, 800, 600)
 		tester.Frame()
 		tester.Advance(time.Second)
 
@@ -676,7 +676,7 @@ func TestBrowserToolbarRedesign(t *testing.T) {
 		previewMu.Unlock()
 		inspectorSelect(s, sidePanePreviewID, false)
 
-		tester := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600)
+		tester := ui.NewTester(func() { renderPreviewPanel(s) }, 800, 600)
 		tester.Frame()
 		tester.Advance(time.Second)
 		if _, ok := tester.Find("选择元素"); !ok {
@@ -716,7 +716,7 @@ func TestBrowserToolbarRedesign(t *testing.T) {
 		previewMu.Unlock()
 		inspectorSelect(s, sidePanePreviewID, false)
 
-		tester := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600)
+		tester := ui.NewTester(func() { renderPreviewPanel(s) }, 800, 600)
 		tester.Frame()
 		tester.Advance(time.Second)
 		if _, ok := tester.Find("控制台"); !ok {
@@ -756,7 +756,7 @@ func TestBrowserToolbarRedesign(t *testing.T) {
 		previewMu.Unlock()
 		inspectorSelect(s, sidePanePreviewID, false)
 
-		tester := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600)
+		tester := ui.NewTester(func() { renderPreviewPanel(s) }, 800, 600)
 		tester.Frame()
 		tester.Advance(time.Second)
 
@@ -792,7 +792,7 @@ func TestBrowserToolbarRedesign(t *testing.T) {
 			previewMu.Unlock()
 			inspectorSelect(s, sidePanePreviewID, false)
 
-			tester := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			tester.Frame()
 			tester.Advance(2 * time.Second)
 			if tester.FramePending() {

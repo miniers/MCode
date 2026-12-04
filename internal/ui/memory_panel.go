@@ -41,6 +41,7 @@ var (
 	memoryPanelStates = make(map[*chatState]*memoryPanelState)
 )
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // memoryPanelState 维护单个聊天窗口下的记忆面板状态。
 // 提议列表来自本地表，搜索与 Working Memory 直接读 Nowledge Mem。
 type memoryPanelState struct {

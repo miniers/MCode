@@ -273,7 +273,7 @@ func kanbanKeyboardMoveColumn(s *chatState, id string, delta int) {
 	s.invalidate()
 }
 
-func kanbanKeyboardItem(c *ui.Context, s *chatState, e ui.Element, task KanbanTask) {
+func kanbanKeyboardItem(s *chatState, e ui.Element, task KanbanTask) {
 	kanbanKeyboardMu.Lock()
 	st := kanbanKeyboardStates[s]
 	if st != nil && st.pendingID == task.ID {

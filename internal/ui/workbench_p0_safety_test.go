@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"mcode/internal/git"
@@ -41,10 +42,10 @@ func TestGitPaneForcePushLock(t *testing.T) {
 	ps.failure = &git.Failure{Kind: git.FailureLease, Title: "远端分支已更新"}
 	ps.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderGitPaneToolbar(c, s, ps, ps.state, 420)
-		renderGitPaneFailure(c, ps)
-		renderGitPaneForceConfirm(c, ps)
+	tt := ui.NewTester(func() {
+		renderGitPaneToolbar(s, ps, ps.state, 420)
+		renderGitPaneFailure(ps)
+		renderGitPaneForceConfirm(ps)
 	}, 700, 400)
 	tt.Frame()
 
@@ -161,7 +162,7 @@ func TestScriptsSheetUnsavedConfirm(t *testing.T) {
 		return !st.loading && len(st.rows) == 1
 	})
 
-	tt := ui.NewTester(func(c *ui.Context) { renderScriptsSheet(c, s) }, 1000, 800)
+	tt := ui.NewTester(func() { renderScriptsSheet(s) }, 1000, 800)
 	tt.Frame()
 
 	// 干净表单点取消应直接关闭，不弹出确认框。
@@ -246,11 +247,11 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 		s.client = client
 		sha := "abcdef012345"
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.ButtonBase(c.Key("p0-history-row")).Label("提交行").Size(300, RowHeight).
-				ContextMenu(gitHistoryMenu(c, s, ps, h, client, git.LogCommit{SHA: sha})).
-				Children(func() { ui.Text(c, "提交行") })
-			renderGitHistoryDialog(c, s, ps, h, client)
+		tt := ui.NewTester(func() {
+			ui.ButtonBase().Key("p0-history-row").Label("提交行").Style(ui.Style{Width: 300, Height: style.Px(RowHeight)}).
+				ContextMenu(gitHistoryMenu(s, ps, h, client, git.LogCommit{SHA: sha})).
+				Children(func() { ui.Text("提交行") })
+			renderGitHistoryDialog(s, ps, h, client)
 		}, 600, 360)
 
 		cases := []struct {
@@ -431,7 +432,7 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 		st.detail = &pr
 		st.mu.Unlock()
 
-		tt := ui.NewTester(func(c *ui.Context) { renderGitPRDetail(c, s, pr, 600) }, 760, 620)
+		tt := ui.NewTester(func() { renderGitPRDetail(s, pr, 600) }, 760, 620)
 		tt.Frame()
 
 		for _, item := range []struct {
@@ -491,7 +492,7 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 			submitCalls <- call
 			return nil
 		}
-		rt := ui.NewTester(func(c *ui.Context) { renderReviewPRAction(c, rs, dp, "t1") }, 800, 100)
+		rt := ui.NewTester(func() { renderReviewPRAction(rs, dp, "t1") }, 800, 100)
 		rt.Frame()
 
 		if err := rt.Click("批准"); err != nil {
@@ -547,7 +548,7 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 		}}
 		diffPanelMu.Unlock()
 
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := ui.NewTester(func() {
 			diffPanelMu.Lock()
 			var list []reviewComment
 			for _, item := range dp.comments {
@@ -555,7 +556,7 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 			}
 			diffPanelMu.Unlock()
 			for _, item := range list {
-				renderReviewComment(c, s, dp, item)
+				renderReviewComment(s, dp, item)
 			}
 		}, 480, 120)
 		tt.Frame()
@@ -631,8 +632,8 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 		t.Cleanup(s.close)
 		ps := &gitPaneState{owner: s}
 		t.Cleanup(func() { gitBlameStates.Delete(ps) })
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderGitBlameView(c, s, "thread", ps, "file.go", nil)
+		tt := ui.NewTester(func() {
+			renderGitBlameView(s, "thread", ps, "file.go", nil)
 		}, 600, 300)
 		st := gitBlameStateFor(ps)
 		gitPaneWait(t, func() bool {

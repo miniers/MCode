@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -1013,7 +1014,8 @@ func appendKeptOpenClearedBees(s *chatState, leadID string, active []SwarmBee) [
 // swarmFloatFrameFor 由窗口尺寸、侧边栏与右侧分栏状态、面板状态算出本帧的面板场景；
 // 主区宽度与聊天区共用 chatAreaWidth 的口径（左右分栏都扣掉），
 // 主聊天区与面板渲染各调用一次，结果只取决于这些输入，两处自然一致。
-func swarmFloatFrameFor(c *ui.Context, s *chatState) swarmFloatFrame {
+func swarmFloatFrameFor(s *chatState) swarmFloatFrame {
+	c := ui.Current()
 	var f swarmFloatFrame
 	if s == nil {
 		return f
@@ -1074,7 +1076,7 @@ func swarmFloatFrameFor(c *ui.Context, s *chatState) swarmFloatFrame {
 	}
 	paneW := chatPaneWidth(s)
 	if paneW <= 0 {
-		paneW = chatAreaWidth(c, s)
+		paneW = chatAreaWidth(s)
 	}
 	// 极窄窗口下主区放不下一个最小宽浮窗时，允许浮窗作为全窗浮层向左侧边栏上方借用水平空间，
 	// 同时保持右边界严格停在 paneW 内，不侵占右侧内联分栏。
@@ -1103,12 +1105,12 @@ func swarmFloatFrameFor(c *ui.Context, s *chatState) swarmFloatFrame {
 }
 
 // swarmFloatReserve 是面板从聊天列两侧让出的宽度。
-func swarmFloatReserve(c *ui.Context, s *chatState) panelReserve {
-	return swarmFloatFrameFor(c, s).scene.reserve
+func swarmFloatReserve(s *chatState) panelReserve {
+	return swarmFloatFrameFor(s).scene.reserve
 }
 
 // renderSwarmBeeFloats 渲染子代理面板：团队面板与（开启自动弹出时）各子代理自己的面板。
-func renderSwarmBeeFloats(c *ui.Context, s *chatState) {
+func renderSwarmBeeFloats(s *chatState) {
 	if s == nil {
 		return
 	}
@@ -1133,14 +1135,15 @@ func renderSwarmBeeFloats(c *ui.Context, s *chatState) {
 	// 每个子线程各自进入终态满 5 秒后从浮窗里收起（每帧检查一次，到点后重绘一次）。
 	trackSwarmAutoHide(s, leadID, activeBees, waiting)
 
-	f := swarmFloatFrameFor(c, s)
+	f := swarmFloatFrameFor(s)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if f.scene.has() {
-		ui.Overlay(c, func() {
+		ui.Overlay(func() {
 			if f.scene.showsTeam {
-				renderSwarmPanelCard(c, s, f, teamPanelID, f.scene.teamBees)
+				renderSwarmPanelCard(s, f, teamPanelID, f.scene.teamBees)
 			}
 			for _, h := range f.scene.autoBees {
-				renderSwarmPanelCard(c, s, f, autoPanelID(h.ThreadID), []SwarmBee{h})
+				renderSwarmPanelCard(s, f, autoPanelID(h.ThreadID), []SwarmBee{h})
 			}
 		})
 	}
@@ -1148,13 +1151,13 @@ func renderSwarmBeeFloats(c *ui.Context, s *chatState) {
 
 	// 若用户从子代理菜单打开了汇总面板，在浮窗之外同时展示汇总面板
 	if panelOpen {
-		renderSwarmPanel(c, s)
+		renderSwarmPanel(s)
 	}
 }
 
 // renderSwarmPanelCard 渲染一个面板：顶栏、对话、嵌入的输入框与缩放抓手。
 // 没有子代理时只可能是用户强制显示的空团队面板：顶栏写“编排”，主体是居中的空态，没有输入框。
-func renderSwarmPanelCard(c *ui.Context, s *chatState, f swarmFloatFrame, id panelID, bees []SwarmBee) {
+func renderSwarmPanelCard(s *chatState, f swarmFloatFrame, id panelID, bees []SwarmBee) {
 	slot, ok := f.scene.slots[id]
 	if !ok {
 		return
@@ -1190,12 +1193,12 @@ func renderSwarmPanelCard(c *ui.Context, s *chatState, f swarmFloatFrame, id pan
 	}
 
 	// 刚被打开或选中的子代理在脉冲期内用强调色边框，给点击一个直接的可视反馈。
-	borderColor := ThemeBorder(c)
+	borderColor := ThemeBorder()
 	if done {
 		if cur.Status == "failed" {
-			borderColor = ThemeBorder(c).Mix(ThemeDanger(c), 0.50)
+			borderColor = ThemeBorder().Mix(ThemeDanger(), 0.50)
 		} else {
-			borderColor = ThemeBorder(c).Mix(ThemeSuccess(c), 0.42)
+			borderColor = ThemeBorder().Mix(ThemeSuccess(), 0.42)
 		}
 	}
 	pulsing := false
@@ -1205,18 +1208,15 @@ func renderSwarmPanelCard(c *ui.Context, s *chatState, f swarmFloatFrame, id pan
 		pulsing, pulseSeq, pulseSince = swarmBeePulseInfo(s, f.leadID, cur.ThreadID)
 	}
 	if pulsing {
-		borderColor = ThemeAccent(c)
+		borderColor = ThemeAccent()
 	}
 
-	card := applyElevation(c, ui.Column(c.Key("swarm-panel-"+string(id))).
-		Absolute().
-		Width(size.w).
-		Height(size.h).
-		Radius(RadiusLG).
-		Background(ThemeSurface(c)).
-		BorderWidth(Hairline).
-		BorderColor(borderColor), ElevFloat)
-	if pulsing && !reduceMotion(c) {
+	card := applyElevation(ui.Column().Key("swarm-panel-"+string(id)).
+		Style(ui.Style{Position: style.Absolute, Width: style.Px(
+			size.w), Height: style.Px(
+
+			size.h), Radius: RadiusLG, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: borderColor}), ElevFloat)
+	if pulsing && !reduceMotion() {
 		pulseKey := f.leadID + "|" + cur.ThreadID
 		beeName := cur.Name
 		card.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -1225,50 +1225,56 @@ func renderSwarmPanelCard(c *ui.Context, s *chatState, f swarmFloatFrame, id pan
 	}
 	// 收起或关闭时轻微下沉并淡出，不再瞬间消失。必须显式写 Colors: true：
 	// 三项全不设时 mygo 会同时做位置与尺寸插值，和下面 AnimateWith 的停靠滑动、拖拽缩放打架。
-	card.Transition(motionTransition(c, ui.ElementTransition{
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	// TODO(mygo 1.0): ui.Motion is not in 1.0: see docs/ui/migration.md
+	card.Transition(motionTransition(ui.ElementTransition{
 		Duration: DurBase,
 		Colors:   true,
 		Exit:     &ui.Motion{Y: motionRiseOffset * 2, Opacity: 0, Scale: 0.98},
 	}))
 	card.Children(func() {
 		if len(bees) == 0 || cur == nil {
-			renderSwarmEmptyTeamPanel(c, s, f)
-			renderSwarmGrips(c, s, f, key, slot, size)
+			renderSwarmEmptyTeamPanel(s, f)
+			renderSwarmGrips(s, f, key, slot, size)
 			return
 		}
 		child := beeChatState(s, *cur)
-		renderSwarmPanelStrip(c, s, f, id, key, rest, *cur, bees, child)
+		renderSwarmPanelStrip(s, f, id, key, rest, *cur, bees, child)
 		// 以子代理 ID 为键的容器：切换所选子代理时，输入框与列表的内部状态不串到另一个子代理。
-		ui.Column(c.Key("swarm-bee-" + cur.ThreadID)).Grow(1).MinHeight(0).FillWidth().Children(func() {
-			ui.Column(c.Key("swarm-body")).Grow(1).MinHeight(0).FillWidth().Clip().Children(func() {
-				renderBeeTimeline(c, child, *cur)
+		ui.Column().Key("swarm-bee-" + cur.ThreadID).Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill}).Children(func() {
+			ui.Column().Key("swarm-body").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Overflow: style.Clip}).Children(func() {
+				renderBeeTimeline(child, *cur)
 			})
 			// 子线程的提问与审批卡片停靠在嵌入输入框的正上方。
-			renderApproval(c, child)
-			renderAcceptanceProgress(c, *cur)
-			renderComposer(c, child)
+			renderApproval(child)
+			renderAcceptanceProgress(*cur)
+			renderComposer(child)
 		})
-		renderSwarmGrips(c, s, f, key, slot, size)
+		renderSwarmGrips(s, f, key, slot, size)
 	})
 
 	// 拖动中的面板紧跟指针；松手后以短动画滑向停靠位置。
 	var x, y float32
 	if dragging {
+		// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
 		x = card.Jump("swarm-panel-x", f.mainLeft+pos.x)
 		y = card.Jump("swarm-panel-y", pos.y)
 	} else {
-		x = card.AnimateWith("swarm-panel-x", f.mainLeft+pos.x, animateDuration(c, swarmRestDuration), ui.EaseOut)
-		y = card.AnimateWith("swarm-panel-y", pos.y, animateDuration(c, swarmRestDuration), ui.EaseOut)
+		// TODO(mygo 1.0): .AnimateWith is not in 1.0: see docs/ui/migration.md
+		x = card.AnimateWith("swarm-panel-x", f.mainLeft+pos.x, animateDuration(swarmRestDuration), ui.EaseOut)
+		y = card.AnimateWith("swarm-panel-y", pos.y, animateDuration(swarmRestDuration), ui.EaseOut)
 	}
+	// TODO(mygo 1.0): .Top is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	// TODO(mygo 1.0): .Left is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	card.Left(x).Top(y)
 }
 
 // renderSwarmEmptyTeamPanel 渲染强制显示时的空团队面板：顶栏写“编排”，主体居中提示暂无子代理。
-func renderSwarmEmptyTeamPanel(c *ui.Context, s *chatState, f swarmFloatFrame) {
-	ui.Row(c.Key("swarm-strip")).FillWidth().AlignItems(ui.Center).Padding(Space3, Space4).Gap(Space3).Children(func() {
-		ui.Icon(c, IconSwarm()).Size(IconSM, IconSM).TextColor(ThemePrimaryText(c).Alpha(0.85))
-		ui.Text(c, locale.T("swmSwarm")).FontSize(uiFont(TypeFootnote)).FontWeight(600).TextColor(ThemePrimaryText(c)).Grow(1)
-		IconButton(c, IconButtonProps{
+func renderSwarmEmptyTeamPanel(s *chatState, f swarmFloatFrame) {
+	ui.Row().Key("swarm-strip").Style(ui.Style{Width: style.Fill, Align: style.Center, Padding: style.Pad(Space3, Space4), Gap: Space3}).Children(func() {
+		ui.Icon(IconSwarm()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemePrimaryText().Alpha(0.85)})
+		ui.Text(locale.T("swmSwarm")).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1})
+		IconButton(IconButtonProps{
 			Key: "swarm-strip-close", Icon: IconX(), Label: locale.T("swmCloseSwarmPanelA11y"), Tooltip: locale.T("swmClosePanelBtnTip"),
 			Size: ControlSM, Variant: ButtonGhost, OnClick: func() {
 				dismissSwarmFloatPanel(f.leadID, f.bees)
@@ -1280,13 +1286,13 @@ func renderSwarmEmptyTeamPanel(c *ui.Context, s *chatState, f swarmFloatFrame) {
 	if f.pending {
 		emptyTitle = locale.T("swmDispatchPending")
 	}
-	ui.Column(c.Key("swarm-empty-body")).Grow(1).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-		EmptyState(c, EmptyStateProps{Title: emptyTitle, Compact: true})
+	ui.Column().Key("swarm-empty-body").Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Align: style.Center}).Children(func() {
+		EmptyState(EmptyStateProps{Title: emptyTitle, Compact: true})
 	})
 }
 
 // renderSwarmPanelStrip 渲染面板顶栏：合并后的当前子代理切换器（团队面板）、空白拖拽句柄区、弹出与关闭。
-func renderSwarmPanelStrip(c *ui.Context, s *chatState, f swarmFloatFrame, id panelID, key string, rest panelPoint, cur SwarmBee, bees []SwarmBee, child *chatState) {
+func renderSwarmPanelStrip(s *chatState, f swarmFloatFrame, id panelID, key string, rest panelPoint, cur SwarmBee, bees []SwarmBee, child *chatState) {
 	isTeam := id == teamPanelID
 	running := 0
 	for _, h := range bees {
@@ -1299,136 +1305,124 @@ func renderSwarmPanelStrip(c *ui.Context, s *chatState, f swarmFloatFrame, id pa
 	childRunning := beeWindowChildRunning(child, cur.ThreadID)
 	background := beeBackgroundTaskCount(child, cur.ThreadID)
 	statusText := beeStatusText(cur, childRunning, background)
-	statusColor := swarmStatusColor(c, MapSwarmBeeStatus(cur))
+	statusColor := swarmStatusColor(MapSwarmBeeStatus(cur))
 	// 等待后台时用强调色，和仍在工作的 bee 区分开。
 	if beeWaitingBackground(cur.Status, childRunning, background) {
-		statusColor = ThemeAccent(c)
+		statusColor = ThemeAccent()
 	}
 	renderIdentity := func() {
-		renderSwarmGlyph(c, "strip-"+cur.ThreadID, cur, 18)
-		ui.Text(c, cur.Name).
-			FontSize(uiFont(TypeFootnote)).
-			FontWeight(600).
-			TextColor(persona.Color).
-			SingleLine().
-			Ellipsis("…").
-			MinWidth(0).
+		renderSwarmGlyph("strip-"+cur.ThreadID, cur, 18)
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		ui.Text(cur.Name).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: persona.Color, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+				0)}).
 			Shrink(1)
-		ui.Text(c, statusText).
-			FontSize(uiFont(TypeCaption)).
-			FontWeight(500).
-			TextColor(statusColor).
-			SingleLine().
-			Shrink(0)
+		ui.Text(statusText).
+			Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: statusColor, MaxLines: 1, NoShrink: true})
 		if d := formatSwarmDuration(cur.StartedAt, cur.FinishedAt); d != "" {
-			ui.Text(c, d).
-				FontSize(uiFont(TypeCaption)).
-				TextColor(ThemeSecondaryText(c).Alpha(0.8)).
-				SingleLine().
-				Shrink(0)
+			ui.Text(d).
+				Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText().Alpha(0.8), MaxLines: 1, NoShrink: true})
 		}
 	}
 
-	ui.Row(c.Key("swarm-strip")).
-		FillWidth().
-		AlignItems(ui.Center).
-		Padding(Space3, Space4).
-		Gap(Space2).
-		BorderWidth(0, 0, Hairline, 0).
-		BorderColor(ThemeBorder(c)).
+	ui.Row().Key("swarm-strip").
+		Style(ui.Style{Width: style.Fill, Align: style.Center, Padding: style.Pad(
+
+			Space3, Space4), Gap: Space2, Borders: style.Pad(
+
+			0, 0, Hairline, 0), BorderColor: ThemeBorder()}).
 		Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if isTeam {
 				open := swarmMenuFlag(key)
-				btn := ui.ButtonBase(c.Key("swarm-strip-switcher")).
-					MinWidth(0).
-					Shrink(1).
+				// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+				// TODO(mygo 1.0): .ClipX is not in 1.0: see docs/ui/migration.md
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				btn := ui.ButtonBase().Key("swarm-strip-switcher").
+					Style(ui.Style{MinWidth: style.Px(0), MinHeight: style.Px(
+
+						ControlMD), Radius: RadiusMD, Padding: style.Pad(
+
+						Space0, Space2)}).Shrink(1).
 					ClipX().
-					MinHeight(ControlMD).
-					Radius(RadiusMD).
-					Padding(Space0, Space2).
-					Transition(motionFeedback(c)).
+					Transition(motionFeedback()).
 					Label(locale.T("swmFloatListA11y", "count", len(bees))).
 					Role(ui.RoleMenuButton).
 					Tooltip(locale.T("swmFloatSwitchTip"))
 				{
-					scale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+					// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+					scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
+					// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 					btn.Scale(scale, scale)
 				}
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if *open || btn.Hovered() {
-					btn.Background(ThemeHover(c))
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					btn.Background(ThemeHover())
 				}
-				focusRing(c, btn)
+				focusRing(btn)
 				// 菜单打开时点按钮由 PopoverBase 负责关闭，这里不能再取反。
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 				if btn.Clicked() && !*open {
 					*open = true
 					s.invalidate()
 				}
 				btn.Children(func() {
-					ui.Row(c.Key("swarm-strip-switcher-row")).
-						MinWidth(0).
-						Shrink(1).
-						AlignItems(ui.Center).
-						Gap(Space2).
+					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					ui.Row().Key("swarm-strip-switcher-row").
+						Style(ui.Style{MinWidth: style.Px(0), Align: style.Center, Gap: Space2}).Shrink(1).
 						Children(func() {
 							renderIdentity()
-							ui.Row(c.Key("swarm-strip-count-badge")).
-								Shrink(0).
-								MinHeight(ControlKbd).
-								Padding(0, Space1).
-								Radius(RadiusPill).
-								Background(ThemeHover(c)).
-								Border(Hairline, ThemeBorder(c)).
-								AlignItems(ui.Center).
-								Gap(Space0).
+							ui.Row().Key("swarm-strip-count-badge").
+								Style(ui.Style{NoShrink: true, MinHeight: style.Px(
+									ControlKbd), Padding: style.Pad(
+
+									0, Space1), Radius: RadiusPill, Background: ThemeHover(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Align: style.Center, Gap: Space0}).
 								Children(func() {
-									ui.Text(c, strconv.Itoa(len(bees))).
-										FontSize(uiFont(TypeCaption)).
-										FontWeight(600).
-										TextColor(ThemeSecondaryText(c)).
-										SingleLine()
+									ui.Text(strconv.Itoa(len(bees))).
+										Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
 									if running > 0 {
-										renderRunningGlyph(c, "bee-float-run-strip-"+key, 9, ThemeAccent(c))
+										renderRunningGlyph("bee-float-run-strip-"+key, 9, ThemeAccent())
 									}
-									ui.Icon(c, IconChevronDown()).Size(10, 10).TextColor(ThemeSecondaryText(c))
+									ui.Icon(IconChevronDown()).Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()})
 								})
 						})
 				})
-				anchoredMenu(c, "swarm-bees-menu-"+key, btn, open, nil, 240, 320, 360, func() {
-					renderBeesMenu(c, s, f.leadID, bees, cur.ThreadID, running, open)
+				anchoredMenu("swarm-bees-menu-"+key, btn, open, nil, 240, 320, 360, func() {
+					renderBeesMenu(s, f.leadID, bees, cur.ThreadID, running, open)
 				})
 
 				// 切换器右侧的空白区保留拖动手柄，点击切换器本身不触发拖动。
-				handle := ui.Row(c.Key("swarm-strip-handle")).
-					Grow(1).
-					MinWidth(Space4).
-					MinHeight(ControlMD).
-					Shrink(0).
-					AlignItems(ui.Center).
-					Cursor(ui.CursorGrab).
+				handle := ui.Row().Key("swarm-strip-handle").
+					Style(ui.Style{Grow: 1, MinWidth: style.Px(
+						Space4), MinHeight: style.Px(
+
+						ControlMD), NoShrink: true, Align: style.Center, Cursor: style.CursorGrab}).
 					Label(locale.T("swmFloatDragA11y", "name", cur.Name))
 				trackSwarmPanelDrag(s, f, id, key, rest, handle)
 			} else {
-				handle := ui.Row(c.Key("swarm-strip-handle")).
-					Grow(1).
-					MinWidth(0).
-					Shrink(1).
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				handle := ui.Row().Key("swarm-strip-handle").
+					Style(ui.Style{Grow: 1, MinWidth: style.Px(
+						0), MinHeight: style.Px(
+
+						ControlMD), Align: style.Center, Gap: Space2, Padding: style.Pad(
+
+						Space0, Space2), Radius: RadiusMD, Cursor: style.CursorGrab}).Shrink(1).
 					ClipX().
-					MinHeight(ControlMD).
-					AlignItems(ui.Center).
-					Gap(Space2).
-					Padding(Space0, Space2).
-					Radius(RadiusMD).
-					Cursor(ui.CursorGrab).
 					Label(locale.T("swmFloatDragA11y", "name", cur.Name))
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if handle.Hovered() {
-					handle.Background(ThemeHover(c).Alpha(0.5))
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					handle.Background(ThemeHover().Alpha(0.5))
 				}
 				handle.Children(renderIdentity)
 				trackSwarmPanelDrag(s, f, id, key, rest, handle)
 			}
 
-			ui.Row(c.Key("swarm-strip-actions")).Shrink(0).AlignItems(ui.Center).Gap(Space1).Children(func() {
-				IconButton(c, IconButtonProps{
+			ui.Row().Key("swarm-strip-actions").Style(ui.Style{NoShrink: true, Align: style.Center, Gap: Space1}).Children(func() {
+				IconButton(IconButtonProps{
 					Key:     "swarm-strip-pop",
 					Icon:    IconSquareArrowOutUpRight(),
 					Label:   locale.T("swmFloatPopOutA11y", "name", cur.Name),
@@ -1448,7 +1442,7 @@ func renderSwarmPanelStrip(c *ui.Context, s *chatState, f swarmFloatFrame, id pa
 					label = locale.T("swmFloatDockBackA11y", "name", cur.Name)
 					icon = IconArrowLeft()
 				}
-				IconButton(c, IconButtonProps{
+				IconButton(IconButtonProps{
 					Key:     "swarm-strip-close",
 					Icon:    icon,
 					Label:   label,
@@ -1465,7 +1459,7 @@ func renderSwarmPanelStrip(c *ui.Context, s *chatState, f swarmFloatFrame, id pa
 					},
 				})
 				if !isTeam {
-					IconButton(c, IconButtonProps{
+					IconButton(IconButtonProps{
 						Key:     "swarm-strip-dismiss",
 						Icon:    IconX(),
 						Label:   locale.T("swmFloatCloseBeeA11y", "name", cur.Name),
@@ -1497,7 +1491,7 @@ func trackSwarmPanelDrag(s *chatState, f swarmFloatFrame, id panelID, key string
 		swarmFloatMu.Lock()
 		swarmDragPos[key] = at
 		swarmFloatMu.Unlock()
-		handle.Cursor(ui.CursorGrabbing)
+		handle.Cursor(style.CursorGrabbing)
 		s.invalidate()
 		return
 	}
@@ -1530,7 +1524,7 @@ func trackSwarmPanelDrag(s *chatState, f swarmFloatFrame, id panelID, key string
 
 // renderSwarmGrips 渲染缩放抓手：面向聊天列的侧边、面向窗口中线的上/下边，以及它们相交的角。
 // 面板的停靠位置每帧由新尺寸重算，所以只要改尺寸，它就从所在的角向外长。
-func renderSwarmGrips(c *ui.Context, s *chatState, f swarmFloatFrame, key string, slot panelSlot, size panelSize) {
+func renderSwarmGrips(s *chatState, f swarmFloatFrame, key string, slot panelSlot, size panelSize) {
 	trailing := slot.corner.side() == panelSideTrailing
 	bottom := !slot.corner.isTop()
 	signW, signH := float32(1), float32(1)
@@ -1557,17 +1551,18 @@ func renderSwarmGrips(c *ui.Context, s *chatState, f swarmFloatFrame, key string
 	if bottom {
 		cornerY = 0
 	}
-	diagonal := ui.CursorResizeNESW
+	diagonal := style.CursorResizeNESW
 	if trailing == bottom {
-		diagonal = ui.CursorResizeNWSE
+		diagonal = style.CursorResizeNWSE
 	}
 
-	side := ui.Box(c.Key("swarm-grip-side")).Absolute().Left(sideX).Top(swarmGripInset).Width(swarmGripThick).Height(max(0, size.h-2*swarmGripInset)).Cursor(ui.CursorResizeEW)
+	side := ui.Box().Key("swarm-grip-side").Style(ui.Style{Position: style.Absolute, Left: style.Px(sideX), Top: style.Px(swarmGripInset), Width: style.Px(swarmGripThick), Height: style.Px(max(0, size.h-2*swarmGripInset)), Cursor: style.CursorResizeEW})
 	trackSwarmResize(s, f, key+"|side", side, signW, 0, size)
-	vert := ui.Box(c.Key("swarm-grip-vert")).Absolute().Left(swarmGripInset).Top(vertY).Width(max(0, size.w-2*swarmGripInset)).Height(swarmGripThick).Cursor(ui.CursorResizeNS)
+	vert := ui.Box().Key("swarm-grip-vert").Style(ui.Style{Position: style.Absolute, Left: style.Px(swarmGripInset), Top: style.Px(vertY), Width: style.Px(max(0, size.w-2*swarmGripInset)), Height: style.Px(swarmGripThick), Cursor: style.CursorResizeNS})
 	trackSwarmResize(s, f, key+"|vert", vert, 0, signH, size)
-	corner := ui.Box(c.Key("swarm-grip-corner")).Absolute().Left(cornerX).Top(cornerY).Width(swarmGripCorner).Height(swarmGripCorner).Cursor(diagonal)
+	corner := ui.Box().Key("swarm-grip-corner").Style(ui.Style{Position: style.Absolute, Left: style.Px(cornerX), Top: style.Px(cornerY), Width: style.Px(swarmGripCorner), Height: style.Px(swarmGripCorner), Cursor: diagonal})
 	trackSwarmResize(s, f, key+"|corner", corner, signW, signH, size)
+	// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
 	if corner.DoubleClicked() {
 		persistSwarmPanelSize(s, f.leadID, panelSize{})
 	}
@@ -1628,7 +1623,7 @@ func persistSwarmPanelSize(s *chatState, leadID string, size panelSize) {
 // renderBeesMenu 渲染团队面板的子代理菜单：切换查看对象、逐个停止、弹出为独立浮窗或打开独立窗口，
 // 以及按需展示的批量管理项与布局切换。
 // 面板自身不透明（与 Git 下拉菜单同一套圆角、描边与阴影），不依赖 PopoverBase 的透明底。
-func renderBeesMenu(c *ui.Context, s *chatState, leadID string, bees []SwarmBee, currentID string, running int, open *bool) {
+func renderBeesMenu(s *chatState, leadID string, bees []SwarmBee, currentID string, running int, open *bool) {
 	hasFinished := false
 	for _, h := range bees {
 		if h.Status != "running" {
@@ -1638,82 +1633,77 @@ func renderBeesMenu(c *ui.Context, s *chatState, leadID string, bees []SwarmBee,
 	}
 	multiInTeam := len(bees) > 1
 
-	card := popoverCard(c, ui.Column(c.Key("swarm-bees-menu-col")).FillWidth().MaxHeight(360).Padding(Space2).Gap(Space1))
+	card := popoverCard(ui.Column().Key("swarm-bees-menu-col").Style(ui.Style{Width: style.Fill, MaxHeight: 360, Padding: style.Pad(Space2), Gap: Space1}))
 	card.Children(func() {
 		// 仅让子代理列表本身滚动，保留底部操作与布局切换在滚动区外；
 		// 192pt 预留上下内边距、分隔线与最多四行底部操作，保证卡片总高不超过 360pt。
-		ui.Scroll(c.Key("swarm-bees-menu-scroll")).
+		ui.ScrollView().Key("swarm-bees-menu-scroll").
 			Label("swarm-bees-menu-scroll").
-			FillWidth().
-			MaxHeight(192).
+			Style(ui.Style{Width: style.Fill, MaxHeight: 192}).
 			Children(func() {
-				ui.Column(c.Key("swarm-bees-menu-list")).FillWidth().Gap(Space1).Children(func() {
+				ui.Column().Key("swarm-bees-menu-list").Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
+					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for _, h := range bees {
 						bee := h
 						canUndock := multiInTeam || isSwarmAutoHeld(leadID, bee.ThreadID)
-						row := ui.Row(c.Key("swarm-menu-row-"+bee.ThreadID)).
-							FillWidth().
-							AlignItems(ui.Center).
-							Radius(RadiusSM).
-							Padding(Space0, Space1).
-							Gap(Space1)
+						row := ui.Row().Key("swarm-menu-row-" + bee.ThreadID).
+							Style(ui.Style{Width: style.Fill, Align: style.Center, Radius: RadiusSM, Padding: style.Pad(
+
+								Space0, Space1), Gap: Space1})
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 						if bee.ThreadID == currentID {
-							row.Background(ThemeSelected(c))
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							row.Background(ThemeSelected())
 						} else if row.Hovered() {
-							row.Background(ThemeHover(c))
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							row.Background(ThemeHover())
 						}
 						row.Children(func() {
 							beeStatus := MapSwarmBeeStatus(bee)
-							selectBtn := ui.ButtonBase(c.Key("swarm-menu-select-"+bee.ThreadID)).
-								Grow(1).
-								MinWidth(0).
-								Shrink(1).
-								Justify(ui.Start).
-								Radius(RadiusXS).
-								Padding(Space1, Space2).
+							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							selectBtn := ui.ButtonBase().Key("swarm-menu-select-" + bee.ThreadID).
+								Style(ui.Style{Grow: 1, MinWidth: style.Px(
+									0), Justify: style.Start, Radius: RadiusXS, Padding: style.Pad(
+
+									Space1, Space2)}).Shrink(1).
 								Label(locale.T("swmFloatSelectBeeA11y", "name", bee.Name, "status", swarmStatusLabel(beeStatus))).
 								Role(ui.RoleButton)
-							focusRing(c, selectBtn)
-							if selectBtn.Clicked() {
+							focusRing(selectBtn)
+							// TODO(mygo 1.0): this handler changes swarmSelectedBeeID[leadID], *open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+							selectBtn.OnClick(func() {
 								swarmFloatMu.Lock()
 								swarmSelectedBeeID[leadID] = bee.ThreadID
 								swarmFloatMu.Unlock()
 								markSwarmFailedBeeSeen(s, leadID, bee)
 								*open = false
 								s.invalidate()
-							}
+							})
 							selectBtn.Children(func() {
-								ui.Row(c.Key("swarm-menu-inner-" + bee.ThreadID)).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(Space2).Children(func() {
-									renderSwarmGlyph(c, "menu-"+bee.ThreadID, bee, IconLG)
-									ui.Column(c.Key("swarm-menu-meta-" + bee.ThreadID)).Grow(1).MinWidth(0).Shrink(1).Gap(Space0).Children(func() {
-										ui.Row(c.Key("swarm-menu-title-" + bee.ThreadID)).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(Space2).Children(func() {
-											ui.Text(c, bee.Name).FontSize(uiFont(TypeFootnote)).FontWeight(600).TextColor(ThemePrimaryText(c)).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+								ui.Row().Key("swarm-menu-inner-" + bee.ThreadID).Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Align: style.Center, Gap: Space2}).Children(func() {
+									renderSwarmGlyph("menu-"+bee.ThreadID, bee, IconLG)
+									// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+									ui.Column().Key("swarm-menu-meta-" + bee.ThreadID).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space0}).Shrink(1).Children(func() {
+										ui.Row().Key("swarm-menu-title-" + bee.ThreadID).Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Align: style.Center, Gap: Space2}).Children(func() {
+											// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+											ui.Text(bee.Name).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1)
 											// 菜单每行同样带档位徽章，key 带 ThreadID 保证各子代理之间唯一。
 											if bee.Tier != "" {
-												renderSwarmTierChip(c, "menu-tier-"+bee.ThreadID, swarmTierName(s, bee.Tier), bee.Tier, bee.ReadOnly)
+												renderSwarmTierChip("menu-tier-"+bee.ThreadID, swarmTierName(s, bee.Tier), bee.Tier, bee.ReadOnly)
 											}
-											statusColor := swarmStatusColor(c, beeStatus)
-											ui.Row(c.Key("swarm-menu-status-"+bee.ThreadID)).
-												Shrink(0).
-												Padding(Space0, Space1).
-												Radius(RadiusXS).
-												Background(statusColor.Alpha(0.12)).
+											statusColor := swarmStatusColor(beeStatus)
+											ui.Row().Key("swarm-menu-status-" + bee.ThreadID).
+												Style(ui.Style{NoShrink: true, Padding: style.Pad(
+													Space0, Space1), Radius: RadiusXS, Background: statusColor.Alpha(0.12)}).
 												Children(func() {
-													ui.Text(c, swarmStatusLabel(beeStatus)).
-														FontSize(uiFont(TypeMicro)).
-														FontWeight(500).
-														TextColor(statusColor).
-														SingleLine()
+													ui.Text(swarmStatusLabel(beeStatus)).
+														Style(ui.Style{FontSize: uiFont(TypeMicro), FontWeight: 500, TextColor: statusColor, MaxLines: 1})
 												})
 										})
 										if bee.Task != "" {
-											ui.Text(c, bee.Task).
-												FontSize(uiFont(TypeCaption)).
-												TextColor(ThemeSecondaryText(c)).
-												SingleLine().
-												Ellipsis("…").
-												MinWidth(0).
-												FillWidth().
+											ui.Text(bee.Task).
+												Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+
+													0), Width: style.Fill}).
 												Tooltip(bee.Task)
 										}
 									})
@@ -1722,7 +1712,7 @@ func renderBeesMenu(c *ui.Context, s *chatState, leadID string, bees []SwarmBee,
 
 							if bee.Status == "running" {
 								stopBusy := s.swarmActionBusy("stop:" + bee.ThreadID)
-								IconButton(c, IconButtonProps{
+								IconButton(IconButtonProps{
 									Key:      "swarm-menu-stop-" + bee.ThreadID,
 									Icon:     IconSquare(),
 									Label:    locale.T("swmFloatStopBeeA11y", "name", bee.Name),
@@ -1739,7 +1729,7 @@ func renderBeesMenu(c *ui.Context, s *chatState, leadID string, bees []SwarmBee,
 								})
 							}
 							if canUndock {
-								IconButton(c, IconButtonProps{
+								IconButton(IconButtonProps{
 									Key:     "swarm-menu-undock-" + bee.ThreadID,
 									Icon:    IconArrowUpRight(),
 									Label:   locale.T("swmFloatUndockBeeA11y", "name", bee.Name),
@@ -1754,7 +1744,7 @@ func renderBeesMenu(c *ui.Context, s *chatState, leadID string, bees []SwarmBee,
 									},
 								})
 							}
-							IconButton(c, IconButtonProps{
+							IconButton(IconButtonProps{
 								Key:     "swarm-menu-pop-" + bee.ThreadID,
 								Icon:    IconSquareArrowOutUpRight(),
 								Label:   locale.T("swmFloatPopOutA11y", "name", bee.Name),
@@ -1773,10 +1763,11 @@ func renderBeesMenu(c *ui.Context, s *chatState, leadID string, bees []SwarmBee,
 				})
 			})
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if running > 1 || hasFinished {
-			ui.Box(c.Key("swarm-menu-divider")).FillWidth().Height(Hairline).Background(ThemeBorder(c)).Margin(Space0, 0)
+			ui.Box().Key("swarm-menu-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder(), Margin: style.Pad(Space0, 0)})
 			if running > 1 {
-				menuRow(c, menuRowProps{
+				menuRow(menuRowProps{
 					Key:      "swarm-menu-stop-all",
 					Label:    locale.T("swmFloatStopAllA11y"),
 					Icon:     IconCircleStop(),
@@ -1791,7 +1782,7 @@ func renderBeesMenu(c *ui.Context, s *chatState, leadID string, bees []SwarmBee,
 				})
 			}
 			if hasFinished {
-				menuRow(c, menuRowProps{
+				menuRow(menuRowProps{
 					Key:      "swarm-menu-clear",
 					Label:    locale.T("swmFloatClearFinishedA11y"),
 					Icon:     IconTrash2(),
@@ -1807,14 +1798,14 @@ func renderBeesMenu(c *ui.Context, s *chatState, leadID string, bees []SwarmBee,
 		}
 
 		// 聚合与分散的临时切换：只改内存里的覆盖，不写配置。
-		ui.Box(c.Key("swarm-menu-divider-layout")).FillWidth().Height(Hairline).Background(ThemeBorder(c)).Margin(Space0, 0)
+		ui.Box().Key("swarm-menu-divider-layout").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder(), Margin: style.Pad(Space0, 0)})
 		scatterLabel := locale.T("swmFloatScatter")
 		scatterIcon := IconColumns3()
 		if swarmAutoPopsFor(s, leadID) {
 			scatterLabel = locale.T("swmFloatGather")
 			scatterIcon = IconFoldVertical()
 		}
-		menuRow(c, menuRowProps{
+		menuRow(menuRowProps{
 			Key:   "swarm-menu-toggle-scatter",
 			Label: scatterLabel,
 			Icon:  scatterIcon,
@@ -1825,7 +1816,7 @@ func renderBeesMenu(c *ui.Context, s *chatState, leadID string, bees []SwarmBee,
 				s.invalidate()
 			},
 		})
-		menuRow(c, menuRowProps{
+		menuRow(menuRowProps{
 			Key:   "swarm-menu-toggle-panel",
 			Label: locale.T("swmFloatSummaryPanel"),
 			Icon:  IconLayoutDashboard(),
@@ -1844,15 +1835,16 @@ type beeTimelineViewKey struct{}
 
 // beeViewGeneration 递增并返回本次渲染所在的视图代数：视图被销毁重建后回到 1。
 // 元素状态随元素树一起生死，代数因此能反映“视图是不是刚重建”。
-func beeViewGeneration(c *ui.Context, view ui.Element) int {
+func beeViewGeneration(view ui.Element) int {
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	gen := ui.Local(view, beeTimelineViewKey{}, func() int { return 0 })
 	*gen++
 	return *gen
 }
 
 // renderBeeTimeline 渲染面板的对话视图，复用主会话的时间线行渲染。
-func renderBeeTimeline(c *ui.Context, s *chatState, bee SwarmBee) {
-	ensureChatMarkdown(c, s)
+func renderBeeTimeline(s *chatState, bee SwarmBee) {
+	ensureChatMarkdown(s)
 
 	// 切换「自动折叠思考内容」后工具组与回合折叠的默认开合要跟着变，即使没有新消息也需重建。
 	groupsOpenChanged := timelineSettingsChanged(s)
@@ -1902,13 +1894,14 @@ func renderBeeTimeline(c *ui.Context, s *chatState, bee SwarmBee) {
 		messages = s.timelineCacheMsgs
 	}
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(messages) == 0 {
-		ui.Column(c.Key("swarm-timeline-empty")).Grow(1).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Gap(Space2).Children(func() {
+		ui.Column().Key("swarm-timeline-empty").Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Align: style.Center, Gap: Space2}).Children(func() {
 			if bee.Status == "running" {
-				renderRunningGlyph(c, "bee-float-run-timeline-empty-"+bee.ThreadID, 14, ThemeAccent(c))
-				ui.Text(c, locale.T("swmFloatRunningTask")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+				renderRunningGlyph("bee-float-run-timeline-empty-"+bee.ThreadID, 14, ThemeAccent())
+				ui.Text(locale.T("swmFloatRunningTask")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			} else {
-				ui.Text(c, locale.T("swmFloatNoRecords")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+				ui.Text(locale.T("swmFloatNoRecords")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			}
 		})
 		return
@@ -1954,18 +1947,20 @@ func renderBeeTimeline(c *ui.Context, s *chatState, bee SwarmBee) {
 	// Markdown 的揭示进度也没了，而会话状态仍记着“正在逐字揭示”，
 	// 重建后的视图就会把已显示过的正文从头重播一遍。代数回到 1 说明视图刚重建，
 	// 此时把揭示基线重置为“已完整显示”，旧正文直接整段出现。
-	root := ui.Column(c.Key("swarm-timeline-root")).Grow(1).MinHeight(0).FillWidth()
-	if beeViewGeneration(c, root) == 1 {
+	root := ui.Column().Key("swarm-timeline-root").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill})
+	if beeViewGeneration(root) == 1 {
 		s.resetRevealBaseline()
 	}
 	root.Children(func() {
-		ui.List(c.Key("swarm-timeline"), &s.chatListState, len(items), func(i int) {
+		// TODO(mygo 1.0): ui.List takes a signal in 1.0, not a pointer: keep s.chatListState in a *ui.Signal and pass it
+		ui.List(&s.chatListState, len(items), func(i int) {
 			item := items[i]
 			turnUsage, hasUsage := curUsage.Turns[item.turnIndex]
 			isLastAssistant := itemHoldsTurnEnd(item, lastAssistantPerTurn) &&
 				!turnRunSuppressesEnd(turnRunning, latestTurn, item.turnIndex)
-			renderTimelineItem(c, s, item, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, timelineItemTopGap(items, i, 12))
-		}).Grow(1).MinHeight(0).Padding(Space3, Space4)
+			renderTimelineItem(s, item, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, timelineItemTopGap(items, i, 12))
+		}).Key("swarm-timeline").
+			Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Padding: style.Pad(Space3, Space4)})
 	})
 }
 
@@ -1973,7 +1968,7 @@ func renderBeeTimeline(c *ui.Context, s *chatState, bee SwarmBee) {
 type swarmPersonaInfo struct {
 	Name  string
 	Asset string
-	Color ui.Color
+	Color style.Color
 }
 
 // swarmRosterPersonas 是 mcode 的 25 位预设 Swarm 协作者名单与配色。
@@ -2091,11 +2086,11 @@ func formatSwarmShortDuration(started time.Time, finished *time.Time) string {
 }
 
 // renderSwarmGlyph 渲染 bee 的几何徽章或首字圆形头像。
-func renderSwarmGlyph(c *ui.Context, keyPrefix string, h SwarmBee, size float32) {
+func renderSwarmGlyph(keyPrefix string, h SwarmBee, size float32) {
 	persona := findSwarmPersona(h.Name)
 	icon := safePersonaIcon(persona.Asset)
 
-	Avatar(c, AvatarProps{
+	Avatar(AvatarProps{
 		Key:        keyPrefix + "-glyph-container",
 		Name:       h.Name,
 		Icon:       icon,

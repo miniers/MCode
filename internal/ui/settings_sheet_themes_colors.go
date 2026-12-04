@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -55,12 +56,12 @@ func themeColorTitle(key string) string {
 }
 
 // themeColorBases 把 palette 按 colorSections 的键摊平，供颜色行显示与拾色面板取基准色。
-func themeColorBases(palette themePalette) map[string]ui.Color {
+func themeColorBases(palette themePalette) map[string]s.Color {
 	codeLink := palette.CodeLink
-	if codeLink == (ui.Color{}) {
+	if codeLink == (s.Color{}) {
 		codeLink = palette.Accent
 	}
-	return map[string]ui.Color{
+	return map[string]s.Color{
 		"canvas": palette.Canvas, "main": palette.Main, "card": palette.Card, "raised": palette.Raised, "popover": palette.Popover,
 		"code_background": palette.CodeBackground, "table_header": palette.TableHeader, "composer_background": palette.ComposerBackground,
 		"user_message_background": palette.UserMessageBackground,
@@ -73,50 +74,50 @@ func themeColorBases(palette themePalette) map[string]ui.Color {
 }
 
 // renderColorSectionRows 按索引登记的顺序渲染一组颜色行，行之间用细线分隔。
-func renderColorSectionRows(c *ui.Context, st *SettingsState, page *themesSheetState, id string, section themeColorSection) {
+func renderColorSectionRows(st *SettingsState, page *themesSheetState, id string, section themeColorSection) {
 	bases := themeColorBases(resolvePalette(st.cfg.Appearance, id))
 	for i, key := range section.keys {
 		if i > 0 {
-			renderSettingsDivider(c, "theme-divider-"+key)
+			renderSettingsDivider("theme-divider-" + key)
 		}
 		title := themeColorTitle(key)
-		renderThemeColorRow(c, themeColorRowPrefix+key, "theme-color-row-"+key, title, func() {
-			renderThemeColor(c, st, page, id, key, title, bases[key])
+		renderThemeColorRow(themeColorRowPrefix+key, "theme-color-row-"+key, title, func() {
+			renderThemeColor(st, page, id, key, title, bases[key])
 		})
 	}
 }
 
 // renderThemeColorRow 渲染一行颜色设置：布局与普通设置行一致（左侧标题、右侧控件），
 // 行自身的 key 用索引里登记的 row-theme-color-<key>，让设置搜索能定位到这一行。
-func renderThemeColorRow(c *ui.Context, rowKey, controlKey, title string, body func()) {
+func renderThemeColorRow(rowKey, controlKey, title string, body func()) {
 	var row ui.Element
 	if settingsRowFocus.jumpID != "" || settingsRowFocus.highlightID != "" {
-		row = settingRowPartsTall(c, rowKey, controlKey, title, func(row ui.Element) ui.Element {
-			return applySettingsRowFocus(c, row, rowKey)
+		row = settingRowPartsTall(rowKey, controlKey, title, func(row ui.Element) ui.Element {
+			return applySettingsRowFocus(row, rowKey)
 		}, body)
 	} else {
-		row = SettingRowKeyedTall(c, rowKey, controlKey, title, body)
+		row = SettingRowKeyedTall(rowKey, controlKey, title, body)
 	}
 	// 行写成 Group 角色并以行 key 为无障碍名：搜索定位需要它作为可寻址目标。
 	row.Label(rowKey).Role(ui.RoleGroup)
 }
 
-func renderThemeColor(c *ui.Context, st *SettingsState, page *themesSheetState, id, key, title string, color ui.Color) {
+func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title string, color s.Color) {
 	theme, _ := st.cfg.Appearance.ThemeByID(id)
 	follows := theme.Colors[key] == config.ThemeAccentSystem
 	_, changed := theme.Colors[key]
-	renderThemeReset(c, "theme-reset-color-"+key, title, changed, func() { mutateTheme(st, func(a *config.AppearanceConfig) { a.ResetThemeColor(id, key) }) })
+	renderThemeReset("theme-reset-color-"+key, title, changed, func() { mutateTheme(st, func(a *config.AppearanceConfig) { a.ResetThemeColor(id, key) }) })
 	label := formatThemeColor(color)
 	if follows {
 		label = locale.T("setCoreThemeColorSystemValue")
 	}
-	ui.Text(c, label).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+	ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 	// 颜色地址必须跨帧保留，供拾色面板持续写入；开关地址同样取自参数求值，
 	// 不经过随后就地改写过的局部变量，面板才能跨帧保持打开。
 	valueKey := id + "/" + key
 	value := page.colors[valueKey]
 	if value == nil {
-		value = new(ui.Color)
+		value = new(s.Color)
 		page.colors[valueKey] = value
 	}
 	*value = color
@@ -126,18 +127,24 @@ func renderThemeColor(c *ui.Context, st *SettingsState, page *themesSheetState, 
 		page.colorOpen[valueKey] = open
 	}
 	// 按钮与色块都取 Space6 并量在色块自身：行高由 SettingRowKeyedTall 的右侧控件决定，按钮始终落在行内。
-	trigger := ui.ButtonBase(c.Key("theme-color-"+id+"-"+key)).Label(locale.T("setCoreEditLabel", "title", title)).Disabled(follows).Size(Space6, Space6).Radius(RadiusXS).Cursor(ui.CursorPointer).OnClick(func() { *open = true })
+	trigger := ui.ButtonBase().Key("theme-color-" + id + "-" + key).Label(locale.T("setCoreEditLabel", "title", title)).Disabled(follows).Style(ui.Style{Width: s.Px(Space6), Height: s.Px(Space6), Radius: RadiusXS, Cursor: s.CursorPointer}).OnClick(func() { *open = true })
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if !follows && trigger.Hovered() {
-		trigger.Background(ThemeHover(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		trigger.Background(ThemeHover())
 	}
-	focusRing(c, trigger)
-	scale := motionPressScale(c, trigger, "button-press-scale", !follows && trigger.Pressed())
+	focusRing(trigger)
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	scale := motionPressScale(trigger, "button-press-scale", !follows && trigger.Pressed())
+	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 	trigger.Scale(scale, scale)
 	trigger.Children(func() {
-		ui.Box(c.Key("theme-color-swatch-"+key)).Size(Space6, Space6).Radius(RadiusXS).Background(color).Border(Hairline, ThemeBorder(c))
+		ui.Box().Key("theme-color-swatch-" + key).Style(ui.Style{Width: s.Px(Space6), Height: s.Px(Space6), Radius: RadiusXS, Background: color, BorderWidth: Hairline, BorderColor: ThemeBorder()})
 	})
-	PopoverCard(c, trigger, PopoverProps{Key: "theme-color-picker-" + id + "/" + key, Open: open}, func() {
-		if ui.ColorPicker(c.Key("picker"), value).Changed() && !follows {
+	PopoverCard(trigger, PopoverProps{Key: "theme-color-picker-" + id + "/" + key, Open: open}, func() {
+		// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if ui.ColorPicker(value).Key("picker").Changed() && !follows {
 			next := formatThemeColor(*value)
 			mutateTheme(st, func(a *config.AppearanceConfig) { _ = a.SetThemeColor(id, key, next) })
 		}

@@ -530,7 +530,7 @@ func TestBrowserAnnotationDrawerAndToolbar(t *testing.T) {
 	tab.page, tab.web, tab.visible = page, &mygo.WebView{}, true
 	tab.annotations = []previewAnnotation{{id: 1, PageID: 8, Selector: "#app"}}
 	previewMu.Unlock()
-	tester := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 1100, 600)
+	tester := ui.NewTester(func() { renderPreviewPanel(s) }, 1100, 600)
 	tester.Advance(time.Second)
 	if !tester.HasText("标注 1") || !tester.HasText("添加到对话") || !tester.HasText("1") || tester.HasText("收起") {
 		t.Fatalf("抽屉内容错误: %v", tester.Texts())
@@ -560,7 +560,7 @@ func TestBrowserAnnotationClearButton(t *testing.T) {
 		{id: 2, PageID: 9, Selector: "#nav"},
 	}
 	previewMu.Unlock()
-	tester := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 1100, 600)
+	tester := ui.NewTester(func() { renderPreviewPanel(s) }, 1100, 600)
 	tester.Advance(time.Second)
 	if err := tester.Click("清空"); err != nil {
 		t.Fatal(err)
@@ -601,12 +601,12 @@ func TestBrowserAnnotationMotionSettles(t *testing.T) {
 			setAppReduceMotion(t, reduced)
 			s := &chatState{}
 			tab := getPreviewState(s)
-			tester := ui.NewTesterWith(func(c *ui.Context) {
+			tester := ui.NewTesterWith(func() {
 				previewMu.Lock()
 				snap := previewSnapshotLocked(tab)
 				previewMu.Unlock()
 				if len(snap.annotations) > 0 {
-					renderPreviewAnnotateDrawer(c, s, snap)
+					renderPreviewAnnotateDrawer(s, snap)
 				}
 			}, 1000, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			for _, count := range []int{1, 2, 1, 0} {
@@ -658,11 +658,11 @@ func TestBrowserAnnotationFocusAndHover(t *testing.T) {
 	previewMu.Lock()
 	tab.page, tab.annotations, tab.annotFocus = page, []previewAnnotation{{id: 1, PageID: 12, Selector: "#focus"}}, 1
 	previewMu.Unlock()
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
 		previewMu.Lock()
 		snap := previewSnapshotLocked(tab)
 		previewMu.Unlock()
-		renderPreviewAnnotateDrawer(c, s, snap)
+		renderPreviewAnnotateDrawer(s, snap)
 	}, 1000, 300)
 	if !tester.Focused("标注 1 备注") {
 		t.Fatal("新标注的备注未自动获得焦点")
@@ -943,12 +943,12 @@ func TestPreviewAnnotateSendNow(t *testing.T) {
 		s.draft = "来自抽屉按钮"
 		s.mu.Unlock()
 
-		tester := ui.NewTesterWith(func(c *ui.Context) {
+		tester := ui.NewTesterWith(func() {
 			previewMu.Lock()
 			snap := previewSnapshotLocked(tab)
 			previewMu.Unlock()
 			if len(snap.annotations) > 0 {
-				renderPreviewAnnotateDrawer(c, s, snap)
+				renderPreviewAnnotateDrawer(s, snap)
 			}
 		}, 600, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tester.Frame()
@@ -1032,7 +1032,7 @@ func TestPreviewFeedbackSendsToBee(t *testing.T) {
 		tab.previewThreadID = "t1"
 		previewMu.Unlock()
 
-		tester := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tester.Frame()
 		tester.Advance(time.Second)
 		if _, ok := tester.Find("修改意见"); ok {
@@ -1055,7 +1055,7 @@ func TestPreviewFeedbackSendsToBee(t *testing.T) {
 				tab.previewThreadID = "bee-1"
 				previewMu.Unlock()
 
-				tester := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+				tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 				tester.Frame()
 				tester.Advance(time.Second)
 				if tester.FramePending() {
@@ -1140,7 +1140,7 @@ func TestPreviewFeedbackSendsToBee(t *testing.T) {
 		s.draft = "主会话草稿保留"
 		s.mu.Unlock()
 
-		tester := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s) }, 900, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 900, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tester.Frame()
 		tester.Advance(time.Second)
 
@@ -1242,7 +1242,7 @@ func TestPreviewFeedbackManualOpen(t *testing.T) {
 			t.Fatalf("feedbackThreadID = %q, want %q", snap.feedbackThreadID, "bee-1")
 		}
 
-		tester := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tester.Frame()
 		tester.Advance(time.Second)
 
@@ -1289,7 +1289,7 @@ func TestPreviewFeedbackManualOpen(t *testing.T) {
 			t.Fatalf("feedbackThreadID = %q, want %q", snap.feedbackThreadID, "t1")
 		}
 
-		tester := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tester.Frame()
 		tester.Advance(time.Second)
 
@@ -1385,7 +1385,7 @@ func TestPreviewFeedbackManualOpen(t *testing.T) {
 			t.Fatalf("普通网页标签 feedbackThreadID 应为空, got=%q", snap.feedbackThreadID)
 		}
 
-		tester := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tester.Frame()
 		tester.Advance(time.Second)
 		if _, ok := tester.Find("修改意见"); ok {
@@ -1451,7 +1451,7 @@ func TestPreviewFeedbackRevealsBeeFloat(t *testing.T) {
 
 	t.Run("text_feedback_bar", func(t *testing.T) {
 		s, client, tab := setupDismissed(t)
-		tester := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tester.Frame()
 		tester.Advance(time.Second)
 
@@ -1773,7 +1773,7 @@ func TestPreviewFinalizeButton(t *testing.T) {
 
 	t.Run("awaiting_finalize_shows_button_and_calls_api", func(t *testing.T) {
 		s, client, tab := setup(t, true, "completed")
-		tester := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tester.Frame()
 		tester.Advance(time.Second)
 
@@ -1835,7 +1835,7 @@ func TestPreviewFinalizeButton(t *testing.T) {
 
 	t.Run("running_bee_hides_finalize_button", func(t *testing.T) {
 		s, _, _ := setup(t, false, "running")
-		tester := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tester.Frame()
 		tester.Advance(time.Second)
 
@@ -1965,7 +1965,7 @@ func TestPreviewFinalizeButtonFromBeeThread(t *testing.T) {
 	tab.previewThreadID = beeID
 	previewMu.Unlock()
 
-	tester := ui.NewTesterWith(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tester.Frame()
 	tester.Advance(time.Second)
 
@@ -2383,12 +2383,12 @@ func TestPreviewAnnotateDrawerThumb(t *testing.T) {
 	}
 	previewMu.Unlock()
 
-	tester := ui.NewTesterWith(func(c *ui.Context) {
+	tester := ui.NewTesterWith(func() {
 		previewMu.Lock()
 		snap := previewSnapshotLocked(tab)
 		previewMu.Unlock()
 		if len(snap.annotations) > 0 {
-			renderPreviewAnnotateDrawer(c, s, snap)
+			renderPreviewAnnotateDrawer(s, snap)
 		}
 	}, 600, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
 	tester.Frame()

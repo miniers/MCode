@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -108,7 +109,7 @@ func openBeeWindowImpl(parent *chatState, beeID string) {
 			// Windows 上系统按钮填满 TitleBarHeight，设成自绘顶栏的高度，按钮与顶栏同一行居中。
 			TitleBarHeight: hiddenTitleBarHeight(titleBarGOOS, int(beeWindowStripHeight)),
 			StateKey:       beeWindowStateKey,
-			Content:        ui.View(func(c *ui.Context) { renderBeeWindow(c, parent, beeID, child) }),
+			Content:        ui.View(func() { renderBeeWindow(parent, beeID, child) }),
 		})
 
 		beeWindowsMu.Lock()
@@ -138,11 +139,12 @@ func beeWindowStripInsets(goos string, bar ui.TitleBar) (leading, trailing float
 
 // renderBeeWindow 渲染子代理独立窗口：顶栏（红绿灯留白 + 人设图标 + 名称 + 状态 + 时长）、
 // 主体对话时间线与底部输入框。
-func renderBeeWindow(c *ui.Context, parent *chatState, beeID string, child *chatState) {
-	applyAppTheme(c)
-	// 窗口自己的渲染服务：invalidate 要重绘本窗口，而不是父窗口。
+func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
+	c := ui.Current()
+	applyAppTheme()
+	// 窗口自己的上下文：invalidate 要重绘本窗口，而不是父窗口。
 	child.mu.Lock()
-	child.setUIServices(c.Services())
+	child.bindUIContext(c)
 	child.initialized = true
 	child.mu.Unlock()
 
@@ -160,10 +162,11 @@ func renderBeeWindow(c *ui.Context, parent *chatState, beeID string, child *chat
 	}
 	// bee 已经结束但子会话里的后台任务还在跑时也要继续跟随，否则窗口会停在旧状态上。
 	if beeWindowNeedsTick(found, bee, childRunning, background) {
-		afterNextSecond(c)
+		afterNextSecond()
 	}
 
-	ui.Column(c.Key("bee-window-root")).Fill().Background(ThemeWindowBg(c)).Clip().Gap(0).Children(func() {
+	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
+	ui.Column().Key("bee-window-root").Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: ThemeWindowBg(), Overflow: s.Clip}).Children(func() {
 		child.mu.Lock()
 		if child.toastMessage != "" {
 			c.Toast(child.toastMessage)
@@ -173,53 +176,52 @@ func renderBeeWindow(c *ui.Context, parent *chatState, beeID string, child *chat
 
 		stripLeading, stripTrailing := beeWindowStripInsets(titleBarGOOS, c.TitleBar())
 
-		ui.Row(c.Key("bee-window-strip")).
+		ui.Row().Key("bee-window-strip").
 			DragWindow().
-			FillWidth().
-			Height(beeWindowStripHeight).
-			AlignItems(ui.Center).
-			Padding(0, stripTrailing, 0, stripLeading).
-			Gap(Space3).
-			BorderWidth(0, 0, 1, 0).
-			BorderColor(ThemeBorder(c)).
+			Style(ui.Style{Width: s.Fill, Height: s.Px(
+				beeWindowStripHeight), Align: s.Center, Padding: s.Pad(
+
+				0, stripTrailing, 0, stripLeading), Gap: Space3, Borders: s.Pad(
+
+				0, 0, 1, 0), BorderColor: ThemeBorder()}).
 			Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if !found {
-					ui.Text(c, locale.T("swmBee")).FontSize(uiFont(TypeFootnote)).FontWeight(600).TextColor(ThemeSecondaryText(c)).SingleLine()
+					ui.Text(locale.T("swmBee")).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
 					return
 				}
 				persona := findSwarmPersona(bee.Name)
 				statusText := beeStatusText(bee, childRunning, background)
-				statusColor := ThemeSecondaryText(c)
+				statusColor := ThemeSecondaryText()
 				// 等待后台时用强调色，和仍在工作的 bee 区分开。
 				if beeWaitingBackground(bee.Status, childRunning, background) {
-					statusColor = ThemeAccent(c)
+					statusColor = ThemeAccent()
 				}
-				renderSwarmGlyph(c, "bee-window-glyph-"+bee.ThreadID, bee, 18)
-				ui.Text(c, bee.Name).FontSize(uiFont(TypeFootnote)).FontWeight(600).TextColor(persona.Color).SingleLine()
-				ui.Text(c, statusText).FontSize(uiFont(TypeCaption)).FontWeight(500).TextColor(statusColor)
+				renderSwarmGlyph("bee-window-glyph-"+bee.ThreadID, bee, 18)
+				ui.Text(bee.Name).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: persona.Color, MaxLines: 1})
+				ui.Text(statusText).Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: statusColor})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if d := formatSwarmDuration(bee.StartedAt, bee.FinishedAt); d != "" {
-					ui.Text(c, d).FontSize(uiFont(TypeCaption)).TextColor(ThemeSecondaryText(c).Alpha(0.8))
+					ui.Text(d).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText().Alpha(0.8)})
 				}
 			})
 
-		ui.Column(c.Key("bee-window-body")).Grow(1).MinHeight(0).FillWidth().Clip().Children(func() {
+		ui.Column().Key("bee-window-body").Style(ui.Style{Grow: 1, MinHeight: s.Px(0), Width: s.Fill, Overflow: s.Clip}).Children(func() {
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case !found:
-				ui.Column(c.Key("bee-window-empty")).
-					Grow(1).
-					FillWidth().
-					Justify(ui.Center).
-					AlignItems(ui.Center).
+				ui.Column().Key("bee-window-empty").
+					Style(ui.Style{Grow: 1, Width: s.Fill, Justify: s.Center, Align: s.Center}).
 					Children(func() {
-						ui.Text(c, locale.T("swmBeeWindowMissing")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+						ui.Text(locale.T("swmBeeWindowMissing")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 					})
 			default:
-				renderBeeTimeline(c, child, bee)
+				renderBeeTimeline(child, bee)
 			}
 		})
 
-		renderAcceptanceProgress(c, bee)
-		renderComposer(c, child)
+		renderAcceptanceProgress(bee)
+		renderComposer(child)
 	})
 }
 
@@ -236,7 +238,8 @@ func acceptanceProgressText(b SwarmBee, elapsed time.Duration) (string, bool) {
 }
 
 // renderAcceptanceProgress 复用后台等待条的扫光组件，验收结束后卸载计时与扫光。
-func renderAcceptanceProgress(c *ui.Context, b SwarmBee) ui.Element {
+func renderAcceptanceProgress(b SwarmBee) ui.Element {
+	c := ui.Current()
 	var elapsed time.Duration
 	if !b.AcceptanceStartedAt.IsZero() {
 		elapsed = c.Now().Sub(b.AcceptanceStartedAt)
@@ -245,7 +248,7 @@ func renderAcceptanceProgress(c *ui.Context, b SwarmBee) ui.Element {
 	if !ok {
 		return ui.Element{}
 	}
-	afterNextSecond(c)
+	afterNextSecond()
 	commands := make([]string, len(b.Acceptance))
 	for i, command := range b.Acceptance {
 		prefix := "· "
@@ -257,15 +260,14 @@ func renderAcceptanceProgress(c *ui.Context, b SwarmBee) ui.Element {
 		commands[i] = prefix + command
 	}
 	key := "bee-acceptance-" + b.ThreadID
-	return ui.Row(c.Key(key)).FillWidth().Padding(Space0, Space4).
+	return ui.Row().Key(key).Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space0, Space4)}).
 		Label(locale.T("swmAcceptanceProgressA11y")).Tooltip(strings.Join(commands, "\n")).Children(func() {
-		renderShimmerTitle(c, key+"/shimmer", locale.T("swmAcceptanceShimmerA11y"), true, func() ui.Element {
-			return ui.Row(c.Key(key + "/line")).FillWidth().Gap(Space2).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, IconClock()).Size(11, 11).TextColor(ThemeAccent(c))
-				ui.Text(c, text).Grow(1).MinWidth(0).FontSize(scaledFont(TypeFootnote)).
-					TextColor(ThemeSecondaryText(c)).SingleLine()
+		renderShimmerTitle(key+"/shimmer", locale.T("swmAcceptanceShimmerA11y"), true, func() ui.Element {
+			return ui.Row().Key(key + "/line").Style(ui.Style{Width: s.Fill, Gap: Space2, Align: s.Center}).Children(func() {
+				ui.Icon(IconClock()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeAccent()})
+				ui.Text(text).Style(ui.Style{Grow: 1, MinWidth: s.Px(0), FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 			})
-		}).Grow(1).MinWidth(0)
+		}).Style(ui.Style{Grow: 1, MinWidth: s.Px(0)})
 	})
 }
 

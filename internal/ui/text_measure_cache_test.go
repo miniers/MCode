@@ -19,6 +19,7 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 		}
 		w1, h1 := l1.Size()
 		w2, h2 := l2.Size()
+		// TODO(mygo 1.0): .Size is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		wantW, wantH := ui.ShapeText("hello cache", baseFont, 0).Size()
 		if w1 != wantW || h1 != wantH || w2 != wantW || h2 != wantH {
 			t.Fatalf("cachedShapeText size mismatch: got (%v,%v) (%v,%v), want (%v,%v)", w1, h1, w2, h2, wantW, wantH)
@@ -44,6 +45,7 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 		for _, tc := range variants {
 			got := cachedShapeText(tc.text, tc.font, tc.maxWidth)
 			gw, gh := got.Size()
+			// TODO(mygo 1.0): .Size is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			ww, wh := ui.ShapeText(tc.text, tc.font, tc.maxWidth).Size()
 			if gw != ww || gh != wh {
 				t.Fatalf("%s: size mismatch got (%v,%v), want (%v,%v)", tc.name, gw, gh, ww, wh)
@@ -59,6 +61,7 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 		longText := strings.Repeat("a", textMeasureCacheMaxTextLen+1)
 		longLayout := cachedShapeText(longText, baseFont, 0)
 		lw, lh := longLayout.Size()
+		// TODO(mygo 1.0): .Size is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		ww, wh := ui.ShapeText(longText, baseFont, 0).Size()
 		if lw != ww || lh != wh {
 			t.Fatalf("long text passthrough size mismatch: got (%v,%v), want (%v,%v)", lw, lh, ww, wh)
@@ -84,8 +87,10 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 			span:     ui.Span{Text: "100% 文本测量", Size: 13},
 		}
 		var gotW, gotH, wantW, wantH float32
-		tt := ui.NewTester(func(c *ui.Context) {
-			gotW, gotH = cachedMeasureText(c, cur.maxWidth, cur.span)
+		tt := ui.NewTester(func() {
+			c := ui.Current()
+			gotW, gotH = cachedMeasureText(cur.maxWidth, cur.span)
+			// TODO(mygo 1.0): c.MeasureText is not in 1.0's *ui.Context
 			wantW, wantH = c.MeasureText(cur.maxWidth, cur.span)
 		}, 400, 120)
 
@@ -132,12 +137,13 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 		resetTextMeasureCache()
 		font := ui.Font{Size: 13}
 		var ctx *ui.Context
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := ui.NewTester(func() {
+			c := ui.Current()
 			ctx = c
 			for i := 0; i < textMeasureCacheMaxEntries+200; i++ {
 				text := fmt.Sprintf("row-%d", i)
 				cachedShapeText(text, font, 0)
-				cachedMeasureText(c, 0, ui.Span{Text: text, Size: 13})
+				cachedMeasureText(0, ui.Span{Text: text, Size: 13})
 			}
 		}, 200, 80)
 		tt.Frame()
@@ -158,9 +164,9 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 		setAppReduceMotion(t, false)
 		resetTextMeasureCache()
 		longTitle := strings.Repeat("侧栏跑马灯缓存命中测试标题", 4)
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Row(c).Width(100).Children(func() {
-				renderSidebarScrollingTitle(c, "cache-marquee", longTitle, true, 0, FontSizeThreadTitle, 0, ThemePrimaryText(c))
+		tt := ui.NewTester(func() {
+			ui.Row().Style(ui.Style{Width: 100}).Children(func() {
+				renderSidebarScrollingTitle("cache-marquee", longTitle, true, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
 			})
 		}, 120, 40)
 

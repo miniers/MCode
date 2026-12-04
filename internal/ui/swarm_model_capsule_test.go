@@ -82,9 +82,9 @@ func newSwarmCapsuleTester(t *testing.T) (*SettingsState, *ui.Tester) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(1100).Children(func() {
-			renderPageSwarm(c, st)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 1100}).Children(func() {
+			renderPageSwarm(st)
 		})
 	}, 1200, 6000)
 	tt.Frame()
@@ -322,9 +322,9 @@ func TestSwarmModelCapsule_TierEditor(t *testing.T) {
 			break
 		}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(360).Children(func() {
-			renderSwarmTierEditorForm(c, st, uiSt, "edit-read")
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 360}).Children(func() {
+			renderSwarmTierEditorForm(st, uiSt, "edit-read")
 		})
 	}, 400, 1200)
 	tt.Frame()
@@ -487,10 +487,10 @@ func TestSwarmModelCapsuleListOnly(t *testing.T) {
 	}
 
 	t.Run("noEffort_selected_opens_list_directly", func(t *testing.T) {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(420).Height(700).Children(func() {
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: 420, Height: 700}).Children(func() {
 				renderSwarmModelCapsuleCatalog(
-					c, st, "list-only-no-effort", "list-only-no-effort",
+					st, "list-only-no-effort", "list-only-no-effort",
 					ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
 					"自动", "选择前台模型", nil, catalog, true,
 				)
@@ -516,10 +516,10 @@ func TestSwarmModelCapsuleListOnly(t *testing.T) {
 	})
 
 	t.Run("empty_selection_opens_list_directly", func(t *testing.T) {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(420).Height(700).Children(func() {
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: 420, Height: 700}).Children(func() {
 				renderSwarmModelCapsuleCatalog(
-					c, st, "list-only-empty", "list-only-empty",
+					st, "list-only-empty", "list-only-empty",
 					ModelSelection{},
 					"跟随主代理", "选择子代理默认模型", nil, catalog, false,
 				)

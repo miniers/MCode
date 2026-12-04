@@ -7,10 +7,10 @@ import (
 )
 
 func TestFormActionsRightAligned(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) {
-		FormActions(c, "actions", func() {
-			Button(c, ButtonOpts{Text: "取消"})
-			Button(c, ButtonOpts{Text: "保存"})
+	tester := ui.NewTester(func() {
+		FormActions("actions", func() {
+			Button(ButtonOpts{Text: "取消"})
+			Button(ButtonOpts{Text: "保存"})
 		}).Label("操作行")
 	}, 400, 100)
 	row, ok := tester.Find("操作行")

@@ -328,8 +328,8 @@ func TestComposerContextDraftThreadSwitchIsolation(t *testing.T) {
 	}
 	waitAttachmentsUploaded(t, s, 1)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderComposer(c, s)
+	tt := ui.NewTester(func() {
+		renderComposer(s)
 	}, 900, 500)
 
 	waitFor(t, tt, func() bool {

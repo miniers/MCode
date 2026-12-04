@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -36,45 +37,41 @@ type CapsuleProps struct {
 	Tone        Tone
 	Size        float32
 	Interactive bool
-	Selected    bool
+	Selected    func() bool // 可变状态：传 sig.Get 或闭包；nil 为否
 	Dismissible bool
 	Tooltip     string
 	OnClick     func()
 	OnDismiss   func()
 }
 
-func toneColors(c *ui.Context, tone Tone) (ui.Color, ui.Color, ui.Color) {
-	border := ThemeHairline(c)
+func toneColors(tone Tone) (s.Color, s.Color, s.Color) {
+	border := ThemeHairline()
 	switch tone {
 	case ToneAccent:
-		color := ThemeAccent(c)
+		color := ThemeAccent()
 		return color, color.Alpha(0), border
 	case ToneSuccess:
-		color := ThemeSuccess(c)
+		color := ThemeSuccess()
 		return color, color.Alpha(0.1), border
 	case ToneWarning:
-		color := ThemeWarning(c)
+		color := ThemeWarning()
 		return color, color.Alpha(0.1), border
 	case ToneDanger:
-		color := ThemeDanger(c)
+		color := ThemeDanger()
 		return color, color.Alpha(0.1), border
 	default:
-		return ThemeSecondaryText(c), ThemeOverlayHover(c), border
+		return ThemeSecondaryText(), ThemeOverlayHover(), border
 	}
 }
 
 // capsuleSelectedColors 返回选中胶囊的前景与底色：底色是强调色的低透明叠加，
 // 窗口失焦时随强调色一起降级；前景文字保持不变。
-func capsuleSelectedColors(c *ui.Context, active bool) (ui.Color, ui.Color) {
-	return ThemeAccent(c), inactiveAccentFor(active, ThemeAccentSubtle(c), ThemeTertiaryText(c))
+func capsuleSelectedColors(active bool) (s.Color, s.Color) {
+	return ThemeAccent(), inactiveAccentFor(active, ThemeAccentSubtle(), ThemeTertiaryText())
 }
 
 // Capsule 渲染带可选图标、状态点和关闭按钮的胶囊。
-func Capsule(c *ui.Context, p CapsuleProps) ui.Element {
-	ctx := c
-	if p.Key != nil {
-		ctx = c.Key(p.Key)
-	}
+func Capsule(p CapsuleProps) ui.Element {
 	height := p.Size
 	if height <= 0 {
 		height = ControlSM
@@ -83,99 +80,127 @@ func Capsule(c *ui.Context, p CapsuleProps) ui.Element {
 	if height >= ControlMD {
 		font = TypeFootnote
 	}
-	fg, bg, _ := toneColors(c, p.Tone)
-	if p.Selected {
-		fg, bg = capsuleSelectedColors(c, windowActiveFor(c))
-	}
 	var capsule ui.Element
 	if p.Interactive {
-		capsule = ui.ButtonBase(ctx).Label(p.Text).OnClick(p.OnClick)
-		if capsule.Pressed() {
-			bg = ThemeOverlayPressed(c)
-		} else if capsule.Hovered() && !p.Selected {
-			bg = ThemeOverlayHover(c)
+		capsule = ui.ButtonBase().Label(p.Text)
+		if p.OnClick != nil {
+			capsule.OnClick(p.OnClick)
 		}
 	} else {
-		capsule = ui.Row(ctx).Label(p.Text)
+		capsule = ui.Row().Label(p.Text)
 	}
-	capsule = capsule.Height(uiSize(height)).Radius(RadiusPill).Padding(0, Space2).
-		Gap(Space1).AlignItems(ui.Center).Background(bg)
+	// 前景色写在容器上，图标与文字继承。
+	capsule.Style(func() ui.Style {
+		selected := isOn(p.Selected)
+		fg, bg, _ := toneColors(p.Tone)
+		if selected {
+			fg, bg = capsuleSelectedColors(windowActiveFor())
+		}
+		st := ui.Style{
+			Height: s.Px(uiSize(height)), Radius: RadiusPill, Padding: s.Pad(0, Space2), Gap: Space1, Align: s.Center,
+			Background: bg, TextColor: fg,
+		}
+		if p.Interactive {
+			st.Pressed = &ui.Style{Background: ThemeOverlayPressed()}
+			if !selected {
+				st.Hover = &ui.Style{Background: ThemeOverlayHover()}
+			}
+		}
+		return st
+	})
+	if p.Key != nil {
+		capsule.Key(p.Key)
+	}
 	if p.Tooltip != "" {
-		capsule = capsule.Tooltip(p.Tooltip)
+		capsule.Tooltip(p.Tooltip)
 	}
 	return capsule.Children(func() {
 		if p.LeadingDot != nil {
-			StatusDot(c, nil, *p.LeadingDot, p.Text)
+			StatusDot(nil, *p.LeadingDot, p.Text)
 		} else if p.Icon != nil {
-			ui.Icon(c, p.Icon).Size(IconSM, IconSM).TextColor(fg)
+			ui.Icon(p.Icon).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM)})
 		}
-		ui.Text(c, p.Text).FontSize(uiFont(font)).TextColor(fg).SingleLine()
+		ui.Text(p.Text).Style(func() ui.Style {
+			return ui.Style{FontSize: uiFont(font), MaxLines: 1}
+		})
 		if p.Dismissible {
-			close := ui.ButtonBase(c).Label(locale.T("miscDismissChipLabel", "text", p.Text)).
-				Size(ControlSM, ControlSM).Radius(RadiusPill).OnClick(p.OnDismiss)
-			if close.Hovered() {
-				close.Background(ThemeOverlayHover(c))
-			}
-			close.Children(func() {
-				ui.Icon(c, IconX()).Size(Space4, Space4).TextColor(fg)
+			ui.ButtonBase().Label(locale.T("miscDismissChipLabel", "text", p.Text)).
+				Style(func() ui.Style {
+					return ui.Style{
+						Width: s.Px(ControlSM), Height: s.Px(ControlSM), Radius: RadiusPill,
+						Hover: &ui.Style{Background: ThemeOverlayHover()},
+					}
+				}).OnClick(p.OnDismiss).Children(func() {
+				ui.Icon(IconX()).Style(ui.Style{Width: s.Px(Space4), Height: s.Px(Space4)})
 			})
 		}
 	})
 }
 
 // Badge 渲染紧凑的方角标记。
-func Badge(c *ui.Context, key any, text string, tone Tone) ui.Element {
-	ctx := c
-	if key != nil {
-		ctx = c.Key(key)
-	}
-	fg, bg, _ := toneColors(c, tone)
-	return ui.Row(ctx).Label(text).Padding(Space0, Space2).Radius(RadiusXS).
-		Background(bg).Children(func() {
-		ui.Text(c, text).FontSize(uiFont(TypeCaption)).TextColor(fg).SingleLine()
+func Badge(key any, text string, tone Tone) ui.Element {
+	row := ui.Row().Label(text).Style(func() ui.Style {
+		fg, bg, _ := toneColors(tone)
+		return ui.Style{Padding: s.Pad(Space0, Space2), Radius: RadiusXS, Background: bg, TextColor: fg}
+	}).Children(func() {
+		ui.Text(text).Style(func() ui.Style {
+			return ui.Style{FontSize: uiFont(TypeCaption), MaxLines: 1}
+		})
 	})
+	if key != nil {
+		row.Key(key)
+	}
+	return row
 }
 
-func statusDotColor(c *ui.Context, st Status) ui.Color {
+func statusDotColor(st Status) s.Color {
 	switch st {
 	case StatusRunning:
-		return ThemeAccent(c)
+		return ThemeAccent()
 	case StatusAttention:
-		return ThemeWarning(c)
+		return ThemeWarning()
 	case StatusError:
-		return ThemeDanger(c)
+		return ThemeDanger()
 	default:
-		return ThemeTertiaryText(c)
+		return ThemeTertiaryText()
 	}
 }
 
 // statusDotPulsePeriod 是状态点呼吸的完整周期。
 const statusDotPulsePeriod = 1600 * time.Millisecond
 
+// statusDotPulseSteps 是一个呼吸周期里的色阶数，也决定重绘帧率。
+const statusDotPulseSteps = 8
+
 // StatusDot 渲染带无障碍名称的四态状态点。
-func StatusDot(c *ui.Context, key any, st Status, label string) ui.Element {
-	ctx := c
+func StatusDot(key any, st Status, label string) ui.Element {
+	dot := ui.Box().Label(label)
 	if key != nil {
-		ctx = c.Key(key)
+		dot.Key(key)
 	}
-	color := statusDotColor(c, st)
-	dot := ui.Box(ctx).Label(label).Size(Space2, Space2).Radius(RadiusPill)
-	if st == StatusRunning {
-		period := animateDuration(c, statusDotPulsePeriod)
-		return dot.Draw(func(p *ui.Painter, r ui.Rect) {
-			alpha := float32(1)
-			if period > 0 {
-				const steps = 8
-				step := p.Now().UnixNano() / int64(period/steps) % steps
-				phase := float32(step) / steps
-				if phase > 0.5 {
-					phase = 1 - phase
-				}
-				alpha = 0.35 + 1.3*phase
-				p.After(period / steps)
-			}
-			p.Fill(r, color.Alpha(alpha), r.H/2)
+	size := ui.Style{Width: s.Px(Space2), Height: s.Px(Space2), Radius: RadiusPill}
+	if st != StatusRunning {
+		return dot.Style(func() ui.Style {
+			return size.With(ui.Style{Background: statusDotColor(st)})
 		})
 	}
-	return dot.Background(color)
+	dot.Style(size)
+	// Draw 不追踪信号：减少动效切换时由 Effect 重画，运行中按固定帧率请求下一帧。
+	ui.Effect(func() {
+		reduceMotion()
+		dot.Repaint()
+	})
+	return dot.Draw(func(p *ui.Painter, r ui.Rect) {
+		alpha := float32(1)
+		if !reduceMotionPeek() && !p.ReduceMotion() {
+			step := p.Now().UnixNano() / int64(statusDotPulsePeriod/statusDotPulseSteps) % statusDotPulseSteps
+			phase := float32(step) / statusDotPulseSteps
+			if phase > 0.5 {
+				phase = 1 - phase
+			}
+			alpha = 0.35 + 1.3*phase
+			p.AnimationFrameRate(float32(statusDotPulseSteps) / float32(statusDotPulsePeriod.Seconds()))
+		}
+		p.Fill(r, statusDotColor(st).Alpha(alpha), r.H/2)
+	})
 }

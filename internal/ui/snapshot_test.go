@@ -210,7 +210,7 @@ func buildSnapshotComposer(t *testing.T) (func(c *ui.Context), func(tt *ui.Teste
 		{Name: "compact", Detail: "压缩当前会话的上下文"},
 		{Name: "export", Detail: "导出这份会话记录"},
 	}
-	view := func(c *ui.Context) { renderComposer(c, s) }
+	view := func() { renderComposer(s) }
 	setup := func(tt *ui.Tester) {
 		tt.Type("/")
 		tt.Advance(snapshotSettle)
@@ -229,11 +229,11 @@ func buildSnapshotQuickReplies(t *testing.T) (func(c *ui.Context), func(tt *ui.T
 		{Label: "补测试", Message: "为这段逻辑补单元测试，覆盖边界情况。"},
 		{Label: "解释报错", Message: "解释这个报错的原因并给出修复方案。"},
 	}
-	view := func(c *ui.Context) {
-		renderSettingsDetail(c, st)
+	view := func() {
+		renderSettingsDetail(st)
 		if id, _ := settingsTreeSheetState(st); id != "" {
 			if sheet, ok := settingsTreeSheetOf(id); ok {
-				renderSettingsTreeSheet(c, st, sheet)
+				renderSettingsTreeSheet(st, sheet)
 			}
 		}
 	}
@@ -264,9 +264,9 @@ func buildSnapshotArchive(t *testing.T) (func(c *ui.Context), func(tt *ui.Tester
 	globalArchiveState.projects = map[string]string{"p1": "mcode", "p2": "lody-mygo"}
 	globalArchiveState.mu.Unlock()
 	t.Cleanup(resetArchivePageStateForTest)
-	view := func(c *ui.Context) {
-		ui.Column(c.Key("snapshot-archive")).Width(900).Children(func() {
-			renderPageArchive(c, st)
+	view := func() {
+		ui.Column().Key("snapshot-archive").Style(ui.Style{Width: 900}).Children(func() {
+			renderPageArchive(st)
 		})
 	}
 	return view, nil
@@ -285,6 +285,6 @@ func buildSnapshotConfirm(t *testing.T) (func(c *ui.Context), func(tt *ui.Tester
 		ConfirmLabel: "删除",
 		CancelLabel:  "取消",
 	}
-	view := func(c *ui.Context) { RenderConfirmDialog(c, d) }
+	view := func() { RenderConfirmDialog(d) }
 	return view, nil
 }

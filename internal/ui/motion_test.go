@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,7 +17,7 @@ func setAppReduceMotion(t *testing.T, value bool) {
 func TestReduceMotionUsesAppPreference(t *testing.T) {
 	setAppReduceMotion(t, false)
 	var reduced bool
-	tt := ui.NewTesterWith(func(c *ui.Context) { reduced = reduceMotion(c) }, 100, 100,
+	tt := ui.NewTesterWith(func() { reduced = reduceMotion() }, 100, 100,
 		ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	if reduced {
 		t.Fatal("系统偏好不应覆盖应用开关")
@@ -80,13 +81,13 @@ func TestMotionTokens_OrderedAndBounded(t *testing.T) {
 // 交错入场：正常动效时第 i 项按 step 递增，减少动效时整体关闭（首项也无延迟）。
 func TestStaggerDelayForReduceMotion(t *testing.T) {
 	var normalFirst, normalThird, reducedThird time.Duration
-	tt := ui.NewTester(func(c *ui.Context) {
-		if reduceMotion(c) {
-			reducedThird = staggerDelayFor(c, 3, staggerStep)
+	tt := ui.NewTester(func() {
+		if reduceMotion() {
+			reducedThird = staggerDelayFor(3, staggerStep)
 			return
 		}
-		normalFirst = staggerDelayFor(c, 0, staggerStep)
-		normalThird = staggerDelayFor(c, 3, staggerStep)
+		normalFirst = staggerDelayFor(0, staggerStep)
+		normalThird = staggerDelayFor(3, staggerStep)
 	}, 100, 100)
 	tt.SetPreferences(ui.Preferences{TextScale: 1})
 	if normalFirst != 0 {
@@ -105,12 +106,12 @@ func TestStaggerDelayForReduceMotion(t *testing.T) {
 // animateDuration 是全局过渡时长的唯一入口：减少动效时必须返回 0。
 func TestAnimateDurationReduceMotion(t *testing.T) {
 	var normal, reduced time.Duration
-	tt := ui.NewTester(func(c *ui.Context) {
-		if reduceMotion(c) {
-			reduced = animateDuration(c, motionUnfold)
+	tt := ui.NewTester(func() {
+		if reduceMotion() {
+			reduced = animateDuration(motionUnfold)
 			return
 		}
-		normal = animateDuration(c, motionUnfold)
+		normal = animateDuration(motionUnfold)
 	}, 100, 100)
 	tt.SetPreferences(ui.Preferences{TextScale: 1})
 	if normal != motionUnfold {
@@ -128,10 +129,10 @@ func TestAnimateDurationReduceMotion(t *testing.T) {
 // 光改外部状态不会让视图重画。
 func TestMotionUnfoldBodyExpandsAndCollapses(t *testing.T) {
 	open := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("unfold-shell")).Fill().Children(func() {
-			motionUnfoldBody(c, "unfold-test", open, func() {
-				ui.Text(c, "折叠内容")
+	tt := ui.NewTester(func() {
+		ui.Column().Key("unfold-shell").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+			motionUnfoldBody("unfold-test", open, func() {
+				ui.Text("折叠内容")
 			})
 		})
 	}, 300, 200)

@@ -1,40 +1,55 @@
 package mcodeui
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
 
-func LoadingIndicator(c *ui.Context, key any, text string, size float32, colors ...ui.Color) ui.Element {
-	ctx := c
+func LoadingIndicator(key any, text string, size float32, colors ...s.Color) ui.Element {
+	color := func() s.Color {
+		if len(colors) > 0 {
+			return colors[0]
+		}
+		return ThemeAccent()
+	}
+	staticColor := func() s.Color {
+		if len(colors) > 0 {
+			return colors[0]
+		}
+		return ThemeSecondaryText()
+	}
+	st := ui.Style{Align: s.Center}
+	if text != "" {
+		st.Gap = Space3
+	}
+	row := ui.Row().Style(st)
 	if key != nil {
-		ctx = c.Key(key)
+		row.Key(key)
 	}
-	color := ThemeAccent(c)
-	staticColor := ThemeSecondaryText(c)
-	if len(colors) > 0 {
-		color = colors[0]
-		staticColor = color
-	}
-	row := ui.Row(ctx).AlignItems(ui.Center)
 	if text != "" {
 		row.Label(text)
-		row.Gap(Space3)
 	}
 	row.Children(func() {
-		if reduceMotion(c) {
-			dot := ui.Box(c).Size(size, size).Justify(ui.Center).AlignItems(ui.Center)
+		ui.Show(reduceMotion, func() {
+			dot := ui.Box().Style(ui.Style{Width: s.Px(size), Height: s.Px(size), Justify: s.Center, Align: s.Center})
 			if text == "" {
 				dot.Label(locale.T("miscLoadingLabel"))
 			}
 			dot.Children(func() {
-				ui.Box(c).Size(size/3, size/3).Radius(size / 6).Background(staticColor)
+				ui.Box().Style(func() ui.Style {
+					return ui.Style{Width: s.Px(size / 3), Height: s.Px(size / 3), Radius: size / 6, Background: staticColor()}
+				})
 			})
-		} else {
-			ui.Spinner(c).Size(size, size).TextColor(color).Label(locale.T("miscLoadingLabel"))
-		}
+		}, func() {
+			ui.Spinner().Style(func() ui.Style {
+				return ui.Style{Width: s.Px(size), Height: s.Px(size), TextColor: color()}
+			}).Label(locale.T("miscLoadingLabel"))
+		})
 		if text != "" {
-			ui.Text(c, text).FontSize(uiFont(TypeBody)).TextColor(ThemeSecondaryText(c))
+			ui.Text(text).Style(func() ui.Style {
+				return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()}
+			})
 		}
 	})
 	return row

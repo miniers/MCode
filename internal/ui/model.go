@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
@@ -287,12 +288,9 @@ type chatState struct {
 	artifacts artifactsPaneState
 
 	client Client
-	// services 由 servicesMu 单独保护，不要直接读写，统一走 uiServices / setUIServices。
-	// 单独一把锁是因为 invalidate 会从后台 goroutine 调用，而调用方可能已经持有 s.mu
-	// （如 selectThread 起的 goroutine），不能在 invalidate 里再去取 s.mu。
-	// servicesMu 允许在持有 s.mu 时获取；反过来持 servicesMu 时不得再取其他锁或调用外部代码。
-	servicesMu sync.RWMutex
-	services   ui.Services
+	// rev 是界面刷新的修订号信号：invalidate 会从后台 goroutine 调用，调用方可能已经持有 s.mu，
+	// 所以 rev 有自己的锁，不取 s.mu。视图用 track() 订阅。
+	rev uiRev
 
 	projects              []Project
 	projectPathsChecked   map[string]string
@@ -650,9 +648,9 @@ type chatState struct {
 	modelPrefLoading     map[string]bool            // 正在加载偏好的 pin
 	modelPrefWrites      map[string]chan struct{}   // 同一模型的偏好写入按点击顺序执行
 
-	threadListState   ui.ListState
-	chatListState     ui.ListState
-	chatScroll        ui.ScrollState // 只用于「跳到最新」的平滑滚动
+	// chatHoldPlace 请求下一帧消息列表保持原位（holdChatPlace 置位，列表的 HoldRow 消费）。
+	chatHoldPlace     atomic.Bool
+	chatScroll        *ui.ScrollState // 只用于「跳到最新」的平滑滚动
 	mdOpts            markdown.Options
 	mdStaticOpts      markdown.Options
 	imagePreview      *imagePreviewState      // 正在放大的本地图片，nil 表示没有大图浮层
@@ -713,6 +711,7 @@ type chatState struct {
 func newChatState(client Client) *chatState {
 	s := &chatState{
 		client:                 client,
+		chatScroll:             ui.NewScrollState(),
 		threadsByProj:          make(map[string][]Thread),
 		collapsedProj:          make(map[string]bool),
 		expandedDormantProj:    make(map[string]bool),
@@ -750,18 +749,18 @@ func newChatState(client Client) *chatState {
 	}
 	s.windowActive.Store(true)
 	s.inspector.Persist = func(tid string, st *inspectorSessionState) { inspectorPersistSession(s, tid, st) }
-	previewCodeRenderer := func(label string, hideWhileOpen bool, onPreview func(string)) func(c *ui.Context, b *markdown.CodeBlockView) {
-		return func(c *ui.Context, b *markdown.CodeBlockView) {
+	previewCodeRenderer := func(label string, hideWhileOpen bool, onPreview func(string)) func(b *markdown.CodeBlockView) {
+		return func(b *markdown.CodeBlockView) {
 			if b == nil {
 				return
 			}
-			if hideWhileOpen && b.Open {
-				markdown.DefaultCodeBlock(c, b)
+			if hideWhileOpen && b.Open() {
+				markdown.DefaultCodeBlock(b)
 				return
 			}
-			ui.Column(c).AlignSelf(ui.Stretch).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Justify(ui.End).Padding(0, 0, Space1, 0).Children(func() {
-					Button(c, ButtonOpts{
+			ui.Column().Style(ui.Style{AlignSelf: style.Stretch}).Children(func() {
+				ui.Row().Style(ui.Style{Align: style.Center, Justify: style.End, Padding: style.Pad(0, 0, Space1, 0)}).Children(func() {
+					Button(ButtonOpts{
 						Text:    locale.T("cmpPreview"),
 						Label:   label,
 						Size:    ControlXS,
@@ -771,25 +770,25 @@ func newChatState(client Client) *chatState {
 						},
 					})
 				})
-				markdown.DefaultCodeBlock(c, b)
+				markdown.DefaultCodeBlock(b)
 			})
 		}
 	}
 	htmlCodeRenderer := previewCodeRenderer(locale.T("cmpPreviewHTML"), false, func(code string) {
 		openPreviewHTML(s, code)
 	})
-	mermaidCodeRenderer := func(c *ui.Context, b *markdown.CodeBlockView) {
-		renderMermaidCodeBlock(c, s, b)
+	mermaidCodeRenderer := func(b *markdown.CodeBlockView) {
+		renderMermaidCodeBlock(s, b)
 	}
-	s.mdOpts.Code = map[string]func(c *ui.Context, b *markdown.CodeBlockView){
+	s.mdOpts.Code = map[string]func(b *markdown.CodeBlockView){
 		"html":      htmlCodeRenderer,
 		"mermaid":   mermaidCodeRenderer,
-		"pr-review": func(c *ui.Context, b *markdown.CodeBlockView) { renderPRReviewCard(c, s, b) },
+		"pr-review": func(b *markdown.CodeBlockView) { renderPRReviewCard(s, b) },
 	}
-	s.mdStaticOpts.Code = map[string]func(c *ui.Context, b *markdown.CodeBlockView){
+	s.mdStaticOpts.Code = map[string]func(b *markdown.CodeBlockView){
 		"html":      htmlCodeRenderer,
 		"mermaid":   mermaidCodeRenderer,
-		"pr-review": func(c *ui.Context, b *markdown.CodeBlockView) { renderPRReviewCard(c, s, b) },
+		"pr-review": func(b *markdown.CodeBlockView) { renderPRReviewCard(s, b) },
 	}
 	// 选择与右键菜单交给消息容器，避免 Markdown 的内置菜单拦截消息操作。
 	s.mdOpts.ShareSelection = true
@@ -815,25 +814,24 @@ func newChatState(client Client) *chatState {
 	// 点击链接：本地文件用默认程序打开，网页交给浏览器。
 	installLocalFileLinkHook(&s.mdOpts, s)
 	installLocalFileLinkHook(&s.mdStaticOpts, s)
-	// 只配置一次：用户上滚后 List 自行停止跟随，回到底部再恢复
-	s.chatListState.FollowEnd = true
 	return s
 }
 
 // init 保证仅在初次进入 Build Pass 时初始化 services 与触发项目数据加载及消息队列监听。
-func (s *chatState) init(c *ui.Context) {
+func (s *chatState) init() {
+	c := ui.Current()
 	s.mu.Lock()
 	if s.initialized || s.closed {
 		s.mu.Unlock()
 		return
 	}
 	s.initialized = true
-	s.setUIServices(c.Services())
+	s.bindUIContext(c)
 	client := s.client
 	s.mu.Unlock()
 
 	if oa, ok := client.(OpenArtifactClient); ok {
-		registerOpenArtifactThemeClient(c, oa)
+		registerOpenArtifactThemeClient(oa)
 	}
 
 	s.startQueueWatch()
@@ -921,29 +919,23 @@ func (s *chatState) startQueueWatch() {
 	s.mu.Unlock()
 }
 
-// invalidate 通知 MyGo 主循环调度重新绘制。
-// 可能在已持有 s.mu 时被调用，所以只能碰 atomic 与 servicesMu 保护的那份服务句柄。
+// invalidate 通知界面状态已变，订阅了 track() 的区域会更新。
+// 可能在已持有 s.mu 时被调用，所以只能碰 atomic 与 rev 自己的锁。
 func (s *chatState) invalidate() {
 	s.invalidateGen.Add(1)
-	s.uiServices().Invalidate()
+	s.rev.bump()
 	invalidateGitPRWindow(s)
 }
 
-// uiServices 返回当前渲染服务句柄；调用方不得持有 servicesMu。
-func (s *chatState) uiServices() ui.Services {
-	s.servicesMu.RLock()
-	services := s.services
-	s.servicesMu.RUnlock()
-	return services
-}
+// track 订阅界面修订号；只在 ui.Dynamic/Style/Text 等响应式函数内调用。
+func (s *chatState) track() { s.rev.track() }
 
-// setUIServices 首次进入 Build Pass（或子窗口绑定）时登记渲染服务句柄。
-// 允许在持有 s.mu 时调用；内部不调用任何外部代码。
-func (s *chatState) setUIServices(services ui.Services) {
-	s.servicesMu.Lock()
-	s.services = services
-	s.servicesMu.Unlock()
-}
+// bindUIContext 首次进入 Build Pass（或子窗口绑定）时登记用于投递刷新的窗口上下文。
+// 允许在持有 s.mu 时调用。
+func (s *chatState) bindUIContext(c *ui.Context) { s.rev.bind(c) }
+
+// uiContext 返回最近绑定的窗口上下文，未绑定时为 nil。
+func (s *chatState) uiContext() *ui.Context { return s.rev.context() }
 
 // enqueueAction 把菜单派发的动作追加到待执行队列，并请求重绘让根视图出队执行。
 func (s *chatState) enqueueAction(id string, index int) {
@@ -3030,7 +3022,7 @@ func (s *chatState) holdChatPlace() {
 	if s == nil {
 		return
 	}
-	s.chatListState.HoldPlace()
+	s.chatHoldPlace.Store(true)
 }
 
 // markAssistantRevealed 记录助手正文这一帧是否已完全显示；streaming 为真时记下这条消息

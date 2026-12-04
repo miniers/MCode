@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,11 +15,11 @@ func TestTasksSidebarSectionsAndDuplicateProjects(t *testing.T) {
 	ks := getKanbanState(s)
 	ks.initialized = true
 	ks.destination = "tasks"
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		kanbanMu.Lock()
 		scope := ks.scopeID
 		kanbanMu.Unlock()
-		renderTasksWindowSidebar(c, s, ks, kanbanModalBodyProps{destination: "tasks", scopeID: scope})
+		renderTasksWindowSidebar(s, ks, kanbanModalBodyProps{destination: "tasks", scopeID: scope})
 	}, 840, 720)
 	tt.Frame()
 	tasks, ok := tt.Find("kanban-destination-tasks")
@@ -60,8 +61,8 @@ func TestTasksSidebarPlanReviewOpensDetail(t *testing.T) {
 	ks := getKanbanState(s)
 	ks.destination = "tasks"
 	board := KanbanBoard{Goals: []KanbanGoal{{ID: "g", Title: "计划", Status: "plan_review"}}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderTasksWindowSidebar(c, s, ks, kanbanModalBodyProps{destination: "tasks", board: board})
+	tt := ui.NewTester(func() {
+		renderTasksWindowSidebar(s, ks, kanbanModalBodyProps{destination: "tasks", board: board})
 	}, 840, 720)
 	tt.Frame()
 	if err := tt.Click("确认目标计划 计划"); err != nil {
@@ -85,8 +86,8 @@ func TestTasksSidebarAutomationUnreadBadge(t *testing.T) {
 	})
 	ks := getKanbanState(s)
 	ks.destination = "tasks"
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderTasksWindowSidebar(c, s, ks, kanbanModalBodyProps{destination: "tasks"})
+	tt := ui.NewTester(func() {
+		renderTasksWindowSidebar(s, ks, kanbanModalBodyProps{destination: "tasks"})
 	}, 840, 720)
 	for _, tc := range []struct {
 		name        string
@@ -120,11 +121,11 @@ func TestTasksSidebarAutomationUnreadBadge(t *testing.T) {
 }
 
 func TestTasksSidebarTextColors(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		if tasksSidebarTextColor(c, true) != ThemePrimaryText(c) || tasksSidebarTextColor(c, false) != ThemeSecondaryText(c) {
+	tt := ui.NewTester(func() {
+		if tasksSidebarTextColor(true) != ThemePrimaryText() || tasksSidebarTextColor(false) != ThemeSecondaryText() {
 			t.Error("侧栏文字颜色不正确")
 		}
-		if tasksSidebarIconColor(c, true) != ThemeAccent(c) || tasksSidebarIconColor(c, false) != ThemeSecondaryText(c) {
+		if tasksSidebarIconColor(true) != ThemeAccent() || tasksSidebarIconColor(false) != ThemeSecondaryText() {
 			t.Error("侧栏图标颜色不正确")
 		}
 	}, 100, 100)
@@ -157,9 +158,9 @@ func TestTruncatedTitleTooltip(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Box(c).Width(tc.width).Children(func() {
-					tasksSidebarRow(c, "tasks-sidebar-trunc-row", tc.title, 0, false, nil, func() {})
+			tt := ui.NewTester(func() {
+				ui.Box().Style(ui.Style{Width: style.Px(tc.width)}).Children(func() {
+					tasksSidebarRow("tasks-sidebar-trunc-row", tc.title, 0, false, nil, func() {})
 				})
 			}, int(tc.width)+80, 120)
 			tt.Frame()

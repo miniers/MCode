@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/magpieinject"
@@ -255,9 +256,9 @@ func TestRenderModelPickerCard_DefaultIdentityVisible(t *testing.T) {
 		Providers: providers,
 		Selection: ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet", Effort: "high"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(300).Children(func() {
-			renderModelPickerCard(c, props, props.State, ModelPickerSideLead)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 300}).Children(func() {
+			renderModelPickerCard(props, props.State, ModelPickerSideLead)
 		})
 	}, 320, 640)
 	tt.Frame()
@@ -287,10 +288,12 @@ func TestModelPickerFlyoutSelection(t *testing.T) {
 	props := ModelPickerProps{KeyPrefix: "flyout-model-", ScopeKey: "flyout-model", State: state, Providers: providers,
 		Selection: ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"}, CapsuleLabel: "Claude",
 		OnToggleFast: func(ModelPickerSide) { fast = true }, OnPickModel: func(ModelPickerSide, ProviderInfo, ModelInfo) { picked = true; state.Reset() }}
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
 		props.Invalidate = c.Services().Invalidate
-		renderModelPicker(c, props)
+		renderModelPicker(props)
 	}, 400, 500)
 	if err := host.Click("选择模型"); err != nil {
 		t.Fatal(err)
@@ -362,7 +365,9 @@ func TestModelPickerFlyoutPickInvalidatesHost(t *testing.T) {
 				state.MenuOpen = false
 			},
 		}
-		host := ui.NewTester(func(c *ui.Context) {
+		host := ui.NewTester(func() {
+			c := ui.Current()
+			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 			entry.services = c.Services()
 			props.Invalidate = func() {
 				if picked {
@@ -370,7 +375,7 @@ func TestModelPickerFlyoutPickInvalidatesHost(t *testing.T) {
 				}
 				c.Services().Invalidate()
 			}
-			renderModelPicker(c, props)
+			renderModelPicker(props)
 		}, 400, 500)
 		if err := host.Click("选择模型"); err != nil {
 			t.Fatal(err)
@@ -418,7 +423,8 @@ func TestModelPickerFlyoutPickInvalidatesHost(t *testing.T) {
 				state.MenuOpen = false
 			},
 		}
-		host := ui.NewTester(func(c *ui.Context) {
+		host := ui.NewTester(func() {
+			c := ui.Current()
 			entry.services = c.Services()
 			props.Invalidate = func() {
 				if applied.ID != "" {
@@ -426,7 +432,7 @@ func TestModelPickerFlyoutPickInvalidatesHost(t *testing.T) {
 				}
 				c.Services().Invalidate()
 			}
-			renderModelPicker(c, props)
+			renderModelPicker(props)
 		}, 400, 500)
 		if err := host.Click("选择模型"); err != nil {
 			t.Fatal(err)
@@ -452,9 +458,9 @@ func TestRenderModelRow_DefaultIdentity(t *testing.T) {
 	testenv.TempHome(t)
 	providers := modelPickerTestProviders()
 	props := ModelPickerProps{KeyPrefix: "t-row-"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(300).Children(func() {
-			renderModelPickerListRow(c, props, modelRowOptions{
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 300}).Children(func() {
+			renderModelPickerListRow(props, modelRowOptions{
 				Provider: providers[0],
 				Model:    providers[0].Models[0],
 			})
@@ -541,8 +547,8 @@ func TestModelPickerMenuBody_KeepsBeesTabUntilSwarmOn(t *testing.T) {
 			OnToggleSwarm: func(on bool) { toggled = on },
 		}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerMenuBody(c, props(), state)
+	tt := ui.NewTester(func() {
+		renderModelPickerMenuBody(props(), state)
 	}, modelPickerPanelWidth, 400)
 	tt.Frame()
 	if magpieTestHasExactText(tt, "子") {
@@ -609,9 +615,9 @@ func TestModelPickerCard_PiSlashModelIDKeepsEfforts(t *testing.T) {
 				t.Fatalf("模型 %q 未解析到目录行: %+v", model, side.Model)
 			}
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(300).Children(func() {
-					renderModelPickerCard(c, props, props.State, ModelPickerSideLead)
+			tt := ui.NewTester(func() {
+				ui.Column().Style(ui.Style{Width: 300}).Children(func() {
+					renderModelPickerCard(props, props.State, ModelPickerSideLead)
 				})
 			}, 320, 640)
 			tt.Frame()
@@ -725,9 +731,9 @@ func TestModelPickerListPageSkipsMissingPinnedModel(t *testing.T) {
 					{Provider: "claude", ModelID: "magpie/old"},
 				},
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(300).Children(func() {
-					renderModelPickerListPage(c, props, &ModelPickerState{}, ModelPickerSideLead)
+			tt := ui.NewTester(func() {
+				ui.Column().Style(ui.Style{Width: 300}).Children(func() {
+					renderModelPickerListPage(props, &ModelPickerState{}, ModelPickerSideLead)
 				})
 			}, 320, 640)
 			tt.Frame()
@@ -803,10 +809,10 @@ func TestModelCapsuleTwoLine(t *testing.T) {
 	providers := capsuleTestProviders()
 
 	render := func(props ModelPickerProps) *ui.Tester {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(420).Children(func() {
-				renderModelPicker(c, props)
-				ui.Text(c, "胶囊高度探针")
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: 420}).Children(func() {
+				renderModelPicker(props)
+				ui.Text("胶囊高度探针")
 			})
 		}, 460, 320)
 		tt.Frame()
@@ -868,8 +874,8 @@ func TestModelPickerListPageLockedAgents(t *testing.T) {
 				Providers: providers, HasMessages: locked,
 				Selection: ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+			tt := ui.NewTester(func() {
+				renderModelPickerListPage(props, state, ModelPickerSideLead)
 			}, 330, 640)
 			settleModelPickerPage(tt)
 			if !tt.HasText("Claude 3.7 Sonnet") {
@@ -960,7 +966,7 @@ func TestModelPickerSelectedRowChangesEffort(t *testing.T) {
 	}
 	props.State.setListOpen(props.ScopeKey, ModelPickerSideLead, true)
 	// 先把换页动画推到终点：动画期间列表页对命中测试失效，点击会落到滑块下面一页。
-	tt := ui.NewTester(func(c *ui.Context) { renderModelPickerMenuBody(c, props, props.State) }, 330, 600)
+	tt := ui.NewTester(func() { renderModelPickerMenuBody(props, props.State) }, 330, 600)
 	tt.Advance(time.Second)
 	tt.Frame()
 	if !tt.HasText("Claude 3.7 Sonnet") {
@@ -996,7 +1002,7 @@ func TestModelPickerCardUsesSelectedSide(t *testing.T) {
 		Bees:      ModelSelection{Provider: "codex", Model: "o3-mini", Effort: "low"},
 		OnEffort:  func(side ModelPickerSide, effort string) { gotSide, gotEffort = side, effort },
 	}
-	tt := ui.NewTester(func(c *ui.Context) { renderModelPickerMenuBody(c, props, state) }, modelPickerPanelWidth, 600)
+	tt := ui.NewTester(func() { renderModelPickerMenuBody(props, state) }, modelPickerPanelWidth, 600)
 	if err := tt.Click("子"); err != nil {
 		t.Fatal(err)
 	}
@@ -1021,8 +1027,8 @@ func TestModelPickerFollowLeadOnlyOnBeesList(t *testing.T) {
 			Bees:      ModelSelection{Provider: "codex", Model: "o3-mini"},
 		}
 		state.setListOpen(scope, side, true)
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderModelPickerListPage(c, props, state, side)
+		tt := ui.NewTester(func() {
+			renderModelPickerListPage(props, state, side)
 		}, 330, 640)
 		if got := tt.HasText("跟随主"); got != (side == ModelPickerSideBees) {
 			t.Fatalf("side=%v 的竖栏跟随入口存在=%v", side, got)
@@ -1045,7 +1051,7 @@ func TestModelPickerLeadListRestoresPairs(t *testing.T) {
 		},
 	}
 	state.setListOpen(props.ScopeKey, ModelPickerSideLead, true)
-	tt := ui.NewTester(func(c *ui.Context) { renderModelPickerListPage(c, props, state, ModelPickerSideLead) }, 330, 640)
+	tt := ui.NewTester(func() { renderModelPickerListPage(props, state, ModelPickerSideLead) }, 330, 640)
 	settleModelPickerPage(tt)
 	if !tt.HasText("配对") || magpieTestHasExactText(tt, "模型") {
 		t.Fatalf("主导侧列表应保留配对分组并去掉「模型」小节标题: %v", tt.Texts())
@@ -1071,9 +1077,9 @@ func TestModelPickerListRowPinnedAndGroupStar(t *testing.T) {
 	props := ModelPickerProps{KeyPrefix: "row-pin-", Pins: []ModelPin{{Provider: "claude", ModelID: pinned.ID}}}
 
 	render := func(m ModelInfo, showGroup bool) *ui.Tester {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(300).Background(modelPickerPanelBg).Children(func() {
-				renderModelPickerListRow(c, props, modelRowOptions{KeyPrefix: "lead-", Provider: prov, Model: m, ShowGroup: showGroup})
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: 300, Background: modelPickerPanelBg}).Children(func() {
+				renderModelPickerListRow(props, modelRowOptions{KeyPrefix: "lead-", Provider: prov, Model: m, ShowGroup: showGroup})
 			})
 		}, 320, 120)
 		tt.Frame()
@@ -1130,7 +1136,7 @@ func TestModelPickerTabSwitchKeepsListOpen(t *testing.T) {
 		Bees:      ModelSelection{Provider: "codex", Model: "o3-mini"},
 	}
 	state.setListOpen(props.ScopeKey, ModelPickerSideLead, true)
-	tt := ui.NewTester(func(c *ui.Context) { renderModelPickerMenuBody(c, props, state) }, 330, 640)
+	tt := ui.NewTester(func() { renderModelPickerMenuBody(props, state) }, 330, 640)
 	settleModelPickerPage(tt)
 	if !tt.HasText("Claude 3.7 Sonnet") {
 		t.Fatalf("主导侧列表未展开: %v", tt.Texts())
@@ -1160,7 +1166,7 @@ func TestModelPickerBackButtonReturnsToEffortCard(t *testing.T) {
 		Selection: ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
 	}
 	state.setListOpen(props.ScopeKey, ModelPickerSideLead, true)
-	tt := ui.NewTester(func(c *ui.Context) { renderModelPickerListPage(c, props, state, ModelPickerSideLead) }, 330, 640)
+	tt := ui.NewTester(func() { renderModelPickerListPage(props, state, ModelPickerSideLead) }, 330, 640)
 	settleModelPickerPage(tt)
 	if err := tt.Click("返回"); err != nil {
 		t.Fatalf("点击返回失败：%v", err)
@@ -1193,10 +1199,10 @@ func TestModelPickerReopensBeesAfterSwarmEnable(t *testing.T) {
 		OnToggleSwarm: func(on bool) { toggles = append(toggles, on) },
 	}
 	render := func() *ui.Tester {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(420).Children(func() {
-				renderModelPicker(c, props)
-				ui.Text(c, "列表关闭探针")
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: 420}).Children(func() {
+				renderModelPicker(props)
+				ui.Text("列表关闭探针")
 			})
 		}, 460, 320)
 		tt.Frame()
@@ -1254,10 +1260,10 @@ func TestModelPickerSwarmReopenExpires(t *testing.T) {
 		Bees:         ModelSelection{Provider: "codex", Model: "o3-mini"},
 		CapsuleLabel: "Sonnet 3.7",
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(420).Children(func() {
-			renderModelPicker(c, props)
-			ui.Text(c, "列表关闭探针")
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 420}).Children(func() {
+			renderModelPicker(props)
+			ui.Text("列表关闭探针")
 		})
 	}, 460, 320)
 	tt.Frame()
@@ -1279,8 +1285,8 @@ func TestModelPickerGrouped_DefaultOnlyCurrentAgentOpen(t *testing.T) {
 		Providers: providers,
 		Selection: ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+	tt := ui.NewTester(func() {
+		renderModelPickerListPage(props, state, ModelPickerSideLead)
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
@@ -1313,8 +1319,8 @@ func TestModelPickerGrouped_LeadHasMessagesHidesOtherAgents(t *testing.T) {
 		HasMessages: true,
 		Selection:   ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+	tt := ui.NewTester(func() {
+		renderModelPickerListPage(props, state, ModelPickerSideLead)
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
@@ -1345,8 +1351,8 @@ func TestModelPickerGrouped_EmptyProviderCatalogNotice(t *testing.T) {
 		Selection:        ModelSelection{Provider: "codex", Model: "o3-mini"},
 		OnRefreshCatalog: func() { refreshed++ },
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+	tt := ui.NewTester(func() {
+		renderModelPickerListPage(props, state, ModelPickerSideLead)
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
@@ -1369,8 +1375,8 @@ func TestModelPickerGrouped_EmptyProviderCatalogNotice(t *testing.T) {
 	searchState.setListOpen(scope, ModelPickerSideLead, true)
 	searchProps := props
 	searchProps.State = searchState
-	searchTT := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, searchProps, searchState, ModelPickerSideLead)
+	searchTT := ui.NewTester(func() {
+		renderModelPickerListPage(searchProps, searchState, ModelPickerSideLead)
 	}, 330, 640)
 	settleModelPickerPage(searchTT)
 	if searchTT.HasText("重新探测") {
@@ -1380,8 +1386,8 @@ func TestModelPickerGrouped_EmptyProviderCatalogNotice(t *testing.T) {
 	// 未传 OnRefreshCatalog 时保留原因说明但不画重新探测按钮。
 	noBtnProps := props
 	noBtnProps.OnRefreshCatalog = nil
-	noBtnTT := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, noBtnProps, state, ModelPickerSideLead)
+	noBtnTT := ui.NewTester(func() {
+		renderModelPickerListPage(noBtnProps, state, ModelPickerSideLead)
 	}, 330, 640)
 	settleModelPickerPage(noBtnTT)
 	if !noBtnTT.HasText("Claude · 未安装 Claude Code CLI") || noBtnTT.HasText("重新探测") {
@@ -1410,8 +1416,8 @@ func TestModelPickerGrouped_TierEditingClearsAfterPick(t *testing.T) {
 			gotOverride = ov
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, props, state, ModelPickerSideBees)
+	tt := ui.NewTester(func() {
+		renderModelPickerListPage(props, state, ModelPickerSideBees)
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
@@ -1447,8 +1453,8 @@ func TestModelPickerGrouped_EmptySelectionChecksOnlyFirstRow(t *testing.T) {
 		Providers: providers,
 		Selection: ModelSelection{Provider: "codex", Model: ""},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+	tt := ui.NewTester(func() {
+		renderModelPickerListPage(props, state, ModelPickerSideLead)
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
@@ -1484,8 +1490,8 @@ func TestModelPickerGrouped_BeesSwarmFollowLeadRow(t *testing.T) {
 			followed = true
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, props, state, ModelPickerSideBees)
+	tt := ui.NewTester(func() {
+		renderModelPickerListPage(props, state, ModelPickerSideBees)
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
@@ -1520,8 +1526,8 @@ func TestModelPickerGrouped_TiersCollapsedByDefault(t *testing.T) {
 		Selection: ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
 		Bees:      ModelSelection{Provider: "codex", Model: "o3-mini"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, props, state, ModelPickerSideBees)
+	tt := ui.NewTester(func() {
+		renderModelPickerListPage(props, state, ModelPickerSideBees)
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
@@ -1552,8 +1558,8 @@ func TestModelPickerGrouped_TiersCollapsedByDefault(t *testing.T) {
 	editProps.KeyPrefix = "grouped-tiers-edit-"
 	editProps.ScopeKey = editScope
 	editProps.State = editState
-	editTT := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, editProps, editState, ModelPickerSideBees)
+	editTT := ui.NewTester(func() {
+		renderModelPickerListPage(editProps, editState, ModelPickerSideBees)
 	}, 330, 640)
 	settleModelPickerPage(editTT)
 
@@ -1575,8 +1581,8 @@ func TestModelPickerGrouped_ExpandMotionSettles(t *testing.T) {
 		Providers: providers,
 		Selection: ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+	tt := ui.NewTester(func() {
+		renderModelPickerListPage(props, state, ModelPickerSideLead)
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
@@ -1638,8 +1644,8 @@ func TestModelPickerGroupedDefaultOpenFallback(t *testing.T) {
 				Providers: tc.providers,
 				Selection: tc.selection,
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+			tt := ui.NewTester(func() {
+				renderModelPickerListPage(props, state, ModelPickerSideLead)
 			}, 330, 640)
 			settleModelPickerPage(tt)
 
@@ -1671,10 +1677,10 @@ func TestModelPickerGrouped_PopoverDrawOverDuringExpand(t *testing.T) {
 			state.Reset()
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(420).Height(740).Children(func() {
-			ui.Box(c).Grow(1)
-			renderModelPicker(c, props)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 420, Height: 740}).Children(func() {
+			ui.Box().Style(ui.Style{Grow: 1})
+			renderModelPicker(props)
 		})
 	}, 460, 760)
 	tt.Frame()
@@ -1757,9 +1763,9 @@ func TestModelPickerListRowShowsTrimmedName(t *testing.T) {
 		},
 	}
 	props := ModelPickerProps{KeyPrefix: "row-trim-auto-"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(300).Background(modelPickerPanelBg).Children(func() {
-			renderModelPickerListRow(c, props, modelRowOptions{
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 300, Background: modelPickerPanelBg}).Children(func() {
+			renderModelPickerListRow(props, modelRowOptions{
 				KeyPrefix: "lead-",
 				Provider:  prov,
 				Model:     prov.Models[0],
@@ -1792,8 +1798,8 @@ func TestModelPickerAccordionSingleOpen(t *testing.T) {
 		Pins:      []ModelPin{{Provider: "claude", ModelID: "claude-3-7-sonnet"}},
 		Selection: ModelSelection{Provider: "claude", Model: "claude-3-5-haiku"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+	tt := ui.NewTester(func() {
+		renderModelPickerListPage(props, state, ModelPickerSideLead)
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
@@ -1850,8 +1856,8 @@ func TestModelPickerDefaultOpenCardPrefersPinned(t *testing.T) {
 			Pins:      pins,
 			Selection: ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+		tt := ui.NewTester(func() {
+			renderModelPickerListPage(props, state, ModelPickerSideLead)
 		}, 330, 640)
 		settleModelPickerPage(tt)
 		if !tt.HasText("Claude 3.7 Sonnet") || !tt.HasText("o3-mini") {
@@ -1875,8 +1881,8 @@ func TestModelPickerDefaultOpenCardPrefersPinned(t *testing.T) {
 			Pins:      pins,
 			Selection: ModelSelection{Provider: "claude", Model: "claude-3-5-haiku"},
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+		tt := ui.NewTester(func() {
+			renderModelPickerListPage(props, state, ModelPickerSideLead)
 		}, 330, 640)
 		settleModelPickerPage(tt)
 		if !tt.HasText("Claude 3.5 Haiku") || !tt.HasText("Claude 3.7 Sonnet") {
@@ -1907,8 +1913,8 @@ func TestModelPickerQuotaOnAgentHeader(t *testing.T) {
 			return 0, false
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+	tt := ui.NewTester(func() {
+		renderModelPickerListPage(props, state, ModelPickerSideLead)
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
@@ -1964,8 +1970,8 @@ func TestModelPickerCardToggleAnimationSettles(t *testing.T) {
 			Providers: providers,
 			Selection: ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+		tt := ui.NewTester(func() {
+			renderModelPickerListPage(props, state, ModelPickerSideLead)
 		}, 330, 640)
 		settleModelPickerPage(tt)
 		if tt.FramePending() {
@@ -1995,12 +2001,12 @@ func TestModelPickerCardToggleAnimationSettles(t *testing.T) {
 	t.Run("单张卡片收起时保留父节点并播放Exit动画", func(t *testing.T) {
 		setAppReduceMotion(t, false)
 		open := true
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c.Key("single-card-host")).Width(300).Background(modelPickerPanelBg).Children(func() {
-				renderModelPickerCollapsibleCard(c, "single-", "-claude", "Claude", open, nil, nil,
+		tt := ui.NewTester(func() {
+			ui.Column().Key("single-card-host").Style(ui.Style{Width: 300, Background: modelPickerPanelBg}).Children(func() {
+				renderModelPickerCollapsibleCard("single-", "-claude", "Claude", open, nil, nil,
 					func() { open = !open },
 					func() {
-						ui.Text(c, "Claude 3.7 Sonnet").FontSize(uiFont(TypeBody)).TextColor(modelPickerTextPrimary)
+						ui.Text("Claude 3.7 Sonnet").Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: modelPickerTextPrimary})
 					},
 				)
 			})
@@ -2041,8 +2047,8 @@ func TestModelPickerCardToggleAnimationSettles(t *testing.T) {
 			Providers: providers,
 			Selection: ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
 		}
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+		tt := ui.NewTesterWith(func() {
+			renderModelPickerListPage(props, state, ModelPickerSideLead)
 		}, 330, 640, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 		if tt.FramePending() {
@@ -2087,8 +2093,8 @@ func TestModelPickerOpenListCallsOnOpenList(t *testing.T) {
 		Selection:  ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
 		OnOpenList: func() { calls++ },
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerMenuBody(c, props, state)
+	tt := ui.NewTester(func() {
+		renderModelPickerMenuBody(props, state)
 	}, 330, 600)
 	if err := tt.Click("选择其他模型"); err != nil {
 		t.Fatalf("点击选择其他模型失败: %v", err)
@@ -2121,9 +2127,9 @@ func TestModelPickerListRowGroupNameOptIn(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			props := ModelPickerProps{KeyPrefix: "row-group-", Pins: nil}
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(300).Background(modelPickerPanelBg).Children(func() {
-					renderModelPickerListRow(c, props, modelRowOptions{
+			tt := ui.NewTester(func() {
+				ui.Column().Style(ui.Style{Width: 300, Background: modelPickerPanelBg}).Children(func() {
+					renderModelPickerListRow(props, modelRowOptions{
 						KeyPrefix:     "lead-",
 						Provider:      prov,
 						Model:         tc.model,
@@ -2161,7 +2167,7 @@ func TestModelPickerSearchShowsGroupName(t *testing.T) {
 		Bees:      ModelSelection{Provider: "codex", Model: "o3-mini"},
 	}
 	state.setListOpen(props.ScopeKey, ModelPickerSideLead, true)
-	tt := ui.NewTester(func(c *ui.Context) { renderModelPickerListPage(c, props, state, ModelPickerSideLead) }, 330, 640)
+	tt := ui.NewTester(func() { renderModelPickerListPage(props, state, ModelPickerSideLead) }, 330, 640)
 	settleModelPickerPage(tt)
 	for _, want := range []string{"Claude 3.7 Sonnet", "Claude 3.5 Haiku", "Claude Opus 5.5", "· bulita_claude"} {
 		if !slices.Contains(tt.Texts(), want) {
@@ -2188,9 +2194,9 @@ func TestModelPickerGroupedListShowsGroupName(t *testing.T) {
 		props := ModelPickerProps{Mode: ModelPickerSimple, KeyPrefix: "grouped-name-", ScopeKey: "grouped-name-test", State: state,
 			Providers: providers, Pins: pins, Selection: selection,
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(320).Children(func() {
-				renderModelPickerGroupedList(c, props, state, ModelPickerSideLead, selection, providers, modelPickerPinnedEntries(pins, providers), "", nil)
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: 320}).Children(func() {
+				renderModelPickerGroupedList(props, state, ModelPickerSideLead, selection, providers, modelPickerPinnedEntries(pins, providers), "", nil)
 			})
 		}, 340, 640)
 		tt.Frame()
@@ -2236,7 +2242,7 @@ func TestModelPickerSearchKeepsAgentHeaders(t *testing.T) {
 		Selection: ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
 	}
 	state.setListOpen(props.ScopeKey, ModelPickerSideLead, true)
-	tt := ui.NewTester(func(c *ui.Context) { renderModelPickerListPage(c, props, state, ModelPickerSideLead) }, 330, 640)
+	tt := ui.NewTester(func() { renderModelPickerListPage(props, state, ModelPickerSideLead) }, 330, 640)
 	settleModelPickerPage(tt)
 	// 两个 Agent 都有命中：标题行都要在，用来分辨模型属于哪个 Agent。
 	for _, want := range []string{"Claude", "Codex", "Claude 3.7 Sonnet", "Claude Sonnet 4.6"} {
@@ -2266,7 +2272,7 @@ func TestModelPickerSearchPinnedGroup(t *testing.T) {
 		state := &ModelPickerState{MenuOpen: true, searchQuery: query}
 		props.State = state
 		state.setListOpen(props.ScopeKey, ModelPickerSideLead, true)
-		tt := ui.NewTester(func(c *ui.Context) { renderModelPickerListPage(c, props, state, ModelPickerSideLead) }, 330, 640)
+		tt := ui.NewTester(func() { renderModelPickerListPage(props, state, ModelPickerSideLead) }, 330, 640)
 		settleModelPickerPage(tt)
 		return tt
 	}
@@ -2329,9 +2335,9 @@ func TestModelPickerListRow5BInlineGroupLayout(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			props := ModelPickerProps{KeyPrefix: "row-5b-"}
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(330).Background(modelPickerPanelBg).Children(func() {
-					renderModelPickerListRow(c, props, modelRowOptions{
+			tt := ui.NewTester(func() {
+				ui.Column().Style(ui.Style{Width: 330, Background: modelPickerPanelBg}).Children(func() {
+					renderModelPickerListRow(props, modelRowOptions{
 						KeyPrefix:     "lead-",
 						Provider:      prov,
 						Model:         tc.model,
@@ -2445,9 +2451,9 @@ func TestModelPickerGroupNameExtractionAndStripPrefix(t *testing.T) {
 	}
 	for _, tc := range tipCases {
 		t.Run(tc.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(320).Children(func() {
-					renderModelPickerListRow(c, ModelPickerProps{KeyPrefix: "tip-"}, modelRowOptions{
+			tt := ui.NewTester(func() {
+				ui.Column().Style(ui.Style{Width: 320}).Children(func() {
+					renderModelPickerListRow(ModelPickerProps{KeyPrefix: "tip-"}, modelRowOptions{
 						Provider:      prov,
 						Model:         tc.model,
 						ShowGroup:     tc.showGroup,
@@ -2530,8 +2536,8 @@ func TestModelPickerSearchLockedPinnedNoEmptyText(t *testing.T) {
 		Pins:        []ModelPin{{Provider: "codex", ModelID: "o3-mini"}},
 		Selection:   ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+	tt := ui.NewTester(func() {
+		renderModelPickerListPage(props, state, ModelPickerSideLead)
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
@@ -2557,8 +2563,8 @@ func TestModelPickerSearchHeaderNotClickableButton(t *testing.T) {
 		Providers: providers,
 		Selection: ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+	tt := ui.NewTester(func() {
+		renderModelPickerListPage(props, state, ModelPickerSideLead)
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
@@ -2604,9 +2610,9 @@ func TestMaxBeesMenuSelection(t *testing.T) {
 			got = n
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("max-bees-test-wrap")).Width(320).Padding(Space4).Children(func() {
-			renderModelPickerMaxBeesCapsule(c, props, state)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("max-bees-test-wrap").Style(ui.Style{Width: 320, Padding: style.Pad(Space4)}).Children(func() {
+			renderModelPickerMaxBeesCapsule(props, state)
 		})
 	}, 360, 400)
 	settleModelPickerPage(tt)
@@ -2661,8 +2667,8 @@ func TestModelPickerQuotaLowRemainingHighlight(t *testing.T) {
 			}
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerListPage(c, props, state, ModelPickerSideLead)
+	tt := ui.NewTester(func() {
+		renderModelPickerListPage(props, state, ModelPickerSideLead)
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
@@ -2709,9 +2715,9 @@ func TestModelPickerPairedRosterShowsBothModelsAndToolbarStar(t *testing.T) {
 		}
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(modelPickerPanelWidth).Background(modelPickerPanelBg).Children(func() {
-			renderModelPickerMenuBody(c, props(), state)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: style.Px(modelPickerPanelWidth), Background: modelPickerPanelBg}).Children(func() {
+			renderModelPickerMenuBody(props(), state)
 		})
 	}, modelPickerPanelWidth, 400)
 	tt.Frame()
@@ -2832,10 +2838,10 @@ func TestModelPickerSimpleUsesSingleCard(t *testing.T) {
 		Inline:    false,
 		OnReset:   func(ModelPickerSide) {},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(420).Height(700).Children(func() {
-			ui.Box(c).Grow(1)
-			renderModelPicker(c, props)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 420, Height: 700}).Children(func() {
+			ui.Box().Style(ui.Style{Grow: 1})
+			renderModelPicker(props)
 		})
 	}, 460, 740)
 	tt.Frame()
@@ -2889,8 +2895,8 @@ func TestModelPickerEffortInvalidates(t *testing.T) {
 		OnEffort:   func(_ ModelPickerSide, effort string) { gotEffort = effort },
 		Invalidate: func() { invalidates++ },
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerCard(c, props, state, ModelPickerSideLead)
+	tt := ui.NewTester(func() {
+		renderModelPickerCard(props, state, ModelPickerSideLead)
 	}, modelPickerPanelWidth, 400)
 	tt.Frame()
 	clickEffortSlider(t, tt, 1)
@@ -2924,8 +2930,8 @@ func TestModelPickerFastAndResetInvalidate(t *testing.T) {
 		OnReset:      func(ModelPickerSide) { resetCalled = true },
 		Invalidate:   func() { invalidates++ },
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderModelPickerCard(c, props, state, ModelPickerSideLead)
+	tt := ui.NewTester(func() {
+		renderModelPickerCard(props, state, ModelPickerSideLead)
 	}, modelPickerPanelWidth, 400)
 	tt.Frame()
 

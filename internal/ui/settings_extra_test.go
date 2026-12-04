@@ -637,9 +637,9 @@ func TestUIReview14_GlobalShortcutInputWidth(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	t.Cleanup(st.Close)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderStackedSettingRow(c, "row-global-shortcut", "全局快捷键", func() {
-			renderGlobalShortcutControl(c, st)
+	tt := ui.NewTester(func() {
+		renderStackedSettingRow("row-global-shortcut", "全局快捷键", func() {
+			renderGlobalShortcutControl(st)
 		})
 	}, 640, 200)
 	tt.Frame()

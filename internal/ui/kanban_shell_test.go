@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 )
@@ -132,9 +133,9 @@ func TestTasksWindowPreservesListScrollAcrossDestinations(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		ks.board.Tasks = append(ks.board.Tasks, KanbanTask{ID: fmt.Sprintf("t%d", i), ProjectID: "p1", Title: fmt.Sprintf("任务 %02d", i), Column: "todo"})
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		p := kanbanModalBodyProps{destination: ks.destination, viewMode: ks.viewMode, board: ks.board, visibleBoard: ks.board}
-		ui.Column(c).Fill().Children(func() { renderKanbanModalBody(c, s, ks, p) })
+		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderKanbanModalBody(s, ks, p) })
 	}, 840, 520)
 	tt.Frame()
 	tt.Scroll(400, 300, 0, 600)
@@ -206,8 +207,8 @@ func TestKanbanShellAutomationSearch(t *testing.T) {
 	as.autos = []Automation{testAutomation("apple", "p1"), testAutomation("banana", "p1")}
 	as.initialized = true
 	ks := getKanbanState(s)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderKanbanModalBody(c, s, ks, kanbanModalBodyProps{destination: "automations", automationSearch: "apple"})
+	tt := ui.NewTester(func() {
+		renderKanbanModalBody(s, ks, kanbanModalBodyProps{destination: "automations", automationSearch: "apple"})
 	}, 1140, 720)
 	tt.Frame()
 	if !tt.HasText("apple") || tt.HasText("banana") {

@@ -95,11 +95,11 @@ func TestKanbanGoalScrollRestoredAfterTask(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		ks.board.Tasks = append(ks.board.Tasks, KanbanTask{ID: fmt.Sprint(i), GoalID: "g", Title: fmt.Sprintf("任务 %d", i), Column: "todo"})
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		if ks.detailTaskID != "" {
-			renderTaskDetailContent(c, s, ks)
+			renderTaskDetailContent(s, ks)
 		} else {
-			renderGoalDetailContent(c, s, ks)
+			renderGoalDetailContent(s, ks)
 		}
 	}, 500, 500)
 	tt.Frame()

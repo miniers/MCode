@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/backup"
 )
@@ -251,7 +252,7 @@ func TestBackupStartupResult(t *testing.T) {
 				return backup.Result{SecretFailures: tc.failures, Error: tc.errorText}, nil
 			}
 			s := newChatState(nil)
-			tester := ui.NewTester(func(c *ui.Context) { renderBackupStartupResult(c, s) }, 400, 200)
+			tester := ui.NewTester(func() { renderBackupStartupResult(s) }, 400, 200)
 			tester.HasText("unused")
 			close(release)
 			deadline := time.Now().Add(2 * time.Second)
@@ -348,7 +349,7 @@ func TestUIReview14_BackupRestoreConfirmAndPasswordDialog(t *testing.T) {
 	backupUI.confirm = true
 	backupUI.mu.Unlock()
 
-	ttRestore := ui.NewTester(func(c *ui.Context) { renderRestoreControl(c, st) }, 800, 600)
+	ttRestore := ui.NewTester(func() { renderRestoreControl(st) }, 800, 600)
 	ttRestore.Frame()
 	if !ttRestore.HasText("当前数据会被备份内容覆盖。") {
 		t.Fatalf("恢复确认框缺少说明 Body: %v", ttRestore.Texts())
@@ -370,7 +371,7 @@ func TestUIReview14_BackupRestoreConfirmAndPasswordDialog(t *testing.T) {
 	}
 	backupCreate = func(context.Context, backup.CreateOptions) error { return nil }
 
-	ttBackup := ui.NewTester(func(c *ui.Context) { renderBackupControl(c, st) }, 800, 600)
+	ttBackup := ui.NewTester(func() { renderBackupControl(st) }, 800, 600)
 	ttBackup.Frame()
 	if ttBackup.HasText("两次密码不一致") {
 		t.Fatal("初始空密码时不应显示不一致提示")
@@ -430,13 +431,13 @@ func TestUIReview14_BackupFailureColorAndLoading(t *testing.T) {
 	preserveBackupUI(t)
 	st := NewSettingsState(t.TempDir(), nil, nil)
 
-	var gotErrColor, gotOkColor, wantDanger, wantSecondary ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		gotErrColor = backupResultColor(c, true)
-		gotOkColor = backupResultColor(c, false)
-		wantDanger = ThemeDanger(c)
-		wantSecondary = ThemeSecondaryText(c)
-		renderBackupControl(c, st)
+	var gotErrColor, gotOkColor, wantDanger, wantSecondary style.Color
+	tt := ui.NewTester(func() {
+		gotErrColor = backupResultColor(true)
+		gotOkColor = backupResultColor(false)
+		wantDanger = ThemeDanger()
+		wantSecondary = ThemeSecondaryText()
+		renderBackupControl(st)
 	}, 800, 200)
 	tt.Frame()
 	if gotErrColor != wantDanger {

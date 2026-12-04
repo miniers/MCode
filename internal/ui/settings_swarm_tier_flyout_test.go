@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -53,14 +54,16 @@ func setupSwarmTierFlyoutTest(t *testing.T) (*SettingsState, *ui.Tester, *swarmT
 		settingsWindow, settingsWindowInline = oldEntry, oldInline
 		settingsWindowMu.Unlock()
 	})
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
 		settingsWindowMu.Lock()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
 		settingsWindowMu.Unlock()
 		if capture.viewport != nil {
-			setSwarmTierEditorViewport(c, st, *capture.viewport)
+			setSwarmTierEditorViewport(st, *capture.viewport)
 		}
-		ui.Column(c).FillWidth().MaxWidth(settingsContentMaxWidth).Children(func() { renderSwarmTiersBody(c, st) })
+		ui.Column().Style(ui.Style{Width: s.Fill, MaxWidth: s.Px(settingsContentMaxWidth)}).Children(func() { renderSwarmTiersBody(st) })
 	}, 1100, 3000)
 	host.Frame()
 	return st, host, capture, parent
@@ -254,8 +257,14 @@ func TestSwarmTierFlyoutStaleClosedAndPageSwitch(t *testing.T) {
 
 func TestSwarmTierFlyoutInlineHost(t *testing.T) {
 	_, host, _, parent := setupSwarmTierFlyoutTest(t)
+	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	var services ui.Services
-	tester := ui.NewTester(func(c *ui.Context) { services = c.Services(); ui.Box(c).Size(10, 10) }, 20, 20)
+	tester := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
+		services = c.Services()
+		ui.Box().Style(ui.Style{Width: 10, Height: 10})
+	}, 20, 20)
 	tester.Frame()
 	chat := &chatState{}
 	chat.setUIServices(services)

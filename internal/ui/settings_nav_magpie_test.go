@@ -28,7 +28,7 @@ func TestSettingsNav_MagpieEntry(t *testing.T) {
 			st := NewSettingsState(settingsTestDir(t), nil, state)
 			st.open = true
 			st.currentPage = "general"
-			tt := ui.NewTester(func(c *ui.Context) { renderSettingsWindow(c, st) }, 1000, 4000)
+			tt := ui.NewTester(func() { renderSettingsWindow(st) }, 1000, 4000)
 			waitMagpie(t, tt, func() bool { return tt.HasText(tc.status) && tt.HasText("模型与供应商") && tt.HasText("会话") })
 			models, ok := tt.Find("模型与供应商")
 			if !ok {
@@ -55,8 +55,8 @@ func TestSettingsSearch_ProviderItemOpensSheet(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	st.open = true
 	st.currentPage = "general"
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsWindow(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsWindow(st)
 	}, 1000, 4000)
 	tt.Frame()
 	if err := tt.Click("搜索设置"); err != nil {

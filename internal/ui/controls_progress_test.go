@@ -17,9 +17,9 @@ func TestProgressBarRatio(t *testing.T) {
 		{"一半", 0.5, 0.5}, {"完成", 1, 1}, {"超出", 2, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tester := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(200).Children(func() {
-					ProgressBar(c, ProgressBarProps{Label: "进度", Ratio: tc.ratio, Height: Space1})
+			tester := ui.NewTester(func() {
+				ui.Column().Style(ui.Style{Width: 200}).Children(func() {
+					ProgressBar(ProgressBarProps{Label: "进度", Ratio: tc.ratio, Height: Space1})
 				})
 			}, 300, 100)
 			track, ok := tester.Find(fmt.Sprintf("进度 %.0f%%", tc.want*100))
@@ -43,9 +43,9 @@ func TestProgressBarRatio(t *testing.T) {
 func TestProgressBarReduceMotionUsesTarget(t *testing.T) {
 	setAppReduceMotion(t, true)
 	ratio := float32(0.2)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Width(200).Children(func() {
-			ProgressBar(c, ProgressBarProps{Key: "reduced-progress", Label: "进度", Ratio: ratio, Height: Space0})
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(ui.Style{Width: 200}).Children(func() {
+			ProgressBar(ProgressBarProps{Key: "reduced-progress", Label: "进度", Ratio: ratio, Height: Space0})
 		})
 	}, 300, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	for _, target := range []float32{0.8, 0.1, 1} {

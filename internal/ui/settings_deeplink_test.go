@@ -36,7 +36,7 @@ func TestSettingsLegacyPageDeepLinks(t *testing.T) {
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			st := NewSettingsState(settingsTestDir(t), nil, nil)
-			tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1400, 4200)
+			tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1400, 4200)
 			st.OpenPage(tc.id)
 			if tc.jump != "" && st.jumpToItemID != tc.jump {
 				t.Fatalf("OpenPage(%q) jumpToItemID=%q, want %q", tc.id, st.jumpToItemID, tc.jump)
@@ -54,7 +54,7 @@ func TestSettingsAdvanced_SearchIdle(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.open = true
 	st.navSearch = "空闲"
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsNav(c, st) }, 1000, 2500)
+	tt := ui.NewTester(func() { renderSettingsNav(st) }, 1000, 2500)
 	tt.Frame()
 	if !tt.HasText("同步编排子代理会话") {
 		t.Fatal("未命中扩展页的同步编排子代理会话")

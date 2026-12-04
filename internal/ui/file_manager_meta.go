@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -43,7 +44,7 @@ func fileManagerMetaSegmentsAt(tab fileManagerTabSnapshot, now time.Time) []stri
 
 // renderFileManagerMetaBar 在文件预览正文上方渲染 24px 高的元信息细行。
 // 正在加载、加载出错或没有任何可显示项时不渲染。
-func renderFileManagerMetaBar(c *ui.Context, tab fileManagerTabSnapshot, keyPrefix string) {
+func renderFileManagerMetaBar(tab fileManagerTabSnapshot, keyPrefix string) {
 	if tab.fileLoading || tab.fileErr != "" {
 		return
 	}
@@ -51,35 +52,30 @@ func renderFileManagerMetaBar(c *ui.Context, tab fileManagerTabSnapshot, keyPref
 	if len(segments) == 0 && !tab.hasGit {
 		return
 	}
-	ui.Row(c.Key(keyPrefix+"meta-bar")).
-		FillWidth().
-		Height(RowHeightCompact).
-		Padding(0, Space3).
-		BorderWidth(0, 0, Hairline, 0).
-		BorderColor(ThemeBorder(c)).
-		AlignItems(ui.Center).
-		Gap(Space2).
-		Clip().
-		Shrink(0).
+	ui.Row().Key(keyPrefix + "meta-bar").
+		Style(ui.Style{Width: s.Fill, Height: s.Px(
+			RowHeightCompact), Padding: s.Pad(
+
+			0, Space3), Borders: s.Pad(
+
+			0, 0, Hairline, 0), BorderColor: ThemeBorder(), Align: s.Center, Gap: Space2, Overflow: s.Clip, NoShrink: true}).
 		Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(segments) > 0 {
-				ui.Text(c, strings.Join(segments, " · ")).
-					FontSize(uiFont(TypeCaption)).
-					FontFeatures("tnum").
-					TextColor(ThemeSecondaryText(c)).
-					SingleLine().
-					MinWidth(0).
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				ui.Text(strings.Join(segments, " · ")).
+					Style(ui.Style{FontSize: uiFont(TypeCaption), FontFeatures: "tnum", TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: s.Px(
+
+						0)}).
 					Shrink(1)
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if tab.hasGit {
 				if len(segments) > 0 {
-					ui.Text(c, "·").
-						FontSize(uiFont(TypeCaption)).
-						TextColor(ThemeTertiaryText(c)).
-						SingleLine().
-						Shrink(0)
+					ui.Text("·").
+						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, NoShrink: true})
 				}
-				renderFileTreeGitTag(c, keyPrefix+"meta-git-"+tab.path, tab.git)
+				renderFileTreeGitTag(keyPrefix+"meta-git-"+tab.path, tab.git)
 			}
 		})
 }

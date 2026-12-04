@@ -12,9 +12,9 @@ func modelPickerProviderGroupTester(t *testing.T, items []modelPickerItem, query
 	t.Helper()
 	st := &SettingsState{}
 	ps := &modelsPageState{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(420).Children(func() {
-			renderModelPickerSections(c, st, ps, "provider-groups", items, query, "暂无可添加的模型", nil)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 420}).Children(func() {
+			renderModelPickerSections(st, ps, "provider-groups", items, query, "暂无可添加的模型", nil)
 		})
 	}, 440, 800)
 	tt.Frame()
@@ -154,9 +154,9 @@ func Test添加收藏浮层_隐藏关闭和空模型供应商(t *testing.T) {
 	st.cfg.Providers.Codex.Enabled = false
 	st.mu.Unlock()
 	state := observeModelsPageState(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(600).Children(func() {
-			renderAddModelPin(c, st)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 600}).Children(func() {
+			renderAddModelPin(st)
 		})
 	}, 640, 800)
 	waitModelsPageLoaded(t, tt, state)

@@ -59,6 +59,7 @@ func TestMessageMediaStatusLifecycle(t *testing.T) {
 
 	reader := &fakeMediaReader{err: errors.New("网络中断")}
 	s := &chatState{client: reader}
+	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	prefetchMessageMedia(ui.Services{}, s, threadID, messageID, mediaID, "thumb")
 	waitForMediaState(t, threadID, messageID, mediaID, messageMediaFailed)
 
@@ -91,6 +92,7 @@ func TestMessageMediaDecodeFailure(t *testing.T) {
 
 	reader := &fakeMediaReader{mime: "image/png", data: []byte("not an image")}
 	s := &chatState{client: reader}
+	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	prefetchMessageMedia(ui.Services{}, s, threadID, messageID, mediaID, "thumb")
 	waitForMediaState(t, threadID, messageID, mediaID, messageMediaFailed)
 

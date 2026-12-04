@@ -10,11 +10,11 @@ import (
 )
 
 func conversationSheetsTester(st *SettingsState) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		renderPageConversation(c, st)
+	return ui.NewTester(func() {
+		renderPageConversation(st)
 		if id, _ := settingsTreeSheetState(st); id != "" {
 			if sheet, ok := settingsTreeSheetOf(id); ok {
-				renderSettingsTreeSheet(c, st, sheet)
+				renderSettingsTreeSheet(st, sheet)
 			}
 		}
 	}, 1000, 2400)
@@ -82,7 +82,7 @@ func TestSettingsConversation_AutoDormantPreservesUnknownValue(t *testing.T) {
 func TestSettingsPageConversation_Tree(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, nil, newChatState(NewFakeClient()))
-	tt := ui.NewTester(func(c *ui.Context) { renderPageConversation(c, st) }, 1000, 3000)
+	tt := ui.NewTester(func() { renderPageConversation(st) }, 1000, 3000)
 
 	texts := make(map[string]bool)
 	for _, text := range tt.Texts() {

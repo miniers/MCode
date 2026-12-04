@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/locale"
@@ -194,7 +195,7 @@ func groupStorageItems(items []StorageItem) []storageGroupView {
 	return groups
 }
 
-func renderStorageCleanupSection(c *ui.Context, st *SettingsState) {
+func renderStorageCleanupSection(st *SettingsState) {
 	ensureStorageScan(st)
 	client := archiveClient(st)
 	snap := snapshotStoragePage(st)
@@ -212,17 +213,13 @@ func renderStorageCleanupSection(c *ui.Context, st *SettingsState) {
 	}
 
 	renderScanError := func() {
-		ui.Row(c.Key("storage-scan-error-row")).
+		ui.Row().Key("storage-scan-error-row").
 			Label("storage-scan-error-row").
-			Padding(settingsRowPadY, settingsRowPadX).
-			Gap(Space3).
-			AlignItems(ui.Center).
+			Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX), Gap: Space3, Align: s.Center}).
 			Children(func() {
-				ui.Text(c, snap.scanErr).
-					FontSize(uiFont(TypeBody)).
-					TextColor(ThemeDanger(c)).
-					Grow(1)
-				Button(c, ButtonOpts{
+				ui.Text(snap.scanErr).
+					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Grow: 1})
+				Button(ButtonOpts{
 					Key:     "btn-storage-retry",
 					Text:    locale.T("commonRetry"),
 					Variant: ButtonSecondary,
@@ -232,19 +229,19 @@ func renderStorageCleanupSection(c *ui.Context, st *SettingsState) {
 			})
 	}
 
-	ui.Column(c.Key("storage-cleanup-root")).FillWidth().Children(func() {
+	ui.Column().Key("storage-cleanup-root").Style(ui.Style{Width: s.Fill}).Children(func() {
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case client == nil:
-			ui.Text(c, locale.T("setExtClientUnavailable")).
-				FontSize(uiFont(TypeBody)).
-				TextColor(ThemeSecondaryText(c)).
-				Padding(settingsRowPadY, settingsRowPadX)
+			ui.Text(locale.T("setExtClientUnavailable")).
+				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Padding: s.Pad(
+
+					settingsRowPadY, settingsRowPadX)})
 		case snap.scanning && !snap.loaded:
-			ui.Row(c.Key("storage-scanning-row")).
-				Padding(settingsRowPadY, settingsRowPadX).
-				AlignItems(ui.Center).
+			ui.Row().Key("storage-scanning-row").
+				Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX), Align: s.Center}).
 				Children(func() {
-					LoadingIndicator(c, "storage-scanning-indicator", locale.T("setExtScanning"), IconSM)
+					LoadingIndicator("storage-scanning-indicator", locale.T("setExtScanning"), IconSM)
 				})
 		case snap.scanErr != "" && !snap.loaded:
 			renderScanError()
@@ -252,69 +249,57 @@ func renderStorageCleanupSection(c *ui.Context, st *SettingsState) {
 			if snap.scanErr != "" {
 				renderScanError()
 			}
-			EmptyState(c, EmptyStateProps{
+			EmptyState(EmptyStateProps{
 				Key:   "storage-empty-state",
 				Icon:  IconArchive(),
 				Title: locale.T("setExtStorageEmpty"),
-			}).Padding(Space7, Space5)
+			}).Style(ui.Style{Padding: s.Pad(Space7, Space5)})
 		default:
 			if snap.scanErr != "" {
 				renderScanError()
 			}
-			ui.Row(c.Key("storage-summary-row")).
-				Padding(settingsRowPadY, settingsRowPadX).
-				AlignItems(ui.Center).
-				Gap(Space3).
+			ui.Row().Key("storage-summary-row").
+				Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX), Align: s.Center, Gap: Space3}).
 				Children(func() {
-					ui.Row(c.Key("storage-summary-numbers")).
-						AlignItems(ui.Baseline).
-						Gap(Space3).
-						Grow(1).
+					ui.Row().Key("storage-summary-numbers").
+						Style(ui.Style{Align: s.Baseline, Gap: Space3, Grow: 1}).
 						Children(func() {
-							ui.Text(c, formatFileSize(selectedBytes)).
-								FontSize(uiFont(settingsStorageHeadlineFont)).
-								FontWeight(600).
-								TextColor(ThemePrimaryText(c)).
-								SingleLine()
-							ui.Text(c, locale.T("setExtStorageTotalUsed", "size", formatFileSize(snap.report.TotalBytes))).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(ThemeSecondaryText(c)).
-								SingleLine()
+							ui.Text(formatFileSize(selectedBytes)).
+								Style(ui.Style{FontSize: uiFont(settingsStorageHeadlineFont), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
+							ui.Text(locale.T("setExtStorageTotalUsed", "size", formatFileSize(snap.report.TotalBytes))).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 						})
 					if snap.scanning {
-						LoadingIndicator(c, "storage-rescanning-indicator", locale.T("setExtScanning"), IconSM)
+						LoadingIndicator("storage-rescanning-indicator", locale.T("setExtScanning"), IconSM)
 					} else if snap.cleaning {
-						LoadingIndicator(c, "storage-cleaning-indicator", locale.T("setExtMovingToTrash"), IconSM)
+						LoadingIndicator("storage-cleaning-indicator", locale.T("setExtMovingToTrash"), IconSM)
 					}
 				})
 
 			for _, g := range groups {
-				renderSettingsDivider(c, "storage-div-"+string(g.def.cat))
-				renderStorageGroup(c, st, g, snap.selected[g.def.cat], snap.expanded[g.def.cat], snap.cleaning)
+				renderSettingsDivider("storage-div-" + string(g.def.cat))
+				renderStorageGroup(st, g, snap.selected[g.def.cat], snap.expanded[g.def.cat], snap.cleaning)
 			}
 
 			if snap.cleanErr != "" {
-				renderSettingsDivider(c, "storage-div-clean-err")
-				ui.Row(c.Key("storage-clean-error-row")).
-					Padding(settingsRowPadY, settingsRowPadX).
+				renderSettingsDivider("storage-div-clean-err")
+				ui.Row().Key("storage-clean-error-row").
+					Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX)}).
 					Children(func() {
-						ui.Text(c, snap.cleanErr).
-							FontSize(uiFont(TypeFootnote)).
-							TextColor(ThemeDanger(c))
+						ui.Text(snap.cleanErr).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 					})
 			}
 
-			renderSettingsDivider(c, "storage-div-actions")
-			ui.Row(c.Key("storage-actions-row")).
-				Padding(settingsRowPadY, settingsRowPadX).
-				Justify(ui.End).
-				AlignItems(ui.Center).
+			renderSettingsDivider("storage-div-actions")
+			ui.Row().Key("storage-actions-row").
+				Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX), Justify: s.End, Align: s.Center}).
 				Children(func() {
 					btnText := locale.T("setExtMoveToTrash")
 					if len(selectedIDs) > 0 {
 						btnText = locale.T("setExtMoveToTrashSize", "size", formatFileSize(selectedBytes))
 					}
-					Button(c, ButtonOpts{
+					Button(ButtonOpts{
 						Key:      "btn-storage-trash",
 						Icon:     IconTrash2(),
 						Text:     btnText,
@@ -330,7 +315,7 @@ func renderStorageCleanupSection(c *ui.Context, st *SettingsState) {
 		}
 	})
 
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:             modalDragStorageClean,
 		Open:            snap.confirmOpen && len(selectedIDs) > 0,
 		Tone:            ConfirmDanger,
@@ -349,84 +334,72 @@ func renderStorageCleanupSection(c *ui.Context, st *SettingsState) {
 	})
 }
 
-func renderStorageGroup(c *ui.Context, st *SettingsState, g storageGroupView, checked, expanded, disabled bool) {
+func renderStorageGroup(st *SettingsState, g storageGroupView, checked, expanded, disabled bool) {
 	cat := g.def.cat
-	ui.Column(c.Key("storage-group-" + string(cat))).FillWidth().Children(func() {
-		ui.Row(c.Key("storage-group-row-"+string(cat))).
-			Padding(settingsRowPadY, settingsRowPadX).
-			Gap(Space3).
-			AlignItems(ui.Center).
+	ui.Column().Key("storage-group-" + string(cat)).Style(ui.Style{Width: s.Fill}).Children(func() {
+		ui.Row().Key("storage-group-row-" + string(cat)).
+			Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX), Gap: Space3, Align: s.Center}).
 			Children(func() {
 				catTitle := g.def.title()
 				val := checked
-				cb := ui.Checkbox(c.Key("storage-check-"+string(cat)), &val, "").
+				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep val in a *ui.Signal and pass it
+				cb := ui.Checkbox(&val, "").Key("storage-check-" + string(cat)).
 					Label(locale.T("setExtSelectItem", "name", catTitle))
 				if disabled {
 					cb.Disabled(true)
 				}
+				// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 				if cb.Changed() && !disabled {
 					setStorageCategorySelected(st, cat, val)
 				}
 
-				btn := ui.ButtonBase(c.Key("storage-expand-"+string(cat))).
-					Grow(1).
-					Expanded(expanded).
-					Label(locale.T("setExtExpandItem", "name", catTitle)).
-					Padding(Space1, Space2).
-					Radius(RadiusSM)
+				btn := ui.ButtonBase().Key("storage-expand-" + string(cat)).
+					Style(ui.Style{Grow: 1, Padding: s.Pad(
+
+						Space1, Space2), Radius: RadiusSM}).Expanded(expanded).
+					Label(locale.T("setExtExpandItem", "name", catTitle))
+
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if btn.Hovered() {
-					btn.Background(ThemeHover(c))
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					btn.Background(ThemeHover())
 				}
-				if btn.Clicked() {
+				btn.OnClick(func() {
 					toggleStorageCategoryExpanded(st, cat)
-				}
+				})
 				btn.Children(func() {
-					ui.Row(c.Key("storage-expand-inner-" + string(cat))).
-						FillWidth().
-						Gap(Space3).
-						AlignItems(ui.Center).
+					ui.Row().Key("storage-expand-inner-" + string(cat)).
+						Style(ui.Style{Width: s.Fill, Gap: Space3, Align: s.Center}).
 						Children(func() {
-							ui.Text(c, catTitle).
-								FontSize(uiFont(TypeBody)).
-								FontWeight(500).
-								TextColor(ThemePrimaryText(c)).
-								Grow(1).
-								SingleLine()
-							ui.Text(c, locale.T("setExtStorageGroupSummary", "count", len(g.items), "size", formatFileSize(g.bytes))).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(ThemeSecondaryText(c)).
-								SingleLine()
+							ui.Text(catTitle).
+								Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+							ui.Text(locale.T("setExtStorageGroupSummary", "count", len(g.items), "size", formatFileSize(g.bytes))).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 							chevron := IconChevronRight()
 							if expanded {
 								chevron = IconChevronDown()
 							}
-							ui.Icon(c, chevron).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
+							ui.Icon(chevron).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemeSecondaryText()})
 						})
 				})
 			})
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if expanded {
-			ui.Column(c.Key("storage-paths-"+string(cat))).
-				FillWidth().
-				Padding(Space0, settingsRowPadX, Space3, Space8).
-				Gap(Space1).
-				Transition(motionCollapse(c)).
+			// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+			ui.Column().Key("storage-paths-" + string(cat)).
+				Style(ui.Style{Width: s.Fill, Padding: s.Pad(
+					Space0, settingsRowPadX, Space3, Space8), Gap: Space1}).
+				Transition(motionCollapse()).
 				Children(func() {
 					for _, it := range g.items {
-						ui.Row(c.Key("storage-item-" + it.ID)).
-							FillWidth().
-							Gap(Space3).
-							AlignItems(ui.Center).
+						ui.Row().Key("storage-item-" + it.ID).
+							Style(ui.Style{Width: s.Fill, Gap: Space3, Align: s.Center}).
 							Children(func() {
-								ui.Text(c, it.ID).
-									FontSize(uiFont(TypeFootnote)).
-									TextColor(ThemeSecondaryText(c)).
-									Grow(1).
-									SingleLine()
-								ui.Text(c, formatFileSize(it.Bytes)).
-									FontSize(uiFont(TypeCaption)).
-									TextColor(ThemeTertiaryText(c)).
-									SingleLine()
+								ui.Text(it.ID).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Grow: 1, MaxLines: 1})
+								ui.Text(formatFileSize(it.Bytes)).
+									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1})
 							})
 					}
 				})

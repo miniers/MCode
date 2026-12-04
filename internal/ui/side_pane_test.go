@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -23,8 +24,8 @@ func TestSidePaneWindowsChatBounds(t *testing.T) {
 	s.mu.Unlock()
 	stubSidePanePanelRender(t, sidePaneFileID)
 	openFilePaneForTest(t, s)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSidePaneSplit(c, s, func() { renderChat(c, s) })
+	tt := ui.NewTester(func() {
+		renderSidePaneSplit(s, func() { renderChat(s) })
 	}, 900, 700)
 	tt.SetTitleBar(ui.TitleBar{Height: HeaderHeight, Right: 138})
 	tt.Frame()
@@ -477,8 +478,8 @@ func stubSidePanePanelRender(t *testing.T, id string) {
 		t.Fatalf("注册表里缺少面板 %q", id)
 	}
 	orig := p.render
-	p.render = func(c *ui.Context, s *chatState) {
-		ui.Text(c, "面板占位")
+	p.render = func(s *chatState) {
+		ui.Text("面板占位")
 	}
 	t.Cleanup(func() { p.render = orig })
 }
@@ -488,8 +489,8 @@ func stubSidePanePanelRender(t *testing.T, id string) {
 // AnimateTo 会被 ReduceMotion 直接跳到目标值，高亮线看不到淡入。
 func newSidePaneSplitTester(t *testing.T, s *chatState) *ui.Tester {
 	t.Helper()
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSidePaneSplit(c, s, func() { ui.Text(c, "会话主区") })
+	tt := ui.NewTester(func() {
+		renderSidePaneSplit(s, func() { ui.Text("会话主区") })
 	}, int(sidePaneSplitTestWidth), int(sidePaneSplitTestHeight))
 	tt.Frame()
 	return tt
@@ -527,10 +528,10 @@ func TestInspectorTopInsetByPlatform(t *testing.T) {
 			defer s.close()
 			stubSidePanePanelRender(t, sidePaneFileID)
 			openFilePaneForTest(t, s)
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderSidePaneSplit(c, s, func() {
-					ui.Column(c).Fill().Children(func() {
-						ui.Row(c.Key("chat-header")).FillWidth().Height(HeaderHeight).Label("测试聊天标题栏")
+			tt := ui.NewTester(func() {
+				renderSidePaneSplit(s, func() {
+					ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+						ui.Row().Key("chat-header").Style(ui.Style{Width: style.Fill, Height: style.Px(HeaderHeight)}).Label("测试聊天标题栏")
 					})
 				})
 			}, tc.width, 700)
@@ -771,9 +772,9 @@ func TestSidePaneSplit_DragKeepsChatMinimum(t *testing.T) {
 	openFilePaneForTest(t, s)
 
 	var chatWidth float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSidePaneSplit(c, s, func() {
-			chatWidth = ui.Box(c).Fill().Label("主对话区").Bounds().W
+	tt := ui.NewTester(func() {
+		renderSidePaneSplit(s, func() {
+			chatWidth = ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Label("主对话区").Bounds().W
 		})
 	}, int(sidePaneSplitTestWidth), int(sidePaneSplitTestHeight))
 	tt.Frame()

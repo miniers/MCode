@@ -255,7 +255,7 @@ func TestPreviewFindButtonVisibilityAndCounter(t *testing.T) {
 
 	s := sidePaneTestState(t)
 	defer s.close()
-	tt := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600)
+	tt := ui.NewTester(func() { renderPreviewPanel(s) }, 800, 600)
 	if _, ok := tt.Find("页内查找"); ok {
 		t.Fatal("无页面内容时不应显示查找按钮")
 	}
@@ -296,8 +296,8 @@ func TestPreviewFindBarRenderAndAnimationSettles(t *testing.T) {
 			tab, _ := browserAttachTestPage(s, "https://example.test/doc")
 			inspectorSelect(s, sidePanePreviewID, false)
 
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				renderPreviewPanel(c, s)
+			tt := ui.NewTesterWith(func() {
+				renderPreviewPanel(s)
 			}, int(inspectorDefaultWidth), 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			tt.Frame()
 			tt.Advance(time.Second)

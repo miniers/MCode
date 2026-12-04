@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -56,8 +57,8 @@ func TestUIReview29SessionStatsConcurrentSwarm(t *testing.T) {
 		}
 	}()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSessionStatsPopover(c, s, "t1", "review29-stats", true)
+	tt := ui.NewTester(func() {
+		renderSessionStatsPopover(s, "t1", "review29-stats", true)
 	}, 360, 480)
 	for i := 0; i < 40; i++ {
 		tt.Frame()
@@ -107,10 +108,10 @@ func TestUIReview29CreditsErrorAndRetry(t *testing.T) {
 	})
 	t.Cleanup(func() { SetChatQuotaWindowsForProvider(s, th.Provider, nil) })
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("host")).Fill().Children(func() {
-			ui.Box(c.Key("spacer")).Grow(1)
-			renderComposerQuotaStrip(c, s, th)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Box().Key("spacer").Style(ui.Style{Grow: 1})
+			renderComposerQuotaStrip(s, th)
 		})
 	}, 520, 400)
 
@@ -143,8 +144,8 @@ func TestUIReview29CreditsErrorAndRetry(t *testing.T) {
 	t.Run("context usage panel shows credits error", func(t *testing.T) {
 		s2 := newChatState(client)
 		t.Cleanup(s2.close)
-		tt2 := ui.NewTester(func(c *ui.Context) {
-			renderUsagePanel(c, s2, &Thread{ID: "t2", Provider: "deepseek"})
+		tt2 := ui.NewTester(func() {
+			renderUsagePanel(s2, &Thread{ID: "t2", Provider: "deepseek"})
 		}, 400, 400)
 		waitFor(t, tt2, func() bool { return tt2.HasText("credits boom") })
 	})
@@ -160,8 +161,8 @@ func TestUIReview29CreditsErrorAndRetry(t *testing.T) {
 		}
 		s3 := newChatState(timeoutClient)
 		t.Cleanup(s3.close)
-		tt3 := ui.NewTester(func(c *ui.Context) {
-			renderUsagePanel(c, s3, &Thread{ID: "t3", Provider: "deepseek"})
+		tt3 := ui.NewTester(func() {
+			renderUsagePanel(s3, &Thread{ID: "t3", Provider: "deepseek"})
 		}, 400, 400)
 		waitFor(t, tt3, func() bool { return tt3.HasText("余额读取超时") })
 	})
@@ -173,17 +174,17 @@ func TestUIReview29ReduceMotionEndsImmediately(t *testing.T) {
 
 	t.Run("quota ring", func(t *testing.T) {
 		used := 10.0
-		actual := ui.NewTesterWith(func(c *ui.Context) {
-			renderComposerQuotaRing(c, "rm-ring", "额度", &quotaRingWindow{used: used}, nil)
+		actual := ui.NewTesterWith(func() {
+			renderComposerQuotaRing("rm-ring", "额度", &quotaRingWindow{used: used}, nil)
 		}, 40, 40, options)
 		used = 85.0
 		actual.Frame()
 
-		expected := ui.NewTesterWith(func(c *ui.Context) {
-			color := quotaLevelColor(c, used)
-			ui.Box(c.Key("expected")).Size(IconMD, IconMD).Children(func() {
-				ui.Image(c, makeQuotaRingSVG(isDark(c), used/100, 0, true, false, color, ThemeSecondaryText(c))).
-					Size(IconMD, IconMD).
+		expected := ui.NewTesterWith(func() {
+			color := quotaLevelColor(used)
+			ui.Box().Key("expected").Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD)}).Children(func() {
+				ui.Image(makeQuotaRingSVG(isDark(), used/100, 0, true, false, color, ThemeSecondaryText())).
+					Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD)}).
 					Fit(ui.Contain)
 			})
 		}, 40, 40, options)
@@ -200,10 +201,10 @@ func TestUIReview29ReduceMotionEndsImmediately(t *testing.T) {
 	t.Run("model picker page", func(t *testing.T) {
 		depth := 0
 		state := &ModelPickerState{}
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			page := ui.Column(c.Key("rm-page"))
-			modelPickerPageTransition(c, page, state, depth)
-			page.Children(func() { ui.Text(c, "模型列表页") })
+		tt := ui.NewTesterWith(func() {
+			page := ui.Column().Key("rm-page")
+			modelPickerPageTransition(page, state, depth)
+			page.Children(func() { ui.Text("模型列表页") })
 		}, 240, 120, options)
 		depth = 1
 		tt.Frame()
@@ -217,8 +218,8 @@ func TestUIReview29ReduceMotionEndsImmediately(t *testing.T) {
 
 	t.Run("effort signal", func(t *testing.T) {
 		current := "low"
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			renderEffortSignal(c, "rm-signal", EffortSliderCardProps{
+		tt := ui.NewTesterWith(func() {
+			renderEffortSignal("rm-signal", EffortSliderCardProps{
 				Efforts:       []string{"low", "medium", "high"},
 				Current:       current,
 				DefaultEffort: "medium",
@@ -267,18 +268,21 @@ func TestUIReview29NarrowLayoutBounds(t *testing.T) {
 			})
 			t.Cleanup(func() { SetChatQuotaWindowsForProvider(s, th.Provider, nil) })
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Row(c.Key("shell")).Fill().Children(func() {
+			tt := ui.NewTester(func() {
+				ui.Row().Key("shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if float32(tc.winW) > tc.mainW {
-						ui.Box(c.Key("left-pane")).Grow(1).FillHeight()
+						ui.Box().Key("left-pane").Style(ui.Style{Grow: 1, Height: style.Fill})
 					}
-					ui.Column(c.Key("main-pane")).Width(tc.mainW).FillHeight().Children(func() {
-						ui.Box(c.Key("main-spacer")).Grow(1)
-						ui.Row(c.Key("bottom-bar")).FillWidth().AlignItems(ui.Center).Children(func() {
-							ui.Row(c.Key("quota-slot")).Grow(1).MinWidth(0).Shrink(1).ClipX().Children(func() {
-								renderComposerQuotaStrip(c, s, th)
+					ui.Column().Key("main-pane").Style(ui.Style{Width: style.Px(tc.mainW), Height: style.Fill}).Children(func() {
+						ui.Box().Key("main-spacer").Style(ui.Style{Grow: 1})
+						ui.Row().Key("bottom-bar").Style(ui.Style{Width: style.Fill, Align: style.Center}).Children(func() {
+							// TODO(mygo 1.0): .ClipX is not in 1.0: see docs/ui/migration.md
+							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							ui.Row().Key("quota-slot").Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Shrink(1).ClipX().Children(func() {
+								renderComposerQuotaStrip(s, th)
 							})
-							renderContextMeter(c, s, th)
+							renderContextMeter(s, th)
 						})
 					})
 				})

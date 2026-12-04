@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -41,13 +42,13 @@ func parseStewardResult(text string) (stewardResult, bool) {
 	return result, true
 }
 
-func renderStewardResult(c *ui.Context, s *chatState, m Message, liveID, lastLiveID string, isLastAssistant, hasUsage bool, turnUsage TokenUsage, turnDur time.Duration, suppressTurnEnd bool) ui.Element {
+func renderStewardResult(s *chatState, m Message, liveID, lastLiveID string, isLastAssistant, hasUsage bool, turnUsage TokenUsage, turnDur time.Duration, suppressTurnEnd bool) ui.Element {
 	if m.Role == "system" {
-		return renderSystemMessage(c, s, m)
+		return renderSystemMessage(s, m)
 	}
 	result, ok := parseStewardResult(m.Text)
 	if !ok {
-		return renderAssistantMessage(c, s, m, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, turnDur, suppressTurnEnd)
+		return renderAssistantMessage(s, m, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, turnDur, suppressTurnEnd)
 	}
 
 	text := result.Title + "：" + result.Summary
@@ -57,20 +58,22 @@ func renderStewardResult(c *ui.Context, s *chatState, m Message, liveID, lastLiv
 		text = result.Summary
 	}
 	m.Text = text
-	return ui.Column(c.Key("steward-result-" + m.ID)).
-		FillWidth().MaxWidth(timelineContentMaxWidth(s)).AlignSelf(ui.Center).
+	return ui.Column().Key("steward-result-" + m.ID).
+		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), AlignSelf: style.Center}).
 		Children(func() {
-			renderAssistantMessage(c, s, m, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, turnDur, suppressTurnEnd)
+			renderAssistantMessage(s, m, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, turnDur, suppressTurnEnd)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if result.Thread != "" {
-				ui.Row(c.Key("steward-result-actions-"+m.ID)).Margin(Space0, 0, 0, 0).Children(func() {
+				ui.Row().Key("steward-result-actions-" + m.ID).Style(ui.Style{Margin: style.Pad(Space0, 0, 0, 0)}).Children(func() {
 					if result.Owner {
 						task := KanbanTask{ID: result.Task, ThreadID: result.Thread, Title: result.Title, Status: result.Status, ResultSummary: result.Summary}
 						if live, ok := s.stewardBoardTaskByID(result.Task); ok {
 							task.Status, task.Column = live.Status, live.Column
 						}
-						renderStewardTaskChip(c, s, "steward-result-open-"+m.ID, task)
+						renderStewardTaskChip(s, "steward-result-open-"+m.ID, task)
 					} else {
-						Button(c.Key("steward-result-open-"+m.ID), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Text:    locale.T("tlStewardOpenTask"),
 							Variant: ButtonSecondary,
 							Size:    ControlMD,
@@ -208,7 +211,7 @@ func (s *chatState) stewardTaskRevision(snapshot stewardTaskSnapshot) int {
 	return 0
 }
 
-func renderStewardTaskBand(c *ui.Context, s *chatState, selectedID string) {
+func renderStewardTaskBand(s *chatState, selectedID string) {
 	if s == nil {
 		return
 	}
@@ -252,24 +255,28 @@ func renderStewardTaskBand(c *ui.Context, s *chatState, selectedID string) {
 	if ks := getKanbanState(s); ks != nil {
 		busy = kanbanTaskBusy(ks, snapshot.ID)
 	}
-	band := ui.Row(c.Key("steward-task-band-"+snapshot.ID)).
-		FillWidth().MaxWidth(timelineContentMaxWidth(s)).AlignSelf(ui.Center).
-		AlignItems(ui.Center).Gap(Space3).Padding(Space2, Space3).
-		Radius(RadiusSM).Background(ThemeHover(c))
-	alpha := band.AnimateTo("enter", 1, ui.Animation{Duration: animateDuration(c, DurBase), Ease: motionEaseStandard})
+	band := ui.Row().Key("steward-task-band-" + snapshot.ID).
+		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), AlignSelf: style.Center, Align: style.Center, Gap: Space3, Padding: style.Pad(
+			Space2, Space3), Radius: RadiusSM, Background: ThemeHover()})
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
+	alpha := band.AnimateTo("enter", 1, ui.Animation{Duration: animateDuration(DurBase), Ease: motionEaseStandard})
+	// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	band.Opacity(alpha).Children(func() {
-		kanbanToneBadge(c, "steward-task-status-"+snapshot.ID, label, kanbanStatusColor(c, snapshot.Status))
+		kanbanToneBadge("steward-task-status-"+snapshot.ID, label, kanbanStatusColor(snapshot.Status))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if reason != "" {
-			reasonText := ui.Text(c, reason).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").
-				FontSize(scaledFont(TypeBody)).TextColor(ThemeSecondaryText(c))
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			reasonText := ui.Text(reason).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…", FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText()}).Shrink(1)
+
 			if reasonText.Truncated() {
 				reasonText.Tooltip(reason)
 			}
 		} else if canCancel {
-			ui.Box(c.Key("steward-task-band-spacer-" + snapshot.ID)).Grow(1)
+			ui.Box().Key("steward-task-band-spacer-" + snapshot.ID).Style(ui.Style{Grow: 1})
 		}
 		if canCancel {
-			Button(c.Key("steward-task-cancel-"+snapshot.ID), ButtonOpts{
+			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+			Button(ButtonOpts{
 				Text:     locale.T("tlStewardCancelTask"),
 				Variant:  ButtonSecondary,
 				Size:     ControlSM,
@@ -283,7 +290,7 @@ func renderStewardTaskBand(c *ui.Context, s *chatState, selectedID string) {
 			})
 		}
 	})
-	renderCancelTaskConfirmDialog(c, "steward-task-cancel-dialog-"+snapshot.ID, cancelOpen && canCancel, busy,
+	renderCancelTaskConfirmDialog("steward-task-cancel-dialog-"+snapshot.ID, cancelOpen && canCancel, busy,
 		func() {
 			s.mu.Lock()
 			s.stewardTaskCancelID = ""

@@ -191,9 +191,11 @@ func TestUIReview19_RenderDockAsyncRestore(t *testing.T) {
 	terminalMu.Unlock()
 
 	// 若在渲染栈内同步读盘，NewTester 首帧就会在 <-gate 处阻塞。
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.setUIServices(c.Services())
-		renderTerminalDock(c, s)
+		renderTerminalDock(s)
 	}, 800, 600)
 
 	terminalMu.Lock()
@@ -262,9 +264,11 @@ func TestUIReview19_NoBlinkAndCopyAndNarrowSearchBar(t *testing.T) {
 	terminalMu.Unlock()
 
 	const narrowWidth = 280
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.setUIServices(c.Services())
-		renderTerminalDock(c, s)
+		renderTerminalDock(s)
 	}, narrowWidth, 300)
 
 	if _, ok := tt.Find("收起终端"); !ok {

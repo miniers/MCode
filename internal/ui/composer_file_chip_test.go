@@ -4,12 +4,13 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/agentconf"
 )
 
 func TestComposerTagRunDeletesWhole(t *testing.T) {
-	tagColor := ui.RGB(0, 100, 200)
+	tagColor := style.RGB(0, 100, 200)
 	setupMention := func(t *testing.T) (*chatState, *ui.Tester) {
 		t.Helper()
 		fake := NewFakeClient()

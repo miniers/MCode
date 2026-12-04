@@ -16,7 +16,7 @@ func TestKanbanNewTaskCancelDoesNotSubmit(t *testing.T) {
 	ks.showNewTask = true
 	ks.projectID = "project"
 	ks.newTaskTitle = "未保存的任务"
-	tt := ui.NewTester(func(c *ui.Context) { renderKanbanNewTaskSheet(c, s) }, 1000, 800)
+	tt := ui.NewTester(func() { renderKanbanNewTaskSheet(s) }, 1000, 800)
 	tt.Frame()
 	if err := tt.Click("取消"); err != nil {
 		t.Fatal(err)
@@ -37,7 +37,7 @@ func TestScriptsSheetInvalidDoesNotSave(t *testing.T) {
 	st.open = true
 	st.threadID = "thread"
 	st.rows = []*scriptsSheetRow{{name: "无效脚本"}}
-	tt := ui.NewTester(func(c *ui.Context) { renderScriptsSheet(c, s) }, 1000, 800)
+	tt := ui.NewTester(func() { renderScriptsSheet(s) }, 1000, 800)
 	tt.Frame()
 	if err := tt.Click("保存脚本"); err != nil {
 		t.Fatal(err)

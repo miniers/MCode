@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 	"mcode/internal/testenv"
@@ -158,7 +159,7 @@ func TestGitPaneSyncButtonLabels(t *testing.T) {
 			if label != tc.label || action != tc.action {
 				t.Fatalf("同步状态 = %s/%s", label, action)
 			}
-			tt := ui.NewTester(func(c *ui.Context) { renderGitPaneToolbar(c, s, ps, tc.state, 600) }, 600, 100)
+			tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, tc.state, 600) }, 600, 100)
 			btnLabel := tc.label
 			if tc.action == "fetch" {
 				btnLabel = "刷新"
@@ -194,7 +195,7 @@ func TestGitPaneToolbarBackgroundRefresh(t *testing.T) {
 	s, ps, _ := gitPaneTestState(t)
 	ps.state = GitState{WorkDir: "/repo", Branch: "feature"}
 	ps.loading = true
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPaneToolbar(c, s, ps, ps.state, 600) }, 600, 100)
+	tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, ps.state, 600) }, 600, 100)
 	if _, ok := tt.Find("加载中"); ok {
 		t.Fatal("后台刷新时分支按钮不应显示加载指示器")
 	}
@@ -206,7 +207,7 @@ func TestGitPaneToolbarBackgroundRefresh(t *testing.T) {
 func TestGitPaneDetachedAndNarrowToolbar(t *testing.T) {
 	s, ps, client := gitPaneTestState(t)
 	state := GitState{WorkDir: "/repo", Detached: true, Head: "0123456789", HasUpstream: true, Ahead: 1}
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPaneToolbar(c, s, ps, state, 350) }, 350, 100)
+	tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, state, 350) }, 350, 100)
 	if node, ok := tt.Access("刷新"); !ok || node.Disabled || node.Description != "刷新" {
 		t.Fatalf("分离 HEAD 按钮 = %+v，%v", node, ok)
 	}
@@ -228,7 +229,7 @@ func TestGitPaneDetachedAndNarrowToolbar(t *testing.T) {
 func TestGitPaneOpConflictAndAgentBusy(t *testing.T) {
 	s, ps, _ := gitPaneTestState(t)
 	ps.op = git.OpState{Kind: git.OpRebase, Branch: "feature", Onto: "main", Step: 2, Total: 5, Conflicts: []git.ConflictFile{{}}}
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPaneOpBanner(c, s, ps) }, 700, 100)
+	tt := ui.NewTester(func() { renderGitPaneOpBanner(s, ps) }, 700, 100)
 	if node, ok := tt.Access("继续"); !ok || !node.Disabled || node.Description != "还有 1 个冲突" {
 		t.Fatalf("继续按钮 = %+v，%v", node, ok)
 	}
@@ -260,7 +261,7 @@ func TestGitPaneOpConflictAndAgentBusy(t *testing.T) {
 func TestGitPaneCanceledFailureHidden(t *testing.T) {
 	_, ps, _ := gitPaneTestState(t)
 	ps.fail(errors.New("failed to push some refs"))
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPaneFailure(c, ps) }, 600, 240)
+	tt := ui.NewTester(func() { renderGitPaneFailure(ps) }, 600, 240)
 	if !tt.HasText("远端有新的提交") || !tt.HasText("拉取并重试") {
 		t.Fatal("推送拒绝后缺少错误横幅")
 	}
@@ -420,7 +421,7 @@ func TestGitPaneForceConfirmFocusesCancel(t *testing.T) {
 	ps.state = GitState{Branch: "feature"}
 	ps.forceOpen = true
 	ps.forceBranch = "feature"
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPaneForceConfirm(c, ps) }, 600, 300)
+	tt := ui.NewTester(func() { renderGitPaneForceConfirm(ps) }, 600, 300)
 	tt.Frame()
 	if !tt.Focused("取消") {
 		t.Fatal("强制推送确认默认焦点不在取消")
@@ -438,7 +439,7 @@ func TestGitPaneForceConfirmFocusesCancel(t *testing.T) {
 func TestGitPaneUndoExpiresAndRestores(t *testing.T) {
 	s, ps, client := gitPaneTestState(t)
 	ps.showUndo("已丢弃改动", &git.Snapshot{})
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPaneUndo(c, ps) }, 400, 80)
+	tt := ui.NewTester(func() { renderGitPaneUndo(ps) }, 400, 80)
 	if !tt.HasText("撤销") {
 		t.Fatal("缺少撤销入口")
 	}
@@ -461,21 +462,21 @@ func TestGitPaneUndoExpiresAndRestores(t *testing.T) {
 }
 
 func TestGitStatusPresentationAndConflicts(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		for _, tc := range []struct {
 			code   byte
 			letter string
-			color  ui.Color
+			color  style.Color
 		}{
-			{'M', "M", ThemeWarning(c)}, {'A', "A", ThemeSuccess(c)}, {'D', "D", ThemeDanger(c)},
-			{'R', "R", ThemeAccent(c)}, {'C', "C", ThemeAccent(c)}, {'?', "?", ThemeSuccess(c).Alpha(0.7)}, {'U', "!", ThemeDanger(c)},
+			{'M', "M", ThemeWarning()}, {'A', "A", ThemeSuccess()}, {'D', "D", ThemeDanger()},
+			{'R', "R", ThemeAccent()}, {'C', "C", ThemeAccent()}, {'?', "?", ThemeSuccess().Alpha(0.7)}, {'U', "!", ThemeDanger()},
 		} {
-			letter, color := gitStatusPresentation(c, tc.code)
+			letter, color := gitStatusPresentation(tc.code)
 			if letter != tc.letter || color != tc.color {
 				t.Errorf("状态 %c = %q/%v", tc.code, letter, color)
 			}
 		}
-		if got := gitLaneColors(c); got != [6]ui.Color{ThemeAccent(c), ThemeSuccess(c), ThemeWarning(c), ThemePlan(c), ThemeCaution(c), ThemeSecondaryText(c)} {
+		if got := gitLaneColors(); got != [6]style.Color{ThemeAccent(), ThemeSuccess(), ThemeWarning(), ThemePlan(), ThemeCaution(), ThemeSecondaryText()} {
 			t.Error("提交图轨道颜色错误")
 		}
 	}, 100, 100)
@@ -614,7 +615,7 @@ func TestGitPaneRoundEndRefreshAndSessionLifecycle(t *testing.T) {
 func TestGitPaneMissingCapabilityEmpty(t *testing.T) {
 	s := sidePaneTestState(t)
 	defer s.close()
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPane(c, s) }, 480, 300)
+	tt := ui.NewTester(func() { renderGitPane(s) }, 480, 300)
 	if !tt.HasText("Git") {
 		t.Fatal("缺少 Git 空状态")
 	}
@@ -628,7 +629,7 @@ func TestGitPaneEmptyStates(t *testing.T) {
 	ps.mu.Lock()
 	ps.visible = true
 	ps.mu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPane(c, s) }, 480, 300)
+	tt := ui.NewTester(func() { renderGitPane(s) }, 480, 300)
 	if !tt.HasText("当前目录不是 Git 仓库") {
 		t.Fatal("缺少非仓库空状态")
 	}
@@ -642,10 +643,10 @@ func TestGitPaneEmptyStates(t *testing.T) {
 }
 
 func TestGitStatusSharedPresentation(t *testing.T) {
-	ui.NewTester(func(c *ui.Context) {
+	ui.NewTester(func() {
 		for _, code := range []string{"M", "A", "D", "R", "C", "?", "U"} {
-			letter, _, color := fileTreeStatusPresentation(c, code)
-			want, wantColor := gitStatusPresentation(c, code[0])
+			letter, _, color := fileTreeStatusPresentation(code)
+			want, wantColor := gitStatusPresentation(code[0])
 			if letter != want || color != wantColor {
 				t.Errorf("文件树状态 %s 未复用 Git 状态色", code)
 			}
@@ -667,7 +668,7 @@ func TestGitPaneWatchUsesRepositoryRoot(t *testing.T) {
 func TestGitPaneMoreMenuConsolidatedActions(t *testing.T) {
 	s, ps, _ := gitPaneTestState(t)
 	state := GitState{WorkDir: "/repo", Branch: "feature"}
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPaneToolbar(c, s, ps, state, 600) }, 1000, 800)
+	tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, state, 600) }, 1000, 800)
 	if err := tt.Click("Git 更多操作"); err != nil {
 		t.Fatal(err)
 	}
@@ -713,7 +714,7 @@ func TestGitPaneMoreMenuConsolidatedActions(t *testing.T) {
 func TestGitPaneMenuSinglePull(t *testing.T) {
 	s, ps, client := gitPaneTestState(t)
 	state := GitState{WorkDir: "/repo", Branch: "feature", HasUpstream: true, Ahead: 1}
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPaneToolbar(c, s, ps, state, 600) }, 1000, 800)
+	tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, state, 600) }, 1000, 800)
 	if err := tt.Click("Git 更多操作"); err != nil {
 		t.Fatal(err)
 	}
@@ -760,7 +761,7 @@ func TestGitPaneStageFailureDoesNotCommit(t *testing.T) {
 	ps.entries = []git.StatusEntry{{Path: "a.go", Worktree: 'M'}}
 	st := gitChangesStateFor(ps)
 	st.root, st.draft = root, "保留草稿"
-	tt := ui.NewTester(func(c *ui.Context) { renderGitComposerForTest(c, s, ps) }, 600, 600)
+	tt := ui.NewTester(func() { renderGitComposerForTest(s, ps) }, 600, 600)
 	if err := tt.Click("提交全部 1 个文件"); err != nil {
 		t.Fatal(err)
 	}
@@ -831,7 +832,7 @@ func TestGitStashDialogCreatesWithMessage(t *testing.T) {
 	ps.stash = d
 	d.openStashDialog()
 	gitPaneWait(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.loading })
-	tt := ui.NewTester(func(c *ui.Context) { renderGitStashDialog(c, d) }, 800, 700)
+	tt := ui.NewTester(func() { renderGitStashDialog(d) }, 800, 700)
 	tt.Advance(DurSheet)
 	if err := tt.Click("贮藏信息"); err != nil {
 		t.Fatal(err)
@@ -921,7 +922,7 @@ func TestGitPaneCommitFailureKeepsThreadDraft(t *testing.T) {
 	ps.entries = []git.StatusEntry{{Path: "a.go", Index: 'M'}}
 	st := gitChangesStateFor(ps)
 	st.root, st.draft = ps.state.WorkDir, "原会话草稿"
-	tt := ui.NewTester(func(c *ui.Context) { renderGitComposerForTest(c, s, ps) }, 600, 600)
+	tt := ui.NewTester(func() { renderGitComposerForTest(s, ps) }, 600, 600)
 	if err := tt.Click("提交 1 个文件"); err != nil {
 		t.Fatal(err)
 	}
@@ -969,7 +970,7 @@ func TestGitPaneFailureRecoveryButtons(t *testing.T) {
 			_, ps, client := gitPaneTestState(t)
 			ps.failure = &git.Failure{Kind: tc.kind, Title: "操作失败"}
 			ps.syncing = true
-			tt := ui.NewTester(func(c *ui.Context) { renderGitPaneFailure(c, ps) }, 600, 240)
+			tt := ui.NewTester(func() { renderGitPaneFailure(ps) }, 600, 240)
 			if node, ok := tt.Access(tc.label); !ok || !node.Disabled {
 				t.Fatalf("同步时按钮未禁用：%+v", node)
 			}
@@ -993,7 +994,7 @@ func TestGitPaneFailureRecoveryButtons(t *testing.T) {
 func TestGitPaneConflictOpensFirstFile(t *testing.T) {
 	s, ps, _ := gitPaneTestState(t)
 	ps.op = git.OpState{Kind: git.OpRebase, Conflicts: []git.ConflictFile{{Path: "first.go"}, {Path: "second.go"}}}
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPaneOpBanner(c, s, ps) }, 800, 120)
+	tt := ui.NewTester(func() { renderGitPaneOpBanner(s, ps) }, 800, 120)
 	if err := tt.Click("· 2 个冲突"); err != nil {
 		t.Fatal(err)
 	}
@@ -1009,7 +1010,7 @@ func TestGitPaneConflictOpensFirstFile(t *testing.T) {
 func TestGitPaneOpBannerAIResolve(t *testing.T) {
 	s, ps, fake := gitPaneTestState(t)
 	ps.op = git.OpState{Kind: git.OpRebase, Conflicts: []git.ConflictFile{{Path: "first.go"}, {Path: "second.go"}}}
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPaneOpBanner(c, s, ps) }, 800, 120)
+	tt := ui.NewTester(func() { renderGitPaneOpBanner(s, ps) }, 800, 120)
 	if _, ok := tt.Access("交给 AI 解决"); !ok {
 		t.Fatal("有冲突时缺少交给 AI 解决")
 	}
@@ -1200,7 +1201,7 @@ func TestGitPaneSwitchStashRefreshAndRestore(t *testing.T) {
 			base.paneMu.Unlock()
 			ps.requestRefresh()
 			gitPaneWait(t, func() bool { ps.mu.Lock(); defer ps.mu.Unlock(); return !ps.refreshing && ps.switchStash != nil })
-			tt := ui.NewTester(func(c *ui.Context) { renderGitPaneSwitchStash(c, ps) }, 600, 100)
+			tt := ui.NewTester(func() { renderGitPaneSwitchStash(ps) }, 600, 100)
 			if !tt.HasText("有切换分支前的改动") {
 				t.Fatal("缺少恢复横幅")
 			}
@@ -1303,7 +1304,7 @@ func TestGitPaneHeaderSingleRefreshAndMore(t *testing.T) {
 	noGitDP.scope = "all"
 	diffPanelMu.Unlock()
 	noGitState.loadDiff("t1", "")
-	ttNoGit := ui.NewTester(func(c *ui.Context) { renderGitPane(c, noGitState) }, 480, 400)
+	ttNoGit := ui.NewTester(func() { renderGitPane(noGitState) }, 480, 400)
 	waitFor(t, ttNoGit, func() bool { return ttNoGit.HasText("x.go") })
 	if _, ok := ttNoGit.Find("Git 更多操作"); ok {
 		t.Fatal("无 Git 能力时不应渲染第 1 行")
@@ -1340,7 +1341,7 @@ func TestGitPaneHeaderUnifiedMoreMenu(t *testing.T) {
 	}
 	s.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPane(c, s) }, 760, 720)
+	tt := ui.NewTester(func() { renderGitPane(s) }, 760, 720)
 	gitHistoryWaitLoaded(t, h)
 	waitFor(t, tt, func() bool { return tt.HasText("a.go") })
 
@@ -1460,7 +1461,7 @@ func TestGitPaneHeaderStopCancelsAll(t *testing.T) {
 		t.Fatal("状态刷新未开始")
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPane(c, s) }, 600, 480)
+	tt := ui.NewTester(func() { renderGitPane(s) }, 600, 480)
 	tt.Frame()
 	if err := tt.Click("停止"); err != nil {
 		t.Fatalf("点击停止失败: %v", err)
@@ -1627,9 +1628,9 @@ func TestGitPaneHeaderCommentsStripAnimatesAndSettles(t *testing.T) {
 			client.SetReviewSnapshot("git-test", "uncommitted", "", "", ReviewSnapshot{Scope: "uncommitted", HeadRevision: "h1"})
 
 			builds := 0
-			tt := ui.NewTesterWith(func(c *ui.Context) {
+			tt := ui.NewTesterWith(func() {
 				builds++
-				renderGitPane(c, s)
+				renderGitPane(s)
 			}, 480, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			gitHistoryWaitLoaded(t, h)
 			tt.Frame()

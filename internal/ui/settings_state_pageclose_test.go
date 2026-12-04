@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -35,13 +36,13 @@ func TestSettingsState_PageClose(t *testing.T) {
 	st.mu.Unlock()
 
 	// 与真实设置面板同构：左导航、右详情；面板由详情区挂在最上层。
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c.Key("test-settings-page-close")).Fill().Children(func() {
-			ui.Column(c.Key("test-settings-page-close-nav")).Width(300).FillHeight().Children(func() {
-				renderSettingsNav(c, st)
+	tt := ui.NewTester(func() {
+		ui.Row().Key("test-settings-page-close").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+			ui.Column().Key("test-settings-page-close-nav").Style(ui.Style{Width: 300, Height: s.Fill}).Children(func() {
+				renderSettingsNav(st)
 			})
-			ui.Column(c.Key("test-settings-page-close-main")).Grow(1).Children(func() {
-				renderSettingsDetail(c, st)
+			ui.Column().Key("test-settings-page-close-main").Style(ui.Style{Grow: 1}).Children(func() {
+				renderSettingsDetail(st)
 			})
 		})
 	}, 1200, 1600)

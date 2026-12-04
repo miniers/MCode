@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 )
@@ -24,24 +25,22 @@ func TestSettingsSearchHighlightVisibleWithReduceMotion(t *testing.T) {
 	}
 
 	opts := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
-	actual := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Scroll(c).Fill().Children(func() {
-			row := ui.Row(c.Key("target-row")).FillWidth().Height(ControlMD)
-			applySettingsRowFocus(c, row, "target-row").Children(func() { ui.Text(c, "命中行") })
+	actual := ui.NewTesterWith(func() {
+		ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+			row := ui.Row().Key("target-row").Style(ui.Style{Width: s.Fill, Height: s.Px(ControlMD)})
+			applySettingsRowFocus(row, "target-row").Children(func() { ui.Text("命中行") })
 		})
 	}, 300, 100, opts)
-	expected := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Scroll(c).Fill().Children(func() {
-			ui.Row(c.Key("target-row")).FillWidth().Height(ControlMD).
-				Border(settingsSearchPulseBorder, ThemeAccent(c).Alpha(settingsSearchPulseMaxAlpha)).
-				Radius(settingsSearchPulseRadius).
-				Children(func() { ui.Text(c, "命中行") })
+	expected := ui.NewTesterWith(func() {
+		ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+			ui.Row().Key("target-row").Style(ui.Style{Width: s.Fill, Height: s.Px(ControlMD), BorderWidth: settingsSearchPulseBorder, BorderColor: ThemeAccent().Alpha(settingsSearchPulseMaxAlpha), Radius: settingsSearchPulseRadius}).
+				Children(func() { ui.Text("命中行") })
 		})
 	}, 300, 100, opts)
-	noHighlight := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Scroll(c).Fill().Children(func() {
-			ui.Row(c.Key("target-row")).FillWidth().Height(ControlMD).
-				Children(func() { ui.Text(c, "命中行") })
+	noHighlight := ui.NewTesterWith(func() {
+		ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+			ui.Row().Key("target-row").Style(ui.Style{Width: s.Fill, Height: s.Px(ControlMD)}).
+				Children(func() { ui.Text("命中行") })
 		})
 	}, 300, 100, opts)
 
@@ -65,8 +64,8 @@ func TestSettingsNavSearchClearable(t *testing.T) {
 	st.open = true
 	st.currentPage = "general"
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsWindow(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsWindow(st)
 	}, 960, 680)
 	tt.Frame()
 

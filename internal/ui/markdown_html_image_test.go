@@ -86,9 +86,9 @@ func TestMarkdownHTMLImage_BlockAndInline(t *testing.T) {
 	}, "\n")
 
 	var opts *markdown.Options
-	tester := ui.NewTester(func(c *ui.Context) {
-		opts = markdownDocOptions(c, s, 13, dir)
-		markdown.View(c, src, opts)
+	tester := ui.NewTester(func() {
+		opts = markdownDocOptions(s, 13, dir)
+		markdown.View(src, opts)
 	}, 600, 400)
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tester.SetDark(true)
@@ -123,11 +123,11 @@ func TestMarkdownDocOptions(t *testing.T) {
 
 	s := &chatState{}
 	var opts1, opts2, optsOtherDir, optsOtherSize *markdown.Options
-	tester := ui.NewTester(func(c *ui.Context) {
-		opts1 = markdownDocOptions(c, s, 13, dir1)
-		opts2 = markdownDocOptions(c, s, 13, dir1)
-		optsOtherDir = markdownDocOptions(c, s, 13, dir2)
-		optsOtherSize = markdownDocOptions(c, s, 15, dir1)
+	tester := ui.NewTester(func() {
+		opts1 = markdownDocOptions(s, 13, dir1)
+		opts2 = markdownDocOptions(s, 13, dir1)
+		optsOtherDir = markdownDocOptions(s, 13, dir2)
+		optsOtherSize = markdownDocOptions(s, 15, dir1)
 	}, 200, 100)
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tester.Frame()

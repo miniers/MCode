@@ -34,7 +34,7 @@ func TestChatListAppendDoesNotSlideRows(t *testing.T) {
 	s.markRevealBaselineLocked(msgs)
 	s.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderChat(c, s) }, 900, 700)
+	tt := ui.NewTester(func() { renderChat(s) }, 900, 700)
 	waitFor(t, tt, func() bool { return s.chatListState.AtEnd() && tt.HasText("回答-20") })
 	tt.Advance(3 * time.Second)
 	tt.Frame()

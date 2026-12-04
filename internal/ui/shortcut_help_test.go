@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -181,15 +182,15 @@ func TestInspectorDefaultShortcut(t *testing.T) {
 }
 
 func TestShortcutHelpRowWithoutKey(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderShortcutHelpRow(c, appShortcut{id: "unbound", title: "无绑定"}, nil)
+	tt := ui.NewTester(func() {
+		renderShortcutHelpRow(appShortcut{id: "unbound", title: "无绑定"}, nil)
 	}, 400, 50)
 	if _, ok := tt.Find("无绑定"); !ok {
 		t.Fatal("未渲染标题")
 	}
-	baseline := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c.Key("baseline")).FillWidth().Height(ControlMD).Gap(Space3).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "无绑定").FontSize(uiFont(TypeBody)).TextColor(ThemePrimaryText(c)).Grow(1).SingleLine()
+	baseline := ui.NewTester(func() {
+		ui.Row().Key("baseline").Style(ui.Style{Width: s.Fill, Height: s.Px(ControlMD), Gap: Space3, Align: s.Center}).Children(func() {
+			ui.Text("无绑定").Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
 		})
 	}, 400, 50)
 	if !bytes.Equal(tt.Image().Pix, baseline.Image().Pix) {

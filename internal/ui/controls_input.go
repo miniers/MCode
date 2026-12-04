@@ -1,13 +1,14 @@
 package mcodeui
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
 
 type TextFieldProps struct {
 	Key         any
-	Value       *string
+	Value       *ui.Signal[string]
 	Placeholder string
 	Label       string
 	Size        float32
@@ -27,23 +28,26 @@ type TextFieldProps struct {
 	ClearLabel string
 	Password   bool
 	ReadOnly   bool
-	Focused    bool
-	AutoFocus  bool
-	Disabled   bool
-	OnChange   func(string)
-	OnSubmit   func(string)
-	// OnFocusChange 每帧报告输入框是否持有焦点，供调用方跟踪失焦时机。
+	// Focused 由假变真时聚焦输入框（挂载时已为真则作为自动聚焦）；传 sig.Get 或闭包，nil 为否。
+	Focused   func() bool
+	AutoFocus bool
+	Disabled  func() bool // 可变状态：传 sig.Get 或闭包；nil 为否
+	// OnChange 在 Value 变化时调用（程序写入也算），挂载时不调用。
+	OnChange func(string)
+	OnSubmit func(string)
+	// OnFocusChange 在输入框获得或失去焦点时调用，供调用方跟踪失焦时机。
 	OnFocusChange func(bool)
-	OnKeyDown     func(k ui.TextKey) bool
+	// OnKeyDown 只对单行输入生效。
+	OnKeyDown func(k ui.TextKey) bool
 	// Trailing 渲染在输入框行内、清空按钮之后的附加控件。
 	Trailing func()
 }
 
 type inputColors struct {
-	border, strong, accent ui.Color
+	border, strong, accent s.Color
 }
 
-func inputBorderColor(focused, hovered, disabled, windowActive bool, colors inputColors) ui.Color {
+func inputBorderColor(focused, hovered, disabled, windowActive bool, colors inputColors) s.Color {
 	if disabled || !windowActive {
 		return colors.border
 	}
@@ -56,25 +60,56 @@ func inputBorderColor(focused, hovered, disabled, windowActive bool, colors inpu
 	return colors.border
 }
 
-func TextField(c *ui.Context, p TextFieldProps) ui.Element {
-	return renderTextField(c, p, false)
+func TextField(p TextFieldProps) ui.Element {
+	return renderTextField(p, false)
 }
 
-func SearchField(c *ui.Context, p TextFieldProps) ui.Element {
+func SearchField(p TextFieldProps) ui.Element {
 	if p.Icon == nil {
 		p.Icon = IconSearch()
 	}
-	return renderTextField(c, p, true)
+	return renderTextField(p, true)
 }
 
-func renderTextField(c *ui.Context, p TextFieldProps, search bool) ui.Element {
-	ctx := c
-	if p.Key != nil {
-		ctx = c.Key(p.Key)
+// textAreaLineHeight 是多行输入的行高倍数；指定 MinLines、MaxLines 时用它换算高度。
+const textAreaLineHeight float32 = 1.4
+
+// watchFocusRequest 在 want 由假变真时调用 focus；挂载时已为真则调用 first（元素尚未布局，应是 AutoFocus）。
+func watchFocusRequest(want func() bool, first, focus func()) {
+	if want == nil {
+		return
 	}
+	mounted := false
+	ui.Watch(want, func(on, _ bool) {
+		switch {
+		case !on:
+		case mounted:
+			focus()
+		default:
+			first()
+		}
+		mounted = true
+	})
+}
+
+// watchValue 在 value 变化时调用 fn，挂载时不调用。
+func watchValue(value *ui.Signal[string], fn func(string)) {
+	if fn == nil {
+		return
+	}
+	mounted := false
+	ui.Watch(value.Get, func(v, _ string) {
+		if mounted {
+			fn(v)
+		}
+		mounted = true
+	})
+}
+
+func renderTextField(p TextFieldProps, search bool) ui.Element {
 	value := p.Value
 	if value == nil {
-		value = new(string)
+		value = ui.NewSignal("")
 	}
 	height, radius, font := ControlMD, RadiusMD, TypeBody
 	if search {
@@ -83,154 +118,173 @@ func renderTextField(c *ui.Context, p TextFieldProps, search bool) ui.Element {
 	if p.Size > 0 {
 		height = p.Size
 	}
-	background, text := ThemeSurfaceRaised(c), ThemePrimaryText(c)
-	if p.Disabled {
-		background, text = ThemeSurfaceCanvas(c), ThemeTertiaryText(c)
-	}
 	label := p.Label
 	if label == "" {
 		label = p.Placeholder
 	}
+	disabled := func() bool { return isOn(p.Disabled) }
 	if p.Multiline {
-		return renderTextArea(c, ctx, p, value, label, radius, font, background, text)
+		return renderTextArea(p, value, label, radius, font, disabled)
 	}
-	row := ui.Row(ctx).Height(height).Radius(radius).Padding(0, Space3).
-		Gap(Space2).AlignItems(ui.Center).Background(background)
-	if p.Width > 0 {
-		row.Width(p.Width)
-	}
-	if p.MinWidth > 0 {
-		row.MinWidth(p.MinWidth)
-	}
-	if p.Grow {
-		row.Grow(1)
-	}
-	if p.FillWidth {
-		row.FillWidth()
+	focused := ui.NewSignal(false)
+	var in *ui.TextInputElement
+	// 点清空或尾部内嵌控件时，不让整行的点击把焦点抢回输入框。
+	overAccessory := false
+	row := ui.Row().Style(func() ui.Style {
+		off, active := disabled(), windowActiveFor()
+		colors := inputColors{border: ThemeBorder(), strong: ThemeOverlay(inputBorderStrongOpacity), accent: ThemeAccent()}
+		background := ThemeSurfaceRaised()
+		if off {
+			background = ThemeSurfaceCanvas()
+		}
+		st := ui.Style{
+			Height: s.Px(height), Radius: radius, Padding: s.Pad(0, Space3), Gap: Space2, Align: s.Center, Background: background,
+			BorderWidth: 1, BorderColor: inputBorderColor(focused.Get(), false, off, active, colors),
+			Hover: &ui.Style{BorderColor: inputBorderColor(focused.Get(), true, off, active, colors)},
+		}
+		if p.Width > 0 {
+			st.Width = s.Px(p.Width)
+		}
+		if p.MinWidth > 0 {
+			st.MinWidth = s.Px(p.MinWidth)
+		}
+		if p.Grow {
+			st.Grow = 1
+		}
+		if p.FillWidth {
+			st.Width = s.Fill
+		}
+		return st
+	})
+	if p.Key != nil {
+		row.Key(p.Key)
 	}
 	row.Children(func() {
 		if p.Icon != nil {
-			ui.Icon(c, p.Icon).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
+			ui.Icon(p.Icon).Style(func() ui.Style {
+				return ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemeSecondaryText()}
+			})
 		}
-		in := ui.TextInput(ctx.Key("input"), value).
-			Placeholder(p.Placeholder).PlaceholderColor(ThemeTertiaryText(c)).
-			FontSize(font).TextColor(text).BorderWidth(0).
-			Background(ui.Transparent).Padding(0).Grow(1).Disabled(p.Disabled)
+		// 外观由外层 row 负责：输入框本身没有底色与边框。
+		in = ui.TextInputBase(value).Placeholder(p.Placeholder)
+		if p.OnSubmit != nil {
+			in.OnSubmit(func() { p.OnSubmit(value.Peek()) })
+		}
+		if p.OnKeyDown != nil {
+			in.OnTextKey(p.OnKeyDown)
+		}
+		in.Password(p.Password).ReadOnly(p.ReadOnly)
+		in.Disabled(disabled).OnFocus(func(on bool) {
+			focused.Set(on)
+			if p.OnFocusChange != nil {
+				p.OnFocusChange(on)
+			}
+		}).Style(func() ui.Style {
+			text := ThemePrimaryText()
+			if disabled() {
+				text = ThemeTertiaryText()
+			}
+			return ui.Style{
+				PlaceholderColor: ThemeTertiaryText(), FontSize: font, TextColor: text, Grow: 1,
+				MinWidth: s.Px(80), Overflow: s.Clip,
+			}
+		})
 		if label != "" {
 			// 标签挂在输入框上，让按 Label 定位的点击直接命中输入框。
 			in.Label(label)
 		}
-		if p.Password {
-			in.Password()
+		in.Key("input")
+		if p.AutoFocus {
+			in.AutoFocus()
 		}
-		if p.ReadOnly {
-			in.ReadOnly(true)
-		}
-		overAccessory := false
-		if p.Clearable && *value != "" {
-			clearLabel := p.ClearLabel
-			if clearLabel == "" {
-				clearLabel = locale.T("miscClear")
-			}
-			clearBtn := IconButton(ctx, IconButtonProps{
-				Key: "clear", Icon: IconX(), Label: clearLabel, Size: ControlXS,
-				Variant: ButtonGhost, Disabled: p.Disabled,
-				OnClick: func() {
-					*value = ""
-					if p.OnChange != nil {
-						p.OnChange("")
-					}
-				},
+		watchFocusRequest(p.Focused, func() { in.AutoFocus() }, func() { in.Focus() })
+		watchValue(value, p.OnChange)
+		if p.Clearable {
+			ui.Show(func() bool { return value.Get() != "" }, func() {
+				clearLabel := p.ClearLabel
+				if clearLabel == "" {
+					clearLabel = locale.T("miscClear")
+				}
+				IconButton(IconButtonProps{
+					Key: "clear", Icon: IconX(), Label: clearLabel, Size: ControlXS,
+					Variant: ButtonGhost, Disabled: p.Disabled,
+					OnClick: func() { value.Set("") },
+				}).OnHover(func(over bool) { overAccessory = over })
+				ui.OnCleanup(func() { overAccessory = false })
 			})
-			overAccessory = overAccessory || clearBtn.Hovered()
 		}
 		if p.Trailing != nil {
-			trailing := ui.Row(ctx.Key("trailing")).Gap(Space1).AlignItems(ui.Center).Shrink(0)
-			trailing.Children(p.Trailing)
-			overAccessory = overAccessory || trailing.Hovered()
+			ui.Row().Key("trailing").Style(ui.Style{Gap: Space1, Align: s.Center, NoShrink: true}).
+				OnHover(func(over bool) { overAccessory = over }).Children(p.Trailing)
 		}
-		if !p.Disabled {
-			// 点击清空或尾部内嵌控件时，不让外层 row.Clicked() 把焦点抢回输入框。
-			if (row.Clicked() && !overAccessory) || p.Focused {
-				in.Focus()
-			}
-			if p.AutoFocus {
-				in.AutoFocus()
-			}
-			bindTextFieldInput(p, in, value)
+	})
+	row.OnClick(func() {
+		if !overAccessory {
+			in.Focus()
 		}
-		const inputBorderStrongOpacity = 0.22
-		row.Border(1, inputBorderColor(in.Focused(), row.Hovered(), p.Disabled, windowActiveFor(c), inputColors{
-			border: ThemeBorder(c), strong: ThemeOverlay(c, inputBorderStrongOpacity), accent: ThemeAccent(c),
-		}))
 	})
 	return row
 }
 
+// inputBorderStrongOpacity 是悬停时边框的遮罩不透明度。
+const inputBorderStrongOpacity = 0.22
+
 // renderTextArea 渲染多行输入：沿用单行的圆角与底色，边框跟随焦点变色。
-func renderTextArea(c *ui.Context, ctx *ui.Context, p TextFieldProps, value *string, label string, radius, font float32, background, text ui.Color) ui.Element {
-	area := ui.TextArea(ctx, value).
-		Radius(radius).
-		Padding(Space2, Space3).
-		Background(background).
-		Placeholder(p.Placeholder).
-		PlaceholderColor(ThemeTertiaryText(c)).
-		FontSize(font).
-		TextColor(text).
-		Disabled(p.Disabled)
-	if p.MinLines > 0 || p.MaxLines > 0 {
-		area.Lines(p.MinLines, p.MaxLines)
-	}
-	if p.MinHeight > 0 {
-		area.MinHeight(p.MinHeight)
-	}
-	if p.Width > 0 {
-		area.Width(p.Width)
-	}
-	if p.MinWidth > 0 {
-		area.MinWidth(p.MinWidth)
-	}
-	if p.Grow {
-		area.Grow(1)
-	}
-	if p.FillWidth {
-		area.FillWidth()
-	}
+func renderTextArea(p TextFieldProps, value *ui.Signal[string], label string, radius, font float32, disabled func() bool) ui.Element {
+	area := ui.TextArea(value).Placeholder(p.Placeholder)
 	if p.ReadOnly {
 		area.ReadOnly(true)
 	}
+	area.Disabled(disabled).Style(func() ui.Style {
+		background, text := ThemeSurfaceRaised(), ThemePrimaryText()
+		if disabled() {
+			background, text = ThemeSurfaceCanvas(), ThemeTertiaryText()
+		}
+		st := ui.Style{
+			Radius: radius, Padding: s.Pad(Space2, Space3), Background: background,
+			PlaceholderColor: ThemeTertiaryText(), FontSize: font, TextColor: text,
+		}
+		pad := 2 * Space2
+		if p.MinLines > 0 || p.MaxLines > 0 {
+			st.LineHeight = textAreaLineHeight
+		}
+		minHeight := p.MinHeight
+		if p.MinLines > 0 {
+			minHeight = max(minHeight, float32(p.MinLines)*font*textAreaLineHeight+pad)
+		}
+		if minHeight > 0 {
+			st.MinHeight = s.Px(minHeight)
+		}
+		if p.MaxLines > 0 {
+			st.MaxHeight = s.Px(float32(p.MaxLines)*font*textAreaLineHeight + pad)
+		}
+		if p.Width > 0 {
+			st.Width = s.Px(p.Width)
+		}
+		if p.MinWidth > 0 {
+			st.MinWidth = s.Px(p.MinWidth)
+		}
+		if p.Grow {
+			st.Grow = 1
+		}
+		if p.FillWidth {
+			st.Width = s.Fill
+		}
+		return st
+	})
 	if label != "" {
 		area.Label(label)
 	}
-	if !p.Disabled {
-		if p.Focused {
-			area.Focus()
-		}
-		if p.AutoFocus {
-			area.AutoFocus()
-		}
-		if area.Changed() && p.OnChange != nil {
-			p.OnChange(*value)
-		}
-		if p.OnFocusChange != nil {
-			p.OnFocusChange(area.Focused())
-		}
-	}
-	return area
-}
-
-// bindTextFieldInput 接上单行输入的回调：改动、回车提交、焦点变化与按键拦截。
-func bindTextFieldInput(p TextFieldProps, in ui.Element, value *string) {
-	if in.Changed() && p.OnChange != nil {
-		p.OnChange(*value)
-	}
-	if in.Submitted() && p.OnSubmit != nil {
-		p.OnSubmit(*value)
+	if p.Key != nil {
+		area.Key(p.Key)
 	}
 	if p.OnFocusChange != nil {
-		p.OnFocusChange(in.Focused())
+		area.OnFocus(p.OnFocusChange)
 	}
-	if p.OnKeyDown != nil {
-		in.OnTextKey(p.OnKeyDown)
+	if p.AutoFocus {
+		area.AutoFocus()
 	}
+	watchFocusRequest(p.Focused, func() { area.AutoFocus() }, func() { area.Focus() })
+	watchValue(value, p.OnChange)
+	return area.Element
 }

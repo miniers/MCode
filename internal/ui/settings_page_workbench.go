@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -26,12 +27,12 @@ func localizedNumberFn(build func() numberControl) localizedNumberControl {
 	return localizedNumberControl{build: build}
 }
 
-func (l localizedNumberControl) render(c *ui.Context, st *SettingsState, s setting) {
-	l.build().render(c, st, s)
+func (l localizedNumberControl) render(st *SettingsState, s setting) {
+	l.build().render(st, s)
 }
 
-func (l localizedNumberControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
-	l.build().renderDisabled(c, st, s, disabled)
+func (l localizedNumberControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
+	l.build().renderDisabled(st, s, disabled)
 }
 
 func (l localizedNumberControl) reset(cfg *config.Config) {
@@ -282,28 +283,28 @@ func init() {
 
 // renderPageWorkbench 渲染工作台设置页：项目文档注入、看板任务自动化、终端、Web 预览、编辑器参数，
 // 随后是打开方式与高级设置。
-func renderPageWorkbench(c *ui.Context, st *SettingsState) {
-	renderSettingsTreePage(c, st, pageWorkbench)
+func renderPageWorkbench(st *SettingsState) {
+	renderSettingsTreePage(st, pageWorkbench)
 }
 
 type globalInstructionsControl struct{}
 
-func (g globalInstructionsControl) render(c *ui.Context, st *SettingsState, s setting) {
-	g.renderDisabled(c, st, s, false)
+func (g globalInstructionsControl) render(st *SettingsState, s setting) {
+	g.renderDisabled(st, s, false)
 }
 
-func (globalInstructionsControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (globalInstructionsControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	if st == nil {
 		return
 	}
 	path := st.globalInstructions.path
 	displayPath := formatDisplayPathHome(path)
 
-	ui.Column(c.Key(s.ID + "-stack")).FillWidth().Grow(1).Gap(Space2).Children(func() {
-		ui.Row(c.Key(s.ID + "-actions")).FillWidth().AlignItems(ui.Center).Gap(Space2).Children(func() {
-			ui.Spacer(c)
+	ui.Column().Key(s.ID + "-stack").Style(ui.Style{Width: style.Fill, Grow: 1, Gap: Space2}).Children(func() {
+		ui.Row().Key(s.ID + "-actions").Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).Children(func() {
+			ui.Spacer()
 			if displayPath != "" {
-				Button(c, ButtonOpts{
+				Button(ButtonOpts{
 					Key:     s.ID + "-path",
 					Text:    displayPath,
 					Icon:    IconFolderOpen(),
@@ -313,7 +314,7 @@ func (globalInstructionsControl) renderDisabled(c *ui.Context, st *SettingsState
 					OnClick: func() { revealGlobalInstructionsPath(path) },
 				})
 			}
-			Button(c, ButtonOpts{
+			Button(ButtonOpts{
 				Key:      s.ID + "-expand",
 				Text:     locale.T("setPageWbExpandEditor"),
 				Icon:     IconSquareArrowOutUpRight(),
@@ -325,7 +326,7 @@ func (globalInstructionsControl) renderDisabled(c *ui.Context, st *SettingsState
 		})
 
 		old := st.globalInstructions.value
-		TextField(c, TextFieldProps{
+		TextField(TextFieldProps{
 			Key:       s.ID + "-area",
 			Value:     &st.globalInstructions.value,
 			Label:     s.Title,
@@ -352,11 +353,11 @@ func (globalInstructionsControl) reset(*config.Config) {}
 // 因此在这里按清单动态绘制开关，并把结果写回 ContextInjectCustomDocs。
 type workbenchDocsControl struct{}
 
-func (d workbenchDocsControl) render(c *ui.Context, st *SettingsState, s setting) {
-	d.renderDisabled(c, st, s, false)
+func (d workbenchDocsControl) render(st *SettingsState, s setting) {
+	d.renderDisabled(st, s, false)
 }
 
-func (d workbenchDocsControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (d workbenchDocsControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	if st != nil {
 		st.workbenchCtx.mu.Lock()
 		if !st.workbenchCtx.guidanceInit {
@@ -370,10 +371,11 @@ func (d workbenchDocsControl) renderDisabled(c *ui.Context, st *SettingsState, s
 	}
 	docs := workbenchContextInjectEntries(workbenchContextManifest(st))
 	if len(docs) == 0 {
-		settingStatus(c, s.ID+"-empty", locale.T("setPageWbNoProjectDocs"))
+		settingStatus(s.ID+"-empty", locale.T("setPageWbNoProjectDocs"))
 		return
 	}
-	ui.Column(c.Key(s.ID + "-list")).Gap(settingsCompactPadX).Children(func() {
+	ui.Column().Key(s.ID + "-list").Style(ui.Style{Gap: settingsCompactPadX}).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, doc := range docs {
 			doc := doc
 			always := doc.refID == projctx.DocInstructions || doc.refID == projctx.DocOverview
@@ -381,13 +383,13 @@ func (d workbenchDocsControl) renderDisabled(c *ui.Context, st *SettingsState, s
 			value := enabled
 			rowID := s.ID + doc.refID
 			ctl := toggle(bind[bool]{plain: func(*config.Config) *bool { return &value }, def: true})
-			ui.Row(c.Key(rowID)).Gap(Space4).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, doc.title).FontSize(uiFont(TypeProse)).FontWeight(500).TextColor(ThemePrimaryText(c)).SingleLine().Grow(1)
-				ctl.renderDisabled(c, st, setting{ID: rowID, Title: doc.title}, disabled || always)
+			ui.Row().Key(rowID).Style(ui.Style{Gap: Space4, Align: style.Center}).Children(func() {
+				ui.Text(doc.title).Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Grow: 1})
+				ctl.renderDisabled(st, setting{ID: rowID, Title: doc.title}, disabled || always)
 				if always {
-					settingBadge(c, rowID+"-always", locale.T("setPageWbAlwaysInject"))
+					settingBadge(rowID+"-always", locale.T("setPageWbAlwaysInject"))
 				} else if doc.standard && !doc.exists {
-					settingBadge(c, rowID+"-missing", locale.T("setPageWbNotCreated"))
+					settingBadge(rowID+"-missing", locale.T("setPageWbNotCreated"))
 				}
 			})
 			if disabled || always || value == enabled {
@@ -412,13 +414,13 @@ func (n nudgeTimeoutControl) number() numberControl {
 	return number(val(func(c *config.Config) *int { return &c.Workbench.StuckNudgeTimeout }, config.DefaultStuckNudgeTimeout), locale.T("setPageUnitSeconds"), 300, config.MaxStuckNudgeTimeout)
 }
 
-func (n nudgeTimeoutControl) render(c *ui.Context, st *SettingsState, s setting) {
-	n.renderDisabled(c, st, s, false)
+func (n nudgeTimeoutControl) render(st *SettingsState, s setting) {
+	n.renderDisabled(st, s, false)
 }
 
-func (n nudgeTimeoutControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (n nudgeTimeoutControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	old := st.cfg.Workbench.StuckNudgeTimeout
-	n.number().renderDisabled(c, st, s, disabled)
+	n.number().renderDisabled(st, s, disabled)
 	if disabled || st.cfg.Workbench.StuckNudgeTimeout == old {
 		return
 	}
@@ -437,11 +439,11 @@ func (n nudgeTimeoutControl) reset(cfg *config.Config) {
 // interruptTimeoutControl 的下限跟随提醒阈值，保证中断总在提醒之后。
 type interruptTimeoutControl struct{}
 
-func (i interruptTimeoutControl) render(c *ui.Context, st *SettingsState, s setting) {
-	i.renderDisabled(c, st, s, false)
+func (i interruptTimeoutControl) render(st *SettingsState, s setting) {
+	i.renderDisabled(st, s, false)
 }
 
-func (i interruptTimeoutControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (i interruptTimeoutControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	nudge := st.cfg.Workbench.StuckNudgeTimeout
 	if nudge <= 0 {
 		nudge = config.DefaultStuckNudgeTimeout
@@ -449,7 +451,7 @@ func (i interruptTimeoutControl) renderDisabled(c *ui.Context, st *SettingsState
 	lower := max(nudge+60, 360)
 	lower = min(lower, config.MaxStuckInterruptTimeout)
 	number(val(func(c *config.Config) *int { return &c.Workbench.StuckInterruptTimeout }, config.DefaultStuckInterruptTimeout), locale.T("setPageUnitSeconds"), lower, config.MaxStuckInterruptTimeout).
-		renderDisabled(c, st, s, disabled)
+		renderDisabled(st, s, disabled)
 }
 
 func (i interruptTimeoutControl) reset(cfg *config.Config) {
@@ -459,20 +461,23 @@ func (i interruptTimeoutControl) reset(cfg *config.Config) {
 // terminalShellControl 渲染默认终端选择；选项来自当前系统可用的终端列表。
 type terminalShellControl struct{}
 
-func (t terminalShellControl) render(c *ui.Context, st *SettingsState, s setting) {
-	t.renderDisabled(c, st, s, false)
+func (t terminalShellControl) render(st *SettingsState, s setting) {
+	t.renderDisabled(st, s, false)
 }
 
-func (t terminalShellControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (t terminalShellControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	options, current := terminalAppOptions(st.cfg.Workbench.TerminalShell)
 	old := current
-	sel := ui.Select(c.Key(s.ID+"-select"), &current, options).
+	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep current in a *ui.Signal and pass it
+	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	sel := ui.Select(&current, options).Key(s.ID + "-select").
 		Label(s.Title).
-		Width(settingsSidePanelWidth).
-		MinWidth(96).
-		MaxWidth(settingsSidePanelWidth).
+		Style(ui.Style{Width: style.Px(settingsSidePanelWidth), MinWidth: 96, MaxWidth: style.Px(
+
+			settingsSidePanelWidth)}).
 		Shrink(1).
 		Disabled(disabled)
+	// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 	if disabled || (current == old && !sel.Changed()) {
 		return
 	}
@@ -485,17 +490,19 @@ func (t terminalShellControl) reset(cfg *config.Config) {
 
 type commandShellControl struct{}
 
-func (t commandShellControl) render(c *ui.Context, st *SettingsState, s setting) {
-	t.renderDisabled(c, st, s, false)
+func (t commandShellControl) render(st *SettingsState, s setting) {
+	t.renderDisabled(st, s, false)
 }
 
-func (t commandShellControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (t commandShellControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	options, current := commandShellOptions(st.cfg.Workbench.CommandShell, loginenv.AvailableCommandShells())
 	old := current
-	sel := ui.Select(c.Key(s.ID+"-select"), &current, options).
+	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep current in a *ui.Signal and pass it
+	sel := ui.Select(&current, options).Key(s.ID + "-select").
 		Label(s.Title).
-		Width(settingsSidePanelWidth).
+		Style(ui.Style{Width: style.Px(settingsSidePanelWidth)}).
 		Disabled(disabled)
+	// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 	if disabled || (current == old && !sel.Changed()) {
 		return
 	}

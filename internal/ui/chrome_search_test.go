@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -10,9 +11,9 @@ import (
 func TestSearchFieldClearButton(t *testing.T) {
 	query := ""
 	changed := -1
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("search-test-shell")).Fill().Padding(8).Children(func() {
-			SearchField(c, TextFieldProps{
+	tt := ui.NewTester(func() {
+		ui.Column().Key("search-test-shell").Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(8)}).Children(func() {
+			SearchField(TextFieldProps{
 				Key:         "search-test",
 				Value:       &query,
 				Label:       "搜索",

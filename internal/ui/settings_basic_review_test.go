@@ -37,8 +37,8 @@ func TestArchiveRefreshErrorVisibleAfterLoaded(t *testing.T) {
 	globalArchiveState.mu.Unlock()
 
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderPageArchive(c, st)
+	tt := ui.NewTester(func() {
+		renderPageArchive(st)
 	}, 1000, 800)
 	tt.Frame()
 
@@ -74,8 +74,8 @@ func TestStorageRescanErrorVisibleAfterLoaded(t *testing.T) {
 	ps.selected = map[StorageCategory]bool{StorageCategoryDeletedSessions: true}
 	st.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsDetail(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsDetail(st)
 	}, 1000, 800)
 	tt.Frame()
 

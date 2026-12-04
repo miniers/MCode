@@ -12,7 +12,7 @@ func TestSmallDialogs_Resize(t *testing.T) {
 		open            func(*chatState)
 		render          func(*ui.Context, *chatState)
 	}{
-		{"context", modalDragContextCreate, "context-create-card", func(*chatState) {}, func(c *ui.Context, s *chatState) { renderContextCreateDialog(c, s, "") }},
+		{"context", modalDragContextCreate, "context-create-card", func(*chatState) {}, func(s *chatState) { renderContextCreateDialog(s, "") }},
 		{"file-manager", modalDragFileManagerOp, "file-manager-ops-card", func(s *chatState) { s.openFileManagerOpsDialog(fileManagerOpsNewFile, "", "") }, renderFileManagerOpsDialog},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -21,9 +21,9 @@ func TestSmallDialogs_Resize(t *testing.T) {
 			t.Cleanup(func() { modalDragReset(tc.key) })
 			visible := true
 			tc.open(s)
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
 				if visible {
-					tc.render(c, s)
+					tc.render(s)
 				}
 			}, 1200, 1000)
 			tt.Frame()

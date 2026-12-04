@@ -16,7 +16,7 @@ func TestThemesSheetColorRowKeys(t *testing.T) {
 	st.cfg.Appearance.Theme = config.ThemeLight
 	restoreActiveTheme(t)
 	t.Cleanup(st.Close)
-	tt := ui.NewTester(func(c *ui.Context) { renderThemesSheet(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderThemesSheet(st) }, 1000, 4000)
 	total := 0
 	for _, section := range colorSections {
 		for _, key := range section.keys {

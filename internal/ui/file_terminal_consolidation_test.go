@@ -46,7 +46,7 @@ func TestTerminalTabsSwitchAndCloseInactive(t *testing.T) {
 	terminalMu.Unlock()
 	t.Cleanup(func() { closeTerminals(s) })
 
-	tester := ui.NewTester(func(c *ui.Context) { renderTerminalDock(c, s) }, 800, 600)
+	tester := ui.NewTester(func() { renderTerminalDock(s) }, 800, 600)
 	if err := tester.Click("2 two"); err != nil {
 		t.Fatal(err)
 	}

@@ -1,11 +1,14 @@
 package mcodeui
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
-func FormActions(c *ui.Context, key any, body func()) ui.Element {
-	ctx := c
+func FormActions(key any, body func()) ui.Element {
+	row := ui.Row().Style(ui.Style{Width: s.Fill, Justify: s.End, Align: s.Center, Gap: Space3})
 	if key != nil {
-		ctx = c.Key(key)
+		row.Key(key)
 	}
-	return ui.Row(ctx).FillWidth().Justify(ui.End).AlignItems(ui.Center).Gap(Space3).Children(body)
+	return row.Children(body)
 }

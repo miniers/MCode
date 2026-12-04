@@ -45,8 +45,8 @@ func TestShouldShowBackgroundWait(t *testing.T) {
 // 任务清空后等待条整行不渲染。
 func TestRenderBackgroundWaitBar(t *testing.T) {
 	s := backgroundWaitTestState(backgroundTasksTestBackground("bg1"))
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderBackgroundWaitBar(c, s, "background-wait-t1")
+	tt := ui.NewTester(func() {
+		renderBackgroundWaitBar(s, "background-wait-t1")
 	}, 800, 300)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
@@ -70,8 +70,8 @@ func TestRenderBackgroundWaitBar(t *testing.T) {
 
 	// 后台任务结束：命令已完成，不再有后台项，等待条整行不渲染。
 	finished := backgroundWaitTestState(backgroundTasksTestCommand("c1", 1, "completed"))
-	empty := ui.NewTester(func(c *ui.Context) {
-		renderBackgroundWaitBar(c, finished, "background-wait-t1")
+	empty := ui.NewTester(func() {
+		renderBackgroundWaitBar(finished, "background-wait-t1")
 	}, 800, 300)
 	for i := 0; i < 3; i++ {
 		empty.Frame()
@@ -91,8 +91,8 @@ func TestRenderBackgroundWaitBarCount(t *testing.T) {
 		backgroundTasksTestBackground("bg1"),
 		backgroundTasksTestBackground("bg2"),
 	)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderBackgroundWaitBar(c, s, "background-wait-t1")
+	tt := ui.NewTester(func() {
+		renderBackgroundWaitBar(s, "background-wait-t1")
 	}, 800, 300)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
@@ -113,8 +113,8 @@ func TestRenderBackgroundWaitBarCount(t *testing.T) {
 func TestRenderBackgroundWaitBarHasNoHint(t *testing.T) {
 	render := func(messages ...Message) *ui.Tester {
 		s := backgroundWaitTestState(messages...)
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderBackgroundWaitBar(c, s, "background-wait-t1")
+		tt := ui.NewTester(func() {
+			renderBackgroundWaitBar(s, "background-wait-t1")
 		}, 800, 300)
 		for i := 0; i < 3; i++ {
 			tt.Frame()
@@ -141,8 +141,8 @@ func TestRenderBackgroundWaitBarHasNoHint(t *testing.T) {
 // TestBackgroundWaitBarOpensTasksPanel 验证点击等待条会打开输入区胶囊上已有的后台任务浮层。
 func TestBackgroundWaitBarOpensTasksPanel(t *testing.T) {
 	s := backgroundWaitTestState(backgroundTasksTestBackground("bg1"))
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderBackgroundWaitBar(c, s, "background-wait-t1")
+	tt := ui.NewTester(func() {
+		renderBackgroundWaitBar(s, "background-wait-t1")
 	}, 800, 300)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
@@ -166,7 +166,7 @@ func TestBackgroundTaskExpandedCommandAndProcess(t *testing.T) {
 		hasProcess: true, cpu: 12, history: []float64{12},
 		processes: []commandProcessView{{name: "compiler", cpu: 12}},
 	}}
-	tt := ui.NewTester(func(c *ui.Context) { renderBackgroundTaskRow(c, s, "tasks", "", m, false) }, 800, 500)
+	tt := ui.NewTester(func() { renderBackgroundTaskRow(s, "tasks", "", m, false) }, 800, 500)
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}

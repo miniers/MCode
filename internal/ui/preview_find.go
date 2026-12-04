@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"runtime"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -441,38 +442,33 @@ func handlePreviewFindKey(s *chatState, mods ui.Modifiers, key ui.Key) bool {
 	return true
 }
 
-func renderPreviewFindBar(c *ui.Context, s *chatState, st *browserTab, snap previewSnapshot) {
+func renderPreviewFindBar(s *chatState, st *browserTab, snap previewSnapshot) {
 	if !snap.findOpen || !previewSnapshotCanSearch(snap) {
 		return
 	}
 	query := snap.findQuery
-	ui.Row(c.Key("preview-find-bar")).
-		FillWidth().
-		Height(previewToolbarHeight).
-		Padding(0, Space2).
-		Gap(Space1).
-		Shrink(0).
-		AlignItems(ui.Center).
-		Background(ThemeSurfaceMain(c)).
-		BorderWidth(0, 0, Hairline, 0).
-		BorderColor(ThemeHairline(c)).
-		Transition(motionCollapse(c)).
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Row().Key("preview-find-bar").
+		Style(ui.Style{Width: style.Fill, Height: style.Px(
+			previewToolbarHeight), Padding: style.Pad(
+
+			0, Space2), Gap: Space1, NoShrink: true, Align: style.Center, Background: ThemeSurfaceMain(), Borders: style.Pad(
+
+			0, 0, Hairline, 0), BorderColor: ThemeHairline()}).
+		Transition(motionCollapse()).
 		Children(func() {
-			ui.Icon(c, IconSearch()).
-				Size(12, 12).
-				TextColor(ThemeSecondaryText(c)).
-				Shrink(0)
-			in := ui.TextInput(c.Key(fmt.Sprintf("preview-find-input-%p-%d", st.owner, st.tabID)), &query).
+			ui.Icon(IconSearch()).
+				Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText(), NoShrink: true})
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep query in a *ui.Signal and pass it
+			// TODO(mygo 1.0): a BorderWidth of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own BorderWidth stays
+			in := ui.TextInput(&query).Key(fmt.Sprintf("preview-find-input-%p-%d", st.owner, st.tabID)).
 				Label(locale.T("sidePreviewFindInPage")).
 				Placeholder(locale.T("sidePreviewFindInPage")).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(ThemePrimaryText(c)).
-				PlaceholderColor(ThemeTertiaryText(c)).
-				BorderWidth(0).
-				Background(ui.Transparent).
-				Padding(0).
-				Grow(1).
-				MinWidth(0).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), PlaceholderColor: ThemeTertiaryText(), Background: style.Transparent, Padding: style.Pad(
+
+					0), Grow: 1, MinWidth: style.Px(
+
+					0)}).
 				AutoFocus()
 			if snap.findFocusPending {
 				in.Focus()
@@ -482,9 +478,11 @@ func renderPreviewFindBar(c *ui.Context, s *chatState, st *browserTab, snap prev
 				}
 				previewMu.Unlock()
 			}
+			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 			if in.Changed() && query != snap.findQuery {
 				setPreviewFindQuery(s, st, query)
 			}
+			// TODO(mygo 1.0): .Composing is not in 1.0: see docs/ui/migration.md
 			composing := in.Composing()
 			in.OnTextKey(func(k ui.TextKey) bool {
 				if composing {
@@ -500,17 +498,16 @@ func renderPreviewFindBar(c *ui.Context, s *chatState, st *browserTab, snap prev
 				}
 				return false
 			})
+			// TODO(mygo 1.0): .Shortcut is not in 1.0: see docs/ui/migration.md
 			if !composing && in.Shortcut(0, ui.KeyEscape) {
 				closePreviewFind(s, st)
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if counter := previewFindCounterText(snap.findQuery, snap.findIndex, snap.findTotal); counter != "" {
-				ui.Text(c, counter).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeSecondaryText(c)).
-					SingleLine().
-					Shrink(0)
+				ui.Text(counter).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
 			}
-			IconButton(c, IconButtonProps{
+			IconButton(IconButtonProps{
 				Key:     "preview-find-prev-btn",
 				Icon:    IconArrowUp(),
 				Label:   locale.T("sidePreviewFindPrev"),
@@ -520,8 +517,8 @@ func renderPreviewFindBar(c *ui.Context, s *chatState, st *browserTab, snap prev
 				OnClick: func() {
 					stepPreviewFind(s, st, true)
 				},
-			}).Shrink(0)
-			IconButton(c, IconButtonProps{
+			}).Style(ui.Style{NoShrink: true})
+			IconButton(IconButtonProps{
 				Key:     "preview-find-next-btn",
 				Icon:    IconChevronDown(),
 				Label:   locale.T("sidePreviewFindNext"),
@@ -531,8 +528,8 @@ func renderPreviewFindBar(c *ui.Context, s *chatState, st *browserTab, snap prev
 				OnClick: func() {
 					stepPreviewFind(s, st, false)
 				},
-			}).Shrink(0)
-			IconButton(c, IconButtonProps{
+			}).Style(ui.Style{NoShrink: true})
+			IconButton(IconButtonProps{
 				Key:     "preview-find-close-btn",
 				Icon:    IconX(),
 				Label:   locale.T("sidePreviewFindClose"),
@@ -542,6 +539,6 @@ func renderPreviewFindBar(c *ui.Context, s *chatState, st *browserTab, snap prev
 				OnClick: func() {
 					closePreviewFind(s, st)
 				},
-			}).Shrink(0)
+			}).Style(ui.Style{NoShrink: true})
 		})
 }

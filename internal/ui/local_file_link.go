@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"mcode/internal/locale"
@@ -249,7 +250,7 @@ func lookupLocalFileMissingWithStat(dest, baseDir string, statFn func(string) (o
 type localFileLinkOptionsState struct {
 	mu           sync.RWMutex
 	baseDir      string
-	missingColor ui.Color
+	missingColor style.Color
 }
 
 var localFileLinkOptsStates sync.Map // *markdown.Options -> *localFileLinkOptionsState
@@ -266,7 +267,7 @@ func getOrCreateLocalFileLinkOptionsState(o *markdown.Options) *localFileLinkOpt
 	return actual.(*localFileLinkOptionsState)
 }
 
-func setMarkdownMissingLinkColor(o *markdown.Options, color ui.Color) {
+func setMarkdownMissingLinkColor(o *markdown.Options, color style.Color) {
 	st := getOrCreateLocalFileLinkOptionsState(o)
 	if st == nil {
 		return
@@ -302,16 +303,16 @@ func effectiveLocalFileLinkBaseDir(o *markdown.Options, s *chatState) string {
 	return ""
 }
 
-func localFileMissingLinkColor(o *markdown.Options, s *chatState, dest string) (ui.Color, bool) {
+func localFileMissingLinkColor(o *markdown.Options, s *chatState, dest string) (style.Color, bool) {
 	st := getOrCreateLocalFileLinkOptionsState(o)
 	if st == nil {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	st.mu.RLock()
 	color := st.missingColor
 	st.mu.RUnlock()
 	if color.A == 0 {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	baseDir := effectiveLocalFileLinkBaseDir(o, s)
 	var onDone func()
@@ -321,7 +322,7 @@ func localFileMissingLinkColor(o *markdown.Options, s *chatState, dest string) (
 	if lookupLocalFileMissing(dest, baseDir, onDone) {
 		return color, true
 	}
-	return ui.Color{}, false
+	return style.Color{}, false
 }
 
 // openLocalFile 用系统默认程序打开文件；可能执行代码的类型改为在访达中定位。
@@ -415,18 +416,18 @@ func installLocalFileLinkHookWithBaseDir(o *markdown.Options, s *chatState, base
 				localFileLinkItems(s, menu, path, first, last)
 			} else if ui.SafeToOpen(dest) {
 				menu.Separator()
-				if menu.Item(locale.T("miscOpenLink")).Chosen() {
+				menu.Item(locale.T("miscOpenLink")).OnClick(func() {
 					_ = mygo.Shell.OpenExternal(dest)
-				}
-				if menu.Item(locale.T("miscCopyLink")).Chosen() {
+				})
+				menu.Item(locale.T("miscCopyLink")).OnClick(func() {
 					mygo.Clipboard.WriteText(dest)
 					s.setToast(locale.T("commonCopied"))
-				}
+				})
 			}
 		}
 	}
 	if o.LinkColor == nil {
-		o.LinkColor = func(dest string) (ui.Color, bool) {
+		o.LinkColor = func(dest string) (style.Color, bool) {
 			return localFileMissingLinkColor(o, s, dest)
 		}
 	}
@@ -449,36 +450,36 @@ func openFileWithAppAtLine(app openInApp, path string, line int) {
 }
 
 func localFileLinkItems(s *chatState, menu *ui.Menu, path string, first, last int) {
-	if menu.Item(locale.T("miscPreviewInSidebar")).Chosen() {
+	menu.Item(locale.T("miscPreviewInSidebar")).OnClick(func() {
 		openLocalFilePreview(s, path, first, last)
-	}
+	})
 	apps := installedOpenInApps(currentWorkbenchConfig(s), openInStatFn)
 	menu.Submenu(locale.T("miscOpenWith"), func(sub *ui.Menu) {
 		for _, app := range apps {
 			app := app
-			if sub.Item(app.Name).Chosen() {
+			sub.Item(app.Name).OnClick(func() {
 				openFileWithAppAtLine(app, path, first)
-			}
+			})
 		}
-		if sub.Item(locale.T("miscDefaultApp")).Chosen() {
+		sub.Item(locale.T("miscDefaultApp")).OnClick(func() {
 			openLocalFile(path)
-		}
+		})
 	})
-	if menu.Item(revealInFileManagerLabel()).Chosen() {
+	menu.Item(revealInFileManagerLabel()).OnClick(func() {
 		openItemInFinder(path)
-	}
-	if menu.Item(locale.T("miscCopyPath")).Chosen() {
+	})
+	menu.Item(locale.T("miscCopyPath")).OnClick(func() {
 		mygo.Clipboard.WriteText(path)
 		if s != nil {
 			s.setToast(locale.T("commonCopied"))
 		}
-	}
+	})
 	if rel := localRelativePath(s, path); rel != "" {
-		if menu.Item(locale.T("miscCopyRelativePath")).Chosen() {
+		menu.Item(locale.T("miscCopyRelativePath")).OnClick(func() {
 			mygo.Clipboard.WriteText(rel)
 			if s != nil {
 				s.setToast(locale.T("commonCopied"))
 			}
-		}
+		})
 	}
 }

@@ -15,7 +15,7 @@ func TestKanbanModal_Resize(t *testing.T) {
 	modalDragOffsets[modalDragKanbanNewTask] = &modalDragOffset{rw: 600, rh: 500}
 	modalDragMu.Unlock()
 	t.Cleanup(func() { modalDragReset(modalDragKanbanNewTask) })
-	tt := ui.NewTester(func(c *ui.Context) { renderKanbanNewTaskSheet(c, s) }, 1200, 1000)
+	tt := ui.NewTester(func() { renderKanbanNewTaskSheet(s) }, 1200, 1000)
 	tt.Frame()
 	bounds, ok := tt.Find("kanban-new-task-card")
 	if !ok || bounds.W != 600 || bounds.H != 500 {
@@ -43,7 +43,7 @@ func TestContextAndMemoryDialogs_Resize(t *testing.T) {
 			modalDragOffsets[tc.key] = &modalDragOffset{rw: 700, rh: 650}
 			modalDragMu.Unlock()
 			t.Cleanup(func() { modalDragReset(tc.key) })
-			tt := ui.NewTester(func(c *ui.Context) { tc.render(c, s) }, 1200, 1000)
+			tt := ui.NewTester(func() { tc.render(s) }, 1200, 1000)
 			tt.Frame()
 			bounds, ok := tt.Find(tc.label)
 			if !ok || bounds.W != 700 || bounds.H != 650 {

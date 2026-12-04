@@ -133,8 +133,8 @@ func clearPreviewGIFPlayer(s *chatState, pv *imagePreviewState) {
 }
 
 // cachedPreviewGIFEntry 确保 url 已发起异步加载并返回当前缓存的静态图源、多帧 GIF 字节与完成标志。
-func cachedPreviewGIFEntry(c *ui.Context, url string) (src ui.ImageSource, gifData []byte, done bool) {
-	e := ensurePreviewImageEntry(c, url)
+func cachedPreviewGIFEntry(url string) (src ui.ImageSource, gifData []byte, done bool) {
+	e := ensurePreviewImageEntry(url)
 	if e == nil {
 		return nil, nil, false
 	}
@@ -146,12 +146,12 @@ func cachedPreviewGIFEntry(c *ui.Context, url string) (src ui.ImageSource, gifDa
 
 // previewImageMedia 返回大图浮层应显示的静态图源与（非减少动效且为多帧 GIF 时的）播放器。
 // 播放器在图片加载完成后创建一次并缓存在 imagePreviewState 中，不在渲染函数里做文件 IO。
-func previewImageMedia(c *ui.Context, s *chatState, pv, snap *imagePreviewState) (ui.ImageSource, *ui.VideoPlayer) {
-	src := previewImageSource(c, s, snap)
+func previewImageMedia(s *chatState, pv, snap *imagePreviewState) (ui.ImageSource, *ui.VideoPlayer) {
+	src := previewImageSource(s, snap)
 	if s == nil || pv == nil || snap == nil {
 		return src, nil
 	}
-	if snap.full != nil || snap.url == "" || reduceMotion(c) {
+	if snap.full != nil || snap.url == "" || reduceMotion() {
 		if snap.gifPlayer != nil {
 			clearPreviewGIFPlayer(s, pv)
 		}
@@ -163,7 +163,7 @@ func previewImageMedia(c *ui.Context, s *chatState, pv, snap *imagePreviewState)
 	if snap.gifAttempted {
 		return src, nil
 	}
-	cachedSrc, gifData, done := cachedPreviewGIFEntry(c, snap.url)
+	cachedSrc, gifData, done := cachedPreviewGIFEntry(snap.url)
 	if src == nil {
 		src = cachedSrc
 	}
@@ -213,9 +213,10 @@ func previewDisplaySize(maxW, maxH float32, src ui.ImageSource, player *ui.Video
 }
 
 // previewStageElement 根据是否存在播放器构造对应的显示元素（Video 或静态 Image）。
-func previewStageElement(c *ui.Context, src ui.ImageSource, player *ui.VideoPlayer) ui.Element {
+func previewStageElement(src ui.ImageSource, player *ui.VideoPlayer) ui.Element {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if player != nil {
-		return ui.Video(c.Key("image-preview-video"), player)
+		return ui.Video(player).Key("image-preview-video")
 	}
-	return ui.Image(c.Key("image-preview-image"), src)
+	return ui.Image(src).Key("image-preview-image")
 }

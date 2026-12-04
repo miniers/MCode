@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -49,18 +50,20 @@ func automationConfigLines(a Automation) []string {
 	return lines
 }
 
-func renderAutomationConfig(c *ui.Context, a Automation) {
-	ui.Column(c.Key("automation-config")).FillWidth().Gap(Space7).Transition(motionTransition(c, ui.ElementTransition{Duration: DurBase, Enter: &ui.Motion{Opacity: 0}})).Children(func() {
-		ui.Text(c, a.Prompt).FontSize(uiFont(TypeBody)).FillWidth().TextColor(ThemePrimaryText(c)).Selectable()
+func renderAutomationConfig(a Automation) {
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	// TODO(mygo 1.0): ui.Motion is not in 1.0: see docs/ui/migration.md
+	ui.Column().Key("automation-config").Style(ui.Style{Width: s.Fill, Gap: Space7}).Transition(motionTransition(ui.ElementTransition{Duration: DurBase, Enter: &ui.Motion{Opacity: 0}})).Children(func() {
+		ui.Text(a.Prompt).Style(ui.Style{FontSize: uiFont(TypeBody), Width: s.Fill, TextColor: ThemePrimaryText()}).Selectable()
 		section := func(key, title string, body func()) {
-			ui.Column(c.Key(key)).FillWidth().Gap(Space3).Children(func() {
-				ui.Text(c, title).FontSize(uiFont(TypeBody)).FontWeight(500).TextColor(ThemePrimaryText(c))
+			ui.Column().Key(key).Style(ui.Style{Width: s.Fill, Gap: Space3}).Children(func() {
+				ui.Text(title).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
 				body()
 			})
 		}
 		field := func(name, value string) {
 			if strings.TrimSpace(value) != "" {
-				ui.Text(c, locale.T("swmFieldKV", "name", name, "value", value)).FontSize(uiFont(TypeFootnote)).FillWidth().TextColor(ThemePrimaryText(c)).Selectable()
+				ui.Text(locale.T("swmFieldKV", "name", name, "value", value)).Style(ui.Style{FontSize: uiFont(TypeFootnote), Width: s.Fill, TextColor: ThemePrimaryText()}).Selectable()
 			}
 		}
 		section("automation-config-schedule", locale.T("swmAutoSectionSchedule"), func() {

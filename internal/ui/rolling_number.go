@@ -2,32 +2,10 @@ package mcodeui
 
 import (
 	"strconv"
-	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
-
-// rollingNumbers 保存每个 key 上一次渲染的数字：rollingNumber 的签名只带 key（与框架的动画
-// 通道一致），框架又没有给元素开放任意用户状态，所以跨帧状态只能放在这张包级表里。
-// 表按最近使用序号剪枝，长时间运行不会无限增长；渲染单线程，用互斥锁保护读写。
-var rollingNumbers = struct {
-	mu    sync.Mutex
-	seq   uint64
-	items map[string]*rollingNumberEntry
-}{items: make(map[string]*rollingNumberEntry)}
-
-// rollingNumberMaxEntries 是跨帧状态表的条目上限，超出后丢掉最久没用过的那条。
-const rollingNumberMaxEntries = 256
-
-// rollingNumberEntry 是一个 key 的跨帧状态。
-type rollingNumberEntry struct {
-	value   int     // 上一次渲染的数值，用来判断变大还是变小
-	shown   []byte  // 上一次显示的字符，滚动期间就是离场的那一份
-	dir     float32 // 最近一次变化的方向：+1 变大、-1 变小
-	lineH   float32 // 上一帧测到的单个数字高度（DIP），用作裁剪高度
-	changed bool    // 值是否刚在这一帧变化；读后立即复位，避免同一帧重复起播
-	seq     uint64  // 最近使用的序号，剪枝用
-}
 
 // rollingDigits 把整数拆成要逐位渲染的字符，负号单独占一位；0 渲染成 "0"。
 func rollingDigits(value int) []byte {
@@ -55,111 +33,68 @@ func rollingShift(k, dir, lineH float32) (in, out float32) {
 	return dir * (1 - k) * lineH, -dir * k * lineH
 }
 
-// rollingNumberBegin 取 key 的跨帧状态快照，并在值变化时推进它：变化时记下离场字符
-// （上一次显示的那份）与方向，并把 changed 置真；首次出现时 shown 就是当前值，所以不滚动。
-func rollingNumberBegin(key string, value int, digits []byte) (shown []byte, dir float32, changed bool, lineH float32) {
-	rollingNumbers.mu.Lock()
-	defer rollingNumbers.mu.Unlock()
-	rollingNumbers.seq++
-	e := rollingNumbers.items[key]
-	if e == nil {
-		e = &rollingNumberEntry{value: value, shown: digits, dir: 1}
-		rollingNumbers.items[key] = e
-		rollingNumberPruneLocked()
-	}
-	if e.value != value {
-		e.shown = rollingDigits(e.value)
-		if value > e.value {
-			e.dir = 1
-		} else {
-			e.dir = -1
-		}
-		e.value = value
-		e.changed = true
-	}
-	changed = e.changed
-	e.changed = false
-	return e.shown, e.dir, changed, e.lineH
-}
-
-// rollingNumberEnd 写回这一帧测到的数字高度，并在滚动播完时把 shown 落到当前值。
-func rollingNumberEnd(key string, digits []byte, lineH float32, done bool) {
-	rollingNumbers.mu.Lock()
-	defer rollingNumbers.mu.Unlock()
-	e := rollingNumbers.items[key]
-	if e == nil {
-		return
-	}
-	e.seq = rollingNumbers.seq
-	if lineH > 0 {
-		e.lineH = lineH
-	}
-	if done {
-		e.shown = digits
-	}
-}
-
-// rollingNumberPruneLocked 在表超出上限时丢掉最久没用过的一条；调用方须已持锁。
-func rollingNumberPruneLocked() {
-	if len(rollingNumbers.items) <= rollingNumberMaxEntries {
-		return
-	}
-	oldestKey := ""
-	var oldest uint64
-	for k, e := range rollingNumbers.items {
-		if oldestKey == "" || e.seq < oldest {
-			oldestKey, oldest = k, e.seq
-		}
-	}
-	if oldestKey != "" {
-		delete(rollingNumbers.items, oldestKey)
-	}
-}
-
 // rollingNumber 渲染 value，值变化时只滚动字符不同的那几位：进入的字符从下方（变大）
 // 或上方（变小）滑入并淡入，离场的字符反向滑出并淡出；首次渲染与数值不变时完全静止。
 // 容器带整串数字的 Label，读屏与测试都能把它当一个数看。
-func rollingNumber(c *ui.Context, key string, value int) ui.Element {
-	digits := rollingDigits(value)
-	shown, dir, changed, lineH := rollingNumberBegin(key, value, digits)
-	aligned := rollingAlign(shown, digits)
-
-	row := ui.Row(c.Key(key)).Label(strconv.Itoa(value))
-	done := true
-	var measured float32
-	row.Children(func() {
-		for i := range digits {
-			_, in, _, k := rollingDigitCell(c, key, i, aligned[i], digits[i], dir, changed, lineH)
-			if k < 1 {
-				done = false
-			}
-			if h := in.LayoutBounds().H; h > measured {
-				measured = h
-			}
+// value 是读信号的函数：值变化时重建数字位并播一次滚动，播完静止，减少动效时直接落在终点。
+func rollingNumber(key string, value func() int) ui.Element {
+	row := ui.Row().Key(key).Label(func() string { return strconv.Itoa(value()) })
+	num := newMotionNumber()
+	var (
+		first  = true
+		cur    []byte  // 当前显示的字符
+		shown  []byte  // 变化前显示的字符，滚动期间就是离场的那一份
+		last   int     // 上一次的数值，用来判断变大还是变小
+		dir    float32 = 1
+		serial         = ui.NewSignal(0)
+	)
+	ui.Watch(value, func(v, _ int) {
+		cur = rollingDigits(v)
+		if first {
+			first, last, shown = false, v, cur
+			return
 		}
+		shown = rollingDigits(last)
+		dir = 1
+		if v < last {
+			dir = -1
+		}
+		last = v
+		num.Play()
+		serial.Set(serial.Peek() + 1)
 	})
-	rollingNumberEnd(key, digits, measured, done)
+	row.Children(func() {
+		ui.Dynamic(func() {
+			serial.Get()
+			digits, aligned := cur, rollingAlign(shown, cur)
+			for i := range digits {
+				rollingDigitCell(key, i, aligned[i], digits[i], dir, num)
+			}
+		})
+	})
 	return row
 }
 
-// rollingDigitCell 渲染一个数字位，返回该位容器、进入字符与离场字符元素以及滚动进度 k。
-// 单元高度取上一帧测得的数字高度：lineH 未知（首帧）时不裁剪，直接按自然高度显示。
-func rollingDigitCell(c *ui.Context, key string, idx int, from, to byte, dir float32, changed bool, lineH float32) (cell, in, out ui.Element, k float32) {
-	cell = ui.Box(c.Key(key + "/digit/" + strconv.Itoa(idx)))
+// rollingDigitCell 渲染一个数字位：进入字符排在前面并参与布局，决定这个数字位的宽度，
+// 离场字符绝对定位叠在上面，滚动播完（num.roll 到 1）后移除。位移用自身高度的百分比（Pose.YPercent），
+// 单元按自然行高裁剪，所以不需要测量数字高度。
+func rollingDigitCell(key string, idx int, from, to byte, dir float32, num *motionNumber) ui.Element {
 	rolling := from != 0 && from != to
-	k, fade := motionNumberProgress(c, cell, changed && rolling)
-	if lineH > 0 {
-		cell.Height(lineH).ClipY()
-	}
-	inShift, outShift := rollingShift(k, dir, lineH)
-	cell.Children(func() {
-		// 进入的字符排在前面并参与布局，决定这个数字位的宽度。
-		in = ui.Text(c, string(to))
-		in.Translate(0, inShift).Opacity(fade)
-		if rolling && k < 1 {
-			out = ui.Text(c, string(from))
-			out.Absolute().Top(0).Translate(0, outShift).Opacity(1 - fade)
+	cell := ui.Box().Key(key + "/digit/" + strconv.Itoa(idx)).Style(ui.Style{Overflow: s.Clip})
+	return cell.Children(func() {
+		in := ui.Text(string(to))
+		if !rolling {
+			return
 		}
+		in.Style(func() ui.Style {
+			inShift, _ := rollingShift(num.roll.Get(), dir, 100)
+			return ui.Style{Pose: s.Pose{YPercent: inShift}, Opacity: s.Frac(num.fade.Get())}
+		})
+		ui.Show(func() bool { return num.roll.Get() < 1 }, func() {
+			ui.Text(string(from)).Style(func() ui.Style {
+				_, outShift := rollingShift(num.roll.Get(), dir, 100)
+				return ui.Style{Position: s.Absolute, Top: s.Px(0), Pose: s.Pose{YPercent: outShift}, Opacity: s.Frac(1 - num.fade.Get())}
+			})
+		})
 	})
-	return cell, in, out, k
 }

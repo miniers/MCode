@@ -18,10 +18,10 @@ func TestShimmerTitleRepaintsWithoutRebuild(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			setAppReduceMotion(t, reduced)
 			builds := 0
-			view := func(c *ui.Context) {
+			view := func() {
 				builds++
-				renderShimmerTitle(c, "shimmer", "扫光", true, func() ui.Element {
-					return ui.Text(c, "正在执行任务")
+				renderShimmerTitle("shimmer", "扫光", true, func() ui.Element {
+					return ui.Text("正在执行任务")
 				})
 			}
 			tt := ui.NewTesterWith(view, 200, 100, ui.TesterOptions{
@@ -49,14 +49,15 @@ func TestShimmerTitleRepaintsWithoutRebuild(t *testing.T) {
 func TestSecondTimerKeepsPaceWithRepaintAnimation(t *testing.T) {
 	terminalFontFamily()
 	var start time.Time
-	view := func(c *ui.Context) {
+	view := func() {
+		c := ui.Current()
 		if start.IsZero() {
 			start = c.Now().Truncate(time.Second)
 		}
-		ui.Column(c).Children(func() {
-			StatusDot(c, nil, StatusRunning, "状态")
-			ui.Text(c, fmt.Sprintf("%d", int(c.Now().Sub(start)/time.Second)))
-			afterNextSecond(c)
+		ui.Column().Children(func() {
+			StatusDot(nil, StatusRunning, "状态")
+			ui.Textf("%d", int(c.Now().Sub(start)/time.Second))
+			afterNextSecond()
 		})
 	}
 	tt := ui.NewTesterWith(view, 200, 100, ui.TesterOptions{

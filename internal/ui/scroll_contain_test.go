@@ -5,52 +5,51 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // TestContainScrollKeepsWheelInside 覆盖 containScroll：内层列表滚到顶或底后滚轮不再带动外层，
 // 指针在内层外面时外层照常滚动，内层里的按钮仍可点击。
 func TestContainScrollKeepsWheelInside(t *testing.T) {
+	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 	var outer, inner ui.ScrollState
 	clicks := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("contain-page")).
-			Fill().
-			Padding(20).
+	tt := ui.NewTester(func() {
+		ui.Column().Key("contain-page").
+			Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(
+				20)}).
 			Children(func() {
-				ui.Scroll(c.Key("contain-outer")).
+				ui.ScrollView().Key("contain-outer").
 					TrackScroll(&outer).
-					Width(320).
-					Height(400).
+					Style(ui.Style{Width: 320, Height: 400}).
 					Children(func() {
-						ui.Column(c.Key("contain-outer-content")).
-							Gap(12).
+						ui.Column().Key("contain-outer-content").
+							Style(ui.Style{Gap: 12}).
 							Children(func() {
-								ui.Text(c, "外层空白").
-									FontSize(12)
-								scroll := ui.Scroll(c.Key("contain-inner")).
-									Width(300).
-									MaxHeight(100)
+								ui.Text("外层空白").
+									Style(ui.Style{FontSize: 12})
+								scroll := ui.ScrollView().Key("contain-inner").
+									Style(ui.Style{Width: 300, MaxHeight: 100})
 								containScroll(scroll, &inner).Children(func() {
-									ui.Column(c.Key("contain-inner-content")).
-										Gap(4).
+									ui.Column().Key("contain-inner-content").
+										Style(ui.Style{Gap: 4}).
 										Children(func() {
+											// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 											for i := 0; i < 15; i++ {
 												name := fmt.Sprintf("内层按钮 %d", i)
-												ui.ButtonBase(c.Key(fmt.Sprintf("contain-item-%d", i))).
+												ui.ButtonBase().Key(fmt.Sprintf("contain-item-%d", i)).
 													Label(name).
-													Height(20).
+													Style(ui.Style{Height: 20}).
 													OnClick(func() { clicks++ }).
 													Children(func() {
-														ui.Text(c, name).FontSize(12)
+														ui.Text(name).Style(ui.Style{FontSize: 12})
 													})
 											}
 										})
 								})
-								ui.Box(c.Key("contain-filler")).
-									Width(300).
-									Height(800).
-									Background(ThemeSurface(c))
+								ui.Box().Key("contain-filler").
+									Style(ui.Style{Width: 300, Height: 800, Background: ThemeSurface()})
 							})
 					})
 			})

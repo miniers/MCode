@@ -188,7 +188,7 @@ func TestReviewPRSubmit(t *testing.T) {
 				case <-time.After(time.Second):
 					t.Fatal("没有调用提交接口")
 				}
-				tt := ui.NewTester(func(c *ui.Context) { renderReviewPRAction(c, s, dp, "t1") }, 800, 100)
+				tt := ui.NewTester(func() { renderReviewPRAction(s, dp, "t1") }, 800, 100)
 				tt.Frame()
 				if !tt.HasText("评论") || !tt.HasText("批准") || !tt.HasText("要求修改") {
 					t.Fatal("缺少 PR 审阅按钮")
@@ -379,7 +379,7 @@ func TestReviewPRNoHunkRevert(t *testing.T) {
 
 func TestReviewPRAIAddsDrafts(t *testing.T) {
 	s, f, dp := reviewPRSetup(t)
-	tt := ui.NewTester(func(c *ui.Context) { renderReviewPRAction(c, s, dp, "t1") }, 800, 100)
+	tt := ui.NewTester(func() { renderReviewPRAction(s, dp, "t1") }, 800, 100)
 	tt.Frame()
 	if tt.HasText("导入 AI 审查") {
 		t.Fatal("不应再显示导入 AI 审查按钮")
@@ -663,7 +663,7 @@ func TestReviewPRAIAutoImport(t *testing.T) {
 		dp.prAIBusy = 7
 		diffPanelMu.Unlock()
 
-		tt := ui.NewTesterWith(func(c *ui.Context) { renderReviewPRAction(c, s, dp, "t1") }, 600, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt := ui.NewTesterWith(func() { renderReviewPRAction(s, dp, "t1") }, 600, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 		if !tt.HasText("AI 审查中") {
 			t.Fatal("加载中未显示「AI 审查中」")
@@ -695,7 +695,7 @@ func TestReviewPRSubmitWithBody(t *testing.T) {
 		return nil
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) { renderReviewPRAction(c, s, dp, "t1") }, 800, 100)
+	tt := ui.NewTester(func() { renderReviewPRAction(s, dp, "t1") }, 800, 100)
 	tt.Frame()
 
 	// 总评和待发评论都为空时，评论与要求修改禁用，批准仍可用。
@@ -755,7 +755,7 @@ func TestReviewPRApproveConfirm(t *testing.T) {
 		return nil
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) { renderReviewPRAction(c, s, dp, "t1") }, 800, 100)
+	tt := ui.NewTester(func() { renderReviewPRAction(s, dp, "t1") }, 800, 100)
 	tt.Frame()
 
 	// 点击「批准」后进入二次确认，不直接调用 GitPRSubmitReview。

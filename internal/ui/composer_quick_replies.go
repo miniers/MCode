@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 )
@@ -150,7 +151,7 @@ var quickReplyItemsFor = func(s *chatState) []quickReplyItem {
 }
 
 // renderQuickReplies 渲染输入卡片上方的快捷回复行；配置为空或当前不该显示时什么都不画。
-func renderQuickReplies(c *ui.Context, s *chatState) {
+func renderQuickReplies(s *chatState) {
 	if s == nil || s.embeddedBee {
 		return
 	}
@@ -158,35 +159,36 @@ func renderQuickReplies(c *ui.Context, s *chatState) {
 	if len(items) == 0 || !s.quickRepliesVisible() {
 		return
 	}
-	ui.Row(c.Key("composer-quick-replies")).
-		Wrap().
-		Gap(Space3).
+	ui.Row().Key("composer-quick-replies").
+		Style(ui.Style{Wrap: true, Gap: Space3}).
 		PassThrough().
 		Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, item := range items {
 				item := item
-				btn := ui.ButtonBase(c.Key(fmt.Sprintf("composer-quick-reply-%d", i))).
+				btn := ui.ButtonBase().Key(fmt.Sprintf("composer-quick-reply-%d", i)).
 					Label(item.Label).
 					Tooltip(item.Message).
-					Height(ControlLG).
-					Radius(RadiusPill).
-					Padding(0, Space4).
-					MaxWidth(composerQuickReplyMaxWidth).
-					Background(ThemeSurface(c)).
-					Border(Hairline, ThemeBorder(c)).
+					Style(ui.Style{Height: style.Px(ControlLG), Radius: RadiusPill, Padding: style.Pad(
+
+						0, Space4), MaxWidth: style.Px(
+
+						composerQuickReplyMaxWidth), Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).
 					OnClick(func() {
 						s.applyQuickReply(item.Message)
 					})
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if btn.Hovered() {
-					btn.Background(ThemeHover(c).Over(ThemeSurface(c)))
+					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					btn.Background(ThemeHover().Over(ThemeSurface()))
 				}
-				scale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+				scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
+				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 				btn.Scale(scale, scale)
 				btn.Children(func() {
-					ui.Text(c, item.Label).
-						FontSize(uiFont(TypeFootnote)).
-						MaxLines(1).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(item.Label).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, TextColor: ThemeSecondaryText()})
 				})
 			}
 		})

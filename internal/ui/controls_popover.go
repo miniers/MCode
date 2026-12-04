@@ -1,8 +1,7 @@
 package mcodeui
 
 import (
-	"sync"
-
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,7 +16,7 @@ const (
 
 type PopoverProps struct {
 	Key       any
-	Open      *bool
+	Open      *ui.Signal[bool]
 	Align     PopoverAlign
 	Width     float32
 	MaxWidth  float32
@@ -27,171 +26,100 @@ type PopoverProps struct {
 
 type anchoredPopoverProps struct {
 	Key                           any
-	Open                          *bool
+	Open                          *ui.Signal[bool]
 	Align                         PopoverAlign
 	MinWidth, MaxWidth, MaxHeight float32
 	OnDismiss                     func()
 }
 
-var (
-	popoverToggleMu        sync.Mutex
-	popoverAnchorDismissed = make(map[*bool]struct{})
-)
-
-type popoverOpenMarkerKey struct{}
-
-type popoverOpenMarker struct {
-	open bool
-}
-
-// popoverOpenState 返回当前窗口根元素上的浮层打开标记。
-// mcode 可通过 OpenThreadWindow 同时打开多个独立聊天窗口，因此不能用包级变量；
-// ui.Context 虽不直接暴露 *mygo.Window，但 c.Root() 指向当前窗口唯一的根节点，
-// 用 ui.Local(c.Root(), ...) 即可按窗口隔离存储并在关闭窗口时随引擎释放。
-func popoverOpenState(c *ui.Context) *popoverOpenMarker {
-	if c == nil {
-		return nil
-	}
-	return ui.Local(c.Root(), popoverOpenMarkerKey{}, func() popoverOpenMarker {
-		return popoverOpenMarker{}
-	})
-}
-
-// markPopoverOpen 在当前窗口记录「本帧有浮层保持打开」。
-func markPopoverOpen(c *ui.Context) {
-	if st := popoverOpenState(c); st != nil {
-		st.open = true
-	}
-}
-
-// takePopoverOpen 取出当前窗口上一帧是否有浮层打开，并清零以便本帧重新置位。
-func takePopoverOpen(c *ui.Context) bool {
-	st := popoverOpenState(c)
-	if st == nil {
-		return false
-	}
-	wasOpen := st.open
-	st.open = false
-	return wasOpen
-}
-
-// togglePopoverOpen 统一切换浮层开合状态并防止锚点二次点击「先关后开」：
-// 若当前已打开则置为 false；若刚因交互锚点被 PopoverBase 关闭则消费该标记并保持 false；
-// 其余情况置为 true。返回值表示调用后浮层是否处于打开状态。
-func togglePopoverOpen(open *bool) bool {
+// togglePopoverOpen 切换浮层开合状态，返回调用后浮层是否处于打开状态。
+// 框架的 PopoverBase 对锚点上的按下不做关闭，所以锚点的 OnClick 直接取反即可，
+// 不会出现「先关后开」。
+func togglePopoverOpen(open *ui.Signal[bool]) bool {
 	if open == nil {
 		return false
 	}
-	popoverToggleMu.Lock()
-	_, dismissedByAnchor := popoverAnchorDismissed[open]
-	delete(popoverAnchorDismissed, open)
-	popoverToggleMu.Unlock()
-	if *open {
-		*open = false
-		return false
-	}
-	if dismissedByAnchor {
-		*open = false
-		return false
-	}
-	*open = true
-	return true
+	on := !open.Peek()
+	open.Set(on)
+	return on
 }
 
-func markPopoverAnchorDismissed(open *bool) {
-	if open == nil {
-		return
-	}
-	popoverToggleMu.Lock()
-	popoverAnchorDismissed[open] = struct{}{}
-	popoverToggleMu.Unlock()
-}
-
-func clearStalePopoverAnchorDismissed(open *bool, anchor ui.Element) {
-	if open == nil {
-		return
-	}
-	popoverToggleMu.Lock()
-	_, exists := popoverAnchorDismissed[open]
-	popoverToggleMu.Unlock()
-	if !exists {
-		return
-	}
-	if !anchor.Pressed() && !anchor.Clicked() {
-		popoverToggleMu.Lock()
-		delete(popoverAnchorDismissed, open)
-		popoverToggleMu.Unlock()
+func popoverPlacement(align PopoverAlign) ui.Placement {
+	switch align {
+	case BelowEnd:
+		return ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: Space1}
+	case AboveStart:
+		return ui.Placement{Side: ui.SideTop, Align: s.Start, Offset: Space1}
+	case AboveEnd:
+		return ui.Placement{Side: ui.SideTop, Align: s.End, Offset: Space1}
+	default:
+		return ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: Space1}
 	}
 }
 
-func anchoredPopover(c *ui.Context, anchor ui.Element, p anchoredPopoverProps, content func(ui.Element)) ui.Element {
+// anchoredPopover 在 open 为 true 时把 content 挂在 anchor 旁的面板里，面板只带尺寸约束与升起动效，
+// 外观由 content 里的卡片承担。必须在组件挂载时调用一次（不是每次状态变化时）。
+// OnDismiss 在 open 由开变关时调用：点外部、Esc 与调用方自己关闭都算，调用方的回调需要幂等。
+func anchoredPopover(anchor ui.Element, p anchoredPopoverProps, content func(ui.Element)) {
 	if p.Open == nil {
-		return ui.Element{}
+		return
 	}
-	if !*p.Open {
-		clearStalePopoverAnchorDismissed(p.Open, anchor)
-		return ui.Element{}
+	if p.OnDismiss != nil {
+		ui.Watch(p.Open.Get, func(open, wasOpen bool) {
+			if wasOpen && !open {
+				p.OnDismiss()
+			}
+		})
 	}
-	ctx := c
-	if p.Key != nil {
-		ctx = c.Key(p.Key)
-	}
-	panel := ui.PopoverBase(ctx, anchor, p.Open, func(panel ui.Element) {
-		switch p.Align {
-		case BelowEnd:
-			panel.AttachTo(anchor, ui.AnchorBottomRight, ui.AnchorTopRight).Margin(Space1, 0, 0, 0)
-		case AboveStart:
-			panel.AttachTo(anchor, ui.AnchorTopLeft, ui.AnchorBottomLeft).Margin(0, 0, Space1, 0)
-		case AboveEnd:
-			panel.AttachTo(anchor, ui.AnchorTopRight, ui.AnchorBottomRight).Margin(0, 0, Space1, 0)
-		default:
-			panel.AttachTo(anchor, ui.AnchorBottomLeft, ui.AnchorTopLeft).Margin(Space1, 0, 0, 0)
+	ui.PopoverBase(anchor, p.Open, func(panel ui.Element) {
+		if p.Key != nil {
+			panel.Key(p.Key)
 		}
-		if p.MinWidth > 0 {
-			panel.MinWidth(p.MinWidth)
-		}
-		if p.MaxWidth > 0 {
-			panel.MaxWidth(p.MaxWidth)
-		}
-		if p.MaxHeight > 0 {
-			panel.MaxHeight(p.MaxHeight)
-		}
-		panel.Transition(motionPopover(c, popoverRiseOffset(panel, anchor)))
+		// 写进底座样式，content 里对 panel 再调 .Style 会合并其上而不是覆盖。
+		panel.BaseStyle(ui.Style{
+			MinWidth:  lengthOrZero(p.MinWidth),
+			MaxWidth:  lengthOrZero(p.MaxWidth),
+			MaxHeight: lengthOrZero(p.MaxHeight),
+		}.With(motionPopover(popoverRiseOffset(p.Align))))
 		if content != nil {
 			content(panel)
 		}
-	})
-	if panel.Dismissed() {
-		if anchor.Pressed() || anchor.Clicked() {
-			markPopoverAnchorDismissed(p.Open)
-		}
-		if p.OnDismiss != nil {
-			p.OnDismiss()
-		}
-	}
-	if *p.Open {
-		markPopoverOpen(c)
-	}
-	return panel
+	}, popoverPlacement(p.Align))
 }
 
-func popoverCardStyle(c *ui.Context, card ui.Element) ui.Element {
-	return applyElevation(c, card.Radius(RadiusLG).Background(ThemeSurfacePopover(c)).Border(Hairline, ThemeHairline(c)), ElevPopover)
+// lengthOrZero 把大于 0 的 DIP 值换成 Length，否则返回「未设置」。
+func lengthOrZero(v float32) s.Length {
+	if v > 0 {
+		return s.Px(v)
+	}
+	return 0
 }
 
-func PopoverCard(c *ui.Context, anchor ui.Element, p PopoverProps, content func()) ui.Element {
-	return anchoredPopover(c, anchor, anchoredPopoverProps{Key: p.Key, Open: p.Open, Align: p.Align, MaxWidth: p.MaxWidth, MaxHeight: p.MaxHeight, OnDismiss: p.OnDismiss}, func(_ ui.Element) {
-		card := popoverCardStyle(c, ui.Column(c).Padding(Space2))
-		if p.Width > 0 {
-			card.Width(p.Width)
-		}
-		if p.MaxWidth > 0 {
-			card.MaxWidth(p.MaxWidth)
-		}
-		if p.MaxHeight > 0 {
-			card.MaxHeight(p.MaxHeight)
-		}
-		card.Children(func() {
+// popoverCardLook 是弹出层卡片的外观（圆角、表面底色、边框与阴影）。
+func popoverCardLook() ui.Style {
+	return ui.Style{
+		Radius:      RadiusLG,
+		Background:  ThemeSurfacePopover(),
+		BorderWidth: Hairline,
+		BorderColor: ThemeHairline(),
+		Shadows:     elevationShadows(ElevPopover),
+	}
+}
+
+// popoverCardStyle 把卡片外观写进元素的底座样式；先于元素自己的 .Style 调用（见 popoverCard）。
+func popoverCardStyle(card ui.Element) ui.Element {
+	return card.BaseStyle(popoverCardLook())
+}
+
+func PopoverCard(anchor ui.Element, p PopoverProps, content func()) {
+	anchoredPopover(anchor, anchoredPopoverProps{Key: p.Key, Open: p.Open, Align: p.Align, MaxWidth: p.MaxWidth, MaxHeight: p.MaxHeight, OnDismiss: p.OnDismiss}, func(_ ui.Element) {
+		look := popoverCardLook().With(ui.Style{
+			Padding:   s.Pad(Space2),
+			Width:     lengthOrZero(p.Width),
+			MaxWidth:  lengthOrZero(p.MaxWidth),
+			MaxHeight: lengthOrZero(p.MaxHeight),
+		})
+		ui.Column().Style(look).Children(func() {
 			if content != nil {
 				content()
 			}

@@ -54,7 +54,7 @@ func TestExtensionsTab_DefaultOnlySkills(t *testing.T) {
 	st.agentConfLoaded = true
 	st.selectSettingsPage("extensions")
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 2000)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 2000)
 	tt.Frame()
 
 	for _, label := range []string{"技能", "MCP 服务", "记忆"} {
@@ -104,7 +104,7 @@ func TestExtensionsTab_SwitchTabsAndMotionSettles(t *testing.T) {
 		st.agentConfLoaded = true
 		st.selectSettingsPage("extensions")
 
-		tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 2400)
+		tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 2400)
 		tt.Frame()
 
 		if err := tt.Click("MCP 服务"); err != nil {
@@ -182,7 +182,7 @@ func TestExtensionsTab_SwitchTabsAndMotionSettles(t *testing.T) {
 		st.agentConfLoaded = true
 		st.selectSettingsPage("extensions")
 
-		tt := ui.NewTesterWith(func(c *ui.Context) { renderPageExtensions(c, st) }, 1000, 2000, ui.TesterOptions{
+		tt := ui.NewTesterWith(func() { renderPageExtensions(st) }, 1000, 2000, ui.TesterOptions{
 			Preferences: ui.Preferences{ReduceMotion: true},
 		})
 		tt.Frame()
@@ -217,7 +217,7 @@ func TestExtensionsTab_SearchJumpAutoSwitches(t *testing.T) {
 	st.open = true
 	st.agentConfLoaded = true
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 2400)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 2400)
 
 	findHit := func(query, wantID string) settingsItemHit {
 		for _, hit := range matchVisibleSettingsItemsIn(st, query, settingsItems()) {
@@ -291,7 +291,7 @@ func TestExtensionsTab_ManualSwitchDuringHighlight(t *testing.T) {
 	st.highlightStartedAt = startedAt
 	st.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 2400)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 2400)
 	tt.Frame()
 	if st.extensionsTab != extensionsTabMCP || !tt.HasText("折叠大量工具") {
 		t.Fatalf("高亮 MCP 行时应切到 MCP 段: tab=%v", st.extensionsTab)
@@ -333,7 +333,7 @@ func TestExtensionsTab_LegacyDeepLinks(t *testing.T) {
 		t.Run(tc.legacy, func(t *testing.T) {
 			st := NewSettingsState(settingsTestDir(t), nil, nil)
 			st.agentConfLoaded = true
-			tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 2400)
+			tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 2400)
 			st.OpenPage(tc.legacy)
 			tt.Frame()
 			if st.currentPage != "extensions" || st.extensionsTab != tc.wantTab {
@@ -397,7 +397,7 @@ func TestSettingsExtensionsScopeFilter(t *testing.T) {
 	st.open = true
 	st.currentPage = "extensions"
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 4000)
 
 	// 默认「全部范围」：显示全局分组和有内容的项目分组，隐藏空项目分组，作用域写在行副标题里。
 	waitFor(t, tt, func() bool {
@@ -571,7 +571,7 @@ func TestExtensionsNoDuplicateScanOnRender(t *testing.T) {
 	st.open = true
 	st.currentPage = "extensions"
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 3000)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 3000)
 	waitFor(t, tt, func() bool {
 		return tt.HasText("skill-a") && tt.HasText("skill-b") && !st.anyAgentConfLoading()
 	})
@@ -631,7 +631,7 @@ func TestProjectSkillsJumpToExtensions(t *testing.T) {
 		st.extensionsTab = extensionsTabMemory
 		st.mu.Unlock()
 
-		tt := ui.NewTesterWith(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 3000, ui.TesterOptions{
+		tt := ui.NewTesterWith(func() { renderSettingsDetail(st) }, 1000, 3000, ui.TesterOptions{
 			Preferences: ui.Preferences{ReduceMotion: reduce},
 		})
 		waitFor(t, tt, func() bool {
@@ -713,7 +713,7 @@ func TestExtensionsAllScopeHidesEmptyProjects(t *testing.T) {
 	st.open = true
 	st.currentPage = "extensions"
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 4000)
 
 	// 技能页签：全部范围只显示有技能的项目分组，隐藏空项目和正在扫描提示。
 	waitFor(t, tt, func() bool {

@@ -3,44 +3,44 @@ package mcodeui
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // Kbd 渲染单个键帽。
-func Kbd(c *ui.Context, key any, text string) ui.Element {
-	ctx := c
-	if key != nil {
-		ctx = c.Key(key)
-	}
-	return ui.Row(ctx).
-		Height(uiSize(ControlKbd)).
-		MinWidth(ControlKbd).
-		Padding(Space1, Space2).
-		Radius(RadiusXS).
-		Border(Space1/4, ThemeBorder(c)).
-		Background(ThemeHover(c).Alpha(0.5)).
-		Justify(ui.Center).
-		AlignItems(ui.Center).
-		Children(func() {
-			ui.Text(c, text).FontSize(uiFont(TypeCaption)).Font("monospace").TextColor(ThemeSecondaryText(c))
+func Kbd(key any, text string) ui.Element {
+	row := ui.Row().Style(func() ui.Style {
+		return ui.Style{
+			Height: s.Px(uiSize(ControlKbd)), MinWidth: s.Px(ControlKbd), Padding: s.Pad(Space1, Space2),
+			Radius: RadiusXS, BorderWidth: Space1 / 4, BorderColor: ThemeBorder(), Background: ThemeHover().Alpha(0.5),
+			Justify: s.Center, Align: s.Center,
+		}
+	}).Children(func() {
+		ui.Text(text).Style(func() ui.Style {
+			return ui.Style{FontSize: uiFont(TypeCaption), Font: "monospace", TextColor: ThemeSecondaryText()}
 		})
+	})
+	if key != nil {
+		row.Key(key)
+	}
+	return row
 }
 
 // KbdRow 将快捷键按键依次渲染为键帽。
-func KbdRow(c *ui.Context, key any, keys ...string) ui.Element {
-	ctx := c
-	if key != nil {
-		ctx = c.Key(key)
-	}
-	return ui.Row(ctx).Gap(Space1).AlignItems(ui.Center).Children(func() {
+func KbdRow(key any, keys ...string) ui.Element {
+	row := ui.Row().Style(ui.Style{Gap: Space1, Align: s.Center}).Children(func() {
 		index := 0
 		for _, shortcut := range keys {
 			for _, label := range kbdKeys(shortcut) {
-				Kbd(ctx, index, label)
+				Kbd(index, label)
 				index++
 			}
 		}
 	})
+	if key != nil {
+		row.Key(key)
+	}
+	return row
 }
 
 // kbdKeys 按现有快捷键显示顺序拆分修饰键和主键。

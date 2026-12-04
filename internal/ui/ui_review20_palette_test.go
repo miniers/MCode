@@ -48,10 +48,10 @@ func TestUIReview20PaletteFilterCache(t *testing.T) {
 	state := newChatState(fake)
 	t.Cleanup(state.close)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		state.init(c)
+	tt := ui.NewTester(func() {
+		state.init()
 		state.applyWorkspaceUpdates()
-		renderCommandPalette(c, state)
+		renderCommandPalette(state)
 	}, 1000, 700)
 
 	tt.Frame()
@@ -97,13 +97,13 @@ func TestUIReview20PaletteMessageSearchLoadingAndError(t *testing.T) {
 	state := newChatState(client)
 	t.Cleanup(state.close)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		state.init(c)
+	tt := ui.NewTester(func() {
+		state.init()
 		state.applyWorkspaceUpdates()
-		if c.Shortcut(ui.Cmd, ui.KeyK) {
+		ui.Shortcut(ui.Cmd, ui.KeyK, func() {
 			togglePalette(state)
-		}
-		renderCommandPalette(c, state)
+		})
+		renderCommandPalette(state)
 	}, 1000, 700)
 
 	tt.Frame()
@@ -180,13 +180,13 @@ func TestUIReview20PaletteHoverSelectsAndEnterRuns(t *testing.T) {
 	state := newChatState(fake)
 	t.Cleanup(state.close)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		state.init(c)
+	tt := ui.NewTester(func() {
+		state.init()
 		state.applyWorkspaceUpdates()
-		if c.Shortcut(ui.Cmd, ui.KeyK) {
+		ui.Shortcut(ui.Cmd, ui.KeyK, func() {
 			togglePalette(state)
-		}
-		renderCommandPalette(c, state)
+		})
+		renderCommandPalette(state)
 	}, 1000, 700)
 
 	waitFor(t, tt, func() bool {
@@ -251,7 +251,7 @@ func TestUIReview20OnboardingMagpieErrorStatus(t *testing.T) {
 	}
 
 	setAppReduceMotion(t, false)
-	tt := ui.NewTester(func(c *ui.Context) { onboardingMagpieRow(c, s, st, 0) }, 800, 700)
+	tt := ui.NewTester(func() { onboardingMagpieRow(s, st, 0) }, 800, 700)
 	tt.Frame()
 	tt.Advance(2 * time.Second)
 	tt.Frame()

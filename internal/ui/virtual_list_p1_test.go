@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 )
@@ -44,9 +45,9 @@ func TestVirtualListP1ConflictAndConsole(t *testing.T) {
 		key := gitDiffKey{threadID: "t1", root: root, path: "conflict.go", conflict: true}
 		result := &gitDiffResult{conflict: cs}
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().MinWidth(0).MinHeight(0).Children(func() {
-				renderGitConflict(c, s, ps, st, f, key, result, false, 640, nil)
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0), MinHeight: style.Px(0)}).Children(func() {
+				renderGitConflict(s, ps, st, f, key, result, false, 640, nil)
 			})
 		}, 640, 320)
 		tt.Frame()
@@ -89,11 +90,11 @@ func TestVirtualListP1ConflictAndConsole(t *testing.T) {
 		}
 		previewMu.Unlock()
 
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := ui.NewTester(func() {
 			previewMu.Lock()
 			snap := previewSnapshotLocked(tab)
 			previewMu.Unlock()
-			renderPreviewConsoleDrawer(c, s, tab, snap)
+			renderPreviewConsoleDrawer(s, tab, snap)
 		}, 700, 250)
 		tt.Advance(DurSheet + 50*time.Millisecond)
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -660,30 +661,25 @@ func trashActionMenuLabel() string {
 	return locale.T("sideFileMoveToTrashEllipsis")
 }
 
-func renderFileManagerOpsError(c *ui.Context, msg string) {
+func renderFileManagerOpsError(msg string) {
 	if msg == "" {
 		return
 	}
-	ui.Row(c.Key("file-manager-ops-error")).
-		FillWidth().
-		Padding(Space2, Space3).
-		Radius(RadiusSM).
-		Background(ThemeDanger(c).Alpha(0.12)).
-		Gap(Space2).
-		AlignItems(ui.Center).
+	ui.Row().Key("file-manager-ops-error").
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+			Space2, Space3), Radius: RadiusSM, Background: ThemeDanger().Alpha(0.12), Gap: Space2, Align: style.Center}).
 		Children(func() {
-			ui.Icon(c, IconOctagonAlert()).
-				Size(IconSM, IconSM).
-				TextColor(ThemeDanger(c))
-			ui.Text(c, msg).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(ThemeDanger(c)).
-				Wrap()
+			ui.Icon(IconOctagonAlert()).
+				Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
+			ui.Text(msg).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+
 		})
 }
 
 // renderFileManagerOpsDialog 渲染新建 / 重命名 / 移到废纸篓的弹窗卡片。
-func renderFileManagerOpsDialog(c *ui.Context, s *chatState) {
+func renderFileManagerOpsDialog(s *chatState) {
+	c := ui.Current()
 	st := getFileManagerState(s)
 	if st == nil {
 		return
@@ -693,7 +689,7 @@ func renderFileManagerOpsDialog(c *ui.Context, s *chatState) {
 	ops := st.ops
 	fileManagerMu.Unlock()
 	if !ops.open {
-		RenderConfirmDialog(c, ConfirmDialog{Key: modalDragFileManagerOp, Open: false})
+		RenderConfirmDialog(ConfirmDialog{Key: modalDragFileManagerOp, Open: false})
 		return
 	}
 
@@ -708,9 +704,9 @@ func renderFileManagerOpsDialog(c *ui.Context, s *chatState) {
 		}
 		var footer func()
 		if ops.err != "" {
-			footer = func() { renderFileManagerOpsError(c, ops.err) }
+			footer = func() { renderFileManagerOpsError(ops.err) }
 		}
-		RenderConfirmDialog(c, ConfirmDialog{
+		RenderConfirmDialog(ConfirmDialog{
 			Key:             modalDragFileManagerOp,
 			Open:            true,
 			Tone:            ConfirmDanger,
@@ -740,18 +736,15 @@ func renderFileManagerOpsDialog(c *ui.Context, s *chatState) {
 	open := true
 	winW, winH := c.Size()
 	width, height := modalResizeSize(modalDragFileManagerOp, fileManagerOpsCardWidth, fileManagerOpsCardHeight, 360, 160, winW, winH)
-	Sheet(c, SheetProps{Key: modalDragFileManagerOp, PanelKey: "file-manager-ops-panel", CardKey: "file-manager-ops-card", Label: "file-manager-ops-card", Open: &open, Width: width, Height: height}, func() {
-		ui.Column(c).
-			FillWidth().Grow(1).
-			Padding(Space6).
-			Gap(Space4).
+	Sheet(SheetProps{Key: modalDragFileManagerOp, PanelKey: "file-manager-ops-panel", CardKey: "file-manager-ops-card", Label: "file-manager-ops-card", Open: &open, Width: width, Height: height}, func() {
+		ui.Column().
+			Style(ui.Style{Width: style.Fill, Grow: 1, Padding: style.Pad(
+				Space6), Gap: Space4}).
 			Children(func() {
-				ui.Text(c, title).
-					FontSize(uiFont(TypeTitle)).
-					FontWeight(600).
-					TextColor(ThemePrimaryText(c))
+				ui.Text(title).
+					Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
 
-				TextField(c, TextFieldProps{Key: "file-manager-ops-input", Value: &st.opsNameDraft, Label: inputLabel, Placeholder: placeholder, FillWidth: true, AutoFocus: true, OnKeyDown: func(k ui.TextKey) bool {
+				TextField(TextFieldProps{Key: "file-manager-ops-input", Value: &st.opsNameDraft, Label: inputLabel, Placeholder: placeholder, FillWidth: true, AutoFocus: true, OnKeyDown: func(k ui.TextKey) bool {
 					if k.Key == ui.KeyEscape {
 						s.closeFileManagerOpsDialog()
 						return true
@@ -763,17 +756,19 @@ func renderFileManagerOpsDialog(c *ui.Context, s *chatState) {
 					return false
 				}})
 
-				renderFileManagerOpsError(c, ops.err)
+				renderFileManagerOpsError(ops.err)
 
-				FormActions(c, "file-manager-ops-actions", func() {
-					Button(c.Key("file-manager-ops-cancel"), ButtonOpts{
+				FormActions("file-manager-ops-actions", func() {
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:    locale.T("commonCancel"),
 						Variant: ButtonSecondary,
 						OnClick: func() {
 							s.closeFileManagerOpsDialog()
 						},
 					})
-					Button(c.Key("file-manager-ops-confirm"), ButtonOpts{
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:     confirm,
 						Label:    confirm,
 						Variant:  ButtonPrimary,
@@ -783,7 +778,7 @@ func renderFileManagerOpsDialog(c *ui.Context, s *chatState) {
 						},
 					})
 				})
-				modalResizeGripsMin(c, modalDragFileManagerOp, width, height, 360, 160)
+				modalResizeGripsMin(modalDragFileManagerOp, width, height, 360, 160)
 			})
 	})
 	if !open {

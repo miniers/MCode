@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -110,19 +111,19 @@ type toggleControl struct {
 // toggle 声明一个开关行。
 func toggle(b bind[bool]) toggleControl { return toggleControl{b: b} }
 
-func (t toggleControl) render(c *ui.Context, st *SettingsState, s setting) {
-	t.renderDisabled(c, st, s, false)
+func (t toggleControl) render(st *SettingsState, s setting) {
+	t.renderDisabled(st, s, false)
 }
 
-func (t toggleControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (t toggleControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	val := t.b.value(&st.cfg)
 	label := locale.T("setCoreToggleLabel", "title", s.Title)
 	if disabled {
 		// 锁定或条件禁用时只画禁用态，不给回调，值不会被改。
-		SwitchDisabled(c, s.ID+"-switch", val, label)
+		SwitchDisabled(s.ID+"-switch", val, label)
 		return
 	}
-	Switch(c, s.ID+"-switch", &val, label, func(next bool) {
+	Switch(s.ID+"-switch", &val, label, func(next bool) {
 		commitSettingsControl(st, func(cfg *config.Config) { t.b.write(cfg, next) })
 	})
 }
@@ -175,11 +176,11 @@ func (ch choiceControl) current(st *SettingsState) string {
 	return ch.b.value(&st.cfg)
 }
 
-func (ch choiceControl) render(c *ui.Context, st *SettingsState, s setting) {
-	ch.renderDisabled(c, st, s, false)
+func (ch choiceControl) render(st *SettingsState, s setting) {
+	ch.renderDisabled(st, s, false)
 }
 
-func (ch choiceControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (ch choiceControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	if len(ch.opts) == 0 {
 		return
 	}
@@ -198,7 +199,7 @@ func (ch choiceControl) renderDisabled(c *ui.Context, st *SettingsState, s setti
 		for i, opt := range ch.opts {
 			segments[i] = Segment{Label: opt.text(), Disabled: disabled}
 		}
-		Segmented(c, s.ID+"-seg", &idx, segments, func(next int) {
+		Segmented(s.ID+"-seg", &idx, segments, func(next int) {
 			if next < 0 || next >= len(ch.opts) {
 				return
 			}
@@ -214,14 +215,15 @@ func (ch choiceControl) renderDisabled(c *ui.Context, st *SettingsState, s setti
 		sel = cur
 	}
 	oldSel := sel
-	pick := ui.Select(c.Key(s.ID+"-select"), &sel, labels).
+	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep sel in a *ui.Signal and pass it
+	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	pick := ui.Select(&sel, labels).Key(s.ID + "-select").
 		Label(s.Title).
-		Width(160).
-		MinWidth(96).
-		MaxWidth(160).
-		Shrink(1).
-		Height(RowHeight).
+		Style(ui.Style{Width: 160, MinWidth: 96, MaxWidth: 160, Height: style.Px(
+
+			RowHeight)}).Shrink(1).
 		Disabled(disabled)
+	// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 	if disabled || (sel == oldSel && !pick.Changed()) {
 		return
 	}
@@ -240,8 +242,9 @@ func (ch choiceControl) reset(cfg *config.Config) { ch.b.reset(cfg) }
 // 数值
 // ---------------------------------------------------------------------------
 
-func settingsSlider(c *ui.Context, key string, value *float64, min, max float64, label string) bool {
-	return ui.Slider(c.Key(key), value, min, max).Step(1).Width(settingsPreviewTileW * 2).Label(label).Changed()
+func settingsSlider(key string, value *float64, min, max float64, label string) bool {
+	// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
+	return ui.Slider(value, min, max).Key(key).Step(1).Style(ui.Style{Width: style.Px(settingsPreviewTileW * 2)}).Label(label).Changed()
 }
 
 type numberControl struct {
@@ -257,11 +260,12 @@ func number(b bind[int], unit string, minV, maxV int) numberControl {
 	return numberControl{b: b, unit: unit, min: minV, max: maxV}
 }
 
-func (n numberControl) render(c *ui.Context, st *SettingsState, s setting) {
-	n.renderDisabled(c, st, s, false)
+func (n numberControl) render(st *SettingsState, s setting) {
+	n.renderDisabled(st, s, false)
 }
 
-func (n numberControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (n numberControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
+	c := ui.Current()
 	if disabled {
 		st.clearNumberDraft(s.ID)
 		st.clearNumberError(s.ID)
@@ -272,28 +276,30 @@ func (n numberControl) renderDisabled(c *ui.Context, st *SettingsState, s settin
 	}
 	oldTxt := txt
 	errMsg := st.numberError(s.ID)
-	ui.Column(c.Key(s.ID + "-wrap")).AlignItems(ui.End).Gap(Space1).Children(func() {
-		ui.Row(c.Key(s.ID + "-value")).AlignItems(ui.Center).Gap(Space2).Children(func() {
-			TextField(c, TextFieldProps{
+	ui.Column().Key(s.ID + "-wrap").Style(ui.Style{Align: style.End, Gap: Space1}).Children(func() {
+		ui.Row().Key(s.ID + "-value").Style(ui.Style{Align: style.Center, Gap: Space2}).Children(func() {
+			TextField(TextFieldProps{
 				Key:         s.ID + "-input",
 				Value:       &txt,
 				Placeholder: strconv.Itoa(n.b.def),
 				Width:       90,
 				Label:       locale.T("setCoreEditLabel", "title", s.Title),
 				Disabled:    disabled,
-				OnSubmit:    func(string) { n.commit(c, st, s) },
+				OnSubmit:    func(string) { n.commit(st, s) },
 				OnFocusChange: func(f bool) {
 					if !f {
-						n.commit(c, st, s)
+						n.commit(st, s)
 					}
 				},
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if n.unit != "" {
-				ui.Text(c, n.unit).FontSize(uiFont(TypeBody)).TextColor(ThemeSecondaryText(c))
+				ui.Text(n.unit).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errMsg != "" {
-			ui.Text(c, errMsg).FontSize(uiFont(TypeCaption)).TextColor(ThemeDanger(c))
+			ui.Text(errMsg).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
 		}
 	})
 	if txt == oldTxt {
@@ -308,13 +314,15 @@ func (n numberControl) renderDisabled(c *ui.Context, st *SettingsState, s settin
 	st.clearNumberError(s.ID)
 	st.setNumberDraft(s.ID, txt)
 	if errMsg != "" {
+		// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
 		c.Invalidate()
 	}
 }
 
 // commit 在失焦或回车时定稿：区间内的值写进配置，其余丢掉输入框里的内容，
 // 显示回到配置当前值——不替用户改成边界值，并记录范围校验错误供界面展示。
-func (n numberControl) commit(c *ui.Context, st *SettingsState, s setting) {
+func (n numberControl) commit(st *SettingsState, s setting) {
+	c := ui.Current()
 	txt, ok := st.numberDraft(s.ID)
 	if !ok {
 		return
@@ -338,6 +346,7 @@ func (n numberControl) commit(c *ui.Context, st *SettingsState, s setting) {
 		return
 	}
 	// 显示要变（越界被丢弃，或写法不同，或需要展示错误提示），补一帧让它立刻画出来。
+	// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
 	c.Invalidate()
 }
 
@@ -391,17 +400,17 @@ func textKey(b bind[string], placeholderKey string) textControl {
 	return textControl{b: b, placeholderKey: placeholderKey}
 }
 
-func (t textControl) render(c *ui.Context, st *SettingsState, s setting) {
-	t.renderDisabled(c, st, s, false)
+func (t textControl) render(st *SettingsState, s setting) {
+	t.renderDisabled(st, s, false)
 }
 
-func (t textControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (t textControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	val := t.b.value(&st.cfg)
 	placeholder := t.placeholder
 	if t.placeholderKey != "" {
 		placeholder = locale.T(t.placeholderKey)
 	}
-	TextField(c, TextFieldProps{
+	TextField(TextFieldProps{
 		Key:         s.ID + "-input",
 		Value:       &val,
 		Placeholder: placeholder,
@@ -448,11 +457,11 @@ func (t toggleFuncControl) withDisabled(fn func(st *SettingsState) bool) toggleF
 	return t
 }
 
-func (t toggleFuncControl) render(c *ui.Context, st *SettingsState, s setting) {
-	t.renderDisabled(c, st, s, false)
+func (t toggleFuncControl) render(st *SettingsState, s setting) {
+	t.renderDisabled(st, s, false)
 }
 
-func (t toggleFuncControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (t toggleFuncControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	if t.get == nil {
 		return
 	}
@@ -461,10 +470,10 @@ func (t toggleFuncControl) renderDisabled(c *ui.Context, st *SettingsState, s se
 	off := disabled || busy || (t.disabled != nil && t.disabled(st))
 	label := locale.T("setCoreToggleLabel", "title", s.Title)
 	if off {
-		SwitchDisabled(c, s.ID+"-switch", on, label)
+		SwitchDisabled(s.ID+"-switch", on, label)
 		return
 	}
-	Switch(c, s.ID+"-switch", &val, label, func(next bool) {
+	Switch(s.ID+"-switch", &val, label, func(next bool) {
 		if t.set != nil {
 			t.set(st, next)
 		}
@@ -499,11 +508,11 @@ func (ch choiceFuncControl) itemOff(st *SettingsState, idx int) bool {
 	return ch.itemDisabled != nil && ch.itemDisabled(st, idx)
 }
 
-func (ch choiceFuncControl) render(c *ui.Context, st *SettingsState, s setting) {
-	ch.renderDisabled(c, st, s, false)
+func (ch choiceFuncControl) render(st *SettingsState, s setting) {
+	ch.renderDisabled(st, s, false)
 }
 
-func (ch choiceFuncControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (ch choiceFuncControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	if len(ch.options) == 0 || ch.get == nil {
 		return
 	}
@@ -524,23 +533,24 @@ func (ch choiceFuncControl) renderDisabled(c *ui.Context, st *SettingsState, s s
 			}
 		}
 		if ch.fill {
-			SegmentedFill(c, s.ID+"-seg", &idx, segments, apply).Label(s.Title)
+			SegmentedFill(s.ID+"-seg", &idx, segments, apply).Label(s.Title)
 			return
 		}
-		Segmented(c, s.ID+"-seg", &idx, segments, apply).Label(s.Title)
+		Segmented(s.ID+"-seg", &idx, segments, apply).Label(s.Title)
 		return
 	}
 
 	sel := ch.options[idx]
 	oldSel := sel
-	pick := ui.Select(c.Key(s.ID+"-select"), &sel, ch.options).
+	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep sel in a *ui.Signal and pass it
+	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	pick := ui.Select(&sel, ch.options).Key(s.ID + "-select").
 		Label(s.Title).
-		Width(160).
-		MinWidth(96).
-		MaxWidth(160).
-		Shrink(1).
-		Height(RowHeight).
+		Style(ui.Style{Width: 160, MinWidth: 96, MaxWidth: 160, Height: style.Px(
+
+			RowHeight)}).Shrink(1).
 		Disabled(off)
+	// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 	if off || (sel == oldSel && !pick.Changed()) {
 		return
 	}
@@ -598,17 +608,17 @@ func (t textFuncControl) withDisabled(fn func(st *SettingsState) bool) textFuncC
 	return t
 }
 
-func (t textFuncControl) render(c *ui.Context, st *SettingsState, s setting) {
-	t.renderDisabled(c, st, s, false)
+func (t textFuncControl) render(st *SettingsState, s setting) {
+	t.renderDisabled(st, s, false)
 }
 
-func (t textFuncControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (t textFuncControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	if t.get == nil {
 		return
 	}
 	val, busy := t.get(st)
 	off := disabled || busy || (t.disabled != nil && t.disabled(st))
-	TextField(c, TextFieldProps{
+	TextField(TextFieldProps{
 		Key:         s.ID + "-input",
 		Value:       &val,
 		Placeholder: t.placeholder,
@@ -649,14 +659,14 @@ func link(value func(st *SettingsState) string, sheet string) linkControl {
 	return linkControl{value: value, sheet: sheet}
 }
 
-func (l linkControl) render(c *ui.Context, st *SettingsState, s setting) {
-	l.renderValue(c, s, l.value(st))
+func (l linkControl) render(st *SettingsState, s setting) {
+	l.renderValue(s, l.value(st))
 }
 
-func (l linkControl) renderValue(c *ui.Context, s setting, val string) {
-	ui.Row(c.Key(s.ID + "-link-body")).AlignItems(ui.Center).Gap(Space1).Children(func() {
-		ui.Text(c, val).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)).SingleLine()
-		ui.Icon(c, IconChevronRight()).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
+func (l linkControl) renderValue(s setting, val string) {
+	ui.Row().Key(s.ID + "-link-body").Style(ui.Style{Align: style.Center, Gap: Space1}).Children(func() {
+		ui.Text(val).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+		ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
 	})
 }
 
@@ -680,10 +690,10 @@ func list(prefix string, rows func(st *SettingsState) []settingListRow) listCont
 	return listControl{prefix: prefix, rows: rows}
 }
 
-func (l listControl) render(c *ui.Context, st *SettingsState, s setting) {
-	ui.Column(c.Key(s.ID + "-list")).Gap(Space0).Children(func() {
+func (l listControl) render(st *SettingsState, s setting) {
+	ui.Column().Key(s.ID + "-list").Style(ui.Style{Gap: Space0}).Children(func() {
 		for _, r := range l.rows(st) {
-			renderSettingRow(c, l.prefix+r.ID, r.Title, func() {})
+			renderSettingRow(l.prefix+r.ID, r.Title, func() {})
 		}
 	})
 }
@@ -706,22 +716,24 @@ func customFullWidth(renderFn func(c *ui.Context, st *SettingsState)) customCont
 	return customControl{renderFn: renderFn, fullWidth: true}
 }
 
-func (cc customControl) render(c *ui.Context, st *SettingsState, s setting) {
+func (cc customControl) render(st *SettingsState, s setting) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if s.Title == "" {
 		// 没有行标题时内容占满整行，不留一列空白去挤压右侧内容。
-		row := ui.Column(c.Key(s.ID))
+		row := ui.Column().Key(s.ID)
 		if !cc.fullWidth {
+			// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			row.Padding(settingsRowPadY, settingsRowPadX)
 		}
-		applySettingsRowFocus(c, row, s.ID).Children(func() {
-			cc.renderFn(c, st)
+		applySettingsRowFocus(row, s.ID).Children(func() {
+			cc.renderFn(st)
 		})
 		return
 	}
 	if cc.fullWidth {
 		// 整宽的自定义内容把标题放到上方，避免和内容挤在同一行。
-		renderStackedSettingRow(c, s.ID, s.Title, func() { cc.renderFn(c, st) })
+		renderStackedSettingRow(s.ID, s.Title, func() { cc.renderFn(st) })
 		return
 	}
-	renderSettingRow(c, s.ID, s.Title, func() { cc.renderFn(c, st) })
+	renderSettingRow(s.ID, s.Title, func() { cc.renderFn(st) })
 }

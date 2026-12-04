@@ -33,7 +33,7 @@ func TestModel_TurnEndRefreshesThreadQuota(t *testing.T) {
 	state.selectedThreadID = "t1"
 	state.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {}, 400, 300)
+	tt := ui.NewTester(func() {}, 400, 300)
 
 	ended := th
 	ended.IsRunning = false
@@ -80,7 +80,7 @@ func TestModel_TurnEndRefreshesClaudeQuota(t *testing.T) {
 	state.selectedThreadID = "t1"
 	state.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {}, 400, 300)
+	tt := ui.NewTester(func() {}, 400, 300)
 
 	ended := th
 	ended.IsRunning = false

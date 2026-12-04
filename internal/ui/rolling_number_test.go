@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -60,10 +61,10 @@ func TestRollingDigitCellMovesOnlyChangedChar(t *testing.T) {
 	var inY, outY, stillY float32
 	var hasOut bool
 	first := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("digit-shell")).Fill().Children(func() {
-			_, inMove, outMove, _ := rollingDigitCell(c, "digit-move", 0, '4', '5', 1, first, lineH)
-			_, inStill, _, _ := rollingDigitCell(c, "digit-still", 0, '0', '0', 1, first, lineH)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("digit-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			_, inMove, outMove, _ := rollingDigitCell("digit-move", 0, '4', '5', 1, first, lineH)
+			_, inStill, _, _ := rollingDigitCell("digit-still", 0, '0', '0', 1, first, lineH)
 			inY, outY, hasOut = inMove.Bounds().Y, outMove.Bounds().Y, outMove.Valid()
 			stillY = inStill.Bounds().Y
 		})
@@ -101,9 +102,9 @@ func TestRollingDigitCellMovesOnlyChangedChar(t *testing.T) {
 // 数值不变时整串数字静止、首帧不播放滚动；变化时只换末位字符。
 func TestRollingNumberKeepsUnchangedDigitsStill(t *testing.T) {
 	value := 1234
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("roll-shell")).Fill().Children(func() {
-			rollingNumber(c, "roll-int", value)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("roll-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			rollingNumber("roll-int", value)
 		})
 	}, 200, 100)
 

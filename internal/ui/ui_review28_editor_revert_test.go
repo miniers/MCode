@@ -27,9 +27,9 @@ func TestUIReview28RevertDialogConcurrentCloseAndRender(t *testing.T) {
 	t.Cleanup(s.close)
 	st := getRevertDialogState(s)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		applyAppTheme(c)
-		renderRevertDialog(c, s)
+	tt := ui.NewTesterWith(func() {
+		applyAppTheme()
+		renderRevertDialog(s)
 	}, 800, 600, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
@@ -78,9 +78,9 @@ func TestUIReview28RevertPreviewTimeout(t *testing.T) {
 	t.Cleanup(s.close)
 	st := getRevertDialogState(s)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		applyAppTheme(c)
-		renderRevertDialog(c, s)
+	tt := ui.NewTesterWith(func() {
+		applyAppTheme()
+		renderRevertDialog(s)
 	}, 800, 600, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
@@ -144,9 +144,9 @@ func TestUIReview28LongPathTruncationAndButtonBounds(t *testing.T) {
 	}
 	rst.mu.Unlock()
 
-	revertTester := ui.NewTesterWith(func(c *ui.Context) {
-		applyAppTheme(c)
-		renderRevertDialog(c, s)
+	revertTester := ui.NewTesterWith(func() {
+		applyAppTheme()
+		renderRevertDialog(s)
 	}, 400, 560, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
@@ -206,9 +206,9 @@ func TestUIReview28_RevertDialogClosesByUser(t *testing.T) {
 	}
 
 	openDialog()
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		applyAppTheme(c)
-		renderRevertDialog(c, s)
+	tt := ui.NewTesterWith(func() {
+		applyAppTheme()
+		renderRevertDialog(s)
 	}, 800, 600, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})

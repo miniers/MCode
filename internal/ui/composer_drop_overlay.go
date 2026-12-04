@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -209,112 +210,91 @@ func composerDropRulesText() string {
 // renderComposerDropOverlay 在时间线与输入区整块区域上方铺拖拽提示层。
 // 覆盖层不接收指针（PassThrough + IgnoreInput），文件拖放由聊天区整体处理；
 // mygo 没有虚线描边，这里用 2pt 实线 accent 描边替代。
-func renderComposerDropOverlay(c *ui.Context, s *chatState) {
+func renderComposerDropOverlay(s *chatState) {
 	target := float32(0)
 	if composerFileDragOver(s) {
 		target = 1
 	}
 
-	layer := ui.Column(c.Key("composer-drop-overlay")).
-		Absolute().
-		Left(composerDropOverlayInset).
-		Top(composerDropOverlayInset).
-		Right(composerDropOverlayInset).
-		Bottom(composerDropOverlayInset).
-		Radius(composerDropOverlayRadius).
-		Background(ThemeAccent(c).Alpha(composerDropOverlayFillA)).
-		Border(composerDropOverlayBorder, ThemeAccent(c).Alpha(composerDropOverlayBorderA)).
-		Justify(ui.Center).
-		AlignItems(ui.Center).
-		Gap(Space3).
+	layer := ui.Column().Key("composer-drop-overlay").
+		Style(ui.Style{Position: style.Absolute, Left: style.Px(
+			composerDropOverlayInset), Top: style.Px(
+
+			composerDropOverlayInset), Right: style.Px(
+
+			composerDropOverlayInset), Bottom: style.Px(
+
+			composerDropOverlayInset), Radius: composerDropOverlayRadius, Background: ThemeAccent().Alpha(composerDropOverlayFillA), BorderWidth: composerDropOverlayBorder, BorderColor: ThemeAccent().Alpha(composerDropOverlayBorderA), Justify: style.Center, Align: style.Center, Gap: Space3}).
 		// 整层包括药丸都不接收指针：拖放事件由聊天区整体处理。
 		PassThrough().
 		IgnoreInput(true)
 
-	alpha := layer.AnimateWith("composer-drop-overlay/alpha", target, animateDuration(c, motionFast), motionEaseStandard)
+	// TODO(mygo 1.0): .AnimateWith is not in 1.0: see docs/ui/migration.md
+	alpha := layer.AnimateWith("composer-drop-overlay/alpha", target, animateDuration(motionFast), motionEaseStandard)
+	// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	layer.Opacity(alpha)
 	if alpha <= 0.01 {
 		return
 	}
 
 	layer.Children(func() {
-		ui.Row(c.Key("composer-drop-overlay-pill")).
-			Height(composerDropOverlayPillHeight).
-			Radius(RadiusPill).
-			Padding(0, Space4).
-			Gap(Space2).
-			AlignItems(ui.Center).
-			Background(ThemeSurface(c)).
-			Border(Hairline, ThemeBorder(c)).
+		ui.Row().Key("composer-drop-overlay-pill").
+			Style(ui.Style{Height: style.Px(composerDropOverlayPillHeight), Radius: RadiusPill, Padding: style.Pad(
+
+				0, Space4), Gap: Space2, Align: style.Center, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).
 			Children(func() {
-				ui.Icon(c, iconPaperclip).
-					Size(IconSM, IconSM).
-					TextColor(ThemeAccent(c))
-				ui.Text(c, locale.T("cmpDropReleaseToAttach")).
-					FontSize(uiFont(TypeBody)).
-					TextColor(ThemePrimaryText(c))
+				ui.Icon(iconPaperclip).
+					Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeAccent()})
+				ui.Text(locale.T("cmpDropReleaseToAttach")).
+					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
 			})
 
-		ui.Row(c.Key("composer-drop-overlay-rules")).
-			Padding(Space1, Space3).
-			Radius(RadiusPill).
-			Background(ThemeSurface(c).Alpha(0.85)).
-			Border(Hairline, ThemeHairline(c)).
+		ui.Row().Key("composer-drop-overlay-rules").
+			Style(ui.Style{Padding: style.Pad(Space1, Space3), Radius: RadiusPill, Background: ThemeSurface().Alpha(0.85), BorderWidth: Hairline, BorderColor: ThemeHairline()}).
 			Children(func() {
-				ui.Text(c, composerDropRulesText()).
-					FontSize(uiFont(TypeCaption)).
-					TextColor(ThemeSecondaryText(c))
+				ui.Text(composerDropRulesText()).
+					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 			})
 	})
 }
 
 // renderQueueGrip 是排队行首的六点拖拽手柄，只有手柄是拖拽源。
-func renderQueueGrip(c *ui.Context, s *chatState, item QueuedFollowUp, scope string) {
-	grip := ui.Row(c.Key("composer-queue-grip-" + item.ID)).
-		Width(Space4).
-		Height(ControlKbd).
-		Justify(ui.Center).
-		AlignItems(ui.Center).
-		Cursor(ui.CursorPointer).
+func renderQueueGrip(s *chatState, item QueuedFollowUp, scope string) {
+	grip := ui.Row().Key("composer-queue-grip-" + item.ID).
+		Style(ui.Style{Width: style.Px(Space4), Height: style.Px(
+			ControlKbd), Justify: style.Center, Align: style.Center, Cursor: style.CursorPointer}).
 		Tooltip(locale.T("cmpQueueDragReorderTip"))
 	SortableSource(grip, scope, item.ID)
+	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
 	setQueueDragging(s, item.ID, grip.Dragging())
 	grip.Children(func() {
-		ui.Icon(c, iconQueueGrip).
-			Size(IconSM, IconSM).
-			TextColor(ThemeSecondaryText(c))
+		ui.Icon(iconQueueGrip).
+			Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
 	})
 }
 
 // renderQueueAttachmentThumb 画排队项行首的 20x20 占位缩略图。
 // 排队数据里只有附件数量、没有附件字节，因此这里用纸夹占位而不是真实图片。
-func renderQueueAttachmentThumb(c *ui.Context, item QueuedFollowUp) {
-	thumb := ui.Row(c.Key("composer-queue-thumb-"+item.ID)).
-		Width(ControlXS).
-		Height(ControlXS).
-		Radius(RadiusXS).
-		Background(ThemeHover(c)).
-		Border(Hairline, ThemeBorder(c)).
-		Justify(ui.Center).
-		AlignItems(ui.Center).
+func renderQueueAttachmentThumb(item QueuedFollowUp) {
+	thumb := ui.Row().Key("composer-queue-thumb-" + item.ID).
+		Style(ui.Style{Width: style.Px(ControlXS), Height: style.Px(
+			ControlXS), Radius: RadiusXS, Background: ThemeHover(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Justify: style.Center, Align: style.Center}).
 		Tooltip(locale.T("cmpAttachmentsCount", "count", item.AttachmentCount))
 	thumb.Children(func() {
-		ui.Icon(c, iconPaperclip).
-			Size(composerQueueThumbIconSize, composerQueueThumbIconSize).
-			TextColor(ThemeSecondaryText(c))
+		ui.Icon(iconPaperclip).
+			Style(ui.Style{Width: style.Px(composerQueueThumbIconSize), Height: style.Px(composerQueueThumbIconSize), TextColor: ThemeSecondaryText()})
 	})
 }
 
 // renderQueueDropLine 在目标行上沿画 2pt accent 插入线，提示松手后的落点。
-func renderQueueDropLine(c *ui.Context, itemID string) {
-	ui.Box(c.Key("composer-queue-drop-line-" + itemID)).
-		Absolute().
-		Left(0).
-		Right(0).
-		Top(-3).
-		Height(Space0).
-		Radius(RadiusPill).
-		Background(ThemeAccent(c))
+func renderQueueDropLine(itemID string) {
+	ui.Box().Key("composer-queue-drop-line-" + itemID).
+		Style(ui.Style{Position: style.Absolute, Left: style.Px(
+			0), Right: style.Px(
+
+			0), Top: -3, Height: style.Px(
+
+			Space0), Radius: RadiusPill, Background: ThemeAccent()})
 }
 
 // queueCollapsedSummary 返回折叠行里的首条排队消息摘要（12pt 单行）。

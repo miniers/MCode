@@ -263,7 +263,7 @@ func TestBrowserCloseLastTabShowsEmptyAddress(t *testing.T) {
 	if page.destroyed.Load() != 1 || page.offCount != 3 {
 		t.Fatal("最后标签未完整释放")
 	}
-	tester := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 1000, 600)
+	tester := ui.NewTester(func() { renderPreviewPanel(s) }, 1000, 600)
 	tester.Frame()
 	tester.Advance(DurSheet + 50*time.Millisecond)
 	if empty.webFailed || empty.err != "" {
@@ -321,7 +321,7 @@ func TestBrowserTabsUISelectsWithoutReload(t *testing.T) {
 	inspectorSelect(s, sidePanePreviewID, false)
 	browserNewTab(s)
 	second, pageB := browserAttachTestPage(s, "https://example.test/b")
-	tester := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 480, 600)
+	tester := ui.NewTester(func() { renderPreviewPanel(s) }, 480, 600)
 	tester.Frame()
 	tester.Advance(DurSheet + 50*time.Millisecond)
 	if rect, ok := tester.Find("地址"); !ok || rect.W < 150 {
@@ -359,7 +359,7 @@ func TestBrowserTabCloseButtonClick(t *testing.T) {
 	if initialCount != 2 {
 		t.Fatalf("初始标签数=%d，期望 2", initialCount)
 	}
-	tester := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 480, 600)
+	tester := ui.NewTester(func() { renderPreviewPanel(s) }, 480, 600)
 	tester.Frame()
 	tester.Advance(DurSheet + 50*time.Millisecond)
 	closeBtn, ok := tester.AccessByRole(ui.RoleButton, "关闭网页标签")
@@ -460,7 +460,7 @@ func TestBrowserToolbarAndConditionalTabs(t *testing.T) {
 	defer inspectorDisposeAllSessions(s)
 	first := browserNewTab(s)
 	inspectorSelect(s, sidePanePreviewID, false)
-	tester := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600)
+	tester := ui.NewTester(func() { renderPreviewPanel(s) }, 800, 600)
 	tester.Advance(time.Second)
 	if _, ok := tester.AccessByRole(ui.RoleTab, "新标签"); ok {
 		t.Fatal("单标签仍渲染 browser-tabs-row")
@@ -500,7 +500,7 @@ func TestBrowserHTMLPreviewMenuHasNoExternalURL(t *testing.T) {
 		previewMu.Lock()
 		tab.addr, tab.url, tab.html, tab.webFailed = "html-preview", target, "<p>preview</p>", true
 		previewMu.Unlock()
-		tester := ui.NewTester(func(c *ui.Context) { renderPreviewPanel(c, s) }, 800, 600)
+		tester := ui.NewTester(func() { renderPreviewPanel(s) }, 800, 600)
 		if err := tester.Click("更多"); err != nil {
 			t.Fatal(err)
 		}

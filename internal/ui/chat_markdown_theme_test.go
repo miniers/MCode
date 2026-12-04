@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
@@ -13,10 +14,10 @@ func TestChatMarkdownThemeSwitch(t *testing.T) {
 	resetRuntimeTheme(t)
 	setAppReduceMotion(t, true)
 	s := &chatState{}
-	var expected ui.Color
-	tester := ui.NewTester(func(c *ui.Context) {
-		ensureChatMarkdown(c, s)
-		expected = ThemePrimaryText(c)
+	var expected style.Color
+	tester := ui.NewTester(func() {
+		ensureChatMarkdown(s)
+		expected = ThemePrimaryText()
 	}, 100, 100)
 
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -66,18 +67,18 @@ func TestMarkdownCodeColorsFollowTheme(t *testing.T) {
 		name   string
 		cfg    config.AppearanceConfig
 		dark   bool
-		accent ui.Color
+		accent style.Color
 	}{
-		{"light", config.AppearanceConfig{}, false, ui.Hex("#0062CC")},
-		{"dark", config.AppearanceConfig{}, true, ui.Hex("#0A84FF")},
-		{"light-accent", custom(config.ThemeLight, map[string]string{"accent": "#123456"}), false, ui.Hex("#123456")},
-		{"dark-accent", custom(config.ThemeDark, map[string]string{"accent": "#123456"}), true, ui.Hex("#123456")},
+		{"light", config.AppearanceConfig{}, false, style.Hex("#0062CC")},
+		{"dark", config.AppearanceConfig{}, true, style.Hex("#0A84FF")},
+		{"light-accent", custom(config.ThemeLight, map[string]string{"accent": "#123456"}), false, style.Hex("#123456")},
+		{"dark-accent", custom(config.ThemeDark, map[string]string{"accent": "#123456"}), true, style.Hex("#123456")},
 	}
 	for _, tc := range cases {
 		setActiveTheme(tc.cfg)
 		appReduceMotion.Store(true)
 		var mdTheme *markdown.Theme
-		tt := ui.NewTester(func(c *ui.Context) { mdTheme = buildMarkdownTheme(c, 13, "", 12) }, 100, 100)
+		tt := ui.NewTester(func() { mdTheme = buildMarkdownTheme(13, "", 12) }, 100, 100)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		tt.SetDark(tc.dark)
 		tt.Frame()
@@ -89,7 +90,7 @@ func TestMarkdownCodeColorsFollowTheme(t *testing.T) {
 			t.Fatalf("%s: keyword 色 = %v，期望强调色 %v", tc.name, got, tc.accent)
 		}
 		for _, k := range []editor.TokenKind{editor.TokenString, editor.TokenType, editor.TokenComment, editor.TokenOperator, editor.TokenNumber, editor.TokenVariable, editor.TokenPunctuation, editor.TokenFunction} {
-			if cc.Tokens[k].Color != (ui.Color{}) {
+			if cc.Tokens[k].Color != (style.Color{}) {
 				continue
 			}
 			t.Fatalf("%s: token %d 未设置颜色", tc.name, k)
@@ -101,13 +102,13 @@ func TestMarkdownCodeColorsFollowTheme(t *testing.T) {
 	setActiveTheme(custom(config.ThemeLight, map[string]string{"success": "#112233", "plan": "#445566"}))
 	appReduceMotion.Store(true)
 	var overwritten *markdown.Theme
-	tt := ui.NewTester(func(c *ui.Context) { overwritten = buildMarkdownTheme(c, 13, "", 12) }, 100, 100)
+	tt := ui.NewTester(func() { overwritten = buildMarkdownTheme(13, "", 12) }, 100, 100)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
-	if got := overwritten.CodeColors.TokenColor(editor.TokenString); got != ui.Hex("#112233") {
+	if got := overwritten.CodeColors.TokenColor(editor.TokenString); got != style.Hex("#112233") {
 		t.Fatalf("字符串色应跟随 success: %v", got)
 	}
-	if got := overwritten.CodeColors.TokenColor(editor.TokenType); got != ui.Hex("#445566") {
+	if got := overwritten.CodeColors.TokenColor(editor.TokenType); got != style.Hex("#445566") {
 		t.Fatalf("类型色应跟随 plan: %v", got)
 	}
 }
@@ -129,9 +130,9 @@ func TestMarkdownThemeStableWhenUnchanged(t *testing.T) {
 			setActiveTheme(tc.cfg)
 			s := &chatState{}
 			var changed bool
-			tt := ui.NewTester(func(c *ui.Context) {
-				ensureChatMarkdown(c, s)
-				changed = markdownThemeChanged(c, s.mdOpts.Theme)
+			tt := ui.NewTester(func() {
+				ensureChatMarkdown(s)
+				changed = markdownThemeChanged(s.mdOpts.Theme)
 			}, 100, 100)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.SetDark(tc.dark)

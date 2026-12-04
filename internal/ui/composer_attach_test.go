@@ -576,7 +576,7 @@ func TestAttachment_SendWithAttachmentsAndClear(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {}, 100, 100)
+	tt := ui.NewTester(func() {}, 100, 100)
 	waitFor(t, tt, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -683,7 +683,7 @@ func TestAttachmentUploadsOnSend(t *testing.T) {
 	s.mu.Unlock()
 	s.sendMessage("发送两个附件")
 
-	tt := ui.NewTester(func(c *ui.Context) {}, 100, 100)
+	tt := ui.NewTester(func() {}, 100, 100)
 	waitFor(t, tt, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -727,7 +727,7 @@ func TestAttachmentUploadFailureOnSendKeepsDraft(t *testing.T) {
 	s.mu.Unlock()
 
 	s.sendMessage("草稿保留")
-	tt := ui.NewTester(func(c *ui.Context) {}, 100, 100)
+	tt := ui.NewTester(func() {}, 100, 100)
 	waitFor(t, tt, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -792,7 +792,7 @@ func TestAttachmentResendUploadsFresh(t *testing.T) {
 		t.Fatal("addAttachment failed")
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {}, 100, 100)
+	tt := ui.NewTester(func() {}, 100, 100)
 	s.sendMessage("第一次发送")
 	waitFor(t, tt, func() bool {
 		s.mu.Lock()

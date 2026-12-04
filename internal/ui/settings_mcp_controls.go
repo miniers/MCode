@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/agentconf"
 	"mcode/internal/locale"
@@ -57,26 +58,27 @@ func mcpFormTextField(field func(*mcpPageUIState) *string) (func(*SettingsState)
 
 // renderMCPNewThreadDefaultRow 渲染「新会话默认启用」开关行，
 // 关掉的服务在新建会话时默认关闭；只读来源不会注入会话，不调用本函数。
-func renderMCPNewThreadDefaultRow(c *ui.Context, st *SettingsState, uiSt *mcpPageUIState, srv agentconf.MCPServer, key string) {
-	renderMCPNewThreadDefaultRowIn(c, st, uiSt, st.agentConfWriteOptions().ProjectDir, srv, key)
+func renderMCPNewThreadDefaultRow(st *SettingsState, uiSt *mcpPageUIState, srv agentconf.MCPServer, key string) {
+	renderMCPNewThreadDefaultRowIn(st, uiSt, st.agentConfWriteOptions().ProjectDir, srv, key)
 }
 
-func renderMCPNewThreadDefaultRowIn(c *ui.Context, st *SettingsState, uiSt *mcpPageUIState, projectDir string, srv agentconf.MCPServer, key string) {
+func renderMCPNewThreadDefaultRowIn(st *SettingsState, uiSt *mcpPageUIState, projectDir string, srv agentconf.MCPServer, key string) {
 	// 渲染路径只读缓存快照，避免逐帧读盘。
 	uiSt.mu.Lock()
 	enabled := !uiSt.newThreadDisabled[key]
 	saveErr := uiSt.newThreadDisabledErr
 	uiSt.mu.Unlock()
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if saveErr != "" {
-		ui.Text(c, saveErr).
-			FontSize(uiFont(TypeFootnote)).
-			TextColor(ThemeDanger(c)).
-			Margin(0, Space5, Space3, Space5)
+		ui.Text(saveErr).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Margin: style.Pad(
+
+				0, Space5, Space3, Space5)})
 	}
 
 	srvKey := key + "-0"
-	renderSettingRow(c, "row-mcp-newthread-"+srvKey, locale.T("setExtMcpNewChatDefault"), func() {
+	renderSettingRow("row-mcp-newthread-"+srvKey, locale.T("setExtMcpNewChatDefault"), func() {
 		toggleFunc(
 			func(*SettingsState) (bool, bool) { return enabled, false },
 			func(st *SettingsState, on bool) {
@@ -104,53 +106,50 @@ func renderMCPNewThreadDefaultRowIn(c *ui.Context, st *SettingsState, uiSt *mcpP
 				uiSt.mu.Unlock()
 				st.invalidate()
 			},
-		).render(c, st, setting{ID: "row-mcp-newthread-" + srvKey, Title: srv.Name})
+		).render(st, setting{ID: "row-mcp-newthread-" + srvKey, Title: srv.Name})
 	})
 }
 
 // renderMCPCustomForm 渲染新增/编辑自定义 MCP 服务的表单。
-func renderMCPCustomForm(c *ui.Context, st *SettingsState, uiSt *mcpPageUIState) {
+func renderMCPCustomForm(st *SettingsState, uiSt *mcpPageUIState) {
 	uiSt.mu.Lock()
 	editingName := uiSt.editingServer
 	trans := uiSt.transportInput
 	formErr := uiSt.formError
 	uiSt.mu.Unlock()
 
-	ui.Column(c.Key("mcp-form-container")).
+	ui.Column().Key("mcp-form-container").
 		Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if editingName != "" {
-				ui.Text(c, locale.T("setExtMcpEditServer", "name", editingName)).
-					Padding(settingsRowPadY, settingsRowPadX).
-					FontSize(uiFont(TypeProse)).
-					FontWeight(600).
-					TextColor(ThemePrimaryText(c))
-				renderSettingsDivider(c, "div-form-title")
+				ui.Text(locale.T("setExtMcpEditServer", "name", editingName)).
+					Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText()})
+				renderSettingsDivider("div-form-title")
 			}
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if formErr != "" {
-				ui.Text(c, formErr).
-					Padding(Space2, settingsRowPadX).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeDanger(c))
-				renderSettingsDivider(c, "div-form-err")
+				ui.Text(formErr).
+					Style(ui.Style{Padding: style.Pad(Space2, settingsRowPadX), FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				renderSettingsDivider("div-form-err")
 			}
 
 			// 1. 服务名称
 			serverNameLabel := locale.T("setExtMcpServerName")
-			SettingRow(c, "row-form-name", serverNameLabel, func() {
+			SettingRow("row-form-name", serverNameLabel, func() {
 				get, set := mcpFormTextField(func(s *mcpPageUIState) *string { return &s.nameInput })
-				textFunc(get, set, locale.T("setExtMcpServerNamePlaceholder")).render(c, st, setting{ID: "row-form-name", Title: serverNameLabel})
+				textFunc(get, set, locale.T("setExtMcpServerNamePlaceholder")).render(st, setting{ID: "row-form-name", Title: serverNameLabel})
 			})
-			renderSettingsDivider(c, "div-form-transport")
+			renderSettingsDivider("div-form-transport")
 
 			// 2. 传输方式（本地命令 stdio vs 远程地址 http）
 			transportLabel := locale.T("setExtMcpTransport")
-			SettingRow(c, "row-form-transport", transportLabel, func() {
+			SettingRow("row-form-transport", transportLabel, func() {
 				transIdx := 0
 				if strings.EqualFold(trans, "http") || strings.EqualFold(trans, "sse") {
 					transIdx = 1
 				}
-				Segmented(c, "btn-form-trans", &transIdx, []Segment{
+				Segmented("btn-form-trans", &transIdx, []Segment{
 					{Label: "stdio"},
 					{Label: "http"},
 				}, func(idx int) {
@@ -167,81 +166,84 @@ func renderMCPCustomForm(c *ui.Context, st *SettingsState, uiSt *mcpPageUIState)
 
 			// 3. 模式对应输入项
 			if strings.EqualFold(trans, "http") || strings.EqualFold(trans, "sse") {
-				renderSettingsDivider(c, "div-form-url")
+				renderSettingsDivider("div-form-url")
 				urlLabel := locale.T("setExtMcpServerURL")
-				SettingRow(c, "row-form-url", urlLabel, func() {
+				SettingRow("row-form-url", urlLabel, func() {
 					get, set := mcpFormTextField(func(s *mcpPageUIState) *string { return &s.urlInput })
-					textFunc(get, set, locale.T("setExtMcpServerURLPlaceholder")).render(c, st, setting{ID: "row-form-url", Title: urlLabel})
+					textFunc(get, set, locale.T("setExtMcpServerURLPlaceholder")).render(st, setting{ID: "row-form-url", Title: urlLabel})
 				})
 
-				renderSettingsDivider(c, "div-form-headers")
+				renderSettingsDivider("div-form-headers")
 				headersLabel := locale.T("setExtMcpHeaders")
-				SettingRow(c, "row-form-headers", headersLabel, func() {
+				SettingRow("row-form-headers", headersLabel, func() {
 					get, set := mcpFormTextField(func(s *mcpPageUIState) *string { return &s.headersInput })
 					textFunc(get, set, locale.T("setExtMcpHeadersPlaceholder")).
 						withSecret().
-						render(c, st, setting{ID: "row-form-headers", Title: headersLabel})
+						render(st, setting{ID: "row-form-headers", Title: headersLabel})
 				})
 			} else {
-				renderSettingsDivider(c, "div-form-command")
+				renderSettingsDivider("div-form-command")
 				cmdLabel := locale.T("setExtMcpCommand")
-				SettingRow(c, "row-form-command", cmdLabel, func() {
+				SettingRow("row-form-command", cmdLabel, func() {
 					get, set := mcpFormTextField(func(s *mcpPageUIState) *string { return &s.commandInput })
-					textFunc(get, set, locale.T("setExtMcpCommandPlaceholder")).render(c, st, setting{ID: "row-form-command", Title: cmdLabel})
+					textFunc(get, set, locale.T("setExtMcpCommandPlaceholder")).render(st, setting{ID: "row-form-command", Title: cmdLabel})
 				})
 
-				renderSettingsDivider(c, "div-form-args")
+				renderSettingsDivider("div-form-args")
 				argsLabel := locale.T("setExtMcpArgs")
-				SettingRow(c, "row-form-args", argsLabel, func() {
+				SettingRow("row-form-args", argsLabel, func() {
 					get, set := mcpFormTextField(func(s *mcpPageUIState) *string { return &s.argsInput })
-					textFunc(get, set, locale.T("setExtMcpArgsPlaceholder")).render(c, st, setting{ID: "row-form-args", Title: argsLabel})
+					textFunc(get, set, locale.T("setExtMcpArgsPlaceholder")).render(st, setting{ID: "row-form-args", Title: argsLabel})
 				})
 
-				renderSettingsDivider(c, "div-form-env")
+				renderSettingsDivider("div-form-env")
 				envLabel := locale.T("setExtMcpEnv")
-				SettingRow(c, "row-form-env", envLabel, func() {
+				SettingRow("row-form-env", envLabel, func() {
 					get, set := mcpFormTextField(func(s *mcpPageUIState) *string { return &s.envInput })
 					textFunc(get, set, locale.T("setExtMcpEnvPlaceholder")).
 						withSecret().
-						render(c, st, setting{ID: "row-form-env", Title: envLabel})
+						render(st, setting{ID: "row-form-env", Title: envLabel})
 				})
 			}
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if editingName != "" {
-				renderSettingsDivider(c, "div-form-actions")
-				ui.Row(c.Key("row-form-actions")).
-					Padding(settingsRowPadY, settingsRowPadX).
-					AlignItems(ui.Center).
-					Gap(Space4).
+				renderSettingsDivider("div-form-actions")
+				ui.Row().Key("row-form-actions").
+					Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Align: style.Center, Gap: Space4}).
 					Children(func() {
-						renderMCPFormActions(c, st, uiSt, editingName)
+						renderMCPFormActions(st, uiSt, editingName)
 					})
 			}
 		})
 }
 
-func renderMCPFormActions(c *ui.Context, st *SettingsState, uiSt *mcpPageUIState, editingName string) {
+func renderMCPFormActions(st *SettingsState, uiSt *mcpPageUIState, editingName string) {
 	cancelLabel := locale.T("commonCancel")
-	cancelBtn := ui.ButtonBase(c.Key("btn-mcp-form-cancel")).
+	cancelBtn := ui.ButtonBase().Key("btn-mcp-form-cancel").
 		Label(cancelLabel).
-		Height(ControlMD).
-		PaddingX(Space4).
-		Radius(RadiusSM).
-		Border(Hairline, ThemeBorder(c)).
-		Cursor(ui.CursorPointer)
-	cancelBg := ThemeSurfaceMain(c)
+		Style(ui.Style{Height: style.Px(ControlMD), Padding: style.Pad(0,
+			Space4, 0,
+			Space4), Radius: RadiusSM, BorderWidth: Hairline, BorderColor: ThemeBorder(), Cursor: style.CursorPointer})
+	cancelBg := ThemeSurfaceMain()
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if cancelBtn.Pressed() {
-		cancelBg = ThemeOverlayPressed(c).Over(cancelBg)
+		cancelBg = ThemeOverlayPressed().Over(cancelBg)
 	} else if cancelBtn.Hovered() {
-		cancelBg = ThemeOverlayHover(c).Over(cancelBg)
+		cancelBg = ThemeOverlayHover().Over(cancelBg)
 	}
+	// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	cancelBtn.Background(cancelBg)
-	focusRing(c, cancelBtn)
+	focusRing(cancelBtn)
 	{
-		scale := motionPressScale(c, cancelBtn, "button-press-scale", cancelBtn.Pressed())
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+		scale := motionPressScale(cancelBtn, "button-press-scale", cancelBtn.Pressed())
+		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 		cancelBtn.Scale(scale, scale)
 	}
-	if cancelBtn.Clicked() {
+	// TODO(mygo 1.0): this handler changes uiSt.isFormOpen, uiSt.formError, uiSt.editingServer, uiSt.editingScope, uiSt.editingProjectDir, uiSt.nameInput, uiSt.transportInput, uiSt.commandInput, uiSt.argsInput, uiSt.urlInput, uiSt.envInput, uiSt.headersInput, uiSt.editBaseName, uiSt.editBaseTransport, uiSt.editBaseCommand, uiSt.editBaseArgs, uiSt.editBaseURL, uiSt.editBaseEnv, uiSt.editBaseHeaders, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	cancelBtn.OnClick(func() {
 		uiSt.mu.Lock()
 		uiSt.isFormOpen = false
 		uiSt.formError = ""
@@ -267,41 +269,40 @@ func renderMCPFormActions(c *ui.Context, st *SettingsState, uiSt *mcpPageUIState
 			closeSettingsSheet(st)
 		}
 		st.invalidate()
-	}
+	})
 	cancelBtn.Children(func() {
-		ui.Text(c, cancelLabel).
-			FontSize(uiFont(TypeFootnote)).
-			FontWeight(500).
-			TextColor(ThemePrimaryText(c))
+		ui.Text(cancelLabel).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()})
 	})
 
 	saveLabel := locale.T("commonSave")
-	saveBtn := ui.ButtonBase(c.Key("btn-mcp-form-save")).
+	saveBtn := ui.ButtonBase().Key("btn-mcp-form-save").
 		Label(saveLabel).
-		Height(ControlMD).
-		PaddingX(Space4).
-		Radius(RadiusSM).
-		Cursor(ui.CursorPointer)
-	saveBg := ThemeAccent(c)
+		Style(ui.Style{Height: style.Px(ControlMD), Padding: style.Pad(0,
+			Space4, 0,
+			Space4), Radius: RadiusSM, Cursor: style.CursorPointer})
+	saveBg := ThemeAccent()
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if saveBtn.Pressed() {
-		saveBg = ThemeAccentPressed(c)
+		saveBg = ThemeAccentPressed()
 	} else if saveBtn.Hovered() {
-		saveBg = ThemeAccentHover(c)
+		saveBg = ThemeAccentHover()
 	}
+	// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	saveBtn.Background(saveBg)
-	focusRing(c, saveBtn)
+	focusRing(saveBtn)
 	{
-		scale := motionPressScale(c, saveBtn, "button-press-scale", saveBtn.Pressed())
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+		scale := motionPressScale(saveBtn, "button-press-scale", saveBtn.Pressed())
 		saveBtn.Scale(scale, scale)
 	}
-	if saveBtn.Clicked() {
+	saveBtn.OnClick(func() {
 		saveMCPCustomForm(st, uiSt)
-	}
+	})
 	saveBtn.Children(func() {
-		ui.Text(c, saveLabel).
-			FontSize(uiFont(TypeFootnote)).
-			FontWeight(500).
-			TextColor(ThemeOnAccent(c))
+		ui.Text(saveLabel).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeOnAccent()})
 	})
 }
 
@@ -446,7 +447,7 @@ func saveMCPCustomForm(st *SettingsState, uiSt *mcpPageUIState) {
 
 // renderMCPServerRow 渲染单条 MCP 服务详情卡片内容：顶部启用开关、默认折叠的策略行、状态徽标与操作。
 func renderMCPServerRow(
-	c *ui.Context,
+
 	st *SettingsState,
 	uiSt *mcpPageUIState,
 	srv agentconf.MCPServer,
@@ -457,11 +458,11 @@ func renderMCPServerRow(
 	staticAuth map[string]bool,
 	isCustom bool,
 ) {
-	renderMCPServerRowIn(c, st, uiSt, st.agentConfWriteOptions().ProjectDir, srv, index, client, authBusy, authErr, staticAuth, isCustom)
+	renderMCPServerRowIn(st, uiSt, st.agentConfWriteOptions().ProjectDir, srv, index, client, authBusy, authErr, staticAuth, isCustom)
 }
 
 func renderMCPServerRowIn(
-	c *ui.Context,
+
 	st *SettingsState,
 	uiSt *mcpPageUIState,
 	projectDir string,
@@ -473,6 +474,7 @@ func renderMCPServerRowIn(
 	staticAuth map[string]bool,
 	isCustom bool,
 ) {
+	c := ui.Current()
 	srvVal := srv
 	// 逐帧拼接的 key 用直接拼接代替 fmt.Sprintf，减少每帧的格式化开销。
 	mcpKey := "mcp-" + srvVal.Agent + "-" + srvVal.Scope + "-" + srvVal.Name + "-" + strconv.Itoa(index)
@@ -487,6 +489,7 @@ func renderMCPServerRowIn(
 	autoApproveFlags := uiSt.autoApproveTools[srvVal.Name]
 	uiSt.mu.Unlock()
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !srvVal.ReadOnly {
 		allToolsAvailable := len(tools) > 0
 		allApprove := len(tools) > 0
@@ -501,32 +504,33 @@ func renderMCPServerRowIn(
 			}
 		}
 
-		SettingRow(c, mcpKey+"-row-enabled", locale.T("setExtEnabled"), func() {
+		SettingRow(mcpKey+"-row-enabled", locale.T("setExtEnabled"), func() {
 			enabled := !srvVal.Disabled && !srvVal.Untrusted
 			toggleFunc(
 				func(*SettingsState) (bool, bool) { return enabled, false },
 				func(st *SettingsState, newEnabled bool) {
 					toggleMCPServerEnabledIn(st, uiSt, projectDir, srvVal, newEnabled, false)
 				},
-			).render(c, st, setting{ID: mcpKey + "-sw", Title: locale.T("setExtEnableItem", "name", srvVal.Name)})
+			).render(st, setting{ID: mcpKey + "-sw", Title: locale.T("setExtEnableItem", "name", srvVal.Name)})
 		})
-		renderSettingsDivider(c, mcpKey+"-div-enabled")
+		renderSettingsDivider(mcpKey + "-div-enabled")
 
 		advPolicyLabel := locale.T("setExtMcpAdvancedPolicy")
-		advToggleBtn := ui.ButtonBase(c.Key(mcpKey+"-adv-toggle")).
+		advToggleBtn := ui.ButtonBase().Key(mcpKey + "-adv-toggle").
 			Label(advPolicyLabel).
 			Expanded(advExpanded).
-			FillWidth().
-			Padding(settingsRowPadY, settingsRowPadX).
-			MinHeight(settingsRowMinHeight).
-			Gap(Space4).
-			AlignItems(ui.Center).
-			Cursor(ui.CursorPointer)
+			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+				settingsRowPadY, settingsRowPadX), MinHeight: style.Px(
+
+				settingsRowMinHeight), Gap: Space4, Align: style.Center, Cursor: style.CursorPointer})
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 		if advToggleBtn.Hovered() {
-			advToggleBtn.Background(ThemeHover(c))
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			advToggleBtn.Background(ThemeHover())
 		}
-		focusRing(c, advToggleBtn)
-		if advToggleBtn.Clicked() {
+		focusRing(advToggleBtn)
+		// TODO(mygo 1.0): this handler changes uiSt.detailAdvancedExpanded, uiSt.detailAdvancedExpanded[probeKey], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		advToggleBtn.OnClick(func() {
 			uiSt.mu.Lock()
 			if uiSt.detailAdvancedExpanded == nil {
 				uiSt.detailAdvancedExpanded = make(map[string]bool)
@@ -534,40 +538,37 @@ func renderMCPServerRowIn(
 			uiSt.detailAdvancedExpanded[probeKey] = !advExpanded
 			uiSt.mu.Unlock()
 			st.invalidate()
-		}
+		})
 		advToggleBtn.Children(func() {
-			ui.Text(c, advPolicyLabel).
-				FontSize(uiFont(TypeBody)).
-				FontWeight(400).
-				TextColor(ThemePrimaryText(c)).
-				Grow(1).
-				SingleLine()
+			ui.Text(advPolicyLabel).
+				Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 400, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
 			angle := float32(0)
 			if advExpanded {
 				angle = 90
 			}
-			arrow := ui.Icon(c.Key(mcpKey+"-adv-arrow"), IconChevronRight()).
-				Size(IconSM, IconSM).
-				TextColor(ThemeSecondaryText(c)).
-				Shrink(0)
-			if reduceMotion(c) {
+			arrow := ui.Icon(IconChevronRight()).Key(mcpKey + "-adv-arrow").
+				Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText(), NoShrink: true})
+			if reduceMotion() {
+				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 				arrow.Rotate(angle)
 			} else {
+				// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
 				arrow.Rotate(arrow.AnimateTo(mcpKey+"-adv-arrow", angle, ui.Animation{Duration: DurFast, Ease: EaseOut}))
 			}
 		})
 
 		if advExpanded {
-			ui.Column(c.Key(mcpKey + "-adv-body")).
-				FillWidth().
-				Transition(motionCollapse(c)).
+			// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+			ui.Column().Key(mcpKey + "-adv-body").
+				Style(ui.Style{Width: style.Fill}).
+				Transition(motionCollapse()).
 				Children(func() {
-					renderSettingsDivider(c, mcpKey+"-div-adv-top")
-					renderMCPNewThreadDefaultRowIn(c, st, uiSt, projectDir, srvVal, serverKey)
-					renderSettingsDivider(c, mcpKey+"-div-tools-available")
+					renderSettingsDivider(mcpKey + "-div-adv-top")
+					renderMCPNewThreadDefaultRowIn(st, uiSt, projectDir, srvVal, serverKey)
+					renderSettingsDivider(mcpKey + "-div-tools-available")
 
 					allToolsAvailLabel := locale.T("setExtMcpAllToolsAvailable")
-					SettingRow(c, mcpKey+"-row-tools-available", allToolsAvailLabel, func() {
+					SettingRow(mcpKey+"-row-tools-available", allToolsAvailLabel, func() {
 						toggleFunc(
 							func(*SettingsState) (bool, bool) { return allToolsAvailable, false },
 							func(st *SettingsState, on bool) {
@@ -575,12 +576,12 @@ func renderMCPServerRowIn(
 								st.invalidate()
 							},
 						).withDisabled(func(*SettingsState) bool { return len(toolNames) == 0 }).
-							render(c, st, setting{ID: mcpKey + "-batch-available", Title: allToolsAvailLabel})
+							render(st, setting{ID: mcpKey + "-batch-available", Title: allToolsAvailLabel})
 					})
-					renderSettingsDivider(c, mcpKey+"-div-tools-approve")
+					renderSettingsDivider(mcpKey + "-div-tools-approve")
 
 					allToolsApproveLabel := locale.T("setExtMcpAllToolsApprove")
-					SettingRow(c, mcpKey+"-row-tools-approve", allToolsApproveLabel, func() {
+					SettingRow(mcpKey+"-row-tools-approve", allToolsApproveLabel, func() {
 						toggleFunc(
 							func(*SettingsState) (bool, bool) { return allApprove, false },
 							func(st *SettingsState, on bool) {
@@ -588,11 +589,11 @@ func renderMCPServerRowIn(
 								st.invalidate()
 							},
 						).withDisabled(func(*SettingsState) bool { return len(toolNames) == 0 }).
-							render(c, st, setting{ID: mcpKey + "-batch-approve", Title: allToolsApproveLabel})
+							render(st, setting{ID: mcpKey + "-batch-approve", Title: allToolsApproveLabel})
 					})
 				})
 		}
-		renderSettingsDivider(c, mcpKey+"-div-newthread")
+		renderSettingsDivider(mcpKey + "-div-newthread")
 	}
 
 	// 授权 ID 与登录状态都从缓存读取：AuthID 需要 sha256，登录状态需要访问钥匙串，
@@ -607,9 +608,8 @@ func renderMCPServerRowIn(
 		signedIn = mcpServerSignedIn(st, uiSt, srvVal, client)
 	}
 
-	ui.Column(c.Key(mcpKey)).
-		Padding(settingsRowPadY, settingsRowPadX).
-		Gap(Space1).
+	ui.Column().Key(mcpKey).
+		Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space1}).
 		Children(func() {
 			// 静态请求头鉴权的服务不走 OAuth：未登录（也没在授权中）时不画登录按钮，
 			// 否则用户点进去只会在「授权中…」上白等五分钟。
@@ -630,15 +630,14 @@ func renderMCPServerRowIn(
 			}
 
 			// 徽标与操作行：作用域徽标 + 传输方式徽标 + 授权状态/按钮 + 工具展开 + 编辑
-			ui.Row(c.Key(mcpKey + "-header")).
-				AlignItems(ui.Center).
-				Gap(Space3).
+			ui.Row().Key(mcpKey + "-header").
+				Style(ui.Style{Align: style.Center, Gap: Space3}).
 				Children(func() {
 					scopeLabel := locale.T("setExtScopeGlobal")
 					if strings.EqualFold(srvVal.Scope, "project") {
 						scopeLabel = locale.T("setExtProject")
 					}
-					Badge(c, mcpKey+"-scope", scopeLabel, ToneNeutral)
+					Badge(mcpKey+"-scope", scopeLabel, ToneNeutral)
 
 					trans := srvVal.Transport
 					if trans == "" {
@@ -648,39 +647,40 @@ func renderMCPServerRowIn(
 							trans = "stdio"
 						}
 					}
-					Badge(c, mcpKey+"-trans", trans, ToneNeutral)
+					Badge(mcpKey+"-trans", trans, ToneNeutral)
 
 					// 只读来源的标记：来自外部 Agent 配置，不可编辑、不可停用、不注入会话。
 					if srvVal.ReadOnly {
-						Badge(c, mcpKey+"-readonly", locale.T("setExtMcpReadOnlyExternal"), ToneNeutral)
+						Badge(mcpKey+"-readonly", locale.T("setExtMcpReadOnlyExternal"), ToneNeutral)
 					}
 
 					// 引擎侧关闭标记：Claude Code 配置里已停用该服务，仅做展示，不与 mcode 的开关联动。
 					if srvVal.DisabledByEngine {
-						Badge(c, mcpKey+"-engine-off", locale.T("setExtMcpDisabledInClaude"), ToneWarning).
+						Badge(mcpKey+"-engine-off", locale.T("setExtMcpDisabledInClaude"), ToneWarning).
 							Tooltip(locale.T("setExtMcpDisabledInClaudeTip"))
 					}
 
 					// 对 URL 非空的远程服务器（http/sse），显示“已登录 / 未登录”及登录按钮
 					// 只读来源不展示登录：凭据由外部 Agent 自己管理，mcode 代授权只会写错地方。
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if srvVal.URL != "" && !srvVal.ReadOnly {
 						if staticAuthHere && !signedIn && !busy {
-							Badge(c, mcpKey+"-auth-status", locale.T("setExtMcpHeaderAuth"), ToneNeutral)
+							Badge(mcpKey+"-auth-status", locale.T("setExtMcpHeaderAuth"), ToneNeutral)
 						} else {
 							statusLabel, statusTone := locale.T("setExtNotSignedIn"), ToneWarning
 							if signedIn {
 								statusLabel, statusTone = locale.T("setExtSignedIn"), ToneSuccess
 							}
-							Badge(c, mcpKey+"-auth-status", statusLabel, statusTone)
+							Badge(mcpKey+"-auth-status", statusLabel, statusTone)
 
 							if client != nil {
 								if busy {
-									btn := ui.ButtonBase(c.Key(mcpKey+"-btn-busy")).
-										Radius(RadiusSM).
-										Padding(Space1, Space3).
+									btn := ui.ButtonBase().Key(mcpKey + "-btn-busy").
+										Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+											Space1, Space3)}).
 										Disabled(true)
 									{
-										scale := motionPressScale(c, btn, "button-press-scale", false)
+										scale := motionPressScale(btn, "button-press-scale", false)
 										btn.Scale(scale, scale)
 									}
 									btn.Children(func() {
@@ -688,103 +688,106 @@ func renderMCPServerRowIn(
 										if hasDevice {
 											busyLabel = locale.T("setExtWaitingAuth")
 										}
-										ui.Text(c, busyLabel).
-											FontSize(uiFont(TypeFootnote)).
-											TextColor(ThemeSecondaryText(c))
+										ui.Text(busyLabel).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 									})
 
 									// 等待中随时可以放弃：否则用户只能干等最长五分钟。
 									if authInspector != nil {
-										cancelBtn := ui.ButtonBase(c.Key(mcpKey+"-btn-auth-cancel")).
-											Radius(RadiusSM).
-											Padding(Space1, Space3).
-											Cursor(ui.CursorPointer)
+										cancelBtn := ui.ButtonBase().Key(mcpKey + "-btn-auth-cancel").
+											Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+												Space1, Space3), Cursor: style.CursorPointer})
 										{
-											scale := motionPressScale(c, cancelBtn, "button-press-scale", cancelBtn.Pressed())
+											// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+											scale := motionPressScale(cancelBtn, "button-press-scale", cancelBtn.Pressed())
 											cancelBtn.Scale(scale, scale)
 										}
+										// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 										if cancelBtn.Hovered() {
-											cancelBtn.Background(ThemeHover(c))
+											// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+											cancelBtn.Background(ThemeHover())
 										}
-										focusRing(c, cancelBtn)
-										if cancelBtn.Clicked() {
+										focusRing(cancelBtn)
+										cancelBtn.OnClick(func() {
 											authInspector.MCPCancelSignIn(serverID)
 											st.invalidate()
-										}
+										})
 										cancelBtn.Children(func() {
-											ui.Text(c, locale.T("commonCancel")).
-												FontSize(uiFont(TypeFootnote)).
-												TextColor(ThemeSecondaryText(c))
+											ui.Text(locale.T("commonCancel")).
+												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 										})
 									}
 								} else if !signedIn {
-									btn := ui.ButtonBase(c.Key(mcpKey+"-btn-signin")).
-										Radius(RadiusSM).
-										Padding(Space1, Space3).
-										Cursor(ui.CursorPointer)
+									btn := ui.ButtonBase().Key(mcpKey + "-btn-signin").
+										Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+											Space1, Space3), Cursor: style.CursorPointer})
 									{
-										scale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+										// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+										scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
 										btn.Scale(scale, scale)
 									}
+									// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 									if btn.Hovered() {
-										btn.Background(ThemeHover(c))
+										// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+										btn.Background(ThemeHover())
 									}
-									focusRing(c, btn)
-									if btn.Clicked() {
+									focusRing(btn)
+									btn.OnClick(func() {
 										st.startMCPAuth(serverID, func() error {
 											return client.MCPSignInWithAuth(context.Background(), serverID, srvVal.URL, srvVal.Auth)
 										})
-									}
+									})
 									btn.Children(func() {
-										ui.Text(c, locale.T("setExtSignIn")).
-											FontSize(uiFont(TypeFootnote)).
-											TextColor(ThemeAccent(c))
+										ui.Text(locale.T("setExtSignIn")).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 									})
 								} else {
-									reauthBtn := ui.ButtonBase(c.Key(mcpKey+"-btn-reauth")).
-										Radius(RadiusSM).
-										Padding(Space1, Space3).
-										Cursor(ui.CursorPointer)
+									reauthBtn := ui.ButtonBase().Key(mcpKey + "-btn-reauth").
+										Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+											Space1, Space3), Cursor: style.CursorPointer})
 									{
-										scale := motionPressScale(c, reauthBtn, "button-press-scale", reauthBtn.Pressed())
+										// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+										scale := motionPressScale(reauthBtn, "button-press-scale", reauthBtn.Pressed())
 										reauthBtn.Scale(scale, scale)
 									}
+									// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 									if reauthBtn.Hovered() {
-										reauthBtn.Background(ThemeHover(c))
+										// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+										reauthBtn.Background(ThemeHover())
 									}
-									focusRing(c, reauthBtn)
-									if reauthBtn.Clicked() {
+									focusRing(reauthBtn)
+									reauthBtn.OnClick(func() {
 										st.startMCPAuth(serverID, func() error {
 											return client.MCPSignInWithAuth(context.Background(), serverID, srvVal.URL, srvVal.Auth)
 										})
-									}
+									})
 									reauthBtn.Children(func() {
-										ui.Text(c, locale.T("setExtReauthorize")).
-											FontSize(uiFont(TypeFootnote)).
-											TextColor(ThemeAccent(c))
+										ui.Text(locale.T("setExtReauthorize")).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 									})
 
-									signoutBtn := ui.ButtonBase(c.Key(mcpKey+"-btn-signout")).
-										Radius(RadiusSM).
-										Padding(Space1, Space3).
-										Cursor(ui.CursorPointer)
+									signoutBtn := ui.ButtonBase().Key(mcpKey + "-btn-signout").
+										Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+											Space1, Space3), Cursor: style.CursorPointer})
 									{
-										scale := motionPressScale(c, signoutBtn, "button-press-scale", signoutBtn.Pressed())
+										// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+										scale := motionPressScale(signoutBtn, "button-press-scale", signoutBtn.Pressed())
 										signoutBtn.Scale(scale, scale)
 									}
+									// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 									if signoutBtn.Hovered() {
-										signoutBtn.Background(ThemeHover(c))
+										// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+										signoutBtn.Background(ThemeHover())
 									}
-									focusRing(c, signoutBtn)
-									if signoutBtn.Clicked() {
+									focusRing(signoutBtn)
+									signoutBtn.OnClick(func() {
 										st.startMCPAuth(serverID, func() error {
 											return client.MCPSignOut(serverID)
 										})
-									}
+									})
 									signoutBtn.Children(func() {
-										ui.Text(c, locale.T("setExtSignOut")).
-											FontSize(uiFont(TypeFootnote)).
-											TextColor(ThemeSecondaryText(c))
+										ui.Text(locale.T("setExtSignOut")).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 									})
 								}
 							}
@@ -792,22 +795,25 @@ func renderMCPServerRowIn(
 					}
 
 					// 弹性占位推至右侧控制按钮
-					ui.Spacer(c)
+					ui.Spacer()
 
 					// 工具列表展开/折叠按钮
-					toolsToggleBtn := ui.ButtonBase(c.Key(mcpKey+"-btn-tools")).
-						Radius(RadiusSM).
-						Padding(Space1, Space3).
-						Cursor(ui.CursorPointer)
+					toolsToggleBtn := ui.ButtonBase().Key(mcpKey + "-btn-tools").
+						Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+							Space1, Space3), Cursor: style.CursorPointer})
 					{
-						scale := motionPressScale(c, toolsToggleBtn, "button-press-scale", toolsToggleBtn.Pressed())
+						// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+						scale := motionPressScale(toolsToggleBtn, "button-press-scale", toolsToggleBtn.Pressed())
 						toolsToggleBtn.Scale(scale, scale)
 					}
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 					if toolsToggleBtn.Hovered() {
-						toolsToggleBtn.Background(ThemeHover(c))
+						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						toolsToggleBtn.Background(ThemeHover())
 					}
-					focusRing(c, toolsToggleBtn)
-					if toolsToggleBtn.Clicked() {
+					focusRing(toolsToggleBtn)
+					// TODO(mygo 1.0): this handler changes uiSt.expandedServers[probeKey], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					toolsToggleBtn.OnClick(func() {
 						uiSt.mu.Lock()
 						newExp := !uiSt.expandedServers[probeKey]
 						uiSt.expandedServers[probeKey] = newExp
@@ -817,31 +823,34 @@ func renderMCPServerRowIn(
 						if newExp {
 							startMCPToolProbeIn(st, uiSt, projectDir, srvVal)
 						}
-					}
+					})
 					toolsToggleBtn.Children(func() {
 						btnText := locale.T("setExtExpandTools")
 						if isExpanded {
 							btnText = locale.T("setExtCollapseTools")
 						}
-						ui.Text(c, btnText).
-							FontSize(uiFont(TypeFootnote)).
-							TextColor(ThemeSecondaryText(c))
+						ui.Text(btnText).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 					})
 
 					// 编辑只适用于自定义服务。
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if isCustom && !srvVal.ReadOnly {
-						editBtn := ui.ButtonBase(c.Key(mcpKey+"-btn-edit")).
-							Radius(RadiusSM).
-							Padding(Space1, Space3).
-							Cursor(ui.CursorPointer)
+						editBtn := ui.ButtonBase().Key(mcpKey + "-btn-edit").
+							Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+								Space1, Space3), Cursor: style.CursorPointer})
 						{
-							scale := motionPressScale(c, editBtn, "button-press-scale", editBtn.Pressed())
+							// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+							scale := motionPressScale(editBtn, "button-press-scale", editBtn.Pressed())
 							editBtn.Scale(scale, scale)
 						}
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 						if editBtn.Hovered() {
-							editBtn.Background(ThemeHover(c))
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							editBtn.Background(ThemeHover())
 						}
-						focusRing(c, editBtn)
+						focusRing(editBtn)
+						// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
 						if editBtn.Clicked() {
 							// 列表扫描不带凭据，编辑前按 Agent/Scope/Name 重新读一次带凭据的完整配置，
 							// 否则敏感环境变量与 Authorization 头回填为空，保存时会把凭据库里的值覆盖掉。
@@ -896,9 +905,8 @@ func renderMCPServerRowIn(
 							st.invalidate()
 						}
 						editBtn.Children(func() {
-							ui.Text(c, locale.T("commonEdit")).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(ThemeSecondaryText(c))
+							ui.Text(locale.T("commonEdit")).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 						})
 					}
 				})
@@ -913,52 +921,46 @@ func renderMCPServerRowIn(
 					detailLine += " " + strings.Join(srvVal.Args, " ")
 				}
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if detailLine != "" {
-				ui.Text(c, detailLine).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeSecondaryText(c)).
-					SingleLine()
+				ui.Text(detailLine).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 			}
 
 			// 环境变量提示
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(srvVal.EnvKeys) > 0 {
-				ui.Text(c, locale.T("setExtMcpEnvPrefix", "vars", strings.Join(srvVal.EnvKeys, ", "))).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeSecondaryText(c)).
-					SingleLine()
+				ui.Text(locale.T("setExtMcpEnvPrefix", "vars", strings.Join(srvVal.EnvKeys, ", "))).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 			}
 
 			// 仓库内配置未信任时提示用户：启用开关即代表确认信任该命令
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if srvVal.Untrusted {
-				ui.Text(c, locale.T("setExtMcpUntrustedHint")).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeSecondaryText(c)).
-					SingleLine()
+				ui.Text(locale.T("setExtMcpUntrustedHint")).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 			}
 
 			// 配置文件路径
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if srvVal.Source != "" {
-				ui.Text(c, srvVal.Source).
-					FontSize(uiFont(TypeCaption)).
-					TextColor(ThemeSecondaryText(c).Alpha(0.8)).
-					SingleLine()
+				ui.Text(srvVal.Source).
+					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText().Alpha(0.8), MaxLines: 1})
 			}
 
 			// 授权中把链接摆出来：用户要自己到浏览器里完成授权，只写「授权中…」等于干等。
 			// 设备流已在下面单独展示验证码，这里隐藏链接行避免重复。
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if authLink != "" && !hasDevice {
-				ui.Row(c.Key(mcpKey + "-auth-link-row")).
-					AlignItems(ui.Center).
-					Gap(Space3).
+				ui.Row().Key(mcpKey + "-auth-link-row").
+					Style(ui.Style{Align: style.Center, Gap: Space3}).
 					Children(func() {
-						ui.Text(c, mcpAuthLinkDisplay(authLink)).
-							FontSize(uiFont(TypeCaption)).
-							TextColor(ThemeSecondaryText(c)).
-							SingleLine()
+						ui.Text(mcpAuthLinkDisplay(authLink)).
+							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
 
 						copiedLabel := locale.T("commonCopied")
-						label := mcpAuthURLCopyLabel(c, uiSt, serverID, locale.T("setExtCopyLink"), copiedLabel)
-						CopyButton(c, CopyButtonProps{
+						label := mcpAuthURLCopyLabel(uiSt, serverID, locale.T("setExtCopyLink"), copiedLabel)
+						CopyButton(CopyButtonProps{
 							Key: mcpKey + "-btn-auth-copy", Text: label, Mode: CopyText, Copied: label == copiedLabel,
 							Value:  func() string { return authLink },
 							OnCopy: func() { markMCPAuthURLCopied(st, uiSt, serverID, c.Now()) },
@@ -968,29 +970,23 @@ func renderMCPServerRowIn(
 
 			// 设备流把验证码直接摆在行内：用户要在别的设备上输入，只写「等待授权…」等于干等。
 			// 验证码用等宽字体；复制回执的缓存键加 #device，与链接复制互不影响。
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if hasDevice {
-				ui.Row(c.Key(mcpKey + "-device-code-row")).
-					AlignItems(ui.Center).
-					Gap(Space3).
+				ui.Row().Key(mcpKey + "-device-code-row").
+					Style(ui.Style{Align: style.Center, Gap: Space3}).
 					Children(func() {
-						ui.Text(c, locale.T("setExtDeviceCode")).
-							FontSize(uiFont(TypeCaption)).
-							TextColor(ThemeSecondaryText(c))
+						ui.Text(locale.T("setExtDeviceCode")).
+							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 
-						ui.Text(c, userCode).
-							FontSize(uiFont(TypeBody)).
-							Font(codeFontFamily(st.cfg.Appearance)).
-							TextColor(ThemePrimaryText(c)).
-							SingleLine()
+						ui.Text(userCode).
+							Style(ui.Style{FontSize: uiFont(TypeBody), Font: codeFontFamily(st.cfg.Appearance), TextColor: ThemePrimaryText(), MaxLines: 1})
 
-						ui.Text(c, locale.T("setExtDeviceCodeEnterAt", "uri", verifyURI)).
-							FontSize(uiFont(TypeCaption)).
-							TextColor(ThemeSecondaryText(c)).
-							SingleLine()
+						ui.Text(locale.T("setExtDeviceCodeEnterAt", "uri", verifyURI)).
+							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
 
 						copiedLabel := locale.T("commonCopied")
-						label := mcpAuthURLCopyLabel(c, uiSt, serverID+"#device", locale.T("setExtCopyCode"), copiedLabel)
-						CopyButton(c, CopyButtonProps{
+						label := mcpAuthURLCopyLabel(uiSt, serverID+"#device", locale.T("setExtCopyCode"), copiedLabel)
+						CopyButton(CopyButtonProps{
 							Key: mcpKey + "-btn-device-copy", Text: label, Mode: CopyText, Copied: label == copiedLabel,
 							Value:  func() string { return userCode },
 							OnCopy: func() { markMCPAuthURLCopied(st, uiSt, serverID+"#device", c.Now()) },
@@ -1000,22 +996,22 @@ func renderMCPServerRowIn(
 
 			// 错误信息展示：授权失败的原因（含上游 401 报文）通常很长，
 			// 不能 SingleLine 截断，靠父列宽度自然换行，让用户能读全。
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if authErr != nil {
 				if errStr, ok := authErr[serverID]; ok && errStr != "" {
-					ui.Text(c, errStr).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeDanger(c))
+					ui.Text(errStr).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 				}
 			}
 		})
 }
 
 // renderMCPServerToolsSection 在详情卡片下方渲染工具明细列表。
-func renderMCPServerToolsSection(c *ui.Context, st *SettingsState, uiSt *mcpPageUIState, srv agentconf.MCPServer, index int) {
-	renderMCPServerToolsSectionIn(c, st, uiSt, st.agentConfWriteOptions().ProjectDir, srv, index)
+func renderMCPServerToolsSection(st *SettingsState, uiSt *mcpPageUIState, srv agentconf.MCPServer, index int) {
+	renderMCPServerToolsSectionIn(st, uiSt, st.agentConfWriteOptions().ProjectDir, srv, index)
 }
 
-func renderMCPServerToolsSectionIn(c *ui.Context, st *SettingsState, uiSt *mcpPageUIState, projectDir string, srv agentconf.MCPServer, index int) {
+func renderMCPServerToolsSectionIn(st *SettingsState, uiSt *mcpPageUIState, projectDir string, srv agentconf.MCPServer, index int) {
 	srvVal := srv
 	mcpKey := "mcp-" + srvVal.Agent + "-" + srvVal.Scope + "-" + srvVal.Name + "-" + strconv.Itoa(index)
 
@@ -1026,43 +1022,37 @@ func renderMCPServerToolsSectionIn(c *ui.Context, st *SettingsState, uiSt *mcpPa
 	toolsErr := uiSt.toolsErr[serverKey]
 	uiSt.mu.Unlock()
 
-	renderSettingsSection(c, "sec-mcp-tools", "", func() {
-		ui.Column(c.Key(mcpKey+"-tools-panel")).
-			Padding(settingsRowPadY, settingsRowPadX).
-			Gap(Space1).
+	renderSettingsSection("sec-mcp-tools", "", func() {
+		ui.Column().Key(mcpKey + "-tools-panel").
+			Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space1}).
 			Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if isLoadingTools {
-					LoadingIndicator(c, mcpKey+"-tools-loading", locale.T("setExtMcpProbingTools"), IconSM)
+					LoadingIndicator(mcpKey+"-tools-loading", locale.T("setExtMcpProbingTools"), IconSM)
 				} else if len(tools) > 0 {
 					uiSt.mu.Lock()
 					disabledFlags := uiSt.disabledTools[srvVal.Name]
 					autoApproveFlags := uiSt.autoApproveTools[srvVal.Name]
 					uiSt.mu.Unlock()
 
-					ui.Row(c.Key(mcpKey + "-tools-header-row")).
-						FillWidth().
-						Gap(Space3).
-						AlignItems(ui.Center).
+					ui.Row().Key(mcpKey + "-tools-header-row").
+						Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).
 						Children(func() {
-							ui.Text(c, locale.T("setExtMcpSupportedTools", "count", len(tools))).
-								FontSize(uiFont(TypeFootnote)).
-								FontWeight(500).
-								TextColor(ThemePrimaryText(c))
-							ui.Spacer(c)
+							ui.Text(locale.T("setExtMcpSupportedTools", "count", len(tools))).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()})
+							ui.Spacer()
 
 							if srvVal.ReadOnly {
 								return
 							}
-							mcpToolColumn(c, mcpKey+"-col-disable", func() {
-								ui.Text(c, locale.T("setExtDisable")).
-									FontSize(uiFont(TypeFootnote)).
-									TextColor(ThemeSecondaryText(c)).
+							mcpToolColumn(mcpKey+"-col-disable", func() {
+								ui.Text(locale.T("setExtDisable")).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}).
 									Tooltip(settingHint("mcp-tool-disable"))
 							})
-							mcpToolColumn(c, mcpKey+"-col-approve", func() {
-								ui.Text(c, locale.T("setExtAutoApprove")).
-									FontSize(uiFont(TypeFootnote)).
-									TextColor(ThemeSecondaryText(c)).
+							mcpToolColumn(mcpKey+"-col-approve", func() {
+								ui.Text(locale.T("setExtAutoApprove")).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}).
 									Tooltip(settingHint("mcp-tool-approve"))
 							})
 						})
@@ -1071,87 +1061,80 @@ func renderMCPServerToolsSectionIn(c *ui.Context, st *SettingsState, uiSt *mcpPa
 						toolKey := mcpKey + "-tool-" + strconv.Itoa(tIdx)
 						toolDisabled := disabledFlags[t.Name]
 						toolAutoApprove := autoApproveFlags[t.Name]
-						ui.Row(c.Key(toolKey)).
-							FillWidth().
-							Gap(Space3).
-							AlignItems(ui.Center).
+						ui.Row().Key(toolKey).
+							Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).
 							Children(func() {
-								ui.Text(c, "• "+t.Name).
-									FontSize(uiFont(TypeFootnote)).
-									FontWeight(500).
-									TextColor(ThemePrimaryText(c))
+								ui.Text("• " + t.Name).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()})
 								if t.Description != "" {
-									ui.Text(c, "- "+t.Description).
-										FontSize(uiFont(TypeFootnote)).
-										TextColor(ThemeSecondaryText(c)).
-										SingleLine()
+									ui.Text("- " + t.Description).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 								}
 
-								ui.Spacer(c)
+								ui.Spacer()
 
 								if srvVal.ReadOnly {
 									return
 								}
-								mcpToolColumn(c, toolKey+"-disable-col", func() {
+								mcpToolColumn(toolKey+"-disable-col", func() {
 									toggleFunc(
 										func(*SettingsState) (bool, bool) { return toolDisabled, false },
 										func(st *SettingsState, on bool) {
 											setMCPToolFlag(uiSt, uiSt.disabledTools, srvVal.Name, t.Name, on)
 											st.invalidate()
 										},
-									).render(c, st, setting{ID: toolKey + "-disable", Title: locale.T("setExtDisableItem", "name", t.Name)})
+									).render(st, setting{ID: toolKey + "-disable", Title: locale.T("setExtDisableItem", "name", t.Name)})
 								})
 
-								mcpToolColumn(c, toolKey+"-approve-col", func() {
+								mcpToolColumn(toolKey+"-approve-col", func() {
 									toggleFunc(
 										func(*SettingsState) (bool, bool) { return toolAutoApprove, false },
 										func(st *SettingsState, on bool) {
 											setMCPToolFlag(uiSt, uiSt.autoApproveTools, srvVal.Name, t.Name, on)
 											st.invalidate()
 										},
-									).render(c, st, setting{ID: toolKey + "-approve", Title: locale.T("setExtAutoApproveItem", "name", t.Name)})
+									).render(st, setting{ID: toolKey + "-approve", Title: locale.T("setExtAutoApproveItem", "name", t.Name)})
 								})
 							})
 					}
 				} else if toolsErr != "" {
-					ui.Text(c, locale.T("setExtMcpProbeFailed", "err", toolsErr)).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeDanger(c))
-					ui.Row(c.Key(mcpKey + "-tools-retry-row")).
+					ui.Text(locale.T("setExtMcpProbeFailed", "err", toolsErr)).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+					ui.Row().Key(mcpKey + "-tools-retry-row").
 						Children(func() {
 							reprobeLabel := locale.T("setExtMcpReprobe")
-							retryBtn := ui.ButtonBase(c.Key(mcpKey+"-btn-tools-retry")).
+							retryBtn := ui.ButtonBase().Key(mcpKey + "-btn-tools-retry").
 								Label(reprobeLabel).
-								Radius(RadiusSM).
-								Padding(Space1, Space3).
-								Cursor(ui.CursorPointer)
+								Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+									Space1, Space3), Cursor: style.CursorPointer})
 							{
-								scale := motionPressScale(c, retryBtn, "button-press-scale", retryBtn.Pressed())
+								// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+								scale := motionPressScale(retryBtn, "button-press-scale", retryBtn.Pressed())
+								// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 								retryBtn.Scale(scale, scale)
 							}
+							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 							if retryBtn.Hovered() {
-								retryBtn.Background(ThemeHover(c))
+								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+								retryBtn.Background(ThemeHover())
 							}
-							focusRing(c, retryBtn)
-							if retryBtn.Clicked() {
+							focusRing(retryBtn)
+							retryBtn.OnClick(func() {
 								resetMCPToolProbe(uiSt, serverKey)
 								startMCPToolProbeIn(st, uiSt, projectDir, srvVal)
 								st.invalidate()
-							}
+							})
 							retryBtn.Children(func() {
-								ui.Text(c, reprobeLabel).
-									FontSize(uiFont(TypeFootnote)).
-									TextColor(ThemeAccent(c))
+								ui.Text(reprobeLabel).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 							})
 						})
 				} else if toolsProbed {
-					ui.Text(c, locale.T("setExtMcpNoTools")).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(locale.T("setExtMcpNoTools")).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 				} else {
-					ui.Text(c, locale.T("setExtMcpVisibleAfterConnect")).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(locale.T("setExtMcpVisibleAfterConnect")).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 				}
 			})
 	})
@@ -1160,12 +1143,9 @@ func renderMCPServerToolsSectionIn(c *ui.Context, st *SettingsState, uiSt *mcpPa
 const mcpToolColWidth = float32(88)
 
 // mcpToolColumn 为工具列表的表头、批量行与各工具行提供固定宽度的居中列，保证开关与表头纵向对齐。
-func mcpToolColumn(c *ui.Context, key string, content func()) ui.Element {
-	return ui.Row(c.Key(key)).
-		Width(mcpToolColWidth).
-		Shrink(0).
-		Justify(ui.Center).
-		AlignItems(ui.Center).
+func mcpToolColumn(key string, content func()) ui.Element {
+	return ui.Row().Key(key).
+		Style(ui.Style{Width: style.Px(mcpToolColWidth), NoShrink: true, Justify: style.Center, Align: style.Center}).
 		Children(content)
 }
 

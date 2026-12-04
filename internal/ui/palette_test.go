@@ -56,7 +56,7 @@ func TestPaletteCommandsAndBindings(t *testing.T) {
 
 	openPalette(s)
 	getPaletteState(s).query = "显示/隐藏右栏"
-	tt := ui.NewTester(func(c *ui.Context) { renderCommandPalette(c, s) }, 1000, 700)
+	tt := ui.NewTester(func() { renderCommandPalette(s) }, 1000, 700)
 	if _, ok := tt.Find(formatShortcutKeys(ui.Cmd|ui.Alt, ui.KeyB)); !ok {
 		t.Fatalf("未显示默认键位：%v", tt.Texts())
 	}
@@ -263,12 +263,12 @@ func TestPaletteKeyboardNavigation(t *testing.T) {
 	fake := NewFakeClient()
 	fake.threads["p1"] = append(fake.threads["p1"], Thread{ID: "t2", ProjectID: "p1", Title: "测试会话2"})
 	state := newChatState(fake)
-	tt := ui.NewTester(func(c *ui.Context) {
-		state.init(c)
-		if c.Shortcut(ui.Cmd, ui.KeyK) {
+	tt := ui.NewTester(func() {
+		state.init()
+		ui.Shortcut(ui.Cmd, ui.KeyK, func() {
 			togglePalette(state)
-		}
-		renderCommandPalette(c, state)
+		})
+		renderCommandPalette(state)
 	}, 1000, 700)
 	waitFor(t, tt, func() bool {
 		state.mu.Lock()
@@ -637,12 +637,12 @@ func TestPaletteFooterShowsKeyHintsAndResultCount(t *testing.T) {
 	fake := NewFakeClient()
 	fake.threads["p1"] = append(fake.threads["p1"], Thread{ID: "t2", ProjectID: "p1", Title: "测试会话2"})
 	state := newChatState(fake)
-	tt := ui.NewTester(func(c *ui.Context) {
-		state.init(c)
-		if c.Shortcut(ui.Cmd, ui.KeyK) {
+	tt := ui.NewTester(func() {
+		state.init()
+		ui.Shortcut(ui.Cmd, ui.KeyK, func() {
 			togglePalette(state)
-		}
-		renderCommandPalette(c, state)
+		})
+		renderCommandPalette(state)
 	}, 1000, 700)
 
 	tt.Frame()
@@ -678,12 +678,12 @@ func TestPaletteCacheRefreshesOnThreadChange(t *testing.T) {
 	fake := NewFakeClient()
 	state := newChatState(fake)
 	t.Cleanup(state.close)
-	tt := ui.NewTester(func(c *ui.Context) {
-		state.init(c)
-		if c.Shortcut(ui.Cmd, ui.KeyK) {
+	tt := ui.NewTester(func() {
+		state.init()
+		ui.Shortcut(ui.Cmd, ui.KeyK, func() {
 			togglePalette(state)
-		}
-		renderCommandPalette(c, state)
+		})
+		renderCommandPalette(state)
 	}, 1000, 700)
 
 	tt.Frame()
@@ -780,12 +780,12 @@ func TestPaletteSearchesTasksGoalsAndAutomations(t *testing.T) {
 		targets = append(targets, target)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		state.init(c)
-		if c.Shortcut(ui.Cmd, ui.KeyK) {
+	tt := ui.NewTester(func() {
+		state.init()
+		ui.Shortcut(ui.Cmd, ui.KeyK, func() {
 			togglePalette(state)
-		}
-		renderCommandPalette(c, state)
+		})
+		renderCommandPalette(state)
 	}, 1000, 700)
 
 	waitFor(t, tt, func() bool {
@@ -985,12 +985,12 @@ func TestPaletteSearchesStewardDecisions(t *testing.T) {
 		targets = append(targets, target)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		state.init(c)
-		if c.Shortcut(ui.Cmd, ui.KeyK) {
+	tt := ui.NewTester(func() {
+		state.init()
+		ui.Shortcut(ui.Cmd, ui.KeyK, func() {
 			togglePalette(state)
-		}
-		renderCommandPalette(c, state)
+		})
+		renderCommandPalette(state)
 	}, 1000, 700)
 
 	waitFor(t, tt, func() bool {

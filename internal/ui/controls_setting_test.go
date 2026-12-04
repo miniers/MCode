@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,12 +17,12 @@ func TestSettingRowLayout(t *testing.T) {
 		{"长标题", "这是一个很长的设置标题需要为右侧控件留出空间这是一个很长的设置标题", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				control := func() { ui.ButtonBase(c).Label("测试控件").Width(60).Height(24) }
+			tt := ui.NewTester(func() {
+				control := func() { ui.ButtonBase().Label("测试控件").Style(ui.Style{Width: 60, Height: 24}) }
 				if tc.stacked {
-					StackedSettingRow(c, "test-row", tc.title, control).FillWidth().Label("设置行")
+					StackedSettingRow("test-row", tc.title, control).Style(ui.Style{Width: s.Fill}).Label("设置行")
 				} else {
-					SettingRow(c, "test-row", tc.title, control).FillWidth().Label("设置行")
+					SettingRow("test-row", tc.title, control).Style(ui.Style{Width: s.Fill}).Label("设置行")
 				}
 			}, 320, 200)
 			title, titleOK := tt.Find(tc.title)

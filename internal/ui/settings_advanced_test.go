@@ -66,10 +66,10 @@ func TestSettingsAdvanced_PersonaRowsInMagpieForm(t *testing.T) {
 	st := &SettingsState{}
 	st.endpoints.loaded = true
 	st.endpoints.endpoints = []CustomEndpoint{{ID: "gateway", Name: "Magpie", Magpie: true, Enabled: true}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
-			renderMagpiePersonasSheetBody(c, st)
-			ui.Row(c).Children(func() { renderMagpiePersonasSheetFooter(c, st) })
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			renderMagpiePersonasSheetBody(st)
+			ui.Row().Children(func() { renderMagpiePersonasSheetFooter(st) })
 		})
 	}, 1000, 4000)
 	tt.Frame()

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -31,11 +32,11 @@ type modelPickerGroup struct {
 
 // renderModelPickerAddButton 渲染模型区的「添加模型」按钮，返回按钮元素作为浮层锚点。
 // label 是按钮的无障碍名称，可见文字仍是「添加模型」。
-func renderModelPickerAddButton(c *ui.Context, st *SettingsState, ps *modelsPageState, popoverKey, label string) ui.Element {
-	btn := ui.ButtonBase(c.Key(popoverKey+"-button")).
+func renderModelPickerAddButton(st *SettingsState, ps *modelsPageState, popoverKey, label string) ui.Element {
+	btn := ui.ButtonBase().Key(popoverKey + "-button").
 		Label(label).
-		Radius(RadiusXS).
-		Padding(Space0, Space2)
+		Style(ui.Style{Radius: RadiusXS, Padding: s.Pad(
+			Space0, Space2)})
 	btn.OnClick(func() {
 		if ps.openPopoverKey == popoverKey {
 			ps.openPopoverKey = ""
@@ -45,16 +46,13 @@ func renderModelPickerAddButton(c *ui.Context, st *SettingsState, ps *modelsPage
 		st.invalidate()
 	})
 	btn.Children(func() {
-		ui.Row(c.Key(popoverKey + "-button-inner")).
-			Gap(Space1).
-			AlignItems(ui.Center).
+		ui.Row().Key(popoverKey + "-button-inner").
+			Style(ui.Style{Gap: Space1, Align: s.Center}).
 			Children(func() {
-				ui.Icon(c, IconPlus()).
-					Size(14, 14).
-					TextColor(ThemeAccent(c))
-				ui.Text(c, locale.T("cmpAddModel")).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeAccent(c))
+				ui.Icon(IconPlus()).
+					Style(ui.Style{Width: 14, Height: 14, TextColor: ThemeAccent()})
+				ui.Text(locale.T("cmpAddModel")).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 			})
 	})
 	return btn
@@ -67,46 +65,50 @@ type modelPickerCustom struct {
 }
 
 // renderModelPickerPopover 渲染通用模型选择浮层：搜索、分段、按系列分组、勾选切换。
-func renderModelPickerPopover(c *ui.Context, st *SettingsState, ps *modelsPageState, popoverKey string, anchor ui.Element, items []modelPickerItem, emptyHint string, onToggle func(item modelPickerItem, checked bool), custom modelPickerCustom) {
-	renderModelPickerPopoverWithNotice(c, st, ps, popoverKey, anchor, items, emptyHint, "", onToggle, custom)
+func renderModelPickerPopover(st *SettingsState, ps *modelsPageState, popoverKey string, anchor ui.Element, items []modelPickerItem, emptyHint string, onToggle func(item modelPickerItem, checked bool), custom modelPickerCustom) {
+	renderModelPickerPopoverWithNotice(st, ps, popoverKey, anchor, items, emptyHint, "", onToggle, custom)
 }
 
 // renderModelPickerPopoverWithNotice 与 renderModelPickerPopover 相同，额外在列表上方
 // 显示一条提示（例如模型数量已达上限）。
-func renderModelPickerPopoverWithNotice(c *ui.Context, st *SettingsState, ps *modelsPageState, popoverKey string, anchor ui.Element, items []modelPickerItem, emptyHint, notice string, onToggle func(item modelPickerItem, checked bool), custom modelPickerCustom) {
+func renderModelPickerPopoverWithNotice(st *SettingsState, ps *modelsPageState, popoverKey string, anchor ui.Element, items []modelPickerItem, emptyHint, notice string, onToggle func(item modelPickerItem, checked bool), custom modelPickerCustom) {
+	c := ui.Current()
 	open := ps.openPopoverKey == popoverKey
 	key := "popover-" + popoverKey
+	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 	host := c.Services()
 	native := flyoutHostWindow(host) != nil
-	background := ThemeSurfacePopover(c)
-	appFlyoutPopover(c, key, anchor, &open, func() {
+	background := ThemeSurfacePopover()
+	appFlyoutPopover(key, anchor, &open, func() {
 		if ps.openPopoverKey == popoverKey {
 			ps.openPopoverKey = ""
 		}
-	}, appFlyoutProps{Width: 420, Background: &background}, func(c *ui.Context) {
+	}, appFlyoutProps{Width: 420, Background: &background}, func() {
 		query := ps.providerSearchInput(popoverKey)
-		card := ui.Column(c.Key("model-picker-" + popoverKey)).Width(420).Padding(Space3).Gap(Space3)
+		card := ui.Column().Key("model-picker-" + popoverKey).Style(ui.Style{Width: 420, Padding: s.Pad(Space3), Gap: Space3})
 		if !native {
-			card = popoverCard(c, card)
+			card = popoverCard(card)
 		}
 		card.
 			Children(func() {
-				ui.Row(c.Key("model-picker-search-" + popoverKey)).
-					FillWidth().
+				ui.Row().Key("model-picker-search-" + popoverKey).
+					Style(ui.Style{Width: s.Fill}).
 					Children(func() {
-						renderProviderModelSearchBox(c, st, popoverKey, query).FillWidth()
+						renderProviderModelSearchBox(st, popoverKey, query).Style(ui.Style{Width: s.Fill})
 					})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if custom.Candidate != nil {
 					if id, ok := custom.Candidate(strings.TrimSpace(*query)); ok {
 						label := locale.T("cmpAddCustomModel", "id", id)
-						btn := ui.ButtonBase(c.Key("model-picker-custom-"+popoverKey)).
+						btn := ui.ButtonBase().Key("model-picker-custom-" + popoverKey).
 							Label(label).
-							FillWidth().
-							AlignItems(ui.Start).
-							Padding(Space3, Space3).
-							Radius(RadiusXS)
+							Style(ui.Style{Width: s.Fill, Align: s.Start, Padding: s.Pad(
+
+								Space3, Space3), Radius: RadiusXS})
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 						if btn.Hovered() {
-							btn.Background(ThemeHover(c))
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							btn.Background(ThemeHover())
 						}
 						btn.OnClick(func() {
 							if custom.Add != nil {
@@ -114,25 +116,24 @@ func renderModelPickerPopoverWithNotice(c *ui.Context, st *SettingsState, ps *mo
 							}
 						})
 						btn.Children(func() {
-							ui.Text(c, label).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(ThemeAccent(c))
+							ui.Text(label).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 						})
 					}
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if notice != "" {
-					ui.Text(c, notice).
-						FontSize(uiFont(TypeFootnote)).
-						TextColor(ThemeSecondaryText(c)).
-						Padding(0, Space1)
+					ui.Text(notice).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: s.Pad(
+
+							0, Space1)})
 				}
-				ui.Scroll(c.Key(popoverKey + "-scroll")).
+				ui.ScrollView().Key(popoverKey + "-scroll").
 					Label(popoverKey + "-scroll").
-					FillWidth().
-					MaxHeight(360).
+					Style(ui.Style{Width: s.Fill, MaxHeight: 360}).
 					Children(func() {
-						ui.Column(c.Key(popoverKey + "-list")).FillWidth().Children(func() {
-							renderModelPickerSections(c, st, ps, popoverKey, items, strings.TrimSpace(*query), emptyHint, onToggle)
+						ui.Column().Key(popoverKey + "-list").Style(ui.Style{Width: s.Fill}).Children(func() {
+							renderModelPickerSections(st, ps, popoverKey, items, strings.TrimSpace(*query), emptyHint, onToggle)
 						})
 					})
 			})
@@ -281,59 +282,54 @@ func getSortedModelPickerSections(popoverKey string, items []modelPickerItem, qu
 }
 
 // renderModelPickerSections 按供应商或分段和模型系列渲染选择行；搜索词为空时展示全部。
-func renderModelPickerSections(c *ui.Context, st *SettingsState, ps *modelsPageState, popoverKey string, items []modelPickerItem, query, emptyHint string, onToggle func(item modelPickerItem, checked bool)) {
+func renderModelPickerSections(st *SettingsState, ps *modelsPageState, popoverKey string, items []modelPickerItem, query, emptyHint string, onToggle func(item modelPickerItem, checked bool)) {
 	layout := getSortedModelPickerSections(popoverKey, items, query)
 
 	rendered := false
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, sec := range layout.sections {
 		section := sec.section
 		if layout.byProvider {
 			if rendered {
-				renderSettingsDivider(c, "model-picker-provider-div-"+section)
+				renderSettingsDivider("model-picker-provider-div-" + section)
 			}
-			ui.Row(c.Key("model-picker-provider-"+section)).
-				AlignItems(ui.Center).
-				Gap(Space2).
-				Padding(Space2, Space1, Space1, Space1).
+			ui.Row().Key("model-picker-provider-" + section).
+				Style(ui.Style{Align: s.Center, Gap: Space2, Padding: s.Pad(
+
+					Space2, Space1, Space1, Space1)}).
 				Children(func() {
-					ui.Box(c).Width(IconSM).Height(IconSM).Shrink(0).Children(func() {
-						renderProviderRowIcon(c, section, IconSM)
+					ui.Box().Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), NoShrink: true}).Children(func() {
+						renderProviderRowIcon(section, IconSM)
 					})
-					ui.Text(c, sec.sectionName).
-						FontSize(uiFont(TypeCaption)).
-						FontWeight(600).
-						TextColor(ThemeSecondaryText(c)).
-						SingleLine()
+					ui.Text(sec.sectionName).
+						Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
 				})
 		}
 		rendered = true
 		if !layout.byProvider && layout.multi && section != "" {
-			ui.Text(c, section).
-				FontSize(uiFont(TypeCaption)).
-				FontWeight(600).
-				TextColor(ThemeSecondaryText(c)).
-				Padding(Space1, Space1, Space0, Space1)
+			ui.Text(section).
+				Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText(), Padding: s.Pad(
+
+					Space1, Space1, Space0, Space1)})
 		}
 		for _, group := range sec.groups {
 			if !layout.byProvider {
-				ui.Row(c).
-					AlignItems(ui.Center).
-					Gap(Space2).
-					Padding(Space1, Space1, Space0, Space1).
+				ui.Row().
+					Style(ui.Style{Align: s.Center, Gap: Space2, Padding: s.Pad(
+
+						Space1, Space1, Space0, Space1)}).
 					Children(func() {
 						if key := modelFamilyIconKey(group.title); key != "" {
-							ui.Box(c).Width(IconSM).Height(IconSM).Shrink(0).Children(func() {
-								renderProviderRowIcon(c, key, IconSM)
+							ui.Box().Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), NoShrink: true}).Children(func() {
+								renderProviderRowIcon(key, IconSM)
 							})
 						}
-						ui.Text(c, group.title).
-							FontSize(uiFont(TypeFootnote)).
-							FontWeight(600).
-							TextColor(ThemeSecondaryText(c))
+						ui.Text(group.title).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText()})
 					})
 			}
 			for _, item := range group.items {
-				renderModelPickerRow(c, st, ps, popoverKey, item, onToggle)
+				renderModelPickerRow(st, ps, popoverKey, item, onToggle)
 			}
 		}
 	}
@@ -344,10 +340,10 @@ func renderModelPickerSections(c *ui.Context, st *SettingsState, ps *modelsPageS
 	if query == "" {
 		text = emptyHint
 	}
-	ui.Text(c, text).
-		FontSize(uiFont(TypeFootnote)).
-		TextColor(ThemeSecondaryText(c)).
-		Padding(Space2, Space1)
+	ui.Text(text).
+		Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: s.Pad(
+
+			Space2, Space1)})
 }
 
 func modelFamilyIconKey(title string) string {
@@ -368,20 +364,21 @@ func modelFamilyIconKey(title string) string {
 }
 
 // renderModelPickerRow 渲染单个可勾选的模型行。
-func renderModelPickerRow(c *ui.Context, st *SettingsState, ps *modelsPageState, popoverKey string, item modelPickerItem, onToggle func(item modelPickerItem, checked bool)) {
+func renderModelPickerRow(st *SettingsState, ps *modelsPageState, popoverKey string, item modelPickerItem, onToggle func(item modelPickerItem, checked bool)) {
 	name := strings.TrimSpace(item.Name)
 	if name == "" {
 		name = item.ID
 	}
 	checked := item.Checked
-	ui.Row(c.Key("row-"+item.Key)).
-		FillWidth().
-		AlignItems(ui.Center).
-		Gap(Space2).
-		Padding(Space0, Space1).
+	ui.Row().Key("row-" + item.Key).
+		Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space2, Padding: s.Pad(
+
+			Space0, Space1)}).
 		Children(func() {
-			cb := ui.Checkbox(c.Key(item.Key), &checked, name)
+			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep checked in a *ui.Signal and pass it
+			cb := ui.Checkbox(&checked, name).Key(item.Key)
 			cb.Disabled(item.Disabled)
+			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 			if cb.Changed() {
 				if onToggle != nil {
 					onToggle(item, checked)
@@ -391,14 +388,14 @@ func renderModelPickerRow(c *ui.Context, st *SettingsState, ps *modelsPageState,
 				}
 				st.invalidate()
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if strings.TrimSpace(item.ID) != "" && item.ID != name {
-				ui.Text(c, item.ID).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeSecondaryText(c)).
-					SingleLine().
-					Ellipsis("…").
-					Shrink(1).
-					MinWidth(0)
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				ui.Text(item.ID).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(
+
+						0)}).Shrink(1)
+
 			}
 		})
 }

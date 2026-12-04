@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 )
@@ -199,7 +200,7 @@ func TestSettingsTreeRender_Basic(t *testing.T) {
 		}},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreePage(c, st, page) }, 1000, 800)
+	tt := ui.NewTester(func() { renderSettingsTreePage(st, page) }, 1000, 800)
 
 	for _, text := range []string{"权限", "自动化防休眠", "锁定开关", "锁定", "切换自动化防休眠", "切换锁定开关"} {
 		if !tt.HasText(text) {
@@ -251,7 +252,7 @@ func TestSettingsTreeSheet_NoLinkRow(t *testing.T) {
 	}
 	openSettingsSheet(st, "shortcuts", "")
 
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSheet(c, st, sheet) }, 1000, 900)
+	tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sheet) }, 1000, 900)
 
 	for _, text := range []string{"快捷键", "按键", "目标开关"} {
 		if !tt.HasText(text) {
@@ -275,9 +276,9 @@ func TestSettingsTreeRowJumpOnce(t *testing.T) {
 		}
 		count++
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Fill().Children(func() {
-			renderSettingRow(c, "jump-row", "跳转标题", func() { ui.Text(c, "跳转控件") })
+	tt := ui.NewTester(func() {
+		ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+			renderSettingRow("jump-row", "跳转标题", func() { ui.Text("跳转控件") })
 		})
 	}, 320, 200)
 	tt.Frame()
@@ -296,12 +297,12 @@ func TestSettingsTree_RowVisibility(t *testing.T) {
 		{ID: "last", Title: "末行", Control: ctl, Visible: func(*SettingsState) bool { return false }},
 	}}
 	page := settingsPage{ID: "visibility", Sections: []settingsSection{section}}
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsTreePage(c, st, page) }, 1000, 800)
+	tt := ui.NewTester(func() { renderSettingsTreePage(st, page) }, 1000, 800)
 	if tt.HasText("可见分组") || tt.HasText("设置卡片 visibility") {
 		t.Fatal("全部隐藏时不应渲染分组或卡片")
 	}
 	showMiddle = true
-	tt = ui.NewTester(func(c *ui.Context) { renderSettingsTreePage(c, st, page) }, 1000, 800)
+	tt = ui.NewTester(func() { renderSettingsTreePage(st, page) }, 1000, 800)
 	if !tt.HasText("中行") || tt.HasText("首行") || tt.HasText("末行") {
 		t.Fatalf("行可见性错误: %v", tt.Texts())
 	}
@@ -311,7 +312,7 @@ func TestSettingsTree_RowVisibility(t *testing.T) {
 		t.Fatalf("分隔线应只放在相邻可见行之间: %#v", rows)
 	}
 	showSection = false
-	tt = ui.NewTester(func(c *ui.Context) { renderSettingsTreePage(c, st, page) }, 1000, 800)
+	tt = ui.NewTester(func() { renderSettingsTreePage(st, page) }, 1000, 800)
 	if tt.HasText("可见分组") || tt.HasText("中行") {
 		t.Fatal("隐藏分组不应渲染")
 	}
@@ -371,10 +372,10 @@ func TestSettingsLayout_Tokens(t *testing.T) {
 	}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	page, _ := settingsTreeFixture()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c.Key("layout-scroll")).Fill().Children(func() {
-			ui.Column(c.Key("layout-content")).FillWidth().MaxWidth(settingsContentMaxWidth).Children(func() {
-				renderSettingsTreePage(c, st, page)
+	tt := ui.NewTester(func() {
+		ui.ScrollView().Key("layout-scroll").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+			ui.Column().Key("layout-content").Style(ui.Style{Width: s.Fill, MaxWidth: s.Px(settingsContentMaxWidth)}).Children(func() {
+				renderSettingsTreePage(st, page)
 			})
 		})
 	}, 320, 120)
@@ -393,7 +394,7 @@ func TestSettingsLayout_Tokens(t *testing.T) {
 	}
 	textRow := setting{ID: "layout-text", Title: "长文本", Control: textFunc(
 		func(*SettingsState) (string, bool) { return "", false }, nil, "")}
-	stacked := ui.NewTester(func(c *ui.Context) { renderSettingsTreeSetting(c, st, textRow) }, 320, 200)
+	stacked := ui.NewTester(func() { renderSettingsTreeSetting(st, textRow) }, 320, 200)
 	title, titleOK := stacked.Find("长文本")
 	input, inputOK := stacked.Find("编辑长文本")
 	if !titleOK || !inputOK || input.Y < title.Y+title.H {
@@ -481,8 +482,8 @@ func TestSettingsSectionCollapsed_ToggleAndMotion(t *testing.T) {
 				}},
 			}
 
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				renderSettingsTreePage(c, st, page)
+			tt := ui.NewTesterWith(func() {
+				renderSettingsTreePage(st, page)
 			}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduced}})
 			tt.Frame()
 			if tt.FramePending() {
@@ -574,10 +575,10 @@ func TestSettingsSectionCollapsed_SearchJumpAndHighlight(t *testing.T) {
 				}},
 			}
 
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
 				st.syncSettingsRowFocus()
-				ui.Scroll(c.Key("test-collapsed-scroll")).Fill().Children(func() {
-					renderSettingsTreePage(c, st, page)
+				ui.ScrollView().Key("test-collapsed-scroll").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+					renderSettingsTreePage(st, page)
 				})
 			}, 800, 600)
 			tt.Frame()

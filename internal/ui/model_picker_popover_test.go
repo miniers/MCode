@@ -135,10 +135,12 @@ func TestModelPicker_Flyout(t *testing.T) {
 		items[i] = modelPickerItem{Key: name, Name: name, ID: name}
 	}
 	selected := false
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
-		anchor := renderModelPickerAddButton(c, st, &ps, "test-picker", "打开模型")
-		renderModelPickerPopover(c, st, &ps, "test-picker", anchor, items, "空", func(_ modelPickerItem, checked bool) {
+		anchor := renderModelPickerAddButton(st, &ps, "test-picker", "打开模型")
+		renderModelPickerPopover(st, &ps, "test-picker", anchor, items, "空", func(_ modelPickerItem, checked bool) {
 			selected = checked
 			items[0].Checked = checked
 			if !checked {
@@ -271,10 +273,12 @@ func TestModelPickerPopoverScroll(t *testing.T) {
 		name := fmt.Sprintf("Model %02d", i)
 		items[i] = modelPickerItem{Key: name, Name: name, ID: name}
 	}
-	host := ui.NewTesterWith(func(c *ui.Context) {
+	host := ui.NewTesterWith(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
-		anchor := renderModelPickerAddButton(c, st, &ps, "scroll-picker", "打开模型")
-		renderModelPickerPopover(c, st, &ps, "scroll-picker", anchor, items, "空", func(_ modelPickerItem, _ bool) {}, modelPickerCustom{})
+		anchor := renderModelPickerAddButton(st, &ps, "scroll-picker", "打开模型")
+		renderModelPickerPopover(st, &ps, "scroll-picker", anchor, items, "空", func(_ modelPickerItem, _ bool) {}, modelPickerCustom{})
 	}, 600, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	if err := host.Click("打开模型"); err != nil {
 		t.Fatal(err)

@@ -14,6 +14,7 @@ import (
 
 	"mcode/internal/fsutil"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
@@ -142,7 +143,7 @@ func TestInstallLocalFileLinkPreview(t *testing.T) {
 	}
 
 	called := false
-	o = &markdown.Options{Preview: func(*ui.Context, string) func(ui.Element) {
+	o = &markdown.Options{Preview: func(string) func(ui.Element) {
 		called = true
 		return nil
 	}}
@@ -240,8 +241,8 @@ func TestLocalFileLinkContextMenu(t *testing.T) {
 			src := "附件见 [报告](" + dest + ")，请查收。\n\n普通文字\n"
 			o := &markdown.Options{}
 			installLocalFileLinkHook(o, &chatState{})
-			tt := ui.NewTester(func(c *ui.Context) {
-				markdown.View(c, src, o)
+			tt := ui.NewTester(func() {
+				markdown.View(src, o)
 			}, 900, 400)
 
 			if err := tt.RightClick("报告"); err != nil {
@@ -308,8 +309,8 @@ func TestLocalFileLinkMarkdownIntegration(t *testing.T) {
 	// 2. ui.Tester 验证：渲染后右键弹出包含文件项的上下文菜单（文件菜单入口，不触发外部程序）
 	o := &markdown.Options{}
 	installLocalFileLinkHook(o, &chatState{})
-	tt := ui.NewTester(func(c *ui.Context) {
-		markdown.View(c, src, o)
+	tt := ui.NewTester(func() {
+		markdown.View(src, o)
 	}, 900, 400)
 
 	if err := tt.RightClick("文件"); err != nil {
@@ -547,15 +548,15 @@ func TestMissingLocalLinkColor(t *testing.T) {
 		s := &chatState{}
 		installLocalFileLinkHookWithBaseDir(o, s, dir)
 
-		var secondary ui.Color
-		tt := ui.NewTester(func(c *ui.Context) {
-			secondary = ThemeSecondaryText(c)
-			applyDocMarkdownTheme(c, s, o, TypeBody)
+		var secondary style.Color
+		tt := ui.NewTester(func() {
+			secondary = ThemeSecondaryText()
+			applyDocMarkdownTheme(s, o, TypeBody)
 		}, 400, 200)
 		tt.Frame()
 
 		themeMissing := filepath.Join(dir, "theme_missing.go")
-		if col, ok := o.LinkColor(themeMissing); ok || col != (ui.Color{}) {
+		if col, ok := o.LinkColor(themeMissing); ok || col != (style.Color{}) {
 			t.Fatalf("未命中缓存时 LinkColor 应返回 (zero, false)，得到 (%v, %v)", col, ok)
 		}
 		deadline := time.Now().Add(2 * time.Second)

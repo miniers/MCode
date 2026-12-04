@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -203,43 +204,45 @@ func snippetChipTitle(text string) string {
 
 // renderSnippetChip 渲染附件行里的一张长文本卡片：点卡片在上方弹出全文预览，
 // 预览里可以把原文放回输入框；右侧 × 直接移除。
-func renderSnippetChip(c *ui.Context, s *chatState, sn composerSnippet, previewOpen, sending bool) {
+func renderSnippetChip(s *chatState, sn composerSnippet, previewOpen, sending bool) {
 	key := "composer-snippet-" + strconv.Itoa(sn.ID)
 	title := snippetChipTitle(sn.Text)
-	chip := ui.ButtonBase(c.Key(key)).
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	chip := ui.ButtonBase().Key(key).
 		Label(locale.T("cmpPastePreviewLabel", "title", title)).
-		Transition(motionListItem(c)).
-		Padding(Space0, Space3, Space0, Space3).
-		Radius(RadiusLG).
-		Border(Hairline, ThemeBorder(c)).
+		Transition(motionListItem()).
+		Style(ui.Style{Padding: style.Pad(Space0, Space3, Space0, Space3), Radius: RadiusLG, BorderWidth: Hairline, BorderColor: ThemeBorder()}).
 		OnClick(func() {
 			openAttachmentPreviewForComposer(s, "", sn.ID)
 		})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if previewOpen || chip.Hovered() {
-		chip.Background(ThemeBorder(c).Over(ThemeSurface(c)))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		chip.Background(ThemeBorder().Over(ThemeSurface()))
 	} else {
-		chip.Background(ThemeHover(c).Over(ThemeSurface(c)))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		chip.Background(ThemeHover().Over(ThemeSurface()))
 	}
-	scale := motionPressScale(c, chip, "button-press-scale", true && chip.Pressed())
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	scale := motionPressScale(chip, "button-press-scale", true && chip.Pressed())
+	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 	chip.Scale(scale, scale)
 	chip.Children(func() {
-		ui.Row(c.Key(key + "-content")).
-			Gap(Space2).
-			AlignItems(ui.Center).
+		ui.Row().Key(key + "-content").
+			Style(ui.Style{Gap: Space2, Align: style.Center}).
 			Children(func() {
-				ui.Icon(c, IconFile()).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
-				ui.Text(c, title).FontSize(uiFont(TypeFootnote)).TextColor(ThemePrimaryText(c)).SingleLine()
-				pressButton0 := ui.ButtonBase(c.Key(key+"-remove")).
+				ui.Icon(IconFile()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+				ui.Text(title).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1})
+				pressButton0 := ui.ButtonBase().Key(key + "-remove").
 					Label(locale.T("cmpPasteRemoveLabel", "title", title)).
 					Disabled(sending).
-					Size(IconMD, IconMD).
-					Radius(RadiusMD).
-					Background(ui.Transparent).
+					Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), Radius: RadiusMD, Background: style.Transparent}).
 					OnClick(func() { s.removeSnippet(sn.ID) })
-				pressScale0 := motionPressScale(c, pressButton0, "button-press-scale", true && pressButton0.Pressed())
+				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+				pressScale0 := motionPressScale(pressButton0, "button-press-scale", true && pressButton0.Pressed())
 				pressButton0.Scale(pressScale0, pressScale0)
 				pressButton0.Children(func() {
-					ui.Text(c, "×").FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
+					ui.Text("×").Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 				})
 			})
 	})

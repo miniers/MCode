@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -337,7 +338,7 @@ func (s *chatState) resetProjectIcon(projectID string) {
 
 // renderProjectIconRow 是项目设置页「项目图标」行右侧：选择图片，有手动图标时可恢复自动。
 // 只读 chatState 缓存，不做文件 IO。
-func renderProjectIconRow(c *ui.Context, st *SettingsState) {
+func renderProjectIconRow(st *SettingsState) {
 	_, selected, _, ok := projectPageSelection(st)
 	st.mu.Lock()
 	chat := st.chat
@@ -350,12 +351,13 @@ func renderProjectIconRow(c *ui.Context, st *SettingsState) {
 	errText := chat.projectIconErr[selected.ID]
 	chat.mu.Unlock()
 
-	ui.Row(c.Key("project-icon-actions")).AlignItems(ui.Center).Gap(Space2).Children(func() {
+	ui.Row().Key("project-icon-actions").Style(ui.Style{Align: style.Center, Gap: Space2}).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errText != "" {
-			ui.Text(c, errText).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c)).SingleLine()
+			ui.Text(errText).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1})
 		}
 		if manual {
-			Button(c, ButtonOpts{
+			Button(ButtonOpts{
 				Key:     "btn-project-icon-reset",
 				Text:    locale.T("sideProjIconReset"),
 				Variant: ButtonGhost,
@@ -363,7 +365,7 @@ func renderProjectIconRow(c *ui.Context, st *SettingsState) {
 				OnClick: func() { go chat.resetProjectIcon(selected.ID) },
 			})
 		}
-		Button(c, ButtonOpts{
+		Button(ButtonOpts{
 			Key:     "btn-project-icon-choose",
 			Text:    locale.T("sideProjIconChoose"),
 			Variant: ButtonSecondary,

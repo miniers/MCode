@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -381,7 +382,7 @@ func TestFileTreeDragMoveRejected(t *testing.T) {
 		fraction := float32(step) / 4
 		tt.Move(x+(tx-x)*fraction, y+(ty-y)*fraction)
 	}
-	if got := tt.Cursor(); got != ui.CursorNotAllowed {
+	if got := tt.Cursor(); got != style.CursorNotAllowed {
 		t.Fatalf("悬停在非法目录目标上时指针样式 = %v, want ui.CursorNotAllowed", got)
 	}
 	tt.Release(tx, ty)

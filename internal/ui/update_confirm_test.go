@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -95,7 +96,7 @@ func TestAppUpdateInstallConfirmsWhenBusy(t *testing.T) {
 	t.Run("idle state calls installer directly without dialog", func(t *testing.T) {
 		setAppReduceMotion(t, false)
 		fc, _, st := newUpdateConfirmFixture(t)
-		tt := ui.NewTester(func(c *ui.Context) { renderPageAbout(c, st) }, 1000, 4000)
+		tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
 		waitFor(t, tt, func() bool { return tt.HasText("更新并重启") })
 
 		if err := tt.Click("更新并重启"); err != nil {
@@ -115,7 +116,7 @@ func TestAppUpdateInstallConfirmsWhenBusy(t *testing.T) {
 		chat.threads = []Thread{{ID: "t1", IsRunning: true}}
 		chat.mu.Unlock()
 
-		tt := ui.NewTester(func(c *ui.Context) { renderPageAbout(c, st) }, 1000, 4000)
+		tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
 		waitFor(t, tt, func() bool { return tt.HasText("更新并重启") })
 
 		if err := tt.Click("更新并重启"); err != nil {
@@ -138,7 +139,7 @@ func TestAppUpdateInstallConfirmsWhenBusy(t *testing.T) {
 		chat.threads = []Thread{{ID: "t1", IsRunning: true}}
 		chat.mu.Unlock()
 
-		tt := ui.NewTester(func(c *ui.Context) { renderPageAbout(c, st) }, 1000, 4000)
+		tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
 		waitFor(t, tt, func() bool { return tt.HasText("更新并重启") })
 		if err := tt.Click("更新并重启"); err != nil {
 			t.Fatalf("点击更新并重启失败: %v", err)
@@ -164,7 +165,7 @@ func TestAppUpdateInstallConfirmsWhenBusy(t *testing.T) {
 		chat.threads = []Thread{{ID: "t1", IsRunning: true}}
 		chat.mu.Unlock()
 
-		tt := ui.NewTester(func(c *ui.Context) { renderPageAbout(c, st) }, 1000, 4000)
+		tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
 		waitFor(t, tt, func() bool { return tt.HasText("更新并重启") })
 		if err := tt.Click("更新并重启"); err != nil {
 			t.Fatalf("点击更新并重启失败: %v", err)
@@ -194,12 +195,12 @@ func TestAppUpdateInstallConfirmsWhenBusy(t *testing.T) {
 		chat.selectedThreadID = "t1"
 		chat.mu.Unlock()
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c.Key("update-popover-test-root")).Fill().Children(func() {
-				ui.Spacer(c)
-				renderSidebarBottomBar(c, chat)
+		tt := ui.NewTester(func() {
+			ui.Column().Key("update-popover-test-root").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+				ui.Spacer()
+				renderSidebarBottomBar(chat)
 			})
-			renderSidebarModals(c, chat)
+			renderSidebarModals(chat)
 		}, 900, 700)
 		waitFor(t, tt, func() bool {
 			_, ok := tt.Find("有新版本 2.0.0")

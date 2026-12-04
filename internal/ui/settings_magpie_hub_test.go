@@ -261,10 +261,10 @@ func TestMagpieGatewaySheetBody_SaveKeepsKey(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(&catalogRefreshWatchClient{Client: fake}))
 	st.endpoints.loaded = true
 	st.endpoints.endpoints = []CustomEndpoint{gw}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
-			renderMagpieGatewaySheetBody(c, st, "gw")
-			ui.Row(c).Children(func() { renderMagpieGatewaySheetFooter(c, st) })
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			renderMagpieGatewaySheetBody(st, "gw")
+			ui.Row().Children(func() { renderMagpieGatewaySheetFooter(st) })
 		})
 	}, 1200, 4000)
 	if err := tt.Click("网关名称"); err != nil {
@@ -324,11 +324,12 @@ func TestMagpieGatewayToggleSave_KeepsToggledEnabled(t *testing.T) {
 			st.endpoints.endpoints = []CustomEndpoint{gw}
 			st.mu.Unlock()
 			openMagpieGatewaySheet(st, "gw")
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if id, _ := settingsTreeSheetState(st); id == "magpie-gateway" {
-					ui.Column(c).Children(func() {
-						renderMagpieGatewaySheetBody(c, st, "gw")
-						ui.Row(c).Children(func() { renderMagpieGatewaySheetFooter(c, st) })
+					ui.Column().Children(func() {
+						renderMagpieGatewaySheetBody(st, "gw")
+						ui.Row().Children(func() { renderMagpieGatewaySheetFooter(st) })
 					})
 				}
 			}, 1200, 4000)
@@ -411,10 +412,10 @@ func TestMagpieGatewayToggleSave_RollbackOnFailure(t *testing.T) {
 	st.endpoints.loaded = true
 	st.endpoints.endpoints = []CustomEndpoint{gw}
 	st.mu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
-			renderMagpieGatewaySheetBody(c, st, "gw")
-			ui.Row(c).Children(func() { renderMagpieGatewaySheetFooter(c, st) })
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			renderMagpieGatewaySheetBody(st, "gw")
+			ui.Row().Children(func() { renderMagpieGatewaySheetFooter(st) })
 		})
 	}, 1200, 4000)
 	waitMagpie(t, tt, func() bool { return tt.HasText("切换启用 测试网关") })
@@ -465,7 +466,7 @@ func TestCustomEndpointToggle_LeavesOtherDraftUntouched(t *testing.T) {
 	st.mu.Unlock()
 	beforeRefresh := catalogRefreshCount(st)
 	toggleCustomEndpointEnabled(st, a, false)
-	tt := ui.NewTester(func(c *ui.Context) {}, 100, 100)
+	tt := ui.NewTester(func() {}, 100, 100)
 	waitMagpie(t, tt, func() bool {
 		fake.mu.Lock()
 		saves := len(fake.saveCustomEndpointCalls)

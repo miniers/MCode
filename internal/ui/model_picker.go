@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/apisource"
 	"mcode/internal/config"
@@ -931,13 +932,14 @@ func modelPickerSideCaption(p ModelPickerProps, side ModelPickerSide) string {
 // renderModelPicker 渲染公共模型选择组件。
 // Swarm 模式提供主导/执行两侧的模型、推理强度、快速模式、配对模板与并发上限（即 Composer 的完整功能）；
 // Simple 模式只提供单侧 provider + model、推理强度与快速模式。
-func renderModelPicker(c *ui.Context, p ModelPickerProps) {
+func renderModelPicker(p ModelPickerProps) {
+	c := ui.Current()
 	state := p.State
 	if state == nil {
 		state = modelPickerStateFor(p.KeyPrefix + p.ScopeKey)
 	}
 	if p.Inline {
-		renderModelPickerCard(c, p, state, ModelPickerSideLead)
+		renderModelPickerCard(p, state, ModelPickerSideLead)
 		return
 	}
 	// 点执行段会异步开启编排：开关生效前宿主已重建，浮层那次关闭会被当成用户主动关掉面板。
@@ -1002,19 +1004,22 @@ func renderModelPicker(c *ui.Context, p ModelPickerProps) {
 	}
 
 	renderSelectorRow := func() {
-		ui.Row(c.Key(p.KeyPrefix + "model-selector-row")).AlignItems(ui.Center).Children(func() {
-			trigger := ui.ButtonBase(c.Key(p.KeyPrefix+"model-trigger")).
+		ui.Row().Key(p.KeyPrefix + "model-selector-row").Style(ui.Style{Align: style.Center}).Children(func() {
+			trigger := ui.ButtonBase().Key(p.KeyPrefix + "model-trigger").
 				Label(triggerLabel).
 				Disabled(p.Disabled).
 				Tooltip(p.Tooltip).
-				Padding(triggerPadY, Space3).
-				Radius(RadiusXL)
-			scale := motionPressScale(c, trigger, "button-press-scale", !p.Disabled && trigger.Pressed())
+				Style(ui.Style{Padding: style.Pad(triggerPadY, Space3), Radius: RadiusXL})
+			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+			scale := motionPressScale(trigger, "button-press-scale", !p.Disabled && trigger.Pressed())
+			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 			trigger.Scale(scale, scale)
 			if p.KeyPrefix != "composer-" {
+				// TODO(mygo 1.0): .Margin is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				trigger.Margin(0, Space2, 0, 0)
 			}
-			composerHoverBg(c, trigger, state.MenuOpen || trigger.Hovered())
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
+			composerHoverBg(trigger, state.MenuOpen || trigger.Hovered())
 			if p.Disabled {
 				trigger.Tooltip(locale.T("cmpModelLockedRunning"))
 			}
@@ -1049,19 +1054,16 @@ func renderModelPicker(c *ui.Context, p ModelPickerProps) {
 
 			// 单行布局：未启用双行时原样保留旧的单行渲染。
 			renderSingleLine := func() {
-				ui.Row(c.Key(p.KeyPrefix + "model-trigger-content")).
-					Gap(Space1).
-					AlignItems(ui.Center).
+				ui.Row().Key(p.KeyPrefix + "model-trigger-content").
+					Style(ui.Style{Gap: Space1, Align: style.Center}).
 					Children(func() {
-						renderModelBrandIcon(c, lead.Selection.Provider, leadBrand, 14)
+						renderModelBrandIcon(lead.Selection.Provider, leadBrand, 14)
 						if !p.Compact {
-							ui.Text(c, capsuleLabel).
-								FontSize(uiFont(FontSizeCapsuleText)).
-								TextColor(ThemeSecondaryText(c)).
-								SingleLine().Ellipsis("…").MaxWidth(140)
+							ui.Text(capsuleLabel).
+								Style(ui.Style{FontSize: uiFont(FontSizeCapsuleText), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MaxWidth: 140})
 						}
 						if !p.Compact && !p.NoEffortSignal {
-							renderEffortSignal(c, p.KeyPrefix+"model-effort-signal", EffortSliderCardProps{
+							renderEffortSignal(p.KeyPrefix+"model-effort-signal", EffortSliderCardProps{
 								Efforts:        lead.Model.Efforts,
 								Current:        lead.Selection.Effort,
 								DefaultEffort:  lead.Model.DefaultEffort,
@@ -1075,65 +1077,55 @@ func renderModelPicker(c *ui.Context, p ModelPickerProps) {
 							})
 						}
 						if lead.Model.SupportsFast && lead.Selection.Fast {
-							ui.Icon(c, IconByName("zap")).Size(12, 12).TextColor(ThemeWarning(c))
+							ui.Icon(IconByName("zap")).Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeWarning()})
 						}
 						if showBee {
-							ui.Text(c, "·").
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(ThemeSecondaryText(c).Alpha(0.5))
+							ui.Text("·").
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText().Alpha(0.5)})
 							beeIconAlpha := float32(0.7)
+							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 							if trigger.Hovered() || state.MenuOpen {
 								beeIconAlpha = 1
 							}
-							ui.Box(c.Key(p.KeyPrefix+"model-bee-icon")).
-								Size(13, 13).
-								Center().
-								Opacity(beeIconAlpha).
+							ui.Box().Key(p.KeyPrefix + "model-bee-icon").
+								Style(ui.Style{Width: 13, Height: 13, Align: style.Center, Justify: style.Center, Opacity: style.Frac(
+
+									beeIconAlpha)}).
 								Children(func() {
-									renderModelBrandIcon(c, bees.Selection.Provider, beeBrand, 13)
+									renderModelBrandIcon(bees.Selection.Provider, beeBrand, 13)
 								})
 							if !p.Compact && !p.HideBeeName {
-								ui.Text(c, beeLabel).
-									FontSize(uiFont(FontSizeProjectName)).
-									TextColor(ThemeSecondaryText(c).Alpha(0.75)).
-									SingleLine().Ellipsis("…").MaxWidth(110)
+								ui.Text(beeLabel).
+									Style(ui.Style{FontSize: uiFont(FontSizeProjectName), TextColor: ThemeSecondaryText().Alpha(0.75), MaxLines: 1, Ellipsis: "…", MaxWidth: 110})
 							}
 						}
-						ui.Icon(c, IconChevronDown()).
-							Size(10, 10).
-							TextColor(ThemeSecondaryText(c))
+						ui.Icon(IconChevronDown()).
+							Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()})
 					})
 			}
 
 			// 双行布局：上行主代理，下行子代理；两行的图标盒左对齐。
 			renderTwoLine := func() {
 				beeIconAlpha := float32(0.7)
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if trigger.Hovered() || state.MenuOpen {
 					beeIconAlpha = 1
 				}
-				ui.Row(c.Key(p.KeyPrefix + "model-trigger-content")).
-					Gap(Space2).
-					AlignItems(ui.Center).
+				ui.Row().Key(p.KeyPrefix + "model-trigger-content").
+					Style(ui.Style{Gap: Space2, Align: style.Center}).
 					Children(func() {
-						ui.Column(c.Key(p.KeyPrefix + "model-trigger-lines")).
-							Gap(modelCapsuleLineGap).
-							AlignItems(ui.Start).
+						ui.Column().Key(p.KeyPrefix + "model-trigger-lines").
+							Style(ui.Style{Gap: modelCapsuleLineGap, Align: style.Start}).
 							Children(func() {
 								// 两行都用固定行高：单行文字的测量高度不受 LineHeight 影响，固定行高才能压住总高。
-								ui.Row(c.Key(p.KeyPrefix + "model-trigger-lead-line")).
-									Height(modelCapsuleLeadLineHeight).
-									Gap(Space1).
-									AlignItems(ui.Center).
+								ui.Row().Key(p.KeyPrefix + "model-trigger-lead-line").
+									Style(ui.Style{Height: style.Px(modelCapsuleLeadLineHeight), Gap: Space1, Align: style.Center}).
 									Children(func() {
-										renderModelBrandIcon(c, lead.Selection.Provider, leadBrand, 13)
-										ui.Text(c, capsuleLabel).
-											FontSize(uiFont(FontSizeCapsuleText)).
-											FontWeight(500).
-											TextColor(ThemePrimaryText(c).Alpha(0.9)).
-											LineHeight(1).
-											SingleLine().Ellipsis("…").MaxWidth(150)
+										renderModelBrandIcon(lead.Selection.Provider, leadBrand, 13)
+										ui.Text(capsuleLabel).
+											Style(ui.Style{FontSize: uiFont(FontSizeCapsuleText), FontWeight: 500, TextColor: ThemePrimaryText().Alpha(0.9), LineHeight: 1, MaxLines: 1, Ellipsis: "…", MaxWidth: 150})
 										if !p.NoEffortSignal {
-											renderEffortSignal(c, p.KeyPrefix+"model-effort-signal", EffortSliderCardProps{
+											renderEffortSignal(p.KeyPrefix+"model-effort-signal", EffortSliderCardProps{
 												Efforts:        lead.Model.Efforts,
 												Current:        lead.Selection.Effort,
 												DefaultEffort:  lead.Model.DefaultEffort,
@@ -1147,32 +1139,26 @@ func renderModelPicker(c *ui.Context, p ModelPickerProps) {
 											})
 										}
 										if lead.Model.SupportsFast && lead.Selection.Fast {
-											ui.Icon(c, IconByName("zap")).Size(12, 12).TextColor(ThemeWarning(c))
+											ui.Icon(IconByName("zap")).Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeWarning()})
 										}
 									})
-								ui.Row(c.Key(p.KeyPrefix + "model-trigger-bee-line")).
-									Height(modelPickerBeeLineHeight).
-									Gap(Space1).
-									AlignItems(ui.Center).
+								ui.Row().Key(p.KeyPrefix + "model-trigger-bee-line").
+									Style(ui.Style{Height: style.Px(modelPickerBeeLineHeight), Gap: Space1, Align: style.Center}).
 									Children(func() {
 										// 盒子宽 13，与上一行的主代理图标左对齐。
-										ui.Box(c.Key(p.KeyPrefix+"model-bee-icon")).
-											Size(13, 10).
-											Center().
-											Opacity(beeIconAlpha).
+										ui.Box().Key(p.KeyPrefix + "model-bee-icon").
+											Style(ui.Style{Width: 13, Height: 10, Align: style.Center, Justify: style.Center, Opacity: style.Frac(
+
+												beeIconAlpha)}).
 											Children(func() {
-												renderModelBrandIcon(c, bees.Selection.Provider, beeBrand, 10)
+												renderModelBrandIcon(bees.Selection.Provider, beeBrand, 10)
 											})
-										ui.Text(c, beeLabel).
-											FontSize(uiFont(FontSizeProjectName)).
-											TextColor(ThemeSecondaryText(c).Alpha(0.75)).
-											LineHeight(1).
-											SingleLine().Ellipsis("…").MaxWidth(150)
+										ui.Text(beeLabel).
+											Style(ui.Style{FontSize: uiFont(FontSizeProjectName), TextColor: ThemeSecondaryText().Alpha(0.75), LineHeight: 1, MaxLines: 1, Ellipsis: "…", MaxWidth: 150})
 									})
 							})
-						ui.Icon(c, IconChevronDown()).
-							Size(10, 10).
-							TextColor(ThemeSecondaryText(c))
+						ui.Icon(IconChevronDown()).
+							Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()})
 					})
 			}
 
@@ -1193,22 +1179,24 @@ func renderModelPicker(c *ui.Context, p ModelPickerProps) {
 				p.NativeMenu(anchor.Bounds(), c.Zoom(), state.MenuOpen)
 				return
 			}
+			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 			if flyoutHostWindow(c.Services()) != nil {
-				appFlyoutPopover(c, p.KeyPrefix+"model-popover", anchor, &state.MenuOpen, nil, appFlyoutProps{Width: modelPickerPanelWidth, Placement: mygo.PlacementTop, Background: &modelPickerPanelBg, RiseY: Space4}, func(fc *ui.Context) {
-					renderModelPickerMenuBody(fc, p, state)
+				appFlyoutPopover(p.KeyPrefix+"model-popover", anchor, &state.MenuOpen, nil, appFlyoutProps{Width: modelPickerPanelWidth, Placement: mygo.PlacementTop, Background: &modelPickerPanelBg, RiseY: Space4}, func() {
+					renderModelPickerMenuBody(p, state)
 				})
 				return
 			}
-			ui.PopoverBase(c.Key(p.KeyPrefix+"model-popover"), anchor, &state.MenuOpen, func(panel ui.Element) {
+			// TODO(mygo 1.0): ui.PopoverBase takes a signal in 1.0, not a pointer: keep state.MenuOpen in a *ui.Signal and pass it
+			ui.PopoverBase(anchor, &state.MenuOpen, func(panel ui.Element) {
 				panelBg := modelPickerPanelBg
 				borderColor := ColorBorderDark
 				// DrawOver 可能在只重绘的 pass 执行，那时旧 Element 已过期：构建期先读出锚点位置。
 				anchorBounds := anchor.Bounds()
 				// 面板是固定深色面（与 effort_slider.go 共用 modelPickerPanelBg），阴影取
 				// 固定深色面一致的 ElevDialog，不再写死一档 rgba 阴影。
-				panel = applyElevation(c, panel, ElevDialog)
-				panel.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).
-					Transition(motionPopover(c, Space4)).
+				panel = applyElevation(panel, ElevDialog)
+				panel.AttachTo(anchor, style.AnchorTop, style.AnchorBottom).
+					Transition(motionPopover(Space4)).
 					Margin(0, 0, Space3, 0).
 					Radius(modelPickerPanelRadius).
 					Background(panelBg).
@@ -1243,10 +1231,11 @@ func renderModelPicker(c *ui.Context, p ModelPickerProps) {
 						painter.Line(tipX-6, baseY, tipX+6, baseY, 2, panelBg)
 					})
 
-				renderModelPickerMenuBody(c, p, state)
-			})
+				renderModelPickerMenuBody(p, state)
+			}).Key(p.KeyPrefix + "model-popover")
+
 			if state.MenuOpen {
-				markPopoverOpen(c)
+				markPopoverOpen()
 			}
 		})
 	}
@@ -1288,11 +1277,14 @@ const modelPickerBeeLineHeight = Space4
 
 // renderModelPickerMenuBody 渲染模型选择面板的主体内容（宽 368）：
 // 卡片页由双槽配对卡直接承载主/子模型切换与编排开关；二级模型列表页上方保留主导/执行分段栏。
-func renderModelPickerMenuBody(c *ui.Context, p ModelPickerProps, state *ModelPickerState) {
-	menu := ui.Column(c.Key(p.KeyPrefix + "model-menu-list"))
+func renderModelPickerMenuBody(p ModelPickerProps, state *ModelPickerState) {
+	menu := ui.Column().Key(p.KeyPrefix + "model-menu-list")
 	if p.NativeMenu != nil {
+		// TODO(mygo 1.0): .FillWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		// TODO(mygo 1.0): .MaxWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		menu.MaxWidth(modelPickerPanelWidth).FillWidth()
 	} else {
+		// TODO(mygo 1.0): .Width is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		menu.Width(modelPickerPanelWidth)
 	}
 	menu.Children(func() {
@@ -1305,23 +1297,24 @@ func renderModelPickerMenuBody(c *ui.Context, p ModelPickerProps, state *ModelPi
 		}
 
 		depth := modelPickerPageDepth(p, state, side)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if p.Mode == ModelPickerSwarm && depth > 0 {
-			ui.Row(c.Key(p.KeyPrefix+"model-tabs-wrap")).
-				Padding(Space3, Space4, Space0, Space4).
-				AlignSelf(ui.Stretch).
+			ui.Row().Key(p.KeyPrefix + "model-tabs-wrap").
+				Style(ui.Style{Padding: style.Pad(Space3, Space4, Space0, Space4), AlignSelf: style.Stretch}).
 				Children(func() {
-					renderModelPickerSideTabs(c, p, state)
+					renderModelPickerSideTabs(p, state)
 				})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if depth > 0 {
 			// 换页过渡由列表页自己的容器负责，这里只给内边距，避免同一页动画挂在两层上。
-			wrap := ui.Box(c.Key(p.KeyPrefix + "model-list-wrap")).Padding(Space2)
-			wrap.Children(func() { renderModelPickerListPage(c, p, state, side) })
+			wrap := ui.Box().Key(p.KeyPrefix + "model-list-wrap").Style(ui.Style{Padding: style.Pad(Space2)})
+			wrap.Children(func() { renderModelPickerListPage(p, state, side) })
 			return
 		}
-		wrap := ui.Column(c.Key(p.KeyPrefix + "model-slider-wrap"))
-		modelPickerPageTransition(c, wrap, state, depth)
-		wrap.Children(func() { renderModelPickerCard(c, p, state, side) })
+		wrap := ui.Column().Key(p.KeyPrefix + "model-slider-wrap")
+		modelPickerPageTransition(wrap, state, depth)
+		wrap.Children(func() { renderModelPickerCard(p, state, side) })
 	})
 }
 
@@ -1340,7 +1333,7 @@ func modelPickerSideEffort(s modelPickerSide) string {
 // renderModelPickerSideTabs 渲染顶部主导/执行分段控件：占满宽度的
 // 胶囊轨道（白 8% 底、高 28、内边距 2、段间距 2），两段等宽；选中段是 accent 实心胶囊配白字，
 // 未选中段为主文字 85%；字号 13、medium。未开启 Swarm 时执行段未选中即半透明，点击会先开启 Swarm。
-func renderModelPickerSideTabs(c *ui.Context, p ModelPickerProps, state *ModelPickerState) {
+func renderModelPickerSideTabs(p ModelPickerProps, state *ModelPickerState) {
 	lead := modelPickerSideInfo(p, ModelPickerSideLead)
 	bees := modelPickerSideInfo(p, ModelPickerSideBees)
 	leadLabel := swarmSideTabLabel("lead", modelPickerSideEffort(lead), false)
@@ -1356,15 +1349,13 @@ func renderModelPickerSideTabs(c *ui.Context, p ModelPickerProps, state *ModelPi
 	if tab == "bees" {
 		tabSel = 1
 	}
-	track := ui.Row(c.Key(p.KeyPrefix + "model-tabs")).
+	track := ui.Row().Key(p.KeyPrefix + "model-tabs").
 		// 轨道内边距与段间距都是 2：两段高 24 加上下各 2 刚好铺满 28 的轨道，不能换成 Space1。
-		Gap(Space0).
-		Padding(Space0).
-		Height(ControlMD).
-		Radius(RadiusXL).
-		Background(ColorHoverDark).
-		Grow(1)
-	tabSel = modelPickerTabSlide(c, track, tabSel)
+		Style(ui.Style{Gap: Space0, Padding: style.Pad(
+			Space0), Height: style.Px(
+
+			ControlMD), Radius: RadiusXL, Background: ColorHoverDark, Grow: 1})
+	tabSel = modelPickerTabSlide(track, tabSel)
 	track.Draw(func(painter *ui.Painter, r ui.Rect) {
 		// 轨道内宽扣掉左右各 2 的内边距与 2 的段间距后，两段等宽；
 		// 指示块沿这个宽度从 0（主导段）滑到 1（执行段）。
@@ -1374,21 +1365,19 @@ func renderModelPickerSideTabs(c *ui.Context, p ModelPickerProps, state *ModelPi
 			Y: r.Y + 2,
 			W: cell,
 			H: r.H - 4,
-		}, ThemeAccent(c), RadiusLG)
+		}, ThemeAccent(), RadiusLG)
 	})
 	track.Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, t := range []struct{ id, label string }{{"lead", leadLabel}, {"bees", beesLabel}} {
 			item := t
 			isSel := (tab == item.id)
 			// 选中胶囊撑满轨道内高（28 减上下各 2 的内边距），不随文字高度收缩。
-			tabBtn := ui.ButtonBase(c.Key(p.KeyPrefix+"model-tab-"+item.id)).
+			// TODO(mygo 1.0): Basis is gone: set Width (in a row) or Height (in a column), with Grow
+			tabBtn := ui.ButtonBase().Key(p.KeyPrefix + "model-tab-" + item.id).
 				Label(item.label).
-				Height(ControlSM).
-				Padding(0, Space2).
-				Radius(RadiusLG).
-				Grow(1).
-				Basis(0).
-				Center().
+				Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(
+					0, Space2), Radius: RadiusLG, Grow: 1, Align: style.Center, Justify: style.Center}).Basis(0).
 				OnClick(func() {
 					// 列表页展开时切换分段要留在列表页：把展开状态一并带到目标分段，
 					// 否则第一次点击只是把列表关掉，要再点一次才回到列表。
@@ -1409,9 +1398,12 @@ func renderModelPickerSideTabs(c *ui.Context, p ModelPickerProps, state *ModelPi
 					modelPickerInvalidate(p)
 				})
 			// 选中态的实心胶囊由上面的滑块层绘制，按钮自身始终透明。
-			scale := motionPressScale(c, tabBtn, "button-press-scale", true && tabBtn.Pressed())
+			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+			scale := motionPressScale(tabBtn, "button-press-scale", true && tabBtn.Pressed())
+			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 			tabBtn.Scale(scale, scale)
-			tabBtn.Background(ui.Transparent)
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			tabBtn.Background(style.Transparent)
 			if item.id == "bees" && !p.SwarmOn {
 				tabBtn.Tooltip(locale.T("cmpSwarmClickToEnable"))
 			}
@@ -1420,25 +1412,22 @@ func renderModelPickerSideTabs(c *ui.Context, p ModelPickerProps, state *ModelPi
 			if item.id == "bees" && !p.SwarmOn && !isSel {
 				opacity = 0.5
 			}
+			// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			tabBtn.Opacity(float32(opacity))
 			tabBtn.Children(func() {
 				color := modelPickerTextPrimary.Alpha(0.85)
 				if isSel {
-					color = ThemeOnAccent(c)
+					color = ThemeOnAccent()
 				}
-				ui.Text(c, item.label).
-					FontSize(uiFont(TypeBody)).
-					FontWeight(500).
-					SingleLine().
-					Ellipsis("…").
-					TextColor(color)
+				ui.Text(item.label).
+					Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, MaxLines: 1, Ellipsis: "…", TextColor: color})
 			})
 		}
 	})
 }
 
 // renderModelPickerCard 渲染某一侧的推理强度卡片（含快速模式、重置与进入模型列表的入口）。
-func renderModelPickerCard(c *ui.Context, p ModelPickerProps, state *ModelPickerState, side ModelPickerSide) {
+func renderModelPickerCard(p ModelPickerProps, state *ModelPickerState, side ModelPickerSide) {
 	lead := modelPickerSideInfo(p, ModelPickerSideLead)
 	bees := modelPickerSideInfo(p, ModelPickerSideBees)
 	cur := lead
@@ -1459,7 +1448,7 @@ func renderModelPickerCard(c *ui.Context, p ModelPickerProps, state *ModelPicker
 	var subtitleAccessory func()
 	if side == ModelPickerSideBees && p.Mode == ModelPickerSwarm {
 		subtitleAccessory = func() {
-			renderModelPickerMaxBeesCapsule(c, p, state)
+			renderModelPickerMaxBeesCapsule(p, state)
 		}
 	}
 	// 调整强度后会短暂进入保存中的禁用态：原因只放进各控件的 Tooltip，不改说明行，
@@ -1602,7 +1591,7 @@ func renderModelPickerCard(c *ui.Context, p ModelPickerProps, state *ModelPicker
 				Disabled:    p.Disabled || p.BeesDisabled,
 				LockedTip:   effortCardLockedReason(p, ModelPickerSideBees),
 				Accessory: func() {
-					renderModelPickerMaxBeesCapsule(c, p, state)
+					renderModelPickerMaxBeesCapsule(p, state)
 				},
 				OnSelect: func() {
 					state.Tab = "bees"
@@ -1620,7 +1609,7 @@ func renderModelPickerCard(c *ui.Context, p ModelPickerProps, state *ModelPicker
 		props.PairFav = swarmPairFavProps(p, lead, bees)
 	}
 
-	renderEffortSliderCard(c, props)
+	renderEffortSliderCard(props)
 }
 
 func effortCardLockedReason(p ModelPickerProps, side ModelPickerSide) string {
@@ -1632,7 +1621,7 @@ func effortCardLockedReason(p ModelPickerProps, side ModelPickerSide) string {
 }
 
 // renderModelPickerMaxBeesCapsule 渲染执行侧“最多 N 个 ⌄”并发 Bee 上限选择胶囊。
-func renderModelPickerMaxBeesCapsule(c *ui.Context, p ModelPickerProps, state *ModelPickerState) {
+func renderModelPickerMaxBeesCapsule(p ModelPickerProps, state *ModelPickerState) {
 	curVal := p.MaxBees
 	if curVal < 0 || curVal > 8 {
 		curVal = 4
@@ -1644,17 +1633,18 @@ func renderModelPickerMaxBeesCapsule(c *ui.Context, p ModelPickerProps, state *M
 		label = locale.T("cmpAuto")
 	}
 
-	btn := ui.ButtonBase(c.Key(p.KeyPrefix+"bees-max-capsule")).
+	btn := ui.ButtonBase().Key(p.KeyPrefix + "bees-max-capsule").
 		Label(label).
 		Tooltip(locale.T("cmpMaxBeesTip")).
 		// 纵向 2 与卡片行内高度对齐，左右收紧为 Space2 使并发胶囊更紧凑。
-		Padding(Space0, Space2).
-		Radius(RadiusLG).
-		Center()
+		Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusLG, Align: style.Center, Justify: style.Center})
 
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if btn.Hovered() || state.MaxBeesOpen {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		btn.Background(ColorSelectedDark)
 	} else {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		btn.Background(ColorHoverDark)
 	}
 
@@ -1664,29 +1654,29 @@ func renderModelPickerMaxBeesCapsule(c *ui.Context, p ModelPickerProps, state *M
 	})
 
 	btn.Children(func() {
-		ui.Row(c.Key(p.KeyPrefix + "bees-max-content")).
-			AlignItems(ui.Center).
-			Gap(Space1).
+		ui.Row().Key(p.KeyPrefix + "bees-max-content").
+			Style(ui.Style{Align: style.Center, Gap: Space1}).
 			Children(func() {
-				ui.Text(c, label).
-					FontSize(uiFont(TypeCaption)).
-					Bold().
-					TextColor(ColorTextPrimaryDark)
-				ui.Icon(c, IconChevronDown()).
-					Size(8, 8).
-					TextColor(ColorTextSecondaryDark)
+				ui.Text(label).
+					Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Bold, TextColor: ColorTextPrimaryDark})
+				ui.Icon(IconChevronDown()).
+					Style(ui.Style{Width: 8, Height: 8, TextColor: ColorTextSecondaryDark})
 			})
 	})
 
-	appFlyoutPopover(c, p.KeyPrefix+"bees-max-popover", btn, &state.MaxBeesOpen, func() {
+	appFlyoutPopover(p.KeyPrefix+"bees-max-popover", btn, &state.MaxBeesOpen, func() {
 		state.MaxBeesOpen = false
-	}, appFlyoutProps{Width: 230, Background: &ColorSurfaceRaisedDark}, func(fc *ui.Context) {
+	}, appFlyoutProps{Width: 230, Background: &ColorSurfaceRaisedDark}, func() {
+		fc := ui.Current()
 		c := fc
 		optionsCol := ui.Column(c.Key(p.KeyPrefix + "bees-max-options")).
-			Padding(Space1).
+			Style(ui.Style{Padding: style.Pad(Space1)}).
 			FocusGroup(ui.Vertical)
 		// 选项面板是固定深色面上的第二层浮层，阴影取 ElevPopover。
 		if flyoutHostWindow(c.Services()) == nil {
+			// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .Radius is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			optionsCol = applyElevation(c, optionsCol.Radius(RadiusMD).Background(ColorSurfaceRaisedDark).Border(1, ColorBorderDark), ElevPopover)
 		}
 		optionsCol.Children(func() {
@@ -1769,7 +1759,7 @@ func effectiveTierModel(tier config.SwarmTier, pairOverrides, sessionOverrides m
 	return provider, model, effort, fast
 }
 
-func renderTierEditingBanner(c *ui.Context, p ModelPickerProps, state *ModelPickerState) {
+func renderTierEditingBanner(p ModelPickerProps, state *ModelPickerState) {
 	tierID := state.TierEditing
 	tierName := tierID
 	for _, t := range p.Tiers {
@@ -1780,31 +1770,24 @@ func renderTierEditingBanner(c *ui.Context, p ModelPickerProps, state *ModelPick
 			break
 		}
 	}
-	ui.Row(c.Key(p.KeyPrefix+"tier-editing-banner")).
-		AlignItems(ui.Center).
-		Justify(ui.SpaceBetween).
-		Gap(Space2).
-		Padding(Space2, Space3).
-		Radius(RadiusSM).
-		Background(ThemeAccent(c).Alpha(0.12)).
-		FillWidth().
+	ui.Row().Key(p.KeyPrefix + "tier-editing-banner").
+		Style(ui.Style{Align: style.Center, Justify: style.SpaceBetween, Gap: Space2, Padding: style.Pad(
+
+			Space2, Space3), Radius: RadiusSM, Background: ThemeAccent().Alpha(0.12), Width: style.Fill}).
 		Children(func() {
-			ui.Text(c, locale.T("cmpTierSelectingModel", "tier", tierName)).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(modelPickerTextPrimary).
-				SingleLine().
-				MinWidth(0).
-				Shrink(1).
-				Ellipsis("…")
-			cancelBtn := ui.ButtonBase(c.Key(p.KeyPrefix+"tier-editing-cancel")).
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Text(locale.T("cmpTierSelectingModel", "tier", tierName)).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: modelPickerTextPrimary, MaxLines: 1, MinWidth: style.Px(
+
+					0), Ellipsis: "…"}).Shrink(1)
+
+			cancelBtn := ui.ButtonBase().Key(p.KeyPrefix + "tier-editing-cancel").
 				Label(locale.T("commonCancel")).
 				Tooltip(locale.T("cmpCancelSelect")).
-				Padding(Space0, Space2).
-				Radius(RadiusXS).
-				Center().
-				Shrink(0).
-				Background(ui.Transparent)
+				Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Align: style.Center, Justify: style.Center, NoShrink: true, Background: style.Transparent})
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			if cancelBtn.Hovered() {
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				cancelBtn.Background(ColorHoverDark)
 			}
 			cancelBtn.OnClick(func() {
@@ -1812,16 +1795,15 @@ func renderTierEditingBanner(c *ui.Context, p ModelPickerProps, state *ModelPick
 				modelPickerInvalidate(p)
 			})
 			cancelBtn.Children(func() {
-				ui.Text(c, locale.T("commonCancel")).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeAccent(c))
+				ui.Text(locale.T("commonCancel")).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 			})
 		})
 }
 
-func renderModelPickerTiersSection(c *ui.Context, p ModelPickerProps, state *ModelPickerState) {
+func renderModelPickerTiersSection(p ModelPickerProps, state *ModelPickerState) {
 	open := state != nil && (state.tiersOpen || state.TierEditing != "")
-	renderProviderGroupHeaderToggle(c, p.KeyPrefix+"tier-group-header", locale.T("cmpTiersGroup"), !open, func() {
+	renderProviderGroupHeaderToggle(p.KeyPrefix+"tier-group-header", locale.T("cmpTiersGroup"), !open, func() {
 		if state != nil {
 			state.tiersOpen = !open
 		}
@@ -1831,11 +1813,12 @@ func renderModelPickerTiersSection(c *ui.Context, p ModelPickerProps, state *Mod
 		return
 	}
 
-	ui.Column(c.Key(p.KeyPrefix + "tier-rows")).
-		Gap(Space0).
-		FillWidth().
-		Transition(motionCollapse(c)).
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Column().Key(p.KeyPrefix + "tier-rows").
+		Style(ui.Style{Gap: Space0, Width: style.Fill}).
+		Transition(motionCollapse()).
 		Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, t := range p.Tiers {
 				tier := t
 				prov, mdl, eff, fast := effectiveTierModel(tier, p.PairTierOverrides, p.TierOverrides)
@@ -1844,22 +1827,23 @@ func renderModelPickerTiersSection(c *ui.Context, p ModelPickerProps, state *Mod
 				_, hasSessionOverride := p.TierOverrides[tier.ID]
 				isEditing := (state != nil && state.TierEditing == tier.ID)
 
-				ui.Row(c.Key(p.KeyPrefix + "tier-row-container-" + tier.ID)).
-					AlignItems(ui.Center).
-					FillWidth().
+				ui.Row().Key(p.KeyPrefix + "tier-row-container-" + tier.ID).
+					Style(ui.Style{Align: style.Center, Width: style.Fill}).
 					Children(func() {
-						rowBtn := ui.ButtonBase(c.Key(p.KeyPrefix+"tier-row-"+tier.ID)).
+						rowBtn := ui.ButtonBase().Key(p.KeyPrefix + "tier-row-" + tier.ID).
 							Label(tier.Name).
 							Tooltip(tier.Name).
-							Height(ControlLG).
-							Padding(0, Space3).
-							Radius(RadiusMD).
-							Grow(1).
-							MinWidth(0)
+							Style(ui.Style{Height: style.Px(ControlLG), Padding: style.Pad(
+								0, Space3), Radius: RadiusMD, Grow: 1, MinWidth: style.Px(
+
+								0)})
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 						if rowBtn.Hovered() || isEditing {
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 							rowBtn.Background(ColorHoverDark)
 						} else {
-							rowBtn.Background(ui.Transparent)
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							rowBtn.Background(style.Transparent)
 						}
 						rowBtn.OnClick(func() {
 							if state != nil {
@@ -1868,51 +1852,46 @@ func renderModelPickerTiersSection(c *ui.Context, p ModelPickerProps, state *Mod
 							}
 						})
 						rowBtn.Children(func() {
-							ui.Row(c.Key(p.KeyPrefix + "tier-row-content-" + tier.ID)).
-								AlignItems(ui.Center).
-								Justify(ui.SpaceBetween).
-								Gap(Space2).
-								Grow(1).
-								MinWidth(0).
+							ui.Row().Key(p.KeyPrefix + "tier-row-content-" + tier.ID).
+								Style(ui.Style{Align: style.Center, Justify: style.SpaceBetween, Gap: Space2, Grow: 1, MinWidth: style.Px(
+
+									0)}).
 								Children(func() {
-									renderSwarmTierChip(c, p.KeyPrefix+"tier-chip-"+tier.ID, tier.Name, tier.ID, tier.ReadOnly)
-									ui.Row(c.Key(p.KeyPrefix + "tier-row-right-" + tier.ID)).
-										AlignItems(ui.Center).
-										Gap(Space2).
-										MinWidth(0).
+									renderSwarmTierChip(p.KeyPrefix+"tier-chip-"+tier.ID, tier.Name, tier.ID, tier.ReadOnly)
+									// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+									ui.Row().Key(p.KeyPrefix + "tier-row-right-" + tier.ID).
+										Style(ui.Style{Align: style.Center, Gap: Space2, MinWidth: style.Px(
+
+											0)}).
 										Shrink(1).
 										Children(func() {
-											ui.Text(c, effectiveText).
-												FontSize(uiFont(TypeFootnote)).
-												TextColor(modelPickerTextSecondary).
-												SingleLine().
-												MinWidth(0).
-												Shrink(1).
-												Ellipsis("…")
+											// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+											ui.Text(effectiveText).
+												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: modelPickerTextSecondary, MaxLines: 1, MinWidth: style.Px(
+
+													0), Ellipsis: "…"}).Shrink(1)
+
 											if hasSessionOverride {
-												ui.Box(c.Key(p.KeyPrefix+"tier-dot-"+tier.ID)).
-													Size(6, 6).
-													Radius(RadiusPill).
-													Background(ThemeAccent(c)).
-													Tooltip(locale.T("cmpChatOverride")).
-													Shrink(0)
+												ui.Box().Key(p.KeyPrefix + "tier-dot-" + tier.ID).
+													Style(ui.Style{Width: 6, Height: 6, Radius: RadiusPill, Background: ThemeAccent(), NoShrink: true}).Tooltip(locale.T("cmpChatOverride"))
+
 											}
 										})
 								})
 						})
 
 						if hasSessionOverride {
-							btnReset := ui.ButtonBase(c.Key(p.KeyPrefix+"tier-reset-"+tier.ID)).
+							btnReset := ui.ButtonBase().Key(p.KeyPrefix + "tier-reset-" + tier.ID).
 								Label(locale.T("cmpResetOne")).
 								Tooltip(locale.T("cmpResetOne")).
-								Size(26, 26).
-								Radius(RadiusPill).
-								Center().
-								Shrink(0)
+								Style(ui.Style{Width: 26, Height: 26, Radius: RadiusPill, Align: style.Center, Justify: style.Center, NoShrink: true})
+							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 							if btnReset.Hovered() {
+								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 								btnReset.Background(ColorHoverDark)
 							} else {
-								btnReset.Background(ui.Transparent)
+								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+								btnReset.Background(style.Transparent)
 							}
 							btnReset.OnClick(func() {
 								if state != nil && state.TierEditing == tier.ID {
@@ -1925,32 +1904,31 @@ func renderModelPickerTiersSection(c *ui.Context, p ModelPickerProps, state *Mod
 							})
 							btnReset.Children(func() {
 								textColor := ColorTextSecondaryDark
+								// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 								if btnReset.Hovered() {
 									textColor = ColorTextPrimaryDark
 								}
-								ui.Icon(c, iconRotateCcw).
-									Size(13, 13).
-									TextColor(textColor)
+								ui.Icon(iconRotateCcw).
+									Style(ui.Style{Width: 13, Height: 13, TextColor: textColor})
 							})
 						}
 					})
 			}
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(p.TierOverrides) > 0 {
-				ui.Row(c.Key(p.KeyPrefix+"tier-footer-row")).
-					AlignItems(ui.Center).
-					Justify(ui.End).
-					Padding(Space1, Space3).
-					FillWidth().
+				ui.Row().Key(p.KeyPrefix + "tier-footer-row").
+					Style(ui.Style{Align: style.Center, Justify: style.End, Padding: style.Pad(
+
+						Space1, Space3), Width: style.Fill}).
 					Children(func() {
-						btnResetAll := ui.ButtonBase(c.Key(p.KeyPrefix+"tier-reset-all")).
+						btnResetAll := ui.ButtonBase().Key(p.KeyPrefix + "tier-reset-all").
 							Label(locale.T("cmpResetAll")).
 							Tooltip(locale.T("cmpResetAll")).
-							Padding(Space0, Space2).
-							Radius(RadiusXS).
-							Center().
-							Background(ui.Transparent)
+							Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Align: style.Center, Justify: style.Center, Background: style.Transparent})
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 						if btnResetAll.Hovered() {
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 							btnResetAll.Background(ColorHoverDark)
 						}
 						btnResetAll.OnClick(func() {
@@ -1963,9 +1941,8 @@ func renderModelPickerTiersSection(c *ui.Context, p ModelPickerProps, state *Mod
 							modelPickerInvalidate(p)
 						})
 						btnResetAll.Children(func() {
-							ui.Text(c, locale.T("cmpResetAll")).
-								FontSize(uiFont(TypeCaption)).
-								TextColor(ThemeAccent(c))
+							ui.Text(locale.T("cmpResetAll")).
+								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
 						})
 					})
 			}
@@ -1987,38 +1964,36 @@ func defaultModelRowDisplayName(prov ProviderInfo, m ModelInfo) string {
 }
 
 // renderProviderGroupHeader 渲染模型分组标题（步骤 6：高 22，Padding 上 6、右 8、下 3、左 8；11px 粗体，ThemeSecondaryText；文字是 provider 显示名）。
-func renderProviderGroupHeader(c *ui.Context, key, title string) {
-	ui.Row(c.Key(key)).
-		Height(ControlXS).
-		Padding(Space2, Space3, Space1, Space3).
-		AlignItems(ui.Center).
-		FillWidth().
+func renderProviderGroupHeader(key, title string) {
+	ui.Row().Key(key).
+		Style(ui.Style{Height: style.Px(ControlXS), Padding: style.Pad(
+			Space2, Space3, Space1, Space3), Align: style.Center, Width: style.Fill}).
 		Children(func() {
-			ui.Text(c, title).
-				FontSize(uiFont(TypeCaption)).
-				Bold().
-				TextColor(modelPickerTextSecondary)
+			ui.Text(title).
+				Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Bold, TextColor: modelPickerTextSecondary})
 		})
 }
 
 // renderProviderGroupHeaderToggle 渲染可点击折叠的 Agent 分组标题：外观与 renderProviderGroupHeader 一致
 // （高 22，Padding 上 6、右 8、下 3、左 8；11px 粗体次要色），整行可点击，
 // 右侧 10 号箭头指示展开（向下）或折叠（向右），悬停时用与模型行一致的淡色底。
-func renderProviderGroupHeaderToggle(c *ui.Context, key, title string, collapsed bool, onToggle func()) {
+func renderProviderGroupHeaderToggle(key, title string, collapsed bool, onToggle func()) {
 	label := locale.T("cmpCollapseGroup", "title", title)
 	if collapsed {
 		label = locale.T("cmpExpandGroup", "title", title)
 	}
-	btn := ui.ButtonBase(c.Key(key)).
+	btn := ui.ButtonBase().Key(key).
 		Label(label).
 		Tooltip(label).
-		Height(ControlXS).
-		Padding(Space2, Space3, Space1, Space3).
-		Radius(RadiusXS)
+		Style(ui.Style{Height: style.Px(ControlXS), Padding: style.Pad(
+			Space2, Space3, Space1, Space3), Radius: RadiusXS})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if btn.Hovered() {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		btn.Background(ColorHoverDark)
 	} else {
-		btn.Background(ui.Transparent)
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		btn.Background(style.Transparent)
 	}
 	btn.OnClick(func() {
 		if onToggle != nil {
@@ -2026,23 +2001,17 @@ func renderProviderGroupHeaderToggle(c *ui.Context, key, title string, collapsed
 		}
 	})
 	btn.Children(func() {
-		ui.Row(c.Key(key + "-content")).
-			AlignItems(ui.Center).
-			Gap(Space1).
-			FillWidth().
+		ui.Row().Key(key + "-content").
+			Style(ui.Style{Align: style.Center, Gap: Space1, Width: style.Fill}).
 			Children(func() {
-				ui.Text(c, title).
-					FontSize(uiFont(TypeCaption)).
-					Bold().
-					TextColor(modelPickerTextSecondary).
-					Grow(1)
+				ui.Text(title).
+					Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Bold, TextColor: modelPickerTextSecondary, Grow: 1})
 				arrow := IconChevronDown()
 				if collapsed {
 					arrow = IconChevronRight()
 				}
-				ui.Icon(c, arrow).
-					Size(10, 10).
-					TextColor(modelPickerTextSecondary)
+				ui.Icon(arrow).
+					Style(ui.Style{Width: 10, Height: 10, TextColor: modelPickerTextSecondary})
 			})
 	})
 }
@@ -2050,60 +2019,55 @@ func renderProviderGroupHeaderToggle(c *ui.Context, key, title string, collapsed
 // renderModelListPairRow 渲染模型列表里的一个 Swarm 配对：行高 46，
 // 左侧 34 宽的盒子里并排两个 16 号完整品牌图标（主导 + 执行），中间是 14 号配对标题与次要色说明行，
 // 右侧对勾标出会话正在使用的配对；悬停白 10% 圆角底，点击套用该配对。
-func renderModelListPairRow(c *ui.Context, p ModelPickerProps, key string, pair SwarmPair, selected bool, onEnter func()) {
+func renderModelListPairRow(p ModelPickerProps, key string, pair SwarmPair, selected bool, onEnter func()) {
 	title := swarmPairTitle(pair, p.Providers)
 	detail := swarmPairListDetail(pair, p.Providers)
 
-	row := ui.ButtonBase(c.Key(key)).
+	row := ui.ButtonBase().Key(key).
 		Label(title).
 		Tooltip(swarmPairTooltip(pair, "", p.Providers)).
 		Checked(selected).
-		Height(modelPickerRowHeightTwoLine).
-		Padding(0, Space3).
-		Radius(RadiusMD).
-		Grow(1)
+		Style(ui.Style{Height: style.Px(modelPickerRowHeightTwoLine), Padding: style.Pad(
+			0, Space3), Radius: RadiusMD, Grow: 1})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if row.Hovered() {
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		row.Background(ColorHoverSubtleDark)
 	} else {
-		row.Background(ui.Transparent)
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		row.Background(style.Transparent)
 	}
 	row.OnClick(onEnter)
 
 	row.Children(func() {
-		ui.Row(c.Key(key + "-content")).
-			AlignItems(ui.Center).
-			Gap(Space3).
-			Grow(1).
+		ui.Row().Key(key + "-content").
+			Style(ui.Style{Align: style.Center, Gap: Space3, Grow: 1}).
 			Children(func() {
-				ui.Box(c.Key(key + "-icon-box")).
-					Width(34).
-					AlignItems(ui.Start).
+				ui.Box().Key(key + "-icon-box").
+					Style(ui.Style{Width: 34, Align: style.Start}).
 					Children(func() {
-						renderModelPairIcons(c, key+"-icon", p.Providers, pair.LeadProvider, pair.LeadModel, swarmWorkerProvider(pair), pair.WorkerModel, 16)
+						renderModelPairIcons(key+"-icon", p.Providers, pair.LeadProvider, pair.LeadModel, swarmWorkerProvider(pair), pair.WorkerModel, 16)
 					})
-				ui.Column(c.Key(key + "-col")).
-					Gap(Space0).
-					Grow(1).
-					MinWidth(0).
+				ui.Column().Key(key + "-col").
+					Style(ui.Style{Gap: Space0, Grow: 1, MinWidth: style.Px(
+
+						0)}).
 					Children(func() {
-						ui.Text(c, title).
-							FontSize(uiFont(TypeProse)).
-							TextColor(modelPickerTextPrimary).
-							SingleLine().Ellipsis("…")
+						ui.Text(title).
+							Style(ui.Style{FontSize: uiFont(TypeProse), TextColor: modelPickerTextPrimary, MaxLines: 1, Ellipsis: "…"})
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if detail != "" {
-							ui.Text(c, detail).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(modelPickerTextSecondary).
-								SingleLine().Ellipsis("…")
+							ui.Text(detail).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: modelPickerTextSecondary, MaxLines: 1, Ellipsis: "…"})
 						}
 					})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if selected {
-					ui.Icon(c, IconCheck()).
-						Size(13, 13).
-						TextColor(modelPickerTextPrimary)
+					ui.Icon(IconCheck()).
+						Style(ui.Style{Width: 13, Height: 13, TextColor: modelPickerTextPrimary})
 				} else {
-					ui.Box(c.Key(key+"-check-placeholder")).
-						Size(13, 13)
+					ui.Box().Key(key + "-check-placeholder").
+						Style(ui.Style{Width: 13, Height: 13})
 				}
 			})
 	})
@@ -2136,47 +2100,47 @@ func swarmPairListDetail(pair SwarmPair, providers []ProviderInfo) string {
 // renderProviderCatalogNotice 渲染“供应商可用但模型目录为空”的说明块：
 // 第一行是“<Agent 名> · <原因>”，下面一行是“重新探测”按钮（仅在调用方给了 OnRefreshCatalog 时）。
 // 说明块直接放在选择器已有的列表内容区里，不另开弹窗或浮层。
-func renderProviderCatalogNotice(c *ui.Context, p ModelPickerProps, prefix string, prov ProviderInfo) {
+func renderProviderCatalogNotice(p ModelPickerProps, prefix string, prov ProviderInfo) {
 	key := p.KeyPrefix + prefix + "model-provider-notice-" + prov.ID
 	title := prov.Name
 	if title == "" {
 		title = providerDisplayName(prov.ID)
 	}
-	ui.Column(c.Key(key)).
-		FillWidth().
-		Gap(Space1).
-		Padding(Space3, Space3, Space3, Space3).
+	ui.Column().Key(key).
+		Style(ui.Style{Width: style.Fill, Gap: Space1, Padding: style.Pad(
+
+			Space3, Space3, Space3, Space3)}).
 		Children(func() {
-			ui.Text(c, title+" · "+prov.UnavailableReason).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(modelPickerTextSecondary).
-				FillWidth()
+			ui.Text(title + " · " + prov.UnavailableReason).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: modelPickerTextSecondary, Width: style.Fill})
 			if p.OnRefreshCatalog == nil {
 				return
 			}
-			btn := ui.ButtonBase(c.Key(key+"-rescan-btn")).
+			btn := ui.ButtonBase().Key(key + "-rescan-btn").
 				Label(locale.T("cmpReprobe")).
-				Height(ControlMD).
-				Padding(0, Space3).
-				Radius(RadiusMD)
+				Style(ui.Style{Height: style.Px(ControlMD), Padding: style.Pad(
+					0, Space3), Radius: RadiusMD})
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			if btn.Hovered() {
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				btn.Background(ColorHoverDark)
 			} else {
-				btn.Background(ui.Transparent)
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				btn.Background(style.Transparent)
 			}
 			btn.Disabled(p.CatalogRefreshing)
-			scale := motionPressScale(c, btn, "button-press-scale", !p.CatalogRefreshing && btn.Pressed())
+			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+			scale := motionPressScale(btn, "button-press-scale", !p.CatalogRefreshing && btn.Pressed())
+			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 			btn.Scale(scale, scale)
 			btn.OnClick(p.OnRefreshCatalog)
 			btn.Children(func() {
 				if p.CatalogRefreshing {
-					LoadingIndicator(c, nil, "", IconSM)
+					LoadingIndicator(nil, "", IconSM)
 					return
 				}
-				ui.Text(c, locale.T("cmpReprobe")).
-					FontSize(uiFont(TypeBody)).
-					TextColor(modelPickerTextPrimary).
-					SingleLine()
+				ui.Text(locale.T("cmpReprobe")).
+					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: modelPickerTextPrimary, MaxLines: 1})
 			})
 		})
 }

@@ -1,39 +1,51 @@
 package mcodeui
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 type TabButtonProps struct {
 	Key     any
 	Label   string
 	Tooltip string
-	Active  bool
+	Active  func() bool // 可变状态：传 sig.Get 或闭包；nil 为否
 }
 
-func TabButton(c *ui.Context, p TabButtonProps, body func()) ui.Element {
-	ctx := c
+// tabButtonMotionStyle 是页签按钮的过渡：颜色用反馈时长，进出场沿用列表项的位移与淡入淡出。
+var tabButtonMotionStyle = ui.Style{
+	Transition: &ui.Transition{
+		Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap}, Colors: true, Opacity: true, Pose: true,
+		ExitDuration: DurSnap, ExitEase: EaseOut,
+	},
+	Enter: motionListItemStyle.Enter,
+	Exit:  motionListItemStyle.Exit,
+}
+
+func TabButton(p TabButtonProps, body func()) ui.Element {
+	btn := ui.ButtonBase().Label(p.Label).Style(func() ui.Style {
+		st := ui.Style{Radius: RadiusSM, Padding: s.Pad(Space1, Space2), NoShrink: true}
+		if isOn(p.Active) {
+			st.Background = ThemeSelected()
+		} else {
+			st.Hover = &ui.Style{Background: ThemeHover()}
+		}
+		return st.With(motionStyle(tabButtonMotionStyle))
+	})
 	if p.Key != nil {
-		ctx = c.Key(p.Key)
+		btn.Key(p.Key)
 	}
-	btn := ui.ButtonBase(ctx).Label(p.Label).Radius(RadiusSM).Padding(Space1, Space2).Shrink(0)
 	if p.Tooltip != "" {
 		btn.Tooltip(p.Tooltip)
 	}
-	background := ui.Transparent
-	if p.Active {
-		background = ThemeSelected(c)
-	} else if btn.Hovered() {
-		background = ThemeHover(c)
-	}
-	feedback, list := motionFeedback(c), motionListItem(c)
-	feedback.Enter, feedback.Exit = list.Enter, list.Exit
-	feedback.ExitDuration, feedback.ExitEase = list.ExitDuration, list.ExitEase
-	btn.Background(background).Transition(feedback)
 	btn.Children(func() {
 		if body != nil {
 			body()
 			return
 		}
-		ui.Text(c, p.Label).FontSize(uiFont(TypeFootnote)).TextColor(ThemePrimaryText(c)).SingleLine()
+		ui.Text(p.Label).Style(func() ui.Style {
+			return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1}
+		})
 	})
 	return btn
 }

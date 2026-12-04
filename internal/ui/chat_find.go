@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -464,7 +465,7 @@ func scrollToTimelineRow(s *chatState, items []timelineItem, row int) bool {
 	}
 	expandTimelineItemForJump(s, items[row])
 	// 居中对齐让目标落在视口中部，而不是贴着顶边。
-	s.chatListState.ScrollTo(row, ui.Center)
+	s.chatListState.ScrollTo(row, style.Center)
 	return true
 }
 
@@ -650,9 +651,10 @@ func chatFindCounterText(f *chatFindState) string {
 // renderChatFindBar 渲染会话内查找条：浮在聊天区右上角、横向让出一个迷你地图的宽度，
 // 不占列表布局宽度。输入框获得焦点时 Enter 跳到下一个命中、⇧↩ 跳到上一个、Esc 关闭。
 // rev 是消息版本号（新消息落地后重算命中），messages 用于重算命中，items 用于把命中消息滚动到视口。
-func renderChatFindBar(c *ui.Context, s *chatState, threadID string, rev uint64, messages []Message, items []timelineItem) {
+func renderChatFindBar(s *chatState, threadID string, rev uint64, messages []Message, items []timelineItem) {
 	// 命令面板点进来的跨会话消息跳转在这里落地：必须放在任何提前返回之前，
 	// 否则查找条没展开时跳转永远不会被消费。
+	c := ui.Current()
 	consumeMessageJump(s, threadID, items)
 
 	f := getChatFindState(s)
@@ -669,42 +671,39 @@ func renderChatFindBar(c *ui.Context, s *chatState, threadID string, rev uint64,
 	}
 
 	// 输入框失焦时 Esc 也能关掉查找条；组字中不触发。
+	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 	if !f.composing && !s.isComposing && c.Shortcut(0, ui.KeyEscape) {
 		s.closeChatFind()
 		return
 	}
 
-	ui.Row(c.Key("chat-find-bar")).
-		Absolute().
-		Transition(motionPopover(c, -motionRiseOffset)).
-		Right(minimapRailWidth+12).
-		Top(8).
-		Width(248).
-		Height(ControlLG).
-		Radius(RadiusMD).
-		Padding(0, Space2).
-		Gap(Space2).
-		AlignItems(ui.Center).
-		Background(ThemeSurface(c)).
-		Border(Hairline, ThemeBorder(c)).
-		Children(func() {
-			ui.Icon(c, IconSearch()).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Row().Key("chat-find-bar").
+		Style(ui.Style{Position: style.Absolute, Right: style.Px(
 
-			in := ui.TextInput(c.Key("chat-find-input"), &f.query).
+			minimapRailWidth + 12), Top: 8, Width: 248, Height: style.Px(
+
+			ControlLG), Radius: RadiusMD, Padding: style.Pad(
+
+			0, Space2), Gap: Space2, Align: style.Center, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).Transition(motionPopover(-motionRiseOffset)).
+		Children(func() {
+			ui.Icon(IconSearch()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep f.query in a *ui.Signal and pass it
+			// TODO(mygo 1.0): a BorderWidth of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own BorderWidth stays
+			in := ui.TextInput(&f.query).Key("chat-find-input").
 				Label(locale.T("cmpFindInChat")).
 				Placeholder(locale.T("cmpFindInChat")).
-				FontSize(uiFont(FontSizeCapsuleText)).
-				TextColor(ThemePrimaryText(c)).
-				Background(ui.Transparent).
-				BorderWidth(0).
-				Padding(0).
-				Grow(1)
+				Style(ui.Style{FontSize: uiFont(FontSizeCapsuleText), TextColor: ThemePrimaryText(), Background: style.Transparent, Padding: style.Pad(
+
+					0), Grow: 1})
 
 			if f.focusPending {
 				in.Focus()
 				f.focusPending = false
 			}
 
+			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
 			if in.Changed() || f.query != f.prevQuery {
 				f.prevQuery = f.query
 				f.dirty = true
@@ -731,6 +730,7 @@ func renderChatFindBar(c *ui.Context, s *chatState, threadID string, rev uint64,
 				}
 			}
 
+			// TODO(mygo 1.0): .Composing is not in 1.0: see docs/ui/migration.md
 			composing := in.Composing()
 			f.composing = composing
 			in.OnTextKey(func(k ui.TextKey) bool {
@@ -761,15 +761,15 @@ func renderChatFindBar(c *ui.Context, s *chatState, threadID string, rev uint64,
 				return false
 			})
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if counter := chatFindCounterText(f); counter != "" {
-				ui.Text(c, counter).
-					FontSize(uiFont(FontSizeCapsuleText)).
-					TextColor(ThemeSecondaryText(c)).
-					SingleLine()
+				ui.Text(counter).
+					Style(ui.Style{FontSize: uiFont(FontSizeCapsuleText), TextColor: ThemeSecondaryText(), MaxLines: 1})
 			}
 
 			// 上一个 / 下一个命中
-			IconButton(c.Key("chat-find-prev-btn"), IconButtonProps{
+			// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+			IconButton(IconButtonProps{
 				Icon:    IconArrowUp(),
 				Label:   locale.T("cmpFindPrevMatch", "key", shortcutDisplay("⇧↩")),
 				Tooltip: locale.T("cmpFindPrevMatch", "key", shortcutDisplay("⇧↩")),
@@ -779,9 +779,10 @@ func renderChatFindBar(c *ui.Context, s *chatState, threadID string, rev uint64,
 					stepChatFind(s, f, items, -1)
 					s.invalidate()
 				},
-			}).Shrink(0)
+			}).Style(ui.Style{NoShrink: true})
 
-			IconButton(c.Key("chat-find-next-btn"), IconButtonProps{
+			// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+			IconButton(IconButtonProps{
 				Icon:    IconChevronDown(),
 				Label:   locale.T("cmpFindNextMatch", "key", shortcutDisplay("↩")),
 				Tooltip: locale.T("cmpFindNextMatch", "key", shortcutDisplay("↩")),
@@ -791,14 +792,15 @@ func renderChatFindBar(c *ui.Context, s *chatState, threadID string, rev uint64,
 					stepChatFind(s, f, items, 1)
 					s.invalidate()
 				},
-			}).Shrink(0)
+			}).Style(ui.Style{NoShrink: true})
 
 			// 区分大小写开关
 			caseVariant := ButtonGhost
 			if f.caseSensitive {
 				caseVariant = ButtonPrimary
 			}
-			Button(c.Key("chat-find-case-btn"), ButtonOpts{
+			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+			Button(ButtonOpts{
 				Text:    "Aa",
 				Label:   locale.T("cmpFindCaseSensitive"),
 				Tooltip: locale.T("cmpFindCaseSensitive"),
@@ -809,9 +811,10 @@ func renderChatFindBar(c *ui.Context, s *chatState, threadID string, rev uint64,
 					f.dirty = true
 					s.invalidate()
 				},
-			}).Shrink(0)
+			}).Style(ui.Style{NoShrink: true})
 
-			IconButton(c.Key("chat-find-close-btn"), IconButtonProps{
+			// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+			IconButton(IconButtonProps{
 				Icon:  IconX(),
 				Label: locale.T("cmpFindCloseEsc"),
 				OnClick: func() {
@@ -819,6 +822,6 @@ func renderChatFindBar(c *ui.Context, s *chatState, threadID string, rev uint64,
 				},
 				Variant: ButtonGhost,
 				Size:    ControlSM,
-			}).Shrink(0)
+			}).Style(ui.Style{NoShrink: true})
 		})
 }

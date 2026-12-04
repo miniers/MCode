@@ -109,7 +109,7 @@ func TestPRReviewCardVerdict(t *testing.T) {
 	}}
 	s.markRevealBaselineLocked(s.messages)
 
-	tt := ui.NewTester(func(c *ui.Context) { renderChat(c, s) }, 1000, 700)
+	tt := ui.NewTester(func() { renderChat(s) }, 1000, 700)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
@@ -129,10 +129,10 @@ func TestPRReviewCardVerdict(t *testing.T) {
 	}
 
 	mergeSource := "```pr-review\n" + `{"verdict":"merge","reason":"已核对实现，可直接合入。","comments":[]}` + "\n```\n"
-	ttMerge := ui.NewTester(func(c *ui.Context) {
-		ensureChatMarkdown(c, s)
+	ttMerge := ui.NewTester(func() {
+		ensureChatMarkdown(s)
 		ensureCodeBlockContainer(s)
-		markdown.View(c, mergeSource, &s.mdStaticOpts)
+		markdown.View(mergeSource, &s.mdStaticOpts)
 	}, 600, 300)
 	ttMerge.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	ttMerge.Frame()
@@ -170,7 +170,7 @@ func TestPRReviewCardTwoIssuesInAssistantMessage(t *testing.T) {
 	}}
 	s.markRevealBaselineLocked(s.messages)
 
-	tt := ui.NewTester(func(c *ui.Context) { renderChat(c, s) }, 1000, 700)
+	tt := ui.NewTester(func() { renderChat(s) }, 1000, 700)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
@@ -217,10 +217,10 @@ func TestPRReviewCardEmptyArray(t *testing.T) {
 
 	s := newChatState(NewFakeClient())
 	source := "```pr-review\n[]\n```\n"
-	tt := ui.NewTester(func(c *ui.Context) {
-		ensureChatMarkdown(c, s)
+	tt := ui.NewTester(func() {
+		ensureChatMarkdown(s)
 		ensureCodeBlockContainer(s)
-		markdown.View(c, source, &s.mdStaticOpts)
+		markdown.View(source, &s.mdStaticOpts)
 	}, 600, 300)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
@@ -250,10 +250,10 @@ func TestPRReviewCardInvalidJSONAndStreamingFallback(t *testing.T) {
 
 	s := newChatState(NewFakeClient())
 	invalidSource := "```pr-review\n{not-valid-json\n```\n"
-	ttInvalid := ui.NewTester(func(c *ui.Context) {
-		ensureChatMarkdown(c, s)
+	ttInvalid := ui.NewTester(func() {
+		ensureChatMarkdown(s)
 		ensureCodeBlockContainer(s)
-		markdown.View(c, invalidSource, &s.mdStaticOpts)
+		markdown.View(invalidSource, &s.mdStaticOpts)
 	}, 600, 300)
 	ttInvalid.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	ttInvalid.Frame()
@@ -267,10 +267,10 @@ func TestPRReviewCardInvalidJSONAndStreamingFallback(t *testing.T) {
 	}
 
 	streamingSource := "```pr-review\n[{\"path\":\"a.go\",\"line\":1,\"body\":\"流式未闭合\"}]\n"
-	ttStreaming := ui.NewTester(func(c *ui.Context) {
-		ensureChatMarkdown(c, s)
+	ttStreaming := ui.NewTester(func() {
+		ensureChatMarkdown(s)
 		ensureCodeBlockContainer(s)
-		markdown.View(c, streamingSource, &s.mdOpts)
+		markdown.View(streamingSource, &s.mdOpts)
 	}, 600, 300)
 	ttStreaming.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	ttStreaming.Frame()
@@ -287,10 +287,10 @@ func TestPRReviewCardHoverMotionSettles(t *testing.T) {
 
 	s := newChatState(NewFakeClient())
 	source := "```pr-review\n" + `[{"path":"internal/a.go","line":12,"body":"问题正文"}]` + "\n```\n"
-	tt := ui.NewTester(func(c *ui.Context) {
-		ensureChatMarkdown(c, s)
+	tt := ui.NewTester(func() {
+		ensureChatMarkdown(s)
 		ensureCodeBlockContainer(s)
-		markdown.View(c, source, &s.mdStaticOpts)
+		markdown.View(source, &s.mdStaticOpts)
 	}, 600, 400)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: false, TextScale: 1})
 	tt.Frame()
@@ -366,10 +366,10 @@ func TestPRReviewCardStructured(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	s.selectedThreadID = "thread-structured"
 	source := "```pr-review\n" + raw + "\n```\n"
-	tt := ui.NewTester(func(c *ui.Context) {
-		ensureChatMarkdown(c, s)
+	tt := ui.NewTester(func() {
+		ensureChatMarkdown(s)
 		ensureCodeBlockContainer(s)
-		markdown.View(c, source, &s.mdStaticOpts)
+		markdown.View(source, &s.mdStaticOpts)
 	}, 900, 900)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
@@ -444,10 +444,10 @@ func TestPRReviewCardActions(t *testing.T) {
 		dp.prNumber = 0
 		diffPanelMu.Unlock()
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			ensureChatMarkdown(c, s)
+		tt := ui.NewTester(func() {
+			ensureChatMarkdown(s)
 			ensureCodeBlockContainer(s)
-			markdown.View(c, source, &s.mdStaticOpts)
+			markdown.View(source, &s.mdStaticOpts)
 		}, 900, 800)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 		tt.Frame()
@@ -477,10 +477,10 @@ func TestPRReviewCardActions(t *testing.T) {
 		}
 		diffPanelMu.Unlock()
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			ensureChatMarkdown(c, s)
+		tt := ui.NewTester(func() {
+			ensureChatMarkdown(s)
 			ensureCodeBlockContainer(s)
-			markdown.View(c, source, &s.mdStaticOpts)
+			markdown.View(source, &s.mdStaticOpts)
 		}, 900, 900)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 		tt.Frame()
@@ -543,10 +543,10 @@ func TestPRReviewCardActions(t *testing.T) {
 		}
 		diffPanelMu.Unlock()
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			ensureChatMarkdown(c, s)
+		tt := ui.NewTester(func() {
+			ensureChatMarkdown(s)
 			ensureCodeBlockContainer(s)
-			markdown.View(c, source, &s.mdStaticOpts)
+			markdown.View(source, &s.mdStaticOpts)
 		}, 900, 900)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 		tt.Frame()
@@ -605,10 +605,10 @@ func TestPRReviewCardActions(t *testing.T) {
 	// 4. 「让 agent 修复」与「复审」动作语义。
 	t.Run("agent_fix_and_rereview", func(t *testing.T) {
 		s, f, dp := reviewPRSetup(t)
-		tt := ui.NewTester(func(c *ui.Context) {
-			ensureChatMarkdown(c, s)
+		tt := ui.NewTester(func() {
+			ensureChatMarkdown(s)
 			ensureCodeBlockContainer(s)
-			markdown.View(c, source, &s.mdStaticOpts)
+			markdown.View(source, &s.mdStaticOpts)
 		}, 900, 900)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 		tt.Frame()
@@ -697,10 +697,10 @@ func TestPRReviewCardFixSelected(t *testing.T) {
 		`]}`
 	source := "```pr-review\n" + raw + "\n```\n"
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ensureChatMarkdown(c, s)
+	tt := ui.NewTester(func() {
+		ensureChatMarkdown(s)
 		ensureCodeBlockContainer(s)
-		markdown.View(c, source, &s.mdStaticOpts)
+		markdown.View(source, &s.mdStaticOpts)
 	}, 900, 900)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
@@ -812,10 +812,10 @@ func TestPRReviewCardMergeStartsFlow(t *testing.T) {
 
 	raw := `{"verdict":"merge","reason":"审查通过。","comments":[]}`
 	source := "```pr-review\n" + raw + "\n```\n"
-	tt := ui.NewTester(func(c *ui.Context) {
-		ensureChatMarkdown(c, s)
+	tt := ui.NewTester(func() {
+		ensureChatMarkdown(s)
 		ensureCodeBlockContainer(s)
-		markdown.View(c, source, &s.mdStaticOpts)
+		markdown.View(source, &s.mdStaticOpts)
 	}, 900, 700)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()

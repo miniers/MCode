@@ -264,7 +264,8 @@ func TestTimelineTurnWork_RunningTimerTicksWithoutMessages(t *testing.T) {
 			setAppReduceMotion(t, reduced)
 			var s *chatState
 			var item timelineItem
-			tt := ui.NewTesterWith(func(c *ui.Context) {
+			tt := ui.NewTesterWith(func() {
+				c := ui.Current()
 				if s == nil {
 					s = newChatState(NewFakeClient())
 					// 起点按真实精度对齐到整秒：Advance 整秒后秒数正好落在整秒边界内，不漂移。
@@ -272,7 +273,7 @@ func TestTimelineTurnWork_RunningTimerTicksWithoutMessages(t *testing.T) {
 					s.messages = []Message{{ID: "u1", Role: "user", Text: "想一想", TurnIndex: 1, CreatedAt: start.Format(time.RFC3339Nano)}}
 					item = timelineItem{kind: timelineItemTurnWork, id: turnWorkFoldID("u1"), turnIndex: 1, workRunning: true, workStartedAt: start}
 				}
-				renderTurnWorkItem(c, s, item, TokenUsage{}, false)
+				renderTurnWorkItem(s, item, TokenUsage{}, false)
 			}, 900, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			assertTick := func(secs int) {
 				t.Helper()
@@ -299,7 +300,8 @@ func TestTimelineTurnWork_RunningTimerTicksWithoutMessages(t *testing.T) {
 func TestTimelineTurnWork_SwarmBusyKeepsTickingAfterCompletion(t *testing.T) {
 	var s *chatState
 	var item timelineItem
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		if s == nil {
 			s = newChatState(NewFakeClient())
 			s.threads = []Thread{{ID: "t1", SwarmBusy: true}}
@@ -318,7 +320,7 @@ func TestTimelineTurnWork_SwarmBusyKeepsTickingAfterCompletion(t *testing.T) {
 				panic("计时起点应取权威 TurnStartedAt")
 			}
 		}
-		renderTurnWorkItem(c, s, item, TokenUsage{}, false)
+		renderTurnWorkItem(s, item, TokenUsage{}, false)
 	}, 900, 300)
 	if !hasExactText(tt, "已处理 12s") {
 		t.Fatalf("已有 TurnCompletedAt 也应从起点读秒: %v", tt.Texts())

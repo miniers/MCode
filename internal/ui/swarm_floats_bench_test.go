@@ -199,11 +199,12 @@ func newSwarmFloatsBenchState(b *testing.B) *swarmFloatsBenchState {
 	st.cfg.Orchestration.AutoPopsBees = true
 	setChatSettings(s, st)
 
-	frozen := func(c *ui.Context) {
+	frozen := func() {
 		// 基准只量“静止的一帧”：动画（侧边栏滑动、面板停靠、逐字揭示）会让测试框架反复请求下一帧，
 		// 关闭动画后每次 Frame 就是一次完整的界面构建，数值才是可比较的单帧成本。
+		c := ui.Current()
 		c.DisableAnimations()
-		view(c)
+		view()
 	}
 	tt := ui.NewTester(frozen, 1920, 1080)
 	// 会话列表与供应商目录都是异步加载的，等主会话选中并且供应商目录落地。
@@ -253,8 +254,8 @@ func newSwarmFloatsBenchState(b *testing.B) *swarmFloatsBenchState {
 
 	// 稳态检查：4 个浮窗都可见（团队面板 + 3 个独立面板）。
 	slots := 0
-	probe := ui.NewTester(func(c *ui.Context) {
-		slots = len(swarmFloatFrameFor(c, s).scene.slots)
+	probe := ui.NewTester(func() {
+		slots = len(swarmFloatFrameFor(s).scene.slots)
 	}, 1920, 1080)
 	_ = probe
 	if slots != 4 {

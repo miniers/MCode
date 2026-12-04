@@ -44,9 +44,10 @@ func TestUIReview30LocalFilePreviewCache(t *testing.T) {
 		}
 
 		dest := file1
-		tt := ui.NewTester(func(c *ui.Context) {
-			if fn := localFileLinkPreview(c, dest); fn != nil {
-				fn(ui.Column(c))
+		tt := ui.NewTester(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if fn := localFileLinkPreview(dest); fn != nil {
+				fn(ui.Column())
 			}
 		}, 800, 600)
 		tt.Frame()
@@ -77,9 +78,10 @@ func TestUIReview30LocalFilePreviewCache(t *testing.T) {
 		writeTestPNG(t, imgPath)
 
 		dest := imgPath
-		tt := ui.NewTester(func(c *ui.Context) {
-			if fn := localFileLinkPreview(c, dest); fn != nil {
-				fn(ui.Column(c))
+		tt := ui.NewTester(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if fn := localFileLinkPreview(dest); fn != nil {
+				fn(ui.Column())
 			}
 		}, 800, 600)
 		tt.Frame()
@@ -205,8 +207,8 @@ func TestUIReview30ReviewCommentAttachRetryEnabledAfterFailure(t *testing.T) {
 		return client.FakeClient.ReviewGet(ctx, tid, scope, turn, path)
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderReviewCommentsAction(c, s, dp, "t1")
+	tt := ui.NewTesterWith(func() {
+		renderReviewCommentsAction(s, dp, "t1")
 	}, 400, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 
@@ -258,8 +260,8 @@ func TestUIReview30ReviewPRActionsWrapInNarrowPanel(t *testing.T) {
 	diffPanelMu.Unlock()
 
 	const panelW, panelH = 320, 200
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderReviewPRAction(c, s, dp, "t1")
+	tt := ui.NewTesterWith(func() {
+		renderReviewPRAction(s, dp, "t1")
 	}, panelW, panelH, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 

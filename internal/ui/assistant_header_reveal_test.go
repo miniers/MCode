@@ -35,12 +35,12 @@ func testHeaderInsertKeepsReveal(t *testing.T, s *chatState, render func(*ui.Con
 func TestAssistantHeaderInsertKeepsReveal(t *testing.T) {
 	s := newLeadRevealState()
 	s.threads[0].Provider = "claude"
-	testHeaderInsertKeepsReveal(t, s, func(c *ui.Context) { renderChat(c, s) })
+	testHeaderInsertKeepsReveal(t, s, func() { renderChat(s) })
 }
 
 func TestBeeFloatHeaderInsertKeepsReveal(t *testing.T) {
 	s := newLeadRevealState()
 	s.threads[0].Provider = "claude"
 	bee := SwarmBee{ThreadID: "lead", Name: "Birch", Status: "running"}
-	testHeaderInsertKeepsReveal(t, s, func(c *ui.Context) { renderBeeTimeline(c, s, bee) })
+	testHeaderInsertKeepsReveal(t, s, func() { renderBeeTimeline(s, bee) })
 }

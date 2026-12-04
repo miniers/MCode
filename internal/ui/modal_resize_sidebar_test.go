@@ -20,7 +20,7 @@ func TestSidebarSmallDialogs_Resize(t *testing.T) {
 			t.Cleanup(s.close)
 			t.Cleanup(func() { modalDragReset(tc.key) })
 			tc.open(s)
-			tt := ui.NewTester(func(c *ui.Context) { tc.render(c, s) }, 1200, 1000)
+			tt := ui.NewTester(func() { tc.render(s) }, 1200, 1000)
 			tt.Frame()
 			initial, ok := tt.Find(tc.card)
 			if !ok {

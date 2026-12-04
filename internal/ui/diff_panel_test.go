@@ -56,7 +56,7 @@ func TestDiffPanelViewState(t *testing.T) {
 }
 
 func TestDiffPanel_EmptyState(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) { renderDiffEmptyState(c) }, 480, 500)
+	tt := ui.NewTester(func() { renderDiffEmptyState() }, 480, 500)
 	if !tt.HasText("暂无改动") {
 		t.Fatal("缺少空态标题")
 	}

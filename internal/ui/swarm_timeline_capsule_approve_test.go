@@ -72,8 +72,8 @@ func TestSwarmCapsuleApproveButton(t *testing.T) {
 		t.Cleanup(s.close)
 		s.selectedThreadID = leadID
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderSwarmCapsuleOpenFloatButton(c, s, leadID, bee, "cap-needs-human", nil)
+		tt := ui.NewTester(func() {
+			renderSwarmCapsuleOpenFloatButton(s, leadID, bee, "cap-needs-human", nil)
 		}, 600, 200)
 		tt.Frame()
 
@@ -116,8 +116,8 @@ func TestSwarmCapsuleApproveButton(t *testing.T) {
 			t.Cleanup(s.close)
 			s.selectedThreadID = leadID
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderSwarmCapsuleOpenFloatButton(c, s, leadID, bee, "cap-other", nil)
+			tt := ui.NewTester(func() {
+				renderSwarmCapsuleOpenFloatButton(s, leadID, bee, "cap-other", nil)
 			}, 600, 200)
 			tt.Frame()
 
@@ -150,8 +150,8 @@ func TestSwarmCapsuleApproveButton(t *testing.T) {
 		t.Cleanup(s.close)
 		s.selectedThreadID = "different-thread"
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderSwarmCapsuleOpenFloatButton(c, s, leadID, bee, "cap-click", nil)
+		tt := ui.NewTester(func() {
+			renderSwarmCapsuleOpenFloatButton(s, leadID, bee, "cap-click", nil)
 		}, 600, 200)
 		tt.Frame()
 
@@ -200,8 +200,8 @@ func TestSwarmCapsuleApproveButton(t *testing.T) {
 		t.Cleanup(s.close)
 		s.selectedThreadID = leadID
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderSwarmCapsuleOpenFloatButton(c, s, leadID, bee, "cap-err", nil)
+		tt := ui.NewTester(func() {
+			renderSwarmCapsuleOpenFloatButton(s, leadID, bee, "cap-err", nil)
 		}, 600, 200)
 		tt.Frame()
 

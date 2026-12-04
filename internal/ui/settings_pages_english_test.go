@@ -17,7 +17,7 @@ func renderSettingsPagesEnglishCheck(t *testing.T, render func(*ui.Context, *Set
 	if setup != nil {
 		setup(st)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { render(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { render(st) }, 1000, 4000)
 	texts := make(map[string]bool)
 	for _, s := range tt.Texts() {
 		texts[s] = true

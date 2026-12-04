@@ -59,9 +59,9 @@ func TestSwarmFloatMenuAndUndock(t *testing.T) {
 
 		// 初始分散态：Birch 在团队面板，Isle 在独立浮窗。
 		var frame swarmFloatFrame
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			frame = swarmFloatFrameFor(c, s)
-			renderSwarmBeeFloats(c, s)
+		tt := ui.NewTesterWith(func() {
+			frame = swarmFloatFrameFor(s)
+			renderSwarmBeeFloats(s)
 		}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		tt.Frame()
 		if len(frame.scene.teamBees) != 1 || len(frame.scene.autoBees) != 1 || frame.scene.autoBees[0].ThreadID != "h-isle" {
@@ -150,8 +150,8 @@ func TestSwarmFloatMenuAndUndock(t *testing.T) {
 			resetSwarmFloatRefactorGlobals(leadID)
 		})
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			renderSwarmBeeFloats(c, s)
+		tt := ui.NewTesterWith(func() {
+			renderSwarmBeeFloats(s)
 		}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		tt.Frame()
 
@@ -211,9 +211,9 @@ func TestSwarmFloatMenuAndUndock(t *testing.T) {
 		})
 
 		var frame swarmFloatFrame
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			frame = swarmFloatFrameFor(c, s)
-			renderSwarmBeeFloats(c, s)
+		tt := ui.NewTesterWith(func() {
+			frame = swarmFloatFrameFor(s)
+			renderSwarmBeeFloats(s)
 		}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		tt.Frame()
 
@@ -317,8 +317,8 @@ func TestSwarmBeeWindowArchivedThread(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderBeeWindow(c, parent, archivedID, child)
+	tt := ui.NewTesterWith(func() {
+		renderBeeWindow(parent, archivedID, child)
 	}, 600, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	tt.Frame()
 

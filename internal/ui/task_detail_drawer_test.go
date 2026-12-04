@@ -10,8 +10,8 @@ func TestTaskDetailDrawerSplitAndSheet(t *testing.T) {
 	t.Run("宽屏分栏支持拖拽与键盘调宽", func(t *testing.T) {
 		width := float32(480)
 		committed := float32(0)
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderTaskDetailDrawerSplit(c, taskDetailDrawerSplitOpts{
+		tt := ui.NewTester(func() {
+			renderTaskDetailDrawerSplit(taskDetailDrawerSplitOpts{
 				AvailableWidth: 1219,
 				PreferredWidth: width,
 				SplitKey:       "test-split",
@@ -20,8 +20,8 @@ func TestTaskDetailDrawerSplitAndSheet(t *testing.T) {
 				PaneKey:        "test-pane",
 				OnWidthChange:  func(w float32) { width = w },
 				OnWidthCommit:  func(w float32) { committed = w },
-				Board:          func(float32) { ui.Text(c, "board") },
-				Detail:         func() { ui.Text(c, "detail") },
+				Board:          func(float32) { ui.Text("board") },
+				Detail:         func() { ui.Text("detail") },
 			})
 		}, 1219, 700)
 		tt.Frame()
@@ -47,17 +47,17 @@ func TestTaskDetailDrawerSplitAndSheet(t *testing.T) {
 
 	t.Run("窄屏不足时仅渲染主区且Sheet支持背景点击与Esc关闭", func(t *testing.T) {
 		closed := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderTaskDetailDrawerSplit(c, taskDetailDrawerSplitOpts{
+		tt := ui.NewTester(func() {
+			renderTaskDetailDrawerSplit(taskDetailDrawerSplitOpts{
 				AvailableWidth: 640,
 				PreferredWidth: 480,
-				Board:          func(float32) { ui.Text(c, "board-only") },
-				Detail:         func() { ui.Text(c, "detail-hidden") },
+				Board:          func(float32) { ui.Text("board-only") },
+				Detail:         func() { ui.Text("detail-hidden") },
 			})
-			renderTaskDetailDrawerSheet(c, taskDetailDrawerSheetOpts{
+			renderTaskDetailDrawerSheet(taskDetailDrawerSheetOpts{
 				SheetKey: "test-sheet",
 				OnClose:  func() { closed++ },
-				Content:  func() { ui.Text(c, "sheet-body") },
+				Content:  func() { ui.Text("sheet-body") },
 			})
 		}, 640, 480)
 		tt.Frame()
@@ -98,7 +98,7 @@ func TestTaskDetailDrawerTaskHeaderAndEmptyState(t *testing.T) {
 	ks.board.Tasks = []KanbanTask{task}
 	ks.detailTaskID = task.ID
 
-	tt := ui.NewTester(func(c *ui.Context) { renderTaskDetailContent(c, s, ks) }, 900, 700)
+	tt := ui.NewTester(func() { renderTaskDetailContent(s, ks) }, 900, 700)
 	tt.Frame()
 	for _, want := range []string{"总管", "进行中", "核心项目", "打开会话", "总管派发任务"} {
 		if !tt.HasText(want) {
@@ -127,7 +127,7 @@ func TestTaskDetailDrawerGoalEmptyAndBadge(t *testing.T) {
 	ks.goalID = "missing-goal"
 	ks.goalDetailOpen = true
 
-	tt := ui.NewTester(func(c *ui.Context) { renderGoalDetailContent(c, s, ks) }, 840, 520)
+	tt := ui.NewTester(func() { renderGoalDetailContent(s, ks) }, 840, 520)
 	tt.Frame()
 	if !tt.HasText("目标已不存在") {
 		t.Fatalf("目标不存在时应展示空态文案: %v", tt.Texts())

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/git"
@@ -695,7 +696,8 @@ func pendingApprovalByID(s *chatState, requestID string) (Approval, bool) {
 }
 
 // renderApproval 渲染当前会话待处理的审批卡片，停靠在输入框正上方，宽度与输入框对齐。
-func renderApproval(c *ui.Context, s *chatState) {
+func renderApproval(s *chatState) {
+	c := ui.Current()
 	if s == nil {
 		return
 	}
@@ -750,6 +752,7 @@ func renderApproval(c *ui.Context, s *chatState) {
 
 		// 数字键 1~9
 		for k := ui.Key1; k <= ui.Key9; k++ {
+			// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 			if !pickerOpen && !shouldHoldApprovalShortcut(top, k, composerFocused, now, draftChangedAt, firstSeenAt) && c.Shortcut(0, k) {
 				action := approvalShortcutAction(top, k, 0, responding, composerFocused, composerHasDraft, otherFocused, questionAllAnswered, questionHasNext, curChoicesCount)
 				switch action.Kind {
@@ -836,8 +839,9 @@ func renderApproval(c *ui.Context, s *chatState) {
 	}
 
 	// ⌘Return 批准第一个可批准的审批；不满足 cmdReturnApprovalTarget 时不注册，把按键留给 composer。
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if target, ok := cmdReturnApprovalTarget(approvals, responding, composerFocused); ok {
-		if c.Shortcut(ui.Cmd, ui.KeyEnter) {
+		ui.Shortcut(ui.Cmd, ui.KeyEnter, func() {
 			if optID := findApprovalOption(target, "approve"); optID != "" {
 				if target.Kind == ApprovalKindPlan {
 					setActiveApprovalKey(s, "plan-approve-"+target.RequestID)
@@ -846,26 +850,26 @@ func renderApproval(c *ui.Context, s *chatState) {
 				}
 				s.respondApproval(target, optID)
 			}
-		}
+		})
 	}
 
 	batch := batchApprovals(approvals)
-	ui.Row(c.Key("approval-container")).Justify(ui.Center).Padding(0, Space6, Space3, Space6).PassThrough().Children(func() {
-		ui.Column(c.Key("approval-stack")).Grow(1).MaxWidth(composerDockMaxWidth).Gap(Space4).
+	ui.Row().Key("approval-container").Style(ui.Style{Justify: style.Center, Padding: style.Pad(0, Space6, Space3, Space6)}).PassThrough().Children(func() {
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		ui.Column().Key("approval-stack").Style(ui.Style{Grow: 1, MaxWidth: style.Px(composerDockMaxWidth), Gap: Space4}).
 			PassThrough().
-			Transition(motionListItem(c)).
+			Transition(motionListItem()).
 			Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(batch) >= 2 {
-					ui.Row(c.Key("approval-batch-row")).FillWidth().Wrap().Gap(Space2).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, locale.T("tlApprovalPendingCount", "count", len(batch))).
-							Bold().
-							FontSize(uiFont(TypeBody)).
-							TextColor(ThemePrimaryText(c))
-						ui.Spacer(c)
-						ui.Row(c.Key("approval-batch-actions")).Wrap().Gap(Space3).AlignItems(ui.Center).Children(func() {
+					ui.Row().Key("approval-batch-row").Style(ui.Style{Width: style.Fill, Wrap: true, Gap: Space2, Align: style.Center}).Children(func() {
+						ui.Text(locale.T("tlApprovalPendingCount", "count", len(batch))).
+							Style(ui.Style{FontWeight: style.Bold, FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+						ui.Spacer()
+						ui.Row().Key("approval-batch-actions").Style(ui.Style{Wrap: true, Gap: Space3, Align: style.Center}).Children(func() {
 							allowKey := "approval-batch-allow"
 							allowLoading := responding && activeApprovalKey(s) == allowKey
-							Button(c, ButtonOpts{
+							Button(ButtonOpts{
 								Key:      allowKey,
 								Text:     locale.T("tlApprovalAllowAll"),
 								Variant:  ButtonPrimary,
@@ -886,7 +890,7 @@ func renderApproval(c *ui.Context, s *chatState) {
 
 							declineKey := "approval-batch-decline"
 							declineLoading := responding && activeApprovalKey(s) == declineKey
-							Button(c, ButtonOpts{
+							Button(ButtonOpts{
 								Key:      declineKey,
 								Text:     locale.T("tlApprovalDeclineAll"),
 								Variant:  ButtonSecondary,
@@ -909,32 +913,33 @@ func renderApproval(c *ui.Context, s *chatState) {
 				}
 				for _, approval := range approvals {
 					appr := approval
-					renderApprovalCard(c, s, appr, responding)
+					renderApprovalCard(s, appr, responding)
 				}
 			})
 	})
 }
 
 // renderApprovalCard 按审批类型分发渲染单张审批请求卡片。
-func renderApprovalCard(c *ui.Context, s *chatState, approval Approval, responding bool) {
+func renderApprovalCard(s *chatState, approval Approval, responding bool) {
 	id := approval.RequestID
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch approval.Kind {
 	case ApprovalKindQuestion:
-		renderQuestionCard(c, s, approval, responding)
+		renderQuestionCard(s, approval, responding)
 	case ApprovalKindPlan:
-		renderPlanCard(c, s, approval, responding)
+		renderPlanCard(s, approval, responding)
 	case ApprovalKindCommand:
-		renderTypedApprovalCard(c, s, approval, responding, IconTerminal(), func() {
-			ui.Column(c.Key("approval-command-" + id)).Children(func() {
-				renderApprovalCode(c, "approval-detail-"+id, approval.Detail)
+		renderTypedApprovalCard(s, approval, responding, IconTerminal(), func() {
+			ui.Column().Key("approval-command-" + id).Children(func() {
+				renderApprovalCode("approval-detail-"+id, approval.Detail)
 			})
 		})
 	case ApprovalKindFileChange:
-		renderTypedApprovalCard(c, s, approval, responding, IconSquarePen(), func() {
+		renderTypedApprovalCard(s, approval, responding, IconSquarePen(), func() {
 			// 路径取自 Title，等宽显示
 			if approval.Title != "" {
-				ui.Row(c.Key("approval-path-" + id)).FillWidth().Children(func() {
-					ui.Text(c, approval.Title).Font("monospace").FontSize(uiFont(TypeFootnote)).TextColor(ThemePrimaryText(c)).Grow(1).MinWidth(0).Selectable()
+				ui.Row().Key("approval-path-" + id).Style(ui.Style{Width: style.Fill}).Children(func() {
+					ui.Text(approval.Title).Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)}).Selectable()
 				})
 			}
 			if approval.Diff != "" {
@@ -944,66 +949,60 @@ func renderApprovalCard(c *ui.Context, s *chatState, approval Approval, respondi
 				}
 				files, err := git.ParseUnifiedDiff(diffData)
 				if err == nil && len(files) > 0 {
-					ui.Scroll(c.Key("approval-diff-scroll-"+id)).
-						FillWidth().
-						MaxHeight(180).
-						Radius(RadiusMD).
-						Background(ThemeHover(c)).
-						Border(Hairline, ThemeBorder(c)).
-						Padding(Space3, Space3).
+					ui.ScrollView().Key("approval-diff-scroll-" + id).
+						Style(ui.Style{Width: style.Fill, MaxHeight: 180, Radius: RadiusMD, Background: ThemeHover(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Padding: style.Pad(
+
+							Space3, Space3)}).
 						Selectable().
 						Children(func() {
-							ui.Column(c.Key("approval-diff-list-" + id)).
-								FillWidth().
-								Gap(Space3).
+							ui.Column().Key("approval-diff-list-" + id).
+								Style(ui.Style{Width: style.Fill, Gap: Space3}).
 								Selectable().
 								Children(func() {
 									for idx, file := range files {
-										renderInlineToolDiffFile(c, s, "approval-"+id, idx, file)
+										renderInlineToolDiffFile(s, "approval-"+id, idx, file)
 									}
 								})
 						})
 					return
 				}
 			}
-			renderApprovalCode(c, "approval-detail-"+id, approval.Detail)
+			renderApprovalCode("approval-detail-"+id, approval.Detail)
 		})
 	case ApprovalKindTool, ApprovalKindPermissions:
-		renderTypedApprovalCard(c, s, approval, responding, IconWrench(), func() {
-			ui.Column(c.Key("approval-tool-" + id)).Children(func() {
-				renderApprovalCode(c, "approval-detail-"+id, approval.Detail)
+		renderTypedApprovalCard(s, approval, responding, IconWrench(), func() {
+			ui.Column().Key("approval-tool-" + id).Children(func() {
+				renderApprovalCode("approval-detail-"+id, approval.Detail)
 			})
 		})
 	case ApprovalKindCommit:
-		renderTypedApprovalCard(c, s, approval, responding, IconGitBranch(), func() {
-			ui.Row(c.Key("approval-commit-prompt-" + id)).Children(func() {
-				ui.Text(c, locale.T("tlApprovalCommitPrompt")).FontSize(uiFont(TypeBody)).TextColor(ThemePrimaryText(c)).Selectable()
+		renderTypedApprovalCard(s, approval, responding, IconGitBranch(), func() {
+			ui.Row().Key("approval-commit-prompt-" + id).Children(func() {
+				ui.Text(locale.T("tlApprovalCommitPrompt")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()}).Selectable()
 			})
-			ui.Column(c.Key("approval-commit-" + id)).Children(func() {
-				renderApprovalCode(c, "approval-detail-"+id, approval.Detail)
+			ui.Column().Key("approval-commit-" + id).Children(func() {
+				renderApprovalCode("approval-detail-"+id, approval.Detail)
 			})
 		})
 	default:
-		renderLegacyApprovalCard(c, s, approval, responding)
+		renderLegacyApprovalCard(s, approval, responding)
 	}
 }
 
 // renderApprovalCode 渲染等宽只读代码框，最多显示 8 行，超长截断并支持滚动；text 为空时不渲染。
-func renderApprovalCode(c *ui.Context, key, text string) {
+func renderApprovalCode(key, text string) {
 	if text == "" {
 		return
 	}
 	detail := text
-	ui.TextArea(c.Key(key), &detail).
+	// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep detail in a *ui.Signal and pass it
+	// TODO(mygo 1.0): .Lines is not in 1.0: see docs/ui/migration.md
+	ui.TextArea(&detail).Key(key).
 		ReadOnly(true).
 		Lines(1, 8).
-		Font("monospace").
-		FontSize(uiFont(TypeFootnote)).
-		LineHeight(1.3).
-		Padding(Space3, Space3).
-		Radius(RadiusMD).
-		Background(ThemeHover(c)).
-		Border(Hairline, ThemeBorder(c))
+		Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeFootnote), LineHeight: 1.3, Padding: style.Pad(
+
+			Space3, Space3), Radius: RadiusMD, Background: ThemeHover(), BorderWidth: Hairline, BorderColor: ThemeBorder()})
 }
 
 func approvalReasonText(a Approval) string {
@@ -1045,9 +1044,9 @@ func approvalBannerTone(approval Approval) Tone {
 }
 
 // renderApprovalAuxBanner 渲染审批原因及“上次答复未送达”提示条；两者都为空时不渲染。
-func renderApprovalAuxBanner(c *ui.Context, approval Approval) {
+func renderApprovalAuxBanner(approval Approval) {
 	if text := approvalAuxText(approval); text != "" {
-		Banner(c, BannerProps{
+		Banner(BannerProps{
 			Key:  "approval-banner-" + approval.RequestID,
 			Tone: approvalBannerTone(approval),
 			Text: text,
@@ -1057,44 +1056,40 @@ func renderApprovalAuxBanner(c *ui.Context, approval Approval) {
 
 // approvalCardFrame 渲染审批卡的统一外壳：SurfaceCard 底色加左侧 2px 语义色条。
 // 卡片需要左侧色条，因此这里用同一套令牌自绘。
-func approvalCardFrame(c *ui.Context, key string, accent ui.Color, body func()) {
-	ui.Row(c.Key(key)).
-		Clip().
-		AlignItems(ui.Stretch).
-		Radius(RadiusLG).
-		Background(ThemeSurfaceCard(c)).
-		Gap(Space3).
+func approvalCardFrame(key string, accent style.Color, body func()) {
+	ui.Row().Key(key).
+		Style(ui.Style{Overflow: style.Clip, Align: style.Stretch, Radius: RadiusLG, Background: ThemeSurfaceCard(), Gap: Space3}).
 		Children(func() {
-			ui.Box(c.Key(key + "-accent")).Width(Space0).AlignSelf(ui.Stretch).Background(accent)
-			ui.Column(c.Key(key + "-content")).Grow(1).MinWidth(0).Gap(Space3).Padding(Space5).Children(body)
+			ui.Box().Key(key + "-accent").Style(ui.Style{Width: style.Px(Space0), AlignSelf: style.Stretch, Background: accent})
+			ui.Column().Key(key + "-content").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space3, Padding: style.Pad(Space5)}).Children(body)
 		})
 }
 
 // renderTypedApprovalCard 渲染命令、文件修改、工具、权限与提交类审批卡片：图标标题、正文、原因与右下角操作按钮。
-func renderTypedApprovalCard(c *ui.Context, s *chatState, approval Approval, responding bool, icon *ui.SVG, body func()) {
+func renderTypedApprovalCard(s *chatState, approval Approval, responding bool, icon *ui.SVG, body func()) {
 	label, tone, highRisk := approvalRiskBadge(approval)
-	accentColor := ThemeWarning(c)
+	accentColor := ThemeWarning()
 	if highRisk {
-		accentColor = ThemeDanger(c)
+		accentColor = ThemeDanger()
 	}
 
-	approvalCardFrame(c, "approval-"+approval.RequestID, accentColor, func() {
-		ui.Row(c.Key("approval-header-" + approval.RequestID)).FillWidth().Gap(Space3).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icon).Size(IconMD, IconMD).TextColor(accentColor).Shrink(0)
-			ui.Text(c, approvalCardTitle(approval)).Bold().FontSize(uiFont(TypeProse)).TextColor(ThemePrimaryText(c)).Grow(1).MinWidth(0).Selectable()
+	approvalCardFrame("approval-"+approval.RequestID, accentColor, func() {
+		ui.Row().Key("approval-header-" + approval.RequestID).Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
+			ui.Icon(icon).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: accentColor, NoShrink: true})
+			ui.Text(approvalCardTitle(approval)).Style(ui.Style{FontWeight: style.Bold, FontSize: uiFont(TypeProse), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)}).Selectable()
 			if label != "" {
-				Badge(c, "approval-risk-"+approval.RequestID, label, tone).Shrink(0)
+				Badge("approval-risk-"+approval.RequestID, label, tone).Style(ui.Style{NoShrink: true})
 			}
 		})
 		body()
-		renderApprovalAuxBanner(c, approval)
-		renderApprovalOptions(c, s, approval, responding)
+		renderApprovalAuxBanner(approval)
+		renderApprovalOptions(s, approval, responding)
 	})
 }
 
 // renderApprovalOptions 渲染底部操作按钮栏：右对齐并在窄窗下自动换行，批准按钮为主样式。
-func renderApprovalOptions(c *ui.Context, s *chatState, approval Approval, responding bool) {
-	ui.Row(c.Key("approval-options-" + approval.RequestID)).FillWidth().Wrap().Justify(ui.End).Gap(Space3).AlignItems(ui.Center).Children(func() {
+func renderApprovalOptions(s *chatState, approval Approval, responding bool) {
+	ui.Row().Key("approval-options-" + approval.RequestID).Style(ui.Style{Width: style.Fill, Wrap: true, Justify: style.End, Gap: Space3, Align: style.Center}).Children(func() {
 		for idx, opt := range approval.Options {
 			optID := opt.ID
 			shortcutHint := ""
@@ -1121,7 +1116,7 @@ func renderApprovalOptions(c *ui.Context, s *chatState, approval Approval, respo
 				}
 			}
 			btnKey := "approval-opt-" + approval.RequestID + "-" + optID
-			renderApprovalOptionButton(c, btnKey, approval.RequestID, optID, opt.Title, tooltip, shortcutHint, primary, responding, responding && activeApprovalKey(s) == btnKey, func() {
+			renderApprovalOptionButton(btnKey, approval.RequestID, optID, opt.Title, tooltip, shortcutHint, primary, responding, responding && activeApprovalKey(s) == btnKey, func() {
 				setActiveApprovalKey(s, btnKey)
 				s.respondApproval(approval, optID)
 			})
@@ -1130,21 +1125,20 @@ func renderApprovalOptions(c *ui.Context, s *chatState, approval Approval, respo
 }
 
 // renderApprovalOptionButton 渲染带数字快捷键角标的审批选项按钮，统一焦点环、禁用色与加载态。
-func renderApprovalOptionButton(c *ui.Context, key, reqID, optID, title, tooltip, shortcutHint string, primary, disabled, loading bool, onClick func()) {
+func renderApprovalOptionButton(key, reqID, optID, title, tooltip, shortcutHint string, primary, disabled, loading bool, onClick func()) {
+	c := ui.Current()
 	variant := ButtonSecondary
-	fg := ThemePrimaryText(c)
+	fg := ThemePrimaryText()
 	if primary {
 		variant = ButtonPrimary
-		fg = ThemeOnAccent(c)
+		fg = ThemeOnAccent()
 	}
 	wrapDisabledTooltip := disabled && tooltip != ""
-	buildBtn := func(btnCtx *ui.Context) ui.Element {
-		btn := ui.ButtonBase(btnCtx).
+	buildBtn := func() ui.Element {
+		btn := ui.ButtonBase().
 			Label(title).
-			Height(ControlSM).
-			Padding(0, Space3).
-			Radius(RadiusSM).
-			Gap(Space2)
+			Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(
+				0, Space3), Radius: RadiusSM, Gap: Space2})
 		if wrapDisabledTooltip {
 			btn.Description(tooltip)
 		} else if tooltip != "" {
@@ -1156,42 +1150,50 @@ func renderApprovalOptionButton(c *ui.Context, key, reqID, optID, title, tooltip
 			btn.OnClick(onClick)
 		}
 		hoverTarget, pressTarget := float32(0), float32(0)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 		if !disabled && btn.Hovered() {
 			hoverTarget = 1
 		}
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
 		if !disabled && btn.Pressed() {
 			pressTarget = 1
 		}
-		hover := btn.AnimateTo("button-hover", hoverTarget, ui.Animation{Duration: animateDuration(c, DurSnap), Ease: EaseSnap})
-		press := btn.AnimateTo("button-press", pressTarget, ui.Animation{Duration: animateDuration(c, DurFast), Ease: EaseSnap})
-		bg := buttonBackground(variant, false, windowActiveFor(c), hover, press, buttonColors{
-			accent: ThemeAccent(c), accentHover: ThemeAccentHover(c), accentPressed: ThemeAccentPressed(c),
-			tertiary: ThemeTertiaryText(c), overlaySelected: ThemeOverlaySelected(c),
-			overlayHover: ThemeOverlayHover(c), overlayPressed: ThemeOverlayPressed(c), danger: ThemeDanger(c),
+		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
+		hover := btn.AnimateTo("button-hover", hoverTarget, ui.Animation{Duration: animateDuration(DurSnap), Ease: EaseSnap})
+		press := btn.AnimateTo("button-press", pressTarget, ui.Animation{Duration: animateDuration(DurFast), Ease: EaseSnap})
+		bg := buttonBackground(variant, false, windowActiveFor(), hover, press, buttonColors{
+			accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
+			tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
+			overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 		})
 		if disabled && !loading {
-			fg = ThemeTertiaryText(c)
+			fg = ThemeTertiaryText()
 		}
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		btn.Background(bg)
 		if variant == ButtonSecondary {
-			btn.Border(1, ThemeBorder(c))
+			// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			btn.Border(1, ThemeBorder())
 		}
-		focusRing(c, btn)
-		scale := motionPressScale(c, btn, "button-press-scale", !disabled && btn.Pressed())
+		focusRing(btn)
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+		scale := motionPressScale(btn, "button-press-scale", !disabled && btn.Pressed())
+		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 		btn.Scale(scale, scale).Children(func() {
-			ui.Row(c.Key("approval-opt-row-" + reqID + "-" + optID)).Gap(Space2).AlignItems(ui.Center).Children(func() {
+			ui.Row().Key("approval-opt-row-" + reqID + "-" + optID).Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
 				if loading {
-					LoadingIndicator(c, nil, "", IconSM, fg)
+					LoadingIndicator(nil, "", IconSM, fg)
 				}
-				t := ui.Text(c, title).FontSize(uiFont(TypeFootnote)).TextColor(fg)
+				t := ui.Text(title).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: fg})
 				if primary {
+					// TODO(mygo 1.0): .Bold is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					t.Bold()
 				}
 				if shortcutHint != "" {
 					if primary {
-						accentKeyBadge(c, "approval-opt-badge-"+reqID+"-"+optID, shortcutHint)
+						accentKeyBadge("approval-opt-badge-"+reqID+"-"+optID, shortcutHint)
 					} else {
-						Kbd(c, "approval-opt-badge-"+reqID+"-"+optID, shortcutHint)
+						Kbd("approval-opt-badge-"+reqID+"-"+optID, shortcutHint)
 					}
 				}
 			})
@@ -1199,51 +1201,50 @@ func renderApprovalOptionButton(c *ui.Context, key, reqID, optID, title, tooltip
 		return btn
 	}
 	if !wrapDisabledTooltip {
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		buildBtn(c.Key(key))
 		return
 	}
-	ui.Box(c.Key(key)).Shrink(0).Tooltip(tooltip).Children(func() {
-		buildBtn(c)
+	ui.Box().Key(key).Style(ui.Style{NoShrink: true}).Tooltip(tooltip).Children(func() {
+		buildBtn()
 	})
 }
 
 // accentKeyBadge 在实心强调色按钮上画键帽。Kbd 只有浅色底，这里在它外面包一层
 // 半透明白底，保证键帽在强调色上仍有清晰边界；通用样式仍由 Kbd 负责。
-func accentKeyBadge(c *ui.Context, key, text string) ui.Element {
-	return ui.Row(c.Key(key)).
-		Padding(Space0, Space1).
-		Radius(RadiusXS).
-		Background(ThemeOnAccent(c).Alpha(0.18)).
+func accentKeyBadge(key, text string) ui.Element {
+	return ui.Row().Key(key).
+		Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeOnAccent().Alpha(0.18)}).
 		Children(func() {
-			Kbd(c, key+"-cap", text)
+			Kbd(key+"-cap", text)
 		})
 }
 
 // renderLegacyApprovalCard 渲染 Kind 为空或未知的审批卡片。
-func renderLegacyApprovalCard(c *ui.Context, s *chatState, approval Approval, responding bool) {
-	warnColor := ThemeWarning(c)
+func renderLegacyApprovalCard(s *chatState, approval Approval, responding bool) {
+	warnColor := ThemeWarning()
 
-	approvalCardFrame(c, "approval-"+approval.RequestID, warnColor, func() {
+	approvalCardFrame("approval-"+approval.RequestID, warnColor, func() {
 		// 头部：警告图标加标题/工具名
-		ui.Row(c.Key("approval-header-" + approval.RequestID)).FillWidth().Gap(Space3).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, IconOctagonAlert()).Size(IconMD, IconMD).TextColor(warnColor).Shrink(0)
-			ui.Text(c, approval.Title).Bold().FontSize(uiFont(TypeProse)).TextColor(ThemePrimaryText(c)).Grow(1).MinWidth(0).Selectable()
+		ui.Row().Key("approval-header-" + approval.RequestID).Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
+			ui.Icon(IconOctagonAlert()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: warnColor, NoShrink: true})
+			ui.Text(approval.Title).Style(ui.Style{FontWeight: style.Bold, FontSize: uiFont(TypeProse), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)}).Selectable()
 		})
 
 		// Detail：等宽代码框，最多显示 8 行，超长截断并支持滚动
-		renderApprovalCode(c, "approval-detail-"+approval.RequestID, approval.Detail)
-		renderApprovalAuxBanner(c, approval)
-		renderApprovalOptions(c, s, approval, responding)
+		renderApprovalCode("approval-detail-"+approval.RequestID, approval.Detail)
+		renderApprovalAuxBanner(approval)
+		renderApprovalOptions(s, approval, responding)
 	})
 }
 
 // renderApprovalButton 渲染卡片内操作按钮（供跨文件调用复用 Button 统一样式与焦点环）。
-func renderApprovalButton(c *ui.Context, key, label, tooltip string, primary, disabled bool, onClick func()) {
+func renderApprovalButton(key, label, tooltip string, primary, disabled bool, onClick func()) {
 	variant := ButtonSecondary
 	if primary {
 		variant = ButtonPrimary
 	}
-	Button(c, ButtonOpts{
+	Button(ButtonOpts{
 		Key:      key,
 		Text:     label,
 		Variant:  variant,
@@ -1255,30 +1256,31 @@ func renderApprovalButton(c *ui.Context, key, label, tooltip string, primary, di
 }
 
 // renderPlanCopyButton 渲染计划复制按钮。
-func renderPlanCopyButton(c *ui.Context, key, planText string) {
-	CopyButton(c, CopyButtonProps{Key: key, Label: locale.T("commonCopy"), Tooltip: locale.T("commonCopy"), Text: locale.T("commonCopy"), Value: func() string { return planText }})
+func renderPlanCopyButton(key, planText string) {
+	CopyButton(CopyButtonProps{Key: key, Label: locale.T("commonCopy"), Tooltip: locale.T("commonCopy"), Text: locale.T("commonCopy"), Value: func() string { return planText }})
 }
 
 // renderPlanCard 只提供裁决操作，正文在时间线中阅读。
-func renderPlanCard(c *ui.Context, s *chatState, approval Approval, responding bool) {
+func renderPlanCard(s *chatState, approval Approval, responding bool) {
 	id := approval.RequestID
 	title := planTitle(approval.Detail)
 	declineKey := "plan-decline-" + id
 	approveKey := "plan-approve-" + id
 	declineLoading := responding && activeApprovalKey(s) == declineKey
 	approveLoading := responding && activeApprovalKey(s) == approveKey
-	ui.Column(c.Key("approval-"+id)).FillWidth().Radius(RadiusLG).
-		Background(ThemeSurface(c)).Border(Hairline, ThemeBorder(c)).
-		Padding(Space3).Gap(Space2).Children(func() {
-		ui.Row(c.Key("plan-row-" + id)).FillWidth().Gap(Space3).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, IconClipboardList()).Size(IconMD, IconMD).TextColor(ThemeAccent(c)).Shrink(0)
-			titleText := ui.Text(c.Key("plan-title-"+id), title).Bold().FontSize(uiFont(TypeBody)).TextColor(ThemePrimaryText(c)).
-				MaxLines(1).Ellipsis("…").MinWidth(0).Shrink(1)
+	ui.Column().Key("approval-" + id).Style(ui.Style{Width: style.Fill, Radius: RadiusLG, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Padding: style.Pad(
+
+		Space3), Gap: Space2}).Children(func() {
+		ui.Row().Key("plan-row-" + id).Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
+			ui.Icon(IconClipboardList()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeAccent(), NoShrink: true})
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			titleText := ui.Text(title).Key("plan-title-" + id).Style(ui.Style{FontWeight: style.Bold, FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
+				0)}).Shrink(1)
 			if titleText.Truncated() {
 				titleText.Tooltip(title)
 			}
-			ui.Spacer(c)
-			Button(c, ButtonOpts{
+			ui.Spacer()
+			Button(ButtonOpts{
 				Key:      declineKey,
 				Text:     locale.T("tlApprovalReject"),
 				Variant:  ButtonSecondary,
@@ -1291,7 +1293,7 @@ func renderPlanCard(c *ui.Context, s *chatState, approval Approval, responding b
 					s.declinePlanDraft(approval, false)
 				},
 			})
-			Button(c, ButtonOpts{
+			Button(ButtonOpts{
 				Key:      approveKey,
 				Text:     locale.T("tlApprovalApprovePlan"),
 				Variant:  ButtonPrimary,
@@ -1308,7 +1310,7 @@ func renderPlanCard(c *ui.Context, s *chatState, approval Approval, responding b
 			})
 		})
 		if notice := approvalDeliveryNotice(approval.DeliveryError); notice != "" {
-			Banner(c, BannerProps{Key: "approval-banner-" + id, Tone: ToneDanger, Text: notice})
+			Banner(BannerProps{Key: "approval-banner-" + id, Tone: ToneDanger, Text: notice})
 		}
 	})
 }
@@ -1333,8 +1335,8 @@ func questionStep(on bool) float32 {
 	return 0
 }
 
-func questionAnim(c *ui.Context, d time.Duration) ui.Animation {
-	return ui.Animation{Duration: animateDuration(c, d), Ease: EaseOut}
+func questionAnim(d time.Duration) ui.Animation {
+	return ui.Animation{Duration: animateDuration(d), Ease: EaseOut}
 }
 
 // questionChoiceA11yLabel 拼出选项行的无障碍名称：标题、推荐标记与说明全文（行内的说明会被省略，读屏用户仍能拿到全文）。
@@ -1350,7 +1352,7 @@ func questionChoiceA11yLabel(title, detail string, recommended bool) string {
 }
 
 // renderQuestionCard 渲染提问卡片（设计稿 A 版紧凑列表）：题目与进度、选项列表，底栏为补充要求、跳过与提交。
-func renderQuestionCard(c *ui.Context, s *chatState, approval Approval, responding bool) {
+func renderQuestionCard(s *chatState, approval Approval, responding bool) {
 	id := approval.RequestID
 	qs := approval.Questions
 	s.mu.Lock()
@@ -1365,33 +1367,33 @@ func renderQuestionCard(c *ui.Context, s *chatState, approval Approval, respondi
 	unanswered := unansweredQuestionCount(qs, draft.selected, draft.others)
 	s.mu.Unlock()
 
-	ui.Column(c.Key("approval-"+id)).
-		Radius(RadiusLG).
-		Background(ThemeSurfaceCard(c)).
-		Border(Hairline, ThemeBorder(c)).
+	ui.Column().Key("approval-" + id).
+		Style(ui.Style{Radius: RadiusLG, Background: ThemeSurfaceCard(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).
 		Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(qs) == 0 && approval.Detail != "" {
-				ui.Row(c.Key("question-detail-"+id)).FillWidth().Padding(Space4, Space5, Space2, Space5).Children(func() {
-					ui.Text(c, approval.Detail).FontSize(uiFont(TypeBody)).TextColor(ThemePrimaryText(c)).MinWidth(0).Grow(1).Selectable()
+				ui.Row().Key("question-detail-" + id).Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5, Space2, Space5)}).Children(func() {
+					ui.Text(approval.Detail).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MinWidth: style.Px(0), Grow: 1}).Selectable()
 				})
 			}
 			if len(qs) > 0 {
-				renderQuestionBody(c, s, approval, draft, current, responding)
+				renderQuestionBody(s, approval, draft, current, responding)
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if approvalAuxText(approval) != "" {
-				ui.Column(c.Key("question-aux-"+id)).FillWidth().Padding(0, Space4, Space3, Space4).Children(func() {
-					renderApprovalAuxBanner(c, approval)
+				ui.Column().Key("question-aux-" + id).Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space4, Space3, Space4)}).Children(func() {
+					renderApprovalAuxBanner(approval)
 				})
 			}
-			ui.Box(c.Key("question-divider-" + id)).FillWidth().Height(Hairline).Background(ThemeHairline(c))
+			ui.Box().Key("question-divider-" + id).Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeHairline()})
 
 			hasNext := len(qs) > 1 && current < len(qs)-1
 			skipKey := "question-skip-" + id
 			skipLoading := responding && activeApprovalKey(s) == skipKey
 			showCustomNote := len(qs) > 0 && current >= 0 && current < len(qs) && !questionShowsOther(qs[current])
-			ui.Row(c.Key("question-actions-"+id)).FillWidth().Wrap().Gap(Space3).AlignItems(ui.Center).Padding(Space3, Space4).Children(func() {
+			ui.Row().Key("question-actions-" + id).Style(ui.Style{Width: style.Fill, Wrap: true, Gap: Space3, Align: style.Center, Padding: style.Pad(Space3, Space4)}).Children(func() {
 				if showCustomNote {
-					Button(c, ButtonOpts{
+					Button(ButtonOpts{
 						Key:      "question-custom-note-" + id,
 						Text:     locale.T("tlApprovalAddNote"),
 						Variant:  ButtonGhost,
@@ -1409,8 +1411,8 @@ func renderQuestionCard(c *ui.Context, s *chatState, approval Approval, respondi
 						},
 					})
 				}
-				ui.Spacer(c)
-				Button(c, ButtonOpts{
+				ui.Spacer()
+				Button(ButtonOpts{
 					Key:      skipKey,
 					Text:     locale.T("tlApprovalSkip"),
 					Variant:  ButtonGhost,
@@ -1425,7 +1427,7 @@ func renderQuestionCard(c *ui.Context, s *chatState, approval Approval, respondi
 					},
 				})
 				if hasNext {
-					Button(c, ButtonOpts{
+					Button(ButtonOpts{
 						Key:      "question-next-" + id,
 						Text:     locale.T("tlApprovalNextQuestion"),
 						Variant:  ButtonPrimary,
@@ -1451,7 +1453,7 @@ func renderQuestionCard(c *ui.Context, s *chatState, approval Approval, respondi
 				if unanswered == 0 && len(qs) > 0 {
 					submitTooltip = locale.T("tlApprovalSubmitAnswersShortcut")
 				}
-				Button(c, ButtonOpts{
+				Button(ButtonOpts{
 					Key:      submitKey,
 					Text:     locale.T("tlApprovalSubmit"),
 					Variant:  ButtonPrimary,
@@ -1474,7 +1476,7 @@ func renderQuestionCard(c *ui.Context, s *chatState, approval Approval, respondi
 }
 
 // renderQuestionBody 渲染当前题目：题目与题号触发器、选项列表和填空行。换题时整块淡入。
-func renderQuestionBody(c *ui.Context, s *chatState, approval Approval, draft *questionDraft, qi int, responding bool) {
+func renderQuestionBody(s *chatState, approval Approval, draft *questionDraft, qi int, responding bool) {
 	id := approval.RequestID
 	qs := approval.Questions
 	q := qs[qi]
@@ -1497,18 +1499,19 @@ func renderQuestionBody(c *ui.Context, s *chatState, approval Approval, draft *q
 		}
 	}
 
-	body := ui.Column(c.Key(fmt.Sprintf("question-body-%s-%d", id, qi))).FillWidth()
-	if k := motionEnter(c, body, "question-enter", 0); k < 1 {
+	body := ui.Column().Key(fmt.Sprintf("question-body-%s-%d", id, qi)).Style(ui.Style{Width: style.Fill})
+	if k := motionEnter(body, "question-enter", 0); k < 1 {
+		// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		body.Opacity(k)
 	}
 	body.Children(func() {
-		renderQuestionHead(c, s, approval, draft, qi, answered, responding)
+		renderQuestionHead(s, approval, draft, qi, answered, responding)
 
 		listMaxHeight := questionRowHeight*questionListMaxRows + Space4
-		ui.Scroll(c.Key(fmt.Sprintf("question-list-scroll-%s-%d", id, qi))).FillWidth().MaxHeight(listMaxHeight).Children(func() {
-			list := ui.Column(c.Key(fmt.Sprintf("question-list-%s-%d", id, qi))).
-				FillWidth().
-				Padding(Space1, Space2, Space3, Space2).
+		ui.ScrollView().Key(fmt.Sprintf("question-list-scroll-%s-%d", id, qi)).Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(listMaxHeight)}).Children(func() {
+			list := ui.Column().Key(fmt.Sprintf("question-list-%s-%d", id, qi)).
+				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+					Space1, Space2, Space3, Space2)}).
 				Role(ui.RoleListBox).
 				FocusGroup(ui.Vertical)
 			if q.AllowsMultiple {
@@ -1516,10 +1519,10 @@ func renderQuestionBody(c *ui.Context, s *chatState, approval Approval, draft *q
 			}
 			list.Children(func() {
 				for ci := range q.Choices {
-					renderQuestionChoice(c, s, approval, draft, qi, ci, slices.Contains(selected, ci), stacked, responding)
+					renderQuestionChoice(s, approval, draft, qi, ci, slices.Contains(selected, ci), stacked, responding)
 				}
 				if questionShowsOther(q) && qi < len(draft.others) {
-					renderQuestionOtherRow(c, s, approval, draft, qi, responding)
+					renderQuestionOtherRow(s, approval, draft, qi, responding)
 				} else {
 					s.mu.Lock()
 					s.questionOtherFocused = false
@@ -1531,7 +1534,7 @@ func renderQuestionBody(c *ui.Context, s *chatState, approval Approval, draft *q
 }
 
 // renderQuestionHead 渲染题目（Prompt，为空时用 Header）与多题时右侧的题号触发器；题目超过 6 行在题目区内滚动。
-func renderQuestionHead(c *ui.Context, s *chatState, approval Approval, draft *questionDraft, qi int, answered []bool, responding bool) {
+func renderQuestionHead(s *chatState, approval Approval, draft *questionDraft, qi int, answered []bool, responding bool) {
 	id := approval.RequestID
 	q := approval.Questions[qi]
 	title := strings.TrimSpace(q.Prompt)
@@ -1540,18 +1543,19 @@ func renderQuestionHead(c *ui.Context, s *chatState, approval Approval, draft *q
 	}
 	lineHeight := uiFont(TypeProse) * questionTextLineHeight
 	// 顶对齐：题目多行时触发器贴在右上，与题目首行对齐。
-	ui.Row(c.Key(fmt.Sprintf("question-head-%s-%d", id, qi))).FillWidth().AlignItems(ui.Start).Gap(Space4).Padding(Space4, Space5, Space2, Space5).Children(func() {
+	ui.Row().Key(fmt.Sprintf("question-head-%s-%d", id, qi)).Style(ui.Style{Width: style.Fill, Align: style.Start, Gap: Space4, Padding: style.Pad(Space4, Space5, Space2, Space5)}).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if title != "" {
-			ui.Scroll(c.Key(fmt.Sprintf("question-title-scroll-%s-%d", id, qi))).Grow(1).MinWidth(0).MaxHeight(lineHeight * questionPromptMaxLines).Children(func() {
-				ui.Column(c.Key(fmt.Sprintf("question-title-%s-%d", id, qi))).FillWidth().Children(func() {
-					ui.Text(c, title).Bold().FontSize(uiFont(TypeProse)).LineHeight(questionTextLineHeight).TextColor(ThemePrimaryText(c)).Selectable()
+			ui.ScrollView().Key(fmt.Sprintf("question-title-scroll-%s-%d", id, qi)).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), MaxHeight: style.Px(lineHeight * questionPromptMaxLines)}).Children(func() {
+				ui.Column().Key(fmt.Sprintf("question-title-%s-%d", id, qi)).Style(ui.Style{Width: style.Fill}).Children(func() {
+					ui.Text(title).Style(ui.Style{FontWeight: style.Bold, FontSize: uiFont(TypeProse), LineHeight: questionTextLineHeight, TextColor: ThemePrimaryText()}).Selectable()
 				})
 			})
 		} else {
-			ui.Spacer(c)
+			ui.Spacer()
 		}
 		if len(answered) > 1 {
-			renderQuestionProgress(c, s, approval, draft, qi, answered, responding)
+			renderQuestionProgress(s, approval, draft, qi, answered, responding)
 		}
 	})
 }
@@ -1579,23 +1583,21 @@ func questionPickerLabel(q ApprovalQuestion, n int) string {
 }
 
 // renderQuestionProgress 渲染多题的进度触发器「2/5 ▾」，点开后在下方浮出题号格，点哪格跳哪题；提交中禁用。
-func renderQuestionProgress(c *ui.Context, s *chatState, approval Approval, draft *questionDraft, current int, answered []bool, responding bool) {
+func renderQuestionProgress(s *chatState, approval Approval, draft *questionDraft, current int, answered []bool, responding bool) {
 	id := approval.RequestID
 	total := len(answered)
 	if responding {
 		draft.pickerOpen = false
 	}
 	open := draft.pickerOpen
-	accent := ThemeAccent(c)
-	trigger := ui.ButtonBase(c.Key("question-progress-"+id)).
+	accent := ThemeAccent()
+	trigger := ui.ButtonBase().Key("question-progress-" + id).
 		Label(locale.T("tlApprovalQuestionProgress", "current", current+1, "total", total)).
 		HasPopup(ui.PopupDialog).
 		Expanded(open).
 		Disabled(responding).
-		Height(ControlXS).
-		Padding(0, Space2, 0, Space3).
-		Radius(RadiusSM).
-		Shrink(0).
+		Style(ui.Style{Height: style.Px(ControlXS), Padding: style.Pad(
+			0, Space2, 0, Space3), Radius: RadiusSM, NoShrink: true}).
 		OnClick(func() {
 			if togglePopoverOpen(&draft.pickerOpen) {
 				draft.pickerFocus = current + 1
@@ -1603,46 +1605,53 @@ func renderQuestionProgress(c *ui.Context, s *chatState, approval Approval, draf
 			s.invalidate()
 		})
 	if responding {
+		// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		trigger.Opacity(0.4)
 	}
-	hover := trigger.AnimateTo("question-progress-hover", questionStep(!responding && trigger.Hovered()), questionAnim(c, DurFast))
-	openK := trigger.AnimateTo("question-progress-open", questionStep(open), questionAnim(c, DurFast))
-	okK := trigger.AnimateTo("question-progress-ok", questionStep(answered[current]), questionAnim(c, DurBase))
-	trigger.Background(ui.Transparent.Mix(ThemeOverlayHover(c), hover).Mix(ThemeOverlaySelected(c), openK))
-	focusRing(c, trigger)
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
+	hover := trigger.AnimateTo("question-progress-hover", questionStep(!responding && trigger.Hovered()), questionAnim(DurFast))
+	openK := trigger.AnimateTo("question-progress-open", questionStep(open), questionAnim(DurFast))
+	okK := trigger.AnimateTo("question-progress-ok", questionStep(answered[current]), questionAnim(DurBase))
+	// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	trigger.Background(style.Transparent.Mix(ThemeOverlayHover(), hover).Mix(ThemeOverlaySelected(), openK))
+	focusRing(trigger)
 	// 数字区宽度按总题数的字符数定死（「10/12」为 5 个字符，按 0.6 倍字号估宽），换题时不抖、不挤题目。
 	numWidth := float32(2*len(strconv.Itoa(total))+1) * uiFont(TypeFootnote) * 0.6
 	trigger.Children(func() {
-		ui.Row(c.Key("question-progress-row-" + id)).AlignItems(ui.Center).Gap(Space1).Children(func() {
-			ui.Row(c.Key("question-progress-num-" + id)).Width(numWidth).Justify(ui.Center).Children(func() {
-				ui.RichText(c.Key("question-progress-text-"+id),
-					ui.Span{Text: strconv.Itoa(current + 1), Weight: 600, Color: ThemePrimaryText(c).Mix(accent, okK)},
-					ui.Span{Text: "/" + strconv.Itoa(total), Color: ThemeTertiaryText(c)},
-				).FontSize(uiFont(TypeFootnote))
+		ui.Row().Key("question-progress-row-" + id).Style(ui.Style{Align: style.Center, Gap: Space1}).Children(func() {
+			ui.Row().Key("question-progress-num-" + id).Style(ui.Style{Width: style.Px(numWidth), Justify: style.Center}).Children(func() {
+				ui.RichText(
+					ui.Span{Text: strconv.Itoa(current + 1), Weight: 600, Color: ThemePrimaryText().Mix(accent, okK)},
+					ui.Span{Text: "/" + strconv.Itoa(total), Color: ThemeTertiaryText()},
+				).Key("question-progress-text-" + id).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote)})
 			})
-			chevron := ui.Icon(c, IconChevronDown()).Size(IconSM, IconSM).TextColor(ThemeTertiaryText(c)).Shrink(0)
-			chevron.Rotate(chevron.AnimateTo("question-progress-chevron", 180*questionStep(open), questionAnim(c, DurBase)))
+			chevron := ui.Icon(IconChevronDown()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText(), NoShrink: true})
+			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
+			chevron.Rotate(chevron.AnimateTo("question-progress-chevron", 180*questionStep(open), questionAnim(DurBase)))
 		})
 	})
-	anchoredPopover(c, trigger, anchoredPopoverProps{Key: "question-picker-" + id, Open: &draft.pickerOpen, Align: BelowEnd}, func(_ ui.Element) {
-		renderQuestionPicker(c, s, approval, draft, current, answered)
+	anchoredPopover(trigger, anchoredPopoverProps{Key: "question-picker-" + id, Open: &draft.pickerOpen, Align: BelowEnd}, func(_ ui.Element) {
+		renderQuestionPicker(s, approval, draft, current, answered)
 	})
 }
 
 // renderQuestionPicker 渲染题号浮层的内容：题号格按行排列，已答用 accent-subtle 底，当前题加 accent 描边与粗体。
-func renderQuestionPicker(c *ui.Context, s *chatState, approval Approval, draft *questionDraft, current int, answered []bool) {
+func renderQuestionPicker(s *chatState, approval Approval, draft *questionDraft, current int, answered []bool) {
 	id := approval.RequestID
 	total := len(answered)
 	cols := min(total, questionPickerCols)
 	gridWidth := float32(cols)*ControlMD + float32(cols-1)*Space1
 	maxHeight := float32(questionPickerRows)*ControlMD + float32(questionPickerRows-1)*Space1
-	popoverCard(c, ui.Column(c.Key("question-picker-card-"+id))).Padding(Space3).Children(func() {
-		ui.Scroll(c.Key("question-picker-scroll-" + id)).MaxHeight(maxHeight).Children(func() {
-			ui.Column(c.Key("question-picker-grid-" + id)).Width(gridWidth).Gap(Space1).Role(ui.RoleGroup).Label(locale.T("tlApprovalQuestionPickerLabel")).Children(func() {
+	popoverCard(ui.Column().Key("question-picker-card-" + id)).Style(ui.Style{Padding: style.Pad(Space3)}).Children(func() {
+		ui.ScrollView().Key("question-picker-scroll-" + id).Style(ui.Style{MaxHeight: style.Px(maxHeight)}).Children(func() {
+			ui.Column().Key("question-picker-grid-" + id).Style(ui.Style{Width: style.Px(gridWidth), Gap: Space1}).Role(ui.RoleGroup).Label(locale.T("tlApprovalQuestionPickerLabel")).Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for start := 0; start < total; start += cols {
-					ui.Row(c.Key(fmt.Sprintf("question-picker-row-%s-%d", id, start/cols))).Gap(Space1).Children(func() {
+					ui.Row().Key(fmt.Sprintf("question-picker-row-%s-%d", id, start/cols)).Style(ui.Style{Gap: Space1}).Children(func() {
 						for n := start; n < min(start+cols, total); n++ {
-							renderQuestionPickerCell(c, s, approval, draft, n, current, cols, answered)
+							renderQuestionPickerCell(s, approval, draft, n, current, cols, answered)
 						}
 					})
 				}
@@ -1652,15 +1661,13 @@ func renderQuestionPicker(c *ui.Context, s *chatState, approval Approval, draft 
 }
 
 // renderQuestionPickerCell 渲染一个题号格：点击跳题并关浮层（点当前题只关浮层），方向键在格子间移动焦点。
-func renderQuestionPickerCell(c *ui.Context, s *chatState, approval Approval, draft *questionDraft, n, current, cols int, answered []bool) {
+func renderQuestionPickerCell(s *chatState, approval Approval, draft *questionDraft, n, current, cols int, answered []bool) {
 	id := approval.RequestID
 	label := questionPickerLabel(approval.Questions[n], n)
-	cell := ui.ButtonBase(c.Key(fmt.Sprintf("question-picker-cell-%s-%d", id, n))).
+	cell := ui.ButtonBase().Key(fmt.Sprintf("question-picker-cell-%s-%d", id, n)).
 		Label(label).
 		Tooltip(label).
-		Size(ControlMD, ControlMD).
-		Radius(RadiusMD).
-		Shrink(0).
+		Style(ui.Style{Width: style.Px(ControlMD), Height: style.Px(ControlMD), Radius: RadiusMD, NoShrink: true}).
 		OnClick(func() {
 			cancelQuestionAutoAdvance(s, id)
 			s.mu.Lock()
@@ -1675,6 +1682,7 @@ func renderQuestionPickerCell(c *ui.Context, s *chatState, approval Approval, dr
 	}
 	if cell.Focused() {
 		to := n
+		// TODO(mygo 1.0): .Shortcut is not in 1.0: see docs/ui/migration.md
 		switch {
 		case cell.Shortcut(0, ui.KeyLeft):
 			to--
@@ -1690,19 +1698,25 @@ func renderQuestionPickerCell(c *ui.Context, s *chatState, approval Approval, dr
 			s.invalidate()
 		}
 	}
-	accent := ThemeAccent(c)
-	hover := cell.AnimateTo("question-picker-hover", questionStep(cell.Hovered()), questionAnim(c, DurFast))
-	press := cell.AnimateTo("question-picker-press", questionStep(cell.Pressed()), questionAnim(c, DurFast))
-	doneK := cell.AnimateTo("question-picker-done", questionStep(answered[n]), questionAnim(c, DurSnap))
-	curK := cell.AnimateTo("question-picker-cur", questionStep(n == current), questionAnim(c, DurSnap))
-	border := ThemeBorder(c)
-	cell.Background(ui.Transparent.Mix(ThemeOverlayHover(c), hover).Mix(ThemeAccentSubtle(c), doneK).Mix(ThemeOverlayPressed(c), press)).
+	accent := ThemeAccent()
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
+	hover := cell.AnimateTo("question-picker-hover", questionStep(cell.Hovered()), questionAnim(DurFast))
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	press := cell.AnimateTo("question-picker-press", questionStep(cell.Pressed()), questionAnim(DurFast))
+	doneK := cell.AnimateTo("question-picker-done", questionStep(answered[n]), questionAnim(DurSnap))
+	curK := cell.AnimateTo("question-picker-cur", questionStep(n == current), questionAnim(DurSnap))
+	border := ThemeBorder()
+	// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	cell.Background(style.Transparent.Mix(ThemeOverlayHover(), hover).Mix(ThemeAccentSubtle(), doneK).Mix(ThemeOverlayPressed(), press)).
 		Border(Hairline, border.Mix(border.Alpha(0), doneK).Mix(accent, curK))
-	focusRing(c, cell)
+	focusRing(cell)
 	cell.Children(func() {
-		ui.Row(c.Key(fmt.Sprintf("question-picker-num-%s-%d", id, n))).Fill().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-			num := ui.Text(c, strconv.Itoa(n+1)).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c).Mix(ThemePrimaryText(c), curK).Mix(accent, doneK))
+		ui.Row().Key(fmt.Sprintf("question-picker-num-%s-%d", id, n)).Style(ui.Style{Width: style.Fill, Height: style.Fill, Justify: style.Center, Align: style.Center}).Children(func() {
+			num := ui.Text(strconv.Itoa(n + 1)).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText().Mix(ThemePrimaryText(), curK).Mix(accent, doneK)})
 			if n == current {
+				// TODO(mygo 1.0): .Bold is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				num.Bold()
 			}
 		})
@@ -1710,59 +1724,55 @@ func renderQuestionPickerCell(c *ui.Context, s *chatState, approval Approval, dr
 }
 
 // questionRowBackground 按悬停、选中、按下三个动画进度混出选项行底色（按下盖过选中，选中盖过悬停）。
-func questionRowBackground(c *ui.Context, hover, sel, press float32) ui.Color {
-	return ui.Transparent.
-		Mix(ThemeOverlayHover(c), hover).
-		Mix(ThemeOverlaySelected(c), sel).
-		Mix(ThemeOverlayPressed(c), press)
+func questionRowBackground(hover, sel, press float32) style.Color {
+	return style.Transparent.
+		Mix(ThemeOverlayHover(), hover).
+		Mix(ThemeOverlaySelected(), sel).
+		Mix(ThemeOverlayPressed(), press)
 }
 
 // renderQuestionSlot 渲染选项左侧的序号位：单选圆形、多选方形；选中后序号换成 accent 底白色勾。
 // glyph 不为空时在未选中态画图标，否则画 digit；序号与勾在 sel 进度的前后半段依次淡出淡入。
-func renderQuestionSlot(c *ui.Context, key string, digit string, glyph *ui.SVG, multi, responding bool, sel float32) {
+func renderQuestionSlot(key string, digit string, glyph *ui.SVG, multi, responding bool, sel float32) {
 	radius := RadiusPill
 	if multi {
 		radius = RadiusXS
 	}
-	accent := ThemeAccent(c)
-	idle := ThemeTertiaryText(c)
+	accent := ThemeAccent()
+	idle := ThemeTertiaryText()
 	if responding {
 		idle = idle.Alpha(0.6)
 	}
-	ui.Row(c.Key(key)).
-		Size(questionSlotSize, questionSlotSize).
-		Shrink(0).
-		Justify(ui.Center).
-		AlignItems(ui.Center).
-		Radius(radius).
-		Background(accent.Alpha(sel)).
-		Border(Hairline, ThemeOverlay(c, 0.22).Mix(accent, sel)).
+	ui.Row().Key(key).
+		Style(ui.Style{Width: style.Px(questionSlotSize), Height: style.Px(questionSlotSize), NoShrink: true, Justify: style.Center, Align: style.Center, Radius: radius, Background: accent.Alpha(sel), BorderWidth: Hairline, BorderColor: ThemeOverlay(0.22).Mix(accent, sel)}).
 		Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if sel < 0.5 {
 				fade := 1 - 2*sel
 				switch {
 				case glyph != nil:
-					ui.Icon(c, glyph).Size(IconSM-2, IconSM-2).TextColor(idle.Alpha(fade))
+					ui.Icon(glyph).Style(ui.Style{Width: style.Px(IconSM - 2), Height: style.Px(IconSM - 2), TextColor: idle.Alpha(fade)})
 				case digit != "":
-					ui.Text(c, digit).FontSize(uiFont(TypeCaption)).TextColor(idle.Alpha(fade))
+					ui.Text(digit).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: idle.Alpha(fade)})
 				}
 				return
 			}
 			grow := 2*sel - 1
-			ui.Icon(c, IconCheck()).Size(IconSM, IconSM).TextColor(ThemeOnAccent(c).Alpha(grow)).Scale(0.5+0.5*grow, 0.5+0.5*grow)
+			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
+			ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeOnAccent().Alpha(grow)}).Scale(0.5+0.5*grow, 0.5+0.5*grow)
 		})
 }
 
 // renderQuestionRecommendedBadge 画设计稿里的「推荐」小标：accent-subtle 底、accent 字。
 // 与 renderRecommendedBadge 的底色透明度和内边距不同，那个函数还被其他卡片使用，所以这里单独画。
-func renderQuestionRecommendedBadge(c *ui.Context, key string) {
-	ui.Row(c.Key(key)).Padding(0, Space2).Radius(RadiusXS).Background(ThemeAccentSubtle(c)).Shrink(0).Children(func() {
-		ui.Text(c, locale.T("tlApprovalRecommended")).FontSize(uiFont(TypeCaption)).TextColor(ThemeAccent(c))
+func renderQuestionRecommendedBadge(key string) {
+	ui.Row().Key(key).Style(ui.Style{Padding: style.Pad(0, Space2), Radius: RadiusXS, Background: ThemeAccentSubtle(), NoShrink: true}).Children(func() {
+		ui.Text(locale.T("tlApprovalRecommended")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
 	})
 }
 
 // renderQuestionChoice 渲染一个选项行：高 32、圆角 8；标题单行省略，说明最多 3 行并放进 tooltip 与无障碍名称。
-func renderQuestionChoice(c *ui.Context, s *chatState, approval Approval, draft *questionDraft, qi, ci int, isSel, stacked, responding bool) {
+func renderQuestionChoice(s *chatState, approval Approval, draft *questionDraft, qi, ci int, isSel, stacked, responding bool) {
 	id := approval.RequestID
 	q := approval.Questions[qi]
 	choice := q.Choices[ci]
@@ -1771,16 +1781,17 @@ func renderQuestionChoice(c *ui.Context, s *chatState, approval Approval, draft 
 	recommended := isRecommendedChoice(choice.Label)
 	key := fmt.Sprintf("%s-%d-%d", id, qi, ci)
 
-	btn := ui.ButtonBase(c.Key("question-choice-"+key)).
+	btn := ui.ButtonBase().Key("question-choice-" + key).
 		Label(questionChoiceA11yLabel(title, detail, recommended)).
 		Role(ui.RoleOption).
 		Checked(isSel).
 		Disabled(responding).
-		FillWidth().
-		MinHeight(questionRowHeight).
-		Padding(0, Space3).
-		Radius(RadiusMD)
+		Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
+			questionRowHeight), Padding: style.Pad(
+
+			0, Space3), Radius: RadiusMD})
 	if stacked {
+		// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		btn.Padding(Space3, Space3)
 	}
 	if detail != "" {
@@ -1788,11 +1799,15 @@ func renderQuestionChoice(c *ui.Context, s *chatState, approval Approval, draft 
 	} else {
 		btn.Tooltip(title)
 	}
-	hover := btn.AnimateTo("question-hover", questionStep(!responding && btn.Hovered()), questionAnim(c, DurFast))
-	press := btn.AnimateTo("question-press", questionStep(!responding && btn.Pressed()), questionAnim(c, DurFast))
-	sel := btn.AnimateTo("question-sel", questionStep(isSel), questionAnim(c, DurSnap))
-	btn.Background(questionRowBackground(c, hover, sel, press))
-	focusRing(c, btn)
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
+	hover := btn.AnimateTo("question-hover", questionStep(!responding && btn.Hovered()), questionAnim(DurFast))
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	press := btn.AnimateTo("question-press", questionStep(!responding && btn.Pressed()), questionAnim(DurFast))
+	sel := btn.AnimateTo("question-sel", questionStep(isSel), questionAnim(DurSnap))
+	// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	btn.Background(questionRowBackground(hover, sel, press))
+	focusRing(btn)
 	btn.OnClick(func() {
 		s.mu.Lock()
 		if qi < len(draft.selected) {
@@ -1810,53 +1825,57 @@ func renderQuestionChoice(c *ui.Context, s *chatState, approval Approval, draft 
 		s.invalidate()
 	})
 
-	titleColor, detailColor := ThemePrimaryText(c), ThemeSecondaryText(c)
+	titleColor, detailColor := ThemePrimaryText(), ThemeSecondaryText()
 	if responding {
-		titleColor, detailColor = ThemeTertiaryText(c), ThemeTertiaryText(c)
+		titleColor, detailColor = ThemeTertiaryText(), ThemeTertiaryText()
 	}
 	digit := ""
 	if ci < 9 {
 		digit = strconv.Itoa(ci + 1)
 	}
 	btn.Children(func() {
-		align := ui.Center
+		align := style.Center
 		if stacked {
-			align = ui.Start
+			align = style.Start
 		}
-		ui.Row(c.Key("question-choice-row-" + key)).FillWidth().Gap(Space4).AlignItems(align).Children(func() {
-			renderQuestionSlot(c, "question-slot-"+key, digit, nil, q.AllowsMultiple, responding, sel)
+		ui.Row().Key("question-choice-row-" + key).Style(ui.Style{Width: style.Fill, Gap: Space4, Align: align}).Children(func() {
+			renderQuestionSlot("question-slot-"+key, digit, nil, q.AllowsMultiple, responding, sel)
 			titleText := func() {
-				ui.Text(c, title).FontSize(uiFont(TypeBody)).TextColor(titleColor).MaxLines(1).Ellipsis("…").MinWidth(0).Shrink(1)
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				ui.Text(title).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: titleColor, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1)
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if stacked {
-				ui.Column(c.Key("question-choice-text-" + key)).Grow(1).MinWidth(0).Gap(Space1).Children(func() {
-					ui.Row(c.Key("question-choice-title-" + key)).FillWidth().Gap(Space3).AlignItems(ui.Center).Children(func() {
+				ui.Column().Key("question-choice-text-" + key).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space1}).Children(func() {
+					ui.Row().Key("question-choice-title-" + key).Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
 						titleText()
 						if recommended {
-							renderQuestionRecommendedBadge(c, "question-choice-recommended-"+key)
+							renderQuestionRecommendedBadge("question-choice-recommended-" + key)
 						}
 					})
 					if detail != "" {
-						ui.Text(c, detail).FontSize(uiFont(TypeFootnote)).TextColor(detailColor).MaxLines(questionDetailMaxLines).Ellipsis("…").MinWidth(0)
+						ui.Text(detail).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: detailColor, MaxLines: questionDetailMaxLines, Ellipsis: "…", MinWidth: style.Px(0)})
 					}
 				})
 				return
 			}
 			titleText()
 			if recommended {
-				renderQuestionRecommendedBadge(c, "question-choice-recommended-"+key)
+				renderQuestionRecommendedBadge("question-choice-recommended-" + key)
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if detail != "" {
-				ui.Text(c, detail).FontSize(uiFont(TypeFootnote)).TextColor(detailColor).MaxLines(1).Ellipsis("…").Grow(1).Shrink(1).MinWidth(0)
+				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				ui.Text(detail).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: detailColor, MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)}).Shrink(1)
 			} else {
-				ui.Spacer(c)
+				ui.Spacer()
 			}
 		})
 	})
 }
 
 // renderQuestionOtherRow 渲染「其他」填空行（AllowsOther 或没有任何选项时）：序号位换成笔图标，填了内容即视为选中。
-func renderQuestionOtherRow(c *ui.Context, s *chatState, approval Approval, draft *questionDraft, qi int, responding bool) {
+func renderQuestionOtherRow(s *chatState, approval Approval, draft *questionDraft, qi int, responding bool) {
 	id := approval.RequestID
 	q := approval.Questions[qi]
 	key := fmt.Sprintf("%s-%d", id, qi)
@@ -1866,27 +1885,28 @@ func renderQuestionOtherRow(c *ui.Context, s *chatState, approval Approval, draf
 	}
 	filled := strings.TrimSpace(draft.others[qi]) != ""
 
-	row := ui.Row(c.Key("question-other-row-"+key)).
-		FillWidth().
-		MinHeight(questionRowHeight).
-		Padding(0, Space3).
-		Gap(Space4).
-		AlignItems(ui.Center).
-		Radius(RadiusMD).
-		Border(Hairline, ui.Transparent)
-	hover := row.AnimateTo("question-hover", questionStep(!responding && row.Hovered()), questionAnim(c, DurFast))
-	sel := row.AnimateTo("question-sel", questionStep(filled), questionAnim(c, DurSnap))
-	row.Background(questionRowBackground(c, hover, sel, 0))
+	row := ui.Row().Key("question-other-row-" + key).
+		Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
+			questionRowHeight), Padding: style.Pad(
+
+			0, Space3), Gap: Space4, Align: style.Center, Radius: RadiusMD, BorderWidth: Hairline, BorderColor: style.Transparent})
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
+	hover := row.AnimateTo("question-hover", questionStep(!responding && row.Hovered()), questionAnim(DurFast))
+	sel := row.AnimateTo("question-sel", questionStep(filled), questionAnim(DurSnap))
+	// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	row.Background(questionRowBackground(hover, sel, 0))
 	row.Children(func() {
-		renderQuestionSlot(c, "question-slot-other-"+key, "", IconPencilLine(), q.AllowsMultiple, responding, sel)
-		in := ui.TextInputBase(c.Key("question-other-"+key), &draft.others[qi]).
+		renderQuestionSlot("question-slot-other-"+key, "", IconPencilLine(), q.AllowsMultiple, responding, sel)
+		// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep draft.others[qi] in a *ui.Signal and pass it
+		// TODO(mygo 1.0): .OnChange is not in 1.0: see docs/ui/migration.md
+		in := ui.TextInputBase(&draft.others[qi]).Key("question-other-" + key).
 			Label(label).
 			Placeholder(label).
 			Disabled(responding).
-			FontSize(uiFont(TypeBody)).
-			TextColor(ThemePrimaryText(c)).
-			Grow(1).
-			MinWidth(0).
+			Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(
+
+				0)}).
 			OnChange(func() {
 				cancelQuestionAutoAdvance(s, id)
 				s.mu.Lock()
@@ -1899,7 +1919,8 @@ func renderQuestionOtherRow(c *ui.Context, s *chatState, approval Approval, draf
 		focused := !responding && in.Focused()
 		if focused {
 			cancelQuestionAutoAdvance(s, id)
-			row.Border(Hairline, ThemeAccent(c).Alpha(0.6))
+			// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			row.Border(Hairline, ThemeAccent().Alpha(0.6))
 		}
 		s.mu.Lock()
 		s.questionOtherFocused = focused
@@ -1911,9 +1932,9 @@ func renderQuestionOtherRow(c *ui.Context, s *chatState, approval Approval, draf
 }
 
 // renderRecommendedBadge 渲染选项的「推荐」小胶囊：强调色文字配低透明度强调底色。
-func renderRecommendedBadge(c *ui.Context, key string) {
-	accent := ThemeAccent(c)
-	ui.Row(c.Key(key)).Padding(Hairline, Space2).Radius(RadiusXS).Background(accent.Alpha(0.15)).Shrink(0).Label(locale.T("tlApprovalRecommended")).Children(func() {
-		ui.Text(c, locale.T("tlApprovalRecommended")).FontSize(uiFont(TypeCaption)).TextColor(accent)
+func renderRecommendedBadge(key string) {
+	accent := ThemeAccent()
+	ui.Row().Key(key).Style(ui.Style{Padding: style.Pad(Hairline, Space2), Radius: RadiusXS, Background: accent.Alpha(0.15), NoShrink: true}).Label(locale.T("tlApprovalRecommended")).Children(func() {
+		ui.Text(locale.T("tlApprovalRecommended")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: accent})
 	})
 }

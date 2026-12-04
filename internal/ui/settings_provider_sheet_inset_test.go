@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,12 +33,12 @@ func TestProviderSheetContentInsets(t *testing.T) {
 			}
 			st.providerRows.quotaErr = map[string]string{"pi": "unsupported"}
 			lib := &modelsLibraryView{providers: []ProviderInfo{{ID: tc.id, Models: []ModelInfo{{ID: "test-model", Name: "测试模型"}}}}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c.Key("test-provider-sheet")).FillWidth().Children(func() {
+			tt := ui.NewTester(func() {
+				ui.Column().Key("test-provider-sheet").Style(ui.Style{Width: s.Fill}).Children(func() {
 					if tc.kind == "cli" {
-						renderCLIProviderSheetSections(c, st, tc.id, lib)
+						renderCLIProviderSheetSections(st, tc.id, lib)
 					} else {
-						renderAPIProviderSheetSections(c, st, tc.kind, tc.id)
+						renderAPIProviderSheetSections(st, tc.kind, tc.id)
 					}
 				})
 			}, 1000, 4000)

@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"mcode/internal/locale"
@@ -101,17 +102,20 @@ func (v *reviewDiffView) layout(split bool, width float32) {
 }
 
 // fit 为真时视图与内容等高、由外层列表滚动（改动卡片）；否则自己滚动并占满父容器（时间线）。
-func renderReviewDiffView(c *ui.Context, key string, view *reviewDiffView, split bool, width float32, fit bool) ui.Element {
+func renderReviewDiffView(key string, view *reviewDiffView, split bool, width float32, fit bool) ui.Element {
+	c := ui.Current()
 	if view.restore {
 		view.state.SetScrollY(view.state.LineTop(view.side, view.anchor) + view.offset)
 		view.restore = false
 	}
 	view.layout(split, width)
 	if view.restore {
+		// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
 		c.Invalidate()
 	}
 	view.state.Font.Size = TypeCode
 	view.state.FitContent = fit
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	el := editor.DiffView(c.Key(key), view.state).FillWidth()
 	if !fit {
 		el.Grow(1).MinHeight(0)
@@ -233,12 +237,13 @@ func reviewContentFor(s *chatState, dp *diffPanelState, key reviewDiffKey) revie
 	return reviewContentEntry{loading: true}
 }
 
-func reviewBusy(c *ui.Context, key string) {
-	if reduceMotion(c) {
-		ui.Icon(c.Key(key), IconFile()).Size(IconSM, IconSM).Label(locale.T("gitDiffLoadingLabel"))
+func reviewBusy(key string) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	if reduceMotion() {
+		ui.Icon(IconFile()).Key(key).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM)}).Label(locale.T("gitDiffLoadingLabel"))
 		return
 	}
-	LoadingIndicator(c, key, "", IconSM)
+	LoadingIndicator(key, "", IconSM)
 }
 
 func updateReviewPanelWidth(dp *diffPanelState, rawWidth float32) bool {
@@ -267,7 +272,7 @@ func reviewUnavailableText(reason string) string {
 	return reason
 }
 
-func renderReviewBody(c *ui.Context, s *chatState, dp *diffPanelState, host ui.Element, tid string, rh reviewHost) {
+func renderReviewBody(s *chatState, dp *diffPanelState, host ui.Element, tid string, rh reviewHost) {
 	diffPanelMu.Lock()
 	snapshot, loading, errMsg := dp.snapshot, dp.loading, dp.err
 	turn, scope := dp.turnID, reviewScope(dp.scope)
@@ -276,33 +281,34 @@ func renderReviewBody(c *ui.Context, s *chatState, dp *diffPanelState, host ui.E
 	if !rh.dialog {
 		g = reviewGitFor(s, scope)
 	}
-	ui.Column(c.Key("review-body")).Grow(1).MinHeight(0).FillWidth().Children(func() {
+	ui.Column().Key("review-body").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill}).Children(func() {
 		switch {
 		case tid == "":
-			renderDiffEmptyState(c)
+			renderDiffEmptyState()
 		case errMsg != "":
-			renderDiffStatusState(c, "review-error", IconOctagonAlert(), errMsg, "", func() { s.loadDiff(tid, turn) })
+			renderDiffStatusState("review-error", IconOctagonAlert(), errMsg, "", func() { s.loadDiff(tid, turn) })
 		case snapshot.Unavailable != "":
-			renderDiffStatusState(c, "review-unavailable", iconFileSearch, reviewUnavailableText(snapshot.Unavailable), "", nil)
+			renderDiffStatusState("review-unavailable", iconFileSearch, reviewUnavailableText(snapshot.Unavailable), "", nil)
 		case len(snapshot.Files) == 0:
 			if !loading {
-				renderDiffEmptyState(c)
+				renderDiffEmptyState()
 			}
 		default:
-			renderReviewCards(c, s, dp, host, tid, snapshot, g, rh)
+			renderReviewCards(s, dp, host, tid, snapshot, g, rh)
 		}
 	})
 }
 
-func renderReviewPanel(c *ui.Context, s *chatState, dp *diffPanelState) {
-	renderReviewPanelWithHeader(c, s, dp, true)
+func renderReviewPanel(s *chatState, dp *diffPanelState) {
+	renderReviewPanelWithHeader(s, dp, true)
 }
 
-func renderReviewPanelBody(c *ui.Context, s *chatState, dp *diffPanelState) {
-	renderReviewPanelWithHeader(c, s, dp, false)
+func renderReviewPanelBody(s *chatState, dp *diffPanelState) {
+	renderReviewPanelWithHeader(s, dp, false)
 }
 
-func renderReviewPanelWithHeader(c *ui.Context, s *chatState, dp *diffPanelState, showHeader bool) {
+func renderReviewPanelWithHeader(s *chatState, dp *diffPanelState, showHeader bool) {
+	c := ui.Current()
 	s.mu.Lock()
 	tid := s.selectedThreadID
 	s.mu.Unlock()
@@ -320,53 +326,55 @@ func renderReviewPanelWithHeader(c *ui.Context, s *chatState, dp *diffPanelState
 	if g != nil {
 		reviewGitSyncPaths(s, dp, g, tid, loading)
 	}
-	panel := ui.Column(c.Key("review-panel")).Fill().Background(ThemeWindowBg(c))
+	panel := ui.Column().Key("review-panel").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeWindowBg()})
 	panel.Draw(func(_ *ui.Painter, r ui.Rect) {
 		if updateReviewPanelWidth(dp, r.W) {
+			// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
 			c.Invalidate()
 		}
 	})
 	panel.Children(func() {
 		if showHeader {
-			renderDiffHeader(c, s, dp, tid, turn, reviewTurns(s), loading)
+			renderDiffHeader(s, dp, tid, turn, reviewTurns(s), loading)
 		}
 		if scope == "pr" {
-			renderReviewPRAction(c, s, dp, tid)
+			renderReviewPRAction(s, dp, tid)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if g != nil {
-			ui.Column(c.Key("review-git-banners")).FillWidth().Shrink(0).Padding(0, Space3).Gap(Space2).Children(func() {
-				renderGitPaneOpBanner(c, s, g.ps)
-				renderGitPaneFailure(c, g.ps)
+			ui.Column().Key("review-git-banners").Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(0, Space3), Gap: Space2}).Children(func() {
+				renderGitPaneOpBanner(s, g.ps)
+				renderGitPaneFailure(g.ps)
 			})
 			if detail != "" && gitPaneDiffView != nil {
-				gitPaneDiffView(c, s, tid, g.ps, detail, false, func() {
+				gitPaneDiffView(s, tid, g.ps, detail, false, func() {
 					diffPanelMu.Lock()
 					dp.gitDetail = ""
 					diffPanelMu.Unlock()
 					s.loadDiff(tid, "")
 				})
-				renderGitPaneUndo(c, g.ps)
-				renderGitPaneForceConfirm(c, g.ps)
+				renderGitPaneUndo(g.ps)
+				renderGitPaneForceConfirm(g.ps)
 				return
 			}
 		}
-		renderReviewBody(c, s, dp, panel, tid, reviewHost{})
+		renderReviewBody(s, dp, panel, tid, reviewHost{})
 		if g != nil {
-			renderGitPaneUndo(c, g.ps)
-			renderGitPaneForceConfirm(c, g.ps)
-			renderGitCommitComposer(c, s, tid, g.ps, panel)
+			renderGitPaneUndo(g.ps)
+			renderGitPaneForceConfirm(g.ps)
+			renderGitCommitComposer(s, tid, g.ps, panel)
 		}
 	})
 }
 
-func renderReviewFile(c *ui.Context, s *chatState, dp *diffPanelState, tid string, snapshot ReviewSnapshot, file ReviewFile, split bool, width float32, surface ...string) {
+func renderReviewFile(s *chatState, dp *diffPanelState, tid string, snapshot ReviewSnapshot, file ReviewFile, split bool, width float32, surface ...string) {
 	card := len(surface) == 0
 	note := func(key string, icon *ui.SVG, text string, retry func()) {
 		if card {
-			reviewCardNote(c, key, text, retry)
+			reviewCardNote(key, text, retry)
 			return
 		}
-		renderDiffStatusState(c, key, icon, text, "", retry)
+		renderDiffStatusState(key, icon, text, "", retry)
 	}
 	metadata := ReviewFileContent{Binary: file.Binary, TooLarge: file.TooLarge, Missing: file.Missing}
 	if reason := reviewFileReason(metadata); reason != "" {
@@ -377,10 +385,10 @@ func renderReviewFile(c *ui.Context, s *chatState, dp *diffPanelState, tid strin
 	entry := reviewContentFor(s, dp, key)
 	if entry.loading {
 		if card {
-			reviewCardLoading(c, "review-file-loading-"+file.Path)
+			reviewCardLoading("review-file-loading-" + file.Path)
 			return
 		}
-		reviewBusy(c, "review-file-loading")
+		reviewBusy("review-file-loading")
 		return
 	}
 	if entry.err != "" {
@@ -398,8 +406,8 @@ func renderReviewFile(c *ui.Context, s *chatState, dp *diffPanelState, tid strin
 		key.surface = surface[0]
 	}
 	view := reviewViewFor(dp, key, *entry.content, file.Language)
-	configureReviewHunkActions(c, s, dp, tid, snapshot, file, *entry.content, view)
-	configureReviewComments(c, s, dp, key, *entry.content, view)
-	renderReviewDiffView(c, fmt.Sprintf("review-diff-%s-%s", key.head, key.path), view, split, width, card)
-	renderReviewOrphanComments(c, s, dp, key, *entry.content)
+	configureReviewHunkActions(s, dp, tid, snapshot, file, *entry.content, view)
+	configureReviewComments(s, dp, key, *entry.content, view)
+	renderReviewDiffView(fmt.Sprintf("review-diff-%s-%s", key.head, key.path), view, split, width, card)
+	renderReviewOrphanComments(s, dp, key, *entry.content)
 }

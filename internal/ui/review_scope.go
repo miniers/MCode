@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
 
@@ -158,7 +157,7 @@ func (s *chatState) selectReviewScope(dp *diffPanelState, scope string) {
 }
 
 // renderReviewScope 用分段控件切换范围：全部、本轮、会话，有 PR 时追加 PR。
-func renderReviewScope(c *ui.Context, s *chatState, dp *diffPanelState) {
+func renderReviewScope(s *chatState, dp *diffPanelState) {
 	diffPanelMu.Lock()
 	scope, number := reviewScope(dp.scope), dp.prNumber
 	diffPanelMu.Unlock()
@@ -177,7 +176,7 @@ func renderReviewScope(c *ui.Context, s *chatState, dp *diffPanelState) {
 			selected = i
 		}
 	}
-	Segmented(c, "review-scope", &selected, segments, func(i int) {
+	Segmented("review-scope", &selected, segments, func(i int) {
 		s.selectReviewScope(dp, values[i])
 	})
 }

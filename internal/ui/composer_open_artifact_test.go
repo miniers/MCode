@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/openartifact"
@@ -84,7 +85,7 @@ func TestComposerOpenArtifactGrid(t *testing.T) {
 	if s.draft != "幻灯片 " {
 		t.Fatalf("选择 slides 后草稿 = %q, want %q", s.draft, "幻灯片 ")
 	}
-	ranges := s.mentionRanges(ui.RGB(0, 100, 200))
+	ranges := s.mentionRanges(style.RGB(0, 100, 200))
 	if len(ranges) != 1 {
 		t.Fatalf("选择 slides 后 Tag 数量 = %d, want 1", len(ranges))
 	}
@@ -109,7 +110,7 @@ func TestComposerOpenArtifactGrid(t *testing.T) {
 	if s.draft != "交付物 " {
 		t.Fatalf("选择不指定类型后草稿 = %q, want %q", s.draft, "交付物 ")
 	}
-	ranges = s.mentionRanges(ui.RGB(0, 100, 200))
+	ranges = s.mentionRanges(style.RGB(0, 100, 200))
 	if len(ranges) != 1 || ranges[0].Start != 0 || ranges[0].End != utf8.RuneCountInString("交付物") {
 		t.Fatalf("不指定类型 Tag 区间 = %+v", ranges)
 	}
@@ -128,7 +129,7 @@ func TestComposerOpenArtifactGrid(t *testing.T) {
 	if s.draft != "" {
 		t.Fatalf("退格未整段删除交付物胶囊，实际 = %q", s.draft)
 	}
-	if got := s.mentionRanges(ui.RGB(0, 100, 200)); len(got) != 0 {
+	if got := s.mentionRanges(style.RGB(0, 100, 200)); len(got) != 0 {
 		t.Fatalf("整段删除后不应残留 Tag: %+v", got)
 	}
 }
@@ -517,7 +518,7 @@ func TestOpenArtifactThemeSyncDeduplicatesAndUpdates(t *testing.T) {
 	if len(calls) != 1 || calls[0] != (openArtifactThemeCall{dark: false, accent: "#0062cc"}) {
 		t.Fatalf("启动后多帧渲染只应同步 1 次，实际 = %+v", calls)
 	}
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, Accent: ui.Hex("#112233")})
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, Accent: style.Hex("#112233")})
 	tt.Frame()
 	tt.Frame()
 	calls = client2.recordedThemeCalls()
@@ -530,7 +531,7 @@ func TestOpenArtifactThemeSyncDeduplicatesAndUpdates(t *testing.T) {
 	if len(calls) != 3 || calls[2] != (openArtifactThemeCall{dark: true, accent: "#112233"}) {
 		t.Fatalf("系统明暗变化后应同步新主题，实际 = %+v", calls)
 	}
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, Accent: ui.Hex("#445566")})
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, Accent: style.Hex("#445566")})
 	tt.Frame()
 	calls = client2.recordedThemeCalls()
 	if len(calls) != 4 || calls[3] != (openArtifactThemeCall{dark: true, accent: "#445566"}) {

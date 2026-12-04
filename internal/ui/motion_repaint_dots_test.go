@@ -14,9 +14,9 @@ func TestLiveDotsRepaintWithoutRebuild(t *testing.T) {
 		period time.Duration
 		view   func(*ui.Context)
 	}{
-		{"status", statusDotPulsePeriod, func(c *ui.Context) { StatusDot(c, nil, StatusRunning, "运行中") }},
-		{"capsule", swarmDispatchPulsePeriod, func(c *ui.Context) {
-			renderComposerCapsule(c, nil, composerCapsule{Key: "live", Label: "实时胶囊", Text: "运行中", Live: true})
+		{"status", statusDotPulsePeriod, func() { StatusDot(nil, StatusRunning, "运行中") }},
+		{"capsule", swarmDispatchPulsePeriod, func() {
+			renderComposerCapsule(nil, composerCapsule{Key: "live", Label: "实时胶囊", Text: "运行中", Live: true})
 		}},
 	}
 	for _, tc := range cases {
@@ -28,9 +28,9 @@ func TestLiveDotsRepaintWithoutRebuild(t *testing.T) {
 			t.Run(tc.name+"/"+name, func(t *testing.T) {
 				setAppReduceMotion(t, reduced)
 				builds := 0
-				tt := ui.NewTesterWith(func(c *ui.Context) {
+				tt := ui.NewTesterWith(func() {
 					builds++
-					tc.view(c)
+					tc.view()
 				}, 400, 100, ui.TesterOptions{
 					Preferences: ui.Preferences{ReduceMotion: reduced},
 					Now:         time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),

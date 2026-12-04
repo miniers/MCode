@@ -305,8 +305,8 @@ func TestTimelineTurnHeader_AutoCollapseFollowsSetting(t *testing.T) {
 				t.Fatalf("已结束回合应折叠成一项: %v", timelineItemIDs(items))
 			}
 			usage := TokenUsage{Input: 1200, Output: 356, DurationMs: 12000}
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderTimelineItem(c, s, fold, "", "", false, true, usage, 0)
+			tt := ui.NewTester(func() {
+				renderTimelineItem(s, fold, "", "", false, true, usage, 0)
 			}, 800, 600)
 			for i := 0; i < 4; i++ {
 				tt.Frame()

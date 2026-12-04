@@ -1,23 +1,28 @@
 package mcodeui
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // SectionCard 渲染设置分组及其内容。
-func SectionCard(c *ui.Context, key any, title string, body func()) ui.Element {
-	ctx := c
-	if key != nil {
-		ctx = c.Key(key)
-	}
-	return ui.Column(ctx).FillWidth().Radius(RadiusLG).Background(ThemeSurfaceCard(c)).
-		Border(Hairline, ThemeHairline(c)).Children(func() {
+func SectionCard(key any, title string, body func()) ui.Element {
+	col := ui.Column().Style(func() ui.Style {
+		return ui.Style{Width: s.Fill, Radius: RadiusLG, Background: ThemeSurfaceCard(), BorderWidth: Hairline, BorderColor: ThemeHairline()}
+	}).Children(func() {
 		if title != "" {
-			ui.Text(c, title).FontSize(uiFont(TypeFootnote)).FontWeight(600).
-				TextColor(ThemeSecondaryText(c)).Margin(Space4, Space4, 0, Space4)
+			ui.Text(title).Style(func() ui.Style {
+				return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), Margin: s.Pad(Space4, Space4, 0, Space4)}
+			})
 		}
 		if body != nil {
 			body()
 		}
 	})
+	if key != nil {
+		col.Key(key)
+	}
+	return col
 }
 
 // BannerProps 定义提示条内容和可选操作。
@@ -29,9 +34,9 @@ type BannerProps struct {
 	OnAction func()
 }
 
-type bannerPalette struct{ info, warning, danger, success ui.Color }
+type bannerPalette struct{ info, warning, danger, success s.Color }
 
-func bannerToneColor(tone Tone, colors bannerPalette) ui.Color {
+func bannerToneColor(tone Tone, colors bannerPalette) s.Color {
 	switch tone {
 	case ToneWarning:
 		return colors.warning
@@ -45,22 +50,30 @@ func bannerToneColor(tone Tone, colors bannerPalette) ui.Color {
 }
 
 // Banner 渲染语义提示及其可选操作。
-func Banner(c *ui.Context, p BannerProps) ui.Element {
-	ctx := c
-	if p.Key != nil {
-		ctx = c.Key(p.Key)
+func Banner(p BannerProps) ui.Element {
+	color := func() s.Color {
+		return bannerToneColor(p.Tone, bannerPalette{ThemeAccent(), ThemeWarning(), ThemeDanger(), ThemeSuccess()})
 	}
-	color := bannerToneColor(p.Tone, bannerPalette{ThemeAccent(c), ThemeWarning(c), ThemeDanger(c), ThemeSuccess(c)})
 	icon := IconInfo()
 	if p.Tone == ToneSuccess {
 		icon = IconCheck()
 	}
-	return ui.Row(ctx).FillWidth().Radius(RadiusMD).Padding(Space3, Space4).Gap(Space3).
-		AlignItems(ui.Center).Background(color.Alpha(0.1)).Border(Space1/4, color.Alpha(0.2)).Children(func() {
-		ui.Icon(c, icon).Size(IconSM, IconSM).TextColor(color)
-		ui.Text(c, p.Text).Grow(1).FontSize(uiFont(TypeBody)).TextColor(ThemePrimaryText(c))
+	row := ui.Row().Style(func() ui.Style {
+		c := color()
+		return ui.Style{Width: s.Fill, Radius: RadiusMD, Padding: s.Pad(Space3, Space4), Gap: Space3, Align: s.Center, Background: c.Alpha(0.1), BorderWidth: Space1 / 4, BorderColor: c.Alpha(0.2)}
+	}).Children(func() {
+		ui.Icon(icon).Style(func() ui.Style {
+			return ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: color()}
+		})
+		ui.Text(p.Text).Style(func() ui.Style {
+			return ui.Style{Grow: 1, FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()}
+		})
 		if p.Action != "" {
-			Button(c, ButtonOpts{Text: p.Action, Variant: ButtonGhost, Size: ControlSM, OnClick: p.OnAction})
+			Button(ButtonOpts{Text: p.Action, Variant: ButtonGhost, Size: ControlSM, OnClick: p.OnAction})
 		}
 	})
+	if p.Key != nil {
+		row.Key(p.Key)
+	}
+	return row
 }

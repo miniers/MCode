@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 )
@@ -25,8 +26,8 @@ func TestTerminalDockTransition(t *testing.T) {
 			s := newChatState(NewFakeClient())
 			defer s.close()
 			st := getTerminalState(s)
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				ui.Column(c.Key("shell")).Fill().Children(func() { renderTerminalDock(c, s) })
+			tt := ui.NewTesterWith(func() {
+				ui.Column().Key("shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderTerminalDock(s) })
 			}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			st.visible = true
 			tt.Frame()
@@ -110,9 +111,11 @@ func TestTerminal_Toggle(t *testing.T) {
 	fake := NewFakeClient()
 	s := newChatState(fake)
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.services = c.Services()
-		renderTerminalDock(c, s)
+		renderTerminalDock(s)
 	}, 800, 600)
 	_ = tt
 
@@ -158,7 +161,9 @@ func TestTerminal_CloseTerminals(t *testing.T) {
 		return nil
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.services = c.Services()
 	}, 800, 600)
 	_ = tt
@@ -243,9 +248,11 @@ func TestTerminal_NoSelectedThreadDoesNotCreate(t *testing.T) {
 	st := getTerminalState(s)
 	st.visible = true
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.services = c.Services()
-		renderTerminalDock(c, s)
+		renderTerminalDock(s)
 	}, 800, 600)
 
 	waitFor(t, tt, func() bool {
@@ -297,7 +304,9 @@ func TestTerminal_RunScriptInTerminal(t *testing.T) {
 		return nil
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.services = c.Services()
 	}, 800, 600)
 	_ = tt
@@ -363,7 +372,9 @@ func TestTerminal_EnvLangFallback(t *testing.T) {
 		return nil
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.services = c.Services()
 	}, 800, 600)
 	_ = tt
@@ -855,12 +866,14 @@ func TestTerminal_DockTabControls(t *testing.T) {
 	t.Cleanup(func() { closeTerminals(s) })
 	st := getTerminalState(s)
 	st.visible = true
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		if !s.initialized {
+			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 			s.services = c.Services()
 			s.initialized = true
 		}
-		renderTerminalDock(c, s)
+		renderTerminalDock(s)
 	}, 800, 600)
 	waitFor(t, tt, func() bool {
 		terminalMu.Lock()
@@ -905,7 +918,7 @@ func TestTerminal_NewTabFailureKeepsActiveTerminalVisible(t *testing.T) {
 	t.Cleanup(func() { closeTerminals(s) })
 	st := getTerminalState(s)
 	st.visible = true
-	tt := ui.NewTester(func(c *ui.Context) { renderTerminalDock(c, s) }, 800, 600)
+	tt := ui.NewTester(func() { renderTerminalDock(s) }, 800, 600)
 	waitFor(t, tt, func() bool {
 		terminalMu.Lock()
 		n := len(st.tabs["t1"])
@@ -953,12 +966,14 @@ func TestTerminal_RenderDuringExit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		if !s.initialized {
+			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 			s.services = c.Services()
 			s.initialized = true
 		}
-		renderTerminalDock(c, s)
+		renderTerminalDock(s)
 	}, 800, 600)
 	done := make(chan struct{})
 	terminalDone = func(*terminal.Terminal) <-chan struct{} { return done }
@@ -1539,9 +1554,11 @@ func TestTerminalDock_DefaultHeight(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	t.Cleanup(func() { closeTerminals(s) })
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.services = c.Services()
-		renderTerminalDock(c, s)
+		renderTerminalDock(s)
 	}, 800, 600)
 
 	if _, ok := tt.Find("拖动调整终端高度"); ok {
@@ -1570,11 +1587,13 @@ func TestTerminalDock_ResizerDrag(t *testing.T) {
 	t.Cleanup(func() { closeTerminals(s) })
 
 	// 顶部垫一块空白，让拖拽条不贴窗口上缘，向上拖时指针仍在窗口内。
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		s.services = c.Services()
-		ui.Column(c.Key("terminal-dock-test-shell")).Fill().Children(func() {
-			ui.Box(c.Key("terminal-dock-test-spacer")).FillWidth().Height(200)
-			renderTerminalDock(c, s)
+		ui.Column().Key("terminal-dock-test-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Box().Key("terminal-dock-test-spacer").Style(ui.Style{Width: style.Fill, Height: 200})
+			renderTerminalDock(s)
 		})
 	}, 800, 600)
 	st := getTerminalState(s)

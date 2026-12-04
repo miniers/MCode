@@ -17,8 +17,8 @@ func TestMagpieModelPanelShowsOperationError(t *testing.T) {
 	lib := &modelsLibraryView{ps: &ps}
 	st.piMagpie.loaded = true
 	st.piMagpie.endpoints = []PiMagpieEndpoint{{ID: "gateway"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderMagpieModelPanel(c, st, lib, ProviderInfo{}, "pi", magpieModelPanelOptions{})
+	tt := ui.NewTester(func() {
+		renderMagpieModelPanel(st, lib, ProviderInfo{}, "pi", magpieModelPanelOptions{})
 	}, 1000, 2000)
 	if !tt.HasText(ps.opErr) {
 		t.Fatal("面板没有显示模型操作错误")
@@ -49,9 +49,9 @@ func magpieModelPanelTester(t *testing.T, fake *FakeClient, setting AgentMagpieS
 	chat.providers = providers
 	st := NewSettingsState(settingsTestDir(t), nil, chat)
 	state := observeModelsPageState(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("magpie-panel-test")).Children(func() {
-			renderMagpieAgentModels(c, st, modelsPageLibrary(c, st), catalog, setting.Agent)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("magpie-panel-test").Children(func() {
+			renderMagpieAgentModels(st, modelsPageLibrary(st), catalog, setting.Agent)
 		})
 	}, 1000, 4000)
 	waitModelsPageLoaded(t, tt, state)

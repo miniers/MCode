@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 )
@@ -14,11 +15,11 @@ func TestSettingsRedesignShell_SwarmIconDistinctFromMagpie(t *testing.T) {
 	if IconSwarm() == IconNetwork() {
 		t.Fatal("IconSwarm 与 IconNetwork 不应指向同一图标")
 	}
-	swarmTT := ui.NewTester(func(c *ui.Context) {
-		ui.Icon(c, IconSwarm()).Size(IconLG, IconLG).TextColor(ThemePrimaryText(c))
+	swarmTT := ui.NewTester(func() {
+		ui.Icon(IconSwarm()).Style(ui.Style{Width: s.Px(IconLG), Height: s.Px(IconLG), TextColor: ThemePrimaryText()})
 	}, 48, 48)
-	networkTT := ui.NewTester(func(c *ui.Context) {
-		ui.Icon(c, IconNetwork()).Size(IconLG, IconLG).TextColor(ThemePrimaryText(c))
+	networkTT := ui.NewTester(func() {
+		ui.Icon(IconNetwork()).Style(ui.Style{Width: s.Px(IconLG), Height: s.Px(IconLG), TextColor: ThemePrimaryText()})
 	}, 48, 48)
 	swarmTT.Frame()
 	networkTT.Frame()
@@ -33,8 +34,8 @@ func TestSettingsRedesignShell_SidebarWidth220(t *testing.T) {
 		st.open = true
 		st.currentPage = "appearance"
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderSettingsWindow(c, st)
+		tt := ui.NewTester(func() {
+			renderSettingsWindow(st)
 		}, winW, 680)
 		tt.Frame()
 
@@ -76,8 +77,8 @@ func TestSettingsRedesignShell_RowMinHeight44(t *testing.T) {
 			},
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsTreeSection(c, st, section, false)
+	tt := ui.NewTester(func() {
+		renderSettingsTreeSection(st, section, false)
 	}, 680, 400)
 	tt.Frame()
 
@@ -97,8 +98,8 @@ func TestSettingsRedesignShell_ContentMaxWidth680(t *testing.T) {
 		st.open = true
 		st.currentPage = "general"
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderSettingsWindow(c, st)
+		tt := ui.NewTester(func() {
+			renderSettingsWindow(st)
 		}, winW, 680)
 		tt.Frame()
 
@@ -144,13 +145,13 @@ func TestSettingsRedesignShell_SheetWidthDefaults(t *testing.T) {
 				ID:    id,
 				Title: tc.name,
 				Width: tc.widthSpec,
-				Body:  func(c *ui.Context, st *SettingsState) { ui.Text(c, "内容") },
+				Body:  func(st *SettingsState) { ui.Text("内容") },
 			}
 			openSettingsSheet(st, id, "")
 			t.Cleanup(func() { closeSettingsSheet(st) })
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				renderSettingsTreeSheet(c, st, sh)
+			tt := ui.NewTester(func() {
+				renderSettingsTreeSheet(st, sh)
 			}, 1200, 800)
 			tt.Frame()
 
@@ -173,8 +174,8 @@ func TestSettingsRedesignShell_MagpieDisconnectedTitle(t *testing.T) {
 	st.open = true
 	st.currentPage = "general"
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsWindow(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsWindow(st)
 	}, 960, 680)
 	waitMagpie(t, tt, func() bool {
 		_, known := magpieConnected(st)
@@ -210,19 +211,19 @@ func TestSettingsRedesignShell_DisabledRowTitleHalfOpacity(t *testing.T) {
 	}
 
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
-	disabledTT := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Children(func() {
-			renderSettingsTreeSetting(c, st, disabledRow)
+	disabledTT := ui.NewTesterWith(func() {
+		ui.Column().Style(ui.Style{Width: s.Fill}).Children(func() {
+			renderSettingsTreeSetting(st, disabledRow)
 		})
 	}, 500, 120, opts)
-	enabledTT := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Children(func() {
-			renderSettingsTreeSetting(c, st, enabledRow)
+	enabledTT := ui.NewTesterWith(func() {
+		ui.Column().Style(ui.Style{Width: s.Fill}).Children(func() {
+			renderSettingsTreeSetting(st, enabledRow)
 		})
 	}, 500, 120, opts)
-	refHalfTT := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Opacity(0.5).Children(func() {
-			renderSettingsTreeSetting(c, st, enabledRow)
+	refHalfTT := ui.NewTesterWith(func() {
+		ui.Column().Style(ui.Style{Width: s.Fill, Opacity: s.Frac(0.5)}).Children(func() {
+			renderSettingsTreeSetting(st, enabledRow)
 		})
 	}, 500, 120, opts)
 
@@ -272,7 +273,7 @@ func TestSettingsRedesignShell_SheetEnterAnimationSettles(t *testing.T) {
 	sh := settingsSheet{
 		ID:    id,
 		Title: "动效测试面板",
-		Body:  func(c *ui.Context, st *SettingsState) { ui.Text(c, "面板正文") },
+		Body:  func(st *SettingsState) { ui.Text("面板正文") },
 	}
 
 	t.Run("开启动效时推进到结束后停止续帧", func(t *testing.T) {
@@ -280,8 +281,8 @@ func TestSettingsRedesignShell_SheetEnterAnimationSettles(t *testing.T) {
 		st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 		t.Cleanup(func() { closeSettingsSheet(st) })
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderSettingsTreeSheet(c, st, sh)
+		tt := ui.NewTester(func() {
+			renderSettingsTreeSheet(st, sh)
 		}, 1200, 800)
 		tt.Frame()
 
@@ -304,8 +305,8 @@ func TestSettingsRedesignShell_SheetEnterAnimationSettles(t *testing.T) {
 		openSettingsSheet(st, id, "")
 		t.Cleanup(func() { closeSettingsSheet(st) })
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			renderSettingsTreeSheet(c, st, sh)
+		tt := ui.NewTesterWith(func() {
+			renderSettingsTreeSheet(st, sh)
 		}, 1200, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 		if tt.FramePending() {
@@ -322,8 +323,8 @@ func TestSettingsRedesignShell_SavedBadgeCenteredInTitlebar(t *testing.T) {
 	st.showSaved = true
 	st.cfgMu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsWindow(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsWindow(st)
 	}, 960, 680)
 	tt.Frame()
 

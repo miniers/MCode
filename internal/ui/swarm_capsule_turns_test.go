@@ -199,14 +199,14 @@ func TestSwarmCapsuleRowsStewardLead(t *testing.T) {
 	}
 
 	// 汇报消息已经有胶囊展示，不再另起一条汇报行。
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
+	tt := ui.NewTester(func() {
+		s.init()
 		// 后台加载会改写面板状态，每帧显式复位，保证渲染看到的就是这个 Lead。
 		swarmPanelMu.Lock()
 		hp.loadedFor = stewardID
 		hp.setStateLocked(st)
 		swarmPanelMu.Unlock()
-		renderSwarmReportRow(c, s, report)
+		renderSwarmReportRow(s, report)
 	}, 800, 600)
 	tt.Frame()
 	if tt.HasText("子代理汇报详情") {

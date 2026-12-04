@@ -48,9 +48,9 @@ func TestUIReview18AutomationScopeSwitchRace(t *testing.T) {
 	defer stopAutomationWatch(s)
 
 	scope := "p1"
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		s.applyWorkspaceUpdates()
-		renderAutomationScopedBody(c, s, automationWorkspaceProps{ScopeID: scope})
+		renderAutomationScopedBody(s, automationWorkspaceProps{ScopeID: scope})
 	}, 800, 600)
 
 	done := make(chan struct{})

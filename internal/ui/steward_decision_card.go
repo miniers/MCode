@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -182,10 +183,11 @@ func (s *chatState) stewardDecisionState(decision stewardDecision) (res stewardD
 	return res, lastInteractiveID, draftEmpty
 }
 
-func renderStewardDecisionCard(c *ui.Context, s *chatState, m Message) ui.Element {
+func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
+	c := ui.Current()
 	decision, ok := parseStewardDecision(m.Text)
 	if !ok {
-		return renderStewardReply(c, s, m)
+		return renderStewardReply(s, m)
 	}
 	res, lastInteractiveID, draftEmpty := s.stewardDecisionState(decision)
 	result, remote, answered := res.text, res.remote, res.answered
@@ -200,101 +202,120 @@ func renderStewardDecisionCard(c *ui.Context, s *chatState, m Message) ui.Elemen
 	}
 	if !answered && !submitting && draftEmpty && lastInteractiveID == m.ID {
 		for key := ui.Key1; key <= ui.Key9; key++ {
+			// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 			if answer, valid := stewardDecisionShortcut(key, decision.Options); valid && c.Shortcut(0, key) {
 				s.answerStewardDecision(decision.ID, answer)
 			}
 		}
 	}
 
-	accent := ThemeAccent(c)
-	card := ui.Column(c.Key("steward-decision-" + m.ID)).FillWidth().
-		MaxWidth(timelineContentMaxWidth(s)).AlignSelf(ui.Center).Radius(RadiusLG).
-		Background(accent.Alpha(0.06).Over(ThemeSurface(c))).Padding(Space5).Gap(Space3)
+	accent := ThemeAccent()
+	card := ui.Column().Key("steward-decision-" + m.ID).Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
+		timelineContentMaxWidth(s)), AlignSelf: style.Center, Radius: RadiusLG, Background: accent.Alpha(0.06).Over(ThemeSurface()), Padding: style.Pad(
+
+		Space5), Gap: Space3})
 	target := float32(0)
 	if answered {
 		target = 1
 	}
-	state := card.AnimateTo("answered", target, ui.Animation{Duration: animateDuration(c, DurFast)})
-	card.Border(Hairline, accent.Alpha(0.25).Mix(ThemeBorder(c), state))
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
+	state := card.AnimateTo("answered", target, ui.Animation{Duration: animateDuration(DurFast)})
+	// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	card.Border(Hairline, accent.Alpha(0.25).Mix(ThemeBorder(), state))
 	return card.Children(func() {
-		ui.Row(c.Key("steward-decision-title-" + m.ID)).FillWidth().Gap(Space2).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, decision.ID).FontSize(scaledFont(TypeBody)).TextColor(ThemeSecondaryText(c))
-			ui.Text(c, decision.Question).FontSize(scaledFont(TypeBody)).TextColor(ThemePrimaryText(c)).Grow(1).Wrap().Shrink(1).MinWidth(0)
+		ui.Row().Key("steward-decision-title-" + m.ID).Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
+			ui.Text(decision.ID).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText()})
+			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			ui.Text(decision.Question).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)}).Shrink(1)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if decision.Task != "" {
 				if decision.TaskID != "" {
-					btn := ui.ButtonBase(c.Key("steward-decision-task-" + m.ID)).Label(decision.Task).Radius(RadiusSM).Shrink(1).MinWidth(0).
+					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					btn := ui.ButtonBase().Key("steward-decision-task-" + m.ID).Label(decision.Task).Style(ui.Style{Radius: RadiusSM, MinWidth: style.Px(0)}).Shrink(1).
 						OnClick(func() {
 							openStewardTaskDetail(s, KanbanTask{ID: decision.TaskID, Title: decision.Task, ThreadID: decision.Thread})
 						})
-					focusRing(c, btn)
-					scale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+					focusRing(btn)
+					// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+					scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
+					// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 					btn.Scale(scale, scale)
-					color := ThemeSecondaryText(c)
+					color := ThemeSecondaryText()
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 					if btn.Hovered() {
-						color = ThemePrimaryText(c)
-						btn.Background(ThemeHover(c))
+						color = ThemePrimaryText()
+						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						btn.Background(ThemeHover())
 					}
 					btn.Children(func() {
-						taskText := ui.Text(c, decision.Task).FontSize(scaledFont(TypeCaption)).TextColor(color).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
+						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						taskText := ui.Text(decision.Task).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: color, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1)
 						if taskText.Truncated() {
 							taskText.Tooltip(decision.Task)
 						}
 					})
 				} else {
-					ui.Text(c, decision.Task).FontSize(scaledFont(TypeCaption)).TextColor(ThemeSecondaryText(c)).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
+					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					ui.Text(decision.Task).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1)
 				}
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if answered {
-			ui.Row(c.Key("steward-decision-result-" + m.ID)).Gap(Space2).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, result).FontSize(scaledFont(TypeBody)).TextColor(ThemeSecondaryText(c))
+			ui.Row().Key("steward-decision-result-" + m.ID).Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
+				ui.Text(result).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText()})
 				if remote {
-					ui.Icon(c, IconSmartphone()).Size(12, 12).TextColor(ThemeSecondaryText(c)).Tooltip(locale.T("tlStewardDecisionRemoteTooltip"))
+					ui.Icon(IconSmartphone()).Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText()}).Tooltip(locale.T("tlStewardDecisionRemoteTooltip"))
 				}
 			})
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if answerError != "" {
-			ui.Text(c, answerError).FontSize(scaledFont(TypeBody)).TextColor(ThemeDanger(c)).FillWidth().Wrap()
+			ui.Text(answerError).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeDanger(), Width: style.Fill})
 		}
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, option := range decision.Options {
 			option := option
 			label := option.Key + " " + option.Text
-			btn := ui.ButtonBase(c.Key("steward-decision-option-"+m.ID+"-"+option.Key)).
-				Label(label).Disabled(submitting).FillWidth().Padding(Space2, Space3).Radius(RadiusSM).
-				Border(Hairline, ThemeBorder(c)).OnClick(func() {
+			btn := ui.ButtonBase().Key("steward-decision-option-" + m.ID + "-" + option.Key).
+				Label(label).Disabled(submitting).Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space2, Space3), Radius: RadiusSM, BorderWidth: Hairline, BorderColor: ThemeBorder()}).OnClick(func() {
 				s.answerStewardDecision(decision.ID, option.Key)
 			})
-			focusRing(c, btn)
+			focusRing(btn)
 			pressed := float32(0)
+			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
 			if !submitting && btn.Pressed() {
 				pressed = 1
 			}
-			press := btn.AnimateTo("press", pressed, ui.Animation{Duration: animateDuration(c, DurFast)})
-			bg := ThemeSurface(c)
+			press := btn.AnimateTo("press", pressed, ui.Animation{Duration: animateDuration(DurFast)})
+			bg := ThemeSurface()
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			if !submitting && btn.Hovered() {
-				bg = ThemeHover(c)
+				bg = ThemeHover()
 			}
-			fg := ThemePrimaryText(c)
+			fg := ThemePrimaryText()
 			if submitting {
-				fg = ThemeTertiaryText(c)
+				fg = ThemeTertiaryText()
 			}
-			btn.Background(bg.Mix(ThemeHover(c), press)).Children(func() {
-				ui.Row(c.Key("steward-decision-option-row-" + m.ID + "-" + option.Key)).FillWidth().Gap(Space2).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, label).FontSize(scaledFont(TypeBody)).TextColor(fg).Grow(1).Wrap().Shrink(1).MinWidth(0)
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			btn.Background(bg.Mix(ThemeHover(), press)).Children(func() {
+				ui.Row().Key("steward-decision-option-row-" + m.ID + "-" + option.Key).Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
+					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+					ui.Text(label).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: fg, Grow: 1, MinWidth: style.Px(0)}).Shrink(1)
 					if submitting && option.Key == selected {
-						LoadingIndicator(c, nil, "", IconSM)
+						LoadingIndicator(nil, "", IconSM)
 					} else if option.Key == decision.Recommended {
-						renderRecommendedBadge(c, "steward-decision-recommended-"+m.ID+"-"+option.Key)
+						renderRecommendedBadge("steward-decision-recommended-" + m.ID + "-" + option.Key)
 					}
 				})
 			})
 		}
-		ui.Row(c.Key("steward-decision-actions-" + m.ID)).Gap(Space2).Children(func() {
-			Button(c, ButtonProps{Key: "steward-decision-ignore-" + m.ID, Text: locale.T("tlStewardDecisionIgnore"), Disabled: submitting, Loading: submitting && selected == "忽略", Variant: ButtonSecondary, Size: ControlMD, OnClick: func() {
+		ui.Row().Key("steward-decision-actions-" + m.ID).Style(ui.Style{Gap: Space2}).Children(func() {
+			Button(ButtonProps{Key: "steward-decision-ignore-" + m.ID, Text: locale.T("tlStewardDecisionIgnore"), Disabled: submitting, Loading: submitting && selected == "忽略", Variant: ButtonSecondary, Size: ControlMD, OnClick: func() {
 				s.answerStewardDecision(decision.ID, "忽略")
 			}})
-			Button(c, ButtonProps{Key: "steward-decision-other-" + m.ID, Text: locale.T("tlStewardDecisionOther"), Disabled: submitting, Variant: ButtonSecondary, Size: ControlMD, OnClick: func() {
+			Button(ButtonProps{Key: "steward-decision-other-" + m.ID, Text: locale.T("tlStewardDecisionOther"), Disabled: submitting, Variant: ButtonSecondary, Size: ControlMD, OnClick: func() {
 				s.mu.Lock()
 				s.draft = stewardDecisionDraft(s.draft, decision.ID)
 				s.composerFocusRequest = true

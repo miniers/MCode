@@ -33,7 +33,7 @@ func leadTexts(tt *ui.Tester) string {
 
 func TestSwarmLeadRevealFinishesWhileBeeRuns(t *testing.T) {
 	s := newLeadRevealState()
-	tt := ui.NewTester(func(c *ui.Context) { renderChat(c, s) }, 900, 700)
+	tt := ui.NewTester(func() { renderChat(s) }, 900, 700)
 	setLeadRevealText(s, "开始处理，")
 	tt.Frame()
 	tt.Advance(3 * time.Second)
@@ -79,9 +79,9 @@ func TestSwarmLeadReduceMotionAndHistory(t *testing.T) {
 	setAppReduceMotion(t, true)
 	s := newLeadRevealState()
 	visible := true
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		if visible {
-			renderChat(c, s)
+			renderChat(s)
 		}
 	}, 900, 700)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
@@ -118,7 +118,7 @@ func TestSwarmLeadHistoryBaselineUsesVisibleText(t *testing.T) {
 	s.mu.Lock()
 	s.markRevealBaselineLocked(s.messages)
 	s.mu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) { renderChat(c, s) }, 900, 700)
+	tt := ui.NewTester(func() { renderChat(s) }, 900, 700)
 	if !strings.Contains(leadTexts(tt), "历史正文") {
 		t.Fatalf("历史正文应立即显示：%v", tt.Texts())
 	}

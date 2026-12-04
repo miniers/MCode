@@ -101,7 +101,7 @@ func TestModelPreferenceLoadCannotOverwriteWrite(t *testing.T) {
 	s.toggleModelFastMode(pin)
 	awaitPreferenceWrites(t, s, pin)
 	close(release)
-	tt := ui.NewTester(func(c *ui.Context) {}, 100, 100)
+	tt := ui.NewTester(func() {}, 100, 100)
 	waitFor(t, tt, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()

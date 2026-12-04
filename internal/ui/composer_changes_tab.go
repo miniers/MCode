@@ -2,10 +2,11 @@ package mcodeui
 
 import (
 	"context"
-	"fmt"
+
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -181,60 +182,55 @@ func threadChangeStatsFor(s *chatState, threadID string) (add, del, files int, o
 // 左侧是改动文件胶囊（文件数加增删行数，点击打开改动面板），中间是调用方传入的状态胶囊，
 // 右侧是「会话统计」按钮，几种信息共用一行，时间线底部不再重复占行。
 // 窄屏时胶囊可以换行，避免把右侧按钮挤出行外。
-func renderThreadChangesTab(c *ui.Context, s *chatState, add, del, files int, capsules []composerCapsule) {
-	renderThreadChangesTabFloating(c, s, add, del, files, capsules, false)
+func renderThreadChangesTab(s *chatState, add, del, files int, capsules []composerCapsule) {
+	renderThreadChangesTabFloating(s, add, del, files, capsules, false)
 }
 
-func renderThreadChangesTabFloating(c *ui.Context, s *chatState, add, del, files int, capsules []composerCapsule, floating bool) {
-	ui.Row(c.Key("composer-changes-row")).
-		FillWidth().
-		Gap(Space3).
-		Wrap().
-		AlignItems(ui.Center).
+func renderThreadChangesTabFloating(s *chatState, add, del, files int, capsules []composerCapsule, floating bool) {
+	ui.Row().Key("composer-changes-row").
+		Style(ui.Style{Width: style.Fill, Gap: Space3, Wrap: true, Align: style.Center}).
 		PassThrough().
 		Children(func() {
 			tabText := locale.T("cmpFilesCount", "count", files)
-			tab := ui.ButtonBase(c.Key("composer-changes-tab")).
+			tab := ui.ButtonBase().Key("composer-changes-tab").
 				Label(tabText).
 				Tooltip(locale.T("cmpChangesTabTip")).
-				Height(ControlSM).
-				Radius(RadiusLG).
-				Padding(Space0, Space3).
-				Border(Hairline, ThemeBorder(c)).
+				Style(ui.Style{Height: style.Px(ControlSM), Radius: RadiusLG, Padding: style.Pad(
+
+					Space0, Space3), BorderWidth: Hairline, BorderColor: ThemeBorder()}).
 				OnClick(func() {
 					s.toggleGitTabScope("session")
 				})
 			// 改动 tab 在停靠悬浮态下铺不透明 ThemeSurface 底，悬停时叠加 ThemeHover；Hero 模式维持透明底。
-			composerFloatingTabBg(c, tab, tab.Hovered(), floating)
-			scale := motionPressScale(c, tab, "button-press-scale", true && tab.Pressed())
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
+			composerFloatingTabBg(tab, tab.Hovered(), floating)
+			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+			scale := motionPressScale(tab, "button-press-scale", true && tab.Pressed())
+			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 			tab.Scale(scale, scale)
 			tab.Children(func() {
-				ui.Row(c.Key("composer-changes-tab-content")).
-					Gap(Space2).
-					AlignItems(ui.Center).
+				ui.Row().Key("composer-changes-tab-content").
+					Style(ui.Style{Gap: Space2, Align: style.Center}).
 					Children(func() {
-						ui.Text(c, tabText).
-							FontSize(scaledFont(TypeCaption)).
-							TextColor(ThemePrimaryText(c))
+						ui.Text(tabText).
+							Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemePrimaryText()})
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if add > 0 {
-							ui.Text(c, fmt.Sprintf("+%d", add)).
-								FontSize(scaledFont(TypeCaption)).
-								FontWeight(500).
-								TextColor(ThemeSuccess(c))
+							ui.Textf("+%d", add).
+								Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 500, TextColor: ThemeSuccess()})
 						}
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if del > 0 {
-							ui.Text(c, fmt.Sprintf("-%d", del)).
-								FontSize(scaledFont(TypeCaption)).
-								FontWeight(500).
-								TextColor(ThemeDanger(c))
+							ui.Textf("-%d", del).
+								Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 500, TextColor: ThemeDanger()})
 						}
 					})
 			})
 			for _, capsule := range capsules {
-				renderComposerCapsule(c, s, capsule)
+				renderComposerCapsule(s, capsule)
 			}
-			ui.Spacer(c)
-			renderSessionStatsButtonFloating(c, s, sessionStatsThreadID(s), "composer-session-stats", floating)
+			ui.Spacer()
+			renderSessionStatsButtonFloating(s, sessionStatsThreadID(s), "composer-session-stats", floating)
 		})
 }
 

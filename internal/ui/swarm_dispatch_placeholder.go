@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -150,25 +151,20 @@ func swarmDispatchPlaceholder(s *chatState, liveID string) swarmDispatchPlacehol
 
 // renderSwarmDispatchPlaceholder 渲染派发占位胶囊：尺寸、圆角、内边距与描边沿用 renderSwarmCapsuleButton
 // 的胶囊外观（同一套 RadiusXL / Space 令牌），但不带点击与浮窗，左侧是一个在 Draw 内重画的呼吸状态点。
-func renderSwarmDispatchPlaceholder(c *ui.Context, key string, view swarmDispatchPlaceholderView) {
+func renderSwarmDispatchPlaceholder(key string, view swarmDispatchPlaceholderView) {
 	if !view.Visible {
 		return
 	}
-	renderSwarmCapsuleFlow(c, key+"-row", func() {
-		pill := ui.Row(c.Key(key)).
-			MaxWidthPercent(100).
-			Radius(RadiusXL).
-			Padding(Space1, Space3, Space1, Space3).
-			Border(1, ThemeBorder(c)).
-			Background(ThemeSurface(c)).
-			AlignItems(ui.Center).
-			Gap(Space2)
-		accent := ThemeAccent(c)
-		reduced := reduceMotion(c)
+	renderSwarmCapsuleFlow(key+"-row", func() {
+		pill := ui.Row().Key(key).
+			Style(ui.Style{MaxWidth: style.Percent(100), Radius: RadiusXL, Padding: style.Pad(
+
+				Space1, Space3, Space1, Space3), BorderWidth: 1, BorderColor: ThemeBorder(), Background: ThemeSurface(), Align: style.Center, Gap: Space2})
+		accent := ThemeAccent()
+		reduced := reduceMotion()
 		pill.Children(func() {
-			ui.Box(c.Key(key+"-dot")).
-				Size(Space2, Space2).
-				Radius(RadiusPill).
+			ui.Box().Key(key + "-dot").
+				Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill}).
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					pulse := 1.0
 					if !reduced {
@@ -177,11 +173,8 @@ func renderSwarmDispatchPlaceholder(c *ui.Context, key string, view swarmDispatc
 					}
 					p.Fill(r, accent.Alpha(float32(pulse)), r.H/2)
 				})
-			ui.Text(c, view.Text).
-				FontSize(scaledFont(TypeFootnote)).
-				FontWeight(600).
-				TextColor(ThemeSecondaryText(c)).
-				SingleLine()
+			ui.Text(view.Text).
+				Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
 		})
 	})
 }

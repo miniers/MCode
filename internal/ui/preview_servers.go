@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -191,7 +192,8 @@ func browserServerProbe(ctx context.Context, url string) bool {
 	resp.Body.Close()
 	return true
 }
-func browserServerDiscoveryTick(c *ui.Context, s *chatState, threadID string) {
+func browserServerDiscoveryTick(s *chatState, threadID string) {
+	c := ui.Current()
 	if c == nil || s == nil || threadID == "" {
 		return
 	}
@@ -268,7 +270,7 @@ func browserServerDiscoveryTick(c *ui.Context, s *chatState, threadID string) {
 	}()
 }
 
-func renderBrowserServerCandidates(c *ui.Context, s *chatState, threadID string, quickPorts []string) {
+func renderBrowserServerCandidates(s *chatState, threadID string, quickPorts []string) {
 	if s != nil && threadID != "" {
 		s.mu.Lock()
 		active := s.selectedThreadID == threadID
@@ -289,7 +291,7 @@ func renderBrowserServerCandidates(c *ui.Context, s *chatState, threadID string,
 			d.mu.Unlock()
 		}
 	}
-	browserServerDiscoveryTick(c, s, threadID)
+	browserServerDiscoveryTick(s, threadID)
 	d := browserServerDiscoveryFor(s)
 	d.mu.Lock()
 	var discovered []browserServerCandidate
@@ -302,17 +304,22 @@ func renderBrowserServerCandidates(c *ui.Context, s *chatState, threadID string,
 	d.newCount = 0
 	d.mu.Unlock()
 	render := func(key, label, target string) {
-		btn := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(target).Radius(RadiusXS).Padding(Space0, Space2).Background(ThemeOverlay(c, .06)).Transition(motionListItem(c))
-		btnScale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+		btn := ui.ButtonBase().Key(key).Label(label).Tooltip(target).Style(ui.Style{Radius: RadiusXS, Padding: style.Pad(Space0, Space2), Background: ThemeOverlay(.06)}).Transition(motionListItem())
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+		btnScale := motionPressScale(btn, "button-press-scale", btn.Pressed())
+		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 		btn.Scale(btnScale, btnScale)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 		if btn.Hovered() {
-			btn.Background(ThemeHover(c))
+			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			btn.Background(ThemeHover())
 		}
-		if btn.Clicked() {
+		btn.OnClick(func() {
 			openPreviewURL(s, target)
-		}
+		})
 		btn.Children(func() {
-			ui.Text(c, label).FontSize(codeFontSize()).Font("monospace").FontWeight(500).TextColor(ThemeSecondaryText(c))
+			ui.Text(label).Style(ui.Style{FontSize: codeFontSize(), Font: "monospace", FontWeight: 500, TextColor: ThemeSecondaryText()})
 		})
 	}
 	for _, x := range discovered {
@@ -321,15 +328,17 @@ func renderBrowserServerCandidates(c *ui.Context, s *chatState, threadID string,
 	for _, port := range quickPorts {
 		render("preview-port-"+port, port, "http://localhost:"+port)
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if newCount > 0 {
 		count := newCount
-		badge := ui.Row(c.Key("preview-server-discovery-badge")).Gap(Space1).AlignItems(ui.Center)
+		badge := ui.Row().Key("preview-server-discovery-badge").Style(ui.Style{Gap: Space1, Align: style.Center})
 		badge.Children(func() {
-			ui.Text(c, "+").FontSize(uiFont(TypeCaption))
+			ui.Text("+").Style(ui.Style{FontSize: uiFont(TypeCaption)})
+			// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 			prev := ui.Local(badge, "server-count", func() int { return count })
-			_, fade := motionNumberProgress(c, badge, *prev != count)
+			_, fade := motionNumberProgress(badge, *prev != count)
 			*prev = count
-			ui.Text(c, strconv.Itoa(count)).FontSize(codeFontSize()).TextColor(ThemeAccent(c).Alpha(fade))
+			ui.Text(strconv.Itoa(count)).Style(ui.Style{FontSize: codeFontSize(), TextColor: ThemeAccent().Alpha(fade)})
 		})
 	}
 }

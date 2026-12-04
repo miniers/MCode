@@ -63,9 +63,9 @@ func TestImagePreviewGIF_AnimatedPlaysAndCloses(t *testing.T) {
 	s.imagePreview = &imagePreviewState{url: path, alt: "anim-gif"}
 
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		builds++
-		renderImagePreviewOverlay(c, s)
+		renderImagePreviewOverlay(s)
 	}, 400, 300)
 
 	waitForPreviewCondition(t, tt, "多帧 GIF 创建播放器", func() bool {
@@ -132,9 +132,9 @@ func TestImagePreviewGIF_SingleFrameNoPlayer(t *testing.T) {
 	s.imagePreview = &imagePreviewState{url: path, alt: "single-gif"}
 
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		builds++
-		renderImagePreviewOverlay(c, s)
+		renderImagePreviewOverlay(s)
 	}, 400, 300)
 
 	waitForPreviewCondition(t, tt, "单帧 GIF 加载完成", func() bool {
@@ -170,9 +170,9 @@ func TestImagePreviewGIF_ReduceMotionNoPlayer(t *testing.T) {
 	s.imagePreview = &imagePreviewState{url: path, alt: "reduced-gif"}
 
 	builds := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func() {
 		builds++
-		renderImagePreviewOverlay(c, s)
+		renderImagePreviewOverlay(s)
 	}, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	waitForPreviewCondition(t, tt, "减少动效下 GIF 首帧加载完成", func() bool {
@@ -256,9 +256,9 @@ func TestImagePreviewGIF_SwitchImageClosesPlayer(t *testing.T) {
 	s.imagePreview = &imagePreviewState{url: gifPath, alt: "gif"}
 
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		builds++
-		renderImagePreviewOverlay(c, s)
+		renderImagePreviewOverlay(s)
 	}, 400, 300)
 
 	waitForPreviewCondition(t, tt, "切换前 GIF 创建播放器", func() bool {
@@ -312,9 +312,9 @@ func TestImagePreviewGIF_CorruptFallbackToStatic(t *testing.T) {
 	s.imagePreview = &imagePreviewState{url: path, alt: "broken-gif"}
 
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		builds++
-		renderImagePreviewOverlay(c, s)
+		renderImagePreviewOverlay(s)
 	}, 400, 300)
 
 	waitForPreviewCondition(t, tt, "损坏 GIF 回退错误提示", func() bool {

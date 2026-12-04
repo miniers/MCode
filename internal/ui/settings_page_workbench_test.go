@@ -114,7 +114,7 @@ func TestSettingsPageWorkbench_Tree(t *testing.T) {
 	st.cfg.Workbench.StuckNudgeTimeout = 600
 	st.cfg.Workbench.StuckInterruptTimeout = 1800
 
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 	waitFor(t, tt, func() bool { return tt.HasText("Api Design") })
 
 	texts := make(map[string]bool)
@@ -179,7 +179,7 @@ func TestSettingsWorkbenchReviewValueUnchanged(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	value := false
 	st.cfg.Workbench.KanbanAutoReview = &value
-	ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 	if st.cfg.Workbench.KanbanAutoReview == nil || *st.cfg.Workbench.KanbanAutoReview {
 		t.Fatal("渲染设置页改变了自动送审配置")
 	}
@@ -188,7 +188,7 @@ func TestSettingsWorkbenchReviewValueUnchanged(t *testing.T) {
 func TestSettingsWorkbenchCommandShellPlatform(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	visible := runtime.GOOS == "windows"
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 	if got := tt.HasText("命令 shell"); got != visible {
 		t.Errorf("命令 shell 行可见性为 %v，期望 %v", got, visible)
 	}
@@ -364,9 +364,9 @@ func TestSettingsDependentControls(t *testing.T) {
 	st.cfg.Startup.ShowTrayIcon = false
 	st.cfg.Workbench.ContextInjectsGuidance = new(bool)
 	st.cfg.Workbench.KanbanMCPEnabled = new(bool)
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderPageWorkbench(c, st)
-		renderSettingsTreeSetting(c, st, quit)
+	tt := ui.NewTester(func() {
+		renderPageWorkbench(st)
+		renderSettingsTreeSetting(st, quit)
 	}, 1000, 4000)
 	waitFor(t, tt, func() bool { return tt.HasText("Api Design") })
 	if !tt.HasText("退出应用") {
@@ -412,11 +412,11 @@ func TestSettingsSheetOpenIn(t *testing.T) {
 		{Name: "Cursor", AppPath: "/Applications/Cursor.app", Enabled: true},
 		{Name: "Zed", AppPath: "/Applications/Zed.app", Enabled: true},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderPageWorkbench(c, st)
+	tt := ui.NewTester(func() {
+		renderPageWorkbench(st)
 		if openSheet, _ := settingsTreeSheetState(st); openSheet != "" {
 			if sheet, ok := settingsTreeSheetOf(openSheet); ok {
-				renderSettingsTreeSheet(c, st, sheet)
+				renderSettingsTreeSheet(st, sheet)
 			}
 		}
 	}, 1000, 4000)
@@ -450,7 +450,7 @@ func TestWorkbenchSettings_ToggleAndPersist(t *testing.T) {
 	s.projects = []Project{{ID: "p1", Name: "demo", Path: newWorkbenchProject(t, nil, map[string]string{"api-design.md": "# API"})}}
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, nil, s)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 	waitFor(t, tt, func() bool { return tt.HasText("Api Design") })
 
 	initialGuidance := st.cfg.Workbench.ContextGuidanceEnabled()
@@ -515,7 +515,7 @@ func TestWorkbenchSettings_NoCustomDocs(t *testing.T) {
 	s.projects = []Project{{ID: "p1", Name: "demo", Path: newWorkbenchProject(t, nil, nil)}}
 
 	st := NewSettingsState(settingsTestDir(t), nil, s)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 420, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 420, 4000)
 
 	waitFor(t, tt, func() bool { return tt.HasText("Notes") })
 	if tt.HasText("标准 ") || tt.HasText(" · 自定义 ") {
@@ -534,7 +534,7 @@ func TestWorkbenchSettings_NoManifest(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	// 未选择任何项目，workbenchContextManifest 返回 nil。
 	st := NewSettingsState(settingsTestDir(t), nil, s)
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 
 	if n := countText(tt, "未建立项目文档"); n != 1 {
 		t.Fatalf("“未建立项目文档”应只出现一次，实际 %d 次: %v", n, tt.Texts())
@@ -587,7 +587,7 @@ func TestWorkbenchSettings_StandardDocsListed(t *testing.T) {
 	}
 
 	// 开关渲染：标准文档开关置灰，自定义文档可切换，保存的 key 为 refID。
-	tt := ui.NewTester(func(c *ui.Context) { renderPageWorkbench(c, st) }, 1000, 4000)
+	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
 	waitFor(t, tt, func() bool { return tt.HasText("Instructions") })
 	if err := tt.Click("切换Instructions"); err != nil {
 		t.Fatalf("standard doc switch should be disabled: %v", err)
@@ -617,11 +617,11 @@ func TestSettingsWorkbench_WorktreeSheetAndSourceControl(t *testing.T) {
 	globalArchiveWorktreeState.items = []archiveWorktreeItem{{Path: "/wt/example", Clean: true}}
 	globalArchiveWorktreeState.mu.Unlock()
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderPageSourceControl(c, st)
+	tt := ui.NewTester(func() {
+		renderPageSourceControl(st)
 		if id, _ := settingsTreeSheetState(st); id != "" {
 			if sh, ok := settingsTreeSheetOf(id); ok {
-				renderSettingsTreeSheet(c, st, sh)
+				renderSettingsTreeSheet(st, sh)
 			}
 		}
 	}, 1000, 5000)
@@ -715,8 +715,8 @@ func TestGlobalInstructionsEditor_StackedLayoutAndInlineControls(t *testing.T) {
 	st.Open()
 	st.selectSettingsPage("workbench")
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderSettingsWindow(c, st)
+	tt := ui.NewTesterWith(func() {
+		renderSettingsWindow(st)
 	}, 1000, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 
@@ -760,8 +760,8 @@ func TestGlobalInstructionsEditor_SaveUpdatesDiskAndState(t *testing.T) {
 	st.Open()
 	st.selectSettingsPage("workbench")
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderSettingsWindow(c, st)
+	tt := ui.NewTesterWith(func() {
+		renderSettingsWindow(st)
 	}, 1200, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 
@@ -839,8 +839,8 @@ func TestGlobalInstructionsEditor_CloseConfirmAndDiscard(t *testing.T) {
 	st.Open()
 	st.selectSettingsPage("workbench")
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderSettingsWindow(c, st)
+	tt := ui.NewTesterWith(func() {
+		renderSettingsWindow(st)
 	}, 1200, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 
@@ -901,8 +901,8 @@ func TestGlobalInstructionsEditor_CloseUnmodifiedDirectly(t *testing.T) {
 	st.Open()
 	st.selectSettingsPage("workbench")
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderSettingsWindow(c, st)
+	tt := ui.NewTesterWith(func() {
+		renderSettingsWindow(st)
 	}, 1200, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 
@@ -946,8 +946,8 @@ func TestGlobalInstructionsEditor_MotionSettles(t *testing.T) {
 	st.Open()
 	st.selectSettingsPage("workbench")
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderSettingsWindow(c, st)
+	tt := ui.NewTesterWith(func() {
+		renderSettingsWindow(st)
 	}, 1200, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
 	tt.Frame()
 	if tt.FramePending() {

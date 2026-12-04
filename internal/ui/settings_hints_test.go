@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -101,10 +102,10 @@ func TestSettingHintCopy(t *testing.T) {
 }
 
 func TestSettingHintTooltipOnHover(t *testing.T) {
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c.Key("test-hint-rows")).FillWidth().Children(func() {
-			SettingRow(c, "row-motion", "动效", func() {})
-			SettingRow(c, "row-no-hint-test", "无说明项", func() {})
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Key("test-hint-rows").Style(ui.Style{Width: s.Fill}).Children(func() {
+			SettingRow("row-motion", "动效", func() {})
+			SettingRow("row-no-hint-test", "无说明项", func() {})
 		})
 	}, 400, 240, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 

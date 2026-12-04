@@ -1,7 +1,7 @@
 package mcodeui
 
 import (
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"mcode/internal/git"
 )
 
@@ -9,22 +9,22 @@ import (
 const gitGroupHeaderHeight float32 = 26
 
 // gitStatusPresentation 是文件树、改动与 Git 面板共用的状态色来源。
-func gitStatusPresentation(c *ui.Context, code byte) (letter string, color ui.Color) {
+func gitStatusPresentation(code byte) (letter string, color s.Color) {
 	switch code {
 	case 'M':
-		return "M", ThemeWarning(c)
+		return "M", ThemeWarning()
 	case 'A':
-		return "A", ThemeSuccess(c)
+		return "A", ThemeSuccess()
 	case 'D':
-		return "D", ThemeDanger(c)
+		return "D", ThemeDanger()
 	case 'R', 'C':
-		return string(code), ThemeAccent(c)
+		return string(code), ThemeAccent()
 	case '?':
-		return "?", ThemeSuccess(c).Alpha(0.7)
+		return "?", ThemeSuccess().Alpha(0.7)
 	case 'U':
-		return "!", ThemeDanger(c)
+		return "!", ThemeDanger()
 	default:
-		return "", ThemeSecondaryText(c)
+		return "", ThemeSecondaryText()
 	}
 }
 
@@ -33,6 +33,6 @@ func gitEntryConflicted(e git.StatusEntry) bool {
 		(e.Index == 'A' && e.Worktree == 'A') || (e.Index == 'D' && e.Worktree == 'D')
 }
 
-func gitLaneColors(c *ui.Context) [6]ui.Color {
-	return [6]ui.Color{ThemeAccent(c), ThemeSuccess(c), ThemeWarning(c), ThemePlan(c), ThemeCaution(c), ThemeSecondaryText(c)}
+func gitLaneColors() [6]s.Color {
+	return [6]s.Color{ThemeAccent(), ThemeSuccess(), ThemeWarning(), ThemePlan(), ThemeCaution(), ThemeSecondaryText()}
 }

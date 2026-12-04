@@ -24,8 +24,8 @@ func TestSwarmPresetAddedShownOnce(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSwarmPresetsPanel(c, st, providers)
+	tt := ui.NewTester(func() {
+		renderSwarmPresetsPanel(st, providers)
 	}, 900, 4000)
 	tt.Frame()
 	if err := tt.Click("预设组合"); err != nil {
@@ -46,8 +46,8 @@ func TestSwarmPresetAddedShownOnce(t *testing.T) {
 func TestMagpieNewGatewayHidesQuotaRow(t *testing.T) {
 	testenv.TempHome(t)
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderMagpieGatewaySheetBody(c, st, "")
+	tt := ui.NewTester(func() {
+		renderMagpieGatewaySheetBody(st, "")
 	}, 1200, 4000)
 	tt.Frame()
 
@@ -73,9 +73,9 @@ func TestModelsCatalogNoReadonlyLabel(t *testing.T) {
 			},
 		},
 	}
-	panel := ui.NewTester(func(c *ui.Context) {
+	panel := ui.NewTester(func() {
 		for _, def := range cliProviderSheetSections(st, "claude", lib) {
-			def.Render(c, st)
+			def.Render(st)
 		}
 	}, 1000, 4000)
 	panel.Frame()

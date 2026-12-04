@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/config"
@@ -120,7 +121,7 @@ func remoteTLSDisabledStatus(st *SettingsState, _ bool) string {
 // remoteTLSToggleControl 是 HTTPS 开关：开启时按当前端口建立监听，关闭时清空监听地址。
 type remoteTLSToggleControl struct{}
 
-func (remoteTLSToggleControl) render(c *ui.Context, st *SettingsState, s setting) {
+func (remoteTLSToggleControl) render(st *SettingsState, s setting) {
 	toggleFunc(
 		func(st *SettingsState) (bool, bool) {
 			st.mu.Lock()
@@ -141,7 +142,7 @@ func (remoteTLSToggleControl) render(c *ui.Context, st *SettingsState, s setting
 			st.mu.Unlock()
 			st.save()
 		},
-	).render(c, st, s)
+	).render(st, s)
 }
 
 func (remoteTLSToggleControl) reset(cfg *config.Config) { cfg.Remote.TLSListen = "" }
@@ -149,8 +150,8 @@ func (remoteTLSToggleControl) reset(cfg *config.Config) { cfg.Remote.TLSListen =
 // remoteTLSPortControl 是 HTTPS 端口：只在 HTTPS 已启用时写回监听地址。
 type remoteTLSPortControl struct{}
 
-func (remoteTLSPortControl) render(c *ui.Context, st *SettingsState, s setting) {
-	remoteTLSPortControl{}.renderDisabled(c, st, s, false)
+func (remoteTLSPortControl) render(st *SettingsState, s setting) {
+	remoteTLSPortControl{}.renderDisabled(st, s, false)
 }
 
 // remoteTLSPortErrorText 校验 HTTPS 端口文本是否为 1–65535 的整数；未初始化的空草稿不报错。
@@ -165,14 +166,14 @@ func remoteTLSPortErrorText(text string, initialized bool) string {
 	return ""
 }
 
-func (remoteTLSPortControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (remoteTLSPortControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	st.mu.Lock()
 	portText := st.remote.tlsPortText
 	fieldsInit := st.remote.tlsFieldsInit
 	st.mu.Unlock()
 	errText := remoteTLSPortErrorText(portText, fieldsInit)
 
-	ui.Column(c.Key("col-remote-tls-port-control")).Gap(Space1).Children(func() {
+	ui.Column().Key("col-remote-tls-port-control").Style(ui.Style{Gap: Space1}).Children(func() {
 		textFunc(
 			func(st *SettingsState) (string, bool) {
 				st.mu.Lock()
@@ -198,11 +199,11 @@ func (remoteTLSPortControl) renderDisabled(c *ui.Context, st *SettingsState, s s
 				})
 			},
 			strconv.Itoa(config.DefaultRemoteTLSPort),
-		).withWidth(settingsTextFieldWidth).renderDisabled(c, st, s, disabled)
+		).withWidth(settingsTextFieldWidth).renderDisabled(st, s, disabled)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errText != "" {
-			ui.Text(c, errText).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(ThemeDanger(c))
+			ui.Text(errText).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 		}
 	})
 }
@@ -212,25 +213,24 @@ func (remoteTLSPortControl) reset(cfg *config.Config) { cfg.Remote.TLSListen = "
 // remoteTLSTokenControl 是 Cloudflare API 令牌：已保存只写「已保存」，输入框只收新值。
 type remoteTLSTokenControl struct{}
 
-func (remoteTLSTokenControl) render(c *ui.Context, st *SettingsState, s setting) {
-	remoteTLSTokenControl{}.renderDisabled(c, st, s, false)
+func (remoteTLSTokenControl) render(st *SettingsState, s setting) {
+	remoteTLSTokenControl{}.renderDisabled(st, s, false)
 }
 
-func (remoteTLSTokenControl) renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool) {
+func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	st.mu.Lock()
 	hasToken := st.remote.tlsHasToken
 	busy := st.remote.tlsBusy
 	clearConfirm := st.remote.tlsTokenClearConfirm
 	st.mu.Unlock()
 
-	ui.Row(c.Key("row-remote-tls-token-controls")).
-		Gap(Space3).
-		AlignItems(ui.Center).
+	ui.Row().Key("row-remote-tls-token-controls").
+		Style(ui.Style{Gap: Space3, Align: style.Center}).
 		Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if hasToken {
-				ui.Text(c, locale.T("setPageSaved")).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeSecondaryText(c))
+				ui.Text(locale.T("setPageSaved")).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			}
 
 			placeholder := locale.T("setPageRemoteTLSTokenPlaceholder")
@@ -249,12 +249,12 @@ func (remoteTLSTokenControl) renderDisabled(c *ui.Context, st *SettingsState, s 
 					st.mu.Unlock()
 				},
 				placeholder,
-			).withWidth(settingsTextFieldWidth).withSecret().renderDisabled(c, st, s, disabled)
+			).withWidth(settingsTextFieldWidth).withSecret().renderDisabled(st, s, disabled)
 
 			st.mu.Lock()
 			trimmed := strings.TrimSpace(st.remote.tlsTokenInput)
 			st.mu.Unlock()
-			Button(c, ButtonOpts{
+			Button(ButtonOpts{
 				Key:      "btn-remote-tls-token-save",
 				Text:     locale.T("commonSave"),
 				Label:    locale.T("setPageRemoteTLSSaveToken"),
@@ -268,20 +268,23 @@ func (remoteTLSTokenControl) renderDisabled(c *ui.Context, st *SettingsState, s 
 				},
 			})
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if hasToken {
-				clearBtn := ui.ButtonBase(c.Key("btn-remote-tls-token-clear")).
+				clearBtn := ui.ButtonBase().Key("btn-remote-tls-token-clear").
 					Label(locale.T("setPageRemoteTLSClearToken")).
 					Tooltip(locale.T("setPageRemoteTLSClearTokenTip")).
-					Radius(RadiusSM).
-					Padding(Space1, settingsCompactPadX).
-					Background(ThemeHover(c))
+					Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+						Space1, settingsCompactPadX), Background: ThemeHover()})
 				{
-					scale := motionPressScale(c, clearBtn, "button-press-scale", clearBtn.Pressed())
+					// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+					scale := motionPressScale(clearBtn, "button-press-scale", clearBtn.Pressed())
+					// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 					clearBtn.Scale(scale, scale)
 				}
 				if disabled || busy {
 					clearBtn.Disabled(true)
 				}
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 				if clearBtn.Clicked() && !disabled && !busy {
 					st.mu.Lock()
 					st.remote.tlsTokenClearConfirm = true
@@ -289,12 +292,12 @@ func (remoteTLSTokenControl) renderDisabled(c *ui.Context, st *SettingsState, s 
 					st.invalidate()
 				}
 				clearBtn.Children(func() {
-					ui.Text(c, locale.T("setPageClear")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
+					ui.Text(locale.T("setPageClear")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 				})
 			}
 		})
 
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:             "modal-drag-remote-tls-token-clear",
 		Open:            clearConfirm,
 		Tone:            ConfirmDanger,
@@ -323,17 +326,17 @@ func (remoteTLSTokenControl) renderDisabled(c *ui.Context, st *SettingsState, s 
 // remoteTLSEntryControl 是 HTTPS 入口：没真正启动监听时不给可复制地址。
 type remoteTLSEntryControl struct{}
 
-func (remoteTLSEntryControl) render(c *ui.Context, st *SettingsState, s setting) {
+func (remoteTLSEntryControl) render(st *SettingsState, s setting) {
 	st.mu.Lock()
 	startedURL := st.remote.tls.StartedURL
 	st.mu.Unlock()
 	if startedURL == "" {
 		return
 	}
-	ui.Row(c.Key("row-remote-tls-entry-control")).Gap(Space3).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, startedURL).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)).SingleLine()
+	ui.Row().Key("row-remote-tls-entry-control").Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
+		ui.Text(startedURL).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 		copyLabel := locale.T("setPageRemoteTLSCopyEntry")
-		CopyButton(c, CopyButtonProps{Key: "btn-copy-tls-entry", Label: copyLabel, Tooltip: copyLabel, Text: locale.T("commonCopy"), Mode: CopyText, Value: func() string { return startedURL }})
+		CopyButton(CopyButtonProps{Key: "btn-copy-tls-entry", Label: copyLabel, Tooltip: copyLabel, Text: locale.T("commonCopy"), Mode: CopyText, Value: func() string { return startedURL }})
 	})
 }
 
@@ -384,7 +387,7 @@ func remoteTLSFeedback(st *SettingsState, _ bool) string {
 // remoteTLSActionsControl 是证书操作：申请、导入与移除，移除前弹确认框。
 type remoteTLSActionsControl struct{}
 
-func (remoteTLSActionsControl) render(c *ui.Context, st *SettingsState, s setting) {
+func (remoteTLSActionsControl) render(st *SettingsState, s setting) {
 	st.mu.Lock()
 	tls := st.remote.tls
 	tlsBusy := st.remote.tlsBusy
@@ -396,63 +399,66 @@ func (remoteTLSActionsControl) render(c *ui.Context, st *SettingsState, s settin
 	// 移除按钮只看证书本身是否装好：Configured 仅表示 TLSListen 非空，
 	// 只填过端口没签发时不该允许「移除证书」。
 	certInstalled := remoteTLSCertInstalled(tls)
-	ui.Row(c.Key("row-remote-tls-action-buttons")).
-		Gap(Space3).
-		AlignItems(ui.Center).
+	ui.Row().Key("row-remote-tls-action-buttons").
+		Style(ui.Style{Gap: Space3, Align: style.Center}).
 		Children(func() {
-			issueBtn := ui.ButtonBase(c.Key("btn-remote-tls-issue")).
+			issueBtn := ui.ButtonBase().Key("btn-remote-tls-issue").
 				Label(locale.T("setPageRemoteTLSIssue")).
 				Tooltip(locale.T("setPageRemoteTLSIssueTip")).
-				Radius(RadiusSM).
-				Padding(Space1, settingsCompactPadX).
-				Background(ThemeHover(c))
+				Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+					Space1, settingsCompactPadX), Background: ThemeHover()})
 			{
-				scale := motionPressScale(c, issueBtn, "button-press-scale", issueBtn.Pressed())
+				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+				scale := motionPressScale(issueBtn, "button-press-scale", issueBtn.Pressed())
+				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 				issueBtn.Scale(scale, scale)
 			}
 			if tlsBusy || cfgDomain == "" || !hasToken {
 				issueBtn.Disabled(true)
 			}
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			if issueBtn.Clicked() && !tlsBusy && cfgDomain != "" && hasToken {
 				issueRemoteTLSCertificate(st)
 			}
 			issueBtn.Children(func() {
-				ui.Text(c, locale.T("setPageRemoteTLSIssue")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeAccent(c))
+				ui.Text(locale.T("setPageRemoteTLSIssue")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 			})
 
-			importBtn := ui.ButtonBase(c.Key("btn-remote-tls-import")).
+			importBtn := ui.ButtonBase().Key("btn-remote-tls-import").
 				Label(locale.T("setPageRemoteTLSImport")).
 				Tooltip(locale.T("setPageRemoteTLSImportTip")).
-				Radius(RadiusSM).
-				Padding(Space1, settingsCompactPadX).
-				Background(ThemeHover(c))
+				Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+					Space1, settingsCompactPadX), Background: ThemeHover()})
 			{
-				scale := motionPressScale(c, importBtn, "button-press-scale", importBtn.Pressed())
+				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+				scale := motionPressScale(importBtn, "button-press-scale", importBtn.Pressed())
 				importBtn.Scale(scale, scale)
 			}
 			if tlsBusy {
 				importBtn.Disabled(true)
 			}
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			if importBtn.Clicked() && !tlsBusy {
 				importRemoteTLSCertificate(st)
 			}
 			importBtn.Children(func() {
-				ui.Text(c, locale.T("setPageRemoteTLSImport")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeAccent(c))
+				ui.Text(locale.T("setPageRemoteTLSImport")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 			})
 
-			removeBtn := ui.ButtonBase(c.Key("btn-remote-tls-remove")).
+			removeBtn := ui.ButtonBase().Key("btn-remote-tls-remove").
 				Label(locale.T("setPageRemoteTLSRemove")).
 				Tooltip(locale.T("setPageRemoteTLSRemoveTip")).
-				Radius(RadiusSM).
-				Padding(Space1, settingsCompactPadX).
-				Background(ThemeHover(c))
+				Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+					Space1, settingsCompactPadX), Background: ThemeHover()})
 			{
-				scale := motionPressScale(c, removeBtn, "button-press-scale", removeBtn.Pressed())
+				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+				scale := motionPressScale(removeBtn, "button-press-scale", removeBtn.Pressed())
 				removeBtn.Scale(scale, scale)
 			}
 			if tlsBusy || !certInstalled {
 				removeBtn.Disabled(true)
 			}
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			if removeBtn.Clicked() && !tlsBusy && certInstalled {
 				// 移除后 HTTPS 入口立即下线，与撤销设备一样先二次确认。
 				st.mu.Lock()
@@ -461,24 +467,24 @@ func (remoteTLSActionsControl) render(c *ui.Context, st *SettingsState, s settin
 				st.invalidate()
 			}
 			removeBtn.Children(func() {
-				ui.Text(c, locale.T("setPageRemoteTLSRemove")).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
+				ui.Text(locale.T("setPageRemoteTLSRemove")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 			})
 		})
 
 	if tlsRemoveConfirm {
-		renderRemoteTLSRemoveConfirmModal(c, st)
+		renderRemoteTLSRemoveConfirmModal(st)
 	}
 }
 
 // renderRemoteTLSRemoveConfirmModal 渲染移除证书前的确认框。
-func renderRemoteTLSRemoveConfirmModal(c *ui.Context, st *SettingsState) {
+func renderRemoteTLSRemoveConfirmModal(st *SettingsState) {
 	closeModal := func() {
 		st.mu.Lock()
 		st.remote.tlsRemoveConfirm = false
 		st.mu.Unlock()
 		st.invalidate()
 	}
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:             modalDragRemoteTLSRemove,
 		Open:            true,
 		Tone:            ConfirmDanger,

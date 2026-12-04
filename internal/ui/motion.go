@@ -4,6 +4,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -41,54 +42,77 @@ var motionEaseStandard = EaseSnap
 // motionEaseEmphasis 给需要「落定感」的位移用（数字滚动、展开）：后段比标准曲线更慢。
 var motionEaseEmphasis = ui.CubicBezier(0.2, 0.9, 0.1, 1)
 
-var appReduceMotion atomic.Bool
+var (
+	// appReduceMotion 是应用内减少动效开关的信号，只在主线程写（storeReduceMotion）。
+	appReduceMotion = ui.NewSignal(false)
+	// appReduceMotionNow 是同一个值的原子镜像，供非响应式和跨线程读取。
+	appReduceMotionNow atomic.Bool
+)
 
-func reduceMotion(c *ui.Context) bool {
-	// 减少动效只看应用内开关，有意不读系统偏好。
-	return appReduceMotion.Load()
+// storeReduceMotion 写入应用内开关；与 setActiveTheme 一样在主线程调用。
+func storeReduceMotion(on bool) {
+	appReduceMotionNow.Store(on)
+	appReduceMotion.Set(on)
 }
 
-func animateDuration(c *ui.Context, d time.Duration) time.Duration {
-	if reduceMotion(c) {
+// reduceMotion 在 Style 函数、Effect、Watch 里读取并被追踪；视图体和 Draw 里用 reduceMotionPeek。
+func reduceMotion() bool {
+	// 减少动效只看应用内开关，有意不读系统偏好。
+	return appReduceMotion.Get()
+}
+
+// reduceMotionPeek 读取开关但不追踪，任何线程都可调用。
+func reduceMotionPeek() bool { return appReduceMotionNow.Load() }
+
+// animateDuration 在减少动效时返回 0。
+// 不要直接填进 ui.Animation.Duration：1.0 里 0 表示弹簧，用 motionAnimateTo 或预设。
+func animateDuration(d time.Duration) time.Duration {
+	if reduceMotionPeek() {
 		return 0
 	}
 	return d
 }
 
+// motionAnimateTo 返回跟随 target 的动画值：每次目标变化时才看开关，
+// 减少动效下直接跳到目标，所以开关切换后无需重建。在组件里创建一次。
+func motionAnimateTo(target func() float32, d time.Duration, ease ui.Easing) *ui.Animated {
+	a := ui.Animation{Duration: d, Ease: ease}
+	x := ui.NewAnimated(ui.Untrack(target), a)
+	ui.Watch(target, func(v, _ float32) {
+		if reduceMotionPeek() {
+			x.Jump(v)
+			return
+		}
+		x.Animate(v, a)
+	})
+	return x
+}
+
 // staggerDelayFor 返回第 i 项交错入场的延迟：减少动效时整体关闭（返回 0），
 // 否则按 step 线性递增；i 为 0 或更小时没有延迟。
 // 名字避开 tokens.go 里按令牌算基准延迟的 staggerDelay(i)。
-func staggerDelayFor(c *ui.Context, i int, step time.Duration) time.Duration {
-	if reduceMotion(c) || i <= 0 {
+func staggerDelayFor(i int, step time.Duration) time.Duration {
+	if reduceMotionPeek() || i <= 0 {
 		return 0
 	}
 	return time.Duration(i) * step
 }
 
-// motionUnfoldBody 渲染可折叠内容：open 为真时按内容高度展开并淡入，为假时收起到 0 高。
-// 收起过程中用 ClipY 裁掉溢出部分；内容高度未知（首帧、内容刚出现）时直接给满，
-// 宁可先完整显示，也不让内容闪一下空白。
-func motionUnfoldBody(c *ui.Context, key string, open bool, fn func()) {
-	target := float32(0)
-	if open {
-		target = 1
-	}
-	clip := ui.Column(c.Key(key)).FillWidth().Shrink(0)
-	var k float32
-	if reduceMotion(c) {
-		k = clip.Jump(key+"/unfold", target)
-	} else {
-		k = clip.AnimateTo(key+"/unfold", target, ui.Animation{Duration: motionUnfold, Ease: motionEaseStandard})
-	}
-	clip.Children(func() {
-		// 完全收起时不再建内容子树：省掉布局与测量，也让已经收起的文字搜不到。
-		if !open && k == 0 {
-			return
+// motionUnfoldStyle 是折叠区块展开/收起的样式：占位在 0 与内容高度之间过渡并淡入淡出。
+var motionUnfoldStyle = ui.Style{
+	Transition: &ui.Transition{Animation: ui.Animation{Duration: motionUnfold, Ease: motionEaseStandard}, Opacity: true},
+	Enter:      motionCollapsed,
+	Exit:       motionCollapsed,
+}
+
+// motionUnfoldBody 渲染可折叠内容：open 为真时按内容高度展开并淡入，为假时收起到 0 高并卸载内容
+// （省掉布局与测量，也让已经收起的文字搜不到）。open 是 bool 信号、Memo 或函数。
+func motionUnfoldBody[V ui.BoolValue](key string, open V, fn func()) {
+	ui.Show(open, func() {
+		st := ui.Style{Width: s.Fill, NoShrink: true}
+		if !reduceMotionPeek() {
+			st = st.With(motionUnfoldStyle)
 		}
-		inner := ui.Column(c.Key(key + "/body")).FillWidth().Shrink(0)
-		inner.Children(fn)
-		if h := inner.LayoutBounds().H; h > 0 && k < 1 {
-			clip.ClipY().Height(k * h).Opacity(k)
-		}
+		ui.Column().Key(key).Style(st).Children(fn)
 	})
 }

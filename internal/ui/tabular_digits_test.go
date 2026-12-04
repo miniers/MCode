@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,20 +15,21 @@ func TestTabularDigits(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			open := true
-			tt := ui.NewTester(func(c *ui.Context) {
-				applyAppTheme(c)
-				ui.Column(c).AlignItems(ui.Start).Children(func() {
+			tt := ui.NewTester(func() {
+				applyAppTheme()
+				ui.Column().Style(ui.Style{Align: s.Start}).Children(func() {
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if overlay {
-						anchor := ui.Box(c).Width(20).Height(20)
-						appPopover(c, anchor, &open, nil, func() {
-							ui.Column(c).AlignItems(ui.Start).Children(func() {
-								ui.Text(c, "111").FontSize(32)
-								ui.Text(c, "888").FontSize(32)
+						anchor := ui.Box().Style(ui.Style{Width: 20, Height: 20})
+						appPopover(anchor, &open, nil, func() {
+							ui.Column().Style(ui.Style{Align: s.Start}).Children(func() {
+								ui.Text("111").Style(ui.Style{FontSize: 32})
+								ui.Text("888").Style(ui.Style{FontSize: 32})
 							})
 						})
 					} else {
-						ui.Text(c, "111").FontSize(32)
-						ui.Text(c, "888").FontSize(32)
+						ui.Text("111").Style(ui.Style{FontSize: 32})
+						ui.Text("888").Style(ui.Style{FontSize: 32})
 					}
 				})
 			}, 400, 300)

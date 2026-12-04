@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -50,9 +51,9 @@ func TestCustomProviderName(t *testing.T) {
 			Provider: "custom-432db46a",
 			Model:    "claude-sonnet-4",
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(420).Children(func() {
-				renderSwarmCapsuleHeader(c, s, bee, "lead|bee-custom-1")
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: 420}).Children(func() {
+				renderSwarmCapsuleHeader(s, bee, "lead|bee-custom-1")
 			})
 		}, 480, 320)
 		tt.Frame()
@@ -67,9 +68,9 @@ func TestCustomProviderName(t *testing.T) {
 			Provider: "custom-432db46a",
 			Model:    "claude-sonnet-4",
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(sidebarHoverCardWidth).Children(func() {
-				renderSidebarHoverCardBody(c, s, th)
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: style.Px(sidebarHoverCardWidth)}).Children(func() {
+				renderSidebarHoverCardBody(s, th)
 			})
 		}, 400, 600)
 		tt.Frame()
@@ -86,8 +87,8 @@ func TestCustomProviderName(t *testing.T) {
 			Provider: "custom-432db46a",
 			Model:    "claude-sonnet-4",
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderSwarmBeeRow(c, s, bee, 0)
+		tt := ui.NewTester(func() {
+			renderSwarmBeeRow(s, bee, 0)
 		}, 800, 400)
 		tt.Frame()
 		assertGatewayShown(t, tt, "我的网关 / claude-sonnet-4")

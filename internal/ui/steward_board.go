@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -234,16 +235,18 @@ func stewardBoardSignal(task KanbanTask, group int) string {
 	}
 }
 
-func renderStewardBoard(c *ui.Context, s *chatState, groups stewardGroups) {
-	ui.Column(c.Key("steward-board")).Width(stewardBoardWidth).FillHeight().Shrink(0).
-		BorderWidth(0, 0, 0, 1).BorderColor(ThemeBorder(c)).Transition(motionSidePanel(c, false)).Children(func() {
-		renderStewardBoardList(c, s, groups)
+func renderStewardBoard(s *chatState, groups stewardGroups) {
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Column().Key("steward-board").Style(ui.Style{Width: style.Px(stewardBoardWidth), Height: style.Fill, NoShrink: true, Borders: style.Pad(
+		0, 0, 0, 1), BorderColor: ThemeBorder()}).Transition(motionSidePanel(false)).Children(func() {
+		renderStewardBoardList(s, groups)
 	})
 }
 
-func renderStewardBoardList(c *ui.Context, s *chatState, groups stewardGroups) {
-	ui.Scroll(c.Key("steward-board-scroll")).FillWidth().Grow(1).Children(func() {
-		ui.Column(c.Key("steward-board-groups")).FillWidth().Padding(Space3, Space2).Gap(Space3).Children(func() {
+func renderStewardBoardList(s *chatState, groups stewardGroups) {
+	ui.ScrollView().Key("steward-board-scroll").Style(ui.Style{Width: style.Fill, Grow: 1}).Children(func() {
+		ui.Column().Key("steward-board-groups").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space2), Gap: Space3}).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for group, tasks := range groups {
 				if len(tasks) == 0 {
 					continue
@@ -253,57 +256,70 @@ func renderStewardBoardList(c *ui.Context, s *chatState, groups stewardGroups) {
 					locale.T("tlStewardGroupInProgress"),
 					locale.T("tlStewardGroupDone"),
 				}[group]
-				ui.Column(c.Key("steward-board-group-" + strconv.Itoa(group))).FillWidth().Children(func() {
-					header := ui.Row(c.Key("steward-board-title-"+strconv.Itoa(group))).FillWidth().AlignItems(ui.Center).Gap(Space2).Padding(Space2, Space2)
+				ui.Column().Key("steward-board-group-" + strconv.Itoa(group)).Style(ui.Style{Width: style.Fill}).Children(func() {
+					header := ui.Row().Key("steward-board-title-" + strconv.Itoa(group)).Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2, Padding: style.Pad(Space2, Space2)})
 					var chevronRotation float32
 					if group == 2 {
-						header.Radius(RadiusSM).Focusable().KeepFocus().Label(name).Cursor(ui.CursorPointer)
+						// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
+						// TODO(mygo 1.0): .Radius is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						header.Radius(RadiusSM).Focusable().KeepFocus().Label(name).Cursor(style.CursorPointer)
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 						if header.Hovered() {
-							header.Background(ThemeHover(c))
+							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							header.Background(ThemeHover())
 						}
-						focusRing(c, header)
-						if header.Clicked() {
+						focusRing(header)
+						// TODO(mygo 1.0): this handler changes s.stewardBoard.doneOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						header.OnClick(func() {
 							s.stewardBoard.doneOpen = !s.stewardBoard.doneOpen
-						}
+						})
 						header.Expanded(s.stewardBoard.doneOpen)
 						chevronTarget := float32(0)
 						if s.stewardBoard.doneOpen {
 							chevronTarget = 90
 						}
-						chevronRotation = header.AnimateTo("steward-board-done-chevron", chevronTarget, ui.Animation{Duration: animateDuration(c, motionUnfold), Ease: motionEaseStandard})
+						// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
+						chevronRotation = header.AnimateTo("steward-board-done-chevron", chevronTarget, ui.Animation{Duration: animateDuration(motionUnfold), Ease: motionEaseStandard})
 					}
 					header.Children(func() {
 						if group == 2 {
-							ui.Icon(c, IconChevronRight()).Size(11, 11).TextColor(ThemeSecondaryText(c)).Rotate(chevronRotation)
+							// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
+							ui.Icon(IconChevronRight()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeSecondaryText()}).Rotate(chevronRotation)
 						}
-						ui.Text(c, name).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c))
-						rollingNumber(c, "steward-board-count-"+strconv.Itoa(group), len(tasks))
+						ui.Text(name).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+						rollingNumber("steward-board-count-"+strconv.Itoa(group), len(tasks))
 					})
 					renderTasks := func() {
 						for _, task := range tasks {
 							task := task
-							row := ui.Column(c.Key("steward-board-task-"+task.ID)).FillWidth().MinWidth(0).Padding(Space2, Space2).Gap(Space1).Radius(RadiusSM).Focusable().KeepFocus().Label(task.Title).Cursor(ui.CursorPointer).Transition(motionListItem(c))
+							// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+							row := ui.Column().Key("steward-board-task-" + task.ID).Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Padding: style.Pad(Space2, Space2), Gap: Space1, Radius: RadiusSM, Cursor: style.CursorPointer}).Focusable().KeepFocus().Label(task.Title).Transition(motionListItem())
+							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 							if row.Hovered() {
-								row.Background(ThemeHover(c))
+								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+								row.Background(ThemeHover())
 							}
-							focusRing(c, row)
-							if row.Clicked() {
+							focusRing(row)
+							// TODO(mygo 1.0): this handler changes s.stewardBoard.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+							row.OnClick(func() {
 								stewardTaskOpen(s, task)
 								s.stewardBoard.open = false
-							}
+							})
 							row.Children(func() {
-								ui.Row(c.Key("steward-board-task-title-" + task.ID)).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(Space2).Children(func() {
+								ui.Row().Key("steward-board-task-title-" + task.ID).Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Align: style.Center, Gap: Space2}).Children(func() {
 									if stewardTaskUnread(s, task) {
-										ui.Box(c.Key("steward-board-unread-"+task.ID)).Size(Space1, Space1).Radius(RadiusPill).Background(ThemeAccent(c)).Shrink(0)
+										ui.Box().Key("steward-board-unread-" + task.ID).Style(ui.Style{Width: style.Px(Space1), Height: style.Px(Space1), Radius: RadiusPill, Background: ThemeAccent(), NoShrink: true})
 									}
-									ui.Box(c.Key("steward-board-dot-"+task.ID)).Size(Space2, Space2).Radius(RadiusPill).Background(kanbanStatusColor(c, kanbanDisplayColumn(task))).Shrink(0)
-									titleText := ui.Text(c, task.Title).FontSize(uiFont(TypeBody)).TextColor(ThemePrimaryText(c)).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…")
+									ui.Box().Key("steward-board-dot-" + task.ID).Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: kanbanStatusColor(kanbanDisplayColumn(task)), NoShrink: true})
+									// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+									titleText := ui.Text(task.Title).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"}).Shrink(1)
 									if titleText.Truncated() {
 										titleText.Tooltip(task.Title)
 									}
 								})
 								if signal := stewardBoardSignal(task, group); signal != "" {
-									signalText := ui.Text(c, signal).FontSize(uiFont(TypeFootnote)).TextColor(ThemeSecondaryText(c)).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+									signalText := ui.Text(signal).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Width: style.Fill, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
 									if signalText.Truncated() {
 										signalText.Tooltip(signal)
 									}
@@ -312,7 +328,7 @@ func renderStewardBoardList(c *ui.Context, s *chatState, groups stewardGroups) {
 						}
 					}
 					if group == 2 {
-						motionUnfoldBody(c, "steward-board-done-body", s.stewardBoard.doneOpen, renderTasks)
+						motionUnfoldBody("steward-board-done-body", s.stewardBoard.doneOpen, renderTasks)
 					} else {
 						renderTasks()
 					}
@@ -322,7 +338,7 @@ func renderStewardBoardList(c *ui.Context, s *chatState, groups stewardGroups) {
 	})
 }
 
-func renderStewardBoardBadge(c *ui.Context, s *chatState) {
+func renderStewardBoardBadge(s *chatState) {
 	groups := s.stewardBoardGroupsCached()
 	if stewardBoardCount(groups) == 0 {
 		return
@@ -332,20 +348,24 @@ func renderStewardBoardBadge(c *ui.Context, s *chatState) {
 	if count > 0 {
 		label = locale.T("tlStewardTasksCount", "count", count)
 	}
-	btn := ui.ButtonBase(c.Key("steward-board-badge")).Label(label).Padding(Space1, Space2).Radius(RadiusSM).OnClick(func() { s.stewardBoard.open = !s.stewardBoard.open })
-	focusRing(c, btn)
-	scale := motionPressScale(c, btn, "button-press-scale", btn.Pressed())
+	btn := ui.ButtonBase().Key("steward-board-badge").Label(label).Style(ui.Style{Padding: style.Pad(Space1, Space2), Radius: RadiusSM}).OnClick(func() { s.stewardBoard.open = !s.stewardBoard.open })
+	focusRing(btn)
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
+	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 	btn.Scale(scale, scale)
 	btn.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if count > 0 {
-			rollingNumber(c, "steward-board-badge-count", count)
+			rollingNumber("steward-board-badge-count", count)
 		} else {
-			ui.Icon(c, IconCheck()).Size(IconSM, IconSM).TextColor(ThemeSecondaryText(c))
+			ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
 		}
 	})
-	appPopover(c.Key("steward-board-popover"), btn, &s.stewardBoard.open, nil, func() {
-		popoverCard(c, ui.Column(c.Key("steward-board-popover-card"))).Width(stewardBoardWidth).MaxHeight(480).Children(func() {
-			renderStewardBoardList(c, s, groups)
+	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+	appPopover(btn, &s.stewardBoard.open, nil, func() {
+		popoverCard(ui.Column().Key("steward-board-popover-card")).Style(ui.Style{Width: style.Px(stewardBoardWidth), MaxHeight: 480}).Children(func() {
+			renderStewardBoardList(s, groups)
 		})
 	})
 }
@@ -376,7 +396,7 @@ func openStewardTaskDetail(s *chatState, task KanbanTask) {
 	s.openTaskDetail(task)
 }
 
-func renderStewardTaskDetailSheet(c *ui.Context, s *chatState) {
+func renderStewardTaskDetailSheet(s *chatState) {
 	if s == nil || s.tasksWindowView != "" {
 		return
 	}
@@ -396,9 +416,9 @@ func renderStewardTaskDetailSheet(c *ui.Context, s *chatState) {
 	if ksDetailTaskID == "" {
 		return
 	}
-	renderTaskDetailDrawerSheet(c, taskDetailDrawerSheetOpts{
+	renderTaskDetailDrawerSheet(taskDetailDrawerSheetOpts{
 		SheetKey: "steward-task-detail-sheet",
 		OnClose:  s.closeTaskDetail,
-		Content:  func() { renderTaskDetailContent(c, s, ks) },
+		Content:  func() { renderTaskDetailContent(s, ks) },
 	})
 }

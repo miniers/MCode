@@ -1,13 +1,14 @@
 package mcodeui
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/locale"
 	"mcode/internal/providers/agy"
 )
 
-func renderAgyChannelRow(c *ui.Context, st *SettingsState, locked bool) {
+func renderAgyChannelRow(st *SettingsState, locked bool) {
 	st.mu.Lock()
 	setting := st.providerRows.settings["agy"]
 	_, loaded := st.providerRows.settings["agy"]
@@ -17,18 +18,19 @@ func renderAgyChannelRow(c *ui.Context, st *SettingsState, locked bool) {
 	st.mu.Unlock()
 	disabled := locked || saving || !loaded
 	acpSupported := agy.ACPSupported(version)
-	renderSettingRow(c, "row-agy-channel", locale.T("setExtAgyConnectionMethod"), func() {
+	renderSettingRow("row-agy-channel", locale.T("setExtAgyConnectionMethod"), func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if acpSupported {
-			ui.Text(c, "ACP").FontSize(uiFont(TypeBody)).TextColor(ThemeSecondaryText(c))
+			ui.Text("ACP").Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if setting.AgyPrintModeConfirmed {
-			ui.Row(c.Key("agy-channel-confirmed")).
-				AlignItems(ui.Center).
-				Gap(Space3).
+			ui.Row().Key("agy-channel-confirmed").
+				Style(ui.Style{Align: style.Center, Gap: Space3}).
 				Children(func() {
-					ui.Text(c, locale.T("setExtAgyPrintMode")).FontSize(uiFont(TypeBody)).TextColor(ThemeSecondaryText(c))
-					Button(c, ButtonOpts{
+					ui.Text(locale.T("setExtAgyPrintMode")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+					Button(ButtonOpts{
 						Key:      "btn-agy-printmode-revoke",
 						Text:     locale.T("setExtRevoke"),
 						Variant:  ButtonSecondary,
@@ -41,7 +43,7 @@ func renderAgyChannelRow(c *ui.Context, st *SettingsState, locked bool) {
 				})
 			return
 		}
-		Button(c, ButtonOpts{
+		Button(ButtonOpts{
 			Key:      "btn-agy-printmode-enable",
 			Text:     locale.T("setExtAgyUsePrintMode"),
 			Variant:  ButtonDanger,
@@ -55,31 +57,34 @@ func renderAgyChannelRow(c *ui.Context, st *SettingsState, locked bool) {
 			},
 		})
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !acpSupported {
-		renderSettingRow(c, "row-agy-channel-update", locale.T("setExtAgyRequiresVersion"), func() {
+		renderSettingRow("row-agy-channel-update", locale.T("setExtAgyRequiresVersion"), func() {
 			_, available := providerTerminalCommand(st, "agy", "update")
 			updateLabel := locale.T("setExtUpdate")
-			btn := ui.ButtonBase(c.Key("btn-agy-channel-update")).Label(updateLabel).Disabled(!available).Radius(RadiusSM).Padding(settingsPillPadX, Space4).Background(ThemeHover(c))
+			btn := ui.ButtonBase().Key("btn-agy-channel-update").Label(updateLabel).Disabled(!available).Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(settingsPillPadX, Space4), Background: ThemeHover()})
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			if btn.Clicked() && available {
 				launchProviderTerminalAction(st, "agy", "update")
 			}
-			btn.Children(func() { ui.Text(c, updateLabel).FontSize(uiFont(TypeBody)).TextColor(ThemeAccent(c)) })
+			btn.Children(func() { ui.Text(updateLabel).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()}) })
 		})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if saveErr != "" {
-		ui.Text(c, saveErr).FontSize(uiFont(TypeFootnote)).TextColor(ThemeDanger(c))
+		ui.Text(saveErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 	}
 }
 
 // renderAgyPrintModeConfirm 把低版本 agy 启用单次输出的封号风险确认框放在设置卡片及二级面板之上。
-func renderAgyPrintModeConfirm(c *ui.Context, st *SettingsState) {
+func renderAgyPrintModeConfirm(st *SettingsState) {
 	if st == nil {
 		return
 	}
 	st.mu.Lock()
 	open := st.providerRows.agyPrintModeConfirmOpen
 	st.mu.Unlock()
-	RenderConfirmDialog(c, ConfirmDialog{
+	RenderConfirmDialog(ConfirmDialog{
 		Key:             "agy-printmode-confirm",
 		Open:            open,
 		Tone:            ConfirmDanger,

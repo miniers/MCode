@@ -23,8 +23,8 @@ func TestRaceAutomationShellList(t *testing.T) {
 	as.unread = map[string]int{"a1": 1}
 	automationMu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderAutomationScopedBody(c, s, automationWorkspaceProps{ScopeID: ""})
+	tt := ui.NewTester(func() {
+		renderAutomationScopedBody(s, automationWorkspaceProps{ScopeID: ""})
 	}, 800, 600)
 
 	done := make(chan struct{})
@@ -86,8 +86,8 @@ func TestRaceKanbanModalProjects(t *testing.T) {
 	as.chooseProjectOpen = true
 	automationMu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderTasksShell(c, s)
+	tt := ui.NewTester(func() {
+		renderTasksShell(s)
 	}, 960, 600)
 
 	done := make(chan struct{})
@@ -139,8 +139,8 @@ func TestRaceBackupPasswordDialog(t *testing.T) {
 	backupUI.source = "/tmp/backup-0.mcodebackup"
 	backupUI.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderBackupPasswordDialog(c, st)
+	tt := ui.NewTester(func() {
+		renderBackupPasswordDialog(st)
 	}, 800, 600)
 
 	done := make(chan struct{})

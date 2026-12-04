@@ -9,8 +9,8 @@ import (
 func TestSettingsTLSCopyMigration(t *testing.T) {
 	st := &SettingsState{}
 	st.remote.tls.StartedURL = "https://mcode.example:8443"
-	tester := ui.NewTester(func(c *ui.Context) {
-		remoteTLSEntryControl{}.render(c, st, setting{})
+	tester := ui.NewTester(func() {
+		remoteTLSEntryControl{}.render(st, setting{})
 	}, 500, 100)
 	if tester.Clipboard() != "" {
 		t.Fatal("点击前不应写入剪贴板")
@@ -29,8 +29,8 @@ func TestSettingsRemoteEntryCopyMigration(t *testing.T) {
 	}
 	st := &SettingsState{}
 	st.remote.status = RemoteStatus{State: RemoteStateRunning, Port: 43117, StartedListen: "192.0.2.1:43117"}
-	tester := ui.NewTester(func(c *ui.Context) {
-		remoteEntryControl{}.render(c, st, setting{})
+	tester := ui.NewTester(func() {
+		remoteEntryControl{}.render(st, setting{})
 	}, 600, 100)
 	if tester.Clipboard() != "" {
 		t.Fatal("点击前不应写入剪贴板")
@@ -49,8 +49,8 @@ func TestSettingsArchiveEmptyMigration(t *testing.T) {
 	globalArchiveState.mu.Lock()
 	globalArchiveState.loaded = true
 	globalArchiveState.mu.Unlock()
-	tester := ui.NewTester(func(c *ui.Context) {
-		renderPageArchive(c, nil)
+	tester := ui.NewTester(func() {
+		renderPageArchive(nil)
 	}, 1000, 1000)
 	if !tester.HasText("暂无已归档会话") {
 		t.Fatalf("未显示归档空态标题：%v", tester.Texts())

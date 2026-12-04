@@ -52,7 +52,7 @@ func TestReviewCardsFetchEachBodyOnceAtListedHead(t *testing.T) {
 		setReviewCardOpenLocked(dp, file.Path, true)
 	}
 	diffPanelMu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) { renderReviewPanel(c, s, dp) }, 800, 2400)
+	tt := ui.NewTester(func() { renderReviewPanel(s, dp) }, 800, 2400)
 	calls := func() (n int) {
 		client.atMu.Lock()
 		defer client.atMu.Unlock()
@@ -100,7 +100,7 @@ func TestReviewCardsCollapsedByDefault(t *testing.T) {
 		client.SetReviewSnapshot("t1", "turn", "turn-1", path, full)
 	}
 	dp := getDiffPanelState(s)
-	tt := ui.NewTester(func(c *ui.Context) { renderReviewPanel(c, s, dp) }, 800, 600)
+	tt := ui.NewTester(func() { renderReviewPanel(s, dp) }, 800, 600)
 	reads := func() (total int, paths map[string]int) {
 		client.atMu.Lock()
 		defer client.atMu.Unlock()
@@ -183,7 +183,7 @@ func reviewUncommittedTester(t *testing.T) (*chatState, *gitChangesFakeClient, *
 	client.SetReviewSnapshot("git-test", "uncommitted", "", "", ReviewSnapshot{Scope: "uncommitted", HeadRevision: "head", Files: []ReviewFile{{Path: "a.go", Status: "M", Additions: 1, Deletions: 1}}})
 	dp := getDiffPanelState(s)
 	dp.scope = "all"
-	tt := ui.NewTester(func(c *ui.Context) { renderReviewPanel(c, s, dp) }, 800, 600)
+	tt := ui.NewTester(func() { renderReviewPanel(s, dp) }, 800, 600)
 	waitFor(t, tt, func() bool { return tt.HasText("提交信息") })
 	return s, client, dp, tt
 }
@@ -238,7 +238,7 @@ func TestGitPaneShowsHistoryOnly(t *testing.T) {
 	ps.state = client.state
 	ps.visible = true
 	ps.mu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) { renderGitPane(c, s) }, 480, 400)
+	tt := ui.NewTester(func() { renderGitPane(s) }, 480, 400)
 	tt.Frame()
 	if tt.HasText("提交信息") {
 		t.Fatal("工作区干净时 Git 标签不应显示提交框")

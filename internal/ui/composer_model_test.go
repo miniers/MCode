@@ -827,8 +827,8 @@ func TestComposerModel_BeesOffTabEnablesSwarm(t *testing.T) {
 	s := newChatState(fake)
 	s.selectedThreadID = "t1"
 	th := Thread{ID: "t1"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSwarmSideTabs(c, s, &th, false)
+	tt := ui.NewTester(func() {
+		renderSwarmSideTabs(s, &th, false)
 	}, 330, 100)
 	tt.Frame()
 	if err := tt.Click("子 · 关闭"); err != nil {

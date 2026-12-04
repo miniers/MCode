@@ -562,7 +562,7 @@ func TestMemoryPanelBackendTabs(t *testing.T) {
 			t.Cleanup(s.close)
 			st := getMemoryPanelState(s)
 			st.tab = memoryTabWorking
-			tt := ui.NewTester(func(c *ui.Context) { renderMemoryTabs(c, s) }, 800, 200)
+			tt := ui.NewTester(func() { renderMemoryTabs(s) }, 800, 200)
 			if !tt.HasText("待审") || !tt.HasText("全部记忆") {
 				t.Fatal("缺少待审或全部记忆标签")
 			}

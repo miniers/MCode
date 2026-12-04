@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 	"mcode/internal/locale"
@@ -117,7 +118,8 @@ func releaseChatHeaderState(s *chatState) {
 }
 
 // renderChatHeaderTitle 渲染可拖动的会话标题；右键重命名后，回车或失焦提交，Esc 取消。
-func renderChatHeaderTitle(c *ui.Context, s *chatState, th Thread) {
+func renderChatHeaderTitle(s *chatState, th Thread) {
+	c := ui.Current()
 	hs := getChatHeaderState(s)
 
 	chatHeaderMu.Lock()
@@ -128,22 +130,21 @@ func renderChatHeaderTitle(c *ui.Context, s *chatState, th Thread) {
 		s.commitHeaderTitle(hs)
 	}
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if editing {
-		in := ui.TextInput(c.Key("chat-header-title-input"), &hs.editTitle).
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep hs.editTitle in a *ui.Signal and pass it
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		in := ui.TextInput(&hs.editTitle).Key("chat-header-title-input").
 			Label(locale.T("cmpHeaderChatTitle")).
 			Placeholder(locale.T("cmpHeaderChatTitlePlaceholder")).
-			FontSize(uiFont(TypeTitle)).
-			TextColor(ThemePrimaryText(c)).
-			Background(ThemeHover(c).Alpha(0.25)).
-			BorderColor(ThemeAccent(c)).
-			BorderWidth(1).
-			Radius(RadiusSM).
-			Padding(Space0, Space3).
-			Grow(1).
-			Shrink(1).
-			MinWidth(0).
+			Style(ui.Style{FontSize: uiFont(TypeTitle), TextColor: ThemePrimaryText(), Background: ThemeHover().Alpha(0.25), BorderColor: ThemeAccent(), BorderWidth: 1, Radius: RadiusSM, Padding: style.Pad(
+
+				Space0, Space3), Grow: 1, MinWidth: style.Px(
+
+				0)}).Shrink(1).
 			AutoFocus()
 
+		// TODO(mygo 1.0): .Composing is not in 1.0: see docs/ui/migration.md
 		composing := in.Composing()
 		in.OnTextKey(func(k ui.TextKey) bool {
 			if composing || s.isComposing {
@@ -180,10 +181,10 @@ func renderChatHeaderTitle(c *ui.Context, s *chatState, th Thread) {
 	}
 
 	title := strings.TrimSpace(th.Title)
-	textColor := ThemePrimaryText(c)
+	textColor := ThemePrimaryText()
 	if title == "" {
 		title = locale.T("cmpUntitledChat")
-		textColor = ThemeSecondaryText(c)
+		textColor = ThemeSecondaryText()
 	}
 
 	startEditing := func() {
@@ -205,14 +206,16 @@ func renderChatHeaderTitle(c *ui.Context, s *chatState, th Thread) {
 	forwarding := s.forwardInflight[th.ID]
 	s.mu.Unlock()
 
-	titleArea := ui.Row(c.Key("chat-header-title-btn")).
+	// TODO(mygo 1.0): .ClipX is not in 1.0: see docs/ui/migration.md
+	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	titleArea := ui.Row().Key("chat-header-title-btn").
 		Label(locale.T("cmpHeaderDragArea")).
-		Grow(1).
-		Shrink(1).
-		MinWidth(0).
+		Style(ui.Style{Grow: 1, MinWidth: style.Px(
+
+			0), Justify: style.Start, Padding: style.Pad(
+
+			Space0, Space2)}).Shrink(1).
 		ClipX().
-		Justify(ui.Start).
-		Padding(Space0, Space2).
 		DragWindow()
 	titleArea.ContextMenu(func(m *ui.Menu) {
 		if m.Item(locale.T("cmpHeaderCopyName")).Chosen() {
@@ -242,14 +245,12 @@ func renderChatHeaderTitle(c *ui.Context, s *chatState, th Thread) {
 		}
 	})
 	titleArea.Children(func() {
-		ui.Text(c, title).
-			TextColor(textColor).
-			FontSize(uiFont(TypeTitle)).
-			FontWeight(600).
-			Shrink(1).
-			MinWidth(0).
-			SingleLine().
-			Ellipsis("…")
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		ui.Text(title).
+			Style(ui.Style{TextColor: textColor, FontSize: uiFont(TypeTitle), FontWeight: 600, MinWidth: style.Px(
+
+				0), MaxLines: 1, Ellipsis: "…"}).Shrink(1)
+
 	})
 }
 
@@ -283,37 +284,35 @@ func (s *chatState) headerParentThread() (Thread, bool) {
 }
 
 // renderChatHeaderParentChip 渲染 Swarm bee 返回父会话（lead）的胶囊芯片，放在标题栏行首。
-func renderChatHeaderParentChip(c *ui.Context, s *chatState) {
+func renderChatHeaderParentChip(s *chatState) {
 	parent, ok := s.headerParentThread()
 	if !ok {
 		return
 	}
-	chip := ui.ButtonBase(c.Key("chat-header-parent-chip")).
+	chip := ui.ButtonBase().Key("chat-header-parent-chip").
 		Label(locale.T("cmpHeaderBackToMainChat")).
 		Tooltip(locale.T("cmpHeaderBackToMainChat")).
-		Gap(Space1).
-		Padding(Space1, Space3).
-		Radius(RadiusXL).
-		MaxWidth(180).
-		Background(ThemeAccent(c).Alpha(0.12))
+		Style(ui.Style{Gap: Space1, Padding: style.Pad(
+			Space1, Space3), Radius: RadiusXL, MaxWidth: 180, Background: ThemeAccent().Alpha(0.12)})
 	{
-		scale := motionPressScale(c, chip, "button-press-scale", chip.Pressed())
+		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+		scale := motionPressScale(chip, "button-press-scale", chip.Pressed())
+		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 		chip.Scale(scale, scale)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if chip.Hovered() {
-		chip.Background(ThemeAccent(c).Alpha(0.18))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		chip.Background(ThemeAccent().Alpha(0.18))
 	}
-	focusRing(c, chip)
-	if chip.Clicked() {
+	focusRing(chip)
+	chip.OnClick(func() {
 		s.selectThread(parent.ID)
-	}
+	})
 	chip.Children(func() {
-		ui.Icon(c, IconArrowLeft()).Size(10, 10).TextColor(ThemeAccent(c))
-		ui.Text(c, truncateParentThreadTitle(parent.Title)).
-			FontSize(uiFont(TypeCaption)).
-			FontWeight(500).
-			TextColor(ThemePrimaryText(c)).
-			SingleLine()
+		ui.Icon(IconArrowLeft()).Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeAccent()})
+		ui.Text(truncateParentThreadTitle(parent.Title)).
+			Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
 	})
 }
 
@@ -592,7 +591,7 @@ func gitBranchLabel(st GitState) string {
 
 // syncChatHeaderGit 检查 PR 独立窗口所属会话并按会话变更拉取 Git 状态与头部脚本；
 // 若当前为有效 Git 仓库且已加载状态，返回缓存状态以供渲染分支胶囊。
-func syncChatHeaderGit(c *ui.Context, s *chatState, threadID string) (*chatHeaderState, GitState, bool) {
+func syncChatHeaderGit(s *chatState, threadID string) (*chatHeaderState, GitState, bool) {
 	if threadID == "" {
 		return nil, GitState{}, false
 	}
@@ -662,16 +661,16 @@ func (hs *chatHeaderState) isNotGitRepo(threadID string) bool {
 }
 
 // renderChatHeaderGit 加载 Git 状态并渲染分支胶囊或非 Git 初始化入口；提交按钮在右栏 Git 面板里。
-func renderChatHeaderGit(c *ui.Context, s *chatState, threadID string) {
-	hs, st, ok := syncChatHeaderGit(c, s, threadID)
+func renderChatHeaderGit(s *chatState, threadID string) {
+	hs, st, ok := syncChatHeaderGit(s, threadID)
 	if !ok {
 		if hs != nil && hs.isNotGitRepo(threadID) {
-			renderGitInitCapsule(c, s, hs, threadID)
+			renderGitInitCapsule(s, hs, threadID)
 		}
 		return
 	}
-	renderGitBranchCapsule(c, s, hs, threadID, st)
-	renderGitPRHeaderChip(c, s, hs, threadID, st)
+	renderGitBranchCapsule(s, hs, threadID, st)
+	renderGitPRHeaderChip(s, hs, threadID, st)
 }
 
 // formatDisplayPathHome 将位于用户主目录下的路径前缀折叠为 ~，便于在窄浮层内展示。
@@ -718,7 +717,7 @@ func threadGitSyncing(s *chatState, threadID string) bool {
 }
 
 // renderGitInitCapsule 在非 Git 仓库时于分支胶囊位置渲染「初始化 Git」按钮与确认浮层。
-func renderGitInitCapsule(c *ui.Context, s *chatState, hs *chatHeaderState, threadID string) {
+func renderGitInitCapsule(s *chatState, hs *chatHeaderState, threadID string) {
 	if !canGitInit(s) || threadID == "" {
 		return
 	}
@@ -726,16 +725,13 @@ func renderGitInitCapsule(c *ui.Context, s *chatState, hs *chatHeaderState, thre
 	threadRunning := s.isThreadRunning(threadID)
 	disabled := initBusy || threadRunning
 
-	trigger := ui.ButtonBase(c.Key("chat-header-git-init-btn")).
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	trigger := ui.ButtonBase().Key("chat-header-git-init-btn").
 		Label(locale.T("cmpHeaderInitGit")).
-		Height(ControlMD).
-		Padding(0, Space2).
-		Radius(RadiusMD).
-		Gap(Space2).
-		AlignItems(ui.Center).
-		Shrink(0).
+		Style(ui.Style{Height: style.Px(ControlMD), Padding: style.Pad(
+			0, Space2), Radius: RadiusMD, Gap: Space2, Align: style.Center, NoShrink: true}).
 		Disabled(disabled).
-		Transition(motionCapsule(c))
+		Transition(motionCapsule())
 	if !disabled {
 		trigger.OnClick(func() {
 			hs.titleMenuOpen = false
@@ -748,35 +744,43 @@ func renderGitInitCapsule(c *ui.Context, s *chatState, hs *chatHeaderState, thre
 	}
 
 	const initBtnBorderStrongOpacity = 0.22
-	fg := ThemeSecondaryText(c)
-	borderColor := ThemeBorder(c)
-	borderStyle := ui.BorderDashed
+	fg := ThemeSecondaryText()
+	borderColor := ThemeBorder()
+	borderStyle := style.Dashed
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if hs.initConfirmOpen {
-		trigger.Background(ThemeOverlaySelected(c))
-		fg = ThemePrimaryText(c)
-		borderColor = ThemeOverlay(c, initBtnBorderStrongOpacity)
-		borderStyle = ui.BorderSolid
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		trigger.Background(ThemeOverlaySelected())
+		fg = ThemePrimaryText()
+		borderColor = ThemeOverlay(initBtnBorderStrongOpacity)
+		borderStyle = style.Solid
 	} else if !disabled && trigger.Hovered() {
-		trigger.Background(ThemeOverlayHover(c))
-		fg = ThemePrimaryText(c)
-		borderColor = ThemeOverlay(c, initBtnBorderStrongOpacity)
-		borderStyle = ui.BorderSolid
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		trigger.Background(ThemeOverlayHover())
+		fg = ThemePrimaryText()
+		borderColor = ThemeOverlay(initBtnBorderStrongOpacity)
+		borderStyle = style.Solid
 	} else if disabled {
-		fg = ThemeTertiaryText(c)
-		borderColor = ThemeHairline(c)
+		fg = ThemeTertiaryText()
+		borderColor = ThemeHairline()
 	}
+	// TODO(mygo 1.0): .BorderStyle is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	trigger.Border(Hairline, borderColor).BorderStyle(borderStyle)
-	scale := motionPressScale(c, trigger, "button-press-scale", !disabled && trigger.Pressed())
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	scale := motionPressScale(trigger, "button-press-scale", !disabled && trigger.Pressed())
+	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 	trigger.Scale(scale, scale)
-	focusRing(c, trigger)
+	focusRing(trigger)
 
 	trigger.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if initBusy {
-			LoadingIndicator(c, nil, "", IconSM, fg)
-			ui.Text(c, locale.T("cmpHeaderInitializing")).FontSize(uiFont(TypeFootnote)).FontWeight(500).TextColor(fg).SingleLine()
+			LoadingIndicator(nil, "", IconSM, fg)
+			ui.Text(locale.T("cmpHeaderInitializing")).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: fg, MaxLines: 1})
 		} else {
-			ui.Icon(c, IconGitBranch()).Size(IconSM, IconSM).TextColor(fg)
-			ui.Text(c, locale.T("cmpHeaderInitGit")).FontSize(uiFont(TypeFootnote)).FontWeight(500).TextColor(fg).SingleLine()
+			ui.Icon(IconGitBranch()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fg})
+			ui.Text(locale.T("cmpHeaderInitGit")).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: fg, MaxLines: 1})
 		}
 	})
 
@@ -789,43 +793,36 @@ func renderGitInitCapsule(c *ui.Context, s *chatState, hs *chatHeaderState, thre
 	if cs := getChatSettings(s); cs != nil {
 		monoFont = codeFontFamily(cs.cfg.Appearance)
 	}
-	appPopover(c.Key("chat-header-git-init-popover"), trigger, &hs.initConfirmOpen, func() {
+	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+	appPopover(trigger, &hs.initConfirmOpen, func() {
 		hs.initConfirmOpen = false
 	}, func() {
-		popoverCard(c, ui.Column(c.Key("chat-header-git-init-card")).
-			Width(248).
-			Padding(Space3).
-			Gap(Space3).
+		popoverCard(ui.Column().Key("chat-header-git-init-card").
+			Style(ui.Style{Width: 248, Padding: style.Pad(
+				Space3), Gap: Space3}).
 			Children(func() {
-				ui.Text(c, locale.T("cmpHeaderInitGitRepo")).
-					FontSize(uiFont(TypeBody)).
-					FontWeight(600).
-					TextColor(ThemePrimaryText(c))
+				ui.Text(locale.T("cmpHeaderInitGitRepo")).
+					Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText()})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if displayDir != "" {
-					ui.Row(c.Key("chat-header-git-init-path")).
-						FillWidth().
-						MinWidth(0).
-						Padding(Space1, Space2).
-						Radius(RadiusSM).
-						Background(ThemeOverlayHover(c)).
+					ui.Row().Key("chat-header-git-init-path").
+						Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
+							0), Padding: style.Pad(
+
+							Space1, Space2), Radius: RadiusSM, Background: ThemeOverlayHover()}).
 						Children(func() {
-							ui.Text(c, displayDir).
-								Font(monoFont).
-								FontSize(uiFont(TypeCode)).
-								TextColor(ThemeSecondaryText(c)).
-								Grow(1).
-								Shrink(1).
-								MinWidth(0).
-								SingleLine().
-								Ellipsis("…")
+							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							ui.Text(displayDir).
+								Style(ui.Style{Font: monoFont, FontSize: uiFont(TypeCode), TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: style.Px(
+
+									0), MaxLines: 1, Ellipsis: "…"}).Shrink(1)
+
 						})
 				}
-				ui.Row(c.Key("chat-header-git-init-actions")).
-					FillWidth().
-					Gap(Space2).
-					Justify(ui.End).
+				ui.Row().Key("chat-header-git-init-actions").
+					Style(ui.Style{Width: style.Fill, Gap: Space2, Justify: style.End}).
 					Children(func() {
-						Button(c, ButtonOpts{
+						Button(ButtonOpts{
 							Key:     "chat-header-git-init-cancel-btn",
 							Text:    locale.T("commonCancel"),
 							Variant: ButtonSecondary,
@@ -835,7 +832,7 @@ func renderGitInitCapsule(c *ui.Context, s *chatState, hs *chatHeaderState, thre
 								s.invalidate()
 							},
 						})
-						Button(c, ButtonOpts{
+						Button(ButtonOpts{
 							Key:      "chat-header-git-init-confirm-btn",
 							Text:     locale.T("cmpHeaderConfirmInit"),
 							Variant:  ButtonPrimary,
@@ -895,28 +892,27 @@ func (s *chatState) headerScriptsButtonVisible(threadID string) bool {
 }
 
 // renderChatHeaderActionGroup 渲染标题栏右侧的动作按钮组（「打开方式」「执行命令」）。
-func renderChatHeaderActionGroup(c *ui.Context, s *chatState, threadID string) {
+func renderChatHeaderActionGroup(s *chatState, threadID string) {
 	hasOpenIn := s.headerProjectDir(threadID) != ""
 	hasScripts := s.headerScriptsButtonVisible(threadID)
 	if !hasOpenIn && !hasScripts {
 		return
 	}
 
-	ui.Row(c.Key("chat-header-actions-group")).
-		Gap(Space1).
-		AlignItems(ui.Center).
+	ui.Row().Key("chat-header-actions-group").
+		Style(ui.Style{Gap: Space1, Align: style.Center}).
 		Children(func() {
 			if hasOpenIn {
-				renderHeaderOpenInButton(c, s, threadID)
+				renderHeaderOpenInButton(s, threadID)
 			}
 			if hasScripts {
-				renderHeaderScriptsMenuButton(c, s, threadID)
+				renderHeaderScriptsMenuButton(s, threadID)
 			}
 		})
 }
 
 // renderGitBranchCapsule 渲染分支胶囊：整体是一个按钮，点开分支与同步浮层；Git 面板走右栏按钮或 ⇧⌘G。
-func renderGitBranchCapsule(c *ui.Context, s *chatState, hs *chatHeaderState, threadID string, st GitState) {
+func renderGitBranchCapsule(s *chatState, hs *chatHeaderState, threadID string, st GitState) {
 	// 会话在自建 worktree 里干活时，改用该 worktree 的分支名，Tooltip 带上完整路径。
 	label := gitBranchLabel(st)
 	aiWT := s.aiWorktree(threadID)
@@ -928,18 +924,15 @@ func renderGitBranchCapsule(c *ui.Context, s *chatState, hs *chatHeaderState, th
 		label = name
 	}
 
-	capsule := ui.ButtonBase(c.Key("chat-header-git-capsule")).
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	capsule := ui.ButtonBase().Key("chat-header-git-capsule").
 		Label(locale.T("cmpHeaderBranchSync")).
-		Height(ControlMD).
-		Padding(0, Space1, 0, Space2).
-		Radius(RadiusMD).
-		Gap(Space2).
-		AlignItems(ui.Center).
-		MaxWidth(240).
-		MinWidth(0).
-		Shrink(1).
-		Clip().
-		Transition(motionCapsule(c)).
+		Style(ui.Style{Height: style.Px(ControlMD), Padding: style.Pad(
+			0, Space1, 0, Space2), Radius: RadiusMD, Gap: Space2, Align: style.Center, MaxWidth: 240, MinWidth: style.Px(
+
+			0), Overflow: style.Clip}).Shrink(1).
+		Transition(motionCapsule()).
 		OnClick(func() {
 			opened := togglePopoverOpen(&hs.branchMenuOpen)
 			hs.titleMenuOpen = false
@@ -950,23 +943,34 @@ func renderGitBranchCapsule(c *ui.Context, s *chatState, hs *chatHeaderState, th
 				openBranchPopover(s, threadID)
 			}
 		})
-	scale := motionPressScale(c, capsule, "button-press-scale", capsule.Pressed())
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	scale := motionPressScale(capsule, "button-press-scale", capsule.Pressed())
+	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 	capsule.Scale(scale, scale)
-	fg := ThemeSecondaryText(c)
+	fg := ThemeSecondaryText()
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case capsule.Pressed():
-		capsule.Background(ThemeOverlayPressed(c)).Border(Hairline, ThemeBorder(c))
-		fg = ThemePrimaryText(c)
+		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		capsule.Background(ThemeOverlayPressed()).Border(Hairline, ThemeBorder())
+		fg = ThemePrimaryText()
 	case hs.branchMenuOpen:
-		capsule.Background(ThemeOverlaySelected(c)).Border(Hairline, ThemeBorder(c))
-		fg = ThemePrimaryText(c)
+		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		capsule.Background(ThemeOverlaySelected()).Border(Hairline, ThemeBorder())
+		fg = ThemePrimaryText()
 	case capsule.Hovered():
-		capsule.Background(ThemeOverlayHover(c)).Border(Hairline, ThemeBorder(c))
-		fg = ThemePrimaryText(c)
+		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		capsule.Background(ThemeOverlayHover()).Border(Hairline, ThemeBorder())
+		fg = ThemePrimaryText()
 	default:
-		capsule.Border(Hairline, ThemeHairline(c))
+		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		capsule.Border(Hairline, ThemeHairline())
 	}
-	focusRing(c, capsule)
+	focusRing(capsule)
 	if aiWT.Path != "" {
 		capsule.Tooltip(label + "\n" + aiWT.Path)
 	} else {
@@ -974,56 +978,53 @@ func renderGitBranchCapsule(c *ui.Context, s *chatState, hs *chatHeaderState, th
 	}
 	syncing := threadGitSyncing(s, threadID)
 	capsule.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if syncing {
-			LoadingIndicator(c, nil, "", IconSM, fg)
+			LoadingIndicator(nil, "", IconSM, fg)
 		} else {
-			ui.Icon(c, IconGitBranch()).Size(IconSM, IconSM).TextColor(fg)
+			ui.Icon(IconGitBranch()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fg})
 		}
-		ui.Text(c, label).FontSize(uiFont(TypeFootnote)).FontWeight(500).TextColor(fg).SingleLine().Ellipsis("…").MaxWidth(112).Shrink(1).MinWidth(0)
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: fg, MaxLines: 1, Ellipsis: "…", MaxWidth: 112, MinWidth: style.Px(0)}).Shrink(1)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.Changes > 0 && gitChangeBadgeVisible(s) {
-			ui.Row(c.Key("chat-header-git-dirty-pill")).
-				Height(IconMD).
-				Padding(0, Space1).
-				Gap(Space0).
-				Radius(RadiusPill).
-				Background(ThemeOverlayHover(c)).
-				AlignItems(ui.Center).
-				Shrink(0).
+			ui.Row().Key("chat-header-git-dirty-pill").
+				Style(ui.Style{Height: style.Px(IconMD), Padding: style.Pad(
+					0, Space1), Gap: Space0, Radius: RadiusPill, Background: ThemeOverlayHover(), Align: style.Center, NoShrink: true}).
 				Tooltip(locale.T("cmpHeaderUncommittedChanges", "count", st.Changes)).
 				Children(func() {
-					ui.Box(c.Key("chat-header-git-dirty-dot")).
-						Size(Space1, Space1).
-						Radius(RadiusPill).
-						Background(ThemeWarning(c)).
-						Shrink(0)
-					ui.Text(c, strconv.Itoa(st.Changes)).
-						FontSize(uiFont(TypeCaption)).
-						FontWeight(500).
-						TextColor(ThemeSecondaryText(c)).
-						SingleLine()
+					ui.Box().Key("chat-header-git-dirty-dot").
+						Style(ui.Style{Width: style.Px(Space1), Height: style.Px(Space1), Radius: RadiusPill, Background: ThemeWarning(), NoShrink: true})
+					ui.Text(strconv.Itoa(st.Changes)).
+						Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeSecondaryText(), MaxLines: 1})
 				})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.Ahead > 0 {
-			ui.Text(c, fmt.Sprintf("↑%d", st.Ahead)).FontSize(uiFont(TypeCaption)).FontWeight(500).TextColor(ThemeSuccess(c)).Shrink(0)
+			ui.Textf("↑%d", st.Ahead).Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeSuccess(), NoShrink: true})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.Behind > 0 {
-			ui.Text(c, fmt.Sprintf("↓%d", st.Behind)).FontSize(uiFont(TypeCaption)).FontWeight(500).TextColor(ThemeWarning(c)).Shrink(0)
+			ui.Textf("↓%d", st.Behind).Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeWarning(), NoShrink: true})
 		}
-		ui.Icon(c, IconChevronDown()).Size(IconSM, IconSM).TextColor(fg)
+		ui.Icon(IconChevronDown()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fg})
 	})
 
-	pop := appPopover(c.Key("chat-header-git-popover"), capsule, &hs.branchMenuOpen, func() {
+	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+	pop := appPopover(capsule, &hs.branchMenuOpen, func() {
 		hs.branchMenuOpen = false
 	}, func() {
-		renderGitBranchPopoverBody(c, s, threadID, gitMenuWidth, &hs.branchMenuOpen, true)
+		renderGitBranchPopoverBody(s, threadID, gitMenuWidth, &hs.branchMenuOpen, true)
 	})
 	if hs.branchMenuOpen {
+		// TODO(mygo 1.0): .Margin is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		pop.Margin(Space2, 0, 0, 0)
 	}
 }
 
 // renderGitPRHeaderChip 在分支胶囊右侧渲染当前分支的 PR 状态标签。
-func renderGitPRHeaderChip(c *ui.Context, s *chatState, hs *chatHeaderState, threadID string, st GitState) {
+func renderGitPRHeaderChip(s *chatState, hs *chatHeaderState, threadID string, st GitState) {
+	c := ui.Current()
 	if s == nil || s.client == nil || threadID == "" {
 		return
 	}
@@ -1040,16 +1041,12 @@ func renderGitPRHeaderChip(c *ui.Context, s *chatState, hs *chatHeaderState, thr
 	}
 
 	numText := fmt.Sprintf("#%d", pr.Number)
-	chip := ui.ButtonBase(c.Key("chat-header-pr-chip")).
-		Label("PR "+numText).
-		Height(ControlSM).
-		Padding(0, Space3).
-		Radius(RadiusPill).
-		Gap(Space2).
-		AlignItems(ui.Center).
-		Border(Hairline, ThemeBorder(c)).
-		Background(ThemeOverlay(c, OverlaySubtle)).
-		Transition(motionFeedback(c)).
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	chip := ui.ButtonBase().Key("chat-header-pr-chip").
+		Label("PR " + numText).
+		Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(
+			0, Space3), Radius: RadiusPill, Gap: Space2, Align: style.Center, BorderWidth: Hairline, BorderColor: ThemeBorder(), Background: ThemeOverlay(OverlaySubtle)}).
+		Transition(motionFeedback()).
 		OnClick(func() {
 			hs.titleMenuOpen = false
 			hs.branchMenuOpen = false
@@ -1066,84 +1063,73 @@ func renderGitPRHeaderChip(c *ui.Context, s *chatState, hs *chatHeaderState, thr
 	if title := strings.TrimSpace(pr.Title); title != "" {
 		chip.Tooltip(title)
 	}
-	scale := motionPressScale(c, chip, "button-press-scale", chip.Pressed())
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	scale := motionPressScale(chip, "button-press-scale", chip.Pressed())
+	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 	chip.Scale(scale, scale)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if chip.Hovered() {
-		chip.Background(ThemeHover(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		chip.Background(ThemeHover())
 	}
-	focusRing(c, chip)
+	focusRing(chip)
 
 	state := strings.ToLower(strings.TrimSpace(pr.State))
-	dotColor := ThemeSecondaryText(c)
+	dotColor := ThemeSecondaryText()
 	switch {
 	case state == "merged":
-		dotColor = ThemePlan(c)
+		dotColor = ThemePlan()
 	case pr.IsDraft || state == "closed" || state == "locked":
-		dotColor = ThemeSecondaryText(c)
+		dotColor = ThemeSecondaryText()
 	case state == "open" || state == "opened":
-		dotColor = ThemeSuccess(c)
+		dotColor = ThemeSuccess()
 	}
 
 	chip.Children(func() {
-		ui.Box(c.Key("chat-header-pr-dot")).
-			Size(Space2, Space2).
-			Radius(RadiusPill).
-			Background(dotColor).
-			Shrink(0)
-		ui.Text(c, numText).
-			FontSize(uiFont(TypeFootnote)).
-			FontWeight(500).
-			TextColor(ThemePrimaryText(c)).
-			SingleLine()
+		ui.Box().Key("chat-header-pr-dot").
+			Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: dotColor, NoShrink: true})
+		ui.Text(numText).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch strings.ToLower(strings.TrimSpace(pr.ChecksState)) {
 		case "success":
-			ui.Icon(c, IconCircleCheck()).Size(IconSM, IconSM).TextColor(ThemeSuccess(c))
+			ui.Icon(IconCircleCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()})
 		case "failure":
-			ui.Icon(c, IconCircleX()).Size(IconSM, IconSM).TextColor(ThemeDanger(c))
+			ui.Icon(IconCircleX()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
 		case "pending":
-			ui.Icon(c, IconClock()).Size(IconSM, IconSM).TextColor(ThemeWarning(c))
+			ui.Icon(IconClock()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeWarning()})
 		}
 	})
 }
 
 // renderGitCountBadge 渲染图标按钮右上角的数字角标：用 Absolute 叠在按钮容器上，
 // 不占布局宽度也不撑高按钮；强调色底、白字，超过 99 显示 99+。
-func renderGitCountBadge(c *ui.Context, key string, count int) {
+func renderGitCountBadge(key string, count int) {
 	text := strconv.Itoa(count)
 	if count > 99 {
 		text = "99+"
 	}
-	ui.Row(c.Key(key)).
-		Absolute().
-		Top(-2).
-		Right(-4).
-		Height(IconSM).
-		MinWidth(14).
-		Padding(0, Space1).
-		Radius(RadiusPill).
-		Center().
-		Background(ThemeAccent(c)).
+	ui.Row().Key(key).
+		Style(ui.Style{Position: style.Absolute, Top: -2, Right: -4, Height: style.Px(
+
+			IconSM), MinWidth: 14, Padding: style.Pad(
+
+			0, Space1), Radius: RadiusPill, Align: style.Center, Justify: style.Center, Background: ThemeAccent()}).
 		Children(func() {
-			ui.Text(c, text).
-				FontSize(uiFont(TypeMicro)).
-				FontWeight(600).
-				TextColor(ThemeOnAccent(c)).
-				SingleLine().
-				Transition(motionFeedback(c))
+			// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+			ui.Text(text).
+				Style(ui.Style{FontSize: uiFont(TypeMicro), FontWeight: 600, TextColor: ThemeOnAccent(), MaxLines: 1}).
+				Transition(motionFeedback())
 		})
 }
 
 // renderGitError 渲染 Popover 内的错误提示。
-func renderGitError(c *ui.Context, key, msg string) {
-	ui.Row(c.Key(key)).
-		Padding(Space2, Space3).
-		Radius(RadiusSM).
-		MaxWidth(320).
-		Background(ThemeDanger(c).Alpha(0.12)).
+func renderGitError(key, msg string) {
+	ui.Row().Key(key).
+		Style(ui.Style{Padding: style.Pad(Space2, Space3), Radius: RadiusSM, MaxWidth: 320, Background: ThemeDanger().Alpha(0.12)}).
 		Children(func() {
-			ui.Text(c, msg).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(ThemeDanger(c))
+			ui.Text(msg).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 		})
 }
 
@@ -1158,24 +1144,23 @@ func gitChangeBadgeVisible(s *chatState) bool {
 }
 
 // renderGitPushPRConfirm 渲染「推送并建 PR/MR」的二次确认区，确认后才真正推送。
-func renderGitPushPRConfirm(c *ui.Context, s *chatState, st GitState) {
+func renderGitPushPRConfirm(s *chatState, st GitState) {
 	hs := getChatHeaderState(s)
 	chatHeaderMu.Lock()
 	pushBusy := hs.pushBusy
 	chatHeaderMu.Unlock()
-	ui.Column(c.Key("chat-header-push-pr-confirm")).
-		FillWidth().
-		Gap(Space2).
-		Padding(Space0, Space3).
+	ui.Column().Key("chat-header-push-pr-confirm").
+		Style(ui.Style{Width: style.Fill, Gap: Space2, Padding: style.Pad(
+
+			Space0, Space3)}).
 		Children(func() {
-			ui.Text(c, locale.T("cmpHeaderMergeBeePRPrompt")).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(ThemeSecondaryText(c))
-			ui.Row(c.Key("chat-header-push-pr-confirm-actions")).
-				Gap(Space2).
-				AlignItems(ui.Center).
+			ui.Text(locale.T("cmpHeaderMergeBeePRPrompt")).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+			ui.Row().Key("chat-header-push-pr-confirm-actions").
+				Style(ui.Style{Gap: Space2, Align: style.Center}).
 				Children(func() {
-					Button(c.Key("chat-header-push-pr-confirm-ok"), ButtonOpts{
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:    locale.T("cmpHeaderConfirmMerge"),
 						Loading: pushBusy,
 						OnClick: func() {
@@ -1188,7 +1173,8 @@ func renderGitPushPRConfirm(c *ui.Context, s *chatState, st GitState) {
 						},
 						Variant: ButtonPrimary,
 					})
-					Button(c.Key("chat-header-push-pr-confirm-cancel"), ButtonOpts{
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:     locale.T("commonCancel"),
 						Disabled: pushBusy,
 						OnClick: func() {
@@ -1216,12 +1202,11 @@ func (s *chatState) isThreadRunning(threadID string) bool {
 const gitMenuWidth = 320
 
 // gitMenuDivider 是 Git 菜单内的水平分隔线。
-func gitMenuDivider(c *ui.Context) {
-	ui.Box(c).
-		Height(Hairline).
-		FillWidth().
-		Margin(4, 0, 4, 0).
-		Background(ThemeBorder(c))
+func gitMenuDivider() {
+	ui.Box().
+		Style(ui.Style{Height: style.Px(Hairline), Width: style.Fill, Margin: style.Pad(
+
+			4, 0, 4, 0), Background: ThemeBorder()})
 }
 
 // normalizeGitRemoteURL 将 ssh 或 https 格式的 Git remote URL 规范化为 https 网页仓库地址。
@@ -1698,7 +1683,7 @@ func (s *chatState) triggerManualPushPR(leadThreadID string) {
 }
 
 // estimateChatHeaderRightWidth 在首帧尚未量出浮动工具组宽度前估算其内容宽度，避免标题与右上角按钮重叠。
-func estimateChatHeaderRightWidth(c *ui.Context, s *chatState, threadID string, collapsed bool) float32 {
+func estimateChatHeaderRightWidth(s *chatState, threadID string, collapsed bool) float32 {
 	w := Hairline + 2*Space1 + ControlMD // 分隔线 + 右栏按钮
 	if collapsed {
 		w += ControlMD + Space1
@@ -1713,7 +1698,7 @@ func estimateChatHeaderRightWidth(c *ui.Context, s *chatState, threadID string, 
 	}
 	if stewardSelected(s, threadID) {
 		w += ControlMD + Space1
-		if !stewardBoardWide(chatAreaWidth(c, s)) {
+		if !stewardBoardWide(chatAreaWidth(s)) {
 			w += 100
 		}
 	}
@@ -1721,7 +1706,8 @@ func estimateChatHeaderRightWidth(c *ui.Context, s *chatState, threadID string, 
 }
 
 // renderChatHeader 渲染会话头部栏。
-func renderChatHeader(c *ui.Context, s *chatState, selectedID string, _ ThreadUsage, sidebarSlide float32) {
+func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSlide float32) {
+	c := ui.Current()
 	var selectedThread Thread
 	s.mu.Lock()
 	sidebarCollapsed := s.sidebarCollapsed
@@ -1745,28 +1731,29 @@ func renderChatHeader(c *ui.Context, s *chatState, selectedID string, _ ThreadUs
 	collapsed := collapseLevel > 0
 	collapseLeft := collapseLevel >= 2
 
-	slot := getSidePaneHeaderSlot(c)
+	slot := getSidePaneHeaderSlot()
 	floatingRight := slot != nil && slot.active
 
 	rightInset := chatHeaderBaseInset
 	if floatingRight {
 		effectiveRightSpace := slot.rightColumnWidth
-		if stewardSelected(s, selectedID) && stewardBoardWide(chatAreaWidth(c, s)) && stewardBoardCount(s.stewardBoardGroupsCached()) > 0 {
+		if stewardSelected(s, selectedID) && stewardBoardWide(chatAreaWidth(s)) && stewardBoardCount(s.stewardBoardGroupsCached()) > 0 {
 			effectiveRightSpace += stewardBoardWidth
 		}
 		neededRight := slot.lastRightWidth
 		if neededRight <= 0 {
-			neededRight = estimateChatHeaderRightWidth(c, s, selectedID, collapsed) + chatHeaderBaseInset + titleBarTrailingInset(c)
+			neededRight = estimateChatHeaderRightWidth(s, selectedID, collapsed) + chatHeaderBaseInset + titleBarTrailingInset()
 		}
 		rightInset = max(chatHeaderBaseInset, neededRight+Space2-effectiveRightSpace)
 	} else if !inspectorOpen {
-		rightInset += titleBarTrailingInset(c)
+		rightInset += titleBarTrailingInset()
 	}
 	ts := getChatToolbarState(s)
 	hs := getChatHeaderState(s)
-	header := ui.Row(c.Key("chat-header")).DragWindow().FillWidth().MinWidth(0).Height(HeaderHeight).
-		Padding(Space3, rightInset, Space3, chatHeaderLeadingInsetFrom(titleBarLeadingInset(c), sidebarSlide)).
-		BorderWidth(0, 0, 1, 0).BorderColor(ThemeBorder(c)).AlignItems(ui.Center).Gap(Space2)
+	header := ui.Row().Key("chat-header").DragWindow().Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Height: style.Px(HeaderHeight), Padding: style.Pad(
+		Space3, rightInset, Space3, chatHeaderLeadingInsetFrom(titleBarLeadingInset(), sidebarSlide)), Borders: style.Pad(
+
+		0, 0, 1, 0), BorderColor: ThemeBorder(), Align: style.Center, Gap: Space2})
 	header.Children(func() {
 		// 左侧依次是父芯片、侧栏开关、会话列表与新建会话（仅侧栏收起时）、编排与分支胶囊，
 		// 之后是占满剩余宽度的标题；右侧宽屏为动作与辅助图标按钮，窄屏收成单一「…」，
@@ -1774,39 +1761,41 @@ func renderChatHeader(c *ui.Context, s *chatState, selectedID string, _ ThreadUs
 		var gitHS *chatHeaderState
 		var gitST GitState
 		var gitOK bool
-		ui.Row(c.Key("chat-header-left")).Gap(Space1).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).ClipX().Children(func() {
-			renderChatHeaderParentChip(c, s)
-			IconButton(c, IconButtonProps{Key: "chat-header-toggle-sidebar-btn", Icon: IconPanelLeft(), Size: ControlMD, Variant: ButtonGhost,
+		// TODO(mygo 1.0): .ClipX is not in 1.0: see docs/ui/migration.md
+		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		ui.Row().Key("chat-header-left").Style(ui.Style{Gap: Space1, Align: style.Center, Grow: 1, MinWidth: style.Px(0)}).Shrink(1).ClipX().Children(func() {
+			renderChatHeaderParentChip(s)
+			IconButton(IconButtonProps{Key: "chat-header-toggle-sidebar-btn", Icon: IconPanelLeft(), Size: ControlMD, Variant: ButtonGhost,
 				Label: locale.T("cmpHeaderToggleSidebar", "key", shortcutDisplay("⌘B")), OnClick: func() { toggleSidebarPersisted(s) }})
 			if sidebarCollapsed {
-				threadsBtn := IconButton(c, IconButtonProps{Key: "chat-header-threads-btn", Icon: IconChevronDown(), Size: ControlMD, Variant: ButtonGhost,
+				threadsBtn := IconButton(IconButtonProps{Key: "chat-header-threads-btn", Icon: IconChevronDown(), Size: ControlMD, Variant: ButtonGhost,
 					Label: locale.T("cmpHeaderChatList"), Active: ts.threadsPopoverOpen, OnClick: func() { s.headerToggleThreadsPopover() }})
-				PopoverCard(c, threadsBtn, PopoverProps{Key: "chat-header-threads-popover", Open: &ts.threadsPopoverOpen, Width: chatThreadsPopoverWidth}, func() {
-					renderChatThreadsPopover(c, s)
+				PopoverCard(threadsBtn, PopoverProps{Key: "chat-header-threads-popover", Open: &ts.threadsPopoverOpen, Width: chatThreadsPopoverWidth}, func() {
+					renderChatThreadsPopover(s)
 				})
-				IconButton(c, IconButtonProps{Key: "chat-header-new-thread-btn", Icon: IconMessageSquarePlus(), Size: ControlMD, Variant: ButtonGhost,
+				IconButton(IconButtonProps{Key: "chat-header-new-thread-btn", Icon: IconMessageSquarePlus(), Size: ControlMD, Variant: ButtonGhost,
 					Label: locale.T("cmpHeaderNewChatWithKey", "key", shortcutDisplay("⌘N")), OnClick: s.headerNewThread})
 			}
-			renderSwarmHeaderButton(c, s)
+			renderSwarmHeaderButton(s)
 			if collapseLeft {
-				gitHS, gitST, gitOK = syncChatHeaderGit(c, s, selectedID)
+				gitHS, gitST, gitOK = syncChatHeaderGit(s, selectedID)
 			} else {
-				renderChatHeaderGit(c, s, selectedID)
+				renderChatHeaderGit(s, selectedID)
 			}
-			renderChatHeaderTitle(c, s, selectedThread)
+			renderChatHeaderTitle(s, selectedThread)
 		})
 		renderRight := func() {
-			ui.Row(c.Key("chat-header-right")).Gap(Space1).AlignItems(ui.Center).Shrink(0).Children(func() {
-				if stewardSelected(s, selectedID) && !stewardBoardWide(chatAreaWidth(c, s)) {
-					renderStewardBoardBadge(c, s)
+			ui.Row().Key("chat-header-right").Style(ui.Style{Gap: Space1, Align: style.Center, NoShrink: true}).Children(func() {
+				if stewardSelected(s, selectedID) && !stewardBoardWide(chatAreaWidth(s)) {
+					renderStewardBoardBadge(s)
 				}
 				if collapsed {
-					renderScriptsSheet(c, s)
+					renderScriptsSheet(s)
 					pendingProposals := memoryPendingBadgeCount(s)
 					s.refreshPendingMemoryCount(false)
 					syncMemoryMenuLabel()
-					ui.Row(c.Key("chat-header-more-wrap")).AlignItems(ui.Center).Children(func() {
-						more := IconButton(c, IconButtonProps{
+					ui.Row().Key("chat-header-more-wrap").Style(ui.Style{Align: style.Center}).Children(func() {
+						more := IconButton(IconButtonProps{
 							Key:     "chat-header-more-btn",
 							Icon:    IconMoreHorizontal(),
 							Size:    ControlMD,
@@ -1820,29 +1809,29 @@ func renderChatHeader(c *ui.Context, s *chatState, selectedID string, _ ThreadUs
 								}
 							},
 						})
-						PopoverCard(c, more, PopoverProps{
+						PopoverCard(more, PopoverProps{
 							Key:       "chat-header-more-popover",
 							Open:      &ts.morePopoverOpen,
 							Align:     BelowEnd,
 							OnDismiss: func() { hs.moreSubmenu = "" },
 						}, func() {
-							renderChatHeaderMorePopoverContent(c, s, hs, ts, selectedID, collapseLeft, gitHS, gitST, gitOK, pendingProposals)
+							renderChatHeaderMorePopoverContent(s, hs, ts, selectedID, collapseLeft, gitHS, gitST, gitOK, pendingProposals)
 						})
 					})
 				} else {
-					renderChatHeaderActionGroup(c, s, selectedID)
-					renderChatHeaderAuxGroup(c, s)
+					renderChatHeaderActionGroup(s, selectedID)
+					renderChatHeaderAuxGroup(s)
 				}
 				if stewardSelected(s, selectedID) {
 					nickname, _ := s.stewardIdentity()
-					IconButton(c, IconButtonProps{Key: "chat-header-steward-settings", Icon: IconSettings(), Size: ControlMD, Variant: ButtonGhost,
+					IconButton(IconButtonProps{Key: "chat-header-steward-settings", Icon: IconSettings(), Size: ControlMD, Variant: ButtonGhost,
 						Label: locale.T("cmpHeaderStewardSettings", "name", stewardName(nickname)), OnClick: func() { openSettingsWindow(s, settingsPageSteward) }})
 				}
 				dotChanges := 0
 				if collapseLeft && gitOK {
 					dotChanges = gitST.Changes
 				}
-				renderChatHeaderInspectorButton(c, s, dotChanges)
+				renderChatHeaderInspectorButton(s, dotChanges)
 			})
 		}
 		if floatingRight {
@@ -1851,13 +1840,13 @@ func renderChatHeader(c *ui.Context, s *chatState, selectedID string, _ ThreadUs
 			renderRight()
 		}
 	})
-	renderGitBranchConfirmDialog(c, s, selectedID)
+	renderGitBranchConfirmDialog(s, selectedID)
 }
 
 // renderChatHeaderMorePopoverContent 渲染窄屏下唯一「…」按钮的扁平弹层内容，
 // 依次平铺（<560 时的 Git 分支）、外部打开、运行、终端、分隔线、项目文档与记忆；右栏开关留在标题栏最右端。
 func renderChatHeaderMorePopoverContent(
-	c *ui.Context,
+
 	s *chatState,
 	hs *chatHeaderState,
 	ts *chatToolbarState,
@@ -1871,9 +1860,9 @@ func renderChatHeaderMorePopoverContent(
 	dir := s.headerProjectDir(selectedID)
 	hasScripts := s.headerScriptsButtonVisible(selectedID)
 
-	ui.Column(c.Key("chat-header-more-content")).MinWidth(204).Gap(Space0).FocusGroup(ui.Vertical).Children(func() {
+	ui.Column().Key("chat-header-more-content").Style(ui.Style{MinWidth: 204, Gap: Space0}).FocusGroup(ui.Vertical).Children(func() {
 		if hs.moreSubmenu == "openin" && dir != "" {
-			menuRow(c, menuRowProps{
+			menuRow(menuRowProps{
 				Key:   "chat-header-more-back",
 				Icon:  IconArrowLeft(),
 				Title: locale.T("cmpHeaderOpenExternal"),
@@ -1882,15 +1871,15 @@ func renderChatHeaderMorePopoverContent(
 					s.invalidate()
 				},
 			})
-			gitMenuDivider(c)
-			renderHeaderOpenInMenuRows(c, s, dir, func() {
+			gitMenuDivider()
+			renderHeaderOpenInMenuRows(s, dir, func() {
 				ts.morePopoverOpen = false
 				hs.moreSubmenu = ""
 			})
 			return
 		}
 		if hs.moreSubmenu == "scripts" && hasScripts {
-			menuRow(c, menuRowProps{
+			menuRow(menuRowProps{
 				Key:   "chat-header-more-back",
 				Icon:  IconArrowLeft(),
 				Title: locale.T("cmpHeaderRun"),
@@ -1899,8 +1888,8 @@ func renderChatHeaderMorePopoverContent(
 					s.invalidate()
 				},
 			})
-			gitMenuDivider(c)
-			renderHeaderScriptsMenuRows(c, s, selectedID, func() {
+			gitMenuDivider()
+			renderHeaderScriptsMenuRows(s, selectedID, func() {
 				ts.morePopoverOpen = false
 				hs.moreSubmenu = ""
 			})
@@ -1908,7 +1897,7 @@ func renderChatHeaderMorePopoverContent(
 		}
 
 		if hs.moreSubmenu == "branches" && gitOK {
-			menuRow(c, menuRowProps{
+			menuRow(menuRowProps{
 				Key:   "chat-header-more-back",
 				Icon:  IconArrowLeft(),
 				Title: locale.T("cmpHeaderSwitchBranch"),
@@ -1917,13 +1906,13 @@ func renderChatHeaderMorePopoverContent(
 					s.invalidate()
 				},
 			})
-			gitMenuDivider(c)
-			renderGitBranchPopoverContent(c, s, selectedID, gitMenuWidth, &ts.morePopoverOpen)
+			gitMenuDivider()
+			renderGitBranchPopoverContent(s, selectedID, gitMenuWidth, &ts.morePopoverOpen)
 			return
 		}
 
 		if collapseLeft && gitOK {
-			menuRow(c, menuRowProps{
+			menuRow(menuRowProps{
 				Key:      "chat-header-more-git-pane",
 				Icon:     IconGitBranch(),
 				Title:    locale.T("cmpHeaderGitPanel", "branch", gitBranchLabel(gitST)),
@@ -1934,7 +1923,7 @@ func renderChatHeaderMorePopoverContent(
 					toggleGitPane(s)
 				},
 			})
-			menuRow(c, menuRowProps{
+			menuRow(menuRowProps{
 				Key:   "chat-header-more-branches",
 				Icon:  IconChevronDown(),
 				Title: locale.T("cmpHeaderBranchSync"),
@@ -1945,9 +1934,9 @@ func renderChatHeaderMorePopoverContent(
 					s.invalidate()
 				},
 			})
-			gitMenuDivider(c)
+			gitMenuDivider()
 		} else if collapseLeft && gitHS != nil && gitHS.isNotGitRepo(selectedID) && canGitInit(s) {
-			menuRow(c, menuRowProps{
+			menuRow(menuRowProps{
 				Key:      "chat-header-more-git-init",
 				Icon:     IconGitBranch(),
 				Title:    locale.T("cmpHeaderInitGit"),
@@ -1958,10 +1947,10 @@ func renderChatHeaderMorePopoverContent(
 					startGitInit(s, selectedID)
 				},
 			})
-			gitMenuDivider(c)
+			gitMenuDivider()
 		}
 		if dir != "" {
-			menuRow(c, menuRowProps{
+			menuRow(menuRowProps{
 				Key:   "chat-header-more-open-in",
 				Icon:  IconSquareArrowOutUpRight(),
 				Title: locale.T("cmpHeaderOpenExternal"),
@@ -1972,7 +1961,7 @@ func renderChatHeaderMorePopoverContent(
 			})
 		}
 		if hasScripts {
-			menuRow(c, menuRowProps{
+			menuRow(menuRowProps{
 				Key:   "chat-header-more-scripts",
 				Icon:  IconPlay(),
 				Title: locale.T("cmpHeaderRun"),
@@ -1989,7 +1978,7 @@ func renderChatHeaderMorePopoverContent(
 			terminalOpen = termSt.visible
 			terminalMu.Unlock()
 		}
-		menuRow(c, menuRowProps{
+		menuRow(menuRowProps{
 			Key:     "chat-header-more-terminal",
 			Icon:    IconTerminal(),
 			Title:   locale.T("cmpHeaderTerminal"),
@@ -2000,8 +1989,8 @@ func renderChatHeaderMorePopoverContent(
 			},
 		})
 
-		gitMenuDivider(c)
-		menuRow(c, menuRowProps{
+		gitMenuDivider()
+		menuRow(menuRowProps{
 			Key:   "chat-header-more-context",
 			Title: locale.T("cmpHeaderProjectDocs"),
 			OnClick: func() {
@@ -2013,7 +2002,7 @@ func renderChatHeaderMorePopoverContent(
 		if pendingProposals > 0 {
 			memDetail = strconv.Itoa(pendingProposals)
 		}
-		menuRow(c, menuRowProps{
+		menuRow(menuRowProps{
 			Key:      "chat-header-more-memory",
 			Title:    memoryEntryLabel(s.client),
 			Trailing: memDetail,
@@ -2119,7 +2108,7 @@ func (s *chatState) headerToggleDiff() {
 }
 
 // renderChatHeaderAuxGroup 渲染终端和更多入口；右栏按钮由 renderChatHeaderInspectorButton 单独放在最右端。
-func renderChatHeaderAuxGroup(c *ui.Context, s *chatState) {
+func renderChatHeaderAuxGroup(s *chatState) {
 	hs := getChatHeaderState(s)
 	pendingProposals := memoryPendingBadgeCount(s)
 	s.refreshPendingMemoryCount(false)
@@ -2133,11 +2122,10 @@ func renderChatHeaderAuxGroup(c *ui.Context, s *chatState) {
 		terminalMu.Unlock()
 	}
 
-	ui.Row(c.Key("chat-header-aux-group")).
-		Gap(Space1).
-		AlignItems(ui.Center).
+	ui.Row().Key("chat-header-aux-group").
+		Style(ui.Style{Gap: Space1, Align: style.Center}).
 		Children(func() {
-			IconButton(c, IconButtonProps{
+			IconButton(IconButtonProps{
 				Key:     "chat-header-terminal-btn",
 				Icon:    IconTerminal(),
 				Size:    ControlMD,
@@ -2147,8 +2135,8 @@ func renderChatHeaderAuxGroup(c *ui.Context, s *chatState) {
 				Active:  terminalOpen,
 				OnClick: s.headerToggleTerminal,
 			})
-			ui.Row(c.Key("chat-header-aux-more-wrap")).AlignItems(ui.Center).Children(func() {
-				trigger := IconButton(c, IconButtonProps{
+			ui.Row().Key("chat-header-aux-more-wrap").Style(ui.Style{Align: style.Center}).Children(func() {
+				trigger := IconButton(IconButtonProps{
 					Key:     "chat-header-aux-more-btn",
 					Icon:    IconMoreHorizontal(),
 					Size:    ControlMD,
@@ -2159,12 +2147,13 @@ func renderChatHeaderAuxGroup(c *ui.Context, s *chatState) {
 					OnClick: func() { togglePopoverOpen(&hs.auxMenuOpen) },
 				})
 				if pendingProposals > 0 {
-					renderGitCountBadge(c, "chat-header-memory-badge", pendingProposals)
+					renderGitCountBadge("chat-header-memory-badge", pendingProposals)
 				}
-				appPopover(c.Key("chat-header-aux-more-popover"), trigger, &hs.auxMenuOpen, nil, func() {
-					popoverCard(c, ui.Column(c.Key("chat-header-aux-more-menu")).Width(180).Padding(Space1).FocusGroup(ui.Vertical).Children(func() {
+				// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+				appPopover(trigger, &hs.auxMenuOpen, nil, func() {
+					popoverCard(ui.Column().Key("chat-header-aux-more-menu").Style(ui.Style{Width: 180, Padding: style.Pad(Space1)}).FocusGroup(ui.Vertical).Children(func() {
 						item := func(key, title, detail string, action func()) {
-							menuRow(c, menuRowProps{
+							menuRow(menuRowProps{
 								Key:      key,
 								Title:    title,
 								Trailing: detail,
@@ -2185,12 +2174,12 @@ func renderChatHeaderAuxGroup(c *ui.Context, s *chatState) {
 
 // renderChatHeaderInspectorButton 渲染标题栏最右端的右栏开关，和最左端的侧栏开关对称。
 // changes 只在分支胶囊收进「…」时传入，按钮右上角补一个小点，避免和胶囊里的改动数重复。
-func renderChatHeaderInspectorButton(c *ui.Context, s *chatState, changes int) {
+func renderChatHeaderInspectorButton(s *chatState, changes int) {
 	inspector := inspectorSession(s)
 	inspectorOpen := inspector != nil && inspector.Open
-	ui.Box(c.Key("chat-header-inspector-sep")).Width(Hairline).Height(IconMD).Margin(0, Space1).Background(ThemeHairline(c)).Shrink(0)
-	ui.Row(c.Key("chat-header-inspector-wrap")).AlignItems(ui.Center).Children(func() {
-		IconButton(c, IconButtonProps{
+	ui.Box().Key("chat-header-inspector-sep").Style(ui.Style{Width: style.Px(Hairline), Height: style.Px(IconMD), Margin: style.Pad(0, Space1), Background: ThemeHairline(), NoShrink: true})
+	ui.Row().Key("chat-header-inspector-wrap").Style(ui.Style{Align: style.Center}).Children(func() {
+		IconButton(IconButtonProps{
 			Key:     "chat-header-inspector-btn",
 			Icon:    IconPanelRight(),
 			Size:    ControlMD,
@@ -2200,21 +2189,25 @@ func renderChatHeaderInspectorButton(c *ui.Context, s *chatState, changes int) {
 			Active:  inspectorOpen,
 			OnClick: func() { toggleInspector(s) },
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if changes > 0 && gitChangeBadgeVisible(s) {
-			ui.Box(c.Key("chat-header-inspector-dot")).
+			ui.Box().Key("chat-header-inspector-dot").
 				Label(locale.T("cmpHeaderFilesChanged", "count", changes)).
-				Absolute().
-				Top(Space1).
-				Right(Space1).
-				Size(Space2, Space2).
-				Radius(RadiusPill).
-				Background(ThemeWarning(c))
+				Style(ui.Style{Position: style.Absolute, Top: style.Px(
+					Space1), Right: style.Px(
+
+					Space1), Width: style.Px(
+
+					Space2), Height: style.Px(
+
+					Space2), Radius: RadiusPill, Background: ThemeWarning()})
 		}
 	})
 }
 
 // renderChatThreadsPopover 渲染会话列表 Popover：用 searchList 列出非临时会话并支持搜索与键盘选择。
-func renderChatThreadsPopover(c *ui.Context, s *chatState) {
+func renderChatThreadsPopover(s *chatState) {
+	c := ui.Current()
 	s.mu.Lock()
 	threads := withoutProvisional(s.threads)
 	selectedID := s.selectedThreadID
@@ -2236,8 +2229,8 @@ func renderChatThreadsPopover(c *ui.Context, s *chatState) {
 
 	ts := getChatToolbarState(s)
 	_, height := c.Size()
-	ui.Column(c.Key("chat-header-threads-menu")).FillWidth().Gap(Space1).Children(func() {
-		searchList(c, searchListProps{
+	ui.Column().Key("chat-header-threads-menu").Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
+		searchList(searchListProps{
 			Key:         "chat-header-threads",
 			Label:       locale.T("cmpHeaderSearchChats"),
 			Placeholder: locale.T("cmpHeaderSearchChatsPlaceholder"),

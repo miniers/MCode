@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -225,7 +226,7 @@ func TestAutomationRunHistoryDetailsAndFilters(t *testing.T) {
 	s := &chatState{client: f}
 	as := getAutomationState(s)
 	as.projectID, as.selectedID, as.runRead, as.runs = "p1", "auto-1", map[string]time.Time{}, f.runs
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func() {
 		s.applyWorkspaceUpdates()
 		automationMu.Lock()
 		open := as.openRunID
@@ -234,8 +235,8 @@ func TestAutomationRunHistoryDetailsAndFilters(t *testing.T) {
 			reads[id] = at
 		}
 		automationMu.Unlock()
-		ui.Scroll(c).Fill().Children(func() {
-			renderAutomationRunHistory(c, s, as, false, "auto-1", 2, false, false, "", f.runs, reads, nil, open)
+		ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderAutomationRunHistory(s, as, false, "auto-1", 2, false, false, "", f.runs, reads, nil, open)
 		})
 	}, 1000, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	waitFor(t, tt, func() bool { return tt.HasText("今天") && tt.HasText("昨天") && tt.HasText("运行中") })
@@ -284,7 +285,7 @@ func TestAutomationRunHistorySummaryAndUnread(t *testing.T) {
 	s := &chatState{client: f}
 	as := getAutomationState(s)
 	as.projectID, as.selectedID, as.runRead, as.runs = "p1", "auto-1", map[string]time.Time{"r2": time.Now()}, runs
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func() {
 		s.applyWorkspaceUpdates()
 		automationMu.Lock()
 		open := as.openRunID
@@ -293,8 +294,8 @@ func TestAutomationRunHistorySummaryAndUnread(t *testing.T) {
 			reads[id] = at
 		}
 		automationMu.Unlock()
-		ui.Scroll(c).Fill().Children(func() {
-			renderAutomationRunHistory(c, s, as, false, "auto-1", 1, false, false, "", runs, reads, nil, open)
+		ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderAutomationRunHistory(s, as, false, "auto-1", 1, false, false, "", runs, reads, nil, open)
 		})
 	}, 1000, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
@@ -338,8 +339,8 @@ func TestAutomationRefreshLoading(t *testing.T) {
 	for _, runs := range [][]AutomationRun{nil, {{ID: "r1", Status: "running", StartedAt: time.Now()}}} {
 		s := &chatState{client: NewFakeClient()}
 		as := getAutomationState(s)
-		tt := ui.NewTester(func(c *ui.Context) {
-			renderAutomationRunHistory(c, s, as, false, "a", 0, false, true, "", runs, nil, nil, "")
+		tt := ui.NewTester(func() {
+			renderAutomationRunHistory(s, as, false, "a", 0, false, true, "", runs, nil, nil, "")
 		}, 1000, 800)
 		tt.Frame()
 		if err := tt.Click("运行记录更多操作"); err != nil {

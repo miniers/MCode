@@ -13,7 +13,7 @@ func TestToolOutputFoldBoundary(t *testing.T) {
 			s := newChatState(NewFakeClient())
 			text := strings.Repeat("字", size)
 			m := Message{ID: "fold", Role: "tool", Text: text}
-			tt := ui.NewTester(func(c *ui.Context) { renderToolDetail(c, s, m) }, 800, 600)
+			tt := ui.NewTester(func() { renderToolDetail(s, m) }, 800, 600)
 			if got := tt.HasText("展开全部"); got != (size > foldRunThreshold) {
 				t.Fatalf("长度 %d 展开按钮 = %v", size, got)
 			}

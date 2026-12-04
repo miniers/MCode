@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -19,9 +20,9 @@ func TestPopoverAnchorToggle(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			open := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Box(c.Key("toggle-shell")).Fill().Children(func() {
-					anchor := Button(c, ButtonOpts{
+			tt := ui.NewTester(func() {
+				ui.Box().Key("toggle-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+					anchor := Button(ButtonOpts{
 						Key:     "toggle-anchor",
 						Text:    "触发浮层",
 						Label:   "触发浮层",
@@ -30,8 +31,9 @@ func TestPopoverAnchorToggle(t *testing.T) {
 							togglePopoverOpen(&open)
 						},
 					})
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if tc.useCard {
-						PopoverCard(c, anchor, PopoverProps{
+						PopoverCard(anchor, PopoverProps{
 							Key:   "toggle-popover-card",
 							Open:  &open,
 							Width: 140,
@@ -39,14 +41,15 @@ func TestPopoverAnchorToggle(t *testing.T) {
 								open = false
 							},
 						}, func() {
-							ui.Text(c, "浮层内容")
+							ui.Text("浮层内容")
 						})
 					} else {
-						appPopover(c.Key("toggle-app-popover"), anchor, &open, func() {
+						// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+						appPopover(anchor, &open, func() {
 							open = false
 						}, func() {
-							popoverCard(c, ui.Column(c).Width(140).Padding(Space2).Children(func() {
-								ui.Text(c, "浮层内容")
+							popoverCard(ui.Column().Style(ui.Style{Width: 140, Padding: style.Pad(Space2)}).Children(func() {
+								ui.Text("浮层内容")
 							}))
 						})
 					}

@@ -12,40 +12,22 @@ const (
 	textMeasureCacheMaxTextLen = 8192
 )
 
+// shapeTextCacheKey 只含 ui.ShapeText 实际读取的样式字段：字体、字号、字重、斜体与行高。
 type shapeTextCacheKey struct {
-	text        string
-	maxWidth    float32
-	family      string
-	size        float32
-	weight      int
-	italic      bool
-	features    string
-	lang        string
-	lineHeight  float32
-	thicken     bool
-	antialiased bool
+	text       string
+	maxWidth   float32
+	family     string
+	size       float32
+	weight     int
+	italic     bool
+	lineHeight float32
 }
 
 type measureTextCacheKey struct {
-	maxWidth        float32
-	themeFont       string
-	themeFontSize   float32
-	locale          string
-	text            string
-	font            string
-	size            float32
-	weight          int
-	italic          bool
-	letterSpacing   float32
-	noLetterSpacing bool
-	features        string
-	lang            string
-	objectWidth     float32
-	objectHeight    float32
-	objectDescent   float32
-	baselineShift   float32
-	paddingX        float32
-	paddingStart    float32
+	shape         shapeTextCacheKey
+	themeFont     string
+	themeFontSize float32
+	locale        string
 }
 
 type measureTextCacheValue struct {
@@ -53,9 +35,11 @@ type measureTextCacheValue struct {
 	h float32
 }
 
+// textMeasureCache 的 shape 表存 ui.ShapeText 的结果：它的返回类型在 mygo 的 internal 包里，
+// 这里无法写出类型名，所以按 any 存放，由 newShapeTextCache 的类型参数还原。
 type textMeasureCache struct {
 	mu      sync.RWMutex
-	shape   map[shapeTextCacheKey]*ui.TextLayout
+	shape   map[shapeTextCacheKey]any
 	measure map[measureTextCacheKey]measureTextCacheValue
 
 	shapeHits     atomic.Uint64
@@ -65,47 +49,28 @@ type textMeasureCache struct {
 }
 
 var textMeasureCacheStore = &textMeasureCache{
-	shape:   make(map[shapeTextCacheKey]*ui.TextLayout, 256),
+	shape:   make(map[shapeTextCacheKey]any, 256),
 	measure: make(map[measureTextCacheKey]measureTextCacheValue, 256),
 }
 
-func newShapeTextCacheKey(text string, font ui.Font, maxWidth float32) shapeTextCacheKey {
+func newShapeTextCacheKey(text string, st ui.Style, maxWidth float32) shapeTextCacheKey {
 	return shapeTextCacheKey{
-		text:        text,
-		maxWidth:    maxWidth,
-		family:      font.Family,
-		size:        font.Size,
-		weight:      font.Weight,
-		italic:      font.Italic,
-		features:    font.Features,
-		lang:        font.Lang,
-		lineHeight:  font.LineHeight,
-		thicken:     font.Thicken,
-		antialiased: font.Antialiased,
+		text:       text,
+		maxWidth:   maxWidth,
+		family:     st.Font,
+		size:       st.FontSize,
+		weight:     int(st.FontWeight),
+		italic:     st.Italic,
+		lineHeight: st.LineHeight,
 	}
 }
 
-func newMeasureTextCacheKey(maxWidth float32, themeFont string, themeFontSize float32, locale string, span ui.Span) measureTextCacheKey {
+func newMeasureTextCacheKey(maxWidth float32, themeFont string, themeFontSize float32, locale string, text string, st ui.Style) measureTextCacheKey {
 	return measureTextCacheKey{
-		maxWidth:        maxWidth,
-		themeFont:       themeFont,
-		themeFontSize:   themeFontSize,
-		locale:          locale,
-		text:            span.Text,
-		font:            span.Font,
-		size:            span.Size,
-		weight:          span.Weight,
-		italic:          span.Italic,
-		letterSpacing:   span.LetterSpacing,
-		noLetterSpacing: span.NoLetterSpacing,
-		features:        span.Features,
-		lang:            span.Lang,
-		objectWidth:     span.ObjectWidth,
-		objectHeight:    span.ObjectHeight,
-		objectDescent:   span.ObjectDescent,
-		baselineShift:   span.BaselineShift,
-		paddingX:        span.PaddingX,
-		paddingStart:    span.PaddingStart,
+		shape:         newShapeTextCacheKey(text, st, maxWidth),
+		themeFont:     themeFont,
+		themeFontSize: themeFontSize,
+		locale:        locale,
 	}
 }
 
@@ -120,40 +85,49 @@ func evictHalfMap[K comparable, V any](m map[K]V) {
 	}
 }
 
-// cachedShapeText 缓存 ui.ShapeText 的有界结果，避免悬停跑马灯与列表重绘时重复做文本整形。
-func cachedShapeText(text string, font ui.Font, maxWidth float32) *ui.TextLayout {
-	if len(text) > textMeasureCacheMaxTextLen {
-		textMeasureCacheStore.shapeMisses.Add(1)
-		return ui.ShapeText(text, font, maxWidth)
-	}
-	key := newShapeTextCacheKey(text, font, maxWidth)
+// newShapeTextCache 返回缓存 shape 结果的函数：避免悬停跑马灯与列表重绘时重复做文本整形。
+// shape 的返回类型 L（*text.Layout）在 mygo 的 internal 包里，只能靠类型推断拿到，所以缓存函数是包级变量而不是普通函数。
+func newShapeTextCache[L any](shape func(string, ui.Style, float32) L) func(string, ui.Style, float32) L {
+	return func(text string, st ui.Style, maxWidth float32) L {
+		if len(text) > textMeasureCacheMaxTextLen {
+			textMeasureCacheStore.shapeMisses.Add(1)
+			return shape(text, st, maxWidth)
+		}
+		key := newShapeTextCacheKey(text, st, maxWidth)
 
-	textMeasureCacheStore.mu.RLock()
-	layout, ok := textMeasureCacheStore.shape[key]
-	textMeasureCacheStore.mu.RUnlock()
-	if ok {
-		textMeasureCacheStore.shapeHits.Add(1)
+		textMeasureCacheStore.mu.RLock()
+		cached, ok := textMeasureCacheStore.shape[key]
+		textMeasureCacheStore.mu.RUnlock()
+		if ok {
+			textMeasureCacheStore.shapeHits.Add(1)
+			return cached.(L)
+		}
+
+		layout := shape(text, st, maxWidth)
+		textMeasureCacheStore.mu.Lock()
+		if existing, exists := textMeasureCacheStore.shape[key]; exists {
+			textMeasureCacheStore.mu.Unlock()
+			textMeasureCacheStore.shapeHits.Add(1)
+			return existing.(L)
+		}
+		if len(textMeasureCacheStore.shape) >= textMeasureCacheMaxEntries {
+			evictHalfMap(textMeasureCacheStore.shape)
+		}
+		textMeasureCacheStore.shape[key] = layout
+		textMeasureCacheStore.mu.Unlock()
+		textMeasureCacheStore.shapeMisses.Add(1)
 		return layout
 	}
-
-	layout = ui.ShapeText(text, font, maxWidth)
-	textMeasureCacheStore.mu.Lock()
-	if existing, exists := textMeasureCacheStore.shape[key]; exists {
-		textMeasureCacheStore.mu.Unlock()
-		textMeasureCacheStore.shapeHits.Add(1)
-		return existing
-	}
-	if len(textMeasureCacheStore.shape) >= textMeasureCacheMaxEntries {
-		evictHalfMap(textMeasureCacheStore.shape)
-	}
-	textMeasureCacheStore.shape[key] = layout
-	textMeasureCacheStore.mu.Unlock()
-	textMeasureCacheStore.shapeMisses.Add(1)
-	return layout
 }
 
-// cachedMeasureText 缓存单 span 的 c.MeasureText 测量结果，按上下文主题字体与 Span 排版字段隔离键。
-func cachedMeasureText(c *ui.Context, maxWidth float32, span ui.Span) (float32, float32) {
+// cachedShapeText 缓存 ui.ShapeText 的有界结果。
+var cachedShapeText = newShapeTextCache(ui.ShapeText)
+
+// cachedMeasureText 缓存单 span 的测量结果，按上下文主题字体、语言与 Span 的字体样式隔离键。
+// 用 ui.ShapeText 量：字体与字号缺省取主题的；只认 Span.Style 的 Font、FontSize、FontWeight、Italic、LineHeight，
+// FontFeatures、LetterSpacing 与行内对象、内边距不参与测量。
+func cachedMeasureText(maxWidth float32, span ui.Span) (float32, float32) {
+	c := ui.Current()
 	if c == nil {
 		return 0, 0
 	}
@@ -161,11 +135,19 @@ func cachedMeasureText(c *ui.Context, maxWidth float32, span ui.Span) (float32, 
 	if t == nil {
 		return 0, 0
 	}
+	st := span.Style
+	if st.Font == "" {
+		st.Font = t.Font
+	}
+	if st.FontSize == 0 {
+		st.FontSize = t.FontSize
+	}
 	if len(span.Text) > textMeasureCacheMaxTextLen {
 		textMeasureCacheStore.measureMisses.Add(1)
-		return c.MeasureText(maxWidth, span)
+		layout := ui.ShapeText(span.Text, st, maxWidth)
+		return layout.Width, layout.Height
 	}
-	key := newMeasureTextCacheKey(maxWidth, t.Font, t.FontSize, c.Locale(), span)
+	key := newMeasureTextCacheKey(maxWidth, t.Font, t.FontSize, c.Locale(), span.Text, st)
 
 	textMeasureCacheStore.mu.RLock()
 	size, ok := textMeasureCacheStore.measure[key]
@@ -175,7 +157,8 @@ func cachedMeasureText(c *ui.Context, maxWidth float32, span ui.Span) (float32, 
 		return size.w, size.h
 	}
 
-	w, h := c.MeasureText(maxWidth, span)
+	layout := ui.ShapeText(span.Text, st, maxWidth)
+	w, h := layout.Width, layout.Height
 	textMeasureCacheStore.mu.Lock()
 	if existing, exists := textMeasureCacheStore.measure[key]; exists {
 		textMeasureCacheStore.mu.Unlock()

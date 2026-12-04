@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/agentconf"
 	"mcode/internal/locale"
@@ -74,7 +75,7 @@ func mcpCatalogOptions(st *SettingsState) agentconf.Options {
 }
 
 // renderMCPCatalogSection 渲染「预设」分区：搜索框 + 按分类分组的可一键添加服务卡片。
-func renderMCPCatalogBody(c *ui.Context, st *SettingsState) {
+func renderMCPCatalogBody(st *SettingsState) {
 	snap := mcpPageSnapshot(st)
 	servers, client := snap.servers, snap.client
 	catSt := getMCPCatalogUIState(st)
@@ -91,7 +92,7 @@ func renderMCPCatalogBody(c *ui.Context, st *SettingsState) {
 	func() {
 		rowKey := "row-mcp-catalog-search"
 		searchTitle := locale.T("setExtMcpSearchPresets")
-		renderSettingRow(c, rowKey, searchTitle, func() {
+		renderSettingRow(rowKey, searchTitle, func() {
 			textFunc(
 				func(*SettingsState) (string, bool) {
 					catSt.mu.Lock()
@@ -105,36 +106,35 @@ func renderMCPCatalogBody(c *ui.Context, st *SettingsState) {
 					st.invalidate()
 				},
 				locale.T("setExtMcpSearchPlaceholder"),
-			).withWidth(settingsTextFieldWidth).render(c, st, setting{ID: rowKey, Title: searchTitle})
+			).withWidth(settingsTextFieldWidth).render(st, setting{ID: rowKey, Title: searchTitle})
 		})
 
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, group := range plan.groups {
-			renderSettingsDivider(c, "div-mcp-catalog-cat-"+group.category)
-			ui.Row(c.Key("row-mcp-catalog-cat-"+group.category)).
-				Padding(Space1, Space5).
+			renderSettingsDivider("div-mcp-catalog-cat-" + group.category)
+			ui.Row().Key("row-mcp-catalog-cat-" + group.category).
+				Style(ui.Style{Padding: style.Pad(Space1, Space5)}).
 				Children(func() {
-					ui.Text(c, group.category).
-						FontSize(uiFont(TypeFootnote)).
-						FontWeight(600).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(group.category).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText()})
 				})
 
 			for i, row := range group.rows {
 				if i > 0 {
-					renderSettingsDivider(c, "div-mcp-catalog-"+group.category+"-"+strconv.Itoa(i))
+					renderSettingsDivider("div-mcp-catalog-" + group.category + "-" + strconv.Itoa(i))
 				}
-				renderMCPCatalogCard(c, st, catSt, uiSt, row, client)
+				renderMCPCatalogCard(st, catSt, uiSt, row, client)
 			}
 		}
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(plan.groups) == 0 {
-			renderSettingsDivider(c, "div-mcp-catalog-empty-sep")
-			ui.Row(c.Key("mcp-catalog-empty")).
-				Padding(Space5, Space5).
+			renderSettingsDivider("div-mcp-catalog-empty-sep")
+			ui.Row().Key("mcp-catalog-empty").
+				Style(ui.Style{Padding: style.Pad(Space5, Space5)}).
 				Children(func() {
-					ui.Text(c, locale.T("setExtMcpNoMatchingPresets")).
-						FontSize(uiFont(TypeBody)).
-						TextColor(ThemeSecondaryText(c))
+					ui.Text(locale.T("setExtMcpNoMatchingPresets")).
+						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 				})
 		}
 	}()
@@ -143,13 +143,14 @@ func renderMCPCatalogBody(c *ui.Context, st *SettingsState) {
 // renderMCPCatalogCard 渲染单条预设卡片：名称、厂商、说明、示例工具、文档/密钥链接与添加表单。
 // 已安装的条目在右侧展示连接状态与工具数，并允许手动重新检测。
 func renderMCPCatalogCard(
-	c *ui.Context,
+
 	st *SettingsState,
 	catSt *mcpCatalogUIState,
 	uiSt *mcpPageUIState,
 	row mcpCatalogRow,
 	client Client,
 ) {
+	c := ui.Current()
 	entryVal := row.view.entry
 	key := row.view.key
 
@@ -161,74 +162,76 @@ func renderMCPCatalogCard(
 	// 已安装时汇总连接状态（必要时触发首次自动探测）
 	var (
 		statusLabel string
-		statusColor ui.Color
+		statusColor style.Color
 		probeErr    string
 		canReprobe  bool
 	)
 	saved := row.saved
 	installed := row.installed && saved.Name != ""
 	if installed {
-		statusLabel, statusColor, probeErr, canReprobe = resolveMCPCatalogStatus(c, st, uiSt, saved, client)
+		statusLabel, statusColor, probeErr, canReprobe = resolveMCPCatalogStatus(st, uiSt, saved, client)
 	}
 
-	ui.Column(c.Key(key)).
-		Padding(settingsRowPadY, settingsRowPadX).
-		Gap(Space1).
+	ui.Column().Key(key).
+		Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space1}).
 		Children(func() {
-			ui.Row(c.Key(key + "-header")).
-				AlignItems(ui.Center).
-				Gap(Space3).
+			ui.Row().Key(key + "-header").
+				Style(ui.Style{Align: style.Center, Gap: Space3}).
 				Children(func() {
-					ui.Text(c, entryVal.Name).
-						FontSize(uiFont(TypeProse)).
-						FontWeight(500).
-						TextColor(ThemePrimaryText(c)).
-						SingleLine()
+					ui.Text(entryVal.Name).
+						Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
 
-					renderBadge(c, key+"-badge-vendor", entryVal.Vendor)
+					renderBadge(key+"-badge-vendor", entryVal.Vendor)
 
-					ui.Spacer(c)
+					ui.Spacer()
 
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if installed {
-						renderMCPCatalogStatusBadge(c, key+"-badge-status", statusLabel, statusColor)
+						renderMCPCatalogStatusBadge(key+"-badge-status", statusLabel, statusColor)
 
 						if canReprobe {
-							reprobeBtn := ui.ButtonBase(c.Key(key+"-btn-reprobe")).
-								Radius(RadiusSM).
-								Padding(Space0, Space3)
+							reprobeBtn := ui.ButtonBase().Key(key + "-btn-reprobe").
+								Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+									Space0, Space3)})
 							{
-								scale := motionPressScale(c, reprobeBtn, "button-press-scale", reprobeBtn.Pressed())
+								// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+								scale := motionPressScale(reprobeBtn, "button-press-scale", reprobeBtn.Pressed())
+								// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 								reprobeBtn.Scale(scale, scale)
 							}
+							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 							if reprobeBtn.Hovered() {
-								reprobeBtn.Background(ThemeHover(c))
+								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+								reprobeBtn.Background(ThemeHover())
 							}
-							if reprobeBtn.Clicked() {
+							reprobeBtn.OnClick(func() {
 								resetMCPToolProbe(uiSt, mcp.EndpointKey(saved.Agent, saved.Scope, saved.Name))
 								startMCPToolProbe(st, uiSt, saved)
 								st.invalidate()
-							}
+							})
 							reprobeBtn.Children(func() {
-								ui.Text(c, locale.T("setExtMcpReprobe")).
-									FontSize(uiFont(TypeCaption)).
-									TextColor(ThemeSecondaryText(c))
+								ui.Text(locale.T("setExtMcpReprobe")).
+									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 							})
 						}
 						return
 					}
 
-					addBtn := ui.ButtonBase(c.Key(key+"-btn-add")).
-						Radius(RadiusSM).
-						Padding(settingsBadgePadY, settingsCompactPadX).
-						Background(ThemeOverlay(c, 0.06))
+					addBtn := ui.ButtonBase().Key(key + "-btn-add").
+						Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+							settingsBadgePadY, settingsCompactPadX), Background: ThemeOverlay(0.06)})
 					{
-						scale := motionPressScale(c, addBtn, "button-press-scale", addBtn.Pressed())
+						// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+						scale := motionPressScale(addBtn, "button-press-scale", addBtn.Pressed())
 						addBtn.Scale(scale, scale)
 					}
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 					if addBtn.Hovered() {
-						addBtn.Background(ThemeHover(c))
+						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						addBtn.Background(ThemeHover())
 					}
-					if addBtn.Clicked() {
+					// TODO(mygo 1.0): this handler changes catSt.openEntry, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					addBtn.OnClick(func() {
 						if len(entryVal.Fields) == 0 {
 							addMCPCatalogEntry(st, catSt, entryVal, client)
 						} else {
@@ -242,99 +245,96 @@ func renderMCPCatalogCard(
 							catSt.mu.Unlock()
 							st.invalidate()
 						}
-					}
+					})
 					addBtn.Children(func() {
 						label := locale.T("commonAdd")
 						if len(entryVal.Fields) > 0 && isOpen {
 							label = locale.T("setExtCollapse")
 						}
-						ui.Text(c, label).
-							FontSize(uiFont(TypeFootnote)).
-							FontWeight(500).
-							TextColor(ThemeAccent(c))
+						ui.Text(label).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeAccent()})
 					})
 				})
 
-			ui.Text(c, entryVal.Summary).
-				FontSize(uiFont(TypeFootnote)).
-				TextColor(ThemeSecondaryText(c)).
-				MaxLines(2)
+			ui.Text(entryVal.Summary).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 2})
 
 			// 探测失败时在卡片内补充一行错误详情，过长截断
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if installed && probeErr != "" {
-				ui.Text(c, probeErr).
-					FontSize(uiFont(TypeFootnote)).
-					TextColor(ThemeDanger(c)).
-					SingleLine()
+				ui.Text(probeErr).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1})
 			}
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(entryVal.SampleTools) > 0 {
-				ui.Text(c, locale.T("setExtMcpSampleTools", "tools", strings.Join(entryVal.SampleTools, locale.T("setExtListSep")))).
-					FontSize(uiFont(TypeCaption)).
-					TextColor(ThemeSecondaryText(c).Alpha(0.8)).
-					SingleLine()
+				ui.Text(locale.T("setExtMcpSampleTools", "tools", strings.Join(entryVal.SampleTools, locale.T("setExtListSep")))).
+					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText().Alpha(0.8), MaxLines: 1})
 			}
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if entryVal.DocsURL != "" || entryVal.KeysURL != "" {
-				ui.Row(c.Key(key+"-links")).
-					AlignItems(ui.Center).
-					Gap(Space4).
-					Margin(Space0, 0, 0, 0).
+				ui.Row().Key(key + "-links").
+					Style(ui.Style{Align: style.Center, Gap: Space4, Margin: style.Pad(
+
+						Space0, 0, 0, 0)}).
 					Children(func() {
 						if entryVal.DocsURL != "" {
-							docsBtn := ui.ButtonBase(c.Key(key+"-btn-docs")).
-								Radius(RadiusSM).
-								Padding(Space0, Space2)
+							docsBtn := ui.ButtonBase().Key(key + "-btn-docs").
+								Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+									Space0, Space2)})
 							{
-								scale := motionPressScale(c, docsBtn, "button-press-scale", docsBtn.Pressed())
+								// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+								scale := motionPressScale(docsBtn, "button-press-scale", docsBtn.Pressed())
 								docsBtn.Scale(scale, scale)
 							}
+							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 							if docsBtn.Hovered() {
-								docsBtn.Background(ThemeHover(c))
+								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+								docsBtn.Background(ThemeHover())
 							}
-							if docsBtn.Clicked() {
+							docsBtn.OnClick(func() {
 								c.OpenURL(entryVal.DocsURL)
-							}
+							})
 							docsBtn.Children(func() {
-								ui.Text(c, locale.T("setExtDocs")).
-									FontSize(uiFont(TypeFootnote)).
-									TextColor(ThemeSecondaryText(c))
+								ui.Text(locale.T("setExtDocs")).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 							})
 						}
 						if entryVal.KeysURL != "" {
-							keysBtn := ui.ButtonBase(c.Key(key+"-btn-keys")).
-								Radius(RadiusSM).
-								Padding(Space0, Space2)
+							keysBtn := ui.ButtonBase().Key(key + "-btn-keys").
+								Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+									Space0, Space2)})
 							{
-								scale := motionPressScale(c, keysBtn, "button-press-scale", keysBtn.Pressed())
+								// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+								scale := motionPressScale(keysBtn, "button-press-scale", keysBtn.Pressed())
 								keysBtn.Scale(scale, scale)
 							}
+							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 							if keysBtn.Hovered() {
-								keysBtn.Background(ThemeHover(c))
+								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+								keysBtn.Background(ThemeHover())
 							}
-							if keysBtn.Clicked() {
+							keysBtn.OnClick(func() {
 								c.OpenURL(entryVal.KeysURL)
-							}
+							})
 							keysBtn.Children(func() {
-								ui.Text(c, locale.T("setExtGetKey")).
-									FontSize(uiFont(TypeFootnote)).
-									TextColor(ThemeAccent(c))
+								ui.Text(locale.T("setExtGetKey")).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 							})
 						}
 					})
 			}
 
-			motionUnfoldBody(c, key+"-form-unfold", isOpen && len(entryVal.Fields) > 0, func() {
-				ui.Column(c.Key(key+"-form")).
-					Padding(settingsCompactPadX, Space4).
-					Margin(Space1, 0, 0, 0).
-					Radius(RadiusSM).
-					Gap(Space3).
-					Background(ThemeOverlay(c, 0.04)).
+			motionUnfoldBody(key+"-form-unfold", isOpen && len(entryVal.Fields) > 0, func() {
+				ui.Column().Key(key + "-form").
+					Style(ui.Style{Padding: style.Pad(settingsCompactPadX, Space4), Margin: style.Pad(
+						Space1, 0, 0, 0), Radius: RadiusSM, Gap: Space3, Background: ThemeOverlay(0.04)}).
 					Children(func() {
+						// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						for _, field := range entryVal.Fields {
 							fieldVal := field
-							renderStackedSettingRow(c, key+"-row-"+fieldVal.Key, fieldVal.Label, func() {
+							renderStackedSettingRow(key+"-row-"+fieldVal.Key, fieldVal.Label, func() {
 								get := func(*SettingsState) (string, bool) {
 									catSt.mu.Lock()
 									defer catSt.mu.Unlock()
@@ -354,54 +354,52 @@ func renderMCPCatalogCard(
 								if fieldVal.Kind == agentconf.MCPCatalogFieldSecret {
 									ctl = ctl.withSecret()
 								}
-								ctl.render(c, st, setting{ID: key + "-row-" + fieldVal.Key, Title: fieldVal.Label})
+								ctl.render(st, setting{ID: key + "-row-" + fieldVal.Key, Title: fieldVal.Label})
 							})
 
 							if fieldVal.Help != "" {
-								ui.Text(c, fieldVal.Help).
-									FontSize(uiFont(TypeCaption)).
-									TextColor(ThemeSecondaryText(c).Alpha(0.8))
+								ui.Text(fieldVal.Help).
+									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText().Alpha(0.8)})
 							}
 						}
 
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if errMsg != "" {
-							ui.Text(c, errMsg).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(ThemeDanger(c))
+							ui.Text(errMsg).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 						}
 
-						ui.Row(c.Key(key+"-actions")).
-							AlignItems(ui.Center).
-							Gap(settingsCompactPadX).
-							Margin(Space0, 0, 0, 0).
+						ui.Row().Key(key + "-actions").
+							Style(ui.Style{Align: style.Center, Gap: settingsCompactPadX, Margin: style.Pad(
+
+								Space0, 0, 0, 0)}).
 							Children(func() {
-								saveBtn := ui.ButtonBase(c.Key(key+"-btn-save")).
-									Radius(RadiusSM).
-									Padding(Space1, Space4).
-									Background(ThemeAccent(c))
+								saveBtn := ui.ButtonBase().Key(key + "-btn-save").
+									Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+										Space1, Space4), Background: ThemeAccent()})
 								{
-									scale := motionPressScale(c, saveBtn, "button-press-scale", saveBtn.Pressed())
+									// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+									scale := motionPressScale(saveBtn, "button-press-scale", saveBtn.Pressed())
 									saveBtn.Scale(scale, scale)
 								}
-								if saveBtn.Clicked() {
+								saveBtn.OnClick(func() {
 									addMCPCatalogEntry(st, catSt, entryVal, client)
-								}
+								})
 								saveBtn.Children(func() {
-									ui.Text(c, locale.T("commonSave")).
-										FontSize(uiFont(TypeFootnote)).
-										FontWeight(500).
-										TextColor(ThemeOnAccent(c))
+									ui.Text(locale.T("commonSave")).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeOnAccent()})
 								})
 
-								cancelBtn := ui.ButtonBase(c.Key(key+"-btn-cancel")).
-									Radius(RadiusSM).
-									Padding(Space1, Space4).
-									Background(ThemeOverlay(c, 0.06))
+								cancelBtn := ui.ButtonBase().Key(key + "-btn-cancel").
+									Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
+										Space1, Space4), Background: ThemeOverlay(0.06)})
 								{
-									scale := motionPressScale(c, cancelBtn, "button-press-scale", cancelBtn.Pressed())
+									// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+									scale := motionPressScale(cancelBtn, "button-press-scale", cancelBtn.Pressed())
 									cancelBtn.Scale(scale, scale)
 								}
-								if cancelBtn.Clicked() {
+								// TODO(mygo 1.0): this handler changes catSt.dirty, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+								cancelBtn.OnClick(func() {
 									catSt.mu.Lock()
 									catSt.openEntry = ""
 									catSt.dirty = false
@@ -411,11 +409,10 @@ func renderMCPCatalogCard(
 									}
 									catSt.mu.Unlock()
 									st.invalidate()
-								}
+								})
 								cancelBtn.Children(func() {
-									ui.Text(c, locale.T("commonCancel")).
-										FontSize(uiFont(TypeFootnote)).
-										TextColor(ThemeSecondaryText(c))
+									ui.Text(locale.T("commonCancel")).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 								})
 							})
 					})
@@ -484,16 +481,12 @@ func addMCPCatalogEntry(st *SettingsState, catSt *mcpCatalogUIState, entry agent
 }
 
 // renderMCPCatalogStatusBadge 渲染预设卡片的连接状态徽标，按状态取主题色。
-func renderMCPCatalogStatusBadge(c *ui.Context, key, text string, color ui.Color) {
-	ui.Box(c.Key(key)).
-		Padding(Space0, Space2).
-		Radius(RadiusXS).
-		Background(color.Alpha(0.15)).
+func renderMCPCatalogStatusBadge(key, text string, color style.Color) {
+	ui.Box().Key(key).
+		Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: color.Alpha(0.15)}).
 		Children(func() {
-			ui.Text(c, text).
-				FontSize(uiFont(TypeCaption)).
-				FontWeight(500).
-				TextColor(color)
+			ui.Text(text).
+				Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: color})
 		})
 }
 
@@ -525,14 +518,14 @@ func mcpCatalogPageLoad(st *SettingsState, uiSt *mcpPageUIState, plan mcpCatalog
 // resolveMCPCatalogStatus 汇总已安装预设的连接状态，返回徽标文案、配色、错误详情与「重新检测」是否可用。
 // 登录状态与工具探测都由 mcpCatalogPageLoad 在渲染前准备好，这里只读缓存。
 func resolveMCPCatalogStatus(
-	c *ui.Context,
+
 	st *SettingsState,
 	uiSt *mcpPageUIState,
 	srv agentconf.MCPServer,
 	client Client,
-) (label string, color ui.Color, detail string, canReprobe bool) {
+) (label string, color style.Color, detail string, canReprobe bool) {
 	if srv.URL != "" && client != nil && !mcpServerSignedIn(st, uiSt, srv, client) {
-		return locale.T("setExtNotSignedIn"), ThemeWarning(c), "", false
+		return locale.T("setExtNotSignedIn"), ThemeWarning(), "", false
 	}
 
 	uiSt.mu.Lock()
@@ -544,12 +537,12 @@ func resolveMCPCatalogStatus(
 
 	switch {
 	case probing:
-		return locale.T("setExtConnecting"), ThemeAccent(c), "", false
+		return locale.T("setExtConnecting"), ThemeAccent(), "", false
 	case tools != nil:
-		return locale.T("setExtMcpConnectedTools", "count", len(tools)), ThemeSuccess(c), "", true
+		return locale.T("setExtMcpConnectedTools", "count", len(tools)), ThemeSuccess(), "", true
 	case probeErr != "":
-		return locale.T("setExtConnectFailed"), ThemeDanger(c), probeErr, true
+		return locale.T("setExtConnectFailed"), ThemeDanger(), probeErr, true
 	}
 
-	return locale.T("setExtConnecting"), ThemeAccent(c), "", false
+	return locale.T("setExtConnecting"), ThemeAccent(), "", false
 }

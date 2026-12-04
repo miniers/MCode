@@ -12,8 +12,8 @@ func TestSettingsDetailScrollResetsOnPageSwitch(t *testing.T) {
 	st.open = true
 	st.currentPage = "general"
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsWindow(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsWindow(st)
 	}, 960, winH)
 	tt.Frame()
 
@@ -96,8 +96,8 @@ func TestSettingsNavAboutPinnedBottom(t *testing.T) {
 	st.open = true
 	st.currentPage = "general"
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsWindow(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsWindow(st)
 	}, 960, winH)
 	tt.Frame()
 

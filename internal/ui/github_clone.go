@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/locale"
@@ -433,7 +434,8 @@ func drainGitHubCloneResults(s *chatState, cs *githubCloneState) {
 
 // renderGitHubClonePanel 渲染 GitHub 克隆面板：
 // 居中不透明浮动卡片（宽 460），支持粘贴 Git URL 或从 gh 仓库列表选择，选择目录后克隆。
-func renderGitHubClonePanel(c *ui.Context, s *chatState) {
+func renderGitHubClonePanel(s *chatState) {
+	c := ui.Current()
 	if s == nil {
 		return
 	}
@@ -449,30 +451,22 @@ func renderGitHubClonePanel(c *ui.Context, s *chatState) {
 
 	winW, winH := c.Size()
 	width, height := modalResizeSize(modalDragGitHubClone, githubCloneCardWidth, 500, 360, 240, winW, winH)
-	modalDragModal(c, modalDragGitHubClone, &cs.open, func() {
-		ui.Column(c.Key("github-clone-card")).
-			Width(width).
-			Height(height).
-			Background(ThemeSurface(c)).
-			Border(Hairline, ThemeBorder(c)).
-			Radius(RadiusXL).
-			Padding(Space5).
-			Gap(Space4).
+	modalDragModal(modalDragGitHubClone, &cs.open, func() {
+		ui.Column().Key("github-clone-card").
+			Style(ui.Style{Width: style.Px(width), Height: style.Px(
+				height), Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusXL, Padding: style.Pad(
+
+				Space5), Gap: Space4}).
 			Children(func() {
 				// 标题行：GitHub 图标 + 标题说明 + 关闭按钮，整行兼作弹窗的拖拽把手
-				modalDragHandle(c, modalDragGitHubClone, ui.Row(c.Key("github-clone-header")).
-					FillWidth().
-					Gap(Space3).
-					AlignItems(ui.Center).
+				modalDragHandle(modalDragGitHubClone, ui.Row().Key("github-clone-header").
+					Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).
 					Children(func() {
-						ui.Icon(c, IconGitFork()).Size(IconMD, IconMD).TextColor(ThemePrimaryText(c))
-						ui.Text(c, locale.T("miscCloneTitle")).
-							Grow(1).
-							FontSize(uiFont(TypeProse)).
-							FontWeight(600).
-							TextColor(ThemePrimaryText(c)).
-							SingleLine()
-						IconButton(c.Key("github-clone-close-btn"), IconButtonProps{
+						ui.Icon(IconGitFork()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemePrimaryText()})
+						ui.Text(locale.T("miscCloneTitle")).
+							Style(ui.Style{Grow: 1, FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
+						// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+						IconButton(IconButtonProps{
 							Icon:  IconX(),
 							Label: locale.T("commonClose"),
 							OnClick: func() {
@@ -484,16 +478,12 @@ func renderGitHubClonePanel(c *ui.Context, s *chatState) {
 					}))
 
 				// 输入框：粘贴 Git URL 或输入 owner/repo，也可用于过滤 gh 仓库列表
-				in := ui.TextInput(c.Key("github-clone-search"), &cs.search).
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep cs.search in a *ui.Signal and pass it
+				in := ui.TextInput(&cs.search).Key("github-clone-search").
 					Placeholder(locale.T("miscCloneSearchPlaceholder")).
-					FontSize(uiFont(TypeBody)).
-					TextColor(ThemePrimaryText(c)).
-					Background(ThemeHover(c).Alpha(0.25)).
-					BorderColor(ThemeBorder(c)).
-					BorderWidth(Hairline).
-					Radius(RadiusMD).
-					Padding(Space3, Space3).
-					FillWidth().
+					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Background: ThemeHover().Alpha(0.25), BorderColor: ThemeBorder(), BorderWidth: Hairline, Radius: RadiusMD, Padding: style.Pad(
+
+						Space3, Space3), Width: style.Fill}).
 					AutoFocus()
 				in.OnTextKey(func(k ui.TextKey) bool {
 					if k.Key == ui.KeyEnter {
@@ -504,26 +494,22 @@ func renderGitHubClonePanel(c *ui.Context, s *chatState) {
 				})
 
 				// 仓库候选列表（gh 可用时），高度固定，避免面板跳动
-				ui.Column(c.Key("github-clone-repos")).
-					FillWidth().
-					Grow(1).
-					MinHeight(0).
-					BorderWidth(Hairline).
-					BorderColor(ThemeBorder(c)).
-					Radius(RadiusMD).
-					Clip().
+				ui.Column().Key("github-clone-repos").
+					Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(
+
+						0), BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusMD, Overflow: style.Clip}).
 					Children(func() {
-						ui.Scroll(c.Key("github-clone-repos-scroll")).Fill().Children(func() {
-							ui.Column(c.Key("github-clone-repos-col")).FillWidth().Padding(Space1).Gap(Space0).Children(func() {
+						ui.ScrollView().Key("github-clone-repos-scroll").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+							ui.Column().Key("github-clone-repos-col").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1), Gap: Space0}).Children(func() {
 								query := strings.TrimSpace(cs.search)
 								hasPasted, _ := parseGitHubRepo(query)
 								matches := 0
 								if hasPasted != "" {
-									renderGitHubRepoRow(c, s, cs, hasPasted, locale.T("miscCloneRepoPrefix", "repo", hasPasted))
+									renderGitHubRepoRow(s, cs, hasPasted, locale.T("miscCloneRepoPrefix", "repo", hasPasted))
 									matches++
 								}
 								if !cs.reposLoaded {
-									LoadingIndicator(c, "github-clone-repos-loading", "", IconSM)
+									LoadingIndicator("github-clone-repos-loading", "", IconSM)
 									return
 								}
 								for _, repo := range cs.repos {
@@ -533,46 +519,42 @@ func renderGitHubClonePanel(c *ui.Context, s *chatState) {
 									if repo == hasPasted {
 										continue
 									}
-									renderGitHubRepoRow(c, s, cs, repo, repo)
+									renderGitHubRepoRow(s, cs, repo, repo)
 									matches++
 								}
+								// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 								if matches == 0 {
 									hint := locale.T("miscCloneEmptyHint")
 									if cs.reposErr != "" {
 										hint = locale.T("miscCloneListErrPasteURL", "err", cs.reposErr)
 									}
-									ui.Text(c, hint).
-										FontSize(uiFont(TypeFootnote)).
-										TextColor(ThemeSecondaryText(c)).
-										Padding(Space3)
+									ui.Text(hint).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: style.Pad(
+
+											Space3)})
 								}
 							})
 						})
 					})
 
 				// 克隆目标目录 + 底部操作
-				ui.Row(c.Key("github-clone-footer")).
-					FillWidth().
-					AlignItems(ui.Center).
-					Gap(Space3).
+				ui.Row().Key("github-clone-footer").
+					Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
 					Children(func() {
-						ui.Column(c.Key("github-clone-dir-col")).
-							Grow(1).
-							Gap(Space0).
+						ui.Column().Key("github-clone-dir-col").
+							Style(ui.Style{Grow: 1, Gap: Space0}).
 							Children(func() {
-								ui.Text(c, locale.T("miscCloneTo")).
-									FontSize(uiFont(TypeFootnote)).
-									TextColor(ThemePrimaryText(c))
+								ui.Text(locale.T("miscCloneTo")).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
 								dirText := cs.parentDir
 								if dirText == "" {
 									dirText = locale.T("miscCloneNoDir")
 								}
-								ui.Text(c, dirText).
-									FontSize(uiFont(TypeCaption)).
-									TextColor(ThemeSecondaryText(c)).
-									SingleLine()
+								ui.Text(dirText).
+									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
 							})
-						Button(c.Key("github-clone-dir-btn"), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Text: locale.T("miscChangeEllipsis"),
 							OnClick: func() {
 								pickGitHubCloneDir(s, cs)
@@ -581,22 +563,19 @@ func renderGitHubClonePanel(c *ui.Context, s *chatState) {
 						})
 					})
 
-				ui.Row(c.Key("github-clone-actions")).
-					FillWidth().
-					AlignItems(ui.Center).
-					Gap(Space3).
+				ui.Row().Key("github-clone-actions").
+					Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
 					Children(func() {
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if cs.errMsg != "" {
-							ui.Text(c, cs.errMsg).
-								FontSize(uiFont(TypeFootnote)).
-								TextColor(ThemeDanger(c)).
-								Grow(1).
-								SingleLine()
+							ui.Text(cs.errMsg).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Grow: 1, MaxLines: 1})
 						} else {
-							ui.Spacer(c)
+							ui.Spacer()
 						}
 						if cs.errMsg != "" && showGitInstallButton(cs.gitMissing, providerTerminalGOOS) {
-							Button(c.Key("github-clone-install-git-btn"), ButtonOpts{
+							// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+							Button(ButtonOpts{
 								Text:    locale.T("miscInstallGit"),
 								Variant: ButtonSecondary,
 								OnClick: func() {
@@ -615,7 +594,8 @@ func renderGitHubClonePanel(c *ui.Context, s *chatState) {
 							cloneLabel = locale.T("miscCloning")
 						}
 						canClone := !cs.cloning && strings.TrimSpace(cs.search) != "" && strings.TrimSpace(cs.parentDir) != ""
-						Button(c.Key("github-clone-submit-btn"), ButtonOpts{
+						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Button(ButtonOpts{
 							Text:     cloneLabel,
 							Disabled: !canClone,
 							Loading:  cs.cloning,
@@ -625,7 +605,7 @@ func renderGitHubClonePanel(c *ui.Context, s *chatState) {
 							Variant: ButtonPrimary,
 						})
 					})
-				modalResizeGrips(c, modalDragGitHubClone, width, height)
+				modalResizeGrips(modalDragGitHubClone, width, height)
 			})
 	})
 	// DialogBase 已经把遮罩点击与 Esc 写回 cs.open，这里同步清理面板状态。
@@ -636,35 +616,38 @@ func renderGitHubClonePanel(c *ui.Context, s *chatState) {
 }
 
 // renderGitHubRepoRow 渲染仓库列表中的一行：单击选中（写入输入框），双击直接克隆。
-func renderGitHubRepoRow(c *ui.Context, s *chatState, cs *githubCloneState, fullName, title string) {
+func renderGitHubRepoRow(s *chatState, cs *githubCloneState, fullName, title string) {
 	selected := cloneNameFromInput(cs.search) == fullName
-	row := ui.ButtonBase(c.Key("github-clone-repo-"+fullName)).
+	row := ui.ButtonBase().Key("github-clone-repo-" + fullName).
 		Label(title).
-		Padding(Space2, Space3).
-		Radius(RadiusSM).
-		FillWidth().
+		Style(ui.Style{Padding: style.Pad(Space2, Space3), Radius: RadiusSM, Width: style.Fill}).
 		Disabled(cs.cloning)
-	scale := motionPressScale(c, row, "button-press-scale", !cs.cloning && row.Pressed())
+	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+	scale := motionPressScale(row, "button-press-scale", !cs.cloning && row.Pressed())
+	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 	row.Scale(scale, scale)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 	if selected {
-		row.Background(ThemeSelected(c).Alpha(0.4))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		row.Background(ThemeSelected().Alpha(0.4))
 	} else if row.Hovered() {
-		row.Background(ThemeHover(c))
+		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+		row.Background(ThemeHover())
 	}
-	if row.Clicked() {
+	// TODO(mygo 1.0): this handler changes cs.search, cs.errMsg, cs.gitMissing, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	row.OnClick(func() {
 		cs.search = fullName
 		cs.errMsg = ""
 		cs.gitMissing = false
 		s.invalidate()
-	}
+	})
+	// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
 	if row.DoubleClicked() {
 		cs.search = fullName
 		startGitHubClone(s, cs)
 	}
 	row.Children(func() {
-		ui.Text(c, title).
-			FontSize(uiFont(TypeFootnote)).
-			TextColor(ThemePrimaryText(c)).
-			SingleLine()
+		ui.Text(title).
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1})
 	})
 }

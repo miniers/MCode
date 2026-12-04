@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -17,8 +18,8 @@ const (
 )
 
 // onboardingEntry 为列表项提供交错淡入和升起效果。
-func onboardingEntry(c *ui.Context, el ui.Element, index int) {
-	k := motionEnter(c, el, "entry", index)
+func onboardingEntry(el ui.Element, index int) {
+	k := motionEnter(el, "entry", index)
 	el.Translate(0, (1-k)*motionRiseOffset).Opacity(k)
 }
 
@@ -48,14 +49,15 @@ func onboardingPulsePhase(now time.Time, alternate bool) float32 {
 }
 
 // renderOnboardingHero 展示引导首页的两个连接节点。
-func renderOnboardingHero(c *ui.Context) {
-	accent := ThemeAccent(c)
-	border := ThemeBorder(c)
-	reduced := reduceMotion(c)
-	ui.Row(c.Key("onboarding-illustration")).FillWidth().AlignItems(ui.Center).Children(func() {
+func renderOnboardingHero() {
+	accent := ThemeAccent()
+	border := ThemeBorder()
+	reduced := reduceMotion()
+	ui.Row().Key("onboarding-illustration").Style(ui.Style{Width: s.Fill, Align: s.Center}).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, label := range []string{"mcode", "Magpie"} {
 			if i > 0 {
-				ui.Box(c.Key("onboarding-link-" + label)).Grow(1).Height(Space2).Draw(func(p *ui.Painter, r ui.Rect) {
+				ui.Box().Key("onboarding-link-" + label).Style(ui.Style{Grow: 1, Height: s.Px(Space2)}).Draw(func(p *ui.Painter, r ui.Rect) {
 					lineRect := ui.Rect{X: r.X, Y: r.Y + (r.H-onboardingLinkHeight)/2, W: r.W, H: onboardingLinkHeight}
 					p.Fill(lineRect, border, 0)
 					k := float32(0)
@@ -72,8 +74,8 @@ func renderOnboardingHero(c *ui.Context) {
 					p.Fill(dotRect, accent, Space2/2)
 				})
 			}
-			ui.Column(c.Key("onboarding-node-" + label)).AlignItems(ui.Center).Gap(Space2).Children(func() {
-				node := ui.Row(c.Key("onboarding-node-icon-" + label)).Width(onboardingNodeSize).Height(onboardingNodeSize).Radius(RadiusPill).AlignItems(ui.Center).Justify(ui.Center)
+			ui.Column().Key("onboarding-node-" + label).Style(ui.Style{Align: s.Center, Gap: Space2}).Children(func() {
+				node := ui.Row().Key("onboarding-node-icon-" + label).Style(ui.Style{Width: s.Px(onboardingNodeSize), Height: s.Px(onboardingNodeSize), Radius: RadiusPill, Align: s.Center, Justify: s.Center})
 				node.Draw(func(p *ui.Painter, r ui.Rect) {
 					glow := float32(0)
 					if !reduced {
@@ -85,31 +87,34 @@ func renderOnboardingHero(c *ui.Context) {
 				})
 				node.Children(func() {
 					if label == "mcode" {
-						renderProviderRowIcon(c, "mcode", IconMD)
+						renderProviderRowIcon("mcode", IconMD)
 					} else if label == "Magpie" {
-						ui.Icon(c, IconNetwork()).Size(IconMD, IconMD).TextColor(accent)
+						ui.Icon(IconNetwork()).Style(ui.Style{Width: s.Px(IconMD), Height: s.Px(IconMD), TextColor: accent})
 					} else {
-						ui.Icon(c, IconSparkles()).Size(IconMD, IconMD).TextColor(accent)
+						ui.Icon(IconSparkles()).Style(ui.Style{Width: s.Px(IconMD), Height: s.Px(IconMD), TextColor: accent})
 					}
 				})
-				ui.Text(c, label).FontSize(uiFont(TypeCaption)).TextColor(ThemeSecondaryText(c))
+				ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 			})
 		}
 	})
 }
 
 // onboardingBadge 为状态变化提供淡入，并为检查中状态显示脉冲。
-func onboardingBadge(c *ui.Context, key, text string, tone Tone) {
-	row := ui.Row(c.Key(key + "-" + text)).Gap(Space1).AlignItems(ui.Center)
-	if !reduceMotion(c) {
-		k := row.Keyframes("fade", []ui.Keyframe{{Value: 0}, {At: animateDuration(c, motionIconFade), Value: 1, Ease: ui.Linear}})
+func onboardingBadge(key, text string, tone Tone) {
+	row := ui.Row().Key(key + "-" + text).Style(ui.Style{Gap: Space1, Align: s.Center})
+	if !reduceMotion() {
+		// TODO(mygo 1.0): .Keyframes is not in 1.0: see docs/ui/migration.md
+		k := row.Keyframes("fade", []ui.Keyframe{{Value: 0}, {At: animateDuration(motionIconFade), Value: 1, Ease: ui.Linear}})
+		// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		row.Opacity(k)
 	}
 	row.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if text == locale.T("miscOnboardingChecking") || text == locale.T("setExtChecking") {
-			accent := ThemeAccent(c)
-			reduced := reduceMotion(c)
-			ui.Box(c.Key(key + "-checking")).Width(Space2).Height(Space2).Radius(RadiusPill).Draw(func(p *ui.Painter, r ui.Rect) {
+			accent := ThemeAccent()
+			reduced := reduceMotion()
+			ui.Box().Key(key + "-checking").Style(ui.Style{Width: s.Px(Space2), Height: s.Px(Space2), Radius: RadiusPill}).Draw(func(p *ui.Painter, r ui.Rect) {
 				glow := float32(0)
 				if !reduced {
 					glow = onboardingPulsePhase(p.Now(), true)
@@ -118,6 +123,6 @@ func onboardingBadge(c *ui.Context, key, text string, tone Tone) {
 				p.Fill(r, accent.Alpha(0.4+0.6*glow), r.H/2)
 			})
 		}
-		Badge(c, nil, text, tone)
+		Badge(nil, text, tone)
 	})
 }

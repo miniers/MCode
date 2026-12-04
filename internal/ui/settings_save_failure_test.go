@@ -31,7 +31,7 @@ func TestOpenInAddKeepsDraftOnSaveFailure(t *testing.T) {
 	ps.draftName = "Zed"
 	ps.draftPath = wantPath
 
-	tt := ui.NewTester(func(c *ui.Context) { renderPageOpenIn(c, st) }, 800, 600)
+	tt := ui.NewTester(func() { renderPageOpenIn(st) }, 800, 600)
 	tt.Frame()
 	if err := tt.Click("添加"); err != nil {
 		t.Fatalf("点击添加失败: %v", err)
@@ -85,9 +85,9 @@ func TestSwarmPairSaveRollsBackOnFailure(t *testing.T) {
 		WorkerModel:    "gpt-4o-mini",
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(1100).Children(func() {
-			renderSwarmPairsBody(c, st)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(ui.Style{Width: 1100}).Children(func() {
+			renderSwarmPairsBody(st)
 		})
 	}, 1200, 1200)
 	tt.Frame()
@@ -194,8 +194,8 @@ func TestMCPToolFlagRollsBackOnFailure(t *testing.T) {
 	uiSt.mu.Lock()
 	uiSt.newThreadDisabled = nil
 	uiSt.mu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderMCPNewThreadDefaultRow(c, st, uiSt, srv, key)
+	tt := ui.NewTester(func() {
+		renderMCPNewThreadDefaultRow(st, uiSt, srv, key)
 	}, 800, 200)
 	tt.Frame()
 	if err := tt.Click("切换" + srv.Name); err != nil {

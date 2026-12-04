@@ -27,13 +27,14 @@ func newUIReview25SettingsTester(t *testing.T, page string, width, height int, s
 	if setup != nil {
 		setup(fc, chat, st)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsWindow(c, st)
+	tt := ui.NewTester(func() {
+		renderSettingsWindow(st)
 	}, width, height)
 	tt.Frame()
 	return tt, st
 }
 
+// TODO(mygo 1.0): ui.Role is not in 1.0: see docs/ui/migration.md
 func uiReview25AccessOnScreen(t *testing.T, tt *ui.Tester, role ui.Role, name string) ui.AccessInfo {
 	t.Helper()
 	winH := float32(tt.Image().Bounds().Dy())

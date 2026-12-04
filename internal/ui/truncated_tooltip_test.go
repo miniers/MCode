@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,8 +29,8 @@ func TestTruncatedTooltip(t *testing.T) {
 			wantTip:     filePath,
 			narrowW:     120,
 			wideW:       800,
-			render: func(c *ui.Context, s *chatState) {
-				renderFileManagerRow(c, s, fileManagerRowProps{
+			render: func(s *chatState) {
+				renderFileManagerRow(s, fileManagerRowProps{
 					key:   "trunc-row",
 					icon:  IconFile(),
 					name:  fileName,
@@ -43,8 +44,8 @@ func TestTruncatedTooltip(t *testing.T) {
 			wantTip:     planHeading,
 			narrowW:     240,
 			wideW:       900,
-			render: func(c *ui.Context, s *chatState) {
-				renderPlanCard(c, s, Approval{
+			render: func(s *chatState) {
+				renderPlanCard(s, Approval{
 					RequestID: "req-plan-trunc",
 					Detail:    "# " + planHeading,
 				}, false)
@@ -56,8 +57,8 @@ func TestTruncatedTooltip(t *testing.T) {
 			wantTip:     procObject,
 			narrowW:     160,
 			wideW:       900,
-			render: func(c *ui.Context, s *chatState) {
-				renderCommandProcessRow(c, "cmd-trunc", 0, commandProcessView{
+			render: func(s *chatState) {
+				renderCommandProcessRow("cmd-trunc", 0, commandProcessView{
 					name:   "go",
 					object: procObject,
 					cpu:    25,
@@ -71,9 +72,9 @@ func TestTruncatedTooltip(t *testing.T) {
 			runWidth := func(width float32, wantTip string) {
 				t.Helper()
 				s := &chatState{}
-				tester := ui.NewTester(func(c *ui.Context) {
-					ui.Box(c).Width(width).Children(func() {
-						tc.render(c, s)
+				tester := ui.NewTester(func() {
+					ui.Box().Style(ui.Style{Width: style.Px(width)}).Children(func() {
+						tc.render(s)
 					})
 				}, int(width)+80, 120)
 				tester.Frame()

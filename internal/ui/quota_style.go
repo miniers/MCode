@@ -1,7 +1,7 @@
 package mcodeui
 
 import (
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // 桌面配额进度条共用尺寸：高度、圆角、时间进度竖线宽度（像素）与底槽遮罩不透明度。
@@ -27,28 +27,28 @@ func quotaLevel(percent float64) string {
 }
 
 // quotaLevelColor 把百分比分档映射为填充色：low→成功色，mid→黄色档，high→警告色，critical→危险色。
-func quotaLevelColor(c *ui.Context, percent float64) ui.Color {
+func quotaLevelColor(percent float64) s.Color {
 	switch quotaLevel(percent) {
 	case "low":
-		return ThemeSuccess(c)
+		return ThemeSuccess()
 	case "mid":
-		return ThemeCaution(c)
+		return ThemeCaution()
 	case "high":
-		return ThemeWarning(c)
+		return ThemeWarning()
 	default:
-		return ThemeDanger(c)
+		return ThemeDanger()
 	}
 }
 
 // quotaPercentColor 返回百分比文字的读数色：low 档保持次要文本色，其余跟随分档色。
-func quotaPercentColor(c *ui.Context, percent float64) ui.Color {
+func quotaPercentColor(percent float64) s.Color {
 	if quotaLevel(percent) == "low" {
-		return ThemeSecondaryText(c)
+		return ThemeSecondaryText()
 	}
-	return quotaLevelColor(c, percent)
+	return quotaLevelColor(percent)
 }
 
 // quotaBarTrackColor 返回配额进度条的底槽颜色（10% 遮罩叠层）。
-func quotaBarTrackColor(c *ui.Context) ui.Color {
-	return ThemeOverlay(c, quotaBarTrackOpacity)
+func quotaBarTrackColor() s.Color {
+	return ThemeOverlay(quotaBarTrackOpacity)
 }

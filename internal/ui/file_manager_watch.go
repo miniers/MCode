@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
@@ -474,6 +475,7 @@ func (s *chatState) fileTreeToggleOnlyChanged(threadID string) {
 	s.invalidate()
 }
 
+// TODO(mygo 1.0): ui.OutlineState is not in 1.0: see docs/ui/migration.md
 // fileTreeActiveOutlineLocked 返回当前视图使用的 Outline 状态。
 func fileTreeActiveOutlineLocked(tree *fileTreeState) *ui.OutlineState[string] {
 	if tree.onlyChanged && tree.changedOutline != nil {
@@ -482,6 +484,7 @@ func fileTreeActiveOutlineLocked(tree *fileTreeState) *ui.OutlineState[string] {
 	return &tree.outline
 }
 
+// TODO(mygo 1.0): ui.OutlineState is not in 1.0: see docs/ui/migration.md
 // fileTreeChangedOutlineLocked 返回「只看改动」专用 Outline，与完整树的状态互不影响。
 func fileTreeChangedOutlineLocked(tree *fileTreeState) *ui.OutlineState[string] {
 	if tree.changedOutline != nil {
@@ -585,14 +588,14 @@ func fileTreeChangedRootCountLocked(tree *fileTreeState) int {
 }
 
 // fileTreeStatusPresentation 把 Git 状态映射成单字符标记、完整名称与主题色。
-func fileTreeStatusPresentation(c *ui.Context, status string) (letter, label string, color ui.Color) {
+func fileTreeStatusPresentation(status string) (letter, label string, color style.Color) {
 	code := byte('?')
 	if len(status) == 1 {
 		code = status[0]
 	}
-	letter, color = gitStatusPresentation(c, code)
+	letter, color = gitStatusPresentation(code)
 	if letter == "" {
-		letter, color = gitStatusPresentation(c, '?')
+		letter, color = gitStatusPresentation('?')
 	}
 	return letter, fileTreeStatusLabel(status), color
 }
@@ -627,14 +630,15 @@ func fileTreeAccessibilityLabel(file GitChangedFile) string {
 }
 
 // renderFileTreeGitTag 渲染单字符状态标记，完整含义放在无障碍名称里。
-func renderFileTreeGitTag(c *ui.Context, key string, file GitChangedFile) {
-	letter, _, color := fileTreeStatusPresentation(c, file.Status)
-	ui.Box(c.Key(key + "-status")).
-		Shrink(0).
+func renderFileTreeGitTag(key string, file GitChangedFile) {
+	letter, _, color := fileTreeStatusPresentation(file.Status)
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Box().Key(key + "-status").
+		Style(ui.Style{NoShrink: true}).
 		Label(fileTreeAccessibilityLabel(file)).
-		Transition(motionFeedback(c)).
+		Transition(motionFeedback()).
 		Children(func() {
-			renderFileManagerTag(c, key, letter, color)
+			renderFileManagerTag(key, letter, color)
 		})
 }
 

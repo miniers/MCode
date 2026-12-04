@@ -66,8 +66,8 @@ func TestUIReview13MenuOpensSwarmPanel(t *testing.T) {
 		reset()
 	})
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		renderSwarmBeeFloats(c, s)
+	tt := ui.NewTesterWith(func() {
+		renderSwarmBeeFloats(s)
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	tt.Frame()
 
@@ -124,8 +124,8 @@ func TestUIReview13ReportCardChineseAndScroll(t *testing.T) {
 	entry.statsRecorded = true
 	entry.filesRecorded = true
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSwarmReportEntryCard(c, s, nil, "msg-r13", 0, entry)
+	tt := ui.NewTester(func() {
+		renderSwarmReportEntryCard(s, nil, "msg-r13", 0, entry)
 	}, 800, 600)
 	tt.Frame()
 

@@ -62,9 +62,9 @@ func TestSwarmQuestionBannerShowsPendingQuestion(t *testing.T) {
 	swarmPanelMu.Unlock()
 	closeSwarmFloatForBannerTest(t, "lead", st.Bees)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmQuestionBanner(c, s)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmQuestionBanner(s)
 	}, 900, 400)
 
 	tt.Frame()
@@ -111,9 +111,9 @@ func TestSwarmQuestionBannerForwarded(t *testing.T) {
 	swarmPanelMu.Unlock()
 	closeSwarmFloatForBannerTest(t, "lead", st.Bees)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmQuestionBanner(c, s)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmQuestionBanner(s)
 	}, 900, 400)
 
 	tt.Frame()
@@ -138,9 +138,9 @@ func TestSwarmQuestionBannerSkipsEmbeddedBee(t *testing.T) {
 	hp.setStateLocked(st)
 	swarmPanelMu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmQuestionBanner(c, s)
+	tt := ui.NewTester(func() {
+		s.init()
+		renderSwarmQuestionBanner(s)
 	}, 900, 400)
 
 	tt.Frame()
@@ -220,14 +220,15 @@ func TestUIReview4_SwarmQuestionCountdownNextChange(t *testing.T) {
 	closeSwarmFloatForBannerTest(t, "lead", swarmQuestionBannerState(false).Bees)
 
 	builds := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		if baseTime.IsZero() {
 			baseTime = c.Now()
 			setCountdown(150 * time.Second)
 		}
 		builds++
-		s.init(c)
-		renderSwarmQuestionBanner(c, s)
+		s.init()
+		renderSwarmQuestionBanner(s)
 	}, 900, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	tt.Frame()
@@ -357,7 +358,8 @@ func TestSwarmQuestionBannerNarrowWrap(t *testing.T) {
 				baseTime    time.Time
 				summaryText string
 			)
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
+				c := ui.Current()
 				if baseTime.IsZero() {
 					baseTime = c.Now()
 					st := makeState(baseTime)
@@ -367,8 +369,8 @@ func TestSwarmQuestionBannerNarrowWrap(t *testing.T) {
 					hp.setStateLocked(st)
 					swarmPanelMu.Unlock()
 				}
-				s.init(c)
-				renderSwarmQuestionBanner(c, s)
+				s.init()
+				renderSwarmQuestionBanner(s)
 			}, winW, 560)
 
 			tt.Frame()
@@ -530,9 +532,9 @@ func TestSwarmQuestionBannerInlineAnswer(t *testing.T) {
 		swarmPanelMu.Unlock()
 		closeSwarmFloatForBannerTest(t, "lead", st.Bees)
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			s.init(c)
-			renderSwarmQuestionBanner(c, s)
+		tt := ui.NewTester(func() {
+			s.init()
+			renderSwarmQuestionBanner(s)
 		}, 900, 600)
 
 		tt.Frame()
@@ -612,10 +614,10 @@ func TestSwarmQuestionBannerInlineAnswer(t *testing.T) {
 				closeSwarmFloatForBannerTest(t, "lead", st.Bees)
 
 				builds := 0
-				tt := ui.NewTesterWith(func(c *ui.Context) {
+				tt := ui.NewTesterWith(func() {
 					builds++
-					s.init(c)
-					renderSwarmQuestionBanner(c, s)
+					s.init()
+					renderSwarmQuestionBanner(s)
 				}, 900, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 
 				tt.Frame()
@@ -727,10 +729,10 @@ func TestSwarmQuestionBannerSkipsBeeShownInFloat(t *testing.T) {
 	swarmPanelMu.Unlock()
 	dismissSwarmFloatPanel(leadID, st.Bees)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		s.init(c)
-		renderSwarmBeeFloats(c, s)
-		renderSwarmQuestionBanner(c, s)
+	tt := ui.NewTesterWith(func() {
+		s.init()
+		renderSwarmBeeFloats(s)
+		renderSwarmQuestionBanner(s)
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	// a. 浮窗未打开时，提示条显示待答提问。

@@ -21,9 +21,11 @@ func TestSwarmCapsuleFlyout(t *testing.T) {
 	})
 
 	report := strings.Repeat("长汇报正文，用于确认内容按自然高度展开。\n", 100) + "\n自然高度末尾标记"
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
-		renderSwarmTimelineCapsules(c, &chatState{}, swarmCapsuleRowID, leadID, []SwarmBee{{
+		renderSwarmTimelineCapsules(&chatState{}, swarmCapsuleRowID, leadID, []SwarmBee{{
 			ThreadID: beeID,
 			Name:     "Aspen",
 			Status:   "completed",
@@ -94,10 +96,12 @@ func TestSwarmReportCapsuleFlyout(t *testing.T) {
 		Role: "user",
 		Text: "[编排] 子代理汇报：Ives 已结束工作。\n\n## Ives：Fix parser (已完成)\n- 合并结果：已合并\n- 汇报总结：解析器已修复。",
 	}
-	host := ui.NewTester(func(c *ui.Context) {
+	host := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 		entry.services = c.Services()
-		s.init(c)
-		renderSwarmReportRow(c, s, msg)
+		s.init()
+		renderSwarmReportRow(s, msg)
 	}, 800, 600)
 	if err := host.Click("子代理汇报详情"); err != nil {
 		t.Fatal(err)
@@ -188,9 +192,11 @@ func TestSwarmReportPopoverFooterLayout(t *testing.T) {
 		finished := started.Add(73 * time.Second)
 		s := newChatState(NewFakeClient())
 		t.Cleanup(s.close)
-		host := ui.NewTesterWith(func(c *ui.Context) {
+		host := ui.NewTesterWith(func() {
+			c := ui.Current()
+			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 			entry.services = c.Services()
-			renderSwarmTimelineCapsules(c, s, swarmCapsuleRowID, leadID, []SwarmBee{{
+			renderSwarmTimelineCapsules(s, swarmCapsuleRowID, leadID, []SwarmBee{{
 				ThreadID:     beeID,
 				Name:         agentName,
 				Task:         taskText,
@@ -241,8 +247,8 @@ func TestSwarmReportPopoverFooterLayout(t *testing.T) {
 			filesRecorded: true,
 		}
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			renderSwarmReportEntryCard(c, s, hp, "msg-footer-layout", 0, reportEntry)
+		tt := ui.NewTesterWith(func() {
+			renderSwarmReportEntryCard(s, hp, "msg-footer-layout", 0, reportEntry)
 		}, int(swarmCapsulePopoverWidth), int(constrainedH), ui.TesterOptions{
 			Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1},
 		})

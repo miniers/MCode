@@ -31,12 +31,13 @@ func TestBeeWindowAcceptanceProgressStopsFrames(t *testing.T) {
 			setAppReduceMotion(t, reduced)
 			bee := SwarmBee{ThreadID: "bee", Acceptance: []string{"true"}, AcceptanceStep: 1}
 			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
+				c := ui.Current()
 				builds++
 				if bee.AcceptanceStartedAt.IsZero() {
 					bee.AcceptanceStartedAt = c.Now().Truncate(time.Second)
 				}
-				renderAcceptanceProgress(c, bee)
+				renderAcceptanceProgress(bee)
 			}, 500, 100)
 			tt.Frame()
 			if !tt.HasText("验收 1/1 · true · 0s") {

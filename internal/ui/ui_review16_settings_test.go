@@ -29,8 +29,8 @@ func TestUIReview16_MagpieMatrixCacheAndSingleLoading(t *testing.T) {
 	st := matrixTestState(t, fake, []CustomEndpoint{gateway}, settings)
 
 	before := magpieMatrixBuilds.Load()
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderSettingsTreeSetting(c, st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
+	tt := ui.NewTester(func() {
+		renderSettingsTreeSetting(st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
 	}, 1000, 1200)
 	// NewTester 已跑过第 1 帧，再连续渲染 4 帧不应再次构建。
 	for range 4 {
@@ -61,8 +61,8 @@ func TestUIReview16_MagpieMatrixCacheAndSingleLoading(t *testing.T) {
 	stLoading.piMagpie.loading = true
 	stLoading.mu.Unlock()
 
-	ttLoading := ui.NewTester(func(c *ui.Context) {
-		renderMagpieModelMatrix(c, stLoading)
+	ttLoading := ui.NewTester(func() {
+		renderMagpieModelMatrix(stLoading)
 	}, 1000, 1200)
 	loadingCount := 0
 	for _, txt := range ttLoading.Texts() {
@@ -242,8 +242,8 @@ func TestUIReview16_RemoteLANIPCache(t *testing.T) {
 	st := &SettingsState{chat: chat}
 	st.remote.status = RemoteStatus{State: RemoteStateRunning, Port: 43117, StartedListen: "0.0.0.0:43117"}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		remoteEntryControl{}.render(c, st, setting{})
+	tt := ui.NewTester(func() {
+		remoteEntryControl{}.render(st, setting{})
 	}, 600, 100)
 
 	waitRemoteCondition(t, func() bool {
@@ -365,8 +365,8 @@ func TestUIReview16_A11yLabelsAndRemovedCopy(t *testing.T) {
 
 	// 2. Swarm 预设面板副标题删除
 	stPresets := NewSettingsState(settingsTestDir(t), nil, nil)
-	ttPresets := ui.NewTester(func(c *ui.Context) {
-		renderSwarmPresetsPanel(c, stPresets, nil)
+	ttPresets := ui.NewTester(func() {
+		renderSwarmPresetsPanel(stPresets, nil)
 	}, 1000, 900)
 	if err := ttPresets.Click("预设组合"); err != nil {
 		t.Fatal(err)
@@ -377,8 +377,8 @@ func TestUIReview16_A11yLabelsAndRemovedCopy(t *testing.T) {
 
 	// 3. Magpie 人设来源提示语删除
 	stHub := NewSettingsState(settingsTestDir(t), nil, nil)
-	ttHub := ui.NewTester(func(c *ui.Context) {
-		renderMagpieGatewayForm(c, stHub, "", "", "", "", "", false, false, false, false, "", PersonaSourceTestResult{}, false, "", nil, nil, false, false, false, "", "", nil, "hub")
+	ttHub := ui.NewTester(func() {
+		renderMagpieGatewayForm(stHub, "", "", "", "", "", false, false, false, false, "", PersonaSourceTestResult{}, false, "", nil, nil, false, false, false, "", "", nil, "hub")
 	}, 800, 1200)
 	if ttHub.HasText("本机 magpie 会自动读取；远端 magpie 请配置 web 管理接口，或粘贴人设列表") {
 		t.Fatal("应已删除 Magpie 人设来源提示语")

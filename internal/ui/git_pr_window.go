@@ -14,6 +14,7 @@ const (
 	gitPRWindowStateKey  = "git-pr-window"
 )
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 var (
 	gitPRWindowMu       sync.Mutex
 	gitPRWindow         *mygo.Window
@@ -80,9 +81,11 @@ func openGitPRWindowImpl(s *chatState) {
 			TrafficLightPosition: &mygo.Point{X: int(beeWindowTrafficX), Y: int(beeWindowTrafficY)},
 			TitleBarHeight:       hiddenTitleBarHeight(titleBarGOOS, int(beeWindowStripHeight)),
 			StateKey:             gitPRWindowStateKey,
-			Content: ui.View(func(c *ui.Context) {
+			Content: ui.View(func() {
+				c := ui.Current()
+				// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 				setGitPRWindowServices(created, c.Services())
-				renderGitPRWindow(c, currentGitPRWindowOwner(s))
+				renderGitPRWindow(currentGitPRWindowOwner(s))
 			}),
 		})
 
@@ -125,6 +128,7 @@ func closeGitPRWindowImpl() {
 		gitPRWindowClosing = true
 		gitPRWindow = nil
 		gitPRWindowOwner = nil
+		// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 		gitPRWindowServices = ui.Services{}
 		gitPRWindowMu.Unlock()
 
@@ -150,6 +154,7 @@ func handleGitPRWindowClosed(win *mygo.Window, fallbackOwner *chatState) {
 	gitPRWindowClosing = true
 	gitPRWindow = nil
 	gitPRWindowOwner = nil
+	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	gitPRWindowServices = ui.Services{}
 	gitPRWindowMu.Unlock()
 
@@ -162,6 +167,7 @@ func handleGitPRWindowClosed(win *mygo.Window, fallbackOwner *chatState) {
 	gitPRWindowMu.Unlock()
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 func setGitPRWindowServices(win *mygo.Window, services ui.Services) {
 	gitPRWindowMu.Lock()
 	if gitPRWindow == win {
@@ -185,6 +191,7 @@ func invalidateGitPRWindow(s *chatState) {
 		return
 	}
 	gitPRWindowMu.Lock()
+	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	var services ui.Services
 	if gitPRWindow != nil && gitPRWindowOwner == s {
 		services = gitPRWindowServices

@@ -5,14 +5,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestButtonVariantsRender(t *testing.T) {
 	for _, variant := range []ButtonVariant{ButtonPrimary, ButtonSecondary, ButtonGhost, ButtonDanger} {
 		t.Run(fmt.Sprint(variant), func(t *testing.T) {
-			tester := ui.NewTester(func(c *ui.Context) {
-				Button(c, ButtonOpts{Text: "操作", Variant: variant})
+			tester := ui.NewTester(func() {
+				Button(ButtonOpts{Text: "操作", Variant: variant})
 			}, 200, 100)
 			if !tester.HasText("操作") {
 				t.Fatal("按钮文字未渲染")
@@ -31,8 +32,8 @@ func TestButtonSizesAndHitArea(t *testing.T) {
 	}
 	for _, size := range []float32{ControlXS, ControlSM, ControlMD, ControlLG} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
-			tester := ui.NewTester(func(c *ui.Context) {
-				IconButton(c, IconButtonProps{Label: "图标按钮", Size: size})
+			tester := ui.NewTester(func() {
+				IconButton(IconButtonProps{Label: "图标按钮", Size: size})
 			}, 200, 100)
 			bounds, ok := tester.Find("图标按钮")
 			if !ok || bounds.W != size || bounds.H != size {
@@ -44,8 +45,8 @@ func TestButtonSizesAndHitArea(t *testing.T) {
 
 func TestButtonDisabled(t *testing.T) {
 	clicked := false
-	tester := ui.NewTester(func(c *ui.Context) {
-		Button(c, ButtonOpts{Text: "禁用按钮", Disabled: true, OnClick: func() { clicked = true }})
+	tester := ui.NewTester(func() {
+		Button(ButtonOpts{Text: "禁用按钮", Disabled: true, OnClick: func() { clicked = true }})
 	}, 200, 100)
 	if err := tester.Click("禁用按钮"); err != nil {
 		t.Fatal(err)
@@ -71,8 +72,8 @@ func TestWindowActive(t *testing.T) {
 	if !windowActiveFor(nil) {
 		t.Fatal("没有上下文时应默认为激活")
 	}
-	ui.NewTester(func(c *ui.Context) {
-		if !windowActiveFor(c) {
+	ui.NewTester(func() {
+		if !windowActiveFor() {
 			t.Error("没有关联状态时应默认为激活")
 		}
 	}, 100, 100)
@@ -80,12 +81,12 @@ func TestWindowActive(t *testing.T) {
 
 func TestButtonBackground(t *testing.T) {
 	colors := buttonColors{
-		accent:          ui.Color{R: 200, A: 255},
-		tertiary:        ui.Color{R: 100, A: 255},
-		overlaySelected: ui.Color{R: 255, A: 26},
-		overlayHover:    ui.Color{R: 255, A: 13},
-		overlayPressed:  ui.Color{R: 255, A: 36},
-		danger:          ui.Color{R: 255, A: 255},
+		accent:          style.Color{R: 200, A: 255},
+		tertiary:        style.Color{R: 100, A: 255},
+		overlaySelected: style.Color{R: 255, A: 26},
+		overlayHover:    style.Color{R: 255, A: 13},
+		overlayPressed:  style.Color{R: 255, A: 36},
+		danger:          style.Color{R: 255, A: 255},
 	}
 	for _, variant := range []ButtonVariant{ButtonSecondary, ButtonGhost} {
 		base := buttonBackground(variant, true, true, 0, 0, colors)
@@ -93,7 +94,7 @@ func TestButtonBackground(t *testing.T) {
 			t.Errorf("变体 %v 选中底色 = %v", variant, base)
 		}
 		hover := buttonBackground(variant, true, true, 1, 0, colors)
-		if hover == ui.Transparent || hover.A <= base.A {
+		if hover == style.Transparent || hover.A <= base.A {
 			t.Errorf("变体 %v 悬停丢失选中底色：%v", variant, hover)
 		}
 	}
@@ -111,8 +112,8 @@ func TestIconButtonLabelFallback(t *testing.T) {
 		{tooltip: "提示文字", label: "提示文字"},
 		{label: "按钮"},
 	} {
-		tester := ui.NewTester(func(c *ui.Context) {
-			IconButton(c, IconButtonProps{Tooltip: tc.tooltip})
+		tester := ui.NewTester(func() {
+			IconButton(IconButtonProps{Tooltip: tc.tooltip})
 		}, 200, 100)
 		if _, ok := tester.Find(tc.label); !ok {
 			t.Errorf("未找到回退标签 %q", tc.label)
@@ -121,7 +122,7 @@ func TestIconButtonLabelFallback(t *testing.T) {
 }
 
 func TestButtonPrimaryInactiveColor(t *testing.T) {
-	accent, tertiary := ui.Color{R: 18, G: 52, B: 86, A: 255}, ui.Color{R: 171, G: 205, B: 239, A: 255}
+	accent, tertiary := style.Color{R: 18, G: 52, B: 86, A: 255}, style.Color{R: 171, G: 205, B: 239, A: 255}
 	if got := buttonPrimaryColor(true, accent, tertiary); got != accent {
 		t.Errorf("激活颜色 = %v", got)
 	}
@@ -131,7 +132,7 @@ func TestButtonPrimaryInactiveColor(t *testing.T) {
 }
 
 func TestInactiveAccent(t *testing.T) {
-	accent, tertiary := ui.Color{R: 18, G: 52, B: 86, A: 255}, ui.Color{R: 171, G: 205, B: 239, A: 255}
+	accent, tertiary := style.Color{R: 18, G: 52, B: 86, A: 255}, style.Color{R: 171, G: 205, B: 239, A: 255}
 	if got := inactiveAccentFor(true, accent, tertiary); got != accent {
 		t.Errorf("聚焦颜色 = %v", got)
 	}
@@ -141,8 +142,8 @@ func TestInactiveAccent(t *testing.T) {
 	if got := buttonPrimaryColor(false, accent, tertiary); got != inactiveAccentFor(false, accent, tertiary) {
 		t.Errorf("主按钮失焦颜色与通用降级不一致：%v", got)
 	}
-	ui.NewTester(func(c *ui.Context) {
-		if got := inactiveAccent(c, accent); got != accent {
+	ui.NewTester(func() {
+		if got := inactiveAccent(accent); got != accent {
 			t.Errorf("没有窗口状态时应保持强调色：%v", got)
 		}
 	}, 100, 100)
@@ -150,9 +151,9 @@ func TestInactiveAccent(t *testing.T) {
 
 func TestButtonDisabledTooltip(t *testing.T) {
 	clicked := false
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() {
-			Button(c, ButtonOpts{
+	tester := ui.NewTester(func() {
+		ui.Row().Children(func() {
+			Button(ButtonOpts{
 				Key:      "disabled-tip-btn",
 				Text:     "禁用按钮",
 				Disabled: true,
@@ -179,18 +180,18 @@ func TestButtonDisabledTooltip(t *testing.T) {
 }
 
 func TestButtonForegroundMuted(t *testing.T) {
-	primary := ui.Color{R: 255, G: 255, B: 255, A: 255}
-	secondary := ui.Color{R: 160, G: 160, B: 160, A: 255}
-	tertiary := ui.Color{R: 100, G: 100, B: 100, A: 255}
-	onAccent := ui.Color{R: 250, G: 250, B: 255, A: 255}
-	danger := ui.Color{R: 240, G: 80, B: 80, A: 255}
+	primary := style.Color{R: 255, G: 255, B: 255, A: 255}
+	secondary := style.Color{R: 160, G: 160, B: 160, A: 255}
+	tertiary := style.Color{R: 100, G: 100, B: 100, A: 255}
+	onAccent := style.Color{R: 250, G: 250, B: 255, A: 255}
+	danger := style.Color{R: 240, G: 80, B: 80, A: 255}
 
 	tests := []struct {
 		name     string
 		variant  ButtonVariant
 		muted    bool
 		disabled bool
-		want     ui.Color
+		want     style.Color
 	}{
 		{name: "ghost muted", variant: ButtonGhost, muted: true, want: secondary},
 		{name: "ghost normal", variant: ButtonGhost, muted: false, want: primary},

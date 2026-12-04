@@ -140,16 +140,16 @@ func TestUIReview4ErrorRowLastMessageRetry(t *testing.T) {
 	}
 	s.mu.Unlock()
 
-	ttLast := ui.NewTester(func(c *ui.Context) {
-		renderErrorMessage(c, s, errLast)
+	ttLast := ui.NewTester(func() {
+		renderErrorMessage(s, errLast)
 	}, 600, 200)
 	ttLast.Frame()
 	if !ttLast.HasText("继续") {
 		t.Fatalf("最后一条错误应显示「继续」，当前文案: %q", ttLast.Texts())
 	}
 
-	ttOlder := ui.NewTester(func(c *ui.Context) {
-		renderErrorMessage(c, s, errOlder)
+	ttOlder := ui.NewTester(func() {
+		renderErrorMessage(s, errOlder)
 	}, 600, 200)
 	ttOlder.Frame()
 	if ttOlder.HasText("继续") {

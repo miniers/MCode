@@ -14,7 +14,7 @@ func TestSettingsCoreEnglish_AppearancePage(t *testing.T) {
 
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	st.currentPage = "appearance"
-	tt := ui.NewTester(func(c *ui.Context) { renderSettingsDetail(c, st) }, 1000, 3000)
+	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 3000)
 
 	for _, want := range []string{
 		"Appearance",

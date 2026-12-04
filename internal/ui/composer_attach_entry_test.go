@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/agentconf"
@@ -47,8 +48,8 @@ func TestAttachEntry_MenuOrderAndActions(t *testing.T) {
 	s.mu.Unlock()
 
 	closeCount := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderAttachMenuPanel(c, s, "t1", func() {
+	tt := ui.NewTester(func() {
+		renderAttachMenuPanel(s, "t1", func() {
 			closeCount++
 		})
 	}, 420, 600)
@@ -135,8 +136,8 @@ func TestAttachEntry_DownloadsCollapseAndExpand(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	t.Cleanup(s.close)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderAttachMenuPanel(c, s, "", nil)
+	tt := ui.NewTester(func() {
+		renderAttachMenuPanel(s, "", nil)
 	}, 420, 600)
 
 	waitFor(t, tt, func() bool { return tt.HasText("collapse-sample.txt") })
@@ -209,8 +210,8 @@ func TestAttachEntry_MCPSubpageTransition(t *testing.T) {
 	s.threads = []Thread{{ID: "t1", ProjectID: "p1", Title: "测试会话1", Provider: "codex", UpdatedAt: time.Now()}}
 	s.mu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderAttachMenuPanel(c, s, "t1", nil)
+	tt := ui.NewTester(func() {
+		renderAttachMenuPanel(s, "t1", nil)
 	}, 420, 600)
 	waitFor(t, tt, func() bool { return tt.HasText("MCP 服务器") })
 
@@ -241,9 +242,9 @@ func TestAttachEntry_DropOverlayRulesFromConstants(t *testing.T) {
 	t.Cleanup(func() { appReduceMotion.Store(prevReduce) })
 
 	s := &chatState{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("attach-entry-drop-overlay-root")).Fill().Children(func() {
-			renderComposerDropOverlay(c, s)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("attach-entry-drop-overlay-root").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderComposerDropOverlay(s)
 		})
 	}, 600, 300)
 

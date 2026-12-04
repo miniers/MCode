@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -146,8 +147,8 @@ func TestComposerEscWhileComposing(t *testing.T) {
 		s.selectedThreadID = "t1"
 		s.threads = []Thread{{ID: "t1", ProjectID: "p1", Title: "当前会话", IsRunning: true}}
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Children(func() { renderComposer(c, s) })
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderComposer(s) })
 		}, 800, 600)
 		tt.Frame()
 		tt.Frame()
@@ -183,8 +184,8 @@ func TestComposerEscWhileComposing(t *testing.T) {
 		s.editingFollowUpID = "q1"
 		s.editingFollowUpThread = "t1"
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Children(func() { renderComposer(c, s) })
+		tt := ui.NewTester(func() {
+			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderComposer(s) })
 		}, 800, 600)
 		tt.Frame()
 		tt.Frame()
@@ -219,8 +220,8 @@ func TestChatHeaderEnterWhileComposing(t *testing.T) {
 	hs.editTitle = "新标题"
 	chatHeaderMu.Unlock()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Children(func() { renderChatHeaderTitle(c, s, th) })
+	tt := ui.NewTester(func() {
+		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderChatHeaderTitle(s, th) })
 	}, 600, 120)
 	tt.Frame()
 	tt.Frame()
@@ -273,9 +274,9 @@ func TestChatFindEnterWhileComposing(t *testing.T) {
 	f := getChatFindState(s)
 	f.query = "keyword"
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("host")).Fill().Children(func() {
-			renderChatFindBar(c, s, "t1", 1, msgs, items)
+	tt := ui.NewTester(func() {
+		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			renderChatFindBar(s, "t1", 1, msgs, items)
 		})
 	}, 600, 200)
 

@@ -1,8 +1,11 @@
 package mcodeui
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// ShadowLayer 描述一层阴影。
+)
 
-// ShadowLayer 描述一层阴影。
 type ShadowLayer struct {
 	Y     float32
 	Blur  float32
@@ -30,12 +33,44 @@ func elevationAlpha(alpha float32, layer int, dark bool) float32 {
 	return alpha
 }
 
-func applyElevation(c *ui.Context, el ui.Element, e Elevation) ui.Element {
+var (
+	elevPopoverShadows = buildElevationShadows(ElevPopover)
+	elevDialogShadows  = buildElevationShadows(ElevDialog)
+)
+
+func buildElevationShadows(e Elevation) *s.Shadows {
 	if e == ElevNone {
+		return nil
+	}
+	sh := make(s.Shadows, len(e))
+	for i, layer := range e {
+		sh[i] = s.Shadow{
+			Y:     layer.Y,
+			Blur:  layer.Blur,
+			Color: s.LightDark(s.RGBA(0, 0, 0, elevationAlpha(layer.Alpha, i, false)), s.RGBA(0, 0, 0, elevationAlpha(layer.Alpha, i, true))),
+		}
+	}
+	return &sh
+}
+
+// elevationShadows 返回与层级对应的阴影列表，供 ui.Style{Shadows: ...} 直接使用。
+func elevationShadows(e Elevation) *s.Shadows {
+	switch e {
+	case ElevNone:
+		return nil
+	case ElevPopover:
+		return elevPopoverShadows
+	case ElevDialog:
+		return elevDialogShadows
+	default:
+		return buildElevationShadows(e)
+	}
+}
+
+func applyElevation(el ui.Element, e Elevation) ui.Element {
+	shadows := elevationShadows(e)
+	if shadows == nil {
 		return el
 	}
-	for i, layer := range e {
-		el = el.Shadow(0, layer.Y, layer.Blur, 0, ui.RGBA(0, 0, 0, elevationAlpha(layer.Alpha, i, isDark(c))))
-	}
-	return el
+	return el.Style(ui.Style{Shadows: shadows})
 }

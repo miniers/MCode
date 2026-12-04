@@ -221,7 +221,8 @@ func fileManagerTreeSelectedCopyPaths(s *chatState, relative bool) []string {
 }
 
 // fileManagerCopyPathsToClipboard 把一组路径写入剪贴板并弹出与菜单一致的提示。
-func fileManagerCopyPathsToClipboard(c *ui.Context, s *chatState, paths []string, relative bool) bool {
+func fileManagerCopyPathsToClipboard(s *chatState, paths []string, relative bool) bool {
+	c := ui.Current()
 	if c == nil || s == nil || len(paths) == 0 {
 		return false
 	}
@@ -243,6 +244,6 @@ func fileManagerCopyPathsToClipboard(c *ui.Context, s *chatState, paths []string
 }
 
 // fileManagerCopyTreeSelectedPaths 复制文件树当前选中项的绝对或相对路径到剪贴板并提示。
-func fileManagerCopyTreeSelectedPaths(c *ui.Context, s *chatState, relative bool) bool {
-	return fileManagerCopyPathsToClipboard(c, s, fileManagerTreeSelectedCopyPaths(s, relative), relative)
+func fileManagerCopyTreeSelectedPaths(s *chatState, relative bool) bool {
+	return fileManagerCopyPathsToClipboard(s, fileManagerTreeSelectedCopyPaths(s, relative), relative)
 }

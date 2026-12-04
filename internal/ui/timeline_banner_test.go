@@ -153,8 +153,8 @@ func TestProviderNoticeSettingsButton(t *testing.T) {
 	owner.selectedThreadID = "t1"
 	owner.threads = []Thread{{ID: "t1", Provider: "claude"}}
 	owner.mu.Unlock()
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderProviderNoticeBanner(c, owner, Message{ID: "e1", Text: "401", ErrKind: errKindAPIKeyRejected}, providerNoticeAuth, "")
+	tt := ui.NewTester(func() {
+		renderProviderNoticeBanner(owner, Message{ID: "e1", Text: "401", ErrKind: errKindAPIKeyRejected}, providerNoticeAuth, "")
 	}, 600, 300)
 	waitFor(t, tt, func() bool { _, ok := tt.Find("打开供应商设置"); return ok })
 	if err := tt.Click("打开供应商设置"); err != nil {
@@ -242,9 +242,9 @@ func TestUIReview4CapacityRetryCountdownAndCancelButton(t *testing.T) {
 	s.mu.Unlock()
 
 	var frames int
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		frames++
-		renderProviderNoticeBanner(c, s, msg, providerNoticeRateLimit, "")
+		renderProviderNoticeBanner(s, msg, providerNoticeRateLimit, "")
 	}, 700, 300)
 	tt.Frame()
 	if !tt.HasText("将在 5 秒后自动重试") {

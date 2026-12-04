@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
@@ -50,19 +51,20 @@ func chatHeaderLeadingInset(sidebarVisibleProgress float32) float32 {
 
 // renderChat 渲染右侧主会话区。
 // 标题栏左边距按本帧的侧边栏显示进度插值。
-func renderChat(c *ui.Context, s *chatState) {
-	renderBackupStartupResult(c, s)
+func renderChat(s *chatState) {
+	c := ui.Current()
+	renderBackupStartupResult(s)
 	// 先记录本帧聊天区可用宽度：按比例档的内容宽度要靠它换算（侧边栏与右侧分栏都要扣掉）。
-	updateChatPaneWidth(c, s)
+	updateChatPaneWidth(s)
 
 	// 撤销轮次预览弹窗（撤销入口）
-	renderRevertDialog(c, s)
+	renderRevertDialog(s)
 
 	// 「显示完整输出」弹窗挂在会话根上：时间线行在虚拟列表内部，放在行里不会成为根级弹窗。
-	renderToolOutputDialog(c, s)
+	renderToolOutputDialog(s)
 
 	// 终端会话全部列表弹窗挂在会话根上。
-	renderTerminalSessionsModal(c, s)
+	renderTerminalSessionsModal(s)
 
 	// 切换「自动折叠思考内容」后工具组与回合折叠的默认开合要跟着变，即使没有新消息也需重建。
 	groupsOpenChanged := timelineSettingsChanged(s)
@@ -108,6 +110,7 @@ func renderChat(c *ui.Context, s *chatState) {
 	// 切换会话或发送消息后滚到底并恢复跟随；等消息到达后再消费，其余时候不干预用户的滚动。
 	if s.scrollToEnd && len(s.messages) > 0 {
 		s.scrollToEnd = false
+		// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 		s.chatScroll = ui.ScrollState{}
 		s.chatListState.FollowEnd = true
 		s.chatListState.ScrollToEnd()
@@ -164,37 +167,39 @@ func renderChat(c *ui.Context, s *chatState) {
 	curResolvedPlans = dropResolvedPlansRecordedInMessages(curResolvedPlans, messages)
 
 	// 没有选中会话时显示空状态。
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if selectedID == "" {
 		s.mu.Lock()
 		hasProjects := len(s.projects) > 0
 		s.mu.Unlock()
-		ui.Column(c.Key("chat-empty")).Grow(1).FillHeight().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+		ui.Column().Key("chat-empty").Style(ui.Style{Grow: 1, Height: style.Fill, Justify: style.Center, Align: style.Center}).Children(func() {
 			if !hasProjects {
 				fs := getSidebarFooterState(s)
-				btn := Button(c, ButtonOpts{Key: "chat-add-project", Text: locale.T("cmpChatAddProject"), Variant: ButtonPrimary, OnClick: func() { togglePopoverOpen(&fs.chatAddProjectOpen); s.invalidate() }})
-				appPopover(c.Key("chat-add-project-popover"), btn, &fs.chatAddProjectOpen, func() { fs.chatAddProjectOpen = false }, func() { renderAddProjectPopover(c, s) })
+				btn := Button(ButtonOpts{Key: "chat-add-project", Text: locale.T("cmpChatAddProject"), Variant: ButtonPrimary, OnClick: func() { togglePopoverOpen(&fs.chatAddProjectOpen); s.invalidate() }})
+				// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
+				appPopover(btn, &fs.chatAddProjectOpen, func() { fs.chatAddProjectOpen = false }, func() { renderAddProjectPopover(s) })
 			} else {
-				ui.Text(c, locale.T("cmpChatSelectOrNew")).TextColor(ThemeSecondaryText(c)).FontSize(TypePageTitle)
-				Button(c, ButtonOpts{Key: "chat-onboarding", Text: locale.T("cmpChatOnboarding"), Variant: ButtonSecondary, OnClick: func() { openOnboarding(s) }})
+				ui.Text(locale.T("cmpChatSelectOrNew")).Style(ui.Style{TextColor: ThemeSecondaryText(), FontSize: TypePageTitle})
+				Button(ButtonOpts{Key: "chat-onboarding", Text: locale.T("cmpChatOnboarding"), Variant: ButtonSecondary, OnClick: func() { openOnboarding(s) }})
 			}
 		})
 		return
 	}
 
 	boardGroups := s.stewardBoardGroupsCached()
-	showBoard := stewardSelected(s, selectedID) && stewardBoardWide(chatAreaWidth(c, s)) && stewardBoardCount(boardGroups) > 0
+	showBoard := stewardSelected(s, selectedID) && stewardBoardWide(chatAreaWidth(s)) && stewardBoardCount(boardGroups) > 0
 	if showBoard {
-		setChatPaneWidth(s, chatAreaWidth(c, s)-stewardBoardWidth)
+		setChatPaneWidth(s, chatAreaWidth(s)-stewardBoardWidth)
 	}
-	ui.Row(c.Key("steward-chat-layout")).Grow(1).FillHeight().Children(func() {
-		ui.Column(c.Key("chat-main")).Grow(1).MinWidth(0).FillHeight().Children(func() {
+	ui.Row().Key("steward-chat-layout").Style(ui.Style{Grow: 1, Height: style.Fill}).Children(func() {
+		ui.Column().Key("chat-main").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
 			// 子代理面板停靠在聊天列两侧：先算出它们让出的宽度，再渲染面板（先于头部构建，避免浮窗覆盖标题栏下拉菜单）
-			swarmReserve := swarmFloatReserve(c, s)
-			renderSwarmBeeFloats(c, s)
+			swarmReserve := swarmFloatReserve(s)
+			renderSwarmBeeFloats(s)
 
 			// 会话头部：显示会话标题与项目动作
-			renderChatHeader(c, s, selectedID, curUsage, sidebarVisibleProgress(s))
-			renderStewardTaskBand(c, s, selectedID)
+			renderChatHeader(s, selectedID, curUsage, sidebarVisibleProgress(s))
+			renderStewardTaskBand(s, selectedID)
 
 			// 计算当前会话的运行中状态与正在输出的消息 ID（决定时间线的“回复中”指示与流式光标）
 			var liveID string
@@ -237,6 +242,9 @@ func renderChat(c *ui.Context, s *chatState) {
 			// 回合跳转快捷键：跳到上一个或下一个用户消息所在的 item。
 			// ⌥⌘↑ 和 ⌥⌘↓ 已被 shortcuts.go 中的 previous-thread / next-thread 占用；
 			// 依要求改用未被占用的快捷键 ⌃⌥↑ / ⌃⌥↓ (ui.Ctrl|ui.Alt 加 ui.KeyUp / ui.KeyDown)。
+			// TODO(mygo 1.0):  (left as it is: the if has an init, an else, or leaves the function)
+			// TODO(mygo 1.0): c.Shortcut(mods, key) is gone: use ui.Shortcut(mods, key, func() { … })
+			// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 			if c.Shortcut(ui.Ctrl|ui.Alt, ui.KeyUp) {
 				jumpToAdjacentUserMessage(s, timelineItems, -1)
 			} else if c.Shortcut(ui.Ctrl|ui.Alt, ui.KeyDown) {
@@ -252,7 +260,7 @@ func renderChat(c *ui.Context, s *chatState) {
 				}
 			}
 
-			ensureChatMarkdown(c, s)
+			ensureChatMarkdown(s)
 
 			// 消息列表（虚拟滚动，稳定 Key；FollowEnd 在 newChatState 中设置一次，
 			// KeepOffset 为 false 使 anchorKey 锚定条目，FollowAnimation 与 MoveAnimation 均为 nil 避免位移动画）
@@ -270,28 +278,32 @@ func renderChat(c *ui.Context, s *chatState) {
 			lastAssistantPerTurn := s.lastAssistantPerTurn()
 
 			// 消息列表的间距与上下留白跟界面密度走：紧凑档一起收窄。
-			dens := currentDensity(c, s)
+			dens := currentDensity(s)
 			listGap := dens.Gap
 			listPadY := dens.PadY
 
 			// 消息列表与输入框布局（两侧为停靠的子代理面板让出宽度，聊天内容在剩余空间里居中）
-			chatBody := ui.Column(c.Key("chat-body-container")).Grow(1).MinHeight(0).FillWidth()
+			chatBody := ui.Column().Key("chat-body-container").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill})
+			// TODO(mygo 1.0): FileDragOver() is gone: use .OnFileDragOver(func(over bool) { … })
 			setComposerFileDragOver(s, chatBody.FileDragOver())
 			if composerInspectorDrop(s, chatBody) {
 				setComposerFileDragOver(s, true)
 			}
+			// TODO(mygo 1.0): DroppedFiles() is gone: use .OnFileDrop(func(files []string) { … })
 			if dropped := chatBody.DroppedFiles(); len(dropped) > 0 {
 				s.addAttachmentFiles(dropped)
 			}
 			// 让位宽度变化是整列位移，用略长于浮窗退场的时长，浮窗淡完后时间线再落定。
+			// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			// TODO(mygo 1.0): .AnimateWith is not in 1.0: see docs/ui/migration.md
 			chatBody.Padding(0,
-				chatBody.AnimateWith("swarm-reserve-trailing", swarmReserve.trailing, animateDuration(c, DurSheet), motionEaseStandard),
+				chatBody.AnimateWith("swarm-reserve-trailing", swarmReserve.trailing, animateDuration(DurSheet), motionEaseStandard),
 				0,
-				chatBody.AnimateWith("swarm-reserve-leading", swarmReserve.leading, animateDuration(c, DurSheet), motionEaseStandard))
+				chatBody.AnimateWith("swarm-reserve-leading", swarmReserve.leading, animateDuration(DurSheet), motionEaseStandard))
 			chatBody.Children(func() {
 				// chatStage 位于 chatBody 的水平让位内边距之内：Inside 的绝对定位（底部悬浮区与渐变遮罩）
 				// 相对 chatStage 排版，才会跟着 swarmReserve 的左右让位一起收窄或移动。
-				chatStage := ui.Column(c.Key("chat-stage")).Grow(1).MinHeight(0).FillWidth()
+				chatStage := ui.Column().Key("chat-stage").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill})
 				chatStage.Children(func() {
 					// Hero 判定与输入框停靠共用 composerThreadEmpty：两处口径一致，
 					// 才不会出现「输入框已停靠到底部、引导屏还占着中间」的错位。
@@ -299,16 +311,17 @@ func renderChat(c *ui.Context, s *chatState) {
 					hero := composerThreadEmpty(len(messages), len(curResolvedPlans), len(curAnsweredQuestions)) && !hasForwardedContext
 					// dockDec 是输入框本帧的布局结论；切换帧（首条消息刚发出）时才播位移与淡入。
 					dockDec := s.composerDockDecisionFor(hero, selectedID)
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if !dockDec.Docked {
 						s.setChatBottomDockMetrics(0, ui.Rect{}, ui.Rect{}, ui.Rect{})
 						// Hero 模式：当前会话无内容时输入框垂直居中，上方展示空态引导屏。
-						renderSwarmQuestionBanner(c, s)
-						renderApproval(c, s)
+						renderSwarmQuestionBanner(s)
+						renderApproval(s)
 						// 上下两个弹性占位把「引导块 + 输入框 + chat-bottom-dock」夹在中间：居中位置与改动前一致，
 						// 而且 chat-bottom-dock 与输入框的父级关系在 Hero/Docked 两态下不变，
 						// mygo 的同父 FLIP 才能把同一个底部容器从中间插值到底部。
-						ui.Spacer(c)
-						heroCol := ui.Column(c.Key("chat-hero-container")).FillWidth().AlignItems(ui.Center)
+						ui.Spacer()
+						heroCol := ui.Column().Key("chat-hero-container").Style(ui.Style{Width: style.Fill, Align: style.Center})
 						// 引导块淡出：消失时播放（切到有消息的会话也会淡出，约 220ms）。
 						// 过渡常驻注册、只在真正消失时播；输入框不放进来，否则会多出一份淡出的幽灵副本。
 						// 必须显式写 Colors: true：mygo 的 ElementTransition 在 Position/Size/Colors
@@ -316,34 +329,36 @@ func renderChat(c *ui.Context, s *chatState) {
 						// 它会在旧位置停留，直到过渡停止那一帧才瞬移到位，中途盖住「提交」按钮并截走点击。
 						// 只开 Colors 后只剩颜色通道与 Exit 淡出（Exit 走独立的 animateExits，不受这三项影响），
 						// 不做位置和尺寸动画，布局一变就直接落在新位置。
-						heroCol.Transition(motionTransition(c, ui.ElementTransition{
+						// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+						// TODO(mygo 1.0): ui.Motion is not in 1.0: see docs/ui/migration.md
+						heroCol.Transition(motionTransition(ui.ElementTransition{
 							Duration: composerHeroExitDuration,
 							Colors:   true,
 							Exit:     &ui.Motion{Opacity: 0},
 						}))
 						heroCol.Children(func() {
 							// 转发/分叉出来的新会话还没有消息：改为展示来源引导卡片，不再显示通用的新会话引导。
-							if !renderContinuationStartCard(c, s, selectedID) && !renderTerminalOriginCard(c, s, selectedID) {
-								renderNewThreadPrompt(c, s, selectedID)
+							if !renderContinuationStartCard(s, selectedID) && !renderTerminalOriginCard(s, selectedID) {
+								renderNewThreadPrompt(s, selectedID)
 							}
 							// 新会话首轮：后端还没推回用户消息时（messages 仍为空）也要能看到“回复中”，
 							// 否则发送后引导屏毫无变化，看起来像没有反应。
 							if isRunning {
-								renderRunningIndicator(c, runningIndicatorKey(selectedID)+"-row")
+								renderRunningIndicator(runningIndicatorKey(selectedID) + "-row")
 							}
 							// 总管会话还没开口时，输入框上方给三枚起步胶囊。
-							renderStewardStarterCapsules(c, s)
-							renderStewardFocusStrip(c, s, boardGroups)
+							renderStewardStarterCapsules(s)
+							renderStewardFocusStrip(s, boardGroups)
 						})
-						dock := ui.Column(c.Key("chat-bottom-dock")).FillWidth().PassThrough()
+						dock := ui.Column().Key("chat-bottom-dock").Style(ui.Style{Width: style.Fill}).PassThrough()
 						// Hero 帧只跟颜色通道（不碰位置/尺寸），让引擎记录居中坐标，供 Hero→Docked 同父 FLIP 起跳。
-						dock.Transition(motionFeedback(c))
+						dock.Transition(motionFeedback())
 						s.composerView.dockTransitioning = false
 						dock.Children(func() {
-							renderComposer(c, s)
+							renderComposer(s)
 						})
-						renderTerminalSessionsEntry(c, s, selectedID, isRunning, hasForwardedContext)
-						ui.Spacer(c)
+						renderTerminalSessionsEntry(s, selectedID, isRunning, hasForwardedContext)
+						ui.Spacer()
 					} else {
 						// Docked 停靠模式：有消息时时间线占满高度，底部卡片与输入框悬浮于其上。
 						dockBottomPad := s.chatBottomDockHeight()
@@ -355,13 +370,13 @@ func renderChat(c *ui.Context, s *chatState) {
 						// 锚点行与列表的上一帧窗口坐标，列表构建时再填（Bounds 只能读上一帧的值）。
 						var anchorRowTop float32
 						var listEl ui.Element
-						timeline := ui.Row(c.Key("timeline-container")).Grow(1).MinHeight(0).FillWidth().AlignItems(ui.Stretch)
+						timeline := ui.Row().Key("timeline-container").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Align: style.Stretch})
 						// 时间线淡入：切换帧（dockDec.Promote）注册，之后只要过渡还在跑就继续注册——
 						// 过渡只在这一帧注册、下一帧就停，淡入会被掐断，所以要跟到 Transitioning() 为假为止。
 						// 切会话、打开已有消息的会话时时间线本来就在且没有过渡在跑，不会重播淡入。
 						// Colors: true 让时间线只跟颜色通道，后续布局变化不做位置动画。
 						if dockDec.Promote || timeline.Transitioning() {
-							timeline.Transition(motionTransition(c, ui.ElementTransition{
+							timeline.Transition(motionTransition(ui.ElementTransition{
 								Duration: composerHeroExitDuration,
 								Colors:   true,
 								Enter:    &ui.Motion{Opacity: 0},
@@ -369,57 +384,59 @@ func renderChat(c *ui.Context, s *chatState) {
 						}
 						timeline.Children(func() {
 							// 底部留白 = 常规内边距 + 悬浮区高度（保证滚到末尾时最后一行停在悬浮区上方） + 发送后锚定垫高。
-							listPadBottom := listPadY + dockBottomPad + s.chatAnchorPadExtra(c, chatBody)
+							listPadBottom := listPadY + dockBottomPad + s.chatAnchorPadExtra(chatBody)
 							// 虚拟列表按行按需测量：滑到底的过程中未渲染过的行会撑大 MaxY，
 							// 每帧把目标续到最新 MaxY，避免停在首帧估算的底部位置。
 							if s.chatScroll.Scrolling() {
-								if reduceMotion(c) {
+								if reduceMotion() {
 									s.chatScroll = ui.ScrollState{}
 									s.chatListState.ScrollToEnd()
 								} else {
 									s.chatScroll.ScrollTo(0, math.MaxFloat32, springGentle)
 								}
 							}
-							listEl = ui.List(c.Key("message-list"), &s.chatListState, len(timelineItems), func(i int) {
+							// TODO(mygo 1.0): ui.List takes a signal in 1.0, not a pointer: keep s.chatListState in a *ui.Signal and pass it
+							listEl = ui.List(&s.chatListState, len(timelineItems), func(i int) {
 								item := timelineItems[i]
 								isLastAssistant := itemHoldsTurnEnd(item, lastAssistantPerTurn) &&
 									!turnRunSuppressesEnd(turnRunning, latestTurn, item.turnIndex)
 								turnUsage, hasUsage := curUsage.Turns[item.turnIndex]
 
 								// 工具组内的节拍由 timelineItemTopGap 自己决定间距，列表不设 Gap
-								el := renderTimelineItem(c, s, item, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, timelineItemTopGap(timelineItems, i, listGap))
+								el := renderTimelineItem(s, item, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, timelineItemTopGap(timelineItems, i, listGap))
 								if i == anchorRow {
 									// 锚点行已排过版（高度非 0）才记位置：没渲染的行留 0，交给“等几何量”分支。
 									if b := el.Bounds(); b.H > 0 {
 										anchorRowTop = b.Y
 									}
 								}
-							}).TrackScroll(&s.chatScroll).Grow(1).MinHeight(0).Padding(listPadY, 0, listPadBottom, 0)
+							}).Key("message-list").
+								TrackScroll(&s.chatScroll).Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Padding: style.Pad(listPadY, 0, listPadBottom, 0)})
 							// 列表构建完再处理锚定：推进垫高动画、下发收口滚动、判断是否该解除。
 							s.applyChatAnchor(selectedID, timelineItems, anchorGeometry{
 								rowTop:       anchorRowTop,
 								listTop:      listEl.Bounds().Y,
 								padTop:       listPadY,
-								reduceMotion: reduceMotion(c),
+								reduceMotion: reduceMotion(),
 							})
 							// 时间线迷你地图在容器内绝对定位贴右缘、不占列表宽度，不走 Overlay，以免盖住浮窗
-							renderTimelineMinimap(c, s, buildMinimapEntries(timelineItems))
+							renderTimelineMinimap(s, buildMinimapEntries(timelineItems))
 							// 会话内查找条浮在聊天区右上角，横向让出迷你地图的宽度
-							renderChatFindBar(c, s, selectedID, rev, messages, timelineItems)
+							renderChatFindBar(s, selectedID, rev, messages, timelineItems)
 						})
 
 						// 跳到最新按钮浮在时间线右下，底部 Margin 加上悬浮区高度，始终停在悬浮区上方。
 						atEnd := s.chatListState.AtEnd()
 						unread := s.observeTimelineUnread(selectedID, messages, atEnd || s.chatAnchorHolding(selectedID))
 						if shouldShowJumpToLatest(atEnd, -1) || unread > 0 {
-							ui.Overlay(c, func() {
+							ui.Overlay(func() {
 								// 悬停提示带上当前键位；离开底部后有新消息时，胶囊文字换成未读条数。
 								jumpLabel := shortcutTitleWithKey("jump-to-latest", locale.T("cmpChatJumpToLatest"))
 								text := locale.T("cmpChatJumpToLatest")
 								if unread > 0 {
 									text = unreadJumpLabel(unread)
 								}
-								btn := Capsule(c, CapsuleProps{
+								btn := Capsule(CapsuleProps{
 									Key:         "chat-jump-latest",
 									Text:        text,
 									Icon:        IconChevronDown(),
@@ -429,19 +446,23 @@ func renderChat(c *ui.Context, s *chatState) {
 									Tooltip:     jumpLabel,
 									OnClick:     func() { s.jumpChatToLatest(selectedID) },
 								})
-								btn.Transition(motionPopover(c, motionRiseOffset))
-								btn.AttachTo(timeline, ui.AnchorBottomRight, ui.AnchorBottomRight).Margin(0, 24, 10+dockBottomPad, 0)
+								btn.Transition(motionPopover(motionRiseOffset))
+								// TODO(mygo 1.0): .Margin is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+								// TODO(mygo 1.0): .AttachTo is not in 1.0: see docs/ui/migration.md
+								btn.AttachTo(timeline, style.AnchorBottomRight, style.AnchorBottomRight).Margin(0, 24, 10+dockBottomPad, 0)
 							})
 						}
 
-						dock := ui.Column(c.Key("chat-bottom-dock")).
-							Absolute().
-							Left(0).
-							Right(0).
-							Bottom(0).
+						dock := ui.Column().Key("chat-bottom-dock").
+							Style(ui.Style{Position: style.Absolute, Left: style.Px(
+								0), Right: style.Px(
+
+								0), Bottom: style.Px(
+
+								0)}).
 							PassThrough()
 						if dockDec.Promote || dock.Transitioning() {
-							dock.Transition(motionTransition(c, ui.ElementTransition{
+							dock.Transition(motionTransition(ui.ElementTransition{
 								Position:  true,
 								Animation: &composerDockTravelAnimation,
 							}))
@@ -449,20 +470,20 @@ func renderChat(c *ui.Context, s *chatState) {
 						s.composerView.dockTransitioning = dockDec.Promote || dock.Transitioning()
 						dock.Children(func() {
 							// 审批卡片区域
-							renderSwarmQuestionBanner(c, s)
-							renderApproval(c, s)
+							renderSwarmQuestionBanner(s)
+							renderApproval(s)
 
 							// 长会话压缩建议卡片：输入框上方（压缩卡片优先，避免与转发建议叠在一起）
-							if !renderCompactSuggestionCard(c, s, selectedID) {
-								renderForwardSuggestionCard(c, s, selectedID, isRunning)
+							if !renderCompactSuggestionCard(s, selectedID) {
+								renderForwardSuggestionCard(s, selectedID, isRunning)
 							}
 
 							// 总管会话的起步胶囊：用户还没开口时停在输入框上方，发出后条件不再满足自然消失。
-							renderStewardStarterCapsules(c, s)
-							renderStewardFocusStrip(c, s, boardGroups)
+							renderStewardStarterCapsules(s)
+							renderStewardFocusStrip(s, boardGroups)
 
 							// 底部输入框区域
-							renderComposer(c, s)
+							renderComposer(s)
 						})
 
 						dockBounds := dock.Bounds()
@@ -475,16 +496,16 @@ func renderChat(c *ui.Context, s *chatState) {
 
 				// D-18 骨架：历史加载时显示，数据到达后用 motionFast 淡出。
 				// 它是绝对定位的 PassThrough 层，不参与布局，也不改变已有滚动位置。
-				renderTimelineSkeletonLayer(c, s, selectedID, len(messages) > 0)
+				renderTimelineSkeletonLayer(s, selectedID, len(messages) > 0)
 				// D-9 拖文件覆盖层：铺在时间线与输入区整块区域上方，不拦截拖放。
-				renderComposerDropOverlay(c, s)
+				renderComposerDropOverlay(s)
 			})
 		})
 		if showBoard {
-			renderStewardBoard(c, s, boardGroups)
+			renderStewardBoard(s, boardGroups)
 		}
 	})
-	renderStewardTaskDetailSheet(c, s)
+	renderStewardTaskDetailSheet(s)
 }
 
 // compactSuggestionIdleInterval 是触发长会话压缩建议的最小空闲时长。
@@ -545,7 +566,7 @@ func (s *chatState) compactThread(threadID string) {
 // renderCompactSuggestionCard 渲染长会话压缩建议卡片：输入框上方、会话较长且久未活动时出现。
 // 返回是否真的渲染了卡片：调用方据此决定要不要再展示“转发到新会话”建议（两张卡片不叠加）。
 // 用量只看当前上下文占用，不用全会话累计计费量。
-func renderCompactSuggestionCard(c *ui.Context, s *chatState, threadID string) bool {
+func renderCompactSuggestionCard(s *chatState, threadID string) bool {
 	if s == nil || threadID == "" {
 		return false
 	}
@@ -574,21 +595,19 @@ func renderCompactSuggestionCard(c *ui.Context, s *chatState, threadID string) b
 		return false
 	}
 
-	ui.Column(c.Key("chat-compact-offer")).FillWidth().Padding(Space3, Space7).AlignItems(ui.Center).PassThrough().Transition(motionCollapse(c)).Children(func() {
-		ui.Column(c.Key("chat-compact-offer-card")).
-			AlignItems(ui.End).
-			Background(ThemeSurface(c)).
-			Border(1, ThemeBorder(c)).
-			Radius(RadiusXL).
-			Padding(Space5).
-			Gap(Space4).
-			Children(func() {
-				ui.Text(c, locale.T("cmpChatCompactPrompt")).
-					FontSize(TypeBody).
-					TextColor(ThemeSecondaryText(c))
+	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	ui.Column().Key("chat-compact-offer").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space7), Align: style.Center}).PassThrough().Transition(motionCollapse()).Children(func() {
+		ui.Column().Key("chat-compact-offer-card").
+			Style(ui.Style{Align: style.End, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusXL, Padding: style.Pad(
 
-				ui.Row(c.Key("chat-compact-offer-actions")).Gap(Space3).Children(func() {
-					Button(c.Key("chat-compact-offer-dismiss-btn"), ButtonOpts{
+				Space5), Gap: Space4}).
+			Children(func() {
+				ui.Text(locale.T("cmpChatCompactPrompt")).
+					Style(ui.Style{FontSize: TypeBody, TextColor: ThemeSecondaryText()})
+
+				ui.Row().Key("chat-compact-offer-actions").Style(ui.Style{Gap: Space3}).Children(func() {
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:    locale.T("cmpChatNoThanks"),
 						Variant: ButtonSecondary,
 						Size:    ControlMD,
@@ -598,7 +617,8 @@ func renderCompactSuggestionCard(c *ui.Context, s *chatState, threadID string) b
 						},
 					})
 					// 不压缩也可以直接转发到新会话（同样先记下忽略，切回本会话时不再弹压缩卡片）。
-					Button(c.Key("chat-compact-offer-forward-btn"), ButtonOpts{
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:    locale.T("cmpChatForwardToNew"),
 						Variant: ButtonSecondary,
 						Size:    ControlMD,
@@ -607,7 +627,8 @@ func renderCompactSuggestionCard(c *ui.Context, s *chatState, threadID string) b
 							s.forwardThread(currentThread.ProjectID, threadID)
 						},
 					})
-					Button(c.Key("chat-compact-offer-accept-btn"), ButtonOpts{
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:    locale.T("cmpChatCompact"),
 						Variant: ButtonPrimary,
 						Size:    ControlMD,
@@ -623,7 +644,7 @@ func renderCompactSuggestionCard(c *ui.Context, s *chatState, threadID string) b
 
 // renderForwardSuggestionCard 渲染“转发到新会话”建议卡片：上下文占用达到模型窗口的 80% 时
 // 出现在输入框上方。只拿到真实上下文窗口才提示，会话仍在跑或草稿是命令时不打扰。
-func renderForwardSuggestionCard(c *ui.Context, s *chatState, threadID string, running bool) {
+func renderForwardSuggestionCard(s *chatState, threadID string, running bool) {
 	if s == nil || threadID == "" {
 		return
 	}
@@ -653,21 +674,18 @@ func renderForwardSuggestionCard(c *ui.Context, s *chatState, threadID string, r
 		return
 	}
 
-	ui.Column(c.Key("chat-forward-offer")).FillWidth().Padding(Space3, Space7).AlignItems(ui.Center).PassThrough().Children(func() {
-		ui.Column(c.Key("chat-forward-offer-card")).
-			AlignItems(ui.End).
-			Background(ThemeSurface(c)).
-			Border(1, ThemeBorder(c)).
-			Radius(RadiusXL).
-			Padding(Space5).
-			Gap(Space4).
-			Children(func() {
-				ui.Text(c, locale.T("cmpChatContextUsedForward", "pct", int(math.Round(contextUsagePercent(used, limit))))).
-					FontSize(TypeBody).
-					TextColor(ThemeSecondaryText(c))
+	ui.Column().Key("chat-forward-offer").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space7), Align: style.Center}).PassThrough().Children(func() {
+		ui.Column().Key("chat-forward-offer-card").
+			Style(ui.Style{Align: style.End, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusXL, Padding: style.Pad(
 
-				ui.Row(c.Key("chat-forward-offer-actions")).Gap(Space3).Children(func() {
-					Button(c.Key("chat-forward-offer-dismiss-btn"), ButtonOpts{
+				Space5), Gap: Space4}).
+			Children(func() {
+				ui.Text(locale.T("cmpChatContextUsedForward", "pct", int(math.Round(contextUsagePercent(used, limit))))).
+					Style(ui.Style{FontSize: TypeBody, TextColor: ThemeSecondaryText()})
+
+				ui.Row().Key("chat-forward-offer-actions").Style(ui.Style{Gap: Space3}).Children(func() {
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:    locale.T("cmpChatNoThanks"),
 						Variant: ButtonSecondary,
 						Size:    ControlMD,
@@ -676,7 +694,8 @@ func renderForwardSuggestionCard(c *ui.Context, s *chatState, threadID string, r
 							s.invalidate()
 						},
 					})
-					Button(c.Key("chat-forward-offer-accept-btn"), ButtonOpts{
+					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					Button(ButtonOpts{
 						Text:    locale.T("cmpChatForwardToNew"),
 						Variant: ButtonPrimary,
 						Size:    ControlMD,
@@ -755,121 +774,117 @@ func appIconBitmap() *ui.Bitmap {
 // renderNewThreadPrompt 渲染新会话空态引导屏：
 // 应用图标、大标语“在 {项目名} 中构建什么？”，项目名带下划线、悬停变色，点击弹出项目切换浮层。
 // 总管会话不走项目那套说法：它不能切项目，标题换成名字，副标题说清它能做什么。
-func renderNewThreadPrompt(c *ui.Context, s *chatState, selectedID string) {
+func renderNewThreadPrompt(s *chatState, selectedID string) {
+	c := ui.Current()
 	if stewardSelected(s, selectedID) {
-		renderStewardEmptyPrompt(c, s)
+		renderStewardEmptyPrompt(s)
 		return
 	}
 	projectName, projectID := currentThreadProject(s, selectedID)
 
-	ui.Column(c.Key("chat-new-thread-prompt")).
-		AlignItems(ui.Center).
-		Margin(0, 0, 22, 0).
+	ui.Column().Key("chat-new-thread-prompt").
+		Style(ui.Style{Align: style.Center, Margin: style.Pad(
+			0, 0, 22, 0)}).
 		Children(func() {
 			// 应用图标（约 72pt）；解码失败时回退为品牌图标
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if bmp := appIconBitmap(); bmp != nil {
-				ui.Image(c, bmp).Size(72, 72)
+				ui.Image(bmp).Style(ui.Style{Width: 72, Height: 72})
 			} else {
-				ui.Icon(c, IconBoxes()).
-					Size(72, 72).
-					TextColor(ThemeSecondaryText(c).Alpha(0.55))
+				ui.Icon(IconBoxes()).
+					Style(ui.Style{Width: 72, Height: 72, TextColor: ThemeSecondaryText().Alpha(0.55)})
 			}
 
-			ui.Row(c.Key("chat-new-thread-question")).
-				AlignItems(ui.Center).
-				Margin(20, 0, 0, 0).
+			ui.Row().Key("chat-new-thread-question").
+				Style(ui.Style{Align: style.Center, Margin: style.Pad(
+					20, 0, 0, 0)}).
 				Children(func() {
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if projectName == "" {
-						ui.Text(c, locale.T("cmpChatWhatToBuild")).
-							FontSize(chatHeroFontSize).
-							TextColor(ThemePrimaryText(c)).
-							SingleLine()
+						ui.Text(locale.T("cmpChatWhatToBuild")).
+							Style(ui.Style{FontSize: chatHeroFontSize, TextColor: ThemePrimaryText(), MaxLines: 1})
 						return
 					}
 
-					ui.Text(c, locale.T("cmpChatBuildInPrefix")).
-						FontSize(chatHeroFontSize).
-						TextColor(ThemePrimaryText(c)).
-						SingleLine()
+					ui.Text(locale.T("cmpChatBuildInPrefix")).
+						Style(ui.Style{FontSize: chatHeroFontSize, TextColor: ThemePrimaryText(), MaxLines: 1})
 
 					us := getChatUIState(s)
-					trigger := ui.ButtonBase(c.Key("chat-new-thread-project-btn")).
+					trigger := ui.ButtonBase().Key("chat-new-thread-project-btn").
 						Label(locale.T("cmpChatSwitchProject")).
-						Padding(0)
-					nameColor := ThemeSecondaryText(c)
+						Style(ui.Style{Padding: style.Pad(0)})
+					nameColor := ThemeSecondaryText()
 					{
-						scale := motionPressScale(c, trigger, "button-press-scale", trigger.Pressed())
+						// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+						scale := motionPressScale(trigger, "button-press-scale", trigger.Pressed())
+						// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 						trigger.Scale(scale, scale)
 					}
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 					if trigger.Hovered() {
-						nameColor = ThemeAccent(c)
+						nameColor = ThemeAccent()
 					}
 					trigger.Children(func() {
-						ui.Text(c, projectName).
-							FontSize(chatHeroFontSize).
-							TextColor(nameColor).
-							Underline().
-							SingleLine()
+						ui.Text(projectName).
+							Style(ui.Style{FontSize: chatHeroFontSize, TextColor: nameColor, Underline: true, MaxLines: 1})
 					})
-					if trigger.Clicked() {
+					// TODO(mygo 1.0): this handler changes us.projectPopoverOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					trigger.OnClick(func() {
 						us.projectPopoverOpen = !us.projectPopoverOpen
 						if us.projectPopoverOpen {
 							us.projectPopoverList.reset()
 						}
 						s.invalidate()
-					}
-					background := ThemeSurfacePopover(c)
+					})
+					background := ThemeSurfacePopover()
+					// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
 					native := flyoutHostWindow(c.Services()) != nil
 					host := c.Services()
-					appFlyoutPopover(c, "chat-new-thread-project-popover", trigger, &us.projectPopoverOpen, func() {
+					appFlyoutPopover("chat-new-thread-project-popover", trigger, &us.projectPopoverOpen, func() {
 						us.projectPopoverOpen = false
-					}, appFlyoutProps{Width: 320, Background: &background}, func(c *ui.Context) {
-						renderProjectChoicesPopover(c, s, projectID, native, host)
+					}, appFlyoutProps{Width: 320, Background: &background}, func() {
+						renderProjectChoicesPopover(s, projectID, native, host)
 					})
 
-					ui.Text(c, locale.T("cmpChatBuildInSuffix")).
-						FontSize(chatHeroFontSize).
-						TextColor(ThemePrimaryText(c)).
-						SingleLine()
+					ui.Text(locale.T("cmpChatBuildInSuffix")).
+						Style(ui.Style{FontSize: chatHeroFontSize, TextColor: ThemePrimaryText(), MaxLines: 1})
 				})
 		})
 }
 
 // renderStewardEmptyPrompt 是空的总管会话的引导屏：「{名字}在这儿」加一行能力说明，
 // 下面接 renderStewardStarterCapsules 的起步胶囊。
-func renderStewardEmptyPrompt(c *ui.Context, s *chatState) {
+func renderStewardEmptyPrompt(s *chatState) {
 	nickname, _ := s.stewardIdentity()
 
-	ui.Column(c.Key("chat-steward-empty-prompt")).
-		AlignItems(ui.Center).
-		Margin(0, 0, 22, 0).
+	ui.Column().Key("chat-steward-empty-prompt").
+		Style(ui.Style{Align: style.Center, Margin: style.Pad(
+			0, 0, 22, 0)}).
 		Children(func() {
 			// 应用图标（约 72pt）；解码失败时回退为品牌图标
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if bmp := appIconBitmap(); bmp != nil {
-				ui.Image(c, bmp).Size(72, 72)
+				ui.Image(bmp).Style(ui.Style{Width: 72, Height: 72})
 			} else {
-				ui.Icon(c, IconBoxes()).
-					Size(72, 72).
-					TextColor(ThemeSecondaryText(c).Alpha(0.55))
+				ui.Icon(IconBoxes()).
+					Style(ui.Style{Width: 72, Height: 72, TextColor: ThemeSecondaryText().Alpha(0.55)})
 			}
 
-			ui.Text(c, locale.T("cmpChatStewardHere", "name", stewardName(nickname))).
-				FontSize(chatHeroFontSize).
-				TextColor(ThemePrimaryText(c)).
-				SingleLine().
-				Margin(20, 0, 0, 0)
+			ui.Text(locale.T("cmpChatStewardHere", "name", stewardName(nickname))).
+				Style(ui.Style{FontSize: chatHeroFontSize, TextColor: ThemePrimaryText(), MaxLines: 1, Margin: style.Pad(
 
-			ui.Text(c, locale.T("cmpChatStewardCapabilities")).
-				FontSize(TypeProse).
-				TextColor(ThemeSecondaryText(c)).
-				Wrap().
-				MaxWidth(420).
-				Margin(8, 0, 0, 0)
+					20, 0, 0, 0)})
+
+			ui.Text(locale.T("cmpChatStewardCapabilities")).
+				Style(ui.Style{FontSize: TypeProse, TextColor: ThemeSecondaryText(), MaxWidth: 420, Margin: style.Pad(
+
+					8, 0, 0, 0)})
 		})
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // renderProjectChoicesPopover 渲染空态项目切换浮层：项目列表、添加项目与从 GitHub 克隆入口。
-func renderProjectChoicesPopover(c *ui.Context, s *chatState, currentProjectID string, native bool, host ui.Services) {
+func renderProjectChoicesPopover(s *chatState, currentProjectID string, native bool, host ui.Services) {
 	s.mu.Lock()
 	projects := make([]Project, len(s.projects))
 	copy(projects, s.projects)
@@ -891,16 +906,19 @@ func renderProjectChoicesPopover(c *ui.Context, s *chatState, currentProjectID s
 		listState = &us.projectPopoverList
 	}
 
-	card := ui.Column(c.Key("chat-new-thread-project-menu"))
+	card := ui.Column().Key("chat-new-thread-project-menu")
 	if !native {
-		card = popoverCard(c, card)
+		card = popoverCard(card)
 	}
+	// TODO(mygo 1.0): .Gap is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+	// TODO(mygo 1.0): .Width is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	card.
 		Width(320).
 		Padding(Space2).
 		Gap(Space1).
 		Children(func() {
-			searchList(c, searchListProps{
+			searchList(searchListProps{
 				Key:         "chat-new-thread-project",
 				Label:       locale.T("cmpChatSearchProjects"),
 				Placeholder: locale.T("cmpChatSelectProjectPlaceholder"),
@@ -922,13 +940,12 @@ func renderProjectChoicesPopover(c *ui.Context, s *chatState, currentProjectID s
 				Invalidate: host.Invalidate,
 			})
 
-			ui.Box(c.Key("chat-new-thread-project-divider")).
-				Height(DividerWidth).
-				FillWidth().
-				Background(ThemeBorder(c)).
-				Margin(4, 4)
+			ui.Box().Key("chat-new-thread-project-divider").
+				Style(ui.Style{Height: style.Px(DividerWidth), Width: style.Fill, Background: ThemeBorder(), Margin: style.Pad(
 
-			menuRow(c, menuRowProps{
+					4, 4)})
+
+			menuRow(menuRowProps{
 				Key:   "chat-new-thread-add-project-btn",
 				Label: locale.T("cmpChatAddProjectEllipsis"),
 				Icon:  IconPlus(),
@@ -943,36 +960,35 @@ func renderProjectChoicesPopover(c *ui.Context, s *chatState, currentProjectID s
 				},
 			})
 
-			cloneBtn := ui.ButtonBase(c.Key("chat-new-thread-clone-github-btn")).
+			cloneBtn := ui.ButtonBase().Key("chat-new-thread-clone-github-btn").
 				Label(locale.T("cmpChatCloneGitHub")).
-				Padding(Space2, Space3).
-				Radius(RadiusSM).
-				FillWidth()
+				Style(ui.Style{Padding: style.Pad(Space2, Space3), Radius: RadiusSM, Width: style.Fill})
 			{
-				scale := motionPressScale(c, cloneBtn, "button-press-scale", cloneBtn.Pressed())
+				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
+				scale := motionPressScale(cloneBtn, "button-press-scale", cloneBtn.Pressed())
+				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
 				cloneBtn.Scale(scale, scale)
 			}
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 			if cloneBtn.Hovered() {
-				cloneBtn.Background(ThemeHover(c))
+				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+				cloneBtn.Background(ThemeHover())
 			}
-			if cloneBtn.Clicked() {
+			cloneBtn.OnClick(func() {
 				closeAppFlyoutPopover(host, "chat-new-thread-project-popover")
 				if us := getChatUIState(s); us != nil {
 					us.projectPopoverOpen = false
 				}
 				openGitHubClonePanel(s)
 				host.Invalidate()
-			}
+			})
 			cloneBtn.Children(func() {
-				ui.Row(c.Key("chat-new-thread-clone-github-row")).
-					Gap(Space3).
-					AlignItems(ui.Center).
+				ui.Row().Key("chat-new-thread-clone-github-row").
+					Style(ui.Style{Gap: Space3, Align: style.Center}).
 					Children(func() {
-						ui.Icon(c, IconGitFork()).Size(14, 14).TextColor(ThemeSecondaryText(c))
-						ui.Text(c, locale.T("cmpChatCloneGitHub")).
-							FontSize(TypeBody).
-							TextColor(ThemePrimaryText(c)).
-							SingleLine()
+						ui.Icon(IconGitFork()).Style(ui.Style{Width: 14, Height: 14, TextColor: ThemeSecondaryText()})
+						ui.Text(locale.T("cmpChatCloneGitHub")).
+							Style(ui.Style{FontSize: TypeBody, TextColor: ThemePrimaryText(), MaxLines: 1})
 					})
 			})
 		})
@@ -1021,7 +1037,7 @@ func jumpToAdjacentUserMessage(s *chatState, items []timelineItem, direction int
 }
 
 // ensureChatMarkdown 按外观设置初始化或更新会话 Markdown 渲染配置；主会话与浮动面板里嵌入的会话共用。
-func ensureChatMarkdown(c *ui.Context, s *chatState) {
+func ensureChatMarkdown(s *chatState) {
 	// Markdown 视觉配置（保持实例稳定避免每帧 clear 段落缓存）
 	var appCfg config.AppearanceConfig
 	if st := getChatSettings(s); st != nil {
@@ -1032,8 +1048,8 @@ func ensureChatMarkdown(c *ui.Context, s *chatState) {
 	// 助手正文的字号跟随「文字大小」；标题与代码块按 em 相对字号，自然一起缩放。
 	wantedTextSize := scaledFont(13)
 
-	if markdownThemeChanged(c, s.mdOpts.Theme) {
-		mdTheme := buildMarkdownTheme(c, wantedTextSize, wantedCodeFont, wantedCodeSize)
+	if markdownThemeChanged(s.mdOpts.Theme) {
+		mdTheme := buildMarkdownTheme(wantedTextSize, wantedCodeFont, wantedCodeSize)
 		s.mdOpts.Theme = mdTheme
 		s.mdStaticOpts.Theme = mdTheme
 	} else {
@@ -1047,7 +1063,7 @@ func ensureChatMarkdown(c *ui.Context, s *chatState) {
 		}
 	}
 
-	if reduceMotion(c) {
+	if reduceMotion() {
 		if s.mdOpts.Reveal == nil || s.mdOpts.Reveal.Unit != markdown.AtOnce {
 			s.mdOpts.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 		}
@@ -1057,29 +1073,29 @@ func ensureChatMarkdown(c *ui.Context, s *chatState) {
 	if s.mdStaticOpts.Reveal == nil {
 		s.mdStaticOpts.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 	}
-	secondary := ThemeSecondaryText(c)
+	secondary := ThemeSecondaryText()
 	setMarkdownMissingLinkColor(&s.mdOpts, secondary)
 	setMarkdownMissingLinkColor(&s.mdStaticOpts, secondary)
 }
 
-func markdownThemeChanged(c *ui.Context, theme *markdown.Theme) bool {
-	if theme == nil || theme.Text != ThemePrimaryText(c) || theme.Link != ThemeCodeLink(c) ||
-		theme.CodeBlockBackground != ThemeSurface(c) || theme.CodeBlockBorder != ThemeBorder(c) || theme.Muted != ThemeCodeMuted(c) ||
-		theme.Code != ThemeCodeText(c) || theme.CodeBackground != ThemeCodeBackground(c) || theme.Strong != ThemeCodeStrong(c) ||
-		theme.Rule != ThemeBorder(c) || theme.TableBorder != ThemeBorder(c) || theme.TableHeader != ThemeTableHeader(c) ||
-		theme.QuoteBar != ThemeQuoteBar(c) || theme.QuoteText != ThemeQuoteText(c) {
+func markdownThemeChanged(theme *markdown.Theme) bool {
+	if theme == nil || theme.Text != ThemePrimaryText() || theme.Link != ThemeCodeLink() ||
+		theme.CodeBlockBackground != ThemeSurface() || theme.CodeBlockBorder != ThemeBorder() || theme.Muted != ThemeCodeMuted() ||
+		theme.Code != ThemeCodeText() || theme.CodeBackground != ThemeCodeBackground() || theme.Strong != ThemeCodeStrong() ||
+		theme.Rule != ThemeBorder() || theme.TableBorder != ThemeBorder() || theme.TableHeader != ThemeTableHeader() ||
+		theme.QuoteBar != ThemeQuoteBar() || theme.QuoteText != ThemeQuoteText() {
 		return true
 	}
 	// 代码块语法色与主题同源；比较源调色板色而不是 *editor.Theme，
 	// 既避免每帧深比较，也不会被主题过渡的中间色误判。
-	if cc := theme.CodeColors; cc == nil || cc.Text != ThemeCodeText(c) ||
-		cc.Tokens[editor.TokenKeyword].Color != paletteOf(c).Accent ||
-		cc.Tokens[editor.TokenString].Color != paletteOf(c).Success ||
-		cc.Tokens[editor.TokenType].Color != paletteOf(c).Plan ||
-		cc.Tokens[editor.TokenComment].Color != paletteOf(c).TextSecondary {
+	if cc := theme.CodeColors; cc == nil || cc.Text != ThemeCodeText() ||
+		cc.Tokens[editor.TokenKeyword].Color != paletteOf().Accent ||
+		cc.Tokens[editor.TokenString].Color != paletteOf().Success ||
+		cc.Tokens[editor.TokenType].Color != paletteOf().Plan ||
+		cc.Tokens[editor.TokenComment].Color != paletteOf().TextSecondary {
 		return true
 	}
-	heading := ThemeCodeHeading(c)
+	heading := ThemeCodeHeading()
 	for i := range theme.Headings {
 		if theme.Headings[i].Color != heading {
 			return true
@@ -1088,30 +1104,31 @@ func markdownThemeChanged(c *ui.Context, theme *markdown.Theme) bool {
 	return false
 }
 
-func buildMarkdownTheme(c *ui.Context, textSize float32, codeFont string, codeSize float32) *markdown.Theme {
+func buildMarkdownTheme(textSize float32, codeFont string, codeSize float32) *markdown.Theme {
+	c := ui.Current()
 	mdTheme := markdown.DefaultTheme(c.Theme())
 	mdTheme.FontSize = textSize
 	mdTheme.LineHeight = 1.45
-	mdTheme.Text = ThemePrimaryText(c)
-	mdTheme.Code = ThemeCodeText(c)
-	mdTheme.CodeBackground = ThemeCodeBackground(c)
-	mdTheme.Muted = ThemeCodeMuted(c)
-	mdTheme.Link = ThemeCodeLink(c)
-	mdTheme.Strong = ThemeCodeStrong(c)
+	mdTheme.Text = ThemePrimaryText()
+	mdTheme.Code = ThemeCodeText()
+	mdTheme.CodeBackground = ThemeCodeBackground()
+	mdTheme.Muted = ThemeCodeMuted()
+	mdTheme.Link = ThemeCodeLink()
+	mdTheme.Strong = ThemeCodeStrong()
 	mdTheme.CodeFont = codeFont
 	mdTheme.CodeSize = codeSize
 	mdTheme.CodeBlockRadius = 12
-	mdTheme.CodeBlockBackground = ThemeSurface(c)
-	mdTheme.CodeBlockBorder = ThemeBorder(c)
-	mdTheme.CodeColors = newCodeEditorTheme(c)
+	mdTheme.CodeBlockBackground = ThemeSurface()
+	mdTheme.CodeBlockBorder = ThemeBorder()
+	mdTheme.CodeColors = newCodeEditorTheme()
 	mdTheme.QuoteBarWidth = 3
-	mdTheme.QuoteBar = ThemeQuoteBar(c)
-	mdTheme.QuoteText = ThemeQuoteText(c)
+	mdTheme.QuoteBar = ThemeQuoteBar()
+	mdTheme.QuoteText = ThemeQuoteText()
 	// 表头底色走专用槽；分隔线与表格网格跟随 border，border 恒为界面默认色。
-	mdTheme.Rule = ThemeBorder(c)
-	mdTheme.TableBorder = ThemeBorder(c)
-	mdTheme.TableHeader = ThemeTableHeader(c)
-	headingColor := ThemeCodeHeading(c)
+	mdTheme.Rule = ThemeBorder()
+	mdTheme.TableBorder = ThemeBorder()
+	mdTheme.TableHeader = ThemeTableHeader()
+	headingColor := ThemeCodeHeading()
 	mdTheme.Headings = [6]markdown.HeadingStyle{
 		{Size: 1.30, Weight: 600, Top: 0.46, Bottom: 0.30, Color: headingColor}, // H1 17pt
 		{Size: 1.15, Weight: 600, Top: 0.46, Bottom: 0.30, Color: headingColor}, // H2 15pt

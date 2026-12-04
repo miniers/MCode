@@ -10,9 +10,9 @@ func TestSheetDismissAndBounds(t *testing.T) {
 	for _, escape := range []bool{false, true} {
 		t.Run(map[bool]string{false: "遮罩", true: "Escape"}[escape], func(t *testing.T) {
 			open := true
-			tt := ui.NewTester(func(c *ui.Context) {
-				Sheet(c, SheetProps{Key: "sheet-test", Label: "测试卡片", Open: &open, Width: 800, Height: 600}, func() {
-					ui.ButtonBase(c).Label("卡片内容").Width(80).Height(40)
+			tt := ui.NewTester(func() {
+				Sheet(SheetProps{Key: "sheet-test", Label: "测试卡片", Open: &open, Width: 800, Height: 600}, func() {
+					ui.ButtonBase().Label("卡片内容").Style(ui.Style{Width: 80, Height: 40})
 				})
 			}, 400, 300)
 			t.Cleanup(func() { modalDragReset("sheet-test") })
@@ -44,8 +44,8 @@ func TestSheetDismissAndBounds(t *testing.T) {
 func TestSheetReduceMotionDoesNotScheduleFrames(t *testing.T) {
 	setAppReduceMotion(t, true)
 	open := true
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		Sheet(c, SheetProps{Key: "sheet-reduce-motion", Label: "测试卡片", Open: &open, Width: 300, Height: 200}, nil)
+	tt := ui.NewTesterWith(func() {
+		Sheet(SheetProps{Key: "sheet-reduce-motion", Label: "测试卡片", Open: &open, Width: 300, Height: 200}, nil)
 	}, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	t.Cleanup(func() { modalDragReset("sheet-reduce-motion") })
 	tt.Frame()

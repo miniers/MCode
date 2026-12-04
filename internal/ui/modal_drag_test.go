@@ -3,10 +3,12 @@ package mcodeui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func testDraggableSheet(c *ui.Context, key string, open *bool, title string, width float32, draggable, resizable bool, body func()) {
+func testDraggableSheet(key string, open *bool, title string, width float32, draggable, resizable bool, body func()) {
+	c := ui.Current()
 	if open == nil || !*open {
 		if draggable || resizable {
 			modalDragReset(key)
@@ -21,21 +23,21 @@ func testDraggableSheet(c *ui.Context, key string, open *bool, title string, wid
 		}
 		width, height = modalResizeSize(key, width, 420, 360, 240, w, h)
 	}
-	Sheet(c, SheetProps{Key: key, Label: "dialog-card-" + key, Open: open, Width: width, Height: height}, func() {
-		ui.Column(c).FillWidth().Grow(1).Padding(Space6).Gap(Space4).Children(func() {
-			titleRow := ui.Row(c).FillWidth()
+	Sheet(SheetProps{Key: key, Label: "dialog-card-" + key, Open: open, Width: width, Height: height}, func() {
+		ui.Column().Style(ui.Style{Width: s.Fill, Grow: 1, Padding: s.Pad(Space6), Gap: Space4}).Children(func() {
+			titleRow := ui.Row().Style(ui.Style{Width: s.Fill})
 			if draggable {
-				titleRow = modalDragHandle(c, key, titleRow)
+				titleRow = modalDragHandle(key, titleRow)
 			}
 			titleRow.Children(func() {
-				ui.Text(c, title).FontSize(TypeTitle).FontWeight(weightFor(c, 600)).TextColor(ThemePrimaryText(c))
+				ui.Text(title).Style(ui.Style{FontSize: TypeTitle, FontWeight: s.Weight(weightFor(600)), TextColor: ThemePrimaryText()})
 			})
 			if body != nil {
 				body()
 			}
 		})
 		if resizable {
-			modalResizeGrips(c, key, width, height)
+			modalResizeGrips(key, width, height)
 		}
 	})
 }
@@ -58,8 +60,8 @@ func TestModalResize_Integration(t *testing.T) {
 			key := "integration-" + tc.name
 			t.Cleanup(func() { modalDragReset(key) })
 			open := true
-			tt := ui.NewTester(func(c *ui.Context) {
-				testDraggableSheet(c, key, &open, "标题", 500, true, true, nil)
+			tt := ui.NewTester(func() {
+				testDraggableSheet(key, &open, "标题", 500, true, true, nil)
 			}, 1200, 1000)
 			tt.Frame()
 			before, ok := tt.Find("dialog-card-" + key)
@@ -85,8 +87,8 @@ func TestModalResize_Integration(t *testing.T) {
 		const first, second = "integration-first", "integration-second"
 		t.Cleanup(func() { modalDragReset(first); modalDragReset(second) })
 		key, open := first, true
-		tt := ui.NewTester(func(c *ui.Context) {
-			testDraggableSheet(c, key, &open, "标题", 500, true, true, nil)
+		tt := ui.NewTester(func() {
+			testDraggableSheet(key, &open, "标题", 500, true, true, nil)
 		}, 1200, 1000)
 		tt.Frame()
 		initial, ok := tt.Find("dialog-card-" + key)

@@ -16,8 +16,8 @@ import (
 func openAgySettingsTest(t *testing.T, fake *FakeClient) (*ui.Tester, *SettingsState) {
 	t.Helper()
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("agy-test-sheet")).Children(func() { renderAgyProviderSheetSections(c, st) })
+	tt := ui.NewTester(func() {
+		ui.Column().Key("agy-test-sheet").Children(func() { renderAgyProviderSheetSections(st) })
 	}, 1000, 4000)
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
@@ -260,8 +260,8 @@ func TestSettingsAgy_SwarmtesAccountsFromCache(t *testing.T) {
 	fake.agyAccountsErr = errors.New("agy accounts are not configured")
 
 	st := NewSettingsState(dataDir, nil, newChatState(fake))
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("agy-cache-test-sheet")).Children(func() { renderAgyProviderSheetSections(c, st) })
+	tt := ui.NewTester(func() {
+		ui.Column().Key("agy-cache-test-sheet").Children(func() { renderAgyProviderSheetSections(st) })
 	}, 1000, 4000)
 
 	// 刷新失败不会清空缓存里的账号快照

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -175,11 +176,13 @@ func TestInspectorNarrowLayout(t *testing.T) {
 	st := inspectorSession(s)
 	st.Width = 620
 	var chatWidth float32
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Children(func() {
-			ui.Box(c).Width(160).FillHeight().Label("项目侧栏")
-			ui.Box(c).Grow(1).Children(func() {
-				renderSidePaneSplit(c, s, func() { chatWidth = ui.Box(c).Fill().Label("聊天").Bounds().W })
+	tester := ui.NewTester(func() {
+		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Box().Style(ui.Style{Width: 160, Height: style.Fill}).Label("项目侧栏")
+			ui.Box().Style(ui.Style{Grow: 1}).Children(func() {
+				renderSidePaneSplit(s, func() {
+					chatWidth = ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Label("聊天").Bounds().W
+				})
 			})
 		})
 	}, 760, 600)
