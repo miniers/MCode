@@ -269,21 +269,19 @@ func renderSidebarChatsSection(
 
 	// 一级标题行：气泡图标 + 「临时会话」（与项目标题行同字号字重），右侧是会话计数与常驻「+」图标按钮。
 	headerRow := ui.Row().Key("chats-section-header").
-		Style(ui.Style{Height: style.Px(m.rowHeight), Padding: style.Pad(
-			0, m.padX), Margin: style.Pad(
-
-			1, ListInset, 1, ListInset), Radius: RowCornerRadius, Align: style.Center})
-
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if headerRow.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		headerRow.Background(ThemeOverlayHover())
-	}
+		Style(ui.Style{
+			Height:  style.Px(m.rowHeight),
+			Padding: style.Pad(0, m.padX),
+			Margin:  style.Pad(1, ListInset, 1, ListInset),
+			Radius:  RowCornerRadius,
+			Align:   style.Center,
+			Hover:   &ui.Style{Background: ThemeOverlayHover()},
+		})
 
 	headerRow.ContextMenu(func(menu *ui.Menu) {
-		if menu.Item(locale.T("sideChatsNewChat")).Chosen() {
+		menu.Item(locale.T("sideChatsNewChat")).OnClick(func() {
 			createChatsThread()
-		}
+		})
 		appendSidebarBulkMenuItems(menu, s, chatsProjID, snap.bulkThreadsByProj[chatsProjID])
 	})
 
@@ -294,24 +292,23 @@ func renderSidebarChatsSection(
 		if !isCollapsed {
 			toggleLabel = locale.T("sideChatsCollapse")
 		}
-		// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
 		titleArea := ui.Row().Key("chats-section-toggle").
 			Style(ui.Style{Align: style.Center, Grow: 1, Gap: Space3, Radius: RadiusXS}).
 			Label(toggleLabel).
-			Focusable().
-			KeepFocus()
+			Focusable()
 		focusRing(titleArea)
 
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if titleArea.Clicked() && canCollapse {
-			s.mu.Lock()
-			if s.collapsedProj == nil {
-				s.collapsedProj = make(map[string]bool)
+		titleArea.OnClick(func() {
+			if canCollapse {
+				s.mu.Lock()
+				if s.collapsedProj == nil {
+					s.collapsedProj = make(map[string]bool)
+				}
+				s.collapsedProj[chatsProjID] = !isCollapsed
+				s.mu.Unlock()
+				s.invalidate()
 			}
-			s.collapsedProj[chatsProjID] = !isCollapsed
-			s.mu.Unlock()
-			s.invalidate()
-		}
+		})
 
 		titleArea.Children(func() {
 			ui.Icon(IconMessageCircle()).
@@ -321,7 +318,6 @@ func renderSidebarChatsSection(
 				Style(ui.Style{FontSize: sidebarFont(FontSizeThreadTitle), FontWeight: 500, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
 		})
 
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if totalCount > 0 {
 			ui.Text("(" + strconv.Itoa(totalCount) + ")").
 				Style(ui.Style{FontSize: sidebarFont(TypeCaption), TextColor: ThemeTertiaryText(), Margin: style.Pad(
@@ -329,8 +325,8 @@ func renderSidebarChatsSection(
 					0, Space1, 0, 0)})
 		}
 
-		// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
 		IconButton(IconButtonProps{
+			Key:     "chats-section-add",
 			Icon:    IconPlus(),
 			Size:    ControlMD,
 			Variant: ButtonGhost,
@@ -371,7 +367,6 @@ func renderSidebarChatsSection(
 		}
 
 		earlierCount := len(earlierActiveThs) + len(earlierDormantThs)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if earlierCount > 0 {
 			s.mu.Lock()
 			earlierOpen := s.chatsEarlierOpen
@@ -408,15 +403,15 @@ func renderSidebarChatsSection(
 					}
 					visibleThs, hiddenThs := visibleThreadWindow(earlierActiveThs, threadLimit, selectedID, false)
 					for _, th := range visibleThs {
-						enterCol := ui.Column().Key("thread-enter-" + th.ID).
-							Style(ui.Style{Width: style.Fill})
+						colStyle := ui.Style{Width: style.Fill}
 						if pageEnter {
-							// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-							enterCol.Transition(motionCollapse())
+							colStyle = colStyle.With(motionCollapse())
 						}
-						enterCol.Children(func() {
-							renderChatRow(th, false)
-						})
+						ui.Column().Key("thread-enter-" + th.ID).
+							Style(colStyle).
+							Children(func() {
+								renderChatRow(th, false)
+							})
 					}
 					if len(earlierActiveThs) > sidebarThreadPageInit {
 						renderSidebarThreadLimitBar(s, m, chatsProjID, threadLimit, hiddenThs)
@@ -473,45 +468,71 @@ func renderSidebarChatsSection(
 // renderSidebarFilterControl 渲染过滤按钮与下拉框，内嵌置于侧栏搜索框右侧，
 // 确保任何视图下过滤状态都可见、可清除。
 func renderSidebarFilterControl(s *chatState) {
-	// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
-	trigger := IconButton(IconButtonProps{
-		Icon:    IconFilter(),
-		Size:    ControlXS,
-		Variant: ButtonGhost,
-		Label:   locale.T("sideChatsFilterLabel"),
-		Tooltip: locale.T("sideChatsFilterTooltip", "filter", sidebarFilterLabel(s.sidebarFilter)),
-		Active:  s.sidebarFilter != sidebarFilterAll,
-		OnClick: func() { s.sidebarFilterOpen = true },
+	c := ui.Current()
+	filterOpen := ui.NewSignal(s.sidebarFilterOpen)
+	ui.Effect(func() {
+		s.track()
+		want := s.sidebarFilterOpen
+		c.Post(func() {
+			if filterOpen.Peek() != want {
+				filterOpen.Set(want)
+			}
+		})
 	})
-	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
-	appPopover(trigger, &s.sidebarFilterOpen, nil, func() {
-		popoverCard(ui.Column().Key("chats-filter-menu")).
-			Style(ui.Style{Padding: style.Pad(Space1), Gap: Space0, MinWidth: 210}).
-			FocusGroup(ui.Vertical).
-			Children(func() {
-				current := s.sidebarFilter
-				for _, opt := range sidebarThreadFilterOptions {
-					opt := opt
-					isCurrent := current == opt.value
-					optLabel := locale.T(opt.labelKey)
-					var onClick func()
-					if !isCurrent {
-						onClick = func() {
-							s.sidebarFilter = opt.value
-							s.sidebarFilterOpen = false
-							s.invalidate()
+	ui.Watch(filterOpen.Get, func(open, _ bool) {
+		if s.sidebarFilterOpen != open {
+			s.sidebarFilterOpen = open
+			s.invalidate()
+		}
+	})
+
+	filterMemo := ui.NewMemo(func() sidebarThreadFilter {
+		s.track()
+		return s.sidebarFilter
+	})
+	ui.Dynamic(func() {
+		curFilter := filterMemo.Get()
+		trigger := IconButton(IconButtonProps{
+			Key:     "chats-filter-btn",
+			Icon:    IconFilter(),
+			Size:    ControlXS,
+			Variant: ButtonGhost,
+			Label:   locale.T("sideChatsFilterLabel"),
+			Tooltip: locale.T("sideChatsFilterTooltip", "filter", sidebarFilterLabel(curFilter)),
+			Active:  func() bool { return filterMemo.Get() != sidebarFilterAll },
+			OnClick: func() {
+				filterOpen.Set(true)
+			},
+		})
+		appPopover(trigger, filterOpen, nil, func() {
+			popoverCard(ui.Column().Key("chats-filter-menu")).
+				Style(ui.Style{Padding: style.Pad(Space1), Gap: Space0, MinWidth: 210}).
+				FocusGroup(ui.Vertical).
+				Children(func() {
+					current := s.sidebarFilter
+					for _, opt := range sidebarThreadFilterOptions {
+						opt := opt
+						isCurrent := current == opt.value
+						optLabel := locale.T(opt.labelKey)
+						var onClick func()
+						if !isCurrent {
+							onClick = func() {
+								s.sidebarFilter = opt.value
+								filterOpen.Set(false)
+								s.invalidate()
+							}
 						}
+						menuRow(menuRowProps{
+							Key:         "chats-filter-" + opt.key,
+							Label:       locale.T("sideChatsFilterOptionLabel", "filter", optLabel),
+							Title:       optLabel,
+							Checked:     isCurrent,
+							Highlighted: func() bool { return isCurrent },
+							OnClick:     onClick,
+						})
 					}
-					menuRow(menuRowProps{
-						Key:         "chats-filter-" + opt.key,
-						Label:       locale.T("sideChatsFilterOptionLabel", "filter", optLabel),
-						Title:       optLabel,
-						Checked:     isCurrent,
-						Highlighted: isCurrent,
-						OnClick:     onClick,
-					})
-				}
-			})
+				})
+		})
 	})
 }
 

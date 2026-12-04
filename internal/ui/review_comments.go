@@ -194,11 +194,26 @@ func configureReviewComments(s *chatState, dp *diffPanelState, key reviewDiffKey
 		d.Annotations = append(d.Annotations, editor.DiffAnnotation{Side: draft.lines.Side, Line: draft.lines.End, Height: Space1, Key: "comment-draft"})
 	}
 	d.RenderAnnotation = func(annotation editor.DiffAnnotation) {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if annotation.Key == "comment-draft" {
+			openSig := ui.NewSignal(draft.open)
+			bodySig := ui.NewSignal(draft.body)
+			if s != nil {
+				ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) {
+					if openSig.Peek() != draft.open {
+						openSig.Set(draft.open)
+					}
+					if bodySig.Peek() != draft.body {
+						bodySig.Set(draft.body)
+					}
+				})
+			}
+			ui.Watch(bodySig.Get, func(v, _ string) {
+				draft.body = v
+			})
 			anchor := ui.Row().Key("review-comment-anchor").Style(ui.Style{Width: style.Fill, Height: style.Px(Space1)})
-			appPopover(anchor, &draft.open, func() {
+			appPopover(anchor, openSig, func() {
 				draft.open = false
+				openSig.Set(false)
 				saveReviewCommentDraft(dp, draft)
 				if draft.editID > 0 {
 					draft.editID = 0
@@ -208,31 +223,46 @@ func configureReviewComments(s *chatState, dp *diffPanelState, key reviewDiffKey
 				}
 			}, func() {
 				popoverCard(ui.Column().Key("review-comment-card")).Style(ui.Style{Width: style.Px(reviewCommentPopoverWidth), Padding: style.Pad(Space3), Gap: Space2}).Children(func() {
-					// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep draft.body in a *ui.Signal and pass it
-					ui.TextArea(&draft.body).Key("review-comment-input").Label(locale.T("gitComment")).Style(ui.Style{Width: style.Fill, Height: style.Px(reviewCommentBodyHeight)})
+					ui.TextArea(bodySig).Key("review-comment-input").Label(locale.T("gitComment")).Style(ui.Style{Width: style.Fill, Height: style.Px(reviewCommentBodyHeight)})
 					isEdit := draft.editID > 0
 					actionLabel := locale.T("commonAdd")
 					if isEdit {
 						actionLabel = locale.T("commonSave")
 					}
-					button := ui.ButtonBase().Key("review-comment-add").Label(actionLabel).Disabled(strings.TrimSpace(draft.body) == "").Style(ui.Style{Padding: style.Pad(Space2)})
-					// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-					buttonScale := motionPressScale(button, "button-press-scale", strings.TrimSpace(draft.body) != "" && button.Pressed())
-					// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-					button.Scale(buttonScale, buttonScale)
-					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-					if button.Clicked() && addReviewComment(dp, *draft) {
-						if !isEdit {
-							delete(dp.commentDrafts, reviewCommentDraftKey{key: draft.key, lines: draft.lines})
+					isDisabled := func() bool { return strings.TrimSpace(bodySig.Get()) == "" }
+					button := ui.ButtonBase().Key("review-comment-add").Label(actionLabel).Disabled(isDisabled).Style(func() ui.Style {
+						off := isDisabled()
+						st := ui.Style{Padding: style.Pad(Space2)}
+						still := reduceMotion()
+						if !still {
+							st = st.With(motionStyle(buttonMotionStyle))
+							st.Pose = style.Pose{Scale: 1}
 						}
-						draft.editID = 0
-						draft.body = ""
-						draft.open = false
-						if dp.commentDraft == draft {
-							dp.commentDraft = nil
+						if !off && !still {
+							st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
 						}
-						s.invalidate()
-					}
+						return st
+					})
+					button.OnClick(func() {
+						if isDisabled() {
+							return
+						}
+						draft.body = bodySig.Peek()
+						if addReviewComment(dp, *draft) {
+							if !isEdit {
+								delete(dp.commentDrafts, reviewCommentDraftKey{key: draft.key, lines: draft.lines})
+							}
+							draft.editID = 0
+							draft.body = ""
+							draft.open = false
+							bodySig.Set("")
+							openSig.Set(false)
+							if dp.commentDraft == draft {
+								dp.commentDraft = nil
+							}
+							s.invalidate()
+						}
+					})
 					button.Children(func() { ui.Text(actionLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote)}) })
 				})
 			})
@@ -245,36 +275,60 @@ func configureReviewComments(s *chatState, dp *diffPanelState, key reviewDiffKey
 }
 
 func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment) {
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	ui.Column().Key(fmt.Sprintf("review-comment-%d", comment.id)).Style(ui.Style{Width: style.Fill, Background: ThemeHover()}).Transition(motionCollapse()).Children(func() {
-		color := ThemePrimaryText()
-		if comment.stale {
-			color = ThemeSecondaryText()
+	expandedSig := ui.NewSignal(comment.expanded)
+	confirmSig := ui.NewSignal(comment.confirmDelete)
+	staleSig := ui.NewSignal(comment.stale)
+	bodySig := ui.NewSignal(comment.body)
+	syncComment := func() {
+		diffPanelMu.Lock()
+		for _, current := range dp.comments {
+			if current.id == comment.id {
+				expandedSig.Set(current.expanded)
+				confirmSig.Set(current.confirmDelete)
+				staleSig.Set(current.stale)
+				bodySig.Set(current.body)
+				break
+			}
+		}
+		diffPanelMu.Unlock()
+	}
+	if s != nil {
+		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncComment() })
+	}
+
+	ui.Column().Key(fmt.Sprintf("review-comment-%d", comment.id)).Style(ui.Style{Width: style.Fill, Background: ThemeHover()}.With(motionCollapse())).Children(func() {
+		fg := func() style.Color {
+			if staleSig.Get() {
+				return ThemeSecondaryText()
+			}
+			return ThemePrimaryText()
 		}
 		ui.Row().Key("header").Style(ui.Style{Width: style.Fill, Height: style.Px(ControlLG), Padding: style.Pad(Space2), Gap: Space2, Align: style.Center}).Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if comment.stale {
+			ui.Show(staleSig.Get, func() {
 				ui.Text(locale.T("gitCommentOutdated")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeWarning()})
-			}
-			label := locale.T("gitExpandComment")
-			if comment.expanded {
-				label = locale.T("gitCollapseComment")
-			}
-			summary := ui.ButtonBase().Key("expand").Label(label).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)})
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-			if summary.Clicked() {
+			})
+			summary := ui.ButtonBase().Key("expand").Label(func() string {
+				if expandedSig.Get() {
+					return locale.T("gitCollapseComment")
+				}
+				return locale.T("gitExpandComment")
+			}).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)})
+			summary.OnClick(func() {
 				diffPanelMu.Lock()
 				for _, current := range dp.comments {
 					if current.id == comment.id {
 						current.expanded = !current.expanded
+						expandedSig.Set(current.expanded)
 						break
 					}
 				}
 				diffPanelMu.Unlock()
 				s.invalidate()
-			}
+			})
 			summary.Children(func() {
-				ui.Text(comment.body).Style(ui.Style{MaxLines: 1, FontSize: uiFont(TypeFootnote), TextColor: color})
+				ui.Text(bodySig.Get).Style(func() ui.Style {
+					return ui.Style{MaxLines: 1, FontSize: uiFont(TypeFootnote), TextColor: fg()}
+				})
 			})
 			if comment.key.path != "" {
 				line := max(1, comment.lines.Start+1)
@@ -284,29 +338,30 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 					lineText = fmt.Sprintf("L%d-%d", line, endLine)
 				}
 				jumpLabel := locale.T("gitJumpToLocation", "path", comment.key.path, "line", line)
-				Button(ButtonOpts{
-					Key:     "jump",
-					Text:    lineText,
-					Label:   jumpLabel,
-					Tooltip: jumpLabel,
-					Variant: ButtonGhost,
-					Size:    ControlXS,
-					OnClick: func() {
-						if s != nil {
-							s.openFileAtLocation(fileJumpRequest{
-								Path:     comment.key.path,
-								WorkDir:  comment.key.workspace,
-								ThreadID: comment.key.threadID,
-								Line:     line,
-								EndLine:  endLine,
-								Target:   fileJumpBuiltIn,
-							})
-						}
-					},
-				}).Style(ui.Style{NoShrink: true})
+				ui.Box().Style(ui.Style{NoShrink: true}).Children(func() {
+					Button(ButtonOpts{
+						Key:     "jump",
+						Text:    lineText,
+						Label:   jumpLabel,
+						Tooltip: jumpLabel,
+						Variant: ButtonGhost,
+						Size:    ControlXS,
+						OnClick: func() {
+							if s != nil {
+								s.openFileAtLocation(fileJumpRequest{
+									Path:     comment.key.path,
+									WorkDir:  comment.key.workspace,
+									ThreadID: comment.key.threadID,
+									Line:     line,
+									EndLine:  endLine,
+									Target:   fileJumpBuiltIn,
+								})
+							}
+						},
+					})
+				})
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if comment.confirmDelete {
+			ui.Show(confirmSig.Get, func() {
 				Button(ButtonOpts{
 					Key:     "delete-confirm",
 					Text:    locale.T("gitConfirmDelete"),
@@ -331,6 +386,7 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 						for _, current := range dp.comments {
 							if current.id == comment.id {
 								current.confirmDelete = false
+								confirmSig.Set(false)
 								break
 							}
 						}
@@ -338,13 +394,17 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 						s.invalidate()
 					},
 				})
-			} else {
-				editButton := ui.ButtonBase().Key("edit").Label(locale.T("commonEdit")).Style(ui.Style{Padding: style.Pad(Space1)})
-				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-				editScale := motionPressScale(editButton, "button-press-scale", editButton.Pressed())
-				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-				editButton.Scale(editScale, editScale)
-				// TODO(mygo 1.0): this handler changes dp.commentDraft, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			})
+			ui.Show(func() bool { return !confirmSig.Get() }, func() {
+				editButton := ui.ButtonBase().Key("edit").Label(locale.T("commonEdit")).Style(func() ui.Style {
+					st := ui.Style{Padding: style.Pad(Space1)}
+					if !reduceMotion() {
+						st = st.With(motionStyle(buttonMotionStyle))
+						st.Pose = style.Pose{Scale: 1}
+						st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+					}
+					return st
+				})
 				editButton.OnClick(func() {
 					saveReviewCommentDraft(dp, dp.commentDraft)
 					dp.commentDraft = &reviewCommentDraft{
@@ -352,7 +412,7 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 						key:      comment.key,
 						lines:    comment.lines,
 						original: comment.original,
-						body:     comment.body,
+						body:     bodySig.Peek(),
 						open:     true,
 					}
 					s.invalidate()
@@ -361,33 +421,39 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 					ui.Icon(IconPencilLine()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
 				})
 
-				button := ui.ButtonBase().Key("delete").Label(locale.T("gitDeleteComment")).Style(ui.Style{Padding: style.Pad(Space1)})
-				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-				buttonScale := motionPressScale(button, "button-press-scale", button.Pressed())
-				button.Scale(buttonScale, buttonScale)
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-				if button.Clicked() {
+				button := ui.ButtonBase().Key("delete").Label(locale.T("gitDeleteComment")).Style(func() ui.Style {
+					st := ui.Style{Padding: style.Pad(Space1)}
+					if !reduceMotion() {
+						st = st.With(motionStyle(buttonMotionStyle))
+						st.Pose = style.Pose{Scale: 1}
+						st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+					}
+					return st
+				})
+				button.OnClick(func() {
 					diffPanelMu.Lock()
 					for _, current := range dp.comments {
 						if current.id == comment.id {
 							current.confirmDelete = true
+							confirmSig.Set(true)
 							break
 						}
 					}
 					diffPanelMu.Unlock()
 					s.invalidate()
-				}
+				})
 				button.Children(func() {
 					ui.Icon(IconX()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
 				})
-			}
-		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if comment.expanded {
-			ui.ScrollView().Key("body").Style(ui.Style{Width: style.Fill, Height: style.Px(reviewCommentBodyHeight), Padding: style.Pad(Space2)}).Transition(motionCollapse()).Children(func() {
-				ui.Text(comment.body).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color})
 			})
-		}
+		})
+		ui.Show(expandedSig.Get, func() {
+			ui.ScrollView().Key("body").Style(ui.Style{Width: style.Fill, Height: style.Px(reviewCommentBodyHeight), Padding: style.Pad(Space2)}.With(motionCollapse())).Children(func() {
+				ui.Text(bodySig.Get).Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: fg()}
+				})
+			})
+		})
 	})
 }
 
@@ -409,7 +475,6 @@ func renderReviewOrphanComments(s *chatState, dp *diffPanelState, key reviewDiff
 		}
 	}
 	diffPanelMu.Unlock()
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(comments) > 0 {
 		ui.ScrollView().Key("review-expired-comments").Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(reviewExpiredCommentsMaxHeight)}).Children(func() {
 			for _, comment := range comments {
@@ -609,7 +674,7 @@ func reviewCommentsActionState(s *chatState, dp *diffPanelState, tid string) (co
 
 func renderReviewCommentsActionButton(s *chatState, dp *diffPanelState, tid string, count, queueable int, busy bool) {
 	label := locale.T("gitAddCommentsToChatCount", "count", count)
-	Button(ButtonOpts{Key: "review-comments-attach", Text: label, Variant: ButtonSecondary, Size: ControlSM, Disabled: busy || queueable == 0, OnClick: func() { reviewCommentsAddToConversation(s, dp, tid) }})
+	Button(ButtonOpts{Key: "review-comments-attach", Text: label, Variant: ButtonSecondary, Size: ControlSM, Disabled: func() bool { return busy || queueable == 0 }, OnClick: func() { reviewCommentsAddToConversation(s, dp, tid) }})
 }
 
 func renderReviewCommentsAction(s *chatState, dp *diffPanelState, tid string) {
@@ -807,33 +872,59 @@ func renderReviewPRAction(s *chatState, dp *diffPanelState, tid string) {
 	}
 	_, ai := s.client.(reviewPRAIClient)
 	workspace := reviewWorkspace(s, tid)
-	diffPanelMu.Lock()
-	count := len(reviewPRComments(dp, tid, workspace))
-	body := dp.prReviewBody
-	busy, errText := dp.prReviewEvent, dp.prReviewErr
-	approveConfirm := dp.prApproveConfirm
-	current := dp.prReviewNumber == dp.prNumber
-	if !current {
-		errText = ""
+	bodySig := ui.NewSignal("")
+	countSig := ui.NewSignal(0)
+	busySig := ui.NewSignal("")
+	errTextSig := ui.NewSignal("")
+	approveConfirmSig := ui.NewSignal(0)
+	currentSig := ui.NewSignal(false)
+	aiBusySig := ui.NewSignal(0)
+	aiErrSig := ui.NewSignal("")
+	numberSig := ui.NewSignal(0)
+
+	syncPR := func() {
+		diffPanelMu.Lock()
+		count := len(reviewPRComments(dp, tid, workspace))
+		body := dp.prReviewBody
+		busy, errText := dp.prReviewEvent, dp.prReviewErr
+		approveConfirm := dp.prApproveConfirm
+		current := dp.prReviewNumber == dp.prNumber
+		if !current {
+			errText = ""
+		}
+		aiBusy, aiErr, aiErrNumber, number := dp.prAIBusy, dp.prAIErr, dp.prAIErrNumber, dp.prNumber
+		diffPanelMu.Unlock()
+		if aiErrNumber != number {
+			aiErr = ""
+		}
+		if bodySig.Peek() != body {
+			bodySig.Set(body)
+		}
+		countSig.Set(count)
+		busySig.Set(busy)
+		errTextSig.Set(errText)
+		approveConfirmSig.Set(approveConfirm)
+		currentSig.Set(current)
+		aiBusySig.Set(aiBusy)
+		aiErrSig.Set(aiErr)
+		numberSig.Set(number)
 	}
-	aiBusy, aiErr, aiErrNumber, number := dp.prAIBusy, dp.prAIErr, dp.prAIErrNumber, dp.prNumber
-	diffPanelMu.Unlock()
-	if aiErrNumber != number {
-		aiErr = ""
+	syncPR()
+	if s != nil {
+		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncPR() })
 	}
-	confirmingApprove := number > 0 && approveConfirm == number
-	showLoading := ai && number > 0 && aiBusy == number
-	canSubmit := count > 0 || strings.TrimSpace(body) != ""
+
+	canSubmit := func() bool { return countSig.Get() > 0 || strings.TrimSpace(bodySig.Get()) != "" }
 	ui.Row().Key("review-pr-actions").Style(ui.Style{Width: style.Fill, Wrap: true, Gap: Space2, Align: style.Center}).Children(func() {
 		TextField(TextFieldProps{
 			Key:         "review-pr-body",
-			Value:       &body,
+			Value:       bodySig,
 			Placeholder: locale.T("gitPRReviewSummaryPlaceholder"),
 			Label:       locale.T("gitPRReviewSummaryPlaceholder"),
 			Size:        ControlSM,
 			Grow:        true,
 			MinWidth:    120,
-			Disabled:    current && busy != "",
+			Disabled:    func() bool { return currentSig.Get() && busySig.Get() != "" },
 			OnChange: func(v string) {
 				diffPanelMu.Lock()
 				dp.prReviewBody = v
@@ -841,23 +932,35 @@ func renderReviewPRAction(s *chatState, dp *diffPanelState, tid string) {
 				s.invalidate()
 			},
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if count > 0 {
-			ui.Text(locale.T("gitReviewCommentsCount", "count", count)).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
-		}
+		ui.Show(func() bool { return countSig.Get() > 0 }, func() {
+			ui.Text(func() string {
+				return locale.T("gitReviewCommentsCount", "count", countSig.Get())
+			}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
+		})
 		for _, action := range []struct{ event, title string }{{"comment", locale.T("gitComment")}, {"request-changes", locale.T("gitRequestChanges")}} {
 			event := action.event
-			disabled := (busy != "" && (!current || busy != event)) || !canSubmit
-			Button(ButtonOpts{Key: "review-pr-" + event, Text: action.title, Variant: ButtonSecondary, Size: ControlSM, Loading: current && busy == event, Disabled: disabled, OnClick: func() { submitReviewPR(s, dp, tid, event) }})
+			Button(ButtonOpts{
+				Key:      "review-pr-" + event,
+				Text:     action.title,
+				Variant:  ButtonSecondary,
+				Size:     ControlSM,
+				Loading:  func() bool { return currentSig.Get() && busySig.Get() == event },
+				Disabled: func() bool { b := busySig.Get(); return (b != "" && (!currentSig.Get() || b != event)) || !canSubmit() },
+				OnClick:  func() { submitReviewPR(s, dp, tid, event) },
+			})
 		}
-		if confirmingApprove {
+		confirmingApprove := func() bool {
+			n := numberSig.Get()
+			return n > 0 && approveConfirmSig.Get() == n
+		}
+		ui.Show(confirmingApprove, func() {
 			Button(ButtonOpts{
 				Key:      "review-pr-approve-confirm",
 				Text:     locale.T("gitConfirmApprove"),
 				Variant:  ButtonPrimary,
 				Size:     ControlSM,
-				Loading:  current && busy == "approve",
-				Disabled: busy != "" && (!current || busy != "approve"),
+				Loading:  func() bool { return currentSig.Get() && busySig.Get() == "approve" },
+				Disabled: func() bool { b := busySig.Get(); return b != "" && (!currentSig.Get() || b != "approve") },
 				OnClick:  func() { submitReviewPR(s, dp, tid, "approve") },
 			})
 			Button(ButtonOpts{
@@ -865,7 +968,7 @@ func renderReviewPRAction(s *chatState, dp *diffPanelState, tid string) {
 				Text:     locale.T("commonCancel"),
 				Variant:  ButtonGhost,
 				Size:     ControlSM,
-				Disabled: busy != "",
+				Disabled: func() bool { return busySig.Get() != "" },
 				OnClick: func() {
 					diffPanelMu.Lock()
 					dp.prApproveConfirm = 0
@@ -873,14 +976,15 @@ func renderReviewPRAction(s *chatState, dp *diffPanelState, tid string) {
 					s.invalidate()
 				},
 			})
-		} else {
+		})
+		ui.Show(func() bool { return !confirmingApprove() }, func() {
 			Button(ButtonOpts{
 				Key:      "review-pr-approve",
 				Text:     locale.T("gitApprove"),
 				Variant:  ButtonPrimary,
 				Size:     ControlSM,
-				Loading:  current && busy == "approve",
-				Disabled: busy != "" && (!current || busy != "approve"),
+				Loading:  func() bool { return currentSig.Get() && busySig.Get() == "approve" },
+				Disabled: func() bool { b := busySig.Get(); return b != "" && (!currentSig.Get() || b != "approve") },
 				OnClick: func() {
 					diffPanelMu.Lock()
 					if dp.scope == "pr" && dp.prNumber > 0 && dp.prReviewEvent == "" {
@@ -890,23 +994,22 @@ func renderReviewPRAction(s *chatState, dp *diffPanelState, tid string) {
 					s.invalidate()
 				},
 			})
-		}
-		if showLoading {
+		})
+		ui.Show(func() bool {
+			n := numberSig.Get()
+			return ai && n > 0 && aiBusySig.Get() == n
+		}, func() {
 			LoadingIndicator("review-pr-ai-loading", locale.T("gitPRAIReviewing"), IconSM)
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if aiErr != "" {
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			ui.Text(aiErr).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MinWidth: style.Px(0)}).Shrink(1)
+		})
+		ui.Show(func() bool { return aiErrSig.Get() != "" }, func() {
+			ui.Text(aiErrSig.Get).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MinWidth: style.Px(0)})
 			if ai {
-				Button(ButtonOpts{Key: "review-pr-ai-retry", Text: locale.T("commonRetry"), Variant: ButtonGhost, Size: ControlSM, Disabled: aiBusy != 0, OnClick: func() { startReviewPRAI(s, dp, tid) }})
+				Button(ButtonOpts{Key: "review-pr-ai-retry", Text: locale.T("commonRetry"), Variant: ButtonGhost, Size: ControlSM, Disabled: func() bool { return aiBusySig.Get() != 0 }, OnClick: func() { startReviewPRAI(s, dp, tid) }})
 			}
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if errText != "" {
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			ui.Text(errText).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MinWidth: style.Px(0)}).Shrink(1)
-		}
+		})
+		ui.Show(func() bool { return errTextSig.Get() != "" }, func() {
+			ui.Text(errTextSig.Get).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MinWidth: style.Px(0)})
+		})
 	})
 }
 

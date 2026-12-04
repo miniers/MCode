@@ -40,127 +40,150 @@ func tasksAttentionCount(board KanbanBoard) int {
 
 func renderTasksWindowSidebar(s *chatState, ks *kanbanState, p kanbanModalBodyProps) {
 	c := ui.Current()
-	kanbanMu.Lock()
-	destination, viewFilter := ks.destination, ks.viewFilter
-	kanbanMu.Unlock()
-	unread, known := automationScopeUnread(s)
-	if !known {
-		unread = 0
+	if s != nil {
+		s.bindUIContext(c)
 	}
-	attentionBadgeCount := tasksCenterAttentionBadgeCount(s, p.board, p.scopeID)
-	ui.Column().Key("tasks-sidebar").Label("tasks-sidebar").Style(ui.Style{Width: style.Px(TasksSidebarWidth), Height: style.Fill, Background: ThemeSidebarBg(), Padding: style.Pad(Space3), Gap: Space5}).Children(func() {
+	winSize := c.Size()
+	ui.Column().Key("tasks-sidebar").Label("tasks-sidebar").Style(func() ui.Style {
+		return ui.Style{Width: style.Px(TasksSidebarWidth), Height: style.Fill, Background: ThemeSidebarBg(), Padding: style.Pad(Space3), Gap: Space5}
+	}).Children(func() {
 		ui.Box().Key("tasks-sidebar-titlebar").Style(ui.Style{Height: style.Px(HeaderHeight), Width: style.Fill}).DragWindow()
 		ui.Column().Key("tasks-sidebar-destinations").Style(ui.Style{Width: style.Fill}).Children(func() {
-			tasksDestinationRow(s, destination, "attention", locale.T("sideTaskNeedsYou"), IconTray(), attentionBadgeCount)
-			tasksDestinationRow(s, destination, "tasks", locale.T("sideFooterTasks"), IconColumns3(), 0)
-			tasksDestinationRow(s, destination, "automations", locale.T("sideFooterAutomations"), IconByName("automation"), unread)
-		})
-		_, height := c.Size()
-		ui.Column().Key("tasks-sidebar-projects").Style(ui.Style{MaxHeight: style.Px(max(0, height/3)), Width: style.Fill}).Children(func() {
-			ui.ScrollView().Key("tasks-sidebar-project-scroll").Children(func() {
-				tasksSidebarRow("tasks-sidebar-project-all", locale.T("sideTasksAllProjects"), 0, p.scopeID == "", nil, func() { s.setKanbanScope("", true) })
-				s.mu.Lock()
-				projects := append([]Project(nil), s.projects...)
-				s.mu.Unlock()
-				for _, project := range projects {
-					project := project
-					tasksSidebarRow("tasks-sidebar-project-"+project.ID, project.Name, 0, p.scopeID == project.ID, nil, func() { s.setKanbanScope(project.ID, false) })
+			ui.Dynamic(func() {
+				s.track()
+				kanbanMu.Lock()
+				destination := ks.destination
+				kanbanMu.Unlock()
+				unread, known := automationScopeUnread(s)
+				if !known {
+					unread = 0
 				}
+				attentionBadgeCount := tasksCenterAttentionBadgeCount(s, p.board, p.scopeID)
+				tasksDestinationRow(s, destination, "attention", locale.T("sideTaskNeedsYou"), IconTray(), attentionBadgeCount)
+				tasksDestinationRow(s, destination, "tasks", locale.T("sideFooterTasks"), IconColumns3(), 0)
+				tasksDestinationRow(s, destination, "automations", locale.T("sideFooterAutomations"), IconByName("automation"), unread)
 			})
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if p.destination == "automations" {
-			renderAutomationSidebarSection(s)
-		} else if p.destination == "tasks" {
-			ui.Column().Key("tasks-sidebar-views").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill}).Children(func() {
-				tasksSidebarRow("tasks-sidebar-all-tasks", locale.T("sideTasksAllTasks"), 0, p.goalID == "" && viewFilter == "", nil, func() {
-					kanbanMu.Lock()
-					ks.goalID, ks.viewFilter = "", ""
-					kanbanMu.Unlock()
-					s.invalidate()
+		ui.Column().Key("tasks-sidebar-projects").Style(func() ui.Style {
+			return ui.Style{MaxHeight: style.Px(max(0, winSize.Get().Height/3)), Width: style.Fill}
+		}).Children(func() {
+			ui.ScrollView().Key("tasks-sidebar-project-scroll").Children(func() {
+				ui.Dynamic(func() {
+					s.track()
+					tasksSidebarRow("tasks-sidebar-project-all", locale.T("sideTasksAllProjects"), 0, p.scopeID == "", nil, func() { s.setKanbanScope("", true) })
+					s.mu.Lock()
+					projects := append([]Project(nil), s.projects...)
+					s.mu.Unlock()
+					for _, project := range projects {
+						project := project
+						tasksSidebarRow("tasks-sidebar-project-"+project.ID, project.Name, 0, p.scopeID == project.ID, nil, func() { s.setKanbanScope(project.ID, false) })
+					}
 				})
-				tasksSidebarRow("tasks-sidebar-attention", locale.T("sideTasksAttentionTasks"), tasksAttentionCount(p.board), viewFilter == "attention", nil, func() {
-					kanbanMu.Lock()
-					ks.goalID, ks.viewFilter = "", "attention"
-					kanbanMu.Unlock()
-					s.invalidate()
-				})
-				if len(p.board.Goals) > 0 {
-					ui.Column().Key("tasks-sidebar-goals").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Padding: style.Pad(Space5, 0, 0, 0)}).Children(func() {
-						ui.Text(locale.T("sideTasksSourceGoal")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-						ui.ScrollView().Key("tasks-sidebar-goals-scroll").Label("tasks-sidebar-goals-scroll").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill}).Children(func() {
-							for _, goal := range p.board.Goals {
-								goal := goal
-								title := goal.Title
-								if title == "" {
-									title = goal.Prompt
-								}
-								var confirm func()
-								if goal.Status == "plan_review" {
-									confirm = func() {
+			})
+		})
+		ui.Dynamic(func() {
+			s.track()
+			kanbanMu.Lock()
+			viewFilter := ks.viewFilter
+			kanbanMu.Unlock()
+			if p.destination == "automations" {
+				renderAutomationSidebarSection(s)
+			} else if p.destination == "tasks" {
+				ui.Column().Key("tasks-sidebar-views").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill}).Children(func() {
+					tasksSidebarRow("tasks-sidebar-all-tasks", locale.T("sideTasksAllTasks"), 0, p.goalID == "" && viewFilter == "", nil, func() {
+						kanbanMu.Lock()
+						ks.goalID, ks.viewFilter = "", ""
+						kanbanMu.Unlock()
+						s.invalidate()
+					})
+					tasksSidebarRow("tasks-sidebar-attention", locale.T("sideTasksAttentionTasks"), tasksAttentionCount(p.board), viewFilter == "attention", nil, func() {
+						kanbanMu.Lock()
+						ks.goalID, ks.viewFilter = "", "attention"
+						kanbanMu.Unlock()
+						s.invalidate()
+					})
+					if len(p.board.Goals) > 0 {
+						ui.Column().Key("tasks-sidebar-goals").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Padding: style.Pad(Space5, 0, 0, 0)}).Children(func() {
+							ui.Text(locale.T("sideTasksSourceGoal")).Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}
+							})
+							ui.ScrollView().Key("tasks-sidebar-goals-scroll").Label("tasks-sidebar-goals-scroll").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill}).Children(func() {
+								for _, goal := range p.board.Goals {
+									goal := goal
+									title := goal.Title
+									if title == "" {
+										title = goal.Prompt
+									}
+									var confirm func()
+									if goal.Status == "plan_review" {
+										confirm = func() {
+											kanbanMu.Lock()
+											ks.goalID, ks.viewFilter, ks.goalDetailOpen = goal.ID, "", true
+											kanbanMu.Unlock()
+											s.invalidate()
+										}
+									}
+									tasksSidebarRow("tasks-sidebar-goal-"+goal.ID, title, 0, p.goalID == goal.ID, confirm, func() {
 										kanbanMu.Lock()
-										ks.goalID, ks.viewFilter, ks.goalDetailOpen = goal.ID, "", true
+										ks.goalID, ks.viewFilter, ks.goalDetailOpen = goal.ID, "", false
 										kanbanMu.Unlock()
 										s.invalidate()
-									}
+									})
 								}
-								tasksSidebarRow("tasks-sidebar-goal-"+goal.ID, title, 0, p.goalID == goal.ID, confirm, func() {
-									kanbanMu.Lock()
-									ks.goalID, ks.viewFilter, ks.goalDetailOpen = goal.ID, "", false
-									kanbanMu.Unlock()
-									s.invalidate()
-								})
-							}
+							})
 						})
-					})
-				}
-			})
-		}
+					}
+				})
+			}
+		})
 	})
 }
 
 func tasksDestinationRow(s *chatState, current, destination, title string, icon *ui.SVG, count int) {
 	selected := current == destination
-	row := ui.ButtonBase().Key("kanban-destination-" + destination).Label("kanban-destination-" + destination).Style(ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Padding: style.Pad(0, Space3), Radius: RowCornerRadius, Gap: Space3, Align: style.Center}).OnClick(func() { s.setTasksWindowView(destination) })
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if selected {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row = row.Background(ThemeSelected())
-	} else if row.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row = row.Background(ThemeHover())
-	}
+	row := ui.ButtonBase().Key("kanban-destination-" + destination).Label("kanban-destination-" + destination).Style(func() ui.Style {
+		st := ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Padding: style.Pad(0, Space3), Radius: RowCornerRadius, Gap: Space3, Align: style.Center}
+		if selected {
+			st.Background = ThemeSelected()
+		} else {
+			st.Hover = &ui.Style{Background: ThemeHover()}
+		}
+		return st
+	}).OnClick(func() { s.setTasksWindowView(destination) })
 	focusRing(row)
 	row.Children(func() {
-		ui.Icon(icon).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: tasksSidebarIconColor(selected)})
+		ui.Icon(icon).Style(func() ui.Style {
+			return ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: tasksSidebarIconColor(selected)}
+		})
 		tasksSidebarText(title, selected)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if count > 0 {
-			// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-			ui.Text(fmt.Sprint(count)).Key("kanban-destination-" + destination + "-count").Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()}).Transition(motionListItem())
+			ui.Text(fmt.Sprint(count)).Key("kanban-destination-" + destination + "-count").Style(func() ui.Style {
+				return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()}.With(motionListItem())
+			})
 		}
 	})
 }
 
 func tasksSidebarRow(key, title string, count int, selected bool, confirm, click func()) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if confirm != nil {
-		row := ui.Row().Key(key + "-row").Style(ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Padding: style.Pad(0, Space1, 0, Space3), Radius: RowCornerRadius, Gap: Space2, Align: style.Center})
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		if selected {
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			row = row.Background(ThemeSelected())
-		} else if row.Hovered() {
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			row = row.Background(ThemeHover())
-		}
+		row := ui.Row().Key(key + "-row").Style(func() ui.Style {
+			st := ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Padding: style.Pad(0, Space1, 0, Space3), Radius: RowCornerRadius, Gap: Space2, Align: style.Center}
+			if selected {
+				st.Background = ThemeSelected()
+			} else {
+				st.Hover = &ui.Style{Background: ThemeHover()}
+			}
+			return st
+		})
 		row.Children(func() {
 			btn := ui.ButtonBase().Key(key).Label(title).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill, Radius: RowCornerRadius, Gap: Space3, Align: style.Center}).OnClick(click)
 			focusRing(btn)
 			btn.Children(func() {
 				tasksSidebarText(title, selected)
 				if count > 0 {
-					ui.Text(fmt.Sprint(count)).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+					ui.Text(fmt.Sprint(count)).Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()}
+					})
 				}
 			})
 			IconButton(IconButtonProps{
@@ -175,34 +198,34 @@ func tasksSidebarRow(key, title string, count int, selected bool, confirm, click
 		})
 		return
 	}
-	row := ui.ButtonBase().Key(key).Label(title).Style(ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Padding: style.Pad(0, Space3), Radius: RowCornerRadius, Gap: Space3, Align: style.Center}).OnClick(click)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if selected {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row = row.Background(ThemeSelected())
-	} else if row.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row = row.Background(ThemeHover())
-	}
+	row := ui.ButtonBase().Key(key).Label(title).Style(func() ui.Style {
+		st := ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Padding: style.Pad(0, Space3), Radius: RowCornerRadius, Gap: Space3, Align: style.Center}
+		if selected {
+			st.Background = ThemeSelected()
+		} else {
+			st.Hover = &ui.Style{Background: ThemeHover()}
+		}
+		return st
+	}).OnClick(click)
 	focusRing(row)
 	row.Children(func() {
 		tasksSidebarText(title, selected)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if count > 0 {
-			ui.Text(fmt.Sprint(count)).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+			ui.Text(fmt.Sprint(count)).Style(func() ui.Style {
+				return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()}
+			})
 		}
 	})
 }
 
 func tasksSidebarText(title string, selected bool) {
-	text := ui.Text(title).Style(ui.Style{MaxLines: 1, Ellipsis: "…", FontSize: uiFont(TypeBody), Grow: 1, MinWidth: style.Px(0), TextColor: tasksSidebarTextColor(selected)})
+	st := ui.Style{MaxLines: 1, Ellipsis: "…", FontSize: uiFont(TypeBody), Grow: 1, MinWidth: style.Px(0)}
 	if selected {
-		// TODO(mygo 1.0): .FontWeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		text.FontWeight(500)
+		st.FontWeight = 500
 	}
-	if text.Truncated() {
-		text.Tooltip(title)
-	}
+	ui.Text(title).Style(func() ui.Style {
+		return st.With(ui.Style{TextColor: tasksSidebarTextColor(selected)})
+	}).TooltipTruncated()
 }
 
 func tasksSidebarTextColor(selected bool) style.Color {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -318,29 +319,68 @@ func (d *gitPRCreateDialog) submit() {
 }
 
 func renderGitPRCreateDialog(d *gitPRCreateDialog) {
-	c := ui.Current()
 	if d == nil {
 		return
 	}
-	d.mu.Lock()
-	open := d.open
-	state := d.state
-	title, body := d.title, d.body
-	generating, pushing, creating := d.generating, d.pushing, d.creating
-	errText, readyURL := d.err, d.readyURL
-	createdURL, createdNumber := d.createdURL, d.createdNumber
-	base := d.base
-	branches := append([]string(nil), d.branches...)
-	d.readyURL = ""
-	d.mu.Unlock()
-	if !open {
-		return
-	}
-	if readyURL != "" {
-		c.OpenURL(readyURL)
-		d.close()
-		return
-	}
+	c := ui.Current()
+	openSig := ui.NewSignal(false)
+	titleSig := ui.NewSignal("")
+	bodySig := ui.NewSignal("")
+	baseSig := ui.NewSignal("")
+	branchesSig := ui.NewSignalFunc([]string(nil), slices.Equal)
+	baseMenuOpenSig := ui.NewSignal(false)
+
+	ui.Watch(func() uint64 {
+		d.s.track()
+		return d.s.rev.n.Load()
+	}, func(_, _ uint64) {
+		d.mu.Lock()
+		open := d.open
+		readyURL := d.readyURL
+		d.readyURL = ""
+		title, body := d.title, d.body
+		base := d.base
+		branches := append([]string(nil), d.branches...)
+		menuOpen := d.baseMenuOpen
+		d.mu.Unlock()
+		if readyURL != "" {
+			c.OpenURL(readyURL)
+			d.close()
+			return
+		}
+		openSig.Set(open)
+		baseMenuOpenSig.Set(menuOpen)
+		if open {
+			if titleSig.Peek() != title {
+				titleSig.Set(title)
+			}
+			if bodySig.Peek() != body {
+				bodySig.Set(body)
+			}
+			baseSig.Set(base)
+			branchesSig.Set(branches)
+		}
+	})
+	ui.Watch(openSig.Get, func(open, wasOpen bool) {
+		if wasOpen && !open {
+			d.close()
+		}
+	})
+	ui.Watch(baseMenuOpenSig.Get, func(open, wasOpen bool) {
+		if wasOpen != open {
+			d.mu.Lock()
+			d.baseMenuOpen = open
+			d.mu.Unlock()
+		}
+	})
+	ui.Watch(bodySig.Get, func(value, _ string) {
+		d.mu.Lock()
+		if d.body != value {
+			d.body = value
+			d.revision++
+		}
+		d.mu.Unlock()
+	})
 
 	monoFont := "monospace"
 	if st := getChatSettings(d.s); st != nil {
@@ -349,231 +389,295 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 		st.mu.Unlock()
 	}
 
-	winW, _ := c.Size()
-	width := min(gitPRCreateWidth, max(0, winW-modalDragPanelInset))
-	modalDragModal(modalDragGitPRCreate, &open, func() {
-		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-		ui.Column().Key("git-pr-create-card").Style(ui.Style{Width: style.Px(width), Padding: style.Pad(Space5), Gap: Space4, Radius: RadiusLG, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).Transition(motionDialog()).Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if createdURL != "" || createdNumber > 0 {
-				statusText := locale.T("gitPRCreated")
-				if createdNumber > 0 {
-					statusText = locale.T("gitPRNumberCreated", "number", createdNumber)
-				}
-				modalDragHandle(modalDragGitPRCreate, ui.Column().Key("git-pr-create-success").
-					Style(ui.Style{Width: style.Fill, MinHeight: 200, Align: style.Center, Justify: style.Center, Gap: Space4}).
-					Transition(motionFeedback()).
-					Children(func() {
-						ui.Box().Key("git-pr-create-success-badge").
-							Style(ui.Style{Width: 44, Height: 44, Radius: RadiusPill, Align: style.Center, Justify: style.Center, Background: ThemeSuccess().Alpha(0.14)}).
-							Children(func() {
-								ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconLG), Height: style.Px(IconLG), TextColor: ThemeSuccess()})
-							})
-						ui.Text(statusText).
-							Style(ui.Style{FontSize: uiFont(TypeTitle), TextColor: ThemePrimaryText()})
-						ui.Row().Key("git-pr-create-success-actions").
-							Style(ui.Style{Align: style.Center, Justify: style.Center, Gap: Space3}).
-							Children(func() {
-								Button(ButtonOpts{
-									Key:     "git-pr-create-success-close",
-									Text:    locale.T("commonClose"),
-									Variant: ButtonSecondary,
-									OnClick: d.close,
-								})
-								Button(ButtonOpts{
-									Key:     "git-pr-create-success-view",
-									Text:    locale.T("gitView"),
-									Variant: ButtonPrimary,
-									OnClick: func() {
-										if createdNumber > 0 {
-											s := d.s
-											d.close()
-											s.openGitPRDialog()
-											s.selectGitPR(createdNumber)
-											return
-										}
-										if createdURL != "" {
-											c.OpenURL(createdURL)
-										}
-										d.close()
-									},
-								})
-							})
-					}))
-				return
+	size := ui.Current().Size()
+	modalDragModal(modalDragGitPRCreate, openSig, func() {
+		ui.Column().Key("git-pr-create-card").Style(func() ui.Style {
+			sz := size.Get()
+			width := min(gitPRCreateWidth, max(0, sz.Width-modalDragPanelInset))
+			return ui.Style{
+				Width: style.Px(width), Padding: style.Pad(Space5), Gap: Space4,
+				Radius: RadiusLG, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(),
+			}.With(motionDialog())
+		}).Children(func() {
+			hasCreated := func() bool {
+				d.s.track()
+				d.mu.Lock()
+				ok := d.createdURL != "" || d.createdNumber > 0
+				d.mu.Unlock()
+				return ok
 			}
-
-			busy := pushing || creating
-			ui.Column().Key("git-pr-create-form").Style(ui.Style{Width: style.Fill, Gap: Space4}).Transition(motionFeedback()).Children(func() {
-				headDisplay := state.Branch
-				if headDisplay == "" {
-					headDisplay = state.Head
-				}
-				if headDisplay == "" {
-					headDisplay = "HEAD"
-				}
-				baseDisplay := base
-				if baseDisplay == "" {
-					baseDisplay = locale.T("gitSelectBranch")
-				}
-
-				modalDragHandle(modalDragGitPRCreate, ui.Row().Key("git-pr-create-header").
-					Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
-					Children(func() {
-						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						ui.Text(headDisplay).
-							Style(ui.Style{Font: monoFont, FontSize: uiFont(TypeCode), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…"}).
-							Shrink(1)
-						ui.Text("→").
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), NoShrink: true})
-						baseBtn := ui.ButtonBase().Key("git-pr-create-base-btn").
-							Label(locale.T("gitTargetBranch")).
-							Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(
-								0, Space2), Gap: Space1, Radius: RadiusSM, Align: style.Center, NoShrink: true, BorderWidth: Hairline, BorderColor: ThemeBorder(), Background: ThemeOverlay(OverlaySubtle)}).
-							Disabled(busy).
-							Transition(motionFeedback()).
-							OnClick(func() {
-								togglePopoverOpen(&d.baseMenuOpen)
-								d.s.invalidate()
-							})
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-						if !busy && baseBtn.Hovered() {
-							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							baseBtn.Background(ThemeHover())
-						}
-						if !busy {
-							focusRing(baseBtn)
-						}
-						baseBtn.Children(func() {
-							ui.Text(baseDisplay).
-								Style(ui.Style{Font: monoFont, FontSize: uiFont(TypeCode), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"})
-							ui.Icon(IconChevronDown()).
-								Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
-						})
-						// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
-						appPopover(baseBtn, &d.baseMenuOpen, func() {
-							d.s.invalidate()
-						}, func() {
-							popoverCard(ui.Column().Key("git-pr-create-base-menu")).
-								Style(ui.Style{Width: 220, Padding: style.Pad(
-									Space1), Gap: Space0}).
-								FocusGroup(ui.Vertical).
+			ui.Show(hasCreated, func() {
+				ui.Dynamic(func() {
+					d.s.track()
+					d.mu.Lock()
+					createdURL, createdNumber := d.createdURL, d.createdNumber
+					d.mu.Unlock()
+					statusText := locale.T("gitPRCreated")
+					if createdNumber > 0 {
+						statusText = locale.T("gitPRNumberCreated", "number", createdNumber)
+					}
+					modalDragHandle(modalDragGitPRCreate, ui.Column().Key("git-pr-create-success").
+						Style(ui.Style{Width: style.Fill, MinHeight: 200, Align: style.Center, Justify: style.Center, Gap: Space4}.With(motionFeedback())).
+						Children(func() {
+							ui.Box().Key("git-pr-create-success-badge").
+								Style(func() ui.Style {
+									return ui.Style{Width: 44, Height: 44, Radius: RadiusPill, Align: style.Center, Justify: style.Center, Background: ThemeSuccess().Alpha(0.14)}
+								}).
 								Children(func() {
-									// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-									if len(branches) == 0 {
-										ui.Text(locale.T("gitNoBranchesAvailable")).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), Padding: style.Pad(
-
-												Space2, Space3)})
-										return
-									}
-									ui.ScrollView().Key("git-pr-create-base-scroll").Style(ui.Style{Width: style.Fill, MaxHeight: 240}).Children(func() {
-										ui.Column().Key("git-pr-create-base-list").Style(ui.Style{Width: style.Fill}).Children(func() {
-											for _, branch := range branches {
-												branch := branch
-												menuRow(menuRowProps{
-													Key:     "git-pr-create-base-opt-" + branch,
-													Title:   branch,
-													Checked: branch == base,
-													OnClick: func() {
-														d.mu.Lock()
-														d.base = branch
-														d.basePicked = true
-														d.baseMenuOpen = false
-														d.mu.Unlock()
-														d.s.invalidate()
-													},
-												})
-											}
-										})
+									ui.Icon(IconCheck()).Style(func() ui.Style {
+										return ui.Style{Width: style.Px(IconLG), Height: style.Px(IconLG), TextColor: ThemeSuccess()}
 									})
 								})
+							ui.Text(statusText).
+								Style(func() ui.Style {
+									return ui.Style{FontSize: uiFont(TypeTitle), TextColor: ThemePrimaryText()}
+								})
+							ui.Row().Key("git-pr-create-success-actions").
+								Style(ui.Style{Align: style.Center, Justify: style.Center, Gap: Space3}).
+								Children(func() {
+									Button(ButtonOpts{
+										Key:     "git-pr-create-success-close",
+										Text:    locale.T("commonClose"),
+										Variant: ButtonSecondary,
+										OnClick: d.close,
+									})
+									Button(ButtonOpts{
+										Key:     "git-pr-create-success-view",
+										Text:    locale.T("gitView"),
+										Variant: ButtonPrimary,
+										OnClick: func() {
+											if createdNumber > 0 {
+												s := d.s
+												d.close()
+												s.openGitPRDialog()
+												s.selectGitPR(createdNumber)
+												return
+											}
+											if createdURL != "" {
+												c.OpenURL(createdURL)
+											}
+											d.close()
+										},
+									})
+								})
+						}))
+				})
+			}, func() {
+				isBusy := func() bool {
+					d.s.track()
+					d.mu.Lock()
+					b := d.pushing || d.creating
+					d.mu.Unlock()
+					return b
+				}
+				isGenerating := func() bool {
+					d.s.track()
+					d.mu.Lock()
+					g := d.generating
+					d.mu.Unlock()
+					return g
+				}
+				ui.Column().Key("git-pr-create-form").Style(ui.Style{Width: style.Fill, Gap: Space4}.With(motionFeedback())).Children(func() {
+					headDisplay := func() string {
+						d.s.track()
+						d.mu.Lock()
+						st := d.state
+						d.mu.Unlock()
+						h := st.Branch
+						if h == "" {
+							h = st.Head
+						}
+						if h == "" {
+							h = "HEAD"
+						}
+						return h
+					}
+					baseDisplay := func() string {
+						b := baseSig.Get()
+						if b == "" {
+							return locale.T("gitSelectBranch")
+						}
+						return b
+					}
+
+					modalDragHandle(modalDragGitPRCreate, ui.Row().Key("git-pr-create-header").
+						Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}.With(modalDragHandleStyle)).
+						Children(func() {
+							ui.Text(headDisplay).
+								Style(func() ui.Style {
+									return ui.Style{Font: monoFont, FontSize: uiFont(TypeCode), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…"}
+								})
+							ui.Text("→").
+								Style(func() ui.Style {
+									return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), NoShrink: true}
+								})
+							baseBtn := ui.ButtonBase().Key("git-pr-create-base-btn").
+								Label(locale.T("gitTargetBranch")).
+								Style(func() ui.Style {
+									st := ui.Style{
+										Height: style.Px(ControlSM), Padding: style.Pad(0, Space2), Gap: Space1,
+										Radius: RadiusSM, Align: style.Center, NoShrink: true,
+										BorderWidth: Hairline, BorderColor: ThemeBorder(), Background: ThemeOverlay(OverlaySubtle),
+									}.With(motionFeedback())
+									if !isBusy() {
+										st.Hover = &ui.Style{Background: ThemeHover()}
+									}
+									return st
+								}).
+								Disabled(isBusy).
+								OnClick(func() {
+									togglePopoverOpen(baseMenuOpenSig)
+								})
+							focusRing(baseBtn)
+							baseBtn.Children(func() {
+								ui.Text(baseDisplay).
+									Style(func() ui.Style {
+										return ui.Style{Font: monoFont, FontSize: uiFont(TypeCode), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"}
+									})
+								ui.Icon(IconChevronDown()).
+									Style(func() ui.Style {
+										return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()}
+									})
+							})
+							appPopover(baseBtn, baseMenuOpenSig, func() {
+								d.s.invalidate()
+							}, func() {
+								popoverCard(ui.Column().Key("git-pr-create-base-menu")).
+									Style(ui.Style{Width: 220, Padding: style.Pad(Space1), Gap: Space0}).
+									FocusGroup(ui.Vertical).
+									Children(func() {
+										ui.Dynamic(func() {
+											branches := branchesSig.Get()
+											base := baseSig.Get()
+											if len(branches) == 0 {
+												ui.Text(locale.T("gitNoBranchesAvailable")).
+													Style(func() ui.Style {
+														return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), Padding: style.Pad(Space2, Space3)}
+													})
+												return
+											}
+											ui.ScrollView().Key("git-pr-create-base-scroll").Style(ui.Style{Width: style.Fill, MaxHeight: 240}).Children(func() {
+												ui.Column().Key("git-pr-create-base-list").Style(ui.Style{Width: style.Fill}).Children(func() {
+													for _, branch := range branches {
+														branch := branch
+														menuRow(menuRowProps{
+															Key:     "git-pr-create-base-opt-" + branch,
+															Title:   branch,
+															Checked: branch == base,
+															OnClick: func() {
+																d.mu.Lock()
+																d.base = branch
+																d.basePicked = true
+																d.baseMenuOpen = false
+																d.mu.Unlock()
+																baseMenuOpenSig.Set(false)
+																d.s.invalidate()
+															},
+														})
+													}
+												})
+											})
+										})
+									})
+							})
+						}))
+
+					TextField(TextFieldProps{
+						Key:         "git-pr-create-title",
+						Value:       titleSig,
+						Placeholder: locale.T("gitPRTitlePlaceholder"),
+						FillWidth:   true,
+						AutoFocus:   true,
+						Disabled:    isBusy,
+						OnChange: func(value string) {
+							d.mu.Lock()
+							if d.title != value {
+								d.title = value
+								d.revision++
+							}
+							d.mu.Unlock()
+						},
+					})
+
+					ui.Column().Key("git-pr-create-body-wrap").Style(ui.Style{Width: style.Fill}).Children(func() {
+						const bodyRightPadding = ControlSM + Space3
+						bodyFont := uiFont(TypeBody)
+						bodyPad := 2 * Space2
+						ui.TextArea(bodySig).
+							Placeholder(locale.T("gitPRBodyPlaceholder")).
+							Key("git-pr-create-body").
+							Style(func() ui.Style {
+								return ui.Style{
+									FontSize: bodyFont, TextColor: ThemePrimaryText(),
+									Background: ThemeHover(), BorderWidth: Hairline, BorderColor: ThemeBorder(),
+									Radius: RadiusSM, Padding: style.Pad(Space2, bodyRightPadding, Space2, Space3),
+									Width: style.Fill, LineHeight: textAreaLineHeight,
+									MinHeight: style.Px(4*bodyFont*textAreaLineHeight + bodyPad),
+									MaxHeight: style.Px(10*bodyFont*textAreaLineHeight + bodyPad),
+								}
+							}).
+							Disabled(isBusy)
+						IconButton(IconButtonProps{
+							Key:      "git-pr-create-ai",
+							Icon:     IconSparkles(),
+							Label:    locale.T("gitAIGenerate"),
+							Tooltip:  locale.T("gitAIGenerate"),
+							Variant:  ButtonGhost,
+							Size:     ControlSM,
+							Loading:  isGenerating,
+							Disabled: func() bool { return isBusy() || !isGenerateCommitMessageEnabled(d.s) },
+							OnClick:  d.generate,
+						}).Style(ui.Style{Position: style.Absolute, Top: style.Px(Space2), Right: style.Px(Space2)})
+					})
+
+					ui.Dynamic(func() {
+						d.s.track()
+						d.mu.Lock()
+						errText := d.err
+						d.mu.Unlock()
+						if errText != "" {
+							ui.Text(errText).
+								Style(func() ui.Style {
+									return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), Width: style.Fill, MaxLines: 3}
+								})
+						}
+					})
+
+					FormActions("git-pr-create-actions", func() {
+						Button(ButtonOpts{
+							Key:     "git-pr-create-cancel",
+							Text:    locale.T("commonCancel"),
+							Variant: ButtonSecondary,
+							OnClick: d.close,
 						})
-					}))
-
-				TextField(TextFieldProps{
-					Key:         "git-pr-create-title",
-					Value:       &title,
-					Placeholder: locale.T("gitPRTitlePlaceholder"),
-					FillWidth:   true,
-					AutoFocus:   true,
-					Disabled:    busy,
-					OnChange: func(value string) {
-						d.mu.Lock()
-						d.title = value
-						d.revision++
-						d.mu.Unlock()
-					},
-				})
-
-				ui.Column().Key("git-pr-create-body-wrap").Style(ui.Style{Width: style.Fill}).Children(func() {
-					const bodyRightPadding = ControlSM + Space3
-					// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep body in a *ui.Signal and pass it
-					// TODO(mygo 1.0): .Lines is not in 1.0: see docs/ui/migration.md
-					area := ui.TextArea(&body).Key("git-pr-create-body").
-						Placeholder(locale.T("gitPRBodyPlaceholder")).
-						Lines(4, 10).
-						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Background: ThemeHover(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusSM, Padding: style.Pad(
-
-							Space2, bodyRightPadding, Space2, Space3), Width: style.Fill}).
-						Disabled(busy)
-					// TODO(mygo 1.0): .OnChange is not in 1.0: see docs/ui/migration.md
-					area.OnChange(func() {
-						d.mu.Lock()
-						d.body = body
-						d.revision++
-						d.mu.Unlock()
-					})
-					IconButton(IconButtonProps{
-						Key:      "git-pr-create-ai",
-						Icon:     IconSparkles(),
-						Label:    locale.T("gitAIGenerate"),
-						Tooltip:  locale.T("gitAIGenerate"),
-						Variant:  ButtonGhost,
-						Size:     ControlSM,
-						Loading:  generating,
-						Disabled: busy || !isGenerateCommitMessageEnabled(d.s),
-						OnClick:  d.generate,
-					}).Style(ui.Style{Position: style.Absolute, Top: style.Px(Space2), Right: style.Px(Space2)})
-				})
-
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if errText != "" {
-					ui.Text(errText).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), Width: style.Fill, MaxLines: 3})
-				}
-
-				submitText := locale.T("gitCreate")
-				if !state.HasUpstream || state.Ahead > 0 {
-					submitText = locale.T("gitPushAndCreate")
-				}
-				tip := ""
-				if generating {
-					tip = locale.T("gitGeneratingPRContent")
-				}
-				FormActions("git-pr-create-actions", func() {
-					Button(ButtonOpts{
-						Key:     "git-pr-create-cancel",
-						Text:    locale.T("commonCancel"),
-						Variant: ButtonSecondary,
-						OnClick: d.close,
-					})
-					Button(ButtonOpts{
-						Key:      "git-pr-create-submit",
-						Text:     submitText,
-						Variant:  ButtonPrimary,
-						Disabled: strings.TrimSpace(title) == "" || generating || busy,
-						Loading:  busy,
-						Tooltip:  tip,
-						OnClick:  func() { d.submit() },
+						ui.Dynamic(func() {
+							d.s.track()
+							d.mu.Lock()
+							st := d.state
+							d.mu.Unlock()
+							submitText := locale.T("gitCreate")
+							if !st.HasUpstream || st.Ahead > 0 {
+								submitText = locale.T("gitPushAndCreate")
+							}
+							tip := ""
+							if isGenerating() {
+								tip = locale.T("gitGeneratingPRContent")
+							}
+							Button(ButtonOpts{
+								Key:      "git-pr-create-submit",
+								Text:     submitText,
+								Variant:  ButtonPrimary,
+								Disabled: func() bool { return strings.TrimSpace(titleSig.Get()) == "" || isGenerating() || isBusy() },
+								Loading:  isBusy,
+								Tooltip:  tip,
+								OnClick:  func() { d.submit() },
+							})
+						})
 					})
 				})
 			})
 		})
 	})
-	if !open {
-		d.close()
-	}
 }
 
 func filterPRBaseBranches(candidates []string, head string) []string {

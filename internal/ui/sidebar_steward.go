@@ -2,7 +2,6 @@ package mcodeui
 
 import (
 	"strconv"
-	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -36,22 +35,40 @@ func sidebarStewardSectionVisible(s *chatState) bool {
 // 未处理数徽标。点行打开总管会话，点徽标展开待处理列表。
 // 客户端没有总管能力、或总管会话还没建好时，退回只渲染原来的「待处理」行，
 // 保证收件箱在这些情况下依然可达。
+type sidebarStewardMode struct {
+	kind     string // "attention", "disabled", "steward"
+	threadID string
+}
+
 func renderSidebarStewardSection(s *chatState) {
-	if _, ok := s.stewardClient(); !ok {
-		renderAttentionInboxEntry(s)
+	if s == nil {
 		return
 	}
-	if enabled, known := s.stewardEnabledState(); known && !enabled {
-		renderSidebarStewardDisabledRow(s)
-		renderAttentionInboxEntry(s)
-		return
-	}
-	threadID := s.stewardThreadID()
-	if threadID == "" {
-		renderAttentionInboxEntry(s)
-		return
-	}
-	renderSidebarStewardRow(s, threadID)
+	mode := ui.NewMemo(func() sidebarStewardMode {
+		s.track()
+		if _, ok := s.stewardClient(); !ok {
+			return sidebarStewardMode{kind: "attention"}
+		}
+		if enabled, known := s.stewardEnabledState(); known && !enabled {
+			return sidebarStewardMode{kind: "disabled"}
+		}
+		if threadID := s.stewardThreadID(); threadID != "" {
+			return sidebarStewardMode{kind: "steward", threadID: threadID}
+		}
+		return sidebarStewardMode{kind: "attention"}
+	})
+	ui.Dynamic(func() {
+		m := mode.Get()
+		switch m.kind {
+		case "disabled":
+			renderSidebarStewardDisabledRow(s)
+			renderAttentionInboxEntry(s)
+		case "steward":
+			renderSidebarStewardRow(s, m.threadID)
+		default:
+			renderAttentionInboxEntry(s)
+		}
+	})
 }
 
 // settingsPageSteward 是总管设置所在的页 ID。
@@ -63,21 +80,20 @@ func renderSidebarStewardDisabledRow(s *chatState) {
 	nickname, avatar := s.stewardIdentity()
 	label := locale.T("sideStewardDisabledLabel", "name", stewardLabel(nickname))
 
-	// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
 	row := ui.Row().Key("sidebar-steward-disabled").
-		Style(ui.Style{MinHeight: style.Px(HeightThreadRow), Padding: style.Pad(
-			Space1, ListInset, Space1, ListInset), Margin: style.Pad(
-
-			Space0, ListInset, 0, ListInset), Gap: Space3, Align: style.Center, Radius: RowCornerRadius}).
+		Style(func() ui.Style {
+			return ui.Style{
+				MinHeight: style.Px(HeightThreadRow),
+				Padding:   style.Pad(Space1, ListInset, Space1, ListInset),
+				Margin:    style.Pad(Space0, ListInset, 0, ListInset),
+				Gap:       Space3,
+				Align:     style.Center,
+				Radius:    RowCornerRadius,
+				Hover:     &ui.Style{Background: ThemeHover()},
+			}
+		}).
 		Label(label).
-		Focusable().
-		KeepFocus()
-
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if row.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(ThemeHover())
-	}
+		Focusable()
 	focusRing(row)
 
 	row.OnClick(func() {
@@ -127,54 +143,65 @@ func stewardSelected(s *chatState, threadID string) bool {
 
 // renderSidebarStewardRow 渲染合并后的总管行。
 func renderSidebarStewardRow(s *chatState, threadID string) {
+	c := ui.Current()
 	nickname, avatar := s.stewardIdentity()
 
 	// 待处理数据与「待处理」行同源：同一份数量、同一套订阅与同一张浮层，
 	// 合并成一行后不需要第二套状态。
 	var st *attentionInboxState
-	count := 0
 	if _, ok := s.attentionClient(); ok {
 		s.refreshAttentionInbox()
 		s.ensureAttentionWatch()
 		st = getAttentionInboxState(s)
-		if st != nil {
-			st.mu.Lock()
-			count = st.count
-			st.mu.Unlock()
-		}
 	}
 
 	// 决策数在后台按最小间隔刷新，渲染线程只读缓存，不同步查库。
 	s.refreshStewardDecisionCount()
-	decisionCount, decisionCountSupported := s.stewardDecisionCount()
 
-	s.mu.Lock()
-	isSelected := s.selectedThreadID == threadID
-	s.mu.Unlock()
-
-	// 总管这一轮是否还在跑：与普通会话行同一判据（自己运行中、子线程排队、子代理未结束）。
-	busy := s.stewardRowBusy(threadID)
-
-	popoverOpen := st != nil && st.open
-	label := stewardLabel(nickname)
-	// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
-	row := ui.Row().Key("sidebar-steward").
-		Style(ui.Style{MinHeight: style.Px(HeightThreadRow), Padding: style.Pad(
-			Space1, ListInset, Space1, ListInset), Margin: style.Pad(
-
-			Space0, ListInset, 0, ListInset), Gap: Space3, Align: style.Center, Radius: RowCornerRadius}).
-		Label(label).
-		Focusable().
-		KeepFocus()
-
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if isSelected || popoverOpen {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(ThemeSelected())
-	} else if row.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(ThemeHover())
+	// TODO(mygo 1.0): 等待 attention_inbox.go 迁移（st.open）
+	attnOpen := ui.NewSignal(st != nil && st.open)
+	if st != nil {
+		ui.Effect(func() {
+			s.track()
+			want := st.open
+			c.Post(func() {
+				if attnOpen.Peek() != want {
+					attnOpen.Set(want)
+				}
+			})
+		})
+		ui.Watch(attnOpen.Get, func(open, _ bool) {
+			if st.open != open {
+				st.open = open
+				s.invalidate()
+			}
+		})
 	}
+
+	label := stewardLabel(nickname)
+	row := ui.Row().Key("sidebar-steward").
+		Style(func() ui.Style {
+			s.track()
+			s.mu.Lock()
+			isSelected := s.selectedThreadID == threadID
+			s.mu.Unlock()
+			rs := ui.Style{
+				MinHeight: style.Px(HeightThreadRow),
+				Padding:   style.Pad(Space1, ListInset, Space1, ListInset),
+				Margin:    style.Pad(Space0, ListInset, 0, ListInset),
+				Gap:       Space3,
+				Align:     style.Center,
+				Radius:    RowCornerRadius,
+			}
+			if isSelected || attnOpen.Get() {
+				rs.Background = ThemeSelected()
+			} else {
+				rs.Hover = &ui.Style{Background: ThemeHover()}
+			}
+			return rs
+		}).
+		Label(label).
+		Focusable()
 	focusRing(row)
 
 	row.OnClick(func() {
@@ -182,41 +209,71 @@ func renderSidebarStewardRow(s *chatState, threadID string) {
 	})
 
 	row.Children(func() {
-		if busy {
-			renderStewardSectionAvatarBusy("sidebar-steward-avatar", avatar, ThemeAccent())
-		} else {
-			renderStewardSectionAvatar("sidebar-steward-avatar", avatar)
-		}
+		busyMemo := ui.NewMemo(func() bool {
+			s.track()
+			return s.stewardRowBusy(threadID)
+		})
+		ui.Dynamic(func() {
+			if busyMemo.Get() {
+				renderStewardSectionAvatarBusy("sidebar-steward-avatar", avatar, ThemeAccent())
+			} else {
+				renderStewardSectionAvatar("sidebar-steward-avatar", avatar)
+			}
+		})
 		ui.Text(label).
 			Style(ui.Style{FontSize: sidebarFont(FontSizeThreadTitle), TextColor: ThemePrimaryText().Alpha(0.92), Grow: 1, MaxLines: 1})
 		// 未读点与普通会话行同款：总管回复完而用户没看时能一眼看出来（可与待处理徽标共存）。
-		if !isSelected && s.stewardThreadUnread(threadID) {
+		ui.Show(func() bool {
+			s.track()
+			s.mu.Lock()
+			isSelected := s.selectedThreadID == threadID
+			s.mu.Unlock()
+			return !isSelected && s.stewardThreadUnread(threadID)
+		}, func() {
 			StatusDot("unread-dot-"+threadID, StatusIdle, locale.T("sideStewardUnreadMsg")).
 				Style(ui.Style{Background: ThemeAccent(), Margin: style.Pad(
 					0, Space0, 0, Space0)})
-		}
-		if decisionCountSupported && decisionCount > 0 {
-			renderAttentionCountBadge("sidebar-steward-decisions", locale.T("sideStewardDecisionsBadge", "count", decisionCount), decisionCount).
-				OnClick(func() {
-					s.openTasksWindowTarget(taskCenterTarget{Kind: "attention"})
-				})
-		}
+		})
+		decisionCountMemo := ui.NewMemo(func() int {
+			s.track()
+			dc, supported := s.stewardDecisionCount()
+			if !supported || dc <= 0 {
+				return 0
+			}
+			return dc
+		})
+		ui.Dynamic(func() {
+			if dc := decisionCountMemo.Get(); dc > 0 {
+				renderAttentionCountBadge("sidebar-steward-decisions", locale.T("sideStewardDecisionsBadge", "count", dc), dc).
+					OnClick(func() {
+						s.openTasksWindowTarget(taskCenterTarget{Kind: "attention"})
+					})
+			}
+		})
 		// 徽标本身就是按钮：只切换待处理浮层，不抢行走的「打开会话」。
-		if count > 0 {
-			renderAttentionCountBadge("sidebar-steward-attention", locale.T("sideStewardAttentionBadge", "count", count), count).
-				OnClick(func() {
-					togglePopoverOpen(&st.open)
-					s.invalidate()
-				})
-		}
+		attnCountMemo := ui.NewMemo(func() int {
+			s.track()
+			if st == nil {
+				return 0
+			}
+			st.mu.Lock()
+			c := st.count
+			st.mu.Unlock()
+			return c
+		})
+		ui.Dynamic(func() {
+			if cnt := attnCountMemo.Get(); cnt > 0 && st != nil {
+				renderAttentionCountBadge("sidebar-steward-attention", locale.T("sideStewardAttentionBadge", "count", cnt), cnt).
+					OnClick(func() {
+						togglePopoverOpen(attnOpen)
+					})
+			}
+		})
 	})
 
 	// 浮层沿用原来的 key 与渲染函数，只是锚点从「待处理」行换成了总管行。
 	if st != nil {
-		// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
-		appPopover(row, &st.open, func() {
-			st.open = false
-		}, func() {
+		appPopover(row, attnOpen, nil, func() {
 			renderAttentionInboxPopover(s)
 		})
 	}
@@ -350,26 +407,30 @@ func (s *chatState) stewardRowBusy(threadID string) bool {
 // 普通会话行用行首 3×3 点阵表示运行中，但总管行行首是识别用的头像，
 // 换成点阵会丢掉识别点，所以改成角标叠加、不动布局。
 func renderStewardSectionAvatarBusy(key, avatar string, color style.Color) {
-	ringColor := ThemeWindowBg()
 	ui.Row().Key(key).
 		Style(ui.Style{Width: style.Px(stewardSectionAvatarSize), Height: style.Px(stewardSectionAvatarSize), NoShrink: true}).
 		Children(func() {
 			renderStewardSectionAvatar(key+"-img", avatar)
-			ui.Box().Key(key + "-busy").
+			dot := ui.Box().Key(key + "-busy").
 				Style(ui.Style{Width: 9, Height: 9, Attach: style.Attach(
 					style.AnchorTopRight, style.AnchorTopRight)}).
 				Draw(func(p *ui.Painter, r ui.Rect) {
-					// 1000ms 一轮、120ms 一帧：只重绘这颗点，与点阵图标的省帧口径一致。
+					// 1000ms 一轮、约 120ms 一帧：只重绘这颗点，与点阵图标的省帧口径一致。
 					alpha := float32(1)
-					if !reduceMotion() {
-						const period, frame = 1000, 120
+					if !(reduceMotionPeek() || p.ReduceMotion()) {
+						const period = 1000
+						p.AnimationFrameRate(9)
 						ms := int(p.Now().UnixMilli() % period)
-						p.After(time.Duration(frame-ms%frame) * time.Millisecond)
 						alpha = 0.35 + 0.65*(1-float32(ms)/period)
 					}
-					p.Fill(r, ringColor, 4.5)
+					p.Fill(r, ThemeWindowBg(), 4.5)
 					p.Fill(ui.Rect{X: r.X + 1.5, Y: r.Y + 1.5, W: 6, H: 6}, color.Alpha(alpha), 3)
 				})
+			ui.Effect(func() {
+				_ = reduceMotion()
+				_ = activeTheme()
+				dot.Repaint()
+			})
 		})
 }
 
@@ -405,33 +466,42 @@ func stewardWantsStarter(s *chatState) bool {
 
 // renderStewardStarterCapsules 在总管会话开头渲染三枚起步胶囊，点击即按正常发送路径发出去。
 func renderStewardStarterCapsules(s *chatState) {
-	if !stewardWantsStarter(s) {
-		return
-	}
-	s.mu.Lock()
-	threadID := s.selectedThreadID
-	s.mu.Unlock()
+	starterThread := ui.NewMemo(func() string {
+		s.track()
+		if !stewardWantsStarter(s) {
+			return ""
+		}
+		s.mu.Lock()
+		id := s.selectedThreadID
+		s.mu.Unlock()
+		return id
+	})
+	ui.Dynamic(func() {
+		threadID := starterThread.Get()
+		if threadID == "" {
+			return
+		}
+		ui.Row().Key("steward-starter-capsules").
+			Style(ui.Style{Width: style.Fill, Justify: style.Center, Gap: Space3, Margin: style.Pad(
 
-	ui.Row().Key("steward-starter-capsules").
-		Style(ui.Style{Width: style.Fill, Justify: style.Center, Gap: Space3, Margin: style.Pad(
-
-			0, 0, Space3, 0)}).
-		PassThrough().
-		Children(func() {
-			for i, key := range stewardStarterPromptKeys {
-				text := locale.T(key)
-				Button(ButtonOpts{
-					Key:     "steward-starter-" + strconv.Itoa(i),
-					Text:    text,
-					Variant: ButtonSecondary,
-					Size:    ControlMD,
-					Label:   text,
-					OnClick: func() {
-						// 走输入框同一条发送路径：斜杠命令、忙碌排队等规则与手打一致。
-						s.sendDraft(threadID, text)
-						s.invalidate()
-					},
-				})
-			}
-		})
+				0, 0, Space3, 0)}).
+			PassThrough().
+			Children(func() {
+				for i, key := range stewardStarterPromptKeys {
+					text := locale.T(key)
+					Button(ButtonOpts{
+						Key:     "steward-starter-" + strconv.Itoa(i),
+						Text:    text,
+						Variant: ButtonSecondary,
+						Size:    ControlMD,
+						Label:   text,
+						OnClick: func() {
+							// 走输入框同一条发送路径：斜杠命令、忙碌排队等规则与手打一致。
+							s.sendDraft(threadID, text)
+							s.invalidate()
+						},
+					})
+				}
+			})
+	})
 }

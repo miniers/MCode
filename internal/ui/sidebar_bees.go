@@ -639,38 +639,42 @@ func resetBeeThreadsRefresh(s *chatState) {
 // renderRunningGlyph 渲染「进行中」动态图标：3×3 点阵，亮度沿对角线循环扫过（约 1.2s 一圈）。
 // 只重绘该图形，不触发整个视图重建。
 func renderRunningGlyph(key string, size float32, color style.Color) {
-	ui.Box().Key(key).
-		Style(ui.Style{Width: style.Px(size), Height: style.Px(size), NoShrink: true}).
-		Draw(func(p *ui.Painter, r ui.Rect) {
-			// 步长 200ms（6 帧一圈 1.2s）：只重绘该图形，比 ui.Spinner 的 75ms 整窗重绘省很多。
-			const grid, period, frame = 3, 1200, 200
-			reduced := reduceMotion()
-			ms := 0
-			if !reduced {
-				ms = int(p.Now().UnixMilli() % period)
-				p.After(time.Duration(frame-ms%frame) * time.Millisecond)
-			}
-			cell := r.W / grid
-			dot := cell * 0.62
-			for row := 0; row < grid; row++ {
-				for col := 0; col < grid; col++ {
-					// 对角线序号 0..4 映射到一圈内的相位，亮点之后逐渐衰减。
-					alpha := float32(1)
-					if !reduced {
-						at := float32(row+col) / float32(2*(grid-1))
-						phase := float32(ms)/period - at
-						phase -= float32(int(phase))
-						if phase < 0 {
-							phase++
-						}
-						alpha = 0.25 + 0.75*(1-phase)
+	box := ui.Box().Key(key).
+		Style(ui.Style{Width: style.Px(size), Height: style.Px(size), NoShrink: true})
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		// 步长 200ms（5fps，6 帧一圈 1.2s）：只重绘该图形，比 ui.Spinner 省很多。
+		const grid, period = 3, 1200
+		reduced := reduceMotionPeek() || p.ReduceMotion()
+		ms := 0
+		if !reduced {
+			p.AnimationFrameRate(5)
+			ms = int(p.Now().UnixMilli() % period)
+		}
+		cell := r.W / grid
+		dot := cell * 0.62
+		for row := 0; row < grid; row++ {
+			for col := 0; col < grid; col++ {
+				// 对角线序号 0..4 映射到一圈内的相位，亮点之后逐渐衰减。
+				alpha := float32(1)
+				if !reduced {
+					at := float32(row+col) / float32(2*(grid-1))
+					phase := float32(ms)/period - at
+					phase -= float32(int(phase))
+					if phase < 0 {
+						phase++
 					}
-					x := r.X + float32(col)*cell + (cell-dot)/2
-					y := r.Y + float32(row)*cell + (cell-dot)/2
-					p.Fill(ui.Rect{X: x, Y: y, W: dot, H: dot}, color.Alpha(alpha), dot*0.25)
+					alpha = 0.25 + 0.75*(1-phase)
 				}
+				x := r.X + float32(col)*cell + (cell-dot)/2
+				y := r.Y + float32(row)*cell + (cell-dot)/2
+				p.Fill(ui.Rect{X: x, Y: y, W: dot, H: dot}, color.Alpha(alpha), dot*0.25)
 			}
-		})
+		}
+	})
+	ui.Effect(func() {
+		_ = reduceMotion()
+		box.Repaint()
+	})
 }
 
 // beesEffectivelyFolded 返回子行容器当前是否折叠。
@@ -700,28 +704,29 @@ func renderSidebarBeeSummaryLine(s *chatState, o sidebarThreadRowOptions, keyPre
 	secondaryText := ThemeSecondaryText()
 
 	btn := ui.ButtonBase().Key(keyPrefix + "-btn-" + o.projectID + "-" + parentID).
-		Style(ui.Style{Margin: style.Pad(Space0, ListInset, Space1, ListInset+o.indent+10), Padding: style.Pad(
-			Space0, Space1), Radius: RadiusXS, Justify: style.Start, Align: style.Center}).
+		Style(func() ui.Style {
+			return ui.Style{
+				Margin:  style.Pad(Space0, ListInset, Space1, ListInset+o.indent+10),
+				Padding: style.Pad(Space0, Space1),
+				Radius:  RadiusXS,
+				Justify: style.Start,
+				Align:   style.Center,
+				Hover:   &ui.Style{Background: ThemeHover()},
+				Pressed: &ui.Style{Pose: style.Pose{Scale: buttonPressScale}},
+			}.With(motionStyle(buttonMotionStyle))
+		}).
 		Label(label).
 		Tooltip(tooltip).
 		Focusable()
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	btnScale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	btn.Scale(btnScale, btnScale)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if btn.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Background(ThemeHover())
-	}
 	focusRing(btn)
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if btn.Clicked() && onClick != nil {
-		onClick()
-		if s != nil {
-			s.invalidate()
+	btn.OnClick(func() {
+		if onClick != nil {
+			onClick()
+			if s != nil {
+				s.invalidate()
+			}
 		}
-	}
+	})
 	btn.Children(func() {
 		ui.Row().Key(keyPrefix + "-row-" + o.projectID + "-" + parentID).
 			Style(ui.Style{Align: style.Center, Gap: Space1}).
@@ -756,10 +761,8 @@ func renderSidebarBeeFoldAvatars(s *chatState, o sidebarThreadRowOptions, select
 	row := ui.Row().Key("bee-fold-avatars-" + o.projectID + "-" + parentID).
 		Style(ui.Style{Margin: style.Pad(0, ListInset, Space1, ListInset+o.indent+Space3+Space2), Gap: Space2, Align: style.Center})
 	row.Children(func() {
-		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		ui.Row().Key("bee-fold-avatars-row-" + o.projectID + "-" + parentID).
 			Style(ui.Style{Wrap: true, Gap: Space2, Align: style.Center}).
-			Shrink(1).
 			Children(func() {
 				if len(active) > 0 {
 					for _, bee := range active {
@@ -798,7 +801,6 @@ func renderSidebarSettledBeeGlyph(key string) {
 		Style(ui.Style{Width: style.Px(size), Height: style.Px(size), Radius: size / 2, BorderWidth: 1, BorderColor: gray.Alpha(0.35), Justify: style.Center, Align: style.Center}).
 		Children(func() {
 			ui.Row().Key(key + "-dots").Style(ui.Style{Gap: 1, Align: style.Center}).Children(func() {
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i := 0; i < 3; i++ {
 					ui.Box().Key(key + "-dot-" + strconv.Itoa(i)).
 						Style(ui.Style{Width: 2, Height: 2, Radius: RadiusPill, Background: gray.Alpha(0.7)})
@@ -809,35 +811,43 @@ func renderSidebarSettledBeeGlyph(key string) {
 
 // renderSidebarBeeActionChip 渲染子代理容器末尾的紧凑胶囊按钮（如 "+N" 与 "收起子会话"）。
 func renderSidebarBeeActionChip(s *chatState, key, text, label, tooltip string, onClick func()) {
+	hovered := ui.NewSignal(false)
 	btn := ui.ButtonBase().Key(key).
-		Style(ui.Style{Height: style.Px(ControlKbd), MinWidth: 18, Padding: style.Pad(
-
-			0, Space1), Radius: RadiusPill, Justify: style.Center, Align: style.Center, Background: ThemeOverlayHover()}).
+		Style(func() ui.Style {
+			return ui.Style{
+				Height:     style.Px(ControlKbd),
+				MinWidth:   18,
+				Padding:    style.Pad(0, Space1),
+				Radius:     RadiusPill,
+				Justify:    style.Center,
+				Align:      style.Center,
+				Background: ThemeOverlayHover(),
+				Hover:      &ui.Style{Background: ThemeHover()},
+				Pressed:    &ui.Style{Pose: style.Pose{Scale: buttonPressScale}},
+			}.With(motionStyle(buttonMotionStyle))
+		}).
 		Label(label).
 		Tooltip(tooltip).
-		Focusable()
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	btnScale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	btn.Scale(btnScale, btnScale)
-	textColor := ThemeSecondaryText()
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if btn.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Background(ThemeHover())
-		textColor = ThemePrimaryText()
-	}
+		Focusable().
+		OnHover(hovered.Set)
 	focusRing(btn)
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if btn.Clicked() && onClick != nil {
-		onClick()
-		if s != nil {
-			s.invalidate()
+	btn.OnClick(func() {
+		if onClick != nil {
+			onClick()
+			if s != nil {
+				s.invalidate()
+			}
 		}
-	}
+	})
 	btn.Children(func() {
 		ui.Text(text).
-			Style(ui.Style{FontSize: sidebarFont(TypeMicro), TextColor: textColor, MaxLines: 1})
+			Style(func() ui.Style {
+				c := ThemeSecondaryText()
+				if hovered.Get() {
+					c = ThemePrimaryText()
+				}
+				return ui.Style{FontSize: sidebarFont(TypeMicro), TextColor: c, MaxLines: 1}
+			})
 	})
 }
 
@@ -873,16 +883,16 @@ func renderSidebarBeeSubRow(s *chatState, o sidebarThreadRowOptions) {
 
 	// 无外框缩进头像行：头像与行尾胶囊内联排列，行尾只放一枚，
 	// 有被自动隐藏的子代理时是「+N」，否则是「收起子会话」。
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
 	row := ui.Row().Key("bee-subrow-" + o.projectID + "-" + parentID).
-		Style(ui.Style{Margin: style.Pad(0, ListInset, Space1, ListInset+o.indent+Space3+Space2), Gap: Space2, Align: style.Center}).
-		Transition(motionCollapse())
+		Style(ui.Style{
+			Margin: style.Pad(0, ListInset, Space1, ListInset+o.indent+Space3+Space2),
+			Gap:    Space2,
+			Align:  style.Center,
+		}.With(motionCollapse()))
 
 	row.Children(func() {
-		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		ui.Row().Key("bee-avatars-row-" + o.projectID + "-" + parentID).
 			Style(ui.Style{Wrap: true, Gap: Space2, Align: style.Center}).
-			Shrink(1).
 			Children(func() {
 				for _, bee := range bees {
 					hVal := bee
@@ -923,28 +933,30 @@ func renderSidebarSingleBeeAvatar(s *chatState, parentID string, bee Thread, sta
 	const avatarSize float32 = IconSM
 	const btnSize float32 = 18
 
+	hovered := ui.NewSignal(false)
 	btnKey := fmt.Sprintf("bee-avatar-btn-%s-%s", parentID, bee.ID)
 	btn := ui.ButtonBase().Key(btnKey).
-		Style(ui.Style{Width: style.Px(btnSize), Height: style.Px(btnSize), Radius: btnSize / 2, Justify: style.Center, Align: style.Center}).
+		Style(func() ui.Style {
+			st := ui.Style{
+				Width:   style.Px(btnSize),
+				Height:  style.Px(btnSize),
+				Radius:  btnSize / 2,
+				Justify: style.Center,
+				Align:   style.Center,
+				Pressed: &ui.Style{Pose: style.Pose{Scale: buttonPressScale}},
+			}
+			if isSelected {
+				st.Background = ThemeAccent().Alpha(0.24)
+				st.BorderWidth = 1.2
+				st.BorderColor = ThemeAccent()
+			} else {
+				st.Hover = &ui.Style{Background: persona.Color.Alpha(0.20)}
+			}
+			return st.With(motionStyle(buttonMotionStyle))
+		}).
 		Label(persona.Name).
-		Tooltip(fmt.Sprintf("%s · %s", persona.Name, bee.Title))
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	btnScale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	btn.Scale(btnScale, btnScale)
-
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if isSelected {
-		// TODO(mygo 1.0): .BorderColor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): .BorderWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Background(ThemeAccent().Alpha(0.24)).
-			BorderWidth(1.2).
-			BorderColor(ThemeAccent())
-	} else if btn.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Background(persona.Color.Alpha(0.20))
-	}
+		Tooltip(fmt.Sprintf("%s · %s", persona.Name, bee.Title)).
+		OnHover(hovered.Set)
 
 	btn.OnClick(func() {
 		if s != nil {
@@ -953,23 +965,27 @@ func renderSidebarSingleBeeAvatar(s *chatState, parentID string, bee Thread, sta
 		}
 	})
 
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	settled := beeAvatarSettled(status) && !isSelected && !btn.Hovered()
-	fg := persona.Color
-	bg := persona.Color.Alpha(0.16)
-	border := persona.Color.Alpha(0.32)
-	if settled {
-		secondary := ThemeSecondaryText()
-		fg = secondary.Alpha(0.7)
-		bg = secondary.Alpha(0.10)
-		border = secondary.Alpha(0.25)
-	}
+	settledMemo := ui.NewMemo(func() bool {
+		return beeAvatarSettled(status) && !isSelected && !hovered.Get()
+	})
 
 	btn.Children(func() {
 		// 头像容器（约 14pt，未结束保留人设色，已结束退成中性灰）
-		Avatar(AvatarProps{
-			Key: btnKey + "-glyph", Name: name, Icon: icon, Size: avatarSize, FontSize: avatarSize * 0.48,
-			Foreground: fg, Background: bg, Border: border, Gradient: !settled,
+		ui.Dynamic(func() {
+			settled := settledMemo.Get()
+			fg := persona.Color
+			bg := persona.Color.Alpha(0.16)
+			border := persona.Color.Alpha(0.32)
+			if settled {
+				secondary := ThemeSecondaryText()
+				fg = secondary.Alpha(0.7)
+				bg = secondary.Alpha(0.10)
+				border = secondary.Alpha(0.25)
+			}
+			Avatar(AvatarProps{
+				Key: btnKey + "-glyph", Name: name, Icon: icon, Size: avatarSize, FontSize: avatarSize * 0.48,
+				Foreground: fg, Background: bg, Border: border, Gradient: !settled,
+			})
 		})
 
 		// 约 8pt 带深色描边的状态角标（已完成状态以灰色头像本身体现，不再绘制角标）
@@ -983,61 +999,60 @@ func renderSidebarSingleBeeAvatar(s *chatState, parentID string, bee Thread, sta
 func renderSidebarBeeBadge(keyPrefix string, status string) {
 	const badgeSize float32 = Space3
 	badgeKey := keyPrefix + "-badge"
-	box := ui.Box().Key(badgeKey).
-		Style(ui.Style{Position: style.Absolute, Right: -1, Bottom: -1, Width: style.Px(
+	st := ui.Style{
+		Position:    style.Absolute,
+		Right:       -1,
+		Bottom:      -1,
+		Width:       style.Px(badgeSize),
+		Height:      style.Px(badgeSize),
+		Radius:      badgeSize / 2,
+		BorderWidth: 1,
+		BorderColor: ThemeSurface(),
+		Justify:     style.Center,
+		Align:       style.Center,
+	}
 
-			badgeSize), Height: style.Px(
-
-			badgeSize), Radius: badgeSize / 2, BorderWidth: 1, BorderColor: ThemeSurface(), Justify: style.Center, Align: style.Center})
-
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch status {
 	case swarmStatusRunning:
 		// 运行中：深色底与描边，内部点阵动画（自绘，200ms 一帧，不用 ui.Spinner）
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		box.Background(ThemeSurface()).
-			Children(func() {
-				renderRunningGlyph(badgeKey+"-run", badgeSize-1, ThemeAccent())
-			})
+		st.Background = ThemeSurface()
+		ui.Box().Key(badgeKey).Style(st).Children(func() {
+			renderRunningGlyph(badgeKey+"-run", badgeSize-1, ThemeAccent())
+		})
 	case swarmStatusCompleted:
 		// 绿底白勾表示完成
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		box.Background(ThemeSuccess()).
-			Children(func() {
-				ui.Icon(IconCheck()).
-					Style(ui.Style{Width: 5, Height: 5, TextColor: ThemeOnAccent()})
-			})
+		st.Background = ThemeSuccess()
+		ui.Box().Key(badgeKey).Style(st).Children(func() {
+			ui.Icon(IconCheck()).
+				Style(ui.Style{Width: 5, Height: 5, TextColor: ThemeOnAccent()})
+		})
 	case swarmStatusWaitingReview:
 		// 黄底白点表示等待人工审查
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		box.Background(ThemeWarning()).
-			Children(func() {
-				ui.Box().Key(badgeKey + "-review-dot").
-					Style(ui.Style{Width: 3, Height: 3, Radius: RadiusPill, Background: ThemeOnAccent()})
-			})
+		st.Background = ThemeWarning()
+		ui.Box().Key(badgeKey).Style(st).Children(func() {
+			ui.Box().Key(badgeKey + "-review-dot").
+				Style(ui.Style{Width: 3, Height: 3, Radius: RadiusPill, Background: ThemeOnAccent()})
+		})
 	case swarmStatusErrored:
 		// 红底白叉表示失败
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		box.Background(ThemeDanger()).
-			Children(func() {
-				ui.Icon(IconCircleX()).
-					Style(ui.Style{Width: 5, Height: 5, TextColor: ThemeOnAccent()})
-			})
+		st.Background = ThemeDanger()
+		ui.Box().Key(badgeKey).Style(st).Children(func() {
+			ui.Icon(IconCircleX()).
+				Style(ui.Style{Width: 5, Height: 5, TextColor: ThemeOnAccent()})
+		})
 	case swarmStatusIdle:
 		// 灰底白方块表示空闲或已停止
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		box.Background(ThemeSecondaryText().Alpha(0.75)).
-			Children(func() {
-				ui.Box().Key(badgeKey + "-stop-sq").
-					Style(ui.Style{Width: 3.2, Height: 3.2, Radius: sidebarBeeGlyphRadius, Background: ThemeOnAccent()})
-			})
+		st.Background = ThemeSecondaryText().Alpha(0.75)
+		ui.Box().Key(badgeKey).Style(st).Children(func() {
+			ui.Box().Key(badgeKey + "-stop-sq").
+				Style(ui.Style{Width: 3.2, Height: 3.2, Radius: sidebarBeeGlyphRadius, Background: ThemeOnAccent()})
+		})
 	default:
 		// 未知状态：更淡的灰底白方块
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		box.Background(ThemeSecondaryText().Alpha(0.60)).
-			Children(func() {
-				ui.Box().Key(badgeKey + "-idle-sq").
-					Style(ui.Style{Width: 3, Height: 3, Radius: sidebarBeeGlyphRadius, Background: ThemeOnAccent()})
-			})
+		st.Background = ThemeSecondaryText().Alpha(0.60)
+		ui.Box().Key(badgeKey).Style(st).Children(func() {
+			ui.Box().Key(badgeKey + "-idle-sq").
+				Style(ui.Style{Width: 3, Height: 3, Radius: sidebarBeeGlyphRadius, Background: ThemeOnAccent()})
+		})
 	}
 }

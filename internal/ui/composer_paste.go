@@ -207,42 +207,56 @@ func snippetChipTitle(text string) string {
 func renderSnippetChip(s *chatState, sn composerSnippet, previewOpen, sending bool) {
 	key := "composer-snippet-" + strconv.Itoa(sn.ID)
 	title := snippetChipTitle(sn.Text)
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	chip := ui.ButtonBase().Key(key).
+	listMotion := motionListItem()
+	var chip ui.Element
+	chip = ui.ButtonBase().Key(key).
 		Label(locale.T("cmpPastePreviewLabel", "title", title)).
-		Transition(motionListItem()).
-		Style(ui.Style{Padding: style.Pad(Space0, Space3, Space0, Space3), Radius: RadiusLG, BorderWidth: Hairline, BorderColor: ThemeBorder()}).
 		OnClick(func() {
 			openAttachmentPreviewForComposer(s, "", sn.ID)
 		})
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if previewOpen || chip.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		chip.Background(ThemeBorder().Over(ThemeSurface()))
-	} else {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		chip.Background(ThemeHover().Over(ThemeSurface()))
-	}
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	scale := motionPressScale(chip, "button-press-scale", true && chip.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	chip.Scale(scale, scale)
+	chip.Style(func() ui.Style {
+		surface := ThemeSurface()
+		hoverBg := buttonOverlay(surface, ThemeBorder())
+		bg := buttonOverlay(surface, ThemeHover())
+		if previewOpen {
+			bg = hoverBg
+		}
+		return ui.Style{
+			Padding:     style.Pad(Space0, Space3, Space0, Space3),
+			Radius:      RadiusLG,
+			BorderWidth: Hairline,
+			BorderColor: ThemeBorder(),
+			Background:  bg,
+			Hover:       &ui.Style{Background: hoverBg},
+		}.With(composerPressStyle(true)).With(listMotion)
+	})
 	chip.Children(func() {
 		ui.Row().Key(key + "-content").
 			Style(ui.Style{Gap: Space2, Align: style.Center}).
 			Children(func() {
-				ui.Icon(IconFile()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
-				ui.Text(title).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1})
-				pressButton0 := ui.ButtonBase().Key(key + "-remove").
+				ui.Icon(IconFile()).Style(func() ui.Style {
+					return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()}
+				})
+				ui.Text(title).Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1}
+				})
+				var removeBtn ui.Element
+				removeBtn = ui.ButtonBase().Key(key + "-remove").
 					Label(locale.T("cmpPasteRemoveLabel", "title", title)).
 					Disabled(sending).
-					Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), Radius: RadiusMD, Background: style.Transparent}).
 					OnClick(func() { s.removeSnippet(sn.ID) })
-				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-				pressScale0 := motionPressScale(pressButton0, "button-press-scale", true && pressButton0.Pressed())
-				pressButton0.Scale(pressScale0, pressScale0)
-				pressButton0.Children(func() {
-					ui.Text("×").Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+				removeBtn.Style(func() ui.Style {
+					return ui.Style{
+						Width:      style.Px(IconMD),
+						Height:     style.Px(IconMD),
+						Radius:     RadiusMD,
+						Background: style.Transparent,
+					}.With(composerPressStyle(!sending))
+				})
+				removeBtn.Children(func() {
+					ui.Text("×").Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}
+					})
 				})
 			})
 	})

@@ -62,7 +62,6 @@ func renderStewardResult(s *chatState, m Message, liveID, lastLiveID string, isL
 		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), AlignSelf: style.Center}).
 		Children(func() {
 			renderAssistantMessage(s, m, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, turnDur, suppressTurnEnd)
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if result.Thread != "" {
 				ui.Row().Key("steward-result-actions-" + m.ID).Style(ui.Style{Margin: style.Pad(Space0, 0, 0, 0)}).Children(func() {
 					if result.Owner {
@@ -72,8 +71,8 @@ func renderStewardResult(s *chatState, m Message, liveID, lastLiveID string, isL
 						}
 						renderStewardTaskChip(s, "steward-result-open-"+m.ID, task)
 					} else {
-						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 						Button(ButtonOpts{
+							Key:     "steward-result-open-btn-" + m.ID,
 							Text:    locale.T("tlStewardOpenTask"),
 							Variant: ButtonSecondary,
 							Size:    ControlMD,
@@ -215,95 +214,102 @@ func renderStewardTaskBand(s *chatState, selectedID string) {
 	if s == nil {
 		return
 	}
-	s.mu.Lock()
-	if selectedID == "" || selectedID != s.stewardTaskThreadID {
+	alpha := motionEnter(0)
+	ui.Dynamic(func() {
+		s.track()
+		s.mu.Lock()
+		if selectedID == "" || selectedID != s.stewardTaskThreadID {
+			s.mu.Unlock()
+			return
+		}
+		snapshot := s.stewardTask
+		cancelOpen := s.stewardTaskCancelID == snapshot.ID
 		s.mu.Unlock()
-		return
-	}
-	snapshot := s.stewardTask
-	cancelOpen := s.stewardTaskCancelID == snapshot.ID
-	s.mu.Unlock()
 
-	task := KanbanTask{ID: snapshot.ID, Status: snapshot.Status, Column: snapshot.Column}
-	if task.Status == "needs_approval" && task.Column == "" {
-		task.Column = "needs_you"
-	}
-	label := kanbanStatusBadge(task)
-	if label == "" {
-		label = locale.T("tlStewardUnknownStatus")
-	}
-	reason := strings.TrimSpace(snapshot.ResultSummary)
-	if snapshot.Status == "waiting" {
-		if reason == "" {
-			switch snapshot.WaitKind {
-			case "human":
-				reason = locale.T("tlStewardWaitHuman")
-			case "machine":
-				reason = locale.T("tlStewardWaitMachine")
-			case "children":
-				reason = locale.T("tlStewardWaitChildren")
-			default:
-				reason = locale.T("tlStewardWaiting")
+		task := KanbanTask{ID: snapshot.ID, Status: snapshot.Status, Column: snapshot.Column}
+		if task.Status == "needs_approval" && task.Column == "" {
+			task.Column = "needs_you"
+		}
+		label := kanbanStatusBadge(task)
+		if label == "" {
+			label = locale.T("tlStewardUnknownStatus")
+		}
+		reason := strings.TrimSpace(snapshot.ResultSummary)
+		if snapshot.Status == "waiting" {
+			if reason == "" {
+				switch snapshot.WaitKind {
+				case "human":
+					reason = locale.T("tlStewardWaitHuman")
+				case "machine":
+					reason = locale.T("tlStewardWaitMachine")
+				case "children":
+					reason = locale.T("tlStewardWaitChildren")
+				default:
+					reason = locale.T("tlStewardWaiting")
+				}
+			}
+			if at := stewardWakeLocalTime(snapshot.WakeAt); at != "" {
+				reason += " · " + at
 			}
 		}
-		if at := stewardWakeLocalTime(snapshot.WakeAt); at != "" {
-			reason += " · " + at
-		}
-	}
-	canCancel := kanbanTaskCanCancel(snapshot.Status)
-	var busy bool
-	if ks := getKanbanState(s); ks != nil {
-		busy = kanbanTaskBusy(ks, snapshot.ID)
-	}
-	band := ui.Row().Key("steward-task-band-" + snapshot.ID).
-		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), AlignSelf: style.Center, Align: style.Center, Gap: Space3, Padding: style.Pad(
-			Space2, Space3), Radius: RadiusSM, Background: ThemeHover()})
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-	alpha := band.AnimateTo("enter", 1, ui.Animation{Duration: animateDuration(DurBase), Ease: motionEaseStandard})
-	// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	band.Opacity(alpha).Children(func() {
-		kanbanToneBadge("steward-task-status-"+snapshot.ID, label, kanbanStatusColor(snapshot.Status))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if reason != "" {
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			reasonText := ui.Text(reason).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…", FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText()}).Shrink(1)
-
-			if reasonText.Truncated() {
-				reasonText.Tooltip(reason)
+		canCancel := kanbanTaskCanCancel(snapshot.Status)
+		busy := func() bool {
+			s.track()
+			if ks := getKanbanState(s); ks != nil {
+				return kanbanTaskBusy(ks, snapshot.ID)
 			}
-		} else if canCancel {
-			ui.Box().Key("steward-task-band-spacer-" + snapshot.ID).Style(ui.Style{Grow: 1})
+			return false
 		}
-		if canCancel {
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-			Button(ButtonOpts{
-				Text:     locale.T("tlStewardCancelTask"),
-				Variant:  ButtonSecondary,
-				Size:     ControlSM,
-				Disabled: busy,
-				OnClick: func() {
-					s.mu.Lock()
-					s.stewardTaskCancelID = snapshot.ID
-					s.mu.Unlock()
-					s.invalidate()
-				},
+		band := ui.Row().Key("steward-task-band-" + snapshot.ID).
+			Style(func() ui.Style {
+				return ui.Style{
+					Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)),
+					AlignSelf: style.Center, Align: style.Center, Gap: Space3,
+					Padding: style.Pad(Space2, Space3), Radius: RadiusSM,
+					Background: ThemeHover(), Opacity: style.Frac(alpha.Get()),
+				}
 			})
-		}
+		band.Children(func() {
+			kanbanToneBadge("steward-task-status-"+snapshot.ID, label, kanbanStatusColor(snapshot.Status))
+			if reason != "" {
+				ui.Text(reason).Style(func() ui.Style {
+					return ui.Style{Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…", FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText()}
+				}).TooltipTruncated()
+			} else if canCancel {
+				ui.Box().Key("steward-task-band-spacer-" + snapshot.ID).Style(ui.Style{Grow: 1})
+			}
+			if canCancel {
+				Button(ButtonOpts{
+					Key:      "steward-task-cancel-btn-" + snapshot.ID,
+					Text:     locale.T("tlStewardCancelTask"),
+					Variant:  ButtonSecondary,
+					Size:     ControlSM,
+					Disabled: busy,
+					OnClick: func() {
+						s.mu.Lock()
+						s.stewardTaskCancelID = snapshot.ID
+						s.mu.Unlock()
+						s.invalidate()
+					},
+				})
+			}
+		})
+		// TODO(mygo 1.0): 等待 kanban_detail.go 迁移（renderCancelTaskConfirmDialog）
+		renderCancelTaskConfirmDialog("steward-task-cancel-dialog-"+snapshot.ID, cancelOpen && canCancel, busy(),
+			func() {
+				s.mu.Lock()
+				s.stewardTaskCancelID = ""
+				s.mu.Unlock()
+				s.cancelKanbanTask(snapshot.ID, s.stewardTaskRevision(snapshot))
+			},
+			func() {
+				s.mu.Lock()
+				s.stewardTaskCancelID = ""
+				s.mu.Unlock()
+				s.invalidate()
+			},
+		)
 	})
-	renderCancelTaskConfirmDialog("steward-task-cancel-dialog-"+snapshot.ID, cancelOpen && canCancel, busy,
-		func() {
-			s.mu.Lock()
-			s.stewardTaskCancelID = ""
-			s.mu.Unlock()
-			s.cancelKanbanTask(snapshot.ID, s.stewardTaskRevision(snapshot))
-		},
-		func() {
-			s.mu.Lock()
-			s.stewardTaskCancelID = ""
-			s.mu.Unlock()
-			s.invalidate()
-		},
-	)
 }
 
 func stewardWakeLocalTime(value string) string {

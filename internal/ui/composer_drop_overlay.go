@@ -15,6 +15,7 @@ var iconQueueGrip = parseLucideSVG(`<circle cx="9" cy="5" r="1"/><circle cx="9" 
 // 这些状态只与渲染有关，因此用包级 map 按 *chatState 存放，不给 chatState 加字段。
 type composerPolishState struct {
 	fileDragOver       bool
+	fileDragOverSig    *ui.Signal[bool]
 	downloadsCollapsed bool
 	mcpMenuVisited     bool
 	// queueExpanded 按会话记住排队区是否展开。
@@ -47,6 +48,7 @@ func getComposerPolishState(s *chatState) *composerPolishState {
 	st := composerPolishStates[s]
 	if st == nil {
 		st = &composerPolishState{
+			fileDragOverSig: ui.NewSignal(false),
 			queueExpanded:   make(map[string]bool),
 			queueDropBefore: make(map[string]string),
 			queueDragging:   make(map[string]bool),
@@ -63,8 +65,12 @@ func setComposerFileDragOver(s *chatState, over bool) {
 		return
 	}
 	composerPolishMu.Lock()
-	defer composerPolishMu.Unlock()
 	st.fileDragOver = over
+	sig := st.fileDragOverSig
+	composerPolishMu.Unlock()
+	if sig != nil && sig.Peek() != over {
+		sig.Set(over)
+	}
 }
 
 // composerFileDragOver 返回聊天区的文件拖拽悬停状态。
@@ -211,49 +217,79 @@ func composerDropRulesText() string {
 // 覆盖层不接收指针（PassThrough + IgnoreInput），文件拖放由聊天区整体处理；
 // mygo 没有虚线描边，这里用 2pt 实线 accent 描边替代。
 func renderComposerDropOverlay(s *chatState) {
-	target := float32(0)
-	if composerFileDragOver(s) {
-		target = 1
-	}
-
-	layer := ui.Column().Key("composer-drop-overlay").
-		Style(ui.Style{Position: style.Absolute, Left: style.Px(
-			composerDropOverlayInset), Top: style.Px(
-
-			composerDropOverlayInset), Right: style.Px(
-
-			composerDropOverlayInset), Bottom: style.Px(
-
-			composerDropOverlayInset), Radius: composerDropOverlayRadius, Background: ThemeAccent().Alpha(composerDropOverlayFillA), BorderWidth: composerDropOverlayBorder, BorderColor: ThemeAccent().Alpha(composerDropOverlayBorderA), Justify: style.Center, Align: style.Center, Gap: Space3}).
-		// 整层包括药丸都不接收指针：拖放事件由聊天区整体处理。
-		PassThrough().
-		IgnoreInput(true)
-
-	// TODO(mygo 1.0): .AnimateWith is not in 1.0: see docs/ui/migration.md
-	alpha := layer.AnimateWith("composer-drop-overlay/alpha", target, animateDuration(motionFast), motionEaseStandard)
-	// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	layer.Opacity(alpha)
-	if alpha <= 0.01 {
+	st := getComposerPolishState(s)
+	if st == nil {
 		return
 	}
+	fadeMotion := motionTransition(ui.Transition{
+		Animation:    ui.Animation{Duration: motionFast, Ease: motionEaseStandard},
+		Opacity:      true,
+		ExitDuration: motionFast,
+		ExitEase:     motionEaseStandard,
+	}, &ui.Style{Opacity: style.Frac(0)}, &ui.Style{Opacity: style.Frac(0)})
 
-	layer.Children(func() {
-		ui.Row().Key("composer-drop-overlay-pill").
-			Style(ui.Style{Height: style.Px(composerDropOverlayPillHeight), Radius: RadiusPill, Padding: style.Pad(
-
-				0, Space4), Gap: Space2, Align: style.Center, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).
+	ui.Show(st.fileDragOverSig, func() {
+		ui.Column().Key("composer-drop-overlay").
+			Style(func() ui.Style {
+				return ui.Style{
+					Position:    style.Absolute,
+					Left:        style.Px(composerDropOverlayInset),
+					Top:         style.Px(composerDropOverlayInset),
+					Right:       style.Px(composerDropOverlayInset),
+					Bottom:      style.Px(composerDropOverlayInset),
+					Radius:      composerDropOverlayRadius,
+					Background:  ThemeAccent().Alpha(composerDropOverlayFillA),
+					BorderWidth: composerDropOverlayBorder,
+					BorderColor: ThemeAccent().Alpha(composerDropOverlayBorderA),
+					Justify:     style.Center,
+					Align:       style.Center,
+					Gap:         Space3,
+				}.With(fadeMotion)
+			}).
+			// 整层包括药丸都不接收指针：拖放事件由聊天区整体处理。
+			PassThrough().
+			IgnoreInput(true).
 			Children(func() {
-				ui.Icon(iconPaperclip).
-					Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeAccent()})
-				ui.Text(locale.T("cmpDropReleaseToAttach")).
-					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
-			})
+				ui.Row().Key("composer-drop-overlay-pill").
+					Style(func() ui.Style {
+						return ui.Style{
+							Height:      style.Px(composerDropOverlayPillHeight),
+							Radius:      RadiusPill,
+							Padding:     style.Pad(0, Space4),
+							Gap:         Space2,
+							Align:       style.Center,
+							Background:  ThemeSurface(),
+							BorderWidth: Hairline,
+							BorderColor: ThemeBorder(),
+						}
+					}).
+					Children(func() {
+						ui.Icon(iconPaperclip).
+							Style(func() ui.Style {
+								return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeAccent()}
+							})
+						ui.Text(locale.T("cmpDropReleaseToAttach")).
+							Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()}
+							})
+					})
 
-		ui.Row().Key("composer-drop-overlay-rules").
-			Style(ui.Style{Padding: style.Pad(Space1, Space3), Radius: RadiusPill, Background: ThemeSurface().Alpha(0.85), BorderWidth: Hairline, BorderColor: ThemeHairline()}).
-			Children(func() {
-				ui.Text(composerDropRulesText()).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+				ui.Row().Key("composer-drop-overlay-rules").
+					Style(func() ui.Style {
+						return ui.Style{
+							Padding:     style.Pad(Space1, Space3),
+							Radius:      RadiusPill,
+							Background:  ThemeSurface().Alpha(0.85),
+							BorderWidth: Hairline,
+							BorderColor: ThemeHairline(),
+						}
+					}).
+					Children(func() {
+						ui.Text(composerDropRulesText()).
+							Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()}
+							})
+					})
 			})
 	})
 }
@@ -265,8 +301,9 @@ func renderQueueGrip(s *chatState, item QueuedFollowUp, scope string) {
 			ControlKbd), Justify: style.Center, Align: style.Center, Cursor: style.CursorPointer}).
 		Tooltip(locale.T("cmpQueueDragReorderTip"))
 	SortableSource(grip, scope, item.ID)
-	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	setQueueDragging(s, item.ID, grip.Dragging())
+	grip.OnDragging(func(dragging bool) {
+		setQueueDragging(s, item.ID, dragging)
+	})
 	grip.Children(func() {
 		ui.Icon(iconQueueGrip).
 			Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})

@@ -3,7 +3,6 @@ package mcodeui
 import (
 	"context"
 	"fmt"
-	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -758,10 +757,11 @@ func (s *chatState) deleteTagRunAt(caret int, forward bool) (draft string, newCa
 }
 
 func (s *chatState) mentionRanges(color style.Color) []ui.TextRange {
+	_ = color
 	var ranges []ui.TextRange
 	for start, run := range s.draftText.Runs(0, s.draftText.Len()) {
 		if run.Attributes.Tag != "" {
-			ranges = append(ranges, ui.TextRange{Start: start, End: start + utf8.RuneCountInString(run.Text), Color: color, Weight: 600})
+			ranges = append(ranges, ui.TextRange{Start: start, End: start + utf8.RuneCountInString(run.Text)})
 		}
 	}
 	return ranges
@@ -1414,7 +1414,6 @@ func renderCompletionFooterHint(key, kbd, label string) {
 
 // renderCompletionFooter 渲染面板底部键位页脚：24pt 高，顶部 1pt 分隔线。
 func renderCompletionFooter(kind completionKind, artifactGrid bool) {
-	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
 	ui.Column().Key("composer-complete-footer").Style(ui.Style{Width: style.Fill}).Children(func() {
 		ui.Box().Key("composer-complete-footer-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
 		gap := Space4
@@ -1539,8 +1538,8 @@ var skillScopeTabSpecs = []scopeTabSpec{
 }
 
 // renderCompletionScopeTabs 渲染补全浮层顶部的分段页签（'$' 与 '@' 共用）。
-// 切换时选中指示胶囊沿轨道做 DurFast 横向滑动动效，并遵守减少动效设置。
 func renderCompletionScopeTabs(keyPrefix string, tabs []scopeTabSpec, activeID, countText string, ready *bool, onSelect func(id string)) {
+	_ = ready
 	if len(tabs) == 0 {
 		return
 	}
@@ -1551,88 +1550,53 @@ func renderCompletionScopeTabs(keyPrefix string, tabs []scopeTabSpec, activeID, 
 			break
 		}
 	}
-	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
 	ui.Column().Key(keyPrefix + "-head").Style(ui.Style{Width: style.Fill}).Children(func() {
 		ui.Row().Key(keyPrefix + "-head-row").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-				Space1, Space2), Align: style.Center, Gap: Space2}).
+			Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1, Space2), Align: style.Center, Gap: Space2}).
 			Children(func() {
-				track := ui.Row().Key(keyPrefix + "-track").
-					Style(ui.Style{Padding: style.Pad(Space0), Gap: Space0, Radius: RadiusSM, Background: ThemeOverlayHover()})
-				track.Children(func() {
-					indicator := ui.Box().Key(keyPrefix + "-indicator").
-						Style(ui.Style{Position: style.Absolute, Top: style.Px(
-							Space0), Bottom: style.Px(
-
-							Space0), Radius: RadiusXS})
-					tabEls := make([]ui.Element, len(tabs))
-					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					for i, tab := range tabs {
-						tabID := tab.ID
-						tabLabel := locale.T(tab.LabelKey)
-						keySuffix := tab.Key
-						if keySuffix == "" {
-							keySuffix = tab.ID
-						}
-						isSel := i == activeIdx
-						// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-						btn := ui.ButtonBase().Key(keyPrefix + "-" + keySuffix).
-							Label(tabLabel).
-							Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(
-								0, Space2), Radius: RadiusXS}).
-							Transition(motionFeedback()).
-							OnClick(func() {
-								if onSelect != nil {
-									onSelect(tabID)
-								}
+				ui.Row().Key(keyPrefix + "-track").
+					Style(ui.Style{Padding: style.Pad(Space0), Gap: Space0, Radius: RadiusSM, Background: ThemeOverlayHover()}).
+					Children(func() {
+						for i, tab := range tabs {
+							tabID := tab.ID
+							tabLabel := locale.T(tab.LabelKey)
+							keySuffix := tab.Key
+							if keySuffix == "" {
+								keySuffix = tab.ID
+							}
+							isSel := i == activeIdx
+							hovered := ui.NewSignal(false)
+							btn := ui.ButtonBase().Key(keyPrefix + "-" + keySuffix).
+								Label(tabLabel).
+								Style(func() ui.Style {
+									st := ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(0, Space2), Radius: RadiusXS}
+									if isSel {
+										st.Background = segmentSelectedBackground()
+									}
+									return st.With(motionFeedback())
+								}).
+								OnHover(func(in bool) { hovered.Set(in) }).
+								OnClick(func() {
+									if onSelect != nil {
+										onSelect(tabID)
+									}
+								})
+							btn.Children(func() {
+								ui.Text(tabLabel).
+									Style(func() ui.Style {
+										color := ThemeSecondaryText()
+										if isSel || hovered.Get() {
+											color = ThemePrimaryText()
+										}
+										st := ui.Style{FontSize: uiFont(TypeCaption), TextColor: color, MaxLines: 1}
+										if isSel {
+											st.FontWeight = style.Weight(weightFor(500))
+										}
+										return st
+									})
 							})
-						color := ThemeSecondaryText()
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-						if isSel || btn.Hovered() {
-							color = ThemePrimaryText()
 						}
-						btn.Children(func() {
-							text := ui.Text(tabLabel).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: color, MaxLines: 1})
-							if isSel {
-								// TODO(mygo 1.0): .FontWeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-								text.FontWeight(weightFor(500))
-							}
-						})
-						tabEls[i] = btn
-					}
-					trackBounds := track.LayoutBounds()
-					activeBounds := tabEls[activeIdx].LayoutBounds()
-					if trackBounds.W > 0 && activeBounds.W > 0 {
-						targetX := float32(math.Round(float64(activeBounds.X - trackBounds.X)))
-						targetW := float32(math.Round(float64(activeBounds.W)))
-						var x, w float32
-						if (ready != nil && !*ready) || reduceMotion() {
-							// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-							indicator.Jump("scope-x", targetX)
-							indicator.Jump("scope-w", targetW)
-							if ready != nil {
-								*ready = true
-							}
-							x, w = targetX, targetW
-						} else {
-							anim := ui.Animation{Duration: animateDuration(DurFast), Ease: EaseSnap}
-							// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-							x = indicator.AnimateTo("scope-x", targetX, anim)
-							w = indicator.AnimateTo("scope-w", targetW, anim)
-						}
-						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						// TODO(mygo 1.0): .Width is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						// TODO(mygo 1.0): .Left is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						indicator.Left(x).
-							Width(w).
-							Background(segmentSelectedBackground())
-					} else {
-						// TODO(mygo 1.0): .Width is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						indicator.Width(0)
-						tabEls[activeIdx].Background(segmentSelectedBackground())
-					}
-				})
+					})
 				ui.Spacer()
 				ui.Text(countText).
 					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText()})
@@ -1698,7 +1662,7 @@ func completionPreviewHeight(kind completionKind, items []completionItem, width 
 		if t == "" {
 			continue
 		}
-		_, h := cachedMeasureText(maxW, ui.Span{Text: t, Size: uiFont(TypeFootnote)})
+		_, h := cachedMeasureText(maxW, ui.Span{Text: t, Style: ui.Style{FontSize: uiFont(TypeFootnote)}})
 		if h > maxTextH {
 			maxTextH = h
 		}
@@ -1706,7 +1670,7 @@ func completionPreviewHeight(kind completionKind, items []completionItem, width 
 	if maxTextH <= 0 {
 		return 0
 	}
-	_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Size: uiFont(TypeFootnote)})
+	_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: ui.Style{FontSize: uiFont(TypeFootnote)}})
 	if threeLineH > 0 && maxTextH > threeLineH {
 		maxTextH = threeLineH
 	}
@@ -1717,205 +1681,54 @@ func completionPreviewHeight(kind completionKind, items []completionItem, width 
 	return h
 }
 
-// renderCompletionMenu 渲染补全候选列表弹层。
-// 关闭时不用框架的 Exit 复制体（兄弟节点会瞬间补位，顶部直接贴到输入框边缘），
-// 而是保留最后一次的候选快照，用 AnimateTo 驱动高度、外边距与透明度一起收到 0，卡片随之逐帧上移。
-func renderCompletionMenu(s *chatState, card ui.Element) {
-	// /copy 的复制请求在这里落地：本函数每帧都被输入框渲染路径调用，持有可用的 Context。
-	c := ui.Current()
-	if tid, ok := consumeCopyThreadMarkdown(); ok {
-		s.copyThreadMarkdown(tid)
-	}
-	s.mu.Lock()
-	loading := s.completionLoading
-	loaded := s.completionLoaded
-	kind := s.completionKind
-	threadID := s.completionThreadID
-	skillScope := s.completionSkillScope
-	mentionTab := s.mentionTab
-	if mentionTab == "" {
-		mentionTab = mentionTabAll
-	}
-	mentionDir := s.mentionDir
-	mentionQuery := s.completionQuery
-	mentionErr := s.mentionErr
-	mentionDirAnim := s.mentionDirAnim
-	mentionDirAnimRun := s.mentionDirAnimRun
-	mentionRootName := s.projectNameForThreadLocked(threadID)
-	// 补全中：有触发字符（kind 非 none），且没有被组合输入（IME）或 esc 挂起。
-	completing := kind != completionNone && !s.isComposing && !s.completionSuspended
-	artifactGrid := completing && kind == completionSlash && s.completionArtifactGrid
-	// 加载完成后即使没有候选也要保留面板：空态本身就是一次搜索结果（技能扫描未就绪时仍显示 loading 行）。
-	visible := completing && (artifactGrid || !(len(s.completionItems) == 0 && !loading && !loaded))
-	if visible {
-		s.composerView.lastCompletionKind = kind
-		s.composerView.lastArtifactGrid = artifactGrid
-		if artifactGrid {
-			s.artifactGridSnap = append(s.artifactGridSnap[:0], s.artifactGridItems...)
-			s.artifactRecentSnap = append(s.artifactRecentSnap[:0], s.artifactRecent...)
-		} else {
-			s.artifactGridSnap = s.artifactGridSnap[:0]
-			s.artifactRecentSnap = s.artifactRecentSnap[:0]
-		}
-		if len(s.completionItems) > 0 {
-			s.completionSnap = append(s.completionSnap[:0], s.completionItems...)
-		} else {
-			// 空结果要清掉上一次的快照，否则面板会继续显示旧候选。
-			s.completionSnap = s.completionSnap[:0]
-		}
-	}
-	activeKind := kind
-	isArtifactGrid := artifactGrid
-	if !visible && s.composerView.lastCompletionKind != completionNone {
-		activeKind = s.composerView.lastCompletionKind
-		isArtifactGrid = s.composerView.lastArtifactGrid
-	}
-	// 失效原因与会话快照在同一把锁内生成，保证和插入时看到的会话列一致。
-	reasons := make([]string, len(s.completionSnap))
-	for i := range s.completionSnap {
-		reasons[i] = s.completionUnusableReasonLocked(s.completionSnap[i])
-	}
-	if visible && !isArtifactGrid && len(reasons) > 0 && (s.completionSelected < 0 || s.completionSelected >= len(reasons) || reasons[s.completionSelected] != "") {
-		// 选中项落在分组标题或已失效项上时移到最近的可用项；全部不可用则置为 -1。
-		if next := nextUsableCompletionIndex(reasons, s.completionSelected); next >= 0 {
-			s.completionSelected = next
-			s.completionScrollSelection = true
-			if activeKind == completionMention {
-				s.ensureMentionSelectionPreviewLocked()
-			}
-		} else {
-			s.completionSelected = -1
-		}
-	}
-	items := append([]completionItem(nil), s.completionSnap...)
-	selected := s.completionSelected
-	gridItems := append([]artifactGridItem(nil), s.artifactGridSnap...)
-	gridSelected := s.artifactGridSelected
-	recentItems := append([]openartifact.ArtifactSummary(nil), s.artifactRecentSnap...)
-	recentSelected := s.artifactRecentSelected
-	scrollSelection := s.completionScrollSelection
-	prevPointerOn := s.completionPointerOn
-	prevPointerX := s.completionPointerX
-	prevPointerY := s.completionPointerY
-	draft := s.draft
-	s.mu.Unlock()
-
-	target := float32(0)
-	if visible {
-		target = 1
-	}
-	// 没在补全、也没有上一帧的候选可收起时，整块浮层都不建：分屏时每个输入框都会往
-	// overlay 根上挂一个面板，同 key 会让 mygo 立刻 panic；空态也因此只在补全中显示。
-	if !visible && len(items) == 0 && !isArtifactGrid {
-		s.mu.Lock()
-		s.completionScrollSelection = false
-		s.completionPointerOn = false
-		s.artifactRecentSnap = nil
-		s.mu.Unlock()
-		s.composerView.skillScopeIndicatorReady = false
-		s.composerView.mentionTabIndicatorReady = false
-		s.composerView.lastCompletionKind = completionNone
-		s.composerView.lastArtifactGrid = false
-		resetCompletionLevelKey()
+func (s *chatState) selectCompletionOnHoverMove(idx int, isMention bool) {
+	if s == nil {
 		return
 	}
-
-	isMention := activeKind == completionMention
-	width := float32(composerCompleteWidth)
-	var fullH float32
-	var rows int
-	var empty bool
-	var showHeader, showPreview, showFooter bool
-	var previewText string
-	var previewH float32
-
-	if isMention {
-		availW := card.LayoutBounds().W
-		if availW <= 0 {
-			availW, _ = c.Size()
-		}
-		width = mentionMenuWidth
-		if availW > 0 && availW < width {
-			width = availW
-		}
-		fullH = composerCompleteHeadH + ControlMD + Hairline + mentionMenuBodyHeight + composerCompleteFooterH + 3*Hairline
-	} else if isArtifactGrid {
-		gridRows := (len(gridItems) + 2) / 3
-		headH := ControlSM + 2*Space1 + Hairline
-		recentH := float32(0)
-		if recentCount := min(len(recentItems), artifactRecentLimit); recentCount > 0 {
-			recentH = ControlSM + Space1 + float32(recentCount)*RowHeight + float32(recentCount-1)*Space0 + Hairline + 4
-		}
-		gridBodyH := Space2
-		if gridRows > 0 {
-			gridBodyH = 2*Space2 + float32(gridRows)*ControlLG + float32(gridRows-1)*Space1
-		}
-		skipH := RowHeight + Space2
-		footerH := composerCompleteFooterH + Hairline
-		fullH = headH + recentH + gridBodyH + skipH + footerH + 2*Hairline + 4
-	} else {
-		// 行高约 27pt、行距 2pt、内边距 4pt×2、边框 1pt×2，略高估即可；行数封顶后由 Scroll 内部滚动。
-		rows = len(items)
-		if loading {
-			rows++
-		}
-		if rows > composerCompleteMaxRows {
-			rows = composerCompleteMaxRows
-		}
-		contentH := float32(rows) * composerCompleteRowH
-		// 空态只在面板可见时渲染；关闭动画里没有候选就直接收起，不闪现文案。
-		empty = visible && len(items) == 0 && !loading
-		if empty {
-			contentH = composerCompleteEmptyH
-		}
-		showHeader = activeKind == completionSkill
-		headH := float32(0)
-		if showHeader {
-			headH = composerCompleteHeadH
-		}
-		if !empty && !loading && selected >= 0 && selected < len(items) {
-			reason := ""
-			if selected < len(reasons) {
-				reason = reasons[selected]
-			}
-			if reason == "" {
-				previewText = completionPreviewText(activeKind, items[selected])
-			}
-		}
-		if !empty && !loading {
-			previewH = completionPreviewHeight(activeKind, items, width)
-		}
-		showPreview = previewH > 0
-		showFooter = empty || len(items) > 0
-		footerH := float32(0)
-		if showFooter {
-			// 1pt 分隔线 + 24pt 页脚行 + 2pt 列间距，略高估即可。
-			footerH = composerCompleteFooterH + 3
-		}
-		fullH = headH + contentH + 12 + previewH + footerH
+	s.mu.Lock()
+	if s.completionSelected == idx {
+		s.mu.Unlock()
+		return
 	}
-	// 层级切换时 12pt 横向滑入，Run 变化重播；同层级内继续输入不重播。
-	run := completionLevelRun()
-	// 浮层挂在输入卡片上沿，向上展开，不占用聊天区布局空间。
-	ui.Overlay(func() {
-		// 面板挂在窗口 overlay 根上，分屏时多个输入框各有一个；key 必须带上输入框实例标识，
-		// 否则两个面板会在同一父节点下撞 key（two elements under one parent have the key）。
-		col := ui.Column().Key(fmt.Sprintf("composer-complete-menu-%p", s))
-		p := target
-		if reduceMotion() {
-			// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-			col.Jump("open", target)
-		} else {
-			dur := DurBase
-			ease := EaseSnap
-			if !visible {
-				dur = DurFast
-				ease = EaseOut
-			}
-			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-			p = col.AnimateTo("open", target, ui.Animation{Duration: dur, Ease: ease})
+	s.completionSelected = idx
+	s.completionScrollSelection = false
+	if isMention {
+		s.ensureMentionSelectionPreviewLocked()
+	}
+	s.mu.Unlock()
+	s.invalidate()
+}
+
+// renderCompletionMenu 渲染补全候选列表弹层。
+func renderCompletionMenu(s *chatState, card ui.Element) {
+	c := ui.Current()
+	ui.Effect(func() {
+		if s != nil {
+			s.track()
 		}
-		if !visible && p <= 0.01 {
+		if tid, ok := consumeCopyThreadMarkdown(); ok {
+			s.copyThreadMarkdown(tid)
+		}
+	})
+
+	visibleMemo := ui.NewMemo(func() bool {
+		if s == nil {
+			return false
+		}
+		s.track()
+		s.mu.Lock()
+		completing := s.completionKind != completionNone && !s.isComposing && !s.completionSuspended
+		artifactGrid := completing && s.completionKind == completionSlash && s.completionArtifactGrid
+		visible := completing && (artifactGrid || !(len(s.completionItems) == 0 && !s.completionLoading && !s.completionLoaded))
+		s.mu.Unlock()
+		return visible
+	})
+
+	ui.Show(visibleMemo, func() {
+		ui.OnCleanup(func() {
+			if s == nil {
+				return
+			}
 			s.mu.Lock()
 			s.completionSnap = nil
 			s.artifactGridSnap = nil
@@ -1928,289 +1741,323 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 			s.composerView.lastCompletionKind = completionNone
 			s.composerView.lastArtifactGrid = false
 			resetCompletionLevelKey()
-			return
-		}
-		slide := float32(0)
-		if !reduceMotion() {
-			// TODO(mygo 1.0): .Keyframes is not in 1.0: see docs/ui/migration.md
-			slide = col.Keyframes("composer-complete-slide", []ui.Keyframe{
-				{At: 0, Value: 12},
-				{At: DurFast, Value: 0, Ease: ui.EaseOut},
-			}, ui.KeyframeOptions{Run: run})
-		}
-		// TODO(mygo 1.0): .PointerPosition is not in 1.0: see docs/ui/migration.md
-		lx, ly, pointerOver := col.PointerPosition()
-		px, py := lx, ly
-		if pointerOver {
-			px, py = col.LocalToWindow(lx, ly)
-		}
-		pointerMoved := pointerOver && (!prevPointerOn || px != prevPointerX || py != prevPointerY)
-		transition := motionPopover(-6)
-		// 关闭由高度和透明度进度负责，不能叠加退出快照。
-		transition.Exit = nil
-		// TODO(mygo 1.0): .ClipY is not in 1.0: see docs/ui/migration.md
-		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-		// TODO(mygo 1.0): .AttachTo is not in 1.0: see docs/ui/migration.md
-		// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
-		applyElevation(col, ElevPopover).
-			KeepFocus().
-			AttachTo(card, style.AnchorTopLeft, style.AnchorBottomLeft).Style(ui.Style{Width: style.Px(width), Margin: style.Pad(Space2, 0, Space2, 0), Opacity: style.Frac(
+		})
 
-			// 透明度按平方衰减，收起时先于高度消失，不会在贴近输入框时仍可见。
-			p * p), MaxHeight: style.Px(
-
-			fullH * p), BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusLG, Background: ThemeSurfacePopover()}).Transition(transition).
-			Translate(slide, 0).
-			ClipY()
-
-		if isMention || isArtifactGrid {
-			// TODO(mygo 1.0): .Gap is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			col.Padding(0).Gap(0)
-		} else {
-			// TODO(mygo 1.0): .Gap is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			col.Padding(Space1).Gap(Space0)
-		}
-		col.Children(func() {
-			hoveredIdx := -1
-			hoveredRecentIdx := -1
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if isMention {
-				leafCount := 0
-				for _, it := range items {
-					if !it.Header {
-						leafCount++
-					}
-				}
-				countText := locale.T("cmpItemsCount", "count", leafCount)
-				if (loading || mentionErr != "") && mentionTab != mentionTabThread {
-					countText = "—"
-				}
-				renderCompletionScopeTabs("composer-mention-tab", mentionTabSpecs, mentionTab, countText, &s.composerView.mentionTabIndicatorReady, func(id string) {
-					s.mu.Lock()
-					if s.completionKind == completionMention {
-						s.setMentionTabLocked(id)
-					}
-					s.mu.Unlock()
-					s.invalidate()
-				})
-				renderMentionBreadcrumbs(s, mentionTab, mentionDir, mentionRootName)
-				renderMentionBody(s, threadID, width, items, reasons, selected, scrollSelection, mentionTab, mentionQuery, mentionErr, loading, mentionDirAnim, mentionDirAnimRun, draft, &hoveredIdx)
-				renderCompletionFooter(completionMention, false)
-			} else if isArtifactGrid {
-				renderArtifactGrid(s, width, gridItems, gridSelected, recentItems, recentSelected, draft, &hoveredIdx, &hoveredRecentIdx)
-				renderCompletionFooter(completionSlash, true)
-			} else {
-				if showHeader {
-					renderSkillScopeTabs(s, skillScope, len(items))
-				}
-				scrollable := rows < len(items)+btoi(loading)
-				list := func() {
-					for i, item := range items {
-						idx := i
-						it := item
-						if it.Header {
-							ui.Row().Key(fmt.Sprintf("composer-complete-header-%d", idx)).
-								Style(ui.Style{Padding: style.Pad(Space1, Space3), Align: style.Center}).
-								Children(func() {
-									ui.Text(it.Label).
-										Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(
-											weightFor(600)), TextColor: ThemeTertiaryText()})
-								})
-							continue
-						}
-						reason := ""
-						if idx < len(reasons) {
-							reason = reasons[idx]
-						}
-						row := ui.Row().Key(fmt.Sprintf("composer-complete-%d", idx)).
-							Style(ui.Style{Padding: style.Pad(Space1, Space3), Radius: RadiusSM, Align: style.Center, Gap: Space3})
-						if reason == "" {
-							// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							row.Cursor(style.CursorPointer)
-							// 失效的会话引用不注册点击，鼠标也插不进去。
-							row.OnClick(func() {
-								s.mu.Lock()
-								if s.draft == draft && s.completionKind != completionNone && !s.isComposing && !s.completionSuspended {
-									kind := s.completionKind
-									tid := s.completionThreadID
-									if kind == completionSlash && isOpenArtifactCommandItem(it) {
-										s.enterArtifactGridLocked()
-									} else {
-										s.confirmCompletion(it)
-										if kind == completionSlash && isNoArgLocalSlashCommand(it.Insert) {
-											s.mu.Unlock()
-											s.runLocalSlashCommand(tid, it.Insert)
-											s.mu.Lock()
-										}
-									}
-								}
-								s.mu.Unlock()
-								s.invalidate()
-							})
-							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-							if row.Hovered() {
-								hoveredIdx = idx
-							}
-						}
-
-						if idx == selected {
-							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							row.Background(ThemeHover())
-							if scrollable && scrollSelection {
-								// 仅键盘移动或候选重建后把选中行滚进可见区域，避免滚轮/拖滚动条被每帧拉回。
-								row.ScrollIntoView()
-							}
-						}
-
-						row.Children(func() {
-							ui.Icon(completionItemIcon(activeKind, it)).
-								Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
-							label := it.Label
-							if reason != "" {
-								// 失效行带上原因，便于定位；标题用次要色表示不可用。
-								label = locale.T("cmpMentionExpiredChat", "reason", reason)
-							}
-							labelColor := ThemePrimaryText()
-							if reason != "" {
-								labelColor = ThemeSecondaryText()
-							}
-							ui.Text(label).
-								Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: labelColor, NoShrink: true, MaxWidth: style.Px(
-
-									width * 0.45), MaxLines: 1, Ellipsis: "…"})
-
-							if reason != "" {
-								// 右侧说明换成失效原因，用危险色提示。
-								ui.Spacer()
-								// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-								ui.Text(reason).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
-
-										0)}).Shrink(1)
-
-							} else if activeKind == completionSkill {
-								ui.Spacer()
-								// '$' 技能行保持单行：右侧只展示来源胶囊，详细描述见底部预览条。
-								if source := completionSourceLabel(it.Source); source != "" {
-									ui.Row().Key(fmt.Sprintf("composer-complete-source-%d", idx)).
-										Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeHover().Alpha(0.6)}).
-										Children(func() {
-											ui.Text(source).
-												Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
-										})
-								}
-							} else if it.Detail != "" || it.Source != "" {
-								ui.Spacer()
-								if source := completionSourceLabel(it.Source); source != "" {
-									ui.Row().Key(fmt.Sprintf("composer-complete-source-%d", idx)).
-										Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeHover().Alpha(0.6)}).
-										Children(func() {
-											ui.Text(source).
-												Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
-										})
-								}
-								if it.Detail != "" {
-									// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-									ui.Text(it.Detail).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
-
-											0)}).Shrink(1)
-
-								}
-							}
-						})
-					}
-					if loading {
-						ui.Row().Key("composer-complete-loading").
-							Style(ui.Style{Padding: style.Pad(Space1, Space3)}).
-							Children(func() {
-								ui.Text(locale.T("cmpAttachReadingText")).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-							})
-					}
-				}
-				if empty {
-					// 没有候选时保留面板，用 44pt 空态说明「搜过但是没有结果」。
-					ui.Row().Key("composer-complete-empty").
-						Style(ui.Style{Height: style.Px(composerCompleteEmptyH), Padding: style.Pad(
-							Space1, Space3), Align: style.Center}).
-						Children(func() {
-							ui.Text(completionEmptyLabel(activeKind, "")).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-						})
-				} else if scrollable {
-					ui.ScrollView().Key("composer-complete-scroll").
-						Style(ui.Style{MaxHeight: style.Px(float32(composerCompleteMaxRows) * composerCompleteRowH)}).
-						Children(func() {
-							ui.Column().Key("composer-complete-list").Style(ui.Style{Gap: Space0}).Children(list)
-						})
-				} else {
-					list()
-				}
-				if showPreview {
-					previewRowH := previewH - Hairline // 去掉顶部分隔线
-					// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
-					ui.Column().Key("composer-complete-preview").Style(ui.Style{Width: style.Fill}).Children(func() {
-						ui.Box().Key("composer-complete-preview-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
-						ui.Row().Key("composer-complete-preview-row").
-							Style(ui.Style{Width: style.Fill, Height: style.Px(
-								previewRowH), Padding: style.Pad(
-
-								Space1, Space3), Align: style.Center, Background: ThemeOverlay(OverlayFaint)}).
-							Label(locale.T("cmpCompleteSelectedDesc")).
-							Children(func() {
-								if previewText != "" {
-									ui.Text(previewText).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Width: style.Fill, MinWidth: style.Px(
-
-											0), MaxLines: 3, Ellipsis: "…"})
-								}
-							})
-					})
-				}
-				if showFooter {
-					renderCompletionFooter(activeKind, false)
-				}
-			}
-			if pointerOver != prevPointerOn || pointerMoved || scrollSelection {
-				needInvalidate := false
+		panelMotion := motionPopover(-6)
+		// 浮层挂在输入卡片上沿，向上展开，不占用聊天区布局空间。
+		ui.AttachTo(card, ui.Placement{Side: ui.SideTop, Align: style.Start, Offset: Space2}, func(panel ui.Element) {
+			panel.Style(func() ui.Style {
+				return ui.Style{}.With(panelMotion)
+			})
+			ui.Dynamic(func() {
+				s.track()
 				s.mu.Lock()
-				s.completionPointerOn = pointerOver
-				s.completionPointerX = px
-				s.completionPointerY = py
-				// 仅在指针实际进入或移动时按悬停切换选中，防止静止悬停在滚动或键盘导航时抢回选中。
-				if visible && pointerMoved {
-					if isArtifactGrid {
-						if hoveredRecentIdx >= 0 {
-							if hoveredRecentIdx != s.artifactRecentSelected || s.artifactGridSelected != -1 {
-								s.artifactRecentSelected = hoveredRecentIdx
-								s.artifactGridSelected = -1
-								needInvalidate = true
-							}
-						} else if hoveredIdx >= 0 && (hoveredIdx != s.artifactGridSelected || s.artifactRecentSelected >= 0) {
-							s.artifactRecentSelected = -1
-							s.artifactGridSelected = hoveredIdx
-							needInvalidate = true
-						}
-					} else if hoveredIdx >= 0 && hoveredIdx != s.completionSelected {
-						s.completionSelected = hoveredIdx
-						s.completionScrollSelection = false
-						if isMention {
+				loading := s.completionLoading
+				loaded := s.completionLoaded
+				kind := s.completionKind
+				threadID := s.completionThreadID
+				skillScope := s.completionSkillScope
+				mentionTab := s.mentionTab
+				if mentionTab == "" {
+					mentionTab = mentionTabAll
+				}
+				mentionDir := s.mentionDir
+				mentionQuery := s.completionQuery
+				mentionErr := s.mentionErr
+				mentionDirAnim := s.mentionDirAnim
+				mentionDirAnimRun := s.mentionDirAnimRun
+				mentionRootName := s.projectNameForThreadLocked(threadID)
+				completing := kind != completionNone && !s.isComposing && !s.completionSuspended
+				artifactGrid := completing && kind == completionSlash && s.completionArtifactGrid
+				visible := completing && (artifactGrid || !(len(s.completionItems) == 0 && !loading && !loaded))
+				if visible {
+					s.composerView.lastCompletionKind = kind
+					s.composerView.lastArtifactGrid = artifactGrid
+					if artifactGrid {
+						s.artifactGridSnap = append(s.artifactGridSnap[:0], s.artifactGridItems...)
+						s.artifactRecentSnap = append(s.artifactRecentSnap[:0], s.artifactRecent...)
+					} else {
+						s.artifactGridSnap = s.artifactGridSnap[:0]
+						s.artifactRecentSnap = s.artifactRecentSnap[:0]
+					}
+					if len(s.completionItems) > 0 {
+						s.completionSnap = append(s.completionSnap[:0], s.completionItems...)
+					} else {
+						s.completionSnap = s.completionSnap[:0]
+					}
+				}
+				activeKind := kind
+				isArtifactGrid := artifactGrid
+				if !visible && s.composerView.lastCompletionKind != completionNone {
+					activeKind = s.composerView.lastCompletionKind
+					isArtifactGrid = s.composerView.lastArtifactGrid
+				}
+				reasons := make([]string, len(s.completionSnap))
+				for i := range s.completionSnap {
+					reasons[i] = s.completionUnusableReasonLocked(s.completionSnap[i])
+				}
+				if visible && !isArtifactGrid && len(reasons) > 0 && (s.completionSelected < 0 || s.completionSelected >= len(reasons) || reasons[s.completionSelected] != "") {
+					if next := nextUsableCompletionIndex(reasons, s.completionSelected); next >= 0 {
+						s.completionSelected = next
+						s.completionScrollSelection = true
+						if activeKind == completionMention {
 							s.ensureMentionSelectionPreviewLocked()
 						}
-						needInvalidate = true
+					} else {
+						s.completionSelected = -1
 					}
-				} else if scrollSelection && s.completionSelected == selected {
+				}
+				items := append([]completionItem(nil), s.completionSnap...)
+				selected := s.completionSelected
+				gridItems := append([]artifactGridItem(nil), s.artifactGridSnap...)
+				gridSelected := s.artifactGridSelected
+				recentItems := append([]openartifact.ArtifactSummary(nil), s.artifactRecentSnap...)
+				recentSelected := s.artifactRecentSelected
+				scrollSelection := s.completionScrollSelection
+				if scrollSelection {
 					s.completionScrollSelection = false
 				}
+				draft := s.draft
 				s.mu.Unlock()
-				if needInvalidate {
-					s.invalidate()
+
+				isMention := activeKind == completionMention
+				width := float32(composerCompleteWidth)
+				var rows int
+				var empty bool
+				var showHeader, showPreview, showFooter bool
+				var previewText string
+				var previewH float32
+
+				if isMention {
+					availW := card.Bounds().W
+					if availW <= 0 {
+						availW = c.Size().Peek().Width
+					}
+					width = mentionMenuWidth
+					if availW > 0 && availW < width {
+						width = availW
+					}
+				} else if !isArtifactGrid {
+					rows = len(items)
+					if loading {
+						rows++
+					}
+					if rows > composerCompleteMaxRows {
+						rows = composerCompleteMaxRows
+					}
+					empty = visible && len(items) == 0 && !loading
+					showHeader = activeKind == completionSkill
+					if !empty && !loading && selected >= 0 && selected < len(items) {
+						reason := ""
+						if selected < len(reasons) {
+							reason = reasons[selected]
+						}
+						if reason == "" {
+							previewText = completionPreviewText(activeKind, items[selected])
+						}
+					}
+					if !empty && !loading {
+						previewH = completionPreviewHeight(activeKind, items, width)
+					}
+					showPreview = previewH > 0
+					showFooter = empty || len(items) > 0
 				}
-			}
+
+				colStyle := ui.Style{
+					Width:       style.Px(width),
+					BorderWidth: Hairline,
+					BorderColor: ThemeBorder(),
+					Radius:      RadiusLG,
+					Background:  ThemeSurfacePopover(),
+					Shadows:     elevationShadows(ElevPopover),
+					Overflow:    style.Clip,
+				}
+				if !isMention && !isArtifactGrid {
+					colStyle.Padding = style.Pad(Space1)
+					colStyle.Gap = Space0
+				}
+
+				col := ui.Column().Key(fmt.Sprintf("composer-complete-menu-%p", s)).Style(colStyle)
+				col.Children(func() {
+					if isMention {
+						leafCount := 0
+						for _, it := range items {
+							if !it.Header {
+								leafCount++
+							}
+						}
+						countText := locale.T("cmpItemsCount", "count", leafCount)
+						if (loading || mentionErr != "") && mentionTab != mentionTabThread {
+							countText = "—"
+						}
+						renderCompletionScopeTabs("composer-mention-tab", mentionTabSpecs, mentionTab, countText, &s.composerView.mentionTabIndicatorReady, func(id string) {
+							s.mu.Lock()
+							if s.completionKind == completionMention {
+								s.setMentionTabLocked(id)
+							}
+							s.mu.Unlock()
+							s.invalidate()
+						})
+						renderMentionBreadcrumbs(s, mentionTab, mentionDir, mentionRootName)
+						renderMentionBody(s, threadID, width, items, reasons, selected, scrollSelection, mentionTab, mentionQuery, mentionErr, loading, mentionDirAnim, mentionDirAnimRun, draft)
+						renderCompletionFooter(completionMention, false)
+					} else if isArtifactGrid {
+						renderArtifactGrid(s, width, gridItems, gridSelected, recentItems, recentSelected, draft)
+						renderCompletionFooter(completionSlash, true)
+					} else {
+						if showHeader {
+							renderSkillScopeTabs(s, skillScope, len(items))
+						}
+						scrollable := rows < len(items)+btoi(loading)
+						list := func() {
+							for i, item := range items {
+								idx := i
+								it := item
+								if it.Header {
+									ui.Row().Key(fmt.Sprintf("composer-complete-header-%d", idx)).
+										Style(ui.Style{Padding: style.Pad(Space1, Space3), Align: style.Center}).
+										Children(func() {
+											ui.Text(it.Label).
+												Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(weightFor(600)), TextColor: ThemeTertiaryText()})
+										})
+									continue
+								}
+								reason := ""
+								if idx < len(reasons) {
+									reason = reasons[idx]
+								}
+								rowStyle := ui.Style{Padding: style.Pad(Space1, Space3), Radius: RadiusSM, Align: style.Center, Gap: Space3}
+								if idx == selected {
+									rowStyle.Background = ThemeHover()
+								}
+								if reason == "" {
+									rowStyle.Cursor = style.CursorPointer
+								}
+								row := ui.Row().Key(fmt.Sprintf("composer-complete-%d", idx)).Style(rowStyle)
+								if reason == "" {
+									// 失效的会话引用不注册点击，鼠标也插不进去。
+									row.OnClick(func() {
+										s.mu.Lock()
+										if s.draft == draft && s.completionKind != completionNone && !s.isComposing && !s.completionSuspended {
+											kind := s.completionKind
+											tid := s.completionThreadID
+											if kind == completionSlash && isOpenArtifactCommandItem(it) {
+												s.enterArtifactGridLocked()
+											} else {
+												s.confirmCompletion(it)
+												if kind == completionSlash && isNoArgLocalSlashCommand(it.Insert) {
+													s.mu.Unlock()
+													s.runLocalSlashCommand(tid, it.Insert)
+													s.mu.Lock()
+												}
+											}
+										}
+										s.mu.Unlock()
+										s.invalidate()
+									}).OnPointerMove(func(_, _ float32) {
+										s.selectCompletionOnHoverMove(idx, false)
+									})
+								}
+								if idx == selected && scrollable && scrollSelection {
+									// 仅键盘移动或候选重建后把选中行滚进可见区域，避免滚轮/拖滚动条被拉回。
+									row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+								}
+
+								row.Children(func() {
+									ui.Icon(completionItemIcon(activeKind, it)).
+										Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+									label := it.Label
+									if reason != "" {
+										// 失效行带上原因，便于定位；标题用次要色表示不可用。
+										label = locale.T("cmpMentionExpiredChat", "reason", reason)
+									}
+									labelColor := ThemePrimaryText()
+									if reason != "" {
+										labelColor = ThemeSecondaryText()
+									}
+									ui.Text(label).
+										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: labelColor, NoShrink: true, MaxWidth: style.Px(width * 0.45), MaxLines: 1, Ellipsis: "…"})
+
+									if reason != "" {
+										// 右侧说明换成失效原因，用危险色提示。
+										ui.Spacer()
+										ui.Text(reason).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+									} else if activeKind == completionSkill {
+										ui.Spacer()
+										// '$' 技能行保持单行：右侧只展示来源胶囊，详细描述见底部预览条。
+										if source := completionSourceLabel(it.Source); source != "" {
+											ui.Row().Key(fmt.Sprintf("composer-complete-source-%d", idx)).
+												Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeHover().Alpha(0.6)}).
+												Children(func() {
+													ui.Text(source).
+														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+												})
+										}
+									} else if it.Detail != "" || it.Source != "" {
+										ui.Spacer()
+										if source := completionSourceLabel(it.Source); source != "" {
+											ui.Row().Key(fmt.Sprintf("composer-complete-source-%d", idx)).
+												Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeHover().Alpha(0.6)}).
+												Children(func() {
+													ui.Text(source).
+														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+												})
+										}
+										if it.Detail != "" {
+											ui.Text(it.Detail).
+												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+										}
+									}
+								})
+							}
+							if loading {
+								ui.Row().Key("composer-complete-loading").
+									Style(ui.Style{Padding: style.Pad(Space1, Space3)}).
+									Children(func() {
+										ui.Text(locale.T("cmpAttachReadingText")).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+									})
+							}
+						}
+						if empty {
+							// 没有候选时保留面板，用 44pt 空态说明「搜过但是没有结果」。
+							ui.Row().Key("composer-complete-empty").
+								Style(ui.Style{Height: style.Px(composerCompleteEmptyH), Padding: style.Pad(Space1, Space3), Align: style.Center}).
+								Children(func() {
+									ui.Text(completionEmptyLabel(activeKind, "")).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+								})
+						} else if scrollable {
+							ui.ScrollView().Key("composer-complete-scroll").
+								Style(ui.Style{MaxHeight: style.Px(float32(composerCompleteMaxRows) * composerCompleteRowH)}).
+								Children(func() {
+									ui.Column().Key("composer-complete-list").Style(ui.Style{Gap: Space0}).Children(list)
+								})
+						} else {
+							list()
+						}
+						if showPreview {
+							previewRowH := previewH - Hairline // 去掉顶部分隔线
+							ui.Column().Key("composer-complete-preview").Style(ui.Style{Width: style.Fill}).Children(func() {
+								ui.Box().Key("composer-complete-preview-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
+								ui.Row().Key("composer-complete-preview-row").
+									Style(ui.Style{Width: style.Fill, Height: style.Px(previewRowH), Padding: style.Pad(Space1, Space3), Align: style.Center, Background: ThemeOverlay(OverlayFaint)}).
+									Label(locale.T("cmpCompleteSelectedDesc")).
+									Children(func() {
+										if previewText != "" {
+											ui.Text(previewText).
+												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Width: style.Fill, MinWidth: style.Px(0), MaxLines: 3, Ellipsis: "…"})
+										}
+									})
+							})
+						}
+						if showFooter {
+							renderCompletionFooter(activeKind, false)
+						}
+					}
+				})
+			})
 		})
 	})
 }
@@ -2238,80 +2085,75 @@ func slashArgHintForDraft(draft string) (string, string, bool) {
 // 仅在首词为带参数提示的命令、后面已输入空格且补全面板未打开时显示；出现与消失带淡入淡出和轻微位移，
 // 动画结束后不再请求下一帧。
 func renderSlashArgHintBar(s *chatState, card ui.Element) {
-	s.mu.Lock()
-	draft := s.draft
-	completing := s.completionKind != completionNone && !s.isComposing && !s.completionSuspended
-	s.mu.Unlock()
-
-	cmd, hint, matched := slashArgHintForDraft(draft)
-	show := matched && !completing
-
-	prevCmd := s.composerView.argHintSnapCmd
-	if show {
-		s.composerView.argHintSnapCmd = cmd
-		s.composerView.argHintSnapHint = hint
-	} else if prevCmd == "" {
-		return
-	}
-
-	snapCmd := s.composerView.argHintSnapCmd
-	snapHint := s.composerView.argHintSnapHint
-	target := float32(0)
-	if show {
-		target = 1
-	}
-
-	ui.Overlay(func() {
-		bar := ui.Row().Key(fmt.Sprintf("composer-slash-arg-hint-%p", s))
-		var p float32
-		if reduceMotion() {
-			// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-			bar.Jump("arg-hint", target)
-			p = target
-		} else {
-			if show && prevCmd == "" {
-				bar.Jump("arg-hint", 0)
-			}
-			dur := DurBase
-			ease := EaseSnap
-			if !show {
-				dur = DurFast
-				ease = EaseOut
-			}
-			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-			p = bar.AnimateTo("arg-hint", target, ui.Animation{Duration: dur, Ease: ease})
+	showMemo := ui.NewMemo(func() bool {
+		if s == nil {
+			return false
 		}
-		if !show && p <= 0.01 {
-			s.composerView.argHintSnapCmd = ""
-			s.composerView.argHintSnapHint = ""
-			return
-		}
-		offsetY := (1 - p) * motionRiseOffset
-		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-		// TODO(mygo 1.0): .AttachTo is not in 1.0: see docs/ui/migration.md
-		applyElevation(bar, ElevPopover).
-			AttachTo(card, style.AnchorTopLeft, style.AnchorBottomLeft).
-			Style(ui.Style{Margin: style.Pad(0, 0, Space1, 0), Opacity: style.Frac(
+		s.track()
+		s.mu.Lock()
+		draft := s.draft
+		completing := s.completionKind != completionNone && !s.isComposing && !s.completionSuspended
+		s.mu.Unlock()
+		_, _, matched := slashArgHintForDraft(draft)
+		return matched && !completing
+	})
 
-				p), Padding: style.Pad(
-
-				Space1, Space3), Gap: Space2, Align: style.Center, Radius: RadiusMD, BorderWidth: Hairline, BorderColor: ThemeBorder(), Background: ThemeSurfacePopover()}).Translate(0, offsetY).
-			Label(snapCmd + " " + snapHint).
-			Children(func() {
-				ui.Row().Key("composer-arg-hint-cmd").
-					Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeAccentSubtle()}).
+	ui.Show(showMemo, func() {
+		ui.OnCleanup(func() {
+			if s != nil {
+				s.composerView.argHintSnapCmd = ""
+				s.composerView.argHintSnapHint = ""
+			}
+		})
+		panelMotion := motionPopover(-motionRiseOffset)
+		ui.AttachTo(card, ui.Placement{Side: ui.SideTop, Align: style.Start, Offset: Space1}, func(panel ui.Element) {
+			panel.Style(func() ui.Style {
+				return ui.Style{}.With(panelMotion)
+			})
+			ui.Dynamic(func() {
+				s.track()
+				s.mu.Lock()
+				draft := s.draft
+				s.mu.Unlock()
+				cmd, hint, matched := slashArgHintForDraft(draft)
+				if !matched {
+					cmd = s.composerView.argHintSnapCmd
+					hint = s.composerView.argHintSnapHint
+				} else {
+					s.composerView.argHintSnapCmd = cmd
+					s.composerView.argHintSnapHint = hint
+				}
+				if cmd == "" {
+					return
+				}
+				ui.Row().Key(fmt.Sprintf("composer-slash-arg-hint-%p", s)).
+					Style(ui.Style{
+						Padding:     style.Pad(Space1, Space3),
+						Gap:         Space2,
+						Align:       style.Center,
+						Radius:      RadiusMD,
+						BorderWidth: Hairline,
+						BorderColor: ThemeBorder(),
+						Background:  ThemeSurfacePopover(),
+						Shadows:     elevationShadows(ElevPopover),
+					}).
+					Label(cmd + " " + hint).
 					Children(func() {
-						ui.Text(snapCmd).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(
-								weightFor(600)), Font: "monospace", TextColor: ThemeAccent()})
-					})
-				ui.Row().Key("composer-arg-hint-sig").
-					Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeOverlayHover()}).
-					Children(func() {
-						ui.Text(snapHint).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), Font: "monospace", TextColor: ThemePrimaryText()})
+						ui.Row().Key("composer-arg-hint-cmd").
+							Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeAccentSubtle()}).
+							Children(func() {
+								ui.Text(cmd).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(600)), Font: "monospace", TextColor: ThemeAccent()})
+							})
+						ui.Row().Key("composer-arg-hint-sig").
+							Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeOverlayHover()}).
+							Children(func() {
+								ui.Text(hint).
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), Font: "monospace", TextColor: ThemePrimaryText()})
+							})
 					})
 			})
+		})
 	})
 }
 
@@ -2634,21 +2476,27 @@ func (s *chatState) moveArtifactGridLocked(dx, dy int) {
 	}
 }
 
-func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, selected int, recentItems []openartifact.ArtifactSummary, recentSelected int, draft string, hoveredIdx, hoveredRecentIdx *int) {
+func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, selected int, recentItems []openartifact.ArtifactSummary, recentSelected int, draft string) {
 	if len(recentItems) > artifactRecentLimit {
 		recentItems = recentItems[:artifactRecentLimit]
 	}
-	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
 	ui.Column().Key("composer-artifact-grid").Style(ui.Style{Width: style.Fill}).Children(func() {
 		ui.Row().Key("composer-artifact-grid-head").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-				Space1, Space2), Align: style.Center, Gap: Space2}).
+			Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1, Space2), Align: style.Center, Gap: Space2}).
 			Children(func() {
-				// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+				backHovered := ui.NewSignal(false)
 				backBtn := ui.ButtonBase().Key("composer-artifact-grid-back").
 					Label(locale.T("cmpArtifactBackToSlash")).
-					Style(ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), Radius: RadiusSM, Cursor: style.CursorPointer}).
-					Transition(motionFeedback()).
+					Style(func() ui.Style {
+						return ui.Style{
+							Width:  style.Px(ControlSM),
+							Height: style.Px(ControlSM),
+							Radius: RadiusSM,
+							Cursor: style.CursorPointer,
+							Hover:  &ui.Style{Background: ThemeHover()},
+						}.With(motionFeedback())
+					}).
+					OnHover(func(in bool) { backHovered.Set(in) }).
 					OnClick(func() {
 						s.mu.Lock()
 						if s.draft == draft && s.completionKind == completionSlash && s.completionArtifactGrid {
@@ -2657,40 +2505,32 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 						s.mu.Unlock()
 						s.invalidate()
 					})
-				backColor := ThemeSecondaryText()
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-				if backBtn.Hovered() {
-					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					backBtn.Background(ThemeHover())
-					backColor = ThemePrimaryText()
-				}
 				backBtn.Children(func() {
-					ui.Icon(IconArrowLeft()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: backColor})
+					ui.Icon(IconArrowLeft()).Style(func() ui.Style {
+						backColor := ThemeSecondaryText()
+						if backHovered.Get() {
+							backColor = ThemePrimaryText()
+						}
+						return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: backColor}
+					})
 				})
 				ui.Text(locale.T("cmpArtifactCreateTitle")).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(
-						weightFor(600)), TextColor: ThemePrimaryText()})
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(600)), TextColor: ThemePrimaryText()})
 			})
 		ui.Box().Key("composer-artifact-grid-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
 
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(recentItems) > 0 {
-			// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
 			ui.Column().Key("composer-artifact-recent").
-				Style(ui.Style{Width: style.Fill}).
-				Transition(motionCollapse()).
+				Style(ui.Style{Width: style.Fill}.With(motionCollapse())).
 				Children(func() {
 					ui.Row().Key("composer-artifact-recent-head").
-						Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-							Space1, Space3), Align: style.Center}).
+						Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1, Space3), Align: style.Center}).
 						Children(func() {
 							ui.Text(locale.T("cmpArtifactRecentTitle")).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(
-									weightFor(600)), TextColor: ThemeTertiaryText()})
+								Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(weightFor(600)), TextColor: ThemeTertiaryText()})
 						})
 					ui.Column().Key("composer-artifact-recent-list").
-						Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-							0, Space2, Space1, Space2), Gap: Space0}).
+						Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space2, Space1, Space2), Gap: Space0}).
 						Children(func() {
 							for i, it := range recentItems {
 								idx := i
@@ -2704,11 +2544,33 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 								relTime := formatRelativeTime(art.UpdatedAt)
 								row := ui.Row().Key(fmt.Sprintf("composer-artifact-recent-%d", idx)).
 									Label(title).
-									Style(ui.Style{Width: style.Fill, Height: style.Px(
-										RowHeight), Padding: style.Pad(
-
-										0, Space2), Radius: RadiusSM, Align: style.Center, Gap: Space2, Cursor: style.CursorPointer}).
-									Transition(motionFeedback()).
+									Style(func() ui.Style {
+										st := ui.Style{
+											Width:   style.Fill,
+											Height:  style.Px(RowHeight),
+											Padding: style.Pad(0, Space2),
+											Radius:  RadiusSM,
+											Align:   style.Center,
+											Gap:     Space2,
+											Cursor:  style.CursorPointer,
+										}
+										if active {
+											st.Background = ThemeOverlaySelected()
+										} else {
+											st.Hover = &ui.Style{Background: ThemeHover()}
+										}
+										return st.With(motionFeedback())
+									}).
+									OnPointerMove(func(_, _ float32) {
+										s.mu.Lock()
+										changed := s.artifactRecentSelected != idx || s.artifactGridSelected != -1
+										s.artifactRecentSelected = idx
+										s.artifactGridSelected = -1
+										s.mu.Unlock()
+										if changed {
+											s.invalidate()
+										}
+									}).
 									OnClick(func() {
 										var tid string
 										clicked := false
@@ -2727,18 +2589,6 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 										}
 										s.invalidate()
 									})
-								// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-								if row.Hovered() {
-									*hoveredRecentIdx = idx
-								}
-								// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-								if active {
-									// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-									row.Background(ThemeOverlaySelected())
-								} else if row.Hovered() {
-									// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-									row.Background(ThemeHover())
-								}
 								iconColor := ThemeSecondaryText()
 								if active {
 									iconColor = ThemeAccent()
@@ -2746,12 +2596,8 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 								row.Children(func() {
 									ui.Icon(artifactTypeIcon(strings.ToLower(strings.TrimSpace(art.Type)))).
 										Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: iconColor, NoShrink: true})
-									// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 									ui.Text(title).
-										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
-
-											0)}).Shrink(1)
-
+										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
 									ui.Spacer()
 									if typeLabel != "" {
 										ui.Row().Key(fmt.Sprintf("composer-artifact-recent-type-%d", idx)).
@@ -2773,11 +2619,9 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 		}
 
 		tileW := (width - 2*Hairline - 2*Space2 - 2*Space1) / 3
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(items) > 0 {
 			ui.Column().Key("composer-artifact-grid-body").
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-					Space2), Gap: Space1}).
+				Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space2), Gap: Space1}).
 				Children(func() {
 					rows := (len(items) + 2) / 3
 					for r := 0; r < rows; r++ {
@@ -2788,19 +2632,40 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 									idx := r*3 + colIdx
 									if idx >= len(items) {
 										ui.Box().Key(fmt.Sprintf("composer-artifact-grid-pad-%d", idx)).
-											Style(ui.Style{Width: style.Px(tileW), Height: style.Px(
-												ControlLG)})
+											Style(ui.Style{Width: style.Px(tileW), Height: style.Px(ControlLG)})
 										continue
 									}
 									it := items[idx]
 									active := idx == selected
 									tile := ui.Row().Key("composer-artifact-tile-" + it.ID).
 										Label(it.Label).
-										Style(ui.Style{Width: style.Px(tileW), Height: style.Px(
-											ControlLG), Padding: style.Pad(
-
-											0, Space2), Radius: RadiusSM, Align: style.Center, Gap: Space2, Cursor: style.CursorPointer}).
-										Transition(motionFeedback()).
+										Style(func() ui.Style {
+											st := ui.Style{
+												Width:   style.Px(tileW),
+												Height:  style.Px(ControlLG),
+												Padding: style.Pad(0, Space2),
+												Radius:  RadiusSM,
+												Align:   style.Center,
+												Gap:     Space2,
+												Cursor:  style.CursorPointer,
+											}
+											if active {
+												st.Background = ThemeOverlaySelected()
+											} else {
+												st.Hover = &ui.Style{Background: ThemeHover()}
+											}
+											return st.With(motionFeedback())
+										}).
+										OnPointerMove(func(_, _ float32) {
+											s.mu.Lock()
+											changed := s.artifactGridSelected != idx || s.artifactRecentSelected >= 0
+											s.artifactRecentSelected = -1
+											s.artifactGridSelected = idx
+											s.mu.Unlock()
+											if changed {
+												s.invalidate()
+											}
+										}).
 										OnClick(func() {
 											s.mu.Lock()
 											if s.draft == draft && s.completionKind == completionSlash && s.completionArtifactGrid {
@@ -2810,31 +2675,14 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 											s.mu.Unlock()
 											s.invalidate()
 										})
-									// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-									if tile.Hovered() {
-										*hoveredIdx = idx
-									}
-									// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-									if active {
-										// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-										tile.Background(ThemeOverlaySelected())
-									} else if tile.Hovered() {
-										// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-										tile.Background(ThemeHover())
-									}
 									iconColor := ThemeSecondaryText()
 									if active {
 										iconColor = ThemeAccent()
 									}
 									tile.Children(func() {
 										ui.Icon(it.Icon).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: iconColor, NoShrink: true})
-										// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 										ui.Text(it.Label).
-											Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(
-												weightFor(500)), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
-
-												0)}).Shrink(1)
-
+											Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(weightFor(500)), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
 									})
 								}
 							})
@@ -2849,16 +2697,39 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 			skipPadTop = Space2
 		}
 		ui.Row().Key("composer-artifact-skip-wrap").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-				skipPadTop, Space2, Space2, Space2)}).
+			Style(ui.Style{Width: style.Fill, Padding: style.Pad(skipPadTop, Space2, Space2, Space2)}).
 			Children(func() {
+				skipHovered := ui.NewSignal(false)
 				skipBtn := ui.Row().Key("composer-artifact-skip").
 					Label(locale.T("cmpArtifactSkipType")).
-					Style(ui.Style{Width: style.Fill, Height: style.Px(
-						RowHeight), Padding: style.Pad(
-
-						0, Space2), Radius: RadiusSM, Align: style.Center, Gap: Space2, Cursor: style.CursorPointer}).
-					Transition(motionFeedback()).
+					Style(func() ui.Style {
+						st := ui.Style{
+							Width:   style.Fill,
+							Height:  style.Px(RowHeight),
+							Padding: style.Pad(0, Space2),
+							Radius:  RadiusSM,
+							Align:   style.Center,
+							Gap:     Space2,
+							Cursor:  style.CursorPointer,
+						}
+						if skipActive {
+							st.Background = ThemeOverlaySelected()
+						} else {
+							st.Hover = &ui.Style{Background: ThemeHover()}
+						}
+						return st.With(motionFeedback())
+					}).
+					OnHover(func(in bool) { skipHovered.Set(in) }).
+					OnPointerMove(func(_, _ float32) {
+						s.mu.Lock()
+						changed := s.artifactGridSelected != skipIdx || s.artifactRecentSelected >= 0
+						s.artifactRecentSelected = -1
+						s.artifactGridSelected = skipIdx
+						s.mu.Unlock()
+						if changed {
+							s.invalidate()
+						}
+					}).
 					OnClick(func() {
 						s.mu.Lock()
 						if s.draft == draft && s.completionKind == completionSlash && s.completionArtifactGrid {
@@ -2868,31 +2739,20 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 						s.mu.Unlock()
 						s.invalidate()
 					})
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-				if skipBtn.Hovered() {
-					*hoveredIdx = skipIdx
-				}
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-				if skipActive {
-					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					skipBtn.Background(ThemeOverlaySelected())
-				} else if skipBtn.Hovered() {
-					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					skipBtn.Background(ThemeHover())
-				}
 				iconColor := ThemeSecondaryText()
-				textColor := ThemeSecondaryText()
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
 				if skipActive {
 					iconColor = ThemeAccent()
-					textColor = ThemePrimaryText()
-				} else if skipBtn.Hovered() {
-					textColor = ThemePrimaryText()
 				}
 				skipBtn.Children(func() {
 					ui.Icon(IconSparkles()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: iconColor, NoShrink: true})
 					ui.Text(locale.T("cmpArtifactSkipType")).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: textColor, MaxLines: 1})
+						Style(func() ui.Style {
+							textColor := ThemeSecondaryText()
+							if skipActive || skipHovered.Get() {
+								textColor = ThemePrimaryText()
+							}
+							return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: textColor, MaxLines: 1}
+						})
 				})
 			})
 	})

@@ -224,13 +224,30 @@ func clearGitPRAllFilters(s *chatState) {
 }
 
 // renderGitPRListControls 渲染左列顶部的三段视图切换、搜索栏、筛选按钮与创建入口。
-func renderGitPRListControls(s *chatState, st *gitPRDialogState, threadID, view, query string, activeCount int) {
-	viewIdx := gitPRViewIndex(view)
+func renderGitPRListControls(s *chatState, st *gitPRDialogState, querySig *ui.Signal[string], filterOpenSig *ui.Signal[bool]) {
+	if querySig == nil {
+		querySig = ui.NewSignal("")
+	}
+	if filterOpenSig == nil {
+		filterOpenSig = ui.NewSignal(false)
+	}
+	viewIdxSig := ui.NewSignal(-1)
+	if s != nil && st != nil {
+		ui.Watch(func() int {
+			s.track()
+			st.mu.Lock()
+			idx := gitPRViewIndex(st.view)
+			st.mu.Unlock()
+			return idx
+		}, func(idx, _ int) {
+			viewIdxSig.Set(idx)
+		})
+	}
 	segments := make([]Segment, len(gitPRViewOptions))
 	for i, v := range gitPRViewOptions {
 		segments[i] = Segment{Label: gitPRViewOptionLabel(v), Disabled: s == nil}
 	}
-	SegmentedFill("modal-git-pr-view-seg", &viewIdx, segments, func(next int) {
+	SegmentedFill("modal-git-pr-view-seg", viewIdxSig, segments, func(next int) {
 		if s == nil || st == nil || next < 0 || next >= len(gitPRViewOptions) {
 			return
 		}
@@ -244,40 +261,65 @@ func renderGitPRListControls(s *chatState, st *gitPRDialogState, threadID, view,
 		}
 	})
 
+	activeCountFn := func() int {
+		if s == nil || st == nil {
+			return 0
+		}
+		s.track()
+		st.mu.Lock()
+		c := gitPRActiveFilterCount(st.prState, st.filterAuthor, st.filterLabel, st.filterBase, st.hideDraft)
+		st.mu.Unlock()
+		return c
+	}
+	threadIDFn := func() string {
+		if st == nil {
+			return ""
+		}
+		st.mu.Lock()
+		tid := st.threadID
+		st.mu.Unlock()
+		return tid
+	}
+
 	ui.Row().Key("modal-git-pr-list-toolbar").
 		Style(ui.Style{Width: style.Fill, Gap: Space1, Align: style.Center}).
 		Children(func() {
 			SearchField(TextFieldProps{
 				Key:         "modal-git-pr-search",
-				Value:       &query,
+				Value:       querySig,
 				Placeholder: locale.T("commonSearch"),
 				Label:       locale.T("commonSearch"),
 				MinWidth:    64,
 				Grow:        true,
 				Clearable:   true,
-				Disabled:    s == nil,
+				Disabled:    func() bool { return s == nil },
 				OnChange: func(v string) {
 					if s == nil || st == nil {
 						return
 					}
 					st.mu.Lock()
+					changed := st.query != v
 					st.query = v
 					st.mu.Unlock()
-					s.invalidate()
+					if changed {
+						s.invalidate()
+					}
 				},
 			})
 
-			filterTrigger := renderGitPRFilterTrigger(s, st, activeCount)
+			filterTrigger := renderGitPRFilterTrigger(s, st, filterOpenSig, activeCountFn)
 			if s != nil && st != nil {
-				// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
-				appPopover(filterTrigger, &st.filterOpen, func() {
+				appPopover(filterTrigger, filterOpenSig, func() {
+					st.mu.Lock()
+					st.filterOpen = false
+					st.mu.Unlock()
 					s.invalidate()
 				}, func() {
 					renderGitPRFilterPopover(s, st)
 				})
 			}
 
-			if activeCount > 0 && s != nil && st != nil {
+			ui.Show(func() bool { return s != nil && st != nil && activeCountFn() > 0 }, func() {
 				IconButton(IconButtonProps{
 					Key:     "modal-git-pr-filter-clear",
 					Icon:    IconX(),
@@ -287,129 +329,166 @@ func renderGitPRListControls(s *chatState, st *gitPRDialogState, threadID, view,
 					Size:    ControlMD,
 					OnClick: func() { clearGitPRSecondaryFilters(s, st) },
 				})
-			}
+			})
 
-			repoURL := gitPRRemoteURL(s, threadID)
-			tip := ""
-			if s != nil && repoURL == "" {
-				tip = locale.T("gitNoRemoteURL")
-			}
-			IconButton(IconButtonProps{
-				Key:      "modal-git-pr-list-create",
-				Icon:     IconPlus(),
-				Label:    locale.T("gitCreatePR"),
-				Variant:  ButtonGhost,
-				Size:     ControlMD,
-				Disabled: s == nil || repoURL == "",
-				Tooltip:  tip,
-				OnClick: func() {
-					if s == nil {
-						return
-					}
-					s.closeGitPRDialog()
-					openGitPRCreateDialog(s, threadID)
-				},
+			ui.Dynamic(func() {
+				if s != nil {
+					s.track()
+				}
+				tid := threadIDFn()
+				repoURL := gitPRRemoteURL(s, tid)
+				tip := ""
+				if s != nil && repoURL == "" {
+					tip = locale.T("gitNoRemoteURL")
+				}
+				IconButton(IconButtonProps{
+					Key:      "modal-git-pr-list-create",
+					Icon:     IconPlus(),
+					Label:    locale.T("gitCreatePR"),
+					Variant:  ButtonGhost,
+					Size:     ControlMD,
+					Disabled: func() bool { return s == nil || repoURL == "" },
+					Tooltip:  tip,
+					OnClick: func() {
+						if s == nil {
+							return
+						}
+						s.closeGitPRDialog()
+						openGitPRCreateDialog(s, tid)
+					},
+				})
 			})
 		})
 }
 
-func renderGitPRFilterTrigger(s *chatState, st *gitPRDialogState, activeCount int) ui.Element {
+func renderGitPRFilterTrigger(s *chatState, st *gitPRDialogState, filterOpenSig *ui.Signal[bool], activeCountFn func() int) ui.Element {
 	disabled := s == nil || st == nil
-	open := false
-	if st != nil {
-		st.mu.Lock()
-		open = st.filterOpen
-		st.mu.Unlock()
-	}
 	btn := ui.ButtonBase().Key("modal-git-pr-filter").
-		Style(ui.Style{Height: style.Px(ControlMD), Radius: RadiusMD, Padding: style.Pad(
-
-			0, Space2), Gap: Space1, NoShrink: true}).
+		Style(func() ui.Style {
+			open := !disabled && filterOpenSig != nil && filterOpenSig.Get()
+			activeCount := activeCountFn()
+			colors := buttonColors{
+				accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
+				tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
+				overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
+			}
+			win := windowActiveFor()
+			fg := ThemePrimaryText()
+			border := ThemeBorder()
+			bg := buttonBackground(ButtonSecondary, open, win, 0, 0, colors)
+			hoverBg := buttonBackground(ButtonSecondary, open, win, 1, 0, colors)
+			pressBg := buttonBackground(ButtonSecondary, open, win, 1, 1, colors)
+			if activeCount > 0 {
+				fg = ThemeAccent()
+				border = ThemeAccent().Alpha(0.4)
+				bg = inactiveAccentFor(win, ThemeAccentSubtle(), ThemeTertiaryText())
+				hoverBg = bg.Mix(ThemeAccent().Alpha(0.14), 1)
+				pressBg = bg.Mix(ThemeAccent().Alpha(0.20), 1)
+			} else if disabled {
+				fg = ThemeTertiaryText()
+			}
+			out := ui.Style{
+				Height: style.Px(ControlMD), Radius: RadiusMD, Padding: style.Pad(0, Space2),
+				Gap: Space1, NoShrink: true, TextColor: fg,
+				Background: bg, BorderWidth: 1, BorderColor: border,
+			}
+			still := reduceMotion()
+			if !still {
+				out = out.With(motionStyle(buttonMotionStyle))
+				out.Pose = style.Pose{Scale: 1}
+			}
+			if !disabled {
+				out.Hover = &ui.Style{Background: hoverBg}
+				out.Pressed = &ui.Style{Background: pressBg}
+				if !still {
+					out.Pressed.Pose = style.Pose{Scale: buttonPressScale}
+				}
+			}
+			return out
+		}).
 		Label(locale.T("gitFilter")).
 		Tooltip(locale.T("gitFilterPR")).
 		Disabled(disabled)
 	if !disabled {
 		btn.OnClick(func() {
-			togglePopoverOpen(&st.filterOpen)
+			next := togglePopoverOpen(filterOpenSig)
+			st.mu.Lock()
+			st.filterOpen = next
+			st.mu.Unlock()
 			s.invalidate()
 		})
 	}
-	hoverTarget, pressTarget := float32(0), float32(0)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if !disabled && btn.Hovered() {
-		hoverTarget = 1
-	}
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	if !disabled && btn.Pressed() {
-		pressTarget = 1
-	}
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-	hover := btn.AnimateTo("button-hover", hoverTarget, ui.Animation{Duration: animateDuration(DurSnap), Ease: EaseSnap})
-	press := btn.AnimateTo("button-press", pressTarget, ui.Animation{Duration: animateDuration(DurFast), Ease: EaseSnap})
-
-	fg := ThemePrimaryText()
-	border := ThemeBorder()
-	bg := buttonBackground(ButtonSecondary, open, windowActiveFor(), hover, press, buttonColors{
-		accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
-		tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
-		overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
-	})
-	if activeCount > 0 {
-		fg = ThemeAccent()
-		border = ThemeAccent().Alpha(0.4)
-		bg = inactiveAccentFor(windowActiveFor(), ThemeAccentSubtle(), ThemeTertiaryText())
-		if !disabled {
-			bg = bg.Mix(ThemeAccent().Alpha(0.14), hover).Mix(ThemeAccent().Alpha(0.20), press)
-		}
-	} else if disabled {
-		fg = ThemeTertiaryText()
-	}
-	// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	btn.Background(bg).Border(1, border)
 	focusRing(btn)
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	scale := motionPressScale(btn, "button-press-scale", !disabled && btn.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	btn.Scale(scale, scale).Children(func() {
-		ui.Icon(IconFilter()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fg})
-		ui.Text(locale.T("gitFilter")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: fg, MaxLines: 1})
-		if activeCount > 0 {
-			Badge("modal-git-pr-filter-badge", strconv.Itoa(activeCount), ToneAccent)
+	btn.Children(func() {
+		fg := func() style.Color {
+			if activeCountFn() > 0 {
+				return ThemeAccent()
+			}
+			if disabled {
+				return ThemeTertiaryText()
+			}
+			return ThemePrimaryText()
 		}
+		ui.Icon(IconFilter()).Style(func() ui.Style {
+			return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fg()}
+		})
+		ui.Text(locale.T("gitFilter")).Style(func() ui.Style {
+			return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: fg(), MaxLines: 1}
+		})
+		ui.Show(func() bool { return activeCountFn() > 0 }, func() {
+			ui.Dynamic(func() {
+				if n := activeCountFn(); n > 0 {
+					Badge("modal-git-pr-filter-badge", strconv.Itoa(n), ToneAccent)
+				}
+			})
+		})
 	})
 	return btn
 }
 
 func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
-	st.mu.Lock()
-	prState := st.prState
-	author := st.filterAuthor
-	label := st.filterLabel
-	base := st.filterBase
-	hideDraft := st.hideDraft
-	authorOpts := append([]string(nil), st.authorOpts...)
-	labelOpts := append([]string(nil), st.labelOpts...)
-	baseOpts := append([]string(nil), st.baseOpts...)
-	st.mu.Unlock()
+	stateIdxSig := ui.NewSignal(0)
+	hideDraftSig := ui.NewSignal(false)
+	ui.Watch(func() uint64 {
+		s.track()
+		return s.rev.n.Load()
+	}, func(_, _ uint64) {
+		st.mu.Lock()
+		prState := st.prState
+		hideDraft := st.hideDraft
+		st.mu.Unlock()
+		stateIdxSig.Set(gitPRStateIndex(prState))
+		hideDraftSig.Set(hideDraft)
+	})
 
-	activeCount := gitPRActiveFilterCount(prState, author, label, base, hideDraft)
+	activeCountFn := func() int {
+		s.track()
+		st.mu.Lock()
+		n := gitPRActiveFilterCount(st.prState, st.filterAuthor, st.filterLabel, st.filterBase, st.hideDraft)
+		st.mu.Unlock()
+		return n
+	}
 
 	popoverCard(ui.Column().Key("modal-git-pr-filter-card")).
-		Style(ui.Style{Width: 264, MaxHeight: 420, Padding: style.Pad(
-
-			Space2), Gap: Space2}).
+		Style(func() ui.Style {
+			return ui.Style{Width: 264, MaxHeight: 420, Padding: style.Pad(Space2), Gap: Space2}
+		}).
 		FocusGroup(ui.Vertical).
 		Children(func() {
 			ui.Row().Key("modal-git-pr-filter-head").
-				Style(ui.Style{Width: style.Fill, Align: style.Center, Padding: style.Pad(
-
-					0, Space1, Space1, Space1), Borders: style.Pad(
-
-					0, 0, Hairline, 0), BorderColor: ThemeHairline()}).
+				Style(func() ui.Style {
+					return ui.Style{
+						Width: style.Fill, Align: style.Center,
+						Padding:     style.Pad(0, Space1, Space1, Space1),
+						Borders:     style.Pad(0, 0, Hairline, 0),
+						BorderColor: ThemeHairline(),
+					}
+				}).
 				Children(func() {
 					ui.Text(locale.T("gitFilters")).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
+						Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1}
+						})
 					ui.Spacer()
 					Button(ButtonOpts{
 						Key:      "modal-git-pr-filter-popover-clear",
@@ -417,7 +496,7 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 						Label:    locale.T("gitClearFilterCriteria"),
 						Variant:  ButtonGhost,
 						Size:     ControlXS,
-						Disabled: activeCount == 0,
+						Disabled: func() bool { return activeCountFn() == 0 },
 						OnClick:  func() { clearGitPRSecondaryFilters(s, st) },
 					})
 				})
@@ -429,12 +508,11 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 						Style(ui.Style{Width: style.Fill, Gap: Space2}).
 						Children(func() {
 							renderGitPRFilterSectionLabel(locale.T("gitStatus"))
-							stateIdx := gitPRStateIndex(prState)
 							stateSegs := make([]Segment, len(gitPRStateOptions))
 							for i, v := range gitPRStateOptions {
 								stateSegs[i] = Segment{Label: gitPRStateOptionLabel(v)}
 							}
-							SegmentedFill("modal-git-pr-filter-state", &stateIdx, stateSegs, func(next int) {
+							SegmentedFill("modal-git-pr-filter-state", stateIdxSig, stateSegs, func(next int) {
 								if next < 0 || next >= len(gitPRStateOptions) {
 									return
 								}
@@ -448,42 +526,61 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 								}
 							})
 
-							renderGitPRFilterMenuSection(locale.T("gitAuthor"), "author", author, authorOpts, func(val string) {
+							ui.Dynamic(func() {
+								s.track()
 								st.mu.Lock()
-								st.filterAuthor = val
+								author := st.filterAuthor
+								label := st.filterLabel
+								base := st.filterBase
+								authorOpts := append([]string(nil), st.authorOpts...)
+								labelOpts := append([]string(nil), st.labelOpts...)
+								baseOpts := append([]string(nil), st.baseOpts...)
 								st.mu.Unlock()
-								s.invalidate()
-							})
 
-							renderGitPRFilterMenuSection(locale.T("gitPRLabel"), "label", label, labelOpts, func(val string) {
-								st.mu.Lock()
-								st.filterLabel = val
-								st.mu.Unlock()
-								s.invalidate()
-							})
+								renderGitPRFilterMenuSection(locale.T("gitAuthor"), "author", author, authorOpts, func(val string) {
+									st.mu.Lock()
+									st.filterAuthor = val
+									st.mu.Unlock()
+									s.invalidate()
+								})
 
-							renderGitPRFilterMenuSection(locale.T("gitTargetBranch"), "base", base, baseOpts, func(val string) {
-								st.mu.Lock()
-								st.filterBase = val
-								st.mu.Unlock()
-								s.invalidate()
+								renderGitPRFilterMenuSection(locale.T("gitPRLabel"), "label", label, labelOpts, func(val string) {
+									st.mu.Lock()
+									st.filterLabel = val
+									st.mu.Unlock()
+									s.invalidate()
+								})
+
+								renderGitPRFilterMenuSection(locale.T("gitTargetBranch"), "base", base, baseOpts, func(val string) {
+									st.mu.Lock()
+									st.filterBase = val
+									st.mu.Unlock()
+									s.invalidate()
+								})
 							})
 
 							ui.Row().Key("modal-git-pr-filter-draft-row").
-								Style(ui.Style{Width: style.Fill, Align: style.Center, Padding: style.Pad(
-
-									Space1, Space2, 0, Space2), Borders: style.Pad(
-
-									Hairline, 0, 0, 0), BorderColor: ThemeHairline()}).
+								Style(func() ui.Style {
+									return ui.Style{
+										Width: style.Fill, Align: style.Center,
+										Padding:     style.Pad(Space1, Space2, 0, Space2),
+										Borders:     style.Pad(Hairline, 0, 0, 0),
+										BorderColor: ThemeHairline(),
+									}
+								}).
 								Children(func() {
 									ui.Text(locale.T("gitHideDrafts")).
-										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
-									on := hideDraft
-									Switch("modal-git-pr-filter-hide-draft", &on, locale.T("gitToggleHideDrafts"), func(next bool) {
+										Style(func() ui.Style {
+											return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1}
+										})
+									Switch("modal-git-pr-filter-hide-draft", hideDraftSig, locale.T("gitToggleHideDrafts"), func(next bool) {
 										st.mu.Lock()
+										changed := st.hideDraft != next
 										st.hideDraft = next
 										st.mu.Unlock()
-										s.invalidate()
+										if changed {
+											s.invalidate()
+										}
 									})
 								})
 						})
@@ -493,19 +590,21 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 
 func renderGitPRFilterSectionLabel(title string) {
 	ui.Text(title).
-		Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeTertiaryText(), Padding: style.Pad(
-
-			0, Space1), MaxLines: 1})
+		Style(func() ui.Style {
+			return ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeTertiaryText(), Padding: style.Pad(0, Space1), MaxLines: 1}
+		})
 }
 
 func renderGitPRFilterMenuSection(title, prefix, current string, opts []string, onSelect func(string)) {
-	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
 	ui.Column().Key("modal-git-pr-filter-sec-" + prefix).
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-
-			Space1, 0, 0, 0), Borders: style.Pad(
-
-			Hairline, 0, 0, 0), BorderColor: ThemeHairline()}).
+		Style(func() ui.Style {
+			return ui.Style{
+				Width:       style.Fill,
+				Padding:     style.Pad(Space1, 0, 0, 0),
+				Borders:     style.Pad(Hairline, 0, 0, 0),
+				BorderColor: ThemeHairline(),
+			}
+		}).
 		Children(func() {
 			renderGitPRFilterSectionLabel(title)
 			menuRow(menuRowProps{
@@ -513,7 +612,7 @@ func renderGitPRFilterMenuSection(title, prefix, current string, opts []string, 
 				Label:       locale.T("gitPRFilterAllAria", "title", title),
 				Title:       locale.T("gitAll"),
 				Checked:     current == "",
-				Highlighted: current == "",
+				Highlighted: func() bool { return current == "" },
 				OnClick:     func() { onSelect("") },
 			})
 			for _, opt := range opts {
@@ -524,7 +623,7 @@ func renderGitPRFilterMenuSection(title, prefix, current string, opts []string, 
 					Label:       title + "：" + val,
 					Title:       val,
 					Checked:     selected,
-					Highlighted: selected,
+					Highlighted: func() bool { return selected },
 					OnClick:     func() { onSelect(val) },
 				})
 			}
@@ -533,39 +632,38 @@ func renderGitPRFilterMenuSection(title, prefix, current string, opts []string, 
 
 // renderGitPRListEmptyState 根据当前视图与筛选条件渲染左侧列表空状态。
 func renderGitPRListEmptyState(s *chatState, threadID, view string, hasFilterOrQuery bool, listH float32) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if hasFilterOrQuery {
 		ui.Column().Key("modal-git-pr-empty-filtered").
-			Style(ui.Style{Width: style.Fill, Height: style.Px(
-				listH), Align: style.Center, Justify: style.Center, Gap: Space3}).
+			Style(ui.Style{Width: style.Fill, Height: style.Px(listH), Align: style.Center, Justify: style.Center, Gap: Space3}).
 			Children(func() {
 				ui.Text(locale.T("gitPRNoFilterMatches")).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+					Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1}
+					})
 				Button(ButtonOpts{
 					Key:      "modal-git-pr-empty-clear",
 					Text:     locale.T("gitPRClearFilters"),
 					Variant:  ButtonSecondary,
 					Size:     ControlSM,
-					Disabled: s == nil,
+					Disabled: func() bool { return s == nil },
 					OnClick:  func() { clearGitPRAllFilters(s) },
 				})
 			})
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if view == git.PRViewReview {
 		ui.Column().Key("modal-git-pr-empty-review").
-			Style(ui.Style{Width: style.Fill, Height: style.Px(
-				listH), Align: style.Center, Justify: style.Center}).
+			Style(ui.Style{Width: style.Fill, Height: style.Px(listH), Align: style.Center, Justify: style.Center}).
 			Children(func() {
 				ui.Text(locale.T("gitPRNoPendingReviews")).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+					Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1}
+					})
 			})
 		return
 	}
 	ui.Column().Key("modal-git-pr-empty-wrap").
-		Style(ui.Style{Width: style.Fill, Height: style.Px(
-			listH)}).
+		Style(ui.Style{Width: style.Fill, Height: style.Px(listH)}).
 		Children(func() {
 			renderGitPREmptyState(s, threadID)
 		})

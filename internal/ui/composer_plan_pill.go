@@ -480,8 +480,9 @@ func (v *composerViewState) resetPlanBar() {
 	v.planBarHiding = false
 	v.planBarDoneAt = time.Time{}
 	v.planBarRowOpen = nil
-	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-	v.planBarScroll = ui.ScrollState{}
+	if v.planBarScroll != nil {
+		v.planBarScroll.ScrollTo(0, 0)
+	}
 }
 
 // planCurrentIndex 返回当前项下标：进行中的那一项，没有时取第一项未完成的，全部完成时返回 -1。
@@ -508,113 +509,134 @@ func renderComposerPlanBar(s *chatState, threadID string) {
 	if s == nil || s.embeddedBee {
 		return
 	}
-	v := &s.composerView
-	view, ok := composerPlanView(s, threadID)
-	switch {
-	case ok && view.Visible:
-		v.planBarShown, v.planBarThread, v.planBarTotal = true, threadID, view.Total
-		v.planBarDoneAt, v.planBarHiding = time.Time{}, false
-	case ok && view.Complete && v.planBarShown && v.planBarThread == threadID && v.planBarTotal == view.Total:
-		if v.planBarDoneAt.IsZero() {
-			v.planBarDoneAt = c.Now()
+	openSig := ui.NewSignal(s.composerView.planPillOpen)
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if s.composerView.planPillOpen {
+			s.composerView.planPillOpen = false
+			openSig.Set(false)
 		}
-		if rest := planBarDoneHold - c.Now().Sub(v.planBarDoneAt); rest > 0 {
-			c.After(rest)
-		} else {
-			v.planBarHiding = true
+	})
+
+	ui.Dynamic(func() {
+		s.track()
+		v := &s.composerView
+		view, ok := composerPlanView(s, threadID)
+		showSig := ui.NewSignal(true)
+		switch {
+		case ok && view.Visible:
+			v.planBarShown, v.planBarThread, v.planBarTotal = true, threadID, view.Total
+			v.planBarDoneAt, v.planBarHiding = time.Time{}, false
+		case ok && view.Complete && v.planBarShown && v.planBarThread == threadID && v.planBarTotal == view.Total:
+			if v.planBarDoneAt.IsZero() {
+				v.planBarDoneAt = c.Now()
+			}
+			if rest := planBarDoneHold - c.Now().Sub(v.planBarDoneAt); rest > 0 {
+				cancel := c.After(rest, func() {
+					v.planBarHiding = true
+					showSig.Set(false)
+				})
+				ui.OnCleanup(cancel)
+			} else {
+				v.planBarHiding = true
+				showSig.Set(false)
+			}
+		default:
+			if v.planBarShown || v.planPillOpen {
+				v.resetPlanBar()
+			}
+			return
 		}
-	default:
-		if v.planBarShown || v.planPillOpen {
-			v.resetPlanBar()
+		if v.planBarHiding {
+			return
 		}
-		return
-	}
-	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
-	if v.planPillOpen && c.Shortcut(0, ui.KeyEscape) {
-		v.planPillOpen = false
-	}
 
-	wrap := ui.Column().Key("composer-plan-bar").Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(0, Space4)})
-	show := float32(1)
-	if v.planBarHiding {
-		show = 0
-	}
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-	k := wrap.AnimateTo("composer-plan-bar/show", show, ui.Animation{Duration: animateDuration(DurBase), Ease: motionEaseStandard})
-	if v.planBarHiding && k == 0 {
-		wrap.Hidden(true)
-		v.resetPlanBar()
-		return
-	}
-	// 负下边距抵掉列间距并让输入卡片盖住条的最后 planBarOverlap；收起过程中随 k 收到只抵间距。
-	// TODO(mygo 1.0): .Margin is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	wrap.Margin(0, 0, -(Space3 + planBarOverlap*k), 0)
-	wrap.Children(func() {
-		strip := ui.Column().Key("composer-plan-bar-strip").
-			Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(
-
-				0, 0, planBarOverlap, 0), Corners: style.Round(
-
-				RadiusLG, RadiusLG, 0, 0), BorderWidth: Hairline, BorderColor: ThemeBorder(), Borders: style.Pad(
-
-				Hairline, Hairline, 0, Hairline), Background: ThemeOverlayHover().Over(ThemeSurface())})
-		strip.Children(func() {
-			renderPlanBarHead(s, view)
-			motionUnfoldBody("composer-plan-bar-body", v.planPillOpen, func() {
-				renderPlanBarList(s, view)
-			})
+		// 负下边距抵掉列间距并让输入卡片盖住条的最后 planBarOverlap；收起过程中收到只抵间距并淡出。
+		wrapMotion := motionTransition(ui.Transition{
+			Animation: ui.Animation{Duration: DurBase, Ease: motionEaseStandard},
+			Opacity:   true,
+		}, nil, &ui.Style{
+			Collapse: true,
+			Opacity:  style.Frac(0),
+			Margin:   style.Pad(0, 0, -Space3, 0),
 		})
-		if h := strip.LayoutBounds().H; h > 0 && k < 1 {
-			// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): .Height is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): .ClipY is not in 1.0: see docs/ui/migration.md
-			wrap.ClipY().Height(k * h).Opacity(k)
-		}
+
+		ui.Show(showSig, func() {
+			ui.OnCleanup(func() {
+				if v.planBarHiding {
+					v.resetPlanBar()
+					openSig.Set(false)
+				}
+			})
+			ui.Column().Key("composer-plan-bar").
+				Style(ui.Style{
+					Width:    style.Fill,
+					NoShrink: true,
+					Padding:  style.Pad(0, Space4),
+					Margin:   style.Pad(0, 0, -(Space3 + planBarOverlap), 0),
+				}.With(wrapMotion)).
+				Children(func() {
+					ui.Column().Key("composer-plan-bar-strip").
+						Style(ui.Style{
+							Width:       style.Fill,
+							NoShrink:    true,
+							Padding:     style.Pad(0, 0, planBarOverlap, 0),
+							Corners:     style.Round(RadiusLG, RadiusLG, 0, 0),
+							BorderWidth: Hairline,
+							BorderColor: ThemeBorder(),
+							Borders:     style.Pad(Hairline, Hairline, 0, Hairline),
+							Background:  buttonOverlay(ThemeSurface(), ThemeOverlayHover()),
+						}).
+						Children(func() {
+							renderPlanBarHead(s, view, openSig)
+							motionUnfoldBody("composer-plan-bar-body", openSig, func() {
+								renderPlanBarList(s, view)
+							})
+						})
+				})
+		})
 	})
 }
 
 // renderPlanBarHead 渲染条头：进度环、完成数、当前项与 chevron；点击展开或收起。
-func renderPlanBarHead(s *chatState, view planPillView) {
+func renderPlanBarHead(s *chatState, view planPillView, openSig *ui.Signal[bool]) {
 	v := &s.composerView
-	open := v.planPillOpen
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	headMotion := motionTransition(ui.Transition{
+		Animation: ui.Animation{Duration: DurFast, Ease: EaseOut},
+		Colors:    true,
+	}, nil, nil)
+	turn := motionAnimateTo(func() float32 {
+		if openSig.Get() {
+			return 0
+		}
+		return 1
+	}, DurBase, EaseOut)
+
 	head := ui.ButtonBase().Key("composer-plan-bar-head").
 		Label(locale.T("cmpPlanProgress", "done", view.Done, "total", view.Total)).
-		Style(ui.Style{Width: style.Fill, Height: style.Px(
-			ControlLG), Padding: style.Pad(
-
-			0, Space3, 0, Space4), Corners: style.Round(
-
-			RadiusLG, RadiusLG, 0, 0)}).
-		Transition(motionTransition(ui.ElementTransition{Duration: DurFast, Ease: EaseOut, Colors: true})).
+		Style(func() ui.Style {
+			return ui.Style{
+				Width:      style.Fill,
+				Height:     style.Px(ControlLG),
+				Padding:    style.Pad(0, Space3, 0, Space4),
+				Corners:    style.Round(RadiusLG, RadiusLG, 0, 0),
+				Background: style.Transparent,
+				Hover:      &ui.Style{Background: ThemeOverlayHover()},
+			}.With(headMotion)
+		}).
 		OnClick(func() {
 			v.planPillOpen = !v.planPillOpen
+			openSig.Set(v.planPillOpen)
 			if v.planPillOpen {
 				// 展开时让当前项落在第二行。
-				v.planBarScroll.Y = float32(max(planCurrentIndex(view.Items)-1, 0)) * RowHeight
+				v.planBarScrollState().ScrollTo(0, float32(max(planCurrentIndex(view.Items)-1, 0))*RowHeight)
 			} else {
 				v.planBarRowOpen = nil
 			}
 		})
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if head.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		head.Background(ThemeOverlayHover())
-	} else {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		head.Background(style.Transparent)
-	}
-	turn := float32(1)
-	if open {
-		turn = 0
-	}
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-	turn = head.AnimateTo("composer-plan-bar/chevron", turn, ui.Animation{Duration: animateDuration(DurBase), Ease: EaseOut})
 	head.Children(func() {
 		ui.Row().Key("composer-plan-bar-head-content").
 			Style(ui.Style{Width: style.Fill, Gap: composerCapsuleGap, Align: style.Center}).
 			Children(func() {
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if view.Complete {
 					ui.Box().Key("composer-plan-bar-done").Style(ui.Style{Width: style.Px(planPillBadgeSize), Height: style.Px(planPillBadgeSize), Align: style.Center, Justify: style.Center, NoShrink: true}).Children(func() {
 						ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()})
@@ -622,8 +644,8 @@ func renderPlanBarHead(s *chatState, view planPillView) {
 				} else {
 					// 进度环复用输入框底栏上下文用量表的圆弧画法，尺寸缩到 16pt。
 					ui.Image(makeContextMeterSVG(isDark(), view.fraction(), false)).
-						Style(ui.Style{Width: style.Px(planPillBadgeSize), Height: style.Px(planPillBadgeSize), NoShrink: true}).Fit(ui.Contain)
-
+						Fit(ui.Contain).
+						Style(ui.Style{Width: style.Px(planPillBadgeSize), Height: style.Px(planPillBadgeSize), NoShrink: true})
 				}
 				ui.Textf("%d/%d", view.Done, view.Total).
 					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontFeatures: "tnum", TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
@@ -632,13 +654,17 @@ func renderPlanBarHead(s *chatState, view planPillView) {
 					current = locale.T("cmpPlanAllDone")
 				}
 				ui.Text(current).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1, Grow: 1, MinWidth: style.Px(
-
-						0), Ellipsis: "…"})
-				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1, Grow: 1, MinWidth: style.Px(0), Ellipsis: "…"})
 				ui.Icon(IconChevronDown()).
-					Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText(), NoShrink: true}).Rotate(180 * turn)
-
+					Style(func() ui.Style {
+						return ui.Style{
+							Width:     style.Px(IconSM),
+							Height:    style.Px(IconSM),
+							TextColor: ThemeSecondaryText(),
+							NoShrink:  true,
+							Pose:      style.Pose{Rotate: 180 * turn.Get()},
+						}
+					})
 			})
 	})
 }
@@ -647,13 +673,13 @@ func renderPlanBarHead(s *chatState, view planPillView) {
 // 滚动区上下在还有内容时画渐隐遮罩。
 func renderPlanBarList(s *chatState, view planPillView) {
 	v := &s.composerView
-	bg := ThemeOverlayHover().Over(ThemeSurface())
+	scroll := v.planBarScrollState()
+	bg := buttonOverlay(ThemeSurface(), ThemeOverlayHover())
 	ui.Column().Key("composer-plan-bar-list").Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space2, Space1, Space2)}).Children(func() {
 		ui.Column().Key("composer-plan-bar-list-host").Style(ui.Style{Width: style.Fill}).Children(func() {
 			ui.ScrollView().Key("composer-plan-bar-scroll").
-				Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(
-					planBarListMaxHeight)}).
-				TrackScroll(&v.planBarScroll).
+				Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(planBarListMaxHeight)}).
+				TrackScroll(scroll).
 				Children(func() {
 					ui.Column().Key("composer-plan-bar-rows").Style(ui.Style{Width: style.Fill}).Children(func() {
 						shownOps := false
@@ -665,34 +691,33 @@ func renderPlanBarList(s *chatState, view planPillView) {
 						}
 					})
 				})
-			if v.planBarScroll.Y > 2 {
+			ui.Show(func() bool { return scroll.Y() > 2 }, func() {
 				renderPlanBarFade("composer-plan-bar-fade-top", bg, true)
-			}
-			if v.planBarScroll.MaxY-v.planBarScroll.Y > 2 {
+			})
+			ui.Show(func() bool { return scroll.MaxY()-scroll.Y() > 2 }, func() {
 				renderPlanBarFade("composer-plan-bar-fade-bottom", bg, false)
-			}
+			})
 		})
 	})
 }
 
 // renderPlanBarFade 在滚动区的上沿或下沿画一条渐隐遮罩（不拦截点击与滚轮）。
 func renderPlanBarFade(key string, bg style.Color, top bool) {
-	box := ui.Box().Key(key).Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Height: style.Px(planBarFadeHeight)}).PassThrough()
+	st := ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Height: style.Px(planBarFadeHeight)}
 	angle := float32(0)
 	if top {
-		// TODO(mygo 1.0): .Top is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		box.Top(0)
+		st.Top = style.Px(0)
 		angle = 180
 	} else {
-		// TODO(mygo 1.0): .Bottom is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		box.Bottom(0)
+		st.Bottom = style.Px(0)
 	}
-	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		p.FillGradient(r, ui.LinearGradient{
-			Angle: angle,
-			Stops: []ui.GradientStop{{Color: bg, At: 0}, {Color: bg.Alpha(0), At: 1}},
-		}, 0)
-	})
+	ui.Box().Key(key).Style(st).PassThrough().
+		Draw(func(p *ui.Painter, r ui.Rect) {
+			p.FillGradient(r, ui.LinearGradient{
+				Angle: angle,
+				Stops: []ui.GradientStop{{Color: bg, At: 0}, {Color: bg.Alpha(0), At: 1}},
+			}, 0)
+		})
 }
 
 // renderPlanBarRow 渲染清单里的一行：状态图标 + 正文，进行中项高亮并在正文下显示最近一条工具操作。
@@ -701,34 +726,39 @@ func renderPlanBarRow(s *chatState, view planPillView, i int, withOps bool) {
 	v := &s.composerView
 	it := view.Items[i]
 	doing := it.Status == "in_progress"
-	expanded := v.planBarRowOpen[i]
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	expandedSig := ui.NewSignal(v.planBarRowOpen[i])
+	rowMotion := motionTransition(ui.Transition{
+		Animation: ui.Animation{Duration: DurFast, Ease: EaseOut},
+		Colors:    true,
+	}, nil, nil)
+
 	row := ui.ButtonBase().Key(fmt.Sprintf("composer-plan-bar-row-%d", i)).
 		Label(it.Text).
 		Tooltip(it.Text).
-		Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
-			RowHeight), Padding: style.Pad(
-
-			Space1, Space3), Radius: RadiusSM}).
-		Transition(motionTransition(ui.ElementTransition{Duration: DurFast, Ease: EaseOut, Colors: true})).
+		Style(func() ui.Style {
+			bg := style.Transparent
+			var hover *ui.Style
+			if doing {
+				bg = ThemeAccentSubtle()
+			} else {
+				hover = &ui.Style{Background: ThemeOverlayHover()}
+			}
+			return ui.Style{
+				Width:      style.Fill,
+				MinHeight:  style.Px(RowHeight),
+				Padding:    style.Pad(Space1, Space3),
+				Radius:     RadiusSM,
+				Background: bg,
+				Hover:      hover,
+			}.With(rowMotion)
+		}).
 		OnClick(func() {
 			if v.planBarRowOpen == nil {
 				v.planBarRowOpen = map[int]bool{}
 			}
 			v.planBarRowOpen[i] = !v.planBarRowOpen[i]
+			expandedSig.Set(v.planBarRowOpen[i])
 		})
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	switch {
-	case doing:
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(ThemeAccentSubtle())
-	case row.Hovered():
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(ThemeOverlayHover())
-	default:
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(style.Transparent)
-	}
 	row.Children(func() {
 		ui.Row().Key(fmt.Sprintf("composer-plan-bar-row-content-%d", i)).
 			Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Start}).
@@ -742,15 +772,16 @@ func renderPlanBarRow(s *chatState, view planPillView, i int, withOps bool) {
 					textColor = ThemePrimaryText()
 				}
 				ui.Column().Key(fmt.Sprintf("composer-plan-bar-text-%d", i)).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
-					text := ui.Text(it.Text).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), LineHeight: 1.4, TextColor: textColor, MinWidth: style.Px(
-
-							0)})
-					if !expanded {
-						// TODO(mygo 1.0): .Ellipsis is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						// TODO(mygo 1.0): .SingleLine is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						text.SingleLine().Ellipsis("…")
-					}
+					ui.Text(it.Text).
+						Style(func() ui.Style {
+							st := ui.Style{FontSize: uiFont(TypeFootnote), LineHeight: 1.4, TextColor: textColor, MinWidth: style.Px(0)}
+							if !expandedSig.Get() {
+								st.MaxLines = 1
+								st.NoWrap = true
+								st.Ellipsis = "…"
+							}
+							return st
+						})
 					if doing && withOps {
 						for j, op := range view.CurrentOps {
 							renderPlanBarOp(j, op)
@@ -781,30 +812,20 @@ func renderPlanBarOp(idx int, op planOpItem) {
 		Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
 		Children(func() {
 			renderToolChipCategoryMark(op.Category, op.Command, "monospace")
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if op.Name != "" && !op.Command {
 				ui.Text(op.Name).
 					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if op.Target != "" {
-				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				ui.Row().Key(fmt.Sprintf("composer-plan-bar-op-target-%d", idx)).
 					Label(op.Target).
-					Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeOverlayHover(), MinWidth: style.Px(
-
-						0)}).Shrink(1).
+					Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeOverlayHover(), MinWidth: style.Px(0)}).
 					Children(func() {
-						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						targetText := ui.Text(op.Target).
-							Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(
-
-								0), Ellipsis: "…"}).Shrink(1)
-
+						st := ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(0), Ellipsis: "…"}
 						if op.Command {
-							// TODO(mygo 1.0): .Font is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							targetText.Font("monospace")
+							st.Font = "monospace"
 						}
+						ui.Text(op.Target).Style(st)
 					})
 			}
 		})

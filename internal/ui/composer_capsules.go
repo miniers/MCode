@@ -45,7 +45,7 @@ type composerCapsule struct {
 
 	// 可选的锚定浮层（例如后台任务列表）：PopoverOpen 为 nil 时不渲染。
 	PopoverKey     string
-	PopoverOpen    *bool
+	PopoverOpen    *ui.Signal[bool]
 	PopoverDismiss func()
 	PopoverBody    func()
 }
@@ -73,100 +73,108 @@ func renderComposerCapsule(s *chatState, capsule composerCapsule) {
 	if capsule.Key == "" || (capsule.Text == "") {
 		return
 	}
-	// 弹层展开时保持高亮，避免指针移进浮层后胶囊看起来被选中又落空。
-	open := capsule.PopoverOpen != nil && *capsule.PopoverOpen
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	btn := ui.ButtonBase().Key(capsule.Key).
-		Label(capsule.Label).
-		Style(ui.Style{Height: style.Px(composerCapsuleHeight), Radius: composerCapsuleRadius, Padding: style.Pad(
-
-			0, Space3)}).
-		Transition(motionFeedback())
-	// 实时状态胶囊用强调色描边，普通胶囊用通用描边。
-	if capsule.Live {
-		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Border(Hairline, ThemeAccent())
-	} else {
-		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Border(Hairline, ThemeBorder())
-	}
+	feedbackMotion := motionFeedback()
+	var btn ui.Element
+	btn = ui.ButtonBase().Key(capsule.Key).
+		Label(capsule.Label)
+	btn.Style(func() ui.Style {
+		// 弹层展开时保持高亮，避免指针移进浮层后胶囊看起来被选中又落空。
+		open := capsule.PopoverOpen != nil && capsule.PopoverOpen.Get()
+		surface := ThemeSurface()
+		hoverBg := buttonOverlay(surface, ThemeHover())
+		bg := surface
+		if open {
+			bg = hoverBg
+		}
+		borderColor := ThemeBorder()
+		if capsule.Live {
+			borderColor = ThemeAccent()
+		}
+		st := ui.Style{
+			Height:      style.Px(composerCapsuleHeight),
+			Radius:      composerCapsuleRadius,
+			Padding:     style.Pad(0, Space3),
+			Background:  bg,
+			BorderWidth: Hairline,
+			BorderColor: borderColor,
+			Hover:       &ui.Style{Background: hoverBg},
+		}
+		if capsule.MaxWidth > 0 {
+			st.MaxWidth = style.Px(capsule.MaxWidth)
+		}
+		return st.With(composerPressStyle(true)).With(feedbackMotion)
+	})
 	if capsule.Tooltip != "" {
 		btn.Tooltip(capsule.Tooltip)
-	}
-	if capsule.MaxWidth > 0 {
-		// TODO(mygo 1.0): .MaxWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.MaxWidth(capsule.MaxWidth)
-	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if open || btn.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Background(ThemeHover().Over(ThemeSurface()))
-	} else {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Background(ThemeSurface())
 	}
 	if capsule.OnClick != nil {
 		btn.OnClick(capsule.OnClick)
 	}
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	scale := motionPressScale(btn, "button-press-scale", true && btn.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	btn.Scale(scale, scale)
 	btn.Children(func() {
 		ui.Row().Key(capsule.Key + "-content").
 			Style(ui.Style{Gap: composerCapsuleGap, Align: style.Center}).
 			Children(func() {
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if capsule.Live {
 					renderComposerCapsuleLiveDot(capsule)
 				} else if capsule.Icon != nil {
 					ui.Icon(capsule.Icon).
-						Style(ui.Style{Width: style.Px(composerCapsuleIconSize), Height: style.Px(composerCapsuleIconSize), TextColor: ThemeSecondaryText(), NoShrink: true})
+						Style(func() ui.Style {
+							return ui.Style{Width: style.Px(composerCapsuleIconSize), Height: style.Px(composerCapsuleIconSize), TextColor: ThemeSecondaryText(), NoShrink: true}
+						})
 				}
 				ui.Text(capsule.Text).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1})
+					Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1}
+					})
 				if capsule.OnDismiss != nil {
 					renderComposerCapsuleDismiss(capsule)
 				}
 			})
 	})
 	if capsule.PopoverOpen != nil && capsule.PopoverBody != nil && capsule.PopoverKey != "" {
-		// TODO(mygo 1.0): appPopoverAbove no longer takes a context: give the key to the element it makes with .Key
 		appPopoverAbove(btn, capsule.PopoverOpen, capsule.PopoverDismiss, capsule.PopoverBody)
 	}
 }
 
 // renderComposerCapsuleLiveDot 以派发占位胶囊的三角波重绘圆点，不重建视图。
 func renderComposerCapsuleLiveDot(capsule composerCapsule) {
-	color := ThemeAccent()
-	ui.Box().Key(capsule.Key + "-live-dot").
-		Style(ui.Style{Width: style.Px(composerCapsuleLiveDotSize), Height: style.Px(composerCapsuleLiveDotSize), Radius: RadiusPill}).
-		Draw(func(p *ui.Painter, r ui.Rect) {
-			pulse := 1.0
-			if !reduceMotion() {
-				pulse = swarmDispatchPulseAlpha(p.Now())
-				p.After(swarmDispatchPulsePeriod / swarmDispatchPulseSteps)
-			}
-			p.Fill(r, color.Alpha(float32(pulse)), r.H/2)
-		})
+	dot := ui.Box().Key(capsule.Key + "-live-dot").
+		Style(ui.Style{Width: style.Px(composerCapsuleLiveDotSize), Height: style.Px(composerCapsuleLiveDotSize), Radius: RadiusPill})
+	ui.Effect(func() {
+		reduceMotion()
+		ThemeAccent()
+		dot.Repaint()
+	})
+	dot.Draw(func(p *ui.Painter, r ui.Rect) {
+		color := ui.Untrack(ThemeAccent)
+		pulse := 1.0
+		if !reduceMotionPeek() && !p.ReduceMotion() {
+			pulse = swarmDispatchPulseAlpha(p.Now())
+			p.AnimationFrameRate(float32(swarmDispatchPulseSteps) / float32(swarmDispatchPulsePeriod.Seconds()))
+		}
+		p.Fill(r, color.Alpha(float32(pulse)), r.H/2)
+	})
 }
 
 // renderComposerCapsuleDismiss 渲染胶囊尾随的关闭按钮：点击只关闭胶囊本身。
 // 框架按命中链最内层的可交互元素派发点击，所以点关闭不会同时触发胶囊主体的点击。
 func renderComposerCapsuleDismiss(capsule composerCapsule) {
-	closeBtn := ui.ButtonBase().Key(capsule.Key + "-dismiss").
+	var closeBtn ui.Element
+	closeBtn = ui.ButtonBase().Key(capsule.Key + "-dismiss").
 		Label(capsule.DismissLabel).
-		Style(ui.Style{Width: style.Px(composerCapsuleDismissSize), Height: style.Px(composerCapsuleDismissSize), Radius: RadiusPill, Background: style.Transparent}).
 		OnClick(capsule.OnDismiss)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	composerHoverBg(closeBtn, closeBtn.Hovered())
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	scale := motionPressScale(closeBtn, "button-press-scale", true && closeBtn.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	closeBtn.Scale(scale, scale)
+	closeBtn.Style(func() ui.Style {
+		return ui.Style{
+			Width:  style.Px(composerCapsuleDismissSize),
+			Height: style.Px(composerCapsuleDismissSize),
+			Radius: RadiusPill,
+		}.With(composerHoverBgStyle(false, false)).With(composerPressStyle(true))
+	})
 	closeBtn.Children(func() {
 		ui.Icon(IconX()).
-			Style(ui.Style{Width: style.Px(composerCapsuleIconSize), Height: style.Px(composerCapsuleIconSize), TextColor: ThemeSecondaryText()})
+			Style(func() ui.Style {
+				return ui.Style{Width: style.Px(composerCapsuleIconSize), Height: style.Px(composerCapsuleIconSize), TextColor: ThemeSecondaryText()}
+			})
 	})
 }
 
@@ -255,6 +263,7 @@ func composerBackgroundTasksCapsule(s *chatState, threadID string) (composerCaps
 			afterNextSecond()
 		}
 	}
+	openSig := s.composerView.backgroundTasksOpenSignal()
 	return composerCapsule{
 		Key:     "composer-background-tasks-pill",
 		Label:   data.title(),
@@ -262,14 +271,10 @@ func composerBackgroundTasksCapsule(s *chatState, threadID string) (composerCaps
 		Live:    true,
 		Text:    backgroundTasksStatusText(name, elapsed, hasStart, data.total()-1),
 		OnClick: func() {
-			if s.composerView.backgroundTasksOpen {
-				closeBackgroundTasks(s)
-			} else {
-				s.composerView.backgroundTasksOpen = true
-			}
+			togglePopoverOpen(openSig)
 		},
 		PopoverKey:     "composer-background-tasks-popover",
-		PopoverOpen:    &s.composerView.backgroundTasksOpen,
+		PopoverOpen:    openSig,
 		PopoverDismiss: func() { closeBackgroundTasks(s) },
 		PopoverBody: func() {
 			renderBackgroundTasksPanel(s, "background-tasks-panel", data, func() {

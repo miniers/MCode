@@ -40,86 +40,89 @@ func renderSwarmQuestionBanner(s *chatState) {
 	if s == nil || s.embeddedBee {
 		return
 	}
+	ui.Dynamic(func() {
+		s.track()
+		hp := getSwarmPanelState(s)
+		if hp == nil {
+			return
+		}
+		// 有效子线程列表读派生视图（状态变化时只算一次），不再每帧重建一份 bee 切片。
+		view := swarmStateViewFor(s)
+		if view == nil {
+			return
+		}
 
-	hp := getSwarmPanelState(s)
-	if hp == nil {
-		return
-	}
-	// 有效子线程列表读派生视图（状态变化时只算一次），不再每帧重建一份 bee 切片。
-	view := swarmStateViewFor(s)
-	if view == nil {
-		return
-	}
+		leadID := strings.TrimSpace(view.leadID)
+		if leadID == "" {
+			return
+		}
+		bees := swarmBeesWithPendingQuestion(view.active)
+		if len(bees) == 0 {
+			return
+		}
 
-	leadID := strings.TrimSpace(view.leadID)
-	if leadID == "" {
-		return
-	}
-	bees := swarmBeesWithPendingQuestion(view.active)
-	if len(bees) == 0 {
-		return
-	}
-
-	f := swarmFloatFrameFor(s)
-	pending := bees[:0]
-	var answeredKeys []string
-	for _, h := range bees {
-		if beeQuestionAnsweredInChild(s, h) {
-			if h.PendingQuestion != nil {
-				answeredKeys = append(answeredKeys, swarmQuestionBannerKey(leadID, h.ThreadID)+"/"+h.PendingQuestion.RequestID)
+		f := swarmFloatFrameFor(s)
+		pending := bees[:0]
+		var answeredKeys []string
+		for _, h := range bees {
+			if beeQuestionAnsweredInChild(s, h) {
+				if h.PendingQuestion != nil {
+					answeredKeys = append(answeredKeys, swarmQuestionBannerKey(leadID, h.ThreadID)+"/"+h.PendingQuestion.RequestID)
+				}
+				continue
 			}
-			continue
+			if beeQuestionShownInFloat(s, f, h) {
+				continue
+			}
+			pending = append(pending, h)
 		}
-		if beeQuestionShownInFloat(s, f, h) {
-			continue
+		if len(answeredKeys) > 0 {
+			swarmPanelMu.Lock()
+			loaded := hp.loaded
+			swarmPanelMu.Unlock()
+			if loaded {
+				maybeRefreshSwarmForAnsweredBees(s, answeredKeys)
+			}
 		}
-		pending = append(pending, h)
-	}
-	if len(answeredKeys) > 0 {
-		swarmPanelMu.Lock()
-		loaded := hp.loaded
-		swarmPanelMu.Unlock()
-		if loaded {
-			maybeRefreshSwarmForAnsweredBees(s, answeredKeys)
+		if len(pending) == 0 {
+			return
 		}
-	}
-	if len(pending) == 0 {
-		return
-	}
 
-	shown := pending
-	hidden := 0
-	if len(shown) > swarmQuestionBannerMaxRows {
-		hidden = len(shown) - swarmQuestionBannerMaxRows
-		shown = shown[:swarmQuestionBannerMaxRows]
-	}
+		shown := pending
+		hidden := 0
+		if len(shown) > swarmQuestionBannerMaxRows {
+			hidden = len(shown) - swarmQuestionBannerMaxRows
+			shown = shown[:swarmQuestionBannerMaxRows]
+		}
 
-	accent := ThemeWarning()
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	ui.Row().Key("swarm-question-banner-container").
-		Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
-			0), Justify: style.Center, Padding: style.Pad(
-
-			0, Space6, Space2, Space6)}).
-		PassThrough().
-		Transition(motionCollapse()).
-		Children(func() {
-			ui.Column().Key("swarm-question-banner-stack").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), MaxWidth: style.Px(composerDockMaxWidth), Gap: Space2}).PassThrough().Children(func() {
-				for i, h := range shown {
-					if i == 0 {
-						renderSwarmQuestionBannerInline(s, leadID, h, accent)
-					} else {
-						renderSwarmQuestionBannerRow(s, leadID, h, accent)
+		ui.Row().Key("swarm-question-banner-container").
+			Style(func() ui.Style {
+				return ui.Style{
+					Width: style.Fill, MinWidth: style.Px(0), Justify: style.Center,
+					Padding: style.Pad(0, Space6, Space2, Space6),
+				}.With(motionCollapse())
+			}).
+			PassThrough().
+			Children(func() {
+				ui.Column().Key("swarm-question-banner-stack").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), MaxWidth: style.Px(composerDockMaxWidth), Gap: Space2}).PassThrough().Children(func() {
+					accent := ThemeWarning()
+					for i, h := range shown {
+						if i == 0 {
+							renderSwarmQuestionBannerInline(s, leadID, h, accent)
+						} else {
+							renderSwarmQuestionBannerRow(s, leadID, h, accent)
+						}
 					}
-				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if hidden > 0 {
-					ui.Text(locale.T("swmQuestionMoreBees", "count", hidden)).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}).
-						Selectable()
-				}
+					if hidden > 0 {
+						ui.Text(locale.T("swmQuestionMoreBees", "count", hidden)).
+							Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}
+							}).
+							Selectable()
+					}
+				})
 			})
-		})
+	})
 }
 
 // beeQuestionAnsweredInChild 检查已存在的子会话状态是否已提交/跳过当前待答提问，
@@ -273,19 +276,23 @@ func renderSwarmQuestionBannerInline(s *chatState, leadID string, h SwarmBee, ac
 		}
 	}
 
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	ui.Column().Key(key).Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Gap: Space2}).Transition(motionListItem()).Children(func() {
+	ui.Column().Key(key).Style(func() ui.Style {
+		return ui.Style{Width: style.Fill, MinWidth: style.Px(0), Gap: Space2}.With(motionListItem())
+	}).Children(func() {
 		renderSwarmQuestionBannerHeaderRow(s, leadID, h, accent, key, locale.T("swmQuestionAsking", "name", name), swarmQuestionBannerFullSummary(h), forwarding, forwarded)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if hasAppr {
-			ui.Column().Key(key + "-inline-card").Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0)}).Transition(motionCollapse()).Children(func() {
+			ui.Column().Key(key + "-inline-card").Style(func() ui.Style {
+				return ui.Style{Width: style.Fill, MinWidth: style.Px(0)}.With(motionCollapse())
+			}).Children(func() {
+				// TODO(mygo 1.0): 等待 approval.go 迁移（renderQuestionCard）
 				renderQuestionCard(child, appr, responding)
 			})
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errText != "" {
 			ui.Text(locale.T("swmQuestionErrForward", "err", errText)).
-				Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 2})
+				Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 2}
+				})
 		}
 	})
 }
@@ -304,13 +311,15 @@ func renderSwarmQuestionBannerRow(s *chatState, leadID string, h SwarmBee, accen
 	fullSummary := swarmQuestionBannerFullSummary(h)
 	summary := swarmQuestionSingleLine(fullSummary, swarmQuestionBannerMaxRunes)
 
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	ui.Column().Key(key).Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Gap: Space1}).Transition(motionListItem()).Children(func() {
+	ui.Column().Key(key).Style(func() ui.Style {
+		return ui.Style{Width: style.Fill, MinWidth: style.Px(0), Gap: Space1}.With(motionListItem())
+	}).Children(func() {
 		renderSwarmQuestionBannerHeaderRow(s, leadID, h, accent, key, summary, fullSummary, forwarding, forwarded)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errText != "" {
 			ui.Text(locale.T("swmQuestionErrForward", "err", errText)).
-				Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 2})
+				Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 2}
+				})
 		}
 	})
 }
@@ -319,53 +328,71 @@ func renderSwarmQuestionBannerRow(s *chatState, leadID string, h SwarmBee, accen
 func renderSwarmQuestionBannerHeaderRow(s *chatState, leadID string, h SwarmBee, accent style.Color, key, summary, tooltip string, forwarding, forwarded bool) {
 	c := ui.Current()
 	ui.Row().Key(key + "-row").
-		Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
-			0), Wrap: true, Radius: RadiusXL, Background: accent.Alpha(0.10).Over(ThemeSurface()), BorderWidth: 1, BorderColor: accent.Alpha(0.40), Padding: style.Pad(
-
-			Space3, Space4, Space3, Space3), Gap: Space3, Align: style.Center}).
+		Style(func() ui.Style {
+			a := ThemeWarning()
+			return ui.Style{
+				Width: style.Fill, MinWidth: style.Px(0), Wrap: true, Radius: RadiusXL,
+				Background:  buttonOverlay(ThemeSurface(), a.Alpha(0.10)),
+				BorderWidth: 1, BorderColor: a.Alpha(0.40),
+				Padding: style.Pad(Space3, Space4, Space3, Space3), Gap: Space3, Align: style.Center,
+			}
+		}).
 		Children(func() {
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): Basis is gone: set Width (in a row) or Height (in a column), with Grow
 			ui.Row().Key(key + "-summary").
-				Style(ui.Style{Grow: 1, MinWidth: style.Px(
-
-					0), Gap: Space3, Align: style.Center}).Basis(240).
-				Shrink(1).
+				Style(ui.Style{Width: style.Px(240), Grow: 1, MinWidth: style.Px(0), Gap: Space3, Align: style.Center}).
 				Children(func() {
 					ui.Box().Key(key + "-avatar-wrap").Label(locale.T("swmQuestionAvatarA11y", "name", h.Name)).Style(ui.Style{NoShrink: true}).Children(func() {
 						renderSwarmGlyph(key+"-avatar", h, 22)
 					})
-					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					ui.Text(summary).
-						Style(ui.Style{Grow: 1, MinWidth: style.Px(
-							0), FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 2, Ellipsis: "…"}).Shrink(1).
+						Style(func() ui.Style {
+							return ui.Style{Grow: 1, MinWidth: style.Px(0), FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 2, Ellipsis: "…"}
+						}).
 						Tooltip(tooltip)
 				})
 			ui.Row().Key(key + "-actions").
-				Style(ui.Style{Wrap: true, MinWidth: style.Px(
-					0), Gap: Space2, Align: style.Center}).
+				Style(ui.Style{Wrap: true, MinWidth: style.Px(0), Gap: Space2, Align: style.Center}).
 				Children(func() {
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if forwarded {
-						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 						ui.Text(locale.T("swmQuestionForwarded")).
-							Style(ui.Style{MinWidth: style.Px(0), FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}).Shrink(1).
+							Style(func() ui.Style {
+								return ui.Style{MinWidth: style.Px(0), FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}
+							}).
 							Selectable()
 					} else {
-						now := c.Now()
-						if hint := swarmQuestionAutoForwardHint(h.PendingQuestion, now); hint != "" {
-							if d, ok := swarmQuestionAutoForwardNextChange(h.PendingQuestion, now); ok {
-								c.After(d)
+						nowSig := ui.NewSignal(c.Now())
+						var cancel func()
+						stop := func() {
+							if cancel != nil {
+								cancel()
+								cancel = nil
 							}
-							ui.Text(hint).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), FontFeatures: "tnum", TextColor: ThemeSecondaryText(), MaxLines: 1})
 						}
+						ui.Effect(func() {
+							now := nowSig.Get()
+							stop()
+							if d, ok := swarmQuestionAutoForwardNextChange(h.PendingQuestion, now); ok {
+								cancel = c.After(d, func() {
+									nowSig.Set(c.Now())
+								})
+							}
+						})
+						ui.OnCleanup(stop)
+						ui.Show(func() bool {
+							return swarmQuestionAutoForwardHint(h.PendingQuestion, nowSig.Get()) != ""
+						}, func() {
+							ui.Text(func() string {
+								return swarmQuestionAutoForwardHint(h.PendingQuestion, nowSig.Get())
+							}).Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeFootnote), FontFeatures: "tnum", TextColor: ThemeSecondaryText(), MaxLines: 1}
+							})
+						})
 						Button(ButtonOpts{
 							Key:     key + "-forward",
 							Text:    locale.T("swmQuestionForwardBtn"),
 							Variant: ButtonSecondary,
 							Size:    ControlSM,
-							Loading: forwarding,
+							Loading: func() bool { return forwarding },
 							Tooltip: locale.T("swmQuestionForwardTip"),
 							OnClick: func() {
 								forwardSwarmQuestion(s, leadID, h)

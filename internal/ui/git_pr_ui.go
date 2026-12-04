@@ -724,88 +724,84 @@ func (s *chatState) fetchGitPRConflicts(number int, base string, detailSeq uint6
 
 // renderGitPRWindow 渲染 PR 独立窗口的内容。
 func renderGitPRWindow(s *chatState) {
-	c := ui.Current()
-	applyAppTheme()
 	if s == nil {
 		return
 	}
+	c := ui.Current()
+	applyAppTheme()
 	st := getGitPRDialogState(s)
-	st.mu.Lock()
-	open := st.open
-	listLoading := st.listLoading
-	listErr := st.listErr
-	prs := append([]git.PRSummary(nil), st.prs...)
-	selected := st.selected
-	detailLoading := st.detailLoading
-	detailErr := st.detailErr
-	var detail *git.PRDetail
-	if st.detail != nil {
-		loaded := *st.detail
-		detail = &loaded
-	}
-	st.mu.Unlock()
 
-	if !open {
-		return
-	}
-
-	_, winH := c.Size()
-	contentH := max(0, winH-beeWindowStripHeight-2*Space5)
-
-	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
-	ui.Column().Key("git-pr-window-root").
-		Label(locale.T("gitPRWindow")).
-		Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeWindowBg(), Overflow: style.Clip}).
-		Children(func() {
-			// TODO(mygo 1.0):  (left as it is: the if has an init, an else, or leaves the function)
-			// TODO(mygo 1.0): c.Shortcut(mods, key) is gone: use ui.Shortcut(mods, key, func() { … })
-			// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
-			if c.Shortcut(0, ui.KeyEscape) {
-				s.closeGitPRDialog()
-				return
-			}
-
-			stripLeading, stripTrailing := beeWindowStripInsets(titleBarGOOS, c.TitleBar())
-			ui.Row().Key("git-pr-window-strip").
-				DragWindow().
-				Style(ui.Style{Width: style.Fill, Height: style.Px(
-					beeWindowStripHeight), Align: style.Center, Padding: style.Pad(
-
-					0, stripTrailing, 0, stripLeading), Gap: Space2, Borders: style.Pad(
-
-					0, 0, Hairline, 0), BorderColor: ThemeBorder()}).
-				Children(func() {
-					ui.Text("Pull Request").
-						Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
-					ui.Spacer()
-					IconButton(IconButtonProps{
-						Key:     "modal-git-pr-refresh",
-						Icon:    IconRefreshCw(),
-						Label:   locale.T("gitRefresh"),
-						Variant: ButtonGhost,
-						Loading: listLoading,
-						OnClick: func() { s.refreshGitPRList() },
-					})
-				})
-
-			ui.Column().Key("git-pr-window-body").
-				Style(ui.Style{Grow: 1, MinHeight: style.Px(
-					0), Width: style.Fill, Padding: style.Pad(
-
-					Space5)}).
-				Children(func() {
-					ui.Row().Key("modal-git-pr-body").
-						Label(locale.T("gitPRContentArea")).
-						Style(ui.Style{Width: style.Fill, Gap: Space4, Align: style.Start}).
-						Children(func() {
-							renderGitPRListPane(s, prs, selected, listLoading, listErr, contentH)
-							ui.Column().Key("modal-git-pr-divider").
-								Style(ui.Style{Width: style.Px(Hairline), Height: style.Px(
-									contentH), NoShrink: true, Background: ThemeHairline()})
-							renderGitPRDetailPane(s, detail, selected, detailLoading, detailErr, contentH)
-						})
-				})
+	ui.Show(func() bool {
+		s.track()
+		st.mu.Lock()
+		on := st.open
+		st.mu.Unlock()
+		return on
+	}, func() {
+		size := c.Size()
+		contentH := func() float32 {
+			return max(0, size.Get().Height-beeWindowStripHeight-2*Space5)
+		}
+		ui.Shortcut(0, ui.KeyEscape, func() {
+			s.closeGitPRDialog()
 		})
+
+		ui.Column().Key("git-pr-window-root").
+			Label(locale.T("gitPRWindow")).
+			Style(func() ui.Style {
+				return ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeWindowBg(), Overflow: style.Clip}
+			}).
+			Children(func() {
+				titleBar := c.TitleBar()
+				ui.Row().Key("git-pr-window-strip").
+					DragWindow().
+					Style(func() ui.Style {
+						stripLeading, stripTrailing := beeWindowStripInsets(titleBarGOOS, titleBar.Get())
+						return ui.Style{
+							Width: style.Fill, Height: style.Px(beeWindowStripHeight), Align: style.Center,
+							Padding: style.Pad(0, stripTrailing, 0, stripLeading), Gap: Space2,
+							Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder(),
+						}
+					}).
+					Children(func() {
+						ui.Text("Pull Request").
+							Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1}
+							})
+						ui.Spacer()
+						IconButton(IconButtonProps{
+							Key:     "modal-git-pr-refresh",
+							Icon:    IconRefreshCw(),
+							Label:   locale.T("gitRefresh"),
+							Variant: ButtonGhost,
+							Loading: func() bool {
+								s.track()
+								st.mu.Lock()
+								loading := st.listLoading
+								st.mu.Unlock()
+								return loading
+							},
+							OnClick: func() { s.refreshGitPRList() },
+						})
+					})
+
+				ui.Column().Key("git-pr-window-body").
+					Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Padding: style.Pad(Space5)}).
+					Children(func() {
+						ui.Row().Key("modal-git-pr-body").
+							Label(locale.T("gitPRContentArea")).
+							Style(ui.Style{Width: style.Fill, Gap: Space4, Align: style.Start}).
+							Children(func() {
+								renderGitPRListPaneLive(s, st, contentH)
+								ui.Column().Key("modal-git-pr-divider").
+									Style(func() ui.Style {
+										return ui.Style{Width: style.Px(Hairline), Height: style.Px(contentH()), NoShrink: true, Background: ThemeHairline()}
+									})
+								renderGitPRDetailPaneLive(s, st, contentH)
+							})
+					})
+			})
+	})
 }
 
 // renderGitPREmptyState 渲染没有开放 PR 时的空状态：图标、标题与创建入口。
@@ -824,7 +820,7 @@ func renderGitPREmptyState(s *chatState, threadID string) {
 					Key:      "modal-git-pr-empty-create",
 					Text:     locale.T("gitCreatePR"),
 					Variant:  ButtonPrimary,
-					Disabled: repoURL == "",
+					Disabled: func() bool { return repoURL == "" },
 					Tooltip:  tip,
 					OnClick: func() {
 						s.closeGitPRDialog()
@@ -850,6 +846,91 @@ func gitPRRemoteURL(s *chatState, threadID string) string {
 		ps.mu.Unlock()
 	}
 	return normalizeGitRemoteURL(state.RemoteURL)
+}
+
+// renderGitPRListPaneLive 渲染响应式的 PR 左列，保持搜索框与筛选按钮锚点不随状态更新重建。
+func renderGitPRListPaneLive(s *chatState, st *gitPRDialogState, contentHFn func() float32) {
+	querySig := ui.NewSignal("")
+	filterOpenSig := ui.NewSignal(false)
+	if s != nil && st != nil {
+		ui.Watch(func() uint64 {
+			s.track()
+			return s.rev.n.Load()
+		}, func(_, _ uint64) {
+			st.mu.Lock()
+			q, fOpen := st.query, st.filterOpen
+			st.mu.Unlock()
+			if querySig.Peek() != q {
+				querySig.Set(q)
+			}
+			filterOpenSig.Set(fOpen)
+		})
+	}
+	ui.Column().Key("modal-git-pr-list-pane").
+		Style(ui.Style{Width: style.Px(gitPRListPaneWidth), NoShrink: true, Gap: Space2}).
+		Children(func() {
+			renderGitPRListControls(s, st, querySig, filterOpenSig)
+			ui.Dynamic(func() {
+				s.track()
+				st.mu.Lock()
+				prs := append([]git.PRSummary(nil), st.prs...)
+				selected := st.selected
+				loading := st.listLoading
+				errText := st.listErr
+				threadID := st.threadID
+				view := st.view
+				prState := st.prState
+				filterAuthor := st.filterAuthor
+				filterLabel := st.filterLabel
+				filterBase := st.filterBase
+				hideDraft := st.hideDraft
+				st.mu.Unlock()
+
+				query := querySig.Get()
+				activeCount := gitPRActiveFilterCount(prState, filterAuthor, filterLabel, filterBase, hideDraft)
+				hasFilterOrQuery := activeCount > 0 || strings.TrimSpace(query) != ""
+				listH := max(0, contentHFn()-2*ControlMD-2*Space2)
+				if errText != "" && len(prs) > 0 {
+					listH = max(0, listH-ControlSM-Space2)
+				}
+
+				switch {
+				case loading && len(prs) == 0:
+					ui.Column().Key("modal-git-pr-list-loading").Style(ui.Style{Width: style.Fill}).Label(locale.T("gitPRLoadingList")).Children(func() {
+						renderSkeletonRows("modal-git-pr-list-skeleton", 6, uiFont(TypeBody)+Space2, Space2)
+					})
+				case errText != "" && len(prs) == 0:
+					renderGitPRListError(s, errText)
+				default:
+					filtered := filterGitPRs(prs, gitPRFilter{
+						Query:     query,
+						Author:    filterAuthor,
+						Label:     filterLabel,
+						Base:      filterBase,
+						HideDraft: hideDraft,
+					})
+					if len(filtered) == 0 {
+						renderGitPRListEmptyState(s, threadID, view, hasFilterOrQuery, listH)
+						break
+					}
+					ui.ScrollView().Key("modal-git-pr-list-scroll").
+						Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(listH)}).
+						Children(func() {
+							ui.Column().Key("modal-git-pr-list").
+								Style(ui.Style{Width: style.Fill, Gap: Space1}).
+								Children(func() {
+									for _, pr := range filtered {
+										renderGitPRListRow(s, pr, pr.Number == selected)
+									}
+								})
+						})
+				}
+
+				if errText != "" && len(prs) > 0 {
+					renderGitPRListError(s, errText)
+				}
+			})
+		})
 }
 
 // renderGitPRListPane 渲染左列：三段视图切换、搜索与筛选工具栏、加载骨架/出错提示与 PR 列表。
@@ -880,9 +961,8 @@ func renderGitPRListPane(s *chatState, prs []git.PRSummary, selected int, loadin
 	ui.Column().Key("modal-git-pr-list-pane").
 		Style(ui.Style{Width: style.Px(gitPRListPaneWidth), NoShrink: true, Gap: Space2}).
 		Children(func() {
-			renderGitPRListControls(s, st, threadID, view, query, activeCount)
+			renderGitPRListControls(s, st, ui.NewSignal(query), ui.NewSignal(false))
 
-			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case loading && len(prs) == 0:
 				ui.Column().Key("modal-git-pr-list-loading").Style(ui.Style{Width: style.Fill}).Label(locale.T("gitPRLoadingList")).Children(func() {
@@ -903,8 +983,7 @@ func renderGitPRListPane(s *chatState, prs []git.PRSummary, selected int, loadin
 					break
 				}
 				ui.ScrollView().Key("modal-git-pr-list-scroll").
-					Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(
-						listH)}).
+					Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(listH)}).
 					Children(func() {
 						ui.Column().Key("modal-git-pr-list").
 							Style(ui.Style{Width: style.Fill, Gap: Space1}).
@@ -970,29 +1049,33 @@ func renderGitPRListRow(s *chatState, pr git.PRSummary, active bool) {
 	key := fmt.Sprintf("modal-git-pr-row-%d", pr.Number)
 	row := ui.ButtonBase().Key(key).
 		Label(locale.T("gitPRViewItemAria", "number", pr.Number, "title", pr.Title)).
-		Style(ui.Style{Padding: style.Pad(Space2, Space3), Radius: RadiusMD, Width: style.Fill, Justify: style.Start, Align: style.Start}).
+		Style(func() ui.Style {
+			st := ui.Style{Padding: style.Pad(Space2, Space3), Radius: RadiusMD, Width: style.Fill, Justify: style.Start, Align: style.Start}
+			if active {
+				st.Background = ThemeSelected()
+			} else {
+				st.Hover = &ui.Style{Background: ThemeHover()}
+			}
+			if !reduceMotion() {
+				st = st.With(motionStyle(buttonMotionStyle))
+				st.Pose = style.Pose{Scale: 1}
+				st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+			}
+			return st
+		}).
 		OnClick(func() {
 			s.selectGitPR(pr.Number)
 		})
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	scale := motionPressScale(row, "button-press-scale", row.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	row.Scale(scale, scale)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if active {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(ThemeSelected())
-	} else if row.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(ThemeHover())
-	}
 
-	dotColor := ThemeSuccess()
-	stateLower := strings.ToLower(strings.TrimSpace(pr.State))
-	if stateLower == "merged" {
-		dotColor = ThemePlan()
-	} else if pr.IsDraft || stateLower == "closed" {
-		dotColor = ThemeSecondaryText()
+	dotColor := func() style.Color {
+		stateLower := strings.ToLower(strings.TrimSpace(pr.State))
+		if stateLower == "merged" {
+			return ThemePlan()
+		}
+		if pr.IsDraft || stateLower == "closed" {
+			return ThemeSecondaryText()
+		}
+		return ThemeSuccess()
 	}
 
 	row.Children(func() {
@@ -1003,39 +1086,54 @@ func renderGitPRListRow(s *chatState, pr git.PRSummary, active bool) {
 					Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
 					Children(func() {
 						ui.Box().Key(key + "-dot").
-							Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, NoShrink: true, Background: dotColor})
-						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+							Style(func() ui.Style {
+								return ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, NoShrink: true, Background: dotColor()}
+							})
 						ui.Text(pr.Title).
-							Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(
+							Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)}
+							})
 
-								0)}).Shrink(1)
-
-						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-						if icon, color, tip := gitPRCIIcon(pr.ChecksState); icon != nil {
-							ui.Icon(icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: color}).Tooltip(tip)
+						if icon, colorFn, tip := gitPRCIIconFn(pr.ChecksState); icon != nil {
+							ui.Icon(icon).Style(func() ui.Style {
+								return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: colorFn()}
+							}).Tooltip(tip)
 						}
 					})
 				ui.Row().Key(key + "-line2").
-					Style(ui.Style{Width: style.Fill, Gap: Space2, Padding: style.Pad(
-
-						0, 0, 0, Space4), Align: style.Center}).
+					Style(ui.Style{Width: style.Fill, Gap: Space2, Padding: style.Pad(0, 0, 0, Space4), Align: style.Center}).
 					Children(func() {
-						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 						ui.Text(gitPRListSecondLine(pr)).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(
+							Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)}
+							})
 
-								0)}).Shrink(1)
-
-						// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						switch strings.ToUpper(strings.TrimSpace(pr.ReviewDecision)) {
 						case "APPROVED":
-							ui.Icon(IconUserRoundCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()}).Tooltip(locale.T("gitPRApproved"))
+							ui.Icon(IconUserRoundCheck()).Style(func() ui.Style {
+								return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()}
+							}).Tooltip(locale.T("gitPRApproved"))
 						case "CHANGES_REQUESTED":
-							ui.Icon(IconPencilLine()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeWarning()}).Tooltip(locale.T("gitPRChangesRequested"))
+							ui.Icon(IconPencilLine()).Style(func() ui.Style {
+								return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeWarning()}
+							}).Tooltip(locale.T("gitPRChangesRequested"))
 						}
 					})
 			})
 	})
+}
+
+func gitPRCIIconFn(checksState string) (*ui.SVG, func() style.Color, string) {
+	switch gitPRCheckState(checksState) {
+	case "success":
+		return IconCircleCheck(), ThemeSuccess, locale.T("gitPRChecksPassed")
+	case "failure":
+		return IconCircleX(), ThemeDanger, locale.T("gitPRChecksFailed")
+	case "pending":
+		return IconClock(), ThemeWarning, locale.T("gitPRChecksPending")
+	default:
+		return nil, nil, ""
+	}
 }
 
 // gitPRListMeta 拼出列表第二行：作者与分支。
@@ -1065,6 +1163,85 @@ func renderGitPRTag(key, text string) {
 	Badge(key, text, ToneNeutral)
 }
 
+// renderGitPRDetailPaneLive 渲染响应式的右侧详情列，仅在选中编号或加载态/错误态切换时重建详情主体。
+func renderGitPRDetailPaneLive(s *chatState, st *gitPRDialogState, contentHFn func() float32) {
+	type detailKey struct {
+		mode      string
+		selected  int
+		errText   string
+		detailNum int
+	}
+	keyMemo := ui.NewMemo(func() detailKey {
+		s.track()
+		st.mu.Lock()
+		selected := st.selected
+		loading := st.detailLoading
+		errText := st.detailErr
+		hasDetail := st.detail != nil
+		detailNum := 0
+		if st.detail != nil {
+			detailNum = st.detail.Number
+		}
+		st.mu.Unlock()
+		switch {
+		case selected == 0:
+			return detailKey{mode: "empty"}
+		case loading && !hasDetail:
+			return detailKey{mode: "loading", selected: selected}
+		case errText != "" && !hasDetail:
+			return detailKey{mode: "err", selected: selected, errText: errText}
+		case !hasDetail:
+			return detailKey{mode: "nil", selected: selected}
+		default:
+			return detailKey{mode: "detail", selected: selected, detailNum: detailNum}
+		}
+	})
+	ui.Column().Key("modal-git-pr-detail-pane").
+		Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space3}).
+		Children(func() {
+			ui.Dynamic(func() {
+				k := keyMemo.Get()
+				switch k.mode {
+				case "empty", "nil":
+				case "loading":
+					ui.Column().Key("modal-git-pr-detail-loading").Style(ui.Style{Width: style.Fill}).Label(locale.T("gitPRLoadingDetail")).Children(func() {
+						renderSkeletonRows("modal-git-pr-detail-skeleton", 5, uiFont(TypeBody)+Space2, Space3)
+					})
+				case "err":
+					ui.Text(k.errText).
+						Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 4}
+						})
+				case "detail":
+					st.mu.Lock()
+					var detailCopy git.PRDetail
+					has := st.detail != nil
+					if has {
+						detailCopy = *st.detail
+					}
+					st.mu.Unlock()
+					if has {
+						renderGitPRDetailLive(s, st, detailCopy, contentHFn)
+					}
+				}
+			})
+			ui.Dynamic(func() {
+				s.track()
+				st.mu.Lock()
+				hasDetail := st.detail != nil
+				errText := st.detailErr
+				st.mu.Unlock()
+				if errText != "" && hasDetail {
+					ui.Text(errText).
+						Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1}
+						}).
+						Tooltip(errText)
+				}
+			})
+		})
+}
+
 // renderGitPRDetailPane 渲染右列：加载骨架/出错提示，或选中项的详情。
 func renderGitPRDetailPane(s *chatState, detail *git.PRDetail, selected int, loading bool, errText string, contentH float32) {
 	detailH := contentH
@@ -1073,10 +1250,8 @@ func renderGitPRDetailPane(s *chatState, detail *git.PRDetail, selected int, loa
 		detailH = max(0, contentH-ControlSM-Space3)
 	}
 	ui.Column().Key("modal-git-pr-detail-pane").
-		Style(ui.Style{Grow: 1, MinWidth: style.Px(
-			0), Gap: Space3}).
+		Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space3}).
 		Children(func() {
-			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case selected == 0:
 				// 列表加载完成后会自动选中第一条；这里只在极短的过渡帧里留空。
@@ -1086,17 +1261,20 @@ func renderGitPRDetailPane(s *chatState, detail *git.PRDetail, selected int, loa
 				})
 			case errText != "" && detail == nil:
 				ui.Text(errText).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 4})
+					Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 4}
+					})
 			case detail == nil:
 				// 没有可显示的详情：保持空白，不占用位文字。
 			default:
 				renderGitPRDetail(s, *detail, detailH)
 			}
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if errText != "" && detail != nil {
 				ui.Text(errText).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1}).
+					Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1}
+					}).
 					Tooltip(errText)
 			}
 		})
@@ -1204,40 +1382,78 @@ func gitPRMergeMethodShortLabel(method string) string {
 
 // renderGitPRDetail 渲染详情：头部、状态条、标签页与概览正文/检查/评论/评审操作。
 func renderGitPRDetail(s *chatState, detail git.PRDetail, contentH float32) {
-	c := ui.Current()
-	if s != nil {
-		ensureChatMarkdown(s)
+	if s == nil {
+		return
 	}
 	st := getGitPRDialogState(s)
-	st.mu.Lock()
-	tab := st.tab
-	busy := st.actionBusy
-	actionErr := st.actionErr
-	moreOpen := st.moreMenuOpen
-	mergeOpen := st.mergeMenuOpen
-	mergeConfirm := st.mergeConfirm
-	mergeMethod := gitPRCurrentMergeMethod(st.mergeMethod)
-	statusDetailsOpen := st.statusDetailsOpen
-	checksOpen := st.checksOpen
-	var conflictFiles []string
-	if st.conflictNumber == detail.Number {
-		conflictFiles = append([]string(nil), st.conflictFiles...)
+	renderGitPRDetailLive(s, st, detail, func() float32 { return contentH })
+}
+
+func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git.PRDetail, contentHFn func() float32) {
+	c := ui.Current()
+	ensureChatMarkdown(s)
+
+	tabSig := ui.NewSignal("")
+	moreOpenSig := ui.NewSignal(false)
+	mergeOpenSig := ui.NewSignal(false)
+	statusDetailsOpenSig := ui.NewSignal(false)
+	checksOpenSig := ui.NewSignal(false)
+	busySig := ui.NewSignal("")
+	actionErrSig := ui.NewSignal("")
+	mergeConfirmSig := ui.NewSignal("")
+	mergeMethodSig := ui.NewSignal("squash")
+
+	ui.Watch(func() uint64 {
+		s.track()
+		return s.rev.n.Load()
+	}, func(_, _ uint64) {
+		st.mu.Lock()
+		tabSig.Set(st.tab)
+		moreOpenSig.Set(st.moreMenuOpen)
+		mergeOpenSig.Set(st.mergeMenuOpen)
+		statusDetailsOpenSig.Set(st.statusDetailsOpen)
+		checksOpenSig.Set(st.checksOpen)
+		busySig.Set(st.actionBusy)
+		actionErrSig.Set(st.actionErr)
+		mergeConfirmSig.Set(st.mergeConfirm)
+		mergeMethodSig.Set(gitPRCurrentMergeMethod(st.mergeMethod))
+		st.mu.Unlock()
+	})
+
+	detailNow := func() git.PRDetail {
+		s.track()
+		st.mu.Lock()
+		d := initialDetail
+		if st.detail != nil && st.detail.Number == initialDetail.Number {
+			d = *st.detail
+		}
+		st.mu.Unlock()
+		return d
 	}
-	st.mu.Unlock()
 
 	_, canCheckout := s.client.(gitPRCheckoutClient)
 	_, canAction := s.client.(gitPRActionClient)
 	_, canReview := s.client.(reviewPRClient)
 	_, canResolve := s.client.(gitPRConflictClient)
 
+	detail := initialDetail
 	title := strings.TrimSpace(detail.Title)
 	if title == "" {
 		title = fmt.Sprintf("#%d", detail.Number)
 	}
 
 	ui.Column().Key("modal-git-pr-detail").
-		Style(ui.Style{Width: style.Fill, Height: style.Px(
-			contentH), Gap: Space3}).
+		Style(func() ui.Style {
+			h := contentHFn()
+			s.track()
+			st.mu.Lock()
+			hasErr := st.detailErr != "" && st.detail != nil
+			st.mu.Unlock()
+			if hasErr {
+				h = max(0, h-ControlSM-Space3)
+			}
+			return ui.Style{Width: style.Fill, Height: style.Px(h), Gap: Space3}
+		}).
 		Children(func() {
 			// 头部：标题、元信息与右上操作。
 			ui.Column().Key("modal-git-pr-detail-head").
@@ -1246,25 +1462,29 @@ func renderGitPRDetail(s *chatState, detail git.PRDetail, contentH float32) {
 					ui.Row().Key("modal-git-pr-detail-title-row").
 						Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Start}).
 						Children(func() {
-							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							ui.Text(title).
-								Style(ui.Style{FontSize: uiFont(TypePageTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(
-
-									0)}).Shrink(1)
+							ui.Text(func() string {
+								d := detailNow()
+								t := strings.TrimSpace(d.Title)
+								if t == "" {
+									return fmt.Sprintf("#%d", d.Number)
+								}
+								return t
+							}).
+								Style(func() ui.Style {
+									return ui.Style{FontSize: uiFont(TypePageTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)}
+								})
 
 							ui.Row().Key("modal-git-pr-head-actions").
 								Style(ui.Style{Gap: Space1, NoShrink: true, Align: style.Center}).
 								Children(func() {
-									aiDisabled := busy != "" || !canCheckout || !gitPRActionsVisible(detail)
-									aiTip := gitPRActionTip(busy, "ai-review", "")
 									Button(ButtonOpts{
 										Key:      "modal-git-pr-ai-review",
 										Text:     locale.T("gitPRAIReview"),
 										Icon:     IconSparkles(),
 										Variant:  ButtonSecondary,
 										Size:     ControlMD,
-										Disabled: aiDisabled,
-										Tooltip:  aiTip,
+										Disabled: func() bool { return busySig.Get() != "" || !canCheckout || !gitPRActionsVisible(detailNow()) },
+										Tooltip:  gitPRActionTip(busySig.Peek(), "ai-review", ""),
 										OnClick: func() {
 											st.mu.Lock()
 											st.moreMenuOpen = false
@@ -1280,8 +1500,8 @@ func renderGitPRDetail(s *chatState, detail git.PRDetail, contentH float32) {
 										Tooltip:  locale.T("gitOpenInBrowser"),
 										Variant:  ButtonGhost,
 										Size:     ControlMD,
-										Disabled: detail.URL == "",
-										OnClick:  func() { c.OpenURL(detail.URL) },
+										Disabled: func() bool { return detailNow().URL == "" },
+										OnClick:  func() { c.OpenURL(detailNow().URL) },
 									})
 									moreTrigger := IconButton(IconButtonProps{
 										Key:     "modal-git-pr-more",
@@ -1290,24 +1510,26 @@ func renderGitPRDetail(s *chatState, detail git.PRDetail, contentH float32) {
 										Tooltip: locale.T("gitMoreOps"),
 										Variant: ButtonGhost,
 										Size:    ControlMD,
-										Active:  moreOpen,
+										Active:  moreOpenSig.Get,
 										OnClick: func() {
+											next := togglePopoverOpen(moreOpenSig)
 											st.mu.Lock()
-											togglePopoverOpen(&st.moreMenuOpen)
+											st.moreMenuOpen = next
 											st.mergeMenuOpen = false
 											st.mu.Unlock()
 											s.invalidate()
 										},
 									})
-									// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
-									appPopover(moreTrigger, &moreOpen, func() {
+									appPopover(moreTrigger, moreOpenSig, func() {
 										st.mu.Lock()
 										st.moreMenuOpen = false
 										st.mu.Unlock()
 										s.invalidate()
 									}, func() {
 										popoverCard(ui.Column().Key("modal-git-pr-more-menu").Style(ui.Style{Width: 216})).Style(ui.Style{Padding: style.Pad(Space1), Gap: Space0}).Children(func() {
-											checkoutDisabled := busy != "" || !canCheckout || !gitPRActionsVisible(detail)
+											d := detailNow()
+											busy := busySig.Peek()
+											checkoutDisabled := busy != "" || !canCheckout || !gitPRActionsVisible(d)
 											checkoutTip := gitPRActionTip(busy, "checkout", "")
 											elCheckout := menuRow(menuRowProps{
 												Key:      "modal-git-pr-more-checkout",
@@ -1318,6 +1540,7 @@ func renderGitPRDetail(s *chatState, detail git.PRDetail, contentH float32) {
 													st.mu.Lock()
 													st.moreMenuOpen = false
 													st.mu.Unlock()
+													moreOpenSig.Set(false)
 													s.runGitPRCheckout()
 												},
 											})
@@ -1329,12 +1552,13 @@ func renderGitPRDetail(s *chatState, detail git.PRDetail, contentH float32) {
 												Key:      "modal-git-pr-more-copy",
 												Icon:     IconCopy(),
 												Title:    locale.T("gitCopyLink"),
-												Disabled: detail.URL == "",
+												Disabled: d.URL == "",
 												OnClick: func() {
 													st.mu.Lock()
 													st.moreMenuOpen = false
 													st.mu.Unlock()
-													c.WriteClipboard(detail.URL)
+													moreOpenSig.Set(false)
+													c.WriteClipboard(d.URL)
 													s.setToast(locale.T("gitCopiedLink"))
 													s.invalidate()
 												},
@@ -1344,14 +1568,17 @@ func renderGitPRDetail(s *chatState, detail git.PRDetail, contentH float32) {
 								})
 						})
 
-					renderGitPRDetailMetaRow(detail)
+					ui.Dynamic(func() {
+						renderGitPRDetailMetaRow(detailNow())
+					})
 
-					renderGitPRStatusStrip(s, st, detail, conflictFiles, busy, mergeMethod, mergeConfirm, mergeOpen, statusDetailsOpen, canAction, canReview, canResolve)
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if actionErr != "" {
-						ui.Text(actionErr).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 3})
-					}
+					renderGitPRStatusStripLive(s, st, detailNow, busySig, mergeMethodSig, mergeConfirmSig, mergeOpenSig, statusDetailsOpenSig, canAction, canReview, canResolve)
+					ui.Show(func() bool { return actionErrSig.Get() != "" }, func() {
+						ui.Text(actionErrSig).
+							Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 3}
+							})
+					})
 				})
 
 			// Tab 栏：概览与改动。
@@ -1360,16 +1587,19 @@ func renderGitPRDetail(s *chatState, detail git.PRDetail, contentH float32) {
 				changesLabel = locale.T("gitPRTabChangesCount", "count", detail.ChangedFiles)
 			}
 			ui.Row().Key("modal-git-pr-tabs").
-				Style(ui.Style{Width: style.Fill, NoShrink: true, Gap: Space3, Padding: style.Pad(
-
-					0, 0, Space2, 0), Borders: style.Pad(
-
-					0, 0, Hairline, 0), BorderColor: ThemeHairline(), Align: style.Center}).
+				Style(func() ui.Style {
+					return ui.Style{
+						Width: style.Fill, NoShrink: true, Gap: Space3,
+						Padding:     style.Pad(0, 0, Space2, 0),
+						Borders:     style.Pad(0, 0, Hairline, 0),
+						BorderColor: ThemeHairline(), Align: style.Center,
+					}
+				}).
 				Children(func() {
 					TabButton(TabButtonProps{
 						Key:    "modal-git-pr-tab-overview",
 						Label:  locale.T("gitPROverview"),
-						Active: tab == "",
+						Active: func() bool { return tabSig.Get() == "" },
 					}, nil).OnClick(func() {
 						st.mu.Lock()
 						st.tab = ""
@@ -1379,7 +1609,7 @@ func renderGitPRDetail(s *chatState, detail git.PRDetail, contentH float32) {
 					TabButton(TabButtonProps{
 						Key:    "modal-git-pr-tab-changes",
 						Label:  changesLabel,
-						Active: tab == "changes",
+						Active: func() bool { return tabSig.Get() == "changes" },
 					}, nil).OnClick(func() {
 						st.mu.Lock()
 						st.tab = "changes"
@@ -1389,68 +1619,69 @@ func renderGitPRDetail(s *chatState, detail git.PRDetail, contentH float32) {
 					})
 				})
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if tab == "changes" {
+			ui.Show(func() bool { return tabSig.Get() == "changes" }, func() {
 				dp := getDiffPanelState(s)
 				tid := s.gitPRThreadID()
 				changesPane := ui.Column().Key("modal-git-pr-changes").
-					Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(
-
-						0), Gap: Space3})
+					Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0), Gap: Space3})
 				changesPane.Draw(func(_ *ui.Painter, r ui.Rect) {
 					if updateReviewPanelWidth(dp, r.W) {
-						// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
-						c.Invalidate()
+						c.Post(s.invalidate)
 					}
 				})
 				changesPane.Children(func() {
 					if dp == nil {
 						return
 					}
-					renderReviewBody(s, dp, changesPane, tid, reviewHost{dialog: true})
+					ui.Dynamic(func() {
+						s.track()
+						renderReviewBody(s, dp, changesPane, tid, reviewHost{dialog: true})
+					})
 					ui.Column().Key("modal-git-pr-review-bar").
-						Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(
-
-							Space3, 0, 0, 0), Borders: style.Pad(
-
-							Hairline, 0, 0, 0), BorderColor: ThemeHairline()}).
+						Style(func() ui.Style {
+							return ui.Style{
+								Width: style.Fill, NoShrink: true,
+								Padding:     style.Pad(Space3, 0, 0, 0),
+								Borders:     style.Pad(Hairline, 0, 0, 0),
+								BorderColor: ThemeHairline(),
+							}
+						}).
 						Children(func() {
-							renderReviewPRAction(s, dp, tid)
+							ui.Dynamic(func() {
+								s.track()
+								renderReviewPRAction(s, dp, tid)
+							})
 						})
 				})
-				return
-			}
-
-			// 概览滚动正文。
-			ui.ScrollView().Key("modal-git-pr-detail-scroll").
-				Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(
-
-					0)}).
-				Children(func() {
-					ui.Column().Key("modal-git-pr-overview").
-						Style(ui.Style{Width: style.Fill, Gap: Space4}).
-						Children(func() {
-							if strings.TrimSpace(detail.Body) != "" {
-								// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-								markdown.View(c.Key(fmt.Sprintf("modal-git-pr-body-%d", detail.Number)), detail.Body, &s.mdStaticOpts)
-							}
-
-							if len(detail.Checks) > 0 {
-								renderGitPRChecksCard(s, st, detail, checksOpen)
-							}
-
-							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-							if len(detail.Comments) > 0 {
-								ui.Column().Key("modal-git-pr-detail-comments").
-									Style(ui.Style{Width: style.Fill, Gap: Space3}).
-									Children(func() {
-										for i, comment := range detail.Comments {
-											renderGitPRCommentRow(s, fmt.Sprintf("modal-git-pr-detail-comment-%d", i), comment)
-										}
-									})
-							}
-						})
-				})
+			}, func() {
+				// 概览滚动正文。
+				ui.ScrollView().Key("modal-git-pr-detail-scroll").
+					Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}).
+					Children(func() {
+						ui.Column().Key("modal-git-pr-overview").
+							Style(ui.Style{Width: style.Fill, Gap: Space4}).
+							Children(func() {
+								ui.Dynamic(func() {
+									d := detailNow()
+									if strings.TrimSpace(d.Body) != "" {
+										markdown.View(d.Body, &s.mdStaticOpts).Key(fmt.Sprintf("modal-git-pr-body-%d", d.Number))
+									}
+									if len(d.Checks) > 0 {
+										renderGitPRChecksCardLive(s, st, d, checksOpenSig)
+									}
+									if len(d.Comments) > 0 {
+										ui.Column().Key("modal-git-pr-detail-comments").
+											Style(ui.Style{Width: style.Fill, Gap: Space3}).
+											Children(func() {
+												for i, comment := range d.Comments {
+													renderGitPRCommentRow(s, fmt.Sprintf("modal-git-pr-detail-comment-%d", i), comment)
+												}
+											})
+									}
+								})
+							})
+					})
+			})
 		})
 }
 
@@ -1459,121 +1690,147 @@ func renderGitPRDetailMetaRow(detail git.PRDetail) {
 		Style(ui.Style{Width: style.Fill, Wrap: true, Gap: Space2, Align: style.Center}).
 		Children(func() {
 			hasPrev := false
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if author := strings.TrimSpace(detail.Author); author != "" {
 				ui.Text(author).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+					Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1}
+					})
 				hasPrev = true
 			}
 			head := strings.TrimSpace(detail.HeadBranch)
 			base := strings.TrimSpace(detail.BaseBranch)
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if head != "" || base != "" {
 				if hasPrev {
-					ui.Text("·").Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+					ui.Text("·").Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1}
+					})
 				}
 				if head != "" {
 					ui.Text(head).
-						Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemePrimaryText(), Background: ThemeHover(), Padding: style.Pad(
-
-							0, Space1), Radius: RadiusXS, MaxLines: 1})
+						Style(func() ui.Style {
+							return ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemePrimaryText(), Background: ThemeHover(), Padding: style.Pad(0, Space1), Radius: RadiusXS, MaxLines: 1}
+						})
 				}
-				ui.Text("→").Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+				ui.Text("→").Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1}
+				})
 				if base != "" {
 					ui.Text(base).
-						Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemePrimaryText(), Background: ThemeHover(), Padding: style.Pad(
-
-							0, Space1), Radius: RadiusXS, MaxLines: 1})
+						Style(func() ui.Style {
+							return ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemePrimaryText(), Background: ThemeHover(), Padding: style.Pad(0, Space1), Radius: RadiusXS, MaxLines: 1}
+						})
 				}
 				hasPrev = true
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if hasPrev {
-				ui.Text("·").Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+				ui.Text("·").Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1}
+				})
 			}
 			ui.Textf("+%d", detail.Additions).
-				Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemeSuccess(), MaxLines: 1})
+				Style(func() ui.Style {
+					return ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemeSuccess(), MaxLines: 1}
+				})
 			ui.Textf("−%d", detail.Deletions).
-				Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemeDanger(), MaxLines: 1})
+				Style(func() ui.Style {
+					return ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemeDanger(), MaxLines: 1}
+				})
 		})
 }
 
-func renderGitPRStatusStrip(
-
+func renderGitPRStatusStripLive(
 	s *chatState,
 	st *gitPRDialogState,
-	detail git.PRDetail,
-	conflictFiles []string,
-	busy, mergeMethod, mergeConfirm string,
-	mergeOpen, statusDetailsOpen bool,
+	detailNow func() git.PRDetail,
+	busySig, mergeMethodSig, mergeConfirmSig *ui.Signal[string],
+	mergeOpenSig, statusDetailsOpenSig *ui.Signal[bool],
 	canAction, canReview, canResolve bool,
 ) {
-	kind, tone, text := gitPRStatusKind(detail, conflictFiles)
-	fg := gitPRStatusColor(tone)
-	bg := fg.Alpha(0.12)
-	expandable := kind == "conflict" || kind == "checks-failure"
-
-	var statusIcon *ui.SVG
-	switch kind {
-	case "ready", "merged":
-		statusIcon = IconCircleCheck()
-	case "checks-pending":
-		statusIcon = IconClock()
-	case "conflict":
-		statusIcon = IconAlertTriangle()
-	case "checks-failure", "changes-requested", "closed":
-		statusIcon = IconCircleX()
-	case "review-required":
-		statusIcon = IconPencilLine()
+	statusInfo := func() (kind, tone, text string) {
+		detail := detailNow()
+		s.track()
+		st.mu.Lock()
+		var conflictFiles []string
+		if st.conflictNumber == detail.Number {
+			conflictFiles = append([]string(nil), st.conflictFiles...)
+		}
+		st.mu.Unlock()
+		return gitPRStatusKind(detail, conflictFiles)
 	}
 
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
 	ui.Column().Key("modal-git-pr-status-bar").
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			Space2, Space3), Radius: RadiusMD, Background: bg}).
-		Transition(motionFeedback()).
+		Style(func() ui.Style {
+			_, tone, _ := statusInfo()
+			fg := gitPRStatusColor(tone)
+			return ui.Style{
+				Width: style.Fill, Padding: style.Pad(Space2, Space3), Radius: RadiusMD,
+				Background: fg.Alpha(0.12),
+			}.With(motionFeedback())
+		}).
 		Children(func() {
 			ui.Row().Key("modal-git-pr-status-main").
-				Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
-					ControlMD), Gap: Space3, Justify: style.SpaceBetween, Align: style.Center}).
+				Style(ui.Style{Width: style.Fill, MinHeight: style.Px(ControlMD), Gap: Space3, Justify: style.SpaceBetween, Align: style.Center}).
 				Children(func() {
-					renderLabel := func() {
-						if statusIcon != nil {
-							ui.Icon(statusIcon).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: fg})
-						} else {
-							ui.Box().Key("modal-git-pr-status-dot").Style(ui.Style{Width: style.Px(Space3), Height: style.Px(Space3), Radius: RadiusPill, NoShrink: true, Background: fg})
+					ui.Dynamic(func() {
+						kind, tone, text := statusInfo()
+						fg := gitPRStatusColor(tone)
+						expandable := kind == "conflict" || kind == "checks-failure"
+						var statusIcon *ui.SVG
+						switch kind {
+						case "ready", "merged":
+							statusIcon = IconCircleCheck()
+						case "checks-pending":
+							statusIcon = IconClock()
+						case "conflict":
+							statusIcon = IconAlertTriangle()
+						case "checks-failure", "changes-requested", "closed":
+							statusIcon = IconCircleX()
+						case "review-required":
+							statusIcon = IconPencilLine()
 						}
-						ui.Text(text).
-							Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: fg, MaxLines: 1})
-						if expandable {
-							chev := IconChevronRight()
-							if statusDetailsOpen {
-								chev = IconChevronDown()
+						renderLabel := func() {
+							if statusIcon != nil {
+								ui.Icon(statusIcon).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: fg})
+							} else {
+								ui.Box().Key("modal-git-pr-status-dot").Style(ui.Style{Width: style.Px(Space3), Height: style.Px(Space3), Radius: RadiusPill, NoShrink: true, Background: fg})
 							}
-							ui.Icon(chev).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fg})
+							ui.Text(text).
+								Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: fg, MaxLines: 1})
+							if expandable {
+								ui.Show(statusDetailsOpenSig, func() {
+									ui.Icon(IconChevronDown()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fg})
+								}, func() {
+									ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fg})
+								})
+							}
 						}
-					}
+						if expandable {
+							ui.ButtonBase().Key("modal-git-pr-status-toggle").
+								Label(text).
+								Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Gap: Space2, Align: style.Center}).
+								OnClick(func() {
+									st.mu.Lock()
+									st.statusDetailsOpen = !st.statusDetailsOpen
+									st.mu.Unlock()
+									s.invalidate()
+								}).
+								Children(renderLabel)
+						} else {
+							ui.Row().Key("modal-git-pr-status-msg").
+								Style(ui.Style{Gap: Space2, Align: style.Center}).
+								Children(renderLabel)
+						}
+					})
 
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if expandable {
-						ui.ButtonBase().Key("modal-git-pr-status-toggle").
-							Label(text).
-							Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Gap: Space2, Align: style.Center}).
-							OnClick(func() {
-								st.mu.Lock()
-								st.statusDetailsOpen = !st.statusDetailsOpen
-								st.mu.Unlock()
-								s.invalidate()
-							}).
-							Children(renderLabel)
-					} else {
-						ui.Row().Key("modal-git-pr-status-msg").
-							Style(ui.Style{Gap: Space2, Align: style.Center}).
-							Children(renderLabel)
-					}
-
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if gitPRActionsVisible(detail) && !detail.IsDraft {
+					ui.Dynamic(func() {
+						detail := detailNow()
+						kind, _, _ := statusInfo()
+						busy := busySig.Get()
+						mergeConfirm := mergeConfirmSig.Get()
+						mergeMethod := mergeMethodSig.Get()
+						if !(gitPRActionsVisible(detail) && !detail.IsDraft) {
+							return
+						}
 						ui.Row().Key("modal-git-pr-status-actions").
 							Style(ui.Style{Gap: Space2, NoShrink: true, Align: style.Center}).
 							Children(func() {
@@ -1588,8 +1845,8 @@ func renderGitPRStatusStrip(
 											Text:     locale.T("gitPRConfirmMerge"),
 											Variant:  ButtonPrimary,
 											Size:     ControlSM,
-											Loading:  busy == "merge",
-											Disabled: busy != "" && busy != "merge",
+											Loading:  func() bool { return busySig.Get() == "merge" },
+											Disabled: func() bool { b := busySig.Get(); return b != "" && b != "merge" },
 											Tooltip:  gitPRActionTip(busy, "merge", ""),
 											OnClick:  func() { s.runGitPRAction("merge", mergeConfirm) },
 										})
@@ -1598,7 +1855,7 @@ func renderGitPRStatusStrip(
 											Text:     locale.T("commonCancel"),
 											Variant:  ButtonSecondary,
 											Size:     ControlSM,
-											Disabled: busy != "",
+											Disabled: func() bool { return busySig.Get() != "" },
 											Tooltip:  gitPRActionTip(busy, "", ""),
 											OnClick: func() {
 												st.mu.Lock()
@@ -1624,13 +1881,14 @@ func renderGitPRStatusStrip(
 											Text:     gitPRMergeMethodShortLabel(mergeMethod),
 											Variant:  mergeVariant,
 											Size:     ControlSM,
-											Disabled: busy != "" || pendingChecks,
+											Disabled: func() bool { return busySig.Get() != "" || pendingChecks },
 											Tooltip:  gitPRActionTip(busy, "", pendingTip),
 											OnClick: func() {
 												st.mu.Lock()
 												st.mergeMenuOpen = false
-												st.mergeConfirm = mergeMethod
+												st.mergeConfirm = mergeMethodSig.Peek()
 												st.mu.Unlock()
+												mergeOpenSig.Set(false)
 												s.invalidate()
 											},
 										})
@@ -1641,35 +1899,37 @@ func renderGitPRStatusStrip(
 											Tooltip:  locale.T("gitPRSelectMergeMethod"),
 											Variant:  mergeVariant,
 											Size:     ControlSM,
-											Active:   mergeOpen,
-											Disabled: busy != "",
+											Active:   mergeOpenSig.Get,
+											Disabled: func() bool { return busySig.Get() != "" },
 											OnClick: func() {
+												next := togglePopoverOpen(mergeOpenSig)
 												st.mu.Lock()
-												togglePopoverOpen(&st.mergeMenuOpen)
+												st.mergeMenuOpen = next
 												st.moreMenuOpen = false
 												st.mu.Unlock()
 												s.invalidate()
 											},
 										})
-										// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
-										appPopover(caret, &mergeOpen, func() {
+										appPopover(caret, mergeOpenSig, func() {
 											st.mu.Lock()
 											st.mergeMenuOpen = false
 											st.mu.Unlock()
 											s.invalidate()
 										}, func() {
 											popoverCard(ui.Column().Key("modal-git-pr-merge-menu").Style(ui.Style{Width: 176})).Style(ui.Style{Padding: style.Pad(Space1), Gap: Space0}).Children(func() {
+												cur := mergeMethodSig.Peek()
 												for _, item := range []struct{ label, method string }{{locale.T("gitPRSquashMerge"), "squash"}, {locale.T("gitPRMergeCommit"), "merge"}, {locale.T("gitPRRebaseMerge"), "rebase"}} {
 													methodVal := item.method
 													menuRow(menuRowProps{
 														Key:     "modal-git-pr-merge-" + methodVal,
 														Title:   item.label,
-														Checked: mergeMethod == methodVal,
+														Checked: cur == methodVal,
 														OnClick: func() {
 															st.mu.Lock()
 															st.mergeMethod = methodVal
 															st.mergeMenuOpen = false
 															st.mu.Unlock()
+															mergeOpenSig.Set(false)
 															s.invalidate()
 														},
 													})
@@ -1686,7 +1946,7 @@ func renderGitPRStatusStrip(
 										Text:     locale.T("gitPRStartReview"),
 										Variant:  ButtonPrimary,
 										Size:     ControlSM,
-										Disabled: busy != "",
+										Disabled: func() bool { return busySig.Get() != "" },
 										Tooltip:  gitPRActionTip(busy, "", ""),
 										OnClick: func() {
 											st.mu.Lock()
@@ -1709,54 +1969,58 @@ func renderGitPRStatusStrip(
 										Text:     locale.T("gitResolveConflicts"),
 										Variant:  ButtonPrimary,
 										Size:     ControlSM,
-										Loading:  busy == "resolve",
-										Disabled: (busy != "" && busy != "resolve") || detail.CrossRepo,
+										Loading:  func() bool { return busySig.Get() == "resolve" },
+										Disabled: func() bool { b := busySig.Get(); return (b != "" && b != "resolve") || detail.CrossRepo },
 										Tooltip:  gitPRActionTip(busy, "resolve", resolveTip),
 										OnClick:  func() { s.runGitPRResolve() },
 									})
 								}
 							})
-					}
-				})
-
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if expandable {
-				motionUnfoldBody("modal-git-pr-status-unfold", statusDetailsOpen, func() {
-					ui.Column().Key("modal-git-pr-status-expand").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space2, 0, 0, 0), Gap: Space1}).Children(func() {
-						if kind == "conflict" {
-							renderGitPRConflicts(s, detail)
-							return
-						}
-						for i, check := range detail.Checks {
-							if gitPRCheckState(check.State) == "failure" {
-								renderGitPRCheckRow(fmt.Sprintf("modal-git-pr-status-failed-check-%d", i), check)
-							}
-						}
 					})
 				})
+
+			isExpandable := func() bool {
+				kind, _, _ := statusInfo()
+				return kind == "conflict" || kind == "checks-failure"
 			}
+			ui.Show(isExpandable, func() {
+				motionUnfoldBody("modal-git-pr-status-unfold", statusDetailsOpenSig, func() {
+					ui.Dynamic(func() {
+						detail := detailNow()
+						kind, _, _ := statusInfo()
+						ui.Column().Key("modal-git-pr-status-expand").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space2, 0, 0, 0), Gap: Space1}).Children(func() {
+							if kind == "conflict" {
+								renderGitPRConflicts(s, detail)
+								return
+							}
+							for i, check := range detail.Checks {
+								if gitPRCheckState(check.State) == "failure" {
+									renderGitPRCheckRow(fmt.Sprintf("modal-git-pr-status-failed-check-%d", i), check)
+								}
+							}
+						})
+					})
+				})
+			})
 		})
 }
 
-func renderGitPRChecksCard(s *chatState, st *gitPRDialogState, detail git.PRDetail, checksOpen bool) {
+func renderGitPRChecksCardLive(s *chatState, st *gitPRDialogState, detail git.PRDetail, checksOpenSig *ui.Signal[bool]) {
 	passed := 0
 	for _, check := range detail.Checks {
 		if gitPRCheckState(check.State) == "success" {
 			passed++
 		}
 	}
-	chev := IconChevronRight()
-	if checksOpen {
-		chev = IconChevronDown()
-	}
 	summaryText := locale.T("gitPRChecksRatio", "passed", passed, "total", len(detail.Checks))
 	ui.Column().Key("modal-git-pr-checks-card").
-		Style(ui.Style{Width: style.Fill, Radius: RadiusMD, BorderWidth: Hairline, BorderColor: ThemeHairline()}).
+		Style(func() ui.Style {
+			return ui.Style{Width: style.Fill, Radius: RadiusMD, BorderWidth: Hairline, BorderColor: ThemeHairline()}
+		}).
 		Children(func() {
 			ui.ButtonBase().Key("modal-git-pr-checks-toggle").
 				Label(summaryText).
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-					Space3, Space4), Justify: style.SpaceBetween, Align: style.Center}).
+				Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space4), Justify: style.SpaceBetween, Align: style.Center}).
 				OnClick(func() {
 					st.mu.Lock()
 					st.checksOpen = !st.checksOpen
@@ -1765,22 +2029,35 @@ func renderGitPRChecksCard(s *chatState, st *gitPRDialogState, detail git.PRDeta
 				}).
 				Children(func() {
 					ui.Row().Key("modal-git-pr-checks-summary-left").Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
-						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-						if icon, color, _ := gitPRCIIcon(detail.ChecksState); icon != nil {
-							ui.Icon(icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: color})
+						if icon, colorFn, _ := gitPRCIIconFn(detail.ChecksState); icon != nil {
+							ui.Icon(icon).Style(func() ui.Style {
+								return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: colorFn()}
+							})
 						}
 						ui.Text(summaryText).
-							Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
+							Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1}
+							})
 					})
-					ui.Icon(chev).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()})
+					ui.Show(checksOpenSig, func() {
+						ui.Icon(IconChevronDown()).Style(func() ui.Style {
+							return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()}
+						})
+					}, func() {
+						ui.Icon(IconChevronRight()).Style(func() ui.Style {
+							return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()}
+						})
+					})
 				})
 
-			motionUnfoldBody("modal-git-pr-checks-unfold", checksOpen, func() {
+			motionUnfoldBody("modal-git-pr-checks-unfold", checksOpenSig, func() {
 				ui.Column().Key("modal-git-pr-detail-checks").
-					Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-						Space2, Space3, Space3, Space3), Gap: Space0, Borders: style.Pad(
-
-						Hairline, 0, 0, 0), BorderColor: ThemeHairline()}).
+					Style(func() ui.Style {
+						return ui.Style{
+							Width: style.Fill, Padding: style.Pad(Space2, Space3, Space3, Space3),
+							Gap: Space0, Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeHairline(),
+						}
+					}).
 					Children(func() {
 						for i, check := range detail.Checks {
 							renderGitPRCheckRow(fmt.Sprintf("modal-git-pr-detail-check-%d", i), check)
@@ -1864,28 +2141,35 @@ func renderGitPRConflicts(s *chatState, detail git.PRDetail) {
 	ui.Column().Key("modal-git-pr-detail-conflicts").
 		Style(ui.Style{Width: style.Fill, Gap: Space1}).
 		Children(func() {
-			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case loading:
 				LoadingIndicator(nil, "", IconSM)
 			case errText != "":
 				ui.Text(errText).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 3})
+					Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 3}
+					})
 			default:
 				ui.Text(locale.T("gitPRConflictFilesCount", "count", len(files))).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
+					Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1}
+					})
 				shown := files
 				if len(shown) > gitPRConflictFilesShown {
 					shown = shown[:gitPRConflictFilesShown]
 				}
 				for _, path := range shown {
 					ui.Text(path).
-						Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCaption), TextColor: ThemePrimaryText(), MaxLines: 1}).
+						Style(func() ui.Style {
+							return ui.Style{Font: "monospace", FontSize: uiFont(TypeCaption), TextColor: ThemePrimaryText(), MaxLines: 1}
+						}).
 						Tooltip(path)
 				}
 				if rest := len(files) - len(shown); rest > 0 {
 					ui.Text(locale.T("gitMoreCount", "count", rest)).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+						Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1}
+						})
 				}
 			}
 		})
@@ -1914,30 +2198,33 @@ func renderGitPRCheckRow(key string, check git.PRCheck) {
 		name = locale.T("gitPRUnnamedCheck")
 	}
 	row := ui.Row().Key(key).
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			Space0, Space2), Radius: RadiusXS, Background: ThemeHover().Alpha(0.4), Gap: Space3, Align: style.Center})
+		Style(func() ui.Style {
+			st := ui.Style{Width: style.Fill, Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeHover().Alpha(0.4), Gap: Space3, Align: style.Center}
+			if _, ok := gitPRCheckURLSafe(check.URL); ok {
+				st.Hover = &ui.Style{Background: ThemeHover()}
+			}
+			return st
+		})
 	if url, ok := gitPRCheckURLSafe(check.URL); ok {
 		row.Label(locale.T("gitPROpenCheck", "name", name))
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		if row.Hovered() {
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			row.Background(ThemeHover())
-		}
 		row.OnClick(func() {
 			c.OpenURL(url)
 		})
 	}
 	row.Children(func() {
 		ui.Text(name).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+			Style(func() ui.Style {
+				return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1}
+			})
 		ui.Text(gitPRChecksLabel(check.State)).
-			Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+			Style(func() ui.Style {
+				return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1}
+			})
 	})
 }
 
 // renderGitPRCommentRow 渲染一条评论：时间线头像、作者、相对时间与 Markdown 正文。
 func renderGitPRCommentRow(s *chatState, key string, comment git.PRComment) {
-	c := ui.Current()
 	author := strings.TrimSpace(comment.Author)
 	if author == "" {
 		author = locale.T("gitAnonymous")
@@ -1954,27 +2241,29 @@ func renderGitPRCommentRow(s *chatState, key string, comment git.PRComment) {
 				Background: ThemeSelected(),
 			})
 			ui.Column().Key(key + "-content").
-				Style(ui.Style{Grow: 1, MinWidth: style.Px(
-					0), Gap: Space1}).
+				Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space1}).
 				Children(func() {
 					ui.Row().Key(key + "-head").
 						Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
 						Children(func() {
 							ui.Text(author).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
-							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+								Style(func() ui.Style {
+									return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1}
+								})
 							if rel := gitPRUpdatedLabel(comment.CreatedAt); rel != "" {
 								ui.Text(rel).
-									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1})
+									Style(func() ui.Style {
+										return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1}
+									})
 							}
 						})
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if s != nil {
-						// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-						markdown.View(c.Key(key+"-body"), comment.Body, &s.mdStaticOpts)
+						markdown.View(comment.Body, &s.mdStaticOpts).Key(key + "-body")
 					} else {
 						ui.Text(comment.Body).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+							Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()}
+							})
 					}
 				})
 		})

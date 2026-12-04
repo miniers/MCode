@@ -28,6 +28,7 @@ var changeReviewHashSeed = maphash.MakeSeed()
 // 所有字段受 mu 保护，可在渲染帧间安全复用 *editor.DiffState。
 type changeReviewState struct {
 	mu                sync.Mutex
+	rev               uiRev
 	scopeKey          string
 	split             bool
 	width             float32
@@ -162,7 +163,7 @@ func (st *changeReviewState) viewForLocked(path string, file git.FileDiff) *edit
 		Layout:     editor.DiffUnified,
 		Inline:     editor.DiffInlineWordAlt,
 		Indicators: editor.DiffClassic,
-		Font:       ui.Font{Size: codeFontSize()},
+		Font:       editor.Font{Size: codeFontSize()},
 	}
 	view.SetPatch(gitFilePatch(file))
 	lang := editor.LanguageFor(path)
@@ -231,7 +232,6 @@ type changeReviewDiffOpts struct {
 }
 
 func expandChangeReviewDeferredFile(st *changeReviewState, path string, file git.FileDiff, invalidate func()) {
-	c := ui.Current()
 	if st == nil || path == "" || !file.IsDeferred {
 		return
 	}
@@ -253,10 +253,8 @@ func expandChangeReviewDeferredFile(st *changeReviewState, path string, file git
 
 	if invalidate != nil {
 		invalidate()
-	} else {
-		// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
-		c.Invalidate()
 	}
+	st.rev.bump()
 
 	go func() {
 		expanded, err := git.ExpandDeferred(file)
@@ -276,6 +274,7 @@ func expandChangeReviewDeferredFile(st *changeReviewState, path string, file git
 		if invalidate != nil {
 			invalidate()
 		}
+		st.rev.bump()
 	}()
 }
 
@@ -286,16 +285,14 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 	if st == nil {
 		st = newChangeReviewState()
 	}
+	st.rev.bind(c)
 	triggerInvalidate := func() {
+		st.rev.bump()
 		if opts.Invalidate != nil {
 			opts.Invalidate()
-		} else {
-			// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
-			c.Invalidate()
 		}
 	}
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if opts.Loading {
 		loadingText := opts.LoadingText
 		if loadingText == "" {
@@ -307,21 +304,13 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 		return
 	}
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if opts.Err != "" {
 		errText := opts.ErrPrefix + opts.Err
 		ui.Row().Key(keyPrefix + "-err").
-			Style(ui.Style{Width: s.Fill, MinWidth: s.Px(
-				0), Wrap: true, Gap: Space3, Align: s.Center, Padding: s.Pad(
-
-				Space3, Space3), Radius: RadiusSM, Background: ThemeDanger().Alpha(0.12)}).
+			Style(ui.Style{Width: s.Fill, MinWidth: s.Px(0), Wrap: true, Gap: Space3, Align: s.Center, Padding: s.Pad(Space3, Space3), Radius: RadiusSM, Background: ThemeDanger().Alpha(0.12)}).
 			Children(func() {
-				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				ui.Text(errText).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: s.Px(
-
-						0)}).
-					Shrink(1)
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: s.Px(0)})
 				if opts.OnRetry != nil {
 					retryKey := opts.RetryKey
 					if retryKey == "" {
@@ -344,59 +333,19 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 		return
 	}
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(opts.Files) == 0 {
 		emptyText := opts.EmptyText
 		if emptyText == "" {
 			emptyText = locale.T("gitNoDiffChanges")
 		}
 		ui.Row().Key(keyPrefix + "-empty").
-			Style(ui.Style{Width: s.Fill, Padding: s.Pad(
-				Space4, 0)}).
+			Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space4, 0)}).
 			Children(func() {
 				ui.Text(emptyText).
 					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 			})
 		return
 	}
-
-	st.mu.Lock()
-	if opts.ScopeKey != "" && st.scopeKey != "" && st.scopeKey != opts.ScopeKey {
-		st.resetLocked()
-	}
-	if opts.ScopeKey != "" {
-		st.scopeKey = opts.ScopeKey
-	}
-	st.syncFilesLocked(opts.Files, opts.MaxExpandedDefault)
-	split := st.split
-	cachedWidth := st.width
-	collapsed := make([]bool, len(opts.Files))
-	viewed := make([]bool, len(opts.Files))
-	resolved := make([]git.FileDiff, len(opts.Files))
-	expanding := make([]bool, len(opts.Files))
-	viewedCount := 0
-	allExpanded := true
-	allCollapsed := true
-	for i, f := range opts.Files {
-		path := diffRowFilePath(f)
-		if exp, ok := st.expandedDeferred[path]; ok {
-			resolved[i] = exp
-		} else {
-			resolved[i] = f
-		}
-		expanding[i] = st.expandingDeferred[path]
-		collapsed[i] = st.collapsed[path]
-		if collapsed[i] {
-			allExpanded = false
-		} else {
-			allCollapsed = false
-		}
-		viewed[i] = st.viewed[path]
-		if viewed[i] {
-			viewedCount++
-		}
-	}
-	st.mu.Unlock()
 
 	root := ui.Column().Key(keyPrefix + "-root").Style(ui.Style{Width: s.Fill, MinWidth: s.Px(0), Gap: Space2})
 	root.Draw(func(_ *ui.Painter, r ui.Rect) {
@@ -413,304 +362,321 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 		splitPref := st.split
 		st.mu.Unlock()
 		if changed && splitPref && ((oldW < changeReviewSplitMinWidth) != (w < changeReviewSplitMinWidth)) {
-			c.Invalidate()
+			c.Post(st.rev.bump)
 		}
 	})
 
-	availWidth := cachedWidth
-	if availWidth <= 0 {
-		availWidth = root.Bounds().W
-	}
-	if availWidth <= 0 {
-		winW, _ := c.Size()
-		availWidth = winW
-	}
-	useSplit := split && availWidth >= changeReviewSplitMinWidth
-
-	totalAdds, totalDels := changeReviewTotalStats(resolved)
-
 	root.Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if opts.Truncated {
-			ui.Row().Key(keyPrefix + "-truncated").
-				Style(ui.Style{Width: s.Fill, MinWidth: s.Px(
-					0), Gap: Space2, Align: s.Center, Padding: s.Pad(
+		ui.Dynamic(func() {
+			st.rev.track()
+			st.mu.Lock()
+			if opts.ScopeKey != "" && st.scopeKey != "" && st.scopeKey != opts.ScopeKey {
+				st.resetLocked()
+			}
+			if opts.ScopeKey != "" {
+				st.scopeKey = opts.ScopeKey
+			}
+			st.syncFilesLocked(opts.Files, opts.MaxExpandedDefault)
+			split := st.split
+			cachedWidth := st.width
+			collapsed := make([]bool, len(opts.Files))
+			viewed := make([]bool, len(opts.Files))
+			resolved := make([]git.FileDiff, len(opts.Files))
+			expanding := make([]bool, len(opts.Files))
+			viewedCount := 0
+			allExpanded := true
+			allCollapsed := true
+			for i, f := range opts.Files {
+				path := diffRowFilePath(f)
+				if exp, ok := st.expandedDeferred[path]; ok {
+					resolved[i] = exp
+				} else {
+					resolved[i] = f
+				}
+				expanding[i] = st.expandingDeferred[path]
+				collapsed[i] = st.collapsed[path]
+				if collapsed[i] {
+					allExpanded = false
+				} else {
+					allCollapsed = false
+				}
+				viewed[i] = st.viewed[path]
+				if viewed[i] {
+					viewedCount++
+				}
+			}
+			st.mu.Unlock()
 
-					Space2, Space3), Radius: RadiusSM, Background: ThemeWarning().Alpha(0.12)}).
+			availWidth := cachedWidth
+			if availWidth <= 0 {
+				availWidth = root.Bounds().W
+			}
+			if availWidth <= 0 {
+				availWidth = c.Size().Peek().Width
+			}
+			useSplit := split && availWidth >= changeReviewSplitMinWidth
+			totalAdds, totalDels := changeReviewTotalStats(resolved)
+
+			if opts.Truncated {
+				ui.Row().Key(keyPrefix + "-truncated").
+					Style(ui.Style{Width: s.Fill, MinWidth: s.Px(0), Gap: Space2, Align: s.Center, Padding: s.Pad(Space2, Space3), Radius: RadiusSM, Background: ThemeWarning().Alpha(0.12)}).
+					Children(func() {
+						ui.Icon(IconOctagonAlert()).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemeWarning(), NoShrink: true})
+						ui.Text(locale.T("gitDiffTruncated")).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning(), MinWidth: s.Px(0)})
+					})
+			}
+
+			// 紧凑共享工具条
+			ui.Row().Key(keyPrefix + "-toolbar").
+				Style(ui.Style{Width: s.Fill, MinWidth: s.Px(0), Wrap: true, Align: s.Center, Gap: Space2, Padding: s.Pad(Space1, 0)}).
 				Children(func() {
-					ui.Icon(IconOctagonAlert()).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemeWarning(), NoShrink: true})
-					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					ui.Text(locale.T("gitDiffTruncated")).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning(), MinWidth: s.Px(
-
-							0)}).
-						Shrink(1)
-				})
-		}
-
-		// 紧凑共享工具条
-		ui.Row().Key(keyPrefix + "-toolbar").
-			Style(ui.Style{Width: s.Fill, MinWidth: s.Px(
-				0), Wrap: true, Align: s.Center, Gap: Space2, Padding: s.Pad(
-
-				Space1, 0)}).
-			Children(func() {
-				ui.Text(locale.T("gitFilesCount", "count", len(opts.Files))).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, NoShrink: true})
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if totalAdds > 0 {
-					ui.Textf("+%d", totalAdds).
-						Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSuccess(), MaxLines: 1, NoShrink: true})
-				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if totalDels > 0 {
-					ui.Textf("-%d", totalDels).
-						Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeDanger(), MaxLines: 1, NoShrink: true})
-				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if opts.ShowReadToggle {
-					ui.Text(locale.T("gitViewedCount", "viewed", viewedCount, "total", len(opts.Files))).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
-				}
-
-				ui.Spacer()
-
-				unifiedVariant, splitVariant := ButtonSecondary, ButtonGhost
-				if split {
-					unifiedVariant, splitVariant = ButtonGhost, ButtonSecondary
-				}
-				Button(ButtonOpts{
-					Key:     keyPrefix + "-mode-unified",
-					Text:    locale.T("gitDiffUnified"),
-					Label:   locale.T("gitDiffUnified"),
-					Tooltip: locale.T("gitDiffUnifiedTooltip"),
-					Variant: unifiedVariant,
-					Size:    ControlXS,
-					OnClick: func() {
-						st.mu.Lock()
-						st.split = false
-						st.mu.Unlock()
-						triggerInvalidate()
-					},
-				})
-				splitTooltip := locale.T("gitDiffSplitTooltip")
-				if availWidth < changeReviewSplitMinWidth {
-					splitTooltip = locale.T("gitDiffSplitNarrowTooltip")
-				}
-				Button(ButtonOpts{
-					Key:     keyPrefix + "-mode-split",
-					Text:    locale.T("gitDiffSplit"),
-					Label:   locale.T("gitDiffSplit"),
-					Tooltip: splitTooltip,
-					Variant: splitVariant,
-					Size:    ControlXS,
-					OnClick: func() {
-						st.mu.Lock()
-						st.split = true
-						st.mu.Unlock()
-						triggerInvalidate()
-					},
-				})
-
-				Button(ButtonOpts{
-					Key:      keyPrefix + "-expand-all",
-					Text:     locale.T("gitExpandAll"),
-					Label:    locale.T("gitExpandAll"),
-					Variant:  ButtonGhost,
-					Size:     ControlXS,
-					Disabled: allExpanded,
-					OnClick: func() {
-						st.mu.Lock()
-						if st.collapsed == nil {
-							st.collapsed = make(map[string]bool)
-						}
-						for _, f := range opts.Files {
-							st.collapsed[diffRowFilePath(f)] = false
-						}
-						st.mu.Unlock()
-						triggerInvalidate()
-					},
-				})
-				Button(ButtonOpts{
-					Key:      keyPrefix + "-collapse-all",
-					Text:     locale.T("gitCollapseAll"),
-					Label:    locale.T("gitCollapseAll"),
-					Variant:  ButtonGhost,
-					Size:     ControlXS,
-					Disabled: allCollapsed,
-					OnClick: func() {
-						st.mu.Lock()
-						if st.collapsed == nil {
-							st.collapsed = make(map[string]bool)
-						}
-						for _, f := range opts.Files {
-							st.collapsed[diffRowFilePath(f)] = true
-						}
-						st.mu.Unlock()
-						triggerInvalidate()
-					},
-				})
-			})
-
-		// 逐文件现代 DiffView 卡片
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for i, file := range resolved {
-			i := i
-			file := file
-			path := diffRowFilePath(file)
-			isOpen := !collapsed[i]
-			isRead := viewed[i]
-			isExpanding := expanding[i]
-			adds, dels := changeReviewFileStats(file)
-			cardKey := fmt.Sprintf("%s-card-%d-%s", keyPrefix, i, path)
-
-			ui.Column().Key(cardKey).
-				Style(ui.Style{Width: s.Fill, MinWidth: s.Px(
-					0), Radius: RadiusMD, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Overflow: s.Clip}).
-				Children(func() {
-					head := ui.Row().Key(cardKey + "-head").
-						Label(path).
-						Tooltip(path).
-						Style(ui.Style{Width: s.Fill, MinWidth: s.Px(
-							0), Height: s.Px(
-
-							reviewCardHeadHeight), Padding: s.Pad(
-
-							0, Space2, 0, Space2), Gap: Space2, Align: s.Center}).
-						Focusable()
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-					hovered := head.Hovered()
-					if hovered {
-						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						head.Background(ThemeSurface().Mix(ThemePrimaryText(), 0.04))
+					ui.Text(locale.T("gitFilesCount", "count", len(opts.Files))).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, NoShrink: true})
+					if totalAdds > 0 {
+						ui.Textf("+%d", totalAdds).
+							Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSuccess(), MaxLines: 1, NoShrink: true})
 					}
-					if isOpen {
-						// TODO(mygo 1.0): .BorderColor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						// TODO(mygo 1.0): .BorderWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						head.BorderWidth(0, 0, Hairline, 0).BorderColor(ThemeBorder())
+					if totalDels > 0 {
+						ui.Textf("-%d", totalDels).
+							Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeDanger(), MaxLines: 1, NoShrink: true})
 					}
-					focusRing(head)
-					head.OnClick(func() {
-						st.mu.Lock()
-						if st.collapsed == nil {
-							st.collapsed = make(map[string]bool)
-						}
-						st.collapsed[path] = isOpen
-						st.mu.Unlock()
-						triggerInvalidate()
+					if opts.ShowReadToggle {
+						ui.Text(locale.T("gitViewedCount", "viewed", viewedCount, "total", len(opts.Files))).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
+					}
+
+					ui.Spacer()
+
+					unifiedVariant, splitVariant := ButtonSecondary, ButtonGhost
+					if split {
+						unifiedVariant, splitVariant = ButtonGhost, ButtonSecondary
+					}
+					Button(ButtonOpts{
+						Key:     keyPrefix + "-mode-unified",
+						Text:    locale.T("gitDiffUnified"),
+						Label:   locale.T("gitDiffUnified"),
+						Tooltip: locale.T("gitDiffUnifiedTooltip"),
+						Variant: unifiedVariant,
+						Size:    ControlXS,
+						OnClick: func() {
+							st.mu.Lock()
+							st.split = false
+							st.mu.Unlock()
+							triggerInvalidate()
+						},
+					})
+					splitTooltip := locale.T("gitDiffSplitTooltip")
+					if availWidth < changeReviewSplitMinWidth {
+						splitTooltip = locale.T("gitDiffSplitNarrowTooltip")
+					}
+					Button(ButtonOpts{
+						Key:     keyPrefix + "-mode-split",
+						Text:    locale.T("gitDiffSplit"),
+						Label:   locale.T("gitDiffSplit"),
+						Tooltip: splitTooltip,
+						Variant: splitVariant,
+						Size:    ControlXS,
+						OnClick: func() {
+							st.mu.Lock()
+							st.split = true
+							st.mu.Unlock()
+							triggerInvalidate()
+						},
 					})
 
-					target := float32(0)
-					if isOpen {
-						target = 1
-					}
-					if reduceMotion() {
-						// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-						head.Jump("open", target)
-					}
-					// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-					turn := head.AnimateTo("open", target, ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard})
+					Button(ButtonOpts{
+						Key:      keyPrefix + "-expand-all",
+						Text:     locale.T("gitExpandAll"),
+						Label:    locale.T("gitExpandAll"),
+						Variant:  ButtonGhost,
+						Size:     ControlXS,
+						Disabled: func() bool { return allExpanded },
+						OnClick: func() {
+							st.mu.Lock()
+							if st.collapsed == nil {
+								st.collapsed = make(map[string]bool)
+							}
+							for _, f := range opts.Files {
+								st.collapsed[diffRowFilePath(f)] = false
+							}
+							st.mu.Unlock()
+							triggerInvalidate()
+						},
+					})
+					Button(ButtonOpts{
+						Key:      keyPrefix + "-collapse-all",
+						Text:     locale.T("gitCollapseAll"),
+						Label:    locale.T("gitCollapseAll"),
+						Variant:  ButtonGhost,
+						Size:     ControlXS,
+						Disabled: func() bool { return allCollapsed },
+						OnClick: func() {
+							st.mu.Lock()
+							if st.collapsed == nil {
+								st.collapsed = make(map[string]bool)
+							}
+							for _, f := range opts.Files {
+								st.collapsed[diffRowFilePath(f)] = true
+							}
+							st.mu.Unlock()
+							triggerInvalidate()
+						},
+					})
+				})
 
-					head.Children(func() {
-						// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-						ui.Icon(IconChevronRight()).
-							Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemeTertiaryText(), NoShrink: true}).Rotate(90 * turn)
+			// 逐文件现代 DiffView 卡片
+			for i, file := range resolved {
+				i := i
+				file := file
+				path := diffRowFilePath(file)
+				isOpen := !collapsed[i]
+				isRead := viewed[i]
+				isExpanding := expanding[i]
+				adds, dels := changeReviewFileStats(file)
+				cardKey := fmt.Sprintf("%s-card-%d-%s", keyPrefix, i, path)
 
-						if statusText, statusColor := changeReviewStatusBadge(file.Status); statusText != "" {
-							ui.Text(statusText).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: statusColor, MaxLines: 1, NoShrink: true})
+				ui.Column().Key(cardKey).
+					Style(ui.Style{Width: s.Fill, MinWidth: s.Px(0), Radius: RadiusMD, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Overflow: s.Clip}).
+					Children(func() {
+						hoveredSig := ui.NewSignal(false)
+						headStyle := ui.Style{
+							Width:    s.Fill,
+							MinWidth: s.Px(0),
+							Height:   s.Px(reviewCardHeadHeight),
+							Padding:  s.Pad(0, Space2, 0, Space2),
+							Gap:      Space2,
+							Align:    s.Center,
+							Hover:    &ui.Style{Background: ThemeSurface().Mix(ThemePrimaryText(), 0.04)},
+						}
+						if isOpen {
+							headStyle.Borders = s.Pad(0, 0, Hairline, 0)
+							headStyle.BorderColor = ThemeBorder()
+						}
+						head := ui.Row().Key(cardKey + "-head").
+							Label(path).
+							Tooltip(path).
+							Style(headStyle).
+							OnHover(hoveredSig.Set).
+							Focusable()
+						focusRing(head)
+						head.OnClick(func() {
+							st.mu.Lock()
+							if st.collapsed == nil {
+								st.collapsed = make(map[string]bool)
+							}
+							st.collapsed[path] = isOpen
+							st.mu.Unlock()
+							triggerInvalidate()
+						})
+
+						deg := float32(0)
+						if isOpen {
+							deg = 90
+						}
+						chevStyle := ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemeTertiaryText(), NoShrink: true, Pose: s.Pose{Rotate: deg}}
+						if !reduceMotion() {
+							chevStyle.Transition = &ui.Transition{Animation: ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard}, Pose: true}
 						}
 
-						pathColor := ThemePrimaryText()
-						if isRead {
-							pathColor = ThemeTertiaryText()
-						}
-						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						ui.Text(path).
-							Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeFootnote), TextColor: pathColor, MaxLines: 1, MinWidth: s.Px(
+						head.Children(func() {
+							ui.Icon(IconChevronRight()).Style(chevStyle)
 
-								0), Grow: 1, Ellipsis: "…"}).Shrink(1).
-							Tooltip(path)
+							if statusText, statusColor := changeReviewStatusBadge(file.Status); statusText != "" {
+								ui.Text(statusText).
+									Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: statusColor, MaxLines: 1, NoShrink: true})
+							}
 
-						if adds > 0 {
-							ui.Textf("+%d", adds).
-								Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCaption), TextColor: ThemeSuccess(), MaxLines: 1, NoShrink: true})
-						}
-						if dels > 0 {
-							ui.Textf("-%d", dels).
-								Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1, NoShrink: true})
-						}
+							pathColor := ThemePrimaryText()
+							if isRead {
+								pathColor = ThemeTertiaryText()
+							}
+							ui.Text(path).
+								Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeFootnote), TextColor: pathColor, MaxLines: 1, MinWidth: s.Px(0), Grow: 1, Ellipsis: "…"}).
+								Tooltip(path)
 
-						if opts.ShowReadToggle {
-							renderReviewReadButton(path, isRead, hovered, func() {
+							if adds > 0 {
+								ui.Textf("+%d", adds).
+									Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCaption), TextColor: ThemeSuccess(), MaxLines: 1, NoShrink: true})
+							}
+							if dels > 0 {
+								ui.Textf("-%d", dels).
+									Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1, NoShrink: true})
+							}
+
+							if opts.ShowReadToggle {
+								renderReviewReadButton(path, func() bool { return isRead }, hoveredSig.Get, func() {
+									st.mu.Lock()
+									if st.viewed == nil {
+										st.viewed = make(map[string]bool)
+									}
+									st.viewed[path] = !isRead
+									st.mu.Unlock()
+									triggerInvalidate()
+								})
+							}
+						})
+
+						motionUnfoldBody(cardKey+"-body", isOpen, func() {
+							switch {
+							case file.Binary:
+								ui.Row().Key(cardKey + "-binary").Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space3, Space4)}).Children(func() {
+									ui.Text(locale.T("gitBinaryFile")).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+								})
+							case file.IsDeferred:
+								ui.Row().Key(cardKey + "-deferred").Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space3, Space4), Gap: Space2, Align: s.Center}).Children(func() {
+									if isExpanding {
+										LoadingIndicator(cardKey+"-expanding", locale.T("gitExpandingChanges"), IconSM)
+										return
+									}
+									ui.Text(locale.T("gitLargeDiffDeferred")).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: s.Px(0)})
+									Button(ButtonOpts{
+										Key:     cardKey + "-expand-btn",
+										Text:    locale.T("gitDiffExpand"),
+										Label:   locale.T("gitDiffExpand"),
+										Variant: ButtonSecondary,
+										Size:    ControlSM,
+										OnClick: func() {
+											expandChangeReviewDeferredFile(st, path, file, opts.Invalidate)
+										},
+									})
+								})
+							case len(file.Hunks) == 0:
+								ui.Row().Key(cardKey + "-no-hunks").Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space3, Space4)}).Children(func() {
+									ui.Text(locale.T("gitNoContentChanges")).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+								})
+							default:
 								st.mu.Lock()
-								if st.viewed == nil {
-									st.viewed = make(map[string]bool)
-								}
-								st.viewed[path] = !isRead
+								view := st.viewForLocked(path, file)
 								st.mu.Unlock()
-								triggerInvalidate()
-							})
-						}
-					})
-
-					motionUnfoldBody(cardKey+"-body", isOpen, func() {
-						switch {
-						case file.Binary:
-							ui.Row().Key(cardKey + "-binary").Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space3, Space4)}).Children(func() {
-								ui.Text(locale.T("gitBinaryFile")).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-							})
-						case file.IsDeferred:
-							ui.Row().Key(cardKey + "-deferred").Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space3, Space4), Gap: Space2, Align: s.Center}).Children(func() {
-								if isExpanding {
-									LoadingIndicator(cardKey+"-expanding", locale.T("gitExpandingChanges"), IconSM)
+								if view == nil {
 									return
 								}
-								ui.Text(locale.T("gitLargeDiffDeferred")).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: s.Px(
-
-										0)})
-								Button(ButtonOpts{
-									Key:     cardKey + "-expand-btn",
-									Text:    locale.T("gitDiffExpand"),
-									Label:   locale.T("gitDiffExpand"),
-									Variant: ButtonSecondary,
-									Size:    ControlSM,
-									OnClick: func() {
-										expandChangeReviewDeferredFile(st, path, file, opts.Invalidate)
-									},
-								})
-							})
-						case len(file.Hunks) == 0:
-							ui.Row().Key(cardKey + "-no-hunks").Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space3, Space4)}).Children(func() {
-								ui.Text(locale.T("gitNoContentChanges")).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-							})
-						default:
-							st.mu.Lock()
-							view := st.viewForLocked(path, file)
-							st.mu.Unlock()
-							if view == nil {
-								return
+								layout := editor.DiffUnified
+								if useSplit {
+									layout = editor.DiffSplit
+								}
+								changedLayout := view.Layout != layout
+								view.Layout = layout
+								view.Font.Size = codeFontSize()
+								fit := diffFileLineCount(file) <= changeReviewFitMaxLines
+								view.FitContent = fit
+								diffStyle := ui.Style{Width: s.Fill}
+								if !fit {
+									diffStyle.Height = s.Px(changeReviewMaxViewportHeight)
+								}
+								editor.DiffView(view).Key(cardKey + "-diffview").Style(diffStyle)
+								if changedLayout {
+									view.Refresh()
+								}
 							}
-							layout := editor.DiffUnified
-							if useSplit {
-								layout = editor.DiffSplit
-							}
-							view.Layout = layout
-							view.Font.Size = codeFontSize()
-							fit := diffFileLineCount(file) <= changeReviewFitMaxLines
-							view.FitContent = fit
-							// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-							el := editor.DiffView(c.Key(cardKey+"-diffview"), view).FillWidth()
-							if !fit {
-								el.Height(changeReviewMaxViewportHeight)
-							}
-						}
+						})
 					})
-				})
-		}
+			}
+		})
 	})
 }
 
@@ -738,28 +704,24 @@ func renderChangeReviewBanner(key string, opts changeReviewBannerOpts) {
 			if opts.SummaryRow != nil {
 				opts.SummaryRow()
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if opts.WarningNotice != "" {
 				ui.Text(opts.WarningNotice).
 					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: s.Px(
 
 						0)})
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if opts.MetaText != "" {
 				ui.Text(opts.MetaText).
 					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MinWidth: s.Px(
 
 						0)})
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if opts.ReasonText != "" {
 				ui.Text(opts.ReasonText).
 					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MinWidth: s.Px(
 
 						0)})
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(opts.Concerns) > 0 {
 				if opts.ConcernsTitle != "" {
 					ui.Text(opts.ConcernsTitle).
@@ -772,7 +734,6 @@ func renderChangeReviewBanner(key string, opts changeReviewBannerOpts) {
 							0)})
 				}
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if opts.AcceptanceBee != nil && len(opts.AcceptanceBee.Acceptance) > 0 {
 				if opts.AcceptanceBee.AcceptanceStep > 0 && opts.AcceptanceBee.AcceptanceStep <= len(opts.AcceptanceBee.Acceptance) {
 					renderAcceptanceProgress(*opts.AcceptanceBee)
@@ -792,7 +753,6 @@ func renderChangeReviewBanner(key string, opts changeReviewBannerOpts) {
 			if opts.FooterAction != nil {
 				opts.FooterAction()
 			}
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, errLine := range opts.ErrorLines {
 				if errLine == "" {
 					continue
@@ -838,24 +798,29 @@ func renderChangeReviewApprovalBar(key string, opts changeReviewApprovalBarOpts)
 		Style(ui.Style{Width: s.Fill, MinWidth: s.Px(
 			0), Gap: Space3}).
 		Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if opts.ShowFeedback && opts.Feedback != nil {
-				in := ui.TextInput(opts.Feedback).Key(opts.FeedbackKey).Style(ui.Style{Width: s.Fill})
-				if opts.FeedbackLabel != "" {
-					in.Label(opts.FeedbackLabel)
-				}
+				// TODO(mygo 1.0): 等待 swarm.go / kanban_detail.go 迁移
+				feedbackSig := ui.NewSignal(*opts.Feedback)
+				ui.Watch(feedbackSig.Get, func(v, _ string) {
+					if opts.Feedback != nil {
+						*opts.Feedback = v
+					}
+				})
+				in := ui.TextInput(feedbackSig)
 				if opts.FeedbackPlaceholder != "" {
-					in.Placeholder(opts.FeedbackPlaceholder)
+					in = in.Placeholder(opts.FeedbackPlaceholder)
+				}
+				el := in.Key(opts.FeedbackKey).Style(ui.Style{Width: s.Fill})
+				if opts.FeedbackLabel != "" {
+					el.Label(opts.FeedbackLabel)
 				}
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if opts.ErrorText != "" {
 				ui.Text(opts.ErrorText).
 					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: s.Px(
 
 						0)})
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if opts.Busy {
 				busyText := opts.BusyText
 				if busyText == "" {
@@ -874,22 +839,22 @@ func renderChangeReviewApprovalBar(key string, opts changeReviewApprovalBarOpts)
 					})
 				return
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if opts.Primary != nil || opts.Secondary != nil {
 				renderAction := func(a *changeReviewApprovalAction) {
 					if a == nil {
 						return
 					}
+					cur := a
 					Button(ButtonOpts{
-						Key:      a.Key,
-						Text:     a.Text,
-						Label:    a.Label,
-						Variant:  a.Variant,
-						Size:     a.Size,
-						Disabled: a.Disabled,
-						Loading:  a.Loading,
-						Tooltip:  a.Tooltip,
-						OnClick:  a.OnClick,
+						Key:      cur.Key,
+						Text:     cur.Text,
+						Label:    cur.Label,
+						Variant:  cur.Variant,
+						Size:     cur.Size,
+						Disabled: func() bool { return cur.Disabled }, // TODO(mygo 1.0): 等待 swarm.go / kanban_detail.go 迁移
+						Loading:  func() bool { return cur.Loading },  // TODO(mygo 1.0): 等待 swarm.go / kanban_detail.go 迁移
+						Tooltip:  cur.Tooltip,
+						OnClick:  cur.OnClick,
 					})
 				}
 				ui.Row().Key(key + "-review-actions").

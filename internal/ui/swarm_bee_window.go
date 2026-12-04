@@ -148,79 +148,127 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 	child.initialized = true
 	child.mu.Unlock()
 
-	// 状态和时长不是本窗口的事件驱动，但只有还在变化时才需要按秒取下一帧：
-	// 未找到 bee 时保留每秒一次的重试（等它出现在 Swarm 状态里跟上），bee 仍在运行或它的子会话仍在运行时
-	// 继续跟随；离开运行态（含待合并审查）且子会话空闲后不再排定时器，窗口不再无谓地每秒整窗重建。
-	bee, found := findBeeForWindow(parent, beeID)
-	if found {
-		syncEmbeddedBeeState(parent, child, bee)
-	}
-	childRunning := beeWindowChildRunning(child, bee.ThreadID)
-	background := 0
-	if found {
-		background = beeBackgroundTaskCount(child, bee.ThreadID)
-	}
-	// bee 已经结束但子会话里的后台任务还在跑时也要继续跟随，否则窗口会停在旧状态上。
-	if beeWindowNeedsTick(found, bee, childRunning, background) {
-		afterNextSecond()
-	}
-
-	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
-	ui.Column().Key("bee-window-root").Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: ThemeWindowBg(), Overflow: s.Clip}).Children(func() {
-		child.mu.Lock()
-		if child.toastMessage != "" {
-			c.Toast(child.toastMessage)
-			child.toastMessage = ""
+	bar := c.TitleBar()
+	tickSig := ui.NewSignal(c.Now())
+	var tickCancel func()
+	stopTick := func() {
+		if tickCancel != nil {
+			tickCancel()
+			tickCancel = nil
 		}
+	}
+	scheduleTick := func() {
+		stopTick()
+		delay := time.Second - time.Duration(c.Now().UnixNano()%int64(time.Second))
+		tickCancel = c.After(delay, func() {
+			tickSig.Set(c.Now())
+		})
+	}
+	ui.OnCleanup(stopTick)
+
+	// 窗口自己的消息吐司在 child 更新时弹出。
+	ui.Effect(func() {
+		child.track()
+		child.mu.Lock()
+		msg := child.toastMessage
+		child.toastMessage = ""
 		child.mu.Unlock()
+		if msg != "" {
+			c.Toast(msg)
+		}
+	})
 
-		stripLeading, stripTrailing := beeWindowStripInsets(titleBarGOOS, c.TitleBar())
+	// 跟踪父窗口 Swarm 状态与本窗口子会话状态，决定是否需要每秒刷新计时。
+	beeSnap := func() (SwarmBee, bool, bool, int) {
+		if parent != nil {
+			parent.track()
+		}
+		child.track()
+		tickSig.Get()
+		bee, found := findBeeForWindow(parent, beeID)
+		if found {
+			syncEmbeddedBeeState(parent, child, bee)
+		}
+		childRunning := beeWindowChildRunning(child, bee.ThreadID)
+		background := 0
+		if found {
+			background = beeBackgroundTaskCount(child, bee.ThreadID)
+		}
+		if beeWindowNeedsTick(found, bee, childRunning, background) {
+			scheduleTick()
+		} else {
+			stopTick()
+		}
+		return bee, found, childRunning, background
+	}
 
+	ui.Column().Key("bee-window-root").Style(func() ui.Style {
+		return ui.Style{Width: s.Fill, Height: s.Fill, Background: ThemeWindowBg(), Overflow: s.Clip}
+	}).Children(func() {
 		ui.Row().Key("bee-window-strip").
 			DragWindow().
-			Style(ui.Style{Width: s.Fill, Height: s.Px(
-				beeWindowStripHeight), Align: s.Center, Padding: s.Pad(
-
-				0, stripTrailing, 0, stripLeading), Gap: Space3, Borders: s.Pad(
-
-				0, 0, 1, 0), BorderColor: ThemeBorder()}).
+			Style(func() ui.Style {
+				stripLeading, stripTrailing := beeWindowStripInsets(titleBarGOOS, bar.Get())
+				return ui.Style{
+					Width: s.Fill, Height: s.Px(beeWindowStripHeight), Align: s.Center,
+					Padding: s.Pad(0, stripTrailing, 0, stripLeading), Gap: Space3,
+					Borders: s.Pad(0, 0, 1, 0), BorderColor: ThemeBorder(),
+				}
+			}).
 			Children(func() {
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if !found {
-					ui.Text(locale.T("swmBee")).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
-					return
-				}
-				persona := findSwarmPersona(bee.Name)
-				statusText := beeStatusText(bee, childRunning, background)
-				statusColor := ThemeSecondaryText()
-				// 等待后台时用强调色，和仍在工作的 bee 区分开。
-				if beeWaitingBackground(bee.Status, childRunning, background) {
-					statusColor = ThemeAccent()
-				}
-				renderSwarmGlyph("bee-window-glyph-"+bee.ThreadID, bee, 18)
-				ui.Text(bee.Name).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: persona.Color, MaxLines: 1})
-				ui.Text(statusText).Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: statusColor})
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if d := formatSwarmDuration(bee.StartedAt, bee.FinishedAt); d != "" {
-					ui.Text(d).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText().Alpha(0.8)})
-				}
+				ui.Dynamic(func() {
+					bee, found, childRunning, background := beeSnap()
+					if !found {
+						ui.Text(locale.T("swmBee")).Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1}
+						})
+						return
+					}
+					persona := findSwarmPersona(bee.Name)
+					statusText := beeStatusText(bee, childRunning, background)
+					statusColor := ThemeSecondaryText()
+					// 等待后台时用强调色，和仍在工作的 bee 区分开。
+					if beeWaitingBackground(bee.Status, childRunning, background) {
+						statusColor = ThemeAccent()
+					}
+					renderSwarmGlyph("bee-window-glyph-"+bee.ThreadID, bee, 18)
+					ui.Text(bee.Name).Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: persona.Color, MaxLines: 1}
+					})
+					ui.Text(statusText).Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: statusColor}
+					})
+					if d := formatSwarmDuration(bee.StartedAt, bee.FinishedAt); d != "" {
+						ui.Text(d).Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText().Alpha(0.8)}
+						})
+					}
+				})
 			})
 
 		ui.Column().Key("bee-window-body").Style(ui.Style{Grow: 1, MinHeight: s.Px(0), Width: s.Fill, Overflow: s.Clip}).Children(func() {
-			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			switch {
-			case !found:
-				ui.Column().Key("bee-window-empty").
-					Style(ui.Style{Grow: 1, Width: s.Fill, Justify: s.Center, Align: s.Center}).
-					Children(func() {
-						ui.Text(locale.T("swmBeeWindowMissing")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-					})
-			default:
+			ui.Dynamic(func() {
+				bee, found, _, _ := beeSnap()
+				if !found {
+					ui.Column().Key("bee-window-empty").
+						Style(ui.Style{Grow: 1, Width: s.Fill, Justify: s.Center, Align: s.Center}).
+						Children(func() {
+							ui.Text(locale.T("swmBeeWindowMissing")).Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}
+							})
+						})
+					return
+				}
+				// TODO(mygo 1.0): 等待 swarm_bee_floats.go 迁移（renderBeeTimeline）
 				renderBeeTimeline(child, bee)
-			}
+			})
 		})
 
-		renderAcceptanceProgress(bee)
+		ui.Dynamic(func() {
+			bee, _, _, _ := beeSnap()
+			renderAcceptanceProgress(bee)
+		})
+		// TODO(mygo 1.0): 等待 composer.go 迁移（renderComposer）
 		renderComposer(child)
 	})
 }
@@ -244,11 +292,29 @@ func renderAcceptanceProgress(b SwarmBee) ui.Element {
 	if !b.AcceptanceStartedAt.IsZero() {
 		elapsed = c.Now().Sub(b.AcceptanceStartedAt)
 	}
-	text, ok := acceptanceProgressText(b, elapsed)
-	if !ok {
+	if _, ok := acceptanceProgressText(b, elapsed); !ok {
 		return ui.Element{}
 	}
-	afterNextSecond()
+	nowSig := ui.NewSignal(c.Now())
+	var cancel func()
+	stop := func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+	}
+	schedule := func() {
+		stop()
+		delay := time.Second - time.Duration(c.Now().UnixNano()%int64(time.Second))
+		cancel = c.After(delay, func() {
+			nowSig.Set(c.Now())
+		})
+	}
+	ui.Effect(func() {
+		nowSig.Get()
+		schedule()
+	})
+	ui.OnCleanup(stop)
 	commands := make([]string, len(b.Acceptance))
 	for i, command := range b.Acceptance {
 		prefix := "· "
@@ -264,8 +330,21 @@ func renderAcceptanceProgress(b SwarmBee) ui.Element {
 		Label(locale.T("swmAcceptanceProgressA11y")).Tooltip(strings.Join(commands, "\n")).Children(func() {
 		renderShimmerTitle(key+"/shimmer", locale.T("swmAcceptanceShimmerA11y"), true, func() ui.Element {
 			return ui.Row().Key(key + "/line").Style(ui.Style{Width: s.Fill, Gap: Space2, Align: s.Center}).Children(func() {
-				ui.Icon(IconClock()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeAccent()})
-				ui.Text(text).Style(ui.Style{Grow: 1, MinWidth: s.Px(0), FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+				ui.Icon(IconClock()).Style(func() ui.Style {
+					return ui.Style{Width: 11, Height: 11, TextColor: ThemeAccent()}
+				})
+				ui.Text(func() string {
+					var cur time.Duration
+					if !b.AcceptanceStartedAt.IsZero() {
+						cur = nowSig.Get().Sub(b.AcceptanceStartedAt)
+					} else {
+						nowSig.Get()
+					}
+					text, _ := acceptanceProgressText(b, cur)
+					return text
+				}).Style(func() ui.Style {
+					return ui.Style{Grow: 1, MinWidth: s.Px(0), FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1}
+				})
 			})
 		}).Style(ui.Style{Grow: 1, MinWidth: s.Px(0)})
 	})

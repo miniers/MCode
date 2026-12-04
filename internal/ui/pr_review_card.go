@@ -72,6 +72,7 @@ var (
 	prReviewStateMu sync.Mutex
 	prReviewStates  = make(map[prReviewItemStateKey]prReviewItemUIState)
 	prReviewBusy    = make(map[prReviewCardStateKey]bool)
+	prReviewRev     uiRev
 )
 
 type indexedPRReviewItem struct {
@@ -137,11 +138,11 @@ func prReviewVerdictTone(verdict string) Tone {
 func prReviewVerdictHeaderBg(verdict string) style.Color {
 	switch verdict {
 	case "merge":
-		return ThemeSuccess().Alpha(0.08).Over(ThemeSurfaceCard())
+		return ThemeSurfaceCard().Mix(ThemeSuccess(), 0.08)
 	case "fix", "comment":
-		return ThemeWarning().Alpha(0.08).Over(ThemeSurfaceCard())
+		return ThemeSurfaceCard().Mix(ThemeWarning(), 0.08)
 	case "close":
-		return ThemeDanger().Alpha(0.08).Over(ThemeSurfaceCard())
+		return ThemeSurfaceCard().Mix(ThemeDanger(), 0.08)
 	default:
 		return ThemeHover()
 	}
@@ -329,7 +330,6 @@ func formatPRReviewFixPrompt(intro string, entries []indexedPRReviewItem) string
 }
 
 func fixPRReviewEntries(s *chatState, cardKey prReviewCardStateKey, intro string, entries []indexedPRReviewItem) {
-	c := ui.Current()
 	if len(entries) == 0 {
 		return
 	}
@@ -350,9 +350,9 @@ func fixPRReviewEntries(s *chatState, cardKey prReviewCardStateKey, intro string
 		prReviewStates[k] = st
 	}
 	prReviewStateMu.Unlock()
-	if c != nil {
-		// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
-		c.Invalidate()
+	prReviewRev.bump()
+	if s != nil {
+		s.invalidate()
 	}
 }
 
@@ -417,6 +417,7 @@ func submitPRReviewCardComments(s *chatState, dp *diffPanelState, tid string, pr
 	}
 	prReviewBusy[cardKey] = true
 	prReviewStateMu.Unlock()
+	prReviewRev.bump()
 	s.invalidate()
 
 	go func() {
@@ -441,6 +442,8 @@ func submitPRReviewCardComments(s *chatState, dp *diffPanelState, tid string, pr
 		prReviewStateMu.Unlock()
 		if err != nil {
 			s.setToast(locale.T("gitPRReviewPublishFailed", "err", err.Error()))
+			prReviewRev.bump()
+			s.invalidate()
 			return
 		}
 		rawItems := make([]prReviewItem, 0, len(validTargets))
@@ -451,6 +454,8 @@ func submitPRReviewCardComments(s *chatState, dp *diffPanelState, tid string, pr
 		deleteMatchingPRReviewDraftsLocked(dp, rawItems)
 		diffPanelMu.Unlock()
 		s.setToast(locale.T("gitPRReviewSent"))
+		prReviewRev.bump()
+		s.invalidate()
 	}()
 }
 
@@ -465,77 +470,80 @@ func renderPRReviewStatusCapsule(key string, status prReviewStatus) {
 	}
 }
 
-func renderPRReviewPatchBlock(itemKey, patch, codeFont string, diffOpen bool, onToggle func()) {
+func renderPRReviewPatchBlock(itemKey, patch, codeFont string, diffOpen func() bool, onToggle func()) {
 	ui.Column().Key(itemKey + "-patch").
-		Style(ui.Style{Width: style.Fill, BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusMD, Background: ThemeSurfaceMain(), Overflow: style.Clip}).
+		Style(func() ui.Style {
+			return ui.Style{Width: style.Fill, BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusMD, Background: ThemeSurfaceMain(), Overflow: style.Clip}
+		}).
 		Children(func() {
-			toggleText := locale.T("gitExpand")
-			if diffOpen {
-				toggleText = locale.T("gitCollapse")
+			toggleText := func() string {
+				if diffOpen() {
+					return locale.T("gitCollapse")
+				}
+				return locale.T("gitExpand")
 			}
-			// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
 			toggleBtn := ui.ButtonBase().Key(itemKey + "-patch-toggle").
 				Label(locale.T("gitPRReviewSuggestedFix")).
-				Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
-					ControlSM), Padding: style.Pad(
-
-					Space1, Space3), Align: style.Center, Cursor: style.CursorPointer}).
-				Transition(motionFeedback()).
+				Style(func() ui.Style {
+					return ui.Style{
+						Width: style.Fill, MinHeight: style.Px(ControlSM), Padding: style.Pad(Space1, Space3),
+						Align: style.Center, Cursor: style.CursorPointer,
+						Hover: &ui.Style{Background: ThemeOverlayHover()},
+					}.With(motionFeedback())
+				}).
 				OnClick(onToggle)
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			if toggleBtn.Hovered() {
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				toggleBtn.Background(ThemeOverlayHover())
-			}
 			toggleBtn.Children(func() {
 				ui.Text(locale.T("gitPRReviewSuggestedFix")).
-					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}).
+					Style(func() ui.Style {
+						return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}
+					}).
 					Unselectable()
 				ui.Spacer()
 				ui.Text(toggleText).
-					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeTertiaryText()}).
+					Style(func() ui.Style {
+						return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeTertiaryText()}
+					}).
 					Unselectable()
 			})
-			if !diffOpen {
-				return
-			}
-			ui.Column().Key(itemKey + "-patch-lines").
-				Style(ui.Style{Width: style.Fill, Borders: style.Pad(
-
-					Hairline, 0, 0, 0), BorderColor: ThemeHairline(), Padding: style.Pad(
-
-					Space1, 0)}).Transition(motionCollapse()).
-				Children(func() {
-					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					for li, line := range strings.Split(patch, "\n") {
-						line = strings.TrimSuffix(line, "\r")
-						fg := ThemeTertiaryText()
-						bg := style.Transparent
-						switch {
-						case strings.HasPrefix(line, "+"):
-							fg = ThemeSuccess()
-							bg = ThemeSuccess().Alpha(0.12)
-						case strings.HasPrefix(line, "-"):
-							fg = ThemeDanger()
-							bg = ThemeDanger().Alpha(0.12)
+			ui.Show(diffOpen, func() {
+				ui.Column().Key(itemKey + "-patch-lines").
+					Style(func() ui.Style {
+						return ui.Style{
+							Width: style.Fill, Borders: style.Pad(Hairline, 0, 0, 0),
+							BorderColor: ThemeHairline(), Padding: style.Pad(Space1, 0),
+						}.With(motionCollapse())
+					}).
+					Children(func() {
+						for li, line := range strings.Split(patch, "\n") {
+							line = strings.TrimSuffix(line, "\r")
+							fgFn := ThemeTertiaryText
+							bgFn := func() style.Color { return style.Transparent }
+							switch {
+							case strings.HasPrefix(line, "+"):
+								fgFn = ThemeSuccess
+								bgFn = func() style.Color { return ThemeSuccess().Alpha(0.12) }
+							case strings.HasPrefix(line, "-"):
+								fgFn = ThemeDanger
+								bgFn = func() style.Color { return ThemeDanger().Alpha(0.12) }
+							}
+							ui.Box().Key(fmt.Sprintf("%s-patch-line-%d", itemKey, li)).
+								Style(func() ui.Style {
+									return ui.Style{Width: style.Fill, Padding: style.Pad(Hairline, Space3), Background: bgFn()}
+								}).
+								Children(func() {
+									ui.Text(line).
+										Style(func() ui.Style {
+											return ui.Style{Font: codeFont, FontSize: scaledFont(TypeCode), LineHeight: 1.5, TextColor: fgFn(), Width: style.Fill, MinWidth: style.Px(0)}
+										}).
+										Selectable()
+								})
 						}
-						ui.Box().Key(fmt.Sprintf("%s-patch-line-%d", itemKey, li)).
-							Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-								Hairline, Space3), Background: bg}).
-							Children(func() {
-								ui.Text(line).
-									Style(ui.Style{Font: codeFont, FontSize: scaledFont(TypeCode), LineHeight: 1.5, TextColor: fg, Width: style.Fill, MinWidth: style.Px(
-
-										0)}).
-									Selectable()
-							})
-					}
-				})
+					})
+			})
 		})
 }
 
 func renderPRReviewIssueRow(
-
 	s *chatState,
 	dp *diffPanelState,
 	cardKey prReviewCardStateKey,
@@ -545,10 +553,8 @@ func renderPRReviewIssueRow(
 	firstInGroup bool,
 	inPRScope bool,
 	prNumber int,
-	busy bool,
 	codeFont string,
 ) {
-	c := ui.Current()
 	item := entry.item
 	stateKey := prReviewItemStateKey{
 		chat:       cardKey.chat,
@@ -556,18 +562,28 @@ func renderPRReviewIssueRow(
 		blockIndex: cardKey.blockIndex,
 		itemIndex:  entry.index,
 	}
-	st, itemOpen := getPRReviewItemState(stateKey, defaultOpen)
-
-	row := ui.Column().Key(itemKey).Style(ui.Style{Width: style.Fill})
-	if !firstInGroup {
-		// TODO(mygo 1.0): .BorderColor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): .BorderWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.BorderWidth(Hairline, 0, 0, 0).BorderColor(ThemeHairline())
+	readState := func() (prReviewItemUIState, bool) {
+		prReviewRev.track()
+		return getPRReviewItemState(stateKey, defaultOpen)
 	}
+	notifyChanged := func() {
+		prReviewRev.bump()
+		if s != nil {
+			s.invalidate()
+		}
+	}
+
+	row := ui.Column().Key(itemKey).Style(func() ui.Style {
+		st := ui.Style{Width: style.Fill}
+		if !firstInGroup {
+			st.Borders = style.Pad(Hairline, 0, 0, 0)
+			st.BorderColor = ThemeHairline()
+		}
+		return st
+	})
 	row.Children(func() {
 		ui.Column().Key(itemKey + "-head").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-				Space2, Space4), Gap: Space1}).
+			Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space2, Space4), Gap: Space1}).
 			Children(func() {
 				headline := item.Headline
 				if headline == "" {
@@ -576,233 +592,259 @@ func renderPRReviewIssueRow(
 				ui.Row().Key(itemKey + "-title-row").
 					Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space1}).
 					Children(func() {
-						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-						if st.status == prReviewStatusPending {
-							checked := st.selected
-							// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep checked in a *ui.Signal and pass it
-							cb := ui.Checkbox(&checked, "").Key(itemKey + "-select").
-								Label(locale.T("gitPRReviewSelectItem", "n", entry.index+1))
-							// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-							if cb.Changed() {
-								updatePRReviewItemState(stateKey, func(cur *prReviewItemUIState) {
-									cur.selected = checked
-								})
-								// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
-								c.Invalidate()
-							}
+						isPending := func() bool {
+							st, _ := readState()
+							return st.status == prReviewStatusPending
 						}
-						// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+						ui.Show(isPending, func() {
+							initSt, _ := getPRReviewItemState(stateKey, defaultOpen)
+							checkedSig := ui.NewSignal(initSt.selected)
+							ui.Watch(func() bool {
+								st, _ := readState()
+								return st.selected
+							}, func(sel, _ bool) {
+								if checkedSig.Peek() != sel {
+									checkedSig.Set(sel)
+								}
+							})
+							ui.Watch(checkedSig.Get, func(on, _ bool) {
+								cur, _ := getPRReviewItemState(stateKey, defaultOpen)
+								if cur.selected == on {
+									return
+								}
+								updatePRReviewItemState(stateKey, func(u *prReviewItemUIState) {
+									u.selected = on
+								})
+								notifyChanged()
+							})
+							ui.Checkbox(checkedSig, "").Key(itemKey + "-select").
+								Label(locale.T("gitPRReviewSelectItem", "n", entry.index+1))
+						})
 						toggleBtn := ui.ButtonBase().Key(itemKey + "-toggle").
 							Label(headline).
-							Style(ui.Style{Grow: 1, MinWidth: style.Px(
-								0), MinHeight: style.Px(
-
-								ControlSM), Padding: style.Pad(
-
-								Space0, Space1), Radius: RadiusSM, Justify: style.Start, Align: style.Center, Gap: Space2, Cursor: style.CursorPointer}).
-							Transition(motionFeedback())
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-						if toggleBtn.Hovered() {
-							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							toggleBtn.Background(ThemeOverlayHover())
-						}
-						toggleBtn.OnClick(func() {
-							updatePRReviewItemState(stateKey, func(cur *prReviewItemUIState) {
-								cur.open = !itemOpen
-								cur.openSet = true
+							Style(func() ui.Style {
+								return ui.Style{
+									Grow: 1, MinWidth: style.Px(0), MinHeight: style.Px(ControlSM),
+									Padding: style.Pad(Space0, Space1), Radius: RadiusSM,
+									Justify: style.Start, Align: style.Center, Gap: Space2,
+									Cursor: style.CursorPointer,
+									Hover:  &ui.Style{Background: ThemeOverlayHover()},
+								}.With(motionFeedback())
+							}).
+							OnClick(func() {
+								_, curOpen := getPRReviewItemState(stateKey, defaultOpen)
+								updatePRReviewItemState(stateKey, func(cur *prReviewItemUIState) {
+									cur.open = !curOpen
+									cur.openSet = true
+								})
+								notifyChanged()
 							})
-							c.Invalidate()
-						})
 						toggleBtn.Children(func() {
-							chevron := IconChevronRight()
-							if itemOpen {
-								chevron = IconChevronDown()
+							itemOpenFn := func() bool {
+								_, open := readState()
+								return open
 							}
-							ui.Icon(chevron).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText(), NoShrink: true})
-							headlineColor := ThemePrimaryText()
-							if st.status == prReviewStatusIgnored || st.status == prReviewStatusSent {
-								headlineColor = ThemeSecondaryText()
-							}
+							ui.Show(itemOpenFn, func() {
+								ui.Icon(IconChevronDown()).Style(func() ui.Style {
+									return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText(), NoShrink: true}
+								})
+							}, func() {
+								ui.Icon(IconChevronRight()).Style(func() ui.Style {
+									return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText(), NoShrink: true}
+								})
+							})
 							ui.Text(headline).
-								Style(ui.Style{FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: headlineColor, Grow: 1, MinWidth: style.Px(
-
-									0)})
-							if st.status != prReviewStatusPending {
-								renderPRReviewStatusCapsule(itemKey+"-status", st.status)
-							}
+								Style(func() ui.Style {
+									st, _ := readState()
+									headlineColor := ThemePrimaryText()
+									if st.status == prReviewStatusIgnored || st.status == prReviewStatusSent {
+										headlineColor = ThemeSecondaryText()
+									}
+									return ui.Style{FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: headlineColor, Grow: 1, MinWidth: style.Px(0)}
+								})
+							ui.Dynamic(func() {
+								st, _ := readState()
+								if st.status != prReviewStatusPending {
+									renderPRReviewStatusCapsule(itemKey+"-status", st.status)
+								}
+							})
 						})
 					})
 
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if loc := prReviewLocationText(item.Path, item.Line); loc != "" {
 					ui.Row().Key(itemKey + "-loc-row").
-						Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-							0, 0, 0, Space6)}).
+						Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, 0, 0, Space6)}).
 						Children(func() {
 							locBtn := ui.ButtonBase().Key(itemKey + "-loc").
 								Label(loc).
 								Tooltip(loc).
-								Style(ui.Style{MinHeight: style.Px(ControlXS), Padding: style.Pad(
-									Space0, Space2), Radius: RadiusSM, Justify: style.Start, Align: style.Center, Gap: Space1, Cursor: style.CursorPointer}).
-								Transition(motionFeedback())
-							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-							if locBtn.Hovered() {
-								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-								locBtn.Background(ThemeOverlayHover())
-							}
+								Style(func() ui.Style {
+									return ui.Style{
+										MinHeight: style.Px(ControlXS), Padding: style.Pad(Space0, Space2),
+										Radius: RadiusSM, Justify: style.Start, Align: style.Center,
+										Gap: Space1, Cursor: style.CursorPointer,
+										Hover: &ui.Style{Background: ThemeOverlayHover()},
+									}.With(motionFeedback())
+								})
 							itemPath, itemLine := item.Path, item.Line
 							locBtn.OnClick(func() {
 								openPRReviewLocation(s, itemPath, itemLine)
 							})
 							locBtn.Children(func() {
-								ui.Icon(IconFile()).Style(ui.Style{Width: style.Px(Space4), Height: style.Px(Space4), TextColor: ThemeTertiaryText(), NoShrink: true})
-								// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+								ui.Icon(IconFile()).Style(func() ui.Style {
+									return ui.Style{Width: style.Px(Space4), Height: style.Px(Space4), TextColor: ThemeTertiaryText(), NoShrink: true}
+								})
 								ui.Text(loc).
-									Style(ui.Style{Font: codeFont, FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
-
-										0)}).Shrink(1)
-
-							})
-						})
-				}
-			})
-
-		if !itemOpen {
-			return
-		}
-		ui.Column().Key(itemKey + "-detail").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-
-				0, Space4, Space3, Space8), Gap: Space2}).Transition(motionCollapse()).
-			Children(func() {
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if item.Impact != "" {
-					ui.Row().Key(itemKey + "-impact").
-						Style(ui.Style{Width: style.Fill, Align: style.Start, Gap: Space3}).
-						Children(func() {
-							ui.Text(locale.T("gitPRReviewImpactLabel")).
-								Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeTertiaryText(), MaxLines: 1, NoShrink: true}).
-								Unselectable()
-							ui.Text(item.Impact).
-								Style(ui.Style{FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: style.Px(
-
-									0)}).
-								Selectable()
-						})
-				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if item.Fix != "" {
-					ui.Row().Key(itemKey + "-fix").
-						Style(ui.Style{Width: style.Fill, Align: style.Start, Gap: Space3}).
-						Children(func() {
-							ui.Text(locale.T("gitPRReviewSuggestionLabel")).
-								Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeTertiaryText(), MaxLines: 1, NoShrink: true}).
-								Unselectable()
-							ui.Text(item.Fix).
-								Style(ui.Style{FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: style.Px(
-
-									0)}).
-								Selectable()
-						})
-				}
-				if item.Patch != "" {
-					renderPRReviewPatchBlock(itemKey, item.Patch, codeFont, st.diffOpen, func() {
-						updatePRReviewItemState(stateKey, func(cur *prReviewItemUIState) {
-							cur.diffOpen = !cur.diffOpen
-						})
-						c.Invalidate()
-					})
-				}
-				ui.Row().Key(itemKey + "-actions").
-					Style(ui.Style{Width: style.Fill, Wrap: true, Align: style.Center, Gap: Space2, Padding: style.Pad(
-
-						Space1, 0, 0, 0)}).
-					Children(func() {
-						if st.status != prReviewStatusPending {
-							Button(ButtonOpts{
-								Key:     itemKey + "-restore",
-								Text:    locale.T("gitRestore"),
-								Label:   locale.T("gitPRReviewRestoreItem", "n", entry.index+1),
-								Variant: ButtonGhost,
-								Size:    ControlSM,
-								OnClick: func() {
-									updatePRReviewItemState(stateKey, func(cur *prReviewItemUIState) {
-										cur.status = prReviewStatusPending
+									Style(func() ui.Style {
+										return ui.Style{Font: codeFont, FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}
 									})
-									c.Invalidate()
-								},
 							})
-							return
-						}
-						Button(ButtonOpts{
-							Key:     itemKey + "-agent-fix",
-							Text:    locale.T("gitPRReviewFixWithAgent"),
-							Label:   locale.T("gitPRReviewFixItemWithAgent", "n", entry.index+1),
-							Icon:    IconSparkles(),
-							Variant: ButtonSecondary,
-							Size:    ControlSM,
-							OnClick: func() {
-								if s != nil {
-									s.sendTextOnly(formatPRReviewSingleFixPrompt(item))
-								}
-								updatePRReviewItemState(stateKey, func(cur *prReviewItemUIState) {
-									cur.status = prReviewStatusAgent
-									cur.selected = false
-								})
-								c.Invalidate()
-							},
 						})
-						if inPRScope {
-							Button(ButtonOpts{
-								Key:      itemKey + "-send-pr",
-								Text:     locale.T("gitPRReviewSendToPR"),
-								Label:    locale.T("gitPRReviewSendItemToPR", "n", entry.index+1),
-								Icon:     IconSend(),
-								Variant:  ButtonGhost,
-								Size:     ControlSM,
-								Disabled: busy,
-								OnClick: func() {
-									submitPRReviewCardComments(s, dp, cardKey.threadID, prNumber, cardKey, []indexedPRReviewItem{entry})
-								},
-							})
-						}
-						Button(ButtonOpts{
-							Key:     itemKey + "-ignore",
-							Text:    locale.T("gitPRReviewIgnore"),
-							Label:   locale.T("gitPRReviewIgnoreItem", "n", entry.index+1),
-							Variant: ButtonGhost,
-							Size:    ControlSM,
-							OnClick: func() {
-								updatePRReviewItemState(stateKey, func(cur *prReviewItemUIState) {
-									cur.status = prReviewStatusIgnored
-									cur.selected = false
-								})
-								if dp != nil {
-									diffPanelMu.Lock()
-									deleteMatchingPRReviewDraftsLocked(dp, []prReviewItem{item})
-									diffPanelMu.Unlock()
-								}
-								c.Invalidate()
-							},
-						})
-					})
+				}
 			})
+
+		ui.Show(func() bool {
+			_, open := readState()
+			return open
+		}, func() {
+			ui.Column().Key(itemKey + "-detail").
+				Style(func() ui.Style {
+					return ui.Style{Width: style.Fill, Padding: style.Pad(0, Space4, Space3, Space8), Gap: Space2}.With(motionCollapse())
+				}).
+				Children(func() {
+					if item.Impact != "" {
+						ui.Row().Key(itemKey + "-impact").
+							Style(ui.Style{Width: style.Fill, Align: style.Start, Gap: Space3}).
+							Children(func() {
+								ui.Text(locale.T("gitPRReviewImpactLabel")).
+									Style(func() ui.Style {
+										return ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeTertiaryText(), MaxLines: 1, NoShrink: true}
+									}).
+									Unselectable()
+								ui.Text(item.Impact).
+									Style(func() ui.Style {
+										return ui.Style{FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: style.Px(0)}
+									}).
+									Selectable()
+							})
+					}
+					if item.Fix != "" {
+						ui.Row().Key(itemKey + "-fix").
+							Style(ui.Style{Width: style.Fill, Align: style.Start, Gap: Space3}).
+							Children(func() {
+								ui.Text(locale.T("gitPRReviewSuggestionLabel")).
+									Style(func() ui.Style {
+										return ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeTertiaryText(), MaxLines: 1, NoShrink: true}
+									}).
+									Unselectable()
+								ui.Text(item.Fix).
+									Style(func() ui.Style {
+										return ui.Style{FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: style.Px(0)}
+									}).
+									Selectable()
+							})
+					}
+					if item.Patch != "" {
+						renderPRReviewPatchBlock(itemKey, item.Patch, codeFont, func() bool {
+							st, _ := readState()
+							return st.diffOpen
+						}, func() {
+							updatePRReviewItemState(stateKey, func(cur *prReviewItemUIState) {
+								cur.diffOpen = !cur.diffOpen
+							})
+							notifyChanged()
+						})
+					}
+					ui.Row().Key(itemKey + "-actions").
+						Style(ui.Style{Width: style.Fill, Wrap: true, Align: style.Center, Gap: Space2, Padding: style.Pad(Space1, 0, 0, 0)}).
+						Children(func() {
+							ui.Dynamic(func() {
+								st, _ := readState()
+								if st.status != prReviewStatusPending {
+									Button(ButtonOpts{
+										Key:     itemKey + "-restore",
+										Text:    locale.T("gitRestore"),
+										Label:   locale.T("gitPRReviewRestoreItem", "n", entry.index+1),
+										Variant: ButtonGhost,
+										Size:    ControlSM,
+										OnClick: func() {
+											updatePRReviewItemState(stateKey, func(cur *prReviewItemUIState) {
+												cur.status = prReviewStatusPending
+											})
+											notifyChanged()
+										},
+									})
+									return
+								}
+								Button(ButtonOpts{
+									Key:     itemKey + "-agent-fix",
+									Text:    locale.T("gitPRReviewFixWithAgent"),
+									Label:   locale.T("gitPRReviewFixItemWithAgent", "n", entry.index+1),
+									Icon:    IconSparkles(),
+									Variant: ButtonSecondary,
+									Size:    ControlSM,
+									OnClick: func() {
+										if s != nil {
+											s.sendTextOnly(formatPRReviewSingleFixPrompt(item))
+										}
+										updatePRReviewItemState(stateKey, func(cur *prReviewItemUIState) {
+											cur.status = prReviewStatusAgent
+											cur.selected = false
+										})
+										notifyChanged()
+									},
+								})
+								if inPRScope {
+									Button(ButtonOpts{
+										Key:      itemKey + "-send-pr",
+										Text:     locale.T("gitPRReviewSendToPR"),
+										Label:    locale.T("gitPRReviewSendItemToPR", "n", entry.index+1),
+										Icon:     IconSend(),
+										Variant:  ButtonGhost,
+										Size:     ControlSM,
+										Disabled: func() bool { prReviewRev.track(); return isPRReviewCardBusy(cardKey) },
+										OnClick: func() {
+											submitPRReviewCardComments(s, dp, cardKey.threadID, prNumber, cardKey, []indexedPRReviewItem{entry})
+										},
+									})
+								}
+								Button(ButtonOpts{
+									Key:     itemKey + "-ignore",
+									Text:    locale.T("gitPRReviewIgnore"),
+									Label:   locale.T("gitPRReviewIgnoreItem", "n", entry.index+1),
+									Variant: ButtonGhost,
+									Size:    ControlSM,
+									OnClick: func() {
+										updatePRReviewItemState(stateKey, func(cur *prReviewItemUIState) {
+											cur.status = prReviewStatusIgnored
+											cur.selected = false
+										})
+										if dp != nil {
+											diffPanelMu.Lock()
+											deleteMatchingPRReviewDraftsLocked(dp, []prReviewItem{item})
+											diffPanelMu.Unlock()
+										}
+										notifyChanged()
+									},
+								})
+							})
+						})
+				})
+		})
 	})
 }
 
 func renderPRReviewIssueGroup(
-
 	s *chatState,
 	dp *diffPanelState,
 	cardKey prReviewCardStateKey,
 	groupKey string,
 	title string,
-	dotColor style.Color,
+	dotColor func() style.Color,
 	entries []indexedPRReviewItem,
 	firstBlockingIdx int,
 	inPRScope bool,
 	prNumber int,
-	busy bool,
 	codeFont string,
 ) {
 	if len(entries) == 0 {
@@ -810,16 +852,23 @@ func renderPRReviewIssueGroup(
 	}
 	ui.Column().Key(groupKey).Style(ui.Style{Width: style.Fill}).Children(func() {
 		ui.Row().Key(groupKey + "-header").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-				Space1, Space4), Background: ThemeOverlayHover(), Align: style.Center, Gap: Space2}).
+			Style(func() ui.Style {
+				return ui.Style{Width: style.Fill, Padding: style.Pad(Space1, Space4), Background: ThemeOverlayHover(), Align: style.Center, Gap: Space2}
+			}).
 			Children(func() {
-				ui.Box().Key(groupKey + "-dot").Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: dotColor})
+				ui.Box().Key(groupKey + "-dot").Style(func() ui.Style {
+					return ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: dotColor()}
+				})
 				ui.Text(title).
-					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}).
+					Style(func() ui.Style {
+						return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}
+					}).
 					Unselectable()
 				ui.Spacer()
 				ui.Textf("%d", len(entries)).
-					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeTertiaryText()}).
+					Style(func() ui.Style {
+						return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeTertiaryText()}
+					}).
 					Unselectable()
 			})
 		for i, entry := range entries {
@@ -827,7 +876,7 @@ func renderPRReviewIssueGroup(
 			renderPRReviewIssueRow(
 				s, dp, cardKey, itemKey, entry,
 				entry.index == firstBlockingIdx, i == 0,
-				inPRScope, prNumber, busy, codeFont,
+				inPRScope, prNumber, codeFont,
 			)
 		}
 	})
@@ -839,249 +888,269 @@ func renderPRReviewCard(s *chatState, b *markdown.CodeBlockView) {
 	if b == nil {
 		return
 	}
-	if b.Open {
+	prReviewRev.bind(ui.Current())
+	ui.Show(b.Open, func() {
 		renderCodeBlockContainer(s, b)
-		return
-	}
-	res, ok := parsePRReview(b.Code())
-	if !ok {
-		renderCodeBlockContainer(s, b)
-		return
-	}
-
-	threadID := selectedThreadIDSnapshot(s)
-	cardKey := prReviewCardStateKey{chat: s, threadID: threadID, blockIndex: b.Index}
-	busy := isPRReviewCardBusy(cardKey)
-
-	dp := getDiffPanelState(s)
-	inPRScope := false
-	prNumber := 0
-	if dp != nil {
-		diffPanelMu.Lock()
-		if dp.scope == "pr" && dp.prNumber > 0 {
-			inPRScope = true
-			prNumber = dp.prNumber
+	}, func() {
+		res, ok := parsePRReview(b.Code())
+		if !ok {
+			renderCodeBlockContainer(s, b)
+			return
 		}
-		diffPanelMu.Unlock()
-	}
 
-	var blockingEntries, suggestionEntries []indexedPRReviewItem
-	for i, item := range res.Comments {
-		entry := indexedPRReviewItem{index: i, item: item}
-		if item.Severity == "blocking" {
-			blockingEntries = append(blockingEntries, entry)
-		} else {
-			suggestionEntries = append(suggestionEntries, entry)
+		blockIndex := b.SourceLine()
+		threadID := selectedThreadIDSnapshot(s)
+		cardKey := prReviewCardStateKey{chat: s, threadID: threadID, blockIndex: blockIndex}
+
+		dp := getDiffPanelState(s)
+		inPRScope := false
+		prNumber := 0
+		if dp != nil {
+			diffPanelMu.Lock()
+			if dp.scope == "pr" && dp.prNumber > 0 {
+				inPRScope = true
+				prNumber = dp.prNumber
+			}
+			diffPanelMu.Unlock()
 		}
-	}
-	firstBlockingIdx := -1
-	if len(blockingEntries) > 0 {
-		firstBlockingIdx = blockingEntries[0].index
-	}
 
-	var pendingBlocking, pendingAll, pendingSelected []indexedPRReviewItem
-	for _, entry := range blockingEntries {
-		stateKey := prReviewItemStateKey{chat: s, threadID: threadID, blockIndex: b.Index, itemIndex: entry.index}
-		st, _ := getPRReviewItemState(stateKey, entry.index == firstBlockingIdx)
-		if st.status == prReviewStatusPending {
-			pendingBlocking = append(pendingBlocking, entry)
-			pendingAll = append(pendingAll, entry)
-			if st.selected {
-				pendingSelected = append(pendingSelected, entry)
+		var blockingEntries, suggestionEntries []indexedPRReviewItem
+		for i, item := range res.Comments {
+			entry := indexedPRReviewItem{index: i, item: item}
+			if item.Severity == "blocking" {
+				blockingEntries = append(blockingEntries, entry)
+			} else {
+				suggestionEntries = append(suggestionEntries, entry)
 			}
 		}
-	}
-	for _, entry := range suggestionEntries {
-		stateKey := prReviewItemStateKey{chat: s, threadID: threadID, blockIndex: b.Index, itemIndex: entry.index}
-		st, _ := getPRReviewItemState(stateKey, false)
-		if st.status == prReviewStatusPending {
-			pendingAll = append(pendingAll, entry)
-			if st.selected {
-				pendingSelected = append(pendingSelected, entry)
-			}
+		firstBlockingIdx := -1
+		if len(blockingEntries) > 0 {
+			firstBlockingIdx = blockingEntries[0].index
 		}
-	}
 
-	key := fmt.Sprintf("code-block-%d", b.Index)
-	codeFont := "monospace"
-	if st := getChatSettings(s); st != nil {
-		codeFont = codeFontFamily(st.cfg.Appearance)
-	}
+		key := fmt.Sprintf("code-block-%d", blockIndex)
+		codeFont := "monospace"
+		if st := getChatSettings(s); st != nil {
+			codeFont = codeFontFamily(st.cfg.Appearance)
+		}
 
-	ui.Column().Key(key).
-		Direction(ui.LeftToRight).
-		Style(ui.Style{AlignSelf: style.Stretch, Background: ThemeSurfaceCard(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusLG, Overflow: style.Clip}).
-		Children(func() {
-			ui.Column().Key(key + "-header").
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-					Space3, Space4), Gap: Space2, Background: prReviewVerdictHeaderBg(res.Verdict), Borders: style.Pad(
-
-					0, 0, Hairline, 0), BorderColor: ThemeHairline()}).
-				Children(func() {
-					ui.Row().Key(key + "-topline").
-						Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
-						Children(func() {
-							ui.Row().Key(key + "-verdict-group").
-								Style(ui.Style{Grow: 1, MinWidth: style.Px(
-									0), Wrap: true, Align: style.Center, Gap: Space2}).
-								Children(func() {
-									// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-									if verdictLabel := prReviewVerdictLabel(res.Verdict); verdictLabel != "" {
-										Capsule(CapsuleProps{
-											Key:  key + "-verdict-pill",
-											Text: verdictLabel,
-											Tone: prReviewVerdictTone(res.Verdict),
-											Size: ControlXS,
-										})
-									} else if len(res.Comments) == 0 {
-										ui.Text(locale.T("gitPRReviewNoIssues")).
-											Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}).
-											Unselectable()
-									}
-									// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-									if countText := prReviewCountText(len(blockingEntries), len(suggestionEntries)); countText != "" {
-										ui.Text(countText).
-											Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}).
-											Unselectable()
-									}
+		ui.Column().Key(key).
+			Direction(ui.LeftToRight).
+			Style(func() ui.Style {
+				return ui.Style{AlignSelf: style.Stretch, Background: ThemeSurfaceCard(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusLG, Overflow: style.Clip}
+			}).
+			Children(func() {
+				ui.Column().Key(key + "-header").
+					Style(func() ui.Style {
+						return ui.Style{
+							Width: style.Fill, Padding: style.Pad(Space3, Space4), Gap: Space2,
+							Background: prReviewVerdictHeaderBg(res.Verdict), Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeHairline(),
+						}
+					}).
+					Children(func() {
+						ui.Row().Key(key + "-topline").
+							Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
+							Children(func() {
+								ui.Row().Key(key + "-verdict-group").
+									Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Wrap: true, Align: style.Center, Gap: Space2}).
+									Children(func() {
+										if verdictLabel := prReviewVerdictLabel(res.Verdict); verdictLabel != "" {
+											Capsule(CapsuleProps{
+												Key:  key + "-verdict-pill",
+												Text: verdictLabel,
+												Tone: prReviewVerdictTone(res.Verdict),
+												Size: ControlXS,
+											})
+										} else if len(res.Comments) == 0 {
+											ui.Text(locale.T("gitPRReviewNoIssues")).
+												Style(func() ui.Style {
+													return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}
+												}).
+												Unselectable()
+										}
+										if countText := prReviewCountText(len(blockingEntries), len(suggestionEntries)); countText != "" {
+											ui.Text(countText).
+												Style(func() ui.Style {
+													return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}
+												}).
+												Unselectable()
+										}
+									})
+								copyKey := key + "-copy"
+								CopyButton(CopyButtonProps{
+									Key: copyKey, Label: locale.T("gitCopyCode"), Tooltip: locale.T("gitCopyCode"), Text: locale.T("commonCopy"),
+									Copied: func() bool {
+										if s != nil {
+											s.track()
+										}
+										return copyFeedbackActive(copyKey, time.Now())
+									},
+									Disabled: b.Open,
+									Value:    b.Code,
+									OnCopy: func() {
+										markCopyFeedback(s, copyKey)
+										if s != nil {
+											s.setToast(locale.T("commonCopied"))
+										}
+									},
 								})
-							copyKey := key + "-copy"
-							copied := copyFeedbackActive(copyKey, time.Now())
-							CopyButton(CopyButtonProps{
-								Key: copyKey, Label: locale.T("gitCopyCode"), Tooltip: locale.T("gitCopyCode"), Text: locale.T("commonCopy"),
-								Copied: copied, Disabled: b.Open, Value: b.Code,
-								OnCopy: func() {
-									markCopyFeedback(s, copyKey)
+							})
+
+						if res.Reason != "" {
+							ui.Text(res.Reason).
+								Style(func() ui.Style {
+									return ui.Style{FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemePrimaryText(), Width: style.Fill, MinWidth: style.Px(0)}
+								}).
+								Selectable()
+						}
+					})
+
+				renderPRReviewIssueGroup(
+					s, dp, cardKey, key+"-blocking",
+					locale.T("gitPRReviewBlockingGroup"), ThemeDanger, blockingEntries,
+					firstBlockingIdx, inPRScope, prNumber, codeFont,
+				)
+				renderPRReviewIssueGroup(
+					s, dp, cardKey, key+"-suggestion",
+					locale.T("gitPRReviewSuggestionsGroup"), ThemeWarning, suggestionEntries,
+					firstBlockingIdx, inPRScope, prNumber, codeFont,
+				)
+
+				ui.Row().Key(key + "-footer").
+					Style(func() ui.Style {
+						return ui.Style{
+							Width: style.Fill, Wrap: true, Align: style.Center, Gap: Space2,
+							Padding: style.Pad(Space2, Space4), Background: ThemeSurfaceMain(),
+							Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeHairline(),
+						}
+					}).
+					Children(func() {
+						ui.Dynamic(func() {
+							prReviewRev.track()
+							if s != nil {
+								s.track()
+							}
+							busy := isPRReviewCardBusy(cardKey)
+							var pendingBlocking, pendingAll, pendingSelected []indexedPRReviewItem
+							for _, entry := range blockingEntries {
+								stateKey := prReviewItemStateKey{chat: s, threadID: threadID, blockIndex: blockIndex, itemIndex: entry.index}
+								st, _ := getPRReviewItemState(stateKey, entry.index == firstBlockingIdx)
+								if st.status == prReviewStatusPending {
+									pendingBlocking = append(pendingBlocking, entry)
+									pendingAll = append(pendingAll, entry)
+									if st.selected {
+										pendingSelected = append(pendingSelected, entry)
+									}
+								}
+							}
+							for _, entry := range suggestionEntries {
+								stateKey := prReviewItemStateKey{chat: s, threadID: threadID, blockIndex: blockIndex, itemIndex: entry.index}
+								st, _ := getPRReviewItemState(stateKey, false)
+								if st.status == prReviewStatusPending {
+									pendingAll = append(pendingAll, entry)
+									if st.selected {
+										pendingSelected = append(pendingSelected, entry)
+									}
+								}
+							}
+
+							hasSelected := len(pendingSelected) > 0
+							if hasSelected {
+								Button(ButtonOpts{
+									Key:     key + "-fix-selected",
+									Text:    locale.T("gitPRReviewFixSelectedCount", "count", len(pendingSelected)),
+									Icon:    IconSparkles(),
+									Variant: ButtonPrimary,
+									Size:    ControlSM,
+									OnClick: func() {
+										fixPRReviewEntries(s, cardKey, prReviewFixSelectedIntro, pendingSelected)
+									},
+								})
+							}
+							if len(pendingBlocking) > 0 {
+								blockingVariant := ButtonPrimary
+								if hasSelected {
+									blockingVariant = ButtonSecondary
+								}
+								Button(ButtonOpts{
+									Key:     key + "-fix-blocking",
+									Text:    locale.T("gitPRReviewFixBlocking"),
+									Icon:    IconSparkles(),
+									Variant: blockingVariant,
+									Size:    ControlSM,
+									OnClick: func() {
+										fixPRReviewEntries(s, cardKey, prReviewFixBlockingIntro, pendingBlocking)
+									},
+								})
+							}
+							if len(pendingAll) > 0 && len(pendingAll) != len(pendingBlocking) {
+								allVariant := ButtonSecondary
+								if !hasSelected && len(pendingBlocking) == 0 {
+									allVariant = ButtonPrimary
+								}
+								Button(ButtonOpts{
+									Key:     key + "-fix-all",
+									Text:    locale.T("gitPRReviewFixAll"),
+									Icon:    IconSparkles(),
+									Variant: allVariant,
+									Size:    ControlSM,
+									OnClick: func() {
+										fixPRReviewEntries(s, cardKey, prReviewFixAllIntro, pendingAll)
+									},
+								})
+							}
+							Button(ButtonOpts{
+								Key:     key + "-re-review",
+								Text:    locale.T("gitPRReviewReReview"),
+								Icon:    IconRefreshCw(),
+								Variant: ButtonGhost,
+								Size:    ControlSM,
+								OnClick: func() {
+									if dp != nil {
+										diffPanelMu.Lock()
+										dp.prAIAuto = true
+										diffPanelMu.Unlock()
+									}
 									if s != nil {
-										s.setToast(locale.T("commonCopied"))
+										s.sendTextOnly("代码已更新，请按同样的要求和输出格式重新审查当前分支")
 									}
 								},
 							})
-						})
-
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if res.Reason != "" {
-						ui.Text(res.Reason).
-							Style(ui.Style{FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemePrimaryText(), Width: style.Fill, MinWidth: style.Px(
-
-								0)}).
-							Selectable()
-					}
-				})
-
-			renderPRReviewIssueGroup(
-				s, dp, cardKey, key+"-blocking",
-				locale.T("gitPRReviewBlockingGroup"), ThemeDanger(), blockingEntries,
-				firstBlockingIdx, inPRScope, prNumber, busy, codeFont,
-			)
-			renderPRReviewIssueGroup(
-				s, dp, cardKey, key+"-suggestion",
-				locale.T("gitPRReviewSuggestionsGroup"), ThemeWarning(), suggestionEntries,
-				firstBlockingIdx, inPRScope, prNumber, busy, codeFont,
-			)
-
-			ui.Row().Key(key + "-footer").
-				Style(ui.Style{Width: style.Fill, Wrap: true, Align: style.Center, Gap: Space2, Padding: style.Pad(
-
-					Space2, Space4), Background: ThemeSurfaceMain(), Borders: style.Pad(
-
-					Hairline, 0, 0, 0), BorderColor: ThemeHairline()}).
-				Children(func() {
-					hasSelected := len(pendingSelected) > 0
-					if hasSelected {
-						Button(ButtonOpts{
-							Key:     key + "-fix-selected",
-							Text:    locale.T("gitPRReviewFixSelectedCount", "count", len(pendingSelected)),
-							Icon:    IconSparkles(),
-							Variant: ButtonPrimary,
-							Size:    ControlSM,
-							OnClick: func() {
-								fixPRReviewEntries(s, cardKey, prReviewFixSelectedIntro, pendingSelected)
-							},
-						})
-					}
-					if len(pendingBlocking) > 0 {
-						blockingVariant := ButtonPrimary
-						if hasSelected {
-							blockingVariant = ButtonSecondary
-						}
-						Button(ButtonOpts{
-							Key:     key + "-fix-blocking",
-							Text:    locale.T("gitPRReviewFixBlocking"),
-							Icon:    IconSparkles(),
-							Variant: blockingVariant,
-							Size:    ControlSM,
-							OnClick: func() {
-								fixPRReviewEntries(s, cardKey, prReviewFixBlockingIntro, pendingBlocking)
-							},
-						})
-					}
-					if len(pendingAll) > 0 && len(pendingAll) != len(pendingBlocking) {
-						allVariant := ButtonSecondary
-						if !hasSelected && len(pendingBlocking) == 0 {
-							allVariant = ButtonPrimary
-						}
-						Button(ButtonOpts{
-							Key:     key + "-fix-all",
-							Text:    locale.T("gitPRReviewFixAll"),
-							Icon:    IconSparkles(),
-							Variant: allVariant,
-							Size:    ControlSM,
-							OnClick: func() {
-								fixPRReviewEntries(s, cardKey, prReviewFixAllIntro, pendingAll)
-							},
-						})
-					}
-					Button(ButtonOpts{
-						Key:     key + "-re-review",
-						Text:    locale.T("gitPRReviewReReview"),
-						Icon:    IconRefreshCw(),
-						Variant: ButtonGhost,
-						Size:    ControlSM,
-						OnClick: func() {
-							if dp != nil {
-								diffPanelMu.Lock()
-								dp.prAIAuto = true
-								diffPanelMu.Unlock()
+							if inPRScope && len(res.Comments) > 0 {
+								Button(ButtonOpts{
+									Key:      key + "-publish-all",
+									Text:     locale.T("gitPRReviewSendToPR"),
+									Label:    locale.T("gitPRReviewSendAllToPR"),
+									Icon:     IconSend(),
+									Variant:  ButtonSecondary,
+									Size:     ControlSM,
+									Disabled: func() bool { return busy || len(pendingAll) == 0 },
+									OnClick: func() {
+										submitPRReviewCardComments(s, dp, cardKey.threadID, prNumber, cardKey, pendingAll)
+									},
+								})
 							}
-							if s != nil {
-								s.sendTextOnly("代码已更新，请按同样的要求和输出格式重新审查当前分支")
+							if inPRScope {
+								snap := snapshotComposerPRThread(s, cardKey.threadID)
+								mergeVariant := ButtonSecondary
+								if len(pendingAll) == 0 {
+									mergeVariant = ButtonPrimary
+								}
+								Button(ButtonOpts{
+									Key:      key + "-merge-pr",
+									Text:     locale.T("gitPRReviewMergePR"),
+									Icon:     IconCheck(),
+									Variant:  mergeVariant,
+									Size:     ControlSM,
+									Disabled: func() bool { return snap.state.Dirty || snap.merging },
+									Loading:  func() bool { return snap.merging },
+									OnClick: func() {
+										mergePRFromReviewCard(s, cardKey.threadID, prNumber)
+									},
+								})
 							}
-						},
+						})
 					})
-					if inPRScope && len(res.Comments) > 0 {
-						Button(ButtonOpts{
-							Key:      key + "-publish-all",
-							Text:     locale.T("gitPRReviewSendToPR"),
-							Label:    locale.T("gitPRReviewSendAllToPR"),
-							Icon:     IconSend(),
-							Variant:  ButtonSecondary,
-							Size:     ControlSM,
-							Disabled: busy || len(pendingAll) == 0,
-							OnClick: func() {
-								submitPRReviewCardComments(s, dp, cardKey.threadID, prNumber, cardKey, pendingAll)
-							},
-						})
-					}
-					if inPRScope {
-						snap := snapshotComposerPRThread(s, cardKey.threadID)
-						mergeVariant := ButtonSecondary
-						if len(pendingAll) == 0 {
-							mergeVariant = ButtonPrimary
-						}
-						Button(ButtonOpts{
-							Key:      key + "-merge-pr",
-							Text:     locale.T("gitPRReviewMergePR"),
-							Icon:     IconCheck(),
-							Variant:  mergeVariant,
-							Size:     ControlSM,
-							Disabled: snap.state.Dirty || snap.merging,
-							Loading:  snap.merging,
-							OnClick: func() {
-								mergePRFromReviewCard(s, cardKey.threadID, prNumber)
-							},
-						})
-					}
-				})
-		})
+			})
+	})
 }

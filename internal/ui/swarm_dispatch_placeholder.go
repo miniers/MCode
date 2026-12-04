@@ -157,24 +157,34 @@ func renderSwarmDispatchPlaceholder(key string, view swarmDispatchPlaceholderVie
 	}
 	renderSwarmCapsuleFlow(key+"-row", func() {
 		pill := ui.Row().Key(key).
-			Style(ui.Style{MaxWidth: style.Percent(100), Radius: RadiusXL, Padding: style.Pad(
-
-				Space1, Space3, Space1, Space3), BorderWidth: 1, BorderColor: ThemeBorder(), Background: ThemeSurface(), Align: style.Center, Gap: Space2})
-		accent := ThemeAccent()
-		reduced := reduceMotion()
+			Style(func() ui.Style {
+				return ui.Style{
+					MaxWidth: style.Percent(100), Radius: RadiusXL,
+					Padding:     style.Pad(Space1, Space3, Space1, Space3),
+					BorderWidth: 1, BorderColor: ThemeBorder(), Background: ThemeSurface(),
+					Align: style.Center, Gap: Space2,
+				}
+			})
 		pill.Children(func() {
-			ui.Box().Key(key + "-dot").
-				Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill}).
-				Draw(func(p *ui.Painter, r ui.Rect) {
-					pulse := 1.0
-					if !reduced {
-						pulse = swarmDispatchPulseAlpha(p.Now())
-						p.After(swarmDispatchPulsePeriod / swarmDispatchPulseSteps)
-					}
-					p.Fill(r, accent.Alpha(float32(pulse)), r.H/2)
-				})
+			dot := ui.Box().Key(key + "-dot").
+				Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill})
+			ui.Effect(func() {
+				reduceMotion()
+				ThemeAccent()
+				dot.Repaint()
+			})
+			dot.Draw(func(p *ui.Painter, r ui.Rect) {
+				pulse := 1.0
+				if !reduceMotionPeek() && !p.ReduceMotion() {
+					pulse = swarmDispatchPulseAlpha(p.Now())
+					p.AnimationFrameRate(float32(swarmDispatchPulseSteps) / float32(swarmDispatchPulsePeriod.Seconds()))
+				}
+				p.Fill(r, ThemeAccent().Alpha(float32(pulse)), r.H/2)
+			})
 			ui.Text(view.Text).
-				Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
+				Style(func() ui.Style {
+					return ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1}
+				})
 		})
 	})
 }

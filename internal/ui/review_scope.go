@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
 
@@ -158,26 +159,68 @@ func (s *chatState) selectReviewScope(dp *diffPanelState, scope string) {
 
 // renderReviewScope 用分段控件切换范围：全部、本轮、会话，有 PR 时追加 PR。
 func renderReviewScope(s *chatState, dp *diffPanelState) {
-	diffPanelMu.Lock()
-	scope, number := reviewScope(dp.scope), dp.prNumber
-	diffPanelMu.Unlock()
-	values := []string{"all", "turn", "session"}
-	if _, ok := s.client.(reviewPRClient); ok && number > 0 {
-		values = append(values, "pr")
+	type scopeMeta struct {
+		hasPR  bool
+		number int
 	}
-	segments := make([]Segment, len(values))
-	selected := 0
-	for i, value := range values {
-		segments[i].Label = reviewScopeTitle(value)
-		if value == "pr" {
-			segments[i].Label = fmt.Sprintf("PR #%d", number)
+	metaSig := ui.NewSignal(scopeMeta{})
+	selectedSig := ui.NewSignal(0)
+	var curValues []string
+
+	syncScope := func() {
+		diffPanelMu.Lock()
+		scope, number := reviewScope(dp.scope), dp.prNumber
+		diffPanelMu.Unlock()
+		_, ok := s.client.(reviewPRClient)
+		hasPR := ok && number > 0
+		values := []string{"all", "turn", "session"}
+		if hasPR {
+			values = append(values, "pr")
 		}
-		if value == scope {
-			selected = i
+		curValues = values
+		sel := 0
+		for i, value := range values {
+			if value == scope {
+				sel = i
+				break
+			}
+		}
+		metaSig.Set(scopeMeta{hasPR: hasPR, number: number})
+		if selectedSig.Peek() != sel {
+			selectedSig.Set(sel)
 		}
 	}
-	Segmented("review-scope", &selected, segments, func(i int) {
-		s.selectReviewScope(dp, values[i])
+
+	syncScope()
+	if s != nil {
+		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncScope() })
+	}
+
+	ui.Dynamic(func() {
+		meta := metaSig.Get()
+		values := []string{"all", "turn", "session"}
+		if meta.hasPR {
+			values = append(values, "pr")
+		}
+		segments := make([]Segment, len(values))
+		for i, value := range values {
+			segments[i].Label = reviewScopeTitle(value)
+			if value == "pr" {
+				segments[i].Label = fmt.Sprintf("PR #%d", meta.number)
+			}
+		}
+		Segmented("review-scope", selectedSig, segments, func(i int) {
+			if i < 0 || i >= len(curValues) {
+				return
+			}
+			target := curValues[i]
+			diffPanelMu.Lock()
+			cur := reviewScope(dp.scope)
+			diffPanelMu.Unlock()
+			if cur != target {
+				s.selectReviewScope(dp, target)
+			}
+		})
 	})
 }
 

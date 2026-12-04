@@ -155,41 +155,46 @@ func renderQuickReplies(s *chatState) {
 	if s == nil || s.embeddedBee {
 		return
 	}
-	items := quickReplyItemsFor(s)
-	if len(items) == 0 || !s.quickRepliesVisible() {
-		return
-	}
-	ui.Row().Key("composer-quick-replies").
-		Style(ui.Style{Wrap: true, Gap: Space3}).
-		PassThrough().
-		Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			for i, item := range items {
-				item := item
-				btn := ui.ButtonBase().Key(fmt.Sprintf("composer-quick-reply-%d", i)).
-					Label(item.Label).
-					Tooltip(item.Message).
-					Style(ui.Style{Height: style.Px(ControlLG), Radius: RadiusPill, Padding: style.Pad(
-
-						0, Space4), MaxWidth: style.Px(
-
-						composerQuickReplyMaxWidth), Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).
-					OnClick(func() {
-						s.applyQuickReply(item.Message)
+	ui.Dynamic(func() {
+		s.track()
+		items := quickReplyItemsFor(s)
+		if len(items) == 0 || !s.quickRepliesVisible() {
+			return
+		}
+		ui.Row().Key("composer-quick-replies").
+			Style(ui.Style{Wrap: true, Gap: Space3}).
+			PassThrough().
+			Children(func() {
+				for i, item := range items {
+					item := item
+					var btn ui.Element
+					btn = ui.ButtonBase().Key(fmt.Sprintf("composer-quick-reply-%d", i)).
+						Label(item.Label).
+						Tooltip(item.Message).
+						OnClick(func() {
+							s.applyQuickReply(item.Message)
+						})
+					btn.Style(func() ui.Style {
+						surface := ThemeSurface()
+						hoverBg := buttonOverlay(surface, ThemeHover())
+						return ui.Style{
+							Height:      style.Px(ControlLG),
+							Radius:      RadiusPill,
+							Padding:     style.Pad(0, Space4),
+							MaxWidth:    style.Px(composerQuickReplyMaxWidth),
+							Background:  surface,
+							BorderWidth: Hairline,
+							BorderColor: ThemeBorder(),
+							Hover:       &ui.Style{Background: hoverBg},
+						}.With(composerPressStyle(true))
 					})
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-				if btn.Hovered() {
-					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					btn.Background(ThemeHover().Over(ThemeSurface()))
+					btn.Children(func() {
+						ui.Text(item.Label).
+							Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, TextColor: ThemeSecondaryText()}
+							})
+					})
 				}
-				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-				scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-				btn.Scale(scale, scale)
-				btn.Children(func() {
-					ui.Text(item.Label).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, TextColor: ThemeSecondaryText()})
-				})
-			}
-		})
+			})
+	})
 }

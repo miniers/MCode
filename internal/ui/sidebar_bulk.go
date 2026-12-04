@@ -67,22 +67,56 @@ func bulkThreadsSnapshotLocked(s *chatState, projectID string) []Thread {
 
 // renderBulkPopover 渲染整理会话浮窗，外观按性能模式无毛玻璃设计。
 func renderBulkPopover(s *chatState, projectID string) {
+	c := ui.Current()
 	primaryText := ThemePrimaryText()
 	secondaryText := ThemeSecondaryText()
 
+	ranges := []struct {
+		label string
+		days  int
+	}{
+		{locale.T("sideBulkRange1d"), 1},
+		{locale.T("sideBulkRange3d"), 3},
+		{locale.T("sideBulkRange7d"), 7},
+		{locale.T("sideBulkRange30d"), 30},
+		{locale.T("sideChatsFilterAll"), 0},
+	}
+
+	readRangeIdx := func(days int) int {
+		for i, r := range ranges {
+			if days == r.days {
+				return i
+			}
+		}
+		return -1
+	}
+
 	s.mu.Lock()
-	days := s.bulkRangeDays
-	incPinned := s.bulkIncludePinned
-	incDormant := s.bulkIncludeDormant
-	ths := bulkThreadsSnapshotLocked(s, projectID)
+	initDays := s.bulkRangeDays
 	s.mu.Unlock()
+	rangeIdxSig := ui.NewSignal(readRangeIdx(initDays))
+	ui.Effect(func() {
+		s.track()
+		s.mu.Lock()
+		d := s.bulkRangeDays
+		s.mu.Unlock()
+		want := readRangeIdx(d)
+		c.Post(func() {
+			if rangeIdxSig.Peek() != want {
+				rangeIdxSig.Set(want)
+			}
+		})
+	})
 
-	preview := previewBulkThreads(ths, days, incPinned, incDormant)
-	canExecute := len(preview.affected) > 0
-
-	previewText := locale.T("sideBulkPreview", "count", len(preview.affected))
-	if preview.skippedRunning > 0 {
-		previewText = locale.T("sideBulkPreviewSkipped", "count", len(preview.affected), "skipped", preview.skippedRunning)
+	readPreview := func() bulkPreviewResult {
+		s.track()
+		s.mu.Lock()
+		days := s.bulkRangeDays
+		incPinned := s.bulkIncludePinned
+		incDormant := s.bulkIncludeDormant
+		ths := bulkThreadsSnapshotLocked(s, projectID)
+		s.mu.Unlock()
+		return previewBulkThreads(ths, days, incPinned, incDormant)
 	}
 
 	card := ui.Column().Key("bulk-popover-card").
@@ -97,26 +131,11 @@ func renderBulkPopover(s *chatState, projectID string) {
 			ui.Text(locale.T("sideBulkLastActive")).
 				Style(ui.Style{FontSize: sidebarFont(TypeFootnote), TextColor: secondaryText})
 
-			ranges := []struct {
-				label string
-				days  int
-			}{
-				{locale.T("sideBulkRange1d"), 1},
-				{locale.T("sideBulkRange3d"), 3},
-				{locale.T("sideBulkRange7d"), 7},
-				{locale.T("sideBulkRange30d"), 30},
-				{locale.T("sideChatsFilterAll"), 0},
-			}
-
-			rangeIdx := -1
 			segments := make([]Segment, len(ranges))
 			for i, r := range ranges {
 				segments[i] = Segment{Label: r.label}
-				if days == r.days {
-					rangeIdx = i
-				}
 			}
-			SegmentedFill("bulk-range-", &rangeIdx, segments, func(idx int) {
+			SegmentedFill("bulk-range-", rangeIdxSig, segments, func(idx int) {
 				if idx < 0 || idx >= len(ranges) {
 					return
 				}
@@ -131,53 +150,66 @@ func renderBulkPopover(s *chatState, projectID string) {
 				Style(ui.Style{Gap: Space2, Padding: style.Pad(
 					Space0, 0)}).
 				Children(func() {
-					renderBulkCheckRow := func(key, label string, checked bool, toggle func()) {
-						// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
+					renderBulkCheckRow := func(key, label string, checked func() bool, toggle func()) {
 						checkRow := ui.Row().Key(key).
-							Style(ui.Style{Gap: Space3, Align: style.Center, Radius: RadiusXS}).
+							Style(ui.Style{
+								Gap:    Space3,
+								Align:  style.Center,
+								Radius: RadiusXS,
+								Hover:  &ui.Style{Background: ThemeHover().Alpha(0.2)},
+							}).
 							Label(label).
 							Role(ui.RoleCheckBox).
 							Checked(checked).
-							Focusable().
-							KeepFocus()
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-						if checkRow.Hovered() {
-							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							checkRow.Background(ThemeHover().Alpha(0.2))
-						}
+							Focusable()
 						focusRing(checkRow)
 						checkRow.OnClick(func() {
 							toggle()
 						})
 						checkRow.Children(func() {
-							box := ui.Box().Key(key + "-box").
-								Style(ui.Style{Width: 14, Height: 14, Radius: RadiusXS, Align: style.Center, Justify: style.Center})
-							if checked {
-								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-								box.Background(ThemeAccent())
-								box.Children(func() {
-									ui.Icon(IconCheck()).
-										Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeOnAccent()})
+							ui.Box().Key(key + "-box").
+								Style(func() ui.Style {
+									st := ui.Style{Width: 14, Height: 14, Radius: RadiusXS, Align: style.Center, Justify: style.Center}
+									if checked() {
+										st.Background = ThemeAccent()
+									} else {
+										st.BorderWidth = 1
+										st.BorderColor = ThemeBorder()
+										st.Background = ThemeHover().Alpha(0.1)
+									}
+									return st
+								}).
+								Children(func() {
+									ui.Show(checked, func() {
+										ui.Icon(IconCheck()).
+											Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeOnAccent()})
+									})
 								})
-							} else {
-								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-								// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-								box.Border(1, ThemeBorder()).
-									Background(ThemeHover().Alpha(0.1))
-							}
 							ui.Text(label).
 								Style(ui.Style{FontSize: sidebarFont(TypeFootnote), TextColor: primaryText})
 						})
 					}
 
-					renderBulkCheckRow("bulk-check-pinned", locale.T("sideBulkIncludePinned"), incPinned, func() {
+					renderBulkCheckRow("bulk-check-pinned", locale.T("sideBulkIncludePinned"), func() bool {
+						s.track()
+						s.mu.Lock()
+						v := s.bulkIncludePinned
+						s.mu.Unlock()
+						return v
+					}, func() {
 						s.mu.Lock()
 						s.bulkIncludePinned = !s.bulkIncludePinned
 						s.mu.Unlock()
 						s.invalidate()
 					})
 
-					renderBulkCheckRow("bulk-check-dormant", locale.T("sideBulkIncludeDormant"), incDormant, func() {
+					renderBulkCheckRow("bulk-check-dormant", locale.T("sideBulkIncludeDormant"), func() bool {
+						s.track()
+						s.mu.Lock()
+						v := s.bulkIncludeDormant
+						s.mu.Unlock()
+						return v
+					}, func() {
 						s.mu.Lock()
 						s.bulkIncludeDormant = !s.bulkIncludeDormant
 						s.mu.Unlock()
@@ -186,22 +218,30 @@ func renderBulkPopover(s *chatState, projectID string) {
 				})
 
 			// 预览文字
-			ui.Text(previewText).
-				Style(ui.Style{FontSize: sidebarFont(TypeFootnote), TextColor: secondaryText, Padding: style.Pad(
+			ui.Dynamic(func() {
+				preview := readPreview()
+				previewText := locale.T("sideBulkPreview", "count", len(preview.affected))
+				if preview.skippedRunning > 0 {
+					previewText = locale.T("sideBulkPreviewSkipped", "count", len(preview.affected), "skipped", preview.skippedRunning)
+				}
+				ui.Text(previewText).
+					Style(ui.Style{FontSize: sidebarFont(TypeFootnote), TextColor: secondaryText, Padding: style.Pad(
 
-					Space0, 0)})
+						Space0, 0)})
+			})
 
 			// 底部操作按钮：标为已读与归档
 			ui.Row().Key("bulk-popover-actions").
 				Style(ui.Style{Width: style.Fill, Justify: style.End, Gap: Space3}).
 				Children(func() {
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 					Button(ButtonOpts{
+						Key:      "bulk-mark-read",
 						Text:     locale.T("sideBulkMarkRead"),
 						Variant:  ButtonSecondary,
 						Size:     ControlSM,
-						Disabled: !canExecute,
+						Disabled: func() bool { return len(readPreview().affected) == 0 },
 						OnClick: func() {
+							preview := readPreview()
 							var ids []string
 							for _, th := range preview.affected {
 								ids = append(ids, th.ID)
@@ -214,13 +254,14 @@ func renderBulkPopover(s *chatState, projectID string) {
 						},
 					})
 
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 					Button(ButtonOpts{
+						Key:      "bulk-archive",
 						Text:     locale.T("sideThreadArchive"),
 						Variant:  ButtonPrimary,
 						Size:     ControlSM,
-						Disabled: !canExecute,
+						Disabled: func() bool { return len(readPreview().affected) == 0 },
 						OnClick: func() {
+							preview := readPreview()
 							var ids []string
 							for _, th := range preview.affected {
 								ids = append(ids, th.ID)
@@ -240,43 +281,46 @@ func renderBulkPopover(s *chatState, projectID string) {
 
 // renderBulkUndoNotice 在侧边栏底部栏上方渲染一条不透明撤销提示条。
 func renderBulkUndoNotice(s *chatState) {
-	s.mu.Lock()
-	lb := s.lastBulk
-	s.mu.Unlock()
+	ui.Dynamic(func() {
+		s.track()
+		s.mu.Lock()
+		lb := s.lastBulk
+		s.mu.Unlock()
 
-	if lb == nil || time.Since(lb.at) > 10*time.Second {
-		return
-	}
+		if lb == nil || time.Since(lb.at) > 10*time.Second {
+			return
+		}
 
-	noticeText := locale.T("sideBulkNoticeRead", "count", lb.count)
-	if lb.kind == "archive" {
-		noticeText = locale.T("sideBulkNoticeArchive", "count", lb.count)
-	}
-	if lb.kind == "dormant" {
-		noticeText = locale.T("sideBulkNoticeDormant", "count", lb.count)
-	}
+		noticeText := locale.T("sideBulkNoticeRead", "count", lb.count)
+		if lb.kind == "archive" {
+			noticeText = locale.T("sideBulkNoticeArchive", "count", lb.count)
+		}
+		if lb.kind == "dormant" {
+			noticeText = locale.T("sideBulkNoticeDormant", "count", lb.count)
+		}
 
-	ui.Row().Key("sidebar-bulk-undo-notice").
-		Style(ui.Style{Height: style.Px(ControlLG), Margin: style.Pad(
-			Space0, ListInset, Space1, ListInset), Padding: style.Pad(
+		ui.Row().Key("sidebar-bulk-undo-notice").
+			Style(ui.Style{Height: style.Px(ControlLG), Margin: style.Pad(
+				Space0, ListInset, Space1, ListInset), Padding: style.Pad(
 
-			0, Space3), Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusSM, Align: style.Center}).
-		Children(func() {
-			ui.Text(noticeText).
-				Style(ui.Style{FontSize: sidebarFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+				0, Space3), Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusSM, Align: style.Center}).
+			Children(func() {
+				ui.Text(noticeText).
+					Style(ui.Style{FontSize: sidebarFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
 
-			if len(lb.undo) > 0 {
-				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-				Button(ButtonOpts{
-					Text:    locale.T("sideBulkUndo"),
-					Size:    ControlXS,
-					Variant: ButtonSecondary,
-					OnClick: func() {
-						s.undoLastBulk()
-					},
-				})
-			}
-		})
+				if len(lb.undo) > 0 {
+					Button(ButtonOpts{
+						Key:     "bulk-undo",
+						Text:    locale.T("sideBulkUndo"),
+						Size:    ControlXS,
+						Variant: ButtonSecondary,
+						OnClick: func() {
+							s.undoLastBulk()
+						},
+					})
+				}
+			})
+	})
 }
 
 // bulkMarkRead 批量标记项目内指定会话为已读。

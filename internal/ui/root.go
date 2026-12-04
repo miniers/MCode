@@ -51,13 +51,7 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 		}
 	}
 	if state.tasksWindowView != "" {
-		// shortcut: tasksRootView 尚未迁移到 func()，迁移后可改回 return state, tasksRootView(state)
-		switch fn := any(tasksRootView(state)).(type) {
-		case func():
-			return state, fn
-		case func(*ui.Context):
-			return state, func() { fn(ui.Current()) }
-		}
+		return state, tasksRootView(state)
 	}
 	// 启动时恢复上次持久化的侧边栏宽度与显隐状态。
 	// 默认不读写 ui-state.json，只有显式传入 WithUIStatePersistence 的主窗口才恢复，

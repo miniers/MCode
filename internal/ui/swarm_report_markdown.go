@@ -72,7 +72,7 @@ func installMarkdownHooksWithBaseDir(o *markdown.Options, s *chatState, baseDir 
 	o.CodeBlock = s.mdStaticOpts.CodeBlock
 	// 与主会话共享同一个 Code map，使 html/mermaid/pr-review 等渲染器的变动自动同步到各处。
 	if s.mdStaticOpts.Code == nil {
-		s.mdStaticOpts.Code = make(map[string]func(c *ui.Context, b *markdown.CodeBlockView))
+		s.mdStaticOpts.Code = make(map[string]func(b *markdown.CodeBlockView))
 	}
 	o.Code = s.mdStaticOpts.Code
 	if s.mdStaticOpts.Extensions != 0 {
@@ -235,36 +235,45 @@ func swarmReportHeadline(summary string) string {
 
 // renderDetailFold 渲染带 chevron 开关的折叠区：点击开关调用 onToggle(!open)，内容由 motionUnfoldBody 展开收起。
 func renderDetailFold(key, label string, open bool, onToggle func(bool), body func()) {
+	openSig := ui.NewSignal(open)
 	ui.Row().Key(key + "-detail-toggle-row").
 		Children(func() {
 			btn := ui.ButtonBase().Key(key + "-detail-toggle").
 				Label(label).
-				Style(ui.Style{Padding: style.Pad(Space0, Space3, Space0, Space3), Radius: RadiusLG, BorderWidth: Hairline, BorderColor: ThemeBorder(), Align: style.Center, Gap: Space1, Cursor: style.CursorPointer})
+				Style(func() ui.Style {
+					return ui.Style{
+						Padding: style.Pad(Space0, Space3, Space0, Space3), Radius: RadiusLG,
+						BorderWidth: Hairline, BorderColor: ThemeBorder(),
+						Align: style.Center, Gap: Space1, Cursor: style.CursorPointer,
+						Hover: &ui.Style{Background: ThemeHover()},
+					}
+				})
 			focusRing(btn)
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			if btn.Hovered() {
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				btn.Background(ThemeHover())
-			}
-			// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			btn.OnClick(func() {
-				open = !open
+				next := !openSig.Peek()
+				openSig.Set(next)
 				if onToggle != nil {
-					onToggle(open)
+					onToggle(next)
 				}
 			})
 			btn.Children(func() {
-				chevron := IconChevronRight()
-				if open {
-					chevron = IconChevronDown()
-				}
-				ui.Icon(chevron).Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()})
+				ui.Show(openSig, func() {
+					ui.Icon(IconChevronDown()).Style(func() ui.Style {
+						return ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()}
+					})
+				}, func() {
+					ui.Icon(IconChevronRight()).Style(func() ui.Style {
+						return ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()}
+					})
+				})
 				ui.Text(label).
-					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
+					Style(func() ui.Style {
+						return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}
+					})
 			})
 		})
 
-	motionUnfoldBody(key+"-detail-unfold", open, body)
+	motionUnfoldBody(key+"-detail-unfold", openSig, body)
 }
 
 // renderSwarmReportSplitMarkdown 渲染拆分后的汇报正文：有结论时先渲染结论，

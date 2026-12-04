@@ -14,13 +14,13 @@ const (
 	gitPRWindowStateKey  = "git-pr-window"
 )
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 var (
 	gitPRWindowMu       sync.Mutex
 	gitPRWindow         *mygo.Window
 	gitPRWindowOwner    *chatState
-	gitPRWindowServices ui.Services
+	gitPRWindowContext  *ui.Context
 	gitPRWindowClosing  bool
+	gitPRWindowOwnerSig = ui.NewSignal[*chatState](nil)
 )
 
 // gitPRWindowOpener 和 gitPRWindowCloser 是 openGitPRWindow / closeGitPRWindow 的出口，
@@ -55,12 +55,16 @@ func openGitPRWindowImpl(s *chatState) {
 			if prevOwner != s {
 				gitPRWindowOwner = s
 			}
-			services := gitPRWindowServices
+			ctx := gitPRWindowContext
 			gitPRWindowMu.Unlock()
 			if prevOwner != nil && prevOwner != s {
 				prevOwner.resetGitPRDialogState()
 			}
-			services.Invalidate()
+			if ctx != nil {
+				s.bindUIContext(ctx)
+			}
+			gitPRWindowOwnerSig.Set(s)
+			s.invalidate()
 			if win.IsMinimized() {
 				win.Restore()
 			}
@@ -70,6 +74,7 @@ func openGitPRWindowImpl(s *chatState) {
 		}
 		gitPRWindowMu.Unlock()
 
+		gitPRWindowOwnerSig.Set(s)
 		var created *mygo.Window
 		created = mygo.NewWindow(mygo.WindowOptions{
 			Title:                "Pull Request",
@@ -83,9 +88,17 @@ func openGitPRWindowImpl(s *chatState) {
 			StateKey:             gitPRWindowStateKey,
 			Content: ui.View(func() {
 				c := ui.Current()
-				// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-				setGitPRWindowServices(created, c.Services())
-				renderGitPRWindow(currentGitPRWindowOwner(s))
+				setGitPRWindowContext(created, c)
+				ui.Dynamic(func() {
+					owner := gitPRWindowOwnerSig.Get()
+					if owner == nil {
+						owner = currentGitPRWindowOwner(s)
+					}
+					if owner != nil {
+						owner.bindUIContext(c)
+						renderGitPRWindow(owner)
+					}
+				})
 			}),
 		})
 
@@ -128,9 +141,9 @@ func closeGitPRWindowImpl() {
 		gitPRWindowClosing = true
 		gitPRWindow = nil
 		gitPRWindowOwner = nil
-		// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-		gitPRWindowServices = ui.Services{}
+		gitPRWindowContext = nil
 		gitPRWindowMu.Unlock()
+		gitPRWindowOwnerSig.Set(nil)
 
 		win.Close()
 
@@ -154,9 +167,9 @@ func handleGitPRWindowClosed(win *mygo.Window, fallbackOwner *chatState) {
 	gitPRWindowClosing = true
 	gitPRWindow = nil
 	gitPRWindowOwner = nil
-	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-	gitPRWindowServices = ui.Services{}
+	gitPRWindowContext = nil
 	gitPRWindowMu.Unlock()
+	gitPRWindowOwnerSig.Set(nil)
 
 	if owner != nil {
 		owner.closeGitPRDialog()
@@ -167,11 +180,10 @@ func handleGitPRWindowClosed(win *mygo.Window, fallbackOwner *chatState) {
 	gitPRWindowMu.Unlock()
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-func setGitPRWindowServices(win *mygo.Window, services ui.Services) {
+func setGitPRWindowContext(win *mygo.Window, c *ui.Context) {
 	gitPRWindowMu.Lock()
 	if gitPRWindow == win {
-		gitPRWindowServices = services
+		gitPRWindowContext = c
 	}
 	gitPRWindowMu.Unlock()
 }
@@ -191,11 +203,13 @@ func invalidateGitPRWindow(s *chatState) {
 		return
 	}
 	gitPRWindowMu.Lock()
-	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-	var services ui.Services
+	var ctx *ui.Context
 	if gitPRWindow != nil && gitPRWindowOwner == s {
-		services = gitPRWindowServices
+		ctx = gitPRWindowContext
 	}
 	gitPRWindowMu.Unlock()
-	services.Invalidate()
+	if ctx != nil {
+		s.bindUIContext(ctx)
+		s.rev.bump()
+	}
 }

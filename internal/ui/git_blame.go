@@ -18,21 +18,17 @@ type gitBlameClient interface {
 	GitBlame(ctx context.Context, threadID, path, rev string) ([]git.BlameLine, error)
 }
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type gitBlameState struct {
 	mu               sync.Mutex
 	path             string
 	lines            []git.BlameLine
 	blocks           []git.BlameBlock
 	blockByRow       []int
-	list             ui.ListState
 	loading          bool
 	err              error
 	seq              uint64
-	hoverBlock       int
+	hoverBlockSig    *ui.Signal[int]
 	hoverRow         int
-	hoverSeen        bool
-	hoverManaged     bool
 	earliest, latest time.Time
 	pending          bool
 }
@@ -44,7 +40,10 @@ func gitBlameStateFor(ps *gitPaneState) *gitBlameState {
 	if ps == nil {
 		return nil
 	}
-	st, _ := gitBlameStates.LoadOrStore(ps, &gitBlameState{hoverBlock: -1, hoverRow: -1})
+	st, _ := gitBlameStates.LoadOrStore(ps, &gitBlameState{
+		hoverBlockSig: ui.NewSignal(-1),
+		hoverRow:      -1,
+	})
 	return st.(*gitBlameState)
 }
 
@@ -63,70 +62,54 @@ func gitBlameTimeAlpha(earliest, latest, at time.Time) float32 {
 }
 
 func renderGitBlameView(s *chatState, threadID string, ps *gitPaneState, path string, onOpenCommit func(sha string)) {
-	c := ui.Current()
 	st := gitBlameStateFor(ps)
 	if st == nil || s == nil {
 		return
 	}
-	st.mu.Lock()
-	changed := st.path != path
-	var seq uint64
-	if changed {
-		st.path, st.lines, st.blocks, st.blockByRow, st.err = path, nil, nil, nil, nil
-		st.loading, st.pending = false, true
-		st.hoverBlock, st.hoverRow = -1, -1
-		st.hoverSeen = false
-		st.seq++
-		seq = st.seq
-		// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-		st.list = ui.ListState{}
-	}
-	loading, err, lines, blocks := st.loading, st.err, st.lines, st.blocks
-	st.mu.Unlock()
-	if changed {
-		go loadGitBlame(s, ps, st, threadID, path, seq)
-	}
-	if err != nil {
-		renderGitPaneEmpty(err.Error(), IconGitBranch())
-		return
-	}
-	if len(lines) > 20000 {
-		renderGitPaneEmpty(locale.T("gitFileTooLarge"), IconGitBranch())
-		return
-	}
-	for _, line := range lines {
-		if strings.ContainsRune(line.Text, '\x00') {
-			renderGitPaneEmpty(locale.T("gitBinaryFile"), IconGitBranch())
+	ui.Dynamic(func() {
+		s.rev.track()
+		st.mu.Lock()
+		changed := st.path != path
+		var seq uint64
+		if changed {
+			st.path, st.lines, st.blocks, st.blockByRow, st.err = path, nil, nil, nil, nil
+			st.loading, st.pending = false, true
+			st.hoverRow = -1
+			st.seq++
+			seq = st.seq
+		}
+		loading, err, lines, blocks, blockByRow := st.loading, st.err, st.lines, st.blocks, st.blockByRow
+		earliest, latest := st.earliest, st.latest
+		st.mu.Unlock()
+		if changed {
+			st.hoverBlockSig.Set(-1)
+			go loadGitBlame(s, ps, st, threadID, path, seq)
+		}
+		if err != nil {
+			renderGitPaneEmpty(err.Error(), IconGitBranch())
 			return
 		}
-	}
-	if loading {
-		LoadingIndicator(nil, "", IconSM)
-		return
-	}
-	if len(lines) == 0 {
-		return
-	}
-
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	if st.path != path || st.seq != seq && changed {
-		return
-	}
-	st.hoverManaged = true
-	st.hoverSeen = false
-	st.list.Key = func(i int) any { return lines[i].Line }
-	// TODO(mygo 1.0): ui.List takes a signal in 1.0, not a pointer: keep st.list in a *ui.Signal and pass it
-	list := ui.List(&st.list, len(lines), func(i int) {
-		renderGitBlameLine(st, lines, blocks, i, onOpenCommit)
-	}).Key("git-blame-lines-" + path).
-		Style(ui.Style{Width: style.Fill, Height: style.Fill, MinHeight: style.Px(0)})
-	list.Draw(func(_ *ui.Painter, _ ui.Rect) {
-		if !st.hoverSeen && (st.hoverBlock != -1 || st.hoverRow != -1) {
-			st.hoverBlock, st.hoverRow = -1, -1
-			// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
-			c.Invalidate()
+		if len(lines) > 20000 {
+			renderGitPaneEmpty(locale.T("gitFileTooLarge"), IconGitBranch())
+			return
 		}
+		for _, line := range lines {
+			if strings.ContainsRune(line.Text, '\x00') {
+				renderGitPaneEmpty(locale.T("gitBinaryFile"), IconGitBranch())
+				return
+			}
+		}
+		if loading {
+			LoadingIndicator(nil, "", IconSM)
+			return
+		}
+		if len(lines) == 0 {
+			return
+		}
+		ui.List(lines, func(line git.BlameLine) int { return line.Line }, func(line git.BlameLine, r ui.ListRow) {
+			renderGitBlameLine(st, line, blockByRow, blocks, earliest, latest, r.Index(), onOpenCommit)
+		}).Key("git-blame-lines-" + path).
+			Style(ui.Style{Width: style.Fill, Height: style.Fill, MinHeight: style.Px(0)})
 	})
 }
 
@@ -189,39 +172,36 @@ func loadGitBlame(s *chatState, ps *gitPaneState, st *gitBlameState, threadID, p
 	s.invalidate()
 }
 
-func renderGitBlameLine(st *gitBlameState, lines []git.BlameLine, blocks []git.BlameBlock, i int, onOpenCommit func(string)) {
-	c := ui.Current()
-	line := lines[i]
-	blockIndex := st.blockByRow[i]
+func renderGitBlameLine(st *gitBlameState, line git.BlameLine, blockByRow []int, blocks []git.BlameBlock, earliest, latest time.Time, i int, onOpenCommit func(string)) {
+	blockIndex := blockByRow[i]
 	first := line.Line == blocks[blockIndex].Start
 	uncommitted := strings.Trim(line.SHA, "0") == ""
-	row := ui.Row().Key(fmt.Sprintf("git-blame-line-%d", i)).Style(ui.Style{Width: style.Fill, Height: style.Px(Space6), Align: style.Center})
+	row := ui.Row().Key(fmt.Sprintf("git-blame-line-%d", line.Line)).Style(ui.Style{Width: style.Fill, Height: style.Px(Space6), Align: style.Center})
 	row.Children(func() {
-		ui.Row().Style(ui.Style{Width: style.Px(Space0), Height: style.Px(Space6), Background: ThemeAccent().Alpha(gitBlameTimeAlpha(st.earliest, st.latest, line.AuthorTime))})
-		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-		info := ui.ButtonBase().Key(fmt.Sprintf("git-blame-info-%d", i)).Label(fmt.Sprintf("%s %d", line.SHA, line.Line)).Style(ui.Style{Width: 168, Height: style.Px(Space6), Padding: style.Pad(0)}).Transition(motionFeedback())
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		if info.Hovered() {
-			st.hoverSeen = true
-			st.hoverRow = i
-			if st.hoverBlock != blockIndex {
-				st.hoverBlock = blockIndex
-				// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
-				c.Invalidate()
+		ui.Row().Style(ui.Style{Width: style.Px(Space0), Height: style.Px(Space6), Background: ThemeAccent().Alpha(gitBlameTimeAlpha(earliest, latest, line.AuthorTime))})
+		info := ui.ButtonBase().Key(fmt.Sprintf("git-blame-info-%d", line.Line)).Label(fmt.Sprintf("%s %d", line.SHA, line.Line)).Style(func() ui.Style {
+			s := ui.Style{
+				Width:   style.Px(168),
+				Height:  style.Px(Space6),
+				Padding: style.Pad(0),
+			}.With(motionFeedback())
+			if st.hoverBlockSig.Get() == blockIndex {
+				s.Background = ThemeHover()
 			}
-		} else if !st.hoverManaged && st.hoverRow == i {
-			st.hoverBlock, st.hoverRow = -1, -1
-			c.Invalidate()
-		}
-		if st.hoverBlock == blockIndex {
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			info.Background(ThemeHover())
-		}
-		if first && i > 0 {
-			// TODO(mygo 1.0): .BorderWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): .BorderColor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			info.BorderColor(ThemeBorder()).BorderWidth(Hairline, 0, 0, 0)
-		}
+			if first && i > 0 {
+				s.BorderColor = ThemeBorder()
+				s.Borders = style.Pad(Hairline, 0, 0, 0)
+			}
+			return s
+		}).OnHover(func(in bool) {
+			if in {
+				st.hoverRow = i
+				st.hoverBlockSig.Set(blockIndex)
+			} else if st.hoverRow == i {
+				st.hoverRow = -1
+				st.hoverBlockSig.Set(-1)
+			}
+		})
 		if !uncommitted {
 			info.Tooltip(fmt.Sprintf("%s · %s · %s\n%s", line.Author, line.AuthorTime.Format("2006-01-02 15:04"), shortBlameSHA(line.SHA), line.Summary))
 			if onOpenCommit != nil {
@@ -232,19 +212,16 @@ func renderGitBlameLine(st *gitBlameState, lines []git.BlameLine, blocks []git.B
 			if !first {
 				return
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if uncommitted {
 				ui.Text(locale.T("gitUncommitted")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
 				return
 			}
 			ui.Text(blameInitials(line.Author)).Style(ui.Style{Width: style.Px(Space5), Height: style.Px(Space5), Radius: RadiusPill, Background: ThemeAccent().Alpha(0.2), FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
 			ui.Text(formatRelativeTime(line.AuthorTime)).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			ui.Text(line.Summary).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1)
+			ui.Text(line.Summary).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
 		})
 		ui.Textf("%d", line.Line).Style(ui.Style{Width: style.Px(Space8 + Space4), Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemeTertiaryText(), TextAlign: style.End, MaxLines: 1})
-		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		ui.Text(line.Text).Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemePrimaryText(), MaxLines: 1}).Shrink(1)
+		ui.Text(line.Text).Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemePrimaryText(), MaxLines: 1, MinWidth: style.Px(0)})
 	})
 }
 

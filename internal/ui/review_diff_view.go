@@ -57,18 +57,18 @@ func newReviewDiffView(file ReviewFileContent, language string) *reviewDiffView 
 	}
 	old.SetLanguage(lang)
 	next.SetLanguage(lang)
-	return &reviewDiffView{state: &editor.DiffState{Old: old, New: next, Layout: editor.DiffUnified, Inline: editor.DiffInlineWordAlt, Indicators: editor.DiffClassic, Font: ui.Font{Size: codeFontSize()}}}
+	return &reviewDiffView{state: &editor.DiffState{Old: old, New: next, Layout: editor.DiffUnified, Inline: editor.DiffInlineWordAlt, Indicators: editor.DiffClassic, Font: editor.Font{Size: codeFontSize()}}}
 }
 
 // 布局切换保留同一全文状态，并用新侧行锚点恢复定位，不能沿用布局相关的像素距离。
-func (v *reviewDiffView) layout(split bool, width float32) {
+func (v *reviewDiffView) layout(split bool, width float32) bool {
 	layout := editor.DiffUnified
 	if split && width >= reviewWideWidth {
 		layout = editor.DiffSplit
 	}
 	d := v.state
 	if d.Layout == layout {
-		return
+		return false
 	}
 	y := d.ScrollY()
 	bestTop := -1.0
@@ -99,6 +99,7 @@ func (v *reviewDiffView) layout(split bool, width float32) {
 	v.offset, v.restore = y-bestTop, true
 	d.Layout = layout
 	d.SetScrollY(y)
+	return true
 }
 
 // fit 为真时视图与内容等高、由外层列表滚动（改动卡片）；否则自己滚动并占满父容器（时间线）。
@@ -108,17 +109,25 @@ func renderReviewDiffView(key string, view *reviewDiffView, split bool, width fl
 		view.state.SetScrollY(view.state.LineTop(view.side, view.anchor) + view.offset)
 		view.restore = false
 	}
-	view.layout(split, width)
-	if view.restore {
-		// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
-		c.Invalidate()
-	}
+	changedLayout := view.layout(split, width)
 	view.state.Font.Size = TypeCode
 	view.state.FitContent = fit
-	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	el := editor.DiffView(c.Key(key), view.state).FillWidth()
+	st := ui.Style{Width: style.Fill}
 	if !fit {
-		el.Grow(1).MinHeight(0)
+		st.Grow = 1
+		st.MinHeight = style.Px(0)
+	}
+	el := editor.DiffView(view.state).Key(key).Style(st)
+	if changedLayout {
+		view.state.Refresh()
+	}
+	if view.restore {
+		c.Post(func() {
+			if view.restore {
+				view.state.SetScrollY(view.state.LineTop(view.side, view.anchor) + view.offset)
+				view.restore = false
+			}
+		})
 	}
 	return el
 }
@@ -238,7 +247,6 @@ func reviewContentFor(s *chatState, dp *diffPanelState, key reviewDiffKey) revie
 }
 
 func reviewBusy(key string) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if reduceMotion() {
 		ui.Icon(IconFile()).Key(key).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM)}).Label(locale.T("gitDiffLoadingLabel"))
 		return
@@ -309,61 +317,102 @@ func renderReviewPanelBody(s *chatState, dp *diffPanelState) {
 
 func renderReviewPanelWithHeader(s *chatState, dp *diffPanelState, showHeader bool) {
 	c := ui.Current()
-	s.mu.Lock()
-	tid := s.selectedThreadID
-	s.mu.Unlock()
-	diffPanelMu.Lock()
-	needLoad := dp.threadID != tid || dp.requestGen == 0
-	diffPanelMu.Unlock()
-	if needLoad {
-		s.loadDiff(tid, "")
+	type reviewPanelMeta struct {
+		tid     string
+		scope   string
+		detail  string
+		hasGit  bool
+		ps      *gitPaneState
+		turn    string
+		loading bool
 	}
-	diffPanelMu.Lock()
-	loading := dp.loading
-	turn, scope, detail := dp.turnID, reviewScope(dp.scope), dp.gitDetail
-	diffPanelMu.Unlock()
-	g := reviewGitFor(s, scope)
-	if g != nil {
-		reviewGitSyncPaths(s, dp, g, tid, loading)
+	metaSig := ui.NewSignal(reviewPanelMeta{})
+	syncPanel := func() {
+		s.mu.Lock()
+		tid := s.selectedThreadID
+		s.mu.Unlock()
+		diffPanelMu.Lock()
+		needLoad := dp.threadID != tid || dp.requestGen == 0
+		diffPanelMu.Unlock()
+		if needLoad {
+			s.loadDiff(tid, "")
+		}
+		diffPanelMu.Lock()
+		loading := dp.loading
+		turn, scope, detail := dp.turnID, reviewScope(dp.scope), dp.gitDetail
+		diffPanelMu.Unlock()
+		g := reviewGitFor(s, scope)
+		if g != nil {
+			reviewGitSyncPaths(s, dp, g, tid, loading)
+		}
+		var ps *gitPaneState
+		if g != nil {
+			ps = g.ps
+		}
+		metaSig.Set(reviewPanelMeta{
+			tid:     tid,
+			scope:   scope,
+			detail:  detail,
+			hasGit:  g != nil,
+			ps:      ps,
+			turn:    turn,
+			loading: loading,
+		})
 	}
+	syncPanel()
+	ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncPanel() })
+
 	panel := ui.Column().Key("review-panel").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeWindowBg()})
 	panel.Draw(func(_ *ui.Painter, r ui.Rect) {
 		if updateReviewPanelWidth(dp, r.W) {
-			// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
-			c.Invalidate()
+			c.Post(s.invalidate)
 		}
 	})
 	panel.Children(func() {
 		if showHeader {
-			renderDiffHeader(s, dp, tid, turn, reviewTurns(s), loading)
-		}
-		if scope == "pr" {
-			renderReviewPRAction(s, dp, tid)
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if g != nil {
-			ui.Column().Key("review-git-banners").Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(0, Space3), Gap: Space2}).Children(func() {
-				renderGitPaneOpBanner(s, g.ps)
-				renderGitPaneFailure(g.ps)
+			ui.Dynamic(func() {
+				m := metaSig.Get()
+				renderDiffHeader(s, dp, m.tid, m.turn, reviewTurns(s), m.loading)
 			})
-			if detail != "" && gitPaneDiffView != nil {
-				gitPaneDiffView(s, tid, g.ps, detail, false, func() {
-					diffPanelMu.Lock()
-					dp.gitDetail = ""
-					diffPanelMu.Unlock()
-					s.loadDiff(tid, "")
+		}
+		ui.Show(func() bool { return metaSig.Get().scope == "pr" }, func() {
+			ui.Dynamic(func() {
+				s.rev.track()
+				renderReviewPRAction(s, dp, metaSig.Get().tid)
+			})
+		})
+		ui.Dynamic(func() {
+			s.rev.track()
+			m := metaSig.Get()
+			if m.hasGit && m.ps != nil {
+				ui.Column().Key("review-git-banners").Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(0, Space3), Gap: Space2}).Children(func() {
+					renderGitPaneOpBanner(s, m.ps)
+					renderGitPaneFailure(m.ps)
 				})
-				renderGitPaneUndo(g.ps)
-				renderGitPaneForceConfirm(g.ps)
-				return
+				if m.detail != "" && gitPaneDiffView != nil {
+					gitPaneDiffView(s, m.tid, m.ps, m.detail, false, func() {
+						diffPanelMu.Lock()
+						dp.gitDetail = ""
+						diffPanelMu.Unlock()
+						s.loadDiff(m.tid, "")
+					})
+					renderGitPaneUndo(m.ps)
+					renderGitPaneForceConfirm(m.ps)
+					return
+				}
 			}
-		}
-		renderReviewBody(s, dp, panel, tid, reviewHost{})
-		if g != nil {
-			renderGitPaneUndo(g.ps)
-			renderGitPaneForceConfirm(g.ps)
-			renderGitCommitComposer(s, tid, g.ps, panel)
-		}
+			renderReviewBody(s, dp, panel, m.tid, reviewHost{})
+			if m.hasGit && m.ps != nil {
+				renderGitPaneUndo(m.ps)
+				renderGitPaneForceConfirm(m.ps)
+			}
+		})
+		ui.Dynamic(func() {
+			m := metaSig.Get()
+			if m.hasGit && m.ps != nil && m.detail == "" {
+				renderGitCommitComposer(s, m.tid, m.ps, panel)
+			}
+		})
 	})
 }
 

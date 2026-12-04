@@ -59,6 +59,8 @@ func renderSidebarEdgeHandle(s *chatState) ui.Element {
 		return ui.Element{}
 	}
 
+	var dragging bool
+	var lastX float32
 	handle := ui.Box().Key("sidebar-edge-handle").
 		Style(ui.Style{Position: style.Absolute, Left: style.Px(
 			0), Top: style.Px(
@@ -67,18 +69,36 @@ func renderSidebarEdgeHandle(s *chatState) ui.Element {
 
 			sidebarEdgeHandleWidth), Height: style.Fill, Cursor: style.CursorResizeEW}).
 		Label(locale.T("sideSidebarExpand")).
-		Tooltip(locale.T("sideSidebarDragToExpand"))
-
-	// TODO(mygo 1.0): .Dragged is not in 1.0: see docs/ui/migration.md
-	if dx, _, held := handle.Dragged(); held {
-		if edgeDragShouldExpand(accumulateEdgeDrag(s, dx)) {
-			// 达到阈值：重置拖拽状态并展开侧边栏（与 ⌘B 一致，写入 UI 状态）；展开后本热区不再渲染。
-			resetEdgeDrag(s)
-			toggleSidebarPersisted(s)
-		}
-	} else {
-		resetEdgeDrag(s)
-	}
+		Tooltip(locale.T("sideSidebarDragToExpand")).
+		OnPointer(func(ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				if ev.Button != 0 {
+					return
+				}
+				dragging = true
+				lastX = ev.Window.X
+				resetEdgeDrag(s)
+			case ui.PointerMove:
+				if !dragging {
+					return
+				}
+				dx := ev.Window.X - lastX
+				lastX = ev.Window.X
+				if dx != 0 && edgeDragShouldExpand(accumulateEdgeDrag(s, dx)) {
+					// 达到阈值：重置拖拽状态并展开侧边栏（与 ⌘B 一致，写入 UI 状态）；展开后本热区不再渲染。
+					dragging = false
+					resetEdgeDrag(s)
+					toggleSidebarPersisted(s)
+				}
+			case ui.PointerRelease, ui.PointerCancel:
+				if !dragging {
+					return
+				}
+				dragging = false
+				resetEdgeDrag(s)
+			}
+		})
 
 	return handle
 }
@@ -88,80 +108,70 @@ func renderSidebarEdgeHandle(s *chatState) ui.Element {
 // 支持指针拖拽与焦点状态下的左右方向键调宽，并在拖动结束及按键调宽时持久化宽度。
 func renderSidebarResizeHandle(s *chatState) {
 	c := ui.Current()
+	hovered := ui.NewSignal(false)
+	held := ui.NewSignal(false)
+	var lastX float32
+
 	handle := ui.Box().Key(sidebarResizeHandleKey).
 		Style(ui.Style{Width: style.Px(sidePaneHandleWidth), NoShrink: true, Cursor: style.CursorResizeEW}).Focusable().
 		Role(ui.RoleSplitter).
 		Label(locale.T("sideSidebarResizeHandle"))
 
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	hovered := handle.Hovered()
-	elapsed, wait := sidePaneHandles.observe(sidebarResizeHandleKey, c.Now(), hovered)
-	if wait > 0 {
-		// 悬停未满 motionHoverDelay 时预约到点那一帧，以触发高亮淡入。
-		c.After(wait)
-	}
-
-	winW, _ := c.Size()
-	// TODO(mygo 1.0): .Dragged is not in 1.0: see docs/ui/migration.md
-	dx, _, held := handle.Dragged()
-	// TODO(mygo 1.0): DragEnded() is gone: use .OnDragging(func(bool) { … })
-	_, _, released := handle.DragEnded()
-	switch {
-	case held:
-		sidePaneHandles.setDragging(sidebarResizeHandleKey, true)
-		if dx != 0 {
-			s.mu.Lock()
-			s.sidebarWidth = clampSidebarWidthForWindow(winW, s.sidebarWidth+dx)
-			s.mu.Unlock()
+	handle.OnHover(hovered.Set)
+	handle.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button != 0 {
+				return
+			}
+			lastX = ev.Window.X
+			held.Set(true)
+			sidePaneHandles.setDragging(sidebarResizeHandleKey, true)
+		case ui.PointerMove:
+			if !held.Peek() {
+				return
+			}
+			dx := ev.Window.X - lastX
+			lastX = ev.Window.X
+			if dx != 0 {
+				winW := c.Size().Peek().Width
+				s.mu.Lock()
+				s.sidebarWidth = clampSidebarWidthForWindow(winW, s.sidebarWidth+dx)
+				s.mu.Unlock()
+				s.invalidate()
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			if !held.Peek() {
+				return
+			}
+			held.Set(false)
+			sidePaneHandles.setDragging(sidebarResizeHandleKey, false)
+			persistUIState(s)
 		}
-	case released:
-		sidePaneHandles.setDragging(sidebarResizeHandleKey, false)
-		persistUIState(s)
-	default:
-		sidePaneHandles.setDragging(sidebarResizeHandleKey, false)
-	}
+	})
 
 	// 侧边栏位于窗口左侧：右箭头加宽、左箭头变窄。
-	// TODO(mygo 1.0): .OnShortcut is not in 1.0: see docs/ui/migration.md
-	handle.OnShortcut(0, ui.KeyRight, func() {
-		s.mu.Lock()
-		s.sidebarWidth = clampSidebarWidthForWindow(winW, s.sidebarWidth+sidePaneHandleStep)
-		s.mu.Unlock()
-		persistUIState(s)
-	})
-	handle.OnShortcut(0, ui.KeyLeft, func() {
-		s.mu.Lock()
-		s.sidebarWidth = clampSidebarWidthForWindow(winW, s.sidebarWidth-sidePaneHandleStep)
-		s.mu.Unlock()
-		persistUIState(s)
-	})
-
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-	ink := handle.AnimateTo("ink", sidePaneHandleInkTarget(hovered, held, elapsed), ui.Animation{
-		Duration: animateDuration(motionFast),
-		Ease:     motionEaseStandard,
-	})
-	handle.Children(func() {
-		// 常驻 1 DIP 分割线，垂直居中。
-		ui.Box().Key(sidebarResizeHandleKey + "/line").
-			Style(ui.Style{Position: style.Absolute, Top: style.Px(
-				0), Bottom: style.Px(
-
-				0), Left: style.Px(
-
-				(sidePaneHandleWidth - 1) / 2), Width: 1, Background: ThemeBorder()})
-		// 高亮竖线：2 DIP，透明度由动画值驱动，淡到 0 后不再建节点。
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ink > 0 {
-			ui.Box().Key(sidebarResizeHandleKey + "/ink").
-				Style(ui.Style{Position: style.Absolute, Top: style.Px(
-					0), Bottom: style.Px(
-
-					0), Left: style.Px(
-
-					(sidePaneHandleWidth - motionHandleLine) / 2), Width: style.Px(
-
-					motionHandleLine), Background: ThemeAccent().Alpha(ink)})
+	handle.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 {
+			return false
 		}
+		var step float32
+		switch k.Key {
+		case ui.KeyRight:
+			step = sidePaneHandleStep
+		case ui.KeyLeft:
+			step = -sidePaneHandleStep
+		default:
+			return false
+		}
+		winW := c.Size().Peek().Width
+		s.mu.Lock()
+		s.sidebarWidth = clampSidebarWidthForWindow(winW, s.sidebarWidth+step)
+		s.mu.Unlock()
+		s.invalidate()
+		persistUIState(s)
+		return true
 	})
+
+	renderSplitterHandleLines(handle, sidebarResizeHandleKey, hovered, held, 0, "")
 }

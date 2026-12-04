@@ -2,6 +2,7 @@ package mcodeui
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -39,10 +40,10 @@ type gitRemotesState struct {
 
 var gitRemotesStates = struct {
 	sync.Mutex
-	states map[*bool]*gitRemotesState
-}{states: make(map[*bool]*gitRemotesState)}
+	states map[*ui.Signal[bool]]*gitRemotesState
+}{states: make(map[*ui.Signal[bool]]*gitRemotesState)}
 
-func gitRemotesStateFor(open *bool) *gitRemotesState {
+func gitRemotesStateFor(open *ui.Signal[bool]) *gitRemotesState {
 	gitRemotesStates.Lock()
 	defer gitRemotesStates.Unlock()
 	st := gitRemotesStates.states[open]
@@ -181,171 +182,243 @@ func (st *gitRemotesState) deleteClick(s *chatState, client gitRemotesClient, th
 	s.invalidate()
 }
 
-func renderGitRemotesDialog(s *chatState, threadID string, open *bool) {
+func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]) {
 	if open == nil || s == nil {
 		return
 	}
 	st := gitRemotesStateFor(open)
-	if !*open {
-		st.mu.Lock()
-		st.active = false
-		st.seq++
-		st.loading, st.busy, st.completed = false, false, false
-		st.editing, st.name, st.url, st.confirm, st.err = "", "", "", "", ""
-		st.adding = false
-		st.confirmUntil = time.Time{}
-		st.mu.Unlock()
-		modalDragReset(modalDragGitRemotes)
-		return
-	}
 	client, supported := s.client.(gitRemotesClient)
-	st.mu.Lock()
-	first := !st.active
-	if first {
-		st.active = true
-	}
-	st.mu.Unlock()
-	if first && supported {
-		st.fetch(s, client, threadID)
-	}
-	st.mu.Lock()
-	entries := append([]git.RemoteInfo(nil), st.entries...)
-	busy, loading, errText, confirm := st.busy, st.loading, st.err, st.confirm
-	showLoading := loading && time.Since(st.loadingSince) >= 150*time.Millisecond
-	completed := st.completed
-	st.completed = false
-	st.mu.Unlock()
-	if completed {
-		st.editing = ""
-		st.adding = false
-	}
+	ui.Watch(open.Get, func(isOpen, wasOpen bool) {
+		if !isOpen {
+			st.mu.Lock()
+			st.active = false
+			st.seq++
+			st.loading, st.busy, st.completed = false, false, false
+			st.editing, st.name, st.url, st.confirm, st.err = "", "", "", "", ""
+			st.adding = false
+			st.confirmUntil = time.Time{}
+			st.mu.Unlock()
+			modalDragReset(modalDragGitRemotes)
+			return
+		}
+		st.mu.Lock()
+		first := !st.active
+		if first {
+			st.active = true
+		}
+		st.mu.Unlock()
+		if first && supported {
+			st.fetch(s, client, threadID)
+		}
+	})
+
 	modalDragModal(modalDragGitRemotes, open, func() {
-		ui.Column().Key("git-remotes-card").Style(ui.Style{Width: style.Px(gitStashCardWidth), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: Hairline, Radius: RadiusLG, Padding: style.Pad(Space5), Gap: Space4}).Children(func() {
-			modalDragHandle(modalDragGitRemotes, ui.Row().Key("git-remotes-title").Style(ui.Style{Width: style.Fill, Align: style.Center}).Children(func() {
-				ui.Text(locale.T("gitRemotesTitle")).Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
+		entriesSig := ui.NewSignalFunc([]git.RemoteInfo(nil), slices.Equal)
+		busySig := ui.NewSignal(false)
+		loadingSig := ui.NewSignal(false)
+		showLoadingSig := ui.NewSignal(false)
+		errSig := ui.NewSignal("")
+		confirmSig := ui.NewSignal("")
+		editingSig := ui.NewSignal("")
+		addingSig := ui.NewSignal(false)
+		nameSig := ui.NewSignal("")
+		urlSig := ui.NewSignal("")
+
+		ui.Watch(func() uint64 {
+			s.track()
+			return s.rev.n.Load()
+		}, func(_, _ uint64) {
+			st.mu.Lock()
+			entries := append([]git.RemoteInfo(nil), st.entries...)
+			busy, loading, errText, confirm := st.busy, st.loading, st.err, st.confirm
+			showLoading := loading && time.Since(st.loadingSince) >= 150*time.Millisecond
+			completed := st.completed
+			st.completed = false
+			st.mu.Unlock()
+			if completed {
+				editingSig.Set("")
+				addingSig.Set(false)
+			}
+			entriesSig.Set(entries)
+			busySig.Set(busy)
+			loadingSig.Set(loading)
+			showLoadingSig.Set(showLoading)
+			errSig.Set(errText)
+			confirmSig.Set(confirm)
+		})
+
+		ui.Column().Key("git-remotes-card").Style(func() ui.Style {
+			return ui.Style{Width: style.Px(gitStashCardWidth), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: Hairline, Radius: RadiusLG, Padding: style.Pad(Space5), Gap: Space4}
+		}).Children(func() {
+			modalDragHandle(modalDragGitRemotes, ui.Row().Key("git-remotes-title").Style(ui.Style{Width: style.Fill, Align: style.Center}.With(modalDragHandleStyle)).Children(func() {
+				ui.Text(locale.T("gitRemotesTitle")).Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()}
+				})
 				ui.Spacer()
-				if busy {
+				ui.Show(busySig, func() {
 					LoadingIndicator(nil, "", IconSM)
-				}
+				})
 			}))
-			if showLoading && len(entries) == 0 {
+			ui.Show(func() bool {
+				return showLoadingSig.Get() && len(entriesSig.Get()) == 0
+			}, func() {
 				LoadingIndicator(nil, "", IconSM)
-			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if len(entries) == 0 && !loading {
-				ui.Text(locale.T("gitRemotesEmpty")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
-			}
+			})
+			ui.Show(func() bool {
+				return len(entriesSig.Get()) == 0 && !loadingSig.Get()
+			}, func() {
+				ui.Text(locale.T("gitRemotesEmpty")).Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()}
+				})
+			})
 			ui.ScrollView().Key("git-remotes-scroll").Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(gitRemotesListMaxHeight)}).Children(func() {
 				ui.Column().Key("git-remotes-list").Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
-					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					for _, entry := range entries {
-						entry := entry
+					ui.For(entriesSig, func(entry git.RemoteInfo) string {
+						return entry.Name + "\x00" + entry.FetchURL + "\x00" + entry.PushURL
+					}, func(entry git.RemoteInfo) {
 						key := "git-remotes-" + entry.Name
-						// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-						row := ui.Row().Key(key).Style(ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Gap: Space2, Align: style.Center}).Transition(motionListItem())
+						rowHovered := ui.NewSignal(false)
+						editFocused := ui.NewSignal(false)
+						delFocused := ui.NewSignal(false)
+						row := ui.Row().Key(key).Style(ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Gap: Space2, Align: style.Center}.With(motionListItem()))
+						row.OnHover(func(in bool) { rowHovered.Set(in) })
 						row.Children(func() {
-							if st.editing == entry.Name {
-								gitRemoteInputs(st, key, busy, func() {
-									if gitRemoteValid(st.name, st.url) {
-										name, url := st.name, st.url
+							ui.Show(func() bool { return editingSig.Get() == entry.Name }, func() {
+								gitRemoteInputs(nameSig, urlSig, key, busySig.Get, func() {
+									editingSig.Set("")
+									addingSig.Set(false)
+								}, func() {
+									name, url := nameSig.Peek(), urlSig.Peek()
+									if gitRemoteValid(name, url) {
 										st.run(s, client, threadID, locale.T("gitRemoteUpdated", "name", name), func(ctx context.Context) error { return gitRemoteSave(ctx, client, threadID, entry, name, url) })
 									}
 								})
-								return
-							}
-							ui.Text(entry.Name).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1})
-							tip := entry.FetchURL
-							if entry.PushURL != entry.FetchURL {
-								tip = "Fetch: " + entry.FetchURL + "\nPush: " + entry.PushURL
-							}
-							url := []rune(entry.FetchURL)
-							shown := entry.FetchURL
-							if len(url) > 42 {
-								shown = "…" + string(url[len(url)-41:])
-							}
-							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							ui.Text(shown).Tooltip(tip).Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, Grow: 1, MinWidth: style.Px(0)}).Shrink(1)
-							edit := ui.ButtonBase().Key(key + "-edit").Label(locale.T("commonEdit")).Tooltip(locale.T("commonEdit")).Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(Space0, Space2)}).Disabled(busy).Transition(motionFeedback())
-							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-							if !row.Hovered() && !edit.Focused() && confirm != entry.Name {
-								// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-								edit.Opacity(0)
-							}
-							edit.Children(func() {
-								ui.Text(locale.T("commonEdit")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
-							})
-							// TODO(mygo 1.0): this handler changes st.editing, st.name, st.url, st.adding, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-							edit.OnClick(func() {
-								st.editing = entry.Name
-								st.name = entry.Name
-								st.url = entry.FetchURL
-								st.adding = false
-							})
-							label := locale.T("commonDelete")
-							if confirm == entry.Name {
-								label = locale.T("gitConfirmDelete")
-							}
-							del := ui.ButtonBase().Key(key + "-delete").Label(label).Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(Space0, Space2)}).Disabled(busy).Transition(motionFeedback())
-							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-							if !row.Hovered() && !del.Focused() && confirm != entry.Name {
-								// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-								del.Opacity(0)
-							}
-							del.Children(func() { ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()}) })
-							del.OnClick(func() {
-								st.deleteClick(s, client, threadID, entry.Name)
+							}, func() {
+								ui.Text(entry.Name).Style(func() ui.Style {
+									return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1}
+								})
+								tip := entry.FetchURL
+								if entry.PushURL != entry.FetchURL {
+									tip = "Fetch: " + entry.FetchURL + "\nPush: " + entry.PushURL
+								}
+								urlRunes := []rune(entry.FetchURL)
+								shown := entry.FetchURL
+								if len(urlRunes) > 42 {
+									shown = "…" + string(urlRunes[len(urlRunes)-41:])
+								}
+								ui.Text(shown).Tooltip(tip).Style(func() ui.Style {
+									return ui.Style{Font: "monospace", FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, Grow: 1, MinWidth: style.Px(0)}
+								})
+								edit := ui.ButtonBase().Key(key + "-edit").Label(locale.T("commonEdit")).Tooltip(locale.T("commonEdit")).Disabled(busySig).Style(func() ui.Style {
+									st := ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(Space0, Space2)}.With(motionFeedback())
+									if !rowHovered.Get() && !editFocused.Get() && confirmSig.Get() != entry.Name {
+										st.Opacity = style.Frac(0)
+									}
+									return st
+								})
+								edit.OnFocus(func(on bool) { editFocused.Set(on) })
+								edit.Children(func() {
+									ui.Text(locale.T("commonEdit")).Style(func() ui.Style {
+										return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()}
+									})
+								})
+								edit.OnClick(func() {
+									editingSig.Set(entry.Name)
+									nameSig.Set(entry.Name)
+									urlSig.Set(entry.FetchURL)
+									addingSig.Set(false)
+								})
+								delLabel := func() string {
+									if confirmSig.Get() == entry.Name {
+										return locale.T("gitConfirmDelete")
+									}
+									return locale.T("commonDelete")
+								}
+								del := ui.ButtonBase().Key(key + "-delete").Label(delLabel).Disabled(busySig).Style(func() ui.Style {
+									st := ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(Space0, Space2)}.With(motionFeedback())
+									if !rowHovered.Get() && !delFocused.Get() && confirmSig.Get() != entry.Name {
+										st.Opacity = style.Frac(0)
+									}
+									return st
+								})
+								del.OnFocus(func(on bool) { delFocused.Set(on) })
+								del.Children(func() {
+									ui.Text(delLabel).Style(func() ui.Style {
+										return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()}
+									})
+								})
+								del.OnClick(func() {
+									st.deleteClick(s, client, threadID, entry.Name)
+								})
 							})
 						})
-					}
+					})
 				})
 			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if supported {
-				if st.adding {
+				ui.Show(addingSig, func() {
 					ui.Row().Key("git-remotes-add-form").Style(ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Gap: Space2, Align: style.Center}).Children(func() {
-						gitRemoteInputs(st, "git-remotes-add", busy, func() {
-							if gitRemoteValid(st.name, st.url) {
-								name, url := st.name, st.url
+						gitRemoteInputs(nameSig, urlSig, "git-remotes-add", busySig.Get, func() {
+							editingSig.Set("")
+							addingSig.Set(false)
+						}, func() {
+							name, url := nameSig.Peek(), urlSig.Peek()
+							if gitRemoteValid(name, url) {
 								st.run(s, client, threadID, locale.T("gitRemoteAdded", "name", name), func(ctx context.Context) error { return client.GitRemoteAdd(ctx, threadID, name, url) })
 							}
 						})
-						Button(ButtonOpts{Key: "git-remotes-add-submit", Text: locale.T("commonAdd"), Variant: ButtonPrimary, Disabled: busy || !gitRemoteValid(st.name, st.url), OnClick: func() {
-							name, url := st.name, st.url
-							st.run(s, client, threadID, locale.T("gitRemoteAdded", "name", name), func(ctx context.Context) error { return client.GitRemoteAdd(ctx, threadID, name, url) })
-						}})
+						Button(ButtonOpts{
+							Key:      "git-remotes-add-submit",
+							Text:     locale.T("commonAdd"),
+							Variant:  ButtonPrimary,
+							Disabled: func() bool { return busySig.Get() || !gitRemoteValid(nameSig.Get(), urlSig.Get()) },
+							OnClick: func() {
+								name, url := nameSig.Peek(), urlSig.Peek()
+								st.run(s, client, threadID, locale.T("gitRemoteAdded", "name", name), func(ctx context.Context) error { return client.GitRemoteAdd(ctx, threadID, name, url) })
+							},
+						})
 					})
-				} else {
-					Button(ButtonOpts{Key: "git-remotes-add", Text: locale.T("gitRemoteAddButton"), Variant: ButtonSecondary, Disabled: busy, OnClick: func() { st.adding = true; st.editing = ""; st.name = ""; st.url = "" }})
-				}
+				}, func() {
+					Button(ButtonOpts{
+						Key:      "git-remotes-add",
+						Text:     locale.T("gitRemoteAddButton"),
+						Variant:  ButtonSecondary,
+						Disabled: busySig.Get,
+						OnClick: func() {
+							addingSig.Set(true)
+							editingSig.Set("")
+							nameSig.Set("")
+							urlSig.Set("")
+						},
+					})
+				})
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if errText != "" {
-				ui.Text(errText).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1})
-			}
+			ui.Show(func() bool { return errSig.Get() != "" }, func() {
+				ui.Text(errSig).Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1}
+				})
+			})
 		})
 	})
 }
 
-func gitRemoteInputs(st *gitRemotesState, key string, busy bool, submit func()) {
-	keyHandler := func(value *string) func(ui.TextKey) bool {
+func gitRemoteInputs(nameSig, urlSig *ui.Signal[string], key string, busy func() bool, onCancel, submit func()) {
+	keyHandler := func(sig *ui.Signal[string]) func(ui.TextKey) bool {
 		return func(k ui.TextKey) bool {
 			if k.Key == ui.KeyEscape {
-				st.editing = ""
-				st.adding = false
+				onCancel()
 				return true
 			}
-			if k.Key == ui.KeyEnter && !busy {
-				*value = k.Text()
+			if k.Key == ui.KeyEnter && !busy() {
+				sig.Set(k.Text())
 				submit()
 				return true
 			}
 			return false
 		}
 	}
-	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep st.name in a *ui.Signal and pass it
-	ui.TextInput(&st.name).Key(key + "-name").Label(locale.T("gitName")).Placeholder("origin").Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Disabled(busy).OnTextKey(keyHandler(&st.name))
-	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep st.url in a *ui.Signal and pass it
-	ui.TextInput(&st.url).Key(key + "-url").Label("URL").Placeholder(locale.T("gitRemoteURLPlaceholder")).Style(ui.Style{Grow: 2, MinWidth: style.Px(0)}).Disabled(busy).OnTextKey(keyHandler(&st.url))
+	ui.TextInput(nameSig).Placeholder("origin").OnTextKey(keyHandler(nameSig)).Key(key + "-name").Label(locale.T("gitName")).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Disabled(busy)
+	ui.TextInput(urlSig).Placeholder(locale.T("gitRemoteURLPlaceholder")).OnTextKey(keyHandler(urlSig)).Key(key + "-url").Label("URL").Style(ui.Style{Grow: 2, MinWidth: style.Px(0)}).Disabled(busy)
 }
 
 func init() { gitPaneRemotesDialog = renderGitRemotesDialog }

@@ -192,37 +192,39 @@ func renderThreadChangesTabFloating(s *chatState, add, del, files int, capsules 
 		PassThrough().
 		Children(func() {
 			tabText := locale.T("cmpFilesCount", "count", files)
-			tab := ui.ButtonBase().Key("composer-changes-tab").
+			var tab ui.Element
+			tab = ui.ButtonBase().Key("composer-changes-tab").
 				Label(tabText).
 				Tooltip(locale.T("cmpChangesTabTip")).
-				Style(ui.Style{Height: style.Px(ControlSM), Radius: RadiusLG, Padding: style.Pad(
-
-					Space0, Space3), BorderWidth: Hairline, BorderColor: ThemeBorder()}).
 				OnClick(func() {
 					s.toggleGitTabScope("session")
 				})
-			// 改动 tab 在停靠悬浮态下铺不透明 ThemeSurface 底，悬停时叠加 ThemeHover；Hero 模式维持透明底。
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			composerFloatingTabBg(tab, tab.Hovered(), floating)
-			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-			scale := motionPressScale(tab, "button-press-scale", true && tab.Pressed())
-			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-			tab.Scale(scale, scale)
+			tab.Style(func() ui.Style {
+				return ui.Style{
+					Height:      style.Px(ControlSM),
+					Radius:      RadiusLG,
+					Padding:     style.Pad(Space0, Space3),
+					BorderWidth: Hairline,
+					BorderColor: ThemeBorder(),
+				}.With(composerFloatingTabBgStyle(false, floating)).With(composerPressStyle(true))
+			})
 			tab.Children(func() {
 				ui.Row().Key("composer-changes-tab-content").
 					Style(ui.Style{Gap: Space2, Align: style.Center}).
 					Children(func() {
 						ui.Text(tabText).
-							Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemePrimaryText()})
-						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+							Style(func() ui.Style { return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemePrimaryText()} })
 						if add > 0 {
 							ui.Textf("+%d", add).
-								Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 500, TextColor: ThemeSuccess()})
+								Style(func() ui.Style {
+									return ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 500, TextColor: ThemeSuccess()}
+								})
 						}
-						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if del > 0 {
 							ui.Textf("-%d", del).
-								Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 500, TextColor: ThemeDanger()})
+								Style(func() ui.Style {
+									return ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 500, TextColor: ThemeDanger()}
+								})
 						}
 					})
 			})

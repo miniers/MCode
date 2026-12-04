@@ -420,59 +420,64 @@ func attentionItemMatchesQuery(item taskCenterAttentionItem, query string) bool 
 }
 
 func renderTasksAttentionView(s *chatState, ks *kanbanState, p kanbanModalBodyProps) {
-	items := buildTaskCenterAttentionItems(s, p.board, p.scopeID, p.searchText)
-	if len(items) == 0 {
-		EmptyState(EmptyStateProps{
-			Key:     "tasks-attention-empty",
-			Title:   locale.T("sideTasksAttentionEmpty"),
-			Compact: true,
-		}).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center})
-		return
+	if s != nil {
+		s.bindUIContext(ui.Current())
 	}
-
-	kanbanMu.Lock()
-	detailTaskID := ks.detailTaskID
-	goalID := ks.goalID
-	goalDetailOpen := ks.goalDetailOpen
-	detailDecisionID := ks.detailDecisionID
-	kanbanMu.Unlock()
-
-	ui.ScrollView().Key("tasks-attention-scroll").Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0)}).Children(func() {
-		ui.Column().Key("tasks-attention-list").Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
-			for _, item := range items {
-				item := item
-				selected := (item.Kind == "decision" && detailDecisionID == item.EntityID) ||
-					(item.Kind == "task" && detailTaskID == item.EntityID) ||
-					(item.Kind == "goal" && goalDetailOpen && goalID == item.EntityID)
-				renderTasksAttentionItemRow(s, ks, p.board, item, selected)
+	ui.Column().Key("tasks-attention-root").Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0)}).Children(func() {
+		ui.Dynamic(func() {
+			s.track()
+			items := buildTaskCenterAttentionItems(s, p.board, p.scopeID, p.searchText)
+			if len(items) == 0 {
+				EmptyState(EmptyStateProps{
+					Key:     "tasks-attention-empty",
+					Title:   locale.T("sideTasksAttentionEmpty"),
+					Compact: true,
+				}).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center})
+				return
 			}
+
+			ui.ScrollView().Key("tasks-attention-scroll").Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0)}).Children(func() {
+				ui.Column().Key("tasks-attention-list").Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
+					for _, item := range items {
+						item := item
+						renderTasksAttentionItemRow(s, ks, p.board, item)
+					}
+				})
+			})
 		})
 	})
 }
 
-func renderTasksAttentionItemRow(s *chatState, ks *kanbanState, board KanbanBoard, item taskCenterAttentionItem, selected bool) {
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	row := ui.Row().Key("tasks-attention-item-" + item.Key).
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			Space2, Space3), Radius: RadiusMD, BorderWidth: Hairline, BorderColor: ThemeBorder(), Gap: Space3, Align: style.Center}).
-		Transition(motionListItem())
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if selected {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(ThemeSelected())
-	} else if row.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(ThemeHover())
-	} else {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(ThemeSurface())
+func renderTasksAttentionItemRow(s *chatState, ks *kanbanState, board KanbanBoard, item taskCenterAttentionItem) {
+	selected := func() bool {
+		if s != nil {
+			s.track()
+		}
+		kanbanMu.Lock()
+		defer kanbanMu.Unlock()
+		return (item.Kind == "decision" && ks.detailDecisionID == item.EntityID) ||
+			(item.Kind == "task" && ks.detailTaskID == item.EntityID) ||
+			(item.Kind == "goal" && ks.goalDetailOpen && ks.goalID == item.EntityID)
 	}
+	row := ui.Row().Key("tasks-attention-item-" + item.Key).
+		Style(func() ui.Style {
+			st := ui.Style{
+				Width: style.Fill, Padding: style.Pad(Space2, Space3), Radius: RadiusMD,
+				BorderWidth: Hairline, BorderColor: ThemeBorder(), Gap: Space3, Align: style.Center,
+			}.With(motionListItem())
+			if selected() {
+				st.Background = ThemeSelected()
+			} else {
+				st.Background = ThemeSurface()
+				st.Hover = &ui.Style{Background: ThemeHover()}
+			}
+			return st
+		})
 
 	row.Children(func() {
 		btn := ui.ButtonBase().Key("tasks-attention-select-" + item.Key).
 			Label(item.Title).
-			Style(ui.Style{Grow: 1, MinWidth: style.Px(
-				0)}).
+			Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).
 			OnClick(func() {
 				activateTasksAttentionItem(s, ks, board, item)
 			})
@@ -490,20 +495,22 @@ func renderTasksAttentionItemRow(s *chatState, ks *kanbanState, board KanbanBoar
 						renderSemanticStatusBadge("tasks-attention-status-"+item.Key, item.StatusLabel, item.StatusSemantic)
 					}
 					ui.Text(item.Title).
-						Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(
+						Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)}
+						}).Tooltip(item.Title)
 
-							0)}).Tooltip(item.Title)
-
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if item.ProjectName != "" {
 						ui.Text(item.ProjectName).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
+							Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true}
+							})
 					}
 				})
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if item.Subtitle != "" {
 					ui.Text(item.Subtitle).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", Width: style.Fill})
+						Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", Width: style.Fill}
+						})
 				}
 			})
 		})
@@ -613,185 +620,190 @@ func activateTasksAttentionItem(s *chatState, ks *kanbanState, board KanbanBoard
 }
 
 func renderStewardDecisionDetailContent(s *chatState, ks *kanbanState) {
-	kanbanMu.Lock()
-	decisionID := ks.detailDecisionID
-	kanbanMu.Unlock()
-
-	var decision StewardDecisionItem
-	var found bool
-	var decisionErr string
-	if s != nil && decisionID != "" {
-		stewardOpenMu.Lock()
-		st := stewardOpenStates[s]
-		stewardOpenMu.Unlock()
-		if st != nil {
-			st.mu.Lock()
-			for _, d := range st.openDecisions {
-				if d.ID == decisionID {
-					decision = d
-					found = true
-					break
-				}
-			}
-			decisionErr = st.decisionErrors[decisionID]
-			st.mu.Unlock()
-		}
+	if s != nil {
+		s.bindUIContext(ui.Current())
 	}
-
-	var projectName string
-	if found && s != nil {
-		var projectID string
-		if decision.TaskID != "" {
-			kanbanMu.Lock()
-			for _, task := range ks.board.Tasks {
-				if task.ID == decision.TaskID && task.ProjectID != "" {
-					projectID = task.ProjectID
-					break
-				}
-			}
-			kanbanMu.Unlock()
-		}
-		if projectID == "" && decision.ThreadID != "" {
-			s.mu.Lock()
-			for _, th := range s.threads {
-				if th.ID == decision.ThreadID && th.ProjectID != "" {
-					projectID = th.ProjectID
-					break
-				}
-			}
-			s.mu.Unlock()
-		}
-		if projectID != "" {
-			projectName = projectNameFor(s, projectID)
-		}
-	}
-
-	var onOpenThread func()
-	if found && decision.ThreadID != "" {
-		threadID := decision.ThreadID
-		onOpenThread = func() {
-			s.revealThread(threadID)
-		}
-	}
-
-	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
 	ui.Column().Key("kanban-decision-detail").Label("kanban-decision-detail").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0)}).Children(func() {
-		renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
-			Key:           "kanban-decision-detail-header",
-			OriginSteward: true,
-			StatusLabel:   locale.T("sideTaskNeedsYou"),
-			StatusColor:   ThemeWarning(),
-			Title:         locale.T("sideTasksDecisionDetail"),
-			ProjectName:   projectName,
-			ThreadID:      decision.ThreadID,
-			OnOpenThread:  onOpenThread,
-			CloseKey:      "kanban-decision-detail-close",
-			CloseLabel:    locale.T("sideTasksCloseDecisionDetail"),
-			CloseTooltip:  locale.T("sideTasksCloseDecisionDetail"),
-			OnClose: func() {
-				kanbanMu.Lock()
-				ks.detailDecisionID = ""
-				kanbanMu.Unlock()
-				s.invalidate()
-			},
-		})
+		ui.Dynamic(func() {
+			if s != nil {
+				s.track()
+			}
+			kanbanMu.Lock()
+			decisionID := ks.detailDecisionID
+			kanbanMu.Unlock()
 
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if !found {
-			ui.Column().Key("kanban-decision-detail-empty-wrap").Style(ui.Style{Grow: 1, Width: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(Space5)}).Children(func() {
-				renderTaskDetailDrawerEmpty("kanban-decision-detail-empty", locale.T("sideTasksDecisionHandled"))
-			})
-			return
-		}
-
-		ui.ScrollView().Key("kanban-decision-detail-scroll").Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0)}).Children(func() {
-			ui.Column().Key("kanban-decision-detail-body").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space4}).Children(func() {
-				ui.Text(decision.Question).
-					Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Width: style.Fill})
-
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if strings.TrimSpace(decision.Context) != "" {
-					ui.Column().Key("kanban-decision-detail-context").
-						Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-							Space3, Space4), Radius: RadiusMD, Background: ThemeHover()}).
-						Children(func() {
-							ui.Text(decision.Context).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Width: style.Fill})
-
-						})
-				}
-
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if decisionErr != "" && !strings.HasPrefix(decisionErr, stewardDecisionSubmitting) {
-					ui.Text(decisionErr).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Width: style.Fill})
-
-				}
-
-				ui.Column().Key("kanban-decision-detail-options").Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
-					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					for i, opt := range decision.Options {
-						opt := opt
-						recommended := decision.Recommended != "" && opt == decision.Recommended
-						btn := ui.ButtonBase().Key(fmt.Sprintf("kanban-decision-option-%s-%d", decision.ID, i)).
-							Label(opt).
-							Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-								Space2, Space3), Radius: RadiusSM}).
-							OnClick(func() {
-								answerStewardDecisionFromTasksCenter(s, decision.ID, opt)
-							})
-						focusRing(btn)
-						bg := ThemeSurface()
-						border := ThemeBorder()
-						if recommended {
-							bg = ThemeAccent().Alpha(0.08)
-							border = ThemeAccent()
+			var decision StewardDecisionItem
+			var found bool
+			var decisionErr string
+			if s != nil && decisionID != "" {
+				stewardOpenMu.Lock()
+				st := stewardOpenStates[s]
+				stewardOpenMu.Unlock()
+				if st != nil {
+					st.mu.Lock()
+					for _, d := range st.openDecisions {
+						if d.ID == decisionID {
+							decision = d
+							found = true
+							break
 						}
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-						if btn.Hovered() {
-							bg = ThemeHover()
-						}
-						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						btn.Border(Hairline, border).Background(bg).Children(func() {
-							ui.Row().Key(fmt.Sprintf("kanban-decision-option-row-%s-%d", decision.ID, i)).
-								Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
-								Children(func() {
-									ui.Text(opt).
-										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(
-
-											0)})
-									if recommended {
-										renderRecommendedBadge(fmt.Sprintf("kanban-decision-recommended-%s-%d", decision.ID, i))
-									}
-								})
-						})
 					}
-				})
+					decisionErr = st.decisionErrors[decisionID]
+					st.mu.Unlock()
+				}
+			}
+
+			var projectName string
+			if found && s != nil {
+				var projectID string
+				if decision.TaskID != "" {
+					kanbanMu.Lock()
+					for _, task := range ks.board.Tasks {
+						if task.ID == decision.TaskID && task.ProjectID != "" {
+							projectID = task.ProjectID
+							break
+						}
+					}
+					kanbanMu.Unlock()
+				}
+				if projectID == "" && decision.ThreadID != "" {
+					s.mu.Lock()
+					for _, th := range s.threads {
+						if th.ID == decision.ThreadID && th.ProjectID != "" {
+							projectID = th.ProjectID
+							break
+						}
+					}
+					s.mu.Unlock()
+				}
+				if projectID != "" {
+					projectName = projectNameFor(s, projectID)
+				}
+			}
+
+			var onOpenThread func()
+			if found && decision.ThreadID != "" {
+				threadID := decision.ThreadID
+				onOpenThread = func() {
+					s.revealThread(threadID)
+				}
+			}
+
+			renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
+				Key:           "kanban-decision-detail-header",
+				OriginSteward: true,
+				StatusLabel:   locale.T("sideTaskNeedsYou"),
+				StatusColor:   ThemeWarning(),
+				Title:         locale.T("sideTasksDecisionDetail"),
+				ProjectName:   projectName,
+				ThreadID:      decision.ThreadID,
+				OnOpenThread:  onOpenThread,
+				CloseKey:      "kanban-decision-detail-close",
+				CloseLabel:    locale.T("sideTasksCloseDecisionDetail"),
+				CloseTooltip:  locale.T("sideTasksCloseDecisionDetail"),
+				OnClose: func() {
+					kanbanMu.Lock()
+					ks.detailDecisionID = ""
+					kanbanMu.Unlock()
+					s.invalidate()
+				},
 			})
-		})
 
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if decision.ThreadID != "" {
-			threadID := decision.ThreadID
-			ui.Row().Key("kanban-decision-detail-footer").
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-					Space4, Space5), Gap: Space2, Borders: style.Pad(
+			if !found {
+				ui.Column().Key("kanban-decision-detail-empty-wrap").Style(ui.Style{Grow: 1, Width: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(Space5)}).Children(func() {
+					renderTaskDetailDrawerEmpty("kanban-decision-detail-empty", locale.T("sideTasksDecisionHandled"))
+				})
+				return
+			}
 
-					Hairline, 0, 0, 0), BorderColor: ThemeBorder()}).
-				Children(func() {
-					Button(ButtonOpts{
-						Key:     "kanban-decision-open-thread",
-						Text:    locale.T("sideTasksOpenStewardChat"),
-						Label:   locale.T("sideTasksOpenStewardChat"),
-						Variant: ButtonSecondary,
-						Size:    ControlMD,
-						OnClick: func() {
-							s.revealThread(threadID)
-						},
+			ui.ScrollView().Key("kanban-decision-detail-scroll").Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0)}).Children(func() {
+				ui.Column().Key("kanban-decision-detail-body").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space4}).Children(func() {
+					ui.Text(decision.Question).
+						Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Width: style.Fill}
+						})
+
+					if strings.TrimSpace(decision.Context) != "" {
+						ui.Column().Key("kanban-decision-detail-context").
+							Style(func() ui.Style {
+								return ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space4), Radius: RadiusMD, Background: ThemeHover()}
+							}).
+							Children(func() {
+								ui.Text(decision.Context).
+									Style(func() ui.Style {
+										return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Width: style.Fill}
+									})
+							})
+					}
+
+					if decisionErr != "" && !strings.HasPrefix(decisionErr, stewardDecisionSubmitting) {
+						ui.Text(decisionErr).
+							Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Width: style.Fill}
+							})
+					}
+
+					ui.Column().Key("kanban-decision-detail-options").Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
+						for i, opt := range decision.Options {
+							opt := opt
+							recommended := decision.Recommended != "" && opt == decision.Recommended
+							btn := ui.ButtonBase().Key(fmt.Sprintf("kanban-decision-option-%s-%d", decision.ID, i)).
+								Label(opt).
+								Style(func() ui.Style {
+									bg := ThemeSurface()
+									border := ThemeBorder()
+									if recommended {
+										bg = ThemeAccent().Alpha(0.08)
+										border = ThemeAccent()
+									}
+									return ui.Style{
+										Width: style.Fill, Padding: style.Pad(Space2, Space3), Radius: RadiusSM,
+										BorderWidth: Hairline, BorderColor: border, Background: bg,
+										Hover: &ui.Style{Background: ThemeHover()},
+									}
+								}).
+								OnClick(func() {
+									answerStewardDecisionFromTasksCenter(s, decision.ID, opt)
+								})
+							focusRing(btn)
+							btn.Children(func() {
+								ui.Row().Key(fmt.Sprintf("kanban-decision-option-row-%s-%d", decision.ID, i)).
+									Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
+									Children(func() {
+										ui.Text(opt).
+											Style(func() ui.Style {
+												return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)}
+											})
+										if recommended {
+											renderRecommendedBadge(fmt.Sprintf("kanban-decision-recommended-%s-%d", decision.ID, i))
+										}
+									})
+							})
+						}
 					})
 				})
-		}
+			})
+
+			if decision.ThreadID != "" {
+				threadID := decision.ThreadID
+				ui.Row().Key("kanban-decision-detail-footer").
+					Style(func() ui.Style {
+						return ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space2, Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeBorder()}
+					}).
+					Children(func() {
+						Button(ButtonOpts{
+							Key:     "kanban-decision-open-thread",
+							Text:    locale.T("sideTasksOpenStewardChat"),
+							Label:   locale.T("sideTasksOpenStewardChat"),
+							Variant: ButtonSecondary,
+							Size:    ControlMD,
+							OnClick: func() {
+								s.revealThread(threadID)
+							},
+						})
+					})
+			}
+		})
 	})
 }
 

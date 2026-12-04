@@ -19,7 +19,7 @@ const kanbanBadgeRefreshInterval = 30 * time.Second
 // addProjectOpen 绑定在控件上，只在 UI 线程读写；
 // kanbanReviewCount、kanbanFetchedAt、kanbanLoading 由后台 goroutine 写入，受 sidebarFooterMu 保护。
 type sidebarFooterState struct {
-	addProjectOpen     bool
+	addProjectOpen     *ui.Signal[bool]
 	chatAddProjectOpen bool
 	updateVisible      bool
 	updateOpen         bool
@@ -45,8 +45,12 @@ func getSidebarFooterState(s *chatState) *sidebarFooterState {
 	defer sidebarFooterMu.Unlock()
 	st, ok := sidebarFooterStates[s]
 	if !ok {
-		st = &sidebarFooterState{}
+		st = &sidebarFooterState{
+			addProjectOpen: ui.NewSignal(false),
+		}
 		sidebarFooterStates[s] = st
+	} else if st.addProjectOpen == nil {
+		st.addProjectOpen = ui.NewSignal(false)
 	}
 	return st
 }
@@ -64,10 +68,15 @@ func renderSidebarBottomBar(s *chatState) {
 	if s == nil {
 		return
 	}
-	count, ok := sidebarKanbanAttentionCount(s)
-	if !ok {
+	c := ui.Current()
+	if _, ok := sidebarKanbanAttentionCount(s); !ok {
 		refreshKanbanBadge(s)
-		count = sidebarKanbanReviewCount(s)
+	}
+	readKanbanCount := func() int {
+		if count, ok := sidebarKanbanAttentionCountRead(s); ok {
+			return count
+		}
+		return sidebarKanbanReviewCount(s)
 	}
 
 	fs := getSidebarFooterState(s)
@@ -90,14 +99,10 @@ func renderSidebarBottomBar(s *chatState) {
 				Label:   locale.T("sideFooterAddProject"),
 				Tooltip: locale.T("sideFooterAddProject"),
 				OnClick: func() {
-					togglePopoverOpen(&fs.addProjectOpen)
-					s.invalidate()
+					togglePopoverOpen(fs.addProjectOpen)
 				},
 			})
-			// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
-			appPopover(addBtn, &fs.addProjectOpen, func() {
-				fs.addProjectOpen = false
-			}, func() {
+			appPopover(addBtn, fs.addProjectOpen, nil, func() {
 				renderAddProjectPopover(s)
 			})
 
@@ -121,8 +126,10 @@ func renderSidebarBottomBar(s *chatState) {
 									s.openTasksWindow("tasks")
 								},
 							})
-							// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-							if count > 0 {
+							ui.Show(func() bool {
+								s.track()
+								return readKanbanCount() > 0
+							}, func() {
 								ui.Row().Key("sidebar-kanban-review-dot").
 									Style(ui.Style{Height: style.Px(IconSM), MinWidth: style.Px(
 										IconSM), Padding: style.Pad(
@@ -131,10 +138,13 @@ func renderSidebarBottomBar(s *chatState) {
 
 										style.AnchorTopRight, style.AnchorCenter)}).
 									Children(func() {
-										rollingNumber(fmt.Sprintf("sidebar-kanban-count-%p", s), count).
+										rollingNumber(fmt.Sprintf("sidebar-kanban-count-%p", s), func() int {
+											s.track()
+											return readKanbanCount()
+										}).
 											Style(ui.Style{FontSize: sidebarFont(TypeMicro), FontWeight: 600, TextColor: ThemeOnAccent()})
 									})
-							}
+							})
 						})
 
 					IconButton(IconButtonProps{
@@ -163,17 +173,36 @@ func renderSidebarBottomBar(s *chatState) {
 								openSettingsWindow(s, "")
 							},
 						})
-						// TODO(mygo 1.0): appPopoverAbove no longer takes a context: give the key to the element it makes with .Key
-						appPopoverAbove(settingsBtn, &fs.whatsNewOpen, nil, func() {
+						// TODO(mygo 1.0): 等待 update_popover.go 迁移（whatsNewOpen、renderUpdateCapsule）
+						whatsNewOpen := ui.NewSignal(fs.whatsNewOpen)
+						ui.Effect(func() {
+							s.track()
+							want := fs.whatsNewOpen
+							c.Post(func() {
+								if whatsNewOpen.Peek() != want {
+									whatsNewOpen.Set(want)
+								}
+							})
+						})
+						ui.Watch(whatsNewOpen.Get, func(open, _ bool) {
+							if fs.whatsNewOpen != open {
+								fs.whatsNewOpen = open
+								s.invalidate()
+							}
+						})
+						appPopoverAbove(settingsBtn, whatsNewOpen, nil, func() {
 							renderUpdatePopover(s, st, locale.T("sideFooterUpdatedTo", "version", fs.whatsNewVersion), fs.whatsNewSection, nil)
 						})
-						status, _ := latestUpdateStatus(s.client)
-						if status.Available {
-							renderUpdateCapsule(s, st, fs, status)
-						} else {
-							fs.updateOpen = false
-						}
-						fs.updateVisible = status.Available
+						ui.Dynamic(func() {
+							s.track()
+							status, _ := latestUpdateStatus(s.client)
+							if status.Available {
+								renderUpdateCapsule(s, st, fs, status)
+							} else {
+								fs.updateOpen = false
+							}
+							fs.updateVisible = status.Available
+						})
 					}
 				})
 		})
@@ -192,7 +221,7 @@ func renderAddProjectPopover(s *chatState) {
 				Label: locale.T("sideFooterChooseFolder"),
 				Title: locale.T("sideFooterChooseFolder"),
 				OnClick: func() {
-					fs.addProjectOpen = false
+					fs.addProjectOpen.Set(false)
 					fs.chatAddProjectOpen = false
 					s.promptAddProject()
 					s.invalidate()
@@ -203,7 +232,7 @@ func renderAddProjectPopover(s *chatState) {
 				Label: locale.T("sideFooterCloneGitHub"),
 				Title: locale.T("sideFooterCloneGitHub"),
 				OnClick: func() {
-					fs.addProjectOpen = false
+					fs.addProjectOpen.Set(false)
 					fs.chatAddProjectOpen = false
 					openGitHubClonePanel(s)
 					s.invalidate()
@@ -232,6 +261,13 @@ func sidebarKanbanAttentionCount(s *chatState) (int, bool) {
 	}
 	s.refreshAttentionInbox()
 	s.ensureAttentionWatch()
+	return sidebarKanbanAttentionCountRead(s)
+}
+
+func sidebarKanbanAttentionCountRead(s *chatState) (int, bool) {
+	if _, ok := s.attentionClient(); !ok {
+		return 0, false
+	}
 	st := getAttentionInboxState(s)
 	st.mu.Lock()
 	defer st.mu.Unlock()
