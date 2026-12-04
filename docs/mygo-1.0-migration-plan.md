@@ -38,10 +38,10 @@
 - 模块内的 `track()` 删到 0；`invalidate()` 调用先保留，等全部 `track()` 清零后统一删除。
 - 棘轮测试 `TestUIRevBudget` 记录每个文件的 `track()` 数，只许减少。
 
-- [ ] 9. 基础设施：`postUI`、`TestUIRevBudget` 与预算文件、手册第 16 节、AGENTS.md 第 12 条。
-- [ ] 10. 调研 `chatState` 界面字段、写入方与信号分组。
-- [ ] 11. 自有状态的模块：右栏标签区、脚本面板。
-- [ ] 12. 落地 `chatState` 信号层（`model.go`）。
+- [x] 9. 基础设施：`postUI`、`TestUIRevBudget` 与预算文件、手册第 16 节、AGENTS.md 第 12 条。
+- [x] 10. 调研 `chatState` 界面字段、写入方与信号分组。
+- [x] 11. 自有状态的模块：右栏标签区、脚本面板。
+- [x] 12. 落地 `chatState` 信号层（`model.go`）。
 - [ ] 13. 常驻区域：composer 与模型选择、对话头、对话区、侧栏。
 - [ ] 14. 其余模块：设置页（`SettingsState`）、看板、审批、Git 面板、文件管理器剩余部分等，按预算从高到低。
 - [ ] 15. 预算全为 0 后删除 `ui_rev.go`、`track()`、`invalidate()`；修剩余失败与 panic；跑 `check.sh`。
