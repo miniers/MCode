@@ -89,10 +89,7 @@ func initWhatsNew(s *chatState, st *SettingsState, fs *sidebarFooterState) {
 
 func renderUpdateCapsule(s *chatState, st *SettingsState, fs *sidebarFooterState, status AppUpdateStatus) {
 	openSig := ui.NewSignal(fs.updateOpen)
-	ui.Watch(openSig.Get, func(v, prev bool) {
-		if v == prev {
-			return
-		}
+	watchChange(openSig.Get, func(v, _ bool) {
 		fs.updateOpen = v
 		if v && fs.whatsNewOpen != nil {
 			fs.whatsNewOpen.Set(false)

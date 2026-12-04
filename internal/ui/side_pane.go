@@ -535,12 +535,28 @@ func renderSidePaneSplit(s *chatState, renderChat func()) {
 		return ""
 	})
 	widthSig := ui.NewSignal(float32(0))
-	ui.Watch(paneID.Get, func(id, _ string) {
-		if id == "" {
-			return
+	paneWidth := ui.NewMemo(func() float32 {
+		if paneID.Get() == "" {
+			return 0
 		}
-		if ptr := widthPtr(activeSidePane(s)); ptr != nil {
-			widthSig.Set(*ptr)
+		if s != nil {
+			s.track()
+		}
+		p := activeSidePane(s)
+		if p == nil {
+			return 0
+		}
+		if sidePaneHandles.dragging(p.splitKey) {
+			return widthSig.Peek()
+		}
+		if ptr := widthPtr(p); ptr != nil {
+			return *ptr
+		}
+		return 0
+	})
+	ui.Watch(paneWidth.Get, func(w, _ float32) {
+		if w > 0 {
+			widthSig.Set(w)
 		}
 	})
 	setWidth := func(w float32) {
@@ -673,7 +689,11 @@ func renderInspectorBody(s *chatState, width func() float32, topAligned bool) {
 	ui.Watch(width, func(w, _ float32) {
 		fileManagerMu.Lock()
 		st.Files.width = w
+		wSig := st.Files.widthSig
 		fileManagerMu.Unlock()
+		if wSig != nil {
+			wSig.Set(w)
+		}
 	})
 	activePane := ui.NewMemo(func() string {
 		if s != nil {

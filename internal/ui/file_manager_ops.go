@@ -57,12 +57,34 @@ type fileManagerInlineRename struct {
 	active     bool
 	path       string
 	threadID   string
-	draft      string
 	err        string
 	busy       bool
 	hadFocus   bool
 	needSelect bool
 	gen        int
+}
+
+func resetFileManagerOpsOnThreadChange(s *chatState, st *fileManagerState) {
+	if st == nil {
+		return
+	}
+	fileManagerMu.Lock()
+	st.opsSeq++
+	seq := st.opsSeq
+	opsSig := st.opsSig
+	fileManagerMu.Unlock()
+	if opsSig == nil {
+		return
+	}
+	postFileManagerUI(s, s.uiContext(), func() {
+		fileManagerMu.Lock()
+		stale := st.opsSeq != seq
+		fileManagerMu.Unlock()
+		if stale {
+			return
+		}
+		opsSig.Set(fileManagerOpsDialog{})
+	})
 }
 
 // fileManagerOpsOpen 返回写操作弹窗当前是否打开。
@@ -71,9 +93,7 @@ func fileManagerOpsOpen(s *chatState) bool {
 	if st == nil {
 		return false
 	}
-	fileManagerMu.Lock()
-	defer fileManagerMu.Unlock()
-	return st.ops.open
+	return st.opsSignal().Peek().open
 }
 
 // closeFileManagerOpsDialog 关闭弹窗；进行中的请求回来时会因代数不符被丢弃。
@@ -83,10 +103,10 @@ func (s *chatState) closeFileManagerOpsDialog() {
 		return
 	}
 	fileManagerMu.Lock()
-	st.ops = fileManagerOpsDialog{}
+	st.opsSeq++
 	fileManagerMu.Unlock()
 	modalDragReset(modalDragFileManagerOp)
-	s.invalidate()
+	st.opsSignal().Set(fileManagerOpsDialog{})
 }
 
 // openFileManagerOpsDialog 打开写操作弹窗，重置输入框、错误与忙碌状态。
@@ -103,11 +123,10 @@ func (s *chatState) openFileManagerOpsDialogTargets(kind, targetPath string, tar
 	if len(targetPaths) > 0 {
 		targets = &fileManagerOpsTargets{paths: append([]string(nil), targetPaths...)}
 	}
-	st.opsNameDraft = name
 	fileManagerMu.Lock()
 	// 代数只增不减：关掉再开时旧请求不会撞上新的弹窗。
 	st.opsSeq++
-	st.ops = fileManagerOpsDialog{
+	op := fileManagerOpsDialog{
 		open:       true,
 		kind:       kind,
 		targetPath: targetPath,
@@ -116,7 +135,8 @@ func (s *chatState) openFileManagerOpsDialogTargets(kind, targetPath string, tar
 		gen:        st.opsSeq,
 	}
 	fileManagerMu.Unlock()
-	s.invalidate()
+	st.opsNameDraftSignal().Set(name)
+	st.opsSignal().Set(op)
 }
 
 // openFileManagerNewDialog 打开「新建文件 / 新建文件夹」弹窗；parentDir 为空表示工作区根目录。
@@ -221,28 +241,23 @@ func (s *chatState) submitFileManagerOpsDialog() {
 		return
 	}
 
-	name := strings.TrimSpace(st.opsNameDraft)
-	fileManagerMu.Lock()
-	if !st.ops.open || st.ops.busy {
-		fileManagerMu.Unlock()
+	name := strings.TrimSpace(st.opsNameDraftSignal().Peek())
+	op := st.opsSignal().Peek()
+	if !op.open || op.busy {
 		return
 	}
-	op := st.ops
 	// 新建要先校验名字；删除不读输入框。
 	if op.kind == fileManagerOpsNewFile || op.kind == fileManagerOpsNewDir {
 		if msg := fileManagerValidateName(name); msg != "" {
-			st.ops.err = msg
-			fileManagerMu.Unlock()
-			st.opsNameDraft = name
-			s.invalidate()
+			st.opsNameDraftSignal().Set(name)
+			op.err = msg
+			st.opsSignal().Set(op)
 			return
 		}
 	}
 	op.busy = true
 	op.err = ""
-	st.ops = op
-	fileManagerMu.Unlock()
-	s.invalidate()
+	st.opsSignal().Set(op)
 
 	target := op.targetPath
 	newPath := ""
@@ -251,15 +266,16 @@ func (s *chatState) submitFileManagerOpsDialog() {
 		newPath = fileManagerJoinPath(target, name)
 	}
 
+	c := s.uiContext()
 	go func(op fileManagerOpsDialog, newPath string) {
 		ctx := context.Background()
 		switch op.kind {
 		case fileManagerOpsNewFile:
 			_, err := client.FilesCreate(ctx, op.threadID, newPath, false)
-			s.finishFileManagerOps(op, newPath, err)
+			postFileManagerUI(s, c, func() { s.finishFileManagerOps(op, newPath, err) })
 		case fileManagerOpsNewDir:
 			_, err := client.FilesCreate(ctx, op.threadID, newPath, true)
-			s.finishFileManagerOps(op, newPath, err)
+			postFileManagerUI(s, c, func() { s.finishFileManagerOps(op, newPath, err) })
 		case fileManagerOpsTrash:
 			targets := op.targetList()
 			var succeeded []string
@@ -273,7 +289,7 @@ func (s *chatState) submitFileManagerOpsDialog() {
 				}
 				succeeded = append(succeeded, p)
 			}
-			s.finishFileManagerTrashOps(op, targets, succeeded, failedPath, err)
+			postFileManagerUI(s, c, func() { s.finishFileManagerTrashOps(op, targets, succeeded, failedPath, err) })
 		}
 	}(op, newPath)
 }
@@ -299,38 +315,45 @@ func (s *chatState) finishFileManagerOps(op fileManagerOpsDialog, newPath string
 		return
 	}
 
+	cur := st.opsSignal().Peek()
 	fileManagerMu.Lock()
-	if !st.ops.open || st.ops.gen != op.gen {
-		fileManagerMu.Unlock()
+	curSeq := st.opsSeq
+	curThreadID := st.threadID
+	fileManagerMu.Unlock()
+
+	if !cur.open || cur.gen != op.gen || curSeq != op.gen {
 		return
 	}
 	if err != nil {
-		st.ops.busy = false
-		st.ops.err = err.Error()
-		fileManagerMu.Unlock()
-		s.invalidate()
+		cur.busy = false
+		cur.err = err.Error()
+		st.opsSignal().Set(cur)
 		return
 	}
 	// 请求期间切走了会话：列表与 tab 都已经换过一轮，结果不再回填。
-	if st.threadID != op.threadID {
-		st.ops = fileManagerOpsDialog{}
+	if curThreadID != op.threadID {
+		fileManagerMu.Lock()
+		if st.opsSeq == op.gen {
+			st.opsSeq++
+		}
 		fileManagerMu.Unlock()
 		modalDragReset(modalDragFileManagerOp)
-		s.invalidate()
+		st.opsSignal().Set(fileManagerOpsDialog{})
 		return
 	}
-	st.ops = fileManagerOpsDialog{}
-	threadID := st.threadID
+	fileManagerMu.Lock()
+	if st.opsSeq == op.gen {
+		st.opsSeq++
+	}
 	fileManagerMu.Unlock()
 	modalDragReset(modalDragFileManagerOp)
+	st.opsSignal().Set(fileManagerOpsDialog{})
 
 	dirs := fileManagerUniqueDirs(op.targetPath)
-	s.updateFileManager(func() {
-		fileTreeInvalidate(s, threadID, dirs)
-		if op.kind == fileManagerOpsNewFile {
-			s.openFileManagerFile(op.threadID, newPath, true)
-		}
-	})
+	fileTreeInvalidate(s, curThreadID, dirs)
+	if op.kind == fileManagerOpsNewFile {
+		s.openFileManagerFile(op.threadID, newPath, true)
+	}
 }
 
 // finishFileManagerTrashOps 处理单个或批量移到废纸篓的结果：
@@ -341,53 +364,53 @@ func (s *chatState) finishFileManagerTrashOps(op fileManagerOpsDialog, targets, 
 		return
 	}
 
+	cur := st.opsSignal().Peek()
 	fileManagerMu.Lock()
-	if !st.ops.open || st.ops.gen != op.gen {
-		fileManagerMu.Unlock()
+	curSeq := st.opsSeq
+	curThreadID := st.threadID
+	fileManagerMu.Unlock()
+
+	if !cur.open || cur.gen != op.gen || curSeq != op.gen {
 		return
 	}
-	if st.threadID != op.threadID {
-		st.ops = fileManagerOpsDialog{}
+	if curThreadID != op.threadID {
+		fileManagerMu.Lock()
+		if st.opsSeq == op.gen {
+			st.opsSeq++
+		}
 		fileManagerMu.Unlock()
 		modalDragReset(modalDragFileManagerOp)
-		s.invalidate()
+		st.opsSignal().Set(fileManagerOpsDialog{})
 		return
 	}
-	threadID := st.threadID
 	if err != nil {
-		st.ops.busy = false
+		cur.busy = false
 		if len(targets) > 1 {
 			remaining := append([]string(nil), targets[len(succeeded):]...)
-			st.ops.targets = &fileManagerOpsTargets{paths: remaining}
+			cur.targets = &fileManagerOpsTargets{paths: remaining}
 			if len(remaining) > 0 {
-				st.ops.targetPath = remaining[0]
+				cur.targetPath = remaining[0]
 			}
-			st.ops.err = locale.T("sideFileDeletePartial", "done", len(succeeded), "path", failedPath, "err", err.Error())
+			cur.err = locale.T("sideFileDeletePartial", "done", len(succeeded), "path", failedPath, "err", err.Error())
 		} else {
-			st.ops.err = err.Error()
+			cur.err = err.Error()
 		}
-		fileManagerMu.Unlock()
+		st.opsSignal().Set(cur)
 		if len(succeeded) > 0 {
-			succeededCopy := append([]string(nil), succeeded...)
-			s.updateFileManager(func() {
-				s.applyFileManagerTrashedPaths(threadID, succeededCopy)
-			})
-		} else {
-			s.invalidate()
+			s.applyFileManagerTrashedPaths(curThreadID, append([]string(nil), succeeded...))
 		}
 		return
 	}
-	st.ops = fileManagerOpsDialog{}
+	fileManagerMu.Lock()
+	if st.opsSeq == op.gen {
+		st.opsSeq++
+	}
 	fileManagerMu.Unlock()
 	modalDragReset(modalDragFileManagerOp)
+	st.opsSignal().Set(fileManagerOpsDialog{})
 
 	if len(succeeded) > 0 {
-		succeededCopy := append([]string(nil), succeeded...)
-		s.updateFileManager(func() {
-			s.applyFileManagerTrashedPaths(threadID, succeededCopy)
-		})
-	} else {
-		s.invalidate()
+		s.applyFileManagerTrashedPaths(curThreadID, append([]string(nil), succeeded...))
 	}
 }
 
@@ -482,8 +505,12 @@ func (s *chatState) startFileManagerInlineRename(path string) {
 	if _, ok := fileOpsClient(s); !ok {
 		return
 	}
+	cur := st.renameSignal().Peek()
+	if cur.active && cur.busy {
+		return
+	}
 	fileManagerMu.Lock()
-	if st.threadID == "" || (st.rename.active && st.rename.busy) {
+	if st.threadID == "" {
 		fileManagerMu.Unlock()
 		return
 	}
@@ -494,16 +521,16 @@ func (s *chatState) startFileManagerInlineRename(path string) {
 		}
 	}
 	st.renameSeq++
-	st.rename = fileManagerInlineRename{
+	rn := fileManagerInlineRename{
 		active:     true,
 		path:       path,
 		threadID:   st.threadID,
-		draft:      fileManagerTabName(path),
 		needSelect: true,
 		gen:        st.renameSeq,
 	}
 	fileManagerMu.Unlock()
-	s.invalidate()
+	st.renameDraftSignal().Set(fileManagerTabName(path))
+	st.renameSignal().Set(rn)
 }
 
 // cancelFileManagerInlineRename 退出行内重命名；restoreFocus 为 true 时把焦点还给文件树。
@@ -512,17 +539,21 @@ func (s *chatState) cancelFileManagerInlineRename(restoreFocus bool) {
 	if st == nil {
 		return
 	}
-	fileManagerMu.Lock()
-	if !st.rename.active {
-		fileManagerMu.Unlock()
+	if !st.renameSignal().Peek().active {
 		return
 	}
-	st.rename = fileManagerInlineRename{}
+	fileManagerMu.Lock()
+	st.renameSeq++
+	var notify func()
 	if restoreFocus && st.tree != nil {
 		st.tree.focusPending = true
+		notify = fileTreePrepareNotifyLocked(st.tree)
 	}
 	fileManagerMu.Unlock()
-	s.invalidate()
+	st.renameSignal().Set(fileManagerInlineRename{})
+	if notify != nil {
+		notify()
+	}
 }
 
 // submitFileManagerInlineRename 校验并提交行内重命名。名称未变时直接退出。
@@ -536,86 +567,89 @@ func (s *chatState) submitFileManagerInlineRename(restoreFocus bool) {
 		return
 	}
 
-	fileManagerMu.Lock()
-	if !st.rename.active || st.rename.busy {
-		fileManagerMu.Unlock()
+	rn := st.renameSignal().Peek()
+	if !rn.active || rn.busy {
 		return
 	}
-	rn := st.rename
-	name := strings.TrimSpace(rn.draft)
+	name := strings.TrimSpace(st.renameDraftSignal().Peek())
 	origName := fileManagerTabName(rn.path)
 	if name == origName {
-		st.rename = fileManagerInlineRename{}
+		fileManagerMu.Lock()
+		st.renameSeq++
+		var notify func()
 		if restoreFocus && st.tree != nil {
 			st.tree.focusPending = true
+			notify = fileTreePrepareNotifyLocked(st.tree)
 		}
 		fileManagerMu.Unlock()
-		s.invalidate()
+		st.renameSignal().Set(fileManagerInlineRename{})
+		if notify != nil {
+			notify()
+		}
 		return
 	}
-	fileManagerMu.Unlock()
 
 	if msg := s.fileManagerRenameValidate(rn.path, name); msg != "" {
-		fileManagerMu.Lock()
-		if st.rename.active && st.rename.gen == rn.gen {
-			st.rename.draft = name
-			st.rename.err = msg
-		}
-		fileManagerMu.Unlock()
-		s.invalidate()
+		st.renameDraftSignal().Set(name)
+		rn.err = msg
+		st.renameSignal().Set(rn)
 		return
 	}
 
 	newPath := fileManagerJoinPath(fileManagerParentPath(rn.path), name)
 	fileManagerMu.Lock()
-	if !st.rename.active || st.rename.gen != rn.gen {
-		fileManagerMu.Unlock()
+	stale := st.renameSeq != rn.gen
+	fileManagerMu.Unlock()
+	if stale {
 		return
 	}
-	st.rename.draft = name
-	st.rename.busy = true
-	st.rename.err = ""
-	rn = st.rename
-	fileManagerMu.Unlock()
-	s.invalidate()
+	rn.busy = true
+	rn.err = ""
+	st.renameDraftSignal().Set(name)
+	st.renameSignal().Set(rn)
 
+	c := s.uiContext()
 	go func(rn fileManagerInlineRename, newPath string, restoreFocus bool) {
 		renamed, err := performFileManagerRename(context.Background(), client, rn.threadID, rn.path, newPath)
-		fileManagerMu.Lock()
-		if !st.rename.active || st.rename.gen != rn.gen {
-			fileManagerMu.Unlock()
-			return
-		}
-		if st.threadID != rn.threadID {
-			st.rename = fileManagerInlineRename{}
-			fileManagerMu.Unlock()
-			s.invalidate()
-			return
-		}
-		if err != nil {
-			st.rename.busy = false
-			st.rename.err = err.Error()
-			fileManagerMu.Unlock()
-			s.invalidate()
-			return
-		}
-		st.rename = fileManagerInlineRename{}
-		threadID := st.threadID
-		fileManagerMu.Unlock()
-
-		oldPath := rn.path
-		nextPath := renamed
-		s.updateFileManager(func() {
+		postFileManagerUI(s, c, func() {
+			cur := st.renameSignal().Peek()
 			fileManagerMu.Lock()
-			if st.threadID != threadID {
-				fileManagerMu.Unlock()
+			seqMatch := st.renameSeq == rn.gen
+			curThreadID := st.threadID
+			fileManagerMu.Unlock()
+			if !seqMatch || !cur.active || cur.gen != rn.gen {
 				return
 			}
+			if curThreadID != rn.threadID {
+				fileManagerMu.Lock()
+				if st.renameSeq == rn.gen {
+					st.renameSeq++
+				}
+				fileManagerMu.Unlock()
+				st.renameSignal().Set(fileManagerInlineRename{})
+				return
+			}
+			if err != nil {
+				cur.busy = false
+				cur.err = err.Error()
+				st.renameSignal().Set(cur)
+				return
+			}
+			fileManagerMu.Lock()
+			if st.renameSeq == rn.gen {
+				st.renameSeq++
+			}
+			var notify func()
 			if restoreFocus && st.tree != nil {
 				st.tree.focusPending = true
+				notify = fileTreePrepareNotifyLocked(st.tree)
 			}
 			fileManagerMu.Unlock()
-			s.applyFileManagerRename(threadID, oldPath, nextPath)
+			st.renameSignal().Set(fileManagerInlineRename{})
+			if notify != nil {
+				notify()
+			}
+			s.applyFileManagerRename(curThreadID, rn.path, renamed)
 		})
 	}(rn, newPath, restoreFocus)
 }
@@ -636,12 +670,15 @@ func (s *chatState) duplicateFileManagerEntry(path string) {
 	st.err = ""
 	fileManagerMu.Unlock()
 
+	c := s.uiContext()
 	go func() {
 		if _, err := client.FilesDuplicate(context.Background(), threadID, path); err != nil {
-			s.setToast(locale.T("sideFileDuplicateFailed", "err", err.Error()))
+			postFileManagerUI(s, c, func() {
+				s.setToast(locale.T("sideFileDuplicateFailed", "err", err.Error()))
+			})
 			return
 		}
-		s.updateFileManager(func() {
+		postFileManagerUI(s, c, func() {
 			fileTreeInvalidate(s, threadID, []string{fileManagerParentPath(path)})
 		})
 	}()
@@ -661,10 +698,15 @@ func trashActionMenuLabel() string {
 	return locale.T("sideFileMoveToTrashEllipsis")
 }
 
-func renderFileManagerOpsError(msg string) {
-	if msg == "" {
-		return
-	}
+type fileManagerTrashView struct {
+	open       bool
+	targetPath string
+	count      int
+	err        string
+	busy       bool
+}
+
+func renderFileManagerOpsError(msg func() string) {
 	ui.Row().Key("file-manager-ops-error").
 		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
 			Space2, Space3), Radius: RadiusSM, Background: ThemeDanger().Alpha(0.12), Gap: Space2, Align: style.Center}).
@@ -684,74 +726,92 @@ func renderFileManagerOpsDialog(s *chatState) {
 	if st == nil {
 		return
 	}
-	readOps := func() (fileManagerOpsDialog, string) {
-		if s != nil {
-			s.track()
-		}
-		fileManagerMu.Lock()
-		defer fileManagerMu.Unlock()
-		return st.ops, st.opsNameDraft
-	}
+	opsSig := st.opsSignal()
+	opsDraftSig := st.opsNameDraftSignal()
 
-	ui.Dynamic(func() {
-		ops, _ := readOps()
-		if !ops.open {
-			RenderConfirmDialog(ConfirmDialog{Key: modalDragFileManagerOp})
-			return
+	trashViewMemo := ui.NewMemo(func() fileManagerTrashView {
+		ops := opsSig.Get()
+		if !ops.open || ops.kind != fileManagerOpsTrash {
+			return fileManagerTrashView{}
 		}
-		if ops.kind == fileManagerOpsTrash {
-			action := trashActionLabel()
-			count := len(ops.targetList())
-			title := locale.T("sideFileTrashSingleTitle", "action", action)
-			body := locale.T("sideFileTrashSingleBody", "path", ops.targetPath, "action", action)
-			if count > 1 {
-				title = locale.T("sideFileTrashMultiTitle", "count", count, "action", action)
-				body = locale.T("sideFileTrashMultiBody", "count", count, "action", action)
-			}
-			var footer func()
-			if ops.err != "" {
-				footer = func() { renderFileManagerOpsError(ops.err) }
-			}
-			trashOpenSig := ui.NewSignal(true)
-			RenderConfirmDialog(ConfirmDialog{
-				Key:             modalDragFileManagerOp,
-				Open:            trashOpenSig,
-				Tone:            ConfirmDanger,
-				Title:           title,
-				Body:            body,
-				ConfirmLabel:    action,
-				ConfirmA11y:     locale.T("sideFileTrashConfirmA11y", "action", action),
-				CancelLabel:     locale.T("commonCancel"),
-				ConfirmDisabled: ops.busy,
-				Footer:          footer,
-				OnConfirm:       func() { s.submitFileManagerOpsDialog() },
-				OnCancel: func() {
-					trashOpenSig.Set(false)
-					s.closeFileManagerOpsDialog()
-				},
-			})
+		return fileManagerTrashView{
+			open:       true,
+			targetPath: ops.targetPath,
+			count:      len(ops.targetList()),
+			err:        ops.err,
+			busy:       ops.busy,
 		}
 	})
 
-	isInputDialog := func() bool {
-		ops, _ := readOps()
+	ui.Dynamic(func() {
+		v := trashViewMemo.Get()
+		if !v.open {
+			if !opsSig.Peek().open {
+				modalDragReset(modalDragFileManagerOp)
+			}
+			return
+		}
+		action := trashActionLabel()
+		title := locale.T("sideFileTrashSingleTitle", "action", action)
+		body := locale.T("sideFileTrashSingleBody", "path", v.targetPath, "action", action)
+		if v.count > 1 {
+			title = locale.T("sideFileTrashMultiTitle", "count", v.count, "action", action)
+			body = locale.T("sideFileTrashMultiBody", "count", v.count, "action", action)
+		}
+		var footer func()
+		if v.err != "" {
+			errText := v.err
+			footer = func() { renderFileManagerOpsError(func() string { return errText }) }
+		}
+		trashOpenSig := ui.NewSignal(true)
+		RenderConfirmDialog(ConfirmDialog{
+			Key:             modalDragFileManagerOp,
+			Open:            trashOpenSig,
+			Tone:            ConfirmDanger,
+			Title:           title,
+			Body:            body,
+			ConfirmLabel:    action,
+			ConfirmA11y:     locale.T("sideFileTrashConfirmA11y", "action", action),
+			CancelLabel:     locale.T("commonCancel"),
+			ConfirmDisabled: v.busy,
+			Footer:          footer,
+			OnConfirm:       func() { s.submitFileManagerOpsDialog() },
+			OnCancel: func() {
+				trashOpenSig.Set(false)
+				s.closeFileManagerOpsDialog()
+			},
+		})
+	})
+
+	inputOpenMemo := ui.NewMemo(func() bool {
+		ops := opsSig.Get()
 		return ops.open && (ops.kind == fileManagerOpsNewFile || ops.kind == fileManagerOpsNewDir)
-	}
-	openSig := ui.NewSignal(false)
-	ui.Watch(isInputDialog, func(on, prev bool) {
-		if on != prev {
+	})
+	openSig := ui.NewSignal(inputOpenMemo.Peek())
+	mountedInputSync := false
+	ui.Watch(inputOpenMemo.Get, func(on, _ bool) {
+		if !mountedInputSync {
+			mountedInputSync = true
+			return
+		}
+		if openSig.Peek() != on {
 			openSig.Set(on)
 		}
 	})
+	mountedDialogClose := false
 	ui.Watch(openSig.Get, func(on, prev bool) {
-		if prev && !on && isInputDialog() {
+		if !mountedDialogClose {
+			mountedDialogClose = true
+			return
+		}
+		if prev && !on && inputOpenMemo.Peek() {
 			s.closeFileManagerOpsDialog()
 		}
 	})
 
 	winSize := c.Size()
 	Sheet(SheetProps{Key: modalDragFileManagerOp, PanelKey: "file-manager-ops-panel", CardKey: "file-manager-ops-card", Label: "file-manager-ops-card", Open: openSig}, func() {
-		initOps, initDraft := readOps()
+		initOps := opsSig.Peek()
 		title, confirm, inputLabel, placeholder := "", "", "", ""
 		switch initOps.kind {
 		case fileManagerOpsNewFile:
@@ -759,18 +819,8 @@ func renderFileManagerOpsDialog(s *chatState) {
 		case fileManagerOpsNewDir:
 			title, confirm, inputLabel, placeholder = locale.T("sideFileNewFolderTitle"), locale.T("sideFileCreate"), locale.T("sideFileFolderNameLabel"), locale.T("sideFileNewFolderPlaceholder")
 		}
-		draftSig := ui.NewSignal(initDraft)
-		lastSyncedDraft := initDraft
-		ui.Watch(func() string {
-			_, d := readOps()
-			return d
-		}, func(d, _ string) {
-			if d != lastSyncedDraft {
-				lastSyncedDraft = d
-				if draftSig.Peek() != d {
-					draftSig.Set(d)
-				}
-			}
+		errMsgMemo := ui.NewMemo(func() string {
+			return opsSig.Get().err
 		})
 		ui.Column().
 			Style(func() ui.Style {
@@ -789,17 +839,11 @@ func renderFileManagerOpsDialog(s *chatState) {
 
 				TextField(TextFieldProps{
 					Key:         "file-manager-ops-input",
-					Value:       draftSig,
+					Value:       opsDraftSig,
 					Label:       inputLabel,
 					Placeholder: placeholder,
 					FillWidth:   true,
 					AutoFocus:   true,
-					OnChange: func(v string) {
-						lastSyncedDraft = v
-						fileManagerMu.Lock()
-						st.opsNameDraft = v
-						fileManagerMu.Unlock()
-					},
 					OnKeyDown: func(k ui.TextKey) bool {
 						if k.Key == ui.KeyEscape {
 							s.closeFileManagerOpsDialog()
@@ -813,9 +857,8 @@ func renderFileManagerOpsDialog(s *chatState) {
 					},
 				})
 
-				ui.Dynamic(func() {
-					ops, _ := readOps()
-					renderFileManagerOpsError(ops.err)
+				ui.Show(func() bool { return errMsgMemo.Get() != "" }, func() {
+					renderFileManagerOpsError(errMsgMemo.Get)
 				})
 
 				FormActions("file-manager-ops-actions", func() {
@@ -830,7 +873,7 @@ func renderFileManagerOpsDialog(s *chatState) {
 						Text:     confirm,
 						Label:    confirm,
 						Variant:  ButtonPrimary,
-						Disabled: func() bool { ops, _ := readOps(); return ops.busy },
+						Disabled: func() bool { return opsSig.Get().busy },
 						OnClick: func() {
 							s.submitFileManagerOpsDialog()
 						},

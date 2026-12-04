@@ -2559,10 +2559,8 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 				fileRow.Children(func() {
 					if !ar.readOnly {
 						checkedSig := ui.NewSignal(checked)
-						ui.Watch(checkedSig.Get, func(v, prev bool) {
-							if v != prev {
-								toggleArchiveEntrySelected(s, st, snap.index, entryPath, v)
-							}
+						watchChange(checkedSig.Get, func(v, _ bool) {
+							toggleArchiveEntrySelected(s, st, snap.index, entryPath, v)
 						})
 						cb := ui.Checkbox(checkedSig, "").Key(fileKey + "-check").
 							Label(locale.T("cmpAttachSelectFile", "name", row.Name))

@@ -330,10 +330,7 @@ func inspectorSwitchThread(s *chatState, oldID string) {
 			old.Git.setVisible(false)
 		}
 		fileTreeWatchSetVisible(old.Files, false)
-		fileManagerMu.Lock()
-		old.Files.opsSeq++
-		old.Files.ops = fileManagerOpsDialog{}
-		fileManagerMu.Unlock()
+		resetFileManagerOpsOnThreadChange(s, old.Files)
 		if s.window != nil {
 			mygo.RunOnMain(func() { hidePreviewState(s, old.Browser) })
 		} else {

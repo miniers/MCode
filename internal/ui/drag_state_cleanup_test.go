@@ -32,8 +32,8 @@ func TestFileManagerThreadChangeResetsDialogDrag(t *testing.T) {
 	st := getFileManagerState(s)
 	fileManagerMu.Lock()
 	st.threadID = "old-thread"
-	st.ops = fileManagerOpsDialog{open: true, threadID: "old-thread"}
 	fileManagerMu.Unlock()
+	st.opsSignal().Set(fileManagerOpsDialog{open: true, threadID: "old-thread"})
 	dragSt := modalDragStateFor(modalDragFileManagerOp)
 	dragSt.dx.Set(10)
 	dragSt.dy.Set(20)
@@ -41,9 +41,7 @@ func TestFileManagerThreadChangeResetsDialogDrag(t *testing.T) {
 	dragSt.rh.Set(300)
 
 	s.loadFileManagerDir("", "")
-	fileManagerMu.Lock()
-	ops := st.ops
-	fileManagerMu.Unlock()
+	ops := st.opsSignal().Peek()
 	if ops != (fileManagerOpsDialog{}) {
 		t.Fatalf("切换会话后弹窗状态未清空：%+v", ops)
 	}

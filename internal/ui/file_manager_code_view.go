@@ -25,6 +25,8 @@ const (
 // revealSeq / revealRetryCount 限制视口高度为 0 时的重绘重试次数，防止逐帧重绘。
 type fileManagerCodePreview struct {
 	state            *editor.State
+	el               ui.Element
+	mounted          bool
 	content          string
 	fontSize         float32
 	revealSeq        int
@@ -116,12 +118,49 @@ func fileManagerCodeViewFor(st *fileManagerState, key, filePath, content string,
 // renderFileManagerCodePreview 渲染代码编辑器：按文件名识别语言做语法高亮，显示行号，
 // 完整加载的文本文件可直接编辑并按 Cmd/Ctrl+S 保存，未完整加载或非文本保持只读。
 func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyPrefix string) ui.Element {
-	if s != nil {
-		s.applyFileManagerUpdates()
-	}
 	manager := getFileManagerState(s)
 	key := keyPrefix + tab.path
 	st := fileManagerCodeViewFor(manager, key, tab.path, tab.content, fileManagerPreviewFontSize(s))
+	var preview *fileManagerCodePreview
+	if manager != nil && manager.codeViews != nil {
+		preview = manager.codeViews[key]
+	}
+	if preview != nil && preview.mounted && preview.state == st {
+		// mygo ui.Dynamic 先建新树再清理旧树；若直接复用同一 State，旧树 OnCleanup 会把新视图的 ed.c 置 nil。
+		old := preview.state
+		next := &editor.State{
+			Buffer:       old.Buffer,
+			Font:         old.Font,
+			LineNumbers:  old.LineNumbers,
+			ReadOnly:     old.ReadOnly,
+			NoActiveLine: old.NoActiveLine,
+			SoftWrap:     old.SoftWrap,
+			Label:        old.Label,
+		}
+		ui.Untrack(func() struct{} {
+			if sels := old.Selections(); len(sels) > 0 {
+				next.SetSelections(sels...)
+			}
+			if y := old.ScrollY(); y != 0 {
+				next.SetScrollY(y)
+			}
+			if x := old.ScrollX(); x != 0 {
+				next.SetScrollX(x)
+			}
+			return struct{}{}
+		})
+		preview.state = next
+		st = next
+	}
+	if preview != nil {
+		preview.mounted = true
+		mountedState := st
+		ui.OnCleanup(func() {
+			if preview.state == mountedState {
+				preview.mounted = false
+			}
+		})
+	}
 
 	readLatestTab := func() fileManagerTabSnapshot {
 		if s != nil {
@@ -144,13 +183,13 @@ func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyP
 	highlightAnim := ui.NewAnimated(float32(0), ui.Animation{Duration: DurBase, Ease: EaseSnap})
 	var edEl ui.Element
 
-	syncEditor := func(cur fileManagerTabSnapshot) {
+	syncEditor := func(cur fileManagerTabSnapshot) bool {
 		fileManagerCodeViewFor(manager, key, cur.path, cur.content, fileManagerPreviewFontSize(s))
 		editable := fileManagerTabEditable(cur)
 		st.ReadOnly = !editable
 		st.NoActiveLine = !editable
+		pendingFind := false
 		if manager != nil {
-			pendingFind := false
 			fileManagerMu.Lock()
 			if manager.pendingFindKey == key {
 				manager.pendingFindKey = ""
@@ -199,6 +238,7 @@ func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyP
 		} else {
 			st.LineBackgrounds = nil
 		}
+		return pendingFind
 	}
 
 	syncEditor(tab)
@@ -217,18 +257,45 @@ func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyP
 				return false
 			})
 	})
+	if manager != nil && manager.codeViews != nil {
+		if preview := manager.codeViews[key]; preview != nil {
+			preview.el = edEl
+		}
+	}
 
 	if s != nil {
-		ui.Watch(func() uint64 {
+		var tabsRevSig *ui.Signal[uint64]
+		if manager != nil {
+			tabsRevSig = manager.tabsRevSignal()
+		}
+		ui.Watch(func() [2]uint64 {
 			s.track()
-			return s.rev.n.Load()
-		}, func(_, _ uint64) {
-			s.applyFileManagerUpdates()
-			cur := readLatestTab()
-			syncEditor(cur)
-			if edEl.Valid() {
-				edEl.Repaint()
+			var trev uint64
+			if tabsRevSig != nil {
+				trev = tabsRevSig.Get()
 			}
+			return [2]uint64{s.rev.n.Load(), trev}
+		}, func(_, _ [2]uint64) {
+			cur := readLatestTab()
+			relayout := syncEditor(cur)
+			if edEl.Valid() {
+				if relayout {
+					edEl.Relayout()
+				} else {
+					edEl.Repaint()
+				}
+			}
+		})
+		watchChange(func() bool {
+			_ = st.Version()
+			return st.Buffer != nil && st.Buffer.Modified()
+		}, func(_, _ bool) {
+			if manager != nil {
+				fileManagerMu.Lock()
+				syncFileManagerDirtyLocked(manager)
+				fileManagerMu.Unlock()
+			}
+			fileManagerTabsChanged(s)
 		})
 	}
 	ui.Effect(func() {
@@ -247,28 +314,13 @@ func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyP
 }
 
 func (s *chatState) updateFileManager(fn func()) {
-	st := getFileManagerState(s)
-	if st == nil {
+	if getFileManagerState(s) == nil || fn == nil {
 		return
 	}
-	fileManagerMu.Lock()
-	st.updates = append(st.updates, fn)
-	fileManagerMu.Unlock()
-	s.invalidate()
-}
-
-func (s *chatState) applyFileManagerUpdates() {
-	st := getFileManagerState(s)
-	if st == nil {
-		return
-	}
-	fileManagerMu.Lock()
-	updates := st.updates
-	st.updates = nil
-	fileManagerMu.Unlock()
-	for _, fn := range updates {
+	postFileManagerUI(s, s.uiContext(), func() {
 		fn()
-	}
+		s.invalidate()
+	})
 }
 
 func syncFileManagerDirtyLocked(st *fileManagerState) {
@@ -352,6 +404,7 @@ func (s *chatState) saveFileManagerTab(filePath, keyPrefix string) {
 	saveGen := tab.saveGen
 	tabGen := tab.gen
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 
 	expectedHash := fileManagerSHA256Hex(expectedContent)
 	go func() {
@@ -373,6 +426,8 @@ func (s *chatState) finishFileManagerSave(st *fileManagerState, tab *fileManager
 	tab.saving = false
 	if err != nil {
 		fileManagerMu.Unlock()
+		fileManagerTabsChanged(s)
+		s.invalidate()
 		if isFileWriteVersionConflict(err) {
 			s.setToast(locale.T("sideFileDiskChangedUnsaved"))
 		} else {
@@ -400,6 +455,8 @@ func (s *chatState) finishFileManagerSave(st *fileManagerState, tab *fileManager
 			fileManagerMu.Unlock()
 		}
 	}
+	fileManagerTabsChanged(s)
+	s.invalidate()
 }
 
 // fileManagerLineHighlightColor 按淡入进度缩放高亮透明度；base 已是柔和透明色，这里只做线性缩放。
@@ -445,7 +502,17 @@ func (s *chatState) openFileManagerTabFind(tab fileManagerTabSnapshot, keyPrefix
 		preview = st.codeViews[key]
 	}
 	if preview != nil && preview.state != nil {
+		// mygo FindBar 聚焦不自动全选；无选区且无既有查询时不保留光标词猜测。
+		clearGuessed := preview.state.SelectedText() == "" && preview.state.FindQuery().Text == ""
 		preview.state.Run(editor.Find)
+		if clearGuessed {
+			q := preview.state.FindQuery()
+			q.Text = ""
+			preview.state.SetFindQuery(q)
+		}
+		if preview.el.Valid() {
+			preview.el.Relayout()
+		}
 		s.invalidate()
 		return true
 	}

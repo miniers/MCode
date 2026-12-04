@@ -249,10 +249,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 				filterLabel += " •"
 			}
 			filterOpenSig := ui.NewSignal(popovers.filter)
-			ui.Watch(filterOpenSig.Get, func(v, prev bool) {
-				if v == prev {
-					return
-				}
+			watchChange(filterOpenSig.Get, func(v, _ bool) {
 				automationMu.Lock()
 				popovers.filter = v
 				automationMu.Unlock()
@@ -264,10 +261,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 				filterOpenSig.Set(true)
 			}})
 			includeArchivedSig := ui.NewSignal(includeArchived)
-			ui.Watch(includeArchivedSig.Get, func(v, prev bool) {
-				if v == prev {
-					return
-				}
+			watchChange(includeArchivedSig.Get, func(v, _ bool) {
 				automationMu.Lock()
 				as.includeArchived = v
 				as.openRunID = ""
@@ -297,10 +291,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 			})
 			ui.Box().Style(ui.Style{Grow: 1})
 			moreOpenSig := ui.NewSignal(popovers.more)
-			ui.Watch(moreOpenSig.Get, func(v, prev bool) {
-				if v == prev {
-					return
-				}
+			watchChange(moreOpenSig.Get, func(v, _ bool) {
 				automationMu.Lock()
 				popovers.more = v
 				automationMu.Unlock()

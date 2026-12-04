@@ -10,6 +10,16 @@
 
 ---
 
+## 状态写法约定
+
+- UI 展示的状态放进主线程持有的 `ui.Signal`（存值类型或结构体快照，不存可变结构体指针）。
+- 后台 goroutine 不得直接 `Set` 信号；在启动它的处理函数中捕获 `c := ui.Current()`（或保存的窗口上下文），收尾通过 `c.Post(func() { ...Set... })` 回主线程写入，并在回调内用代数计数器（可在锁内检查）过滤过期结果。`ui.Current()` 在窗口外会直接 panic，从不返回 `nil`；可能被测试或非视图代码直接调用的函数，改用 `s.uiContext()`（可能为 `nil`，配合 `postFileManagerUI`）。
+- 不得在持有互斥锁时 `Set` 信号或修改 `ui.Set`。
+- 仅结构真变化时用 `ui.Dynamic`，并以单个小 `Memo` 为键，内部禁止调用 `s.track()`；文本、颜色、显隐放进 `Text`/`Style` 闭包和 `ui.Show`，列表用带稳定 key 的 `ui.For`，输入框、列表、滚动容器留在 `Dynamic` 外。
+- 镜像同步状态的监听用 `watchChange`（`internal/ui/watch_change.go`），它会跳过挂载时的那次执行。
+
+---
+
 ## 1. 条件样式
 
 **TODO 原文**

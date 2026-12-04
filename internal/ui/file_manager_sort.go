@@ -145,8 +145,10 @@ func (s *chatState) setFileTreeSort(next fileTreeSort) {
 	fileTreeRebuildAllDirsLocked(tree, true)
 	tree.changedCacheOK = false
 	fileTreeBumpOutlineGenLocked(tree)
+	notify := fileTreePrepareNotifyLocked(tree)
 	fileManagerMu.Unlock()
 
+	notify()
 	inspectorRemember(s)
 	s.invalidate()
 }

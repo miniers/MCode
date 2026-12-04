@@ -1119,8 +1119,8 @@ func renderPreviewPanel(s *chatState) {
 					previewMu.Lock()
 					st.addressInput = in
 					previewMu.Unlock()
-					ui.Watch(addrSig.Get, func(addr, prev string) {
-						if addr == prev || addr == lastSyncedAddr {
+					watchChange(addrSig.Get, func(addr, _ string) {
+						if addr == lastSyncedAddr {
 							return
 						}
 						lastSyncedAddr = addr

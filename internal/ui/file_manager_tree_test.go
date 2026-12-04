@@ -325,9 +325,10 @@ func TestFileTreeSearchRestoresPosition(t *testing.T) {
 	}
 	state := getFileManagerState(s)
 	waitFor(t, tt, func() bool {
+		q := state.querySignal().Peek()
 		fileManagerMu.Lock()
 		defer fileManagerMu.Unlock()
-		return state.query == "" && state.tree != nil && len(fileTreeVisiblePathsLocked(state.tree)) > 0
+		return q == "" && state.tree != nil && len(fileTreeVisiblePathsLocked(state.tree)) > 0
 	})
 	tt.Frame()
 
@@ -776,4 +777,76 @@ func TestFileTreeActivateOpensPinnedTab(t *testing.T) {
 	if !ok || temporary {
 		t.Fatalf("激活打开的 tab 应固定，得到 ok=%v temporary=%v", ok, temporary)
 	}
+}
+
+func TestFileTreeEnterTogglesDirectory(t *testing.T) {
+	s, tt := openFileTreeForTest(t, treeTestBase())
+	t.Cleanup(s.close)
+	waitFor(t, tt, func() bool { return hasText(tt, "sub") })
+
+	s.fileTreeSelect("sub", 0)
+	threadID := fileManagerThreadID(s)
+	if !fileTreeOpenSelected(s, threadID) {
+		t.Fatal("fileTreeOpenSelected 返回 false，预期展开选中目录")
+	}
+	if open := treeOpenForTest(s); !open["sub"] {
+		t.Fatalf("Enter 首次激活后目录 sub 应展开，得到 %v", open)
+	}
+
+	if !fileTreeOpenSelected(s, threadID) {
+		t.Fatal("fileTreeOpenSelected 返回 false，预期收起选中目录")
+	}
+	if open := treeOpenForTest(s); open["sub"] {
+		t.Fatalf("Enter 再次激活后目录 sub 应收起，得到 %v", open)
+	}
+}
+
+func TestFileTreeDoubleClickDirectoryEndsExpanded(t *testing.T) {
+	s, tt := openFileTreeForTest(t, treeTestBase())
+	t.Cleanup(s.close)
+	waitFor(t, tt, func() bool { return hasText(tt, "sub") })
+
+	subRect := mustFindRect(t, tt, "sub")
+	p := ui.Point{X: subRect.X + 10, Y: subRect.Y + subRect.H/2}
+	tt.PressButton(p, 0, 1)
+	tt.ReleaseButton(p, 0)
+	tt.Advance(50 * time.Millisecond)
+	tt.PressButton(p, 0, 2)
+	tt.ReleaseButton(p, 0)
+	tt.Advance(DurBase + 50*time.Millisecond)
+	tt.Frame()
+
+	waitFor(t, tt, func() bool { return treeOpenForTest(s)["sub"] && hasText(tt, "b.go") })
+}
+
+func TestFileTreeDoubleClickFileOpensPinned(t *testing.T) {
+	s, tt := openFileTreeForTest(t, treeTestBase())
+	t.Cleanup(s.close)
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
+
+	inspectorSession(s).Width = 800
+	st := getFileManagerState(s)
+	fileManagerMu.Lock()
+	st.treeNavOpen = true
+	fileManagerMu.Unlock()
+	s.invalidate()
+	tt.Advance(DurSheet + 50*time.Millisecond)
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
+
+	aRect := mustFindRect(t, tt, "a.txt")
+	p := ui.Point{X: aRect.X + 10, Y: aRect.Y + aRect.H/2}
+	tt.PressButton(p, 0, 1)
+	tt.ReleaseButton(p, 0)
+	tt.Advance(50 * time.Millisecond)
+	tt.PressButton(p, 0, 2)
+	tt.ReleaseButton(p, 0)
+	tt.Advance(DurBase + 50*time.Millisecond)
+	tt.Frame()
+
+	waitFor(t, tt, func() bool {
+		fileManagerMu.Lock()
+		defer fileManagerMu.Unlock()
+		tab := st.findTabLocked("a.txt")
+		return tab != nil && !tab.temporary
+	})
 }

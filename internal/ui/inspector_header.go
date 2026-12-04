@@ -86,10 +86,7 @@ func renderInspectorHeader(s *chatState, st *inspectorSessionState, topAligned b
 			}
 		}
 	})
-	ui.Watch(selectedIdx.Get, func(idx, prev int) {
-		if idx == prev {
-			return
-		}
+	watchChange(selectedIdx.Get, func(idx, _ int) {
 		active, panes := readHeader()
 		if idx >= 0 && idx < len(panes) && panes[idx].id != active {
 			nextID := panes[idx].id

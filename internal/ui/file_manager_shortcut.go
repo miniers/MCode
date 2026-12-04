@@ -3,7 +3,6 @@ package mcodeui
 import (
 	"slices"
 
-	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
 
@@ -59,10 +58,13 @@ func fileManagerQuickLookSelected(s *chatState) bool {
 	if st == nil {
 		return false
 	}
+	if st.querySignal().Peek() != "" {
+		return false
+	}
 	fileManagerMu.Lock()
 	threadID := st.threadID
 	tree := st.tree
-	if tree == nil || st.query != "" {
+	if tree == nil {
 		fileManagerMu.Unlock()
 		return false
 	}
@@ -117,9 +119,12 @@ func fileManagerFocusSearch(s *chatState) bool {
 			st.treeNavOpen = true
 		}
 	}
-	st.searchFocusPending = true
 	fileManagerMu.Unlock()
-	s.invalidate()
+	st.searchFocusSignal().Set(true)
+	if hasActive {
+		fileManagerTabsChanged(s)
+		s.invalidate()
+	}
 	return true
 }
 
@@ -179,7 +184,7 @@ func fileTreeCopyPathsTargets(s *chatState) (threadID string, relPaths []string,
 	fileManagerMu.Lock()
 	threadID = st.threadID
 	tree := st.tree
-	if tree == nil || st.query != "" {
+	if tree == nil || st.querySignal().Peek() != "" {
 		fileManagerMu.Unlock()
 		return threadID, nil, nil
 	}
@@ -223,8 +228,11 @@ func fileManagerTreeSelectedCopyPaths(s *chatState, relative bool) []string {
 
 // fileManagerCopyPathsToClipboard 把一组路径写入剪贴板并弹出与菜单一致的提示。
 func fileManagerCopyPathsToClipboard(s *chatState, paths []string, relative bool) bool {
-	c := ui.Current()
-	if c == nil || s == nil || len(paths) == 0 {
+	if s == nil || len(paths) == 0 {
+		return false
+	}
+	c := s.uiContext()
+	if c == nil {
 		return false
 	}
 	c.WriteClipboard(fileManagerJoinClipboardPaths(paths))

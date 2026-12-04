@@ -302,7 +302,7 @@ func (s *chatState) fileTreeStartInlineRenameFocused() bool {
 // fileTreeSelectionContainsLocked 判断 path 是否在当前视图的选区中，且选区至少有 2 项。
 // 调用方持 fileManagerMu。
 func fileTreeSelectionContainsLocked(st *fileManagerState, path string) bool {
-	if st == nil || st.tree == nil || st.query != "" || path == "" {
+	if st == nil || st.tree == nil || path == "" || st.querySignal().Peek() != "" {
 		return false
 	}
 	selection, _, _ := fileTreeActiveSelectionLocked(st.tree)

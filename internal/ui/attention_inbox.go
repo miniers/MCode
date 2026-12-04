@@ -587,10 +587,7 @@ func renderAttentionInboxEntry(s *chatState) {
 
 	openSig := ui.NewSignal(initOpen)
 	hoverSig := ui.NewSignal(false)
-	ui.Watch(openSig.Get, func(v, prev bool) {
-		if v == prev {
-			return
-		}
+	watchChange(openSig.Get, func(v, _ bool) {
 		st.mu.Lock()
 		st.open = v
 		st.mu.Unlock()

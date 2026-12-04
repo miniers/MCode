@@ -167,8 +167,11 @@ func fileTreeEvaluateDrop(s *chatState, threadID string, payload fileTreeDragPay
 	if st == nil {
 		return nil, "", false, false
 	}
+	if st.renameSignal().Peek().active {
+		return nil, "", false, false
+	}
 	fileManagerMu.Lock()
-	if st.threadID != threadID || st.tree == nil || st.tree.onlyChanged || st.rename.active {
+	if st.threadID != threadID || st.tree == nil || st.tree.onlyChanged {
 		fileManagerMu.Unlock()
 		return nil, "", false, false
 	}

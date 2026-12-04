@@ -73,9 +73,7 @@ func TestFileManagerSearchMigrationCurrentThreadAndClear(t *testing.T) {
 	if !hasText(tester, "old.txt") || hasText(tester, "match.go") {
 		t.Fatal("清除搜索后未返回目录视图")
 	}
-	fileManagerMu.Lock()
-	query, searching := st.query, st.searching
-	fileManagerMu.Unlock()
+	query, searching := st.querySignal().Peek(), st.searchSignal().Peek().searching
 	if query != "" || searching {
 		t.Fatalf("清除后搜索词 = %q，搜索中 = %v", query, searching)
 	}

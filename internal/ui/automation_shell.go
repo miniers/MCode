@@ -51,10 +51,7 @@ func renderAutomationSidebarSection(s *chatState) {
 		initialUnread := as.unreadOnly
 		automationMu.Unlock()
 		unreadSig := ui.NewSignal(initialUnread)
-		ui.Watch(unreadSig.Get, func(v, prev bool) {
-			if v == prev {
-				return
-			}
+		watchChange(unreadSig.Get, func(v, _ bool) {
 			automationMu.Lock()
 			as.unreadOnly = v
 			automationMu.Unlock()
@@ -363,10 +360,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			}
 			enabledSig := ui.NewSignal(selected.Enabled)
 			selCopy := selected
-			ui.Watch(enabledSig.Get, func(v, prev bool) {
-				if v == prev {
-					return
-				}
+			watchChange(enabledSig.Get, func(v, _ bool) {
 				s.setAutomationEnabled(selCopy, v)
 			})
 			moreOpenSig := ui.NewSignal(as.moreOpen)

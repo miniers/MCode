@@ -487,8 +487,8 @@ func renderArchiveWorktreeRow(st *SettingsState, it archiveWorktreeItem, checked
 			if !selectable {
 				cb.Disabled(true)
 			}
-			ui.Watch(checkedSig.Get, func(next, prev bool) {
-				if !selectable || next == prev {
+			watchChange(checkedSig.Get, func(next, _ bool) {
+				if !selectable {
 					return
 				}
 				globalArchiveWorktreeState.mu.Lock()
@@ -553,10 +553,7 @@ func renderArchiveWorktreeConfirmModal(st *SettingsState, targets []archiveWorkt
 	}
 
 	dirtySig := ui.NewSignal(*dirtyConfirmed)
-	ui.Watch(dirtySig.Get, func(next, prev bool) {
-		if next == prev {
-			return
-		}
+	watchChange(dirtySig.Get, func(next, _ bool) {
 		*dirtyConfirmed = next
 		if st != nil {
 			st.invalidate()

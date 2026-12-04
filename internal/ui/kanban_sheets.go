@@ -156,10 +156,7 @@ func kanbanSheetProjectPicker(s *chatState, projectID *ui.Signal[string], onSele
 	}, func(o, _ bool) {
 		openSig.Set(o)
 	}, nil)
-	ui.Watch(openSig.Get, func(on, wasOn bool) {
-		if on == wasOn {
-			return
-		}
+	watchChange(openSig.Get, func(on, _ bool) {
 		setKanbanPickerMenuOpen(s, on)
 	})
 
@@ -317,19 +314,13 @@ func renderKanbanNewTaskSheet(s *chatState) {
 		kanbanMu.Unlock()
 		titleSig := ui.NewSignal(initTitle)
 		notesSig := ui.NewSignal(initNotes)
-		ui.Watch(titleSig.Get, func(v, prev string) {
-			if v == prev {
-				return
-			}
+		watchChange(titleSig.Get, func(v, _ string) {
 			kanbanMu.Lock()
 			ks.newTaskTitle = v
 			ks.newTaskVersion++
 			kanbanMu.Unlock()
 		})
-		ui.Watch(notesSig.Get, func(v, prev string) {
-			if v == prev {
-				return
-			}
+		watchChange(notesSig.Get, func(v, _ string) {
 			kanbanMu.Lock()
 			ks.newTaskNotes = v
 			ks.newTaskVersion++
@@ -518,10 +509,7 @@ func renderKanbanNewGoalSheet(s *chatState) {
 		initPrompt := ks.newGoalPrompt
 		kanbanMu.Unlock()
 		promptSig := ui.NewSignal(initPrompt)
-		ui.Watch(promptSig.Get, func(v, prev string) {
-			if v == prev {
-				return
-			}
+		watchChange(promptSig.Get, func(v, _ string) {
 			kanbanMu.Lock()
 			ks.newGoalPrompt = v
 			ks.newGoalVersion++

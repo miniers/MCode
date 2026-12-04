@@ -393,10 +393,7 @@ func renderMagpieModelMatrix(st *SettingsState) {
 	initQuery := st.magpieMatrixSearch
 	st.mu.Unlock()
 	querySig := ui.NewSignal(initQuery)
-	ui.Watch(querySig.Get, func(v, prev string) {
-		if v == prev {
-			return
-		}
+	watchChange(querySig.Get, func(v, _ string) {
 		st.mu.Lock()
 		st.magpieMatrixSearch = v
 		st.mu.Unlock()

@@ -255,6 +255,7 @@ func fileTreeWatchCheck(s *chatState, st *fileManagerState, client workspaceGene
 		fileManagerMu.Unlock()
 		return
 	}
+	var notify func()
 	if needGit && tree.gitSeq == gitSeq {
 		tree.gitErr = ""
 		if gitErr != nil {
@@ -266,6 +267,7 @@ func fileTreeWatchCheck(s *chatState, st *fileManagerState, client workspaceGene
 		}
 		tree.gitTried = true
 		tree.gitTriedGen = generation
+		notify = fileTreePrepareNotifyLocked(tree)
 	}
 	w.mu.Lock()
 	if w.hasGen && w.lastGen != generation {
@@ -289,6 +291,10 @@ func fileTreeWatchCheck(s *chatState, st *fileManagerState, client workspaceGene
 	}
 	fileManagerMu.Unlock()
 
+	if notify != nil {
+		notify()
+	}
+
 	if changed {
 		fileTreeInvalidate(s, threadID, nil)
 	}
@@ -296,6 +302,9 @@ func fileTreeWatchCheck(s *chatState, st *fileManagerState, client workspaceGene
 		s.readFileManagerTab(st, refresh.tab, threadID, refresh.path, refresh.gen)
 	}
 	fileTreeWatchFinish(st, seq)
+	if len(refreshes) > 0 {
+		fileManagerTabsChanged(s)
+	}
 	if changed || needGit {
 		s.invalidate()
 	}
@@ -411,7 +420,9 @@ func fileTreeRefreshGit(s *chatState, threadID string) {
 			tree.gitLoaded = true
 		}
 		tree.gitTried = true
+		notify := fileTreePrepareNotifyLocked(tree)
 		fileManagerMu.Unlock()
+		notify()
 		s.invalidate()
 	}()
 }

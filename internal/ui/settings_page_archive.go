@@ -542,10 +542,8 @@ func renderArchiveThreadRow(st *SettingsState, client Client, th Thread, picked 
 		checkedSig := ui.NewSignal(picked[th.ID])
 		ui.Checkbox(checkedSig, "").Key("archive-check-" + th.ID).
 			Label("archive-check-" + th.ID)
-		ui.Watch(checkedSig.Get, func(next, prev bool) {
-			if next != prev {
-				setArchivePicked(st, th.ID, next)
-			}
+		watchChange(checkedSig.Get, func(next, _ bool) {
+			setArchivePicked(st, th.ID, next)
 		})
 
 		Button(ButtonOpts{

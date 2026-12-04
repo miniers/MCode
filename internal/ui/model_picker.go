@@ -1087,10 +1087,7 @@ func renderModelPicker(p ModelPickerProps) {
 		state.pageDir = 0
 	}
 	syncOpenState(state.MenuOpen)
-	ui.Watch(menuOpen.Get, func(on, wasOn bool) {
-		if on == wasOn {
-			return
-		}
+	watchChange(menuOpen.Get, func(on, _ bool) {
 		syncOpenState(on)
 	})
 
@@ -1768,10 +1765,7 @@ func renderModelPickerMaxBeesCapsule(p ModelPickerProps, state *ModelPickerState
 	}
 
 	maxBeesOpen := state.maxBeesOpenSignal()
-	ui.Watch(maxBeesOpen.Get, func(on, wasOn bool) {
-		if on == wasOn {
-			return
-		}
+	watchChange(maxBeesOpen.Get, func(on, _ bool) {
 		state.MaxBeesOpen = on
 	})
 

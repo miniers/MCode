@@ -190,8 +190,14 @@ func fileManagerTabInsertLineX(wrappers []ui.Element, insertIdx int, scrollRect 
 	return min(max(x, scrollRect.X+half), scrollRect.X+scrollRect.W-half)
 }
 
+// fileManagerContentRenderHook 在渲染内容区时供测试统计重建次数，正式运行始终为 nil。
+var fileManagerContentRenderHook func()
+
 // renderFileManagerContent 渲染内容区：tab 栏与预览。窄栏导航由返回按钮切换。
 func renderFileManagerContent(s *chatState, snap fileManagerPanelSnapshot, narrow, navOpen bool) {
+	if fileManagerContentRenderHook != nil {
+		fileManagerContentRenderHook()
+	}
 	ui.Column().Key("file-manager-content").
 		Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(
 
@@ -223,6 +229,7 @@ func renderFileManagerNavToggle(s *chatState, narrow, navOpen bool) {
 			fileManagerMu.Lock()
 			st.treeNavOpen = !st.treeNavOpen
 			fileManagerMu.Unlock()
+			fileManagerTabsChanged(s)
 			s.invalidate()
 		}
 	}
@@ -260,9 +267,13 @@ func renderFileManagerNavToggle(s *chatState, narrow, navOpen bool) {
 // renderFileManagerTabBar 渲染标签栏：导航切换、可横滚标签、右侧图标动作与分栏按钮。
 func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow, navOpen bool) {
 	st := getFileManagerState(s)
+	var tabsRevSig *ui.Signal[uint64]
+	if st != nil {
+		tabsRevSig = st.tabsRevSignal()
+	}
 	readSnap := func() fileManagerPanelSnapshot {
-		if s != nil {
-			s.track()
+		if tabsRevSig != nil {
+			tabsRevSig.Get()
 		}
 		if st == nil {
 			return snap
@@ -713,16 +724,23 @@ func fileManagerTabModeKey(tab fileManagerTabSnapshot) string {
 // 拆分可用时两栏各占一半。拆分偏好不因窄栏而清除。
 func renderFileManagerPanes(s *chatState, snap fileManagerPanelSnapshot, splitVisible bool) {
 	st := getFileManagerState(s)
-	readSnap := func() fileManagerPanelSnapshot {
-		if s != nil {
-			s.track()
-		}
+	var tabsRevSig *ui.Signal[uint64]
+	if st != nil {
+		tabsRevSig = st.tabsRevSignal()
+	}
+	peekSnap := func() fileManagerPanelSnapshot {
 		if st == nil {
 			return snap
 		}
 		fileManagerMu.Lock()
 		defer fileManagerMu.Unlock()
 		return fileManagerSnapshotLocked(st)
+	}
+	readSnap := func() fileManagerPanelSnapshot {
+		if tabsRevSig != nil {
+			tabsRevSig.Get()
+		}
+		return peekSnap()
 	}
 	layoutMemo := ui.NewMemo(func() fileManagerPaneLayoutKey {
 		curSnap := readSnap()
@@ -753,8 +771,7 @@ func renderFileManagerPanes(s *chatState, snap fileManagerPanelSnapshot, splitVi
 		}
 	})
 
-	ui.Dynamic(func() {
-		lk := layoutMemo.Get()
+	ui.Effect(func() {
 		curSnap := readSnap()
 		live := make(map[string]bool, len(curSnap.tabs)*2)
 		for _, prefix := range []string{"file-manager-pane-0-", "file-manager-pane-1-"} {
@@ -763,6 +780,11 @@ func renderFileManagerPanes(s *chatState, snap fileManagerPanelSnapshot, splitVi
 			}
 		}
 		pruneFileManagerCodeViews(st, live)
+	})
+
+	ui.Dynamic(func() {
+		lk := layoutMemo.Get()
+		curSnap := peekSnap()
 
 		setPreviewFocus := func(tab fileManagerTabSnapshot, prefix string) {
 			if st == nil {
@@ -786,7 +808,7 @@ func renderFileManagerPanes(s *chatState, snap fileManagerPanelSnapshot, splitVi
 				setPreviewFocus(fileManagerTabSnapshot{}, "")
 				return
 			}
-			pane0 := renderFileManagerPane(s, curSnap, tab, 0, false)
+			pane0 := renderFileManagerPane(s, curSnap, tab, 0, false, readSnap)
 			pane0.OnFocus(func(on bool) {
 				if on {
 					setPreviewFocus(tab, "file-manager-pane-0-")
@@ -811,7 +833,7 @@ func renderFileManagerPanes(s *chatState, snap fileManagerPanelSnapshot, splitVi
 		container().Key("file-manager-split").
 			Style(ui.Style{Grow: 1, Width: style.Fill}).
 			Children(func() {
-				pane0 := renderFileManagerPane(s, curSnap, anchor, 0, true)
+				pane0 := renderFileManagerPane(s, curSnap, anchor, 0, true, readSnap)
 				pane0.OnFocus(func(on bool) {
 					if on {
 						setPreviewFocus(anchor, "file-manager-pane-0-")
@@ -826,7 +848,7 @@ func renderFileManagerPanes(s *chatState, snap fileManagerPanelSnapshot, splitVi
 						Style(ui.Style{Height: style.Fill, Width: style.Px(Hairline), NoShrink: true, Background: ThemeBorder()})
 				}
 
-				pane1 := renderFileManagerPane(s, curSnap, pane1Tab, 1, true)
+				pane1 := renderFileManagerPane(s, curSnap, pane1Tab, 1, true, readSnap)
 				pane1.OnFocus(func(on bool) {
 					if on {
 						setPreviewFocus(pane1Tab, "file-manager-pane-1-")
@@ -837,11 +859,13 @@ func renderFileManagerPanes(s *chatState, snap fileManagerPanelSnapshot, splitVi
 }
 
 // renderFileManagerSplitPathBar 渲染拆分双栏时每栏顶部的极简路径条。
-func renderFileManagerSplitPathBar(snap fileManagerPanelSnapshot, tab fileManagerTabSnapshot, keyPrefix string, index int) {
-	activePane := tab.path == snap.active && !(index == 1 && snap.splitAnchor == snap.splitSide)
-	color := ThemeSecondaryText()
-	if activePane {
-		color = ThemePrimaryText()
+func renderFileManagerSplitPathBar(snap fileManagerPanelSnapshot, tab fileManagerTabSnapshot, keyPrefix string, index int, readSnap func() fileManagerPanelSnapshot) {
+	isActivePane := func() bool {
+		curSnap := snap
+		if readSnap != nil {
+			curSnap = readSnap()
+		}
+		return tab.path == curSnap.active && !(index == 1 && curSnap.splitAnchor == curSnap.splitSide)
 	}
 	ui.Row().Key(keyPrefix + "split-path-bar").
 		Style(ui.Style{
@@ -855,14 +879,20 @@ func renderFileManagerSplitPathBar(snap fileManagerPanelSnapshot, tab fileManage
 		}.With(motionFeedback())).
 		Children(func() {
 			ui.Text(tab.path).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color, MaxLines: 1, Grow: 1, MinWidth: style.Px(0)}).TruncateMiddle().
+				Style(func() ui.Style {
+					color := ThemeSecondaryText()
+					if isActivePane() {
+						color = ThemePrimaryText()
+					}
+					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color, MaxLines: 1, Grow: 1, MinWidth: style.Px(0)}
+				}).TruncateMiddle().
 				Tooltip(tab.path)
 		})
 }
 
 // renderFileManagerPane 渲染一栏：拆分时顶部有 28px 路径条，不拆分时正文直贴标签栏。
 // keyPrefix 按栏区分（file-manager-pane-0- / file-manager-pane-1-），两栏同时渲染时键不冲突。
-func renderFileManagerPane(s *chatState, snap fileManagerPanelSnapshot, tab fileManagerTabSnapshot, index int, split bool) ui.Element {
+func renderFileManagerPane(s *chatState, snap fileManagerPanelSnapshot, tab fileManagerTabSnapshot, index int, split bool, readSnap func() fileManagerPanelSnapshot) ui.Element {
 	prefix := fmt.Sprintf("file-manager-pane-%d-", index)
 	stPane := ui.Style{Grow: 1, MinWidth: style.Px(0), MinHeight: style.Px(0)}
 	if !split || snap.splitVertical {
@@ -879,16 +909,30 @@ func renderFileManagerPane(s *chatState, snap fileManagerPanelSnapshot, tab file
 		})
 	}
 	pane.OnKey(func(k ui.KeyEvent) bool {
-		if fileManagerTabSearchable(tab) && k.Mods == ui.Cmd && k.Key == ui.KeyF {
-			return s.openFileManagerTabFind(tab, prefix)
+		curTab := tab
+		if readSnap != nil {
+			if latest, ok := readSnap().tabByPath(tab.path); ok {
+				curTab = latest
+			}
+		}
+		if fileManagerTabSearchable(curTab) && k.Mods == ui.Cmd && k.Key == ui.KeyF {
+			return s.openFileManagerTabFind(curTab, prefix)
 		}
 		return false
 	})
 	pane.Children(func() {
 		if split {
-			renderFileManagerSplitPathBar(snap, tab, prefix, index)
+			renderFileManagerSplitPathBar(snap, tab, prefix, index, readSnap)
 		}
-		renderFileManagerMetaBar(tab, prefix)
+		ui.Dynamic(func() {
+			curTab := tab
+			if readSnap != nil {
+				if latest, ok := readSnap().tabByPath(tab.path); ok {
+					curTab = latest
+				}
+			}
+			renderFileManagerMetaBar(curTab, prefix)
+		})
 
 		// 代码预览自带滚动与选区，直接占满剩余空间；再套 ui.Scroll 会出现两层滚动。
 		if fileManagerCodePreviewTab(tab) {

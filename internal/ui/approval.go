@@ -1830,10 +1830,7 @@ func renderQuestionProgress(s *chatState, approval Approval, draft *questionDraf
 		}
 		pickerOpen.Set(on)
 	})
-	ui.Watch(pickerOpen.Get, func(on, prev bool) {
-		if on == prev {
-			return
-		}
+	watchChange(pickerOpen.Get, func(on, _ bool) {
 		s.mu.Lock()
 		draft.pickerOpen = on
 		s.mu.Unlock()
@@ -2237,10 +2234,7 @@ func renderQuestionOtherRow(s *chatState, approval Approval, draft *questionDraf
 	}, func(cur, _ string) {
 		otherSig.Set(cur)
 	})
-	ui.Watch(otherSig.Get, func(val, prev string) {
-		if val == prev {
-			return
-		}
+	watchChange(otherSig.Get, func(val, _ string) {
 		cancelQuestionAutoAdvance(s, id)
 		s.mu.Lock()
 		if qi < len(draft.others) {

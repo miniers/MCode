@@ -610,8 +610,8 @@ func renderContextDocView(s *chatState) {
 								}
 							}
 						})
-						ui.Watch(draftSig.Get, func(d, prev string) {
-							if d == prev || d == lastSynced {
+						watchChange(draftSig.Get, func(d, _ string) {
+							if d == lastSynced {
 								return
 							}
 							lastSynced = d

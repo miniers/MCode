@@ -494,3 +494,67 @@ func TestFileTreeInlineRename(t *testing.T) {
 		t.Fatalf("Esc 取消不应调用 FilesRename，得到 %v", calls)
 	}
 }
+
+func TestFileTreeInlineRenamePreservesRowEvents(t *testing.T) {
+	tree := map[string][]FileEntry{
+		"": {
+			{Name: "a.txt", Path: "a.txt", Size: 5},
+			{Name: "b.txt", Path: "b.txt", Size: 6},
+		},
+	}
+	fake := treeTestBase()
+	fake.SetFileContents(map[string]FileContent{
+		"a.txt": {Path: "a.txt", Kind: "text", Text: "alpha", TotalSize: 5},
+		"b.txt": {Path: "b.txt", Kind: "text", Text: "beta", TotalSize: 4},
+	})
+	client := newSelectionOpsTestClient(fake, tree)
+	s, tt := openWideFileTreeForSelectionTest(t, client)
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") && hasText(tt, "b.txt") })
+
+	if err := tt.Click("b.txt"); err != nil {
+		t.Fatalf("click b.txt failed: %v", err)
+	}
+	waitForFileManagerText(t, tt, s, "b.txt", "beta")
+	tt.Advance(motionUnfold + time.Second)
+
+	tt.Key(0, ui.KeyF2)
+	waitFor(t, tt, func() bool {
+		_, ok := tt.Find("重命名")
+		return ok
+	})
+	tt.Key(0, ui.KeyEscape)
+	waitFor(t, tt, func() bool {
+		_, ok := tt.Find("重命名")
+		return !ok && hasText(tt, "b.txt")
+	})
+
+	if err := tt.Click("a.txt"); err != nil {
+		t.Fatalf("click a.txt failed: %v", err)
+	}
+	waitForFileManagerText(t, tt, s, "a.txt", "alpha")
+
+	// 退出重命名后单击仍可选中 b.txt 并打开临时预览，双击可固定打开。
+	if err := tt.Click("b.txt"); err != nil {
+		t.Fatalf("re-click b.txt failed: %v", err)
+	}
+	waitFor(t, tt, func() bool {
+		_, _, active := fileManagerSnapshot(s)
+		temp, ok := fileManagerTabTemporaryForTest(s, "b.txt")
+		return treeSelectionForTest(s, "b.txt") && active == "b.txt" && ok && temp
+	})
+
+	bRect := mustFindRect(t, tt, "b.txt")
+	p := ui.Point{X: bRect.X + 10, Y: bRect.Y + bRect.H/2}
+	tt.PressButton(p, 0, 1)
+	tt.ReleaseButton(p, 0)
+	tt.Advance(50 * time.Millisecond)
+	tt.PressButton(p, 0, 2)
+	tt.ReleaseButton(p, 0)
+	tt.Advance(DurBase + 50*time.Millisecond)
+	tt.Frame()
+
+	waitFor(t, tt, func() bool {
+		temp, ok := fileManagerTabTemporaryForTest(s, "b.txt")
+		return ok && !temp
+	})
+}

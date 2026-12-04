@@ -252,10 +252,7 @@ func renderTasksShell(s *chatState) {
 		initialQuery = initial.p.automationSearch
 	}
 	searchQuerySig := ui.NewSignal(initialQuery)
-	ui.Watch(searchQuerySig.Get, func(v, prev string) {
-		if v == prev {
-			return
-		}
+	watchChange(searchQuerySig.Get, func(v, _ string) {
 		kanbanMu.Lock()
 		if ks.destination == "automations" {
 			ks.automationSearch = v
@@ -425,10 +422,7 @@ func renderTasksWindowToolbar(s *chatState, ks *kanbanState, searchQuerySig *ui.
 	}
 	kanbanMu.Unlock()
 	viewIdxSig := ui.NewSignal(initViewIdx)
-	ui.Watch(viewIdxSig.Get, func(idx, prev int) {
-		if idx == prev {
-			return
-		}
+	watchChange(viewIdxSig.Get, func(idx, _ int) {
 		kanbanMu.Lock()
 		ks.viewMode = config.KanbanViewKanban
 		if idx == 1 {

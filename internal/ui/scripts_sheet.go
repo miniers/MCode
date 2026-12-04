@@ -1189,28 +1189,19 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, sortableScope st
 	nameSig := ui.NewSignal(row.name)
 	cmdSig := ui.NewSignal(row.command)
 	runSig := ui.NewSignal(row.runOnCreate)
-	ui.Watch(nameSig.Get, func(v, prev string) {
-		if v == prev {
-			return
-		}
+	watchChange(nameSig.Get, func(v, _ string) {
 		st.mu.Lock()
 		row.name = v
 		st.mu.Unlock()
 		bumpDraft()
 	})
-	ui.Watch(cmdSig.Get, func(v, prev string) {
-		if v == prev {
-			return
-		}
+	watchChange(cmdSig.Get, func(v, _ string) {
 		st.mu.Lock()
 		row.command = v
 		st.mu.Unlock()
 		bumpDraft()
 	})
-	ui.Watch(runSig.Get, func(v, prev bool) {
-		if v == prev {
-			return
-		}
+	watchChange(runSig.Get, func(v, _ bool) {
 		st.mu.Lock()
 		row.runOnCreate = v
 		curInSettings := st.inSettings

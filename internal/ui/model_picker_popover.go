@@ -366,10 +366,7 @@ func renderModelPickerRow(st *SettingsState, ps *modelsPageState, popoverKey str
 		name = item.ID
 	}
 	checked := ui.NewSignal(item.Checked)
-	ui.Watch(checked.Get, func(on, prev bool) {
-		if on == prev {
-			return
-		}
+	watchChange(checked.Get, func(on, _ bool) {
 		if onToggle != nil {
 			onToggle(item, on)
 		}

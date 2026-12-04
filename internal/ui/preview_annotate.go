@@ -1670,8 +1670,8 @@ func renderPreviewFeedbackBar(s *chatState, snap previewSnapshot) {
 		previewSubmitFeedback(s, cur.token)
 	}
 
-	ui.Watch(draftSig.Get, func(draft, prev string) {
-		if draft == prev || draft == lastSyncedDraft {
+	watchChange(draftSig.Get, func(draft, _ string) {
+		if draft == lastSyncedDraft {
 			return
 		}
 		lastSyncedDraft = draft
@@ -2334,8 +2334,8 @@ func renderPreviewAnnotateDrawer(s *chatState, snap previewSnapshot) {
 													Label(locale.T("sidePreviewAnnotNoteLabel", "number", itemNumber())).
 													Disabled(isAnnotSending).
 													Style(ui.Style{FontSize: uiFont(TypeCaption), MinWidth: style.Px(0), Width: style.Fill})
-												ui.Watch(commentSig.Get, func(comment, prev string) {
-													if comment == prev || comment == lastSyncedComment {
+												watchChange(commentSig.Get, func(comment, _ string) {
+													if comment == lastSyncedComment {
 														return
 													}
 													lastSyncedComment = comment

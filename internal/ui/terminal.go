@@ -1173,8 +1173,8 @@ func renderTerminalSearchBar(s *chatState, st *terminalState, getActTab func() *
 			}
 		}
 	})
-	ui.Watch(textSig.Get, func(t, prev string) {
-		if t == prev || t == lastText {
+	watchChange(textSig.Get, func(t, _ string) {
+		if t == lastText {
 			return
 		}
 		lastText = t

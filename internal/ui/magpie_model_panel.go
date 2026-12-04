@@ -365,10 +365,7 @@ func renderMagpieDefaultSummary(st *SettingsState, catalog ProviderInfo, agent s
 			ui.Text(locale.T("miscMagpieDefaultModel")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
 			ui.Row().Key("magpie-default-gap-" + agent).Style(ui.Style{Grow: 1})
 			selSig := ui.NewSignal(sel)
-			ui.Watch(selSig.Get, func(v, prev string) {
-				if v == prev {
-					return
-				}
+			watchChange(selSig.Get, func(v, _ string) {
 				if v == labels[0] {
 					st.setAgentMagpieDefault(agent, "", "")
 				} else {

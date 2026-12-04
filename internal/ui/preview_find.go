@@ -516,8 +516,8 @@ func renderPreviewFindBar(s *chatState, st *browserTab, snap previewSnapshot) {
 						}
 					}).
 					AutoFocus()
-				ui.Watch(querySig.Get, func(q, prev string) {
-					if q == prev || q == lastSyncedQuery {
+				watchChange(querySig.Get, func(q, _ string) {
+					if q == lastSyncedQuery {
 						return
 					}
 					lastSyncedQuery = q

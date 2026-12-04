@@ -492,8 +492,8 @@ func renderMemoryProposalCard(s *chatState, readSnap func() memoryPanelSnapshot,
 						}
 					}
 				})
-				ui.Watch(titleSig.Get, func(v, prev string) {
-					if v == prev || v == lastTitle {
+				watchChange(titleSig.Get, func(v, _ string) {
+					if v == lastTitle {
 						return
 					}
 					lastTitle = v
@@ -508,8 +508,8 @@ func renderMemoryProposalCard(s *chatState, readSnap func() memoryPanelSnapshot,
 						}
 					}
 				})
-				ui.Watch(contentSig.Get, func(v, prev string) {
-					if v == prev || v == lastContent {
+				watchChange(contentSig.Get, func(v, _ string) {
+					if v == lastContent {
 						return
 					}
 					lastContent = v
@@ -524,8 +524,8 @@ func renderMemoryProposalCard(s *chatState, readSnap func() memoryPanelSnapshot,
 						}
 					}
 				})
-				ui.Watch(impSig.Get, func(v, prev string) {
-					if v == prev || v == lastImp {
+				watchChange(impSig.Get, func(v, _ string) {
+					if v == lastImp {
 						return
 					}
 					lastImp = v
@@ -913,8 +913,8 @@ func renderMemoryCreateDialog(s *chatState, readSnap func() memoryPanelSnapshot)
 				}
 			}
 		})
-		ui.Watch(titleSig.Get, func(v, prev string) {
-			if v != prev && v != lastTitle {
+		watchChange(titleSig.Get, func(v, _ string) {
+			if v != lastTitle {
 				lastTitle = v
 				s.setMemoryNewField("title", v)
 			}
@@ -927,8 +927,8 @@ func renderMemoryCreateDialog(s *chatState, readSnap func() memoryPanelSnapshot)
 				}
 			}
 		})
-		ui.Watch(contentSig.Get, func(v, prev string) {
-			if v != prev && v != lastContent {
+		watchChange(contentSig.Get, func(v, _ string) {
+			if v != lastContent {
 				lastContent = v
 				s.setMemoryNewField("content", v)
 			}
@@ -941,8 +941,8 @@ func renderMemoryCreateDialog(s *chatState, readSnap func() memoryPanelSnapshot)
 				}
 			}
 		})
-		ui.Watch(unitSig.Get, func(v, prev string) {
-			if v != prev && v != lastUnit {
+		watchChange(unitSig.Get, func(v, _ string) {
+			if v != lastUnit {
 				lastUnit = v
 				s.setMemoryNewField("unit", v)
 			}

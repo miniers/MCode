@@ -26,6 +26,7 @@ const (
 	fileTreeSelectionBarHeight float32 = 34
 	fileTreeSelectionBottomPad float32 = 48
 	fileTreeEnterWindow                = 2 * DurBase
+	fileTreeDoubleClickWindow          = 500 * time.Millisecond
 )
 
 // fileTreeState 是文件面板的树导航状态，只由 UI 线程读写；
@@ -105,6 +106,11 @@ type fileTreeState struct {
 	dragHoverStarted time.Time
 	dragHoverCancel  func()
 	dragInvalidPaths map[string]bool
+
+	pointerActivating bool
+	skipNextClickPath string
+	lastClickDirPath  string
+	lastClickDirAt    time.Time
 
 	uiCtx           *ui.Context
 	treeEl          *ui.TreeElement[string, string]
@@ -857,6 +863,7 @@ func (s *chatState) fileTreeRevealDir(threadID, dir string) {
 		s.fileTreeLoadDir(threadID, path)
 	}
 	inspectorRemember(s)
+	fileManagerTabsChanged(s)
 	s.invalidate()
 }
 
@@ -1293,33 +1300,20 @@ func renderFileManagerNavigation(s *chatState, threadID, workDir string) {
 	fileManagerMu.Lock()
 	tree := ensureFileTreeLocked(st)
 	tree.uiCtx = c
-	querySig := st.querySig
-	searchFocusSig := st.searchFocusSig
 	fileManagerMu.Unlock()
-	ui.Watch(func() uint64 { s.track(); return s.rev.n.Load() }, func(_, _ uint64) {
-		if st == nil {
-			return
-		}
-		fileManagerMu.Lock()
-		q := st.query
-		focus := st.searchFocusPending
-		st.searchFocusPending = false
-		fileManagerMu.Unlock()
-		if querySig != nil && querySig.Peek() != q {
-			querySig.Set(q)
-		}
-		if focus && searchFocusSig != nil {
-			searchFocusSig.Set(true)
-		}
-	})
+	querySig := st.querySignal()
+	searchFocusSig := st.searchFocusSignal()
 
 	navModeMemo := ui.NewMemo(func() fileTreeNavMode {
+		if s != nil {
+			s.track()
+		}
+		if querySig.Get() != "" {
+			return fileTreeNavMode{searchMode: true}
+		}
 		tree.navRev.Get()
 		fileManagerMu.Lock()
 		defer fileManagerMu.Unlock()
-		if st.query != "" {
-			return fileTreeNavMode{searchMode: true}
-		}
 		rootCount := len(tree.children[""])
 		if tree.onlyChanged {
 			rootCount = fileTreeChangedRootCountLocked(tree)
@@ -1357,16 +1351,7 @@ func renderFileManagerNavigation(s *chatState, threadID, workDir string) {
 					ui.ScrollView().Key("file-manager-search-scroll").
 						Style(ui.Style{Grow: 1, Width: style.Fill, Padding: style.Pad(Space3, Space3)}).
 						Children(func() {
-							ui.Dynamic(func() {
-								tree.navRev.Get()
-								fileManagerMu.Lock()
-								searching := st.searching
-								searchResults := append([]FileMatch(nil), st.searchResults...)
-								searchTruncated := st.searchTruncated
-								searchErr := st.searchErr
-								fileManagerMu.Unlock()
-								renderFileManagerSearchResults(s, searching, searchErr, searchResults, searchTruncated)
-							})
+							renderFileManagerSearchResults(s, st, threadID)
 						})
 					return
 				}
@@ -1391,9 +1376,15 @@ func renderFileManagerNavigation(s *chatState, threadID, workDir string) {
 				}
 			})
 			ui.Show(func() bool {
+				if s != nil {
+					s.track()
+				}
+				if querySig.Get() != "" {
+					return false
+				}
 				tree.navRev.Get()
 				fileManagerMu.Lock()
-				show := st.query == "" && !tree.onlyChanged && tree.rootTruncated && st.err == ""
+				show := !tree.onlyChanged && tree.rootTruncated && st.err == ""
 				fileManagerMu.Unlock()
 				return show
 			}, func() {
@@ -1437,9 +1428,6 @@ func renderFileManagerTreeHeader(s *chatState, querySig *ui.Signal[string], sear
 				},
 				OnChange: func(value string) {
 					s.fileManagerSearch(threadID, value)
-					if tree != nil && tree.navRev != nil {
-						tree.navRev.Update(func(v uint64) uint64 { return v + 1 })
-					}
 				},
 				OnKeyDown: func(k ui.TextKey) bool {
 					return handleFileManagerSearchKey(s, threadID, k)
@@ -1616,52 +1604,38 @@ func handleFileManagerSearchKey(s *chatState, threadID string, k ui.TextKey) boo
 		if k.Mods != 0 {
 			return false
 		}
-		fileManagerMu.Lock()
-		active := strings.TrimSpace(st.query) != "" && len(st.searchResults) > 0
-		var notify func()
+		results := st.searchSignal().Peek().results
+		active := strings.TrimSpace(st.querySignal().Peek()) != "" && len(results) > 0
 		if active {
-			if k.Key == ui.KeyUp && st.searchSelected > 0 {
-				st.searchSelected--
-				st.searchReveal = true
-			} else if k.Key == ui.KeyDown && st.searchSelected+1 < len(st.searchResults) {
-				st.searchSelected++
-				st.searchReveal = true
+			idx := st.searchSelectedSignal().Peek()
+			if k.Key == ui.KeyUp && idx > 0 {
+				st.searchSelectedSignal().Set(idx - 1)
+				st.searchRevealSignal().Set(true)
+			} else if k.Key == ui.KeyDown && idx+1 < len(results) {
+				st.searchSelectedSignal().Set(idx + 1)
+				st.searchRevealSignal().Set(true)
 			}
-			if st.tree != nil {
-				fileTreeBumpOutlineGenLocked(st.tree)
-				notify = fileTreePrepareNotifyLocked(st.tree)
-			}
-		}
-		fileManagerMu.Unlock()
-		if notify != nil {
-			notify()
-		}
-		if active {
-			s.invalidate()
 		}
 		return active
 	case ui.KeyEnter:
 		if k.Mods&^ui.Cmd != 0 {
 			return false
 		}
-		fileManagerMu.Lock()
-		active := strings.TrimSpace(st.query) != "" && len(st.searchResults) > 0
-		var match FileMatch
-		var tid string
-		if active {
-			idx := st.searchSelected
-			if idx < 0 {
-				idx = 0
-			} else if idx >= len(st.searchResults) {
-				idx = len(st.searchResults) - 1
-			}
-			match = st.searchResults[idx]
-			tid = st.threadID
-		}
-		fileManagerMu.Unlock()
+		results := st.searchSignal().Peek().results
+		active := strings.TrimSpace(st.querySignal().Peek()) != "" && len(results) > 0
 		if !active {
 			return false
 		}
+		idx := st.searchSelectedSignal().Peek()
+		if idx < 0 {
+			idx = 0
+		} else if idx >= len(results) {
+			idx = len(results) - 1
+		}
+		match := results[idx]
+		fileManagerMu.Lock()
+		tid := st.threadID
+		fileManagerMu.Unlock()
 		if tid == "" {
 			tid = threadID
 		}
@@ -1756,8 +1730,9 @@ func renderFileManagerTree(s *chatState, threadID string) {
 		ObserveInput(func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyA && ev.Mods == ui.Cmd {
 				fileManagerMu.Lock()
-				allowed := st.tree != nil && st.tree.wasFocused && !st.rename.active && !st.ops.open
+				focusedNow := st.tree != nil && st.tree.wasFocused
 				fileManagerMu.Unlock()
+				allowed := focusedNow && !st.renameSignal().Peek().active && !st.opsSignal().Peek().open
 				if allowed {
 					c.Post(func() { s.fileTreeSelectAll() })
 				}
@@ -1765,9 +1740,9 @@ func renderFileManagerTree(s *chatState, threadID string) {
 		}).
 		OnKey(func(k ui.KeyEvent) bool {
 			fileManagerMu.Lock()
-			renaming := st.rename.active
 			focusedNow := st.tree != nil && st.tree.wasFocused
 			fileManagerMu.Unlock()
+			renaming := st.renameSignal().Peek().active
 			if renaming || fileManagerOpsOpen(s) || !focusedNow {
 				return false
 			}
@@ -1864,9 +1839,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 
 			canDropRow := func() bool {
 				_, canEdit := fileOpsClient(s)
-				fileManagerMu.Lock()
-				renaming := st.rename.active
-				fileManagerMu.Unlock()
+				renaming := st.renameSignal().Peek().active
 				return !onlyChanged && !renaming && canEdit
 			}
 
@@ -2075,12 +2048,6 @@ func renderFileManagerTree(s *chatState, threadID string) {
 							git:         status,
 							threadID:    threadID,
 							entry:       entry,
-							onOpen: func(pin bool, mods ui.Modifiers) {
-								s.fileTreeClickEntry(threadID, entry, pin, mods)
-							},
-						}
-						if deleted {
-							props.onOpen = nil
 						}
 						contentRow = renderFileManagerRow(s, props)
 						if !deleted && contentRow.Valid() {
@@ -2096,6 +2063,53 @@ func renderFileManagerTree(s *chatState, threadID string) {
 							})
 						}
 					})
+					if !entry.Protected && !deleted {
+						// 行点击挂在 TreeBase 行节点而非子内容行，避免拦截双击触发的 OnActivate。
+						r.Element().OnPress(func(down bool) {
+							fileManagerMu.Lock()
+							if down {
+								tree.skipNextClickPath = ""
+							}
+							tree.pointerActivating = down
+							fileManagerMu.Unlock()
+						}).OnClick(func() {
+							mods := c.Modifiers()
+							now := time.Now()
+							if c != nil {
+								now = c.Now()
+							}
+							fileManagerMu.Lock()
+							skip := tree.skipNextClickPath == entry.Path
+							if skip {
+								tree.skipNextClickPath = ""
+							} else if mods&(ui.Shift|ui.Cmd) == 0 && entry.IsDir {
+								tree.lastClickDirPath = entry.Path
+								tree.lastClickDirAt = now
+							} else {
+								tree.lastClickDirPath = ""
+								tree.lastClickDirAt = time.Time{}
+							}
+							fileManagerMu.Unlock()
+							if skip {
+								return
+							}
+							// TreeBase 的 OnPointer 已在按下时处理 Cmd 多选，这里只同步索引与焦点，避免再次翻转选区。
+							if mods&ui.Cmd != 0 && mods&ui.Shift == 0 {
+								inspectorFollowPause(s, "")
+								fileManagerMu.Lock()
+								if idx := fileTreeRowIndexLocked(tree, entry.Path); idx >= 0 {
+									_, _, selected := fileTreeActiveSelectionLocked(tree)
+									*selected = idx
+								}
+								tree.focusPending = true
+								notify := fileTreePrepareNotifyLocked(tree)
+								fileManagerMu.Unlock()
+								notify()
+								return
+							}
+							s.fileTreeClickEntry(threadID, entry, false, mods)
+						})
+					}
 				})
 			})
 		}).
@@ -2169,9 +2183,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 				return
 			}
 			_, canEdit := fileOpsClient(s)
-			fileManagerMu.Lock()
-			renaming := st.rename.active
-			fileManagerMu.Unlock()
+			renaming := st.renameSignal().Peek().active
 			if renaming || !canEdit {
 				rootDropValid.Set(false)
 				return
@@ -2200,9 +2212,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 				return
 			}
 			_, canEdit := fileOpsClient(s)
-			fileManagerMu.Lock()
-			renaming := st.rename.active
-			fileManagerMu.Unlock()
+			renaming := st.renameSignal().Peek().active
 			if renaming || !canEdit {
 				return
 			}
@@ -2399,7 +2409,7 @@ func fileTreeUpdateDragInvalidPathsLocked(tree *fileTreeState, dragInvalid bool,
 	return true
 }
 
-// fileTreeOpenSelected 用 Enter 或双击固定打开当前选中文件。
+// fileTreeOpenSelected 用 Enter 或双击打开当前选中文件（固定 tab）或切换目录展开状态。
 func fileTreeOpenSelected(s *chatState, threadID string) bool {
 	if s == nil || threadID == "" {
 		return false
@@ -2408,9 +2418,12 @@ func fileTreeOpenSelected(s *chatState, threadID string) bool {
 	if st == nil {
 		return false
 	}
+	if st.querySignal().Peek() != "" {
+		return false
+	}
 	fileManagerMu.Lock()
 	tree := st.tree
-	if tree == nil || st.query != "" {
+	if tree == nil {
 		fileManagerMu.Unlock()
 		return false
 	}
@@ -2443,11 +2456,33 @@ func fileTreeOpenSelected(s *chatState, threadID string) bool {
 		}
 	}
 	deleted := found && tree.onlyChanged && tree.git[entry.Path].Status == "D"
-	fileManagerMu.Unlock()
 	if !found || entry.Protected || deleted {
+		fileManagerMu.Unlock()
 		return false
 	}
-	s.fileTreeClickEntry(threadID, entry, true, 0)
+	now := time.Now()
+	if tree.uiCtx != nil {
+		now = tree.uiCtx.Now()
+	}
+	skipDirToggle := false
+	if tree.pointerActivating {
+		// 双击第二击按下时 OnActivate 先于松开的 OnClick 触发，标记跳过松开时的点击回调。
+		tree.skipNextClickPath = entry.Path
+		skipDirToggle = entry.IsDir &&
+			tree.lastClickDirPath == entry.Path &&
+			!tree.lastClickDirAt.IsZero() &&
+			now.Sub(tree.lastClickDirAt) >= 0 &&
+			now.Sub(tree.lastClickDirAt) <= fileTreeDoubleClickWindow
+		if skipDirToggle {
+			tree.lastClickDirPath = ""
+			tree.lastClickDirAt = time.Time{}
+		}
+	}
+	fileManagerMu.Unlock()
+	if skipDirToggle {
+		return true
+	}
+	s.fileTreeClickEntry(threadID, entry, !entry.IsDir, 0)
 	return true
 }
 

@@ -350,3 +350,45 @@ func TestFileTreeHideIgnored(t *testing.T) {
 		t.Fatalf("重新显示忽略文件不应重新读盘：before=%d after=%d", callsBefore, got)
 	}
 }
+
+func TestFileManagerContentNotRebuiltByUnrelatedInvalidate(t *testing.T) {
+	var renderCount int
+	prev := fileManagerContentRenderHook
+	fileManagerContentRenderHook = func() { renderCount++ }
+	t.Cleanup(func() { fileManagerContentRenderHook = prev })
+
+	fake, s, tt := openFileManagerForTest(t)
+	fake.SetFileContents(map[string]FileContent{
+		"a.txt": {Path: "a.txt", Kind: "text", Text: "hello", TotalSize: 5},
+		"b.txt": {Path: "b.txt", Kind: "text", Text: "world", TotalSize: 5},
+	})
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
+
+	openTestFileManagerFile(t, s, "a.txt", true)
+	waitForFileManagerText(t, tt, s, "a.txt", "hello")
+	tt.Frame()
+
+	countBefore := renderCount
+	if countBefore == 0 {
+		t.Fatal("打开文件后应至少渲染一次内容区")
+	}
+
+	for range 3 {
+		s.invalidate()
+		tt.Frame()
+		tt.Advance(50 * time.Millisecond)
+	}
+	if renderCount != countBefore {
+		t.Fatalf("无关 invalidate 不应重建内容区：before=%d after=%d", countBefore, renderCount)
+	}
+
+	openTestFileManagerFile(t, s, "b.txt", true)
+	waitForFileManagerText(t, tt, s, "b.txt", "world")
+	waitFor(t, tt, func() bool {
+		_, ok := tt.Find("关闭 b.txt")
+		return hasText(tt, "b.txt") && ok
+	})
+	if renderCount != countBefore {
+		t.Fatalf("打开第二个标签不应重建整个内容区：before=%d after=%d", countBefore, renderCount)
+	}
+}

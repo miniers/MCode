@@ -351,9 +351,7 @@ func TestFileManagerShortcutCmdFFocusesSearchAndDoesNotOpenChatFind(t *testing.T
 	tt.Type("a.txt")
 	tt.Frame()
 	st := getFileManagerState(s)
-	fileManagerMu.Lock()
-	q := st.query
-	fileManagerMu.Unlock()
+	q := st.querySignal().Peek()
 	if q != "a.txt" {
 		t.Fatalf("⌘F 后输入应写入文件面板搜索框，得到 query=%q", q)
 	}

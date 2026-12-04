@@ -157,6 +157,7 @@ func (s *chatState) openFileManagerFileFollowing(threadID, filePath string, firs
 		gen := tab.gen
 		tab.fileLoading = true
 		fileManagerMu.Unlock()
+		fileManagerTabsChanged(s)
 		s.readFileManagerTab(st, tab, threadID, filePath, gen)
 	}
 }
@@ -193,6 +194,7 @@ func (s *chatState) openFileManagerFileAt(threadID, filePath string, pin bool, f
 			tab.reveal = false
 		}
 		fileManagerMu.Unlock()
+		fileManagerTabsChanged(s)
 		inspectorRemember(s)
 		s.invalidate()
 		return
@@ -201,6 +203,7 @@ func (s *chatState) openFileManagerFileAt(threadID, filePath string, pin bool, f
 	gen := tab.gen
 	tab.fileLoading = threadID != ""
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 	inspectorRemember(s)
 	s.invalidate()
 
@@ -288,6 +291,7 @@ func (s *chatState) readFileManagerTab(st *fileManagerState, tab *fileManagerTab
 		tab.fileLoading = false
 		if tab.dirty || tab.saving {
 			fileManagerMu.Unlock()
+			fileManagerTabsChanged(s)
 			s.invalidate()
 			return
 		}
@@ -296,6 +300,7 @@ func (s *chatState) readFileManagerTab(st *fileManagerState, tab *fileManagerTab
 			tab.lineCount = 0
 			tab.reveal = false
 			fileManagerMu.Unlock()
+			fileManagerTabsChanged(s)
 			s.invalidate()
 			return
 		}
@@ -324,6 +329,7 @@ func (s *chatState) readFileManagerTab(st *fileManagerState, tab *fileManagerTab
 				tab.reveal = false
 			}
 			fileManagerMu.Unlock()
+			fileManagerTabsChanged(s)
 			s.invalidate()
 			return
 		}
@@ -335,6 +341,7 @@ func (s *chatState) readFileManagerTab(st *fileManagerState, tab *fileManagerTab
 		tab.fileLoading = true
 		tab.reveal = false
 		fileManagerMu.Unlock()
+		fileManagerTabsChanged(s)
 		s.invalidate()
 
 		var data []byte
@@ -350,6 +357,7 @@ func (s *chatState) readFileManagerTab(st *fileManagerState, tab *fileManagerTab
 					tab.reveal = false
 				}
 				fileManagerMu.Unlock()
+				fileManagerTabsChanged(s)
 				s.invalidate()
 				return
 			}
@@ -373,6 +381,7 @@ func (s *chatState) readFileManagerTab(st *fileManagerState, tab *fileManagerTab
 					tab.reveal = false
 				}
 				fileManagerMu.Unlock()
+				fileManagerTabsChanged(s)
 				s.invalidate()
 				return
 			}
@@ -412,6 +421,7 @@ func (s *chatState) readFileManagerTab(st *fileManagerState, tab *fileManagerTab
 			tab.imageBmp = bmp
 		}
 		fileManagerMu.Unlock()
+		fileManagerTabsChanged(s)
 		s.invalidate()
 	}()
 }
@@ -435,6 +445,7 @@ func (s *chatState) loadMoreFileManagerTab(path string) {
 	gen := tab.gen
 	tab.fileLoading = true
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 	s.invalidate()
 
 	go func() {
@@ -448,6 +459,7 @@ func (s *chatState) loadMoreFileManagerTab(path string) {
 		tab.fileLoading = false
 		if tab.dirty || tab.saving {
 			fileManagerMu.Unlock()
+			fileManagerTabsChanged(s)
 			s.invalidate()
 			return
 		}
@@ -466,6 +478,7 @@ func (s *chatState) loadMoreFileManagerTab(path string) {
 			if fallback {
 				s.setToast(locale.T("sideFileLoadMoreFailed", "err", err.Error()))
 			}
+			fileManagerTabsChanged(s)
 			s.invalidate()
 			return
 		}
@@ -500,6 +513,7 @@ func (s *chatState) loadMoreFileManagerTab(path string) {
 			}
 			fileManagerMu.Unlock()
 		}
+		fileManagerTabsChanged(s)
 		s.invalidate()
 	}()
 }
@@ -519,13 +533,13 @@ func (s *chatState) closeFileManagerTab(path string) {
 		return
 	}
 	if tab.dirty {
-		st.discardConfirm = fileManagerDiscardConfirm{open: true, mode: "single", path: path}
 		fileManagerMu.Unlock()
-		s.invalidate()
+		st.discardConfirmSignal().Set(fileManagerDiscardConfirm{open: true, mode: "single", path: path})
 		return
 	}
 	empty, wasActive := st.closeFileManagerTabLocked(path)
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 
 	if empty || wasActive {
 		inspectorRemember(s)
@@ -618,11 +632,16 @@ func (s *chatState) pinFileManagerTab(path string) {
 	if st == nil {
 		return
 	}
+	changed := false
 	fileManagerMu.Lock()
 	if tab := st.findTabLocked(path); tab != nil && tab.temporary {
 		tab.temporary = false
+		changed = true
 	}
 	fileManagerMu.Unlock()
+	if changed {
+		fileManagerTabsChanged(s)
+	}
 	s.invalidate()
 }
 
@@ -647,6 +666,7 @@ func (s *chatState) activateFileManagerTab(path string) {
 		st.focusedPane = 0
 	}
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 	inspectorRemember(s)
 	s.invalidate()
 }
@@ -687,6 +707,7 @@ func (s *chatState) moveFileManagerTab(from, to int) {
 	moved := st.moveFileManagerTabLocked(from, to)
 	fileManagerMu.Unlock()
 	if moved {
+		fileManagerTabsChanged(s)
 		s.invalidate()
 	}
 }
@@ -727,6 +748,7 @@ func (s *chatState) splitFileManager() {
 	st.focusedPane = 0
 	st.showList = false
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 	s.invalidate()
 }
 
@@ -741,6 +763,7 @@ func (s *chatState) unsplitFileManager() {
 	st.splitSide = ""
 	st.focusedPane = 0
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 	s.invalidate()
 }
 
@@ -753,6 +776,7 @@ func (s *chatState) toggleFileManagerSplitDirection() {
 	fileManagerMu.Lock()
 	st.splitVertical = !st.splitVertical
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 	s.invalidate()
 }
 
@@ -766,6 +790,7 @@ func (s *chatState) showFileManagerList() {
 	fileManagerMu.Lock()
 	st.showList = true
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 	s.invalidate()
 }
 
@@ -783,6 +808,7 @@ func (s *chatState) setFileManagerTabMarkdownPreview(path string, preview bool) 
 		st.pendingFindKey = ""
 	}
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 	s.invalidate()
 }
 
@@ -804,6 +830,7 @@ func (s *chatState) focusFileManagerPane(path string, index int) {
 	}
 	fileManagerMu.Unlock()
 	if changed {
+		fileManagerTabsChanged(s)
 		s.invalidate()
 	}
 }
@@ -819,6 +846,7 @@ func (s *chatState) setFileManagerTabSVGPreview(path string, preview bool) {
 		tab.svgPreview = preview
 	}
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 	s.invalidate()
 }
 
@@ -858,13 +886,13 @@ func (s *chatState) closeOtherFileManagerTabs(path string) {
 		return
 	}
 	if hasDirty {
-		st.discardConfirm = fileManagerDiscardConfirm{open: true, mode: "other", path: path}
 		fileManagerMu.Unlock()
-		s.invalidate()
+		st.discardConfirmSignal().Set(fileManagerDiscardConfirm{open: true, mode: "other", path: path})
 		return
 	}
 	st.closeOtherFileManagerTabsLocked(path)
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 	inspectorRemember(s)
 	s.invalidate()
 }
@@ -911,13 +939,13 @@ func (s *chatState) closeFileManagerTabsRightOf(path string) {
 		}
 	}
 	if hasDirty {
-		st.discardConfirm = fileManagerDiscardConfirm{open: true, mode: "right", path: path}
 		fileManagerMu.Unlock()
-		s.invalidate()
+		st.discardConfirmSignal().Set(fileManagerDiscardConfirm{open: true, mode: "right", path: path})
 		return
 	}
 	needRemember := st.closeFileManagerTabsRightOfLocked(path)
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 	if needRemember {
 		inspectorRemember(s)
 	}
@@ -959,14 +987,14 @@ func (s *chatState) closeAllFileManagerTabs() {
 	fileManagerMu.Lock()
 	for _, tab := range st.tabs {
 		if tab.dirty {
-			st.discardConfirm = fileManagerDiscardConfirm{open: true, mode: "all"}
 			fileManagerMu.Unlock()
-			s.invalidate()
+			st.discardConfirmSignal().Set(fileManagerDiscardConfirm{open: true, mode: "all"})
 			return
 		}
 	}
 	st.closeAllFileManagerTabsLocked()
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 	inspectorRemember(s)
 	s.invalidate()
 }
@@ -992,9 +1020,8 @@ func (s *chatState) confirmDiscardFileManagerTabs() {
 	if st == nil {
 		return
 	}
+	dc := st.discardConfirmSignal().Peek()
 	fileManagerMu.Lock()
-	dc := st.discardConfirm
-	st.discardConfirm = fileManagerDiscardConfirm{}
 	needRemember := false
 	switch dc.mode {
 	case "single":
@@ -1010,7 +1037,9 @@ func (s *chatState) confirmDiscardFileManagerTabs() {
 		needRemember = true
 	}
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 	modalDragReset(modalDragFileManagerDiscard)
+	st.discardConfirmSignal().Set(fileManagerDiscardConfirm{})
 	if needRemember {
 		inspectorRemember(s)
 	}
@@ -1022,11 +1051,8 @@ func (s *chatState) cancelDiscardFileManagerTabs() {
 	if st == nil {
 		return
 	}
-	fileManagerMu.Lock()
-	st.discardConfirm = fileManagerDiscardConfirm{}
-	fileManagerMu.Unlock()
 	modalDragReset(modalDragFileManagerDiscard)
-	s.invalidate()
+	st.discardConfirmSignal().Set(fileManagerDiscardConfirm{})
 }
 
 func renderFileManagerDiscardDialog(s *chatState) {
@@ -1034,39 +1060,38 @@ func renderFileManagerDiscardDialog(s *chatState) {
 	if st == nil {
 		return
 	}
-	fileManagerMu.Lock()
-	dc := st.discardConfirm
-	body := ""
-	if dc.open {
+	dcSig := st.discardConfirmSignal()
+	ui.Dynamic(func() {
+		dc := dcSig.Get()
+		if !dc.open {
+			modalDragReset(modalDragFileManagerDiscard)
+			return
+		}
+		var body string
 		if dc.mode == "single" {
 			body = locale.T("sideFileDiscardSingleBody", "name", fileManagerTabName(dc.path))
 		} else {
 			body = locale.T("sideFileDiscardMultiBody")
 		}
-	}
-	fileManagerMu.Unlock()
-	if !dc.open {
-		RenderConfirmDialog(ConfirmDialog{Key: modalDragFileManagerDiscard})
-		return
-	}
-	openSig := ui.NewSignal(true)
-	RenderConfirmDialog(ConfirmDialog{
-		Key:             modalDragFileManagerDiscard,
-		Open:            openSig,
-		Tone:            ConfirmDanger,
-		Title:           locale.T("sideFileDiscardTitle"),
-		Body:            body,
-		ConfirmLabel:    locale.T("sideFileDiscardConfirm"),
-		CancelLabel:     locale.T("commonCancel"),
-		CancelAutoFocus: true,
-		OnConfirm: func() {
-			openSig.Set(false)
-			s.confirmDiscardFileManagerTabs()
-		},
-		OnCancel: func() {
-			openSig.Set(false)
-			s.cancelDiscardFileManagerTabs()
-		},
+		openSig := ui.NewSignal(true)
+		RenderConfirmDialog(ConfirmDialog{
+			Key:             modalDragFileManagerDiscard,
+			Open:            openSig,
+			Tone:            ConfirmDanger,
+			Title:           locale.T("sideFileDiscardTitle"),
+			Body:            body,
+			ConfirmLabel:    locale.T("sideFileDiscardConfirm"),
+			CancelLabel:     locale.T("commonCancel"),
+			CancelAutoFocus: true,
+			OnConfirm: func() {
+				openSig.Set(false)
+				s.confirmDiscardFileManagerTabs()
+			},
+			OnCancel: func() {
+				openSig.Set(false)
+				s.cancelDiscardFileManagerTabs()
+			},
+		})
 	})
 }
 
@@ -1109,6 +1134,7 @@ func (s *chatState) renameFileManagerTabPaths(oldPath, newPath string) {
 		st.dir = next
 	}
 	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
 	s.fileTreeRenamePaths(oldPath, newPath)
 	s.invalidate()
 }
@@ -1143,6 +1169,7 @@ func (s *chatState) closeFileManagerTabsUnder(path string) {
 		inspectorRemember(s)
 	}
 	if len(victims) > 0 {
+		fileManagerTabsChanged(s)
 		s.invalidate()
 	}
 }
