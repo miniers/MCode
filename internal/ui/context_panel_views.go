@@ -2,7 +2,9 @@ package mcodeui
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -22,24 +24,31 @@ const (
 	contextDocRowHeight float32 = 40
 )
 
+// contextPanelRenderHook 在上下文面板动态区块重建时供测试统计次数，正式运行始终为 nil。
+var contextPanelRenderHook func()
+
 // renderContextModal 在根层挂载项目文档弹窗（760×600，居中卡片）。
 func renderContextModal(s *chatState) {
 	cp := getContextPanelState(s)
 	if cp == nil {
 		return
 	}
-	readOpen := func() bool {
-		if s != nil {
-			s.track()
+	snapSig := s.contextPanelSignal()
+	openMemo := ui.NewMemo(func() bool {
+		return snapSig.Get().open
+	})
+	bannerMemo := ui.NewMemo(func() contextBannerKey {
+		snap := snapSig.Get()
+		return contextBannerKey{
+			conflict:    snap.conflict,
+			conflictMsg: snap.conflictMsg,
+			errMsg:      snap.err,
+			creating:    snap.creating,
 		}
-		contextPanelMu.Lock()
-		open := cp.open
-		contextPanelMu.Unlock()
-		return open
-	}
-	initOpen := readOpen()
+	})
+	initOpen := snapSig.Peek().open
 	openSig := ui.NewSignal(initOpen)
-	ui.Watch(readOpen, func(on, _ bool) {
+	ui.Watch(openMemo.Get, func(on, _ bool) {
 		if !on {
 			modalDragReset(modalDragContextPanel)
 		}
@@ -51,7 +60,7 @@ func renderContextModal(s *chatState) {
 		if prev && !on {
 			modalDragReset(modalDragContextPanel)
 			cp.requestClose(s)
-			if readOpen() {
+			if snapshotContextPanel(s).open {
 				openSig.Set(true)
 			}
 		}
@@ -72,17 +81,13 @@ func renderContextModal(s *chatState) {
 				})
 				renderContextHeader(s)
 				ui.Dynamic(func() {
-					if s != nil {
-						s.track()
+					if contextPanelRenderHook != nil {
+						contextPanelRenderHook()
 					}
-					contextPanelMu.Lock()
-					conflict := cp.conflict
-					errMsg := cp.err
-					creating := cp.creating
-					contextPanelMu.Unlock()
-					renderContextConflictBanner(s, conflict)
-					if errMsg != "" && !conflict && !creating {
-						renderContextErrorBanner(s, errMsg)
+					b := bannerMemo.Get()
+					renderContextConflictBanner(s, b.conflict, b.conflictMsg)
+					if b.errMsg != "" && !b.conflict && !b.creating {
+						renderContextErrorBanner(s, b.errMsg)
 					}
 				})
 				ui.Row().Key("context-body").
@@ -113,6 +118,7 @@ func (cp *contextPanelState) requestClose(s *chatState) {
 	if cp.dirty {
 		cp.leaveOpen, cp.leaveDoc, cp.leaveTo, cp.leaveClos = true, cp.selected, "", true
 		contextPanelMu.Unlock()
+		publishContextPanel(s)
 		s.invalidate()
 		return
 	}
@@ -152,6 +158,7 @@ func contextBaseButton(key any, label string) ui.Element {
 // contextPanelSnapshot 复制渲染需要的状态，避免渲染过程中长时间持锁。
 // layerSwitch 表示是否渲染「项目 / 全局」层切换：全局层只有本地记忆后端使用。
 type contextPanelSnapshot struct {
+	open           bool
 	path           string
 	global         bool
 	layerSwitch    bool
@@ -177,14 +184,65 @@ type contextPanelSnapshot struct {
 	draftRefs      map[string]bool
 }
 
-func snapshotContextPanel(s *chatState) contextPanelSnapshot {
-	cp := getContextPanelState(s)
-	snap := contextPanelSnapshot{jumpHeadingIdx: -1}
-	if cp == nil {
-		return snap
-	}
-	contextPanelMu.Lock()
-	defer contextPanelMu.Unlock()
+type contextBannerKey struct {
+	conflict    bool
+	conflictMsg string
+	errMsg      string
+	creating    bool
+}
+
+type contextNavKey struct {
+	path      string
+	section   string
+	dirty     bool
+	conflict  bool
+	manifest  projctx.Manifest
+	draftRefs map[string]bool
+}
+
+type contextSaveBtnState struct {
+	saving   bool
+	dirty    bool
+	conflict bool
+}
+
+func contextPanelSnapshotEqual(a, b contextPanelSnapshot) bool {
+	return a.open == b.open &&
+		a.path == b.path &&
+		a.global == b.global &&
+		a.layerSwitch == b.layerSwitch &&
+		a.section == b.section &&
+		a.selected == b.selected &&
+		a.editing == b.editing &&
+		a.draft == b.draft &&
+		a.dirty == b.dirty &&
+		a.conflict == b.conflict &&
+		a.conflictMsg == b.conflictMsg &&
+		a.err == b.err &&
+		a.showSaved == b.showSaved &&
+		a.saving == b.saving &&
+		a.leaveOpen == b.leaveOpen &&
+		a.leaveClos == b.leaveClos &&
+		a.creating == b.creating &&
+		a.newName == b.newName &&
+		a.loading == b.loading &&
+		a.jumpHeadingIdx == b.jumpHeadingIdx &&
+		a.jumpSeq == b.jumpSeq &&
+		slices.Equal(a.manifest.Docs, b.manifest.Docs) &&
+		slices.Equal(a.headings, b.headings) &&
+		maps.Equal(a.draftRefs, b.draftRefs)
+}
+
+func contextNavKeyEqual(a, b contextNavKey) bool {
+	return a.path == b.path &&
+		a.section == b.section &&
+		a.dirty == b.dirty &&
+		a.conflict == b.conflict &&
+		slices.Equal(a.manifest.Docs, b.manifest.Docs) &&
+		maps.Equal(a.draftRefs, b.draftRefs)
+}
+
+func snapshotContextPanelLocked(cp *contextPanelState, layerSwitch bool) contextPanelSnapshot {
 	cp.ensureHeadingsLocked()
 	activePath := cp.activePath()
 	var draftRefs map[string]bool
@@ -199,12 +257,16 @@ func snapshotContextPanel(s *chatState) contextPanelSnapshot {
 			}
 		}
 	}
-	snap = contextPanelSnapshot{
+	manifest := cp.manifest
+	manifest.Docs = slices.Clone(cp.manifest.Docs)
+	return contextPanelSnapshot{
+		open:           cp.open,
 		path:           activePath,
 		global:         cp.global,
+		layerSwitch:    layerSwitch,
 		section:        cp.section,
 		selected:       cp.selected,
-		manifest:       cp.manifest,
+		manifest:       manifest,
 		editing:        cp.editing,
 		draft:          cp.draft,
 		dirty:          cp.dirty || cp.draft != cp.savedContent,
@@ -218,24 +280,80 @@ func snapshotContextPanel(s *chatState) contextPanelSnapshot {
 		creating:       cp.creating,
 		newName:        cp.newName,
 		loading:        cp.loading,
-		headings:       cp.headings,
+		headings:       slices.Clone(cp.headings),
 		jumpHeadingIdx: cp.jumpHeadingIdx,
 		jumpSeq:        cp.jumpSeq,
 		draftRefs:      draftRefs,
-		layerSwitch:    s.client != nil && s.client.MemoryBackend() == config.MemoryBackendLocal,
 	}
-	return snap
+}
+
+func (s *chatState) contextPanelSignal() *ui.Signal[contextPanelSnapshot] {
+	cp := getContextPanelState(s)
+	if cp == nil {
+		return ui.NewSignalFunc(contextPanelSnapshot{jumpHeadingIdx: -1}, contextPanelSnapshotEqual)
+	}
+	layerSwitch := s.client != nil && s.client.MemoryBackend() == config.MemoryBackendLocal
+	contextPanelMu.Lock()
+	sig := cp.snapSig
+	if sig == nil {
+		snap := snapshotContextPanelLocked(cp, layerSwitch)
+		sig = ui.NewSignalFunc(snap, contextPanelSnapshotEqual)
+		cp.snapSig = sig
+	}
+	contextPanelMu.Unlock()
+	return sig
+}
+
+func publishContextPanel(s *chatState) {
+	if s == nil {
+		return
+	}
+	layerSwitch := s.client != nil && s.client.MemoryBackend() == config.MemoryBackendLocal
+	contextPanelMu.Lock()
+	cp := contextPanelStates[s]
+	if cp == nil || cp.closed || cp.snapSig == nil {
+		contextPanelMu.Unlock()
+		return
+	}
+	snap := snapshotContextPanelLocked(cp, layerSwitch)
+	sig := cp.snapSig
+	cp.pubSeq++
+	seq := cp.pubSeq
+	contextPanelMu.Unlock()
+	postFileManagerUI(s, nil, func() {
+		contextPanelMu.Lock()
+		stale := cp.closed || cp.snapSig != sig || cp.pubSeq != seq
+		contextPanelMu.Unlock()
+		if stale {
+			return
+		}
+		sig.Set(snap)
+	})
+}
+
+func snapshotContextPanel(s *chatState) contextPanelSnapshot {
+	cp := getContextPanelState(s)
+	if cp == nil {
+		return contextPanelSnapshot{jumpHeadingIdx: -1}
+	}
+	layerSwitch := s.client != nil && s.client.MemoryBackend() == config.MemoryBackendLocal
+	contextPanelMu.Lock()
+	defer contextPanelMu.Unlock()
+	return snapshotContextPanelLocked(cp, layerSwitch)
 }
 
 // renderContextHeader 渲染头部（56 高）：图标块、标题与副标题、Finder 与「完成」。
 func renderContextHeader(s *chatState) {
-	readSnap := func() contextPanelSnapshot {
-		if s != nil {
-			s.track()
-		}
-		return snapshotContextPanel(s)
-	}
-	initSnap := readSnap()
+	snapSig := s.contextPanelSignal()
+	globalMemo := ui.NewMemo(func() bool {
+		return snapSig.Get().global
+	})
+	layerSwitchMemo := ui.NewMemo(func() bool {
+		return snapSig.Get().layerSwitch
+	})
+	noPathMemo := ui.NewMemo(func() bool {
+		return snapSig.Get().path == ""
+	})
 	// 标题行同时是弹窗的拖拽把手。
 	modalDragHandle(modalDragContextPanel, ui.Row().Key("context-modal-header").
 		Style(ui.Style{Height: style.Px(panelHeaderHeight), Width: style.Fill, Padding: style.Pad(
@@ -252,7 +370,7 @@ func renderContextHeader(s *chatState) {
 				Style(ui.Style{Justify: style.Center}).
 				Children(func() {
 					ui.Text(func() string {
-						if readSnap().global {
+						if globalMemo.Get() {
 							return locale.T("cmpCtxGlobalMemory")
 						}
 						return locale.T("cmpHeaderProjectDocs")
@@ -261,14 +379,14 @@ func renderContextHeader(s *chatState) {
 
 			ui.Spacer()
 			// 全局层只有本地记忆后端会读，nmem 后端不提供层切换，面板固定在项目层。
-			ui.Show(func() bool { return readSnap().layerSwitch }, func() {
+			ui.Show(layerSwitchMemo, func() {
 				initIndex := 0
-				if initSnap.global {
+				if snapSig.Peek().global {
 					initIndex = 1
 				}
 				indexSig := ui.NewSignal(initIndex)
 				ui.Watch(func() int {
-					if readSnap().global {
+					if globalMemo.Get() {
 						return 1
 					}
 					return 0
@@ -288,7 +406,7 @@ func renderContextHeader(s *chatState) {
 			Button(ButtonOpts{
 				Icon:     IconFolderOpen(),
 				Text:     locale.T("cmpCtxOpenInFileManager", "name", openInFileManagerName()),
-				Disabled: func() bool { return readSnap().path == "" },
+				Disabled: noPathMemo.Get,
 				OnClick: func() {
 					if p := snapshotContextPanel(s).path; p != "" {
 						revealContextItem(filepath.Join(p, filepath.FromSlash(projctx.DirName)))
@@ -307,12 +425,21 @@ func renderContextHeader(s *chatState) {
 
 // renderContextNav 渲染左侧竖排文档目录：四篇标准文档一组，自定义文档一组，新建入口固定在列表底部。
 func renderContextNav(s *chatState) {
-	readSnap := func() contextPanelSnapshot {
-		if s != nil {
-			s.track()
+	snapSig := s.contextPanelSignal()
+	navMemo := ui.NewMemoFunc(func() contextNavKey {
+		snap := snapSig.Get()
+		return contextNavKey{
+			path:      snap.path,
+			section:   snap.section,
+			dirty:     snap.dirty,
+			conflict:  snap.conflict,
+			manifest:  snap.manifest,
+			draftRefs: snap.draftRefs,
 		}
-		return snapshotContextPanel(s)
-	}
+	}, contextNavKeyEqual)
+	noPathMemo := ui.NewMemo(func() bool {
+		return snapSig.Get().path == ""
+	})
 	ui.Column().Key("context-nav").
 		Label("context-nav").
 		Style(ui.Style{Width: style.Px(contextNavWidth), NoShrink: true, Height: style.Fill, Background: ThemeSidebarBg(), Borders: style.Pad(
@@ -322,21 +449,36 @@ func renderContextNav(s *chatState) {
 				Label("context-nav-scroll").
 				Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Padding: style.Pad(Space3, Space2)}).
 				Children(func() {
-					ui.Dynamic(func() {
-						snap := readSnap()
-						standard := snap.manifest.Standard()
-						customs := snap.manifest.Custom()
-						ui.Column().Key("context-nav-groups").
-							Style(ui.Style{Width: style.Fill, Gap: Space4}).
-							Children(func() {
-								renderContextNavGroup(s, snap, "standard", locale.T("cmpCtxStandardDocs"), standard, locale.T("cmpCtxNoProjectLinked"))
-								emptyCustom := locale.T("cmpCtxNoCustomDocs")
-								if snap.path == "" {
-									emptyCustom = "—"
-								}
-								renderContextNavGroup(s, snap, "custom", locale.T("cmpCtxCustomDocs"), customs, emptyCustom)
-							})
-					})
+					ui.Column().Key("context-nav-groups").
+						Style(ui.Style{Width: style.Fill, Gap: Space4}).
+						Children(func() {
+							ui.Column().Key("context-nav-group-standard").
+								Style(ui.Style{Width: style.Fill, Gap: Space0}).
+								Children(func() {
+									ui.Dynamic(func() {
+										if contextPanelRenderHook != nil {
+											contextPanelRenderHook()
+										}
+										nav := navMemo.Get()
+										renderContextNavGroupBody(s, nav, "standard", locale.T("cmpCtxStandardDocs"), nav.manifest.Standard(), locale.T("cmpCtxNoProjectLinked"))
+									})
+								})
+							ui.Column().Key("context-nav-group-custom").
+								Style(ui.Style{Width: style.Fill, Gap: Space0}).
+								Children(func() {
+									ui.Dynamic(func() {
+										if contextPanelRenderHook != nil {
+											contextPanelRenderHook()
+										}
+										nav := navMemo.Get()
+										emptyCustom := locale.T("cmpCtxNoCustomDocs")
+										if nav.path == "" {
+											emptyCustom = "—"
+										}
+										renderContextNavGroupBody(s, nav, "custom", locale.T("cmpCtxCustomDocs"), nav.manifest.Custom(), emptyCustom)
+									})
+								})
+						})
 				})
 
 			ui.Column().Key("context-nav-footer").
@@ -345,7 +487,7 @@ func renderContextNav(s *chatState) {
 					hovered := ui.NewSignal(false)
 					newBtn := contextBaseButton("context-nav-new-doc-btn", locale.T("cmpCtxNewCustomDoc")).
 						Style(func() ui.Style {
-							hasPath := readSnap().path != ""
+							hasPath := !noPathMemo.Get()
 							st := contextBaseButtonStyle().With(ui.Style{
 								Width:   style.Fill,
 								Height:  style.Px(ControlLG),
@@ -360,7 +502,7 @@ func renderContextNav(s *chatState) {
 							return st
 						}).
 						Tooltip(locale.T("cmpCtxNewCustomDoc")).
-						Disabled(func() bool { return readSnap().path == "" }).
+						Disabled(noPathMemo.Get).
 						OnHover(hovered.Set).
 						OnClick(func() {
 							if snapshotContextPanel(s).path != "" {
@@ -376,8 +518,8 @@ func renderContextNav(s *chatState) {
 		})
 }
 
-func renderContextNavGroup(s *chatState, snap contextPanelSnapshot, key, title string, docs []projctx.DocInfo, emptyText string) {
-	ui.Column().Key("context-nav-group-" + key).
+func renderContextNavGroupBody(s *chatState, nav contextNavKey, key, title string, docs []projctx.DocInfo, emptyText string) {
+	ui.Column().
 		Style(ui.Style{Width: style.Fill, Gap: Space0}).
 		Children(func() {
 			ui.Row().Key("context-nav-head-" + key).
@@ -392,16 +534,16 @@ func renderContextNavGroup(s *chatState, snap contextPanelSnapshot, key, title s
 				return
 			}
 			for _, doc := range docs {
-				renderContextNavRow(s, snap, doc)
+				renderContextNavRow(s, nav, doc)
 			}
 		})
 }
 
-func renderContextNavRow(s *chatState, snap contextPanelSnapshot, doc projctx.DocInfo) {
+func renderContextNavRow(s *chatState, nav contextNavKey, doc projctx.DocInfo) {
 	ref := contextDocRef(doc)
-	selected := snap.section == ref
-	hasDraft := (selected && snap.dirty) || snap.draftRefs[ref]
-	hasConflict := selected && snap.conflict
+	selected := nav.section == ref
+	hasDraft := (selected && nav.dirty) || nav.draftRefs[ref]
+	hasConflict := selected && nav.conflict
 
 	tooltip := doc.Subtitle
 	if !doc.Standard {
@@ -479,16 +621,17 @@ func renderContextNavRow(s *chatState, snap contextPanelSnapshot, doc projctx.Do
 
 // renderContextModeSwitch 渲染「编辑 / 预览」分段控件。
 func renderContextModeSwitch(s *chatState, editing bool) {
+	snapSig := s.contextPanelSignal()
+	editingMemo := ui.NewMemo(func() bool {
+		return snapSig.Get().editing
+	})
 	initIndex := 1
 	if editing {
 		initIndex = 0
 	}
 	indexSig := ui.NewSignal(initIndex)
 	ui.Watch(func() int {
-		if s != nil {
-			s.track()
-		}
-		if snapshotContextPanel(s).editing {
+		if editingMemo.Get() {
 			return 0
 		}
 		return 1
@@ -506,17 +649,17 @@ func renderContextModeSwitch(s *chatState, editing bool) {
 			contextPanelMu.Lock()
 			cp.editing = idx == 0
 			contextPanelMu.Unlock()
+			publishContextPanel(s)
 		}
 		s.invalidate()
 	}).Label(locale.T("cmpCtxEditOrPreview")).Style(ui.Style{NoShrink: true})
 }
 
 // renderContextConflictBanner 渲染并发冲突横幅（danger 12% 背景）。
-func renderContextConflictBanner(s *chatState, conflict bool) {
+func renderContextConflictBanner(s *chatState, conflict bool, msg string) {
 	if !conflict {
 		return
 	}
-	msg := snapshotContextPanel(s).conflictMsg
 	if msg == "" {
 		msg = locale.T("cmpCtxConflictMsg")
 	}
@@ -552,16 +695,27 @@ func renderContextErrorBanner(s *chatState, errMsg string) {
 
 // renderContextDocView 渲染文档详情行、章节跳转条与内容区（编辑 TextArea / 预览 markdown）。
 func renderContextDocView(s *chatState) {
-	readSnap := func() contextPanelSnapshot {
-		if s != nil {
-			s.track()
-		}
-		return snapshotContextPanel(s)
-	}
+	snapSig := s.contextPanelSignal()
 	selectedMemo := ui.NewMemo(func() string {
-		return readSnap().selected
+		return snapSig.Get().selected
+	})
+	hasHeadingsMemo := ui.NewMemo(func() bool {
+		return len(snapSig.Get().headings) > 0
+	})
+	bodyKeyMemo := ui.NewMemo(func() string {
+		snap := snapSig.Get()
+		return fmt.Sprintf("%s\x00%v\x00%s", snap.selected, snap.editing, snap.path)
+	})
+	draftMemo := ui.NewMemo(func() string {
+		return snapSig.Get().draft
+	})
+	jumpSeqMemo := ui.NewMemo(func() uint64 {
+		return snapSig.Get().jumpSeq
 	})
 	ui.Dynamic(func() {
+		if contextPanelRenderHook != nil {
+			contextPanelRenderHook()
+		}
 		selected := selectedMemo.Get()
 		if selected == "" {
 			ui.Column().Key("context-doc-empty").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill, Align: style.Center, Justify: style.Center}).Children(func() {
@@ -582,27 +736,24 @@ func renderContextDocView(s *chatState) {
 		}
 		filePath := filepath.Join(initSnap.path, filepath.FromSlash(doc.RelativePath()))
 
-		ui.Column().Key("context-doc-view").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
+		ui.Column().Key("context-doc-view-" + selected).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
 			renderContextDocDetails(s, doc, filePath)
-			ui.Show(func() bool { return len(readSnap().headings) > 0 }, func() {
+			ui.Show(hasHeadingsMemo, func() {
 				renderContextHeadingBar(s)
 			})
 
-			bodyKeyMemo := ui.NewMemo(func() string {
-				snap := readSnap()
-				return fmt.Sprintf("%s\x00%v\x00%s", snap.selected, snap.editing, snap.path)
-			})
 			ui.Column().Key("context-doc-body").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Padding: style.Pad(contextModalPadding)}).Children(func() {
 				ui.Dynamic(func() {
+					if contextPanelRenderHook != nil {
+						contextPanelRenderHook()
+					}
 					_ = bodyKeyMemo.Get()
 					snap := snapshotContextPanel(s)
 					curFilePath := filepath.Join(snap.path, filepath.FromSlash(doc.RelativePath()))
 					if snap.editing {
 						draftSig := ui.NewSignal(snap.draft)
 						lastSynced := snap.draft
-						ui.Watch(func() string {
-							return readSnap().draft
-						}, func(d, _ string) {
+						ui.Watch(draftMemo.Get, func(d, _ string) {
 							if d != lastSynced {
 								lastSynced = d
 								if draftSig.Peek() != d {
@@ -627,7 +778,7 @@ func renderContextDocView(s *chatState) {
 								TextColor: ThemePrimaryText(), Background: style.Transparent, BorderColor: style.Transparent, Padding: style.Pad(0),
 							})
 						ui.Effect(func() {
-							_ = readSnap()
+							_ = jumpSeqMemo.Get()
 							if offset, ok := s.consumeContextEditorJump(draftSig.Peek()); ok {
 								ta.Focus()
 								ta.SetTextSelection(offset, offset)
@@ -640,9 +791,9 @@ func renderContextDocView(s *chatState) {
 							scroll = scroll.TrackScroll(scrollState)
 						}
 						scroll.Children(func() {
-							mdView := markdown.View(func() string { return readSnap().draft }, mdOpts)
+							mdView := markdown.View(draftMemo.Get, mdOpts)
 							mdView.Key("context-markdown-" + doc.File)
-							ui.Watch(func() uint64 { return readSnap().jumpSeq }, func(seq, _ uint64) {
+							ui.Watch(jumpSeqMemo.Get, func(seq, _ uint64) {
 								if seq == 0 {
 									return
 								}
@@ -660,6 +811,25 @@ func renderContextDocView(s *chatState) {
 }
 
 func renderContextHeadingBar(s *chatState) {
+	snapSig := s.contextPanelSignal()
+	headingsListMemo := ui.NewMemoFunc(func() []contextDocHeading {
+		return snapSig.Get().headings
+	}, slices.Equal)
+	jumpIdxMemo := ui.NewMemo(func() int {
+		return snapSig.Get().jumpHeadingIdx
+	})
+	type indexedHeading struct {
+		index   int
+		heading contextDocHeading
+	}
+	itemsMemo := ui.NewMemoFunc(func() []indexedHeading {
+		headings := headingsListMemo.Get()
+		out := make([]indexedHeading, len(headings))
+		for i, h := range headings {
+			out[i] = indexedHeading{index: i, heading: h}
+		}
+		return out
+	}, slices.Equal)
 	ui.Row().Key("context-heading-bar").
 		Label("context-heading-bar").
 		Style(ui.Style{Width: style.Fill, NoShrink: true, Background: ThemeSidebarBg(), Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeHairline()}).
@@ -667,52 +837,47 @@ func renderContextHeadingBar(s *chatState) {
 			ui.Row().Key("context-heading-scroll").
 				Style(ui.Style{Width: style.Fill, Overflow: style.ScrollX, Padding: style.Pad(Space2, contextModalPadding)}).
 				Children(func() {
-					ui.Dynamic(func() {
-						if s != nil {
-							s.track()
-						}
-						snap := snapshotContextPanel(s)
-						ui.Row().Key("context-heading-row").
-							Style(ui.Style{Gap: Space1, Align: style.Center}).
-							Children(func() {
-								for i, h := range snap.headings {
-									idx := i
-									heading := h
-									active := snap.jumpHeadingIdx == i
-									hovered := ui.NewSignal(false)
-									btn := contextBaseButton(fmt.Sprintf("context-heading-btn-%d", i), heading.title).
-										Style(func() ui.Style {
-											st := contextBaseButtonStyle().With(ui.Style{
-												Height:   style.Px(ControlXS),
-												Padding:  style.Pad(0, Space2),
-												Radius:   RadiusPill,
-												NoShrink: true,
-												Cursor:   style.CursorPointer,
-											}).With(motionFeedback())
-											if active {
-												st.Background = ThemeAccentSubtle()
-											} else if hovered.Get() {
-												st.Background = ThemeOverlayHover()
-											}
-											return st
-										}).
-										OnHover(hovered.Set).
-										OnClick(func() { s.jumpToContextHeading(idx) })
-									btn.Children(func() {
-										ui.Text(heading.title).Style(func() ui.Style {
-											st := ui.Style{FontSize: uiFont(TypeCaption), MaxLines: 1, TextColor: ThemeSecondaryText()}
-											if active {
-												st.TextColor = ThemeAccent()
-												st.FontWeight = style.Weight(weightFor(600))
-											} else if hovered.Get() {
-												st.TextColor = ThemePrimaryText()
-											}
-											return st
-										})
+					ui.Row().Key("context-heading-row").
+						Style(ui.Style{Gap: Space1, Align: style.Center}).
+						Children(func() {
+							ui.For(itemsMemo, func(item indexedHeading) int { return item.index }, func(item indexedHeading) {
+								idx := item.index
+								heading := item.heading
+								hovered := ui.NewSignal(false)
+								btn := contextBaseButton(fmt.Sprintf("context-heading-btn-%d", idx), heading.title).
+									Style(func() ui.Style {
+										active := jumpIdxMemo.Get() == idx
+										st := contextBaseButtonStyle().With(ui.Style{
+											Height:   style.Px(ControlXS),
+											Padding:  style.Pad(0, Space2),
+											Radius:   RadiusPill,
+											NoShrink: true,
+											Cursor:   style.CursorPointer,
+										}).With(motionFeedback())
+										if active {
+											st.Background = ThemeAccentSubtle()
+										} else if hovered.Get() {
+											st.Background = ThemeOverlayHover()
+										}
+										return st
+									}).
+									OnHover(hovered.Set).
+									OnClick(func() { s.jumpToContextHeading(idx) })
+								btn.Children(func() {
+									ui.Text(heading.title).Style(func() ui.Style {
+										active := jumpIdxMemo.Get() == idx
+										st := ui.Style{FontSize: uiFont(TypeCaption), MaxLines: 1, TextColor: ThemeSecondaryText()}
+										if active {
+											st.TextColor = ThemeAccent()
+											st.FontWeight = style.Weight(weightFor(600))
+										} else if hovered.Get() {
+											st.TextColor = ThemePrimaryText()
+										}
+										return st
 									})
-								}
+								})
 							})
-					})
+						})
 				})
 		})
 }
@@ -741,22 +906,25 @@ func contextPreviewMarkdownOpts(s *chatState, filePath string, snap contextPanel
 	if snap.jumpSeq > 0 && snap.jumpHeadingIdx >= 0 {
 		targetIdx := snap.jumpHeadingIdx
 		opts.Anchor = func() string { return fmt.Sprintf("h2-%d", targetIdx) }
-		opts.AnchorBlock = func(d *parser.Document, _ string) int {
-			seen := 0
-			for b := 1; b < d.Len(); b++ {
-				blk := d.Block(b)
-				if blk.Kind == parser.Heading && blk.Level == 2 {
-					if seen == targetIdx {
-						return b
-					}
-					seen++
-				}
-			}
-			return -1
-		}
 	} else {
 		opts.Anchor = nil
-		opts.AnchorBlock = nil
+	}
+	opts.AnchorBlock = func(d *parser.Document, anchor string) int {
+		var targetIdx int
+		if _, err := fmt.Sscanf(anchor, "h2-%d", &targetIdx); err != nil || targetIdx < 0 {
+			return -1
+		}
+		seen := 0
+		for b := 1; b < d.Len(); b++ {
+			blk := d.Block(b)
+			if blk.Kind == parser.Heading && blk.Level == 2 {
+				if seen == targetIdx {
+					return b
+				}
+				seen++
+			}
+		}
+		return -1
 	}
 	return opts, scrollState
 }
@@ -764,12 +932,21 @@ func contextPreviewMarkdownOpts(s *chatState, filePath string, snap contextPanel
 // renderContextDocDetails 渲染 40 高的文档详情行：文件名 • 副标题、已保存徽标、外部编辑、
 // 「编辑 / 预览」分段控件、Spinner、保存。
 func renderContextDocDetails(s *chatState, doc projctx.DocInfo, filePath string) {
-	readSnap := func() contextPanelSnapshot {
-		if s != nil {
-			s.track()
+	snapSig := s.contextPanelSignal()
+	showSavedMemo := ui.NewMemo(func() bool {
+		return snapSig.Get().showSaved
+	})
+	savingMemo := ui.NewMemo(func() bool {
+		return snapSig.Get().saving
+	})
+	saveBtnMemo := ui.NewMemo(func() contextSaveBtnState {
+		snap := snapSig.Get()
+		return contextSaveBtnState{
+			saving:   snap.saving,
+			dirty:    snap.dirty,
+			conflict: snap.conflict,
 		}
-		return snapshotContextPanel(s)
-	}
+	})
 	ui.Row().Key("context-doc-details").
 		Style(ui.Style{Height: style.Px(contextDocRowHeight), Width: style.Fill, Padding: style.Pad(0, contextModalPadding), Gap: Space3, Align: style.Center, Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder()}).
 		Children(func() {
@@ -783,7 +960,7 @@ func renderContextDocDetails(s *chatState, doc projctx.DocInfo, filePath string)
 						Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, MinWidth: style.Px(0), TextColor: ThemeSecondaryText()})
 				})
 
-			ui.Show(func() bool { return readSnap().showSaved }, func() {
+			ui.Show(showSavedMemo, func() {
 				Capsule(CapsuleProps{
 					Key:  "context-saved-badge",
 					Text: locale.T("cmpCtxSaved"),
@@ -808,28 +985,28 @@ func renderContextDocDetails(s *chatState, doc projctx.DocInfo, filePath string)
 				Variant: ButtonGhost,
 			}).Key("context-open-editor-btn")
 
-			ui.Show(func() bool { return readSnap().saving }, func() {
+			ui.Show(savingMemo, func() {
 				LoadingIndicator(nil, "", IconSM)
 			})
 
-			renderContextModeSwitch(s, readSnap().editing)
+			renderContextModeSwitch(s, snapSig.Peek().editing)
 
 			canSave := func() bool {
-				snap := readSnap()
-				return !snap.saving && snap.dirty && !snap.conflict
+				st := saveBtnMemo.Get()
+				return !st.saving && st.dirty && !st.conflict
 			}
 			saveColor := func() style.Color {
-				snap := readSnap()
-				if snap.dirty || snap.conflict {
+				st := saveBtnMemo.Get()
+				if st.dirty || st.conflict {
 					return ThemeOnAccent()
 				}
 				return ThemeSecondaryText()
 			}
 			b := contextBaseButton("context-save-btn", locale.T("commonSave")).
 				Style(func() ui.Style {
-					snap := readSnap()
+					st := saveBtnMemo.Get()
 					saveBg := ThemeHover()
-					if snap.dirty || snap.conflict {
+					if st.dirty || st.conflict {
 						saveBg = ThemeAccent()
 					}
 					return contextBaseButtonStyle().With(ui.Style{
@@ -841,7 +1018,8 @@ func renderContextDocDetails(s *chatState, doc projctx.DocInfo, filePath string)
 				}).
 				Disabled(func() bool { return !canSave() }).
 				OnClick(func() {
-					if canSave() {
+					cur := snapshotContextPanel(s)
+					if !cur.saving && cur.dirty && !cur.conflict {
 						s.saveContextDoc()
 					}
 				})
@@ -863,17 +1041,14 @@ func renderContextLeaveConfirm(s *chatState) {
 	if cp == nil {
 		return
 	}
-	readLeaveOpen := func() bool {
-		if s != nil {
-			s.track()
-		}
-		contextPanelMu.Lock()
-		open := cp.open && cp.leaveOpen
-		contextPanelMu.Unlock()
-		return open
-	}
-	leaveSig := ui.NewSignal(readLeaveOpen())
-	ui.Watch(readLeaveOpen, func(on, _ bool) {
+	snapSig := s.contextPanelSignal()
+	leaveOpenMemo := ui.NewMemo(func() bool {
+		snap := snapSig.Get()
+		return snap.open && snap.leaveOpen
+	})
+	initLeave := snapSig.Peek()
+	leaveSig := ui.NewSignal(initLeave.open && initLeave.leaveOpen)
+	ui.Watch(leaveOpenMemo.Get, func(on, _ bool) {
 		if leaveSig.Peek() != on {
 			leaveSig.Set(on)
 		}
@@ -897,19 +1072,19 @@ const contextCreateDialogHeight float32 = 240
 
 // renderContextCreateDialog 渲染「新建自定义文档」的输入对话框。
 func renderContextCreateDialog(s *chatState) {
-	readState := func() (bool, string, string) {
-		if s != nil {
-			s.track()
-		}
-		snap := snapshotContextPanel(s)
-		return snap.creating, snap.newName, snap.err
-	}
-	initCreating, _, _ := readState()
+	snapSig := s.contextPanelSignal()
+	creatingMemo := ui.NewMemo(func() bool {
+		return snapSig.Get().creating
+	})
+	newNameMemo := ui.NewMemo(func() string {
+		return snapSig.Get().newName
+	})
+	errMemo := ui.NewMemo(func() string {
+		return snapSig.Get().err
+	})
+	initCreating := snapSig.Peek().creating
 	creatingSig := ui.NewSignal(initCreating)
-	ui.Watch(func() bool {
-		c, _, _ := readState()
-		return c
-	}, func(on, _ bool) {
+	ui.Watch(creatingMemo.Get, func(on, _ bool) {
 		if creatingSig.Peek() != on {
 			creatingSig.Set(on)
 		}
@@ -917,20 +1092,17 @@ func renderContextCreateDialog(s *chatState) {
 	ui.Watch(creatingSig.Get, func(on, prev bool) {
 		if prev && !on {
 			modalDragReset(modalDragContextCreate)
-			if c, _, _ := readState(); c {
+			if snapshotContextPanel(s).creating {
 				s.cancelCreateContextDoc()
 			}
 		}
 	})
 	winSize := ui.Current().Size()
 	Sheet(SheetProps{Key: modalDragContextCreate, CardKey: "context-create-card", Label: "context-create-card", Open: creatingSig}, func() {
-		_, initName, _ := readState()
+		initName := snapSig.Peek().newName
 		nameSig := ui.NewSignal(initName)
 		lastSynced := initName
-		ui.Watch(func() string {
-			_, name, _ := readState()
-			return name
-		}, func(name, _ string) {
+		ui.Watch(newNameMemo.Get, func(name, _ string) {
 			if name != lastSynced {
 				lastSynced = name
 				if nameSig.Peek() != name {
@@ -965,16 +1137,13 @@ func renderContextCreateDialog(s *chatState) {
 						contextPanelMu.Lock()
 						cp.newName = value
 						contextPanelMu.Unlock()
+						publishContextPanel(s)
 					},
 				})
 				ui.Show(func() bool {
-					_, _, errMsg := readState()
-					return errMsg != ""
+					return errMemo.Get() != ""
 				}, func() {
-					ui.Text(func() string {
-						_, _, errMsg := readState()
-						return errMsg
-					}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Width: style.Fill})
+					ui.Text(errMemo.Get).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Width: style.Fill})
 				})
 				FormActions("context-create-actions", func() {
 					Button(ButtonOpts{

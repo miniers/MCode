@@ -38,6 +38,8 @@ func sidebarStewardSectionVisible(s *chatState) bool {
 type sidebarStewardMode struct {
 	kind     string // "attention", "disabled", "steward"
 	threadID string
+	nickname string
+	avatar   string
 }
 
 func renderSidebarStewardSection(s *chatState) {
@@ -50,10 +52,12 @@ func renderSidebarStewardSection(s *chatState) {
 			return sidebarStewardMode{kind: "attention"}
 		}
 		if enabled, known := s.stewardEnabledState(); known && !enabled {
-			return sidebarStewardMode{kind: "disabled"}
+			nickname, avatar := s.stewardIdentity()
+			return sidebarStewardMode{kind: "disabled", nickname: nickname, avatar: avatar}
 		}
 		if threadID := s.stewardThreadID(); threadID != "" {
-			return sidebarStewardMode{kind: "steward", threadID: threadID}
+			nickname, avatar := s.stewardIdentity()
+			return sidebarStewardMode{kind: "steward", threadID: threadID, nickname: nickname, avatar: avatar}
 		}
 		return sidebarStewardMode{kind: "attention"}
 	})
@@ -61,10 +65,10 @@ func renderSidebarStewardSection(s *chatState) {
 		m := mode.Get()
 		switch m.kind {
 		case "disabled":
-			renderSidebarStewardDisabledRow(s)
+			renderSidebarStewardDisabledRow(s, m.nickname, m.avatar)
 			renderAttentionInboxEntry(s)
 		case "steward":
-			renderSidebarStewardRow(s, m.threadID)
+			renderSidebarStewardRow(s, m.threadID, m.nickname, m.avatar)
 		default:
 			renderAttentionInboxEntry(s)
 		}
@@ -76,8 +80,7 @@ const settingsPageSteward = "steward"
 
 // renderSidebarStewardDisabledRow 渲染总管未启用时的置灰行：头像与标签，
 // 点行不建会话，直接打开设置面板并定位到「启用总管」那一行。
-func renderSidebarStewardDisabledRow(s *chatState) {
-	nickname, avatar := s.stewardIdentity()
+func renderSidebarStewardDisabledRow(s *chatState, nickname, avatar string) {
 	label := locale.T("sideStewardDisabledLabel", "name", stewardLabel(nickname))
 
 	row := ui.Row().Key("sidebar-steward-disabled").
@@ -142,9 +145,8 @@ func stewardSelected(s *chatState, threadID string) bool {
 }
 
 // renderSidebarStewardRow 渲染合并后的总管行。
-func renderSidebarStewardRow(s *chatState, threadID string) {
+func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 	c := ui.Current()
-	nickname, avatar := s.stewardIdentity()
 
 	// 待处理数据与「待处理」行同源：同一份数量、同一套订阅与同一张浮层，
 	// 合并成一行后不需要第二套状态。

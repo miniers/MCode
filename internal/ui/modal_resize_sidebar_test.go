@@ -12,8 +12,8 @@ func TestSidebarSmallDialogs_Resize(t *testing.T) {
 		open            func(*chatState)
 		render          func(*chatState)
 	}{
-		{"rename", modalDragRenameThread, "modal-rename-card", func(s *chatState) { s.renameModalOpen = true }, renderRenameThreadModal},
-		{"worktree", modalDragWorktreeMove, "modal-worktree-move-card", func(s *chatState) { getWorktreeUIState(s).moveOpen = true }, renderWorktreeMoveModal},
+		{"rename", modalDragRenameThread, "modal-rename-card", func(s *chatState) { s.openRenameModal("t1", "") }, renderRenameThreadModal},
+		{"worktree", modalDragWorktreeMove, "modal-worktree-move-card", func(s *chatState) { s.openWorktreeMove("t1") }, renderWorktreeMoveModal},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newChatState(NewFakeClient())

@@ -188,11 +188,7 @@ func TestSidebarStateGroupsSearchFlattens(t *testing.T) {
 	if err := tt.Click("搜索对话..."); err != nil {
 		t.Fatalf("click 搜索对话... failed: %v", err)
 	}
-	q := getSearchQuery(state)
-	if q == nil {
-		t.Fatal("搜索框状态未初始化")
-	}
-	*q = "空闲"
+	setSidebarSearchQuery(state, "空闲")
 	state.invalidate()
 	waitFor(t, tt, func() bool {
 		_, ok := tt.Find("打开会话 A-空闲6")
@@ -234,6 +230,8 @@ func TestSidebarVisibleThreadsMatchRenderedOrder(t *testing.T) {
 	state.collapsedProj["pa"] = true
 	state.threadsByProj["pb"] = append(state.threadsByProj["pb"], Thread{ID: "sleep", ProjectID: "pb", Title: "休眠", Dormant: true})
 	state.mu.Unlock()
+	state.publishCatalog()
+	state.publishSidebarLayout()
 	state.invalidate()
 	tt.Frame()
 	tt.Advance(motionUnfold + time.Second)

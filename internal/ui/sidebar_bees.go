@@ -39,6 +39,7 @@ func SetBeeFolded(parentID string, folded bool) {
 	sidebarBeesMu.Lock()
 	sidebarBeeFolded[parentID] = folded
 	sidebarBeesMu.Unlock()
+	bumpAllSidebarBeesSignals()
 }
 
 // ToggleBeeFold 切换指定父会话的 bees 折叠状态。未记录时默认折叠，第一次切换变为展开。
@@ -50,6 +51,7 @@ func ToggleBeeFold(parentID string) {
 	}
 	sidebarBeeFolded[parentID] = !folded
 	sidebarBeesMu.Unlock()
+	bumpAllSidebarBeesSignals()
 }
 
 // ResetBeeFolded 清空折叠状态，供测试或重置使用。
@@ -57,6 +59,7 @@ func ResetBeeFolded() {
 	sidebarBeesMu.Lock()
 	sidebarBeeFolded = make(map[string]bool)
 	sidebarBeesMu.Unlock()
+	bumpAllSidebarBeesSignals()
 }
 
 // IsBeeShowAll 判断指定父会话是否手动展开了自动隐藏的空闲子代理。默认不展开（返回 false）。
@@ -75,6 +78,7 @@ func SetBeeShowAll(parentID string, showAll bool) {
 		delete(sidebarBeeShowAll, parentID)
 	}
 	sidebarBeesMu.Unlock()
+	bumpAllSidebarBeesSignals()
 }
 
 // ToggleBeeShowAll 切换指定父会话「手动显示全部子代理」状态。
@@ -86,6 +90,7 @@ func ToggleBeeShowAll(parentID string) {
 		sidebarBeeShowAll[parentID] = true
 	}
 	sidebarBeesMu.Unlock()
+	bumpAllSidebarBeesSignals()
 }
 
 // ResetBeeShowAll 清空手动展开全部子代理状态，供测试或重置使用。
@@ -93,6 +98,7 @@ func ResetBeeShowAll() {
 	sidebarBeesMu.Lock()
 	sidebarBeeShowAll = make(map[string]bool)
 	sidebarBeesMu.Unlock()
+	bumpAllSidebarBeesSignals()
 }
 
 // MapBeeStatus 将原始状态与运行标记映射为统一 5 态：

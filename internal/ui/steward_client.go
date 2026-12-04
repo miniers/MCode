@@ -122,6 +122,7 @@ func (s *chatState) stewardIdentity() (string, string) {
 			st.identityAt = time.Now()
 			st.identityLoading = false
 			st.mu.Unlock()
+			publishHeaderSteward(s)
 			s.invalidate()
 		}()
 	} else {

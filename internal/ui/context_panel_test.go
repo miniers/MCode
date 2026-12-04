@@ -1013,3 +1013,60 @@ func TestContextPanelPreviewScrollResetsToTop(t *testing.T) {
 		return y > 0
 	})
 }
+
+func TestContextPanelNotRebuiltByUnrelatedInvalidate(t *testing.T) {
+	var renderCount int
+	prevHook := contextPanelRenderHook
+	contextPanelRenderHook = func() { renderCount++ }
+	t.Cleanup(func() { contextPanelRenderHook = prevHook })
+
+	fake := NewFakeClient()
+	fake.SetContextDoc("notes.md", "# Notes\n\n## Section\nBody\n")
+
+	s, view := buildRoot(fake)
+	t.Cleanup(s.close)
+	tt := ui.NewTester(view, 1200, 800)
+
+	waitChatReady(t, tt)
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyK)
+	waitFor(t, tt, func() bool {
+		_, open := tt.Find("context-modal-card")
+		return open && hasText(tt, "Notes")
+	})
+
+	if err := tt.Click("Notes"); err != nil {
+		t.Fatalf("点击 Notes 失败: %v", err)
+	}
+	cp := getContextPanelState(s)
+	waitFor(t, tt, func() bool {
+		st := lockedContextPanelCopy(cp)
+		_, hasBar := tt.Find("context-heading-bar")
+		return st.selected == "notes.md" && !st.loading && hasBar
+	})
+	tt.Frame()
+
+	countBefore := renderCount
+	if countBefore == 0 {
+		t.Fatal("打开上下文面板后应至少渲染一次动态区域")
+	}
+
+	for range 3 {
+		s.invalidate()
+		tt.Frame()
+		tt.Advance(50 * time.Millisecond)
+		tt.Frame()
+	}
+	if renderCount != countBefore {
+		t.Fatalf("无关 invalidate 不应重建上下文面板节点：before=%d after=%d", countBefore, renderCount)
+	}
+	for _, u := range tt.Untracked() {
+		if strings.Contains(u, "context_panel") {
+			t.Fatalf("上下文面板存在未追踪读取：%s", u)
+		}
+	}
+	for _, w := range tt.OwnedWrites() {
+		if strings.Contains(w, "context_panel") {
+			t.Fatalf("上下文面板存在主线程外写信号：%s", w)
+		}
+	}
+}

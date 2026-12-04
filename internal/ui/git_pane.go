@@ -506,6 +506,7 @@ func (ps *gitPaneState) run(action string) {
 	state := ps.state
 	undoSnap, undoSeq := ps.undoSnap, ps.undoSeq
 	ps.mu.Unlock()
+	publishHeaderGitSyncing(ps.owner)
 	ps.owner.invalidate()
 	go func() {
 		defer cancel()
@@ -610,6 +611,7 @@ func (ps *gitPaneState) run(action string) {
 		if disposed {
 			return
 		}
+		publishHeaderGitSyncing(ps.owner)
 		if err == nil && toast != "" {
 			ps.owner.setToast(toast)
 		}

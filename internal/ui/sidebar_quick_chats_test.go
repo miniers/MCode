@@ -147,7 +147,7 @@ func TestSidebarQuickChatsCollapseAndSearchExpand(t *testing.T) {
 	}
 
 	// 搜索时折叠态也展开并展示命中会话，且不改写折叠状态。
-	*getSearchQuery(state) = "专项"
+	setSidebarSearchQuery(state, "专项")
 	state.invalidate()
 	tt.Frame()
 
@@ -159,7 +159,7 @@ func TestSidebarQuickChatsCollapseAndSearchExpand(t *testing.T) {
 	}
 
 	// 清空搜索恢复折叠；再次点击标题行恢复展开。
-	*getSearchQuery(state) = ""
+	setSidebarSearchQuery(state, "")
 	state.invalidate()
 	tt.Frame()
 	if _, ok := tt.Find("打开会话 专项排查"); ok {

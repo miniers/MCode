@@ -1286,6 +1286,7 @@ func (h *gitHistoryState) write(ps *gitPaneState, client gitHistoryClient, workt
 	}
 	ps.syncing, ps.cancel, ps.failure, ps.progress = true, cancel, nil, git.Progress{Percent: -1}
 	ps.mu.Unlock()
+	publishHeaderGitSyncing(ps.owner)
 	h.mu.Lock()
 	h.writing, h.writeIndicator = true, false
 	h.writeSeq++
@@ -1320,6 +1321,7 @@ func (h *gitHistoryState) write(ps *gitPaneState, client gitHistoryClient, workt
 		if disposed {
 			return
 		}
+		publishHeaderGitSyncing(ps.owner)
 		if err != nil {
 			ps.fail(err)
 		} else {

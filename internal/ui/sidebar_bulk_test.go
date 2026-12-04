@@ -391,8 +391,7 @@ func TestSidebarBulk_SearchKeyboardNavigation(t *testing.T) {
 	}
 
 	// 模拟在搜索框输入文字
-	q := getSearchQuery(state)
-	*q = "搜索测试目标"
+	setSidebarSearchQuery(state, "搜索测试目标")
 	state.invalidate()
 	tt.Frame()
 

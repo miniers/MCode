@@ -741,6 +741,9 @@ func (s *chatState) loadForwardedContext(threadID string) {
 			delete(st.contexts, threadID)
 		}
 		st.mu.Unlock()
+		if err == nil && ok && strings.TrimSpace(fc.Content) != "" {
+			s.publishTimeline()
+		}
 		s.invalidate()
 	}()
 }

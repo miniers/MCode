@@ -66,11 +66,14 @@ func renderHeaderScriptsMenuButton(s *chatState, threadID string) {
 		Active: scriptsOpenSig.Get,
 		OnClick: func() {
 			togglePopoverOpen(scriptsOpenSig)
+			chatHeaderMu.Lock()
 			closeProjectActionMenus(hs, "scripts")
 			hs.titleMenuOpen = false
 			hs.branchMenuOpen = false
 			hs.commitMenuOpen = false
 			hs.auxMenuOpen = false
+			chatHeaderMu.Unlock()
+			publishHeaderMenus(s)
 			s.invalidate()
 		},
 		Variant: ButtonGhost,
@@ -420,11 +423,14 @@ func renderHeaderOpenInButton(s *chatState, threadID string) {
 		Active: openInSig.Get,
 		OnClick: func() {
 			togglePopoverOpen(openInSig)
+			chatHeaderMu.Lock()
 			closeProjectActionMenus(hs, "openin")
 			hs.titleMenuOpen = false
 			hs.branchMenuOpen = false
 			hs.commitMenuOpen = false
 			hs.auxMenuOpen = false
+			chatHeaderMu.Unlock()
+			publishHeaderMenus(s)
 			s.invalidate()
 		},
 		Variant: ButtonGhost,

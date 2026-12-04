@@ -281,6 +281,7 @@ func (s *chatState) toggleToolChip(m Message, beatTools []Message) {
 	s.expandedRev++
 	s.mu.Unlock()
 	s.holdChatPlace()
+	s.publishTimeline()
 
 	// 编辑类工具：展开胶囊时直接显示这次调用的改动，收起时一并关掉
 	// （走 toggleToolDiff 以复用它在重新展开时清掉失败缓存的逻辑）。
@@ -306,6 +307,7 @@ func (s *chatState) hideToolDetail(m Message) {
 	s.expandedRev++
 	s.mu.Unlock()
 	s.holdChatPlace()
+	s.publishTimeline()
 	s.invalidate()
 }
 
@@ -915,6 +917,7 @@ func renderToolDetail(s *chatState, m Message) {
 								s.expandedRev++
 								s.mu.Unlock()
 								s.holdChatPlace()
+								s.publishTimeline()
 								s.invalidate()
 							}})
 						})

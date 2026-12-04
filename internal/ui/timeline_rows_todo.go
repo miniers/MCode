@@ -459,6 +459,7 @@ func (s *chatState) toggleTodoCard(msgID string, open bool) {
 	s.expandedRev++
 	s.mu.Unlock()
 	s.holdChatPlace()
+	s.publishTimeline()
 	s.invalidate()
 }
 

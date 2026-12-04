@@ -135,9 +135,11 @@ func stopStewardBoardWatch(s *chatState) {
 	stop := b.stop
 	b.stop = nil
 	s.mu.Unlock()
+	publishHeaderSteward(s)
 	if stop != nil {
 		stop()
 	}
+	s.publishTimeline()
 }
 
 func (s *chatState) syncStewardBoard(active bool) {
@@ -204,6 +206,10 @@ func (s *chatState) loadStewardBoard(generation uint64) {
 			b.rev++
 		}
 		s.mu.Unlock()
+		publishHeaderSteward(s)
+		if err == nil {
+			s.publishTimeline()
+		}
 		s.invalidate()
 		if pending {
 			s.loadStewardBoard(generation)

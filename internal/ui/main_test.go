@@ -68,6 +68,8 @@ func TestMain(m *testing.M) {
 	newStewardSecretStore = func() config.SecretStore { return config.NewMemorySecretStore() }
 	// 休眠提示音在测试里静音，避免测试进程打开音频设备。
 	playDormantChimeFn = func() {}
+	// headless 测试没有主循环，mygo.RunOnMain 会永久阻塞；验证原生浮窗的测试自行替换（见 flyout_test.go）。
+	flyoutRunOnMain = func(func()) {}
 
 	// 自建 worktree 重新识别也有限频；测试需要每次 messagesRev 变化都立即重新识别，故置 0。
 	aiWorktreeRedetectInterval = 0

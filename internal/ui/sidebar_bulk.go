@@ -692,6 +692,7 @@ func (s *chatState) handleSearchKey(k ui.TextKey, matches []Thread) bool {
 		}
 		s.searchFocusInput = true
 		s.mu.Unlock()
+		bumpSidebarSearchFocusSignal(s)
 		if targetID != "" {
 			s.closeWorkspace()
 			s.selectThread(targetID)

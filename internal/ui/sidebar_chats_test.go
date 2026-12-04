@@ -326,7 +326,7 @@ func TestChatsSidebarSectionHiddenInActivityAndSearch(t *testing.T) {
 	}
 
 	// (c) 侧栏搜索词非空时，「对话」段不渲染。
-	*getSearchQuery(state) = "项目"
+	setSidebarSearchQuery(state, "项目")
 	state.invalidate()
 	tt.Frame()
 	if _, ok := tt.Find("新建对话"); ok {
@@ -337,7 +337,7 @@ func TestChatsSidebarSectionHiddenInActivityAndSearch(t *testing.T) {
 	}
 
 	// 清空搜索词后恢复显示。
-	*getSearchQuery(state) = ""
+	setSidebarSearchQuery(state, "")
 	state.invalidate()
 	tt.Frame()
 	if _, ok := tt.Find("新建对话"); !ok {
@@ -376,7 +376,7 @@ func TestChatsSidebarSearchTreeView(t *testing.T) {
 		return hasText(tt, "闲聊一号") && hasText(tt, "项目会话")
 	})
 
-	*getSearchQuery(state) = "闲聊"
+	setSidebarSearchQuery(state, "闲聊")
 	state.invalidate()
 	tt.Frame()
 
@@ -392,7 +392,7 @@ func TestChatsSidebarSearchTreeView(t *testing.T) {
 	}
 
 	// 对话项目名不参与匹配。
-	*getSearchQuery(state) = "内置对话"
+	setSidebarSearchQuery(state, "内置对话")
 	state.invalidate()
 	tt.Frame()
 	if !hasText(tt, "无结果") {
@@ -434,7 +434,7 @@ func TestChatsSidebarSearchActivityView(t *testing.T) {
 	})
 
 	state.toggleActivityView()
-	*getSearchQuery(state) = "闲聊"
+	setSidebarSearchQuery(state, "闲聊")
 	state.invalidate()
 	tt.Frame()
 
@@ -482,7 +482,7 @@ func TestChatsSidebarSearchOnlyChatsNoEmptyCard(t *testing.T) {
 		return hasText(tt, "专属闲聊") && hasText(tt, "项目会话")
 	})
 
-	*getSearchQuery(state) = "专属"
+	setSidebarSearchQuery(state, "专属")
 	state.invalidate()
 	tt.Frame()
 
@@ -1132,6 +1132,7 @@ func TestSidebarFilterWaitingIncludesFinishedUnseen(t *testing.T) {
 	state.mu.Lock()
 	state.markTurnFinishedLocked("f1", "completed")
 	state.mu.Unlock()
+	state.publishCatalog()
 	state.invalidate()
 	tt.Frame()
 

@@ -163,7 +163,7 @@ func TestSidebarFocusZoneDefaultAndDeduplication(t *testing.T) {
 func TestSidebarFocusZoneFallbackModes(t *testing.T) {
 	t.Run("search_query", func(t *testing.T) {
 		tt, state := buildSidebarFocusZoneFixture(t, true)
-		*getSearchQuery(state) = "运行"
+		setSidebarSearchQuery(state, "运行")
 		state.invalidate()
 		tt.Frame()
 

@@ -51,7 +51,9 @@ func (s *chatState) toggleActivityView() {
 	st := getSidebarActivityState(s)
 	st.mu.Lock()
 	st.enabled = !st.enabled
+	next := st.enabled
 	st.mu.Unlock()
+	publishSidebarActivitySignal(s, next)
 	s.invalidate()
 }
 

@@ -814,5 +814,6 @@ func (s *chatState) setToolGroupOpen(groupID string, open bool) {
 	s.expandedRev++
 	s.mu.Unlock()
 	s.holdChatPlace()
+	s.publishTimeline()
 	s.invalidate()
 }

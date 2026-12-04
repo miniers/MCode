@@ -106,6 +106,7 @@ func (s *chatState) terminalOriginPreviewTurns(threadID, projectID, agent, sessi
 		s.terminalOriginPreview[threadID] = cloned
 		s.mu.Unlock()
 		if len(cloned) > 0 {
+			s.publishTimeline()
 			s.invalidate()
 		}
 	}()
@@ -162,6 +163,7 @@ func (s *chatState) refreshTerminalSessions(projectID string) {
 		}
 		s.mu.Unlock()
 		if err == nil {
+			s.publishTimeline()
 			s.invalidate()
 		}
 	}()

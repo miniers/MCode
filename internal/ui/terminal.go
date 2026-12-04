@@ -807,6 +807,7 @@ func closeTerminalTab(s *chatState, st *terminalState, threadID string, id int) 
 		_ = closeTerminal(termToClose)
 	}
 	persistTerminalState(s, threadID)
+	publishHeaderTerminalVisible(s)
 	s.invalidate()
 }
 
@@ -930,6 +931,7 @@ func toggleTerminal(s *chatState) {
 	terminalMu.Lock()
 	st.visible = !st.visible
 	terminalMu.Unlock()
+	publishHeaderTerminalVisible(s)
 	s.invalidate()
 }
 
@@ -1831,6 +1833,7 @@ func (s *chatState) runScriptInTerminal(sc Script) {
 	terminalMu.Lock()
 	st.visible = true
 	terminalMu.Unlock()
+	publishHeaderTerminalVisible(s)
 
 	threadID, workDir := getSelectedThreadWorkDir(s)
 	if workDir == "" {

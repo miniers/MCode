@@ -573,6 +573,7 @@ func renderSidePaneSplit(s *chatState, renderChat func()) {
 			*ptr = w
 		}
 		widthSig.Set(w)
+		publishHeaderInspector(s)
 	}
 	dragging := ui.NewSignal(false)
 	layout := func() (overlay bool, actual float32) {

@@ -31,10 +31,12 @@ type inspectorTabsSnapshot struct {
 	active string
 	panes  []string
 	badges []int
+	open   bool
+	width  float32
 }
 
 func inspectorTabsSnapshotEqual(a, b inspectorTabsSnapshot) bool {
-	return a.active == b.active && slices.Equal(a.panes, b.panes) && slices.Equal(a.badges, b.badges)
+	return a.active == b.active && a.open == b.open && a.width == b.width && slices.Equal(a.panes, b.panes) && slices.Equal(a.badges, b.badges)
 }
 
 func (snap inspectorTabsSnapshot) indexOf(id string) int {
@@ -83,7 +85,19 @@ func inspectorTabsSnapshotLocked(s *chatState, st *inspectorSessionState, oaEnab
 			badges = append(badges, b)
 		}
 	}
-	return inspectorTabsSnapshot{active: active, panes: panes, badges: badges}
+	var open bool
+	var width float32
+	if st != nil {
+		open = st.Open
+		width = st.Width
+	} else if s.selectedThreadID != "" {
+		if pref, ok := s.inspector.Preferences[s.selectedThreadID]; ok {
+			norm := normalizeInspectorPreference(pref)
+			open = norm.Open
+			width = norm.Width
+		}
+	}
+	return inspectorTabsSnapshot{active: active, panes: panes, badges: badges, open: open, width: width}
 }
 
 func readInspectorTabsSnapshot(s *chatState, st *inspectorSessionState) inspectorTabsSnapshot {
@@ -123,6 +137,7 @@ func publishInspectorTabs(s *chatState) {
 	if s == nil {
 		return
 	}
+	publishHeaderInspector(s)
 	oaEnabled := s.openArtifactEnabled()
 	s.mu.Lock()
 	if s.closed || s.inspector.tabsSig == nil {

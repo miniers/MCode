@@ -89,6 +89,8 @@ type timelineSnapshot struct {
 	respondingApproval    int
 	interrupted           map[string]bool
 	continueDismissed     map[string]string
+	expandedRev           uint64
+	stewardBoardRev       uint64
 }
 
 func timelineSnapshotEqual(a, b timelineSnapshot) bool {
@@ -179,6 +181,8 @@ func (s *chatState) timelineSnapshotLocked(rev uint64) timelineSnapshot {
 		respondingApproval:    s.respondingApproval,
 		interrupted:           maps.Clone(s.interrupted),
 		continueDismissed:     maps.Clone(s.continueDismissed),
+		expandedRev:           s.expandedRev,
+		stewardBoardRev:       s.stewardBoard.rev,
 	}
 }
 

@@ -1112,6 +1112,27 @@ func swarmFloatReserve(s *chatState) panelReserve {
 	return swarmFloatFrameFor(s).scene.reserve
 }
 
+func swarmFloatReserveSignal(s *chatState) *ui.Signal[panelReserve] {
+	if s == nil {
+		return ui.NewSignal(panelReserve{})
+	}
+	hp := getSwarmPanelState(s)
+	swarmPanelMu.Lock()
+	sig := hp.reserveSig
+	swarmPanelMu.Unlock()
+	if sig != nil {
+		return sig
+	}
+	init := ui.Untrack(func() panelReserve { return swarmFloatReserve(s) })
+	swarmPanelMu.Lock()
+	if hp.reserveSig == nil {
+		hp.reserveSig = ui.NewSignal(init)
+	}
+	sig = hp.reserveSig
+	swarmPanelMu.Unlock()
+	return sig
+}
+
 // renderSwarmBeeFloats 渲染子代理面板：团队面板与（开启自动弹出时）各子代理自己的面板。
 func renderSwarmBeeFloats(s *chatState) {
 	if s == nil {
@@ -1121,6 +1142,7 @@ func renderSwarmBeeFloats(s *chatState) {
 	if hp == nil {
 		return
 	}
+	reserveSig := swarmFloatReserveSignal(s)
 
 	frameMemo := ui.NewMemoFunc(func() swarmFloatFrame {
 		s.track()
@@ -1140,6 +1162,11 @@ func renderSwarmBeeFloats(s *chatState) {
 		sweepEmbeddedBees(s)
 		return f
 	}, nil)
+	ui.Watch(func() panelReserve {
+		return frameMemo.Get().scene.reserve
+	}, func(r, _ panelReserve) {
+		reserveSig.Set(r)
+	})
 
 	showsTeam := ui.NewMemo(func() bool {
 		f := frameMemo.Get()

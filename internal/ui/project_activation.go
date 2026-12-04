@@ -27,6 +27,7 @@ func setProjectActive(s *chatState, projectID string, active bool) {
 	m[projectID] = active
 	storeSidebarProjectActivation(s, m)
 	persistUIState(s)
+	bumpSidebarExtraSignal(s)
 	s.invalidate()
 }
 
@@ -42,6 +43,7 @@ func clearProjectActivationOverride(s *chatState, projectID string) {
 	delete(m, projectID)
 	storeSidebarProjectActivation(s, m)
 	persistUIState(s)
+	bumpSidebarExtraSignal(s)
 	s.invalidate()
 }
 

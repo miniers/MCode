@@ -2,7 +2,7 @@
 
 面向在 `mygo-1.0` 分支并行处理 `// TODO(mygo 1.0):` 的迁移任务。
 
-上游基线：`github.com/egoist/mygo` PR #2764（提交 `26ae21d5e9e4e00d7eedbd239faa07b293733975`）。视图函数 `func()` 在挂载时**只运行一次**；状态用 `*ui.Signal[T]` / `*ui.Memo[T]`，控制流用 `ui.Show` / `ui.For` / `ui.Dynamic`，样式用 `ui.Style` 与 `s "github.com/egoist/mygo/style"`，事件用 `.OnClick` 等回调，上下文改用 `ui.Current()`。上游迁移指南见 mygo 仓库 `docs-zh/ui/migration.md`（先读其「静默的变化」与「常见陷阱」）。
+上游基线：`github.com/egoist/mygo` PR #2764（提交 `4b816c635fbc6a2b45648ff991cb5f25737c622f`）。视图函数 `func()` 在挂载时**只运行一次**；状态用 `*ui.Signal[T]` / `*ui.Memo[T]`，控制流用 `ui.Show` / `ui.For` / `ui.Dynamic`，样式用 `ui.Style` 与 `s "github.com/egoist/mygo/style"`，事件用 `.OnClick` 等回调，上下文改用 `ui.Current()`。上游迁移指南见 mygo 仓库 `docs-zh/ui/migration.md`（先读其「静默的变化」与「常见陷阱」）。
 
 > 注意：`.Style` 调用现在会逐层合并到之前的样式之上（类似 `Style.With`），不再替换之前的样式。
 
@@ -833,3 +833,9 @@ s.invalidate() // bump 修订号 → Post → 主线程 Set → 订阅了 track(
 |---|---|---|---|
 | 右栏标签区（`inspector_header.go`） | `tabsSig` + 序号发布 | `TabsBase` 用 `Checked`、`OnClick` 覆盖选中、key 放 `Dynamic` 外层 | `83ff5f36f` |
 | 脚本面板（`scripts_sheet.go`） | 快照信号 + 模式 `Memo` + `ui.For` | `LayoutBounds` 滞后、`Label` 同名、测试直接写字段 | `83ff5f36f` |
+| 对话区响应式副作用（`chat.go`） | 把会产生副作用的同步（看板 `watch`、转发上下文加载）拆到只按选中会话变化触发的独立 `watch` | `watchChange`/`Effect` 回调里不得 `publish` 或 `Set` 自己 key 读到的信号；`snapPub` 每次发布都会推高 `rev` 导致 `reactive.flush` 死循环（`Tester` 首帧卡死、goroutine 一直 `running`） | `5d2936048` |
+| 底部悬浮区重排（`chat.go`） | 用 `postFileManagerUI` 投递，并在窗口尺寸为 0 时不再重排 | `Effect` 里不要用 `c.After(0)` 直接 `Set` 信号；`Tester.Frame` 先跑 `runTimers` 再布局，首帧 `Bounds` 为 0 时会在 `runTimers` 里无限重排 | `5d2936048` |
+| 主题与减少动效上下文（`theme.go`、`motion.go`） | 在视图体里取一次 `c` 后捕获使用 | `Style`/`Text` 闭包、`Draw` 和 `Memo` 里不要调用 `ui.Current()`；全局信号可能在窗口外被 `Set`（如测试 `Cleanup` 恢复减少动效），绑定重算会 panic | `5d2936048` |
+| 原生浮窗主循环隔离（`swarm_bee_floats.go`、`main_test.go`） | 浮窗代码通过 `flyoutRunOnMain` 变量注入，`TestMain` 默认替换为空桩 | headless 测试里的 `mygo.RunOnMain` 没有主循环，直接调用会永久阻塞 | `5d2936048` |
+| 验收命令与基线过滤（验收规范） | 验收命令输出 `go test` 最后几行（`tail -3`），用 `-skip` 跳过基线已知失败，并用 `grep '--- PASS: 新测试名'` 确认测试确实跑了 | `-run` 匹配不到测试也会通过，必须确认 `--- PASS` 命中新测试 | `5d2936048` |
+| 卡死测试堆栈排查（测试调试） | 先用 `kill -QUIT` 拿 goroutine 堆栈；若显示 `running` 但无堆栈，改用 `GOTRACEBACK=crash` 单独跑该用例 | 常规 `SIGQUIT` 看不到正在 `running` 的 goroutine 堆栈时需切 `GOTRACEBACK=crash` | `5d2936048` |

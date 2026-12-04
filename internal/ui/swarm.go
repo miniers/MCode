@@ -82,6 +82,7 @@ type swarmPanelState struct {
 	view        *swarmStateView
 	loadPending bool
 	busy        map[string]bool
+	reserveSig  *ui.Signal[panelReserve]
 }
 
 func getSwarmPanelState(s *chatState) *swarmPanelState {
@@ -414,6 +415,7 @@ func (s *chatState) loadSwarm(threadID string) {
 		hp.err = ""
 		hp.setStateLocked(SwarmState{})
 		swarmPanelMu.Unlock()
+		publishHeaderParent(s)
 		s.invalidate()
 		return
 	}
@@ -421,6 +423,7 @@ func (s *chatState) loadSwarm(threadID string) {
 	hp.loadPending = false
 	hp.err = ""
 	swarmPanelMu.Unlock()
+	publishHeaderParent(s)
 	s.invalidate()
 
 	go func(tid string) {
@@ -449,6 +452,8 @@ func (s *chatState) loadSwarm(threadID string) {
 		pending := hp.loadPending
 		hp.loadPending = false
 		swarmPanelMu.Unlock()
+		publishHeaderParent(s)
+		bumpSidebarBeesSignal(s)
 		s.invalidate()
 		if pending {
 			// 在途期间又有变更：补一次（此时已不在 loading 态，会真的发一次 RPC）。

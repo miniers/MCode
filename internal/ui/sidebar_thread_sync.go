@@ -211,6 +211,7 @@ func (s *chatState) applyThreadSummary(update Thread) {
 		s.loadThreads(staleProjectID, false)
 	}
 	if changed {
+		s.publishCatalog()
 		s.invalidate()
 	}
 }

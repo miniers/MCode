@@ -5,9 +5,7 @@
 8 automation_editor.go
 8 automation_schedule_ui.go
 6 automation_shell.go
-14 chat.go
 7 chat_find.go
-27 chat_header.go
 1 chat_header_tools.go
 6 composer.go
 3 composer_attach.go
@@ -122,9 +120,7 @@
 8 settings_tree.go
 2 shortcut_help.go
 4 side_pane.go
-24 sidebar.go
 5 sidebar_bulk.go
-2 sidebar_chats.go
 3 sidebar_footer.go
 1 sidebar_hover_card.go
 8 sidebar_steward.go

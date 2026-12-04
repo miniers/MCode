@@ -33,7 +33,8 @@ func TestSidebarSearchProjectsAndCollapsedState(t *testing.T) {
 	state.mu.Lock()
 	state.collapsedProj = map[string]bool{"p1": true}
 	state.mu.Unlock()
-	*getSearchQuery(state) = "database"
+	state.publishSidebarLayout()
+	setSidebarSearchQuery(state, "database")
 	state.invalidate()
 	tt.Frame()
 	for _, want := range []string{"收起项目 命中项目", "打开会话 Database Alpha", "打开会话 DATABASE dormant"} {
@@ -53,7 +54,7 @@ func TestSidebarSearchProjectsAndCollapsedState(t *testing.T) {
 	if !collapsed {
 		t.Fatal("搜索不应改变项目折叠状态")
 	}
-	*getSearchQuery(state) = ""
+	setSidebarSearchQuery(state, "")
 	state.invalidate()
 	tt.Frame()
 	tt.Advance(motionUnfold + time.Second)
@@ -75,7 +76,7 @@ func TestSidebarSearchNoMatches(t *testing.T) {
 		_, ok := tt.Find("打开会话 测试会话1")
 		return ok
 	})
-	*getSearchQuery(state) = "绝不存在的会话标题"
+	setSidebarSearchQuery(state, "绝不存在的会话标题")
 	state.invalidate()
 	tt.Frame()
 	_, projectExpanded := tt.Find("收起项目 mcode-test")
@@ -109,14 +110,14 @@ func TestUIReview1ActivitySearchEmptyOrDormantProjectShowsNoResults(t *testing.T
 	})
 
 	state.toggleActivityView()
-	*getSearchQuery(state) = "emptyalpha"
+	setSidebarSearchQuery(state, "emptyalpha")
 	state.invalidate()
 	tt.Frame()
 	if !hasText(tt, "无结果") {
 		t.Fatalf("动态视图下搜索只命中空项目名时应显示无结果卡片，当前文本: %q", tt.Texts())
 	}
 
-	*getSearchQuery(state) = "dormantbeta"
+	setSidebarSearchQuery(state, "dormantbeta")
 	state.invalidate()
 	tt.Frame()
 	if !hasText(tt, "无结果") {
@@ -150,7 +151,7 @@ func TestSidebarSearchProjectName(t *testing.T) {
 		_, ok := tt.Find("打开会话 第一会话")
 		return ok
 	})
-	*getSearchQuery(state) = "  ALPHA  "
+	setSidebarSearchQuery(state, "  ALPHA  ")
 	state.invalidate()
 	tt.Frame()
 	for _, want := range []string{"收起项目 Alpha 项目", "打开会话 第一会话", "打开会话 休眠会话"} {
@@ -182,7 +183,7 @@ func TestSidebarSearchKeyboardVisibleResults(t *testing.T) {
 	if err := tt.Click("搜索对话..."); err != nil {
 		t.Fatal(err)
 	}
-	*getSearchQuery(state) = "目标"
+	setSidebarSearchQuery(state, "目标")
 	state.invalidate()
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)

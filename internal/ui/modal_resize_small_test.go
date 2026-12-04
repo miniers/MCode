@@ -12,7 +12,7 @@ func TestSmallDialogs_Resize(t *testing.T) {
 		open            func(*chatState)
 		render          func(*chatState)
 	}{
-		{"context", modalDragContextCreate, "context-create-card", func(s *chatState) { getContextPanelState(s).creating = true }, renderContextCreateDialog},
+		{"context", modalDragContextCreate, "context-create-card", func(s *chatState) { s.requestCreateContextDoc() }, renderContextCreateDialog},
 		{"file-manager", modalDragFileManagerOp, "file-manager-ops-card", func(s *chatState) { s.openFileManagerOpsDialog(fileManagerOpsNewFile, "", "") }, renderFileManagerOpsDialog},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

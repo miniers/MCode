@@ -82,6 +82,244 @@ type chatHeaderState struct {
 
 	pushBusy    bool // 「推送并建 PR/MR」进行中
 	pushConfirm bool // 「推送并建 PR/MR」二次确认区是否展开
+
+	// 原生信号发布器（受 chatHeaderMu 保护，懒初始化以兼容零值 chatState）。
+	gitPub           snapPub[uint64]
+	gitSyncPub       snapPub[uint64]
+	branchConfirmPub snapPub[uint64]
+	editPub          snapPub[uint64]
+	menuPub          snapPub[uint64]
+	scriptsPub       snapPub[uint64]
+	parentPub        snapPub[uint64]
+	memoryBadgePub   snapPub[uint64]
+	terminalPub      snapPub[uint64]
+	inspectorPub     snapPub[uint64]
+	stewardPub       snapPub[uint64]
+	settingsPub      snapPub[uint64]
+	sidebarSlideSig  *ui.Signal[float32]
+	settingsInit     bool
+	lastShowBadge    bool
+	lastMonoFont     string
+}
+
+// chatHeaderActionsRenderHook 在重建头部操作区时供测试统计重建次数，正式运行始终为 nil。
+var chatHeaderActionsRenderHook func()
+
+func postHeaderSignal(s *chatState, fn func()) {
+	if s == nil || s.isClosed() {
+		return
+	}
+	c := s.uiContext()
+	if c == nil {
+		return
+	}
+	c.Post(fn)
+}
+
+func headerUint64Signal(mu *sync.Mutex, pub *snapPub[uint64]) *ui.Signal[uint64] {
+	mu.Lock()
+	if pub.sig == nil {
+		*pub = newComparableSnapPub(uint64(0))
+	}
+	sig := pub.sig
+	mu.Unlock()
+	return sig
+}
+
+func bumpHeaderUint64(s *chatState, mu *sync.Mutex, pub *snapPub[uint64]) {
+	if s == nil || s.isClosed() {
+		return
+	}
+	mu.Lock()
+	if pub.sig == nil {
+		mu.Unlock()
+		return
+	}
+	sig := pub.sig
+	seq := pub.nextLocked()
+	mu.Unlock()
+	postHeaderSignal(s, func() {
+		if s.isClosed() {
+			return
+		}
+		mu.Lock()
+		latest := pub.sig == sig && pub.seq == seq
+		mu.Unlock()
+		if latest {
+			sig.Set(seq)
+		}
+	})
+}
+
+func (hs *chatHeaderState) gitSignal() *ui.Signal[uint64] {
+	return headerUint64Signal(&chatHeaderMu, &hs.gitPub)
+}
+
+func (hs *chatHeaderState) gitSyncSignal() *ui.Signal[uint64] {
+	return headerUint64Signal(&chatHeaderMu, &hs.gitSyncPub)
+}
+
+func (hs *chatHeaderState) branchConfirmSignal() *ui.Signal[uint64] {
+	return headerUint64Signal(&chatHeaderMu, &hs.branchConfirmPub)
+}
+
+func (hs *chatHeaderState) editSignal() *ui.Signal[uint64] {
+	return headerUint64Signal(&chatHeaderMu, &hs.editPub)
+}
+
+func (hs *chatHeaderState) menuSignal() *ui.Signal[uint64] {
+	return headerUint64Signal(&chatHeaderMu, &hs.menuPub)
+}
+
+func (hs *chatHeaderState) scriptsSignal() *ui.Signal[uint64] {
+	return headerUint64Signal(&chatHeaderMu, &hs.scriptsPub)
+}
+
+func (hs *chatHeaderState) parentSignal() *ui.Signal[uint64] {
+	return headerUint64Signal(&chatHeaderMu, &hs.parentPub)
+}
+
+func (hs *chatHeaderState) memoryBadgeSignal() *ui.Signal[uint64] {
+	return headerUint64Signal(&chatHeaderMu, &hs.memoryBadgePub)
+}
+
+func (hs *chatHeaderState) terminalSignal() *ui.Signal[uint64] {
+	return headerUint64Signal(&chatHeaderMu, &hs.terminalPub)
+}
+
+func (hs *chatHeaderState) inspectorSignal() *ui.Signal[uint64] {
+	return headerUint64Signal(&chatHeaderMu, &hs.inspectorPub)
+}
+
+func (hs *chatHeaderState) stewardSignal() *ui.Signal[uint64] {
+	return headerUint64Signal(&chatHeaderMu, &hs.stewardPub)
+}
+
+func (hs *chatHeaderState) settingsSignal() *ui.Signal[uint64] {
+	return headerUint64Signal(&chatHeaderMu, &hs.settingsPub)
+}
+
+func (hs *chatHeaderState) sidebarSlideSignal(initSlide float32) *ui.Signal[float32] {
+	chatHeaderMu.Lock()
+	if hs.sidebarSlideSig == nil {
+		hs.sidebarSlideSig = ui.NewSignal(initSlide)
+	}
+	sig := hs.sidebarSlideSig
+	chatHeaderMu.Unlock()
+	return sig
+}
+
+func existingChatHeaderState(s *chatState) *chatHeaderState {
+	if s == nil {
+		return nil
+	}
+	chatHeaderMu.Lock()
+	hs := chatHeaderStates[s]
+	chatHeaderMu.Unlock()
+	return hs
+}
+
+func publishHeaderGit(s *chatState) {
+	if hs := existingChatHeaderState(s); hs != nil {
+		bumpHeaderUint64(s, &chatHeaderMu, &hs.gitPub)
+	}
+}
+
+func publishHeaderGitSyncing(s *chatState) {
+	if hs := existingChatHeaderState(s); hs != nil {
+		bumpHeaderUint64(s, &chatHeaderMu, &hs.gitSyncPub)
+	}
+}
+
+func publishHeaderBranchConfirm(s *chatState) {
+	if hs := existingChatHeaderState(s); hs != nil {
+		bumpHeaderUint64(s, &chatHeaderMu, &hs.branchConfirmPub)
+	}
+}
+
+func publishHeaderEdit(s *chatState) {
+	if hs := existingChatHeaderState(s); hs != nil {
+		bumpHeaderUint64(s, &chatHeaderMu, &hs.editPub)
+	}
+}
+
+func publishHeaderMenus(s *chatState) {
+	if hs := existingChatHeaderState(s); hs != nil {
+		bumpHeaderUint64(s, &chatHeaderMu, &hs.menuPub)
+	}
+}
+
+func publishHeaderScripts(s *chatState) {
+	if hs := existingChatHeaderState(s); hs != nil {
+		bumpHeaderUint64(s, &chatHeaderMu, &hs.scriptsPub)
+	}
+}
+
+func publishHeaderParent(s *chatState) {
+	if hs := existingChatHeaderState(s); hs != nil {
+		bumpHeaderUint64(s, &chatHeaderMu, &hs.parentPub)
+	}
+}
+
+func publishHeaderMemoryBadge(s *chatState) {
+	if hs := existingChatHeaderState(s); hs != nil {
+		bumpHeaderUint64(s, &chatHeaderMu, &hs.memoryBadgePub)
+	}
+}
+
+func publishHeaderTerminalVisible(s *chatState) {
+	if hs := existingChatHeaderState(s); hs != nil {
+		bumpHeaderUint64(s, &chatHeaderMu, &hs.terminalPub)
+	}
+}
+
+func publishHeaderInspector(s *chatState) {
+	if hs := existingChatHeaderState(s); hs != nil {
+		bumpHeaderUint64(s, &chatHeaderMu, &hs.inspectorPub)
+	}
+}
+
+func publishHeaderSteward(s *chatState) {
+	if hs := existingChatHeaderState(s); hs != nil {
+		bumpHeaderUint64(s, &chatHeaderMu, &hs.stewardPub)
+	}
+}
+
+func publishHeaderSettings(s *chatState) {
+	hs := existingChatHeaderState(s)
+	if hs == nil {
+		return
+	}
+	showBadge := gitChangeBadgeVisible(s)
+	monoFont := "monospace"
+	if cs := getChatSettings(s); cs != nil {
+		cs.cfgMu.Lock()
+		monoFont = codeFontFamily(cs.cfg.Appearance)
+		cs.cfgMu.Unlock()
+	}
+	chatHeaderMu.Lock()
+	changed := !hs.settingsInit || hs.lastShowBadge != showBadge || hs.lastMonoFont != monoFont
+	hs.settingsInit = true
+	hs.lastShowBadge = showBadge
+	hs.lastMonoFont = monoFont
+	chatHeaderMu.Unlock()
+	if changed {
+		bumpHeaderUint64(s, &chatHeaderMu, &hs.settingsPub)
+	}
+}
+
+func publishHeaderSidebarSlide(s *chatState, progress float32) {
+	hs := existingChatHeaderState(s)
+	if hs == nil {
+		return
+	}
+	chatHeaderMu.Lock()
+	sig := hs.sidebarSlideSig
+	chatHeaderMu.Unlock()
+	if sig == nil || sig.Peek() == progress {
+		return
+	}
+	sig.Set(progress)
 }
 
 func getChatHeaderState(s *chatState) *chatHeaderState {
@@ -126,18 +364,31 @@ func syncMuBoolSignal(s *chatState, mu *sync.Mutex, field *bool) *ui.Signal[bool
 		return v
 	}
 	sig := ui.NewSignal(read())
-	ui.Watch(func() bool {
-		if s != nil {
-			s.track()
+	var revSig *ui.Signal[uint64]
+	var publish func()
+	if s != nil {
+		switch mu {
+		case &chatToolbarMu:
+			ts := getChatToolbarState(s)
+			revSig = ts.menuSignal()
+			publish = func() { publishChatToolbarMenus(s) }
+		default:
+			hs := getChatHeaderState(s)
+			revSig = hs.menuSignal()
+			publish = func() { publishHeaderMenus(s) }
 		}
-		return read()
-	}, func(cur, _ bool) {
-		if cur != sig.Peek() {
-			sig.Set(cur)
-		}
-	})
-	ui.Effect(func() {
-		cur := sig.Get()
+	}
+	if revSig != nil {
+		ui.Watch(func() bool {
+			_ = revSig.Get()
+			return read()
+		}, func(cur, _ bool) {
+			if cur != sig.Peek() {
+				sig.Set(cur)
+			}
+		})
+	}
+	watchChange(sig.Get, func(cur, _ bool) {
 		mu.Lock()
 		changed := *field != cur
 		if changed {
@@ -145,38 +396,87 @@ func syncMuBoolSignal(s *chatState, mu *sync.Mutex, field *bool) *ui.Signal[bool
 		}
 		mu.Unlock()
 		if changed && s != nil {
+			if publish != nil {
+				publish()
+			}
 			s.invalidate()
 		}
 	})
 	return sig
 }
 
+func bindHeaderUIContext(s *chatState, c *ui.Context) {
+	if s != nil && c != nil {
+		s.bindUIContext(c)
+	}
+}
+
+func headerCurrentThreadIDLocked(s *chatState, fallback string) string {
+	if s == nil {
+		return fallback
+	}
+	s.mu.Lock()
+	id := s.selectedThreadID
+	s.mu.Unlock()
+	if id != "" {
+		return id
+	}
+	return fallback
+}
+
 // renderChatHeaderTitle 渲染可拖动的会话标题；右键重命名后，回车或失焦提交，Esc 取消。
 func renderChatHeaderTitle(s *chatState, th Thread) {
+	threadMemo := ui.NewMemo(func() headerThreadKey {
+		if s == nil {
+			return headerThreadKey{id: th.ID, projectID: th.ProjectID, title: th.Title}
+		}
+		sel := s.selectionSignal().Get()
+		cat := s.catalogSignal().Get()
+		tid := sel
+		if tid == "" {
+			tid = th.ID
+		}
+		for _, item := range cat.threads {
+			if item.ID == tid {
+				return headerThreadKey{id: item.ID, projectID: item.ProjectID, title: item.Title}
+			}
+		}
+		if tid == th.ID {
+			return headerThreadKey{id: th.ID, projectID: th.ProjectID, title: th.Title}
+		}
+		return headerThreadKey{id: tid}
+	})
+	renderChatHeaderTitleReactive(s, threadMemo)
+}
+
+func renderChatHeaderTitleReactive(s *chatState, threadMemo *ui.Memo[headerThreadKey]) {
 	c := ui.Current()
+	bindHeaderUIContext(s, c)
 	hs := getChatHeaderState(s)
 
-	ui.Effect(func() {
-		if s != nil {
-			s.track()
-		}
-		chatHeaderMu.Lock()
-		switched := hs.editing && hs.editThreadID != th.ID
-		chatHeaderMu.Unlock()
-		if switched {
-			s.commitHeaderTitle(hs)
-		}
-	})
+	if s != nil {
+		ui.Watch(func() [2]string {
+			curID := threadMemo.Get().id
+			rev := hs.editSignal().Get()
+			return [2]string{curID, strconv.FormatUint(rev, 10)}
+		}, func(cur, _ [2]string) {
+			chatHeaderMu.Lock()
+			switched := hs.editing && hs.editThreadID != cur[0]
+			chatHeaderMu.Unlock()
+			if switched {
+				s.commitHeaderTitle(hs)
+			}
+		})
+	}
 
-	isEditing := func() bool {
-		if s != nil {
-			s.track()
-		}
+	isEditing := ui.NewMemo(func() bool {
+		curID := threadMemo.Get().id
+		_ = hs.editSignal().Get()
 		chatHeaderMu.Lock()
-		editing := hs.editing && hs.editThreadID == th.ID
+		editing := hs.editing && hs.editThreadID == curID
 		chatHeaderMu.Unlock()
 		return editing
-	}
+	})
 
 	ui.Show(isEditing, func() {
 		chatHeaderMu.Lock()
@@ -184,9 +484,7 @@ func renderChatHeaderTitle(s *chatState, th Thread) {
 		chatHeaderMu.Unlock()
 		editTitleSig := ui.NewSignal(curTitle)
 		ui.WatchFunc(func() string {
-			if s != nil {
-				s.track()
-			}
+			_ = hs.editSignal().Get()
 			chatHeaderMu.Lock()
 			v := hs.editTitle
 			chatHeaderMu.Unlock()
@@ -196,8 +494,7 @@ func renderChatHeaderTitle(s *chatState, th Thread) {
 				editTitleSig.Set(v)
 			}
 		}, nil)
-		ui.Effect(func() {
-			v := editTitleSig.Get()
+		watchChange(editTitleSig.Get, func(v, _ string) {
 			chatHeaderMu.Lock()
 			if hs.editTitle != v {
 				hs.editTitle = v
@@ -227,16 +524,18 @@ func renderChatHeaderTitle(s *chatState, th Thread) {
 			})
 		in := ti.Key("chat-header-title-input").
 			Label(locale.T("cmpHeaderChatTitle")).
-			Style(ui.Style{
-				FontSize:    uiFont(TypeTitle),
-				TextColor:   ThemePrimaryText(),
-				Background:  ThemeHover().Alpha(0.25),
-				BorderColor: ThemeAccent(),
-				BorderWidth: 1,
-				Radius:      RadiusSM,
-				Padding:     style.Pad(Space0, Space3),
-				Grow:        1,
-				MinWidth:    style.Px(0),
+			Style(func() ui.Style {
+				return ui.Style{
+					FontSize:    uiFont(TypeTitle),
+					TextColor:   ThemePrimaryText(),
+					Background:  ThemeHover().Alpha(0.25),
+					BorderColor: ThemeAccent(),
+					BorderWidth: 1,
+					Radius:      RadiusSM,
+					Padding:     style.Pad(Space0, Space3),
+					Grow:        1,
+					MinWidth:    style.Px(0),
+				}
 			}).
 			AutoFocus()
 
@@ -261,14 +560,27 @@ func renderChatHeaderTitle(s *chatState, th Thread) {
 			}
 		})
 	}, func() {
-		title := strings.TrimSpace(th.Title)
-		textColor := ThemePrimaryText()
-		if title == "" {
-			title = locale.T("cmpUntitledChat")
-			textColor = ThemeSecondaryText()
+		liveThread := func() Thread {
+			fallback := threadMemo.Peek()
+			if s == nil {
+				return Thread{ID: fallback.id, ProjectID: fallback.projectID, Title: fallback.title}
+			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			tid := s.selectedThreadID
+			if tid == "" {
+				tid = fallback.id
+			}
+			for _, item := range s.threads {
+				if item.ID == tid {
+					return item
+				}
+			}
+			return Thread{ID: tid, ProjectID: fallback.projectID, Title: fallback.title}
 		}
 
 		startEditing := func() {
+			th := liveThread()
 			chatHeaderMu.Lock()
 			if hs.renameBusy {
 				chatHeaderMu.Unlock()
@@ -280,7 +592,10 @@ func renderChatHeaderTitle(s *chatState, th Thread) {
 			hs.editTitle = strings.TrimSpace(th.Title)
 			hs.editHadFocus = false
 			chatHeaderMu.Unlock()
-			s.invalidate()
+			publishHeaderEdit(s)
+			if s != nil {
+				s.invalidate()
+			}
 		}
 
 		titleArea := ui.Row().Key("chat-header-title-btn").
@@ -294,10 +609,14 @@ func renderChatHeaderTitle(s *chatState, th Thread) {
 			}).
 			DragWindow()
 		titleArea.ContextMenu(func(m *ui.Menu) {
-			s.mu.Lock()
-			hasMessages := len(s.messages) > 0 && s.selectedThreadID == th.ID
-			forwarding := s.forwardInflight[th.ID]
-			s.mu.Unlock()
+			th := liveThread()
+			var hasMessages, forwarding bool
+			if s != nil {
+				s.mu.Lock()
+				hasMessages = len(s.messages) > 0 && s.selectedThreadID == th.ID
+				forwarding = s.forwardInflight[th.ID]
+				s.mu.Unlock()
+			}
 			m.Item(locale.T("cmpHeaderCopyName")).OnClick(func() {
 				c.WriteClipboard(th.Title)
 				s.setToast(locale.T("cmpHeaderCopiedName"))
@@ -323,14 +642,26 @@ func renderChatHeaderTitle(s *chatState, th Thread) {
 			}
 		})
 		titleArea.Children(func() {
-			ui.Text(title).
-				Style(ui.Style{
-					TextColor:  textColor,
-					FontSize:   uiFont(TypeTitle),
-					FontWeight: 600,
-					MinWidth:   style.Px(0),
-					MaxLines:   1,
-					Ellipsis:   "…",
+			ui.Text(func() string {
+				title := strings.TrimSpace(threadMemo.Get().title)
+				if title == "" {
+					return locale.T("cmpUntitledChat")
+				}
+				return title
+			}).
+				Style(func() ui.Style {
+					textColor := ThemePrimaryText()
+					if strings.TrimSpace(threadMemo.Get().title) == "" {
+						textColor = ThemeSecondaryText()
+					}
+					return ui.Style{
+						TextColor:  textColor,
+						FontSize:   uiFont(TypeTitle),
+						FontWeight: 600,
+						MinWidth:   style.Px(0),
+						MaxLines:   1,
+						Ellipsis:   "…",
+					}
 				})
 		})
 	})
@@ -367,37 +698,54 @@ func (s *chatState) headerParentThread() (Thread, bool) {
 
 // renderChatHeaderParentChip 渲染 Swarm bee 返回父会话（lead）的胶囊芯片，放在标题栏行首。
 func renderChatHeaderParentChip(s *chatState) {
-	ui.Dynamic(func() {
-		if s != nil {
-			s.track()
+	hs := getChatHeaderState(s)
+	parentMemo := ui.NewMemo(func() headerThreadKey {
+		if s == nil {
+			return headerThreadKey{}
 		}
+		_ = s.selectionSignal().Get()
+		_ = s.catalogSignal().Get()
+		_ = hs.parentSignal().Get()
 		parent, ok := s.headerParentThread()
 		if !ok {
-			return
+			return headerThreadKey{}
 		}
-		st := ui.Style{
-			Gap:        Space1,
-			Padding:    style.Pad(Space1, Space3),
-			Radius:     RadiusXL,
-			MaxWidth:   180,
-			Background: ThemeAccent().Alpha(0.12),
-			Hover:      &ui.Style{Background: ThemeAccent().Alpha(0.18)},
-		}.With(motionPressStyle)
-		if !reduceMotionPeek() {
-			st.Pressed = &ui.Style{Pose: style.Pose{Scale: 0.975}}
-		}
+		return headerThreadKey{id: parent.ID, title: parent.Title}
+	})
+	ui.Show(func() bool { return parentMemo.Get().id != "" }, func() {
 		chip := ui.ButtonBase().Key("chat-header-parent-chip").
 			Label(locale.T("cmpHeaderBackToMainChat")).
 			Tooltip(locale.T("cmpHeaderBackToMainChat")).
-			Style(st)
+			Style(func() ui.Style {
+				st := ui.Style{
+					Gap:        Space1,
+					Padding:    style.Pad(Space1, Space3),
+					Radius:     RadiusXL,
+					MaxWidth:   180,
+					Background: ThemeAccent().Alpha(0.12),
+					Hover:      &ui.Style{Background: ThemeAccent().Alpha(0.18)},
+				}.With(motionPressStyle)
+				if !reduceMotionPeek() {
+					st.Pressed = &ui.Style{Pose: style.Pose{Scale: 0.975}}
+				}
+				return st
+			})
 		focusRing(chip)
 		chip.OnClick(func() {
-			s.selectThread(parent.ID)
+			if parent, ok := s.headerParentThread(); ok {
+				s.selectThread(parent.ID)
+			}
 		})
 		chip.Children(func() {
-			ui.Icon(IconArrowLeft()).Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeAccent()})
-			ui.Text(truncateParentThreadTitle(parent.Title)).
-				Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
+			ui.Icon(IconArrowLeft()).Style(func() ui.Style {
+				return ui.Style{Width: 10, Height: 10, TextColor: ThemeAccent()}
+			})
+			ui.Text(func() string {
+				return truncateParentThreadTitle(parentMemo.Get().title)
+			}).
+				Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1}
+				})
 		})
 	})
 }
@@ -420,7 +768,10 @@ func (s *chatState) cancelHeaderTitle(hs *chatHeaderState) {
 	chatHeaderMu.Lock()
 	hs.editing = false
 	chatHeaderMu.Unlock()
-	s.invalidate()
+	publishHeaderEdit(s)
+	if s != nil {
+		s.invalidate()
+	}
 }
 
 // commitHeaderTitle 提交标题编辑：去掉首尾空白后非空且有变化才重命名，先乐观更新，失败时恢复原标题。
@@ -437,12 +788,14 @@ func (s *chatState) commitHeaderTitle(hs *chatHeaderState) {
 	chatHeaderMu.Unlock()
 
 	if id == "" || title == "" || title == strings.TrimSpace(orig) {
+		publishHeaderEdit(s)
 		s.invalidate()
 		return
 	}
 	chatHeaderMu.Lock()
 	hs.renameBusy = true
 	chatHeaderMu.Unlock()
+	publishHeaderEdit(s)
 	s.setThreadTitle(id, title)
 	s.invalidate()
 
@@ -454,6 +807,7 @@ func (s *chatState) commitHeaderTitle(hs *chatHeaderState) {
 		chatHeaderMu.Lock()
 		hs.renameBusy = false
 		chatHeaderMu.Unlock()
+		publishHeaderEdit(s)
 		s.invalidate()
 	}()
 }
@@ -474,6 +828,7 @@ func (s *chatState) setThreadTitle(id, title string) {
 		}
 	}
 	s.mu.Unlock()
+	s.publishCatalog()
 	s.invalidate()
 }
 
@@ -504,6 +859,7 @@ func (s *chatState) loadGitState(threadID string) {
 				delete(hs.notGitRepo, threadID)
 			}
 			chatHeaderMu.Unlock()
+			publishHeaderGit(s)
 			s.invalidate()
 			return
 		}
@@ -520,6 +876,7 @@ func (s *chatState) loadGitState(threadID string) {
 			delete(hs.pr, threadID)
 		}
 		chatHeaderMu.Unlock()
+		publishHeaderGit(s)
 		s.invalidate()
 
 		if !hasPRClient || st.Detached || branch == "" || remote == "" {
@@ -541,6 +898,7 @@ func (s *chatState) loadGitState(threadID string) {
 			hs.pr[threadID] = pr
 		}
 		chatHeaderMu.Unlock()
+		publishHeaderGit(s)
 		s.invalidate()
 	}()
 }
@@ -598,6 +956,7 @@ func (s *chatState) loadHeaderScripts(threadID string) {
 			delete(hs.scriptsRetryAt, threadID)
 		}
 		chatHeaderMu.Unlock()
+		publishHeaderScripts(s)
 		s.invalidate()
 	}()
 }
@@ -697,9 +1056,13 @@ func syncChatHeaderGit(s *chatState, threadID string) (*chatHeaderState, GitStat
 
 	chatHeaderMu.Lock()
 	needLoad := hs.gitThreadID != threadID
+	menusCleared := false
 	if needLoad {
 		hs.gitThreadID = threadID
 		hs.gitGeneration++
+		if hs.titleMenuOpen || hs.branchMenuOpen || hs.commitMenuOpen || hs.initConfirmOpen || hs.openInMenuOpen || hs.scriptsMenuOpen || hs.auxMenuOpen || hs.moreSubmenu != "" {
+			menusCleared = true
+		}
 		hs.titleMenuOpen = false
 		hs.branchMenuOpen = false
 		hs.commitMenuOpen = false
@@ -711,6 +1074,7 @@ func syncChatHeaderGit(s *chatState, threadID string) (*chatHeaderState, GitStat
 		hs.pushConfirm = false
 	}
 	if hs.closeMenus {
+		menusCleared = true
 		hs.closeMenus = false
 		hs.titleMenuOpen = false
 		hs.branchMenuOpen = false
@@ -724,6 +1088,9 @@ func syncChatHeaderGit(s *chatState, threadID string) (*chatHeaderState, GitStat
 	}
 	st, ok := hs.git[threadID]
 	chatHeaderMu.Unlock()
+	if menusCleared {
+		publishHeaderMenus(s)
+	}
 
 	if needLoad {
 		s.loadGitState(threadID)
@@ -746,6 +1113,32 @@ func (hs *chatHeaderState) isNotGitRepo(threadID string) bool {
 	return hs.notGitRepo[threadID]
 }
 
+type headerGitMode uint8
+
+const (
+	headerGitModeNone headerGitMode = iota
+	headerGitModeInit
+	headerGitModeActive
+)
+
+type headerBranchView struct {
+	label       string
+	tooltip     string
+	changes     int
+	ahead       int
+	behind      int
+	showChanges bool
+}
+
+type headerPRKey struct {
+	num    int
+	state  string
+	title  string
+	url    string
+	checks string
+	draft  bool
+}
+
 // renderChatHeaderGit 加载 Git 状态并渲染分支胶囊或非 Git 初始化入口；提交按钮在右栏 Git 面板里。
 func renderChatHeaderGit(s *chatState, threadID string) {
 	hs, st, ok := syncChatHeaderGit(s, threadID)
@@ -757,6 +1150,41 @@ func renderChatHeaderGit(s *chatState, threadID string) {
 	}
 	renderGitBranchCapsule(s, hs, threadID, st)
 	renderGitPRHeaderChip(s, hs, threadID, st)
+}
+
+func renderChatHeaderGitReactive(s *chatState, hs *chatHeaderState, tidFn func() string, collapseLeftFn func() bool) {
+	gitModeMemo := ui.NewMemo(func() headerGitMode {
+		if collapseLeftFn() {
+			return headerGitModeNone
+		}
+		tid := tidFn()
+		if tid == "" {
+			return headerGitModeNone
+		}
+		_ = hs.gitSignal().Get()
+		st := s.headerGitState(tid)
+		if st.Branch != "" || st.Head != "" {
+			return headerGitModeActive
+		}
+		if hs.isNotGitRepo(tid) && canGitInit(s) {
+			return headerGitModeInit
+		}
+		return headerGitModeNone
+	})
+
+	ui.Show(func() bool { return gitModeMemo.Get() != headerGitModeNone }, func() {
+		ui.Row().Key("chat-header-git-wrap").
+			Style(ui.Style{Gap: Space2, Align: style.Center}).
+			Children(func() {
+				ui.Show(func() bool { return gitModeMemo.Get() == headerGitModeInit }, func() {
+					renderGitInitCapsuleReactive(s, hs, tidFn)
+				})
+				ui.Show(func() bool { return gitModeMemo.Get() == headerGitModeActive }, func() {
+					renderGitBranchCapsuleReactive(s, hs, tidFn)
+					renderGitPRHeaderChipReactive(s, hs, tidFn)
+				})
+			})
+	})
 }
 
 // formatDisplayPathHome 将位于用户主目录下的路径前缀折叠为 ~，便于在窄浮层内展示。
@@ -804,24 +1232,38 @@ func threadGitSyncing(s *chatState, threadID string) bool {
 
 // renderGitInitCapsule 在非 Git 仓库时于分支胶囊位置渲染「初始化 Git」按钮与确认浮层。
 func renderGitInitCapsule(s *chatState, hs *chatHeaderState, threadID string) {
-	if !canGitInit(s) || threadID == "" {
+	renderGitInitCapsuleReactive(s, hs, func() string { return threadID })
+}
+
+func renderGitInitCapsuleReactive(s *chatState, hs *chatHeaderState, tidFn func() string) {
+	if !canGitInit(s) {
 		return
 	}
 	openSig := syncMuBoolSignal(s, &chatHeaderMu, &hs.initConfirmOpen)
 	hovered := ui.NewSignal(false)
-	initBusyFn := func() bool {
-		if s != nil {
-			s.track()
+	initBusyMemo := ui.NewMemo(func() bool {
+		tid := tidFn()
+		if tid == "" {
+			return false
 		}
-		return isGitInitBusy(s, threadID)
-	}
-	threadRunningFn := func() bool {
-		if s != nil {
-			s.track()
+		_ = hs.gitSignal().Get()
+		return isGitInitBusy(s, tid)
+	})
+	threadRunningMemo := ui.NewMemo(func() bool {
+		tid := tidFn()
+		if tid == "" {
+			return false
 		}
-		return s.isThreadRunning(threadID)
-	}
-	disabledFn := func() bool { return initBusyFn() || threadRunningFn() }
+		if s != nil {
+			_ = s.catalogSignal().Get()
+		}
+		return s.isThreadRunning(tid)
+	})
+	disabledMemo := ui.NewMemo(func() bool {
+		return initBusyMemo.Get() || threadRunningMemo.Get()
+	})
+	initBusyFn := initBusyMemo.Get
+	disabledFn := disabledMemo.Get
 
 	const initBtnBorderStrongOpacity = 0.22
 	fgColor := func() style.Color {
@@ -872,9 +1314,16 @@ func renderGitInitCapsule(s *chatState, hs *chatHeaderState, threadID string) {
 			return st
 		}).
 		Disabled(disabledFn).
-		OnHover(func(in bool) { hovered.Set(in) })
+		OnHover(func(in bool) { hovered.Set(in) }).
+		Tooltip(func() string {
+			if threadRunningMemo.Get() {
+				return locale.T("cmpHeaderInitGitBusy")
+			}
+			return ""
+		})
 	trigger.OnClick(func() {
-		if disabledFn() {
+		tid := headerCurrentThreadIDLocked(s, tidFn())
+		if tid == "" || isGitInitBusy(s, tid) || s.isThreadRunning(tid) {
 			return
 		}
 		chatHeaderMu.Lock()
@@ -883,13 +1332,11 @@ func renderGitInitCapsule(s *chatState, hs *chatHeaderState, threadID string) {
 		hs.commitMenuOpen = false
 		chatHeaderMu.Unlock()
 		togglePopoverOpen(openSig)
+		publishHeaderMenus(s)
 		if s != nil {
 			s.invalidate()
 		}
 	})
-	if threadRunningFn() {
-		trigger.Tooltip(locale.T("cmpHeaderInitGitBusy"))
-	}
 	focusRing(trigger)
 
 	trigger.Children(func() {
@@ -908,14 +1355,23 @@ func renderGitInitCapsule(s *chatState, hs *chatHeaderState, threadID string) {
 		})
 	})
 
-	confirmTooltip := ""
-	if threadRunningFn() {
-		confirmTooltip = locale.T("cmpHeaderInitGitBusy")
-	}
-	displayDir := formatDisplayPathHome(s.headerProjectDir(threadID))
-	monoFont := "monospace"
-	if cs := getChatSettings(s); cs != nil {
-		monoFont = codeFontFamily(cs.cfg.Appearance)
+	dirMemo := ui.NewMemo(func() string {
+		tid := tidFn()
+		if tid == "" {
+			return ""
+		}
+		_ = hs.gitSignal().Get()
+		return formatDisplayPathHome(s.headerProjectDir(tid))
+	})
+	monoFontFn := func() string {
+		_ = hs.settingsSignal().Get()
+		if cs := getChatSettings(s); cs != nil {
+			cs.cfgMu.Lock()
+			f := codeFontFamily(cs.cfg.Appearance)
+			cs.cfgMu.Unlock()
+			return f
+		}
+		return "monospace"
 	}
 	appPopover(trigger, openSig, func() {
 		openSig.Set(false)
@@ -924,15 +1380,21 @@ func renderGitInitCapsule(s *chatState, hs *chatHeaderState, threadID string) {
 			Style(ui.Style{Width: 248, Padding: style.Pad(Space3), Gap: Space3}).
 			Children(func() {
 				ui.Text(locale.T("cmpHeaderInitGitRepo")).
-					Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText()})
-				if displayDir != "" {
+					Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText()}
+					})
+				ui.Show(func() bool { return dirMemo.Get() != "" }, func() {
 					ui.Row().Key("chat-header-git-init-path").
-						Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Padding: style.Pad(Space1, Space2), Radius: RadiusSM, Background: ThemeOverlayHover()}).
+						Style(func() ui.Style {
+							return ui.Style{Width: style.Fill, MinWidth: style.Px(0), Padding: style.Pad(Space1, Space2), Radius: RadiusSM, Background: ThemeOverlayHover()}
+						}).
 						Children(func() {
-							ui.Text(displayDir).
-								Style(ui.Style{Font: monoFont, FontSize: uiFont(TypeCode), TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+							ui.Text(dirMemo).
+								Style(func() ui.Style {
+									return ui.Style{Font: monoFontFn(), FontSize: uiFont(TypeCode), TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"}
+								})
 						})
-				}
+				})
 				ui.Row().Key("chat-header-git-init-actions").
 					Style(ui.Style{Width: style.Fill, Gap: Space2, Justify: style.End}).
 					Children(func() {
@@ -945,17 +1407,24 @@ func renderGitInitCapsule(s *chatState, hs *chatHeaderState, threadID string) {
 								openSig.Set(false)
 							},
 						})
-						Button(ButtonOpts{
-							Key:      "chat-header-git-init-confirm-btn",
-							Text:     locale.T("cmpHeaderConfirmInit"),
-							Variant:  ButtonPrimary,
-							Size:     ControlSM,
-							Disabled: threadRunningFn,
-							Loading:  initBusyFn,
-							Tooltip:  confirmTooltip,
-							OnClick: func() {
-								startGitInit(s, threadID)
-							},
+						ui.Box().Tooltip(func() string {
+							if threadRunningMemo.Get() {
+								return locale.T("cmpHeaderInitGitBusy")
+							}
+							return ""
+						}).Children(func() {
+							Button(ButtonOpts{
+								Key:      "chat-header-git-init-confirm-btn",
+								Text:     locale.T("cmpHeaderConfirmInit"),
+								Variant:  ButtonPrimary,
+								Size:     ControlSM,
+								Disabled: threadRunningMemo.Get,
+								Loading:  initBusyFn,
+								OnClick: func() {
+									tid := headerCurrentThreadIDLocked(s, tidFn())
+									startGitInit(s, tid)
+								},
+							})
 						})
 					})
 			})
@@ -1006,36 +1475,79 @@ func (s *chatState) headerScriptsButtonVisible(threadID string) bool {
 
 // renderChatHeaderActionGroup 渲染标题栏右侧的动作按钮组（「打开方式」「执行命令」）。
 func renderChatHeaderActionGroup(s *chatState, threadID string) {
-	hasOpenIn := s.headerProjectDir(threadID) != ""
-	hasScripts := s.headerScriptsButtonVisible(threadID)
-	if !hasOpenIn && !hasScripts {
-		return
-	}
-
 	ui.Row().Key("chat-header-actions-group").
 		Style(ui.Style{Gap: Space1, Align: style.Center}).
 		Children(func() {
-			if hasOpenIn {
+			if chatHeaderActionsRenderHook != nil {
+				chatHeaderActionsRenderHook()
+			}
+			if s.headerProjectDir(threadID) != "" {
 				renderHeaderOpenInButton(s, threadID)
 			}
-			if hasScripts {
+			if s.headerScriptsButtonVisible(threadID) {
 				renderHeaderScriptsMenuButton(s, threadID)
 			}
 		})
 }
 
+func renderChatHeaderActionGroupReactive(s *chatState, actionMemo *ui.Memo[headerActionKey]) {
+	ui.Show(func() bool {
+		ak := actionMemo.Get()
+		return ak.hasOpenIn || ak.hasScripts
+	}, func() {
+		ui.Row().Key("chat-header-actions-group").
+			Style(ui.Style{Gap: Space1, Align: style.Center}).
+			Children(func() {
+				ui.Dynamic(func() {
+					if chatHeaderActionsRenderHook != nil {
+						chatHeaderActionsRenderHook()
+					}
+					ak := actionMemo.Get()
+					if ak.hasOpenIn {
+						renderHeaderOpenInButton(s, ak.threadID)
+					}
+					if ak.hasScripts {
+						renderHeaderScriptsMenuButton(s, ak.threadID)
+					}
+				})
+			})
+	})
+}
+
 // renderGitBranchCapsule 渲染分支胶囊：整体是一个按钮，点开分支与同步浮层；Git 面板走右栏按钮或 ⇧⌘G。
-func renderGitBranchCapsule(s *chatState, hs *chatHeaderState, threadID string, st GitState) {
-	// 会话在自建 worktree 里干活时，改用该 worktree 的分支名，Tooltip 带上完整路径。
-	label := gitBranchLabel(st)
-	aiWT := s.aiWorktree(threadID)
-	if aiWT.Path != "" {
-		name := aiWT.Branch
-		if name == "" {
-			name = filepath.Base(aiWT.Path)
+func renderGitBranchCapsule(s *chatState, hs *chatHeaderState, threadID string, _ GitState) {
+	renderGitBranchCapsuleReactive(s, hs, func() string { return threadID })
+}
+
+func renderGitBranchCapsuleReactive(s *chatState, hs *chatHeaderState, tidFn func() string) {
+	branchViewMemo := ui.NewMemo(func() headerBranchView {
+		tid := tidFn()
+		if tid == "" {
+			return headerBranchView{}
 		}
-		label = name
-	}
+		_ = hs.gitSignal().Get()
+		_ = hs.settingsSignal().Get()
+		st := s.headerGitState(tid)
+		label := gitBranchLabel(st)
+		aiWT := s.aiWorktree(tid)
+		tooltip := label
+		if aiWT.Path != "" {
+			name := aiWT.Branch
+			if name == "" {
+				name = filepath.Base(aiWT.Path)
+			}
+			label = name
+			tooltip = label + "\n" + aiWT.Path
+		}
+		return headerBranchView{
+			label:       label,
+			tooltip:     tooltip,
+			changes:     st.Changes,
+			ahead:       st.Ahead,
+			behind:      st.Behind,
+			showChanges: gitChangeBadgeVisible(s),
+		}
+	})
 
 	openSig := syncMuBoolSignal(s, &chatHeaderMu, &hs.branchMenuOpen)
 	hovered := ui.NewSignal(false)
@@ -1091,32 +1603,32 @@ func renderGitBranchCapsule(s *chatState, hs *chatHeaderState, threadID string, 
 			}
 		}).
 		OnClick(func() {
+			tid := headerCurrentThreadIDLocked(s, tidFn())
 			opened := togglePopoverOpen(openSig)
 			chatHeaderMu.Lock()
 			hs.titleMenuOpen = false
 			hs.commitMenuOpen = false
 			hs.initConfirmOpen = false
 			chatHeaderMu.Unlock()
-			if opened {
-				s.loadGitState(threadID)
-				openBranchPopover(s, threadID)
+			if opened && tid != "" {
+				s.loadGitState(tid)
+				openBranchPopover(s, tid)
 			}
+			publishHeaderMenus(s)
 			if s != nil {
 				s.invalidate()
 			}
 		})
 	focusRing(capsule)
-	if aiWT.Path != "" {
-		capsule.Tooltip(label + "\n" + aiWT.Path)
-	} else {
-		capsule.Tooltip(label)
-	}
-	syncingFn := func() bool {
-		if s != nil {
-			s.track()
+	capsule.Tooltip(func() string { return branchViewMemo.Get().tooltip })
+	syncingFn := ui.NewMemo(func() bool {
+		tid := tidFn()
+		if tid == "" {
+			return false
 		}
-		return threadGitSyncing(s, threadID)
-	}
+		_ = hs.gitSyncSignal().Get()
+		return threadGitSyncing(s, tid)
+	}).Get
 	capsule.Children(func() {
 		ui.Show(syncingFn, func() {
 			LoadingIndicator(nil, "", IconSM, fgColor())
@@ -1125,26 +1637,41 @@ func renderGitBranchCapsule(s *chatState, hs *chatHeaderState, threadID string, 
 				return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fgColor()}
 			})
 		})
-		ui.Text(label).Style(func() ui.Style {
+		ui.Text(func() string { return branchViewMemo.Get().label }).Style(func() ui.Style {
 			return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: fgColor(), MaxLines: 1, Ellipsis: "…", MaxWidth: 112, MinWidth: style.Px(0)}
 		})
-		if st.Changes > 0 && gitChangeBadgeVisible(s) {
+		ui.Show(func() bool {
+			v := branchViewMemo.Get()
+			return v.changes > 0 && v.showChanges
+		}, func() {
 			ui.Row().Key("chat-header-git-dirty-pill").
-				Style(ui.Style{Height: style.Px(IconMD), Padding: style.Pad(0, Space1), Gap: Space0, Radius: RadiusPill, Background: ThemeOverlayHover(), Align: style.Center, NoShrink: true}).
-				Tooltip(locale.T("cmpHeaderUncommittedChanges", "count", st.Changes)).
+				Style(func() ui.Style {
+					return ui.Style{Height: style.Px(IconMD), Padding: style.Pad(0, Space1), Gap: Space0, Radius: RadiusPill, Background: ThemeOverlayHover(), Align: style.Center, NoShrink: true}
+				}).
+				Tooltip(func() string { return locale.T("cmpHeaderUncommittedChanges", "count", branchViewMemo.Get().changes) }).
 				Children(func() {
 					ui.Box().Key("chat-header-git-dirty-dot").
-						Style(ui.Style{Width: style.Px(Space1), Height: style.Px(Space1), Radius: RadiusPill, Background: ThemeWarning(), NoShrink: true})
-					ui.Text(strconv.Itoa(st.Changes)).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeSecondaryText(), MaxLines: 1})
+						Style(func() ui.Style {
+							return ui.Style{Width: style.Px(Space1), Height: style.Px(Space1), Radius: RadiusPill, Background: ThemeWarning(), NoShrink: true}
+						})
+					ui.Text(func() string { return strconv.Itoa(branchViewMemo.Get().changes) }).
+						Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeSecondaryText(), MaxLines: 1}
+						})
 				})
-		}
-		if st.Ahead > 0 {
-			ui.Textf("↑%d", st.Ahead).Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeSuccess(), NoShrink: true})
-		}
-		if st.Behind > 0 {
-			ui.Textf("↓%d", st.Behind).Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeWarning(), NoShrink: true})
-		}
+		})
+		ui.Show(func() bool { return branchViewMemo.Get().ahead > 0 }, func() {
+			ui.Text(func() string { return fmt.Sprintf("↑%d", branchViewMemo.Get().ahead) }).
+				Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeSuccess(), NoShrink: true}
+				})
+		})
+		ui.Show(func() bool { return branchViewMemo.Get().behind > 0 }, func() {
+			ui.Text(func() string { return fmt.Sprintf("↓%d", branchViewMemo.Get().behind) }).
+				Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeWarning(), NoShrink: true}
+				})
+		})
 		ui.Icon(IconChevronDown()).Style(func() ui.Style {
 			return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fgColor()}
 		})
@@ -1154,109 +1681,157 @@ func renderGitBranchCapsule(s *chatState, hs *chatHeaderState, threadID string, 
 		openSig.Set(false)
 	}, func() {
 		ui.Box().Key("chat-header-branch-popover-wrap").Style(ui.Style{Margin: style.Pad(Space2, 0, 0, 0)}).Children(func() {
-			renderGitBranchPopoverBodySig(s, threadID, gitMenuWidth, openSig, true)
+			renderGitBranchPopoverBodySig(s, headerCurrentThreadIDLocked(s, tidFn()), gitMenuWidth, openSig, true)
 		})
 	})
 }
 
 // renderGitPRHeaderChip 在分支胶囊右侧渲染当前分支的 PR 状态标签。
-func renderGitPRHeaderChip(s *chatState, hs *chatHeaderState, threadID string, st GitState) {
+func renderGitPRHeaderChip(s *chatState, hs *chatHeaderState, threadID string, _ GitState) {
+	renderGitPRHeaderChipReactive(s, hs, func() string { return threadID })
+}
+
+func renderGitPRHeaderChipReactive(s *chatState, hs *chatHeaderState, tidFn func() string) {
 	c := ui.Current()
-	if s == nil || s.client == nil || threadID == "" {
-		return
-	}
-	if _, ok := s.client.(gitPRBranchClient); !ok {
-		return
-	}
-	branch := strings.TrimSpace(st.Branch)
-	if st.Detached || branch == "" || strings.TrimSpace(st.RemoteURL) == "" {
-		return
-	}
-	pr, loaded := s.headerGitPR(threadID)
-	if !loaded || pr == nil {
-		return
-	}
-
-	numText := fmt.Sprintf("#%d", pr.Number)
-	chipStyle := ui.Style{
-		Height:      style.Px(ControlSM),
-		Padding:     style.Pad(0, Space3),
-		Radius:      RadiusPill,
-		Gap:         Space2,
-		Align:       style.Center,
-		BorderWidth: Hairline,
-		BorderColor: ThemeBorder(),
-		Background:  ThemeOverlay(OverlaySubtle),
-		Hover:       &ui.Style{Background: ThemeHover()},
-	}.With(motionFeedback()).With(motionPressStyle)
-	if !reduceMotionPeek() {
-		chipStyle.Pressed = &ui.Style{Pose: style.Pose{Scale: 0.975}}
-	}
-	chip := ui.ButtonBase().Key("chat-header-pr-chip").
-		Label("PR " + numText).
-		Style(chipStyle).
-		OnClick(func() {
-			chatHeaderMu.Lock()
-			hs.titleMenuOpen = false
-			hs.branchMenuOpen = false
-			hs.commitMenuOpen = false
-			chatHeaderMu.Unlock()
-			if s != nil {
-				s.invalidate()
-			}
-			if strings.EqualFold(strings.TrimSpace(pr.State), "open") {
-				s.openGitPRDialog()
-				s.selectGitPR(pr.Number)
-				return
-			}
-			if u := strings.TrimSpace(pr.URL); u != "" {
-				c.OpenURL(u)
-			}
-		})
-	if title := strings.TrimSpace(pr.Title); title != "" {
-		chip.Tooltip(title)
-	}
-	focusRing(chip)
-
-	state := strings.ToLower(strings.TrimSpace(pr.State))
-	dotColor := ThemeSecondaryText()
-	switch {
-	case state == "merged":
-		dotColor = ThemePlan()
-	case pr.IsDraft || state == "closed" || state == "locked":
-		dotColor = ThemeSecondaryText()
-	case state == "open" || state == "opened":
-		dotColor = ThemeSuccess()
-	}
-
-	chip.Children(func() {
-		ui.Box().Key("chat-header-pr-dot").
-			Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: dotColor, NoShrink: true})
-		ui.Text(numText).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
-		switch strings.ToLower(strings.TrimSpace(pr.ChecksState)) {
-		case "success":
-			ui.Icon(IconCircleCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()})
-		case "failure":
-			ui.Icon(IconCircleX()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
-		case "pending":
-			ui.Icon(IconClock()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeWarning()})
+	prMemo := ui.NewMemo(func() headerPRKey {
+		if s == nil || s.client == nil {
+			return headerPRKey{}
 		}
+		if _, ok := s.client.(gitPRBranchClient); !ok {
+			return headerPRKey{}
+		}
+		tid := tidFn()
+		if tid == "" {
+			return headerPRKey{}
+		}
+		_ = hs.gitSignal().Get()
+		st := s.headerGitState(tid)
+		branch := strings.TrimSpace(st.Branch)
+		if st.Detached || branch == "" || strings.TrimSpace(st.RemoteURL) == "" {
+			return headerPRKey{}
+		}
+		pr, loaded := s.headerGitPR(tid)
+		if !loaded || pr == nil {
+			return headerPRKey{}
+		}
+		return headerPRKey{
+			num:    pr.Number,
+			state:  pr.State,
+			title:  pr.Title,
+			url:    pr.URL,
+			checks: strings.ToLower(strings.TrimSpace(pr.ChecksState)),
+			draft:  pr.IsDraft,
+		}
+	})
+
+	ui.Show(func() bool { return prMemo.Get().num > 0 }, func() {
+		chip := ui.ButtonBase().Key("chat-header-pr-chip").
+			Label(func() string { return fmt.Sprintf("PR #%d", prMemo.Get().num) }).
+			Tooltip(func() string { return prMemo.Get().title }).
+			Style(func() ui.Style {
+				chipStyle := ui.Style{
+					Height:      style.Px(ControlSM),
+					Padding:     style.Pad(0, Space3),
+					Radius:      RadiusPill,
+					Gap:         Space2,
+					Align:       style.Center,
+					BorderWidth: Hairline,
+					BorderColor: ThemeBorder(),
+					Background:  ThemeOverlay(OverlaySubtle),
+					Hover:       &ui.Style{Background: ThemeHover()},
+				}.With(motionFeedback()).With(motionPressStyle)
+				if !reduceMotionPeek() {
+					chipStyle.Pressed = &ui.Style{Pose: style.Pose{Scale: 0.975}}
+				}
+				return chipStyle
+			}).
+			OnClick(func() {
+				tid := headerCurrentThreadIDLocked(s, tidFn())
+				pr, ok := s.headerGitPR(tid)
+				chatHeaderMu.Lock()
+				hs.titleMenuOpen = false
+				hs.branchMenuOpen = false
+				hs.commitMenuOpen = false
+				chatHeaderMu.Unlock()
+				publishHeaderMenus(s)
+				if s != nil {
+					s.invalidate()
+				}
+				if !ok || pr == nil {
+					return
+				}
+				if strings.EqualFold(strings.TrimSpace(pr.State), "open") {
+					s.openGitPRDialog()
+					s.selectGitPR(pr.Number)
+					return
+				}
+				if u := strings.TrimSpace(pr.URL); u != "" {
+					c.OpenURL(u)
+				}
+			})
+		focusRing(chip)
+
+		chip.Children(func() {
+			ui.Box().Key("chat-header-pr-dot").
+				Style(func() ui.Style {
+					pk := prMemo.Get()
+					state := strings.ToLower(strings.TrimSpace(pk.state))
+					dotColor := ThemeSecondaryText()
+					switch {
+					case state == "merged":
+						dotColor = ThemePlan()
+					case pk.draft || state == "closed" || state == "locked":
+						dotColor = ThemeSecondaryText()
+					case state == "open" || state == "opened":
+						dotColor = ThemeSuccess()
+					}
+					return ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: dotColor, NoShrink: true}
+				})
+			ui.Text(func() string { return fmt.Sprintf("#%d", prMemo.Get().num) }).
+				Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1}
+				})
+			ui.Show(func() bool { return prMemo.Get().checks == "success" }, func() {
+				ui.Icon(IconCircleCheck()).Style(func() ui.Style {
+					return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()}
+				})
+			})
+			ui.Show(func() bool { return prMemo.Get().checks == "failure" }, func() {
+				ui.Icon(IconCircleX()).Style(func() ui.Style {
+					return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()}
+				})
+			})
+			ui.Show(func() bool { return prMemo.Get().checks == "pending" }, func() {
+				ui.Icon(IconClock()).Style(func() ui.Style {
+					return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeWarning()}
+				})
+			})
+		})
 	})
 }
 
 // renderGitCountBadge 渲染图标按钮右上角的数字角标：用 Absolute 叠在按钮容器上，
 // 不占布局宽度也不撑高按钮；强调色底、白字，超过 99 显示 99+。
 func renderGitCountBadge(key string, count int) {
-	text := strconv.Itoa(count)
-	if count > 99 {
-		text = "99+"
-	}
+	renderGitCountBadgeReactive(key, func() int { return count })
+}
+
+func renderGitCountBadgeReactive(key string, countFn func() int) {
 	ui.Row().Key(key).
-		Style(ui.Style{Position: style.Absolute, Top: -2, Right: -4, Height: style.Px(IconSM), MinWidth: 14, Padding: style.Pad(0, Space1), Radius: RadiusPill, Align: style.Center, Justify: style.Center, Background: ThemeAccent()}).
+		Style(func() ui.Style {
+			return ui.Style{Position: style.Absolute, Top: -2, Right: -4, Height: style.Px(IconSM), MinWidth: 14, Padding: style.Pad(0, Space1), Radius: RadiusPill, Align: style.Center, Justify: style.Center, Background: ThemeAccent()}
+		}).
 		Children(func() {
-			ui.Text(text).
-				Style(ui.Style{FontSize: uiFont(TypeMicro), FontWeight: 600, TextColor: ThemeOnAccent(), MaxLines: 1}.With(motionFeedback()))
+			ui.Text(func() string {
+				count := countFn()
+				if count > 99 {
+					return "99+"
+				}
+				return strconv.Itoa(count)
+			}).
+				Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeMicro), FontWeight: 600, TextColor: ThemeOnAccent(), MaxLines: 1}.With(motionFeedback())
+				})
 		})
 }
 
@@ -1283,15 +1858,13 @@ func gitChangeBadgeVisible(s *chatState) bool {
 // renderGitPushPRConfirm 渲染「推送并建 PR/MR」的二次确认区，确认后才真正推送。
 func renderGitPushPRConfirm(s *chatState, st GitState) {
 	hs := getChatHeaderState(s)
-	pushBusyFn := func() bool {
-		if s != nil {
-			s.track()
-		}
+	pushBusyFn := ui.NewMemo(func() bool {
+		_ = hs.gitSignal().Get()
 		chatHeaderMu.Lock()
 		v := hs.pushBusy
 		chatHeaderMu.Unlock()
 		return v
-	}
+	}).Get
 	ui.Column().Key("chat-header-push-pr-confirm").
 		Style(ui.Style{Width: style.Fill, Gap: Space2, Padding: style.Pad(Space0, Space3)}).
 		Children(func() {
@@ -1601,6 +2174,7 @@ func (s *chatState) setHeaderRuntimeMode(threadID, mode string) {
 		}
 	}
 	s.mu.Unlock()
+	s.publishCatalog()
 	s.invalidate()
 	go func() {
 		if err := s.client.SetThreadRuntimeMode(threadID, mode); err != nil {
@@ -1618,6 +2192,7 @@ func (s *chatState) setHeaderRuntimeMode(threadID, mode string) {
 				}
 			}
 			s.mu.Unlock()
+			s.publishCatalog()
 			s.setToast(locale.T("cmpHeaderSetPermissionFailed", "err", err.Error()))
 			s.invalidate()
 		}
@@ -1777,6 +2352,7 @@ func (s *chatState) requestPushPRConfirm() {
 	chatHeaderMu.Lock()
 	hs.pushConfirm = true
 	chatHeaderMu.Unlock()
+	publishHeaderGit(s)
 	s.invalidate()
 }
 
@@ -1789,6 +2365,7 @@ func (s *chatState) cancelPushPRConfirm() {
 	chatHeaderMu.Lock()
 	hs.pushConfirm = false
 	chatHeaderMu.Unlock()
+	publishHeaderGit(s)
 	s.invalidate()
 }
 
@@ -1805,6 +2382,7 @@ func (s *chatState) triggerManualPushPR(leadThreadID string) {
 	}
 	hs.pushBusy = true
 	chatHeaderMu.Unlock()
+	publishHeaderGit(s)
 	s.invalidate()
 
 	go func() {
@@ -1813,6 +2391,7 @@ func (s *chatState) triggerManualPushPR(leadThreadID string) {
 		hs.pushBusy = false
 		hs.pushConfirm = false
 		chatHeaderMu.Unlock()
+		publishHeaderGit(s)
 		if err != nil {
 			s.setToast(locale.T("cmpHeaderPushPRFailed", "err", err.Error()))
 			s.invalidate()
@@ -1846,26 +2425,6 @@ func estimateChatHeaderRightWidth(s *chatState, threadID string, collapsed bool)
 	return w
 }
 
-type headerGitKey struct {
-	threadID string
-	notGit   bool
-	hasGit   bool
-	branch   string
-	detached bool
-	remote   string
-	changes  int
-	ahead    int
-	behind   int
-	aiPath   string
-	aiBranch string
-	prNum    int
-	prState  string
-	prTitle  string
-	prURL    string
-	prChecks string
-	prDraft  bool
-}
-
 type headerThreadKey struct {
 	id        string
 	projectID string
@@ -1878,9 +2437,50 @@ type headerActionKey struct {
 	hasScripts bool
 }
 
+func syncChatHeaderInitialSignals(s *chatState) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	sel := s.selectedThreadID
+	threadCount := len(s.threads)
+	firstID, firstTitle := "", ""
+	if threadCount > 0 {
+		firstID = s.threads[0].ID
+		firstTitle = s.threads[0].Title
+	}
+	collapsed := s.sidebarCollapsed
+	width := s.sidebarWidth
+	s.mu.Unlock()
+
+	if s.selectionSignal().Peek() != sel {
+		s.publishSelection()
+	}
+	cat := s.catalogSignal().Peek()
+	var catFirstID, catFirstTitle string
+	if len(cat.threads) > 0 {
+		catFirstID = cat.threads[0].ID
+		catFirstTitle = cat.threads[0].Title
+	}
+	if len(cat.threads) != threadCount || catFirstID != firstID || catFirstTitle != firstTitle {
+		s.publishCatalog()
+	}
+	sb := s.sidebarLayoutSignal().Peek()
+	if sb.sidebarCollapsed != collapsed || sb.sidebarWidth != width {
+		s.publishSidebarLayout()
+	}
+}
+
+type headerBranchConfirmKey struct {
+	threadID string
+	confirm  string
+}
+
 // renderChatHeader 渲染会话头部栏。
 func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSlide float32) {
 	c := ui.Current()
+	bindHeaderUIContext(s, c)
+	syncChatHeaderInitialSignals(s)
 	sizeR := c.Size()
 	ts := getChatToolbarState(s)
 	hs := getChatHeaderState(s)
@@ -1893,6 +2493,7 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 		initCollapsed = s.sidebarCollapsed
 		s.mu.Unlock()
 	}
+	slideSig := hs.sidebarSlideSignal(sidebarVisibleProgress(s))
 	effectiveSlide := func(collapsed bool) float32 {
 		if s == nil {
 			return sidebarSlide
@@ -1901,6 +2502,7 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 		hasUI := chatUIStates[s] != nil
 		chatUIMu.Unlock()
 		if hasUI || collapsed != initCollapsed {
+			_ = slideSig.Get()
 			return sidebarVisibleProgress(s)
 		}
 		return sidebarSlide
@@ -1909,26 +2511,32 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 		if s == nil {
 			return selectedID
 		}
-		s.mu.Lock()
-		id := s.selectedThreadID
-		s.mu.Unlock()
-		if id != "" {
+		if id := s.selectionSignal().Get(); id != "" {
 			return id
 		}
-		return selectedID
+		return headerCurrentThreadIDLocked(s, selectedID)
+	}
+	curProjectID := func() string {
+		if s == nil {
+			return ""
+		}
+		tid := curThreadID()
+		cat := s.catalogSignal().Get()
+		for _, th := range cat.threads {
+			if th.ID == tid {
+				return th.ProjectID
+			}
+		}
+		return ""
 	}
 
 	collapseLevelMemo := ui.NewMemo(func() int {
-		if s != nil {
-			s.track()
-		}
 		var sidebarWidth float32
 		var collapsedFlag bool
 		if s != nil {
-			s.mu.Lock()
-			sidebarWidth = s.sidebarWidth
-			collapsedFlag = s.sidebarCollapsed
-			s.mu.Unlock()
+			sb := s.sidebarLayoutSignal().Get()
+			sidebarWidth = sb.sidebarWidth
+			collapsedFlag = sb.sidebarCollapsed
 		}
 		windowWidth := sizeR.Get().Width
 		headerWidth := headerCollapseWidth(windowWidth, sidebarWidth, effectiveSlide(collapsedFlag))
@@ -1945,14 +2553,13 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 	floatingRight := slot != nil && slot.active
 
 	header := ui.Row().Key("chat-header").DragWindow().Style(func() ui.Style {
-		if s != nil {
-			s.track()
-		}
 		tid := curThreadID()
 		var inspectorOpen, collapsedFlag bool
 		if s != nil {
+			sb := s.sidebarLayoutSignal().Get()
+			collapsedFlag = sb.sidebarCollapsed
+			_ = hs.inspectorSignal().Get()
 			s.mu.Lock()
-			collapsedFlag = s.sidebarCollapsed
 			inspector := inspectorExistingSessionLocked(s, tid)
 			inspectorOpen = inspector != nil && inspector.Open
 			s.mu.Unlock()
@@ -1961,8 +2568,11 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 		rightInset := chatHeaderBaseInset
 		if floatingRight {
 			effectiveRightSpace := slot.rightColumnWidth.Get()
-			if stewardSelected(s, tid) && stewardBoardWide(chatAreaWidth(s)) && stewardBoardCount(s.stewardBoardGroupsCached()) > 0 {
-				effectiveRightSpace += stewardBoardWidth
+			if stewardSelected(s, tid) {
+				_ = hs.stewardSignal().Get()
+				if stewardBoardWide(chatAreaWidth(s)) && stewardBoardCount(s.stewardBoardGroupsCached()) > 0 {
+					effectiveRightSpace += stewardBoardWidth
+				}
 			}
 			neededRight := slot.lastRightWidth.Get()
 			if neededRight <= 0 {
@@ -1985,13 +2595,9 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 	})
 
 	ui.Effect(func() {
-		if s != nil {
-			s.track()
-		}
-		if collapseLeftFn() {
-			if tid := curThreadID(); tid != "" {
-				syncChatHeaderGit(s, tid)
-			}
+		_ = hs.menuSignal().Get()
+		if tid := curThreadID(); tid != "" {
+			syncChatHeaderGit(s, tid)
 		}
 	})
 
@@ -2015,18 +2621,13 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 				Label:   locale.T("cmpHeaderToggleSidebar", "key", shortcutDisplay("⌘B")),
 				OnClick: func() { toggleSidebarPersisted(s) },
 			})
-			ui.Show(func() bool {
-				if s != nil {
-					s.track()
-				}
+			sidebarCollapsedMemo := ui.NewMemo(func() bool {
 				if s == nil {
 					return false
 				}
-				s.mu.Lock()
-				v := s.sidebarCollapsed
-				s.mu.Unlock()
-				return v
-			}, func() {
+				return s.sidebarLayoutSignal().Get().sidebarCollapsed
+			})
+			ui.Show(sidebarCollapsedMemo.Get, func() {
 				threadsBtn := IconButton(IconButtonProps{
 					Key:     "chat-header-threads-btn",
 					Icon:    IconChevronDown(),
@@ -2049,94 +2650,47 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 				})
 			})
 			renderSwarmHeaderButton(s)
-			ui.Show(func() bool { return !collapseLeftFn() }, func() {
-				gitMemo := ui.NewMemo(func() headerGitKey {
-					if s != nil {
-						s.track()
-					}
-					tid := curThreadID()
-					if tid == "" {
-						return headerGitKey{}
-					}
-					lhs, st, ok := syncChatHeaderGit(s, tid)
-					notGit := lhs != nil && lhs.isNotGitRepo(tid)
-					aiWT := s.aiWorktree(tid)
-					key := headerGitKey{
-						threadID: tid,
-						notGit:   notGit,
-						hasGit:   ok,
-						branch:   st.Branch,
-						detached: st.Detached,
-						remote:   st.RemoteURL,
-						changes:  st.Changes,
-						ahead:    st.Ahead,
-						behind:   st.Behind,
-						aiPath:   aiWT.Path,
-						aiBranch: aiWT.Branch,
-					}
-					if pr, prOK := s.headerGitPR(tid); prOK && pr != nil {
-						key.prNum = pr.Number
-						key.prState = pr.State
-						key.prTitle = pr.Title
-						key.prURL = pr.URL
-						key.prChecks = pr.ChecksState
-						key.prDraft = pr.IsDraft
-					}
-					return key
-				})
-				ui.Dynamic(func() {
-					k := gitMemo.Get()
-					if k.threadID == "" {
-						return
-					}
-					renderChatHeaderGit(s, k.threadID)
-				})
-			})
+			renderChatHeaderGitReactive(s, hs, curThreadID, collapseLeftFn)
 			threadMemo := ui.NewMemo(func() headerThreadKey {
-				if s != nil {
-					s.track()
-				}
 				tid := curThreadID()
 				if s == nil {
 					return headerThreadKey{id: tid}
 				}
-				s.mu.Lock()
+				cat := s.catalogSignal().Get()
 				var th Thread
-				for _, item := range s.threads {
+				for _, item := range cat.threads {
 					if item.ID == tid {
 						th = item
 						break
 					}
 				}
-				s.mu.Unlock()
 				if th.ID == "" {
 					th.ID = tid
 				}
 				return headerThreadKey{id: th.ID, projectID: th.ProjectID, title: th.Title}
 			})
-			ui.Dynamic(func() {
-				tk := threadMemo.Get()
-				renderChatHeaderTitle(s, Thread{ID: tk.id, ProjectID: tk.projectID, Title: tk.title})
-			})
+			renderChatHeaderTitleReactive(s, threadMemo)
 		})
 
 		renderRight := func() {
 			ui.Row().Key("chat-header-right").Style(ui.Style{Gap: Space1, Align: style.Center, NoShrink: true}).Children(func() {
 				ui.Show(func() bool {
-					if s != nil {
-						s.track()
-					}
 					tid := curThreadID()
-					return stewardSelected(s, tid) && !stewardBoardWide(chatAreaWidth(s))
+					if !stewardSelected(s, tid) {
+						return false
+					}
+					if s != nil {
+						_ = s.sidebarLayoutSignal().Get()
+						_ = hs.inspectorSignal().Get()
+					}
+					return !stewardBoardWide(chatAreaWidth(s))
 				}, func() {
 					renderStewardBoardBadge(s)
 				})
 				ui.Show(collapsedFn, func() {
 					renderScriptsSheet(s)
 					ui.Effect(func() {
-						if s != nil {
-							s.track()
-						}
+						_ = curProjectID()
 						s.refreshPendingMemoryCount(false)
 						syncMemoryMenuLabel()
 					})
@@ -2154,6 +2708,7 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 									chatHeaderMu.Lock()
 									hs.moreSubmenu = ""
 									chatHeaderMu.Unlock()
+									publishHeaderMenus(s)
 									if s != nil {
 										s.invalidate()
 									}
@@ -2168,62 +2723,79 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 								chatHeaderMu.Lock()
 								hs.moreSubmenu = ""
 								chatHeaderMu.Unlock()
+								publishHeaderMenus(s)
 								if s != nil {
 									s.invalidate()
 								}
 							},
 						}, func() {
-							ui.Dynamic(func() {
-								if s != nil {
-									s.track()
-								}
-								tid := curThreadID()
-								gitHS, gitST, gitOK := syncChatHeaderGit(s, tid)
-								pendingProposals := memoryPendingBadgeCount(s)
-								renderChatHeaderMorePopoverContent(s, hs, ts, moreOpenSig, tid, collapseLeftFn(), gitHS, gitST, gitOK, pendingProposals)
+							ui.Column().Key("chat-header-more-content").Style(ui.Style{MinWidth: 204, Gap: Space0}).FocusGroup(ui.Vertical).Children(func() {
+								ui.Dynamic(func() {
+									tid := curThreadID()
+									_ = hs.gitSignal().Get()
+									_ = hs.gitSyncSignal().Get()
+									_ = hs.scriptsSignal().Get()
+									_ = hs.menuSignal().Get()
+									_ = hs.memoryBadgeSignal().Get()
+									_ = hs.terminalSignal().Get()
+									_ = hs.inspectorSignal().Get()
+									_ = hs.settingsSignal().Get()
+									if s != nil {
+										_ = s.catalogSignal().Get()
+									}
+									gitHS, gitST, gitOK := syncChatHeaderGit(s, tid)
+									pendingProposals := memoryPendingBadgeCount(s)
+									renderChatHeaderMorePopoverContent(s, hs, ts, moreOpenSig, tid, collapseLeftFn(), gitHS, gitST, gitOK, pendingProposals)
+								})
 							})
 						})
 					})
 				}, func() {
 					actionMemo := ui.NewMemo(func() headerActionKey {
-						if s != nil {
-							s.track()
-						}
 						tid := curThreadID()
+						_ = hs.gitSignal().Get()
+						if s != nil {
+							_ = s.catalogSignal().Get()
+						}
 						return headerActionKey{
 							threadID:   tid,
 							hasOpenIn:  s.headerProjectDir(tid) != "",
 							hasScripts: s.headerScriptsButtonVisible(tid),
 						}
 					})
-					ui.Dynamic(func() {
-						ak := actionMemo.Get()
-						renderChatHeaderActionGroup(s, ak.threadID)
-					})
+					renderChatHeaderActionGroupReactive(s, actionMemo)
 					renderChatHeaderAuxGroup(s)
 				})
 				ui.Show(func() bool {
-					if s != nil {
-						s.track()
-					}
 					return stewardSelected(s, curThreadID())
 				}, func() {
-					nickname, _ := s.stewardIdentity()
-					IconButton(IconButtonProps{
-						Key:     "chat-header-steward-settings",
-						Icon:    IconSettings(),
-						Size:    ControlMD,
-						Variant: ButtonGhost,
-						Label:   locale.T("cmpHeaderStewardSettings", "name", stewardName(nickname)),
-						OnClick: func() { openSettingsWindow(s, settingsPageSteward) },
+					ui.Box().Children(func() {
+						nickname, _ := s.stewardIdentity()
+						IconButton(IconButtonProps{
+							Key:     "chat-header-steward-settings",
+							Icon:    IconSettings(),
+							Size:    ControlMD,
+							Variant: ButtonGhost,
+							Label:   locale.T("cmpHeaderStewardSettings", "name", stewardName(nickname)),
+							OnClick: func() { openSettingsWindow(s, settingsPageSteward) },
+						}).Label(func() string {
+							_ = hs.stewardSignal().Get()
+							nick, _ := s.stewardIdentity()
+							return locale.T("cmpHeaderStewardSettings", "name", stewardName(nick))
+						})
 					})
 				})
 				renderChatHeaderInspectorButtonReactive(s, func() int {
 					if !collapseLeftFn() {
 						return 0
 					}
-					_, gst, gok := syncChatHeaderGit(s, curThreadID())
-					if !gok {
+					tid := curThreadID()
+					if tid == "" {
+						return 0
+					}
+					_ = hs.gitSignal().Get()
+					gst := s.headerGitState(tid)
+					if gst.Branch == "" && gst.Head == "" {
 						return 0
 					}
 					return gst.Changes
@@ -2236,11 +2808,27 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 			renderRight()
 		}
 	})
-	ui.Dynamic(func() {
-		if s != nil {
-			s.track()
+	branchConfirmMemo := ui.NewMemo(func() headerBranchConfirmKey {
+		tid := curThreadID()
+		if s == nil || tid == "" {
+			return headerBranchConfirmKey{}
 		}
-		renderGitBranchConfirmDialog(s, curThreadID())
+		if _, ok := s.client.(gitBranchClient); !ok {
+			return headerBranchConfirmKey{}
+		}
+		_ = hs.branchConfirmSignal().Get()
+		p := branchPopoverFor(s, tid)
+		p.mu.Lock()
+		confirm := p.confirm
+		p.mu.Unlock()
+		return headerBranchConfirmKey{threadID: tid, confirm: confirm}
+	})
+	ui.Dynamic(func() {
+		k := branchConfirmMemo.Get()
+		if k.threadID == "" {
+			return
+		}
+		renderGitBranchConfirmDialog(s, k.threadID)
 	})
 }
 
@@ -2268,156 +2856,163 @@ func renderChatHeaderMorePopoverContent(
 		chatHeaderMu.Lock()
 		hs.moreSubmenu = ""
 		chatHeaderMu.Unlock()
+		moreOpenSig.Set(false)
+		publishChatToolbarMenus(s)
+		publishHeaderMenus(s)
 		if s != nil {
 			s.invalidate()
 		}
 	}
+	setSubmenu := func(sub string) {
+		chatHeaderMu.Lock()
+		hs.moreSubmenu = sub
+		chatHeaderMu.Unlock()
+		publishHeaderMenus(s)
+		if s != nil {
+			s.invalidate()
+		}
+	}
+	chatHeaderMu.Lock()
+	submenu := hs.moreSubmenu
+	chatHeaderMu.Unlock()
 
-	ui.Column().Key("chat-header-more-content").Style(ui.Style{MinWidth: 204, Gap: Space0}).FocusGroup(ui.Vertical).Children(func() {
-		if hs.moreSubmenu == "openin" && dir != "" {
-			menuRow(menuRowProps{
-				Key:   "chat-header-more-back",
-				Icon:  IconArrowLeft(),
-				Title: locale.T("cmpHeaderOpenExternal"),
-				OnClick: func() {
-					hs.moreSubmenu = ""
-					s.invalidate()
-				},
-			})
-			gitMenuDivider()
-			renderHeaderOpenInMenuRows(s, dir, closeMore)
-			return
-		}
-		if hs.moreSubmenu == "scripts" && hasScripts {
-			menuRow(menuRowProps{
-				Key:   "chat-header-more-back",
-				Icon:  IconArrowLeft(),
-				Title: locale.T("cmpHeaderRun"),
-				OnClick: func() {
-					hs.moreSubmenu = ""
-					s.invalidate()
-				},
-			})
-			gitMenuDivider()
-			renderHeaderScriptsMenuRows(s, selectedID, closeMore)
-			return
-		}
-
-		if hs.moreSubmenu == "branches" && gitOK {
-			menuRow(menuRowProps{
-				Key:   "chat-header-more-back",
-				Icon:  IconArrowLeft(),
-				Title: locale.T("cmpHeaderSwitchBranch"),
-				OnClick: func() {
-					hs.moreSubmenu = ""
-					s.invalidate()
-				},
-			})
-			gitMenuDivider()
-			renderGitBranchPopoverBodySig(s, selectedID, gitMenuWidth, moreOpenSig, false)
-			return
-		}
-
-		if collapseLeft && gitOK {
-			menuRow(menuRowProps{
-				Key:      "chat-header-more-git-pane",
-				Icon:     IconGitBranch(),
-				Title:    locale.T("cmpHeaderGitPanel", "branch", gitBranchLabel(gitST)),
-				Trailing: shortcutDisplay("⇧⌘G"),
-				Checked:  inspectorPaneOpen(s, sidePaneGitID),
-				OnClick: func() {
-					closeMore()
-					toggleGitPane(s)
-				},
-			})
-			menuRow(menuRowProps{
-				Key:   "chat-header-more-branches",
-				Icon:  IconChevronDown(),
-				Title: locale.T("cmpHeaderBranchSync"),
-				OnClick: func() {
-					hs.moreSubmenu = "branches"
-					s.loadGitState(selectedID)
-					openBranchPopover(s, selectedID)
-					s.invalidate()
-				},
-			})
-			gitMenuDivider()
-		} else if collapseLeft && gitHS != nil && gitHS.isNotGitRepo(selectedID) && canGitInit(s) {
-			menuRow(menuRowProps{
-				Key:      "chat-header-more-git-init",
-				Icon:     IconGitBranch(),
-				Title:    locale.T("cmpHeaderInitGit"),
-				Trailing: shortcutDisplay("⇧⌘G"),
-				Disabled: isGitInitBusy(s, selectedID) || s.isThreadRunning(selectedID),
-				OnClick: func() {
-					closeMore()
-					startGitInit(s, selectedID)
-				},
-			})
-			gitMenuDivider()
-		}
-		if dir != "" {
-			menuRow(menuRowProps{
-				Key:   "chat-header-more-open-in",
-				Icon:  IconSquareArrowOutUpRight(),
-				Title: locale.T("cmpHeaderOpenExternal"),
-				OnClick: func() {
-					hs.moreSubmenu = "openin"
-					s.invalidate()
-				},
-			})
-		}
-		if hasScripts {
-			menuRow(menuRowProps{
-				Key:   "chat-header-more-scripts",
-				Icon:  IconPlay(),
-				Title: locale.T("cmpHeaderRun"),
-				OnClick: func() {
-					hs.moreSubmenu = "scripts"
-					s.invalidate()
-				},
-			})
-		}
-
-		terminalOpen := false
-		if termSt := getTerminalState(s); termSt != nil {
-			terminalMu.Lock()
-			terminalOpen = termSt.visible
-			terminalMu.Unlock()
-		}
+	if submenu == "openin" && dir != "" {
 		menuRow(menuRowProps{
-			Key:     "chat-header-more-terminal",
-			Icon:    IconTerminal(),
-			Title:   locale.T("cmpHeaderTerminal"),
-			Checked: terminalOpen,
+			Key:   "chat-header-more-back",
+			Icon:  IconArrowLeft(),
+			Title: locale.T("cmpHeaderOpenExternal"),
 			OnClick: func() {
-				closeMore()
-				s.headerToggleTerminal()
+				setSubmenu("")
 			},
 		})
-
 		gitMenuDivider()
+		renderHeaderOpenInMenuRows(s, dir, closeMore)
+		return
+	}
+	if submenu == "scripts" && hasScripts {
 		menuRow(menuRowProps{
-			Key:   "chat-header-more-context",
-			Title: locale.T("cmpHeaderProjectDocs"),
+			Key:   "chat-header-more-back",
+			Icon:  IconArrowLeft(),
+			Title: locale.T("cmpHeaderRun"),
 			OnClick: func() {
-				closeMore()
-				s.headerToggleContextPanel()
+				setSubmenu("")
 			},
 		})
-		memDetail := ""
-		if pendingProposals > 0 {
-			memDetail = strconv.Itoa(pendingProposals)
-		}
+		gitMenuDivider()
+		renderHeaderScriptsMenuRows(s, selectedID, closeMore)
+		return
+	}
+
+	if submenu == "branches" && gitOK {
 		menuRow(menuRowProps{
-			Key:      "chat-header-more-memory",
-			Title:    memoryEntryLabel(s.client),
-			Trailing: memDetail,
+			Key:   "chat-header-more-back",
+			Icon:  IconArrowLeft(),
+			Title: locale.T("cmpHeaderSwitchBranch"),
 			OnClick: func() {
-				closeMore()
-				s.headerToggleMemoryPanel()
+				setSubmenu("")
 			},
 		})
+		gitMenuDivider()
+		renderGitBranchPopoverBodySig(s, selectedID, gitMenuWidth, moreOpenSig, false)
+		return
+	}
+
+	if collapseLeft && gitOK {
+		menuRow(menuRowProps{
+			Key:      "chat-header-more-git-pane",
+			Icon:     IconGitBranch(),
+			Title:    locale.T("cmpHeaderGitPanel", "branch", gitBranchLabel(gitST)),
+			Trailing: shortcutDisplay("⇧⌘G"),
+			Checked:  inspectorPaneOpen(s, sidePaneGitID),
+			OnClick: func() {
+				closeMore()
+				toggleGitPane(s)
+			},
+		})
+		menuRow(menuRowProps{
+			Key:   "chat-header-more-branches",
+			Icon:  IconChevronDown(),
+			Title: locale.T("cmpHeaderBranchSync"),
+			OnClick: func() {
+				setSubmenu("branches")
+				s.loadGitState(selectedID)
+				openBranchPopover(s, selectedID)
+			},
+		})
+		gitMenuDivider()
+	} else if collapseLeft && gitHS != nil && gitHS.isNotGitRepo(selectedID) && canGitInit(s) {
+		menuRow(menuRowProps{
+			Key:      "chat-header-more-git-init",
+			Icon:     IconGitBranch(),
+			Title:    locale.T("cmpHeaderInitGit"),
+			Trailing: shortcutDisplay("⇧⌘G"),
+			Disabled: isGitInitBusy(s, selectedID) || s.isThreadRunning(selectedID),
+			OnClick: func() {
+				closeMore()
+				startGitInit(s, selectedID)
+			},
+		})
+		gitMenuDivider()
+	}
+	if dir != "" {
+		menuRow(menuRowProps{
+			Key:   "chat-header-more-open-in",
+			Icon:  IconSquareArrowOutUpRight(),
+			Title: locale.T("cmpHeaderOpenExternal"),
+			OnClick: func() {
+				setSubmenu("openin")
+			},
+		})
+	}
+	if hasScripts {
+		menuRow(menuRowProps{
+			Key:   "chat-header-more-scripts",
+			Icon:  IconPlay(),
+			Title: locale.T("cmpHeaderRun"),
+			OnClick: func() {
+				setSubmenu("scripts")
+			},
+		})
+	}
+
+	terminalOpen := false
+	if termSt := getTerminalState(s); termSt != nil {
+		terminalMu.Lock()
+		terminalOpen = termSt.visible
+		terminalMu.Unlock()
+	}
+	menuRow(menuRowProps{
+		Key:     "chat-header-more-terminal",
+		Icon:    IconTerminal(),
+		Title:   locale.T("cmpHeaderTerminal"),
+		Checked: terminalOpen,
+		OnClick: func() {
+			closeMore()
+			s.headerToggleTerminal()
+		},
+	})
+
+	gitMenuDivider()
+	menuRow(menuRowProps{
+		Key:   "chat-header-more-context",
+		Title: locale.T("cmpHeaderProjectDocs"),
+		OnClick: func() {
+			closeMore()
+			s.headerToggleContextPanel()
+		},
+	})
+	memDetail := ""
+	if pendingProposals > 0 {
+		memDetail = strconv.Itoa(pendingProposals)
+	}
+	menuRow(menuRowProps{
+		Key:      "chat-header-more-memory",
+		Title:    memoryEntryLabel(s.client),
+		Trailing: memDetail,
+		OnClick: func() {
+			closeMore()
+			s.headerToggleMemoryPanel()
+		},
 	})
 }
 
@@ -2429,6 +3024,11 @@ type chatToolbarState struct {
 	threadsPopoverOpen bool
 	threadsList        searchListState
 	morePopoverOpen    bool
+	menuPub            snapPub[uint64]
+}
+
+func (ts *chatToolbarState) menuSignal() *ui.Signal[uint64] {
+	return headerUint64Signal(&chatToolbarMu, &ts.menuPub)
 }
 
 var (
@@ -2447,6 +3047,18 @@ func getChatToolbarState(s *chatState) *chatToolbarState {
 	return st
 }
 
+func publishChatToolbarMenus(s *chatState) {
+	if s == nil {
+		return
+	}
+	chatToolbarMu.Lock()
+	ts := chatToolbarStates[s]
+	chatToolbarMu.Unlock()
+	if ts != nil {
+		bumpHeaderUint64(s, &chatToolbarMu, &ts.menuPub)
+	}
+}
+
 // 以下小方法把头部工具栏各按钮的动作集中到一处，便于直接调用与测试。
 
 // headerNewThread 新建会话。
@@ -2463,10 +3075,14 @@ func (s *chatState) headerToggleThreadsPopover() {
 		return
 	}
 	ts := getChatToolbarState(s)
+	chatToolbarMu.Lock()
 	ts.threadsPopoverOpen = !ts.threadsPopoverOpen
-	if ts.threadsPopoverOpen {
+	open := ts.threadsPopoverOpen
+	chatToolbarMu.Unlock()
+	if open {
 		ts.threadsList.reset()
 	}
+	publishChatToolbarMenus(s)
 	s.invalidate()
 }
 
@@ -2476,7 +3092,10 @@ func (s *chatState) headerSelectThread(threadID string) {
 		return
 	}
 	ts := getChatToolbarState(s)
+	chatToolbarMu.Lock()
 	ts.threadsPopoverOpen = false
+	chatToolbarMu.Unlock()
+	publishChatToolbarMenus(s)
 	s.selectThread(threadID)
 }
 
@@ -2516,27 +3135,30 @@ func (s *chatState) headerToggleDiff() {
 
 // renderChatHeaderAuxGroup 渲染终端和更多入口；右栏按钮由 renderChatHeaderInspectorButton 单独放在最右端。
 func renderChatHeaderAuxGroup(s *chatState) {
+	bindHeaderUIContext(s, ui.Current())
 	hs := getChatHeaderState(s)
 	auxOpenSig := syncMuBoolSignal(s, &chatHeaderMu, &hs.auxMenuOpen)
 	pendingProposalsFn := func() int {
-		if s != nil {
-			s.track()
-		}
+		_ = hs.memoryBadgeSignal().Get()
 		return memoryPendingBadgeCount(s)
 	}
-	ui.Effect(func() {
-		if s != nil {
-			s.track()
-		}
-		s.refreshPendingMemoryCount(false)
-		// 原生菜单在窗口创建前安装，那时还拿不到 client，这里补一次入口文案纠正。
-		syncMemoryMenuLabel()
-	})
+	if s != nil {
+		ui.Effect(func() {
+			tid := s.selectionSignal().Get()
+			cat := s.catalogSignal().Get()
+			for _, th := range cat.threads {
+				if th.ID == tid {
+					break
+				}
+			}
+			s.refreshPendingMemoryCount(false)
+			// 原生菜单在窗口创建前安装，那时还拿不到 client，这里补一次入口文案纠正。
+			syncMemoryMenuLabel()
+		})
+	}
 
 	terminalOpenFn := func() bool {
-		if s != nil {
-			s.track()
-		}
+		_ = hs.terminalSignal().Get()
 		if termSt := getTerminalState(s); termSt != nil {
 			terminalMu.Lock()
 			v := termSt.visible
@@ -2571,11 +3193,7 @@ func renderChatHeaderAuxGroup(s *chatState) {
 					OnClick: func() { togglePopoverOpen(auxOpenSig) },
 				})
 				ui.Show(func() bool { return pendingProposalsFn() > 0 }, func() {
-					ui.Dynamic(func() {
-						if count := pendingProposalsFn(); count > 0 {
-							renderGitCountBadge("chat-header-memory-badge", count)
-						}
-					})
+					renderGitCountBadgeReactive("chat-header-memory-badge", pendingProposalsFn)
 				})
 				appPopover(trigger, auxOpenSig, nil, func() {
 					popoverCard(ui.Column().Key("chat-header-aux-more-menu")).Style(ui.Style{Width: 180, Padding: style.Pad(Space1)}).FocusGroup(ui.Vertical).Children(func() {
@@ -2606,10 +3224,14 @@ func renderChatHeaderInspectorButton(s *chatState, changes int) {
 }
 
 func renderChatHeaderInspectorButtonReactive(s *chatState, changesFn func() int) {
+	bindHeaderUIContext(s, ui.Current())
+	hs := getChatHeaderState(s)
 	inspectorOpenFn := func() bool {
-		if s != nil {
-			s.track()
+		if s == nil {
+			return false
 		}
+		_ = hs.inspectorSignal().Get()
+		_ = s.selectionSignal().Get()
 		inspector := inspectorSession(s)
 		return inspector != nil && inspector.Open
 	}
@@ -2626,21 +3248,21 @@ func renderChatHeaderInspectorButtonReactive(s *chatState, changesFn func() int)
 			OnClick: func() { toggleInspector(s) },
 		})
 		ui.Show(func() bool {
-			if s != nil {
-				s.track()
-			}
+			_ = hs.settingsSignal().Get()
 			return changesFn() > 0 && gitChangeBadgeVisible(s)
 		}, func() {
 			ui.Box().Key("chat-header-inspector-dot").
-				Label(locale.T("cmpHeaderFilesChanged", "count", changesFn())).
-				Style(ui.Style{
-					Position:   style.Absolute,
-					Top:        style.Px(Space1),
-					Right:      style.Px(Space1),
-					Width:      style.Px(Space2),
-					Height:     style.Px(Space2),
-					Radius:     RadiusPill,
-					Background: ThemeWarning(),
+				Label(func() string { return locale.T("cmpHeaderFilesChanged", "count", changesFn()) }).
+				Style(func() ui.Style {
+					return ui.Style{
+						Position:   style.Absolute,
+						Top:        style.Px(Space1),
+						Right:      style.Px(Space1),
+						Width:      style.Px(Space2),
+						Height:     style.Px(Space2),
+						Radius:     RadiusPill,
+						Background: ThemeWarning(),
+					}
 				})
 		})
 	})
@@ -2653,13 +3275,13 @@ func renderChatThreadsPopover(s *chatState) {
 	sizeR := c.Size()
 	ui.Column().Key("chat-header-threads-menu").Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
 		ui.Dynamic(func() {
+			var selectedID string
+			var threads []Thread
 			if s != nil {
-				s.track()
+				selectedID = s.selectionSignal().Get()
+				cat := s.catalogSignal().Get()
+				threads = withoutProvisional(cat.threads)
 			}
-			s.mu.Lock()
-			threads := withoutProvisional(s.threads)
-			selectedID := s.selectedThreadID
-			s.mu.Unlock()
 
 			items := make([]searchListItem, 0, len(threads))
 			for _, th := range threads {
@@ -2692,6 +3314,7 @@ func renderChatThreadsPopover(s *chatState) {
 						chatToolbarMu.Lock()
 						ts.threadsPopoverOpen = false
 						chatToolbarMu.Unlock()
+						publishChatToolbarMenus(s)
 						s.invalidate()
 						return
 					}
@@ -2701,6 +3324,7 @@ func renderChatThreadsPopover(s *chatState) {
 					chatToolbarMu.Lock()
 					ts.threadsPopoverOpen = false
 					chatToolbarMu.Unlock()
+					publishChatToolbarMenus(s)
 					s.invalidate()
 				},
 			})

@@ -2,9 +2,8 @@ package mcodeui
 
 import (
 	"context"
-	"encoding/binary"
 	"fmt"
-	"hash/fnv"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -33,6 +32,10 @@ var (
 	// sidebarDormantSortBuilds 与 sidebarSearchCacheBuilds 仅用于测试观测侧栏排序/搜索缓存重算次数。
 	sidebarDormantSortBuilds atomic.Uint64
 	sidebarSearchCacheBuilds atomic.Uint64
+
+	// sidebarBuildFrameHook 与 sidebarProjectsRenderHook 仅用于测试观测侧栏计算与项目区重建次数。
+	sidebarBuildFrameHook     func()
+	sidebarProjectsRenderHook func()
 )
 
 const (
@@ -194,6 +197,11 @@ type sidebarSearchCacheKey struct {
 	locale       string
 }
 
+type sidebarSigPub[T comparable] struct {
+	sig *ui.Signal[T]
+	seq uint64
+}
+
 type sidebarSearchState struct {
 	query               string
 	visible             []Thread
@@ -208,11 +216,216 @@ type sidebarSearchState struct {
 
 	dormantByProj    map[string]sidebarDormantSplitCache
 	latchedHoverRows int
+
+	queryPub       sidebarSigPub[string]
+	dormantProjPub sidebarSigPub[bool]
+	activityPub    sidebarSigPub[bool]
+	focusInputPub  sidebarSigPub[uint64]
+	latchRevPub    sidebarSigPub[uint64]
+	extraRevPub    sidebarSigPub[uint64]
+	settingsRevPub sidebarSigPub[uint64]
+	beesRevPub     sidebarSigPub[uint64]
+	aiWorktreePub  sidebarSigPub[uint64]
 }
 
 const sidebarDormantProjectWindow = 14 * 24 * time.Hour
 
 var sidebarProjectNow = time.Now
+
+func ensureSidebarSearchStateLocked(s *chatState) *sidebarSearchState {
+	state := sidebarSearch[s]
+	if state == nil {
+		state = &sidebarSearchState{}
+		sidebarSearch[s] = state
+	}
+	return state
+}
+
+func bindSidebarUIContext(s *chatState) {
+	if s == nil {
+		return
+	}
+	if c := ui.Current(); c != nil {
+		s.bindUIContext(c)
+	}
+}
+
+func sidebarSignalOf[T comparable](s *chatState, getPub func(*sidebarSearchState) *sidebarSigPub[T], initFn func(*sidebarSearchState) T) *ui.Signal[T] {
+	if s == nil {
+		var zero T
+		return ui.NewSignal(zero)
+	}
+	sidebarMu.Lock()
+	st := ensureSidebarSearchStateLocked(s)
+	p := getPub(st)
+	sig := p.sig
+	if sig == nil {
+		sig = ui.NewSignal(initFn(st))
+		p.sig = sig
+	}
+	sidebarMu.Unlock()
+	return sig
+}
+
+func publishSidebarSignalValue[T comparable](s *chatState, getPub func(*sidebarSearchState) *sidebarSigPub[T], val T) {
+	if s == nil {
+		return
+	}
+	sidebarMu.Lock()
+	st := ensureSidebarSearchStateLocked(s)
+	p := getPub(st)
+	if p.sig == nil {
+		p.sig = ui.NewSignal(val)
+		sidebarMu.Unlock()
+		return
+	}
+	p.seq++
+	seq := p.seq
+	sig := p.sig
+	sidebarMu.Unlock()
+
+	postFileManagerUI(s, nil, func() {
+		s.mu.Lock()
+		closed := s.closed
+		s.mu.Unlock()
+		if closed {
+			return
+		}
+		sidebarMu.Lock()
+		stale := p.sig != sig || p.seq != seq
+		sidebarMu.Unlock()
+		if stale {
+			return
+		}
+		sig.Set(val)
+	})
+}
+
+func bumpSidebarCounterSignal(s *chatState, getPub func(*sidebarSearchState) *sidebarSigPub[uint64]) {
+	if s == nil {
+		return
+	}
+	sidebarMu.Lock()
+	st := ensureSidebarSearchStateLocked(s)
+	p := getPub(st)
+	p.seq++
+	seq := p.seq
+	sig := p.sig
+	if sig == nil {
+		p.sig = ui.NewSignal(seq)
+		sidebarMu.Unlock()
+		return
+	}
+	sidebarMu.Unlock()
+
+	postFileManagerUI(s, nil, func() {
+		s.mu.Lock()
+		closed := s.closed
+		s.mu.Unlock()
+		if closed {
+			return
+		}
+		sidebarMu.Lock()
+		stale := p.sig != sig || p.seq != seq
+		sidebarMu.Unlock()
+		if stale {
+			return
+		}
+		sig.Set(seq)
+	})
+}
+
+func sidebarSearchQuerySignal(s *chatState) *ui.Signal[string] {
+	return sidebarSignalOf(s, func(st *sidebarSearchState) *sidebarSigPub[string] { return &st.queryPub }, func(st *sidebarSearchState) string { return st.query })
+}
+
+func setSidebarSearchQuery(s *chatState, q string) {
+	if s == nil {
+		return
+	}
+	sidebarMu.Lock()
+	st := ensureSidebarSearchStateLocked(s)
+	changed := st.query != q
+	st.query = q
+	sidebarMu.Unlock()
+	if changed {
+		publishSidebarSignalValue(s, func(st *sidebarSearchState) *sidebarSigPub[string] { return &st.queryPub }, q)
+	}
+}
+
+func sidebarDormantProjectsOpenSignal(s *chatState) *ui.Signal[bool] {
+	return sidebarSignalOf(s, func(st *sidebarSearchState) *sidebarSigPub[bool] { return &st.dormantProjPub }, func(st *sidebarSearchState) bool { return st.dormantProjectsOpen })
+}
+
+func sidebarActivitySignal(s *chatState) *ui.Signal[bool] {
+	return sidebarSignalOf(s, func(st *sidebarSearchState) *sidebarSigPub[bool] { return &st.activityPub }, func(*sidebarSearchState) bool { return s.activityViewEnabled() })
+}
+
+func publishSidebarActivitySignal(s *chatState, enabled bool) {
+	publishSidebarSignalValue(s, func(st *sidebarSearchState) *sidebarSigPub[bool] { return &st.activityPub }, enabled)
+}
+
+func sidebarSearchFocusSignal(s *chatState) *ui.Signal[uint64] {
+	return sidebarSignalOf(s, func(st *sidebarSearchState) *sidebarSigPub[uint64] { return &st.focusInputPub }, func(st *sidebarSearchState) uint64 { return st.focusInputPub.seq })
+}
+
+func bumpSidebarSearchFocusSignal(s *chatState) {
+	bumpSidebarCounterSignal(s, func(st *sidebarSearchState) *sidebarSigPub[uint64] { return &st.focusInputPub })
+}
+
+func sidebarLatchSignal(s *chatState) *ui.Signal[uint64] {
+	return sidebarSignalOf(s, func(st *sidebarSearchState) *sidebarSigPub[uint64] { return &st.latchRevPub }, func(st *sidebarSearchState) uint64 { return st.latchRevPub.seq })
+}
+
+func bumpSidebarLatchSignal(s *chatState) {
+	bumpSidebarCounterSignal(s, func(st *sidebarSearchState) *sidebarSigPub[uint64] { return &st.latchRevPub })
+}
+
+func sidebarExtraSignal(s *chatState) *ui.Signal[uint64] {
+	return sidebarSignalOf(s, func(st *sidebarSearchState) *sidebarSigPub[uint64] { return &st.extraRevPub }, func(st *sidebarSearchState) uint64 { return st.extraRevPub.seq })
+}
+
+func bumpSidebarExtraSignal(s *chatState) {
+	bumpSidebarCounterSignal(s, func(st *sidebarSearchState) *sidebarSigPub[uint64] { return &st.extraRevPub })
+}
+
+func sidebarSettingsSignal(s *chatState) *ui.Signal[uint64] {
+	return sidebarSignalOf(s, func(st *sidebarSearchState) *sidebarSigPub[uint64] { return &st.settingsRevPub }, func(st *sidebarSearchState) uint64 { return st.settingsRevPub.seq })
+}
+
+func bumpSidebarSettingsSignal(s *chatState) {
+	bumpSidebarCounterSignal(s, func(st *sidebarSearchState) *sidebarSigPub[uint64] { return &st.settingsRevPub })
+}
+
+func sidebarBeesSignal(s *chatState) *ui.Signal[uint64] {
+	return sidebarSignalOf(s, func(st *sidebarSearchState) *sidebarSigPub[uint64] { return &st.beesRevPub }, func(st *sidebarSearchState) uint64 { return st.beesRevPub.seq })
+}
+
+func bumpSidebarBeesSignal(s *chatState) {
+	bumpSidebarCounterSignal(s, func(st *sidebarSearchState) *sidebarSigPub[uint64] { return &st.beesRevPub })
+}
+
+func bumpAllSidebarBeesSignals() {
+	sidebarMu.Lock()
+	states := make([]*chatState, 0, len(sidebarSearch))
+	for s := range sidebarSearch {
+		if s != nil {
+			states = append(states, s)
+		}
+	}
+	sidebarMu.Unlock()
+	for _, s := range states {
+		bumpSidebarBeesSignal(s)
+	}
+}
+
+func sidebarAIWorktreeSignal(s *chatState) *ui.Signal[uint64] {
+	return sidebarSignalOf(s, func(st *sidebarSearchState) *sidebarSigPub[uint64] { return &st.aiWorktreePub }, func(st *sidebarSearchState) uint64 { return st.aiWorktreePub.seq })
+}
+
+func bumpSidebarAIWorktreeSignal(s *chatState) {
+	bumpSidebarCounterSignal(s, func(st *sidebarSearchState) *sidebarSigPub[uint64] { return &st.aiWorktreePub })
+}
 
 func isSidebarDormantProjectsOpen(s *chatState) bool {
 	sidebarMu.Lock()
@@ -225,13 +438,13 @@ func isSidebarDormantProjectsOpen(s *chatState) bool {
 
 func setSidebarDormantProjectsOpen(s *chatState, open bool) {
 	sidebarMu.Lock()
-	defer sidebarMu.Unlock()
-	state := sidebarSearch[s]
-	if state == nil {
-		state = &sidebarSearchState{}
-		sidebarSearch[s] = state
-	}
+	state := ensureSidebarSearchStateLocked(s)
+	changed := state.dormantProjectsOpen != open
 	state.dormantProjectsOpen = open
+	sidebarMu.Unlock()
+	if changed {
+		publishSidebarSignalValue(s, func(st *sidebarSearchState) *sidebarSigPub[bool] { return &st.dormantProjPub }, open)
+	}
 }
 
 // splitRecentAndDormantProjects 将项目分为近期活跃（recent）与 14 天静默（dormant），保持各自原有顺序。
@@ -779,8 +992,29 @@ func refreshProjectPathStatus(s *chatState) {
 		s.projectIcons = icons
 		s.projectIconManual = manual
 		s.mu.Unlock()
+		s.publishCatalog()
 		s.invalidate()
 	}()
+}
+
+func installProjectPathFocusHook(s *chatState) {
+	if s == nil {
+		return
+	}
+	if win := s.currentWindow(); win != nil {
+		s.mu.Lock()
+		install := !s.projectPathFocusHook
+		s.projectPathFocusHook = true
+		s.mu.Unlock()
+		if install {
+			win.OnFocus(func() {
+				s.mu.Lock()
+				s.projectPathsChecked = nil
+				s.mu.Unlock()
+				refreshProjectPathStatus(s)
+			})
+		}
+	}
 }
 
 func sidebarTopBarHeight(topOffset float32) float32 {
@@ -829,7 +1063,10 @@ func currentSidebarMetrics(s *chatState) sidebarMetrics {
 var sidebarSnapshotBuilds atomic.Uint64
 
 type sidebarSnapshotKey struct {
-	invalidateGen uint64
+	catalogSeq    uint64
+	layoutSeq     uint64
+	extraSeq      uint64
+	beesSeq       uint64
 	filter        sidebarThreadFilter
 	projectOrder  []string
 	stewardThread string
@@ -839,7 +1076,10 @@ type sidebarSnapshotKey struct {
 }
 
 func (k sidebarSnapshotKey) equal(other sidebarSnapshotKey) bool {
-	return k.invalidateGen == other.invalidateGen &&
+	return k.catalogSeq == other.catalogSeq &&
+		k.layoutSeq == other.layoutSeq &&
+		k.extraSeq == other.extraSeq &&
+		k.beesSeq == other.beesSeq &&
 		k.filter == other.filter &&
 		k.stewardThread == other.stewardThread &&
 		k.chatsProjID == other.chatsProjID &&
@@ -955,13 +1195,29 @@ func (snap *sidebarSnapshot) ensureActivityGroups(now time.Time) []activityGroup
 }
 
 func (s *chatState) currentSidebarSnapshotKey(now time.Time) sidebarSnapshotKey {
+	s.mu.Lock()
 	filter := s.sidebarFilter
+	catalogSeq := s.catalogPub.seq
+	layoutSeq := s.sidebarLayoutPub.seq
+	s.mu.Unlock()
+
+	sidebarMu.Lock()
+	var extraSeq, beesSeq uint64
+	if st := sidebarSearch[s]; st != nil {
+		extraSeq = st.extraRevPub.seq
+		beesSeq = st.beesRevPub.seq
+	}
+	sidebarMu.Unlock()
+
 	var nowMinute time.Time
 	if sidebarFilterActiveWindow(filter) > 0 {
 		nowMinute = now.Truncate(time.Minute)
 	}
 	return sidebarSnapshotKey{
-		invalidateGen: s.invalidateGen.Load(),
+		catalogSeq:    catalogSeq,
+		layoutSeq:     layoutSeq,
+		extraSeq:      extraSeq,
+		beesSeq:       beesSeq,
 		filter:        filter,
 		projectOrder:  sidebarProjectOrder(s),
 		stewardThread: s.stewardThreadID(),
@@ -1173,7 +1429,7 @@ func renderSidebarFoldRow(m sidebarMetrics, key, label, accessibleLabel string, 
 }
 
 // renderSidebarThreadLimitBar 渲染超过默认展示条数时的「加载更多」「收起」操作栏。
-func renderSidebarThreadLimitBar(s *chatState, m sidebarMetrics, projectID string, threadLimit, hiddenThs int) {
+func renderSidebarThreadLimitBar(s *chatState, m sidebarMetrics, projectID string, hasMore, canFold func() bool) {
 	// 分页栏文字左边缘要与会话标题文字对齐：会话行是「状态图标 14 + Gap 8」之后再放标题
 	// （见 renderSidebarThreadRow），这里把同样的偏移追加到左内边距上。
 	limitBar := ui.Row().Key("thread-limit-" + projectID).
@@ -1195,29 +1451,35 @@ func renderSidebarThreadLimitBar(s *chatState, m sidebarMetrics, projectID strin
 		}
 
 		// 还有没展示的会话：只给一个「加载更多」
-		if hiddenThs > 0 {
+		ui.Show(hasMore, func() {
 			barButton("thread-more-"+projectID, locale.T("sideSidebarLoadMore"), func() {
 				s.mu.Lock()
 				if s.visibleThreadsProj == nil {
 					s.visibleThreadsProj = make(map[string]int)
 				}
-				s.visibleThreadsProj[projectID] = threadLimit + sidebarThreadPageStep
+				curLimit := s.visibleThreadsProj[projectID]
+				if curLimit <= 0 {
+					curLimit = sidebarThreadPageInit
+				}
+				s.visibleThreadsProj[projectID] = curLimit + sidebarThreadPageStep
 				s.threadPageEnterProj = projectID
 				s.threadPageEnterAt = time.Now()
 				s.mu.Unlock()
+				s.publishSidebarLayout()
 				s.invalidate()
 			})
-		}
+		})
 
 		// 已展开过（展示条数超过默认值）时在「加载更多」右侧提供「收起」，全部显示完只剩它
-		if threadLimit > sidebarThreadPageInit {
+		ui.Show(canFold, func() {
 			barButton("thread-fold-"+projectID, locale.T("sideSidebarCollapse"), func() {
 				s.mu.Lock()
 				delete(s.visibleThreadsProj, projectID)
 				s.mu.Unlock()
+				s.publishSidebarLayout()
 				s.invalidate()
 			})
-		}
+		})
 	})
 }
 
@@ -1231,6 +1493,7 @@ func appendSidebarBulkMenuItems(m *ui.Menu, s *chatState, projectID string, allT
 		s.bulkIncludePinned = false
 		s.bulkIncludeDormant = false
 		s.mu.Unlock()
+		s.publishSidebarLayout()
 		s.invalidate()
 	})
 
@@ -1284,29 +1547,30 @@ func appendSidebarBulkMenuItems(m *ui.Menu, s *chatState, projectID string, allT
 
 // mountSidebarBulkPopover 挂载整理会话浮窗 Popover 并锚定在标题行上。
 func mountSidebarBulkPopover(s *chatState, anchor ui.Element, projectID string) {
-	c := ui.Current()
+	bindSidebarUIContext(s)
+	layoutSig := s.sidebarLayoutSignal()
 	s.mu.Lock()
 	initOpen := s.bulkPopoverProjectID == projectID
 	s.mu.Unlock()
 	bulkPopoverOpen := ui.NewSignal(initOpen)
-	ui.Effect(func() {
-		s.track()
-		s.mu.Lock()
-		want := s.bulkPopoverProjectID == projectID
-		s.mu.Unlock()
-		c.Post(func() {
-			if bulkPopoverOpen.Peek() != want {
-				bulkPopoverOpen.Set(want)
-			}
-		})
+	ui.Watch(func() bool {
+		return layoutSig.Get().bulkPopoverProjectID == projectID
+	}, func(want, _ bool) {
+		if bulkPopoverOpen.Peek() != want {
+			bulkPopoverOpen.Set(want)
+		}
 	})
 	appPopover(anchor, bulkPopoverOpen, func() {
 		s.mu.Lock()
-		if s.bulkPopoverProjectID == projectID {
+		changed := s.bulkPopoverProjectID == projectID
+		if changed {
 			s.bulkPopoverProjectID = ""
 		}
 		s.mu.Unlock()
-		s.invalidate()
+		if changed {
+			s.publishSidebarLayout()
+			s.invalidate()
+		}
 	}, func() {
 		renderBulkPopover(s, projectID)
 	})
@@ -1362,63 +1626,113 @@ func mergeProjectSwarmStateBees(s *chatState, projectID, selectedID string, topT
 	return cleanTop, clonedBees
 }
 
+type sidebarProjectBodyData struct {
+	project                Project
+	isCollapsed            bool
+	running                bool
+	holdsSelection         bool
+	allThs                 []Thread
+	ths                    []Thread
+	beesByParent           map[string][]Thread
+	allBeesByParent        map[string][]Thread
+	hiddenBeeCountByParent map[string]int
+	activeThs              []Thread
+	dormantThs             []Thread
+	restThs                []Thread
+	threadLimit            int
+	pageEnter              bool
+	visibleThs             []Thread
+	hiddenThs              int
+	isDormantOpen          bool
+}
+
+type sidebarChatsFrameData struct {
+	chatsProjID       string
+	showSection       bool
+	isSearching       bool
+	canCollapse       bool
+	isCollapsed       bool
+	totalCount        int
+	topThs            []Thread
+	recentThs         []Thread
+	earlierActiveThs  []Thread
+	earlierDormantThs []Thread
+	visibleEarlierThs []Thread
+	hiddenEarlierThs  int
+	earlierOpen       bool
+	threadLimit       int
+	pageEnter         bool
+	dormantOpen       bool
+	beesByParent      map[string][]Thread
+	allBeesByParent   map[string][]Thread
+	hiddenBeeCount    map[string]int
+}
+
 type sidebarFrameData struct {
-	digest               uint64
 	snap                 *sidebarSnapshot
 	now                  time.Time
+	metrics              sidebarMetrics
 	selectedID           string
 	selectedProjectID    string
 	searchQuery          string
 	lowerQuery           string
 	activityView         bool
 	focusZoneActive      bool
+	showProjectIcons     bool
+	stewardVisible       bool
+	chatsEarlierOpen     bool
+	dormantProjectsOpen  bool
+	noMatch              bool
 	matchesByProject     map[string][]Thread
 	chatsMatches         []Thread
 	matchingThreads      []Thread
 	searchActivityGroups []activityGroup
+	activityGroups       []activityGroup
 	stateGroups          map[string]sidebarStateGroup
 	needsYouAll          []Thread
 	focusThreadProjID    map[string]string
+	focusBees            map[string][]Thread
+	focusAllBees         map[string][]Thread
+	focusHiddenBeeCount  map[string]int
 	resolvedTopByProj    map[string][]Thread
 	resolvedBeesByProj   map[string]map[string][]Thread
 	selectedInFocusZone  bool
+	beeBusyFrame         map[string]bool
+	recentProjects       []Project
+	dormantProjects      []Project
+	recentProjectIDs     []string
+	dormantProjectIDs    []string
+	projBodies           map[string]sidebarProjectBodyData
+	chatsData            sidebarChatsFrameData
 }
 
-func hashUint64(h interface{ Write([]byte) (int, error) }, v uint64) {
-	var b [8]byte
-	binary.LittleEndian.PutUint64(b[:], v)
-	_, _ = h.Write(b[:])
-}
-
-func hashStr(h interface{ Write([]byte) (int, error) }, s string) {
-	hashUint64(h, uint64(len(s)))
-	_, _ = h.Write([]byte(s))
-}
-
-func hashBool(h interface{ Write([]byte) (int, error) }, v bool) {
-	if v {
-		_, _ = h.Write([]byte{1})
-	} else {
-		_, _ = h.Write([]byte{0})
+func (f *sidebarFrameData) liveThread(projectID string, fallback Thread) Thread {
+	if f == nil || f.snap == nil || fallback.ID == "" {
+		return fallback
 	}
-}
-
-func hashBeesMap(h interface{ Write([]byte) (int, error) }, s *chatState, beesByParent map[string][]Thread, hidden map[string]int, selectedID string) {
-	keys := make([]string, 0, len(beesByParent))
-	for k := range beesByParent {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, pid := range keys {
-		hashStr(h, pid)
-		hashBool(h, beesEffectivelyFolded(s, pid, beesByParent[pid]))
-		hashUint64(h, uint64(hidden[pid]))
-		for _, b := range beesByParent[pid] {
-			hashStr(h, b.ID)
-			hashStr(h, resolveBeeStatus(s, pid, b))
-			hashBool(h, b.ID == selectedID)
+	if projectID != "" {
+		for _, th := range f.snap.threadsByProj[projectID] {
+			if th.ID == fallback.ID {
+				return th
+			}
 		}
 	}
+	for _, th := range f.snap.threads {
+		if th.ID == fallback.ID {
+			return th
+		}
+	}
+	return fallback
+}
+
+func (s *chatState) sidebarThreadBusy(f *sidebarFrameData, th Thread) bool {
+	if th.IsRunning || th.SwarmBusy {
+		return true
+	}
+	if f != nil && f.beeBusyFrame != nil {
+		return f.beeBusyFrame[th.ID]
+	}
+	return s.threadHasRunningBees(th.ID)
 }
 
 func sidebarFocusZoneWanted(s *chatState) bool {
@@ -1511,7 +1825,7 @@ func sidebarUpdateLatchForHover(s *chatState, delta int) {
 	} else if count == 0 {
 		sidebarStateGroupLatchState.beginFrame()
 		if sidebarStateGroupLatchState.endFrame() && s != nil {
-			s.invalidate()
+			bumpSidebarLatchSignal(s)
 		}
 	}
 }
@@ -1526,28 +1840,17 @@ func sidebarHoveredLatchCount(s *chatState) int {
 }
 
 func buildSidebarFrame(s *chatState) *sidebarFrameData {
-	if win := s.currentWindow(); win != nil {
-		s.mu.Lock()
-		install := !s.projectPathFocusHook
-		s.projectPathFocusHook = true
-		s.mu.Unlock()
-		if install {
-			win.OnFocus(func() {
-				s.mu.Lock()
-				s.projectPathsChecked = nil
-				s.mu.Unlock()
-				refreshProjectPathStatus(s)
-			})
-		}
+	if sidebarBuildFrameHook != nil {
+		sidebarBuildFrameHook()
 	}
-	refreshProjectPathStatus(s)
 
 	sidebarStateGroupLatchState.beginFrame()
 	if sidebarHoveredLatchCount(s) > 0 {
 		sidebarStateGroupLatchState.markRowHovered()
 	}
 
-	s.beeBusyFrame = s.computeRunningBeeParents()
+	beeBusyFrame := s.computeRunningBeeParents()
+	s.beeBusyFrame = beeBusyFrame
 	defer func() { s.beeBusyFrame = nil }()
 
 	s.mu.Lock()
@@ -1577,11 +1880,12 @@ func buildSidebarFrame(s *chatState) *sidebarFrameData {
 			}
 		}
 	}
-	if s.newThreadProvider == "" {
-		s.newThreadProvider = defaultNewThreadProvider(s.providers, newThreadProviderContext{threads: s.threads, stewardThreadID: s.stewardThreadID()})
-	}
 	chatsEarlierOpen := s.chatsEarlierOpen
 	dormantProjectsOpen := isSidebarDormantProjectsOpen(s)
+	visibleThreadsProj := maps.Clone(s.visibleThreadsProj)
+	expandedDormantProj := maps.Clone(s.expandedDormantProj)
+	pageEnterProj := s.threadPageEnterProj
+	pageEnterAt := s.threadPageEnterAt
 	s.mu.Unlock()
 
 	now := sidebarProjectNow()
@@ -1598,6 +1902,16 @@ func buildSidebarFrame(s *chatState) *sidebarFrameData {
 	matchesByProject, chatsMatches, matchingThreads, searchActivityGroups := computeSidebarSearchResults(
 		s, lowerQuery, activityView, snap.key.filter, snap.key.chatsProjID, snap.projects, snap.threadsByProj, now,
 	)
+
+	s.mu.Lock()
+	if len(matchingThreads) == 0 {
+		s.searchHighlightIndex = 0
+	} else if s.searchHighlightIndex >= len(matchingThreads) {
+		s.searchHighlightIndex = len(matchingThreads) - 1
+	} else if s.searchHighlightIndex < 0 {
+		s.searchHighlightIndex = 0
+	}
+	s.mu.Unlock()
 
 	var stateGroups map[string]sidebarStateGroup
 	var needsYouAll []Thread
@@ -1659,174 +1973,447 @@ func buildSidebarFrame(s *chatState) *sidebarFrameData {
 		sidebarStateGroupLatchState.split(nil)
 	}
 	if sidebarStateGroupLatchState.endFrame() {
-		s.invalidate()
+		bumpSidebarLatchSignal(s)
 	}
 
-	h := fnv.New64a()
+	var focusBees, focusAllBees map[string][]Thread
+	var focusHiddenBeeCount map[string]int
+	if focusZoneActive && len(needsYouAll) > 0 {
+		rawBees := make(map[string][]Thread, len(needsYouAll))
+		for _, th := range needsYouAll {
+			pid := focusThreadProjID[th.ID]
+			if pid == "" {
+				pid = th.ProjectID
+			}
+			if bees := resolvedBeesByProj[pid][th.ID]; len(bees) > 0 {
+				rawBees[th.ID] = bees
+			}
+		}
+		if len(rawBees) > 0 {
+			focusBees, focusAllBees, focusHiddenBeeCount = filterSidebarBeesForAutoHide(s, rawBees, selectedID)
+		}
+	}
+
 	m := currentSidebarMetrics(s)
-	hashStr(h, lowerQuery)
-	hashUint64(h, uint64(snap.key.filter))
-	hashBool(h, activityView)
-	hashBool(h, focusZoneActive)
-	hashBool(h, m.compact)
-	hashUint64(h, uint64(m.rowHeight*100))
-	hashUint64(h, uint64(m.folderIndent*100))
-	hashBool(h, sidebarStewardSectionVisible(s))
-	hashBool(h, chatsEarlierOpen)
-	hashBool(h, dormantProjectsOpen)
-	hashStr(h, snap.key.chatsProjID)
-	hashBool(h, snap.collapsed[snap.key.chatsProjID])
-	hashBool(h, projectIconsEnabled(s))
-	hashBool(h, selectedInFocusZone)
-	for _, th := range needsYouAll {
-		hashStr(h, th.ID)
-		hashStr(h, th.Title)
+	filter := snap.key.filter
+	noMatch := len(matchesByProject) == 0 && len(chatsMatches) == 0
+	if filter != sidebarFilterAll {
+		noMatch = len(matchingThreads) == 0 && len(chatsMatches) == 0
 	}
-	if activityView {
-		if lowerQuery != "" {
-			for _, g := range searchActivityGroups {
-				hashStr(h, g.TitleKey)
-				hashStr(h, g.Title)
-				for _, th := range g.Threads {
-					hashStr(h, th.ID)
-					hashStr(h, th.Title)
-				}
-			}
+
+	var activityGroups []activityGroup
+	if activityView && lowerQuery == "" {
+		activityGroups = snap.ensureActivityGroups(now)
+	}
+
+	// 计算「临时会话」段数据
+	var chatsData sidebarChatsFrameData
+	chatsProjID := snap.key.chatsProjID
+	if chatsProjID != "" && !activityView && !(lowerQuery != "" && noMatch) {
+		isSearching := lowerQuery != ""
+		chatsData.chatsProjID = chatsProjID
+		chatsData.isSearching = isSearching
+		chatsData.canCollapse = !isSearching && filter == sidebarFilterAll
+		chatsData.isCollapsed = snap.collapsed[chatsProjID] && chatsData.canCollapse
+
+		var rawBees map[string][]Thread
+		if isSearching {
+			rawThreads := withoutProvisional(chatsMatches)
+			rawThreads = s.filterSidebarThreads(rawThreads, filter, now, s.threadStillBusy)
+			chatsData.topThs, rawBees = GroupThreadsByParent(rawThreads)
+			chatsData.topThs = SortThreads(chatsData.topThs)
+			chatsData.totalCount = len(chatsData.topThs)
 		} else {
-			for _, g := range snap.ensureActivityGroups(now) {
-				hashStr(h, g.TitleKey)
-				hashStr(h, g.Title)
-				for _, th := range g.Threads {
-					hashStr(h, th.ID)
-					hashStr(h, th.Title)
+			var recentThs, earlierActiveThs, earlierDormantThs []Thread
+			if focusZoneActive && resolvedTopByProj[chatsProjID] != nil {
+				recentThs, earlierActiveThs, earlierDormantThs = splitChatsThreadsByDay(resolvedTopByProj[chatsProjID], snap.key.today)
+			} else {
+				recentThs = snap.chatsRecentThreads
+				earlierActiveThs = snap.chatsEarlierActiveThreads
+				earlierDormantThs = snap.chatsEarlierDormantThreads
+			}
+			if focusZoneActive && resolvedBeesByProj[chatsProjID] != nil {
+				rawBees = resolvedBeesByProj[chatsProjID]
+			} else {
+				rawBees = snap.chatsBeesByParent
+			}
+			if focusZoneActive && len(stateGroups) > 0 {
+				recentThs = filterOutFocusZone(recentThs, stateGroups)
+				earlierActiveThs = filterOutFocusZone(earlierActiveThs, stateGroups)
+				earlierDormantThs = filterOutFocusZone(earlierDormantThs, stateGroups)
+			}
+			if selectedID != "" {
+				promoteSelected := func(ths []Thread) ([]Thread, bool) {
+					for i, th := range ths {
+						if th.ID != selectedID {
+							continue
+						}
+						recentWithSel := make([]Thread, len(recentThs)+1)
+						copy(recentWithSel, recentThs)
+						recentWithSel[len(recentThs)] = th
+						recentThs = recentWithSel
+
+						rest := make([]Thread, 0, len(ths)-1)
+						rest = append(rest, ths[:i]...)
+						rest = append(rest, ths[i+1:]...)
+						return rest, true
+					}
+					return ths, false
+				}
+				var promoted bool
+				earlierActiveThs, promoted = promoteSelected(earlierActiveThs)
+				if !promoted {
+					earlierDormantThs, _ = promoteSelected(earlierDormantThs)
 				}
 			}
+			chatsData.recentThs = recentThs
+			chatsData.earlierActiveThs = earlierActiveThs
+			chatsData.earlierDormantThs = earlierDormantThs
+			chatsData.totalCount = len(recentThs) + len(earlierActiveThs) + len(earlierDormantThs)
+		}
+
+		if (isSearching || filter != sidebarFilterAll) && chatsData.totalCount == 0 {
+			chatsData.showSection = false
+		} else {
+			chatsData.showSection = true
+			chatsData.beesByParent, chatsData.allBeesByParent, chatsData.hiddenBeeCount = filterSidebarBeesForAutoHide(s, rawBees, selectedID)
+			chatsData.earlierOpen = chatsEarlierOpen
+			chatsData.threadLimit = visibleThreadsProj[chatsProjID]
+			if chatsData.threadLimit <= 0 {
+				chatsData.threadLimit = sidebarThreadPageInit
+			}
+			chatsData.pageEnter = pageEnterProj == chatsProjID && !pageEnterAt.IsZero() && time.Since(pageEnterAt) < 2*DurBase
+			chatsData.visibleEarlierThs, chatsData.hiddenEarlierThs = visibleThreadWindow(chatsData.earlierActiveThs, chatsData.threadLimit, selectedID, false)
+			chatsData.dormantOpen = expandedDormantProj[chatsProjID]
 		}
 	}
-	if chatsID := snap.key.chatsProjID; chatsID != "" {
-		cBees, _, cHidden := filterSidebarBeesForAutoHide(s, resolvedBeesByProj[chatsID], selectedID)
-		hashBeesMap(h, s, cBees, cHidden, selectedID)
-		for _, th := range snap.chatsTopThreads {
-			hashStr(h, th.ID)
-			hashStr(h, th.Title)
-			hashBool(h, th.Pinned)
-			hashBool(h, th.Dormant)
-			if th.ID == selectedID && th.Dormant {
-				hashBool(h, true)
+
+	// 计算每个项目的渲染体与分组
+	projBodies := make(map[string]sidebarProjectBodyData, len(snap.projects))
+	buildProjectBody := func(pVal Project) (sidebarProjectBodyData, bool) {
+		isCollapsed := snap.collapsed[pVal.ID] && lowerQuery == ""
+		allThs := snap.bulkThreadsByProj[pVal.ID]
+		ths := snap.threadsByProj[pVal.ID]
+		if lowerQuery != "" {
+			var ok bool
+			ths, ok = matchesByProject[pVal.ID]
+			if !ok {
+				return sidebarProjectBodyData{}, false
 			}
 		}
-		for _, th := range chatsMatches {
-			hashStr(h, th.ID)
-			hashStr(h, th.Title)
+		if filter != sidebarFilterAll && len(ths) == 0 {
+			return sidebarProjectBodyData{}, false
 		}
-		s.mu.Lock()
-		hashUint64(h, uint64(s.visibleThreadsProj[chatsID]))
-		hashBool(h, s.expandedDormantProj[chatsID])
-		s.mu.Unlock()
-	}
-	for _, p := range snap.projects {
-		hashStr(h, p.ID)
-		hashStr(h, p.Name)
-		hashStr(h, p.Path)
-		hashBool(h, snap.collapsed[p.ID])
-		hashBool(h, snap.missingPaths[p.ID])
-		hashBool(h, snap.projectIcons[p.ID] != nil)
-		hashBool(h, isProjectActive(s, p.ID))
-		hashBool(h, hasProjectActivationOverride(s, p.ID))
-		if snap.collapsed[p.ID] {
-			projRun := false
-			for _, th := range snap.threadsByProj[p.ID] {
+
+		projectRunning := false
+		if isCollapsed {
+			for _, th := range ths {
 				if !th.Dormant && s.threadStillBusy(th) {
-					projRun = true
+					projectRunning = true
 					break
 				}
 			}
-			hashBool(h, projRun)
 		}
-		s.mu.Lock()
-		hashUint64(h, uint64(s.visibleThreadsProj[p.ID]))
-		hashBool(h, s.expandedDormantProj[p.ID])
-		s.mu.Unlock()
-		var ths []Thread
-		if lowerQuery != "" {
-			ths = matchesByProject[p.ID]
-		} else {
-			ths = snap.threadsByProj[p.ID]
+
+		b := sidebarProjectBodyData{
+			project:     pVal,
+			isCollapsed: isCollapsed,
+			running:     projectRunning,
+			allThs:      allThs,
+			ths:         ths,
 		}
-		for _, th := range ths {
-			hashStr(h, th.ID)
-			hashStr(h, th.Title)
-			hashBool(h, th.Pinned)
-			hashBool(h, th.Dormant)
+		prepareProjectBody := func() {
+			var topThs []Thread
+			var rawBees map[string][]Thread
+			if lowerQuery != "" {
+				topThs, rawBees = ths, nil
+			} else if focusZoneActive {
+				topThs = resolvedTopByProj[pVal.ID]
+				rawBees = resolvedBeesByProj[pVal.ID]
+			} else {
+				topThs, rawBees = mergeProjectSwarmStateBees(s, pVal.ID, selectedID, snap.projTopThreads[pVal.ID], snap.projBeesByParent[pVal.ID])
+			}
+			b.beesByParent, b.allBeesByParent, b.hiddenBeeCountByParent = filterSidebarBeesForAutoHide(s, rawBees, selectedID)
+			b.activeThs, b.dormantThs = splitAndSortProjectThreads(s, pVal.ID, topThs)
+			b.restThs = b.activeThs
+			if focusZoneActive && len(stateGroups) > 0 {
+				b.restThs = make([]Thread, 0, len(b.activeThs))
+				for _, th := range b.activeThs {
+					if stateGroups[th.ID] == sidebarStateGroupNone {
+						b.restThs = append(b.restThs, th)
+					}
+				}
+			}
+			b.threadLimit = visibleThreadsProj[pVal.ID]
+			b.pageEnter = pageEnterProj == pVal.ID && !pageEnterAt.IsZero() && time.Since(pageEnterAt) < 2*DurBase
+			if len(b.dormantThs) > 0 {
+				b.isDormantOpen = expandedDormantProj[pVal.ID] || lowerQuery != ""
+			}
+			if b.threadLimit <= 0 {
+				b.threadLimit = sidebarThreadPageInit
+			}
+			b.visibleThs, b.hiddenThs = visibleThreadWindow(b.restThs, b.threadLimit, selectedID, lowerQuery != "")
 		}
-		if p.ID == selectedProjectID && !selectedInFocusZone {
-			hashBool(h, true)
+
+		if !isCollapsed {
+			prepareProjectBody()
 		}
-		pBees, _, pHidden := filterSidebarBeesForAutoHide(s, resolvedBeesByProj[p.ID], selectedID)
-		hashBeesMap(h, s, pBees, pHidden, selectedID)
+		if selectedID != "" && selectedProjectID == pVal.ID && !selectedInFocusZone {
+			b.holdsSelection = projectHoldsSidebarSelection(
+				pVal.ID,
+				selectedID,
+				selectedProjectID,
+				isCollapsed,
+				selectedInFocusZone,
+				b.visibleThs,
+				b.dormantThs,
+				b.isDormantOpen,
+				b.beesByParent,
+			)
+		}
+		return b, true
 	}
 
+	var recentProjects, dormantProjects []Project
+	var recentProjectIDs, dormantProjectIDs []string
+	if lowerQuery == "" && filter == sidebarFilterAll {
+		recentProjects, dormantProjects = splitRecentAndDormantProjects(snap.projects, snap.bulkThreadsByProj, selectedID, s.threadStillBusy, now)
+		for _, p := range recentProjects {
+			if b, ok := buildProjectBody(p); ok {
+				projBodies[p.ID] = b
+				recentProjectIDs = append(recentProjectIDs, p.ID)
+			}
+		}
+		for _, p := range dormantProjects {
+			if b, ok := buildProjectBody(p); ok {
+				projBodies[p.ID] = b
+				dormantProjectIDs = append(dormantProjectIDs, p.ID)
+			}
+		}
+	} else {
+		for _, p := range snap.projects {
+			if b, ok := buildProjectBody(p); ok {
+				projBodies[p.ID] = b
+				recentProjectIDs = append(recentProjectIDs, p.ID)
+			}
+		}
+	}
+
+	// 按最终渲染顺序同步更新 sidebarSearch[s].visible，供 s.visibleThreads() 使用。
+	var visible []Thread
+	appendNonDormant := func(ths []Thread) {
+		for _, th := range ths {
+			if !th.Dormant {
+				visible = append(visible, th)
+			}
+		}
+	}
+	if activityView {
+		groups := activityGroups
+		if lowerQuery != "" {
+			groups = searchActivityGroups
+		}
+		for _, g := range groups {
+			appendNonDormant(g.Threads)
+		}
+	} else if !(lowerQuery != "" && noMatch) {
+		if focusZoneActive {
+			appendNonDormant(needsYouAll)
+		}
+		if chatsData.showSection {
+			if chatsData.isSearching {
+				appendNonDormant(chatsData.topThs)
+			} else if !chatsData.isCollapsed {
+				appendNonDormant(chatsData.recentThs)
+				if chatsData.earlierOpen && len(chatsData.earlierActiveThs) > 0 {
+					appendNonDormant(chatsData.visibleEarlierThs)
+				}
+			}
+		}
+		for _, pid := range recentProjectIDs {
+			b := projBodies[pid]
+			if !b.isCollapsed {
+				appendNonDormant(b.visibleThs)
+			}
+		}
+		if dormantProjectsOpen && lowerQuery == "" && filter == sidebarFilterAll {
+			for _, pid := range dormantProjectIDs {
+				b := projBodies[pid]
+				if !b.isCollapsed {
+					appendNonDormant(b.visibleThs)
+				}
+			}
+		}
+	}
+	sidebarMu.Lock()
+	ensureSidebarSearchStateLocked(s).visible = visible
+	sidebarMu.Unlock()
+
 	return &sidebarFrameData{
-		digest:               h.Sum64(),
 		snap:                 snap,
 		now:                  now,
+		metrics:              m,
 		selectedID:           selectedID,
 		selectedProjectID:    selectedProjectID,
 		searchQuery:          searchQuery,
 		lowerQuery:           lowerQuery,
 		activityView:         activityView,
 		focusZoneActive:      focusZoneActive,
+		showProjectIcons:     projectIconsEnabled(s),
+		stewardVisible:       sidebarStewardSectionVisible(s),
+		chatsEarlierOpen:     chatsEarlierOpen,
+		dormantProjectsOpen:  dormantProjectsOpen,
+		noMatch:              noMatch,
 		matchesByProject:     matchesByProject,
 		chatsMatches:         chatsMatches,
 		matchingThreads:      matchingThreads,
 		searchActivityGroups: searchActivityGroups,
+		activityGroups:       activityGroups,
 		stateGroups:          stateGroups,
 		needsYouAll:          needsYouAll,
 		focusThreadProjID:    focusThreadProjID,
+		focusBees:            focusBees,
+		focusAllBees:         focusAllBees,
+		focusHiddenBeeCount:  focusHiddenBeeCount,
 		resolvedTopByProj:    resolvedTopByProj,
 		resolvedBeesByProj:   resolvedBeesByProj,
 		selectedInFocusZone:  selectedInFocusZone,
+		beeBusyFrame:         beeBusyFrame,
+		recentProjects:       recentProjects,
+		dormantProjects:      dormantProjects,
+		recentProjectIDs:     recentProjectIDs,
+		dormantProjectIDs:    dormantProjectIDs,
+		projBodies:           projBodies,
+		chatsData:            chatsData,
 	}
 }
 
+type sidebarFrameLayoutKey struct {
+	filter          sidebarThreadFilter
+	chatsEarlier    bool
+	collapsedDigest uint64
+	dormantDigest   uint64
+	visibleDigest   uint64
+}
+
+func hashBoolMap(m map[string]bool) uint64 {
+	if len(m) == 0 {
+		return 0
+	}
+	keys := make([]string, 0, len(m))
+	for k, v := range m {
+		if v {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	h := sidebarFNVOffset64
+	h = hashUint64FNV(h, uint64(len(keys)))
+	for _, k := range keys {
+		h = hashStringFNV(h, k)
+	}
+	return h
+}
+
+func hashIntMap(m map[string]int) uint64 {
+	if len(m) == 0 {
+		return 0
+	}
+	keys := make([]string, 0, len(m))
+	for k, v := range m {
+		if v != 0 {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	h := sidebarFNVOffset64
+	h = hashUint64FNV(h, uint64(len(keys)))
+	for _, k := range keys {
+		h = hashStringFNV(h, k)
+		h = hashUint64FNV(h, uint64(m[k]))
+	}
+	return h
+}
+
+type sidebarContentMode uint8
+
+const (
+	sidebarModeTree sidebarContentMode = iota
+	sidebarModeActivity
+	sidebarModeNoResults
+)
+
 func renderSidebar(s *chatState) {
+	bindSidebarUIContext(s)
 	c := ui.Current()
 	sidebarMu.Lock()
-	if state := sidebarSearch[s]; state == nil {
-		sidebarSearch[s] = &sidebarSearchState{}
-	}
+	ensureSidebarSearchStateLocked(s)
 	sidebarMu.Unlock()
 
-	searchQueryPtr := getSearchQuery(s)
-	initQuery := ""
-	if searchQueryPtr != nil {
-		initQuery = *searchQueryPtr
-	}
-	searchQuerySig := ui.NewSignal(initQuery)
+	installProjectPathFocusHook(s)
+	refreshProjectPathStatus(s)
+
+	catalogSig := s.catalogSignal()
+	selectionSig := s.selectionSignal()
+	layoutSig := s.sidebarLayoutSignal()
+	searchQuerySig := sidebarSearchQuerySignal(s)
+	dormantProjOpenSig := sidebarDormantProjectsOpenSignal(s)
+	activitySig := sidebarActivitySignal(s)
+	focusInputSeqSig := sidebarSearchFocusSignal(s)
+	latchRevSig := sidebarLatchSignal(s)
+	extraRevSig := sidebarExtraSignal(s)
+	settingsRevSig := sidebarSettingsSignal(s)
+	beesRevSig := sidebarBeesSignal(s)
+
+	ui.Watch(func() [2]uint64 {
+		return [2]uint64{catalogSig.Get().rev, settingsRevSig.Get()}
+	}, func(_, _ [2]uint64) {
+		installProjectPathFocusHook(s)
+		refreshProjectPathStatus(s)
+	})
+
 	searchFocusedSig := ui.NewSignal(false)
-	ui.Effect(func() {
-		s.track()
-		var q string
-		if ptr := getSearchQuery(s); ptr != nil {
-			q = *ptr
-		}
+	triggerSearchFocus := func() {
 		s.mu.Lock()
 		wantFocus := s.searchFocusInput
 		if wantFocus {
 			s.searchFocusInput = false
 		}
 		s.mu.Unlock()
-		c.Post(func() {
-			if searchQuerySig.Peek() != q {
-				searchQuerySig.Set(q)
-			}
-			if wantFocus {
-				searchFocusedSig.Set(true)
-				c.Post(func() {
-					searchFocusedSig.Set(false)
-				})
-			}
-		})
+		if wantFocus {
+			searchFocusedSig.Set(true)
+			c.Post(func() {
+				searchFocusedSig.Set(false)
+			})
+		}
+	}
+	ui.Watch(focusInputSeqSig.Get, func(_, _ uint64) {
+		triggerSearchFocus()
+	})
+
+	layoutDepsMemo := ui.NewMemo(func() sidebarFrameLayoutKey {
+		l := layoutSig.Get()
+		return sidebarFrameLayoutKey{
+			filter:          l.sidebarFilter,
+			chatsEarlier:    l.chatsEarlierOpen,
+			collapsedDigest: hashBoolMap(l.collapsedProj),
+			dormantDigest:   hashBoolMap(l.expandedDormantProj),
+			visibleDigest:   hashIntMap(l.visibleThreadsProj),
+		}
+	})
+
+	frameMemo := ui.NewMemo(func() *sidebarFrameData {
+		_ = catalogSig.Get().rev
+		_ = selectionSig.Get()
+		_ = layoutDepsMemo.Get()
+		_ = searchQuerySig.Get()
+		_ = dormantProjOpenSig.Get()
+		_ = activitySig.Get()
+		_ = latchRevSig.Get()
+		_ = extraRevSig.Get()
+		_ = settingsRevSig.Get()
+		_ = beesRevSig.Get()
+		return buildSidebarFrame(s)
 	})
 
 	ui.Column().Key("sidebar-column").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeSidebarBg()}).Children(func() {
@@ -1857,12 +2444,13 @@ func renderSidebar(s *chatState) {
 					Clearable:   true,
 					Focused:     searchFocusedSig.Get,
 					OnChange: func(val string) {
-						if ptr := getSearchQuery(s); ptr != nil {
-							*ptr = val
-						}
+						sidebarMu.Lock()
+						ensureSidebarSearchStateLocked(s).query = val
+						sidebarMu.Unlock()
 						s.mu.Lock()
 						s.searchHighlightIndex = 0
 						s.mu.Unlock()
+						s.publishSidebarLayout()
 						s.invalidate()
 					},
 					// 上下键移动高亮，回车打开高亮会话。
@@ -1874,26 +2462,24 @@ func renderSidebar(s *chatState) {
 						renderSidebarFilterControl(s)
 						// 动态视图开关：铃铛图标按钮（开启时用强调色高亮底），与 ⌥⌘U 共用入口
 						activityMemo := ui.NewMemo(func() bool {
-							s.track()
-							return s.activityViewEnabled()
+							return activitySig.Get()
 						})
-						ui.Dynamic(func() {
-							activityOn := activityMemo.Get()
-							activityTip := locale.T("sideActivityEnableTip", "keys", shortcutDisplay("⌥⌘U"))
-							if activityOn {
-								activityTip = locale.T("sideActivityDisableTip", "keys", shortcutDisplay("⌥⌘U"))
+						activityBtn := IconButton(IconButtonProps{
+							Key:     "sidebar-activity-btn",
+							Icon:    IconBell(),
+							Size:    ControlXS,
+							Variant: ButtonGhost,
+							Label:   locale.T("sideActivityEnableTip", "keys", shortcutDisplay("⌥⌘U")),
+							Active:  activityMemo.Get,
+							OnClick: func() {
+								s.toggleActivityView()
+							},
+						})
+						activityBtn.Label(func() string {
+							if activityMemo.Get() {
+								return locale.T("sideActivityDisableTip", "keys", shortcutDisplay("⌥⌘U"))
 							}
-							IconButton(IconButtonProps{
-								Key:     "sidebar-activity-btn",
-								Icon:    IconBell(),
-								Size:    ControlXS,
-								Variant: ButtonGhost,
-								Label:   activityTip,
-								Active:  activityMemo.Get,
-								OnClick: func() {
-									s.toggleActivityView()
-								},
-							})
+							return locale.T("sideActivityEnableTip", "keys", shortcutDisplay("⌥⌘U"))
 						})
 					},
 				}).Style(ui.Style{Grow: 1}).Label(locale.T("sideSidebarSearchBoxLabel"))
@@ -1901,26 +2487,36 @@ func renderSidebar(s *chatState) {
 
 		// 回落态（搜索/过滤/动态视图）没有顶部聚焦区，总管段留在列表上方保持可达；
 		// 启用聚焦区时总管行作为聚焦区第一行渲染在滚动区顶部。
-		ui.Show(func() bool {
-			s.track()
-			return !sidebarFocusZoneWanted(s)
-		}, func() {
+		showTopStewardMemo := ui.NewMemo(func() bool {
+			q := strings.TrimSpace(searchQuerySig.Get())
+			filter := layoutSig.Get().sidebarFilter
+			act := activitySig.Get()
+			return !(q == "" && filter == sidebarFilterAll && !act)
+		})
+		ui.Show(showTopStewardMemo, func() {
 			renderSidebarStewardSection(s)
 		})
 
 		// 3. 聚焦区 + 项目与会话列表
-		var lastFrame *sidebarFrameData
-		frameDigest := ui.NewMemo(func() uint64 {
-			s.track()
-			frame := buildSidebarFrame(s)
-			lastFrame = frame
-			return frame.digest
+		modeMemo := ui.NewMemo(func() sidebarContentMode {
+			f := frameMemo.Get()
+			if f.lowerQuery != "" && f.noMatch {
+				return sidebarModeNoResults
+			}
+			if f.activityView {
+				return sidebarModeActivity
+			}
+			return sidebarModeTree
 		})
 		ui.ScrollView().Key("sidebar-projects-list").Style(ui.Style{Grow: 1}).Children(func() {
 			ui.Dynamic(func() {
-				_ = frameDigest.Get()
-				if lastFrame != nil {
-					renderSidebarScrollContent(s, lastFrame)
+				switch modeMemo.Get() {
+				case sidebarModeNoResults:
+					renderSidebarNoResultsCard()
+				case sidebarModeActivity:
+					renderSidebarActivityMode(s, frameMemo)
+				default:
+					renderSidebarTreeMode(s, frameMemo)
 				}
 			})
 		})
@@ -1933,713 +2529,855 @@ func renderSidebar(s *chatState) {
 	})
 }
 
-func renderSidebarScrollContent(s *chatState, f *sidebarFrameData) {
-	c := ui.Current()
-	sidebarMu.Lock()
-	if state := sidebarSearch[s]; state != nil {
-		state.visible = nil
-	} else {
-		sidebarSearch[s] = &sidebarSearchState{}
-	}
-	sidebarMu.Unlock()
-
-	primaryText := ThemePrimaryText()
-	secondaryText := ThemeSecondaryText()
-	hoverBg := ThemeHover()
-
-	snap := f.snap
-	now := f.now
-	selectedID := f.selectedID
-	selectedProjectID := f.selectedProjectID
-	searchQuery := f.searchQuery
-	lowerQuery := f.lowerQuery
-	activityView := f.activityView
-	focusZoneActive := f.focusZoneActive
-	matchesByProject := f.matchesByProject
-	chatsMatches := f.chatsMatches
-	matchingThreads := f.matchingThreads
-	searchActivityGroups := f.searchActivityGroups
-	stateGroups := f.stateGroups
-	needsYouAll := f.needsYouAll
-	focusThreadProjID := f.focusThreadProjID
-	resolvedTopByProj := f.resolvedTopByProj
-	resolvedBeesByProj := f.resolvedBeesByProj
-	selectedInFocusZone := f.selectedInFocusZone
-
-	projects := snap.projects
-	missingPaths := snap.missingPaths
-	projectIcons := snap.projectIcons
-	showProjectIcons := projectIconsEnabled(s)
-	providers := snap.providers
-	threads := snap.threads
-	threadsByProj := snap.threadsByProj
-	bulkThreadsByProj := snap.bulkThreadsByProj
-	collapsed := snap.collapsed
-	projectNames := snap.projectNames
-	chatsProjID := snap.key.chatsProjID
-	filter := snap.key.filter
-
-	s.mu.Lock()
-	if len(matchingThreads) == 0 {
-		s.searchHighlightIndex = 0
-	} else if s.searchHighlightIndex >= len(matchingThreads) {
-		s.searchHighlightIndex = len(matchingThreads) - 1
-	} else if s.searchHighlightIndex < 0 {
-		s.searchHighlightIndex = 0
-	}
-	s.mu.Unlock()
-	m := currentSidebarMetrics(s)
-	isCompact := m.compact
-	threadRowHeight := m.rowHeight
-	threadPadY := m.padY
-	threadPadX := m.padX
-	folderIndent := m.folderIndent
-	projectGap := m.projectGap
-
-	// 搜索词非空且项目与会话全部未命中时，列表区居中显示「无结果」卡片。
-	// 过滤条件可能把命中的会话全部收窄掉，此时同样只显示「无结果」。
-	noMatch := len(matchesByProject) == 0 && len(chatsMatches) == 0
-	if filter != sidebarFilterAll {
-		noMatch = len(matchingThreads) == 0 && len(chatsMatches) == 0
-	}
-	if lowerQuery != "" && noMatch {
-		renderSidebarNoResultsCard()
-		return
-	}
-
-	// 动态视图：不渲染项目树，按最后活跃时间分组平铺全部会话；搜索词非空时按标题过滤。
-	if activityView {
-		if lowerQuery != "" {
-			groups := searchActivityGroups
-			if len(groups) == 0 && len(chatsMatches) == 0 {
+func renderSidebarActivityMode(s *chatState, frameMemo *ui.Memo[*sidebarFrameData]) {
+	noResultsMemo := ui.NewMemo(func() bool {
+		f := frameMemo.Get()
+		if f.lowerQuery != "" {
+			return len(f.searchActivityGroups) == 0 && len(f.chatsMatches) == 0
+		}
+		return len(f.activityGroups) == 0
+	})
+	emptySearchMemo := ui.NewMemo(func() bool {
+		return frameMemo.Get().lowerQuery != ""
+	})
+	ui.Show(noResultsMemo, func() {
+		ui.Dynamic(func() {
+			if emptySearchMemo.Get() {
 				renderSidebarNoResultsCard()
-				return
+			} else {
+				EmptyState(EmptyStateProps{Title: locale.T("sideActivityEmptyChats"), Compact: true}).Style(ui.Style{Padding: style.Pad(Space1, sidebarEmptyPadX)})
 			}
-			for gi, group := range groups {
-				title := group.Title
-				if group.TitleKey != "" {
-					title = locale.T(group.TitleKey)
+		})
+	})
+
+	groupKeysMemo := ui.NewMemoFunc(func() []string {
+		f := frameMemo.Get()
+		groups := f.activityGroups
+		if f.lowerQuery != "" {
+			groups = f.searchActivityGroups
+		}
+		if len(groups) == 0 {
+			return nil
+		}
+		keys := make([]string, 0, len(groups))
+		for _, g := range groups {
+			keyID := g.TitleKey
+			if keyID == "" {
+				keyID = g.Title
+			}
+			keys = append(keys, keyID)
+		}
+		return keys
+	}, slices.Equal[[]string])
+
+	findGroup := func(f *sidebarFrameData, keyID string) (activityGroup, int) {
+		groups := f.activityGroups
+		if f.lowerQuery != "" {
+			groups = f.searchActivityGroups
+		}
+		for i, g := range groups {
+			k := g.TitleKey
+			if k == "" {
+				k = g.Title
+			}
+			if k == keyID {
+				return g, i
+			}
+		}
+		return activityGroup{}, -1
+	}
+
+	ui.For(groupKeysMemo, func(k string) string { return k }, func(keyID string) {
+		headerMemo := ui.NewMemo(func() struct {
+			title string
+			first bool
+			padX  float32
+		} {
+			f := frameMemo.Get()
+			g, idx := findGroup(f, keyID)
+			title := g.Title
+			if g.TitleKey != "" {
+				title = locale.T(g.TitleKey)
+			}
+			return struct {
+				title string
+				first bool
+				padX  float32
+			}{title: title, first: idx == 0, padX: f.metrics.padX}
+		})
+		ui.Row().Key("activity-header-" + keyID).
+			Style(func() ui.Style {
+				hm := headerMemo.Get()
+				top := Space4
+				if hm.first {
+					top = Space0
 				}
-				keyID := group.TitleKey
-				if keyID == "" {
-					keyID = title
-				}
-				renderActivityGroupHeader(title, keyID, gi == 0, threadPadX)
-				for _, th := range group.Threads {
-					renderSidebarThreadRow(s, sidebarThreadRowOptions{
-						projectID: th.ProjectID, thread: th, selected: th.ID == selectedID,
-						highlighted: s.searchHighlightIndex >= 0 && s.searchHighlightIndex < len(matchingThreads) && matchingThreads[s.searchHighlightIndex].ID == th.ID,
-						rowHeight:   threadRowHeight, padY: threadPadY, padX: threadPadX,
-						compact: isCompact, providers: providers, projectName: projectNames[th.ProjectID],
+				return ui.Style{Padding: style.Pad(top, hm.padX, Space1, hm.padX), Align: style.Center}
+			}).
+			Children(func() {
+				ui.Text(func() string { return headerMemo.Get().title }).
+					Style(func() ui.Style {
+						return ui.Style{FontSize: sidebarFont(FontSizeDormantTitle), FontWeight: 600, TextColor: ThemeSecondaryText(), Grow: 1, MaxLines: 1}
 					})
-				}
+			})
+
+		threadIDsMemo := ui.NewMemoFunc(func() []string {
+			f := frameMemo.Get()
+			g, _ := findGroup(f, keyID)
+			ids := make([]string, len(g.Threads))
+			for i, th := range g.Threads {
+				ids[i] = th.ID
 			}
-			return
-		}
-		renderActivityThreadList(s, sidebarActivityListOptions{
-			threads:         threads,
-			groups:          snap.ensureActivityGroups(now),
-			groupsCached:    true,
-			projectNames:    projectNames,
-			providers:       providers,
-			selectedID:      selectedID,
-			matchingThreads: matchingThreads,
-			highlightIndex:  s.searchHighlightIndex,
-			query:           lowerQuery,
-			rowHeight:       threadRowHeight,
-			padY:            threadPadY,
-			padX:            threadPadX,
-			compact:         isCompact,
-		})
-		return
-	}
+			return ids
+		}, slices.Equal[[]string])
 
-	if focusZoneActive {
-		renderSidebarFocusZone(s, sidebarFocusZoneOptions{
-			needsYou:     needsYouAll,
-			threadProjID: focusThreadProjID,
-			beesByProj:   resolvedBeesByProj,
-			projectNames: projectNames,
-			providers:    providers,
-			selectedID:   selectedID,
-			rowHeight:    threadRowHeight,
-			padY:         threadPadY,
-			padX:         threadPadX,
-			compact:      isCompact,
-		})
-	}
-
-	if lowerQuery == "" {
-		renderSidebarChatsSection(s, snap, selectedID, nil, focusZoneActive, stateGroups, resolvedTopByProj[chatsProjID], resolvedBeesByProj[chatsProjID])
-	} else if len(chatsMatches) > 0 {
-		renderSidebarChatsSection(s, snap, selectedID, chatsMatches, false, nil, nil, nil)
-	}
-
-	if len(projects) == 0 {
-		if lowerQuery == "" {
-			EmptyState(EmptyStateProps{Title: locale.T("sideSidebarNoProjects"), Compact: true}).Style(ui.Style{Padding: style.Pad(Space5, Space5)})
-		}
-		return
-	}
-
-	renderProjectBlock := func(pVal Project) bool {
-		isCollapsed := collapsed[pVal.ID] && lowerQuery == ""
-		// allThs 保留过滤前的会话，项目菜单的批量操作仍覆盖全部会话。
-		allThs := bulkThreadsByProj[pVal.ID]
-		ths := threadsByProj[pVal.ID]
-		if lowerQuery != "" {
-			var ok bool
-			ths, ok = matchesByProject[pVal.ID]
-			if !ok {
-				return false
-			}
-		}
-		// 过滤后没有命中会话的项目不再占位；关闭过滤时空项目仍保留，方便直接新建会话。
-		if filter != sidebarFilterAll && len(ths) == 0 {
-			return false
-		}
-
-		// 折叠状态下项目内有非休眠会话仍在运行时，用点阵运行图标替换文件夹图标（在不持锁处判定一次）。
-		projectRunning := false
-		if isCollapsed {
-			for _, th := range ths {
-				if !th.Dormant && s.threadStillBusy(th) {
-					projectRunning = true
+		ui.For(threadIDsMemo, func(tid string) string { return tid }, func(tid string) {
+			f0 := frameMemo.Peek()
+			g0, _ := findGroup(f0, keyID)
+			var initTh Thread
+			for _, th := range g0.Threads {
+				if th.ID == tid {
+					initTh = th
 					break
 				}
 			}
-		}
-
-		type projectBodyData struct {
-			ready                  bool
-			beesByParent           map[string][]Thread
-			allBeesByParent        map[string][]Thread
-			hiddenBeeCountByParent map[string]int
-			activeThs              []Thread
-			dormantThs             []Thread
-			restThs                []Thread
-			threadLimit            int
-			pageEnter              bool
-			visibleThs             []Thread
-			hiddenThs              int
-			isDormantOpen          bool
-		}
-		var body projectBodyData
-		prepareBody := func() {
-			if body.ready {
-				return
-			}
-			body.ready = true
-			var topThs []Thread
-			var rawBees map[string][]Thread
-			if lowerQuery != "" {
-				topThs, rawBees = ths, nil
-			} else if focusZoneActive {
-				topThs = resolvedTopByProj[pVal.ID]
-				rawBees = resolvedBeesByProj[pVal.ID]
-			} else {
-				topThs, rawBees = mergeProjectSwarmStateBees(s, pVal.ID, selectedID, snap.projTopThreads[pVal.ID], snap.projBeesByParent[pVal.ID])
-			}
-			body.beesByParent, body.allBeesByParent, body.hiddenBeeCountByParent = filterSidebarBeesForAutoHide(s, rawBees, selectedID)
-			body.activeThs, body.dormantThs = splitAndSortProjectThreads(s, pVal.ID, topThs)
-			body.restThs = body.activeThs
-			if focusZoneActive && len(stateGroups) > 0 {
-				body.restThs = make([]Thread, 0, len(body.activeThs))
-				for _, th := range body.activeThs {
-					if stateGroups[th.ID] == sidebarStateGroupNone {
-						body.restThs = append(body.restThs, th)
+			renderSidebarThreadRow(s, sidebarThreadRowOptions{
+				projectID: initTh.ProjectID,
+				thread:    initTh,
+				frameMemo: frameMemo,
+				resolve: func() sidebarThreadRowOptions {
+					f := frameMemo.Get()
+					g, _ := findGroup(f, keyID)
+					th := initTh
+					for _, cand := range g.Threads {
+						if cand.ID == tid {
+							th = cand
+							break
+						}
 					}
-				}
-			}
-			s.mu.Lock()
-			body.threadLimit = s.visibleThreadsProj[pVal.ID]
-			body.pageEnter = s.threadPageEnterProj == pVal.ID &&
-				!s.threadPageEnterAt.IsZero() &&
-				time.Since(s.threadPageEnterAt) < 2*DurBase
-			if len(body.dormantThs) > 0 {
-				body.isDormantOpen = s.expandedDormantProj[pVal.ID] || lowerQuery != ""
-			}
-			s.mu.Unlock()
-			if body.threadLimit <= 0 {
-				body.threadLimit = sidebarThreadPageInit
-			}
-			body.visibleThs, body.hiddenThs = visibleThreadWindow(body.restThs, body.threadLimit, selectedID, lowerQuery != "")
-		}
-
-		projectHoldsSelection := false
-		if selectedID != "" && selectedProjectID == pVal.ID && !selectedInFocusZone {
-			if !isCollapsed {
-				prepareBody()
-			}
-			projectHoldsSelection = projectHoldsSidebarSelection(
-				pVal.ID,
-				selectedID,
-				selectedProjectID,
-				isCollapsed,
-				selectedInFocusZone,
-				body.visibleThs,
-				body.dormantThs,
-				body.isDormantOpen,
-				body.beesByParent,
-			)
-		}
-
-		// 项目标题行：文件夹图标 + 名称（13 号 medium），右侧是会话数与“+”图标按钮
-		headerRow := ui.Row().Key("proj-header-" + pVal.ID).
-			Style(func() ui.Style {
-				s.track()
-				st := ui.Style{
-					Height:  style.Px(threadRowHeight),
-					Padding: style.Pad(0, threadPadX),
-					Margin:  style.Pad(1, ListInset, 1, ListInset),
-					Radius:  RowCornerRadius,
-					Align:   style.Center,
-				}
-				if projectHoldsSelection {
-					st.Background = ThemeSelected()
-				} else {
-					st.Hover = &ui.Style{Background: ThemeOverlayHover()}
-				}
-				return st
-			})
-
-		headerRow.ContextMenu(func(m *ui.Menu) {
-			m.Item(locale.T("sideProjNewChat")).OnClick(func() {
-				s.closeWorkspace()
-				s.createThread(pVal.ID)
-			})
-			m.Item(locale.T("sideProjNewChatInWorktree")).OnClick(func() {
-				s.closeWorkspace()
-				s.createThreadInWorktree(pVal.ID)
-			})
-			m.Item(locale.T("sideProjWorktreeManageMenu")).OnClick(func() {
-				s.openWorktreeManage(pVal.ID, pVal.Path)
-			})
-			// 外部应用唤起：默认编辑器取打开方式列表首位可用应用，终端读 General.TerminalShell。
-			m.Item(locale.T("sideProjOpenInEditor")).OnClick(func() {
-				openInDefaultEditor(s, pVal.Path)
-			})
-			m.Item(locale.T("sideProjOpenInTerminal")).OnClick(func() {
-				if err := openDirInExternalTerminal(pVal.Path, getTerminalConfiguredShell(s)); err != nil {
-					s.setToast(locale.T("sideProjOpenTerminalFailed", "err", err.Error()))
-				}
-			})
-			m.Item(revealInFileManagerLabel()).OnClick(func() {
-				if pVal.Path != "" {
-					mygo.Shell.ShowItemInFolder(pVal.Path)
-				}
-			})
-			m.Item(locale.T("sideProjCopyPath")).OnClick(func() {
-				c.WriteClipboard(pVal.Path)
-				s.setToast(locale.T("sideProjCopiedPath"))
-			})
-			m.Separator()
-			m.Item(locale.T("sideProjSettings")).OnClick(func() {
-				openProjectSettings(s, pVal.ID)
-			})
-
-			appendSidebarBulkMenuItems(m, s, pVal.ID, allThs)
-
-			m.Separator()
-			m.Item(locale.T("sideProjRemoveFromSidebar")).OnClick(func() {
-				// E-01：删除前确认关闭时跳过确认框，直接移除。
-				if confirmBeforeDeleting(s) {
-					s.openRemoveProjectModal(pVal.ID, pVal.Name)
-				} else {
-					s.removeProjectNow(pVal.ID)
-				}
-			})
-
-			// 项目激活状态切换；有覆盖时提供恢复全局默认的入口。
-			m.Separator()
-			if isProjectActive(s, pVal.ID) {
-				m.Item(locale.T("sideProjDeactivate")).OnClick(func() {
-					setProjectActive(s, pVal.ID, false)
-				})
-			} else {
-				m.Item(locale.T("sideProjActivate")).OnClick(func() {
-					setProjectActive(s, pVal.ID, true)
-				})
-			}
-			if hasProjectActivationOverride(s, pVal.ID) {
-				m.Item(locale.T("sideProjFollowGlobal")).OnClick(func() {
-					clearProjectActivationOverride(s, pVal.ID)
-				})
-			}
-		})
-
-		mountSidebarBulkPopover(s, headerRow, pVal.ID)
-
-		headerRow.Children(func() {
-			projToggleLabel := locale.T("sideProjExpand")
-			if !isCollapsed {
-				projToggleLabel = locale.T("sideProjCollapse")
-			}
-			if projName := pVal.Name; projName != "" {
-				if isCollapsed {
-					projToggleLabel = locale.T("sideProjExpandNamed", "name", projName)
-				} else {
-					projToggleLabel = locale.T("sideProjCollapseNamed", "name", projName)
-				}
-			}
-			titleArea := ui.Row().Key("proj-toggle-" + pVal.ID).
-				Style(ui.Style{Align: style.Center, Grow: 1, Gap: Space3, Radius: RadiusXS}).
-				Label(projToggleLabel).
-				Focusable()
-			if projectHoldsSelection {
-				titleArea.Current(ui.CurrentItem)
-			}
-			focusRing(titleArea)
-
-			// 标题区悬停显示项目绝对路径
-			if missingPaths[pVal.ID] {
-				titleArea.Tooltip(locale.T("sideProjMissingPathTip", "path", pVal.Path))
-			} else if pVal.Path != "" {
-				titleArea.Tooltip(pVal.Path)
-			}
-
-			titleArea.OnClick(func() {
-				if lowerQuery == "" {
-					s.mu.Lock()
-					if s.collapsedProj == nil {
-						s.collapsedProj = make(map[string]bool)
+					return sidebarThreadRowOptions{
+						projectID:   th.ProjectID,
+						thread:      th,
+						rowHeight:   f.metrics.rowHeight,
+						padY:        f.metrics.padY,
+						padX:        f.metrics.padX,
+						compact:     f.metrics.compact,
+						providers:   f.snap.providers,
+						projectName: f.snap.projectNames[th.ProjectID],
 					}
-					s.collapsedProj[pVal.ID] = !isCollapsed
-					s.mu.Unlock()
-					s.invalidate()
-				}
-			})
-
-			titleArea.Children(func() {
-				// 停用的项目用半透明次要色弱化文件夹图标与名称；会话仍正常列出。
-				projectActive := isProjectActive(s, pVal.ID)
-				iconColor := secondaryText
-				nameColor := primaryText
-				if missingPaths[pVal.ID] {
-					nameColor = secondaryText
-				}
-				if !projectActive {
-					iconColor = secondaryText.Alpha(0.5)
-					nameColor = secondaryText.Alpha(0.5)
-				}
-
-				// 文件夹图标：折叠且有非休眠运行中会话时显示点阵运行图标，保持 12×12 尺寸不变。
-				if projectRunning {
-					renderRunningGlyph("proj-run-"+pVal.ID, 12, ThemeAccent())
-				} else if icon := projectIcons[pVal.ID]; showProjectIcons && icon != nil {
-					imgStyle := ui.Style{Width: 12, Height: 12}
-					if !projectActive {
-						imgStyle.Opacity = style.Frac(0.5)
-					}
-					ui.Image(func() ui.ImageSource { return icon }).Fit(ui.Contain).Style(imgStyle)
-				} else {
-					folderIcon := IconFolderOpen()
-					if isCollapsed {
-						folderIcon = IconFolder()
-					}
-					ui.Icon(folderIcon).
-						Style(ui.Style{Width: 12, Height: 12, TextColor: iconColor})
-				}
-
-				name := pVal.Name
-				if name == "" {
-					name = locale.T("sideProjUnnamed")
-				}
-				ui.Text(name).
-					Style(ui.Style{FontSize: sidebarFont(FontSizeThreadTitle), FontWeight: 500, TextColor: nameColor, Grow: 1, MaxLines: 1})
-			})
-
-			// 右侧：会话计数（次要色、小号） + 新建会话 "+" 图标按钮（始终可点）
-			if len(ths) > 0 {
-				ui.Text("(" + strconv.Itoa(len(ths)) + ")").
-					Style(ui.Style{FontSize: sidebarFont(TypeCaption), TextColor: ThemeTertiaryText(), Margin: style.Pad(
-
-						0, Space1, 0, 0)})
-			}
-
-			IconButton(IconButtonProps{
-				Key:     "proj-new-chat-" + pVal.ID,
-				Icon:    IconPlus(),
-				Size:    ControlMD,
-				Variant: ButtonGhost,
-				Label:   locale.T("sideProjNewChatHere"),
-				OnClick: func() {
-					s.mu.Lock()
-					if s.newThreadProvider == "" {
-						s.newThreadProvider = defaultNewThreadProvider(s.providers, newThreadProviderContext{threads: s.threads, stewardThreadID: s.stewardThreadID()})
-					}
-					s.mu.Unlock()
-					s.closeWorkspace()
-					s.createThread(pVal.ID)
 				},
 			})
 		})
+	})
+}
 
-		// 展开状态下展示该项目的会话列表与已休眠折叠组
-		motionUnfoldBody("proj-body-"+pVal.ID, !isCollapsed, func() {
-			prepareBody()
-			beesByParent := body.beesByParent
-			allBeesByParent := body.allBeesByParent
-			hiddenBeeCountByParent := body.hiddenBeeCountByParent
-			activeThs := body.activeThs
-			dormantThs := body.dormantThs
+func renderSidebarTreeMode(s *chatState, frameMemo *ui.Memo[*sidebarFrameData]) {
+	renderSidebarFocusZone(s, frameMemo)
+	renderSidebarChatsSectionTree(s, frameMemo)
 
-			renderThreadItem := func(th Thread, isDormant bool) {
-				// 键盘高亮匹配判定
-				isHighlighted := (searchQuery != "" && len(matchingThreads) > 0 &&
-					s.searchHighlightIndex >= 0 && s.searchHighlightIndex < len(matchingThreads) &&
-					matchingThreads[s.searchHighlightIndex].ID == th.ID)
-				renderSidebarThreadRow(s, sidebarThreadRowOptions{
-					projectID:      pVal.ID,
-					thread:         th,
-					bees:           beesByParent[th.ID],
-					allBees:        allBeesByParent[th.ID],
-					hiddenBeeCount: hiddenBeeCountByParent[th.ID],
-					dormant:        isDormant,
-					selected:       th.ID == selectedID,
-					highlighted:    isHighlighted,
-					rowHeight:      threadRowHeight,
-					padY:           threadPadY,
-					padX:           threadPadX,
-					indent:         folderIndent,
-					compact:        isCompact,
-					providers:      providers,
-					latchHover:     focusZoneActive,
-				})
-			}
+	noProjectsMemo := ui.NewMemo(func() bool {
+		f := frameMemo.Get()
+		return len(f.snap.projects) == 0 && f.lowerQuery == ""
+	})
+	ui.Show(noProjectsMemo, func() {
+		EmptyState(EmptyStateProps{Title: locale.T("sideSidebarNoProjects"), Compact: true}).Style(ui.Style{Padding: style.Pad(Space5, Space5)})
+	})
 
-			if len(activeThs) == 0 && len(dormantThs) == 0 {
-				emptyTip := locale.T("sideProjNoChats")
-				if lowerQuery != "" && !strings.Contains(strings.ToLower(pVal.Name), lowerQuery) {
-					emptyTip = locale.T("sideProjNoMatchingChats")
-				}
-				ui.Text(emptyTip).
-					Style(ui.Style{TextColor: secondaryText, FontSize: sidebarFont(TypeFootnote), Padding: style.Pad(
+	recentProjIDsMemo := ui.NewMemoFunc(func() []string {
+		return frameMemo.Get().recentProjectIDs
+	}, slices.Equal[[]string])
+	ui.For(recentProjIDsMemo, func(pid string) string { return pid }, func(pid string) {
+		renderSidebarProjectBlock(s, frameMemo, pid, "")
+	})
 
-						Space1, Space8)})
-			} else {
-				// 启用聚焦区时，已进聚焦区的「等你处理」会话从下方项目树去重；
-				// 搜索/过滤回落态保持单一列表，不再按状态拆分。
-				restThs := body.restThs
-
-				// 1. 活跃会话：按项目自己的展示窗口截取，超过默认条数的部分折叠
-				threadLimit := body.threadLimit
-				pageEnter := body.pageEnter
-				visibleThs, hiddenThs := body.visibleThs, body.hiddenThs
-				for _, th := range visibleThs {
-					colStyle := ui.Style{Width: style.Fill}
-					if pageEnter {
-						colStyle = colStyle.With(motionCollapse())
-					}
-					ui.Column().Key("thread-enter-" + th.ID).
-						Style(colStyle).
-						Children(func() {
-							renderThreadItem(th, false)
-						})
-				}
-
-				// 搜索时不分页（结果本身就是筛选后的全集），只有默认状态下超过一页才给操作栏；
-				// 分页只覆盖其余会话，等你处理会话始终全量显示。
-				if lowerQuery == "" && len(restThs) > sidebarThreadPageInit {
-					renderSidebarThreadLimitBar(s, m, pVal.ID, threadLimit, hiddenThs)
-				}
-
-				// 2. 已休眠会话折叠分组「已休眠会话（N）」
-				if len(dormantThs) > 0 {
-					isDormantOpen := body.isDormantOpen
-
-					dormantGroupLabel := locale.T("sideProjExpandDormant")
-					if isDormantOpen {
-						dormantGroupLabel = locale.T("sideProjCollapseDormant")
-					}
-					var toggleDormant func()
-					if lowerQuery == "" {
-						toggleDormant = func() {
-							s.mu.Lock()
-							if s.expandedDormantProj == nil {
-								s.expandedDormantProj = make(map[string]bool)
-							}
-							s.expandedDormantProj[pVal.ID] = !isDormantOpen
-							s.mu.Unlock()
-							s.invalidate()
-						}
-					}
-					renderSidebarFoldRow(
-						m,
-						"dormant-group-"+pVal.ID,
-						locale.T("sideProjDormantGroupCount", "count", len(dormantThs)),
-						dormantGroupLabel,
-						isDormantOpen,
-						toggleDormant,
-					)
-
-					motionUnfoldBody("dormant-group-body-"+pVal.ID, isDormantOpen, func() {
-						for _, th := range dormantThs {
-							renderThreadItem(th, true)
-						}
-					})
-				}
-			}
-		})
-
-		// 项目行之间的间距（紧凑模式 6，常规模式 10）
-		ui.Box().Key("proj-gap-" + pVal.ID).
-			Style(ui.Style{Height: style.Px(projectGap)})
-		return true
-	}
-
-	renderedProject := false
-	if lowerQuery == "" && filter == sidebarFilterAll {
-		recentProjects, dormantProjects := splitRecentAndDormantProjects(projects, bulkThreadsByProj, selectedID, s.threadStillBusy, now)
-		for _, p := range recentProjects {
-			if renderProjectBlock(p) {
-				renderedProject = true
-			}
+	hasDormantProjectsMemo := ui.NewMemo(func() bool {
+		f := frameMemo.Get()
+		return f.lowerQuery == "" && f.snap.key.filter == sidebarFilterAll && len(f.dormantProjects) > 0
+	})
+	dormantToggleMemo := ui.NewMemo(func() struct {
+		open      bool
+		count     int
+		rowHeight float32
+		padY      float32
+		padX      float32
+	} {
+		f := frameMemo.Get()
+		return struct {
+			open      bool
+			count     int
+			rowHeight float32
+			padY      float32
+			padX      float32
+		}{
+			open:      f.dormantProjectsOpen,
+			count:     len(f.dormantProjects),
+			rowHeight: f.metrics.rowHeight,
+			padY:      f.metrics.padY,
+			padX:      f.metrics.padX,
 		}
-		if len(dormantProjects) > 0 {
-			dormantProjectsOpen := isSidebarDormantProjectsOpen(s)
-			toggleLabel := locale.T("sideSidebarExpandMoreProjects")
-			if dormantProjectsOpen {
-				toggleLabel = locale.T("sideSidebarCollapseMoreProjects")
-			}
-			toggleRow := ui.Row().Key("sidebar-dormant-projects-toggle").
-				Style(ui.Style{
-					Height:  style.Px(threadRowHeight),
-					Padding: style.Pad(threadPadY, threadPadX),
+	})
+	dormantOpenMemo := ui.NewMemo(func() bool {
+		return dormantToggleMemo.Get().open
+	})
+	dormantProjIDsMemo := ui.NewMemoFunc(func() []string {
+		f := frameMemo.Get()
+		if !(f.lowerQuery == "" && f.snap.key.filter == sidebarFilterAll) {
+			return nil
+		}
+		return f.dormantProjectIDs
+	}, slices.Equal[[]string])
+
+	ui.Show(hasDormantProjectsMemo, func() {
+		toggleRow := ui.Row().Key("sidebar-dormant-projects-toggle").
+			Style(func() ui.Style {
+				tm := dormantToggleMemo.Get()
+				return ui.Style{
+					Height:  style.Px(tm.rowHeight),
+					Padding: style.Pad(tm.padY, tm.padX),
 					Margin:  style.Pad(1, ListInset, 1, ListInset),
 					Gap:     Space2,
 					Align:   style.Center,
 					Radius:  RowCornerRadius,
-					Hover:   &ui.Style{Background: hoverBg},
-				}).
-				Label(toggleLabel).
-				Focusable()
-			focusRing(toggleRow)
-			toggleRow.OnClick(func() {
-				setSidebarDormantProjectsOpen(s, !dormantProjectsOpen)
-				s.invalidate()
-			})
-			toggleRow.Children(func() {
-				chevronIcon := IconChevronRight()
-				if dormantProjectsOpen {
-					chevronIcon = IconChevronDown()
+					Hover:   &ui.Style{Background: ThemeHover()},
 				}
-				ui.Icon(chevronIcon).
-					Style(ui.Style{Width: 10, Height: 10, TextColor: secondaryText})
-				ui.Text(locale.T("sideSidebarMoreProjectsCount", "count", len(dormantProjects))).
-					Style(ui.Style{FontSize: sidebarFont(FontSizeDormantTitle), TextColor: secondaryText, Grow: 1, MaxLines: 1})
-			})
-			motionUnfoldBody("sidebar-dormant-projects-body", dormantProjectsOpen, func() {
-				for _, p := range dormantProjects {
-					if renderProjectBlock(p) {
-						renderedProject = true
-					}
+			}).
+			Label(func() string {
+				if dormantOpenMemo.Get() {
+					return locale.T("sideSidebarCollapseMoreProjects")
 				}
+				return locale.T("sideSidebarExpandMoreProjects")
+			}).
+			Focusable()
+		focusRing(toggleRow)
+		toggleRow.OnClick(func() {
+			cur := isSidebarDormantProjectsOpen(s)
+			setSidebarDormantProjectsOpen(s, !cur)
+			s.invalidate()
+		})
+		toggleRow.Children(func() {
+			ui.Show(dormantOpenMemo, func() {
+				ui.Icon(IconChevronDown()).
+					Style(func() ui.Style { return ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()} })
 			})
-		}
-	} else {
-		for _, p := range projects {
-			if renderProjectBlock(p) {
-				renderedProject = true
-			}
-		}
-	}
+			ui.Show(func() bool { return !dormantOpenMemo.Get() }, func() {
+				ui.Icon(IconChevronRight()).
+					Style(func() ui.Style { return ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()} })
+			})
+			ui.Text(func() string {
+				return locale.T("sideSidebarMoreProjectsCount", "count", dormantToggleMemo.Get().count)
+			}).
+				Style(func() ui.Style {
+					return ui.Style{FontSize: sidebarFont(FontSizeDormantTitle), TextColor: ThemeSecondaryText(), Grow: 1, MaxLines: 1}
+				})
+		})
+		motionUnfoldBody("sidebar-dormant-projects-body", dormantOpenMemo, func() {
+			ui.For(dormantProjIDsMemo, func(pid string) string { return pid }, func(pid string) {
+				renderSidebarProjectBlock(s, frameMemo, pid, "dormant-")
+			})
+		})
+	})
 
-	// 过滤把「对话」段和所有项目会话都收窄掉时，明确告诉用户列表为空的原因。
-	if filter != sidebarFilterAll && !renderedProject && len(threadsByProj[chatsProjID]) == 0 {
+	filteredEmptyMemo := ui.NewMemo(func() bool {
+		f := frameMemo.Get()
+		if len(f.snap.projects) == 0 || f.snap.key.filter == sidebarFilterAll {
+			return false
+		}
+		rendered := len(f.recentProjectIDs) > 0 || (f.lowerQuery == "" && f.snap.key.filter == sidebarFilterAll && len(f.dormantProjectIDs) > 0)
+		return !rendered && len(f.snap.threadsByProj[f.snap.key.chatsProjID]) == 0
+	})
+	ui.Show(filteredEmptyMemo, func() {
 		EmptyState(EmptyStateProps{Title: locale.T("sideSidebarNoFilteredChats"), Compact: true}).Style(ui.Style{Padding: style.Pad(Space1, sidebarEmptyPadX)})
-	}
+	})
 }
 
-// sidebarFocusZoneOptions 是顶部聚焦区渲染所需的只读切片与映射。
-type sidebarFocusZoneOptions struct {
-	needsYou     []Thread
-	threadProjID map[string]string
-	beesByProj   map[string]map[string][]Thread
-	projectNames map[string]string
-	providers    []ProviderInfo
-	selectedID   string
-	rowHeight    float32
-	padY         float32
-	padX         float32
-	compact      bool
+func renderSidebarProjectBlock(s *chatState, frameMemo *ui.Memo[*sidebarFrameData], projectID, keyPrefix string) {
+	ui.Column().Key(keyPrefix + "proj-block-" + projectID).
+		Style(ui.Style{Width: style.Fill, NoShrink: true}).
+		Children(func() {
+			if sidebarProjectsRenderHook != nil {
+				sidebarProjectsRenderHook()
+			}
+			c := ui.Current()
+
+			type projHeaderView struct {
+				isCollapsed    bool
+				holdsSelection bool
+				running        bool
+				missingPath    bool
+				showIcon       bool
+				hasCustomIcon  bool
+				active         bool
+				name           string
+				path           string
+				threadCount    int
+				rowHeight      float32
+				padX           float32
+				projectGap     float32
+			}
+
+			headerMemo := ui.NewMemo(func() projHeaderView {
+				f := frameMemo.Get()
+				b := f.projBodies[projectID]
+				_, hasIcon := f.snap.projectIcons[projectID]
+				return projHeaderView{
+					isCollapsed:    b.isCollapsed,
+					holdsSelection: b.holdsSelection,
+					running:        b.running,
+					missingPath:    f.snap.missingPaths[projectID],
+					showIcon:       f.showProjectIcons,
+					hasCustomIcon:  hasIcon && f.snap.projectIcons[projectID] != nil,
+					active:         isProjectActive(s, projectID),
+					name:           b.project.Name,
+					path:           b.project.Path,
+					threadCount:    len(b.ths),
+					rowHeight:      f.metrics.rowHeight,
+					padX:           f.metrics.padX,
+					projectGap:     f.metrics.projectGap,
+				}
+			})
+			holdsSelMemo := ui.NewMemo(func() bool { return headerMemo.Get().holdsSelection })
+			expandedMemo := ui.NewMemo(func() bool { return !headerMemo.Get().isCollapsed })
+			runningMemo := ui.NewMemo(func() bool { return headerMemo.Get().running })
+			customIconMemo := ui.NewMemo(func() bool {
+				h := headerMemo.Get()
+				return !h.running && h.showIcon && h.hasCustomIcon
+			})
+			folderOpenMemo := ui.NewMemo(func() bool {
+				h := headerMemo.Get()
+				return !h.running && !(h.showIcon && h.hasCustomIcon) && !h.isCollapsed
+			})
+			folderClosedMemo := ui.NewMemo(func() bool {
+				h := headerMemo.Get()
+				return !h.running && !(h.showIcon && h.hasCustomIcon) && h.isCollapsed
+			})
+			hasThreadsMemo := ui.NewMemo(func() bool { return headerMemo.Get().threadCount > 0 })
+
+			headerRow := ui.Row().Key(keyPrefix + "proj-header-" + projectID).
+				Style(func() ui.Style {
+					h := headerMemo.Get()
+					st := ui.Style{
+						Height:  style.Px(h.rowHeight),
+						Padding: style.Pad(0, h.padX),
+						Margin:  style.Pad(1, ListInset, 1, ListInset),
+						Radius:  RowCornerRadius,
+						Align:   style.Center,
+					}
+					if h.holdsSelection {
+						st.Background = ThemeSelected()
+					} else {
+						st.Hover = &ui.Style{Background: ThemeOverlayHover()}
+					}
+					return st
+				})
+
+			headerRow.ContextMenu(func(m *ui.Menu) {
+				f := frameMemo.Peek()
+				b := f.projBodies[projectID]
+				pVal := b.project
+				allThs := b.allThs
+				m.Item(locale.T("sideProjNewChat")).OnClick(func() {
+					s.closeWorkspace()
+					s.createThread(projectID)
+				})
+				m.Item(locale.T("sideProjNewChatInWorktree")).OnClick(func() {
+					s.closeWorkspace()
+					s.createThreadInWorktree(projectID)
+				})
+				m.Item(locale.T("sideProjWorktreeManageMenu")).OnClick(func() {
+					s.openWorktreeManage(projectID, pVal.Path)
+				})
+				// 外部应用唤起：默认编辑器取打开方式列表首位可用应用，终端读 General.TerminalShell。
+				m.Item(locale.T("sideProjOpenInEditor")).OnClick(func() {
+					openInDefaultEditor(s, pVal.Path)
+				})
+				m.Item(locale.T("sideProjOpenInTerminal")).OnClick(func() {
+					if err := openDirInExternalTerminal(pVal.Path, getTerminalConfiguredShell(s)); err != nil {
+						s.setToast(locale.T("sideProjOpenTerminalFailed", "err", err.Error()))
+					}
+				})
+				m.Item(revealInFileManagerLabel()).OnClick(func() {
+					if pVal.Path != "" {
+						mygo.Shell.ShowItemInFolder(pVal.Path)
+					}
+				})
+				m.Item(locale.T("sideProjCopyPath")).OnClick(func() {
+					c.WriteClipboard(pVal.Path)
+					s.setToast(locale.T("sideProjCopiedPath"))
+				})
+				m.Separator()
+				m.Item(locale.T("sideProjSettings")).OnClick(func() {
+					openProjectSettings(s, projectID)
+				})
+
+				appendSidebarBulkMenuItems(m, s, projectID, allThs)
+
+				m.Separator()
+				m.Item(locale.T("sideProjRemoveFromSidebar")).OnClick(func() {
+					// E-01：删除前确认关闭时跳过确认框，直接移除。
+					if confirmBeforeDeleting(s) {
+						s.openRemoveProjectModal(projectID, pVal.Name)
+					} else {
+						s.removeProjectNow(projectID)
+					}
+				})
+
+				// 项目激活状态切换；有覆盖时提供恢复全局默认的入口。
+				m.Separator()
+				if isProjectActive(s, projectID) {
+					m.Item(locale.T("sideProjDeactivate")).OnClick(func() {
+						setProjectActive(s, projectID, false)
+					})
+				} else {
+					m.Item(locale.T("sideProjActivate")).OnClick(func() {
+						setProjectActive(s, projectID, true)
+					})
+				}
+				if hasProjectActivationOverride(s, projectID) {
+					m.Item(locale.T("sideProjFollowGlobal")).OnClick(func() {
+						clearProjectActivationOverride(s, projectID)
+					})
+				}
+			})
+
+			mountSidebarBulkPopover(s, headerRow, projectID)
+
+			headerRow.Children(func() {
+				titleArea := ui.Row().Key(keyPrefix + "proj-toggle-" + projectID).
+					Style(ui.Style{Align: style.Center, Grow: 1, Gap: Space3, Radius: RadiusXS}).
+					Label(func() string {
+						h := headerMemo.Get()
+						if h.name != "" {
+							if h.isCollapsed {
+								return locale.T("sideProjExpandNamed", "name", h.name)
+							}
+							return locale.T("sideProjCollapseNamed", "name", h.name)
+						}
+						if h.isCollapsed {
+							return locale.T("sideProjExpand")
+						}
+						return locale.T("sideProjCollapse")
+					}).
+					Tooltip(func() string {
+						h := headerMemo.Get()
+						if h.missingPath {
+							return locale.T("sideProjMissingPathTip", "path", h.path)
+						}
+						return h.path
+					}).
+					Focusable()
+				ui.Watch(holdsSelMemo.Get, func(holds, _ bool) {
+					if holds {
+						titleArea.Current(ui.CurrentItem)
+					} else {
+						titleArea.Current(ui.CurrentNone)
+					}
+				})
+				focusRing(titleArea)
+
+				titleArea.OnClick(func() {
+					sidebarMu.Lock()
+					q := ""
+					if st := sidebarSearch[s]; st != nil {
+						q = strings.TrimSpace(st.query)
+					}
+					sidebarMu.Unlock()
+					if q == "" {
+						s.mu.Lock()
+						if s.collapsedProj == nil {
+							s.collapsedProj = make(map[string]bool)
+						}
+						s.collapsedProj[projectID] = !s.collapsedProj[projectID]
+						s.mu.Unlock()
+						s.publishSidebarLayout()
+						s.invalidate()
+					}
+				})
+
+				titleArea.Children(func() {
+					ui.Show(runningMemo, func() {
+						renderRunningGlyph(keyPrefix+"proj-run-"+projectID, 12, ThemeAccent())
+					})
+					ui.Show(customIconMemo, func() {
+						ui.Image(func() ui.ImageSource {
+							return frameMemo.Get().snap.projectIcons[projectID]
+						}).Fit(ui.Contain).Style(func() ui.Style {
+							st := ui.Style{Width: 12, Height: 12}
+							if !headerMemo.Get().active {
+								st.Opacity = style.Frac(0.5)
+							}
+							return st
+						})
+					})
+					iconStyle := func() ui.Style {
+						h := headerMemo.Get()
+						iconColor := ThemeSecondaryText()
+						if !h.active {
+							iconColor = iconColor.Alpha(0.5)
+						}
+						return ui.Style{Width: 12, Height: 12, TextColor: iconColor}
+					}
+					ui.Show(folderOpenMemo, func() {
+						ui.Icon(IconFolderOpen()).Style(iconStyle)
+					})
+					ui.Show(folderClosedMemo, func() {
+						ui.Icon(IconFolder()).Style(iconStyle)
+					})
+
+					ui.Text(func() string {
+						name := headerMemo.Get().name
+						if name == "" {
+							return locale.T("sideProjUnnamed")
+						}
+						return name
+					}).Style(func() ui.Style {
+						h := headerMemo.Get()
+						nameColor := ThemePrimaryText()
+						if h.missingPath {
+							nameColor = ThemeSecondaryText()
+						}
+						if !h.active {
+							nameColor = ThemeSecondaryText().Alpha(0.5)
+						}
+						return ui.Style{FontSize: sidebarFont(FontSizeThreadTitle), FontWeight: 500, TextColor: nameColor, Grow: 1, MaxLines: 1}
+					})
+				})
+
+				// 右侧：会话计数（次要色、小号） + 新建会话 "+" 图标按钮（始终可点）
+				ui.Show(hasThreadsMemo, func() {
+					ui.Text(func() string {
+						return "(" + strconv.Itoa(headerMemo.Get().threadCount) + ")"
+					}).Style(func() ui.Style {
+						return ui.Style{FontSize: sidebarFont(TypeCaption), TextColor: ThemeTertiaryText(), Margin: style.Pad(0, Space1, 0, 0)}
+					})
+				})
+
+				IconButton(IconButtonProps{
+					Key:     keyPrefix + "proj-new-chat-" + projectID,
+					Icon:    IconPlus(),
+					Size:    ControlMD,
+					Variant: ButtonGhost,
+					Label:   locale.T("sideProjNewChatHere"),
+					OnClick: func() {
+						s.mu.Lock()
+						changedProvider := false
+						if s.newThreadProvider == "" {
+							s.newThreadProvider = defaultNewThreadProvider(s.providers, newThreadProviderContext{threads: s.threads, stewardThreadID: s.stewardThreadID()})
+							changedProvider = s.newThreadProvider != ""
+						}
+						s.mu.Unlock()
+						if changedProvider {
+							s.publishCatalog()
+						}
+						s.closeWorkspace()
+						s.createThread(projectID)
+					},
+				})
+			})
+
+			// 展开状态下展示该项目的会话列表与已休眠折叠组
+			motionUnfoldBody(keyPrefix+"proj-body-"+projectID, expandedMemo, func() {
+				bodyEmptyMemo := ui.NewMemo(func() bool {
+					b := frameMemo.Get().projBodies[projectID]
+					return len(b.activeThs) == 0 && len(b.dormantThs) == 0
+				})
+				bodyNonEmptyMemo := ui.NewMemo(func() bool { return !bodyEmptyMemo.Get() })
+
+				ui.Show(bodyEmptyMemo, func() {
+					ui.Text(func() string {
+						f := frameMemo.Get()
+						b := f.projBodies[projectID]
+						if f.lowerQuery != "" && !strings.Contains(strings.ToLower(b.project.Name), f.lowerQuery) {
+							return locale.T("sideProjNoMatchingChats")
+						}
+						return locale.T("sideProjNoChats")
+					}).Style(func() ui.Style {
+						return ui.Style{TextColor: ThemeSecondaryText(), FontSize: sidebarFont(TypeFootnote), Padding: style.Pad(Space1, Space8)}
+					})
+				})
+
+				visibleThreadIDsMemo := ui.NewMemoFunc(func() []string {
+					b := frameMemo.Get().projBodies[projectID]
+					ids := make([]string, len(b.visibleThs))
+					for i, th := range b.visibleThs {
+						ids[i] = th.ID
+					}
+					return ids
+				}, slices.Equal[[]string])
+
+				showLimitBarMemo := ui.NewMemo(func() bool {
+					f := frameMemo.Get()
+					b := f.projBodies[projectID]
+					return f.lowerQuery == "" && len(b.restThs) > sidebarThreadPageInit
+				})
+				hasMoreMemo := ui.NewMemo(func() bool {
+					return frameMemo.Get().projBodies[projectID].hiddenThs > 0
+				})
+				canFoldMemo := ui.NewMemo(func() bool {
+					return frameMemo.Get().projBodies[projectID].threadLimit > sidebarThreadPageInit
+				})
+
+				hasDormantMemo := ui.NewMemo(func() bool {
+					return len(frameMemo.Get().projBodies[projectID].dormantThs) > 0
+				})
+				isDormantOpenMemo := ui.NewMemo(func() bool {
+					return frameMemo.Get().projBodies[projectID].isDormantOpen
+				})
+				dormantCountMemo := ui.NewMemo(func() int {
+					return len(frameMemo.Get().projBodies[projectID].dormantThs)
+				})
+				dormantThreadIDsMemo := ui.NewMemoFunc(func() []string {
+					b := frameMemo.Get().projBodies[projectID]
+					ids := make([]string, len(b.dormantThs))
+					for i, th := range b.dormantThs {
+						ids[i] = th.ID
+					}
+					return ids
+				}, slices.Equal[[]string])
+
+				makeThreadRow := func(tid string, isDormant bool) {
+					f0 := frameMemo.Peek()
+					b0 := f0.projBodies[projectID]
+					var initTh Thread
+					list := b0.visibleThs
+					if isDormant {
+						list = b0.dormantThs
+					}
+					for _, th := range list {
+						if th.ID == tid {
+							initTh = th
+							break
+						}
+					}
+					renderSidebarThreadRow(s, sidebarThreadRowOptions{
+						keyPrefix: keyPrefix,
+						projectID: projectID,
+						thread:    initTh,
+						dormant:   isDormant,
+						frameMemo: frameMemo,
+						resolve: func() sidebarThreadRowOptions {
+							f := frameMemo.Get()
+							b := f.projBodies[projectID]
+							th := f.liveThread(projectID, initTh)
+							return sidebarThreadRowOptions{
+								keyPrefix:      keyPrefix,
+								projectID:      projectID,
+								thread:         th,
+								bees:           b.beesByParent[tid],
+								allBees:        b.allBeesByParent[tid],
+								hiddenBeeCount: b.hiddenBeeCountByParent[tid],
+								dormant:        isDormant,
+								rowHeight:      f.metrics.rowHeight,
+								padY:           f.metrics.padY,
+								padX:           f.metrics.padX,
+								indent:         f.metrics.folderIndent,
+								compact:        f.metrics.compact,
+								providers:      f.snap.providers,
+								latchHover:     f.focusZoneActive,
+							}
+						},
+					})
+				}
+
+				ui.Show(bodyNonEmptyMemo, func() {
+					ui.For(visibleThreadIDsMemo, func(tid string) string { return tid }, func(tid string) {
+						b0 := frameMemo.Peek().projBodies[projectID]
+						colStyle := ui.Style{Width: style.Fill}
+						if b0.pageEnter {
+							colStyle = colStyle.With(motionCollapse())
+						}
+						ui.Column().Key(keyPrefix + "thread-enter-" + projectID + "-" + tid).
+							Style(colStyle).
+							Children(func() {
+								makeThreadRow(tid, false)
+							})
+					})
+
+					ui.Show(showLimitBarMemo, func() {
+						renderSidebarThreadLimitBar(s, frameMemo.Peek().metrics, projectID, hasMoreMemo.Get, canFoldMemo.Get)
+					})
+
+					ui.Show(hasDormantMemo, func() {
+						renderSidebarFoldRowReactive(
+							frameMemo.Peek().metrics,
+							keyPrefix+"dormant-group-"+projectID,
+							func() string {
+								return locale.T("sideProjDormantGroupCount", "count", dormantCountMemo.Get())
+							},
+							func() string {
+								if isDormantOpenMemo.Get() {
+									return locale.T("sideProjCollapseDormant")
+								}
+								return locale.T("sideProjExpandDormant")
+							},
+							isDormantOpenMemo.Get,
+							func() {
+								if frameMemo.Peek().lowerQuery != "" {
+									return
+								}
+								s.mu.Lock()
+								if s.expandedDormantProj == nil {
+									s.expandedDormantProj = make(map[string]bool)
+								}
+								s.expandedDormantProj[projectID] = !s.expandedDormantProj[projectID]
+								s.mu.Unlock()
+								s.publishSidebarLayout()
+								s.invalidate()
+							},
+						)
+
+						motionUnfoldBody(keyPrefix+"dormant-group-body-"+projectID, isDormantOpenMemo, func() {
+							ui.For(dormantThreadIDsMemo, func(tid string) string { return tid }, func(tid string) {
+								makeThreadRow(tid, true)
+							})
+						})
+					})
+				})
+			})
+
+			// 项目行之间的间距（紧凑模式 6，常规模式 10）
+			ui.Box().Key(keyPrefix + "proj-gap-" + projectID).
+				Style(func() ui.Style {
+					return ui.Style{Height: style.Px(headerMemo.Get().projectGap)}
+				})
+		})
+}
+
+func renderSidebarFoldRowReactive(m sidebarMetrics, key string, label, accessibleLabel func() string, open func() bool, onToggle func()) {
+	row := ui.Row().Key(key).
+		Style(func() ui.Style {
+			return ui.Style{
+				Height:  style.Px(m.rowHeight),
+				Padding: style.Pad(m.padY, m.padX),
+				Margin:  style.Pad(1, ListInset, 1, ListInset+m.folderIndent),
+				Gap:     Space2,
+				Align:   style.Center,
+				Radius:  RowCornerRadius,
+				Hover:   &ui.Style{Background: ThemeHover()},
+			}
+		}).
+		Label(accessibleLabel).
+		Focusable()
+	focusRing(row)
+
+	row.OnClick(func() {
+		if onToggle != nil {
+			onToggle()
+		}
+	})
+
+	row.Children(func() {
+		ui.Show(open, func() {
+			ui.Icon(IconChevronDown()).
+				Style(func() ui.Style { return ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()} })
+		})
+		ui.Show(func() bool { return !open() }, func() {
+			ui.Icon(IconChevronRight()).
+				Style(func() ui.Style { return ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()} })
+		})
+
+		ui.Text(label).
+			Style(func() ui.Style {
+				return ui.Style{FontSize: sidebarFont(FontSizeDormantTitle), TextColor: ThemeSecondaryText(), Grow: 1, MaxLines: 1}
+			})
+	})
 }
 
 // renderSidebarFocusZone 渲染搜索栏下方的唯一聚焦区：首行是总管/待处理入口，
 // 其下依次列出全部项目（含对话段）里「等你处理」的会话，底部用中性细线与列表隔开。
-func renderSidebarFocusZone(s *chatState, o sidebarFocusZoneOptions) {
-	stewardVisible := sidebarStewardSectionVisible(s)
-	focusedCount := len(o.needsYou)
-	if !stewardVisible && focusedCount == 0 {
-		return
-	}
+func renderSidebarFocusZone(s *chatState, frameMemo *ui.Memo[*sidebarFrameData]) {
+	showFocusZoneMemo := ui.NewMemo(func() bool {
+		f := frameMemo.Get()
+		return f.focusZoneActive && (f.stewardVisible || len(f.needsYouAll) > 0)
+	})
+	stewardVisibleMemo := ui.NewMemo(func() bool {
+		return frameMemo.Get().stewardVisible
+	})
+	needsYouIDsMemo := ui.NewMemoFunc(func() []string {
+		f := frameMemo.Get()
+		if !f.focusZoneActive {
+			return nil
+		}
+		ids := make([]string, len(f.needsYouAll))
+		for i, th := range f.needsYouAll {
+			ids[i] = th.ID
+		}
+		return ids
+	}, slices.Equal[[]string])
 
-	var focusBees, focusAllBees map[string][]Thread
-	var focusHiddenBeeCount map[string]int
-	if focusedCount > 0 {
-		rawBees := make(map[string][]Thread, focusedCount)
-		for _, th := range o.needsYou {
-			pid := o.threadProjID[th.ID]
-			if pid == "" {
-				pid = th.ProjectID
-			}
-			if bees := o.beesByProj[pid][th.ID]; len(bees) > 0 {
-				rawBees[th.ID] = bees
-			}
-		}
-		if len(rawBees) > 0 {
-			focusBees, focusAllBees, focusHiddenBeeCount = filterSidebarBeesForAutoHide(s, rawBees, o.selectedID)
-		}
-	}
-
-	renderFocusRow := func(th Thread) {
-		pid := o.threadProjID[th.ID]
-		if pid == "" {
-			pid = th.ProjectID
-		}
-		ui.Column().Key("focus-item-" + th.ID).
-			Style(ui.Style{Width: style.Fill}.With(motionCollapse())).
+	ui.Show(showFocusZoneMemo, func() {
+		ui.Column().Key("sidebar-focus-zone").
+			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+				Space0, 0, Space2, 0)}.With(motionCollapse())).
 			Children(func() {
-				renderSidebarThreadRow(s, sidebarThreadRowOptions{
-					projectID:      pid,
-					thread:         th,
-					bees:           focusBees[th.ID],
-					allBees:        focusAllBees[th.ID],
-					hiddenBeeCount: focusHiddenBeeCount[th.ID],
-					selected:       th.ID == o.selectedID,
-					rowHeight:      o.rowHeight,
-					padY:           o.padY,
-					padX:           o.padX,
-					indent:         0,
-					compact:        o.compact,
-					providers:      o.providers,
-					latchHover:     true,
-					projectName:    o.projectNames[pid],
+				ui.Show(stewardVisibleMemo, func() {
+					renderSidebarStewardSection(s)
+				})
+				ui.For(needsYouIDsMemo, func(tid string) string { return tid }, func(tid string) {
+					f0 := frameMemo.Peek()
+					var initTh Thread
+					for _, th := range f0.needsYouAll {
+						if th.ID == tid {
+							initTh = th
+							break
+						}
+					}
+					pid0 := f0.focusThreadProjID[tid]
+					if pid0 == "" {
+						pid0 = initTh.ProjectID
+					}
+					ui.Column().Key("focus-item-" + tid).
+						Style(ui.Style{Width: style.Fill}.With(motionCollapse())).
+						Children(func() {
+							renderSidebarThreadRow(s, sidebarThreadRowOptions{
+								keyPrefix: "focus-",
+								projectID: pid0,
+								thread:    initTh,
+								frameMemo: frameMemo,
+								resolve: func() sidebarThreadRowOptions {
+									f := frameMemo.Get()
+									th := initTh
+									for _, cand := range f.needsYouAll {
+										if cand.ID == tid {
+											th = cand
+											break
+										}
+									}
+									pid := f.focusThreadProjID[tid]
+									if pid == "" {
+										pid = th.ProjectID
+									}
+									return sidebarThreadRowOptions{
+										keyPrefix:      "focus-",
+										projectID:      pid,
+										thread:         th,
+										bees:           f.focusBees[tid],
+										allBees:        f.focusAllBees[tid],
+										hiddenBeeCount: f.focusHiddenBeeCount[tid],
+										rowHeight:      f.metrics.rowHeight,
+										padY:           f.metrics.padY,
+										padX:           f.metrics.padX,
+										indent:         0,
+										compact:        f.metrics.compact,
+										providers:      f.snap.providers,
+										latchHover:     true,
+										projectName:    f.snap.projectNames[pid],
+									}
+								},
+							})
+						})
 				})
 			})
-	}
 
-	ui.Column().Key("sidebar-focus-zone").
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			Space0, 0, Space2, 0)}.With(motionCollapse())).
-		Children(func() {
-			if stewardVisible {
-				renderSidebarStewardSection(s)
-			}
-			for _, th := range o.needsYou {
-				renderFocusRow(th)
-			}
-		})
-
-	ui.Box().Key("sidebar-focus-zone-divider").
-		Style(ui.Style{Width: style.Fill, Height: style.Px(
-			Hairline), Background: ThemeHairline(), Margin: style.Pad(
-
-			0, 0, Space1, 0)})
+		ui.Box().Key("sidebar-focus-zone-divider").
+			Style(func() ui.Style {
+				return ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeHairline(), Margin: style.Pad(0, 0, Space1, 0)}
+			})
+	})
 }
 
 // sidebarThreadRowOptions 是会话行渲染的参数，项目树、聚焦区与动态视图共用。
 type sidebarThreadRowOptions struct {
+	keyPrefix      string
 	projectID      string
 	thread         Thread
 	bees           []Thread // 所属 Swarm bee 会话列表（若无则为空切片）
@@ -2656,19 +3394,52 @@ type sidebarThreadRowOptions struct {
 	providers      []ProviderInfo
 	latchHover     bool   // 聚焦区与下方列表：把行悬停写进状态分组闩锁（动态视图不传，保持按帧实时分组）
 	projectName    string // 聚焦区与动态视图：行内展示的所属项目名（弱化色小字），空则不展示
+	frameMemo      *ui.Memo[*sidebarFrameData]
+	resolve        func() sidebarThreadRowOptions
+}
+
+type sidebarStatusSlotKey struct {
+	kind            sidebarStatusSlot
+	backgroundTasks int
+	runningLabel    string
+	relTime         string
+}
+
+type sidebarBeeSlotKey struct {
+	count       int
+	hiddenCount int
+	folded      bool
+	selected    bool
+	digest      uint64
 }
 
 // renderSidebarThreadRow 渲染一条会话行：状态前缀、标题、模型徽章与状态点，右侧是相对时间
 // （悬停时改为「更多操作」按钮），并挂载右键菜单与点击选中行为。
 // 项目树与动态视图共用同一份渲染，避免两处样式漂移。
 func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
+	bindSidebarUIContext(s)
 	c := ui.Current()
-	primaryText := ThemePrimaryText()
-	secondaryText := ThemeSecondaryText()
-	accent := ThemeAccent()
-	hoverBg := ThemeHover()
+	selectionSig := s.selectionSignal()
+	layoutSig := s.sidebarLayoutSignal()
+	aiWorktreeSig := sidebarAIWorktreeSignal(s)
+	settingsSig := sidebarSettingsSignal(s)
+	beesSig := sidebarBeesSignal(s)
 
 	thVal := o.thread
+	thID := thVal.ID
+	getOpt := func() sidebarThreadRowOptions {
+		if o.resolve != nil {
+			return o.resolve()
+		}
+		return o
+	}
+	getLive := func(f *sidebarFrameData) Thread {
+		if f != nil {
+			return f.liveThread(o.projectID, thVal)
+		}
+		return s.sidebarLiveThread(o.projectID, thVal)
+	}
+
 	rowHovered := ui.NewSignal(false)
 	focusWithin := ui.NewSignal(false)
 	showRowActions := func() bool {
@@ -2683,19 +3454,35 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 		})
 	}
 
-	// 会话行：根据紧凑模式自适应高度、缩进与内边距；选中时浅底，悬停或搜索高亮时 6% 遮罩
-	rowLabel := locale.T("sideThreadOpen")
-	if thVal.Title != "" {
-		rowLabel = locale.T("sideThreadOpenNamed", "title", thVal.Title)
-	}
-	row := ui.Row().Key("th-" + o.projectID + "-" + thVal.ID).
+	selectedMemo := ui.NewMemo(func() bool {
+		if o.frameMemo != nil {
+			return selectionSig.Get() == thID
+		}
+		return selectionSig.Get() == thID || o.selected
+	})
+	highlightedMemo := ui.NewMemo(func() bool {
+		if o.frameMemo == nil {
+			_ = layoutSig.Get().searchHighlightIndex
+			return o.highlighted
+		}
+		f := o.frameMemo.Get()
+		if f.lowerQuery == "" || len(f.matchingThreads) == 0 {
+			return false
+		}
+		idx := layoutSig.Get().searchHighlightIndex
+		return idx >= 0 && idx < len(f.matchingThreads) && f.matchingThreads[idx].ID == thID
+	})
+
+	row := ui.Row().Key(o.keyPrefix + "th-" + o.projectID + "-" + thID).
 		Style(func() ui.Style {
-			s.track()
-			selected, highlighted := s.sidebarThreadSelectedAndHighlighted(thVal.ID)
+			cur := getOpt()
+			selected := selectedMemo.Get()
+			highlighted := highlightedMemo.Get()
+			hoverBg := ThemeHover()
 			st := ui.Style{
-				MinHeight: style.Px(o.rowHeight),
-				Padding:   style.Pad(o.padY, o.padX),
-				Margin:    style.Pad(1, ListInset, 1, ListInset+o.indent),
+				MinHeight: style.Px(cur.rowHeight),
+				Padding:   style.Pad(cur.padY, cur.padX),
+				Margin:    style.Pad(1, ListInset, 1, ListInset+cur.indent),
 				Gap:       Space3,
 				Align:     style.Center,
 				Radius:    RowCornerRadius,
@@ -2709,21 +3496,21 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 			}
 			return st
 		}).
-		Label(rowLabel).
+		Label(func() string {
+			var f *sidebarFrameData
+			if o.frameMemo != nil {
+				f = o.frameMemo.Get()
+			}
+			live := getLive(f)
+			if live.Title != "" {
+				return locale.T("sideThreadOpenNamed", "title", live.Title)
+			}
+			return locale.T("sideThreadOpen")
+		}).
 		Role(ui.RoleListItem).
 		Focusable()
 
-	if !o.dormant && !thVal.Dormant {
-		sidebarMu.Lock()
-		if state := sidebarSearch[s]; state != nil {
-			state.visible = append(state.visible, thVal)
-		}
-		sidebarMu.Unlock()
-	}
-
-	ui.Effect(func() {
-		s.track()
-		_, highlighted := s.sidebarThreadSelectedAndHighlighted(thVal.ID)
+	ui.Watch(highlightedMemo.Get, func(highlighted, _ bool) {
 		if highlighted {
 			c.Post(func() {
 				row.ScrollIntoView(ui.ScrollIntoViewOptions{})
@@ -2759,22 +3546,24 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 
 	row.OnClick(func() {
 		s.closeWorkspace()
-		s.selectThread(thVal.ID)
+		s.selectThread(thID)
 	})
 
 	row.Children(func() {
 		// 状态前缀：本会话或它派出的子代理仍在运行时显示点阵动态图标；
 		// 这一轮跑完但用户还没打开看时，在供应商图标右上角叠一个小圆点。
-		// 仍在忙（主会话运行中、子线程/子代理未结束）时既不换标题色，也不亮完成角标与未读点。
 		type prefixKey struct {
 			busy     bool
 			turnDone string
 			provider string
 		}
 		prefixMemo := ui.NewMemo(func() prefixKey {
-			s.track()
-			live := s.sidebarLiveThread(o.projectID, thVal)
-			busy := s.threadStillBusy(live)
+			var f *sidebarFrameData
+			if o.frameMemo != nil {
+				f = o.frameMemo.Get()
+			}
+			live := getLive(f)
+			busy := s.sidebarThreadBusy(f, live)
 			td := ""
 			if !busy {
 				td = s.threadTurnFinished(live.ID)
@@ -2784,9 +3573,9 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 		ui.Dynamic(func() {
 			p := prefixMemo.Get()
 			if p.busy {
-				renderRunningGlyph("th-run-"+o.projectID+"-"+thVal.ID, 14, accent)
+				renderRunningGlyph(o.keyPrefix+"th-run-"+o.projectID+"-"+thID, 14, ThemeAccent())
 			} else if p.turnDone != "" {
-				renderProviderIconDone("th-done-"+o.projectID+"-"+thVal.ID, p.provider, 14, p.turnDone)
+				renderProviderIconDone(o.keyPrefix+"th-done-"+o.projectID+"-"+thID, p.provider, 14, p.turnDone)
 			} else {
 				renderProviderIcon(p.provider, 14)
 			}
@@ -2795,9 +3584,9 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 		// 来源标识：转发或分支会话在标题左侧展示来源类型小图标
 		if originIcon := threadOriginIcon(thVal); originIcon != nil {
 			ui.Icon(originIcon).
-				Style(ui.Style{Width: 12, Height: 12, NoShrink: true, TextColor: secondaryText.Alpha(0.65), Margin: style.Pad(
-
-					0, -3, 0, 0)})
+				Style(func() ui.Style {
+					return ui.Style{Width: 12, Height: 12, NoShrink: true, TextColor: ThemeSecondaryText().Alpha(0.65), Margin: style.Pad(0, -3, 0, 0)}
+				})
 		}
 
 		// 会话标题：紧凑模式单行展示，常规模式最多两行，已休眠/已归档使用次要灰度色（12pt），活跃选中时 500 Medium（13pt）
@@ -2807,12 +3596,17 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 			weight  int
 			color   style.Color
 			hovered bool
+			compact bool
 		}
 		titleMemo := ui.NewMemo(func() titleState {
-			s.track()
-			live := s.sidebarLiveThread(o.projectID, thVal)
-			selected, _ := s.sidebarThreadSelectedAndHighlighted(thVal.ID)
-			busy := s.threadStillBusy(live)
+			var f *sidebarFrameData
+			if o.frameMemo != nil {
+				f = o.frameMemo.Get()
+			}
+			cur := getOpt()
+			live := getLive(f)
+			selected := selectedMemo.Get()
+			busy := s.sidebarThreadBusy(f, live)
 			turnDone := ""
 			if !busy {
 				turnDone = s.threadTurnFinished(live.ID)
@@ -2821,10 +3615,12 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 			if t == "" {
 				t = locale.T("sideThreadNew")
 			}
+			primaryText := ThemePrimaryText()
+			secondaryText := ThemeSecondaryText()
 			var sz float32
 			var wt int
 			var col style.Color
-			if o.dormant {
+			if cur.dormant {
 				sz = FontSizeDormantTitle
 				if selected {
 					col = primaryText.Alpha(0.75)
@@ -2843,18 +3639,23 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 				}
 			}
 			hov := false
-			if o.compact {
+			if cur.compact {
 				hov = rowHovered.Get()
 			}
-			return titleState{title: t, size: sz, weight: wt, color: col, hovered: hov}
+			return titleState{title: t, size: sz, weight: wt, color: col, hovered: hov, compact: cur.compact}
 		})
-		ui.Dynamic(func() {
-			ts := titleMemo.Get()
-			if o.compact {
-				renderSidebarScrollingTitle("th-title-"+o.projectID+"-"+thVal.ID, ts.title, ts.hovered, 0, ts.size, ts.weight, ts.color)
-			} else {
-				ui.Text(ts.title).
-					Style(ui.Style{
+		compactMemo := ui.NewMemo(func() bool { return titleMemo.Get().compact })
+		ui.Show(compactMemo, func() {
+			ui.Dynamic(func() {
+				ts := titleMemo.Get()
+				renderSidebarScrollingTitle(o.keyPrefix+"th-title-"+o.projectID+"-"+thID, ts.title, ts.hovered, 0, ts.size, ts.weight, ts.color)
+			})
+		})
+		ui.Show(func() bool { return !compactMemo.Get() }, func() {
+			ui.Text(func() string { return titleMemo.Get().title }).
+				Style(func() ui.Style {
+					ts := titleMemo.Get()
+					return ui.Style{
 						Grow:       1,
 						MinWidth:   style.Px(0),
 						MaxLines:   2,
@@ -2862,64 +3663,74 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 						FontSize:   sidebarFont(ts.size),
 						FontWeight: style.Weight(ts.weight),
 						TextColor:  ts.color,
-					}).
-					Tooltip(ts.title)
-			}
+					}
+				}).
+				Tooltip(func() string { return titleMemo.Get().title })
 		})
 
-		// 动态视图：标题后附带所属项目名（弱化色小字）
-		if o.projectName != "" {
-			ui.Text(o.projectName).
-				Style(ui.Style{FontSize: sidebarFont(FontSizeProjectName), TextColor: secondaryText, MaxLines: 1})
-		}
+		// 动态视图/聚焦区：标题后附带所属项目名（弱化色小字）
+		projNameMemo := ui.NewMemo(func() string { return getOpt().projectName })
+		ui.Show(func() bool { return projNameMemo.Get() != "" }, func() {
+			ui.Text(projNameMemo.Get).
+				Style(func() ui.Style {
+					return ui.Style{FontSize: sidebarFont(FontSizeProjectName), TextColor: ThemeSecondaryText(), MaxLines: 1}
+				})
+		})
 
 		// 当前会话开启 Swarm 时，标题旁展示一个小 Swarm 标识。
 		ui.Show(func() bool {
-			s.track()
-			selected, _ := s.sidebarThreadSelectedAndHighlighted(thVal.ID)
-			return selected && swarmPanelEnabled(s)
+			_ = settingsSig.Get()
+			return selectedMemo.Get() && swarmPanelEnabled(s)
 		}, func() {
 			ui.Icon(IconSwarm()).
-				Style(ui.Style{Width: 11, Height: 11, TextColor: accent})
+				Style(func() ui.Style { return ui.Style{Width: 11, Height: 11, TextColor: ThemeAccent()} })
 		})
 
 		// AI 自建 worktree 标识：会话实际写在一个自己建的 worktree 里，悬停可看路径
 		worktreeMemo := ui.NewMemo(func() string {
-			s.track()
-			return s.aiWorktreePath(thVal.ID)
+			_ = aiWorktreeSig.Get()
+			_ = selectedMemo.Get()
+			return s.aiWorktreePath(thID)
 		})
-		ui.Dynamic(func() {
-			if wt := worktreeMemo.Get(); wt != "" {
-				ui.Icon(IconGitBranch()).
-					Style(ui.Style{Width: 11, Height: 11, TextColor: accent}).
-					Tooltip("AI Worktree\n" + wt)
-			}
+		ui.Show(func() bool { return worktreeMemo.Get() != "" }, func() {
+			ui.Icon(IconGitBranch()).
+				Style(func() ui.Style { return ui.Style{Width: 11, Height: 11, TextColor: ThemeAccent()} }).
+				Tooltip(func() string { return "AI Worktree\n" + worktreeMemo.Get() })
 		})
 
 		// 总管会话标识：长列表里一眼认出总管；stewardThreadID 只做类型断言加一次接口调用，很轻。
-		if stewardID := s.stewardThreadID(); stewardID != "" && stewardID == thVal.ID {
+		if stewardID := s.stewardThreadID(); stewardID != "" && stewardID == thID {
 			nickname, _ := s.stewardIdentity()
 			ui.Icon(IconSparkles()).
-				Style(ui.Style{Width: 11, Height: 11, TextColor: accent}).
+				Style(func() ui.Style { return ui.Style{Width: 11, Height: 11, TextColor: ThemeAccent()} }).
 				Tooltip(stewardName(nickname))
 		}
 
 		// 未发送草稿标识：非当前选中且非运行中时，在标题右侧展示极简铅笔图标。
 		ui.Show(func() bool {
-			s.track()
-			live := s.sidebarLiveThread(o.projectID, thVal)
-			selected, _ := s.sidebarThreadSelectedAndHighlighted(thVal.ID)
-			return !selected && !s.threadStillBusy(live) && s.hasDraftThread(thVal.ID)
+			var f *sidebarFrameData
+			if o.frameMemo != nil {
+				f = o.frameMemo.Get()
+			}
+			live := getLive(f)
+			selected := selectedMemo.Get()
+			hasDraft := false
+			if f != nil && f.snap != nil {
+				hasDraft = f.snap.draftThreads[thID]
+			} else {
+				hasDraft = s.hasDraftThread(thID)
+			}
+			return !selected && !s.sidebarThreadBusy(f, live) && hasDraft
 		}, func() {
 			ui.Icon(IconSquarePen()).
-				Style(ui.Style{Width: 11, Height: 11, TextColor: accent.Alpha(0.75)}).
+				Style(func() ui.Style { return ui.Style{Width: 11, Height: 11, TextColor: ThemeAccent().Alpha(0.75)} }).
 				Label(locale.T("sideThreadDraft")).
 				Tooltip(locale.T("sideThreadDraftTooltip"))
 		})
 
 		// 状态内容始终占位，悬停或聚焦操作覆盖在行尾，避免标题宽度跳变与行高撑大。
-		ui.Row().Key("th-slot-" + thVal.ID).Style(ui.Style{MinWidth: style.Px(ControlMD), NoShrink: true, Align: style.Center, Justify: style.End}).Children(func() {
-			ui.Row().Key("th-status-" + thVal.ID).
+		ui.Row().Key(o.keyPrefix + "th-slot-" + thID).Style(ui.Style{MinWidth: style.Px(ControlMD), NoShrink: true, Align: style.Center, Justify: style.End}).Children(func() {
+			ui.Row().Key(o.keyPrefix + "th-status-" + thID).
 				Style(func() ui.Style {
 					st := ui.Style{Align: style.Center}
 					if showRowActions() {
@@ -2929,16 +3740,51 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 				}).
 				Disabled(showRowActions).
 				Children(func() {
+					statusMemo := ui.NewMemo(func() sidebarStatusSlotKey {
+						var f *sidebarFrameData
+						if o.frameMemo != nil {
+							f = o.frameMemo.Get()
+						}
+						live := getLive(f)
+						var kind sidebarStatusSlot
+						switch {
+						case live.HasPendingRequest:
+							kind = sidebarStatusPending
+						case s.sidebarThreadBusy(f, live):
+							kind = sidebarStatusRunning
+						case live.BackgroundTasks > 0:
+							kind = sidebarStatusWaiting
+						case s.hasThreadUnread(live):
+							kind = sidebarStatusUnread
+						case live.Pinned:
+							kind = sidebarStatusPinned
+						case !threadActivityTime(live).IsZero():
+							kind = sidebarStatusTime
+						default:
+							kind = sidebarStatusNone
+						}
+						key := sidebarStatusSlotKey{kind: kind}
+						switch kind {
+						case sidebarStatusWaiting:
+							key.backgroundTasks = live.BackgroundTasks
+						case sidebarStatusRunning:
+							key.runningLabel = sidebarRunningLabel(live, time.Now())
+						case sidebarStatusTime:
+							key.relTime = formatRelativeTime(threadActivityTime(live))
+						}
+						return key
+					})
 					ui.Dynamic(func() {
-						s.track()
-						live := s.sidebarLiveThread(o.projectID, thVal)
-						renderSidebarStatusSlot(s, live, secondaryText)
+						sk := statusMemo.Get()
+						renderSidebarStatusSlotFromKey(o.keyPrefix, thID, sk)
 					})
 				})
 		})
 		// 菜单选中项只交给下一帧仍构建的按钮，指针移进菜单后行不再悬停，因此常驻构建并用 Hidden 隐藏。
-		ui.Row().Key("th-actions-" + thVal.ID).
-			Style(ui.Style{Position: style.Absolute, Right: style.Px(o.padX), Top: style.Px(0), Bottom: style.Px(0), Align: style.Center}).
+		ui.Row().Key(o.keyPrefix + "th-actions-" + thID).
+			Style(func() ui.Style {
+				return ui.Style{Position: style.Absolute, Right: style.Px(getOpt().padX), Top: style.Px(0), Bottom: style.Px(0), Align: style.Center}
+			}).
 			Hidden(func() bool { return !showRowActions() }).
 			Children(func() {
 				renderThreadRowHoverActions(s, o, thVal)
@@ -2946,11 +3792,98 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 	})
 
 	// 步骤 3: 渲染完父会话行之后调用 bee 子行（含全部空闲被自动隐藏时的展开触发行）
-	if len(o.bees) > 0 || o.hiddenBeeCount > 0 {
-		renderSidebarBeeSubRow(s, o)
+	if o.frameMemo == nil {
+		if len(o.bees) > 0 || o.hiddenBeeCount > 0 {
+			renderSidebarBeeSubRow(s, o)
+		}
+	} else {
+		hasBeesMemo := ui.NewMemo(func() bool {
+			cur := getOpt()
+			return len(cur.bees) > 0 || cur.hiddenBeeCount > 0
+		})
+		beeSlotMemo := ui.NewMemo(func() sidebarBeeSlotKey {
+			_ = beesSig.Get()
+			cur := getOpt()
+			sel := selectionSig.Get()
+			h := sidebarFNVOffset64
+			for _, b := range cur.bees {
+				h = hashStringFNV(h, b.ID)
+				h = hashStringFNV(h, b.Title)
+				h = hashStringFNV(h, resolveBeeStatus(s, thID, b))
+				if b.ID == sel {
+					h = hashUint64FNV(h, 1)
+				} else {
+					h = hashUint64FNV(h, 0)
+				}
+			}
+			return sidebarBeeSlotKey{
+				count:       len(cur.bees),
+				hiddenCount: cur.hiddenBeeCount,
+				folded:      beesEffectivelyFolded(s, thID, cur.bees),
+				selected:    sel == thID,
+				digest:      h,
+			}
+		})
+		ui.Show(hasBeesMemo, func() {
+			ui.Column().Key(o.keyPrefix + "th-bees-slot-" + o.projectID + "-" + thID).
+				Style(ui.Style{Width: style.Fill}).
+				Children(func() {
+					ui.Dynamic(func() {
+						_ = beeSlotMemo.Get()
+						cur := getOpt()
+						cur.selected = selectionSig.Peek() == thID
+						if len(cur.bees) > 0 || cur.hiddenBeeCount > 0 {
+							renderSidebarBeeSubRow(s, cur)
+						}
+					})
+				})
+		})
 	}
 
-	renderMoveToProjectPopover(s, thVal.ID, row)
+	renderMoveToProjectPopover(s, thID, row)
+}
+
+func renderSidebarStatusSlotFromKey(keyPrefix, thID string, sk sidebarStatusSlotKey) {
+	secondaryText := ThemeSecondaryText()
+	switch sk.kind {
+	case sidebarStatusPending:
+		ui.Row().Key(keyPrefix + "pending-mark-" + thID).
+			Style(ui.Style{Margin: style.Pad(0, 2, 0, 2), Gap: Space1, Align: style.Center}).
+			Label(locale.T("sideThreadNeedsApproval")).
+			Children(func() {
+				ui.Icon(IconAlertTriangle()).
+					Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeWarning()})
+				ui.Text(locale.T("sideThreadNeedsApproval")).
+					Style(ui.Style{FontSize: sidebarFont(FontSizeRelativeTime), TextColor: ThemeWarning(), MaxLines: 1})
+			})
+	case sidebarStatusRunning:
+		ui.Text(sk.runningLabel).
+			Style(ui.Style{FontSize: sidebarFont(FontSizeRelativeTime), TextColor: secondaryText, MaxLines: 1})
+	case sidebarStatusWaiting:
+		label := locale.T("sideThreadBg")
+		if sk.backgroundTasks > 1 {
+			label = locale.T("sideThreadBgCount", "count", sk.backgroundTasks)
+		}
+		ui.Row().Key(keyPrefix + "waiting-bg-" + thID).
+			Style(ui.Style{Margin: style.Pad(0, 2, 0, 2), Gap: Space1, Align: style.Center}).
+			Label(locale.T("sideThreadWaitingBgLabel")).
+			Tooltip(locale.T("sideThreadWaitingBgTip", "count", sk.backgroundTasks)).
+			Children(func() {
+				ui.Icon(IconClock()).
+					Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeAccent()})
+				ui.Text(label).
+					Style(ui.Style{FontSize: sidebarFont(FontSizeRelativeTime), TextColor: ThemeAccent(), MaxLines: 1})
+			})
+	case sidebarStatusUnread:
+		ui.Box().Key(keyPrefix + "unread-dot-" + thID).
+			Style(ui.Style{Width: 6, Height: 6, Radius: RadiusPill, Background: ThemeAccent(), Margin: style.Pad(0, 2, 0, 2)})
+	case sidebarStatusPinned:
+		ui.Icon(IconPin()).
+			Style(ui.Style{Width: 11, Height: 11, TextColor: secondaryText, Margin: style.Pad(0, 2, 0, 0)})
+	case sidebarStatusTime:
+		ui.Text(sk.relTime).
+			Style(ui.Style{FontSize: sidebarFont(FontSizeRelativeTime), TextColor: secondaryText})
+	}
 }
 
 // sidebarStatusSlot 是会话行尾状态位的展示类型。
@@ -3164,6 +4097,7 @@ func agentResumeCommand(provider, binary, sessionID string) string {
 func threadContextMenu(s *chatState, projectID string, thVal Thread) func(*ui.Menu) {
 	c := ui.Current()
 	return func(m *ui.Menu) {
+		thVal = s.sidebarLiveThread(projectID, thVal)
 		// 第一组：主操作，最常用的转发与新窗口打开。
 		m.Item(locale.T("sideThreadForwardToNew")).OnClick(func() {
 			s.forwardThread(projectID, thVal.ID)
@@ -3290,7 +4224,9 @@ func renderSidebarModals(s *chatState) {
 }
 
 func renderRenameThreadModal(s *chatState) {
+	bindSidebarUIContext(s)
 	c := ui.Current()
+	layoutSig := s.sidebarLayoutSignal()
 	s.mu.Lock()
 	initOpen := s.renameModalOpen
 	initTitle := s.renameThreadTitle
@@ -3298,20 +4234,21 @@ func renderRenameThreadModal(s *chatState) {
 
 	openSig := ui.NewSignal(initOpen)
 	titleSig := ui.NewSignal(initTitle)
-	ui.Effect(func() {
-		s.track()
-		s.mu.Lock()
-		wantOpen := s.renameModalOpen
-		wantTitle := s.renameThreadTitle
-		s.mu.Unlock()
-		c.Post(func() {
-			if openSig.Peek() != wantOpen {
-				openSig.Set(wantOpen)
-			}
-			if wantOpen && titleSig.Peek() != wantTitle {
-				titleSig.Set(wantTitle)
-			}
-		})
+	ui.Watch(func() bool {
+		return layoutSig.Get().renameModalOpen
+	}, func(wantOpen, _ bool) {
+		var wantTitle string
+		if wantOpen {
+			s.mu.Lock()
+			wantTitle = s.renameThreadTitle
+			s.mu.Unlock()
+		}
+		if openSig.Peek() != wantOpen {
+			openSig.Set(wantOpen)
+		}
+		if wantOpen && titleSig.Peek() != wantTitle {
+			titleSig.Set(wantTitle)
+		}
 	})
 	ui.Watch(openSig.Get, func(on, wasOn bool) {
 		if wasOn && !on {
@@ -3446,16 +4383,19 @@ func (s *chatState) removeProjectNow(id string) {
 }
 
 func renderDeleteThreadModal(s *chatState) {
+	bindSidebarUIContext(s)
+	layoutSig := s.sidebarLayoutSignal()
+	openMemo := ui.NewMemo(func() bool {
+		return layoutSig.Get().deleteModalOpen
+	})
 	ui.Dynamic(func() {
-		s.track()
-		s.mu.Lock()
-		open := s.deleteModalOpen
-		title := s.deleteThreadTitle
-		s.mu.Unlock()
-		if !open {
+		if !openMemo.Get() {
 			RenderConfirmDialog(ConfirmDialog{Key: modalDragDeleteThread})
 			return
 		}
+		s.mu.Lock()
+		title := s.deleteThreadTitle
+		s.mu.Unlock()
 
 		desc := locale.T("sideThreadDeleteDesc")
 		if title != "" {
@@ -3483,16 +4423,19 @@ func renderDeleteThreadModal(s *chatState) {
 }
 
 func renderRemoveProjectModal(s *chatState) {
+	bindSidebarUIContext(s)
+	layoutSig := s.sidebarLayoutSignal()
+	openMemo := ui.NewMemo(func() bool {
+		return layoutSig.Get().removeProjModalOpen
+	})
 	ui.Dynamic(func() {
-		s.track()
-		s.mu.Lock()
-		open := s.removeProjModalOpen
-		name := s.removeProjName
-		s.mu.Unlock()
-		if !open {
+		if !openMemo.Get() {
 			RenderConfirmDialog(ConfirmDialog{Key: modalDragRemoveProject})
 			return
 		}
+		s.mu.Lock()
+		name := s.removeProjName
+		s.mu.Unlock()
 
 		desc := locale.T("sideProjRemoveModalDesc")
 		if name != "" {
@@ -3565,6 +4508,8 @@ func (s *chatState) forwardThread(projectID, threadID string) {
 				}
 				s.collapsedProj[projectID] = false
 				s.mu.Unlock()
+				s.publishCatalog()
+				s.publishSidebarLayout()
 			}
 		}
 		s.closeWorkspace()
@@ -3648,6 +4593,7 @@ func (s *chatState) setThreadDormantWithSound(id string, dormant bool, sound boo
 		}
 		s.threads = SortThreads(s.threads)
 		s.mu.Unlock()
+		s.publishCatalog()
 		s.invalidate()
 		if dormant && sound {
 			s.playDormantChime()
@@ -3678,6 +4624,51 @@ type worktreeUIState struct {
 	moveToProjectThreadID string
 	moveToProjectList     searchListState
 	movingToProject       bool
+
+	rev    uint64
+	revSig *ui.Signal[uint64]
+}
+
+func (ws *worktreeUIState) signal() *ui.Signal[uint64] {
+	ws.mu.Lock()
+	sig := ws.revSig
+	if sig == nil {
+		sig = ui.NewSignal(ws.rev)
+		ws.revSig = sig
+	}
+	ws.mu.Unlock()
+	return sig
+}
+
+func (ws *worktreeUIState) publish(s *chatState) {
+	if ws == nil {
+		return
+	}
+	ws.mu.Lock()
+	ws.rev++
+	rev := ws.rev
+	sig := ws.revSig
+	ws.mu.Unlock()
+	if sig == nil {
+		return
+	}
+	postFileManagerUI(s, nil, func() {
+		if s != nil {
+			s.mu.Lock()
+			closed := s.closed
+			s.mu.Unlock()
+			if closed {
+				return
+			}
+		}
+		ws.mu.Lock()
+		stale := ws.revSig != sig || ws.rev != rev
+		ws.mu.Unlock()
+		if stale {
+			return
+		}
+		sig.Set(rev)
+	})
 }
 
 var (
@@ -3719,6 +4710,8 @@ func (s *chatState) refreshProjectThreads(ctx context.Context, projectID string)
 	}
 	s.collapsedProj[projectID] = false
 	s.mu.Unlock()
+	s.publishCatalog()
+	s.publishSidebarLayout()
 	s.invalidate()
 	return nil
 }
@@ -3738,6 +4731,7 @@ func (s *chatState) openWorktreeManage(projectID, projectPath string) {
 	ws.items = nil
 	ws.scanErr = ""
 	ws.mu.Unlock()
+	ws.publish(s)
 	s.scanWorktrees()
 }
 
@@ -3750,6 +4744,7 @@ func (s *chatState) scanWorktrees() {
 	ws.scanSeq++
 	seq := ws.scanSeq
 	ws.mu.Unlock()
+	ws.publish(s)
 	s.invalidate()
 
 	go func() {
@@ -3765,6 +4760,7 @@ func (s *chatState) scanWorktrees() {
 			}
 		}
 		ws.mu.Unlock()
+		ws.publish(s)
 		s.invalidate()
 	}()
 }
@@ -3779,6 +4775,7 @@ func (s *chatState) cleanSafeWorktrees() {
 	}
 	ws.cleaning = true
 	ws.mu.Unlock()
+	ws.publish(s)
 	s.invalidate()
 
 	go func() {
@@ -3786,6 +4783,7 @@ func (s *chatState) cleanSafeWorktrees() {
 		ws.mu.Lock()
 		ws.cleaning = false
 		ws.mu.Unlock()
+		ws.publish(s)
 		if err != nil {
 			s.setToast(err.Error())
 			s.invalidate()
@@ -3814,6 +4812,7 @@ func (s *chatState) openWorktreeMove(threadID string) {
 	ws.moveTransfer = true
 	ws.moving = false
 	ws.mu.Unlock()
+	ws.publish(s)
 	s.invalidate()
 }
 
@@ -3824,6 +4823,7 @@ func (s *chatState) closeWorktreeMove() {
 	ws.moveThreadID = ""
 	ws.moveBranch = ""
 	ws.mu.Unlock()
+	ws.publish(s)
 	s.invalidate()
 }
 
@@ -3840,6 +4840,7 @@ func (s *chatState) submitWorktreeMove() {
 	branch := strings.TrimSpace(ws.moveBranch)
 	transfer := ws.moveTransfer
 	ws.mu.Unlock()
+	ws.publish(s)
 	s.invalidate()
 
 	go func() {
@@ -3848,6 +4849,7 @@ func (s *chatState) submitWorktreeMove() {
 		ws.mu.Lock()
 		ws.moving = false
 		ws.mu.Unlock()
+		ws.publish(s)
 		if err != nil {
 			s.setToast(err.Error())
 			s.invalidate()
@@ -3870,8 +4872,10 @@ func (s *chatState) submitWorktreeMove() {
 }
 
 func renderWorktreeManageModal(s *chatState) {
+	bindSidebarUIContext(s)
 	c := ui.Current()
 	ws := getWorktreeUIState(s)
+	wsSig := ws.signal()
 	ws.mu.Lock()
 	initOpen := ws.manageOpen
 	ws.mu.Unlock()
@@ -3880,25 +4884,37 @@ func renderWorktreeManageModal(s *chatState) {
 		ws.mu.Lock()
 		ws.manageOpen = false
 		ws.mu.Unlock()
+		ws.publish(s)
 		s.invalidate()
 	}
 
 	openSig := ui.NewSignal(initOpen)
-	ui.Effect(func() {
-		s.track()
+	ui.Watch(func() bool {
+		_ = wsSig.Get()
 		ws.mu.Lock()
 		want := ws.manageOpen
 		ws.mu.Unlock()
-		c.Post(func() {
-			if openSig.Peek() != want {
-				openSig.Set(want)
-			}
-		})
+		return want
+	}, func(want, _ bool) {
+		if openSig.Peek() != want {
+			openSig.Set(want)
+		}
 	})
 	ui.Watch(openSig.Get, func(on, wasOn bool) {
 		if wasOn && !on {
 			closeManage()
 		}
+	})
+
+	bodyMemo := ui.NewMemo(func() uint64 {
+		rev := wsSig.Get()
+		ws.mu.Lock()
+		open := ws.manageOpen
+		ws.mu.Unlock()
+		if !open {
+			return 0
+		}
+		return rev + 1
 	})
 
 	winSize := c.Size()
@@ -3926,7 +4942,7 @@ func renderWorktreeManageModal(s *chatState) {
 				}))
 
 				ui.Dynamic(func() {
-					s.track()
+					_ = bodyMemo.Get()
 					ws.mu.Lock()
 					projectPath := ws.manageProjectPath
 					scanning := ws.scanning
@@ -4001,14 +5017,14 @@ func renderWorktreeManageModal(s *chatState) {
 							Text:    locale.T("sideWorktreeCleanSafe"),
 							Variant: ButtonPrimary,
 							Disabled: func() bool {
-								s.track()
+								_ = wsSig.Get()
 								ws.mu.Lock()
 								sc := ws.scanning
 								ws.mu.Unlock()
 								return sc
 							},
 							Loading: func() bool {
-								s.track()
+								_ = wsSig.Get()
 								ws.mu.Lock()
 								cl := ws.cleaning
 								ws.mu.Unlock()
@@ -4059,8 +5075,10 @@ func renderWorktreeTag(key, text string, color style.Color) {
 }
 
 func renderWorktreeMoveModal(s *chatState) {
+	bindSidebarUIContext(s)
 	c := ui.Current()
 	ws := getWorktreeUIState(s)
+	wsSig := ws.signal()
 	ws.mu.Lock()
 	initOpen := ws.moveOpen
 	initBranch := ws.moveBranch
@@ -4071,24 +5089,30 @@ func renderWorktreeMoveModal(s *chatState) {
 	branchSig := ui.NewSignal(initBranch)
 	transferSig := ui.NewSignal(initTransfer)
 
-	ui.Effect(func() {
-		s.track()
+	ui.Watch(func() bool {
+		_ = wsSig.Get()
 		ws.mu.Lock()
 		wantOpen := ws.moveOpen
-		wantBranch := ws.moveBranch
-		wantTransfer := ws.moveTransfer
 		ws.mu.Unlock()
-		c.Post(func() {
-			if openSig.Peek() != wantOpen {
-				openSig.Set(wantOpen)
-			}
-			if wantOpen && branchSig.Peek() != wantBranch {
-				branchSig.Set(wantBranch)
-			}
-			if wantOpen && transferSig.Peek() != wantTransfer {
-				transferSig.Set(wantTransfer)
-			}
-		})
+		return wantOpen
+	}, func(wantOpen, _ bool) {
+		var wantBranch string
+		var wantTransfer bool
+		if wantOpen {
+			ws.mu.Lock()
+			wantBranch = ws.moveBranch
+			wantTransfer = ws.moveTransfer
+			ws.mu.Unlock()
+		}
+		if openSig.Peek() != wantOpen {
+			openSig.Set(wantOpen)
+		}
+		if wantOpen && branchSig.Peek() != wantBranch {
+			branchSig.Set(wantBranch)
+		}
+		if wantOpen && transferSig.Peek() != wantTransfer {
+			transferSig.Set(wantTransfer)
+		}
 	})
 	ui.Watch(openSig.Get, func(on, wasOn bool) {
 		if wasOn && !on {
@@ -4175,7 +5199,7 @@ func renderWorktreeMoveModal(s *chatState) {
 							Text:    locale.T("sideWorktreeMoveConfirm"),
 							Variant: ButtonPrimary,
 							Loading: func() bool {
-								s.track()
+								_ = wsSig.Get()
 								ws.mu.Lock()
 								mv := ws.moving
 								ws.mu.Unlock()
@@ -4201,6 +5225,7 @@ func (s *chatState) openMoveToProjectModal(threadID string) {
 	ws.movingToProject = false
 	ws.mu.Unlock()
 	ws.moveToProjectList.reset()
+	ws.publish(s)
 	s.invalidate()
 }
 
@@ -4210,6 +5235,7 @@ func (s *chatState) closeMoveToProjectModal() {
 	ws.moveToProjectOpen = false
 	ws.moveToProjectThreadID = ""
 	ws.mu.Unlock()
+	ws.publish(s)
 	s.invalidate()
 }
 
@@ -4223,6 +5249,7 @@ func (s *chatState) submitMoveToProject(projectID string) {
 	ws.movingToProject = true
 	threadID := ws.moveToProjectThreadID
 	ws.mu.Unlock()
+	ws.publish(s)
 	s.invalidate()
 
 	oldProjectID := s.chatsProjectID()
@@ -4231,6 +5258,7 @@ func (s *chatState) submitMoveToProject(projectID string) {
 		ws.mu.Lock()
 		ws.movingToProject = false
 		ws.mu.Unlock()
+		ws.publish(s)
 		if err != nil {
 			s.setToast(err.Error())
 			s.invalidate()
@@ -4260,6 +5288,8 @@ func (s *chatState) submitMoveToProject(projectID string) {
 		}
 		s.collapsedProj[projectID] = false
 		s.mu.Unlock()
+		s.publishCatalog()
+		s.publishSidebarLayout()
 		s.selectThread(threadID)
 		if oldProjectID != "" {
 			s.loadThreads(oldProjectID, false)
@@ -4269,23 +5299,24 @@ func (s *chatState) submitMoveToProject(projectID string) {
 }
 
 func renderMoveToProjectPopover(s *chatState, threadID string, anchor ui.Element) {
-	c := ui.Current()
+	bindSidebarUIContext(s)
 	ws := getWorktreeUIState(s)
+	wsSig := ws.signal()
 	ws.mu.Lock()
 	initOpen := ws.moveToProjectOpen && ws.moveToProjectThreadID == threadID
 	ws.mu.Unlock()
 
 	openSig := ui.NewSignal(initOpen)
-	ui.Effect(func() {
-		s.track()
+	ui.Watch(func() bool {
+		_ = wsSig.Get()
 		ws.mu.Lock()
 		want := ws.moveToProjectOpen && ws.moveToProjectThreadID == threadID
 		ws.mu.Unlock()
-		c.Post(func() {
-			if openSig.Peek() != want {
-				openSig.Set(want)
-			}
-		})
+		return want
+	}, func(want, _ bool) {
+		if openSig.Peek() != want {
+			openSig.Set(want)
+		}
 	})
 
 	appPopover(anchor, openSig, s.closeMoveToProjectModal, func() {

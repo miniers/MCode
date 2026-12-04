@@ -150,6 +150,7 @@ func openBranchPopover(s *chatState, id string) {
 	p.retryBranch = ""
 	p.tab = branchTabLocal
 	p.mu.Unlock()
+	publishHeaderBranchConfirm(s)
 	loadBranchPopover(s, id, p)
 }
 
@@ -412,6 +413,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 			p.mu.Lock()
 			p.confirm = ""
 			p.mu.Unlock()
+			publishHeaderBranchConfirm(s)
 			return
 		}
 		if querySig.Peek() != sn.query {
@@ -475,6 +477,9 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 				}
 			}
 			p.mu.Unlock()
+			if closeOnSuccess && err == nil {
+				publishHeaderBranchConfirm(s)
+			}
 			if err == nil {
 				if toast != "" {
 					s.setToast(toast)
@@ -991,6 +996,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 										p.confirm = "delete-branch:" + item.name
 										p.mu.Unlock()
 										openSig.Set(false)
+										publishHeaderBranchConfirm(s)
 										s.invalidate()
 									}},
 									rowAction{label: locale.T("gitBranchMergeIntoCurrent"), run: func() {
@@ -1331,6 +1337,7 @@ func renderGitBranchConfirmDialog(s *chatState, threadID string) {
 		p.mu.Lock()
 		p.confirm = ""
 		p.mu.Unlock()
+		publishHeaderBranchConfirm(s)
 		s.invalidate()
 	}
 
@@ -1355,6 +1362,7 @@ func renderGitBranchConfirmDialog(s *chatState, threadID string) {
 						p.mu.Lock()
 						p.confirm = "force-branch:" + name
 						p.mu.Unlock()
+						publishHeaderBranchConfirm(s)
 						s.invalidate()
 						return
 					}

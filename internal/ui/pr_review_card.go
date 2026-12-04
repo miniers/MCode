@@ -69,11 +69,108 @@ type prReviewItemUIState struct {
 }
 
 var (
-	prReviewStateMu sync.Mutex
-	prReviewStates  = make(map[prReviewItemStateKey]prReviewItemUIState)
-	prReviewBusy    = make(map[prReviewCardStateKey]bool)
-	prReviewRev     uiRev
+	prReviewStateMu     sync.Mutex
+	prReviewStates      = make(map[prReviewItemStateKey]prReviewItemUIState)
+	prReviewBusy        = make(map[prReviewCardStateKey]bool)
+	prReviewStateVer    uint64
+	prReviewContexts    []*ui.Context
+	prReviewContextRefs = make(map[*ui.Context]int)
+	prReviewStateSig    = ui.NewSignal(uint64(0))
 )
+
+type prReviewItemStateSnap struct {
+	state prReviewItemUIState
+	open  bool
+}
+
+type prReviewFooterChatKey struct {
+	threadID string
+	dirty    bool
+	merging  bool
+}
+
+func bindPRReviewContext(c *ui.Context) {
+	if c == nil {
+		return
+	}
+	prReviewStateMu.Lock()
+	prReviewContextRefs[c]++
+	if i := slices.Index(prReviewContexts, c); i >= 0 {
+		prReviewContexts = slices.Delete(prReviewContexts, i, i+1)
+	}
+	prReviewContexts = append(prReviewContexts, c)
+	if len(prReviewContexts) > maxUIRevContexts {
+		dropped := prReviewContexts[0]
+		prReviewContexts = prReviewContexts[1:]
+		delete(prReviewContextRefs, dropped)
+	}
+	prReviewStateMu.Unlock()
+}
+
+func unbindPRReviewContext(c *ui.Context) {
+	if c == nil {
+		return
+	}
+	prReviewStateMu.Lock()
+	if n := prReviewContextRefs[c] - 1; n > 0 {
+		prReviewContextRefs[c] = n
+	} else {
+		delete(prReviewContextRefs, c)
+		if i := slices.Index(prReviewContexts, c); i >= 0 {
+			prReviewContexts = slices.Delete(prReviewContexts, i, i+1)
+		}
+	}
+	prReviewStateMu.Unlock()
+}
+
+func postPRReviewUI(s *chatState, c *ui.Context, fn func()) {
+	if c == nil && s != nil {
+		c = s.uiContext()
+	}
+	if c != nil {
+		c.Post(fn)
+		return
+	}
+	fn()
+}
+
+func bumpPRReviewState(s *chatState) {
+	prReviewStateMu.Lock()
+	prReviewStateVer++
+	ver := prReviewStateVer
+	ctxs := slices.Clone(prReviewContexts)
+	prReviewStateMu.Unlock()
+
+	if s != nil {
+		if c := s.uiContext(); c != nil && !slices.Contains(ctxs, c) {
+			ctxs = append(ctxs, c)
+		}
+	}
+	flush := func() {
+		prReviewStateMu.Lock()
+		latest := prReviewStateVer
+		prReviewStateMu.Unlock()
+		prReviewStateSig.Set(latest)
+	}
+	if len(ctxs) == 0 {
+		prReviewStateSig.Set(ver)
+		return
+	}
+	for _, c := range ctxs {
+		c.Post(flush)
+	}
+}
+
+func setPRReviewCardBusy(s *chatState, key prReviewCardStateKey, busy bool) {
+	prReviewStateMu.Lock()
+	if busy {
+		prReviewBusy[key] = true
+	} else {
+		delete(prReviewBusy, key)
+	}
+	prReviewStateMu.Unlock()
+	bumpPRReviewState(s)
+}
 
 type indexedPRReviewItem struct {
 	index int
@@ -350,7 +447,7 @@ func fixPRReviewEntries(s *chatState, cardKey prReviewCardStateKey, intro string
 		prReviewStates[k] = st
 	}
 	prReviewStateMu.Unlock()
-	prReviewRev.bump()
+	bumpPRReviewState(s)
 	if s != nil {
 		s.invalidate()
 	}
@@ -359,6 +456,7 @@ func fixPRReviewEntries(s *chatState, cardKey prReviewCardStateKey, intro string
 func mergePRFromReviewCard(s *chatState, threadID string, prNumber int) {
 	snap := snapshotComposerPRThread(s, threadID)
 	startComposerPRMergeFlow(s, threadID, prNumber, snap.mergeMethod, "")
+	bumpPRReviewState(s)
 }
 
 // 调用方持有 diffPanelMu。
@@ -417,7 +515,7 @@ func submitPRReviewCardComments(s *chatState, dp *diffPanelState, tid string, pr
 	}
 	prReviewBusy[cardKey] = true
 	prReviewStateMu.Unlock()
-	prReviewRev.bump()
+	bumpPRReviewState(s)
 	s.invalidate()
 
 	go func() {
@@ -442,7 +540,7 @@ func submitPRReviewCardComments(s *chatState, dp *diffPanelState, tid string, pr
 		prReviewStateMu.Unlock()
 		if err != nil {
 			s.setToast(locale.T("gitPRReviewPublishFailed", "err", err.Error()))
-			prReviewRev.bump()
+			bumpPRReviewState(s)
 			s.invalidate()
 			return
 		}
@@ -454,7 +552,7 @@ func submitPRReviewCardComments(s *chatState, dp *diffPanelState, tid string, pr
 		deleteMatchingPRReviewDraftsLocked(dp, rawItems)
 		diffPanelMu.Unlock()
 		s.setToast(locale.T("gitPRReviewSent"))
-		prReviewRev.bump()
+		bumpPRReviewState(s)
 		s.invalidate()
 	}()
 }
@@ -554,6 +652,7 @@ func renderPRReviewIssueRow(
 	inPRScope bool,
 	prNumber int,
 	codeFont string,
+	busyFn func() bool,
 ) {
 	item := entry.item
 	stateKey := prReviewItemStateKey{
@@ -562,12 +661,20 @@ func renderPRReviewIssueRow(
 		blockIndex: cardKey.blockIndex,
 		itemIndex:  entry.index,
 	}
+	stateMemo := ui.NewMemo(func() prReviewItemStateSnap {
+		_ = prReviewStateSig.Get()
+		st, open := getPRReviewItemState(stateKey, defaultOpen)
+		return prReviewItemStateSnap{state: st, open: open}
+	})
+	statusMemo := ui.NewMemo(func() prReviewStatus {
+		return stateMemo.Get().state.status
+	})
 	readState := func() (prReviewItemUIState, bool) {
-		prReviewRev.track()
-		return getPRReviewItemState(stateKey, defaultOpen)
+		snap := stateMemo.Get()
+		return snap.state, snap.open
 	}
 	notifyChanged := func() {
-		prReviewRev.bump()
+		bumpPRReviewState(s)
 		if s != nil {
 			s.invalidate()
 		}
@@ -663,9 +770,9 @@ func renderPRReviewIssueRow(
 									return ui.Style{FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: headlineColor, Grow: 1, MinWidth: style.Px(0)}
 								})
 							ui.Dynamic(func() {
-								st, _ := readState()
-								if st.status != prReviewStatusPending {
-									renderPRReviewStatusCapsule(itemKey+"-status", st.status)
+								status := statusMemo.Get()
+								if status != prReviewStatusPending {
+									renderPRReviewStatusCapsule(itemKey+"-status", status)
 								}
 							})
 						})
@@ -759,8 +866,7 @@ func renderPRReviewIssueRow(
 						Style(ui.Style{Width: style.Fill, Wrap: true, Align: style.Center, Gap: Space2, Padding: style.Pad(Space1, 0, 0, 0)}).
 						Children(func() {
 							ui.Dynamic(func() {
-								st, _ := readState()
-								if st.status != prReviewStatusPending {
+								if statusMemo.Get() != prReviewStatusPending {
 									Button(ButtonOpts{
 										Key:     itemKey + "-restore",
 										Text:    locale.T("gitRestore"),
@@ -802,7 +908,7 @@ func renderPRReviewIssueRow(
 										Icon:     IconSend(),
 										Variant:  ButtonGhost,
 										Size:     ControlSM,
-										Disabled: func() bool { prReviewRev.track(); return isPRReviewCardBusy(cardKey) },
+										Disabled: busyFn,
 										OnClick: func() {
 											submitPRReviewCardComments(s, dp, cardKey.threadID, prNumber, cardKey, []indexedPRReviewItem{entry})
 										},
@@ -846,6 +952,7 @@ func renderPRReviewIssueGroup(
 	inPRScope bool,
 	prNumber int,
 	codeFont string,
+	busyFn func() bool,
 ) {
 	if len(entries) == 0 {
 		return
@@ -876,7 +983,7 @@ func renderPRReviewIssueGroup(
 			renderPRReviewIssueRow(
 				s, dp, cardKey, itemKey, entry,
 				entry.index == firstBlockingIdx, i == 0,
-				inPRScope, prNumber, codeFont,
+				inPRScope, prNumber, codeFont, busyFn,
 			)
 		}
 	})
@@ -888,7 +995,11 @@ func renderPRReviewCard(s *chatState, b *markdown.CodeBlockView) {
 	if b == nil {
 		return
 	}
-	prReviewRev.bind(ui.Current())
+	cardCtx := ui.Current()
+	bindPRReviewContext(cardCtx)
+	ui.OnCleanup(func() {
+		unbindPRReviewContext(cardCtx)
+	})
 	ui.Show(b.Open, func() {
 		renderCodeBlockContainer(s, b)
 	}, func() {
@@ -977,18 +1088,48 @@ func renderPRReviewCard(s *chatState, b *markdown.CodeBlockView) {
 										}
 									})
 								copyKey := key + "-copy"
+								var tlRevMemo *ui.Memo[uint64]
+								if s != nil {
+									tlSig := s.timelineSignal()
+									tlRevMemo = ui.NewMemo(func() uint64 {
+										return tlSig.Get().rev
+									})
+								}
+								copiedSig := ui.NewSignal(false)
+								var copyTimerMu sync.Mutex
+								var copyTimer *time.Timer
+								ui.OnCleanup(func() {
+									copyTimerMu.Lock()
+									if copyTimer != nil {
+										copyTimer.Stop()
+										copyTimer = nil
+									}
+									copyTimerMu.Unlock()
+								})
 								CopyButton(CopyButtonProps{
 									Key: copyKey, Label: locale.T("gitCopyCode"), Tooltip: locale.T("gitCopyCode"), Text: locale.T("commonCopy"),
 									Copied: func() bool {
-										if s != nil {
-											s.track()
+										if tlRevMemo != nil {
+											_ = tlRevMemo.Get()
 										}
+										_ = copiedSig.Get()
 										return copyFeedbackActive(copyKey, time.Now())
 									},
 									Disabled: b.Open,
 									Value:    b.Code,
 									OnCopy: func() {
 										markCopyFeedback(s, copyKey)
+										copiedSig.Set(true)
+										copyTimerMu.Lock()
+										if copyTimer != nil {
+											copyTimer.Stop()
+										}
+										copyTimer = time.AfterFunc(copyFeedbackDuration+5*time.Millisecond, func() {
+											postPRReviewUI(s, cardCtx, func() {
+												copiedSig.Set(false)
+											})
+										})
+										copyTimerMu.Unlock()
 										if s != nil {
 											s.setToast(locale.T("commonCopied"))
 										}
@@ -1005,16 +1146,64 @@ func renderPRReviewCard(s *chatState, b *markdown.CodeBlockView) {
 						}
 					})
 
+				busyMemo := ui.NewMemo(func() bool {
+					_ = prReviewStateSig.Get()
+					return isPRReviewCardBusy(cardKey)
+				})
 				renderPRReviewIssueGroup(
 					s, dp, cardKey, key+"-blocking",
 					locale.T("gitPRReviewBlockingGroup"), ThemeDanger, blockingEntries,
-					firstBlockingIdx, inPRScope, prNumber, codeFont,
+					firstBlockingIdx, inPRScope, prNumber, codeFont, busyMemo.Get,
 				)
 				renderPRReviewIssueGroup(
 					s, dp, cardKey, key+"-suggestion",
 					locale.T("gitPRReviewSuggestionsGroup"), ThemeWarning, suggestionEntries,
-					firstBlockingIdx, inPRScope, prNumber, codeFont,
+					firstBlockingIdx, inPRScope, prNumber, codeFont, busyMemo.Get,
 				)
+
+				footerItemsKeyMemo := ui.NewMemo(func() string {
+					_ = prReviewStateSig.Get()
+					var kb strings.Builder
+					kb.Grow((len(blockingEntries) + len(suggestionEntries)) * 2)
+					for _, entry := range blockingEntries {
+						stateKey := prReviewItemStateKey{chat: s, threadID: threadID, blockIndex: blockIndex, itemIndex: entry.index}
+						st, _ := getPRReviewItemState(stateKey, entry.index == firstBlockingIdx)
+						kb.WriteByte('0' + byte(st.status))
+						if st.selected {
+							kb.WriteByte('1')
+						} else {
+							kb.WriteByte('0')
+						}
+					}
+					for _, entry := range suggestionEntries {
+						stateKey := prReviewItemStateKey{chat: s, threadID: threadID, blockIndex: blockIndex, itemIndex: entry.index}
+						st, _ := getPRReviewItemState(stateKey, false)
+						kb.WriteByte('0' + byte(st.status))
+						if st.selected {
+							kb.WriteByte('1')
+						} else {
+							kb.WriteByte('0')
+						}
+					}
+					return kb.String()
+				})
+				var footerChatMemo *ui.Memo[prReviewFooterChatKey]
+				if s != nil {
+					selSig := s.selectionSignal()
+					tlSig := s.timelineSignal()
+					catSig := s.catalogSignal()
+					footerChatMemo = ui.NewMemo(func() prReviewFooterChatKey {
+						tid := selSig.Get()
+						_ = tlSig.Get().rev
+						_ = catSig.Get().rev
+						snap := snapshotComposerPRThread(s, cardKey.threadID)
+						return prReviewFooterChatKey{
+							threadID: tid,
+							dirty:    snap.state.Dirty,
+							merging:  snap.merging,
+						}
+					})
+				}
 
 				ui.Row().Key(key + "-footer").
 					Style(func() ui.Style {
@@ -1026,11 +1215,7 @@ func renderPRReviewCard(s *chatState, b *markdown.CodeBlockView) {
 					}).
 					Children(func() {
 						ui.Dynamic(func() {
-							prReviewRev.track()
-							if s != nil {
-								s.track()
-							}
-							busy := isPRReviewCardBusy(cardKey)
+							_ = footerItemsKeyMemo.Get()
 							var pendingBlocking, pendingAll, pendingSelected []indexedPRReviewItem
 							for _, entry := range blockingEntries {
 								stateKey := prReviewItemStateKey{chat: s, threadID: threadID, blockIndex: blockIndex, itemIndex: entry.index}
@@ -1124,17 +1309,23 @@ func renderPRReviewCard(s *chatState, b *markdown.CodeBlockView) {
 									Icon:     IconSend(),
 									Variant:  ButtonSecondary,
 									Size:     ControlSM,
-									Disabled: func() bool { return busy || len(pendingAll) == 0 },
+									Disabled: func() bool { return busyMemo.Get() || len(pendingAll) == 0 },
 									OnClick: func() {
 										submitPRReviewCardComments(s, dp, cardKey.threadID, prNumber, cardKey, pendingAll)
 									},
 								})
 							}
 							if inPRScope {
-								snap := snapshotComposerPRThread(s, cardKey.threadID)
 								mergeVariant := ButtonSecondary
 								if len(pendingAll) == 0 {
 									mergeVariant = ButtonPrimary
+								}
+								mergeSnap := func() composerPRThreadSnapshot {
+									_ = prReviewStateSig.Get()
+									if footerChatMemo != nil {
+										_ = footerChatMemo.Get()
+									}
+									return snapshotComposerPRThread(s, cardKey.threadID)
 								}
 								Button(ButtonOpts{
 									Key:      key + "-merge-pr",
@@ -1142,8 +1333,8 @@ func renderPRReviewCard(s *chatState, b *markdown.CodeBlockView) {
 									Icon:     IconCheck(),
 									Variant:  mergeVariant,
 									Size:     ControlSM,
-									Disabled: func() bool { return snap.state.Dirty || snap.merging },
-									Loading:  func() bool { return snap.merging },
+									Disabled: func() bool { cur := mergeSnap(); return cur.state.Dirty || cur.merging },
+									Loading:  func() bool { return mergeSnap().merging },
 									OnClick: func() {
 										mergePRFromReviewCard(s, cardKey.threadID, prNumber)
 									},

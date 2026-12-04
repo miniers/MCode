@@ -150,14 +150,14 @@ func TestSidebarProjectsNotDraggable(t *testing.T) {
 		tt.Release(ui.Point{X: tx, Y: ty})
 		tt.Frame()
 	}
-	*getSearchQuery(state) = "共同项目"
+	setSidebarSearchQuery(state, "共同项目")
 	state.invalidate()
 	tt.Frame()
 	drag("共同项目二", "共同项目一")
 	if order := sidebarProjectOrder(state); len(order) != 0 {
 		t.Fatalf("搜索期间不应排序：%v", order)
 	}
-	*getSearchQuery(state) = ""
+	setSidebarSearchQuery(state, "")
 	state.invalidate()
 	tt.Frame()
 	drag("共同项目二", "共同项目一")

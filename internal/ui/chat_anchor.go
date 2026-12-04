@@ -79,6 +79,8 @@ type chatAnchor struct {
 	padHeld        bool    // 动画已到位，垫高按 chatAnchorBottomPad 常驻到解除锚定
 	padTarget      float32 // 本段动画的垫高目标（点）
 	padItems       int     // 本段动画开始时的条目数，变了就说明列表结构动了，要提前收口
+	revSig         *ui.Signal[uint64]
+	revSeq         uint64
 }
 
 // release 解除锚定；保留 messageID，这样同一条消息不会在下一帧又被锚定一次。
@@ -575,6 +577,42 @@ func (s *chatState) jumpChatToLatest(selectedThreadID string) {
 	s.chatScroll.ScrollTo(0, math.MaxFloat32, springGentle)
 }
 
+func (s *chatState) chatAnchorSignal() *ui.Signal[uint64] {
+	if s == nil {
+		return ui.NewSignal(uint64(0))
+	}
+	chatAnchorMu.Lock()
+	a := getChatAnchorState(s)
+	if a.revSig == nil {
+		a.revSig = ui.NewSignal(a.revSeq)
+	}
+	sig := a.revSig
+	chatAnchorMu.Unlock()
+	return sig
+}
+
+func (s *chatState) bumpChatAnchorSignal() {
+	if s == nil {
+		return
+	}
+	chatAnchorMu.Lock()
+	a := getChatAnchorState(s)
+	sig := a.revSig
+	if sig == nil {
+		chatAnchorMu.Unlock()
+		return
+	}
+	a.revSeq++
+	seq := a.revSeq
+	chatAnchorMu.Unlock()
+	postFileManagerUI(s, nil, func() {
+		if s.isClosed() {
+			return
+		}
+		sig.Set(seq)
+	})
+}
+
 // releaseChatAnchor 解除锚定并恢复跟随；toEnd 为真时顺手直接滚到底。
 func (s *chatState) releaseChatAnchor(selectedThreadID string, toEnd bool) {
 	if s == nil {
@@ -590,4 +628,5 @@ func (s *chatState) releaseChatAnchor(selectedThreadID string, toEnd bool) {
 	if toEnd {
 		s.chatList.ScrollToEnd()
 	}
+	s.bumpChatAnchorSignal()
 }

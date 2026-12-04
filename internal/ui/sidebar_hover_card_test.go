@@ -484,12 +484,7 @@ func TestSidebarRemoveProjectDialogCallbacks(t *testing.T) {
 	waitFor(t, tt, func() bool { return hasText(tt, "mcode-test") })
 
 	openRemove := func() {
-		state.mu.Lock()
-		state.removeProjModalOpen = true
-		state.removeProjID = "p1"
-		state.removeProjName = "mcode-test"
-		state.mu.Unlock()
-		state.invalidate()
+		state.openRemoveProjectModal("p1", "mcode-test")
 		tt.Frame()
 	}
 

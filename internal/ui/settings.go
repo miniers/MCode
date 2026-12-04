@@ -71,8 +71,9 @@ func setChatSettings(s *chatState, st *SettingsState) {
 		return
 	}
 	settingsMu.Lock()
-	defer settingsMu.Unlock()
 	settingsList[s] = st
+	settingsMu.Unlock()
+	publishHeaderSettings(s)
 }
 
 // numberDraft 返回数值行正在输入的草稿文本。
@@ -660,6 +661,8 @@ func (s *SettingsState) invalidate() {
 	s.mu.Unlock()
 	s.rev.bump()
 	if chat != nil {
+		publishHeaderSettings(chat)
+		bumpSidebarSettingsSignal(chat)
 		chat.invalidate()
 	}
 	invalidateSettingsWindow(s)

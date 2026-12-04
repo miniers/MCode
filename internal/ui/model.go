@@ -3130,6 +3130,7 @@ func (s *chatState) toggleTool(msgID string) {
 	s.expandedTool[msgID] = !s.expandedTool[msgID]
 	s.expandedRev++
 	s.mu.Unlock()
+	s.publishTimeline()
 	s.invalidate()
 }
 

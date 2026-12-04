@@ -144,6 +144,7 @@ func (s *chatState) toggleTurnFilesCard(msgID string) {
 	s.expandedRev++
 	s.mu.Unlock()
 	s.holdChatPlace()
+	s.publishTimeline()
 	s.invalidate()
 }
 

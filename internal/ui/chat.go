@@ -173,9 +173,16 @@ func timelineRowDataEqual(a, b timelineRowData) bool {
 	return reflect.DeepEqual(a.turnUsage, b.turnUsage) && reflect.DeepEqual(a.item, b.item)
 }
 
+// newThreadPromptRenderHook 在重建新会话引导区时供测试统计重建次数，正式运行始终为 nil。
+var newThreadPromptRenderHook func()
+
+// chatWatchApplyHook 在主会话 watchChange 回调执行时供测试统计触发次数，正式运行始终为 nil。
+var chatWatchApplyHook func()
+
 type chatRenderSnap struct {
 	selectedID          string
 	rev                 uint64
+	expandedRev         uint64
 	messages            []Message
 	timelineItems       []timelineItem
 	rowIDs              []string
@@ -187,18 +194,69 @@ type chatRenderSnap struct {
 	showBoard           bool
 }
 
-func computeChatRenderSnap(s *chatState) chatRenderSnap {
+// syncChatAnchorAndScroll 更新宽度、流式 reveal 帧计数，并同步发送锚定与滚动请求。
+// 不触碰 chatWatchKey 依赖的任何信号，也不触发异步加载。
+func syncChatAnchorAndScroll(s *chatState) {
+	if s == nil {
+		return
+	}
 	updateChatPaneWidth(s)
-	// 切换「自动折叠思考内容」后工具组与回合折叠的默认开合要跟着变，即使没有新消息也需重建。
-	groupsOpenChanged := timelineSettingsChanged(s)
 	// 发送后置顶消息的开关：isPinSentMessageEnabled 会锁设置状态的锁，必须在 s.mu 之前取。
 	pinEnabled := isPinSentMessageEnabled(s)
 
 	s.mu.Lock()
 	s.revealFrame++
 	selectedID := s.selectedThreadID
+	// 发送后锚定刚发出的消息：sending 或乐观运行中时先记下锚点，等消息到达后顶对齐（见 chat_anchor.go）。
+	holdAnchor := s.syncChatAnchorLocked(selectedID, pinEnabled)
+	// 切换会话或发送消息后滚到底并恢复跟随；等消息到达后再消费，其余时候不干预用户的滚动。
+	needScrollToEnd := s.scrollToEnd && len(s.messages) > 0
+	if needScrollToEnd {
+		s.scrollToEnd = false
+	}
+	if holdAnchor {
+		s.scrollToEnd = false
+	}
 	s.mu.Unlock()
+
+	if needScrollToEnd && !holdAnchor {
+		s.chatList.SetFollowEnd(true)
+		s.chatList.ScrollToEnd()
+	} else if holdAnchor {
+		s.chatList.SetFollowEnd(false)
+	}
+}
+
+func syncChatSelectionSideEffects(s *chatState, selectedID string) {
+	if s == nil {
+		return
+	}
 	s.syncStewardBoard(stewardSelected(s, selectedID))
+	s.loadForwardedContext(selectedID)
+}
+
+func syncChatRenderSideEffects(s *chatState) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	selectedID := s.selectedThreadID
+	s.mu.Unlock()
+	syncChatSelectionSideEffects(s, selectedID)
+	syncChatAnchorAndScroll(s)
+	ensureChatMarkdown(s)
+}
+
+func buildChatRenderSnap(s *chatState) chatRenderSnap {
+	if s == nil {
+		return chatRenderSnap{}
+	}
+	// 切换「自动折叠思考内容」后工具组与回合折叠的默认开合要跟着变，即使没有新消息也需重建。
+	groupsOpenChanged := timelineSettingsChanged(s)
+
+	s.mu.Lock()
+	selectedID := s.selectedThreadID
+	s.mu.Unlock()
 	var runningTurnKey int
 	for {
 		runningTurnKey = timelineRunningTurnKey(s, selectedID)
@@ -227,16 +285,6 @@ func computeChatRenderSnap(s *chatState) chatRenderSnap {
 	if s.answeredQuestions != nil && selectedID != "" {
 		curAnsweredQuestions = slices.Clone(s.answeredQuestions[selectedID])
 	}
-	// 发送后锚定刚发出的消息：sending 或乐观运行中时先记下锚点，等消息到达后顶对齐（见 chat_anchor.go）。
-	holdAnchor := s.syncChatAnchorLocked(selectedID, pinEnabled)
-	// 切换会话或发送消息后滚到底并恢复跟随；等消息到达后再消费，其余时候不干预用户的滚动。
-	needScrollToEnd := s.scrollToEnd && len(s.messages) > 0
-	if needScrollToEnd {
-		s.scrollToEnd = false
-	}
-	if holdAnchor {
-		s.scrollToEnd = false
-	}
 	var expandedCopy map[string]bool
 	if len(s.expandedTool) > 0 {
 		expandedCopy = make(map[string]bool, len(s.expandedTool))
@@ -255,13 +303,6 @@ func computeChatRenderSnap(s *chatState) chatRenderSnap {
 		}
 	}
 	s.mu.Unlock()
-
-	if needScrollToEnd && !holdAnchor {
-		s.chatList.SetFollowEnd(true)
-		s.chatList.ScrollToEnd()
-	} else if holdAnchor {
-		s.chatList.SetFollowEnd(false)
-	}
 
 	liveGroupID := liveToolGroupID(messages, running)
 	if needRebuild {
@@ -319,7 +360,6 @@ func computeChatRenderSnap(s *chatState) chatRenderSnap {
 	}
 
 	turnRunning, latestTurn := s.runningTurn(selectedID)
-	ensureChatMarkdown(s)
 	lastAssistantPerTurn := s.lastAssistantPerTurn()
 	listGap := currentDensity(s).Gap
 
@@ -341,13 +381,15 @@ func computeChatRenderSnap(s *chatState) chatRenderSnap {
 		}
 	}
 
-	hasForwardedContext := s.hasForwardedContextBody(selectedID)
+	fc, fcLoaded := s.loadedForwardedContext(selectedID)
+	hasForwardedContext := fcLoaded && strings.TrimSpace(fc.Content) != ""
 	hero := composerThreadEmpty(len(messages), len(curResolvedPlans), len(curAnsweredQuestions)) && !hasForwardedContext
 	dockDec := s.composerDockDecisionFor(hero, selectedID)
 
 	return chatRenderSnap{
 		selectedID:          selectedID,
 		rev:                 rev,
+		expandedRev:         expandedRev,
 		messages:            messages,
 		timelineItems:       timelineItems,
 		rowIDs:              rowIDs,
@@ -360,12 +402,32 @@ func computeChatRenderSnap(s *chatState) chatRenderSnap {
 	}
 }
 
+func computeChatRenderSnap(s *chatState) chatRenderSnap {
+	syncChatRenderSideEffects(s)
+	return buildChatRenderSnap(s)
+}
+
 // renderChat 渲染右侧主会话区。
 func renderChat(s *chatState) {
+	if s != nil {
+		if c := ui.Current(); c != nil {
+			s.bindUIContext(c)
+		}
+	}
 	renderBackupStartupResult(s)
+	var inspTabsSig *ui.Signal[inspectorTabsSnapshot]
+	if s != nil {
+		inspTabsSig, _ = s.inspectorTabsSignal(readInspectorTabsSnapshot(s, nil))
+	}
 	ui.Effect(func() {
 		if s != nil {
-			s.track()
+			_ = s.selectionSignal().Get()
+			sb := s.sidebarLayoutSignal().Get()
+			_ = sb.sidebarWidth
+			_ = sb.sidebarCollapsed
+		}
+		if inspTabsSig != nil {
+			_ = inspTabsSig.Get()
 		}
 		if c := ui.Current(); c != nil {
 			_ = c.Size().Get()
@@ -377,15 +439,18 @@ func renderChat(s *chatState) {
 	renderRevertDialog(s)
 
 	// 「显示完整输出」弹窗挂在会话根上：时间线行在虚拟列表内部，放在行里不会成为根级弹窗。
+	var toolOutputOpen *ui.Memo[bool]
+	if s != nil {
+		tlSig := s.timelineSignal()
+		toolOutputOpen = ui.NewMemo(func() bool {
+			return tlSig.Get().toolOutputDialog != nil
+		})
+	}
 	ui.Show(func() bool {
-		if s == nil {
+		if toolOutputOpen == nil {
 			return false
 		}
-		s.track()
-		s.mu.Lock()
-		open := s.toolOutputDialog != nil
-		s.mu.Unlock()
-		return open
+		return toolOutputOpen.Get()
 	}, func() {
 		renderToolOutputDialog(s)
 	})
@@ -393,12 +458,11 @@ func renderChat(s *chatState) {
 	// 终端会话全部列表弹窗挂在会话根上。
 	renderTerminalSessionsModal(s)
 
-	selectedThreadID := ui.NewMemo(func() string {
-		s.track()
-		return s.chatSelectedThreadID()
-	})
 	hasThread := ui.NewMemo(func() bool {
-		return selectedThreadID.Get() != ""
+		if s == nil {
+			return false
+		}
+		return s.selectionSignal().Get() != ""
 	})
 
 	ui.Show(hasThread, func() {
@@ -410,27 +474,60 @@ func renderChat(s *chatState) {
 	renderStewardTaskDetailSheet(s)
 }
 
+func renderChatAddProjectPopover(s *chatState, open *ui.Signal[bool]) {
+	fs := getSidebarFooterState(s)
+	popoverCard(ui.Column().Key("chat-add-project-menu")).
+		Style(ui.Style{Gap: Space0, Padding: style.Pad(
+			Space1), MinWidth: 190}).
+		FocusGroup(ui.Vertical).
+		Children(func() {
+			menuRow(menuRowProps{
+				Key:   "chat-add-project-folder",
+				Label: locale.T("sideFooterChooseFolder"),
+				Title: locale.T("sideFooterChooseFolder"),
+				OnClick: func() {
+					if open != nil {
+						open.Set(false)
+					}
+					fs.addProjectOpen.Set(false)
+					fs.chatAddProjectOpen = false
+					if s != nil {
+						s.promptAddProject()
+						s.invalidate()
+					}
+				},
+			})
+			menuRow(menuRowProps{
+				Key:   "chat-add-project-clone",
+				Label: locale.T("sideFooterCloneGitHub"),
+				Title: locale.T("sideFooterCloneGitHub"),
+				OnClick: func() {
+					if open != nil {
+						open.Set(false)
+					}
+					fs.addProjectOpen.Set(false)
+					fs.chatAddProjectOpen = false
+					openGitHubClonePanel(s)
+					if s != nil {
+						s.invalidate()
+					}
+				},
+			})
+		})
+}
+
 func renderChatEmpty(s *chatState) {
 	fs := getSidebarFooterState(s)
 	addProjOpen := ui.NewSignal(fs.chatAddProjectOpen)
 	ui.Watch(addProjOpen.Get, func(on, _ bool) {
 		fs.chatAddProjectOpen = on
 	})
-	ui.WatchFunc(func() bool {
-		s.track()
-		return fs.chatAddProjectOpen
-	}, func(on, _ bool) {
-		if on != addProjOpen.Peek() {
-			addProjOpen.Set(on)
-		}
-	}, nil)
 
 	hasProjects := ui.NewMemo(func() bool {
-		s.track()
-		s.mu.Lock()
-		n := len(s.projects)
-		s.mu.Unlock()
-		return n > 0
+		if s == nil {
+			return false
+		}
+		return len(s.catalogSignal().Get().projects) > 0
 	})
 
 	ui.Column().Key("chat-empty").Style(ui.Style{Grow: 1, Height: style.Fill, Justify: style.Center, Align: style.Center}).Children(func() {
@@ -446,21 +543,80 @@ func renderChatEmpty(s *chatState) {
 				Variant: ButtonPrimary,
 				OnClick: func() {
 					togglePopoverOpen(addProjOpen)
-					s.invalidate()
 				},
 			})
 			appPopover(btn, addProjOpen, func() { fs.chatAddProjectOpen = false }, func() {
-				renderAddProjectPopover(s)
+				renderChatAddProjectPopover(s, addProjOpen)
 			})
 		})
 	})
+}
+
+type chatTimelineView struct {
+	selectedID  string
+	rev         uint64
+	expandedRev uint64
+	messages    []Message
+	items       []timelineItem
+	rowIDs      []string
+}
+
+func chatTimelineViewEqual(a, b chatTimelineView) bool {
+	return a.selectedID == b.selectedID &&
+		a.rev == b.rev &&
+		a.expandedRev == b.expandedRev &&
+		len(a.messages) == len(b.messages) &&
+		slices.Equal(a.rowIDs, b.rowIDs)
+}
+
+func chatTimelineViewFromSnap(snap chatRenderSnap) chatTimelineView {
+	return chatTimelineView{
+		selectedID:  snap.selectedID,
+		rev:         snap.rev,
+		expandedRev: snap.expandedRev,
+		messages:    snap.messages,
+		items:       snap.timelineItems,
+		rowIDs:      snap.rowIDs,
+	}
+}
+
+func isThreadRunningInCatalog(threads []Thread, threadID string) bool {
+	for _, th := range threads {
+		if th.ID == threadID {
+			return th.IsRunning || th.SwarmBusy
+		}
+	}
+	return false
+}
+
+func currentThreadProjectFromCatalog(cat catalogSnapshot, threadID string) (name, id string) {
+	for _, th := range cat.threads {
+		if th.ID == threadID {
+			id = th.ProjectID
+			break
+		}
+	}
+	for _, p := range cat.projects {
+		if p.ID == id {
+			name = p.Name
+			break
+		}
+	}
+	return name, id
+}
+
+func currentChatTimelineItems(s *chatState, fallback []timelineItem) []timelineItem {
+	if s == nil {
+		return fallback
+	}
+	return buildChatRenderSnap(s).timelineItems
 }
 
 func renderChatActive(s *chatState) {
 	c := ui.Current()
 	initSnap := computeChatRenderSnap(s)
 	latestSnap := initSnap
-	latestSnapSig := ui.NewSignal(0) // 版本递增供不涉及行切片的轻量订阅使用
+	timelineViewSig := ui.NewSignalFunc(chatTimelineViewFromSnap(initSnap), chatTimelineViewEqual)
 	isDockedSig := ui.NewSignal(initSnap.dockDec.Docked)
 	dockPromoteSig := ui.NewSignal(initSnap.dockDec.Promote)
 	showBoardSig := ui.NewSignal(initSnap.showBoard)
@@ -468,45 +624,116 @@ func renderChatActive(s *chatState) {
 	rowSigs := make(map[string]*ui.Signal[timelineRowData])
 	rowEls := make(map[string]ui.Element)
 
+	var (
+		selSig              *ui.Signal[string]
+		catSig              *ui.Signal[catalogSnapshot]
+		tlSig               *ui.Signal[timelineSnapshot]
+		compSig             *ui.Signal[composerInputSnapshot]
+		sbSig               *ui.Signal[sidebarLayoutSnapshot]
+		inspTabsSig         *ui.Signal[inspectorTabsSnapshot]
+		anchorSig           *ui.Signal[uint64]
+		suggestDismissedSig *ui.Signal[uint64]
+	)
+	if s != nil {
+		selSig = s.selectionSignal()
+		catSig = s.catalogSignal()
+		tlSig = s.timelineSignal()
+		compSig = s.composerInputSignal()
+		sbSig = s.sidebarLayoutSignal()
+		inspTabsSig, _ = s.inspectorTabsSignal(readInspectorTabsSnapshot(s, nil))
+		anchorSig = s.chatAnchorSignal()
+		suggestDismissedSig = s.suggestDismissedSignal()
+	}
+	dockHeightSig := ui.NewSignal(s.chatBottomDockHeight())
+	dockMeasureTick := ui.NewSignal(uint64(0))
+
+	// 保持 Markdown 渲染配置跟随主题与减少动效开关。
+	ui.Effect(func() {
+		if s != nil {
+			ensureChatMarkdown(s)
+		}
+	})
+
+	// 选中会话或总管身份变化时触发异步看板同步与转发上下文加载，避免在主渲染 watch 回调中直接发布快照。
+	type chatSelectionEffectKey struct {
+		sel     string
+		steward bool
+	}
+	watchChange(func() chatSelectionEffectKey {
+		if s == nil {
+			return chatSelectionEffectKey{}
+		}
+		sid := selSig.Get()
+		_ = catSig.Get().rev
+		return chatSelectionEffectKey{sel: sid, steward: stewardSelected(s, sid)}
+	}, func(k, _ chatSelectionEffectKey) {
+		s.syncStewardBoard(k.steward)
+		s.loadForwardedContext(k.sel)
+	})
+
 	type chatWatchKey struct {
-		gen  uint64
-		w, h float32
+		sel      string
+		catRev   uint64
+		tlRev    uint64
+		compRev  uint64
+		sbW      float32
+		sbClosed bool
+		inspOpen bool
+		inspW    float32
+		w, h     float32
 	}
 	var sizeReader ui.Reader[ui.Size]
 	if c != nil {
 		sizeReader = c.Size()
 	}
-	ui.Watch(func() chatWatchKey {
-		s.track()
-		var w, h float32
+	watchChange(func() chatWatchKey {
+		var key chatWatchKey
+		if s != nil {
+			key.sel = selSig.Get()
+			key.catRev = catSig.Get().rev
+			key.tlRev = tlSig.Get().rev
+			key.compRev = compSig.Get().rev
+			sb := sbSig.Get()
+			key.sbW = sb.sidebarWidth
+			key.sbClosed = sb.sidebarCollapsed
+		}
+		if inspTabsSig != nil {
+			it := inspTabsSig.Get()
+			key.inspOpen = it.open
+			key.inspW = it.width
+		}
 		if sizeReader != nil {
 			sz := sizeReader.Get()
-			w, h = sz.Width, sz.Height
+			key.w, key.h = sz.Width, sz.Height
 		}
-		return chatWatchKey{gen: s.invalidateGen.Load(), w: w, h: h}
+		return key
 	}, func(_, _ chatWatchKey) {
-		snap := computeChatRenderSnap(s)
+		if chatWatchApplyHook != nil {
+			chatWatchApplyHook()
+		}
+		syncChatAnchorAndScroll(s)
+		snap := buildChatRenderSnap(s)
 		latestSnap = snap
 		isDockedSig.Set(snap.dockDec.Docked)
 		dockPromoteSig.Set(snap.dockDec.Promote)
 		showBoardSig.Set(snap.showBoard)
-		rowIDsSig.Set(snap.rowIDs)
 		for id, sig := range rowSigs {
 			if data, ok := snap.rows[id]; ok {
 				sig.Set(data)
 			}
 		}
-		latestSnapSig.Set(latestSnapSig.Peek() + 1)
+		rowIDsSig.Set(snap.rowIDs)
+		timelineViewSig.Set(chatTimelineViewFromSnap(snap))
 	})
 
 	// 回合跳转快捷键：跳到上一个或下一个用户消息所在的 item。
 	// ⌥⌘↑ 和 ⌥⌘↓ 已被 shortcuts.go 中的 previous-thread / next-thread 占用；
 	// 依要求改用未被占用的快捷键 ⌃⌥↑ / ⌃⌥↓ (ui.Ctrl|ui.Alt 加 ui.KeyUp / ui.KeyDown)。
 	ui.Shortcut(ui.Ctrl|ui.Alt, ui.KeyUp, func() {
-		jumpToAdjacentUserMessage(s, latestSnap.timelineItems, -1)
+		jumpToAdjacentUserMessage(s, currentChatTimelineItems(s, latestSnap.timelineItems), -1)
 	})
 	ui.Shortcut(ui.Ctrl|ui.Alt, ui.KeyDown, func() {
-		jumpToAdjacentUserMessage(s, latestSnap.timelineItems, 1)
+		jumpToAdjacentUserMessage(s, currentChatTimelineItems(s, latestSnap.timelineItems), 1)
 	})
 
 	// 会话内查找（默认 ⌘F）：按有效绑定检测，改键后同样生效。
@@ -519,16 +746,229 @@ func renderChatActive(s *chatState) {
 		})
 	}
 
+	reserveSig := swarmFloatReserveSignal(s)
 	reserveLeading := motionAnimateTo(func() float32 {
-		s.track()
-		return swarmFloatReserve(s).leading
+		return reserveSig.Get().leading
 	}, DurSheet, motionEaseStandard)
 	reserveTrailing := motionAnimateTo(func() float32 {
-		s.track()
-		return swarmFloatReserve(s).trailing
+		return reserveSig.Get().trailing
 	}, DurSheet, motionEaseStandard)
 
 	isHero := ui.NewMemo(func() bool { return !isDockedSig.Get() })
+	selectedIDMemo := ui.NewMemo(func() string {
+		if selSig == nil {
+			return ""
+		}
+		return selSig.Get()
+	})
+
+	type chatHeroPromptKey struct {
+		selectedID          string
+		isEmpty             bool
+		isSteward           bool
+		projectID           string
+		projectName         string
+		hasForwardedContext bool
+		continuationLabel   string
+		continuationTitle   string
+		terminalSessionID   string
+		terminalPreviewLen  int
+	}
+	heroPromptMemo := ui.NewMemo(func() chatHeroPromptKey {
+		if s == nil {
+			return chatHeroPromptKey{}
+		}
+		sid := selectedIDMemo.Get()
+		if sid == "" {
+			return chatHeroPromptKey{}
+		}
+		tl := tlSig.Get()
+		cat := catSig.Get()
+		empty := composerThreadEmpty(tl.messageCount, len(tl.resolvedPlans[sid]), len(tl.answeredQuestions[sid]))
+		if !empty {
+			return chatHeroPromptKey{selectedID: sid, isEmpty: false}
+		}
+		projName, projID := currentThreadProjectFromCatalog(cat, sid)
+		fc, fcLoaded := s.loadedForwardedContext(sid)
+		hasFwd := fcLoaded && strings.TrimSpace(fc.Content) != ""
+		var contLabel, contTitle string
+		if info, ok := continuationStartFor(s, sid); ok {
+			contLabel, contTitle = info.Label, info.DisplayTitle
+		}
+		var termSessID string
+		var termPrevLen int
+		for _, th := range cat.threads {
+			if th.ID == sid {
+				termSessID = strings.TrimSpace(th.SessionID)
+				break
+			}
+		}
+		if termSessID != "" {
+			s.mu.Lock()
+			termPrevLen = len(s.terminalOriginPreview[sid])
+			s.mu.Unlock()
+		}
+		return chatHeroPromptKey{
+			selectedID:          sid,
+			isEmpty:             true,
+			isSteward:           stewardSelected(s, sid),
+			projectID:           projID,
+			projectName:         projName,
+			hasForwardedContext: hasFwd,
+			continuationLabel:   contLabel,
+			continuationTitle:   contTitle,
+			terminalSessionID:   termSessID,
+			terminalPreviewLen:  termPrevLen,
+		}
+	})
+	heroRunningMemo := ui.NewMemo(func() bool {
+		if s == nil {
+			return false
+		}
+		sid := selectedIDMemo.Get()
+		return isThreadRunningInCatalog(catSig.Get().threads, sid)
+	})
+
+	type stewardStripKey struct {
+		selectedID string
+		boardRev   uint64
+		wide       bool
+	}
+	stewardStripMemo := ui.NewMemo(func() stewardStripKey {
+		if s == nil {
+			return stewardStripKey{}
+		}
+		sid := selectedIDMemo.Get()
+		if !stewardSelected(s, sid) {
+			return stewardStripKey{}
+		}
+		if sizeReader != nil {
+			_ = sizeReader.Get()
+		}
+		sb := sbSig.Get()
+		_ = sb.sidebarWidth
+		_ = sb.sidebarCollapsed
+		if inspTabsSig != nil {
+			_ = inspTabsSig.Get()
+		}
+		return stewardStripKey{
+			selectedID: sid,
+			boardRev:   tlSig.Get().stewardBoardRev,
+			wide:       stewardBoardWide(chatAreaWidth(s)),
+		}
+	})
+
+	type stewardBoardKey struct {
+		selectedID string
+		boardRev   uint64
+	}
+	stewardBoardKeyMemo := ui.NewMemo(func() stewardBoardKey {
+		if s == nil {
+			return stewardBoardKey{}
+		}
+		return stewardBoardKey{
+			selectedID: selectedIDMemo.Get(),
+			boardRev:   tlSig.Get().stewardBoardRev,
+		}
+	})
+
+	type suggestionCardKey struct {
+		kind       int
+		threadID   string
+		projectID  string
+		forwardPct int
+	}
+	suggestionCardMemo := ui.NewMemo(func() suggestionCardKey {
+		if s == nil {
+			return suggestionCardKey{}
+		}
+		sid := selectedIDMemo.Get()
+		if sid == "" {
+			return suggestionCardKey{}
+		}
+		tl := tlSig.Get()
+		cat := catSig.Get()
+		comp := compSig.Get()
+		_ = suggestDismissedSig.Get()
+		_ = tl.rev
+		_ = cat.rev
+		var currentThread Thread
+		var found bool
+		for i := range cat.threads {
+			if cat.threads[i].ID == sid {
+				currentThread, found = cat.threads[i], true
+				break
+			}
+		}
+		if !found {
+			return suggestionCardKey{}
+		}
+		used, limit, ok := currentThreadContextTokens(s, &currentThread)
+		idle := time.Since(currentThread.UpdatedAt)
+		if shouldOfferCompact(s.compactSuggestSession(), compactSuggestionDismissed(s, sid), used, limit, idle, comp.draft) {
+			return suggestionCardKey{kind: 1, threadID: sid, projectID: currentThread.ProjectID}
+		}
+		running := currentThread.IsRunning || currentThread.SwarmBusy
+		if ok && shouldOfferForward(forwardSuggestionDismissed(s, sid), running, used, limit, comp.draft) {
+			return suggestionCardKey{
+				kind:       2,
+				threadID:   sid,
+				projectID:  currentThread.ProjectID,
+				forwardPct: int(math.Round(contextUsagePercent(used, limit))),
+			}
+		}
+		return suggestionCardKey{threadID: sid}
+	})
+
+	type terminalEntryKey struct {
+		selectedID          string
+		isRunning           bool
+		hasForwardedContext bool
+		projectID           string
+		count               int
+		firstID             string
+		activeCount         int
+	}
+	terminalEntryMemo := ui.NewMemo(func() terminalEntryKey {
+		if s == nil {
+			return terminalEntryKey{}
+		}
+		sid := selectedIDMemo.Get()
+		if sid == "" {
+			return terminalEntryKey{}
+		}
+		tl := tlSig.Get()
+		cat := catSig.Get()
+		running := isThreadRunningInCatalog(cat.threads, sid)
+		fc, fcLoaded := s.loadedForwardedContext(sid)
+		hasFwd := fcLoaded && strings.TrimSpace(fc.Content) != ""
+		s.mu.Lock()
+		projID := s.terminalSessionProjectLocked(sid)
+		s.mu.Unlock()
+		var count, activeCount int
+		var firstID string
+		if projID != "" && tl.messageCount == 0 && !running && !hasFwd && !stewardSelected(s, sid) {
+			sessions := s.cachedTerminalSessions(projID)
+			count = len(sessions)
+			if count > 0 {
+				firstID = sessions[0].ID
+				for _, sess := range sessions {
+					if sess.Active {
+						activeCount++
+					}
+				}
+			}
+		}
+		return terminalEntryKey{
+			selectedID:          sid,
+			isRunning:           running,
+			hasForwardedContext: hasFwd,
+			projectID:           projID,
+			count:               count,
+			firstID:             firstID,
+			activeCount:         activeCount,
+		}
+	})
 
 	ui.Row().Key("steward-chat-layout").Style(ui.Style{Grow: 1, Height: style.Fill}).Children(func() {
 		ui.Column().Key("chat-main").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
@@ -538,8 +978,7 @@ func renderChatActive(s *chatState) {
 			// 会话头部：显示会话标题与项目动作
 			renderChatHeader(s, initSnap.selectedID, ThreadUsage{}, sidebarVisibleProgress(s))
 			ui.Dynamic(func() {
-				_ = latestSnapSig.Get()
-				renderStewardTaskBand(s, latestSnap.selectedID)
+				renderStewardTaskBand(s, selectedIDMemo.Get())
 			})
 
 			// 消息列表与输入框布局（两侧为停靠的子代理面板让出宽度，聊天内容在剩余空间里居中）
@@ -581,22 +1020,30 @@ func renderChatActive(s *chatState) {
 						ui.Column().Key("chat-hero-container").
 							Style(ui.Style{Width: style.Fill, Align: style.Center}.With(heroExit)).
 							Children(func() {
-								ui.Dynamic(func() {
-									_ = latestSnapSig.Get()
-									sid := latestSnap.selectedID
-									// 转发/分叉出来的新会话还没有消息：改为展示来源引导卡片，不再显示通用的新会话引导。
-									if !renderContinuationStartCard(s, sid) && !renderTerminalOriginCard(s, sid) {
-										renderNewThreadPrompt(s, sid)
-									}
-									if latestSnap.isRunning {
-										renderRunningIndicator(runningIndicatorKey(sid) + "-row")
-									}
+								ui.Column().Key("chat-new-thread-prompt").
+									Style(ui.Style{Width: style.Fill, Align: style.Center}).
+									Children(func() {
+										ui.Dynamic(func() {
+											k := heroPromptMemo.Get()
+											if !k.isEmpty || k.selectedID == "" {
+												return
+											}
+											// 转发/分叉出来的新会话还没有消息：改为展示来源引导卡片，不再显示通用的新会话引导。
+											if !renderContinuationStartCard(s, k.selectedID) && !renderTerminalOriginCard(s, k.selectedID) {
+												renderNewThreadPrompt(s, k.selectedID)
+											}
+										})
+									})
+								ui.Show(heroRunningMemo, func() {
+									ui.Dynamic(func() {
+										renderRunningIndicator(runningIndicatorKey(selectedIDMemo.Get()) + "-row")
+									})
 								})
 								// 总管会话还没开口时，输入框上方给三枚起步胶囊。
 								renderStewardStarterCapsules(s)
 								ui.Dynamic(func() {
-									_ = latestSnapSig.Get()
-									renderStewardFocusStrip(s, latestSnap.boardGroups)
+									_ = stewardStripMemo.Get()
+									renderStewardFocusStrip(s, s.stewardBoardGroupsCached())
 								})
 							})
 					})
@@ -636,7 +1083,9 @@ func renderChatActive(s *chatState) {
 									})
 									// 锚定期间在末行底部垫出空白，把刚发出的消息顶到视口顶部；不改变 List 视口高度。
 									ui.Box().Style(func() ui.Style {
-										_ = latestSnapSig.Get()
+										if anchorSig != nil {
+											_ = anchorSig.Get()
+										}
 										if r.Index() != len(rowIDsSig.Get())-1 {
 											return ui.Style{}
 										}
@@ -662,9 +1111,9 @@ func renderChatActive(s *chatState) {
 							listEl.Key("message-list").
 								TrackScroll(s.chatScroll).
 								Style(func() ui.Style {
-									s.track()
+									_ = paletteOf()
 									dens := currentDensity(s)
-									listPadBottom := dens.PadY + s.chatBottomDockHeight()
+									listPadBottom := dens.PadY + dockHeightSig.Get()
 									return ui.Style{Grow: 1, MinHeight: style.Px(0), Padding: style.Pad(dens.PadY, 0, listPadBottom, 0)}
 								})
 							s.chatList.attach(listEl)
@@ -675,8 +1124,7 @@ func renderChatActive(s *chatState) {
 							// 虚拟列表按行按需测量：平滑滚动到底过程中把目标续到最新 MaxY；
 							// 同时在每次列表状态/滚动/锚定动画变化后推进锚定判定。
 							ui.Effect(func() {
-								_ = latestSnapSig.Get()
-								s.track()
+								tv := timelineViewSig.Get()
 								if s.chatScroll != nil {
 									s.chatScroll.Y()
 									s.chatScroll.MaxY()
@@ -691,7 +1139,6 @@ func renderChatActive(s *chatState) {
 								}
 								_ = anchorPadAnim.Settled()
 
-								snap := latestSnap
 								var anchorRowTop float32
 								if anchorID := s.chatAnchorRowID(); anchorID != "" {
 									if el, ok := rowEls[anchorID]; ok && el.Valid() {
@@ -701,27 +1148,37 @@ func renderChatActive(s *chatState) {
 									}
 								}
 								padTop := currentDensity(s).PadY
-								s.applyChatAnchor(snap.selectedID, snap.timelineItems, anchorGeometry{
+								chatAnchorMu.Lock()
+								aBefore := getChatAnchorState(s)
+								beforeState := [3]bool{aBefore.holding, aBefore.padAnimating, aBefore.padHeld}
+								chatAnchorMu.Unlock()
+								s.applyChatAnchor(tv.selectedID, tv.items, anchorGeometry{
 									rowTop:       anchorRowTop,
 									listTop:      listEl.Bounds().Y,
 									padTop:       padTop,
 									reduceMotion: reduceMotionPeek(),
 								})
+								chatAnchorMu.Lock()
+								aAfter := getChatAnchorState(s)
+								afterState := [3]bool{aAfter.holding, aAfter.padAnimating, aAfter.padHeld}
+								chatAnchorMu.Unlock()
+								if afterState != beforeState {
+									s.bumpChatAnchorSignal()
+								}
 							})
 
 							// 时间线迷你地图在容器内绝对定位贴右缘、不占列表宽度
 							renderTimelineMinimap(s, func() []minimapEntry {
-								_ = latestSnapSig.Get()
-								return buildMinimapEntries(latestSnap.timelineItems)
+								return buildMinimapEntries(timelineViewSig.Get().items)
 							})
 							// 会话内查找条浮在聊天区右上角，横向让出迷你地图的宽度
 							renderChatFindBar(s, func() chatFindSnapshot {
-								_ = latestSnapSig.Get()
+								tv := timelineViewSig.Get()
 								return chatFindSnapshot{
-									threadID: latestSnap.selectedID,
-									rev:      latestSnap.rev,
-									messages: latestSnap.messages,
-									items:    latestSnap.timelineItems,
+									threadID: tv.selectedID,
+									rev:      tv.rev,
+									messages: tv.messages,
+									items:    tv.items,
 								}
 							})
 						})
@@ -732,10 +1189,12 @@ func renderChatActive(s *chatState) {
 							unread int
 						}
 						jumpState := ui.NewMemo(func() jumpToLatestState {
-							_ = latestSnapSig.Get()
-							s.track()
+							tv := timelineViewSig.Get()
+							if anchorSig != nil {
+								_ = anchorSig.Get()
+							}
 							atEnd := s.chatList.AtEnd()
-							u := s.observeTimelineUnread(latestSnap.selectedID, latestSnap.messages, atEnd || s.chatAnchorHolding(latestSnap.selectedID))
+							u := s.observeTimelineUnread(tv.selectedID, tv.messages, atEnd || s.chatAnchorHolding(tv.selectedID))
 							return jumpToLatestState{
 								show:   shouldShowJumpToLatest(atEnd, -1) || u > 0,
 								unread: u,
@@ -744,8 +1203,7 @@ func renderChatActive(s *chatState) {
 						ui.Show(func() bool { return jumpState.Get().show }, func() {
 							ui.Box().Key("chat-jump-latest-wrap").
 								Style(func() ui.Style {
-									s.track()
-									dockPad := s.chatBottomDockHeight()
+									dockPad := dockHeightSig.Get()
 									return ui.Style{
 										Position: style.Absolute,
 										Right:    style.Px(24),
@@ -768,7 +1226,7 @@ func renderChatActive(s *chatState) {
 											Size:        ControlMD,
 											Interactive: true,
 											Tooltip:     jumpLabel,
-											OnClick:     func() { s.jumpChatToLatest(latestSnap.selectedID) },
+											OnClick:     func() { s.jumpChatToLatest(s.chatSelectedThreadID()) },
 										})
 									})
 								})
@@ -800,17 +1258,19 @@ func renderChatActive(s *chatState) {
 
 							// 长会话压缩建议卡片：输入框上方（压缩卡片优先，避免与转发建议叠在一起）
 							ui.Dynamic(func() {
-								_ = latestSnapSig.Get()
-								if !renderCompactSuggestionCard(s, latestSnap.selectedID) {
-									renderForwardSuggestionCard(s, latestSnap.selectedID, latestSnap.isRunning)
+								k := suggestionCardMemo.Get()
+								if k.kind == 1 {
+									renderCompactSuggestionCard(s, k.threadID)
+								} else if k.kind == 2 {
+									renderForwardSuggestionCard(s, k.threadID, false)
 								}
 							})
 
 							// 总管会话的起步胶囊：用户还没开口时停在输入框上方，发出后条件不再满足自然消失。
 							renderStewardStarterCapsules(s)
 							ui.Dynamic(func() {
-								_ = latestSnapSig.Get()
-								renderStewardFocusStrip(s, latestSnap.boardGroups)
+								_ = stewardStripMemo.Get()
+								renderStewardFocusStrip(s, s.stewardBoardGroupsCached())
 							})
 						})
 
@@ -820,13 +1280,14 @@ func renderChatActive(s *chatState) {
 
 					ui.Show(isHero, func() {
 						ui.Dynamic(func() {
-							_ = latestSnapSig.Get()
-							renderTerminalSessionsEntry(s, latestSnap.selectedID, latestSnap.isRunning, latestSnap.hasForwardedContext)
+							k := terminalEntryMemo.Get()
+							renderTerminalSessionsEntry(s, k.selectedID, k.isRunning, k.hasForwardedContext)
 						})
 						ui.Spacer()
 					})
 
-					// 同步悬浮区测量高度：初次布局前 dockBounds.H 为 0，排一帧后重读。
+					// 同步悬浮区测量高度：初次布局前 dockBounds.H 为 0，排一帧后经 postFileManagerUI 重读，
+					// 避免 After(0) 在同一帧 runTimers 内直接写信号导致布局未执行而死循环。
 					var dockMeasureCancel func()
 					ui.OnCleanup(func() {
 						if dockMeasureCancel != nil {
@@ -834,14 +1295,28 @@ func renderChatActive(s *chatState) {
 						}
 					})
 					ui.Effect(func() {
-						_ = latestSnapSig.Get()
-						s.track()
+						_ = dockMeasureTick.Get()
+						_ = rowIDsSig.Get()
+						if s != nil {
+							_ = tlSig.Get().rev
+							_ = compSig.Get().rev
+							sb := sbSig.Get()
+							_ = sb.sidebarWidth
+							_ = sb.sidebarCollapsed
+						}
+						var winH float32 = 1
 						if sizeReader != nil {
-							sizeReader.Get()
+							winH = sizeReader.Get().Height
+						}
+						if inspTabsSig != nil {
+							_ = inspTabsSig.Get()
 						}
 						if !isDockedSig.Get() {
 							s.composerView.dockTransitioning = false
-							s.setChatBottomDockMetrics(0, ui.Rect{}, ui.Rect{}, ui.Rect{})
+							if s.setChatBottomDockMetrics(0, ui.Rect{}, ui.Rect{}, ui.Rect{}) {
+								postFileManagerUI(s, c, func() { dockHeightSig.Set(0) })
+								s.invalidate()
+							}
 							return
 						}
 						s.composerView.dockTransitioning = dockPromoteSig.Get() || dockEl.Transitioning().Get()
@@ -852,13 +1327,19 @@ func renderChatActive(s *chatState) {
 							tlBounds = timelineEl.Bounds()
 						}
 						if s.setChatBottomDockMetrics(roundedDockH, tlBounds, s.chatList.Bounds(), dockBounds) {
+							postFileManagerUI(s, c, func() { dockHeightSig.Set(roundedDockH) })
 							s.invalidate()
-						} else if dockBounds.H == 0 && c != nil {
+						} else if dockBounds.H == 0 && c != nil && winH > 0 {
 							if dockMeasureCancel != nil {
 								dockMeasureCancel()
 							}
 							dockMeasureCancel = c.After(0, func() {
-								s.invalidate()
+								postFileManagerUI(s, c, func() {
+									if s != nil && s.isClosed() {
+										return
+									}
+									dockMeasureTick.Set(dockMeasureTick.Peek() + 1)
+								})
 							})
 						}
 					})
@@ -873,8 +1354,8 @@ func renderChatActive(s *chatState) {
 		})
 		ui.Show(showBoardSig, func() {
 			ui.Dynamic(func() {
-				_ = latestSnapSig.Get()
-				renderStewardBoard(s, latestSnap.boardGroups)
+				_ = stewardBoardKeyMemo.Get()
+				renderStewardBoard(s, s.stewardBoardGroupsCached())
 			})
 		})
 	})
@@ -1142,6 +1623,9 @@ func appIconBitmap() *ui.Bitmap {
 // 应用图标、大标语“在 {项目名} 中构建什么？”，项目名带下划线、悬停变色，点击弹出项目切换浮层。
 // 总管会话不走项目那套说法：它不能切项目，标题换成名字，副标题说清它能做什么。
 func renderNewThreadPrompt(s *chatState, selectedID string) {
+	if newThreadPromptRenderHook != nil {
+		newThreadPromptRenderHook()
+	}
 	c := ui.Current()
 	if stewardSelected(s, selectedID) {
 		renderStewardEmptyPrompt(s)
@@ -1149,7 +1633,7 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 	}
 	projectName, projectID := currentThreadProject(s, selectedID)
 
-	ui.Column().Key("chat-new-thread-prompt").
+	ui.Column().
 		Style(ui.Style{Align: style.Center, Margin: style.Pad(0, 0, 22, 0)}).
 		Children(func() {
 			// 应用图标（约 72pt）；解码失败时回退为品牌图标
@@ -1160,7 +1644,7 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 					Style(ui.Style{Width: 72, Height: 72, TextColor: ThemeSecondaryText().Alpha(0.55)})
 			}
 
-			ui.Row().Key("chat-new-thread-question").
+			ui.Row().Key("chat-new-thread-question-" + selectedID).
 				Style(ui.Style{Align: style.Center, Margin: style.Pad(20, 0, 0, 0)}).
 				Children(func() {
 					if projectName == "" {
@@ -1177,17 +1661,9 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 					ui.Watch(projectOpen.Get, func(on, _ bool) {
 						us.projectPopoverOpen = on
 					})
-					ui.WatchFunc(func() bool {
-						s.track()
-						return us.projectPopoverOpen
-					}, func(on, _ bool) {
-						if on != projectOpen.Peek() {
-							projectOpen.Set(on)
-						}
-					}, nil)
 
 					triggerHovered := ui.NewSignal(false)
-					trigger := ui.ButtonBase().Key("chat-new-thread-project-btn").
+					trigger := ui.ButtonBase().Key("chat-new-thread-project-btn-" + selectedID).
 						Label(locale.T("cmpChatSwitchProject")).
 						Style(func() ui.Style {
 							pressed := motionPressScale(true)
@@ -1203,7 +1679,6 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 							if on {
 								us.projectPopoverList.reset()
 							}
-							s.invalidate()
 						})
 					trigger.Children(func() {
 						ui.Text(projectName).

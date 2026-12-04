@@ -380,6 +380,7 @@ func (s *chatState) refreshPendingMemoryCount(force bool) {
 			s.setToast(locale.T("sideMemoryNewProposalsToast", "count", toastDelta))
 		}
 		if err == nil {
+			publishHeaderMemoryBadge(s)
 			s.invalidate()
 		}
 	}(path)
@@ -713,6 +714,7 @@ func (s *chatState) acceptMemoryProposal(id string) {
 		if err == nil {
 			s.refreshAfterMemoryChange(reloadWM)
 		}
+		publishHeaderMemoryBadge(s)
 		s.invalidate()
 	}()
 }
@@ -829,6 +831,7 @@ func (s *chatState) rejectMemoryProposal(id string) {
 			st.pendingCountAt = time.Now()
 		}
 		memoryPanelMu.Unlock()
+		publishHeaderMemoryBadge(s)
 		s.invalidate()
 	}()
 }
@@ -927,6 +930,7 @@ func (s *chatState) createMemoryProposal() {
 		if newID != "" {
 			s.loadSimilarMemories(newID, path, strings.TrimSpace(newTitle))
 		}
+		publishHeaderMemoryBadge(s)
 		s.invalidate()
 	}()
 }

@@ -853,3 +853,72 @@ func TestPRReviewCardMergeStartsFlow(t *testing.T) {
 		return cur.merged && !cur.merging
 	})
 }
+
+func TestPRReviewCardBusyFollowsSignal(t *testing.T) {
+	resetRuntimeTheme(t)
+	setAppReduceMotion(t, true)
+
+	s, _, _ := reviewPRSetup(t)
+	cardKey := prReviewCardStateKey{chat: s, threadID: "t1", blockIndex: 1}
+	t.Cleanup(func() {
+		setPRReviewCardBusy(s, cardKey, false)
+	})
+
+	raw := `{"verdict":"fix","reason":"需先处理阻塞项。","comments":[` +
+		`{"path":"internal/a.go","line":12,"severity":"blocking","headline":"空指针风险","impact":"可能触发 panic","fix":"增加 nil 检查"}` +
+		`]}`
+	source := "```pr-review\n" + raw + "\n```\n"
+
+	tt := ui.NewTester(func() {
+		ensureChatMarkdown(s)
+		ensureCodeBlockContainer(s)
+		markdown.View(source, &s.mdStaticOpts)
+	}, 900, 900)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+
+	for _, name := range []string{"将第 1 条发到 PR", "发全部到 PR"} {
+		node, ok := tt.AccessNamed(name)
+		if !ok {
+			t.Fatalf("未找到按钮 %q", name)
+		}
+		if node.Disabled {
+			t.Fatalf("初始状态下按钮 %q 不应禁用", name)
+		}
+	}
+
+	doneBusy := make(chan struct{})
+	go func() {
+		defer close(doneBusy)
+		setPRReviewCardBusy(s, cardKey, true)
+	}()
+	<-doneBusy
+
+	waitFor(t, tt, func() bool {
+		n1, ok1 := tt.AccessNamed("将第 1 条发到 PR")
+		n2, ok2 := tt.AccessNamed("发全部到 PR")
+		return ok1 && ok2 && n1.Disabled && n2.Disabled
+	})
+
+	doneIdle := make(chan struct{})
+	go func() {
+		defer close(doneIdle)
+		setPRReviewCardBusy(s, cardKey, false)
+	}()
+	<-doneIdle
+
+	waitFor(t, tt, func() bool {
+		n1, ok1 := tt.AccessNamed("将第 1 条发到 PR")
+		n2, ok2 := tt.AccessNamed("发全部到 PR")
+		return ok1 && ok2 && !n1.Disabled && !n2.Disabled
+	})
+
+	for _, u := range tt.Untracked() {
+		if strings.Contains(u, "pr_review_card") {
+			t.Fatalf("PR 评审卡片存在未追踪读取：%s", u)
+		}
+	}
+	if owned := tt.OwnedWrites(); len(owned) != 0 {
+		t.Fatalf("存在主线程外写信号：%v", owned)
+	}
+}
