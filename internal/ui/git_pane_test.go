@@ -1691,3 +1691,35 @@ func TestGitPaneHeaderCommentsStripAnimatesAndSettles(t *testing.T) {
 		})
 	}
 }
+
+func TestGitPaneContentNotRebuiltByReduceMotionAfterClose(t *testing.T) {
+	setAppReduceMotion(t, false)
+	s, ps, h, client, _, start := gitAllTimelineSetup(t, 480, 600)
+	client.entries = []git.StatusEntry{{Path: "a.go", Worktree: 'M'}}
+	ps.mu.Lock()
+	ps.entries = slices.Clone(client.entries)
+	ps.mu.Unlock()
+
+	tt := start()
+	gitHistoryWaitLoaded(t, h)
+	waitFor(t, tt, func() bool { return hasText(tt, "未提交") && hasText(tt, "提交信息") })
+	tt.Frame()
+
+	before := tt.Stats().Made
+	storeReduceMotion(true)
+	tt.Frame()
+	if after := tt.Stats().Made; after != before {
+		t.Fatalf("切换减少动效不应重建 Git 面板内容区: Made %d -> %d", before, after)
+	}
+	storeReduceMotion(false)
+	tt.Frame()
+	if after := tt.Stats().Made; after != before {
+		t.Fatalf("恢复减少动效不应重建 Git 面板内容区: Made %d -> %d", before, after)
+	}
+
+	s.close()
+	storeReduceMotion(true)
+	tt.Frame()
+	storeReduceMotion(false)
+	tt.Frame()
+}

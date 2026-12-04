@@ -706,8 +706,8 @@ func renderGitPane(s *chatState) {
 		}
 
 		initWidth := float32(0)
-		if w := inspectorSession(s).Width; w > 0 {
-			initWidth = w
+		if is := inspectorSession(s); is != nil && is.Width > 0 {
+			initWidth = is.Width
 		}
 		widthSig := ui.NewSignal(initWidth)
 		contentHSig := ui.NewSignal(float32(0))
@@ -835,36 +835,40 @@ func renderGitPane(s *chatState) {
 						sc := scopeSig.Get()
 						wd := workDirSig.Get()
 						ld := loadingSig.Get()
-						if sc != "all" {
-							if modern {
-								inspectorFollowSurface(s, ps.threadID, "review-follow-surface").Children(func() {
+						// 内容区只在 scope/workDir/loading 变化时重建，避免嵌套读取 appReduceMotion 等信号触发整块重建。
+						ui.Untrack(func() struct{} {
+							if sc != "all" {
+								if modern {
+									inspectorFollowSurface(s, ps.threadID, "review-follow-surface").Children(func() {
+										renderDiffPanelBody(s)
+									})
+								} else {
 									renderDiffPanelBody(s)
-								})
-							} else {
-								renderDiffPanelBody(s)
+								}
+								return struct{}{}
 							}
-							return
-						}
-						if !hasGit {
-							inspectorFollowSurface(s, ps.threadID, "review-follow-surface").Children(func() {
-								renderReviewPanelBody(s, dp)
-							})
-							return
-						}
-						if ld && wd == "" {
-							LoadingIndicator("git-pane-loading", "", IconMD)
-							return
-						}
-						if wd == "" {
-							renderGitPaneNotRepoEmpty(s, ps.threadID)
-							return
-						}
-						ch := contentHSig.Peek()
-						if ch <= 0 {
-							winH := c.Size().Peek().Height
-							ch = max(0, winH-HeaderHeight-diffHeaderHeight*2)
-						}
-						renderGitPaneAllScope(s, ps, dp, pane, ch, modern)
+							if !hasGit {
+								inspectorFollowSurface(s, ps.threadID, "review-follow-surface").Children(func() {
+									renderReviewPanelBody(s, dp)
+								})
+								return struct{}{}
+							}
+							if ld && wd == "" {
+								LoadingIndicator("git-pane-loading", "", IconMD)
+								return struct{}{}
+							}
+							if wd == "" {
+								renderGitPaneNotRepoEmpty(s, ps.threadID)
+								return struct{}{}
+							}
+							ch := contentHSig.Peek()
+							if ch <= 0 {
+								winH := c.Size().Peek().Height
+								ch = max(0, winH-HeaderHeight-diffHeaderHeight*2)
+							}
+							renderGitPaneAllScope(s, ps, dp, pane, ch, modern)
+							return struct{}{}
+						})
 					})
 				})
 				if hasGit {
@@ -1078,7 +1082,9 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 	} else {
 		width = surface.Bounds().W
 		if width <= 0 {
-			width = inspectorSession(s).Width
+			if is := inspectorSession(s); is != nil {
+				width = is.Width
+			}
 			if width <= 0 {
 				width = c.Size().Peek().Width
 			}

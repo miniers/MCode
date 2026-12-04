@@ -446,7 +446,9 @@ func syncGitHistoryState(s *chatState, ps *gitPaneState, h *gitHistoryState, cli
 	}
 	width, height = pane.Bounds().W, pane.Bounds().H
 	if width <= 0 {
-		width = inspectorSession(s).Width
+		if is := inspectorSession(s); is != nil {
+			width = is.Width
+		}
 		if width <= 0 {
 			width = c.Size().Peek().Width
 		}
@@ -587,7 +589,10 @@ func renderGitPaneHistory(s *chatState, threadID string, ps *gitPaneState) {
 					if w := widthSig.Get(); w > 0 {
 						return w
 					}
-					return inspectorSession(s).Width
+					if is := inspectorSession(s); is != nil {
+						return is.Width
+					}
+					return 0
 				}, branchSig.Get)
 			})
 			ui.Show(func() bool { return viewKeySig.Get().mode == "commit" }, func() {
