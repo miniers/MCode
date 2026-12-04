@@ -111,6 +111,7 @@ const switchKnobDuration = 140 * time.Millisecond
 // switchControl 是 mygo 原生开关的外观加窗口失焦降级：轨道与滑块自绘，轨道的强调色在窗口失焦时退为三级文本色。
 // extra 并进根元素的样式（一个元素只有一份 Style，调用方不能再单独调 .Style）。
 func switchControl(on *ui.Signal[bool], label string, extra ui.Style) ui.Element {
+	winActive := ui.Current().WindowActive()
 	el := ui.SwitchBase(on).Label(label).Style(ui.Style{Direction: s.Horizontal, Align: s.Center, Gap: 8}.With(extra))
 	el.Children(func() {
 		track := ui.Box().Style(ui.Style{Width: s.Px(36), Height: s.Px(20), NoShrink: true})
@@ -123,7 +124,7 @@ func switchControl(on *ui.Signal[bool], label string, extra ui.Style) ui.Element
 		track.Draw(func(p *ui.Painter, r ui.Rect) {
 			t := p.Theme()
 			off := t.Resolve(t.Border).Mix(t.Resolve(t.Text), switchOffTextMix)
-			accent := inactiveAccentFor(windowActiveFor(), t.Resolve(t.Accent), t.Resolve(ThemeTertiaryText()))
+			accent := inactiveAccentFor(winActive.Peek(), t.Resolve(t.Accent), t.Resolve(ThemeTertiaryText()))
 			pos := knob.Peek()
 			p.Fill(r, off.Mix(accent, pos), r.H/2)
 			const in = 2
@@ -135,7 +136,7 @@ func switchControl(on *ui.Signal[bool], label string, extra ui.Style) ui.Element
 		// Draw 不追踪信号：滑块、窗口激活和主题变化时重画。
 		ui.Effect(func() {
 			knob.Get()
-			windowActiveFor()
+			winActive.Get()
 			ThemeAccent()
 			ThemeTertiaryText()
 			track.Repaint()

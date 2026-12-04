@@ -2,7 +2,7 @@
 
 面向在 `mygo-1.0` 分支并行处理 `// TODO(mygo 1.0):` 的迁移任务。
 
-上游基线：`github.com/egoist/mygo` PR #2764（提交 `2dac40964c3530f241ecda402258b32a69148b08`）。视图函数 `func()` 在挂载时**只运行一次**；状态用 `*ui.Signal[T]` / `*ui.Memo[T]`，控制流用 `ui.Show` / `ui.For` / `ui.Dynamic`，样式用 `ui.Style` 与 `s "github.com/egoist/mygo/style"`，事件用 `.OnClick` 等回调，上下文改用 `ui.Current()`。
+上游基线：`github.com/egoist/mygo` PR #2764（提交 `d5c8ce1bb501e3ffc390208db84fcbb727f13cb8`）。视图函数 `func()` 在挂载时**只运行一次**；状态用 `*ui.Signal[T]` / `*ui.Memo[T]`，控制流用 `ui.Show` / `ui.For` / `ui.Dynamic`，样式用 `ui.Style` 与 `s "github.com/egoist/mygo/style"`，事件用 `.OnClick` 等回调，上下文改用 `ui.Current()`。
 
 > 说明：不要在视图 body 顶层直接调用 `sig.Get()` 后缓存成局部变量（只读一次、后续不刷新）；必须在属性闭包/信号参数、`ui.Show`/`ui.For`/`ui.Dynamic`、`ui.Watch`/`ui.Effect` 中读取，或在确实只读一次初始化时用 `sig.Peek()` / `ui.Untrack(...)`。
 

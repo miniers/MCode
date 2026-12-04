@@ -1119,13 +1119,14 @@ func renderScriptsDropIndicator(key string) {
 func renderScriptsSheetTextInput(key string, sig *ui.Signal[string], label, placeholder, monoFont string, autoFocus bool) {
 	hovered := ui.NewSignal(false)
 	focused := ui.NewSignal(false)
+	winActive := ui.Current().WindowActive()
 	row := ui.Row().Key(key + "-wrap").
 		Style(func() ui.Style {
 			return ui.Style{
 				Width: style.Fill, Height: style.Px(ControlMD), Radius: RadiusMD,
 				Padding: style.Pad(0, Space3), Align: style.Center,
 				Background: ThemeSurfaceRaised(), BorderWidth: Hairline,
-				BorderColor: inputBorderColor(focused.Get(), hovered.Get(), false, windowActiveFor(), inputColors{
+				BorderColor: inputBorderColor(focused.Get(), hovered.Get(), false, winActive.Get(), inputColors{
 					border: ThemeBorder(),
 					strong: ThemeOverlay(0.22),
 					accent: ThemeAccent(),

@@ -52,6 +52,7 @@ func TestSegmentedClick(t *testing.T) {
 
 func TestSwitchTrackColor(t *testing.T) {
 	ui.NewTester(func() {
+		winActive := ui.Current().WindowActive()
 		off := s.Palette.Border.Mix(s.Palette.Text, switchOffTextMix)
 		if got := switchTrackColor(true, true); got != s.Palette.Accent {
 			t.Errorf("聚焦打开态轨道 = %v，期望 %v", got, s.Palette.Accent)
@@ -62,7 +63,7 @@ func TestSwitchTrackColor(t *testing.T) {
 		if got := switchTrackColor(false, false); got != off {
 			t.Errorf("关闭态轨道 = %v，期望 %v", got, off)
 		}
-		if got := inactiveAccent(s.Palette.Accent); got != s.Palette.Accent {
+		if got := inactiveAccent(winActive.Get(), s.Palette.Accent); got != s.Palette.Accent {
 			t.Errorf("聚焦时强调色 = %v，期望 %v", got, s.Palette.Accent)
 		}
 	}, 200, 100)

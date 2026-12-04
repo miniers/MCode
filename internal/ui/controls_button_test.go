@@ -69,14 +69,6 @@ func TestWindowActive(t *testing.T) {
 	if !s.windowActive.Load() {
 		t.Fatal("窗口应恢复激活状态")
 	}
-	if !windowActiveFor() {
-		t.Fatal("没有上下文时应默认为激活")
-	}
-	ui.NewTester(func() {
-		if !windowActiveFor() {
-			t.Error("没有关联状态时应默认为激活")
-		}
-	}, 100, 100)
 }
 
 func TestButtonBackground(t *testing.T) {
@@ -143,10 +135,54 @@ func TestInactiveAccent(t *testing.T) {
 		t.Errorf("主按钮失焦颜色与通用降级不一致：%v", got)
 	}
 	ui.NewTester(func() {
-		if got := inactiveAccent(accent); got != accent {
-			t.Errorf("没有窗口状态时应保持强调色：%v", got)
+		winActive := ui.Current().WindowActive()
+		if got := inactiveAccent(winActive.Get(), accent); got != accent {
+			t.Errorf("激活窗口时应保持强调色：%v", got)
 		}
 	}, 100, 100)
+}
+
+func TestControlsFollowOwnWindowActive(t *testing.T) {
+	setAppReduceMotion(t, true)
+	t1 := ui.NewTester(func() {
+		Button(ButtonOpts{Text: "确定", Variant: ButtonPrimary})
+	}, 200, 100)
+	t2 := ui.NewTester(func() {
+		Button(ButtonOpts{Text: "确定", Variant: ButtonPrimary})
+	}, 200, 100)
+	b1, ok := t1.Find("确定")
+	if !ok {
+		t.Fatal("窗口 1 未找到按钮")
+	}
+	b2, ok := t2.Find("确定")
+	if !ok {
+		t.Fatal("窗口 2 未找到按钮")
+	}
+	px1, py1 := int(b1.X+4), int(b1.Y+b1.H/2)
+	px2, py2 := int(b2.X+4), int(b2.Y+b2.H/2)
+	activeColor := t1.Image().RGBAAt(px1, py1)
+	if got := t2.Image().RGBAAt(px2, py2); got != activeColor {
+		t.Fatalf("初始激活底色不一致：窗口1=%v 窗口2=%v", activeColor, got)
+	}
+	t2.SetWindowActive(false)
+	t2.Advance(time.Second)
+	t1.Advance(time.Second)
+	if got := t2.Image().RGBAAt(px2, py2); got == activeColor {
+		t.Fatalf("窗口 2 失焦后按钮底色未降级：%v", got)
+	}
+	if got := t1.Image().RGBAAt(px1, py1); got != activeColor {
+		t.Fatalf("窗口 2 失焦影响了窗口 1 按钮底色：得到=%v 期望=%v", got, activeColor)
+	}
+	t1.SetWindowActive(false)
+	t2.SetWindowActive(true)
+	t1.Advance(time.Second)
+	t2.Advance(time.Second)
+	if got := t1.Image().RGBAAt(px1, py1); got == activeColor {
+		t.Fatalf("窗口 1 失焦后按钮底色未降级：%v", got)
+	}
+	if got := t2.Image().RGBAAt(px2, py2); got != activeColor {
+		t.Fatalf("窗口 2 重新激活后按钮底色未恢复：得到=%v 期望=%v", got, activeColor)
+	}
 }
 
 func TestButtonDisabledTooltip(t *testing.T) {

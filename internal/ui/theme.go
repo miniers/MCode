@@ -617,7 +617,7 @@ func applyAppTheme() {
 
 // isDark 辅助判断当前上下文是否处于深色模式。
 func isDark() bool {
-	c := ui.Current()
+	c := themeHost.Load()
 	if c == nil || c.Theme() == nil {
 		return true // 默认深色
 	}
@@ -734,7 +734,7 @@ func ThemeSecondaryText() s.Color {
 
 // ThemeAccent 返回当前模式的强调色 (#0A84FF 深色 / #0062CC 浅色)。
 func ThemeAccent() s.Color {
-	c := ui.Current()
+	c := themeHost.Load()
 	p := paletteOf()
 	if p.AccentSystem && c != nil {
 		if accent := c.Preferences().Accent; accent.A != 0 {

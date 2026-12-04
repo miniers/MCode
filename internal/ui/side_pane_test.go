@@ -792,3 +792,48 @@ func TestSidePaneSplit_DragKeepsChatMinimum(t *testing.T) {
 		t.Fatalf("拖动后右栏宽度=%v, 超过可用上限 %v", got, wantMax)
 	}
 }
+
+// 挂载后开关文件面板，右栏随之出现与消失，且主区 renderChat 全程只调用一次。
+func TestSidePaneSplitFollowsPaneToggle(t *testing.T) {
+	resetSidePaneHandlesForTest()
+	s := sidePaneTestState(t)
+	defer s.close()
+	stubSidePanePanelRender(t, sidePaneFileID)
+
+	renderChatCalls := 0
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderSidePaneSplit(s, func() {
+			renderChatCalls++
+			ui.Text("会话主区")
+		})
+	}, sidePaneSplitTestWidth, sidePaneSplitTestHeight)
+	tt.Frame()
+
+	if renderChatCalls != 1 {
+		t.Fatalf("初始挂载 renderChat 调用次数 = %d, want 1", renderChatCalls)
+	}
+	if tt.HasText("面板占位") {
+		t.Fatal("初始未打开面板时不应渲染右栏")
+	}
+
+	inspectorSelect(s, sidePaneFileID, false)
+	tt.Frame()
+	tt.Advance(DurSheet + 50*time.Millisecond)
+	if !tt.HasText("面板占位") {
+		t.Fatalf("打开文件面板后右栏内容应出现, texts=%v", tt.Texts())
+	}
+	if renderChatCalls != 1 {
+		t.Fatalf("打开面板后 renderChat 调用次数 = %d, want 1", renderChatCalls)
+	}
+
+	inspectorClose(s)
+	tt.Frame()
+	tt.Advance(DurSheet + 50*time.Millisecond)
+	if tt.HasText("面板占位") {
+		t.Fatalf("关闭面板后右栏内容应消失, texts=%v", tt.Texts())
+	}
+	if renderChatCalls != 1 {
+		t.Fatalf("关闭面板后 renderChat 调用次数 = %d, want 1", renderChatCalls)
+	}
+}

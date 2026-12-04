@@ -1251,6 +1251,7 @@ func renderSwarmHeaderButton(s *chatState) {
 			Style(ui.Style{NoShrink: true}).
 			Children(func() {
 				hovered := ui.NewSignal(false)
+				winActive := ui.Current().WindowActive()
 				btn := ui.ButtonBase().Key("chat-header-swarm-btn").
 					Label(locale.T("swmSwarm")).
 					Value(func() string {
@@ -1270,7 +1271,7 @@ func renderSwarmHeaderButton(s *chatState) {
 								tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
 								overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 							}
-							win := windowActiveFor()
+							win := winActive.Get()
 							st.Background = buttonBackground(ButtonGhost, false, win, 0, 0, colors)
 							st.Hover = &ui.Style{Background: buttonBackground(ButtonGhost, false, win, 1, 0, colors)}
 							st.Pressed = &ui.Style{Background: buttonBackground(ButtonGhost, false, win, 1, 1, colors)}

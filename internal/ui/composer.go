@@ -1025,7 +1025,7 @@ func renderComposer(s *chatState) {
 		if changed {
 			s.draft = text
 		}
-		editingQueued := s.editingQueuedID() != ""
+		editingQueued := s.editingFollowUpThread == s.selectedThreadID && s.editingFollowUpID != ""
 		tid := s.selectedThreadID
 		s.mu.Unlock()
 		if !changed {

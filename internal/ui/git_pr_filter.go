@@ -363,6 +363,7 @@ func renderGitPRListControls(s *chatState, st *gitPRDialogState, querySig *ui.Si
 
 func renderGitPRFilterTrigger(s *chatState, st *gitPRDialogState, filterOpenSig *ui.Signal[bool], activeCountFn func() int) ui.Element {
 	disabled := s == nil || st == nil
+	winActive := ui.Current().WindowActive()
 	btn := ui.ButtonBase().Key("modal-git-pr-filter").
 		Style(func() ui.Style {
 			open := !disabled && filterOpenSig != nil && filterOpenSig.Get()
@@ -372,7 +373,7 @@ func renderGitPRFilterTrigger(s *chatState, st *gitPRDialogState, filterOpenSig 
 				tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
 				overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 			}
-			win := windowActiveFor()
+			win := winActive.Get()
 			fg := ThemePrimaryText()
 			border := ThemeBorder()
 			bg := buttonBackground(ButtonSecondary, open, win, 0, 0, colors)

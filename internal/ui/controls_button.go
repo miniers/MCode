@@ -54,15 +54,6 @@ func (s *chatState) setWindowActive(active bool) {
 	}
 }
 
-// windowActiveFor 返回当前窗口是否处于活动态；在 Style 函数里调用会随窗口激活切换更新。
-func windowActiveFor() bool {
-	c := ui.Current()
-	if c == nil {
-		return true
-	}
-	return c.WindowActive().Get()
-}
-
 func buttonSize(size float32) float32 {
 	switch size {
 	case ControlXS, ControlSM, ControlMD, ControlLG:
@@ -83,9 +74,9 @@ func inactiveAccentFor(active bool, accent, tertiary style.Color) style.Color {
 	return accent
 }
 
-// inactiveAccent 用当前窗口的聚焦状态降级强调色。
-func inactiveAccent(accent style.Color) style.Color {
-	return inactiveAccentFor(windowActiveFor(), accent, ThemeTertiaryText())
+// inactiveAccent 用指定窗口的聚焦状态降级强调色。
+func inactiveAccent(win bool, accent style.Color) style.Color {
+	return inactiveAccentFor(win, accent, ThemeTertiaryText())
 }
 
 func buttonPrimaryColor(active bool, accent, tertiary style.Color) style.Color {
@@ -211,6 +202,7 @@ func renderButton(p ButtonOpts, iconOnly bool, active func() bool) ui.Element {
 	// 布局尺寸等于视觉尺寸：底框自身就是绘制矩形，也不再撑大所在行。
 	// mygo 没有不占布局的扩展命中区，所以命中区只能等于 Size。
 	build := func() ui.Element {
+		winActive := ui.Current().WindowActive()
 		b := ui.ButtonBase().Label(label).Disabled(disabled).Style(func() ui.Style {
 			off := disabled()
 			colors := buttonColors{
@@ -218,7 +210,7 @@ func renderButton(p ButtonOpts, iconOnly bool, active func() bool) ui.Element {
 				tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
 				overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 			}
-			on, win := isOn(active), windowActiveFor()
+			on, win := isOn(active), winActive.Get()
 			st := ui.Style{
 				Height: style.Px(size), Radius: radius, Gap: Space2, TextColor: fg(),
 				Background: buttonBackground(p.Variant, on, win, 0, 0, colors),

@@ -1273,6 +1273,7 @@ func renderApprovalOptionButton(key, reqID, optID, title, tooltip, shortcutHint 
 	}
 	wrapDisabledTooltip := disabled != nil && tooltip != ""
 	buildBtn := func() ui.Element {
+		winActive := ui.Current().WindowActive()
 		btn := ui.ButtonBase().
 			Label(title).
 			Disabled(disabled).
@@ -1283,7 +1284,7 @@ func renderApprovalOptionButton(key, reqID, optID, title, tooltip, shortcutHint 
 					tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
 					overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 				}
-				win := windowActiveFor()
+				win := winActive.Get()
 				st := ui.Style{
 					Height:     style.Px(ControlSM),
 					Padding:    style.Pad(0, Space3),
@@ -1810,8 +1811,9 @@ func renderQuestionProgress(s *chatState, approval Approval, draft *questionDraf
 	qs := approval.Questions
 	total := len(qs)
 
+	off := isOn(responding)
 	s.mu.Lock()
-	initOpen := draft.pickerOpen && !isOn(responding)
+	initOpen := draft.pickerOpen && !off
 	s.mu.Unlock()
 	pickerOpen := ui.NewSignal(initOpen)
 

@@ -308,6 +308,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 				})
 
 			switchProjLabel := locale.T("setExtSwitchProject")
+			winActive := ui.Current().WindowActive()
 			pickerBtn := ui.ButtonBase().Key("btn-project-picker").
 				Style(func() ui.Style {
 					colors := buttonColors{
@@ -315,7 +316,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 						tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
 						overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 					}
-					win := windowActiveFor()
+					win := winActive.Get()
 					active := openSig.Get()
 					pressed := motionPressScale(true)
 					pressed.Background = buttonBackground(ButtonSecondary, active, win, 1, 1, colors)

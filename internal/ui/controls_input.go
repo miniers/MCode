@@ -127,11 +127,12 @@ func renderTextField(p TextFieldProps, search bool) ui.Element {
 		return renderTextArea(p, value, label, radius, font, disabled)
 	}
 	focused := ui.NewSignal(false)
+	winActive := ui.Current().WindowActive()
 	var in *ui.TextInputElement
 	// 点清空或尾部内嵌控件时，不让整行的点击把焦点抢回输入框。
 	overAccessory := false
 	row := ui.Row().Style(func() ui.Style {
-		off, active := disabled(), windowActiveFor()
+		off, active := disabled(), winActive.Get()
 		colors := inputColors{border: ThemeBorder(), strong: ThemeOverlay(inputBorderStrongOpacity), accent: ThemeAccent()}
 		background := ThemeSurfaceRaised()
 		if off {

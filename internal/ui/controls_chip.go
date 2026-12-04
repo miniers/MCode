@@ -80,6 +80,7 @@ func Capsule(p CapsuleProps) ui.Element {
 	if height >= ControlMD {
 		font = TypeFootnote
 	}
+	winActive := ui.Current().WindowActive()
 	var capsule ui.Element
 	if p.Interactive {
 		capsule = ui.ButtonBase().Label(p.Text)
@@ -94,7 +95,7 @@ func Capsule(p CapsuleProps) ui.Element {
 		selected := isOn(p.Selected)
 		fg, bg, _ := toneColors(p.Tone)
 		if selected {
-			fg, bg = capsuleSelectedColors(windowActiveFor())
+			fg, bg = capsuleSelectedColors(winActive.Get())
 		}
 		st := ui.Style{
 			Height: s.Px(uiSize(height)), Radius: RadiusPill, Padding: s.Pad(0, Space2), Gap: Space1, Align: s.Center,

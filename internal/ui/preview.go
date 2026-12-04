@@ -816,12 +816,13 @@ func renderPreviewBadgeButton(p previewBadgeButtonProps) ui.Element {
 		return ThemeSecondaryText().Mix(ThemePrimaryText(), hover.Get())
 	}
 
+	winActive := ui.Current().WindowActive()
 	btn := ui.ButtonBase().Key(p.Key).
 		Label(p.Label).
 		Tooltip(p.Tooltip).
 		Style(func() ui.Style {
 			hv, pr := hover.Get(), press.Get()
-			bg := buttonBackground(ButtonGhost, false, windowActiveFor(), hv, pr, buttonColors{
+			bg := buttonBackground(ButtonGhost, false, winActive.Get(), hv, pr, buttonColors{
 				accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
 				tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
 				overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
