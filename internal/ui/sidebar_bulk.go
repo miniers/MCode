@@ -249,6 +249,7 @@ func renderBulkPopover(s *chatState, projectID string) {
 							s.mu.Lock()
 							s.bulkPopoverProjectID = ""
 							s.mu.Unlock()
+							s.publishSidebarLayout()
 							s.bulkMarkRead(projectID, ids)
 							s.invalidate()
 						},
@@ -269,6 +270,7 @@ func renderBulkPopover(s *chatState, projectID string) {
 							s.mu.Lock()
 							s.bulkPopoverProjectID = ""
 							s.mu.Unlock()
+							s.publishSidebarLayout()
 							s.bulkArchive(projectID, ids)
 							s.invalidate()
 						},
@@ -364,6 +366,7 @@ func (s *chatState) bulkMarkRead(projectID string, threadIDs []string) {
 		}
 		s.mu.Unlock()
 		s.scheduleLastBulkExpiry()
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }
@@ -403,8 +406,10 @@ func (s *chatState) bulkArchive(projectID string, threadIDs []string) {
 		s.threads = remainingAll
 		// 批量归档会从列表里删掉会话，待处理请求集合需要重算。
 		s.bumpThreadsRuntimeLocked()
+		clearedSelection := false
 		if targetMap[s.selectedThreadID] {
 			s.selectedThreadID = ""
+			clearedSelection = true
 			stopStewardTaskWatchLocked(s)
 		}
 		s.lastBulk = &lastBulkInfo{
@@ -415,7 +420,11 @@ func (s *chatState) bulkArchive(projectID string, threadIDs []string) {
 			at:        time.Now(),
 		}
 		s.mu.Unlock()
+		if clearedSelection {
+			s.afterSelectionChange()
+		}
 		s.scheduleLastBulkExpiry()
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }
@@ -451,8 +460,10 @@ func (s *chatState) archiveThreadWithUndo(projectID, threadID string) {
 		s.threads = remainingAll
 		// 归档会从列表里删掉会话，待处理请求集合需要重算。
 		s.bumpThreadsRuntimeLocked()
+		clearedSelection := false
 		if s.selectedThreadID == threadID {
 			s.selectedThreadID = ""
+			clearedSelection = true
 			stopStewardTaskWatchLocked(s)
 			s.messages = nil
 			s.messagesRev++
@@ -474,9 +485,14 @@ func (s *chatState) archiveThreadWithUndo(projectID, threadID string) {
 			}
 		}
 		s.mu.Unlock()
+		if clearedSelection {
+			s.afterSelectionChange()
+			s.publishTimeline()
+		}
 		if token != "" {
 			s.scheduleLastBulkExpiry()
 		}
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }
@@ -522,6 +538,7 @@ func (s *chatState) markDormantWithUndo(projectID, threadID string) {
 		if token != "" {
 			s.scheduleLastBulkExpiry()
 		}
+		s.publishCatalog()
 		s.invalidate()
 		s.playDormantChime()
 	}()
@@ -588,6 +605,9 @@ func (s *chatState) undoLastBulk() {
 				s.mu.Unlock()
 			}
 		}
+		if len(projects) > 0 {
+			s.publishCatalog()
+		}
 		if firstErr != nil {
 			errMsg := firstErr.Error()
 			expired := strings.Contains(strings.ToLower(errMsg), "expire") || strings.Contains(errMsg, "过期")
@@ -647,6 +667,7 @@ func (s *chatState) handleSearchKey(k ui.TextKey, matches []Thread) bool {
 			s.searchHighlightIndex = 0
 		}
 		s.mu.Unlock()
+		s.publishSidebarLayout()
 		s.invalidate()
 		return true
 	}
@@ -658,6 +679,7 @@ func (s *chatState) handleSearchKey(k ui.TextKey, matches []Thread) bool {
 			s.searchHighlightIndex = len(matches) - 1
 		}
 		s.mu.Unlock()
+		s.publishSidebarLayout()
 		s.invalidate()
 		return true
 	}

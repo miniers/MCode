@@ -133,6 +133,7 @@ func (s *chatState) createProvisionalThread(projectID string, worktree bool) {
 			s.mu.Lock()
 			s.releaseEmptyProvisionalLocked(id, "", nil, nil)
 			s.mu.Unlock()
+			s.publishCatalog()
 		}
 	}()
 }
@@ -178,6 +179,9 @@ func (s *chatState) finishRetainProvisional(threadID string, op *provisionalReta
 		delete(s.provisionalRetains, threadID)
 	}
 	s.mu.Unlock()
+	if err == nil {
+		s.publishCatalog()
+	}
 	if worktree {
 		if moveErr := s.client.MoveToWorktree(context.Background(), threadID, "", false); moveErr != nil {
 			s.setToast(locale.T("cmpErrWorktreeCreateFailed", "err", moveErr.Error()))
@@ -272,6 +276,7 @@ func (s *chatState) demoteEmptyThread(threadID string) {
 		reRetain = s.beginRetainProvisionalLocked(threadID)
 	}
 	s.mu.Unlock()
+	s.publishCatalog()
 	s.invalidate()
 }
 

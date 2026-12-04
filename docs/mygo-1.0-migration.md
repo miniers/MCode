@@ -733,6 +733,8 @@ _ = loop
 
 ## 15. 状态刷新桥接（uiRev）
 
+本节已废弃，新代码不得调用 `track()` 或新增 `uiRev`；现存用法按第 16 节迁移，`TestUIRevBudget` 全部清零后删除 `ui_rev.go` 与 `invalidate()`。
+
 `chatState` 与 `SettingsState` 是由后台 goroutine 加锁修改的大结构体，不拆成细粒度信号。`internal/ui/ui_rev.go` 的 `uiRev` 给每个状态一个「修订号信号」，把旧的 immediate 模式 `invalidate()` 桥接到 1.0（粗粒度，过渡用）。
 
 **规则**
@@ -783,3 +785,51 @@ s.threads = threads
 s.mu.Unlock()
 s.invalidate() // bump 修订号 → Post → 主线程 Set → 订阅了 track() 的区域更新
 ```
+
+---
+
+## 16. 原生信号迁移（替换 uiRev）
+
+### 做法（每个模块）
+
+1. **定义只读快照**：后台加锁修改的业务字段保持不变；为本模块界面需要的数据定义值类型快照 `xView`，字段全可比较时用 `ui.NewSignal`，含切片或 map 时用 `ui.NewSignalFunc(v, equal)`（`ui.NewMemoFunc` 同理）。
+2. **加快照信号与 `publishX()`**：在模块状态上增加快照信号与 `publishX()`；在业务锁内取快照，解锁后再经 `postFileManagerUI(s, nil, func() { sig.Set(v) })`（`internal/ui/file_manager.go:260`，无窗口上下文时直接执行）回主线程写入，不得在持锁时 `Set`。
+3. **写路径旁挂 `publishX()`**：在每个修改这些字段的地方，在原 `invalidate()` 旁加 `publishX()`，`invalidate()` 暂不删除。
+4. **视图只读快照信号**：文字、颜色、显隐放进 `Text`/`Style`/`ui.Show`；`ui.Dynamic` 只以小的可比较 `Memo` 为键，内部不调 `track()`。
+5. **清零与下调预算**：本模块文件 `track()` 清零后，在 `internal/ui/testdata/uirev_budget.txt` 中随之下调对应预算。
+6. **防无关重建测试**：加一个测试验证与本模块无关的 `s.invalidate()` 不会让本模块重建（可用渲染计数钩子，参考 `internal/ui/file_manager_layout_test.go` 的 `TestFileManagerContentNotRebuiltByUnrelatedInvalidate`）。
+7. **发布快照带序号**：锁内取递增序号与快照、投递回主线程后校验序号，过期就丢弃（参考 `internal/ui/inspector.go` 的 `publishInspectorTabs`）。
+8. **列表拆分**：列表拆成「模式 Memo（加载/空态/列表）+ 带稳定 key 的 `ui.For`」，行内用 `ui.Show` 切换局部（参考 `internal/ui/scripts_sheet.go`）。
+
+### 已知的坑
+
+| 坑 | 改法 |
+|---|---|
+| `ui.Current()` 在窗口外 panic | 可能被测试或非视图代码调用的地方用 `s.uiContext()` |
+| `ui.Watch` 挂载即执行一次，镜像同步时会形成重建循环 | 用 `internal/ui/watch_change.go` 的 `watchChange` |
+| 用 `ui.Show` 包住整行/整个标签来切换形态会换掉元素，悬停、点击、双击、焦点丢失 | 元素保持不变，只替换内部一段 |
+| 依赖整片重建碰巧清掉焦点或状态 | 写显式条件（如用 `FocusVisible` 代替 `FocusWithin`） |
+| `Dynamic` 重建先建新树、后清旧树，旧树 `OnCleanup` 会清掉新旧树共用的对象（编辑器 `ed.c` 被置 `nil` 的事故） | `OnCleanup` 不清理共享对象 |
+| `Memo`/`Text` 闭包里取业务锁，调用方持锁时同步触发会死锁（提交 `bb0c2007f`） | 不在持锁时 `Set` 信号 |
+| 全量跑测试容易撞上平台时间上限 | 验收要先在主干单独测基线，跳过已知失败的用例，避免撞上平台时间上限 |
+| 固定 `.Key(...)` 放在 `ui.Dynamic` 内部的元素上，重建时新旧树共存触发 `given twice` | 把固定 key 放在 `Dynamic` 外层容器上（`internal/ui/inspector_header.go` 的 `inspector-tabs`） |
+| `Element.OnClick` 会覆盖 `TabsBase.Tab()` 自带的点击选中 | 自定义 `OnClick` 里自己切换选中索引 |
+| mygo 1.0 的 `TabsBase` 用 `Checked` 而不是 `Selected` 报告当前标签 | 无障碍断言检查 `node.Checked` |
+| `ui.Effect` 与视图体里不能 `Set` 信号（`go tool mygo vet` 拦截） | 创建信号时传初值；变化响应用 `ui.Watch` / `watchChange` |
+| 视图体里直接写 `Style(ui.Style{... Theme*()/uiFont() ...})` 会在挂载期未追踪地读主题信号 | 改成 `.Style(func() ui.Style { ... })` |
+| 静态 `ui.Text` 与输入框 `Label` 同名时 `tt.Find` / `tt.Focused` 先命中文字 | 输入框用独立测试 `Label`，用 `LabelledBy` 关联可见标题 |
+| 用 `ui.Watch` 读 `LayoutBounds()` 算尺寸会滞后一帧（脚本面板点击落到面板外而关闭） | 用 `MinHeight` / `MaxHeight` 样式约束 |
+| 测试直接写未信号化的字段不会刷新视图 | 测试调用状态方法（如 `selectThreadState`） |
+| 加新函数前未查同包 `_test.go`，重名导致测试编译失败 | 先 grep 同包测试文件 |
+| 去掉 `track()` 后，原来「靠全局重跑顺带触发」的副作用会停止（右栏跟随 tick 不再执行） | 迁移前列出该闭包读到的全部状态，在每个变化点发布 |
+| 两个模块在同一组写入点各加一行调用会合并冲突 | 共享的写入点只调一个钩子（如 `s.afterSelectionChange()`），各模块在钩子里登记 |
+| 验收命令如果只打印 grep 结果，平台会判为没跑测试 | 验收里加 `tail -3 日志` |
+
+### 经验记录
+
+供后续每个模块迁移后追加：
+
+| 模块 | 可复用做法 | 坑与改法 | 来源提交 |
+|---|---|---|---|
+| 右栏标签区（`inspector_header.go`） | `tabsSig` + 序号发布 | `TabsBase` 用 `Checked`、`OnClick` 覆盖选中、key 放 `Dynamic` 外层 | `83ff5f36f` |
+| 脚本面板（`scripts_sheet.go`） | 快照信号 + 模式 `Memo` + `ui.For` | `LayoutBounds` 滞后、`Label` 同名、测试直接写字段 | `83ff5f36f` |

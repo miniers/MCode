@@ -138,6 +138,7 @@ func renderSidebarResizeHandle(s *chatState) {
 				s.mu.Lock()
 				s.sidebarWidth = clampSidebarWidthForWindow(winW, s.sidebarWidth+dx)
 				s.mu.Unlock()
+				s.publishSidebarLayout()
 				s.invalidate()
 			}
 		case ui.PointerRelease, ui.PointerCancel:
@@ -168,6 +169,7 @@ func renderSidebarResizeHandle(s *chatState) {
 		s.mu.Lock()
 		s.sidebarWidth = clampSidebarWidthForWindow(winW, s.sidebarWidth+step)
 		s.mu.Unlock()
+		s.publishSidebarLayout()
 		s.invalidate()
 		persistUIState(s)
 		return true

@@ -197,6 +197,7 @@ func (s *chatState) applyThreadMCPDisabled(threadID string, keys []string) {
 		if err != nil {
 			s.setToast(locale.T("cmpMCPSaveFailed", "err", err.Error()))
 		} else {
+			s.publishCatalog()
 			s.setToast(locale.T("cmpMCPSaved"))
 		}
 		s.invalidate()

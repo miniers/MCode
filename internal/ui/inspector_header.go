@@ -2,11 +2,15 @@ package mcodeui
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
+
+// inspectorTabsRenderHook 在重建右栏标签列表时供测试统计重建次数，正式运行始终为 nil。
+var inspectorTabsRenderHook func()
 
 func toggleInspector(s *chatState) {
 	st := inspectorSession(s)
@@ -25,11 +29,43 @@ func toggleInspector(s *chatState) {
 
 func renderInspectorHeader(s *chatState, st *inspectorSessionState, topAligned bool) {
 	if s != nil {
-		ui.Effect(func() {
-			s.track()
-			inspectorFollowTick(s, st)
-		})
+		if c := ui.Current(); c != nil {
+			s.bindUIContext(c)
+		}
 	}
+	initSnap := readInspectorTabsSnapshot(s, st)
+	var snapSig *ui.Signal[inspectorTabsSnapshot]
+	if s != nil {
+		var created bool
+		snapSig, created = s.inspectorTabsSignal(initSnap)
+		if !created && !inspectorTabsSnapshotEqual(snapSig.Peek(), initSnap) {
+			publishInspectorTabs(s)
+		}
+		followTickSig := s.inspectorFollowTickSignal()
+		ui.Watch(func() [2]uint64 {
+			var trev uint64
+			if cur := inspectorSession(s); cur != nil {
+				fileManagerMu.Lock()
+				files := cur.Files
+				var tabsSig *ui.Signal[uint64]
+				if files != nil {
+					tabsSig = files.tabsRevSignal()
+				}
+				fileManagerMu.Unlock()
+				if tabsSig != nil {
+					trev = tabsSig.Get()
+				}
+			}
+			return [2]uint64{followTickSig.Get(), trev}
+		}, func(_, _ [2]uint64) {
+			if cur := inspectorSession(s); cur != nil {
+				inspectorFollowTick(s, cur)
+			}
+		})
+	} else {
+		snapSig = ui.NewSignalFunc(initSnap, inspectorTabsSnapshotEqual)
+	}
+
 	height := diffHeaderHeight
 	if topAligned {
 		height = HeaderHeight
@@ -48,132 +84,128 @@ func renderInspectorHeader(s *chatState, st *inspectorSessionState, topAligned b
 		header.DragWindow()
 	}
 
-	readHeader := func() (string, []*sidePane) {
-		if s != nil {
-			s.track()
-		}
-		s.mu.Lock()
-		active := st.Active
-		s.mu.Unlock()
-		return active, visibleSidePanes(s)
-	}
-
-	initActive, initPanes := readHeader()
-	initIndex := 0
-	for i := range initPanes {
-		if initPanes[i].id == initActive {
-			initIndex = i
-			break
-		}
-	}
-	selectedIdx := ui.NewSignal(initIndex)
+	selectedIdx := ui.NewSignal(initSnap.indexOf(initSnap.active))
 	ui.Watch(func() string {
-		active, panes := readHeader()
-		for i := range panes {
-			if panes[i].id == active {
-				return fmt.Sprintf("%d:%s:%d", i, active, len(panes))
-			}
-		}
-		return ""
+		snap := snapSig.Get()
+		return fmt.Sprintf("%d:%s:%d", snap.indexOf(snap.active), snap.active, len(snap.panes))
 	}, func(_, _ string) {
-		active, panes := readHeader()
-		for i := range panes {
-			if panes[i].id == active {
-				if selectedIdx.Peek() != i {
-					selectedIdx.Set(i)
-				}
-				break
-			}
+		snap := snapSig.Peek()
+		idx := snap.indexOf(snap.active)
+		if selectedIdx.Peek() != idx {
+			selectedIdx.Set(idx)
 		}
 	})
 	watchChange(selectedIdx.Get, func(idx, _ int) {
-		active, panes := readHeader()
-		if idx >= 0 && idx < len(panes) && panes[idx].id != active {
-			nextID := panes[idx].id
-			s.mu.Lock()
-			hasBadge := st.follow != nil && st.follow.badges[nextID] > 0
-			s.mu.Unlock()
-			if hasBadge {
-				inspectorFollowResume(s, st, nextID)
-			} else {
-				inspectorSelect(s, nextID, false)
-			}
+		snap := snapSig.Peek()
+		if idx < 0 || idx >= len(snap.panes) || snap.panes[idx] == snap.active || s == nil {
+			return
+		}
+		nextID := snap.panes[idx]
+		cur := inspectorSession(s)
+		if cur == nil {
+			return
+		}
+		s.mu.Lock()
+		hasBadge := cur.follow != nil && cur.follow.badges[nextID] > 0
+		s.mu.Unlock()
+		if hasBadge {
+			inspectorFollowResume(s, cur, nextID)
+		} else {
+			inspectorSelect(s, nextID, false)
 		}
 	})
 
+	paneListKey := ui.NewMemo(func() string {
+		return strings.Join(snapSig.Get().panes, "\x00")
+	})
+
 	header.Children(func() {
-		ui.Dynamic(func() {
-			_, panes := readHeader()
-			tabs := ui.TabsBase(selectedIdx)
-			tabs.List.Key("inspector-tabs").
-				Style(ui.Style{Direction: style.Horizontal, Grow: 1, MinWidth: style.Px(0), Overflow: style.ScrollX}).
-				Children(func() {
-					for i, pane := range panes {
-						idx := i
-						p := pane
-						paneTitle := p.displayTitle()
-						isActive := func() bool { return selectedIdx.Get() == idx }
-						ink := motionAnimateTo(func() float32 {
-							if isActive() {
-								return 1
-							}
-							return 0
-						}, DurSheet, EaseOut)
-						badgeCount := func() int {
-							if s != nil {
-								s.track()
-							}
-							s.mu.Lock()
-							defer s.mu.Unlock()
-							if st.follow != nil {
-								return st.follow.badges[p.id]
-							}
-							return 0
-						}
-						tab := tabs.Tab().
-							Label(paneTitle).
-							Style(ui.Style{
-								Height:   style.Px(height),
-								Padding:  style.Pad(0, Space4),
-								Gap:      Space2,
-								Align:    style.Center,
-								MinWidth: style.Px(0),
-							}).
-							OnClick(func() {
-								if badgeCount() > 0 {
-									selectedIdx.Set(idx)
-									inspectorFollowResume(s, st, p.id)
+		ui.Row().Key("inspector-tabs").
+			Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Align: style.Center}).
+			Children(func() {
+				ui.Dynamic(func() {
+					_ = paneListKey.Get()
+					if inspectorTabsRenderHook != nil {
+						inspectorTabsRenderHook()
+					}
+					paneIDs := ui.Untrack(func() []string { return snapSig.Peek().panes })
+					tabs := ui.TabsBase(selectedIdx)
+					tabs.List.
+						Style(ui.Style{Direction: style.Horizontal, Grow: 1, MinWidth: style.Px(0), Overflow: style.ScrollX}).
+						Children(func() {
+							for i, paneID := range paneIDs {
+								p := findSidePaneByID(paneID)
+								if p == nil {
+									continue
 								}
-							})
-						focusRing(tab)
-						tab.Children(func() {
-							ui.Text(paneTitle).Style(ui.Style{FontSize: uiFont(TypeBody), MaxLines: 1, MinWidth: style.Px(0)})
-							ui.Show(func() bool { return badgeCount() > 0 }, func() {
-								rollingNumber(fmt.Sprintf("inspector-follow-%p-%p-%s", s, st, p.id), badgeCount).
-									Style(func() ui.Style {
-										return ui.Style{
-											Padding:    style.Pad(0, Space1),
-											Radius:     RadiusSM,
-											Background: ThemeAccentSubtle(),
-											TextColor:  ThemeAccent(),
-											NoShrink:   true,
+								idx := i
+								id := p.id
+								paneTitle := p.displayTitle()
+								isActive := func() bool { return selectedIdx.Get() == idx }
+								ink := motionAnimateTo(func() float32 {
+									if isActive() {
+										return 1
+									}
+									return 0
+								}, DurSheet, EaseOut)
+								badgeCount := func() int {
+									return snapSig.Get().badge(id)
+								}
+								tab := tabs.Tab().
+									Label(paneTitle).
+									Style(ui.Style{
+										Height:   style.Px(height),
+										Padding:  style.Pad(0, Space4),
+										Gap:      Space2,
+										Align:    style.Center,
+										MinWidth: style.Px(0),
+									}).
+									OnClick(func() {
+										if selectedIdx.Peek() != idx {
+											selectedIdx.Set(idx)
+											return
+										}
+										cur := inspectorSession(s)
+										if cur == nil {
+											return
+										}
+										s.mu.Lock()
+										hasBadge := cur.follow != nil && cur.follow.badges[id] > 0
+										s.mu.Unlock()
+										if hasBadge {
+											inspectorFollowResume(s, cur, id)
 										}
 									})
-							})
-							ui.Box().Style(func() ui.Style {
-								return ui.Style{
-									Position:   style.Absolute,
-									Left:       style.Px(Space4),
-									Right:      style.Px(Space4),
-									Bottom:     style.Px(0),
-									Height:     style.Px(Space0),
-									Background: ThemeAccent().Alpha(ink.Get()),
-								}
-							})
+								focusRing(tab)
+								tab.Children(func() {
+									ui.Text(paneTitle).Style(ui.Style{FontSize: uiFont(TypeBody), MaxLines: 1, MinWidth: style.Px(0)})
+									ui.Show(func() bool { return badgeCount() > 0 }, func() {
+										rollingNumber(fmt.Sprintf("inspector-follow-%p-%p-%s", s, st, id), badgeCount).
+											Style(func() ui.Style {
+												return ui.Style{
+													Padding:    style.Pad(0, Space1),
+													Radius:     RadiusSM,
+													Background: ThemeAccentSubtle(),
+													TextColor:  ThemeAccent(),
+													NoShrink:   true,
+												}
+											})
+									})
+									ui.Box().Style(func() ui.Style {
+										return ui.Style{
+											Position:   style.Absolute,
+											Left:       style.Px(Space4),
+											Right:      style.Px(Space4),
+											Bottom:     style.Px(0),
+											Height:     style.Px(Space0),
+											Background: ThemeAccent().Alpha(ink.Get()),
+										}
+									})
+								})
+							}
 						})
-					}
 				})
-		})
+			})
 		IconButton(IconButtonProps{
 			Key: "inspector-close", Icon: IconX(), Label: locale.T("miscCloseInspector"),
 			Tooltip: shortcutTitleWithKey("toggle-inspector", locale.T("commonClose")),

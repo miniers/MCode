@@ -310,6 +310,7 @@ func (s *chatState) branchOrCreateThread(ctx context.Context, tid, projectID, pr
 			// 新建/分支后的列表重载可能带来新的待处理请求/运行标记。
 			s.bumpThreadsRuntimeLocked()
 			s.mu.Unlock()
+			s.publishCatalog()
 		}
 	}
 	return newThreadID, nil
@@ -485,6 +486,7 @@ func (s *chatState) quoteIntoDraft(text string) {
 	s.draftText = richtext.NewText(s.draft)
 	s.completionKind = completionNone
 	s.mu.Unlock()
+	s.publishComposerInput()
 	s.setToast(locale.T("tlToastQuoted"))
 }
 

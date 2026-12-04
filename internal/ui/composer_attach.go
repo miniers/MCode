@@ -581,6 +581,7 @@ func (s *chatState) addUploadedAttachmentToThread(threadID, name, mime string, d
 	}
 	s.mu.Unlock()
 	attachmentTokenCache.Store(localID, estimateAttachmentTokens(mime, data, len(data)))
+	s.publishComposerInput()
 	s.invalidate()
 
 	go s.retainProvisionalThread(threadID)
@@ -675,6 +676,7 @@ func (s *chatState) addPathAttachmentToThreadWithInfo(threadID, absPath, name st
 	}
 	s.mu.Unlock()
 	attachmentTokenCache.Store(localID, 0)
+	s.publishComposerInput()
 	s.invalidate()
 
 	go s.retainProvisionalThread(threadID)
@@ -730,7 +732,6 @@ func (s *chatState) removeThreadAttachmentsLocked(threadID string, localIDs, upl
 // removeAttachment 根据 localID 移除附件。
 func (s *chatState) removeAttachment(localID string) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for i, a := range s.attachments {
 		if a.LocalID == localID {
 			s.attachments = append(s.attachments[:i], s.attachments[i+1:]...)
@@ -738,6 +739,8 @@ func (s *chatState) removeAttachment(localID string) {
 			break
 		}
 	}
+	s.mu.Unlock()
+	s.publishComposerInput()
 	s.invalidate()
 }
 
@@ -804,6 +807,7 @@ func (s *chatState) updateTextAttachment(localID, newText string) bool {
 	s.mu.Unlock()
 
 	attachmentTokenCache.Store(localID, estimateAttachmentTokens(mime, data, len(data)))
+	s.publishComposerInput()
 	s.invalidate()
 	return true
 }
@@ -913,6 +917,7 @@ func (s *chatState) mergeContextAttachments(localIDs []string) bool {
 	s.mu.Unlock()
 
 	attachmentTokenCache.Store(newLocalID, estimateAttachmentTokens("text/plain", mergedBytes, len(mergedBytes)))
+	s.publishComposerInput()
 	s.invalidate()
 	go s.retainProvisionalThread(threadID)
 	return true
@@ -955,6 +960,7 @@ func (s *chatState) clearContextDrafts() {
 	if hadSnippets {
 		s.persistDraftsAsync()
 	}
+	s.publishComposerInput()
 	s.invalidate()
 }
 

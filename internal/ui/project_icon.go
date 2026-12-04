@@ -278,6 +278,7 @@ func (s *chatState) reloadProjectIcon(projectID string) {
 			delete(s.projectIcons, projectID)
 		}
 		s.mu.Unlock()
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }

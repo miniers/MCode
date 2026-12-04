@@ -82,6 +82,7 @@ func NotifyOpenArtifactEnabledChanged() {
 	for _, s := range allChatStates() {
 		syncOpenArtifactPaneEnabled(s)
 		s.artifactsReset()
+		publishInspectorTabs(s)
 		s.invalidate()
 	}
 }

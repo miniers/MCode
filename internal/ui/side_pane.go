@@ -118,6 +118,15 @@ func visibleSidePanes(s *chatState) []*sidePane {
 	return out
 }
 
+func findSidePaneByID(id string) *sidePane {
+	for i := range sidePanes {
+		if sidePanes[i].id == id {
+			return &sidePanes[i]
+		}
+	}
+	return nil
+}
+
 // sidePaneByAction 按快捷键/菜单动作 id 取注册表中的面板，未知 id 返回 nil。
 // root.go 用它把这三条开关动作统一派发到各面板自己的 toggle。
 func sidePaneByAction(id string) *sidePane {
@@ -817,5 +826,7 @@ func inspectorFallbackHiddenPane(s *chatState, st *inspectorSessionState) {
 	}
 	inspectorSyncVisibility(st)
 	inspectorRemember(s)
+	publishInspectorTabs(s)
+	publishInspectorFollowTick(s)
 	s.invalidate()
 }

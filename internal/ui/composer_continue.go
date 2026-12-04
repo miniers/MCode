@@ -128,5 +128,6 @@ func (s *chatState) dismissContinuePill(threadID, lastMessageID string) {
 	records := copyStringMap(s.continueDismissed)
 	s.mu.Unlock()
 	persistContinueDismissed(s, records)
+	s.publishTimeline()
 	s.invalidate()
 }

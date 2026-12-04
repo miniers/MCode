@@ -751,6 +751,7 @@ func (s *chatState) deleteTagRunAt(caret int, forward bool) (draft string, newCa
 		}
 		s.draftText = s.draftText.Replace(start, end, richtext.NewText(""))
 		s.draft = s.draftText.String()
+		s.publishComposerInput()
 		return s.draft, start, true
 	}
 	return "", 0, false
@@ -863,25 +864,28 @@ func (s *chatState) addDraftThreadMention(threadID, title string) {
 // removeDraftThreadMention 移除指定会话的引用胶囊（点击胶囊上的 ✕）。
 func (s *chatState) removeDraftThreadMention(threadID string) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for i := range s.draftThreadMentions {
 		if s.draftThreadMentions[i].ThreadID == threadID {
 			s.draftThreadMentions = append(s.draftThreadMentions[:i], s.draftThreadMentions[i+1:]...)
 			break
 		}
 	}
+	s.mu.Unlock()
+	s.publishComposerInput()
 	s.invalidate()
 }
 
 // removeLastDraftThreadMention 删除最后一颗引用胶囊（光标在起始处按 Backspace），返回是否删掉了胶囊。
 func (s *chatState) removeLastDraftThreadMention() bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	n := len(s.draftThreadMentions)
 	if n == 0 {
+		s.mu.Unlock()
 		return false
 	}
 	s.draftThreadMentions = s.draftThreadMentions[:n-1]
+	s.mu.Unlock()
+	s.publishComposerInput()
 	s.invalidate()
 	return true
 }
@@ -941,6 +945,12 @@ func (s *chatState) handleCompletionKey(key ui.Key, mods ui.Modifiers) (newText 
 			return "", s.selectAdjacentThread(offset)
 		}
 	}
+	var postComposerInput func()
+	defer func() {
+		if postComposerInput != nil {
+			postComposerInput()
+		}
+	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -996,10 +1006,13 @@ func (s *chatState) handleCompletionKey(key ui.Key, mods ui.Modifiers) (newText 
 					tid = s.selectedThreadID
 				}
 				s.clearDraftAndCompletionLocked()
+				postComposerInput = s.publishComposerInputLocked()
 				s.openRecentArtifact(tid, art.ID)
 				return "", true
 			}
-			return s.confirmArtifactGridLocked(), true
+			newDraft := s.confirmArtifactGridLocked()
+			postComposerInput = s.publishComposerInputLocked()
+			return newDraft, true
 		case key == ui.KeyTab && mods == 0:
 			return "", true
 		}
@@ -1019,6 +1032,7 @@ func (s *chatState) handleCompletionKey(key ui.Key, mods ui.Modifiers) (newText 
 	}
 	if s.completionKind == completionMention && mods == 0 && key == ui.KeyBackspace && s.completionQuery == "" && s.mentionDir != "" {
 		s.enterMentionDirLocked(parentDirClean(s.mentionDir), "back")
+		postComposerInput = s.publishComposerInputLocked()
 		return "", true
 	}
 	if n == 0 {
@@ -1052,7 +1066,9 @@ func (s *chatState) handleCompletionKey(key ui.Key, mods ui.Modifiers) (newText 
 			s.enterArtifactGridLocked()
 			return "", true
 		}
-		return s.confirmCompletion(item), true
+		newDraft := s.confirmCompletion(item)
+		postComposerInput = s.publishComposerInputLocked()
+		return newDraft, true
 
 	case key == ui.KeyEnter && mods == 0:
 		item, ok := s.selectedUsableCompletionItemLocked()
@@ -1061,7 +1077,9 @@ func (s *chatState) handleCompletionKey(key ui.Key, mods ui.Modifiers) (newText 
 		}
 		kind := s.completionKind
 		if kind == completionMention && item.IsDir {
-			return s.enterMentionDirLocked(item.Path, "enter"), true
+			newDraft := s.enterMentionDirLocked(item.Path, "enter")
+			postComposerInput = s.publishComposerInputLocked()
+			return newDraft, true
 		}
 		if kind == completionSlash && isOpenArtifactCommandItem(item) {
 			s.enterArtifactGridLocked()
@@ -1069,6 +1087,7 @@ func (s *chatState) handleCompletionKey(key ui.Key, mods ui.Modifiers) (newText 
 		}
 		tid := s.completionThreadID
 		newDraft := s.confirmCompletion(item)
+		postComposerInput = s.publishComposerInputLocked()
 		if kind == completionSlash && isNoArgLocalSlashCommand(item.Insert) {
 			s.mu.Unlock()
 			s.runLocalSlashCommand(tid, item.Insert)
@@ -1177,10 +1196,15 @@ func (s *chatState) runLocalSlashCommand(threadID, draft string) bool {
 	switch cmd {
 	case "/mode":
 		s.mu.Lock()
+		changedThread := false
 		if s.selectedThreadID == "" && threadID != "" {
 			s.selectedThreadID = threadID
+			changedThread = true
 		}
 		s.mu.Unlock()
+		if changedThread {
+			s.afterSelectionChange()
+		}
 		s.toggleInteractionMode()
 		s.clearDraftAndCompletion()
 		return true
@@ -1335,6 +1359,7 @@ func (s *chatState) clearDraftAndCompletion() {
 	s.mu.Lock()
 	s.clearDraftAndCompletionLocked()
 	s.mu.Unlock()
+	s.publishComposerInput()
 	s.invalidate()
 }
 
@@ -1953,6 +1978,7 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 											}
 										}
 										s.mu.Unlock()
+										s.publishComposerInput()
 										s.invalidate()
 									}).OnPointerMove(func(_, _ float32) {
 										s.selectCompletionOnHoverMove(idx, false)
@@ -2585,6 +2611,7 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 										}
 										s.mu.Unlock()
 										if clicked {
+											s.publishComposerInput()
 											s.openRecentArtifact(tid, art.ID)
 										}
 										s.invalidate()
@@ -2673,6 +2700,7 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 												s.confirmArtifactGridLocked()
 											}
 											s.mu.Unlock()
+											s.publishComposerInput()
 											s.invalidate()
 										})
 									iconColor := ThemeSecondaryText()
@@ -2737,6 +2765,7 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 							s.confirmArtifactGridLocked()
 						}
 						s.mu.Unlock()
+						s.publishComposerInput()
 						s.invalidate()
 					})
 				iconColor := ThemeSecondaryText()

@@ -171,12 +171,57 @@ func TestInspectorHeaderAccessibleTabs(t *testing.T) {
 	if st := inspectorSession(s); st.Active != sidePaneGitID {
 		t.Fatalf("右方向键后标签：%s", st.Active)
 	}
-	if node, ok := tt.AccessByRole(ui.RoleTab, "Git"); !ok || !node.Selected {
+	if node, ok := tt.AccessByRole(ui.RoleTab, "Git"); !ok || !node.Checked {
 		t.Fatalf("Git 标签的无障碍状态：%+v %v", node, ok)
 	}
 	tt.Key(0, ui.KeyRight)
 	tt.Advance(0)
 	if st := inspectorSession(s); st.Active != sidePanePreviewID {
 		t.Fatalf("右方向键后标签：%s", st.Active)
+	}
+}
+
+func TestInspectorTabsNotRebuiltByUnrelatedInvalidate(t *testing.T) {
+	var renderCount int
+	prev := inspectorTabsRenderHook
+	inspectorTabsRenderHook = func() { renderCount++ }
+	t.Cleanup(func() { inspectorTabsRenderHook = prev })
+
+	s := sidePaneTestState(t)
+	defer s.close()
+	inspectorSelect(s, sidePaneFileID, false)
+
+	tt := ui.NewTester(func() { renderInspectorHeader(s, inspectorSession(s), false) }, 500, 60)
+	tt.Frame()
+	countBefore := renderCount
+	if countBefore == 0 {
+		t.Fatal("渲染右栏标签区后应至少构建一次标签列表")
+	}
+
+	for range 3 {
+		s.invalidate()
+		tt.Frame()
+		tt.Advance(50 * time.Millisecond)
+	}
+	if renderCount != countBefore {
+		t.Fatalf("无关 invalidate 不应重建标签区：before=%d after=%d", countBefore, renderCount)
+	}
+
+	inspectorSelect(s, sidePaneGitID, false)
+	tt.Frame()
+	tt.Advance(DurSheet + 50*time.Millisecond)
+	if tt.FrameRequested() {
+		t.Fatal("切换标签动画完成后不应继续请求下一帧")
+	}
+	if renderCount != countBefore {
+		t.Fatalf("切换 Active 不应重建标签区：before=%d after=%d", countBefore, renderCount)
+	}
+	gitNode, ok := tt.AccessByRole(ui.RoleTab, "Git")
+	if !ok || !gitNode.Checked {
+		t.Fatalf("切换 Active 后 Git 标签选中态未更新：%+v %v", gitNode, ok)
+	}
+	fileNode, ok := tt.AccessByRole(ui.RoleTab, "文件")
+	if !ok || fileNode.Checked {
+		t.Fatalf("切换 Active 后文件标签应取消选中态：%+v %v", fileNode, ok)
 	}
 }

@@ -44,6 +44,7 @@ func tasksRootView(s *chatState) func() {
 						s.projects = projects
 					}
 					s.mu.Unlock()
+					s.publishCatalog()
 				})
 			}()
 			go func() {

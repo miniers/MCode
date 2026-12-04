@@ -360,8 +360,17 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 			// 限制侧边栏宽度在 SidebarMinWidth 与 SidebarMaxWidth 之间（窄窗按主区最小宽度收紧上限）。
 			ui.Watch(func() float32 { return winSize.Get().Width }, func(winW, _ float32) {
 				state.mu.Lock()
-				state.sidebarWidth = clampSidebarWidthForWindow(winW, state.sidebarWidth)
+				prev := state.sidebarWidth
+				next := clampSidebarWidthForWindow(winW, prev)
+				state.sidebarWidth = next
+				var post func()
+				if next != prev {
+					post = state.publishSidebarLayoutLocked()
+				}
 				state.mu.Unlock()
+				if post != nil {
+					post()
+				}
 			})
 
 			shortcutOverridesMu.RLock()

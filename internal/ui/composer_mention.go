@@ -702,6 +702,7 @@ func renderMentionCrumbButton(s *chatState, key, label, targetDir string, curren
 					s.enterMentionDirLocked(targetDir, "back")
 				}
 				s.mu.Unlock()
+				s.publishComposerInput()
 				s.invalidate()
 			})
 	}
@@ -1071,6 +1072,7 @@ func renderMentionRow(
 				}
 			}
 			s.mu.Unlock()
+			s.publishComposerInput()
 			s.invalidate()
 		}).OnPointerMove(func(_, _ float32) {
 			s.selectCompletionOnHoverMove(idx, true)

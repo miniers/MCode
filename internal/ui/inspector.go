@@ -2,9 +2,11 @@ package mcodeui
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -19,7 +21,150 @@ type inspectorState struct {
 	Temporary   *inspectorSessionState
 	Preferences map[string]InspectorPreference
 	// 空会话不触发回调；nil 状态表示显式删除偏好。
-	Persist func(string, *inspectorSessionState)
+	Persist       func(string, *inspectorSessionState)
+	tabsSig       *ui.Signal[inspectorTabsSnapshot]
+	tabsPubSeq    uint64
+	followTickSig *ui.Signal[uint64]
+}
+
+type inspectorTabsSnapshot struct {
+	active string
+	panes  []string
+	badges []int
+}
+
+func inspectorTabsSnapshotEqual(a, b inspectorTabsSnapshot) bool {
+	return a.active == b.active && slices.Equal(a.panes, b.panes) && slices.Equal(a.badges, b.badges)
+}
+
+func (snap inspectorTabsSnapshot) indexOf(id string) int {
+	for i, p := range snap.panes {
+		if p == id {
+			return i
+		}
+	}
+	return 0
+}
+
+func (snap inspectorTabsSnapshot) badge(id string) int {
+	for i, p := range snap.panes {
+		if p == id && i < len(snap.badges) {
+			return snap.badges[i]
+		}
+	}
+	return 0
+}
+
+func inspectorTabsSnapshotLocked(s *chatState, st *inspectorSessionState, oaEnabled bool) inspectorTabsSnapshot {
+	active := sidePaneFileID
+	if st == nil {
+		st = inspectorExistingSessionLocked(s, s.selectedThreadID)
+	}
+	if st != nil {
+		active = st.Active
+	} else if s.selectedThreadID != "" {
+		if pref, ok := s.inspector.Preferences[s.selectedThreadID]; ok {
+			active = normalizeInspectorPreference(pref).Active
+		}
+	}
+	if !oaEnabled && active == sidePaneArtifactsID {
+		active = sidePaneFileID
+	}
+	panes := make([]string, 0, len(sidePanes))
+	badges := make([]int, 0, len(sidePanes))
+	for i := range sidePanes {
+		p := &sidePanes[i]
+		if oaEnabled || !p.requiresOpenArtifact {
+			panes = append(panes, p.id)
+			b := 0
+			if st != nil && st.follow != nil {
+				b = st.follow.badges[p.id]
+			}
+			badges = append(badges, b)
+		}
+	}
+	return inspectorTabsSnapshot{active: active, panes: panes, badges: badges}
+}
+
+func readInspectorTabsSnapshot(s *chatState, st *inspectorSessionState) inspectorTabsSnapshot {
+	if s == nil {
+		return inspectorTabsSnapshot{}
+	}
+	oaEnabled := s.openArtifactEnabled()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return inspectorTabsSnapshotLocked(s, st, oaEnabled)
+}
+
+func (s *chatState) inspectorTabsSignal(initSnap inspectorTabsSnapshot) (*ui.Signal[inspectorTabsSnapshot], bool) {
+	s.mu.Lock()
+	sig := s.inspector.tabsSig
+	created := sig == nil
+	if created {
+		sig = ui.NewSignalFunc(initSnap, inspectorTabsSnapshotEqual)
+		s.inspector.tabsSig = sig
+	}
+	s.mu.Unlock()
+	return sig, created
+}
+
+func (s *chatState) inspectorFollowTickSignal() *ui.Signal[uint64] {
+	s.mu.Lock()
+	sig := s.inspector.followTickSig
+	if sig == nil {
+		sig = ui.NewSignal(uint64(0))
+		s.inspector.followTickSig = sig
+	}
+	s.mu.Unlock()
+	return sig
+}
+
+func publishInspectorTabs(s *chatState) {
+	if s == nil {
+		return
+	}
+	oaEnabled := s.openArtifactEnabled()
+	s.mu.Lock()
+	if s.closed || s.inspector.tabsSig == nil {
+		s.mu.Unlock()
+		return
+	}
+	snap := inspectorTabsSnapshotLocked(s, nil, oaEnabled)
+	sig := s.inspector.tabsSig
+	s.inspector.tabsPubSeq++
+	seq := s.inspector.tabsPubSeq
+	s.mu.Unlock()
+	postFileManagerUI(s, nil, func() {
+		s.mu.Lock()
+		stale := s.closed || s.inspector.tabsSig != sig || s.inspector.tabsPubSeq != seq
+		s.mu.Unlock()
+		if stale {
+			return
+		}
+		sig.Set(snap)
+	})
+}
+
+func publishInspectorFollowTick(s *chatState) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.closed || s.inspector.followTickSig == nil {
+		s.mu.Unlock()
+		return
+	}
+	sig := s.inspector.followTickSig
+	s.mu.Unlock()
+	if s.uiContext() == nil {
+		return
+	}
+	postFileManagerUI(s, nil, func() {
+		if s.isClosed() {
+			return
+		}
+		sig.Set(sig.Peek() + 1)
+	})
 }
 
 type inspectorSessionState struct {
@@ -129,6 +274,7 @@ func inspectorSelect(s *chatState, id string, toggle bool) bool {
 		st.generation++
 	}
 	open := st.Open
+	needFollowTick := open && (!wasOpen || wasActive != id) && st.follow != nil && st.follow.pending[id]
 	s.mu.Unlock()
 	if open && id == sidePaneGitID && (!wasOpen || wasActive != id) {
 		diffPanelMu.Lock()
@@ -146,6 +292,10 @@ func inspectorSelect(s *chatState, id string, toggle bool) bool {
 	}
 	inspectorSyncVisibility(st)
 	inspectorRemember(s)
+	publishInspectorTabs(s)
+	if needFollowTick {
+		publishInspectorFollowTick(s)
+	}
 	s.invalidate()
 	return open
 }
@@ -165,6 +315,7 @@ func inspectorClose(s *chatState) {
 	browserServerDiscoveryStop(s)
 	inspectorSyncVisibility(st)
 	inspectorRemember(s)
+	publishInspectorTabs(s)
 	s.invalidate()
 }
 
@@ -356,6 +507,8 @@ func inspectorSwitchThread(s *chatState, oldID string) {
 			consumePendingPreview(s, newID)
 		}
 	}
+	publishInspectorTabs(s)
+	publishInspectorFollowTick(s)
 }
 
 // 同一个会话换 root/main 后作废缓存；AI worktree 变化由改动面板自行处理。
@@ -444,6 +597,8 @@ func inspectorDeleteSession(s *chatState, tid string) {
 	} else {
 		inspectorDisposeSession(s, st)
 	}
+	publishInspectorTabs(s)
+	publishInspectorFollowTick(s)
 }
 
 func inspectorSuspend(s *chatState) {

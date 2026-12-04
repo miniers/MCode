@@ -218,7 +218,10 @@ func TestScriptsSheetInSettingsResetsOnCloseSaveAndDiscard(t *testing.T) {
 			defer st.mu.Unlock()
 			return !st.loading && len(st.rows) == 1
 		})
-		tt := ui.NewTester(func() { renderSettingsScriptsSheet(s) }, 1000, 800)
+		tt := ui.NewTester(func() {
+			s.bindUIContext(ui.Current())
+			renderSettingsScriptsSheet(s)
+		}, 1000, 800)
 		tt.Frame()
 		return s, client, st, tt
 	}
@@ -343,9 +346,7 @@ func TestScriptsSheetOpenThreadFlowUnchanged(t *testing.T) {
 		t.Fatal("主窗口应正常渲染脚本弹窗")
 	}
 
-	s.mu.Lock()
-	s.selectedThreadID = "t2"
-	s.mu.Unlock()
+	s.selectThreadState("t2", true, nil)
 	mainTT.Frame()
 
 	st.mu.Lock()
@@ -471,7 +472,7 @@ func TestScriptsSheetAccordionAndReorder(t *testing.T) {
 	if !hasText(tt, "新建脚本") {
 		t.Fatalf("添加后应显示新建脚本行: %v", tt.Texts())
 	}
-	if !tt.Focused("脚本名称") {
+	if !tt.Focused("scripts-sheet-name-input") {
 		t.Fatal("添加脚本后应自动聚焦名称输入框")
 	}
 	tt.Advance(DurSlow + 100*time.Millisecond)
@@ -603,5 +604,88 @@ func TestScriptsSheetDesignFidelity(t *testing.T) {
 	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("关闭确认框后动画结束不应继续请求下一帧")
+	}
+}
+
+func TestScriptsSheetRowsNotRebuiltByUnrelatedInvalidate(t *testing.T) {
+	testenv.TempHome(t)
+	setAppReduceMotion(t, false)
+
+	var renderCount int
+	prev := scriptsSheetRowRenderHook
+	scriptsSheetRowRenderHook = func() { renderCount++ }
+	t.Cleanup(func() { scriptsSheetRowRenderHook = prev })
+
+	client := newScriptsSheetRecordingClient()
+	if err := client.FakeClient.SetProjectScripts(context.Background(), "t1", []ProjectScript{
+		{ID: "s1", Name: "lint", Command: "go vet ./..."},
+		{ID: "s2", Name: "test", Command: "go test ./..."},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s := newChatState(client)
+	t.Cleanup(s.close)
+	t.Cleanup(func() { modalDragReset(modalDragScriptsSheet) })
+
+	s.mu.Lock()
+	s.selectedThreadID = "t1"
+	s.threads = []Thread{{ID: "t1", ProjectID: "p1", UpdatedAt: time.Now()}}
+	s.mu.Unlock()
+
+	openScriptsSheet(s, "t1")
+	st := getScriptsSheetState(s)
+	gitPaneWait(t, func() bool {
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return !st.loading && len(st.rows) == 2
+	})
+
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderScriptsSheet(s)
+	}, 1000, 800)
+	tt.Advance(DurSlow + 100*time.Millisecond)
+	tt.Frame()
+
+	countBefore := renderCount
+	if countBefore != 2 {
+		t.Fatalf("打开面板后应渲染 2 行脚本：got=%d", countBefore)
+	}
+
+	for range 3 {
+		s.invalidate()
+		tt.Frame()
+		tt.Advance(50 * time.Millisecond)
+	}
+	if renderCount != countBefore {
+		t.Fatalf("无关 invalidate 不应重建脚本行：before=%d after=%d", countBefore, renderCount)
+	}
+
+	if err := tt.Click("lint"); err != nil {
+		t.Fatalf("点击展开第一行失败: %v", err)
+	}
+	tt.Advance(DurBase + 100*time.Millisecond)
+	tt.Frame()
+	if renderCount != countBefore {
+		t.Fatalf("展开行不应重建脚本行：before=%d after=%d", countBefore, renderCount)
+	}
+
+	st.mu.Lock()
+	st.rows[0].command = "make check"
+	st.mu.Unlock()
+	invalidateScriptsSheet(s, false)
+	tt.Frame()
+
+	if !hasText(tt, "make check") {
+		t.Fatalf("修改行内容后界面应更新为 make check：%v", tt.Texts())
+	}
+	if renderCount != countBefore {
+		t.Fatalf("修改行内容不应重建脚本行：before=%d after=%d", countBefore, renderCount)
+	}
+	if u := tt.Untracked(); len(u) != 0 {
+		t.Fatalf("存在未追踪读取: %v", u)
+	}
+	if w := tt.OwnedWrites(); len(w) != 0 {
+		t.Fatalf("存在 owned scope 写入: %v", w)
 	}
 }

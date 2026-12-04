@@ -292,6 +292,12 @@ type chatState struct {
 	// 所以 rev 有自己的锁，不取 s.mu。视图用 track() 订阅。
 	rev uiRev
 
+	selectionPub     snapPub[string]
+	catalogPub       snapPub[catalogSnapshot]
+	timelinePub      snapPub[timelineSnapshot]
+	composerInputPub snapPub[composerInputSnapshot]
+	sidebarLayoutPub snapPub[sidebarLayoutSnapshot]
+
 	projects              []Project
 	projectPathsChecked   map[string]string
 	projectPathsMissing   map[string]bool
@@ -750,6 +756,7 @@ func newChatState(client Client) *chatState {
 		stewardTaskSeen:        make(map[string]time.Time),
 	}
 	s.windowActive.Store(true)
+	s.initChatSignals()
 	s.inspector.Persist = func(tid string, st *inspectorSessionState) { inspectorPersistSession(s, tid, st) }
 	previewCodeRenderer := func(label string, hideWhileOpen bool, onPreview func(string)) func(b *markdown.CodeBlockView) {
 		return func(b *markdown.CodeBlockView) {
@@ -907,6 +914,7 @@ func (s *chatState) startQueueWatch() {
 			}
 		}
 		s.mu.Unlock()
+		s.publishComposerInput()
 		s.invalidate()
 	})
 
@@ -1032,6 +1040,7 @@ func (s *chatState) applyProviderCatalog(seq uint64, providers []ProviderInfo, s
 		st.modelCatalogVersion++
 		st.mu.Unlock()
 	}
+	s.publishCatalog()
 	s.invalidate()
 	return true
 }
@@ -1130,6 +1139,7 @@ func (s *chatState) rememberUsedProvider(providerID string) {
 	s.mu.Lock()
 	s.newThreadProvider = providerID
 	s.mu.Unlock()
+	s.publishCatalog()
 
 	st := getChatSettings(s)
 	if st == nil || st.isLocked("provider") {
@@ -1228,6 +1238,7 @@ func (s *chatState) loadProjects() {
 		s.mu.Lock()
 		s.projects = projects
 		s.mu.Unlock()
+		s.publishCatalog()
 
 		// 对每个项目拉取会话列表
 		type projThreads struct {
@@ -1295,6 +1306,7 @@ func (s *chatState) loadProjects() {
 		}
 		close(threadsLoaded)
 		startuptrace.Mark("sidebar data loaded")
+		s.publishCatalog()
 		s.invalidate()
 
 		// 会话列表加载后按配置的天数自动休眠超期会话（内部按小时节流）。
@@ -1345,6 +1357,7 @@ func (s *chatState) loadThreads(projectID string, autoSelect bool) {
 		}
 		s.mu.Unlock()
 
+		s.publishCatalog()
 		s.invalidate()
 
 		// 会话列表加载后按配置的天数自动休眠超期会话（内部按小时节流）。
@@ -1473,6 +1486,7 @@ func (s *chatState) fetchUsage(threadID string) {
 			s.threadUsage = u
 		}
 		s.mu.Unlock()
+		s.publishTimeline()
 		s.invalidate()
 	}(threadID)
 }
@@ -1512,7 +1526,6 @@ func (s *chatState) selectThreadState(threadID string, knownEmpty bool, expected
 		s.stashDraftLocked(oldThreadID, oldText, oldAtts, oldSnippets)
 		s.releaseEmptyProvisionalLocked(oldThreadID, oldText, oldAtts, oldSnippets)
 		stopStewardTaskWatchLocked(s)
-		resetComposerModelPickerState(oldThreadID)
 		s.terminalSessionsAllOpen = false
 		s.terminalSessionsProject = ""
 	}
@@ -1609,9 +1622,18 @@ func (s *chatState) selectThreadState(threadID string, knownEmpty bool, expected
 	s.scrollToEnd = true
 	s.mu.Unlock()
 	if oldThreadID != threadID {
+		postFileManagerUI(s, nil, func() {
+			resetComposerModelPickerState(oldThreadID)
+		})
 		inspectorSwitchThread(s, oldThreadID)
 		s.syncMemoryPanelProject()
+		s.afterSelectionChange()
+		s.publishCatalog()
+	} else if readProjectID != "" {
+		s.publishCatalog()
 	}
+	s.publishTimeline()
+	s.publishComposerInput()
 	if readProjectID != "" {
 		go func() {
 			if err := s.client.BulkMarkRead(context.Background(), readProjectID, []string{threadID}); err != nil {
@@ -1669,11 +1691,16 @@ func (s *chatState) selectThreadState(threadID string, knownEmpty bool, expected
 			queueItems, qErr := s.client.Queue(ctx, tid)
 
 			s.mu.Lock()
+			clearedLoading := false
 			if s.watchSeq == seq && s.timelineLoadingThread == tid {
 				s.timelineLoadingThread = ""
+				clearedLoading = true
 			}
 			if s.closed || s.watchSeq != seq || s.selectedThreadID != tid {
 				s.mu.Unlock()
+				if clearedLoading {
+					s.publishTimeline()
+				}
 				return
 			}
 			var loadError string
@@ -1720,6 +1747,10 @@ func (s *chatState) selectThreadState(threadID string, knownEmpty bool, expected
 			if refreshTerminalProj != "" {
 				s.refreshTerminalSessions(refreshTerminalProj)
 			}
+			s.publishTimeline()
+			if qErr == nil {
+				s.publishComposerInput()
+			}
 			s.invalidate()
 		}
 
@@ -1754,6 +1785,7 @@ func (s *chatState) selectThreadState(threadID string, knownEmpty bool, expected
 				s.pruneApprovalDraftsLocked()
 			}
 			s.mu.Unlock()
+			s.publishTimeline()
 			s.invalidate()
 		}
 	}(threadID)
@@ -2001,6 +2033,9 @@ func (s *chatState) onWatchUpdate(update ThreadUpdate) {
 	if refreshDecision {
 		time.AfterFunc(stewardDecisionCountRefresh, s.refreshStewardDecisionCount)
 	}
+	s.publishCatalog()
+	s.publishTimeline()
+	s.publishComposerInput()
 	s.invalidate()
 
 	if resyncThreadID != "" {
@@ -2064,6 +2099,7 @@ func (s *chatState) reloadMessagesAfterResync(threadID string) {
 		s.markRevealBaselineLocked(s.messages)
 		s.toolDiff = toolDiffState{generation: s.toolDiff.generation + 1}
 		s.mu.Unlock()
+		s.publishTimeline()
 		s.invalidate()
 	}(threadID, seq)
 }
@@ -2077,6 +2113,7 @@ func (s *chatState) onWatchApprovals(threadID string, approvals []Approval) {
 		s.pruneApprovalDraftsLocked()
 	}
 	s.mu.Unlock()
+	s.publishTimeline()
 	s.invalidate()
 }
 
@@ -2327,6 +2364,7 @@ func (s *chatState) addProject(path string) {
 		}
 		s.collapsedProj[proj.ID] = false // 展开新项目
 		s.mu.Unlock()
+		s.publishSidebarLayout()
 
 		// 创建请求期间不让列表刷新自动切换会话。
 		s.createThread(proj.ID)
@@ -2511,6 +2549,7 @@ func (s *chatState) sendMessage(text string) {
 	if !ok {
 		return
 	}
+	s.publishComposerInput()
 
 	go func() {
 		ctx := context.Background()
@@ -2518,6 +2557,9 @@ func (s *chatState) sendMessage(text string) {
 			s.mu.Lock()
 			s.finishOutgoingMessageLocked(tid, text, localIDs, false, err, locale.T("cmpErrSendMessage"))
 			s.mu.Unlock()
+			s.publishComposerInput()
+			s.publishTimeline()
+			s.publishCatalog()
 			s.invalidate()
 			return
 		}
@@ -2526,6 +2568,9 @@ func (s *chatState) sendMessage(text string) {
 			s.mu.Lock()
 			s.finishOutgoingMessageLocked(tid, text, localIDs, false, err, locale.T("cmpErrSendMessage"))
 			s.mu.Unlock()
+			s.publishComposerInput()
+			s.publishTimeline()
+			s.publishCatalog()
 			s.invalidate()
 			return
 		}
@@ -2552,6 +2597,9 @@ func (s *chatState) sendMessage(text string) {
 			// 发送成功后草稿已清空，后台补一次落盘（内部自行加锁）。
 			s.persistDraftsAsync()
 		}
+		s.publishComposerInput()
+		s.publishTimeline()
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }
@@ -2629,14 +2677,18 @@ func (s *chatState) uploadPendingAttachments(ctx context.Context, tid string, lo
 			}
 			return false
 		}
+		updatedCurrent := false
 		if s.selectedThreadID == tid {
-			update(s.attachments)
+			updatedCurrent = update(s.attachments)
 		} else if draft, ok := s.drafts[tid]; ok {
 			if update(draft.Attachments) {
 				s.drafts[tid] = draft
 			}
 		}
 		s.mu.Unlock()
+		if updatedCurrent {
+			s.publishComposerInput()
+		}
 	}
 
 	uploadOne := func(spec pendingAttachmentUploadSpec) (string, error) {
@@ -2709,6 +2761,7 @@ func (s *chatState) sendTextOnly(text string) {
 	s.scrollToEnd = true
 	s.armChatAnchor(tid)
 	s.mu.Unlock()
+	s.publishComposerInput()
 
 	go func() {
 		ctx := context.Background()
@@ -2734,6 +2787,9 @@ func (s *chatState) sendTextOnly(text string) {
 			s.toastMessage = locale.T("cmpErrSendMessageWithErr", "err", err.Error())
 		}
 		s.mu.Unlock()
+		s.publishComposerInput()
+		s.publishTimeline()
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }
@@ -2896,6 +2952,7 @@ func (s *chatState) respondApproval(a Approval, optionID string) {
 	s.mu.Lock()
 	s.respondingApproval++
 	s.mu.Unlock()
+	s.publishTimeline()
 	s.invalidate()
 
 	go func() {
@@ -2920,6 +2977,7 @@ func (s *chatState) respondApproval(a Approval, optionID string) {
 			}
 		}
 		s.mu.Unlock()
+		s.publishTimeline()
 		s.invalidate()
 	}()
 }
@@ -2944,6 +3002,10 @@ func (s *chatState) respondAnswers(a Approval, optionID string, answers map[stri
 	}
 	s.respondingApproval++
 	s.mu.Unlock()
+	s.publishTimeline()
+	if a.Kind == ApprovalKindPlan {
+		s.publishComposerInput()
+	}
 	s.invalidate()
 
 	go func() {
@@ -2970,6 +3032,7 @@ func (s *chatState) respondAnswers(a Approval, optionID string, answers map[stri
 			s.recordAnsweredQuestion(a, answers, skip)
 		}
 		s.mu.Unlock()
+		s.publishTimeline()
 		s.invalidate()
 	}()
 }
@@ -3099,6 +3162,7 @@ func (s *chatState) stopCurrent(tryRecall bool) {
 	recall := tryRecall && canRecallTurn(s.messages)
 	s.scheduleStoppingTimeoutLocked(s.stoppingSince)
 	s.mu.Unlock()
+	s.publishComposerInput()
 	s.invalidate()
 
 	go func() {
@@ -3150,6 +3214,9 @@ func (s *chatState) stopCurrent(tryRecall bool) {
 			s.interrupted[tid] = true
 		}
 		s.mu.Unlock()
+		s.publishComposerInput()
+		s.publishTimeline()
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }
@@ -3224,6 +3291,7 @@ func (s *chatState) scheduleStoppingTimeoutLocked(started time.Time) {
 		}
 		s.mu.Unlock()
 		if expired {
+			s.publishComposerInput()
 			s.invalidate()
 		}
 	})
@@ -3354,6 +3422,7 @@ func (s *chatState) steerMessage(text string) {
 	if !ok {
 		return
 	}
+	s.publishComposerInput()
 
 	go func() {
 		ctx := context.Background()
@@ -3371,6 +3440,9 @@ func (s *chatState) steerMessage(text string) {
 			// 发送成功后草稿已清空，后台补一次落盘（内部自行加锁）。
 			s.persistDraftsAsync()
 		}
+		s.publishComposerInput()
+		s.publishTimeline()
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }
@@ -3387,6 +3459,7 @@ func (s *chatState) enqueueMessage(text string) {
 	if !ok {
 		return
 	}
+	s.publishComposerInput()
 
 	go func() {
 		ctx := context.Background()
@@ -3404,6 +3477,9 @@ func (s *chatState) enqueueMessage(text string) {
 			// 入队成功后草稿已清空，后台补一次落盘（内部自行加锁）。
 			s.persistDraftsAsync()
 		}
+		s.publishComposerInput()
+		s.publishTimeline()
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }
@@ -3420,6 +3496,7 @@ func (s *chatState) injectMessage(text string) {
 	if !ok {
 		return
 	}
+	s.publishComposerInput()
 
 	go func() {
 		ctx := context.Background()
@@ -3442,12 +3519,21 @@ func (s *chatState) injectMessage(text string) {
 			// 发送成功后草稿已清空，后台补一次落盘（内部自行加锁）。
 			s.persistDraftsAsync()
 		}
+		s.publishComposerInput()
+		s.publishTimeline()
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }
 
 // beginEditQueued 开始编辑指定排队跟进项，暂存当前草稿并回填排队项文本到输入框。
 func (s *chatState) beginEditQueued(followUpID string) {
+	var post func()
+	defer func() {
+		if post != nil {
+			post()
+		}
+	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tid := s.selectedThreadID
@@ -3508,9 +3594,11 @@ func (s *chatState) beginEditQueued(followUpID string) {
 				}
 			}
 			s.mu.Unlock()
+			s.publishComposerInput()
 			s.invalidate()
 		}()
 	}
+	post = s.publishComposerInputLocked()
 }
 
 // editingQueuedID 返回当前会话正在编辑的排队消息 ID；若未在当前会话编辑则返回空字符串。
@@ -3526,11 +3614,12 @@ func (s *chatState) editingQueuedID() string {
 // cancelQueuedEdit 取消排队消息编辑，恢复暂存的草稿并清空编辑态。
 func (s *chatState) cancelQueuedEdit() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	stash := s.editStashDraft
 	s.clearEditingStateLocked()
 	s.pendingDraftFill = &stash
 	s.pendingDraftFillIfEmpty = false
+	s.mu.Unlock()
+	s.publishComposerInput()
 	s.invalidate()
 }
 
@@ -3571,6 +3660,7 @@ func (s *chatState) saveQueuedEdit(text string) {
 	generation := s.editGeneration
 	s.sending = true
 	s.mu.Unlock()
+	s.publishComposerInput()
 
 	go func() {
 		ctx := context.Background()
@@ -3587,6 +3677,7 @@ func (s *chatState) saveQueuedEdit(text string) {
 		s.sending = false
 		if s.editGeneration != generation || s.selectedThreadID != tid {
 			s.mu.Unlock()
+			s.publishComposerInput()
 			s.invalidate()
 			return
 		}
@@ -3599,6 +3690,7 @@ func (s *chatState) saveQueuedEdit(text string) {
 			s.toastMessage = locale.T("cmpErrQueueSaveFailed", "err", err.Error())
 		}
 		s.mu.Unlock()
+		s.publishComposerInput()
 		s.invalidate()
 	}()
 }
@@ -3661,6 +3753,7 @@ func (s *chatState) clearQueue() {
 		}
 	}
 	s.mu.Unlock()
+	s.publishComposerInput()
 	s.invalidate()
 
 	if len(ids) == 0 {
@@ -3732,6 +3825,7 @@ func (s *chatState) recallAllQueued() {
 		s.takeQueuedLocked(tid, item.ID)
 	}
 	s.mu.Unlock()
+	s.publishComposerInput()
 	s.invalidate()
 	go func() {
 		defer func() { s.mu.Lock(); s.recallAllInflight = false; s.mu.Unlock(); s.invalidate() }()
@@ -3797,6 +3891,7 @@ func (s *chatState) recallAllQueued() {
 			s.syncDraftTags()
 			s.noteComposerDraft(tid, draft)
 		}
+		s.publishComposerInput()
 		s.invalidate()
 		if failed {
 			return
@@ -3828,6 +3923,7 @@ func (s *chatState) continueLastTurn() {
 	s.sending = true
 	s.scrollToEnd = true
 	s.mu.Unlock()
+	s.publishComposerInput()
 	s.invalidate()
 
 	go func() {
@@ -3845,6 +3941,9 @@ func (s *chatState) continueLastTurn() {
 			}
 		}
 		s.mu.Unlock()
+		s.publishComposerInput()
+		s.publishTimeline()
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }
@@ -3858,6 +3957,7 @@ func (s *chatState) removeQueued(id string) {
 	if !ok {
 		return
 	}
+	s.publishComposerInput()
 	s.invalidate()
 	go func() {
 		if err := s.client.RemoveQueued(context.Background(), tid, id); err != nil {
@@ -3888,6 +3988,7 @@ func (s *chatState) sendQueuedNow(id string) {
 		s.mu.Lock()
 		s.markThreadRunningOptimisticallyLocked(tid)
 		s.mu.Unlock()
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }
@@ -3922,6 +4023,7 @@ func (s *chatState) toggleSidebar() {
 	s.mu.Lock()
 	s.sidebarCollapsed = !s.sidebarCollapsed
 	s.mu.Unlock()
+	s.publishSidebarLayout()
 	s.invalidate()
 }
 
@@ -3932,6 +4034,7 @@ func (s *chatState) openRenameModal(id, currentTitle string) {
 	s.renameThreadID = id
 	s.renameThreadTitle = currentTitle
 	s.mu.Unlock()
+	s.publishSidebarLayout()
 	s.invalidate()
 }
 
@@ -3942,6 +4045,7 @@ func (s *chatState) closeRenameModal() {
 	s.renameThreadID = ""
 	s.renameThreadTitle = ""
 	s.mu.Unlock()
+	s.publishSidebarLayout()
 	s.invalidate()
 }
 
@@ -3975,6 +4079,7 @@ func (s *chatState) submitRename() {
 			}
 		}
 		s.mu.Unlock()
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }
@@ -4002,6 +4107,7 @@ func (s *chatState) setThreadPinned(id string, pinned bool) {
 		}
 		s.threads = SortThreads(s.threads)
 		s.mu.Unlock()
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }
@@ -4014,8 +4120,10 @@ func (s *chatState) archiveThread(id string) {
 			return
 		}
 		s.mu.Lock()
+		clearedSelection := false
 		if s.selectedThreadID == id {
 			s.selectedThreadID = ""
+			clearedSelection = true
 			stopStewardTaskWatchLocked(s)
 			s.messages = nil
 			s.messagesRev++
@@ -4046,6 +4154,11 @@ func (s *chatState) archiveThread(id string) {
 		s.bumpThreadsRuntimeLocked()
 		s.mu.Unlock()
 		closeThreadTerminals(s, id, false)
+		if clearedSelection {
+			s.afterSelectionChange()
+			s.publishTimeline()
+		}
+		s.publishCatalog()
 		s.invalidate()
 	}()
 }
@@ -4057,6 +4170,7 @@ func (s *chatState) openDeleteModal(id, title string) {
 	s.deleteThreadID = id
 	s.deleteThreadTitle = title
 	s.mu.Unlock()
+	s.publishSidebarLayout()
 	s.invalidate()
 }
 
@@ -4067,6 +4181,7 @@ func (s *chatState) closeDeleteModal() {
 	s.deleteThreadID = ""
 	s.deleteThreadTitle = ""
 	s.mu.Unlock()
+	s.publishSidebarLayout()
 	s.invalidate()
 }
 
@@ -4098,12 +4213,19 @@ func (s *chatState) forgetDeletedThread(id string) {
 	}
 	s.mu.Lock()
 	ids := s.collectThreadFamilyLocked(id)
+	prevSelected := s.selectedThreadID
 	s.dropThreadsEverywhereLocked(ids, true)
+	selectionCleared := prevSelected != s.selectedThreadID
 	s.mu.Unlock()
 	for _, tid := range ids {
 		inspectorDeleteSession(s, tid)
 		closeThreadTerminals(s, tid, true)
 	}
+	if selectionCleared {
+		s.afterSelectionChange()
+		s.publishTimeline()
+	}
+	s.publishCatalog()
 	s.invalidate()
 }
 
@@ -4192,7 +4314,9 @@ func (s *chatState) dropThreadsEverywhereLocked(ids []string, resetSelection boo
 // 项目树、右侧面板与终端里清掉。
 func (s *chatState) confirmThreadsRemoved(ids []string) {
 	s.mu.Lock()
+	prevSelected := s.selectedThreadID
 	s.dropThreadsEverywhereLocked(ids, true)
+	selectionCleared := prevSelected != s.selectedThreadID
 	s.mu.Unlock()
 	for _, id := range ids {
 		if id == "" {
@@ -4201,6 +4325,11 @@ func (s *chatState) confirmThreadsRemoved(ids []string) {
 		inspectorDeleteSession(s, id)
 		closeThreadTerminals(s, id, true)
 	}
+	if selectionCleared {
+		s.afterSelectionChange()
+		s.publishTimeline()
+	}
+	s.publishCatalog()
 	s.invalidate()
 }
 
@@ -4211,6 +4340,7 @@ func (s *chatState) openRemoveProjectModal(id, name string) {
 	s.removeProjID = id
 	s.removeProjName = name
 	s.mu.Unlock()
+	s.publishSidebarLayout()
 	s.invalidate()
 }
 
@@ -4221,6 +4351,7 @@ func (s *chatState) closeRemoveProjectModal() {
 	s.removeProjID = ""
 	s.removeProjName = ""
 	s.mu.Unlock()
+	s.publishSidebarLayout()
 	s.invalidate()
 }
 
@@ -4240,6 +4371,7 @@ func (s *chatState) confirmRemoveProject() {
 			return
 		}
 		s.mu.Lock()
+		clearedSelection := false
 		var filteredProjs []Project
 		for _, p := range s.projects {
 			if p.ID != pid {
@@ -4251,6 +4383,7 @@ func (s *chatState) confirmRemoveProject() {
 			for _, th := range threads {
 				if th.ID == s.selectedThreadID {
 					s.selectedThreadID = ""
+					clearedSelection = true
 					stopStewardTaskWatchLocked(s)
 					s.messages = nil
 					s.messagesRev++
@@ -4277,6 +4410,12 @@ func (s *chatState) confirmRemoveProject() {
 		// 整个项目的会话都被移除：待处理请求集合必须重算。
 		s.bumpThreadsRuntimeLocked()
 		s.mu.Unlock()
+		if clearedSelection {
+			s.afterSelectionChange()
+			s.publishTimeline()
+		}
+		s.publishCatalog()
+		s.publishSidebarLayout()
 		s.invalidate()
 	}()
 }
@@ -4560,6 +4699,7 @@ func (s *chatState) syncSelectedThreadFastMode(pin ModelPin, fast bool) {
 	s.mu.Lock()
 	s.applyThreadFastModeLocked(threadID, fast, "")
 	s.mu.Unlock()
+	s.publishCatalog()
 	s.invalidate()
 }
 
@@ -4581,6 +4721,7 @@ func (s *chatState) toggleThreadFastMode(threadID string, cur bool) {
 	s.mu.Lock()
 	s.applyThreadFastModeLocked(threadID, next, "")
 	s.mu.Unlock()
+	s.publishCatalog()
 	s.invalidate()
 }
 
@@ -4609,6 +4750,7 @@ func (s *chatState) resetThreadFastMode(threadID string) {
 	s.mu.Lock()
 	s.applyThreadFastModeLocked(threadID, false, "")
 	s.mu.Unlock()
+	s.publishCatalog()
 	s.invalidate()
 }
 

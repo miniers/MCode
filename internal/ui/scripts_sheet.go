@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -63,6 +64,90 @@ type projectScriptsPreview struct {
 	onUpdate func()
 }
 
+// scriptsSheetRowRenderHook 在渲染脚本行时供测试统计重建次数，正式运行始终为 nil。
+var scriptsSheetRowRenderHook func()
+
+type scriptsSheetContentMode uint8
+
+const (
+	scriptsSheetModeLoading scriptsSheetContentMode = iota
+	scriptsSheetModeEmpty
+	scriptsSheetModeList
+)
+
+type scriptsSheetStatusKind uint8
+
+const (
+	scriptsSheetStatusNormal scriptsSheetStatusKind = iota
+	scriptsSheetStatusErr
+	scriptsSheetStatusDirty
+)
+
+type scriptsSheetSnapshot struct {
+	openMain        bool
+	openSettings    bool
+	loading         bool
+	saving          bool
+	confirmDiscard  bool
+	err             string
+	projectName     string
+	dirty           bool
+	rowErrs         []scriptsSheetRowErr
+	errSummary      string
+	expandedLocalID string
+	rowIDs          []string
+	rows            []scriptsSheetRow
+}
+
+type scriptsSheetRowSnap struct {
+	row      scriptsSheetRow
+	err      scriptsSheetRowErr
+	expanded bool
+	notFirst bool
+	found    bool
+}
+
+type scriptsSheetFooterView struct {
+	statusText   string
+	statusKind   scriptsSheetStatusKind
+	saveDisabled bool
+}
+
+func scriptsSheetSnapshotEqual(a, b scriptsSheetSnapshot) bool {
+	return a.openMain == b.openMain &&
+		a.openSettings == b.openSettings &&
+		a.loading == b.loading &&
+		a.saving == b.saving &&
+		a.confirmDiscard == b.confirmDiscard &&
+		a.err == b.err &&
+		a.projectName == b.projectName &&
+		a.dirty == b.dirty &&
+		a.errSummary == b.errSummary &&
+		a.expandedLocalID == b.expandedLocalID &&
+		slices.Equal(a.rowIDs, b.rowIDs) &&
+		slices.Equal(a.rowErrs, b.rowErrs) &&
+		slices.Equal(a.rows, b.rows)
+}
+
+func scriptsSheetSnapIsOpen(snap scriptsSheetSnapshot, inSettings bool) bool {
+	if inSettings {
+		return snap.openSettings
+	}
+	return snap.openMain
+}
+
+func scriptsSheetRowFromSnap(snap scriptsSheetSnapshot, localID string) (row scriptsSheetRow, err scriptsSheetRowErr, notFirst bool, found bool) {
+	for i := range snap.rows {
+		if snap.rows[i].localID == localID {
+			if i < len(snap.rowErrs) {
+				err = snap.rowErrs[i]
+			}
+			return snap.rows[i], err, i > 0, true
+		}
+	}
+	return scriptsSheetRow{}, scriptsSheetRowErr{}, false, false
+}
+
 // scriptsSheetState 维护脚本编辑弹窗和项目设置页脚本预览/项目选择器的状态，按 chatState 附加。
 type scriptsSheetState struct {
 	mu                sync.Mutex
@@ -83,10 +168,7 @@ type scriptsSheetState struct {
 	saving            bool
 	err               string
 
-	measuredHeadH    float32
-	measuredContentH float32
-	measuredFooterH  float32
-
+	snapSig           *ui.Signal[scriptsSheetSnapshot]
 	projectPickerOpen *ui.Signal[bool]
 	previewByProject  map[string]*projectScriptsPreview
 }
@@ -131,15 +213,102 @@ func projectPickerOpenSignal(s *chatState) *ui.Signal[bool] {
 	return st.projectPickerOpen
 }
 
+func (st *scriptsSheetState) takeSnapshot(s *chatState) scriptsSheetSnapshot {
+	st.mu.Lock()
+	rowIDs := make([]string, 0, len(st.rows))
+	rowsCopy := make([]scriptsSheetRow, 0, len(st.rows))
+	for _, r := range st.rows {
+		if r == nil {
+			continue
+		}
+		id := ensureScriptsRowLocalIDLocked(st, r)
+		rowIDs = append(rowIDs, id)
+		rowsCopy = append(rowsCopy, *r)
+	}
+	rowErrs, errSummary := scriptsSheetRowValidation(st.rows)
+	snap := scriptsSheetSnapshot{
+		openMain:        st.open && !st.inSettings,
+		openSettings:    st.open && st.inSettings,
+		loading:         st.loading,
+		saving:          st.saving,
+		confirmDiscard:  st.confirmDiscard,
+		err:             st.err,
+		dirty:           scriptsSheetDirtyLocked(st),
+		rowErrs:         rowErrs,
+		errSummary:      errSummary,
+		expandedLocalID: st.expandedLocalID,
+		rowIDs:          rowIDs,
+		rows:            rowsCopy,
+	}
+	projectID := st.projectID
+	dir := st.dir
+	st.mu.Unlock()
+	if snap.openMain || snap.openSettings {
+		snap.projectName = scriptsSheetProjectName(s, projectID, dir)
+	}
+	return snap
+}
+
+func (st *scriptsSheetState) ensureSnapSig(s *chatState) *ui.Signal[scriptsSheetSnapshot] {
+	st.mu.Lock()
+	sig := st.snapSig
+	st.mu.Unlock()
+	if sig != nil {
+		return sig
+	}
+	snap := st.takeSnapshot(s)
+	st.mu.Lock()
+	if st.snapSig == nil {
+		st.snapSig = ui.NewSignalFunc(snap, scriptsSheetSnapshotEqual)
+	}
+	sig = st.snapSig
+	st.mu.Unlock()
+	return sig
+}
+
+func (st *scriptsSheetState) publish(s *chatState) {
+	if st == nil {
+		return
+	}
+	snap := st.takeSnapshot(s)
+	st.mu.Lock()
+	sig := st.snapSig
+	st.mu.Unlock()
+	if sig == nil && (s == nil || s.uiContext() == nil) {
+		return
+	}
+	postFileManagerUI(s, nil, func() {
+		st.ensureSnapSig(s).Set(snap)
+	})
+}
+
 func invalidateScriptsSheet(s *chatState, inSettings bool) {
 	if s == nil {
 		return
 	}
+	getScriptsSheetState(s).publish(s)
 	s.invalidate()
 	if inSettings {
 		if cs := currentSettingsWindowState(); cs != nil {
 			invalidateSettingsWindow(cs)
 		}
+	}
+}
+
+// syncScriptsSheetSelectedThread 在主窗口会话切换或被清空时关闭非设置页的脚本编辑弹窗。
+func syncScriptsSheetSelectedThread(s *chatState) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	selected := s.selectedThreadID
+	s.mu.Unlock()
+	st := getScriptsSheetState(s)
+	st.mu.Lock()
+	shouldClose := st.open && !st.inSettings && st.threadID != selected
+	st.mu.Unlock()
+	if shouldClose {
+		forceCloseScriptsSheet(s)
 	}
 }
 
@@ -346,9 +515,6 @@ func openScriptsSheetTarget(s *chatState, threadID, projectID string, inSettings
 	st.confirmDiscard = false
 	st.saving = false
 	st.err = ""
-	st.measuredHeadH = 0
-	st.measuredContentH = 0
-	st.measuredFooterH = 0
 	st.mu.Unlock()
 	invalidateScriptsSheet(s, inSettings)
 
@@ -441,9 +607,6 @@ func forceCloseScriptsSheet(s *chatState) {
 	st.confirmDiscard = false
 	st.saving = false
 	st.err = ""
-	st.measuredHeadH = 0
-	st.measuredContentH = 0
-	st.measuredFooterH = 0
 	st.mu.Unlock()
 	modalDragReset(modalDragScriptsSheet)
 	invalidateScriptsSheet(s, inSettings)
@@ -485,23 +648,21 @@ func addScriptsSheetRow(s *chatState) {
 }
 
 // removeScriptsSheetRow 从列表里删掉指定行。
-func removeScriptsSheetRow(s *chatState, row *scriptsSheetRow) {
+func removeScriptsSheetRow(s *chatState, localID string) {
 	st := getScriptsSheetState(s)
 	st.mu.Lock()
 	kept := make([]*scriptsSheetRow, 0, len(st.rows))
 	for _, r := range st.rows {
-		if r != row {
+		if r == nil || ensureScriptsRowLocalIDLocked(st, r) != localID {
 			kept = append(kept, r)
 		}
 	}
 	st.rows = kept
-	if row != nil {
-		if st.expandedLocalID == row.localID {
-			st.expandedLocalID = ""
-		}
-		if st.focusNameLocalID == row.localID {
-			st.focusNameLocalID = ""
-		}
+	if st.expandedLocalID == localID {
+		st.expandedLocalID = ""
+	}
+	if st.focusNameLocalID == localID {
+		st.focusNameLocalID = ""
 	}
 	inSettings := st.inSettings
 	st.mu.Unlock()
@@ -662,11 +823,9 @@ func saveScriptsSheet(s *chatState) {
 		st.draggingLocalID = ""
 		st.dropBeforeLocalID = ""
 		st.confirmDiscard = false
-		st.measuredHeadH = 0
-		st.measuredContentH = 0
-		st.measuredFooterH = 0
 		st.mu.Unlock()
 		modalDragReset(modalDragScriptsSheet)
+		st.publish(s)
 		s.setToast(locale.T("sideScriptsSavedToast", "count", len(scripts)))
 		if curInSettings {
 			if cs := currentSettingsWindowState(); cs != nil {
@@ -708,10 +867,6 @@ func scriptsSheetInSettingsOpen(s *chatState) bool {
 	return st.open && st.inSettings
 }
 
-func scriptsSheetHeightDiffers(a, b float32) bool {
-	return a-b > 0.5 || b-a > 0.5
-}
-
 func scriptsSheetMonoFont(s *chatState) string {
 	return branchPopoverMonoFont(s)
 }
@@ -738,52 +893,22 @@ func scriptsSheetProjectName(s *chatState, projectID, dir string) string {
 }
 
 func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool) {
-	trackWin := func() {
-		if s != nil {
-			s.track()
-		}
-		if inSettings {
-			if cs := currentSettingsWindowState(); cs != nil {
-				cs.track()
-			}
-		}
-	}
-	readOpen := func() (bool, string) {
-		trackWin()
-		st.mu.Lock()
-		open := st.open && st.inSettings == inSettings
-		threadID := st.threadID
-		st.mu.Unlock()
-		return open, threadID
-	}
-	syncThreadOpen := func() bool {
-		open, threadID := readOpen()
-		if !open {
-			modalDragReset(modalDragScriptsSheet)
-			return false
-		}
-		if !inSettings {
-			// 切换会话后弹窗里的行属于旧会话的项目：直接关掉，避免存到错误的项目。
-			s.mu.Lock()
-			selected := s.selectedThreadID
-			s.mu.Unlock()
-			if selected != threadID {
-				forceCloseScriptsSheet(s)
-				return false
-			}
-		}
-		return true
-	}
+	snapSig := st.ensureSnapSig(s)
+	initSnap := snapSig.Peek()
+	initOpen := scriptsSheetSnapIsOpen(initSnap, inSettings)
+	openSig := ui.NewSignal(initOpen)
 
-	openSig := ui.NewSignal(syncThreadOpen())
-	ui.Watch(func() bool {
-		return syncThreadOpen()
+	watchChange(func() bool {
+		return scriptsSheetSnapIsOpen(snapSig.Get(), inSettings)
 	}, func(on, _ bool) {
+		if !on {
+			modalDragReset(modalDragScriptsSheet)
+		}
 		if openSig.Peek() != on {
 			openSig.Set(on)
 		}
 	})
-	ui.Watch(openSig.Get, func(on, prev bool) {
+	watchChange(openSig.Get, func(on, prev bool) {
 		if prev && !on {
 			st.mu.Lock()
 			stillOpen := st.open && st.inSettings == inSettings
@@ -803,70 +928,74 @@ func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool
 
 	winSize := ui.Current().Size()
 	Sheet(SheetProps{Key: modalDragScriptsSheet, PanelKey: "scripts-sheet", PanelLabel: "scripts-sheet", CardKey: "scripts-sheet-card", Label: "scripts-sheet-card", Open: openSig}, func() {
-		draftRev := ui.NewSignal(uint64(0))
-		bumpDraft := func() {
-			draftRev.Update(func(v uint64) uint64 { return v + 1 })
-		}
-		fitHeightSig := ui.NewSignal(float32(0))
-		readHeaderMeta := func() string {
-			trackWin()
-			st.mu.Lock()
-			projectID := st.projectID
-			dir := st.dir
-			st.mu.Unlock()
-			return scriptsSheetProjectName(s, projectID, dir)
-		}
-		readListKey := func() string {
-			trackWin()
-			st.mu.Lock()
-			loading := st.loading
-			rows := append([]*scriptsSheetRow(nil), st.rows...)
-			for _, r := range rows {
-				ensureScriptsRowLocalIDLocked(st, r)
+		projectNameMemo := ui.NewMemo(func() string {
+			return snapSig.Get().projectName
+		})
+		contentModeMemo := ui.NewMemo(func() scriptsSheetContentMode {
+			snap := snapSig.Get()
+			if snap.loading {
+				return scriptsSheetModeLoading
 			}
-			expandedLocalID := st.expandedLocalID
-			st.mu.Unlock()
-			var sb strings.Builder
-			fmt.Fprintf(&sb, "%v:%s:", loading, expandedLocalID)
-			for _, r := range rows {
-				sb.WriteString(r.localID)
-				sb.WriteByte(',')
+			if len(snap.rowIDs) == 0 {
+				return scriptsSheetModeEmpty
 			}
-			return sb.String()
-		}
-		listKeyMemo := ui.NewMemo(readListKey)
+			return scriptsSheetModeList
+		})
+		rowIDsMemo := ui.NewMemoFunc(func() []string {
+			return snapSig.Get().rowIDs
+		}, slices.Equal[[]string])
+		footerMemo := ui.NewMemo(func() scriptsSheetFooterView {
+			snap := snapSig.Get()
+			statusText := locale.T("sideScriptsCount", "count", len(snap.rows))
+			statusKind := scriptsSheetStatusNormal
+			switch {
+			case snap.err != "":
+				statusText = snap.err
+				statusKind = scriptsSheetStatusErr
+			case snap.errSummary != "":
+				statusText = snap.errSummary
+				statusKind = scriptsSheetStatusErr
+			case snap.dirty:
+				statusText = locale.T("sideScriptsUnsaved")
+				statusKind = scriptsSheetStatusDirty
+			}
+			saveDisabled := snap.saving || snap.loading || (len(snap.rows) > 0 && snap.errSummary != "")
+			return scriptsSheetFooterView{
+				statusText:   statusText,
+				statusKind:   statusKind,
+				saveDisabled: saveDisabled,
+			}
+		})
 		sortableScope := fmt.Sprintf("scripts-sheet-%p", st)
 
-		cardH := func() float32 {
-			sz := winSize.Get()
-			maxH := min(scriptsSheetMaxHeight, max(scriptsSheetMinHeight, sz.Height-scriptsSheetWindowHeightInset))
-			_, height := modalResizeSize(modalDragScriptsSheet, scriptsSheetDefaultWidth, min(scriptsSheetMinHeight, maxH), 360, scriptsSheetMinHeight, sz.Width, sz.Height)
-			if !modalResizeUserHeight(modalDragScriptsSheet) {
-				if fh := fitHeightSig.Get(); fh > 0 {
-					height = max(scriptsSheetMinHeight, min(fh, maxH))
-				}
-			}
-			return height
-		}
-
-		var head, content, footer ui.Element
 		ui.Column().Style(func() ui.Style {
 			sz := winSize.Get()
 			maxH := min(scriptsSheetMaxHeight, max(scriptsSheetMinHeight, sz.Height-scriptsSheetWindowHeightInset))
-			width, _ := modalResizeSize(modalDragScriptsSheet, scriptsSheetDefaultWidth, min(scriptsSheetMinHeight, maxH), 360, scriptsSheetMinHeight, sz.Width, sz.Height)
-			return ui.Style{Width: style.Px(width), Height: style.Px(cardH()), Grow: 1, MinHeight: style.Px(0)}
+			minH := min(scriptsSheetMinHeight, maxH)
+			width, height := modalResizeSize(modalDragScriptsSheet, scriptsSheetDefaultWidth, minH, 360, scriptsSheetMinHeight, sz.Width, sz.Height)
+			st := ui.Style{
+				Width:     style.Px(width),
+				MinHeight: style.Px(minH),
+				MaxHeight: style.Px(maxH),
+			}
+			if modalResizeUserHeight(modalDragScriptsSheet) {
+				st.Height = style.Px(height)
+			}
+			return st
 		}).Children(func() {
 			// 标题行同时是弹窗的拖拽把手。
-			head = modalDragHandle(modalDragScriptsSheet, ui.Row().Key("scripts-sheet-header").
+			modalDragHandle(modalDragScriptsSheet, ui.Row().Key("scripts-sheet-header").
 				Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Align: style.Center, Gap: Space3, NoShrink: true}).
 				Children(func() {
 					ui.Row().Key("scripts-sheet-header-left").
 						Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Align: style.Center, Gap: Space2}).
 						Children(func() {
 							ui.Text(locale.T("sideScriptsTitle")).
-								Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
+								Style(func() ui.Style {
+									return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1}
+								})
 							ui.Dynamic(func() {
-								if projectName := readHeaderMeta(); projectName != "" {
+								if projectName := projectNameMemo.Get(); projectName != "" {
 									Badge("scripts-sheet-project-badge", projectName, ToneNeutral)
 								}
 							})
@@ -882,216 +1011,158 @@ func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool
 						},
 					}).Style(ui.Style{NoShrink: true})
 				}))
-			ui.Box().Key("scripts-sheet-head-rule").Style(ui.Style{Height: style.Px(Hairline), Background: ThemeHairline(), NoShrink: true})
+			ui.Box().Key("scripts-sheet-head-rule").Style(func() ui.Style {
+				return ui.Style{Height: style.Px(Hairline), Background: ThemeHairline(), NoShrink: true}
+			})
 
 			ui.ScrollView().Key("scripts-sheet-scroll").
 				Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}).
 				Children(func() {
-					content = ui.Column().Key("scripts-sheet-content").
-						Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space3})
-					content.Children(func() {
-						ui.Dynamic(func() {
-							_ = listKeyMemo.Get()
-							st.mu.Lock()
-							loading := st.loading
-							rows := append([]*scriptsSheetRow(nil), st.rows...)
-							for _, r := range rows {
-								ensureScriptsRowLocalIDLocked(st, r)
-							}
-							expandedLocalID := st.expandedLocalID
-							st.mu.Unlock()
-							if loading {
-								ui.Row().Key("scripts-sheet-loading-wrap").
-									Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, 0), Align: style.Center}).
-									Children(func() {
-										LoadingIndicator("scripts-sheet-loading", locale.T("sideScriptsLoading"), IconSM, ThemeSecondaryText())
+					ui.Column().Key("scripts-sheet-content").
+						Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space3}).
+						Children(func() {
+							ui.Dynamic(func() {
+								switch contentModeMemo.Get() {
+								case scriptsSheetModeLoading:
+									ui.Row().Key("scripts-sheet-loading-wrap").
+										Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, 0), Align: style.Center}).
+										Children(func() {
+											LoadingIndicator("scripts-sheet-loading", locale.T("sideScriptsLoading"), IconSM, ThemeSecondaryText())
+										})
+								case scriptsSheetModeEmpty:
+									ui.Column().Key("scripts-sheet-empty-card").
+										Style(func() ui.Style {
+											return ui.Style{Width: style.Fill, Padding: style.Pad(Space7, Space5), Radius: RadiusMD, BorderWidth: Hairline, BorderColor: ThemeBorder(), BorderStyle: style.Dashed, Align: style.Center, Gap: Space3}
+										}).
+										Children(func() {
+											ui.Row().Key("scripts-sheet-empty-icon").
+												Style(func() ui.Style {
+													return ui.Style{Width: style.Px(scriptsSheetEmptyIconBoxSize), Height: style.Px(scriptsSheetEmptyIconBoxSize), Radius: RadiusMD, Background: ThemeHover(), Justify: style.Center, Align: style.Center}
+												}).
+												Children(func() {
+													ui.Icon(IconTerminal()).Style(func() ui.Style {
+														return ui.Style{Width: style.Px(IconLG), Height: style.Px(IconLG), TextColor: ThemeTertiaryText()}
+													})
+												})
+											ui.Text(locale.T("sideScriptsEmpty")).
+												Style(func() ui.Style {
+													return ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemeSecondaryText()}
+												})
+											Button(ButtonOpts{
+												Icon:    IconPlus(),
+												Text:    locale.T("sideScriptsAdd"),
+												Label:   locale.T("sideScriptsAdd"),
+												Variant: ButtonSecondary,
+												Size:    ControlSM,
+												OnClick: func() {
+													addScriptsSheetRow(s)
+												},
+											}).Key("scripts-sheet-empty-add")
+										})
+								case scriptsSheetModeList:
+									listBox := ui.Column().Key("scripts-sheet-list").
+										Style(func() ui.Style {
+											return ui.Style{Width: style.Fill, Radius: RadiusMD, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeHairline(), Overflow: style.Clip}
+										})
+									SortableTarget(listBox, sortableScope, "", nil, func(draggedID string) {
+										st.mu.Lock()
+										before := st.dropBeforeLocalID
+										st.dropBeforeLocalID = ""
+										st.draggingLocalID = ""
+										st.mu.Unlock()
+										st.publish(s)
+										if before != "" && before != draggedID {
+											moveScriptsSheetRow(s, draggedID, before)
+										}
 									})
-								return
-							}
-							if len(rows) == 0 {
-								ui.Column().Key("scripts-sheet-empty-card").
-									Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space7, Space5), Radius: RadiusMD, BorderWidth: Hairline, BorderColor: ThemeBorder(), BorderStyle: style.Dashed, Align: style.Center, Gap: Space3}).
-									Children(func() {
-										ui.Row().Key("scripts-sheet-empty-icon").
-											Style(ui.Style{Width: style.Px(scriptsSheetEmptyIconBoxSize), Height: style.Px(scriptsSheetEmptyIconBoxSize), Radius: RadiusMD, Background: ThemeHover(), Justify: style.Center, Align: style.Center}).
-											Children(func() {
-												ui.Icon(IconTerminal()).Style(ui.Style{Width: style.Px(IconLG), Height: style.Px(IconLG), TextColor: ThemeTertiaryText()})
+									listBox.Children(func() {
+										ui.For(rowIDsMemo, func(localID string) string { return localID }, func(localID string) {
+											renderScriptsSheetRow(s, st, snapSig, sortableScope, localID)
+										})
+										ui.Box().Key("scripts-sheet-add-divider").
+											Style(func() ui.Style {
+												return ui.Style{Height: style.Px(Hairline), Width: style.Fill, Background: ThemeHairline()}
 											})
-										ui.Text(locale.T("sideScriptsEmpty")).
-											Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemeSecondaryText()})
-										Button(ButtonOpts{
-											Icon:    IconPlus(),
-											Text:    locale.T("sideScriptsAdd"),
-											Label:   locale.T("sideScriptsAdd"),
-											Variant: ButtonSecondary,
-											Size:    ControlSM,
-											OnClick: func() {
-												addScriptsSheetRow(s)
-											},
-										}).Key("scripts-sheet-empty-add")
+										addHovered := ui.NewSignal(false)
+										addRow := ui.ButtonBase().Key("scripts-sheet-add").
+											Style(func() ui.Style {
+												st := ui.Style{Width: style.Fill, Height: style.Px(scriptsSheetAddRowHeight), Padding: style.Pad(0, Space4), Gap: Space2, Align: style.Center, Justify: style.Start, Cursor: style.CursorPointer}
+												if addHovered.Get() {
+													st.Background = ThemeHover()
+												}
+												return st
+											}).Label(locale.T("sideScriptsAdd")).
+											OnHover(addHovered.Set)
+										focusRing(addRow)
+										addRow.OnClick(func() {
+											addScriptsSheetRow(s)
+										})
+										addRow.Children(func() {
+											addFg := func() style.Color {
+												if addHovered.Get() {
+													return ThemeAccent()
+												}
+												return ThemeSecondaryText()
+											}
+											ui.Icon(IconPlus()).Style(func() ui.Style {
+												return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: addFg()}
+											})
+											ui.Text(locale.T("sideScriptsAdd")).Style(func() ui.Style {
+												return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: addFg()}
+											})
+										})
 									})
-								return
-							}
-
-							listBox := ui.Column().Key("scripts-sheet-list").
-								Style(ui.Style{Width: style.Fill, Radius: RadiusMD, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeHairline(), Overflow: style.Clip})
-							SortableTarget(listBox, sortableScope, "", nil, func(draggedID string) {
-								st.mu.Lock()
-								before := st.dropBeforeLocalID
-								st.dropBeforeLocalID = ""
-								st.draggingLocalID = ""
-								st.mu.Unlock()
-								if before != "" && before != draggedID {
-									moveScriptsSheetRow(s, draggedID, before)
 								}
-							})
-							listBox.Children(func() {
-								for i, row := range rows {
-									if i > 0 {
-										ui.Box().Key("scripts-sheet-divider-" + row.localID).
-											Style(ui.Style{Height: style.Px(Hairline), Width: style.Fill, Background: ThemeHairline()})
-									}
-									renderScriptsSheetRow(s, st, sortableScope, row, row.localID == expandedLocalID, trackWin, draftRev, bumpDraft)
-								}
-								ui.Box().Key("scripts-sheet-add-divider").
-									Style(ui.Style{Height: style.Px(Hairline), Width: style.Fill, Background: ThemeHairline()})
-								addHovered := ui.NewSignal(false)
-								addRow := ui.ButtonBase().Key("scripts-sheet-add").
-									Style(func() ui.Style {
-										st := ui.Style{Width: style.Fill, Height: style.Px(scriptsSheetAddRowHeight), Padding: style.Pad(0, Space4), Gap: Space2, Align: style.Center, Justify: style.Start, Cursor: style.CursorPointer}
-										if addHovered.Get() {
-											st.Background = ThemeHover()
-										}
-										return st
-									}).Label(locale.T("sideScriptsAdd")).
-									OnHover(addHovered.Set)
-								focusRing(addRow)
-								addRow.OnClick(func() {
-									addScriptsSheetRow(s)
-								})
-								addRow.Children(func() {
-									addFg := func() style.Color {
-										if addHovered.Get() {
-											return ThemeAccent()
-										}
-										return ThemeSecondaryText()
-									}
-									ui.Icon(IconPlus()).Style(func() ui.Style {
-										return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: addFg()}
-									})
-									ui.Text(locale.T("sideScriptsAdd")).Style(func() ui.Style {
-										return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: addFg()}
-									})
-								})
 							})
 						})
-					})
 				})
 
-			ui.Box().Key("scripts-sheet-footer-rule").Style(ui.Style{Height: style.Px(Hairline), Background: ThemeHairline(), NoShrink: true})
-			readFooter := func() (string, style.Color, bool, bool, bool) {
-				trackWin()
-				_ = draftRev.Get()
-				st.mu.Lock()
-				loading := st.loading
-				rows := append([]*scriptsSheetRow(nil), st.rows...)
-				dirty := scriptsSheetDirtyLocked(st)
-				saving := st.saving
-				errText := st.err
-				st.mu.Unlock()
-				_, note := scriptsSheetRowValidation(rows)
-				statusText := locale.T("sideScriptsCount", "count", len(rows))
-				statusColor := ThemeTertiaryText()
-				switch {
-				case errText != "":
-					statusText = errText
-					statusColor = ThemeDanger()
-				case note != "":
-					statusText = note
-					statusColor = ThemeDanger()
-				case dirty:
-					statusText = locale.T("sideScriptsUnsaved")
-					statusColor = ThemeWarning()
-				}
-				saveDisabled := saving || loading || (len(rows) > 0 && note != "")
-				return statusText, statusColor, saving, saveDisabled, dirty
-			}
-			footer = ui.Row().Key("scripts-sheet-footer").
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space5), Align: style.Center, Gap: Space3, NoShrink: true})
-			footer.Children(func() {
-				ui.Text(func() string {
-					text, _, _, _, _ := readFooter()
-					return text
-				}).Style(func() ui.Style {
-					_, color, _, _, _ := readFooter()
-					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color, Grow: 1, MinWidth: style.Px(0), MaxLines: 1}
-				})
-
-				Button(ButtonOpts{
-					Text:    locale.T("commonCancel"),
-					Label:   locale.T("sideScriptsCancelEdit"),
-					Variant: ButtonSecondary,
-					OnClick: func() {
-						closeScriptsSheet(s)
-					},
-				}).Key("scripts-sheet-cancel")
-				Button(ButtonOpts{
-					Text:     locale.T("commonSave"),
-					Label:    locale.T("sideScriptsSaveLabel"),
-					Disabled: func() bool { _, _, _, dis, _ := readFooter(); return dis },
-					Variant:  ButtonPrimary,
-					OnClick: func() {
-						saveScriptsSheet(s)
-					},
-				}).Key("scripts-sheet-save")
+			ui.Box().Key("scripts-sheet-footer-rule").Style(func() ui.Style {
+				return ui.Style{Height: style.Px(Hairline), Background: ThemeHairline(), NoShrink: true}
 			})
-		})
-		type fitHeightDeps struct {
-			listKey  string
-			draftRev uint64
-		}
-		ui.Watch(func() fitHeightDeps {
-			return fitHeightDeps{
-				listKey:  listKeyMemo.Get(),
-				draftRev: draftRev.Get(),
-			}
-		}, func(_, _ fitHeightDeps) {
-			if !head.Valid() || !content.Valid() || !footer.Valid() {
-				return
-			}
-			hh := head.LayoutBounds().H + Hairline
-			ch := content.LayoutBounds().H
-			fh := Hairline + footer.LayoutBounds().H
-			if hh <= 0 || fh <= 0 {
-				return
-			}
-			st.mu.Lock()
-			measureChanged := st.open && (scriptsSheetHeightDiffers(st.measuredHeadH, hh) ||
-				scriptsSheetHeightDiffers(st.measuredContentH, ch) ||
-				scriptsSheetHeightDiffers(st.measuredFooterH, fh))
-			if st.open {
-				st.measuredHeadH = hh
-				st.measuredContentH = ch
-				st.measuredFooterH = fh
-			}
-			st.mu.Unlock()
-			total := hh + ch + fh
-			if (measureChanged || scriptsSheetHeightDiffers(fitHeightSig.Peek(), total)) && !modalResizeUserHeight(modalDragScriptsSheet) {
-				fitHeightSig.Set(total)
-			}
+			ui.Row().Key("scripts-sheet-footer").
+				Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space5), Align: style.Center, Gap: Space3, NoShrink: true}).
+				Children(func() {
+					ui.Text(func() string {
+						return footerMemo.Get().statusText
+					}).Style(func() ui.Style {
+						color := ThemeTertiaryText()
+						switch footerMemo.Get().statusKind {
+						case scriptsSheetStatusErr:
+							color = ThemeDanger()
+						case scriptsSheetStatusDirty:
+							color = ThemeWarning()
+						}
+						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color, Grow: 1, MinWidth: style.Px(0), MaxLines: 1}
+					})
+
+					Button(ButtonOpts{
+						Text:    locale.T("commonCancel"),
+						Label:   locale.T("sideScriptsCancelEdit"),
+						Variant: ButtonSecondary,
+						OnClick: func() {
+							closeScriptsSheet(s)
+						},
+					}).Key("scripts-sheet-cancel")
+					Button(ButtonOpts{
+						Text:     locale.T("commonSave"),
+						Label:    locale.T("sideScriptsSaveLabel"),
+						Disabled: func() bool { return footerMemo.Get().saveDisabled },
+						Variant:  ButtonPrimary,
+						OnClick: func() {
+							saveScriptsSheet(s)
+						},
+					}).Key("scripts-sheet-save")
+				})
 		})
 		modalResizeGripsMin(modalDragScriptsSheet, scriptsSheetDefaultWidth, scriptsSheetMinHeight, 360, scriptsSheetMinHeight)
 	})
 
-	readConfirmDiscard := func() bool {
-		trackWin()
-		st.mu.Lock()
-		confirmDiscard := st.open && st.inSettings == inSettings && st.confirmDiscard
-		st.mu.Unlock()
-		return confirmDiscard
-	}
-	confirmDiscardSig := ui.NewSignal(readConfirmDiscard())
-	ui.Watch(readConfirmDiscard, func(on, _ bool) {
+	confirmDiscardSig := ui.NewSignal(initOpen && initSnap.confirmDiscard)
+	watchChange(func() bool {
+		snap := snapSig.Get()
+		return scriptsSheetSnapIsOpen(snap, inSettings) && snap.confirmDiscard
+	}, func(on, _ bool) {
 		if confirmDiscardSig.Peek() != on {
 			confirmDiscardSig.Set(on)
 		}
@@ -1120,10 +1191,12 @@ func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool
 
 func renderScriptsDropIndicator(key string) {
 	ui.Box().Key(key).
-		Style(ui.Style{Width: style.Fill, Height: style.Px(Space0), Background: ThemeAccent()})
+		Style(func() ui.Style {
+			return ui.Style{Width: style.Fill, Height: style.Px(Space0), Background: ThemeAccent()}
+		})
 }
 
-func renderScriptsSheetTextInput(key string, sig *ui.Signal[string], label, placeholder, monoFont string, autoFocus bool) {
+func renderScriptsSheetTextInput(key string, sig *ui.Signal[string], label, placeholder, monoFont string, autoFocus bool) ui.Element {
 	hovered := ui.NewSignal(false)
 	focused := ui.NewSignal(false)
 	winActive := ui.Current().WindowActive()
@@ -1142,29 +1215,32 @@ func renderScriptsSheetTextInput(key string, sig *ui.Signal[string], label, plac
 		}).OnHover(hovered.Set)
 
 	var in *ui.TextInputElement
+	var inEl ui.Element
 	row.Children(func() {
 		in = ui.TextInput(sig)
 		in.Placeholder(placeholder)
 		if autoFocus {
 			in.AutoFocus()
 		}
-		in.Key(key)
-		st := ui.Style{
-			PlaceholderColor: ThemeTertiaryText(),
-			TextColor:        ThemePrimaryText(),
-			Background:       style.Transparent,
-			BorderColor:      style.Transparent,
-			Padding:          style.Pad(0),
-			Grow:             1,
-			FontSize:         uiFont(TypeBody),
-		}
-		if monoFont != "" {
-			st.Font = monoFont
-			st.FontSize = uiFont(TypeCode)
-		}
-		in.Style(st)
+		inEl = in.Key(key)
+		inEl.Style(func() ui.Style {
+			st := ui.Style{
+				PlaceholderColor: ThemeTertiaryText(),
+				TextColor:        ThemePrimaryText(),
+				Background:       style.Transparent,
+				BorderColor:      style.Transparent,
+				Padding:          style.Pad(0),
+				Grow:             1,
+				FontSize:         uiFont(TypeBody),
+			}
+			if monoFont != "" {
+				st.Font = monoFont
+				st.FontSize = uiFont(TypeCode)
+			}
+			return st
+		})
 		if label != "" {
-			in.Label(label)
+			inEl.Label(label)
 		}
 		in.OnFocus(focused.Set)
 		if autoFocus {
@@ -1176,53 +1252,92 @@ func renderScriptsSheetTextInput(key string, sig *ui.Signal[string], label, plac
 			in.Focus()
 		}
 	})
+	return inEl
 }
 
 // renderScriptsSheetRow 渲染脚本弹窗里的一行：收起态为把手 + 名称/等宽命令 + hover 删除按钮，点击展开手风琴编辑。
-func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, sortableScope string, row *scriptsSheetRow, expanded bool, trackWin func(), draftRev *ui.Signal[uint64], bumpDraft func()) {
-	if row == nil {
+func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Signal[scriptsSheetSnapshot], sortableScope, localID string) {
+	if localID == "" {
 		return
 	}
-	localID := row.localID
+	if scriptsSheetRowRenderHook != nil {
+		scriptsSheetRowRenderHook()
+	}
 	monoFont := scriptsSheetMonoFont(s)
+	initRow, _, _, _ := scriptsSheetRowFromSnap(snapSig.Peek(), localID)
 
-	nameSig := ui.NewSignal(row.name)
-	cmdSig := ui.NewSignal(row.command)
-	runSig := ui.NewSignal(row.runOnCreate)
+	rowSnapMemo := ui.NewMemo(func() scriptsSheetRowSnap {
+		snap := snapSig.Get()
+		r, err, notFirst, found := scriptsSheetRowFromSnap(snap, localID)
+		return scriptsSheetRowSnap{
+			row:      r,
+			err:      err,
+			expanded: snap.expandedLocalID == localID,
+			notFirst: notFirst,
+			found:    found,
+		}
+	})
+	expandedFn := func() bool {
+		return rowSnapMemo.Get().expanded
+	}
+
+	nameSig := ui.NewSignal(initRow.name)
+	cmdSig := ui.NewSignal(initRow.command)
+	runSig := ui.NewSignal(initRow.runOnCreate)
+
 	watchChange(nameSig.Get, func(v, _ string) {
 		st.mu.Lock()
-		row.name = v
+		changed := false
+		if idx := scriptsSheetRowIndexByLocalIDLocked(st, localID); idx >= 0 && st.rows[idx].name != v {
+			st.rows[idx].name = v
+			changed = true
+		}
 		st.mu.Unlock()
-		bumpDraft()
+		if changed {
+			st.publish(s)
+		}
 	})
 	watchChange(cmdSig.Get, func(v, _ string) {
 		st.mu.Lock()
-		row.command = v
+		changed := false
+		if idx := scriptsSheetRowIndexByLocalIDLocked(st, localID); idx >= 0 && st.rows[idx].command != v {
+			st.rows[idx].command = v
+			changed = true
+		}
 		st.mu.Unlock()
-		bumpDraft()
+		if changed {
+			st.publish(s)
+		}
 	})
 	watchChange(runSig.Get, func(v, _ bool) {
 		st.mu.Lock()
-		row.runOnCreate = v
+		changed := false
+		if idx := scriptsSheetRowIndexByLocalIDLocked(st, localID); idx >= 0 && st.rows[idx].runOnCreate != v {
+			st.rows[idx].runOnCreate = v
+			changed = true
+		}
 		curInSettings := st.inSettings
 		st.mu.Unlock()
-		invalidateScriptsSheet(s, curInSettings)
-	})
-
-	rowErr := func() scriptsSheetRowErr {
-		trackWin()
-		_ = draftRev.Get()
-		st.mu.Lock()
-		rows := append([]*scriptsSheetRow(nil), st.rows...)
-		st.mu.Unlock()
-		errs, _ := scriptsSheetRowValidation(rows)
-		for i, r := range rows {
-			if r == row && i < len(errs) {
-				return errs[i]
-			}
+		if changed {
+			invalidateScriptsSheet(s, curInSettings)
 		}
-		return scriptsSheetRowErr{}
-	}
+	})
+	watchChange(func() scriptsSheetRow {
+		return rowSnapMemo.Get().row
+	}, func(r, _ scriptsSheetRow) {
+		if r.localID == "" {
+			return
+		}
+		if nameSig.Peek() != r.name {
+			nameSig.Set(r.name)
+		}
+		if cmdSig.Peek() != r.command {
+			cmdSig.Set(r.command)
+		}
+		if runSig.Peek() != r.runOnCreate {
+			runSig.Set(r.runOnCreate)
+		}
+	})
 
 	dropTargetSig := ui.NewSignal(false)
 	wasDraggingSig := ui.NewSignal(false)
@@ -1244,6 +1359,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, sortableScope st
 			st.mu.Lock()
 			st.dropBeforeLocalID = localID
 			st.mu.Unlock()
+			st.publish(s)
 		}
 	}, func(droppedID string) {
 		dropTargetSig.Set(false)
@@ -1251,10 +1367,19 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, sortableScope st
 		st.dropBeforeLocalID = ""
 		st.draggingLocalID = ""
 		st.mu.Unlock()
+		st.publish(s)
 		moveScriptsSheetRow(s, droppedID, localID)
 	})
 
 	item.Children(func() {
+		ui.Show(func() bool {
+			return rowSnapMemo.Get().notFirst
+		}, func() {
+			ui.Box().Key("scripts-sheet-divider-" + localID).
+				Style(func() ui.Style {
+					return ui.Style{Height: style.Px(Hairline), Width: style.Fill, Background: ThemeHairline()}
+				})
+		})
 		ui.Show(dropTargetSig.Get, func() {
 			renderScriptsDropIndicator("scripts-sheet-drop-top-" + localID)
 		})
@@ -1267,7 +1392,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, sortableScope st
 					Padding: style.Pad(Space3, Space4), Gap: Space3,
 					Align: style.Center, Cursor: style.CursorPointer,
 				}
-				if expanded || summaryHovered.Get() {
+				if expandedFn() || summaryHovered.Get() {
 					st.Background = ThemeHover()
 				}
 				return st
@@ -1286,21 +1411,22 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, sortableScope st
 		})
 
 		summary.Children(func() {
-			gripLabel := locale.T("sideScriptsReorder")
-			if strings.TrimSpace(row.name) != "" {
-				gripLabel = locale.T("sideScriptsReorderNamed", "name", strings.TrimSpace(row.name))
-			}
 			grip := ui.Row().Key("scripts-sheet-grip-" + localID).
 				Style(func() ui.Style {
 					st := ui.Style{
 						Width: style.Px(scriptsSheetDragHandleWidth), Height: style.Px(ControlSM),
 						Justify: style.Center, Align: style.Center, Cursor: style.CursorGrab, NoShrink: true,
 					}
-					if !(gripHovered.Get() || expanded || summaryHovered.Get()) {
+					if !(gripHovered.Get() || expandedFn() || summaryHovered.Get()) {
 						st.Opacity = style.Frac(scriptsSheetDragHandleRestOpacity)
 					}
 					return st
-				}).Label(gripLabel).
+				}).Label(func() string {
+				if name := strings.TrimSpace(nameSig.Get()); name != "" {
+					return locale.T("sideScriptsReorderNamed", "name", name)
+				}
+				return locale.T("sideScriptsReorder")
+			}).
 				Tooltip(locale.T("sideScriptsReorder")).
 				OnHover(gripHovered.Set)
 
@@ -1315,11 +1441,12 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, sortableScope st
 					st.draggingLocalID = ""
 				}
 				st.mu.Unlock()
+				st.publish(s)
 			})
 			grip.Children(func() {
 				ui.Icon(iconQueueGrip).Style(func() ui.Style {
 					color := ThemeTertiaryText()
-					if gripHovered.Get() || expanded || summaryHovered.Get() {
+					if gripHovered.Get() || expandedFn() || summaryHovered.Get() {
 						color = ThemeSecondaryText()
 					}
 					return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: color}
@@ -1337,12 +1464,14 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, sortableScope st
 									return d
 								}
 								return locale.T("sideScriptsUnnamed")
-							}).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
+							}).Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1}
+							})
 							ui.Show(runSig.Get, func() {
 								Badge("scripts-sheet-wt-"+localID, locale.T("sideScriptsRunOnWorktreeBadge"), ToneAccent)
 							})
 							ui.Show(func() bool {
-								err := rowErr()
+								err := rowSnapMemo.Get().err
 								return err.name != "" || err.command != ""
 							}, func() {
 								Badge("scripts-sheet-err-badge-"+localID, locale.T("sideScriptsIncompleteBadge"), ToneDanger)
@@ -1368,7 +1497,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, sortableScope st
 					delWrap := ui.Box().Key("scripts-sheet-remove-wrap-" + localID).
 						Style(func() ui.Style {
 							st := ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), NoShrink: true}
-							if !(summaryHovered.Get() || (summary.Valid() && summary.FocusWithin()) || expanded) {
+							if !(summaryHovered.Get() || (summary.Valid() && summary.FocusWithin()) || expandedFn()) {
 								st.Opacity = style.Frac(0)
 							}
 							return st
@@ -1403,7 +1532,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, sortableScope st
 							})
 						focusRing(delBtn)
 						delBtn.OnClick(func() {
-							removeScriptsSheetRow(s, row)
+							removeScriptsSheetRow(s, localID)
 						})
 						delBtn.Children(func() {
 							ui.Icon(IconTrash2()).Style(func() ui.Style {
@@ -1411,15 +1540,19 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, sortableScope st
 							})
 						})
 					})
-					chevIcon := IconChevronRight()
-					if expanded {
-						chevIcon = IconChevronDown()
-					}
-					ui.Icon(chevIcon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()})
+					ui.Show(expandedFn, func() {
+						ui.Icon(IconChevronDown()).Style(func() ui.Style {
+							return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()}
+						})
+					}, func() {
+						ui.Icon(IconChevronRight()).Style(func() ui.Style {
+							return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()}
+						})
+					})
 				})
 		})
 
-		if expanded {
+		ui.Show(expandedFn, func() {
 			st.mu.Lock()
 			focusName := st.focusNameLocalID == localID
 			if focusName {
@@ -1428,35 +1561,49 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, sortableScope st
 			st.mu.Unlock()
 
 			ui.Column().Key("scripts-sheet-editor-" + localID).
-				Style(ui.Style{
-					Width: style.Fill, Padding: style.Pad(Space3, Space4, Space4, Space4),
-					Gap: Space3, Background: ThemeSurfaceCanvas(),
-					Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeHairline(),
-				}.With(motionCollapse())).
+				Style(func() ui.Style {
+					return ui.Style{
+						Width: style.Fill, Padding: style.Pad(Space3, Space4, Space4, Space4),
+						Gap: Space3, Background: ThemeSurfaceCanvas(),
+						Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeHairline(),
+					}.With(motionCollapse())
+				}).
 				Children(func() {
 					ui.Column().Key("scripts-sheet-name-group-" + localID).Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
-						ui.Text(locale.T("sideScriptsNameLabel")).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSecondaryText()})
-						renderScriptsSheetTextInput("scripts-sheet-name-"+localID, nameSig, locale.T("sideScriptsNameLabel"), locale.T("sideScriptsNamePlaceholder"), "", focusName)
-						ui.Show(func() bool { return rowErr().name != "" }, func() {
-							ui.Text(func() string { return rowErr().name }).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
+						nameLabel := ui.Text(locale.T("sideScriptsNameLabel")).Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSecondaryText()}
+						})
+						nameIn := renderScriptsSheetTextInput("scripts-sheet-name-"+localID, nameSig, "scripts-sheet-name-input", locale.T("sideScriptsNamePlaceholder"), "", focusName)
+						nameIn.LabelledBy(nameLabel)
+						ui.Show(func() bool { return rowSnapMemo.Get().err.name != "" }, func() {
+							ui.Text(func() string { return rowSnapMemo.Get().err.name }).
+								Style(func() ui.Style {
+									return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()}
+								})
 						})
 					})
 					ui.Column().Key("scripts-sheet-cmd-group-" + localID).Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
-						ui.Text(locale.T("sideScriptsCommandLabel")).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSecondaryText()})
-						renderScriptsSheetTextInput("scripts-sheet-command-"+localID, cmdSig, locale.T("sideScriptsCommandA11y"), locale.T("sideScriptsCommandPlaceholder"), monoFont, false)
-						ui.Show(func() bool { return rowErr().command != "" }, func() {
-							ui.Text(func() string { return rowErr().command }).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
+						cmdLabel := ui.Text(locale.T("sideScriptsCommandLabel")).Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSecondaryText()}
+						})
+						cmdIn := renderScriptsSheetTextInput("scripts-sheet-command-"+localID, cmdSig, locale.T("sideScriptsCommandA11y"), locale.T("sideScriptsCommandPlaceholder"), monoFont, false)
+						cmdIn.LabelledBy(cmdLabel)
+						ui.Show(func() bool { return rowSnapMemo.Get().err.command != "" }, func() {
+							ui.Text(func() string { return rowSnapMemo.Get().err.command }).
+								Style(func() ui.Style {
+									return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()}
+								})
 						})
 					})
 					ui.Row().Key("scripts-sheet-row-flags-" + localID).
 						Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1, 0, 0, 0), Align: style.Center, Justify: style.SpaceBetween, Gap: Space3}).
 						Children(func() {
-							ui.Text(locale.T("sideScriptsRunOnCreate")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+							ui.Text(locale.T("sideScriptsRunOnCreate")).Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()}
+							})
 							Switch("scripts-sheet-run-on-create-"+localID, runSig, locale.T("sideScriptsRunOnCreateToggle"), nil)
 						})
 				})
-		}
+		})
 	})
 }

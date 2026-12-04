@@ -134,6 +134,7 @@ func (s *chatState) applyQuickReply(message string) {
 	if threadID != "" {
 		s.noteComposerDraft(threadID, message)
 	}
+	s.publishComposerInput()
 	s.invalidate()
 }
 

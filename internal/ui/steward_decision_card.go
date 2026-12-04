@@ -382,6 +382,7 @@ func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
 						s.composerFocusRequest = true
 						s.completionCaretToEnd = true
 						s.mu.Unlock()
+						s.publishComposerInput()
 						s.invalidate()
 					},
 				})

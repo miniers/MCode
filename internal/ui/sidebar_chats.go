@@ -259,10 +259,15 @@ func renderSidebarChatsSection(
 
 	createChatsThread := func() {
 		s.mu.Lock()
+		changedProvider := false
 		if s.newThreadProvider == "" {
 			s.newThreadProvider = defaultNewThreadProvider(s.providers, newThreadProviderContext{threads: s.threads, stewardThreadID: s.stewardThreadID()})
+			changedProvider = s.newThreadProvider != ""
 		}
 		s.mu.Unlock()
+		if changedProvider {
+			s.publishCatalog()
+		}
 		s.closeWorkspace()
 		s.createThread(chatsProjID)
 	}
@@ -306,6 +311,7 @@ func renderSidebarChatsSection(
 				}
 				s.collapsedProj[chatsProjID] = !isCollapsed
 				s.mu.Unlock()
+				s.publishSidebarLayout()
 				s.invalidate()
 			}
 		})
@@ -386,6 +392,7 @@ func renderSidebarChatsSection(
 					s.mu.Lock()
 					s.chatsEarlierOpen = !earlierOpen
 					s.mu.Unlock()
+					s.publishSidebarLayout()
 					s.invalidate()
 				},
 			)
@@ -440,6 +447,7 @@ func renderSidebarChatsSection(
 							}
 							s.expandedDormantProj[chatsProjID] = !isDormantOpen
 							s.mu.Unlock()
+							s.publishSidebarLayout()
 							s.invalidate()
 						},
 					)
@@ -480,8 +488,14 @@ func renderSidebarFilterControl(s *chatState) {
 		})
 	})
 	ui.Watch(filterOpen.Get, func(open, _ bool) {
-		if s.sidebarFilterOpen != open {
+		s.mu.Lock()
+		changed := s.sidebarFilterOpen != open
+		if changed {
 			s.sidebarFilterOpen = open
+		}
+		s.mu.Unlock()
+		if changed {
+			s.publishSidebarLayout()
 			s.invalidate()
 		}
 	})
@@ -517,8 +531,11 @@ func renderSidebarFilterControl(s *chatState) {
 						var onClick func()
 						if !isCurrent {
 							onClick = func() {
+								s.mu.Lock()
 								s.sidebarFilter = opt.value
+								s.mu.Unlock()
 								filterOpen.Set(false)
+								s.publishSidebarLayout()
 								s.invalidate()
 							}
 						}

@@ -28,6 +28,6 @@
    - 视图构建、`ui.Dynamic`、`Style`/`Text` 闭包与 `Draw` 回调均在 UI 线程执行，不做文件系统、子进程、SQLite、`config.Load` 等 IO，也不对全部线程拷贝或排序；在弹层打开、点击时计算，或在数据变化时缓存。后台定时任务不按周期全量回载历史数据。
    - 新增或改动动画时，在 headless 测试里推进时钟（`Advance`）到动画结束，断言不再请求下一帧（`FrameRequested()` 为 `false`）。怀疑空闲重绘时用 `MCODE_PPROF` 抓 CPU profile，看窗口帧循环是否常驻。
 12. **mygo 1.0 retained 引擎约定**：视图函数在挂载时只运行一次，新 UI 代码先看 `docs/mygo-1.0-migration.md`，并遵守以下约束：
-   - 状态放进 `*ui.Signal`（`ui.NewSignal`）或经 `internal/ui/ui_rev.go` 的 `uiRev` 桥（`track` / `invalidate`）驱动 `Style`/`Text` 闭包、`ui.Show`、`ui.For`、`ui.Dynamic`；不在视图函数里读包级 `atomic`、`sync.Map` 或 map 指望重读刷新；
+   - 状态只用 `*ui.Signal` / `*ui.Memo` 驱动 `Style`/`Text` 闭包、`ui.Show`、`ui.For`、`ui.Dynamic`，不在视图函数里读包级 `atomic`、`sync.Map` 或 map 指望重读刷新；`uiRev` 桥已废弃，不得新增 `track()` 或 `rev.signal()` 用法（`TestUIRevBudget` 会拦截），迁移做法见 `docs/mygo-1.0-migration.md` 第 16 节；
    - `Signal.Set` 只在主线程调用，后台 goroutine 更新状态先在主线程取 `c := ui.Current()` 后用 `c.Post` 写信号，或调 `invalidate` / `uiRev.bump`；
    - 业务代码不直接调 `ui.Transition`、`ui.AnimateTo`、`ui.Loop`、`ui.Keyframes`，统一走 `internal/ui/motion_presets.go` 与 `internal/ui/motion.go` 封装（否则不服从应用内 `reduceMotion` 开关）。

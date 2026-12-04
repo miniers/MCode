@@ -848,6 +848,9 @@ func (s *chatState) sendToTargetThread(threadID, text string, attachmentIDs []st
 	}
 	s.removeThreadAttachmentsLocked(threadID, nil, attachmentIDs)
 	s.mu.Unlock()
+	s.publishTimeline()
+	s.publishCatalog()
+	s.publishComposerInput()
 	return nil
 }
 
@@ -1078,6 +1081,7 @@ func previewSubmitAnnotationsInternal(s *chatState, token previewPageToken, send
 				s.mu.Lock()
 				s.removeThreadAttachmentsLocked(targetThreadID, addedLocalIDs, nil)
 				s.mu.Unlock()
+				s.publishComposerInput()
 				s.setToast(locale.T("sidePreviewAnnotUploadFailed", "err", err.Error()))
 				return
 			}
@@ -1085,12 +1089,14 @@ func previewSubmitAnnotationsInternal(s *chatState, token previewPageToken, send
 				s.mu.Lock()
 				s.removeThreadAttachmentsLocked(targetThreadID, addedLocalIDs, nil)
 				s.mu.Unlock()
+				s.publishComposerInput()
 				s.setToast(locale.T("sidePreviewSendFailed", "err", err.Error()))
 				return
 			}
 			s.mu.Lock()
 			s.removeThreadAttachmentsLocked(targetThreadID, addedLocalIDs, nil)
 			s.mu.Unlock()
+			s.publishComposerInput()
 			if pendingLeadID != "" {
 				pendingSent = true
 				markSwarmFloatPendingSent(pendingLeadID)

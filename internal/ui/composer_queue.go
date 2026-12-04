@@ -61,6 +61,7 @@ func (s *chatState) steerQueued(item QueuedFollowUp) {
 	if !ok {
 		return
 	}
+	s.publishComposerInput()
 	s.invalidate()
 	go func() {
 		ctx := context.Background()
@@ -142,6 +143,7 @@ func (s *chatState) moveQueued(followUpID, beforeFollowUpID string) {
 		s.queue[threadID] = next
 	}
 	s.mu.Unlock()
+	s.publishComposerInput()
 	s.invalidate()
 	go func() {
 		ctx := context.Background()
@@ -163,6 +165,7 @@ func (s *chatState) moveQueued(followUpID, beforeFollowUpID string) {
 				s.mu.Unlock()
 			}
 			s.setToast(locale.T("cmpQueueReorderFailed", "err", err.Error()))
+			s.publishComposerInput()
 			s.invalidate()
 		}
 	}()
@@ -188,13 +191,13 @@ func (s *chatState) takeQueuedLocked(tid, id string) (QueuedFollowUp, int, bool)
 
 func (s *chatState) restoreQueued(tid string, item QueuedFollowUp, index int) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.restoreQueuedLocked(tid, item, index)
+	s.mu.Unlock()
+	s.publishComposerInput()
 }
 
 func (s *chatState) restoreQueuedFromSnapshot(tid string, item QueuedFollowUp, snapshot []QueuedFollowUp) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	positions := make(map[string]int, len(snapshot))
 	for i, original := range snapshot {
 		positions[original.ID] = i
@@ -207,6 +210,8 @@ func (s *chatState) restoreQueuedFromSnapshot(tid string, item QueuedFollowUp, s
 		}
 	}
 	s.restoreQueuedLocked(tid, item, index)
+	s.mu.Unlock()
+	s.publishComposerInput()
 }
 
 func (s *chatState) restoreQueuedLocked(tid string, item QueuedFollowUp, index int) {

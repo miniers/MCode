@@ -1715,6 +1715,7 @@ func selectComposerAgyAccount(s *chatState, th *Thread, provider, targetThreadID
 		}
 	}
 	s.mu.Unlock()
+	s.publishCatalog()
 	s.invalidate()
 
 	if s.client == nil {
@@ -1737,6 +1738,7 @@ func selectComposerAgyAccount(s *chatState, th *Thread, provider, targetThreadID
 			}
 			s.mu.Unlock()
 			s.setToast(locale.T("cmpUsageSwitchAccountFailed", "err", err.Error()))
+			s.publishCatalog()
 			s.invalidate()
 			return
 		}
@@ -1794,6 +1796,7 @@ func selectComposerBeesAccount(s *chatState, th *Thread, targetAccountID string)
 		}
 	}
 	s.mu.Unlock()
+	s.publishCatalog()
 	s.invalidate()
 
 	if s.client == nil {
@@ -1816,6 +1819,7 @@ func selectComposerBeesAccount(s *chatState, th *Thread, targetAccountID string)
 			}
 			s.mu.Unlock()
 			s.setToast(locale.T("cmpUsageSwitchAccountFailed", "err", err.Error()))
+			s.publishCatalog()
 			s.invalidate()
 			return
 		}

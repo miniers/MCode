@@ -1621,6 +1621,11 @@ func applyUIState(s *chatState, st UIState) {
 		}
 	}
 	s.mu.Unlock()
+	s.publishSidebarLayout()
+	if len(continueDismissed) > 0 {
+		s.publishTimeline()
+	}
+	publishInspectorTabs(s)
 	mergeSwarmFailedSeenMemory(swarmFailedSeenRecords)
 	mergePreviewDesignBeesMemory(previewDesignBees)
 	// 恢复终端 dock 高度偏好（0 表示没有记录，首次打开终端时用默认高度）。

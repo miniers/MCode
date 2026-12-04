@@ -61,6 +61,7 @@ func (s *chatState) openToolOutputDialog(m Message, text string) {
 	s.mu.Lock()
 	s.toolOutputDialog = &toolOutputDialogState{title: title, text: text}
 	s.mu.Unlock()
+	s.publishTimeline()
 	s.invalidate()
 }
 
@@ -75,6 +76,7 @@ func (s *chatState) closeToolOutputDialog() {
 	s.toolOutputDialog = nil
 	s.mu.Unlock()
 	if open {
+		s.publishTimeline()
 		s.invalidate()
 	}
 }

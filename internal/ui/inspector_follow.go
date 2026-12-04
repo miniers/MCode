@@ -57,8 +57,12 @@ func inspectorFollowStopLocked(st *inspectorSessionState) {
 func inspectorFollowReset(s *chatState, st *inspectorSessionState) {
 	s.mu.Lock()
 	inspectorFollowStopLocked(st)
+	hadBadges := st.follow != nil && len(st.follow.badges) > 0
 	st.follow = nil
 	s.mu.Unlock()
+	if hadBadges {
+		publishInspectorTabs(s)
+	}
 }
 
 func inspectorFollowPause(s *chatState, threadID string) {
@@ -69,19 +73,37 @@ func inspectorFollowPause(s *chatState, threadID string) {
 	if threadID == "" {
 		threadID = s.selectedThreadID
 	}
+	paused := false
 	if st := inspectorExistingSessionLocked(s, threadID); st != nil {
-		inspectorFollowLocked(st).paused = true
+		f := inspectorFollowLocked(st)
+		paused = !f.paused
+		f.paused = true
+		inspectorFollowStopLocked(st)
 	}
 	s.mu.Unlock()
+	if paused {
+		publishInspectorFollowTick(s)
+	}
 }
 
 func inspectorFollowClear(s *chatState, tid, purpose string) {
 	s.mu.Lock()
+	cleared := false
 	if st := inspectorExistingSessionLocked(s, tid); st != nil && st.follow != nil {
+		if st.follow.badges[purpose] > 0 {
+			cleared = true
+		}
 		delete(st.follow.badges, purpose)
 		delete(st.follow.pending, purpose)
+		if len(st.follow.pending) == 0 {
+			inspectorFollowStopLocked(st)
+		}
 	}
 	s.mu.Unlock()
+	if cleared {
+		publishInspectorTabs(s)
+		publishInspectorFollowTick(s)
+	}
 }
 
 // 不信任文本回退字段；只给现有提取函数传入完整的结构化输入。
@@ -189,8 +211,8 @@ func inspectorFollowObserve(s *chatState, update ThreadUpdate) {
 	workspace := inspectorFollowWorkspace(s, update.ThreadID)
 	root, _, _ := strings.Cut(workspace, "\x00")
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.closed {
+		s.mu.Unlock()
 		return
 	}
 	known := false
@@ -198,10 +220,12 @@ func inspectorFollowObserve(s *chatState, update ThreadUpdate) {
 		known = known || th.ID == update.ThreadID
 	}
 	if !known {
+		s.mu.Unlock()
 		return
 	}
 	var st *inspectorSessionState
 	var f *inspectorFollowState
+	badgesChanged := false
 	for _, m := range update.Messages {
 		for _, target := range inspectorFollowTargets(m, root) {
 			if target.path == "" {
@@ -231,6 +255,9 @@ func inspectorFollowObserve(s *chatState, update ThreadUpdate) {
 				f.latest[id] = target
 				f.pending[id] = true
 			}
+			if update.ThreadID == s.selectedThreadID {
+				badgesChanged = true
+			}
 			if f.timer == nil {
 				f.timerSeq++
 				seq := f.timerSeq
@@ -243,11 +270,17 @@ func inspectorFollowObserve(s *chatState, update ThreadUpdate) {
 					}
 					s.mu.Unlock()
 					if live {
+						publishInspectorFollowTick(s)
 						s.invalidate()
 					}
 				})
 			}
 		}
+	}
+	s.mu.Unlock()
+	if badgesChanged {
+		publishInspectorTabs(s)
+		publishInspectorFollowTick(s)
 	}
 }
 
@@ -272,9 +305,11 @@ func inspectorFollowTick(s *chatState, st *inspectorSessionState) {
 	delete(f.pending, id)
 	inspectorFollowStopLocked(st)
 	s.mu.Unlock()
+	badgeCleared := false
 	if inspectorFollowReveal(s, tid, id, target) {
 		s.mu.Lock()
 		if st.follow == f && f.latest[id] == target {
+			badgeCleared = f.badges[id] > 0
 			delete(f.badges, id)
 			delete(f.pending, id)
 		}
@@ -282,9 +317,13 @@ func inspectorFollowTick(s *chatState, st *inspectorSessionState) {
 	} else {
 		s.mu.Lock()
 		if st.follow == f && f.latest[id] == target && !f.paused {
+			badgeCleared = f.badges[id] > 0
 			delete(f.badges, id)
 		}
 		s.mu.Unlock()
+	}
+	if badgeCleared {
+		publishInspectorTabs(s)
 	}
 }
 
@@ -311,9 +350,11 @@ func inspectorFollowResume(s *chatState, st *inspectorSessionState, id string) {
 	target := f.latest[id]
 	delete(f.badges, id)
 	delete(f.pending, id)
+	inspectorFollowStopLocked(st)
 	s.mu.Unlock()
 	inspectorSelect(s, id, false)
 	inspectorFollowReveal(s, tid, id, target)
+	publishInspectorFollowTick(s)
 }
 
 func inspectorFollowReveal(s *chatState, tid, id string, target inspectorFollowTarget) bool {
@@ -345,6 +386,11 @@ func inspectorFollowReveal(s *chatState, tid, id string, target inspectorFollowT
 }
 
 func inspectorFollowCodePreview(s *chatState, tab fileManagerTabSnapshot, keyPrefix string) ui.Element {
+	if s != nil {
+		if c := ui.Current(); c != nil {
+			s.bindUIContext(c)
+		}
+	}
 	manager := getFileManagerState(s)
 	e := renderFileManagerCodePreview(s, tab, keyPrefix)
 	if s == nil || manager == nil {
@@ -405,10 +451,35 @@ func inspectorFollowCodePreview(s *chatState, tab fileManagerTabSnapshot, keyPre
 		}
 	}
 	step()
-	ui.Watch(func() uint64 {
-		s.track()
-		return s.rev.n.Load()
-	}, func(_, _ uint64) {
+	fileManagerMu.Lock()
+	tabsRevSig := manager.tabsRevSignal()
+	fileManagerMu.Unlock()
+	followTickSig := s.inspectorFollowTickSignal()
+	readySig := ui.NewSignal(false)
+	e.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+		if readySig.Peek() {
+			return
+		}
+		fileManagerMu.Lock()
+		view := manager.codeViews[keyPrefix+tab.path]
+		fileManagerMu.Unlock()
+		if view != nil && view.state.ViewportHeight() > 0 {
+			if c := s.uiContext(); c != nil {
+				c.Post(func() {
+					if !s.isClosed() {
+						readySig.Set(true)
+					}
+				})
+			}
+		}
+	})
+	ui.Watch(func() [3]uint64 {
+		var ready uint64
+		if readySig.Get() {
+			ready = 1
+		}
+		return [3]uint64{tabsRevSig.Get(), followTickSig.Get(), ready}
+	}, func(_, _ [3]uint64) {
 		step()
 	})
 	ui.Effect(func() {

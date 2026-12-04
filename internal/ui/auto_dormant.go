@@ -145,7 +145,6 @@ func (s *chatState) maybeAutoDormant(now time.Time, days int) {
 
 func (s *chatState) markAutoDormantLocal(id string) string {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	var projectID string
 	for pid, list := range s.threadsByProj {
 		for i := range list {
@@ -165,5 +164,10 @@ func (s *chatState) markAutoDormantLocal(id string) string {
 		}
 	}
 	s.threads = SortThreads(s.threads)
+	post := s.publishCatalogLocked()
+	s.mu.Unlock()
+	if post != nil {
+		post()
+	}
 	return projectID
 }
