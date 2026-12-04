@@ -82,6 +82,6 @@ func (s *chatState) setThreadSwarmMode(threadID, mode string) {
 		}
 		s.mu.Unlock()
 		s.publishCatalog()
-		s.invalidate()
+		invalidateSwarmState(s)
 	}()
 }

@@ -166,7 +166,7 @@ func kanbanKeyboardSelect(s *chatState, id string, mode string) {
 		}
 	}
 	kanbanKeyboardMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 func kanbanKeyboardSelected(s *chatState, id string) bool {
@@ -226,7 +226,7 @@ func kanbanKeyboardMove(s *chatState, id string, delta int) {
 		}
 	}
 	kanbanKeyboardMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 func kanbanKeyboardMoveColumn(s *chatState, id string, delta int) {
@@ -270,12 +270,12 @@ func kanbanKeyboardMoveColumn(s *chatState, id string, delta int) {
 		}
 	}
 	kanbanKeyboardMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 func kanbanKeyboardItem(s *chatState, e ui.Element, task KanbanTask) {
 	ui.Effect(func() {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanKeyboardMu.Lock()
 		st := kanbanKeyboardStates[s]
 		pending := st != nil && st.pendingID == task.ID

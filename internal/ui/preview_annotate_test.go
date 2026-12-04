@@ -617,7 +617,7 @@ func TestBrowserAnnotationMotionSettles(t *testing.T) {
 				previewMu.Lock()
 				tab.annotations = []previewAnnotation{{id: 1, PageID: 1}, {id: 2, PageID: 2}}[:count]
 				previewMu.Unlock()
-				s.invalidate()
+				s.previewInvalidate()
 				tester.Frame()
 				tester.Advance(time.Second)
 				if tester.FrameRequested() {
@@ -975,7 +975,7 @@ func TestPreviewAnnotateSendNow(t *testing.T) {
 		previewMu.Lock()
 		tab.annotSending = true
 		previewMu.Unlock()
-		s.invalidate()
+		s.previewInvalidate()
 		tester.Frame()
 		if btn, ok := tester.AccessNamed("添加到对话"); !ok || !btn.Disabled {
 			t.Fatalf("annotSending 时「添加到对话」应禁用: ok=%v disabled=%v", ok, btn.Disabled)
@@ -987,7 +987,7 @@ func TestPreviewAnnotateSendNow(t *testing.T) {
 		previewMu.Lock()
 		tab.annotSending = false
 		previewMu.Unlock()
-		s.invalidate()
+		s.previewInvalidate()
 		tester.Frame()
 		if err := tester.Click("发送"); err != nil {
 			t.Fatalf("点击「发送」失败: %v", err)

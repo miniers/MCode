@@ -297,7 +297,7 @@ func renderTurnChecklistToggle(s *chatState, m Message, items []todoItem) {
 	running := s.isThreadRunning(selectedThreadIDSnapshot(s))
 	expandedFn := func() bool {
 		if s != nil {
-			s.track()
+			_ = s.timelineSignal().Get()
 		}
 		return s.todoCardExpanded(m, running)
 	}

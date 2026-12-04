@@ -29,7 +29,7 @@ func (s *chatState) setKanbanScope(projectID string, all bool) {
 	changed := ks.initialized && ks.scopeID != projectID
 	leavingAutomation := s.tasksWindowView != "" && changed && ks.destination == "automations"
 	kanbanMu.Unlock()
-	if leavingAutomation && !prepareAutomationLeave(s, func() { s.setKanbanScope(projectID, all); s.invalidate() }) {
+	if leavingAutomation && !prepareAutomationLeave(s, func() { s.setKanbanScope(projectID, all); s.invalidateKanban() }) {
 		return
 	}
 	if changed {
@@ -62,6 +62,7 @@ func (s *chatState) setKanbanScope(projectID string, all bool) {
 	ks.err = ""
 	ks.quickAddOpen = false
 	kanbanMu.Unlock()
+	s.invalidateKanban()
 	s.startKanbanWatch(projectID)
 	s.loadKanban(projectID)
 }
@@ -161,7 +162,7 @@ func (s *chatState) loadKanban(projectID string) {
 	ks.loading = true
 	ks.err = ""
 	kanbanMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 
 	go func(pid string) {
 		ctx := context.Background()
@@ -194,7 +195,7 @@ func (s *chatState) loadKanban(projectID string) {
 			if pending {
 				s.loadKanban(pid)
 			}
-			s.invalidate()
+			s.invalidateKanban()
 		})
 	}(projectID)
 }
@@ -219,7 +220,7 @@ func (s *chatState) createTask(projectID, title, notes string) {
 	draftTitle, draftNotes, draftProject := ks.newTaskTitle, ks.newTaskNotes, ks.newTaskProjectID
 	version := ks.newTaskVersion
 	kanbanMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 	go func() {
 		ctx := context.Background()
 		_, err := s.client.CreateTask(ctx, projectID, title, notes)
@@ -262,7 +263,7 @@ func (s *chatState) createGoal(projectID, prompt string) {
 	draftPrompt, draftProject := ks.newGoalPrompt, ks.newGoalProjectID
 	version := ks.newGoalVersion
 	kanbanMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 	go func() {
 		ctx := context.Background()
 		_, err := s.client.CreateGoal(ctx, projectID, prompt)
@@ -304,7 +305,7 @@ func (s *chatState) submitQuickAdd() {
 	ks.quickAddBusy = true
 	ks.quickAddText = ""
 	kanbanMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 
 	go func() {
 		ctx := context.Background()
@@ -323,7 +324,7 @@ func (s *chatState) submitQuickAdd() {
 			} else {
 				s.setToast(locale.T("swmKanbanErrCreate", "err", err.Error()))
 			}
-			s.invalidate()
+			s.invalidateKanban()
 			return
 		}
 		s.updateWorkspace(func() {
@@ -350,7 +351,7 @@ func (s *chatState) updateKanbanTask(task KanbanTask, title, notes *string) {
 		return
 	}
 	go func() {
-		defer func() { endKanbanTask(ks, task.ID); s.invalidate() }()
+		defer func() { endKanbanTask(ks, task.ID); s.invalidateKanban() }()
 		updated, err := client.UpdateTask(context.Background(), task.ID, title, notes, task.Revision)
 		if err != nil {
 			kanbanMu.Lock()
@@ -414,19 +415,19 @@ func (s *chatState) commitKanbanDetailEdit(task KanbanTask, field string) {
 			ks.detailEditField = ""
 			ks.detailEditTaskID = ""
 			ks.detailEditHadFocus = false
-			s.invalidate()
+			s.invalidateKanban()
 			return
 		}
 		if value == ks.detailEditOrigTitle {
 			ks.detailEditField = ""
-			s.invalidate()
+			s.invalidateKanban()
 			return
 		}
 		title = &value
 	} else {
 		if ks.detailEditNotes == ks.detailEditOrigNotes {
 			ks.detailEditField = ""
-			s.invalidate()
+			s.invalidateKanban()
 			return
 		}
 		value := ks.detailEditNotes
@@ -480,7 +481,7 @@ func (s *chatState) deleteKanbanTask(task KanbanTask) {
 		defer endKanbanTask(ks, task.ID)
 		if err := client.DeleteTask(context.Background(), task.ID, task.Revision); err != nil {
 			s.setToast(locale.T("swmKanbanErrDelete", "err", err.Error()))
-			s.invalidate()
+			s.invalidateKanban()
 			return
 		}
 		s.updateWorkspace(func() {
@@ -521,7 +522,7 @@ func (s *chatState) interruptTask(task KanbanTask, status string) {
 			} else {
 				s.setToast(locale.T("swmKanbanErrMove", "err", err.Error()))
 			}
-			s.invalidate()
+			s.invalidateKanban()
 			return
 		}
 		s.refreshKanban()
@@ -540,9 +541,9 @@ func (s *chatState) cancelKanbanTask(taskID string, revision int) {
 	if !beginKanbanTask(ks, taskID) {
 		return
 	}
-	s.invalidate()
+	s.invalidateKanban()
 	go func() {
-		defer func() { endKanbanTask(ks, taskID); s.invalidate() }()
+		defer func() { endKanbanTask(ks, taskID); s.invalidateKanban() }()
 		updated, err := s.client.MoveTask(context.Background(), taskID, "cancelled", revision)
 		if err != nil {
 			if errors.Is(err, ErrRevisionConflict) {
@@ -556,7 +557,7 @@ func (s *chatState) cancelKanbanTask(taskID string, revision int) {
 				s.setToast(locale.T("swmKanbanErrCancel", "err", err.Error()))
 			}
 			s.refreshKanban()
-			s.invalidate()
+			s.invalidateKanban()
 			return
 		}
 		kanbanMu.Lock()
@@ -608,9 +609,9 @@ func (s *chatState) moveTask(taskID, status string, revision int) {
 		}
 	}
 	kanbanMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 	go func() {
-		defer func() { endKanbanTask(ks, taskID); s.invalidate() }()
+		defer func() { endKanbanTask(ks, taskID); s.invalidateKanban() }()
 		ctx := context.Background()
 		_, err := s.client.MoveTask(ctx, taskID, status, revision)
 		if err != nil {
@@ -622,7 +623,7 @@ func (s *chatState) moveTask(taskID, status string, revision int) {
 				s.setToast(locale.T("swmKanbanErrMove", "err", err.Error()))
 			}
 			s.refreshKanban()
-			s.invalidate()
+			s.invalidateKanban()
 			return
 		}
 		s.refreshKanban()
@@ -651,9 +652,9 @@ func (s *chatState) startTask(taskID string, revision int) {
 		}
 	}
 	kanbanMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 	go func() {
-		defer func() { endKanbanTask(ks, taskID); s.invalidate() }()
+		defer func() { endKanbanTask(ks, taskID); s.invalidateKanban() }()
 		ctx := context.Background()
 		_, err := s.client.StartTask(ctx, taskID, revision)
 		if err != nil {
@@ -665,7 +666,7 @@ func (s *chatState) startTask(taskID string, revision int) {
 				s.setToast(locale.T("swmKanbanErrStart", "err", err.Error()))
 			}
 			s.refreshKanban()
-			s.invalidate()
+			s.invalidateKanban()
 			return
 		}
 		s.refreshKanban()
@@ -709,7 +710,7 @@ func (s *chatState) reviewTask(taskID, decision, feedback string, revision int) 
 			} else {
 				s.setToast(locale.T("swmKanbanErrReview", "err", err.Error()))
 			}
-			s.invalidate()
+			s.invalidateKanban()
 			return
 		}
 		s.updateWorkspace(func() {
@@ -800,7 +801,7 @@ func (s *chatState) loadTaskDetail(task KanbanTask, reset bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	ks.detailCancel = cancel
 	kanbanMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 
 	if threadID == "" || s.client == nil || (!loadLog && !loadDiff) {
 		cancel()
@@ -829,8 +830,8 @@ func (s *chatState) loadTaskDetail(task KanbanTask, reset bool) {
 
 		s.updateWorkspace(func() {
 			kanbanMu.Lock()
-			defer kanbanMu.Unlock()
 			if ks.projectID != projectID || ks.detailLoadID != loadID || ks.detailTaskID != targetTaskID {
+				kanbanMu.Unlock()
 				return
 			}
 			ks.detailLoading = false
@@ -843,7 +844,8 @@ func (s *chatState) loadTaskDetail(task KanbanTask, reset bool) {
 			}
 
 			if !loadDiff {
-				s.invalidate()
+				kanbanMu.Unlock()
+				s.invalidateKanban()
 				return
 			}
 			if diffErr != nil {
@@ -864,7 +866,8 @@ func (s *chatState) loadTaskDetail(task KanbanTask, reset bool) {
 				ks.detailDiffTruncated = diffResp.Truncated
 				ks.detailDiffLoaded = true
 			}
-			s.invalidate()
+			kanbanMu.Unlock()
+			s.invalidateKanban()
 		})
 	}(threadID, curLoadID)
 }
@@ -882,9 +885,9 @@ func (s *chatState) startGoal(goalID string, revision int) {
 	if !beginKanbanGoal(ks, goalID, "start") {
 		return
 	}
-	s.invalidate()
+	s.invalidateKanban()
 	go func() {
-		defer func() { endKanbanGoal(ks, goalID); s.invalidate() }()
+		defer func() { endKanbanGoal(ks, goalID); s.invalidateKanban() }()
 		ctx := context.Background()
 		_, err := s.client.StartGoal(ctx, goalID, revision)
 		if err != nil {
@@ -895,7 +898,7 @@ func (s *chatState) startGoal(goalID string, revision int) {
 			} else {
 				s.setToast(locale.T("swmGoalErrStart", "err", err.Error()))
 			}
-			s.invalidate()
+			s.invalidateKanban()
 			return
 		}
 		s.refreshKanban()
@@ -915,9 +918,9 @@ func (s *chatState) pauseGoal(goalID string, revision int) {
 	if !beginKanbanGoal(ks, goalID, "pause") {
 		return
 	}
-	s.invalidate()
+	s.invalidateKanban()
 	go func() {
-		defer func() { endKanbanGoal(ks, goalID); s.invalidate() }()
+		defer func() { endKanbanGoal(ks, goalID); s.invalidateKanban() }()
 		ctx := context.Background()
 		_, err := s.client.PauseGoal(ctx, goalID, revision)
 		if err != nil {
@@ -928,7 +931,7 @@ func (s *chatState) pauseGoal(goalID string, revision int) {
 			} else {
 				s.setToast(locale.T("swmGoalErrPause", "err", err.Error()))
 			}
-			s.invalidate()
+			s.invalidateKanban()
 			return
 		}
 		s.refreshKanban()
@@ -948,9 +951,9 @@ func (s *chatState) cancelGoal(goalID string, revision int) {
 	if !beginKanbanGoal(ks, goalID, "cancel") {
 		return
 	}
-	s.invalidate()
+	s.invalidateKanban()
 	go func() {
-		defer func() { endKanbanGoal(ks, goalID); s.invalidate() }()
+		defer func() { endKanbanGoal(ks, goalID); s.invalidateKanban() }()
 		ctx := context.Background()
 		_, err := s.client.CancelGoal(ctx, goalID, revision)
 		if err != nil {
@@ -961,7 +964,7 @@ func (s *chatState) cancelGoal(goalID string, revision int) {
 			} else {
 				s.setToast(locale.T("swmGoalErrCancel", "err", err.Error()))
 			}
-			s.invalidate()
+			s.invalidateKanban()
 			return
 		}
 		s.refreshKanban()
@@ -982,9 +985,9 @@ func (s *chatState) replanGoal(goalID, feedback string, revision int) {
 	if !beginKanbanGoal(ks, goalID, "replan") {
 		return
 	}
-	s.invalidate()
+	s.invalidateKanban()
 	go func() {
-		defer func() { endKanbanGoal(ks, goalID); s.invalidate() }()
+		defer func() { endKanbanGoal(ks, goalID); s.invalidateKanban() }()
 		ctx := context.Background()
 		_, err := s.client.ReplanGoal(ctx, goalID, feedback, revision)
 		if err != nil {
@@ -995,7 +998,7 @@ func (s *chatState) replanGoal(goalID, feedback string, revision int) {
 			} else {
 				s.setToast(locale.T("swmGoalErrReplan", "err", err.Error()))
 			}
-			s.invalidate()
+			s.invalidateKanban()
 			return
 		}
 		s.updateWorkspace(func() {

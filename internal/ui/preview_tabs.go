@@ -153,7 +153,7 @@ func browserNewTab(s *chatState) *browserTab {
 	tab := &browserTab{owner: st, threadID: st.threadID, viewport: previewViewportDesktop, visible: st.visible}
 	browserPromoteTabLocked(tab)
 	previewMu.Unlock()
-	s.invalidate()
+	s.previewInvalidate()
 	return tab
 }
 
@@ -186,7 +186,7 @@ func browserActivateTab(s *chatState, st *previewState, id uint64) {
 	st.lastUsed = time.Now()
 	target.visible = st.visible
 	previewMu.Unlock()
-	s.invalidate()
+	s.previewInvalidate()
 }
 
 func browserCloseTab(s *chatState, st *previewState, id uint64) bool {
@@ -212,7 +212,7 @@ func browserCloseTab(s *chatState, st *previewState, id uint64) bool {
 		return false
 	}
 	disposeBrowserTab(s, removed)
-	s.invalidate()
+	s.previewInvalidate()
 	return true
 }
 
@@ -262,7 +262,7 @@ func browserBindTitle(s *chatState, token previewPageToken, page previewPage) fu
 		}
 		previewMu.Unlock()
 		if changed {
-			s.invalidate()
+			s.previewInvalidate()
 		}
 	})
 }
@@ -329,7 +329,7 @@ func browserNavigateHistory(s *chatState, tab *browserTab, forward bool) {
 	} else {
 		page.GoBack()
 	}
-	s.invalidate()
+	s.previewInvalidate()
 }
 
 func browserReloadOrStop(s *chatState, tab *browserTab) {
@@ -370,7 +370,7 @@ func browserReloadOrStopWith(s *chatState, tab *browserTab, allowStop bool) {
 	} else if !ensureWebView(s, tab) {
 		loadPreviewPage(s, tab)
 	}
-	s.invalidate()
+	s.previewInvalidate()
 }
 
 func browserFocusAddressBar(s *chatState, tab *browserTab) {
@@ -380,7 +380,7 @@ func browserFocusAddressBar(s *chatState, tab *browserTab) {
 	previewMu.Lock()
 	tab.addressFocusPending = true
 	previewMu.Unlock()
-	s.invalidate()
+	s.previewInvalidate()
 }
 
 func browserStepTab(s *chatState, tab *browserTab, delta int) {
@@ -460,7 +460,7 @@ func handleBrowserShortcut(s *chatState, mods ui.Modifiers, key ui.Key) bool {
 func renderBrowserHistory(s *chatState, tab *browserTab, snap previewSnapshot) {
 	readSnap := func() previewSnapshot {
 		if s != nil {
-			s.track()
+			s.previewSignal().Get()
 		}
 		if tab == nil {
 			return snap
@@ -632,7 +632,7 @@ type browserTabBarItem struct {
 func renderBrowserTabs(s *chatState, st *previewState) {
 	readTabs := func() ([]browserTabBarItem, uint64) {
 		if s != nil {
-			s.track()
+			s.previewSignal().Get()
 		}
 		previewMu.Lock()
 		defer previewMu.Unlock()

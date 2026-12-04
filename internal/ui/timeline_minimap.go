@@ -396,7 +396,7 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 			rows       []minimapRow
 		}
 		planMemo := ui.NewMemoFunc(func() minimapLayout {
-			s.track()
+			_ = s.timelineSignal().Get()
 			entries := entriesMemo.Get()
 			if !minimapShown(entries) {
 				return minimapLayout{spacing: minimapRailSpacingRoomy}
@@ -456,7 +456,7 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 			idle      int
 		}
 		ui.Watch(func() minimapFadeKey {
-			s.track()
+			_ = s.timelineSignal().Get()
 			entries := entriesMemo.Get()
 			if !minimapShown(entries) {
 				return minimapFadeKey{}
@@ -497,7 +497,7 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 
 		ui.Column().Key("timeline-minimap-wrap").
 			Style(func() ui.Style {
-				s.track()
+				_ = s.timelineSignal().Get()
 				bottomInset := s.chatBottomDockHeight()
 				return ui.Style{
 					Position: style.Absolute, Right: 6, Top: style.Px(0), Bottom: style.Px(bottomInset),

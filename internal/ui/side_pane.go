@@ -326,8 +326,8 @@ func sidePaneReleasedWidth(width, minWidth, defaultWidth, maxWidth float32) (flo
 }
 
 // inspectorTopInset 仅在窗口右上角有系统按钮时将右栏下移让位。
-func inspectorTopInset() float32 {
-	if titleBarTrailingInset() > 0 {
+func inspectorTopInset(c *ui.Context) float32 {
+	if titleBarInsetsFor(c).Trailing > 0 {
 		return headerInsetFor(paneMain)
 	}
 	return 0
@@ -345,14 +345,14 @@ func inspectorTopInset() float32 {
 // 为什么不用 ui.Split：它的分隔条与手柄是内部节点，既拿不到悬停/拖动状态，也改不了
 // 「悬停 150ms 才亮」的延迟和 2 DIP 的线宽；而且它的 *size 是第一个窗格（会话主区）的宽度，
 // 与这里的字段名正好相反（见并行的 ui.Split 实现：first 取 Width(*size)）。
-func renderSidePaneHandle(s *chatState, p *sidePane, width func() float32, setWidth func(float32), dragging *ui.Signal[bool], maxWidth func() float32) {
+func renderSidePaneHandle(c *ui.Context, s *chatState, p *sidePane, width func() float32, setWidth func(float32), dragging *ui.Signal[bool], maxWidth func() float32) {
 	limit := func() float32 { return max(maxWidth(), inspectorMinWidth) }
 	key := p.splitKey + "/handle"
 	hovered := ui.NewSignal(false)
 	held := ui.NewSignal(false)
 	var lastX float32
 	handle := ui.Box().Key(key).
-		Style(ui.Style{Width: style.Px(sidePaneHandleWidth), NoShrink: true, Margin: style.Pad(inspectorTopInset(), 0, 0, 0), Cursor: style.CursorResizeEW}).Focusable().
+		Style(ui.Style{Width: style.Px(sidePaneHandleWidth), NoShrink: true, Margin: style.Pad(inspectorTopInset(c), 0, 0, 0), Cursor: style.CursorResizeEW}).Focusable().
 		Role(ui.RoleSplitter).
 		Label(locale.T("miscSidePaneHandleLabel"))
 	handle.OnHover(hovered.Set)
@@ -587,7 +587,7 @@ func renderSidePaneSplit(s *chatState, renderChat func()) {
 	overlay := ui.NewMemo(func() bool { o, _ := layout(); return o })
 	actualWidth := func() float32 { _, a := layout(); return a }
 
-	trailingInset := titleBarTrailingInset()
+	trailingInset := titleBarInsetsFor(c).Trailing
 	slot := getSidePaneHeaderSlot()
 	if slot != nil {
 		slot.active = trailingInset > 0
@@ -618,17 +618,17 @@ func renderSidePaneSplit(s *chatState, renderChat func()) {
 					if p == nil {
 						return struct{}{}
 					}
-					renderSidePaneHandle(s, p, widthSig.Peek, setWidth, dragging, func() float32 {
+					renderSidePaneHandle(c, s, p, widthSig.Peek, setWidth, dragging, func() float32 {
 						return max(0, available.Get()-inspectorChatMinWidth-sidePaneHandleWidth)
 					})
 					ui.Column().Key("inspector-shell").
 						Style(func() ui.Style {
-							return ui.Style{Width: style.Px(actualWidth()), NoShrink: true, Overflow: style.Clip, Margin: style.Pad(inspectorTopInset(), 0, 0, 0)}.With(motionSidePanel(false))
+							return ui.Style{Width: style.Px(actualWidth()), NoShrink: true, Overflow: style.Clip, Margin: style.Pad(inspectorTopInset(c), 0, 0, 0)}.With(motionSidePanel(false))
 						}).
 						Children(func() {
-							renderInspectorBody(s, actualWidth, inspectorTopInset() == 0)
+							renderInspectorBody(s, actualWidth, inspectorTopInset(c) == 0)
 						})
-					ui.Show(func() bool { return inspectorTopInset() > 0 }, func() {
+					ui.Show(func() bool { return inspectorTopInset(c) > 0 }, func() {
 						ui.Box().Key("inspector-top-drag").
 							Style(func() ui.Style {
 								return ui.Style{Position: style.Absolute, Top: style.Px(0), Right: style.Px(0), Width: style.Px(sidePaneHandleWidth + actualWidth()), Height: style.Px(HeaderHeight)}

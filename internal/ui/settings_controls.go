@@ -98,6 +98,7 @@ func commitSettingsControl(st *SettingsState, write func(cfg *config.Config)) {
 	st.cfgMu.Unlock()
 	st.mu.Unlock()
 	st.save()
+	st.publish(settingsDomainCfg)
 }
 
 // ---------------------------------------------------------------------------
@@ -119,11 +120,11 @@ func (t toggleControl) renderDisabled(st *SettingsState, s setting, disabled boo
 	label := locale.T("setCoreToggleLabel", "title", s.Title)
 	if disabled {
 		// 锁定或条件禁用时只画禁用态，不给回调，值不会被改。
-		SwitchDisabled(s.ID+"-switch", func() bool { st.track(); return t.b.value(&st.cfg) }, label)
+		SwitchDisabled(s.ID+"-switch", func() bool { st.domainSignal(settingsDomainCfg).Get(); return t.b.value(&st.cfg) }, label)
 		return
 	}
 	val := ui.NewSignal(t.b.value(&st.cfg))
-	ui.Watch(func() bool { st.track(); return t.b.value(&st.cfg) }, func(v, _ bool) {
+	ui.Watch(func() bool { st.domainSignal(settingsDomainCfg).Get(); return t.b.value(&st.cfg) }, func(v, _ bool) {
 		val.Set(v)
 	})
 	Switch(s.ID+"-switch", val, label, func(next bool) {
@@ -220,7 +221,7 @@ func (ch choiceControl) renderDisabled(st *SettingsState, s setting, disabled bo
 		initIdx, _ := ch.choiceIndexAndLabel(st)
 		idxSig := ui.NewSignal(initIdx)
 		ui.Watch(func() int {
-			st.track()
+			st.domainSignal(settingsDomainCfg).Get()
 			i, _ := ch.choiceIndexAndLabel(st)
 			return i
 		}, func(v, _ int) {
@@ -242,7 +243,7 @@ func (ch choiceControl) renderDisabled(st *SettingsState, s setting, disabled bo
 	_, initSel := ch.choiceIndexAndLabel(st)
 	selSig := ui.NewSignal(initSel)
 	ui.Watch(func() string {
-		st.track()
+		st.domainSignal(settingsDomainCfg).Get()
 		_, label := ch.choiceIndexAndLabel(st)
 		return label
 	}, func(v, _ string) {
@@ -322,7 +323,7 @@ func (n numberControl) renderDisabled(st *SettingsState, s setting, disabled boo
 	txtSig := ui.NewSignal(initTxt)
 	errSig := ui.NewSignal(st.numberError(s.ID))
 	ui.Watch(func() string {
-		st.track()
+		st.domainSignal(settingsDomainCfg).Get()
 		if disabled {
 			return n.displayText(st)
 		}
@@ -334,7 +335,7 @@ func (n numberControl) renderDisabled(st *SettingsState, s setting, disabled boo
 		txtSig.Set(v)
 	})
 	ui.Watch(func() string {
-		st.track()
+		st.domainSignal(settingsDomainCfg).Get()
 		return st.numberError(s.ID)
 	}, func(v, _ string) {
 		errSig.Set(v)
@@ -470,7 +471,7 @@ func (t textControl) render(st *SettingsState, s setting) {
 
 func (t textControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	val := ui.NewSignal(t.b.value(&st.cfg))
-	ui.Watch(func() string { st.track(); return t.b.value(&st.cfg) }, func(v, _ string) {
+	ui.Watch(func() string { st.domainSignal(settingsDomainCfg).Get(); return t.b.value(&st.cfg) }, func(v, _ string) {
 		val.Set(v)
 	})
 	placeholder := t.placeholder
@@ -533,7 +534,7 @@ func (t toggleFuncControl) render(st *SettingsState, s setting) {
 
 func trackSettings(st *SettingsState) {
 	if st != nil {
-		st.track()
+		st.domainSignal(settingsDomainCfg).Get()
 	}
 }
 
@@ -797,7 +798,7 @@ func link(value func(st *SettingsState) string, sheet string) linkControl {
 
 func (l linkControl) render(st *SettingsState, s setting) {
 	ui.Row().Key(s.ID + "-link-body").Style(ui.Style{Align: style.Center, Gap: Space1}).Children(func() {
-		ui.Text(func() string { st.track(); return l.value(st) }).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+		ui.Text(func() string { st.domainSignal(settingsDomainCfg).Get(); return l.value(st) }).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 		ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
 	})
 }
@@ -832,7 +833,7 @@ func list(prefix string, rows func(st *SettingsState) []settingListRow) listCont
 func (l listControl) render(st *SettingsState, s setting) {
 	ui.Column().Key(s.ID + "-list").Style(ui.Style{Gap: Space0}).Children(func() {
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainCfg).Get()
 			for _, r := range l.rows(st) {
 				renderSettingRow(l.prefix+r.ID, r.Title, func() {})
 			}

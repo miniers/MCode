@@ -152,7 +152,7 @@ func syncEmbeddedBeeState(parent, child *chatState, bee SwarmBee) {
 		embeddedStatusSeen[child] = bee.Status
 		embeddedMu.Unlock()
 		if changed {
-			child.invalidate()
+			invalidateSwarmState(child)
 		}
 	}
 

@@ -109,11 +109,11 @@ func (s *chatState) openInspectorPreview(threadID, filePath string) bool {
 			if !ensureWebView(s, existingTab) {
 				loadPreviewPage(s, existingTab)
 			}
-			s.invalidate()
+			s.previewInvalidate()
 		}
 		return true
 	}
-	s.invalidate()
+	s.previewInvalidate()
 	go func() {
 		defer func() {
 			previewMu.Lock()
@@ -122,7 +122,7 @@ func (s *chatState) openInspectorPreview(threadID, filePath string) bool {
 				delete(inspectorPreviewInflight, s)
 			}
 			previewMu.Unlock()
-			s.invalidate()
+			s.previewInvalidate()
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), fileManagerPreviewTimeout)
 		defer cancel()
@@ -148,7 +148,7 @@ func renderFileManagerBrowserOpenButton(s *chatState, tab fileManagerTabSnapshot
 	threadID := fileManagerThreadID(s)
 	isLoading := func() bool {
 		if s != nil {
-			s.track()
+			s.previewSignal().Get()
 		}
 		previewMu.Lock()
 		defer previewMu.Unlock()

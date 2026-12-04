@@ -58,7 +58,7 @@ func TestGitRemotesDialogReopenCached(t *testing.T) {
 	st.mu.Lock()
 	st.loadingSince = time.Now().Add(-time.Second)
 	st.mu.Unlock()
-	s.invalidate()
+	invalidateGitPaneArea(s, "remotes")
 	tt.Frame()
 	if !hasText(tt, "cached-remote") || !hasText(tt, "cached-url") {
 		t.Fatal("刷新完成前应显示缓存远端")
@@ -69,7 +69,7 @@ func TestGitRemotesDialogReopenCached(t *testing.T) {
 	st.mu.Lock()
 	st.entries = nil
 	st.mu.Unlock()
-	s.invalidate()
+	invalidateGitPaneArea(s, "remotes")
 	tt.Frame()
 	if _, ok := tt.Find("加载中"); !ok {
 		t.Fatal("没有缓存远端时应显示加载行")

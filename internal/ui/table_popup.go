@@ -274,7 +274,7 @@ func openTablePopup(s *chatState, key, src string, opts *markdown.Options, rows 
 	tablePopupOpen = &tablePopupState{key: key, src: src, opts: opts, markdown: tableCellsMarkdown(rows)}
 	tablePopupMu.Unlock()
 	if s != nil {
-		s.invalidate()
+		s.tableInvalidate()
 	}
 }
 
@@ -285,7 +285,7 @@ func closeTablePopup(s *chatState, key string) {
 	tablePopupMu.Unlock()
 	modalDragReset(modalDragTablePopup)
 	if s != nil {
-		s.invalidate()
+		s.tableInvalidate()
 	}
 }
 
@@ -315,7 +315,7 @@ func renderTablePopupOverlay(s *chatState) {
 		return
 	}
 	readPopup := func() *tablePopupState {
-		s.track()
+		s.tableSignal().Get()
 		tablePopupMu.Lock()
 		st := tablePopupOpen
 		tablePopupMu.Unlock()

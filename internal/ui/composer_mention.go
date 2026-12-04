@@ -343,6 +343,7 @@ func (s *chatState) startMentionFileFetchLocked(threadID, dir, query string, deb
 			s.ensureMentionSelectionPreviewLocked()
 		}
 		s.mu.Unlock()
+		s.publishComposerCompletion()
 		s.invalidate()
 	}
 
@@ -621,6 +622,7 @@ func (s *chatState) ensureMentionSelectionPreviewLocked() {
 			s.mentionPreviewCache[key] = result
 		}
 		s.mu.Unlock()
+		s.publishComposerCompletion()
 		s.invalidate()
 	}()
 }
@@ -703,6 +705,7 @@ func renderMentionCrumbButton(s *chatState, key, label, targetDir string, curren
 				}
 				s.mu.Unlock()
 				s.publishComposerInput()
+				s.publishComposerCompletion()
 				s.invalidate()
 			})
 	}
@@ -1073,6 +1076,7 @@ func renderMentionRow(
 			}
 			s.mu.Unlock()
 			s.publishComposerInput()
+			s.publishComposerCompletion()
 			s.invalidate()
 		}).OnPointerMove(func(_, _ float32) {
 			s.selectCompletionOnHoverMove(idx, true)

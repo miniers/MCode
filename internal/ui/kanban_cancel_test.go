@@ -82,7 +82,7 @@ func TestStewardTaskBandCancel(t *testing.T) {
 	s.mu.Lock()
 	s.stewardTask = stewardTaskSnapshot{ID: "task-1", Status: "done"}
 	s.mu.Unlock()
-	s.invalidate()
+	invalidateStewardState(s)
 	tt.Frame()
 	if _, ok := tt.Find("取消任务"); ok {
 		t.Fatal("done 状态总管任务状态带不应显示取消任务按钮")

@@ -60,6 +60,7 @@ type gitConflictState struct {
 	rowsText         string
 	rowsBuilt        bool
 	choices          map[int]git.ConflictChoice
+	choiceCountSig   *ui.Signal[int]
 	err              error
 	binary, tooLarge bool
 }
@@ -118,7 +119,7 @@ func gitConflictPath(root, path string) (string, error) {
 }
 
 func readGitConflict(root, path string) *gitConflictState {
-	cs := &gitConflictState{choices: map[int]git.ConflictChoice{}}
+	cs := &gitConflictState{choices: map[int]git.ConflictChoice{}, choiceCountSig: ui.NewSignal(0)}
 	full, err := gitConflictPath(root, path)
 	if err != nil {
 		cs.err = err
@@ -204,7 +205,12 @@ func renderGitConflict(s *chatState, ps *gitPaneState, st *gitDiffViewState, cli
 		if busy {
 			tip = locale.T("gitAgentBusy")
 		}
-		Button(ButtonOpts{Text: locale.T("gitConflictSaveResolved"), Loading: func() bool { return pendingAction == "save" }, Size: ControlSM, Disabled: func() bool { return disabled || !ready || busy }, Tooltip: tip, OnClick: func() { saveGitConflict(s, ps, st, client, key, cs) }})
+		Button(ButtonOpts{Text: locale.T("gitConflictSaveResolved"), Loading: func() bool { return pendingAction == "save" }, Size: ControlSM, Disabled: func() bool {
+			if cs != nil && cs.choiceCountSig != nil {
+				cs.choiceCountSig.Get()
+			}
+			return disabled || !gitConflictReady(cs) || busy
+		}, Tooltip: tip, OnClick: func() { saveGitConflict(s, ps, st, client, key, cs) }})
 		menuState := cs
 		if menuState == nil {
 			menuState = &gitConflictState{}
@@ -263,8 +269,13 @@ func renderGitConflict(s *chatState, ps *gitPaneState, st *gitDiffViewState, cli
 								cs.choices = map[int]git.ConflictChoice{}
 							}
 							cs.choices[regionIdx] = choice.value
+							if cs.choiceCountSig == nil {
+								cs.choiceCountSig = ui.NewSignal(len(cs.choices))
+							} else {
+								cs.choiceCountSig.Set(len(cs.choices))
+							}
 							if s != nil {
-								s.invalidate()
+								invalidateGitPaneArea(s, "diff")
 							}
 						},
 					}, false, func() bool { return cs.choices[regionIdx] == choice.value })

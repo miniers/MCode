@@ -154,6 +154,7 @@ func (s *chatState) setAttachmentNotice(msg string) {
 		message: msg,
 	}
 	attachmentNoticeMu.Unlock()
+	s.publishComposerAttachExtra()
 	s.invalidate()
 }
 
@@ -165,6 +166,7 @@ func (s *chatState) clearAttachmentNotice() {
 	attachmentNoticeMu.Lock()
 	delete(attachmentNotices, s)
 	attachmentNoticeMu.Unlock()
+	s.publishComposerAttachExtra()
 	s.invalidate()
 }
 
@@ -1958,14 +1960,13 @@ func renderAttachmentManageModal(s *chatState) {
 	}
 	openSig := s.composerView.attachManageOpenSignal()
 	ui.Watch(func() bool {
-		s.track()
+		currentThreadID := s.selectionSignal().Get()
+		inp := s.composerInputSignal().Get()
+		_ = s.composerAttachExtraSignal().Get()
 		if !s.composerView.attachManageOpen {
 			return false
 		}
-		s.mu.Lock()
-		currentThreadID := s.selectedThreadID
-		totalCount := len(s.attachments) + len(s.snippets)
-		s.mu.Unlock()
+		totalCount := len(inp.attachments) + len(inp.snippets)
 		if totalCount == 0 || s.composerView.attachManageThreadID != currentThreadID {
 			s.composerView.attachManageOpen = false
 			return false
@@ -1977,6 +1978,7 @@ func renderAttachmentManageModal(s *chatState) {
 	ui.Watch(openSig.Get, func(open, prev bool) {
 		if prev && !open && s.composerView.attachManageOpen {
 			s.composerView.attachManageOpen = false
+			s.publishComposerAttachExtra()
 			s.invalidate()
 		}
 	})
@@ -2020,7 +2022,8 @@ func renderAttachmentManageModal(s *chatState) {
 			}).
 			Children(func() {
 				ui.Dynamic(func() {
-					s.track()
+					_ = s.composerInputSignal().Get()
+					_ = s.composerAttachExtraSignal().Get()
 					s.mu.Lock()
 					attachments := append([]composerAttachment(nil), s.attachments...)
 					snippets := append([]composerSnippet(nil), s.snippets...)
@@ -2028,154 +2031,176 @@ func renderAttachmentManageModal(s *chatState) {
 					s.mu.Unlock()
 					totalCount := len(attachments) + len(snippets)
 
-					ui.Row().Key("composer-attach-manage-header").
-						Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space5), Gap: Space3, Align: style.Center, Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder()}).
-						Children(func() {
-							ui.Text(locale.T("cmpAttachAllCount", "count", totalCount)).
-								Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: style.Weight(weightFor(600)), TextColor: ThemePrimaryText(), Grow: 1})
-							IconButton(IconButtonProps{
-								Key:     "composer-attach-manage-header-close",
-								Icon:    IconX(),
-								Label:   locale.T("cmpAttachCloseAll"),
-								Tooltip: locale.T("commonClose"),
-								Size:    ControlSM,
-								Variant: ButtonGhost,
-								OnClick: func() {
-									s.composerView.setAttachManageOpen(false)
-									s.invalidate()
-								},
-							})
-						})
-
-					ui.ScrollView().Key("composer-attach-manage-scroll").
-						Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}).
-						TrackScroll(s.composerView.attachManageScrollState()).
-						Children(func() {
-							ui.Column().Key("composer-attach-manage-list").
-								Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space2}).
-								Children(func() {
-									for _, sn := range snippets {
-										snVal := sn
-										title := snippetChipTitle(snVal.Text)
-										ui.Row().Key(fmt.Sprintf("composer-attach-manage-sn-%d", snVal.ID)).
-											Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space2, Space3), Gap: Space3, Radius: RadiusMD, Background: ThemeSurfaceMain(), BorderWidth: Hairline, BorderColor: ThemeHairline(), Align: style.Center}).
-											Children(func() {
-												renderAttachmentExtBadge(fmt.Sprintf("composer-attach-manage-sn-badge-%d", snVal.ID), categoryMDText, locale.T("cmpAttachBadgeLongText"), ThemeSecondaryText())
-												ui.Column().Key(fmt.Sprintf("composer-attach-manage-sn-meta-%d", snVal.ID)).
-													Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space0}).
-													Children(func() {
-														ui.Text(title).
-															Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(weightFor(500)), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"})
-														ui.Text(formatContextTextStats(snVal.Text)).
-															Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
-													})
-												Button(ButtonOpts{
-													Key:      fmt.Sprintf("composer-attach-manage-sn-del-%d", snVal.ID),
-													Text:     locale.T("cmpRemove"),
-													Label:    locale.T("cmpAttachRemoveSnippet", "name", title),
-													Size:     ControlSM,
-													Variant:  ButtonDanger,
-													Disabled: func() bool { return sending },
-													OnClick: func() {
-														s.removeSnippet(snVal.ID)
-													},
-												})
-											})
-									}
-									for _, att := range attachments {
-										a := att
-										cat, tag, catCol := attachmentExtBadgeInfo(a)
-										sub := ""
-										switch {
-										case a.Err != "":
-											sub = a.Err
-										case a.Size > 0:
-											sub = formatFileSize(int64(a.Size))
-										}
-										rowKey := "composer-attach-manage-att-" + a.LocalID
-										ui.Row().Key(rowKey).
-											Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space2, Space3), Gap: Space3, Radius: RadiusMD, Background: ThemeSurfaceMain(), BorderWidth: Hairline, BorderColor: ThemeHairline(), Align: style.Center}).
-											Children(func() {
-												if cat == categoryDir {
-													ui.Icon(IconFolder()).
-														Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText(), NoShrink: true})
-												} else {
-													renderAttachmentExtBadge(rowKey+"-badge", cat, tag, catCol)
-												}
-												ui.Column().Key(rowKey + "-meta").
-													Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space0}).
-													Children(func() {
-														ui.Text(a.Name).
-															Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(weightFor(500)), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"})
-														if sub != "" {
-															subColor := ThemeSecondaryText()
-															if a.Err != "" {
-																subColor = ThemeDanger()
-															}
-															ui.Text(sub).
-																Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: subColor, MaxLines: 1, Ellipsis: "…"})
-														}
-													})
-												Button(ButtonOpts{
-													Key:      rowKey + "-remove",
-													Text:     locale.T("cmpRemove"),
-													Label:    locale.T("cmpRemoveItem", "name", a.Name),
-													Size:     ControlSM,
-													Variant:  ButtonDanger,
-													Disabled: func() bool { return sending },
-													OnClick: func() {
-														s.removeAttachment(a.LocalID)
-													},
-												})
-											})
-									}
+					ui.Column().Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}).Children(func() {
+						ui.Row().Key("composer-attach-manage-header").
+							Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space5), Gap: Space3, Align: style.Center, Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder()}).
+							Children(func() {
+								ui.Text(locale.T("cmpAttachAllCount", "count", totalCount)).
+									Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: style.Weight(weightFor(600)), TextColor: ThemePrimaryText(), Grow: 1})
+								IconButton(IconButtonProps{
+									Key:     "composer-attach-manage-header-close",
+									Icon:    IconX(),
+									Label:   locale.T("cmpAttachCloseAll"),
+									Tooltip: locale.T("commonClose"),
+									Size:    ControlSM,
+									Variant: ButtonGhost,
+									OnClick: func() {
+										s.composerView.setAttachManageOpen(false)
+										s.publishComposerAttachExtra()
+										s.invalidate()
+									},
 								})
-						})
+							})
 
-					ui.Row().Key("composer-attach-manage-footer").
-						Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space5), Gap: Space2, Align: style.Center, Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeBorder()}).
-						Children(func() {
-							ui.Box().Style(ui.Style{Grow: 1})
-							Button(ButtonOpts{
-								Key:      "composer-attach-manage-clear",
-								Text:     locale.T("cmpClearAll"),
-								Label:    locale.T("cmpAttachClearAllLabel"),
-								Size:     ControlSM,
-								Variant:  ButtonDanger,
-								Disabled: func() bool { return sending },
-								OnClick: func() {
-									s.clearContextDrafts()
-									s.clearAttachmentNotice()
-									s.composerView.setAttachManageOpen(false)
-									s.invalidate()
-								},
+						ui.ScrollView().Key("composer-attach-manage-scroll").
+							Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}).
+							TrackScroll(s.composerView.attachManageScrollState()).
+							Children(func() {
+								ui.Column().Key("composer-attach-manage-list").
+									Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space2}).
+									Children(func() {
+										for _, sn := range snippets {
+											snVal := sn
+											title := snippetChipTitle(snVal.Text)
+											ui.Row().Key(fmt.Sprintf("composer-attach-manage-sn-%d", snVal.ID)).
+												Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space2, Space3), Gap: Space3, Radius: RadiusMD, Background: ThemeSurfaceMain(), BorderWidth: Hairline, BorderColor: ThemeHairline(), Align: style.Center}).
+												Children(func() {
+													renderAttachmentExtBadge(fmt.Sprintf("composer-attach-manage-sn-badge-%d", snVal.ID), categoryMDText, locale.T("cmpAttachBadgeLongText"), ThemeSecondaryText())
+													ui.Column().Key(fmt.Sprintf("composer-attach-manage-sn-meta-%d", snVal.ID)).
+														Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space0}).
+														Children(func() {
+															ui.Text(title).
+																Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(weightFor(500)), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"})
+															ui.Text(formatContextTextStats(snVal.Text)).
+																Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+														})
+													Button(ButtonOpts{
+														Key:      fmt.Sprintf("composer-attach-manage-sn-del-%d", snVal.ID),
+														Text:     locale.T("cmpRemove"),
+														Label:    locale.T("cmpAttachRemoveSnippet", "name", title),
+														Size:     ControlSM,
+														Variant:  ButtonDanger,
+														Disabled: func() bool { return sending },
+														OnClick: func() {
+															s.removeSnippet(snVal.ID)
+														},
+													})
+												})
+										}
+										for _, att := range attachments {
+											a := att
+											cat, tag, catCol := attachmentExtBadgeInfo(a)
+											sub := ""
+											switch {
+											case a.Err != "":
+												sub = a.Err
+											case a.Size > 0:
+												sub = formatFileSize(int64(a.Size))
+											}
+											rowKey := "composer-attach-manage-att-" + a.LocalID
+											ui.Row().Key(rowKey).
+												Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space2, Space3), Gap: Space3, Radius: RadiusMD, Background: ThemeSurfaceMain(), BorderWidth: Hairline, BorderColor: ThemeHairline(), Align: style.Center}).
+												Children(func() {
+													if cat == categoryDir {
+														ui.Icon(IconFolder()).
+															Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText(), NoShrink: true})
+													} else {
+														renderAttachmentExtBadge(rowKey+"-badge", cat, tag, catCol)
+													}
+													ui.Column().Key(rowKey + "-meta").
+														Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space0}).
+														Children(func() {
+															ui.Text(a.Name).
+																Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(weightFor(500)), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"})
+															if sub != "" {
+																subColor := ThemeSecondaryText()
+																if a.Err != "" {
+																	subColor = ThemeDanger()
+																}
+																ui.Text(sub).
+																	Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: subColor, MaxLines: 1, Ellipsis: "…"})
+															}
+														})
+													Button(ButtonOpts{
+														Key:      rowKey + "-remove",
+														Text:     locale.T("cmpRemove"),
+														Label:    locale.T("cmpRemoveItem", "name", a.Name),
+														Size:     ControlSM,
+														Variant:  ButtonDanger,
+														Disabled: func() bool { return sending },
+														OnClick: func() {
+															s.removeAttachment(a.LocalID)
+														},
+													})
+												})
+										}
+									})
 							})
-							Button(ButtonOpts{
-								Key:     "composer-attach-manage-done",
-								Text:    locale.T("commonDone"),
-								Label:   locale.T("commonDone"),
-								Size:    ControlSM,
-								Variant: ButtonPrimary,
-								OnClick: func() {
-									s.composerView.setAttachManageOpen(false)
-									s.invalidate()
-								},
+
+						ui.Row().Key("composer-attach-manage-footer").
+							Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space5), Gap: Space2, Align: style.Center, Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeBorder()}).
+							Children(func() {
+								ui.Box().Style(ui.Style{Grow: 1})
+								Button(ButtonOpts{
+									Key:      "composer-attach-manage-clear",
+									Text:     locale.T("cmpClearAll"),
+									Label:    locale.T("cmpAttachClearAllLabel"),
+									Size:     ControlSM,
+									Variant:  ButtonDanger,
+									Disabled: func() bool { return sending },
+									OnClick: func() {
+										s.clearContextDrafts()
+										s.clearAttachmentNotice()
+										s.composerView.setAttachManageOpen(false)
+										s.publishComposerAttachExtra()
+										s.invalidate()
+									},
+								})
+								Button(ButtonOpts{
+									Key:     "composer-attach-manage-done",
+									Text:    locale.T("commonDone"),
+									Label:   locale.T("commonDone"),
+									Size:    ControlSM,
+									Variant: ButtonPrimary,
+									OnClick: func() {
+										s.composerView.setAttachManageOpen(false)
+										s.publishComposerAttachExtra()
+										s.invalidate()
+									},
+								})
 							})
-						})
+					})
 				})
 			})
 	})
 }
 
+type composerAttachmentsSnap struct {
+	notice          string
+	tokenNotice     string
+	showTokenNotice bool
+	attachments     []composerAttachment
+	snippets        []composerSnippet
+	previewID       int
+	sending         bool
+	currentThreadID string
+	hasAny          bool
+}
+
 // renderAttachments 渲染内嵌在输入卡片顶部的提示细条与附件条；没有附件和提示时不占高度。
 func renderAttachments(s *chatState) {
 	c := ui.Current()
-	ui.Dynamic(func() {
-		if s != nil {
-			s.track()
+	attMemo := ui.NewMemoFunc(func() composerAttachmentsSnap {
+		if s == nil {
+			return composerAttachmentsSnap{}
 		}
-		notice := s.attachmentNotice()
+		_ = s.selectionSignal().Get()
+		_ = s.catalogSignal().Get()
+		_ = s.timelineSignal().Get()
+		_ = s.composerInputSignal().Get()
+		_ = s.composerAttachExtraSignal().Get()
 
+		notice := s.attachmentNotice()
 		s.mu.Lock()
 		hasAtts := len(s.attachments) > 0
 		var attachments []composerAttachment
@@ -2186,7 +2211,6 @@ func renderAttachments(s *chatState) {
 		previewID := s.snippetPreviewID
 		sending := s.sending
 		currentThreadID := s.selectedThreadID
-		// 与 composer.go 一致的取法：当前选中的会话线程（仅用于读取上下文用量）。
 		var currentThread *Thread
 		for _, th := range s.threads {
 			if th.ID == s.selectedThreadID {
@@ -2197,7 +2221,6 @@ func renderAttachments(s *chatState) {
 		}
 		s.mu.Unlock()
 
-		// 附件 token 估算超限提示：随附件实时计算，可被用户手动关闭。
 		var tokenNotice string
 		if hasAtts && currentThread != nil {
 			var attTokens int64
@@ -2208,204 +2231,239 @@ func renderAttachments(s *chatState) {
 				tokenNotice = attachmentTokenNotice(attTokens, used, limit)
 			}
 		}
-		if tokenNotice == "" {
+		showToken := tokenNotice != "" && tokenNotice != s.composerView.dismissedTokenNotice
+		hasItems := hasAtts || len(snippets) > 0
+		return composerAttachmentsSnap{
+			notice:          notice,
+			tokenNotice:     tokenNotice,
+			showTokenNotice: showToken,
+			attachments:     attachments,
+			snippets:        snippets,
+			previewID:       previewID,
+			sending:         sending,
+			currentThreadID: currentThreadID,
+			hasAny:          notice != "" || showToken || hasItems,
+		}
+	}, func(a, b composerAttachmentsSnap) bool { return false })
+
+	ui.Effect(func() {
+		snap := attMemo.Get()
+		if snap.tokenNotice == "" && s != nil {
 			s.composerView.dismissedTokenNotice = ""
 		}
-		showTokenNotice := tokenNotice != "" && tokenNotice != s.composerView.dismissedTokenNotice
+	})
 
-		hasItems := hasAtts || len(snippets) > 0
-		if notice == "" && !showTokenNotice && !hasItems {
-			return
-		}
-
+	ui.Show(func() bool { return attMemo.Get().hasAny }, func() {
 		collapseMotion := motionCollapse()
-		ui.Column().Key("composer-attachments-container").
-			Style(ui.Style{
-				Width:       style.Fill,
-				Padding:     style.Pad(Space3, Space4, Space2, Space4),
-				Gap:         Space2,
-				Borders:     style.Pad(0, 0, Hairline, 0),
-				BorderColor: ThemeHairline(),
-			}.With(collapseMotion)).
-			PassThrough().
-			Children(func() {
-				// 附件 token 估算超限提示（实时计算，带 × 手动关闭）
-				if showTokenNotice {
-					renderAttachmentNoticeBar("composer-attachment-token-notice", locale.T("cmpAttachDismissContextNotice"), tokenNotice, func() {
-						s.composerView.dismissedTokenNotice = tokenNotice
-						s.invalidate()
-					})
-				}
-
-				// 超限或类型错误提示细条（带 × 手动关闭，不再定时自动清除）
-				if notice != "" {
-					renderAttachmentNoticeBar("composer-attachment-notice", locale.T("cmpAttachDismissAttachNotice"), notice, func() {
-						s.clearAttachmentNotice()
-					})
-				}
-
-				// 附件胶囊行：长文本粘贴卡片排在附件前面，最多显示两行，超出收纳为「+N 个」。
-				if hasItems {
-					items := make([]attachTrayItem, 0, len(snippets)+len(attachments))
-					for _, sn := range snippets {
-						items = append(items, attachTrayItem{
-							key:       fmt.Sprintf("sn-%d", sn.ID),
-							isSnippet: true,
-							snippet:   sn,
-						})
-					}
-					for _, att := range attachments {
-						items = append(items, attachTrayItem{
-							key:        "att-" + att.LocalID,
-							attachment: att,
-						})
-					}
-
-					showDraftBtn := shouldShowContextDraftButton(attachments, snippets)
-					showClearBtn := len(items) >= 2
-
-					stripRow := ui.Row().Key("composer-attachments-strip").
-						Style(ui.Style{Width: style.Fill, Align: style.Start, Gap: Space2})
-					stripRow.Children(func() {
-						listRow := ui.Row().Key("composer-attachments-row").
-							Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space2, Wrap: true, Align: style.Center})
-
-						availW := listRow.Bounds().W
-						if availW <= 0 {
-							winW := c.Size().Peek().Width
-							availW = min(composerDockMaxWidth, max(240, winW-2*Space6)) - 2*Space4
-							if showClearBtn {
-								availW -= 48
-							}
+		ui.Column().Style(ui.Style{Width: style.Fill}.With(collapseMotion)).PassThrough().Children(func() {
+			ui.Column().Key("composer-attachments-container").
+				Style(ui.Style{
+					Width:       style.Fill,
+					Padding:     style.Pad(Space3, Space4, Space2, Space4),
+					Gap:         Space2,
+					Borders:     style.Pad(0, 0, Hairline, 0),
+					BorderColor: ThemeHairline(),
+				}).
+				PassThrough().
+				Children(func() {
+					ui.Dynamic(func() {
+						snap := attMemo.Get()
+						if !snap.hasAny {
+							return
 						}
+						notice := snap.notice
+						tokenNotice := snap.tokenNotice
+						showTokenNotice := snap.showTokenNotice
+						attachments := snap.attachments
+						snippets := snap.snippets
+						previewID := snap.previewID
+						sending := snap.sending
+						currentThreadID := snap.currentThreadID
+						hasItems := len(attachments) > 0 || len(snippets) > 0
 
-						widths := make([]float32, len(items))
-						for idx, it := range items {
-							if w, ok := s.composerView.attachChipWidths[it.key]; ok && w > 0 {
-								widths[idx] = w
-							} else {
-								widths[idx] = estimateAttachItemWidth(it)
-							}
-						}
-
-						var tailReserve float32
-						if showDraftBtn {
-							tailReserve = composerAttachDraftReserve
-						}
-						visibleCount := packAttachmentRows(widths, availW, Space2, composerAttachMoreReserve, tailReserve)
-						hiddenCount := len(items) - visibleCount
-
-						listRow.Children(func() {
-							for _, it := range items[:visibleCount] {
-								var el ui.Element
-								if it.isSnippet {
-									wrap := ui.Box().Key("composer-attach-sn-wrap-" + it.key).
-										Style(ui.Style{NoShrink: true}).
-										Children(func() {
-											renderSnippetChip(s, it.snippet, previewID == it.snippet.ID, sending)
-										})
-									el = wrap
-								} else {
-									a := it.attachment
-									cat, _ := classifyAttachment(a.Name, a.MimeType)
-									if !a.ByPath && a.InspectorRef == nil && cat == categoryImage {
-										el = renderImageAttachmentCard(s, a, sending)
-									} else {
-										el = renderFileAttachmentChip(s, a, sending)
-									}
-								}
-								if w := el.Bounds().W; w > 0 {
-									if s.composerView.attachChipWidths == nil {
-										s.composerView.attachChipWidths = make(map[string]float32)
-									}
-									s.composerView.attachChipWidths[it.key] = w
-								}
-							}
-
-							if hiddenCount > 0 {
-								moreCapMotion := motionCapsule()
-								moreBtn := ui.ButtonBase().Key("composer-attachments-more").
-									Label(locale.T("cmpAttachViewAllLabel", "count", len(items))).
-									Style(func() ui.Style {
-										return ui.Style{
-											Height:      style.Px(ControlLG),
-											Padding:     style.Pad(0, Space3),
-											Radius:      RadiusMD,
-											BorderWidth: Hairline,
-											BorderColor: ThemeBorder(),
-											Background:  ThemeHover().Alpha(0.45),
-											Hover:       &ui.Style{Background: ThemeHover()},
-											Cursor:      style.CursorPointer,
-										}.With(composerPressStyle(true)).With(moreCapMotion)
-									}).
-									Tooltip(locale.T("cmpAttachViewAllTip")).
-									OnClick(func() {
-										s.composerView.setAttachManageOpen(true)
-										s.composerView.attachManageThreadID = currentThreadID
-										s.invalidate()
-									})
-								focusRing(moreBtn)
-								moreBtn.Children(func() {
-									ui.Text(locale.T("cmpAttachMoreCount", "count", hiddenCount)).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(500)), TextColor: ThemeSecondaryText(), MaxLines: 1})
+						ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space2}).PassThrough().Children(func() {
+							// 附件 token 估算超限提示（实时计算，带 × 手动关闭）
+							if showTokenNotice {
+								renderAttachmentNoticeBar("composer-attachment-token-notice", locale.T("cmpAttachDismissContextNotice"), tokenNotice, func() {
+									s.composerView.dismissedTokenNotice = tokenNotice
+									s.publishComposerAttachExtra()
+									s.invalidate()
 								})
 							}
 
-							if showDraftBtn {
-								Button(ButtonOpts{
-									Key:     "composer-attachments-drafts",
-									Text:    locale.T("cmpAttachDraftsBtn"),
-									Label:   locale.T("cmpAttachOpenDraftsLabel"),
-									Variant: ButtonSecondary,
-									Size:    ControlSM,
-									Tooltip: locale.T("cmpAttachOpenDraftsTip"),
-									OnClick: func() {
-										openComposerContextDraftModal(s, "")
-									},
-								})
-							}
-						})
-
-						if showClearBtn {
-							clearCapMotion := motionCapsule()
-							clearHovered := ui.NewSignal(false)
-							clearBtn := ui.ButtonBase().Key("composer-attachments-clear").
-								Label(locale.T("cmpAttachClearLabel")).
-								Disabled(sending).
-								Style(func() ui.Style {
-									bg := style.Transparent
-									if clearHovered.Get() && !sending {
-										bg = ThemeHover()
-									}
-									return ui.Style{
-										Height:     style.Px(ControlSM),
-										Padding:    style.Pad(0, Space2),
-										Margin:     style.Pad(Space1, 0, 0, 0),
-										Radius:     RadiusSM,
-										Cursor:     style.CursorPointer,
-										Background: bg,
-									}.With(composerPressStyle(!sending)).With(clearCapMotion)
-								}).
-								OnHover(func(in bool) { clearHovered.Set(in) }).
-								OnClick(func() {
-									s.clearContextDrafts()
+							// 超限或类型错误提示细条（带 × 手动关闭，不再定时自动清除）
+							if notice != "" {
+								renderAttachmentNoticeBar("composer-attachment-notice", locale.T("cmpAttachDismissAttachNotice"), notice, func() {
 									s.clearAttachmentNotice()
 								})
-							focusRing(clearBtn)
-							clearBtn.Children(func() {
-								ui.Text(locale.T("cmpAttachClearText")).
-									Style(func() ui.Style {
-										fg := ThemeTertiaryText()
-										if clearHovered.Get() && !sending {
-											fg = ThemeDanger()
-										}
-										return ui.Style{FontSize: uiFont(TypeCaption), TextColor: fg, MaxLines: 1}
+							}
+
+							// 附件胶囊行：长文本粘贴卡片排在附件前面，最多显示两行，超出收纳为「+N 个」。
+							if hasItems {
+								items := make([]attachTrayItem, 0, len(snippets)+len(attachments))
+								for _, sn := range snippets {
+									items = append(items, attachTrayItem{
+										key:       fmt.Sprintf("sn-%d", sn.ID),
+										isSnippet: true,
+										snippet:   sn,
 									})
-							})
-						}
+								}
+								for _, att := range attachments {
+									items = append(items, attachTrayItem{
+										key:        "att-" + att.LocalID,
+										attachment: att,
+									})
+								}
+
+								showDraftBtn := shouldShowContextDraftButton(attachments, snippets)
+								showClearBtn := len(items) >= 2
+
+								stripRow := ui.Row().Key("composer-attachments-strip").
+									Style(ui.Style{Width: style.Fill, Align: style.Start, Gap: Space2})
+								stripRow.Children(func() {
+									listRow := ui.Row().Key("composer-attachments-row").
+										Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space2, Wrap: true, Align: style.Center})
+
+									availW := listRow.Bounds().W
+									if availW <= 0 {
+										winW := c.Size().Peek().Width
+										availW = min(composerDockMaxWidth, max(240, winW-2*Space6)) - 2*Space4
+										if showClearBtn {
+											availW -= 48
+										}
+									}
+
+									widths := make([]float32, len(items))
+									for idx, it := range items {
+										if w, ok := s.composerView.attachChipWidths[it.key]; ok && w > 0 {
+											widths[idx] = w
+										} else {
+											widths[idx] = estimateAttachItemWidth(it)
+										}
+									}
+
+									var tailReserve float32
+									if showDraftBtn {
+										tailReserve = composerAttachDraftReserve
+									}
+									visibleCount := packAttachmentRows(widths, availW, Space2, composerAttachMoreReserve, tailReserve)
+									hiddenCount := len(items) - visibleCount
+
+									listRow.Children(func() {
+										for _, it := range items[:visibleCount] {
+											var el ui.Element
+											if it.isSnippet {
+												wrap := ui.Box().Key("composer-attach-sn-wrap-" + it.key).
+													Style(ui.Style{NoShrink: true}).
+													Children(func() {
+														renderSnippetChip(s, it.snippet, previewID == it.snippet.ID, sending)
+													})
+												el = wrap
+											} else {
+												a := it.attachment
+												cat, _ := classifyAttachment(a.Name, a.MimeType)
+												if !a.ByPath && a.InspectorRef == nil && cat == categoryImage {
+													el = renderImageAttachmentCard(s, a, sending)
+												} else {
+													el = renderFileAttachmentChip(s, a, sending)
+												}
+											}
+											if w := el.Bounds().W; w > 0 {
+												if s.composerView.attachChipWidths == nil {
+													s.composerView.attachChipWidths = make(map[string]float32)
+												}
+												s.composerView.attachChipWidths[it.key] = w
+											}
+										}
+
+										if hiddenCount > 0 {
+											moreCapMotion := motionCapsule()
+											moreBtn := ui.ButtonBase().Key("composer-attachments-more").
+												Label(locale.T("cmpAttachViewAllLabel", "count", len(items))).
+												Style(func() ui.Style {
+													return ui.Style{
+														Height:      style.Px(ControlLG),
+														Padding:     style.Pad(0, Space3),
+														Radius:      RadiusMD,
+														BorderWidth: Hairline,
+														BorderColor: ThemeBorder(),
+														Background:  ThemeHover().Alpha(0.45),
+														Hover:       &ui.Style{Background: ThemeHover()},
+														Cursor:      style.CursorPointer,
+													}.With(composerPressStyle(true)).With(moreCapMotion)
+												}).
+												Tooltip(locale.T("cmpAttachViewAllTip")).
+												OnClick(func() {
+													s.composerView.setAttachManageOpen(true)
+													s.composerView.attachManageThreadID = currentThreadID
+													s.publishComposerAttachExtra()
+													s.invalidate()
+												})
+											focusRing(moreBtn)
+											moreBtn.Children(func() {
+												ui.Text(locale.T("cmpAttachMoreCount", "count", hiddenCount)).
+													Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(500)), TextColor: ThemeSecondaryText(), MaxLines: 1})
+											})
+										}
+
+										if showDraftBtn {
+											Button(ButtonOpts{
+												Key:     "composer-attachments-drafts",
+												Text:    locale.T("cmpAttachDraftsBtn"),
+												Label:   locale.T("cmpAttachOpenDraftsLabel"),
+												Variant: ButtonSecondary,
+												Size:    ControlSM,
+												Tooltip: locale.T("cmpAttachOpenDraftsTip"),
+												OnClick: func() {
+													openComposerContextDraftModal(s, "")
+												},
+											})
+										}
+									})
+
+									if showClearBtn {
+										clearCapMotion := motionCapsule()
+										clearHovered := ui.NewSignal(false)
+										clearBtn := ui.ButtonBase().Key("composer-attachments-clear").
+											Label(locale.T("cmpAttachClearLabel")).
+											Disabled(sending).
+											Style(func() ui.Style {
+												bg := style.Transparent
+												if clearHovered.Get() && !sending {
+													bg = ThemeHover()
+												}
+												return ui.Style{
+													Height:     style.Px(ControlSM),
+													Padding:    style.Pad(0, Space2),
+													Margin:     style.Pad(Space1, 0, 0, 0),
+													Radius:     RadiusSM,
+													Cursor:     style.CursorPointer,
+													Background: bg,
+												}.With(composerPressStyle(!sending)).With(clearCapMotion)
+											}).
+											OnHover(func(in bool) { clearHovered.Set(in) }).
+											OnClick(func() {
+												s.clearContextDrafts()
+												s.clearAttachmentNotice()
+											})
+										focusRing(clearBtn)
+										clearBtn.Children(func() {
+											ui.Text(locale.T("cmpAttachClearText")).
+												Style(func() ui.Style {
+													fg := ThemeTertiaryText()
+													if clearHovered.Get() && !sending {
+														fg = ThemeDanger()
+													}
+													return ui.Style{FontSize: uiFont(TypeCaption), TextColor: fg, MaxLines: 1}
+												})
+										})
+									}
+								})
+							}
+						})
 					})
-				}
-			})
+				})
+		})
 	})
 	renderComposerContextDraftModal(s)
 	renderAttachmentManageModal(s)

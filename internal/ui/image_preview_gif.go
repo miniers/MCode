@@ -110,7 +110,7 @@ func setImagePreview(s *chatState, next *imagePreviewState) {
 	if prev != nil && prev != next {
 		prev.closeGIFPlayer()
 	}
-	s.invalidate()
+	s.imageInvalidate()
 }
 
 // clearPreviewGIFPlayer 在不再显示动图（如开启减少动效）时关闭当前预览的播放器，

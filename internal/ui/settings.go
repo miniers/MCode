@@ -126,7 +126,12 @@ type SettingsState struct {
 	lockedKeys map[string]bool
 	chat       *chatState
 	// rev 是设置面板的刷新修订号信号：invalidate 递增，视图用 track() 订阅；自带锁，不取 mu。
-	rev uiRev
+	rev            uiRev
+	signalsMu      sync.Mutex
+	domainSignals  map[settingsDomain]*ui.Signal[uint64]
+	domainVersions map[settingsDomain]uint64
+	uiContextMu    sync.Mutex
+	uiContext      *ui.Context
 
 	open        bool
 	currentPage string
@@ -377,9 +382,9 @@ func (s *SettingsState) handleConfigChanged() {
 	}
 	s.refreshFromDisk()
 	s.cfgMu.Lock()
-	setActiveTheme(s.cfg.Appearance)
 	appearance := s.cfg.Appearance
 	s.cfgMu.Unlock()
+	setActiveTheme(appearance)
 	applyAppLanguage(appearance)
 }
 
@@ -430,13 +435,15 @@ func WithSettings(dataDir string, lockedKeys map[string]bool) Option {
 		}
 		st := NewSettingsState(dataDir, lockedKeys, s)
 		setChatSettings(s, st)
+		shortcuts := st.cfg.Shortcuts.ShortcutOverrides
+		appearance := st.cfg.Appearance
 		// 启动即应用持久化的快捷键覆盖（此处是 UI 启动时唯一加载 config.Config 的位置），
 		// 避免必须先打开一次设置面板才生效。
-		setShortcutOverrides(st.cfg.Shortcuts.ShortcutOverrides)
+		setShortcutOverrides(shortcuts)
 		// 主题与区域字号在启动时同步，无需先打开设置页。
-		setActiveTheme(st.cfg.Appearance)
+		setActiveTheme(appearance)
 		// main 已在 App.Run 前应用主题，这里只记录已应用的值，避免首次打开设置时重新应用主题、让所有窗口重建。
-		_, appearanceThemeApplied = appearanceThemeKey(st.cfg.Appearance)
+		_, appearanceThemeApplied = appearanceThemeKey(appearance)
 	}
 }
 
@@ -586,15 +593,22 @@ func (s *SettingsState) Open() {
 			s.noteError(loadErr.Error())
 		}
 	}
-	if err == nil {
-		setShortcutOverrides(cfg.Shortcuts.ShortcutOverrides)
-		setActiveTheme(cfg.Appearance)
+	var shortcuts map[string]string
+	var appearance config.AppearanceConfig
+	applyAppearance := err == nil
+	if applyAppearance {
+		shortcuts = cfg.Shortcuts.ShortcutOverrides
+		appearance = cfg.Appearance
 	}
 	s.remote.statusLoaded = false
 	// 设备列表也每次都重读：web 端可能已通过 session.renameDevice 改过名称。
 	s.remote.devicesLoaded = false
 	loadMagpieProviders := s.currentPage == "magpie"
 	s.mu.Unlock()
+	if applyAppearance {
+		setShortcutOverrides(shortcuts)
+		setActiveTheme(appearance)
+	}
 
 	s.navSearch.Set("")
 	if loadMagpieProviders {
@@ -652,20 +666,24 @@ func (s *SettingsState) setToast(msg string) {
 	s.invalidate()
 }
 
-// track 订阅设置面板的修订号；只在 ui.Dynamic/Style/Text 等响应式函数内调用。
+func (s *SettingsState) invalidate() {
+	s.publish(settingsAllDomains...)
+	s.rev.bump()
+}
+
+// track 保留未迁移设置页的旧修订号订阅。
 func (s *SettingsState) track() { s.rev.track() }
 
-func (s *SettingsState) invalidate() {
+func (s *SettingsState) notifySettingsDependents() {
 	s.mu.Lock()
 	chat := s.chat
 	s.mu.Unlock()
-	s.rev.bump()
 	if chat != nil {
 		publishHeaderSettings(chat)
 		bumpSidebarSettingsSignal(chat)
+		chat.publishComposerAux()
 		chat.invalidate()
 	}
-	invalidateSettingsWindow(s)
 }
 
 func (s *SettingsState) isLocked(key string) bool {
@@ -805,11 +823,11 @@ func (s *SettingsState) saveSnapshot(cfg, base config.Config) bool {
 	applyConfigDiff(reflect.ValueOf(&s.cfg).Elem(), reflect.ValueOf(next))
 	// base 记的是「磁盘上已确认的值」，所以取 merged 而不是 next：写盘期间的新改动仍是待保存状态。
 	s.base = cloneConfig(merged)
-	// 发布整份主题快照，颜色与区域字号在下一帧生效。
-	setActiveTheme(s.cfg.Appearance)
 	appearance := s.cfg.Appearance
 	s.noteErrorLocked("")
 	s.cfgMu.Unlock()
+	// 发布整份主题快照，颜色与区域字号在下一帧生效。
+	setActiveTheme(appearance)
 	// 语言切换会让全窗重建，放在锁外应用。
 	applyAppLanguage(appearance)
 
@@ -1618,7 +1636,7 @@ func renderSettingsNavHits(st *SettingsState, hits []settingsItemHit) {
 
 // settingsNavVisible 算出左侧导航当前可见的页与每页的命中项；在 Dynamic 内调用，随修订号与搜索词重算。
 func settingsNavVisible(st *SettingsState) ([]settingsNavDef, map[string][]settingsItemHit) {
-	st.track()
+	st.domainSignal(settingsDomainShell).Get()
 	pages := settingsPages()
 
 	search := st.navSearch.Get()
@@ -1843,13 +1861,14 @@ func renderSettingsNavItem(st *SettingsState, item settingsNavDef, hits []settin
 // renderSettingsDetail 渲染设置面板右侧详情展示区，内容列最大宽度 720、窗口更窄时自适应。
 func renderSettingsDetail(st *SettingsState) {
 	c := ui.Current()
+	st.bindUI(c)
 	scrollState := ui.NewScrollState()
 	pageMemo := ui.NewMemo(func() string {
-		st.track()
+		st.domainSignal(settingsDomainShell).Get()
 		return normalizeSettingsPageID(st.currentPage)
 	})
 	ui.Effect(func() {
-		st.track()
+		st.domainSignal(settingsDomainShell).Get()
 		// 文本输入与快捷键输入的防抖落盘在主线程同步，由 noteTextEdit/noteShortcutDraftEdit 到期后的 invalidate 唤醒。
 		st.flushTextSave(false)
 		st.flushShortcutDrafts(false)
@@ -1876,7 +1895,7 @@ func renderSettingsDetail(st *SettingsState) {
 
 	ui.Column().Key("settings-detail-root").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 		ui.Show(func() bool {
-			st.track()
+			st.domainSignal(settingsDomainSave).Get()
 			st.cfgMu.Lock()
 			hasErr := st.errorMessage != ""
 			st.cfgMu.Unlock()
@@ -1889,7 +1908,7 @@ func renderSettingsDetail(st *SettingsState) {
 						Space3, Space4), Radius: RadiusMD, Background: ThemeDanger().Alpha(0.15)}).
 					Children(func() {
 						ui.Text(func() string {
-							st.track()
+							st.domainSignal(settingsDomainSave).Get()
 							st.cfgMu.Lock()
 							msg := st.errorMessage
 							st.cfgMu.Unlock()
@@ -1913,7 +1932,7 @@ func renderSettingsDetail(st *SettingsState) {
 							Style(ui.Style{Align: style.Center}).
 							Children(func() {
 								ui.Text(func() string {
-									st.track()
+									st.domainSignal(settingsDomainShell).Get()
 									title := locale.T("setCoreNavGeneral")
 									for _, p := range settingsPages() {
 										if p.id == normalizeSettingsPageID(st.currentPage) {
@@ -1925,7 +1944,7 @@ func renderSettingsDetail(st *SettingsState) {
 								}).Style(ui.Style{FontSize: uiFont(TypePageTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1})
 
 								ui.Dynamic(func() {
-									st.track()
+									st.domainSignal(settingsDomainShell).Get()
 									if st.currentPage != "extensions" && st.currentPage != "models" {
 										return
 									}
@@ -1974,11 +1993,11 @@ func renderSettingsDetail(st *SettingsState) {
 							})
 
 						// 非法值已被重置，不是错误：只在错误条下面补一条黄色提示，保存照常进行（E-07）。
-						ui.Show(func() bool { st.track(); return st.configWarning != "" }, func() {
+						ui.Show(func() bool { st.domainSignal(settingsDomainCfg).Get(); return st.configWarning != "" }, func() {
 							ui.Row().Key("settings-warning-banner").
 								Style(ui.Style{Padding: style.Pad(Space3, Space4), Radius: RadiusMD, Background: ThemeWarning().Alpha(0.15)}).
 								Children(func() {
-									ui.Text(func() string { st.track(); return st.configWarning }).
+									ui.Text(func() string { st.domainSignal(settingsDomainCfg).Get(); return st.configWarning }).
 										Style(ui.Style{TextColor: ThemeWarning(), FontSize: uiFont(TypeBody)})
 								})
 						})
@@ -2024,7 +2043,7 @@ func renderSettingsWindow(st *SettingsState) {
 		return
 	}
 	if c := ui.Current(); c != nil {
-		st.rev.bind(c)
+		st.bindUI(c)
 	}
 	st.mu.Lock()
 	chat := st.chat
@@ -2045,7 +2064,7 @@ func renderSettingsWindow(st *SettingsState) {
 			settingsVerticalPadding, titleInset, settingsVerticalPadding, titleInset)}).DragWindow().
 			Children(func() {
 				ui.Spacer()
-				ui.Show(func() bool { st.track(); return st.savedBadgeVisible() }, func() {
+				ui.Show(func() bool { st.domainSignal(settingsDomainSave).Get(); return st.savedBadgeVisible() }, func() {
 					ui.Row().Key("settings-saved-badge-wrap").Style(savedMotion).Children(func() {
 						Capsule(CapsuleProps{Key: "settings-saved-badge", Text: locale.T("setCoreSaved"), Icon: IconCheck(), Tone: ToneSuccess, Size: ControlXS})
 					})
@@ -2063,7 +2082,7 @@ func renderSettingsWindow(st *SettingsState) {
 	})
 
 	sheetID := ui.NewMemo(func() string {
-		st.track()
+		st.domainSignal(settingsDomainShell).Get()
 		id, _ := settingsTreeSheetState(st)
 		return id
 	})

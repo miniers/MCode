@@ -112,6 +112,7 @@ func markCopyFeedback(s *chatState, key string) {
 	if s == nil {
 		return
 	}
+	s.publishTimeline()
 	s.invalidate()
 	time.AfterFunc(copyFeedbackDuration, func() {
 		copyFeedbackMu.Lock()
@@ -119,6 +120,7 @@ func markCopyFeedback(s *chatState, key string) {
 			delete(copyFeedbackAt, key)
 		}
 		copyFeedbackMu.Unlock()
+		s.publishTimeline()
 		s.invalidate()
 	})
 }

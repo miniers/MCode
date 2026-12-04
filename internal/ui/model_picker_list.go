@@ -31,9 +31,11 @@ func modelIndexByID(models []ModelInfo, id string) int {
 
 // renderModelPickerListPage 渲染模型列表选择页：顶部返回按钮与搜索框，其下为单列分组可折叠模型列表。
 func renderModelPickerListPage(p ModelPickerProps, state *ModelPickerState, side ModelPickerSide) {
+	renderModelPickerListPageWithProps(p, state, side, nil)
+}
+
+func modelPickerListPageData(p ModelPickerProps, state *ModelPickerState, side ModelPickerSide) (ModelSelection, []ProviderInfo, []modelPickerPinnedEntry, func(ProviderInfo, ModelInfo)) {
 	scopeKey := p.ScopeKey
-	// 分组保留当前会话正在使用的供应商，精选仅显示已启用供应商的模型。
-	// 只影响展示，配置里的 ModelList 不做任何改动。
 	disabledProviders := modelPickerDisabledProviders(p, p.Selection.Provider, p.Bees.Provider)
 	providers := p.Providers
 	if len(disabledProviders) > 0 {
@@ -41,28 +43,10 @@ func renderModelPickerListPage(p ModelPickerProps, state *ModelPickerState, side
 	}
 	providers = filterModelPickerMagpie(providers, p.MagpieFilter)
 	pinned := modelPickerPinnedEntries(p.Pins, filterProvidersByEnabled(providers, p.ProviderEnabled))
-	// state 为 nil 时沿用包内按 key 复用的状态，避免搜索框绑定空指针。
-	if state == nil {
-		state = modelPickerStateFor(p.KeyPrefix + p.ScopeKey)
-	}
-	querySig := state.searchQuerySignal()
-	state.setSearchQuery(state.searchQuery)
-	// 正在为某个档位选模型：编辑状态记在面板状态里，选中模型后落到该档位而不是会话子代理模型。
 	editingTier := ""
-	if side == ModelPickerSideBees {
+	if side == ModelPickerSideBees && state != nil {
 		editingTier = state.TierEditing
 	}
-
-	onBack := func() {
-		state.setListOpen(scopeKey, side, false)
-		// 返回后下次打开不残留旧查询与旧展开状态。
-		state.setSearchQuery("")
-		state.openCard = ""
-		state.openCardSet = false
-		state.bump()
-		modelPickerInvalidate(p)
-	}
-
 	onPick := func(prov ProviderInfo, m ModelInfo) {
 		// 偏好保存期间模型列表整体不可选，给出原因而不是静默忽略点击。
 		if effortCardLockedReason(p, side) != "" {
@@ -95,7 +79,6 @@ func renderModelPickerListPage(p ModelPickerProps, state *ModelPickerState, side
 		state.bump()
 		modelPickerInvalidate(p)
 	}
-
 	selection := p.Selection
 	if side == ModelPickerSideBees {
 		selection = p.Bees
@@ -112,6 +95,30 @@ func renderModelPickerListPage(p ModelPickerProps, state *ModelPickerState, side
 			}
 			break
 		}
+	}
+	return selection, providers, pinned, onPick
+}
+
+func renderModelPickerListPageWithProps(p ModelPickerProps, state *ModelPickerState, side ModelPickerSide, propsMemo *ui.Memo[ModelPickerProps]) {
+	scopeKey := p.ScopeKey
+	// state 为 nil 时沿用包内按 key 复用的状态，避免搜索框绑定空指针。
+	if state == nil {
+		state = modelPickerStateFor(p.KeyPrefix + p.ScopeKey)
+	}
+	querySig := state.searchQuerySignal()
+	state.setSearchQuery(state.searchQuery)
+	onBack := func() {
+		curP := p
+		if propsMemo != nil {
+			curP = propsMemo.Peek()
+		}
+		state.setListOpen(scopeKey, side, false)
+		// 返回后下次打开不残留旧查询与旧展开状态。
+		state.setSearchQuery("")
+		state.openCard = ""
+		state.openCardSet = false
+		state.bump()
+		modelPickerInvalidate(curP)
 	}
 
 	body := ui.Column().Key(p.KeyPrefix + "model-list-column").
@@ -132,13 +139,17 @@ func renderModelPickerListPage(p ModelPickerProps, state *ModelPickerState, side
 					FillWidth:   true,
 					AutoFocus:   true,
 					OnChange: func(v string) {
+						curP := p
+						if propsMemo != nil {
+							curP = propsMemo.Peek()
+						}
 						state.searchQuery = v
 						state.bump()
-						modelPickerInvalidate(p)
+						modelPickerInvalidate(curP)
 					},
 				})
 			})
-		renderModelPickerListRegion(p, state, side, selection, querySig, providers, pinned, onPick)
+		renderModelPickerListRegionWithProps(p, state, side, querySig, propsMemo)
 	})
 }
 
@@ -147,6 +158,11 @@ func renderModelPickerListPage(p ModelPickerProps, state *ModelPickerState, side
 func renderModelPickerListRegion(p ModelPickerProps, state *ModelPickerState, side ModelPickerSide,
 	selection ModelSelection, querySig *ui.Signal[string],
 	providers []ProviderInfo, pinned []modelPickerPinnedEntry, onPick func(ProviderInfo, ModelInfo)) {
+	renderModelPickerListRegionWithProps(p, state, side, querySig, nil)
+}
+
+func renderModelPickerListRegionWithProps(p ModelPickerProps, state *ModelPickerState, side ModelPickerSide,
+	querySig *ui.Signal[string], propsMemo *ui.Memo[ModelPickerProps]) {
 	c := ui.Current()
 	var list ui.Element
 	if isAppFlyoutServices(c) && p.NativeMenu == nil {
@@ -158,10 +174,21 @@ func renderModelPickerListRegion(p ModelPickerProps, state *ModelPickerState, si
 	}
 	list.Children(func() {
 		ui.Dynamic(func() {
-			state.track()
+			if state != nil {
+				state.bodySignal().Get()
+			}
+			curP := p
+			if propsMemo != nil {
+				curP = propsMemo.Get()
+			} else if state != nil && state.hasLatestProps {
+				curP = state.latestProps
+			}
+			selection, providers, pinned, onPick := modelPickerListPageData(curP, state, side)
 			query := querySig.Get()
 			// 搜索态复用同一套分组卡片：保留 Agent 标题行，只显示命中的模型。
-			renderModelPickerGroupedList(p, state, side, selection, providers, pinned, query, onPick)
+			ui.Column().Style(ui.Style{MinWidth: s.Px(0), Width: s.Fill}).Children(func() {
+				renderModelPickerGroupedList(curP, state, side, selection, providers, pinned, query, onPick)
+			})
 		})
 	})
 }

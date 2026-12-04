@@ -106,8 +106,10 @@ func saveTier(st *SettingsState, draft config.SwarmTier, isNew bool, errStr *str
 		}
 		st.cfgMu.Unlock()
 		st.mu.Unlock()
+		st.publish(settingsDomainSwarm, settingsDomainCfg)
 		return false
 	}
+	st.publish(settingsDomainSwarm, settingsDomainCfg)
 	return true
 }
 
@@ -196,9 +198,11 @@ func deleteTier(st *SettingsState, id string) bool {
 		st.cfg.Orchestration.Pairs = oldPairs
 		st.cfgMu.Unlock()
 		st.mu.Unlock()
+		st.publish(settingsDomainSwarm, settingsDomainCfg)
 		return false
 	}
 	disposeSwarmTierEditorIfEditing(st, id)
+	st.publish(settingsDomainSwarm, settingsDomainCfg)
 	return true
 }
 
@@ -228,7 +232,7 @@ func swarmTierDeleteGuard(st *SettingsState, id string, draftReadOnly bool) (dis
 // renderSwarmTierEditorForm 渲染共享草稿。
 func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKey string) {
 	if c := ui.Current(); c != nil && st != nil {
-		st.rev.bind(c)
+		st.bindUI(c)
 	}
 	idSig := ui.NewSignal(uiSt.draft.ID)
 	nameSig := ui.NewSignal(uiSt.draft.Name)
@@ -266,7 +270,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 		}
 	}
 	if st != nil {
-		ui.Watch(func() uint64 { st.track(); return st.rev.n.Load() }, func(_, _ uint64) {
+		ui.Watch(st.domainSignal(settingsDomainSwarm).Get, func(_, _ uint64) {
 			syncFromDraft()
 		})
 	}
@@ -422,7 +426,9 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 					Style(ui.Style{Align: s.Center, Gap: Space3}).
 					Children(func() {
 						ui.Dynamic(func() {
-							st.track()
+							st.domainSignal(settingsDomainSwarm).Get()
+							st.domainSignal(settingsDomainCfg).Get()
+							st.domainSignal(settingsDomainProviders).Get()
 							tierSel := ModelSelection{
 								Provider: uiSt.draft.Provider,
 								Model:    uiSt.draft.Model,
@@ -458,7 +464,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 									uiSt.draft.Model = ""
 									uiSt.draft.Effort = ""
 									uiSt.draft.FastMode = false
-									st.invalidate()
+									st.publish(settingsDomainSwarm)
 								})
 								btnClear.Children(func() {
 									ui.Text(followChat).
@@ -490,7 +496,10 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 			})
 
 		// 保存校验错误提示
-		ui.Show(func() bool { st.track(); return uiSt.saveError != "" }, func() {
+		ui.Show(func() bool {
+			st.domainSignal(settingsDomainSwarm).Get()
+			return uiSt.saveError != ""
+		}, func() {
 			ui.Row().Key("row-tier-save-error-" + popKey).
 				Style(ui.Style{Gap: Space1, Align: s.Center}).
 				Children(func() {
@@ -498,7 +507,10 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 						Style(func() ui.Style {
 							return ui.Style{Width: s.Px(Space4), Height: s.Px(Space4), TextColor: ThemeDanger()}
 						})
-					ui.Text(func() string { st.track(); return uiSt.saveError }).
+					ui.Text(func() string {
+						st.domainSignal(settingsDomainSwarm).Get()
+						return uiSt.saveError
+					}).
 						Style(func() ui.Style { return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), Grow: 1} })
 				})
 		})
@@ -523,7 +535,8 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 							Tooltip(deleteTooltip).
 							Disabled(isDeleteDisabled).
 							Style(func() ui.Style {
-								st.track()
+								st.domainSignal(settingsDomainSwarm).Get()
+								st.domainSignal(settingsDomainCfg).Get()
 								off := isDeleteDisabled()
 								st := ui.Style{
 									Padding:    s.Pad(Space1, Space4),
@@ -540,12 +553,13 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 						btnDelete.OnClick(func() {
 							if !isDeleteDisabled() {
 								uiSt.deleteConfirmID = uiSt.draft.ID
-								st.invalidate()
+								st.publish(settingsDomainSwarm)
 							}
 						})
 						btnDelete.Children(func() {
 							ui.Text(locale.T("commonDelete")).Style(func() ui.Style {
-								st.track()
+								st.domainSignal(settingsDomainSwarm).Get()
+								st.domainSignal(settingsDomainCfg).Get()
 								textColor := ThemeDanger()
 								if isDeleteDisabled() {
 									textColor = ThemeSecondaryText().Alpha(0.5)
@@ -571,7 +585,8 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 								Tooltip(locale.T("setPageTierRestoreDefaultTip")).
 								Disabled(isResetDisabled).
 								Style(func() ui.Style {
-									st.track()
+									st.domainSignal(settingsDomainSwarm).Get()
+									st.domainSignal(settingsDomainCfg).Get()
 									off := isResetDisabled()
 									st := ui.Style{
 										Padding:    s.Pad(Space1, Space4),
@@ -591,12 +606,13 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 									uiSt.writePathsText = formatWritePaths(defaultTier.WritePaths)
 									uiSt.saveError = ""
 									syncFromDraft()
-									st.invalidate()
+									st.publish(settingsDomainSwarm)
 								}
 							})
 							btnReset.Children(func() {
 								ui.Text(locale.T("setPageReset")).Style(func() ui.Style {
-									st.track()
+									st.domainSignal(settingsDomainSwarm).Get()
+									st.domainSignal(settingsDomainCfg).Get()
 									textColor := ThemeSecondaryText()
 									if isResetDisabled() {
 										textColor = textColor.Alpha(0.5)
@@ -625,7 +641,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 							})
 						btnCancel.OnClick(func() {
 							disposeSwarmTierEditor(st)
-							st.invalidate()
+							st.publish(settingsDomainSwarm)
 						})
 						btnCancel.Children(func() {
 							ui.Text(locale.T("commonCancel")).Style(func() ui.Style {
@@ -662,7 +678,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 							if saveTier(st, uiSt.draft, uiSt.isNew, &uiSt.saveError) {
 								disposeSwarmTierEditor(st)
 							}
-							st.invalidate()
+							st.publish(settingsDomainSwarm)
 						})
 						btnSave.Children(func() {
 							ui.Text(locale.T("commonSave")).Style(func() ui.Style {
@@ -674,7 +690,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 	})
 
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainSwarm).Get()
 		confirmOpen := !uiSt.isNew && uiSt.deleteConfirmID != "" && uiSt.deleteConfirmID == uiSt.draft.ID
 		if !confirmOpen {
 			modalDragReset("modal-drag-swarm-tier-delete")
@@ -702,12 +718,12 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 				if !deleteTier(st, id) {
 					uiSt.saveError = locale.T("setPageTierDeleteErrKeepWritable")
 				}
-				st.invalidate()
+				st.publish(settingsDomainSwarm)
 			},
 			OnCancel: func() {
 				openSig.Set(false)
 				uiSt.deleteConfirmID = ""
-				st.invalidate()
+				st.publish(settingsDomainSwarm)
 			},
 		})
 	})

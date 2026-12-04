@@ -50,7 +50,7 @@ type gitStashPushClient interface {
 	GitStashPush(ctx context.Context, threadID, message string) error
 }
 
-func (f *gitStashDialog) invalidate() { f.s.invalidate() }
+func (f *gitStashDialog) invalidate() { invalidateGitPaneArea(f.s, "stash") }
 
 // stashClient 从当前会话客户端里取出贮藏能力，客户端不支持时返回 false。
 func (f *gitStashDialog) stashClient() (gitStashClient, bool) {
@@ -304,7 +304,7 @@ func renderGitStashDialog(f *gitStashDialog) {
 	msgSig := ui.NewSignal(f.message)
 
 	ui.Watch(func() bool {
-		f.s.track()
+		gitPaneAreaSignal(f.s, "stash").Get()
 		f.mu.Lock()
 		open := f.open
 		f.mu.Unlock()
@@ -348,7 +348,7 @@ func renderGitStashDialog(f *gitStashDialog) {
 						})
 					ui.Spacer()
 					ui.Show(func() bool {
-						f.s.track()
+						gitPaneAreaSignal(f.s, "stash").Get()
 						f.mu.Lock()
 						b := f.busy != ""
 						f.mu.Unlock()
@@ -361,7 +361,7 @@ func renderGitStashDialog(f *gitStashDialog) {
 				ui.Row().Key("modal-git-stash-create").Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
 					TextField(TextFieldProps{Key: "modal-git-stash-message", Value: msgSig, Label: locale.T("gitStashMessage"), Placeholder: locale.T("gitStashMessage"), FillWidth: true})
 					ui.Dynamic(func() {
-						f.s.track()
+						gitPaneAreaSignal(f.s, "stash").Get()
 						f.mu.Lock()
 						busy := f.busy
 						f.mu.Unlock()
@@ -387,7 +387,7 @@ func renderGitStashDialog(f *gitStashDialog) {
 				})
 
 				ui.Dynamic(func() {
-					f.s.track()
+					gitPaneAreaSignal(f.s, "stash").Get()
 					f.mu.Lock()
 					loading := f.loading
 					errText := f.err
@@ -427,7 +427,7 @@ func renderGitStashDialog(f *gitStashDialog) {
 							Text:    locale.T("gitRefresh"),
 							Variant: ButtonSecondary,
 							Disabled: func() bool {
-								f.s.track()
+								gitPaneAreaSignal(f.s, "stash").Get()
 								f.mu.Lock()
 								disabled := f.loading || f.busy != ""
 								f.mu.Unlock()

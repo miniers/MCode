@@ -126,7 +126,7 @@ func (s *chatState) beginSwarmAction(key string) bool {
 	}
 	st.busy[key] = true
 	swarmPanelMu.Unlock()
-	s.invalidate()
+	invalidateSwarmState(s)
 	return true
 }
 
@@ -135,7 +135,7 @@ func (s *chatState) endSwarmAction(key string) {
 	swarmPanelMu.Lock()
 	delete(st.busy, key)
 	swarmPanelMu.Unlock()
-	s.invalidate()
+	invalidateSwarmState(s)
 }
 
 // setStateLocked 落地新的 Swarm 状态并让派生视图失效，调用方需持有 swarmPanelMu。
@@ -287,7 +287,7 @@ func (s *chatState) toggleSwarmPanel() {
 		s.startSwarmWatch()
 		s.refreshSwarm()
 	}
-	s.invalidate()
+	invalidateSwarmState(s)
 }
 
 // openSwarmPanelWithFilter 打开汇总面板并切换到指定筛选视图。
@@ -307,7 +307,7 @@ func (s *chatState) openSwarmPanelWithFilter(filter swarmPanelFilter) {
 
 	s.startSwarmWatch()
 	s.refreshSwarm()
-	s.invalidate()
+	invalidateSwarmState(s)
 }
 
 func (s *chatState) refreshSwarm() {
@@ -362,7 +362,7 @@ func (s *chatState) ensureSwarm() {
 		s.loadSwarm(tid)
 	}
 	if running {
-		cancel := c.After(2*time.Second, func() { s.invalidate() })
+		cancel := c.After(2*time.Second, func() { invalidateSwarmState(s) })
 		ui.OnCleanup(cancel)
 	}
 }
@@ -416,7 +416,8 @@ func (s *chatState) loadSwarm(threadID string) {
 		hp.setStateLocked(SwarmState{})
 		swarmPanelMu.Unlock()
 		publishHeaderParent(s)
-		s.invalidate()
+		s.publishComposerAux()
+		invalidateSwarmState(s)
 		return
 	}
 	hp.loading = true
@@ -424,7 +425,8 @@ func (s *chatState) loadSwarm(threadID string) {
 	hp.err = ""
 	swarmPanelMu.Unlock()
 	publishHeaderParent(s)
-	s.invalidate()
+	s.publishComposerAux()
+	invalidateSwarmState(s)
 
 	go func(tid string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -454,7 +456,8 @@ func (s *chatState) loadSwarm(threadID string) {
 		swarmPanelMu.Unlock()
 		publishHeaderParent(s)
 		bumpSidebarBeesSignal(s)
-		s.invalidate()
+		s.publishComposerAux()
+		invalidateSwarmState(s)
 		if pending {
 			// 在途期间又有变更：补一次（此时已不在 loading 态，会真的发一次 RPC）。
 			s.loadSwarm(tid)
@@ -672,7 +675,7 @@ func (s *chatState) selectSwarmReviewBee(beeID string) {
 		hp.changeReview.reset()
 	}
 	swarmPanelMu.Unlock()
-	s.invalidate()
+	invalidateSwarmState(s)
 
 	go func(lid, hid string, curLoadID int) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -699,7 +702,7 @@ func (s *chatState) selectSwarmReviewBee(beeID string) {
 				hp.reviewFiles = files
 			}
 		}
-		s.invalidate()
+		invalidateSwarmState(s)
 	}(leadID, beeID, loadID)
 }
 
@@ -727,7 +730,7 @@ func (s *chatState) approveSwarmMerge(beeID string) {
 	actionID := hp.reviewActionID
 	hp.reviewErr = ""
 	swarmPanelMu.Unlock()
-	s.invalidate()
+	invalidateSwarmState(s)
 
 	go func(lid, hid string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -776,7 +779,7 @@ func (s *chatState) discardSwarmMerge(beeID string) {
 	actionID := hp.reviewActionID
 	hp.reviewErr = ""
 	swarmPanelMu.Unlock()
-	s.invalidate()
+	invalidateSwarmState(s)
 
 	go func(lid, hid string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -812,7 +815,7 @@ func (s *chatState) closeSwarmReview() {
 	hp.discardConfirmOpen = false
 	hp.discardBeeID = ""
 	swarmPanelMu.Unlock()
-	s.invalidate()
+	invalidateSwarmState(s)
 }
 
 // swarmBeePreview 计算 bee 的预览文字，截断至约 160 个字符并加省略号。
@@ -1021,7 +1024,7 @@ func swarmDragHandle(s *chatState, handle ui.Element) {
 					hp.offsetX += dx
 					hp.offsetY += dy
 					swarmPanelMu.Unlock()
-					s.invalidate()
+					invalidateSwarmState(s)
 				}
 			}
 		case ui.PointerRelease, ui.PointerCancel:
@@ -1173,12 +1176,16 @@ func renderSwarmHeaderButton(s *chatState) {
 	if s == nil {
 		return
 	}
+	if c := ui.Current(); c != nil {
+		s.bindUIContext(c)
+	}
 	s.startSwarmWatch()
 	if getSwarmPanelState(s) == nil {
 		return
 	}
 	ui.Effect(func() {
-		s.track()
+		_ = swarmStateSignal(s).Get()
+		_ = s.selectionSignal().Get()
 		s.ensureSwarm()
 	})
 
@@ -1199,7 +1206,8 @@ func renderSwarmHeaderButton(s *chatState) {
 		on           bool
 	}
 	readSnap := func() swarmBtnSnap {
-		s.track()
+		_ = swarmStateSignal(s).Get()
+		_ = s.selectionSignal().Get()
 		s.mu.Lock()
 		selected := s.selectedThreadID
 		s.mu.Unlock()
@@ -1324,14 +1332,14 @@ func renderSwarmHeaderButton(s *chatState) {
 					switch {
 					case len(snap.waitingBees) > 0 && snap.leadID != "":
 						openSwarmFloatForBee(snap.leadID, snap.waitingBees[0])
-						s.invalidate()
+						invalidateSwarmState(s)
 					case snap.runningCount > 0 && snap.leadID != "":
 						if snap.floatShown {
 							dismissSwarmFloatPanel(snap.leadID, snap.activeBees)
 						} else {
 							undismissSwarmFloatPanel(snap.leadID)
 						}
-						s.invalidate()
+						invalidateSwarmState(s)
 					case snap.reviewCount > 0:
 						s.openSwarmPanelWithFilter(swarmFilterReview)
 					default:
@@ -1764,7 +1772,7 @@ func renderSwarmMergeReview(s *chatState, st SwarmState) {
 										hp.discardBeeID = beeSnapshot.ThreadID
 										hp.discardConfirmOpen = true
 										swarmPanelMu.Unlock()
-										s.invalidate()
+										invalidateSwarmState(s)
 									},
 								},
 							})
@@ -1796,7 +1804,7 @@ func renderSwarmMergeReview(s *chatState, st SwarmState) {
 				MaxExpandedDefault: changeReviewDefaultMaxExpand,
 				ShowReadToggle:     true,
 				ScopeKey:           curBeeID,
-				Invalidate:         s.invalidate,
+				Invalidate:         func() { invalidateSwarmState(s) },
 			})
 		})
 }
@@ -1962,7 +1970,7 @@ func renderSwarmPanelToolbar(s *chatState, hp *swarmPanelState, st SwarmState, f
 							plansIcon = IconCheck()
 						}
 						plansOnly := locale.T("swmPlansOnly")
-						plansBusy := func() bool { s.track(); return s.swarmActionBusy("plans") }
+						plansBusy := func() bool { _ = swarmStateSignal(s).Get(); return s.swarmActionBusy("plans") }
 						Button(ButtonOpts{
 							Key:      "swarm-plans-only-btn",
 							Text:     plansOnly,
@@ -1983,7 +1991,7 @@ func renderSwarmPanelToolbar(s *chatState, hp *swarmPanelState, st SwarmState, f
 					if st.Enabled {
 						toggleLabel = locale.T("swmToggleOff")
 					}
-					enabledBusy := func() bool { s.track(); return s.swarmActionBusy("enabled") }
+					enabledBusy := func() bool { _ = swarmStateSignal(s).Get(); return s.swarmActionBusy("enabled") }
 					Button(ButtonOpts{
 						Key:      "swarm-toggle-btn",
 						Text:     toggleLabel,
@@ -2000,7 +2008,7 @@ func renderSwarmPanelToolbar(s *chatState, hp *swarmPanelState, st SwarmState, f
 
 					if hasRunning {
 						stopAll := locale.T("swmStopAll")
-						stopAllBusy := func() bool { s.track(); return s.swarmActionBusy("stop-all") }
+						stopAllBusy := func() bool { _ = swarmStateSignal(s).Get(); return s.swarmActionBusy("stop-all") }
 						Button(ButtonOpts{
 							Key:      "swarm-stop-all-btn",
 							Text:     stopAll,
@@ -2018,7 +2026,7 @@ func renderSwarmPanelToolbar(s *chatState, hp *swarmPanelState, st SwarmState, f
 
 					if hasFinished {
 						clearFinished := locale.T("swmClearFinished")
-						clearBusy := func() bool { s.track(); return s.swarmActionBusy("clear") }
+						clearBusy := func() bool { _ = swarmStateSignal(s).Get(); return s.swarmActionBusy("clear") }
 						Button(ButtonOpts{
 							Key:      "swarm-clear-finished-btn",
 							Text:     clearFinished,
@@ -2051,7 +2059,7 @@ func renderSwarmPanelToolbar(s *chatState, hp *swarmPanelState, st SwarmState, f
 					swarmPanelMu.Lock()
 					hp.filter = swarmPanelFilter(idx)
 					swarmPanelMu.Unlock()
-					s.invalidate()
+					invalidateSwarmState(s)
 				})
 			}
 		})
@@ -2059,6 +2067,11 @@ func renderSwarmPanelToolbar(s *chatState, hp *swarmPanelState, st SwarmState, f
 
 // renderSwarmPanel 渲染 Swarm 浮动协作面板：不透明大圆角卡片，固定顶栏可拖拽，靠近左右边缘时吸附停靠。
 func renderSwarmPanel(s *chatState) {
+	if s != nil {
+		if c := ui.Current(); c != nil {
+			s.bindUIContext(c)
+		}
+	}
 	c := ui.Current()
 	if s == nil {
 		return
@@ -2069,7 +2082,7 @@ func renderSwarmPanel(s *chatState) {
 	}
 
 	isOpen := func() bool {
-		s.track()
+		_ = swarmStateSignal(s).Get()
 		swarmPanelMu.Lock()
 		open := hp.open
 		swarmPanelMu.Unlock()
@@ -2089,10 +2102,10 @@ func renderSwarmPanel(s *chatState) {
 			hp.open = false
 			hp.reviewOpen = false
 			swarmPanelMu.Unlock()
-			s.invalidate()
+			invalidateSwarmState(s)
 		})
 		ui.Dynamic(func() {
-			s.track()
+			_ = swarmStateSignal(s).Get()
 			swarmPanelMu.Lock()
 			open := hp.open
 			loading := hp.loading
@@ -2248,7 +2261,7 @@ func renderSwarmPanel(s *chatState) {
 						hp.discardConfirmOpen = false
 						hp.discardBeeID = ""
 						swarmPanelMu.Unlock()
-						s.invalidate()
+						invalidateSwarmState(s)
 						s.discardSwarmMerge(discardBeeID)
 					},
 					OnCancel: func() {
@@ -2257,7 +2270,7 @@ func renderSwarmPanel(s *chatState) {
 						hp.discardConfirmOpen = false
 						hp.discardBeeID = ""
 						swarmPanelMu.Unlock()
-						s.invalidate()
+						invalidateSwarmState(s)
 					},
 				})
 			}
@@ -2364,7 +2377,7 @@ func renderSwarmBeeRow(s *chatState, h SwarmBee, idx int) {
 				leadID := s.swarmTargetLeadID()
 				openSwarmFloatForBee(leadID, h.ThreadID)
 				markSwarmFailedBeeSeen(s, leadID, h)
-				s.invalidate()
+				invalidateSwarmState(s)
 			}
 		})
 		openBtn.Children(func() {
@@ -2556,7 +2569,7 @@ func renderSwarmBeeRow(s *chatState, h SwarmBee, idx int) {
 
 				if h.Status == "running" {
 					stopLabel := locale.T("swmStopAction")
-					stopBusy := func() bool { s.track(); return s.swarmActionBusy("stop:" + h.ThreadID) }
+					stopBusy := func() bool { _ = swarmStateSignal(s).Get(); return s.swarmActionBusy("stop:" + h.ThreadID) }
 					Button(ButtonOpts{
 						Key:      key + "-stop-btn",
 						Text:     stopLabel,
@@ -3290,7 +3303,7 @@ func renderSwarmReportCopyButton(s *chatState, key, text string) {
 	copyKey := key + "-copy"
 	copied := func() bool {
 		if s != nil {
-			s.track()
+			_ = swarmStateSignal(s).Get()
 		}
 		return copyFeedbackActive(copyKey, time.Now())
 	}
@@ -3308,7 +3321,7 @@ func renderSwarmReportCopyTextButton(s *chatState, key, text string) {
 	copyReport := locale.T("swmCopyReport")
 	ui.Dynamic(func() {
 		if s != nil {
-			s.track()
+			_ = swarmStateSignal(s).Get()
 		}
 		copied := copyFeedbackActive(copyKey, time.Now())
 		icon := IconCopy()
@@ -3869,7 +3882,7 @@ func renderSwarmReportEntryCard(s *chatState, hp *swarmPanelState, msgID string,
 			}
 			closeAppFlyoutPopover(host, popoverKey)
 			if s != nil {
-				s.invalidate()
+				invalidateSwarmState(s)
 			}
 		}
 		renderActions = func() {
@@ -3888,7 +3901,7 @@ func renderSwarmReportEntryCard(s *chatState, hp *swarmPanelState, msgID string,
 						undismissSwarmFloatPanel(leadID)
 						openSwarmFloatForBee(leadID, beeThreadID)
 						if s != nil {
-							s.invalidate()
+							invalidateSwarmState(s)
 						}
 					},
 				})

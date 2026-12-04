@@ -69,7 +69,7 @@ func (s *chatState) closeTaskDetail() {
 	s.stewardBoard.detailTaskID = ""
 	s.mu.Unlock()
 	modalDragReset(modalDragKanbanTaskDetail)
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 // renderTaskDetail 使用与宽屏详情栏相同的内容构建窄屏 sheet。
@@ -135,7 +135,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 		task                             KanbanTask
 	}
 	ui.WatchFunc(func() detailSync {
-		s.track()
+		kanbanStateSignal(s).Get()
 		taskID, threadID, revision, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 		kanbanMu.Lock()
 		more, del, cancel := ks.detailMoreOpen, ks.detailDeleteOpen, ks.detailCancelOpen
@@ -211,19 +211,19 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 	}
 
 	ui.Show(func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		taskID, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
 		return taskID != ""
 	}, func() {
 		ui.Column().Key("kanban-task-detail").Label("kanban-task-detail").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0)}).
 			Children(func() {
 				ui.Show(func() bool {
-					s.track()
+					kanbanStateSignal(s).Get()
 					_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 					return task == nil
 				}, func() {
 					ui.Dynamic(func() {
-						s.track()
+						kanbanStateSignal(s).Get()
 						_, _, _, _, _, _, _, _, _, _, _, _, _, _, goalBack, _, goals, task := kanbanDetailTaskSnapshot(s, ks)
 						if task != nil {
 							return
@@ -244,12 +244,12 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 				})
 
 				ui.Show(func() bool {
-					s.track()
+					kanbanStateSignal(s).Get()
 					_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 					return task != nil
 				}, func() {
 					ui.Dynamic(func() {
-						s.track()
+						kanbanStateSignal(s).Get()
 						_, _, _, _, _, _, _, _, _, _, _, _, _, _, goalBack, _, goals, task := kanbanDetailTaskSnapshot(s, ks)
 						if task == nil {
 							return
@@ -292,13 +292,13 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 								}})
 								appPopover(more, moreOpen, nil, func() {
 									ui.Dynamic(func() {
-										s.track()
+										kanbanStateSignal(s).Get()
 										_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, curTask := kanbanDetailTaskSnapshot(s, ks)
 										if curTask == nil {
 											return
 										}
 										curBusy := func() bool {
-											s.track()
+											kanbanStateSignal(s).Get()
 											return kanbanTaskBusy(ks, curTask.ID)
 										}
 										popoverCard(ui.Column().Key("kanban-detail-more-menu")).Style(ui.Style{Padding: style.Pad(Space2), Gap: Space1}).Children(func() {
@@ -346,7 +346,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 					})
 
 					ui.Show(func() bool {
-						s.track()
+						kanbanStateSignal(s).Get()
 						taskID, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 						kanbanMu.Lock()
 						editing := ks.detailEditField == "title" && ks.detailEditTaskID == taskID
@@ -358,7 +358,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 								kanbanMu.Lock()
 								ks.detailEditField = ""
 								kanbanMu.Unlock()
-								s.invalidate()
+								s.invalidateKanban()
 								return true
 							}
 							if k.Key == ui.KeyEnter && k.Mods == 0 {
@@ -395,7 +395,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 					})
 
 					ui.Show(func() bool {
-						s.track()
+						kanbanStateSignal(s).Get()
 						taskID, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 						kanbanMu.Lock()
 						editing := ks.detailEditField == "title" && ks.detailEditTaskID == taskID
@@ -403,7 +403,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 						return task != nil && !editing
 					}, func() {
 						ui.Dynamic(func() {
-							s.track()
+							kanbanStateSignal(s).Get()
 							_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 							if task == nil {
 								return
@@ -419,7 +419,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 								ks.detailEditHadFocus = false
 								kanbanMu.Unlock()
 								titleSig.Set(t.Title)
-								s.invalidate()
+								s.invalidateKanban()
 							})
 						})
 					})
@@ -479,7 +479,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 					})
 
 					ui.Dynamic(func() {
-						s.track()
+						kanbanStateSignal(s).Get()
 						_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, _, goals, task := kanbanDetailTaskSnapshot(s, ks)
 						if task == nil {
 							return
@@ -525,7 +525,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 									ks.detailTab = item.id
 									kanbanMu.Unlock()
 									s.loadTaskDetail(t, false)
-									s.invalidate()
+									s.invalidateKanban()
 								}})
 							}
 						})
@@ -536,7 +536,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 							return ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space5), Gap: Space3}.With(motionFeedback())
 						}).Children(func() {
 							ui.Dynamic(func() {
-								s.track()
+								kanbanStateSignal(s).Get()
 								_, _, _, _, _, _, _, _, _, _, _, conflict, boardLoading, boardErr, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
 								if !conflict {
 									return
@@ -551,12 +551,12 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 							})
 
 							ui.Show(func() bool {
-								s.track()
+								kanbanStateSignal(s).Get()
 								_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
 								return tab == "diff"
 							}, func() {
 								ui.Dynamic(func() {
-									s.track()
+									kanbanStateSignal(s).Get()
 									taskID, threadID, _, tab, loading, _, diffErr, _, detailReview, files, truncated, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 									if tab != "diff" || task == nil {
 										return
@@ -576,18 +576,18 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 										MaxExpandedDefault: changeReviewDefaultMaxExpand,
 										ShowReadToggle:     true,
 										ScopeKey:           taskID + ":" + threadID,
-										Invalidate:         s.invalidate,
+										Invalidate:         s.invalidateKanban,
 									})
 								})
 							})
 
 							ui.Show(func() bool {
-								s.track()
+								kanbanStateSignal(s).Get()
 								_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
 								return tab == "session"
 							}, func() {
 								ui.Dynamic(func() {
-									s.track()
+									kanbanStateSignal(s).Get()
 									_, _, _, tab, loading, detailErr, _, messages, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 									if tab != "session" || task == nil {
 										return
@@ -615,12 +615,12 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 							})
 
 							ui.Show(func() bool {
-								s.track()
+								kanbanStateSignal(s).Get()
 								_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
 								return tab != "diff" && tab != "session"
 							}, func() {
 								ui.Show(func() bool {
-									s.track()
+									kanbanStateSignal(s).Get()
 									taskID, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 									kanbanMu.Lock()
 									editing := ks.detailEditField == "notes" && ks.detailEditTaskID == taskID
@@ -632,7 +632,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 											kanbanMu.Lock()
 											ks.detailEditField = ""
 											kanbanMu.Unlock()
-											s.invalidate()
+											s.invalidateKanban()
 											return true
 										}
 										if k.Key == ui.KeyEnter && k.Mods == ui.Cmd {
@@ -672,7 +672,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 								})
 
 								ui.Show(func() bool {
-									s.track()
+									kanbanStateSignal(s).Get()
 									taskID, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 									kanbanMu.Lock()
 									editing := ks.detailEditField == "notes" && ks.detailEditTaskID == taskID
@@ -680,7 +680,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 									return task != nil && !editing && strings.TrimSpace(task.Notes) != ""
 								}, func() {
 									ui.Dynamic(func() {
-										s.track()
+										kanbanStateSignal(s).Get()
 										_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 										if task == nil || strings.TrimSpace(task.Notes) == "" {
 											return
@@ -696,13 +696,13 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 											ks.detailEditHadFocus = false
 											kanbanMu.Unlock()
 											notesSig.Set(t.Notes)
-											s.invalidate()
+											s.invalidateKanban()
 										})
 									})
 								})
 
 								ui.Dynamic(func() {
-									s.track()
+									kanbanStateSignal(s).Get()
 									_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, tasks, _, task := kanbanDetailTaskSnapshot(s, ks)
 									if tab == "diff" || tab == "session" || task == nil {
 										return
@@ -744,7 +744,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 					kanbanMu.Unlock()
 					feedbackSig := ui.NewSignal(initFeedback)
 					ui.Watch(func() string {
-						s.track()
+						kanbanStateSignal(s).Get()
 						kanbanMu.Lock()
 						v := ks.detailFeedback
 						kanbanMu.Unlock()
@@ -761,7 +761,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 					})
 
 					ui.Dynamic(func() {
-						s.track()
+						kanbanStateSignal(s).Get()
 						_, _, _, _, _, _, _, _, _, _, _, conflict, _, boardErr, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 						if task == nil {
 							return
@@ -799,11 +799,11 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 									Label:   "kanban-task-detail-start",
 									Variant: ButtonPrimary,
 									Loading: func() bool {
-										s.track()
+										kanbanStateSignal(s).Get()
 										return kanbanTaskBusy(ks, t.ID)
 									},
 									Disabled: func() bool {
-										s.track()
+										kanbanStateSignal(s).Get()
 										return kanbanTaskBusy(ks, t.ID) || t.Blocked
 									},
 									OnClick: func() { s.performKanbanTarget(t, "in_progress") },

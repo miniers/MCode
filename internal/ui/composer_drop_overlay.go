@@ -102,8 +102,11 @@ func toggleDownloadsExpanded(s *chatState) {
 		return
 	}
 	composerPolishMu.Lock()
-	defer composerPolishMu.Unlock()
 	st.downloadsCollapsed = !st.downloadsCollapsed
+	composerPolishMu.Unlock()
+	if s != nil {
+		s.publishComposerDownloads()
+	}
 }
 
 // setMCPMenuVisited 记录附件浮层是否曾切入 MCP 二级页，供返回一级页时启用回退过渡。
@@ -146,8 +149,11 @@ func toggleQueueExpanded(s *chatState, threadID string) {
 		return
 	}
 	composerPolishMu.Lock()
-	defer composerPolishMu.Unlock()
 	st.queueExpanded[threadID] = !st.queueExpanded[threadID]
+	composerPolishMu.Unlock()
+	if s != nil {
+		s.publishComposerQueueExpand()
+	}
 }
 
 // setQueueDropBefore 记录拖拽项的落点；beforeID 为空表示清空该拖拽项的记录。

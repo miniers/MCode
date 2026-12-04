@@ -41,7 +41,7 @@ func renderSwarmQuestionBanner(s *chatState) {
 		return
 	}
 	ui.Dynamic(func() {
-		s.track()
+		_ = swarmStateSignal(s).Get()
 		hp := getSwarmPanelState(s)
 		if hp == nil {
 			return
@@ -265,6 +265,9 @@ func renderSwarmQuestionBannerInline(s *chatState, leadID string, h SwarmBee, ac
 	}
 
 	child := beeChatState(s, h)
+	if child != nil {
+		_ = child.timelineSignal().Get()
+	}
 	appr, hasAppr := syncBeeQuestionApproval(child, h)
 	responding := false
 	if child != nil {
@@ -407,7 +410,7 @@ func renderSwarmQuestionBannerHeaderRow(s *chatState, leadID string, h SwarmBee,
 						OnClick: func() {
 							openSwarmFloatForBee(leadID, h.ThreadID)
 							markSwarmFailedBeeSeen(s, leadID, h)
-							s.invalidate()
+							invalidateSwarmState(s)
 						},
 					})
 				})
@@ -536,7 +539,7 @@ func forwardSwarmQuestion(s *chatState, leadID string, h SwarmBee) {
 	swarmQuestionForwarding[rec] = true
 	delete(swarmQuestionForwardErrs, rec)
 	swarmQuestionBannerMu.Unlock()
-	s.invalidate()
+	invalidateSwarmState(s)
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -549,7 +552,7 @@ func forwardSwarmQuestion(s *chatState, leadID string, h SwarmBee) {
 		}
 		swarmQuestionBannerMu.Unlock()
 		if err != nil {
-			s.invalidate()
+			invalidateSwarmState(s)
 			return
 		}
 		s.refreshSwarm()

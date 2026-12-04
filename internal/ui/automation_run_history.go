@@ -196,7 +196,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 			fadeEnter := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true}, &ui.Style{Opacity: style.Frac(0)}, nil)
 			ui.Column().Key("automation-run-detail-" + run.ID).Style(ui.Style{Width: style.Fill, Gap: Space3}.With(fadeEnter)).Children(func() {
 				ui.Row().Key("run-detail-header").Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).Children(func() {
-					Button(ButtonOpts{Text: locale.T("swmAutoBackToRuns"), Label: locale.T("swmAutoBackToRunsA11y"), OnClick: func() { automationMu.Lock(); as.openRunID = ""; automationMu.Unlock(); s.invalidate() }, Variant: ButtonGhost, Size: ControlXS})
+					Button(ButtonOpts{Text: locale.T("swmAutoBackToRuns"), Label: locale.T("swmAutoBackToRunsA11y"), OnClick: func() { automationMu.Lock(); as.openRunID = ""; automationMu.Unlock(); s.invalidateKanban() }, Variant: ButtonGhost, Size: ControlXS})
 					status, kind := automationRunStatus(run.Status)
 					ui.Text(status).Style(ui.Style{TextColor: automationCardStatusColor(kind), Grow: 1})
 					Button(ButtonOpts{Text: locale.T("swmAutoRunAgain"), Disabled: func() bool { return running }, OnClick: func() { s.requestAutomationRun(selectedID) }, Variant: ButtonSecondary, Size: ControlXS})
@@ -266,7 +266,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 				as.includeArchived = v
 				as.openRunID = ""
 				automationMu.Unlock()
-				s.invalidate()
+				s.invalidateKanban()
 				s.loadAutomationRuns(selectedID)
 			})
 			appPopover(filter, filterOpenSig, nil, func() {
@@ -283,7 +283,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 						if f.active {
 							variant = ButtonSecondary
 						}
-						Button(ButtonOpts{Text: f.label, Label: locale.T("swmAutoFilterOptionA11y", "label", f.label), OnClick: func() { automationMu.Lock(); f.click(); automationMu.Unlock(); s.invalidate() }, Variant: variant, Size: ControlXS})
+						Button(ButtonOpts{Text: f.label, Label: locale.T("swmAutoFilterOptionA11y", "label", f.label), OnClick: func() { automationMu.Lock(); f.click(); automationMu.Unlock(); s.invalidateKanban() }, Variant: variant, Size: ControlXS})
 					}
 					ui.Switch(includeArchivedSig, locale.T("swmAutoShowArchived")).Key("automation-runs-include-archived")
 					ui.Text(locale.T("swmAutoShowArchived")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
@@ -356,7 +356,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 					automationMu.Lock()
 					openAutomationRun(as, run.ID)
 					automationMu.Unlock()
-					s.invalidate()
+					s.invalidateKanban()
 					if unread {
 						s.markAutomationRunRead(selectedID, run.ID)
 					}

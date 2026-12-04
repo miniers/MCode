@@ -28,7 +28,9 @@ var changeReviewHashSeed = maphash.MakeSeed()
 // 所有字段受 mu 保护，可在渲染帧间安全复用 *editor.DiffState。
 type changeReviewState struct {
 	mu                sync.Mutex
-	rev               uiRev
+	revision          uint64
+	uiSignal          *ui.Signal[uint64]
+	uiContext         *ui.Context
 	scopeKey          string
 	split             bool
 	width             float32
@@ -38,6 +40,32 @@ type changeReviewState struct {
 	views             map[string]*editor.DiffState
 	expandedDeferred  map[string]git.FileDiff
 	expandingDeferred map[string]bool
+}
+
+func (st *changeReviewState) bind(c *ui.Context) {
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	if st.uiSignal == nil {
+		st.uiSignal = ui.NewSignal(st.revision)
+	}
+	st.uiContext = c
+	st.mu.Unlock()
+}
+
+func (st *changeReviewState) publish() {
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	st.revision++
+	revision, sig, c := st.revision, st.uiSignal, st.uiContext
+	st.mu.Unlock()
+	if sig == nil || c == nil {
+		return
+	}
+	c.Post(func() { sig.Set(revision) })
 }
 
 func newChangeReviewState() *changeReviewState {
@@ -254,7 +282,7 @@ func expandChangeReviewDeferredFile(st *changeReviewState, path string, file git
 	if invalidate != nil {
 		invalidate()
 	}
-	st.rev.bump()
+	st.publish()
 
 	go func() {
 		expanded, err := git.ExpandDeferred(file)
@@ -274,7 +302,7 @@ func expandChangeReviewDeferredFile(st *changeReviewState, path string, file git
 		if invalidate != nil {
 			invalidate()
 		}
-		st.rev.bump()
+		st.publish()
 	}()
 }
 
@@ -285,9 +313,9 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 	if st == nil {
 		st = newChangeReviewState()
 	}
-	st.rev.bind(c)
+	st.bind(c)
 	triggerInvalidate := func() {
-		st.rev.bump()
+		st.publish()
 		if opts.Invalidate != nil {
 			opts.Invalidate()
 		}
@@ -362,13 +390,13 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 		splitPref := st.split
 		st.mu.Unlock()
 		if changed && splitPref && ((oldW < changeReviewSplitMinWidth) != (w < changeReviewSplitMinWidth)) {
-			c.Post(st.rev.bump)
+			c.Post(st.publish)
 		}
 	})
 
 	root.Children(func() {
 		ui.Dynamic(func() {
-			st.rev.track()
+			st.uiSignal.Get()
 			st.mu.Lock()
 			if opts.ScopeKey != "" && st.scopeKey != "" && st.scopeKey != opts.ScopeKey {
 				st.resetLocked()

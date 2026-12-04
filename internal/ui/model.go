@@ -290,7 +290,13 @@ type chatState struct {
 	client Client
 	// rev 是界面刷新的修订号信号：invalidate 会从后台 goroutine 调用，调用方可能已经持有 s.mu，
 	// 所以 rev 有自己的锁，不取 s.mu。视图用 track() 订阅。
-	rev uiRev
+	rev           uiRev
+	previewPub    previewSignalState
+	attachmentPub previewSignalState
+	artifactPub   previewSignalState
+	tablePub      previewSignalState
+	mermaidPub    previewSignalState
+	imagePub      previewSignalState
 
 	selectionPub     snapPub[string]
 	catalogPub       snapPub[catalogSnapshot]
@@ -997,12 +1003,20 @@ func (s *chatState) refreshProviders() {
 	s.catalogRequestSeq++
 	seq := s.catalogRequestSeq
 	s.mu.Unlock()
+	if st := getChatSettings(s); st != nil {
+		st.publish(settingsDomainProviders)
+	}
+	s.publishComposerAux()
 	s.invalidate()
 	go func() {
 		defer func() {
 			s.mu.Lock()
 			s.catalogRefreshing = false
 			s.mu.Unlock()
+			if st := getChatSettings(s); st != nil {
+				st.publish(settingsDomainProviders)
+			}
+			s.publishComposerAux()
 			s.invalidate()
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), modelsRefreshTimeout)
@@ -1039,6 +1053,7 @@ func (s *chatState) applyProviderCatalog(seq uint64, providers []ProviderInfo, s
 		st.mu.Lock()
 		st.modelCatalogVersion++
 		st.mu.Unlock()
+		st.publish(settingsDomainProviders)
 	}
 	s.publishCatalog()
 	s.invalidate()
@@ -3040,6 +3055,7 @@ func (s *chatState) respondAnswers(a Approval, optionID string, answers map[stri
 // questionDraft 记录提问卡片的草稿：每题选中的选项下标（升序）、填空文本与当前题号。
 // pickerOpen 是题号浮层的开合状态，pickerFocus 是待落焦的格子序号加 1（0 为无）；两者只在界面线程读写。
 type questionDraft struct {
+	uiPub       snapPub[uint64]
 	selected    [][]int
 	others      []string
 	current     int
@@ -3078,6 +3094,7 @@ func (s *chatState) toggleReasoning(msgID string) {
 	s.expandedReasoning[msgID] = !s.expandedReasoning[msgID]
 	s.mu.Unlock()
 	s.holdChatPlace()
+	s.publishTimeline()
 	s.invalidate()
 }
 
@@ -3107,6 +3124,7 @@ func (s *chatState) markAssistantRevealed(msgID string, streaming, revealed bool
 	s.revealedMsgs[msgID] = revealed
 	s.mu.Unlock()
 	if revealed && !previous {
+		s.publishTimeline()
 		s.invalidate()
 	}
 }
@@ -3596,10 +3614,19 @@ func (s *chatState) beginEditQueued(followUpID string) {
 			}
 			s.mu.Unlock()
 			s.publishComposerInput()
+			s.publishComposerQueueExpand()
+			s.publishComposerExternal()
 			s.invalidate()
 		}()
 	}
-	post = s.publishComposerInputLocked()
+	prevPost := s.publishComposerInputLocked()
+	post = func() {
+		if prevPost != nil {
+			prevPost()
+		}
+		s.publishComposerQueueExpand()
+		s.publishComposerExternal()
+	}
 }
 
 // editingQueuedID 返回当前会话正在编辑的排队消息 ID；若未在当前会话编辑则返回空字符串。
@@ -3621,6 +3648,8 @@ func (s *chatState) cancelQueuedEdit() {
 	s.pendingDraftFillIfEmpty = false
 	s.mu.Unlock()
 	s.publishComposerInput()
+	s.publishComposerQueueExpand()
+	s.publishComposerExternal()
 	s.invalidate()
 }
 
@@ -3692,6 +3721,8 @@ func (s *chatState) saveQueuedEdit(text string) {
 		}
 		s.mu.Unlock()
 		s.publishComposerInput()
+		s.publishComposerQueueExpand()
+		s.publishComposerExternal()
 		s.invalidate()
 	}()
 }
@@ -3827,9 +3858,16 @@ func (s *chatState) recallAllQueued() {
 	}
 	s.mu.Unlock()
 	s.publishComposerInput()
+	s.publishComposerQueueExpand()
 	s.invalidate()
 	go func() {
-		defer func() { s.mu.Lock(); s.recallAllInflight = false; s.mu.Unlock(); s.invalidate() }()
+		defer func() {
+			s.mu.Lock()
+			s.recallAllInflight = false
+			s.mu.Unlock()
+			s.publishComposerQueueExpand()
+			s.invalidate()
+		}()
 		if recallAllQueuedDoneHook != nil {
 			defer recallAllQueuedDoneHook()
 		}
@@ -4458,6 +4496,7 @@ func (s *chatState) loadModelPreference(pin ModelPin) {
 		if err != nil {
 			s.setToast(locale.T("cmpErrReadModelPrefsFailed", "err", err.Error()))
 		}
+		s.publishComposerAux()
 		s.invalidate()
 	}()
 }
@@ -4548,6 +4587,7 @@ func (s *chatState) updateModelPreference(pin ModelPin, mutate func(*ModelPrefer
 // 调用方必须在锁内登记 done 后再调用。
 func (s *chatState) writeModelPreference(pin ModelPin, prev, done chan struct{}, apply func(*ModelPreference)) {
 	key := pin.Key()
+	s.publishComposerAux()
 	s.invalidate()
 
 	go func() {
@@ -4589,6 +4629,7 @@ func (s *chatState) writeModelPreference(pin ModelPin, prev, done chan struct{},
 		if err != nil {
 			s.setToast(locale.T("cmpErrUpdateModelPrefsFailed", "err", err.Error()))
 		}
+		s.publishComposerAux()
 		s.invalidate()
 	}()
 }
@@ -4634,6 +4675,7 @@ func (s *chatState) toggleModelFastModeNow(pin ModelPin) bool {
 	}
 	s.mu.Unlock()
 	if !persist {
+		s.publishComposerAux()
 		s.invalidate()
 		return fast
 	}

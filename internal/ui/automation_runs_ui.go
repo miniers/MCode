@@ -155,7 +155,7 @@ func (s *chatState) loadAutomationUnread(projectID string) {
 				as.unread = counts
 			}
 			automationMu.Unlock()
-			s.invalidate()
+			s.invalidateKanban()
 		})
 	}(projectID)
 }
@@ -196,7 +196,7 @@ func (s *chatState) markAutomationRunRead(automationID, runID string) {
 	}
 	projectID := as.projectID
 	automationMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -264,7 +264,7 @@ func (s *chatState) markAllAutomationRunsRead(automationID string) {
 		as.unread[automationID] = 0
 	}
 	automationMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -331,7 +331,7 @@ func (s *chatState) setAutomationRunArchived(runID string, archived bool) {
 	as.runArchived[runID] = archived
 	projectID := as.projectID
 	automationMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

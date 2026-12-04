@@ -103,6 +103,7 @@ func (s *chatState) pasteLongText(text string) bool {
 	s.persistDraftsAsync()
 	go s.retainProvisionalThread(threadID)
 	s.publishComposerInput()
+	s.publishComposerAttachExtra()
 	s.invalidate()
 	return true
 }
@@ -175,6 +176,7 @@ func (s *chatState) expandSnippet(id int) {
 	s.dropSnippetsLocked([]int{id})
 	s.mu.Unlock()
 	s.publishComposerInput()
+	s.publishComposerExternal()
 	s.invalidate()
 }
 

@@ -92,6 +92,136 @@ type composerViewState struct {
 	attachChipWidths map[string]float32
 	// dismissedTokenNotice 记录用户手动关闭的上下文 token 超限提示文案。
 	dismissedTokenNotice string
+	// 以下发布通道驱动输入框子区域的信号化局部刷新，避免无关 s.invalidate() 触发重建。
+	externalPub    snapPub[uint64]
+	queueExpandPub snapPub[uint64]
+	attachExtraPub snapPub[uint64]
+	downloadsPub   snapPub[uint64]
+	mcpMenuPub     snapPub[uint64]
+	completionPub  snapPub[uint64]
+	quotaDataPub   snapPub[uint64]
+	quotaOpenPub   snapPub[quotaOpenSnapshot]
+	auxDataPub     snapPub[uint64]
+}
+
+type quotaOpenSnapshot struct {
+	open bool
+	key  string
+}
+
+var composerControlsRenderHook func()
+
+func composerPubSignal(s *chatState, pick func(*composerViewState) *snapPub[uint64]) *ui.Signal[uint64] {
+	if s == nil {
+		return ui.NewSignal(uint64(0))
+	}
+	s.mu.Lock()
+	p := pick(&s.composerView)
+	if p.sig == nil {
+		p.sig = ui.NewSignal(p.seq)
+	}
+	sig := p.sig
+	s.mu.Unlock()
+	return sig
+}
+
+func bumpComposerPub(s *chatState, pick func(*composerViewState) *snapPub[uint64]) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	p := pick(&s.composerView)
+	seq := p.nextLocked()
+	hasSig := p.sig != nil
+	s.mu.Unlock()
+	if hasSig {
+		p.post(s, seq, seq)
+	}
+}
+
+func (s *chatState) composerExternalSignal() *ui.Signal[uint64] {
+	return composerPubSignal(s, func(v *composerViewState) *snapPub[uint64] { return &v.externalPub })
+}
+func (s *chatState) publishComposerExternal() {
+	bumpComposerPub(s, func(v *composerViewState) *snapPub[uint64] { return &v.externalPub })
+}
+
+func (s *chatState) composerQueueExpandSignal() *ui.Signal[uint64] {
+	return composerPubSignal(s, func(v *composerViewState) *snapPub[uint64] { return &v.queueExpandPub })
+}
+func (s *chatState) publishComposerQueueExpand() {
+	bumpComposerPub(s, func(v *composerViewState) *snapPub[uint64] { return &v.queueExpandPub })
+}
+
+func (s *chatState) composerAttachExtraSignal() *ui.Signal[uint64] {
+	return composerPubSignal(s, func(v *composerViewState) *snapPub[uint64] { return &v.attachExtraPub })
+}
+func (s *chatState) publishComposerAttachExtra() {
+	bumpComposerPub(s, func(v *composerViewState) *snapPub[uint64] { return &v.attachExtraPub })
+}
+
+func (s *chatState) composerDownloadsSignal() *ui.Signal[uint64] {
+	return composerPubSignal(s, func(v *composerViewState) *snapPub[uint64] { return &v.downloadsPub })
+}
+func (s *chatState) publishComposerDownloads() {
+	bumpComposerPub(s, func(v *composerViewState) *snapPub[uint64] { return &v.downloadsPub })
+}
+
+func (s *chatState) composerMCPMenuSignal() *ui.Signal[uint64] {
+	return composerPubSignal(s, func(v *composerViewState) *snapPub[uint64] { return &v.mcpMenuPub })
+}
+func (s *chatState) publishComposerMCPMenu() {
+	bumpComposerPub(s, func(v *composerViewState) *snapPub[uint64] { return &v.mcpMenuPub })
+}
+
+func (s *chatState) composerCompletionSignal() *ui.Signal[uint64] {
+	return composerPubSignal(s, func(v *composerViewState) *snapPub[uint64] { return &v.completionPub })
+}
+func (s *chatState) publishComposerCompletion() {
+	bumpComposerPub(s, func(v *composerViewState) *snapPub[uint64] { return &v.completionPub })
+}
+
+func (s *chatState) composerQuotaDataSignal() *ui.Signal[uint64] {
+	return composerPubSignal(s, func(v *composerViewState) *snapPub[uint64] { return &v.quotaDataPub })
+}
+func (s *chatState) publishComposerQuotaData() {
+	bumpComposerPub(s, func(v *composerViewState) *snapPub[uint64] { return &v.quotaDataPub })
+}
+
+func (s *chatState) composerQuotaOpenSignal() *ui.Signal[quotaOpenSnapshot] {
+	if s == nil {
+		return ui.NewSignal(quotaOpenSnapshot{})
+	}
+	s.mu.Lock()
+	p := &s.composerView.quotaOpenPub
+	if p.sig == nil {
+		p.sig = ui.NewSignal(quotaOpenSnapshot{open: s.composerView.quotaOpen, key: s.composerView.quotaPopoverKey})
+	}
+	sig := p.sig
+	s.mu.Unlock()
+	return sig
+}
+
+func (s *chatState) publishComposerQuotaOpen() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	p := &s.composerView.quotaOpenPub
+	snap := quotaOpenSnapshot{open: s.composerView.quotaOpen, key: s.composerView.quotaPopoverKey}
+	seq := p.nextLocked()
+	hasSig := p.sig != nil
+	s.mu.Unlock()
+	if hasSig {
+		p.post(s, seq, snap)
+	}
+}
+
+func (s *chatState) composerAuxSignal() *ui.Signal[uint64] {
+	return composerPubSignal(s, func(v *composerViewState) *snapPub[uint64] { return &v.auxDataPub })
+}
+func (s *chatState) publishComposerAux() {
+	bumpComposerPub(s, func(v *composerViewState) *snapPub[uint64] { return &v.auxDataPub })
 }
 
 func (v *composerViewState) draftSignal(initial string) *ui.Signal[string] {
@@ -162,7 +292,9 @@ func (v *composerViewState) permissionMenuOpenSignal() *ui.Signal[bool] {
 
 func (v *composerViewState) setPermissionMenuOpen(open bool) {
 	v.permissionMenuOpen = open
-	v.permissionMenuOpenSignal().Set(open)
+	if sig := v.permissionMenuOpenSig; sig != nil && sig.Peek() != open {
+		sig.Set(open)
+	}
 }
 
 func (v *composerViewState) quotaOpenSignal() *ui.Signal[bool] {
@@ -176,6 +308,9 @@ func (v *composerViewState) setQuotaOpen(open bool, key string) {
 	v.quotaOpen = open
 	v.quotaPopoverKey = key
 	v.quotaOpenSignal().Set(open)
+	if v.quotaOpenPub.sig != nil {
+		v.quotaOpenPub.sig.Set(quotaOpenSnapshot{open: open, key: key})
+	}
 }
 
 func (v *composerViewState) attachManageOpenSignal() *ui.Signal[bool] {
@@ -187,7 +322,9 @@ func (v *composerViewState) attachManageOpenSignal() *ui.Signal[bool] {
 
 func (v *composerViewState) setAttachManageOpen(open bool) {
 	v.attachManageOpen = open
-	v.attachManageOpenSignal().Set(open)
+	if sig := v.attachManageOpenSig; sig != nil && sig.Peek() != open {
+		sig.Set(open)
+	}
 }
 
 var (
@@ -777,6 +914,7 @@ type composerRenderSnap struct {
 	sendKey                 string
 	sendState               sendDraftState
 	runningPlaceholderState sendDraftState
+	isInputDisabled         bool
 	isSendingDisabled       bool
 	interactionMode         string
 }
@@ -861,7 +999,8 @@ func (s *chatState) composerSnapshot() composerRenderSnap {
 		snap.sendState = sendStateSend
 	}
 	snap.runningPlaceholderState = runningSendDraftState(snap.isRunning, true, snap.canContinue, s.queueWhileRunningEnabled(), s.insertIntoRunningTurnEnabled(), snap.isEditingQueued)
-	snap.isSendingDisabled = snap.disabledReason != "" || snap.sending || snap.currentThreadID == "" || snap.prefsSaving || (snap.planFeedbackMode && snap.planResponding)
+	snap.isInputDisabled = snap.disabledReason != "" || snap.currentThreadID == "" || snap.prefsSaving || (snap.planFeedbackMode && snap.planResponding)
+	snap.isSendingDisabled = snap.isInputDisabled || snap.sending
 	snap.interactionMode = "build"
 	if snap.currentThread != nil {
 		snap.interactionMode = normalizeInteractionMode(snap.currentThread.InteractionMode)
@@ -869,10 +1008,20 @@ func (s *chatState) composerSnapshot() composerRenderSnap {
 	return snap
 }
 
+type composerSnapKey struct {
+	sel   string
+	cat   uint64
+	tl    uint64
+	input uint64
+	ext   uint64
+	queue uint64
+	aux   uint64
+}
+
 type composerSnapCache struct {
 	s           *chatState
 	initialized bool
-	lastRev     uint64
+	lastKey     composerSnapKey
 	snap        composerRenderSnap
 }
 
@@ -880,10 +1029,21 @@ func (c *composerSnapCache) Get() composerRenderSnap {
 	if c.s == nil {
 		return composerRenderSnap{}
 	}
-	rev := c.s.rev.signal().Get()
-	if !c.initialized || rev != c.lastRev {
+	key := composerSnapKey{
+		sel:   c.s.selectionSignal().Get(),
+		cat:   c.s.catalogSignal().Get().rev,
+		tl:    c.s.timelineSignal().Get().rev,
+		input: c.s.composerInputSignal().Get().rev,
+		ext:   c.s.composerExternalSignal().Get(),
+		queue: c.s.composerQueueExpandSignal().Get(),
+		aux:   c.s.composerAuxSignal().Get(),
+	}
+	if !c.initialized || key != c.lastKey {
 		c.initialized = true
-		c.lastRev = rev
+		c.lastKey = key
+		if composerControlsRenderHook != nil {
+			composerControlsRenderHook()
+		}
 		c.snap = c.s.composerSnapshot()
 	}
 	return c.snap
@@ -892,6 +1052,7 @@ func (c *composerSnapCache) Get() composerRenderSnap {
 // renderComposer 渲染底部多行输入框与发送控制。
 func renderComposer(s *chatState) {
 	c := ui.Current()
+	s.bindUIContext(c)
 	s.mu.Lock()
 	initDraft := s.draft
 	initThreadID := s.selectedThreadID
@@ -1006,12 +1167,27 @@ func renderComposer(s *chatState) {
 
 	initFocus, initCaret, initCaretTarget := syncExternal()
 
-	ui.Watch(func() uint64 {
+	type composerSyncKey struct {
+		sel   string
+		cat   uint64
+		tl    uint64
+		input uint64
+		ext   uint64
+		queue uint64
+	}
+	watchChange(func() composerSyncKey {
 		if s == nil {
-			return 0
+			return composerSyncKey{}
 		}
-		return s.rev.signal().Get()
-	}, func(_, _ uint64) {
+		return composerSyncKey{
+			sel:   s.selectionSignal().Get(),
+			cat:   s.catalogSignal().Get().rev,
+			tl:    s.timelineSignal().Get().rev,
+			input: s.composerInputSignal().Get().rev,
+			ext:   s.composerExternalSignal().Get(),
+			queue: s.composerQueueExpandSignal().Get(),
+		}
+	}, func(_, _ composerSyncKey) {
 		syncExternal()
 	})
 
@@ -1036,6 +1212,8 @@ func renderComposer(s *chatState) {
 			s.noteComposerDraft(tid, text)
 		}
 		s.updateCompletion(tid)
+		s.publishComposerInput()
+		s.publishComposerCompletion()
 		s.invalidate()
 	})
 
@@ -1134,7 +1312,7 @@ func renderComposer(s *chatState) {
 	}, func(jump, _ bool) {
 		if jump {
 			target := composerCardHeroMinHeight
-			if snapMemo.Get().docked {
+			if ui.Untrack(snapMemo.Get).docked {
 				target = 0
 			}
 			minHAnim.Jump(target)
@@ -1200,10 +1378,13 @@ func renderComposer(s *chatState) {
 						pillKind = snap.continueKind
 					}
 					capsules := composerCapsules(s, snap.currentThreadID, pillKind, snap.continueState.lastMessageID, snap.isRunning, snap.isEditingQueued, snap.hasContent)
-					merged := renderComposerTabSlotWithDock(s, snap.currentThreadID, snap.queueItems, snap.isRunning, capsules, snap.docked)
-					if !merged {
-						renderComposerCapsuleRow(s, capsules)
-					}
+					// 无 key 包装列隔离新旧交替，避免 composer-tab-slot / composer-capsule-row 同父重复 key。
+					ui.Column().Style(ui.Style{Width: style.Fill}).PassThrough().Children(func() {
+						merged := renderComposerTabSlotWithDock(s, snap.currentThreadID, snap.queueItems, snap.isRunning, capsules, snap.docked)
+						if !merged {
+							renderComposerCapsuleRow(s, capsules)
+						}
+					})
 				})
 
 				// 快捷回复行：只在配置了快捷回复、会话已开始、输入框空闲且草稿为空时出现。
@@ -1215,8 +1396,10 @@ func renderComposer(s *chatState) {
 				})
 				ui.Dynamic(func() {
 					tid := threadKeyMemo.Get()
-					renderComposerPlanBar(s, tid)
-					renderComposerPRBar(s, tid)
+					ui.Column().Style(ui.Style{Width: style.Fill}).PassThrough().Children(func() {
+						renderComposerPlanBar(s, tid)
+						renderComposerPRBar(s, tid)
+					})
 				})
 
 				// 悬浮卡片主体（外层持久，内部的 composer-textarea 不随 s.invalidate 重建）。
@@ -1256,10 +1439,9 @@ func renderComposer(s *chatState) {
 						return snap.disabledReason != "" && snap.trimmedDraft != ""
 					}, func() {
 						ui.Row().Key("composer-disabled-hint").Style(ui.Style{Padding: style.Pad(Space0, Space1, 0, Space1)}).Children(func() {
-							ui.Dynamic(func() {
-								snap := snapMemo.Get()
-								ui.Text(snap.disabledReason).Style(ui.Style{TextColor: ThemeSecondaryText(), FontSize: uiFont(TypeFootnote)})
-							})
+							ui.Text(func() string {
+								return snapMemo.Get().disabledReason
+							}).Style(ui.Style{TextColor: ThemeSecondaryText(), FontSize: uiFont(TypeFootnote)})
 						})
 					})
 
@@ -1269,7 +1451,12 @@ func renderComposer(s *chatState) {
 							// 会话引用胶囊行位于输入框上方：引用的会话不再写进正文，而是排成独立胶囊。
 							ui.Dynamic(func() {
 								snap := snapMemo.Get()
-								renderDraftThreadMentions(s, snap.draftMentions)
+								if len(snap.draftMentions) == 0 {
+									return
+								}
+								ui.Column().Style(ui.Style{Width: style.Fill}).Children(func() {
+									renderDraftThreadMentions(s, snap.draftMentions)
+								})
 							})
 
 							textarea = ui.TextAreaBase(draftSig)
@@ -1326,6 +1513,8 @@ func renderComposer(s *chatState) {
 											s.noteComposerDraft(currentThreadID, s.draft)
 										}
 										s.updateCompletion(currentThreadID)
+										s.publishComposerInput()
+										s.publishComposerCompletion()
 										s.invalidate()
 										return true
 									}
@@ -1350,6 +1539,8 @@ func renderComposer(s *chatState) {
 									} else if s.draft != k.Text() {
 										k.SetText(s.draft)
 									}
+									s.publishComposerInput()
+									s.publishComposerCompletion()
 									s.invalidate()
 									return true
 								}
@@ -1361,6 +1552,9 @@ func renderComposer(s *chatState) {
 										if text, ok := s.composerView.history.prev(historyEntries, k.Text()); ok {
 											k.SetText(text)
 											s.completionCaretToEnd = true
+											s.publishComposerInput()
+											s.publishComposerExternal()
+											s.publishComposerCompletion()
 											s.invalidate()
 											return true
 										}
@@ -1368,6 +1562,9 @@ func renderComposer(s *chatState) {
 										if text, ok := s.composerView.history.next(historyEntries); ok {
 											k.SetText(text)
 											s.completionCaretToEnd = true
+											s.publishComposerInput()
+											s.publishComposerExternal()
+											s.publishComposerCompletion()
 											s.invalidate()
 											return true
 										}
@@ -1383,6 +1580,9 @@ func renderComposer(s *chatState) {
 									if text, ok := s.composerView.history.restore(); ok {
 										k.SetText(text)
 										s.completionCaretToEnd = true
+										s.publishComposerInput()
+										s.publishComposerExternal()
+										s.publishComposerCompletion()
 										s.invalidate()
 										return true
 									}
@@ -1510,12 +1710,12 @@ func renderComposer(s *chatState) {
 									}
 								}).
 								Disabled(func() bool {
-									return snapMemo.Get().isSendingDisabled
+									return snapMemo.Get().isInputDisabled
 								}).
 								OnFocus(func(focused bool) {
 									snap := s.composerSnapshot()
-									effective := focused && !snap.isSendingDisabled
-									suspended := !focused || snap.isSendingDisabled
+									effective := focused && !snap.isInputDisabled
+									suspended := !effective
 									s.mu.Lock()
 									changed := s.composerFocused != effective || s.completionSuspended != suspended
 									s.composerFocused = effective
@@ -1523,6 +1723,7 @@ func renderComposer(s *chatState) {
 									s.mu.Unlock()
 									noteEmbeddedComposerFocus(s, effective)
 									if changed {
+										s.publishComposerCompletion()
 										s.invalidate()
 									}
 								})
@@ -1566,6 +1767,7 @@ func renderComposer(s *chatState) {
 							}).
 							OnClick(func() {
 								s.composerView.setDownloadsOpen(!s.composerView.downloadsOpenSignal().Peek())
+								s.publishComposerDownloads()
 								s.invalidate()
 							})
 						attachBtn.Children(func() {
@@ -1577,6 +1779,7 @@ func renderComposer(s *chatState) {
 						appFlyoutPopover(composerKeyPrefix(s, initThreadID)+"downloads-popover", attachBtn, s.composerView.downloadsOpenSignal(), func() {
 							s.composerView.setDownloadsOpen(false)
 							s.composerView.mcpMenuOpen = false
+							s.publishComposerMCPMenu()
 							s.invalidate()
 						}, appFlyoutProps{Width: 360, Placement: mygo.PlacementTopStart, Background: &bg}, func() {
 							s.mu.Lock()
@@ -1584,6 +1787,7 @@ func renderComposer(s *chatState) {
 							s.mu.Unlock()
 							renderAttachMenuPanel(s, tid, func() {
 								s.composerView.setDownloadsOpen(false)
+								s.publishComposerDownloads()
 								s.invalidate()
 							})
 						})
@@ -1609,43 +1813,37 @@ func renderComposer(s *chatState) {
 									_ = quotaSlotKey.Get()
 									snap := snapMemo.Get()
 									tier := composerChinTierFor(s, bottomRow.Bounds().W)
-									if snap.isEditingQueued {
-										renderEditQueuedPill(s, tier)
-										return
-									}
-									renderComposerQuotaStrip(s, snap.currentThread, tier)
+									ui.Row().Style(ui.Style{Align: style.Center}).Children(func() {
+										if snap.isEditingQueued {
+											renderEditQueuedPill(s, tier)
+											return
+										}
+										renderComposerQuotaStrip(s, snap.currentThread, tier)
+									})
 								})
 							})
 
 						ui.Spacer()
 
-						// 右侧控制按钮组
+						// 右侧控制按钮组：用 ui.Show 按会话身份挂载各子控件，保持权限/模型/上下文节点持久不重建。
 						ui.Row().Key("composer-controls").Style(ui.Style{Align: style.Center, NoShrink: true, Gap: composerControlGap}).Children(func() {
-							controlsKey := ui.NewMemo(func() string {
+							isStewardMemo := ui.NewMemo(func() bool {
 								snap := snapMemo.Get()
 								stewardID := s.stewardThreadID()
-								isSteward := stewardID != "" && ((snap.currentThread != nil && snap.currentThread.ID == stewardID) || (snap.currentThread == nil && snap.selectedID == stewardID))
-								if isSteward {
-									return "steward:" + stewardID
-								}
-								if snap.currentThread != nil {
-									return fmt.Sprintf("thread:%s:%v:%v:%d", snap.currentThread.ID, snap.docked, s.embeddedBee, int(composerChinTierFor(s, bottomRow.Bounds().W)))
-								}
-								return "none"
+								return stewardID != "" && ((snap.currentThread != nil && snap.currentThread.ID == stewardID) || (snap.currentThread == nil && snap.selectedID == stewardID))
 							})
-							ui.Dynamic(func() {
-								_ = controlsKey.Get()
-								snap := snapMemo.Get()
-								_, buttonRadius := composerShellRadii(!snap.docked)
-								if stewardID := s.stewardThreadID(); stewardID != "" && ((snap.currentThread != nil && snap.currentThread.ID == stewardID) || (snap.currentThread == nil && snap.selectedID == stewardID)) {
-									renderStewardComposerModel(s)
-								} else if snap.currentThread != nil {
-									if !s.embeddedBee {
-										renderModePermissionCombo(s, snap.currentThread.ID, snap.interactionMode, snap.prefsSaving || snap.sending, buttonRadius)
-									}
-									renderModelSelector(s, snap.currentThread, snap.providers, snap.newThreadProvider, snap.hasMessages, bottomRow.Bounds().W)
-									renderContextMeter(s, snap.currentThread)
+							hasNormalThreadMemo := ui.NewMemo(func() bool {
+								return !isStewardMemo.Get() && snapMemo.Get().currentThread != nil
+							})
+							ui.Show(isStewardMemo.Get, func() {
+								renderStewardComposerModel(s)
+							})
+							ui.Show(hasNormalThreadMemo.Get, func() {
+								if !s.embeddedBee {
+									renderModePermissionComboReactive(s, snapMemo)
 								}
+								renderComposerModelSelectorReactive(s, snapMemo, bottomRow)
+								renderContextMeterReactive(s, func() *Thread { return snapMemo.Get().currentThread })
 							})
 
 							ui.Show(func() bool {
@@ -1779,21 +1977,51 @@ func renderComposer(s *chatState) {
 								sendBtn.Label(meta.label).Tooltip(meta.tip)
 							})
 							sendBtn.Children(func() {
-								ui.Dynamic(func() {
+								iconColor := func() style.Color {
 									meta := sendMetaMemo.Get()
-									sendBtnIcon, sendBtnIconSize := composerSendIconFor(meta.state)
-									fade := iconFadeAnim.Get()
-									var prevIcon *ui.SVG
-									var prevIconSize float32
-									if fade < 1 && !reduceMotion() {
-										prevIcon, prevIconSize = composerSendIconFor(s.composerView.sendIconPrevState)
-									}
-									iconColor := ThemeSecondaryText()
 									if meta.isDanger || !meta.disabled {
-										iconColor = ThemeOnAccent()
+										return ThemeOnAccent()
 									}
-									renderComposerSendIcon(sendBtnIcon, prevIcon, sendBtnIconSize, prevIconSize, fade, iconColor)
-								})
+									return ThemeSecondaryText()
+								}
+								ui.Row().Key("composer-send-icon-layer").
+									Style(ui.Style{Width: style.Px(composerActionBtnSize), Height: style.Px(composerActionBtnSize), Align: style.Center, Justify: style.Center}).
+									Children(func() {
+										ui.Show(func() bool {
+											return iconFadeAnim.Get() < 1 && !reduceMotion()
+										}, func() {
+											ui.Icon(func() *ui.SVG {
+												prevIcon, _ := composerSendIconFor(s.composerView.sendIconPrevState)
+												return prevIcon
+											}).Style(func() ui.Style {
+												_, prevSize := composerSendIconFor(s.composerView.sendIconPrevState)
+												return ui.Style{
+													Width:     style.Px(prevSize),
+													Height:    style.Px(prevSize),
+													TextColor: iconColor(),
+													Attach:    style.Attach(style.AnchorCenter, style.AnchorCenter),
+													Opacity:   style.Frac(1 - iconFadeAnim.Get()),
+												}
+											})
+										})
+										ui.Icon(func() *ui.SVG {
+											curIcon, _ := composerSendIconFor(sendMetaMemo.Get().state)
+											return curIcon
+										}).Style(func() ui.Style {
+											_, curSize := composerSendIconFor(sendMetaMemo.Get().state)
+											fade := iconFadeAnim.Get()
+											st := ui.Style{
+												Width:     style.Px(curSize),
+												Height:    style.Px(curSize),
+												TextColor: iconColor(),
+											}
+											if fade < 1 && !reduceMotion() {
+												st.Attach = style.Attach(style.AnchorCenter, style.AnchorCenter)
+												st.Opacity = style.Frac(fade)
+											}
+											return st
+										})
+									})
 							})
 						})
 					})
@@ -1823,24 +2051,6 @@ func composerSendIconFor(state sendDraftState) (*ui.SVG, float32) {
 	default: // sendStateSend
 		return IconSend(), composerControlIconSize
 	}
-}
-
-// renderComposerSendIcon 渲染主操作按钮的图标：fade 未到 1 时旧图标淡出、新图标淡入，
-// 两层都贴在按钮中心（不位移，尺寸各自保持不变）；fade 到 1 后只画新图标。
-func renderComposerSendIcon(cur, prev *ui.SVG, curSize, prevSize, fade float32, color style.Color) {
-	if prev == nil || fade >= 1 {
-		ui.Icon(cur).
-			Style(ui.Style{Width: style.Px(curSize), Height: style.Px(curSize), TextColor: color})
-		return
-	}
-	ui.Row().Key("composer-send-icon-layer").
-		Style(ui.Style{Width: style.Px(composerActionBtnSize), Height: style.Px(composerActionBtnSize), Align: style.Center, Justify: style.Center}).
-		Children(func() {
-			ui.Icon(prev).
-				Style(ui.Style{Width: style.Px(prevSize), Height: style.Px(prevSize), TextColor: color, Attach: style.Attach(style.AnchorCenter, style.AnchorCenter), Opacity: style.Frac(1 - fade)})
-			ui.Icon(cur).
-				Style(ui.Style{Width: style.Px(curSize), Height: style.Px(curSize), TextColor: color, Attach: style.Attach(style.AnchorCenter, style.AnchorCenter), Opacity: style.Frac(fade)})
-		})
 }
 
 // normalizeInteractionMode 把空值或未知值归一为 "build"。
@@ -1944,12 +2154,14 @@ func composerPermissionIcon(mode string) *ui.SVG {
 
 // renderModePermissionCombo 渲染输入框底栏的「构建/计划 + 权限」组合按钮与权限弹出菜单。
 func renderModePermissionCombo(s *chatState, threadID, interactionMode string, disabled bool, buttonRadius float32) {
-	liveState := func() (string, string, bool) {
+	liveState := func() (string, string, string, bool) {
 		mode := interactionMode
 		dis := disabled
 		permMode := ""
 		if s != nil {
-			s.track()
+			_ = s.catalogSignal().Get()
+			_ = s.composerInputSignal().Get()
+			_ = s.composerAuxSignal().Get()
 			s.mu.Lock()
 			for _, th := range s.threads {
 				if th.ID == threadID {
@@ -1968,56 +2180,68 @@ func renderModePermissionCombo(s *chatState, threadID, interactionMode string, d
 		if permMode == "autoAcceptEdits" || permMode == "agent" {
 			permMode = "auto"
 		}
-		return mode, permMode, dis
+		return threadID, mode, permMode, dis
 	}
+	renderModePermissionComboWith(s, liveState, func() float32 { return buttonRadius })
+}
 
+func renderModePermissionComboReactive(s *chatState, snapMemo *composerSnapCache) {
+	liveState := func() (string, string, string, bool) {
+		if snapMemo == nil {
+			return "", "build", "", false
+		}
+		snap := snapMemo.Get()
+		permMode := ""
+		if s != nil && snap.currentThreadID != "" {
+			permMode = s.threadRuntimeMode(snap.currentThreadID)
+		}
+		if permMode == "autoAcceptEdits" || permMode == "agent" {
+			permMode = "auto"
+		}
+		return snap.currentThreadID, snap.interactionMode, permMode, snap.prefsSaving || snap.sending
+	}
+	liveRadius := func() float32 {
+		if snapMemo == nil {
+			return RadiusLG
+		}
+		_, r := composerShellRadii(!snapMemo.Get().docked)
+		return r
+	}
+	renderModePermissionComboWith(s, liveState, liveRadius)
+}
+
+func renderModePermissionComboWith(s *chatState,
+	liveState func() (threadID, mode, permMode string, disabled bool), liveButtonRadius func() float32) {
+	type initialPermissionState struct{ threadID, mode, permission string }
+	initial := ui.Untrack(func() initialPermissionState {
+		tid, mode, permission, _ := liveState()
+		return initialPermissionState{tid, mode, permission}
+	})
 	modeTitle := locale.T("miscModeBuild")
-	if interactionMode == "plan" {
+	if initial.mode == "plan" {
 		modeTitle = locale.T("miscModePlan")
 	}
-	initPerm := ""
-	if s != nil {
-		initPerm = s.threadRuntimeMode(threadID)
-	}
-	if initPerm == "autoAcceptEdits" || initPerm == "agent" {
-		initPerm = "auto"
-	}
-	permTooltip := locale.T("miscPermissionsLabel", "mode", runtimeModeTitle(initPerm))
+	permTooltip := locale.T("miscPermissionsLabel", "mode", runtimeModeTitle(initial.permission))
 
 	var permBtn ui.Element
 	modeHovered := ui.NewSignal(false)
 	permHovered := ui.NewSignal(false)
 
 	openSig := s.composerView.permissionMenuOpenSignal()
-	ui.Watch(func() bool {
-		if s == nil {
-			return false
-		}
-		s.track()
-		return s.composerView.permissionMenuOpen
-	}, func(open, _ bool) {
-		openSig.Set(open)
-	})
-	ui.Watch(openSig.Get, func(open, prev bool) {
-		if prev && !open && s != nil && s.composerView.permissionMenuOpen {
-			s.composerView.permissionMenuOpen = false
-			s.invalidate()
-		}
-	})
 
 	ui.Row().Key("composer-mode-perm-combo").
 		Style(ui.Style{Align: style.Center, Gap: Space1}).
 		Children(func() {
 			modeBtn := ui.ButtonBase().Key("composer-interaction-toggle").
 				Label(modeTitle).
-				Disabled(func() bool { _, _, dis := liveState(); return dis }).
+				Disabled(func() bool { _, _, _, dis := liveState(); return dis }).
 				Tooltip(modeTitle + " · " + shortcutDisplay("⇧⌘M")).
 				Style(func() ui.Style {
-					mode, _, dis := liveState()
+					_, mode, _, dis := liveState()
 					st := ui.Style{
 						Width:  style.Px(composerActionBtnSize),
 						Height: style.Px(composerActionBtnSize),
-						Radius: buttonRadius,
+						Radius: liveButtonRadius(),
 					}
 					if mode == "plan" {
 						plan := ThemePlan()
@@ -2035,7 +2259,7 @@ func renderModePermissionCombo(s *chatState, threadID, interactionMode string, d
 					s.toggleInteractionMode()
 				})
 			ui.Effect(func() {
-				mode, _, _ := liveState()
+				_, mode, _, _ := liveState()
 				t := locale.T("miscModeBuild")
 				if mode == "plan" {
 					t = locale.T("miscModePlan")
@@ -2044,10 +2268,10 @@ func renderModePermissionCombo(s *chatState, threadID, interactionMode string, d
 			})
 			modeBtn.Children(func() {
 				ui.Icon(func() *ui.SVG {
-					mode, _, _ := liveState()
+					_, mode, _, _ := liveState()
 					return interactionModeIcon(mode)
 				}).Style(func() ui.Style {
-					mode, _, dis := liveState()
+					_, mode, _, dis := liveState()
 					modeColor := ThemeTertiaryText()
 					if mode == "plan" {
 						modeColor = ThemePlan()
@@ -2061,32 +2285,32 @@ func renderModePermissionCombo(s *chatState, threadID, interactionMode string, d
 			permBtn = ui.ButtonBase().Key("composer-permission-btn").
 				Label(permTooltip).
 				Tooltip(permTooltip).
-				Disabled(func() bool { _, _, dis := liveState(); return dis }).
+				Disabled(func() bool { _, _, _, dis := liveState(); return dis }).
 				Style(func() ui.Style {
-					_, _, dis := liveState()
+					_, _, _, dis := liveState()
 					return ui.Style{
 						Width:  style.Px(composerActionBtnSize),
 						Height: style.Px(composerActionBtnSize),
-						Radius: buttonRadius,
+						Radius: liveButtonRadius(),
 					}.With(composerHoverBgStyle(openSig.Get(), false)).With(motionFeedback()).With(composerPressStyle(!dis))
 				}).
 				OnHover(func(in bool) { permHovered.Set(in) }).
 				OnClick(func() {
-					togglePopoverOpen(openSig)
-					s.composerView.permissionMenuOpen = openSig.Peek()
+					on := togglePopoverOpen(openSig)
+					s.composerView.setPermissionMenuOpen(on)
 					s.invalidate()
 				})
 			ui.Effect(func() {
-				_, pm, _ := liveState()
+				_, _, pm, _ := liveState()
 				tip := locale.T("miscPermissionsLabel", "mode", runtimeModeTitle(pm))
 				permBtn.Label(tip).Tooltip(tip)
 			})
 			permBtn.Children(func() {
 				ui.Icon(func() *ui.SVG {
-					_, pm, _ := liveState()
+					_, _, pm, _ := liveState()
 					return composerPermissionIcon(pm)
 				}).Style(func() ui.Style {
-					_, _, dis := liveState()
+					_, _, _, dis := liveState()
 					permColor := ThemeTertiaryText()
 					if (permHovered.Get() && !dis) || openSig.Get() {
 						permColor = ThemePrimaryText()
@@ -2097,28 +2321,34 @@ func renderModePermissionCombo(s *chatState, threadID, interactionMode string, d
 		})
 
 	appPopover(permBtn, openSig, func() {
-		s.composerView.permissionMenuOpen = false
+		s.composerView.setPermissionMenuOpen(false)
 	}, func() {
 		popoverCard(ui.Column().Key("composer-permission-menu")).
 			Style(ui.Style{Padding: style.Pad(Space1), MinWidth: style.Px(168), Gap: Space0}).
 			FocusGroup(ui.Vertical).
 			Children(func() {
 				ui.Dynamic(func() {
-					_, pm, _ := liveState()
-					for _, opt := range runtimeModeOptions {
-						o := opt
-						menuRow(menuRowProps{
-							Key:     "composer-permission-option-" + o.mode,
-							Icon:    composerPermissionIcon(o.mode),
-							Title:   locale.T(o.titleKey),
-							Checked: o.mode == pm,
-							OnClick: func() {
-								s.composerView.setPermissionMenuOpen(false)
-								s.invalidate()
-								s.setHeaderRuntimeMode(threadID, o.mode)
-							},
-						})
+					tid, _, pm, _ := liveState()
+					if tid == "" {
+						tid = initial.threadID
 					}
+					ui.Column().Style(ui.Style{Gap: Space0}).Children(func() {
+						for _, opt := range runtimeModeOptions {
+							o := opt
+							targetTID := tid
+							menuRow(menuRowProps{
+								Key:     "composer-permission-option-" + o.mode,
+								Icon:    composerPermissionIcon(o.mode),
+								Title:   locale.T(o.titleKey),
+								Checked: o.mode == pm,
+								OnClick: func() {
+									s.composerView.setPermissionMenuOpen(false)
+									s.invalidate()
+									s.setHeaderRuntimeMode(targetTID, o.mode)
+								},
+							})
+						}
+					})
 				})
 			})
 	})
@@ -2197,6 +2427,9 @@ func (s *chatState) updateComposerPrefsWith(threadID string, mutate func(p *Comp
 	s.composerPrefsSaving[threadID] = true
 	s.applyComposerPrefsLocked(threadID, next)
 	s.mu.Unlock()
+	s.publishCatalog()
+	s.publishComposerInput()
+	s.publishComposerAux()
 	s.invalidate()
 
 	go func() {
@@ -2211,6 +2444,9 @@ func (s *chatState) updateComposerPrefsWith(threadID string, mutate func(p *Comp
 		}
 		projectID := s.projectIDForRememberLocked(threadID)
 		s.mu.Unlock()
+		s.publishCatalog()
+		s.publishComposerInput()
+		s.publishComposerAux()
 		s.invalidate()
 		// 执行侧的模型与强度只能从这里改（选模型、调强度、跟随主导、配对、重置），统一在这里记下供新建会话沿用。
 		if err == nil && (next.BeesProvider != prev.BeesProvider || next.BeesModel != prev.BeesModel || next.BeesEffort != prev.BeesEffort) {
@@ -2356,6 +2592,8 @@ func (s *chatState) applySwarmPair(threadID string, p SwarmPair) {
 				}
 			}
 			s.mu.Unlock()
+			s.publishCatalog()
+			s.publishComposerAux()
 			s.invalidate()
 		}(reqProvider)
 	}
@@ -2375,6 +2613,8 @@ func (s *chatState) applySwarmPair(threadID string, p SwarmPair) {
 
 	// 关闭整个弹层并清理列表与宽度快照状态。
 	resetComposerModelPickerState(threadID)
+	s.publishCatalog()
+	s.publishComposerAux()
 	s.invalidate()
 }
 
@@ -2490,7 +2730,73 @@ const composerBeeNameMinWidth = float32(480)
 // renderModelSelector 渲染输入框底部的模型选择组件（Swarm 模式：主导/执行两侧、配对模板与并发上限）。
 // 组件实现见 model_picker.go，这里只把会话与全局设置的状态、偏好读写接到组件回调上。
 // rowWidth 是底行实测宽度，用于在窄宽度下隐藏胶囊里的子代理短名。
+func syncComposerModelSelectorLoads(s *chatState, currentThread *Thread, providers []ProviderInfo, defaultProvider string) {
+	if s == nil || currentThread == nil {
+		return
+	}
+	currentProvider := currentThread.Provider
+	if currentProvider == "" {
+		currentProvider = defaultProvider
+	}
+	if currentProvider == "" && len(providers) > 0 {
+		currentProvider = providers[0].ID
+	}
+	invalidate := func() {
+		s.publishComposerAux()
+		s.invalidate()
+	}
+	leadSelection := resolveModelPickerSelectionForProject(providers, ModelSelection{Provider: currentProvider, Model: currentThread.Model}, currentThread.ProjectID, pinnedModelPins(s), invalidate)
+	leadInfo := modelPickerModelInfo(providers, currentProvider, leadSelection.Model)
+	s.loadModelPreference(modelPreferencePin(currentProvider, leadInfo.ID))
+	if currentThread.BeesProvider != "" || currentThread.BeesModel != "" {
+		beesInfo := modelPickerModelInfo(providers, currentThread.BeesProvider, currentThread.BeesModel)
+		s.loadModelPreference(modelPreferencePin(currentThread.BeesProvider, beesInfo.ID))
+	}
+	if !s.embeddedBee {
+		s.ensureSwarm()
+		s.loadHeaderPersonas(currentProvider, leadSelection.Model, false)
+	}
+}
+
+func renderComposerModelSelectorReactive(s *chatState, snapMemo *composerSnapCache, bottomRow ui.Element) {
+	if s == nil || snapMemo == nil {
+		return
+	}
+	ui.Effect(func() {
+		snap := snapMemo.Get()
+		if snap.currentThread == nil {
+			return
+		}
+		syncComposerModelSelectorLoads(s, snap.currentThread, snap.providers, snap.newThreadProvider)
+	})
+	propsMemo := ui.NewMemoFunc(func() ModelPickerProps {
+		snap := snapMemo.Get()
+		if s != nil {
+			_ = s.composerAuxSignal().Get()
+		}
+		w := bottomRow.Bounds().W
+		return buildComposerModelPickerProps(s, snap.currentThread, snap.providers, snap.newThreadProvider, snap.hasMessages, w, nil)
+	}, func(a, b ModelPickerProps) bool { return false })
+	renderModelPickerReactive(propsMemo.Peek(), propsMemo)
+}
+
 func renderModelSelector(s *chatState, currentThread *Thread, providers []ProviderInfo, defaultProvider string, hasMessages bool, rowWidth float32) {
+	syncComposerModelSelectorLoads(s, currentThread, providers, defaultProvider)
+	onReload := func() {
+		s.publishComposerAux()
+		s.invalidate()
+	}
+	renderModelPicker(buildComposerModelPickerProps(s, currentThread, providers, defaultProvider, hasMessages, rowWidth, onReload))
+}
+
+func buildComposerModelPickerProps(s *chatState, currentThread *Thread, providers []ProviderInfo, defaultProvider string, hasMessages bool, rowWidth float32, onReload func()) ModelPickerProps {
+	if currentThread == nil {
+		return modelPickerCatalogFor(s).apply(ModelPickerProps{
+			Mode:      ModelPickerSwarm,
+			KeyPrefix: "composer-",
+			State:     composerModelPickerState,
+		})
+	}
 	s.mu.Lock()
 	prefsSaving := s.composerPrefsSaving[currentThread.ID] || s.sending
 	s.mu.Unlock()
@@ -2505,11 +2811,14 @@ func renderModelSelector(s *chatState, currentThread *Thread, providers []Provid
 
 	// 主导侧：会话未指定模型时优先使用上次记录的模型（先按会话所属项目，其次全局），
 	// 其次使用该 provider 模型列表的第一个。
-	leadSelection := resolveModelPickerSelectionForProject(providers, ModelSelection{Provider: currentProvider, Model: currentThread.Model}, currentThread.ProjectID, pinnedModelPins(s), s.invalidate)
+	var reloadArg []func()
+	if onReload != nil {
+		reloadArg = []func(){onReload}
+	}
+	leadSelection := resolveModelPickerSelectionForProject(providers, ModelSelection{Provider: currentProvider, Model: currentThread.Model}, currentThread.ProjectID, pinnedModelPins(s), reloadArg...)
 	leadSelection.Effort = currentThread.Effort
 	leadInfo := modelPickerModelInfo(providers, currentProvider, leadSelection.Model)
 	leadPin := modelPreferencePin(currentProvider, leadInfo.ID)
-	s.loadModelPreference(leadPin)
 	// 快速模式读当前会话的 Thread.FastMode，模型偏好只作为新建会话的默认值。
 	leadSelection.Fast = currentThread.FastMode
 
@@ -2520,7 +2829,6 @@ func renderModelSelector(s *chatState, currentThread *Thread, providers []Provid
 	if !beesFollowsLead {
 		beesInfo := modelPickerModelInfo(providers, currentThread.BeesProvider, currentThread.BeesModel)
 		beesPin = modelPreferencePin(currentThread.BeesProvider, beesInfo.ID)
-		s.loadModelPreference(beesPin)
 	}
 	// 执行侧跟随主导时没有独立的会话快速字段，直接沿用会话值；自定义执行侧仍读其模型偏好。
 	if beesFollowsLead {
@@ -2532,7 +2840,6 @@ func renderModelSelector(s *chatState, currentThread *Thread, providers []Provid
 	swarmOn := false
 	// 子代理自己不带团队：嵌入的输入框不拉取 Swarm 状态，也不显示主导/执行配对。
 	if !s.embeddedBee {
-		s.ensureSwarm()
 		if hp := getSwarmPanelState(s); hp != nil {
 			swarmPanelMu.Lock()
 			swarmOn = hp.state.Enabled
@@ -2613,8 +2920,6 @@ func renderModelSelector(s *chatState, currentThread *Thread, providers []Provid
 	var onPersona func(string)
 	var onOpen func()
 	if !s.embeddedBee {
-		// 首次渲染时补拉人设：已加载、正在加载或还在退避期时由 loadHeaderPersonas 自己跳过，不会按帧重复发起。
-		s.loadHeaderPersonas(currentProvider, leadSelection.Model, false)
 		personas = s.headerPersonas(currentProvider, leadSelection.Model)
 		currentPersona = s.threadPersona(threadID)
 		onPersona = func(id string) {
@@ -2633,7 +2938,7 @@ func renderModelSelector(s *chatState, currentThread *Thread, providers []Provid
 		}
 	}
 	// 模型目录为空时，选择器里提供「重新探测」按钮：重新拉取供应商目录。
-	renderModelPicker(modelPickerCatalogFor(s).apply(ModelPickerProps{
+	return modelPickerCatalogFor(s).apply(ModelPickerProps{
 		Mode:              pickerMode,
 		KeyPrefix:         composerKeyPrefix(s, threadID),
 		ScopeKey:          threadID,
@@ -2714,6 +3019,7 @@ func renderModelSelector(s *chatState, currentThread *Thread, providers []Provid
 				p.BeesProvider = ""
 				p.BeesModel = ""
 			}, locale.T("miscErrSetBeeModel"))
+			s.publishComposerAux()
 			s.invalidate()
 		},
 		OnToggleSwarm: func(on bool) {
@@ -2732,6 +3038,7 @@ func renderModelSelector(s *chatState, currentThread *Thread, providers []Provid
 				st.mu.Unlock()
 				st.save()
 			}
+			s.publishComposerAux()
 			s.invalidate()
 		},
 		OnSetTierOverride: func(tierID string, ov *config.SwarmTierOverride) {
@@ -2781,6 +3088,8 @@ func renderModelSelector(s *chatState, currentThread *Thread, providers []Provid
 				}
 			}
 			s.mu.Unlock()
+			s.publishCatalog()
+			s.publishComposerAux()
 			s.invalidate()
 
 			if s.client != nil && threadID != "" {
@@ -2812,6 +3121,8 @@ func renderModelSelector(s *chatState, currentThread *Thread, providers []Provid
 				}
 			}
 			s.mu.Unlock()
+			s.publishCatalog()
+			s.publishComposerAux()
 			s.invalidate()
 
 			if s.client != nil && threadID != "" {
@@ -2822,8 +3133,11 @@ func renderModelSelector(s *chatState, currentThread *Thread, providers []Provid
 				}(threadID)
 			}
 		},
-		Invalidate: s.invalidate,
-	}))
+		Invalidate: func() {
+			s.publishComposerAux()
+			s.invalidate()
+		},
+	})
 }
 
 // rememberModelSelectionForThread 按场景记录“上次使用”的模型选择：
@@ -2910,6 +3224,8 @@ func (s *chatState) applyModelPickerPick(threadID string, side ModelPickerSide, 
 				p.BeesEffort = ""
 			}
 		}, locale.T("miscErrSetBeeModel"))
+		s.publishCatalog()
+		s.publishComposerAux()
 		s.invalidate()
 		return
 	}
@@ -2988,6 +3304,8 @@ func (s *chatState) applyModelPickerPick(threadID string, side ModelPickerSide, 
 		if !s.embeddedBee && newProvider != "" && reqModel != "" {
 			s.rememberModelSelectionForThread(threadID, ModelSelection{Provider: newProvider, Model: reqModel, Effort: effortAfter, Fast: prevFast && m.SupportsFast})
 		}
+		s.publishCatalog()
+		s.publishComposerAux()
 		s.invalidate()
 	}()
 }
@@ -3284,7 +3602,10 @@ func renderContextMeter(s *chatState, currentThread *Thread) {
 		if s == nil {
 			return th
 		}
-		s.track()
+		_ = s.selectionSignal().Get()
+		_ = s.catalogSignal().Get()
+		_ = s.timelineSignal().Get()
+		_ = s.composerAuxSignal().Get()
 		if currentThread != nil && currentThread.ID != "" {
 			s.mu.Lock()
 			for i := range s.threads {
@@ -3298,25 +3619,27 @@ func renderContextMeter(s *chatState, currentThread *Thread) {
 		}
 		return th
 	}
+	renderContextMeterWith(s, currentThread, liveThread)
+}
 
+func renderContextMeterReactive(s *chatState, liveThread func() *Thread) {
+	var initThread *Thread
+	if liveThread != nil {
+		initThread = ui.Untrack(liveThread)
+	}
+	renderContextMeterWith(s, initThread, liveThread)
+}
+
+func renderContextMeterWith(s *chatState, initThread *Thread, liveThread func() *Thread) {
+	if initThread == nil && liveThread == nil {
+		return
+	}
+	if liveThread == nil {
+		liveThread = func() *Thread { return initThread }
+	}
 	openSig := s.composerView.usageOpenSignal()
-	ui.Watch(func() bool {
-		if s == nil {
-			return false
-		}
-		s.track()
-		return s.composerView.usageOpen
-	}, func(open, _ bool) {
-		openSig.Set(open)
-	})
-	ui.Watch(openSig.Get, func(open, prev bool) {
-		if prev && !open && s != nil && s.composerView.usageOpen {
-			s.composerView.usageOpen = false
-			s.invalidate()
-		}
-	})
 
-	used, limit, ok := currentThreadContextTokens(s, currentThread)
+	used, limit, ok := currentThreadContextTokens(s, initThread)
 	tooltip := contextUsageTooltip(used, limit)
 	if !ok || limit <= 0 {
 		tooltip = locale.T("miscContextUsageEmpty")
@@ -3333,8 +3656,8 @@ func renderContextMeter(s *chatState, currentThread *Thread) {
 			}.With(composerHoverBgStyle(openSig.Get(), false)).With(composerPressStyle(true))
 		}).
 		OnClick(func() {
-			togglePopoverOpen(openSig)
-			s.composerView.usageOpen = openSig.Peek()
+			on := togglePopoverOpen(openSig)
+			s.composerView.setUsageOpen(on)
 			s.invalidate()
 		})
 	ui.Effect(func() {
@@ -3355,7 +3678,7 @@ func renderContextMeter(s *chatState, currentThread *Thread) {
 			Style(ui.Style{Width: style.Px(composerContextMeterImageSize), Height: style.Px(composerContextMeterImageSize)})
 	})
 	appPopover(meter, openSig, func() {
-		s.composerView.usageOpen = false
+		s.composerView.setUsageOpen(false)
 	}, func() {
 		renderUsagePanel(s, liveThread())
 	})

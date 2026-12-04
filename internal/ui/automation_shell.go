@@ -34,12 +34,12 @@ func renderAutomationSidebarSection(s *chatState) {
 		}).Focusable().Label(a11yLabel).
 			OnClick(func() {
 				onSelect()
-				s.invalidate()
+				s.invalidateKanban()
 			}).
 			OnKey(func(ev ui.KeyEvent) bool {
 				if ev.Key == ui.KeyEnter && ev.Mods == 0 {
 					onSelect()
-					s.invalidate()
+					s.invalidateKanban()
 					return true
 				}
 				return false
@@ -55,10 +55,10 @@ func renderAutomationSidebarSection(s *chatState) {
 			automationMu.Lock()
 			as.unreadOnly = v
 			automationMu.Unlock()
-			s.invalidate()
+			s.invalidateKanban()
 		})
 		ui.Watch(func() bool {
-			s.track()
+			kanbanStateSignal(s).Get()
 			automationMu.Lock()
 			u := as.unreadOnly
 			automationMu.Unlock()
@@ -75,7 +75,7 @@ func renderAutomationSidebarSection(s *chatState) {
 		} {
 			i := i
 			sidebarRow("automation-sidebar-"+item.keySuffix, item.label, item.label, func() bool {
-				s.track()
+				kanbanStateSignal(s).Get()
 				automationMu.Lock()
 				f := as.filter
 				automationMu.Unlock()
@@ -95,7 +95,7 @@ func renderAutomationSidebarSection(s *chatState) {
 			} {
 				opt := opt
 				sidebarRow(opt.key, opt.label, opt.key, func() bool {
-					s.track()
+					kanbanStateSignal(s).Get()
 					automationMu.Lock()
 					of := as.originFilter
 					automationMu.Unlock()
@@ -152,7 +152,7 @@ func requestNewAutomation(s *chatState, scopeID string, chooseProject func(onCho
 		automationMu.Lock()
 		as.editorProjectID = id
 		automationMu.Unlock()
-		s.invalidate()
+		s.invalidateKanban()
 	}
 	if scopeID != "" {
 		open(scopeID)
@@ -174,7 +174,7 @@ func prepareAutomationLeave(s *chatState, next func()) bool {
 	as.pendingLeave = next
 	as.confirmDiscard = true
 	automationMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 	return false
 }
 
@@ -208,7 +208,7 @@ func handleAutomationEscape(s *chatState) bool {
 		return false
 	}
 	automationMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 	return true
 }
 
@@ -313,7 +313,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 		automationMu.Lock()
 		as.narrowDetail = false
 		automationMu.Unlock()
-		s.invalidate()
+		s.invalidateKanban()
 	}
 	renderList := func() {
 		ui.Column().Key("automation-list-col").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
@@ -329,7 +329,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 				as.fillAutomation(a)
 				as.editorOpen = true
 				automationMu.Unlock()
-				s.invalidate()
+				s.invalidateKanban()
 			}})
 		})
 	}
@@ -401,7 +401,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 								as.confirmDelete = true
 								automationMu.Unlock()
 								moreOpenSig.Set(false)
-								s.invalidate()
+								s.invalidateKanban()
 							}})
 						})
 					})
@@ -418,7 +418,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 					automationMu.Lock()
 					as.detailTab = i
 					automationMu.Unlock()
-					s.invalidate()
+					s.invalidateKanban()
 				})
 				if detailTab == 0 {
 					unreadCount := 0
@@ -442,7 +442,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 						}
 						as.editorOpen = true
 						automationMu.Unlock()
-						s.invalidate()
+						s.invalidateKanban()
 					}})
 					view := selected
 					view.Provider = s.providerDisplayName(selected.Provider)
@@ -486,7 +486,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 							if p.ClearSearch != nil {
 								p.ClearSearch()
 							}
-							s.invalidate()
+							s.invalidateKanban()
 						}})
 					},
 				}).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center})
@@ -507,7 +507,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 								as.pendingProjectChoice = nil
 							}
 						})
-						button := Button(ButtonOpts{Text: locale.T("swmAutoNew"), Disabled: func() bool { s.track(); return !automationCanCreate(s) }, Variant: ButtonPrimary, OnClick: func() {
+						button := Button(ButtonOpts{Text: locale.T("swmAutoNew"), Disabled: func() bool { kanbanStateSignal(s).Get(); return !automationCanCreate(s) }, Variant: ButtonPrimary, OnClick: func() {
 							requestNewAutomation(s, p.ScopeID, func(onChosen func(string)) {
 								as.pendingProjectChoice = onChosen
 								as.chooseProjectOpen = true
@@ -543,7 +543,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 											as.pendingProjectChoice = nil
 											as.chooseProjectOpen = false
 											chooseOpenSig.Set(false)
-											s.invalidate()
+											s.invalidateKanban()
 											if choose != nil {
 												choose(id)
 											}
@@ -552,7 +552,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 											as.chooseProjectOpen = false
 											as.pendingProjectChoice = nil
 											chooseOpenSig.Set(false)
-											s.invalidate()
+											s.invalidateKanban()
 										},
 									})
 								})
@@ -579,13 +579,13 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 						automationMu.Lock()
 						as.detailWidth = w
 						automationMu.Unlock()
-						s.invalidate()
+						s.invalidateKanban()
 					},
 					OnWidthCommit: func(w float32) {
 						automationMu.Lock()
 						as.detailWidth = w
 						automationMu.Unlock()
-						s.invalidate()
+						s.invalidateKanban()
 					},
 					Board:  func(float32) { renderList() },
 					Detail: renderDetail,
@@ -622,7 +622,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 					as.closeEditor()
 				}
 				automationMu.Unlock()
-				s.invalidate()
+				s.invalidateKanban()
 			}
 		})
 		modalDragModal("automation-editor-modal", editorOpenSig, func() {
@@ -636,7 +636,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 	}
 	discardOpenSig := ui.NewSignal(discardOpen)
 	ui.Watch(func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		automationMu.Lock()
 		d := as.confirmDiscard
 		automationMu.Unlock()
@@ -662,7 +662,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			next := as.pendingLeave
 			as.pendingLeave = nil
 			automationMu.Unlock()
-			s.invalidate()
+			s.invalidateKanban()
 			if next != nil {
 				next()
 			}
@@ -672,12 +672,12 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			as.confirmDiscard = false
 			as.pendingLeave = nil
 			automationMu.Unlock()
-			s.invalidate()
+			s.invalidateKanban()
 		},
 	})
 	deleteOpenSig := ui.NewSignal(confirmDelete && selected.ID != "")
 	ui.Watch(func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		automationMu.Lock()
 		cd := as.confirmDelete && as.selectedID != ""
 		automationMu.Unlock()
@@ -700,13 +700,13 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			as.confirmDelete = false
 			automationMu.Unlock()
 			s.deleteAutomation(selected.ID)
-			s.invalidate()
+			s.invalidateKanban()
 		},
 		OnCancel: func() {
 			automationMu.Lock()
 			as.confirmDelete = false
 			automationMu.Unlock()
-			s.invalidate()
+			s.invalidateKanban()
 		},
 	})
 }

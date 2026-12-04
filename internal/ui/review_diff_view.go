@@ -241,7 +241,7 @@ func reviewContentFor(s *chatState, dp *diffPanelState, key reviewDiffKey) revie
 			*entry = result
 		}
 		diffPanelMu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "pane")
 	}()
 	return reviewContentEntry{loading: true}
 }
@@ -360,12 +360,13 @@ func renderReviewPanelWithHeader(s *chatState, dp *diffPanelState, showHeader bo
 		})
 	}
 	syncPanel()
-	ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncPanel() })
+	paneSig := gitPaneAreaSignal(s, "pane")
+	ui.Watch(paneSig.Get, func(_, _ uint64) { syncPanel() })
 
 	panel := ui.Column().Key("review-panel").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeWindowBg()})
 	panel.Draw(func(_ *ui.Painter, r ui.Rect) {
 		if updateReviewPanelWidth(dp, r.W) {
-			c.Post(s.invalidate)
+			c.Post(func() { invalidateGitPaneArea(s, "pane") })
 		}
 	})
 	panel.Children(func() {
@@ -377,12 +378,12 @@ func renderReviewPanelWithHeader(s *chatState, dp *diffPanelState, showHeader bo
 		}
 		ui.Show(func() bool { return metaSig.Get().scope == "pr" }, func() {
 			ui.Dynamic(func() {
-				s.rev.track()
+				paneSig.Get()
 				renderReviewPRAction(s, dp, metaSig.Get().tid)
 			})
 		})
 		ui.Dynamic(func() {
-			s.rev.track()
+			paneSig.Get()
 			m := metaSig.Get()
 			if m.hasGit && m.ps != nil {
 				ui.Column().Key("review-git-banners").Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(0, Space3), Gap: Space2}).Children(func() {

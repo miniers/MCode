@@ -60,6 +60,7 @@ func (s *chatState) loadReview(dp *diffPanelState, client reviewClient, threadID
 		dp.sessionFiles = nil
 	}
 	diffPanelMu.Unlock()
+	publishGitPaneArea(getGitPaneState(s), "pane")
 	s.invalidate()
 	if threadID == "" {
 		return
@@ -86,6 +87,7 @@ func (s *chatState) loadReview(dp *diffPanelState, client reviewClient, threadID
 			}
 			diffPanelMu.Unlock()
 			if changed {
+				publishGitPaneArea(getGitPaneState(s), "pane")
 				s.invalidate()
 			}
 		}()
@@ -134,6 +136,7 @@ func (s *chatState) loadReview(dp *diffPanelState, client reviewClient, threadID
 			dp.pendingPath = ""
 		}
 		diffPanelMu.Unlock()
+		publishGitPaneArea(getGitPaneState(s), "pane")
 		if err == nil {
 			rememberReviewPreference(s, dp, threadID)
 		}
@@ -193,34 +196,34 @@ func renderReviewScope(s *chatState, dp *diffPanelState) {
 
 	syncScope()
 	if s != nil {
-		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncScope() })
+		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "pane").Get() }, func(_, _ uint64) { syncScope() })
 	}
 
-	ui.Dynamic(func() {
-		meta := metaSig.Get()
-		values := []string{"all", "turn", "session"}
-		if meta.hasPR {
-			values = append(values, "pr")
+	selectScope := func(i int) {
+		if i < 0 || i >= len(curValues) {
+			return
 		}
-		segments := make([]Segment, len(values))
-		for i, value := range values {
-			segments[i].Label = reviewScopeTitle(value)
-			if value == "pr" {
-				segments[i].Label = fmt.Sprintf("PR #%d", meta.number)
-			}
+		target := curValues[i]
+		diffPanelMu.Lock()
+		cur := reviewScope(dp.scope)
+		diffPanelMu.Unlock()
+		if cur != target {
+			s.selectReviewScope(dp, target)
 		}
-		Segmented("review-scope", selectedSig, segments, func(i int) {
-			if i < 0 || i >= len(curValues) {
-				return
-			}
-			target := curValues[i]
-			diffPanelMu.Lock()
-			cur := reviewScope(dp.scope)
-			diffPanelMu.Unlock()
-			if cur != target {
-				s.selectReviewScope(dp, target)
-			}
-		})
+	}
+	ui.Show(func() bool { return !metaSig.Get().hasPR }, func() {
+		Segmented("review-scope", selectedSig, []Segment{
+			{Label: reviewScopeTitle("all")},
+			{Label: reviewScopeTitle("turn")},
+			{Label: reviewScopeTitle("session")},
+		}, selectScope)
+	}, func() {
+		Segmented("review-scope-pr", selectedSig, []Segment{
+			{Label: reviewScopeTitle("all")},
+			{Label: reviewScopeTitle("turn")},
+			{Label: reviewScopeTitle("session")},
+			{Label: fmt.Sprintf("PR #%d", metaSig.Get().number)},
+		}, selectScope)
 	})
 }
 

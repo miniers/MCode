@@ -839,3 +839,19 @@ s.invalidate() // bump 修订号 → Post → 主线程 Set → 订阅了 track(
 | 原生浮窗主循环隔离（`swarm_bee_floats.go`、`main_test.go`） | 浮窗代码通过 `flyoutRunOnMain` 变量注入，`TestMain` 默认替换为空桩 | headless 测试里的 `mygo.RunOnMain` 没有主循环，直接调用会永久阻塞 | `5d2936048` |
 | 验收命令与基线过滤（验收规范） | 验收命令输出 `go test` 最后几行（`tail -3`），用 `-skip` 跳过基线已知失败，并用 `grep '--- PASS: 新测试名'` 确认测试确实跑了 | `-run` 匹配不到测试也会通过，必须确认 `--- PASS` 命中新测试 | `5d2936048` |
 | 卡死测试堆栈排查（测试调试） | 先用 `kill -QUIT` 拿 goroutine 堆栈；若显示 `running` 但无堆栈，改用 `GOTRACEBACK=crash` 单独跑该用例 | 常规 `SIGQUIT` 看不到正在 `running` 的 goroutine 堆栈时需切 `GOTRACEBACK=crash` | `5d2936048` |
+
+验收 UI 测试时，使用 `bash scripts/ui-accept.sh '<go test -run 正则>'` 分块运行，并跳过单独运行已失败的用例。可用 `CHUNK`、`REQUIRE` 和 `KNOWN_FILE` 调整验收范围。
+
+### 第 3 轮经验（composer、看板、Git、设置）
+
+- 私有修订号信号只有在它保护的状态的全部写方都发布它时才成立。迁移读点前先 grep 这块状态的所有写方（包括 automation、侧栏等跨文件写方）；只调 `s.invalidate()` 的写方会让读方停在旧值（看板停在「正在加载自动化…」）。
+- 发布函数在没有绑定窗口上下文时也必须写入信号：用 `postFileManagerUI(s, nil, fn)`（有上下文 `Post`，否则直接执行）；挂载根视图时在视图体里 `c := ui.Current()` 后绑定上下文，让后台 goroutine 的发布能投递到主线程。测试里直接起的 `Tester` 往往没有绑定上下文。
+- loading 置为真的那一刻也要发布，不能只在加载完成时发布，否则首帧看不到加载态。
+- 承载有内部状态控件（`DiffView`、编辑器、输入框）的 `ui.Dynamic` 不要订阅频繁变化的信号（如宽度）；把依赖它的小部件放进单独的小 `Dynamic` 或 `Style` 闭包，控件 `Key` 不要带 version，否则重建会丢悬停、选择等内部状态。
+- 过渡期把旧的 `invalidate()` 实现为发布全部领域信号，已迁移读方就不会因未迁移写方漏刷新；写方逐步改成只发布自己的领域。
+- 不在持有 `s.mu`、`cfgMu` 等业务锁时调用会同步刷新信号的函数（例如 `setActiveTheme`），否则自锁。
+- 视图体里读当前值用 `Peek`，只在 `Style`/`Text`/`ui.Show`/`Dynamic` 闭包里用 `Get` 订阅。
+- 发送中与输入禁用是两个状态：`isSendingDisabled = isInputDisabled || sending`，分开发布。
+- 测试按模块过滤 `tt.Untracked()` 与 `tt.OwnedWrites()`，根视图迁完后去掉过滤。
+- UI 测试分组验收用 `bash scripts/ui-accept.sh '<run 正则>'`：分块逐进程运行，失败与可疑项单独重跑；`REQUIRE` 指定必须通过的测试，`KNOWN_FILE` 默认 `internal/ui/testdata/known_failures.txt`（列出主干上单独运行也失败的测试）；输出 `ui-accept pass=N order-only=M regressions=K`，有回归时退出码 1。
+- 只读诊断蜂的题目要小：一次只给 4~6 个失败测试，只单独跑这些测试，不跑整组验收，限时交已有结论。

@@ -124,7 +124,7 @@ func resumeInterruptedSwarm(s *chatState, leadID string) {
 			s.setToast(locale.T("swmResumedToast", "count", n))
 		}
 		s.refreshSwarm()
-		s.invalidate()
+		invalidateSwarmState(s)
 	}(leadID)
 }
 
@@ -151,6 +151,6 @@ func dismissInterruptedSwarm(s *chatState, leadID string) {
 			s.setToast(locale.T("swmDismissedResumeToast", "count", n))
 		}
 		s.refreshSwarm()
-		s.invalidate()
+		invalidateSwarmState(s)
 	}(leadID)
 }

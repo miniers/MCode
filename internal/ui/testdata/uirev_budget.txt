@@ -1,6 +1,4 @@
 17 approval.go
-3 artifacts_pane.go
-4 attachment_preview.go
 3 attention_inbox.go
 8 automation_editor.go
 8 automation_schedule_ui.go
@@ -18,11 +16,8 @@
 1 composer_quick_replies.go
 5 composer_usage_panel.go
 10 context_panel_views.go
-4 diff_panel.go
-2 diff_rows.go
 2 file_manager.go
 2 file_manager_code_view.go
-1 file_manager_preview.go
 2 file_manager_tree.go
 1 git_blame.go
 2 git_branch_popover.go
@@ -36,7 +31,6 @@
 1 git_remotes_dialog.go
 5 git_stash_ui.go
 8 github_clone.go
-3 image_preview.go
 1 inspector_follow.go
 15 kanban_cards.go
 26 kanban_detail.go
@@ -47,26 +41,13 @@
 7 kanban_sheets.go
 2 magpie_model_panel.go
 1 memory_panel_views.go
-2 mermaid_inline.go
 1 model.go
 1 model_picker.go
 1 model_picker_list.go
 4 onboarding.go
 2 palette.go
 5 pr_review_card.go
-2 preview.go
-2 preview_annotate.go
-1 preview_console.go
-1 preview_find.go
-1 preview_servers.go
-2 preview_tabs.go
 2 project_icon.go
-2 revert_dialog.go
-4 review_cards.go
-3 review_comments.go
-3 review_diff_view.go
-2 review_hunk_actions.go
-1 review_scope.go
 5 root.go
 2 session_stats_popover.go
 12 settings.go
@@ -133,7 +114,6 @@
 3 swarm_bee_window.go
 1 swarm_question_banner.go
 3 swarm_timeline_capsule.go
-1 table_popup.go
 3 tasks_attention_view.go
 1 tasks_window_root.go
 3 tasks_window_sidebar.go
@@ -142,7 +122,6 @@
 2 timeline_answered_question.go
 1 timeline_background_tasks.go
 1 timeline_banner.go
-1 timeline_diff.go
 1 timeline_error_row.go
 2 timeline_mention.go
 3 timeline_minimap.go
@@ -154,5 +133,4 @@
 1 timeline_skeleton.go
 1 tray_quota_panel.go
 2 turn_files_card.go
-1 unified_change_review.go
 3 update_popover.go

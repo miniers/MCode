@@ -167,14 +167,11 @@ var imagePreviewCache sync.Map // url → *previewImageEntry
 // imagePreviewHooksInstalled 记录已装过钩子的 Markdown 选项，避免重复包装 Block。
 var imagePreviewHooksInstalled sync.Map // *markdown.Options → struct{}
 
-var imagePreviewRev uiRev
-
 // ensurePreviewImageEntry 返回 url 对应的缓存条目，首次调用时在独立 goroutine 中开始加载，
 // 加载完成后触发重绘（与 markdown 包 viewState.image 的写法一致）。
 func ensurePreviewImageEntry(url string) *previewImageEntry {
 	c := ui.Current()
-	imagePreviewRev.bind(c)
-	imagePreviewRev.track()
+	imagePreviewSignal.Get()
 	if url == "" {
 		return nil
 	}
@@ -189,10 +186,7 @@ func ensurePreviewImageEntry(url string) *previewImageEntry {
 			e.err = err
 			e.done = true
 			e.mu.Unlock()
-			imagePreviewRev.bump()
-			if c != nil {
-				c.Post(func() {})
-			}
+			publishImagePreview(c)
 		}()
 	}
 	return e
@@ -467,8 +461,8 @@ func renderImagePreviewOverlay(s *chatState) {
 		return
 	}
 	readSnap := func() (imagePreviewState, bool) {
-		s.track()
-		imagePreviewRev.track()
+		s.imageSignal().Get()
+		imagePreviewSignal.Get()
 		s.mu.Lock()
 		pv := s.imagePreview
 		if pv == nil {
@@ -920,7 +914,7 @@ func previewZoomStep(s *chatState, viewportW, viewportH, factor float32) {
 		pv.offsetY = previewClampPanOffset(pv.offsetY*target/zoom, viewportH, target)
 	}
 	s.mu.Unlock()
-	s.invalidate()
+	s.imageInvalidate()
 }
 
 // panPreviewImage 按本地位移平移当前图片：缩放为 1x 时不动，偏移始终夹在视口内。
@@ -944,7 +938,7 @@ func panPreviewImage(s *chatState, viewportW, viewportH, dx, dy float32) {
 	pv.offsetX = previewClampPanOffset(pv.offsetX+dx*zoom, viewportW, zoom)
 	pv.offsetY = previewClampPanOffset(pv.offsetY+dy*zoom, viewportH, zoom)
 	s.mu.Unlock()
-	s.invalidate()
+	s.imageInvalidate()
 }
 
 // closeImagePreview 关闭大图浮层、关闭 GIF 播放器并请求重绘。

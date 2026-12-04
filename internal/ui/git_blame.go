@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ type gitBlameClient interface {
 
 type gitBlameState struct {
 	mu               sync.Mutex
+	uiContext        *ui.Context
 	path             string
 	lines            []git.BlameLine
 	blocks           []git.BlameBlock
@@ -31,6 +33,23 @@ type gitBlameState struct {
 	hoverRow         int
 	earliest, latest time.Time
 	pending          bool
+	viewSeq          uint64
+	viewSig          *ui.Signal[gitBlameSnapshot]
+}
+
+type gitBlameSnapshot struct {
+	loading    bool
+	err        string
+	lines      []git.BlameLine
+	blocks     []git.BlameBlock
+	blockByRow []int
+	earliest   time.Time
+	latest     time.Time
+}
+
+func gitBlameSnapshotEqual(a, b gitBlameSnapshot) bool {
+	return a.loading == b.loading && a.err == b.err && a.earliest == b.earliest && a.latest == b.latest &&
+		slices.Equal(a.lines, b.lines) && slices.Equal(a.blocks, b.blocks) && slices.Equal(a.blockByRow, b.blockByRow)
 }
 
 // shortcut: 面板销毁时不清理，按会话数量级可忽略；若会话量很大再接到 dispose。
@@ -45,6 +64,61 @@ func gitBlameStateFor(ps *gitPaneState) *gitBlameState {
 		hoverRow:      -1,
 	})
 	return st.(*gitBlameState)
+}
+
+func (st *gitBlameState) hoverSignal() *ui.Signal[int] {
+	if st == nil {
+		return nil
+	}
+	st.mu.Lock()
+	if st.hoverBlockSig == nil {
+		st.hoverBlockSig = ui.NewSignal(-1)
+	}
+	sig := st.hoverBlockSig
+	st.mu.Unlock()
+	return sig
+}
+
+func (st *gitBlameState) viewSignal() *ui.Signal[gitBlameSnapshot] {
+	st.mu.Lock()
+	if st.viewSig == nil {
+		st.viewSig = ui.NewSignalFunc(gitBlameSnapshot{}, gitBlameSnapshotEqual)
+	}
+	sig := st.viewSig
+	st.mu.Unlock()
+	return sig
+}
+
+func publishGitBlameView(s *chatState, st *gitBlameState) {
+	if s == nil || st == nil {
+		return
+	}
+	st.mu.Lock()
+	if st.viewSig == nil {
+		st.mu.Unlock()
+		return
+	}
+	st.viewSeq++
+	seq, sig := st.viewSeq, st.viewSig
+	snapshot := gitBlameSnapshot{
+		loading: st.loading, lines: slices.Clone(st.lines), blocks: slices.Clone(st.blocks),
+		blockByRow: slices.Clone(st.blockByRow), earliest: st.earliest, latest: st.latest,
+	}
+	if st.err != nil {
+		snapshot.err = st.err.Error()
+	}
+	st.mu.Unlock()
+	st.mu.Lock()
+	uiContext := st.uiContext
+	st.mu.Unlock()
+	postFileManagerUI(s, uiContext, func() {
+		st.mu.Lock()
+		latest := st.viewSeq == seq && st.viewSig == sig
+		st.mu.Unlock()
+		if latest {
+			sig.Set(snapshot)
+		}
+	})
 }
 
 // gitBlameTimeAlpha 把提交时间映射为新旧色条透明度。
@@ -67,52 +141,57 @@ func renderGitBlameView(s *chatState, threadID string, ps *gitPaneState, path st
 		return
 	}
 	c := ui.Current()
-	ui.Dynamic(func() {
-		s.rev.track()
-		st.mu.Lock()
-		changed := st.path != path
-		var seq uint64
-		if changed {
-			st.path, st.lines, st.blocks, st.blockByRow, st.err = path, nil, nil, nil, nil
-			st.loading, st.pending = false, true
-			st.hoverRow = -1
-			st.seq++
-			seq = st.seq
+	st.mu.Lock()
+	st.uiContext = c
+	st.mu.Unlock()
+	s.bindUIContext(c)
+	viewSig := st.viewSignal()
+	st.mu.Lock()
+	changed := st.path != path
+	var seq uint64
+	if changed {
+		st.path, st.lines, st.blocks, st.blockByRow, st.err = path, nil, nil, nil, nil
+		st.loading, st.pending = false, true
+		st.hoverRow = -1
+		st.seq++
+		seq = st.seq
+	}
+	st.mu.Unlock()
+	if changed {
+		if st.hoverSignal().Peek() != -1 {
+			c.Post(func() { st.hoverSignal().Set(-1) })
 		}
-		loading, err, lines, blocks, blockByRow := st.loading, st.err, st.lines, st.blocks, st.blockByRow
-		earliest, latest := st.earliest, st.latest
-		st.mu.Unlock()
-		if changed {
-			if st.hoverBlockSig.Peek() != -1 {
-				c.Post(func() { st.hoverBlockSig.Set(-1) })
-			}
-			go loadGitBlame(s, ps, st, threadID, path, seq)
-		}
-		if err != nil {
-			renderGitPaneEmpty(err.Error(), IconGitBranch())
-			return
-		}
-		if len(lines) > 20000 {
+		publishGitBlameView(s, st)
+		go loadGitBlame(s, ps, st, threadID, path, seq)
+	}
+
+	ui.Column().Key("git-blame-content").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinHeight: style.Px(0)}).Children(func() {
+		ui.Show(func() bool { return viewSig.Get().err != "" }, func() {
+			ui.Dynamic(func() { renderGitPaneEmpty(viewSig.Get().err, IconGitBranch()) })
+		})
+		ui.Show(func() bool { return viewSig.Get().loading }, func() {
+			LoadingIndicator("git-blame-loading", "", IconSM)
+		})
+		ui.Show(func() bool { return len(viewSig.Get().lines) > 20000 }, func() {
 			renderGitPaneEmpty(locale.T("gitFileTooLarge"), IconGitBranch())
-			return
-		}
-		for _, line := range lines {
-			if strings.ContainsRune(line.Text, '\x00') {
-				renderGitPaneEmpty(locale.T("gitBinaryFile"), IconGitBranch())
-				return
+		})
+		ui.Show(func() bool {
+			for _, line := range viewSig.Get().lines {
+				if strings.ContainsRune(line.Text, '\x00') {
+					return true
+				}
 			}
-		}
-		if loading {
-			LoadingIndicator(nil, "", IconSM)
-			return
-		}
-		if len(lines) == 0 {
-			return
-		}
-		ui.List(lines, func(line git.BlameLine) int { return line.Line }, func(line git.BlameLine, r ui.ListRow) {
-			renderGitBlameLine(st, line, blockByRow, blocks, earliest, latest, r.Index(), onOpenCommit)
-		}).Key("git-blame-lines-" + path).
-			Style(ui.Style{Width: style.Fill, Height: style.Fill, MinHeight: style.Px(0)})
+			return false
+		}, func() { renderGitPaneEmpty(locale.T("gitBinaryFile"), IconGitBranch()) })
+		ui.ScrollView().Key("git-blame-lines-" + path).Style(ui.Style{Width: style.Fill, Height: style.Fill, MinHeight: style.Px(0)}).Children(func() {
+			ui.For(func() []git.BlameLine { return viewSig.Get().lines }, func(line git.BlameLine) int { return line.Line }, func(line git.BlameLine) {
+				snapshot := viewSig.Get()
+				index := slices.IndexFunc(snapshot.lines, func(candidate git.BlameLine) bool { return candidate.Line == line.Line })
+				if index >= 0 && index < len(snapshot.blockByRow) {
+					renderGitBlameLine(st, line, snapshot.blockByRow, snapshot.blocks, snapshot.earliest, snapshot.latest, index, onOpenCommit)
+				}
+			})
+		})
 	})
 }
 
@@ -126,7 +205,7 @@ func loadGitBlame(s *chatState, ps *gitPaneState, st *gitBlameState, threadID, p
 		}
 		st.mu.Unlock()
 		ps.fail(err)
-		s.invalidate()
+		publishGitBlameView(s, st)
 		return
 	}
 	timer := time.AfterFunc(150*time.Millisecond, func() {
@@ -135,6 +214,7 @@ func loadGitBlame(s *chatState, ps *gitPaneState, st *gitBlameState, threadID, p
 			st.loading = true
 		}
 		st.mu.Unlock()
+		publishGitBlameView(s, st)
 		s.invalidate()
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -142,16 +222,15 @@ func loadGitBlame(s *chatState, ps *gitPaneState, st *gitBlameState, threadID, p
 	lines, err := client.GitBlame(ctx, threadID, path, "")
 	timer.Stop()
 	st.mu.Lock()
-	defer st.mu.Unlock()
 	if st.seq != seq {
+		st.mu.Unlock()
 		return
 	}
 	if err != nil {
 		st.err, st.loading, st.pending = err, false, false
 		st.mu.Unlock()
 		ps.fail(err)
-		st.mu.Lock()
-		s.invalidate()
+		publishGitBlameView(s, st)
 		return
 	}
 	st.lines, st.blocks, st.blockByRow = lines, git.BlameBlocks(lines), make([]int, len(lines))
@@ -172,10 +251,13 @@ func loadGitBlame(s *chatState, ps *gitPaneState, st *gitBlameState, threadID, p
 		}
 	}
 	st.err, st.loading, st.pending = nil, false, false
+	st.mu.Unlock()
+	publishGitBlameView(s, st)
 	s.invalidate()
 }
 
 func renderGitBlameLine(st *gitBlameState, line git.BlameLine, blockByRow []int, blocks []git.BlameBlock, earliest, latest time.Time, i int, onOpenCommit func(string)) {
+	hoverBlockSig := st.hoverSignal()
 	blockIndex := blockByRow[i]
 	first := line.Line == blocks[blockIndex].Start
 	uncommitted := strings.Trim(line.SHA, "0") == ""
@@ -188,7 +270,7 @@ func renderGitBlameLine(st *gitBlameState, line git.BlameLine, blockByRow []int,
 				Height:  style.Px(Space6),
 				Padding: style.Pad(0),
 			}.With(motionFeedback())
-			if st.hoverBlockSig.Get() == blockIndex {
+			if hoverBlockSig.Get() == blockIndex {
 				s.Background = ThemeHover()
 			}
 			if first && i > 0 {
@@ -199,10 +281,10 @@ func renderGitBlameLine(st *gitBlameState, line git.BlameLine, blockByRow []int,
 		}).OnHover(func(in bool) {
 			if in {
 				st.hoverRow = i
-				st.hoverBlockSig.Set(blockIndex)
+				hoverBlockSig.Set(blockIndex)
 			} else if st.hoverRow == i {
 				st.hoverRow = -1
-				st.hoverBlockSig.Set(-1)
+				hoverBlockSig.Set(-1)
 			}
 		})
 		if !uncommitted {

@@ -168,7 +168,7 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 
 	// 窗口自己的消息吐司在 child 更新时弹出。
 	ui.Effect(func() {
-		child.track()
+		_ = swarmStateSignal(child).Get()
 		child.mu.Lock()
 		msg := child.toastMessage
 		child.toastMessage = ""
@@ -181,9 +181,9 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 	// 跟踪父窗口 Swarm 状态与本窗口子会话状态，决定是否需要每秒刷新计时。
 	beeSnap := func() (SwarmBee, bool, bool, int) {
 		if parent != nil {
-			parent.track()
+			_ = swarmStateSignal(parent).Get()
 		}
-		child.track()
+		_ = swarmStateSignal(child).Get()
 		tickSig.Get()
 		bee, found := findBeeForWindow(parent, beeID)
 		if found {

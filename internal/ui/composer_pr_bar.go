@@ -622,7 +622,7 @@ func renderComposerPRIdleBar(s *chatState, threadID string) {
 								return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, NoShrink: true}
 							})
 						if cur.state.LocalCommits > 0 {
-							ui.Row().Key("composer-pr-local-commits").
+							ui.Row().
 								Style(func() ui.Style {
 									return ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusPill, Background: ThemeAccent().Alpha(0.12), NoShrink: true}
 								}).
@@ -634,7 +634,7 @@ func renderComposerPRIdleBar(s *chatState, threadID string) {
 								})
 						}
 						if cur.state.CrossRepo {
-							ui.Row().Key("composer-pr-fork-badge").
+							ui.Row().
 								Style(func() ui.Style {
 									return ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusPill, Background: ThemeWarning().Alpha(0.12), NoShrink: true}
 								}).
@@ -687,7 +687,7 @@ func renderComposerPRMergePopover(s *chatState, threadID string) {
 		snap := snapshotComposerPRThread(s, threadID)
 		method := gitPRCurrentMergeMethod(snap.mergeMethod)
 
-		popoverCard(ui.Column().Key("composer-pr-merge-card")).
+		popoverCard(ui.Column()).
 			Style(ui.Style{Width: style.Px(composerPRPopoverMaxWidth), Padding: style.Pad(Space4), Gap: Space3}).
 			Children(func() {
 				ui.Row().Key("composer-pr-merge-popover-head").
@@ -829,7 +829,7 @@ func renderComposerPRFlowBar(s *chatState, threadID string, snap composerPRThrea
 		prNum = snap.state.Number
 	}
 
-	ui.Column().Key("composer-pr-flow-body").
+	ui.Column().
 		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
 			Space2, Space3, Space2, Space4), Gap: Space2}).
 		Children(func() {

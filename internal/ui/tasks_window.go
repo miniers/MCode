@@ -270,7 +270,7 @@ func (s *chatState) consumePendingTasksTarget() {
 			return
 		}
 		clearPending()
-		s.invalidate()
+		s.invalidateKanban()
 		return
 	case "decision":
 		if target.ID == "" {
@@ -306,7 +306,7 @@ func (s *chatState) consumePendingTasksTarget() {
 			}
 		}
 		clearPending()
-		s.invalidate()
+		s.invalidateKanban()
 		return
 	case "automation":
 		if target.ID == "" {
@@ -393,7 +393,7 @@ func (s *chatState) consumePendingTasksTarget() {
 
 		clearPending()
 		s.loadAutomationRuns(matched.ID)
-		s.invalidate()
+		s.invalidateKanban()
 		return
 	default:
 		clearPending()
@@ -419,7 +419,7 @@ func (s *chatState) setTasksWindowView(view string) {
 	kanbanMu.Lock()
 	leaving := ks.destination == "automations" && view != "automations"
 	kanbanMu.Unlock()
-	if leaving && !prepareAutomationLeave(s, func() { s.setTasksWindowView(view); s.invalidate() }) {
+	if leaving && !prepareAutomationLeave(s, func() { s.setTasksWindowView(view); s.invalidateKanban() }) {
 		return
 	}
 	kanbanMu.Lock()
@@ -427,6 +427,8 @@ func (s *chatState) setTasksWindowView(view string) {
 	kanbanMu.Unlock()
 	if s.tasksWindowView == "" {
 		s.openWorkspace(view)
+	} else {
+		s.invalidateKanban()
 	}
 }
 

@@ -222,7 +222,7 @@ func (s *chatState) loadAutomationList(projectID string, refreshForm bool) {
 	as.loading = true
 	as.err = ""
 	automationMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 
 	go func(pid string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -273,7 +273,7 @@ func (s *chatState) loadAutomationList(projectID string, refreshForm bool) {
 			if err == nil {
 				s.consumePendingTasksTarget()
 			}
-			s.invalidate()
+			s.invalidateKanban()
 		})
 		// 未读运行记录数：入口角标依据
 		s.loadAutomationUnread(pid)
@@ -302,7 +302,7 @@ func (s *chatState) loadAutomationRuns(automationID string) {
 	as.runsLoading = true
 	as.runsErr = ""
 	automationMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 
 	go func(id string) {
 		ctx := context.Background()
@@ -343,7 +343,7 @@ func (s *chatState) loadAutomationRuns(automationID string) {
 				as.runRead = runRead
 				as.runArchived = runArchived
 			}
-			s.invalidate()
+			s.invalidateKanban()
 		})
 	}(automationID)
 }
@@ -363,7 +363,7 @@ func (as *automationState) selectAutomation(auto Automation, s *chatState) {
 	automationMu.Unlock()
 
 	s.loadAutomationRuns(auto.ID)
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 // fillAutomation 在 UI 线程持锁调用，保证草稿与其 revision 始终来自同一快照。
@@ -469,7 +469,7 @@ func (as *automationState) resetToNewAutomation(s *chatState) {
 	as.runsErr = ""
 	as.draftBaseline = as.draft()
 	automationMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 // automationDraftSnapshot 用于保留保存请求发出后的编辑。
@@ -542,7 +542,7 @@ func (s *chatState) saveAutomation() {
 		as.runAfterSave = false
 		as.formErr = locale.T("swmAutoErrFormInvalid")
 		automationMu.Unlock()
-		s.invalidate()
+		s.invalidateKanban()
 		return
 	}
 	if name == "" {
@@ -550,7 +550,7 @@ func (s *chatState) saveAutomation() {
 		as.runAfterSave = false
 		as.formErr = locale.T("swmAutoErrNameEmpty")
 		automationMu.Unlock()
-		s.invalidate()
+		s.invalidateKanban()
 		return
 	}
 	if prompt == "" {
@@ -558,7 +558,7 @@ func (s *chatState) saveAutomation() {
 		as.runAfterSave = false
 		as.formErr = locale.T("swmAutoErrPromptEmpty")
 		automationMu.Unlock()
-		s.invalidate()
+		s.invalidateKanban()
 		return
 	}
 
@@ -567,7 +567,7 @@ func (s *chatState) saveAutomation() {
 		as.runAfterSave = false
 		as.scheduleErrors = scheduleErrors
 		automationMu.Unlock()
-		s.invalidate()
+		s.invalidateKanban()
 		return
 	}
 
@@ -652,7 +652,7 @@ func (s *chatState) saveAutomation() {
 			if loadRuns {
 				s.loadAutomationRuns(saved.ID)
 			}
-			s.invalidate()
+			s.invalidateKanban()
 		})
 		s.updateWorkspace(func() {
 			if err != nil {
@@ -665,7 +665,7 @@ func (s *chatState) saveAutomation() {
 				} else {
 					s.setToast(locale.T("swmAutoErrSaveFailed", "err", err.Error()))
 				}
-				s.invalidate()
+				s.invalidateKanban()
 				return
 			}
 
@@ -712,7 +712,7 @@ func (s *chatState) deleteAutomation(id string) {
 				} else {
 					s.setToast(locale.T("swmAutoErrDeleteFailed", "err", err.Error()))
 				}
-				s.invalidate()
+				s.invalidateKanban()
 				return
 			}
 
@@ -754,7 +754,7 @@ func (s *chatState) runAutomationNow(id string) {
 	as.runRequest++
 	request, projectID, selection := as.runRequest, as.projectID, as.selectionVersion
 	automationMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 
 	go func() {
 		ctx := context.Background()
@@ -772,7 +772,7 @@ func (s *chatState) runAutomationNow(id string) {
 				as.runs = append([]AutomationRun{run}, as.runs...)
 			}
 			automationMu.Unlock()
-			s.invalidate()
+			s.invalidateKanban()
 			if !current {
 				return
 			}
@@ -790,7 +790,7 @@ func (s *chatState) runAutomationNow(id string) {
 					s.setToast(locale.T("swmAutoErrRunFailed", "err", err.Error()))
 				}
 				s.loadAutomationList(projectID, false)
-				s.invalidate()
+				s.invalidateKanban()
 				return
 			}
 			if run.Status == "failed" || run.Status == "error" {
@@ -807,7 +807,7 @@ func (s *chatState) requestAutomationRun(id string) {
 	if as.selectedID == id && as.dirty() {
 		as.editorOpen = true
 		as.confirmRun = true
-		s.invalidate()
+		s.invalidateKanban()
 		return
 	}
 	if as.editorOpen {
@@ -839,7 +839,7 @@ func (s *chatState) setAutomationEnabled(auto Automation, enabled bool) {
 	projectID := as.projectID
 	editSession := as.editSession
 	automationMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 
 	go func(a Automation) {
 		ctx := context.Background()
@@ -865,7 +865,7 @@ func (s *chatState) setAutomationEnabled(auto Automation, enabled bool) {
 				} else {
 					s.setToast(locale.T("swmAutoErrPauseFailed", "err", err.Error()))
 				}
-				s.invalidate()
+				s.invalidateKanban()
 				return
 			}
 
@@ -903,7 +903,7 @@ func (s *chatState) duplicateAutomation(auto Automation) {
 	saveID := as.saveID
 	projectID := as.projectID
 	automationMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 
 	input := automationInputFrom(auto, false)
 	input.Name = locale.T("swmAutoDuplicateName", "name", auto.Name)
@@ -925,7 +925,7 @@ func (s *chatState) duplicateAutomation(auto Automation) {
 			automationMu.Unlock()
 			if err != nil {
 				s.setToast(locale.T("swmAutoErrDuplicateFailed", "err", err.Error()))
-				s.invalidate()
+				s.invalidateKanban()
 				return
 			}
 

@@ -107,6 +107,7 @@ func (s *chatState) ensureThreadChangeStats(threadID string, isRunning bool) {
 			// 出错或解析失败时清零，不提示。
 			e.additions, e.deletions, e.files = add, del, files
 		}
+		s.publishComposerAux()
 		s.invalidate()
 	}(threadID)
 }

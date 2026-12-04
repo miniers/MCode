@@ -284,6 +284,9 @@ func init() {
 // renderPageWorkbench 渲染工作台设置页：项目文档注入、看板任务自动化、终端、Web 预览、编辑器参数，
 // 随后是打开方式与高级设置。
 func renderPageWorkbench(st *SettingsState) {
+	if c := ui.Current(); c != nil {
+		st.bindUI(c)
+	}
 	renderSettingsTreePage(st, pageWorkbench)
 }
 

@@ -388,6 +388,7 @@ func addSwarmPreset(st *SettingsState, r swarmPreset) config.SwarmPair {
 	st.cfgMu.Unlock()
 	st.save()
 	st.mu.Unlock()
+	st.publish(settingsDomainSwarm, settingsDomainCfg)
 
 	return added
 }
@@ -436,7 +437,7 @@ func renderSwarmPresetsPanel(st *SettingsState, providers []ProviderInfo) {
 		presetOpenSig.Set(false)
 		uiSt.presetOpen = false
 		closeAppFlyoutPopover(c, "swarm-preset-popover")
-		st.invalidate()
+		st.publish(settingsDomainSwarm)
 	}
 	appFlyoutPopover("swarm-preset-popover", trigger, presetOpenSig, func() {
 		uiSt.presetOpen = false
@@ -483,7 +484,9 @@ func renderSwarmPresetsPanel(st *SettingsState, providers []ProviderInfo) {
 					Style(ui.Style{Gap: Space3}).
 					Children(func() {
 						ui.Dynamic(func() {
-							st.track()
+							st.domainSignal(settingsDomainSwarm).Get()
+							st.domainSignal(settingsDomainCfg).Get()
+							st.domainSignal(settingsDomainProviders).Get()
 							// 获取已有配对快照进行状态对比
 							st.mu.Lock()
 							existingPairs := make([]config.SwarmPair, len(st.cfg.Orchestration.Pairs))

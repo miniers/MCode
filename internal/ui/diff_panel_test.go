@@ -139,6 +139,7 @@ func setDiffTestWorktree(t *testing.T, s *chatState, tid, path string) {
 	st.found[tid] = aiWorktreeInfo{Path: path}
 	st.revs[tid] = rev
 	st.mu.Unlock()
+	invalidateGitPaneArea(s, "pane")
 }
 
 func TestDiffWorktreeResolvedNoReload(t *testing.T) {

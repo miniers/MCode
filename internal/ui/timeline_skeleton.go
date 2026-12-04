@@ -76,7 +76,7 @@ func renderTimelineSkeleton() {
 func renderTimelineSkeletonLayer(s *chatState, threadID string, hasMessages bool) {
 	isVisible := func() bool {
 		if s != nil {
-			s.track()
+			_ = s.timelineSignal().Get()
 		}
 		if s == nil {
 			return false

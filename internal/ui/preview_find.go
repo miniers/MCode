@@ -241,7 +241,7 @@ func previewRunFind(s *chatState, token previewPageToken, page previewPage, quer
 	}
 	previewMu.Unlock()
 	if s != nil {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 }
 
@@ -291,7 +291,7 @@ func openPreviewFind(s *chatState, st *browserTab) bool {
 		go previewRunFind(s, token, page, query, target)
 	}
 	if s != nil {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 	return true
 }
@@ -312,7 +312,7 @@ func closePreviewFind(s *chatState, st *browserTab) {
 		go previewRunFindClear(s, token, page)
 	}
 	if s != nil {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 }
 
@@ -346,7 +346,7 @@ func setPreviewFindQuery(s *chatState, st *browserTab, query string) {
 			go previewRunFindClear(s, token, page)
 		}
 		if s != nil {
-			s.invalidate()
+			s.previewInvalidate()
 		}
 		return
 	}
@@ -357,7 +357,7 @@ func setPreviewFindQuery(s *chatState, st *browserTab, query string) {
 		go previewRunFind(s, token, page, query, 1)
 	}
 	if s != nil {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 }
 
@@ -394,7 +394,7 @@ func stepPreviewFind(s *chatState, st *browserTab, backward bool) {
 		go previewRunFind(s, token, page, query, nextIndex)
 	}
 	if s != nil {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 }
 
@@ -445,7 +445,7 @@ func handlePreviewFindKey(s *chatState, mods ui.Modifiers, key ui.Key) bool {
 func renderPreviewFindBar(s *chatState, st *browserTab, snap previewSnapshot) {
 	readSnap := func() (previewSnapshot, *browserTab) {
 		if s != nil {
-			s.track()
+			s.previewSignal().Get()
 		}
 		cur := getPreviewState(s)
 		if cur == nil {

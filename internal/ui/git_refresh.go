@@ -14,5 +14,6 @@ func (s *chatState) gitChanged(threadID string) {
 	}
 	fileTreeRefreshGit(s, threadID)
 	invalidateThreadChangeStats(s, threadID)
+	s.publishComposerAux()
 	s.invalidate()
 }

@@ -171,7 +171,7 @@ func loadStewardTaskForThread(s *chatState, threadID string) {
 				}
 			}
 			s.mu.Unlock()
-			s.invalidate()
+			invalidateStewardState(s)
 			if started {
 				// 补拉订阅建立前可能发生的变更。
 				loadStewardTaskForThread(s, threadID)
@@ -186,7 +186,7 @@ func loadStewardTaskForThread(s *chatState, threadID string) {
 			stopStewardTaskWatchLocked(s)
 		}
 		s.mu.Unlock()
-		s.invalidate()
+		invalidateStewardState(s)
 	}()
 }
 
@@ -216,7 +216,7 @@ func renderStewardTaskBand(s *chatState, selectedID string) {
 	}
 	alpha := motionEnter(0)
 	ui.Dynamic(func() {
-		s.track()
+		_ = stewardStateSignal(s).Get()
 		s.mu.Lock()
 		if selectedID == "" || selectedID != s.stewardTaskThreadID {
 			s.mu.Unlock()
@@ -254,7 +254,7 @@ func renderStewardTaskBand(s *chatState, selectedID string) {
 		}
 		canCancel := kanbanTaskCanCancel(snapshot.Status)
 		busy := func() bool {
-			s.track()
+			_ = stewardStateSignal(s).Get()
 			if ks := getKanbanState(s); ks != nil {
 				return kanbanTaskBusy(ks, snapshot.ID)
 			}
@@ -289,7 +289,7 @@ func renderStewardTaskBand(s *chatState, selectedID string) {
 						s.mu.Lock()
 						s.stewardTaskCancelID = snapshot.ID
 						s.mu.Unlock()
-						s.invalidate()
+						invalidateStewardState(s)
 					},
 				})
 			}
@@ -305,7 +305,7 @@ func renderStewardTaskBand(s *chatState, selectedID string) {
 				s.mu.Lock()
 				s.stewardTaskCancelID = ""
 				s.mu.Unlock()
-				s.invalidate()
+				invalidateStewardState(s)
 			},
 		)
 	})

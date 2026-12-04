@@ -43,7 +43,7 @@ func swarmTierModelProps(st *SettingsState, state *swarmTiersUIState, key string
 	return swarmModelCapsuleProps(st, "swarm-tier-model-capsule", "tier-model-"+key, sel, locale.T("setPageTierFollowChatBee"), locale.T("setPageTierSelectModel"), func(next ModelSelection) {
 		state.draft.Provider, state.draft.Model = next.Provider, next.Model
 		state.draft.Effort, state.draft.FastMode = next.Effort, next.Fast
-		st.invalidate()
+		st.publish(settingsDomainSwarm)
 	}, catalog, false)
 }
 
@@ -76,7 +76,7 @@ func closeSwarmTierModel(st *SettingsState, state *swarmTiersUIState, session *s
 	if dispose != nil {
 		dispose()
 	}
-	st.invalidate()
+	st.publish(settingsDomainSwarm)
 }
 
 func updateSwarmTierModelFlyout(st *SettingsState, state *swarmTiersUIState, session *swarmTierEditorSession, bounds ui.Rect, zoom float32, open bool) {
@@ -119,7 +119,7 @@ func createSwarmTierModelFlyout(st *SettingsState, state *swarmTiersUIState, ses
 	}
 	view := func() {
 		c := ui.Current()
-		st.rev.bind(c)
+		st.bindUI(c)
 		st.mu.Lock()
 		active := st.swarmTiersPage == state && state.editor == session && session.model == model
 		if active {
@@ -131,7 +131,9 @@ func createSwarmTierModelFlyout(st *SettingsState, state *swarmTiersUIState, ses
 		}
 		renderAppFlyout("swarm-tier-model-flyout-root", "swarm-tier-model-flyout-scroll", 330, &modelPickerPanelBg, 0, func() {
 			ui.Dynamic(func() {
-				st.track()
+				st.domainSignal(settingsDomainSwarm).Get()
+				st.domainSignal(settingsDomainCfg).Get()
+				st.domainSignal(settingsDomainProviders).Get()
 				catalog := settingsModelPickerCatalog(st)
 				props := catalog.apply(swarmTierModelProps(st, state, session.key, catalog))
 				props.NativeMenu = func(ui.Rect, float32, bool) {}
@@ -190,7 +192,7 @@ func openSwarmTierEditor(st *SettingsState, state *swarmTiersUIState, anchor ui.
 	state.editor = session
 	st.mu.Unlock()
 	updateSwarmTierEditorAnchor(st, anchor, key)
-	st.invalidate()
+	st.publish(settingsDomainSwarm)
 }
 
 func updateSwarmTierEditorAnchor(st *SettingsState, element ui.Element, key string) {
@@ -245,7 +247,7 @@ func createSwarmTierEditor(st *SettingsState, state *swarmTiersUIState, session 
 	}
 	view := func() {
 		c := ui.Current()
-		st.rev.bind(c)
+		st.bindUI(c)
 		st.mu.Lock()
 		active := st.swarmTiersPage == state && state.editor == session
 		if active {
@@ -290,7 +292,7 @@ func createSwarmTierEditor(st *SettingsState, state *swarmTiersUIState, session 
 		if disposeChild != nil {
 			disposeChild()
 		}
-		st.invalidate()
+		st.publish(settingsDomainSwarm)
 	})
 }
 

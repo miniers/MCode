@@ -380,7 +380,7 @@ func TestKanbanWorkspace_DragRejectsInvalidTransition(t *testing.T) {
 	kanbanMu.Lock()
 	ks.doneExpanded = true
 	kanbanMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 	waitFor(t, tt, func() bool { return hasText(tt, "已完成任务") })
 	from, ok := tt.Find("已完成任务")
 	if !ok {
@@ -974,7 +974,7 @@ func TestKanbanWorkspace_ReopenDone(t *testing.T) {
 	kanbanMu.Lock()
 	ks.doneExpanded = true
 	kanbanMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 	waitFor(t, tt, func() bool { return hasText(tt, "已完成任务") })
 
 	hoverKanbanCard(t, tt, "已完成任务")

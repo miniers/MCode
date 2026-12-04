@@ -225,7 +225,7 @@ func renderStewardTaskCard(s *chatState, key string, task KanbanTask) {
 	})
 	card.Children(func() {
 		ui.Row().Key(key + "-title").Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Align: style.Center, Gap: Space2}).Children(func() {
-			ui.Show(func() bool { s.track(); return stewardTaskUnread(s, task) }, func() {
+			ui.Show(func() bool { _ = stewardStateSignal(s).Get(); return stewardTaskUnread(s, task) }, func() {
 				ui.Box().Key(key + "-unread").Style(func() ui.Style {
 					return ui.Style{Width: style.Px(Space1), Height: style.Px(Space1), Radius: RadiusPill, Background: ThemeAccent(), NoShrink: true}
 				})
@@ -271,7 +271,7 @@ func renderStewardTaskChip(s *chatState, key string, task KanbanTask) {
 		}
 	})
 	chip.Children(func() {
-		ui.Show(func() bool { s.track(); return stewardTaskUnread(s, task) }, func() {
+		ui.Show(func() bool { _ = stewardStateSignal(s).Get(); return stewardTaskUnread(s, task) }, func() {
 			ui.Box().Key(key + "-unread").Style(func() ui.Style {
 				return ui.Style{Width: style.Px(Space1), Height: style.Px(Space1), Radius: RadiusPill, Background: ThemeAccent(), NoShrink: true}
 			})

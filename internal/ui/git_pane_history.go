@@ -94,7 +94,7 @@ func gitHistoryStateFor(ps *gitPaneState) *gitHistoryState {
 
 func gitHistoryInvalidate(ps *gitPaneState) {
 	if ps.owner != nil {
-		ps.owner.invalidate()
+		invalidateGitPaneAreaFor(ps, "history")
 	}
 }
 
@@ -475,7 +475,7 @@ func renderGitHistoryNarrowCommitPane(s *chatState, ps *gitPaneState, h *gitHist
 	ui.Column().Key("git-history-slide-" + sha).Style(ui.Style{Width: style.Fill, Height: style.Fill, MinHeight: style.Px(0)}.With(motionSidePanel(false))).Children(func() {
 		ui.Show(func() bool {
 			if s != nil {
-				s.rev.track()
+				gitPaneAreaSignal(s, "history").Get()
 			}
 			h.mu.Lock()
 			diffActive := h.diffPath != ""
@@ -497,6 +497,14 @@ type gitHistoryViewKey struct {
 
 func renderGitPaneHistory(s *chatState, threadID string, ps *gitPaneState) {
 	c := ui.Current()
+	if s != nil {
+		s.bindUIContext(c)
+	}
+	if ps != nil {
+		ps.mu.Lock()
+		ps.uiContext = c
+		ps.mu.Unlock()
+	}
 	client, ok := s.client.(gitHistoryClient)
 	if !ok {
 		renderGitPaneEmpty(locale.T("gitNoCommits"), IconGitBranch())
@@ -531,7 +539,7 @@ func renderGitPaneHistory(s *chatState, threadID string, ps *gitPaneState) {
 	}
 
 	syncState()
-	ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncState() })
+	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "history").Get() }, func(_, _ uint64) { syncState() })
 	ui.Watch(widthSig.Get, func(_, _ float32) { syncState() })
 	ui.Watch(heightSig.Get, func(_, _ float32) { syncState() })
 
@@ -708,7 +716,7 @@ func renderGitHistorySearchButton(ps *gitPaneState, h *gitHistoryState) {
 func renderGitHistoryScopeDropdown(ps *gitPaneState, h *gitHistoryState, all bool) {
 	allSig := ui.NewSignal(all)
 	if ps != nil && ps.owner != nil {
-		ui.Watch(func() uint64 { return ps.owner.rev.signal().Get() }, func(_, _ uint64) {
+		ui.Watch(func() uint64 { return gitPaneAreaSignal(ps.owner, "history").Get() }, func(_, _ uint64) {
 			h.mu.Lock()
 			a := h.opts.All
 			h.mu.Unlock()
@@ -794,7 +802,7 @@ func renderGitHistoryFilters(ps *gitPaneState, h *gitHistoryState) {
 	}
 	searchInit = syncFilters()
 	if ps != nil && ps.owner != nil {
-		ui.Watch(func() uint64 { return ps.owner.rev.signal().Get() }, func(_, _ uint64) { syncFilters() })
+		ui.Watch(func() uint64 { return gitPaneAreaSignal(ps.owner, "history").Get() }, func(_, _ uint64) { syncFilters() })
 	}
 	closeSearch := func() { gitHistoryCloseSearch(ps, h) }
 
@@ -931,7 +939,7 @@ func renderGitHistoryListWith(s *chatState, ps *gitPaneState, h *gitHistoryState
 	}
 	syncList()
 	if s != nil {
-		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncList() })
+		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "history").Get() }, func(_, _ uint64) { syncList() })
 	}
 	ui.Watch(widthFn, func(_, _ float32) { syncList() })
 	ui.Watch(branchFn, func(_, _ string) { syncList() })
@@ -1042,7 +1050,7 @@ func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 	}
 	syncDetail()
 	if s != nil {
-		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncDetail() })
+		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "history").Get() }, func(_, _ uint64) { syncDetail() })
 	}
 
 	ui.Dynamic(func() {
@@ -1051,7 +1059,8 @@ func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 		detail, files := h.detail, h.diff
 		h.mu.Unlock()
 		if snap.diffPath != "" {
-			gitHistoryBackBar("git-history-diff-back", snap.diffPath, func() { h.back(ps) })
+			backKey := fmt.Sprintf("git-history-diff-back-%d-%t-%t-%d", snap.diffSeq, snap.diffLoading, snap.diffIndicator, snap.diffLen)
+			gitHistoryBackBar(backKey, snap.diffPath, func() { h.back(ps) })
 			if snap.diffLoading {
 				if snap.diffIndicator {
 					LoadingIndicator("git-history-diff-loading", "", IconSM)
@@ -1064,7 +1073,7 @@ func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 					h.diffViews = append(h.diffViews, newGitHistoryDiffView(file))
 				}
 			}
-			ui.Column().Key("git-history-diff-body").Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}).Children(func() {
+			ui.Column().Key(fmt.Sprintf("git-history-diff-body-%d-%d", snap.diffSeq, snap.diffLen)).Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}).Children(func() {
 				for i, file := range files {
 					if file.Binary {
 						renderGitPaneEmpty(locale.T("gitBinaryFile"), IconFile())
@@ -1365,7 +1374,7 @@ func renderGitHistoryDialog(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 	}
 	syncDialog()
 	if s != nil {
-		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncDialog() })
+		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "history").Get() }, func(_, _ uint64) { syncDialog() })
 	}
 
 	close := func() {
@@ -1478,14 +1487,14 @@ func renderGitHistoryDialog(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 				Button(ButtonOpts{Key: "git-history-dialog-cancel", Text: locale.T("commonCancel"), Variant: ButtonSecondary, OnClick: close})
 				confirmDisabled := func() bool {
 					if s != nil {
-						s.rev.track()
+						gitPaneAreaSignal(s, "history").Get()
 					}
 					d, _ := gitHistoryWriteBlocked(s, ps, h, false)
 					return d || strings.TrimSpace(h.dialogNameSig.Get()) == ""
 				}
 				confirmTipMemo := ui.NewMemo(func() string {
 					if s != nil {
-						s.rev.track()
+						gitPaneAreaSignal(s, "history").Get()
 					}
 					d, tip := gitHistoryWriteBlocked(s, ps, h, false)
 					if !d && strings.TrimSpace(h.dialogNameSig.Get()) == "" {

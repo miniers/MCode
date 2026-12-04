@@ -763,7 +763,7 @@ func TestSwarmQuestionBannerSkipsBeeShownInFloat(t *testing.T) {
 	// b. 打开浮窗且子会话 approvals 含同一 RequestID 的提问时，提示条不再重复显示。
 	openSwarmFloatForBee(leadID, "h1")
 	fake.TriggerApprovals("h1", []Approval{appr})
-	s.invalidate()
+	invalidateSwarmState(s)
 	tt.Frame()
 	if hasText(tt, "快手 在提问") || hasText(tt, "交给主线程回答") {
 		t.Fatalf("浮窗已显示该提问时提示条不应再渲染该 bee，got %v", tt.Texts())
@@ -780,7 +780,7 @@ func TestSwarmQuestionBannerSkipsBeeShownInFloat(t *testing.T) {
 
 	// c. 关闭浮窗后，提示条重新显示该提问。
 	dismissSwarmFloatPanel(leadID, st.Bees)
-	s.invalidate()
+	invalidateSwarmState(s)
 	tt.Frame()
 	if !hasText(tt, "快手 在提问") || !hasText(tt, "交给主线程回答") || !hasText(tt, "要不要删掉旧配置？") {
 		t.Fatalf("关闭浮窗后提示条应重新显示提问，got %v", tt.Texts())

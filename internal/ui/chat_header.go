@@ -1007,6 +1007,7 @@ func (s *chatState) loadHeaderPersonas(provider, model string, force bool) {
 			delete(hs.personasRetryAt, key)
 		}
 		chatHeaderMu.Unlock()
+		s.publishComposerAux()
 		s.invalidate()
 	}()
 }
@@ -2576,17 +2577,17 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 			}
 			neededRight := slot.lastRightWidth.Get()
 			if neededRight <= 0 {
-				neededRight = estimateChatHeaderRightWidth(s, tid, collapsed) + chatHeaderBaseInset + titleBarTrailingInset()
+				neededRight = estimateChatHeaderRightWidth(s, tid, collapsed) + chatHeaderBaseInset + titleBarInsetsFor(c).Trailing
 			}
 			rightInset = max(chatHeaderBaseInset, neededRight+Space2-effectiveRightSpace)
 		} else if !inspectorOpen {
-			rightInset += titleBarTrailingInset()
+			rightInset += titleBarInsetsFor(c).Trailing
 		}
 		return ui.Style{
 			Width:       style.Fill,
 			MinWidth:    style.Px(0),
 			Height:      style.Px(HeaderHeight),
-			Padding:     style.Pad(Space3, rightInset, Space3, chatHeaderLeadingInsetFrom(titleBarLeadingInset(), effectiveSlide(collapsedFlag))),
+			Padding:     style.Pad(Space3, rightInset, Space3, chatHeaderLeadingInsetFrom(titleBarInsetsFor(c).Leading, effectiveSlide(collapsedFlag))),
 			Borders:     style.Pad(0, 0, 1, 0),
 			BorderColor: ThemeBorder(),
 			Align:       style.Center,

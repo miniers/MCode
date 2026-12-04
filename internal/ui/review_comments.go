@@ -170,7 +170,7 @@ func configureReviewComments(s *chatState, dp *diffPanelState, key reviewDiffKey
 			saveReviewCommentDraft(dp, dp.commentDraft)
 			body := dp.commentDrafts[reviewCommentDraftKey{key: key, lines: lines}]
 			dp.commentDraft = &reviewCommentDraft{key: key, lines: lines, original: text, body: body, open: true}
-			s.invalidate()
+			invalidateGitPaneArea(s, "pane")
 		}
 	}
 	handleReviewLineDragFrame(dp, key, d.DraggingLines(), d.SelectedLines, begin)
@@ -198,7 +198,7 @@ func configureReviewComments(s *chatState, dp *diffPanelState, key reviewDiffKey
 			openSig := ui.NewSignal(draft.open)
 			bodySig := ui.NewSignal(draft.body)
 			if s != nil {
-				ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) {
+				ui.Watch(gitPaneAreaSignal(s, "pane").Get, func(_, _ uint64) {
 					if openSig.Peek() != draft.open {
 						openSig.Set(draft.open)
 					}
@@ -260,7 +260,7 @@ func configureReviewComments(s *chatState, dp *diffPanelState, key reviewDiffKey
 							if dp.commentDraft == draft {
 								dp.commentDraft = nil
 							}
-							s.invalidate()
+							invalidateGitPaneArea(s, "pane")
 						}
 					})
 					button.Children(func() { ui.Text(actionLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote)}) })
@@ -293,7 +293,7 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 		diffPanelMu.Unlock()
 	}
 	if s != nil {
-		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncComment() })
+		ui.Watch(gitPaneAreaSignal(s, "pane").Get, func(_, _ uint64) { syncComment() })
 	}
 
 	ui.Column().Key(fmt.Sprintf("review-comment-%d", comment.id)).Style(ui.Style{Width: style.Fill, Background: ThemeHover()}.With(motionCollapse())).Children(func() {
@@ -323,7 +323,7 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 					}
 				}
 				diffPanelMu.Unlock()
-				s.invalidate()
+				invalidateGitPaneArea(s, "pane")
 			})
 			summary.Children(func() {
 				ui.Text(bodySig.Get).Style(func() ui.Style {
@@ -372,7 +372,7 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 						diffPanelMu.Lock()
 						dp.comments = slices.DeleteFunc(dp.comments, func(item *reviewComment) bool { return item.id == comment.id })
 						diffPanelMu.Unlock()
-						s.invalidate()
+						invalidateGitPaneArea(s, "pane")
 					},
 				})
 				Button(ButtonOpts{
@@ -391,7 +391,7 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 							}
 						}
 						diffPanelMu.Unlock()
-						s.invalidate()
+						invalidateGitPaneArea(s, "pane")
 					},
 				})
 			})
@@ -415,7 +415,7 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 						body:     bodySig.Peek(),
 						open:     true,
 					}
-					s.invalidate()
+					invalidateGitPaneArea(s, "pane")
 				})
 				editButton.Children(func() {
 					ui.Icon(IconPencilLine()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
@@ -440,7 +440,7 @@ func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment
 						}
 					}
 					diffPanelMu.Unlock()
-					s.invalidate()
+					invalidateGitPaneArea(s, "pane")
 				})
 				button.Children(func() {
 					ui.Icon(IconX()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
@@ -566,7 +566,7 @@ func reviewCommentsAddToConversation(s *chatState, dp *diffPanelState, threadID 
 			diffPanelMu.Lock()
 			dp.commentBatch = false
 			diffPanelMu.Unlock()
-			s.invalidate()
+			invalidateGitPaneArea(s, "pane")
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -737,7 +737,7 @@ func startReviewPRAI(s *chatState, dp *diffPanelState, tid string) bool {
 	dp.prAIBusy = number
 	dp.prAIErr, dp.prAIErrNumber = "", 0
 	diffPanelMu.Unlock()
-	s.invalidate()
+	invalidateGitPaneArea(s, "pane")
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
@@ -776,13 +776,13 @@ func startReviewPRAI(s *chatState, dp *diffPanelState, tid string) bool {
 		dp.prAIBusy = 0
 		if dp.scope != "pr" || dp.prNumber != number {
 			diffPanelMu.Unlock()
-			s.invalidate()
+			invalidateGitPaneArea(s, "pane")
 			return
 		}
 		if err != nil {
 			dp.prAIErr, dp.prAIErrNumber = err.Error(), number
 			diffPanelMu.Unlock()
-			s.invalidate()
+			invalidateGitPaneArea(s, "pane")
 			return
 		}
 		dp.prAIErr, dp.prAIErrNumber = "", 0
@@ -808,7 +808,7 @@ func startReviewPRAI(s *chatState, dp *diffPanelState, tid string) bool {
 		if len(comments) == 0 {
 			s.setToast(locale.T("gitPRAIReviewNoIssues"))
 		}
-		s.invalidate()
+		invalidateGitPaneArea(s, "pane")
 	}()
 	return true
 }
@@ -832,7 +832,7 @@ func submitReviewPR(s *chatState, dp *diffPanelState, tid, event string) bool {
 	number := dp.prNumber
 	dp.prReviewNumber, dp.prReviewEvent, dp.prReviewErr = number, event, ""
 	diffPanelMu.Unlock()
-	s.invalidate()
+	invalidateGitPaneArea(s, "pane")
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -861,7 +861,7 @@ func submitReviewPR(s *chatState, dp *diffPanelState, tid, event string) bool {
 				s.setToast(msg)
 			}
 		}
-		s.invalidate()
+		invalidateGitPaneArea(s, "pane")
 	}()
 	return true
 }
@@ -911,7 +911,7 @@ func renderReviewPRAction(s *chatState, dp *diffPanelState, tid string) {
 	}
 	syncPR()
 	if s != nil {
-		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncPR() })
+		ui.Watch(gitPaneAreaSignal(s, "pane").Get, func(_, _ uint64) { syncPR() })
 	}
 
 	canSubmit := func() bool { return countSig.Get() > 0 || strings.TrimSpace(bodySig.Get()) != "" }
@@ -929,7 +929,7 @@ func renderReviewPRAction(s *chatState, dp *diffPanelState, tid string) {
 				diffPanelMu.Lock()
 				dp.prReviewBody = v
 				diffPanelMu.Unlock()
-				s.invalidate()
+				invalidateGitPaneArea(s, "pane")
 			},
 		})
 		ui.Show(func() bool { return countSig.Get() > 0 }, func() {
@@ -973,7 +973,7 @@ func renderReviewPRAction(s *chatState, dp *diffPanelState, tid string) {
 					diffPanelMu.Lock()
 					dp.prApproveConfirm = 0
 					diffPanelMu.Unlock()
-					s.invalidate()
+					invalidateGitPaneArea(s, "pane")
 				},
 			})
 		})
@@ -991,7 +991,7 @@ func renderReviewPRAction(s *chatState, dp *diffPanelState, tid string) {
 						dp.prApproveConfirm = dp.prNumber
 					}
 					diffPanelMu.Unlock()
-					s.invalidate()
+					invalidateGitPaneArea(s, "pane")
 				},
 			})
 		})
@@ -1062,5 +1062,5 @@ func selectReviewFileAt(s *chatState, dp *diffPanelState, tid, path string) {
 	dp.selectedPath = path
 	diffPanelMu.Unlock()
 	rememberReviewPreference(s, dp, tid)
-	s.invalidate()
+	invalidateGitPaneArea(s, "pane")
 }

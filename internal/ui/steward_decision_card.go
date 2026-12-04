@@ -95,7 +95,7 @@ func (s *chatState) answerStewardDecision(id, answer string) {
 	}
 	st.decisionErrors[id] = stewardDecisionSubmitting + answer
 	st.mu.Unlock()
-	s.invalidate()
+	s.invalidateStewardDecisions()
 	go func() {
 		err := client.AnswerStewardDecision(context.Background(), id, answer)
 		st.mu.Lock()
@@ -105,7 +105,7 @@ func (s *chatState) answerStewardDecision(id, answer string) {
 			delete(st.decisionErrors, id)
 		}
 		st.mu.Unlock()
-		s.invalidate()
+		s.invalidateStewardDecisions()
 	}()
 }
 
@@ -191,7 +191,7 @@ func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
 	st := getStewardOpenState(s)
 	readState := func() (res stewardDecisionCachedResult, lastInteractiveID string, draftEmpty bool, submitting bool, selected string, answerError string) {
 		if s != nil {
-			s.track()
+			_ = stewardStateSignal(s).Get()
 		}
 		res, lastInteractiveID, draftEmpty = s.stewardDecisionState(decision)
 		st.mu.Lock()
@@ -383,7 +383,7 @@ func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
 						s.completionCaretToEnd = true
 						s.mu.Unlock()
 						s.publishComposerInput()
-						s.invalidate()
+						invalidateStewardState(s)
 					},
 				})
 			})

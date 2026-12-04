@@ -2,6 +2,7 @@ package mcodeui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -89,8 +90,8 @@ func TestTitleBarInsetsHelpers(t *testing.T) {
 	}
 
 	// 没有上下文的兜底：不 panic，返回全 0。
-	if got := titleBarInsetsOf(); got != (titleBarInsets{}) {
-		t.Errorf("titleBarInsetsOf() = %+v, want 零值", got)
+	if got := titleBarInsetsFor(nil); got != (titleBarInsets{}) {
+		t.Errorf("titleBarInsetsFor(nil) = %+v, want 零值", got)
 	}
 }
 
@@ -151,4 +152,29 @@ func TestChatHeaderLeadingInsetFrom(t *testing.T) {
 	if got := chatHeaderLeadingInset(0.5); got != chatHeaderLeadingInsetFrom(TrafficLightInset, 0.5) {
 		t.Errorf("chatHeaderLeadingInset 与 macOS 前导边距版本不一致: %v", got)
 	}
+}
+
+// TestChatHeaderStyleSurvivesSignalSetOutsideWindow 验证窗口外写入全局信号触发
+// reactive.flush 重算对话头 Style 时，不会因为调用 ui.Current() 而 panic。
+func TestChatHeaderStyleSurvivesSignalSetOutsideWindow(t *testing.T) {
+	t.Setenv("MCODE_DATA", t.TempDir())
+	t.Cleanup(waitUIStateWrites)
+	setAppReduceMotion(t, false)
+
+	fake := NewFakeClient()
+	now := time.Now()
+	fake.SetProjectsAndThreads([]Project{
+		{ID: "p1", Name: "项目Alpha", Path: "/path/to/alpha"},
+	}, map[string][]Thread{
+		"p1": {{ID: "t1", ProjectID: "p1", Title: "会话标题", UpdatedAt: now}},
+	})
+
+	state, view := buildRoot(fake, WithInitialThread("t1"))
+	t.Cleanup(state.close)
+
+	tt := ui.NewTester(view, 1200, 800)
+	tt.Frame()
+
+	storeReduceMotion(true)
+	storeReduceMotion(false)
 }

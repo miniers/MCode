@@ -95,6 +95,8 @@ var remoteTLSSection = settingsSection{
 
 // remoteTLSVisible 判断 HTTPS 区块是否出现：运行中或曾配置过证书相关项时才显示。
 func remoteTLSVisible(st *SettingsState) bool {
+	st.domainSignal(settingsDomainRemote).Get()
+	st.domainSignal(settingsDomainCfg).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return remoteServiceRunning(st.remote.status) ||
@@ -105,6 +107,7 @@ func remoteTLSVisible(st *SettingsState) bool {
 
 // remoteTLSEnabled 判断 HTTPS 是否已启用，用来表达域名、端口与 Token 的条件可用。
 func remoteTLSEnabled(st *SettingsState) bool {
+	st.domainSignal(settingsDomainCfg).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return strings.TrimSpace(st.cfg.Remote.TLSListen) != ""
@@ -112,6 +115,7 @@ func remoteTLSEnabled(st *SettingsState) bool {
 
 // remoteTLSDisabledStatus 说明端口与 Token 为什么现在不可改。
 func remoteTLSDisabledStatus(st *SettingsState, _ bool) string {
+	st.domainSignal(settingsDomainCfg).Get()
 	if remoteTLSEnabled(st) {
 		return ""
 	}
@@ -141,6 +145,7 @@ func (remoteTLSToggleControl) render(st *SettingsState, s setting) {
 			st.cfgMu.Unlock()
 			st.mu.Unlock()
 			st.save()
+			st.publish(settingsDomainRemote, settingsDomainCfg)
 		},
 	).render(st, s)
 }
@@ -172,7 +177,7 @@ func (remoteTLSPortControl) renderDisabled(st *SettingsState, s setting, disable
 	st.mu.Unlock()
 	portSig := ui.NewSignal(portText)
 	ui.Watch(func() string {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		st.mu.Lock()
 		v := st.remote.tlsPortText
 		st.mu.Unlock()
@@ -208,17 +213,18 @@ func (remoteTLSPortControl) renderDisabled(st *SettingsState, s setting, disable
 				commitSettingsControl(st, func(cfg *config.Config) {
 					cfg.Remote.TLSListen = remoteTLSListenWithPort(cfg.Remote.TLSListen, port)
 				})
+				st.publish(settingsDomainRemote, settingsDomainCfg)
 			},
 		})
 		ui.Show(func() bool {
-			st.track()
+			st.domainSignal(settingsDomainRemote).Get()
 			st.mu.Lock()
 			pt, fi := st.remote.tlsPortText, st.remote.tlsFieldsInit
 			st.mu.Unlock()
 			return remoteTLSPortErrorText(pt, fi) != "" || remoteTLSPortErrorText(portSig.Get(), true) != ""
 		}, func() {
 			ui.Text(func() string {
-				st.track()
+				st.domainSignal(settingsDomainRemote).Get()
 				return remoteTLSPortErrorText(portSig.Get(), true)
 			}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 		})
@@ -250,7 +256,7 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 	st.mu.Unlock()
 	tokenSig := ui.NewSignal(initToken)
 	ui.Watch(func() string {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		st.mu.Lock()
 		v := st.remote.tlsTokenInput
 		st.mu.Unlock()
@@ -270,7 +276,7 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 		Style(ui.Style{Gap: Space3, Align: style.Center}).
 		Children(func() {
 			ui.Show(func() bool {
-				st.track()
+				st.domainSignal(settingsDomainRemote).Get()
 				hasToken, _, _, _ := readState()
 				return hasToken
 			}, func() {
@@ -286,7 +292,7 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 				Password:    true,
 				Label:       locale.T("setCoreEditLabel", "title", s.Title),
 				Disabled: func() bool {
-					st.track()
+					st.domainSignal(settingsDomainRemote).Get()
 					_, busy, _, _ := readState()
 					return disabled || busy
 				},
@@ -305,12 +311,12 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 				Variant: ButtonSecondary,
 				Size:    ControlSM,
 				Disabled: func() bool {
-					st.track()
+					st.domainSignal(settingsDomainRemote).Get()
 					_, busy, _, _ := readState()
 					return disabled || busy || strings.TrimSpace(tokenSig.Get()) == ""
 				},
 				Loading: func() bool {
-					st.track()
+					st.domainSignal(settingsDomainRemote).Get()
 					_, busy, _, _ := readState()
 					return busy
 				},
@@ -320,7 +326,7 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 			})
 
 			ui.Show(func() bool {
-				st.track()
+				st.domainSignal(settingsDomainRemote).Get()
 				hasToken, _, _, _ := readState()
 				return hasToken
 			}, func() {
@@ -332,11 +338,11 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 					Label(locale.T("setPageRemoteTLSClearToken")).
 					Tooltip(locale.T("setPageRemoteTLSClearTokenTip")).
 					Disabled(func() bool {
-						st.track()
+						st.domainSignal(settingsDomainRemote).Get()
 						return isClearOff()
 					}).
 					Style(func() ui.Style {
-						st.track()
+						st.domainSignal(settingsDomainRemote).Get()
 						off := isClearOff()
 						st := ui.Style{
 							Radius:     RadiusSM,
@@ -354,7 +360,7 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 						st.mu.Lock()
 						st.remote.tlsTokenClearConfirm = true
 						st.mu.Unlock()
-						st.invalidate()
+						st.publish(settingsDomainRemote)
 					}
 				})
 				clearBtn.Children(func() {
@@ -364,7 +370,7 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 		})
 
 	readClearConfirm := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		_, _, clearConfirm, _ := readState()
 		return clearConfirm
 	}
@@ -395,7 +401,7 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 			st.mu.Lock()
 			st.remote.tlsTokenClearConfirm = false
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainRemote)
 		},
 	})
 }
@@ -419,6 +425,7 @@ func (remoteTLSEntryControl) render(st *SettingsState, s setting) {
 
 // remoteTLSEntryStatus 在监听没起来时写明入口不可用，而不是画一个空地址。
 func remoteTLSEntryStatus(st *SettingsState, _ bool) string {
+	st.domainSignal(settingsDomainRemote).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if st.remote.tls.StartedURL != "" {
@@ -429,6 +436,8 @@ func remoteTLSEntryStatus(st *SettingsState, _ bool) string {
 
 // remoteTLSStatusValue 汇总证书域名、颁发者、到期时间、来源与过期/不匹配提示。
 func remoteTLSStatusValue(st *SettingsState, _ bool) string {
+	st.domainSignal(settingsDomainRemote).Get()
+	st.domainSignal(settingsDomainCfg).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	text := remoteTLSStatusDetail(st.remote.tls)
@@ -440,6 +449,7 @@ func remoteTLSStatusValue(st *SettingsState, _ bool) string {
 
 // remoteTLSFeedback 写出证书操作的进行中、成功或失败结果。
 func remoteTLSFeedback(st *SettingsState, _ bool) string {
+	st.domainSignal(settingsDomainRemote).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	statusErr := st.remote.tls.Error
@@ -488,11 +498,13 @@ func (remoteTLSActionsControl) render(st *SettingsState, s setting) {
 				Label(locale.T("setPageRemoteTLSIssue")).
 				Tooltip(locale.T("setPageRemoteTLSIssueTip")).
 				Disabled(func() bool {
-					st.track()
+					st.domainSignal(settingsDomainRemote).Get()
+					st.domainSignal(settingsDomainCfg).Get()
 					return issueDisabled()
 				}).
 				Style(func() ui.Style {
-					st.track()
+					st.domainSignal(settingsDomainRemote).Get()
+					st.domainSignal(settingsDomainCfg).Get()
 					off := issueDisabled()
 					st := ui.Style{
 						Radius:     RadiusSM,
@@ -522,11 +534,11 @@ func (remoteTLSActionsControl) render(st *SettingsState, s setting) {
 				Label(locale.T("setPageRemoteTLSImport")).
 				Tooltip(locale.T("setPageRemoteTLSImportTip")).
 				Disabled(func() bool {
-					st.track()
+					st.domainSignal(settingsDomainRemote).Get()
 					return importDisabled()
 				}).
 				Style(func() ui.Style {
-					st.track()
+					st.domainSignal(settingsDomainRemote).Get()
 					off := importDisabled()
 					st := ui.Style{
 						Radius:     RadiusSM,
@@ -556,11 +568,12 @@ func (remoteTLSActionsControl) render(st *SettingsState, s setting) {
 				Label(locale.T("setPageRemoteTLSRemove")).
 				Tooltip(locale.T("setPageRemoteTLSRemoveTip")).
 				Disabled(func() bool {
-					st.track()
+					st.domainSignal(settingsDomainRemote).Get()
+					st.domainSignal(settingsDomainCfg).Get()
 					return removeDisabled()
 				}).
 				Style(func() ui.Style {
-					st.track()
+					st.domainSignal(settingsDomainRemote).Get()
 					off := removeDisabled()
 					st := ui.Style{
 						Radius:     RadiusSM,
@@ -579,7 +592,7 @@ func (remoteTLSActionsControl) render(st *SettingsState, s setting) {
 					st.mu.Lock()
 					st.remote.tlsRemoveConfirm = true
 					st.mu.Unlock()
-					st.invalidate()
+					st.publish(settingsDomainRemote)
 				}
 			})
 			removeBtn.Children(func() {
@@ -588,7 +601,7 @@ func (remoteTLSActionsControl) render(st *SettingsState, s setting) {
 		})
 
 	ui.Show(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		_, _, _, tlsRemoveConfirm, _ := readActions()
 		return tlsRemoveConfirm
 	}, func() {
@@ -604,7 +617,7 @@ func renderRemoteTLSRemoveConfirmModal(st *SettingsState) {
 		st.mu.Lock()
 		st.remote.tlsRemoveConfirm = false
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}
 	RenderConfirmDialog(ConfirmDialog{
 		Key:             modalDragRemoteTLSRemove,
@@ -739,7 +752,7 @@ func loadRemoteTLSStatus(st *SettingsState) {
 	st.remote.tlsBusy = true
 	st.remote.tlsErr = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 
 	go func() {
 		status, err := client.RemoteTLSStatus(context.Background())
@@ -755,7 +768,7 @@ func loadRemoteTLSStatus(st *SettingsState) {
 			st.remote.tlsErr = ""
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}()
 }
 
@@ -775,7 +788,7 @@ func saveRemoteCloudflareToken(st *SettingsState, token string) {
 	st.remote.tlsResult = ""
 	st.remote.tlsResultErr = false
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 
 	go func() {
 		err := client.SaveRemoteCloudflareToken(token)
@@ -799,7 +812,7 @@ func saveRemoteCloudflareToken(st *SettingsState, token string) {
 		if err == nil {
 			st.markSaved()
 		}
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}()
 }
 
@@ -818,7 +831,7 @@ func updateRemoteTLSStatus(st *SettingsState, status RemoteTLSStatus, err error,
 		st.remote.tlsResultErr = false
 	}
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 }
 
 func issueRemoteTLSCertificate(st *SettingsState) {
@@ -836,7 +849,7 @@ func issueRemoteTLSCertificate(st *SettingsState) {
 	st.remote.tlsResult = locale.T("setPageRemoteTLSIssuing")
 	st.remote.tlsResultErr = false
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 
 	go func() {
 		status, err := client.IssueRemoteTLSCertificate(context.Background())
@@ -859,7 +872,7 @@ func importRemoteTLSCertificate(st *SettingsState) {
 	st.remote.tlsResult = locale.T("setPageRemoteTLSImporting")
 	st.remote.tlsResultErr = false
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 
 	go func() {
 		chainPath, ok, err := pickRemoteTLSFileDialog(locale.T("setPageRemoteTLSPickChainTitle"), locale.T("setPageRemoteTLSPickChainMsg"))
@@ -872,7 +885,7 @@ func importRemoteTLSCertificate(st *SettingsState) {
 			st.remote.tlsBusy = false
 			st.remote.tlsResult = ""
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainRemote)
 			return
 		}
 
@@ -886,7 +899,7 @@ func importRemoteTLSCertificate(st *SettingsState) {
 			st.remote.tlsBusy = false
 			st.remote.tlsResult = ""
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainRemote)
 			return
 		}
 
@@ -910,7 +923,7 @@ func removeRemoteTLSCertificate(st *SettingsState) {
 	st.remote.tlsResult = locale.T("setPageRemoteTLSRemoving")
 	st.remote.tlsResultErr = false
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 
 	go func() {
 		err := client.RemoveRemoteTLSCertificate(context.Background())
@@ -929,6 +942,6 @@ func removeRemoteTLSCertificate(st *SettingsState) {
 			st.remote.tlsResultErr = false
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}()
 }

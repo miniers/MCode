@@ -92,6 +92,7 @@ func toggleUserMessageExpanded(s *chatState, msgID string) {
 	userMsgExpandedMu.Unlock()
 	if s != nil {
 		s.holdChatPlace()
+		s.publishTimeline()
 		s.invalidate()
 	}
 }
@@ -146,7 +147,7 @@ func renderUserMessageAttachments(s *chatState, m Message) {
 				}
 				ui.Dynamic(func() {
 					if s != nil {
-						s.track()
+						_ = s.timelineSignal().Get()
 					}
 					thumb := cachedMessageMedia(s, threadID, m.ID, media.ID, "thumb")
 					if thumb == nil {
@@ -244,6 +245,7 @@ func renderUserMessageImagePlaceholder(s *chatState, m Message, idx int, med Mes
 			Tooltip(tip).
 			OnClick(func() {
 				retryMessageMedia(s.uiContext(), threadID, m.ID, med.ID, "thumb")
+				s.publishTimeline()
 				s.invalidate()
 			}).
 			Children(func() {
@@ -397,7 +399,7 @@ func renderUserMessage(s *chatState, m Message) ui.Element {
 			return false
 		}
 		if s != nil {
-			s.track()
+			_ = s.timelineSignal().Get()
 		}
 		return isUserMessageExpanded(m.ID)
 	}
@@ -487,7 +489,7 @@ func renderUserMessage(s *chatState, m Message) ui.Element {
 			copyKey := "copy-btn-" + m.ID
 			bar := ui.Row().Key("msg-user-actions-" + m.ID).Style(func() ui.Style {
 				if s != nil {
-					s.track()
+					_ = s.timelineSignal().Get()
 				}
 				st := ui.Style{Align: style.Center, Gap: Space3}
 				if !messageActionBarVisible(rowHovered.Get() || row.FocusWithin(), copyFeedbackActive(copyKey, time.Now())) {
@@ -566,7 +568,7 @@ func renderUserMessageInlineEdit(s *chatState, m Message, st *inlineEditState) u
 	draftSig := ui.NewSignal(st.draft)
 	ui.WatchFunc(func() string {
 		if s != nil {
-			s.track()
+			_ = s.timelineSignal().Get()
 		}
 		return st.draft
 	}, func(draft, _ string) {

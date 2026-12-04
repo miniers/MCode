@@ -629,17 +629,11 @@ func TestGitPaneMissingCapabilityEmpty(t *testing.T) {
 
 func TestGitPaneEmptyStates(t *testing.T) {
 	s, ps, _ := gitPaneTestState(t)
+	s.selectThreadState("", true, nil)
 	ps.mu.Lock()
 	ps.visible = true
 	ps.mu.Unlock()
 	tt := ui.NewTester(func() { renderGitPane(s) }, 480, 300)
-	if !hasText(tt, "当前目录不是 Git 仓库") {
-		t.Fatal("缺少非仓库空状态")
-	}
-	s.mu.Lock()
-	s.selectedThreadID = ""
-	s.mu.Unlock()
-	tt.Frame()
 	if !hasText(tt, "未选中会话") {
 		t.Fatal("缺少未选中会话空状态")
 	}
@@ -687,7 +681,7 @@ func TestGitPaneMoreMenuConsolidatedActions(t *testing.T) {
 	swarmPanelMu.Lock()
 	hp.setStateLocked(SwarmState{LeadThreadID: ps.threadID, Bees: []SwarmBee{{Status: "completed"}}})
 	swarmPanelMu.Unlock()
-	s.invalidate()
+	bumpSidebarBeesSignal(s)
 	tt.Frame()
 	if _, ok := tt.AccessNamed("合并子代理改动（PR）"); !ok {
 		t.Fatal("缺少 PR 合并入口")
@@ -704,7 +698,7 @@ func TestGitPaneMoreMenuConsolidatedActions(t *testing.T) {
 	ps.mu.Lock()
 	ps.state.RemoteURL = "git@github.com:owner/repo.git"
 	ps.mu.Unlock()
-	s.invalidate()
+	invalidateGitPaneArea(s, "pane")
 	tt.Frame()
 	if node, ok := tt.AccessNamed("创建 PR…"); !ok || node.Disabled {
 		t.Fatal("有远端时创建 PR 仍禁用")
@@ -1552,6 +1546,7 @@ func TestGitPaneHeaderDetachedOnlyRefreshesLocally(t *testing.T) {
 	ps.mu.Lock()
 	ps.state = GitState{}
 	ps.mu.Unlock()
+	invalidateGitPaneAreaFor(ps, "pane")
 	waitFor(t, tt, func() bool {
 		_, hasRefresh := tt.AccessNamed("刷新")
 		return !hasRefresh && hasText(tt, "当前目录不是 Git 仓库")
@@ -1657,7 +1652,7 @@ func TestGitPaneHeaderCommentsStripAnimatesAndSettles(t *testing.T) {
 				body: "需要调整",
 			})
 			diffPanelMu.Unlock()
-			s.invalidate()
+			invalidateGitPaneArea(s, "pane")
 			tt.Frame()
 			if !hasText(tt, "添加到对话 1") {
 				t.Fatalf("有未添加批注时应显示提示条，texts=%v", tt.Texts())
@@ -1678,7 +1673,7 @@ func TestGitPaneHeaderCommentsStripAnimatesAndSettles(t *testing.T) {
 			diffPanelMu.Lock()
 			dp.comments = nil
 			diffPanelMu.Unlock()
-			s.invalidate()
+			invalidateGitPaneArea(s, "pane")
 			tt.Frame()
 			tt.Advance(2 * DurSlow)
 			tt.Frame()

@@ -381,7 +381,7 @@ func previewPollAnnotations(s *chatState, token previewPageToken, page previewPa
 		go previewCaptureAnnotationThumbs(s, thumbToken, thumbPage)
 	}
 	if changed && s != nil {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 }
 
@@ -605,7 +605,7 @@ func previewCaptureThumbBatch(s *chatState, token previewPageToken, page preview
 	}
 	previewMu.Unlock()
 	if updated && s != nil {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 	return true
 }
@@ -664,7 +664,7 @@ func previewStopAnnotateMode(s *chatState, st *browserTab) {
 		go previewEvalAnnotations(s, token, page, previewAnnotateStopScript)
 	}
 	if s != nil {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 }
 
@@ -738,7 +738,7 @@ func previewClearAnnotations(s *chatState, st *browserTab) {
 		go previewEvalAnnotations(s, token, page, previewAnnotateClearMarksScript+previewAnnotationSetLabelsScript(nil))
 	}
 	if s != nil {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 }
 
@@ -767,7 +767,7 @@ func previewRemoveAnnotation(s *chatState, st *browserTab, idx int) {
 		go previewEvalAnnotations(s, token, page, script)
 	}
 	if s != nil {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 }
 
@@ -905,7 +905,7 @@ func (s *chatState) revealPreviewFeedbackBee(ownerThreadID, targetThreadID strin
 		return
 	}
 	revealSwarmFloatForBee(leadID, beeID)
-	s.invalidate()
+	s.previewInvalidate()
 }
 
 // previewSendAnnotations 把已标注元素作为附件加入发起时的会话。
@@ -957,7 +957,7 @@ func previewSubmitAnnotationsInternal(s *chatState, token previewPageToken, send
 		pendingLeadID = ownerThreadID
 		markSwarmFloatPending(pendingLeadID)
 	}
-	s.invalidate()
+	s.previewInvalidate()
 	go func() {
 		// 与已开始的 drain、页面标记操作串行，截图与文本取同一批编号。
 		st.annotOps.Lock()
@@ -968,7 +968,7 @@ func previewSubmitAnnotationsInternal(s *chatState, token previewPageToken, send
 				current.annotSending = false
 			}
 			previewMu.Unlock()
-			s.invalidate()
+			s.previewInvalidate()
 		}()
 		pendingSent := false
 		defer func() {
@@ -1188,7 +1188,7 @@ func previewSubmitFeedback(s *chatState, token previewPageToken) {
 		pendingLeadID = ownerThreadID
 		markSwarmFloatPending(pendingLeadID)
 	}
-	s.invalidate()
+	s.previewInvalidate()
 
 	go func() {
 		err := s.sendToTargetThread(feedbackThreadID, text, nil)
@@ -1212,7 +1212,7 @@ func previewSubmitFeedback(s *chatState, token previewPageToken) {
 		} else {
 			s.setToast(locale.T("sidePreviewSent"))
 		}
-		s.invalidate()
+		s.previewInvalidate()
 	}()
 }
 
@@ -1443,7 +1443,7 @@ func previewPollDesignPickLockedOps(s *chatState, token previewPageToken, page p
 		browserStartPolling(s, st)
 	}
 	if changed && s != nil {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 }
 
@@ -1556,7 +1556,7 @@ func previewFinalizeFeedback(s *chatState, token previewPageToken) {
 	previewFinalizing[st] = true
 	token = previewPageTokenLocked(st)
 	previewMu.Unlock()
-	s.invalidate()
+	s.previewInvalidate()
 
 	go func() {
 		previewMu.Lock()
@@ -1623,7 +1623,7 @@ func previewFinalizeFeedback(s *chatState, token previewPageToken) {
 			}
 			s.revealPreviewFeedbackBee(ownerThreadID, beeID)
 		}
-		s.invalidate()
+		s.previewInvalidate()
 	}()
 }
 
@@ -1631,7 +1631,7 @@ func previewFinalizeFeedback(s *chatState, token previewPageToken) {
 func renderPreviewFeedbackBar(s *chatState, snap previewSnapshot) {
 	readSnap := func() (previewSnapshot, bool) {
 		if s != nil {
-			s.track()
+			s.previewSignal().Get()
 		}
 		cur := snap
 		if s != nil && snap.token.state != nil {
@@ -1688,7 +1688,7 @@ func renderPreviewFeedbackBar(s *chatState, snap previewSnapshot) {
 		}
 		previewMu.Unlock()
 		if s != nil {
-			s.invalidate()
+			s.previewInvalidate()
 		}
 	})
 	type feedbackSummaryKey struct {
@@ -1894,7 +1894,7 @@ func renderPreviewDesignPickTrigger(s *chatState, readSnap func() (previewSnapsh
 			}
 			togglePopoverOpen(open)
 			if s != nil {
-				s.invalidate()
+				s.previewInvalidate()
 			}
 		})
 	focusRing(trigger)
@@ -1914,7 +1914,7 @@ func renderPreviewDesignPickTrigger(s *chatState, readSnap func() (previewSnapsh
 	})
 	appPopoverAbove(trigger, open, func() {
 		if s != nil {
-			s.invalidate()
+			s.previewInvalidate()
 		}
 	}, func() {
 		renderPreviewDesignPickPopoverCard(s, readSnap, open)
@@ -1952,7 +1952,7 @@ func renderPreviewDesignPickPopoverCard(s *chatState, readSnap func() (previewSn
 					OnClick: func() {
 						open.Set(false)
 						if s != nil {
-							s.invalidate()
+							s.previewInvalidate()
 						}
 					},
 				})
@@ -2093,7 +2093,7 @@ func renderPreviewAnnotateThumb(s *chatState, item previewAnnotation, number int
 func renderPreviewAnnotateDrawer(s *chatState, snap previewSnapshot) {
 	readSnap := func() previewSnapshot {
 		if s != nil {
-			s.track()
+			s.previewSignal().Get()
 		}
 		if s != nil && snap.token.state != nil {
 			previewMu.Lock()
@@ -2180,7 +2180,7 @@ func renderPreviewAnnotateDrawer(s *chatState, snap previewSnapshot) {
 							}
 							previewMu.Unlock()
 							if s != nil {
-								s.invalidate()
+								s.previewInvalidate()
 							}
 						})
 					toggleBtn.Children(func() {
@@ -2529,7 +2529,7 @@ func previewCommitAnnotationEdits(s *chatState, token previewPageToken, items []
 		go previewEvalAnnotations(s, token, page, script)
 	}
 	if s != nil && (clear || removeID != 0) {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 	return true
 }

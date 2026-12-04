@@ -89,7 +89,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 		}
 		automationMu.Unlock()
 		if changed {
-			s.invalidate()
+			s.invalidateKanban()
 		}
 	})
 	maxFailuresReady := false
@@ -107,7 +107,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 		}
 		automationMu.Unlock()
 		if changed {
-			s.invalidate()
+			s.invalidateKanban()
 		}
 	})
 	catchUpReady := false
@@ -124,7 +124,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 		}
 		automationMu.Unlock()
 		if changed {
-			s.invalidate()
+			s.invalidateKanban()
 		}
 	})
 	choiceReady := false
@@ -151,7 +151,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 		stopWhenFocused, maxRunsFocused              bool
 	}
 	ui.Watch(func() editorDraftView {
-		s.track()
+		kanbanStateSignal(s).Get()
 		nf := nameEl != nil && nameEl.Focused()
 		pf := promptArea != nil && promptArea.Focused()
 		sf := stopWhenEl != nil && stopWhenEl.Focused()
@@ -213,7 +213,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 	})
 
 	isSaving := func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		automationMu.Lock()
 		sv := as.saving
 		automationMu.Unlock()
@@ -234,7 +234,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 			})
 		})
 	ui.Show(func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		automationMu.Lock()
 		cr := as.confirmRun
 		automationMu.Unlock()
@@ -248,11 +248,11 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 				as.stopSchedulePreview()
 				s.runAutomationNow(selectedID)
 			}, Variant: ButtonSecondary})
-			Button(ButtonOpts{Text: locale.T("commonCancel"), Label: "automation-cancel-run", OnClick: func() { as.confirmRun = false; s.invalidate() }, Variant: ButtonGhost})
+			Button(ButtonOpts{Text: locale.T("commonCancel"), Label: "automation-cancel-run", OnClick: func() { as.confirmRun = false; s.invalidateKanban() }, Variant: ButtonGhost})
 		})
 	})
 	ui.Show(func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		automationMu.Lock()
 		cf := as.conflict
 		automationMu.Unlock()
@@ -273,7 +273,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 
 	// 表单校验错误提示
 	ui.Dynamic(func() {
-		s.track()
+		kanbanStateSignal(s).Get()
 		automationMu.Lock()
 		curErr := as.formErr
 		automationMu.Unlock()
@@ -332,7 +332,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 					catalog := modelPickerCatalogFor(s)
 					providers := catalog.Providers
 					isHeartbeat := func() bool {
-						s.track()
+						kanbanStateSignal(s).Get()
 						automationMu.Lock()
 						hb := as.runMode == "heartbeat"
 						automationMu.Unlock()
@@ -348,7 +348,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 									ui.Text(locale.T("swmAutoFieldModel")).
 										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 									ui.Dynamic(func() {
-										s.track()
+										kanbanStateSignal(s).Get()
 										automationMu.Lock()
 										provID, modelID, effortVal, selID, rm := as.provider, as.model, as.effort, as.selectedID, as.runMode
 										automationMu.Unlock()
@@ -358,7 +358,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 											Provider: provID,
 											Model:    modelID,
 											Effort:   effortVal,
-										}, s.invalidate)
+										}, s.invalidateKanban)
 										capsule := locale.T("swmAutoPermDefault")
 										if !followsDefault {
 											capsule = modelShortDisplayName(providers, resolved.Provider, resolved.Model)
@@ -384,13 +384,13 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 												as.model = m.ID
 												as.formErr = ""
 												automationMu.Unlock()
-												s.invalidate()
+												s.invalidateKanban()
 											},
 											OnEffort: func(_ ModelPickerSide, effort string) {
 												automationMu.Lock()
 												as.effort = effort
 												automationMu.Unlock()
-												s.invalidate()
+												s.invalidateKanban()
 											},
 											OnReset: func(ModelPickerSide) {
 												automationMu.Lock()
@@ -398,9 +398,9 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 												as.model = ""
 												as.effort = ""
 												automationMu.Unlock()
-												s.invalidate()
+												s.invalidateKanban()
 											},
-											Invalidate: s.invalidate,
+											Invalidate: s.invalidateKanban,
 										}))
 									})
 								})
@@ -479,7 +479,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 			Button(ButtonOpts{
 				Text: locale.T("swmAutoRunNow"),
 				Disabled: func() bool {
-					s.track()
+					kanbanStateSignal(s).Get()
 					automationMu.Lock()
 					sv := as.saving
 					run := as.runningIDs[selectedID]
@@ -499,7 +499,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 				as.closeEditor()
 			}
 			automationMu.Unlock()
-			s.invalidate()
+			s.invalidateKanban()
 		}, Variant: ButtonSecondary})
 		saveDisabled := func() bool {
 			return isSaving() || saving || strings.TrimSpace(nameSig.Get()) == "" || strings.TrimSpace(promptSig.Get()) == ""

@@ -61,12 +61,13 @@ func (st *gitRemotesState) fetch(s *chatState, client gitRemotesClient, threadID
 	st.seq++
 	seq := st.seq
 	st.mu.Unlock()
+	invalidateGitPaneArea(s, "remotes")
 	time.AfterFunc(150*time.Millisecond, func() {
 		st.mu.Lock()
 		show := st.active && st.loading && st.seq == seq
 		st.mu.Unlock()
 		if show {
-			s.invalidate()
+			invalidateGitPaneArea(s, "remotes")
 		}
 	})
 	go func() {
@@ -85,7 +86,7 @@ func (st *gitRemotesState) fetch(s *chatState, client gitRemotesClient, threadID
 			st.entries = entries
 		}
 		st.mu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "remotes")
 	}()
 }
 
@@ -102,7 +103,7 @@ func (st *gitRemotesState) run(s *chatState, client gitRemotesClient, threadID, 
 	st.seq++
 	seq := st.seq
 	st.mu.Unlock()
-	s.invalidate()
+	invalidateGitPaneArea(s, "remotes")
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -131,7 +132,7 @@ func (st *gitRemotesState) run(s *chatState, client gitRemotesClient, threadID, 
 			st.completed = true
 		}
 		st.mu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "remotes")
 	}()
 }
 
@@ -176,16 +177,17 @@ func (st *gitRemotesState) deleteClick(s *chatState, client gitRemotesClient, th
 		}
 		st.mu.Unlock()
 		if changed {
-			s.invalidate()
+			invalidateGitPaneArea(s, "remotes")
 		}
 	})
-	s.invalidate()
+	invalidateGitPaneArea(s, "remotes")
 }
 
 func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]) {
 	if open == nil || s == nil {
 		return
 	}
+	s.bindUIContext(ui.Current())
 	st := gitRemotesStateFor(open)
 	client, supported := s.client.(gitRemotesClient)
 	ui.Watch(open.Get, func(isOpen, wasOpen bool) {
@@ -225,8 +227,7 @@ func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]
 		urlSig := ui.NewSignal("")
 
 		ui.Watch(func() uint64 {
-			s.track()
-			return s.rev.n.Load()
+			return gitPaneAreaSignal(s, "remotes").Get()
 		}, func(_, _ uint64) {
 			st.mu.Lock()
 			entries := append([]git.RemoteInfo(nil), st.entries...)

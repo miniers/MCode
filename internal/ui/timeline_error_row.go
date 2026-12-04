@@ -89,6 +89,7 @@ func toggleErrorDetail(s *chatState, m Message) {
 	s.expandedTool[key] = !s.expandedTool[key]
 	s.mu.Unlock()
 	s.holdChatPlace()
+	s.publishTimeline()
 	s.invalidate()
 }
 
@@ -185,7 +186,7 @@ func renderErrorCopyButton(s *chatState, m Message) {
 	key := "err-copy-" + m.ID
 	copiedFn := func() bool {
 		if s != nil {
-			s.track()
+			_ = s.timelineSignal().Get()
 		}
 		return copyFeedbackActive(key, time.Now())
 	}

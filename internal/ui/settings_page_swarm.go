@@ -97,8 +97,10 @@ func saveSwarmPair(st *SettingsState, draft config.SwarmPair, isNew bool) (confi
 		st.cfg.Orchestration.Pairs = oldPairs
 		st.cfgMu.Unlock()
 		st.mu.Unlock()
+		st.publish(settingsDomainSwarm, settingsDomainCfg)
 		return draft, false
 	}
+	st.publish(settingsDomainSwarm, settingsDomainCfg)
 	return res, true
 }
 
@@ -128,8 +130,10 @@ func swarmPairDelete(st *SettingsState, id string) bool {
 		st.cfg.Orchestration.Pairs = oldPairs
 		st.cfgMu.Unlock()
 		st.mu.Unlock()
+		st.publish(settingsDomainSwarm, settingsDomainCfg)
 		return false
 	}
+	st.publish(settingsDomainSwarm, settingsDomainCfg)
 	return true
 }
 
@@ -344,7 +348,7 @@ func renderSwarmPairEditorPopover(st *SettingsState, uiSt *swarmPairsUIState, po
 		}
 	}
 	nameSig := ui.NewSignal(uiSt.draft.Name)
-	ui.Watch(func() uint64 { st.track(); return st.rev.n.Load() }, func(_, _ uint64) {
+	ui.Watch(st.domainSignal(settingsDomainSwarm).Get, func(_, _ uint64) {
 		if nameSig.Peek() != uiSt.draft.Name {
 			nameSig.Set(uiSt.draft.Name)
 		}
@@ -382,7 +386,9 @@ func renderSwarmPairEditorPopover(st *SettingsState, uiSt *swarmPairsUIState, po
 					})
 
 				ui.Dynamic(func() {
-					st.track()
+					st.domainSignal(settingsDomainSwarm).Get()
+					st.domainSignal(settingsDomainCfg).Get()
+					st.domainSignal(settingsDomainProviders).Get()
 					// 2. 主代理模型 / 子代理模型分组卡片
 					renderSwarmPairGroupCard("group-pair-models-"+popKey, func() {
 						ui.Row().Key("sec-lead-" + popKey).
@@ -416,7 +422,7 @@ func renderSwarmPairEditorPopover(st *SettingsState, uiSt *swarmPairsUIState, po
 												uiSt.draft.LeadEffort = nil
 											}
 											uiSt.draft.LeadFastMode = next.Fast
-											st.invalidate()
+											st.publish(settingsDomainSwarm)
 										})
 										renderSwarmPairResetSlot("btn-reset-lead-"+popKey, "", false, nil)
 									})
@@ -455,14 +461,14 @@ func renderSwarmPairEditorPopover(st *SettingsState, uiSt *swarmPairsUIState, po
 												uiSt.draft.WorkerEffort = nil
 											}
 											uiSt.draft.WorkerFastMode = next.Fast
-											st.invalidate()
+											st.publish(settingsDomainSwarm)
 										})
 										renderSwarmPairResetSlot("btn-clear-worker-"+popKey, locale.T("setPageSwarmResetSameAsLead"), !swarmEmptySelection(workerSel), func() {
 											uiSt.draft.WorkerProvider = ""
 											uiSt.draft.WorkerModel = ""
 											uiSt.draft.WorkerEffort = nil
 											uiSt.draft.WorkerFastMode = false
-											st.invalidate()
+											st.publish(settingsDomainSwarm)
 										})
 									})
 							})
@@ -528,7 +534,7 @@ func renderSwarmPairEditorPopover(st *SettingsState, uiSt *swarmPairsUIState, po
 																Effort:   next.Effort,
 																FastMode: &f,
 															}
-															st.invalidate()
+															st.publish(settingsDomainSwarm)
 														})
 
 														renderSwarmPairResetSlot("btn-reset-tier-map-"+tier.ID+"-"+popKey, locale.T("setPageSwarmRestoreInherit"), hasOverride, func() {
@@ -536,7 +542,7 @@ func renderSwarmPairEditorPopover(st *SettingsState, uiSt *swarmPairsUIState, po
 															if len(uiSt.draft.BeeTiers) == 0 {
 																uiSt.draft.BeeTiers = nil
 															}
-															st.invalidate()
+															st.publish(settingsDomainSwarm)
 														})
 													})
 											})
@@ -559,7 +565,7 @@ func renderSwarmPairEditorPopover(st *SettingsState, uiSt *swarmPairsUIState, po
 							Size:    ControlMD,
 							OnClick: func() {
 								uiSt.openPopoverKey = ""
-								st.invalidate()
+								st.publish(settingsDomainSwarm)
 							},
 						})
 						saveText := locale.T("commonSave")
@@ -574,7 +580,7 @@ func renderSwarmPairEditorPopover(st *SettingsState, uiSt *swarmPairsUIState, po
 								if _, ok := saveSwarmPair(st, uiSt.draft, uiSt.isNew); ok {
 									uiSt.openPopoverKey = ""
 								}
-								st.invalidate()
+								st.publish(settingsDomainSwarm)
 							},
 						})
 					})
@@ -609,7 +615,8 @@ func renderSwarmPairRow(st *SettingsState, uiSt *swarmPairsUIState, p config.Swa
 				Style(ui.Style{Gap: Space4, Align: style.Center, Grow: 1}).
 				Children(func() {
 					ui.Dynamic(func() {
-						st.track()
+						st.domainSignal(settingsDomainCfg).Get()
+						st.domainSignal(settingsDomainProviders).Get()
 						cur := findPair()
 						ui.Row().Key("icons-swarm-pair-" + cur.ID).
 							Style(ui.Style{Gap: Space1, Align: style.Center}).
@@ -628,13 +635,15 @@ func renderSwarmPairRow(st *SettingsState, uiSt *swarmPairsUIState, p config.Swa
 						Style(ui.Style{Gap: Space0}).
 						Children(func() {
 							ui.Text(func() string {
-								st.track()
+								st.domainSignal(settingsDomainCfg).Get()
+								st.domainSignal(settingsDomainProviders).Get()
 								return swarmPairTitle(findPair(), providers)
 							}).Style(func() ui.Style {
 								return ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()}
 							})
 							ui.Text(func() string {
-								st.track()
+								st.domainSignal(settingsDomainCfg).Get()
+								st.domainSignal(settingsDomainProviders).Get()
 								return swarmPairSummary(findPair())
 							}).Style(func() ui.Style {
 								return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()}
@@ -668,7 +677,7 @@ func renderSwarmPairRow(st *SettingsState, uiSt *swarmPairsUIState, p config.Swa
 							// 必须深拷贝：BeeTiers 是 map，直接赋值会让草稿写穿到运行态配置，
 							// 点「取消」也已经在 cfg 里改了档位映射，下一次 save() 就落盘（S-094）。
 							uiSt.draft = cloneSwarmPair(findPair())
-							st.invalidate()
+							st.publish(settingsDomainSwarm)
 						}
 					})
 					btnEdit.Children(func() {
@@ -679,7 +688,7 @@ func renderSwarmPairRow(st *SettingsState, uiSt *swarmPairsUIState, p config.Swa
 
 					isPopOpen := ui.NewSignal(uiSt.openPopoverKey == popKey)
 					ui.Watch(func() bool {
-						st.track()
+						st.domainSignal(settingsDomainSwarm).Get()
 						return uiSt.openPopoverKey == popKey
 					}, func(want, _ bool) {
 						isPopOpen.Set(want)
@@ -709,7 +718,7 @@ func renderSwarmPairRow(st *SettingsState, uiSt *swarmPairsUIState, p config.Swa
 					focusRing(btnDelete)
 					btnDelete.OnClick(func() {
 						swarmPairDelete(st, p.ID)
-						st.invalidate()
+						st.publish(settingsDomainSwarm)
 					})
 					btnDelete.Children(func() {
 						ui.Text(locale.T("commonDelete")).Style(func() ui.Style {
@@ -919,7 +928,7 @@ func renderSwarmPairsBody(st *SettingsState) {
 		Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Align: style.Center, Justify: style.SpaceBetween}).
 		Children(func() {
 			ui.Text(func() string {
-				st.track()
+				st.domainSignal(settingsDomainCfg).Get()
 				return locale.T("setPageSwarmPairsCount", "count", len(st.cfg.Orchestration.Pairs))
 			}).Style(func() ui.Style {
 				return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}
@@ -953,7 +962,7 @@ func renderSwarmPairsBody(st *SettingsState) {
 							uiSt.draft = config.SwarmPair{
 								LeadProvider: leadProv,
 							}
-							st.invalidate()
+							st.publish(settingsDomainSwarm)
 						}
 					})
 					btnAdd.Children(func() {
@@ -965,7 +974,7 @@ func renderSwarmPairsBody(st *SettingsState) {
 					popKey := "add"
 					isAddOpen := ui.NewSignal(uiSt.openPopoverKey == popKey)
 					ui.Watch(func() bool {
-						st.track()
+						st.domainSignal(settingsDomainSwarm).Get()
 						return uiSt.openPopoverKey == popKey
 					}, func(want, _ bool) {
 						isAddOpen.Set(want)
@@ -988,7 +997,7 @@ func renderSwarmPairsBody(st *SettingsState) {
 
 	// 逐行列出配对（使用 ui.For 按 ID 维持行元素稳定，避免编辑弹层打开时被 st.invalidate 重建）
 	ui.Show(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainCfg).Get()
 		return len(st.cfg.Orchestration.Pairs) == 0
 	}, func() {
 		ui.Row().Key("swarm-pairs-empty").
@@ -1001,7 +1010,7 @@ func renderSwarmPairsBody(st *SettingsState) {
 			})
 	}, func() {
 		pairIDs := func() []string {
-			st.track()
+			st.domainSignal(settingsDomainCfg).Get()
 			ids := make([]string, len(st.cfg.Orchestration.Pairs))
 			for i, p := range st.cfg.Orchestration.Pairs {
 				ids[i] = p.ID
@@ -1031,7 +1040,8 @@ func renderSwarmTiersBody(st *SettingsState) {
 	providers := settingsModelPickerCatalog(st).Providers
 	uiSt := getSwarmTiersUIState(st)
 	ui.Effect(func() {
-		st.track()
+		st.domainSignal(settingsDomainSwarm).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		if uiSt.editor != nil && !uiSt.isNew {
 			found := false
 			for _, tier := range st.cfg.Orchestration.Tiers {
@@ -1071,8 +1081,9 @@ func renderSwarmTiersBody(st *SettingsState) {
 		initDefaultName = initOpts[0]
 	}
 	defaultNameSig := ui.NewSignal(initDefaultName)
+	programmaticDefaultName := ""
 	ui.Watch(func() string {
-		st.track()
+		st.domainSignal(settingsDomainCfg).Get()
 		opts, idToName, _ := computeTierOptions()
 		cur := idToName[st.cfg.Orchestration.DefaultTier]
 		if cur == "" && len(opts) > 0 {
@@ -1081,6 +1092,7 @@ func renderSwarmTiersBody(st *SettingsState) {
 		return cur
 	}, func(cur, _ string) {
 		if defaultNameSig.Peek() != cur {
+			programmaticDefaultName = cur
 			defaultNameSig.Set(cur)
 		}
 	})
@@ -1088,6 +1100,10 @@ func renderSwarmTiersBody(st *SettingsState) {
 	ui.Watch(defaultNameSig.Get, func(name, _ string) {
 		if !watchDefaultMounted {
 			watchDefaultMounted = true
+			return
+		}
+		if name == programmaticDefaultName {
+			programmaticDefaultName = ""
 			return
 		}
 		_, _, nameToID := computeTierOptions()
@@ -1112,7 +1128,7 @@ func renderSwarmTiersBody(st *SettingsState) {
 				Style(ui.Style{Gap: Space3, Align: style.Center}).
 				Children(func() {
 					ui.Select(defaultNameSig, func() []string {
-						st.track()
+						st.domainSignal(settingsDomainCfg).Get()
 						opts, _, _ := computeTierOptions()
 						return opts
 					}).Key("sel-swarm-default-tier").
@@ -1149,7 +1165,8 @@ func renderSwarmTiersBody(st *SettingsState) {
 
 	// 档位行列表与警示
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainCfg).Get()
+		st.domainSignal(settingsDomainProviders).Get()
 		if len(st.cfg.Orchestration.Tiers) == 0 {
 			ui.Row().Key("swarm-tiers-empty").
 				Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)}).
@@ -1251,7 +1268,8 @@ func (m swarmModelControl) renderDisabled(st *SettingsState, s setting, disabled
 		clearLabel = m.clearLabelFn()
 	}
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainCfg).Get()
+		st.domainSignal(settingsDomainProviders).Get()
 		sel := m.value(st)
 		ui.Row().Key(s.ID + "-model").Style(ui.Style{Align: style.Center, Gap: Space1}).Children(func() {
 			renderSwarmModelCapsule(st, key, sel, emptyLabel, trigger, func(next ModelSelection) {
@@ -1398,7 +1416,8 @@ func (ctrl swarmProjectCommandControl) renderDisabled(st *SettingsState, s setti
 	initVal, _, initPlaceholder, _, _ := readState()
 	cmdSig := ui.NewSignal(initVal)
 	ui.Watch(func() string {
-		st.track()
+		st.domainSignal(settingsDomainCfg).Get()
+		st.domainSignal(settingsDomainPage).Get()
 		val, _, _, _, _ := readState()
 		return val
 	}, func(val, _ string) {
@@ -1409,7 +1428,8 @@ func (ctrl swarmProjectCommandControl) renderDisabled(st *SettingsState, s setti
 
 	row := ui.Column().Key(s.ID).
 		Style(func() ui.Style {
-			st.track()
+			st.domainSignal(settingsDomainCfg).Get()
+			st.domainSignal(settingsDomainPage).Get()
 			_, _, _, aiEnabled, _ := readState()
 			rowStyle := ui.Style{
 				Width:     style.Fill,
@@ -1435,7 +1455,8 @@ func (ctrl swarmProjectCommandControl) renderDisabled(st *SettingsState, s setti
 				}
 
 				ui.Dynamic(func() {
-					st.track()
+					st.domainSignal(settingsDomainCfg).Get()
+					st.domainSignal(settingsDomainPage).Get()
 					_, _, _, aiEnabled, _ := readState()
 					if disabled || (ctrl.spec.requiresAIReview && !aiEnabled) {
 						ui.Row().Key(s.ID + "-header-right").Style(ui.Style{Align: style.Center, Gap: Space2}).Children(func() {
@@ -1468,7 +1489,8 @@ func (ctrl swarmProjectCommandControl) renderDisabled(st *SettingsState, s setti
 			FillWidth:   true,
 			Label:       locale.T("setPageEditNamed", "name", s.Title),
 			Disabled: func() bool {
-				st.track()
+				st.domainSignal(settingsDomainCfg).Get()
+				st.domainSignal(settingsDomainPage).Get()
 				_, _, _, _, inputDisabled := readState()
 				return inputDisabled
 			},
@@ -1487,12 +1509,14 @@ func (ctrl swarmProjectCommandControl) renderDisabled(st *SettingsState, s setti
 			},
 		})
 		ui.Show(func() bool {
-			st.track()
+			st.domainSignal(settingsDomainCfg).Get()
+			st.domainSignal(settingsDomainPage).Get()
 			_, errText, _, _, _ := readState()
 			return errText != ""
 		}, func() {
 			ui.Text(func() string {
-				st.track()
+				st.domainSignal(settingsDomainCfg).Get()
+				st.domainSignal(settingsDomainPage).Get()
 				_, errText, _, _, _ := readState()
 				return errText
 			}).Style(func() ui.Style {
@@ -1657,7 +1681,7 @@ func swarmReviewModelSetting() setting {
 func renderSwarmReviewBody(st *SettingsState) {
 	renderSettingsTreeSetting(st, swarmReviewModeSetting())
 	ui.Show(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainCfg).Get()
 		return st.cfg.Orchestration.ReviewModeValue() == config.ReviewModeAI
 	}, func() {
 		renderSettingsTreeSetting(st, swarmReviewModelSetting())

@@ -59,13 +59,11 @@ type mermaidInlineRendererState struct {
 	seq       uint64
 	idleTimer *time.Timer
 	idleSeq   uint64
-	rev       uiRev
-
-	win     *mygo.Window
-	wv      *mygo.WebView
-	wvHost  *mygo.Window
-	loadCh  chan struct{}
-	loadOff func()
+	win       *mygo.Window
+	wv        *mygo.WebView
+	wvHost    *mygo.Window
+	loadCh    chan struct{}
+	loadOff   func()
 }
 
 var mermaidInlineRenderer = &mermaidInlineRendererState{
@@ -412,10 +410,7 @@ func (r *mermaidInlineRendererState) runWorker() {
 		r.evictOldEntriesLocked()
 		r.mu.Unlock()
 
-		r.rev.bump()
-		if task.ctx != nil {
-			task.ctx.Post(func() {})
-		}
+		publishMermaidInline(task.ctx)
 	}
 }
 
@@ -463,7 +458,7 @@ func (s *chatState) toggleMermaidSource(key string) {
 	}
 	s.mermaidShowSource[key] = !s.mermaidShowSource[key]
 	s.mu.Unlock()
-	s.invalidate()
+	s.mermaidInvalidate()
 }
 
 func renderMermaidFallbackCodeBlock(s *chatState, b *markdown.CodeBlockView, code string) {
@@ -489,11 +484,10 @@ func renderMermaidCodeBlock(s *chatState, b *markdown.CodeBlockView) {
 		return
 	}
 	c := ui.Current()
-	mermaidInlineRenderer.rev.bind(c)
 	ui.Dynamic(func() {
-		mermaidInlineRenderer.rev.track()
+		mermaidInlineSignal.Get()
 		if s != nil {
-			s.track()
+			s.mermaidSignal().Get()
 		}
 		if b.Open() {
 			markdown.DefaultCodeBlock(b)
@@ -533,8 +527,7 @@ func renderMermaidCodeBlock(s *chatState, b *markdown.CodeBlockView) {
 							Variant: ButtonSecondary,
 							OnClick: func() {
 								s.toggleMermaidSource(toggleKey)
-								s.invalidate()
-								mermaidInlineRenderer.rev.bump()
+								publishMermaidInline(c)
 							},
 						}).Key(cardKey + "-toggle")
 						Button(ButtonOpts{

@@ -32,7 +32,7 @@ func loadRemoteTailscaleStatus(st *SettingsState) {
 	}
 	st.remote.tailscaleBusy = true
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 
 	go func() {
 		status, err := client.RemoteTailscaleStatus(context.Background())
@@ -47,7 +47,7 @@ func loadRemoteTailscaleStatus(st *SettingsState) {
 			st.remote.tailscaleErr = ""
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}()
 }
 
@@ -80,7 +80,7 @@ func refreshRemoteTailscaleStatus(st *SettingsState) {
 			st.remote.tailscaleStatus = status
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}()
 }
 
@@ -108,7 +108,7 @@ func setRemoteTailscaleEnabled(st *SettingsState, enabled bool) {
 	// 启停时递增代号，让在途的静默刷新结果作废。
 	st.remote.tailscaleGen++
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote, settingsDomainCfg)
 
 	st.save()
 	// st.errorMessage 与 cfg 共用 cfgMu：save 成功会把它清空，非空就是这次保存失败。
@@ -124,7 +124,7 @@ func setRemoteTailscaleEnabled(st *SettingsState, enabled bool) {
 		st.remote.tailscaleBusy = false
 		st.remote.tailscaleErr = saveErr
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote, settingsDomainCfg)
 		return
 	}
 
@@ -141,7 +141,7 @@ func setRemoteTailscaleEnabled(st *SettingsState, enabled bool) {
 			st.remote.tailscaleErr = ""
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}()
 }
 
@@ -170,7 +170,7 @@ func resetRemoteTailscale(st *SettingsState) {
 	// 重置也会整体换掉状态，递增代号让在途的静默刷新结果作废。
 	st.remote.tailscaleGen++
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote, settingsDomainCfg)
 
 	st.save()
 	// st.errorMessage 与 cfg 共用 cfgMu：save 成功会把它清空，非空就是这次保存失败。
@@ -186,7 +186,7 @@ func resetRemoteTailscale(st *SettingsState) {
 		st.remote.tailscaleBusy = false
 		st.remote.tailscaleErr = saveErr
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote, settingsDomainCfg)
 		return
 	}
 
@@ -204,7 +204,7 @@ func resetRemoteTailscale(st *SettingsState) {
 		st.mu.Unlock()
 
 		if err != nil {
-			st.invalidate()
+			st.publish(settingsDomainRemote)
 			return
 		}
 		loadRemoteTailscaleStatus(st)
@@ -277,7 +277,7 @@ func renderRemoteCopyButton(st *SettingsState, key, label, copiedLabel, tooltip,
 		Value:  func() string { return value },
 		OnCopy: func() {
 			markRemoteCopied(st, key, c.Now())
-			st.invalidate()
+			st.publish(settingsDomainRemote)
 		},
 	})
 }
@@ -349,6 +349,7 @@ var remoteTailscaleErrorSection = settingsSection{
 		Aliases:  []string{"失败", "原因"},
 		Control:  remoteValueControl{},
 		Status: func(st *SettingsState, _ bool) string {
+			st.domainSignal(settingsDomainRemote).Get()
 			st.mu.Lock()
 			defer st.mu.Unlock()
 			return st.remote.tailscaleErr
@@ -367,6 +368,7 @@ var remoteTailscaleLoginSection = settingsSection{
 		Aliases:  []string{"登录", "授权", "打开", "复制"},
 		Control:  remoteTailscaleLoginControl{},
 		Status: func(st *SettingsState, _ bool) string {
+			st.domainSignal(settingsDomainRemote).Get()
 			st.mu.Lock()
 			defer st.mu.Unlock()
 			return st.remote.tailscaleStatus.AuthURL
@@ -385,6 +387,7 @@ var remoteTailscaleEntrySection = settingsSection{
 		Aliases:  []string{"入口", "地址", "复制"},
 		Control:  remoteTailscaleEntryControl{},
 		Status: func(st *SettingsState, _ bool) string {
+			st.domainSignal(settingsDomainRemote).Get()
 			st.mu.Lock()
 			defer st.mu.Unlock()
 			return st.remote.tailscaleStatus.URL
@@ -403,6 +406,7 @@ var remoteTailscaleWhoisSection = settingsSection{
 		Aliases:  []string{"设备", "账号", "节点"},
 		Control:  remoteValueControl{},
 		Status: func(st *SettingsState, _ bool) string {
+			st.domainSignal(settingsDomainRemote).Get()
 			st.mu.Lock()
 			defer st.mu.Unlock()
 			return remoteTailscaleWhoisDesc(st.remote.tailscaleStatus)
@@ -435,6 +439,8 @@ var remoteTailscaleNodeSection = settingsSection{
 
 // remoteTailscaleVisible 判断 Tailscale 开关区块是否出现：停服且从未启用时整块收起。
 func remoteTailscaleVisible(st *SettingsState) bool {
+	st.domainSignal(settingsDomainRemote).Get()
+	st.domainSignal(settingsDomainCfg).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return remoteServiceRunning(st.remote.status) || st.cfg.Remote.TailscaleEnabled() || st.remote.tailscaleErr != ""
@@ -442,6 +448,7 @@ func remoteTailscaleVisible(st *SettingsState) bool {
 
 // remoteTailscaleEnabledState 判断开关是否打开。
 func remoteTailscaleEnabledState(st *SettingsState) bool {
+	st.domainSignal(settingsDomainCfg).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return st.cfg.Remote.TailscaleEnabled()
@@ -449,6 +456,7 @@ func remoteTailscaleEnabledState(st *SettingsState) bool {
 
 // remoteTailscaleErrorVisible 只在有错误原文时出现。
 func remoteTailscaleErrorVisible(st *SettingsState) bool {
+	st.domainSignal(settingsDomainRemote).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return st.remote.tailscaleErr != ""
@@ -456,6 +464,7 @@ func remoteTailscaleErrorVisible(st *SettingsState) bool {
 
 // remoteTailscaleLoginVisible 只有等待授权且拿到授权链接时才出现。
 func remoteTailscaleLoginVisible(st *SettingsState) bool {
+	st.domainSignal(settingsDomainRemote).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	status := st.remote.tailscaleStatus
@@ -464,6 +473,7 @@ func remoteTailscaleLoginVisible(st *SettingsState) bool {
 
 // remoteTailscaleEntryVisible 只有节点运行且入口就绪时才出现。
 func remoteTailscaleEntryVisible(st *SettingsState) bool {
+	st.domainSignal(settingsDomainRemote).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	status := st.remote.tailscaleStatus
@@ -472,6 +482,7 @@ func remoteTailscaleEntryVisible(st *SettingsState) bool {
 
 // remoteTailscaleWhoisVisible 只有节点运行时才有最近连接。
 func remoteTailscaleWhoisVisible(st *SettingsState) bool {
+	st.domainSignal(settingsDomainRemote).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return st.remote.tailscaleStatus.State == RemoteTailscaleRunning
@@ -479,6 +490,7 @@ func remoteTailscaleWhoisVisible(st *SettingsState) bool {
 
 // remoteTailscaleStateValue 写出连接状态；错误原文并进同一行。
 func remoteTailscaleStateValue(st *SettingsState, _ bool) string {
+	st.domainSignal(settingsDomainRemote).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return remoteTailscaleStateDesc(st.remote.tailscaleStatus, st.remote.tailscaleErr)
@@ -542,7 +554,7 @@ type remoteTailscaleStateControl struct{}
 func (remoteTailscaleStateControl) render(st *SettingsState, s setting) {
 	c := ui.Current()
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		remoteTailscalePoll(st)
 
 		st.mu.Lock()
@@ -593,7 +605,7 @@ type remoteTailscaleLoginControl struct{}
 func (remoteTailscaleLoginControl) render(st *SettingsState, s setting) {
 	c := ui.Current()
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		st.mu.Lock()
 		authURL := st.remote.tailscaleStatus.AuthURL
 		copiedKey := st.remote.copiedKey
@@ -631,7 +643,7 @@ type remoteTailscaleEntryControl struct{}
 
 func (remoteTailscaleEntryControl) render(st *SettingsState, s setting) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		st.mu.Lock()
 		entryURL := st.remote.tailscaleStatus.URL
 		copiedKey := st.remote.copiedKey
@@ -664,7 +676,7 @@ func (remoteTailscaleHostnameControl) renderDisabled(st *SettingsState, s settin
 
 	hostSig := ui.NewSignal(initText)
 	ui.Watch(func() string {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		st.mu.Lock()
 		v := st.remote.tailscaleHostnameText
 		st.mu.Unlock()
@@ -681,7 +693,7 @@ func (remoteTailscaleHostnameControl) renderDisabled(st *SettingsState, s settin
 		Width:       settingsTextFieldWidth,
 		Label:       locale.T("setCoreEditLabel", "title", s.Title),
 		Disabled: func() bool {
-			st.track()
+			st.domainSignal(settingsDomainRemote).Get()
 			st.mu.Lock()
 			busy := st.remote.tailscaleBusy
 			st.mu.Unlock()
@@ -706,6 +718,7 @@ func (remoteTailscaleHostnameControl) reset(cfg *config.Config) { cfg.Remote.Tai
 
 // remoteTailscaleHostnameStatus 只在节点名不合法时写出原因。
 func remoteTailscaleHostnameStatus(st *SettingsState, _ bool) string {
+	st.domainSignal(settingsDomainRemote).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return st.remote.tailscaleHostnameErr
@@ -730,11 +743,11 @@ func (remoteTailscaleResetControl) render(st *SettingsState, s setting) {
 		Label(resetLabel).
 		Tooltip(locale.T("setPageRemoteTSResetTip")).
 		Disabled(func() bool {
-			st.track()
+			st.domainSignal(settingsDomainRemote).Get()
 			return isDisabled()
 		}).
 		Style(func() ui.Style {
-			st.track()
+			st.domainSignal(settingsDomainRemote).Get()
 			off := isDisabled()
 			st := ui.Style{
 				Radius:     RadiusSM,
@@ -752,7 +765,7 @@ func (remoteTailscaleResetControl) render(st *SettingsState, s setting) {
 			st.mu.Lock()
 			st.remote.tailscaleResetConfirm = true
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainRemote)
 		}
 	})
 	btn.Children(func() {
@@ -760,7 +773,7 @@ func (remoteTailscaleResetControl) render(st *SettingsState, s setting) {
 	})
 
 	ui.Show(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		st.mu.Lock()
 		confirm := st.remote.tailscaleResetConfirm
 		st.mu.Unlock()
@@ -774,6 +787,7 @@ func (remoteTailscaleResetControl) reset(cfg *config.Config) { cfg.Remote.Tailsc
 
 // remoteTailscaleResetStatus 在服务没跑时写明重置为什么不可用。
 func remoteTailscaleResetStatus(st *SettingsState, _ bool) string {
+	st.domainSignal(settingsDomainRemote).Get()
 	if remoteRunningState(st) {
 		return ""
 	}
@@ -788,7 +802,7 @@ func renderRemoteTailscaleResetConfirmModal(st *SettingsState) {
 		st.mu.Lock()
 		st.remote.tailscaleResetConfirm = false
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}
 	RenderConfirmDialog(ConfirmDialog{
 		Key:             modalDragRemoteTailscaleReset,
@@ -823,7 +837,7 @@ func applyRemoteTailscaleHostname(st *SettingsState, hostname string) {
 		st.mu.Lock()
 		st.remote.tailscaleHostnameErr = locale.T("setPageRemoteTSHostnameErr")
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 		return
 	}
 
@@ -832,11 +846,11 @@ func applyRemoteTailscaleHostname(st *SettingsState, hostname string) {
 	changed := hostname != st.cfg.Remote.TailscaleHostname
 	st.mu.Unlock()
 	if !changed {
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 		return
 	}
 	st.updateAndSave(func(cfg *config.Config) {
 		cfg.Remote.TailscaleHostname = hostname
 	})
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 }

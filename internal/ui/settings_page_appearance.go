@@ -133,8 +133,8 @@ func syncAppearanceTheme(st *SettingsState) {
 		return
 	}
 	appearanceThemeApplied = key
-	setActiveTheme(appearance)
 	st.cfgMu.Unlock()
+	setActiveTheme(appearance)
 	applyThemeSource(mygo.ThemeSource(source))
 }
 

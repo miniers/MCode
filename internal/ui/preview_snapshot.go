@@ -189,7 +189,7 @@ func previewBindPageCallbacks(s *chatState, token previewPageToken, page preview
 			off()
 		}
 		previewBindPageCallbacks(s, next, page)
-		s.invalidate()
+		s.previewInvalidate()
 	})
 	finishOff := page.OnDidFinishLoad(func() {
 		previewMu.Lock()
@@ -248,7 +248,7 @@ func previewBindPageCallbacks(s *chatState, token previewPageToken, page preview
 		if runFind {
 			go previewRunFind(s, findToken, page, findQuery, 1)
 		}
-		s.invalidate()
+		s.previewInvalidate()
 	})
 	titleOff := browserBindTitle(s, token, page)
 	off := func() { navigateOff(); finishOff(); titleOff() }

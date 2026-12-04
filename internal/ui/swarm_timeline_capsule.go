@@ -566,6 +566,7 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 	swarmFloatMu.Unlock()
 
 	openSig := ui.NewSignal(opened)
+	discardOpen := ui.NewSignal(false)
 	ui.Watch(openSig.Get, func(on, _ bool) {
 		swarmFloatMu.Lock()
 		swarmCapsuleOpen[key] = on
@@ -632,12 +633,12 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 				swarmFloatMu.Unlock()
 				closeAppFlyoutPopover(c, "swarm-capsule-popover-"+key)
 				if s != nil {
-					s.invalidate()
+					invalidateSwarmState(s)
 				}
-			}, false)
+			}, false, discardOpen)
 		})
 	})
-	renderSwarmCapsuleDiscardConfirm(s, key)
+	renderSwarmCapsuleDiscardConfirm(s, key, discardOpen)
 }
 
 // renderSwarmCapsuleHeader 渲染浮窗头部：头像、名字与档位徽章、状态统计行与模型标签，全宽展示不截断。
@@ -682,10 +683,10 @@ func renderSwarmCapsuleHeader(s *chatState, h SwarmBee, key string) {
 // renderSwarmCapsuleOpenFloatButton 渲染底部固定操作栏中的「打开浮窗」「查看会话」「停止/放弃改动」「复制汇报」按钮：
 // 点击「打开浮窗」解除浮窗关闭记录并选中该子线程；点击「查看会话」跳转至子线程完整会话。
 func renderSwarmCapsuleOpenFloatButton(s *chatState, leadID string, h SwarmBee, key string, onOpened func()) {
-	renderSwarmCapsuleActions(s, leadID, h, key, onOpened, true)
+	renderSwarmCapsuleActions(s, leadID, h, key, onOpened, true, ui.NewSignal(false))
 }
 
-func renderSwarmCapsuleActions(s *chatState, leadID string, h SwarmBee, key string, onOpened func(), inlineConfirm bool) {
+func renderSwarmCapsuleActions(s *chatState, leadID string, h SwarmBee, key string, onOpened func(), inlineConfirm bool, discardOpen *ui.Signal[bool]) {
 	beeThreadID := strings.TrimSpace(h.ThreadID)
 	report := swarmCapsuleReport(h)
 	ui.Row().Key("swarm-capsule-actions-" + key).
@@ -710,7 +711,7 @@ func renderSwarmCapsuleActions(s *chatState, leadID string, h SwarmBee, key stri
 					openSwarmFloatForBee(leadID, h.ThreadID)
 					markSwarmFailedBeeSeen(s, leadID, h)
 					if s != nil {
-						s.invalidate()
+						invalidateSwarmState(s)
 					}
 				},
 			})
@@ -741,7 +742,7 @@ func renderSwarmCapsuleActions(s *chatState, leadID string, h SwarmBee, key stri
 
 			if s != nil && beeThreadID != "" {
 				if h.Status == "running" {
-					stopBusy := func() bool { s.track(); return s.swarmActionBusy("stop:" + h.ThreadID) }
+					stopBusy := func() bool { _ = swarmStateSignal(s).Get(); return s.swarmActionBusy("stop:" + h.ThreadID) }
 					stopLabel := locale.T("swmStopAction")
 					Button(ButtonOpts{
 						Key:      "swarm-capsule-stop-" + key,
@@ -758,7 +759,7 @@ func renderSwarmCapsuleActions(s *chatState, leadID string, h SwarmBee, key stri
 					})
 				} else if h.PendingMerge && h.ReviewState != "running" {
 					if h.ReviewState == "needs_human" {
-						approveBusy := func() bool { s.track(); return s.swarmActionBusy("approve:" + h.ThreadID) }
+						approveBusy := func() bool { _ = swarmStateSignal(s).Get(); return s.swarmActionBusy("approve:" + h.ThreadID) }
 						approveLabel := locale.T("swmApproveMerge")
 						Button(ButtonOpts{
 							Key:      "swarm-capsule-approve-" + key,
@@ -784,10 +785,11 @@ func renderSwarmCapsuleActions(s *chatState, leadID string, h SwarmBee, key stri
 							swarmFloatMu.Lock()
 							swarmCapsuleDiscardBee[key] = h.ThreadID
 							swarmFloatMu.Unlock()
+							discardOpen.Set(true)
 							if onOpened != nil {
 								onOpened()
 							}
-							s.invalidate()
+							invalidateSwarmState(s)
 						},
 					})
 				}
@@ -799,50 +801,41 @@ func renderSwarmCapsuleActions(s *chatState, leadID string, h SwarmBee, key stri
 			}
 		})
 	if inlineConfirm {
-		renderSwarmCapsuleDiscardConfirm(s, key)
+		renderSwarmCapsuleDiscardConfirm(s, key, discardOpen)
 	}
 }
 
 // renderSwarmCapsuleDiscardConfirm 渲染胶囊底栏「放弃改动」的二次确认弹窗，复用合并审查器的确认文案与流程。
-func renderSwarmCapsuleDiscardConfirm(s *chatState, key string) {
+func renderSwarmCapsuleDiscardConfirm(s *chatState, key string, open *ui.Signal[bool]) {
 	if s == nil {
 		return
 	}
-	ui.Dynamic(func() {
-		s.track()
-		swarmFloatMu.Lock()
-		beeID := swarmCapsuleDiscardBee[key]
-		swarmFloatMu.Unlock()
-		dialogKey := "swarm-capsule-discard-confirm-" + key
-		if beeID == "" {
-			RenderConfirmDialog(ConfirmDialog{Key: dialogKey})
-			return
-		}
-		openSig := ui.NewSignal(true)
-		RenderConfirmDialog(ConfirmDialog{
-			Key:          dialogKey,
-			Open:         openSig,
-			Tone:         ConfirmDanger,
-			Title:        locale.T("swmDiscardChangesTitle"),
-			Body:         locale.T("swmDiscardChangesBody"),
-			ConfirmLabel: locale.T("swmDiscardChanges"),
-			CancelLabel:  locale.T("commonCancel"),
-			OnConfirm: func() {
-				openSig.Set(false)
-				swarmFloatMu.Lock()
-				delete(swarmCapsuleDiscardBee, key)
-				swarmFloatMu.Unlock()
-				s.invalidate()
+	RenderConfirmDialog(ConfirmDialog{
+		Key:          "swarm-capsule-discard-confirm-" + key,
+		Open:         open,
+		Tone:         ConfirmDanger,
+		Title:        locale.T("swmDiscardChangesTitle"),
+		Body:         locale.T("swmDiscardChangesBody"),
+		ConfirmLabel: locale.T("swmDiscardChanges"),
+		CancelLabel:  locale.T("commonCancel"),
+		OnConfirm: func() {
+			open.Set(false)
+			swarmFloatMu.Lock()
+			beeID := swarmCapsuleDiscardBee[key]
+			delete(swarmCapsuleDiscardBee, key)
+			swarmFloatMu.Unlock()
+			invalidateSwarmState(s)
+			if beeID != "" {
 				s.discardSwarmMerge(beeID)
-			},
-			OnCancel: func() {
-				openSig.Set(false)
-				swarmFloatMu.Lock()
-				delete(swarmCapsuleDiscardBee, key)
-				swarmFloatMu.Unlock()
-				s.invalidate()
-			},
-		})
+			}
+		},
+		OnCancel: func() {
+			open.Set(false)
+			swarmFloatMu.Lock()
+			delete(swarmCapsuleDiscardBee, key)
+			swarmFloatMu.Unlock()
+			invalidateSwarmState(s)
+		},
 	})
 }
 

@@ -77,7 +77,7 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 		cancelOpen bool
 	}
 	ui.WatchFunc(func() goalDetailSync {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanMu.Lock()
 		gid, rid, cid, fb := ks.goalID, ks.replanGoalID, ks.cancelGoalID, ks.replanFeedback
 		kanbanMu.Unlock()
@@ -97,11 +97,11 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 		ks.goalDetailOpen = false
 		ks.cancelGoalID = ""
 		kanbanMu.Unlock()
-		s.invalidate()
+		s.invalidateKanban()
 	}
 	ui.Column().Key("kanban-goal-detail").Label("kanban-goal-detail").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 		ui.Show(func() bool {
-			s.track()
+			kanbanStateSignal(s).Get()
 			_, _, goal, _, _, _, _ := kanbanGoalSnapshot(ks)
 			return goal == nil
 		}, func() {
@@ -118,12 +118,12 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 			})
 		})
 		ui.Show(func() bool {
-			s.track()
+			kanbanStateSignal(s).Get()
 			_, _, goal, _, _, _, _ := kanbanGoalSnapshot(ks)
 			return goal != nil
 		}, func() {
 			ui.Dynamic(func() {
-				s.track()
+				kanbanStateSignal(s).Get()
 				_, _, goal, _, _, _, _ := kanbanGoalSnapshot(ks)
 				if goal == nil {
 					return
@@ -144,7 +144,7 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 			ui.ScrollView().Key("kanban-goal-detail-scroll").Style(ui.Style{Grow: 1, Width: style.Fill}).TrackScroll(&ks.goalDetailScroll).Children(func() {
 				ui.Column().Key("kanban-goal-detail-body").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space5), Gap: Space3}).Children(func() {
 					ui.Dynamic(func() {
-						s.track()
+						kanbanStateSignal(s).Get()
 						goalID, board, goal, _, _, _, _ := kanbanGoalSnapshot(ks)
 						if goal == nil {
 							return
@@ -180,19 +180,19 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 						}
 					})
 					ui.Show(func() bool {
-						s.track()
+						kanbanStateSignal(s).Get()
 						goalID, _, goal, _, replanID, _, _ := kanbanGoalSnapshot(ks)
 						return goal != nil && replanID == goalID
 					}, func() {
 						ui.TextInput(replanSig).Key("goal-replan-input").Label("goal-replan-input").Style(ui.Style{Width: style.Fill})
 						Button(ButtonOpts{
 							Disabled: func() bool {
-								s.track()
+								kanbanStateSignal(s).Get()
 								_, _, _, _, _, _, busy := kanbanGoalSnapshot(ks)
 								return busy != ""
 							},
 							Loading: func() bool {
-								s.track()
+								kanbanStateSignal(s).Get()
 								_, _, _, _, _, _, busy := kanbanGoalSnapshot(ks)
 								return busy == "replan"
 							},
@@ -209,19 +209,19 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 				})
 			})
 			ui.Dynamic(func() {
-				s.track()
+				kanbanStateSignal(s).Get()
 				goalID, _, goal, reviewGoalID, _, _, _ := kanbanGoalSnapshot(ks)
 				if goal == nil {
 					return
 				}
 				goalDisabled := func() bool {
-					s.track()
+					kanbanStateSignal(s).Get()
 					_, _, _, _, _, _, busy := kanbanGoalSnapshot(ks)
 					return busy != ""
 				}
 				goalLoading := func(op string) func() bool {
 					return func() bool {
-						s.track()
+						kanbanStateSignal(s).Get()
 						_, _, _, _, _, _, busy := kanbanGoalSnapshot(ks)
 						return busy == op
 					}
@@ -229,7 +229,7 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 				ui.Row().Key("kanban-goal-detail-actions").Style(ui.Style{Padding: style.Pad(Space4, Space5), Gap: Space2}).Children(func() {
 					if goal.Status == "plan_review" && reviewGoalID != goalID {
 						reviewPlan := locale.T("swmGoalReviewPlan")
-						Button(ButtonOpts{Disabled: goalDisabled, Text: reviewPlan, Label: reviewPlan, OnClick: func() { kanbanMu.Lock(); ks.planReviewGoalID = goalID; kanbanMu.Unlock(); s.invalidate() }})
+						Button(ButtonOpts{Disabled: goalDisabled, Text: reviewPlan, Label: reviewPlan, OnClick: func() { kanbanMu.Lock(); ks.planReviewGoalID = goalID; kanbanMu.Unlock(); s.invalidateKanban() }})
 					}
 					if goal.Status == "plan_review" && reviewGoalID == goalID {
 						approveStart := locale.T("swmGoalApproveAndStart")
@@ -245,7 +245,7 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 					}
 					if goal.Status == "plan_review" || goal.Status == "plan_failed" || goal.Status == "paused" {
 						replan := locale.T("swmGoalReplan")
-						Button(ButtonOpts{Disabled: goalDisabled, Text: replan, Label: replan, OnClick: func() { kanbanMu.Lock(); ks.replanGoalID = goalID; kanbanMu.Unlock(); s.invalidate() }})
+						Button(ButtonOpts{Disabled: goalDisabled, Text: replan, Label: replan, OnClick: func() { kanbanMu.Lock(); ks.replanGoalID = goalID; kanbanMu.Unlock(); s.invalidateKanban() }})
 					}
 					if goal.Status != "completed" && goal.Status != "cancelled" {
 						cancelGoal := locale.T("swmGoalCancel")
@@ -253,7 +253,7 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 							kanbanMu.Lock()
 							ks.cancelGoalID = goalID
 							kanbanMu.Unlock()
-							s.invalidate()
+							s.invalidateKanban()
 						}})
 					}
 				})
@@ -282,7 +282,7 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 					kanbanMu.Lock()
 					ks.cancelGoalID = ""
 					kanbanMu.Unlock()
-					s.invalidate()
+					s.invalidateKanban()
 				},
 			})
 		})
@@ -435,12 +435,12 @@ func renderGoalCard(s *chatState, ks *kanbanState, goal KanbanGoal, replanID, re
 			}
 
 			cardDisabled := func() bool {
-				s.track()
+				kanbanStateSignal(s).Get()
 				return kanbanGoalBusy(ks, goal.ID) != ""
 			}
 			cardLoading := func(op string) func() bool {
 				return func() bool {
-					s.track()
+					kanbanStateSignal(s).Get()
 					return kanbanGoalBusy(ks, goal.ID) == op
 				}
 			}
@@ -482,7 +482,7 @@ func renderGoalCard(s *chatState, ks *kanbanState, goal KanbanGoal, replanID, re
 								ks.planReviewReplanOpen = false
 								ks.planReviewFeedback = ""
 								kanbanMu.Unlock()
-								s.invalidate()
+								s.invalidateKanban()
 							},
 						})
 					}
@@ -532,7 +532,7 @@ func renderGoalCard(s *chatState, ks *kanbanState, goal KanbanGoal, replanID, re
 									ks.replanGoalID = goal.ID
 								}
 								kanbanMu.Unlock()
-								s.invalidate()
+								s.invalidateKanban()
 							},
 						})
 					}
@@ -546,7 +546,7 @@ func renderGoalCard(s *chatState, ks *kanbanState, goal KanbanGoal, replanID, re
 							kanbanMu.Lock()
 							ks.outputsGoalID = goal.ID
 							kanbanMu.Unlock()
-							s.invalidate()
+							s.invalidateKanban()
 						},
 					})
 				})

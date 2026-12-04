@@ -50,7 +50,7 @@ func tasksRootView(s *chatState) func() {
 			go func() {
 				if providers, ok := s.reloadProviderCatalog(); ok {
 					s.initNewThreadProvider(providers)
-					s.invalidate()
+					s.invalidateKanban()
 				}
 			}()
 			if _, ok := s.attentionClient(); ok {
@@ -76,7 +76,7 @@ func tasksRootView(s *chatState) func() {
 			}
 		}
 		ui.Effect(func() {
-			s.track()
+			kanbanStateSignal(s).Get()
 			s.applyWorkspaceUpdates()
 			s.mu.Lock()
 			msg := s.toastMessage
@@ -100,12 +100,12 @@ func tasksRootView(s *chatState) func() {
 				// handled by automation escape chain
 			} else if !automations && !hasModal && !hasOtherDetail && hasDecision {
 				if kanbanKeyboardClearSelection(s) {
-					s.invalidate()
+					s.invalidateKanban()
 				} else {
 					kanbanMu.Lock()
 					ks.detailDecisionID = ""
 					kanbanMu.Unlock()
-					s.invalidate()
+					s.invalidateKanban()
 				}
 			} else {
 				consumeKanbanEscape(s)

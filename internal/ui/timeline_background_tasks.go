@@ -278,6 +278,7 @@ func renderBackgroundWaitBar(s *chatState, key string) ui.Element {
 			} else if sig != nil {
 				sig.Set(true)
 			}
+			s.publishTimeline()
 			s.invalidate()
 		})
 		btn.Children(func() {
@@ -415,6 +416,8 @@ func requestBackgroundTaskLog(s *chatState, threadID, messageID string) {
 			}
 		}
 		s.mu.Unlock()
+		s.publishComposerAux()
+		s.publishTimeline()
 		s.invalidate()
 	}()
 }
@@ -457,6 +460,8 @@ func stopBackgroundTask(s *chatState, threadID, messageID string) {
 			}
 		}
 		s.mu.Unlock()
+		s.publishComposerAux()
+		s.publishTimeline()
 		s.invalidate()
 	}()
 }
@@ -483,7 +488,10 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 		return
 	}
 	if stopped {
-		c.After(DurFast, func() { s.invalidate() })
+		c.After(DurFast, func() {
+			s.publishTimeline()
+			s.invalidate()
+		})
 	}
 	if expanded {
 		afterNextSecond()
@@ -537,6 +545,8 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 				v.backgroundTaskGeneration++
 				v.backgroundTaskLogNext = time.Time{}
 				s.mu.Unlock()
+				s.publishComposerAux()
+				s.publishTimeline()
 				s.invalidate()
 			})
 			angle := float32(0)
@@ -570,7 +580,7 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 					Size:    ControlSM,
 					Disabled: func() bool {
 						if s != nil {
-							s.track()
+							_ = s.timelineSignal().Get()
 						}
 						s.mu.Lock()
 						v := s.composerView.backgroundTaskStopping[m.ID]
@@ -635,6 +645,7 @@ func renderBackgroundBeeRow(s *chatState, key string, index int, leadID string, 
 	btn.OnClick(func() {
 		openSwarmFloatForBee(leadID, h.ThreadID)
 		markSwarmFailedBeeSeen(s, leadID, h)
+		s.publishTimeline()
 		s.invalidate()
 		if onNavigate != nil {
 			onNavigate()

@@ -384,9 +384,10 @@ func TestQuestionCardActionChangesOnLastQuestion(t *testing.T) {
 		t.Fatal("第一题应显示下一题而非提交")
 	}
 	s.mu.Lock()
-	s.questionDraftFor(a).current = 1
+	draft := s.questionDraftFor(a)
+	draft.current = 1
 	s.mu.Unlock()
-	s.invalidate()
+	s.invalidateQuestionDraft(draft)
 	waitFor(t, tt, func() bool { return hasText(tt, "包含哪些模块") })
 	if hasText(tt, "下一题") {
 		t.Fatal("最后一题不应显示下一题")
@@ -1722,12 +1723,12 @@ func TestApprovalTypingHoldAndHighRiskEnter(t *testing.T) {
 	s.mu.Lock()
 	s.draft = "abc"
 	s.mu.Unlock()
-	s.invalidate()
+	s.publishComposerInput()
 	tt.Frame()
 	s.mu.Lock()
 	s.draft = ""
 	s.mu.Unlock()
-	s.invalidate()
+	s.publishComposerInput()
 	tt.Frame()
 
 	advance(300 * time.Millisecond)
@@ -2221,9 +2222,10 @@ func TestQuestionProgressPickerTriggerWidth(t *testing.T) {
 	// 第 10 题的「10/12」字符最多，宽度最大。
 	s, tt := compactQuestionTester(t, a, false)
 	s.mu.Lock()
-	s.questionDraftFor(a).current = 9
+	draft := s.questionDraftFor(a)
+	draft.current = 9
 	s.mu.Unlock()
-	s.invalidate()
+	s.invalidateQuestionDraft(draft)
 	tt.Advance(time.Second)
 	trigger, ok := tt.Find("第 10 题，共 12 题")
 	if !ok {
@@ -2246,9 +2248,10 @@ func TestQuestionProgressPickerTriggerText(t *testing.T) {
 	a := questionPickerApproval("r-picker-text", 5, "")
 	s, tt := compactQuestionTester(t, a, false)
 	s.mu.Lock()
-	s.questionDraftFor(a).current = 1
+	draft := s.questionDraftFor(a)
+	draft.current = 1
 	s.mu.Unlock()
-	s.invalidate()
+	s.invalidateQuestionDraft(draft)
 	tt.Advance(time.Second)
 	if !hasText(tt, "2/5") {
 		t.Fatalf("触发器应显示 2/5：%q", tt.Texts())
@@ -2314,7 +2317,7 @@ func TestQuestionProgressPickerDisabledWhileResponding(t *testing.T) {
 	s.mu.Lock()
 	s.respondingApproval = 1
 	s.mu.Unlock()
-	s.invalidate()
+	s.publishTimeline()
 	tt.Frame()
 	tt.Advance(time.Second)
 	if info, ok := tt.AccessNamed("第 1 题，共 5 题"); !ok || !info.Disabled {

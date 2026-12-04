@@ -90,6 +90,7 @@ func (s *chatState) mcpMenuServersForProject(projectPath string) ([]agentconf.MC
 		mcpMenuCache.mu.Unlock()
 
 		if s != nil {
+			s.publishComposerMCPMenu()
 			s.invalidate()
 		}
 	}()
@@ -153,6 +154,7 @@ func (s *chatState) openThreadMCPMenu(threadID string) {
 	s.composerView.mcpPendingDisabled = pending
 	setMCPMenuVisited(s, true)
 	s.composerView.mcpMenuOpen = true
+	s.publishComposerMCPMenu()
 	s.invalidate()
 }
 
@@ -169,6 +171,7 @@ func (s *chatState) applyThreadMCPDisabled(threadID string, keys []string) {
 	}
 	s.composerView.mcpSaving = true
 	s.mu.Unlock()
+	s.publishComposerMCPMenu()
 	s.invalidate()
 
 	sorted := append([]string(nil), keys...)
@@ -200,6 +203,7 @@ func (s *chatState) applyThreadMCPDisabled(threadID string, keys []string) {
 			s.publishCatalog()
 			s.setToast(locale.T("cmpMCPSaved"))
 		}
+		s.publishComposerMCPMenu()
 		s.invalidate()
 	}()
 }
@@ -224,107 +228,116 @@ func renderAttachMenuPanel(s *chatState, threadID string, onClose func()) {
 
 	ui.Dynamic(func() {
 		if s != nil {
-			s.track()
+			_ = s.composerMCPMenuSignal().Get()
+			_ = s.catalogSignal().Get()
 		}
-		if s.composerView.mcpMenuOpen {
-			renderMCPSelectionPanel(s, threadID, func() {
-				s.composerView.mcpMenuOpen = false
-				s.invalidate()
-			})
-			return
-		}
-
-		var panelTrans ui.Style
-		if mcpMenuVisited(s) {
-			panelTrans = motionTransition(ui.Transition{
-				Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap},
-				Colors:    true,
-				Opacity:   true,
-				Pose:      true,
-			}, &ui.Style{Pose: style.Pose{X: -motionRiseOffset * 2}, Opacity: style.Frac(0)}, nil)
-		}
-
-		panel := ui.Column().Key("composer-attach-menu")
-		if !isAppFlyoutServices(c) {
-			panel = popoverCard(panel)
-		}
-		panel.Style(ui.Style{Width: style.Px(360), Padding: style.Pad(Space3), Gap: Space1}.With(panelTrans))
-
-		panel.Children(func() {
-			// 主操作：选择文件或文件夹…
-			pickBtn := ui.ButtonBase().Key("composer-attach-pick-files").
-				Label(locale.T("cmpAttachPickFiles")).
-				Style(func() ui.Style {
-					return ui.Style{
-						Width: style.Fill, Height: style.Px(ControlLG), Radius: RadiusSM,
-						Padding: style.Pad(0, Space3), Justify: style.Start,
-					}.With(composerHoverBgStyle(false, false))
-				}).
-				OnClick(func() {
-					promptChooseFiles(s)
-					if onClose != nil {
-						onClose()
-					}
+		ui.Column().Style(ui.Style{Width: style.Fill}).Children(func() {
+			if s.composerView.mcpMenuOpen {
+				renderMCPSelectionPanel(s, threadID, func() {
+					s.composerView.mcpMenuOpen = false
+					s.publishComposerMCPMenu()
+					s.invalidate()
 				})
-			focusRing(pickBtn)
-			pickBtn.Children(func() {
-				ui.Row().Key("composer-attach-pick-files-row").
-					Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
-					Children(func() {
-						ui.Icon(iconAttachUpload).
-							Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeAccent(), NoShrink: true})
-						ui.Text(locale.T("cmpAttachPickFiles")).
-							Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(weightFor(500)), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
-					})
-			})
+				return
+			}
 
-			// 次操作：粘贴剪贴板内容（与 ⌘V 走相同的剪贴板附件入口）
-			pasteBtn := ui.ButtonBase().Key("composer-attach-paste-clipboard").
-				Label(locale.T("cmpAttachPasteClipboard")).
-				Style(func() ui.Style {
-					return ui.Style{
-						Width: style.Fill, Height: style.Px(ControlLG), Radius: RadiusSM,
-						Padding: style.Pad(0, Space3), Justify: style.Start,
-					}.With(composerHoverBgStyle(false, false))
-				}).
-				OnClick(func() {
-					if s != nil {
-						if !s.tryPasteImage() {
-							s.setToast(locale.T("cmpAttachClipboardEmpty"))
-						}
-					}
-					if onClose != nil {
-						onClose()
-					}
-				})
-			focusRing(pasteBtn)
-			pasteBtn.Children(func() {
-				ui.Row().Key("composer-attach-paste-clipboard-row").
-					Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
-					Children(func() {
-						ui.Icon(iconAttachClipboard).
-							Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText(), NoShrink: true})
-						ui.Text(locale.T("cmpAttachPasteClipboard")).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
-						ui.Text(shortcutDisplay("⌘V")).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), NoShrink: true})
-					})
-			})
-
-			// 分隔线
-			ui.Row().Key("composer-attach-divider-top").
-				Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeDivider(), Margin: style.Pad(Space1, 0, Space1, 0)})
-
-			// 可折叠的「最近下载」分组
-			renderDownloadsPanel(s, onClose)
-
-			// 分隔线
-			ui.Row().Key("composer-attach-divider-bottom").
-				Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeDivider(), Margin: style.Pad(Space1, 0, Space1, 0)})
-
-			// 底部：MCP 服务器二级页入口
-			renderMCPMenuEntry(s, threadID)
+			renderAttachPrimaryMenuBody(s, c, threadID, onClose)
 		})
+	})
+}
+
+func renderAttachPrimaryMenuBody(s *chatState, c *ui.Context, threadID string, onClose func()) {
+
+	var panelTrans ui.Style
+	if mcpMenuVisited(s) {
+		panelTrans = motionTransition(ui.Transition{
+			Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap},
+			Colors:    true,
+			Opacity:   true,
+			Pose:      true,
+		}, &ui.Style{Pose: style.Pose{X: -motionRiseOffset * 2}, Opacity: style.Frac(0)}, nil)
+	}
+
+	panel := ui.Column().Key("composer-attach-menu")
+	if !isAppFlyoutServices(c) {
+		panel = popoverCard(panel)
+	}
+	panel.Style(ui.Style{Width: style.Px(360), Padding: style.Pad(Space3), Gap: Space1}.With(panelTrans))
+
+	panel.Children(func() {
+		// 主操作：选择文件或文件夹…
+		pickBtn := ui.ButtonBase().Key("composer-attach-pick-files").
+			Label(locale.T("cmpAttachPickFiles")).
+			Style(func() ui.Style {
+				return ui.Style{
+					Width: style.Fill, Height: style.Px(ControlLG), Radius: RadiusSM,
+					Padding: style.Pad(0, Space3), Justify: style.Start,
+				}.With(composerHoverBgStyle(false, false))
+			}).
+			OnClick(func() {
+				promptChooseFiles(s)
+				if onClose != nil {
+					onClose()
+				}
+			})
+		focusRing(pickBtn)
+		pickBtn.Children(func() {
+			ui.Row().Key("composer-attach-pick-files-row").
+				Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
+				Children(func() {
+					ui.Icon(iconAttachUpload).
+						Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeAccent(), NoShrink: true})
+					ui.Text(locale.T("cmpAttachPickFiles")).
+						Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(weightFor(500)), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+				})
+		})
+
+		// 次操作：粘贴剪贴板内容（与 ⌘V 走相同的剪贴板附件入口）
+		pasteBtn := ui.ButtonBase().Key("composer-attach-paste-clipboard").
+			Label(locale.T("cmpAttachPasteClipboard")).
+			Style(func() ui.Style {
+				return ui.Style{
+					Width: style.Fill, Height: style.Px(ControlLG), Radius: RadiusSM,
+					Padding: style.Pad(0, Space3), Justify: style.Start,
+				}.With(composerHoverBgStyle(false, false))
+			}).
+			OnClick(func() {
+				if s != nil {
+					if !s.tryPasteImage() {
+						s.setToast(locale.T("cmpAttachClipboardEmpty"))
+					}
+				}
+				if onClose != nil {
+					onClose()
+				}
+			})
+		focusRing(pasteBtn)
+		pasteBtn.Children(func() {
+			ui.Row().Key("composer-attach-paste-clipboard-row").
+				Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
+				Children(func() {
+					ui.Icon(iconAttachClipboard).
+						Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText(), NoShrink: true})
+					ui.Text(locale.T("cmpAttachPasteClipboard")).
+						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+					ui.Text(shortcutDisplay("⌘V")).
+						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), NoShrink: true})
+				})
+		})
+
+		// 分隔线
+		ui.Row().Key("composer-attach-divider-top").
+			Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeDivider(), Margin: style.Pad(Space1, 0, Space1, 0)})
+
+		// 可折叠的「最近下载」分组
+		renderDownloadsPanel(s, onClose)
+
+		// 分隔线
+		ui.Row().Key("composer-attach-divider-bottom").
+			Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeDivider(), Margin: style.Pad(Space1, 0, Space1, 0)})
+
+		// 底部：MCP 服务器二级页入口
+		renderMCPMenuEntry(s, threadID)
 	})
 }
 
@@ -483,6 +496,7 @@ func renderMCPSelectionRow(s *chatState, srv agentconf.MCPServer) {
 			} else {
 				delete(s.composerView.mcpPendingDisabled, key)
 			}
+			s.publishComposerMCPMenu()
 			s.invalidate()
 		},
 	}).Tooltip(mcpServerRowTooltip(srv, reason))

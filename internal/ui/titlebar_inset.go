@@ -32,13 +32,17 @@ func resolveTitleBarInsets(goos string, bar ui.TitleBar) titleBarInsets {
 	return titleBarInsets{Leading: bar.Left, Top: top, Trailing: bar.Right}
 }
 
-// titleBarInsetsOf 取当前窗口的标题栏避让距离。
-func titleBarInsetsOf() titleBarInsets {
-	c := ui.Current()
+// titleBarInsetsFor 取指定窗口上下文的标题栏避让距离；c 为 nil 时返回零值。
+func titleBarInsetsFor(c *ui.Context) titleBarInsets {
 	if c == nil {
 		return titleBarInsets{}
 	}
 	return resolveTitleBarInsets(titleBarGOOS, c.TitleBar().Get())
+}
+
+// titleBarInsetsOf 取当前窗口的标题栏避让距离；只能在视图构建、事件处理或 effect 中调用。
+func titleBarInsetsOf() titleBarInsets {
+	return titleBarInsetsFor(ui.Current())
 }
 
 // titleBarLeadingInset 是标题栏左侧要空出的宽度：macOS 为交通灯，Windows 为 0。

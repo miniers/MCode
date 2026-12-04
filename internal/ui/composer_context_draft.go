@@ -23,6 +23,9 @@ type composerContextDraftState struct {
 	mu                sync.Mutex
 	open              bool
 	openSig           *ui.Signal[bool]
+	draftRevMu        sync.Mutex
+	draftRevCount     uint64
+	draftRevSig       *ui.Signal[uint64]
 	openThreadID      string
 	expandedLocalID   string
 	expandedSnippetID int
@@ -30,6 +33,37 @@ type composerContextDraftState struct {
 	editText          string
 	editingSnippetID  int
 	scroll            *ui.ScrollState
+}
+
+func (st *composerContextDraftState) draftSignal() *ui.Signal[uint64] {
+	if st == nil {
+		return nil
+	}
+	if st.draftRevSig == nil {
+		st.draftRevSig = ui.NewSignal(st.draftRevCount)
+	}
+	return st.draftRevSig
+}
+
+func (st *composerContextDraftState) bump(s *chatState) {
+	if st == nil {
+		return
+	}
+	st.draftRevMu.Lock()
+	st.draftRevCount++
+	n := st.draftRevCount
+	st.draftRevMu.Unlock()
+	if s == nil {
+		if sig := st.draftSignal(); sig != nil {
+			sig.Set(n)
+		}
+		return
+	}
+	postFileManagerUI(s, nil, func() {
+		if sig := st.draftSignal(); sig != nil {
+			sig.Set(n)
+		}
+	})
 }
 
 var composerContextDraftStates sync.Map // map[*chatState]*composerContextDraftState
@@ -70,6 +104,7 @@ func openComposerContextDraftModal(s *chatState, focusLocalID string) {
 	if st.openSig != nil {
 		st.openSig.Set(true)
 	}
+	st.bump(s)
 	s.invalidate()
 }
 
@@ -95,6 +130,7 @@ func closeComposerContextDraftModal(s *chatState) {
 	if st.openSig != nil && st.openSig.Peek() {
 		st.openSig.Set(false)
 	}
+	st.bump(s)
 	if wasOpen {
 		s.invalidate()
 	}
@@ -194,6 +230,7 @@ func (s *chatState) updateSnippet(id int, newText string) bool {
 	s.syncSnippetDraftLocked()
 	s.mu.Unlock()
 	s.persistDraftsAsync()
+	s.publishComposerInput()
 	s.invalidate()
 	return true
 }
@@ -237,15 +274,23 @@ func renderComposerContextDraftModal(s *chatState) {
 		return
 	}
 
-	ui.Watch(func() bool {
-		s.track()
-		s.mu.Lock()
-		currentThreadID := s.selectedThreadID
-		s.mu.Unlock()
+	ui.WatchFunc(func() bool {
+		if st.draftSignal() != nil {
+			st.draftSignal().Get()
+		}
+		var currentThreadID string
+		if s != nil {
+			_ = s.selectionSignal().Get()
+			s.mu.Lock()
+			currentThreadID = s.selectedThreadID
+			s.mu.Unlock()
+		}
 		return snapshotContextDraftState(st, currentThreadID).open
 	}, func(on, _ bool) {
-		st.openSig.Set(on)
-	})
+		if st.openSig.Peek() != on {
+			st.openSig.Set(on)
+		}
+	}, nil)
 
 	ui.Watch(st.openSig.Get, func(on, wasOn bool) {
 		if wasOn && !on {
@@ -310,10 +355,11 @@ func renderComposerContextDraftModal(s *chatState) {
 								return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()}
 							})
 						ui.Text(func() string {
-							s.track()
-							s.mu.Lock()
-							totalCount := len(s.attachments) + len(s.snippets)
-							s.mu.Unlock()
+							var totalCount int
+							if s != nil {
+								inp := s.composerInputSignal().Get()
+								totalCount = len(inp.attachments) + len(inp.snippets)
+							}
 							return locale.T("cmpDraftTotalCount", "count", totalCount)
 						}).
 							Style(func() ui.Style {
@@ -339,28 +385,40 @@ func renderComposerContextDraftModal(s *chatState) {
 							Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space3}).
 							Children(func() {
 								ui.Dynamic(func() {
-									s.track()
-									s.mu.Lock()
-									currentThreadID := s.selectedThreadID
-									attachments := append([]composerAttachment(nil), s.attachments...)
-									snippets := append([]composerSnippet(nil), s.snippets...)
-									sending := s.sending
-									s.mu.Unlock()
+									if st.draftSignal() != nil {
+										st.draftSignal().Get()
+									}
+									var currentThreadID string
+									var attachments []composerAttachment
+									var snippets []composerSnippet
+									var sending bool
+									if s != nil {
+										_ = s.selectionSignal().Get()
+										_ = s.composerInputSignal().Get()
+										s.mu.Lock()
+										currentThreadID = s.selectedThreadID
+										attachments = append([]composerAttachment(nil), s.attachments...)
+										snippets = append([]composerSnippet(nil), s.snippets...)
+										sending = s.sending
+										s.mu.Unlock()
+									}
 									snap := snapshotContextDraftState(st, currentThreadID)
 									totalCount := len(attachments) + len(snippets)
-									if totalCount == 0 {
-										ui.Text(locale.T("cmpDraftEmpty")).
-											Style(func() ui.Style {
-												return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}
-											})
-										return
-									}
-									for _, att := range attachments {
-										renderContextDraftAttachmentItem(s, st, snap, att, sending)
-									}
-									for _, sn := range snippets {
-										renderContextDraftSnippetItem(s, st, snap, sn, sending)
-									}
+									ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+										if totalCount == 0 {
+											ui.Text(locale.T("cmpDraftEmpty")).
+												Style(func() ui.Style {
+													return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}
+												})
+											return
+										}
+										for _, att := range attachments {
+											renderContextDraftAttachmentItem(s, st, snap, att, sending)
+										}
+										for _, sn := range snippets {
+											renderContextDraftSnippetItem(s, st, snap, sn, sending)
+										}
+									})
 								})
 							})
 					})
@@ -379,12 +437,17 @@ func renderComposerContextDraftModal(s *chatState) {
 					}).
 					Children(func() {
 						ui.Dynamic(func() {
-							s.track()
-							s.mu.Lock()
-							attachments := append([]composerAttachment(nil), s.attachments...)
-							snippets := append([]composerSnippet(nil), s.snippets...)
-							sending := s.sending
-							s.mu.Unlock()
+							var attachments []composerAttachment
+							var snippets []composerSnippet
+							var sending bool
+							if s != nil {
+								_ = s.composerInputSignal().Get()
+								s.mu.Lock()
+								attachments = append([]composerAttachment(nil), s.attachments...)
+								snippets = append([]composerSnippet(nil), s.snippets...)
+								sending = s.sending
+								s.mu.Unlock()
+							}
 							var mergeableIDs []string
 							for _, a := range attachments {
 								if isMergeableTextAttachment(a) {
@@ -392,55 +455,58 @@ func renderComposerContextDraftModal(s *chatState) {
 								}
 							}
 							totalCount := len(attachments) + len(snippets)
-							if len(mergeableIDs) >= 2 {
-								Button(ButtonOpts{
-									Key:      "composer-context-draft-merge",
-									Text:     locale.T("cmpDraftMergeAll"),
-									Label:    locale.T("cmpDraftMergeAll"),
-									Size:     ControlSM,
-									Variant:  ButtonSecondary,
-									Disabled: func() bool { return sending },
-									OnClick: func() {
-										if s.mergeContextAttachments(mergeableIDs) {
-											s.mu.Lock()
-											var newID string
-											if n := len(s.attachments); n > 0 {
-												newID = s.attachments[n-1].LocalID
+							ui.Row().Style(ui.Style{Gap: Space2, Align: style.Center, Grow: 1}).Children(func() {
+								if len(mergeableIDs) >= 2 {
+									Button(ButtonOpts{
+										Key:      "composer-context-draft-merge",
+										Text:     locale.T("cmpDraftMergeAll"),
+										Label:    locale.T("cmpDraftMergeAll"),
+										Size:     ControlSM,
+										Variant:  ButtonSecondary,
+										Disabled: func() bool { return sending },
+										OnClick: func() {
+											if s.mergeContextAttachments(mergeableIDs) {
+												s.mu.Lock()
+												var newID string
+												if n := len(s.attachments); n > 0 {
+													newID = s.attachments[n-1].LocalID
+												}
+												s.mu.Unlock()
+												st.mu.Lock()
+												st.editingLocalID = ""
+												st.editingSnippetID = 0
+												st.editText = ""
+												st.expandedLocalID = newID
+												st.expandedSnippetID = 0
+												st.mu.Unlock()
+												st.bump(s)
 											}
-											s.mu.Unlock()
-											st.mu.Lock()
-											st.editingLocalID = ""
-											st.editingSnippetID = 0
-											st.editText = ""
-											st.expandedLocalID = newID
-											st.expandedSnippetID = 0
-											st.mu.Unlock()
-										}
-									},
-								})
-							}
-							ui.Box().Style(ui.Style{Grow: 1})
-							if totalCount > 0 {
+										},
+									})
+								}
+								ui.Box().Style(ui.Style{Grow: 1})
+								if totalCount > 0 {
+									Button(ButtonOpts{
+										Key:      "composer-context-draft-clear",
+										Text:     locale.T("cmpClearAll"),
+										Label:    locale.T("cmpClearAll"),
+										Size:     ControlSM,
+										Variant:  ButtonDanger,
+										Disabled: func() bool { return sending },
+										OnClick: func() {
+											s.clearContextDrafts()
+											closeComposerContextDraftModal(s)
+										},
+									})
+								}
 								Button(ButtonOpts{
-									Key:      "composer-context-draft-clear",
-									Text:     locale.T("cmpClearAll"),
-									Label:    locale.T("cmpClearAll"),
-									Size:     ControlSM,
-									Variant:  ButtonDanger,
-									Disabled: func() bool { return sending },
-									OnClick: func() {
-										s.clearContextDrafts()
-										closeComposerContextDraftModal(s)
-									},
+									Key:     "composer-context-draft-close",
+									Text:    locale.T("commonClose"),
+									Label:   locale.T("commonClose"),
+									Size:    ControlSM,
+									Variant: ButtonGhost,
+									OnClick: func() { closeComposerContextDraftModal(s) },
 								})
-							}
-							Button(ButtonOpts{
-								Key:     "composer-context-draft-close",
-								Text:    locale.T("commonClose"),
-								Label:   locale.T("commonClose"),
-								Size:    ControlSM,
-								Variant: ButtonGhost,
-								OnClick: func() { closeComposerContextDraftModal(s) },
 							})
 						})
 					})
@@ -549,6 +615,7 @@ func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftStat
 									st.expandedSnippetID = 0
 								}
 								st.mu.Unlock()
+								st.bump(s)
 								s.invalidate()
 							},
 						})
@@ -568,6 +635,7 @@ func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftStat
 									st.expandedLocalID = a.LocalID
 									st.expandedSnippetID = 0
 									st.mu.Unlock()
+									st.bump(s)
 									s.invalidate()
 								},
 							})
@@ -590,6 +658,7 @@ func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftStat
 								st.expandedLocalID = ""
 							}
 							st.mu.Unlock()
+							st.bump(s)
 							s.removeAttachment(a.LocalID)
 						},
 					})
@@ -606,12 +675,14 @@ func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftStat
 						st.editText = ""
 						st.expandedLocalID = a.LocalID
 						st.mu.Unlock()
+						st.bump(s)
 					}
 				}, func() {
 					st.mu.Lock()
 					st.editingLocalID = ""
 					st.editText = ""
 					st.mu.Unlock()
+					st.bump(s)
 					s.invalidate()
 				})
 				return
@@ -689,6 +760,7 @@ func renderContextDraftSnippetItem(s *chatState, st *composerContextDraftState, 
 								st.expandedLocalID = ""
 							}
 							st.mu.Unlock()
+							st.bump(s)
 							s.invalidate()
 						},
 					})
@@ -707,6 +779,7 @@ func renderContextDraftSnippetItem(s *chatState, st *composerContextDraftState, 
 							st.expandedSnippetID = sn.ID
 							st.expandedLocalID = ""
 							st.mu.Unlock()
+							st.bump(s)
 							s.invalidate()
 						},
 					})
@@ -727,6 +800,7 @@ func renderContextDraftSnippetItem(s *chatState, st *composerContextDraftState, 
 								st.expandedSnippetID = 0
 							}
 							st.mu.Unlock()
+							st.bump(s)
 							s.expandSnippet(sn.ID)
 						},
 					})
@@ -747,6 +821,7 @@ func renderContextDraftSnippetItem(s *chatState, st *composerContextDraftState, 
 								st.expandedSnippetID = 0
 							}
 							st.mu.Unlock()
+							st.bump(s)
 							s.removeSnippet(sn.ID)
 						},
 					})
@@ -763,12 +838,14 @@ func renderContextDraftSnippetItem(s *chatState, st *composerContextDraftState, 
 						st.editText = ""
 						st.expandedSnippetID = sn.ID
 						st.mu.Unlock()
+						st.bump(s)
 					}
 				}, func() {
 					st.mu.Lock()
 					st.editingSnippetID = 0
 					st.editText = ""
 					st.mu.Unlock()
+					st.bump(s)
 					s.invalidate()
 				})
 				return

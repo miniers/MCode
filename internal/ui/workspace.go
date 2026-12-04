@@ -22,7 +22,7 @@ func (s *chatState) updateWorkspace(fn func()) {
 	workspaceMu.Lock()
 	ws.updates = append(ws.updates, fn)
 	workspaceMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 func (s *chatState) applyWorkspaceUpdates() {
@@ -79,7 +79,6 @@ func (s *chatState) openWorkspace(view string) {
 	s.mu.Unlock()
 
 	workspaceMu.Lock()
-	defer workspaceMu.Unlock()
 
 	ws.view = view
 	if ws.projectID == "" {
@@ -99,8 +98,9 @@ func (s *chatState) openWorkspace(view string) {
 			ws.projectID = pid
 		}
 	}
+	workspaceMu.Unlock()
 
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 // closeWorkspace 将当前工作区视图恢复为聊天视图 ("chat")。
@@ -117,7 +117,7 @@ func (s *chatState) closeWorkspace() {
 	workspaceMu.Unlock()
 	stopKanbanWatch(s)
 	stopAutomationWatch(s)
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 // currentWorkspaceProjectID 获取当前工作区生效的项目 ID。

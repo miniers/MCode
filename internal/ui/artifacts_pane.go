@@ -83,7 +83,7 @@ func NotifyOpenArtifactEnabledChanged() {
 		syncOpenArtifactPaneEnabled(s)
 		s.artifactsReset()
 		publishInspectorTabs(s)
-		s.invalidate()
+		s.artifactInvalidate()
 	}
 }
 
@@ -119,7 +119,7 @@ func (s *chatState) artifactsMarkStale() {
 	a.err = ""
 	a.mu.Unlock()
 	if inspectorPaneOpen(s, sidePaneArtifactsID) {
-		s.invalidate()
+		s.artifactInvalidate()
 	}
 }
 
@@ -146,7 +146,7 @@ func (s *chatState) artifactsEnsureLoaded(oa OpenArtifactClient) {
 					a.mu.Lock()
 					a.timer = false
 					a.mu.Unlock()
-					s.invalidate()
+					s.artifactInvalidate()
 				})
 			}
 		}
@@ -189,7 +189,7 @@ func (s *chatState) artifactsFetch(oa OpenArtifactClient, seq uint64) {
 		a.items, a.loaded, a.err = items, true, ""
 	}
 	a.mu.Unlock()
-	s.invalidate()
+	s.artifactInvalidate()
 }
 
 func (s *chatState) artifactsRetry() {
@@ -197,7 +197,7 @@ func (s *chatState) artifactsRetry() {
 	a.mu.Lock()
 	a.err = ""
 	a.mu.Unlock()
-	s.invalidate()
+	s.artifactInvalidate()
 }
 
 // openArtifactsSearchIfFocused 在「作品」面板里有焦点时让 ⌘F 聚焦搜索框，返回是否已处理。
@@ -213,7 +213,7 @@ func openArtifactsSearchIfFocused(s *chatState) bool {
 	}
 	a.mu.Unlock()
 	if ok {
-		s.invalidate()
+		s.artifactInvalidate()
 	}
 	return ok
 }
@@ -380,7 +380,7 @@ func (s *chatState) artifactsMoveSelection(order []string, delta int) {
 	idx = min(max(idx+delta, 0), len(order)-1)
 	a.selected = order[idx]
 	a.mu.Unlock()
-	s.invalidate()
+	s.artifactInvalidate()
 }
 
 // artifactsHandleKey 处理搜索框与列表共用的键盘：↑/↓ 选择、Enter 打开、Esc 清空搜索。返回是否已处理。
@@ -415,7 +415,7 @@ func (s *chatState) artifactsHandleKey(key ui.Key, mods ui.Modifiers, order []st
 		a.query = ""
 		a.mu.Unlock()
 		if had {
-			s.invalidate()
+			s.artifactInvalidate()
 		}
 		return had
 	}
@@ -427,7 +427,7 @@ func (s *chatState) artifactsSetQuery(q string) {
 	a.mu.Lock()
 	a.query = q
 	a.mu.Unlock()
-	s.invalidate()
+	s.artifactInvalidate()
 }
 
 // artifactsExternalURL 返回可交给系统浏览器的作品页地址；daemon 没给或不是 http(s) 时返回空串。
@@ -469,7 +469,7 @@ func renderArtifactsPane(s *chatState) {
 		s.artifactsEnsureLoaded(oa)
 		ui.Effect(func() {
 			if s != nil {
-				s.track()
+				s.artifactSignal().Get()
 			}
 			s.artifactsEnsureLoaded(oa)
 		})
@@ -477,7 +477,7 @@ func renderArtifactsPane(s *chatState) {
 
 	readState := func() (items []openartifact.ArtifactSummary, loaded, loading bool, errMsg, query, selected string, sessionCollapsed, allCollapsed bool, focusSearch bool, threadID string, opened map[string]uint64, activeID string) {
 		if s != nil {
-			s.track()
+			s.artifactSignal().Get()
 		}
 		a.mu.Lock()
 		items, loaded, loading, errMsg = a.items, a.loaded, a.loading, a.err
@@ -507,7 +507,7 @@ func renderArtifactsPane(s *chatState) {
 	lastQuery := initQuery
 	ui.WatchFunc(func() artifactsSync {
 		if s != nil {
-			s.track()
+			s.artifactSignal().Get()
 		}
 		a.mu.Lock()
 		q := a.query
@@ -698,7 +698,7 @@ func renderArtifactsGroup(s *chatState, id, label string, items []openartifact.A
 				a.allCollapsed = !a.allCollapsed
 			}
 			a.mu.Unlock()
-			s.invalidate()
+			s.artifactInvalidate()
 		})
 	head.Children(func() {
 		targetAngle := float32(0)

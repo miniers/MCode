@@ -79,7 +79,7 @@ func configureReviewHunkActions(s *chatState, dp *diffPanelState, tid string, sn
 		state := reviewHunkState(view, a.Index)
 		isPending := func() bool {
 			if s != nil {
-				s.rev.track()
+				gitPaneAreaSignal(s, "pane").Get()
 			}
 			state.mu.Lock()
 			p := state.pending
@@ -109,7 +109,7 @@ func configureReviewHunkActions(s *chatState, dp *diffPanelState, tid string, sn
 				state.open, state.err = true, ""
 				state.mu.Unlock()
 				if s != nil {
-					s.invalidate()
+					invalidateGitPaneArea(s, "pane")
 				}
 			})
 		})
@@ -117,7 +117,7 @@ func configureReviewHunkActions(s *chatState, dp *diffPanelState, tid string, sn
 	// 编辑器只为活动块构建按钮；确认框和错误不能随鼠标离开改动块而消失。
 	ui.Dynamic(func() {
 		if s != nil {
-			s.rev.track()
+			gitPaneAreaSignal(s, "pane").Get()
 		}
 		states := make(map[int]*reviewHunkActionState)
 		viewKey := weak.Make(view)
@@ -149,7 +149,7 @@ func configureReviewHunkActions(s *chatState, dp *diffPanelState, tid string, sn
 						state.open = false
 						state.mu.Unlock()
 						if s != nil {
-							s.invalidate()
+							invalidateGitPaneArea(s, "pane")
 						}
 					},
 					OnConfirm: func() {
@@ -160,14 +160,14 @@ func configureReviewHunkActions(s *chatState, dp *diffPanelState, tid string, sn
 							state.open, state.err = false, err.Error()
 							state.mu.Unlock()
 							if s != nil {
-								s.invalidate()
+								invalidateGitPaneArea(s, "pane")
 							}
 							return
 						}
 						state.mu.Lock()
 						state.open, state.pending, state.err = false, true, ""
 						state.mu.Unlock()
-						s.invalidate()
+						invalidateGitPaneArea(s, "pane")
 						go func() {
 							ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 							defer cancel()
@@ -185,7 +185,7 @@ func configureReviewHunkActions(s *chatState, dp *diffPanelState, tid string, sn
 								s.loadDiff(tid, snapshot.TurnID)
 								s.gitChanged(tid)
 							}
-							s.invalidate()
+							invalidateGitPaneArea(s, "pane")
 						}()
 					}})
 			}

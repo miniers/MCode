@@ -26,7 +26,7 @@ func TestKanbanGoalTaskReturnAndDirectOpen(t *testing.T) {
 	kanbanMu.Lock()
 	ks.goalID, ks.goalDetailOpen, ks.planReviewGoalID = "g", true, "g"
 	kanbanMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 	waitFor(t, tt, func() bool { _, ok := tt.Find("任务卡片 目标任务"); return ok })
 	if err := tt.Click("任务卡片 目标任务"); err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestKanbanGoalRunningAndPausedActions(t *testing.T) {
 			kanbanMu.Lock()
 			ks.goalID, ks.goalDetailOpen = "g", true
 			kanbanMu.Unlock()
-			s.invalidate()
+			s.invalidateKanban()
 			waitFor(t, tt, func() bool { return hasText(tt, "状态目标") })
 			if status == "running" && hasText(tt, "重新规划") {
 				t.Fatal("运行中不能重新规划")
@@ -98,7 +98,7 @@ func TestKanbanGoalScrollRestoredAfterTask(t *testing.T) {
 	tt := ui.NewTester(func() {
 		s.bindUIContext(ui.Current())
 		ui.Show(func() bool {
-			s.track()
+			kanbanStateSignal(s).Get()
 			kanbanMu.Lock()
 			id := ks.detailTaskID
 			kanbanMu.Unlock()

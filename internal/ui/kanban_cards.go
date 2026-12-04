@@ -204,7 +204,7 @@ func renderKanbanListRow(s *chatState, task KanbanTask) {
 			}
 		}).
 		Style(func() ui.Style {
-			s.track()
+			kanbanStateSignal(s).Get()
 			st := ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space3), Radius: RadiusMD, Align: style.Center, Gap: Space3}.With(motionListItem())
 			if kanbanKeyboardSelected(s, task.ID) {
 				st.BorderWidth = kanbanDropBorder
@@ -222,7 +222,7 @@ func renderKanbanListRow(s *chatState, task KanbanTask) {
 	kanbanKeyboardItem(s, row, task)
 	row.Children(func() {
 		ui.Show(func() bool {
-			s.track()
+			kanbanStateSignal(s).Get()
 			return kanbanKeyboardSelected(s, task.ID)
 		}, func() {
 			ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(kanbanBadgeIconSize), Height: style.Px(kanbanBadgeIconSize), TextColor: ThemeAccent()})
@@ -344,7 +344,7 @@ func kanbanQuickAddAction(s *chatState) {
 	kanbanMu.Lock()
 	ks.quickAddOpen = true
 	kanbanMu.Unlock()
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 // renderTodoQuickAdd 渲染待办列底部的「+ 添加任务」：点击展开单行输入，回车提交、Esc 取消。
@@ -363,7 +363,7 @@ func renderTodoQuickAdd(s *chatState, ks *kanbanState) {
 		text string
 	}
 	ui.WatchFunc(func() quickAddSync {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanMu.Lock()
 		open, text := ks.quickAddOpen, ks.quickAddText
 		kanbanMu.Unlock()
@@ -377,7 +377,7 @@ func renderTodoQuickAdd(s *chatState, ks *kanbanState) {
 	}, nil)
 
 	ui.Show(func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanMu.Lock()
 		open := ks.quickAddOpen
 		kanbanMu.Unlock()
@@ -393,7 +393,7 @@ func renderTodoQuickAdd(s *chatState, ks *kanbanState) {
 	})
 
 	ui.Show(func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanMu.Lock()
 		open := ks.quickAddOpen
 		kanbanMu.Unlock()
@@ -405,7 +405,7 @@ func renderTodoQuickAdd(s *chatState, ks *kanbanState) {
 			ks.quickAddText = ""
 			kanbanMu.Unlock()
 			quickAddSig.Set("")
-			s.invalidate()
+			s.invalidateKanban()
 		}
 		ui.Row().Key("kanban-quick-add-row").
 			Label("kanban-quick-add-row").
@@ -439,7 +439,7 @@ func renderTodoQuickAdd(s *chatState, ks *kanbanState) {
 				ui.Shortcut(0, ui.KeyEscape, cancelQuickAdd)
 
 				ui.Show(func() bool {
-					s.track()
+					kanbanStateSignal(s).Get()
 					kanbanMu.Lock()
 					busy := ks.quickAddBusy
 					kanbanMu.Unlock()
@@ -523,7 +523,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 			}
 			kanbanMu.Unlock()
 			if changed {
-				s.invalidate()
+				s.invalidateKanban()
 			}
 		}
 	})
@@ -532,7 +532,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 		rf                    string
 	}
 	ui.WatchFunc(func() cardSync {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanMu.Lock()
 		snap := cardSync{
 			menu:  ks.moveMenuTaskID == task.ID || ks.rescueMenuTaskID == task.ID,
@@ -563,7 +563,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 			}
 		}).
 		Style(func() ui.Style {
-			s.track()
+			kanbanStateSignal(s).Get()
 			kanbanMu.Lock()
 			opened := ks.detailTaskID == task.ID
 			kanbanMu.Unlock()
@@ -655,7 +655,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 	}
 	card.Children(func() {
 		ui.Show(func() bool {
-			s.track()
+			kanbanStateSignal(s).Get()
 			kanbanMu.Lock()
 			opened := ks.detailTaskID == task.ID
 			kanbanMu.Unlock()
@@ -670,7 +670,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 		})
 		ui.Row().Key("kanban-task-title-row-" + task.ID).Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).Children(func() {
 			ui.Show(func() bool {
-				s.track()
+				kanbanStateSignal(s).Get()
 				return kanbanKeyboardSelected(s, task.ID)
 			}, func() {
 				ui.Icon(IconCircleCheck()).Label("kanban-task-selection-" + task.ID).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeAccent()})
@@ -683,7 +683,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 			}
 			ui.Row().Key("kanban-task-actions-" + task.ID).Style(ui.Style{MinWidth: style.Px(KanbanCardActionSlotWidth), Height: style.Px(ControlXS), NoShrink: true, Align: style.Center}).Children(func() {
 				ui.Show(func() bool {
-					s.track()
+					kanbanStateSignal(s).Get()
 					kanbanMu.Lock()
 					menu := ks.moveMenuTaskID == task.ID || ks.rescueMenuTaskID == task.ID
 					kanbanMu.Unlock()
@@ -700,11 +700,11 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 							Size:    ControlXS,
 							Variant: ButtonPrimary,
 							Loading: func() bool {
-								s.track()
+								kanbanStateSignal(s).Get()
 								return kanbanTaskBusy(ks, task.ID)
 							},
 							Disabled: func() bool {
-								s.track()
+								kanbanStateSignal(s).Get()
 								return kanbanTaskBusy(ks, task.ID)
 							},
 							OnClick: func() {
@@ -746,7 +746,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 							ks.interruptTaskID = ""
 							ks.interruptTarget = ""
 							kanbanMu.Unlock()
-							s.invalidate()
+							s.invalidateKanban()
 						},
 					})
 					appPopover(more, moreOpen, func() {
@@ -754,11 +754,11 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 						ks.moveMenuTaskID = ""
 						ks.rescueMenuTaskID = ""
 						kanbanMu.Unlock()
-						s.invalidate()
+						s.invalidateKanban()
 					}, func() {
 						popoverCard(ui.Column().Key("kanban-task-more-menu-" + task.ID)).Style(ui.Style{Padding: style.Pad(Space2)}).Children(func() {
 							ui.Dynamic(func() {
-								s.track()
+								kanbanStateSignal(s).Get()
 								kanbanMu.Lock()
 								moveTaskID, rescueTaskID := ks.moveMenuTaskID, ks.rescueMenuTaskID
 								kanbanMu.Unlock()
@@ -808,7 +808,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 														ks.rescueMenuTaskID = ""
 														ks.moveMenuTaskID = task.ID
 														kanbanMu.Unlock()
-														s.invalidate()
+														s.invalidateKanban()
 													},
 												})
 											}
@@ -854,7 +854,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 														ks.interruptTaskID = task.ID
 														ks.interruptTarget = "todo"
 														kanbanMu.Unlock()
-														s.invalidate()
+														s.invalidateKanban()
 													},
 												})
 
@@ -872,7 +872,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 															ks.interruptTaskID = task.ID
 															ks.interruptTarget = "done"
 															kanbanMu.Unlock()
-															s.invalidate()
+															s.invalidateKanban()
 														},
 													})
 												}
@@ -891,7 +891,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 													ks.interruptTarget = ""
 													ks.deleteTaskID = task.ID
 													kanbanMu.Unlock()
-													s.invalidate()
+													s.invalidateKanban()
 												},
 											})
 										})
@@ -950,7 +950,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 				ks.interruptTaskID = ""
 				ks.interruptTarget = ""
 				kanbanMu.Unlock()
-				s.invalidate()
+				s.invalidateKanban()
 			},
 		})
 
@@ -972,13 +972,13 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 				kanbanMu.Lock()
 				ks.deleteTaskID = ""
 				kanbanMu.Unlock()
-				s.invalidate()
+				s.invalidateKanban()
 			},
 		})
 
 		// 验收驳回反馈输入框
 		ui.Show(func() bool {
-			s.track()
+			kanbanStateSignal(s).Get()
 			kanbanMu.Lock()
 			rev := ks.reviewTaskID == task.ID
 			kanbanMu.Unlock()
@@ -1124,7 +1124,7 @@ func renderKanbanColumn(
 					kanbanMu.Lock()
 					ks.doneExpanded = true
 					kanbanMu.Unlock()
-					s.invalidate()
+					s.invalidateKanban()
 					return true
 				}
 				return false
@@ -1133,7 +1133,7 @@ func renderKanbanColumn(
 				kanbanMu.Lock()
 				ks.doneExpanded = true
 				kanbanMu.Unlock()
-				s.invalidate()
+				s.invalidateKanban()
 			})
 		rail.OnDrop(func(payload kanbanDragPayload, _ ui.Point) {
 			railDragOver.Set(false)
@@ -1208,7 +1208,7 @@ func renderKanbanColumn(
 							kanbanMu.Lock()
 							ks.doneExpanded = false
 							kanbanMu.Unlock()
-							s.invalidate()
+							s.invalidateKanban()
 						},
 					})
 				}

@@ -32,6 +32,8 @@ type chatFindState struct {
 	composing     bool     // 输入框当前是否处于输入法组字中
 	threadID      string   // 命中列表所属的会话 ID，切换会话时作废重算
 	rev           uint64   // 命中列表对应的消息版本号，新消息落地后重算
+	signal        *ui.Signal[uint64]
+	signalRev     uint64
 }
 
 var (
@@ -52,6 +54,39 @@ func getChatFindState(s *chatState) *chatFindState {
 		chatFindStates[s] = st
 	}
 	return st
+}
+
+func chatFindSignal(s *chatState) *ui.Signal[uint64] {
+	f := getChatFindState(s)
+	if f == nil {
+		return ui.NewSignal(uint64(0))
+	}
+	chatFindMu.Lock()
+	if f.signal == nil {
+		f.signal = ui.NewSignal(uint64(0))
+	}
+	sig := f.signal
+	chatFindMu.Unlock()
+	return sig
+}
+
+func publishChatFind(s *chatState) {
+	if s == nil {
+		return
+	}
+	f := getChatFindState(s)
+	if f == nil {
+		return
+	}
+	chatFindMu.Lock()
+	if f.signal == nil {
+		f.signal = ui.NewSignal(uint64(0))
+	}
+	f.signalRev++
+	seq := f.signalRev
+	sig := f.signal
+	chatFindMu.Unlock()
+	postFileManagerUI(s, nil, func() { sig.Set(seq) })
 }
 
 // findMessageMatches 返回正文包含 query 的用户与助手消息 ID，按时间顺序排列。
@@ -340,6 +375,7 @@ func (s *chatState) openChatFind() {
 	if !wasOpen {
 		f.dirty = true
 	}
+	publishChatFind(s)
 	s.invalidate()
 }
 
@@ -354,6 +390,8 @@ func (s *chatState) closeChatFind() {
 	s.mu.Lock()
 	s.composerFocusRequest = true
 	s.mu.Unlock()
+	s.publishComposerExternal()
+	publishChatFind(s)
 	s.invalidate()
 }
 
@@ -426,6 +464,7 @@ func expandUserMessageForJump(s *chatState, m Message) {
 	}
 	userMsgExpandedMu.Unlock()
 	if changed && s != nil {
+		s.publishTimeline()
 		s.invalidate()
 	}
 }
@@ -512,6 +551,7 @@ func (s *chatState) flashJumpTarget(id string) {
 	s.flashSeq++
 	seq := s.flashSeq
 	s.mu.Unlock()
+	s.publishTimeline()
 	s.invalidate()
 	time.AfterFunc(jumpFlashDuration, func() { clearJumpFlash(s, seq) })
 }
@@ -529,6 +569,7 @@ func clearJumpFlash(s *chatState, seq uint64) {
 	}
 	s.mu.Unlock()
 	if cleared {
+		s.publishTimeline()
 		s.invalidate()
 	}
 }
@@ -666,7 +707,7 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 	// 命令面板点进来的跨会话消息跳转在这里落地：必须放在任何提前返回之前，
 	// 否则查找条没展开时跳转永远不会被消费。
 	ui.Effect(func() {
-		s.track()
+		_ = s.timelineSignal().Get()
 		st := snap()
 		consumeMessageJump(s, st.threadID, st.items)
 	})
@@ -677,7 +718,7 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 	}
 
 	ui.Show(func() bool {
-		s.track()
+		_ = chatFindSignal(s).Get()
 		return f.open
 	}, func() {
 		// 输入框失焦时 Esc 也能关掉查找条；组字中不触发。
@@ -717,6 +758,7 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 							} else {
 								stepChatFind(s, f, items, 1)
 							}
+							publishChatFind(s)
 							s.invalidate()
 							return true
 						case ui.KeyEscape:
@@ -724,10 +766,12 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 							return true
 						case ui.KeyDown:
 							stepChatFind(s, f, items, 1)
+							publishChatFind(s)
 							s.invalidate()
 							return true
 						case ui.KeyUp:
 							stepChatFind(s, f, items, -1)
+							publishChatFind(s)
 							s.invalidate()
 							return true
 						}
@@ -748,12 +792,13 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 						f.query = q
 						f.prevQuery = q
 						f.dirty = true
+						publishChatFind(s)
 						s.invalidate()
 					}
 				})
 
 				ui.WatchFunc(func() string {
-					s.track()
+					_ = chatFindSignal(s).Get()
 					return f.query
 				}, func(q, _ string) {
 					if querySig.Peek() != q {
@@ -762,7 +807,8 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 				}, nil)
 
 				ui.Effect(func() {
-					s.track()
+					_ = s.timelineSignal().Get()
+					_ = chatFindSignal(s).Get()
 					st := snap()
 					if f.threadID != st.threadID {
 						f.threadID = st.threadID
@@ -797,11 +843,13 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 				})
 
 				ui.Show(func() bool {
-					s.track()
+					_ = s.timelineSignal().Get()
+					_ = chatFindSignal(s).Get()
 					return chatFindCounterText(f) != ""
 				}, func() {
 					ui.Text(func() string {
-						s.track()
+						_ = s.timelineSignal().Get()
+						_ = chatFindSignal(s).Get()
 						return chatFindCounterText(f)
 					}).Style(func() ui.Style {
 						return ui.Style{FontSize: uiFont(FontSizeCapsuleText), TextColor: ThemeSecondaryText(), MaxLines: 1}
@@ -819,6 +867,7 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 						OnClick: func() {
 							items := ui.Untrack(func() []timelineItem { return snap().items })
 							stepChatFind(s, f, items, -1)
+							publishChatFind(s)
 							s.invalidate()
 						},
 					})
@@ -834,6 +883,7 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 						OnClick: func() {
 							items := ui.Untrack(func() []timelineItem { return snap().items })
 							stepChatFind(s, f, items, 1)
+							publishChatFind(s)
 							s.invalidate()
 						},
 					})
@@ -842,7 +892,7 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 				// 区分大小写开关
 				ui.Box().Style(ui.Style{NoShrink: true}).Children(func() {
 					ui.Dynamic(func() {
-						s.track()
+						_ = chatFindSignal(s).Get()
 						caseVariant := ButtonGhost
 						if f.caseSensitive {
 							caseVariant = ButtonPrimary
@@ -856,6 +906,7 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 							OnClick: func() {
 								f.caseSensitive = !f.caseSensitive
 								f.dirty = true
+								publishChatFind(s)
 								s.invalidate()
 							},
 						})

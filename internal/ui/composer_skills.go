@@ -72,6 +72,7 @@ func (s *chatState) skillsForProject(projectPath string) ([]agentconf.Skill, boo
 		skillCache.mu.Unlock()
 
 		if s != nil {
+			s.publishComposerCompletion()
 			s.invalidate()
 		}
 	}()

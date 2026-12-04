@@ -471,6 +471,7 @@ func (s *chatState) toggleToolDiff(m Message) {
 	}
 	s.mu.Unlock()
 	s.holdChatPlace()
+	s.publishTimeline()
 	s.invalidate()
 }
 
@@ -666,6 +667,8 @@ func (s *chatState) loadToolDiff(threadID string, turnIndex int, turnID string, 
 		s.toolDiff.entries[idxKey] = entry
 	}
 	s.mu.Unlock()
+	s.publishComposerAux()
+	s.publishTimeline()
 	s.invalidate()
 }
 
@@ -834,6 +837,8 @@ func (s *chatState) loadToolReview(client reviewClient, tid string, index int, t
 		s.toolDiff.reviews[requestKey] = entry
 	}
 	s.mu.Unlock()
+	s.publishComposerAux()
+	s.publishTimeline()
 	s.invalidate()
 }
 
@@ -842,7 +847,7 @@ func renderTimelineReview(s *chatState, m Message) {
 	ui.Column().Key("timeline-review-" + m.ID).Style(ui.Style{Width: style.Fill}.With(motionCollapse())).Children(func() {
 		ui.Dynamic(func() {
 			if s != nil {
-				s.track()
+				_ = s.timelineSignal().Get()
 			}
 			s.mu.Lock()
 			tid := s.selectedThreadID

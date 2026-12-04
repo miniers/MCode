@@ -356,7 +356,7 @@ func renderCapacityAutoRetry(s *chatState, m Message, fg style.Color) {
 			cancelTimer = nil
 		}
 		_ = tick.Get()
-		s.track()
+		_ = s.timelineSignal().Get()
 		isLast, running := providerNoticeProgress(s, m)
 		remaining, attempts, armed := s.tickCapacityRetry(c.Now(), m, isLast, running)
 		if armed {

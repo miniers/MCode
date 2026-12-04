@@ -68,7 +68,7 @@ var stewardAdvancedSection = settingsSection{
 			Aliases: []string{"总管", "存储", "目录", "默认"},
 			Control: custom(func(st *SettingsState) {
 				ui.Text(func() string {
-					st.track()
+					st.domainSignal(settingsDomainCfg).Get()
 					return st.cfg.Orchestration.Steward.ResolvedHomeDir(st.dataDir)
 				}).Style(func() ui.Style {
 					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}

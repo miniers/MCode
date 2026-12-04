@@ -325,6 +325,7 @@ func (s *chatState) cancelCapacityRetry(m Message) {
 	st.nextAt = time.Time{}
 	st.ladderUntil = time.Time{}
 	capacityRetryMu.Unlock()
+	s.publishComposerAux()
 	s.invalidate()
 }
 

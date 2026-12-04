@@ -232,6 +232,7 @@ func renderTasksShell(s *chatState) {
 	if s == nil {
 		return
 	}
+	s.bindUIContext(c)
 	if s.tasksWindowView != "" && !kanbanModalOpen(s) {
 		s.openWorkspace("tasks")
 	}
@@ -243,7 +244,8 @@ func renderTasksShell(s *chatState) {
 
 	initial := computeTasksShellViewData(c, s, ks, true)
 	ui.Effect(func() {
-		s.track()
+		s.catalogSignal().Get()
+		kanbanStateSignal(s).Get()
 		computeTasksShellViewData(c, s, ks, true)
 	})
 
@@ -260,10 +262,10 @@ func renderTasksShell(s *chatState) {
 			ks.searchText = v
 		}
 		kanbanMu.Unlock()
-		s.invalidate()
+		s.invalidateKanban()
 	})
 	ui.WatchFunc(func() string {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanMu.Lock()
 		q := ks.searchText
 		if ks.destination == "automations" {
@@ -278,7 +280,7 @@ func renderTasksShell(s *chatState) {
 	}, nil)
 
 	ui.Show(func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		data := computeTasksShellViewData(c, s, ks, false)
 		return data.wideDetail && data.detailDecisionID != "" && data.detailTaskID == "" && !data.goalDetailOpen
 	}, func() {
@@ -286,13 +288,13 @@ func renderTasksShell(s *chatState) {
 			kanbanMu.Lock()
 			ks.detailDecisionID = ""
 			kanbanMu.Unlock()
-			s.invalidate()
+			s.invalidateKanban()
 		})
 	})
 
 	renderDetailContent := func() {
 		ui.Dynamic(func() {
-			s.track()
+			kanbanStateSignal(s).Get()
 			kanbanMu.Lock()
 			taskID, goalOpen := ks.detailTaskID, ks.goalDetailOpen
 			kanbanMu.Unlock()
@@ -308,14 +310,14 @@ func renderTasksShell(s *chatState) {
 
 	ui.Row().Key("kanban-window-root").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeWindowBg(), Overflow: style.Clip}).Children(func() {
 		ui.Dynamic(func() {
-			s.track()
+			kanbanStateSignal(s).Get()
 			data := computeTasksShellViewData(c, s, ks, false)
 			renderTasksWindowSidebar(s, ks, data.p)
 		})
 		ui.Column().Key("tasks-window-content").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
 			renderTasksWindowToolbar(s, ks, searchQuerySig)
 			ui.Dynamic(func() {
-				s.track()
+				kanbanStateSignal(s).Get()
 				data := computeTasksShellViewData(c, s, ks, false)
 				p := data.p
 				if !data.wideDetail {
@@ -332,12 +334,12 @@ func renderTasksShell(s *chatState) {
 	})
 
 	ui.Show(func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		data := computeTasksShellViewData(c, s, ks, false)
 		return !data.wideDetail && data.p.destination != "automations" && data.hasDetail
 	}, func() {
 		ui.Dynamic(func() {
-			s.track()
+			kanbanStateSignal(s).Get()
 			data := computeTasksShellViewData(c, s, ks, false)
 			if data.wideDetail || data.p.destination == "automations" || !data.hasDetail {
 				return
@@ -358,7 +360,7 @@ func renderTasksShell(s *chatState) {
 						kanbanMu.Lock()
 						ks.detailDecisionID = ""
 						kanbanMu.Unlock()
-						s.invalidate()
+						s.invalidateKanban()
 					} else {
 						consumeKanbanEscape(s)
 					}
@@ -373,12 +375,12 @@ func renderTasksShell(s *chatState) {
 						kanbanMu.Lock()
 						ks.goalDetailOpen = false
 						kanbanMu.Unlock()
-						s.invalidate()
+						s.invalidateKanban()
 					} else if decID != "" {
 						kanbanMu.Lock()
 						ks.detailDecisionID = ""
 						kanbanMu.Unlock()
-						s.invalidate()
+						s.invalidateKanban()
 					}
 				},
 				Content: renderDetailContent,
@@ -429,10 +431,10 @@ func renderTasksWindowToolbar(s *chatState, ks *kanbanState, searchQuerySig *ui.
 			ks.viewMode = config.KanbanViewList
 		}
 		kanbanMu.Unlock()
-		s.invalidate()
+		s.invalidateKanban()
 	})
 	ui.WatchFunc(func() int {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanMu.Lock()
 		vm := ks.viewMode
 		kanbanMu.Unlock()
@@ -449,14 +451,14 @@ func renderTasksWindowToolbar(s *chatState, ks *kanbanState, searchQuerySig *ui.
 	ui.Row().Key("tasks-window-toolbar").Label("tasks-window-toolbar").Style(ui.Style{Width: style.Fill, Height: style.Px(TasksToolbarHeight), NoShrink: true, Padding: style.Pad(0, trailingPad, 0, Space5), Align: style.Center, Gap: Space4, Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder()}).Children(func() {
 		ui.Row().Key("tasks-window-toolbar-title-wrap").Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
 			ui.Dynamic(func() {
-				s.track()
+				kanbanStateSignal(s).Get()
 				data := computeTasksShellViewData(c, s, ks, false)
 				title := tasksWindowToolbarTitle(s, ks, data.p)
 				ui.Text(title).Style(ui.Style{MaxLines: 1, FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)})
 			})
 		})
 		ui.Show(func() bool {
-			s.track()
+			kanbanStateSignal(s).Get()
 			kanbanMu.Lock()
 			dest := ks.destination
 			kanbanMu.Unlock()
@@ -466,7 +468,7 @@ func renderTasksWindowToolbar(s *chatState, ks *kanbanState, searchQuerySig *ui.
 		})
 		kanbanSearchRow(s, ks, searchQuerySig)
 		ui.Show(func() bool {
-			s.track()
+			kanbanStateSignal(s).Get()
 			kanbanMu.Lock()
 			dest := ks.destination
 			kanbanMu.Unlock()
@@ -475,7 +477,7 @@ func renderTasksWindowToolbar(s *chatState, ks *kanbanState, searchQuerySig *ui.
 			renderTasksAutomationCreate(s, ks)
 		})
 		ui.Show(func() bool {
-			s.track()
+			kanbanStateSignal(s).Get()
 			kanbanMu.Lock()
 			dest := ks.destination
 			kanbanMu.Unlock()
@@ -534,7 +536,7 @@ func renderTasksAutomationCreate(s *chatState, ks *kanbanState) {
 		}
 	})
 	ui.WatchFunc(func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		return as.chooseProjectOpen
 	}, func(open, _ bool) {
 		if chooseOpenSig.Peek() != open {
@@ -544,7 +546,7 @@ func renderTasksAutomationCreate(s *chatState, ks *kanbanState) {
 	button := Button(ButtonOpts{
 		Text:     locale.T("swmTasksNew"),
 		Label:    locale.T("swmAutoNewA11y"),
-		Disabled: func() bool { s.track(); return !automationCanCreate(s) },
+		Disabled: func() bool { kanbanStateSignal(s).Get(); return !automationCanCreate(s) },
 		Variant:  ButtonPrimary,
 		OnClick: func() {
 			kanbanMu.Lock()
@@ -560,7 +562,7 @@ func renderTasksAutomationCreate(s *chatState, ks *kanbanState) {
 	})
 	appPopover(button, chooseOpenSig, nil, func() {
 		ui.Dynamic(func() {
-			s.track()
+			kanbanStateSignal(s).Get()
 			s.mu.Lock()
 			projects := slices.Clone(s.projects)
 			s.mu.Unlock()
@@ -592,7 +594,7 @@ func renderTasksAutomationCreate(s *chatState, ks *kanbanState) {
 							as.chooseProjectOpen = false
 							as.pendingProjectChoice = nil
 							chooseOpenSig.Set(false)
-							s.invalidate()
+							s.invalidateKanban()
 						},
 					})
 				})
@@ -609,10 +611,10 @@ func kanbanCreateMenu(s *chatState, ks *kanbanState) {
 		kanbanMu.Lock()
 		ks.newMenuOpen = v
 		kanbanMu.Unlock()
-		s.invalidate()
+		s.invalidateKanban()
 	})
 	ui.WatchFunc(func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanMu.Lock()
 		open := ks.newMenuOpen
 		kanbanMu.Unlock()
@@ -632,7 +634,7 @@ func kanbanCreateMenu(s *chatState, ks *kanbanState) {
 				ks.newMenuOpen = next
 				kanbanMu.Unlock()
 				newMenuOpenSig.Set(next)
-				s.invalidate()
+				s.invalidateKanban()
 			})
 		btn.Children(func() {
 			ui.Icon(IconChevronDown()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
@@ -642,7 +644,7 @@ func kanbanCreateMenu(s *chatState, ks *kanbanState) {
 			ks.newMenuOpen = false
 			kanbanMu.Unlock()
 			newMenuOpenSig.Set(false)
-			s.invalidate()
+			s.invalidateKanban()
 		}, 180, 220, 200, func() {
 			popoverCard(ui.Column().Key("kanban-create-card").Style(ui.Style{Padding: style.Pad(Space1)}).Children(func() {
 				newGoalLabel := locale.T("swmKanbanNewGoal")
@@ -700,7 +702,7 @@ func kanbanSearchRow(s *chatState, ks *kanbanState, query *ui.Signal[string]) {
 
 		ui.Shortcut(ui.Cmd, ui.KeyF, func() { in.Focus() })
 		ui.Effect(func() {
-			s.track()
+			kanbanStateSignal(s).Get()
 			if kanbanKeyboardSearchFocus(s, false) {
 				in.Focus()
 			}
@@ -729,7 +731,7 @@ func kanbanSearchRow(s *chatState, ks *kanbanState, query *ui.Signal[string]) {
 						ks.searchText = ""
 					}
 					kanbanMu.Unlock()
-					s.invalidate()
+					s.invalidateKanban()
 				})
 			clear.Children(func() {
 				ui.Icon(IconX()).Style(ui.Style{Width: style.Px(microIconSize), Height: style.Px(microIconSize), TextColor: ThemeSecondaryText()})
@@ -781,7 +783,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 						kanbanMu.Lock()
 						ks.automationSearch = ""
 						kanbanMu.Unlock()
-						s.invalidate()
+						s.invalidateKanban()
 					}})
 				})
 				return
@@ -821,7 +823,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 						ks.viewFilter = ""
 						ks.goalDetailOpen = true
 						kanbanMu.Unlock()
-						s.invalidate()
+						s.invalidateKanban()
 					}).Children(func() {
 						ui.Icon(IconOctagonAlert()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeWarning()})
 						ui.Text(title).Style(ui.Style{MaxLines: 1, TextColor: ThemePrimaryText()})
@@ -837,7 +839,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 				if title == "" {
 					title = goal.Prompt
 				}
-				ui.ButtonBase().Key("kanban-selected-goal-" + goal.ID).Label(locale.T("swmGoalDetailA11y", "title", title)).Style(ui.Style{Width: style.Fill, Height: style.Px(ControlMD), NoShrink: true, Align: style.Center}.With(motionCollapse())).OnClick(func() { kanbanMu.Lock(); ks.goalDetailOpen = true; kanbanMu.Unlock(); s.invalidate() }).Children(func() {
+				ui.ButtonBase().Key("kanban-selected-goal-" + goal.ID).Label(locale.T("swmGoalDetailA11y", "title", title)).Style(ui.Style{Width: style.Fill, Height: style.Px(ControlMD), NoShrink: true, Align: style.Center}.With(motionCollapse())).OnClick(func() { kanbanMu.Lock(); ks.goalDetailOpen = true; kanbanMu.Unlock(); s.invalidateKanban() }).Children(func() {
 					ui.Textf("%s · %d/%d", title, goal.Done, goal.Total).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
 				})
 				break
@@ -925,7 +927,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 							ks.viewFilter = ""
 							ks.originFilter = ""
 							kanbanMu.Unlock()
-							s.invalidate()
+							s.invalidateKanban()
 						}})
 					},
 				}).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center})
@@ -990,7 +992,7 @@ func renderKanbanOriginFilterBar(s *chatState, ks *kanbanState, originFilter str
 						kanbanMu.Lock()
 						ks.originFilter = opt.value
 						kanbanMu.Unlock()
-						s.invalidate()
+						s.invalidateKanban()
 					},
 				}).Label(opt.key)
 			}

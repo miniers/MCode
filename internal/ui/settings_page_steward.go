@@ -86,6 +86,7 @@ func stewardMainSection() settingsSection {
 				st.cfgMu.Unlock()
 				st.mu.Unlock()
 				st.save()
+				st.publish(settingsDomainCfg, settingsDomainPage)
 				invalidateStewardEnabledState(st.chat)
 			})},
 		// 昵称：允许留空，留空时界面各处都显示默认名「总管」。
@@ -148,7 +149,9 @@ var stewardModelSection = settingsSection{
 // 选过之后可退回自动。
 func renderStewardTaskModelControl(st *SettingsState) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainSwarm).Get()
+		st.domainSignal(settingsDomainCfg).Get()
+		st.domainSignal(settingsDomainProviders).Get()
 		catalog := settingsModelPickerCatalog(st)
 		sel := stewardTaskModelSelection(st.cfg, catalog)
 		pairs := readySwarmPairs(st.cfg, st.cfg.Orchestration.Pairs, catalog.Providers, catalog.Pins)
@@ -215,7 +218,8 @@ func renderStewardTaskModelControl(st *SettingsState) {
 // renderStewardModelControl 画模型胶囊，以及选过模型后出现的「自动」退回按钮。
 func renderStewardModelControl(st *SettingsState) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainCfg).Get()
+		st.domainSignal(settingsDomainProviders).Get()
 		catalog := frontdeskModelPickerCatalog(settingsModelPickerCatalog(st), st.cfg)
 		sel := stewardModelSelection(st.cfg, catalog)
 		ui.Row().Key("wrap-steward-model").

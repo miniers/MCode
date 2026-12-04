@@ -554,7 +554,7 @@ func openAttachmentPreviewForComposer(s *chatState, focusLocalID string, focusSn
 	st.mu.Unlock()
 
 	ensureAttachmentPreviewItemReady(s, st, gen, focusIdx)
-	s.invalidate()
+	s.attachmentInvalidate()
 }
 
 // openTimelineAttachmentPreview 从已发送消息的文件胶囊打开只读分类预览弹窗。
@@ -625,7 +625,7 @@ func openTimelineAttachmentPreview(s *chatState, threadID string, m Message, foc
 	st.mu.Unlock()
 
 	ensureAttachmentPreviewItemReady(s, st, gen, focusIdx)
-	s.invalidate()
+	s.attachmentInvalidate()
 }
 
 func closeAttachmentPreview(s *chatState) {
@@ -650,7 +650,7 @@ func closeAttachmentPreview(s *chatState) {
 	st.mdEditText = ""
 	st.mu.Unlock()
 	if wasOpen {
-		s.invalidate()
+		s.attachmentInvalidate()
 	}
 }
 
@@ -684,7 +684,7 @@ func stepAttachmentPreview(s *chatState, delta int) {
 	st.mu.Unlock()
 
 	ensureAttachmentPreviewItemReady(s, st, gen, idx)
-	s.invalidate()
+	s.attachmentInvalidate()
 }
 
 func ensureAttachmentPreviewItemReady(s *chatState, st *attachmentPreviewState, gen uint64, idx int) {
@@ -802,7 +802,7 @@ func loadPendingArchivePreview(s *chatState, st *attachmentPreviewState, gen uin
 		cur.ArchiveRows = flattenArchiveTree(tree, cur.ArchiveCollapsed)
 	}
 	st.mu.Unlock()
-	s.invalidate()
+	s.attachmentInvalidate()
 }
 
 func setAttachmentPreviewArchiveError(s *chatState, st *attachmentPreviewState, gen uint64, idx int, reason string) {
@@ -815,7 +815,7 @@ func setAttachmentPreviewArchiveError(s *chatState, st *attachmentPreviewState, 
 		st.items[idx].LoadErr = reason
 	}
 	st.mu.Unlock()
-	s.invalidate()
+	s.attachmentInvalidate()
 }
 
 func loadPendingTextPreview(s *chatState, st *attachmentPreviewState, gen uint64, idx int, item attachPreviewItem) {
@@ -826,7 +826,7 @@ func loadPendingTextPreview(s *chatState, st *attachmentPreviewState, gen uint64
 			st.items[idx].LoadErr = reason
 		}
 		st.mu.Unlock()
-		s.invalidate()
+		s.attachmentInvalidate()
 	}
 
 	f, err := os.Open(item.SourcePath)
@@ -887,7 +887,7 @@ func loadPendingTextPreview(s *chatState, st *attachmentPreviewState, gen uint64
 		cur.Truncated = cur.Truncated || truncated
 	}
 	st.mu.Unlock()
-	s.invalidate()
+	s.attachmentInvalidate()
 }
 
 func loadPendingImagePreview(s *chatState, st *attachmentPreviewState, gen uint64, idx int, item attachPreviewItem) {
@@ -898,7 +898,7 @@ func loadPendingImagePreview(s *chatState, st *attachmentPreviewState, gen uint6
 			st.items[idx].LoadErr = reason
 		}
 		st.mu.Unlock()
-		s.invalidate()
+		s.attachmentInvalidate()
 	}
 
 	f, err := os.Open(item.SourcePath)
@@ -937,7 +937,7 @@ func loadPendingImagePreview(s *chatState, st *attachmentPreviewState, gen uint6
 		st.items[idx].ImageSrc = bmp
 	}
 	st.mu.Unlock()
-	s.invalidate()
+	s.attachmentInvalidate()
 }
 
 func loadSentAttachmentPreview(s *chatState, st *attachmentPreviewState, gen uint64, idx int, item attachPreviewItem) {
@@ -954,7 +954,7 @@ func loadSentAttachmentPreview(s *chatState, st *attachmentPreviewState, gen uin
 			st.items[idx].LoadErr = errMsg
 		}
 		st.mu.Unlock()
-		s.invalidate()
+		s.attachmentInvalidate()
 		return
 	}
 	if strings.TrimSpace(mimeType) == "" {
@@ -1049,7 +1049,7 @@ func loadSentAttachmentPreview(s *chatState, st *attachmentPreviewState, gen uin
 		cur.ArchiveRows = flattenArchiveTree(archiveTree, cur.ArchiveCollapsed)
 	}
 	st.mu.Unlock()
-	s.invalidate()
+	s.attachmentInvalidate()
 }
 
 func computeBinarySHA256Async(s *chatState, st *attachmentPreviewState, gen uint64, idx int, sourcePath string, raw []byte) {
@@ -1068,7 +1068,7 @@ func computeBinarySHA256Async(s *chatState, st *attachmentPreviewState, gen uint
 		st.items[idx].RawBytes = nil
 	}
 	st.mu.Unlock()
-	s.invalidate()
+	s.attachmentInvalidate()
 }
 
 // replacePendingAttachmentWithText 用裁剪后的文本替换指定待发附件（沿用 removeAttachment 与 addAttachmentToThreadID）。
@@ -1124,7 +1124,7 @@ func selectCodePreviewLine(s *chatState, st *attachmentPreviewState, lineNum int
 	}
 	st.mu.Unlock()
 	if s != nil {
-		s.invalidate()
+		s.attachmentInvalidate()
 	}
 }
 
@@ -1204,7 +1204,7 @@ func renderAttachmentPreviewModal(s *chatState) {
 		return st, snap, sending, open
 	}
 	ui.Watch(func() bool {
-		s.track()
+		s.attachmentSignal().Get()
 		_, _, _, open := readState()
 		return open
 	}, func(open, _ bool) {
@@ -1243,7 +1243,7 @@ func renderAttachmentPreviewModal(s *chatState) {
 		bodyOp := ui.NewAnimated(float32(1), ui.Animation{Duration: DurFast, Ease: EaseOut})
 		mdOp := ui.NewAnimated(float32(1), ui.Animation{Duration: DurFast, Ease: EaseOut})
 		ui.Watch(func() uint64 {
-			s.track()
+			s.attachmentSignal().Get()
 			_, snap, _, open := readState()
 			if !open || snap.index < 0 || snap.index >= len(snap.items) {
 				return 0
@@ -1270,7 +1270,7 @@ func renderAttachmentPreviewModal(s *chatState) {
 			}
 		})
 		ui.Watch(func() uint64 {
-			s.track()
+			s.attachmentSignal().Get()
 			_, snap, _, open := readState()
 			if !open || snap.index < 0 || snap.index >= len(snap.items) {
 				return 0
@@ -1320,7 +1320,7 @@ func renderAttachmentPreviewModal(s *chatState) {
 			})
 		card.Children(func() {
 			ui.Dynamic(func() {
-				s.track()
+				s.attachmentSignal().Get()
 				st, snap, sending, open := readState()
 				if !open || st == nil {
 					return
@@ -1739,7 +1739,7 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 						}
 						st.mdSwitchGen++
 						st.mu.Unlock()
-						s.invalidate()
+						s.attachmentInvalidate()
 					},
 				})
 			})
@@ -1955,7 +1955,7 @@ func renderAttachPreviewLog(s *chatState, st *attachmentPreviewState, bodyWrap u
 					}
 					st.mu.Unlock()
 					s.setToast(locale.T("cmpAttachLogTrimmed"))
-					s.invalidate()
+					s.attachmentInvalidate()
 				},
 			})
 		}
@@ -2296,7 +2296,7 @@ func toggleArchiveDirCollapsed(s *chatState, st *attachmentPreviewState, idx int
 	}
 	st.mu.Unlock()
 	if s != nil {
-		s.invalidate()
+		s.attachmentInvalidate()
 	}
 }
 
@@ -2318,7 +2318,7 @@ func toggleArchiveEntrySelected(s *chatState, st *attachmentPreviewState, idx in
 	}
 	st.mu.Unlock()
 	if s != nil {
-		s.invalidate()
+		s.attachmentInvalidate()
 	}
 }
 
@@ -2353,7 +2353,7 @@ func startExtractArchiveSelection(s *chatState, st *attachmentPreviewState, idx 
 	threadID := st.threadID
 	st.mu.Unlock()
 
-	s.invalidate()
+	s.attachmentInvalidate()
 	go extractSelectedArchiveEntries(s, st, gen, idx, archiveName, sourcePath, threadID, paths)
 }
 
@@ -2370,7 +2370,7 @@ func extractSelectedArchiveEntries(s *chatState, st *attachmentPreviewState, gen
 		if len(failed) > 0 {
 			s.setAttachmentNotice(formatRejectionNotice(failed))
 		}
-		s.invalidate()
+		s.attachmentInvalidate()
 	}
 
 	if sourcePath == "" {

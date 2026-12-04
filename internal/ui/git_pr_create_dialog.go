@@ -78,7 +78,7 @@ func openGitPRCreateDialog(s *chatState, threadID string) {
 	ps.prCreate = d
 	d.loadBranches()
 	d.generate()
-	s.invalidate()
+	invalidateGitPaneArea(s, "pr-create")
 }
 
 func (d *gitPRCreateDialog) close() {
@@ -96,7 +96,7 @@ func (d *gitPRCreateDialog) close() {
 	d.generating, d.pushing, d.creating, d.baseMenuOpen = false, false, false, false
 	d.mu.Unlock()
 	modalDragReset(modalDragGitPRCreate)
-	d.s.invalidate()
+	invalidateGitPaneArea(d.s, "pr-create")
 }
 
 func (d *gitPRCreateDialog) loadBranches() {
@@ -141,7 +141,7 @@ func (d *gitPRCreateDialog) loadBranches() {
 			d.base = defaultPRBaseBranch(filtered)
 		}
 		d.mu.Unlock()
-		d.s.invalidate()
+		invalidateGitPaneArea(d.s, "pr-create")
 	}()
 }
 
@@ -178,7 +178,7 @@ func (d *gitPRCreateDialog) generate() {
 			d.title, d.body = strings.TrimSpace(title), strings.TrimSpace(body)
 		}
 		d.mu.Unlock()
-		d.s.invalidate()
+		invalidateGitPaneArea(d.s, "pr-create")
 	}()
 }
 
@@ -200,7 +200,7 @@ func (d *gitPRCreateDialog) submit() {
 		if target == "" {
 			d.err = locale.T("gitNoRecognizedRemoteURL")
 			d.mu.Unlock()
-			d.s.invalidate()
+			invalidateGitPaneArea(d.s, "pr-create")
 			return
 		}
 		if !needsPush {
@@ -212,7 +212,7 @@ func (d *gitPRCreateDialog) submit() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		d.cancel, d.pushing, d.err = cancel, true, ""
 		d.mu.Unlock()
-		d.s.invalidate()
+		invalidateGitPaneArea(d.s, "pr-create")
 		go func() {
 			defer cancel()
 			err := d.s.client.GitPush(ctx, d.threadID)
@@ -233,9 +233,10 @@ func (d *gitPRCreateDialog) submit() {
 			}
 			d.mu.Unlock()
 			if pushed {
+				invalidateGitPaneArea(d.s, "pr-create")
 				d.s.gitChanged(d.threadID)
 			} else {
-				d.s.invalidate()
+				invalidateGitPaneArea(d.s, "pr-create")
 			}
 		}()
 		return
@@ -251,7 +252,7 @@ func (d *gitPRCreateDialog) submit() {
 		d.creating = true
 	}
 	d.mu.Unlock()
-	d.s.invalidate()
+	invalidateGitPaneArea(d.s, "pr-create")
 
 	go func() {
 		defer cancel()
@@ -269,7 +270,7 @@ func (d *gitPRCreateDialog) submit() {
 				d.cancel, d.pushing, d.creating = nil, false, false
 				d.err = git.ClassifyError(err).Title
 				d.mu.Unlock()
-				d.s.invalidate()
+				invalidateGitPaneArea(d.s, "pr-create")
 				return
 			}
 			d.mu.Lock()
@@ -282,7 +283,7 @@ func (d *gitPRCreateDialog) submit() {
 			d.state.HasUpstream = true
 			d.state.Ahead = 0
 			d.mu.Unlock()
-			d.s.invalidate()
+			invalidateGitPaneArea(d.s, "pr-create")
 		}
 
 		prURL, err := prClient.GitPRCreate(ctx, d.threadID, title, body, base)
@@ -307,13 +308,14 @@ func (d *gitPRCreateDialog) submit() {
 				d.err = err.Error()
 			}
 			d.mu.Unlock()
-			d.s.invalidate()
+			invalidateGitPaneArea(d.s, "pr-create")
 			return
 		}
 
 		d.createdURL = strings.TrimSpace(prURL)
 		d.createdNumber = parsePRNumberFromURL(d.createdURL)
 		d.mu.Unlock()
+		invalidateGitPaneArea(d.s, "pr-create")
 		d.s.gitChanged(d.threadID)
 	}()
 }
@@ -323,6 +325,12 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 		return
 	}
 	c := ui.Current()
+	d.s.bindUIContext(c)
+	if ps := getGitPaneState(d.s); ps != nil {
+		ps.mu.Lock()
+		ps.uiContext = c
+		ps.mu.Unlock()
+	}
 	openSig := ui.NewSignal(false)
 	titleSig := ui.NewSignal("")
 	bodySig := ui.NewSignal("")
@@ -331,7 +339,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 	baseMenuOpenSig := ui.NewSignal(false)
 
 	ui.Watch(func() uint64 {
-		d.s.track()
+		gitPaneAreaSignal(d.s, "pr-create").Get()
 		return d.s.rev.n.Load()
 	}, func(_, _ uint64) {
 		d.mu.Lock()
@@ -400,7 +408,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 			}.With(motionDialog())
 		}).Children(func() {
 			hasCreated := func() bool {
-				d.s.track()
+				gitPaneAreaSignal(d.s, "pr-create").Get()
 				d.mu.Lock()
 				ok := d.createdURL != "" || d.createdNumber > 0
 				d.mu.Unlock()
@@ -408,7 +416,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 			}
 			ui.Show(hasCreated, func() {
 				ui.Dynamic(func() {
-					d.s.track()
+					gitPaneAreaSignal(d.s, "pr-create").Get()
 					d.mu.Lock()
 					createdURL, createdNumber := d.createdURL, d.createdNumber
 					d.mu.Unlock()
@@ -464,14 +472,14 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 				})
 			}, func() {
 				isBusy := func() bool {
-					d.s.track()
+					gitPaneAreaSignal(d.s, "pr-create").Get()
 					d.mu.Lock()
 					b := d.pushing || d.creating
 					d.mu.Unlock()
 					return b
 				}
 				isGenerating := func() bool {
-					d.s.track()
+					gitPaneAreaSignal(d.s, "pr-create").Get()
 					d.mu.Lock()
 					g := d.generating
 					d.mu.Unlock()
@@ -479,7 +487,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 				}
 				ui.Column().Key("git-pr-create-form").Style(ui.Style{Width: style.Fill, Gap: Space4}.With(motionFeedback())).Children(func() {
 					headDisplay := func() string {
-						d.s.track()
+						gitPaneAreaSignal(d.s, "pr-create").Get()
 						d.mu.Lock()
 						st := d.state
 						d.mu.Unlock()
@@ -540,7 +548,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 									})
 							})
 							appPopover(baseBtn, baseMenuOpenSig, func() {
-								d.s.invalidate()
+								invalidateGitPaneArea(d.s, "pr-create")
 							}, func() {
 								popoverCard(ui.Column().Key("git-pr-create-base-menu")).
 									Style(ui.Style{Width: 220, Padding: style.Pad(Space1), Gap: Space0}).
@@ -571,7 +579,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 																d.baseMenuOpen = false
 																d.mu.Unlock()
 																baseMenuOpenSig.Set(false)
-																d.s.invalidate()
+																invalidateGitPaneArea(d.s, "pr-create")
 															},
 														})
 													}
@@ -631,7 +639,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 					})
 
 					ui.Dynamic(func() {
-						d.s.track()
+						gitPaneAreaSignal(d.s, "pr-create").Get()
 						d.mu.Lock()
 						errText := d.err
 						d.mu.Unlock()
@@ -651,7 +659,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 							OnClick: d.close,
 						})
 						ui.Dynamic(func() {
-							d.s.track()
+							areaVersion := gitPaneAreaSignal(d.s, "pr-create").Get()
 							d.mu.Lock()
 							st := d.state
 							d.mu.Unlock()
@@ -664,7 +672,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 								tip = locale.T("gitGeneratingPRContent")
 							}
 							Button(ButtonOpts{
-								Key:      "git-pr-create-submit",
+								Key:      "git-pr-create-submit-" + strconv.FormatUint(areaVersion, 10),
 								Text:     submitText,
 								Variant:  ButtonPrimary,
 								Disabled: func() bool { return strings.TrimSpace(titleSig.Get()) == "" || isGenerating() || isBusy() },

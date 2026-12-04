@@ -86,6 +86,9 @@ func TestComposerRunningChangesCapsule(t *testing.T) {
 		{NewPath: "b.go", IsDeferred: true, Additions: 1, Deletions: 0},
 	}}
 	s.mu.Unlock()
+	s.publishCatalog()
+	s.publishTimeline()
+	s.publishComposerAux()
 	s.invalidate()
 
 	waitFor(t, tt, func() bool { return hasText(tt, "2 个文件") })
@@ -106,6 +109,9 @@ func TestComposerRunningChangesCapsule(t *testing.T) {
 	s.mu.Lock()
 	seedCapsuleThread(s, false, "")
 	s.mu.Unlock()
+	s.publishCatalog()
+	s.publishTimeline()
+	s.publishComposerAux()
 	s.invalidate()
 
 	waitFor(t, tt, func() bool { _, ok := tt.Find("运行中改动"); return !ok })

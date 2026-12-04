@@ -118,13 +118,13 @@ func kanbanBatchRun(s *chatState, kind string, tasks []KanbanTask) {
 			return
 		}
 		s.refreshKanban()
-		s.invalidate()
+		s.invalidateKanban()
 	}()
 }
 
 func renderKanbanSelectionBar(s *chatState, ks *kanbanState) {
 	ui.Dynamic(func() {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanKeyboardMu.Lock()
 		var tasks []KanbanTask
 		if keyboard := kanbanKeyboardStates[s]; keyboard != nil {
@@ -178,7 +178,7 @@ func renderKanbanSelectionBar(s *chatState, ks *kanbanState) {
 							st.confirmDelete = len(deletable)
 						}
 						kanbanBatchMu.Unlock()
-						s.invalidate()
+						s.invalidateKanban()
 					},
 				})
 				clearSel := locale.T("swmKanbanClearSelection")
@@ -188,7 +188,7 @@ func renderKanbanSelectionBar(s *chatState, ks *kanbanState) {
 					Disabled: func() bool { return running },
 					Variant:  ButtonSecondary,
 					Size:     ControlSM,
-					OnClick:  func() { kanbanKeyboardClearSelection(s); s.invalidate() },
+					OnClick:  func() { kanbanKeyboardClearSelection(s); s.invalidateKanban() },
 				})
 				if failed > 0 {
 					Button(ButtonOpts{Text: locale.T("swmKanbanBatchFailedCount", "count", failed), OnClick: func() {
@@ -197,7 +197,7 @@ func renderKanbanSelectionBar(s *chatState, ks *kanbanState) {
 							st.expanded = !st.expanded
 						}
 						kanbanBatchMu.Unlock()
-						s.invalidate()
+						s.invalidateKanban()
 					}, Variant: ButtonGhost, Size: ControlSM})
 				}
 			})
@@ -236,7 +236,7 @@ func renderKanbanSelectionBar(s *chatState, ks *kanbanState) {
 						st.confirmDelete = 0
 					}
 					kanbanBatchMu.Unlock()
-					s.invalidate()
+					s.invalidateKanban()
 				},
 			})
 		}

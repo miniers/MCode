@@ -156,20 +156,38 @@ func renderQuickReplies(s *chatState) {
 	if s == nil || s.embeddedBee {
 		return
 	}
-	ui.Dynamic(func() {
-		s.track()
-		items := quickReplyItemsFor(s)
-		if len(items) == 0 || !s.quickRepliesVisible() {
-			return
+	type indexedQuickReply struct {
+		idx  int
+		item quickReplyItem
+	}
+	itemsMemo := ui.NewMemoFunc(func() []indexedQuickReply {
+		_ = s.selectionSignal().Get()
+		_ = s.catalogSignal().Get()
+		_ = s.timelineSignal().Get()
+		_ = s.composerInputSignal().Get()
+		_ = s.composerAuxSignal().Get()
+		if !s.quickRepliesVisible() {
+			return nil
 		}
+		raw := quickReplyItemsFor(s)
+		out := make([]indexedQuickReply, len(raw))
+		for i, item := range raw {
+			out[i] = indexedQuickReply{idx: i, item: item}
+		}
+		return out
+	}, slices.Equal)
+
+	ui.Show(func() bool { return len(itemsMemo.Get()) > 0 }, func() {
 		ui.Row().Key("composer-quick-replies").
 			Style(ui.Style{Wrap: true, Gap: Space3}).
 			PassThrough().
 			Children(func() {
-				for i, item := range items {
-					item := item
+				ui.For(itemsMemo.Get, func(entry indexedQuickReply) string {
+					return fmt.Sprintf("%d\x00%s\x00%s", entry.idx, entry.item.Label, entry.item.Message)
+				}, func(entry indexedQuickReply) {
+					item := entry.item
 					var btn ui.Element
-					btn = ui.ButtonBase().Key(fmt.Sprintf("composer-quick-reply-%d", i)).
+					btn = ui.ButtonBase().Key(fmt.Sprintf("composer-quick-reply-%d", entry.idx)).
 						Label(item.Label).
 						Tooltip(item.Message).
 						OnClick(func() {
@@ -195,7 +213,7 @@ func renderQuickReplies(s *chatState) {
 								return ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, TextColor: ThemeSecondaryText()}
 							})
 					})
-				}
+				})
 			})
 	})
 }

@@ -580,7 +580,7 @@ func renderPageArchive(st *SettingsState) {
 		Children(func() {
 			querySig := ui.NewSignal(initialView.query)
 			ui.Watch(func() string {
-				st.track()
+				st.domainSignal(settingsDomainPage).Get()
 				globalArchiveState.mu.Lock()
 				q := globalArchiveState.query
 				globalArchiveState.mu.Unlock()
@@ -607,7 +607,7 @@ func renderPageArchive(st *SettingsState) {
 			})
 
 			ui.Show(func() bool {
-				st.track()
+				st.domainSignal(settingsDomainPage).Get()
 				return len(archivePageData(st).threads) > 0
 			}, func() {
 				Button(ButtonOpts{
@@ -617,7 +617,7 @@ func renderPageArchive(st *SettingsState) {
 					Variant: ButtonDanger,
 					Size:    ControlMD,
 					Disabled: func() bool {
-						st.track()
+						st.domainSignal(settingsDomainPage).Get()
 						return archivePageData(st).deletingAll
 					},
 					OnClick: func() { requestArchiveDeleteAll(st) },
@@ -627,7 +627,7 @@ func renderPageArchive(st *SettingsState) {
 
 	renderSettingsSection("sec-archive-list", locale.T("setExtArchivedChats"), func() {
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
 			view := archivePageData(st)
 
 			if view.deletingAll {
@@ -721,7 +721,7 @@ func renderPageArchive(st *SettingsState) {
 
 	// 弹窗确认
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		view := archivePageData(st)
 		if view.deleteModalOpen && view.deleteTarget != nil {
 			renderArchiveDeleteModal(st, view.deleteTarget, &globalArchiveState.deleteModal)
@@ -752,7 +752,7 @@ func renderAutoDormantControl(st *SettingsState) {
 		options = append(options, locale.T("setExtDaysCount", "count", d))
 	}
 	readOpt := func() (int, string) {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		st.cfgMu.Lock()
 		days := st.cfg.Archive.AutoDormantDays()
 		st.cfgMu.Unlock()

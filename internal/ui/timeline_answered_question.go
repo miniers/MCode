@@ -258,6 +258,7 @@ func (s *chatState) toggleAnsweredQuestion(id string) {
 	s.expandedReasoning[k] = !s.expandedReasoning[k]
 	s.mu.Unlock()
 	s.holdChatPlace()
+	s.publishTimeline()
 	s.invalidate()
 }
 
@@ -275,7 +276,7 @@ func renderAnsweredQuestionCard(s *chatState, q answeredQuestion) {
 			return false
 		}
 		if s != nil {
-			s.track()
+			_ = s.timelineSignal().Get()
 		}
 		s.mu.Lock()
 		v := s.expandedReasoning[answeredQuestionExpandedKey(id)]
@@ -346,7 +347,7 @@ func renderAnsweredQuestionToggle(s *chatState, key, id string, n int, open bool
 		if s == nil {
 			return open
 		}
-		s.track()
+		_ = s.timelineSignal().Get()
 		s.mu.Lock()
 		v := s.expandedReasoning[answeredQuestionExpandedKey(id)]
 		s.mu.Unlock()

@@ -683,7 +683,7 @@ func TestReviewPRAIAutoImport(t *testing.T) {
 		dp.prAIErr = "自动导入失败"
 		dp.prAIErrNumber = 7
 		diffPanelMu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "pane")
 		tt.Frame()
 		if !hasText(tt, "自动导入失败") || !hasText(tt, "重试") {
 			t.Fatal("错误态未显示错误文字或重试按钮")

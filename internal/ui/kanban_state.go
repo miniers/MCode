@@ -51,11 +51,13 @@ func setKanbanPickerMenuOpen(s *chatState, open bool) {
 	if open {
 		st.pickerList.reset()
 	}
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 // TODO(mygo 1.0): listScroll 与 goalDetailScroll 被 _test.go 引用，暂保持值类型 ui.ScrollState，需改成 *ui.ScrollState 时再同步调整测试。
 type kanbanState struct {
+	uiRevision    uint64
+	uiSignal      *ui.Signal[uint64]
 	listScroll    ui.ScrollState
 	columnsScroll ui.ScrollState
 	columnScroll  map[string]*ui.ScrollState
@@ -170,6 +172,42 @@ type kanbanState struct {
 	detailCancel        context.CancelFunc
 	detailLogLoaded     bool
 	detailDiffLoaded    bool
+}
+
+// kanbanStateSignal 返回看板专用的 UI 修订信号。
+func kanbanStateSignal(s *chatState) *ui.Signal[uint64] {
+	ks := getKanbanState(s)
+	kanbanMu.Lock()
+	defer kanbanMu.Unlock()
+	if ks.uiSignal == nil {
+		ks.uiSignal = ui.NewSignal(ks.uiRevision)
+	}
+	return ks.uiSignal
+}
+
+// invalidateKanban 发布看板变化，并保留其他依赖全局修订号的界面刷新。
+func (s *chatState) invalidateKanban() {
+	if s == nil {
+		return
+	}
+	ks := getKanbanState(s)
+	kanbanMu.Lock()
+	ks.uiRevision++
+	revision, signal := ks.uiRevision, ks.uiSignal
+	kanbanMu.Unlock()
+	s.invalidate()
+	publishStewardState(s)
+	if signal == nil {
+		return
+	}
+	postFileManagerUI(s, nil, func() {
+		kanbanMu.Lock()
+		current := ks.uiRevision == revision && ks.uiSignal == signal
+		kanbanMu.Unlock()
+		if current {
+			signal.Set(revision)
+		}
+	})
 }
 
 func kanbanTaskBusy(ks *kanbanState, taskID string) bool {

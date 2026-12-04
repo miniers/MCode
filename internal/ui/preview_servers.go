@@ -256,7 +256,7 @@ func browserServerDiscoveryTick(s *chatState, threadID string) {
 					return
 				}
 				if changed {
-					s.invalidate()
+					s.previewInvalidate()
 				}
 			}
 			timer := time.NewTimer(interval)
@@ -275,7 +275,7 @@ func renderBrowserServerCandidates(s *chatState, threadID string, quickPorts []s
 	numAnim := newMotionNumber()
 	ui.Dynamic(func() {
 		if s != nil {
-			s.track()
+			s.previewSignal().Get()
 		}
 		if s != nil && threadID != "" {
 			s.mu.Lock()

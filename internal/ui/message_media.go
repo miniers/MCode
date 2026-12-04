@@ -155,6 +155,7 @@ func prefetchMessageMedia(s *chatState, threadID, messageID, mediaID, variant st
 			e.errText = errText
 		}
 		e.mu.Unlock()
+		s.publishTimeline()
 		s.invalidate()
 	}()
 }

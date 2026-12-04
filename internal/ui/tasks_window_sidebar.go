@@ -50,7 +50,7 @@ func renderTasksWindowSidebar(s *chatState, ks *kanbanState, p kanbanModalBodyPr
 		ui.Box().Key("tasks-sidebar-titlebar").Style(ui.Style{Height: style.Px(HeaderHeight), Width: style.Fill}).DragWindow()
 		ui.Column().Key("tasks-sidebar-destinations").Style(ui.Style{Width: style.Fill}).Children(func() {
 			ui.Dynamic(func() {
-				s.track()
+				kanbanStateSignal(s).Get()
 				kanbanMu.Lock()
 				destination := ks.destination
 				kanbanMu.Unlock()
@@ -69,7 +69,7 @@ func renderTasksWindowSidebar(s *chatState, ks *kanbanState, p kanbanModalBodyPr
 		}).Children(func() {
 			ui.ScrollView().Key("tasks-sidebar-project-scroll").Children(func() {
 				ui.Dynamic(func() {
-					s.track()
+					kanbanStateSignal(s).Get()
 					tasksSidebarRow("tasks-sidebar-project-all", locale.T("sideTasksAllProjects"), 0, p.scopeID == "", nil, func() { s.setKanbanScope("", true) })
 					s.mu.Lock()
 					projects := append([]Project(nil), s.projects...)
@@ -82,7 +82,7 @@ func renderTasksWindowSidebar(s *chatState, ks *kanbanState, p kanbanModalBodyPr
 			})
 		})
 		ui.Dynamic(func() {
-			s.track()
+			kanbanStateSignal(s).Get()
 			kanbanMu.Lock()
 			viewFilter := ks.viewFilter
 			kanbanMu.Unlock()
@@ -94,13 +94,13 @@ func renderTasksWindowSidebar(s *chatState, ks *kanbanState, p kanbanModalBodyPr
 						kanbanMu.Lock()
 						ks.goalID, ks.viewFilter = "", ""
 						kanbanMu.Unlock()
-						s.invalidate()
+						s.invalidateKanban()
 					})
 					tasksSidebarRow("tasks-sidebar-attention", locale.T("sideTasksAttentionTasks"), tasksAttentionCount(p.board), viewFilter == "attention", nil, func() {
 						kanbanMu.Lock()
 						ks.goalID, ks.viewFilter = "", "attention"
 						kanbanMu.Unlock()
-						s.invalidate()
+						s.invalidateKanban()
 					})
 					if len(p.board.Goals) > 0 {
 						ui.Column().Key("tasks-sidebar-goals").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Padding: style.Pad(Space5, 0, 0, 0)}).Children(func() {
@@ -120,14 +120,14 @@ func renderTasksWindowSidebar(s *chatState, ks *kanbanState, p kanbanModalBodyPr
 											kanbanMu.Lock()
 											ks.goalID, ks.viewFilter, ks.goalDetailOpen = goal.ID, "", true
 											kanbanMu.Unlock()
-											s.invalidate()
+											s.invalidateKanban()
 										}
 									}
 									tasksSidebarRow("tasks-sidebar-goal-"+goal.ID, title, 0, p.goalID == goal.ID, confirm, func() {
 										kanbanMu.Lock()
 										ks.goalID, ks.viewFilter, ks.goalDetailOpen = goal.ID, "", false
 										kanbanMu.Unlock()
-										s.invalidate()
+										s.invalidateKanban()
 									})
 								}
 							})

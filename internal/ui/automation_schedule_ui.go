@@ -155,7 +155,7 @@ func (as *automationState) updateSchedulePreview(s *chatState) {
 				as.previewErr = ""
 			}
 			as.previewVisible = err == nil && (len(result.Times) > 0 || result.Exhausted)
-			s.invalidate()
+			s.invalidateKanban()
 		})
 	})
 }
@@ -359,7 +359,7 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 
 	refreshPreview := func() {
 		as.updateSchedulePreview(s)
-		s.invalidate()
+		s.invalidateKanban()
 	}
 
 	typeReady := false
@@ -440,7 +440,7 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 		cronExpr, onceDateStr, timezone                      string
 	}
 	ui.Watch(func() scheduleDraftView {
-		s.track()
+		kanbanStateSignal(s).Get()
 		unit := as.intervalUnit
 		if unit == "" {
 			unit = "m"
@@ -487,7 +487,7 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 
 	schedErrText := func(key string) {
 		ui.Dynamic(func() {
-			s.track()
+			kanbanStateSignal(s).Get()
 			if msg := as.scheduleErrors[key]; msg != "" {
 				ui.Text(msg).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
 			}
@@ -501,7 +501,7 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 			ui.Select(typeSig, typeLabels).Key("automation-sched-type-select").Label(locale.T("swmAutoSchedTypeA11y")).Style(ui.Style{MinWidth: 150})
 			ui.Column().Key("form-sched-params").
 				Children(func() {
-					ui.Show(func() bool { s.track(); return as.scheduleType == "interval" }, func() {
+					ui.Show(func() bool { kanbanStateSignal(s).Get(); return as.scheduleType == "interval" }, func() {
 						ui.Column().Key("sched-interval-group").
 							Style(ui.Style{Gap: Space1}).
 							Children(func() {
@@ -513,7 +513,10 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 							})
 					})
 
-					ui.Show(func() bool { s.track(); return as.scheduleType == "daily" || as.scheduleType == "weekdays" }, func() {
+					ui.Show(func() bool {
+						kanbanStateSignal(s).Get()
+						return as.scheduleType == "daily" || as.scheduleType == "weekdays"
+					}, func() {
 						ui.Column().Key("sched-time-group").
 							Style(ui.Style{Width: 150, Gap: Space1}).
 							Children(func() {
@@ -526,7 +529,7 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 							})
 					})
 
-					ui.Show(func() bool { s.track(); return as.scheduleType == "weekly" }, func() {
+					ui.Show(func() bool { kanbanStateSignal(s).Get(); return as.scheduleType == "weekly" }, func() {
 						ui.Row().Key("sched-weekly-group").
 							Style(ui.Style{Wrap: true, Gap: Space2}).
 							Children(func() {
@@ -549,7 +552,7 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 							})
 					})
 
-					ui.Show(func() bool { s.track(); return as.scheduleType == "cron" }, func() {
+					ui.Show(func() bool { kanbanStateSignal(s).Get(); return as.scheduleType == "cron" }, func() {
 						ui.Column().Key("sched-cron-group").
 							Style(ui.Style{Width: 210, Gap: Space1}).
 							Children(func() {
@@ -562,7 +565,7 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 							})
 					})
 
-					ui.Show(func() bool { s.track(); return as.scheduleType == "once" }, func() {
+					ui.Show(func() bool { kanbanStateSignal(s).Get(); return as.scheduleType == "once" }, func() {
 						ui.Column().Key("sched-once-group").
 							Style(ui.Style{Width: 200, Gap: Space1}).
 							Children(func() {
@@ -581,7 +584,7 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 		ui.TextInput(tzSig).Placeholder(locale.T("swmAutoTimezonePlaceholder")).Key("automation-timezone-input").Label(locale.T("swmAutoTimezone")).Style(ui.Style{Grow: 1})
 	})
 	ui.Dynamic(func() {
-		s.track()
+		kanbanStateSignal(s).Get()
 		if msg := as.scheduleErrors["timezone"]; msg != "" {
 			ui.Text(msg).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
 		}

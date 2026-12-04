@@ -90,7 +90,7 @@ func openGitHubClonePanel(s *chatState) {
 	if !cs.reposLoaded {
 		loadGitHubRepos(s, cs)
 	}
-	s.invalidate()
+	invalidateGitPaneArea(s, "clone")
 }
 
 // closeGitHubClonePanel 关闭克隆面板。
@@ -102,7 +102,7 @@ func closeGitHubClonePanel(s *chatState) {
 	cs.open = false
 	cs.errMsg = ""
 	cs.gitMissing = false
-	s.invalidate()
+	invalidateGitPaneArea(s, "clone")
 }
 
 // validateGitHubSegment 校验 owner 或仓库名只含 GitHub 允许的字符。
@@ -283,11 +283,12 @@ func loadGitHubRepos(s *chatState, cs *githubCloneState) {
 		return
 	}
 	cs.reposLoading = true
+	invalidateGitPaneArea(s, "clone")
 	results := cs.results
 	go func() {
 		repos, err := listGitHubRepos(context.Background())
 		results <- githubCloneResult{kind: "repos", repos: repos, err: err}
-		s.invalidate()
+		invalidateGitPaneArea(s, "clone")
 	}()
 }
 
@@ -321,7 +322,7 @@ func pickGitHubCloneDir(s *chatState, cs *githubCloneState) {
 		} else if ok && path != "" {
 			results <- githubCloneResult{kind: "dir", dir: path}
 		}
-		s.invalidate()
+		invalidateGitPaneArea(s, "clone")
 	}()
 }
 
@@ -334,24 +335,24 @@ func startGitHubClone(s *chatState, cs *githubCloneState) {
 	fullName, ok := parseGitHubRepo(cs.search)
 	if !ok {
 		cs.errMsg = locale.T("miscCloneEnterRepo")
-		s.invalidate()
+		invalidateGitPaneArea(s, "clone")
 		return
 	}
 	parentDir := strings.TrimSpace(cs.parentDir)
 	if parentDir == "" {
 		cs.errMsg = locale.T("miscCloneSelectDir")
-		s.invalidate()
+		invalidateGitPaneArea(s, "clone")
 		return
 	}
 	dir := cloneTargetDir(parentDir, fullName)
 	if dir == "" {
 		cs.errMsg = locale.T("miscCloneParseFailed")
-		s.invalidate()
+		invalidateGitPaneArea(s, "clone")
 		return
 	}
 	if _, err := os.Stat(dir); err == nil {
 		cs.errMsg = locale.T("miscCloneDirExists", "dir", dir)
-		s.invalidate()
+		invalidateGitPaneArea(s, "clone")
 		return
 	}
 
@@ -359,23 +360,23 @@ func startGitHubClone(s *chatState, cs *githubCloneState) {
 	cs.cloningName = fullName
 	cs.errMsg = ""
 	results := cs.results
-	s.invalidate()
+	invalidateGitPaneArea(s, "clone")
 
 	go func() {
 		ctx := context.Background()
 		if err := runGitClone(ctx, githubCloneURL(fullName), dir); err != nil {
 			results <- githubCloneResult{kind: "error", err: err, fullName: fullName}
-			s.invalidate()
+			invalidateGitPaneArea(s, "clone")
 			return
 		}
 		proj, err := s.client.AddProject(ctx, dir)
 		if err != nil {
 			results <- githubCloneResult{kind: "error", err: err, fullName: fullName, dir: dir}
-			s.invalidate()
+			invalidateGitPaneArea(s, "clone")
 			return
 		}
 		results <- githubCloneResult{kind: "cloned", dir: dir, fullName: fullName, project: proj}
-		s.invalidate()
+		invalidateGitPaneArea(s, "clone")
 	}()
 }
 
@@ -385,6 +386,7 @@ func drainGitHubCloneResults(s *chatState, cs *githubCloneState) {
 		return
 	}
 	// 克隆完成后需要按项目名切换，这里缓存 AddProject 的返回值。
+	reposChanged := false
 	for {
 		select {
 		case res := <-cs.results:
@@ -398,6 +400,7 @@ func drainGitHubCloneResults(s *chatState, cs *githubCloneState) {
 					cs.reposErr = ""
 					cs.repos = res.repos
 				}
+				reposChanged = true
 			case "dir":
 				cs.parentDir = res.dir
 				persistLastCloneDir(s, res.dir)
@@ -427,6 +430,9 @@ func drainGitHubCloneResults(s *chatState, cs *githubCloneState) {
 				cs.gitMissing = false
 			}
 		default:
+			if reposChanged {
+				publishGitPaneArea(getGitPaneState(s), "clone")
+			}
 			return
 		}
 	}
@@ -445,7 +451,7 @@ func renderGitHubClonePanel(s *chatState) {
 	openSig := ui.NewSignal(cs.open)
 	searchSig := ui.NewSignal(cs.search)
 	ui.Watch(func() bool {
-		s.track()
+		gitPaneAreaSignal(s, "clone").Get()
 		drainGitHubCloneResults(s, cs)
 		return cs.open
 	}, func(open, _ bool) {
@@ -532,7 +538,7 @@ func renderGitHubClonePanel(s *chatState) {
 						ui.ScrollView().Key("github-clone-repos-scroll").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 							ui.Column().Key("github-clone-repos-col").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1), Gap: Space0}).Children(func() {
 								ui.Dynamic(func() {
-									s.track()
+									gitPaneAreaSignal(s, "clone").Get()
 									query := strings.TrimSpace(searchSig.Get())
 									hasPasted, _ := parseGitHubRepo(query)
 									matches := 0
@@ -581,7 +587,7 @@ func renderGitHubClonePanel(s *chatState) {
 										return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()}
 									})
 								ui.Text(func() string {
-									s.track()
+									gitPaneAreaSignal(s, "clone").Get()
 									if cs.parentDir == "" {
 										return locale.T("miscCloneNoDir")
 									}
@@ -604,7 +610,7 @@ func renderGitHubClonePanel(s *chatState) {
 					Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
 					Children(func() {
 						ui.Dynamic(func() {
-							s.track()
+							gitPaneAreaSignal(s, "clone").Get()
 							if cs.errMsg != "" {
 								ui.Text(cs.errMsg).
 									Style(func() ui.Style {
@@ -621,7 +627,7 @@ func renderGitHubClonePanel(s *chatState) {
 										go func() {
 											if err := openTerminalScript("install-git", "winget install -e --id Git.Git --accept-source-agreements --accept-package-agreements"); err != nil {
 												cs.results <- githubCloneResult{kind: "install-error", err: err}
-												s.invalidate()
+												invalidateGitPaneArea(s, "clone")
 											}
 										}()
 									},
@@ -630,11 +636,11 @@ func renderGitHubClonePanel(s *chatState) {
 						})
 
 						canClone := func() bool {
-							s.track()
+							gitPaneAreaSignal(s, "clone").Get()
 							return !cs.cloning && strings.TrimSpace(searchSig.Get()) != "" && strings.TrimSpace(cs.parentDir) != ""
 						}
 						isCloning := func() bool {
-							s.track()
+							gitPaneAreaSignal(s, "clone").Get()
 							return cs.cloning
 						}
 						ui.Show(isCloning, func() {
@@ -665,7 +671,7 @@ func renderGitHubRepoRow(s *chatState, cs *githubCloneState, searchSig *ui.Signa
 	row := ui.ButtonBase().Key("github-clone-repo-" + fullName).
 		Label(title).
 		Style(func() ui.Style {
-			s.track()
+			gitPaneAreaSignal(s, "clone").Get()
 			selected := cloneNameFromInput(searchSig.Get()) == fullName
 			st := ui.Style{Padding: style.Pad(Space2, Space3), Radius: RadiusSM, Width: style.Fill}
 			if selected {
@@ -683,7 +689,7 @@ func renderGitHubRepoRow(s *chatState, cs *githubCloneState, searchSig *ui.Signa
 			return st
 		}).
 		Disabled(func() bool {
-			s.track()
+			gitPaneAreaSignal(s, "clone").Get()
 			return cs.cloning
 		})
 	row.OnClick(func() {
@@ -691,7 +697,7 @@ func renderGitHubRepoRow(s *chatState, cs *githubCloneState, searchSig *ui.Signa
 		cs.search = fullName
 		cs.errMsg = ""
 		cs.gitMissing = false
-		s.invalidate()
+		invalidateGitPaneArea(s, "clone")
 	})
 	row.OnPointer(func(ev ui.PointerEvent) {
 		if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks == 2 && !cs.cloning {

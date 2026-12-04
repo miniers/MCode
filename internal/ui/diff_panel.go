@@ -174,7 +174,7 @@ func (s *chatState) toggleGitTabScope(targetScope string) {
 	targetScope = reviewScope(targetScope)
 	if inspectorPaneOpen(s, sidePaneGitID) && gitPaneCurrentScope(dp) == targetScope {
 		inspectorClose(s)
-		s.invalidate()
+		invalidateGitPaneArea(s, "pane")
 		return
 	}
 	diffPanelMu.Lock()
@@ -192,7 +192,7 @@ func (s *chatState) toggleGitTabScope(targetScope string) {
 			s.loadDiff(tid, "")
 		}
 	}
-	s.invalidate()
+	invalidateGitPaneArea(s, "pane")
 }
 
 // cancelDiffLoad 让进行中的差异/审阅加载失效并复位 loading 状态；过期回包到达时会因 requestGen 不匹配而丢弃。
@@ -205,7 +205,7 @@ func (s *chatState) cancelDiffLoad(dp *diffPanelState) {
 	dp.loading = false
 	diffPanelMu.Unlock()
 	if s != nil {
-		s.invalidate()
+		invalidateGitPaneArea(s, "pane")
 	}
 }
 
@@ -238,13 +238,13 @@ func (s *chatState) loadDiff(threadID, turnID string) {
 		dp.worktreeResolved = false
 		dp.sessionFiles = nil
 		diffPanelMu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "pane")
 		return
 	}
 	dp.loading = true
 	dp.err = ""
 	diffPanelMu.Unlock()
-	s.invalidate()
+	invalidateGitPaneArea(s, "pane")
 
 	go func(tid, turn string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -295,7 +295,7 @@ func (s *chatState) loadDiff(threadID, turnID string) {
 			prefillDiffStats(files)
 			dp.files = files
 		}
-		s.invalidate()
+		invalidateGitPaneArea(s, "pane")
 	}(threadID, turnID)
 }
 
@@ -338,6 +338,7 @@ func renderDiffPanelWithHeader(s *chatState, showHeader bool) {
 	if dp == nil {
 		return
 	}
+	paneSig := gitPaneAreaSignal(s, "pane")
 	if _, ok := s.client.(reviewClient); ok {
 		if showHeader {
 			inspectorFollowSurface(s, fileManagerThreadID(s), "review-follow-surface").Children(func() { renderReviewPanel(s, dp) })
@@ -408,7 +409,7 @@ func renderDiffPanelWithHeader(s *chatState, showHeader bool) {
 			renderDiffHeader(s, dp, threadID, turnID, data, false)
 
 			ui.Dynamic(func() {
-				s.rev.track()
+				paneSig.Get()
 				threadID, turnID, loading, errMsg, data, worktreePath, files := syncLegacyDiff()
 				viewState := diffPanelViewState(loading, errMsg, len(files))
 				showStatus := threadID == "" || viewState != "files" || data.FailureReason != ""
@@ -536,17 +537,18 @@ func renderDiffHeader(s *chatState, dp *diffPanelState, threadID, turnID string,
 }
 
 func renderDiffHeaderActions(s *chatState, dp *diffPanelState, threadID, turnID string, data ThreadDiff, loading, modern bool) {
+	paneSig := gitPaneAreaSignal(s, "pane")
 	if modern {
 		ui.Dynamic(func() {
 			if s != nil {
-				s.rev.track()
+				paneSig.Get()
 			}
 			renderReviewCommentsAction(s, dp, threadID)
 		})
 	}
 	isLoading := func() bool {
 		if s != nil {
-			s.rev.track()
+			paneSig.Get()
 		}
 		diffPanelMu.Lock()
 		ld := dp.loading
@@ -633,6 +635,7 @@ func renderDiffWorktreeNotice(worktreePath, turnID string) {
 
 // renderDiffTurnSelector 渲染轮次选择 Popover。
 func renderDiffTurnSelector(s *chatState, dp *diffPanelState, data ThreadDiff, currentTurnID string) {
+	paneSig := gitPaneAreaSignal(s, "pane")
 	c := ui.Current()
 	_, modern := s.client.(reviewClient)
 	turnMenuSig := ui.NewSignal(false)
@@ -683,7 +686,7 @@ func renderDiffTurnSelector(s *chatState, dp *diffPanelState, data ThreadDiff, c
 	}
 	syncTurnMenu()
 	if s != nil {
-		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncTurnMenu() })
+		ui.Watch(paneSig.Get, func(_, _ uint64) { syncTurnMenu() })
 	}
 	ui.Watch(turnMenuSig.Get, func(v, _ bool) {
 		diffPanelMu.Lock()
@@ -710,7 +713,7 @@ func renderDiffTurnSelector(s *chatState, dp *diffPanelState, data ThreadDiff, c
 		OnClick(func() {
 			next := !turnMenuSig.Peek()
 			turnMenuSig.Set(next)
-			s.invalidate()
+			invalidateGitPaneArea(s, "pane")
 		})
 	trigger.Children(func() {
 		ui.Row().Key("diff-turn-trigger-content").
@@ -756,7 +759,7 @@ func renderDiffTurnSelector(s *chatState, dp *diffPanelState, data ThreadDiff, c
 					inspectorFollowPause(s, "")
 					closeAppFlyoutPopover(c, "diff-turn-popover")
 					turnMenuSig.Set(false)
-					s.invalidate()
+					invalidateGitPaneArea(s, "pane")
 					s.loadDiff(dp.threadID, "")
 				})
 			allBtn.Children(func() {
@@ -782,7 +785,7 @@ func renderDiffTurnSelector(s *chatState, dp *diffPanelState, data ThreadDiff, c
 						inspectorFollowPause(s, "")
 						closeAppFlyoutPopover(c, "diff-turn-popover")
 						turnMenuSig.Set(false)
-						s.invalidate()
+						invalidateGitPaneArea(s, "pane")
 						s.loadDiff(dp.threadID, turnItem.turnID)
 					})
 				optBtn.Children(func() {
@@ -849,6 +852,6 @@ func expandDeferredDiffFile(s *chatState, dp *diffPanelState, filePath string, f
 		}
 		dp.expandedLarge[filePath] = true
 		diffPanelMu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "pane")
 	}()
 }

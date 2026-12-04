@@ -35,6 +35,8 @@ type revertDialogState struct {
 	preview   *RevertPreview
 	executing bool
 	seq       uint64 // 递增序号，丢弃过期的异步结果
+	revision  uint64
+	signal    *ui.Signal[uint64]
 }
 
 var (
@@ -54,6 +56,29 @@ func getRevertDialogState(s *chatState) *revertDialogState {
 	return st
 }
 
+func revertDialogSignal(st *revertDialogState) *ui.Signal[uint64] {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.signal == nil {
+		st.signal = ui.NewSignal(st.revision)
+	}
+	return st.signal
+}
+
+func publishRevertDialog(s *chatState, st *revertDialogState) {
+	if s == nil || st == nil {
+		return
+	}
+	st.mu.Lock()
+	st.revision++
+	revision, sig := st.revision, st.signal
+	st.mu.Unlock()
+	if sig == nil {
+		return
+	}
+	postFileManagerUI(s, nil, func() { sig.Set(revision) })
+}
+
 // openRevertPreview 打开撤销预览弹窗，并异步加载指定轮次的改动预览。
 func (s *chatState) openRevertPreview(threadID, turnID string) {
 	if s == nil || threadID == "" || turnID == "" {
@@ -71,7 +96,7 @@ func (s *chatState) openRevertPreview(threadID, turnID string) {
 	st.seq++
 	seq := st.seq
 	st.mu.Unlock()
-	s.invalidate()
+	publishRevertDialog(s, st)
 
 	go func(tid, turn string) {
 		ctx, cancel := context.WithTimeout(context.Background(), revertPreviewTimeout)
@@ -89,7 +114,7 @@ func (s *chatState) openRevertPreview(threadID, turnID string) {
 			st.preview = preview
 		}
 		st.mu.Unlock()
-		s.invalidate()
+		publishRevertDialog(s, st)
 	}(threadID, turnID)
 }
 
@@ -107,7 +132,7 @@ func (s *chatState) closeRevertPreview() {
 	st.executing = false
 	st.seq++
 	st.mu.Unlock()
-	s.invalidate()
+	publishRevertDialog(s, st)
 }
 
 // confirmRevert 执行撤销：成功后提示并刷新当前会话历史，失败则在弹窗内展示错误。
@@ -126,7 +151,7 @@ func (s *chatState) confirmRevert() {
 	st.executing = true
 	st.err = ""
 	st.mu.Unlock()
-	s.invalidate()
+	publishRevertDialog(s, st)
 
 	go func() {
 		err := s.client.ExecuteRevert(context.Background(), tid, turnID)
@@ -139,13 +164,14 @@ func (s *chatState) confirmRevert() {
 		if err != nil {
 			st.err = locale.T("miscRevertExecErr", "err", err.Error())
 			st.mu.Unlock()
-			s.invalidate()
+			publishRevertDialog(s, st)
 			return
 		}
 		st.open = false
 		st.preview = nil
 		st.seq++
 		st.mu.Unlock()
+		publishRevertDialog(s, st)
 
 		s.setToast(locale.T("miscRevertDoneToast", "count", count))
 		s.mu.Lock()
@@ -192,8 +218,9 @@ func renderRevertDialog(s *chatState) {
 			s.closeRevertPreview()
 		}
 	})
+	stSig := revertDialogSignal(st)
 	ui.Watch(func() bool {
-		s.track()
+		stSig.Get()
 		st.mu.Lock()
 		open := st.open
 		st.mu.Unlock()
@@ -210,7 +237,7 @@ func renderRevertDialog(s *chatState) {
 	winSize := c.Size()
 	modalDragModal(modalDragRevert, openSig, func() {
 		ui.Dynamic(func() {
-			s.track()
+			stSig.Get()
 			st.mu.Lock()
 			loading := st.loading
 			errText := st.err

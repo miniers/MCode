@@ -126,7 +126,7 @@ func swarmBeePulseInfo(s *chatState, leadID, threadID string) (bool, uint64, tim
 			closed := s.closed
 			s.mu.Unlock()
 			if !closed {
-				s.invalidate()
+				invalidateSwarmState(s)
 			}
 		})
 	}
@@ -708,7 +708,7 @@ func trackSwarmAutoHide(s *chatState, leadID string, bees []SwarmBee, precompute
 			// 最后一个子线程也收起了：整个浮窗隐藏，同时清掉强制显示。
 			dismissSwarmFloatPanel(leadID, bees)
 		}
-		s.invalidate()
+		invalidateSwarmState(s)
 	}
 
 	for _, w := range wakes {
@@ -726,7 +726,7 @@ func trackSwarmAutoHide(s *chatState, leadID string, bees []SwarmBee, precompute
 					return
 				}
 				// 到期只唤醒一帧：是否收起由这一帧按当时的子线程状态重新判定。
-				s.invalidate()
+				invalidateSwarmState(s)
 			})
 		}
 		swarmFloatMu.Unlock()
@@ -903,7 +903,7 @@ func toggleSwarmAutoPops(s *chatState, leadID string) {
 		delete(swarmAutoForced, leadID)
 	}
 	swarmFloatMu.Unlock()
-	s.invalidate()
+	invalidateSwarmState(s)
 }
 
 // getActiveSwarmBees 获取当前会话中所有的有效 Swarm bee。
@@ -1135,6 +1135,11 @@ func swarmFloatReserveSignal(s *chatState) *ui.Signal[panelReserve] {
 
 // renderSwarmBeeFloats 渲染子代理面板：团队面板与（开启自动弹出时）各子代理自己的面板。
 func renderSwarmBeeFloats(s *chatState) {
+	if s != nil {
+		if c := ui.Current(); c != nil {
+			s.bindUIContext(c)
+		}
+	}
 	if s == nil {
 		return
 	}
@@ -1145,7 +1150,7 @@ func renderSwarmBeeFloats(s *chatState) {
 	reserveSig := swarmFloatReserveSignal(s)
 
 	frameMemo := ui.NewMemoFunc(func() swarmFloatFrame {
-		s.track()
+		_ = swarmStateSignal(s).Get()
 		// 子线程列表与运行状态都读派生视图（状态变化时才算一次），不再每帧拷贝整份 SwarmState。
 		view := swarmStateViewFor(s)
 		leadID := ""
@@ -1390,7 +1395,7 @@ func renderSwarmEmptyTeamPanel(s *chatState, frameMemo *ui.Memo[swarmFloatFrame]
 			Size: ControlSM, Variant: ButtonGhost, OnClick: func() {
 				f := ui.Untrack(frameMemo.Get)
 				dismissSwarmFloatPanel(f.leadID, f.bees)
-				s.invalidate()
+				invalidateSwarmState(s)
 			},
 		})
 	})
@@ -1579,7 +1584,7 @@ func renderSwarmPanelStrip(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id
 						} else {
 							holdSwarmAutoBee(f.leadID, initCur.ThreadID)
 						}
-						s.invalidate()
+						invalidateSwarmState(s)
 					},
 				})
 				if !isTeam {
@@ -1593,7 +1598,7 @@ func renderSwarmPanelStrip(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id
 						OnClick: func() {
 							f := ui.Untrack(frameMemo.Get)
 							dismissSwarmFloatBee(f.leadID, initCur.ThreadID, f.bees)
-							s.invalidate()
+							invalidateSwarmState(s)
 						},
 					})
 				}
@@ -1632,7 +1637,7 @@ func trackSwarmPanelDrag(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id p
 			}
 			swarmDragPos[key] = f.scene.layout.clamped(panelPoint{at.x + dx, at.y + dy})
 			swarmFloatMu.Unlock()
-			s.invalidate()
+			invalidateSwarmState(s)
 		case ui.PointerRelease, ui.PointerCancel:
 			if !held {
 				return
@@ -1668,7 +1673,7 @@ func trackSwarmPanelDrag(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id p
 			}
 			swarmStackOrder[f.leadID] = order
 			swarmFloatMu.Unlock()
-			s.invalidate()
+			invalidateSwarmState(s)
 		}
 	})
 }
@@ -1793,7 +1798,7 @@ func trackSwarmResize(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id pane
 			next := f.scene.layout.fitted(panelSize{base.w + dx*signW, base.h + dy*signH})
 			swarmLiveSizes[f.leadID] = swarmLiveResize{size: next, owner: owner}
 			swarmFloatMu.Unlock()
-			s.invalidate()
+			invalidateSwarmState(s)
 		case ui.PointerRelease, ui.PointerCancel:
 			if !held {
 				return
@@ -1836,7 +1841,7 @@ func persistSwarmPanelSize(s *chatState, leadID string, size panelSize) {
 	swarmFloatMu.Lock()
 	delete(swarmLiveSizes, leadID)
 	swarmFloatMu.Unlock()
-	s.invalidate()
+	invalidateSwarmState(s)
 }
 
 // renderBeesMenu 渲染团队面板的子代理菜单：切换查看对象、逐个停止、弹出为独立浮窗或打开独立窗口，
@@ -1888,7 +1893,7 @@ func renderBeesMenu(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelI
 									swarmFloatMu.Unlock()
 									markSwarmFailedBeeSeen(s, leadID, bee)
 									open.Set(false)
-									s.invalidate()
+									invalidateSwarmState(s)
 								})
 								selectBtn.Children(func() {
 									ui.Row().Key("swarm-menu-inner-" + bee.ThreadID).Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Align: style.Center, Gap: Space2}).Children(func() {
@@ -1919,7 +1924,7 @@ func renderBeesMenu(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelI
 
 								if bee.Status == "running" {
 									stopBusy := func() bool {
-										s.track()
+										_ = swarmStateSignal(s).Get()
 										return s.swarmActionBusy("stop:" + bee.ThreadID)
 									}
 									IconButton(IconButtonProps{
@@ -1934,7 +1939,7 @@ func renderBeesMenu(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelI
 										OnClick: func() {
 											s.stopSwarmBee(bee.ThreadID)
 											open.Set(false)
-											s.invalidate()
+											invalidateSwarmState(s)
 										},
 									})
 								}
@@ -1950,7 +1955,7 @@ func renderBeesMenu(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelI
 											releaseSwarmAutoHeld(leadID, bee.ThreadID)
 											markSwarmFailedBeeSeen(s, leadID, bee)
 											open.Set(false)
-											s.invalidate()
+											invalidateSwarmState(s)
 										},
 									})
 								}
@@ -1965,7 +1970,7 @@ func renderBeesMenu(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelI
 										s.popOutSwarmBee(bee.ThreadID)
 										markSwarmFailedBeeSeen(s, leadID, bee)
 										open.Set(false)
-										s.invalidate()
+										invalidateSwarmState(s)
 									},
 								})
 							})
@@ -2000,7 +2005,7 @@ func renderBeesMenu(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelI
 						OnClick: func() {
 							s.stopAllSwarmBees()
 							open.Set(false)
-							s.invalidate()
+							invalidateSwarmState(s)
 						},
 					})
 				}
@@ -2014,7 +2019,7 @@ func renderBeesMenu(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelI
 						OnClick: func() {
 							s.clearFinishedSwarmBees()
 							open.Set(false)
-							s.invalidate()
+							invalidateSwarmState(s)
 						},
 					})
 				}
@@ -2036,7 +2041,7 @@ func renderBeesMenu(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelI
 				OnClick: func() {
 					toggleSwarmAutoPops(s, leadID)
 					open.Set(false)
-					s.invalidate()
+					invalidateSwarmState(s)
 				},
 			})
 			menuRow(menuRowProps{
@@ -2047,7 +2052,7 @@ func renderBeesMenu(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelI
 				OnClick: func() {
 					s.toggleSwarmPanel()
 					open.Set(false)
-					s.invalidate()
+					invalidateSwarmState(s)
 				},
 			})
 		})
@@ -2181,8 +2186,7 @@ func renderBeeTimeline(s *chatState, bee SwarmBee) {
 	rowSigs := make(map[string]*ui.Signal[timelineRowData])
 
 	ui.Watch(func() uint64 {
-		s.track()
-		return s.invalidateGen.Load()
+		return swarmStateSignal(s).Get()
 	}, func(_, _ uint64) {
 		snap := compute()
 		latestRows = snap.rows

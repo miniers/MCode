@@ -147,7 +147,7 @@ func previewPollConsoleErrors(s *chatState, token previewPageToken, page preview
 	changed := ok && previewApplyConsoleDrainLocked(tab, packet, back, forward)
 	previewMu.Unlock()
 	if changed && s != nil {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 }
 
@@ -215,7 +215,7 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 	c := ui.Current()
 	readSnap := func() (previewSnapshot, *browserTab) {
 		if s != nil {
-			s.track()
+			s.previewSignal().Get()
 		}
 		cur := getPreviewState(s)
 		if cur == nil {
@@ -302,7 +302,7 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 						}
 						previewMu.Unlock()
 						if s != nil {
-							s.invalidate()
+							s.previewInvalidate()
 						}
 					})
 				})
@@ -397,7 +397,7 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 						}
 						previewMu.Unlock()
 						if s != nil {
-							s.invalidate()
+							s.previewInvalidate()
 						}
 					})
 					ui.Watch(func() bool {

@@ -194,7 +194,7 @@ func prepareReviewCards(s *chatState, dp *diffPanelState, host ui.Element, tid s
 		if wasRead {
 			list.ScrollTo(rowOffset+2*i, style.Start)
 		}
-		s.invalidate()
+		invalidateGitPaneArea(s, "pane")
 	}
 	if host.Valid() && len(files) > 0 {
 		host.OnKey(func(k ui.KeyEvent) bool {
@@ -235,7 +235,7 @@ func prepareReviewCards(s *chatState, dp *diffPanelState, host ui.Element, tid s
 			renderBody := func() {
 				openFn := func() bool {
 					if s != nil {
-						s.rev.track()
+						gitPaneAreaSignal(s, "pane").Get()
 					}
 					diffPanelMu.Lock()
 					op := reviewCardOpen(dp, file.Path)
@@ -245,7 +245,7 @@ func prepareReviewCards(s *chatState, dp *diffPanelState, host ui.Element, tid s
 				motionUnfoldBody("review-card-body-"+file.Path, openFn, func() {
 					ui.Dynamic(func() {
 						if s != nil {
-							s.rev.track()
+							gitPaneAreaSignal(s, "pane").Get()
 						}
 						diffPanelMu.Lock()
 						sp, w := dp.preferSplit, dp.reviewWidth
@@ -300,7 +300,7 @@ func renderReviewCardHead(s *chatState, dp *diffPanelState, tid string, file Rev
 	selectedSig := ui.NewSignal(selected)
 	if s != nil && dp != nil {
 		baseKey := reviewDiffKey{workspace: reviewWorkspace(s, tid), threadID: tid, scope: reviewScope(dp.scope), turnID: dp.turnID, base: dp.snapshot.BaseRevision, head: dp.snapshot.HeadRevision, path: file.Path, prNumber: dp.snapshot.Number}
-		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) {
+		ui.Watch(gitPaneAreaSignal(s, "pane").Get, func(_, _ uint64) {
 			diffPanelMu.Lock()
 			openSig.Set(reviewCardOpen(dp, file.Path))
 			readSig.Set(slices.Contains(dp.readKeys, reviewReadKey(baseKey, file)))
@@ -456,7 +456,7 @@ func reviewFileMenu(m *ui.Menu, s *chatState, dp *diffPanelState, tid string, fi
 			diffPanelMu.Lock()
 			dp.gitDetail = file.Path
 			diffPanelMu.Unlock()
-			s.invalidate()
+			invalidateGitPaneArea(s, "pane")
 		})
 		return
 	}
@@ -568,7 +568,7 @@ func (g *reviewGit) toggleStage(s *chatState, p string) {
 func (g *reviewGit) renderStageBox(s *chatState, p string) {
 	ui.Dynamic(func() {
 		if s != nil {
-			s.rev.track()
+			gitPaneAreaSignal(s, "pane").Get()
 		}
 		e, ok := g.entries[p]
 		if !ok || gitEntryConflicted(e) {
@@ -627,7 +627,7 @@ func (g *reviewGit) renderFileAction(s *chatState, dp *diffPanelState, p string,
 			diffPanelMu.Lock()
 			dp.gitDetail = p
 			diffPanelMu.Unlock()
-			s.invalidate()
+			invalidateGitPaneArea(s, "pane")
 		}})
 		return
 	}
@@ -657,7 +657,7 @@ func (g *reviewGit) renderFileAction(s *chatState, dp *diffPanelState, p string,
 				g.st.mu.Lock()
 				g.st.confirmDiscardPath = p
 				g.st.mu.Unlock()
-				s.invalidate()
+				invalidateGitPaneArea(s, "pane")
 			},
 		})
 		b.OnFocus(focusedSig.Set)
@@ -718,7 +718,7 @@ func buildReviewHeaderMenuData(s *chatState, dp *diffPanelState, tid string, dat
 					diffPanelMu.Lock()
 					dp.preferSplit = !split
 					diffPanelMu.Unlock()
-					s.invalidate()
+					invalidateGitPaneArea(s, "pane")
 				},
 			},
 			{
@@ -731,7 +731,7 @@ func buildReviewHeaderMenuData(s *chatState, dp *diffPanelState, tid string, dat
 						setReviewCardOpenLocked(dp, file.Path, true)
 					}
 					diffPanelMu.Unlock()
-					s.invalidate()
+					invalidateGitPaneArea(s, "pane")
 				},
 			},
 			{
@@ -744,7 +744,7 @@ func buildReviewHeaderMenuData(s *chatState, dp *diffPanelState, tid string, dat
 						setReviewCardOpenLocked(dp, file.Path, false)
 					}
 					diffPanelMu.Unlock()
-					s.invalidate()
+					invalidateGitPaneArea(s, "pane")
 				},
 			},
 		},
@@ -811,7 +811,7 @@ func buildReviewHeaderMenuData(s *chatState, dp *diffPanelState, tid string, dat
 			g.st.mu.Lock()
 			g.st.confirm = true
 			g.st.mu.Unlock()
-			s.invalidate()
+			invalidateGitPaneArea(s, "pane")
 		},
 	}
 	return out

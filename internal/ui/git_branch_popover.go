@@ -128,7 +128,7 @@ func loadBranchPopover(s *chatState, id string, p *gitBranchPopupState) {
 			}
 		}
 		p.mu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "branch")
 	}()
 }
 
@@ -205,7 +205,7 @@ func branchPopoverMonoFont(s *chatState) string {
 func renderGitBranchPopoverContent(s *chatState, threadID string, width float32, open *bool) {
 	openSig := ui.NewSignal(open != nil && *open)
 	if s != nil {
-		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) {
+		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "branch").Get() }, func(_, _ uint64) {
 			if open != nil && openSig.Peek() != *open {
 				openSig.Set(*open)
 			}
@@ -216,7 +216,7 @@ func renderGitBranchPopoverContent(s *chatState, threadID string, width float32,
 			*open = v
 		}
 		if !v && s != nil {
-			s.invalidate()
+			invalidateGitPaneArea(s, "branch")
 		}
 	})
 	renderGitBranchPopoverBodySig(s, threadID, width, openSig, false)
@@ -438,7 +438,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 
 	syncSignals()
 	if s != nil {
-		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncSignals() })
+		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "branch").Get() }, func(_, _ uint64) { syncSignals() })
 	}
 
 	runWithBranch := func(closeOnSuccess bool, branch, kind, toast string, op func(context.Context) error) {
@@ -453,7 +453,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 		p.err = git.Failure{}
 		p.retryBranch = ""
 		p.mu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "branch")
 		time.AfterFunc(150*time.Millisecond, s.invalidate)
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -489,7 +489,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 					loadBranchPopover(s, threadID, p)
 				}
 			}
-			s.invalidate()
+			invalidateGitPaneArea(s, "branch")
 		}()
 	}
 
@@ -549,7 +549,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 			p.retryBranch = ""
 			p.err = git.Failure{}
 			p.mu.Unlock()
-			s.invalidate()
+			invalidateGitPaneArea(s, "branch")
 			return
 		}
 		applyChoose(item)
@@ -997,7 +997,7 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 										p.mu.Unlock()
 										openSig.Set(false)
 										publishHeaderBranchConfirm(s)
-										s.invalidate()
+										invalidateGitPaneArea(s, "branch")
 									}},
 									rowAction{label: locale.T("gitBranchMergeIntoCurrent"), run: func() {
 										runWithBranch(false, item.name, item.kind, locale.T("gitBranchMerged", "name", item.name), func(ctx context.Context) error {
@@ -1338,7 +1338,7 @@ func renderGitBranchConfirmDialog(s *chatState, threadID string) {
 		p.confirm = ""
 		p.mu.Unlock()
 		publishHeaderBranchConfirm(s)
-		s.invalidate()
+		invalidateGitPaneArea(s, "branch")
 	}
 
 	RenderConfirmDialog(ConfirmDialog{
@@ -1363,7 +1363,7 @@ func renderGitBranchConfirmDialog(s *chatState, threadID string) {
 						p.confirm = "force-branch:" + name
 						p.mu.Unlock()
 						publishHeaderBranchConfirm(s)
-						s.invalidate()
+						invalidateGitPaneArea(s, "branch")
 						return
 					}
 				case "force-branch":
@@ -1378,7 +1378,7 @@ func renderGitBranchConfirmDialog(s *chatState, threadID string) {
 					s.gitChanged(threadID)
 					loadBranchPopover(s, threadID, p)
 				}
-				s.invalidate()
+				invalidateGitPaneArea(s, "branch")
 			}()
 		},
 		OnCancel: cancelConfirm,

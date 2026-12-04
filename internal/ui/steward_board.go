@@ -210,7 +210,7 @@ func (s *chatState) loadStewardBoard(generation uint64) {
 		if err == nil {
 			s.publishTimeline()
 		}
-		s.invalidate()
+		invalidateStewardState(s)
 		if pending {
 			s.loadStewardBoard(generation)
 		}
@@ -242,6 +242,11 @@ func stewardBoardSignal(task KanbanTask, group int) string {
 }
 
 func renderStewardBoard(s *chatState, groups stewardGroups) {
+	if s != nil {
+		if c := ui.Current(); c != nil {
+			s.bindUIContext(c)
+		}
+	}
 	ui.Column().Key("steward-board").Style(func() ui.Style {
 		return ui.Style{Width: style.Px(stewardBoardWidth), Height: style.Fill, NoShrink: true, Borders: style.Pad(0, 0, 0, 1), BorderColor: ThemeBorder()}.With(motionSidePanel(false))
 	}).Children(func() {
@@ -256,7 +261,7 @@ func renderStewardBoardList(s *chatState, groups stewardGroups) {
 		doneOpenSig.Set(s.stewardBoard.doneOpen)
 		s.mu.Unlock()
 		ui.Watch(func() bool {
-			s.track()
+			_ = stewardStateSignal(s).Get()
 			s.mu.Lock()
 			v := s.stewardBoard.doneOpen
 			s.mu.Unlock()
@@ -298,7 +303,7 @@ func renderStewardBoardList(s *chatState, groups stewardGroups) {
 							}
 							doneOpenSig.Set(next)
 							if s != nil {
-								s.invalidate()
+								invalidateStewardState(s)
 							}
 						})
 						chevron = motionAnimateTo(func() float32 {
@@ -338,12 +343,12 @@ func renderStewardBoardList(s *chatState, groups stewardGroups) {
 									s.mu.Lock()
 									s.stewardBoard.open = false
 									s.mu.Unlock()
-									s.invalidate()
+									invalidateStewardState(s)
 								}
 							})
 							row.Children(func() {
 								ui.Row().Key("steward-board-task-title-" + task.ID).Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Align: style.Center, Gap: Space2}).Children(func() {
-									ui.Show(func() bool { s.track(); return stewardTaskUnread(s, task) }, func() {
+									ui.Show(func() bool { _ = stewardStateSignal(s).Get(); return stewardTaskUnread(s, task) }, func() {
 										ui.Box().Key("steward-board-unread-" + task.ID).Style(func() ui.Style {
 											return ui.Style{Width: style.Px(Space1), Height: style.Px(Space1), Radius: RadiusPill, Background: ThemeAccent(), NoShrink: true}
 										})
@@ -383,7 +388,7 @@ func renderStewardBoardBadge(s *chatState) {
 	s.mu.Unlock()
 	openSig := ui.NewSignal(initOpen)
 	ui.Watch(func() bool {
-		s.track()
+		_ = stewardStateSignal(s).Get()
 		s.mu.Lock()
 		v := s.stewardBoard.open
 		s.mu.Unlock()
@@ -392,11 +397,11 @@ func renderStewardBoardBadge(s *chatState) {
 		openSig.Set(v)
 	})
 	hasAny := func() bool {
-		s.track()
+		_ = stewardStateSignal(s).Get()
 		return stewardBoardCount(s.stewardBoardGroupsCached()) > 0
 	}
 	count := func() int {
-		s.track()
+		_ = stewardStateSignal(s).Get()
 		g := s.stewardBoardGroupsCached()
 		return len(g[0]) + len(g[1])
 	}
@@ -423,7 +428,7 @@ func renderStewardBoardBadge(s *chatState) {
 				s.mu.Lock()
 				s.stewardBoard.open = on
 				s.mu.Unlock()
-				s.invalidate()
+				invalidateStewardState(s)
 			})
 		focusRing(btn)
 		btn.Children(func() {
@@ -439,11 +444,11 @@ func renderStewardBoardBadge(s *chatState) {
 			s.mu.Lock()
 			s.stewardBoard.open = false
 			s.mu.Unlock()
-			s.invalidate()
+			invalidateStewardState(s)
 		}, func() {
 			popoverCard(ui.Column().Key("steward-board-popover-card")).Style(ui.Style{Width: style.Px(stewardBoardWidth), MaxHeight: 480}).Children(func() {
 				ui.Dynamic(func() {
-					s.track()
+					_ = stewardStateSignal(s).Get()
 					renderStewardBoardList(s, s.stewardBoardGroupsCached())
 				})
 			})

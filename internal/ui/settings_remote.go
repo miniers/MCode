@@ -232,7 +232,7 @@ func remoteCachedLANIP(st *SettingsState) string {
 			st.remote.lanIPRefreshing = false
 			st.mu.Unlock()
 			if changed || firstProbe {
-				st.invalidate()
+				st.publish(settingsDomainRemote)
 			}
 		}()
 	}
@@ -351,7 +351,7 @@ func setRemotePairingTarget(st *SettingsState, pairing RemotePairing, target str
 		st.remote.qrFor = ""
 	}
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 }
 
 // remoteConcreteHost 返回监听地址中的具体主机名，跳过 0.0.0.0、::、localhost 等无信息的主机。
@@ -573,7 +573,7 @@ func loadRemoteStatus(st *SettingsState) {
 	st.remote.busy = true
 	st.remote.err = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 
 	go func() {
 		status, err := client.RemoteStatus(context.Background())
@@ -587,7 +587,7 @@ func loadRemoteStatus(st *SettingsState) {
 			st.remote.status = status
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}()
 }
 
@@ -620,7 +620,7 @@ func setRemoteEnabled(st *SettingsState, enabled bool) {
 		st.cfgMu.Unlock()
 		st.remote.err = saveErr
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote, settingsDomainCfg)
 		return
 	}
 	if !enabled {
@@ -633,7 +633,7 @@ func setRemoteEnabled(st *SettingsState, enabled bool) {
 	st.remote.busy = true
 	st.remote.err = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote, settingsDomainCfg)
 
 	go func() {
 		status, err := client.SetRemoteEnabled(context.Background(), enabled)
@@ -650,7 +650,7 @@ func setRemoteEnabled(st *SettingsState, enabled bool) {
 			st.remote.err = ""
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}()
 }
 
@@ -670,7 +670,7 @@ func loadRemotePairing(st *SettingsState, refresh, revokeAll bool) {
 	st.remote.busy = true
 	st.remote.pairingErr = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 
 	go func() {
 		ctx := context.Background()
@@ -680,7 +680,7 @@ func loadRemotePairing(st *SettingsState, refresh, revokeAll bool) {
 				st.remote.busy = false
 				st.remote.pairingErr = err.Error()
 				st.mu.Unlock()
-				st.invalidate()
+				st.publish(settingsDomainRemote)
 				return
 			}
 		}
@@ -691,7 +691,7 @@ func loadRemotePairing(st *SettingsState, refresh, revokeAll bool) {
 			st.remote.busy = false
 			st.remote.pairingErr = err.Error()
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainRemote)
 			return
 		}
 
@@ -725,7 +725,7 @@ func loadRemotePairing(st *SettingsState, refresh, revokeAll bool) {
 			}
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 
 		if revokeAll {
 			loadRemoteDevices(st)
@@ -789,7 +789,7 @@ func pollRemotePairing(st *SettingsState) {
 			st.mu.Unlock()
 		}
 
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 
 		// 配对成功后刷新设备列表与已连接数量。
 		if fromState == "active" && toState == "used" {
@@ -814,7 +814,7 @@ func restartRemote(st *SettingsState) {
 	st.remote.busy = true
 	st.remote.err = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 
 	go func() {
 		status, err := client.RestartRemote(context.Background())
@@ -832,7 +832,7 @@ func restartRemote(st *SettingsState) {
 			st.remote.status = status
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}()
 }
 
@@ -864,7 +864,7 @@ func loadRemoteDevices(st *SettingsState) {
 			st.remote.devices = devices
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}()
 }
 
@@ -880,7 +880,7 @@ func revokeRemoteDevice(st *SettingsState, deviceID string) {
 	st.remote.revokeConfirmID = ""
 	st.remote.deviceActionErr = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 
 	go func() {
 		err := client.RevokeRemoteDevice(context.Background(), deviceID)
@@ -900,7 +900,7 @@ func revokeRemoteDevice(st *SettingsState, deviceID string) {
 		if err == nil {
 			loadRemoteDevices(st)
 		} else {
-			st.invalidate()
+			st.publish(settingsDomainRemote)
 		}
 	}()
 }
@@ -917,7 +917,7 @@ func renameRemoteDevice(st *SettingsState, deviceID, name string) {
 		st.remote.renameDeviceID = ""
 		st.remote.renameDraft = ""
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 		return
 	}
 
@@ -929,7 +929,7 @@ func renameRemoteDevice(st *SettingsState, deviceID, name string) {
 	st.remote.renameBusyID = deviceID
 	st.remote.deviceActionErr = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 
 	go func() {
 		err := client.RenameRemoteDevice(context.Background(), deviceID, name)
@@ -947,7 +947,7 @@ func renameRemoteDevice(st *SettingsState, deviceID, name string) {
 		if err == nil {
 			loadRemoteDevices(st)
 		} else {
-			st.invalidate()
+			st.publish(settingsDomainRemote)
 		}
 	}()
 }
@@ -968,7 +968,7 @@ func sendRemoteTestPush(st *SettingsState) {
 	st.remote.pushResult = ""
 	st.remote.pushResultErr = false
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 
 	go func() {
 		sent, err := client.SendRemoteTestPush(context.Background())
@@ -986,7 +986,7 @@ func sendRemoteTestPush(st *SettingsState) {
 			st.remote.pushResultErr = false
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}()
 }
 
@@ -1031,7 +1031,8 @@ func (remoteStatusControl) render(st *SettingsState, s setting) {
 	remotePageLoad(st)
 
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		st.mu.Lock()
 		status := st.remote.status
 		busy := st.remote.busy
@@ -1142,11 +1143,11 @@ func (remotePairControl) render(st *SettingsState, s setting) {
 	btn := ui.ButtonBase().Key("btn-remote-pair").
 		Label(locale.T("setPageRemotePairNew")).
 		Disabled(func() bool {
-			st.track()
+			st.domainSignal(settingsDomainRemote).Get()
 			return isDisabled()
 		}).
 		Style(func() ui.Style {
-			st.track()
+			st.domainSignal(settingsDomainRemote).Get()
 			return remotePairingBtnStyle(ui.Style{
 				Radius:     RadiusSM,
 				Padding:    style.Pad(Space2, Space4),
@@ -1160,7 +1161,7 @@ func (remotePairControl) render(st *SettingsState, s setting) {
 	})
 	btn.Children(func() {
 		ui.Text(func() string {
-			st.track()
+			st.domainSignal(settingsDomainRemote).Get()
 			if isBusy() {
 				return locale.T("setPageRemotePairingBusy")
 			}
@@ -1170,7 +1171,7 @@ func (remotePairControl) render(st *SettingsState, s setting) {
 
 	// 刷新按钮在配对卡里，确认框由常驻的本行渲染，卡片收起时也不会丢。
 	ui.Show(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		st.mu.Lock()
 		confirm := st.remote.pairingConfirm
 		st.mu.Unlock()
@@ -1185,7 +1186,8 @@ type remoteEntryControl struct{}
 
 func (remoteEntryControl) render(st *SettingsState, s setting) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		st.mu.Lock()
 		status := st.remote.status
 		configuredPort := remoteListenPort(st.cfg.Remote.Listen)
@@ -1260,7 +1262,7 @@ func (remotePortControl) renderDisabled(st *SettingsState, s setting, disabled b
 	st.mu.Unlock()
 	portSig := ui.NewSignal(portText)
 	ui.Watch(func() string {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		st.mu.Lock()
 		v := st.remote.portText
 		st.mu.Unlock()
@@ -1290,6 +1292,7 @@ func (remotePortControl) renderDisabled(st *SettingsState, s setting, disabled b
 						st.cfgMu.Unlock()
 						st.mu.Unlock()
 						st.noteTextEdit()
+						st.publish(settingsDomainRemote, settingsDomainCfg)
 						return
 					}
 					st.mu.Unlock()
@@ -1299,20 +1302,20 @@ func (remotePortControl) renderDisabled(st *SettingsState, s setting, disabled b
 				},
 			})
 			ui.Show(func() bool {
-				st.track()
+				st.domainSignal(settingsDomainRemote).Get()
 				st.mu.Lock()
 				pt, pi := st.remote.portText, st.remote.portInit
 				st.mu.Unlock()
 				return remotePortErrorText(pt, pi) != "" || remotePortErrorText(portSig.Get(), true) != ""
 			}, func() {
 				ui.Text(func() string {
-					st.track()
+					st.domainSignal(settingsDomainRemote).Get()
 					return remotePortErrorText(portSig.Get(), true)
 				}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 			})
 		})
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainRemote).Get()
 			st.mu.Lock()
 			busy := st.remote.busy
 			st.mu.Unlock()
@@ -1336,7 +1339,7 @@ func (remoteHostsControl) renderDisabled(st *SettingsState, s setting, disabled 
 	st.mu.Unlock()
 	hostsSig := ui.NewSignal(hostsText)
 	ui.Watch(func() string {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		st.mu.Lock()
 		v := st.remoteHostsText
 		st.mu.Unlock()
@@ -1361,6 +1364,7 @@ func (remoteHostsControl) renderDisabled(st *SettingsState, s setting, disabled 
 			st.cfgMu.Unlock()
 			st.mu.Unlock()
 			st.noteTextEdit()
+			st.publish(settingsDomainRemote, settingsDomainCfg)
 		},
 		OnSubmit: func(string) {
 			st.flushTextSave(true)
@@ -1402,9 +1406,11 @@ func (remotePushToggleControl) render(st *SettingsState, s setting) {
 			if pushErr != "" {
 				st.remote.pushErr = pushErr
 				st.mu.Unlock()
+				st.publish(settingsDomainRemote, settingsDomainCfg)
 				return
 			}
 			st.mu.Unlock()
+			st.publish(settingsDomainRemote, settingsDomainCfg)
 			restartRemoteAfterPushChange(st)
 		},
 	).render(st, s)
@@ -1417,7 +1423,7 @@ type remotePushTestControl struct{}
 
 func (remotePushTestControl) render(st *SettingsState, s setting) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		st.mu.Lock()
 		subs := st.remote.status.PushSubscriptions
 		busy := st.remote.pushTestBusy
@@ -1492,7 +1498,7 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 				Style(ui.Style{Gap: Space3, Align: style.Center}).
 				Children(func() {
 					isRenaming := func() bool {
-						st.track()
+						st.domainSignal(settingsDomainRemote).Get()
 						st.mu.Lock()
 						id := st.remote.renameDeviceID
 						st.mu.Unlock()
@@ -1505,7 +1511,7 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 						st.mu.Unlock()
 						draftSig := ui.NewSignal(initDraft)
 						renameBusy := func() bool {
-							st.track()
+							st.domainSignal(settingsDomainRemote).Get()
 							st.mu.Lock()
 							busyID := st.remote.renameBusyID
 							st.mu.Unlock()
@@ -1532,7 +1538,7 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 							Label(locale.T("commonSave")).
 							Disabled(renameBusy).
 							Style(func() ui.Style {
-								st.track()
+								st.domainSignal(settingsDomainRemote).Get()
 								st := ui.Style{
 									Radius:     RadiusSM,
 									Padding:    style.Pad(Space1, Space4),
@@ -1571,7 +1577,7 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 							st.remote.renameDeviceID = ""
 							st.remote.renameDraft = ""
 							st.mu.Unlock()
-							st.invalidate()
+							st.publish(settingsDomainRemote)
 						})
 						cancelBtn.Children(func() {
 							ui.Text(locale.T("commonCancel")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
@@ -1593,14 +1599,14 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 							st.remote.renameDraft = name
 							st.remote.deviceActionErr = ""
 							st.mu.Unlock()
-							st.invalidate()
+							st.publish(settingsDomainRemote)
 						})
 						renameBtn.Children(func() {
 							ui.Text(locale.T("commonRename")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 						})
 
 						revokeState := func() (bool, bool) {
-							st.track()
+							st.domainSignal(settingsDomainRemote).Get()
 							st.mu.Lock()
 							cID := st.remote.revokeConfirmID
 							bID := st.remote.revokeBusyID
@@ -1648,7 +1654,7 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 								st.mu.Lock()
 								st.remote.revokeConfirmID = devVal.ID
 								st.mu.Unlock()
-								st.invalidate()
+								st.publish(settingsDomainRemote)
 							}
 						})
 						delBtn.Children(func() {
@@ -1688,7 +1694,7 @@ func renderRemoteDeviceRow(st *SettingsState, dev RemoteDevice, renameDeviceID, 
 								st.mu.Lock()
 								st.remote.revokeConfirmID = ""
 								st.mu.Unlock()
-								st.invalidate()
+								st.publish(settingsDomainRemote)
 							})
 							cancelBtn.Children(func() {
 								ui.Text(locale.T("commonCancel")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
@@ -1777,7 +1783,7 @@ func renderRemotePairingConfirmModal(st *SettingsState) {
 		st.mu.Lock()
 		st.remote.pairingConfirm = false
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}
 	RenderConfirmDialog(ConfirmDialog{
 		Key:             modalDragRemotePairing,
@@ -1853,7 +1859,7 @@ func restartRemoteAfterPushChange(st *SettingsState) {
 	st.mu.Lock()
 	st.remote.busy = true
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainRemote)
 
 	go func() {
 		status, err := client.RestartRemote(context.Background())
@@ -1869,6 +1875,6 @@ func restartRemoteAfterPushChange(st *SettingsState) {
 			st.remote.status = status
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainRemote)
 	}()
 }

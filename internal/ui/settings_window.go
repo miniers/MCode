@@ -224,7 +224,7 @@ func openSettingsWindowNative(owner *chatState, page string) *mygo.Window {
 
 func invalidateSettingsWindow(st *SettingsState) {
 	if st != nil {
-		st.rev.bump()
+		st.publish(settingsDomainShell)
 	}
 }
 

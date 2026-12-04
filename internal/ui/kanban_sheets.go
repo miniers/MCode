@@ -24,7 +24,7 @@ func openKanbanNewTaskSheet(s *chatState) {
 	kanbanMu.Unlock()
 	// 每次打开都从收起态开始，避免沿用上一轮遗留的下拉状态。
 	setKanbanPickerMenuOpen(s, false)
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 // closeKanbanNewTaskSheet 关闭新建任务弹窗，并清理弹窗内项目下拉的展开状态。
@@ -38,7 +38,7 @@ func closeKanbanNewTaskSheet(s *chatState) {
 	kanbanMu.Unlock()
 	setKanbanPickerMenuOpen(s, false)
 	modalDragReset(modalDragKanbanNewTask)
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 // openKanbanNewGoalSheet 打开新建目标弹窗。
@@ -55,7 +55,7 @@ func openKanbanNewGoalSheet(s *chatState) {
 	ks.showNewTask = false
 	kanbanMu.Unlock()
 	setKanbanPickerMenuOpen(s, false)
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 // closeKanbanNewGoalSheet 关闭新建目标弹窗。
@@ -69,7 +69,7 @@ func closeKanbanNewGoalSheet(s *chatState) {
 	kanbanMu.Unlock()
 	setKanbanPickerMenuOpen(s, false)
 	modalDragReset(modalDragKanbanNewGoal)
-	s.invalidate()
+	s.invalidateKanban()
 }
 
 // kanbanSheetLabel 渲染弹窗里的字段名。
@@ -148,7 +148,7 @@ func kanbanSheetProjectPicker(s *chatState, projectID *ui.Signal[string], onSele
 	kanbanModalMu.Unlock()
 	openSig := ui.NewSignal(initOpen)
 	ui.WatchFunc(func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanModalMu.Lock()
 		o := kst.pickerMenuOpen
 		kanbanModalMu.Unlock()
@@ -266,14 +266,14 @@ func renderKanbanNewTaskSheet(s *chatState) {
 	openSig := ui.NewSignal(initShow)
 	projectIDSig := ui.NewSignal(initProjectID)
 	busySig := ui.NewMemo(func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanMu.Lock()
 		busy := ks.newTaskBusy
 		kanbanMu.Unlock()
 		return busy
 	})
 	errSig := ui.NewMemo(func() string {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanMu.Lock()
 		errMsg := ks.newTaskErr
 		kanbanMu.Unlock()
@@ -285,7 +285,7 @@ func renderKanbanNewTaskSheet(s *chatState) {
 		pid  string
 	}
 	ui.WatchFunc(func() newTaskSync {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanMu.Lock()
 		show, pid := ks.showNewTask, ks.newTaskProjectID
 		kanbanMu.Unlock()
@@ -370,7 +370,7 @@ func renderKanbanNewTaskSheet(s *chatState) {
 							ks.newTaskProjectID = id
 							ks.newTaskVersion++
 							kanbanMu.Unlock()
-							s.invalidate()
+							s.invalidateKanban()
 						})
 					})
 
@@ -463,14 +463,14 @@ func renderKanbanNewGoalSheet(s *chatState) {
 	openSig := ui.NewSignal(initShow)
 	projectIDSig := ui.NewSignal(initProjectID)
 	busySig := ui.NewMemo(func() bool {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanMu.Lock()
 		busy := ks.newGoalBusy
 		kanbanMu.Unlock()
 		return busy
 	})
 	errSig := ui.NewMemo(func() string {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanMu.Lock()
 		errMsg := ks.newGoalErr
 		kanbanMu.Unlock()
@@ -482,7 +482,7 @@ func renderKanbanNewGoalSheet(s *chatState) {
 		pid  string
 	}
 	ui.WatchFunc(func() newGoalSync {
-		s.track()
+		kanbanStateSignal(s).Get()
 		kanbanMu.Lock()
 		show, pid := ks.showNewGoal, ks.newGoalProjectID
 		kanbanMu.Unlock()
@@ -564,7 +564,7 @@ func renderKanbanNewGoalSheet(s *chatState) {
 											ks.newGoalProjectID = id
 											ks.newGoalVersion++
 											kanbanMu.Unlock()
-											s.invalidate()
+											s.invalidateKanban()
 										})
 									})
 								})

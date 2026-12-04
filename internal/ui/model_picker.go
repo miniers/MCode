@@ -78,7 +78,7 @@ type ModelPickerState struct {
 
 	revMu          sync.Mutex
 	revCount       uint64
-	revSig         *ui.Signal[uint64]
+	bodySig        *ui.Signal[uint64]
 	menuOpenSig    *ui.Signal[bool]
 	maxBeesOpenSig *ui.Signal[bool]
 	searchQuerySig *ui.Signal[string]
@@ -86,20 +86,14 @@ type ModelPickerState struct {
 	latestProps    ModelPickerProps
 }
 
-func (st *ModelPickerState) revSignal() *ui.Signal[uint64] {
+func (st *ModelPickerState) bodySignal() *ui.Signal[uint64] {
 	if st == nil {
 		return nil
 	}
-	if st.revSig == nil {
-		st.revSig = ui.NewSignal(st.revCount)
+	if st.bodySig == nil {
+		st.bodySig = ui.NewSignal(st.revCount)
 	}
-	return st.revSig
-}
-
-func (st *ModelPickerState) track() {
-	if sig := st.revSignal(); sig != nil {
-		sig.Get()
-	}
+	return st.bodySig
 }
 
 func (st *ModelPickerState) bump() {
@@ -110,7 +104,7 @@ func (st *ModelPickerState) bump() {
 	st.revCount++
 	n := st.revCount
 	st.revMu.Unlock()
-	if sig := st.revSignal(); sig != nil {
+	if sig := st.bodySignal(); sig != nil {
 		sig.Set(n)
 	}
 }
@@ -1032,7 +1026,41 @@ func modelPickerSideCaption(p ModelPickerProps, side ModelPickerSide) string {
 // Swarm 模式提供主导/执行两侧的模型、推理强度、快速模式、配对模板与并发上限（即 Composer 的完整功能）；
 // Simple 模式只提供单侧 provider + model、推理强度与快速模式。
 func renderModelPicker(p ModelPickerProps) {
+	renderModelPickerWithProps(p, nil)
+}
+
+// renderModelPickerReactive 使用 propsMemo 响应式更新公共模型选择组件，保持外层容器与弹层挂载不重建。
+func renderModelPickerReactive(initP ModelPickerProps, propsMemo *ui.Memo[ModelPickerProps]) {
+	renderModelPickerWithProps(initP, propsMemo)
+}
+
+func modelPickerDisplayMetrics(p ModelPickerProps, state *ModelPickerState) (lead modelPickerSide, bees modelPickerSide, showBee bool, twoLine bool, leadBrand string, beeBrand string, capsuleLabel string, beeLabel string) {
+	lead = modelPickerSideInfo(p, ModelPickerSideLead)
+	bees = modelPickerSideInfo(p, ModelPickerSideBees)
+	paired := p.Mode == ModelPickerSwarm && p.SwarmOn && !bees.FollowsLead
+	showBee = paired && (providerIconKey(lead.Selection.Provider) != providerIconKey(bees.Selection.Provider) || lead.Selection.Model != bees.Selection.Model)
+	twoLine = modelCapsuleTwoLine && showBee && !p.Compact && !p.HideBeeName
+	leadBrand = modelBrandForModel(p.Providers, lead.Selection.Provider, lead.Selection.Model)
+	beeBrand = modelBrandForModel(p.Providers, bees.Selection.Provider, bees.Selection.Model)
+	beeLabel = modelShortDisplayName(p.Providers, bees.Selection.Provider, bees.Selection.Model)
+	capsuleLabel = p.CapsuleLabel
+	if state != nil && state.MenuOpen {
+		if snap, ok := getModelCapsuleSnapshot(p.ScopeKey); ok {
+			capsuleLabel = snap
+		}
+		if snap, ok := getModelCapsuleSnapshot(p.ScopeKey + modelCapsuleBeeSnapshotSuffix); ok {
+			beeLabel = snap
+		}
+	}
+	return
+}
+
+func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[ModelPickerProps]) {
 	c := ui.Current()
+	p := initP
+	if propsMemo != nil {
+		p = propsMemo.Peek()
+	}
 	state := p.State
 	if state == nil {
 		state = modelPickerStateFor(p.KeyPrefix + p.ScopeKey)
@@ -1041,7 +1069,20 @@ func renderModelPicker(p ModelPickerProps) {
 		renderModelPickerCard(p, state, ModelPickerSideLead)
 		return
 	}
-	// 同步外部直接改写的字段到信号，并保存最新 props 供独立浮窗内 Dynamic 刷新。
+	liveProps := func() ModelPickerProps {
+		if propsMemo != nil {
+			return propsMemo.Get()
+		}
+		return p
+	}
+	livePropsPeek := func() ModelPickerProps {
+		if propsMemo != nil {
+			return propsMemo.Peek()
+		}
+		return p
+	}
+	// 同步外部直接改写的字段到信号，并保存最新 props 供独立浮窗内刷新。
+	hadLatestProps := state.hasLatestProps
 	state.latestProps = p
 	state.hasLatestProps = true
 	// 点执行段会异步开启编排：开关生效前宿主已重建，浮层那次关闭会被当成用户主动关掉面板。
@@ -1052,95 +1093,116 @@ func renderModelPicker(p ModelPickerProps) {
 		state.Tab = "bees"
 	}
 	menuOpen := state.menuOpenSignal()
-	state.setMenuOpen(state.MenuOpen)
-	state.setMaxBeesOpen(state.MaxBeesOpen)
-	state.setSearchQuery(state.searchQuery)
-	state.bump()
+	maxBeesOpen := state.maxBeesOpenSignal()
+	searchQuery := state.searchQuerySignal()
+	if hadLatestProps || menuOpen.Peek() != state.MenuOpen || maxBeesOpen.Peek() != state.MaxBeesOpen || searchQuery.Peek() != state.searchQuery {
+		c.Post(func() {
+			if menuOpen.Peek() != state.MenuOpen {
+				menuOpen.Set(state.MenuOpen)
+			}
+			if maxBeesOpen.Peek() != state.MaxBeesOpen {
+				maxBeesOpen.Set(state.MaxBeesOpen)
+			}
+			if searchQuery.Peek() != state.searchQuery {
+				searchQuery.Set(state.searchQuery)
+			}
+			state.bump()
+		})
+	}
 
-	lead := modelPickerSideInfo(p, ModelPickerSideLead)
-	bees := modelPickerSideInfo(p, ModelPickerSideBees)
-	paired := p.Mode == ModelPickerSwarm && p.SwarmOn && !bees.FollowsLead
-	// 子代理与主代理的 provider 和 model 都相同时保持单图标；同服务商不同模型仍需区分。
-	showBee := paired && (providerIconKey(lead.Selection.Provider) != providerIconKey(bees.Selection.Provider) || lead.Selection.Model != bees.Selection.Model)
-	// 双行只有编组且子代理另配模型时才成立；窄宽度隐藏子代理名时第二行没有文字，
-	// 以及 Compact 时不显示文字，都退回单行只留图标。
-	twoLine := modelCapsuleTwoLine && showBee && !p.Compact && !p.HideBeeName
-	leadBrand := modelBrandForModel(p.Providers, lead.Selection.Provider, lead.Selection.Model)
-	beeBrand := modelBrandForModel(p.Providers, bees.Selection.Provider, bees.Selection.Model)
-	beeLabel := modelShortDisplayName(p.Providers, bees.Selection.Provider, bees.Selection.Model)
-
-	syncOpenState := func(on bool) {
+	syncOpenState := func(curP ModelPickerProps, on bool) {
+		_, _, _, _, _, _, _, curBeeLabel := modelPickerDisplayMetrics(curP, state)
 		state.MenuOpen = on
 		if on {
-			setModelCapsuleSnapshot(p.ScopeKey, p.CapsuleLabel)
-			setModelCapsuleSnapshot(p.ScopeKey+modelCapsuleBeeSnapshotSuffix, beeLabel)
+			setModelCapsuleSnapshot(curP.ScopeKey, curP.CapsuleLabel)
+			setModelCapsuleSnapshot(curP.ScopeKey+modelCapsuleBeeSnapshotSuffix, curBeeLabel)
 			return
 		}
-		clearModelCapsuleSnapshot(p.ScopeKey)
+		clearModelCapsuleSnapshot(curP.ScopeKey)
 		state.PersonaOpen = false
 		state.TierEditing = ""
 		state.Tab = ""
-		state.setListOpen(p.ScopeKey, ModelPickerSideLead, false)
-		state.setListOpen(p.ScopeKey, ModelPickerSideBees, false)
+		state.setListOpen(curP.ScopeKey, ModelPickerSideLead, false)
+		state.setListOpen(curP.ScopeKey, ModelPickerSideBees, false)
 		// 关闭时把换页动画状态归零：下次打开直接显示强度卡片，不再补播上一轮的换页动效。
 		state.pageDepth = 0
 		state.pageDir = 0
 	}
-	syncOpenState(state.MenuOpen)
+	syncOpenState(p, state.MenuOpen)
 	watchChange(menuOpen.Get, func(on, _ bool) {
-		syncOpenState(on)
+		syncOpenState(livePropsPeek(), on)
 	})
-
-	// 展开宽度锁定：弹层打开期间胶囊使用打开那一刻的文案快照，关闭时清除。
-	capsuleLabel := p.CapsuleLabel
-	if state.MenuOpen {
-		if snap, ok := getModelCapsuleSnapshot(p.ScopeKey); ok {
-			capsuleLabel = snap
-		}
-		if snap, ok := getModelCapsuleSnapshot(p.ScopeKey + modelCapsuleBeeSnapshotSuffix); ok {
-			beeLabel = snap
-		}
+	if propsMemo != nil {
+		var propsVer uint64
+		watchChange(func() uint64 {
+			_ = propsMemo.Get()
+			propsVer++
+			return propsVer
+		}, func(_, _ uint64) {
+			cur := propsMemo.Peek()
+			state.latestProps = cur
+			state.hasLatestProps = true
+			if state.reopenAfterSwarm && cur.SwarmOn && time.Now().Before(state.reopenDeadline) {
+				state.reopenAfterSwarm = false
+				state.Tab = "bees"
+				state.setMenuOpen(true)
+			}
+			state.bump()
+		})
 	}
 
 	// 触发按钮的无障碍名：调用方传了 TriggerLabel 就原样使用（如“选择主导模型”），
 	// 否则固定为“选择模型”；不再拼接模型名或强度，胶囊上的可见文案由内部 Text 呈现。
-	triggerLabel := p.TriggerLabel
-	if triggerLabel == "" {
-		triggerLabel = locale.T("cmpSelectModel")
-	}
-
-	// 双行胶囊按固定行高排满（IconSM + Space0 + Space4 = ControlMD），纵向内边距归零，
-	// 整体高度正好等于右侧发送按钮；单行胶囊保留 Space1 的上下内距。
-	triggerPadY := Space1
-	if twoLine {
-		triggerPadY = 0
+	triggerLabelFor := func(curP ModelPickerProps) string {
+		if curP.TriggerLabel != "" {
+			return curP.TriggerLabel
+		}
+		return locale.T("cmpSelectModel")
 	}
 
 	renderSelectorRow := func() {
 		ui.Row().Key(p.KeyPrefix + "model-selector-row").Style(ui.Style{Align: style.Center}).Children(func() {
 			triggerHover := ui.NewSignal(false)
-			tip := p.Tooltip
-			if p.Disabled {
-				tip = locale.T("cmpModelLockedRunning")
+			tipFor := func(curP ModelPickerProps) string {
+				if curP.Disabled {
+					return locale.T("cmpModelLockedRunning")
+				}
+				return curP.Tooltip
 			}
 			trigger := ui.ButtonBase().Key(p.KeyPrefix + "model-trigger").
-				Label(triggerLabel).
+				Label(triggerLabelFor(p)).
 				Disabled(p.Disabled).
-				Tooltip(tip).
+				Tooltip(tipFor(p)).
 				Style(func() ui.Style {
+					curP := liveProps()
+					_, _, _, twoLine, _, _, _, _ := modelPickerDisplayMetrics(curP, state)
+					triggerPadY := Space1
+					if twoLine {
+						triggerPadY = 0
+					}
 					st := ui.Style{Padding: style.Pad(triggerPadY, Space3), Radius: RadiusXL}
-					if p.KeyPrefix != "composer-" {
+					if curP.KeyPrefix != "composer-" {
 						st.Margin = style.Pad(0, Space2, 0, 0)
 					}
 					st = st.With(composerHoverBgStyle(menuOpen.Get(), false))
-					if !p.Disabled {
+					if !curP.Disabled {
 						st = st.With(composerPressStyle(true))
 					}
 					return st
 				}).
 				OnHover(func(in bool) { triggerHover.Set(in) })
+			if propsMemo != nil {
+				ui.Effect(func() {
+					curP := liveProps()
+					trigger.Disabled(curP.Disabled)
+					trigger.Tooltip(tipFor(curP))
+					trigger.Label(triggerLabelFor(curP))
+				})
+			}
 
 			trigger.OnClick(func() {
+				curP := livePropsPeek()
+				_, _, _, _, _, _, _, beeLabel := modelPickerDisplayMetrics(curP, state)
 				on := togglePopoverOpen(menuOpen)
 				state.MenuOpen = on
 				// 用户自己动手开关弹层：此前的「等编排生效再拉回弹层」意图作废。
@@ -1148,37 +1210,37 @@ func renderModelPicker(p ModelPickerProps) {
 				state.reopenDeadline = time.Time{}
 				if on {
 					// 打开那一刻快照胶囊文案（展开宽度锁定），子代理短名同开同关。
-					setModelCapsuleSnapshot(p.ScopeKey, p.CapsuleLabel)
-					setModelCapsuleSnapshot(p.ScopeKey+modelCapsuleBeeSnapshotSuffix, beeLabel)
+					setModelCapsuleSnapshot(curP.ScopeKey, curP.CapsuleLabel)
+					setModelCapsuleSnapshot(curP.ScopeKey+modelCapsuleBeeSnapshotSuffix, beeLabel)
 					state.PersonaOpen = false
-					state.setListOpen(p.ScopeKey, ModelPickerSideLead, false)
-					state.setListOpen(p.ScopeKey, ModelPickerSideBees, false)
+					state.setListOpen(curP.ScopeKey, ModelPickerSideLead, false)
+					state.setListOpen(curP.ScopeKey, ModelPickerSideBees, false)
 					state.TierEditing = ""
 					state.Tab = ""
-					if p.OnOpen != nil {
-						p.OnOpen()
+					if curP.OnOpen != nil {
+						curP.OnOpen()
 					}
 				} else {
-					syncOpenState(false)
+					syncOpenState(curP, false)
 				}
 				state.bump()
-				modelPickerInvalidate(p)
+				modelPickerInvalidate(curP)
 			})
 
 			// 单行布局：未启用双行时原样保留旧的单行渲染。
-			renderSingleLine := func() {
-				ui.Row().Key(p.KeyPrefix + "model-trigger-content").
+			renderSingleLine := func(curP ModelPickerProps, lead, bees modelPickerSide, showBee bool, leadBrand, beeBrand, capsuleLabel, beeLabel string) {
+				ui.Row().Key(curP.KeyPrefix + "model-trigger-content").
 					Style(ui.Style{Gap: Space1, Align: style.Center}).
 					Children(func() {
 						renderModelBrandIcon(lead.Selection.Provider, leadBrand, 14)
-						if !p.Compact {
+						if !curP.Compact {
 							ui.Text(capsuleLabel).
 								Style(func() ui.Style {
 									return ui.Style{FontSize: uiFont(FontSizeCapsuleText), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MaxWidth: 140}
 								})
 						}
-						if !p.Compact && !p.NoEffortSignal {
-							renderEffortSignal(p.KeyPrefix+"model-effort-signal", EffortSliderCardProps{
+						if !curP.Compact && !curP.NoEffortSignal {
+							renderEffortSignal(curP.KeyPrefix+"model-effort-signal", EffortSliderCardProps{
 								Efforts:        lead.Model.Efforts,
 								Current:        lead.Selection.Effort,
 								DefaultEffort:  lead.Model.DefaultEffort,
@@ -1201,7 +1263,7 @@ func renderModelPicker(p ModelPickerProps) {
 								Style(func() ui.Style {
 									return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText().Alpha(0.5)}
 								})
-							ui.Box().Key(p.KeyPrefix + "model-bee-icon").
+							ui.Box().Key(curP.KeyPrefix + "model-bee-icon").
 								Style(func() ui.Style {
 									alpha := float32(0.7)
 									if triggerHover.Get() || menuOpen.Get() {
@@ -1212,7 +1274,7 @@ func renderModelPicker(p ModelPickerProps) {
 								Children(func() {
 									renderModelBrandIcon(bees.Selection.Provider, beeBrand, 13)
 								})
-							if !p.Compact && !p.HideBeeName {
+							if !curP.Compact && !curP.HideBeeName {
 								ui.Text(beeLabel).
 									Style(func() ui.Style {
 										return ui.Style{FontSize: uiFont(FontSizeProjectName), TextColor: ThemeSecondaryText().Alpha(0.75), MaxLines: 1, Ellipsis: "…", MaxWidth: 110}
@@ -1227,15 +1289,15 @@ func renderModelPicker(p ModelPickerProps) {
 			}
 
 			// 双行布局：上行主代理，下行子代理；两行的图标盒左对齐。
-			renderTwoLine := func() {
-				ui.Row().Key(p.KeyPrefix + "model-trigger-content").
+			renderTwoLine := func(curP ModelPickerProps, lead, bees modelPickerSide, showBee bool, leadBrand, beeBrand, capsuleLabel, beeLabel string) {
+				ui.Row().Key(curP.KeyPrefix + "model-trigger-content").
 					Style(ui.Style{Gap: Space2, Align: style.Center}).
 					Children(func() {
-						ui.Column().Key(p.KeyPrefix + "model-trigger-lines").
+						ui.Column().Key(curP.KeyPrefix + "model-trigger-lines").
 							Style(ui.Style{Gap: modelCapsuleLineGap, Align: style.Start}).
 							Children(func() {
 								// 两行都用固定行高：单行文字的测量高度不受 LineHeight 影响，固定行高才能压住总高。
-								ui.Row().Key(p.KeyPrefix + "model-trigger-lead-line").
+								ui.Row().Key(curP.KeyPrefix + "model-trigger-lead-line").
 									Style(ui.Style{Height: style.Px(modelCapsuleLeadLineHeight), Gap: Space1, Align: style.Center}).
 									Children(func() {
 										renderModelBrandIcon(lead.Selection.Provider, leadBrand, 13)
@@ -1243,8 +1305,8 @@ func renderModelPicker(p ModelPickerProps) {
 											Style(func() ui.Style {
 												return ui.Style{FontSize: uiFont(FontSizeCapsuleText), FontWeight: 500, TextColor: ThemePrimaryText().Alpha(0.9), LineHeight: 1, MaxLines: 1, Ellipsis: "…", MaxWidth: 150}
 											})
-										if !p.NoEffortSignal {
-											renderEffortSignal(p.KeyPrefix+"model-effort-signal", EffortSliderCardProps{
+										if !curP.NoEffortSignal {
+											renderEffortSignal(curP.KeyPrefix+"model-effort-signal", EffortSliderCardProps{
 												Efforts:        lead.Model.Efforts,
 												Current:        lead.Selection.Effort,
 												DefaultEffort:  lead.Model.DefaultEffort,
@@ -1263,11 +1325,11 @@ func renderModelPicker(p ModelPickerProps) {
 											})
 										}
 									})
-								ui.Row().Key(p.KeyPrefix + "model-trigger-bee-line").
+								ui.Row().Key(curP.KeyPrefix + "model-trigger-bee-line").
 									Style(ui.Style{Height: style.Px(modelPickerBeeLineHeight), Gap: Space1, Align: style.Center}).
 									Children(func() {
 										// 盒子宽 13，与上一行的主代理图标左对齐。
-										ui.Box().Key(p.KeyPrefix + "model-bee-icon").
+										ui.Box().Key(curP.KeyPrefix + "model-bee-icon").
 											Style(func() ui.Style {
 												alpha := float32(0.7)
 												if triggerHover.Get() || menuOpen.Get() {
@@ -1292,11 +1354,29 @@ func renderModelPicker(p ModelPickerProps) {
 			}
 
 			trigger.Children(func() {
-				if twoLine {
-					renderTwoLine()
+				if propsMemo == nil {
+					lead, bees, showBee, twoLine, leadBrand, beeBrand, capsuleLabel, beeLabel := modelPickerDisplayMetrics(p, state)
+					if twoLine {
+						renderTwoLine(p, lead, bees, showBee, leadBrand, beeBrand, capsuleLabel, beeLabel)
+						return
+					}
+					renderSingleLine(p, lead, bees, showBee, leadBrand, beeBrand, capsuleLabel, beeLabel)
 					return
 				}
-				renderSingleLine()
+				ui.Dynamic(func() {
+					curP := liveProps()
+					state.bodySignal().Get()
+					_ = menuOpen.Get()
+					lead, bees, showBee, twoLine, leadBrand, beeBrand, capsuleLabel, beeLabel := modelPickerDisplayMetrics(curP, state)
+					// 无 key 包装行隔离同一父节点下的新旧交替，避免重建时重复 key。
+					ui.Row().Style(ui.Style{Align: style.Center}).Children(func() {
+						if twoLine {
+							renderTwoLine(curP, lead, bees, showBee, leadBrand, beeBrand, capsuleLabel, beeLabel)
+							return
+						}
+						renderSingleLine(curP, lead, bees, showBee, leadBrand, beeBrand, capsuleLabel, beeLabel)
+					})
+				})
 			})
 
 			// 面板锚点：始终按触发胶囊的 Bounds 定位——面板水平居中于胶囊，PopoverBase 路径下箭头对准胶囊中心
@@ -1310,7 +1390,7 @@ func renderModelPicker(p ModelPickerProps) {
 			}
 			if flyoutHostWindow(c) != nil {
 				appFlyoutPopover(p.KeyPrefix+"model-popover", anchor, menuOpen, nil, appFlyoutProps{Width: modelPickerPanelWidth, Placement: mygo.PlacementTop, Background: &modelPickerPanelBg, RiseY: Space4}, func() {
-					renderModelPickerMenuBody(p, state)
+					renderModelPickerMenuBodyWithProps(p, state, propsMemo)
 				})
 				return
 			}
@@ -1359,7 +1439,7 @@ func renderModelPicker(p ModelPickerProps) {
 						painter.Line(tipX-6, baseY, tipX+6, baseY, 2, panelBg)
 					})
 
-				renderModelPickerMenuBody(p, state)
+				renderModelPickerMenuBodyWithProps(p, state, propsMemo)
 			}, ui.Placement{Side: ui.SideTop, Align: style.Center, Offset: Space3})
 		})
 	}
@@ -1402,43 +1482,95 @@ const modelPickerBeeLineHeight = Space4
 // renderModelPickerMenuBody 渲染模型选择面板的主体内容（宽 368）：
 // 卡片页由双槽配对卡直接承载主/子模型切换与编排开关；二级模型列表页上方保留主导/执行分段栏。
 func renderModelPickerMenuBody(p ModelPickerProps, state *ModelPickerState) {
+	renderModelPickerMenuBodyWithProps(p, state, nil)
+}
+
+func renderModelPickerMenuBodyWithProps(p ModelPickerProps, state *ModelPickerState, propsMemo *ui.Memo[ModelPickerProps]) {
 	menuStyle := ui.Style{Width: style.Px(modelPickerPanelWidth)}
 	if p.NativeMenu != nil {
 		menuStyle = ui.Style{MaxWidth: style.Px(modelPickerPanelWidth), Width: style.Fill}
 	}
+	liveProps := func() ModelPickerProps {
+		if propsMemo != nil {
+			return propsMemo.Get()
+		}
+		if state != nil && state.hasLatestProps {
+			return state.latestProps
+		}
+		return p
+	}
+	curSide := func(curP ModelPickerProps) ModelPickerSide {
+		if curP.Mode == ModelPickerSwarm && curP.SwarmOn && state != nil && state.Tab == "bees" {
+			// Swarm 开关是异步生效的：点执行段时 SwarmOn 可能还没变为 true，保留 Tab 等开关生效后再切过去。
+			return ModelPickerSideBees
+		}
+		return ModelPickerSideLead
+	}
+	tabsVisible := ui.NewMemo(func() bool {
+		if state != nil {
+			state.bodySignal().Get()
+		}
+		curP := liveProps()
+		return curP.Mode == ModelPickerSwarm && modelPickerPageDepth(curP, state, curSide(curP)) > 0
+	})
+	listMode := ui.NewMemo(func() string {
+		if state != nil {
+			state.bodySignal().Get()
+		}
+		curP := liveProps()
+		depth := modelPickerPageDepth(curP, state, curSide(curP))
+		if depth <= 0 {
+			return ""
+		}
+		return fmt.Sprintf("%d:%d:%s", depth, curSide(curP), curP.ScopeKey)
+	})
 	ui.Column().Key(p.KeyPrefix + "model-menu-list").Style(menuStyle).Children(func() {
-		ui.Dynamic(func() {
-			state.track()
-			curP := p
-			if state != nil && state.hasLatestProps {
-				curP = state.latestProps
-			}
-			side := ModelPickerSideLead
-			if curP.Mode == ModelPickerSwarm {
-				// Swarm 开关是异步生效的：点执行段时 SwarmOn 可能还没变为 true，保留 Tab 等开关生效后再切过去。
-				if curP.SwarmOn && state.Tab == "bees" {
-					side = ModelPickerSideBees
-				}
-			}
-
-			depth := modelPickerPageDepth(curP, state, side)
-			if curP.Mode == ModelPickerSwarm && depth > 0 {
-				ui.Row().Key(curP.KeyPrefix + "model-tabs-wrap").
-					Style(ui.Style{Padding: style.Pad(Space3, Space4, Space0, Space4), AlignSelf: style.Stretch}).
-					Children(func() {
-						renderModelPickerSideTabs(curP, state)
+		ui.Show(tabsVisible.Get, func() {
+			ui.Row().Key(p.KeyPrefix + "model-tabs-wrap").
+				Style(ui.Style{Padding: style.Pad(Space3, Space4, Space0, Space4), AlignSelf: style.Stretch}).
+				Children(func() {
+					ui.Dynamic(func() {
+						if !tabsVisible.Get() {
+							return
+						}
+						curP := liveProps()
+						ui.Row().Style(ui.Style{Grow: 1}).Children(func() {
+							renderModelPickerSideTabs(curP, state)
+						})
 					})
-			}
-			if depth > 0 {
-				// 换页过渡由列表页自己的容器负责，这里只给内边距，避免同一页动画挂在两层上。
-				ui.Box().Key(curP.KeyPrefix + "model-list-wrap").Style(ui.Style{Padding: style.Pad(Space2)}).Children(func() {
-					renderModelPickerListPage(curP, state, side)
 				})
-				return
-			}
-			ui.Column().Key(curP.KeyPrefix + "model-slider-wrap").
-				Style(modelPickerPageTransitionStyle(state, depth)).
-				Children(func() { renderModelPickerCard(curP, state, side) })
+		})
+		ui.Show(func() bool { return listMode.Get() != "" }, func() {
+			// 换页过渡由列表页自己的容器负责，这里只给内边距，避免同一页动画挂在两层上。
+			ui.Box().Key(p.KeyPrefix + "model-list-wrap").Style(ui.Style{Padding: style.Pad(Space2)}).Children(func() {
+				ui.Dynamic(func() {
+					if listMode.Get() == "" {
+						return
+					}
+					curP := liveProps()
+					ui.Column().Style(ui.Style{Width: style.Fill}).Children(func() {
+						renderModelPickerListPageWithProps(curP, state, curSide(curP), propsMemo)
+					})
+				})
+			})
+		})
+		ui.Show(func() bool { return listMode.Get() == "" }, func() {
+			ui.Column().Key(p.KeyPrefix + "model-slider-wrap").
+				Style(modelPickerPageTransitionStyle(state, 0)).
+				Children(func() {
+					ui.Dynamic(func() {
+						if listMode.Get() != "" {
+							return
+						}
+						curP := liveProps()
+						if state != nil {
+							state.bodySignal().Get()
+						}
+						ui.Column().Style(ui.Style{Width: style.Fill}).Children(func() {
+							renderModelPickerCard(curP, state, curSide(curP))
+						})
+					})
+				})
 		})
 	})
 }

@@ -40,6 +40,8 @@ func TestComposerCompletionDisabledThreadMention(t *testing.T) {
 	}
 	items := append([]completionItem(nil), s.completionItems...)
 	s.mu.Unlock()
+	s.publishCatalog()
+	s.publishComposerCompletion()
 	s.invalidate()
 	tt.Frame()
 	if badIdx < 0 {

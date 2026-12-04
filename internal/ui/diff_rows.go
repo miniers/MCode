@@ -51,7 +51,7 @@ func renderLegacyDiffFile(s *chatState, dp *diffPanelState, file git.FileDiff) {
 	}
 	syncLegacy()
 	if s != nil {
-		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncLegacy() })
+		ui.Watch(gitPaneAreaSignal(s, "pane").Get, func(_, _ uint64) { syncLegacy() })
 	}
 
 	ui.Column().Key("diff-file-" + path).Style(ui.Style{Width: style.Fill}.With(motionListItem())).Children(func() {
@@ -66,7 +66,7 @@ func renderLegacyDiffFile(s *chatState, dp *diffPanelState, file git.FileDiff) {
 			diffPanelMu.Unlock()
 			collapsedSig.Set(next)
 			if s != nil {
-				s.invalidate()
+				invalidateGitPaneArea(s, "pane")
 			}
 		})
 		btn.Children(func() {
@@ -83,7 +83,7 @@ func renderLegacyDiffFile(s *chatState, dp *diffPanelState, file git.FileDiff) {
 			ui.Column().Key("diff-file-body-" + path).Style(ui.Style{Width: style.Fill}.With(motionCollapse())).Children(func() {
 				ui.Dynamic(func() {
 					if s != nil {
-						s.rev.track()
+						gitPaneAreaSignal(s, "pane").Get()
 					}
 					curFile := file
 					diffPanelMu.Lock()
@@ -104,7 +104,7 @@ func renderLegacyDiffFile(s *chatState, dp *diffPanelState, file git.FileDiff) {
 								dp.expandedLarge[path] = true
 								diffPanelMu.Unlock()
 								if s != nil {
-									s.invalidate()
+									invalidateGitPaneArea(s, "pane")
 								}
 							}
 						}})

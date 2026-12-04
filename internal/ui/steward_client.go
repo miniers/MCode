@@ -2,6 +2,7 @@ package mcodeui
 
 import (
 	"context"
+	"github.com/egoist/mygo/ui"
 	"strings"
 	"sync"
 	"time"
@@ -123,7 +124,7 @@ func (s *chatState) stewardIdentity() (string, string) {
 			st.identityLoading = false
 			st.mu.Unlock()
 			publishHeaderSteward(s)
-			s.invalidate()
+			invalidateStewardState(s)
 		}()
 	} else {
 		st.mu.Unlock()
@@ -162,12 +163,55 @@ type stewardOpenState struct {
 	decisionErrors       map[string]string
 	openDecisions        []StewardDecisionItem
 	decisionsLoading     bool
+	decisionSignal       *ui.Signal[uint64]
+	decisionRevision     uint64
 }
 
 var (
 	stewardOpenMu     sync.Mutex
 	stewardOpenStates = make(map[*chatState]*stewardOpenState)
 )
+
+func stewardDecisionsSignal(s *chatState) *ui.Signal[uint64] {
+	st := getStewardOpenState(s)
+	if st == nil {
+		return ui.NewSignal(uint64(0))
+	}
+	st.mu.Lock()
+	if st.decisionSignal == nil {
+		st.decisionSignal = ui.NewSignal(st.decisionRevision)
+	}
+	sig := st.decisionSignal
+	st.mu.Unlock()
+	return sig
+}
+
+func (s *chatState) invalidateStewardDecisions() {
+	if s == nil {
+		return
+	}
+	st := getStewardOpenState(s)
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	st.decisionRevision++
+	revision, sig := st.decisionRevision, st.decisionSignal
+	st.mu.Unlock()
+	publishStewardState(s)
+	s.invalidate()
+	if sig == nil {
+		return
+	}
+	postFileManagerUI(s, nil, func() {
+		st.mu.Lock()
+		current := st.decisionRevision == revision && st.decisionSignal == sig
+		st.mu.Unlock()
+		if current {
+			sig.Set(revision)
+		}
+	})
+}
 
 // getStewardOpenState 返回 chatState 对应的总管状态，首次访问时创建。
 // 与 workspaceState 一样按 chatState 指针存放，不需要在 chatState 结构里加字段。
@@ -227,7 +271,7 @@ func (s *chatState) stewardEnabledState() (enabled, known bool) {
 			}
 			st.enabledLoading = false
 			st.mu.Unlock()
-			s.invalidate()
+			invalidateStewardState(s)
 		}()
 	} else {
 		st.mu.Unlock()
@@ -293,7 +337,7 @@ func (s *chatState) refreshStewardDecisionCount() {
 			st.decisionCount = count
 		}
 		st.mu.Unlock()
-		s.invalidate()
+		invalidateStewardState(s)
 	}()
 }
 
@@ -347,7 +391,7 @@ func refreshStewardOpenDecisions(s *chatState) {
 			st.decisionCountAt = time.Now()
 		}
 		st.mu.Unlock()
-		s.invalidate()
+		s.invalidateStewardDecisions()
 	}()
 }
 
@@ -380,7 +424,7 @@ func (s *chatState) openStewardThread() {
 	}
 	if id := s.stewardThreadID(); id != "" {
 		s.revealThread(id)
-		s.invalidate()
+		invalidateStewardState(s)
 		return
 	}
 
@@ -427,7 +471,7 @@ func (s *chatState) openStewardThread() {
 			}
 			return
 		}
-		s.invalidate()
+		invalidateStewardState(s)
 	}()
 }
 
@@ -470,7 +514,7 @@ func (s *chatState) resetStewardThread() {
 			}
 			return
 		}
-		s.invalidate()
+		invalidateStewardState(s)
 	}()
 }
 
@@ -497,5 +541,5 @@ func consumeStewardPendingThread(s *chatState) {
 		return
 	}
 	s.revealThread(id)
-	s.invalidate()
+	invalidateStewardState(s)
 }

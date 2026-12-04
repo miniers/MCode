@@ -140,7 +140,7 @@ func flashTimelineRowStyle(s *chatState, item timelineItem, base ui.Style) func(
 	}
 	readSnap := func() flashSnap {
 		if s != nil {
-			s.track()
+			_ = s.timelineSignal().Get()
 			s.mu.Lock()
 			flashID, flashSeq := s.flashMessageID, s.flashSeq
 			s.mu.Unlock()
@@ -195,7 +195,7 @@ func flashTimelineRow(s *chatState, item timelineItem, row ui.Element) ui.Elemen
 	}
 	anim := ui.NewAnimated(0, ui.Animation{})
 	ui.Watch(func() flashSnap {
-		s.track()
+		_ = s.timelineSignal().Get()
 		reduced := reduceMotion()
 		s.mu.Lock()
 		flashID, flashSeq := s.flashMessageID, s.flashSeq
@@ -324,7 +324,7 @@ func renderForwardedContextRow(s *chatState, item timelineItem) {
 		ui.Column().Key(item.id + "-history").Style(ui.Style{Width: style.Fill, Opacity: style.Frac(0.7), Gap: turnGap}).Selectable().Children(func() {
 			expandedFn := func() bool {
 				if s != nil {
-					s.track()
+					_ = s.timelineSignal().Get()
 				}
 				return s.forwardedContextExpanded(item.threadID, false)
 			}
@@ -485,7 +485,7 @@ func renderTimelinePlanCard(s *chatState, plan resolvedPlan, pending bool) {
 			return false
 		}
 		if s != nil {
-			s.track()
+			_ = s.timelineSignal().Get()
 		}
 		s.mu.Lock()
 		v := s.collapsedPlans[id]
@@ -511,6 +511,7 @@ func renderTimelinePlanCard(s *chatState, plan resolvedPlan, pending bool) {
 				s.collapsedPlans[id] = !s.collapsedPlans[id]
 				s.mu.Unlock()
 				s.holdChatPlace()
+				s.publishTimeline()
 				s.invalidate()
 			})
 		}
@@ -741,9 +742,7 @@ func (s *chatState) loadForwardedContext(threadID string) {
 			delete(st.contexts, threadID)
 		}
 		st.mu.Unlock()
-		if err == nil && ok && strings.TrimSpace(fc.Content) != "" {
-			s.publishTimeline()
-		}
+		s.publishTimeline()
 		s.invalidate()
 	}()
 }
@@ -847,6 +846,7 @@ func (s *chatState) toggleForwardedContext(threadID string, defaultExpanded bool
 	}
 	st.expanded[threadID] = !cur
 	st.mu.Unlock()
+	s.publishTimeline()
 	s.invalidate()
 }
 

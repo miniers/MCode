@@ -72,6 +72,7 @@ var remoteErrorSection = settingsSection{
 		Aliases:  []string{"错误", "失败", "原因", "启动失败"},
 		Control:  remoteValueControl{},
 		Status: func(st *SettingsState, _ bool) string {
+			st.domainSignal(settingsDomainRemote).Get()
 			st.mu.Lock()
 			defer st.mu.Unlock()
 			msg := st.remote.status.Error
@@ -248,6 +249,7 @@ func renderPageRemote(st *SettingsState) {
 
 // remoteRunningState 是“服务运行中”的可见性判断，供各 section 共用。
 func remoteRunningState(st *SettingsState) bool {
+	st.domainSignal(settingsDomainRemote).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return remoteServiceRunning(st.remote.status)
@@ -255,6 +257,8 @@ func remoteRunningState(st *SettingsState) bool {
 
 // remoteErrorVisible 判断是否要显示启动失败区块。
 func remoteErrorVisible(st *SettingsState) bool {
+	st.domainSignal(settingsDomainRemote).Get()
+	st.domainSignal(settingsDomainCfg).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if st.remote.status.State == RemoteStateError {
@@ -265,6 +269,7 @@ func remoteErrorVisible(st *SettingsState) bool {
 
 // remotePairingVisible 判断配对卡片是否要出现：只有配对进行中且服务在跑时才有码可扫。
 func remotePairingVisible(st *SettingsState) bool {
+	st.domainSignal(settingsDomainRemote).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return st.remote.pairingOpen && remoteServiceRunning(st.remote.status)
@@ -272,6 +277,8 @@ func remotePairingVisible(st *SettingsState) bool {
 
 // remoteStatusValue 把服务状态写成一行值；停服时运行态信息没有意义，只写「已停止」。
 func remoteStatusValue(st *SettingsState, _ bool) string {
+	st.domainSignal(settingsDomainRemote).Get()
+	st.domainSignal(settingsDomainCfg).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	status := st.remote.status
@@ -294,6 +301,7 @@ func remoteStatusValue(st *SettingsState, _ bool) string {
 
 // remoteEntryStatus 给出入口地址行下方需要补的一句运行时提示：没有局域网地址，或地址变了。
 func remoteEntryStatus(st *SettingsState, _ bool) string {
+	st.domainSignal(settingsDomainRemote).Get()
 	st.mu.Lock()
 	status := st.remote.status
 	running := remoteServiceRunning(status)
@@ -326,6 +334,8 @@ func remoteEntryStatus(st *SettingsState, _ bool) string {
 
 // remotePortStatus 提示端口或访问域名的改动还没生效。
 func remotePortStatus(st *SettingsState, _ bool) string {
+	st.domainSignal(settingsDomainRemote).Get()
+	st.domainSignal(settingsDomainCfg).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	status := st.remote.status
@@ -347,6 +357,7 @@ func remotePortStatus(st *SettingsState, _ bool) string {
 
 // remotePushStatus 写出订阅数与最近一次测试推送的回执。
 func remotePushStatus(st *SettingsState, _ bool) string {
+	st.domainSignal(settingsDomainRemote).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	text := ""
@@ -369,7 +380,7 @@ func remotePushStatus(st *SettingsState, _ bool) string {
 func renderRemotePairingBlock(st *SettingsState) {
 	c := ui.Current()
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		st.mu.Lock()
 		pairing := st.remote.pairing
 		pairingErr := st.remote.pairingErr
@@ -545,7 +556,7 @@ func renderRemotePairingBlock(st *SettingsState) {
 									st.mu.Lock()
 									st.remote.pairingConfirm = true
 									st.mu.Unlock()
-									st.invalidate()
+									st.publish(settingsDomainRemote)
 								}
 							})
 							btnRefresh.Children(func() {
@@ -599,7 +610,7 @@ func renderRemoteDevicesBlock(st *SettingsState) {
 	}
 
 	ui.Show(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainRemote).Get()
 		_, _, err, _ := readDevices()
 		return err != ""
 	}, func() {
@@ -607,14 +618,14 @@ func renderRemoteDevicesBlock(st *SettingsState) {
 			Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX)}).
 			Children(func() {
 				ui.Text(func() string {
-					st.track()
+					st.domainSignal(settingsDomainRemote).Get()
 					_, _, err, _ := readDevices()
 					return locale.T("setPageRemoteDevicesLoadErr", "err", err)
 				}).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 			})
 	}, func() {
 		ui.Show(func() bool {
-			st.track()
+			st.domainSignal(settingsDomainRemote).Get()
 			_, loaded, _, _ := readDevices()
 			return !loaded
 		}, func() {
@@ -625,7 +636,7 @@ func renderRemoteDevicesBlock(st *SettingsState) {
 				})
 		}, func() {
 			ui.Show(func() bool {
-				st.track()
+				st.domainSignal(settingsDomainRemote).Get()
 				devices, _, _, _ := readDevices()
 				return len(devices) == 0
 			}, func() {
@@ -634,7 +645,7 @@ func renderRemoteDevicesBlock(st *SettingsState) {
 				})
 			}, func() {
 				ui.Show(func() bool {
-					st.track()
+					st.domainSignal(settingsDomainRemote).Get()
 					_, _, _, actionErr := readDevices()
 					return actionErr != ""
 				}, func() {
@@ -642,7 +653,7 @@ func renderRemoteDevicesBlock(st *SettingsState) {
 						Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX)}).
 						Children(func() {
 							ui.Text(func() string {
-								st.track()
+								st.domainSignal(settingsDomainRemote).Get()
 								_, _, _, actionErr := readDevices()
 								return actionErr
 							}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
@@ -650,7 +661,7 @@ func renderRemoteDevicesBlock(st *SettingsState) {
 				})
 
 				deviceIDs := func() []string {
-					st.track()
+					st.domainSignal(settingsDomainRemote).Get()
 					devices, _, _, _ := readDevices()
 					ids := make([]string, len(devices))
 					for i, d := range devices {

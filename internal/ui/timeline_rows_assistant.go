@@ -95,7 +95,7 @@ func renderCopyMessageButton(s *chatState, m Message, key string) {
 		Key: key, Label: locale.T("commonCopy"), Tooltip: locale.T("tlCopyBodyTooltip"), Text: locale.T("commonCopy"),
 		Copied: func() bool {
 			if s != nil {
-				s.track()
+				_ = s.timelineSignal().Get()
 			}
 			return copyFeedbackActive(key, time.Now())
 		},
@@ -167,7 +167,7 @@ func renderAssistantMessage(s *chatState, m Message, liveID, lastLiveID string, 
 		lastLiveAssistant := lastLiveID != "" && m.ID == lastLiveID && s.lastAssistantPerTurn()[m.TurnIndex] == m.ID
 		ui.Show(func() bool {
 			if s != nil {
-				s.track()
+				_ = s.timelineSignal().Get()
 			}
 			return shouldShowAssistantActions(m, isStreamingNow, isLastAssistant || lastLiveAssistant, s.assistantRevealed(m.ID))
 		}, func() {
@@ -175,7 +175,7 @@ func renderAssistantMessage(s *chatState, m Message, liveID, lastLiveID string, 
 			bar := ui.Row().Key("msg-actions-" + m.ID).
 				Style(func() ui.Style {
 					if s != nil {
-						s.track()
+						_ = s.timelineSignal().Get()
 					}
 					st := ui.Style{Align: style.Center, Gap: Space3, Margin: style.Pad(2, 0, 0, 0)}
 					if !messageActionBarVisible(rowHovered.Get() || col.FocusWithin(), copyFeedbackActive(copyKey, time.Now())) {
@@ -249,7 +249,7 @@ func renderCodeBlockContainer(s *chatState, b *markdown.CodeBlockView) {
 						Key: copyKey, Label: locale.T("tlCopyCode"), Tooltip: locale.T("tlCopyCode"), Text: locale.T("commonCopy"),
 						Copied: func() bool {
 							if s != nil {
-								s.track()
+								_ = s.timelineSignal().Get()
 							}
 							return copyFeedbackActive(copyKey, time.Now())
 						},
@@ -406,7 +406,7 @@ func renderReasoningMessage(s *chatState, m Message, liveID string, isLastAssist
 		}
 		var userOpen bool
 		if s != nil {
-			s.track()
+			_ = s.timelineSignal().Get()
 			s.mu.Lock()
 			userOpen = s.expandedReasoning[m.ID]
 			s.mu.Unlock()

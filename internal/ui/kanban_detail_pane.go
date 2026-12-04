@@ -24,7 +24,7 @@ func renderKanbanDetailSplit(s *chatState, ks *kanbanState, availableWidth float
 			kanbanMu.Lock()
 			ks.detailWidth = width
 			kanbanMu.Unlock()
-			s.invalidate()
+			s.invalidateKanban()
 		},
 		OnWidthCommit: func(width float32) {
 			rememberTasksDetailWidth(ks, width)

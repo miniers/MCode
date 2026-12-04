@@ -302,12 +302,15 @@ func deriveSettingsTreeItems(pages []settingsPage, sheets []settingsSheet) []set
 
 // renderSettingsTreePage 遍历页面树画出整页。
 func renderSettingsTreePage(st *SettingsState, p settingsPage) {
+	if c := ui.Current(); c != nil {
+		st.bindUI(c)
+	}
 	ui.Column().Key("settings-tree-page-" + p.ID).Style(ui.Style{Gap: settingsSectionGap}).Children(func() {
 		for _, section := range p.Sections {
 			section := section
 			if section.Visible != nil {
 				ui.Show(func() bool {
-					st.track()
+					st.domainSignal(settingsDomainPage).Get()
 					return len(visibleSettingsRows(st, section, false)) > 0
 				}, func() {
 					rows := visibleSettingsRows(st, section, false)
@@ -328,7 +331,7 @@ func renderSettingsTreePage(st *SettingsState, p settingsPage) {
 func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 	c := ui.Current()
 	if c != nil {
-		st.rev.bind(c)
+		st.bindUI(c)
 	}
 	key := "settings-sheet-" + sh.ID
 	openID, _ := settingsTreeSheetState(st)
@@ -337,7 +340,7 @@ func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 	fitVersion := ui.NewSignal(0)
 
 	ui.Watch(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainShell).Get()
 		id, _ := settingsTreeSheetState(st)
 		return id == sh.ID
 	}, func(wantOpen, _ bool) {
@@ -497,7 +500,7 @@ func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 							if sh.FooterVisible == nil {
 								return true
 							}
-							st.track()
+							st.domainSignal(settingsDomainPage).Get()
 							return sh.FooterVisible(st)
 						}
 						ui.Show(showFooter, func() {
@@ -982,7 +985,7 @@ func renderSettingsTreeSetting(st *SettingsState, s setting) {
 	}
 	if isLink {
 		button := ui.ButtonBase().Key(s.ID + "-link").Label(s.Title + " " + linkVal).Style(func() ui.Style {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
 			off := isDisabled()
 			btnStyle := ui.Style{
 				Width:     style.Fill,
@@ -997,7 +1000,7 @@ func renderSettingsTreeSetting(st *SettingsState, s setting) {
 			}
 			return btnStyle
 		}).Disabled(func() bool {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
 			return isDisabled()
 		})
 		focusRing(button)
@@ -1019,12 +1022,12 @@ func renderSettingsTreeSetting(st *SettingsState, s setting) {
 		return
 	}
 	ui.Show(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		return s.Status(st, locked) != ""
 	}, func() {
 		ui.Column().Key(s.ID + "-status").Style(ui.Style{Padding: style.Pad(0, settingsRowPadX, settingsRowPadY, settingsRowPadX)}).Children(func() {
 			ui.Text(func() string {
-				st.track()
+				st.domainSignal(settingsDomainPage).Get()
 				return s.Status(st, locked)
 			}).Key(s.ID + "-status-text").Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 		})
@@ -1313,7 +1316,7 @@ func renderSettingsSheetDiscardConfirm(st *SettingsState) {
 		return
 	}
 	confirmOpen := ui.NewMemo(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainShell).Get()
 		st.mu.Lock()
 		open := st.sheetDiscardConfirmOpen && st.openSheet != ""
 		st.mu.Unlock()

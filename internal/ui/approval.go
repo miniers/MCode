@@ -402,11 +402,11 @@ func runQuestionAutoAdvance(s *chatState, requestID string, qi int, gen uint64) 
 	questionAutoAdvanceMu.Unlock()
 
 	var (
-		found       Approval
-		hasApproval bool
-		advanceOnly bool
-		submit      bool
-		submitAns   map[string][]string
+		changedDraft *questionDraft
+		found        Approval
+		hasApproval  bool
+		submit       bool
+		submitAns    map[string][]string
 	)
 
 	s.mu.Lock()
@@ -424,7 +424,7 @@ func runQuestionAutoAdvance(s *chatState, requestID string, qi int, gen uint64) 
 			if draft != nil && draft.current == qi && qi >= 0 && qi < len(qs) && !qs[qi].AllowsMultiple && len(draftAt(draft.selected, qi)) > 0 {
 				if qi < len(qs)-1 {
 					draft.current++
-					advanceOnly = true
+					changedDraft = draft
 				} else if unansweredQuestionCount(qs, draft.selected, draft.others) == 0 {
 					submitAns = buildQuestionAnswers(qs, draft.selected, draft.others)
 					submit = true
@@ -434,8 +434,8 @@ func runQuestionAutoAdvance(s *chatState, requestID string, qi int, gen uint64) 
 	}
 	s.mu.Unlock()
 
-	if advanceOnly {
-		s.invalidate()
+	if changedDraft != nil {
+		s.invalidateQuestionDraft(changedDraft)
 		return
 	}
 	if submit {
@@ -695,15 +695,47 @@ func pendingApprovalByID(s *chatState, requestID string) (Approval, bool) {
 	return Approval{}, false
 }
 
+// questionDraftSignal observes a single request's draft. The draft stays under s.mu.
+func (s *chatState) questionDraftSignal(draft *questionDraft) *ui.Signal[uint64] {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if draft.uiPub.sig == nil {
+		draft.uiPub = newComparableSnapPub(draft.uiPub.seq)
+	}
+	return draft.uiPub.sig
+}
+
+func (s *chatState) invalidateQuestionDraft(draft *questionDraft) {
+	s.mu.Lock()
+	seq := draft.uiPub.nextLocked()
+	hasSignal := draft.uiPub.sig != nil
+	s.mu.Unlock()
+	if hasSignal {
+		draft.uiPub.post(s, seq, seq)
+	}
+	s.invalidate()
+}
+
+func (s *chatState) approvalResponding() bool {
+	s.timelineSignal().Get()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.respondingApproval > 0
+}
+
 // renderApproval 渲染当前会话待处理的审批卡片，停靠在输入框正上方，宽度与输入框对齐。
 func renderApproval(s *chatState) {
 	if s == nil {
 		return
 	}
 
+	c := ui.Current()
+	s.bindUIContext(c)
+
 	// 审批状态变动时同步防误触守护与自动推进定时器，并在无进行中响应时清空激活按钮 key。
 	ui.Effect(func() {
-		s.track()
+		s.composerInputSignal().Get()
+		s.timelineSignal().Get()
 		now := approvalNow()
 		s.mu.Lock()
 		draft := s.draft
@@ -789,7 +821,7 @@ func renderApproval(s *chatState) {
 				} else {
 					cancelQuestionAutoAdvance(s, top.RequestID)
 				}
-				s.invalidate()
+				s.invalidateQuestionDraft(qDraft)
 			case ApprovalActionOption:
 				if action.OptionID != "" {
 					if target, ok := pendingApprovalByID(s, top.RequestID); ok {
@@ -817,7 +849,7 @@ func renderApproval(s *chatState) {
 				qDraft.current++
 			}
 			s.mu.Unlock()
-			s.invalidate()
+			s.invalidateQuestionDraft(qDraft)
 		case ApprovalActionSubmit:
 			cancelQuestionAutoAdvance(s, top.RequestID)
 			s.mu.Lock()
@@ -863,7 +895,8 @@ func renderApproval(s *chatState) {
 
 	// ⌘Return 批准第一个可批准的审批；不满足 cmdReturnApprovalTarget 时不注册，把按键留给 composer。
 	ui.Show(func() bool {
-		s.track()
+		s.timelineSignal().Get()
+		s.composerCompletionSignal().Get()
 		s.mu.Lock()
 		approvals := s.approvals
 		responding := s.respondingApproval > 0
@@ -894,7 +927,7 @@ func renderApproval(s *chatState) {
 	})
 
 	hasApprovals := func() bool {
-		s.track()
+		s.timelineSignal().Get()
 		s.mu.Lock()
 		n := len(s.approvals)
 		s.mu.Unlock()
@@ -903,14 +936,10 @@ func renderApproval(s *chatState) {
 
 	ui.Show(hasApprovals, func() {
 		isResponding := func() bool {
-			s.track()
-			s.mu.Lock()
-			r := s.respondingApproval > 0
-			s.mu.Unlock()
-			return r
+			return s.approvalResponding()
 		}
 		currentBatch := func() []Approval {
-			s.track()
+			s.timelineSignal().Get()
 			s.mu.Lock()
 			approvals := slices.Clone(s.approvals)
 			s.mu.Unlock()
@@ -982,7 +1011,7 @@ func renderApproval(s *chatState) {
 
 					// 传 RequestID 字符串切片：string 可比较，状态字段变化时不会整卡销毁重建（保留输入焦点）。
 					ui.For(func() []string {
-						s.track()
+						s.timelineSignal().Get()
 						s.mu.Lock()
 						ids := make([]string, len(s.approvals))
 						for i, a := range s.approvals {
@@ -1137,27 +1166,32 @@ func approvalBannerTone(approval Approval) Tone {
 	return ToneWarning
 }
 
-// renderApprovalAuxBanner 渲染审批原因及“上次答复未送达”提示条；两者都为空时不渲染。
-func renderApprovalAuxBanner(approval Approval) {
-	if text := approvalAuxText(approval); text != "" {
-		Banner(BannerProps{
-			Key:  "approval-banner-" + approval.RequestID,
-			Tone: approvalBannerTone(approval),
-			Text: text,
-		})
-	}
+func renderLiveApprovalAuxBanner(s *chatState, fallback Approval) {
+	renderLiveApprovalBanner(s, fallback, approvalAuxText, approvalBannerTone)
 }
 
-func renderLiveApprovalAuxBanner(s *chatState, fallback Approval) {
-	ui.Dynamic(func() {
+func renderLiveApprovalBanner(s *chatState, fallback Approval, text func(Approval) string, tone func(Approval) Tone) {
+	type bannerView struct {
+		text string
+		tone Tone
+	}
+	view := ui.NewMemo(func() bannerView {
 		cur := fallback
 		if s != nil {
-			s.track()
+			s.timelineSignal().Get()
 			if live, ok := pendingApprovalByID(s, fallback.RequestID); ok {
 				cur = live
 			}
 		}
-		renderApprovalAuxBanner(cur)
+		return bannerView{text(cur), tone(cur)}
+	})
+	ui.Show(func() bool { return view.Get().text != "" }, func() {
+		ui.Column().Key("approval-banner-" + fallback.RequestID).Style(ui.Style{Width: style.Fill}).Children(func() {
+			ui.Dynamic(func() {
+				v := view.Get()
+				Banner(BannerProps{Tone: v.tone, Text: v.text})
+			})
+		})
 	})
 }
 
@@ -1210,11 +1244,7 @@ func renderApprovalOptions(s *chatState, approval Approval) {
 		if s == nil {
 			return false
 		}
-		s.track()
-		s.mu.Lock()
-		r := s.respondingApproval > 0
-		s.mu.Unlock()
-		return r
+		return s.approvalResponding()
 	}
 	ui.Row().Key("approval-options-" + approval.RequestID).Style(ui.Style{Width: style.Fill, Wrap: true, Justify: style.End, Gap: Space3, Align: style.Center}).Children(func() {
 		for idx, opt := range approval.Options {
@@ -1432,11 +1462,7 @@ func renderPlanCard(s *chatState, approval Approval, responding bool) {
 		if s == nil {
 			return false
 		}
-		s.track()
-		s.mu.Lock()
-		r := s.respondingApproval > 0
-		s.mu.Unlock()
-		return r
+		return s.approvalResponding()
 	}
 	declineLoading := func() bool { return isResponding() && activeApprovalKey(s) == declineKey }
 	approveLoading := func() bool { return isResponding() && activeApprovalKey(s) == approveKey }
@@ -1483,18 +1509,9 @@ func renderPlanCard(s *chatState, approval Approval, responding bool) {
 				},
 			})
 		})
-		ui.Dynamic(func() {
-			cur := approval
-			if s != nil {
-				s.track()
-				if live, ok := pendingApprovalByID(s, id); ok {
-					cur = live
-				}
-			}
-			if notice := approvalDeliveryNotice(cur.DeliveryError); notice != "" {
-				Banner(BannerProps{Key: "approval-banner-" + id, Tone: ToneDanger, Text: notice})
-			}
-		})
+		renderLiveApprovalBanner(s, approval, func(a Approval) string {
+			return approvalDeliveryNotice(a.DeliveryError)
+		}, func(Approval) Tone { return ToneDanger })
 	})
 }
 
@@ -1549,10 +1566,9 @@ func renderQuestionCard(s *chatState, approval Approval) {
 	s.mu.Unlock()
 
 	currentSig := ui.NewMemo(func() int {
-		s.track()
+		s.questionDraftSignal(draft).Get()
 		s.mu.Lock()
-		d := s.questionDraftFor(approval)
-		cur := d.current
+		cur := draft.current
 		if cur >= len(qs) {
 			cur = len(qs) - 1
 		}
@@ -1564,14 +1580,10 @@ func renderQuestionCard(s *chatState, approval Approval) {
 	})
 
 	isResponding := func() bool {
-		s.track()
-		s.mu.Lock()
-		r := s.respondingApproval > 0
-		s.mu.Unlock()
-		return r
+		return s.approvalResponding()
 	}
 	curUnanswered := func() int {
-		s.track()
+		s.questionDraftSignal(draft).Get()
 		s.mu.Lock()
 		n := unansweredQuestionCount(qs, draft.selected, draft.others)
 		s.mu.Unlock()
@@ -1625,6 +1637,7 @@ func renderQuestionCard(s *chatState, approval Approval) {
 								s.mu.Lock()
 								s.composerFocusRequest = true
 								s.mu.Unlock()
+								s.publishComposerExternal()
 								s.invalidate()
 							}
 						},
@@ -1664,14 +1677,14 @@ func renderQuestionCard(s *chatState, approval Approval) {
 							}
 							draft.pickerOpen = false
 							s.mu.Unlock()
-							s.invalidate()
+							s.invalidateQuestionDraft(draft)
 						},
 					})
 				}, func() {
+					allAnswered := ui.NewMemo(func() bool { return curUnanswered() == 0 })
 					ui.Dynamic(func() {
-						unanswered := curUnanswered()
 						submitTooltip := locale.T("tlApprovalSubmitAnswers")
-						if unanswered == 0 && len(qs) > 0 {
+						if allAnswered.Get() && len(qs) > 0 {
 							submitTooltip = locale.T("tlApprovalSubmitAnswersShortcut")
 						}
 						Button(ButtonOpts{
@@ -1688,6 +1701,7 @@ func renderQuestionCard(s *chatState, approval Approval) {
 								answers := buildQuestionAnswers(qs, draft.selected, draft.others)
 								draft.pickerOpen = false
 								s.mu.Unlock()
+								s.invalidateQuestionDraft(draft)
 								setActiveApprovalKey(s, submitKey)
 								s.respondAnswers(approval, "", answers, false)
 							},
@@ -1732,7 +1746,7 @@ func renderQuestionBody(s *chatState, approval Approval, draft *questionDraft, q
 				for ci := range q.Choices {
 					choiceIdx := ci
 					isSel := func() bool {
-						s.track()
+						s.questionDraftSignal(draft).Get()
 						s.mu.Lock()
 						sel := slices.Contains(draftAt(draft.selected, qi), choiceIdx)
 						s.mu.Unlock()
@@ -1816,7 +1830,7 @@ func renderQuestionProgress(s *chatState, approval Approval, draft *questionDraf
 	pickerOpen := ui.NewSignal(initOpen)
 
 	ui.Watch(func() bool {
-		s.track()
+		s.questionDraftSignal(draft).Get()
 		off := isOn(responding)
 		s.mu.Lock()
 		on := draft.pickerOpen && !off
@@ -1837,7 +1851,7 @@ func renderQuestionProgress(s *chatState, approval Approval, draft *questionDraf
 	})
 
 	isAnswered := func(idx int) bool {
-		s.track()
+		s.questionDraftSignal(draft).Get()
 		s.mu.Lock()
 		ok := idx >= 0 && idx < total && questionAnswered(qs[idx], draftAt(draft.selected, idx), draftAt(draft.others, idx))
 		s.mu.Unlock()
@@ -1877,8 +1891,8 @@ func renderQuestionProgress(s *chatState, approval Approval, draft *questionDraf
 				s.mu.Lock()
 				draft.pickerFocus = current + 1
 				s.mu.Unlock()
+				s.invalidateQuestionDraft(draft)
 			}
-			s.invalidate()
 		})
 	focusRing(trigger)
 	// 数字区宽度按总题数的字符数定死（「10/12」为 5 个字符，按 0.6 倍字号估宽），换题时不抖、不挤题目。
@@ -1967,7 +1981,7 @@ func renderQuestionPickerCell(s *chatState, approval Approval, draft *questionDr
 			draft.pickerOpen = false
 			s.mu.Unlock()
 			pickerOpen.Set(false)
-			s.invalidate()
+			s.invalidateQuestionDraft(draft)
 		})
 	if n == current {
 		cell.AutoFocus()
@@ -2148,7 +2162,7 @@ func renderQuestionChoice(s *chatState, approval Approval, draft *questionDraft,
 		} else {
 			cancelQuestionAutoAdvance(s, id)
 		}
-		s.invalidate()
+		s.invalidateQuestionDraft(draft)
 	})
 
 	titleColor := func() style.Color {
@@ -2226,7 +2240,7 @@ func renderQuestionOtherRow(s *chatState, approval Approval, draft *questionDraf
 	otherSig := ui.NewSignal(initOther)
 
 	ui.Watch(func() string {
-		s.track()
+		s.questionDraftSignal(draft).Get()
 		s.mu.Lock()
 		cur := draftAt(draft.others, qi)
 		s.mu.Unlock()
@@ -2244,7 +2258,7 @@ func renderQuestionOtherRow(s *chatState, approval Approval, draft *questionDraf
 			draft.selected[qi] = nil
 		}
 		s.mu.Unlock()
-		s.invalidate()
+		s.invalidateQuestionDraft(draft)
 	})
 
 	sel := motionAnimateTo(func() float32 { return questionStep(strings.TrimSpace(otherSig.Get()) != "") }, DurSnap, EaseOut)
@@ -2292,7 +2306,7 @@ func renderQuestionOtherRow(s *chatState, approval Approval, draft *questionDraf
 		s.questionOtherFocused = focused
 		s.mu.Unlock()
 		if changed {
-			s.invalidate()
+			s.invalidateQuestionDraft(draft)
 		}
 	})
 }

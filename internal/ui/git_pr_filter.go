@@ -198,7 +198,7 @@ func clearGitPRSecondaryFilters(s *chatState, st *gitPRDialogState) {
 		s.fetchGitPRList()
 		return
 	}
-	s.invalidate()
+	invalidateGitPaneArea(s, "pr")
 }
 
 // clearGitPRAllFilters 清空搜索词与全部二级筛选；状态原本不是 open 时重拉列表。
@@ -220,7 +220,7 @@ func clearGitPRAllFilters(s *chatState) {
 		s.fetchGitPRList()
 		return
 	}
-	s.invalidate()
+	invalidateGitPaneArea(s, "pr")
 }
 
 // renderGitPRListControls 渲染左列顶部的三段视图切换、搜索栏、筛选按钮与创建入口。
@@ -234,7 +234,7 @@ func renderGitPRListControls(s *chatState, st *gitPRDialogState, querySig *ui.Si
 	viewIdxSig := ui.NewSignal(-1)
 	if s != nil && st != nil {
 		ui.Watch(func() int {
-			s.track()
+			gitPaneAreaSignal(s, "pr").Get()
 			st.mu.Lock()
 			idx := gitPRViewIndex(st.view)
 			st.mu.Unlock()
@@ -265,7 +265,7 @@ func renderGitPRListControls(s *chatState, st *gitPRDialogState, querySig *ui.Si
 		if s == nil || st == nil {
 			return 0
 		}
-		s.track()
+		gitPaneAreaSignal(s, "pr").Get()
 		st.mu.Lock()
 		c := gitPRActiveFilterCount(st.prState, st.filterAuthor, st.filterLabel, st.filterBase, st.hideDraft)
 		st.mu.Unlock()
@@ -302,7 +302,7 @@ func renderGitPRListControls(s *chatState, st *gitPRDialogState, querySig *ui.Si
 					st.query = v
 					st.mu.Unlock()
 					if changed {
-						s.invalidate()
+						invalidateGitPaneArea(s, "pr")
 					}
 				},
 			})
@@ -313,7 +313,7 @@ func renderGitPRListControls(s *chatState, st *gitPRDialogState, querySig *ui.Si
 					st.mu.Lock()
 					st.filterOpen = false
 					st.mu.Unlock()
-					s.invalidate()
+					invalidateGitPaneArea(s, "pr")
 				}, func() {
 					renderGitPRFilterPopover(s, st)
 				})
@@ -333,7 +333,7 @@ func renderGitPRListControls(s *chatState, st *gitPRDialogState, querySig *ui.Si
 
 			ui.Dynamic(func() {
 				if s != nil {
-					s.track()
+					gitPaneAreaSignal(s, "pr").Get()
 				}
 				tid := threadIDFn()
 				repoURL := gitPRRemoteURL(s, tid)
@@ -416,7 +416,7 @@ func renderGitPRFilterTrigger(s *chatState, st *gitPRDialogState, filterOpenSig 
 			st.mu.Lock()
 			st.filterOpen = next
 			st.mu.Unlock()
-			s.invalidate()
+			invalidateGitPaneArea(s, "pr")
 		})
 	}
 	focusRing(btn)
@@ -451,7 +451,7 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 	stateIdxSig := ui.NewSignal(0)
 	hideDraftSig := ui.NewSignal(false)
 	ui.Watch(func() uint64 {
-		s.track()
+		gitPaneAreaSignal(s, "pr").Get()
 		return s.rev.n.Load()
 	}, func(_, _ uint64) {
 		st.mu.Lock()
@@ -463,7 +463,7 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 	})
 
 	activeCountFn := func() int {
-		s.track()
+		gitPaneAreaSignal(s, "pr").Get()
 		st.mu.Lock()
 		n := gitPRActiveFilterCount(st.prState, st.filterAuthor, st.filterLabel, st.filterBase, st.hideDraft)
 		st.mu.Unlock()
@@ -528,7 +528,7 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 							})
 
 							ui.Dynamic(func() {
-								s.track()
+								gitPaneAreaSignal(s, "pr").Get()
 								st.mu.Lock()
 								author := st.filterAuthor
 								label := st.filterLabel
@@ -542,21 +542,21 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 									st.mu.Lock()
 									st.filterAuthor = val
 									st.mu.Unlock()
-									s.invalidate()
+									invalidateGitPaneArea(s, "pr")
 								})
 
 								renderGitPRFilterMenuSection(locale.T("gitPRLabel"), "label", label, labelOpts, func(val string) {
 									st.mu.Lock()
 									st.filterLabel = val
 									st.mu.Unlock()
-									s.invalidate()
+									invalidateGitPaneArea(s, "pr")
 								})
 
 								renderGitPRFilterMenuSection(locale.T("gitTargetBranch"), "base", base, baseOpts, func(val string) {
 									st.mu.Lock()
 									st.filterBase = val
 									st.mu.Unlock()
-									s.invalidate()
+									invalidateGitPaneArea(s, "pr")
 								})
 							})
 
@@ -580,7 +580,7 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 										st.hideDraft = next
 										st.mu.Unlock()
 										if changed {
-											s.invalidate()
+											invalidateGitPaneArea(s, "pr")
 										}
 									})
 								})

@@ -235,6 +235,7 @@ func startMentionPreviewLoad(s *chatState, threadID string) {
 		}
 		mentionPreviewDigests[threadID] = digest
 		mentionPreviewMu.Unlock()
+		s.publishTimeline()
 		s.invalidate()
 	}()
 }
@@ -308,7 +309,7 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 	openSig := ui.NewSignal(readOpen())
 	ui.Watch(func() bool {
 		if s != nil {
-			s.track()
+			_ = s.timelineSignal().Get()
 		}
 		return readOpen()
 	}, func(cur, _ bool) {
@@ -327,6 +328,7 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 			}
 			mentionPreviewMu.Unlock()
 			if s != nil {
+				s.publishTimeline()
 				s.invalidate()
 			}
 		}
@@ -334,12 +336,13 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 	appPopover(anchor, openSig, func() {
 		mentionPreviewSetOpen(key, false)
 		if s != nil {
+			s.publishTimeline()
 			s.invalidate()
 		}
 	}, func() {
 		ui.Dynamic(func() {
 			if s != nil {
-				s.track()
+				_ = s.timelineSignal().Get()
 			}
 			winHeight := sizeR.Get().Height
 			maxH := max(160, winHeight-200)
@@ -492,6 +495,7 @@ func renderUserMentionParagraph(s *chatState, m Message, segments []mentionSegme
 						startMentionPreviewLoad(s, segCopy.ThreadID)
 					}
 					mentionPreviewSetOpen(key, !open && !dismissed)
+					s.publishTimeline()
 					s.invalidate()
 				})
 		}

@@ -34,6 +34,8 @@ var gitPaneBranchPopover func(s *chatState, threadID string, width float32, open
 // 远端弹窗由远端模块接入。
 var gitPaneRemotesDialog func(s *chatState, threadID string, open *ui.Signal[bool])
 
+var gitPaneTimelineRowRenderHook func(string)
+
 const gitSwitchStashMarker = "mcode 切换前自动贮藏"
 
 func gitPaneSwitchStash(entries []git.StashEntry, branch string) *git.StashEntry {
@@ -63,12 +65,13 @@ func gitPaneHasUnmergedBees(threadID string, state SwarmState) bool {
 }
 
 type gitPaneState struct {
-	mu       sync.Mutex
-	owner    *chatState
-	threadID string
-	state    GitState
-	entries  []git.StatusEntry
-	op       git.OpState
+	mu        sync.Mutex
+	owner     *chatState
+	uiContext *ui.Context
+	threadID  string
+	state     GitState
+	entries   []git.StatusEntry
+	op        git.OpState
 	// pathsSig 是最近一次状态里改动路径的签名，改动面板据此在文件增删时重取「未提交」。
 	pathsSig                     string
 	syncing                      bool
@@ -97,6 +100,136 @@ type gitPaneState struct {
 	remotesOpen                                            bool
 	branchOpenSig, menuOpenSig, turnsOpenSig               *ui.Signal[bool]
 	remotesOpenSig                                         *ui.Signal[bool]
+	viewSeq                                                map[string]uint64
+	viewSig                                                map[string]*ui.Signal[uint64]
+	paneSnapshotSig                                        *ui.Signal[gitPaneSnapshot]
+}
+
+type gitPaneSnapshot struct {
+	state       GitState
+	entries     []git.StatusEntry
+	op          git.OpState
+	syncing     bool
+	progress    git.Progress
+	failure     *git.Failure
+	switchStash *git.StashEntry
+	loading     bool
+	forceOpen   bool
+	forceBranch string
+	detailOpen  bool
+	undoLabel   string
+	undoSnap    *git.Snapshot
+}
+
+func gitPaneSnapshotLocked(ps *gitPaneState) gitPaneSnapshot {
+	snapshot := gitPaneSnapshot{
+		state: ps.state, entries: append([]git.StatusEntry(nil), ps.entries...), op: ps.op,
+		syncing: ps.syncing, progress: ps.progress, loading: ps.loading, forceOpen: ps.forceOpen,
+		forceBranch: ps.forceBranch, detailOpen: ps.detailOpen, undoLabel: ps.undoLabel, undoSnap: ps.undoSnap,
+	}
+	if ps.failure != nil {
+		failure := *ps.failure
+		snapshot.failure = &failure
+	}
+	if ps.switchStash != nil {
+		stash := *ps.switchStash
+		snapshot.switchStash = &stash
+	}
+	return snapshot
+}
+
+func gitPaneSnapshotEqual(a, b gitPaneSnapshot) bool { return reflect.DeepEqual(a, b) }
+
+func gitPaneSnapshotSignal(ps *gitPaneState) *ui.Signal[gitPaneSnapshot] {
+	if ps == nil {
+		return ui.NewSignalFunc(gitPaneSnapshot{}, gitPaneSnapshotEqual)
+	}
+	ps.mu.Lock()
+	if ps.paneSnapshotSig == nil {
+		ps.paneSnapshotSig = ui.NewSignalFunc(gitPaneSnapshotLocked(ps), gitPaneSnapshotEqual)
+	}
+	sig := ps.paneSnapshotSig
+	ps.mu.Unlock()
+	return sig
+}
+
+func gitPaneAreaSignal(s *chatState, area string) *ui.Signal[uint64] {
+	ps := getGitPaneState(s)
+	if ps == nil {
+		return ui.NewSignal(uint64(0))
+	}
+	ps.mu.Lock()
+	if ps.viewSig == nil {
+		ps.viewSig = make(map[string]*ui.Signal[uint64])
+		ps.viewSeq = make(map[string]uint64)
+	}
+	sig := ps.viewSig[area]
+	if sig == nil {
+		sig = ui.NewSignal(uint64(0))
+		ps.viewSig[area] = sig
+	}
+	ps.mu.Unlock()
+	return sig
+}
+
+func publishGitPaneArea(ps *gitPaneState, area string) {
+	if ps == nil || ps.owner == nil {
+		return
+	}
+	ps.mu.Lock()
+	if ps.disposed || ps.viewSig == nil || ps.viewSig[area] == nil {
+		ps.mu.Unlock()
+		return
+	}
+	ps.viewSeq[area]++
+	seq, sig := ps.viewSeq[area], ps.viewSig[area]
+	var snapshotSig *ui.Signal[gitPaneSnapshot]
+	var snapshot gitPaneSnapshot
+	if area == "pane" && ps.paneSnapshotSig != nil {
+		snapshotSig = ps.paneSnapshotSig
+		snapshot = gitPaneSnapshotLocked(ps)
+	}
+	ps.mu.Unlock()
+	postFileManagerUI(ps.owner, nil, func() {
+		ps.mu.Lock()
+		latest := !ps.disposed && ps.viewSeq[area] == seq && ps.viewSig[area] == sig
+		ps.mu.Unlock()
+		if latest {
+			if snapshotSig != nil {
+				snapshotSig.Set(snapshot)
+			}
+			sig.Set(seq)
+		}
+	})
+}
+
+func invalidateGitPane(ps *gitPaneState) {
+	invalidateGitPaneAreaFor(ps, "pane")
+}
+
+func invalidateGitPaneAreaFor(ps *gitPaneState, area string) {
+	if ps == nil || ps.owner == nil {
+		return
+	}
+	publishGitPaneArea(ps, area)
+	ps.owner.invalidate()
+}
+
+func invalidateGitPaneState(s *chatState) {
+	invalidateGitPaneArea(s, "pane")
+}
+
+func invalidateGitPaneArea(s *chatState, area string) {
+	if s == nil {
+		return
+	}
+	ps := getGitPaneState(s)
+	if ps == nil {
+		s.invalidate()
+		return
+	}
+	publishGitPaneArea(ps, area)
+	s.invalidate()
 }
 
 func getGitPaneState(s *chatState) *gitPaneState {
@@ -144,7 +277,7 @@ func (ps *gitPaneState) fail(err error) {
 		ps.failure = failure
 	}
 	ps.mu.Unlock()
-	ps.owner.invalidate()
+	invalidateGitPaneAreaFor(ps, "pane")
 }
 
 // requestRefresh 将在途的任意多个请求合并为一次补跑。
@@ -189,7 +322,7 @@ func (ps *gitPaneState) refresh(client gitPaneClient, seq uint64) {
 				ps.loading = true
 			}
 			ps.mu.Unlock()
-			ps.owner.invalidate()
+			invalidateGitPaneAreaFor(ps, "pane")
 		})
 		state, err := ps.owner.client.GitState(ctx, ps.threadID)
 		var entries []git.StatusEntry
@@ -251,7 +384,7 @@ func (ps *gitPaneState) refresh(client gitPaneClient, seq uint64) {
 		if valid && err == nil {
 			reloadBranchPopoverIfLoaded(ps.owner, ps.threadID)
 		}
-		ps.owner.invalidate()
+		invalidateGitPaneAreaFor(ps, "pane")
 		if fetch {
 			ps.backgroundFetch()
 		}
@@ -469,10 +602,10 @@ func (ps *gitPaneState) showUndo(label string, snap *git.Snapshot) {
 			ps.undoLabel, ps.undoSnap, ps.undoTimer = "", nil, nil
 		}
 		ps.mu.Unlock()
-		ps.owner.invalidate()
+		invalidateGitPaneAreaFor(ps, "pane")
 	})
 	ps.mu.Unlock()
-	ps.owner.invalidate()
+	invalidateGitPaneAreaFor(ps, "pane")
 }
 
 func gitPaneSyncAction(state GitState) (label, action string) {
@@ -507,14 +640,14 @@ func (ps *gitPaneState) run(action string) {
 	undoSnap, undoSeq := ps.undoSnap, ps.undoSeq
 	ps.mu.Unlock()
 	publishHeaderGitSyncing(ps.owner)
-	ps.owner.invalidate()
+	invalidateGitPaneAreaFor(ps, "pane")
 	go func() {
 		defer cancel()
 		ctx = git.WithProgress(ctx, func(p git.Progress) {
 			ps.mu.Lock()
 			ps.progress = p
 			ps.mu.Unlock()
-			ps.owner.invalidate()
+			invalidateGitPaneAreaFor(ps, "pane")
 		})
 		var err error
 		toast := ""
@@ -616,7 +749,7 @@ func (ps *gitPaneState) run(action string) {
 			ps.owner.setToast(toast)
 		}
 		ps.owner.gitChanged(ps.threadID)
-		ps.owner.invalidate()
+		invalidateGitPaneAreaFor(ps, "pane")
 	}()
 }
 
@@ -646,6 +779,9 @@ func (ps *gitPaneState) stopSyncAndRefresh(s *chatState, dp *diffPanelState) {
 
 func renderGitPane(s *chatState) {
 	c := ui.Current()
+	if s != nil {
+		s.bindUIContext(c)
+	}
 	syncRoot := func() string {
 		if s == nil {
 			return "nil"
@@ -678,7 +814,9 @@ func renderGitPane(s *chatState) {
 
 	rootKeySig := ui.NewSignal(syncRoot())
 	if s != nil {
-		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) {
+		ui.Watch(func() uint64 {
+			return gitPaneAreaSignal(s, "pane").Get()
+		}, func(_, _ uint64) {
 			rootKeySig.Set(syncRoot())
 		})
 	}
@@ -700,6 +838,9 @@ func renderGitPane(s *chatState) {
 		if ps == nil || dp == nil {
 			return
 		}
+		ps.mu.Lock()
+		ps.uiContext = c
+		ps.mu.Unlock()
 		_, hasGit := s.client.(gitPaneClient)
 		_, modern := s.client.(reviewClient)
 		_, hasHist := s.client.(gitHistoryClient)
@@ -735,22 +876,20 @@ func renderGitPane(s *chatState) {
 			turnIDSig.Set(turnID)
 			diffLoadingSig.Set(diffLoading)
 
-			var state GitState
-			var syncing, loading bool
-			var progress git.Progress
+			var snapshot gitPaneSnapshot
+			ps.mu.Lock()
+			snapshot = gitPaneSnapshotLocked(ps)
+			ps.mu.Unlock()
 			if hasGit {
-				ps.mu.Lock()
-				state, syncing, progress, loading = ps.state, ps.syncing, ps.progress, ps.loading
-				ps.mu.Unlock()
-			}
-			workDirSig.Set(state.WorkDir)
-			loadingSig.Set(loading)
-			notRepoSig.Set(hasGit && scope == "all" && !loading && state.WorkDir == "")
-			showProgressSig.Set(syncing && progress.Percent >= 0)
-			if progress.Percent >= 0 {
-				progressRatioSig.Set(float32(progress.Percent) / 100)
-			} else {
-				progressRatioSig.Set(0)
+				workDirSig.Set(snapshot.state.WorkDir)
+				loadingSig.Set(snapshot.loading || diffLoading)
+				notRepoSig.Set(hasGit && scope == "all" && !snapshot.loading && !diffLoading && snapshot.state.WorkDir == "")
+				showProgressSig.Set(snapshot.syncing && snapshot.progress.Percent >= 0)
+				if snapshot.progress.Percent >= 0 {
+					progressRatioSig.Set(float32(snapshot.progress.Percent) / 100)
+				} else {
+					progressRatioSig.Set(0)
+				}
 			}
 			if ps.branchOpenSig.Peek() != ps.branchOpen {
 				ps.branchOpenSig.Set(ps.branchOpen)
@@ -767,7 +906,7 @@ func renderGitPane(s *chatState) {
 		}
 
 		syncPane()
-		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncPane() })
+		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "pane").Get() }, func(_, _ uint64) { syncPane() })
 		ui.Watch(ps.branchOpenSig.Get, func(v, _ bool) { ps.branchOpen = v })
 		ui.Watch(ps.menuOpenSig.Get, func(v, _ bool) { ps.menuOpen = v })
 		ui.Watch(ps.turnsOpenSig.Get, func(v, _ bool) { ps.turnsOpen = v })
@@ -797,7 +936,7 @@ func renderGitPane(s *chatState) {
 						ProgressBar(ProgressBarProps{Key: "git-pane-progress", Label: locale.T("gitSyncProgress"), Ratio: progressRatioSig.Get, Height: Space0, Fill: ThemeAccent(), Track: ThemeBorder()})
 					})
 					ui.Dynamic(func() {
-						s.rev.track()
+						gitPaneAreaSignal(s, "pane").Get()
 						renderGitPaneOpBanner(s, ps)
 						renderGitPaneFailure(ps)
 						renderGitPaneSwitchStash(ps)
@@ -811,7 +950,7 @@ func renderGitPane(s *chatState) {
 								renderReviewScope(s, dp)
 								ui.Spacer().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)})
 								ui.Dynamic(func() {
-									s.rev.track()
+									gitPaneAreaSignal(s, "pane").Get()
 									renderDiffHeaderActions(s, dp, ps.threadID, turnIDSig.Get(), reviewTurns(s), diffLoadingSig.Get(), true)
 								})
 								return
@@ -820,7 +959,7 @@ func renderGitPane(s *chatState) {
 						})
 					if hasGit {
 						ui.Dynamic(func() {
-							s.rev.track()
+							gitPaneAreaSignal(s, "pane").Get()
 							renderGitPaneCommentsStrip(s, dp, ps.threadID)
 						})
 					}
@@ -834,6 +973,7 @@ func renderGitPane(s *chatState) {
 				})
 				content.Children(func() {
 					ui.Dynamic(func() {
+						gitPaneAreaSignal(s, "pane").Get()
 						sc := scopeSig.Get()
 						wd := workDirSig.Get()
 						ld := loadingSig.Get()
@@ -875,14 +1015,14 @@ func renderGitPane(s *chatState) {
 				})
 				if hasGit {
 					ui.Dynamic(func() {
-						s.rev.track()
+						gitPaneAreaSignal(s, "pane").Get()
 						renderGitPaneUndo(ps)
 					})
 				}
 			})
 			if hasGit {
 				ui.Dynamic(func() {
-					s.rev.track()
+					gitPaneAreaSignal(s, "pane").Get()
 					renderGitPaneForceConfirm(ps)
 				})
 				if ps.stash != nil {
@@ -925,7 +1065,8 @@ func renderGitPaneFilterBar(s *chatState, ps *gitPaneState, dp *diffPanelState, 
 		return sr
 	}
 	initSearch := syncFilter()
-	ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncFilter() })
+	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "pane").Get() }, func(_, _ uint64) { syncFilter() })
+	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "history").Get() }, func(_, _ uint64) { syncFilter() })
 
 	closeSearch := func() { gitHistoryCloseSearch(ps, h) }
 	showHist := func() bool {
@@ -951,8 +1092,7 @@ func renderGitPaneFilterBar(s *chatState, ps *gitPaneState, dp *diffPanelState, 
 			ui.Show(writeIndicatorSig.Get, func() {
 				LoadingIndicator("git-history-writing", "", IconSM)
 			})
-		})
-		ui.Show(func() bool { return !searchOpenSig.Get() }, func() {
+		}, func() {
 			renderReviewScope(s, dp)
 			ui.Spacer().Style(ui.Style{Grow: 1, MinWidth: style.Px(0)})
 			ui.Dynamic(func() { renderGitHistoryFileChip(ps, h, pathSig.Get()) })
@@ -1230,6 +1370,9 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 						})
 					})
 				case row >= filesOffset && row < filesOffset+fileRowCount:
+					if it.header && gitPaneTimelineRowRenderHook != nil {
+						gitPaneTimelineRowRenderHook(it.label)
+					}
 					ctrl.renderRow(row - filesOffset)
 				case composerRows == 1 && row == composerOffset:
 					ui.Row().Key("git-all-composer-row").Style(ui.Style{Width: style.Fill, Align: style.Stretch, Background: ThemeWindowBg()}).Children(func() {
@@ -1309,17 +1452,21 @@ const gitPaneMenuWidth = 248
 
 func renderGitPaneToolbar(s *chatState, ps *gitPaneState, widthSig *ui.Signal[float32]) {
 	c := ui.Current()
+	if s != nil {
+		s.bindUIContext(c)
+	}
 	stateSig := ui.NewSignalFunc(GitState{}, func(a, b GitState) bool { return reflect.DeepEqual(a, b) })
 	syncingSig := ui.NewSignal(false)
 	diffLoadingSig := ui.NewSignal(false)
 	turnIDSig := ui.NewSignal("")
 	scopeSig := ui.NewSignal("all")
 	syncToolbar := func() {
+		var snapshot gitPaneSnapshot
 		ps.mu.Lock()
-		st, syncing := ps.state, ps.syncing
+		snapshot = gitPaneSnapshotLocked(ps)
 		ps.mu.Unlock()
-		stateSig.Set(st)
-		syncingSig.Set(syncing)
+		stateSig.Set(snapshot.state)
+		syncingSig.Set(snapshot.syncing)
 		dp := getDiffPanelState(s)
 		var diffLoading bool
 		var turnID string
@@ -1336,7 +1483,7 @@ func renderGitPaneToolbar(s *chatState, ps *gitPaneState, widthSig *ui.Signal[fl
 		scopeSig.Set(scope)
 	}
 	syncToolbar()
-	ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncToolbar() })
+	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "pane").Get() }, func(_, _ uint64) { syncToolbar() })
 
 	branchName := func() string {
 		st := stateSig.Get()
@@ -1378,7 +1525,7 @@ func renderGitPaneToolbar(s *chatState, ps *gitPaneState, widthSig *ui.Signal[fl
 			if gitPaneBranchPopover != nil {
 				openBranchPopover(s, ps.threadID)
 				ps.branchOpenSig.Set(true)
-				s.invalidate()
+				invalidateGitPaneArea(s, "pane")
 			}
 		})
 		btn.Children(func() {
@@ -1502,13 +1649,14 @@ func renderGitPaneToolbar(s *chatState, ps *gitPaneState, widthSig *ui.Signal[fl
 				}
 			})
 		})
-		more := IconButton(IconButtonProps{Key: "git-pane-more", Icon: IconMoreHorizontal(), Label: locale.T("gitMoreActions"), Tooltip: locale.T("gitMoreActions"), Variant: ButtonGhost, Size: ControlMD, OnClick: func() { ps.menuOpenSig.Set(true); s.invalidate() }})
+		more := IconButton(IconButtonProps{Key: "git-pane-more", Icon: IconMoreHorizontal(), Label: locale.T("gitMoreActions"), Tooltip: locale.T("gitMoreActions"), Variant: ButtonGhost, Size: ControlMD, OnClick: func() { ps.menuOpenSig.Set(true); invalidateGitPaneArea(s, "pane") }})
 		appPopover(more, ps.menuOpenSig, func() {
 			s.cancelPushPRConfirm()
 			ps.turnsOpenSig.Set(false)
 		}, func() {
 			ui.Dynamic(func() {
-				s.rev.track()
+				gitPaneAreaSignal(s, "pane").Get()
+				sidebarBeesSignal(s).Get()
 				state := stateSig.Get()
 				syncing := syncingSig.Get()
 				dp := getDiffPanelState(s)
@@ -1531,7 +1679,8 @@ func renderGitPaneToolbar(s *chatState, ps *gitPaneState, widthSig *ui.Signal[fl
 					reviewData = buildReviewHeaderMenuData(s, dp, ps.threadID, reviewTurns(s), turnID, scope)
 				}
 				winH := c.Size().Get().Height
-				popoverCard(ui.Column().Key("git-pane-menu").Style(ui.Style{Width: style.Px(gitPaneMenuWidth)})).Style(ui.Style{Padding: style.Pad(Space1), Gap: Space0}).Children(func() {
+				menuKey := fmt.Sprintf("git-pane-menu-%d", gitPaneAreaSignal(s, "pane").Get())
+				popoverCard(ui.Column().Key(menuKey).Style(ui.Style{Width: style.Px(gitPaneMenuWidth)})).Style(ui.Style{Padding: style.Pad(Space1), Gap: Space0}).Children(func() {
 					option := func(key, label string, blocked, checked, danger bool, tip string, onClick func()) {
 						el := menuRow(menuRowProps{
 							Key:      "git-pane-menu-" + key,
@@ -1573,7 +1722,7 @@ func renderGitPaneToolbar(s *chatState, ps *gitPaneState, widthSig *ui.Signal[fl
 								ps.mu.Lock()
 								ps.forceBranch, ps.forceOpen = state.Branch, true
 								ps.mu.Unlock()
-								s.invalidate()
+								invalidateGitPaneArea(s, "pane")
 							})
 
 							// 2. 视图与轮次
@@ -1645,7 +1794,7 @@ func renderGitPaneToolbar(s *chatState, ps *gitPaneState, widthSig *ui.Signal[fl
 							}
 							option("pr-create", locale.T("gitCreatePRDots"), prTip != "", false, false, prTip, func() {
 								openGitPRCreateDialog(s, ps.threadID)
-								s.invalidate()
+								invalidateGitPaneArea(s, "pane")
 							})
 							if canMergeBees {
 								mergeTip := ""
@@ -1655,12 +1804,12 @@ func renderGitPaneToolbar(s *chatState, ps *gitPaneState, widthSig *ui.Signal[fl
 								option("push-pr", locale.T("gitMergeBeesPR"), mergeTip != "", false, false, mergeTip, func() {
 									ps.menuOpenSig.Set(true)
 									s.requestPushPRConfirm()
-									s.invalidate()
+									invalidateGitPaneArea(s, "pane")
 								})
 							}
 							option("pr-view", locale.T("gitViewPRDots"), false, false, false, "", func() {
 								s.openGitPRDialog()
-								s.invalidate()
+								invalidateGitPaneArea(s, "pane")
 							})
 
 							// 5. 仓库
@@ -1670,13 +1819,13 @@ func renderGitPaneToolbar(s *chatState, ps *gitPaneState, widthSig *ui.Signal[fl
 								if showRepo {
 									option("repo", locale.T("gitOpenRepo"), false, false, false, "", func() {
 										c.OpenURL(repoURL)
-										s.invalidate()
+										invalidateGitPaneArea(s, "pane")
 									})
 								}
 								if showRemotes {
 									option("remotes", locale.T("gitRemotesDots"), false, false, false, "", func() {
 										ps.remotesOpenSig.Set(true)
-										s.invalidate()
+										invalidateGitPaneArea(s, "pane")
 									})
 								}
 							}
@@ -1723,9 +1872,8 @@ func gitPaneAIResolvePrompt(conflicts []git.ConflictFile) string {
 }
 
 func renderGitPaneOpBanner(s *chatState, ps *gitPaneState) {
-	ps.mu.Lock()
-	op, syncing := ps.op, ps.syncing
-	ps.mu.Unlock()
+	snapshot := gitPaneSnapshotSignal(ps).Get()
+	op, syncing := snapshot.op, snapshot.syncing
 	if op.Kind == "" {
 		return
 	}
@@ -1776,9 +1924,8 @@ func renderGitPaneOpBanner(s *chatState, ps *gitPaneState) {
 }
 
 func renderGitPaneFailure(ps *gitPaneState) {
-	ps.mu.Lock()
-	failure, syncing := ps.failure, ps.syncing
-	ps.mu.Unlock()
+	snapshot := gitPaneSnapshotSignal(ps).Get()
+	failure, syncing := snapshot.failure, snapshot.syncing
 	if failure == nil || failure.Kind == git.FailureCanceled {
 		return
 	}
@@ -1792,7 +1939,7 @@ func renderGitPaneFailure(ps *gitPaneState) {
 			Button(ButtonOpts{Text: locale.T("gitDetails"), Variant: ButtonGhost, Size: ControlSM, OnClick: func() {
 				ps.detailOpen = !ps.detailOpen
 				if ps.owner != nil {
-					ps.owner.invalidate()
+					invalidateGitPaneAreaFor(ps, "pane")
 				}
 			}})
 			IconButton(IconButtonProps{Icon: IconX(), Label: locale.T("gitDismissError"), Size: ControlSM, Variant: ButtonGhost, OnClick: func() { ps.fail(nil) }})
@@ -1813,7 +1960,7 @@ func renderGitPaneFailure(ps *gitPaneState) {
 				ps.forceBranch, ps.forceOpen = ps.state.Branch, true
 				ps.mu.Unlock()
 				if ps.owner != nil {
-					ps.owner.invalidate()
+					invalidateGitPaneAreaFor(ps, "pane")
 				}
 			}})
 		default:
@@ -1830,9 +1977,8 @@ func renderGitPaneFailure(ps *gitPaneState) {
 }
 
 func renderGitPaneSwitchStash(ps *gitPaneState) {
-	ps.mu.Lock()
-	entry, syncing := ps.switchStash, ps.syncing
-	ps.mu.Unlock()
+	snapshot := gitPaneSnapshotSignal(ps).Get()
+	entry, syncing := snapshot.switchStash, snapshot.syncing
 	if entry == nil {
 		return
 	}
@@ -1844,13 +1990,9 @@ func renderGitPaneSwitchStash(ps *gitPaneState) {
 
 func renderGitPaneForceConfirm(ps *gitPaneState) {
 	ui.Dynamic(func() {
-		if ps.owner != nil {
-			ps.owner.track()
-		}
-		ps.mu.Lock()
-		blocked := ps.syncing || ps.state.Detached || ps.state.Branch != ps.forceBranch
-		open, branch := ps.forceOpen, ps.forceBranch
-		ps.mu.Unlock()
+		snapshot := gitPaneSnapshotSignal(ps).Get()
+		blocked := snapshot.syncing || snapshot.state.Detached || snapshot.state.Branch != snapshot.forceBranch
+		open, branch := snapshot.forceOpen, snapshot.forceBranch
 		if !open {
 			RenderConfirmDialog(ConfirmDialog{Key: "git-pane-force-dialog"})
 			return
@@ -1876,7 +2018,7 @@ func renderGitPaneForceConfirm(ps *gitPaneState) {
 				ps.forceOpen = false
 				ps.mu.Unlock()
 				if ps.owner != nil {
-					ps.owner.invalidate()
+					invalidateGitPaneAreaFor(ps, "pane")
 				}
 				ps.run("force")
 			},
@@ -1886,7 +2028,7 @@ func renderGitPaneForceConfirm(ps *gitPaneState) {
 				ps.forceOpen = false
 				ps.mu.Unlock()
 				if ps.owner != nil {
-					ps.owner.invalidate()
+					invalidateGitPaneAreaFor(ps, "pane")
 				}
 			},
 		})
@@ -1894,9 +2036,8 @@ func renderGitPaneForceConfirm(ps *gitPaneState) {
 }
 
 func renderGitPaneUndo(ps *gitPaneState) {
-	ps.mu.Lock()
-	label, snap, syncing := ps.undoLabel, ps.undoSnap, ps.syncing
-	ps.mu.Unlock()
+	snapshot := gitPaneSnapshotSignal(ps).Get()
+	label, snap, syncing := snapshot.undoLabel, snapshot.undoSnap, snapshot.syncing
 	if snap == nil {
 		return
 	}
@@ -1925,7 +2066,7 @@ func renderGitPaneNotRepoEmpty(s *chatState, threadID string) {
 					Key: "git-pane-init-btn",
 					Text: func() string {
 						if s != nil {
-							s.rev.track()
+							gitPaneAreaSignal(s, "pane").Get()
 						}
 						if isGitInitBusy(s, threadID) {
 							return locale.T("gitInitBusy")
@@ -1937,19 +2078,19 @@ func renderGitPaneNotRepoEmpty(s *chatState, threadID string) {
 					Size:    ControlSM,
 					Disabled: func() bool {
 						if s != nil {
-							s.rev.track()
+							gitPaneAreaSignal(s, "pane").Get()
 						}
 						return s != nil && s.isThreadRunning(threadID)
 					},
 					Loading: func() bool {
 						if s != nil {
-							s.rev.track()
+							gitPaneAreaSignal(s, "pane").Get()
 						}
 						return isGitInitBusy(s, threadID)
 					},
 					Tooltip: func() string {
 						if s != nil {
-							s.rev.track()
+							gitPaneAreaSignal(s, "pane").Get()
 						}
 						if s != nil && s.isThreadRunning(threadID) {
 							return locale.T("gitInitChatRunningTip")

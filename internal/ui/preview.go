@@ -243,7 +243,7 @@ func setPreviewViewport(s *chatState, st *browserTab, mode previewViewportMode) 
 	st.viewport = mode
 	previewMu.Unlock()
 	if s != nil {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 }
 
@@ -294,7 +294,7 @@ func clearPreviewConsoleErrors(s *chatState, st *browserTab) {
 		go previewPollConsoleErrors(s, token, page)
 	}
 	if s != nil {
-		s.invalidate()
+		s.previewInvalidate()
 	}
 }
 
@@ -538,7 +538,7 @@ func openPreviewURLForThread(s *chatState, previewThreadID, raw string) {
 	if !ensureWebView(s, st) {
 		loadPreviewPage(s, st)
 	}
-	s.invalidate()
+	s.previewInvalidate()
 }
 
 // openPreviewHTML 载入指定 HTML 字符串并显示预览面板。
@@ -582,7 +582,7 @@ func openPreviewHTMLWith(s *chatState, html string, untrusted bool) {
 	if !ensureWebView(s, st) {
 		loadPreviewPage(s, st)
 	}
-	s.invalidate()
+	s.previewInvalidate()
 }
 
 // openPreviewLocalURL 打开后端签发的本地内容 URL。
@@ -633,7 +633,7 @@ func openPreviewLocalURL(s *chatState, threadID, raw string) {
 	if !ensureWebView(s, st) {
 		loadPreviewPage(s, st)
 	}
-	s.invalidate()
+	s.previewInvalidate()
 }
 
 // closePreview 关闭预览面板并销毁 WebView。
@@ -650,7 +650,7 @@ func closePreview(s *chatState) {
 		inspectorClose(s)
 	}
 	disposePreviewState(s, st.owner)
-	s.invalidate()
+	s.previewInvalidate()
 }
 
 // disposePreviewState 只用于关闭网页、删除会话和关闭窗口。
@@ -753,7 +753,7 @@ func togglePreview(s *chatState) {
 	}
 	previewMu.Unlock()
 
-	s.invalidate()
+	s.previewInvalidate()
 }
 
 var (
@@ -909,6 +909,7 @@ func renderPreviewPanel(s *chatState) {
 	if s == nil {
 		return
 	}
+	s.bindUIContext(c)
 	s.mu.Lock()
 	threadID := s.selectedThreadID
 	s.mu.Unlock()
@@ -919,7 +920,7 @@ func renderPreviewPanel(s *chatState) {
 	ensurePreviewLocalPathBeesLoaded()
 
 	readTab := func() (*browserTab, previewSnapshot, bool) {
-		s.track()
+		s.previewSignal().Get()
 		captureConsole := previewConsoleCaptureEnabled(s)
 		cur := getPreviewState(s)
 		if cur == nil {
@@ -947,7 +948,7 @@ func renderPreviewPanel(s *chatState) {
 		}
 		if snap.url != "" || snap.html != "" {
 			if ensureWebView(s, cur) {
-				s.invalidate()
+				s.previewInvalidate()
 			}
 		}
 		browserStartPolling(s, cur)
@@ -1266,7 +1267,7 @@ func renderPreviewPanel(s *chatState) {
 										current.consoleOpen = !snap.consoleOpen
 									}
 									previewMu.Unlock()
-									s.invalidate()
+									s.previewInvalidate()
 								},
 							})
 						})
@@ -1484,7 +1485,7 @@ func renderPreviewPanel(s *chatState) {
 func renderPreviewViewport(s *chatState, web *mygo.WebView) {
 	readViewport := func() previewViewportMode {
 		if s != nil {
-			s.track()
+			s.previewSignal().Get()
 		}
 		cur := getPreviewState(s)
 		if cur == nil {

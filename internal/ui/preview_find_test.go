@@ -312,7 +312,7 @@ func TestPreviewFindBarRenderAndAnimationSettles(t *testing.T) {
 			tab.findIndex = 3
 			tab.findTotal = 12
 			previewMu.Unlock()
-			s.invalidate()
+			s.previewInvalidate()
 
 			tt.Frame()
 			if _, ok := tt.Find("页内查找"); !ok {
@@ -332,7 +332,7 @@ func TestPreviewFindBarRenderAndAnimationSettles(t *testing.T) {
 			tab.findIndex = 0
 			tab.findTotal = 0
 			previewMu.Unlock()
-			s.invalidate()
+			s.previewInvalidate()
 			tt.Frame()
 			if !hasText(tt, "0/0") {
 				t.Fatalf("无匹配时应显示 0/0，texts=%v", tt.Texts())

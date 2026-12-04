@@ -146,6 +146,7 @@ func getCachedDownloads(s *chatState) ([]downloadEntry, error) {
 			}
 			downloadsCacheMu.Unlock()
 			if s != nil {
+				s.publishComposerDownloads()
 				s.invalidate()
 			}
 		}()
@@ -269,85 +270,87 @@ func renderDownloadsPanel(s *chatState, onDone func()) {
 		motionUnfoldBody("composer-downloads-body", expandedSig, func() {
 			ui.Dynamic(func() {
 				if s != nil {
-					s.track()
+					_ = s.composerDownloadsSignal().Get()
 				}
 				items, err := getCachedDownloads(s)
-				if err != nil {
-					ui.Text(locale.T("cmpDownloadsReadFailed", "err", err.Error())).
-						Style(func() ui.Style {
-							return ui.Style{
-								FontSize:  uiFont(TypeFootnote),
-								TextColor: ThemeDanger(),
-								Padding:   style.Pad(Space2, Space2, Space2, Space2),
-							}
-						})
-					return
-				}
-				if len(items) == 0 {
-					ui.Text(locale.T("cmpDownloadsEmpty")).
-						Style(func() ui.Style {
-							return ui.Style{
-								FontSize:  uiFont(TypeFootnote),
-								TextColor: ThemeSecondaryText(),
-								Padding:   style.Pad(Space2, Space2, Space2, Space2),
-							}
-						})
-					return
-				}
-
-				ui.ScrollView().Key("composer-downloads-scroll").
-					Label("composer-downloads-scroll").
-					Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(composerDownloadsScrollMaxHeight)}).
-					Children(func() {
-						ui.Column().Key("composer-downloads-list").
-							Style(ui.Style{Width: style.Fill, Gap: Space0}).
-							Children(func() {
-								for i, entry := range items {
-									idx := i
-									item := entry
-									rowKey := fmt.Sprintf("composer-download-row-%d", idx)
-
-									rowBtn := ui.ButtonBase().Key(rowKey).
-										Style(func() ui.Style {
-											return ui.Style{
-												Width:   style.Fill,
-												Height:  style.Px(RowHeight),
-												Radius:  RadiusSM,
-												Padding: style.Pad(0, Space3),
-											}.With(composerHoverBgStyle(false, false))
-										}).
-										OnClick(func() {
-											if s != nil {
-												s.addAttachmentFiles([]string{item.Path})
-											}
-											if onDone != nil {
-												onDone()
-											}
-										})
-
-									rowBtn.Children(func() {
-										ui.Row().Key(rowKey + "-content").
-											Style(ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Align: style.Center, Gap: Space2}).
-											Children(func() {
-												ui.Icon(IconFile()).
-													Style(func() ui.Style {
-														return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText(), NoShrink: true}
-													})
-
-												ui.Text(item.Name).
-													Style(func() ui.Style {
-														return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1, Grow: 1, MinWidth: style.Px(0)}
-													}).TruncateMiddle()
-
-												ui.Text(formatFileSize(item.Size)).
-													Style(func() ui.Style {
-														return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), NoShrink: true}
-													})
-											})
-									})
+				ui.Column().Style(ui.Style{Width: style.Fill}).Children(func() {
+					if err != nil {
+						ui.Text(locale.T("cmpDownloadsReadFailed", "err", err.Error())).
+							Style(func() ui.Style {
+								return ui.Style{
+									FontSize:  uiFont(TypeFootnote),
+									TextColor: ThemeDanger(),
+									Padding:   style.Pad(Space2, Space2, Space2, Space2),
 								}
 							})
-					})
+						return
+					}
+					if len(items) == 0 {
+						ui.Text(locale.T("cmpDownloadsEmpty")).
+							Style(func() ui.Style {
+								return ui.Style{
+									FontSize:  uiFont(TypeFootnote),
+									TextColor: ThemeSecondaryText(),
+									Padding:   style.Pad(Space2, Space2, Space2, Space2),
+								}
+							})
+						return
+					}
+
+					ui.ScrollView().Key("composer-downloads-scroll").
+						Label("composer-downloads-scroll").
+						Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(composerDownloadsScrollMaxHeight)}).
+						Children(func() {
+							ui.Column().Key("composer-downloads-list").
+								Style(ui.Style{Width: style.Fill, Gap: Space0}).
+								Children(func() {
+									for i, entry := range items {
+										idx := i
+										item := entry
+										rowKey := fmt.Sprintf("composer-download-row-%d", idx)
+
+										rowBtn := ui.ButtonBase().Key(rowKey).
+											Style(func() ui.Style {
+												return ui.Style{
+													Width:   style.Fill,
+													Height:  style.Px(RowHeight),
+													Radius:  RadiusSM,
+													Padding: style.Pad(0, Space3),
+												}.With(composerHoverBgStyle(false, false))
+											}).
+											OnClick(func() {
+												if s != nil {
+													s.addAttachmentFiles([]string{item.Path})
+												}
+												if onDone != nil {
+													onDone()
+												}
+											})
+
+										rowBtn.Children(func() {
+											ui.Row().Key(rowKey + "-content").
+												Style(ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Align: style.Center, Gap: Space2}).
+												Children(func() {
+													ui.Icon(IconFile()).
+														Style(func() ui.Style {
+															return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText(), NoShrink: true}
+														})
+
+													ui.Text(item.Name).
+														Style(func() ui.Style {
+															return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1, Grow: 1, MinWidth: style.Px(0)}
+														}).TruncateMiddle()
+
+													ui.Text(formatFileSize(item.Size)).
+														Style(func() ui.Style {
+															return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), NoShrink: true}
+														})
+												})
+										})
+									}
+								})
+						})
+				})
 			})
 		})
 	})

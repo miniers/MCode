@@ -143,13 +143,13 @@ func gitChangesRun(ps *gitPaneState, st *gitChangesState, key string, op func(co
 	st.pendingSeq++
 	seq := st.pendingSeq
 	st.mu.Unlock()
-	ps.owner.invalidate()
+	invalidateGitPaneAreaFor(ps, "changes")
 	timer := time.AfterFunc(150*time.Millisecond, func() {
 		st.mu.Lock()
 		if st.busy && st.pendingSeq == seq && st.pending == key {
 			st.pendingShown = true
 			st.mu.Unlock()
-			ps.owner.invalidate()
+			invalidateGitPaneAreaFor(ps, "changes")
 			return
 		}
 		st.mu.Unlock()
@@ -170,7 +170,7 @@ func gitChangesRun(ps *gitPaneState, st *gitChangesState, key string, op func(co
 			ps.mu.Unlock()
 			ps.owner.gitChanged(ps.threadID)
 		}
-		ps.owner.invalidate()
+		invalidateGitPaneAreaFor(ps, "changes")
 	}()
 }
 
@@ -274,9 +274,13 @@ func renderGitChangesDialogsFor(s *chatState, threadID string, ps *gitPaneState)
 
 func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState, host ui.Element, withDialogs bool) {
 	c := ui.Current()
+	s.bindUIContext(c)
 	if _, ok := s.client.(gitChangesClient); !ok {
 		return
 	}
+	ps.mu.Lock()
+	ps.uiContext = c
+	ps.mu.Unlock()
 	st := gitChangesStateFor(ps)
 	cardModeSig := ui.NewSignal("none")
 	syncLabelSig := ui.NewSignal("")
@@ -305,7 +309,7 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 			st.commitQueued, st.queuedPush = false, false
 			st.genSeq++
 			st.mu.Unlock()
-			s.invalidate()
+			invalidateGitPaneArea(s, "changes")
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -315,7 +319,7 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 		originalDraft := st.draft
 		workDir := st.root
 		st.mu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "changes")
 		go func() {
 			msg, err := s.client.GenerateCommitMessage(ctx, threadID)
 			canceled := errors.Is(ctx.Err(), context.Canceled)
@@ -337,7 +341,7 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 			if err != nil && !canceled && !errors.Is(err, git.ErrNoChanges) {
 				ps.fail(err)
 			}
-			s.invalidate()
+			invalidateGitPaneArea(s, "changes")
 		}()
 	}
 
@@ -368,7 +372,7 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 				}
 			}
 			st.mu.Unlock()
-			s.invalidate()
+			invalidateGitPaneArea(s, "changes")
 			return
 		}
 		run := func() {
@@ -402,7 +406,7 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 					st.mu.Lock()
 					st.pending, st.pendingShown = "push", true
 					st.mu.Unlock()
-					s.invalidate()
+					invalidateGitPaneArea(s, "changes")
 					err := s.client.GitPush(ctx, threadID)
 					if err == nil {
 						s.setToast(locale.T("gitPushed"))
@@ -416,7 +420,7 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 			st.mu.Lock()
 			st.confirmCommit = run
 			st.mu.Unlock()
-			s.invalidate()
+			invalidateGitPaneArea(s, "changes")
 			return
 		}
 		run()
@@ -497,7 +501,7 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 	}
 
 	syncComposer()
-	ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncComposer() })
+	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "changes").Get() }, func(_, _ uint64) { syncComposer() })
 	ui.Watch(st.draftSig.Get, func(v, _ string) {
 		st.mu.Lock()
 		changed := st.draft != v
@@ -514,7 +518,7 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 
 	if withDialogs {
 		ui.Dynamic(func() {
-			s.rev.track()
+			gitPaneAreaSignal(s, "changes").Get()
 			client, ok := s.client.(gitChangesClient)
 			if !ok {
 				return
@@ -591,7 +595,7 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 					}
 					return locale.T("gitAmendCommit")
 				}).Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(0, Space2), Gap: Space1, Radius: RadiusSM, Align: style.Center, Background: ThemeHover()})
-				chip.OnClick(func() { st.mu.Lock(); st.amend = false; st.mu.Unlock(); s.invalidate() })
+				chip.OnClick(func() { st.mu.Lock(); st.amend = false; st.mu.Unlock(); invalidateGitPaneArea(s, "changes") })
 				chip.Children(func() {
 					ui.Show(pushedSig.Get, func() {
 						ui.Icon(IconAlertTriangle()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeWarning()})
@@ -865,7 +869,7 @@ func renderGitChangesDialogs(ps *gitPaneState, st *gitChangesState, client gitCh
 				st.confirm = false
 				st.mu.Unlock()
 				if ps.owner != nil {
-					ps.owner.invalidate()
+					invalidateGitPaneAreaFor(ps, "changes")
 				}
 				gitChangesDiscard(ps, st, client, threadID, gitChangesPaths(groups[2].entries))
 			},
@@ -875,7 +879,7 @@ func renderGitChangesDialogs(ps *gitPaneState, st *gitChangesState, client gitCh
 				st.confirm = false
 				st.mu.Unlock()
 				if ps.owner != nil {
-					ps.owner.invalidate()
+					invalidateGitPaneAreaFor(ps, "changes")
 				}
 			},
 		})
@@ -908,7 +912,7 @@ func renderGitChangesDialogs(ps *gitPaneState, st *gitChangesState, client gitCh
 				st.confirmDiscardPath = ""
 				st.mu.Unlock()
 				if ps.owner != nil {
-					ps.owner.invalidate()
+					invalidateGitPaneAreaFor(ps, "changes")
 				}
 				gitChangesDiscard(ps, st, client, threadID, []string{confirmPath})
 			},
@@ -918,7 +922,7 @@ func renderGitChangesDialogs(ps *gitPaneState, st *gitChangesState, client gitCh
 				st.confirmDiscardPath = ""
 				st.mu.Unlock()
 				if ps.owner != nil {
-					ps.owner.invalidate()
+					invalidateGitPaneAreaFor(ps, "changes")
 				}
 			},
 		})
@@ -941,7 +945,7 @@ func renderGitChangesDialogs(ps *gitPaneState, st *gitChangesState, client gitCh
 				st.confirmCommit = nil
 				st.mu.Unlock()
 				if ps.owner != nil {
-					ps.owner.invalidate()
+					invalidateGitPaneAreaFor(ps, "changes")
 				}
 				pendingCommit()
 			},
@@ -951,7 +955,7 @@ func renderGitChangesDialogs(ps *gitPaneState, st *gitChangesState, client gitCh
 				st.confirmCommit = nil
 				st.mu.Unlock()
 				if ps.owner != nil {
-					ps.owner.invalidate()
+					invalidateGitPaneAreaFor(ps, "changes")
 				}
 			},
 		})

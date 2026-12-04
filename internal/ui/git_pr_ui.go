@@ -191,7 +191,7 @@ func (s *chatState) openGitPRDialog() {
 	st.listSeq++
 	st.detailSeq++
 	st.mu.Unlock()
-	s.invalidate()
+	invalidateGitPaneArea(s, "pr")
 	s.fetchGitPRList()
 	openGitPRWindow(s)
 }
@@ -203,7 +203,7 @@ func (s *chatState) closeGitPRDialog() {
 	}
 	s.resetGitPRDialogState()
 	closeGitPRWindow()
-	s.invalidate()
+	invalidateGitPaneArea(s, "pr")
 }
 
 // resetGitPRDialogState 清空 PR 窗口的会话状态与在途请求序号，不直接操作窗口句柄。
@@ -262,7 +262,7 @@ func (s *chatState) fetchGitPRList() {
 		st.listLoading = false
 		st.listErr = locale.T("gitPRListUnsupported")
 		st.mu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "pr")
 		return
 	}
 
@@ -274,7 +274,7 @@ func (s *chatState) fetchGitPRList() {
 	view := st.view
 	prState := st.prState
 	st.mu.Unlock()
-	s.invalidate()
+	invalidateGitPaneArea(s, "pr")
 
 	go func() {
 		if view == "" {
@@ -347,7 +347,7 @@ func (s *chatState) fetchGitPRList() {
 			s.selectGitPR(autoSelect)
 			return
 		}
-		s.invalidate()
+		invalidateGitPaneArea(s, "pr")
 	}()
 }
 
@@ -374,7 +374,7 @@ func (s *chatState) selectGitPR(number int) {
 	st.detailSeq++
 	seq := st.detailSeq
 	st.mu.Unlock()
-	s.invalidate()
+	invalidateGitPaneArea(s, "pr")
 	s.fetchGitPRDetail(number, seq)
 }
 
@@ -416,7 +416,7 @@ func (s *chatState) runGitPRAction(kind, method string) {
 	number, threadID, seq := st.selected, st.threadID, st.detailSeq
 	st.actionBusy, st.actionErr = kind, ""
 	st.mu.Unlock()
-	s.invalidate()
+	invalidateGitPaneArea(s, "pr")
 	go func() {
 		var cleanupCh chan struct{}
 		err := client.GitPRMerge(context.Background(), threadID, number, method)
@@ -447,7 +447,7 @@ func (s *chatState) runGitPRAction(kind, method string) {
 			if cleanupCh != nil {
 				close(cleanupCh)
 			}
-			s.invalidate()
+			invalidateGitPaneArea(s, "pr")
 			return
 		}
 		st.resetActions()
@@ -461,7 +461,7 @@ func (s *chatState) runGitPRAction(kind, method string) {
 		if cleanupCh != nil {
 			close(cleanupCh)
 		}
-		s.invalidate()
+		invalidateGitPaneArea(s, "pr")
 		s.fetchGitPRDetail(number, seq)
 		s.fetchGitPRList()
 		s.gitChanged(threadID)
@@ -484,7 +484,7 @@ func (s *chatState) runGitPRResolve() {
 	number, threadID, seq := st.selected, st.threadID, st.detailSeq
 	st.actionBusy, st.actionErr = "resolve", ""
 	st.mu.Unlock()
-	s.invalidate()
+	invalidateGitPaneArea(s, "pr")
 	go func() {
 		path, err := client.GitPRResolveWorktree(context.Background(), threadID, number, detail.HeadBranch, detail.BaseBranch)
 		newID := ""
@@ -521,7 +521,7 @@ func (s *chatState) runGitPRCheckoutThread(kind string) {
 	number, threadID, seq := st.selected, st.threadID, st.detailSeq
 	st.actionBusy, st.actionErr = kind, ""
 	st.mu.Unlock()
-	s.invalidate()
+	invalidateGitPaneArea(s, "pr")
 	go func() {
 		path, err := client.GitPRCheckoutWorktree(context.Background(), threadID, number, detail.HeadBranch, detail.CrossRepo)
 		newID := ""
@@ -566,7 +566,7 @@ func (s *chatState) finishGitPRThreadAction(st *gitPRDialogState, seq uint64, nu
 	if err != nil && newID == "" {
 		st.actionErr = err.Error()
 		st.mu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "pr")
 		return false
 	}
 	st.mu.Unlock()
@@ -637,7 +637,7 @@ func (s *chatState) fetchGitPRDetail(number int, seq uint64) {
 			st.detailErr = locale.T("gitPRDetailUnsupported")
 		}
 		st.mu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "pr")
 		return
 	}
 
@@ -666,7 +666,7 @@ func (s *chatState) fetchGitPRDetail(number int, seq uint64) {
 			}
 		}
 		st.mu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "pr")
 		if needConflicts {
 			s.fetchGitPRConflicts(number, conflictBase, seq)
 		}
@@ -685,7 +685,7 @@ func (s *chatState) fetchGitPRConflicts(number int, base string, detailSeq uint6
 			st.conflictErr = locale.T("gitPRConflictsUnsupported")
 		}
 		st.mu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "pr")
 		return
 	}
 
@@ -702,7 +702,7 @@ func (s *chatState) fetchGitPRConflicts(number int, base string, detailSeq uint6
 	st.conflictSeq++
 	seq := st.conflictSeq
 	st.mu.Unlock()
-	s.invalidate()
+	invalidateGitPaneArea(s, "pr")
 
 	go func() {
 		files, err := client.GitPRConflicts(context.Background(), threadID, number, base)
@@ -718,7 +718,7 @@ func (s *chatState) fetchGitPRConflicts(number int, base string, detailSeq uint6
 			st.conflictFiles = files
 		}
 		st.mu.Unlock()
-		s.invalidate()
+		invalidateGitPaneArea(s, "pr")
 	}()
 }
 
@@ -732,7 +732,7 @@ func renderGitPRWindow(s *chatState) {
 	st := getGitPRDialogState(s)
 
 	ui.Show(func() bool {
-		s.track()
+		gitPaneAreaSignal(s, "pr").Get()
 		st.mu.Lock()
 		on := st.open
 		st.mu.Unlock()
@@ -775,7 +775,7 @@ func renderGitPRWindow(s *chatState) {
 							Label:   locale.T("gitRefresh"),
 							Variant: ButtonGhost,
 							Loading: func() bool {
-								s.track()
+								gitPaneAreaSignal(s, "pr").Get()
 								st.mu.Lock()
 								loading := st.listLoading
 								st.mu.Unlock()
@@ -854,7 +854,7 @@ func renderGitPRListPaneLive(s *chatState, st *gitPRDialogState, contentHFn func
 	filterOpenSig := ui.NewSignal(false)
 	if s != nil && st != nil {
 		ui.Watch(func() uint64 {
-			s.track()
+			gitPaneAreaSignal(s, "pr").Get()
 			return s.rev.n.Load()
 		}, func(_, _ uint64) {
 			st.mu.Lock()
@@ -871,7 +871,7 @@ func renderGitPRListPaneLive(s *chatState, st *gitPRDialogState, contentHFn func
 		Children(func() {
 			renderGitPRListControls(s, st, querySig, filterOpenSig)
 			ui.Dynamic(func() {
-				s.track()
+				gitPaneAreaSignal(s, "pr").Get()
 				st.mu.Lock()
 				prs := append([]git.PRSummary(nil), st.prs...)
 				selected := st.selected
@@ -1172,7 +1172,7 @@ func renderGitPRDetailPaneLive(s *chatState, st *gitPRDialogState, contentHFn fu
 		detailNum int
 	}
 	keyMemo := ui.NewMemo(func() detailKey {
-		s.track()
+		gitPaneAreaSignal(s, "pr").Get()
 		st.mu.Lock()
 		selected := st.selected
 		loading := st.detailLoading
@@ -1226,7 +1226,7 @@ func renderGitPRDetailPaneLive(s *chatState, st *gitPRDialogState, contentHFn fu
 				}
 			})
 			ui.Dynamic(func() {
-				s.track()
+				gitPaneAreaSignal(s, "pr").Get()
 				st.mu.Lock()
 				hasDetail := st.detail != nil
 				errText := st.detailErr
@@ -1404,7 +1404,7 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 	mergeMethodSig := ui.NewSignal("squash")
 
 	ui.Watch(func() uint64 {
-		s.track()
+		gitPaneAreaSignal(s, "pr").Get()
 		return s.rev.n.Load()
 	}, func(_, _ uint64) {
 		st.mu.Lock()
@@ -1421,7 +1421,7 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 	})
 
 	detailNow := func() git.PRDetail {
-		s.track()
+		gitPaneAreaSignal(s, "pr").Get()
 		st.mu.Lock()
 		d := initialDetail
 		if st.detail != nil && st.detail.Number == initialDetail.Number {
@@ -1445,7 +1445,7 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 	ui.Column().Key("modal-git-pr-detail").
 		Style(func() ui.Style {
 			h := contentHFn()
-			s.track()
+			gitPaneAreaSignal(s, "pr").Get()
 			st.mu.Lock()
 			hasErr := st.detailErr != "" && st.detail != nil
 			st.mu.Unlock()
@@ -1517,14 +1517,14 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 											st.moreMenuOpen = next
 											st.mergeMenuOpen = false
 											st.mu.Unlock()
-											s.invalidate()
+											invalidateGitPaneArea(s, "pr")
 										},
 									})
 									appPopover(moreTrigger, moreOpenSig, func() {
 										st.mu.Lock()
 										st.moreMenuOpen = false
 										st.mu.Unlock()
-										s.invalidate()
+										invalidateGitPaneArea(s, "pr")
 									}, func() {
 										popoverCard(ui.Column().Key("modal-git-pr-more-menu").Style(ui.Style{Width: 216})).Style(ui.Style{Padding: style.Pad(Space1), Gap: Space0}).Children(func() {
 											d := detailNow()
@@ -1560,7 +1560,7 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 													moreOpenSig.Set(false)
 													c.WriteClipboard(d.URL)
 													s.setToast(locale.T("gitCopiedLink"))
-													s.invalidate()
+													invalidateGitPaneArea(s, "pr")
 												},
 											})
 										})
@@ -1604,7 +1604,7 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 						st.mu.Lock()
 						st.tab = ""
 						st.mu.Unlock()
-						s.invalidate()
+						invalidateGitPaneArea(s, "pr")
 					})
 					TabButton(TabButtonProps{
 						Key:    "modal-git-pr-tab-changes",
@@ -1615,7 +1615,7 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 						st.tab = "changes"
 						st.mu.Unlock()
 						preparePRReview(s, detail.Number)
-						s.invalidate()
+						invalidateGitPaneArea(s, "pr")
 					})
 				})
 
@@ -1634,7 +1634,7 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 						return
 					}
 					ui.Dynamic(func() {
-						s.track()
+						gitPaneAreaSignal(s, "pr").Get()
 						renderReviewBody(s, dp, changesPane, tid, reviewHost{dialog: true})
 					})
 					ui.Column().Key("modal-git-pr-review-bar").
@@ -1648,7 +1648,7 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 						}).
 						Children(func() {
 							ui.Dynamic(func() {
-								s.track()
+								gitPaneAreaSignal(s, "pr").Get()
 								renderReviewPRAction(s, dp, tid)
 							})
 						})
@@ -1748,7 +1748,7 @@ func renderGitPRStatusStripLive(
 ) {
 	statusInfo := func() (kind, tone, text string) {
 		detail := detailNow()
-		s.track()
+		gitPaneAreaSignal(s, "pr").Get()
 		st.mu.Lock()
 		var conflictFiles []string
 		if st.conflictNumber == detail.Number {
@@ -1812,7 +1812,7 @@ func renderGitPRStatusStripLive(
 									st.mu.Lock()
 									st.statusDetailsOpen = !st.statusDetailsOpen
 									st.mu.Unlock()
-									s.invalidate()
+									invalidateGitPaneArea(s, "pr")
 								}).
 								Children(renderLabel)
 						} else {
@@ -1861,7 +1861,7 @@ func renderGitPRStatusStripLive(
 												st.mu.Lock()
 												st.mergeConfirm = ""
 												st.mu.Unlock()
-												s.invalidate()
+												invalidateGitPaneArea(s, "pr")
 											},
 										})
 										return
@@ -1889,7 +1889,7 @@ func renderGitPRStatusStripLive(
 												st.mergeConfirm = mergeMethodSig.Peek()
 												st.mu.Unlock()
 												mergeOpenSig.Set(false)
-												s.invalidate()
+												invalidateGitPaneArea(s, "pr")
 											},
 										})
 										caret := IconButton(IconButtonProps{
@@ -1907,14 +1907,14 @@ func renderGitPRStatusStripLive(
 												st.mergeMenuOpen = next
 												st.moreMenuOpen = false
 												st.mu.Unlock()
-												s.invalidate()
+												invalidateGitPaneArea(s, "pr")
 											},
 										})
 										appPopover(caret, mergeOpenSig, func() {
 											st.mu.Lock()
 											st.mergeMenuOpen = false
 											st.mu.Unlock()
-											s.invalidate()
+											invalidateGitPaneArea(s, "pr")
 										}, func() {
 											popoverCard(ui.Column().Key("modal-git-pr-merge-menu").Style(ui.Style{Width: 176})).Style(ui.Style{Padding: style.Pad(Space1), Gap: Space0}).Children(func() {
 												cur := mergeMethodSig.Peek()
@@ -1930,7 +1930,7 @@ func renderGitPRStatusStripLive(
 															st.mergeMenuOpen = false
 															st.mu.Unlock()
 															mergeOpenSig.Set(false)
-															s.invalidate()
+															invalidateGitPaneArea(s, "pr")
 														},
 													})
 												}
@@ -1953,7 +1953,7 @@ func renderGitPRStatusStripLive(
 											st.tab = "changes"
 											st.mu.Unlock()
 											preparePRReview(s, detail.Number)
-											s.invalidate()
+											invalidateGitPaneArea(s, "pr")
 										},
 									})
 								case "conflict":
@@ -2025,7 +2025,7 @@ func renderGitPRChecksCardLive(s *chatState, st *gitPRDialogState, detail git.PR
 					st.mu.Lock()
 					st.checksOpen = !st.checksOpen
 					st.mu.Unlock()
-					s.invalidate()
+					invalidateGitPaneArea(s, "pr")
 				}).
 				Children(func() {
 					ui.Row().Key("modal-git-pr-checks-summary-left").Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {

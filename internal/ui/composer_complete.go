@@ -578,6 +578,7 @@ func (s *chatState) updateCompletion(threadID string) {
 		}
 		s.mu.Unlock()
 		if wasOpen {
+			s.publishComposerCompletion()
 			s.invalidate()
 		}
 		return
@@ -591,6 +592,7 @@ func (s *chatState) updateCompletion(threadID string) {
 		changed := s.updateMentionCompletionLocked(threadID, query, start, prevKind)
 		s.mu.Unlock()
 		if changed {
+			s.publishComposerCompletion()
 			s.invalidate()
 		}
 		return
@@ -645,6 +647,7 @@ func (s *chatState) updateCompletion(threadID string) {
 			}
 			s.mu.Unlock()
 			if changed {
+				s.publishComposerCompletion()
 				s.invalidate()
 			}
 			return
@@ -666,6 +669,7 @@ func (s *chatState) updateCompletion(threadID string) {
 		s.completionLoaded = ready
 		s.mu.Unlock()
 		if changed {
+			s.publishComposerCompletion()
 			s.invalidate()
 		}
 		return
@@ -695,6 +699,7 @@ func (s *chatState) updateCompletion(threadID string) {
 			}
 		}
 		s.mu.Unlock()
+		s.publishComposerCompletion()
 		s.invalidate()
 	}()
 }
@@ -1221,7 +1226,8 @@ func (s *chatState) runLocalSlashCommand(threadID, draft string) bool {
 			composerModelPickerState.setListOpen(tid, ModelPickerSideLead, true)
 			ensureProviderQuotaLoaded(s)
 		}
-		composerModelPickerState.MenuOpen = true
+		composerModelPickerState.setMenuOpen(true)
+		composerModelPickerState.bump()
 		s.clearDraftAndCompletion()
 		return true
 
@@ -1237,7 +1243,8 @@ func (s *chatState) runLocalSlashCommand(threadID, draft string) bool {
 			composerModelPickerState.setListOpen(tid, ModelPickerSideLead, false)
 			composerModelPickerState.setListOpen(tid, ModelPickerSideBees, false)
 		}
-		composerModelPickerState.MenuOpen = true
+		composerModelPickerState.setMenuOpen(true)
+		composerModelPickerState.bump()
 		s.clearDraftAndCompletion()
 		return true
 
@@ -1290,7 +1297,8 @@ func (s *chatState) runLocalSlashCommand(threadID, draft string) bool {
 	case "/pair":
 		composerModelPickerState.Tab = "bees"
 		s.setSwarmEnabled(true)
-		composerModelPickerState.MenuOpen = true
+		composerModelPickerState.setMenuOpen(true)
+		composerModelPickerState.bump()
 		s.clearDraftAndCompletion()
 		return true
 
@@ -1311,6 +1319,7 @@ func (s *chatState) runLocalSlashCommand(threadID, draft string) bool {
 		}
 		s.clearDraftAndCompletion()
 		requestCopyThreadMarkdown(tid)
+		s.publishComposerCompletion()
 		return true
 
 	case "/forward":
@@ -1360,6 +1369,7 @@ func (s *chatState) clearDraftAndCompletion() {
 	s.clearDraftAndCompletionLocked()
 	s.mu.Unlock()
 	s.publishComposerInput()
+	s.publishComposerCompletion()
 	s.invalidate()
 }
 
@@ -1638,6 +1648,7 @@ func renderSkillScopeTabs(s *chatState, activeScope string, matchCount int) {
 			s.setSkillScopeLocked(id)
 		}
 		s.mu.Unlock()
+		s.publishComposerCompletion()
 		s.invalidate()
 	})
 }
@@ -1721,6 +1732,7 @@ func (s *chatState) selectCompletionOnHoverMove(idx int, isMention bool) {
 		s.ensureMentionSelectionPreviewLocked()
 	}
 	s.mu.Unlock()
+	s.publishComposerCompletion()
 	s.invalidate()
 }
 
@@ -1729,7 +1741,7 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 	c := ui.Current()
 	ui.Effect(func() {
 		if s != nil {
-			s.track()
+			_ = s.composerCompletionSignal().Get()
 		}
 		if tid, ok := consumeCopyThreadMarkdown(); ok {
 			s.copyThreadMarkdown(tid)
@@ -1740,7 +1752,9 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 		if s == nil {
 			return false
 		}
-		s.track()
+		_ = s.composerCompletionSignal().Get()
+		_ = s.composerInputSignal().Get()
+		_ = s.selectionSignal().Get()
 		s.mu.Lock()
 		completing := s.completionKind != completionNone && !s.isComposing && !s.completionSuspended
 		artifactGrid := completing && s.completionKind == completionSlash && s.completionArtifactGrid
@@ -1775,7 +1789,12 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 				return ui.Style{}.With(panelMotion)
 			})
 			ui.Dynamic(func() {
-				s.track()
+				if s == nil {
+					return
+				}
+				_ = s.composerCompletionSignal().Get()
+				_ = s.composerInputSignal().Get()
+				_ = s.selectionSignal().Get()
 				s.mu.Lock()
 				loading := s.completionLoading
 				loaded := s.completionLoaded
@@ -1902,186 +1921,190 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 					colStyle.Gap = Space0
 				}
 
-				col := ui.Column().Key(fmt.Sprintf("composer-complete-menu-%p", s)).Style(colStyle)
-				col.Children(func() {
-					if isMention {
-						leafCount := 0
-						for _, it := range items {
-							if !it.Header {
-								leafCount++
+				ui.Column().Style(ui.Style{}).Children(func() {
+					col := ui.Column().Key(fmt.Sprintf("composer-complete-menu-%p", s)).Style(colStyle)
+					col.Children(func() {
+						if isMention {
+							leafCount := 0
+							for _, it := range items {
+								if !it.Header {
+									leafCount++
+								}
 							}
-						}
-						countText := locale.T("cmpItemsCount", "count", leafCount)
-						if (loading || mentionErr != "") && mentionTab != mentionTabThread {
-							countText = "—"
-						}
-						renderCompletionScopeTabs("composer-mention-tab", mentionTabSpecs, mentionTab, countText, &s.composerView.mentionTabIndicatorReady, func(id string) {
-							s.mu.Lock()
-							if s.completionKind == completionMention {
-								s.setMentionTabLocked(id)
+							countText := locale.T("cmpItemsCount", "count", leafCount)
+							if (loading || mentionErr != "") && mentionTab != mentionTabThread {
+								countText = "—"
 							}
-							s.mu.Unlock()
-							s.invalidate()
-						})
-						renderMentionBreadcrumbs(s, mentionTab, mentionDir, mentionRootName)
-						renderMentionBody(s, threadID, width, items, reasons, selected, scrollSelection, mentionTab, mentionQuery, mentionErr, loading, mentionDirAnim, mentionDirAnimRun, draft)
-						renderCompletionFooter(completionMention, false)
-					} else if isArtifactGrid {
-						renderArtifactGrid(s, width, gridItems, gridSelected, recentItems, recentSelected, draft)
-						renderCompletionFooter(completionSlash, true)
-					} else {
-						if showHeader {
-							renderSkillScopeTabs(s, skillScope, len(items))
-						}
-						scrollable := rows < len(items)+btoi(loading)
-						list := func() {
-							for i, item := range items {
-								idx := i
-								it := item
-								if it.Header {
-									ui.Row().Key(fmt.Sprintf("composer-complete-header-%d", idx)).
-										Style(ui.Style{Padding: style.Pad(Space1, Space3), Align: style.Center}).
-										Children(func() {
-											ui.Text(it.Label).
-												Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(weightFor(600)), TextColor: ThemeTertiaryText()})
-										})
-									continue
+							renderCompletionScopeTabs("composer-mention-tab", mentionTabSpecs, mentionTab, countText, &s.composerView.mentionTabIndicatorReady, func(id string) {
+								s.mu.Lock()
+								if s.completionKind == completionMention {
+									s.setMentionTabLocked(id)
 								}
-								reason := ""
-								if idx < len(reasons) {
-									reason = reasons[idx]
-								}
-								rowStyle := ui.Style{Padding: style.Pad(Space1, Space3), Radius: RadiusSM, Align: style.Center, Gap: Space3}
-								if idx == selected {
-									rowStyle.Background = ThemeHover()
-								}
-								if reason == "" {
-									rowStyle.Cursor = style.CursorPointer
-								}
-								row := ui.Row().Key(fmt.Sprintf("composer-complete-%d", idx)).Style(rowStyle)
-								if reason == "" {
-									// 失效的会话引用不注册点击，鼠标也插不进去。
-									row.OnClick(func() {
-										s.mu.Lock()
-										if s.draft == draft && s.completionKind != completionNone && !s.isComposing && !s.completionSuspended {
-											kind := s.completionKind
-											tid := s.completionThreadID
-											if kind == completionSlash && isOpenArtifactCommandItem(it) {
-												s.enterArtifactGridLocked()
-											} else {
-												s.confirmCompletion(it)
-												if kind == completionSlash && isNoArgLocalSlashCommand(it.Insert) {
-													s.mu.Unlock()
-													s.runLocalSlashCommand(tid, it.Insert)
-													s.mu.Lock()
+								s.mu.Unlock()
+								s.publishComposerCompletion()
+								s.invalidate()
+							})
+							renderMentionBreadcrumbs(s, mentionTab, mentionDir, mentionRootName)
+							renderMentionBody(s, threadID, width, items, reasons, selected, scrollSelection, mentionTab, mentionQuery, mentionErr, loading, mentionDirAnim, mentionDirAnimRun, draft)
+							renderCompletionFooter(completionMention, false)
+						} else if isArtifactGrid {
+							renderArtifactGrid(s, width, gridItems, gridSelected, recentItems, recentSelected, draft)
+							renderCompletionFooter(completionSlash, true)
+						} else {
+							if showHeader {
+								renderSkillScopeTabs(s, skillScope, len(items))
+							}
+							scrollable := rows < len(items)+btoi(loading)
+							list := func() {
+								for i, item := range items {
+									idx := i
+									it := item
+									if it.Header {
+										ui.Row().Key(fmt.Sprintf("composer-complete-header-%d", idx)).
+											Style(ui.Style{Padding: style.Pad(Space1, Space3), Align: style.Center}).
+											Children(func() {
+												ui.Text(it.Label).
+													Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(weightFor(600)), TextColor: ThemeTertiaryText()})
+											})
+										continue
+									}
+									reason := ""
+									if idx < len(reasons) {
+										reason = reasons[idx]
+									}
+									rowStyle := ui.Style{Padding: style.Pad(Space1, Space3), Radius: RadiusSM, Align: style.Center, Gap: Space3}
+									if idx == selected {
+										rowStyle.Background = ThemeHover()
+									}
+									if reason == "" {
+										rowStyle.Cursor = style.CursorPointer
+									}
+									row := ui.Row().Key(fmt.Sprintf("composer-complete-%d", idx)).Style(rowStyle)
+									if reason == "" {
+										// 失效的会话引用不注册点击，鼠标也插不进去。
+										row.OnClick(func() {
+											s.mu.Lock()
+											if s.draft == draft && s.completionKind != completionNone && !s.isComposing && !s.completionSuspended {
+												kind := s.completionKind
+												tid := s.completionThreadID
+												if kind == completionSlash && isOpenArtifactCommandItem(it) {
+													s.enterArtifactGridLocked()
+												} else {
+													s.confirmCompletion(it)
+													if kind == completionSlash && isNoArgLocalSlashCommand(it.Insert) {
+														s.mu.Unlock()
+														s.runLocalSlashCommand(tid, it.Insert)
+														s.mu.Lock()
+													}
 												}
 											}
+											s.mu.Unlock()
+											s.publishComposerInput()
+											s.publishComposerCompletion()
+											s.invalidate()
+										}).OnPointerMove(func(_, _ float32) {
+											s.selectCompletionOnHoverMove(idx, false)
+										})
+									}
+									if idx == selected && scrollable && scrollSelection {
+										// 仅键盘移动或候选重建后把选中行滚进可见区域，避免滚轮/拖滚动条被拉回。
+										row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+									}
+
+									row.Children(func() {
+										ui.Icon(completionItemIcon(activeKind, it)).
+											Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+										label := it.Label
+										if reason != "" {
+											// 失效行带上原因，便于定位；标题用次要色表示不可用。
+											label = locale.T("cmpMentionExpiredChat", "reason", reason)
 										}
-										s.mu.Unlock()
-										s.publishComposerInput()
-										s.invalidate()
-									}).OnPointerMove(func(_, _ float32) {
-										s.selectCompletionOnHoverMove(idx, false)
+										labelColor := ThemePrimaryText()
+										if reason != "" {
+											labelColor = ThemeSecondaryText()
+										}
+										ui.Text(label).
+											Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: labelColor, NoShrink: true, MaxWidth: style.Px(width * 0.45), MaxLines: 1, Ellipsis: "…"})
+
+										if reason != "" {
+											// 右侧说明换成失效原因，用危险色提示。
+											ui.Spacer()
+											ui.Text(reason).
+												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+										} else if activeKind == completionSkill {
+											ui.Spacer()
+											// '$' 技能行保持单行：右侧只展示来源胶囊，详细描述见底部预览条。
+											if source := completionSourceLabel(it.Source); source != "" {
+												ui.Row().Key(fmt.Sprintf("composer-complete-source-%d", idx)).
+													Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeHover().Alpha(0.6)}).
+													Children(func() {
+														ui.Text(source).
+															Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+													})
+											}
+										} else if it.Detail != "" || it.Source != "" {
+											ui.Spacer()
+											if source := completionSourceLabel(it.Source); source != "" {
+												ui.Row().Key(fmt.Sprintf("composer-complete-source-%d", idx)).
+													Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeHover().Alpha(0.6)}).
+													Children(func() {
+														ui.Text(source).
+															Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+													})
+											}
+											if it.Detail != "" {
+												ui.Text(it.Detail).
+													Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+											}
+										}
 									})
 								}
-								if idx == selected && scrollable && scrollSelection {
-									// 仅键盘移动或候选重建后把选中行滚进可见区域，避免滚轮/拖滚动条被拉回。
-									row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+								if loading {
+									ui.Row().Key("composer-complete-loading").
+										Style(ui.Style{Padding: style.Pad(Space1, Space3)}).
+										Children(func() {
+											ui.Text(locale.T("cmpAttachReadingText")).
+												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+										})
 								}
-
-								row.Children(func() {
-									ui.Icon(completionItemIcon(activeKind, it)).
-										Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
-									label := it.Label
-									if reason != "" {
-										// 失效行带上原因，便于定位；标题用次要色表示不可用。
-										label = locale.T("cmpMentionExpiredChat", "reason", reason)
-									}
-									labelColor := ThemePrimaryText()
-									if reason != "" {
-										labelColor = ThemeSecondaryText()
-									}
-									ui.Text(label).
-										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: labelColor, NoShrink: true, MaxWidth: style.Px(width * 0.45), MaxLines: 1, Ellipsis: "…"})
-
-									if reason != "" {
-										// 右侧说明换成失效原因，用危险色提示。
-										ui.Spacer()
-										ui.Text(reason).
-											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
-									} else if activeKind == completionSkill {
-										ui.Spacer()
-										// '$' 技能行保持单行：右侧只展示来源胶囊，详细描述见底部预览条。
-										if source := completionSourceLabel(it.Source); source != "" {
-											ui.Row().Key(fmt.Sprintf("composer-complete-source-%d", idx)).
-												Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeHover().Alpha(0.6)}).
-												Children(func() {
-													ui.Text(source).
-														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
-												})
-										}
-									} else if it.Detail != "" || it.Source != "" {
-										ui.Spacer()
-										if source := completionSourceLabel(it.Source); source != "" {
-											ui.Row().Key(fmt.Sprintf("composer-complete-source-%d", idx)).
-												Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeHover().Alpha(0.6)}).
-												Children(func() {
-													ui.Text(source).
-														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
-												})
-										}
-										if it.Detail != "" {
-											ui.Text(it.Detail).
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
-										}
-									}
-								})
 							}
-							if loading {
-								ui.Row().Key("composer-complete-loading").
-									Style(ui.Style{Padding: style.Pad(Space1, Space3)}).
+							if empty {
+								// 没有候选时保留面板，用 44pt 空态说明「搜过但是没有结果」。
+								ui.Row().Key("composer-complete-empty").
+									Style(ui.Style{Height: style.Px(composerCompleteEmptyH), Padding: style.Pad(Space1, Space3), Align: style.Center}).
 									Children(func() {
-										ui.Text(locale.T("cmpAttachReadingText")).
+										ui.Text(completionEmptyLabel(activeKind, "")).
 											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 									})
+							} else if scrollable {
+								ui.ScrollView().Key("composer-complete-scroll").
+									Style(ui.Style{MaxHeight: style.Px(float32(composerCompleteMaxRows) * composerCompleteRowH)}).
+									Children(func() {
+										ui.Column().Key("composer-complete-list").Style(ui.Style{Gap: Space0}).Children(list)
+									})
+							} else {
+								list()
+							}
+							if showPreview {
+								previewRowH := previewH - Hairline // 去掉顶部分隔线
+								ui.Column().Key("composer-complete-preview").Style(ui.Style{Width: style.Fill}).Children(func() {
+									ui.Box().Key("composer-complete-preview-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
+									ui.Row().Key("composer-complete-preview-row").
+										Style(ui.Style{Width: style.Fill, Height: style.Px(previewRowH), Padding: style.Pad(Space1, Space3), Align: style.Center, Background: ThemeOverlay(OverlayFaint)}).
+										Label(locale.T("cmpCompleteSelectedDesc")).
+										Children(func() {
+											if previewText != "" {
+												ui.Text(previewText).
+													Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Width: style.Fill, MinWidth: style.Px(0), MaxLines: 3, Ellipsis: "…"})
+											}
+										})
+								})
+							}
+							if showFooter {
+								renderCompletionFooter(activeKind, false)
 							}
 						}
-						if empty {
-							// 没有候选时保留面板，用 44pt 空态说明「搜过但是没有结果」。
-							ui.Row().Key("composer-complete-empty").
-								Style(ui.Style{Height: style.Px(composerCompleteEmptyH), Padding: style.Pad(Space1, Space3), Align: style.Center}).
-								Children(func() {
-									ui.Text(completionEmptyLabel(activeKind, "")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-								})
-						} else if scrollable {
-							ui.ScrollView().Key("composer-complete-scroll").
-								Style(ui.Style{MaxHeight: style.Px(float32(composerCompleteMaxRows) * composerCompleteRowH)}).
-								Children(func() {
-									ui.Column().Key("composer-complete-list").Style(ui.Style{Gap: Space0}).Children(list)
-								})
-						} else {
-							list()
-						}
-						if showPreview {
-							previewRowH := previewH - Hairline // 去掉顶部分隔线
-							ui.Column().Key("composer-complete-preview").Style(ui.Style{Width: style.Fill}).Children(func() {
-								ui.Box().Key("composer-complete-preview-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
-								ui.Row().Key("composer-complete-preview-row").
-									Style(ui.Style{Width: style.Fill, Height: style.Px(previewRowH), Padding: style.Pad(Space1, Space3), Align: style.Center, Background: ThemeOverlay(OverlayFaint)}).
-									Label(locale.T("cmpCompleteSelectedDesc")).
-									Children(func() {
-										if previewText != "" {
-											ui.Text(previewText).
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Width: style.Fill, MinWidth: style.Px(0), MaxLines: 3, Ellipsis: "…"})
-										}
-									})
-							})
-						}
-						if showFooter {
-							renderCompletionFooter(activeKind, false)
-						}
-					}
+					})
 				})
 			})
 		})
@@ -2115,7 +2138,8 @@ func renderSlashArgHintBar(s *chatState, card ui.Element) {
 		if s == nil {
 			return false
 		}
-		s.track()
+		_ = s.composerCompletionSignal().Get()
+		_ = s.composerInputSignal().Get()
 		s.mu.Lock()
 		draft := s.draft
 		completing := s.completionKind != completionNone && !s.isComposing && !s.completionSuspended
@@ -2137,7 +2161,11 @@ func renderSlashArgHintBar(s *chatState, card ui.Element) {
 				return ui.Style{}.With(panelMotion)
 			})
 			ui.Dynamic(func() {
-				s.track()
+				if s == nil {
+					return
+				}
+				_ = s.composerCompletionSignal().Get()
+				_ = s.composerInputSignal().Get()
 				s.mu.Lock()
 				draft := s.draft
 				s.mu.Unlock()
@@ -2152,32 +2180,34 @@ func renderSlashArgHintBar(s *chatState, card ui.Element) {
 				if cmd == "" {
 					return
 				}
-				ui.Row().Key(fmt.Sprintf("composer-slash-arg-hint-%p", s)).
-					Style(ui.Style{
-						Padding:     style.Pad(Space1, Space3),
-						Gap:         Space2,
-						Align:       style.Center,
-						Radius:      RadiusMD,
-						BorderWidth: Hairline,
-						BorderColor: ThemeBorder(),
-						Background:  ThemeSurfacePopover(),
-						Shadows:     elevationShadows(ElevPopover),
-					}).
-					Label(cmd + " " + hint).
-					Children(func() {
-						ui.Row().Key("composer-arg-hint-cmd").
-							Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeAccentSubtle()}).
-							Children(func() {
-								ui.Text(cmd).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(600)), Font: "monospace", TextColor: ThemeAccent()})
-							})
-						ui.Row().Key("composer-arg-hint-sig").
-							Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeOverlayHover()}).
-							Children(func() {
-								ui.Text(hint).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), Font: "monospace", TextColor: ThemePrimaryText()})
-							})
-					})
+				ui.Row().Style(ui.Style{}).Children(func() {
+					ui.Row().Key(fmt.Sprintf("composer-slash-arg-hint-%p", s)).
+						Style(ui.Style{
+							Padding:     style.Pad(Space1, Space3),
+							Gap:         Space2,
+							Align:       style.Center,
+							Radius:      RadiusMD,
+							BorderWidth: Hairline,
+							BorderColor: ThemeBorder(),
+							Background:  ThemeSurfacePopover(),
+							Shadows:     elevationShadows(ElevPopover),
+						}).
+						Label(cmd + " " + hint).
+						Children(func() {
+							ui.Row().Key("composer-arg-hint-cmd").
+								Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeAccentSubtle()}).
+								Children(func() {
+									ui.Text(cmd).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(600)), Font: "monospace", TextColor: ThemeAccent()})
+								})
+							ui.Row().Key("composer-arg-hint-sig").
+								Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeOverlayHover()}).
+								Children(func() {
+									ui.Text(hint).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), Font: "monospace", TextColor: ThemePrimaryText()})
+								})
+						})
+				})
 			})
 		})
 	})
@@ -2326,6 +2356,7 @@ func (s *chatState) enterArtifactGridLocked() {
 		}
 		s.artifactRecent = recent
 		s.mu.Unlock()
+		s.publishComposerCompletion()
 		s.invalidate()
 	}()
 }
@@ -2529,6 +2560,7 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 							s.exitArtifactGridLocked()
 						}
 						s.mu.Unlock()
+						s.publishComposerCompletion()
 						s.invalidate()
 					})
 				backBtn.Children(func() {
@@ -2594,6 +2626,7 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 										s.artifactGridSelected = -1
 										s.mu.Unlock()
 										if changed {
+											s.publishComposerCompletion()
 											s.invalidate()
 										}
 									}).
@@ -2612,6 +2645,7 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 										s.mu.Unlock()
 										if clicked {
 											s.publishComposerInput()
+											s.publishComposerCompletion()
 											s.openRecentArtifact(tid, art.ID)
 										}
 										s.invalidate()
@@ -2690,6 +2724,7 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 											s.artifactGridSelected = idx
 											s.mu.Unlock()
 											if changed {
+												s.publishComposerCompletion()
 												s.invalidate()
 											}
 										}).
@@ -2701,6 +2736,7 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 											}
 											s.mu.Unlock()
 											s.publishComposerInput()
+											s.publishComposerCompletion()
 											s.invalidate()
 										})
 									iconColor := ThemeSecondaryText()
@@ -2755,6 +2791,7 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 						s.artifactGridSelected = skipIdx
 						s.mu.Unlock()
 						if changed {
+							s.publishComposerCompletion()
 							s.invalidate()
 						}
 					}).
@@ -2766,6 +2803,7 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 						}
 						s.mu.Unlock()
 						s.publishComposerInput()
+						s.publishComposerCompletion()
 						s.invalidate()
 					})
 				iconColor := ThemeSecondaryText()
