@@ -11,7 +11,7 @@ func TestMemoryCreateFormAndCancel(t *testing.T) {
 	fake := NewFakeClient()
 	s, view := buildRoot(fake)
 	t.Cleanup(s.close)
-	tt, path := openMemoryPanel(t, fake, s, func(*ui.Context) { view() })
+	tt, path := openMemoryPanel(t, fake, s, view)
 	waitFor(t, tt, func() bool { return tt.HasText("新建记忆") })
 	if err := tt.Click("新建记忆"); err != nil {
 		t.Fatal(err)

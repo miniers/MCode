@@ -458,8 +458,7 @@ func TestReadmeShotsTasks(t *testing.T) {
 			WithSettings(settingsTestDir(t), nil),
 		)
 		t.Cleanup(state.close)
-		// TODO(mygo 1.0): 等待 readme_shots_test.go 迁移
-		writeReadmeShot(t, "automation", func(*ui.Context) { view() }, false)
+		writeReadmeShot(t, "automation", view, false)
 
 		as := getAutomationState(state)
 		automationMu.Lock()

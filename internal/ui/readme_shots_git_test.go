@@ -342,9 +342,8 @@ func TestReadmeShotsGit(t *testing.T) {
 	state.toggleTodoCard("pag-todo1", true)
 
 	opened := false
-	// TODO(mygo 1.0): 等待 readme_shots_test.go 迁移
-	wrappedView := func(c *ui.Context) {
-		view(c)
+	wrappedView := func() {
+		view()
 		ui.Effect(func() {
 			state.track()
 			if !opened {

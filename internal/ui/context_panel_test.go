@@ -953,3 +953,63 @@ func TestContextModalHeadingJump(t *testing.T) {
 		})
 	})
 }
+
+// TestContextPanelPreviewScrollResetsToTop 验证切换文档时预览滚动位置重置回顶部，且之后仍可继续滚动。
+func TestContextPanelPreviewScrollResetsToTop(t *testing.T) {
+	fake := NewFakeClient()
+	filler := strings.Repeat("这是一段用于撑开文档高度的占位正文。\n\n", 30)
+	fake.SetContextDoc("instructions.md", "# Rules\n\n"+filler+"## Target Section\n\n到达目标章节。\n")
+	fake.SetContextDoc("notes.md", "# Notes\n\n"+filler+"## Notes Section\n\n笔记目标章节。\n")
+
+	s := newChatState(fake)
+	t.Cleanup(s.close)
+	if err := loadContextDocsSync(s, fakeProjectPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := selectContextDocSync(s, "instructions.md"); err != nil {
+		t.Fatal(err)
+	}
+	cp := getContextPanelState(s)
+	contextPanelMu.Lock()
+	cp.open = true
+	cp.editing = false
+	contextPanelMu.Unlock()
+
+	tt := ui.NewTesterWith(func() {
+		s.bindUIContext(ui.Current())
+		applyAppTheme()
+		renderContextModal(s)
+	}, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+
+	if err := tt.Click("Target Section"); err != nil {
+		t.Fatalf("点击章节跳转按钮失败: %v", err)
+	}
+	waitFor(t, tt, func() bool {
+		contextPanelMu.Lock()
+		y := cp.previewScroll.Y()
+		contextPanelMu.Unlock()
+		return y > 0
+	})
+
+	// 切换文档会触发 resetHeadingJumpLocked，应通过主线程 ScrollTo(0, 0) 重置滚动而非覆盖 ScrollState。
+	s.switchContextSection("notes.md")
+	waitFor(t, tt, func() bool {
+		contextPanelMu.Lock()
+		selected := cp.selected
+		y := cp.previewScroll.Y()
+		idx := cp.jumpHeadingIdx
+		seq := cp.jumpSeq
+		contextPanelMu.Unlock()
+		return selected == "notes.md" && tt.HasText("Notes Section") && y == 0 && idx == -1 && seq == 0
+	})
+
+	// 确认重置后 ScrollState 未与滚动容器断开，后续 ScrollTo 仍能生效。
+	cp.previewScroll.ScrollTo(0, 80)
+	waitFor(t, tt, func() bool {
+		contextPanelMu.Lock()
+		y := cp.previewScroll.Y()
+		contextPanelMu.Unlock()
+		return y > 0
+	})
+}

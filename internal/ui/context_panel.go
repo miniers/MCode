@@ -36,7 +36,6 @@ var (
 // 避免监听注册卡住时把关窗线程无限拖住。用变量而不是常量，方便测试调小。
 var contextPanelCloseWait = 2 * time.Second
 
-// TODO(mygo 1.0): previewScroll 被 context_panel_test.go 引用，暂保持值类型 ui.ScrollState，需改成 *ui.ScrollState 时再同步调整测试。
 // contextPanelState 维护单个聊天窗口下的项目文档弹窗状态。
 type contextPanelState struct {
 	open         bool
@@ -124,9 +123,9 @@ func (cp *contextPanelState) keepDraft() {
 	}
 }
 
-func (cp *contextPanelState) setProject(path string) {
+func (cp *contextPanelState) setProject(path string) bool {
 	if cp.projectPath == path {
-		return
+		return false
 	}
 	cp.keepDraft()
 	cp.generation++
@@ -139,6 +138,7 @@ func (cp *contextPanelState) setProject(path string) {
 	cp.dirty, cp.conflict = false, false
 	cp.section, cp.creating, cp.leaveOpen, cp.leaveClos = "", false, false, false
 	cp.resetHeadingJumpLocked()
+	return true
 }
 
 // activePath 返回当前层的存储根目录；调用方持有 contextPanelMu。
@@ -253,6 +253,7 @@ func (s *chatState) switchContextLayer(global bool) {
 	cp.creating, cp.leaveOpen = false, false
 	cp.resetHeadingJumpLocked()
 	contextPanelMu.Unlock()
+	s.resetContextPreviewScroll()
 	s.syncContextProject(true)
 	s.invalidate()
 }
@@ -384,12 +385,15 @@ func loadContextDocsSync(s *chatState, projectPath string, targets ...contextTar
 		contextPanelMu.Unlock()
 		return nil
 	}
-	cp.setProject(projectPath)
+	projectChanged := cp.setProject(projectPath)
 	path, global := cp.activePath(), cp.global
 	generation := cp.generation
 	cp.loading = true
 	cp.err = ""
 	contextPanelMu.Unlock()
+	if projectChanged {
+		s.resetContextPreviewScroll()
+	}
 
 	if strings.TrimSpace(path) == "" {
 		contextPanelMu.Lock()
@@ -473,12 +477,13 @@ func selectContextDocSync(s *chatState, name string, targets ...contextTarget) e
 	doc, err := readContextDocOrDefault(s.client, path, file, global)
 
 	contextPanelMu.Lock()
-	defer contextPanelMu.Unlock()
 	if cp.closed || cp.generation != generation || cp.selectionSeq != seq {
+		contextPanelMu.Unlock()
 		return nil
 	}
 	if err != nil {
 		cp.err = err.Error()
+		contextPanelMu.Unlock()
 		return err
 	}
 	cp.keepDraft()
@@ -498,6 +503,8 @@ func selectContextDocSync(s *chatState, name string, targets ...contextTarget) e
 		cp.conflict = doc.Hash != cp.baseHash
 	}
 	cp.ensureHeadingsLocked()
+	contextPanelMu.Unlock()
+	s.resetContextPreviewScroll()
 	return nil
 }
 
@@ -1139,13 +1146,16 @@ func (s *chatState) syncContextProject(force bool) bool {
 	}
 	stop := cp.stopWatch
 	cp.stopWatch = nil
-	cp.setProject(projectPath)
+	projectChanged := cp.setProject(projectPath)
 	path, global := cp.activePath(), cp.global
 	cp.generation++
 	generation := cp.generation
 	cp.loading = path != ""
 	cp.work.Add(1)
 	contextPanelMu.Unlock()
+	if projectChanged {
+		s.resetContextPreviewScroll()
+	}
 	if stop != nil {
 		stop()
 	}
@@ -1369,7 +1379,30 @@ func (cp *contextPanelState) resetHeadingJumpLocked() {
 	cp.jumpHeadingIdx = -1
 	cp.jumpSeq = 0
 	cp.pendingEditorJump = false
-	cp.previewScroll = *ui.NewScrollState()
+}
+
+// resetContextPreviewScroll 将预览滚动位置重置回顶部。
+// ScrollTo 会标记引擎节点，必须在主线程且不持有 contextPanelMu 时调用。
+func (s *chatState) resetContextPreviewScroll() {
+	if s == nil {
+		return
+	}
+	cp := getContextPanelState(s)
+	if cp == nil {
+		return
+	}
+	reset := func() {
+		contextPanelMu.Lock()
+		if !cp.closed {
+			ensureScrollState(&cp.previewScroll).ScrollTo(0, 0)
+		}
+		contextPanelMu.Unlock()
+	}
+	if c := s.uiContext(); c != nil {
+		c.Post(reset)
+		return
+	}
+	reset()
 }
 
 // ensureHeadingsLocked 仅在 draft 内容变化时重算章节标题缓存；调用方持有 contextPanelMu。

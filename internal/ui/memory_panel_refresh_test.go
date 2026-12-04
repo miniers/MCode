@@ -2,8 +2,6 @@ package mcodeui
 
 import (
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // TestMemoryAcceptRefreshesWorkingMemoryAndSearch 验证接受提议或忘掉记忆后会失效 Working Memory 缓存，
@@ -22,7 +20,7 @@ func TestMemoryAcceptRefreshesWorkingMemoryAndSearch(t *testing.T) {
 			UnitType: "fact",
 		}})
 
-		tt, path := openMemoryPanel(t, fake, s, func(*ui.Context) { view() }, MemoryProposal{
+		tt, path := openMemoryPanel(t, fake, s, view, MemoryProposal{
 			ID:       "mp-refresh",
 			Title:    "新增部署约定",
 			Content:  "验收前运行构建与 vet。",
@@ -78,7 +76,7 @@ func TestMemoryAcceptRefreshesWorkingMemoryAndSearch(t *testing.T) {
 		t.Cleanup(s.close)
 
 		fake.SetWorkingMemory("旧 Working Memory")
-		tt, _ := openMemoryPanel(t, fake, s, func(*ui.Context) { view() }, MemoryProposal{
+		tt, _ := openMemoryPanel(t, fake, s, view, MemoryProposal{
 			ID:       "mp-wm-live",
 			Title:    "立即刷新 WM",
 			Content:  "当前停留在 Working Memory 页签。",
@@ -127,7 +125,7 @@ func TestMemoryAcceptRefreshesWorkingMemoryAndSearch(t *testing.T) {
 		}})
 		fake.SetMemoryForgetResult(true, nil)
 
-		tt, _ := openMemoryPanel(t, fake, s, func(*ui.Context) { view() })
+		tt, _ := openMemoryPanel(t, fake, s, view)
 		s.switchMemoryTab(memoryTabWorking)
 		waitFor(t, tt, func() bool {
 			st := getMemoryPanelState(s)
