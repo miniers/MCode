@@ -47,12 +47,12 @@ func TestMemoryPanelRendersPendingProposal(t *testing.T) {
 	})
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("项目统一使用 WAL 模式") &&
-			tt.HasText("所有 SQLite 连接都开启 WAL 与 busy_timeout。") &&
-			tt.HasText("事实") &&
-			tt.HasText("重要度 0.8") &&
-			tt.HasText("来自 Agent") &&
-			tt.HasText("线程 t9")
+		return hasText(tt, "项目统一使用 WAL 模式") &&
+			hasText(tt, "所有 SQLite 连接都开启 WAL 与 busy_timeout。") &&
+			hasText(tt, "事实") &&
+			hasText(tt, "重要度 0.8") &&
+			hasText(tt, "来自 Agent") &&
+			hasText(tt, "线程 t9")
 	})
 }
 
@@ -71,14 +71,14 @@ func TestMemoryPanelAcceptProposal(t *testing.T) {
 		Status:   "pending",
 	})
 
-	waitFor(t, tt, func() bool { return tt.HasText("接口一律走 Client") })
+	waitFor(t, tt, func() bool { return hasText(tt, "接口一律走 Client") })
 	if err := tt.Click("接受并写入"); err != nil {
 		t.Fatalf("click 接受并写入 failed: %v", err)
 	}
 
 	waitFor(t, tt, func() bool {
 		calls := fake.MemoryAcceptCalls()
-		return len(calls) == 1 && calls[0] == "mp-accept" && tt.HasText("暂无待审记忆")
+		return len(calls) == 1 && calls[0] == "mp-accept" && hasText(tt, "暂无待审记忆")
 	})
 }
 
@@ -97,14 +97,14 @@ func TestMemoryPanelRejectProposal(t *testing.T) {
 		Status:   "pending",
 	})
 
-	waitFor(t, tt, func() bool { return tt.HasText("临时调试开关") })
+	waitFor(t, tt, func() bool { return hasText(tt, "临时调试开关") })
 	if err := tt.Click("拒绝"); err != nil {
 		t.Fatalf("click 拒绝 failed: %v", err)
 	}
 
 	waitFor(t, tt, func() bool {
 		calls := fake.MemoryRejectCalls()
-		return len(calls) == 1 && calls[0] == "mp-reject" && tt.HasText("暂无待审记忆")
+		return len(calls) == 1 && calls[0] == "mp-reject" && hasText(tt, "暂无待审记忆")
 	})
 }
 
@@ -124,13 +124,13 @@ func TestMemoryPanelShowsProposalError(t *testing.T) {
 	})
 	fake.SetMemoryErrors(nil, errors.New("未配置 Nowledge Mem"))
 
-	waitFor(t, tt, func() bool { return tt.HasText("需要远端写入的记忆") })
+	waitFor(t, tt, func() bool { return hasText(tt, "需要远端写入的记忆") })
 	if err := tt.Click("接受并写入"); err != nil {
 		t.Fatalf("click 接受并写入 failed: %v", err)
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("未配置 Nowledge Mem") && tt.HasText("需要远端写入的记忆")
+		return hasText(tt, "未配置 Nowledge Mem") && hasText(tt, "需要远端写入的记忆")
 	})
 }
 
@@ -150,7 +150,7 @@ func TestMemoryPanelProposalScopeOptions(t *testing.T) {
 	})
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("当前项目") && tt.HasText("全局")
+		return hasText(tt, "当前项目") && hasText(tt, "全局")
 	})
 	if err := tt.Click("全局"); err != nil {
 		t.Fatalf("click 全局 failed: %v", err)
@@ -186,18 +186,18 @@ func TestMemoryPanelProposalEditToggle(t *testing.T) {
 		Status:   "pending",
 	})
 
-	waitFor(t, tt, func() bool { return tt.HasText("编辑入口可发现") })
+	waitFor(t, tt, func() bool { return hasText(tt, "编辑入口可发现") })
 	if err := tt.Click("查看 / 编辑"); err != nil {
 		t.Fatalf("click 查看 / 编辑 failed: %v", err)
 	}
 	tt.Advance(motionUnfold + time.Second)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("保存修改") &&
-			tt.HasText("601 字") &&
-			tt.HasText("建议精简到 600 字以内：检索摘要只取前 400 字")
+		return hasText(tt, "保存修改") &&
+			hasText(tt, "601 字") &&
+			hasText(tt, "建议精简到 600 字以内：检索摘要只取前 400 字")
 	})
 	for _, label := range []string{"事实", "偏好", "决策", "计划", "流程", "经验", "背景", "事件"} {
-		if !tt.HasText(label) {
+		if !hasText(tt, label) {
 			t.Fatalf("编辑区缺少类型选项 %q", label)
 		}
 	}
@@ -233,7 +233,7 @@ func TestMemoryPanelSearch(t *testing.T) {
 		Importance: 0.6,
 	}})
 	s.switchMemoryTab(memoryTabSearch)
-	waitFor(t, tt, func() bool { return tt.HasText("当前项目还没有记忆") })
+	waitFor(t, tt, func() bool { return hasText(tt, "当前项目还没有记忆") })
 
 	if err := tt.Click("搜索记忆"); err != nil {
 		t.Fatalf("focus 搜索记忆 input failed: %v", err)
@@ -247,7 +247,7 @@ func TestMemoryPanelSearch(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("部署流程约定") && tt.HasText("洞见") && tt.HasText("重要度 0.6")
+		return hasText(tt, "部署流程约定") && hasText(tt, "洞见") && hasText(tt, "重要度 0.6")
 	})
 	calls := fake.MemorySearchCalls()
 	if len(calls) != 1 || calls[0][0] != path || calls[0][1] != "部署" {
@@ -273,7 +273,7 @@ func TestMemoryPanelWorkingMemory(t *testing.T) {
 		memoryPanelMu.Lock()
 		text := st.wmText
 		memoryPanelMu.Unlock()
-		return strings.Contains(text, "今日要点") && tt.HasText("今日 Working Memory（只读）")
+		return strings.Contains(text, "今日要点") && hasText(tt, "今日 Working Memory（只读）")
 	})
 }
 
@@ -298,7 +298,7 @@ func TestMemoryPanelSimilarMemoriesTarget(t *testing.T) {
 		UnitType: "procedure",
 	}})
 
-	waitFor(t, tt, func() bool { return tt.HasText("查看 / 编辑") })
+	waitFor(t, tt, func() bool { return hasText(tt, "查看 / 编辑") })
 	if err := tt.Click("查看 / 编辑"); err != nil {
 		t.Fatalf("click 查看 / 编辑 failed: %v", err)
 	}
@@ -310,9 +310,9 @@ func TestMemoryPanelSimilarMemoriesTarget(t *testing.T) {
 		return len(calls) == 1 &&
 			calls[0][0] == path &&
 			calls[0][1] == "部署流程约定" &&
-			tt.HasText("相似的已有记忆") &&
-			tt.HasText("发布前跑全量测试") &&
-			tt.HasText("合并到这条")
+			hasText(tt, "相似的已有记忆") &&
+			hasText(tt, "发布前跑全量测试") &&
+			hasText(tt, "合并到这条")
 	})
 
 	// 相似记忆区块在编辑区下方，先滚到可见位置再点击。
@@ -342,12 +342,12 @@ func TestMemoryPanelCondenseDraft(t *testing.T) {
 		Status:   "pending",
 	})
 
-	waitFor(t, tt, func() bool { return tt.HasText("查看 / 编辑") })
+	waitFor(t, tt, func() bool { return hasText(tt, "查看 / 编辑") })
 	if err := tt.Click("查看 / 编辑"); err != nil {
 		t.Fatalf("click 查看 / 编辑 failed: %v", err)
 	}
 	tt.Advance(motionUnfold + time.Second)
-	waitFor(t, tt, func() bool { return tt.HasText("AI 精简") })
+	waitFor(t, tt, func() bool { return hasText(tt, "AI 精简") })
 
 	fake.SetMemoryCondenseResult("精简后的标题", "发版前先跑 make test。", nil)
 	if err := tt.Click("AI 精简"); err != nil {
@@ -386,14 +386,14 @@ func openMemorySearchResults(t *testing.T, fake *FakeClient, s *chatState, tt *u
 	t.Helper()
 	fake.SetMemorySearchResults(items)
 	s.switchMemoryTab(memoryTabSearch)
-	waitFor(t, tt, func() bool { return tt.HasText("当前项目还没有记忆") })
+	waitFor(t, tt, func() bool { return hasText(tt, "当前项目还没有记忆") })
 	s.editMemorySearchQuery("部署")
 	if err := tt.Click("执行搜索"); err != nil {
 		t.Fatalf("click 执行搜索 failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
 		for _, item := range items {
-			if !tt.HasText(item.Title) {
+			if !hasText(tt, item.Title) {
 				return false
 			}
 		}
@@ -418,7 +418,7 @@ func TestMemoryPanelForgetNeedsConfirm(t *testing.T) {
 	if err := tt.Click("忘掉记忆：部署流程约定"); err != nil {
 		t.Fatalf("click 忘掉记忆 failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("确认忘掉") })
+	waitFor(t, tt, func() bool { return hasText(tt, "确认忘掉") })
 	if calls := fake.MemoryForgetCalls(); len(calls) != 0 {
 		t.Fatalf("第一次点击不应调用 ForgetMemory，实际 %v", calls)
 	}
@@ -441,11 +441,11 @@ func TestMemoryPanelForgetCancel(t *testing.T) {
 	if err := tt.Click("忘掉记忆：部署流程约定"); err != nil {
 		t.Fatalf("click 忘掉记忆 failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("确认忘掉") })
+	waitFor(t, tt, func() bool { return hasText(tt, "确认忘掉") })
 	if err := tt.Click("取消忘掉记忆：部署流程约定"); err != nil {
 		t.Fatalf("click 取消 failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("确认忘掉") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "确认忘掉") })
 	if calls := fake.MemoryForgetCalls(); len(calls) != 0 {
 		t.Fatalf("取消后不应调用 ForgetMemory，实际 %v", calls)
 	}
@@ -468,16 +468,16 @@ func TestMemoryPanelForgetConfirmed(t *testing.T) {
 	if err := tt.Click("忘掉记忆：要删掉的约定"); err != nil {
 		t.Fatalf("click 忘掉记忆 failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("确认忘掉") })
+	waitFor(t, tt, func() bool { return hasText(tt, "确认忘掉") })
 	if err := tt.Click("忘掉记忆：要删掉的约定"); err != nil {
 		t.Fatalf("click 确认忘掉 failed: %v", err)
 	}
 
 	waitFor(t, tt, func() bool {
 		calls := fake.MemoryForgetCalls()
-		return len(calls) == 1 && calls[0] == [2]string{path, "mem-del"} && tt.HasText("已删除这条记忆") && !tt.HasText("要删掉的约定")
+		return len(calls) == 1 && calls[0] == [2]string{path, "mem-del"} && hasText(tt, "已删除这条记忆") && !hasText(tt, "要删掉的约定")
 	})
-	if !tt.HasText("保留的约定") {
+	if !hasText(tt, "保留的约定") {
 		t.Fatalf("其它搜索结果不应被移除")
 	}
 }
@@ -500,13 +500,13 @@ func TestMemoryPanelForgetFallsBackToDeprecated(t *testing.T) {
 	if err := tt.Click("忘掉记忆：只能标记废弃的约定"); err != nil {
 		t.Fatalf("click 忘掉记忆 failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("确认忘掉") })
+	waitFor(t, tt, func() bool { return hasText(tt, "确认忘掉") })
 	if err := tt.Click("忘掉记忆：只能标记废弃的约定"); err != nil {
 		t.Fatalf("click 确认忘掉 failed: %v", err)
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("已标记为已废弃") && !tt.HasText("只能标记废弃的约定")
+		return hasText(tt, "已标记为已废弃") && !hasText(tt, "只能标记废弃的约定")
 	})
 }
 
@@ -563,10 +563,10 @@ func TestMemoryPanelBackendTabs(t *testing.T) {
 			st := getMemoryPanelState(s)
 			st.tab = memoryTabWorking
 			tt := ui.NewTester(func() { renderMemoryTabs(s, func() memoryPanelSnapshot { s.track(); return snapshotMemoryPanel(s) }) }, 800, 200)
-			if !tt.HasText("待审") || !tt.HasText("全部记忆") {
+			if !hasText(tt, "待审") || !hasText(tt, "全部记忆") {
 				t.Fatal("缺少待审或全部记忆标签")
 			}
-			if got := tt.HasText("Working Memory"); got != (backend == "nmem") {
+			if got := hasText(tt, "Working Memory"); got != (backend == "nmem") {
 				t.Fatalf("Working Memory 标签显示状态错误: %v", got)
 			}
 			if backend == "local" && snapshotMemoryPanel(s).tab != memoryTabPending {
@@ -606,7 +606,7 @@ func TestMemoryHeaderEntryLabelLocalBackend(t *testing.T) {
 		}
 		return false
 	})
-	if tt.HasText(memoryEntryLabelDefault()) {
+	if hasText(tt, memoryEntryLabelDefault()) {
 		t.Fatalf("本地后端不应显示 Nowledge 文案：%v", tt.Texts())
 	}
 }
@@ -638,8 +638,8 @@ func TestMemoryPanelVirtualListP1(t *testing.T) {
 		}
 
 		s.toggleMemoryPanel()
-		waitFor(t, tt, func() bool { return tt.HasText("待审提议-001") })
-		if tt.HasText("待审提议-115") {
+		waitFor(t, tt, func() bool { return hasText(tt, "待审提议-001") })
+		if hasText(tt, "待审提议-115") {
 			t.Fatalf("远在视口外的第 115 条提议不应被渲染")
 		}
 
@@ -647,7 +647,7 @@ func TestMemoryPanelVirtualListP1(t *testing.T) {
 			t.Fatalf("click 待审提议-001 failed: %v", err)
 		}
 		tt.Advance(motionUnfold + time.Second)
-		waitFor(t, tt, func() bool { return tt.HasText("保存修改") })
+		waitFor(t, tt, func() bool { return hasText(tt, "保存修改") })
 
 		if err := tt.Click("标题"); err != nil {
 			t.Fatalf("focus 标题 failed: %v", err)
@@ -662,7 +662,7 @@ func TestMemoryPanelVirtualListP1(t *testing.T) {
 			defer memoryPanelMu.Unlock()
 			return st.expanded == "mp-virt-001" && strings.Contains(st.editTitle, "已改")
 		})
-		if tt.HasText("待审提议-115") {
+		if hasText(tt, "待审提议-115") {
 			t.Fatalf("展开编辑可见提议后，远在视口外的第 115 条提议仍不应被渲染")
 		}
 	})
@@ -690,21 +690,21 @@ func TestMemoryPanelVirtualListP1(t *testing.T) {
 
 		s.toggleMemoryPanel()
 		s.switchMemoryTab(memoryTabSearch)
-		waitFor(t, tt, func() bool { return tt.HasText("当前项目还没有记忆") })
+		waitFor(t, tt, func() bool { return hasText(tt, "当前项目还没有记忆") })
 		s.editMemorySearchQuery("搜索")
 		if err := tt.Click("执行搜索"); err != nil {
 			t.Fatalf("click 执行搜索 failed: %v", err)
 		}
 
-		waitFor(t, tt, func() bool { return tt.HasText("搜索结果-001") })
-		if tt.HasText("搜索结果-115") {
+		waitFor(t, tt, func() bool { return hasText(tt, "搜索结果-001") })
+		if hasText(tt, "搜索结果-115") {
 			t.Fatalf("远在视口外的第 115 条搜索结果不应被渲染")
 		}
 
 		if err := tt.Click("忘掉记忆：搜索结果-001"); err != nil {
 			t.Fatalf("click 忘掉记忆 failed: %v", err)
 		}
-		waitFor(t, tt, func() bool { return tt.HasText("确认忘掉") })
+		waitFor(t, tt, func() bool { return hasText(tt, "确认忘掉") })
 		if calls := fake.MemoryForgetCalls(); len(calls) != 0 {
 			t.Fatalf("第一次点击不应调用 ForgetMemory，实际 %v", calls)
 		}
@@ -714,12 +714,12 @@ func TestMemoryPanelVirtualListP1(t *testing.T) {
 		}
 		waitFor(t, tt, func() bool {
 			calls := fake.MemoryForgetCalls()
-			return len(calls) == 1 && calls[0][1] == "mem-virt-001" && !tt.HasText("搜索结果-001")
+			return len(calls) == 1 && calls[0][1] == "mem-virt-001" && !hasText(tt, "搜索结果-001")
 		})
-		if !tt.HasText("搜索结果-002") {
+		if !hasText(tt, "搜索结果-002") {
 			t.Fatalf("其它可见搜索结果应保持渲染")
 		}
-		if tt.HasText("搜索结果-115") {
+		if hasText(tt, "搜索结果-115") {
 			t.Fatalf("远在视口外的第 115 条搜索结果不应被渲染")
 		}
 	})
@@ -762,13 +762,13 @@ func TestMemoryPanelListsProjectMemoriesWithoutQuery(t *testing.T) {
 	})
 
 	tt, path := openMemoryPanel(t, fake, s, view)
-	waitFor(t, tt, func() bool { return tt.HasText("全部记忆") })
+	waitFor(t, tt, func() bool { return hasText(tt, "全部记忆") })
 	if err := tt.Click("全部记忆"); err != nil {
 		t.Fatalf("click 全部记忆 failed: %v", err)
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("最新的设计规范") && tt.HasText("较早的项目约定")
+		return hasText(tt, "最新的设计规范") && hasText(tt, "较早的项目约定")
 	})
 	listCalls := fake.MemoryListCalls()
 	if len(listCalls) != 1 || listCalls[0] != path {
@@ -790,14 +790,14 @@ func TestMemoryPanelListsProjectMemoriesWithoutQuery(t *testing.T) {
 		t.Fatalf("click 执行搜索 failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("语义命中结果") && !tt.HasText("最新的设计规范")
+		return hasText(tt, "语义命中结果") && !hasText(tt, "最新的设计规范")
 	})
 
 	if err := tt.Click("清空"); err != nil {
 		t.Fatalf("click 清空 failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("最新的设计规范") && tt.HasText("较早的项目约定") && !tt.HasText("语义命中结果")
+		return hasText(tt, "最新的设计规范") && hasText(tt, "较早的项目约定") && !hasText(tt, "语义命中结果")
 	})
 	if listCalls := fake.MemoryListCalls(); len(listCalls) < 2 {
 		t.Fatalf("清空搜索框后应重载 ListMemories，实际调用 %v", listCalls)
@@ -808,5 +808,5 @@ func TestMemoryPanelListsProjectMemoriesWithoutQuery(t *testing.T) {
 	if err := tt.Click("刷新"); err != nil {
 		t.Fatalf("click 刷新 failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("当前项目还没有记忆") })
+	waitFor(t, tt, func() bool { return hasText(tt, "当前项目还没有记忆") })
 }

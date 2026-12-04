@@ -32,7 +32,7 @@ func TestGitEnglishPaneRender(t *testing.T) {
 		}, 700, 200)
 
 		for _, want := range []string{"Push ↑2", "Rebasing feature → main · 1/2", "· 1 conflict", "Resolve with AI", "Abort", "Skip", "Continue"} {
-			if !tt.HasText(want) {
+			if !hasText(tt, want) {
 				t.Fatalf("英文 Git 面板缺少 %q: %v", want, tt.Texts())
 			}
 		}
@@ -40,7 +40,7 @@ func TestGitEnglishPaneRender(t *testing.T) {
 			t.Fatal("英文 Git 工具栏缺少无障碍按钮 More Git actions")
 		}
 		for _, unwanted := range []string{"推送 ↑2", "正在变基", "个冲突", "交给 AI 解决", "中止", "跳过", "继续", "Git 更多操作"} {
-			if tt.HasText(unwanted) {
+			if hasText(tt, unwanted) {
 				t.Fatalf("英文 Git 面板不应出现中文 %q: %v", unwanted, tt.Texts())
 			}
 		}
@@ -53,12 +53,12 @@ func TestGitEnglishPaneRender(t *testing.T) {
 		}, 480, 240)
 
 		for _, want := range []string{"Current directory is not a Git repository", "Initialize Git"} {
-			if !tt.HasText(want) {
+			if !hasText(tt, want) {
 				t.Fatalf("英文非仓库空态缺少 %q: %v", want, tt.Texts())
 			}
 		}
 		for _, unwanted := range []string{"当前目录不是 Git 仓库", "初始化 Git"} {
-			if tt.HasText(unwanted) {
+			if hasText(tt, unwanted) {
 				t.Fatalf("英文非仓库空态不应出现中文 %q: %v", unwanted, tt.Texts())
 			}
 		}

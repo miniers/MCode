@@ -40,7 +40,7 @@ func TestBeeWindowAcceptanceProgressStopsFrames(t *testing.T) {
 				renderAcceptanceProgress(bee)
 			}, 500, 100)
 			tt.Frame()
-			if !tt.HasText("验收 1/1 · true · 0s") {
+			if !hasText(tt, "验收 1/1 · true · 0s") {
 				t.Fatalf("未显示进度: %v", tt.Texts())
 			}
 			_, shimmer := tt.Find("验收进度扫光")
@@ -48,7 +48,7 @@ func TestBeeWindowAcceptanceProgressStopsFrames(t *testing.T) {
 				t.Fatalf("扫光未遵守减少动效偏好: %v", reduced)
 			}
 			tt.Advance(time.Second)
-			if !tt.HasText("验收 1/1 · true · 1s") {
+			if !hasText(tt, "验收 1/1 · true · 1s") {
 				t.Fatalf("计时未刷新: %v", tt.Texts())
 			}
 			bee.AcceptanceStep = 0
@@ -56,7 +56,7 @@ func TestBeeWindowAcceptanceProgressStopsFrames(t *testing.T) {
 			tt.Advance(2 * time.Second)
 			settledBuilds := builds
 			tt.Advance(2 * time.Second)
-			if tt.HasText("验收") || tt.FrameRequested() || builds != settledBuilds {
+			if hasText(tt, "验收") || tt.FrameRequested() || builds != settledBuilds {
 				t.Fatal("验收结束后仍有进度条或整窗帧")
 			}
 		})

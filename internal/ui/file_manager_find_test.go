@@ -128,7 +128,7 @@ func TestFileManagerFind_MarkdownPreviewSwitchesToSourceAndOpens(t *testing.T) {
 		tab := st.findTabLocked("README.md")
 		md := tab != nil && tab.mdPreview
 		fileManagerMu.Unlock()
-		return md && tt.HasText("Title")
+		return md && hasText(tt, "Title")
 	})
 
 	if _, ok := tt.Find("搜索"); !ok {
@@ -163,7 +163,7 @@ func TestFileManagerFind_MarkdownFocusedCmdFSwitchesToSourceAndOpens(t *testing.
 	})
 	openTestFileManagerFileExternal(t, s, "README.md")
 	waitForFileManagerText(t, tt, s, "README.md", "# Heading\n\nneedle here\n")
-	waitFor(t, tt, func() bool { return tt.HasText("Heading") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Heading") })
 
 	if err := tt.Click("Heading"); err != nil {
 		t.Fatalf("点击 Markdown 预览内容失败: %v", err)
@@ -216,14 +216,14 @@ func TestFileManagerFind_HiddenForImageBinaryErrorAndLoading(t *testing.T) {
 	}
 
 	openTestFileManagerFileExternal(t, s, "app.bin")
-	waitFor(t, tt, func() bool { return tt.HasText("无法预览此文件") })
+	waitFor(t, tt, func() bool { return hasText(tt, "无法预览此文件") })
 	if _, ok := tt.Find("搜索"); ok {
 		t.Fatal("二进制标签不应显示「搜索」按钮")
 	}
 
 	fake.SetFilesError(errors.New("读取失败"))
 	openTestFileManagerFileExternal(t, s, "broken.txt")
-	waitFor(t, tt, func() bool { return tt.HasText("无法读取") })
+	waitFor(t, tt, func() bool { return hasText(tt, "无法读取") })
 	if _, ok := tt.Find("搜索"); ok {
 		t.Fatal("出错标签不应显示「搜索」按钮")
 	}
@@ -256,7 +256,7 @@ func TestFileManagerFind_SplitPaneTargetsActivePane(t *testing.T) {
 	s, root := buildRoot(fake)
 	defer s.close()
 	tt := ui.NewTester(root, 1500, 700)
-	waitFor(t, tt, func() bool { return threadReady(s) && tt.HasText("测试会话1") })
+	waitFor(t, tt, func() bool { return threadReady(s) && hasText(tt, "测试会话1") })
 
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	waitFor(t, tt, func() bool { return isFileManagerOpen(s) })

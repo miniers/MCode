@@ -111,7 +111,7 @@ func TestFileManagerMetaRow(t *testing.T) {
 	})
 
 	s, tt := openFileTreeForTest(t, fake)
-	waitFor(t, tt, func() bool { return tt.HasText("three.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "three.txt") })
 
 	openTestFileManagerFile(t, s, "three.txt", true)
 	waitForFileManagerText(t, tt, s, "three.txt", content)
@@ -119,6 +119,6 @@ func TestFileManagerMetaRow(t *testing.T) {
 	wantSize := formatFileSize(int64(len(content)))
 	wantTime := formatRelativeTime(modTime)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("3 行") && tt.HasText(wantSize) && tt.HasText(wantTime)
+		return hasText(tt, "3 行") && hasText(tt, wantSize) && hasText(tt, wantTime)
 	})
 }

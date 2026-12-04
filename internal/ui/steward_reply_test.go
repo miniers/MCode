@@ -24,14 +24,14 @@ func TestRenderStewardReplyPlainLine(t *testing.T) {
 		})
 	}, 800, 200)
 
-	if !tt.HasText(text) {
+	if !hasText(tt, text) {
 		t.Fatalf("steward_reply 正文未渲染，当前文本：%v", tt.Texts())
 	}
 	if _, ok := tt.Find("steward-reply-sr1"); !ok {
 		t.Fatalf("未找到 steward_reply 行，当前文本：%v", tt.Texts())
 	}
 	// 上面按普通助手路径传入 IsFinal 与 isLastAssistant，若落错分支就会渲染头部时间与操作栏。
-	if tt.HasText("03:04") {
+	if hasText(tt, "03:04") {
 		t.Fatal("steward_reply 不应出现助手头部元信息")
 	}
 	if _, ok := tt.Find("复制"); ok {
@@ -48,7 +48,7 @@ func TestStewardReplyWrapsInNarrowWindow(t *testing.T) {
 			renderStewardReply(s, msg).Label("long-reply")
 		})
 	}, 180, 400)
-	if !tt.HasText(text) {
+	if !hasText(tt, text) {
 		t.Fatalf("长回复正文不完整: %q", tt.Texts())
 	}
 	row, ok := tt.Find("long-reply")

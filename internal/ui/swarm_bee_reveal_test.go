@@ -46,7 +46,7 @@ func TestBeeTimelineRevealNotReplayedAfterViewRecreated(t *testing.T) {
 
 	// 视图 A：正文逐字显示完。
 	tt.Advance(3 * time.Second)
-	if !tt.HasText(base) {
+	if !hasText(tt, base) {
 		t.Fatalf("逐字显示完成后应能看到完整正文，实际看到：%v", tt.Texts())
 	}
 
@@ -55,7 +55,7 @@ func TestBeeTimelineRevealNotReplayedAfterViewRecreated(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	tt.Advance(3 * time.Second)
-	if !tt.HasText(grown) {
+	if !hasText(tt, grown) {
 		t.Fatalf("增量写完后应能看到完整正文，实际看到：%v", tt.Texts())
 	}
 
@@ -66,7 +66,7 @@ func TestBeeTimelineRevealNotReplayedAfterViewRecreated(t *testing.T) {
 	// 重新打开浮窗：视图重建，已显示过的正文应立即完整出现，不再重播打字机动画。
 	visible = true
 	tt.Frame()
-	if !tt.HasText(grown) {
+	if !hasText(tt, grown) {
 		t.Fatalf("视图重建后正文应立即完整显示，不应重播打字机动画，实际看到：%v", tt.Texts())
 	}
 }
@@ -97,7 +97,7 @@ func TestBeeTimelineReasoningNotReplayedAfterViewRecreated(t *testing.T) {
 		renderBeeTimeline(s, bee)
 	}, 900, 700)
 	tt.Advance(3 * time.Second)
-	if !tt.HasText(text) {
+	if !hasText(tt, text) {
 		t.Fatalf("逐字显示完成后应能看到完整思考正文，实际看到：%v", tt.Texts())
 	}
 
@@ -112,7 +112,7 @@ func TestBeeTimelineReasoningNotReplayedAfterViewRecreated(t *testing.T) {
 	tt.Frame()
 	visible = true
 	tt.Frame()
-	if !tt.HasText(text) {
+	if !hasText(tt, text) {
 		t.Fatalf("视图重建后思考正文应立即完整显示，不应重播打字机动画，实际看到：%v", tt.Texts())
 	}
 }
@@ -128,7 +128,7 @@ func TestBeeTimelineRevealStillAnimatesNewText(t *testing.T) {
 		renderBeeTimeline(s, bee)
 	}, 900, 700)
 	tt.Advance(3 * time.Second)
-	if !tt.HasText(base) {
+	if !hasText(tt, base) {
 		t.Fatalf("逐字显示完成后应能看到完整正文，实际看到：%v", tt.Texts())
 	}
 
@@ -138,11 +138,11 @@ func TestBeeTimelineRevealStillAnimatesNewText(t *testing.T) {
 	s.messagesRev++
 	s.mu.Unlock()
 	tt.Frame()
-	if tt.HasText(fresh) {
+	if hasText(tt, fresh) {
 		t.Fatalf("新到达的正文应逐字揭示，不应整段蹦出，实际看到：%v", tt.Texts())
 	}
 	tt.Advance(3 * time.Second)
-	if !tt.HasText(fresh) {
+	if !hasText(tt, fresh) {
 		t.Fatalf("逐字揭示完成后应能看到完整正文，实际看到：%v", tt.Texts())
 	}
 }

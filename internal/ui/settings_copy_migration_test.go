@@ -52,7 +52,7 @@ func TestSettingsArchiveEmptyMigration(t *testing.T) {
 	tester := ui.NewTester(func() {
 		renderPageArchive(nil)
 	}, 1000, 1000)
-	if !tester.HasText("暂无已归档会话") {
+	if !hasText(tester, "暂无已归档会话") {
 		t.Fatalf("未显示归档空态标题：%v", tester.Texts())
 	}
 }

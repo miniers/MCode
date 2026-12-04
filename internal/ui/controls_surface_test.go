@@ -11,7 +11,7 @@ func TestSectionCardContent(t *testing.T) {
 	tt := ui.NewTester(func() {
 		SectionCard("section", "设置分组", func() { ui.Text("分组内容") })
 	}, 400, 200)
-	if !tt.HasText("设置分组") || !tt.HasText("分组内容") {
+	if !hasText(tt, "设置分组") || !hasText(tt, "分组内容") {
 		t.Fatal("分组标题或内容未显示")
 	}
 }

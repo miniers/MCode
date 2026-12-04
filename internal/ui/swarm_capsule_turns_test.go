@@ -209,7 +209,7 @@ func TestSwarmCapsuleRowsStewardLead(t *testing.T) {
 		renderSwarmReportRow(s, report)
 	}, 800, 600)
 	tt.Frame()
-	if tt.HasText("子代理汇报详情") {
+	if hasText(tt, "子代理汇报详情") {
 		t.Fatalf("总管会话里汇报另起了一行: %v", tt.Texts())
 	}
 }

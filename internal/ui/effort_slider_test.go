@@ -87,11 +87,11 @@ func TestEffortSliderCardInteraction(t *testing.T) {
 	// 大标题展示模型名，档位只作为英文短标签画在滑块胶囊与无障碍值里，不再作为独立文本铺在卡片上。
 	tt.Frame()
 	for _, label := range []string{"Low", "Med", "Medium", "High", "Max", "低", "中", "高", "最大"} {
-		if tt.HasText(label) {
+		if hasText(tt, label) {
 			t.Fatalf("tier label %q must not be rendered as standalone text", label)
 		}
 	}
-	if !tt.HasText("Claude 3.7 Sonnet") {
+	if !hasText(tt, "Claude 3.7 Sonnet") {
 		t.Fatalf("expected model title Claude 3.7 Sonnet, got %v", tt.Texts())
 	}
 	info, ok := tt.AccessNamed("推理强度")
@@ -107,7 +107,7 @@ func TestEffortSliderCardSingleLevel(t *testing.T) {
 		renderEffortSliderCard(EffortSliderCardProps{})
 	}, 330, 240)
 	tt.Frame()
-	if tt.HasText("不支持调节强度") {
+	if hasText(tt, "不支持调节强度") {
 		t.Fatalf("model without efforts must not show no-effort hint: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("推理强度"); ok {
@@ -118,7 +118,7 @@ func TestEffortSliderCardSingleLevel(t *testing.T) {
 		renderEffortSliderCard(EffortSliderCardProps{Efforts: []string{"medium"}})
 	}, 330, 240)
 	tt.Frame()
-	if tt.HasText("不支持调节强度") {
+	if hasText(tt, "不支持调节强度") {
 		t.Fatalf("single-level model must not show the no-effort hint: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("推理强度"); ok {
@@ -145,7 +145,7 @@ func TestEffortSliderHidesSingleEffort(t *testing.T) {
 				})
 			}, 330, 240)
 			tt.Frame()
-			if tt.HasText("不支持调节强度") {
+			if hasText(tt, "不支持调节强度") {
 				t.Fatalf("unexpected no-effort hint: %v", tt.Texts())
 			}
 			_, hasSlider := tt.AccessNamed("推理强度")
@@ -483,10 +483,10 @@ func TestEffortSliderCardShowsCurrentTierTitle(t *testing.T) {
 		})
 	}, 352, 260)
 	tt.Frame()
-	if !tt.HasText("Claude 3.7 Sonnet") {
+	if !hasText(tt, "Claude 3.7 Sonnet") {
 		t.Fatalf("expected title 'Claude 3.7 Sonnet', got %v", tt.Texts())
 	}
-	if tt.HasText("Low") || tt.HasText("当前：") {
+	if hasText(tt, "Low") || hasText(tt, "当前：") {
 		t.Fatalf("tier text and current-tier row must not appear as card text, got %v", tt.Texts())
 	}
 	if info, ok := tt.AccessNamed("推理强度"); !ok || info.Value != "Low" {
@@ -502,7 +502,7 @@ func TestEffortSliderCardShowsCurrentTierTitle(t *testing.T) {
 		t.Fatalf("click must snap to max, got %q", current)
 	}
 	tt.Frame()
-	if !tt.HasText("Claude 3.7 Sonnet") || tt.HasText("Max") {
+	if !hasText(tt, "Claude 3.7 Sonnet") || hasText(tt, "Max") {
 		t.Fatalf("title must remain model name and not show 'Max' as card text, got %v", tt.Texts())
 	}
 	if info, ok := tt.AccessNamed("推理强度"); !ok || info.Value != "Max" {
@@ -658,7 +658,7 @@ func TestEffortSliderCardRosterPairedLayout(t *testing.T) {
 			t.Fatalf("缺少文案 %q, texts=%v", want, tt.Texts())
 		}
 	}
-	if tt.HasText("+") {
+	if hasText(tt, "+") {
 		t.Fatalf("双槽配对卡不应渲染多余的 '+': %v", tt.Texts())
 	}
 	if _, ok := tt.AccessNamed("编排开关"); !ok {

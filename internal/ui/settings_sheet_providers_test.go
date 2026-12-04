@@ -12,7 +12,7 @@ func TestProviderSheet_OpensOnClick(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		sheet, _ := settingsTreeSheetState(st)
 		_, id := currentProviderSheet(st)
-		return sheet == "provider" && id == "claude" && tt.HasText("可执行文件路径")
+		return sheet == "provider" && id == "claude" && hasText(tt, "可执行文件路径")
 	})
 	closeSettingsSheet(st)
 	tt.Frame()
@@ -21,7 +21,7 @@ func TestProviderSheet_OpensOnClick(t *testing.T) {
 	}
 	waitFor(t, tt, func() bool {
 		sheet, _ := settingsTreeSheetState(st)
-		return sheet == "provider-add" && tt.HasText("智能体") && tt.HasText("API Key")
+		return sheet == "provider-add" && hasText(tt, "智能体") && hasText(tt, "API Key")
 	})
 }
 
@@ -54,7 +54,7 @@ func Test供应商面板_Claude常用节顺序(t *testing.T) {
 		}
 		previous = r.Y
 	}
-	if !tt.HasText("可执行文件路径") || tt.HasText("展开高级") {
+	if !hasText(tt, "可执行文件路径") || hasText(tt, "展开高级") {
 		t.Fatalf("高级命令行区应直接摊开：%v", tt.Texts())
 	}
 }
@@ -65,6 +65,6 @@ func TestProviderSheet_AgyAccounts(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		sheet, _ := settingsTreeSheetState(st)
 		_, id := currentProviderSheet(st)
-		return sheet == "provider" && id == "agy" && tt.HasText("账号")
+		return sheet == "provider" && id == "agy" && hasText(tt, "账号")
 	})
 }

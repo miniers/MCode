@@ -37,7 +37,7 @@ func TestSidebarRelativeTimeAndStableTitleWidth(t *testing.T) {
 	state, view := buildRoot(fake)
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("时间测试会话") && tt.HasText("1分钟前") })
+	waitFor(t, tt, func() bool { return hasText(tt, "时间测试会话") && hasText(tt, "1分钟前") })
 	status, ok := tt.Find("1分钟前")
 	if !ok || status.W <= ControlMD {
 		t.Fatalf("相对时间宽度 = %v，应大于 %v", status.W, ControlMD)
@@ -64,8 +64,8 @@ func TestSidebarPaginationAndStableTitleWidth(t *testing.T) {
 	state, view := buildRoot(fake)
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 2000)
-	waitFor(t, tt, func() bool { return tt.HasText("分页会话07") && tt.HasText("加载更多") })
-	if tt.HasText("分页会话08") {
+	waitFor(t, tt, func() bool { return hasText(tt, "分页会话07") && hasText(tt, "加载更多") })
+	if hasText(tt, "分页会话08") {
 		t.Fatal("默认不应显示第九条")
 	}
 	before, ok := tt.Find("分页会话00")
@@ -85,7 +85,7 @@ func TestSidebarPaginationAndStableTitleWidth(t *testing.T) {
 	state.mu.Lock()
 	limit := state.visibleThreadsProj["p1"]
 	state.mu.Unlock()
-	if limit != 28 || !tt.HasText("分页会话27") || tt.HasText("分页会话28") {
+	if limit != 28 || !hasText(tt, "分页会话27") || hasText(tt, "分页会话28") {
 		t.Fatalf("展开后应显示 28 条，limit=%d", limit)
 	}
 }
@@ -102,7 +102,7 @@ func TestSidebarToggleCollapse(t *testing.T) {
 	if state.sidebarCollapsed {
 		t.Fatalf("expected sidebarCollapsed to be false initially")
 	}
-	if !tt.HasText("在此项目中新建会话") {
+	if !hasText(tt, "在此项目中新建会话") {
 		t.Fatalf("expected project '+' button in sidebar")
 	}
 	// 侧边栏顶部不再提供全局新建会话按钮，入口只保留标题栏与项目行
@@ -117,14 +117,14 @@ func TestSidebarToggleCollapse(t *testing.T) {
 	if !state.sidebarCollapsed {
 		t.Fatalf("expected sidebarCollapsed to be true after Cmd+B")
 	}
-	if !tt.HasText("在此项目中新建会话") {
+	if !hasText(tt, "在此项目中新建会话") {
 		t.Fatalf("expected sidebar content kept while sliding out")
 	}
 
 	// 动画结束后回到无侧边栏的静态布局
 	tt.Advance(sidebarSlideDuration + 100*time.Millisecond)
 	tt.Frame()
-	if tt.HasText("在此项目中新建会话") {
+	if hasText(tt, "在此项目中新建会话") {
 		t.Fatalf("expected sidebar to be collapsed and project '+' button removed")
 	}
 
@@ -137,7 +137,7 @@ func TestSidebarToggleCollapse(t *testing.T) {
 	}
 	tt.Advance(sidebarSlideDuration + 100*time.Millisecond)
 	tt.Frame()
-	if !tt.HasText("在此项目中新建会话") {
+	if !hasText(tt, "在此项目中新建会话") {
 		t.Fatalf("expected sidebar to be restored and show project '+' button")
 	}
 
@@ -159,7 +159,7 @@ func TestSidebarGitHubCloneEntry(t *testing.T) {
 	tt := ui.NewTester(view, 1200, 800)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("测试会话1")
+		return hasText(tt, "测试会话1")
 	})
 
 	if err := tt.Click("添加项目"); err != nil {
@@ -170,7 +170,7 @@ func TestSidebarGitHubCloneEntry(t *testing.T) {
 		t.Fatalf("click clone entry failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("从 GitHub 克隆")
+		return hasText(tt, "从 GitHub 克隆")
 	})
 	if cs := getGitHubCloneState(state); cs == nil || !cs.open {
 		t.Fatalf("expected github clone panel opened")
@@ -191,7 +191,7 @@ func TestSidebarThreadPinning(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("会话一") && tt.HasText("会话二")
+		return hasText(tt, "会话一") && hasText(tt, "会话二")
 	})
 
 	// 右键会话二
@@ -252,7 +252,7 @@ func TestSidebarThreadRenameModal(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("测试会话1")
+		return hasText(tt, "测试会话1")
 	})
 
 	if err := tt.RightClick("测试会话1"); err != nil {
@@ -268,7 +268,7 @@ func TestSidebarThreadRenameModal(t *testing.T) {
 	if !state.renameModalOpen {
 		t.Fatalf("expected renameModalOpen to be true")
 	}
-	if !tt.HasText("重命名会话") {
+	if !hasText(tt, "重命名会话") {
 		t.Fatalf("expected '重命名会话' modal title")
 	}
 
@@ -279,7 +279,7 @@ func TestSidebarThreadRenameModal(t *testing.T) {
 	state.submitRename()
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("重命名后的标题")
+		return hasText(tt, "重命名后的标题")
 	})
 	if state.renameModalOpen {
 		t.Fatalf("expected rename modal to be closed")
@@ -298,7 +298,7 @@ func TestSidebarThreadArchiveAndDelete(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("测试会话1") && tt.HasText("测试会话2")
+		return hasText(tt, "测试会话1") && hasText(tt, "测试会话2")
 	})
 
 	// 选中会话一
@@ -319,7 +319,7 @@ func TestSidebarThreadArchiveAndDelete(t *testing.T) {
 		state.mu.Lock()
 		defer state.mu.Unlock()
 		// 归档后从列表消失，且清空选中状态
-		return !tt.HasText("测试会话1") && state.selectedThreadID == ""
+		return !hasText(tt, "测试会话1") && state.selectedThreadID == ""
 	})
 
 	// 选中会话二
@@ -340,7 +340,7 @@ func TestSidebarThreadArchiveAndDelete(t *testing.T) {
 	if !state.deleteModalOpen {
 		t.Fatalf("expected deleteModalOpen to be true")
 	}
-	if !tt.HasText("删除后无法恢复，确定要删除此会话吗？") && !tt.HasText("删除后无法恢复") {
+	if !hasText(tt, "删除后无法恢复，确定要删除此会话吗？") && !hasText(tt, "删除后无法恢复") {
 		t.Fatalf("expected delete warning text")
 	}
 
@@ -350,7 +350,7 @@ func TestSidebarThreadArchiveAndDelete(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		state.mu.Lock()
 		defer state.mu.Unlock()
-		return !tt.HasText("测试会话2") && state.selectedThreadID == ""
+		return !hasText(tt, "测试会话2") && state.selectedThreadID == ""
 	})
 }
 
@@ -367,7 +367,7 @@ func TestSidebarDeleteSkipsConfirmWhenDisabled(t *testing.T) {
 	setChatSettings(state, st)
 
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("直删会话") })
+	waitFor(t, tt, func() bool { return hasText(tt, "直删会话") })
 
 	if err := tt.RightClick("直删会话"); err != nil {
 		t.Fatalf("right click '直删会话' failed: %v", err)
@@ -384,11 +384,11 @@ func TestSidebarDeleteSkipsConfirmWhenDisabled(t *testing.T) {
 	if open {
 		t.Fatalf("删除前确认关闭时不应打开确认弹窗")
 	}
-	if tt.HasText("删除后无法恢复") {
+	if hasText(tt, "删除后无法恢复") {
 		t.Fatalf("删除前确认关闭时不应渲染确认文案")
 	}
 
-	waitFor(t, tt, func() bool { return !tt.HasText("直删会话") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "直删会话") })
 }
 
 // 测试项目右键从侧边栏移除
@@ -398,7 +398,7 @@ func TestSidebarProjectContextMenuRemove(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("mcode-test")
+		return hasText(tt, "mcode-test")
 	})
 
 	if err := tt.RightClick("mcode-test"); err != nil {
@@ -430,7 +430,7 @@ func TestSidebarProjectContextMenuRemove(t *testing.T) {
 	if !state.removeProjModalOpen {
 		t.Fatalf("expected removeProjModalOpen to be true")
 	}
-	if !tt.HasText(fmt.Sprintf("确定移除项目 %q 吗？该项目的会话记录会一并从 mcode 中删除，磁盘上的文件不会被删除。", "mcode-test")) {
+	if !hasText(tt, fmt.Sprintf("确定移除项目 %q 吗？该项目的会话记录会一并从 mcode 中删除，磁盘上的文件不会被删除。", "mcode-test")) {
 		t.Fatalf("expected remove project warning text")
 	}
 
@@ -438,7 +438,7 @@ func TestSidebarProjectContextMenuRemove(t *testing.T) {
 	state.confirmRemoveProject()
 
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("mcode-test")
+		return !hasText(tt, "mcode-test")
 	})
 }
 
@@ -470,7 +470,7 @@ func TestSidebarThreadRowRendering(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("第一行很长很长的会话标题需要折行展示第二行") && tt.HasText("Claude 3.7 Sonnet")
+		return hasText(tt, "第一行很长很长的会话标题需要折行展示第二行") && hasText(tt, "Claude 3.7 Sonnet")
 	})
 }
 
@@ -482,7 +482,7 @@ func TestSidebarThreadDormant(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("测试会话1")
+		return hasText(tt, "测试会话1")
 	})
 
 	if err := tt.RightClick("测试会话1"); err != nil {
@@ -508,7 +508,7 @@ func TestSidebarThreadDormant(t *testing.T) {
 
 	waitFor(t, tt, func() bool {
 		calls := fake.MarkDormantWithUndoCalls()
-		return len(calls) == 1 && calls[0] == "t1" && tt.HasText("已休眠 1 个会话")
+		return len(calls) == 1 && calls[0] == "t1" && hasText(tt, "已休眠 1 个会话")
 	})
 }
 
@@ -532,7 +532,7 @@ func TestSidebarCompactModeSingleLineTitle(t *testing.T) {
 
 	tt := ui.NewTester(view, 1000, 700)
 	waitFor(t, tt, func() bool {
-		return tt.HasText(longTitle)
+		return hasText(tt, longTitle)
 	})
 
 	rect, found := tt.Find(longTitle)
@@ -655,7 +655,7 @@ func TestSidebarThreadContextMenuGroups(t *testing.T) {
 	state.openThreadWindow = func(string) {}
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
 
 	if err := tt.RightClick("测试会话1"); err != nil {
 		t.Fatalf("right click '测试会话1' failed: %v", err)
@@ -713,7 +713,7 @@ func TestSidebarCopyResumeCommand(t *testing.T) {
 	state, view := buildRoot(fake)
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
 
 	if err := tt.RightClick("测试会话1"); err != nil {
 		t.Fatalf("right click '测试会话1' failed: %v", err)
@@ -757,7 +757,7 @@ func TestSidebarCopyResumeCommandAIWorktree(t *testing.T) {
 	state, view := buildRoot(fake)
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
 
 	aw := getAIWorktreeState(state)
 	state.mu.Lock()
@@ -801,7 +801,7 @@ func TestSidebarCopyResumeCommandBinaryFallbackAndClearSession(t *testing.T) {
 	state, view := buildRoot(fake)
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
 
 	state.prepareProviderBinary("claude")
 	waitFor(t, tt, func() bool {
@@ -849,7 +849,7 @@ func TestSidebarResumeCommandHiddenWithoutTemplate(t *testing.T) {
 	state, view := buildRoot(fake)
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
 
 	if err := tt.RightClick("测试会话1"); err != nil {
 		t.Fatalf("right click failed: %v", err)
@@ -896,7 +896,7 @@ func TestSidebarSearchClearButton(t *testing.T) {
 	state, view := buildRoot(fake)
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("可清除的会话") })
+	waitFor(t, tt, func() bool { return hasText(tt, "可清除的会话") })
 
 	if _, ok := tt.Find("清空"); ok {
 		t.Fatal("空查询串不应显示清空按钮")
@@ -922,7 +922,7 @@ func TestSidebarSearchClearButton(t *testing.T) {
 	}
 	waitFor(t, tt, func() bool {
 		_, ok := tt.Find("清空")
-		return !ok && tt.HasText("可清除的会话")
+		return !ok && hasText(tt, "可清除的会话")
 	})
 }
 

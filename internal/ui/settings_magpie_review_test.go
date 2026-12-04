@@ -31,13 +31,13 @@ func TestMagpiePageShowsLoadErrorWithRetry(t *testing.T) {
 	tt := ui.NewTester(func() { renderPageMagpie(st) }, 1000, 4000)
 	tt.Frame()
 
-	if !tt.HasText("加载失败：pi 端点读取失败") {
+	if !hasText(tt, "加载失败：pi 端点读取失败") {
 		t.Fatalf("应显示加载失败文本，实际: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("重试"); !ok {
 		t.Fatalf("应显示重试按钮，实际: %v", tt.Texts())
 	}
-	if tt.HasText("正在加载…") {
+	if hasText(tt, "正在加载…") {
 		t.Fatalf("加载失败时不应显示正在加载，实际: %v", tt.Texts())
 	}
 
@@ -84,7 +84,7 @@ func TestProvidersCardShowsEndpointsError(t *testing.T) {
 	tt := ui.NewTester(func() { renderProvidersCard(st, nil) }, 1000, 4000)
 	tt.Frame()
 
-	if !tt.HasText("自定义端点加载失败") {
+	if !hasText(tt, "自定义端点加载失败") {
 		t.Fatalf("供应商卡片应显示自定义端点加载失败，实际: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("重试"); !ok {

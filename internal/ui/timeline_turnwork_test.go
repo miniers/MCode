@@ -47,28 +47,28 @@ func TestTimelineRows_TurnWorkFoldReplacesReusedRunningHeaderWithIntermediateTex
 func TestTimelineRows_TurnWorkFoldCollapsesFinishedTurn(t *testing.T) {
 	tt := newTimelineTester(t, turnWorkSplitToolMessages(), "FOLD-ANSWER-ONE")
 
-	if !tt.HasText(turnWorkFoldHeaderText) {
+	if !hasText(tt, turnWorkFoldHeaderText) {
 		t.Fatalf("缺少回合折叠组头 %q，当前文本 %v", turnWorkFoldHeaderText, tt.Texts())
 	}
-	if !tt.HasText("FOLD-ANSWER-ONE") {
+	if !hasText(tt, "FOLD-ANSWER-ONE") {
 		t.Fatalf("最终正文应当留在折叠项之外: %v", tt.Texts())
 	}
-	if tt.HasText("MID-STATUS-TEXT") || tt.HasText("git status") {
+	if hasText(tt, "MID-STATUS-TEXT") || hasText(tt, "git status") {
 		t.Fatalf("折叠区内的工作过程默认应收起: %v", tt.Texts())
 	}
 
 	clickText(t, tt, turnWorkFoldHeaderText)
 
-	if !tt.HasText("git status") || !tt.HasText("go build ./...") {
+	if !hasText(tt, "git status") || !hasText(tt, "go build ./...") {
 		t.Fatalf("展开后应看到折叠区内的命令: %v", tt.Texts())
 	}
-	if !tt.HasText("MID-STATUS-TEXT") {
+	if !hasText(tt, "MID-STATUS-TEXT") {
 		t.Fatalf("展开后应看到被切断的中途正文: %v", tt.Texts())
 	}
 
 	// 再点一次收起，回到只剩组头
 	clickText(t, tt, turnWorkFoldHeaderText)
-	if tt.HasText("git status") {
+	if hasText(tt, "git status") {
 		t.Fatalf("再次点击应收起折叠区: %v", tt.Texts())
 	}
 }
@@ -150,7 +150,7 @@ func TestTimelineRows_TurnWorkFoldUnfoldWithExpandedToolGroup(t *testing.T) {
 	fake.messages["t1"] = turnWorkSplitToolMessages()
 	state, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("FOLD-ANSWER-ONE") })
+	waitFor(t, tt, func() bool { return hasText(tt, "FOLD-ANSWER-ONE") })
 
 	// 折叠项与它内部的工具组同时展开：工具组 ID 由组内首条活动消息生成。
 	state.setToolGroupOpen(turnWorkFoldID("u1"), true)
@@ -161,7 +161,7 @@ func TestTimelineRows_TurnWorkFoldUnfoldWithExpandedToolGroup(t *testing.T) {
 
 	// 每个条目只能出现一次，并且命令与中途正文都还在折叠区里。
 	for _, want := range []string{"git status", "go build ./...", "MID-STATUS-TEXT"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("展开折叠项后应看到折叠区里的 %q: %v", want, tt.Texts())
 		}
 	}
@@ -182,12 +182,12 @@ func TestTimelineRows_TurnWorkFoldKeepsRunningTurn(t *testing.T) {
 	)
 	fake.messages["t1"] = msgs
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("go build ./...") })
+	waitFor(t, tt, func() bool { return hasText(tt, "go build ./...") })
 
-	if !tt.HasText("已处理") {
+	if !hasText(tt, "已处理") {
 		t.Fatalf("运行中的回合应显示运行态回合头: %v", tt.Texts())
 	}
-	if tt.HasText("用时") {
+	if hasText(tt, "用时") {
 		t.Fatalf("运行中的回合不应出现可折叠的用时头: %v", tt.Texts())
 	}
 }
@@ -346,7 +346,7 @@ func TestTimelineTurnWork_BodyFirstHeaderHasNoButton(t *testing.T) {
 	fake.messages["t1"] = msgs
 	state, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("已处理") && tt.HasText("BODY-FIRST-TEXT") })
+	waitFor(t, tt, func() bool { return hasText(tt, "已处理") && hasText(tt, "BODY-FIRST-TEXT") })
 
 	// 用户消息没有时间戳：沿用「已处理」，不编造秒数。
 	if hasExactText(tt, "已处理") != true {
@@ -420,10 +420,10 @@ func TestTimelineRows_TurnWorkFoldShowsAttentionOnFailedTool(t *testing.T) {
 	msgs[2].ToolStatus = "failed"
 	tt := newTimelineTester(t, msgs, "FOLD-ANSWER-ONE")
 
-	if !tt.HasText(turnWorkFoldHeaderText) {
+	if !hasText(tt, turnWorkFoldHeaderText) {
 		t.Fatalf("缺少回合折叠组头 %q，当前文本 %v", turnWorkFoldHeaderText, tt.Texts())
 	}
-	if !tt.HasText("工具执行失败") {
+	if !hasText(tt, "工具执行失败") {
 		t.Fatalf("含失败工具时组头应有警示标记: %v", tt.Texts())
 	}
 }
@@ -551,7 +551,7 @@ func TestTimelineRows_ToolChipVerbTense(t *testing.T) {
 		{ID: "t1", Role: "tool", Text: `Read {"file_path":"/workspace/main.go"}`, TurnIndex: 1, ToolStatus: "running"},
 	}
 	runningTT := newTimelineTester(t, base, "正在读取")
-	if !runningTT.HasText("正在读取") {
+	if !hasText(runningTT, "正在读取") {
 		t.Fatalf("运行中的工具行动词应为「正在读取」: %v", runningTT.Texts())
 	}
 
@@ -560,10 +560,10 @@ func TestTimelineRows_ToolChipVerbTense(t *testing.T) {
 		{ID: "t1", Role: "tool", Text: `Read {"file_path":"/workspace/main.go"}`, TurnIndex: 1, ToolStatus: "completed"},
 	}
 	doneTT := newTimelineTester(t, done, "已读取")
-	if !doneTT.HasText("已读取") {
+	if !hasText(doneTT, "已读取") {
 		t.Fatalf("完成后的工具行动词应为「已读取」: %v", doneTT.Texts())
 	}
-	if doneTT.HasText("正在读取") {
+	if hasText(doneTT, "正在读取") {
 		t.Fatalf("完成后不应残留运行中的动词: %v", doneTT.Texts())
 	}
 }

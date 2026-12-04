@@ -264,7 +264,7 @@ func TestRenderModelPickerCard_DefaultIdentityVisible(t *testing.T) {
 	tt.Frame()
 
 	for _, want := range []string{"Claude 3.7 Sonnet"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("expected %q in card, got %v", want, tt.Texts())
 		}
 	}
@@ -273,7 +273,7 @@ func TestRenderModelPickerCard_DefaultIdentityVisible(t *testing.T) {
 	if !ok || info.Value != "High" {
 		t.Fatalf("expected slider value High, got (%+v, %v)", info, ok)
 	}
-	if tt.HasText("当前：") || tt.HasText("低") || tt.HasText("超高") || tt.HasText("Low") || tt.HasText("High") {
+	if hasText(tt, "当前：") || hasText(tt, "低") || hasText(tt, "超高") || hasText(tt, "Low") || hasText(tt, "High") {
 		t.Fatalf("unexpected tier list text in card, got %v", tt.Texts())
 	}
 }
@@ -314,7 +314,7 @@ func TestModelPickerFlyoutSelection(t *testing.T) {
 	if !fast || !state.MenuOpen {
 		t.Fatal("快速模式应保持浮层打开")
 	}
-	if !menu.HasText("选择其他模型") || menu.HasText("model-list-search-input") {
+	if !hasText(menu, "选择其他模型") || hasText(menu, "model-list-search-input") {
 		t.Fatalf("首屏应为强度卡片: %v", menu.Texts())
 	}
 	if err := menu.Click("选择其他模型"); err != nil {
@@ -332,10 +332,10 @@ func TestModelPickerFlyoutSelection(t *testing.T) {
 	if state.searchQuery != "Sonnet" {
 		t.Fatalf("搜索输入失败: %q", state.searchQuery)
 	}
-	if !menu.HasText("Claude 3.7 Sonnet") {
+	if !hasText(menu, "Claude 3.7 Sonnet") {
 		t.Fatalf("缺少模型: %v", menu.Texts())
 	}
-	if menu.HasText("Claude 3.5 Haiku") {
+	if hasText(menu, "Claude 3.5 Haiku") {
 		t.Fatalf("搜索结果不应包含未匹配的模型: %v", menu.Texts())
 	}
 	if err := menu.Click("Claude 3.7 Sonnet"); err != nil {
@@ -483,7 +483,7 @@ func TestRenderModelRow_DefaultIdentity(t *testing.T) {
 	}, 320, 160)
 	tt.Frame()
 
-	if !tt.HasText("Claude 3.7 Sonnet") || tt.HasText("默认") {
+	if !hasText(tt, "Claude 3.7 Sonnet") || hasText(tt, "默认") {
 		t.Fatalf("expected default row label and no badge, got %v", tt.Texts())
 	}
 }
@@ -753,7 +753,7 @@ func TestModelPickerListPageSkipsMissingPinnedModel(t *testing.T) {
 			}, 320, 640)
 			tt.Frame()
 			// 目录缺失时列表里不应出现该收藏行。
-			if !tt.HasText("Claude 3.7 Sonnet") || tt.HasText("Magpie Old") != present {
+			if !hasText(tt, "Claude 3.7 Sonnet") || hasText(tt, "Magpie Old") != present {
 				t.Fatalf("一级页收藏显示不符合目录状态：%v", tt.Texts())
 			}
 		})
@@ -835,7 +835,7 @@ func TestModelCapsuleTwoLine(t *testing.T) {
 	}
 
 	tt := render(capsuleTestProps(providers))
-	if !tt.HasText("Opus 5.5") || !tt.HasText("V4.1 Flash") {
+	if !hasText(tt, "Opus 5.5") || !hasText(tt, "V4.1 Flash") {
 		t.Fatalf("双行胶囊应同时显示主代理与子代理短名, got %v", tt.Texts())
 	}
 	for _, text := range tt.Texts() {
@@ -866,13 +866,13 @@ func TestModelCapsuleTwoLine(t *testing.T) {
 
 	hidden := capsuleTestProps(providers)
 	hidden.HideBeeName = true
-	if tt := render(hidden); tt.HasText("V4.1 Flash") {
+	if tt := render(hidden); hasText(tt, "V4.1 Flash") {
 		t.Fatalf("窄宽度时应隐藏子代理短名, got %v", tt.Texts())
 	}
 
 	follow := capsuleTestProps(providers)
 	follow.Bees = ModelSelection{}
-	if tt := render(follow); tt.HasText("V4.1 Flash") {
+	if tt := render(follow); hasText(tt, "V4.1 Flash") {
 		t.Fatalf("子代理跟随主代理时不应显示子代理短名, got %v", tt.Texts())
 	}
 }
@@ -893,23 +893,23 @@ func TestModelPickerListPageLockedAgents(t *testing.T) {
 				renderModelPickerListPage(props, state, ModelPickerSideLead)
 			}, 330, 640)
 			settleModelPickerPage(tt)
-			if !tt.HasText("Claude 3.7 Sonnet") {
+			if !hasText(tt, "Claude 3.7 Sonnet") {
 				t.Fatalf("应默认展开当前模型所属 Agent: %v", tt.Texts())
 			}
 			if locked {
-				if tt.HasText("Codex") {
+				if hasText(tt, "Codex") {
 					t.Fatalf("已有消息后不应出现其他 Agent 分组: %v", tt.Texts())
 				}
 				return
 			}
-			if tt.HasText("o3-mini") {
+			if hasText(tt, "o3-mini") {
 				t.Fatalf("未展开前不应显示其他 Agent 的模型: %v", tt.Texts())
 			}
 			if err := tt.Click("Codex"); err != nil {
 				t.Fatalf("点击 Agent 分组失败：%v", err)
 			}
 			settleModelPickerPage(tt)
-			if !state.openCardSet || state.openCard != "codex" || !tt.HasText("o3-mini") {
+			if !state.openCardSet || state.openCard != "codex" || !hasText(tt, "o3-mini") {
 				t.Fatalf("应展开 Codex 的模型: open=%q set=%v texts=%v", state.openCard, state.openCardSet, tt.Texts())
 			}
 		})
@@ -984,7 +984,7 @@ func TestModelPickerSelectedRowChangesEffort(t *testing.T) {
 	tt := ui.NewTester(func() { renderModelPickerMenuBody(props, props.State) }, 330, 600)
 	tt.Advance(time.Second)
 	tt.Frame()
-	if !tt.HasText("Claude 3.7 Sonnet") {
+	if !hasText(tt, "Claude 3.7 Sonnet") {
 		t.Fatalf("缺少模型列表: %v", tt.Texts())
 	}
 	if err := tt.Click("Claude 3.7 Sonnet"); err != nil {
@@ -1021,7 +1021,7 @@ func TestModelPickerCardUsesSelectedSide(t *testing.T) {
 	if err := tt.Click("子"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("o3-mini") || !tt.HasText("Claude 3.7 Sonnet") {
+	if !hasText(tt, "o3-mini") || !hasText(tt, "Claude 3.7 Sonnet") {
 		t.Fatalf("双槽卡片应同时保留主/子代理模型: %v", tt.Texts())
 	}
 	clickEffortSlider(t, tt, 1)
@@ -1045,7 +1045,7 @@ func TestModelPickerFollowLeadOnlyOnBeesList(t *testing.T) {
 		tt := ui.NewTester(func() {
 			renderModelPickerListPage(props, state, side)
 		}, 330, 640)
-		if got := tt.HasText("跟随主"); got != (side == ModelPickerSideBees) {
+		if got := hasText(tt, "跟随主"); got != (side == ModelPickerSideBees) {
 			t.Fatalf("side=%v 的竖栏跟随入口存在=%v", side, got)
 		}
 	}
@@ -1068,7 +1068,7 @@ func TestModelPickerLeadListRestoresPairs(t *testing.T) {
 	state.setListOpen(props.ScopeKey, ModelPickerSideLead, true)
 	tt := ui.NewTester(func() { renderModelPickerListPage(props, state, ModelPickerSideLead) }, 330, 640)
 	settleModelPickerPage(tt)
-	if !tt.HasText("配对") || magpieTestHasExactText(tt, "模型") {
+	if !hasText(tt, "配对") || magpieTestHasExactText(tt, "模型") {
 		t.Fatalf("主导侧列表应保留配对分组并去掉「模型」小节标题: %v", tt.Texts())
 	}
 	if err := tt.Click("深度思考"); err != nil {
@@ -1102,10 +1102,10 @@ func TestModelPickerListRowPinnedAndGroupStar(t *testing.T) {
 	}
 
 	pinnedTT := render(pinned, true)
-	if !pinnedTT.HasText("Claude 3.7 Sonnet") {
+	if !hasText(pinnedTT, "Claude 3.7 Sonnet") {
 		t.Fatalf("ShowGroup=true 时应显示模型名: %v", pinnedTT.Texts())
 	}
-	if pinnedTT.HasText("claude") {
+	if hasText(pinnedTT, "claude") {
 		t.Fatalf("未开启 ShowGroupName 时不应显示行内分组名: %v", pinnedTT.Texts())
 	}
 	if _, ok := pinnedTT.Find("已收藏"); ok {
@@ -1113,10 +1113,10 @@ func TestModelPickerListRowPinnedAndGroupStar(t *testing.T) {
 	}
 
 	plainTT := render(plain, true)
-	if !plainTT.HasText("DeepSeek V4.1 Flash") {
+	if !hasText(plainTT, "DeepSeek V4.1 Flash") {
 		t.Fatalf("ShowGroup=true 时应显示模型名: %v", plainTT.Texts())
 	}
-	if plainTT.HasText("dewuopenai/deepseek-v4.1-flash") || plainTT.HasText("dewuopenai") {
+	if hasText(plainTT, "dewuopenai/deepseek-v4.1-flash") || hasText(plainTT, "dewuopenai") {
 		t.Fatalf("未开启 ShowGroupName 时不应显示行内分组名: %v", plainTT.Texts())
 	}
 	if _, ok := plainTT.Find("已收藏"); ok {
@@ -1124,7 +1124,7 @@ func TestModelPickerListRowPinnedAndGroupStar(t *testing.T) {
 	}
 
 	noGroupTT := render(pinned, false)
-	if !noGroupTT.HasText("Claude 3.7 Sonnet") || noGroupTT.HasText("claude") {
+	if !hasText(noGroupTT, "Claude 3.7 Sonnet") || hasText(noGroupTT, "claude") {
 		t.Fatalf("ShowGroup=false 且未开启 ShowGroupName 时应只显示模型名不显示分组名: %v", noGroupTT.Texts())
 	}
 	starRect, ok := noGroupTT.Find("已收藏")
@@ -1153,7 +1153,7 @@ func TestModelPickerTabSwitchKeepsListOpen(t *testing.T) {
 	state.setListOpen(props.ScopeKey, ModelPickerSideLead, true)
 	tt := ui.NewTester(func() { renderModelPickerMenuBody(props, state) }, 330, 640)
 	settleModelPickerPage(tt)
-	if !tt.HasText("Claude 3.7 Sonnet") {
+	if !hasText(tt, "Claude 3.7 Sonnet") {
 		t.Fatalf("主导侧列表未展开: %v", tt.Texts())
 	}
 	if err := tapTextErr(t, tt, "子"); err != nil {
@@ -1167,7 +1167,7 @@ func TestModelPickerTabSwitchKeepsListOpen(t *testing.T) {
 			state.listOpen(props.ScopeKey, ModelPickerSideBees), state.listOpen(props.ScopeKey, ModelPickerSideLead))
 	}
 	settleModelPickerPage(tt)
-	if !tt.HasText("o3-mini") {
+	if !hasText(tt, "o3-mini") {
 		t.Fatalf("切换分段后应直接看到执行侧模型: %v", tt.Texts())
 	}
 }
@@ -1229,7 +1229,7 @@ func TestModelPickerReopensBeesAfterSwarmEnable(t *testing.T) {
 		t.Fatalf("打开模型列表失败: %v", err)
 	}
 	settleModelPickerPage(tt)
-	if !state.MenuOpen || !tt.HasText("编排") {
+	if !state.MenuOpen || !hasText(tt, "编排") {
 		t.Fatalf("列表未打开: open=%v texts=%v", state.MenuOpen, tt.Texts())
 	}
 
@@ -1305,17 +1305,17 @@ func TestModelPickerGrouped_DefaultOnlyCurrentAgentOpen(t *testing.T) {
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
-	if !tt.HasText("Claude 3.7 Sonnet") {
+	if !hasText(tt, "Claude 3.7 Sonnet") {
 		t.Fatalf("默认应展开当前 Agent 的模型: %v", tt.Texts())
 	}
-	if tt.HasText("o3-mini") {
+	if hasText(tt, "o3-mini") {
 		t.Fatalf("默认不应展开其他 Agent 的模型: %v", tt.Texts())
 	}
 	if err := tt.Click("展开 Codex"); err != nil {
 		t.Fatalf("点击展开 Codex 分组失败: %v", err)
 	}
 	settleModelPickerPage(tt)
-	if !tt.HasText("o3-mini") {
+	if !hasText(tt, "o3-mini") {
 		t.Fatalf("点击其他 Agent 分组标题后应展示其模型: %v", tt.Texts())
 	}
 }
@@ -1339,10 +1339,10 @@ func TestModelPickerGrouped_LeadHasMessagesHidesOtherAgents(t *testing.T) {
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
-	if !tt.HasText("Claude") || !tt.HasText("Claude 3.7 Sonnet") {
+	if !hasText(tt, "Claude") || !hasText(tt, "Claude 3.7 Sonnet") {
 		t.Fatalf("已有消息时应保留当前 Agent 分组: %v", tt.Texts())
 	}
-	if tt.HasText("Codex") {
+	if hasText(tt, "Codex") {
 		t.Fatalf("Lead 侧 HasMessages=true 时不应出现其他 Agent 分组标题: %v", tt.Texts())
 	}
 }
@@ -1371,10 +1371,10 @@ func TestModelPickerGrouped_EmptyProviderCatalogNotice(t *testing.T) {
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
-	if !tt.HasText("Claude · 未安装 Claude Code CLI") || !tt.HasText("重新探测") {
+	if !hasText(tt, "Claude · 未安装 Claude Code CLI") || !hasText(tt, "重新探测") {
 		t.Fatalf("空目录且有原因的可用 provider 应显示原因与重新探测: %v", tt.Texts())
 	}
-	if tt.HasText("Gemini") {
+	if hasText(tt, "Gemini") {
 		t.Fatalf("没有原因文案的空目录不应画分组: %v", tt.Texts())
 	}
 	if err := tt.Click("重新探测"); err != nil {
@@ -1394,7 +1394,7 @@ func TestModelPickerGrouped_EmptyProviderCatalogNotice(t *testing.T) {
 		renderModelPickerListPage(searchProps, searchState, ModelPickerSideLead)
 	}, 330, 640)
 	settleModelPickerPage(searchTT)
-	if searchTT.HasText("重新探测") {
+	if hasText(searchTT, "重新探测") {
 		t.Fatalf("搜索态不应画重新探测入口: %v", searchTT.Texts())
 	}
 
@@ -1405,7 +1405,7 @@ func TestModelPickerGrouped_EmptyProviderCatalogNotice(t *testing.T) {
 		renderModelPickerListPage(noBtnProps, state, ModelPickerSideLead)
 	}, 330, 640)
 	settleModelPickerPage(noBtnTT)
-	if !noBtnTT.HasText("Claude · 未安装 Claude Code CLI") || noBtnTT.HasText("重新探测") {
+	if !hasText(noBtnTT, "Claude · 未安装 Claude Code CLI") || hasText(noBtnTT, "重新探测") {
 		t.Fatalf("未传 OnRefreshCatalog 时应展示原因但不画重新探测按钮: %v", noBtnTT.Texts())
 	}
 }
@@ -1510,7 +1510,7 @@ func TestModelPickerGrouped_BeesSwarmFollowLeadRow(t *testing.T) {
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
-	if !tt.HasText("跟随主") {
+	if !hasText(tt, "跟随主") {
 		t.Fatalf("Bees 侧 Swarm 模式应显示「跟随主」行: %v", tt.Texts())
 	}
 	if err := tt.Click("跟随主"); err != nil {
@@ -1546,7 +1546,7 @@ func TestModelPickerGrouped_TiersCollapsedByDefault(t *testing.T) {
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
-	if tt.HasText("只读") {
+	if hasText(tt, "只读") {
 		t.Fatalf("档位区默认应折叠，不应直接显示「只读」: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("展开 档位"); !ok {
@@ -1562,7 +1562,7 @@ func TestModelPickerGrouped_TiersCollapsedByDefault(t *testing.T) {
 	if tt.FrameRequested() {
 		t.Fatal("展开档位区动画结束后不应继续请求下一帧")
 	}
-	if !tt.HasText("只读") {
+	if !hasText(tt, "只读") {
 		t.Fatalf("展开档位区后应显示「只读」: %v", tt.Texts())
 	}
 
@@ -1578,7 +1578,7 @@ func TestModelPickerGrouped_TiersCollapsedByDefault(t *testing.T) {
 	}, 330, 640)
 	settleModelPickerPage(editTT)
 
-	if !editTT.HasText("只读") {
+	if !hasText(editTT, "只读") {
 		t.Fatalf("预设 TierEditing 时应默认展开档位区并可见「只读」: %v", editTT.Texts())
 	}
 }
@@ -1664,10 +1664,10 @@ func TestModelPickerGroupedDefaultOpenFallback(t *testing.T) {
 			}, 330, 640)
 			settleModelPickerPage(tt)
 
-			if !tt.HasText(tc.wantOpen) {
+			if !hasText(tt, tc.wantOpen) {
 				t.Fatalf("应默认展开首个有模型的 Agent 并显示 %q: %v", tc.wantOpen, tt.Texts())
 			}
-			if tc.wantHide != "" && tt.HasText(tc.wantHide) {
+			if tc.wantHide != "" && hasText(tt, tc.wantHide) {
 				t.Fatalf("不应同时展开其他 Agent 模型 %q: %v", tc.wantHide, tt.Texts())
 			}
 		})
@@ -1822,7 +1822,7 @@ func TestModelPickerAccordionSingleOpen(t *testing.T) {
 		t.Fatalf("点击 Claude 标题失败：%v", err)
 	}
 	settleModelPickerPage(tt)
-	if tt.HasText("Claude 3.5 Haiku") {
+	if hasText(tt, "Claude 3.5 Haiku") {
 		t.Fatalf("再次点击已展开的 Claude 后应全部收起: %v", tt.Texts())
 	}
 
@@ -1830,7 +1830,7 @@ func TestModelPickerAccordionSingleOpen(t *testing.T) {
 		t.Fatalf("展开 Claude 标题失败：%v", err)
 	}
 	settleModelPickerPage(tt)
-	if !tt.HasText("Claude 3.5 Haiku") || tt.HasText("o3-mini") {
+	if !hasText(tt, "Claude 3.5 Haiku") || hasText(tt, "o3-mini") {
 		t.Fatalf("展开 Claude 后应仅显示 Claude 模型: %v", tt.Texts())
 	}
 
@@ -1838,7 +1838,7 @@ func TestModelPickerAccordionSingleOpen(t *testing.T) {
 		t.Fatalf("点击 Codex 标题失败：%v", err)
 	}
 	settleModelPickerPage(tt)
-	if tt.HasText("Claude 3.5 Haiku") || tt.HasText("Claude 3.7 Sonnet") || !tt.HasText("o3-mini") {
+	if hasText(tt, "Claude 3.5 Haiku") || hasText(tt, "Claude 3.7 Sonnet") || !hasText(tt, "o3-mini") {
 		t.Fatalf("点击 Codex 后应关闭 Claude 并展开 Codex: %v", tt.Texts())
 	}
 
@@ -1846,7 +1846,7 @@ func TestModelPickerAccordionSingleOpen(t *testing.T) {
 		t.Fatalf("点击收藏标题失败：%v", err)
 	}
 	settleModelPickerPage(tt)
-	if tt.HasText("Claude 3.5 Haiku") || tt.HasText("o3-mini") || !tt.HasText("Claude 3.7 Sonnet") {
+	if hasText(tt, "Claude 3.5 Haiku") || hasText(tt, "o3-mini") || !hasText(tt, "Claude 3.7 Sonnet") {
 		t.Fatalf("点击收藏后应关闭 Agent 分组并显示收藏行: %v", tt.Texts())
 	}
 }
@@ -1875,10 +1875,10 @@ func TestModelPickerDefaultOpenCardPrefersPinned(t *testing.T) {
 			renderModelPickerListPage(props, state, ModelPickerSideLead)
 		}, 330, 640)
 		settleModelPickerPage(tt)
-		if !tt.HasText("Claude 3.7 Sonnet") || !tt.HasText("o3-mini") {
+		if !hasText(tt, "Claude 3.7 Sonnet") || !hasText(tt, "o3-mini") {
 			t.Fatalf("应默认展开收藏卡片: %v", tt.Texts())
 		}
-		if tt.HasText("Claude 3.5 Haiku") {
+		if hasText(tt, "Claude 3.5 Haiku") {
 			t.Fatalf("收藏默认展开时当前 Agent 卡片应保持收起: %v", tt.Texts())
 		}
 	})
@@ -1900,10 +1900,10 @@ func TestModelPickerDefaultOpenCardPrefersPinned(t *testing.T) {
 			renderModelPickerListPage(props, state, ModelPickerSideLead)
 		}, 330, 640)
 		settleModelPickerPage(tt)
-		if !tt.HasText("Claude 3.5 Haiku") || !tt.HasText("Claude 3.7 Sonnet") {
+		if !hasText(tt, "Claude 3.5 Haiku") || !hasText(tt, "Claude 3.7 Sonnet") {
 			t.Fatalf("应默认展开当前 Agent 卡片: %v", tt.Texts())
 		}
-		if tt.HasText("o3-mini") {
+		if hasText(tt, "o3-mini") {
 			t.Fatalf("当前 Agent 默认展开时收藏卡片应保持收起: %v", tt.Texts())
 		}
 	})
@@ -1933,7 +1933,7 @@ func TestModelPickerQuotaOnAgentHeader(t *testing.T) {
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
-	if tt.HasText("o3-mini") {
+	if hasText(tt, "o3-mini") {
 		t.Fatalf("Codex 初始应处于收起状态: %v", tt.Texts())
 	}
 	if !magpieTestHasExactText(tt, "35%") {
@@ -1944,7 +1944,7 @@ func TestModelPickerQuotaOnAgentHeader(t *testing.T) {
 		t.Fatalf("点击 Codex 标题失败：%v", err)
 	}
 	settleModelPickerPage(tt)
-	if !tt.HasText("o3-mini") {
+	if !hasText(tt, "o3-mini") {
 		t.Fatalf("点击 Codex 后应展开模型行: %v", tt.Texts())
 	}
 	count := 0
@@ -2002,7 +2002,7 @@ func TestModelPickerCardToggleAnimationSettles(t *testing.T) {
 
 		// 逐帧推进时钟，等待弹簧与退出过渡完全落位。
 		settleFrames(t, tt)
-		if tt.HasText("Claude 3.7 Sonnet") || !tt.HasText("o3-mini") {
+		if hasText(tt, "Claude 3.7 Sonnet") || !hasText(tt, "o3-mini") {
 			t.Fatalf("切换后应仅展开 Codex 模型: %v", tt.Texts())
 		}
 
@@ -2078,7 +2078,7 @@ func TestModelPickerCardToggleAnimationSettles(t *testing.T) {
 		if tt.FrameRequested() {
 			t.Fatal("减少动效下切换卡片不应请求动画帧")
 		}
-		if tt.HasText("Claude 3.7 Sonnet") || !tt.HasText("o3-mini") {
+		if hasText(tt, "Claude 3.7 Sonnet") || !hasText(tt, "o3-mini") {
 			t.Fatalf("减少动效下切换后应立即展开 Codex: %v", tt.Texts())
 		}
 	})
@@ -2157,7 +2157,7 @@ func TestModelPickerListRowGroupNameOptIn(t *testing.T) {
 				})
 			}, 320, 120)
 			tt.Frame()
-			if !tt.HasText(tc.model.Name) {
+			if !hasText(tt, tc.model.Name) {
 				t.Fatalf("缺少模型名: %v", tt.Texts())
 			}
 			if tc.wantGroup == "" {
@@ -2195,7 +2195,7 @@ func TestModelPickerSearchShowsGroupName(t *testing.T) {
 	if slices.Contains(tt.Texts(), "· claude") {
 		t.Fatalf("Agent 分组卡片内普通直连模型不应冗余显示「· claude」: %v", tt.Texts())
 	}
-	if tt.HasText("DeepSeek V4.1 Flash") || tt.HasText("dewuopenai") {
+	if hasText(tt, "DeepSeek V4.1 Flash") || hasText(tt, "dewuopenai") {
 		t.Fatalf("未命中的模型不应出现在搜索结果里: %v", tt.Texts())
 	}
 }
@@ -2264,12 +2264,12 @@ func TestModelPickerSearchKeepsAgentHeaders(t *testing.T) {
 	settleModelPickerPage(tt)
 	// 两个 Agent 都有命中：标题行都要在，用来分辨模型属于哪个 Agent。
 	for _, want := range []string{"Claude", "Codex", "Claude 3.7 Sonnet", "Claude Sonnet 4.6"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("搜索态缺少 %q: %v", want, tt.Texts())
 		}
 	}
 	// 未命中的模型不出现（codex 的 o3-mini、claude 的 Haiku 名里没有 sonnet）。
-	if tt.HasText("o3-mini") || tt.HasText("Claude 3.5 Haiku") {
+	if hasText(tt, "o3-mini") || hasText(tt, "Claude 3.5 Haiku") {
 		t.Fatalf("未命中的模型不应出现在搜索里: %v", tt.Texts())
 	}
 	// 卡片强制展开：命中行直接可见，不需要再点标题。
@@ -2296,7 +2296,7 @@ func TestModelPickerSearchPinnedGroup(t *testing.T) {
 	}
 
 	hit := render("claude")
-	if !hit.HasText("收藏") {
+	if !hasText(hit, "收藏") {
 		t.Fatalf("命中收藏模型时应显示收藏分组: %v", hit.Texts())
 	}
 	var sonnetRows []ui.AccessInfo
@@ -2311,12 +2311,12 @@ func TestModelPickerSearchPinnedGroup(t *testing.T) {
 	if !slices.Contains(hit.Texts(), "· Claude") {
 		t.Fatalf("收藏卡片命中的跨 Agent 行应回退显示「· Claude」: %v", hit.Texts())
 	}
-	if !hit.HasText("Claude 3.5 Haiku") {
+	if !hasText(hit, "Claude 3.5 Haiku") {
 		t.Fatalf("Claude 分组卡片应同时命中 Claude 3.5 Haiku: %v", hit.Texts())
 	}
 
 	miss := render("o3-mini")
-	if miss.HasText("收藏") {
+	if hasText(miss, "收藏") {
 		t.Fatalf("收藏未命中时不应显示收藏分组: %v", miss.Texts())
 	}
 }
@@ -2559,10 +2559,10 @@ func TestModelPickerSearchLockedPinnedNoEmptyText(t *testing.T) {
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
-	if !tt.HasText("收藏") || !tt.HasText("o3-mini") {
+	if !hasText(tt, "收藏") || !hasText(tt, "o3-mini") {
 		t.Fatalf("锁定态搜索收藏的非当前 Agent 模型时应展示收藏卡片: %v", tt.Texts())
 	}
-	if tt.HasText("没有匹配的模型") || tt.HasText("没有可用的模型") {
+	if hasText(tt, "没有匹配的模型") || hasText(tt, "没有可用的模型") {
 		t.Fatalf("已渲染收藏卡片时不应再出现空状态提示: %v", tt.Texts())
 	}
 }
@@ -2586,7 +2586,7 @@ func TestModelPickerSearchHeaderNotClickableButton(t *testing.T) {
 	}, 330, 640)
 	settleModelPickerPage(tt)
 
-	if !tt.HasText("Claude") || !tt.HasText("Codex") {
+	if !hasText(tt, "Claude") || !hasText(tt, "Codex") {
 		t.Fatalf("搜索态应保留命中分组标题: %v", tt.Texts())
 	}
 	for _, acc := range tt.AccessAll() {
@@ -2601,14 +2601,14 @@ func TestModelPickerSearchHeaderNotClickableButton(t *testing.T) {
 	// 搜索无匹配时展示「没有匹配的模型」。
 	state.setSearchQuery("nonexistent-model-xyz")
 	tt.Frame()
-	if !tt.HasText("没有匹配的模型") {
+	if !hasText(tt, "没有匹配的模型") {
 		t.Fatalf("搜索无匹配时应展示「没有匹配的模型」: %v", tt.Texts())
 	}
 
 	// 清空搜索词后恢复原先展开状态与可折叠标题按钮。
 	state.setSearchQuery("")
 	tt.Frame()
-	if !tt.HasText("Claude 3.7 Sonnet") || tt.HasText("o3-mini") {
+	if !hasText(tt, "Claude 3.7 Sonnet") || hasText(tt, "o3-mini") {
 		t.Fatalf("清空搜索词后应恢复仅展开当前 Agent: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("折叠 Claude"); !ok {
@@ -2639,7 +2639,7 @@ func TestMaxBeesMenuSelection(t *testing.T) {
 		t.Fatalf("打开并发上限菜单失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("自动（8）") && magpieTestHasExactText(tt, "6 个")
+		return hasText(tt, "自动（8）") && magpieTestHasExactText(tt, "6 个")
 	})
 	clickWhenSettled(t, tt, "6 个")
 	tt.Frame()
@@ -2745,7 +2745,7 @@ func TestModelPickerPairedRosterShowsBothModelsAndToolbarStar(t *testing.T) {
 	tt.Frame()
 
 	// 卡片页不再渲染顶部重复分段栏。
-	if tt.HasText("主 · High") || tt.HasText("子 · High") {
+	if hasText(tt, "主 · High") || hasText(tt, "子 · High") {
 		t.Fatalf("卡片页不应渲染顶部重复分段栏: %v", tt.Texts())
 	}
 	// 主/子两行同屏展示，且顶栏存在收藏星标。
@@ -2766,7 +2766,7 @@ func TestModelPickerPairedRosterShowsBothModelsAndToolbarStar(t *testing.T) {
 	if state.Tab != "bees" {
 		t.Fatalf("切到子代理后 state.Tab = %q, want bees", state.Tab)
 	}
-	if !tt.HasText("Claude 3.7 Sonnet") || !tt.HasText("o3-mini") {
+	if !hasText(tt, "Claude 3.7 Sonnet") || !hasText(tt, "o3-mini") {
 		t.Fatalf("切到子代理后主/子模型应同屏保留: %v", tt.Texts())
 	}
 	if err := tt.Click("存为配对"); err != nil {
@@ -2785,7 +2785,7 @@ func TestModelPickerPairedRosterShowsBothModelsAndToolbarStar(t *testing.T) {
 	if swarmOn {
 		t.Fatal("点击编排开关应关闭编排")
 	}
-	if !tt.HasText("Claude 3.7 Sonnet") || tt.HasText("o3-mini") || magpieTestHasExactText(tt, "子") {
+	if !hasText(tt, "Claude 3.7 Sonnet") || hasText(tt, "o3-mini") || magpieTestHasExactText(tt, "子") {
 		t.Fatalf("关闭编排后应只留主代理 1 行: %v", tt.Texts())
 	}
 }
@@ -2888,7 +2888,7 @@ func TestModelPickerSimpleUsesSingleCard(t *testing.T) {
 	if resetRect.Y+resetRect.H <= titleRect.Y || resetRect.X < titleRect.X+titleRect.W-1 {
 		t.Fatalf("单卡重置按钮应与标题同处一行右侧，不应落在顶部独立工具栏: title=%+v reset=%+v", titleRect, resetRect)
 	}
-	if tt.HasText("Med") || magpieTestHasExactText(tt, "主") {
+	if hasText(tt, "Med") || magpieTestHasExactText(tt, "主") {
 		t.Fatalf("Simple 模式不应渲染 Roster 槽位文本: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("打开模型列表"); ok {

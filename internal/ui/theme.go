@@ -423,7 +423,7 @@ func openArtifactAccentHex(color s.Color) string {
 }
 
 func registerOpenArtifactThemeClient(client OpenArtifactClient) {
-	c := ui.Current()
+	c := themeHost.Load()
 	openArtifactThemeSync.mu.Lock()
 	if !sameOpenArtifactClient(openArtifactThemeSync.client, client) {
 		openArtifactThemeSync.client = client
@@ -431,7 +431,7 @@ func registerOpenArtifactThemeClient(client OpenArtifactClient) {
 	}
 	openArtifactThemeSync.mu.Unlock()
 	if c != nil && c.Theme() != nil {
-		syncOpenArtifactThemeFromContext(c.Theme().Dark)
+		syncOpenArtifactThemeFromContext(c, c.Theme().Dark)
 		return
 	}
 	syncOpenArtifactThemeFromResolved(activeThemePeek())
@@ -476,8 +476,7 @@ func syncOpenArtifactThemeFromResolved(theme *resolvedTheme) {
 	syncOpenArtifactThemeValues(dark, openArtifactAccentHex(accent))
 }
 
-func syncOpenArtifactThemeFromContext(baseDark bool) {
-	c := ui.Current()
+func syncOpenArtifactThemeFromContext(c *ui.Context, baseDark bool) {
 	theme := activeThemePeek()
 	if theme == nil {
 		return
@@ -577,23 +576,57 @@ func nativeTheme(base ui.Theme, colors ui.Theme, highContrast bool) ui.Theme {
 }
 
 func nativeThemeColors() ui.Theme {
+	var sysAccent s.Color
+	if c := themeHost.Load(); c != nil {
+		sysAccent = c.Preferences().Accent
+	}
+	return nativeThemeColorsFor(paletteOf(), sysAccent)
+}
+
+func nativeThemeColorsFor(p themePalette, sysAccent s.Color) ui.Theme {
+	accent := p.Accent
+	if p.AccentSystem && sysAccent.A != 0 {
+		accent = sysAccent
+	}
 	return ui.Theme{
-		Background: ThemeSurfaceCanvas(), Surface: ThemeSurfaceCard(),
-		SurfaceHover: ThemeOverlayHover(), SurfacePressed: ThemeOverlayPressed(),
-		Border: ThemeBorder(), Text: ThemePrimaryText(), TextMuted: ThemeSecondaryText(),
-		Accent: ThemeAccent(), AccentText: ThemeOnAccent(),
-		Danger: ThemeDanger(), Warning: ThemeWarning(), Success: ThemeSuccess(),
-		Selection: ThemeAccentSubtle(), Focus: ThemeAccent(),
-		Inverse: ThemeSurfacePopover(), InverseText: ThemePrimaryText(),
-		Scrollbar: ThemeOverlay(0.28),
+		Background: p.Canvas, Surface: p.Card,
+		SurfaceHover: s.RGBA(p.Text.R, p.Text.G, p.Text.B, 0.05), SurfacePressed: s.RGBA(p.Text.R, p.Text.G, p.Text.B, 0.14),
+		Border: p.Border, Text: p.Text, TextMuted: p.TextSecondary,
+		Accent: accent, AccentText: ThemeOnAccent(),
+		Danger: p.Danger, Warning: p.Warning, Success: p.Success,
+		Selection: accent.Alpha(0.12), Focus: accent,
+		Inverse: p.Popover, InverseText: p.Text,
+		Scrollbar: s.RGBA(p.Text.R, p.Text.G, p.Text.B, 0.28),
 	}
 }
 
-var appThemeCache struct {
+type cachedNativeThemeEntry struct {
 	base         ui.Theme
 	colors       ui.Theme
 	highContrast bool
 	theme        *ui.Theme
+}
+
+var appThemeCache struct {
+	light cachedNativeThemeEntry
+	dark  cachedNativeThemeEntry
+	fixed cachedNativeThemeEntry
+}
+
+func cachedNativeTheme(entry *cachedNativeThemeEntry, base, colors ui.Theme, highContrast bool) *ui.Theme {
+	if entry.theme == nil || entry.base != base || entry.colors != colors || entry.highContrast != highContrast {
+		theme := nativeTheme(base, colors, highContrast)
+		entry.base, entry.colors, entry.highContrast, entry.theme = base, colors, highContrast, &theme
+	}
+	return entry.theme
+}
+
+type appThemeWatchKey struct {
+	dark         bool
+	highContrast bool
+	accent       s.Color
+	textScale    float32
+	resolved     *resolvedTheme
 }
 
 func applyAppTheme() {
@@ -607,19 +640,46 @@ func applyAppTheme() {
 		}
 		c.SetTooltipStyle(ui.Style{})
 	})
-	base := c.Theme()
-	if base == nil {
-		return
-	}
-	themeDark.Store(base.Dark)
-	colors := nativeThemeColors()
-	highContrast := c.Preferences().HighContrast
-	if appThemeCache.theme == nil || appThemeCache.base != *base || appThemeCache.colors != colors || appThemeCache.highContrast != highContrast {
-		theme := nativeTheme(*base, colors, highContrast)
-		appThemeCache.base, appThemeCache.colors, appThemeCache.highContrast, appThemeCache.theme = *base, colors, highContrast, &theme
-	}
-	syncOpenArtifactThemeFromContext(base.Dark)
-	c.SetTheme(appThemeCache.theme)
+	ui.Watch(func() appThemeWatchKey {
+		t := c.Theme()
+		prefs := c.Preferences()
+		return appThemeWatchKey{
+			dark:         t != nil && t.Dark,
+			highContrast: prefs.HighContrast,
+			accent:       prefs.Accent,
+			textScale:    prefs.TextScale,
+			resolved:     activeTheme(),
+		}
+	}, func(key, _ appThemeWatchKey) {
+		if key.resolved == nil {
+			return
+		}
+		baseLight, baseDark := *ui.LightTheme(), *ui.DarkTheme()
+		if key.textScale > 0 && key.textScale != 1 {
+			baseLight.FontSize *= key.textScale
+			baseDark.FontSize *= key.textScale
+		}
+		if key.resolved.fixed != nil {
+			base := baseLight
+			if key.resolved.fixedDark {
+				base = baseDark
+			}
+			colors := nativeThemeColorsFor(*key.resolved.fixed, key.accent)
+			theme := cachedNativeTheme(&appThemeCache.fixed, base, colors, key.highContrast)
+			themeDark.Store(key.resolved.fixedDark)
+			syncOpenArtifactThemeFromContext(c, key.resolved.fixedDark)
+			c.SetTheme(theme)
+			return
+		}
+		lightColors := nativeThemeColorsFor(key.resolved.light, key.accent)
+		darkColors := nativeThemeColorsFor(key.resolved.dark, key.accent)
+		lightTheme := cachedNativeTheme(&appThemeCache.light, baseLight, lightColors, key.highContrast)
+		darkTheme := cachedNativeTheme(&appThemeCache.dark, baseDark, darkColors, key.highContrast)
+		themeDark.Store(key.dark)
+		syncOpenArtifactThemeFromContext(c, key.dark)
+		// 使用 SetThemes 保持 mygo themeSet=false，系统明暗变化和 Tester.SetDark 才能继续触发切换。
+		c.SetThemes(lightTheme, darkTheme)
+	})
 }
 
 // isDark 辅助判断当前上下文是否处于深色模式。

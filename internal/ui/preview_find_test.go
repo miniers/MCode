@@ -318,7 +318,7 @@ func TestPreviewFindBarRenderAndAnimationSettles(t *testing.T) {
 			if _, ok := tt.Find("页内查找"); !ok {
 				t.Fatalf("打开后应渲染搜索条与输入框，texts=%v", tt.Texts())
 			}
-			if !tt.HasText("3/12") {
+			if !hasText(tt, "3/12") {
 				t.Fatalf("应显示匹配计数 3/12，texts=%v", tt.Texts())
 			}
 
@@ -334,7 +334,7 @@ func TestPreviewFindBarRenderAndAnimationSettles(t *testing.T) {
 			previewMu.Unlock()
 			s.invalidate()
 			tt.Frame()
-			if !tt.HasText("0/0") {
+			if !hasText(tt, "0/0") {
 				t.Fatalf("无匹配时应显示 0/0，texts=%v", tt.Texts())
 			}
 
@@ -345,7 +345,7 @@ func TestPreviewFindBarRenderAndAnimationSettles(t *testing.T) {
 			if tt.FrameRequested() {
 				t.Fatal("关闭搜索条动画结束后不应再请求下一帧")
 			}
-			if tt.HasText("0/0") {
+			if hasText(tt, "0/0") {
 				t.Fatalf("关闭后不应再显示搜索计数，texts=%v", tt.Texts())
 			}
 		})

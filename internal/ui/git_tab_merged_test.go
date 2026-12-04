@@ -143,7 +143,7 @@ func TestGitTabMerged_AllAndTurnScopesRender(t *testing.T) {
 	dp := getDiffPanelState(s)
 	s.selectReviewScope(dp, "all")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("dirty.go") && tt.HasText("提交信息") && tt.HasText("初始提交")
+		return hasText(tt, "dirty.go") && hasText(tt, "提交信息") && hasText(tt, "初始提交")
 	})
 	if _, ok := tt.Find("git-history"); ok {
 		// git-history 通过无障碍/key 构建；进一步确认历史状态已加载
@@ -157,8 +157,8 @@ func TestGitTabMerged_AllAndTurnScopesRender(t *testing.T) {
 
 	// 切换到 turn 范围：渲染本轮改动正文，不渲染历史区和提交框。
 	s.selectReviewScope(dp, "turn")
-	waitFor(t, tt, func() bool { return tt.HasText("turn.go") })
-	if tt.HasText("初始提交") || tt.HasText("提交信息") {
+	waitFor(t, tt, func() bool { return hasText(tt, "turn.go") })
+	if hasText(tt, "初始提交") || hasText(tt, "提交信息") {
 		t.Fatalf("turn 范围不应显示历史区或提交框，texts=%v", tt.Texts())
 	}
 
@@ -169,8 +169,8 @@ func TestGitTabMerged_AllAndTurnScopesRender(t *testing.T) {
 	ps.entries = nil
 	ps.mu.Unlock()
 	s.selectReviewScope(dp, "all")
-	waitFor(t, tt, func() bool { return tt.HasText("初始提交") && !tt.HasText("turn.go") })
-	if tt.HasText("提交信息") || tt.HasText(diffEmptyTitle) {
+	waitFor(t, tt, func() bool { return hasText(tt, "初始提交") && !hasText(tt, "turn.go") })
+	if hasText(tt, "提交信息") || hasText(tt, diffEmptyTitle) {
 		t.Fatalf("工作区干净时应只显示历史，texts=%v", tt.Texts())
 	}
 
@@ -180,9 +180,9 @@ func TestGitTabMerged_AllAndTurnScopesRender(t *testing.T) {
 	ps.state = GitState{}
 	ps.mu.Unlock()
 	tt.Frame()
-	if !tt.HasText("当前目录不是 Git 仓库") {
+	if !hasText(tt, "当前目录不是 Git 仓库") {
 		t.Fatalf("非仓库 all 范围缺少空态，texts=%v", tt.Texts())
 	}
 	s.selectReviewScope(dp, "turn")
-	waitFor(t, tt, func() bool { return tt.HasText("turn.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "turn.go") })
 }

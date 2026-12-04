@@ -32,7 +32,7 @@ func TestLoadingSkeletonViews(t *testing.T) {
 			ui.Show(open, func() { renderAttentionInboxPopover(s) })
 		}, 500, 500)
 		tt.Advance(50 * time.Millisecond)
-		if tt.HasText("加载中…") || !tt.FrameRequested() {
+		if hasText(tt, "加载中…") || !tt.FrameRequested() {
 			t.Fatal("收件箱首次加载未显示呼吸骨架")
 		}
 		st := getAttentionInboxState(s)
@@ -42,7 +42,7 @@ func TestLoadingSkeletonViews(t *testing.T) {
 		tt.Frame()
 		open.Set(true)
 		tt.Frame()
-		if !tt.HasText("旧事项") {
+		if !hasText(tt, "旧事项") {
 			t.Fatal("重新打开后未保留收件箱数据")
 		}
 	})
@@ -56,14 +56,14 @@ func TestLoadingSkeletonViews(t *testing.T) {
 			renderSwarmPanel(s)
 		}, 800, 600)
 		tt.Advance(50 * time.Millisecond)
-		if tt.HasText("正在加载…") || !tt.FrameRequested() {
+		if hasText(tt, "正在加载…") || !tt.FrameRequested() {
 			t.Fatal("Swarm 首次加载未显示呼吸骨架")
 		}
 		hp.loaded = true
 		hp.state = SwarmState{Available: true}
 		s.invalidate()
 		tt.Frame()
-		if !tt.HasText("暂无子代理") {
+		if !hasText(tt, "暂无子代理") {
 			t.Fatal("刷新时未显示已有数据")
 		}
 	})
@@ -86,7 +86,7 @@ func TestLoadingSkeletonViews(t *testing.T) {
 			renderMentionPreview(s, anchor, key, mentionSegment{ThreadID: "skeleton-thread", Text: "@目标会话"})
 		}, 800, 600)
 		tt.Advance(50 * time.Millisecond)
-		if tt.HasText("正在读取会话摘要…") || !tt.FrameRequested() {
+		if hasText(tt, "正在读取会话摘要…") || !tt.FrameRequested() {
 			t.Fatal("会话引用首次加载未显示呼吸骨架")
 		}
 		cached := &mentionPreviewDigest{goal: "已缓存摘要"}

@@ -186,7 +186,7 @@ func hoverAttentionItem(t *testing.T, tt *ui.Tester, label string) {
 		t.Fatalf("找不到条目 %s", label)
 	}
 	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
-	waitFor(t, tt, func() bool { return tt.HasText("标记已处理") })
+	waitFor(t, tt, func() bool { return hasText(tt, "标记已处理") })
 }
 
 func TestAttentionInboxRowActions(t *testing.T) {
@@ -196,17 +196,17 @@ func TestAttentionInboxRowActions(t *testing.T) {
 	tt := ui.NewTesterWith(func() { renderAttentionInboxItem(s, item) }, 500, 200, ui.TesterOptions{ReduceMotion: true})
 	tt.MoveTo(ui.Point{X: 490, Y: 190})
 	tt.Frame()
-	if tt.HasText("标记已处理") {
+	if hasText(tt, "标记已处理") {
 		t.Fatal("未悬停时显示操作")
 	}
 	hoverAttentionItem(t, tt, "待处理事项 测试事项")
 	tt.MoveTo(ui.Point{X: 490, Y: 190})
 	tt.Frame()
-	if tt.HasText("标记已处理") {
+	if hasText(tt, "标记已处理") {
 		t.Fatal("离开后仍显示操作")
 	}
 	tt.Key(0, ui.KeyTab)
-	waitFor(t, tt, func() bool { return tt.HasText("标记已处理") })
+	waitFor(t, tt, func() bool { return hasText(tt, "标记已处理") })
 }
 
 func TestAttentionInboxReducedMotionRemoval(t *testing.T) {
@@ -264,8 +264,8 @@ func TestAttentionInboxHiddenWithoutAttentionClient(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
-	if tt.HasText("待你处理") {
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
+	if hasText(tt, "待你处理") {
 		t.Fatalf("未实现 AttentionClient 时不应渲染入口，当前文本: %q", tt.Texts())
 	}
 }
@@ -281,7 +281,7 @@ func TestAttentionInboxShowsUnresolvedCount(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 3 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 3 条") })
 	// 订阅只建立一次：多帧之后仍然只有一个 watcher。
 	waitFor(t, tt, func() bool { return fake.watchCount() == 1 })
 	for i := 0; i < 5; i++ {
@@ -304,18 +304,18 @@ func TestAttentionInboxPopoverGroupsAndOrder(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 4 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 4 条") })
 	if err := tt.Click("待你处理"); err != nil {
 		t.Fatalf("点击入口失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("会话出错") })
+	waitFor(t, tt, func() bool { return hasText(tt, "会话出错") })
 
 	for _, want := range []string{"会话出错", "看板待验收", "其他", "未知类型事件"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("浮层缺少文本 %q，当前文本: %q", want, tt.Texts())
 		}
 	}
-	if tt.HasText("仅显示最近 100 条") {
+	if hasText(tt, "仅显示最近 100 条") {
 		t.Fatalf("只有 4 条时不应提示截断，当前文本: %q", tt.Texts())
 	}
 
@@ -344,11 +344,11 @@ func TestAttentionInboxResolveRefreshesList(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 2 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 2 条") })
 	if err := tt.Click("待你处理"); err != nil {
 		t.Fatalf("点击入口失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("会话1出错") })
+	waitFor(t, tt, func() bool { return hasText(tt, "会话1出错") })
 
 	hoverAttentionItem(t, tt, "待处理事项 会话1出错")
 	if err := tt.Click("标记已处理"); err != nil {
@@ -358,9 +358,9 @@ func TestAttentionInboxResolveRefreshesList(t *testing.T) {
 		ids := fake.resolvedIDs()
 		return len(ids) == 1 && ids[0] == "a1"
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 1 条") })
-	waitFor(t, tt, func() bool { return !tt.HasText("会话1出错") })
-	if !tt.HasText("会话1再次出错") {
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 1 条") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "会话1出错") })
+	if !hasText(tt, "会话1再次出错") {
 		t.Fatalf("未消解的事项应保留，当前文本: %q", tt.Texts())
 	}
 }
@@ -372,24 +372,24 @@ func TestAttentionInboxEmptyState(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
-	if tt.HasText("待你处理 0 条") {
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
+	if hasText(tt, "待你处理 0 条") {
 		t.Fatalf("数量为 0 时不应显示胶囊，当前文本: %q", tt.Texts())
 	}
 	if err := tt.Click("待你处理"); err != nil {
 		t.Fatalf("点击入口失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText(attentionInboxEmptyText) })
-	if !tt.HasText("没有待处理") {
+	waitFor(t, tt, func() bool { return hasText(tt, attentionInboxEmptyText) })
+	if !hasText(tt, "没有待处理") {
 		t.Fatalf("空态文案应为「没有待处理」，当前文本: %q", tt.Texts())
 	}
 
 	// 快捷键「打开待处理收件箱」与点击入口行共用同一份 open 状态：再按一次收起。
 	state.toggleAttentionInbox()
-	waitFor(t, tt, func() bool { return !tt.HasText(attentionInboxEmptyText) })
+	waitFor(t, tt, func() bool { return !hasText(tt, attentionInboxEmptyText) })
 	// 再按一次重新打开。
 	state.toggleAttentionInbox()
-	waitFor(t, tt, func() bool { return tt.HasText(attentionInboxEmptyText) })
+	waitFor(t, tt, func() bool { return hasText(tt, attentionInboxEmptyText) })
 }
 
 // 场景 6：点击条目本身跳到对应会话并关闭浮层，但不自动标记已处理。
@@ -401,17 +401,17 @@ func TestAttentionInboxClickItemRevealsThread(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 1 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 1 条") })
 	if err := tt.Click("待你处理"); err != nil {
 		t.Fatalf("点击入口失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("会话1卡住") })
+	waitFor(t, tt, func() bool { return hasText(tt, "会话1卡住") })
 
 	if err := tt.Click("会话1卡住"); err != nil {
 		t.Fatalf("点击条目失败: %v", err)
 	}
 	waitFor(t, tt, func() bool { return selectedThreadForTest(state) == "t1" })
-	waitFor(t, tt, func() bool { return !tt.HasText("标记已处理") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "标记已处理") })
 	if ids := fake.resolvedIDs(); len(ids) != 0 {
 		t.Fatalf("跳转不应自动标记已处理，实际消解: %v", ids)
 	}
@@ -430,12 +430,12 @@ func TestAttentionInboxKanbanPlanFailedOpensTasks(t *testing.T) {
 	state.openTasksWindowFn = func(view string) { opened <- view }
 	t.Cleanup(func() { state.openTasksWindowFn = nil })
 
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 1 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 1 条") })
 	if err := tt.Click("待你处理"); err != nil {
 		t.Fatalf("点击入口失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("收件箱重构目标") })
-	if !tt.HasText("规划失败") {
+	waitFor(t, tt, func() bool { return hasText(tt, "收件箱重构目标") })
+	if !hasText(tt, "规划失败") {
 		t.Fatalf("分组标题应为「规划失败」，当前文本: %q", tt.Texts())
 	}
 
@@ -450,7 +450,7 @@ func TestAttentionInboxKanbanPlanFailedOpensTasks(t *testing.T) {
 	default:
 		t.Fatalf("点击规划失败事件应打开任务窗口")
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("标记已处理") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "标记已处理") })
 	if ids := fake.resolvedIDs(); len(ids) != 0 {
 		t.Fatalf("跳转不应自动标记已处理，实际消解: %v", ids)
 	}
@@ -465,10 +465,10 @@ func TestAttentionInboxWatchRefreshesCount(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 1 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 1 条") })
 	fake.addItems(attentionItem("a2", "bee_failed", "bee", "t1", "子代理失败", 0))
 	fake.triggerAttentionChange()
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 2 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 2 条") })
 }
 
 // 子代理失败分组在收件箱里以「子代理失败」为标题，标题与条目都不出现内部术语。
@@ -480,15 +480,15 @@ func TestAttentionInboxBeeFailedGroupTitle(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 1 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 1 条") })
 	if err := tt.Click("待你处理"); err != nil {
 		t.Fatalf("点击入口失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("子代理执行出错") })
-	if !tt.HasText("子代理失败") {
+	waitFor(t, tt, func() bool { return hasText(tt, "子代理执行出错") })
+	if !hasText(tt, "子代理失败") {
 		t.Fatalf("分组标题应为「子代理失败」，当前文本: %q", tt.Texts())
 	}
-	if tt.HasText("bee 失败") {
+	if hasText(tt, "bee 失败") {
 		t.Fatalf("分组标题不应显示内部术语，当前文本: %q", tt.Texts())
 	}
 }
@@ -505,18 +505,18 @@ func TestAttentionInboxStewardEntry(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	// 总管会话存在时侧栏只有合并行，浮层要靠行内右侧的未处理数徽标打开。
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 1 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 1 条") })
 	if err := tt.Click("待你处理 1 条"); err != nil {
 		t.Fatalf("点击默认段徽标失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("打开与总管的对话") })
+	waitFor(t, tt, func() bool { return hasText(tt, "打开与总管的对话") })
 
 	if err := tt.Click("打开与总管的对话"); err != nil {
 		t.Fatalf("点击总管入口失败: %v", err)
 	}
 	waitFor(t, tt, func() bool { return selectedThreadForTest(state) == "t1" })
 	// 浮层要跟着收起，事件列表不再显示。
-	waitFor(t, tt, func() bool { return !tt.HasText("标记已处理") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "标记已处理") })
 	if fake.stewardOpenCount() != 0 {
 		t.Fatalf("会话已存在时不应再次创建，实际创建 %d 次", fake.stewardOpenCount())
 	}
@@ -538,18 +538,18 @@ func TestAttentionInboxResolveFailureRollsBack(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 2 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 2 条") })
 	if err := tt.Click("待你处理"); err != nil {
 		t.Fatalf("点击入口失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("会话1出错") })
+	waitFor(t, tt, func() bool { return hasText(tt, "会话1出错") })
 
 	hoverAttentionItem(t, tt, "待处理事项 会话1出错")
 	if err := tt.Click("标记已处理"); err != nil {
 		t.Fatalf("点击标记已处理失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("标记没成功，请重试") })
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 2 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "标记没成功，请重试") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 2 条") })
 
 	st := getAttentionInboxState(state)
 	st.mu.Lock()
@@ -583,11 +583,11 @@ func TestAttentionInboxGroupsThreadNoProgress(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 1 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 1 条") })
 	if err := tt.Click("待你处理"); err != nil {
 		t.Fatalf("点击入口失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("会话1长时间无进展") })
+	waitFor(t, tt, func() bool { return hasText(tt, "会话1长时间无进展") })
 	if !hasExactText(tt, "任务无进展") {
 		t.Fatalf("分组标题应为「任务无进展」，当前文本: %q", tt.Texts())
 	}
@@ -605,12 +605,12 @@ func TestAttentionInboxShowsLoadErrorAndRetry(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理") })
 	if err := tt.Click("待你处理"); err != nil {
 		t.Fatalf("点击入口失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("加载收件箱失败：收件箱坏了") })
-	if tt.HasText("加载中…") {
+	waitFor(t, tt, func() bool { return hasText(tt, "加载收件箱失败：收件箱坏了") })
+	if hasText(tt, "加载中…") {
 		t.Fatalf("加载失败后不应显示加载中，当前文本: %q", tt.Texts())
 	}
 
@@ -620,8 +620,8 @@ func TestAttentionInboxShowsLoadErrorAndRetry(t *testing.T) {
 	if err := tt.Click("重试加载收件箱"); err != nil {
 		t.Fatalf("找不到重试按钮: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("会话1出错") })
-	if tt.HasText("加载收件箱失败：收件箱坏了") {
+	waitFor(t, tt, func() bool { return hasText(tt, "会话1出错") })
+	if hasText(tt, "加载收件箱失败：收件箱坏了") {
 		t.Fatalf("重试成功后应清掉错误行，当前文本: %q", tt.Texts())
 	}
 }
@@ -670,11 +670,11 @@ func TestAttentionInboxActionableBadgeCount(t *testing.T) {
 		t.Cleanup(state.close)
 		tt := ui.NewTester(view, 1000, 700)
 
-		waitFor(t, tt, func() bool { return tt.HasText("待你处理 1 条") })
-		if tt.HasText("待你处理 3 条") {
+		waitFor(t, tt, func() bool { return hasText(tt, "待你处理 1 条") })
+		if hasText(tt, "待你处理 3 条") {
 			t.Fatalf("角标不应被仅结果通知撑大，当前文本: %q", tt.Texts())
 		}
-		if tt.HasText("有新结果") {
+		if hasText(tt, "有新结果") {
 			t.Fatalf("有阻塞待办时不应同时显示信息圆点，当前文本: %q", tt.Texts())
 		}
 	})
@@ -688,11 +688,11 @@ func TestAttentionInboxActionableBadgeCount(t *testing.T) {
 		t.Cleanup(state.close)
 		tt := ui.NewTester(view, 1000, 700)
 
-		waitFor(t, tt, func() bool { return tt.HasText("有新结果") })
+		waitFor(t, tt, func() bool { return hasText(tt, "有新结果") })
 		if !hasExactText(tt, "○") {
 			t.Fatalf("仅结果通知时应显示 ○ 标记，当前文本: %q", tt.Texts())
 		}
-		if tt.HasText("待你处理 1 条") || tt.HasText("待你处理 2 条") || hasExactText(tt, "2") {
+		if hasText(tt, "待你处理 1 条") || hasText(tt, "待你处理 2 条") || hasExactText(tt, "2") {
 			t.Fatalf("仅结果通知时不应显示数字角标，当前文本: %q", tt.Texts())
 		}
 	})
@@ -707,7 +707,7 @@ func TestAttentionInboxActionableBadgeCount(t *testing.T) {
 		t.Cleanup(state.close)
 		tt := ui.NewTester(view, 1000, 700)
 
-		waitFor(t, tt, func() bool { return tt.HasText("待你处理 2 条") })
+		waitFor(t, tt, func() bool { return hasText(tt, "待你处理 2 条") })
 	})
 }
 
@@ -747,12 +747,12 @@ func TestAttentionInboxKindSymbols(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 2 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 2 条") })
 	if err := tt.Click("待你处理"); err != nil {
 		t.Fatalf("点击入口失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("会话出错项") && tt.HasText("等待审批项") && tt.HasText("自动化完成项")
+		return hasText(tt, "会话出错项") && hasText(tt, "等待审批项") && hasText(tt, "自动化完成项")
 	})
 
 	for _, sym := range []string{"▲", "●", "○"} {
@@ -773,8 +773,8 @@ func TestAttentionInboxHoverShortcutHint(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	tt.MoveTo(ui.Point{X: 990, Y: 690})
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 1 条") })
-	if tt.HasText(shortcut) {
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 1 条") })
+	if hasText(tt, shortcut) {
 		t.Fatalf("未悬停时不应显示快捷键提示，当前文本: %q", tt.Texts())
 	}
 
@@ -783,10 +783,10 @@ func TestAttentionInboxHoverShortcutHint(t *testing.T) {
 		t.Fatal("找不到侧栏收件箱入口")
 	}
 	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
-	waitFor(t, tt, func() bool { return tt.HasText(shortcut) })
+	waitFor(t, tt, func() bool { return hasText(tt, shortcut) })
 
 	tt.MoveTo(ui.Point{X: 990, Y: 690})
-	waitFor(t, tt, func() bool { return !tt.HasText(shortcut) })
+	waitFor(t, tt, func() bool { return !hasText(tt, shortcut) })
 
 	setAppReduceMotion(t, true)
 	s := &chatState{client: newAttentionFakeClient()}
@@ -797,7 +797,7 @@ func TestAttentionInboxHoverShortcutHint(t *testing.T) {
 	}, 450, 300, ui.TesterOptions{ReduceMotion: true})
 	pt.MoveTo(ui.Point{X: 440, Y: 290})
 	pt.Frame()
-	if pt.HasText(shortcut) {
+	if hasText(pt, shortcut) {
 		t.Fatalf("浮层标题行未悬停时不应显示快捷键提示，当前文本: %q", pt.Texts())
 	}
 	hr, ok := pt.Find("待你处理")
@@ -805,10 +805,10 @@ func TestAttentionInboxHoverShortcutHint(t *testing.T) {
 		t.Fatal("找不到浮层标题行")
 	}
 	pt.MoveTo(ui.Point{X: hr.X + hr.W/2, Y: hr.Y + hr.H/2})
-	waitFor(t, pt, func() bool { return pt.HasText(shortcut) })
+	waitFor(t, pt, func() bool { return hasText(pt, shortcut) })
 	pt.MoveTo(ui.Point{X: 440, Y: 290})
 	pt.Frame()
-	if pt.HasText(shortcut) {
+	if hasText(pt, shortcut) {
 		t.Fatalf("移出浮层标题行后应隐藏快捷键提示，当前文本: %q", pt.Texts())
 	}
 }

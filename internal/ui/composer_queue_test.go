@@ -374,7 +374,7 @@ func TestComposer_StopKeepsContinueThroughRunningUpdates(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 	waitChatReady(t, tt)
 	fake.TriggerRunningUpdate("t1", true)
-	waitFor(t, tt, func() bool { return tt.HasText("停止") })
+	waitFor(t, tt, func() bool { return hasText(tt, "停止") })
 	tt.Key(ui.Cmd, ui.KeyPeriod)
 	waitFor(t, tt, func() bool {
 		s.mu.Lock()
@@ -385,12 +385,12 @@ func TestComposer_StopKeepsContinueThroughRunningUpdates(t *testing.T) {
 	// 停止确认后，流中仍可能残留同一轮运行中的消息。
 	fake.TriggerRunningUpdate("t1", true)
 	fake.TriggerRunningUpdate("t1", false)
-	waitFor(t, tt, func() bool { return tt.HasText("继续") })
+	waitFor(t, tt, func() bool { return hasText(tt, "继续") })
 
 	// 真正开始新一轮时才应清掉旧的继续入口。
 	fake.TriggerRunningUpdate("t1", true)
 	fake.TriggerRunningUpdate("t1", false)
-	waitFor(t, tt, func() bool { return !tt.HasText("继续") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "继续") })
 }
 
 type retryContinueClient struct{ *FakeClient }
@@ -415,7 +415,7 @@ func continueCapsuleText(kind continuePillKind) string {
 func visibleContinueCapsuleText(tt *ui.Tester) string {
 	for _, kind := range []continuePillKind{continuePillInterrupted, continuePillFailed} {
 		text := continueCapsuleText(kind)
-		if tt.HasText(text) {
+		if hasText(tt, text) {
 			return text
 		}
 	}
@@ -568,7 +568,7 @@ func TestComposer_RunningCmdReturnEnqueues(t *testing.T) {
 	// 运行中的提示已并入占位符：卡片顶部不再有独立的运行提示行。
 	waitFor(t, tt, func() bool {
 		_, running := tt.Find("停止")
-		return running && !tt.HasText("运行中：⌘Return 加入队列，⌘. 停止")
+		return running && !hasText(tt, "运行中：⌘Return 加入队列，⌘. 停止")
 	})
 	// 占位符文本不进 labels，HasText 读不到，这里直接断言返回值。
 	if got := composerPlaceholder("build", true, sendStateQueue, "", config.ComposerSendKeyEnter); got != "回复中 · Enter 加入队列，"+shortcutDisplay("⌘.")+" 停止" {
@@ -626,16 +626,16 @@ func TestComposer_RunningCmdReturnEnqueues(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("排队 2") || tt.HasText("排队 1")
+		return hasText(tt, "排队 2") || hasText(tt, "排队 1")
 	})
-	if !tt.HasText("立即发送") {
-		if tt.HasText("排队 2") {
+	if !hasText(tt, "立即发送") {
+		if hasText(tt, "排队 2") {
 			_ = tt.Click("排队 2")
-		} else if tt.HasText("排队 1") {
+		} else if hasText(tt, "排队 1") {
 			_ = tt.Click("排队 1")
 		}
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("task 1") && tt.HasText("立即发送") })
+	waitFor(t, tt, func() bool { return hasText(tt, "task 1") && hasText(tt, "立即发送") })
 }
 
 // TestComposer_RunningStopKeyPeriod 测试运行中无字时显示“停止”，按 ⌘. 后 interruptCalls 加 1。
@@ -647,7 +647,7 @@ func TestComposer_RunningStopKeyPeriod(t *testing.T) {
 
 	fake.TriggerRunningUpdate("t1", true)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("停止")
+		return hasText(tt, "停止")
 	})
 
 	tt.Key(ui.Cmd, ui.KeyPeriod)
@@ -668,7 +668,7 @@ func TestComposer_InterruptedContinue(t *testing.T) {
 
 	fake.TriggerRunningUpdate("t1", true)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("停止")
+		return hasText(tt, "停止")
 	})
 
 	// 按 ⌘. 触发中断
@@ -685,7 +685,7 @@ func TestComposer_InterruptedContinue(t *testing.T) {
 	// 出现“继续”按钮：中断后胶囊文案是「上一轮已中断 · 继续」。
 	continueText := continueCapsuleText(continuePillInterrupted)
 	waitFor(t, tt, func() bool {
-		return tt.HasText(continueText)
+		return hasText(tt, continueText)
 	})
 
 	// 点击“继续”
@@ -702,7 +702,7 @@ func TestComposer_InterruptedContinue(t *testing.T) {
 
 	// “继续”随之消失
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("继续")
+		return !hasText(tt, "继续")
 	})
 }
 
@@ -718,7 +718,7 @@ func TestComposer_QueueBubbleActions(t *testing.T) {
 	})
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("排队 1")
+		return hasText(tt, "排队 1")
 	})
 
 	if err := tt.Click("排队 1"); err != nil {
@@ -726,7 +726,7 @@ func TestComposer_QueueBubbleActions(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("follow up bubble") && tt.HasText("立即发送") && tt.HasText("删除")
+		return hasText(tt, "follow up bubble") && hasText(tt, "立即发送") && hasText(tt, "删除")
 	})
 	finishUnfold(tt)
 
@@ -743,7 +743,7 @@ func TestComposer_QueueBubbleActions(t *testing.T) {
 	fake.setQueue("t1", []QueuedFollowUp{{ID: "q2", Text: "second bubble"}})
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("second bubble") && tt.HasText("删除")
+		return hasText(tt, "second bubble") && hasText(tt, "删除")
 	})
 
 	if err := tt.Click("删除"); err != nil {
@@ -757,7 +757,7 @@ func TestComposer_QueueBubbleActions(t *testing.T) {
 	})
 
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("second bubble")
+		return !hasText(tt, "second bubble")
 	})
 }
 
@@ -821,9 +821,9 @@ func TestComposer_Conflict_PendingApprovalCmdReturnApprovesOnly(t *testing.T) {
 
 	// 待审批到达后审批卡片出现；草稿为空时禁用原因只在输入框占位符里，不再占卡片顶部一行。
 	waitFor(t, tt, func() bool {
-		return tt.HasText("执行命令 · Bash")
+		return hasText(tt, "执行命令 · Bash")
 	})
-	if tt.HasText("存在待处理的审批请求") {
+	if hasText(tt, "存在待处理的审批请求") {
 		t.Fatal("disabled reason should be shown in the placeholder, not as a top row")
 	}
 

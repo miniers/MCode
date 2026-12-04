@@ -60,7 +60,7 @@ func TestComposerMCPMenu_AppliesThreadDisabledKeys(t *testing.T) {
 
 	// 二级页列出扫描到的服务。
 	waitFor(t, tt, func() bool {
-		return tt.HasText("demo · codex") && tt.HasText("other · codex")
+		return hasText(tt, "demo · codex") && hasText(tt, "other · codex")
 	})
 
 	if err := tt.Click("demo · codex"); err != nil {
@@ -104,7 +104,7 @@ func TestComposerMCPMenu_UnsupportedProviderIsNoted(t *testing.T) {
 	if err := tt.Click("添加附件"); err != nil {
 		t.Fatalf("打开附件浮层失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("不支持") })
+	waitFor(t, tt, func() bool { return hasText(tt, "不支持") })
 
 	// 不支持时入口置灰，点了也进不去二级页，更不会下发任何写入。
 	_ = tt.Click("MCP 服务器")
@@ -114,7 +114,7 @@ func TestComposerMCPMenu_UnsupportedProviderIsNoted(t *testing.T) {
 	if calls != 0 {
 		t.Fatalf("不支持的 Agent 不应下发 MCP 设置，got %d 次", calls)
 	}
-	if tt.HasText("demo · omp") || tt.HasText("应用") {
+	if hasText(tt, "demo · omp") || hasText(tt, "应用") {
 		t.Fatal("不支持的 Agent 不应打开勾选页")
 	}
 }

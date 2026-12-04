@@ -25,7 +25,7 @@ func TestBeeMessageRetentionSwitch(t *testing.T) {
 	if !st.cfg.Retention.BeeMessagesEnabled() {
 		t.Fatalf("默认应显示为开启")
 	}
-	if !tt.HasText("自动压缩历史消息") {
+	if !hasText(tt, "自动压缩历史消息") {
 		t.Fatalf("会话页缺少子代理消息保留行: %v", tt.Texts())
 	}
 	if err := tt.Click(beeRetentionSwitchLabel); err != nil {

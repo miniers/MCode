@@ -66,7 +66,7 @@ func TestUIReview29SessionStatsConcurrentSwarm(t *testing.T) {
 	close(stop)
 	wg.Wait()
 
-	if !tt.HasText("估算费用") {
+	if !hasText(tt, "估算费用") {
 		t.Fatalf("会话统计应保留估算费用行: %v", tt.Texts())
 	}
 	if hasExactText(tt, "费用") {
@@ -118,7 +118,7 @@ func TestUIReview29CreditsErrorAndRetry(t *testing.T) {
 	if err := tt.Click("额度 " + s.providerDisplayName(th.Provider)); err != nil {
 		t.Fatalf("打开额度弹层失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("credits boom") })
+	waitFor(t, tt, func() bool { return hasText(tt, "credits boom") })
 
 	client.mu.Lock()
 	hasDeadline := client.hasDeadl
@@ -147,7 +147,7 @@ func TestUIReview29CreditsErrorAndRetry(t *testing.T) {
 		tt2 := ui.NewTester(func() {
 			renderUsagePanel(s2, &Thread{ID: "t2", Provider: "deepseek"})
 		}, 400, 400)
-		waitFor(t, tt2, func() bool { return tt2.HasText("credits boom") })
+		waitFor(t, tt2, func() bool { return hasText(tt2, "credits boom") })
 	})
 
 	t.Run("settingsRPCTimeout triggers deadline error", func(t *testing.T) {
@@ -164,7 +164,7 @@ func TestUIReview29CreditsErrorAndRetry(t *testing.T) {
 		tt3 := ui.NewTester(func() {
 			renderUsagePanel(s3, &Thread{ID: "t3", Provider: "deepseek"})
 		}, 400, 400)
-		waitFor(t, tt3, func() bool { return tt3.HasText("余额读取超时") })
+		waitFor(t, tt3, func() bool { return hasText(tt3, "余额读取超时") })
 	})
 }
 
@@ -214,7 +214,7 @@ func TestUIReview29ReduceMotionEndsImmediately(t *testing.T) {
 		}, 240, 120, options)
 		depth.Set(1)
 		tt.Frame()
-		if !tt.HasText("模型列表页") {
+		if !hasText(tt, "模型列表页") {
 			t.Fatal("模型选择器翻页未渲染目标页")
 		}
 		if tt.FrameRequested() {

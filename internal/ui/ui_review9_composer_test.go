@@ -129,9 +129,9 @@ func TestUIReview9ModelPickerResetOnSwitch(t *testing.T) {
 	s, view := buildRoot(fake)
 	t.Cleanup(s.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("会话一") })
+	waitFor(t, tt, func() bool { return hasText(tt, "会话一") })
 
-	waitFor(t, tt, func() bool { return tt.HasText("选择模型") })
+	waitFor(t, tt, func() bool { return hasText(tt, "选择模型") })
 	if err := tt.Click("选择模型"); err != nil {
 		t.Fatalf("打开模型弹层失败: %v", err)
 	}
@@ -198,7 +198,7 @@ func TestUIReview9PlanPillCached(t *testing.T) {
 	if afterMsg <= before {
 		t.Fatalf("messagesRev 增长后构建计数应增长: before=%d, after=%d", before, afterMsg)
 	}
-	if !tt.HasText("第二项") || !tt.HasText("1/2") {
+	if !hasText(tt, "第二项") || !hasText(tt, "1/2") {
 		t.Fatalf("更新后的待办胶囊文案未刷新: %v", tt.Texts())
 	}
 
@@ -227,10 +227,10 @@ func TestUIReview9TrimmedLabelsAndAttachmentTags(t *testing.T) {
 		return s.composerFocused
 	})
 
-	if !tt.HasText("GO") {
+	if !hasText(tt, "GO") {
 		t.Fatalf("带扩展名的非图片附件应显示扩展名色标 GO，texts=%v", tt.Texts())
 	}
-	if !tt.HasText("FILE") {
+	if !hasText(tt, "FILE") {
 		t.Fatalf("无扩展名的非图片附件应保留 FILE tag，texts=%v", tt.Texts())
 	}
 }

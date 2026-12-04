@@ -51,11 +51,11 @@ func TestMagpieNewGatewayHidesQuotaRow(t *testing.T) {
 	}, 1200, 4000)
 	tt.Frame()
 
-	if !tt.HasText("名称") {
+	if !hasText(tt, "名称") {
 		t.Fatalf("新建网关表单未渲染：%v", tt.Texts())
 	}
 	for _, forbidden := range []string{"菜单栏额度", "刷新供应商", "保存后可选"} {
-		if tt.HasText(forbidden) {
+		if hasText(tt, forbidden) {
 			t.Fatalf("新建网关不应出现 %q：%v", forbidden, tt.Texts())
 		}
 	}
@@ -80,7 +80,7 @@ func TestModelsCatalogNoReadonlyLabel(t *testing.T) {
 	}, 1000, 4000)
 	panel.Frame()
 
-	if !panel.HasText("Claude 测试模型") {
+	if !hasText(panel, "Claude 测试模型") {
 		t.Fatalf("模型目录未渲染：%v", panel.Texts())
 	}
 	for _, txt := range panel.Texts() {

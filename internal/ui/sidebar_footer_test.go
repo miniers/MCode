@@ -12,7 +12,7 @@ func TestSidebarFooterLabels(t *testing.T) {
 	state, view := buildRoot(NewFakeClient(), WithSettings(settingsTestDir(t), nil))
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
 	for _, label := range []string{"添加项目", "任务", "自动化", "设置"} {
 		if _, ok := tt.Find(label); !ok {
 			t.Errorf("找不到底栏按钮 %q", label)
@@ -37,14 +37,14 @@ func TestSidebarFooter_WorkspaceButtons(t *testing.T) {
 			tt := ui.NewTester(view, 1000, 700)
 			waitFor(t, tt, func() bool {
 				_, ok := tt.Find(tc.label)
-				return tt.HasText("测试会话1") && ok
+				return hasText(tt, "测试会话1") && ok
 			})
 
 			if err := tt.Click(tc.label); err != nil {
 				t.Fatalf("点击底栏 %q 失败: %v", tc.label, err)
 			}
 			waitFor(t, tt, func() bool {
-				return tt.HasText(tc.empty)
+				return hasText(tt, tc.empty)
 			})
 		})
 	}
@@ -144,8 +144,8 @@ func TestEmptyChatAddProject(t *testing.T) {
 	state, view := buildRoot(fake)
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("暂无项目") })
-	if tt.HasText("新用户引导") || tt.HasText("选择或新建一个会话") {
+	waitFor(t, tt, func() bool { return hasText(tt, "暂无项目") })
+	if hasText(tt, "新用户引导") || hasText(tt, "选择或新建一个会话") {
 		t.Fatalf("无项目时应显示添加项目入口: %q", tt.Texts())
 	}
 	count := 0
@@ -165,7 +165,7 @@ func TestEmptyChatAddProjectCloneClosesPopover(t *testing.T) {
 	state, view := buildRoot(fake)
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("暂无项目") })
+	waitFor(t, tt, func() bool { return hasText(tt, "暂无项目") })
 	clicked := false
 	for _, node := range tt.AccessAll() {
 		if node.Role == ui.RoleButton && node.Name == "添加项目" && node.Bounds.X > SidebarDefaultWidth {
@@ -177,7 +177,7 @@ func TestEmptyChatAddProjectCloneClosesPopover(t *testing.T) {
 	if !clicked {
 		t.Fatal("找不到主区域添加项目按钮")
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("从 GitHub 克隆…") })
+	waitFor(t, tt, func() bool { return hasText(tt, "从 GitHub 克隆…") })
 	if err := tt.Click("从 GitHub 克隆…"); err != nil {
 		t.Fatalf("点击克隆失败: %v", err)
 	}
@@ -273,7 +273,7 @@ func TestSidebarFooterUnified(t *testing.T) {
 			tt := ui.NewTester(func() { renderSidebarBottomBar(s) }, 280, 100)
 			tt.Frame()
 
-			if tt.HasText("0") {
+			if hasText(tt, "0") {
 				t.Fatalf("任务角标计数为 0 时不应显示: texts=%q", tt.Texts())
 			}
 			if _, ok := tt.Find("0"); ok {

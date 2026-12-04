@@ -106,7 +106,7 @@ func TestSettingsSearchCustomEndpointRows(t *testing.T) {
 				renderProviderAddSheetBody(st, nil)
 			}, 900, 1000)
 			tt.Frame()
-			if !tt.HasText(tc.label) || st.jumpToItemID != "" || st.highlightItemID != tc.row {
+			if !hasText(tt, tc.label) || st.jumpToItemID != "" || st.highlightItemID != tc.row {
 				t.Errorf("目标行未渲染或未消费定位：label=%q jump=%q highlight=%q", tc.label, st.jumpToItemID, st.highlightItemID)
 			}
 		})

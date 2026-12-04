@@ -114,7 +114,7 @@ func TestSettingsPageAppearance_Tree(t *testing.T) {
 	}
 
 	// 原高级区的行已经并入普通分节，页面底部不该再有折叠入口。
-	if tt.HasText("高级（3 项）") {
+	if hasText(tt, "高级（3 项）") {
 		t.Fatalf("外观页不该再有高级折叠区: %v", tt.Texts())
 	}
 
@@ -137,11 +137,11 @@ func TestSettingsAppearance_FontSettingsMoved(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	tt := ui.NewTester(func() { renderPageAppearance(st) }, 1000, 3000)
 	for _, title := range []string{"文字大小", "代码字号", "终端字号", "编辑器字号"} {
-		if tt.HasText(title) {
+		if hasText(tt, title) {
 			t.Fatalf("外观页仍有旧字号行 %s", title)
 		}
 	}
-	if !tt.HasText("编辑主题") {
+	if !hasText(tt, "编辑主题") {
 		t.Fatal("缺少主题入口")
 	}
 }

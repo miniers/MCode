@@ -54,7 +54,7 @@ func TestUIReview30LocalFilePreviewCache(t *testing.T) {
 			})
 		}, 800, 600)
 		tt.Frame()
-		if !tt.HasText("func FirstCachedLine() {}") {
+		if !hasText(tt, "func FirstCachedLine() {}") {
 			t.Fatalf("首帧未渲染文本预览，texts=%v", tt.Texts())
 		}
 
@@ -64,13 +64,13 @@ func TestUIReview30LocalFilePreviewCache(t *testing.T) {
 		tick.Set(1)
 		tt.Frame()
 		tt.Frame()
-		if !tt.HasText("func FirstCachedLine() {}") {
+		if !hasText(tt, "func FirstCachedLine() {}") {
 			t.Fatalf("删掉文件后第二帧起仍应返回缓存内容，texts=%v", tt.Texts())
 		}
 
 		dest.Set(file2)
 		tt.Frame()
-		if !tt.HasText("func SecondReloadedLine() {}") {
+		if !hasText(tt, "func SecondReloadedLine() {}") {
 			t.Fatalf("切换路径后应重新加载新文件，texts=%v", tt.Texts())
 		}
 	})

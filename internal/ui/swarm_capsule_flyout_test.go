@@ -59,10 +59,10 @@ func TestSwarmCapsuleFlyout(t *testing.T) {
 
 	menu := ui.NewTester(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-"+key), swarmCapsulePopoverWidth, 2000)
 	menu.Frame()
-	if !menu.HasText("长汇报正文，用于确认内容按自然高度展开。") {
+	if !hasText(menu, "长汇报正文，用于确认内容按自然高度展开。") {
 		t.Fatalf("浮层内容缺失: %v", menu.Texts())
 	}
-	if !menu.HasText("自然高度末尾标记") {
+	if !hasText(menu, "自然高度末尾标记") {
 		t.Fatal("长汇报正文未完整渲染")
 	}
 	if bounds, ok := menu.Find("自然高度末尾标记"); !ok || bounds.Y <= 520 {
@@ -127,7 +127,7 @@ func TestSwarmReportCapsuleFlyout(t *testing.T) {
 	}
 	menu := ui.NewTester(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-report-flyout-message#0"), swarmCapsulePopoverWidth, 600)
 	menu.Frame()
-	if !menu.HasText("解析器已修复") {
+	if !hasText(menu, "解析器已修复") {
 		t.Fatalf("汇报浮层内容缺失: %v", menu.Texts())
 	}
 }
@@ -143,10 +143,10 @@ func TestSwarmReportPopoverFooterLayout(t *testing.T) {
 
 	assertLayout := func(t *testing.T, tt *ui.Tester) {
 		t.Helper()
-		if tt.HasText("任务目标") || tt.HasText("工作汇报") {
+		if hasText(tt, "任务目标") || hasText(tt, "工作汇报") {
 			t.Fatalf("不应再出现「任务目标」或「工作汇报」前缀: %v", tt.Texts())
 		}
-		if !tt.HasText(taskText) {
+		if !hasText(tt, taskText) {
 			t.Fatalf("任务引用条内容缺失: %v", tt.Texts())
 		}
 		if _, ok := tt.Find("18 次工具调用"); !ok {

@@ -19,7 +19,7 @@ func TestUIReview7SidebarKeyboard(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("第一会话") && tt.HasText("第二会话")
+		return hasText(tt, "第一会话") && hasText(tt, "第二会话")
 	})
 
 	for i := 0; i < 64 && !tt.Focused("打开会话 第二会话"); i++ {

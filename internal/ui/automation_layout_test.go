@@ -13,11 +13,11 @@ func TestAutomationLayoutHistoryIsDefaultAndReadOnly(t *testing.T) {
 	fake := NewFakeClient()
 	fake.SetAutomations([]Automation{testAutomation("auto-1", "p1")})
 	tt, _ := newWorkspaceTester(t, fake, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText("auto-1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "auto-1") })
 	if err := tt.Click("auto-1"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("暂无运行记录") })
+	waitFor(t, tt, func() bool { return hasText(tt, "暂无运行记录") })
 	if _, ok := tt.Find("automation-name-input"); ok {
 		t.Fatal("查看记录时出现编辑器")
 	}
@@ -51,7 +51,7 @@ func TestAutomationLayoutFilterAndUnreadTotal(t *testing.T) {
 func TestAutomationLayoutEditorDismiss(t *testing.T) {
 	fake := NewFakeClient()
 	tt, s := newWorkspaceTester(t, fake, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText("此项目没有自动化") || tt.HasText("还没有自动化") })
+	waitFor(t, tt, func() bool { return hasText(tt, "此项目没有自动化") || hasText(tt, "还没有自动化") })
 	requestNewAutomation(s, "p1", nil)
 	waitFor(t, tt, func() bool { return tt.Focused("automation-name-input") })
 	if err := tt.Click("取消编辑"); err != nil {
@@ -64,7 +64,7 @@ func TestAutomationLayoutEditorDismiss(t *testing.T) {
 	if err := tt.Click("取消编辑"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("放弃未保存的修改？") })
+	waitFor(t, tt, func() bool { return hasText(tt, "放弃未保存的修改？") })
 	if !getAutomationState(s).editorOpen {
 		t.Fatal("未确认便关闭了有修改的编辑器")
 	}
@@ -77,7 +77,7 @@ func TestAutomationLayoutEditorDismiss(t *testing.T) {
 func TestAutomationLayoutCreatePaused(t *testing.T) {
 	fake := NewFakeClient()
 	tt, s := newWorkspaceTester(t, fake, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText("此项目没有自动化") || tt.HasText("还没有自动化") })
+	waitFor(t, tt, func() bool { return hasText(tt, "此项目没有自动化") || hasText(tt, "还没有自动化") })
 	requestNewAutomation(s, "p1", nil)
 	waitFor(t, tt, func() bool { return tt.Focused("automation-name-input") })
 	tt.Type("暂停任务")
@@ -118,15 +118,15 @@ func TestAutomationLayoutNarrowReturnKeepsSelection(t *testing.T) {
 		return len(s.projects) > 0
 	})
 	s.openWorkspace("automations")
-	waitFor(t, tt, func() bool { return tt.HasText("auto-1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "auto-1") })
 	if err := tt.Click("auto-1"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("← 自动化") })
+	waitFor(t, tt, func() bool { return hasText(tt, "← 自动化") })
 	if err := tt.Click("← 自动化"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("自动化项 auto-1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "自动化项 auto-1") })
 	if as := getAutomationState(s); as.selectedID != "auto-1" || as.narrowDetail {
 		t.Fatal("返回列表时丢失选中项")
 	}
@@ -140,8 +140,8 @@ func (c *failedAutomationListClient) Automations(context.Context, string) ([]Aut
 
 func TestAutomationLayoutLoadError(t *testing.T) {
 	tt, _ := newWorkspaceTester(t, &failedAutomationListClient{NewFakeClient()}, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText("加载失败") && tt.HasText("重试") })
-	if tt.HasText("还没有自动化") || tt.HasText("未找到") {
+	waitFor(t, tt, func() bool { return hasText(tt, "加载失败") && hasText(tt, "重试") })
+	if hasText(tt, "还没有自动化") || hasText(tt, "未找到") {
 		t.Fatal("加载失败被误认为空列表或筛选无结果")
 	}
 }
@@ -165,7 +165,7 @@ func (c *delayedAutomationPreviewClient) PreviewAutomationSchedule(_ context.Con
 func TestAutomationLayoutPreviewDiscardsLateResult(t *testing.T) {
 	client := &delayedAutomationPreviewClient{FakeClient: NewFakeClient(), started: make(chan int, 2), release: make(chan struct{}), finished: make(chan struct{})}
 	tt, s := newWorkspaceTester(t, client, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText("此项目没有自动化") || tt.HasText("还没有自动化") })
+	waitFor(t, tt, func() bool { return hasText(tt, "此项目没有自动化") || hasText(tt, "还没有自动化") })
 	as := getAutomationState(s)
 	as.resetToNewAutomation(s)
 	as.intervalInput = "1"

@@ -146,13 +146,13 @@ func TestSwarmBeeRow_RenderTags(t *testing.T) {
 		renderSwarmBeeRow(s, bee, 0)
 	}, 800, 600)
 
-	if !tt.HasText("指定模型") {
+	if !hasText(tt, "指定模型") {
 		t.Errorf("expected rendered bee row to include '指定模型'")
 	}
-	if !tt.HasText("越权写入") {
+	if !hasText(tt, "越权写入") {
 		t.Errorf("expected rendered bee row to include '越权写入'")
 	}
-	if !tt.HasText("claude-3-5-sonnet") {
+	if !hasText(tt, "claude-3-5-sonnet") {
 		t.Errorf("expected rendered bee row to include short model 'claude-3-5-sonnet'")
 	}
 }
@@ -175,13 +175,13 @@ func TestSwarmReportEntryCard_RenderTags(t *testing.T) {
 		renderSwarmReportEntryCard(s, nil, "msg-1", 0, entry)
 	}, 800, 600)
 
-	if !tt.HasText("指定模型") {
+	if !hasText(tt, "指定模型") {
 		t.Errorf("expected report entry card to include '指定模型'")
 	}
-	if !tt.HasText("越权写入") {
+	if !hasText(tt, "越权写入") {
 		t.Errorf("expected report entry card to include '越权写入'")
 	}
-	if !tt.HasText("高（已核实）") {
+	if !hasText(tt, "高（已核实）") {
 		t.Errorf("expected report entry card to include credibility '高（已核实）'")
 	}
 }
@@ -206,7 +206,7 @@ func TestSwarmBeeRow_CredibilityBadge(t *testing.T) {
 		renderSwarmBeeRow(s, beeFull, 0)
 	}, 800, 600)
 
-	if !ttFull.HasText("3/3") {
+	if !hasText(ttFull, "3/3") {
 		t.Errorf("expected rendered bee row to include '3/3'")
 	}
 
@@ -227,7 +227,7 @@ func TestSwarmBeeRow_CredibilityBadge(t *testing.T) {
 		renderSwarmBeeRow(s, beePartial, 0)
 	}, 800, 600)
 
-	if !ttPartial.HasText("2/3") {
+	if !hasText(ttPartial, "2/3") {
 		t.Errorf("expected rendered bee row to include '2/3'")
 	}
 
@@ -248,7 +248,7 @@ func TestSwarmBeeRow_CredibilityBadge(t *testing.T) {
 		renderSwarmBeeRow(s, beeViolation, 0)
 	}, 800, 600)
 
-	if ttViolation.HasText("3/3") {
+	if hasText(ttViolation, "3/3") {
 		t.Errorf("expected rendered bee row with ReadOnlyViolation NOT to include '3/3'")
 	}
 }

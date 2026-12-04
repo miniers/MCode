@@ -624,7 +624,7 @@ func TestSettingsNav_ItemJumpAndHighlight(t *testing.T) {
 
 	st.navSearch.Set("排队")
 	tt.Frame()
-	if !tt.HasText("运行中排队消息") {
+	if !hasText(tt, "运行中排队消息") {
 		t.Fatalf("导航里没有列出命中项「运行中排队消息」: %v", tt.Texts())
 	}
 

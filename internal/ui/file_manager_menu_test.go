@@ -27,7 +27,7 @@ func fileManagerTestShowList(s *chatState) bool {
 // 右键文件行弹出菜单，菜单项按当前能力拼装，「复制相对路径」写入剪贴板。
 func TestFileManagerEntryMenuCopyRelativePath(t *testing.T) {
 	_, _, tt := openFileManagerForTest(t)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	if err := tt.RightClick("a.txt"); err != nil {
 		t.Fatalf("right click file row failed: %v", err)
@@ -57,7 +57,7 @@ func TestFileManagerEntryMenuCopyRelativePath(t *testing.T) {
 // 头部「新建」按钮打开菜单，新建文件成功后关闭弹窗、刷新列表并打开新文件的 tab。
 func TestFileManagerNewFileDialogCreatesAndOpens(t *testing.T) {
 	fake, s, tt := openFileManagerForTest(t)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	if err := tt.Click("新建文件或文件夹"); err != nil {
 		t.Fatalf("click new button failed: %v", err)
@@ -65,7 +65,7 @@ func TestFileManagerNewFileDialogCreatesAndOpens(t *testing.T) {
 	if err := tt.ChooseMenuItem("新建文件…"); err != nil {
 		t.Fatalf("choose new file failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return fileManagerOpsOpen(s) && tt.HasText("新建文件") })
+	waitFor(t, tt, func() bool { return fileManagerOpsOpen(s) && hasText(tt, "新建文件") })
 
 	tt.Command("selectAll")
 	tt.Type("new.txt")
@@ -82,7 +82,7 @@ func TestFileManagerNewFileDialogCreatesAndOpens(t *testing.T) {
 // 名字里带斜杠时弹窗就地报错，不发请求。
 func TestFileManagerNewFileRejectsSlash(t *testing.T) {
 	fake, s, tt := openFileManagerForTest(t)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	if err := tt.Click("新建文件或文件夹"); err != nil {
 		t.Fatalf("click new button failed: %v", err)
@@ -90,13 +90,13 @@ func TestFileManagerNewFileRejectsSlash(t *testing.T) {
 	if err := tt.ChooseMenuItem("新建文件…"); err != nil {
 		t.Fatalf("choose new file failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return fileManagerOpsOpen(s) && tt.HasText("文件名") })
+	waitFor(t, tt, func() bool { return fileManagerOpsOpen(s) && hasText(tt, "文件名") })
 
 	tt.Command("selectAll")
 	tt.Type("bad/name")
 	tt.Key(0, ui.KeyEnter)
 
-	waitFor(t, tt, func() bool { return tt.HasText("名字不能包含斜杠") })
+	waitFor(t, tt, func() bool { return hasText(tt, "名字不能包含斜杠") })
 	if calls := fake.FileOpCalls(); len(calls) != 0 {
 		t.Fatalf("校验失败时不应发请求，得到 %v", calls)
 	}
@@ -111,13 +111,13 @@ func TestFileManagerNewFileRejectsSlash(t *testing.T) {
 func TestFileManagerRenameUpdatesTabPath(t *testing.T) {
 	fake, s, tt := openFileManagerForTest(t)
 	fake.SetFiles([]FileMatch{{Name: "b.go", Path: "sub/b.go"}})
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	if err := tt.Click("搜索文件"); err != nil {
 		t.Fatalf("click search input failed: %v", err)
 	}
 	tt.Type("b.go")
-	waitFor(t, tt, func() bool { return tt.HasText("sub/b.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sub/b.go") })
 
 	if err := tt.Click("sub/b.go"); err != nil {
 		t.Fatalf("click search result failed: %v", err)
@@ -127,7 +127,7 @@ func TestFileManagerRenameUpdatesTabPath(t *testing.T) {
 	if err := tt.Click("返回文件树"); err != nil {
 		t.Fatalf("click back to list failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("sub/b.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sub/b.go") })
 
 	if err := tt.RightClick("sub/b.go"); err != nil {
 		t.Fatalf("right click result row failed: %v", err)
@@ -155,13 +155,13 @@ func TestFileManagerRenameUpdatesTabPath(t *testing.T) {
 func TestFileManagerTrashClosesTabAndKeepsDialogOnError(t *testing.T) {
 	fake, s, tt := openFileManagerForTest(t)
 	fake.SetFiles([]FileMatch{{Name: "b.go", Path: "sub/b.go"}})
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	if err := tt.Click("搜索文件"); err != nil {
 		t.Fatalf("click search input failed: %v", err)
 	}
 	tt.Type("b.go")
-	waitFor(t, tt, func() bool { return tt.HasText("sub/b.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sub/b.go") })
 	if err := tt.Click("sub/b.go"); err != nil {
 		t.Fatalf("click search result failed: %v", err)
 	}
@@ -169,7 +169,7 @@ func TestFileManagerTrashClosesTabAndKeepsDialogOnError(t *testing.T) {
 	if err := tt.Click("返回文件树"); err != nil {
 		t.Fatalf("click back to list failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("sub/b.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sub/b.go") })
 
 	if err := tt.RightClick("sub/b.go"); err != nil {
 		t.Fatalf("right click result row failed: %v", err)
@@ -177,13 +177,13 @@ func TestFileManagerTrashClosesTabAndKeepsDialogOnError(t *testing.T) {
 	if err := tt.ChooseMenuItem(trashActionLabel() + "…"); err != nil {
 		t.Fatalf("choose trash failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("确定把 sub/b.go " + trashActionLabel() + "吗？") })
+	waitFor(t, tt, func() bool { return hasText(tt, "确定把 sub/b.go "+trashActionLabel()+"吗？") })
 
 	fake.SetFileOpsError(errors.New("删除失败"))
 	if err := tt.Click("确认" + trashActionLabel()); err != nil {
 		t.Fatalf("click confirm trash failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("删除失败") })
+	waitFor(t, tt, func() bool { return hasText(tt, "删除失败") })
 	if !fileManagerOpsOpen(s) {
 		t.Fatal("删除失败后弹窗应保持打开")
 	}
@@ -209,7 +209,7 @@ func TestFileManagerTrashClosesTabAndKeepsDialogOnError(t *testing.T) {
 // tab 右键菜单：关闭其他只留目标 tab，全部关闭清空 tab 并回到目录列表。
 func TestFileManagerTabMenuCloseOthersAndAll(t *testing.T) {
 	_, s, tt := openFileManagerForTest(t)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	// 「打开」是固定打开（非临时 tab），后面点开的 b.go 才会另开一个 tab。
 	if err := tt.RightClick("a.txt"); err != nil {
@@ -226,7 +226,7 @@ func TestFileManagerTabMenuCloseOthersAndAll(t *testing.T) {
 	if err := tt.Click("sub"); err != nil {
 		t.Fatalf("click sub dir failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("b.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "b.go") })
 	tt.Advance(motionUnfold + time.Second)
 	if err := tt.Click("b.go"); err != nil {
 		t.Fatalf("click b.go failed: %v", err)
@@ -267,7 +267,7 @@ func TestFileManagerTabMenuCloseOthersAndAll(t *testing.T) {
 // 受保护条目只给只读操作，不出现写操作菜单项。
 func TestFileManagerProtectedEntryHidesWriteItems(t *testing.T) {
 	_, _, tt := openFileManagerForTest(t)
-	waitFor(t, tt, func() bool { return tt.HasText("secret.env") })
+	waitFor(t, tt, func() bool { return hasText(tt, "secret.env") })
 
 	if err := tt.RightClick("secret.env"); err != nil {
 		t.Fatalf("right click protected row failed: %v", err)
@@ -293,7 +293,7 @@ func TestFileManagerRevealLocalFile(t *testing.T) {
 
 	fake, _, tt := openFileManagerForTest(t)
 	fake.SetThreadWorkDir(workDir)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	if err := tt.RightClick("a.txt"); err != nil {
 		t.Fatalf("right click file row failed: %v", err)
@@ -332,7 +332,7 @@ func TestFileManagerEntryMenuQuickLook(t *testing.T) {
 
 	fake, _, tt := openFileManagerForTest(t)
 	fake.SetThreadWorkDir(workDir)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") && tt.HasText("sub") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") && hasText(tt, "sub") })
 
 	fileManagerGOOS = "darwin"
 	if err := tt.RightClick("a.txt"); err != nil {
@@ -382,7 +382,7 @@ func TestFileManagerEntryMenuIgnoreInGit(t *testing.T) {
 
 	fake, _, tt := openFileManagerForTest(t)
 	fake.SetThreadWorkDir(workDir)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") && tt.HasText("sub") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") && hasText(tt, "sub") })
 
 	if err := tt.RightClick("a.txt"); err != nil {
 		t.Fatalf("right click file row failed: %v", err)
@@ -397,7 +397,7 @@ func TestFileManagerEntryMenuIgnoreInGit(t *testing.T) {
 	if want := "*.log\n/a.txt\n"; string(got) != want {
 		t.Fatalf(".gitignore 内容 = %q，期望 %q", string(got), want)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("已加入 .gitignore") })
+	waitFor(t, tt, func() bool { return hasText(tt, "已加入 .gitignore") })
 
 	if err := tt.RightClick("sub"); err != nil {
 		t.Fatalf("right click dir row failed: %v", err)
@@ -428,7 +428,7 @@ func TestFileManagerEntryMenuIgnoreInGit(t *testing.T) {
 // 菜单选中项可以正常交给下一帧仍在构建的这个按钮。
 func TestFileManagerMoreMenuChoiceAfterPointerLeaves(t *testing.T) {
 	_, _, tt := openFileManagerForTest(t)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	row, ok := tt.Find("a.txt")
 	if !ok {
@@ -463,7 +463,7 @@ func TestFileManagerMoreMenuChoiceAfterPointerLeaves(t *testing.T) {
 // 打开「更多操作」菜单后不选任何项直接关闭，指针移出行后按钮应自动隐藏。
 func TestFileManagerMoreMenuCancelHidesButton(t *testing.T) {
 	_, _, tt := openFileManagerForTest(t)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	row, ok := tt.Find("a.txt")
 	if !ok {
@@ -507,7 +507,7 @@ func TestFileManagerEntryMenuGroups(t *testing.T) {
 
 	fake, _, tt := openFileManagerForTest(t)
 	fake.SetThreadWorkDir(workDir)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") && tt.HasText("sub") && tt.HasText("secret.env") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") && hasText(tt, "sub") && hasText(tt, "secret.env") })
 
 	fileOpen := []string{"打开", "在右侧分栏打开"}
 	if runtime.GOOS == "darwin" {

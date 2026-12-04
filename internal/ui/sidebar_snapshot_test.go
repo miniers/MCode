@@ -49,7 +49,7 @@ func TestUIReview6SidebarSnapshotCachedAcrossFrames(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitSidebarSnapshotSettled(t, tt, state, 3, func() bool {
-		return tt.HasText("闲聊一") && tt.HasText("会话一") && tt.HasText("会话二")
+		return hasText(tt, "闲聊一") && hasText(tt, "会话一") && hasText(tt, "会话二")
 	})
 
 	before := sidebarSnapshotBuilds.Load()
@@ -111,7 +111,7 @@ func TestUIReview6SidebarSnapshotCachedAcrossFrames(t *testing.T) {
 	state.submitRename()
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("重命名后的会话")
+		return hasText(tt, "重命名后的会话")
 	})
 
 	afterRename := sidebarSnapshotBuilds.Load()
@@ -163,7 +163,7 @@ func TestUIReview6SidebarSnapshotFilterChange(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitSidebarSnapshotSettled(t, tt, state, 4, func() bool {
-		return tt.HasText("对话运行中") && tt.HasText("对话空闲") && tt.HasText("项目运行中") && tt.HasText("项目空闲")
+		return hasText(tt, "对话运行中") && hasText(tt, "对话空闲") && hasText(tt, "项目运行中") && hasText(tt, "项目空闲")
 	})
 
 	before := sidebarSnapshotBuilds.Load()

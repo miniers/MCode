@@ -431,13 +431,13 @@ func TestComposerQueue_RecallAllButton(t *testing.T) {
 		{ID: "q2", Text: "第二条排队跟进"},
 	})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("排队 2")
+		return hasText(tt, "排队 2")
 	})
 	if err := tt.Click("排队 2"); err != nil {
 		t.Fatalf("展开排队面板失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("全部退回编辑")
+		return hasText(tt, "全部退回编辑")
 	})
 	finishUnfold(tt)
 
@@ -454,7 +454,7 @@ func TestComposerQueue_RecallAllButton(t *testing.T) {
 		t.Fatalf("删除调用 = %q", got)
 	}
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("全部退回编辑")
+		return !hasText(tt, "全部退回编辑")
 	})
 }
 
@@ -472,13 +472,13 @@ func TestComposerQueue_IntentLabels(t *testing.T) {
 		{ID: "q3", Text: "系统汇报", System: true},
 	})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("排队 3")
+		return hasText(tt, "排队 3")
 	})
 	if err := tt.Click("排队 3"); err != nil {
 		t.Fatalf("展开排队面板失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("插入未生效")
+		return hasText(tt, "插入未生效")
 	})
 
 	texts := tt.Texts()
@@ -488,7 +488,7 @@ func TestComposerQueue_IntentLabels(t *testing.T) {
 	if got := countExactText(texts, "排队"); got != 0 {
 		t.Fatalf("排队标签出现 %d 次，want 0；texts: %q", got, texts)
 	}
-	if !tt.HasText("系统消息") {
+	if !hasText(tt, "系统消息") {
 		t.Fatalf("系统条目应显示系统消息标签；texts: %q", texts)
 	}
 }
@@ -506,13 +506,13 @@ func TestComposerQueue_RecallAllLabelUnique(t *testing.T) {
 		{ID: "q2", Text: "第二条排队跟进"},
 	})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("排队 2")
+		return hasText(tt, "排队 2")
 	})
 	if err := tt.Click("排队 2"); err != nil {
 		t.Fatalf("展开排队面板失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("全部退回编辑")
+		return hasText(tt, "全部退回编辑")
 	})
 
 	// 一个按钮会同时登记 a11y Label 与子 Text（各一次）；若被其它按钮复用，计数会继续增加。

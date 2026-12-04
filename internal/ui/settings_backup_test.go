@@ -253,7 +253,7 @@ func TestBackupStartupResult(t *testing.T) {
 			}
 			s := newChatState(nil)
 			tester := ui.NewTester(func() { renderBackupStartupResult(s) }, 400, 200)
-			tester.HasText("unused")
+			hasText(tester, "unused")
 			close(release)
 			deadline := time.Now().Add(2 * time.Second)
 			for {
@@ -351,7 +351,7 @@ func TestUIReview14_BackupRestoreConfirmAndPasswordDialog(t *testing.T) {
 
 	ttRestore := ui.NewTester(func() { renderRestoreControl(st) }, 800, 600)
 	ttRestore.Frame()
-	if !ttRestore.HasText("当前数据会被备份内容覆盖。") {
+	if !hasText(ttRestore, "当前数据会被备份内容覆盖。") {
 		t.Fatalf("恢复确认框缺少说明 Body: %v", ttRestore.Texts())
 	}
 	if !ttRestore.Focused("取消") || ttRestore.Focused("恢复并重启") {
@@ -373,13 +373,13 @@ func TestUIReview14_BackupRestoreConfirmAndPasswordDialog(t *testing.T) {
 
 	ttBackup := ui.NewTester(func() { renderBackupControl(st) }, 800, 600)
 	ttBackup.Frame()
-	if ttBackup.HasText("两次密码不一致") {
+	if hasText(ttBackup, "两次密码不一致") {
 		t.Fatal("初始空密码时不应显示不一致提示")
 	}
 
 	ttBackup.Type("secret")
 	ttBackup.Frame()
-	if ttBackup.HasText("两次密码不一致") {
+	if hasText(ttBackup, "两次密码不一致") {
 		t.Fatal("确认密码为空时不应显示不一致提示")
 	}
 	ttBackup.Key(0, ui.KeyEnter)
@@ -393,7 +393,7 @@ func TestUIReview14_BackupRestoreConfirmAndPasswordDialog(t *testing.T) {
 	}
 	ttBackup.Type("other")
 	ttBackup.Frame()
-	if !ttBackup.HasText("两次密码不一致") {
+	if !hasText(ttBackup, "两次密码不一致") {
 		t.Fatalf("密码不一致时应显示提示: %v", ttBackup.Texts())
 	}
 	ttBackup.Key(0, ui.KeyEnter)
@@ -405,7 +405,7 @@ func TestUIReview14_BackupRestoreConfirmAndPasswordDialog(t *testing.T) {
 	ttBackup.Key(ui.Cmd, ui.KeyA)
 	ttBackup.Type("secret")
 	ttBackup.Frame()
-	if ttBackup.HasText("两次密码不一致") {
+	if hasText(ttBackup, "两次密码不一致") {
 		t.Fatal("密码一致后不应显示不一致提示")
 	}
 	ttBackup.Key(0, ui.KeyEnter)
@@ -454,7 +454,7 @@ func TestUIReview14_BackupFailureColorAndLoading(t *testing.T) {
 	backupUI.operation = "backup"
 	backupUI.mu.Unlock()
 	tt.Frame()
-	if !tt.HasText("磁盘空间不足") {
+	if !hasText(tt, "磁盘空间不足") {
 		t.Fatal("应显示备份失败文本")
 	}
 	info, ok := tt.AccessNamed("备份中…")

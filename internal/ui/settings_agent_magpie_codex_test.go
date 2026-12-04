@@ -46,7 +46,7 @@ func TestSettings_AgentMagpieCodex_InjectDescription(t *testing.T) {
 	if idx, busy := choice.get(st); busy || idx != 1 {
 		t.Fatalf("Codex inject 应选中仅 mcode: %d %v", idx, busy)
 	}
-	if tt.HasText("只注入 mcode 内启动的 codex") {
+	if hasText(tt, "只注入 mcode 内启动的 codex") {
 		t.Fatalf("不应显示旧的注入说明: %v", tt.Texts())
 	}
 }
@@ -56,11 +56,11 @@ func TestSettings_AgentMagpieCodex_GlobalModeConfirm(t *testing.T) {
 	setting.Mode = "off"
 	tt, st, fake := agentMagpiePageTester(t, setting)
 	clickMagpiePageRoute(t, tt, "Codex", "全局")
-	waitFor(t, tt, func() bool { return tt.HasText("写入全局配置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "写入全局配置") })
 	if len(fake.SetAgentMagpieModeCalls()) != 0 {
 		t.Fatal("确认前不得写入 Codex 全局配置")
 	}
-	if !tt.HasText("Codex 会改用该 key 与 mcode-magpie provider，不再使用 ChatGPT 登录") {
+	if !hasText(tt, "Codex 会改用该 key 与 mcode-magpie provider，不再使用 ChatGPT 登录") {
 		t.Fatalf("缺少 Codex 全局确认说明: %v", tt.Texts())
 	}
 	if err := tt.Click("写入全局配置"); err != nil {
@@ -85,11 +85,11 @@ func TestSettings_AgentMagpieCodex_GlobalModeCancel(t *testing.T) {
 	setting.Mode = "off"
 	tt, st, fake := agentMagpiePageTester(t, setting)
 	clickMagpiePageRoute(t, tt, "Codex", "全局")
-	waitFor(t, tt, func() bool { return tt.HasText("写入全局配置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "写入全局配置") })
 	if err := tt.Click("取消"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("写入全局配置") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "写入全局配置") })
 	value, known := magpieAgentRouteValue(st, "codex")
 	if !known || value != "直连" || len(fake.SetAgentMagpieModeCalls()) != 0 {
 		t.Fatal("取消应保持原路由且不保存")
@@ -100,7 +100,7 @@ func TestSettings_AgentMagpieCodex_GlobalModeCancel(t *testing.T) {
 func TestSettings_AgentMagpieCodex_说明位于默认模型下方(t *testing.T) {
 	tt, _ := agentMagpieCodexTester(t, NewFakeClient(), agentMagpieCodexTestSetting())
 	waitFor(t, tt, func() bool {
-		return tt.HasText("默认模型") && tt.HasText("写全局配置后，codex 使用这里选定的默认模型")
+		return hasText(tt, "默认模型") && hasText(tt, "写全局配置后，codex 使用这里选定的默认模型")
 	})
 	row, ok := tt.Find("选择默认模型")
 	if !ok {
@@ -118,11 +118,11 @@ func TestSettings_AgentMagpieCodex_NoTierSection(t *testing.T) {
 	setting.Global.State = "applied"
 	setting.Tiers = []AgentMagpieTier{{Tier: "opus", EndpointID: "jp", ModelID: "auto/gpt-5"}}
 	tt, _ := agentMagpieCodexTester(t, NewFakeClient(), setting)
-	waitFor(t, tt, func() bool { return tt.HasText("已启用（1）") && tt.HasText("JP GPT-5") })
-	if tt.HasText("档位映射") {
+	waitFor(t, tt, func() bool { return hasText(tt, "已启用（1）") && hasText(tt, "JP GPT-5") })
+	if hasText(tt, "档位映射") {
 		t.Fatalf("codex 不应显示档位映射: %v", tt.Texts())
 	}
-	if !tt.HasText("写全局配置后，codex 使用这里选定的默认模型") {
+	if !hasText(tt, "写全局配置后，codex 使用这里选定的默认模型") {
 		t.Fatalf("codex 应显示默认模型说明: %v", tt.Texts())
 	}
 }

@@ -430,13 +430,13 @@ func TestSettings_ModelsPage_AddAndRemoveModel(t *testing.T) {
 		t.Fatalf("click '设置' failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("模型")
+		return hasText(tt, "模型")
 	})
 	if err := tt.Click("模型与供应商"); err != nil {
 		t.Fatalf("click '模型与供应商' failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("收藏模型")
+		return hasText(tt, "收藏模型")
 	})
 
 	// 从收藏区打开模型选择器。
@@ -455,7 +455,7 @@ func TestSettings_ModelsPage_AddAndRemoveModel(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	waitFor(t, tt, func() bool {
-		return tt.HasText("移除收藏 Claude Sonnet")
+		return hasText(tt, "移除收藏 Claude Sonnet")
 	})
 	if err := settingsClick(t, tt, "移除收藏 Claude Sonnet"); err != nil {
 		t.Fatalf("click '移除收藏 Claude Sonnet' failed: %v", err)
@@ -490,8 +490,8 @@ func TestSettings_ModelsPage_AddPinShowsMagpieModels(t *testing.T) {
 	if err := settingsClick(t, tt, "添加收藏"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("Sonnet") })
-	waitFor(t, tt, func() bool { return tt.HasText("MagpieA") && tt.HasText("MagpieB") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Sonnet") })
+	waitFor(t, tt, func() bool { return hasText(tt, "MagpieA") && hasText(tt, "MagpieB") })
 }
 
 // 从收藏模型区移除模型后，页面配置与持久化列表同步更新。
@@ -510,7 +510,7 @@ func TestSettings_ModelsPage_RemoveFromProviderRow(t *testing.T) {
 	fake.SetProviders(providers)
 	tt, st := modelsPageWithProvidersTester(t, fake, providers)
 
-	waitFor(t, tt, func() bool { return tt.HasText("移除收藏 Claude Sonnet") })
+	waitFor(t, tt, func() bool { return hasText(tt, "移除收藏 Claude Sonnet") })
 	st.mu.Lock()
 	pinsBefore := append([]ModelPin(nil), st.cfg.Models.Pins...)
 	st.mu.Unlock()
@@ -521,7 +521,7 @@ func TestSettings_ModelsPage_RemoveFromProviderRow(t *testing.T) {
 	if err := tt.Click("移除收藏 Claude Sonnet"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("移除收藏 Claude Sonnet") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "移除收藏 Claude Sonnet") })
 	st.mu.Lock()
 	pinsAfter := append([]ModelPin(nil), st.cfg.Models.Pins...)
 	st.mu.Unlock()
@@ -563,7 +563,7 @@ func TestSettings_ModelsPage_LimitAndCollapse(t *testing.T) {
 		t.Fatalf("click '设置' failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("模型")
+		return hasText(tt, "模型")
 	})
 	if err := tt.Click("模型与供应商"); err != nil {
 		t.Fatalf("click '模型与供应商' failed: %v", err)
@@ -571,7 +571,7 @@ func TestSettings_ModelsPage_LimitAndCollapse(t *testing.T) {
 
 	// 预置 30 个 pin 后出现上限提示文字
 	waitFor(t, tt, func() bool {
-		return tt.HasText("收藏模型已达上限（30 个），先移除一些再添加")
+		return hasText(tt, "收藏模型已达上限（30 个），先移除一些再添加")
 	})
 
 	if err := settingsClick(t, tt, "添加收藏"); err != nil {
@@ -579,7 +579,7 @@ func TestSettings_ModelsPage_LimitAndCollapse(t *testing.T) {
 	}
 	// 达到上限后浮层里仍有候选模型，但勾选框禁用，点击不会加入。
 	waitFor(t, tt, func() bool {
-		return tt.HasText("收藏模型已达上限（30 个），先移除一些再添加") && tt.HasText("Sonnet")
+		return hasText(tt, "收藏模型已达上限（30 个），先移除一些再添加") && hasText(tt, "Sonnet")
 	})
 	// 禁用的勾选框点击后，收藏列表应保持不变。
 	settingsClickModelPickerID(t, tt, "sonnet")
@@ -808,12 +808,12 @@ func TestSettingsModelsRefreshUpdatesCatalogAndPreservesPins(t *testing.T) {
 			t.Cleanup(releaseLoad)
 			st.currentPage = "models"
 			tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 3000)
-			waitFor(t, tt, func() bool { return tt.HasText("Old Model") })
+			waitFor(t, tt, func() bool { return hasText(tt, "Old Model") })
 			if err := tt.Click("刷新"); err != nil {
 				t.Fatal(err)
 			}
 			<-started
-			waitFor(t, tt, func() bool { return tt.HasText("刷新中…") })
+			waitFor(t, tt, func() bool { return hasText(tt, "刷新中…") })
 			_ = tt.Click("刷新中…")
 			if calls.Load() != 1 {
 				t.Fatal("刷新期间不应重复启动")
@@ -821,15 +821,15 @@ func TestSettingsModelsRefreshUpdatesCatalogAndPreservesPins(t *testing.T) {
 			releaseLoad()
 			// 已添加计数先随刷新前的结果渲染，结果提示出现时刷新才真正结束、布局才稳定。
 			waitFor(t, tt, func() bool {
-				return (tt.HasText("移除收藏 Claude Old") || tt.HasText("移除收藏 Claude Old Model")) && (tt.HasText("模型列表已刷新") || tt.HasText("以下供应商刷新失败：Codex"))
+				return (hasText(tt, "移除收藏 Claude Old") || hasText(tt, "移除收藏 Claude Old Model")) && (hasText(tt, "模型列表已刷新") || hasText(tt, "以下供应商刷新失败：Codex"))
 			})
 			// 旧名称已随目录刷新消失，新目录里的模型要到添加模型浮层里看。
 			clickWhenSettled(t, tt, "添加收藏")
-			waitFor(t, tt, func() bool { return tt.HasText("New Model") })
-			if fail && !tt.HasText("以下供应商刷新失败：Codex") {
+			waitFor(t, tt, func() bool { return hasText(tt, "New Model") })
+			if fail && !hasText(tt, "以下供应商刷新失败：Codex") {
 				t.Fatal("部分失败时应提示失败的供应商")
 			}
-			if !fail && !tt.HasText("模型列表已刷新") {
+			if !fail && !hasText(tt, "模型列表已刷新") {
 				t.Fatal("成功时应显示刷新完成")
 			}
 			pins, _, err := fake.ModelList(context.Background())
@@ -875,13 +875,13 @@ func TestSettingsModelsRefreshIgnoresOlderPageLoad(t *testing.T) {
 	if err := tt.Click("刷新"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("模型列表已刷新") })
+	waitFor(t, tt, func() bool { return hasText(tt, "模型列表已刷新") })
 	clickWhenSettled(t, tt, "添加收藏")
-	waitFor(t, tt, func() bool { return tt.HasText("New Model") })
+	waitFor(t, tt, func() bool { return hasText(tt, "New Model") })
 	releaseLoad()
 	waitModelsPageLoaded(t, tt, state)
 	tt.Frame()
-	if !tt.HasText("New Model") || tt.HasText("Old Model") {
+	if !hasText(tt, "New Model") || hasText(tt, "Old Model") {
 		t.Fatal("较早的页面加载不应覆盖刷新后的模型目录")
 	}
 }
@@ -1041,14 +1041,14 @@ func TestSettingsModelsFirstFrameShowsConfigPins(t *testing.T) {
 	if ps := state(); ps == nil || ps.load == nil {
 		t.Fatal("首帧应处于加载中")
 	}
-	if tt.HasText("正在加载模型…") {
+	if hasText(tt, "正在加载模型…") {
 		t.Fatal("首帧不应再显示加载提示")
 	}
-	if !tt.HasText("移除收藏 Claude Configured") {
+	if !hasText(tt, "移除收藏 Claude Configured") {
 		t.Fatalf("首帧应直接显示配置里的已选模型: %q", tt.Texts())
 	}
 	// 偏好也从配置里种子，行摘要直接带上「快速模式」。
-	if !tt.HasText("快速模式") {
+	if !hasText(tt, "快速模式") {
 		t.Fatalf("首帧应显示配置里的模型偏好: %q", tt.Texts())
 	}
 	releaseLoad()
@@ -1072,7 +1072,7 @@ func TestSettingsModelsCatalogStaleKeepsPinsAndCatalog(t *testing.T) {
 	client := &countingModelsClient{Client: fake}
 	tt, st := modelsPageWithProvidersTester(t, client, providers)
 	clickWhenSettled(t, tt, "添加收藏")
-	waitFor(t, tt, func() bool { return tt.HasText("Haiku") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Haiku") })
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	before := client.modelListCalls()
@@ -1083,13 +1083,13 @@ func TestSettingsModelsCatalogStaleKeepsPinsAndCatalog(t *testing.T) {
 	st.invalidate()
 	tt.Frame()
 
-	if !tt.HasText("移除收藏 Claude Sonnet") {
+	if !hasText(tt, "移除收藏 Claude Sonnet") {
 		t.Fatalf("目录作废时「收藏模型」不应消失: %q", tt.Texts())
 	}
-	if tt.HasText("正在加载模型…") {
+	if hasText(tt, "正在加载模型…") {
 		t.Fatal("目录重载不应显示加载提示")
 	}
-	if !tt.HasText("Sonnet") || tt.HasText("尚未加载模型") {
+	if !hasText(tt, "Sonnet") || hasText(tt, "尚未加载模型") {
 		t.Fatalf("目录作废时供应商目录不应清空: %q", tt.Texts())
 	}
 
@@ -1101,12 +1101,12 @@ func TestSettingsModelsCatalogStaleKeepsPinsAndCatalog(t *testing.T) {
 	if got := client.modelListCalls(); got != before {
 		t.Fatalf("目录作废重新读了固定模型列表: %d -> %d", before, got)
 	}
-	if !tt.HasText("移除收藏 Claude Sonnet") || !tt.HasText("Sonnet") {
+	if !hasText(tt, "移除收藏 Claude Sonnet") || !hasText(tt, "Sonnet") {
 		t.Fatalf("目录重载后「收藏模型」或目录丢失: %q", tt.Texts())
 	}
 	// 目录里的候选模型仍在浮层中。
 	clickWhenSettled(t, tt, "添加收藏")
-	waitFor(t, tt, func() bool { return tt.HasText("Haiku") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Haiku") })
 }
 
 func TestSettings_ModelsPage_PinnedModelAccessibilityNames(t *testing.T) {
@@ -1205,7 +1205,7 @@ func TestSettings_ModelsPage_PreferencesAndBudgetPersistence(t *testing.T) {
 		}
 	}
 	click("添加收藏")
-	waitFor(t, tt, func() bool { return tt.HasText("Sonnet") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Sonnet") })
 	click("Sonnet")
 	waitFor(t, tt, func() bool {
 		return !modelsPageStateOf(st).pinBusy(pin) && modelPinPresent(modelsPageStateOf(st).pins, pin)
@@ -1242,7 +1242,7 @@ func TestSettings_ModelsPage_PreferencesAndBudgetPersistence(t *testing.T) {
 		return !modelsPageStateOf(st).pinBusy(pin) && !modelPinPresent(modelsPageStateOf(st).pins, pin)
 	})
 	click("添加收藏")
-	waitFor(t, tt, func() bool { return tt.HasText("Sonnet") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Sonnet") })
 	click("Sonnet")
 	waitFor(t, tt, func() bool {
 		return !modelsPageStateOf(st).pinBusy(pin) && modelPinPresent(modelsPageStateOf(st).pins, pin)
@@ -1251,7 +1251,7 @@ func TestSettings_ModelsPage_PreferencesAndBudgetPersistence(t *testing.T) {
 	tt.Frame()
 	click("Claude Sonnet")
 	pref, _ = fake.ModelPreferences(context.Background(), pin)
-	if pref.Effort == nil || *pref.Effort != "high" || !pref.FastMode || !tt.HasText("推理强度 高 · 快速模式") {
+	if pref.Effort == nil || *pref.Effort != "high" || !pref.FastMode || !hasText(tt, "推理强度 高 · 快速模式") {
 		t.Fatalf("移除后重新添加丢失偏好: %+v", pref)
 	}
 	click("重置强度与快速模式")
@@ -1281,15 +1281,15 @@ func TestSettings_ModelsPage_WriteFailures(t *testing.T) {
 			}}
 			tt, st := modelsPageWithProvidersTester(t, client, providers)
 			clickWhenSettled(t, tt, "添加收藏")
-			waitFor(t, tt, func() bool { return tt.HasText("Sonnet") })
+			waitFor(t, tt, func() bool { return hasText(tt, "Sonnet") })
 			if err := tt.Click("Sonnet"); err != nil {
 				t.Fatal(err)
 			}
 			waitFor(t, tt, func() bool { return !modelsPageStateOf(st).pinBusy(pin) })
-			if len(st.cfg.Models.Pins) != 0 || tt.HasText("移除收藏 Claude Sonnet") {
+			if len(st.cfg.Models.Pins) != 0 || hasText(tt, "移除收藏 Claude Sonnet") {
 				t.Fatal("添加失败仍显示已收藏")
 			}
-			if !refused && !tt.HasText("添加模型失败：disk full") {
+			if !refused && !hasText(tt, "添加模型失败：disk full") {
 				t.Fatal("缺少添加失败提示")
 			}
 		})
@@ -1308,8 +1308,8 @@ func TestSettings_ModelsPage_WriteFailures(t *testing.T) {
 	if err := tt.Click("移除收藏 Claude Sonnet"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("移除模型失败：disk full") })
-	if !tt.HasText("移除模型失败：disk full") || len(st.cfg.Models.Pins) != 1 {
+	waitFor(t, tt, func() bool { return hasText(tt, "移除模型失败：disk full") })
+	if !hasText(tt, "移除模型失败：disk full") || len(st.cfg.Models.Pins) != 1 {
 		t.Fatal("移除失败没有保留配置或显示提示")
 	}
 	prefClient := preferenceTestClient{Client: fake, write: func(context.Context, ModelPin, ModelPreference) error { return failure }}
@@ -1318,8 +1318,8 @@ func TestSettings_ModelsPage_WriteFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	clickEffortSlider(t, tt, 1)
-	waitFor(t, tt, func() bool { return tt.HasText("保存模型偏好失败：disk full") })
-	if !tt.HasText("保存模型偏好失败：disk full") || st.cfg.Models.ModelPreferenceFor(pin).Effort != nil {
+	waitFor(t, tt, func() bool { return hasText(tt, "保存模型偏好失败：disk full") })
+	if !hasText(tt, "保存模型偏好失败：disk full") || st.cfg.Models.ModelPreferenceFor(pin).Effort != nil {
 		t.Fatal("偏好保存失败仍更新了配置")
 	}
 }
@@ -1335,7 +1335,7 @@ func TestSettings_ModelsPage_LoadFailureAndRetry(t *testing.T) {
 		return fake.ModelList(ctx)
 	}}
 	tt, _ := modelsPageTester(t, client, nil)
-	if !tt.HasText("加载模型失败：unavailable") {
+	if !hasText(tt, "加载模型失败：unavailable") {
 		t.Fatal("加载失败被显示为空列表")
 	}
 	// 等首次加载结束后再更改读取行为。
@@ -1343,7 +1343,7 @@ func TestSettings_ModelsPage_LoadFailureAndRetry(t *testing.T) {
 	if err := tt.Click("重新加载"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("尚未选择模型") })
+	waitFor(t, tt, func() bool { return hasText(tt, "尚未选择模型") })
 }
 
 func TestSettings_ModelsPage_LoadingDisablesAdd(t *testing.T) {
@@ -1368,7 +1368,7 @@ func TestSettings_ModelsPage_LoadingDisablesAdd(t *testing.T) {
 		})
 	}, 1000, 4000)
 	clickWhenSettled(t, tt, "添加收藏")
-	waitFor(t, tt, func() bool { return tt.HasText("Other") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Other") })
 	// 加载完成前浮层里的候选模型是禁用的，点了也不会写入。
 	if err := tt.Click("Other"); err != nil {
 		t.Fatal(err)
@@ -1378,7 +1378,7 @@ func TestSettings_ModelsPage_LoadingDisablesAdd(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatal("加载完成前允许添加，可能被加载结果覆盖")
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("移除收藏 Claude Sonnet") })
+	waitFor(t, tt, func() bool { return hasText(tt, "移除收藏 Claude Sonnet") })
 	// 加载完成后同一次点击就能正常加入。
 	if err := tt.Click("Other"); err != nil {
 		t.Fatal(err)
@@ -1413,7 +1413,7 @@ func TestSettings_ModelsPage_SecondaryModelsInPicker(t *testing.T) {
 	tt, _ := modelsPageWithProvidersTester(t, fake, providers)
 	clickWhenSettled(t, tt, "添加收藏")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("DeepSeek V4.1 Flash") && tt.HasText("GLM-5.3") && tt.HasText("Kimi K3")
+		return hasText(tt, "DeepSeek V4.1 Flash") && hasText(tt, "GLM-5.3") && hasText(tt, "Kimi K3")
 	})
 }
 
@@ -1456,8 +1456,8 @@ func TestSettings_ModelsPage_ProviderRowShowsModels(t *testing.T) {
 	clickProviderDetailTabForTest(t, tt, "claude", "")
 	// 模型节在供应商面板中直接可见。
 	selectProviderSheetSectionForTest(t, tt, st, "sec-provider-models")
-	waitFor(t, tt, func() bool { return tt.HasText("Sonnet") })
-	if tt.HasText("添加 Claude 模型") || tt.HasText("取消收藏 Sonnet") || tt.HasText("收藏 Sonnet") {
+	waitFor(t, tt, func() bool { return hasText(tt, "Sonnet") })
+	if hasText(tt, "添加 Claude 模型") || hasText(tt, "取消收藏 Sonnet") || hasText(tt, "收藏 Sonnet") {
 		t.Fatal("供应商目录不应提供收藏入口")
 	}
 }
@@ -1479,7 +1479,7 @@ func TestSettings_ModelsPage_ProviderPickerSearchFiltersOwnProvider(t *testing.T
 
 	clickWhenSettled(t, tt, "添加收藏")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("Sonnet") && tt.HasText("Haiku") && tt.HasText("O3 模型")
+		return hasText(tt, "Sonnet") && hasText(tt, "Haiku") && hasText(tt, "O3 模型")
 	})
 
 	if err := tt.Click("input-provider-models-search-models-add-pin"); err != nil {
@@ -1489,7 +1489,7 @@ func TestSettings_ModelsPage_ProviderPickerSearchFiltersOwnProvider(t *testing.T
 
 	// 本供应商未命中的模型消失，另一个供应商的模型本来就只在它自己的浮层里。
 	waitFor(t, tt, func() bool {
-		return tt.HasText("Sonnet") && !tt.HasText("Haiku") && !tt.HasText("O3 模型")
+		return hasText(tt, "Sonnet") && !hasText(tt, "Haiku") && !hasText(tt, "O3 模型")
 	})
 }
 
@@ -1508,7 +1508,7 @@ func TestSettings_ModelsPage_ProviderPickerSearchShowsSecondaryModel(t *testing.
 	tt, _ := modelsPageWithProvidersTester(t, fake, providers)
 
 	clickWhenSettled(t, tt, "添加收藏")
-	waitFor(t, tt, func() bool { return tt.HasText("Sonnet") && tt.HasText("Haiku") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Sonnet") && hasText(tt, "Haiku") })
 
 	if err := tt.Click("input-provider-models-search-models-add-pin"); err != nil {
 		t.Fatalf("click picker search failed: %v", err)
@@ -1516,7 +1516,7 @@ func TestSettings_ModelsPage_ProviderPickerSearchShowsSecondaryModel(t *testing.
 	tt.Type("haiku")
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("Haiku") && !tt.HasText("Sonnet")
+		return hasText(tt, "Haiku") && !hasText(tt, "Sonnet")
 	})
 }
 
@@ -1578,8 +1578,8 @@ func TestSettings_ModelsPage_PiWithoutMagpieHasNoInjectHint(t *testing.T) {
 
 	settingsRevealInDetail(t, tt, providerDisplayName("pi"))
 	clickProviderDetailTabForTest(t, tt, "pi", "")
-	waitFor(t, tt, func() bool { return tt.HasText("自身模型") })
-	if tt.HasText("已启用的模型会注入 mcode 内启动的 pi") {
+	waitFor(t, tt, func() bool { return hasText(tt, "自身模型") })
+	if hasText(tt, "已启用的模型会注入 mcode 内启动的 pi") {
 		t.Fatal("没有 Magpie 端点时不应显示注入说明")
 	}
 }
@@ -1602,8 +1602,8 @@ func TestSettings_ModelsPage_PickerHidesCustomEntryForCatalogModel(t *testing.T)
 	}
 	tt.Type("sonnet")
 	// Haiku 消失才说明搜索词真的生效了，此时自定义入口仍应隐藏。
-	waitFor(t, tt, func() bool { return tt.HasText("Sonnet") && !tt.HasText("Haiku") })
-	if tt.HasText("添加自定义模型") {
+	waitFor(t, tt, func() bool { return hasText(tt, "Sonnet") && !hasText(tt, "Haiku") })
+	if hasText(tt, "添加自定义模型") {
 		t.Fatalf("目录内 ID 不应出现自定义入口: %v", tt.Texts())
 	}
 }
@@ -1621,7 +1621,7 @@ func TestSettings_ModelsPage_ShowsModelsSectionForEmptyCatalogWhenAvailable(t *t
 	// 空状态也在模型节里，先切到模型节再断言。
 	selectProviderSheetSectionForTest(t, tt, st, "sec-provider-models")
 	waitFor(t, tt, func() bool {
-		return magpieTestHasExactText(tt, "模型") && tt.HasText("暂无模型")
+		return magpieTestHasExactText(tt, "模型") && hasText(tt, "暂无模型")
 	})
 }
 

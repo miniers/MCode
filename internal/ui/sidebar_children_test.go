@@ -26,7 +26,7 @@ func newForkChildSidebar(t *testing.T, threads []Thread) (*chatState, *ui.Tester
 	state, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
 	waitFor(t, tt, func() bool {
-		return len(threads) == 0 || tt.HasText(threads[0].Title)
+		return len(threads) == 0 || hasText(tt, threads[0].Title)
 	})
 	return state, tt
 }
@@ -111,11 +111,11 @@ func TestSidebarForkRendersAsTopLevelRow(t *testing.T) {
 		{ID: "t2", ProjectID: "p1", Title: "派生出来的会话", ForkedFromThreadID: "t1", UpdatedAt: now},
 	})
 
-	if !tt.HasText("派生出来的会话") {
+	if !hasText(tt, "派生出来的会话") {
 		t.Fatalf("派生会话应作为顶层行渲染，texts: %q", tt.Texts())
 	}
 	for _, unwanted := range []string{"打开派生会话", "收起子会话", "个派生会话"} {
-		if tt.HasText(unwanted) {
+		if hasText(tt, unwanted) {
 			t.Fatalf("派生会话不应出现子行文案 %q，texts: %q", unwanted, tt.Texts())
 		}
 	}
@@ -131,10 +131,10 @@ func TestSidebarNoFoldControlWithoutChildren(t *testing.T) {
 		{ID: "t1", ProjectID: "p1", Title: "独立会话", UpdatedAt: time.Now()},
 	})
 
-	if tt.HasText("收起子会话") {
+	if hasText(tt, "收起子会话") {
 		t.Fatalf("没有子会话的行不应有折叠按钮，texts: %q", tt.Texts())
 	}
-	if tt.HasText("个子代理") || tt.HasText("个派生会话") {
+	if hasText(tt, "个子代理") || hasText(tt, "个派生会话") {
 		t.Fatalf("没有子会话的行不应有折叠行文案，texts: %q", tt.Texts())
 	}
 }
@@ -149,7 +149,7 @@ func TestSidebarBeeSubRowStillRendersBees(t *testing.T) {
 		{ID: "h1", ProjectID: "p1", Title: "Aspen: 子任务", ParentThreadID: "t1", IsHelper: true, UpdatedAt: now},
 	})
 
-	if !tt.HasText("派生出来的会话") {
+	if !hasText(tt, "派生出来的会话") {
 		t.Fatalf("派生会话应作为顶层行渲染，texts: %q", tt.Texts())
 	}
 	SetBeeFolded("t1", false)
@@ -164,16 +164,16 @@ func TestSidebarBeeSubRowStillRendersBees(t *testing.T) {
 		t.Fatalf("点击父会话标题收起失败: %v", err)
 	}
 	tt.Frame()
-	if tt.HasText("+1") {
+	if hasText(tt, "+1") {
 		t.Fatalf("运行中的子代理不应被收进「+N」，texts: %q", tt.Texts())
 	}
 	if _, ok := tt.Find("Aspen"); !ok {
 		t.Fatalf("折叠后运行中的子代理头像应保留，texts: %q", tt.Texts())
 	}
-	if tt.HasText("个派生会话") {
+	if hasText(tt, "个派生会话") {
 		t.Fatalf("折叠行不应再统计派生会话，texts: %q", tt.Texts())
 	}
-	if !tt.HasText("派生出来的会话") {
+	if !hasText(tt, "派生出来的会话") {
 		t.Fatalf("折叠后派生会话作为顶层行仍应可见，texts: %q", tt.Texts())
 	}
 }

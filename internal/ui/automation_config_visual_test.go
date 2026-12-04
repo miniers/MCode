@@ -15,7 +15,7 @@ func TestAutomationConfigVisualGroups(t *testing.T) {
 			status = "状态：已启用"
 		}
 		for _, text := range []string{"计划", "执行", "停止与补跑", status, "模型：model-x", "权限：" + automationRuntimeModeLabel("readonly"), "运行次数：最多 7 次", "错过后补跑：开启"} {
-			if !tt.HasText(text) {
+			if !hasText(tt, text) {
 				t.Errorf("缺少 %s", text)
 			}
 		}
@@ -23,7 +23,7 @@ func TestAutomationConfigVisualGroups(t *testing.T) {
 		a.CatchUp = false
 		tt.Frame()
 		for _, text := range []string{"运行次数：最多 3 次", "错过后补跑：关闭"} {
-			if !tt.HasText(text) {
+			if !hasText(tt, text) {
 				t.Errorf("缺少 %s", text)
 			}
 		}

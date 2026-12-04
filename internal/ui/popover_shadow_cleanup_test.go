@@ -52,7 +52,7 @@ func TestSwarmGlyphShowsInitialWithoutIcon(t *testing.T) {
 	tester := ui.NewTester(func() {
 		renderSwarmGlyph("test-bee", bee, 32)
 	}, 100, 100)
-	if !tester.HasText("测") {
+	if !hasText(tester, "测") {
 		t.Fatal("子代理头像未显示首字")
 	}
 }

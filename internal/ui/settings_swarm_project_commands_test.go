@@ -20,7 +20,7 @@ func TestSwarmLeadCheckSettingRendersWhenReviewOff(t *testing.T) {
 		tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 1600)
 		tt.Frame()
 		for _, title := range []string{"合并后检查", "合并前格式化"} {
-			if !tt.HasText(title) {
+			if !hasText(tt, title) {
 				t.Fatalf("%s 档应显示 %q，实际文本：%v", mode, title, tt.Texts())
 			}
 		}

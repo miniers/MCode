@@ -125,10 +125,10 @@ func TestSwarmReportDetailFold(t *testing.T) {
 
 	menu := ui.NewTester(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-"+key), swarmCapsulePopoverWidth, 800)
 	menu.Frame()
-	if !menu.HasText("第一行结论摘要") {
+	if !hasText(menu, "第一行结论摘要") {
 		t.Fatalf("浮窗应先显示结论文字: %v", menu.Texts())
 	}
-	if menu.HasText("这里是默认折叠的详情正文。") {
+	if hasText(menu, "这里是默认折叠的详情正文。") {
 		t.Fatalf("详情文字默认应折叠不可见: %v", menu.Texts())
 	}
 
@@ -136,7 +136,7 @@ func TestSwarmReportDetailFold(t *testing.T) {
 		t.Fatalf("点击详情开关失败: %v", err)
 	}
 	menu.Advance(motionUnfold + 40*time.Millisecond)
-	if !menu.HasText("这里是默认折叠的详情正文。") {
+	if !hasText(menu, "这里是默认折叠的详情正文。") {
 		t.Fatalf("点击详情后应展开显示详情文字: %v", menu.Texts())
 	}
 	if menu.FrameRequested() {

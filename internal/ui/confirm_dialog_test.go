@@ -70,7 +70,7 @@ func TestConfirmDialogDangerTone(t *testing.T) {
 	}
 	tt := ui.NewTester(func() { RenderConfirmDialog(withAccentSwatch(d)) }, 800, 600)
 
-	if !tt.HasText("删除这个会话？") {
+	if !hasText(tt, "删除这个会话？") {
 		t.Fatal("危险态弹窗没有显示标题")
 	}
 	confirmRect, ok := tt.Find("确认删除")
@@ -174,7 +174,7 @@ func TestConfirmDialogNoticeHasNoCancel(t *testing.T) {
 	if _, ok := tt.Find("取消"); ok {
 		t.Fatal("提示态不应有取消按钮")
 	}
-	if !tt.HasText("知道了") {
+	if !hasText(tt, "知道了") {
 		t.Fatal("提示态应显示「知道了」按钮")
 	}
 	if err := tt.Click("知道了"); err != nil {
@@ -585,13 +585,13 @@ func TestDialogBaseEscapeClosesOnlyDialog(t *testing.T) {
 			})
 		}, 800, 600)
 		tt.Frame()
-		if !tt.HasText("删除确认？") {
+		if !hasText(tt, "删除确认？") {
 			t.Fatal("确认弹窗未渲染")
 		}
 
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
-		if open.Peek() || tt.HasText("删除确认？") {
+		if open.Peek() || hasText(tt, "删除确认？") {
 			t.Fatalf("按 Escape 后确认弹窗应关闭，open=%v", open.Peek())
 		}
 		if cancelCount != 1 || confirmCount != 0 {
@@ -622,13 +622,13 @@ func TestDialogBaseEscapeClosesOnlyDialog(t *testing.T) {
 			t.Fatalf("点击恢复本页默认失败: %v", err)
 		}
 		waitFor(t, tt, func() bool {
-			return st.resetPendingPage == "general" && tt.HasText("恢复默认")
+			return st.resetPendingPage == "general" && hasText(tt, "恢复默认")
 		})
 
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
 
-		if st.resetPendingPage != "" || tt.HasText("恢复默认") {
+		if st.resetPendingPage != "" || hasText(tt, "恢复默认") {
 			t.Fatalf("按 Escape 后确认弹窗应关闭，resetPendingPage=%q", st.resetPendingPage)
 		}
 		if !st.IsOpen() || currentSettingsWindowState() != st {

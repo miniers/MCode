@@ -336,7 +336,7 @@ func TestComposerCompletionKeyboard(t *testing.T) {
 			s.commandsCache["t1"] = []SlashCommand{{Name: "plan"}, {Name: "plugin"}}
 			tt := composerTester(s)
 			tt.Type("/pl")
-			waitFor(t, tt, func() bool { return tt.HasText("/plan") })
+			waitFor(t, tt, func() bool { return hasText(tt, "/plan") })
 			tt.Key(0, ui.KeyDown)
 			tt.Key(0, key)
 			tt.Frame()
@@ -355,18 +355,18 @@ func TestComposerCompletionEscapeAndIME(t *testing.T) {
 	s.commandsCache["t1"] = []SlashCommand{{Name: "plan"}}
 	tt := composerTester(s)
 	tt.Type("/pl")
-	waitFor(t, tt, func() bool { return tt.HasText("/plan") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/plan") })
 	tt.Key(0, ui.KeyEscape)
 	// 关闭带渐隐收起动画，需等动画结束。
 	tt.Advance(400 * time.Millisecond) // 等收起动画走完（测试时钟需手动推进）
-	if tt.HasText("/plan") {
+	if hasText(tt, "/plan") {
 		t.Fatal("completion still visible after close animation")
 	}
 	tt.Type("a")
-	waitFor(t, tt, func() bool { return tt.HasText("/plan") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/plan") })
 	tt.Compose("ni", 2)
 	tt.Advance(400 * time.Millisecond)
-	if tt.HasText("/plan") {
+	if hasText(tt, "/plan") {
 		t.Fatal("completion is visible during composition")
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -382,7 +382,7 @@ func TestComposerMentionTagAndMouseConfirmation(t *testing.T) {
 	s := newChatState(fake)
 	tt := composerTester(s)
 	tt.Type("查看　@文件")
-	waitFor(t, tt, func() bool { return tt.HasText("文件 名.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "文件 名.go") })
 	if err := tt.Click("文件 名.go"); err != nil {
 		t.Fatal(err)
 	}
@@ -486,10 +486,10 @@ func TestComposerCompletionDoesNotReplaceAtMiddleCaret(t *testing.T) {
 	s.commandsCache["t1"] = []SlashCommand{{Name: "plan"}}
 	tt := composerTester(s)
 	tt.Type("/pl")
-	waitFor(t, tt, func() bool { return tt.HasText("/plan") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/plan") })
 	tt.Key(0, ui.KeyLeft)
 	tt.Advance(400 * time.Millisecond) // 等收起动画走完（测试时钟需手动推进）
-	if tt.HasText("/plan") {
+	if hasText(tt, "/plan") {
 		t.Fatal("completion still visible after close animation")
 	}
 }
@@ -1205,7 +1205,7 @@ func TestSkillScopeSegments(t *testing.T) {
 	tt := composerTester(s)
 
 	tt.Type("$")
-	waitFor(t, tt, func() bool { return tt.HasText("$proj-skill") })
+	waitFor(t, tt, func() bool { return hasText(tt, "$proj-skill") })
 
 	s.mu.Lock()
 	items := append([]completionItem(nil), s.completionItems...)
@@ -1244,7 +1244,7 @@ func TestSkillScopeSegments(t *testing.T) {
 	tt.Advance(DurFast + 50*time.Millisecond)
 	tt.Frame()
 	tt.Type(" $")
-	waitFor(t, tt, func() bool { return tt.HasText("$ext-skill") })
+	waitFor(t, tt, func() bool { return hasText(tt, "$ext-skill") })
 	s.mu.Lock()
 	scope = s.completionSkillScope
 	s.mu.Unlock()
@@ -1344,7 +1344,7 @@ func TestSlashArgHintBarSettles(t *testing.T) {
 	if tt.FrameRequested() {
 		t.Fatal("参数提示条入场动画结束后不应继续请求下一帧")
 	}
-	if !tt.HasText("/effort") || !tt.HasText("low | medium | high") {
+	if !hasText(tt, "/effort") || !hasText(tt, "low | medium | high") {
 		t.Fatalf("参数提示条未显示预期内容: %v", tt.Texts())
 	}
 
@@ -1356,7 +1356,7 @@ func TestSlashArgHintBarSettles(t *testing.T) {
 	if tt.FrameRequested() {
 		t.Fatal("参数提示条退场动画结束后不应继续请求下一帧")
 	}
-	if tt.HasText("low | medium | high") {
+	if hasText(tt, "low | medium | high") {
 		t.Fatalf("参数提示条退场后不应仍可见: %v", tt.Texts())
 	}
 }
@@ -1376,7 +1376,7 @@ func TestCompletionRowKeepsLabelWidth(t *testing.T) {
 	}, 900, 500)
 
 	tt.Type("/dis")
-	waitFor(t, tt, func() bool { return tt.HasText(label) })
+	waitFor(t, tt, func() bool { return hasText(tt, label) })
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
 
@@ -1434,7 +1434,7 @@ func TestCompletionPreviewSingleLineCentered(t *testing.T) {
 	}, 900, 500)
 
 	tt.Type("/pl")
-	waitFor(t, tt, func() bool { return tt.HasText("/plan") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/plan") })
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
 
@@ -1473,7 +1473,7 @@ func TestCompletionPreviewHeightStableAcrossSelection(t *testing.T) {
 	}, 900, 500)
 
 	tt.Type("/zz")
-	waitFor(t, tt, func() bool { return tt.HasText("/zz-short") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/zz-short") })
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
 
@@ -1532,7 +1532,7 @@ func TestCompletionTriggersAtCaretMidText(t *testing.T) {
 		ttSkill.Key(0, ui.KeyLeft)
 	}
 	ttSkill.Type("$")
-	waitFor(t, ttSkill, func() bool { return ttSkill.HasText("$design-mockup") })
+	waitFor(t, ttSkill, func() bool { return hasText(ttSkill, "$design-mockup") })
 	sSkill.mu.Lock()
 	kind := sSkill.completionKind
 	start := sSkill.completionStart
@@ -1551,7 +1551,7 @@ func TestCompletionTriggersAtCaretMidText(t *testing.T) {
 		ttMention.Key(0, ui.KeyLeft)
 	}
 	ttMention.Type("@")
-	waitFor(t, ttMention, func() bool { return ttMention.HasText("main.go") })
+	waitFor(t, ttMention, func() bool { return hasText(ttMention, "main.go") })
 	sMention.mu.Lock()
 	kind = sMention.completionKind
 	start = sMention.completionStart
@@ -1564,13 +1564,13 @@ func TestCompletionTriggersAtCaretMidText(t *testing.T) {
 	ttMention.Key(0, ui.KeyEscape)
 	ttMention.Advance(DurFast + 50*time.Millisecond)
 	ttMention.Frame()
-	if ttMention.HasText("main.go") {
+	if hasText(ttMention, "main.go") {
 		t.Fatal("completion must stay dismissed at the same caret position")
 	}
 	ttMention.Key(0, ui.KeyLeft)
 	ttMention.Frame()
 	ttMention.Key(0, ui.KeyRight)
-	waitFor(t, ttMention, func() bool { return ttMention.HasText("main.go") })
+	waitFor(t, ttMention, func() bool { return hasText(ttMention, "main.go") })
 }
 
 func TestCompletionConfirmMidTextKeepsTail(t *testing.T) {
@@ -1596,7 +1596,7 @@ func TestCompletionConfirmMidTextKeepsTail(t *testing.T) {
 		ttSkill.Key(0, ui.KeyLeft)
 	}
 	ttSkill.Type("$")
-	waitFor(t, ttSkill, func() bool { return ttSkill.HasText("$design-mockup") })
+	waitFor(t, ttSkill, func() bool { return hasText(ttSkill, "$design-mockup") })
 	ttSkill.Key(0, ui.KeyEnter)
 	wantSkillDraft := "hello $design-mockup world"
 	wantSkillCaret := utf8.RuneCountInString("hello $design-mockup")
@@ -1724,7 +1724,7 @@ func TestCompletionWheelScrollKeepsOffset(t *testing.T) {
 
 	// "/" 空查询展示全部命令，不会被过滤上限（8 条）截断，从而触发内部滚动。
 	tt.Type("/")
-	waitFor(t, tt, func() bool { return tt.HasText("/cmd01") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/cmd01") })
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
 
@@ -1780,7 +1780,7 @@ func TestCompletionHoverSelectsRow(t *testing.T) {
 	}, 900, 500)
 
 	tt.Type("/zz")
-	waitFor(t, tt, func() bool { return tt.HasText("/zz-first") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/zz-first") })
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
 
@@ -1800,7 +1800,7 @@ func TestCompletionHoverSelectsRow(t *testing.T) {
 	if tt.Cursor() != style.CursorPointer {
 		t.Fatalf("悬停可点击行时指针样式 = %v, want ui.CursorPointer", tt.Cursor())
 	}
-	if !tt.HasText("第二项说明") {
+	if !hasText(tt, "第二项说明") {
 		t.Fatalf("底部说明条未更新为第二项说明，Texts=%v", tt.Texts())
 	}
 
@@ -1834,7 +1834,7 @@ func TestCompletionClickKeepsComposerFocus(t *testing.T) {
 	tt := composerTester(s)
 
 	tt.Type("$")
-	waitFor(t, tt, func() bool { return tt.HasText("$proj-skill") })
+	waitFor(t, tt, func() bool { return hasText(tt, "$proj-skill") })
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
 
@@ -1857,7 +1857,7 @@ func TestCompletionClickKeepsComposerFocus(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(DurFast + 50*time.Millisecond)
 	tt.Frame()
-	if tt.HasText("$proj-skill") {
+	if hasText(tt, "$proj-skill") {
 		t.Fatalf("点击页签后按 Esc 浮层未收起，Texts=%v", tt.Texts())
 	}
 }
@@ -1876,7 +1876,7 @@ func TestCompletionHidesWhenComposerBlurred(t *testing.T) {
 	}, 900, 500)
 
 	tt.Type("/pl")
-	waitFor(t, tt, func() bool { return tt.HasText("/plan") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/plan") })
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
 
@@ -1898,7 +1898,7 @@ func TestCompletionHidesWhenComposerBlurred(t *testing.T) {
 	if !suspended || kind != completionNone {
 		t.Fatalf("失焦后补全状态未挂起收起: suspended=%v kind=%v", suspended, kind)
 	}
-	if tt.HasText("/plan") {
+	if hasText(tt, "/plan") {
 		t.Fatalf("输入框失焦后补全浮层未收起，Texts=%v", tt.Texts())
 	}
 }

@@ -21,13 +21,13 @@ func TestAvatarContent(t *testing.T) {
 			tester := ui.NewTester(func() {
 				Avatar(AvatarProps{Name: tc.name, Text: tc.text, Icon: tc.icon, Size: 40, FontSize: 16}).Label("头像外框")
 			}, 100, 100)
-			if tc.want != "" && !tester.HasText(tc.want) {
+			if tc.want != "" && !hasText(tester, tc.want) {
 				t.Errorf("头像没有显示 %q", tc.want)
 			}
-			if tc.absent != "" && tester.HasText(tc.absent) {
+			if tc.absent != "" && hasText(tester, tc.absent) {
 				t.Errorf("头像不应显示 %q", tc.absent)
 			}
-			if tc.icon != nil && tester.HasText("中") {
+			if tc.icon != nil && hasText(tester, "中") {
 				t.Error("图标存在时不应显示名字首字")
 			}
 			r, ok := tester.Find("头像外框")
@@ -65,7 +65,7 @@ func TestAvatarGradientAndIconScale(t *testing.T) {
 			Gradient:   true,
 		}).Label("渐变文字头像")
 	}, 100, 100)
-	if !textTester.HasText("A") {
+	if !hasText(textTester, "A") {
 		t.Error("渐变文字头像未显示首字 A")
 	}
 	if r, ok := textTester.Find("渐变文字头像"); !ok || r.W != 40 || r.H != 40 {
@@ -87,7 +87,7 @@ func TestAvatarGradientAndIconScale(t *testing.T) {
 			Gradient:   true,
 		}).Label("渐变图标头像")
 	}, 100, 100)
-	if iconTester.HasText("A") {
+	if hasText(iconTester, "A") {
 		t.Error("渐变图标头像不应显示名字首字")
 	}
 	if r, ok := iconTester.Find("渐变图标头像"); !ok || r.W != 36 || r.H != 36 {

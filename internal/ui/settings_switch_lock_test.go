@@ -67,7 +67,7 @@ func TestNotifySwitchWritesConfig(t *testing.T) {
 	if !st.cfg.Notifications.NotifyWhenFinished {
 		t.Fatalf("默认应显示为开启")
 	}
-	if !tt.HasText("完成后通知") {
+	if !hasText(tt, "完成后通知") {
 		t.Fatalf("通知分节缺少开关行: %v", tt.Texts())
 	}
 	if err := tt.Click(notifyFinishedSwitchLabel); err != nil {

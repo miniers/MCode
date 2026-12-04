@@ -48,7 +48,7 @@ func TestRunAutomationNowRefreshesList(t *testing.T) {
 	client.SetAutomations([]Automation{auto})
 
 	tt, s := newWorkspaceTester(t, client, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText(auto.Name) })
+	waitFor(t, tt, func() bool { return hasText(tt, auto.Name) })
 	if err := tt.Click(auto.Name); err != nil {
 		t.Fatal(err)
 	}

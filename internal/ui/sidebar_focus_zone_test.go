@@ -66,13 +66,13 @@ func buildSidebarFocusZoneFixture(t *testing.T, reduceMotion bool) (*ui.Tester, 
 		Now:         time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 	})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("总管") &&
-			tt.HasText("甲待审批") &&
-			tt.HasText("对话运行") &&
-			tt.HasText("乙运行") &&
-			tt.HasText("甲空闲") &&
-			tt.HasText("乙空闲") &&
-			tt.HasText("对话空闲")
+		return hasText(tt, "总管") &&
+			hasText(tt, "甲待审批") &&
+			hasText(tt, "对话运行") &&
+			hasText(tt, "乙运行") &&
+			hasText(tt, "甲空闲") &&
+			hasText(tt, "乙空闲") &&
+			hasText(tt, "对话空闲")
 	})
 	return tt, state
 }
@@ -251,7 +251,7 @@ func TestSidebarFocusZoneFallbackModes(t *testing.T) {
 		if _, ok := tt.Find("新建对话"); ok {
 			t.Fatalf("动态视图不应渲染「对话」段: %q", tt.Texts())
 		}
-		if !tt.HasText("今天") {
+		if !hasText(tt, "今天") {
 			t.Fatalf("动态视图应显示时间分组「今天」: %q", tt.Texts())
 		}
 		for _, title := range []string{"甲待审批", "对话运行", "乙运行", "甲空闲"} {

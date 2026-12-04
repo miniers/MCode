@@ -80,7 +80,7 @@ func TestUIReview35ReviewDraftKept(t *testing.T) {
 	// 3. 添加评论后再点该行，草稿为空。
 	clickText(t, tt, "添加")
 	tt.Advance(DurBase + 50*time.Millisecond)
-	if !tt.HasText("A行草稿") {
+	if !hasText(tt, "A行草稿") {
 		t.Fatal("添加后评论注解不可见")
 	}
 	diffPanelMu.Lock()

@@ -92,13 +92,13 @@ func TestSettingsMCPAuth_StaticAuthHidesSignInButton(t *testing.T) {
 	openMCPPage(t, tt)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("nowledge-mem") && tt.HasText("plain-remote")
+		return hasText(tt, "nowledge-mem") && hasText(tt, "plain-remote")
 	})
 
 	openMCPDetail(t, tt, staticSrv.Name)
-	waitFor(t, tt, func() bool { return tt.HasText("请求头认证") && tt.HasText("probe-ok") })
+	waitFor(t, tt, func() bool { return hasText(tt, "请求头认证") && hasText(tt, "probe-ok") })
 	// 静态鉴权服务不显示登录按钮，普通远程服务仍显示登录按钮。
-	if !tt.HasText("请求头认证") {
+	if !hasText(tt, "请求头认证") {
 		t.Fatalf("静态鉴权服务应显示「请求头认证」徽标，实际文本 %v", tt.Texts())
 	}
 	if got := countExactText(tt.Texts(), "登录"); got != 0 {
@@ -108,7 +108,7 @@ func TestSettingsMCPAuth_StaticAuthHidesSignInButton(t *testing.T) {
 		t.Fatalf("关闭服务详情失败: %v", err)
 	}
 	openMCPDetail(t, tt, plainSrv.Name)
-	waitFor(t, tt, func() bool { return tt.HasText("登录") && tt.HasText("probe-ok") })
+	waitFor(t, tt, func() bool { return hasText(tt, "登录") && hasText(tt, "probe-ok") })
 	if got := countExactText(tt.Texts(), "登录"); got != 1 {
 		t.Fatalf("普通远程服务应显示 1 个登录按钮，实际 %d 个", got)
 	}

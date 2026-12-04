@@ -74,7 +74,7 @@ func TestThemesImportPiList(t *testing.T) {
 	if err := tt.Click("导入pi主题"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("pi dark") {
+	if !hasText(tt, "pi dark") {
 		t.Fatal("列表未显示主题名")
 	}
 }
@@ -95,7 +95,7 @@ func TestThemesImportPiListEmpty(t *testing.T) {
 	if err := tt.Click("导入pi主题"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("没有主题") {
+	if !hasText(tt, "没有主题") {
 		t.Fatal("空目录应显示空态")
 	}
 	if err := tt.Click("从文件导入"); err == nil {

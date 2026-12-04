@@ -160,7 +160,7 @@ func TestSettingsRowInset_ModelsCards(t *testing.T) {
 		renderSettingsTreePage(st, pageModels)
 	}, 1000, 4000)
 	tt.Frame()
-	waitFor(t, tt, func() bool { return tt.HasText("尚未选择模型") })
+	waitFor(t, tt, func() bool { return hasText(tt, "尚未选择模型") })
 
 	pinnedCard, ok := tt.Find("设置卡片 sec-models-pinned")
 	if !ok {
@@ -182,7 +182,7 @@ func TestSettingsRowInset_ModelsCards(t *testing.T) {
 	assertSettingsRowInset(t, "添加收藏", add, pinnedCard)
 
 	providerName := providerDisplayName("claude")
-	waitFor(t, tt, func() bool { return tt.HasText(providerName) })
+	waitFor(t, tt, func() bool { return hasText(tt, providerName) })
 	providersCard, ok := tt.Find("设置卡片 sec-providers")
 	if !ok {
 		t.Fatalf("缺少供应商卡片：%v", tt.Texts())

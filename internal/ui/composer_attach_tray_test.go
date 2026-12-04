@@ -109,9 +109,9 @@ func TestAttachTrayFileChipBadgeNameSizeAndCrossfade(t *testing.T) {
 
 	tt := composerTester(s)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("GO") && tt.HasText("main.go") && tt.HasText("18 KB") &&
-			tt.HasText("PDF") && tt.HasText("report.pdf") && tt.HasText("2 KB") &&
-			tt.HasText("failed.go") && tt.HasText("网络超时")
+		return hasText(tt, "GO") && hasText(tt, "main.go") && hasText(tt, "18 KB") &&
+			hasText(tt, "PDF") && hasText(tt, "report.pdf") && hasText(tt, "2 KB") &&
+			hasText(tt, "failed.go") && hasText(tt, "网络超时")
 	})
 
 	chipBefore, ok := tt.Find("附件 main.go")
@@ -150,7 +150,7 @@ func TestAttachTrayFileChipBadgeNameSizeAndCrossfade(t *testing.T) {
 		t.Fatalf("点击悬停后的删除按钮失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("failed.go")
+		return !hasText(tt, "failed.go")
 	})
 }
 
@@ -171,8 +171,8 @@ func TestAttachTrayOverflowMoreModalAndClear(t *testing.T) {
 	s.mu.Unlock()
 
 	tt := composerTester(s)
-	waitFor(t, tt, func() bool { return tt.HasText("file-01-alpha.go") })
-	if tt.HasText("清空") {
+	waitFor(t, tt, func() bool { return hasText(tt, "file-01-alpha.go") })
+	if hasText(tt, "清空") {
 		t.Fatal("只有 1 个附件时不应显示「清空」")
 	}
 
@@ -187,7 +187,7 @@ func TestAttachTrayOverflowMoreModalAndClear(t *testing.T) {
 	})
 	s.mu.Unlock()
 	s.invalidate()
-	waitFor(t, tt, func() bool { return tt.HasText("清空") })
+	waitFor(t, tt, func() bool { return hasText(tt, "清空") })
 
 	// 10 个附件超出两行：显示「+N 个」，且 N 与可见附件数之和等于总数 10。
 	s.mu.Lock()
@@ -226,7 +226,7 @@ func TestAttachTrayOverflowMoreModalAndClear(t *testing.T) {
 	s.mu.Unlock()
 	visibleCount := 0
 	for _, a := range allAtts {
-		if tt.HasText(a.Name) {
+		if hasText(tt, a.Name) {
 			visibleCount++
 		}
 	}
@@ -239,14 +239,14 @@ func TestAttachTrayOverflowMoreModalAndClear(t *testing.T) {
 		t.Fatalf("点击 %q 失败: %v", moreText, err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("全部附件（10）") && tt.HasText("module-handler-10.go")
+		return hasText(tt, "全部附件（10）") && hasText(tt, "module-handler-10.go")
 	})
 
 	if err := tt.Click("移除 file-01-alpha.go"); err != nil {
 		t.Fatalf("管理弹窗移除单个附件失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("全部附件（9）") && !tt.HasText("file-01-alpha.go")
+		return hasText(tt, "全部附件（9）") && !hasText(tt, "file-01-alpha.go")
 	})
 
 	if err := tt.Click("清空全部附件"); err != nil {
@@ -256,7 +256,7 @@ func TestAttachTrayOverflowMoreModalAndClear(t *testing.T) {
 		s.mu.Lock()
 		n := len(s.attachments)
 		s.mu.Unlock()
-		return n == 0 && !tt.HasText("全部附件（")
+		return n == 0 && !hasText(tt, "全部附件（")
 	})
 
 	// 再加 2 个附件验证外露「清空」按钮可用。
@@ -267,7 +267,7 @@ func TestAttachTrayOverflowMoreModalAndClear(t *testing.T) {
 	}
 	s.mu.Unlock()
 	s.invalidate()
-	waitFor(t, tt, func() bool { return tt.HasText("清空") })
+	waitFor(t, tt, func() bool { return hasText(tt, "清空") })
 	if err := tt.Click("清空附件"); err != nil {
 		t.Fatalf("点击清空按钮失败: %v", err)
 	}
@@ -275,7 +275,7 @@ func TestAttachTrayOverflowMoreModalAndClear(t *testing.T) {
 		s.mu.Lock()
 		n := len(s.attachments)
 		s.mu.Unlock()
-		return n == 0 && !tt.HasText("one.go")
+		return n == 0 && !hasText(tt, "one.go")
 	})
 }
 
@@ -288,12 +288,12 @@ func TestAttachTrayNoticePersistsUntilClosed(t *testing.T) {
 	s.setAttachmentNotice(notice)
 
 	tt := composerTester(s)
-	waitFor(t, tt, func() bool { return tt.HasText(notice) })
+	waitFor(t, tt, func() bool { return hasText(tt, notice) })
 
 	// 超过原 4 秒自动清理时长后仍保持可见。
 	tt.Advance(10 * time.Second)
 	tt.Frame()
-	if !tt.HasText(notice) {
+	if !hasText(tt, notice) {
 		t.Fatal("附件提示条不应定时自动清除")
 	}
 
@@ -301,7 +301,7 @@ func TestAttachTrayNoticePersistsUntilClosed(t *testing.T) {
 		t.Fatalf("点击关闭提示按钮失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return !tt.HasText(notice) && s.attachmentNotice() == ""
+		return !hasText(tt, notice) && s.attachmentNotice() == ""
 	})
 }
 
@@ -321,7 +321,7 @@ func TestAttachTraySendBlockHint(t *testing.T) {
 	s.mu.Unlock()
 
 	tt := composerTester(s)
-	waitFor(t, tt, func() bool { return tt.HasText("有附件上传失败") })
+	waitFor(t, tt, func() bool { return hasText(tt, "有附件上传失败") })
 
 	// 清除错误后阻塞提示消失。
 	s.mu.Lock()
@@ -329,6 +329,6 @@ func TestAttachTraySendBlockHint(t *testing.T) {
 	s.mu.Unlock()
 	s.invalidate()
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("有附件上传失败")
+		return !hasText(tt, "有附件上传失败")
 	})
 }

@@ -760,19 +760,19 @@ func TestTrayQuotaPanel_CommandCodeOrder(t *testing.T) {
 	tt := ui.NewTester(panel.renderView, 400, 480)
 	tt.Frame()
 
-	if !tt.HasText("Command Code") {
+	if !hasText(tt, "Command Code") {
 		t.Errorf("expected 'Command Code'")
 	}
-	if !tt.HasText("5h") {
+	if !hasText(tt, "5h") {
 		t.Errorf("expected '5h'")
 	}
-	if !tt.HasText("周") {
+	if !hasText(tt, "周") {
 		t.Errorf("expected '周'")
 	}
-	if !tt.HasText("额度") {
+	if !hasText(tt, "额度") {
 		t.Errorf("expected '额度'")
 	}
-	if !tt.HasText("$4.78 / $10.00") {
+	if !hasText(tt, "$4.78 / $10.00") {
 		t.Errorf("expected '$4.78 / $10.00'")
 	}
 }
@@ -815,13 +815,13 @@ func TestTrayQuotaPanel_WorkbuddyCredits(t *testing.T) {
 	tt := ui.NewTester(panel.renderView, 400, 480)
 	tt.Frame()
 
-	if !tt.HasText("WorkBuddy") {
+	if !hasText(tt, "WorkBuddy") {
 		t.Errorf("expected 'WorkBuddy'")
 	}
-	if !tt.HasText("额度") {
+	if !hasText(tt, "额度") {
 		t.Errorf("expected '额度'")
 	}
-	if !tt.HasText("17.6 / 2250") {
+	if !hasText(tt, "17.6 / 2250") {
 		t.Errorf("expected '17.6 / 2250'")
 	}
 }
@@ -889,18 +889,18 @@ func TestTrayQuotaPanel_TextAndBalanceNoBar(t *testing.T) {
 	tt := ui.NewTester(panel.renderView, 400, 480)
 	tt.Frame()
 
-	if !tt.HasText("1,234 积分") {
+	if !hasText(tt, "1,234 积分") {
 		t.Errorf("expected '1,234 积分'")
 	}
-	if !tt.HasText("剩余 6291 积分") {
+	if !hasText(tt, "剩余 6291 积分") {
 		t.Errorf("expected '剩余 6291 积分'")
 	}
 
 	// 进度条未绘制，也不显示百分比
-	if tt.HasText("0%") {
+	if hasText(tt, "0%") {
 		t.Errorf("Text 窗口不应绘制进度条")
 	}
-	if tt.HasText("0%") {
+	if hasText(tt, "0%") {
 		t.Errorf("Balance 窗口不应绘制进度条")
 	}
 }
@@ -922,13 +922,13 @@ func TestTrayQuotaPanel_AccountVisibility(t *testing.T) {
 	tt1 := ui.NewTester(panel1.renderView, 400, 480)
 	tt1.Frame()
 
-	if tt1.HasText("single-user@test.com") {
+	if hasText(tt1, "single-user@test.com") {
 		t.Errorf("单账号分组不应出现账号名 'single-user@test.com'")
 	}
-	if !tt1.HasText("Claude") {
+	if !hasText(tt1, "Claude") {
 		t.Errorf("应出现提供方标题 'Claude'")
 	}
-	if !tt1.HasText("5h") {
+	if !hasText(tt1, "5h") {
 		t.Errorf("应出现窗口标签 '5h'")
 	}
 
@@ -949,10 +949,10 @@ func TestTrayQuotaPanel_AccountVisibility(t *testing.T) {
 	tt2 := ui.NewTester(panel2.renderView, 400, 480)
 	tt2.Frame()
 
-	if !tt2.HasText("alpha@test.com") {
+	if !hasText(tt2, "alpha@test.com") {
 		t.Errorf("多账号分组应出现账号名 'alpha@test.com'")
 	}
-	if !tt2.HasText("beta@test.com") {
+	if !hasText(tt2, "beta@test.com") {
 		t.Errorf("多账号分组应出现账号名 'beta@test.com'")
 	}
 }
@@ -1126,13 +1126,13 @@ func TestTrayQuotaPanel_AccountRowLayout(t *testing.T) {
 		t.Errorf("账号 2 的 5h 列未与账号 1 对齐：p20.right=%v, p60.right=%v", right(p20), right(p60))
 	}
 
-	if tt.HasText("○") || tt.HasText("●") {
+	if hasText(tt, "○") || hasText(tt, "●") {
 		t.Errorf("面板不应再出现 ○/● 文字，texts: %q", tt.Texts())
 	}
-	if !tt.HasText("a@x.com") || !tt.HasText("b@y.com") {
+	if !hasText(tt, "a@x.com") || !hasText(tt, "b@y.com") {
 		t.Errorf("应出现去掉前缀的账号名，texts: %q", tt.Texts())
 	}
-	if tt.HasText("codex · a@x.com") {
+	if hasText(tt, "codex · a@x.com") {
 		t.Errorf("账号名不应再带 'codex · ' 前缀，texts: %q", tt.Texts())
 	}
 }
@@ -1202,13 +1202,13 @@ func TestTrayQuotaPanel_MagpieRecentBadge(t *testing.T) {
 	tt := ui.NewTester(panel.renderView, 400, 480)
 	tt.Frame()
 
-	if !tt.HasText("{{EMAIL_t3kv8s2p}} · 最近使用") {
+	if !hasText(tt, "{{EMAIL_t3kv8s2p}} · 最近使用") {
 		t.Errorf("最近应答账号应显示『最近使用』，texts: %q", tt.Texts())
 	}
-	if !tt.HasText("{{EMAIL_m7hq2x9r}}") {
+	if !hasText(tt, "{{EMAIL_m7hq2x9r}}") {
 		t.Errorf("未应答账号应正常显示，texts: %q", tt.Texts())
 	}
-	if tt.HasText("{{EMAIL_m7hq2x9r}} · 最近使用") {
+	if hasText(tt, "{{EMAIL_m7hq2x9r}} · 最近使用") {
 		t.Errorf("未应答账号不应显示『最近使用』，texts: %q", tt.Texts())
 	}
 }
@@ -1267,7 +1267,7 @@ func TestTrayQuotaPanel_WideRowLayout(t *testing.T) {
 	tt.Frame()
 
 	// a) Display 不再被模型截断
-	if !tt.HasText("31.31 / 70.00 credits") {
+	if !hasText(tt, "31.31 / 70.00 credits") {
 		t.Errorf("expected full display '31.31 / 70.00 credits', texts: %q", tt.Texts())
 	}
 
@@ -1341,7 +1341,7 @@ func TestTrayQuotaPanelKeepsGroupsOnEmptyRefresh(t *testing.T) {
 
 	tt := ui.NewTester(panel.renderView, 400, 480)
 	tt.Frame()
-	if !tt.HasText("刷新失败，显示的是上次数据") {
+	if !hasText(tt, "刷新失败，显示的是上次数据") {
 		t.Fatalf("面板应用次要文字提示旧数据，当前文本: %q", tt.Texts())
 	}
 
@@ -1450,10 +1450,10 @@ func TestTrayQuotaPanel_GroupPlanText(t *testing.T) {
 	tt := ui.NewTester(panel.renderView, 400, 480)
 	tt.Frame()
 
-	if !tt.HasText("Claude") {
+	if !hasText(tt, "Claude") {
 		t.Errorf("应出现供应商名 'Claude'，texts: %q", tt.Texts())
 	}
-	if !tt.HasText("· plus") {
+	if !hasText(tt, "· plus") {
 		t.Errorf("单账号分组应在供应商名后显示套餐名 '· plus'，texts: %q", tt.Texts())
 	}
 }
@@ -1755,10 +1755,10 @@ func TestQuotaRedesign_TrayPanelWidthAndIconRefresh(t *testing.T) {
 	}
 
 	// 单账号分组省略账号名，套餐移到分组标题行。
-	if tt.HasText("user@example.com") {
+	if hasText(tt, "user@example.com") {
 		t.Fatalf("单账号分组不应显示冗余账号行: %v", tt.Texts())
 	}
-	if !tt.HasText("Codex") || !tt.HasText("· plus") {
+	if !hasText(tt, "Codex") || !hasText(tt, "· plus") {
 		t.Fatalf("单账号分组标题应包含 Codex 与 · plus: %v", tt.Texts())
 	}
 	if tt.FrameRequested() {
@@ -1953,7 +1953,7 @@ func TestTrayQuotaPanelOpenRefreshesAgy(t *testing.T) {
 			return fc == 1 && !busy
 		})
 		tt.Frame()
-		if !tt.HasText("55%") {
+		if !hasText(tt, "55%") {
 			t.Fatalf("刷新完成后应重拉并展示新额度 55%%，texts=%q", tt.Texts())
 		}
 

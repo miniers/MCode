@@ -83,7 +83,7 @@ func TestArchiveStopsStewardTaskWatch(t *testing.T) {
 			s, view := buildRoot(fake, WithInitialThread("t1"))
 			t.Cleanup(s.close)
 			tt := ui.NewTester(view, 1000, 700)
-			waitFor(t, tt, func() bool { return tt.HasText("原状态") && fake.KanbanBoardCalls() >= 2 })
+			waitFor(t, tt, func() bool { return hasText(tt, "原状态") && fake.KanbanBoardCalls() >= 2 })
 			if bulk {
 				s.bulkArchive("p1", []string{"t1"})
 			} else {
@@ -111,7 +111,7 @@ func TestSidebarBulk_MarkAllAsRead(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("mcode-test") && tt.HasText("未读会话1")
+		return hasText(tt, "mcode-test") && hasText(tt, "未读会话1")
 	})
 
 	// 右键点击项目行
@@ -178,7 +178,7 @@ func TestSidebarBulk_ArchiveDormantAndUndo(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("mcode-test") && tt.HasText("普通活跃会话")
+		return hasText(tt, "mcode-test") && hasText(tt, "普通活跃会话")
 	})
 
 	// 右键点击项目行
@@ -208,8 +208,8 @@ func TestSidebarBulk_ArchiveDormantAndUndo(t *testing.T) {
 	// 验证侧边栏底部上方出现撤销条
 	waitFor(t, tt, func() bool {
 		return len(fake.BulkArchiveCalls()) == 1 &&
-			tt.HasText("已归档 2 个会话") &&
-			tt.HasText("撤销")
+			hasText(tt, "已归档 2 个会话") &&
+			hasText(tt, "撤销")
 	})
 
 	// 验证项目右键菜单在有效期内追加「撤销归档 2 个会话」
@@ -272,7 +272,7 @@ func TestSidebarBulk_PopoverPreviewSkipsRunning(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("mcode-test")
+		return hasText(tt, "mcode-test")
 	})
 
 	// 右键点击项目行打开菜单（存在运行中会话时聚焦区也会显示项目名，按项目标题行标签定位）
@@ -288,12 +288,12 @@ func TestSidebarBulk_PopoverPreviewSkipsRunning(t *testing.T) {
 
 	// 验证整理浮窗出现
 	waitFor(t, tt, func() bool {
-		return tt.HasText("整理会话") && state.bulkPopoverProjectID == "p1"
+		return hasText(tt, "整理会话") && state.bulkPopoverProjectID == "p1"
 	})
 
 	// 默认时间范围 7 天：老会话 1 和 2 受影响（2个），老会话 3 是运行中被跳过（1个），刚刚会话 4 不在范围内
 	expectedPreview := "将影响 2 个会话，跳过 1 个运行中的会话"
-	if !tt.HasText(expectedPreview) {
+	if !hasText(tt, expectedPreview) {
 		t.Fatalf("expected popover to show %q", expectedPreview)
 	}
 
@@ -336,11 +336,11 @@ func TestSidebarBulk_DormantCollapsedGroup(t *testing.T) {
 
 	// 活跃会话可见，且显示已休眠折叠组标题「已休眠会话（1）」
 	waitFor(t, tt, func() bool {
-		return tt.HasText("活跃会话A") && tt.HasText("已休眠会话（1）")
+		return hasText(tt, "活跃会话A") && hasText(tt, "已休眠会话（1）")
 	})
 
 	// 初始折叠状态下，已休眠会话B不可见
-	if tt.HasText("已休眠会话B") {
+	if hasText(tt, "已休眠会话B") {
 		t.Fatalf("expected '已休眠会话B' to be hidden initially in collapsed group")
 	}
 
@@ -351,7 +351,7 @@ func TestSidebarBulk_DormantCollapsedGroup(t *testing.T) {
 
 	// 展开后已休眠会话B可见
 	waitFor(t, tt, func() bool {
-		return tt.HasText("已休眠会话B")
+		return hasText(tt, "已休眠会话B")
 	})
 
 	// 再次点击折叠组收起
@@ -361,7 +361,7 @@ func TestSidebarBulk_DormantCollapsedGroup(t *testing.T) {
 
 	// 收起后已休眠会话B再次不可见
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("已休眠会话B")
+		return !hasText(tt, "已休眠会话B")
 	})
 }
 
@@ -382,7 +382,7 @@ func TestSidebarBulk_SearchKeyboardNavigation(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("搜索测试目标Alpha") && tt.HasText("其他无关对话")
+		return hasText(tt, "搜索测试目标Alpha") && hasText(tt, "其他无关对话")
 	})
 
 	// 点击搜索框使其获得焦点
@@ -398,9 +398,9 @@ func TestSidebarBulk_SearchKeyboardNavigation(t *testing.T) {
 
 	// 验证过滤结果中仅包含匹配的 Alpha 与 Beta，不包含无关对话
 	waitFor(t, tt, func() bool {
-		return tt.HasText("搜索测试目标Alpha") &&
-			tt.HasText("搜索测试目标Beta") &&
-			!tt.HasText("其他无关对话")
+		return hasText(tt, "搜索测试目标Alpha") &&
+			hasText(tt, "搜索测试目标Beta") &&
+			!hasText(tt, "其他无关对话")
 	})
 
 	// 初始高亮索引为 0（Alpha）

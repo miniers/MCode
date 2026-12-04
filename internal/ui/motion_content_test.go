@@ -100,7 +100,7 @@ func TestMotionContentReducedOnboarding(t *testing.T) {
 		renderOnboardingDialog(s)
 	}, 800, 700, ui.TesterOptions{ReduceMotion: true})
 	for _, want := range []string{"欢迎使用 mcode", "Claude", "Codex", "Antigravity", "Magpie"} {
-		if !tester.HasText(want) {
+		if !hasText(tester, want) {
 			t.Fatalf("减少动效下未立即显示 %s", want)
 		}
 	}

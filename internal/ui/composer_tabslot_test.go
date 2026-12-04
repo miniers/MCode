@@ -28,7 +28,7 @@ func TestComposerTabSlot_FollowUpQueue(t *testing.T) {
 
 	// 未展开前只显示折叠行「排队 2」和首条摘要，看不到第二条内容
 	waitFor(t, tt, func() bool {
-		return tt.HasText("排队 2") && tt.HasText("第一条排队跟进") && !tt.HasText("第二条排队跟进")
+		return hasText(tt, "排队 2") && hasText(tt, "第一条排队跟进") && !hasText(tt, "第二条排队跟进")
 	})
 
 	// 点击折叠行展开排队面板
@@ -38,11 +38,11 @@ func TestComposerTabSlot_FollowUpQueue(t *testing.T) {
 
 	// 展开后两行按顺序可见，并显示操作按钮
 	waitFor(t, tt, func() bool {
-		return tt.HasText("第一条排队跟进") &&
-			tt.HasText("第二条排队跟进") &&
-			tt.HasText("清空全部") &&
-			tt.HasText("编辑") &&
-			tt.HasText("删除")
+		return hasText(tt, "第一条排队跟进") &&
+			hasText(tt, "第二条排队跟进") &&
+			hasText(tt, "清空全部") &&
+			hasText(tt, "编辑") &&
+			hasText(tt, "删除")
 	})
 	finishUnfold(tt)
 

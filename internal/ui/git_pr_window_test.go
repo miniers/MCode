@@ -61,7 +61,7 @@ func TestGitPRWindowRenderAndWidth(t *testing.T) {
 	ttWide.Advance(time.Second)
 
 	for _, text := range []string{"Pull Request", "第一条 PR", "这是 PR 详情正文", "可以合并"} {
-		if !ttWide.HasText(text) {
+		if !hasText(ttWide, text) {
 			t.Fatalf("PR 窗口缺少文案 %q", text)
 		}
 	}

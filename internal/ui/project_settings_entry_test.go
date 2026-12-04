@@ -67,7 +67,7 @@ func TestOpenProjectSettingsSidebarMenu(t *testing.T) {
 
 	tt := ui.NewTester(view, 1000, 700)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("ProjectA") && tt.HasText("ProjectB")
+		return hasText(tt, "ProjectA") && hasText(tt, "ProjectB")
 	})
 
 	if err := tt.RightClick("ProjectB"); err != nil {

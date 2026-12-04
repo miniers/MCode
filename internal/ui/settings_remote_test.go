@@ -69,17 +69,17 @@ func TestSettingsRemote_ToggleEnabled(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	tt := newRemoteSettingsTester(t, Root(fake, WithSettings(dataDir, nil)), 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("远程控制") })
+	waitFor(t, tt, func() bool { return hasText(tt, "远程控制") })
 	if err := tt.Click("远程控制"); err != nil {
 		t.Fatal(err)
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("已停止")
+		return hasText(tt, "已停止")
 	})
 
 	if err := tt.Click("切换启用远程控制服务"); err != nil {
@@ -93,7 +93,7 @@ func TestSettingsRemote_ToggleEnabled(t *testing.T) {
 	})
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("运行中")
+		return hasText(tt, "运行中")
 	})
 
 	cfg, err := config.Load(dataDir)
@@ -106,7 +106,7 @@ func TestSettingsRemote_ToggleEnabled(t *testing.T) {
 	if err := tt.Click("切换启用远程控制服务"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("已停止") })
+	waitFor(t, tt, func() bool { return hasText(tt, "已停止") })
 	cfg, err = config.Load(dataDir)
 	if err != nil || cfg.Remote.Enabled {
 		t.Fatalf("关闭服务的配置未持久化：enabled=%v err=%v", cfg.Remote.Enabled, err)
@@ -133,17 +133,17 @@ func TestSettingsRemote_LANURLs(t *testing.T) {
 	}
 
 	tt := newRemoteSettingsTester(t, Root(fake, WithSettings(dataDir, nil)), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("远程控制") })
+	waitFor(t, tt, func() bool { return hasText(tt, "远程控制") })
 	if err := tt.Click("远程控制"); err != nil {
 		t.Fatal(err)
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("http://192.168.1.5:43117")
+		return hasText(tt, "http://192.168.1.5:43117")
 	})
 }
 
@@ -171,16 +171,16 @@ func TestSettingsRemote_Pairing(t *testing.T) {
 	_ = config.Save(dataDir, cfg)
 
 	tt := newRemoteSettingsTester(t, Root(fake, WithSettings(dataDir, nil)), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("远程控制") })
+	waitFor(t, tt, func() bool { return hasText(tt, "远程控制") })
 	if err := tt.Click("远程控制"); err != nil {
 		t.Fatal(err)
 	}
 
-	waitFor(t, tt, func() bool { return tt.HasText("配对新设备") })
+	waitFor(t, tt, func() bool { return hasText(tt, "配对新设备") })
 	clickRemoteSettingsLabel(t, tt, "配对新设备")
 
 	waitFor(t, tt, func() bool {
@@ -191,14 +191,14 @@ func TestSettingsRemote_Pairing(t *testing.T) {
 	})
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("123 456")
+		return hasText(tt, "123 456")
 	})
 
-	waitFor(t, tt, func() bool { return tt.HasText("刷新配对码") })
+	waitFor(t, tt, func() bool { return hasText(tt, "刷新配对码") })
 	clickRemoteSettingsLabel(t, tt, "刷新配对码")
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("刷新将撤销所有已配对设备")
+		return hasText(tt, "刷新将撤销所有已配对设备")
 	})
 	clickRemoteSettingsLabel(t, tt, "撤销所有设备")
 
@@ -233,16 +233,16 @@ func TestSettingsRemote_SetRemoteEnabledError(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	tt := newRemoteSettingsTester(t, Root(fake, WithSettings(dataDir, nil)), 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("远程控制") })
+	waitFor(t, tt, func() bool { return hasText(tt, "远程控制") })
 	if err := tt.Click("远程控制"); err != nil {
 		t.Fatal(err)
 	}
 
-	waitFor(t, tt, func() bool { return tt.HasText("已停止") })
+	waitFor(t, tt, func() bool { return hasText(tt, "已停止") })
 
 	const errMsg = "cannot bind port 43117: address already in use"
 	fake.mu.Lock()
@@ -255,7 +255,7 @@ func TestSettingsRemote_SetRemoteEnabledError(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("服务启动失败") && tt.HasText(errMsg) && tt.HasText("重试")
+		return hasText(tt, "服务启动失败") && hasText(tt, errMsg) && hasText(tt, "重试")
 	})
 
 	// 清除错误后点击“重试”，走 RestartRemote 并恢复运行状态。
@@ -271,7 +271,7 @@ func TestSettingsRemote_SetRemoteEnabledError(t *testing.T) {
 		return fake.restartRemoteCalls == 1
 	})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("运行中")
+		return hasText(tt, "运行中")
 	})
 }
 
@@ -314,17 +314,17 @@ func TestSettingsRemote_DevicesEmpty(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	tt := newRemoteSettingsTester(t, Root(fake, WithSettings(dataDir, nil)), 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("远程控制") })
+	waitFor(t, tt, func() bool { return hasText(tt, "远程控制") })
 	if err := tt.Click("远程控制"); err != nil {
 		t.Fatal(err)
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设备") && tt.HasText("暂无已授权设备")
+		return hasText(tt, "设备") && hasText(tt, "暂无已授权设备")
 	})
 }
 
@@ -339,15 +339,15 @@ func TestSettingsRemote_DevicesStackVertically(t *testing.T) {
 	fake.mu.Unlock()
 
 	tt := newRemoteSettingsTester(t, Root(fake, WithSettings(settingsTestDir(t), nil)), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("远程控制") })
+	waitFor(t, tt, func() bool { return hasText(tt, "远程控制") })
 	if err := tt.Click("远程控制"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("iPhone 15") && tt.HasText("Pixel 8") })
+	waitFor(t, tt, func() bool { return hasText(tt, "iPhone 15") && hasText(tt, "Pixel 8") })
 
 	first, ok := tt.Find("iPhone 15")
 	if !ok {
@@ -390,23 +390,23 @@ func TestSettingsRemote_RevokeDevice(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	tt := newRemoteSettingsTester(t, Root(fake, WithSettings(dataDir, nil)), 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("远程控制") })
+	waitFor(t, tt, func() bool { return hasText(tt, "远程控制") })
 	if err := tt.Click("远程控制"); err != nil {
 		t.Fatal(err)
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("iPhone 15") && tt.HasText("Pixel 8")
+		return hasText(tt, "iPhone 15") && hasText(tt, "Pixel 8")
 	})
 
 	// 第一次点击进入二次确认态
 	clickRemoteSettingsLabel(t, tt, "撤销设备 iPhone 15")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("确认撤销")
+		return hasText(tt, "确认撤销")
 	})
 
 	// 二次确认撤销
@@ -420,7 +420,7 @@ func TestSettingsRemote_RevokeDevice(t *testing.T) {
 
 	// 列表刷新后 iPhone 15 消失，Pixel 8 保留
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("iPhone 15") && tt.HasText("Pixel 8")
+		return !hasText(tt, "iPhone 15") && hasText(tt, "Pixel 8")
 	})
 }
 
@@ -437,17 +437,17 @@ func TestSettingsRemote_DevicesError(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	tt := newRemoteSettingsTester(t, Root(fake, WithSettings(dataDir, nil)), 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("远程控制") })
+	waitFor(t, tt, func() bool { return hasText(tt, "远程控制") })
 	if err := tt.Click("远程控制"); err != nil {
 		t.Fatal(err)
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("无法获取已授权设备列表：read devices error")
+		return hasText(tt, "无法获取已授权设备列表：read devices error")
 	})
 }
 
@@ -472,11 +472,11 @@ func newRemoteSettingsTester(t *testing.T, view func(), width, height float32) *
 func openRemoteSettingsPage(t *testing.T, fake *FakeClient, dataDir string) *ui.Tester {
 	t.Helper()
 	tt := newRemoteSettingsTester(t, Root(fake, WithSettings(dataDir, nil)), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("远程控制") })
+	waitFor(t, tt, func() bool { return hasText(tt, "远程控制") })
 	if err := tt.Click("远程控制"); err != nil {
 		t.Fatal(err)
 	}
@@ -491,11 +491,11 @@ func openRemoteSettingsPageState(t *testing.T, fake *FakeClient, dataDir string)
 	tt := newRemoteSettingsTester(t, Root(fake, WithSettings(dataDir, nil), func(s *chatState) {
 		st = getChatSettings(s)
 	}), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("远程控制") })
+	waitFor(t, tt, func() bool { return hasText(tt, "远程控制") })
 	if err := tt.Click("远程控制"); err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +531,7 @@ func TestSettingsRemote_RunningStatus(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("运行中 · 端口 43117 · 已连接 2 台设备")
+		return hasText(tt, "运行中 · 端口 43117 · 已连接 2 台设备")
 	})
 
 	// 重启按钮跟着监听端口行搬进了高级区，需要滚动到可视区域再点。
@@ -595,11 +595,11 @@ func TestSettingsRemote_PairingStates(t *testing.T) {
 			fake.mu.Unlock()
 
 			tt := openRemoteSettingsPage(t, fake, t.TempDir())
-			waitFor(t, tt, func() bool { return tt.HasText("配对新设备") })
+			waitFor(t, tt, func() bool { return hasText(tt, "配对新设备") })
 			clickRemoteSettingsLabel(t, tt, "配对新设备")
 			waitFor(t, tt, func() bool {
 				for _, want := range tc.want {
-					if !tt.HasText(want) {
+					if !hasText(tt, want) {
 						return false
 					}
 				}
@@ -630,12 +630,12 @@ func TestSettingsRemote_DevicesRichInfo(t *testing.T) {
 
 	tt := openRemoteSettingsPage(t, fake, t.TempDir())
 	waitFor(t, tt, func() bool {
-		return tt.HasText("iPhone · iOS 18.7 · Safari") &&
-			tt.HasText("配对于 ") &&
-			tt.HasText("最后活跃 ") &&
-			tt.HasText("最后访问：192.168.1.5 · 域名 HTTPS") &&
-			tt.HasText("重命名") &&
-			tt.HasText("撤销")
+		return hasText(tt, "iPhone · iOS 18.7 · Safari") &&
+			hasText(tt, "配对于 ") &&
+			hasText(tt, "最后活跃 ") &&
+			hasText(tt, "最后访问：192.168.1.5 · 域名 HTTPS") &&
+			hasText(tt, "重命名") &&
+			hasText(tt, "撤销")
 	})
 }
 
@@ -775,14 +775,14 @@ func TestSettingsRemote_TLSSection(t *testing.T) {
 
 	tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("自定义域名 HTTPS") &&
-			tt.HasText("mcode.example.com") &&
-			tt.HasText("Let's Encrypt") &&
-			tt.HasText("自动申请") &&
-			tt.HasText("已保存") &&
-			tt.HasText("申请证书") &&
-			tt.HasText("导入证书…") &&
-			tt.HasText("移除证书")
+		return hasText(tt, "自定义域名 HTTPS") &&
+			hasText(tt, "mcode.example.com") &&
+			hasText(tt, "Let's Encrypt") &&
+			hasText(tt, "自动申请") &&
+			hasText(tt, "已保存") &&
+			hasText(tt, "申请证书") &&
+			hasText(tt, "导入证书…") &&
+			hasText(tt, "移除证书")
 	})
 }
 
@@ -914,8 +914,8 @@ func TestSettingsRemote_TLSEntryNeedsStartedURL(t *testing.T) {
 	}
 
 	tt := openRemoteSettingsPage(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText("未生效：申请或导入证书后可用") })
-	if tt.HasText("复制 HTTPS 入口") {
+	waitFor(t, tt, func() bool { return hasText(tt, "未生效：申请或导入证书后可用") })
+	if hasText(tt, "复制 HTTPS 入口") {
 		t.Fatal("未生效的 HTTPS 入口不应提供复制按钮")
 	}
 }
@@ -946,9 +946,9 @@ func TestSettingsRemote_TLSRemoveNeedsConfirm(t *testing.T) {
 
 	tt := openRemoteSettingsPage(t, fake, dataDir)
 	// 等证书状态回填后再点：按钮只在证书真的装好时才可点。
-	waitFor(t, tt, func() bool { return tt.HasText("Let's Encrypt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Let's Encrypt") })
 	clickRemoteSettingsLabel(t, tt, "移除证书")
-	waitFor(t, tt, func() bool { return tt.HasText("移除证书？") })
+	waitFor(t, tt, func() bool { return hasText(tt, "移除证书？") })
 
 	fake.mu.Lock()
 	calls := fake.removeRemoteTLSCalls
@@ -1012,7 +1012,7 @@ func TestSettingsRemote_TLSEnableSwitch(t *testing.T) {
 	}
 
 	tt := openRemoteSettingsPage(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText("启用 HTTPS") })
+	waitFor(t, tt, func() bool { return hasText(tt, "启用 HTTPS") })
 
 	clickRemoteSettingsLabel(t, tt, "切换启用 HTTPS")
 	waitFor(t, tt, func() bool {
@@ -1116,15 +1116,15 @@ func TestSettingsRemote_StoppedHidesRuntimeSections(t *testing.T) {
 	tt := openRemoteSettingsPage(t, fake, dataDir)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("服务状态") && tt.HasText("设备") && tt.HasText("网络") && tt.HasText("Tailscale") && tt.HasText("监听端口") && tt.HasText("额外允许的访问域名") && tt.HasText("节点名称") && tt.HasText("重置节点")
+		return hasText(tt, "服务状态") && hasText(tt, "设备") && hasText(tt, "网络") && hasText(tt, "Tailscale") && hasText(tt, "监听端口") && hasText(tt, "额外允许的访问域名") && hasText(tt, "节点名称") && hasText(tt, "重置节点")
 	})
-	if tt.HasText("安全说明") {
+	if hasText(tt, "安全说明") {
 		t.Error("安全说明是只读说明文字，已从远程页删除")
 	}
 	// 停服仍保留已授权设备列表（空态提示）。
-	waitFor(t, tt, func() bool { return tt.HasText("暂无已授权设备") })
+	waitFor(t, tt, func() bool { return hasText(tt, "暂无已授权设备") })
 	for _, gone := range []string{"入口地址", "通过 Tailscale 访问", "自定义域名 HTTPS", "手机推送"} {
-		if tt.HasText(gone) {
+		if hasText(tt, gone) {
 			t.Errorf("服务停止时不应显示运行态内容 %q", gone)
 		}
 	}
@@ -1165,11 +1165,11 @@ func TestSettingsRemote_PairingTargetSwitch(t *testing.T) {
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
 
 	// 配对卡默认收起，先点「配对新设备」把 fake 的配对信息渲染出来。
-	waitFor(t, tt, func() bool { return tt.HasText("配对新设备") })
+	waitFor(t, tt, func() bool { return hasText(tt, "配对新设备") })
 	clickRemoteSettingsLabel(t, tt, "配对新设备")
 
 	// 默认入口是局域网，二维码也应编码局域网链接。
-	waitFor(t, tt, func() bool { return tt.HasText("二维码入口") })
+	waitFor(t, tt, func() bool { return hasText(tt, "二维码入口") })
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -1241,9 +1241,9 @@ func TestSettingsRemote_PairingTargetTailscaleDisabled(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
 
-	waitFor(t, tt, func() bool { return tt.HasText("配对新设备") })
+	waitFor(t, tt, func() bool { return hasText(tt, "配对新设备") })
 	clickRemoteSettingsLabel(t, tt, "配对新设备")
-	waitFor(t, tt, func() bool { return tt.HasText("二维码入口") })
+	waitFor(t, tt, func() bool { return hasText(tt, "二维码入口") })
 
 	// 禁用按钮仍然渲染，但点击后选择与二维码都不变。
 	clickRemoteSettingsLabel(t, tt, "Tailscale")
@@ -1274,10 +1274,10 @@ func TestSettingsRemote_PairingTargetHiddenWithSingleLink(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
 
-	waitFor(t, tt, func() bool { return tt.HasText("配对新设备") })
+	waitFor(t, tt, func() bool { return hasText(tt, "配对新设备") })
 	clickRemoteSettingsLabel(t, tt, "配对新设备")
-	waitFor(t, tt, func() bool { return tt.HasText("复制配对链接") })
-	if tt.HasText("二维码入口") {
+	waitFor(t, tt, func() bool { return hasText(tt, "复制配对链接") })
+	if hasText(tt, "二维码入口") {
 		t.Errorf("只有一个可用入口时不应显示二维码入口切换行")
 	}
 }
@@ -1344,7 +1344,7 @@ func TestSettingsPageRemote_Tree(t *testing.T) {
 
 	for _, want := range []string{"服务状态", "设备", "网络", "Tailscale", "自定义域名 HTTPS", "手机推送"} {
 		title := want
-		waitFor(t, tt, func() bool { return tt.HasText(title) })
+		waitFor(t, tt, func() bool { return hasText(tt, title) })
 	}
 
 	// 原高级区（端口、hosts、TLS 端口与令牌、Tailscale 节点名与重置）无需展开就能看到。
@@ -1356,13 +1356,13 @@ func TestSettingsPageRemote_Tree(t *testing.T) {
 
 	// 安全说明整节删除：只读说明文字不再出现。
 	for _, gone := range []string{"安全说明", "安全与权限"} {
-		if tt.HasText(gone) {
+		if hasText(tt, gone) {
 			t.Errorf("远程页不应再出现 %q", gone)
 		}
 	}
 
 	// 运行中不出错误状态。
-	if tt.HasText("服务启动失败") {
+	if hasText(tt, "服务启动失败") {
 		t.Errorf("服务正常时不应出现启动失败提示：%v", tt.Texts())
 	}
 
@@ -1392,7 +1392,7 @@ func TestSettingsPageRemote_TreeErrorState(t *testing.T) {
 	}
 
 	tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText("服务启动失败") && tt.HasText(failure) })
+	waitFor(t, tt, func() bool { return hasText(tt, "服务启动失败") && hasText(tt, failure) })
 }
 
 // TestSettingsRemote_PortDraftDebounce 覆盖监听端口草稿：输入只改草稿，
@@ -1412,7 +1412,7 @@ func TestSettingsRemote_PortDraftDebounce(t *testing.T) {
 
 	tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
 	tt.Resize(1000, 4000)
-	waitFor(t, tt, func() bool { return tt.HasText("监听端口") })
+	waitFor(t, tt, func() bool { return hasText(tt, "监听端口") })
 
 	clickRemoteSettingsLabel(t, tt, "编辑监听端口")
 	tt.Command("selectAll")
@@ -1468,7 +1468,7 @@ func TestSettingsRemote_TLSTokenMaskedDraft(t *testing.T) {
 
 	tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
 	tt.Resize(1000, 4000)
-	waitFor(t, tt, func() bool { return tt.HasText("Cloudflare API 令牌") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Cloudflare API 令牌") })
 
 	clickRemoteSettingsLabel(t, tt, "编辑Cloudflare API 令牌")
 	tt.Command("selectAll")

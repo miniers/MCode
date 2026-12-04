@@ -31,7 +31,7 @@ func TestInspectorMoreMenuPreservesMemoryBadge(t *testing.T) {
 	memory.pendingCount, memory.pendingCountAt = 17, time.Now()
 	memoryPanelMu.Unlock()
 	tt := ui.NewTester(func() { renderChatHeaderAuxGroup(s) }, 500, 200)
-	if !tt.HasText("17") {
+	if !hasText(tt, "17") {
 		t.Fatal("更多入口缺少待审数量")
 	}
 	if err := tt.Click("更多工具"); err != nil {
@@ -44,14 +44,14 @@ func TestInspectorMoreMenuPreservesMemoryBadge(t *testing.T) {
 	if _, ok := tt.Find("任务"); ok {
 		t.Fatal("更多菜单不应再有任务入口")
 	}
-	if !tt.HasText("17") {
+	if !hasText(tt, "17") {
 		t.Fatal("更多菜单缺少待审数量")
 	}
 }
 
 func TestInspectorEmptyStatesNoDescriptions(t *testing.T) {
 	tt := ui.NewTester(func() { renderDiffEmptyState() }, 400, 300)
-	if !tt.HasText(diffEmptyTitle) || tt.HasText("每轮对话后，Agent 改动的文件会显示在这里。") {
+	if !hasText(tt, diffEmptyTitle) || hasText(tt, "每轮对话后，Agent 改动的文件会显示在这里。") {
 		t.Fatal("改动空态应只有简短标题")
 	}
 }

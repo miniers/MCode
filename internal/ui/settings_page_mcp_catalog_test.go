@@ -50,24 +50,24 @@ func installMCPCatalogPreset(t *testing.T) {
 // openMCPPage 从设置页进入包含 MCP 配置的扩展页。
 func openMCPPage(t *testing.T, tt *ui.Tester) {
 	t.Helper()
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	if err := tt.Click("设置"); err != nil {
 		t.Fatalf("click '设置' failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("扩展") })
+	waitFor(t, tt, func() bool { return hasText(tt, "扩展") })
 	if err := tt.Click("扩展"); err != nil {
 		t.Fatalf("click '扩展' failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("MCP 服务") })
+	waitFor(t, tt, func() bool { return hasText(tt, "MCP 服务") })
 	if err := tt.Click("MCP 服务"); err != nil {
 		t.Fatalf("click 'MCP 服务' failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("+ 添加服务") })
+	waitFor(t, tt, func() bool { return hasText(tt, "+ 添加服务") })
 }
 
 func openMCPDetail(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
-	waitFor(t, tt, func() bool { return tt.HasText(name) })
+	waitFor(t, tt, func() bool { return hasText(tt, name) })
 	if err := tt.Click(name); err != nil {
 		t.Fatalf("打开服务 %s 详情失败: %v", name, err)
 	}
@@ -96,7 +96,7 @@ func TestMCPCatalogCardShowsConnectedToolCount(t *testing.T) {
 	openMCPAddSheet(t, tt)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("已连接 · 2 个工具")
+		return hasText(tt, "已连接 · 2 个工具")
 	})
 }
 
@@ -113,7 +113,7 @@ func TestMCPCatalogCardShowsProbeFailure(t *testing.T) {
 	openMCPAddSheet(t, tt)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("连接失败") && tt.HasText("连接被拒绝")
+		return hasText(tt, "连接失败") && hasText(tt, "连接被拒绝")
 	})
 }
 
@@ -168,11 +168,11 @@ func TestMCPCatalogSearchFiltersCards(t *testing.T) {
 	tt := ui.NewTester(Root(NewFakeClient(), WithSettings(settingsTestDir(t), nil)), 1000, 4000)
 	openMCPPage(t, tt)
 	openMCPAddSheet(t, tt)
-	waitFor(t, tt, func() bool { return tt.HasText("Playwright") && tt.HasText("Sequential Thinking") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Playwright") && hasText(tt, "Sequential Thinking") })
 
 	if err := tt.Click("编辑搜索预设"); err != nil {
 		t.Fatalf("click '编辑搜索预设' failed: %v", err)
 	}
 	tt.Type("playwright")
-	waitFor(t, tt, func() bool { return tt.HasText("Playwright") && !tt.HasText("Sequential Thinking") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Playwright") && !hasText(tt, "Sequential Thinking") })
 }

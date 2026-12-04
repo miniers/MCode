@@ -64,7 +64,7 @@ func TestSkillsDeleteButtonAndConfirm(t *testing.T) {
 	if err := tt.Click("删除技能「local-skill」"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("将把 local-skill 移到废纸篓。") {
+	if !hasText(tt, "将把 local-skill 移到废纸篓。") {
 		t.Fatal("缺少删除确认正文")
 	}
 	if _, err := os.Stat(dir); err != nil {
@@ -73,7 +73,7 @@ func TestSkillsDeleteButtonAndConfirm(t *testing.T) {
 	if err := tt.Click("取消删除技能"); err != nil {
 		t.Fatal(err)
 	}
-	if tt.HasText("将把 local-skill 移到废纸篓。") {
+	if hasText(tt, "将把 local-skill 移到废纸篓。") {
 		t.Fatal("取消后确认框仍在")
 	}
 	if err := tt.Click("更多操作「local-skill」"); err != nil {
@@ -132,7 +132,7 @@ func TestSkillsImportPicker(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatalf("选择器调用次数：%d", calls.Load())
 	}
-	if !tt.HasText("imported-skill") {
+	if !hasText(tt, "imported-skill") {
 		t.Fatal("导入后未刷新技能列表")
 	}
 	if _, err := os.Stat(filepath.Join(home, ".agents", "skills", "imported-skill", "SKILL.md")); err != nil {
@@ -151,7 +151,7 @@ func TestSkillsImportPickerErrorAndCancel(t *testing.T) {
 	if err := tt.Click("导入"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("选择失败") })
+	waitFor(t, tt, func() bool { return hasText(tt, "选择失败") })
 	pickSkillFolder = func() (string, bool, error) { return "", false, nil }
 	if err := tt.Click("导入"); err != nil {
 		t.Fatal(err)
@@ -226,7 +226,7 @@ func TestSettings_SkillToggle(t *testing.T) {
 	// 确认技能名称与行更多操作按钮存在
 	waitFor(t, tt, func() bool {
 		_, moreOK := tt.Find("更多操作「toggleable-skill」")
-		return tt.HasText("toggleable-skill") && moreOK
+		return hasText(tt, "toggleable-skill") && moreOK
 	})
 
 	// 点击技能启停开关
@@ -258,7 +258,7 @@ func TestSkills_SingleCard(t *testing.T) {
 		}
 	}
 	for _, removed := range []string{"项目技能 (1)", "project-skill", "Claude 全局技能 (1)", "外部与插件技能 (1)"} {
-		if tt.HasText(removed) {
+		if hasText(tt, removed) {
 			t.Fatalf("扩展页技能列表不应再出现 %q", removed)
 		}
 	}
@@ -266,7 +266,7 @@ func TestSkills_SingleCard(t *testing.T) {
 		t.Fatalf("点击搜索框失败: %v", err)
 	}
 	tt.Type("global-skill")
-	if !tt.HasText("global-skill") || tt.HasText("project-skill") || tt.HasText("external-skill") {
+	if !hasText(tt, "global-skill") || hasText(tt, "project-skill") || hasText(tt, "external-skill") {
 		t.Fatalf("搜索过滤结果不正确: %v", tt.Texts())
 	}
 }
@@ -280,7 +280,7 @@ func TestSettingsPageSkills_Tree(t *testing.T) {
 	second := agentconf.Skill{Agent: "claude", Scope: "global", Name: "second-skill", Enabled: true}
 	st.skills = []agentconf.Skill{first, second}
 	tt := ui.NewTester(func() { renderPageExtensions(st) }, 1000, 1000)
-	if !tt.HasText("技能") {
+	if !hasText(tt, "技能") {
 		t.Fatal("缺少技能标题")
 	}
 	a, ok := tt.Find("first-skill")
@@ -292,7 +292,7 @@ func TestSettingsPageSkills_Tree(t *testing.T) {
 		t.Fatalf("技能应纵向排列: first=%+v second=%+v found=%v", a, b, ok)
 	}
 	for _, old := range []string{"技能通过标准 SKILL.md 文件定义说明", "停用仅影响 mcode 注入的技能提示和斜杠命令"} {
-		if tt.HasText(old) {
+		if hasText(tt, old) {
 			t.Fatalf("旧说明仍然可见: %s", old)
 		}
 	}
@@ -472,9 +472,9 @@ func TestRenderSkillListShowsPluginBadge(t *testing.T) {
 	tt := ui.NewTester(func() { renderPageExtensions(st) }, 1000, 2000)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("Claude · 插件") && tt.HasText("brainstorming")
+		return hasText(tt, "Claude · 插件") && hasText(tt, "brainstorming")
 	})
-	if tt.HasText("停用仅影响 mcode 注入的技能提示和斜杠命令") {
+	if hasText(tt, "停用仅影响 mcode 注入的技能提示和斜杠命令") {
 		t.Fatalf("技能页不应显示旧说明")
 	}
 }
@@ -520,9 +520,9 @@ func TestRenderSkillListShowsInjectBadge(t *testing.T) {
 	tt := ui.NewTester(func() { renderPageExtensions(st) }, 1000, 2000)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("mcode 注入") && !tt.HasText("Agent 自行加载") && tt.HasText("injected-skill")
+		return hasText(tt, "mcode 注入") && !hasText(tt, "Agent 自行加载") && hasText(tt, "injected-skill")
 	})
-	if tt.HasText("标记为\"mcode 注入\"的技能会进入提示词") {
+	if hasText(tt, "标记为\"mcode 注入\"的技能会进入提示词") {
 		t.Fatalf("技能页不应显示旧说明")
 	}
 }
@@ -538,7 +538,7 @@ func TestSettingsPageSkills_SearchFiltersByTitle(t *testing.T) {
 		{Agent: "claude", Scope: "global", Name: "second-skill", Enabled: true},
 	}
 	tt := ui.NewTester(func() { renderPageExtensions(st) }, 1000, 4000)
-	if !tt.HasText("first-skill") || !tt.HasText("second-skill") {
+	if !hasText(tt, "first-skill") || !hasText(tt, "second-skill") {
 		t.Fatalf("未过滤时应列出全部技能: %v", tt.Texts())
 	}
 
@@ -547,20 +547,20 @@ func TestSettingsPageSkills_SearchFiltersByTitle(t *testing.T) {
 		t.Fatalf("点击搜索框失败: %v", err)
 	}
 	tt.Type("FIRST")
-	if !tt.HasText("first-skill") {
+	if !hasText(tt, "first-skill") {
 		t.Fatalf("命中搜索词的技能应保留: %v", tt.Texts())
 	}
-	if tt.HasText("second-skill") {
+	if hasText(tt, "second-skill") {
 		t.Fatalf("不匹配搜索词的技能应被过滤: %v", tt.Texts())
 	}
 
 	// 换一个不存在的关键字：只剩空态提示。
 	tt.Command("selectAll")
 	tt.Type("不存在的技能")
-	if tt.HasText("first-skill") || tt.HasText("second-skill") {
+	if hasText(tt, "first-skill") || hasText(tt, "second-skill") {
 		t.Fatalf("无匹配时不应列出技能: %v", tt.Texts())
 	}
-	if !tt.HasText("无匹配的全局技能") {
+	if !hasText(tt, "无匹配的全局技能") {
 		t.Fatalf("无匹配时应给空态提示: %v", tt.Texts())
 	}
 }
@@ -700,7 +700,7 @@ func TestSkillsRowMenu(t *testing.T) {
 
 	// 主行不直接露出路径、访达入口、移到废纸篓。
 	for _, hidden := range []string{skill1.Path, skill2.Path, revealInFileManagerLabel() + " · Claude", "移到废纸篓 · Claude"} {
-		if tt.HasText(hidden) {
+		if hasText(tt, hidden) {
 			t.Fatalf("未展开菜单时不应出现 %q", hidden)
 		}
 	}
@@ -712,7 +712,7 @@ func TestSkillsRowMenu(t *testing.T) {
 	tt.Advance(motionPop + 60*time.Millisecond)
 	tt.Frame()
 	for _, want := range []string{skill1.Path, revealInFileManagerLabel() + " · Claude", "移到废纸篓 · Claude"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("第一行菜单缺少 %q，当前文本=%v", want, tt.Texts())
 		}
 	}
@@ -725,7 +725,7 @@ func TestSkillsRowMenu(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(motionPop + 60*time.Millisecond)
 	tt.Frame()
-	if st.skillsPage.rowMenuOpen || tt.HasText(skill1.Path) {
+	if st.skillsPage.rowMenuOpen || hasText(tt, skill1.Path) {
 		t.Fatalf("按 Escape 后第一行菜单应关闭，rowMenuOpen=%v", st.skillsPage.rowMenuOpen)
 	}
 
@@ -738,13 +738,13 @@ func TestSkillsRowMenu(t *testing.T) {
 	if !st.skillsPage.rowMenuOpen || st.skillsPage.rowMenuKey == "" || st.skillsPage.rowMenuKey == firstMenuKey {
 		t.Fatalf("第二行菜单打开后状态应切换（同一时刻最多开一个行菜单），first=%q got=%+v", firstMenuKey, st.skillsPage)
 	}
-	if tt.HasText(skill1.Path) {
+	if hasText(tt, skill1.Path) {
 		t.Fatalf("切换行菜单后第一行菜单应关闭，仍见 %q", skill1.Path)
 	}
-	if !tt.HasText(skill2.Path) || !tt.HasText(revealInFileManagerLabel()+" · Codex · 插件") {
+	if !hasText(tt, skill2.Path) || !hasText(tt, revealInFileManagerLabel()+" · Codex · 插件") {
 		t.Fatalf("第二行菜单应显示路径与访达入口，当前文本=%v", tt.Texts())
 	}
-	if tt.HasText("移到废纸篓") || tt.HasText("移到废纸篓 · Codex · 插件") {
+	if hasText(tt, "移到废纸篓") || hasText(tt, "移到废纸篓 · Codex · 插件") {
 		t.Fatalf("插件技能行菜单不应显示「移到废纸篓」")
 	}
 
@@ -754,7 +754,7 @@ func TestSkillsRowMenu(t *testing.T) {
 	}
 	tt.Advance(motionPop + 60*time.Millisecond)
 	tt.Frame()
-	if tt.HasText(skill2.Path) {
+	if hasText(tt, skill2.Path) {
 		t.Fatalf("再次点击后第二行菜单应关闭")
 	}
 }
@@ -826,7 +826,7 @@ func TestSkillAgentBadgeTogglesOnlyThatAgent(t *testing.T) {
 
 	tt := ui.NewTester(func() { renderSkillsContent(st) }, 1000, 800)
 
-	if !tt.HasText("Agent (2/2)") {
+	if !hasText(tt, "Agent (2/2)") {
 		t.Fatalf("技能行缺少 Agent (2/2) 幽灵按钮: %v", tt.Texts())
 	}
 	if err := tt.Click("Agent「brainstorming」"); err != nil {
@@ -844,7 +844,7 @@ func TestSkillAgentBadgeTogglesOnlyThatAgent(t *testing.T) {
 		st.mu.Lock()
 		loading := st.agentConfLoading
 		st.mu.Unlock()
-		return !loading && !agentconf.IsSkillActive(opts, codexSkill) && tt.HasText("Agent (1/2)")
+		return !loading && !agentconf.IsSkillActive(opts, codexSkill) && hasText(tt, "Agent (1/2)")
 	})
 	if !agentconf.IsSkillActive(opts, claudeSkill) {
 		t.Fatal("点击 Codex 浮层项不应影响 Claude 成员")

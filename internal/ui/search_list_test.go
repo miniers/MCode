@@ -112,7 +112,7 @@ func TestSearchListCheckedAndTrailing(t *testing.T) {
 		{ID: "i2", Title: "已勾选项", Trailing: "3分钟前", Checked: true},
 		{ID: "i3", Title: "未勾选项", Checked: false},
 	}, nil)
-	if !tt.HasText("3分钟前") {
+	if !hasText(tt, "3分钟前") {
 		t.Fatalf("Trailing 文字「3分钟前」应可见，实际Texts=%v", tt.Texts())
 	}
 	checkedRow, ok := tt.AccessByRole(ui.RoleButton, "已勾选项")
@@ -138,7 +138,7 @@ func TestSearchListEmpty(t *testing.T) {
 	}, nil)
 	tt.Type("不存在")
 	tt.Frame()
-	if !tt.HasText("无匹配结果") {
+	if !hasText(tt, "无匹配结果") {
 		t.Fatalf("无匹配时应显示 Empty 文案「无匹配结果」，实际=%v", tt.Texts())
 	}
 }

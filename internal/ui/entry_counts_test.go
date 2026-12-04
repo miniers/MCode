@@ -42,7 +42,7 @@ func TestEntryUnloadedHidesCount(t *testing.T) {
 	s := newChatState(nil)
 	t.Cleanup(s.close)
 	tt := ui.NewTester(func() { renderSidebarBottomBar(s) }, 500, 100)
-	if tt.HasText("0") {
+	if hasText(tt, "0") {
 		t.Fatal("未加载时不应显示零角标")
 	}
 }

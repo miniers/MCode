@@ -363,7 +363,7 @@ func TestRenderMentionParagraphInline(t *testing.T) {
 
 	// 窗口够宽，即使「文字大小」调到最大档也不折行。
 	wide := ui.NewTester(view, 1600, 200)
-	if !wide.HasText(paraText) {
+	if !hasText(wide, paraText) {
 		t.Fatalf("名字与前后文字应属于同一段落, texts = %q", wide.Texts())
 	}
 	para, ok := wide.Find(paraText)
@@ -404,7 +404,7 @@ func TestRenderMentionParagraphInline(t *testing.T) {
 
 	// 窄窗口下整段一起折行：仍是同一个段落，名字与头像仍落在段落范围内、占位宽度不变。
 	narrow := ui.NewTester(view, 160, 400)
-	if !narrow.HasText(paraText) {
+	if !hasText(narrow, paraText) {
 		t.Fatalf("折行后仍应是同一段落, texts = %q", narrow.Texts())
 	}
 	narrowPara, ok := narrow.Find(paraText)

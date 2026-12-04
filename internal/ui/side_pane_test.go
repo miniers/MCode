@@ -813,14 +813,14 @@ func TestSidePaneSplitFollowsPaneToggle(t *testing.T) {
 	if renderChatCalls != 1 {
 		t.Fatalf("初始挂载 renderChat 调用次数 = %d, want 1", renderChatCalls)
 	}
-	if tt.HasText("面板占位") {
+	if hasText(tt, "面板占位") {
 		t.Fatal("初始未打开面板时不应渲染右栏")
 	}
 
 	inspectorSelect(s, sidePaneFileID, false)
 	tt.Frame()
 	tt.Advance(DurSheet + 50*time.Millisecond)
-	if !tt.HasText("面板占位") {
+	if !hasText(tt, "面板占位") {
 		t.Fatalf("打开文件面板后右栏内容应出现, texts=%v", tt.Texts())
 	}
 	if renderChatCalls != 1 {
@@ -830,7 +830,7 @@ func TestSidePaneSplitFollowsPaneToggle(t *testing.T) {
 	inspectorClose(s)
 	tt.Frame()
 	tt.Advance(DurSheet + 50*time.Millisecond)
-	if tt.HasText("面板占位") {
+	if hasText(tt, "面板占位") {
 		t.Fatalf("关闭面板后右栏内容应消失, texts=%v", tt.Texts())
 	}
 	if renderChatCalls != 1 {

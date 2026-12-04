@@ -26,12 +26,12 @@ func TestCompletionEmptyStateKeepsPanel(t *testing.T) {
 			tester := composerTester(s)
 			tester.Type(tt.draft)
 			if tt.clickTab != "" {
-				waitFor(t, tester, func() bool { return tester.HasText(tt.clickTab) })
+				waitFor(t, tester, func() bool { return hasText(tester, tt.clickTab) })
 				if err := tester.Click(tt.clickTab); err != nil {
 					t.Fatalf("click tab %q: %v", tt.clickTab, err)
 				}
 			}
-			waitFor(t, tester, func() bool { return tester.HasText(tt.want) })
+			waitFor(t, tester, func() bool { return hasText(tester, tt.want) })
 			if _, ok := tester.Find(tt.want); !ok {
 				t.Fatalf("empty state %q missing, texts: %q", tt.want, tester.Texts())
 			}
@@ -55,7 +55,7 @@ func TestCompletionThreadRowsDropEmoji(t *testing.T) {
 	}, 900, 500)
 
 	tester.Type("@")
-	waitFor(t, tester, func() bool { return tester.HasText("另一个会话") })
+	waitFor(t, tester, func() bool { return hasText(tester, "另一个会话") })
 	for _, text := range tester.Texts() {
 		if strings.Contains(text, "💬") {
 			t.Fatalf("thread row still uses emoji: %q", text)
@@ -69,7 +69,7 @@ func TestCompletionPanelFooter(t *testing.T) {
 	s.commandsCache["t1"] = []SlashCommand{{Name: "plan"}}
 	tester := composerTester(s)
 	tester.Type("/pl")
-	waitFor(t, tester, func() bool { return tester.HasText("/plan") })
+	waitFor(t, tester, func() bool { return hasText(tester, "/plan") })
 
 	for _, label := range []string{"↑↓ 选择", "Tab 补全", "↵ 确认", "esc 关闭"} {
 		if _, ok := tester.Find(label); !ok {

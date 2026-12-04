@@ -532,7 +532,7 @@ func TestBrowserAnnotationDrawerAndToolbar(t *testing.T) {
 	previewMu.Unlock()
 	tester := ui.NewTester(func() { renderPreviewPanel(s) }, 1100, 600)
 	tester.Advance(time.Second)
-	if !tester.HasText("标注 1") || !tester.HasText("添加到对话") || !tester.HasText("1") || tester.HasText("收起") {
+	if !hasText(tester, "标注 1") || !hasText(tester, "添加到对话") || !hasText(tester, "1") || hasText(tester, "收起") {
 		t.Fatalf("抽屉内容错误: %v", tester.Texts())
 	}
 	if err := tester.Click("选择元素"); err != nil {
@@ -542,7 +542,7 @@ func TestBrowserAnnotationDrawerAndToolbar(t *testing.T) {
 	previewMu.Lock()
 	kept := len(tab.annotations) == 1 && tab.annotating
 	previewMu.Unlock()
-	if !kept || !tester.HasText("退出选择") || !tester.HasText("添加到对话") {
+	if !kept || !hasText(tester, "退出选择") || !hasText(tester, "添加到对话") {
 		t.Fatal("工具栏按钮发送了标注或抽屉消失")
 	}
 }
@@ -2409,7 +2409,7 @@ func TestPreviewAnnotateDrawerThumb(t *testing.T) {
 	if tester.FrameRequested() {
 		t.Fatal("初始展开动画结束后仍请求下一帧")
 	}
-	if !tester.HasText("区域 120×40") {
+	if !hasText(tester, "区域 120×40") {
 		t.Fatalf("区域条目应显示「区域 120×40」: %v", tester.Texts())
 	}
 
@@ -2430,7 +2430,7 @@ func TestPreviewAnnotateDrawerThumb(t *testing.T) {
 	if tester.FrameRequested() {
 		t.Fatal("折叠动画结束后仍请求下一帧")
 	}
-	if !tester.HasText("标注 2") || tester.HasText("#hero") || tester.HasText("区域 120×40") {
+	if !hasText(tester, "标注 2") || hasText(tester, "#hero") || hasText(tester, "区域 120×40") {
 		t.Fatalf("折叠后应只渲染计数条: %v", tester.Texts())
 	}
 
@@ -2441,7 +2441,7 @@ func TestPreviewAnnotateDrawerThumb(t *testing.T) {
 	if tester.FrameRequested() {
 		t.Fatal("展开动画结束后仍请求下一帧")
 	}
-	if !tester.HasText("#hero") || !tester.HasText("区域 120×40") {
+	if !hasText(tester, "#hero") || !hasText(tester, "区域 120×40") {
 		t.Fatalf("展开后未恢复标注列表: %v", tester.Texts())
 	}
 }

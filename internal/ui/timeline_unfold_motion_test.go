@@ -55,7 +55,7 @@ func setupUnfoldMotionTurnFilesTester(t *testing.T) *ui.Tester {
 	)
 	tt := ui.NewTester(Root(fake), 1000, 700)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("BELOW-FILES-MARKER") && turnFilesHasExactText(tt, "还有 2 个")
+		return hasText(tt, "BELOW-FILES-MARKER") && turnFilesHasExactText(tt, "还有 2 个")
 	})
 	tt.Advance(motionUnfold + time.Second)
 	return tt
@@ -153,7 +153,7 @@ func TestUnfoldMotionTimelineReducedMotion(t *testing.T) {
 		fake.messages["t1"] = unfoldMotionErrorMessages()
 		_, view := buildRoot(fake)
 		tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-		waitFor(t, tt, func() bool { return tt.HasText("ERR-BELOW-MARKER") })
+		waitFor(t, tt, func() bool { return hasText(tt, "ERR-BELOW-MARKER") })
 		tt.Advance(motionUnfold + time.Second)
 		assertUnfoldMotionReduced(t, tt, "详情", "ERR-SUMMARY-LINE", "ERR-BELOW-MARKER")
 	})

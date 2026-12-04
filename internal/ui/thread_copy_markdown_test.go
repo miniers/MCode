@@ -39,7 +39,7 @@ func copyMarkdownTester(t *testing.T) (*ui.Tester, *chatState, string) {
 	tt := ui.NewTester(view, 1200, 800)
 	// 等到会话标题与正文都渲染出来，保证 state.messages 已装载，
 	// 否则期望值会比点击时实际复制的正文少几条。
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") && tt.HasText("复制这一条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") && hasText(tt, "复制这一条") })
 
 	state.mu.Lock()
 	thread := Thread{ID: "t1"}

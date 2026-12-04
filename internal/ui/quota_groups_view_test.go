@@ -25,13 +25,13 @@ func TestQuotaWarningThreshold(t *testing.T) {
 		groups := []trayQuotaGroupModel{{Title: "测试", Accounts: []trayQuotaAccountModel{{Windows: []trayQuotaWindowModel{{ShortLabel: "5h", UsedPercent: tc.used, resetsAt: tc.reset}}}}}}
 		tt := ui.NewTester(func() { renderQuotaGroupList("test-", groups, quotaGroupListOptions{}) }, 500, 300)
 		tt.Frame()
-		if !tt.HasText("5h") || !tt.HasText(tc.pct) {
+		if !hasText(tt, "5h") || !hasText(tt, tc.pct) {
 			t.Fatalf("%.1f 缺少窗口或百分比 %q: %v", tc.used, tc.pct, tt.Texts())
 		}
-		if tt.HasText("即将用尽") || tt.HasText("已用尽") {
+		if hasText(tt, "即将用尽") || hasText(tt, "已用尽") {
 			t.Fatalf("%.1f 不应额外显示重复用尽提示: %v", tc.used, tt.Texts())
 		}
-		if tt.HasText("重置于") {
+		if hasText(tt, "重置于") {
 			t.Fatalf("%.1f 不应重复拼接重置时刻: %v", tc.used, tt.Texts())
 		}
 	}
@@ -403,7 +403,7 @@ func TestQuotaRedesign_MultiAccountWindowLabelsOnce(t *testing.T) {
 		renderQuotaGroupList("redesign-mix-", codexModel.Groups, quotaGroupListOptions{})
 	}, 456, 300)
 	ttMix.Frame()
-	if !ttMix.HasText("月") || !ttMix.HasText("—") {
+	if !hasText(ttMix, "月") || !hasText(ttMix, "—") {
 		t.Fatalf("混合窗口缺月或占位符: %v", ttMix.Texts())
 	}
 }
@@ -430,10 +430,10 @@ func TestQuotaRedesign_NoReadingDisclosure(t *testing.T) {
 	}, 456, 360)
 	tt.Frame()
 
-	if !tt.HasText("2 项无读数") {
+	if !hasText(tt, "2 项无读数") {
 		t.Fatalf("应显示折叠摘要 '2 项无读数': %v", tt.Texts())
 	}
-	if tt.HasText("Image generation") || tt.HasText("Unknown") {
+	if hasText(tt, "Image generation") || hasText(tt, "Unknown") {
 		t.Fatalf("折叠状态下不应直接展示无读数明细: %v", tt.Texts())
 	}
 
@@ -445,7 +445,7 @@ func TestQuotaRedesign_NoReadingDisclosure(t *testing.T) {
 	if tt.FrameRequested() {
 		t.Fatal("展开无读数动画完成后不应继续请求帧")
 	}
-	if !tt.HasText("Image generation") || !tt.HasText("Unknown") {
+	if !hasText(tt, "Image generation") || !hasText(tt, "Unknown") {
 		t.Fatalf("展开后应展示无读数明细: %v", tt.Texts())
 	}
 
@@ -457,7 +457,7 @@ func TestQuotaRedesign_NoReadingDisclosure(t *testing.T) {
 	if tt.FrameRequested() {
 		t.Fatal("收起无读数动画完成后不应继续请求帧")
 	}
-	if tt.HasText("Image generation") {
+	if hasText(tt, "Image generation") {
 		t.Fatalf("收起后不应继续展示无读数明细: %v", tt.Texts())
 	}
 }
@@ -497,7 +497,7 @@ func TestQuotaRedesign_SelectableAccountsAndActiveBadge(t *testing.T) {
 	tt.Frame()
 
 	// 自动选号（SelectedAccount == ""）：单选圈都不选中，IsActive 账号显示「在用」微标，禁用行不可点。
-	if !tt.HasText("在用") {
+	if !hasText(tt, "在用") {
 		t.Fatalf("自动选号模式下 IsActive 账号应显示「在用」微标: %v", tt.Texts())
 	}
 	sysBtn, ok := tt.AccessByRole(ui.RoleButton, "系统账号")
@@ -525,7 +525,7 @@ func TestQuotaRedesign_SelectableAccountsAndActiveBadge(t *testing.T) {
 	}
 	tt.Advance(DurFast + time.Second)
 	tt.Frame()
-	if tt.HasText("在用") {
+	if hasText(tt, "在用") {
 		t.Fatalf("指定账号后不应再显示「在用」微标: %v", tt.Texts())
 	}
 	workBtn, ok = tt.AccessByRole(ui.RoleButton, "work@example.com")
@@ -594,7 +594,7 @@ func TestQuotaRedesign_HoverAndExpandMotionSettles(t *testing.T) {
 			if tt.FrameRequested() {
 				t.Fatal("离开悬停动效完成后不应继续请求下一帧")
 			}
-			if tipAcc, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok || tt.HasText(detail) {
+			if tipAcc, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok || hasText(tt, detail) {
 				t.Fatalf("离开悬停后 Tooltip 应消失: ok=%v node=%+v texts=%v", ok, tipAcc, tt.Texts())
 			}
 
@@ -640,7 +640,7 @@ func TestQuotaRedesignReduceMotionDisclosure(t *testing.T) {
 	if tt.FrameRequested() {
 		t.Fatal("减少动效开启时点击展开无读数后下一帧不应继续请求动画帧")
 	}
-	if !tt.HasText("Image generation") || !tt.HasText("Unknown") {
+	if !hasText(tt, "Image generation") || !hasText(tt, "Unknown") {
 		t.Fatalf("减少动效展开后应展示无读数明细: %v", tt.Texts())
 	}
 }
@@ -808,7 +808,7 @@ func TestQuotaRowHoverTooltip(t *testing.T) {
 	if tipAcc, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatalf("悬停行后不应立即出现 RoleTooltip: %+v", tipAcc)
 	}
-	if tt.HasText(wantTip) {
+	if hasText(tt, wantTip) {
 		t.Fatalf("悬停行后不应立即出现提示文本: %v", tt.Texts())
 	}
 

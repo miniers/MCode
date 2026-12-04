@@ -115,7 +115,7 @@ func openArchivePageInSettings(t *testing.T, archivedIDs []string) (*ui.Tester, 
 		return ok
 	})
 	openConversationSheet(t, tt, fmt.Sprintf("已归档会话 %d 个", len(archivedIDs)))
-	waitFor(t, tt, func() bool { return tt.HasText("归档-" + archivedIDs[0]) })
+	waitFor(t, tt, func() bool { return hasText(tt, "归档-"+archivedIDs[0]) })
 	return tt, rec
 }
 
@@ -150,10 +150,10 @@ func TestArchiveSearchFiltersByTitle(t *testing.T) {
 
 	tt := newArchivePageTester(t, st)
 	// tester 找不到按 Key 命名的元素，行是否保留改按行标题文字判断。
-	if !tt.HasText("支付重写") {
+	if !hasText(tt, "支付重写") {
 		t.Fatalf("命中搜索词的行应保留，texts: %v", tt.Texts())
 	}
-	if tt.HasText("Fix Login Bug") {
+	if hasText(tt, "Fix Login Bug") {
 		t.Fatal("不匹配搜索词的行应被过滤")
 	}
 
@@ -162,10 +162,10 @@ func TestArchiveSearchFiltersByTitle(t *testing.T) {
 	globalArchiveState.query = "fix login"
 	globalArchiveState.mu.Unlock()
 	tt.Frame()
-	if !tt.HasText("Fix Login Bug") {
+	if !hasText(tt, "Fix Login Bug") {
 		t.Fatalf("搜索应不区分大小写，texts: %v", tt.Texts())
 	}
-	if tt.HasText("支付重写") {
+	if hasText(tt, "支付重写") {
 		t.Fatal("不匹配搜索词的行应被过滤")
 	}
 
@@ -174,7 +174,7 @@ func TestArchiveSearchFiltersByTitle(t *testing.T) {
 	globalArchiveState.query = "项目甲"
 	globalArchiveState.mu.Unlock()
 	tt.Frame()
-	if !tt.HasText("Fix Login Bug") {
+	if !hasText(tt, "Fix Login Bug") {
 		t.Fatal("搜索词命中项目名时该项目的会话应保留")
 	}
 
@@ -205,13 +205,13 @@ func TestArchiveGroupedByProject(t *testing.T) {
 			t.Fatalf("缺少项目分组标题 %s，texts: %v", key, tt.Texts())
 		}
 	}
-	if !tt.HasText("项目甲") || !tt.HasText("项目乙") {
+	if !hasText(tt, "项目甲") || !hasText(tt, "项目乙") {
 		t.Fatalf("分组标题应显示项目名，texts: %v", tt.Texts())
 	}
-	if !tt.HasText(archiveUnknownProjectName) {
+	if !hasText(tt, archiveUnknownProjectName) {
 		t.Fatalf("未知项目应归入「%s」分组，texts: %v", archiveUnknownProjectName, tt.Texts())
 	}
-	if !tt.HasText("2 个会话") {
+	if !hasText(tt, "2 个会话") {
 		t.Fatalf("分组标题应显示会话数量，texts: %v", tt.Texts())
 	}
 }
@@ -228,7 +228,7 @@ func TestArchiveBulkRestoreCallsClient(t *testing.T) {
 		t.Fatalf("click archive-check-th-2 failed: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("已选 2 项") {
+	if !hasText(tt, "已选 2 项") {
 		t.Fatalf("批量条应显示已选数量，texts: %v", tt.Texts())
 	}
 	if err := tt.Click("批量恢复"); err != nil {
@@ -281,7 +281,7 @@ func TestArchiveBulkDeleteRequiresConfirm(t *testing.T) {
 	if _, deleted := rec.calls(); len(deleted) != 0 {
 		t.Fatalf("取消后不应删除，实际删除了 %v", deleted)
 	}
-	if !tt.HasText("归档-th-1") {
+	if !hasText(tt, "归档-th-1") {
 		t.Fatalf("取消后列表应保持不变，texts: %v", tt.Texts())
 	}
 
@@ -364,7 +364,7 @@ func TestArchiveBulkDeleteKeepsFailedSelected(t *testing.T) {
 	if _, ok := tt.Find("row-archive-bulk-result"); !ok {
 		t.Fatalf("页面上应显示批量结果汇总，texts: %v", tt.Texts())
 	}
-	if !tt.HasText(result) {
+	if !hasText(tt, result) {
 		t.Fatalf("页面应显示汇总文案 %q，texts: %v", result, tt.Texts())
 	}
 }
@@ -394,7 +394,7 @@ func TestArchiveSelectAllAndClear(t *testing.T) {
 	if !allPicked || count != 2 {
 		t.Fatalf("全选后应勾中两条，picked=%v", allPicked)
 	}
-	if !tt.HasText("已选 2 项") {
+	if !hasText(tt, "已选 2 项") {
 		t.Fatalf("批量条应显示已选 2 项，texts: %v", tt.Texts())
 	}
 
@@ -408,7 +408,7 @@ func TestArchiveSelectAllAndClear(t *testing.T) {
 	if left != 0 {
 		t.Fatalf("取消选择后应清空勾选，仍有 %d 条", left)
 	}
-	if !tt.HasText("已选 0 项") {
+	if !hasText(tt, "已选 0 项") {
 		t.Fatalf("批量条应显示已选 0 项，texts: %v", tt.Texts())
 	}
 }

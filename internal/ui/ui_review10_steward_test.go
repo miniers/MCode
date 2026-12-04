@@ -89,7 +89,7 @@ func TestUIReview10DecisionResultCached(t *testing.T) {
 	if after <= before {
 		t.Fatalf("messagesRev 增长后应重算决策结果: before=%d, after=%d", before, after)
 	}
-	if !tt.HasText("已选 A · 方案一") {
+	if !hasText(tt, "已选 A · 方案一") {
 		t.Fatalf("新增回答消息后应显示 answered 结果，当前文本: %v", tt.Texts())
 	}
 	for i := 0; i < 3; i++ {
@@ -117,10 +117,10 @@ func TestUIReview10QuotaWarningText(t *testing.T) {
 		renderQuotaGroupList("warn96-", groups96, quotaGroupListOptions{})
 	}, 500, 300)
 	tt96.Frame()
-	if !tt96.HasText("5 小时") || !tt96.HasText("96%") {
+	if !hasText(tt96, "5 小时") || !hasText(tt96, "96%") {
 		t.Fatalf("96%% 应包含窗口名与百分比: %v", tt96.Texts())
 	}
-	if tt96.HasText("即将用尽") || tt96.HasText("已用尽") || tt96.HasText("重置于") || tt96.HasText("13:45") {
+	if hasText(tt96, "即将用尽") || hasText(tt96, "已用尽") || hasText(tt96, "重置于") || hasText(tt96, "13:45") {
 		t.Fatalf("96%% 不应重复拼接用尽警告或重置时刻: %v", tt96.Texts())
 	}
 
@@ -138,10 +138,10 @@ func TestUIReview10QuotaWarningText(t *testing.T) {
 		renderQuotaGroupList("warn100-", groups100, quotaGroupListOptions{})
 	}, 500, 300)
 	tt100.Frame()
-	if !tt100.HasText("每周") || !tt100.HasText("100%") {
+	if !hasText(tt100, "每周") || !hasText(tt100, "100%") {
 		t.Fatalf("100%% 应包含窗口名与百分比: %v", tt100.Texts())
 	}
-	if tt100.HasText("即将用尽") || tt100.HasText("已用尽") || tt100.HasText("重置于") {
+	if hasText(tt100, "即将用尽") || hasText(tt100, "已用尽") || hasText(tt100, "重置于") {
 		t.Fatalf("100%% 不应包含重复用尽警告或重置时刻: %v", tt100.Texts())
 	}
 }

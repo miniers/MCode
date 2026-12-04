@@ -113,13 +113,13 @@ func TestTimelineRows_SystemMessageKeepsTextAndClick(t *testing.T) {
 		{ID: "s2", Role: "system", Text: "构建命令失败，请重试", TurnIndex: 2},
 	}
 	tt := newTimelineTester(t, msgs, "已切换到模型 Opus")
-	if !tt.HasText("构建命令失败，请重试") {
+	if !hasText(tt, "构建命令失败，请重试") {
 		t.Fatalf("系统消息原文案应保留，实际: %q", tt.Texts())
 	}
 
 	hoverText(t, tt, "构建命令失败，请重试")
 	clickText(t, tt, "构建命令失败，请重试")
-	if !tt.HasText("构建命令失败，请重试") || !tt.HasText("已切换到模型 Opus") {
+	if !hasText(tt, "构建命令失败，请重试") || !hasText(tt, "已切换到模型 Opus") {
 		t.Fatalf("hover 或点击系统消息后文案不应变化: %q", tt.Texts())
 	}
 }
@@ -134,7 +134,7 @@ func TestTimelineRows_ToolGroupShowsClock(t *testing.T) {
 		{ID: "t2", Role: "tool", Text: `Bash {"command":"go build ./..."}`, TurnIndex: 1, CreatedAt: start.Add(2 * time.Second).Format(time.RFC3339), ToolCompletedAt: start.Add(3 * time.Second).Format(time.RFC3339)},
 	}
 	tt := newTimelineTester(t, msgs, "思考 · 命令")
-	if !tt.HasText("14:05") {
+	if !hasText(tt, "14:05") {
 		t.Fatalf("工具组头应显示首条工具的时刻 14:05，实际: %q", tt.Texts())
 	}
 }

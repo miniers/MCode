@@ -25,7 +25,7 @@ func TestTaskDetailDrawerSplitAndSheet(t *testing.T) {
 			})
 		}, 1219, 700)
 		tt.Frame()
-		if !tt.HasText("board") || !tt.HasText("detail") {
+		if !hasText(tt, "board") || !hasText(tt, "detail") {
 			t.Fatalf("宽屏应同时渲染主区与详情: %v", tt.Texts())
 		}
 		r, ok := tt.Find("调整详情宽度")
@@ -61,7 +61,7 @@ func TestTaskDetailDrawerSplitAndSheet(t *testing.T) {
 			})
 		}, 640, 480)
 		tt.Frame()
-		if !tt.HasText("board-only") || tt.HasText("detail-hidden") || !tt.HasText("sheet-body") {
+		if !hasText(tt, "board-only") || hasText(tt, "detail-hidden") || !hasText(tt, "sheet-body") {
 			t.Fatalf("窄屏渲染不符合预期: %v", tt.Texts())
 		}
 		tt.Key(0, ui.KeyEscape)
@@ -101,7 +101,7 @@ func TestTaskDetailDrawerTaskHeaderAndEmptyState(t *testing.T) {
 	tt := ui.NewTester(func() { renderTaskDetailContent(s, ks) }, 900, 700)
 	tt.Frame()
 	for _, want := range []string{"总管", "进行中", "核心项目", "打开会话", "总管派发任务"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("详情顶栏缺少 %q: %v", want, tt.Texts())
 		}
 	}
@@ -114,7 +114,7 @@ func TestTaskDetailDrawerTaskHeaderAndEmptyState(t *testing.T) {
 
 	ks.detailTaskID = "missing-task"
 	tt.Frame()
-	if !tt.HasText("任务已不存在") {
+	if !hasText(tt, "任务已不存在") {
 		t.Fatalf("任务不存在时应展示空态文案: %v", tt.Texts())
 	}
 }
@@ -129,7 +129,7 @@ func TestTaskDetailDrawerGoalEmptyAndBadge(t *testing.T) {
 
 	tt := ui.NewTester(func() { renderGoalDetailContent(s, ks) }, 840, 520)
 	tt.Frame()
-	if !tt.HasText("目标已不存在") {
+	if !hasText(tt, "目标已不存在") {
 		t.Fatalf("目标不存在时应展示空态文案: %v", tt.Texts())
 	}
 
@@ -141,7 +141,7 @@ func TestTaskDetailDrawerGoalEmptyAndBadge(t *testing.T) {
 	}}
 	ks.goalID = "goal-1"
 	tt.Frame()
-	if !tt.HasText("方案待审") || !tt.HasText("Phase 3A 目标") {
+	if !hasText(tt, "方案待审") || !hasText(tt, "Phase 3A 目标") {
 		t.Fatalf("目标详情未显示状态译名或标题: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("kanban-goal-detail-header-status"); !ok {

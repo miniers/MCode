@@ -158,7 +158,7 @@ func TestNarrowLayoutP1ChatHeaderNarrow(t *testing.T) {
 	}, narrowW, 320)
 	waitFor(t, tt, func() bool {
 		_, hasMore := tt.Find("更多头部操作")
-		return hasMore && tt.HasText(threadTitle)
+		return hasMore && hasText(tt, threadTitle)
 	})
 
 	titleRect, ok := tt.Find("会话标题拖动区")

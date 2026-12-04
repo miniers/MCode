@@ -28,7 +28,7 @@ func clickFileManagerEditorForTest(t *testing.T, tt *ui.Tester, name string) {
 
 func TestFileManagerEdit_CompleteTextEditable(t *testing.T) {
 	_, s, tt := openFileManagerForTest(t)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	openTestFileManagerFileExternal(t, s, "a.txt")
 	waitForFileManagerText(t, tt, s, "a.txt", "hello")
@@ -56,14 +56,14 @@ func TestFileManagerEdit_CompleteTextEditable(t *testing.T) {
 	if err := tt.Click("关闭 a.txt"); err != nil {
 		t.Fatalf("点击关闭按钮失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("放弃未保存的修改？") })
+	waitFor(t, tt, func() bool { return hasText(tt, "放弃未保存的修改？") })
 	if paths := fileManagerTabPaths(s); len(paths) != 1 || paths[0] != "a.txt" {
 		t.Fatalf("未确认丢弃前不应关闭 tab，得到 %v", paths)
 	}
 	if err := tt.Click("取消"); err != nil {
 		t.Fatalf("点击取消失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("放弃未保存的修改？") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "放弃未保存的修改？") })
 	if _, hasDot := tt.Find("未保存"); !hasDot {
 		t.Fatal("取消关闭后应保留未保存圆点")
 	}
@@ -71,7 +71,7 @@ func TestFileManagerEdit_CompleteTextEditable(t *testing.T) {
 	if err := tt.Click("关闭 a.txt"); err != nil {
 		t.Fatalf("再次点击关闭按钮失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("放弃并关闭") })
+	waitFor(t, tt, func() bool { return hasText(tt, "放弃并关闭") })
 	if err := tt.Click("放弃并关闭"); err != nil {
 		t.Fatalf("点击放弃并关闭失败: %v", err)
 	}
@@ -197,7 +197,7 @@ func TestFileManagerEdit_SaveConflictKeepsBufferAndShowsToast(t *testing.T) {
 
 	fake.SetFileWriteError(errors.New("rpc error -32009: file content changed"))
 	tt.Key(ui.Cmd, ui.KeyS)
-	waitFor(t, tt, func() bool { return tt.HasText("文件已在磁盘上变化，未保存") })
+	waitFor(t, tt, func() bool { return hasText(tt, "文件已在磁盘上变化，未保存") })
 
 	if got := preview.state.Buffer.String(); got != edited {
 		t.Fatalf("保存失败不应丢弃编辑内容: got %q, want %q", got, edited)
@@ -518,7 +518,7 @@ func TestFileManagerEmptyTextFileEditable(t *testing.T) {
 	})
 	tt.Frame()
 
-	if tt.HasText("空文件") {
+	if hasText(tt, "空文件") {
 		t.Fatal("已加载的空文本文件不应再显示「空文件」提示")
 	}
 

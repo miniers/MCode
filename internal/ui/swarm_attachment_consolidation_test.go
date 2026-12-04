@@ -19,11 +19,11 @@ func TestSwarmAvatarStackConsolidated(t *testing.T) {
 			}, 300, 100)
 			for i, initial := range []string{"中", "B", "C", "D", "E"} {
 				want := i < count && i < 4
-				if got := tester.HasText(initial); got != want {
+				if got := hasText(tester, initial); got != want {
 					t.Errorf("头像 %q 显示 = %v，期望 %v", initial, got, want)
 				}
 			}
-			if got := tester.HasText("+1"); got != (count == 5) {
+			if got := hasText(tester, "+1"); got != (count == 5) {
 				t.Errorf("+1 显示 = %v，条目数 = %d", got, count)
 			}
 		})
@@ -31,7 +31,7 @@ func TestSwarmAvatarStackConsolidated(t *testing.T) {
 	tester := ui.NewTester(func() {
 		renderSwarmReportAvatar("test-report-avatar", " 中文名 ", ControlSM, TypeCaption)
 	}, 100, 100)
-	if !tester.HasText("中") || tester.HasText("中文名") {
+	if !hasText(tester, "中") || hasText(tester, "中文名") {
 		t.Fatal("汇报头像应显示中文名首字")
 	}
 }
@@ -75,7 +75,7 @@ func TestSwarmEmptyPanelConsolidated(t *testing.T) {
 			renderSwarmEmptyTeamPanel(s, ui.NewMemoFunc(func() swarmFloatFrame { return swarmFloatFrame{leadID: leadID} }, func(a, b swarmFloatFrame) bool { return a.leadID == b.leadID }))
 		})
 	}, 300, 200)
-	if !tester.HasText("暂无子代理") {
+	if !hasText(tester, "暂无子代理") {
 		t.Fatal("没有显示空团队提示")
 	}
 	if err := tester.Click("关闭编排面板"); err != nil {

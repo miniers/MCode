@@ -33,7 +33,7 @@ func TestTerminalDockTransition(t *testing.T) {
 			st.visible = true
 			s.invalidate()
 			tt.Frame()
-			if !tt.HasText("没有选中会话") {
+			if !hasText(tt, "没有选中会话") {
 				t.Fatal("缺少终端空状态")
 			}
 			if !reduced && !tt.FrameRequested() {
@@ -253,7 +253,7 @@ func TestTerminal_NoSelectedThreadDoesNotCreate(t *testing.T) {
 	}, 800, 600)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("没有选中会话")
+		return hasText(tt, "没有选中会话")
 	})
 
 	if created {
@@ -929,7 +929,7 @@ func TestTerminal_NewTabFailureKeepsActiveTerminalVisible(t *testing.T) {
 	if err := tt.Click("新建终端"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("新建终端失败: start failed") || !tt.HasText("Terminal") || st.active["t1"] != first.id {
+	if !hasText(tt, "新建终端失败: start failed") || !hasText(tt, "Terminal") || st.active["t1"] != first.id {
 		t.Fatal("failed creation must show its error without hiding the active terminal")
 	}
 	newTerminal = func(terminal.Options) (*terminal.Terminal, error) {
@@ -938,7 +938,7 @@ func TestTerminal_NewTabFailureKeepsActiveTerminalVisible(t *testing.T) {
 	if err := tt.Click("新建终端"); err != nil {
 		t.Fatal(err)
 	}
-	if len(st.tabs["t1"]) != 2 || tt.HasText("start failed") {
+	if len(st.tabs["t1"]) != 2 || hasText(tt, "start failed") {
 		t.Fatal("successful creation must clear the previous creation error")
 	}
 }
@@ -982,7 +982,7 @@ func TestTerminal_RenderDuringExit(t *testing.T) {
 		}
 	}
 	tt.Frame()
-	if !tt.HasText("终端已退出") || !tt.HasText("重启") {
+	if !hasText(tt, "终端已退出") || !hasText(tt, "重启") {
 		t.Fatal("exited active tab must offer a restart")
 	}
 }

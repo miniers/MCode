@@ -12,7 +12,7 @@ import (
 // 面板关闭时没有可关闭的预览。
 func TestFileManagerShortcutPanelClosed(t *testing.T) {
 	_, s, tt := openFileManagerForTest(t)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	closeFileManager(s)
 	waitFor(t, tt, func() bool { return !isFileManagerOpen(s) })
@@ -28,7 +28,7 @@ func TestFileManagerShortcutPanelClosed(t *testing.T) {
 // 面板打开但停在目录列表时，⌘W 没有预览可关，应落回关闭窗口。
 func TestFileManagerShortcutDirectoryListNotClosable(t *testing.T) {
 	_, s, tt := openFileManagerForTest(t)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	if !isFileManagerOpen(s) {
 		t.Fatal("面板应处于打开状态")
@@ -44,7 +44,7 @@ func TestFileManagerShortcutDirectoryListNotClosable(t *testing.T) {
 // 外部入口（聊天卡片、终端路径）打开的最后一个预览被 ⌘W 关掉后回到文件树，侧栏保持打开。
 func TestFileManagerShortcutExternalTabReturnsToTree(t *testing.T) {
 	_, s, tt := openFileManagerForTest(t)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	openTestFileManagerFileExternal(t, s, "a.txt")
 	waitForFileManagerText(t, tt, s, "a.txt", "hello")
@@ -66,7 +66,7 @@ func TestFileManagerShortcutExternalTabReturnsToTree(t *testing.T) {
 // 从侧栏预览文件时 ⌘W 只关闭预览 tab：回到目录列表，面板保持打开。
 func TestFileManagerShortcutClosesPreviewOnly(t *testing.T) {
 	_, s, tt := openFileManagerForTest(t)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	if err := tt.Click("a.txt"); err != nil {
 		t.Fatalf("click file row failed: %v", err)
@@ -93,7 +93,7 @@ func TestFileManagerShortcutClosesPreviewOnly(t *testing.T) {
 	if !isFileManagerOpen(s) {
 		t.Fatal("关闭预览后文件面板应保持打开")
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("sub") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sub") })
 }
 
 // macOS 下文件树选中文件按空格触发快速查看，目录、非 macOS 与输入框聚焦时不触发。
@@ -112,7 +112,7 @@ func TestFileManagerShortcutQuickLookSpace(t *testing.T) {
 	fileManagerGOOS = "darwin"
 
 	fake, s, tt := openFileManagerForTest(t)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") && tt.HasText("sub") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") && hasText(tt, "sub") })
 	workDir, ok := fake.ThreadWorkDir(fileManagerThreadID(s))
 	if !ok {
 		t.Fatal("thread workDir missing")
@@ -122,7 +122,7 @@ func TestFileManagerShortcutQuickLookSpace(t *testing.T) {
 	if err := tt.Click("sub"); err != nil {
 		t.Fatalf("click sub failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("b.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "b.go") })
 	tt.Key(0, ui.KeySpace)
 	tt.Frame()
 	if len(previewed) != 0 {
@@ -158,7 +158,7 @@ func TestFileManagerShortcutQuickLookSpace(t *testing.T) {
 	if err := tt.Click("清除搜索"); err != nil {
 		t.Fatalf("click clear search failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("sub") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sub") })
 	if err := tt.Click("sub"); err != nil {
 		t.Fatalf("click sub failed: %v", err)
 	}
@@ -182,7 +182,7 @@ func TestFileManagerShortcutSwitchTabWrapsAndNoTabs(t *testing.T) {
 		"b.txt":    {Path: "b.txt", Kind: "text", Text: "beta", TotalSize: 4},
 		"sub/b.go": {Path: "sub/b.go", Kind: "text", Text: "package sub", TotalSize: 11},
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	// 先让文件树获得焦点，且没有任何标签页。
 	if err := tt.Click("sub"); err != nil {
@@ -262,7 +262,7 @@ func TestFileManagerShortcutCopyPathsSingleAndMulti(t *testing.T) {
 	s, tt := openWideFileTreeForSelectionTest(t, newTreeListRecorder(fake, tree))
 	defer s.close()
 	waitFor(t, tt, func() bool {
-		return tt.HasText("a.txt") && tt.HasText("b.txt") && tt.HasText("c.txt")
+		return hasText(tt, "a.txt") && hasText(tt, "b.txt") && hasText(tt, "c.txt")
 	})
 
 	// 单选 a.txt：辅助函数与快捷键都产出单条路径与对应 toast。
@@ -281,12 +281,12 @@ func TestFileManagerShortcutCopyPathsSingleAndMulti(t *testing.T) {
 
 	tt.Key(ui.Cmd|ui.Alt, ui.KeyC)
 	waitFor(t, tt, func() bool {
-		return tt.Clipboard() == wantSingleAbs[0] && tt.HasText(locale.T("sideFileCopiedPath"))
+		return tt.Clipboard() == wantSingleAbs[0] && hasText(tt, locale.T("sideFileCopiedPath"))
 	})
 
 	tt.Key(ui.Cmd|ui.Alt|ui.Shift, ui.KeyC)
 	waitFor(t, tt, func() bool {
-		return tt.Clipboard() == "a.txt" && tt.HasText(locale.T("sideFileCopiedRelPath"))
+		return tt.Clipboard() == "a.txt" && hasText(tt, locale.T("sideFileCopiedRelPath"))
 	})
 
 	// 多选 a.txt + b.txt：辅助函数与快捷键都产出按显示顺序拼接的路径与计数 toast。
@@ -309,12 +309,12 @@ func TestFileManagerShortcutCopyPathsSingleAndMulti(t *testing.T) {
 
 	tt.Key(ui.Cmd|ui.Alt, ui.KeyC)
 	waitFor(t, tt, func() bool {
-		return tt.Clipboard() == fileManagerJoinClipboardPaths(wantMultiAbs) && tt.HasText(locale.T("sideFileCopiedPathsCount", "count", 2))
+		return tt.Clipboard() == fileManagerJoinClipboardPaths(wantMultiAbs) && hasText(tt, locale.T("sideFileCopiedPathsCount", "count", 2))
 	})
 
 	tt.Key(ui.Cmd|ui.Alt|ui.Shift, ui.KeyC)
 	waitFor(t, tt, func() bool {
-		return tt.Clipboard() == fileManagerJoinClipboardPaths(wantMultiRel) && tt.HasText(locale.T("sideFileCopiedRelPathsCount", "count", 2))
+		return tt.Clipboard() == fileManagerJoinClipboardPaths(wantMultiRel) && hasText(tt, locale.T("sideFileCopiedRelPathsCount", "count", 2))
 	})
 
 	// 重命名进行中不触发树快捷键，避免误写剪贴板。
@@ -336,7 +336,7 @@ func TestFileManagerShortcutCmdFFocusesSearchAndDoesNotOpenChatFind(t *testing.T
 	fake.SetFileContents(map[string]FileContent{
 		"a.txt": {Path: "a.txt", Kind: "text", Text: "alpha needle", TotalSize: 12},
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") && tt.HasText("sub") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") && hasText(tt, "sub") })
 
 	// 点击目录让文件树获得焦点（不打开预览 tab），按 ⌘F 应聚焦搜索框且不打开会话内查找。
 	if err := tt.Click("sub"); err != nil {
@@ -387,20 +387,20 @@ func TestFileManagerShortcutCmdFFocusesSearchAndDoesNotOpenChatFind(t *testing.T
 func TestFileManagerShortcutCmdRRefreshesTree(t *testing.T) {
 	fake, s, tt := openFileManagerForTest(t)
 	defer s.close()
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") && tt.HasText("sub") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") && hasText(tt, "sub") })
 
 	// 点击目录 sub 使其展开（当前目录切到 sub）并让文件树获得焦点。
 	if err := tt.Click("sub"); err != nil {
 		t.Fatalf("click sub failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("b.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "b.go") })
 
 	updated := fileManagerTestTree()
 	updated["sub"] = append(updated["sub"], FileEntry{Name: "fresh.txt", Path: "sub/fresh.txt", Size: 3})
 	fake.SetFileTree(updated)
 
 	tt.Key(ui.Cmd, ui.KeyR)
-	waitFor(t, tt, func() bool { return tt.HasText("fresh.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "fresh.txt") })
 }
 
 // 快捷键表「文件树」组包含新增展示条目，不参与全局注册且无冲突。

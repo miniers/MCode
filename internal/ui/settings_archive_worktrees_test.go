@@ -197,7 +197,7 @@ func TestArchiveWorktreeCheckbox(t *testing.T) {
 		t.Cleanup(func() { closeSettingsSheet(st) })
 
 		tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sheetWorktree) }, 1000, 800)
-		waitFor(t, tt, func() bool { return tt.HasText(wtPath) })
+		waitFor(t, tt, func() bool { return hasText(tt, wtPath) })
 		tt.Advance(300 * time.Millisecond)
 		tt.Frame()
 
@@ -241,7 +241,7 @@ func TestArchiveWorktreeCheckbox(t *testing.T) {
 		globalArchiveWorktreeState.mu.Lock()
 		confirmAfter := globalArchiveWorktreeState.confirmOpen
 		globalArchiveWorktreeState.mu.Unlock()
-		if !confirmAfter || !tt.HasText("确认删除") {
+		if !confirmAfter || !hasText(tt, "确认删除") {
 			t.Fatalf("勾选后「清理所选」应变为可用并弹出确认框，texts: %v", tt.Texts())
 		}
 	})
@@ -266,7 +266,7 @@ func TestArchiveWorktreeCheckbox(t *testing.T) {
 			globalArchiveWorktreeState.mu.Lock()
 			ready := globalArchiveWorktreeState.loaded && !globalArchiveWorktreeState.scanning
 			globalArchiveWorktreeState.mu.Unlock()
-			return ready && tt.HasText(dupPath)
+			return ready && hasText(tt, dupPath)
 		})
 		tt.Advance(300 * time.Millisecond)
 		tt.Frame()
@@ -297,7 +297,7 @@ func TestArchiveWorktreeCheckbox(t *testing.T) {
 		globalArchiveWorktreeState.mu.Lock()
 		confirmOpen := globalArchiveWorktreeState.confirmOpen
 		globalArchiveWorktreeState.mu.Unlock()
-		if !confirmOpen || !tt.HasText("确认删除") {
+		if !confirmOpen || !hasText(tt, "确认删除") {
 			t.Fatalf("勾选后「清理所选」应变为可用并弹出确认框，texts: %v", tt.Texts())
 		}
 	})

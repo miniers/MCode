@@ -160,7 +160,7 @@ func TestChatHeaderThreadsLongTitle(t *testing.T) {
 	if err := tt.Click("会话列表"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText(title) })
+	waitFor(t, tt, func() bool { return hasText(tt, title) })
 }
 
 // TestChatHeaderIconButtonsHaveNoFill 验证头部图标按钮常态透明：按钮内缘与按钮左侧的头部底色一致。

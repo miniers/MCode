@@ -94,14 +94,14 @@ func TestUIReview16_RemotePortValidationError(t *testing.T) {
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
 	tt.Resize(1000, 4000)
-	waitFor(t, tt, func() bool { return tt.HasText("监听端口") && tt.HasText("HTTPS 端口") })
+	waitFor(t, tt, func() bool { return hasText(tt, "监听端口") && hasText(tt, "HTTPS 端口") })
 
 	for _, bad := range []string{"0", "80", "abc"} {
 		clickRemoteSettingsLabel(t, tt, "编辑监听端口")
 		tt.Command("selectAll")
 		tt.Type(bad)
 		tt.Frame()
-		if !tt.HasText("端口需为 1024–65535") {
+		if !hasText(tt, "端口需为 1024–65535") {
 			t.Fatalf("HTTP 端口输入 %q 后未出现错误提示: %v", bad, tt.Texts())
 		}
 		st.mu.Lock()
@@ -126,7 +126,7 @@ func TestUIReview16_RemotePortValidationError(t *testing.T) {
 		tt.Command("selectAll")
 		tt.Type(bad)
 		tt.Frame()
-		if !tt.HasText("端口需为 1–65535") {
+		if !hasText(tt, "端口需为 1–65535") {
 			t.Fatalf("TLS 端口输入 %q 后未出现错误提示: %v", bad, tt.Texts())
 		}
 		st.mu.Lock()
@@ -170,10 +170,10 @@ func TestUIReview16_ConfirmDialogs(t *testing.T) {
 
 		tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
 		tt.Resize(1000, 4000)
-		waitFor(t, tt, func() bool { return tt.HasText("清除") })
+		waitFor(t, tt, func() bool { return hasText(tt, "清除") })
 
 		clickRemoteSettingsLabel(t, tt, "清除 Token")
-		waitFor(t, tt, func() bool { return tt.HasText("清除 Cloudflare API Token？") })
+		waitFor(t, tt, func() bool { return hasText(tt, "清除 Cloudflare API Token？") })
 
 		fake.mu.Lock()
 		callsBefore := len(fake.saveRemoteTokenCalls)
@@ -204,7 +204,7 @@ func TestUIReview16_ConfirmDialogs(t *testing.T) {
 		if err := editor.Click("删除"); err != nil {
 			t.Fatal(err)
 		}
-		if !editor.HasText("删除档位「") {
+		if !hasText(editor, "删除档位「") {
 			t.Fatalf("点删除后应先弹出确认框，实际Texts=%v", editor.Texts())
 		}
 		st.mu.Lock()
@@ -352,8 +352,8 @@ func TestUIReview16_A11yLabelsAndRemovedCopy(t *testing.T) {
 	fake.agyDefaultAccountID = "other"
 
 	ttAgy, _ := openAgySettingsTest(t, fake)
-	waitFor(t, ttAgy, func() bool { return ttAgy.HasText("工作号") })
-	if ttAgy.HasText("只修改 MCode 自己的账号配置，不改动系统 ~/.gemini") {
+	waitFor(t, ttAgy, func() bool { return hasText(ttAgy, "工作号") })
+	if hasText(ttAgy, "只修改 MCode 自己的账号配置，不改动系统 ~/.gemini") {
 		t.Fatal("应已删除 Agy 账号操作行里的内联配置说明")
 	}
 	if _, ok := ttAgy.Find("删除账号 工作号"); !ok {
@@ -371,7 +371,7 @@ func TestUIReview16_A11yLabelsAndRemovedCopy(t *testing.T) {
 	if err := ttPresets.Click("预设组合"); err != nil {
 		t.Fatal(err)
 	}
-	if ttPresets.HasText("预置的高效协作配对模式，一键添加到当前设置。") {
+	if hasText(ttPresets, "预置的高效协作配对模式，一键添加到当前设置。") {
 		t.Fatal("应已删除 Swarm 预设面板副标题")
 	}
 
@@ -380,7 +380,7 @@ func TestUIReview16_A11yLabelsAndRemovedCopy(t *testing.T) {
 	ttHub := ui.NewTester(func() {
 		renderMagpieGatewayForm(stHub, "", "", "", "", "", false, false, false, false, "", PersonaSourceTestResult{}, false, "", nil, nil, false, false, false, "", "", nil, "hub")
 	}, 800, 1200)
-	if ttHub.HasText("本机 magpie 会自动读取；远端 magpie 请配置 web 管理接口，或粘贴人设列表") {
+	if hasText(ttHub, "本机 magpie 会自动读取；远端 magpie 请配置 web 管理接口，或粘贴人设列表") {
 		t.Fatal("应已删除 Magpie 人设来源提示语")
 	}
 
@@ -391,7 +391,7 @@ func TestUIReview16_A11yLabelsAndRemovedCopy(t *testing.T) {
 	}
 	tierEditor := ui.NewTester(getSwarmTiersUIState(stTier).editor.view, 360, 1200)
 	tierEditor.Frame()
-	if tierEditor.HasText("每行一个路径通配，留空则不限制") {
+	if hasText(tierEditor, "每行一个路径通配，留空则不限制") {
 		t.Fatal("应已删除 Swarm 档位写入白名单下面重复的说明")
 	}
 }

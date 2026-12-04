@@ -58,13 +58,13 @@ func TestSettingsRedesignControls_MCPDetailHeaderTitle(t *testing.T) {
 		t.Fatalf("打开 MCP 详情失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("启用") && tt.HasText("新会话与批量策略") && tt.HasText("删除服务")
+		return hasText(tt, "启用") && hasText(tt, "新会话与批量策略") && hasText(tt, "删除服务")
 	})
 	if err := tt.Click("新会话与批量策略"); err != nil {
 		t.Fatalf("展开新会话与批量策略失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("启用") && tt.HasText("全部工具可用") && tt.HasText("全部免审批") && tt.HasText("删除服务")
+		return hasText(tt, "启用") && hasText(tt, "全部工具可用") && hasText(tt, "全部免审批") && hasText(tt, "删除服务")
 	})
 	if got := countExactText(tt.Texts(), "context7-mcp"); got == 0 {
 		t.Fatalf("详情面板标题未显示服务名 context7-mcp: %v", tt.Texts())
@@ -87,7 +87,7 @@ func TestSettingsRedesignControls_MCPEmptyState(t *testing.T) {
 		st.mu.Lock()
 		loaded := st.agentConfLoaded
 		st.mu.Unlock()
-		return loaded && tt.HasText("暂无自定义服务")
+		return loaded && hasText(tt, "暂无自定义服务")
 	})
 
 	card, ok := tt.Find("设置卡片 mcp.custom")
@@ -110,7 +110,7 @@ func TestSettingsRedesignControls_MCPEmptyState(t *testing.T) {
 func TestSettingsRedesignControls_ResetButtonOpensConfirm(t *testing.T) {
 	tt, st := newSettingsAdvancedTester(t)
 	openSettingsAdvancedPage(t, tt, st, "conversation")
-	waitFor(t, tt, func() bool { return tt.HasText("恢复本页默认") })
+	waitFor(t, tt, func() bool { return hasText(tt, "恢复本页默认") })
 
 	btnRect, ok := tt.Find("恢复本页默认")
 	if !ok {
@@ -123,7 +123,7 @@ func TestSettingsRedesignControls_ResetButtonOpensConfirm(t *testing.T) {
 	if err := settingsClick(t, tt, "恢复本页默认"); err != nil {
 		t.Fatalf("点击恢复本页默认失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return st.resetPendingPage == "conversation" && tt.HasText("恢复默认") })
+	waitFor(t, tt, func() bool { return st.resetPendingPage == "conversation" && hasText(tt, "恢复默认") })
 }
 
 // TestSettingsRedesignControls_MCPAddFormAndRemoteLoading 验证 mcp-add 手动填写表单与远程加载指示器。
@@ -133,21 +133,21 @@ func TestSettingsRedesignControls_MCPAddFormAndRemoteLoading(t *testing.T) {
 	tt := ui.NewTester(Root(NewFakeClient(), WithSettings(dataDir, nil)), 1200, 6000)
 	openMCPPage(t, tt)
 	openMCPAddSheet(t, tt)
-	waitFor(t, tt, func() bool { return tt.HasText("手动填写") })
+	waitFor(t, tt, func() bool { return hasText(tt, "手动填写") })
 	if err := tt.Click("手动填写"); err != nil {
 		t.Fatalf("点击手动填写失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("传输方式") && tt.HasText("stdio") && tt.HasText("http") })
-	if tt.HasText("添加 MCP 服务") {
+	waitFor(t, tt, func() bool { return hasText(tt, "传输方式") && hasText(tt, "stdio") && hasText(tt, "http") })
+	if hasText(tt, "添加 MCP 服务") {
 		t.Fatal("mcp-add 手动填写不应重复显示「添加 MCP 服务」标题")
 	}
-	if !tt.HasText("面板操作栏 添加服务") {
+	if !hasText(tt, "面板操作栏 添加服务") {
 		t.Fatalf("mcp-add 手动填写的保存与取消按钮应位于面板操作栏: %v", tt.Texts())
 	}
 
 	st := NewSettingsState(dataDir, nil, nil)
 	remoteTT := ui.NewTester(func() { renderRemoteDevicesBlock(st) }, 800, 200)
-	if !remoteTT.HasText("正在加载设备…") {
+	if !hasText(remoteTT, "正在加载设备…") {
 		t.Fatalf("加载中应显示「正在加载设备…」: %v", remoteTT.Texts())
 	}
 	if _, ok := remoteTT.Find("加载中"); !ok {

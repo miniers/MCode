@@ -31,11 +31,11 @@ func TestMiscEnglishMainAndComposer(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		_, hasSend := tt.Find("Send")
 		_, hasPerm := tt.Find("Permissions: Auto")
-		return tt.HasText("Test chat") && hasSend && hasPerm
+		return hasText(tt, "Test chat") && hasSend && hasPerm
 	})
 
 	wantPlaceholder := "Type a message, Enter to send, Shift+Enter for new line"
-	foundPlaceholder := tt.HasText(wantPlaceholder)
+	foundPlaceholder := hasText(tt, wantPlaceholder)
 	if !foundPlaceholder {
 		for _, a := range tt.AccessAll() {
 			if a.Placeholder == wantPlaceholder {
@@ -54,7 +54,7 @@ func TestMiscEnglishMainAndComposer(t *testing.T) {
 		t.Fatalf("英文主界面缺少权限按钮 Permissions: Auto: %v", tt.Texts())
 	}
 	for _, unwanted := range []string{"输入消息", "发送", "权限："} {
-		if tt.HasText(unwanted) {
+		if hasText(tt, unwanted) {
 			t.Fatalf("英文主界面不应出现中文 %q: %v", unwanted, tt.Texts())
 		}
 	}
@@ -98,7 +98,7 @@ func TestMiscEnglishRevertDialogPlural(t *testing.T) {
 				renderRevertDialogActions(s, false, "", false, preview)
 			}, 600, 120)
 
-			if !tt.HasText(tc.want) {
+			if !hasText(tt, tc.want) {
 				t.Fatalf("英文撤销弹窗缺少复数文案 %q: %v", tc.want, tt.Texts())
 			}
 			if _, ok := tt.Find("Revert"); !ok {

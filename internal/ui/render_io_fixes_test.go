@@ -182,7 +182,7 @@ func TestToolDiffStatCached(t *testing.T) {
 	if got := parseCalls.Load(); got != 1 {
 		t.Fatalf("同一条消息连续渲染两帧时 diff 解析应只发生 1 次，got %d", got)
 	}
-	if !tt.HasText("+2") {
+	if !hasText(tt, "+2") {
 		t.Fatalf("应渲染缓存的 diff 统计 +2，got %q", tt.Texts())
 	}
 }
@@ -219,12 +219,12 @@ func TestToolOutputExpandTruncated(t *testing.T) {
 				renderToolDetail(s, m)
 			}, 800, 600)
 
-			if !tt.HasText("展开全部") {
+			if !hasText(tt, "展开全部") {
 				t.Fatalf("超长输出折叠时应显示「展开全部」，got %q", tt.Texts())
 			}
 			clickText(t, tt, "展开全部")
 			waitFor(t, tt, func() bool {
-				return tt.HasText(toolOutputTruncatedNotice)
+				return hasText(tt, toolOutputTruncatedNotice)
 			})
 
 			for _, txt := range tt.Texts() {
@@ -253,12 +253,12 @@ func TestToolOutputExpandLongUnbrokenLine(t *testing.T) {
 		renderToolDetail(s, m)
 	}, 800, 600)
 
-	if !tt.HasText("展开全部") {
+	if !hasText(tt, "展开全部") {
 		t.Fatalf("超长输出折叠时应显示「展开全部」，got %q", tt.Texts())
 	}
 	clickText(t, tt, "展开全部")
 	waitFor(t, tt, func() bool {
-		return tt.HasText(toolOutputTruncatedNotice)
+		return hasText(tt, toolOutputTruncatedNotice)
 	})
 }
 

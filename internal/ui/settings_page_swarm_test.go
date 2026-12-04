@@ -274,7 +274,7 @@ func TestSwarmSettings_AutoForwardQuestionDelay(t *testing.T) {
 	}, 1000, 4000)
 	tt.Frame()
 	for _, text := range []string{"无人回答时转给主代理", "关闭"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("自动转交行缺少文案 %q: %v", text, tt.Texts())
 		}
 	}
@@ -301,7 +301,7 @@ func TestSwarmSettings_MaxRoundsRow(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 
 	tt := ui.NewTester(func() { renderSettingsTreeSection(st, advancedOrchestration, false) }, 1000, 4000)
-	if !tt.HasText("最多派发轮次") {
+	if !hasText(tt, "最多派发轮次") {
 		t.Fatalf("max rounds row must render with its description: %v", tt.Texts())
 	}
 	if err := tt.Click("编辑最多派发轮次"); err != nil {
@@ -351,7 +351,7 @@ func TestSwarmSettings_PairEditorAndPreset(t *testing.T) {
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("编辑模型配对") {
+	if !hasText(tt, "编辑模型配对") {
 		t.Fatal("edit action must open pair editor")
 	}
 	if err := tt.Click("取消"); err != nil {
@@ -371,7 +371,7 @@ func TestSwarmSettings_PairEditorAndPreset(t *testing.T) {
 	if err := tt.Click("预设组合"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("编排预设组合") || !tt.HasText("等待") || !tt.HasText("需要配置 Claude") {
+	if !hasText(tt, "编排预设组合") || !hasText(tt, "等待") || !hasText(tt, "需要配置 Claude") {
 		t.Fatalf("preset must show missing dependencies: %v", tt.Texts())
 	}
 }
@@ -427,22 +427,22 @@ func TestSwarmSettings_PageRenderTexts(t *testing.T) {
 	}), 1200, 7000)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 	if err := tt.Click("设置"); err != nil {
 		t.Fatalf("click '设置' failed: %v", err)
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("编排")
+		return hasText(tt, "编排")
 	})
 	settings.selectSettingsPage("swarm")
 	tt.Frame()
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("模型配对") &&
-			tt.HasText("自动合并") &&
-			tt.HasText("自动推送")
+		return hasText(tt, "模型配对") &&
+			hasText(tt, "自动合并") &&
+			hasText(tt, "自动推送")
 	})
 }
 
@@ -505,7 +505,7 @@ func TestSwarmReviewModeAIShowsReviewModelRow(t *testing.T) {
 	st.cfg.Orchestration.ReviewMode = config.ReviewModeAI
 
 	tt := newSwarmPageTester(st)
-	if !tt.HasText("审查模型") {
+	if !hasText(tt, "审查模型") {
 		t.Fatalf("AI 审查档应显示「审查模型」行，实际文本：%v", tt.Texts())
 	}
 }
@@ -568,18 +568,18 @@ func TestSwarmReviewFunnelRowsInAIMode(t *testing.T) {
 	st.cfg.Orchestration.ReviewMode = config.ReviewModeAI
 
 	tt := newSwarmPageTester(st)
-	if !tt.HasText("审查模型") {
+	if !hasText(tt, "审查模型") {
 		t.Fatalf("AI 审查档缺少审查模型，实际文本：%v", tt.Texts())
 	}
 	for _, removed := range []string{"检查命令（本项目）", "审查检查命令"} {
-		if tt.HasText(removed) {
+		if hasText(tt, removed) {
 			t.Fatalf("编排页不应再显示 %q，实际文本：%v", removed, tt.Texts())
 		}
 	}
 
 	projTT := ui.NewTester(func() { renderPageProject(st) }, 1000, 1600)
 	projTT.Frame()
-	if !projTT.HasText("审查检查命令") {
+	if !hasText(projTT, "审查检查命令") {
 		t.Fatalf("项目页缺少审查检查命令，实际文本：%v", projTT.Texts())
 	}
 }
@@ -593,7 +593,7 @@ func TestSwarmReviewFunnelRowsHiddenInOffMode(t *testing.T) {
 
 		tt := newSwarmPageTester(st)
 		for _, text := range []string{"审查模型", "检查命令（本项目）", "自动通过行数上限"} {
-			if tt.HasText(text) {
+			if hasText(tt, text) {
 				t.Fatalf("%s 档不应显示漏斗设置 %q，实际文本：%v", mode, text, tt.Texts())
 			}
 		}
@@ -618,7 +618,7 @@ func TestSwarmReviewCheckCommandSave(t *testing.T) {
 	tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 1600)
 	tt.Frame()
 
-	if tt.HasText("保存检查命令") {
+	if hasText(tt, "保存检查命令") {
 		t.Fatal("审查检查命令不应渲染独立保存按钮")
 	}
 	if err := tt.Click("编辑审查检查命令"); err != nil {
@@ -773,7 +773,7 @@ func TestSwarmSettings_PairEditorRedesignLayoutAndReset(t *testing.T) {
 		t.Fatalf("click '编辑' failed: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("编辑模型配对") {
+	if !hasText(tt, "编辑模型配对") {
 		t.Fatalf("pair editor popover did not open: %v", tt.Texts())
 	}
 
@@ -827,10 +827,10 @@ func TestSwarmSettings_PairEditorRedesignLayoutAndReset(t *testing.T) {
 		}
 	}
 
-	if !tt.HasText("跟随子代理") {
+	if !hasText(tt, "跟随子代理") {
 		t.Fatalf("expected unconfigured inherited tier to display '跟随子代理': %v", tt.Texts())
 	}
-	if tt.HasText("继承 · 跟随会话子代理模型") {
+	if hasText(tt, "继承 · 跟随会话子代理模型") {
 		t.Fatal("inherited tier must not display verbose '继承 · 跟随会话子代理模型'")
 	}
 
@@ -843,7 +843,7 @@ func TestSwarmSettings_PairEditorRedesignLayoutAndReset(t *testing.T) {
 	if uiSt.draft.WorkerProvider != "" || uiSt.draft.WorkerModel != "" || uiSt.draft.WorkerEffort != nil || uiSt.draft.WorkerFastMode {
 		t.Fatalf("expected worker draft fields cleared, got %+v", uiSt.draft)
 	}
-	if !tt.HasText("与主代理相同") {
+	if !hasText(tt, "与主代理相同") {
 		t.Fatalf("expected worker capsule empty state '与主代理相同' after reset: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("还原为与主代理相同"); ok {

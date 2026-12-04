@@ -328,7 +328,7 @@ func TestRetrySendsContinuationPrompt(t *testing.T) {
 		{ID: "u1", Role: "user", Text: "帮我改一下配置", TurnIndex: 1, IsFinal: true},
 		errMsg,
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("连接中断") })
+	waitFor(t, tt, func() bool { return hasText(tt, "连接中断") })
 	fake.ResetCalls()
 
 	retryErrorMessage(s, errMsg)
@@ -369,7 +369,7 @@ func TestCapacityRetryTickCadence(t *testing.T) {
 		{ID: "u1", Role: "user", Text: "跑一下测试", TurnIndex: 1, IsFinal: true},
 		limited,
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("429 Too Many Requests") })
+	waitFor(t, tt, func() bool { return hasText(tt, "429 Too Many Requests") })
 	resetCapacityRetry(s)
 
 	now := time.Unix(1_700_000_000, 0)
@@ -424,7 +424,7 @@ func TestCapacityRetrySkipsUsageWindow(t *testing.T) {
 		{ID: "u1", Role: "user", Text: "跑一下测试", TurnIndex: 1, IsFinal: true},
 		window,
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("5-hour") })
+	waitFor(t, tt, func() bool { return hasText(tt, "5-hour") })
 	resetCapacityRetry(s)
 	fake.ResetCalls()
 
@@ -447,8 +447,8 @@ func TestUsageWindowBannerSkipsAutoRetry(t *testing.T) {
 		{ID: "u1", Role: "user", Text: "跑一下测试", TurnIndex: 1, IsFinal: true},
 		usageWindowRetryMessage(),
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("不会自动重试") })
-	if tt.HasText("取消自动重试") {
+	waitFor(t, tt, func() bool { return hasText(tt, "不会自动重试") })
+	if hasText(tt, "取消自动重试") {
 		t.Fatalf("额度窗口不应显示取消按钮，当前文案: %q", tt.Texts())
 	}
 }
@@ -460,7 +460,7 @@ func TestCancelCapacityRetryStops(t *testing.T) {
 		{ID: "u1", Role: "user", Text: "跑一下测试", TurnIndex: 1, IsFinal: true},
 		limited,
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("429 Too Many Requests") })
+	waitFor(t, tt, func() bool { return hasText(tt, "429 Too Many Requests") })
 	resetCapacityRetry(s)
 
 	now := time.Unix(1_700_000_000, 0)

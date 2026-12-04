@@ -266,10 +266,17 @@ func renderBackgroundWaitBar(s *chatState, key string) ui.Element {
 			Tooltip(locale.T("tlBgTasksViewTooltip"))
 		focusRing(btn)
 		btn.OnClick(func() {
-			if s.composerView.backgroundTasksOpen {
-				closeBackgroundTasks(s)
-			} else {
+			s.mu.Lock()
+			wasOpen := s.composerView.backgroundTasksOpen
+			if !wasOpen {
 				s.composerView.backgroundTasksOpen = true
+			}
+			sig := s.composerView.backgroundTasksOpenSig
+			s.mu.Unlock()
+			if wasOpen {
+				closeBackgroundTasks(s, c)
+			} else if sig != nil {
+				sig.Set(true)
 			}
 			s.invalidate()
 		})
@@ -352,13 +359,31 @@ func renderBackgroundTasksPanel(s *chatState, key string, data backgroundTasksIt
 		})
 }
 
+// syncCloseBackgroundTasksSignal 在 UI 事件循环中异步把浮层开关信号复位为 false，
+// 避免在绑定求值或持有 s.mu 时同步写信号。
+func syncCloseBackgroundTasksSignal(s *chatState, c *ui.Context, sig *ui.Signal[bool]) {
+	if c == nil || sig == nil || !sig.Peek() {
+		return
+	}
+	c.Post(func() {
+		s.mu.Lock()
+		open := s.composerView.backgroundTasksOpen
+		s.mu.Unlock()
+		if !open {
+			sig.Set(false)
+		}
+	})
+}
+
 // closeBackgroundTasks 收起浮层并使未完成的日志请求失效。
-func closeBackgroundTasks(s *chatState) {
+func closeBackgroundTasks(s *chatState, c *ui.Context) {
 	s.mu.Lock()
 	s.composerView.backgroundTasksOpen = false
 	s.composerView.backgroundTaskExpanded = ""
 	s.composerView.backgroundTaskGeneration++
+	sig := s.composerView.backgroundTasksOpenSig
 	s.mu.Unlock()
+	syncCloseBackgroundTasksSignal(s, c, sig)
 }
 
 // requestBackgroundTaskLog 在展开期间按秒请求日志，同一时间只允许一个请求。

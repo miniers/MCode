@@ -64,7 +64,7 @@ func TestPopoverYieldsGlobalShortcuts(t *testing.T) {
 		// 先在聊天视图打开经过 anchoredPopover 的侧栏过滤浮层，验证全局快捷键全部让路。
 		state.sidebarFilterOpen = true
 		tt.Frame()
-		if !tt.HasText("最近 24 小时活跃") {
+		if !hasText(tt, "最近 24 小时活跃") {
 			t.Fatalf("过滤浮层未渲染，texts: %v", tt.Texts())
 		}
 
@@ -92,7 +92,7 @@ func TestPopoverYieldsGlobalShortcuts(t *testing.T) {
 		// 按 Esc 关闭浮层后，全局快捷键恢复生效。
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
-		if state.sidebarFilterOpen || tt.HasText("最近 24 小时活跃") {
+		if state.sidebarFilterOpen || hasText(tt, "最近 24 小时活跃") {
 			t.Fatal("按 Esc 后过滤浮层应已关闭")
 		}
 
@@ -124,12 +124,12 @@ func TestPopoverYieldsGlobalShortcuts(t *testing.T) {
 			t.Fatalf("点击工作区内新建菜单失败: %v", err)
 		}
 		waitFor(t, tt, func() bool {
-			return tt.HasText("新建目标")
+			return hasText(tt, "新建目标")
 		})
 
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
-		if tt.HasText("新建目标") {
+		if hasText(tt, "新建目标") {
 			t.Fatal("按 Esc 后工作区内浮层应已关闭")
 		}
 		if got := workspaceViewOf(state); got != "tasks" {
@@ -150,14 +150,14 @@ func TestPopoverYieldsGlobalShortcuts(t *testing.T) {
 		t.Cleanup(state.close)
 		tt := ui.NewTester(view, 1000, 700)
 		waitFor(t, tt, func() bool {
-			return tt.HasText("Claude 3.7 Sonnet")
+			return hasText(tt, "Claude 3.7 Sonnet")
 		})
 
 		if err := tt.Click("选择模型"); err != nil {
 			t.Fatalf("点击选择模型触发器失败: %v", err)
 		}
 		waitFor(t, tt, func() bool {
-			return tt.HasText("选择其他模型")
+			return hasText(tt, "选择其他模型")
 		})
 
 		tt.Key(ui.Cmd, ui.KeyB)
@@ -178,7 +178,7 @@ func TestPopoverYieldsGlobalShortcuts(t *testing.T) {
 		// 按 Esc 关闭模型浮层，之后快捷键恢复。
 		tt.Key(0, ui.KeyEscape)
 		waitFor(t, tt, func() bool {
-			return !tt.HasText("选择其他模型")
+			return !hasText(tt, "选择其他模型")
 		})
 
 		tt.Key(ui.Cmd, ui.KeyB)
@@ -199,13 +199,13 @@ func TestPopoverYieldsGlobalShortcuts(t *testing.T) {
 		t.Cleanup(stateB.close)
 		ttB := ui.NewTester(viewB, 1000, 700)
 
-		waitFor(t, ttA, func() bool { return ttA.HasText("first") })
-		waitFor(t, ttB, func() bool { return ttB.HasText("first") })
+		waitFor(t, ttA, func() bool { return hasText(ttA, "first") })
+		waitFor(t, ttB, func() bool { return hasText(ttB, "first") })
 
 		// 仅窗口 A 打开浮层。
 		stateA.sidebarFilterOpen = true
 		ttA.Frame()
-		if !ttA.HasText("最近 24 小时活跃") {
+		if !hasText(ttA, "最近 24 小时活跃") {
 			t.Fatal("窗口 A 浮层未打开")
 		}
 

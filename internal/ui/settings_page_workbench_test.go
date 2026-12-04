@@ -115,7 +115,7 @@ func TestSettingsPageWorkbench_Tree(t *testing.T) {
 	st.cfg.Workbench.StuckInterruptTimeout = 1800
 
 	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
-	waitFor(t, tt, func() bool { return tt.HasText("Api Design") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Api Design") })
 
 	texts := make(map[string]bool)
 	for _, text := range tt.Texts() {
@@ -141,7 +141,7 @@ func TestSettingsPageWorkbench_Tree(t *testing.T) {
 		"注入项目说明时允许使用的最大字符数",
 		"暂无自定义文档，可在项目 .mcode/context/docs 目录下添加 Markdown 文档后在此选择注入",
 	} {
-		if tt.HasText(gone) {
+		if hasText(tt, gone) {
 			t.Fatalf("工作台页不该再有 %q", gone)
 		}
 	}
@@ -189,7 +189,7 @@ func TestSettingsWorkbenchCommandShellPlatform(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	visible := runtime.GOOS == "windows"
 	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
-	if got := tt.HasText("命令 shell"); got != visible {
+	if got := hasText(tt, "命令 shell"); got != visible {
 		t.Errorf("命令 shell 行可见性为 %v，期望 %v", got, visible)
 	}
 	items := settingsItems()
@@ -368,8 +368,8 @@ func TestSettingsDependentControls(t *testing.T) {
 		renderPageWorkbench(st)
 		renderSettingsTreeSetting(st, quit)
 	}, 1000, 4000)
-	waitFor(t, tt, func() bool { return tt.HasText("Api Design") })
-	if !tt.HasText("退出应用") {
+	waitFor(t, tt, func() bool { return hasText(tt, "Api Design") })
+	if !hasText(tt, "退出应用") {
 		t.Fatal("关闭窗口选项缺少退出应用")
 	}
 	if err := tt.Click("切换Api Design"); err != nil {
@@ -422,7 +422,7 @@ func TestSettingsSheetOpenIn(t *testing.T) {
 	}, 1000, 4000)
 
 	count := fmt.Sprintf("%d 个应用", len(st.cfg.Workbench.OpenInApps))
-	if !tt.HasText("打开方式") || !tt.HasText(count) || tt.HasText("Cursor") {
+	if !hasText(tt, "打开方式") || !hasText(tt, count) || hasText(tt, "Cursor") {
 		t.Fatalf("打开方式入口或初始面板状态不正确: %v", tt.Texts())
 	}
 	if err := tt.Click(count); err != nil {
@@ -430,14 +430,14 @@ func TestSettingsSheetOpenIn(t *testing.T) {
 	}
 	waitFor(t, tt, func() bool {
 		open, _ := settingsTreeSheetState(st)
-		return open == "open-in" && tt.HasText("Cursor")
+		return open == "open-in" && hasText(tt, "Cursor")
 	})
 	if err := tt.Click("关闭打开方式"); err != nil {
 		t.Fatalf("关闭打开方式面板失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
 		open, _ := settingsTreeSheetState(st)
-		return open == "" && !tt.HasText("Cursor")
+		return open == "" && !hasText(tt, "Cursor")
 	})
 }
 
@@ -451,7 +451,7 @@ func TestWorkbenchSettings_ToggleAndPersist(t *testing.T) {
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, nil, s)
 	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
-	waitFor(t, tt, func() bool { return tt.HasText("Api Design") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Api Design") })
 
 	initialGuidance := st.cfg.Workbench.ContextGuidanceEnabled()
 	if err := tt.Click("切换注入项目说明"); err != nil {
@@ -517,14 +517,14 @@ func TestWorkbenchSettings_NoCustomDocs(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, s)
 	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 420, 4000)
 
-	waitFor(t, tt, func() bool { return tt.HasText("Notes") })
-	if tt.HasText("标准 ") || tt.HasText(" · 自定义 ") {
+	waitFor(t, tt, func() bool { return hasText(tt, "Notes") })
+	if hasText(tt, "标准 ") || hasText(tt, " · 自定义 ") {
 		t.Fatalf("不应显示文档数量统计行: %v", tt.Texts())
 	}
-	if tt.HasText("暂无自定义文档") {
+	if hasText(tt, "暂无自定义文档") {
 		t.Fatalf("没有自定义文档时不该再渲染空态说明: %v", tt.Texts())
 	}
-	if !tt.HasText("Notes") {
+	if !hasText(tt, "Notes") {
 		t.Fatalf("标准文档仍应列出: %v", tt.Texts())
 	}
 }
@@ -539,10 +539,10 @@ func TestWorkbenchSettings_NoManifest(t *testing.T) {
 	if n := countText(tt, "未建立项目文档"); n != 1 {
 		t.Fatalf("“未建立项目文档”应只出现一次，实际 %d 次: %v", n, tt.Texts())
 	}
-	if !tt.HasText("注入文档") {
+	if !hasText(tt, "注入文档") {
 		t.Fatalf("缺少注入文档行: %v", tt.Texts())
 	}
-	if tt.HasText("暂无自定义文档") {
+	if hasText(tt, "暂无自定义文档") {
 		t.Fatalf("manifest 为 nil 时不应渲染自定义文档空态说明: %v", tt.Texts())
 	}
 }
@@ -588,7 +588,7 @@ func TestWorkbenchSettings_StandardDocsListed(t *testing.T) {
 
 	// 开关渲染：标准文档开关置灰，自定义文档可切换，保存的 key 为 refID。
 	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
-	waitFor(t, tt, func() bool { return tt.HasText("Instructions") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Instructions") })
 	if err := tt.Click("切换Instructions"); err != nil {
 		t.Fatalf("standard doc switch should be disabled: %v", err)
 	}
@@ -675,25 +675,25 @@ func TestSettingsWorkbench_WorktreeSheetAndSourceControl(t *testing.T) {
 		}
 	}
 	for _, text := range []string{"自动生成提交信息", "默认工作区模式", "Worktree 清理"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("版本控制页缺少 %q: %v", text, tt.Texts())
 		}
 	}
 	if err := tt.Click("Worktree 清理 1 个"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("/wt/example") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/wt/example") })
 	if err := tt.Click("example"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("清理所选"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("清理 Worktree") && tt.HasText("确认删除") })
+	waitFor(t, tt, func() bool { return hasText(tt, "清理 Worktree") && hasText(tt, "确认删除") })
 	if err := tt.Click("取消"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("确认删除") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "确认删除") })
 }
 
 func TestGlobalInstructionsEditor_StackedLayoutAndInlineControls(t *testing.T) {
@@ -737,10 +737,10 @@ func TestGlobalInstructionsEditor_StackedLayoutAndInlineControls(t *testing.T) {
 	}
 
 	wantPath := filepath.Join("~", ".agents", "AGENTS.md")
-	if !tt.HasText(wantPath) {
+	if !hasText(tt, wantPath) {
 		t.Fatalf("缺少缩写路径按钮 %q: %v", wantPath, tt.Texts())
 	}
-	if !tt.HasText("展开编辑") {
+	if !hasText(tt, "展开编辑") {
 		t.Fatalf("缺少展开编辑按钮: %v", tt.Texts())
 	}
 }
@@ -769,7 +769,7 @@ func TestGlobalInstructionsEditor_SaveUpdatesDiskAndState(t *testing.T) {
 		t.Fatalf("点击展开编辑失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return st.globalInstructionsEditor.open && st.globalInstructionsEditor.state != nil && tt.HasText("保存")
+		return st.globalInstructionsEditor.open && st.globalInstructionsEditor.state != nil && hasText(tt, "保存")
 	})
 
 	if st.globalInstructionsEditor.base != "# 旧指令" {
@@ -782,7 +782,7 @@ func TestGlobalInstructionsEditor_SaveUpdatesDiskAndState(t *testing.T) {
 	const nextText = "# 新指令\n- 保持简洁"
 	st.globalInstructionsEditor.state.Buffer.Set(nextText)
 	tt.Frame()
-	if !tt.HasText("未保存") {
+	if !hasText(tt, "未保存") {
 		t.Fatalf("修改后应显示未保存标记: %v", tt.Texts())
 	}
 
@@ -803,7 +803,7 @@ func TestGlobalInstructionsEditor_SaveUpdatesDiskAndState(t *testing.T) {
 	if st.globalInstructions.value != nextText {
 		t.Fatalf("内存值 = %q，期望 %q", st.globalInstructions.value, nextText)
 	}
-	if tt.HasText("未保存") {
+	if hasText(tt, "未保存") {
 		t.Fatalf("保存后应清除未保存标记: %v", tt.Texts())
 	}
 
@@ -856,7 +856,7 @@ func TestGlobalInstructionsEditor_CloseConfirmAndDiscard(t *testing.T) {
 		t.Fatalf("点击取消失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return st.globalInstructionsEditor.confirm && tt.HasText("放弃未保存修改？")
+		return st.globalInstructionsEditor.confirm && hasText(tt, "放弃未保存修改？")
 	})
 
 	if err := tt.Click("继续编辑"); err != nil {
@@ -868,7 +868,7 @@ func TestGlobalInstructionsEditor_CloseConfirmAndDiscard(t *testing.T) {
 
 	tt.Key(0, ui.KeyEscape)
 	waitFor(t, tt, func() bool {
-		return st.globalInstructionsEditor.confirm && tt.HasText("放弃未保存修改？")
+		return st.globalInstructionsEditor.confirm && hasText(tt, "放弃未保存修改？")
 	})
 	if !st.IsOpen() {
 		t.Fatal("弹出放弃确认时不应关闭设置窗口")
@@ -915,7 +915,7 @@ func TestGlobalInstructionsEditor_CloseUnmodifiedDirectly(t *testing.T) {
 		t.Fatalf("点击取消失败: %v", err)
 	}
 	waitFor(t, tt, func() bool { return !st.globalInstructionsEditor.open })
-	if st.globalInstructionsEditor.confirm || tt.HasText("放弃未保存修改？") {
+	if st.globalInstructionsEditor.confirm || hasText(tt, "放弃未保存修改？") {
 		t.Fatal("无改动关闭不应进入确认状态")
 	}
 	if !st.IsOpen() {
@@ -929,7 +929,7 @@ func TestGlobalInstructionsEditor_CloseUnmodifiedDirectly(t *testing.T) {
 
 	tt.Key(0, ui.KeyEscape)
 	waitFor(t, tt, func() bool { return !st.globalInstructionsEditor.open })
-	if st.globalInstructionsEditor.confirm || tt.HasText("放弃未保存修改？") {
+	if st.globalInstructionsEditor.confirm || hasText(tt, "放弃未保存修改？") {
 		t.Fatal("无改动按 Esc 关闭不应进入确认状态")
 	}
 	if !st.IsOpen() {

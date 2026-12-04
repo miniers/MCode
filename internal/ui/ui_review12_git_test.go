@@ -71,11 +71,11 @@ func TestUIReview12ReviewDetailShowsUndo(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("丢弃此块改动？") && tt.HasText("确认丢弃")
+		return hasText(tt, "丢弃此块改动？") && hasText(tt, "确认丢弃")
 	})
 	clickWhenSettled(t, tt, "确认丢弃")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("已丢弃 1 块 ·") && tt.HasText("撤销")
+		return hasText(tt, "已丢弃 1 块 ·") && hasText(tt, "撤销")
 	})
 }
 
@@ -104,7 +104,7 @@ func TestUIReview12ReviewDetailShowsForceConfirm(t *testing.T) {
 
 	tt := ui.NewTester(func() { renderReviewPanel(s, dp) }, 900, 600)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("强制推送 main？")
+		return hasText(tt, "强制推送 main？")
 	})
 }
 
@@ -141,7 +141,7 @@ func TestUIReview12ConflictMenuClosesOnBulkResolve(t *testing.T) {
 		if st.menuOpen.Peek() {
 			t.Fatalf("点击 %s 后菜单应关闭", tc.label)
 		}
-		if !tt.HasText(tc.confirm) {
+		if !hasText(tt, tc.confirm) {
 			t.Fatalf("点击 %s 后未弹出确认弹窗：%v", tc.label, tt.Texts())
 		}
 		if err := tt.Click(tc.confirm); err != nil {

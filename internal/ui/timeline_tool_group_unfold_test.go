@@ -90,10 +90,10 @@ func TestToolGroupUnfoldInsideTurnWork(t *testing.T) {
 	)
 	fake.messages["t1"] = turnWorkToolGroupUnfoldMessages()
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("TURNWORK-BELOW") })
+	waitFor(t, tt, func() bool { return hasText(tt, "TURNWORK-BELOW") })
 	const headerText = "思考 · 命令 · 读取"
 
-	if !tt.HasText("已处理") {
+	if !hasText(tt, "已处理") {
 		t.Fatalf("应存在运行中回合头「已处理」: %v", tt.Texts())
 	}
 

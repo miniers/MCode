@@ -59,7 +59,7 @@ func automationRunsTester(t *testing.T, f *automationRunsTestClient) (*chatState
 	t.Helper()
 	f.SetAutomations([]Automation{testAutomation("auto-1", "p1")})
 	tt, s := newWorkspaceTester(t, f, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText("auto-1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "auto-1") })
 	if err := tt.Click("auto-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -246,19 +246,19 @@ func TestAutomationRunHistoryDetailsAndFilters(t *testing.T) {
 			})
 		})
 	}, 1000, 800, ui.TesterOptions{ReduceMotion: true})
-	waitFor(t, tt, func() bool { return tt.HasText("今天") && tt.HasText("昨天") && tt.HasText("运行中") })
+	waitFor(t, tt, func() bool { return hasText(tt, "今天") && hasText(tt, "昨天") && hasText(tt, "运行中") })
 	if err := tt.Click("筛选运行记录"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("筛选失败"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("昨天") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "昨天") })
 	if err := tt.Click("运行记录 r1"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("返回运行记录") || tt.HasText("← 运行记录") })
-	if tt.HasText("打开会话") || tt.HasText("摘要") {
+	waitFor(t, tt, func() bool { return hasText(tt, "返回运行记录") || hasText(tt, "← 运行记录") })
+	if hasText(tt, "打开会话") || hasText(tt, "摘要") {
 		t.Fatal("空会话或摘要不应显示")
 	}
 	if r, ok := tt.Find(longError); !ok || r.W > 1000 {
@@ -280,7 +280,7 @@ func TestAutomationRunHistoryDetailsAndFilters(t *testing.T) {
 	if err := tt.Click("返回运行记录"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("今天") && !tt.HasText("昨天") })
+	waitFor(t, tt, func() bool { return hasText(tt, "今天") && !hasText(tt, "昨天") })
 }
 
 func TestAutomationRunHistorySummaryAndUnread(t *testing.T) {
@@ -326,7 +326,7 @@ func TestAutomationRunHistorySummaryAndUnread(t *testing.T) {
 	if err := tt.Click("运行记录 r1"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("打开会话") && tt.HasText("执行结果") })
+	waitFor(t, tt, func() bool { return hasText(tt, "打开会话") && hasText(tt, "执行结果") })
 	if err := tt.Click("复制摘要"); err != nil {
 		t.Fatal(err)
 	}
@@ -342,11 +342,11 @@ func TestAutomationRunHistoryLimit(t *testing.T) {
 	}
 	f.SetAutomations([]Automation{testAutomation("auto-1", "p1")})
 	tt, _ := newWorkspaceTester(t, f, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText("auto-1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "auto-1") })
 	if err := tt.Click("auto-1"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("仅显示最近 100 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "仅显示最近 100 条") })
 }
 
 func TestAutomationRefreshLoading(t *testing.T) {

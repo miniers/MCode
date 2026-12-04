@@ -98,16 +98,16 @@ func TestRenderUsagePanel_UnknownContextLimit(t *testing.T) {
 		renderUsagePanel(s, th)
 	}, 400, 400)
 
-	if !tt.HasText("上下文窗口") {
+	if !hasText(tt, "上下文窗口") {
 		t.Fatalf("expected header '上下文窗口'")
 	}
-	if !tt.HasText("暂无上下文窗口数据") {
+	if !hasText(tt, "暂无上下文窗口数据") {
 		t.Fatalf("unknown context limit must be reported as missing data, got %q", tt.Texts())
 	}
-	if tt.HasText("0 / 200k (0%)") {
+	if hasText(tt, "0 / 200k (0%)") {
 		t.Fatalf("unknown context limit must not fall back to the default budget")
 	}
-	if tt.HasText("额度") {
+	if hasText(tt, "额度") {
 		t.Fatalf("expected quota section to be omitted when none")
 	}
 }
@@ -128,10 +128,10 @@ func TestRenderUsagePanel_UsesLatestTurnForContext(t *testing.T) {
 	tt := ui.NewTester(func() {
 		renderUsagePanel(s, &Thread{ID: "t1", Provider: "claude"})
 	}, 400, 400)
-	if !tt.HasText("1.3k / 200k (1%)") {
+	if !hasText(tt, "1.3k / 200k (1%)") {
 		t.Fatalf("context usage must come from the latest turn, got %q", tt.Texts())
 	}
-	if !tt.HasText("输入 1.2k · 输出 80 · 缓存命中 0") {
+	if !hasText(tt, "输入 1.2k · 输出 80 · 缓存命中 0") {
 		t.Fatal("recorded token usage must stay visible")
 	}
 }
@@ -152,7 +152,7 @@ func TestRenderUsagePanel_PrefersSingleRequestContext(t *testing.T) {
 	tt := ui.NewTester(func() {
 		renderUsagePanel(s, &Thread{ID: "t1", Provider: "claude"})
 	}, 400, 400)
-	if !tt.HasText("190k / 1M (19%)") {
+	if !hasText(tt, "190k / 1M (19%)") {
 		t.Fatalf("context usage must come from ContextTokens, got %q", tt.Texts())
 	}
 }
@@ -166,7 +166,7 @@ func TestRenderUsagePanel_OmitsQuota(t *testing.T) {
 	tt := ui.NewTester(func() {
 		renderUsagePanel(s, th)
 	}, 400, 400)
-	if !tt.HasText("上下文窗口") || tt.HasText("额度") || tt.HasText("62%") || tt.HasText("38%") {
+	if !hasText(tt, "上下文窗口") || hasText(tt, "额度") || hasText(tt, "62%") || hasText(tt, "38%") {
 		t.Fatalf("浮窗应显示上下文窗口且不显示额度，texts: %q", tt.Texts())
 	}
 }
@@ -185,10 +185,10 @@ func TestRenderUsagePanel_Credits(t *testing.T) {
 	tt := ui.NewTester(func() {
 		renderUsagePanel(s, th)
 	}, 400, 400)
-	if !tt.HasText("余额") || !tt.HasText("$12.50") {
+	if !hasText(tt, "余额") || !hasText(tt, "$12.50") {
 		t.Fatalf("expected balance row with amount, got %v", tt.Texts())
 	}
-	if tt.HasText("余额不足") {
+	if hasText(tt, "余额不足") {
 		t.Fatal("healthy credits must not be marked as depleted")
 	}
 
@@ -201,7 +201,7 @@ func TestRenderUsagePanel_Credits(t *testing.T) {
 			creditsAmountColor(healthy) == ThemePrimaryText()
 		renderUsagePanel(s2, th)
 	}, 400, 400)
-	if !tt2.HasText("$0.00") || !tt2.HasText("余额不足") {
+	if !hasText(tt2, "$0.00") || !hasText(tt2, "余额不足") {
 		t.Fatalf("depleted credits must render amount and '余额不足', got %v", tt2.Texts())
 	}
 	if !colorOK {
@@ -212,7 +212,7 @@ func TestRenderUsagePanel_Credits(t *testing.T) {
 	tt3 := ui.NewTester(func() {
 		renderUsagePanel(s3, th)
 	}, 400, 400)
-	if tt3.HasText("余额") {
+	if hasText(tt3, "余额") {
 		t.Fatalf("no credits data must omit the balance row, got %v", tt3.Texts())
 	}
 }
@@ -441,20 +441,20 @@ func TestQuotaSoleAccountReadouts(t *testing.T) {
 			t.Fatalf("空账号应取到 2 个无名窗口，得到 %+v", got)
 		}
 		s, tt := renderStrip(t, "workbuddy", windows)
-		if tt.HasText("额度未知") {
+		if hasText(tt, "额度未知") {
 			t.Fatalf("单组无名窗口不应显示额度未知，texts: %q", tt.Texts())
 		}
-		if !tt.HasText("40%") || !tt.HasText("60%") {
+		if !hasText(tt, "40%") || !hasText(tt, "60%") {
 			t.Fatalf("应显示无名窗口的读数，texts: %q", tt.Texts())
 		}
 		// 弹层同样视为在用：不提示未知，窗口名照常列出。
 		if err := tt.Click("额度 " + s.providerDisplayName("workbuddy")); err != nil {
 			t.Fatalf("点击额度组失败：%v", err)
 		}
-		if _, ok := tt.Find("额度详情"); !ok || !tt.HasText("额度") || !tt.HasText("40%") || !tt.HasText("60%") {
+		if _, ok := tt.Find("额度详情"); !ok || !hasText(tt, "额度") || !hasText(tt, "40%") || !hasText(tt, "60%") {
 			t.Fatalf("弹层应列出无名窗口的额度读数，texts: %q", tt.Texts())
 		}
-		if tt.HasText("本会话账号未知") || tt.HasText("· 最近使用") {
+		if hasText(tt, "本会话账号未知") || hasText(tt, "· 最近使用") {
 			t.Fatalf("单组无名窗口不应提示账号未知或最近使用，texts: %q", tt.Texts())
 		}
 		// 悬停提示无法从渲染树取到 Tooltip，直接校验拼接函数：
@@ -474,7 +474,7 @@ func TestQuotaSoleAccountReadouts(t *testing.T) {
 				UsedPercent: 85, Source: "magpie"},
 		}
 		s, tt := renderStrip(t, "codex", windows)
-		if !tt.HasText("5h") || !tt.HasText("85%") {
+		if !hasText(tt, "5h") || !hasText(tt, "85%") {
 			t.Fatalf("单账号应显示读数，texts: %q", tt.Texts())
 		}
 		// 悬停提示只在 recent 为真时追加「最近使用」，这里直接校验计划字段。
@@ -485,10 +485,10 @@ func TestQuotaSoleAccountReadouts(t *testing.T) {
 		if err := tt.Click("额度 " + s.providerDisplayName("codex")); err != nil {
 			t.Fatalf("点击额度组失败：%v", err)
 		}
-		if _, ok := tt.Find("额度详情"); !ok || !tt.HasText("85%") {
+		if _, ok := tt.Find("额度详情"); !ok || !hasText(tt, "85%") {
 			t.Fatalf("弹层应显示单账号读数，texts: %q", tt.Texts())
 		}
-		if tt.HasText("本会话账号未知") || tt.HasText("· 最近使用") {
+		if hasText(tt, "本会话账号未知") || hasText(tt, "· 最近使用") {
 			t.Fatalf("单账号不应提示账号未知或最近使用，texts: %q", tt.Texts())
 		}
 		// 账号未知时不能把唯一具名账号的窗口借给空串。
@@ -510,7 +510,7 @@ func TestQuotaSoleAccountReadouts(t *testing.T) {
 		if len(plans) != 1 || plans[0].account != "" || plans[0].recent || len(plans[0].windows) != 0 {
 			t.Fatalf("多账号无线索时不应挑账号：%+v", plans)
 		}
-		if !tt.HasText("额度未知") || tt.HasText("85%") {
+		if !hasText(tt, "额度未知") || hasText(tt, "85%") {
 			t.Fatalf("多账号无线索时应显示额度未知，texts: %q", tt.Texts())
 		}
 		if got := quotaStripGroupTooltip("codex", plans[0]); !strings.Contains(got, "本会话账号未知") {
@@ -525,7 +525,7 @@ func TestQuotaSoleAccountReadouts(t *testing.T) {
 				UsedPercent: 85, Source: "magpie", Provider: "claude", User: "b@y", Kind: "subscription"},
 		}
 		_, tt := renderStrip(t, "claude", windows)
-		if !tt.HasText("额度未知") || tt.HasText("85%") {
+		if !hasText(tt, "额度未知") || hasText(tt, "85%") {
 			t.Fatalf("多账号没有应答线索时应显示额度未知，texts: %q", tt.Texts())
 		}
 	})
@@ -540,7 +540,7 @@ func TestQuotaSoleAccountReadouts(t *testing.T) {
 				Last: true, LastServedAt: servedAt},
 		}
 		_, tt := renderStrip(t, "claude", windows)
-		if !tt.HasText("85%") || tt.HasText("额度未知") {
+		if !hasText(tt, "85%") || hasText(tt, "额度未知") {
 			t.Fatalf("有最近应答线索时应显示该账号读数，texts: %q", tt.Texts())
 		}
 	})
@@ -562,10 +562,10 @@ func TestRenderUsagePanel_TurnCost(t *testing.T) {
 	tt := ui.NewTester(func() {
 		renderUsagePanel(s, &Thread{ID: "t1", Provider: "claude"})
 	}, 400, 400)
-	if !tt.HasText("本轮费用 $0.1234") {
+	if !hasText(tt, "本轮费用 $0.1234") {
 		t.Fatalf("expected turn cost line, got %q", tt.Texts())
 	}
-	if !tt.HasText("输入 1.2k · 输出 80 · 缓存命中 0") {
+	if !hasText(tt, "输入 1.2k · 输出 80 · 缓存命中 0") {
 		t.Fatal("token usage line must stay visible next to the cost line")
 	}
 }
@@ -586,10 +586,10 @@ func TestRenderUsagePanel_TurnCostHiddenWhenZero(t *testing.T) {
 	tt := ui.NewTester(func() {
 		renderUsagePanel(s, &Thread{ID: "t1", Provider: "claude"})
 	}, 400, 400)
-	if tt.HasText("本轮费用") {
+	if hasText(tt, "本轮费用") {
 		t.Fatalf("cost line must be omitted when CostUSD is 0, got %q", tt.Texts())
 	}
-	if !tt.HasText("输入 1.2k · 输出 80 · 缓存命中 0") {
+	if !hasText(tt, "输入 1.2k · 输出 80 · 缓存命中 0") {
 		t.Fatal("token usage line must stay visible")
 	}
 }
@@ -673,7 +673,7 @@ func TestRenderUsagePanel_PrefersReportedContextWindow(t *testing.T) {
 	tt := ui.NewTester(func() {
 		renderUsagePanel(s, &Thread{ID: "t1", Provider: "claude"})
 	}, 400, 400)
-	if !tt.HasText("1.2k / 1M (0%)") {
+	if !hasText(tt, "1.2k / 1M (0%)") {
 		t.Fatalf("context limit must come from reported ContextWindow, got %q", tt.Texts())
 	}
 }

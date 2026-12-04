@@ -27,7 +27,7 @@ func TestWorkbenchDocsNoCountLabel(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() { renderPageWorkbench(st) }, 1000, 4000)
-	if !tt.HasText("Instructions") {
+	if !hasText(tt, "Instructions") {
 		t.Fatalf("工作台页应列出项目文档: %v", tt.Texts())
 	}
 	for _, txt := range tt.Texts() {
@@ -47,7 +47,7 @@ func TestOpenInAddFormVisibleFieldTitles(t *testing.T) {
 	tt.Frame()
 
 	for _, want := range []string{"应用名称", "应用路径"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("添加表单缺少可见字段标题 %q: %v", want, tt.Texts())
 		}
 	}

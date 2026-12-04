@@ -27,7 +27,7 @@ func TestComposerCompletionDisabledThreadMention(t *testing.T) {
 		s.mu.Lock()
 		loaded := s.completionLoaded && !s.completionLoading
 		s.mu.Unlock()
-		return loaded && tt.HasText("第二个会话")
+		return loaded && hasText(tt, "第二个会话")
 	})
 
 	s.mu.Lock()
@@ -47,10 +47,10 @@ func TestComposerCompletionDisabledThreadMention(t *testing.T) {
 	}
 
 	// 失效行可见：右侧原因与行 Label 都带说明。多个失效会话时 Label 会重复，因此只用 HasText。
-	if !tt.HasText("该会话已不存在") {
+	if !hasText(tt, "该会话已不存在") {
 		t.Fatal("失效会话没有显示原因")
 	}
-	if !tt.HasText("会话引用已失效 · 该会话已不存在") {
+	if !hasText(tt, "会话引用已失效 · 该会话已不存在") {
 		t.Fatal("失效行的 Label 没有带上原因")
 	}
 

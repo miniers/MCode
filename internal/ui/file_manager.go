@@ -497,7 +497,7 @@ func renderFileManagerPanel(s *chatState) {
 					Style(ui.Style{Width: style.Fill, Height: style.Fill}).
 					Children(func() {
 						if lk.navOpen {
-							navCol := ui.Column().Key("file-manager-nav-column").
+							ui.Column().Key("file-manager-nav-column").
 								Label(locale.T("sideFileNavLabel")).
 								Style(func() ui.Style {
 									_, _, curW, curNavW := readLayout()
@@ -514,7 +514,7 @@ func renderFileManagerPanel(s *chatState) {
 								Children(func() {
 									renderFileManagerNavigation(s, lk.threadID, lk.workDir)
 								})
-							renderFileManagerNavHandle(s, width, navCol)
+							renderFileManagerNavHandle(s, width)
 						}
 						ui.Column().Key("file-manager-content-column").
 							Style(func() ui.Style {
@@ -605,6 +605,7 @@ func renderFileManagerSearchResults(s *chatState, searching bool, errMsg string,
 					scrollIntoView: isSelected && reveal,
 					threadID:       threadID,
 					entry:          FileEntry{Name: item.Name, Path: item.Path, IsDir: item.IsDir},
+					dblClickPins:   true,
 					onOpen: func(pin bool, _ ui.Modifiers) {
 						if st != nil {
 							fileManagerMu.Lock()
@@ -649,8 +650,9 @@ type fileManagerRowProps struct {
 	hasGit         bool
 	git            GitChangedFile
 	// threadID 与 entry 供右键菜单使用：菜单里的打开、复制路径与写操作都按它们做。
-	threadID string
-	entry    FileEntry
+	threadID     string
+	entry        FileEntry
+	dblClickPins bool
 	// onOpen 打开文件：pin 为 false 表示单击（临时预览），true 表示双击（固定 tab）。
 	onOpen func(pin bool, mods ui.Modifiers)
 }
@@ -745,15 +747,22 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 			row.ContextMenu(fileManagerEntryMenu(s, props.threadID, props.entry))
 		}
 		if !props.protected && props.onOpen != nil {
-			row.OnPointer(func(ev ui.PointerEvent) {
-				if ev.Kind == ui.PointerRelease && ev.Button == 0 && !morePressed {
-					if ev.Clicks >= 2 {
-						props.onOpen(true, ev.Mods)
-					} else if ev.Clicks == 1 {
-						props.onOpen(false, ev.Mods)
+			if props.dblClickPins {
+				row.OnPointer(func(ev ui.PointerEvent) {
+					if ev.Kind == ui.PointerRelease && ev.Button == 0 && !morePressed {
+						if ev.Clicks >= 2 {
+							props.onOpen(true, ev.Mods)
+						} else if ev.Clicks == 1 {
+							props.onOpen(false, ev.Mods)
+						}
 					}
-				}
-			})
+				})
+			} else {
+				c := ui.Current()
+				row.OnClick(func() {
+					props.onOpen(false, c.Modifiers())
+				})
+			}
 		}
 
 		row.Children(func() {

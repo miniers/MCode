@@ -147,13 +147,13 @@ func TestSettingsConversation_AutoDormantDaysRow(t *testing.T) {
 	tt := ui.NewTester(Root(fake, WithSettings(dataDir, nil)), 1000, 2000)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 	if err := tt.Click("设置"); err != nil {
 		t.Fatalf("click '设置' failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("会话")
+		return hasText(tt, "会话")
 	})
 	if err := tt.Click("会话"); err != nil {
 		t.Fatalf("click '会话' failed: %v", err)
@@ -162,7 +162,7 @@ func TestSettingsConversation_AutoDormantDaysRow(t *testing.T) {
 
 	// 默认 nil 视为 7 天，选择器显示“7 天”
 	waitFor(t, tt, func() bool {
-		return tt.HasText("自动休眠") && tt.HasText("无消息多少天后自动休眠") && tt.HasText("7 天")
+		return hasText(tt, "自动休眠") && hasText(tt, "无消息多少天后自动休眠") && hasText(tt, "7 天")
 	})
 
 	// 改为 14 天
@@ -170,7 +170,7 @@ func TestSettingsConversation_AutoDormantDaysRow(t *testing.T) {
 		t.Fatalf("click select '7 天' failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("14 天")
+		return hasText(tt, "14 天")
 	})
 	if err := tt.Click("14 天"); err != nil {
 		t.Fatalf("click option '14 天' failed: %v", err)
@@ -185,7 +185,7 @@ func TestSettingsConversation_AutoDormantDaysRow(t *testing.T) {
 		t.Fatalf("click select '14 天' failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("关闭")
+		return hasText(tt, "关闭")
 	})
 	if err := tt.Click("关闭"); err != nil {
 		t.Fatalf("click option '关闭' failed: %v", err)

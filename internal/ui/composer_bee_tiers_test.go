@@ -190,14 +190,14 @@ func TestComposerBeeTiers_RenderAndPick(t *testing.T) {
 		t.Fatalf("click 展开 档位 failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("档位") && tt.HasText("只读") && tt.HasText("执行")
+		return hasText(tt, "档位") && hasText(tt, "只读") && hasText(tt, "执行")
 	})
 
 	// 2. 点击「只读」档位行，进入该档位编辑状态，展示 Banner 行与取消按钮
 	if err := tapTextErr(t, tt, "只读"); err != nil {
 		t.Fatalf("click 只读 tier row failed: %v", err)
 	}
-	if !tt.HasText("正在为「只读」档选择模型") {
+	if !hasText(tt, "正在为「只读」档选择模型") {
 		t.Fatalf("档位编辑 Banner 未出现: %v", tt.Texts())
 	}
 
@@ -205,7 +205,7 @@ func TestComposerBeeTiers_RenderAndPick(t *testing.T) {
 	if err := tt.Click("Codex"); err != nil {
 		t.Fatalf("click Codex agent failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("o3-mini") })
+	waitFor(t, tt, func() bool { return hasText(tt, "o3-mini") })
 	if err := tt.Click("o3-mini"); err != nil {
 		t.Fatalf("click o3-mini failed: %v", err)
 	}
@@ -225,7 +225,7 @@ func TestComposerBeeTiers_RenderAndPick(t *testing.T) {
 
 	// 4. 会话已有档位覆盖，档位分组底部出现「全部恢复」：点击下发空字符串清空覆盖。
 	waitFor(t, tt, func() bool {
-		return tt.HasText("全部恢复")
+		return hasText(tt, "全部恢复")
 	})
 	if err := tt.Click("全部恢复"); err != nil {
 		t.Fatalf("click 全部恢复 failed: %v", err)
@@ -315,7 +315,7 @@ func TestComposerBeeTiers_SingleTierReset(t *testing.T) {
 		t.Fatalf("click 展开 档位 failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("只读") && tt.HasText("恢复")
+		return hasText(tt, "只读") && hasText(tt, "恢复")
 	})
 	if err := tt.Click("恢复"); err != nil {
 		t.Fatalf("click 恢复 failed: %v", err)

@@ -183,7 +183,7 @@ func TestSwarmTierFlyoutEntrancesAndLifecycle(t *testing.T) {
 			state := getSwarmTiersUIState(st)
 			editor := ui.NewTester(state.editor.view, 360, 1200)
 			editor.Frame()
-			if !editor.HasText("保存") {
+			if !hasText(editor, "保存") {
 				t.Fatalf("表单缺少保存按钮: %v", editor.Texts())
 			}
 			state.draft.Name = "保留草稿"

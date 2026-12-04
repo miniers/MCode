@@ -121,13 +121,13 @@ func TestPlanMarkdownExecutionDetailsFold(t *testing.T) {
 		}, 800, 600)
 		tt.Frame()
 
-		if !tt.HasText("这是计划摘要文字。") {
+		if !hasText(tt, "这是计划摘要文字。") {
 			t.Fatalf("默认应显示摘要文字，texts=%v", tt.Texts())
 		}
-		if tt.HasText("这里是默认收起的执行细节正文。") {
+		if hasText(tt, "这里是默认收起的执行细节正文。") {
 			t.Fatalf("执行细节正文默认应不可见，texts=%v", tt.Texts())
 		}
-		if !tt.HasText("执行细节") {
+		if !hasText(tt, "执行细节") {
 			t.Fatalf("应存在「执行细节」开关，texts=%v", tt.Texts())
 		}
 
@@ -142,7 +142,7 @@ func TestPlanMarkdownExecutionDetailsFold(t *testing.T) {
 			tt.Advance(16 * time.Millisecond)
 			tt.Frame()
 		}
-		if !tt.HasText("这里是默认收起的执行细节正文。") {
+		if !hasText(tt, "这里是默认收起的执行细节正文。") {
 			t.Fatalf("展开动画结束后应可见执行细节正文，texts=%v", tt.Texts())
 		}
 		if tt.FrameRequested() {
@@ -163,7 +163,7 @@ func TestPlanMarkdownExecutionDetailsFold(t *testing.T) {
 		if err := tt.Click("执行细节"); err != nil {
 			t.Fatalf("点击「执行细节」开关失败: %v", err)
 		}
-		if !tt.HasText("这里是默认收起的执行细节正文。") {
+		if !hasText(tt, "这里是默认收起的执行细节正文。") {
 			t.Fatalf("减少动效开启时点击后应直接可见执行细节正文，texts=%v", tt.Texts())
 		}
 		if tt.FrameRequested() {

@@ -97,20 +97,20 @@ func TestMagpieModelMatrix(t *testing.T) {
 	st.providerRows.loaded = true
 	st.mu.Unlock()
 	waitMagpie(t, tt, func() bool {
-		return tt.HasText("网关没有返回模型")
+		return hasText(tt, "网关没有返回模型")
 	})
 	st.mu.Lock()
 	st.agentMagpieFor("codex").loading = true
 	st.mu.Unlock()
 	tt.Frame()
-	if tt.HasText("网关没有返回模型") {
+	if hasText(tt, "网关没有返回模型") {
 		t.Fatal("加载中不应提示网关没有返回模型")
 	}
 	st.mu.Lock()
 	st.agentMagpieFor("codex").loading = false
 	st.mu.Unlock()
 	tt.Frame()
-	if !tt.HasText("网关没有返回模型") {
+	if !hasText(tt, "网关没有返回模型") {
 		t.Fatal("关闭开关后矩阵仍应渲染")
 	}
 }
@@ -134,7 +134,7 @@ func TestMagpieInstalledAgentSections(t *testing.T) {
 			st.providerRows.loaded = true
 			st.mu.Unlock()
 			if tc.codex {
-				waitMagpie(t, tt, func() bool { return tt.HasText("切换 Codex 测试模型") })
+				waitMagpie(t, tt, func() bool { return hasText(tt, "切换 Codex 测试模型") })
 				if countExactText(tt.Texts(), "Codex") != 2 {
 					t.Fatalf("应显示 Codex 行和矩阵列: %v", tt.Texts())
 				}
@@ -185,7 +185,7 @@ func TestSettingsMagpie_ThreeSections(t *testing.T) {
 	}
 	tt, _, _ := magpiePageTester(t, true)
 	waitMagpie(t, tt, func() bool {
-		return tt.HasText("网关") && tt.HasText("智能体路由") && tt.HasText("模型矩阵") && tt.HasText("人设") && tt.HasText("Claude") && tt.HasText("Codex") && tt.HasText("pi") && tt.HasText("添加网关")
+		return hasText(tt, "网关") && hasText(tt, "智能体路由") && hasText(tt, "模型矩阵") && hasText(tt, "人设") && hasText(tt, "Claude") && hasText(tt, "Codex") && hasText(tt, "pi") && hasText(tt, "添加网关")
 	})
 	if countExactText(tt.Texts(), "人设") != 1 {
 		t.Fatalf("主页面人设标题应只出现一次: %v", tt.Texts())
@@ -205,10 +205,10 @@ func TestSettingsMagpie_ThreeSections(t *testing.T) {
 func TestSettingsMagpie_DisconnectedOnlyForm(t *testing.T) {
 	tt, _, _ := magpiePageTester(t, false)
 	waitMagpie(t, tt, func() bool {
-		return tt.HasText("接口地址（BaseURL）") && tt.HasText("密钥（API Key）") && tt.HasText("连接")
+		return hasText(tt, "接口地址（BaseURL）") && hasText(tt, "密钥（API Key）") && hasText(tt, "连接")
 	})
 	for _, text := range []string{"智能体路由", "人设", "Magpie 提供额度、人设和模型注入。先添加一个网关地址。"} {
-		if tt.HasText(text) {
+		if hasText(tt, text) {
 			t.Fatalf("未连接页面不应显示 %q: %v", text, tt.Texts())
 		}
 	}
@@ -233,7 +233,7 @@ func TestSettingsMagpie_RouteChoice(t *testing.T) {
 		clickMagpieRoute(t, tt, st, "claude", "直连")
 		waitMagpie(t, tt, func() bool {
 			value, known := magpieAgentRouteValue(st, "claude")
-			return known && value == "仅 mcode" && tt.HasText("切换路由失败: 保存失败")
+			return known && value == "仅 mcode" && hasText(tt, "切换路由失败: 保存失败")
 		})
 	})
 }
@@ -252,7 +252,7 @@ func TestSettingsMagpie_AddGatewayLink(t *testing.T) {
 	if gatewayID != "" {
 		t.Fatalf("新建网关不应携带 ID: %q", gatewayID)
 	}
-	waitMagpie(t, tt, func() bool { return tt.HasText("网关名称") && tt.HasText("保存") && tt.HasText("取消") })
+	waitMagpie(t, tt, func() bool { return hasText(tt, "网关名称") && hasText(tt, "保存") && hasText(tt, "取消") })
 }
 
 // TestSettingsMagpie_AgentRowsSummary 覆盖：三个智能体各自一行，行内直接展示三段路由，
@@ -266,7 +266,7 @@ func TestSettingsMagpie_AgentRowsSummary(t *testing.T) {
 			t.Fatalf("缺少 %s 的路由控件: %v", title, tt.Texts())
 		}
 	}
-	if tt.HasText("Cline") {
+	if hasText(tt, "Cline") {
 		t.Fatalf("页面不应再有 Cline 行: %v", tt.Texts())
 	}
 	for _, option := range []string{"直连", "仅 mcode", "全局"} {
@@ -297,11 +297,11 @@ func TestSettingsMagpie_AgentAndModelSectionsStayWithBrokenPi(t *testing.T) {
 	})
 	tt.Frame()
 	for _, text := range []string{"智能体路由", "模型矩阵", "Claude", "Codex", "pi"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("连接状态未知时仍应显示 %q: %v", text, tt.Texts())
 		}
 	}
-	if tt.HasText("人设") {
+	if hasText(tt, "人设") {
 		t.Fatalf("未连接时不应显示人设: %v", tt.Texts())
 	}
 }
@@ -315,7 +315,7 @@ func TestSettingsMagpie_KeptGlobalConfigText(t *testing.T) {
 		Global: AgentMagpieGlobal{Supported: true, State: "kept"},
 	})
 	tt, _ := magpiePageWithFake(t, fake, true)
-	waitMagpie(t, tt, func() bool { return tt.HasText("已保留当前配置；关闭时不会恢复原配置") })
+	waitMagpie(t, tt, func() bool { return hasText(tt, "已保留当前配置；关闭时不会恢复原配置") })
 }
 
 func TestSettingsMagpie_GatewayRowsLayout(t *testing.T) {
@@ -348,7 +348,7 @@ func TestSettingsMagpie_GatewayRowsLayout(t *testing.T) {
 			statusText := "已连接 · 0 个模型"
 			if long {
 				statusText = "连接失败"
-				if !tt.HasText("连接失败：" + errorText) {
+				if !hasText(tt, "连接失败："+errorText) {
 					t.Fatal("完整连接错误应保留")
 				}
 			}
@@ -373,7 +373,7 @@ func TestSettingsMagpie_GatewaySheet(t *testing.T) {
 	if id, _ := settingsTreeSheetState(st); id != "magpie-gateway" {
 		t.Fatalf("面板未打开: %q", id)
 	}
-	waitMagpie(t, tt, func() bool { return tt.HasText("网关名称") && tt.HasText("保存") })
+	waitMagpie(t, tt, func() bool { return hasText(tt, "网关名称") && hasText(tt, "保存") })
 	if err := tt.Click("网关名称"); err != nil {
 		t.Fatal(err)
 	}
@@ -394,7 +394,7 @@ func TestSettingsMagpie_GatewaySheet(t *testing.T) {
 	// 重新打开一个面板，检查取消也能关闭。
 	openMagpieGatewaySheet(st, "gw")
 	tt.Frame()
-	waitMagpie(t, tt, func() bool { return tt.HasText("取消") })
+	waitMagpie(t, tt, func() bool { return hasText(tt, "取消") })
 	if err := tt.Click("取消"); err != nil {
 		t.Fatal(err)
 	}

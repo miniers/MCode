@@ -52,7 +52,7 @@ func TestComposerQuotaPopoverHeightCappedAndScrolls(t *testing.T) {
 	}
 
 	// 所有账号与窗口都已渲染（滚动容器只裁可视区域，不丢条目）。
-	if !tt.HasText("账号7") {
+	if !hasText(tt, "账号7") {
 		t.Fatalf("弹层应列出全部账号，texts: %q", tt.Texts())
 	}
 	panel, ok := tt.Find("额度详情")
@@ -143,10 +143,10 @@ func TestComposerQuotaPopoverUsesSharedGroups(t *testing.T) {
 			renderComposerQuotaPopover(s, th, th.Provider, 0)
 		})
 	}, 480, 480)
-	if !tt.HasText(s.providerDisplayName(th.Provider) + " · Claude") {
+	if !hasText(tt, s.providerDisplayName(th.Provider)+" · Claude") {
 		t.Fatalf("单组浮窗标题不正确: %q", tt.Texts())
 	}
-	if !tt.HasText("账号0") || !tt.HasText("账号1") || tt.HasText("claude · 账号") {
+	if !hasText(tt, "账号0") || !hasText(tt, "账号1") || hasText(tt, "claude · 账号") {
 		t.Fatalf("账号名不应包含供应商前缀: %q", tt.Texts())
 	}
 	for _, text := range tt.Texts() {
@@ -155,7 +155,7 @@ func TestComposerQuotaPopoverUsesSharedGroups(t *testing.T) {
 		}
 	}
 	for _, text := range []string{"5%", "10%", "50%", "12%"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("缺少共享额度行 %q: %q", text, tt.Texts())
 		}
 	}
@@ -167,7 +167,7 @@ func TestComposerQuotaPopoverUsesSharedGroups(t *testing.T) {
 			renderComposerQuotaPopover(s, th, th.Provider, 0)
 		}, 480, 480)
 		title := s.providerDisplayName(th.Provider)
-		if !tt.HasText(title) || tt.HasText(title+" · "+title) {
+		if !hasText(tt, title) || hasText(tt, title+" · "+title) {
 			t.Fatalf("普通供应商标题不应重复: %q", tt.Texts())
 		}
 	})
@@ -270,10 +270,10 @@ func TestQuotaResetDayInPopoverAndTray(t *testing.T) {
 	}, 480, 560)
 	tt.Frame()
 
-	if tt.HasText("本周重置") {
+	if hasText(tt, "本周重置") {
 		t.Fatalf("浮层里不应再出现「本周重置」: %q", tt.Texts())
 	}
-	if tt.HasText("周: 周一用尽 · 周三重置") {
+	if hasText(tt, "周: 周一用尽 · 周三重置") {
 		t.Fatalf("新版列表右列应显示紧凑词，未悬停时不应显示长文案: %q", tt.Texts())
 	}
 
@@ -370,10 +370,10 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 	if slices.Contains(tt.Texts(), "刷新") || slices.Contains(tt.Texts(), "刷新中…") {
 		t.Fatalf("刷新按钮应为纯图标不含文字，texts=%q", tt.Texts())
 	}
-	if !tt.HasText("· plus") {
+	if !hasText(tt, "· plus") {
 		t.Fatalf("单组有 Plan 时顶栏应保留「· plus」，texts=%q", tt.Texts())
 	}
-	if tt.HasText("自动选号") || tt.HasText("指定") {
+	if hasText(tt, "自动选号") || hasText(tt, "指定") {
 		t.Fatalf("非可选账号供应商不应显示顶栏路由分段，texts=%q", tt.Texts())
 	}
 
@@ -412,7 +412,7 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 	s.quotaRefreshingProviders[th.Provider] = true
 	s.mu.Unlock()
 	tt.Frame()
-	if tt.HasText("刷新中…") {
+	if hasText(tt, "刷新中…") {
 		t.Fatalf("加载中刷新按钮仍不应展示文字，texts=%q", tt.Texts())
 	}
 	if tt.FrameRequested() {
@@ -739,7 +739,7 @@ func TestComposerQuotaPopoverOpenRefreshesAgy(t *testing.T) {
 
 		close(gate)
 		waitFor(t, tt, func() bool {
-			return !composerQuotaRefreshing(s, "agy") && len(fake.ProviderQuotaCalls()) >= 1 && tt.HasText("45%")
+			return !composerQuotaRefreshing(s, "agy") && len(fake.ProviderQuotaCalls()) >= 1 && hasText(tt, "45%")
 		})
 
 		// 再次点击关闭弹层：不应触发刷新。

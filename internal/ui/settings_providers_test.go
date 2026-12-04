@@ -44,7 +44,7 @@ func TestSettingsPresetToggleShowsSaveError(t *testing.T) {
 	st.presets.items = []ProviderSetting{p}
 	togglePresetProviderEnabled(st, p, false)
 	tt := ui.NewTester(func() { renderProvidersCard(st, nil) }, 1000, 2000)
-	waitFor(t, tt, func() bool { return tt.HasText("preset save failed") })
+	waitFor(t, tt, func() bool { return hasText(tt, "preset save failed") })
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if !st.presets.items[0].Enabled || st.presets.saveErr == "" {
@@ -107,11 +107,11 @@ func TestAPIProviderSheet_NativePresets(t *testing.T) {
 			}
 			openProviderSheet(st, entries[0].Kind, entries[0].ID)
 			tt := ui.NewTester(func() { renderProviderSheetBody(st) }, 1000, 3000)
-			if !tt.HasText("密钥（API Key）") {
+			if !hasText(tt, "密钥（API Key）") {
 				t.Fatalf("供应商面板缺少 API Key: %v", tt.Texts())
 			}
 			for _, label := range []string{"接口地址（BaseURL）", "默认模型"} {
-				if got, want := tt.HasText(label), id == "openai"; got != want {
+				if got, want := hasText(tt, label), id == "openai"; got != want {
 					t.Fatalf("供应商面板 %q 显示状态 = %v，期望 %v: %v", label, got, want, tt.Texts())
 				}
 			}
@@ -132,14 +132,14 @@ func TestProviderAddSheet_TwoKinds(t *testing.T) {
 			renderProviderAddSheetFooter(st)
 		})
 	}, 1000, 3000)
-	waitFor(t, tt, func() bool { return tt.HasText("启用 示例 CLI") })
+	waitFor(t, tt, func() bool { return hasText(tt, "启用 示例 CLI") })
 	for _, label := range []string{"智能体", "API Key"} {
-		if !tt.HasText(label) {
+		if !hasText(tt, label) {
 			t.Fatalf("缺少类型选项 %q", label)
 		}
 	}
 	for _, label := range []string{"CLI 智能体", "API 预置", "自定义"} {
-		if tt.HasText(label) {
+		if hasText(tt, label) {
 			t.Fatalf("仍有旧类型选项 %q", label)
 		}
 	}
@@ -152,16 +152,16 @@ func TestProviderAddSheet_TwoKinds(t *testing.T) {
 	if err := tt.Click("API Key"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("示例预置") })
-	if !tt.HasText("自定义端点") || tt.HasText("已配置预置") || tt.HasText("Magpie") {
+	waitFor(t, tt, func() bool { return hasText(tt, "示例预置") })
+	if !hasText(tt, "自定义端点") || hasText(tt, "已配置预置") || hasText(tt, "Magpie") {
 		t.Fatalf("API Key 来源列表错误: %v", tt.Texts())
 	}
 	if err := tt.Click("自定义端点"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("端点名称") })
+	waitFor(t, tt, func() bool { return hasText(tt, "端点名称") })
 	for _, label := range []string{"名称", "接口地址（BaseURL）", "默认模型", "密钥（API Key）"} {
-		if !tt.HasText(label) {
+		if !hasText(tt, label) {
 			t.Fatalf("自定义端点表单缺少 %q", label)
 		}
 	}
@@ -171,7 +171,7 @@ func TestProviderAddSheet_TwoKinds(t *testing.T) {
 		}
 		tt.Type(field.value)
 	}
-	if tt.HasText("Magpie") {
+	if hasText(tt, "Magpie") {
 		t.Fatal("添加面板不应包含 Magpie")
 	}
 	if err := tt.Click("添加"); err != nil {
@@ -230,7 +230,7 @@ func TestSettingsProviders_CreateCustomEndpoint(t *testing.T) {
 	if err := tt.Click("API Key"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("端点名称") })
+	waitFor(t, tt, func() bool { return hasText(tt, "端点名称") })
 	for _, field := range []struct{ label, value string }{{"编辑端点名称", "OpenRouter"}, {"编辑端点 BaseURL", "https://openrouter.ai/api/v1"}, {"编辑端点默认模型", "anthropic/claude-3.5-sonnet"}, {"编辑端点 API Key", "sk-or-testkey-123456"}} {
 		if err := tt.Click(field.label); err != nil {
 			t.Fatal(err)
@@ -308,7 +308,7 @@ func TestSettingsProviders_DeleteWithConfirmation(t *testing.T) {
 	if err := tt.Click("删除"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("确认删除") {
+	if !hasText(tt, "确认删除") {
 		t.Fatal("缺少二次确认")
 	}
 	if err := tt.Click("取消"); err != nil {
@@ -347,14 +347,14 @@ func TestSettingsProviders_TestConnection(t *testing.T) {
 	if err := tt.Click("测试连接"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("128 ms · 2 个模型") })
+	waitFor(t, tt, func() bool { return hasText(tt, "128 ms · 2 个模型") })
 	fake.mu.Lock()
 	fake.testCustomEndpointResult = CustomEndpointTestResult{OK: false, StatusCode: 401, Message: "401 Invalid API Key"}
 	fake.mu.Unlock()
 	if err := tt.Click("测试连接"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("401 Invalid API Key") })
+	waitFor(t, tt, func() bool { return hasText(tt, "401 Invalid API Key") })
 }
 
 // TestSettingsProviders_ClientError 覆盖：客户端错误显示在区块内。
@@ -371,7 +371,7 @@ func TestSettingsProviders_ClientError(t *testing.T) {
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("服务连接被拒绝") })
+	waitFor(t, tt, func() bool { return hasText(tt, "服务连接被拒绝") })
 }
 
 func TestSettingsProviders_RefreshSelector(t *testing.T) {
@@ -469,11 +469,11 @@ func TestSettingsProviders_PresetRowShowsCredits(t *testing.T) {
 		ui.Column().Key("test-sheet").Children(func() { renderAPIProviderSheetSections(st, "preset", "deepseek") })
 	}, 1000, 3000)
 	for _, text := range []string{"余额", "$3.50", "充值 $5.00 · 已用 $1.50"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("面板缺少 %s: %v", text, tt.Texts())
 		}
 	}
-	if tt.HasText("余额不足") {
+	if hasText(tt, "余额不足") {
 		t.Fatal("余额充足时不应标注余额不足")
 	}
 }
@@ -495,10 +495,10 @@ func TestSettingsProviders_PresetSectionInSettingsPage(t *testing.T) {
 		ui.Column().Key("preset-sheet-test").Children(func() { renderProviderSheetBody(st) })
 	}, 1000, 3000)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置卡片 sec-provider-account") &&
-			tt.HasText("编辑预设 BaseURL") &&
-			tt.HasText("编辑预设默认模型") &&
-			tt.HasText("编辑预设 API Key")
+		return hasText(tt, "设置卡片 sec-provider-account") &&
+			hasText(tt, "编辑预设 BaseURL") &&
+			hasText(tt, "编辑预设默认模型") &&
+			hasText(tt, "编辑预设 API Key")
 	})
 }
 
@@ -511,19 +511,19 @@ func TestSettingsProviders_FooterTestResultState(t *testing.T) {
 	tt := ui.NewTester(func() {
 		ui.Row().Key("footer-test").Children(func() { renderAPIProviderSheetFooter(st, "custom", ep.ID) })
 	}, 1000, 3000)
-	waitFor(t, tt, func() bool { return tt.HasText("保存") })
+	waitFor(t, tt, func() bool { return hasText(tt, "保存") })
 
 	st.mu.Lock()
 	st.endpoints.testResult = &CustomEndpointTestResult{OK: true, StatusCode: 200, Latency: 128 * time.Millisecond, Models: []string{"model-a", "model-b"}}
 	st.mu.Unlock()
 	st.invalidate()
-	waitFor(t, tt, func() bool { return tt.HasText("128 ms · 2 个模型") })
+	waitFor(t, tt, func() bool { return hasText(tt, "128 ms · 2 个模型") })
 
 	st.mu.Lock()
 	st.endpoints.testResult = &CustomEndpointTestResult{OK: false, StatusCode: 401, Message: "401 Invalid API Key"}
 	st.mu.Unlock()
 	st.invalidate()
-	waitFor(t, tt, func() bool { return tt.HasText("401 Invalid API Key") })
+	waitFor(t, tt, func() bool { return hasText(tt, "401 Invalid API Key") })
 }
 
 // TestSettingsProviders_FooterButtonsRightAligned 覆盖：底栏状态文字靠左，删除紧跟其后，取消/测试/保存贴在右侧。
@@ -535,7 +535,7 @@ func TestSettingsProviders_FooterButtonsRightAligned(t *testing.T) {
 	tt := ui.NewTester(func() {
 		ui.Row().Key("footer-align-test").Style(ui.Style{Width: s.Fill}).Children(func() { renderAPIProviderSheetFooter(st, "custom", ep.ID) })
 	}, 720, 600)
-	waitFor(t, tt, func() bool { return tt.HasText("保存") })
+	waitFor(t, tt, func() bool { return hasText(tt, "保存") })
 
 	find := func(label string) ui.Rect {
 		t.Helper()
@@ -593,15 +593,15 @@ func TestSettingsProviders_DisabledProviderHidesPinnedModels(t *testing.T) {
 	}
 	tt, st := modelsPageTester(t, fake, providers)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("移除收藏 Claude Sonnet") && tt.HasText("移除收藏 Codex GPT-5.5")
+		return hasText(tt, "移除收藏 Claude Sonnet") && hasText(tt, "移除收藏 Codex GPT-5.5")
 	})
 
 	// 关闭 Claude：固定模型行不再展示（模型库已并入供应商行，不再单独断言区块）。
 	setModelSettingEnabled(st, config.ProviderClaude, false)
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("移除收藏 Claude Sonnet")
+		return !hasText(tt, "移除收藏 Claude Sonnet")
 	})
-	if !tt.HasText("移除收藏 Codex GPT-5.5") {
+	if !hasText(tt, "移除收藏 Codex GPT-5.5") {
 		t.Fatal("关闭 Claude 不应影响其他供应商的固定模型")
 	}
 	// 数据没被删除：存储与设置快照都保留两条。
@@ -619,7 +619,7 @@ func TestSettingsProviders_DisabledProviderHidesPinnedModels(t *testing.T) {
 	// 重新启用：条目重新出现。
 	setModelSettingEnabled(st, config.ProviderClaude, true)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("移除收藏 Claude Sonnet")
+		return hasText(tt, "移除收藏 Claude Sonnet")
 	})
 }
 
@@ -723,8 +723,8 @@ func TestSettingsProviders_MagpieEndpointNotListed(t *testing.T) {
 	if err := tt.Click("API Key"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("端点名称") })
-	if tt.HasText("远程 Magpie") || tt.HasText("Magpie · ") {
+	waitFor(t, tt, func() bool { return hasText(tt, "端点名称") })
+	if hasText(tt, "远程 Magpie") || hasText(tt, "Magpie · ") {
 		t.Fatal("添加面板包含 Magpie")
 	}
 }
@@ -742,8 +742,8 @@ func TestSettingsProviders_FormHasNoMagpieCheckbox(t *testing.T) {
 	if err := tt.Click("API Key"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("端点名称") })
-	if tt.HasText("这是 Magpie 网关") || tt.HasText("人设来源（可选）") {
+	waitFor(t, tt, func() bool { return hasText(tt, "端点名称") })
+	if hasText(tt, "这是 Magpie 网关") || hasText(tt, "人设来源（可选）") {
 		t.Fatal("自定义表单包含 Magpie 控件")
 	}
 }
@@ -775,7 +775,7 @@ func TestSettingsProviders_RowDescriptionsReplacedByPlaceholders(t *testing.T) {
 		})
 	}, 1000, 4000)
 	for _, desc := range []string{"这个网关在列表里显示的名字", "例如 https://host/v1", "不填则按请求里的 model 透传", "只保存在本机配置文件", "留空则用供应商默认值"} {
-		if tt.HasText(desc) {
+		if hasText(tt, desc) {
 			t.Fatalf("说明文字未删除: %q", desc)
 		}
 	}

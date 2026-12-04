@@ -116,8 +116,8 @@ func TestSidebarStewardEntryHiddenWithoutStewardClient(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
-	if tt.HasText("总管") {
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
+	if hasText(tt, "总管") {
 		t.Fatalf("未实现 StewardClient 时不应渲染总管段，当前文本: %q", tt.Texts())
 	}
 }
@@ -128,8 +128,8 @@ func TestSidebarStewardEntryHiddenWithoutThread(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
-	if tt.HasText("总管") {
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
+	if hasText(tt, "总管") {
 		t.Fatalf("总管会话 ID 为空时不应渲染总管段，当前文本: %q", tt.Texts())
 	}
 }
@@ -144,7 +144,7 @@ func TestSidebarStewardEntryClickRevealsThread(t *testing.T) {
 
 	waitFor(t, tt, func() bool {
 		// 等总管段和默认选中都就绪，免得启动期的默认选中把后面的跳转盖掉。
-		return tt.HasText("总管") && selectedThreadForTest(state) == "t1"
+		return hasText(tt, "总管") && selectedThreadForTest(state) == "t1"
 	})
 	if err := tt.Click("总管"); err != nil {
 		t.Fatalf("点击总管段失败: %v", err)
@@ -172,7 +172,7 @@ func TestStewardOpenCreatesThreadAndReveals(t *testing.T) {
 		t.Fatalf("应只创建一次，实际创建 %d 次", calls)
 	}
 	// 创建完成后总管段出现。
-	waitFor(t, tt, func() bool { return tt.HasText("总管") })
+	waitFor(t, tt, func() bool { return hasText(tt, "总管") })
 }
 
 // 场景 5：创建失败时用 Toast 提示错误，不跳转。
@@ -188,7 +188,7 @@ func TestStewardOpenShowsError(t *testing.T) {
 	before := selectedThreadForTest(state)
 	state.openStewardThread()
 
-	waitFor(t, tt, func() bool { return tt.HasText("总管未启用") })
+	waitFor(t, tt, func() bool { return hasText(tt, "总管未启用") })
 	if selected := selectedThreadForTest(state); selected != before {
 		t.Fatalf("创建失败时不应跳转，选中从 %q 变成 %q", before, selected)
 	}

@@ -57,14 +57,14 @@ func TestKanbanFallbackDestinationFollowsWorkspace(t *testing.T) {
 	fake := NewFakeClient()
 	tt, s := newWorkspaceTester(t, fake, "automations")
 	defer s.close()
-	waitFor(t, tt, func() bool { return tt.HasText("此项目没有自动化") })
-	if tt.HasText("全部任务") || tt.HasText("还没有任务") {
+	waitFor(t, tt, func() bool { return hasText(tt, "此项目没有自动化") })
+	if hasText(tt, "全部任务") || hasText(tt, "还没有任务") {
 		t.Fatal("自动化视图显示了看板")
 	}
 	if err := tt.Click("kanban-destination-tasks"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("还没有任务") })
+	waitFor(t, tt, func() bool { return hasText(tt, "还没有任务") })
 	ws := getWorkspaceState(s)
 	workspaceMu.Lock()
 	view := ws.view
@@ -75,7 +75,7 @@ func TestKanbanFallbackDestinationFollowsWorkspace(t *testing.T) {
 	if err := tt.Click("kanban-destination-automations"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("此项目没有自动化") })
+	waitFor(t, tt, func() bool { return hasText(tt, "此项目没有自动化") })
 	workspaceMu.Lock()
 	view = ws.view
 	workspaceMu.Unlock()
@@ -92,7 +92,7 @@ func TestKanbanFallbackDestinationFollowsWorkspace(t *testing.T) {
 func TestKanbanFallbackScopeFollowsCurrentProject(t *testing.T) {
 	tt, s := newWorkspaceTester(t, NewFakeClient(), "tasks")
 	defer s.close()
-	waitFor(t, tt, func() bool { return tt.HasText("还没有任务") })
+	waitFor(t, tt, func() bool { return hasText(tt, "还没有任务") })
 	ks := getKanbanState(s)
 	kanbanMu.Lock()
 	scope, overview := ks.scopeID, ks.overview
@@ -101,7 +101,7 @@ func TestKanbanFallbackScopeFollowsCurrentProject(t *testing.T) {
 		t.Fatalf("看板范围 = %q，全部项目 = %v", scope, overview)
 	}
 	s.openWorkspace("automations")
-	waitFor(t, tt, func() bool { return tt.HasText("此项目没有自动化") })
+	waitFor(t, tt, func() bool { return hasText(tt, "此项目没有自动化") })
 	kanbanMu.Lock()
 	scope, overview = ks.scopeID, ks.overview
 	kanbanMu.Unlock()
@@ -187,7 +187,7 @@ func TestKanbanShellNoGoals(t *testing.T) {
 	s, view := buildTasksRoot(nil, WithTasksWindowMode("tasks"))
 	tt := ui.NewTester(view, 840, 520)
 	tt.Frame()
-	if tt.HasText("目标") {
+	if hasText(tt, "目标") {
 		t.Fatal("没有目标时出现目标分组")
 	}
 	s.close()
@@ -215,7 +215,7 @@ func TestKanbanShellAutomationSearch(t *testing.T) {
 		renderKanbanModalBody(s, ks, kanbanModalBodyProps{destination: "automations", automationSearch: "apple"})
 	}, 1140, 720)
 	tt.Frame()
-	if !tt.HasText("apple") || tt.HasText("banana") {
+	if !hasText(tt, "apple") || hasText(tt, "banana") {
 		t.Fatal("自动化搜索没有过滤列表")
 	}
 }
@@ -231,16 +231,16 @@ func TestKanbanShellGoalFilterAndDetail(t *testing.T) {
 	}
 	tt := ui.NewTester(view, 1140, 720)
 	tt.Frame()
-	waitFor(t, tt, func() bool { return tt.HasText("目标任务") && tt.HasText("其他任务") })
-	waitFor(t, tt, func() bool { return tt.HasText("目标一") })
+	waitFor(t, tt, func() bool { return hasText(tt, "目标任务") && hasText(tt, "其他任务") })
+	waitFor(t, tt, func() bool { return hasText(tt, "目标一") })
 	if err := tt.Click("目标一"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("目标一 · 1/2") && !tt.HasText("其他任务") })
+	waitFor(t, tt, func() bool { return hasText(tt, "目标一 · 1/2") && !hasText(tt, "其他任务") })
 	tt.Advance(DurBase + 50*time.Millisecond)
 	if err := tt.Click("目标详情 目标一"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { _, ok := tt.Find("kanban-goal-detail"); return ok && tt.HasText("产物") })
+	waitFor(t, tt, func() bool { _, ok := tt.Find("kanban-goal-detail"); return ok && hasText(tt, "产物") })
 	s.close()
 }

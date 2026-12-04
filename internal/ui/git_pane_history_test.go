@@ -200,7 +200,7 @@ func TestGitHistoryOpenFilePassesPath(t *testing.T) {
 	if len(calls) != 1 || calls[0].Path != "src/file.go" {
 		t.Fatalf("文件过滤=%+v", calls)
 	}
-	if !tt.HasText("file.go") {
+	if !hasText(tt, "file.go") {
 		t.Fatal("没有文件过滤 chip")
 	}
 	if err := tt.Click("清除文件过滤"); err != nil {
@@ -234,7 +234,7 @@ func TestGitHistoryHardResetRequiresConfirmation(t *testing.T) {
 		t.Fatal("确认前执行了重置")
 	}
 	tt.Advance(DurSlow)
-	if !tt.HasText("重置到 abcdef0 并丢弃全部改动？") || !tt.Focused("取消") {
+	if !hasText(tt, "重置到 abcdef0 并丢弃全部改动？") || !tt.Focused("取消") {
 		t.Fatal("确认标题或默认焦点错误")
 	}
 	if err := tt.Click("丢弃并重置"); err != nil {
@@ -281,7 +281,7 @@ func TestGitHistoryNarrowHidesTime(t *testing.T) {
 			tt := ui.NewTester(func() {
 				ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderGitHistoryList(s, ps, h, client, width, "") })
 			}, width, 240)
-			if got := tt.HasText(formatRelativeTime(at)); got != (width >= 400) {
+			if got := hasText(tt, formatRelativeTime(at)); got != (width >= 400) {
 				t.Fatalf("宽度=%v，显示时间=%v", width, got)
 			}
 		})
@@ -397,7 +397,7 @@ func TestGitHistoryDetailAndDiffNavigation(t *testing.T) {
 	gitPaneWait(t, func() bool { h.mu.Lock(); defer h.mu.Unlock(); return !h.detailLoading && h.detail.SHA == "abcdef0" })
 	tt.Frame()
 	tt.Advance(DurSlow)
-	if !tt.HasText("提交详情") || !tt.HasText("正文") {
+	if !hasText(tt, "提交详情") || !hasText(tt, "正文") {
 		t.Fatal("缺少提交正文")
 	}
 	if err := tt.Click("src/file.go"); err != nil {
@@ -602,7 +602,7 @@ func TestGitHistoryDiffViewPreservesPatchCoordinates(t *testing.T) {
 	if adds, dels := view.Stats(); adds != 1 || dels != 1 {
 		t.Fatalf("补丁统计=+%d -%d", adds, dels)
 	}
-	if !tt.HasText("@@ -40,1 +41,1 @@ 函数") {
+	if !hasText(tt, "@@ -40,1 +41,1 @@ 函数") {
 		t.Fatalf("补丁没有保留真实行号：%v", tt.Texts())
 	}
 }

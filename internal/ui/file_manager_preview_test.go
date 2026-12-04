@@ -360,7 +360,7 @@ func TestFileManagerBinaryOpenDefault(t *testing.T) {
 
 	tester := ui.NewTester(func() { renderFileManagerPanel(s) }, 900, 600)
 	tester.Frame()
-	if !tester.HasText("无法预览此文件") {
+	if !hasText(tester, "无法预览此文件") {
 		t.Fatalf("缺少「无法预览此文件」文案: %v", tester.Texts())
 	}
 	if _, ok := tester.Find("用默认应用打开"); !ok {
@@ -380,7 +380,7 @@ func TestFileManagerBinaryOpenDefault(t *testing.T) {
 		t.Fatalf("非本地二进制文件类型=%q binaryLocal=%v", remoteTab.kind, remoteTab.binaryLocal)
 	}
 	tester.Frame()
-	if !tester.HasText("无法预览此文件") {
+	if !hasText(tester, "无法预览此文件") {
 		t.Fatalf("非本地二进制文件缺少「无法预览此文件」文案: %v", tester.Texts())
 	}
 	if _, ok := tester.Find("用默认应用打开"); ok {

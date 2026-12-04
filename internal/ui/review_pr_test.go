@@ -193,7 +193,7 @@ func TestReviewPRSubmit(t *testing.T) {
 					renderReviewPRAction(s, dp, "t1")
 				}, 800, 100)
 				tt.Frame()
-				if !tt.HasText("评论") || !tt.HasText("批准") || !tt.HasText("要求修改") {
+				if !hasText(tt, "评论") || !hasText(tt, "批准") || !hasText(tt, "要求修改") {
 					t.Fatal("缺少 PR 审阅按钮")
 				}
 				for _, label := range []string{"评论", "批准", "要求修改"} {
@@ -228,14 +228,14 @@ func TestReviewPRSubmit(t *testing.T) {
 					t.Fatalf("草稿=%d，错误=%q", count, errText)
 				}
 				tt.Frame()
-				if tt.HasText("提交失败") {
+				if hasText(tt, "提交失败") {
 					t.Fatal("其他 PR 显示了旧请求的错误")
 				}
 				diffPanelMu.Lock()
 				dp.prNumber = 7
 				diffPanelMu.Unlock()
 				tt.Frame()
-				if tt.HasText("提交失败") != fail {
+				if hasText(tt, "提交失败") != fail {
 					t.Fatal("错误文字显示错误")
 				}
 			})
@@ -375,7 +375,7 @@ func TestReviewPRNoHunkRevert(t *testing.T) {
 	list.Scope, list.Number = "pr", 7
 	_, tt, view := newReviewHunkTester(t, NewFakeClient(), list, list.Files[0], *full.File)
 	hoverReviewHunk(t, tt, view)
-	if view.state.HunkActions || view.state.RenderHunkActions != nil || tt.HasText("撤销此块") {
+	if view.state.HunkActions || view.state.RenderHunkActions != nil || hasText(tt, "撤销此块") {
 		t.Fatal("PR 审阅提供了撤销入口")
 	}
 }
@@ -387,7 +387,7 @@ func TestReviewPRAIAddsDrafts(t *testing.T) {
 		renderReviewPRAction(s, dp, "t1")
 	}, 800, 100)
 	tt.Frame()
-	if tt.HasText("导入 AI 审查") {
+	if hasText(tt, "导入 AI 审查") {
 		t.Fatal("不应再显示导入 AI 审查按钮")
 	}
 	for _, label := range []string{"评论", "要求修改"} {
@@ -674,7 +674,7 @@ func TestReviewPRAIAutoImport(t *testing.T) {
 			renderReviewPRAction(s, dp, "t1")
 		}, 600, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
-		if !tt.HasText("AI 审查中") {
+		if !hasText(tt, "AI 审查中") {
 			t.Fatal("加载中未显示「AI 审查中」")
 		}
 
@@ -685,7 +685,7 @@ func TestReviewPRAIAutoImport(t *testing.T) {
 		diffPanelMu.Unlock()
 		s.invalidate()
 		tt.Frame()
-		if !tt.HasText("自动导入失败") || !tt.HasText("重试") {
+		if !hasText(tt, "自动导入失败") || !hasText(tt, "重试") {
 			t.Fatal("错误态未显示错误文字或重试按钮")
 		}
 		clickText(t, tt, "重试")
@@ -784,7 +784,7 @@ func TestReviewPRApproveConfirm(t *testing.T) {
 		t.Fatalf("未确认前不应直接批准 PR: %+v", got)
 	default:
 	}
-	if _, hasApprove := tt.Find("批准"); !tt.HasText("确认批准") || !tt.HasText("取消") || hasApprove {
+	if _, hasApprove := tt.Find("批准"); !hasText(tt, "确认批准") || !hasText(tt, "取消") || hasApprove {
 		t.Fatalf("批准确认态按钮异常: %v", tt.Texts())
 	}
 
@@ -793,7 +793,7 @@ func TestReviewPRApproveConfirm(t *testing.T) {
 		t.Fatalf("点击取消: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("批准") || tt.HasText("确认批准") {
+	if !hasText(tt, "批准") || hasText(tt, "确认批准") {
 		t.Fatalf("取消后未恢复「批准」: %v", tt.Texts())
 	}
 
@@ -809,7 +809,7 @@ func TestReviewPRApproveConfirm(t *testing.T) {
 		return !dp.loading && dp.prNumber == 8 && dp.prApproveConfirm == 0
 	})
 	tt.Frame()
-	if !tt.HasText("批准") || tt.HasText("确认批准") {
+	if !hasText(tt, "批准") || hasText(tt, "确认批准") {
 		t.Fatalf("切换 PR 后应清除批准确认态: %v", tt.Texts())
 	}
 
@@ -840,7 +840,7 @@ func TestReviewPRApproveConfirm(t *testing.T) {
 		return dp.prReviewEvent == "" && dp.prApproveConfirm == 0
 	})
 	tt.Frame()
-	if !tt.HasText("批准") || tt.HasText("确认批准") {
+	if !hasText(tt, "批准") || hasText(tt, "确认批准") {
 		t.Fatalf("提交成功后应恢复「批准」: %v", tt.Texts())
 	}
 }

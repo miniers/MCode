@@ -368,9 +368,9 @@ func TestComposerPathAttachment_PreviewReadOnlyAndFolderCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("Path Guide") && tt.HasText("from disk")
+		return hasText(tt, "Path Guide") && hasText(tt, "from disk")
 	})
-	if tt.HasText("查看 / 编辑原文") {
+	if hasText(tt, "查看 / 编辑原文") {
 		t.Fatal("path attachment preview must not expose text editing")
 	}
 }
@@ -449,7 +449,7 @@ func TestComposerPathAttachment_TimelineMissingAndDirectOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("读取附件失败：文件已不存在")
+		return hasText(tt, "读取附件失败：文件已不存在")
 	})
 
 	// 另存为与直接打开缺失路径附件时，toastMessage 均设为「文件已不存在」。

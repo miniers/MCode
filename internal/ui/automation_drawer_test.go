@@ -39,16 +39,16 @@ func TestAutomationDrawerOriginFilterAndHeader(t *testing.T) {
 		fake.SetAutomations([]Automation{steward, manual})
 
 		tt, s := newWorkspaceTester(t, fake, "automations")
-		waitFor(t, tt, func() bool { return tt.HasText("总管巡检") && tt.HasText("手动巡检") })
+		waitFor(t, tt, func() bool { return hasText(tt, "总管巡检") && hasText(tt, "手动巡检") })
 
-		if _, ok := tt.Find("automation-select-prompt"); !ok || !tt.HasText("未选择自动化") {
+		if _, ok := tt.Find("automation-select-prompt"); !ok || !hasText(tt, "未选择自动化") {
 			t.Fatalf("未选择自动化时应展示统一空态 automation-select-prompt: %v", tt.Texts())
 		}
 
 		if err := tt.Click("automation-origin-steward"); err != nil {
 			t.Fatalf("点击总管来源筛选失败: %v", err)
 		}
-		waitFor(t, tt, func() bool { return tt.HasText("总管巡检") && !tt.HasText("手动巡检") })
+		waitFor(t, tt, func() bool { return hasText(tt, "总管巡检") && !hasText(tt, "手动巡检") })
 		if as := getAutomationState(s); as.originFilter != "steward" {
 			t.Fatalf("originFilter = %q, want steward", as.originFilter)
 		}
@@ -61,7 +61,7 @@ func TestAutomationDrawerOriginFilterAndHeader(t *testing.T) {
 			_, hasStatus := tt.Find("automation-selected-header-status")
 			return hasOrigin && hasStatus
 		})
-		if !tt.HasText("上次失败") {
+		if !hasText(tt, "上次失败") {
 			t.Fatalf("详情顶栏缺少状态文案「上次失败」: %v", tt.Texts())
 		}
 		for _, label := range []string{"启用自动化", "立即运行", "自动化更多操作", "运行记录", "配置"} {
@@ -73,7 +73,7 @@ func TestAutomationDrawerOriginFilterAndHeader(t *testing.T) {
 		if err := tt.Click("automation-origin-all"); err != nil {
 			t.Fatalf("切回全部来源失败: %v", err)
 		}
-		waitFor(t, tt, func() bool { return tt.HasText("手动巡检") })
+		waitFor(t, tt, func() bool { return hasText(tt, "手动巡检") })
 		if err := tt.Click("自动化项 手动巡检"); err != nil {
 			t.Fatalf("选中手动自动化失败: %v", err)
 		}
@@ -100,7 +100,7 @@ func TestAutomationDrawerOriginFilterAndHeader(t *testing.T) {
 			return len(s.projects) > 0
 		})
 		s.openWorkspace("automations")
-		waitFor(t, tt, func() bool { return tt.HasText("总管巡检") })
+		waitFor(t, tt, func() bool { return hasText(tt, "总管巡检") })
 
 		if _, ok := tt.Find("automation-detail-sheet"); ok {
 			t.Fatal("未点击前不应弹出详情 Sheet")
@@ -116,7 +116,7 @@ func TestAutomationDrawerOriginFilterAndHeader(t *testing.T) {
 		if _, ok := tt.Find("自动化项 总管巡检"); !ok {
 			t.Fatal("窄屏弹出 Sheet 时不应整页替换列表")
 		}
-		if !tt.HasText("上次成功") {
+		if !hasText(tt, "上次成功") {
 			t.Fatalf("窄屏 Sheet 顶栏缺少状态文案「上次成功」: %v", tt.Texts())
 		}
 

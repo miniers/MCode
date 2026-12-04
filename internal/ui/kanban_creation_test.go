@@ -265,7 +265,7 @@ func TestKanbanQuickAddAllProjectsRequiresSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !ks.showNewTask || ks.newTaskProjectID != "" || !tt.HasText("选择项目") {
+	if !ks.showNewTask || ks.newTaskProjectID != "" || !hasText(tt, "选择项目") {
 		t.Fatal("全部项目范围应打开未选项目的任务表单")
 	}
 	ks.newTaskTitle = "任务"
@@ -278,7 +278,7 @@ func TestKanbanQuickAddAllProjectsRequiresSelection(t *testing.T) {
 	if err := tt.Click("选择项目"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("项目 B") })
+	waitFor(t, tt, func() bool { return hasText(tt, "项目 B") })
 	if err := tt.Click("项目 B"); err != nil {
 		t.Fatal(err)
 	}

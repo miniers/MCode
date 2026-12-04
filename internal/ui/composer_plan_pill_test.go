@@ -438,7 +438,7 @@ func TestComposerPlanBarAboveCard(t *testing.T) {
 	if row.Contains(ui.Point{X: head.X + head.W/2, Y: head.Y + head.H/2}) {
 		t.Fatalf("待办不应出现在胶囊行里: row=%+v head=%+v", row, head)
 	}
-	if !tt.HasText("第二步") || !tt.HasText("1/3") {
+	if !hasText(tt, "第二步") || !hasText(tt, "1/3") {
 		t.Fatalf("条头应显示计数与当前项: %v", tt.Texts())
 	}
 }
@@ -449,27 +449,27 @@ func TestComposerPlanBarToggle(t *testing.T) {
 		t.Run(fmt.Sprintf("reduce=%v", reduce), func(t *testing.T) {
 			s := planBarState(false, planBarThreeSteps)
 			tt := planBarHarness(t, s, reduce)
-			if tt.HasText("第三步") {
+			if hasText(tt, "第三步") {
 				t.Fatalf("默认应收起: %v", tt.Texts())
 			}
 			clickText(t, tt, "待办进度 1/3")
 			tt.Advance(DurBase + 60*time.Millisecond)
-			if !tt.HasText("第一步") || !tt.HasText("第三步") {
+			if !hasText(tt, "第一步") || !hasText(tt, "第三步") {
 				t.Fatalf("展开后应列出全部待办: %v", tt.Texts())
 			}
-			if tt.HasText("待办清单") {
+			if hasText(tt, "待办清单") {
 				t.Fatal("展开列表不应再有标题行")
 			}
 			// 点外部不收起。
 			card, _ := tt.Find("输入卡片")
 			tt.ClickAt(ui.Point{X: card.X + card.W/2, Y: card.Y + card.H/2})
 			tt.Advance(DurBase + 60*time.Millisecond)
-			if !tt.HasText("第三步") {
+			if !hasText(tt, "第三步") {
 				t.Fatal("点外部不应收起")
 			}
 			clickText(t, tt, "待办进度 1/3")
 			tt.Advance(DurBase + 60*time.Millisecond)
-			if tt.HasText("第三步") {
+			if hasText(tt, "第三步") {
 				t.Fatalf("再点条头应收起: %v", tt.Texts())
 			}
 
@@ -477,10 +477,10 @@ func TestComposerPlanBarToggle(t *testing.T) {
 			tt.Advance(DurBase + 60*time.Millisecond)
 			tt.Key(0, ui.KeyEscape)
 			tt.Advance(DurBase + 60*time.Millisecond)
-			if tt.HasText("第三步") {
+			if hasText(tt, "第三步") {
 				t.Fatalf("Esc 应收起: %v", tt.Texts())
 			}
-			if !tt.HasText("第二步") {
+			if !hasText(tt, "第二步") {
 				t.Fatal("收起后条头仍应显示当前项")
 			}
 		})
@@ -496,14 +496,14 @@ func TestComposerPlanBarCurrentOpOnly(t *testing.T) {
 	s := planBarState(true, planBarThreeSteps, ops...)
 	tt := planBarHarness(t, s, true)
 	clickText(t, tt, "待办进度 1/3")
-	if !tt.HasText("b.go") || tt.HasText("a.go") {
+	if !hasText(tt, "b.go") || hasText(tt, "a.go") {
 		t.Fatalf("进行中项下应只有最近一条操作 b.go: %v", tt.Texts())
 	}
 
 	empty := planBarState(true, planBarThreeSteps)
 	ttEmpty := planBarHarness(t, empty, true)
 	clickText(t, ttEmpty, "待办进度 1/3")
-	if ttEmpty.HasText("暂无操作") || ttEmpty.HasText("无操作") || ttEmpty.HasText("b.go") {
+	if hasText(ttEmpty, "暂无操作") || hasText(ttEmpty, "无操作") || hasText(ttEmpty, "b.go") {
 		t.Fatalf("无操作时不应显示占位文字: %v", ttEmpty.Texts())
 	}
 }
@@ -523,22 +523,22 @@ func TestComposerPlanBarAllDone(t *testing.T) {
 			s.messagesRev++
 			s.mu.Unlock()
 			tt.Frame()
-			if !tt.HasText("全部完成") || !tt.HasText("2/2") {
+			if !hasText(tt, "全部完成") || !hasText(tt, "2/2") {
 				t.Fatalf("应显示全部完成: %v", tt.Texts())
 			}
 			tt.Advance(planBarDoneHold - 300*time.Millisecond)
-			if !tt.HasText("全部完成") {
+			if !hasText(tt, "全部完成") {
 				t.Fatalf("停留期内条不应消失: %v", tt.Texts())
 			}
 			tt.Advance(300*time.Millisecond + DurBase + 100*time.Millisecond)
-			if tt.HasText("全部完成") || tt.HasText("2/2") {
+			if hasText(tt, "全部完成") || hasText(tt, "2/2") {
 				t.Fatalf("停留结束后条应消失: %v", tt.Texts())
 			}
 			if tt.FrameRequested() {
 				t.Fatal("条消失后不应再请求下一帧")
 			}
 			tt.Advance(5 * time.Second)
-			if tt.FrameRequested() || tt.HasText("全部完成") {
+			if tt.FrameRequested() || hasText(tt, "全部完成") {
 				t.Fatal("条消失后推进时钟不应再有帧或文字")
 			}
 			if s.composerView.planPillOpen || s.composerView.planBarShown {
@@ -552,7 +552,7 @@ func TestComposerPlanBarAllDone(t *testing.T) {
 func TestComposerPlanBarAlreadyCompletedHidden(t *testing.T) {
 	s := planBarState(false, `{"todos":[{"content":"甲","status":"completed"},{"content":"乙","status":"completed"}]}`)
 	tt := planBarHarness(t, s, false)
-	if tt.HasText("全部完成") || tt.HasText("2/2") {
+	if hasText(tt, "全部完成") || hasText(tt, "2/2") {
 		t.Fatalf("已全部完成的清单不应显示条: %v", tt.Texts())
 	}
 	if tt.FrameRequested() {
@@ -598,7 +598,7 @@ func TestComposerPlanBarSettles(t *testing.T) {
 			if tt.FrameRequested() {
 				t.Fatal("收起动画结束后不应请求帧")
 			}
-			if tt.HasText(long) {
+			if hasText(tt, long) {
 				t.Fatalf("收起后清单应消失: %v", tt.Texts())
 			}
 		})

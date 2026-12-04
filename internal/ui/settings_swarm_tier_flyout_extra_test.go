@@ -26,7 +26,7 @@ func TestSwarmTierFlyoutSaveUpdatesHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	host.Frame()
-	if !host.HasText("已更新档位") {
+	if !hasText(host, "已更新档位") {
 		t.Fatalf("宿主没有更新: %v", host.Texts())
 	}
 	if capture.destroyed != 1 {

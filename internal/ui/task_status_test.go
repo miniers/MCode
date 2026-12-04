@@ -163,7 +163,7 @@ func TestKanbanOriginFilterAndBadge(t *testing.T) {
 
 	tt, _ := newWorkspaceTester(t, fake, "tasks")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("总管派发任务") && tt.HasText("目标分解任务") && tt.HasText("手动创建任务")
+		return hasText(tt, "总管派发任务") && hasText(tt, "目标分解任务") && hasText(tt, "手动创建任务")
 	})
 
 	if _, ok := tt.Find("kanban-task-origin-owner-1"); !ok {
@@ -180,21 +180,21 @@ func TestKanbanOriginFilterAndBadge(t *testing.T) {
 		t.Fatalf("点击总管筛选失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("总管派发任务") && !tt.HasText("目标分解任务") && !tt.HasText("手动创建任务")
+		return hasText(tt, "总管派发任务") && !hasText(tt, "目标分解任务") && !hasText(tt, "手动创建任务")
 	})
 
 	if err := tt.Click("kanban-origin-goal"); err != nil {
 		t.Fatalf("点击目标筛选失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("目标分解任务") && !tt.HasText("总管派发任务") && !tt.HasText("手动创建任务")
+		return hasText(tt, "目标分解任务") && !hasText(tt, "总管派发任务") && !hasText(tt, "手动创建任务")
 	})
 
 	if err := tt.Click("kanban-origin-all"); err != nil {
 		t.Fatalf("点击全部筛选失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("总管派发任务") && tt.HasText("目标分解任务") && tt.HasText("手动创建任务")
+		return hasText(tt, "总管派发任务") && hasText(tt, "目标分解任务") && hasText(tt, "手动创建任务")
 	})
 
 	// 验证自动化列表的总管来源标识
@@ -212,7 +212,7 @@ func TestKanbanOriginFilterAndBadge(t *testing.T) {
 	if _, ok := autoTT.Find("automation-origin-a-plain"); ok {
 		t.Fatal("普通自动化列表项不应渲染总管来源标识")
 	}
-	if !autoTT.HasText("总管") {
+	if !hasText(autoTT, "总管") {
 		t.Fatal("自动化列表项应显示总管文案")
 	}
 }

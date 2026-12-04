@@ -23,7 +23,7 @@ func TestComposer_EditingCmdReturnSavesWhileRunning(t *testing.T) {
 	s.beginEditQueued("q")
 	// 编辑排队消息的状态提示落在底栏胶囊上（Label 同样是该文本），卡片顶部不再有独立提示行。
 	waitFor(t, tt, func() bool {
-		return tt.HasText("保存修改") && tt.HasText("编辑排队消息 · Esc 取消")
+		return hasText(tt, "保存修改") && hasText(tt, "编辑排队消息 · Esc 取消")
 	})
 	tt.Key(ui.Cmd, ui.KeyEnter)
 	waitFor(t, tt, func() bool {

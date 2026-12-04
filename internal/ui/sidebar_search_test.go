@@ -81,7 +81,7 @@ func TestSidebarSearchNoMatches(t *testing.T) {
 	_, projectExpanded := tt.Find("收起项目 mcode-test")
 	_, projectCollapsed := tt.Find("展开项目 mcode-test")
 	_, sessionVisible := tt.Find("打开会话 测试会话1")
-	if projectExpanded || projectCollapsed || !tt.HasText("无结果") || tt.HasText("试试输入会话标题或项目名称") || sessionVisible {
+	if projectExpanded || projectCollapsed || !hasText(tt, "无结果") || hasText(tt, "试试输入会话标题或项目名称") || sessionVisible {
 		t.Fatalf("全部无命中时应显示全局提示: %q", tt.Texts())
 	}
 }
@@ -112,14 +112,14 @@ func TestUIReview1ActivitySearchEmptyOrDormantProjectShowsNoResults(t *testing.T
 	*getSearchQuery(state) = "emptyalpha"
 	state.invalidate()
 	tt.Frame()
-	if !tt.HasText("无结果") {
+	if !hasText(tt, "无结果") {
 		t.Fatalf("动态视图下搜索只命中空项目名时应显示无结果卡片，当前文本: %q", tt.Texts())
 	}
 
 	*getSearchQuery(state) = "dormantbeta"
 	state.invalidate()
 	tt.Frame()
-	if !tt.HasText("无结果") {
+	if !hasText(tt, "无结果") {
 		t.Fatalf("动态视图下搜索只命中全部休眠的项目名时应显示无结果卡片，当前文本: %q", tt.Texts())
 	}
 
@@ -129,7 +129,7 @@ func TestUIReview1ActivitySearchEmptyOrDormantProjectShowsNoResults(t *testing.T
 	tt.Frame()
 	_, p2Expanded := tt.Find("收起项目 DormantBeta")
 	_, p2Collapsed := tt.Find("展开项目 DormantBeta")
-	if (!p2Expanded && !p2Collapsed) || tt.HasText("无结果") {
+	if (!p2Expanded && !p2Collapsed) || hasText(tt, "无结果") {
 		t.Fatalf("项目树视图下项目名命中应显示该项目而非无结果，当前文本: %q", tt.Texts())
 	}
 }
@@ -178,7 +178,7 @@ func TestSidebarSearchKeyboardVisibleResults(t *testing.T) {
 	)
 	state, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("目标一") })
+	waitFor(t, tt, func() bool { return hasText(tt, "目标一") })
 	if err := tt.Click("搜索对话..."); err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestSidebarSearchKeyboardVisibleResults(t *testing.T) {
 	state.mu.Lock()
 	index := state.searchHighlightIndex
 	state.mu.Unlock()
-	if index != 1 || !tt.HasText("目标二") || tt.HasText("无关会话") {
+	if index != 1 || !hasText(tt, "目标二") || hasText(tt, "无关会话") {
 		t.Fatalf("向下应停在第二个可见结果，索引 %d: %q", index, tt.Texts())
 	}
 	tt.Key(0, ui.KeyUp)

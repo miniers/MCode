@@ -35,14 +35,14 @@ func TestChatListAppendDoesNotSlideRows(t *testing.T) {
 	s.mu.Unlock()
 
 	tt := ui.NewTester(func() { renderChat(s) }, 900, 700)
-	waitFor(t, tt, func() bool { return s.chatList.AtEnd() && tt.HasText("回答-20") })
+	waitFor(t, tt, func() bool { return s.chatList.AtEnd() && hasText(tt, "回答-20") })
 	tt.Advance(3 * time.Second)
 	tt.Frame()
 
 	if !s.chatList.FollowEnd() || !s.chatList.AtEnd() {
 		t.Fatalf("初始应处于溢出并贴底跟随状态：FollowEnd=%v AtEnd=%v", s.chatList.FollowEnd(), s.chatList.AtEnd())
 	}
-	if tt.HasText("问题-01") {
+	if hasText(tt, "问题-01") {
 		t.Fatal("初始消息列表应溢出视口，最早期消息不应仍在视口内")
 	}
 	if tt.FrameRequested() {
@@ -70,7 +70,7 @@ func TestChatListAppendDoesNotSlideRows(t *testing.T) {
 	if tt.FrameRequested() {
 		t.Fatal("追加消息后不应为行位移动画请求下一帧")
 	}
-	if !tt.HasText("新问题-21") {
+	if !hasText(tt, "新问题-21") {
 		t.Fatal("追加后应立即显示新消息 新问题-21")
 	}
 	afterRect, ok := tt.Find("回答-20")

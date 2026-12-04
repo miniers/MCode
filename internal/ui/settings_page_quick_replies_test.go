@@ -98,7 +98,7 @@ func TestQuickReplies_AddReorderDelete(t *testing.T) {
 	st, dataDir := newQuickRepliesTestState(t)
 	tt := quickRepliesTestTester(t, st)
 
-	if !tt.HasText("还没有快捷回复") {
+	if !hasText(tt, "还没有快捷回复") {
 		t.Fatalf("空列表应提示「还没有快捷回复」，实际: %v", tt.Texts())
 	}
 
@@ -133,7 +133,7 @@ func TestQuickReplies_AddReorderDelete(t *testing.T) {
 		t.Fatalf("click 删除 总结 failed: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("删除快捷回复") {
+	if !hasText(tt, "删除快捷回复") {
 		t.Fatalf("删除应弹出确认弹窗，实际: %v", tt.Texts())
 	}
 	if err := tt.Click("确认删除快捷回复"); err != nil {
@@ -163,7 +163,7 @@ func TestQuickReplies_AddReorderDelete(t *testing.T) {
 	}
 	tt.Frame()
 	assertQuickReplyOrder(t, dataDir)
-	if !tt.HasText("还没有快捷回复") {
+	if !hasText(tt, "还没有快捷回复") {
 		t.Fatalf("删除全部后应回到空态，实际: %v", tt.Texts())
 	}
 }
@@ -183,7 +183,7 @@ func TestQuickReplies_RejectsEmptyLabel(t *testing.T) {
 	focusQuickReplyField(t, tt, 1, "内容")
 	tt.Type("只有内容没有标题")
 	tt.Frame()
-	if !tt.HasText("标题不能为空") {
+	if !hasText(tt, "标题不能为空") {
 		t.Fatalf("空标题应在行内标红，实际: %v", tt.Texts())
 	}
 	st.flushTextSave(true)
@@ -197,7 +197,7 @@ func TestQuickReplies_RejectsEmptyLabel(t *testing.T) {
 	focusQuickReplyField(t, tt, 2, "标题")
 	tt.Type("补测试")
 	tt.Frame()
-	if !tt.HasText("内容不能为空") {
+	if !hasText(tt, "内容不能为空") {
 		t.Fatalf("空内容应在行内标红，实际: %v", tt.Texts())
 	}
 	st.flushTextSave(true)

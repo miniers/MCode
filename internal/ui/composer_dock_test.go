@@ -163,7 +163,7 @@ func TestComposerHeroToDockSlidesDown(t *testing.T) {
 	if err := tt.Click("测试会话1"); err != nil {
 		t.Fatalf("打开空会话失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("构建") })
+	waitFor(t, tt, func() bool { return hasText(tt, "构建") })
 	// Hero 静置：等进场动画结束再记起点。
 	tt.Advance(600 * time.Millisecond)
 	heroY, ok := composerToggleY(tt)

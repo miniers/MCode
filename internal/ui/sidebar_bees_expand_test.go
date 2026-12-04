@@ -30,7 +30,7 @@ func newIdleBeesExpandSidebar(t *testing.T, threads []Thread) (*chatState, *ui.T
 	}
 	tt := ui.NewTester(view, 1000, 700)
 	waitFor(t, tt, func() bool {
-		return len(threads) == 0 || tt.HasText(threads[0].Title)
+		return len(threads) == 0 || hasText(tt, threads[0].Title)
 	})
 	if len(threads) > 0 && selectedThreadIDOf(state) != threads[0].ID {
 		if err := tt.Click(threads[0].Title); err != nil {
@@ -60,10 +60,10 @@ func TestSidebarIdleBeesExpand(t *testing.T) {
 		tt.Frame()
 		tt.Advance(DurBase + 50*time.Millisecond)
 		tt.Frame()
-		if tt.HasText("2 个子代理") {
+		if hasText(tt, "2 个子代理") {
 			t.Fatalf("展开后不应再显示 '2 个子代理' 摘要行，texts: %q", tt.Texts())
 		}
-		if !tt.HasText("收起子会话") {
+		if !hasText(tt, "收起子会话") {
 			t.Fatalf("展开后应显示「收起子会话」按钮，texts: %q", tt.Texts())
 		}
 		for _, txt := range tt.Texts() {
@@ -154,7 +154,7 @@ func TestSidebarIdleBeesExpand(t *testing.T) {
 		if _, ok := tt.Find("Birch"); ok {
 			t.Fatalf("未展开前空闲子代理 Birch 应隐藏，texts: %q", tt.Texts())
 		}
-		if !tt.HasText("+2") {
+		if !hasText(tt, "+2") {
 			t.Fatalf("部分可见且有隐藏时应显示 '+2' 展开按钮，texts: %q", tt.Texts())
 		}
 
@@ -171,10 +171,10 @@ func TestSidebarIdleBeesExpand(t *testing.T) {
 				t.Fatalf("点击 '+2' 后应展示子代理 %s，texts: %q", name, tt.Texts())
 			}
 		}
-		if tt.HasText("+2") {
+		if hasText(tt, "+2") {
 			t.Fatalf("全部展开后不应再显示 '+2'，texts: %q", tt.Texts())
 		}
-		if !tt.HasText("收起子会话") {
+		if !hasText(tt, "收起子会话") {
 			t.Fatalf("全部展开后应显示「收起子会话」按钮，texts: %q", tt.Texts())
 		}
 
@@ -190,7 +190,7 @@ func TestSidebarIdleBeesExpand(t *testing.T) {
 		if IsBeeShowAll("lead-2") {
 			t.Fatalf("点击「收起子会话」后应清除手动展开全部状态")
 		}
-		if !tt.HasText("+2") {
+		if !hasText(tt, "+2") {
 			t.Fatalf("收起后应恢复 '+2' 入口，texts: %q", tt.Texts())
 		}
 		if _, ok := tt.Find("Cove"); !ok {
@@ -243,7 +243,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 				Preferences: ui.Preferences{ReduceMotion: reduced},
 			})
 			waitFor(t, tt, func() bool {
-				return tt.HasText("另一个主会话") && tt.HasText("全空闲主会话")
+				return hasText(tt, "另一个主会话") && hasText(tt, "全空闲主会话")
 			})
 			if selectedThreadIDOf(state) != "other-1" {
 				if err := tt.Click("另一个主会话"); err != nil {
@@ -258,7 +258,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 			tt.Frame()
 
 			// (a) 未选中且全部空闲：不显示 "2 个子代理" 也不显示头像
-			if tt.HasText("2 个子代理") {
+			if hasText(tt, "2 个子代理") {
 				t.Fatalf("未选中全空闲父会话时不应显示 '2 个子代理'，texts: %q", tt.Texts())
 			}
 			if _, ok := tt.Find("Aspen"); ok {
@@ -281,7 +281,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 			if tt.FrameRequested() {
 				t.Fatalf("展开过渡结束后不应持续请求下一帧")
 			}
-			if tt.HasText("2 个子代理") {
+			if hasText(tt, "2 个子代理") {
 				t.Fatalf("展开后不应显示 '2 个子代理'，texts: %q", tt.Texts())
 			}
 			if _, ok := tt.Find("Aspen"); !ok {
@@ -352,7 +352,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 			if tt.FrameRequested() {
 				t.Fatalf("切换会话收起过渡结束后不应持续请求下一帧")
 			}
-			if tt.HasText("2 个子代理") {
+			if hasText(tt, "2 个子代理") {
 				t.Fatalf("切走后不应显示 '2 个子代理'，texts: %q", tt.Texts())
 			}
 			if _, ok := tt.Find("Aspen"); ok {
@@ -393,7 +393,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 			Preferences: ui.Preferences{ReduceMotion: true},
 		})
 		waitFor(t, tt, func() bool {
-			return tt.HasText("另一个主会话") && tt.HasText("全空闲主会话")
+			return hasText(tt, "另一个主会话") && hasText(tt, "全空闲主会话")
 		})
 		// 不通过鼠标悬停切会话，避免 sidebar_hover_card 宽限期干扰 ReduceMotion 的零帧等待断言
 		state.selectThreadState("lead-1", true, nil)
@@ -433,7 +433,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 		if tt.FrameRequested() {
 			t.Fatalf("ReduceMotion 下切走隐藏头像条不应请求下一帧")
 		}
-		if _, ok := tt.Find("Aspen"); ok || tt.HasText("2 个子代理") {
+		if _, ok := tt.Find("Aspen"); ok || hasText(tt, "2 个子代理") {
 			t.Fatalf("ReduceMotion 下切走应立即隐藏头像条与摘要行，texts: %q", tt.Texts())
 		}
 	})
@@ -537,7 +537,7 @@ func TestSidebarBeeSubRowExpandAnimationSettles(t *testing.T) {
 		Preferences: ui.Preferences{ReduceMotion: false},
 	})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("动效收敛主会话")
+		return hasText(tt, "动效收敛主会话")
 	})
 	if selectedThreadIDOf(state) != "lead-1" {
 		if err := tt.Click("动效收敛主会话"); err != nil {

@@ -50,14 +50,14 @@ func TestGitBranchPopoverReopenCached(t *testing.T) {
 	p.mu.Unlock()
 	open := true
 	tt := ui.NewTester(func() { renderGitBranchPopoverContent(s, "thread", 300, &open) }, 800, 600)
-	if !tt.HasText("cached-branch") || tt.HasText("正在加载…") {
+	if !hasText(tt, "cached-branch") || hasText(tt, "正在加载…") {
 		t.Fatal("后台刷新时应显示缓存分支且不显示加载行")
 	}
 	p.mu.Lock()
 	p.loaded = false
 	p.mu.Unlock()
 	tt.Frame()
-	if !tt.HasText("正在加载…") {
+	if !hasText(tt, "正在加载…") {
 		t.Fatal("首次加载应显示加载行")
 	}
 }
@@ -101,7 +101,7 @@ func TestGitBranchPopoverWorktree(t *testing.T) {
 	f := &branchPopoverFake{newGitFakeClient()}
 	f.gitState.Changes = 0
 	tt := ui.NewTester(Root(f), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("feature/login") })
+	waitFor(t, tt, func() bool { return hasText(tt, "feature/login") })
 	if err := tt.Click("切换分支与同步"); err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestGitBranchPopoverForceDelete(t *testing.T) {
 func TestGitBranchPopoverActionMenu(t *testing.T) {
 	f := &branchPopoverFake{newGitFakeClient()}
 	tt := ui.NewTester(Root(f), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("feature/login") })
+	waitFor(t, tt, func() bool { return hasText(tt, "feature/login") })
 	if err := tt.Click("切换分支与同步"); err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +217,7 @@ func TestGitBranchPopoverStashSwitch(t *testing.T) {
 			f := &branchStashFake{branchPopoverFake: &branchPopoverFake{newGitFakeClient()}, failRetry: failRetry}
 			f.gitState.Changes = 0
 			tt := ui.NewTester(Root(f), 1000, 700)
-			waitFor(t, tt, func() bool { return tt.HasText("feature/login") })
+			waitFor(t, tt, func() bool { return hasText(tt, "feature/login") })
 			if err := tt.Click("切换分支与同步"); err != nil {
 				t.Fatal(err)
 			}
@@ -225,7 +225,7 @@ func TestGitBranchPopoverStashSwitch(t *testing.T) {
 			if err := tt.Click("切换到分支 unmerged"); err != nil {
 				t.Fatal(err)
 			}
-			waitFor(t, tt, func() bool { return tt.HasText("当前有未提交改动") })
+			waitFor(t, tt, func() bool { return hasText(tt, "当前有未提交改动") })
 			if err := tt.Click("贮藏后切换"); err != nil {
 				t.Fatal(err)
 			}
@@ -264,7 +264,7 @@ func TestGitBranchPopoverBusyAndToast(t *testing.T) {
 	var releaseOnce sync.Once
 	release := func() { releaseOnce.Do(func() { close(f.release) }) }
 	defer release()
-	waitFor(t, tt, func() bool { return tt.HasText("feature/login") })
+	waitFor(t, tt, func() bool { return hasText(tt, "feature/login") })
 	if err := tt.Click("切换分支与同步"); err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +282,7 @@ func TestGitBranchPopoverBusyAndToast(t *testing.T) {
 	}
 	release()
 	waitFor(t, tt, func() bool { p.mu.Lock(); defer p.mu.Unlock(); return !p.busy && p.busyName == "" })
-	waitFor(t, tt, func() bool { return tt.HasText("已切换到 unmerged") })
+	waitFor(t, tt, func() bool { return hasText(tt, "已切换到 unmerged") })
 }
 
 type designPopoverFake struct {
@@ -323,13 +323,13 @@ func TestGitBranchPopoverMatchesDesign(t *testing.T) {
 		s.close()
 	})
 	tt := ui.NewTesterWith(root, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
-	waitFor(t, tt, func() bool { return tt.HasText("feature/login") })
+	waitFor(t, tt, func() bool { return hasText(tt, "feature/login") })
 
 	if err := tt.Click("切换分支与同步"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("最近") && tt.HasText("全部本地")
+		return hasText(tt, "最近") && hasText(tt, "全部本地")
 	})
 
 	if node, ok := tt.AccessNamed("搜索分支"); !ok || node.Placeholder != "搜索或输入新分支名…" {
@@ -338,7 +338,7 @@ func TestGitBranchPopoverMatchesDesign(t *testing.T) {
 	if _, ok := tt.Find("新建分支"); !ok {
 		t.Fatal("缺少「新建分支」按钮")
 	}
-	if !tt.HasText("发布分支") || !tt.HasText("尚未发布到远端 · 2 改动") {
+	if !hasText(tt, "发布分支") || !hasText(tt, "尚未发布到远端 · 2 改动") {
 		t.Fatalf("同步条缺少「发布分支」或状态文案，texts=%q", tt.Texts())
 	}
 	for _, tab := range []string{"本地", "远端", "标签", "Worktree"} {
@@ -349,7 +349,7 @@ func TestGitBranchPopoverMatchesDesign(t *testing.T) {
 	if _, ok := tt.Find("打开 Git 面板"); !ok {
 		t.Fatal("缺少底部「打开 Git 面板」行")
 	}
-	if tt.HasText("创建 PR") || tt.HasText("迁入 Worktree…") {
+	if hasText(tt, "创建 PR") || hasText(tt, "迁入 Worktree…") {
 		t.Fatalf("浮层不应再包含「创建 PR」或「迁入 Worktree…」，texts=%q", tt.Texts())
 	}
 
@@ -363,7 +363,7 @@ func TestGitBranchPopoverMatchesDesign(t *testing.T) {
 	if otherCount != 1 {
 		t.Fatalf("最近分支 other 在本地 Tab 出现 %d 次，期望 1 次，texts=%q", otherCount, tt.Texts())
 	}
-	if tt.HasText("origin/main") || tt.HasText("v1.0.0") {
+	if hasText(tt, "origin/main") || hasText(tt, "v1.0.0") {
 		t.Fatalf("本地 Tab 不应显示远端或标签，texts=%q", tt.Texts())
 	}
 
@@ -371,7 +371,7 @@ func TestGitBranchPopoverMatchesDesign(t *testing.T) {
 	if err := tt.Click("远端"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("origin/main") })
+	waitFor(t, tt, func() bool { return hasText(tt, "origin/main") })
 	if _, ok := tt.Find("切换到分支 main"); ok {
 		t.Fatalf("远端 Tab 不应显示本地分支 main，texts=%q", tt.Texts())
 	}
@@ -388,7 +388,7 @@ func TestGitBranchPopoverMatchesDesign(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("贮藏后切换") && tt.HasText("查看改动")
+		return hasText(tt, "贮藏后切换") && hasText(tt, "查看改动")
 	})
 	f.mu.Lock()
 	checkoutCalls := len(f.gitCheckoutCalls)
@@ -448,7 +448,7 @@ func TestGitBranchPopoverPRRow(t *testing.T) {
 
 	t.Run("有远端且有开放 PR", func(t *testing.T) {
 		s, tt, open := newEnv(t, "https://github.com/org/repo", &git.PRSummary{Number: 42, State: "OPEN"})
-		if _, ok := tt.Find("查看 PR"); !ok || !tt.HasText("#42") {
+		if _, ok := tt.Find("查看 PR"); !ok || !hasText(tt, "#42") {
 			t.Fatalf("应渲染「查看 PR」行并显示 #42，texts=%q", tt.Texts())
 		}
 		if err := tt.Click("查看 PR"); err != nil {
@@ -468,7 +468,7 @@ func TestGitBranchPopoverPRRow(t *testing.T) {
 
 	t.Run("有远端但无 PR", func(t *testing.T) {
 		s, tt, open := newEnv(t, "https://github.com/org/repo", nil)
-		if _, ok := tt.Find("查看 PR"); !ok || tt.HasText("#") {
+		if _, ok := tt.Find("查看 PR"); !ok || hasText(tt, "#") {
 			t.Fatalf("应渲染「查看 PR」行且不显示编号，texts=%q", tt.Texts())
 		}
 		if err := tt.Click("查看 PR"); err != nil {

@@ -143,7 +143,7 @@ func TestMermaidInlineHeadlessRenderDoneAndFailed(t *testing.T) {
 		if _, ok := tester.AccessByRole(ui.RoleImage, "Mermaid 图表"); ok {
 			t.Fatal("流式未闭合时不应该渲染内联图表")
 		}
-		if tester.HasText("预览") {
+		if hasText(tester, "预览") {
 			t.Fatal("流式未闭合时不应该显示预览按钮")
 		}
 
@@ -155,7 +155,7 @@ func TestMermaidInlineHeadlessRenderDoneAndFailed(t *testing.T) {
 		if _, ok := tester.AccessByRole(ui.RoleImage, "Mermaid 图表"); !ok {
 			t.Fatal("done 后组件树中应存在内联 Mermaid 图表 Image")
 		}
-		if !tester.HasText("源码") || !tester.HasText("预览") {
+		if !hasText(tester, "源码") || !hasText(tester, "预览") {
 			t.Fatalf("done 后应保留源码与预览按钮，当前文本: %v", tester.Texts())
 		}
 
@@ -165,7 +165,7 @@ func TestMermaidInlineHeadlessRenderDoneAndFailed(t *testing.T) {
 		if _, ok := tester.AccessByRole(ui.RoleImage, "Mermaid 图表"); ok {
 			t.Fatal("切换到源码后不应再渲染图表 Image")
 		}
-		if !tester.HasText("图表") || !tester.HasText("A-->B") {
+		if !hasText(tester, "图表") || !hasText(tester, "A-->B") {
 			t.Fatalf("切换到源码后应显示原代码与切回图表按钮，当前文本: %v", tester.Texts())
 		}
 
@@ -205,13 +205,13 @@ func TestMermaidInlineHeadlessRenderDoneAndFailed(t *testing.T) {
 		if _, ok := tester.AccessByRole(ui.RoleImage, "Mermaid 图表"); ok {
 			t.Fatal("failed 时不应渲染图表 Image")
 		}
-		if !tester.HasText("预览") {
+		if !hasText(tester, "预览") {
 			t.Fatal("failed 时应回到预览按钮")
 		}
-		if tester.HasText("源码") {
+		if hasText(tester, "源码") {
 			t.Fatal("failed 时不应显示源码切换按钮")
 		}
-		if !tester.HasText("Fail-->Source") {
+		if !hasText(tester, "Fail-->Source") {
 			t.Fatalf("failed 时应显示原代码块，当前文本: %v", tester.Texts())
 		}
 

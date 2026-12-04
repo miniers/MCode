@@ -204,7 +204,7 @@ func TestChatToolbarAuxGroupButtons(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(DurBase + 50*time.Millisecond)
-	waitFor(t, tt, func() bool { return tt.HasText("项目文档") })
+	waitFor(t, tt, func() bool { return hasText(tt, "项目文档") })
 	if countTasks() != beforeTasks {
 		t.Fatalf("更多菜单不应再保留任务入口, texts=%q", tt.Texts())
 	}
@@ -247,7 +247,7 @@ func TestChatToolbarActionGroupPlacement(t *testing.T) {
 	fake := newGitFakeClient()
 	s, root := buildRoot(fake)
 	tt := ui.NewTester(root, 1200, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("feature/login") })
+	waitFor(t, tt, func() bool { return hasText(tt, "feature/login") })
 	waitFor(t, tt, func() bool {
 		_, ok := tt.Find("在其它应用中打开")
 		return ok

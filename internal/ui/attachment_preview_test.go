@@ -302,14 +302,14 @@ func TestAttachPreviewCarouselNavigation(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("1 / 2") && tt.HasText("package first")
+		return hasText(tt, "1 / 2") && hasText(tt, "package first")
 	})
 
 	if err := tt.Click("下一个"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("2 / 2") && tt.HasText("Second Doc")
+		return hasText(tt, "2 / 2") && hasText(tt, "Second Doc")
 	})
 }
 
@@ -348,9 +348,9 @@ func TestAttachPreviewReadOnlySentAttachment(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("2 / 2") && tt.HasText("ERROR crash")
+		return hasText(tt, "2 / 2") && hasText(tt, "ERROR crash")
 	})
-	if tt.HasText("只留报错前后 50 行") {
+	if hasText(tt, "只留报错前后 50 行") {
 		t.Fatal("read-only sent attachment must not show trim button")
 	}
 
@@ -359,13 +359,13 @@ func TestAttachPreviewReadOnlySentAttachment(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("1 / 2") && tt.HasText("在右侧打开")
+		return hasText(tt, "1 / 2") && hasText(tt, "在右侧打开")
 	})
 	if err := tt.Click("选择第 1 行"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if tt.HasText("只附带第") {
+	if hasText(tt, "只附带第") {
 		t.Fatal("read-only sent workspace ref must not show trim button")
 	}
 }
@@ -399,7 +399,7 @@ func TestAttachPreviewBinarySHA256(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText(wantSHA) && tt.HasText("模型只读取该文件的本地路径")
+		return hasText(tt, wantSHA) && hasText(tt, "模型只读取该文件的本地路径")
 	})
 }
 
@@ -526,7 +526,7 @@ func TestAttachPreviewArchivePendingExtractAndMotion(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("readme.md") && tt.HasText("main.go") && tt.HasText("单独附加所选文件") && tt.HasText("在 Finder 中显示")
+		return hasText(tt, "readme.md") && hasText(tt, "main.go") && hasText(tt, "单独附加所选文件") && hasText(tt, "在 Finder 中显示")
 	})
 
 	// 加载完成并推进时钟后，动画结束不再请求下一帧。
@@ -541,7 +541,7 @@ func TestAttachPreviewArchivePendingExtractAndMotion(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("main.go")
+		return !hasText(tt, "main.go")
 	})
 	tt.Advance(DurSnap + 50*time.Millisecond)
 	tt.Frame()
@@ -552,7 +552,7 @@ func TestAttachPreviewArchivePendingExtractAndMotion(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("main.go")
+		return hasText(tt, "main.go")
 	})
 	tt.Advance(DurSnap + 50*time.Millisecond)
 	tt.Frame()
@@ -572,7 +572,7 @@ func TestAttachPreviewArchivePendingExtractAndMotion(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("已选 1 个文件")
+		return hasText(tt, "已选 1 个文件")
 	})
 	if err := tt.Click("单独附加所选文件"); err != nil {
 		t.Fatal(err)
@@ -580,7 +580,7 @@ func TestAttachPreviewArchivePendingExtractAndMotion(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return len(s.attachments) == 2 && !tt.HasText("已选 1 个文件")
+		return len(s.attachments) == 2 && !hasText(tt, "已选 1 个文件")
 	})
 
 	s.mu.Lock()
@@ -650,10 +650,10 @@ func TestAttachPreviewArchiveReadOnlySent(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("readme.md") && tt.HasText("app.go")
+		return hasText(tt, "readme.md") && hasText(tt, "app.go")
 	})
 
-	if tt.HasText("单独附加所选文件") {
+	if hasText(tt, "单独附加所选文件") {
 		t.Fatal("read-only archive preview must not show extract button")
 	}
 	if _, ok := tt.Find("选择文件 app.go"); ok {
@@ -688,7 +688,7 @@ func TestAttachPreviewArchiveMissingPathAndTruncated(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("无法读取压缩包内容")
+		return hasText(tt, "无法读取压缩包内容")
 	})
 	if err := tt.Click("关闭预览"); err != nil {
 		t.Fatal(err)
@@ -718,7 +718,7 @@ func TestAttachPreviewArchiveMissingPathAndTruncated(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("已截断")
+		return hasText(tt, "已截断")
 	})
 }
 
@@ -754,7 +754,7 @@ func TestAttachPreviewArchiveFlattenCached(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("readme.md") && tt.HasText("guide.md") && tt.HasText("main.go")
+		return hasText(tt, "readme.md") && hasText(tt, "guide.md") && hasText(tt, "main.go")
 	})
 
 	st := s.getOrCreateAttachmentPreviewState()
@@ -769,7 +769,7 @@ func TestAttachPreviewArchiveFlattenCached(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("readme.md") && !tt.HasText("guide.md") && tt.HasText("main.go")
+		return !hasText(tt, "readme.md") && !hasText(tt, "guide.md") && hasText(tt, "main.go")
 	})
 
 	st.mu.Lock()
@@ -783,7 +783,7 @@ func TestAttachPreviewArchiveFlattenCached(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("readme.md") && tt.HasText("guide.md")
+		return hasText(tt, "readme.md") && hasText(tt, "guide.md")
 	})
 
 	st.mu.Lock()

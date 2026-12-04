@@ -29,15 +29,15 @@ func TestStewardEmptyThreadPrompt(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 900)
 
 	waitFor(t, tt, func() bool {
-		return selectedThreadForTest(state) == stewardMainThreadID && tt.HasText("在这儿")
+		return selectedThreadForTest(state) == stewardMainThreadID && hasText(tt, "在这儿")
 	})
-	if !tt.HasText("总管在这儿") {
+	if !hasText(tt, "总管在这儿") {
 		t.Fatalf("空的总管会话应显示「总管在这儿」，当前文本: %q", tt.Texts())
 	}
-	if !tt.HasText("我能读代码、改代码、跑测试") || !tt.HasText("定时任务") {
+	if !hasText(tt, "我能读代码、改代码、跑测试") || !hasText(tt, "定时任务") {
 		t.Fatalf("空的总管会话应说明能做什么、包括定时任务，当前文本: %q", tt.Texts())
 	}
-	if tt.HasText("构建什么") {
+	if hasText(tt, "构建什么") {
 		t.Fatalf("总管会话不应再显示「要构建什么？」，当前文本: %q", tt.Texts())
 	}
 
@@ -45,9 +45,9 @@ func TestStewardEmptyThreadPrompt(t *testing.T) {
 		t.Fatalf("点击普通会话失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return selectedThreadForTest(state) == "t-plain" && tt.HasText("构建什么")
+		return selectedThreadForTest(state) == "t-plain" && hasText(tt, "构建什么")
 	})
-	if tt.HasText("在这儿") {
+	if hasText(tt, "在这儿") {
 		t.Fatalf("普通会话不应显示总管空态，当前文本: %q", tt.Texts())
 	}
 }

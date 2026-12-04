@@ -42,7 +42,7 @@ func TestCapsuleRendersAndDismisses(t *testing.T) {
 			OnClick: func() { clicked++ }, OnDismiss: func() { dismissed++ },
 		})
 	}, 300, 100)
-	if !tt.HasText("测试胶囊") {
+	if !hasText(tt, "测试胶囊") {
 		t.Fatalf("未渲染胶囊文字：%q", tt.Texts())
 	}
 	closeBounds, ok := tt.Find("关闭 测试胶囊")

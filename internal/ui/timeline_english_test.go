@@ -49,7 +49,7 @@ func TestTimelineEnglish_SessionAndApproval(t *testing.T) {
 	})
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("All good") && tt.HasText("Allow All")
+		return hasText(tt, "All good") && hasText(tt, "Allow All")
 	})
 
 	texts := make(map[string]bool)

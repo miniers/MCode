@@ -28,11 +28,11 @@ func TestComposerEnglish_MainUI(t *testing.T) {
 		t.Cleanup(s.close)
 		tt := ui.NewTester(view, 1100, 760)
 		waitFor(t, tt, func() bool {
-			return tt.HasText("Chat title drag area") && tt.HasText("Select Model")
+			return hasText(tt, "Chat title drag area") && hasText(tt, "Select Model")
 		})
 
 		for _, want := range []string{"Untitled Chat", "What to build in ", "Select Model"} {
-			if !tt.HasText(want) {
+			if !hasText(tt, want) {
 				t.Fatalf("英文主界面缺少 %q: %v", want, tt.Texts())
 			}
 		}
@@ -42,7 +42,7 @@ func TestComposerEnglish_MainUI(t *testing.T) {
 			}
 		}
 		for _, unwanted := range []string{"未命名会话", "要构建什么？", " 中构建什么？", "选择模型", "终端", "右栏", "切换项目"} {
-			if tt.HasText(unwanted) {
+			if hasText(tt, unwanted) {
 				t.Fatalf("英文主界面不应出现中文 %q: %v", unwanted, tt.Texts())
 			}
 			if _, ok := tt.AccessNamed(unwanted); ok {
@@ -81,7 +81,7 @@ func TestComposerEnglish_MainUI(t *testing.T) {
 		t.Cleanup(s.close)
 		tt := ui.NewTester(view, 1100, 760)
 		waitFor(t, tt, func() bool {
-			return tt.HasText("Chat title drag area") && tt.HasText("Sonnet 4")
+			return hasText(tt, "Chat title drag area") && hasText(tt, "Sonnet 4")
 		})
 
 		if !s.addAttachmentToThread("t1", "notes.md", "text/markdown", []byte("hello"), nil) ||
@@ -91,12 +91,12 @@ func TestComposerEnglish_MainUI(t *testing.T) {
 		tt.Frame()
 
 		for _, want := range []string{"Drafts", "Clear", "Sonnet 4"} {
-			if !tt.HasText(want) {
+			if !hasText(tt, want) {
 				t.Fatalf("英文附件栏缺少 %q: %v", want, tt.Texts())
 			}
 		}
 		for _, unwanted := range []string{"草稿区", "清空", "清空附件"} {
-			if tt.HasText(unwanted) {
+			if hasText(tt, unwanted) {
 				t.Fatalf("英文附件栏不应出现中文 %q: %v", unwanted, tt.Texts())
 			}
 		}
@@ -107,7 +107,7 @@ func TestComposerEnglish_MainUI(t *testing.T) {
 		settleModelPickerPage(tt)
 
 		for _, want := range []string{"Select Other Model", "Fast Mode"} {
-			if !tt.HasText(want) {
+			if !hasText(tt, want) {
 				t.Fatalf("英文模型弹层缺少 %q: %v", want, tt.Texts())
 			}
 		}
@@ -117,7 +117,7 @@ func TestComposerEnglish_MainUI(t *testing.T) {
 			}
 		}
 		for _, unwanted := range []string{"选择其他模型", "快速模式", "推理强度", "重置强度与快速模式"} {
-			if tt.HasText(unwanted) {
+			if hasText(tt, unwanted) {
 				t.Fatalf("英文模型弹层不应出现中文 %q: %v", unwanted, tt.Texts())
 			}
 		}

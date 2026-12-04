@@ -33,9 +33,9 @@ func TestStartupLoadingWindowContent(t *testing.T) {
 		renderStartupLoading(0, 0)
 	}, startupLoadingWindowWidth, startupLoadingWindowHeight)
 
-	waitFor(t, tt, func() bool { return tt.HasText("正在整理数据库…") })
+	waitFor(t, tt, func() bool { return hasText(tt, "正在整理数据库…") })
 	for _, want := range []string{"仅首次升级时进行一次，请勿关闭", "请稍候…"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("加载窗口缺少文本 %q，当前文本: %q", want, tt.Texts())
 		}
 	}
@@ -48,5 +48,5 @@ func TestStartupLoadingWindowShowsProgress(t *testing.T) {
 		renderStartupLoading(270*mb, 640*mb)
 	}, startupLoadingWindowWidth, startupLoadingWindowHeight)
 
-	waitFor(t, tt, func() bool { return tt.HasText("已完成 42%（270 MB / 640 MB）") })
+	waitFor(t, tt, func() bool { return hasText(tt, "已完成 42%（270 MB / 640 MB）") })
 }

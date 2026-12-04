@@ -8,7 +8,7 @@ import (
 
 func TestFileManagerEmptyAndLoadingWithEntries(t *testing.T) {
 	_, s, tester := openFileManagerForTest(t)
-	waitFor(t, tester, func() bool { return tester.HasText("a.txt") })
+	waitFor(t, tester, func() bool { return hasText(tester, "a.txt") })
 	st := getFileManagerState(s)
 
 	fileManagerMu.Lock()
@@ -17,7 +17,7 @@ func TestFileManagerEmptyAndLoadingWithEntries(t *testing.T) {
 	tree.loading[""] = false
 	fileManagerMu.Unlock()
 	tester.Frame()
-	if !tester.HasText("空目录") {
+	if !hasText(tester, "空目录") {
 		t.Fatal("空目录未显示空态")
 	}
 
@@ -27,7 +27,7 @@ func TestFileManagerEmptyAndLoadingWithEntries(t *testing.T) {
 	tree.loading[""] = true
 	fileManagerMu.Unlock()
 	tester.Frame()
-	if !tester.HasText("old.txt") || tester.HasText("空目录") || tester.HasText("正在读取目录…") {
+	if !hasText(tester, "old.txt") || hasText(tester, "空目录") || hasText(tester, "正在读取目录…") {
 		t.Fatal("加载期间应保留旧目录内容")
 	}
 }

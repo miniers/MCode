@@ -52,7 +52,7 @@ func newTurnHeaderUsageTester(t *testing.T, msgs []Message, turns map[int]TokenU
 	fake.messages["t1"] = msgs
 	fake.SetThreadUsage("t1", ThreadUsage{Turns: turns})
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText(ready) })
+	waitFor(t, tt, func() bool { return hasText(tt, ready) })
 	return tt
 }
 
@@ -67,7 +67,7 @@ func newTurnHeaderRunningTester(t *testing.T, msgs []Message, ready string) *ui.
 	)
 	fake.messages["t1"] = msgs
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText(ready) })
+	waitFor(t, tt, func() bool { return hasText(tt, ready) })
 	return tt
 }
 
@@ -105,11 +105,11 @@ func TestTimelineTurnHeader_ReasoningShowsGist(t *testing.T) {
 		{ID: "r1", Role: "assistant", Kind: "reasoning", Text: "**先确认 go.mod**\n完整正文-REASONING", TurnIndex: 1, IsFinal: true},
 	}
 	tt := newTimelineTester(t, msgs, "思考过程 · 先确认 go.mod")
-	if tt.HasText("完整正文-REASONING") {
+	if hasText(tt, "完整正文-REASONING") {
 		t.Fatalf("未展开时不应显示思考正文: %v", tt.Texts())
 	}
 	clickText(t, tt, "思考过程 · 先确认 go.mod")
-	if !tt.HasText("完整正文-REASONING") {
+	if !hasText(tt, "完整正文-REASONING") {
 		t.Fatalf("展开后应看到完整思考正文: %v", tt.Texts())
 	}
 }
@@ -162,24 +162,24 @@ func TestTimelineTurnHeader_FinishedTurnKeepsSingleHeader(t *testing.T) {
 	usage := map[int]TokenUsage{1: {Input: 1200, Output: 356, DurationMs: 12000}}
 	tt := newTurnHeaderUsageTester(t, msgs, usage, "用时 12s")
 
-	if tt.HasText("已完成 ·") {
+	if hasText(tt, "已完成 ·") {
 		t.Fatalf("折叠态不应再出现第二条完成行: %v", tt.Texts())
 	}
-	if tt.HasText("已工作") {
+	if hasText(tt, "已工作") {
 		t.Fatalf("文案应统一为「用时」，不应残留「已工作」: %v", tt.Texts())
 	}
-	if !tt.HasText("构建通过") {
+	if !hasText(tt, "构建通过") {
 		t.Fatalf("最终答复应留在折叠头之外: %v", tt.Texts())
 	}
 
 	clickText(t, tt, "用时 12s")
-	if !tt.HasText("已完成 ·") {
+	if !hasText(tt, "已完成 ·") {
 		t.Fatalf("展开后应在折叠体尾部显示完成详情: %v", tt.Texts())
 	}
-	if !tt.HasText("输出 356") {
+	if !hasText(tt, "输出 356") {
 		t.Fatalf("展开后的详情行不应丢 token 信息: %v", tt.Texts())
 	}
-	if !tt.HasText("go build") {
+	if !hasText(tt, "go build") {
 		t.Fatalf("展开后应看到被收起的工作过程: %v", tt.Texts())
 	}
 }
@@ -227,7 +227,7 @@ func TestTimelineTurnHeader_RunningTurnYieldsShimmerToTool(t *testing.T) {
 	}
 	tt := newTurnHeaderRunningTester(t, msgs, "已处理")
 
-	if tt.HasText("用时") {
+	if hasText(tt, "用时") {
 		t.Fatalf("运行中的回合不应出现可折叠的用时头: %v", tt.Texts())
 	}
 	matched := false
@@ -271,10 +271,10 @@ func TestTimelineTurnHeader_PlainAnswerTurnKeepsFinishedLine(t *testing.T) {
 	}
 	tt := newTurnHeaderUsageTester(t, msgs, map[int]TokenUsage{1: {Input: 1200, Output: 356}}, "已完成 · 输出 356")
 
-	if tt.HasText("用时") {
+	if hasText(tt, "用时") {
 		t.Fatalf("纯答复回合不应出现折叠用时头: %v", tt.Texts())
 	}
-	if !tt.HasText("已完成 · 输出 356") {
+	if !hasText(tt, "已完成 · 输出 356") {
 		t.Fatalf("纯答复回合应保留完成行: %v", tt.Texts())
 	}
 }
@@ -311,10 +311,10 @@ func TestTimelineTurnHeader_AutoCollapseFollowsSetting(t *testing.T) {
 			for i := 0; i < 4; i++ {
 				tt.Frame()
 			}
-			if !tt.HasText("用时 12s") {
+			if !hasText(tt, "用时 12s") {
 				t.Fatalf("结束态组头应显示用时: %v", tt.Texts())
 			}
-			if got := tt.HasText("已完成 ·"); got != tc.wantFooter {
+			if got := hasText(tt, "已完成 ·"); got != tc.wantFooter {
 				t.Fatalf("自动折叠=%v 时尾部详情可见性 = %v，want %v: %v", tc.autoCollapse, got, tc.wantFooter, tt.Texts())
 			}
 		})
@@ -495,7 +495,7 @@ func TestTimelineTurnHeader_StatusOnlyFinishReplacesCachedRunningHeader(t *testi
 			setChatSettings(state, settings)
 			t.Cleanup(func() { setChatSettings(state, nil) })
 			tt := ui.NewTester(view, 1000, 700)
-			waitFor(t, tt, func() bool { return tt.HasText("已处理") && tt.HasText("FOLD-ANSWER-ONE") })
+			waitFor(t, tt, func() bool { return hasText(tt, "已处理") && hasText(tt, "FOLD-ANSWER-ONE") })
 			state.mu.Lock()
 			for i := range state.threads {
 				if state.threads[i].ID == "t1" {
@@ -507,21 +507,21 @@ func TestTimelineTurnHeader_StatusOnlyFinishReplacesCachedRunningHeader(t *testi
 			}
 			state.mu.Unlock()
 			state.invalidate()
-			waitFor(t, tt, func() bool { return tt.HasText("用时 46s") })
+			waitFor(t, tt, func() bool { return hasText(tt, "用时 46s") })
 			// 结束后折叠体从运行时的强制展开回收起，等收起动画播完再断言。
 			tt.Advance(motionUnfold + 40*time.Millisecond)
-			if tt.HasText("已处理") || !tt.HasText("FOLD-ANSWER-ONE") || tt.HasText("已完成 ·") {
+			if hasText(tt, "已处理") || !hasText(tt, "FOLD-ANSWER-ONE") || hasText(tt, "已完成 ·") {
 				t.Fatalf("结束态显示不正确: %v", tt.Texts())
 			}
 			tt.Advance(2 * time.Second)
-			if !tt.HasText("用时 46s") || tt.HasText("已处理") {
+			if !hasText(tt, "用时 46s") || hasText(tt, "已处理") {
 				t.Fatalf("结束态计时不应继续增长: %v", tt.Texts())
 			}
 			assertNoRunningTurnHeader(t, state.timelineCacheItems)
 			assertNoRunningTurnHeader(t, state.timelineAssembledItems)
 			clickText(t, tt, "用时 46s")
 			for _, text := range []string{"MID-STATUS-TEXT", "git status", "go build ./...", "已完成 ·", "FOLD-ANSWER-ONE"} {
-				if !tt.HasText(text) {
+				if !hasText(tt, text) {
 					t.Fatalf("展开后缺少 %q: %v", text, tt.Texts())
 				}
 			}
@@ -689,14 +689,14 @@ func TestTimelineTurnHeader_StatusOnlyFinishUserOnlyTimer(t *testing.T) {
 	fake.messages["t1"] = []Message{{ID: "u1", Role: "user", Text: "只有一问", TurnIndex: 1, IsFinal: true, CreatedAt: start.Format(time.RFC3339)}}
 	state, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("已处理") && tt.HasText("只有一问") })
+	waitFor(t, tt, func() bool { return hasText(tt, "已处理") && hasText(tt, "只有一问") })
 	state.mu.Lock()
 	state.threads[0].IsRunning = false
 	state.mu.Unlock()
 	state.invalidate()
-	waitFor(t, tt, func() bool { return !tt.HasText("已处理") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "已处理") })
 	tt.Advance(2 * time.Second)
-	if tt.HasText("已处理") || tt.HasText("用时") || !tt.HasText("只有一问") {
+	if hasText(tt, "已处理") || hasText(tt, "用时") || !hasText(tt, "只有一问") {
 		t.Fatalf("仅状态转结束后显示不正确: %v", tt.Texts())
 	}
 	assertNoRunningTurnHeader(t, state.timelineCacheItems)

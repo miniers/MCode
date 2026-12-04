@@ -495,28 +495,28 @@ func TestRenderBackgroundTasksPanelCard(t *testing.T) {
 		tt.Frame()
 	}
 
-	if !tt.HasText(title) {
+	if !hasText(tt, title) {
 		t.Fatalf("缺少后台任务面板标题，当前文本 %v", tt.Texts())
 	}
 	// 表头单独显示「后台任务」与计数胶囊，标题 Label 之外也能看到这两段可见文本。
-	if !tt.HasText("后台任务") || !tt.HasText("3 个运行中") {
+	if !hasText(tt, "后台任务") || !hasText(tt, "3 个运行中") {
 		t.Fatalf("表头应显示标题与计数胶囊，当前文本 %v", tt.Texts())
 	}
 	if _, ok := tt.Find(backgroundTasksShimmerLabel); !ok {
 		t.Fatalf("有项在跑时应渲染扫光条，当前文本 %v", tt.Texts())
 	}
 	// 面板体始终展开：不点任何东西就能看到条目、实时时长与续跑提示。
-	if !tt.HasText("npm run build") {
+	if !hasText(tt, "npm run build") {
 		t.Fatalf("面板应直接列出命令短标题，当前文本 %v", tt.Texts())
 	}
 	// 面板里的条目只显示实时时长（90 秒前创建，固定时钟下精确为 1m 30s），没有「后台 ·」前缀。
-	if !tt.HasText("1m 30s") {
+	if !hasText(tt, "1m 30s") {
 		t.Fatalf("面板里的后台任务应显示实时运行时长 1m 30s，当前文本 %v", tt.Texts())
 	}
-	if !tt.HasText("Birch") || !tt.HasText("运行中") {
+	if !hasText(tt, "Birch") || !hasText(tt, "运行中") {
 		t.Fatalf("面板应直接列出 bee 名字与状态，当前文本 %v", tt.Texts())
 	}
-	if tt.HasText("完成后 AI 会自动继续") {
+	if hasText(tt, "完成后 AI 会自动继续") {
 		t.Fatalf("后台任务浮层不应显示续跑提示，当前文本 %v", tt.Texts())
 	}
 
@@ -527,7 +527,7 @@ func TestRenderBackgroundTasksPanelCard(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		empty.Frame()
 	}
-	if empty.HasText("后台") {
+	if hasText(empty, "后台") {
 		t.Fatalf("没有后台项时不应渲染，当前文本 %v", empty.Texts())
 	}
 	if _, ok := empty.Find(backgroundTasksShimmerLabel); ok {
@@ -554,16 +554,16 @@ func TestRenderBackgroundTasksPanelLimitsRows(t *testing.T) {
 		tt.Frame()
 	}
 
-	if !tt.HasText("后台任务 · 6 个运行中") {
+	if !hasText(tt, "后台任务 · 6 个运行中") {
 		t.Fatalf("标题应显示全部 6 个，当前文本 %v", tt.Texts())
 	}
-	if !tt.HasText("pkg5") {
+	if !hasText(tt, "pkg5") {
 		t.Fatalf("前 5 条应完整列出，当前文本 %v", tt.Texts())
 	}
-	if tt.HasText("pkg6") {
+	if hasText(tt, "pkg6") {
 		t.Fatalf("第 6 条不应单独列出，当前文本 %v", tt.Texts())
 	}
-	if !tt.HasText("还有 1 个") {
+	if !hasText(tt, "还有 1 个") {
 		t.Fatalf("超出条目应汇总为「还有 1 个」，当前文本 %v", tt.Texts())
 	}
 }
@@ -596,7 +596,7 @@ func TestRenderBackgroundTasksPanelBeeClickOpensFloat(t *testing.T) {
 	tt.Frame()
 
 	label := backgroundTasksBeeLabel("Birch")
-	if !tt.HasText(label) {
+	if !hasText(tt, label) {
 		t.Fatalf("面板应直接显示 bee 行按钮 Label %q，当前文本 %v", label, tt.Texts())
 	}
 	if err := tt.Click(label); err != nil {
@@ -661,7 +661,7 @@ func TestRenderBackgroundTasksPanelReduceMotion(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
-	if !tt.HasText("后台任务 · 1 个运行中") {
+	if !hasText(tt, "后台任务 · 1 个运行中") {
 		t.Fatalf("减少动效时标题仍应显示，当前文本 %v", tt.Texts())
 	}
 	if _, ok := tt.Find(backgroundTasksShimmerLabel); ok {
@@ -694,7 +694,7 @@ func TestRenderBackgroundTasksPanelBeeShowsElapsed(t *testing.T) {
 	}
 
 	// 按可见文字定位，不用 c.Key。
-	if !tt.HasText("Birch") {
+	if !hasText(tt, "Birch") {
 		t.Fatalf("面板应直接列出 bee 名字，当前文本 %v", tt.Texts())
 	}
 	// 允许测试执行耗时让秒数多走 1~2 秒，只校验分钟前缀与秒数后缀。
@@ -753,7 +753,7 @@ func TestTimelineBackgroundTaskCard(t *testing.T) {
 	if hasExactText(tt, "1 个运行中") {
 		t.Fatalf("时间线末尾不应再出现后台任务卡片或浮层: %v", tt.Texts())
 	}
-	if tt.HasText("完成后 AI 会自动继续") {
+	if hasText(tt, "完成后 AI 会自动继续") {
 		t.Fatalf("时间线不应再提示完成后自动继续: %v", tt.Texts())
 	}
 
@@ -795,10 +795,10 @@ func TestTimelineBackgroundToolChip(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
-	if !tt.HasText("后台 ·") {
+	if !hasText(tt, "后台 ·") {
 		t.Fatalf("命令卡片应显示后台运行时长，当前文本 %v", tt.Texts())
 	}
-	if tt.HasText("终止此命令") {
+	if hasText(tt, "终止此命令") {
 		t.Fatalf("background 工具不应出现终止按钮，当前文本 %v", tt.Texts())
 	}
 }

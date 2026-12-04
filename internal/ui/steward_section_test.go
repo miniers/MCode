@@ -36,13 +36,13 @@ func TestSidebarStewardSectionMergedRow(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("总管") && selectedThreadForTest(state) == "t1"
+		return hasText(tt, "总管") && selectedThreadForTest(state) == "t1"
 	})
 	// 没有昵称时标签只有「总管」，不能拼成「总管 · 总管」。
 	if textIndex(tt, "总管") < 0 {
 		t.Fatalf("无昵称时侧栏标签应就是「总管」，当前文本: %q", tt.Texts())
 	}
-	if tt.HasText("总管 · 总管") {
+	if hasText(tt, "总管 · 总管") {
 		t.Fatalf("无昵称时不应拼出「总管 · 总管」，当前文本: %q", tt.Texts())
 	}
 	// 头像在昵称或头像为空时回落成显示名的第一个字，没有昵称就是「总」。
@@ -67,7 +67,7 @@ func TestSidebarStewardSectionCustomIdentity(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("阿默 · 总管") })
+	waitFor(t, tt, func() bool { return hasText(tt, "阿默 · 总管") })
 	if textIndex(tt, "✦") < 0 {
 		t.Fatalf("合并行应渲染客户端给的头像字符，当前文本: %q", tt.Texts())
 	}
@@ -85,11 +85,11 @@ func TestSidebarStewardSectionNicknameAvatarFallback(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("阿默 · 总管") })
+	waitFor(t, tt, func() bool { return hasText(tt, "阿默 · 总管") })
 	if textIndex(tt, "阿") < 0 {
 		t.Fatalf("无头像时应用昵称首字作头像，当前文本: %q", tt.Texts())
 	}
-	if tt.HasText("总管 · 总管") {
+	if hasText(tt, "总管 · 总管") {
 		t.Fatalf("有昵称时不应拼出「总管 · 总管」，当前文本: %q", tt.Texts())
 	}
 }
@@ -122,14 +122,14 @@ func TestSidebarHidesStewardProject(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("普通项目") })
-	if !tt.HasText("测试会话1") {
+	waitFor(t, tt, func() bool { return hasText(tt, "普通项目") })
+	if !hasText(tt, "测试会话1") {
 		t.Fatalf("普通项目的会话应照常显示，当前文本: %q", tt.Texts())
 	}
-	if tt.HasText("总管的家") {
+	if hasText(tt, "总管的家") {
 		t.Fatalf("总管会话所在项目不应出现在项目树，当前文本: %q", tt.Texts())
 	}
-	if tt.HasText("总管会话") {
+	if hasText(tt, "总管会话") {
 		t.Fatalf("总管会话本身不应在项目树里重复列出，当前文本: %q", tt.Texts())
 	}
 	// 侧栏只过滤本地副本：s.projects 仍保留总管项目。
@@ -150,14 +150,14 @@ func TestSidebarStewardSectionFallsBackToAttentionRow(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("待你处理 1 条") })
-	if tt.HasText("总管") {
+	waitFor(t, tt, func() bool { return hasText(tt, "待你处理 1 条") })
+	if hasText(tt, "总管") {
 		t.Fatalf("没有总管会话时不应渲染总管段，当前文本: %q", tt.Texts())
 	}
 	if err := tt.Click("待你处理"); err != nil {
 		t.Fatalf("点击待处理行失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("会话1出错") })
+	waitFor(t, tt, func() bool { return hasText(tt, "会话1出错") })
 }
 
 // 宿主转来的事件以 Role user 落库，但渲染成卡片而不是用户气泡，也不带编辑等操作。
@@ -175,12 +175,12 @@ func TestHostEventRendersAsCard(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("后台任务连续失败两次，需要你判断是否继续重试。")
+		return hasText(tt, "后台任务连续失败两次，需要你判断是否继续重试。")
 	})
 	if strings.Contains(strings.Join(tt.Texts(), "\n"), "宿主转来") {
 		t.Fatalf("宿主事件卡片不应再显示「宿主转来」标签，当前文本: %q", tt.Texts())
 	}
-	if !tt.HasText("后台任务连续失败两次，需要你判断是否继续重试。") {
+	if !hasText(tt, "后台任务连续失败两次，需要你判断是否继续重试。") {
 		t.Fatalf("卡片应显示事件正文，当前文本: %q", tt.Texts())
 	}
 	// 卡片正文是可选中文本，右键只会拿到框架自带的「Copy」「Select All」（中文下为「复制」「全选」）；用户气泡专有的
@@ -214,16 +214,16 @@ func TestStewardStarterCapsules(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("总管") })
+	waitFor(t, tt, func() bool { return hasText(tt, "总管") })
 	// 普通会话里不显示胶囊。
-	if tt.HasText("今天发生了什么？") {
+	if hasText(tt, "今天发生了什么？") {
 		t.Fatalf("非总管会话不应显示起步胶囊，当前文本: %q", tt.Texts())
 	}
 
 	if err := tt.Click("总管"); err != nil {
 		t.Fatalf("点击总管段失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("今天发生了什么？") })
+	waitFor(t, tt, func() bool { return hasText(tt, "今天发生了什么？") })
 
 	if err := tt.Click("今天发生了什么？"); err != nil {
 		t.Fatalf("点击起步胶囊失败: %v", err)
@@ -247,7 +247,7 @@ func TestStewardStarterCapsules(t *testing.T) {
 		CreatedAt: time.Now().Format(time.RFC3339),
 	}})
 	state.selectThread("t9")
-	waitFor(t, tt, func() bool { return !tt.HasText("我想做一件事") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "我想做一件事") })
 }
 
 // 唤醒消息以 Role user 落库，但不是用户自己说的话：既不算用户开口（起步胶囊照常显示），
@@ -265,15 +265,15 @@ func TestStewardWakeDoesNotCountAsUserOpening(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("总管") })
+	waitFor(t, tt, func() bool { return hasText(tt, "总管") })
 	if err := tt.Click("总管"); err != nil {
 		t.Fatalf("点击总管段失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("今天发生了什么？") })
+	waitFor(t, tt, func() bool { return hasText(tt, "今天发生了什么？") })
 	if !stewardWantsStarter(state) {
 		t.Fatalf("唤醒消息不算用户开口，起步胶囊应继续显示")
 	}
-	if tt.HasText("宿主汇总了 2 条待处理事件。") {
+	if hasText(tt, "宿主汇总了 2 条待处理事件。") {
 		t.Fatalf("唤醒消息不应渲染成时间线行，当前文本: %q", tt.Texts())
 	}
 }
@@ -299,7 +299,7 @@ func TestSidebarStewardRowUnreadDot(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return selectedThreadForTest(state) == "t9" && tt.HasText("总管")
+		return selectedThreadForTest(state) == "t9" && hasText(tt, "总管")
 	})
 	if _, ok := tt.Find("未读消息"); ok {
 		t.Fatal("当前选中的总管会话不应画未读点")
@@ -337,7 +337,7 @@ func TestSidebarStewardDisabledWithExistingThread(t *testing.T) {
 	state, view := buildRoot(fake)
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("总管（未启用）") })
+	waitFor(t, tt, func() bool { return hasText(tt, "总管（未启用）") })
 	if fake.openCalls() != 0 {
 		t.Fatal("停用时不应打开会话")
 	}
@@ -355,7 +355,7 @@ func TestSidebarStewardDisabledRowOpensSettings(t *testing.T) {
 	setChatSettings(state, st)
 
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("阿默 · 总管（未启用）") })
+	waitFor(t, tt, func() bool { return hasText(tt, "阿默 · 总管（未启用）") })
 	if err := tt.Click("阿默 · 总管（未启用）"); err != nil {
 		t.Fatalf("点击未启用入口失败: %v", err)
 	}
@@ -386,8 +386,8 @@ func TestSidebarStewardNoDisabledRowWhenEnabled(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
-	if tt.HasText("未启用") {
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
+	if hasText(tt, "未启用") {
 		t.Fatalf("总管已启用时不应画未启用入口，当前文本: %q", tt.Texts())
 	}
 }

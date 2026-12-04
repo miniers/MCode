@@ -62,7 +62,7 @@ func TestMainWindowButtonsHaveNames(t *testing.T) {
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("测试会话1") && tt.HasText("好的，我已经查看了相关文件。")
+		return hasText(tt, "测试会话1") && hasText(tt, "好的，我已经查看了相关文件。")
 	})
 	settleAccessFrames(tt)
 
@@ -72,7 +72,7 @@ func TestMainWindowButtonsHaveNames(t *testing.T) {
 
 	t.Run("file_manager", func(t *testing.T) {
 		inspectorSelect(state, sidePaneFileID, false)
-		waitFor(t, tt, func() bool { return inspectorPaneOpen(state, sidePaneFileID) && tt.HasText("a.txt") })
+		waitFor(t, tt, func() bool { return inspectorPaneOpen(state, sidePaneFileID) && hasText(tt, "a.txt") })
 		settleAccessFrames(tt)
 		assertButtonsHaveNames(t, tt)
 		inspectorClose(state)

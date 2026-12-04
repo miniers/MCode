@@ -52,7 +52,7 @@ func TestQuickReplies_ClickFillsDraftWithoutSending(t *testing.T) {
 	t.Cleanup(s.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("快捷一") })
+	waitFor(t, tt, func() bool { return hasText(tt, "快捷一") })
 
 	if err := tt.Click("快捷一"); err != nil {
 		t.Fatalf("点击快捷回复失败: %v", err)
@@ -72,7 +72,7 @@ func TestQuickReplies_ClickFillsDraftWithoutSending(t *testing.T) {
 	}
 
 	// 草稿非空后这一行不再出现（按计划只在空草稿空闲时提示）。
-	waitFor(t, tt, func() bool { return !tt.HasText("快捷一") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "快捷一") })
 }
 
 // TestQuickRepliesVisibleRules 验证显示条件：无历史消息、运行中、草稿非空都不显示。

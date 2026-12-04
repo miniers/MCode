@@ -34,7 +34,7 @@ func Test模型选择浮层_供应商分组不显示系列标题(t *testing.T) {
 	items := modelPickerProviderGroupItems()
 	tt := modelPickerProviderGroupTester(t, items, "")
 	for _, text := range []string{"Claude Code", "agy", "Sonnet", "模型甲", "模型乙", "模型丙"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("缺少供应商或模型 %q: %v", text, tt.Texts())
 		}
 	}
@@ -47,10 +47,10 @@ func Test模型选择浮层_供应商分组不显示系列标题(t *testing.T) {
 
 func Test模型选择浮层_搜索隐藏无匹配供应商(t *testing.T) {
 	tt := modelPickerProviderGroupTester(t, modelPickerProviderGroupItems(), "sonnet")
-	if !tt.HasText("Claude Code") || !tt.HasText("Sonnet") {
+	if !hasText(tt, "Claude Code") || !hasText(tt, "Sonnet") {
 		t.Fatalf("单个匹配供应商仍应显示组头和模型: %v", tt.Texts())
 	}
-	if tt.HasText("agy") || tt.HasText("模型甲") || tt.HasText("模型乙") || tt.HasText("模型丙") {
+	if hasText(tt, "agy") || hasText(tt, "模型甲") || hasText(tt, "模型乙") || hasText(tt, "模型丙") {
 		t.Fatalf("无匹配供应商应整组隐藏: %v", tt.Texts())
 	}
 }
@@ -62,7 +62,7 @@ func Test模型选择浮层_未指定供应商保留分段和系列标题(t *tes
 	}
 	tt := modelPickerProviderGroupTester(t, items, "")
 	for _, text := range []string{"Claude Code", "agy", "Sonnet", "模型甲", "模型乙", "模型丙", "Claude", "GPT", "其他"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("旧模式应保留分段、系列和模型 %q: %v", text, tt.Texts())
 		}
 	}
@@ -161,9 +161,9 @@ func Test添加收藏浮层_隐藏关闭和空模型供应商(t *testing.T) {
 	}, 640, 800)
 	waitModelsPageLoaded(t, tt, state)
 	clickWhenSettled(t, tt, "添加收藏")
-	waitFor(t, tt, func() bool { return tt.HasText("Claude Code") && tt.HasText("Sonnet") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Claude Code") && hasText(tt, "Sonnet") })
 	for _, text := range []string{"Codex", "关闭的模型", "空模型供应商"} {
-		if tt.HasText(text) {
+		if hasText(tt, text) {
 			t.Fatalf("关闭或没有模型的供应商应整组隐藏 %q: %v", text, tt.Texts())
 		}
 	}

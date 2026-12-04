@@ -55,16 +55,16 @@ func TestRenderBackgroundWaitBar(t *testing.T) {
 	if _, ok := tt.Find("等待后台任务"); !ok {
 		t.Fatalf("等待条应带「等待后台任务」Label，当前文本 %v", tt.Texts())
 	}
-	if !tt.HasText("等待 1 个后台任务") {
+	if !hasText(tt, "等待 1 个后台任务") {
 		t.Fatalf("等待条应显示后台任务数，当前文本 %v", tt.Texts())
 	}
-	if !tt.HasText("npm run build") {
+	if !hasText(tt, "npm run build") {
 		t.Fatalf("等待条应显示最早任务名，当前文本 %v", tt.Texts())
 	}
 	if _, ok := tt.Find(backgroundWaitShimmerLabel); !ok {
 		t.Fatalf("等待条应渲染扫光条，当前文本 %v", tt.Texts())
 	}
-	if tt.HasText("完成后 AI 会自动继续") {
+	if hasText(tt, "完成后 AI 会自动继续") {
 		t.Fatalf("等待条不应再重复续跑提示，当前文本 %v", tt.Texts())
 	}
 
@@ -79,7 +79,7 @@ func TestRenderBackgroundWaitBar(t *testing.T) {
 	if _, ok := empty.Find("等待后台任务"); ok {
 		t.Fatalf("没有后台项时不应渲染等待条，当前文本 %v", empty.Texts())
 	}
-	if empty.HasText("等待") {
+	if hasText(empty, "等待") {
 		t.Fatalf("没有后台项时不应出现等待文案，当前文本 %v", empty.Texts())
 	}
 }
@@ -98,7 +98,7 @@ func TestRenderBackgroundWaitBarCount(t *testing.T) {
 		tt.Frame()
 	}
 
-	if !tt.HasText("等待 2 个后台任务") {
+	if !hasText(tt, "等待 2 个后台任务") {
 		t.Fatalf("等待条应显示后台任务总数，当前文本 %v", tt.Texts())
 	}
 	for _, text := range tt.Texts() {
@@ -124,16 +124,16 @@ func TestRenderBackgroundWaitBarHasNoHint(t *testing.T) {
 
 	// 回合结束后仍在跑的命令：不显示提示。
 	commands := render(backgroundTasksTestCommand("c1", 1, "running"))
-	if !commands.HasText("等待 1 个后台任务") {
+	if !hasText(commands, "等待 1 个后台任务") {
 		t.Fatalf("等待条应显示后台命令，当前文本 %v", commands.Texts())
 	}
-	if commands.HasText("完成后 AI 会自动继续") {
+	if hasText(commands, "完成后 AI 会自动继续") {
 		t.Fatalf("后台命令不应显示续跑提示，当前文本 %v", commands.Texts())
 	}
 
 	// provider 托管的后台任务：同样不显示提示。
 	tasks := render(backgroundTasksTestBackground("bg1"))
-	if tasks.HasText("完成后 AI 会自动继续") {
+	if hasText(tasks, "完成后 AI 会自动继续") {
 		t.Fatalf("等待条不应显示续跑提示，当前文本 %v", tasks.Texts())
 	}
 }
@@ -175,5 +175,5 @@ func TestBackgroundTaskExpandedCommandAndProcess(t *testing.T) {
 	}
 	// 进程行只在悬停 CPU 仪表时出现在浮层里。
 	commandCardHover(t, tt, "资源占用")
-	waitFor(t, tt, func() bool { return tt.HasText("compiler") })
+	waitFor(t, tt, func() bool { return hasText(tt, "compiler") })
 }

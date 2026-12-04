@@ -46,9 +46,9 @@ func artifactsPaneTester(s *chatState, width int) *ui.Tester {
 func TestArtifactsPaneGroupsSortedByUpdatedAt(t *testing.T) {
 	s, _ := artifactsPaneTestState(t, artifactsPaneTestItems())
 	tt := artifactsPaneTester(s, 420)
-	waitFor(t, tt, func() bool { return tt.HasText("报告A") && tt.HasText("报告B") && tt.HasText("报告C") })
+	waitFor(t, tt, func() bool { return hasText(tt, "报告A") && hasText(tt, "报告B") && hasText(tt, "报告C") })
 
-	if !tt.HasText("本会话") || !tt.HasText("全部") {
+	if !hasText(tt, "本会话") || !hasText(tt, "全部") {
 		t.Fatalf("应同时有「本会话」「全部」分组，Texts=%v", tt.Texts())
 	}
 	s.artifacts.mu.Lock()
@@ -71,8 +71,8 @@ func TestArtifactsPaneHidesSessionGroupWhenEmpty(t *testing.T) {
 	items[1].OwnerSession = ""
 	s, _ := artifactsPaneTestState(t, items)
 	tt := artifactsPaneTester(s, 420)
-	waitFor(t, tt, func() bool { return tt.HasText("报告A") })
-	if tt.HasText("本会话") {
+	waitFor(t, tt, func() bool { return hasText(tt, "报告A") })
+	if hasText(tt, "本会话") {
 		t.Fatalf("本会话没有作品时不应显示该分组，Texts=%v", tt.Texts())
 	}
 }
@@ -80,7 +80,7 @@ func TestArtifactsPaneHidesSessionGroupWhenEmpty(t *testing.T) {
 func TestArtifactsPaneClickOpensArtifact(t *testing.T) {
 	s, client := artifactsPaneTestState(t, artifactsPaneTestItems())
 	tt := artifactsPaneTester(s, 420)
-	waitFor(t, tt, func() bool { return tt.HasText("报告B") })
+	waitFor(t, tt, func() bool { return hasText(tt, "报告B") })
 	if err := tt.Click("报告B"); err != nil {
 		t.Fatalf("点击作品行失败: %v", err)
 	}
@@ -94,26 +94,26 @@ func TestArtifactsPaneClickOpensArtifact(t *testing.T) {
 func TestArtifactsPaneSearchFilters(t *testing.T) {
 	s, _ := artifactsPaneTestState(t, artifactsPaneTestItems())
 	tt := artifactsPaneTester(s, 420)
-	waitFor(t, tt, func() bool { return tt.HasText("报告A") })
+	waitFor(t, tt, func() bool { return hasText(tt, "报告A") })
 
 	s.artifactsSetQuery("白板")
-	waitFor(t, tt, func() bool { return tt.HasText("报告B") && !tt.HasText("报告A") && !tt.HasText("报告C") })
+	waitFor(t, tt, func() bool { return hasText(tt, "报告B") && !hasText(tt, "报告A") && !hasText(tt, "报告C") })
 
 	s.artifactsSetQuery("不存在的作品")
-	waitFor(t, tt, func() bool { return tt.HasText("没有匹配的作品") })
+	waitFor(t, tt, func() bool { return hasText(tt, "没有匹配的作品") })
 }
 
 func TestArtifactsPaneEmptyState(t *testing.T) {
 	s, _ := artifactsPaneTestState(t, nil)
 	tt := artifactsPaneTester(s, 420)
-	waitFor(t, tt, func() bool { return tt.HasText("还没有作品") })
+	waitFor(t, tt, func() bool { return hasText(tt, "还没有作品") })
 }
 
 func TestArtifactsPaneErrorThenRetry(t *testing.T) {
 	s, client := artifactsPaneTestState(t, artifactsPaneTestItems())
 	client.listErr = errors.New("daemon unavailable")
 	tt := artifactsPaneTester(s, 420)
-	waitFor(t, tt, func() bool { return tt.HasText("无法读取作品列表") })
+	waitFor(t, tt, func() bool { return hasText(tt, "无法读取作品列表") })
 
 	// 失败后不自动重试。
 	for i := 0; i < 5; i++ {
@@ -130,7 +130,7 @@ func TestArtifactsPaneErrorThenRetry(t *testing.T) {
 	if err := tt.Click("重试"); err != nil {
 		t.Fatalf("点击重试失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("报告A") })
+	waitFor(t, tt, func() bool { return hasText(tt, "报告A") })
 }
 
 func TestArtifactsPaneChangedRefetches(t *testing.T) {
@@ -139,13 +139,13 @@ func TestArtifactsPaneChangedRefetches(t *testing.T) {
 	registerChatWindow(window, s)
 	defer unregisterChatWindow(window)
 	tt := artifactsPaneTester(s, 420)
-	waitFor(t, tt, func() bool { return tt.HasText("报告B") })
+	waitFor(t, tt, func() bool { return hasText(tt, "报告B") })
 
 	client.mu.Lock()
 	client.listItems = artifactsPaneTestItems()
 	client.mu.Unlock()
 	NotifyOpenArtifactsChanged()
-	waitFor(t, tt, func() bool { return tt.HasText("报告A") && tt.HasText("报告C") })
+	waitFor(t, tt, func() bool { return hasText(tt, "报告A") && hasText(tt, "报告C") })
 	if n := client.listCalls.Load(); n != 2 {
 		t.Fatalf("一次变化通知应只重拉一次，OpenArtifactList 被调用 %d 次", n)
 	}
@@ -154,11 +154,11 @@ func TestArtifactsPaneChangedRefetches(t *testing.T) {
 func TestArtifactsPaneNarrowHidesTypePill(t *testing.T) {
 	s, _ := artifactsPaneTestState(t, artifactsPaneTestItems())
 	wide := artifactsPaneTester(s, 480)
-	waitFor(t, wide, func() bool { return wide.HasText("报告A") && wide.HasText("幻灯片") })
+	waitFor(t, wide, func() bool { return hasText(wide, "报告A") && hasText(wide, "幻灯片") })
 
 	narrow := artifactsPaneTester(s, 320)
-	waitFor(t, narrow, func() bool { return narrow.HasText("报告A") })
-	if narrow.HasText("幻灯片") {
+	waitFor(t, narrow, func() bool { return hasText(narrow, "报告A") })
+	if hasText(narrow, "幻灯片") {
 		t.Fatalf("窄栏不应显示类型胶囊，Texts=%v", narrow.Texts())
 	}
 }
@@ -166,7 +166,7 @@ func TestArtifactsPaneNarrowHidesTypePill(t *testing.T) {
 func TestArtifactsPaneIdleRequestsNoFrames(t *testing.T) {
 	s, _ := artifactsPaneTestState(t, artifactsPaneTestItems())
 	tt := artifactsPaneTester(s, 420)
-	waitFor(t, tt, func() bool { return tt.HasText("报告A") })
+	waitFor(t, tt, func() bool { return hasText(tt, "报告A") })
 	for i := 0; i < 40; i++ {
 		tt.Advance(100 * time.Millisecond)
 		tt.Frame()

@@ -39,7 +39,7 @@ func TestKanbanDetailDiscardsSlowPreviousResponse(t *testing.T) {
 	b := KanbanTask{ID: "b", ProjectID: "p1", Title: "任务 B", ThreadID: "thread-b", Status: "todo", Column: "todo"}
 	fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{a, b}})
 	tt, s := newWorkspaceTester(t, fake, "tasks")
-	waitFor(t, tt, func() bool { return tt.HasText(a.Title) })
+	waitFor(t, tt, func() bool { return hasText(tt, a.Title) })
 	s.openTaskDetail(a)
 	waitFor(t, tt, func() bool { _, ok := tt.Find("kanban-detail-tab-session"); return ok })
 	if err := tt.Click("kanban-detail-tab-session"); err != nil {
@@ -54,11 +54,11 @@ func TestKanbanDetailDiscardsSlowPreviousResponse(t *testing.T) {
 		}
 	})
 	s.openTaskDetail(b)
-	waitFor(t, tt, func() bool { return tt.HasText(b.Title) })
+	waitFor(t, tt, func() bool { return hasText(tt, b.Title) })
 	if err := tt.Click("kanban-detail-tab-session"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("新响应 B") })
+	waitFor(t, tt, func() bool { return hasText(tt, "新响应 B") })
 	tt.Frame()
 	release.Do(func() { close(fake.release) })
 	ws := getWorkspaceState(s)
@@ -76,7 +76,7 @@ func TestKanbanDetailDiscardsSlowPreviousResponse(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	tt.Frame()
-	if tt.HasText("旧响应 A") || !tt.HasText("新响应 B") {
+	if hasText(tt, "旧响应 A") || !hasText(tt, "新响应 B") {
 		t.Fatal("旧响应覆盖了当前任务")
 	}
 }
@@ -93,7 +93,7 @@ func TestKanbanDetailDoubleAcceptOnlyOneRequest(t *testing.T) {
 	task := KanbanTask{ID: "double", ProjectID: "p1", Title: "双击", Status: "review", Column: "review", CanReview: true, CanApprove: true}
 	fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{task}})
 	tt, s := newWorkspaceTester(t, fake, "tasks")
-	waitFor(t, tt, func() bool { return tt.HasText(task.Title) })
+	waitFor(t, tt, func() bool { return hasText(tt, task.Title) })
 	s.openTaskDetail(task)
 	waitFor(t, tt, func() bool { _, ok := tt.Find("kanban-task-detail-accept"); return ok })
 	if err := tt.Click("kanban-task-detail-accept"); err != nil {
@@ -115,7 +115,7 @@ func TestKanbanDetailBusyMenuActionsUnavailable(t *testing.T) {
 	kanbanMu.Lock()
 	ks.doneExpanded = true
 	kanbanMu.Unlock()
-	waitFor(t, tt, func() bool { return tt.HasText(task.Title) })
+	waitFor(t, tt, func() bool { return hasText(tt, task.Title) })
 	s.openTaskDetail(task)
 	if !beginKanbanTask(ks, task.ID) {
 		t.Fatal("无法设置忙碌状态")
@@ -149,13 +149,13 @@ func TestKanbanDetailMergeFailureKeepsPanel(t *testing.T) {
 	task := KanbanTask{ID: "merge", ProjectID: "p1", Title: "合并任务", Status: "review", Column: "review", CanReview: true, CanApprove: true}
 	fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{task}})
 	tt, s := newWorkspaceTester(t, &mergeFailedClient{fake}, "tasks")
-	waitFor(t, tt, func() bool { return tt.HasText(task.Title) })
+	waitFor(t, tt, func() bool { return hasText(tt, task.Title) })
 	s.openTaskDetail(task)
 	waitFor(t, tt, func() bool { _, ok := tt.Find("kanban-task-detail-accept"); return ok })
 	if err := tt.Click("kanban-task-detail-accept"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("合并失败: 存在冲突") })
+	waitFor(t, tt, func() bool { return hasText(tt, "合并失败: 存在冲突") })
 	kanbanMu.Lock()
 	defer kanbanMu.Unlock()
 	if kanbanStates[s].detailTaskID != task.ID {
@@ -167,7 +167,7 @@ func TestKanbanDetailMissingTaskIsVisible(t *testing.T) {
 	fake := NewFakeClient()
 	tt, s := newWorkspaceTester(t, fake, "tasks")
 	s.openTaskDetail(KanbanTask{ID: "missing"})
-	waitFor(t, tt, func() bool { return tt.HasText("任务已不存在") })
+	waitFor(t, tt, func() bool { return hasText(tt, "任务已不存在") })
 }
 
 func TestKanbanDetailSheetAndPanelShareContent(t *testing.T) {
@@ -179,9 +179,9 @@ func TestKanbanDetailSheetAndPanelShareContent(t *testing.T) {
 		tt := ui.NewTester(Root(fake, func(state *chatState) { s = state }), float32(width), 800)
 		waitFor(t, tt, func() bool { return s != nil })
 		s.openWorkspace("tasks")
-		waitFor(t, tt, func() bool { return tt.HasText(task.Title) })
+		waitFor(t, tt, func() bool { return hasText(tt, task.Title) })
 		s.openTaskDetail(task)
-		waitFor(t, tt, func() bool { return tt.HasText("验收标准: [你验] 人工验收") })
+		waitFor(t, tt, func() bool { return hasText(tt, "验收标准: [你验] 人工验收") })
 	}
 }
 
@@ -189,7 +189,7 @@ func TestKanbanDetailCloseReturnsFocus(t *testing.T) {
 	fake := NewFakeClient()
 	fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{{ID: "focus", ProjectID: "p1", Title: "焦点任务", Status: "todo", Column: "todo"}}})
 	tt, _ := newWorkspaceTester(t, fake, "tasks")
-	waitFor(t, tt, func() bool { return tt.HasText("焦点任务") })
+	waitFor(t, tt, func() bool { return hasText(tt, "焦点任务") })
 	if err := tt.Click("焦点任务"); err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestKanbanDetailNoApproveOrReviewThread(t *testing.T) {
 	fake := NewFakeClient()
 	fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{{ID: "review", ProjectID: "p1", Title: "无批准权限", Status: "review", Column: "review", CanReview: true}}})
 	tt, _ := newWorkspaceTester(t, fake, "tasks")
-	waitFor(t, tt, func() bool { return tt.HasText("无批准权限") })
+	waitFor(t, tt, func() bool { return hasText(tt, "无批准权限") })
 	if err := tt.Click("无批准权限"); err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestKanbanDetailNoApproveOrReviewThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if tt.HasText("评审会话") {
+	if hasText(tt, "评审会话") {
 		t.Fatal("没有评审会话 ID 时不应显示入口")
 	}
 }
@@ -232,7 +232,7 @@ func TestKanbanDetailMoreMenuAndDeleteConfirmation(t *testing.T) {
 	kanbanMu.Lock()
 	ks.doneExpanded = true
 	kanbanMu.Unlock()
-	waitFor(t, tt, func() bool { return tt.HasText(task.Title) })
+	waitFor(t, tt, func() bool { return hasText(tt, task.Title) })
 	s.openTaskDetail(task)
 	waitFor(t, tt, func() bool { _, ok := tt.Find("任务更多操作"); return ok })
 	if err := tt.Click("任务更多操作"); err != nil {
@@ -258,7 +258,7 @@ func TestKanbanDetailMoreMenuAndDeleteConfirmation(t *testing.T) {
 func TestKanbanDetailCloseMissingCard(t *testing.T) {
 	tt, s := newWorkspaceTester(t, NewFakeClient(), "tasks")
 	s.openTaskDetail(KanbanTask{ID: "deleted"})
-	waitFor(t, tt, func() bool { return tt.HasText("任务已不存在") })
+	waitFor(t, tt, func() bool { return hasText(tt, "任务已不存在") })
 	if err := tt.Click("kanban-task-detail-close"); err != nil {
 		t.Fatal(err)
 	}

@@ -52,13 +52,13 @@ func TestVirtualListP1ConflictAndConsole(t *testing.T) {
 		}, 640, 320)
 		tt.Frame()
 
-		if !tt.HasText("conflict-ours-0") {
+		if !hasText(tt, "conflict-ours-0") {
 			t.Fatal("顶部冲突行未渲染")
 		}
-		if !tt.HasText("第 1/2 处") {
+		if !hasText(tt, "第 1/2 处") {
 			t.Fatal("顶部冲突操作条未渲染")
 		}
-		if tt.HasText("line-195") {
+		if hasText(tt, "line-195") {
 			t.Fatal("远超视口的第 195 行不应被渲染")
 		}
 
@@ -107,10 +107,10 @@ func TestVirtualListP1ConflictAndConsole(t *testing.T) {
 		if rendered == 0 || rendered >= 150 {
 			t.Fatalf("控制台日志应虚拟化渲染，当前渲染条数=%d", rendered)
 		}
-		if !tt.HasText("console-msg-150") {
+		if !hasText(tt, "console-msg-150") {
 			t.Fatal("FollowEnd 默认滚底后应渲染末尾条目 console-msg-150")
 		}
-		if tt.HasText("console-msg-001") {
+		if hasText(tt, "console-msg-001") {
 			t.Fatal("视口外顶部条目 console-msg-001 不应被渲染")
 		}
 
@@ -129,13 +129,13 @@ func TestVirtualListP1ConflictAndConsole(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Advance(DurSheet + 50*time.Millisecond)
-		if !tt.HasText("console-msg-149") {
+		if !hasText(tt, "console-msg-149") {
 			t.Fatal("切换到 log 过滤后应显示 console-msg-149")
 		}
-		if tt.HasText("console-msg-150") {
+		if hasText(tt, "console-msg-150") {
 			t.Fatal("切换到 log 过滤后不应显示 error 条目 console-msg-150")
 		}
-		if tt.HasText("console-msg-001") {
+		if hasText(tt, "console-msg-001") {
 			t.Fatal("过滤后视口外条目 console-msg-001 仍不应被渲染")
 		}
 	})

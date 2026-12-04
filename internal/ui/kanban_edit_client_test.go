@@ -73,7 +73,7 @@ func TestKanbanDetailTitleEditUpdatesClientAndBoard(t *testing.T) {
 	waitFor(t, tt, func() bool { return len(fake.updateCalls) == 1 })
 	s.applyWorkspaceUpdates()
 	tt.Frame()
-	if !tt.HasText("新标题") {
+	if !hasText(tt, "新标题") {
 		t.Fatalf("本地看板标题未更新: %v", tt.Texts())
 	}
 	if fake.updateCalls[0].Title == nil || *fake.updateCalls[0].Title != "新标题" {
@@ -90,7 +90,7 @@ func TestKanbanDetailTitleEditEscapeAndUnchangedDoNotCall(t *testing.T) {
 	waitFor(t, tt, func() bool { _, ok := tt.Find("任务标题"); return ok })
 	tt.Type("丢弃")
 	tt.Key(0, ui.KeyEscape)
-	waitFor(t, tt, func() bool { return tt.HasText(task.Title) })
+	waitFor(t, tt, func() bool { return hasText(tt, task.Title) })
 	if len(fake.updateCalls) != 0 {
 		t.Fatalf("Esc 不应调用 UpdateTask: %+v", fake.updateCalls)
 	}
@@ -150,7 +150,7 @@ func TestKanbanDetailEmptyTitleCancelsOnBlur(t *testing.T) {
 		tt.Frame()
 	}
 	ks := getKanbanState(s)
-	if ks.detailEditField != "" || ks.detailEditHadFocus || !tt.HasText(task.Title) || len(fake.updateCalls) != 0 || tt.FrameRequested() {
+	if ks.detailEditField != "" || ks.detailEditHadFocus || !hasText(tt, task.Title) || len(fake.updateCalls) != 0 || tt.FrameRequested() {
 		t.Fatalf("空标题未取消: field=%q focus=%v calls=%d pending=%v", ks.detailEditField, ks.detailEditHadFocus, len(fake.updateCalls), tt.FrameRequested())
 	}
 }
@@ -173,7 +173,7 @@ func TestKanbanDetailEditSuccessDoesNotReload(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		tt.Frame()
 	}
-	if ks.detailLoadID != loadID || !tt.HasText("新标题") {
+	if ks.detailLoadID != loadID || !hasText(tt, "新标题") {
 		t.Fatalf("编辑后详情被重载: loadID=%d, 原值=%d", ks.detailLoadID, loadID)
 	}
 }
@@ -235,19 +235,19 @@ func TestKanbanNudgeTaskAgentCallsClient(t *testing.T) {
 	fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{task}})
 
 	tt, _ := newWorkspaceTester(t, fake, "tasks")
-	waitFor(t, tt, func() bool { return tt.HasText(task.Title) })
+	waitFor(t, tt, func() bool { return hasText(tt, task.Title) })
 	hoverKanbanCard(t, tt, task.Title)
 
 	if err := tt.Click("kanban-task-" + task.ID + "-more"); err != nil {
 		t.Fatalf("click rescue menu failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("提醒 Agent") })
+	waitFor(t, tt, func() bool { return hasText(tt, "提醒 Agent") })
 	if err := tt.Click("kanban-task-rescue-nudge-" + task.ID); err != nil {
 		t.Fatalf("click nudge failed: %v", err)
 	}
 
 	waitFor(t, tt, func() bool {
-		return len(fake.nudgeCallSnapshot()) == 1 && tt.HasText("已提醒 Agent")
+		return len(fake.nudgeCallSnapshot()) == 1 && hasText(tt, "已提醒 Agent")
 	})
 	calls := fake.nudgeCallSnapshot()
 	if calls[0].TaskID != task.ID || calls[0].Revision != task.Revision {
@@ -273,13 +273,13 @@ func TestKanbanDeleteConfirmCallsClient(t *testing.T) {
 	fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{task}})
 
 	tt, _ := newWorkspaceTester(t, fake, "tasks")
-	waitFor(t, tt, func() bool { return tt.HasText(task.Title) })
+	waitFor(t, tt, func() bool { return hasText(tt, task.Title) })
 	hoverKanbanCard(t, tt, task.Title)
 
 	if err := tt.Click("kanban-task-" + task.ID + "-more"); err != nil {
 		t.Fatalf("click rescue menu failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("删除") })
+	waitFor(t, tt, func() bool { return hasText(tt, "删除") })
 	for _, action := range []string{"nudge", "interrupt", "delete"} {
 		if _, ok := tt.Find("kanban-task-rescue-" + action + "-" + task.ID); !ok {
 			t.Fatalf("进行中任务缺少 %s 按钮", action)
@@ -288,14 +288,14 @@ func TestKanbanDeleteConfirmCallsClient(t *testing.T) {
 	if err := tt.Click("kanban-task-rescue-delete-" + task.ID); err != nil {
 		t.Fatalf("click delete failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("删除该任务？") && tt.HasText("此操作不可撤销") })
+	waitFor(t, tt, func() bool { return hasText(tt, "删除该任务？") && hasText(tt, "此操作不可撤销") })
 	callsBefore := fake.KanbanBoardCalls()
 	if err := tt.Click("kanban-task-delete-confirm-yes-" + task.ID); err != nil {
 		t.Fatalf("click delete confirm failed: %v", err)
 	}
 
 	waitFor(t, tt, func() bool {
-		return len(fake.deleteCallSnapshot()) == 1 && tt.HasText("已删除任务") &&
+		return len(fake.deleteCallSnapshot()) == 1 && hasText(tt, "已删除任务") &&
 			fake.KanbanBoardCalls() > callsBefore
 	})
 	calls := fake.deleteCallSnapshot()
@@ -323,7 +323,7 @@ func TestKanbanDoneTaskDeleteConfirmCallsClient(t *testing.T) {
 	kanbanMu.Unlock()
 	s.invalidate()
 	tt.Resize(2400, 1000)
-	waitFor(t, tt, func() bool { return tt.HasText(task.Title) })
+	waitFor(t, tt, func() bool { return hasText(tt, task.Title) })
 	hoverKanbanCard(t, tt, task.Title)
 	if _, ok := tt.Find("kanban-task-" + task.ID + "-more"); !ok {
 		t.Fatal("已完成任务缺少更多按钮")
@@ -343,7 +343,7 @@ func TestKanbanDoneTaskDeleteConfirmCallsClient(t *testing.T) {
 	if err := tt.Click("kanban-task-rescue-delete-" + task.ID); err != nil {
 		t.Fatalf("click delete failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("删除该任务？") && tt.HasText("此操作不可撤销") })
+	waitFor(t, tt, func() bool { return hasText(tt, "删除该任务？") && hasText(tt, "此操作不可撤销") })
 	if err := tt.Click("kanban-task-delete-confirm-yes-" + task.ID); err != nil {
 		t.Fatalf("click delete confirm failed: %v", err)
 	}
@@ -369,25 +369,25 @@ func TestKanbanDeleteFailureToast(t *testing.T) {
 	fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{task}})
 
 	tt, _ := newWorkspaceTester(t, fake, "tasks")
-	waitFor(t, tt, func() bool { return tt.HasText(task.Title) })
+	waitFor(t, tt, func() bool { return hasText(tt, task.Title) })
 	hoverKanbanCard(t, tt, task.Title)
 
 	if err := tt.Click("kanban-task-" + task.ID + "-more"); err != nil {
 		t.Fatalf("click rescue menu failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("删除") })
+	waitFor(t, tt, func() bool { return hasText(tt, "删除") })
 	if err := tt.Click("kanban-task-rescue-delete-" + task.ID); err != nil {
 		t.Fatalf("click delete failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("删除该任务？") && tt.HasText("此操作不可撤销") })
+	waitFor(t, tt, func() bool { return hasText(tt, "删除该任务？") && hasText(tt, "此操作不可撤销") })
 	if err := tt.Click("kanban-task-delete-confirm-yes-" + task.ID); err != nil {
 		t.Fatalf("click delete confirm failed: %v", err)
 	}
 
 	waitFor(t, tt, func() bool {
-		return len(fake.deleteCallSnapshot()) == 1 && tt.HasText("删除任务失败：看板暂时不可用")
+		return len(fake.deleteCallSnapshot()) == 1 && hasText(tt, "删除任务失败：看板暂时不可用")
 	})
-	if tt.HasText("已删除任务") {
+	if hasText(tt, "已删除任务") {
 		t.Fatal("删除失败不应提示「已删除任务」")
 	}
 }

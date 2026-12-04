@@ -48,7 +48,7 @@ func TestSidebarStatusSlotShowsSingleMarker(t *testing.T) {
 	state, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("全部标记都在") && tt.HasText("什么都没有")
+		return hasText(tt, "全部标记都在") && hasText(tt, "什么都没有")
 	})
 
 	// 待审批行尾是警示三角，带「等你审批」无障碍标签（不再是黄色圆点）。
@@ -104,9 +104,9 @@ func TestSidebarStatusSlotPinnedOnly(t *testing.T) {
 
 	state, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("只置顶的会话") })
+	waitFor(t, tt, func() bool { return hasText(tt, "只置顶的会话") })
 
-	if tt.HasText(formatRelativeTime(activity)) {
+	if hasText(tt, formatRelativeTime(activity)) {
 		t.Fatalf("pinned thread should hide the relative time, texts: %q", tt.Texts())
 	}
 
@@ -141,14 +141,14 @@ func TestSidebarStatusSlotExplainsReason(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("等待审批的会话") && tt.HasText("正在运行的会话")
+		return hasText(tt, "等待审批的会话") && hasText(tt, "正在运行的会话")
 	})
 
-	if !tt.HasText("等你审批") {
+	if !hasText(tt, "等你审批") {
 		t.Fatalf("pending thread should have 等你审批 accessibility label, texts: %q", tt.Texts())
 	}
 	// 「运行 3 分钟」只可能来自行尾文案，不会和分组头的「运行中  1」或底栏汇总混淆。
-	if !tt.HasText("运行 3 分钟") {
+	if !hasText(tt, "运行 3 分钟") {
 		t.Fatalf("running thread should show 运行 3 分钟 text, texts: %q", tt.Texts())
 	}
 
@@ -204,7 +204,7 @@ func TestSidebarStatusSlotWaitingBackground(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("两个后台任务") && tt.HasText("后台 2")
+		return hasText(tt, "两个后台任务") && hasText(tt, "后台 2")
 	})
 
 	// 行尾用「等待后台任务」作为无障碍标签，按标签即可定位时钟与文案。
@@ -225,7 +225,7 @@ func TestSidebarStatusSlotWaitingBackground(t *testing.T) {
 	if texts["后台 3"] != 0 {
 		t.Fatalf("pending thread must not render the waiting marker, texts: %q", tt.Texts())
 	}
-	if !tt.HasText("运行 2 分钟") {
+	if !hasText(tt, "运行 2 分钟") {
 		t.Fatalf("running thread should still show its running label, texts: %q", tt.Texts())
 	}
 

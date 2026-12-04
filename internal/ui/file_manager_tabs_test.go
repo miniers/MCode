@@ -102,7 +102,7 @@ func TestFileManagerTemporaryTabReplaced(t *testing.T) {
 		"a.txt": {Path: "a.txt", Kind: "text", Text: "hello", TotalSize: 5},
 		"b.txt": {Path: "b.txt", Kind: "text", Text: "world", TotalSize: 5},
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	openTestFileManagerFile(t, s, "a.txt", false)
 	waitForFileManagerText(t, tt, s, "a.txt", "hello")
@@ -131,7 +131,7 @@ func TestFileManagerPinnedTabNotReplaced(t *testing.T) {
 		"a.txt": {Path: "a.txt", Kind: "text", Text: "hello", TotalSize: 5},
 		"b.txt": {Path: "b.txt", Kind: "text", Text: "world", TotalSize: 5},
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	openTestFileManagerFile(t, s, "a.txt", true)
 	waitForFileManagerText(t, tt, s, "a.txt", "hello")
@@ -153,7 +153,7 @@ func TestFileManagerTabDedupAndPin(t *testing.T) {
 	fake.SetFileContents(map[string]FileContent{
 		"a.txt": {Path: "a.txt", Kind: "text", Text: "hello", TotalSize: 5},
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	openTestFileManagerFile(t, s, "a.txt", false)
 	openTestFileManagerFile(t, s, "a.txt", false)
@@ -177,7 +177,7 @@ func TestFileManagerCloseTabActivatesNeighbor(t *testing.T) {
 		"b.txt": {Path: "b.txt", Kind: "text", Text: "world", TotalSize: 5},
 		"c.txt": {Path: "c.txt", Kind: "text", Text: "again", TotalSize: 5},
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	for _, path := range []string{"a.txt", "b.txt", "c.txt"} {
 		openTestFileManagerFile(t, s, path, true)
@@ -205,13 +205,13 @@ func TestFileManagerCloseTabActivatesNeighbor(t *testing.T) {
 	if !isFileManagerOpen(s) {
 		t.Fatal("关完最后一个 tab 后文件面板应保持打开")
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("sub") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sub") })
 }
 
 // 外部入口打开的最后一个 tab 关掉后回到文件树，侧栏保持打开。
 func TestFileManagerCloseLastExternalTabReturnsToTree(t *testing.T) {
 	_, s, tt := openFileManagerForTest(t)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	openTestFileManagerFileExternal(t, s, "a.txt")
 	waitForFileManagerText(t, tt, s, "a.txt", "hello")
@@ -223,7 +223,7 @@ func TestFileManagerCloseLastExternalTabReturnsToTree(t *testing.T) {
 	if paths, _, _, _, _, showList := fileManagerTabsForTest(s); len(paths) != 0 || !showList {
 		t.Fatalf("关掉最后一个 tab 后应回到树，得到 %v / showList=%v", paths, showList)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("sub") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sub") })
 }
 
 // 从侧栏打开的最后一个 tab 关掉后回到目录列表，面板保持打开。
@@ -237,7 +237,7 @@ func TestFileManagerCloseLastListTabKeepsPanel(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, s, tt := openFileManagerForTest(t)
-			waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+			waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 			openTestFileManagerFile(t, s, "a.txt", tc.pin)
 			waitForFileManagerText(t, tt, s, "a.txt", "hello")
@@ -264,7 +264,7 @@ func TestFileManagerCloseExternalTabBeforeListTab(t *testing.T) {
 		"a.txt": {Path: "a.txt", Kind: "text", Text: "hello", TotalSize: 5},
 		"b.txt": {Path: "b.txt", Kind: "text", Text: "world", TotalSize: 5},
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	openTestFileManagerFileExternal(t, s, "b.txt")
 	waitForFileManagerText(t, tt, s, "b.txt", "world")
@@ -298,7 +298,7 @@ func TestFileManagerSplitTabs(t *testing.T) {
 		"b.txt": {Path: "b.txt", Kind: "text", Text: "world", TotalSize: 5},
 		"c.txt": {Path: "c.txt", Kind: "text", Text: "again", TotalSize: 5},
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	for _, path := range []string{"a.txt", "b.txt", "c.txt"} {
 		openTestFileManagerFile(t, s, path, true)
@@ -340,7 +340,7 @@ func TestFileManagerSplitSingleTab(t *testing.T) {
 	fake.SetFileContents(map[string]FileContent{
 		"a.txt": {Path: "a.txt", Kind: "text", Text: "hello", TotalSize: 5},
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	openTestFileManagerFile(t, s, "a.txt", true)
 	s.splitFileManager()
@@ -362,7 +362,7 @@ func TestFileManagerSplitUI(t *testing.T) {
 		"a.txt":    {Path: "a.txt", Kind: "text", Text: "hello", TotalSize: 5},
 		"sub/b.go": {Path: "sub/b.go", Kind: "text", Text: "world", TotalSize: 5},
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	openTestFileManagerFile(t, s, "a.txt", true)
 	openTestFileManagerFile(t, s, "sub/b.go", true)
@@ -378,7 +378,7 @@ func TestFileManagerSplitUI(t *testing.T) {
 	if err := tt.Click("返回文件树"); err != nil {
 		t.Fatalf("click back button failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("sub") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sub") })
 	if paths, _, _, _, _, _ := fileManagerTabsForTest(s); len(paths) != 2 {
 		t.Fatalf("返回文件树后应保留 tab，得到 %v", paths)
 	}
@@ -386,7 +386,7 @@ func TestFileManagerSplitUI(t *testing.T) {
 	if err := tt.Click("sub"); err != nil {
 		t.Fatalf("click sub dir failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("b.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "b.go") })
 	tt.Advance(motionUnfold + time.Second)
 	if err := tt.Click("b.go"); err != nil {
 		t.Fatalf("click file row failed: %v", err)
@@ -403,7 +403,7 @@ func TestFileManagerSessionSwitchClearsTabs(t *testing.T) {
 	fake.SetFileContents(map[string]FileContent{
 		"a.txt": {Path: "a.txt", Kind: "text", Text: "hello", TotalSize: 5},
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	openTestFileManagerFile(t, s, "a.txt", true)
 	threadID, _ := getSelectedThreadWorkDir(s)
@@ -455,7 +455,7 @@ func TestFileManagerMergedHeader(t *testing.T) {
 	s, root := buildRoot(fake)
 	defer s.close()
 	tt := ui.NewTester(root, 1500, 700)
-	waitFor(t, tt, func() bool { return threadReady(s) && tt.HasText("测试会话1") })
+	waitFor(t, tt, func() bool { return threadReady(s) && hasText(tt, "测试会话1") })
 
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	waitFor(t, tt, func() bool { return isFileManagerOpen(s) })
@@ -484,7 +484,7 @@ func TestFileManagerMergedHeader(t *testing.T) {
 	if mentionCount != 1 {
 		t.Fatalf("「引用到输入框」按钮数量 = %d，期望恰好 1 个", mentionCount)
 	}
-	if tt.HasText("sub/b.go") {
+	if hasText(tt, "sub/b.go") {
 		t.Fatalf("未拆分时不应显示路径副标题文本，Texts=%v", tt.Texts())
 	}
 
@@ -500,7 +500,7 @@ func TestFileManagerMergedHeader(t *testing.T) {
 		t.Fatalf("点击「拆分」失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("dir1/a.go") && tt.HasText("sub/b.go")
+		return hasText(tt, "dir1/a.go") && hasText(tt, "sub/b.go")
 	})
 }
 
@@ -577,7 +577,7 @@ func TestFileManagerTabDragReorder(t *testing.T) {
 		"b.txt": {Path: "b.txt", Kind: "text", Text: "world", TotalSize: 5},
 		"c.txt": {Path: "c.txt", Kind: "text", Text: "again", TotalSize: 5},
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	for _, path := range []string{"a.txt", "b.txt", "c.txt"} {
 		openTestFileManagerFile(t, s, path, true)

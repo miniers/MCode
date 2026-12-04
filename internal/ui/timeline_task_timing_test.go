@@ -315,7 +315,7 @@ func TestTaskTimingFinishedBlockUI(t *testing.T) {
 	if !hasExactText(tt, wantText) {
 		t.Fatalf("完成行文本不符，want %q，got %v", wantText, tt.Texts())
 	}
-	if tt.HasText("用时 1m 39s ·") {
+	if hasText(tt, "用时 1m 39s ·") {
 		t.Fatalf("完成行不应再把本轮用时当任务用时: %v", tt.Texts())
 	}
 	// 悬停完成行，tooltip 应显示任务起止与本轮用时。

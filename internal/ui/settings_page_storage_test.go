@@ -51,7 +51,7 @@ func TestSettingsStoragePage_GroupsAndDefaultAllSelected(t *testing.T) {
 
 	_, tt := openStorageTestPage(t, fake)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("已删会话残留")
+		return hasText(tt, "已删会话残留")
 	})
 
 	for _, want := range []string{
@@ -64,7 +64,7 @@ func TestSettingsStoragePage_GroupsAndDefaultAllSelected(t *testing.T) {
 		"移到废纸篓（7.5 KB）",
 		"Worktree 清理",
 	} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("页面缺少 %q，实际文本: %v", want, tt.Texts())
 		}
 	}
@@ -83,7 +83,7 @@ func TestSettingsStoragePage_UncheckUpdatesReleasableSize(t *testing.T) {
 
 	_, tt := openStorageTestPage(t, fake)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("7 KB")
+		return hasText(tt, "7 KB")
 	})
 
 	if err := tt.Click("选择 旧备份"); err != nil {
@@ -91,7 +91,7 @@ func TestSettingsStoragePage_UncheckUpdatesReleasableSize(t *testing.T) {
 	}
 	tt.Frame()
 
-	if !tt.HasText("3 KB") || !tt.HasText("移到废纸篓（3 KB）") {
+	if !hasText(tt, "3 KB") || !hasText(tt, "移到废纸篓（3 KB）") {
 		t.Fatalf("取消勾选后可释放大小未更新为 3 KB，实际文本: %v", tt.Texts())
 	}
 
@@ -103,7 +103,7 @@ func TestSettingsStoragePage_UncheckUpdatesReleasableSize(t *testing.T) {
 		t.Fatalf("取消勾选无主补丁失败: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("0 B") {
+	if !hasText(tt, "0 B") {
 		t.Fatalf("全不选后可释放大小应为 0 B，实际文本: %v", tt.Texts())
 	}
 }
@@ -114,11 +114,11 @@ func TestSettingsStoragePage_EmptyState(t *testing.T) {
 
 	_, tt := openStorageTestPage(t, fake)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("没有可清理的内容")
+		return hasText(tt, "没有可清理的内容")
 	})
 
 	for _, forbidden := range []string{"已删会话残留", "无主补丁", "旧备份", "旧日志", "移到废纸篓"} {
-		if tt.HasText(forbidden) {
+		if hasText(tt, forbidden) {
 			t.Fatalf("空态不应显示 %q，实际文本: %v", forbidden, tt.Texts())
 		}
 	}
@@ -136,7 +136,7 @@ func TestSettingsStoragePage_NoNextFrameAfterClockAdvances(t *testing.T) {
 
 	_, tt := openStorageTestPage(t, fake)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("已删会话残留")
+		return hasText(tt, "已删会话残留")
 	})
 
 	// 扫描完成静止后推进时钟，不应再请求下一帧。
@@ -153,7 +153,7 @@ func TestSettingsStoragePage_NoNextFrameAfterClockAdvances(t *testing.T) {
 		t.Fatalf("展开已删会话残留失败: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("media/th-1") {
+	if !hasText(tt, "media/th-1") {
 		t.Fatalf("展开后应显示具体路径 media/th-1，实际文本: %v", tt.Texts())
 	}
 	for i := 0; i < 40; i++ {
@@ -188,7 +188,7 @@ func TestSettingsStoragePage_CleanConfirmAndWorktreeNav(t *testing.T) {
 
 	st, tt := openStorageTestPage(t, fake)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("移到废纸篓（2 KB）")
+		return hasText(tt, "移到废纸篓（2 KB）")
 	})
 
 	if err := tt.Click("移到废纸篓（2 KB）"); err != nil {
@@ -201,7 +201,7 @@ func TestSettingsStoragePage_CleanConfirmAndWorktreeNav(t *testing.T) {
 		t.Fatalf("点击确认弹窗按钮失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return len(fake.StorageCleanCalls()) == 1 && tt.HasText("没有可清理的内容")
+		return len(fake.StorageCleanCalls()) == 1 && hasText(tt, "没有可清理的内容")
 	})
 
 	if err := tt.Click("Worktree 清理"); err != nil {

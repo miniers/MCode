@@ -59,10 +59,10 @@ func TestGitAllTimeline_DirtyOrderAndCleanWorkspace(t *testing.T) {
 	tt := start()
 	gitHistoryWaitLoaded(t, h)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("未提交") && tt.HasText("a.go") && tt.HasText("b.go") && tt.HasText("提交信息") && tt.HasText("最新提交") && tt.HasText("初始提交")
+		return hasText(tt, "未提交") && hasText(tt, "a.go") && hasText(tt, "b.go") && hasText(tt, "提交信息") && hasText(tt, "最新提交") && hasText(tt, "初始提交")
 	})
 
-	if !tt.HasText("2 个文件") || !tt.HasText("+8") || !tt.HasText("−1") {
+	if !hasText(tt, "2 个文件") || !hasText(tt, "+8") || !hasText(tt, "−1") {
 		t.Fatalf("工作区节点头统计缺失：texts=%v", tt.Texts())
 	}
 	if _, ok := tt.Find("git-pane-uncommitted"); ok {
@@ -90,9 +90,9 @@ func TestGitAllTimeline_DirtyOrderAndCleanWorkspace(t *testing.T) {
 	client.SetReviewSnapshot("git-test", "uncommitted", "", "", ReviewSnapshot{Scope: "uncommitted", HeadRevision: "clean-head"})
 	s.loadDiff(ps.threadID, "")
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("未提交") && !tt.HasText("提交信息") && tt.HasText("最新提交")
+		return !hasText(tt, "未提交") && !hasText(tt, "提交信息") && hasText(tt, "最新提交")
 	})
-	if tt.HasText("a.go") || tt.HasText("b.go") {
+	if hasText(tt, "a.go") || hasText(tt, "b.go") {
 		t.Fatalf("工作区干净时不应显示文件行：texts=%v", tt.Texts())
 	}
 	diffPanelMu.Lock()
@@ -126,7 +126,7 @@ func TestGitAllTimeline_OffsetPaginationAndSubmitted(t *testing.T) {
 	tt := start()
 	gitHistoryWaitLoaded(t, h)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("f0.go") && tt.HasText("提交 000")
+		return hasText(tt, "f0.go") && hasText(tt, "提交 000")
 	})
 
 	client.historyMu.Lock()
@@ -156,7 +156,7 @@ func TestGitAllTimeline_OffsetPaginationAndSubmitted(t *testing.T) {
 	tt.Scroll(ui.Point{X: 350, Y: 250}, 0, -20000)
 	tt.Frame()
 	waitFor(t, tt, func() bool {
-		return tt.HasText("提交 000") && tt.HasText("提交 001")
+		return hasText(tt, "提交 000") && hasText(tt, "提交 001")
 	})
 	if err := tt.Click("提交 000"); err != nil {
 		t.Fatal(err)
@@ -176,7 +176,7 @@ func TestGitAllTimeline_OffsetPaginationAndSubmitted(t *testing.T) {
 	}
 	// 宽屏分栏时上半部分仍保留统一列表中的工作区与提交
 	waitFor(t, tt, func() bool {
-		return tt.HasText("提交详情") && tt.HasText("未提交")
+		return hasText(tt, "提交详情") && hasText(tt, "未提交")
 	})
 }
 
@@ -206,7 +206,7 @@ func TestGitAllTimeline_ThreadTouchedDot(t *testing.T) {
 	gitHistoryWaitLoaded(t, h)
 	waitFor(t, tt, func() bool {
 		_, hasDot := tt.Find("本线程改动:touched.go")
-		return tt.HasText("touched.go") && tt.HasText("other.go") && hasDot
+		return hasText(tt, "touched.go") && hasText(tt, "other.go") && hasDot
 	})
 
 	if _, ok := tt.Find("本线程改动:other.go"); ok {
@@ -247,9 +247,9 @@ func TestGitAllTimeline_CommitHoverMoreMenu(t *testing.T) {
 
 	tt := start()
 	gitHistoryWaitLoaded(t, h)
-	waitFor(t, tt, func() bool { return tt.HasText("悬停测试提交") })
+	waitFor(t, tt, func() bool { return hasText(tt, "悬停测试提交") })
 
-	if !tt.HasText(relTime) {
+	if !hasText(tt, relTime) {
 		t.Fatalf("静止时应显示相对时间 %q，texts=%v", relTime, tt.Texts())
 	}
 	if _, ok := tt.Find("提交操作"); ok {
@@ -263,7 +263,7 @@ func TestGitAllTimeline_CommitHoverMoreMenu(t *testing.T) {
 	tt.MoveTo(ui.Point{X: rowRect.X + rowRect.W/2, Y: rowRect.Y + rowRect.H/2})
 	tt.Frame()
 
-	if tt.HasText(relTime) {
+	if hasText(tt, relTime) {
 		t.Fatalf("悬停时应用更多按钮替换相对时间 %q", relTime)
 	}
 	moreRect, ok := tt.Find("提交操作")

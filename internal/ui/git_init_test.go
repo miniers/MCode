@@ -31,12 +31,12 @@ func TestChatHeaderGitCapsuleOpensBranchMenu(t *testing.T) {
 	tt := ui.NewTester(root, 1200, 700)
 	waitFor(t, tt, func() bool {
 		_, hasBranchBtn := tt.Find("切换分支与同步")
-		return hasBranchBtn && tt.HasText("feature/login")
+		return hasBranchBtn && hasText(tt, "feature/login")
 	})
 	if _, ok := tt.Find("Git 面板"); ok {
 		t.Fatal("分支胶囊不应再拆出「Git 面板」半边")
 	}
-	if !tt.HasText("↑2") || !tt.HasText("↓1") {
+	if !hasText(tt, "↑2") || !hasText(tt, "↓1") {
 		t.Fatalf("胶囊缺少领先/落后标识: texts=%q", tt.Texts())
 	}
 
@@ -101,7 +101,7 @@ func TestChatHeaderGitInit(t *testing.T) {
 	}
 	waitFor(t, tt, func() bool {
 		_, ok := tt.Find("确认初始化")
-		return ok && tt.HasText("初始化 Git 仓库")
+		return ok && hasText(tt, "初始化 Git 仓库")
 	})
 	if calls := fake.GitInitCalls(); len(calls) != 0 {
 		t.Fatalf("确认前不应调用 GitInit: %v", calls)
@@ -118,7 +118,7 @@ func TestChatHeaderGitInit(t *testing.T) {
 
 	waitFor(t, tt, func() bool {
 		node, ok := tt.AccessNamed("初始化 Git")
-		return ok && node.Disabled && tt.HasText("正在初始化…")
+		return ok && node.Disabled && hasText(tt, "正在初始化…")
 	})
 
 	fake.mu.Lock()
@@ -138,7 +138,7 @@ func TestChatHeaderGitInit(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		_, hasCapsule := tt.Find("切换分支与同步")
 		st := inspectorSession(s)
-		return hasCapsule && tt.HasText("main") && st != nil && st.Open && st.Active == sidePaneGitID
+		return hasCapsule && hasText(tt, "main") && st != nil && st.Open && st.Active == sidePaneGitID
 	})
 
 	if calls := fake.GitInitCalls(); len(calls) != 1 || calls[0] != "t1" {
@@ -174,7 +174,7 @@ func TestGitPaneEmptyInit(t *testing.T) {
 	tt := ui.NewTester(func() { renderGitPane(s) }, 480, 360)
 	waitFor(t, tt, func() bool {
 		_, ok := tt.Find("初始化 Git")
-		return ok && tt.HasText("当前目录不是 Git 仓库")
+		return ok && hasText(tt, "当前目录不是 Git 仓库")
 	})
 
 	if err := tt.Click("初始化 Git"); err != nil {
@@ -238,7 +238,7 @@ func TestGitPaneNotRepoEmptyMatchesDesign(t *testing.T) {
 	tt := ui.NewTester(func() { renderGitPane(s) }, 480, 360)
 	waitFor(t, tt, func() bool {
 		_, ok := tt.Find("初始化 Git")
-		return ok && tt.HasText("当前目录不是 Git 仓库")
+		return ok && hasText(tt, "当前目录不是 Git 仓库")
 	})
 
 	for _, forbidden := range []string{"Git 更多操作", "刷新", "全部", "本轮", "会话", "搜索提交", "当前分支"} {
@@ -258,7 +258,7 @@ func TestGitPaneNotRepoEmptyMatchesDesign(t *testing.T) {
 
 	waitFor(t, tt, func() bool {
 		node, ok := tt.AccessNamed("正在初始化…")
-		return ok && node.Disabled && tt.HasText("正在初始化…") && !tt.HasText("初始化 Git")
+		return ok && node.Disabled && hasText(tt, "正在初始化…") && !hasText(tt, "初始化 Git")
 	})
 
 	releaseInit()

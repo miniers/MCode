@@ -29,7 +29,7 @@ func TestSidebarEnglishRender(t *testing.T) {
 
 	tt := ui.NewTester(view, 1000, 700)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("Test chat") && tt.HasText("Add Project")
+		return hasText(tt, "Test chat") && hasText(tt, "Add Project")
 	})
 
 	for _, label := range []string{"Add Project", "Tasks", "Automations", "Search chats…"} {
@@ -41,7 +41,7 @@ func TestSidebarEnglishRender(t *testing.T) {
 		if _, ok := tt.Find(unwanted); ok {
 			t.Fatalf("英文侧边栏不应出现中文 %q: %v", unwanted, tt.Texts())
 		}
-		if tt.HasText(unwanted) {
+		if hasText(tt, unwanted) {
 			t.Fatalf("英文侧边栏不应渲染中文 %q: %v", unwanted, tt.Texts())
 		}
 	}
@@ -69,7 +69,7 @@ func TestSidebarEnglishActivityCacheLocaleSwitch(t *testing.T) {
 
 	tt := ui.NewTester(view, 1000, 700)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("今天") && tt.HasText("Activity thread") && tt.HasText("添加项目")
+		return hasText(tt, "今天") && hasText(tt, "Activity thread") && hasText(tt, "添加项目")
 	})
 
 	testLocale.Store("en")
@@ -77,12 +77,12 @@ func TestSidebarEnglishActivityCacheLocaleSwitch(t *testing.T) {
 	tt.Frame()
 
 	for _, want := range []string{"Today", "Activity thread", "Add Project"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("切到英文后动态视图缺少 %q: %v", want, tt.Texts())
 		}
 	}
 	for _, unwanted := range []string{"今天", "添加项目"} {
-		if tt.HasText(unwanted) {
+		if hasText(tt, unwanted) {
 			t.Fatalf("切到英文后动态视图不应保留旧缓存中文 %q: %v", unwanted, tt.Texts())
 		}
 	}

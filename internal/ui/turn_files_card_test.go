@@ -253,10 +253,10 @@ func TestTurnFilesCardShowsDiffStats(t *testing.T) {
 		"second.go": {5, 1},
 	}))
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("改动文件") })
-	waitFor(t, tt, func() bool { return tt.HasText("+12") && tt.HasText("-3") })
+	waitFor(t, tt, func() bool { return hasText(tt, "改动文件") })
+	waitFor(t, tt, func() bool { return hasText(tt, "+12") && hasText(tt, "-3") })
 	for _, text := range []string{"+5", "-1", "+17", "-4"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("应显示 %q，实际 %q", text, tt.Texts())
 		}
 	}
@@ -282,9 +282,9 @@ func TestTurnFilesCardLoadingNoStats(t *testing.T) {
 	blocking := &turnFilesBlockingDiffClient{FakeClient: fake, release: make(chan struct{})}
 	defer close(blocking.release)
 	tt := ui.NewTester(Root(blocking), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("改动文件") })
+	waitFor(t, tt, func() bool { return hasText(tt, "改动文件") })
 	for _, text := range []string{"+12", "-3", "+17", "-4"} {
-		if tt.HasText(text) {
+		if hasText(tt, text) {
 			t.Fatalf("diff 加载中不应显示 %q", text)
 		}
 	}
@@ -341,7 +341,7 @@ func TestTurnFilesCardRowsAlignStats(t *testing.T) {
 		"third.go":  {1234, 567},
 	}))
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("+1234") && tt.HasText("-567") })
+	waitFor(t, tt, func() bool { return hasText(tt, "+1234") && hasText(tt, "-567") })
 	cases := []struct{ name, add, del string }{
 		{"first.go", "+12", "-3"},
 		{"second.go", "+5", "-1"},
@@ -371,7 +371,7 @@ func TestTurnFilesCardStatusColumn(t *testing.T) {
 	t.Run("状态全空时整列不画", func(t *testing.T) {
 		fake := setupTurnFilesDiffFake(t, []string{"first.go"}, "")
 		tt := ui.NewTester(Root(fake), 1000, 700)
-		waitFor(t, tt, func() bool { return tt.HasText("改动文件") })
+		waitFor(t, tt, func() bool { return hasText(tt, "改动文件") })
 		for _, letter := range []string{"A", "M", "D"} {
 			if turnFilesHasExactText(tt, letter) {
 				t.Fatalf("状态全空时不应出现 %q，实际 %q", letter, tt.Texts())
@@ -384,7 +384,7 @@ func TestTurnFilesCardStatusColumn(t *testing.T) {
 			map[string][2]int{"new.go": {2, 0}, "edited.go": {1, 1}},
 		))
 		tt := ui.NewTester(Root(fake), 1000, 700)
-		waitFor(t, tt, func() bool { return tt.HasText("+2") && turnFilesHasExactText(tt, "A") })
+		waitFor(t, tt, func() bool { return hasText(tt, "+2") && turnFilesHasExactText(tt, "A") })
 		if !turnFilesHasExactText(tt, "M") {
 			t.Fatalf("修改文件应显示 M，实际 %q", tt.Texts())
 		}
@@ -401,7 +401,7 @@ func TestTurnFilesCardCollapsesAtSixRows(t *testing.T) {
 	}
 	fake := setupTurnFilesDiffFake(t, paths, turnFilesTestDiff(stats))
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("改动文件") })
+	waitFor(t, tt, func() bool { return hasText(tt, "改动文件") })
 	waitFor(t, tt, func() bool { return turnFilesHasExactText(tt, "还有 2 个") })
 	for i, p := range paths {
 		has := turnFilesHasExactText(tt, p)
@@ -421,16 +421,16 @@ func TestTurnFilesCardPartialStats(t *testing.T) {
 		"second.go": {4, 1},
 	}))
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("改动文件") })
-	waitFor(t, tt, func() bool { return tt.HasText("+7") && tt.HasText("-2") })
+	waitFor(t, tt, func() bool { return hasText(tt, "改动文件") })
+	waitFor(t, tt, func() bool { return hasText(tt, "+7") && hasText(tt, "-2") })
 	for _, text := range []string{"+4", "-1"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("匹配到的文件应显示 %q，实际 %q", text, tt.Texts())
 		}
 	}
 	// 若错误地给出总计，会出现 +11 / -3；部分未知时不应出现。
 	for _, text := range []string{"+11", "-3"} {
-		if tt.HasText(text) {
+		if hasText(tt, text) {
 			t.Fatalf("部分文件未知时不应出现总计 %q，实际 %q", text, tt.Texts())
 		}
 	}
@@ -441,7 +441,7 @@ func TestTurnFilesCardOpensTurnDiff(t *testing.T) {
 	fake.SetReviewSnapshot("t1", "turn", "turn-1", "", ReviewSnapshot{Files: []ReviewFile{{Path: "first.go"}}})
 	s, root := buildRoot(fake)
 	tt := ui.NewTester(root, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("first.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "first.go") })
 	if err := tt.Click("first.go"); err != nil {
 		t.Fatal(err)
 	}
@@ -463,7 +463,7 @@ func TestTurnFilesCardOpensFileWhenNotGitRepo(t *testing.T) {
 	t.Cleanup(s.close)
 	tt := ui.NewTester(root, 1000, 700)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("first.go") && getChatHeaderState(s).isNotGitRepo("t1")
+		return hasText(tt, "first.go") && getChatHeaderState(s).isNotGitRepo("t1")
 	})
 	if err := tt.Click("first.go"); err != nil {
 		t.Fatal(err)
@@ -509,7 +509,7 @@ func TestTurnFilesCardStatusHoldsAcrossUsageUpdate(t *testing.T) {
 	if !turnFilesHasExactText(tt, "A") || !turnFilesHasExactText(tt, "M") {
 		t.Fatalf("用量增量后状态字母不应消失，实际 %q", tt.Texts())
 	}
-	if !tt.HasText("+2") || !tt.HasText("-1") {
+	if !hasText(tt, "+2") || !hasText(tt, "-1") {
 		t.Fatalf("用量增量后统计不应消失，实际 %q", tt.Texts())
 	}
 	if got := len(fake.DiffCalls()); got != calls {

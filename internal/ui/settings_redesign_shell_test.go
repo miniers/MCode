@@ -182,10 +182,10 @@ func TestSettingsRedesignShell_MagpieDisconnectedTitle(t *testing.T) {
 		return known
 	})
 
-	if !tt.HasText("Magpie") {
+	if !hasText(tt, "Magpie") {
 		t.Fatalf("未连接时 Magpie 导航项应显示「Magpie」: %v", tt.Texts())
 	}
-	if tt.HasText("连接 Magpie") {
+	if hasText(tt, "连接 Magpie") {
 		t.Fatalf("未连接时不应再显示「连接 Magpie」: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("已连接"); ok {

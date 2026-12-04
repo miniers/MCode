@@ -360,10 +360,10 @@ func TestTimelineRowsQuestionAnswerMessageRendersCard(t *testing.T) {
 		{ID: "a1", Role: "assistant", Text: "好的", TurnIndex: 1, IsFinal: true},
 	}
 	tt := newTimelineTester(t, msgs, "先做哪一项？")
-	if !tt.HasText("界面、存储") {
+	if !hasText(tt, "界面、存储") {
 		t.Fatalf("问答卡片应在同一行显示答案：%q", tt.Texts())
 	}
-	if tt.HasText("requestID") {
+	if hasText(tt, "requestID") {
 		t.Fatalf("不应把记录消息的原始 JSON 渲染到时间线：%q", tt.Texts())
 	}
 }
@@ -377,10 +377,10 @@ func TestTimelineRowsQuestionAnswerShowsRepliedMark(t *testing.T) {
 		questionAnswerTestMessage("qa1", payload, 1),
 	}
 	tt := newTimelineTester(t, msgs, "先做哪一项？")
-	if !tt.HasText("先做哪一项？") || !tt.HasText("界面") {
+	if !hasText(tt, "先做哪一项？") || !hasText(tt, "界面") {
 		t.Fatalf("已回复卡片的摘要行应显示题目与答案：%q", tt.Texts())
 	}
-	if tt.HasText("已回复") {
+	if hasText(tt, "已回复") {
 		t.Fatalf("已回复卡片不应再显示「已回复」：%q", tt.Texts())
 	}
 }
@@ -393,10 +393,10 @@ func TestUIReview4AnsweredQuestionOmitsRepliedLabel(t *testing.T) {
 		questionAnswerTestMessage("qa1", payload, 1),
 	}
 	tt := newTimelineTester(t, msgs, "先做哪一项？")
-	if !tt.HasText("界面") {
+	if !hasText(tt, "界面") {
 		t.Fatalf("已回复卡片应显示答案：%q", tt.Texts())
 	}
-	if tt.HasText("已回复") {
+	if hasText(tt, "已回复") {
 		t.Fatalf("已回复卡片不应渲染「已回复」：%q", tt.Texts())
 	}
 }
@@ -409,10 +409,10 @@ func TestTimelineRowsQuestionAnswerSkippedRendersSkipLine(t *testing.T) {
 		questionAnswerTestMessage("qa1", payload, 1),
 	}
 	tt := newTimelineTester(t, msgs, "已跳过提问")
-	if tt.HasText("未回答") {
+	if hasText(tt, "未回答") {
 		t.Fatalf("跳过时不应显示答案：%q", tt.Texts())
 	}
-	if tt.HasText("已回复") {
+	if hasText(tt, "已回复") {
 		t.Fatalf("跳过时不应显示「已回复」：%q", tt.Texts())
 	}
 }
@@ -429,7 +429,7 @@ func TestTimelineRowsQuestionAnswerInvalidJSONFallsBackToSystemMessage(t *testin
 	if _, ok := tt.Find("问"); ok {
 		t.Fatalf("损坏的记录不应渲染问答卡片：%q", tt.Texts())
 	}
-	if !tt.HasText(raw) {
+	if !hasText(tt, raw) {
 		t.Fatalf("应退回普通系统消息显示原文：%q", tt.Texts())
 	}
 }
@@ -447,7 +447,7 @@ func TestTimelineRowsQuestionAnswerDedupWithMemoryRecord(t *testing.T) {
 	fake.messages["t1"] = msgs
 	var s *chatState
 	tt := ui.NewTester(Root(fake, func(cs *chatState) { s = cs }), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("先做哪一项？") })
+	waitFor(t, tt, func() bool { return hasText(tt, "先做哪一项？") })
 	if s == nil {
 		t.Fatal("未能拿到 chatState")
 	}
@@ -466,7 +466,7 @@ func TestTimelineRowsQuestionAnswerDedupWithMemoryRecord(t *testing.T) {
 	if got := countExactTexts(tt.Texts(), "先做哪一项？"); got != 1 {
 		t.Fatalf("同一 requestID 只应出现一张卡片，题目出现 %d 次：%q", got, tt.Texts())
 	}
-	if tt.HasText("存储") {
+	if hasText(tt, "存储") {
 		t.Fatalf("已落盘的内存记录应被过滤：%q", tt.Texts())
 	}
 }
@@ -529,7 +529,7 @@ func TestAnsweredQuestionCardMultiExpandsOnClick(t *testing.T) {
 	}}
 	tt := ui.NewTester(func() { renderAnsweredQuestionCard(s, q) }, 720, 400)
 	tt.Advance(time.Second)
-	if !tt.HasText("2 个问题") || tt.HasText("先做哪一项？") {
+	if !hasText(tt, "2 个问题") || hasText(tt, "先做哪一项？") {
 		t.Fatalf("默认应只显示一行「2 个问题」：%q", tt.Texts())
 	}
 
@@ -538,7 +538,7 @@ func TestAnsweredQuestionCardMultiExpandsOnClick(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	for _, want := range []string{"先做哪一项？", "界面、存储", "要不要迁移？", "未回答"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("展开后应显示 %q：%q", want, tt.Texts())
 		}
 	}
@@ -550,7 +550,7 @@ func TestAnsweredQuestionCardMultiExpandsOnClick(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if tt.HasText("先做哪一项？") {
+	if hasText(tt, "先做哪一项？") {
 		t.Fatalf("再点一次应收起：%q", tt.Texts())
 	}
 	if tt.FrameRequested() {

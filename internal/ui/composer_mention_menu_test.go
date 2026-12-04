@@ -45,22 +45,22 @@ func TestMentionMenuRootListing(t *testing.T) {
 	})
 
 	tt.Type("@")
-	waitFor(t, tt, func() bool { return tt.HasText("docs/") && tt.HasText("README.md") })
+	waitFor(t, tt, func() bool { return hasText(tt, "docs/") && hasText(tt, "README.md") })
 
 	for _, tab := range []string{"全部", "文件", "会话"} {
-		if !tt.HasText(tab) {
+		if !hasText(tt, tab) {
 			t.Fatalf("missing tab %q, texts=%v", tab, tt.Texts())
 		}
 	}
 	for _, old := range []string{"▸ 文件", "▸ 会话", "@file:", "@thread:"} {
-		if tt.HasText(old) {
+		if hasText(tt, old) {
 			t.Fatalf("legacy category text %q still rendered: %v", old, tt.Texts())
 		}
 	}
-	if tt.HasText(".env") {
+	if hasText(tt, ".env") {
 		t.Fatalf("protected entry .env must be filtered out: %v", tt.Texts())
 	}
-	if !tt.HasText("修复构建") {
+	if !hasText(tt, "修复构建") {
 		t.Fatalf("thread item missing from root listing: %v", tt.Texts())
 	}
 	if s.draft != "@" {
@@ -102,12 +102,12 @@ func TestMentionMenuTabs(t *testing.T) {
 	})
 
 	tt.Type("@")
-	waitFor(t, tt, func() bool { return tt.HasText("main.go") && tt.HasText("日志排查") })
+	waitFor(t, tt, func() bool { return hasText(tt, "main.go") && hasText(tt, "日志排查") })
 
 	// → 切换到「文件」页签
 	tt.Key(0, ui.KeyRight)
 	tt.Frame()
-	if !tt.HasText("main.go") || tt.HasText("日志排查") {
+	if !hasText(tt, "main.go") || hasText(tt, "日志排查") {
 		t.Fatalf("file tab should only show files, texts=%v", tt.Texts())
 	}
 	if strings.Contains(s.draft, "@file:") || strings.Contains(s.draft, "@thread:") {
@@ -117,7 +117,7 @@ func TestMentionMenuTabs(t *testing.T) {
 	// → 切换到「会话」页签
 	tt.Key(0, ui.KeyRight)
 	tt.Frame()
-	if !tt.HasText("日志排查") || tt.HasText("main.go") || !tt.HasText("最近会话") {
+	if !hasText(tt, "日志排查") || hasText(tt, "main.go") || !hasText(tt, "最近会话") {
 		t.Fatalf("thread tab should only show threads, texts=%v", tt.Texts())
 	}
 	if strings.Contains(s.draft, "@file:") || strings.Contains(s.draft, "@thread:") {
@@ -127,7 +127,7 @@ func TestMentionMenuTabs(t *testing.T) {
 	// ← 切回「文件」页签
 	tt.Key(0, ui.KeyLeft)
 	tt.Frame()
-	if !tt.HasText("main.go") || tt.HasText("日志排查") {
+	if !hasText(tt, "main.go") || hasText(tt, "日志排查") {
 		t.Fatalf("KeyLeft back to file tab failed, texts=%v", tt.Texts())
 	}
 }
@@ -158,18 +158,18 @@ func TestMentionMenuDirectoryBrowse(t *testing.T) {
 	s, tt := newMentionMenuTester(t, fake, []Thread{{ID: "t1", ProjectID: "p1", Title: "当前会话"}})
 
 	tt.Type("@")
-	waitFor(t, tt, func() bool { return tt.HasText("internal/") })
+	waitFor(t, tt, func() bool { return hasText(tt, "internal/") })
 
 	// 选中目录 internal/ 后按 Enter 进入，草稿仍为 "@"
 	tt.Key(0, ui.KeyEnter)
-	waitFor(t, tt, func() bool { return tt.HasText("ui/") && tt.HasText("app.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "ui/") && hasText(tt, "app.go") })
 	if s.draft != "@" || s.mentionDir != "internal" {
 		t.Fatalf("after enter internal/: draft=%q dir=%q", s.draft, s.mentionDir)
 	}
 
 	// 再进入 internal/ui
 	tt.Key(0, ui.KeyEnter)
-	waitFor(t, tt, func() bool { return tt.HasText("composer.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "composer.go") })
 	if s.mentionDir != "internal/ui" || s.draft != "@" {
 		t.Fatalf("after enter internal/ui: draft=%q dir=%q", s.draft, s.mentionDir)
 	}
@@ -179,12 +179,12 @@ func TestMentionMenuDirectoryBrowse(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		for _, call := range fake.SearchFileCalls() {
 			if call.Dir == "internal/ui" && call.Query == "comp" {
-				return tt.HasText("composer.go")
+				return hasText(tt, "composer.go")
 			}
 		}
 		return false
 	})
-	if tt.HasText("main.go") {
+	if hasText(tt, "main.go") {
 		t.Fatalf("scoped search leaked out-of-dir file main.go: %v", tt.Texts())
 	}
 
@@ -197,7 +197,7 @@ func TestMentionMenuDirectoryBrowse(t *testing.T) {
 		t.Fatalf("draft after clearing query = %q, want @", s.draft)
 	}
 	tt.Key(0, ui.KeyBackspace)
-	waitFor(t, tt, func() bool { return tt.HasText("app.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "app.go") })
 	if s.mentionDir != "internal" || s.draft != "@" {
 		t.Fatalf("backspace at empty query must go parent dir: dir=%q draft=%q", s.mentionDir, s.draft)
 	}
@@ -214,11 +214,11 @@ func TestMentionMenuDirectoryBrowse(t *testing.T) {
 
 	// 重新触发 @，进入 internal/ui 并在文件上按 Enter 插入完整路径且带 Tag
 	tt.Type("@")
-	waitFor(t, tt, func() bool { return tt.HasText("internal/") })
+	waitFor(t, tt, func() bool { return hasText(tt, "internal/") })
 	tt.Key(0, ui.KeyEnter)
-	waitFor(t, tt, func() bool { return tt.HasText("ui/") })
+	waitFor(t, tt, func() bool { return hasText(tt, "ui/") })
 	tt.Key(0, ui.KeyEnter)
-	waitFor(t, tt, func() bool { return tt.HasText("composer.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "composer.go") })
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	wantDraft := "@internal/ui/ @internal/ui/composer.go "
@@ -237,11 +237,11 @@ func TestMentionMenuErrorInPanel(t *testing.T) {
 	s, tt := newMentionMenuTester(t, fake, []Thread{{ID: "t1", ProjectID: "p1"}})
 
 	tt.Type("@main")
-	waitFor(t, tt, func() bool { return tt.HasText("搜索出错") })
-	if !tt.HasText("permission denied") {
+	waitFor(t, tt, func() bool { return hasText(tt, "搜索出错") })
+	if !hasText(tt, "permission denied") {
 		t.Fatalf("error detail missing: %v", tt.Texts())
 	}
-	if tt.HasText("没有匹配的文件") {
+	if hasText(tt, "没有匹配的文件") {
 		t.Fatalf("error must not render empty state: %v", tt.Texts())
 	}
 	s.mu.Lock()
@@ -287,7 +287,7 @@ func TestMentionMenuStableHeight(t *testing.T) {
 	})
 
 	tt.Type("@")
-	waitFor(t, tt, func() bool { return tt.HasText("go.mod") && tt.HasText("历史会话") })
+	waitFor(t, tt, func() bool { return hasText(tt, "go.mod") && hasText(tt, "历史会话") })
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
 
@@ -333,7 +333,7 @@ func TestMentionMenuMotionSettles(t *testing.T) {
 	_, tt := newMentionMenuTester(t, fake, []Thread{{ID: "t1", ProjectID: "p1"}})
 
 	tt.Type("@")
-	waitFor(t, tt, func() bool { return tt.HasText("internal/") })
+	waitFor(t, tt, func() bool { return hasText(tt, "internal/") })
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
 	if tt.FrameRequested() {
@@ -342,7 +342,7 @@ func TestMentionMenuMotionSettles(t *testing.T) {
 
 	// 进入目录后推进动画到结束
 	tt.Key(0, ui.KeyEnter)
-	waitFor(t, tt, func() bool { return tt.HasText("a.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.go") })
 	tt.Advance(DurSnap + 50*time.Millisecond)
 	tt.Frame()
 	if tt.FrameRequested() {
@@ -437,7 +437,7 @@ func TestMentionMenuPreviewCacheResets(t *testing.T) {
 		s, tt := newMentionMenuTester(t, fake, []Thread{{ID: "t1", ProjectID: "p1", Title: "当前会话"}})
 
 		tt.Type("@")
-		waitFor(t, tt, func() bool { return tt.HasText("main.go") && tt.HasText("old preview line") })
+		waitFor(t, tt, func() bool { return hasText(tt, "main.go") && hasText(tt, "old preview line") })
 
 		fake.SetFileContents(map[string]FileContent{
 			"main.go": {Path: "main.go", Kind: "text", Text: "new preview line\n"},
@@ -451,8 +451,8 @@ func TestMentionMenuPreviewCacheResets(t *testing.T) {
 		tt.Key(0, ui.KeyBackspace)
 		tt.Frame()
 		tt.Type("@")
-		waitFor(t, tt, func() bool { return tt.HasText("main.go") && tt.HasText("new preview line") })
-		if tt.HasText("old preview line") {
+		waitFor(t, tt, func() bool { return hasText(tt, "main.go") && hasText(tt, "new preview line") })
+		if hasText(tt, "old preview line") {
 			t.Fatalf("stale preview rendered after reopen: %v", tt.Texts())
 		}
 	})

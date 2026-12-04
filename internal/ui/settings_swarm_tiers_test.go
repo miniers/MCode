@@ -22,16 +22,16 @@ func TestSwarmTiers_DefaultRender(t *testing.T) {
 	}, 1200, 6000)
 	tt.Frame()
 
-	if !tt.HasText("子代理档位") {
+	if !hasText(tt, "子代理档位") {
 		t.Fatalf("expected 'Bee 档位' section header to be rendered")
 	}
-	if !tt.HasText("只读") || !tt.HasText("执行") || !tt.HasText("攻坚") {
+	if !hasText(tt, "只读") || !hasText(tt, "执行") || !hasText(tt, "攻坚") {
 		t.Fatalf("expected default tiers '只读', '执行', '攻坚' to be rendered: %v", tt.Texts())
 	}
-	if !tt.HasText("跟随会话子代理模型") {
+	if !hasText(tt, "跟随会话子代理模型") {
 		t.Fatalf("expected '跟随会话子代理模型' capsule text to be rendered: %v", tt.Texts())
 	}
-	if !tt.HasText("默认档") {
+	if !hasText(tt, "默认档") {
 		t.Fatalf("expected '默认档' label to be rendered")
 	}
 }
@@ -114,7 +114,7 @@ func TestSwarmTiers_AddTierPersists(t *testing.T) {
 	}, 1200, 6000)
 	tt.Frame()
 
-	if !tt.HasText("审查") || !tt.HasText("review") {
+	if !hasText(tt, "审查") || !hasText(tt, "review") {
 		t.Fatalf("expected newly added tier to render in UI: %v", tt.Texts())
 	}
 }

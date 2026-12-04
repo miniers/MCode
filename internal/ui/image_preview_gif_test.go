@@ -321,7 +321,7 @@ func TestImagePreviewGIF_CorruptFallbackToStatic(t *testing.T) {
 	}, 400, 300)
 
 	waitForPreviewCondition(t, tt, "损坏 GIF 回退错误提示", func() bool {
-		return tt.HasText("图片加载失败")
+		return hasText(tt, "图片加载失败")
 	})
 
 	s.mu.Lock()

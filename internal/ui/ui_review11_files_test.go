@@ -110,7 +110,7 @@ func TestUIReview11ConsoleBadgeWithoutErrors(t *testing.T) {
 	if _, ok := tester.Find("控制台"); !ok {
 		t.Fatal("只有 warn 日志时控制台按钮不存在")
 	}
-	if tester.HasText("0") {
+	if hasText(tester, "0") {
 		t.Fatal("无 error 日志时控制台按钮不应显示 0")
 	}
 
@@ -144,7 +144,7 @@ func TestUIReview11ConsoleBadgeWithoutErrors(t *testing.T) {
 func TestUIReview11WatchTickIdleNoChange(t *testing.T) {
 	client := newWatchTestClient(treeTestBase())
 	s, tt := openFileTreeWatchForTest(t, client)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 	waitFor(t, tt, func() bool { return client.generationCalls("t1") >= 1 })
 
 	st := getFileManagerState(s)
@@ -242,13 +242,13 @@ func TestUIReview11ChangedRowsCached(t *testing.T) {
 
 func TestUIReview11TreeEnterOpensFile(t *testing.T) {
 	s, tt := openFileTreeForTest(t, treeTestBase())
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") && tt.HasText("sub") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") && hasText(tt, "sub") })
 
 	// 点击目录 sub 让树获得焦点并展开，再按 Enter 应切换收起/展开。
 	if err := tt.Click("sub"); err != nil {
 		t.Fatalf("click sub failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("b.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "b.go") })
 	if !treeOpenDirForTest(s, "sub") {
 		t.Fatal("点击目录后应处于展开状态")
 	}
@@ -260,7 +260,7 @@ func TestUIReview11TreeEnterOpensFile(t *testing.T) {
 	}
 
 	tt.Key(0, ui.KeyEnter)
-	waitFor(t, tt, func() bool { return tt.HasText("b.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "b.go") })
 
 	// 收起 sub 后下移选中 a.txt，按 Enter 打开该文件。
 	tt.Key(0, ui.KeyEnter)
@@ -282,7 +282,7 @@ func TestUIReview11RootFileHeaderHidesPath(t *testing.T) {
 	}, 480, 160)
 	tester.Frame()
 
-	if tester.HasText("README.md") {
+	if hasText(tester, "README.md") {
 		t.Fatalf("未拆分时窗格顶部不应显示文件头或路径条，Texts=%v", tester.Texts())
 	}
 
@@ -293,7 +293,7 @@ func TestUIReview11RootFileHeaderHidesPath(t *testing.T) {
 		}, false, false)
 	}, 480, 160)
 	testerSub.Frame()
-	if testerSub.HasText("docs/README.md") {
+	if hasText(testerSub, "docs/README.md") {
 		t.Fatalf("未拆分时不应显示路径副标题，Texts=%v", testerSub.Texts())
 	}
 
@@ -309,7 +309,7 @@ func TestUIReview11RootFileHeaderHidesPath(t *testing.T) {
 		}, false, false)
 	}, 680, 200)
 	testerSplit.Frame()
-	if !testerSplit.HasText("docs/README.md") {
+	if !hasText(testerSplit, "docs/README.md") {
 		t.Fatalf("拆分双栏时窗格路径条应显示相对路径，Texts=%v", testerSplit.Texts())
 	}
 }

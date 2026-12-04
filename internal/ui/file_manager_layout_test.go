@@ -11,7 +11,7 @@ import (
 func TestFileManagerSplitThreshold(t *testing.T) {
 	fake := treeTestBase()
 	s, tt := openFileTreeForTest(t, fake)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	// 宽度 480（小于 560）：打开文件后只显示正文，不并排。
 	inspectorSession(s).Width = 480
@@ -52,7 +52,7 @@ func TestFileManagerNavWidthDragAndPersist(t *testing.T) {
 	setAppReduceMotion(t, true)
 	fake := treeTestBase()
 	s, tt := openFileTreeForTest(t, fake)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	inspectorSession(s).Width = 800
 	st := getFileManagerState(s)
@@ -164,16 +164,16 @@ func TestFileTreeMoreMenuCollapseAll(t *testing.T) {
 	fake := treeTestBase()
 	fake.SetFileTree(tree)
 	_, tt := openFileTreeForTest(t, newTreeListRecorder(fake, tree))
-	waitFor(t, tt, func() bool { return tt.HasText("dir1") && tt.HasText("dir2") })
+	waitFor(t, tt, func() bool { return hasText(tt, "dir1") && hasText(tt, "dir2") })
 
 	if err := tt.Click("dir1"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("f1.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "f1.go") })
 	if err := tt.Click("dir2"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("f2.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "f2.go") })
 
 	if err := tt.Click("更多"); err != nil {
 		t.Fatalf("点击「更多」按钮失败: %v", err)
@@ -182,7 +182,7 @@ func TestFileTreeMoreMenuCollapseAll(t *testing.T) {
 		t.Fatalf("选择「全部折叠」失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("f1.go") && !tt.HasText("f2.go")
+		return !hasText(tt, "f1.go") && !hasText(tt, "f2.go")
 	})
 }
 
@@ -203,7 +203,7 @@ func TestFileTreeMoreMenuRevealActive(t *testing.T) {
 		"sub/deep/c.go": {Path: "sub/deep/c.go", Kind: "text", Text: "package deep\n", TotalSize: 13},
 	})
 	s, tt := openFileTreeForTest(t, newTreeListRecorder(fake, tree))
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	inspectorSession(s).Width = 800
 	st := getFileManagerState(s)
@@ -218,7 +218,7 @@ func TestFileTreeMoreMenuRevealActive(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Type("c.go")
-	waitFor(t, tt, func() bool { return tt.HasText("sub/deep/c.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sub/deep/c.go") })
 	if err := tt.Click("sub/deep/c.go"); err != nil {
 		t.Fatal(err)
 	}
@@ -228,13 +228,13 @@ func TestFileTreeMoreMenuRevealActive(t *testing.T) {
 	if err := tt.Click("清除搜索"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("sub") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sub") })
 	if err := tt.Click("sub"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("deep") })
+	waitFor(t, tt, func() bool { return hasText(tt, "deep") })
 	s.fileTreeCollapseAll()
-	waitFor(t, tt, func() bool { return !tt.HasText("deep") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "deep") })
 
 	hasNavText := func(text string) bool {
 		inNav := false
@@ -264,7 +264,7 @@ func TestFileTreeMoreMenuRevealActive(t *testing.T) {
 		t.Fatalf("选择「定位当前文件」失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("deep") && hasNavText("c.go") && treeSelectionSnapshotForTest(s)["sub/deep/c.go"]
+		return hasText(tt, "deep") && hasNavText("c.go") && treeSelectionSnapshotForTest(s)["sub/deep/c.go"]
 	})
 }
 
@@ -280,7 +280,7 @@ func TestFileTreeHideIgnored(t *testing.T) {
 	fake.SetFileTree(tree)
 	client := newTreeListRecorder(fake, tree)
 	s, tt := openFileTreeForTest(t, client)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") && tt.HasText("ignored.log") && tt.HasText("dist") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") && hasText(tt, "ignored.log") && hasText(tt, "dist") })
 
 	s.fileTreeSelect("ignored.log", 0)
 	if !treeSelectionSnapshotForTest(s)["ignored.log"] {
@@ -295,8 +295,8 @@ func TestFileTreeHideIgnored(t *testing.T) {
 	if err := tt.ChooseMenuItem("显示忽略的文件"); err != nil {
 		t.Fatalf("选择「显示忽略的文件」失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("ignored.log") && !tt.HasText("dist") })
-	if !tt.HasText("a.txt") {
+	waitFor(t, tt, func() bool { return !hasText(tt, "ignored.log") && !hasText(tt, "dist") })
+	if !hasText(tt, "a.txt") {
 		t.Fatal("非忽略文件 a.txt 仍应显示")
 	}
 	if treeSelectionSnapshotForTest(s)["ignored.log"] {
@@ -345,7 +345,7 @@ func TestFileTreeHideIgnored(t *testing.T) {
 	if err := tt.ChooseMenuItem("显示忽略的文件"); err != nil {
 		t.Fatalf("再次选择「显示忽略的文件」失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("ignored.log") && tt.HasText("dist") })
+	waitFor(t, tt, func() bool { return hasText(tt, "ignored.log") && hasText(tt, "dist") })
 	if got := client.totalCalls(); got != callsBefore {
 		t.Fatalf("重新显示忽略文件不应重新读盘：before=%d after=%d", callsBefore, got)
 	}

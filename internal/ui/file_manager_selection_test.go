@@ -126,7 +126,7 @@ func TestFileTreeSelectionBatchMenu(t *testing.T) {
 
 	s, tt := openWideFileTreeForSelectionTest(t, newTreeListRecorder(fake, tree))
 	waitFor(t, tt, func() bool {
-		return tt.HasText("a.txt") && tt.HasText("b.txt") && tt.HasText("c.txt")
+		return hasText(tt, "a.txt") && hasText(tt, "b.txt") && hasText(tt, "c.txt")
 	})
 
 	if err := tt.Click("a.txt"); err != nil {
@@ -191,13 +191,13 @@ func TestFileTreeSelectionBatchTrash(t *testing.T) {
 	client := newSelectionOpsTestClient(fake, tree)
 	s, tt := openWideFileTreeForSelectionTest(t, client)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("sub") && tt.HasText("a.txt") && tt.HasText("b.txt")
+		return hasText(tt, "sub") && hasText(tt, "a.txt") && hasText(tt, "b.txt")
 	})
 
 	if err := tt.Click("sub"); err != nil {
 		t.Fatalf("expand sub failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("d.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "d.go") })
 	tt.Advance(motionUnfold + time.Second)
 
 	// 选中目录 sub、其内部文件 sub/d.go 和根目录文件 a.txt。
@@ -218,7 +218,7 @@ func TestFileTreeSelectionBatchTrash(t *testing.T) {
 		t.Fatalf("click trash button on selection bar failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return fileManagerOpsOpen(s) && tt.HasText(fmt.Sprintf("把 2 项%s？", trashActionLabel()))
+		return fileManagerOpsOpen(s) && hasText(tt, fmt.Sprintf("把 2 项%s？", trashActionLabel()))
 	})
 	if err := tt.Click("确认" + trashActionLabel()); err != nil {
 		t.Fatalf("confirm batch trash failed: %v", err)
@@ -236,7 +236,7 @@ func TestFileTreeSelectionBatchTrash(t *testing.T) {
 	}
 
 	// 中途失败时停止，显示失败项与已删除数，并更新已成功的条目。
-	waitFor(t, tt, func() bool { return tt.HasText("b.txt") && tt.HasText("c.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "b.txt") && hasText(tt, "c.txt") })
 	client.mu.Lock()
 	client.failPath = "c.txt"
 	client.failErr = errors.New("权限不足")
@@ -263,13 +263,13 @@ func TestFileTreeSelectionBatchTrash(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("已删除 1 项，c.txt 失败：权限不足")
+		return hasText(tt, "已删除 1 项，c.txt 失败：权限不足")
 	})
 	if !fileManagerOpsOpen(s) {
 		t.Fatal("中途失败后弹窗应保持打开")
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("b.txt") })
-	if !tt.HasText("c.txt") {
+	waitFor(t, tt, func() bool { return !hasText(tt, "b.txt") })
+	if !hasText(tt, "c.txt") {
 		t.Fatal("失败项 c.txt 应仍在树中")
 	}
 	if calls := fake.FileOpCalls(); len(calls) != 3 {
@@ -294,7 +294,7 @@ func TestFileTreeSelectionBar(t *testing.T) {
 	})
 	s, tt := openWideFileTreeForSelectionTest(t, newTreeListRecorder(fake, tree))
 	waitFor(t, tt, func() bool {
-		return tt.HasText("a.txt") && tt.HasText("b.txt") && tt.HasText("sub")
+		return hasText(tt, "a.txt") && hasText(tt, "b.txt") && hasText(tt, "sub")
 	})
 
 	// 单选时不显示选区条。
@@ -315,7 +315,7 @@ func TestFileTreeSelectionBar(t *testing.T) {
 		t.Fatalf("cmd click b.txt failed: %v", err)
 	}
 	wantSummary := "2 项 · " + formatFileSize(20)
-	waitFor(t, tt, func() bool { return tt.HasText(wantSummary) })
+	waitFor(t, tt, func() bool { return hasText(tt, wantSummary) })
 	tt.Advance(DurBase + 50*time.Millisecond)
 	if tt.FrameRequested() {
 		t.Fatal("选区条入场动画结束后不应继续请求下一帧")
@@ -328,7 +328,7 @@ func TestFileTreeSelectionBar(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cmd click sub failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("3 项") && !tt.HasText(wantSummary) })
+	waitFor(t, tt, func() bool { return hasText(tt, "3 项") && !hasText(tt, wantSummary) })
 
 	// 点击「清空」收回到单选焦点行，选区条消失并在动画结束后停止重绘。
 	if err := tt.Click("清空"); err != nil {
@@ -363,7 +363,7 @@ func TestFileTreeSelectionShortcuts(t *testing.T) {
 	})
 	s, tt := openWideFileTreeForSelectionTest(t, newTreeListRecorder(fake, tree))
 	waitFor(t, tt, func() bool {
-		return tt.HasText("a.txt") && tt.HasText("b.txt") && tt.HasText("secret.env")
+		return hasText(tt, "a.txt") && hasText(tt, "b.txt") && hasText(tt, "secret.env")
 	})
 
 	// 点击 a.txt 让树获得焦点。
@@ -390,7 +390,7 @@ func TestFileTreeSelectionShortcuts(t *testing.T) {
 	if err := tt.Click("清除搜索"); err != nil {
 		t.Fatalf("click clear search failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("b.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "b.txt") })
 
 	// 重新点击 a.txt 并全选，再按 Esc 收回到只剩当前焦点行。
 	if err := tt.Click("a.txt"); err != nil {
@@ -412,7 +412,7 @@ func TestFileTreeSelectionShortcuts(t *testing.T) {
 	// ⌘⌫ 打开废纸篓确认弹窗。
 	tt.Key(ui.Cmd, ui.KeyBackspace)
 	waitFor(t, tt, func() bool {
-		return fileManagerOpsOpen(s) && tt.HasText("确定把 a.txt "+trashActionLabel()+"吗？")
+		return fileManagerOpsOpen(s) && hasText(tt, "确定把 a.txt "+trashActionLabel()+"吗？")
 	})
 }
 
@@ -430,7 +430,7 @@ func TestFileTreeInlineRename(t *testing.T) {
 	})
 	client := newSelectionOpsTestClient(fake, tree)
 	s, tt := openWideFileTreeForSelectionTest(t, client)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") && tt.HasText("b.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") && hasText(tt, "b.txt") })
 
 	if err := tt.Click("a.txt"); err != nil {
 		t.Fatalf("click a.txt failed: %v", err)
@@ -449,7 +449,7 @@ func TestFileTreeInlineRename(t *testing.T) {
 	tt.Command("selectAll")
 	tt.Type("b.txt")
 	tt.Key(0, ui.KeyEnter)
-	waitFor(t, tt, func() bool { return tt.HasText("当前目录已存在同名文件或文件夹") })
+	waitFor(t, tt, func() bool { return hasText(tt, "当前目录已存在同名文件或文件夹") })
 	if _, ok := tt.Find("重命名"); !ok {
 		t.Fatal("校验失败时重命名输入框应保持打开")
 	}
@@ -465,7 +465,7 @@ func TestFileTreeInlineRename(t *testing.T) {
 		calls := fake.FileOpCalls()
 		return len(calls) == 1 && calls[0].Op == "rename" && calls[0].Path == "a.txt" && calls[0].NewPath == "renamed.txt"
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("renamed.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "renamed.txt") })
 	if _, ok := tt.Find("重命名"); ok {
 		t.Fatal("重命名成功后输入框应关闭")
 	}
@@ -487,7 +487,7 @@ func TestFileTreeInlineRename(t *testing.T) {
 		_, ok := tt.Find("重命名")
 		return !ok
 	})
-	if !tt.HasText("b.txt") || strings.Contains(strings.Join(tt.Texts(), "\n"), "cancelled.txt") {
+	if !hasText(tt, "b.txt") || strings.Contains(strings.Join(tt.Texts(), "\n"), "cancelled.txt") {
 		t.Fatalf("Esc 取消后应恢复原名 b.txt，当前文本：%v", tt.Texts())
 	}
 	if calls := fake.FileOpCalls(); len(calls) != 1 {

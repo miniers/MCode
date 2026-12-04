@@ -129,10 +129,10 @@ func TestUIReview13ReportCardChineseAndScroll(t *testing.T) {
 	}, 800, 600)
 	tt.Frame()
 
-	if !tt.HasText("3 次工具调用") {
+	if !hasText(tt, "3 次工具调用") {
 		t.Fatalf("期望显示 '3 次工具调用'，实际文本: %v", tt.Texts())
 	}
-	if !tt.HasText("2 个文件") {
+	if !hasText(tt, "2 个文件") {
 		t.Fatalf("期望显示 '2 个文件'，实际文本: %v", tt.Texts())
 	}
 	scrollRect, ok := tt.Find("swarm-report-card-msg-r13-0-body-scroll")

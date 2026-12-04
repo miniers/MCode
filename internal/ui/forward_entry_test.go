@@ -117,7 +117,7 @@ func TestRenderUsagePanel_ForwardAction(t *testing.T) {
 		renderUsagePanel(s, th)
 	}, 420, 420)
 
-	if tt.HasText("转发到新会话") {
+	if hasText(tt, "转发到新会话") {
 		t.Fatalf("空会话用量浮层不应显示转发按钮")
 	}
 
@@ -126,11 +126,11 @@ func TestRenderUsagePanel_ForwardAction(t *testing.T) {
 	s.mu.Unlock()
 	tt.Frame()
 
-	if !tt.HasText("转发到新会话") {
+	if !hasText(tt, "转发到新会话") {
 		t.Fatalf("有消息时用量浮层应显示「转发到新会话」，实际 %v", tt.Texts())
 	}
 	shortcutText := shortcutKeysDisplay("forward-thread", "⇧⌘D")
-	if !tt.HasText(shortcutText) {
+	if !hasText(tt, shortcutText) {
 		t.Fatalf("用量浮层转发操作应展示快捷键 %q，实际 %v", shortcutText, tt.Texts())
 	}
 	if err := tt.Click("转发到新会话"); err != nil {

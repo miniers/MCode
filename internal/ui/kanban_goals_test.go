@@ -21,7 +21,7 @@ func TestKanbanGoalTaskReturnAndDirectOpen(t *testing.T) {
 	task := KanbanTask{ID: "goal-task", ProjectID: "p1", GoalID: "g", Title: "目标任务", Status: "todo", Column: "todo"}
 	fake.SetKanbanBoard(KanbanBoard{Goals: []KanbanGoal{{ID: "g", ProjectID: "p1", Title: "目标名称", Status: "plan_review"}}, Tasks: []KanbanTask{task}})
 	tt, s := newWorkspaceTester(t, fake, "tasks")
-	waitFor(t, tt, func() bool { return tt.HasText(task.Title) })
+	waitFor(t, tt, func() bool { return hasText(tt, task.Title) })
 	ks := getKanbanState(s)
 	kanbanMu.Lock()
 	ks.goalID, ks.goalDetailOpen, ks.planReviewGoalID = "g", true, "g"
@@ -31,12 +31,12 @@ func TestKanbanGoalTaskReturnAndDirectOpen(t *testing.T) {
 	if err := tt.Click("任务卡片 目标任务"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("← 目标名称") })
+	waitFor(t, tt, func() bool { return hasText(tt, "← 目标名称") })
 	s.closeTaskDetail()
 	waitFor(t, tt, func() bool { _, ok := tt.Find("确认并开始"); return ok })
 	s.openTaskDetail(task)
 	waitFor(t, tt, func() bool { _, ok := tt.Find("kanban-task-detail-close"); return ok })
-	if tt.HasText("← 目标名称") {
+	if hasText(tt, "← 目标名称") {
 		t.Fatal("直接打开任务不应返回目标")
 	}
 }
@@ -75,11 +75,11 @@ func TestKanbanGoalRunningAndPausedActions(t *testing.T) {
 			ks.goalID, ks.goalDetailOpen = "g", true
 			kanbanMu.Unlock()
 			s.invalidate()
-			waitFor(t, tt, func() bool { return tt.HasText("状态目标") })
-			if status == "running" && tt.HasText("重新规划") {
+			waitFor(t, tt, func() bool { return hasText(tt, "状态目标") })
+			if status == "running" && hasText(tt, "重新规划") {
 				t.Fatal("运行中不能重新规划")
 			}
-			if status == "paused" && tt.HasText("已停止会话") {
+			if status == "paused" && hasText(tt, "已停止会话") {
 				t.Fatal("暂停不应声称会话已停止")
 			}
 		})

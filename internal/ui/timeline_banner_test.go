@@ -181,11 +181,11 @@ func TestRateLimitBannerShowsAutoRetry(t *testing.T) {
 		{ID: "u1", Role: "user", Text: "跑一下测试", TurnIndex: 1, IsFinal: true},
 		rateLimitRetryMessage(),
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("秒后自动重试") })
-	if !tt.HasText("第 1/5 次") {
+	waitFor(t, tt, func() bool { return hasText(tt, "秒后自动重试") })
+	if !hasText(tt, "第 1/5 次") {
 		t.Fatalf("横幅应显示重试次数，当前文案: %q", tt.Texts())
 	}
-	if !tt.HasText("取消自动重试") {
+	if !hasText(tt, "取消自动重试") {
 		t.Fatalf("横幅应可取消自动重试，当前文案: %q", tt.Texts())
 	}
 
@@ -203,7 +203,7 @@ func TestRateLimitBannerCancelStopsAutoRetry(t *testing.T) {
 		{ID: "u1", Role: "user", Text: "跑一下测试", TurnIndex: 1, IsFinal: true},
 		rateLimitRetryMessage(),
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("取消自动重试") })
+	waitFor(t, tt, func() bool { return hasText(tt, "取消自动重试") })
 	if err := tt.Click("取消自动重试"); err != nil {
 		t.Fatalf("点不到取消按钮: %v", err)
 	}
@@ -214,7 +214,7 @@ func TestRateLimitBannerCancelStopsAutoRetry(t *testing.T) {
 	if got := fake.SendCalls(); got != 0 {
 		t.Fatalf("取消后仍自动重试了 %d 次", got)
 	}
-	if tt.HasText("秒后自动重试") {
+	if hasText(tt, "秒后自动重试") {
 		t.Fatalf("取消后不应再倒计时，当前文案: %q", tt.Texts())
 	}
 }
@@ -247,10 +247,10 @@ func TestUIReview4CapacityRetryCountdownAndCancelButton(t *testing.T) {
 		renderProviderNoticeBanner(s, msg, providerNoticeRateLimit, "")
 	}, 700, 300)
 	tt.Frame()
-	if !tt.HasText("将在 5 秒后自动重试") {
+	if !hasText(tt, "将在 5 秒后自动重试") {
 		t.Fatalf("初始应显示 5 秒倒计时，当前文案: %q", tt.Texts())
 	}
-	if !tt.HasText("取消自动重试") {
+	if !hasText(tt, "取消自动重试") {
 		t.Fatalf("取消按钮应显示「取消自动重试」，当前文案: %q", tt.Texts())
 	}
 	for _, txt := range tt.Texts() {
@@ -262,13 +262,13 @@ func TestUIReview4CapacityRetryCountdownAndCancelButton(t *testing.T) {
 	// 推进 1.5s，此时 remaining = 3.5s，当前帧仍显示 4 秒，并应登记 <= 1s（0.5s）后的重绘。
 	tt.Advance(1500 * time.Millisecond)
 	tt.Frame()
-	if !tt.HasText("将在 4 秒后自动重试") {
+	if !hasText(tt, "将在 4 秒后自动重试") {
 		t.Fatalf("推进 1.5s 后应显示 4 秒，当前文案: %q", tt.Texts())
 	}
 
 	// 再推进 0.5s（不超过 1s），应当触发重绘并把倒计时更新为 3 秒。
 	tt.Advance(500 * time.Millisecond)
-	if !tt.HasText("将在 3 秒后自动重试") {
+	if !hasText(tt, "将在 3 秒后自动重试") {
 		t.Fatalf("remaining=3.5s 后在 1s 内（0.5s）应重绘更新到 3 秒，当前文案: %q", tt.Texts())
 	}
 

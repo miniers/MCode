@@ -47,7 +47,7 @@ func TestSidebarRowHeightFollowsDensity(t *testing.T) {
 		setChatSettings(state, st)
 
 		tt := ui.NewTester(view, 1000, 700)
-		waitFor(t, tt, func() bool { return tt.HasText(title) })
+		waitFor(t, tt, func() bool { return hasText(tt, title) })
 		row, ok := tt.Find("打开会话 " + title)
 		if !ok {
 			t.Fatalf("找不到会话行: %v", tt.Texts())

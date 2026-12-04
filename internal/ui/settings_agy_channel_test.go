@@ -52,17 +52,17 @@ func TestAgyChannelRowRendersConfirmOnlyWhenUnsupported(t *testing.T) {
 		renderAgyPrintModeConfirm(st)
 	}, 900, 600)
 	tt.Frame()
-	if !tt.HasText("使用单次输出") || !tt.HasText("需要 1.5.8 以上") {
+	if !hasText(tt, "使用单次输出") || !hasText(tt, "需要 1.5.8 以上") {
 		t.Fatalf("1.5.0 未确认应显示「使用单次输出」与更新行：%v", tt.Texts())
 	}
 
 	clickWhenSettled(t, tt, "使用单次输出")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("使用单次输出？") && tt.HasText("我了解风险，继续使用")
+		return hasText(tt, "使用单次输出？") && hasText(tt, "我了解风险，继续使用")
 	})
 	clickWhenSettled(t, tt, "我了解风险，继续使用")
-	waitFor(t, tt, func() bool { return tt.HasText("单次输出") && tt.HasText("撤销") })
-	if tt.HasText("使用单次输出") {
+	waitFor(t, tt, func() bool { return hasText(tt, "单次输出") && hasText(tt, "撤销") })
+	if hasText(tt, "使用单次输出") {
 		t.Fatalf("已确认后不应再显示「使用单次输出」：%v", tt.Texts())
 	}
 
@@ -70,7 +70,7 @@ func TestAgyChannelRowRendersConfirmOnlyWhenUnsupported(t *testing.T) {
 	st.providerRows.versions["agy"] = ProviderVersionInfo{Provider: "agy", Installed: "1.6.0"}
 	st.mu.Unlock()
 	tt.Frame()
-	if !tt.HasText("ACP") || tt.HasText("使用单次输出") || tt.HasText("需要 1.5.8 以上") {
+	if !hasText(tt, "ACP") || hasText(tt, "使用单次输出") || hasText(tt, "需要 1.5.8 以上") {
 		t.Fatalf("1.6.0 支持 ACP 时只应显示 ACP：%v", tt.Texts())
 	}
 }

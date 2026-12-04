@@ -859,3 +859,62 @@ func TestUserMessageBackgroundColor(t *testing.T) {
 	}, 100, 100)
 	tt.Frame()
 }
+
+func TestApplyAppThemeReactsToPreferencesAndActiveTheme(t *testing.T) {
+	prevHost := themeHost.Load()
+	t.Cleanup(func() { themeHost.Store(prevHost) })
+	resetRuntimeTheme(t)
+	setAppReduceMotion(t, true)
+	setActiveTheme(config.AppearanceConfig{
+		Theme: config.ThemeSystem,
+		Themes: []config.ThemeDef{
+			{ID: config.ThemeLight, Base: config.ThemeLight, Colors: map[string]string{"accent": config.ThemeAccentSystem}},
+			{ID: config.ThemeDark, Base: config.ThemeDark, Colors: map[string]string{"accent": config.ThemeAccentSystem}},
+		},
+	})
+	var winCtx *ui.Context
+	tt := ui.NewTester(func() {
+		winCtx = ui.Current()
+		applyAppTheme()
+	}, 100, 100)
+	tt.Frame()
+	if winCtx.Theme() == nil || winCtx.Theme().Dark || winCtx.Theme().Accent != ColorAccentLight {
+		t.Fatalf("初始主题不符合浅色默认: %+v", winCtx.Theme())
+	}
+
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, HighContrast: true, Accent: style.Hex("#112233")})
+	tt.Frame()
+	if winCtx.Theme().Accent != style.Hex("#112233") || winCtx.Theme().Focus.A != 255 {
+		t.Fatalf("高对比度或系统强调色未更新: %+v", winCtx.Theme())
+	}
+
+	tt.SetDark(true)
+	tt.Frame()
+	if !winCtx.Theme().Dark || !themeDark.Load() || winCtx.Theme().Accent != style.Hex("#112233") {
+		t.Fatalf("系统切深色后未更新主题: dark=%v themeDark=%v accent=%v", winCtx.Theme().Dark, themeDark.Load(), winCtx.Theme().Accent)
+	}
+
+	setActiveTheme(config.AppearanceConfig{
+		Theme: "custom",
+		Themes: []config.ThemeDef{
+			{ID: "custom", Base: config.ThemeLight, Colors: map[string]string{"accent": "#445566"}},
+		},
+	})
+	tt.Frame()
+	if winCtx.Theme().Dark || themeDark.Load() || winCtx.Theme().Accent != style.Hex("#445566") {
+		t.Fatalf("切换固定主题后未更新: dark=%v themeDark=%v accent=%v", winCtx.Theme().Dark, themeDark.Load(), winCtx.Theme().Accent)
+	}
+
+	setActiveTheme(config.AppearanceConfig{Theme: config.ThemeSystem})
+	tt.Frame()
+	tt.SetDark(true)
+	tt.Frame()
+	if !winCtx.Theme().Dark || !themeDark.Load() || winCtx.Theme().Accent != ColorAccentDark {
+		t.Fatalf("切回跟随系统后未能响应深色外观: dark=%v themeDark=%v accent=%v", winCtx.Theme().Dark, themeDark.Load(), winCtx.Theme().Accent)
+	}
+	tt.SetDark(false)
+	tt.Frame()
+	if winCtx.Theme().Dark || themeDark.Load() || winCtx.Theme().Accent != ColorAccentLight {
+		t.Fatalf("切回跟随系统后未能响应浅色外观: dark=%v themeDark=%v accent=%v", winCtx.Theme().Dark, themeDark.Load(), winCtx.Theme().Accent)
+	}
+}

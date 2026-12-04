@@ -116,7 +116,7 @@ func TestSnapshotViews(t *testing.T) {
 
 // snapshotHasText 检查当前帧文本或无障碍控件值（如输入框内容）是否包含 want。
 func snapshotHasText(tt *ui.Tester, want string) bool {
-	if tt.HasText(want) {
+	if hasText(tt, want) {
 		return true
 	}
 	for _, info := range tt.AccessAll() {

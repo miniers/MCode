@@ -89,10 +89,10 @@ func TestMenuRow(t *testing.T) {
 				Checked:  true,
 			})
 		})
-		if !tt.HasText("命令面板") {
+		if !hasText(tt, "命令面板") {
 			t.Fatalf("标题文字应可见，实际 Texts=%v", tt.Texts())
 		}
-		if !tt.HasText("⌘K") {
+		if !hasText(tt, "⌘K") {
 			t.Fatalf("Trailing 文字「⌘K」应可见，实际 Texts=%v", tt.Texts())
 		}
 	})
@@ -168,7 +168,7 @@ func TestMenuRowLongTrailingKeepsTitle(t *testing.T) {
 		}, 400, 240)
 		tt.Frame()
 
-		if !tt.HasText(title) {
+		if !hasText(tt, title) {
 			t.Fatalf("标题文字 %q 应可见，实际 Texts=%v", title, tt.Texts())
 		}
 		if naturalTitleW <= 0 {

@@ -88,8 +88,8 @@ func TestComposerRunningChangesCapsule(t *testing.T) {
 	s.mu.Unlock()
 	s.invalidate()
 
-	waitFor(t, tt, func() bool { return tt.HasText("2 个文件") })
-	if !tt.HasText("2 个文件 +3 −1") {
+	waitFor(t, tt, func() bool { return hasText(tt, "2 个文件") })
+	if !hasText(tt, "2 个文件 +3 −1") {
 		t.Fatalf("运行中改动胶囊应显示文件数与增删行数，当前可见文字: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("运行中改动"); !ok {
@@ -128,7 +128,7 @@ func TestComposerPlanCapsuleEmbeddedBee(t *testing.T) {
 	}
 	tt := ui.NewTester(func() { renderComposerPlanBar(s, "bee") }, 600, 200)
 	tt.Frame()
-	if _, ok := tt.Find("待办进度 2/3"); ok || tt.HasText("三") {
+	if _, ok := tt.Find("待办进度 2/3"); ok || hasText(tt, "三") {
 		t.Fatalf("子代理输入框不应显示待办条: %v", tt.Texts())
 	}
 	s.messages[0].ToolInput = `{"todos":[{"content":"一","status":"completed"},{"content":"二","status":"completed"},{"content":"三","status":"completed"}]}`
@@ -209,7 +209,7 @@ func TestComposerCapsuleRowHiddenWhenEmpty(t *testing.T) {
 	s.mu.Unlock()
 	s.invalidate()
 
-	waitFor(t, tt, func() bool { return tt.HasText("普通回复") })
+	waitFor(t, tt, func() bool { return hasText(tt, "普通回复") })
 	if _, ok := tt.Find("输入区状态胶囊"); ok {
 		t.Fatalf("没有胶囊时不应渲染胶囊行容器，当前可见文字: %v", tt.Texts())
 	}
@@ -236,7 +236,7 @@ func TestComposerBackgroundTasksCapsule(t *testing.T) {
 	}
 	s.mu.Unlock()
 
-	capsule, ok := composerBackgroundTasksCapsule(s, "t1")
+	capsule, ok := composerBackgroundTasksCapsule(nil, s, "t1")
 	if !ok {
 		t.Fatalf("有后台任务时应显示后台任务胶囊")
 	}
@@ -258,7 +258,7 @@ func TestComposerBackgroundTasksCapsule(t *testing.T) {
 	s.messages = []Message{{ID: "u1", Role: "user", Text: "开始", TurnIndex: 1, IsFinal: true}}
 	s.mu.Unlock()
 	s.composerView.backgroundTasksOpen = true
-	if _, ok := composerBackgroundTasksCapsule(s, "t1"); ok {
+	if _, ok := composerBackgroundTasksCapsule(nil, s, "t1"); ok {
 		t.Fatalf("没有后台项时不应显示后台任务胶囊")
 	}
 	if s.composerView.backgroundTasksOpen {
@@ -270,7 +270,7 @@ func TestComposerBackgroundTasksCapsule(t *testing.T) {
 	s.messages = []Message{backgroundTasksTestBackground("bg1")}
 	s.mu.Unlock()
 	s.embeddedBee = true
-	if _, ok := composerBackgroundTasksCapsule(s, "t1"); ok {
+	if _, ok := composerBackgroundTasksCapsule(nil, s, "t1"); ok {
 		t.Fatalf("子代理浮动面板里不应显示后台任务胶囊")
 	}
 }
@@ -283,7 +283,10 @@ func TestComposerBackgroundTasksCapsuleOpensPanel(t *testing.T) {
 	s, view := buildRoot(fake)
 	t.Cleanup(s.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitChatReady(t, tt)
+	waitFor(t, tt, func() bool {
+		_, ok := tt.Find("会话标题拖动区")
+		return ok && hasText(tt, "测试会话1")
+	})
 
 	s.mu.Lock()
 	s.selectedThreadID = "t1"
@@ -302,8 +305,19 @@ func TestComposerBackgroundTasksCapsuleOpensPanel(t *testing.T) {
 	if !s.composerView.backgroundTasksOpen {
 		t.Fatalf("点击后台任务胶囊后应打开浮层")
 	}
-	if !tt.HasText("后台任务") || !tt.HasText("1 个运行中") {
+	openSig := s.composerView.backgroundTasksOpenSignal()
+	if !openSig.Peek() {
+		t.Fatalf("点击后台任务胶囊后信号应为 true")
+	}
+	if !hasText(tt, "后台任务") || !hasText(tt, "1 个运行中") {
 		t.Fatalf("浮层应显示表头与运行中计数，当前可见文字: %v", tt.Texts())
+	}
+
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(DurBase + 60*time.Millisecond)
+	tt.Frame()
+	if s.composerView.backgroundTasksOpen || openSig.Peek() {
+		t.Fatalf("关闭浮层后字段与信号都应为 false: field=%v sig=%v", s.composerView.backgroundTasksOpen, openSig.Peek())
 	}
 }
 

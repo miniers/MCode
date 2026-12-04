@@ -49,17 +49,17 @@ func TestOnboardingSinglePage(t *testing.T) {
 		tt.Frame()
 
 		for _, want := range []string{"欢迎使用 mcode", "Claude", "Codex", "Antigravity", "Magpie", "2/4 就绪", "开始使用"} {
-			if !tt.HasText(want) {
+			if !hasText(tt, want) {
 				t.Fatalf("未找到 %q：%v", want, tt.Texts())
 			}
 		}
-		if tt.HasText("稍后") {
+		if hasText(tt, "稍后") {
 			t.Fatalf("引导页不应再渲染重复的「稍后」按钮：%v", tt.Texts())
 		}
-		if tt.HasText("登录状态未知") || tt.HasText("已安装，登录状态未知") {
+		if hasText(tt, "登录状态未知") || hasText(tt, "已安装，登录状态未知") {
 			t.Fatalf("codex 不应再显示「登录状态未知」：%v", tt.Texts())
 		}
-		if !tt.HasText("未登录（请在终端运行 codex login）") {
+		if !hasText(tt, "未登录（请在终端运行 codex login）") {
 			t.Fatalf("codex 未登录时应走登录态摘要：%v", tt.Texts())
 		}
 
@@ -88,7 +88,7 @@ func TestOnboardingSinglePage(t *testing.T) {
 		st.mu.Unlock()
 		tt.Advance(time.Second)
 		tt.Frame()
-		if !tt.HasText("4/4 就绪") {
+		if !hasText(tt, "4/4 就绪") {
 			t.Fatalf("全部就绪时计数应为 4/4 就绪：%v", tt.Texts())
 		}
 		if _, ok := tt.AccessByRole(ui.RoleButton, "打开设置"); ok {
@@ -142,7 +142,7 @@ func TestOnboardingSinglePage(t *testing.T) {
 					t.Fatalf("已就绪行 %s 不应有操作按钮：%v", id, tt.AccessAll())
 				}
 			}
-			if tt.HasText("登录状态未知") {
+			if hasText(tt, "登录状态未知") {
 				t.Fatalf("%s 不应显示「登录状态未知」：%v", id, tt.Texts())
 			}
 		}
@@ -218,7 +218,7 @@ func TestOnboardingIgnoresOtherSettingsWindow(t *testing.T) {
 	u := onboardingState(s)
 	u.open = true
 	tt := ui.NewTester(func() { renderOnboardingDialog(s) }, 800, 700)
-	if !tt.HasText("欢迎使用 mcode") {
+	if !hasText(tt, "欢迎使用 mcode") {
 		t.Fatalf("其他窗口的设置不应隐藏引导：%q", tt.Texts())
 	}
 
@@ -281,7 +281,7 @@ func TestOnboardingRender(t *testing.T) {
 	u := onboardingState(s)
 	u.open = true
 	tt := ui.NewTester(func() { renderOnboardingDialog(s) }, 800, 700)
-	if !tt.HasText("欢迎使用 mcode") {
+	if !hasText(tt, "欢迎使用 mcode") {
 		t.Fatalf("未找到标题：%q", tt.Texts())
 	}
 }
@@ -297,7 +297,7 @@ func TestOnboardingSinglePageRenderSmoke(t *testing.T) {
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 		}
 		for _, text := range []string{"欢迎使用 mcode", "Claude", "Codex", "Antigravity", "Magpie", "0/4 就绪", "开始使用"} {
-			if !tt.HasText(text) {
+			if !hasText(tt, text) {
 				t.Errorf("reduced=%v 未找到 %q：%q", reduced, text, tt.Texts())
 			}
 		}
@@ -342,10 +342,10 @@ func TestOnboardingMagpieRow(t *testing.T) {
 	u := onboardingState(s)
 	u.open = true
 	tt := ui.NewTester(func() { renderOnboardingDialog(s) }, 800, 900)
-	if !tt.HasText("Magpie") || !tt.HasText("未连接") {
+	if !hasText(tt, "Magpie") || !hasText(tt, "未连接") {
 		t.Fatalf("未找到 Magpie 行：%q", tt.Texts())
 	}
-	if tt.HasText("为 mcode 选择模型") || tt.HasText("选择模型") {
+	if hasText(tt, "为 mcode 选择模型") || hasText(tt, "选择模型") {
 		t.Fatalf("不应再有选模型文案：%q", tt.Texts())
 	}
 }
@@ -393,7 +393,7 @@ func TestOnboardingProviderErrorMessage(t *testing.T) {
 	st.providerRows.updateMsg = map[string]string{"claude": "打开终端失败：测试"}
 	st.mu.Unlock()
 	tt := ui.NewTester(func() { onboardingProviderRow(s, func() *SettingsState { return st }, "claude", 0) }, 800, 700)
-	if !tt.HasText("打开终端失败：测试") {
+	if !hasText(tt, "打开终端失败：测试") {
 		t.Fatalf("未显示错误：%v", tt.Texts())
 	}
 }
@@ -490,7 +490,7 @@ func TestOnboardingProviderLoadErrorAndRecheck(t *testing.T) {
 		t.Fatalf("loadErr 非空时状态 = %q，期望 检测失败", got.Summary)
 	}
 	tt := ui.NewTester(func() { onboardingProviderRow(s, func() *SettingsState { return st }, "claude", 0) }, 800, 700)
-	if !tt.HasText("检测失败") || tt.HasText("未安装") {
+	if !hasText(tt, "检测失败") || hasText(tt, "未安装") {
 		t.Fatalf("应显示检测失败而非未安装：%v", tt.Texts())
 	}
 
@@ -524,7 +524,7 @@ func TestOnboardingRemovedCopyAbsent(t *testing.T) {
 		"上一步", "使用推荐配置", "只用直连",
 	}
 	for _, text := range banned {
-		if tt.HasText(text) {
+		if hasText(tt, text) {
 			t.Errorf("单页引导不应再包含 %q：%v", text, tt.Texts())
 		}
 	}

@@ -148,9 +148,9 @@ func TestSidebarDormantProjectsFoldAndExpand(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 900)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("活跃项目") && tt.HasText("更多项目 (1)")
+		return hasText(tt, "活跃项目") && hasText(tt, "更多项目 (1)")
 	})
-	if tt.HasText("陈旧项目") || tt.HasText("二十天前会话") {
+	if hasText(tt, "陈旧项目") || hasText(tt, "二十天前会话") {
 		t.Fatalf("静默项目默认应折叠进「更多项目」，当前文本: %q", tt.Texts())
 	}
 
@@ -158,14 +158,14 @@ func TestSidebarDormantProjectsFoldAndExpand(t *testing.T) {
 		t.Fatalf("点击「更多项目 (1)」展开失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("陈旧项目")
+		return hasText(tt, "陈旧项目")
 	})
 
 	if err := tt.Click("更多项目 (1)"); err != nil {
 		t.Fatalf("再次点击「更多项目 (1)」收起失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("陈旧项目")
+		return !hasText(tt, "陈旧项目")
 	})
 
 	if err := tt.Click("搜索对话..."); err != nil {
@@ -173,7 +173,7 @@ func TestSidebarDormantProjectsFoldAndExpand(t *testing.T) {
 	}
 	tt.Type("陈旧")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("陈旧项目") && !tt.HasText("更多项目 (1)")
+		return hasText(tt, "陈旧项目") && !hasText(tt, "更多项目 (1)")
 	})
 }
 
@@ -200,10 +200,10 @@ func TestSidebarThreadDraftIndicator(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 900)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("选中且有草稿") &&
-			tt.HasText("未选中且有草稿") &&
-			tt.HasText("未选中且无草稿") &&
-			tt.HasText("忙碌且有草稿")
+		return hasText(tt, "选中且有草稿") &&
+			hasText(tt, "未选中且有草稿") &&
+			hasText(tt, "未选中且无草稿") &&
+			hasText(tt, "忙碌且有草稿")
 	})
 
 	state.selectThread("t1")

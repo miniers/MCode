@@ -24,7 +24,7 @@ func TestAutomationSchedulePreviewError(t *testing.T) {
 		s.applyWorkspaceUpdates()
 		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderAutomationScheduleFields(s, as) })
 	}, 660, 600)
-	waitFor(t, tt, func() bool { return tt.HasText("预览失败") })
+	waitFor(t, tt, func() bool { return hasText(tt, "预览失败") })
 }
 
 func TestAutomationScheduleVisualAllTypes(t *testing.T) {
@@ -63,20 +63,20 @@ func TestAutomationScheduleVisualPreviewPlacement(t *testing.T) {
 		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderAutomationScheduleFields(s, as) })
 	}, 660, 600)
 	tt.Frame()
-	if !tt.HasText("预计运行") || tt.HasText(automationShortTime(as.preview.Times[3], now)) {
+	if !hasText(tt, "预计运行") || hasText(tt, automationShortTime(as.preview.Times[3], now)) {
 		t.Fatal("预览标题或数量不正确")
 	}
 	as.scheduleType = "once"
 	as.onceDateStr = "2030-01-01 09:00"
 	as.previewSchedule, _ = automationScheduleFromDraft(as)
 	tt.Frame()
-	if !tt.HasText("预计运行") || tt.HasText(automationShortTime(as.preview.Times[1], now)) {
+	if !hasText(tt, "预计运行") || hasText(tt, automationShortTime(as.preview.Times[1], now)) {
 		t.Fatal("单次调度预览超过一条")
 	}
 	as.timeOfDay = "无效"
 	as.onceDateStr = "无效"
 	tt.Frame()
-	if tt.HasText("预计运行") {
+	if hasText(tt, "预计运行") {
 		t.Fatal("无效输入残留预览")
 	}
 }

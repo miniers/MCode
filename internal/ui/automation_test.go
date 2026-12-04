@@ -28,7 +28,7 @@ func TestAutomationWorkspace_DraftSurvivesToggleAndSave(t *testing.T) {
 	auto := testAutomation("auto-1", "p1")
 	fake.SetAutomations([]Automation{auto})
 	tt, s := newWorkspaceTester(t, fake, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText(auto.Name) })
+	waitFor(t, tt, func() bool { return hasText(tt, auto.Name) })
 	if err := tt.Click(auto.Name); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestAutomationWorkspace_LateSaveAndDuplicateClick(t *testing.T) {
 	fake.SetAutomations([]Automation{a, b})
 	client := &blockingAutomationClient{FakeClient: fake, started: make(chan struct{}, 2), release: make(chan struct{})}
 	tt, s := newWorkspaceTester(t, client, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText(a.Name) && tt.HasText(b.Name) })
+	waitFor(t, tt, func() bool { return hasText(tt, a.Name) && hasText(tt, b.Name) })
 	if err := tt.Click(a.Name); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestAutomationWorkspace_SavePreservesLaterInput(t *testing.T) {
 	fake.SetAutomations([]Automation{a})
 	client := &blockingAutomationClient{FakeClient: fake, started: make(chan struct{}, 1), release: make(chan struct{})}
 	tt, s := newWorkspaceTester(t, client, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText(a.Name) })
+	waitFor(t, tt, func() bool { return hasText(tt, a.Name) })
 	if err := tt.Click(a.Name); err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestAutomationWorkspace_LegacyToggleFallback(t *testing.T) {
 	a := testAutomation("auto-a", "p1")
 	fake.SetAutomations([]Automation{a})
 	tt, s := newWorkspaceTester(t, legacyAutomationClient{Client: fake}, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText(a.Name) })
+	waitFor(t, tt, func() bool { return hasText(tt, a.Name) })
 	s.setAutomationEnabled(a, false)
 	waitFor(t, tt, func() bool { return len(fake.UpdateAutomationCalls()) == 1 })
 	if fake.UpdateAutomationCalls()[0].Enabled {
@@ -141,7 +141,7 @@ func TestAutomationWorkspace_Empty(t *testing.T) {
 	tt := ui.NewTester(Root(fake), 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("自动化")
+		return hasText(tt, "自动化")
 	})
 
 	if err := tt.Click("自动化"); err != nil {
@@ -149,7 +149,7 @@ func TestAutomationWorkspace_Empty(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("此项目没有自动化")
+		return hasText(tt, "此项目没有自动化")
 	})
 }
 
@@ -161,7 +161,7 @@ func TestAutomationWorkspace_Create(t *testing.T) {
 	tt := ui.NewTester(Root(fake), 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("自动化")
+		return hasText(tt, "自动化")
 	})
 
 	if err := tt.Click("自动化"); err != nil {
@@ -169,7 +169,7 @@ func TestAutomationWorkspace_Create(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("此项目没有自动化")
+		return hasText(tt, "此项目没有自动化")
 	})
 
 	// 点击空态按钮进入新建表单。
@@ -178,7 +178,7 @@ func TestAutomationWorkspace_Create(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("新建自动化")
+		return hasText(tt, "新建自动化")
 	})
 
 	// 填写名称
@@ -212,7 +212,7 @@ func TestAutomationWorkspace_Create(t *testing.T) {
 			c.Schedule.Type == "interval" &&
 			c.Schedule.Seconds == 3600 // 默认 60 分钟 * 60 秒
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("运行记录") })
+	waitFor(t, tt, func() bool { return hasText(tt, "运行记录") })
 	openAutomationEditor(t, tt)
 	if err := tt.Click("automation-save"); err != nil {
 		t.Fatal(err)
@@ -231,7 +231,7 @@ func TestAutomationWorkspace_ValidationFailed(t *testing.T) {
 	tt := ui.NewTester(Root(fake), 1000, 860)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("自动化")
+		return hasText(tt, "自动化")
 	})
 
 	if err := tt.Click("自动化"); err != nil {
@@ -239,7 +239,7 @@ func TestAutomationWorkspace_ValidationFailed(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("此项目没有自动化")
+		return hasText(tt, "此项目没有自动化")
 	})
 
 	// 点击空态按钮。
@@ -248,7 +248,7 @@ func TestAutomationWorkspace_ValidationFailed(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("新建自动化")
+		return hasText(tt, "新建自动化")
 	})
 
 	// 名称与 Prompt 都为空时保存按钮禁用：点击既不提交，也不进入表单校验
@@ -258,7 +258,7 @@ func TestAutomationWorkspace_ValidationFailed(t *testing.T) {
 	if got := len(fake.CreateAutomationCalls()); got != 0 {
 		t.Fatalf("expected 0 CreateAutomationCalls with empty name and prompt, got %d", got)
 	}
-	if tt.HasText("自动化名称不能为空") {
+	if hasText(tt, "自动化名称不能为空") {
 		t.Fatal("save ran although the save button is disabled")
 	}
 
@@ -283,7 +283,7 @@ func TestAutomationWorkspace_ValidationFailed(t *testing.T) {
 		_ = tt.Click("保存")
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("请选择项目，连续失败次数须为正整数，最大运行次数须为 0 到 1000 的整数")
+		return hasText(tt, "请选择项目，连续失败次数须为正整数，最大运行次数须为 0 到 1000 的整数")
 	})
 
 	if got := len(fake.CreateAutomationCalls()); got != 0 {
@@ -309,7 +309,7 @@ func openAutomationEditor(t *testing.T, tt *ui.Tester) {
 	if err := tt.Click("配置"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("编辑") })
+	waitFor(t, tt, func() bool { return hasText(tt, "编辑") })
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatal(err)
 	}
@@ -329,7 +329,7 @@ func TestAutomationWorkspace_RefreshConflictAndDraftRevision(t *testing.T) {
 	auto := testAutomation("auto-1", "p1")
 	fake.SetAutomations([]Automation{auto})
 	tt, s := newWorkspaceTester(t, fake, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText(auto.Name) })
+	waitFor(t, tt, func() bool { return hasText(tt, auto.Name) })
 	if err := tt.Click(auto.Name); err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +351,7 @@ func TestAutomationWorkspace_RefreshConflictAndDraftRevision(t *testing.T) {
 	if err := tt.Click("automation-save"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("数据已在别处被修改，请刷新后重试") })
+	waitFor(t, tt, func() bool { return hasText(tt, "数据已在别处被修改，请刷新后重试") })
 	if err := tt.Click("automation-conflict-refresh"); err != nil {
 		t.Fatal(err)
 	}
@@ -378,14 +378,14 @@ func TestAutomationWorkspace_ProjectIsolation(t *testing.T) {
 		s.applyWorkspaceUpdates()
 		renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: scope})
 	}, 1320, 860)
-	waitFor(t, tt, func() bool { return tt.HasText("auto-p1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "auto-p1") })
 	if err := tt.Click("auto-p1"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("运行记录") })
+	waitFor(t, tt, func() bool { return hasText(tt, "运行记录") })
 	scope = "p2"
 	waitFor(t, tt, func() bool {
-		return tt.HasText("auto-p2") && !tt.HasText("auto-p1") && !tt.HasText("编辑自动化")
+		return hasText(tt, "auto-p2") && !hasText(tt, "auto-p1") && !hasText(tt, "编辑自动化")
 	})
 	if as := getAutomationState(s); as.selectedID != "" || as.isNew {
 		t.Fatal("selection from another project survived the switch")
@@ -403,7 +403,7 @@ func TestAutomationWorkspace_PreservesScheduleOnSave(t *testing.T) {
 			auto.Schedule = schedule
 			fake.SetAutomations([]Automation{auto})
 			tt, _ := newWorkspaceTester(t, fake, "automations")
-			waitFor(t, tt, func() bool { return tt.HasText("auto-1") })
+			waitFor(t, tt, func() bool { return hasText(tt, "auto-1") })
 			if err := tt.Click("auto-1"); err != nil {
 				t.Fatal(err)
 			}
@@ -425,7 +425,7 @@ func TestAutomationWorkspace_InvalidLimits(t *testing.T) {
 		t.Run(input, func(t *testing.T) {
 			fake := NewFakeClient()
 			tt, s := newWorkspaceTester(t, fake, "automations")
-			waitFor(t, tt, func() bool { return tt.HasText("此项目没有自动化") })
+			waitFor(t, tt, func() bool { return hasText(tt, "此项目没有自动化") })
 			as := getAutomationState(s)
 			as.resetToNewAutomation(s)
 			as.name, as.prompt, as.maxRunsInput = "检查", "检查项目", input
@@ -458,7 +458,7 @@ func TestAutomationWorkspace_Summary(t *testing.T) {
 	fake.SetAutomations([]Automation{nextA, nextB, paused})
 	tt, s := newWorkspaceTester(t, fake, "automations")
 
-	waitFor(t, tt, func() bool { return tt.HasText("甲") && tt.HasText("乙") && tt.HasText("丙") })
+	waitFor(t, tt, func() bool { return hasText(tt, "甲") && hasText(tt, "乙") && hasText(tt, "丙") })
 	if _, ok := tt.Find("automation-new-btn"); ok {
 		t.Fatal("列表不应包含新建入口")
 	}
@@ -473,11 +473,11 @@ func TestAutomationWorkspace_Summary(t *testing.T) {
 func TestAutomationWorkspace_EmptyCreateButton(t *testing.T) {
 	fake := NewFakeClient()
 	tt, _ := newWorkspaceTester(t, fake, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText("此项目没有自动化") && tt.HasText("新建自动化") })
+	waitFor(t, tt, func() bool { return hasText(tt, "此项目没有自动化") && hasText(tt, "新建自动化") })
 	if err := tt.Click("新建自动化"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("新建自动化") })
+	waitFor(t, tt, func() bool { return hasText(tt, "新建自动化") })
 }
 
 // 复制会新建“<原名> (副本)”、默认停用且其余 Spec 与原自动化一致
@@ -488,7 +488,7 @@ func TestAutomationWorkspace_Duplicate(t *testing.T) {
 	auto.MaxIterations = 5
 	fake.SetAutomations([]Automation{auto})
 	tt, s := newWorkspaceTester(t, fake, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText("auto-1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "auto-1") })
 
 	if err := tt.Click("auto-1"); err != nil {
 		t.Fatal(err)
@@ -524,7 +524,7 @@ func TestAutomationWorkspace_TogglePause(t *testing.T) {
 	auto := testAutomation("auto-1", "p1")
 	fake.SetAutomations([]Automation{auto})
 	tt, s := newWorkspaceTester(t, fake, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText("auto-1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "auto-1") })
 	as := getAutomationState(s)
 	clickWhenSettled(t, tt, "auto-1")
 
@@ -575,7 +575,7 @@ func TestAutomationWorkspace_MaxRunsAndCatchUp(t *testing.T) {
 	auto.CatchUp = true
 	fake.SetAutomations([]Automation{auto})
 	tt, s := newWorkspaceTester(t, fake, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText(auto.Name) })
+	waitFor(t, tt, func() bool { return hasText(tt, auto.Name) })
 	if err := tt.Click(auto.Name); err != nil {
 		t.Fatal(err)
 	}
@@ -651,7 +651,7 @@ func TestAutomationWorkspace_RunTriggerBadges(t *testing.T) {
 			fake.SetAutomations([]Automation{testAutomation("auto-1", "p1")})
 			fake.SetAutomationRuns("auto-1", []AutomationRun{tc.run})
 			tt, _ := newWorkspaceTester(t, fake, "automations")
-			waitFor(t, tt, func() bool { return tt.HasText("auto-1") })
+			waitFor(t, tt, func() bool { return hasText(tt, "auto-1") })
 			if err := tt.Click("auto-1"); err != nil {
 				t.Fatal(err)
 			}
@@ -659,8 +659,8 @@ func TestAutomationWorkspace_RunTriggerBadges(t *testing.T) {
 			if err := tt.Click("运行记录 " + tc.run.ID); err != nil {
 				t.Fatal(err)
 			}
-			waitFor(t, tt, func() bool { return tt.HasText(tc.want) })
-			if tc.notWant != "" && tt.HasText(tc.notWant) {
+			waitFor(t, tt, func() bool { return hasText(tt, tc.want) })
+			if tc.notWant != "" && hasText(tt, tc.notWant) {
 				t.Fatalf("unexpected badge %q", tc.notWant)
 			}
 		})
@@ -691,7 +691,7 @@ func TestAutomationWorkspace_SchedulerPassiveHint(t *testing.T) {
 			fake.SetAutomations([]Automation{testAutomation("auto-1", "p1")})
 			fake.SetAutomationSchedulerStatus(tc.status)
 			tt, _ := newWorkspaceTester(t, fake, "automations")
-			waitFor(t, tt, func() bool { return tt.HasText(tc.want) })
+			waitFor(t, tt, func() bool { return hasText(tt, tc.want) })
 		})
 	}
 }
@@ -702,8 +702,8 @@ func TestAutomationWorkspace_SchedulerActiveNoHint(t *testing.T) {
 	fake.SetAutomations([]Automation{testAutomation("auto-1", "p1")})
 	fake.SetAutomationSchedulerStatus(AutomationSchedulerStatus{State: AutomationSchedulerActive})
 	tt, _ := newWorkspaceTester(t, fake, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText("auto-1") })
-	if tt.HasText("定时任务已暂停") {
+	waitFor(t, tt, func() bool { return hasText(tt, "auto-1") })
+	if hasText(tt, "定时任务已暂停") {
 		t.Fatal("active scheduler should not show the passive hint")
 	}
 }
@@ -714,7 +714,7 @@ func TestAutomationWorkspace_RunNowBlockedWhenPassive(t *testing.T) {
 	fake.SetAutomations([]Automation{testAutomation("auto-1", "p1")})
 	fake.SetAutomationSchedulerStatus(AutomationSchedulerStatus{State: AutomationSchedulerPassiveHeld})
 	tt, s := newWorkspaceTester(t, fake, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText("auto-1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "auto-1") })
 	if err := tt.Click("auto-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -726,7 +726,7 @@ func TestAutomationWorkspace_RunNowBlockedWhenPassive(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		if tt.HasText("无法立即运行") {
+		if hasText(tt, "无法立即运行") {
 			return true
 		}
 		s.mu.Lock()
@@ -745,7 +745,7 @@ func TestAutomationWorkspace_RunNowPassiveError(t *testing.T) {
 	fake.SetAutomationSchedulerStatus(AutomationSchedulerStatus{State: AutomationSchedulerActive})
 	fake.SetAutomationRunError(ErrAutomationSchedulerPassive)
 	tt, _ := newWorkspaceTester(t, fake, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText("auto-1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "auto-1") })
 	if err := tt.Click("auto-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -756,8 +756,8 @@ func TestAutomationWorkspace_RunNowPassiveError(t *testing.T) {
 	if err := tt.Click("立即运行"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("无法立即运行") })
-	if tt.HasText("运行自动化失败") {
+	waitFor(t, tt, func() bool { return hasText(tt, "无法立即运行") })
+	if hasText(tt, "运行自动化失败") {
 		t.Fatal("scheduler passive error should not use the generic failure text")
 	}
 }

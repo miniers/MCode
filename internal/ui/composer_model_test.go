@@ -76,7 +76,7 @@ func waitText(t *testing.T, tt *ui.Tester, text string) bool {
 	t.Helper()
 	ok := false
 	waitFor(t, tt, func() bool {
-		ok = tt.HasText(text)
+		ok = hasText(tt, text)
 		return ok
 	})
 	return ok
@@ -118,7 +118,7 @@ func TestComposerModel_ShowCurrentModelName(t *testing.T) {
 
 	// 验证显示当前模型名 "Claude 3.7 Sonnet"
 	waitFor(t, tt, func() bool {
-		return tt.HasText("Claude 3.7 Sonnet")
+		return hasText(tt, "Claude 3.7 Sonnet")
 	})
 }
 
@@ -165,7 +165,7 @@ func TestComposerModel_SwitchToOtherAgent(t *testing.T) {
 
 	// 未指定模型时显示解析出的第一个模型名
 	waitFor(t, tt, func() bool {
-		return tt.HasText("Claude 3.7 Sonnet")
+		return hasText(tt, "Claude 3.7 Sonnet")
 	})
 
 	// 点击胶囊展开 Popover
@@ -184,7 +184,7 @@ func TestComposerModel_SwitchToOtherAgent(t *testing.T) {
 
 	// 展开后能看到 "o3-mini"
 	waitFor(t, tt, func() bool {
-		return tt.HasText("o3-mini")
+		return hasText(tt, "o3-mini")
 	})
 
 	// 点击 "o3-mini"
@@ -205,7 +205,7 @@ func TestComposerModel_SwitchToOtherAgent(t *testing.T) {
 
 	// 界面更新显示 "o3-mini"
 	waitFor(t, tt, func() bool {
-		return tt.HasText("o3-mini")
+		return hasText(tt, "o3-mini")
 	})
 }
 
@@ -253,7 +253,7 @@ func TestComposerModel_HasMessagesCannotSwitchAgent(t *testing.T) {
 
 	waitChatReady(t, tt)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("你好已开始")
+		return hasText(tt, "你好已开始")
 	})
 
 	// 点击胶囊展开 Popover
@@ -267,11 +267,11 @@ func TestComposerModel_HasMessagesCannotSwitchAgent(t *testing.T) {
 
 	// 已有消息后只渲染当前 Agent 分组，其他 Agent 不出现。
 	settleModelPickerPage(tt)
-	if tt.HasText("Codex") {
+	if hasText(tt, "Codex") {
 		t.Fatalf("已有消息时不应渲染其他 Agent 分组: %v", tt.Texts())
 	}
 	tt.Frame()
-	if !tt.HasText("Claude 3.7 Sonnet") {
+	if !hasText(tt, "Claude 3.7 Sonnet") {
 		t.Fatalf("已有消息时应保留当前 Agent 模型列表")
 	}
 
@@ -319,7 +319,7 @@ func TestComposerModel_SwitchWithinSameAgent(t *testing.T) {
 	tt := ui.NewTester(Root(fake), 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("Claude 3.7 Sonnet")
+		return hasText(tt, "Claude 3.7 Sonnet")
 	})
 
 	// 点击模型胶囊展开 Popover（按触发按钮的无障碍名“选择模型”）
@@ -334,7 +334,7 @@ func TestComposerModel_SwitchWithinSameAgent(t *testing.T) {
 	// 展开后看到 "Claude 3.5 Haiku"
 	settleModelPickerPage(tt)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("Claude 3.5 Haiku")
+		return hasText(tt, "Claude 3.5 Haiku")
 	})
 
 	// 点击 "Claude 3.5 Haiku"
@@ -355,7 +355,7 @@ func TestComposerModel_SwitchWithinSameAgent(t *testing.T) {
 
 	// 界面胶囊更新显示 "Claude 3.5 Haiku"
 	waitFor(t, tt, func() bool {
-		return tt.HasText("Claude 3.5 Haiku")
+		return hasText(tt, "Claude 3.5 Haiku")
 	})
 }
 
@@ -376,7 +376,7 @@ func TestComposerModel_HiddenWhenNoThread(t *testing.T) {
 	tt := ui.NewTester(Root(fake), 1000, 700)
 	tt.Frame()
 
-	if tt.HasText("默认") || tt.HasText("Claude 3.7 Sonnet") {
+	if hasText(tt, "默认") || hasText(tt, "Claude 3.7 Sonnet") {
 		t.Errorf("model chip should not be displayed when no thread is selected, texts: %q", tt.Texts())
 	}
 }
@@ -426,11 +426,11 @@ func composerModelPrefsFixture(t *testing.T, withMessages bool) (*FakeClient, *u
 	}
 	tt := ui.NewTester(Root(fake), 1000, 700)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("测试会话1") && tt.HasText("Claude 3.7 Sonnet")
+		return hasText(tt, "测试会话1") && hasText(tt, "Claude 3.7 Sonnet")
 	})
 	if withMessages {
 		waitFor(t, tt, func() bool {
-			return tt.HasText("你好已开始")
+			return hasText(tt, "你好已开始")
 		})
 	}
 	return fake, tt
@@ -444,7 +444,7 @@ func TestComposerModel_LeadEffort(t *testing.T) {
 		t.Fatalf("click model trigger failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return magpieTestHasExactText(tt, "主") && magpieTestHasExactText(tt, "子") && tt.HasText("Med")
+		return magpieTestHasExactText(tt, "主") && magpieTestHasExactText(tt, "子") && hasText(tt, "Med")
 	})
 	// 滑轨拖到最右端选中最高档 High。
 	clickEffortSlider(t, tt, 1)
@@ -498,7 +498,7 @@ func TestComposerModel_BeesModel(t *testing.T) {
 	if !waitText(t, tt, "o3-mini") {
 		t.Fatalf("codex models not listed")
 	}
-	if tt.HasText("已开始的会话不能切换 Agent") || tt.HasText("下回合生效") {
+	if hasText(tt, "已开始的会话不能切换 Agent") || hasText(tt, "下回合生效") {
 		t.Fatalf("bees section should not restrict agent switching")
 	}
 	if err := tt.Click("o3-mini"); err != nil {
@@ -519,7 +519,7 @@ func TestComposerModel_BeesModel(t *testing.T) {
 
 	// 触发按钮仍显示 Lead 模型
 	waitFor(t, tt, func() bool {
-		return tt.HasText("Claude 3.7 Sonnet")
+		return hasText(tt, "Claude 3.7 Sonnet")
 	})
 }
 
@@ -531,7 +531,7 @@ func TestComposerModel_BeesEffort(t *testing.T) {
 		t.Fatalf("click model trigger failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return magpieTestHasExactText(tt, "子") && tt.HasText("Med")
+		return magpieTestHasExactText(tt, "子") && hasText(tt, "Med")
 	})
 	if err := tt.Click("子"); err != nil {
 		t.Fatalf("click Bees slot failed: %v", err)
@@ -655,7 +655,7 @@ func TestComposerModel_ResetToDefault(t *testing.T) {
 
 	// 胶囊只显示模型短名，推理强度改由信号格呈现，不再拼在文字里。
 	waitFor(t, tt, func() bool {
-		return tt.HasText("Claude 3.5 Haiku") && !tt.HasText("Claude 3.5 Haiku High")
+		return hasText(tt, "Claude 3.5 Haiku") && !hasText(tt, "Claude 3.5 Haiku High")
 	})
 
 	// 点击胶囊展开 Popover
@@ -721,9 +721,9 @@ func TestComposerModel_SwarmSideTabs(t *testing.T) {
 
 	// 卡片页以双槽同屏呈现主/子代理与英文短档位，不再渲染顶部重复分段栏。
 	waitFor(t, tt, func() bool {
-		return magpieTestHasExactText(tt, "主") && magpieTestHasExactText(tt, "子") && tt.HasText("Med") && tt.HasText("High")
+		return magpieTestHasExactText(tt, "主") && magpieTestHasExactText(tt, "子") && hasText(tt, "Med") && hasText(tt, "High")
 	})
-	if tt.HasText("主 · Medium") || tt.HasText("子 · High") {
+	if hasText(tt, "主 · Medium") || hasText(tt, "子 · High") {
 		t.Fatalf("card page should not render top segmented tabs: %v", tt.Texts())
 	}
 }
@@ -767,14 +767,14 @@ func TestComposerModel_EffortsEmpty(t *testing.T) {
 		return ok
 	})
 
-	if tt.HasText("不支持调节强度") {
+	if hasText(tt, "不支持调节强度") {
 		t.Fatalf("unexpected no-effort hint when efforts is empty: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("推理强度"); ok {
 		t.Fatalf("unexpected effort slider rendered when efforts is empty")
 	}
 	// 确认不渲染滑条刻度
-	if tt.HasText("最低") || tt.HasText("超高") {
+	if hasText(tt, "最低") || hasText(tt, "超高") {
 		t.Fatalf("unexpected slider ticks rendered when efforts is empty")
 	}
 }
@@ -795,11 +795,11 @@ func TestComposerModel_FastModeClickPersistsDefaultModel(t *testing.T) {
 	th := Thread{ID: "t1", ProjectID: "p1", Title: "快速模式测试", Provider: "claude", UpdatedAt: time.Now()}
 	fake.SetProjectsAndThreads([]Project{{ID: "p1", Name: "测试", Path: t.TempDir()}}, map[string][]Thread{"p1": {th}})
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("选择模型") })
+	waitFor(t, tt, func() bool { return hasText(tt, "选择模型") })
 	if err := tt.Click("选择模型"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("快速模式") })
+	waitFor(t, tt, func() bool { return hasText(tt, "快速模式") })
 	if err := tapTextErr(t, tt, "快速模式"); err != nil {
 		t.Fatal(err)
 	}

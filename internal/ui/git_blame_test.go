@@ -49,7 +49,7 @@ func TestGitBlameView(t *testing.T) {
 	st := gitBlameStateFor(ps)
 	gitPaneWait(t, func() bool { st.mu.Lock(); defer st.mu.Unlock(); return len(st.lines) == 3 })
 	tt = ui.NewTester(func() { renderGitBlameView(s, "thread", ps, path, func(sha string) { opened = sha }) }, 600, 300)
-	if !tt.HasText("first") {
+	if !hasText(tt, "first") {
 		t.Fatal("缺少提交标题")
 	}
 	if err := tt.Click(strings.Repeat("a", 40) + " 2"); err != nil {
@@ -81,7 +81,7 @@ func TestGitBlameTitleOnlyFirstLine(t *testing.T) {
 	st := &gitBlameState{blockByRow: []int{0, 0}, hoverRow: -1}
 	for i := range lines {
 		tt := ui.NewTester(func() { renderGitBlameLine(st, lines[i], st.blockByRow, blocks, time.Time{}, time.Time{}, i, nil) }, 600, 40)
-		if got := tt.HasText("独特的标题"); got != (i == 0) {
+		if got := hasText(tt, "独特的标题"); got != (i == 0) {
 			t.Fatalf("第 %d 行标题显示 = %v", i+1, got)
 		}
 	}

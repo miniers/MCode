@@ -55,7 +55,7 @@ func TestKanbanDragReviewOpensDetail(t *testing.T) {
 	fake := NewFakeClient()
 	fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{{ID: "review-drag", ProjectID: "p1", Title: "拖动审阅", Status: "review", Column: "review", CanMove: true, CanReview: true, Revision: 3}}})
 	tt, _ := newWorkspaceTester(t, fake, "tasks")
-	waitFor(t, tt, func() bool { return tt.HasText("拖动审阅") })
+	waitFor(t, tt, func() bool { return hasText(tt, "拖动审阅") })
 	column, ok := tt.Find("kanban-column-needs_you")
 	if !ok {
 		t.Fatal("middle column missing")
@@ -87,7 +87,7 @@ func TestKanbanTargetPreservesStaleRevision(t *testing.T) {
 	fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{task}})
 	fake.SetMoveTaskError(fmt.Errorf("%w", ErrRevisionConflict))
 	tt, _ := newWorkspaceTester(t, fake, "tasks")
-	waitFor(t, tt, func() bool { return tt.HasText(task.Title) })
+	waitFor(t, tt, func() bool { return hasText(tt, task.Title) })
 	from, ok := tt.Find(task.Title)
 	if !ok {
 		t.Fatal("task card missing")
@@ -136,7 +136,7 @@ func TestKanbanActionsReviewAndBusy(t *testing.T) {
 	task := KanbanTask{ID: "review-1", ProjectID: "p1", Title: "审阅任务", Status: "review", Column: "review", CanMove: true, CanReview: true, Revision: 7}
 	fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{task}})
 	tt, state := newWorkspaceTester(t, fake, "tasks")
-	waitFor(t, tt, func() bool { return tt.HasText(task.Title) })
+	waitFor(t, tt, func() bool { return hasText(tt, task.Title) })
 	ks := getKanbanState(state)
 	if !beginKanbanTask(ks, task.ID) {
 		t.Fatal("could not mark task busy")

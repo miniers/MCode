@@ -50,7 +50,7 @@ func TestSwarmEnglish_PanelRender(t *testing.T) {
 	swarmPanelMu.Unlock()
 
 	tt := ui.NewTester(func() { renderSwarmPanel(s) }, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("Bees Summary") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Bees Summary") })
 
 	texts := collectTesterTexts(tt)
 	for _, want := range []string{"Bees Summary", "Running", "Completed", "Disable", "1 running"} {
@@ -88,7 +88,7 @@ func TestSwarmEnglish_KanbanRender(t *testing.T) {
 		},
 	})
 	tt, _ := newWorkspaceTester(t, fake, "tasks")
-	waitFor(t, tt, func() bool { return tt.HasText("Task Alpha") && tt.HasText("To Do") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Task Alpha") && hasText(tt, "To Do") })
 
 	texts := collectTesterTexts(tt)
 	for _, want := range []string{"To Do", "In Progress", "Needs You", "In Review", "Done", "New Task", "In Progress is empty"} {
@@ -109,12 +109,12 @@ func TestSwarmEnglish_AutomationRender(t *testing.T) {
 	auto := testAutomation("auto-en-1", "p1")
 	fake.SetAutomations([]Automation{auto})
 	tt, _ := newWorkspaceTester(t, fake, "automations")
-	waitFor(t, tt, func() bool { return tt.HasText(auto.Name) && tt.HasText("All Sources") })
+	waitFor(t, tt, func() bool { return hasText(tt, auto.Name) && hasText(tt, "All Sources") })
 
 	if err := tt.Click(auto.Name); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("Run History") && tt.HasText("Configuration") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Run History") && hasText(tt, "Configuration") })
 
 	texts := collectTesterTexts(tt)
 	for _, want := range []string{"All Sources", "Steward", "Run Now", "Daily at 09:00", "Run History", "Configuration", "No run history yet"} {

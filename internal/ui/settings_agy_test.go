@@ -50,11 +50,11 @@ func TestSettingsAgy_RefreshAndRoutingErrorsVisible(t *testing.T) {
 	tt, _ := openAgySettingsTest(t, fake)
 	// 首次加载前没有账号快照，手动刷新已加载的账号以触发额度错误。
 	clickWhenSettled(t, tt, "刷新额度")
-	waitFor(t, tt, func() bool { return tt.HasText("刷新额度失败: quota unavailable") })
-	waitFor(t, tt, func() bool { return tt.HasText("保存路由配置失败: routing unreadable") })
+	waitFor(t, tt, func() bool { return hasText(tt, "刷新额度失败: quota unavailable") })
+	waitFor(t, tt, func() bool { return hasText(tt, "保存路由配置失败: routing unreadable") })
 	// 路由错误挂在开关行下方：行标题与开关都还在，说明错误不是靠副标题撑住的。
 	for _, text := range []string{"调度", "冷却后的账号排到最后", "切换冷却后的账号排到最后"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("路由区缺少 %q: %v", text, tt.Texts())
 		}
 	}
@@ -72,7 +72,7 @@ func TestSettingsAgy_OptimisticQuotaAndCooldown(t *testing.T) {
 	}}
 	tt, _ := openAgySettingsTest(t, fake)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("已用 0%") && tt.HasText("路由冷却中")
+		return hasText(tt, "已用 0%") && hasText(tt, "路由冷却中")
 	})
 }
 
@@ -131,17 +131,17 @@ func TestSettingsAgy_AccountListRender(t *testing.T) {
 	tt, _ := openAgySettingsTest(t, fake)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("system@example.com") &&
-			tt.HasText("developer@example.com") &&
-			tt.HasText("系统") &&
-			tt.HasText("默认") &&
-			tt.HasText("Gemini:") &&
-			tt.HasText("Gemini 周额度:") &&
-			tt.HasText("已用 25%") &&
-			tt.HasText("已用 60%") &&
-			tt.HasText("已用 40%")
+		return hasText(tt, "system@example.com") &&
+			hasText(tt, "developer@example.com") &&
+			hasText(tt, "系统") &&
+			hasText(tt, "默认") &&
+			hasText(tt, "Gemini:") &&
+			hasText(tt, "Gemini 周额度:") &&
+			hasText(tt, "已用 25%") &&
+			hasText(tt, "已用 60%") &&
+			hasText(tt, "已用 40%")
 	})
-	if tt.HasText("Claude/GPT") || tt.HasText("已用 80%") {
+	if hasText(tt, "Claude/GPT") || hasText(tt, "已用 80%") {
 		t.Fatalf("settings agy quota must not show Claude/GPT, texts: %q", tt.Texts())
 	}
 }
@@ -169,11 +169,11 @@ func TestSettingsAgy_DeleteSystemAndNonSystemAccount(t *testing.T) {
 	tt, _ := openAgySettingsTest(t, fake)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("sys@example.com") && tt.HasText("del@example.com")
+		return hasText(tt, "sys@example.com") && hasText(tt, "del@example.com")
 	})
 
 	// 确认系统账号提示“系统账号不可删除”且无可用删除按钮
-	if !tt.HasText("系统账号不可删除") {
+	if !hasText(tt, "系统账号不可删除") {
 		t.Fatalf("expected system account to display '系统账号不可删除'")
 	}
 
@@ -182,7 +182,7 @@ func TestSettingsAgy_DeleteSystemAndNonSystemAccount(t *testing.T) {
 
 	// 验证确认态提示及绑定会话提示
 	waitFor(t, tt, func() bool {
-		return tt.HasText("确认删除") && tt.HasText("2 个会话绑定")
+		return hasText(tt, "确认删除") && hasText(tt, "2 个会话绑定")
 	})
 
 	// 点击“确认删除”
@@ -210,7 +210,7 @@ func TestSettingsAgy_AccountsErrorAndRetry(t *testing.T) {
 
 	// 验证显示错误文本和“重试”按钮
 	waitFor(t, tt, func() bool {
-		return tt.HasText("网络连接超时无法拉取账号") && tt.HasText("重试")
+		return hasText(tt, "网络连接超时无法拉取账号") && hasText(tt, "重试")
 	})
 
 	// 修复错误并点击“重试”
@@ -227,7 +227,7 @@ func TestSettingsAgy_AccountsErrorAndRetry(t *testing.T) {
 	clickWhenSettled(t, tt, "重试")
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("recovered@example.com")
+		return hasText(tt, "recovered@example.com")
 	})
 }
 
@@ -239,7 +239,7 @@ func TestSettingsAgy_EmptyAccounts(t *testing.T) {
 	tt, _ := openAgySettingsTest(t, fake)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("还没有 agy 账号")
+		return hasText(tt, "还没有 agy 账号")
 	})
 }
 
@@ -272,7 +272,9 @@ func TestSettingsAgy_SwarmtesAccountsFromCache(t *testing.T) {
 	})
 
 	// 刷新失败时面板仍展示缓存账号及错误。
-	waitFor(t, tt, func() bool { return tt.HasText("cached@example.com") && tt.HasText("agy accounts are not configured") })
+	waitFor(t, tt, func() bool {
+		return hasText(tt, "cached@example.com") && hasText(tt, "agy accounts are not configured")
+	})
 }
 
 // (g) 关掉的账号（On=false）徽章显示「已停用」：启用开关只写 On，状态仍是 active。
@@ -286,7 +288,7 @@ func TestSettingsAgy_DisabledAccountBadge(t *testing.T) {
 	}}
 	tt, _ := openAgySettingsTest(t, fake)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("off@example.com") && tt.HasText("已停用")
+		return hasText(tt, "off@example.com") && hasText(tt, "已停用")
 	})
 }
 
@@ -313,7 +315,7 @@ func TestSettingsAgy_SystemAccountWithoutLocalLogin(t *testing.T) {
 	// 本机登录凭证与「刷新额度」都在「账号与额度」页签。
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("本机未检测到 agy 登录凭证") && tt.HasText("未登录")
+		return hasText(tt, "本机未检测到 agy 登录凭证") && hasText(tt, "未登录")
 	})
 
 	fake.mu.Lock()
@@ -355,12 +357,12 @@ func TestSettingsAgy_AdoptQuotaFailureVisible(t *testing.T) {
 	st.mu.Unlock()
 	tt.Frame()
 
-	if !tt.HasText("复制命令") {
+	if !hasText(tt, "复制命令") {
 		t.Fatalf("终端登录命令旁应有复制按钮: %v", tt.Texts())
 	}
 	clickSettingsAdvancedLabel(t, tt, "我已完成登录", 1000, 4000)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("账号已添加，额度拉取失败") && tt.HasText("term@example.com")
+		return hasText(tt, "账号已添加，额度拉取失败") && hasText(tt, "term@example.com")
 	})
 	accountSection, ok := tt.Find("账号")
 	if !ok {
@@ -383,7 +385,7 @@ func TestAgyAccountReloginButton(t *testing.T) {
 	fake.agyDefaultAccountID = accounts.SystemAccountID
 	fake.agyLoginAccount = acc
 	tt, _ := openAgySettingsTest(t, fake)
-	waitFor(t, tt, func() bool { return tt.HasText("sys@example.com") && tt.HasText("relogin@example.com") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sys@example.com") && hasText(tt, "relogin@example.com") })
 
 	// Tester 按可见文案查找按钮（Key 不参与查找），按钮要落在普通账号卡片里。
 	relogin, ok := tt.Find("重新登录")
@@ -405,7 +407,7 @@ func TestAgyAccountReloginButton(t *testing.T) {
 	sysFake := NewFakeClient()
 	sysFake.agyAccounts = []accounts.Account{{ID: accounts.SystemAccountID, Email: "sys-only@example.com", Status: accounts.StatusActive, On: true}}
 	sysTT, _ := openAgySettingsTest(t, sysFake)
-	waitFor(t, sysTT, func() bool { return sysTT.HasText("sys-only@example.com") })
+	waitFor(t, sysTT, func() bool { return hasText(sysTT, "sys-only@example.com") })
 	if _, ok := sysTT.Find("重新登录"); ok {
 		t.Fatalf("系统账号不应有重新登录按钮: %v", sysTT.Texts())
 	}
@@ -431,7 +433,7 @@ func TestAgyOneClickLogin_ClickStartsAndBusy(t *testing.T) {
 		st.mu.Lock()
 		busy := st.agy.loginBrowserBusy
 		st.mu.Unlock()
-		return busy && tt.HasText("等待浏览器登录…") && tt.HasText("取消")
+		return busy && hasText(tt, "等待浏览器登录…") && hasText(tt, "取消")
 	})
 
 	fake.mu.Lock()
@@ -446,7 +448,7 @@ func TestAgyOneClickLogin_ClickStartsAndBusy(t *testing.T) {
 		st.mu.Lock()
 		busy := st.agy.loginBrowserBusy
 		st.mu.Unlock()
-		return !busy && tt.HasText("浏览器登录") && tt.HasText("oneclick@example.com")
+		return !busy && hasText(tt, "浏览器登录") && hasText(tt, "oneclick@example.com")
 	})
 }
 
@@ -464,15 +466,15 @@ func TestAgyOneClickLogin_CancelClearsBusyWithoutError(t *testing.T) {
 		t.Fatal("AgyLogin 未被调用")
 	}
 
-	waitFor(t, tt, func() bool { return tt.HasText("取消") })
+	waitFor(t, tt, func() bool { return hasText(tt, "取消") })
 	clickWhenSettled(t, tt, "取消")
 
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
-		return !st.agy.loginBrowserBusy && st.agy.loginBrowserErr == "" && tt.HasText("浏览器登录")
+		return !st.agy.loginBrowserBusy && st.agy.loginBrowserErr == "" && hasText(tt, "浏览器登录")
 	})
-	if tt.HasText("context canceled") {
+	if hasText(tt, "context canceled") {
 		t.Fatalf("取消登录不应显示错误: %v", tt.Texts())
 	}
 }
@@ -488,7 +490,7 @@ func TestAgyOneClickLogin_ErrorDisplayed(t *testing.T) {
 		st.mu.Lock()
 		busy := st.agy.loginBrowserBusy
 		st.mu.Unlock()
-		return !busy && tt.HasText("agy 登录未完成: auth failed")
+		return !busy && hasText(tt, "agy 登录未完成: auth failed")
 	})
 }
 
@@ -502,7 +504,7 @@ func TestAgyOneClickLogin_ReloginPassesTargetID(t *testing.T) {
 	fake.agyLoginAccount = acc
 
 	tt, st := openAgySettingsTest(t, fake)
-	waitFor(t, tt, func() bool { return tt.HasText("target@example.com") })
+	waitFor(t, tt, func() bool { return hasText(tt, "target@example.com") })
 
 	clickWhenSettled(t, tt, "重新登录")
 	waitFor(t, tt, func() bool {

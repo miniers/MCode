@@ -75,41 +75,41 @@ func TestSidebarHoverCardAppearsAfterDelay(t *testing.T) {
 	)
 	_, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("悬停卡会话") })
+	waitFor(t, tt, func() bool { return hasText(tt, "悬停卡会话") })
 
 	hoverRow(t, tt, "悬停卡会话")
 
 	// 预热时长之内不出现卡片。
 	tt.Advance(600 * time.Millisecond)
 	tt.Frame()
-	if tt.HasText("最近活动") || tt.HasText("Claude · claude-3-7-sonnet") {
+	if hasText(tt, "最近活动") || hasText(tt, "Claude · claude-3-7-sonnet") {
 		t.Fatalf("hover card should not show before the warmup, texts: %q", tt.Texts())
 	}
 
 	// 越过 650ms 预热后出现，内容来自会话已有字段。
 	tt.Advance(100 * time.Millisecond)
 	tt.Frame()
-	if !tt.HasText("最近活动") {
+	if !hasText(tt, "最近活动") {
 		t.Fatalf("expected hover card after the warmup, texts: %q", tt.Texts())
 	}
 	for _, want := range []string{"悬停卡会话", "hovercard", "Claude · claude-3-7-sonnet", "空闲", "2小时前", "模型"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("expected hover card to contain %q, texts: %q", want, tt.Texts())
 		}
 	}
-	if tt.HasText("待审批") {
+	if hasText(tt, "待审批") {
 		t.Fatalf("idle thread should not show 待审批")
 	}
 
 	// 指针移开后卡片消失（宽限期 180ms 之后）。
 	tt.MoveTo(ui.Point{X: 900, Y: 600})
 	tt.Frame()
-	if !tt.HasText("最近活动") {
+	if !hasText(tt, "最近活动") {
 		t.Fatalf("hover card should stay during the grace period, texts: %q", tt.Texts())
 	}
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
-	if tt.HasText("最近活动") {
+	if hasText(tt, "最近活动") {
 		t.Fatalf("hover card should be gone after leaving, texts: %q", tt.Texts())
 	}
 }
@@ -139,7 +139,7 @@ func TestSidebarHoverCardHiddenWhileMoveToProjectOpen(t *testing.T) {
 	state, view := buildRoot(fake)
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("对话会话") })
+	waitFor(t, tt, func() bool { return hasText(tt, "对话会话") })
 
 	if err := tt.RightClick("对话会话"); err != nil {
 		t.Fatalf("RightClick 对话会话失败: %v", err)
@@ -156,7 +156,7 @@ func TestSidebarHoverCardHiddenWhileMoveToProjectOpen(t *testing.T) {
 	hoverRow(t, tt, "对话会话")
 	tt.Advance(sidebarHoverCardWarmup + 50*time.Millisecond)
 	tt.Frame()
-	if tt.HasText("最近活动") || tt.HasText("Claude · claude-3-7-sonnet") {
+	if hasText(tt, "最近活动") || hasText(tt, "Claude · claude-3-7-sonnet") {
 		t.Fatalf("hover card should not show while move-to-project popover is open, texts: %q", tt.Texts())
 	}
 
@@ -169,7 +169,7 @@ func TestSidebarHoverCardHiddenWhileMoveToProjectOpen(t *testing.T) {
 	hoverRow(t, tt, "对话会话")
 	tt.Advance(sidebarHoverCardWarmup + 50*time.Millisecond)
 	tt.Frame()
-	if !tt.HasText("最近活动") || !tt.HasText("Claude · claude-3-7-sonnet") {
+	if !hasText(tt, "最近活动") || !hasText(tt, "Claude · claude-3-7-sonnet") {
 		t.Fatalf("expected hover card after closing move-to-project popover, texts: %q", tt.Texts())
 	}
 }
@@ -183,7 +183,7 @@ func TestSidebarHoverCardAIDurationAndContext(t *testing.T) {
 	)
 	_, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("统计卡会话") })
+	waitFor(t, tt, func() bool { return hasText(tt, "统计卡会话") })
 	hoverRow(t, tt, "统计卡会话")
 	tt.Advance(700 * time.Millisecond)
 	tt.Frame()
@@ -201,7 +201,7 @@ func TestSidebarHoverCardAIDurationAndContext(t *testing.T) {
 	)
 	_, zeroView := buildRoot(zero)
 	zeroTT := ui.NewTester(zeroView, 1000, 700)
-	waitFor(t, zeroTT, func() bool { return zeroTT.HasText("空统计会话") })
+	waitFor(t, zeroTT, func() bool { return hasText(zeroTT, "空统计会话") })
 	hoverRow(t, zeroTT, "空统计会话")
 	zeroTT.Advance(700 * time.Millisecond)
 	zeroTT.Frame()
@@ -221,7 +221,7 @@ func TestSidebarHoverCardHidesEqualTotalDuration(t *testing.T) {
 	fake.SetProjectsAndThreads([]Project{{ID: "p1", Name: "mcode-test", Path: "/path/to/hovercard"}}, map[string][]Thread{"p1": {{ID: "t1", ProjectID: "p1", Title: "相同用时", AIDuration: time.Minute, TotalDuration: time.Minute}}})
 	_, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("相同用时") })
+	waitFor(t, tt, func() bool { return hasText(tt, "相同用时") })
 	hoverRow(t, tt, "相同用时")
 	tt.Advance(700 * time.Millisecond)
 	tt.Frame()
@@ -252,7 +252,7 @@ func TestSidebarCompactTitleMarquee(t *testing.T) {
 		tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{
 			Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		})
-		waitFor(t, tt, func() bool { return tt.HasText(title) })
+		waitFor(t, tt, func() bool { return hasText(tt, title) })
 		return tt, state
 	}
 
@@ -407,14 +407,14 @@ func TestSidebarHoverCardNoShowWithoutHover(t *testing.T) {
 	)
 	_, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("未悬停会话") })
+	waitFor(t, tt, func() bool { return hasText(tt, "未悬停会话") })
 
 	// 不移动鼠标，只推进时间：卡片内容不得出现。
 	// 判据只能用只在悬停卡里出现的字段文案；「2小时前」这类相对时间也会作为会话行行尾状态位显示。
 	tt.Advance(2 * time.Second)
 	tt.Frame()
 	for _, unwanted := range []string{"最近活动", "状态"} {
-		if tt.HasText(unwanted) {
+		if hasText(tt, unwanted) {
 			t.Fatalf("hover card content %q should not appear without a real hover, texts: %q", unwanted, tt.Texts())
 		}
 	}
@@ -437,17 +437,17 @@ func TestSidebarDeleteThreadDialogCallbacks(t *testing.T) {
 	fake := NewFakeClient()
 	state, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
 
 	state.openDeleteModal("t1", "测试会话1")
 	tt.Frame()
 	if !state.deleteModalOpen {
 		t.Fatalf("expected deleteModalOpen to be true")
 	}
-	if !tt.HasText("删除后无法恢复，确定要删除会话 \"测试会话1\" 吗？") {
+	if !hasText(tt, "删除后无法恢复，确定要删除会话 \"测试会话1\" 吗？") {
 		t.Fatalf("expected the original delete warning, texts: %q", tt.Texts())
 	}
-	if !tt.HasText("删除会话") {
+	if !hasText(tt, "删除会话") {
 		t.Fatalf("expected the delete dialog title, texts: %q", tt.Texts())
 	}
 
@@ -462,7 +462,7 @@ func TestSidebarDeleteThreadDialogCallbacks(t *testing.T) {
 	if open {
 		t.Fatalf("expected deleteModalOpen to be false after cancel")
 	}
-	if !tt.HasText("测试会话1") {
+	if !hasText(tt, "测试会话1") {
 		t.Fatalf("cancel should not delete the thread, texts: %q", tt.Texts())
 	}
 
@@ -472,7 +472,7 @@ func TestSidebarDeleteThreadDialogCallbacks(t *testing.T) {
 	if err := tt.Click("删除"); err != nil {
 		t.Fatalf("click 删除 failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("测试会话1") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "测试会话1") })
 }
 
 // TestSidebarRemoveProjectDialogCallbacks 验证迁移后的移除项目确认弹窗：
@@ -481,7 +481,7 @@ func TestSidebarRemoveProjectDialogCallbacks(t *testing.T) {
 	fake := NewFakeClient()
 	state, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("mcode-test") })
+	waitFor(t, tt, func() bool { return hasText(tt, "mcode-test") })
 
 	openRemove := func() {
 		state.mu.Lock()
@@ -494,10 +494,10 @@ func TestSidebarRemoveProjectDialogCallbacks(t *testing.T) {
 	}
 
 	openRemove()
-	if !tt.HasText("确定移除项目 \"mcode-test\" 吗？该项目的会话记录会一并从 mcode 中删除，磁盘上的文件不会被删除。") {
+	if !hasText(tt, "确定移除项目 \"mcode-test\" 吗？该项目的会话记录会一并从 mcode 中删除，磁盘上的文件不会被删除。") {
 		t.Fatalf("expected the original remove warning, texts: %q", tt.Texts())
 	}
-	if !tt.HasText("移除项目") {
+	if !hasText(tt, "移除项目") {
 		t.Fatalf("expected the remove dialog title, texts: %q", tt.Texts())
 	}
 
@@ -512,7 +512,7 @@ func TestSidebarRemoveProjectDialogCallbacks(t *testing.T) {
 	if open {
 		t.Fatalf("expected removeProjModalOpen to be false after cancel")
 	}
-	if !tt.HasText("mcode-test") {
+	if !hasText(tt, "mcode-test") {
 		t.Fatalf("cancel should not remove the project, texts: %q", tt.Texts())
 	}
 
@@ -521,7 +521,7 @@ func TestSidebarRemoveProjectDialogCallbacks(t *testing.T) {
 	if err := tt.Click("移除"); err != nil {
 		t.Fatalf("click 移除 failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("mcode-test") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "mcode-test") })
 }
 
 // TestSidebarMarqueeDrawDrivenAndStopsWhenIdle 验证跑马灯改为 Draw 驱动：
@@ -768,7 +768,7 @@ func TestSidebarCompactMarqueeStartsOnFirstHover(t *testing.T) {
 	tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{
 		Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 	})
-	waitFor(t, tt, func() bool { return tt.HasText(longTitle) })
+	waitFor(t, tt, func() bool { return hasText(tt, longTitle) })
 
 	// 只做一次指针移动触发悬停，不额外调 tt.Frame() 制造重建。
 	rect, ok := tt.Find(longTitle)

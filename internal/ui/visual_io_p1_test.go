@@ -113,7 +113,7 @@ func TestVisualIOP1NoEmojiInMigratedFiles(t *testing.T) {
 			t.Fatalf("draft thread mention still contains emoji: %q", txt)
 		}
 	}
-	if !tt.HasText("@关联会话") {
+	if !hasText(tt, "@关联会话") {
 		t.Fatalf("expected @关联会话 in mention row, texts=%q", tt.Texts())
 	}
 }
@@ -160,7 +160,7 @@ func TestVisualIOP1OpenInAndDownloadsNoSyncIOInRender(t *testing.T) {
 		}
 
 		tt := ui.NewTester(root, 1200, 700)
-		waitFor(t, tt, func() bool { return tt.HasText("feature/login") })
+		waitFor(t, tt, func() bool { return hasText(tt, "feature/login") })
 
 		getChatHeaderState(s).openInMenuOpen = true
 		for i := 0; i < 5; i++ {
@@ -177,7 +177,7 @@ func TestVisualIOP1OpenInAndDownloadsNoSyncIOInRender(t *testing.T) {
 		}
 
 		closeGate()
-		waitFor(t, tt, func() bool { return tt.HasText("Cursor") })
+		waitFor(t, tt, func() bool { return hasText(tt, "Cursor") })
 
 		for i := 0; i < 5; i++ {
 			tt.Frame()
@@ -242,7 +242,7 @@ func TestVisualIOP1OpenInAndDownloadsNoSyncIOInRender(t *testing.T) {
 		}
 
 		closeGate()
-		waitFor(t, tt, func() bool { return tt.HasText("demo.txt") })
+		waitFor(t, tt, func() bool { return hasText(tt, "demo.txt") })
 
 		for i := 0; i < 5; i++ {
 			tt.Frame()

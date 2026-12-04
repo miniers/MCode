@@ -146,7 +146,7 @@ func TestComposerContextDraftClassifyAndPreview(t *testing.T) {
 		"src/app.go:10-20",
 		"notes.md",
 	} {
-		if !tt.HasText(expected) {
+		if !hasText(tt, expected) {
 			t.Fatalf("草稿区弹窗缺少预期内容 %q，当前文本: %v", expected, tt.Texts())
 		}
 	}

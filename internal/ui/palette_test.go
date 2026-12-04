@@ -293,7 +293,7 @@ func TestPaletteKeyboardNavigation(t *testing.T) {
 
 	tt.Key(ui.Cmd, ui.KeyK)
 	tt.Type("no-match-xyz")
-	if !tt.HasText("没有匹配项") {
+	if !hasText(tt, "没有匹配项") {
 		t.Fatal("missing empty state")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -327,7 +327,7 @@ func TestPaletteAvailableInSettings(t *testing.T) {
 	if p := getPaletteState(state); p == nil || !p.open {
 		t.Fatalf("Cmd+K did not open palette in settings: %v", tt.Texts())
 	}
-	if !tt.HasText("Git：本轮改动") || !st.IsOpen() {
+	if !hasText(tt, "Git：本轮改动") || !st.IsOpen() {
 		t.Fatalf("palette or settings is not on screen: %v", tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyK)
@@ -353,7 +353,7 @@ func TestPaletteAvailableInSettings(t *testing.T) {
 	if selected != "t2" {
 		t.Fatalf("selecting thread in settings selected %q, want t2", selected)
 	}
-	if tt.HasText("Git：本轮改动") {
+	if hasText(tt, "Git：本轮改动") {
 		t.Fatalf("palette stayed on screen: %v", tt.Texts())
 	}
 }
@@ -647,10 +647,10 @@ func TestPaletteFooterShowsKeyHintsAndResultCount(t *testing.T) {
 
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyK)
-	waitFor(t, tt, func() bool { return tt.HasText("esc 关闭") })
+	waitFor(t, tt, func() bool { return hasText(tt, "esc 关闭") })
 
 	for _, want := range []string{"↑↓ 选择", "↵ 执行", "esc 关闭"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("页脚缺少 %q，当前文本：%q", want, tt.Texts())
 		}
 	}
@@ -662,14 +662,14 @@ func TestPaletteFooterShowsKeyHintsAndResultCount(t *testing.T) {
 	p := getPaletteState(state)
 	waitFor(t, tt, func() bool {
 		want := fmt.Sprintf("%d 项结果", len(paletteVisibleItems(state, p, p.query)))
-		return tt.HasText(want)
+		return hasText(tt, want)
 	})
 
 	// 输入查询后计数跟随可见结果变化。
 	tt.Type("测试会话2")
 	waitFor(t, tt, func() bool {
 		items := paletteVisibleItems(state, p, p.query)
-		return p.query == "测试会话2" && len(items) > 0 && tt.HasText(fmt.Sprintf("%d 项结果", len(items)))
+		return p.query == "测试会话2" && len(items) > 0 && hasText(tt, fmt.Sprintf("%d 项结果", len(items)))
 	})
 }
 
@@ -697,7 +697,7 @@ func TestPaletteCacheRefreshesOnThreadChange(t *testing.T) {
 	})
 
 	tt.Key(ui.Cmd, ui.KeyK)
-	waitFor(t, tt, func() bool { return tt.HasText("esc 关闭") })
+	waitFor(t, tt, func() bool { return hasText(tt, "esc 关闭") })
 
 	before := paletteVisibleBuildCount.Load()
 	for i := 0; i < 5; i++ {
@@ -712,7 +712,7 @@ func TestPaletteCacheRefreshesOnThreadChange(t *testing.T) {
 	state.mu.Unlock()
 	state.invalidate()
 
-	waitFor(t, tt, func() bool { return tt.HasText("缓存新会话") })
+	waitFor(t, tt, func() bool { return hasText(tt, "缓存新会话") })
 
 	p := getPaletteState(state)
 	cached := paletteCachedVisibleItems(state, p, p.query)
@@ -804,7 +804,7 @@ func TestPaletteSearchesTasksGoalsAndAutomations(t *testing.T) {
 		waitFor(t, tt, func() bool {
 			return probe.boardCalls.Load() >= boardBefore+1 &&
 				probe.autoCalls.Load() >= autoBefore+1 &&
-				tt.HasText(wantText)
+				hasText(tt, wantText)
 		})
 	}
 
@@ -874,7 +874,7 @@ func TestPaletteSearchesTasksGoalsAndAutomations(t *testing.T) {
 	// 1. 回车选中任务条目
 	tt.Type("代码审阅任务")
 	tt.Frame()
-	if !tt.HasText("待审阅") {
+	if !hasText(tt, "待审阅") {
 		t.Fatalf("任务行应渲染状态文本「待审阅」：%v", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -891,7 +891,7 @@ func TestPaletteSearchesTasksGoalsAndAutomations(t *testing.T) {
 	openPaletteAndWait("重构架构目标")
 	tt.Type("方案待审")
 	tt.Frame()
-	if !tt.HasText("重构架构目标") {
+	if !hasText(tt, "重构架构目标") {
 		t.Fatalf("搜索「方案待审」应显示目标「重构架构目标」：%v", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -908,7 +908,7 @@ func TestPaletteSearchesTasksGoalsAndAutomations(t *testing.T) {
 	openPaletteAndWait("夜间巡检自动化")
 	tt.Type("夜间巡检自动化")
 	tt.Frame()
-	if !tt.HasText("上次失败") {
+	if !hasText(tt, "上次失败") {
 		t.Fatalf("自动化行应渲染状态文本「上次失败」：%v", tt.Texts())
 	}
 	if err := tt.Click("夜间巡检自动化"); err != nil {
@@ -1001,7 +1001,7 @@ func TestPaletteSearchesStewardDecisions(t *testing.T) {
 
 	tt.Key(ui.Cmd, ui.KeyK)
 	waitFor(t, tt, func() bool {
-		return probe.decCalls.Load() >= 1 && tt.HasText("是否发布生产版本？")
+		return probe.decCalls.Load() >= 1 && hasText(tt, "是否发布生产版本？")
 	})
 
 	decCallsBefore := probe.decCalls.Load()
@@ -1018,7 +1018,7 @@ func TestPaletteSearchesStewardDecisions(t *testing.T) {
 
 	tt.Type("待你处理")
 	tt.Frame()
-	if !tt.HasText("决策") || !tt.HasText("是否发布生产版本？") {
+	if !hasText(tt, "决策") || !hasText(tt, "是否发布生产版本？") {
 		t.Fatalf("命令面板应展示决策标签与问题标题：%v", tt.Texts())
 	}
 
@@ -1035,7 +1035,7 @@ func TestPaletteSearchesStewardDecisions(t *testing.T) {
 
 	tt.Key(ui.Cmd, ui.KeyK)
 	tt.Key(ui.Cmd, ui.KeyK)
-	waitFor(t, tt, func() bool { return tt.HasText("是否发布生产版本？") })
+	waitFor(t, tt, func() bool { return hasText(tt, "是否发布生产版本？") })
 	tt.Type("是否发布生产版本")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)

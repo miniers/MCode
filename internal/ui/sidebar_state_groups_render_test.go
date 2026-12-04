@@ -46,7 +46,7 @@ func buildSidebarStateGroupsFixture(t *testing.T) (*ui.Tester, *chatState) {
 	waitFor(t, tt, func() bool {
 		_, pendingRow := tt.Find("打开会话 A-待审批")
 		_, runningRow := tt.Find("打开会话 A-运行中")
-		return pendingRow && runningRow && tt.HasText("B-空闲")
+		return pendingRow && runningRow && hasText(tt, "B-空闲")
 	})
 	return tt, state
 }
@@ -90,7 +90,7 @@ func TestSidebarStateGroupsRenderWithPagination(t *testing.T) {
 	}
 
 	// 行尾保留「等你审批」状态提示。
-	if !tt.HasText("等你审批") {
+	if !hasText(tt, "等你审批") {
 		t.Fatalf("聚焦区待审批行应显示「等你审批」，texts: %q", tt.Texts())
 	}
 
@@ -104,7 +104,7 @@ func TestSidebarStateGroupsRenderWithPagination(t *testing.T) {
 	if _, ok := tt.Find("打开会话 A-空闲9"); ok {
 		t.Fatalf("A-空闲9 应被初始分页隐藏")
 	}
-	if !tt.HasText("加载更多") {
+	if !hasText(tt, "加载更多") {
 		t.Fatalf("项目内会话超过一页时应出现「加载更多」")
 	}
 
@@ -112,8 +112,8 @@ func TestSidebarStateGroupsRenderWithPagination(t *testing.T) {
 	if err := tt.Click("加载更多"); err != nil {
 		t.Fatalf("click 加载更多 failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("A-空闲9") })
-	if tt.HasText("加载更多") {
+	waitFor(t, tt, func() bool { return hasText(tt, "A-空闲9") })
+	if hasText(tt, "加载更多") {
 		t.Fatalf("全部展开后不应再有「加载更多」")
 	}
 	countRow := func(label string) int {
@@ -208,7 +208,7 @@ func TestSidebarStateGroupsSearchFlattens(t *testing.T) {
 	if _, ok := tt.Find("打开会话 A-待审批"); ok {
 		t.Fatalf("搜索态应过滤掉不匹配的待审批会话")
 	}
-	if tt.HasText("加载更多") {
+	if hasText(tt, "加载更多") {
 		t.Fatalf("搜索态不应出现「加载更多」")
 	}
 	if _, ok := tt.Find("打开会话 B-空闲"); !ok {

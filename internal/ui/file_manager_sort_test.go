@@ -183,16 +183,16 @@ func TestFileTreeRowShowsSize(t *testing.T) {
 	s, tt := openFileTreeForTest(t, newTreeListRecorder(fake, tree))
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("sub") && tt.HasText("a.txt") && tt.HasText("b.txt")
+		return hasText(tt, "sub") && hasText(tt, "a.txt") && hasText(tt, "b.txt")
 	})
 
 	sizeA := formatFileSize(1536)
 	sizeB := formatFileSize(500)
 	sizeDir := formatFileSize(4096)
-	if !tt.HasText(sizeA) || !tt.HasText(sizeB) {
+	if !hasText(tt, sizeA) || !hasText(tt, sizeB) {
 		t.Fatalf("文件行应显示大小 %q 与 %q，当前文本：%q", sizeA, sizeB, tt.Texts())
 	}
-	if tt.HasText(sizeDir) {
+	if hasText(tt, sizeDir) {
 		t.Fatalf("目录行不应显示大小 %q", sizeDir)
 	}
 
@@ -219,13 +219,13 @@ func TestFileTreeRowShowsSize(t *testing.T) {
 	relB := formatRelativeTime(now.Add(-2 * time.Hour))
 	relDir := formatRelativeTime(now.Add(-10 * time.Minute))
 	waitFor(t, tt, func() bool {
-		return tt.HasText(relA) && tt.HasText(relB)
+		return hasText(tt, relA) && hasText(tt, relB)
 	})
 
-	if tt.HasText(sizeA) || tt.HasText(sizeB) {
+	if hasText(tt, sizeA) || hasText(tt, sizeB) {
 		t.Fatalf("按修改时间排序时不应继续显示大小，当前文本：%q", tt.Texts())
 	}
-	if tt.HasText(relDir) {
+	if hasText(tt, relDir) {
 		t.Fatalf("目录行不应显示相对时间 %q", relDir)
 	}
 

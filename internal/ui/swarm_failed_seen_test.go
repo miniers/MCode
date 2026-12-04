@@ -113,7 +113,7 @@ func TestSwarmFailedBadgeSeenHeaderButtonClick(t *testing.T) {
 	}, 900, 600)
 
 	tt.Frame()
-	if !tt.HasText("2") {
+	if !hasText(tt, "2") {
 		t.Fatalf("点击前红色失败角标应存在，当前文本：%v", tt.Texts())
 	}
 
@@ -124,7 +124,7 @@ func TestSwarmFailedBadgeSeenHeaderButtonClick(t *testing.T) {
 	}
 	tt.Frame()
 
-	if tt.HasText("2") {
+	if hasText(tt, "2") {
 		t.Fatalf("点击编排按钮后红色失败角标应消失，当前文本：%v", tt.Texts())
 	}
 	if _, err := os.Stat(filepath.Join(dataDir, uiStateFileName)); !os.IsNotExist(err) {

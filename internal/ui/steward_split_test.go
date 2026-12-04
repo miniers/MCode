@@ -26,9 +26,9 @@ func TestSplitDivider_RendersAndKeepsEarlierMessages(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("分割前的问题") && tt.HasText("分割后的问题")
+		return hasText(tt, "分割前的问题") && hasText(tt, "分割后的问题")
 	})
-	if !tt.HasText(splitSessionNotice) || !tt.HasText("分割前的回答") {
+	if !hasText(tt, splitSessionNotice) || !hasText(tt, "分割前的回答") {
 		t.Fatalf("分割线与历史消息应保持可见，当前文本: %q", tt.Texts())
 	}
 }
@@ -72,8 +72,8 @@ func TestSplitDivider_RendersCarriedCounts(t *testing.T) {
 	t.Cleanup(s.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText("分割前的问题") && tt.HasText(counts) })
-	if !tt.HasText(splitSessionNotice) {
+	waitFor(t, tt, func() bool { return hasText(tt, "分割前的问题") && hasText(tt, counts) })
+	if !hasText(tt, splitSessionNotice) {
 		t.Fatalf("缺少分割线标题: %q", tt.Texts())
 	}
 }

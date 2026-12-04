@@ -214,12 +214,12 @@ func TestTasksWindowTargetFromAttentionInbox(t *testing.T) {
 		defer state.close()
 		tt := ui.NewTester(view, 1000, 700)
 
-		waitFor(t, tt, func() bool { return tt.HasText("待你处理 2 条") })
+		waitFor(t, tt, func() bool { return hasText(tt, "待你处理 2 条") })
 		if err := tt.Click("待你处理"); err != nil {
 			t.Fatalf("点击收件箱入口失败: %v", err)
 		}
 		waitFor(t, tt, func() bool {
-			return tt.HasText("会话等待审批项") && tt.HasText("合并审阅项")
+			return hasText(tt, "会话等待审批项") && hasText(tt, "合并审阅项")
 		})
 		if !hasExactText(tt, "等待审批") {
 			t.Fatalf("thread_approval 分组标题应为「等待审批」，当前文本: %q", tt.Texts())

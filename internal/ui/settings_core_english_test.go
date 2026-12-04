@@ -42,7 +42,7 @@ func TestSettingsCoreEnglish_AppearancePage(t *testing.T) {
 		"Proportional",
 		"Reset Page to Defaults",
 	} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("英文外观页缺少 %q: %v", want, tt.Texts())
 		}
 	}
@@ -74,7 +74,7 @@ func TestSettingsCoreEnglish_AppearancePage(t *testing.T) {
 		"系统默认",
 		"恢复本页默认",
 	} {
-		if tt.HasText(unwanted) {
+		if hasText(tt, unwanted) {
 			t.Fatalf("英文外观页不应出现中文 %q: %v", unwanted, tt.Texts())
 		}
 	}

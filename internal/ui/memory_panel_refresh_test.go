@@ -28,7 +28,7 @@ func TestMemoryAcceptRefreshesWorkingMemoryAndSearch(t *testing.T) {
 			Source:   "agent",
 			Status:   "pending",
 		})
-		waitFor(t, tt, func() bool { return tt.HasText("新增部署约定") })
+		waitFor(t, tt, func() bool { return hasText(tt, "新增部署约定") })
 
 		// 先切到 Working Memory 加载一次，使 wmLoaded 为 true。
 		s.switchMemoryTab(memoryTabWorking)
@@ -45,7 +45,7 @@ func TestMemoryAcceptRefreshesWorkingMemoryAndSearch(t *testing.T) {
 		// 设置非空查询词并切回待审页接受提议。
 		s.editMemorySearchQuery("部署")
 		s.switchMemoryTab(memoryTabPending)
-		waitFor(t, tt, func() bool { return tt.HasText("接受并写入") })
+		waitFor(t, tt, func() bool { return hasText(tt, "接受并写入") })
 
 		beforeSearchCalls := len(fake.MemorySearchCalls())
 		if err := tt.Click("接受并写入"); err != nil {
@@ -84,7 +84,7 @@ func TestMemoryAcceptRefreshesWorkingMemoryAndSearch(t *testing.T) {
 			Source:   "agent",
 			Status:   "pending",
 		})
-		waitFor(t, tt, func() bool { return tt.HasText("立即刷新 WM") })
+		waitFor(t, tt, func() bool { return hasText(tt, "立即刷新 WM") })
 
 		s.switchMemoryTab(memoryTabWorking)
 		waitFor(t, tt, func() bool {
@@ -138,12 +138,12 @@ func TestMemoryAcceptRefreshesWorkingMemoryAndSearch(t *testing.T) {
 		})
 
 		s.switchMemoryTab(memoryTabSearch)
-		waitFor(t, tt, func() bool { return tt.HasText("待删除记忆") })
+		waitFor(t, tt, func() bool { return hasText(tt, "待删除记忆") })
 
 		if err := tt.Click("忘掉记忆：待删除记忆"); err != nil {
 			t.Fatalf("click 忘掉记忆 failed: %v", err)
 		}
-		waitFor(t, tt, func() bool { return tt.HasText("确认忘掉") })
+		waitFor(t, tt, func() bool { return hasText(tt, "确认忘掉") })
 		if err := tt.Click("忘掉记忆：待删除记忆"); err != nil {
 			t.Fatalf("click 确认忘掉 failed: %v", err)
 		}

@@ -58,13 +58,13 @@ func TestSettingsShortcutResetConfirmEscKeepsWindow(t *testing.T) {
 		t.Fatalf("点击全部恢复默认失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return st.shortcutResetConfirmOpen && tt.HasText("全部恢复默认快捷键？")
+		return st.shortcutResetConfirmOpen && hasText(tt, "全部恢复默认快捷键？")
 	})
 
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 
-	if st.shortcutResetConfirmOpen || tt.HasText("全部恢复默认快捷键？") {
+	if st.shortcutResetConfirmOpen || hasText(tt, "全部恢复默认快捷键？") {
 		t.Fatal("按 Esc 后「全部恢复默认快捷键」确认框应关闭")
 	}
 	if !st.IsOpen() || currentSettingsWindowState() != st {

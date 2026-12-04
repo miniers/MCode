@@ -65,7 +65,7 @@ func TestGitPaneForcePushLock(t *testing.T) {
 	if !open || branch != "feature" {
 		t.Fatalf("强推弹窗状态异常: open=%v branch=%q", open, branch)
 	}
-	if !tt.HasText("强制推送 feature？") || !tt.Focused("取消") {
+	if !hasText(tt, "强制推送 feature？") || !tt.Focused("取消") {
 		t.Fatal("强推确认弹窗标题或默认焦点不在取消")
 	}
 
@@ -202,7 +202,7 @@ func TestScriptsSheetUnsavedConfirm(t *testing.T) {
 	if !open || !confirmDiscard {
 		t.Fatalf("脏表单应触发确认框: open=%v confirmDiscard=%v", open, confirmDiscard)
 	}
-	if !tt.HasText("放弃未保存修改？") || !tt.Focused("继续编辑") {
+	if !hasText(tt, "放弃未保存修改？") || !tt.Focused("继续编辑") {
 		t.Fatal("未显示放弃确认弹窗或默认焦点不在继续编辑")
 	}
 
@@ -340,7 +340,7 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 			if tc.verify() {
 				t.Fatalf("%s 在确认前不应执行", tc.wantTitle)
 			}
-			if !tt.HasText(tc.wantTitle) {
+			if !hasText(tt, tc.wantTitle) {
 				t.Fatalf("缺少确认标题 %q，实际文本：%v", tc.wantTitle, tt.Texts())
 			}
 			if !tt.Focused("取消") {
@@ -375,7 +375,7 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if !tt.HasText("整个文件用「当前」覆盖？") || !tt.Focused("取消") {
+		if !hasText(tt, "整个文件用「当前」覆盖？") || !tt.Focused("取消") {
 			t.Fatalf("整文件覆盖确认弹窗异常，文本：%v", tt.Texts())
 		}
 		f.diffMu.Lock()
@@ -398,7 +398,7 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if !tt.HasText("全部 2 个冲突文件用「当前」覆盖？") || !tt.Focused("取消") {
+		if !hasText(tt, "全部 2 个冲突文件用「当前」覆盖？") || !tt.Focused("取消") {
 			t.Fatalf("全部覆盖确认弹窗异常，文本：%v", tt.Texts())
 		}
 		if err := tt.Click("全部覆盖"); err != nil {
@@ -455,7 +455,7 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if !tt.HasText("确认合并") || !tt.HasText("取消") {
+			if !hasText(tt, "确认合并") || !hasText(tt, "取消") {
 				t.Fatalf("合并后未进入二次确认：%v", tt.Texts())
 			}
 			select {
@@ -505,14 +505,14 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 			t.Fatalf("未确认前不应直接批准 PR：%+v", got)
 		default:
 		}
-		if !rt.HasText("确认批准") || !rt.HasText("取消") {
+		if !hasText(rt, "确认批准") || !hasText(rt, "取消") {
 			t.Fatalf("批准后未进入确认态：%v", rt.Texts())
 		}
 		if err := rt.Click("取消"); err != nil {
 			t.Fatal(err)
 		}
 		rt.Frame()
-		if !rt.HasText("批准") || rt.HasText("确认批准") {
+		if !hasText(rt, "批准") || hasText(rt, "确认批准") {
 			t.Fatalf("取消批准确认后应恢复「批准」按钮：%v", rt.Texts())
 		}
 
@@ -569,7 +569,7 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 		diffPanelMu.Lock()
 		count := len(dp.comments)
 		diffPanelMu.Unlock()
-		if count != 1 || !tt.HasText("确认删除") {
+		if count != 1 || !hasText(tt, "确认删除") {
 			t.Fatalf("首次点击删除不应立即删掉评论：count=%d texts=%v", count, tt.Texts())
 		}
 
@@ -580,7 +580,7 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 		diffPanelMu.Lock()
 		count = len(dp.comments)
 		diffPanelMu.Unlock()
-		if count != 1 || tt.HasText("确认删除") {
+		if count != 1 || hasText(tt, "确认删除") {
 			t.Fatalf("取消删除后状态异常：count=%d texts=%v", count, tt.Texts())
 		}
 

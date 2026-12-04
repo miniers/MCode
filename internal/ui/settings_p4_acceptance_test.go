@@ -79,7 +79,7 @@ func TestSettingsModels_ProviderListOrder(t *testing.T) {
 			t.Fatalf("缺少供应商 %q: %v", text, texts)
 		}
 	}
-	if !tt.HasText("未安装") {
+	if !hasText(tt, "未安装") {
 		t.Fatalf("未安装的 CLI 应出现在列表里并标注未安装: %v", texts)
 	}
 	// 智能体和 API Key 分组各自按启用状态、名称排序。
@@ -140,7 +140,7 @@ func TestSettingsModels_ProviderSheetSections(t *testing.T) {
 	escState := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	escState.agy.loaded = true
 	escTT := providerSheetForTest(t, escState, "cli", "agy")
-	if !escTT.HasText("调度策略") {
+	if !hasText(escTT, "调度策略") {
 		t.Fatalf("agy 面板未打开: %v", escTT.Texts())
 	}
 	escTT.Key(0, ui.KeyEscape)
@@ -161,7 +161,7 @@ func TestSettingsModels_MagpieSourceBadge(t *testing.T) {
 		renderPinnedModelRow(st, &ps, nil, []ProviderInfo{{ID: "pi", Models: []ModelInfo{{ID: pin.ModelID, Name: "P4 注入模型"}}}}, []ModelPin{pin}, 0, pin, ui.NewSignal(-1), ui.NewSignal(float32(0)))
 	}, 1000, 4000)
 	tt.Frame()
-	if !tt.HasText("P4 注入模型") || !tt.HasText("Magpie") {
+	if !hasText(tt, "P4 注入模型") || !hasText(tt, "Magpie") {
 		t.Fatalf("收藏行缺少模型名称或来源徽标: %v", tt.Texts())
 	}
 }

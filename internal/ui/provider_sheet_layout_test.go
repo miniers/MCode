@@ -47,10 +47,10 @@ func Test供应商面板_身份区(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		sheet, _ := settingsTreeSheetState(st)
 		_, id := currentProviderSheet(st)
-		return sheet == "provider" && id == "claude" && tt.HasText("关闭供应商")
+		return sheet == "provider" && id == "claude" && hasText(tt, "关闭供应商")
 	})
 	for _, want := range []string{"Claude", "未安装", "安装"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("身份区缺少 %q：%v", want, tt.Texts())
 		}
 	}
@@ -63,9 +63,9 @@ func Test供应商面板_单页与高级折叠(t *testing.T) {
 	tt, _ := openProvidersPageTest(t, fake)
 	clickProviderDetailTabForTest(t, tt, "claude", "")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("账号") && tt.HasText("模型") && tt.HasText("可执行文件路径")
+		return hasText(tt, "账号") && hasText(tt, "模型") && hasText(tt, "可执行文件路径")
 	})
-	if tt.HasText("返回概览") || tt.HasText("展开高级") || tt.HasText("收起高级") {
+	if hasText(tt, "返回概览") || hasText(tt, "展开高级") || hasText(tt, "收起高级") {
 		t.Fatalf("高级设置应直接平铺展开：%v", tt.Texts())
 	}
 }
@@ -73,12 +73,12 @@ func Test供应商面板_单页与高级折叠(t *testing.T) {
 func Test供应商面板_重新打开收起高级(t *testing.T) {
 	tt, st := openProvidersPageTest(t, NewFakeClient())
 	clickProviderDetailTabForTest(t, tt, "claude", "命令行")
-	waitFor(t, tt, func() bool { return tt.HasText("可执行文件路径") })
+	waitFor(t, tt, func() bool { return hasText(tt, "可执行文件路径") })
 	closeSettingsSheet(st)
 	tt.Frame()
 	openProviderSheet(st, "cli", "claude")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("可执行文件路径") && !tt.HasText("展开高级")
+		return hasText(tt, "可执行文件路径") && !hasText(tt, "展开高级")
 	})
 }
 
@@ -90,7 +90,7 @@ func Test供应商面板_模型节顶部Magpie接入(t *testing.T) {
 	openProviderSheet(st, "cli", "claude")
 	body := ui.NewTester(func() { renderProviderSheetBody(st) }, 1200, 4000)
 	waitFor(t, body, func() bool { value, known := magpieAgentRouteValue(st, "claude"); return known && value == "仅 mcode" })
-	if !body.HasText("Magpie 接入") {
+	if !hasText(body, "Magpie 接入") {
 		t.Fatalf("模型节缺少 Magpie 接入行：%v", body.Texts())
 	}
 	if _, ok := body.Find(magpieAgentRouteLabel(magpieAgentTitle("claude"))); ok {
@@ -117,7 +117,7 @@ func Test供应商面板_搜索命令行自动展开高级(t *testing.T) {
 	st.jumpToItemID = "row-claude-bin"
 	st.mu.Unlock()
 	waitFor(t, tt, func() bool {
-		return tt.HasText("可执行文件路径")
+		return hasText(tt, "可执行文件路径")
 	})
 	tt.Frame()
 	st.mu.Lock()
@@ -140,8 +140,8 @@ func Test供应商面板_模型目录显示模型ID(t *testing.T) {
 	}})
 	tt, _ := openProvidersPageTest(t, fake)
 	clickProviderDetailTabForTest(t, tt, "claude", "")
-	waitFor(t, tt, func() bool { return tt.HasText("目录 Sonnet") && tt.HasText("sonnet-catalog") })
-	if !tt.HasText("unnamed-catalog") {
+	waitFor(t, tt, func() bool { return hasText(tt, "目录 Sonnet") && hasText(tt, "sonnet-catalog") })
+	if !hasText(tt, "unnamed-catalog") {
 		t.Fatalf("无名称的模型应使用 ID 作为标题：%v", tt.Texts())
 	}
 }
@@ -152,9 +152,9 @@ func Test供应商面板_预设没有高级折叠区(t *testing.T) {
 	tt, st := openProvidersPageTest(t, fake)
 	openProviderSheet(st, "preset", "deepseek")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("接口地址（BaseURL）") && tt.HasText("默认模型") && tt.HasText("密钥（API Key）")
+		return hasText(tt, "接口地址（BaseURL）") && hasText(tt, "默认模型") && hasText(tt, "密钥（API Key）")
 	})
-	if tt.HasText("展开高级") || tt.HasText("返回概览") {
+	if hasText(tt, "展开高级") || hasText(tt, "返回概览") {
 		t.Fatalf("预设应直接显示全部内容：%v", tt.Texts())
 	}
 }
@@ -166,7 +166,7 @@ func Test供应商面板_agy滚动后展开高级(t *testing.T) {
 	fake.agyDefaultAccountID = "acc-1"
 	tt, st := openProvidersPageTest(t, fake)
 	clickProviderDetailTabForTest(t, tt, "agy", "")
-	waitFor(t, tt, func() bool { return tt.HasText("agy-user@example.com") && tt.HasText("终端登录（备用）") })
+	waitFor(t, tt, func() bool { return hasText(tt, "agy-user@example.com") && hasText(tt, "终端登录（备用）") })
 	login, ok := tt.Find("浏览器登录")
 	if !ok {
 		t.Fatalf("账号节缺少浏览器登录按钮：%v", tt.Texts())
@@ -182,9 +182,9 @@ func Test供应商面板_agy常用节与高级提示(t *testing.T) {
 	tt, _ := openProvidersPageTest(t, NewFakeClient())
 	clickProviderDetailTabForTest(t, tt, "agy", "")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("调度策略") && tt.HasText("会话保持模式") && tt.HasText("终端登录（备用）")
+		return hasText(tt, "调度策略") && hasText(tt, "会话保持模式") && hasText(tt, "终端登录（备用）")
 	})
-	if tt.HasText("展开高级") || tt.HasText("收起高级") {
+	if hasText(tt, "展开高级") || hasText(tt, "收起高级") {
 		t.Fatalf("agy 高级区应直接摊开：%v", tt.Texts())
 	}
 }

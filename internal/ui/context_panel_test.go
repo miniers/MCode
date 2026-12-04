@@ -393,11 +393,11 @@ func TestContextPanel_UIIntegration(t *testing.T) {
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyK)
 	waitFor(t, tt, func() bool {
 		_, open := tt.Find("context-modal-card")
-		return open && tt.HasText("项目文档") &&
-			tt.HasText("Instructions") && tt.HasText("Decisions") && tt.HasText("在"+openInFileManagerName()+"中打开")
+		return open && hasText(tt, "项目文档") &&
+			hasText(tt, "Instructions") && hasText(tt, "Decisions") && hasText(tt, "在"+openInFileManagerName()+"中打开")
 	})
 
-	if tt.HasText("收件箱") {
+	if hasText(tt, "收件箱") {
 		t.Fatal("收件箱不应出现")
 	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyK)
@@ -417,7 +417,7 @@ func TestContextPanel_ConflictBannerAndEditor(t *testing.T) {
 	tt := ui.NewTester(view, 1400, 900)
 	waitChatReady(t, tt)
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyK)
-	waitFor(t, tt, func() bool { return tt.HasText("Notes") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Notes") })
 	if err := tt.Click("Notes"); err != nil {
 		t.Fatal(err)
 	}
@@ -431,7 +431,7 @@ func TestContextPanel_ConflictBannerAndEditor(t *testing.T) {
 		_, ok := tt.Find("项目文档内容")
 		return ok
 	})
-	if !tt.HasText("notes.md") || !tt.HasText("工作草稿、设计笔记与零散想法") {
+	if !hasText(tt, "notes.md") || !hasText(tt, "工作草稿、设计笔记与零散想法") {
 		t.Fatal("doc details row should show the file name and subtitle")
 	}
 
@@ -446,8 +446,8 @@ func TestContextPanel_ConflictBannerAndEditor(t *testing.T) {
 	})
 	fake.SetContextDoc("notes.md", "# External")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("文件已被外部修改，存在并发冲突") &&
-			tt.HasText("从磁盘重新加载") && tt.HasText("覆盖磁盘")
+		return hasText(tt, "文件已被外部修改，存在并发冲突") &&
+			hasText(tt, "从磁盘重新加载") && hasText(tt, "覆盖磁盘")
 	})
 	if err := tt.Click("从磁盘重新加载"); err != nil {
 		t.Fatal(err)
@@ -456,7 +456,7 @@ func TestContextPanel_ConflictBannerAndEditor(t *testing.T) {
 		contextPanelMu.Lock()
 		reloaded := cp.draft == "# External" && !cp.conflict
 		contextPanelMu.Unlock()
-		return reloaded && !tt.HasText("从磁盘重新加载")
+		return reloaded && !hasText(tt, "从磁盘重新加载")
 	})
 }
 
@@ -773,7 +773,7 @@ func TestContextPanel_GlobalPathUnavailable(t *testing.T) {
 	}
 
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText(contextGlobalPathErr) })
+	waitFor(t, tt, func() bool { return hasText(tt, contextGlobalPathErr) })
 }
 
 // 点「在编辑器中打开」时通过 openContextDocInEditor 传入当前 *chatState 与文档绝对路径。
@@ -834,7 +834,7 @@ func TestContextModalSidebarNav(t *testing.T) {
 		_, open := tt.Find("context-modal-card")
 		_, nav := tt.Find("context-nav")
 		_, navScroll := tt.Find("context-nav-scroll")
-		return open && nav && navScroll && tt.HasText("Notes") && tt.HasText("Api Spec")
+		return open && nav && navScroll && hasText(tt, "Notes") && hasText(tt, "Api Spec")
 	})
 
 	if _, oldScroll := tt.Find("context-chips-scroll"); oldScroll {
@@ -1001,7 +1001,7 @@ func TestContextPanelPreviewScrollResetsToTop(t *testing.T) {
 		idx := cp.jumpHeadingIdx
 		seq := cp.jumpSeq
 		contextPanelMu.Unlock()
-		return selected == "notes.md" && tt.HasText("Notes Section") && y == 0 && idx == -1 && seq == 0
+		return selected == "notes.md" && hasText(tt, "Notes Section") && y == 0 && idx == -1 && seq == 0
 	})
 
 	// 确认重置后 ScrollState 未与滚动容器断开，后续 ScrollTo 仍能生效。

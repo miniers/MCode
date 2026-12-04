@@ -10,7 +10,7 @@ func TestDiffEmptyStateAndRetry(t *testing.T) {
 	tester := ui.NewTester(func() {
 		renderDiffEmptyState()
 	}, 400, 300)
-	if !tester.HasText(diffEmptyTitle) || tester.HasText("每轮对话后，Agent 改动的文件会显示在这里。") {
+	if !hasText(tester, diffEmptyTitle) || hasText(tester, "每轮对话后，Agent 改动的文件会显示在这里。") {
 		t.Fatal("Diff 空态应显示标题且不显示说明")
 	}
 	if _, ok := tester.Find("重试"); ok {
@@ -21,7 +21,7 @@ func TestDiffEmptyStateAndRetry(t *testing.T) {
 	tester = ui.NewTester(func() {
 		renderDiffStatusState("diff-error", IconOctagonAlert(), "读取失败", "错误详情", func() { clicks++ })
 	}, 400, 300)
-	if tester.HasText("读取失败") || !tester.HasText("错误详情") {
+	if hasText(tester, "读取失败") || !hasText(tester, "错误详情") {
 		t.Fatal("Diff 错误态应只显示错误详情")
 	}
 	if err := tester.Click("重试"); err != nil {

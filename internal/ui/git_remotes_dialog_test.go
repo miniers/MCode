@@ -60,7 +60,7 @@ func TestGitRemotesDialogReopenCached(t *testing.T) {
 	st.mu.Unlock()
 	s.invalidate()
 	tt.Frame()
-	if !tt.HasText("cached-remote") || !tt.HasText("cached-url") {
+	if !hasText(tt, "cached-remote") || !hasText(tt, "cached-url") {
 		t.Fatal("刷新完成前应显示缓存远端")
 	}
 	if _, ok := tt.Find("加载中"); ok {
@@ -154,7 +154,7 @@ func TestGitRemotesDialog(t *testing.T) {
 	st := gitRemotesStateFor(open)
 	gitPaneWait(t, func() bool { st.mu.Lock(); defer st.mu.Unlock(); return !st.loading })
 	tt.Frame()
-	if !tt.HasText("origin") || !tt.HasText("https://example.com/repo") {
+	if !hasText(tt, "origin") || !hasText(tt, "https://example.com/repo") {
 		t.Fatal("未显示远端")
 	}
 	if err := tt.Click("添加远端"); err != nil {
@@ -187,7 +187,7 @@ func TestGitRemotesUnsupported(t *testing.T) {
 	defer s.close()
 	open := ui.NewSignal(true)
 	tt := ui.NewTester(func() { renderGitRemotesDialog(s, "thread", open) }, 800, 600)
-	if !tt.HasText("暂无远端") {
+	if !hasText(tt, "暂无远端") {
 		t.Fatal("未显示空状态")
 	}
 	open.Set(false)

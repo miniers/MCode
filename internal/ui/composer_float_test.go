@@ -40,7 +40,7 @@ func TestComposerDockFloatsOverTimeline(t *testing.T) {
 		state.mu.Lock()
 		dockH := state.chatBottomDockH
 		state.mu.Unlock()
-		return dockH > 0 && state.chatList.AtEnd() && tt.HasText("消息-79")
+		return dockH > 0 && state.chatList.AtEnd() && hasText(tt, "消息-79")
 	})
 
 	// 推进时钟等待入场过渡与迷你地图空闲变淡都落定。
@@ -145,7 +145,7 @@ func TestComposerDockNoOpaqueMask(t *testing.T) {
 		state.mu.Lock()
 		dockH := state.chatBottomDockH
 		state.mu.Unlock()
-		return dockH > 0 && state.chatList.AtEnd() && tt.HasText("消息-79")
+		return dockH > 0 && state.chatList.AtEnd() && hasText(tt, "消息-79")
 	})
 
 	tt.Advance(3 * time.Second)
@@ -250,7 +250,7 @@ func TestComposerDockChipsOpaque(t *testing.T) {
 		state.mu.Lock()
 		dockH := state.chatBottomDockH
 		state.mu.Unlock()
-		return dockH > 0 && state.chatList.AtEnd() && tt.HasText("消息-79")
+		return dockH > 0 && state.chatList.AtEnd() && hasText(tt, "消息-79")
 	})
 
 	state.mu.Lock()

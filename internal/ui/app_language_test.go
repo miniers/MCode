@@ -14,12 +14,12 @@ func TestAppearanceLanguageRowEnglish(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	tt := ui.NewTester(func() { renderPageAppearance(st) }, 1000, 3000)
 	for _, want := range []string{"Language", "System", "English", "简体中文"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("英文界面缺少 %q: %v", want, tt.Texts())
 		}
 	}
 	for _, unwanted := range []string{"语言", "跟随系统"} {
-		if tt.HasText(unwanted) {
+		if hasText(tt, unwanted) {
 			t.Fatalf("英文界面不应再出现中文 %q: %v", unwanted, tt.Texts())
 		}
 	}

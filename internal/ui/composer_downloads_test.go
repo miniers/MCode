@@ -144,10 +144,10 @@ func TestRenderDownloadsPanel_Empty(t *testing.T) {
 		return ok && !e.lastScan.IsZero() && !e.scanning
 	})
 
-	if !tt.HasText("最近下载") {
+	if !hasText(tt, "最近下载") {
 		t.Fatalf("expected title '最近下载'")
 	}
-	if !tt.HasText("下载目录中没有文件") {
+	if !hasText(tt, "下载目录中没有文件") {
 		t.Fatalf("expected empty note '下载目录中没有文件'")
 	}
 }
@@ -177,7 +177,7 @@ func TestComposerDownloadFlyout(t *testing.T) {
 		t.Fatalf("窗口参数: %+v", capture.options)
 	}
 	menu := ui.NewTester(popoverFlyoutTestView(t, entry.ctx, "composer-downloads-popover"), 360, 500)
-	waitFor(t, menu, func() bool { return menu.HasText("sample.txt") })
+	waitFor(t, menu, func() bool { return hasText(menu, "sample.txt") })
 	if err := menu.Click("sample.txt"); err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +215,7 @@ func TestRenderDownloadsPanel_ClickItemAndFooter(t *testing.T) {
 		renderAttachMenuPanel(s, "", onDone)
 	}, 400, 500)
 
-	waitFor(t, tt, func() bool { return tt.HasText("snap.png") })
+	waitFor(t, tt, func() bool { return hasText(tt, "snap.png") })
 
 	// 点击该行
 	if err := tt.Click("snap.png"); err != nil {

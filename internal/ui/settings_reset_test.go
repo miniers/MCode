@@ -94,7 +94,7 @@ func openSettingsResetDialog(t *testing.T, tt *ui.Tester, st *SettingsState, pag
 	if err := settingsClick(t, tt, "恢复本页默认"); err != nil {
 		t.Fatalf("点击恢复本页默认失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("恢复默认") })
+	waitFor(t, tt, func() bool { return hasText(tt, "恢复默认") })
 }
 
 // confirmSettingsReset 在确认框里点「恢复默认」并等待待确认状态清空。
@@ -111,13 +111,13 @@ func TestSettingsReset_SupportedPages(t *testing.T) {
 	tt, st := newSettingsAdvancedTester(t)
 	for _, page := range []string{"conversation", "general", "appearance", "workbench", "sourceControl", "swarm", "steward", "extensions", "remote"} {
 		openSettingsAdvancedPage(t, tt, st, page)
-		if !tt.HasText("恢复本页默认") {
+		if !hasText(tt, "恢复本页默认") {
 			t.Fatalf("%s 页底部应有「恢复本页默认」按钮", page)
 		}
 	}
 	for _, page := range []string{"magpie", "models"} {
 		openSettingsAdvancedPage(t, tt, st, page)
-		if tt.HasText("恢复本页默认") {
+		if hasText(tt, "恢复本页默认") {
 			t.Fatalf("%s 页不应有「恢复本页默认」按钮", page)
 		}
 	}
@@ -127,7 +127,7 @@ func TestSettingsReset_SupportedPages(t *testing.T) {
 func TestSettingsReset_ConversationPage(t *testing.T) {
 	tt, st := newSettingsAdvancedTester(t)
 	openSettingsAdvancedPage(t, tt, st, "conversation")
-	waitFor(t, tt, func() bool { return tt.HasText("恢复本页默认") })
+	waitFor(t, tt, func() bool { return hasText(tt, "恢复本页默认") })
 
 	def := config.Defaults()
 	// 会话页字段改成非默认值，同时改一处外观页字段，用来确认重置不越界。
@@ -137,13 +137,13 @@ func TestSettingsReset_ConversationPage(t *testing.T) {
 
 	openSettingsResetDialog(t, tt, st, "conversation")
 	// 确认框要说清重置范围，不再带与当前页无关的通用列表数据说明。
-	if !tt.HasText("只把本页对应的设置改回默认值，其他页不受影响。") {
+	if !hasText(tt, "只把本页对应的设置改回默认值，其他页不受影响。") {
 		t.Fatalf("确认框正文缺少适用范围说明: %q", tt.Texts())
 	}
-	if !tt.HasText("重置范围：回复与思考、消息与排队、保留与归档") {
+	if !hasText(tt, "重置范围：回复与思考、消息与排队、保留与归档") {
 		t.Fatalf("确认框没有列出会话页的重置范围: %q", tt.Texts())
 	}
-	if tt.HasText("快捷回复、模型组合、档位等列表类数据保留。") {
+	if hasText(tt, "快捷回复、模型组合、档位等列表类数据保留。") {
 		t.Fatalf("确认框不应再显示硬编码的列表数据保留说明: %q", tt.Texts())
 	}
 	confirmSettingsReset(t, tt, st)
@@ -155,7 +155,7 @@ func TestSettingsReset_ConversationPage(t *testing.T) {
 	if st.cfg.Appearance.Theme != config.ThemeDark {
 		t.Fatalf("会话页重置不应改动外观页设置，实际主题 %q", st.cfg.Appearance.Theme)
 	}
-	if tt.HasText("恢复默认") {
+	if hasText(tt, "恢复默认") {
 		t.Fatalf("确认后弹窗应关闭: %q", tt.Texts())
 	}
 }
@@ -164,7 +164,7 @@ func TestSettingsReset_ConversationPage(t *testing.T) {
 func TestSettingsReset_CancelKeepsConfig(t *testing.T) {
 	tt, st := newSettingsAdvancedTester(t)
 	openSettingsAdvancedPage(t, tt, st, "conversation")
-	waitFor(t, tt, func() bool { return tt.HasText("恢复本页默认") })
+	waitFor(t, tt, func() bool { return hasText(tt, "恢复本页默认") })
 
 	st.cfg.Session.QueueWhileRunning = !config.Defaults().Session.QueueWhileRunning
 	tt.Frame()
@@ -178,7 +178,7 @@ func TestSettingsReset_CancelKeepsConfig(t *testing.T) {
 	if st.cfg.Session.QueueWhileRunning == config.Defaults().Session.QueueWhileRunning {
 		t.Fatal("取消确认后会话页设置不应被重置")
 	}
-	if tt.HasText("恢复默认") {
+	if hasText(tt, "恢复默认") {
 		t.Fatalf("取消后弹窗应关闭: %q", tt.Texts())
 	}
 }
@@ -187,7 +187,7 @@ func TestSettingsReset_CancelKeepsConfig(t *testing.T) {
 func TestSettingsResetTree_SwarmKeepsLists(t *testing.T) {
 	tt, st := newSettingsAdvancedTester(t)
 	openSettingsAdvancedPage(t, tt, st, "swarm")
-	waitFor(t, tt, func() bool { return tt.HasText("恢复本页默认") })
+	waitFor(t, tt, func() bool { return hasText(tt, "恢复本页默认") })
 
 	st.cfg.Orchestration.Pairs = []config.SwarmPair{{ID: "mine", Name: "我的组合"}}
 	st.cfg.Orchestration.Tiers = []config.SwarmTier{{ID: "tier-mine", Name: "我的档位"}}

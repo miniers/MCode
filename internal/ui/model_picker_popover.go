@@ -92,7 +92,7 @@ func renderModelPickerPopoverWithNotice(st *SettingsState, ps *modelsPageState, 
 				ui.Row().Key("model-picker-search-" + popoverKey).
 					Style(ui.Style{Width: s.Fill}).
 					Children(func() {
-						renderProviderModelSearchBox(st, popoverKey, query).Style(ui.Style{Width: s.Fill})
+						renderProviderModelSearchBox(st, popoverKey, query).Style(ui.Style{Width: s.Fill, Margin: s.Pad(0)})
 					})
 				if custom.Candidate != nil {
 					ui.Dynamic(func() {

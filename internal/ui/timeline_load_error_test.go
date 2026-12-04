@@ -101,7 +101,7 @@ func TestImagePreviewLoadErrorState(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
-	if !tt.HasText("图片加载失败") {
+	if !hasText(tt, "图片加载失败") {
 		t.Fatalf("缺少失败状态: %v", tt.Texts())
 	}
 	if err := tt.Click("关闭"); err != nil {

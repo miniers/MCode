@@ -25,13 +25,13 @@ func TestCustomProviderName(t *testing.T) {
 
 	assertGatewayShown := func(t *testing.T, tt *ui.Tester, wantExact string) {
 		t.Helper()
-		if !tt.HasText("我的网关") {
+		if !hasText(tt, "我的网关") {
 			t.Fatalf("期望界面包含「我的网关」，实际文本: %q", tt.Texts())
 		}
-		if !tt.HasText(wantExact) {
+		if !hasText(tt, wantExact) {
 			t.Fatalf("期望界面包含 %q，实际文本: %q", wantExact, tt.Texts())
 		}
-		if tt.HasText("custom-432db46a") {
+		if hasText(tt, "custom-432db46a") {
 			t.Fatalf("界面不应包含原始 ID custom-432db46a，实际文本: %q", tt.Texts())
 		}
 		for _, txt := range tt.Texts() {

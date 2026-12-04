@@ -55,7 +55,7 @@ func TestNowledgeSettings_SectionsAndKeys(t *testing.T) {
 		"同步会话到 Nowledge",
 		"派发子代理时附带相关记忆",
 	} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("记忆设置页缺少文案 %q: %v", text, tt.Texts())
 		}
 	}
@@ -71,7 +71,7 @@ func TestNowledgeSettings_SectionsAndKeys(t *testing.T) {
 		"按任务检索最多 5 条记忆附在提示词后",
 		"8k 字符",
 	} {
-		if tt.HasText(text) {
+		if hasText(tt, text) {
 			t.Fatalf("旧说明文字不应再出现 %q: %v", text, tt.Texts())
 		}
 	}
@@ -231,12 +231,12 @@ func TestNowledgeSpaceSettings_Rows(t *testing.T) {
 	}, 1000, 1600)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("自动匹配：mcode")
+		return hasText(tt, "自动匹配：mcode")
 	})
-	if !tt.HasText("Nowledge 记忆空间") {
+	if !hasText(tt, "Nowledge 记忆空间") {
 		t.Fatalf("缺少行标题 Nowledge 记忆空间: %v", tt.Texts())
 	}
-	if tt.HasText("未匹配，使用默认空间") {
+	if hasText(tt, "未匹配，使用默认空间") {
 		t.Fatalf("不应同时显示未选中项目 Other 的空间状态: %v", tt.Texts())
 	}
 	if err := tt.Click(memorySpaceAutoChoice); err != nil {
@@ -253,7 +253,7 @@ func TestNowledgeSpaceSettings_Rows(t *testing.T) {
 	})
 	// 覆盖写回后重新解析：副标题从自动匹配变成手动指定。
 	waitFor(t, tt, func() bool {
-		return tt.HasText("手动指定：mcode")
+		return hasText(tt, "手动指定：mcode")
 	})
 }
 
@@ -270,8 +270,8 @@ func TestNowledgeSpaceSettings_LoadFailureShowsOneGrayLine(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, s)
 	tt := ui.NewTester(func() { renderPageProject(st) }, 1000, 4000)
 
-	waitFor(t, tt, func() bool { return tt.HasText("读取记忆空间失败：nmem 不可用") })
-	if tt.HasText("自动匹配：mcode") {
+	waitFor(t, tt, func() bool { return hasText(tt, "读取记忆空间失败：nmem 不可用") })
+	if hasText(tt, "自动匹配：mcode") {
 		t.Fatalf("失败时不应显示解析结果: %v", tt.Texts())
 	}
 
@@ -281,7 +281,7 @@ func TestNowledgeSpaceSettings_LoadFailureShowsOneGrayLine(t *testing.T) {
 	if err := tt.Click("重试"); err != nil {
 		t.Fatalf("点击重试失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("自动匹配：mcode") })
+	waitFor(t, tt, func() bool { return hasText(tt, "自动匹配：mcode") })
 }
 
 // TestLocalMemorySettings 验证本地文档后端：nmem 专属行仍在但禁用，项目记忆空间整块不出现。
@@ -297,11 +297,11 @@ func TestLocalMemorySettings(t *testing.T) {
 		"记忆后端", "当前生效：本地文档",
 		"派发子代理时附带相关记忆",
 	} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("缺少 %q: %v", text, tt.Texts())
 		}
 	}
-	if tt.HasText("项目记忆空间") {
+	if hasText(tt, "项目记忆空间") {
 		t.Fatalf("本地后端不应显示项目记忆空间: %v", tt.Texts())
 	}
 
@@ -341,7 +341,7 @@ func TestNowledgeSettings_SearchFindsRows(t *testing.T) {
 			st.navSearch.Set("空闲")
 			tt := ui.NewTester(func() { renderSettingsNav(st) }, 900, 1400)
 			tt.Frame()
-			if !tt.HasText("同步会话到 Nowledge") {
+			if !hasText(tt, "同步会话到 Nowledge") {
 				t.Fatalf("%s 后端搜索空闲少了会话同步行：%v", backend, tt.Texts())
 			}
 		})
@@ -357,22 +357,22 @@ func TestSettingsPageNowledge_Tree(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, s)
 	tt := ui.NewTester(func() { renderTestNowledgeSections(st) }, 1000, 1600)
 
-	if !tt.HasText("记忆") {
+	if !hasText(tt, "记忆") {
 		t.Fatalf("缺少节标题「记忆」: %v", tt.Texts())
 	}
-	if !tt.HasText("项目记忆空间") {
+	if !hasText(tt, "项目记忆空间") {
 		t.Fatalf("缺少节标题「项目记忆空间」: %v", tt.Texts())
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("自动匹配 (1)") })
+	waitFor(t, tt, func() bool { return hasText(tt, "自动匹配 (1)") })
 	if err := tt.Click("自动匹配 (1)"); err != nil {
 		t.Fatalf("展开自动匹配失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("自动匹配：mcode") })
+	waitFor(t, tt, func() bool { return hasText(tt, "自动匹配：mcode") })
 	// 进阶项交由 advancedMemory 组装。
-	if tt.HasText("Working Memory 字数上限") {
+	if hasText(tt, "Working Memory 字数上限") {
 		t.Fatal("主区不应显示高级项")
 	}
-	if !tt.HasText("记忆后端") {
+	if !hasText(tt, "记忆后端") {
 		t.Fatalf("缺少主区行: %v", tt.Texts())
 	}
 
@@ -408,7 +408,7 @@ func TestSettingsSectionCollapsed_MemoryAdvanced(t *testing.T) {
 		t.Fatal("初始静止时不应请求下一帧")
 	}
 
-	if !tt.HasText("高级设置") {
+	if !hasText(tt, "高级设置") {
 		t.Fatalf("记忆页缺少折叠标题「高级设置」: %v", tt.Texts())
 	}
 	advancedRows := []string{
@@ -418,7 +418,7 @@ func TestSettingsSectionCollapsed_MemoryAdvanced(t *testing.T) {
 		"同步自动化运行会话",
 	}
 	for _, row := range advancedRows {
-		if tt.HasText(row) {
+		if hasText(tt, row) {
 			t.Fatalf("默认折叠时不应显示高级设置行 %q: %v", row, tt.Texts())
 		}
 	}
@@ -432,7 +432,7 @@ func TestSettingsSectionCollapsed_MemoryAdvanced(t *testing.T) {
 		t.Fatal("展开动画完成后不应继续请求下一帧")
 	}
 	for _, row := range advancedRows {
-		if !tt.HasText(row) {
+		if !hasText(tt, row) {
 			t.Fatalf("点击高级设置后缺少行 %q: %v", row, tt.Texts())
 		}
 	}
@@ -451,7 +451,7 @@ func TestSettingsSectionCollapsed_MemoryAdvanced(t *testing.T) {
 	st.mu.Unlock()
 	st.invalidate()
 	tt.Frame()
-	if !tt.HasText("Working Memory 字数上限") {
+	if !hasText(tt, "Working Memory 字数上限") {
 		t.Fatalf("搜索定位命中高级设置行时应自动展开: %v", tt.Texts())
 	}
 	tt.Advance(DurBase + time.Second)
@@ -487,13 +487,13 @@ func TestNowledgeSpaceSettings_ExtensionsAndProjectShareOverrides(t *testing.T) 
 
 	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 2400)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("项目记忆空间") && tt.HasText("自动匹配 (2)")
+		return hasText(tt, "项目记忆空间") && hasText(tt, "自动匹配 (2)")
 	})
 	if err := tt.Click("自动匹配 (2)"); err != nil {
 		t.Fatalf("展开自动匹配失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("ProjectA") && tt.HasText("ProjectB") && tt.HasText("未匹配，使用默认空间")
+		return hasText(tt, "ProjectA") && hasText(tt, "ProjectB") && hasText(tt, "未匹配，使用默认空间")
 	})
 
 	// 1. 在扩展页修改 ProjectB 的空间为 beta。
@@ -508,7 +508,7 @@ func TestNowledgeSpaceSettings_ExtensionsAndProjectShareOverrides(t *testing.T) 
 		st.mu.Lock()
 		got := st.cfg.Memory.SpaceFor(dirB)
 		st.mu.Unlock()
-		return got == "beta" && tt.HasText("手动指定：beta")
+		return got == "beta" && hasText(tt, "手动指定：beta")
 	})
 
 	// 2. 切到项目页并选中 ProjectB，应看到同一份 override。
@@ -517,7 +517,7 @@ func TestNowledgeSpaceSettings_ExtensionsAndProjectShareOverrides(t *testing.T) 
 	st.projectPageSelectedID = "proj-b"
 	st.mu.Unlock()
 	waitFor(t, tt, func() bool {
-		return tt.HasText("Nowledge 记忆空间") && tt.HasText("手动指定：beta")
+		return hasText(tt, "Nowledge 记忆空间") && hasText(tt, "手动指定：beta")
 	})
 
 	// 3. 在项目页修改 ProjectB 的空间为 alpha，切回扩展页应立即同步。
@@ -532,7 +532,7 @@ func TestNowledgeSpaceSettings_ExtensionsAndProjectShareOverrides(t *testing.T) 
 		st.mu.Lock()
 		got := st.cfg.Memory.SpaceFor(dirB)
 		st.mu.Unlock()
-		return got == "alpha" && tt.HasText("手动指定：alpha")
+		return got == "alpha" && hasText(tt, "手动指定：alpha")
 	})
 
 	st.selectSettingsPage("extensions")
@@ -540,7 +540,7 @@ func TestNowledgeSpaceSettings_ExtensionsAndProjectShareOverrides(t *testing.T) 
 	st.extensionsTab = extensionsTabMemory
 	st.mu.Unlock()
 	waitFor(t, tt, func() bool {
-		return tt.HasText("项目记忆空间") && tt.HasText("手动指定：alpha")
+		return hasText(tt, "项目记忆空间") && hasText(tt, "手动指定：alpha")
 	})
 }
 
@@ -578,16 +578,16 @@ func TestNowledgeSpaceAllScopeFoldsAutoProjects(t *testing.T) {
 				Preferences: ui.Preferences{ReduceMotion: tc.reduced},
 			})
 			waitFor(t, tt, func() bool {
-				return tt.HasText("项目记忆空间 (3)") && tt.HasText("ManualProj") && tt.HasText("自动匹配 (2)")
+				return hasText(tt, "项目记忆空间 (3)") && hasText(tt, "ManualProj") && hasText(tt, "自动匹配 (2)")
 			})
 			tt.Frame()
 			if tt.FrameRequested() {
 				t.Fatal("初始静止时不应请求下一帧")
 			}
-			if !tt.HasText("手动指定：team") {
+			if !hasText(tt, "手动指定：team") {
 				t.Fatalf("缺少手动指定项目行: %v", tt.Texts())
 			}
-			if tt.HasText("AutoProj1") || tt.HasText("AutoProj2") {
+			if hasText(tt, "AutoProj1") || hasText(tt, "AutoProj2") {
 				t.Fatalf("默认折叠时不应显示自动匹配项目名: %v", tt.Texts())
 			}
 
@@ -601,7 +601,7 @@ func TestNowledgeSpaceAllScopeFoldsAutoProjects(t *testing.T) {
 			if tt.FrameRequested() {
 				t.Fatal("展开动画完成后不应继续请求下一帧")
 			}
-			if !tt.HasText("AutoProj1") || !tt.HasText("AutoProj2") || !tt.HasText("自动匹配：mcode") {
+			if !hasText(tt, "AutoProj1") || !hasText(tt, "AutoProj2") || !hasText(tt, "自动匹配：mcode") {
 				t.Fatalf("展开后应显示两个自动匹配项目: %v", tt.Texts())
 			}
 
@@ -615,7 +615,7 @@ func TestNowledgeSpaceAllScopeFoldsAutoProjects(t *testing.T) {
 			if tt.FrameRequested() {
 				t.Fatal("收起动画完成后不应继续请求下一帧")
 			}
-			if tt.HasText("AutoProj1") || tt.HasText("AutoProj2") {
+			if hasText(tt, "AutoProj1") || hasText(tt, "AutoProj2") {
 				t.Fatalf("收起后不应继续显示自动匹配项目名: %v", tt.Texts())
 			}
 		})

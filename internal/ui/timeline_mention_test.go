@@ -71,7 +71,7 @@ func TestMentionPreviewRefresh(t *testing.T) {
 			}
 			startMentionPreviewLoad(s, id)
 			tt.Frame()
-			if !tt.HasText("旧摘要") || mentionPreviewDigestOf(id).loading {
+			if !hasText(tt, "旧摘要") || mentionPreviewDigestOf(id).loading {
 				t.Fatal("刷新期间未显示旧摘要")
 			}
 			close(client.release)
@@ -94,7 +94,7 @@ func TestMentionPreviewRefresh(t *testing.T) {
 			if fail {
 				want = "旧摘要"
 			}
-			if !tt.HasText(want) || tt.HasText("会话摘要读取失败：读取失败") {
+			if !hasText(tt, want) || hasText(tt, "会话摘要读取失败：读取失败") {
 				t.Fatalf("刷新后未显示 %q", want)
 			}
 			if got := client.calls.Load(); got != 1 {
@@ -260,10 +260,10 @@ func TestUIReview4MentionPreviewOmitsSubtitle(t *testing.T) {
 		renderMentionPreview(s, anchor, key, mentionSegment{ThreadID: id, Text: "@目标会话"})
 	}, 800, 600)
 	tt.Frame()
-	if !tt.HasText("目标会话") {
+	if !hasText(tt, "目标会话") {
 		t.Fatalf("预览浮层应显示会话标题，当前文案: %q", tt.Texts())
 	}
-	if tt.HasText("被引用的会话") {
+	if hasText(tt, "被引用的会话") {
 		t.Fatalf("预览浮层不应再渲染「被引用的会话」，当前文案: %q", tt.Texts())
 	}
 }

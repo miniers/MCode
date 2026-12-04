@@ -169,7 +169,7 @@ func TestMagpieGatewaySaveRefreshesLoadedMatrix(t *testing.T) {
 				renderSettingsTreeSetting(st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
 			}, 1000, 2000)
 			tt.Frame()
-			if tt.HasText("网关没有返回模型") {
+			if hasText(tt, "网关没有返回模型") {
 				t.Fatal("刷新后不应显示空态")
 			}
 		})

@@ -18,7 +18,7 @@ func TestAttachmentRemoveButtonClickableWhileHidden(t *testing.T) {
 	}}
 
 	tt := composerTester(s)
-	waitFor(t, tt, func() bool { return tt.HasText("删除附件 one.png") })
+	waitFor(t, tt, func() bool { return hasText(tt, "删除附件 one.png") })
 
 	if err := tt.Click("删除附件 one.png"); err != nil {
 		t.Fatal(err)

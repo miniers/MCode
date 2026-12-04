@@ -79,7 +79,7 @@ func TestChatOverlaysReducedMotion(t *testing.T) {
 		tt.Frame()
 		show.Set(true)
 		tt.Frame()
-		if !tt.HasText("这个会话较长，继续之前要先压缩上下文吗？") || tt.FrameRequested() {
+		if !hasText(tt, "这个会话较长，继续之前要先压缩上下文吗？") || tt.FrameRequested() {
 			t.Fatal("减少动效时压缩建议应立即出现且不请求帧")
 		}
 	})
@@ -93,10 +93,10 @@ func TestChatOverlaysReducedMotion(t *testing.T) {
 		s, view := buildRoot(fake, WithInitialThread("t1"))
 		t.Cleanup(s.close)
 		tt := ui.NewTesterWith(view, 1000, 700, options)
-		waitFor(t, tt, func() bool { return tt.HasText("消息-79") })
+		waitFor(t, tt, func() bool { return hasText(tt, "消息-79") })
 		tt.Scroll(ui.Point{X: 600, Y: 300}, 0, -3000)
 		tt.Frame()
-		if !tt.HasText("跳到最新") || tt.FrameRequested() {
+		if !hasText(tt, "跳到最新") || tt.FrameRequested() {
 			t.Fatal("减少动效时跳到最新应立即出现且不请求帧")
 		}
 	})
@@ -195,12 +195,12 @@ func TestPendingToolInputClosesOnCompletion(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	m := Message{ID: "pending-input", Role: "tool", ToolName: "read", ToolStatus: "pending", ToolInput: `{"path":"unique-pending-file"}`}
 	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 800, 600)
-	if !tt.HasText("unique-pending-file") {
+	if !hasText(tt, "unique-pending-file") {
 		t.Fatal("等待时应显示入参")
 	}
 	m.ToolStatus = "completed"
 	tt = ui.NewTester(func() { renderSingleToolItem(s, m) }, 800, 600)
-	if tt.HasText(m.ToolInput) {
+	if hasText(tt, m.ToolInput) {
 		t.Fatal("完成后应收起入参")
 	}
 	s.toggleToolChip(m, []Message{m})

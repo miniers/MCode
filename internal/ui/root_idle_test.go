@@ -224,7 +224,7 @@ func TestRootIdleStopsRedraw(t *testing.T) {
 			return false
 		}
 		_, hasMiniGauge := tt.Find("composer-quota-gauge-claude-5h")
-		return hasMiniGauge && tt.HasText("会话统计")
+		return hasMiniGauge && hasText(tt, "会话统计")
 	})
 
 	// 推进足够时长让入场和进度条动画彻底收敛，验证整窗静止后不再请求下一帧。
@@ -249,7 +249,7 @@ func TestRootIdleStopsRedraw(t *testing.T) {
 		t.Fatalf("打开额度详情面板失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("额度列表")
+		return hasText(tt, "额度列表")
 	})
 	tt.Advance(2 * time.Second)
 	tt.Frame()

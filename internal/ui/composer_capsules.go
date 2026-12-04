@@ -182,7 +182,7 @@ func renderComposerCapsuleDismiss(capsule composerCapsule) {
 // 在左、内容类（运行中改动）在右。待办进度不在胶囊行里，见 renderComposerPlanBar。
 func composerCapsules(s *chatState, threadID string, continueKind continuePillKind, lastMessageID string, isRunning, isEditing, hasContent bool) []composerCapsule {
 	var capsules []composerCapsule
-	if capsule, ok := composerBackgroundTasksCapsule(s, threadID); ok {
+	if capsule, ok := composerBackgroundTasksCapsule(ui.Current(), s, threadID); ok {
 		capsules = append(capsules, capsule)
 	}
 	if capsule, ok := composerContinueCapsule(s, threadID, continueKind, lastMessageID, isRunning, isEditing, hasContent); ok {
@@ -227,12 +227,12 @@ func composerPlanView(s *chatState, threadID string) (planPillView, bool) {
 // composerBackgroundTasksCapsule 返回后台任务胶囊：存在 provider 托管的后台任务、回合结束后
 // 仍在跑的命令或运行中的子智能体时显示，正文是「最早任务名 · 计时 +N」，点击在胶囊上弹出浮层列出各项。
 // 胶囊是实时状态胶囊：强调色描边加脉动圆点，计时每秒刷新；后台项清空后胶囊消失并收起浮层。
-func composerBackgroundTasksCapsule(s *chatState, threadID string) (composerCapsule, bool) {
+func composerBackgroundTasksCapsule(c *ui.Context, s *chatState, threadID string) (composerCapsule, bool) {
 	// 浮动面板里的子代理输入框空间太小，不显示后台任务胶囊。
-	c := ui.Current()
 	if s == nil || s.embeddedBee {
 		return composerCapsule{}, false
 	}
+	var resetSig *ui.Signal[bool]
 	s.mu.Lock()
 	if s.composerView.backgroundTaskThread != threadID {
 		s.composerView.backgroundTaskThread = threadID
@@ -240,12 +240,14 @@ func composerBackgroundTasksCapsule(s *chatState, threadID string) (composerCaps
 		s.composerView.backgroundTaskGeneration++
 		s.composerView.backgroundTaskStopped = nil
 		s.composerView.backgroundTasksOpen = false
+		resetSig = s.composerView.backgroundTasksOpenSig
 	}
 	s.mu.Unlock()
+	syncCloseBackgroundTasksSignal(s, c, resetSig)
 	data := backgroundTasksFor(s, threadID)
 	if data.empty() {
 		// 胶囊消失（跑完或换会话）时同步收起浮层，避免下次出现时突然弹开。
-		closeBackgroundTasks(s)
+		closeBackgroundTasks(s, c)
 		return composerCapsule{}, false
 	}
 	// 测试会传 nil：此时按 time.Now() 算计时，也不请求下一帧。
@@ -272,13 +274,16 @@ func composerBackgroundTasksCapsule(s *chatState, threadID string) (composerCaps
 		Text:    backgroundTasksStatusText(name, elapsed, hasStart, data.total()-1),
 		OnClick: func() {
 			togglePopoverOpen(openSig)
+			s.mu.Lock()
+			s.composerView.backgroundTasksOpen = openSig.Peek()
+			s.mu.Unlock()
 		},
 		PopoverKey:     "composer-background-tasks-popover",
 		PopoverOpen:    openSig,
-		PopoverDismiss: func() { closeBackgroundTasks(s) },
+		PopoverDismiss: func() { closeBackgroundTasks(s, c) },
 		PopoverBody: func() {
 			renderBackgroundTasksPanel(s, "background-tasks-panel", data, func() {
-				closeBackgroundTasks(s)
+				closeBackgroundTasks(s, c)
 			})
 		},
 	}, true

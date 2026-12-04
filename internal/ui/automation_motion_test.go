@@ -83,7 +83,7 @@ func TestAutomationMotionReduceMotion(t *testing.T) {
 				})
 			}, 1000, 800, ui.TesterOptions{ReduceMotion: reduced})
 			tt.Frame()
-			if !tt.HasText("运行中") {
+			if !hasText(tt, "运行中") {
 				t.Fatal("运行状态不可见")
 			}
 			if reduced && tt.FrameRequested() {
@@ -97,7 +97,7 @@ func TestAutomationMotionReduceMotion(t *testing.T) {
 				t.Fatal("普通模式切换详情应有动效")
 			}
 			tt.Frame()
-			if !tt.HasText("运行中") {
+			if !hasText(tt, "运行中") {
 				t.Fatal("详情状态不可见")
 			}
 			if reduced && tt.FrameRequested() {

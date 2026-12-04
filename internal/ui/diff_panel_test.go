@@ -21,19 +21,19 @@ func TestDiffPanel(t *testing.T) {
 	waitChatReady(t, tt)
 	tt.Key(ui.Cmd, ui.KeyD)
 	tt.Advance(DurSheet + 50*time.Millisecond)
-	waitFor(t, tt, func() bool { return tt.HasText("pkg/math.go") && tt.HasText("return a - b") })
+	waitFor(t, tt, func() bool { return hasText(tt, "pkg/math.go") && hasText(tt, "return a - b") })
 	clickText(t, tt, "pkg/math.go")
-	if tt.HasText("return a - b") {
+	if hasText(tt, "return a - b") {
 		t.Fatal("折叠后不应显示代码")
 	}
 	fake.SetThreadDiff("t1", "", ThreadDiff{FailureReason: "工作区无法获取 git 差异"})
 	clickText(t, tt, "刷新")
-	waitFor(t, tt, func() bool { return tt.HasText("工作区无法获取 git 差异") })
+	waitFor(t, tt, func() bool { return hasText(tt, "工作区无法获取 git 差异") })
 	fake.SetThreadDiff("t1", "", ThreadDiff{})
 	clickText(t, tt, "刷新")
-	waitFor(t, tt, func() bool { return tt.HasText(diffEmptyTitle) })
+	waitFor(t, tt, func() bool { return hasText(tt, diffEmptyTitle) })
 	tt.Key(ui.Cmd, ui.KeyD)
-	waitFor(t, tt, func() bool { return !tt.HasText(diffEmptyTitle) })
+	waitFor(t, tt, func() bool { return !hasText(tt, diffEmptyTitle) })
 	if len(fake.ReviewGetCalls()) != 0 {
 		t.Fatal("旧客户端不应读取审阅接口")
 	}
@@ -57,7 +57,7 @@ func TestDiffPanelViewState(t *testing.T) {
 
 func TestDiffPanel_EmptyState(t *testing.T) {
 	tt := ui.NewTester(func() { renderDiffEmptyState() }, 480, 500)
-	if !tt.HasText("暂无改动") {
+	if !hasText(tt, "暂无改动") {
 		t.Fatal("缺少空态标题")
 	}
 }
@@ -72,9 +72,9 @@ func TestDiffPanel_HeaderButton(t *testing.T) {
 	waitForThreadReady(t, tt, s)
 	tt.Key(ui.Cmd, ui.KeyD)
 	tt.Advance(DurSheet + 50*time.Millisecond)
-	waitFor(t, tt, func() bool { return tt.HasText("hello.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "hello.go") })
 	clickText(t, tt, "关闭右栏")
-	waitFor(t, tt, func() bool { return !tt.HasText("hello.go") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "hello.go") })
 }
 
 func diffTestPatch(path string, lines int) string {
@@ -99,17 +99,17 @@ func openDiffPanelWithPatch(t *testing.T, path, patch string) (*chatState, *ui.T
 	tt.Advance(DurSheet + 50*time.Millisecond)
 	dp := getDiffPanelState(s)
 	waitFor(t, tt, func() bool { diffPanelMu.Lock(); defer diffPanelMu.Unlock(); return !dp.loading && len(dp.files) > 0 })
-	waitFor(t, tt, func() bool { return tt.HasText(path) })
+	waitFor(t, tt, func() bool { return hasText(tt, path) })
 	return s, tt, dp
 }
 
 func TestDiffPanel_LargeFileCollapsed(t *testing.T) {
 	_, tt, _ := openDiffPanelWithPatch(t, "big.go", diffTestPatch("big.go", diffLargeFileLineThreshold+100))
-	if !tt.HasText("展开改动") || tt.HasText("line 0") {
+	if !hasText(tt, "展开改动") || hasText(tt, "line 0") {
 		t.Fatal("大文件应延迟展示")
 	}
 	clickText(t, tt, "展开改动")
-	waitFor(t, tt, func() bool { return tt.HasText("line 0") })
+	waitFor(t, tt, func() bool { return hasText(tt, "line 0") })
 }
 
 func TestDiffPanel_DeferredFileExpand(t *testing.T) {
@@ -125,7 +125,7 @@ func TestDiffPanel_DeferredFileExpand(t *testing.T) {
 		defer diffPanelMu.Unlock()
 		return len(dp.expandedDeferred["deferred.go"].Hunks) > 0
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("line 0") })
+	waitFor(t, tt, func() bool { return hasText(tt, "line 0") })
 }
 
 func setDiffTestWorktree(t *testing.T, s *chatState, tid, path string) {

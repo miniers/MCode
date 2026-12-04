@@ -187,7 +187,7 @@ func TestStewardBoardClickTask(t *testing.T) {
 		t.Fatal("应渲染 kanban-task-detail")
 	}
 	for _, want := range []string{"结果", "改动", "会话", "打开会话"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("详情抽屉缺少 %q: %v", want, tt.Texts())
 		}
 	}
@@ -239,7 +239,7 @@ func TestUIReview12_BadgeHidesZeroWhenOnlyDone(t *testing.T) {
 	if _, ok := tt.Find("总管任务 0"); ok {
 		t.Fatal("只剩已完成任务时徽标标签不应出现 0")
 	}
-	if tt.HasText("0") {
+	if hasText(tt, "0") {
 		t.Fatalf("只剩已完成任务时徽标不应显示数字 0: %v", tt.Texts())
 	}
 }
@@ -341,7 +341,7 @@ func TestUIReview12_DoneUnfoldAnimationSettles(t *testing.T) {
 	if acc, ok := tt.AccessNamed("已完成"); !ok || acc.Expanded {
 		t.Fatalf("初始折叠头应为未展开态: ok=%v, acc=%+v", ok, acc)
 	}
-	if tt.HasText("已完成任务") {
+	if hasText(tt, "已完成任务") {
 		t.Fatal("未展开时不应显示已完成任务")
 	}
 
@@ -364,7 +364,7 @@ func TestUIReview12_DoneUnfoldAnimationSettles(t *testing.T) {
 	if tt.FrameRequested() {
 		t.Fatal("「已完成」展开动画推进时钟到结束后不应再请求下一帧")
 	}
-	if !tt.HasText("已完成任务") {
+	if !hasText(tt, "已完成任务") {
 		t.Fatalf("展开动画完成后应显示已完成任务: %v", tt.Texts())
 	}
 }

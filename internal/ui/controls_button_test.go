@@ -15,7 +15,7 @@ func TestButtonVariantsRender(t *testing.T) {
 			tester := ui.NewTester(func() {
 				Button(ButtonOpts{Text: "操作", Variant: variant})
 			}, 200, 100)
-			if !tester.HasText("操作") {
+			if !hasText(tester, "操作") {
 				t.Fatal("按钮文字未渲染")
 			}
 		})
@@ -204,7 +204,7 @@ func TestButtonDisabledTooltip(t *testing.T) {
 	}
 	tester.MoveTo(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
 	tester.Advance(time.Second)
-	if !tester.HasText("先完成前置操作") {
+	if !hasText(tester, "先完成前置操作") {
 		t.Fatalf("悬停后未显示禁用原因提示：%v", tester.Texts())
 	}
 	if err := tester.Click("禁用按钮"); err != nil {

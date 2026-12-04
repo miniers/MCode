@@ -32,7 +32,7 @@ func TestChatHeaderActionsStayTopRightWithInspectorOnWindows(t *testing.T) {
 			_, hasOpenIn := tt.Find("在其它应用中打开")
 			_, hasScripts := tt.Find("运行项目脚本")
 			_, hasInspector := tt.Find("右栏")
-			return hasOpenIn && hasScripts && hasInspector && tt.HasText("feature/login")
+			return hasOpenIn && hasScripts && hasInspector && hasText(tt, "feature/login")
 		})
 		tt.Advance(time.Second)
 		tt.Frame()
@@ -129,7 +129,7 @@ func TestChatHeaderActionsStayTopRightWithInspectorOnWindows(t *testing.T) {
 		if err := tt.Click("运行项目脚本"); err != nil {
 			t.Fatalf("点击工具组内「运行项目脚本」失败: %v", err)
 		}
-		waitFor(t, tt, func() bool { return tt.HasText("添加脚本…") || tt.HasText("暂无可用脚本") })
+		waitFor(t, tt, func() bool { return hasText(tt, "添加脚本…") || hasText(tt, "暂无可用脚本") })
 
 		// 开关右栏时已打开的工具组弹层不丢失。
 		toggleInspector(s)
@@ -141,7 +141,7 @@ func TestChatHeaderActionsStayTopRightWithInspectorOnWindows(t *testing.T) {
 		if _, ok := tt.Find("文件"); ok {
 			t.Fatal("右栏应已关闭")
 		}
-		if !tt.HasText("添加脚本…") && !tt.HasText("暂无可用脚本") {
+		if !hasText(tt, "添加脚本…") && !hasText(tt, "暂无可用脚本") {
 			t.Fatal("关闭右栏后工具组弹层状态不应丢失")
 		}
 

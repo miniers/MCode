@@ -65,7 +65,7 @@ func TestInteractionModeToggleIconAndTooltip(t *testing.T) {
 				}
 				tt.MoveTo(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
 				tt.Advance(time.Second)
-				if want := tc.title + " · " + shortcutDisplay("⇧⌘M"); !tt.HasText(want) {
+				if want := tc.title + " · " + shortcutDisplay("⇧⌘M"); !hasText(tt, want) {
 					t.Fatalf("缺少提示 %q: %v", want, tt.Texts())
 				}
 			})

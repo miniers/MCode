@@ -52,7 +52,7 @@ func TestApprovalBatchApprove(t *testing.T) {
 
 	// 2 个待审批时出现批量行
 	waitFor(t, tt, func() bool {
-		return tt.HasText("2 个待审批") && tt.HasText("全部允许") && tt.HasText("全部拒绝")
+		return hasText(tt, "2 个待审批") && hasText(tt, "全部允许") && hasText(tt, "全部拒绝")
 	})
 
 	// 点击“全部允许”
@@ -96,17 +96,17 @@ func TestApprovalSingleNoBatchRow(t *testing.T) {
 
 	// 等待审批卡片渲染出来
 	waitFor(t, tt, func() bool {
-		return tt.HasText("单一权限申请") && tt.HasText("允许")
+		return hasText(tt, "单一权限申请") && hasText(tt, "允许")
 	})
 
 	// 1 个待审批时不应出现批量审批行
-	if tt.HasText("1 个待审批") {
+	if hasText(tt, "1 个待审批") {
 		t.Errorf("expected no batch row for single approval, but found '1 个待审批'")
 	}
-	if tt.HasText("全部允许") {
+	if hasText(tt, "全部允许") {
 		t.Errorf("expected no '全部允许' button for single approval")
 	}
-	if tt.HasText("全部拒绝") {
+	if hasText(tt, "全部拒绝") {
 		t.Errorf("expected no '全部拒绝' button for single approval")
 	}
 }
@@ -187,8 +187,8 @@ func TestApprovalKindRendering(t *testing.T) {
 		{ThreadID: "t1", RequestID: "r-tool", Kind: ApprovalKindTool, Title: "mcp__srv__run", Options: allowDenyOptions()},
 	})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("执行命令 · Bash") && tt.HasText("列出目录") &&
-			tt.HasText(commitApprovalPrompt) && tt.HasText("调用工具 · srv · run")
+		return hasText(tt, "执行命令 · Bash") && hasText(tt, "列出目录") &&
+			hasText(tt, commitApprovalPrompt) && hasText(tt, "调用工具 · srv · run")
 	})
 }
 
@@ -235,7 +235,7 @@ func TestCmdReturnApprovesFirstApproval(t *testing.T) {
 		{ThreadID: "t1", RequestID: "r-q", Kind: ApprovalKindQuestion, Questions: []ApprovalQuestion{{ID: "q1", Prompt: "选哪个？", Choices: []ApprovalQuestionChoice{{Label: "A"}}}}},
 		{ThreadID: "t1", RequestID: "r-cmd", Kind: ApprovalKindCommand, Title: "Bash", Detail: "make", Options: allowDenyOptions()},
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("执行命令 · Bash") })
+	waitFor(t, tt, func() bool { return hasText(tt, "执行命令 · Bash") })
 	tt.Key(ui.Cmd, ui.KeyEnter)
 	waitFor(t, tt, func() bool {
 		calls := fake.RespondCalls()
@@ -274,7 +274,7 @@ func TestFileApprovalKindRendering(t *testing.T) {
 		Title: "/workspace/a.go", Detail: `{"new_string":"新内容"}`, Options: allowDenyOptions(),
 	}})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("修改文件") && tt.HasText("/workspace/a.go")
+		return hasText(tt, "修改文件") && hasText(tt, "/workspace/a.go")
 	})
 }
 
@@ -337,17 +337,17 @@ func questionApproval() Approval {
 func TestQuestionCardSubmit(t *testing.T) {
 	fake, tt := newApprovalTester(t, []Approval{questionApproval()})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("选择实现方案") && tt.HasText("1/2")
+		return hasText(tt, "选择实现方案") && hasText(tt, "1/2")
 	})
 
-	if tt.HasText("提交") {
+	if hasText(tt, "提交") {
 		t.Fatal("第一题不应显示提交按钮")
 	}
 
 	if err := tt.Click("下一题"); err != nil {
 		t.Fatalf("click '下一题' failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("包含哪些模块") })
+	waitFor(t, tt, func() bool { return hasText(tt, "包含哪些模块") })
 	if err := tt.Click("提交"); err != nil {
 		t.Fatalf("click '提交' failed: %v", err)
 	}
@@ -379,26 +379,26 @@ func TestQuestionCardActionChangesOnLastQuestion(t *testing.T) {
 	tt := ui.NewTester(func() {
 		renderQuestionCard(s, a)
 	}, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("选择实现方案") })
-	if !tt.HasText("下一题") || tt.HasText("提交") {
+	waitFor(t, tt, func() bool { return hasText(tt, "选择实现方案") })
+	if !hasText(tt, "下一题") || hasText(tt, "提交") {
 		t.Fatal("第一题应显示下一题而非提交")
 	}
 	s.mu.Lock()
 	s.questionDraftFor(a).current = 1
 	s.mu.Unlock()
 	s.invalidate()
-	waitFor(t, tt, func() bool { return tt.HasText("包含哪些模块") })
-	if tt.HasText("下一题") {
+	waitFor(t, tt, func() bool { return hasText(tt, "包含哪些模块") })
+	if hasText(tt, "下一题") {
 		t.Fatal("最后一题不应显示下一题")
 	}
-	if !tt.HasText("提交") {
+	if !hasText(tt, "提交") {
 		t.Fatal("最后一题应显示提交")
 	}
 }
 
 func TestQuestionCardSkip(t *testing.T) {
 	fake, tt := newApprovalTester(t, []Approval{questionApproval()})
-	waitFor(t, tt, func() bool { return tt.HasText("跳过") })
+	waitFor(t, tt, func() bool { return hasText(tt, "跳过") })
 	if err := tt.Click("跳过"); err != nil {
 		t.Fatalf("click '跳过' failed: %v", err)
 	}
@@ -493,7 +493,7 @@ func TestQuestionCardChoiceRowsAlign(t *testing.T) {
 				}},
 			}
 			_, tt := newApprovalTester(t, []Approval{a})
-			waitFor(t, tt, func() bool { return tt.HasText(labels[len(labels)-1]) })
+			waitFor(t, tt, func() bool { return hasText(tt, labels[len(labels)-1]) })
 
 			rects := make([]ui.Rect, 0, len(labels))
 			for _, label := range labels {
@@ -568,7 +568,7 @@ func TestQuestionCardSingleOtherReplacesChoice(t *testing.T) {
 	a.Questions = a.Questions[:1]
 	a.Questions[0].AllowsOther = true
 	fake, tt := newApprovalTester(t, []Approval{a})
-	waitFor(t, tt, func() bool { return tt.HasText("选择实现方案") })
+	waitFor(t, tt, func() bool { return hasText(tt, "选择实现方案") })
 	if err := tt.Click("其他"); err != nil {
 		t.Fatal(err)
 	}
@@ -611,8 +611,8 @@ func TestQuestionDisplayChoiceLabel(t *testing.T) {
 func TestQuestionRecommendedBadgeKeepsRawAnswer(t *testing.T) {
 	a := questionApproval()
 	fake, tt := newApprovalTester(t, []Approval{a})
-	waitFor(t, tt, func() bool { return tt.HasText("选择实现方案") })
-	if !tt.HasText("推荐") {
+	waitFor(t, tt, func() bool { return hasText(tt, "选择实现方案") })
+	if !hasText(tt, "推荐") {
 		t.Fatalf("推荐项应显示「推荐」胶囊，当前文本：%q", tt.Texts())
 	}
 	if _, ok := tt.Find("方案甲"); !ok {
@@ -622,7 +622,7 @@ func TestQuestionRecommendedBadgeKeepsRawAnswer(t *testing.T) {
 	if err := tt.Click("下一题"); err != nil {
 		t.Fatalf("click '下一题' failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("包含哪些模块") })
+	waitFor(t, tt, func() bool { return hasText(tt, "包含哪些模块") })
 	for _, label := range []string{"模块一", "模块二"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatalf("click %q failed: %v", label, err)
@@ -649,12 +649,12 @@ func TestQuestionWithoutFreeTextShowsOnlyChoices(t *testing.T) {
 		t.Fatal("用例前提：题目不接受自由文本")
 	}
 	fake, tt := newApprovalTester(t, []Approval{a})
-	waitFor(t, tt, func() bool { return tt.HasText("选择实现方案") })
+	waitFor(t, tt, func() bool { return hasText(tt, "选择实现方案") })
 
 	if _, ok := tt.Find("其他"); ok {
 		t.Fatalf("不接受自由文本的题不应显示输入框：%q", tt.Texts())
 	}
-	if tt.HasText("其他指示…") {
+	if hasText(tt, "其他指示…") {
 		t.Fatalf("不接受自由文本的题只该给选项：%q", tt.Texts())
 	}
 
@@ -679,7 +679,7 @@ func TestQuestionCardChoiceReplacesSingleOther(t *testing.T) {
 	a.Questions = a.Questions[:1]
 	a.Questions[0].AllowsOther = true
 	fake, tt := newApprovalTester(t, []Approval{a})
-	waitFor(t, tt, func() bool { return tt.HasText("选择实现方案") })
+	waitFor(t, tt, func() bool { return hasText(tt, "选择实现方案") })
 	if err := tt.Click("其他"); err != nil {
 		t.Fatal(err)
 	}
@@ -716,8 +716,8 @@ func TestPlanCardApprove(t *testing.T) {
 	fake, tt := newApprovalTester(t, []Approval{planApproval()})
 	// 操作条与时间线正文同时存在。
 	waitFor(t, tt, func() bool {
-		return tt.HasText("整体思路") && !tt.HasText("待实施") &&
-			tt.HasText("驳回") && tt.HasText("批准计划") && !tt.HasText("阅读全文")
+		return hasText(tt, "整体思路") && !hasText(tt, "待实施") &&
+			hasText(tt, "驳回") && hasText(tt, "批准计划") && !hasText(tt, "阅读全文")
 	})
 	if err := tt.Click("批准计划"); err != nil {
 		t.Fatalf("click '批准计划' failed: %v", err)
@@ -1074,7 +1074,7 @@ func TestApprovalCard_ShowsDeliveryError(t *testing.T) {
 	}})
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("上次答复未送达：pipe closed，可重新选择")
+		return hasText(tt, "上次答复未送达：pipe closed，可重新选择")
 	})
 }
 
@@ -1090,9 +1090,9 @@ func TestApprovalCard_NoDeliveryErrorNotice(t *testing.T) {
 	}})
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("命令申请")
+		return hasText(tt, "命令申请")
 	})
-	if tt.HasText("上次答复未送达") {
+	if hasText(tt, "上次答复未送达") {
 		t.Fatal("没有送达错误时不应显示送达失败提示")
 	}
 }
@@ -1132,7 +1132,7 @@ func TestQuestionCardChoiceKeyBadges(t *testing.T) {
 				}},
 			}
 			tt := newQuestionCardTester(t, a)
-			waitFor(t, tt, func() bool { return tt.HasText("选择实现方案") })
+			waitFor(t, tt, func() bool { return hasText(tt, "选择实现方案") })
 
 			for i, label := range labels {
 				badge, ok := tt.Find(fmt.Sprintf("%d", i+1))
@@ -1172,7 +1172,7 @@ func TestQuestionCardKeyBadgesStopAtNine(t *testing.T) {
 		}},
 	}
 	tt := newQuestionCardTester(t, a)
-	waitFor(t, tt, func() bool { return tt.HasText(labels[len(labels)-1]) })
+	waitFor(t, tt, func() bool { return hasText(tt, labels[len(labels)-1]) })
 
 	for i := 0; i < 9; i++ {
 		want := fmt.Sprintf("%d", i+1)
@@ -1320,7 +1320,7 @@ func TestUIReview4_DeliveryErrorUsesDangerTone(t *testing.T) {
 			}, 720, 480)
 
 			const wantNotice = "上次答复未送达：pipe closed，可重新选择"
-			waitFor(t, tt, func() bool { return tt.HasText(wantNotice) })
+			waitFor(t, tt, func() bool { return hasText(tt, wantNotice) })
 
 			refDangerRect, ok := tt.Find("ref-danger")
 			if !ok {
@@ -1384,7 +1384,7 @@ func TestUIReview4_NarrowLayoutAndRespondingLock(t *testing.T) {
 		})
 	}, 320, 600)
 	waitFor(t, ttNarrow, func() bool {
-		return ttNarrow.HasText("批准计划") && ttNarrow.HasText("允许")
+		return hasText(ttNarrow, "批准计划") && hasText(ttNarrow, "允许")
 	})
 	for _, label := range []string{"驳回", "批准计划", "允许", "拒绝"} {
 		r, ok := ttNarrow.Find(label)
@@ -1413,7 +1413,7 @@ func TestUIReview4_NarrowLayoutAndRespondingLock(t *testing.T) {
 	ttLock := ui.NewTester(func() {
 		renderQuestionCard(sLock, qAppr)
 	}, 720, 480)
-	waitFor(t, ttLock, func() bool { return ttLock.HasText("锁定测试") })
+	waitFor(t, ttLock, func() bool { return hasText(ttLock, "锁定测试") })
 
 	if err := ttLock.Click("选项一"); err != nil {
 		t.Fatalf("点击选项一失败: %v", err)
@@ -1575,7 +1575,7 @@ func TestApprovalRiskGrading(t *testing.T) {
 	}, 720, 900)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("高风险") && tt.HasText("联网/依赖") && tt.HasText("写入文件") && tt.HasText("只读")
+		return hasText(tt, "高风险") && hasText(tt, "联网/依赖") && hasText(tt, "写入文件") && hasText(tt, "只读")
 	})
 
 	dangerRect, ok := tt.Find("danger-swatch")
@@ -1684,7 +1684,7 @@ func TestApprovalTypingHoldAndHighRiskEnter(t *testing.T) {
 	tt := ui.NewTester(func() {
 		renderApproval(s)
 	}, 800, 600)
-	waitFor(t, tt, func() bool { return tt.HasText("高风险") })
+	waitFor(t, tt, func() bool { return hasText(tt, "高风险") })
 
 	// 高风险卡即使等待足够久且未聚焦输入框，裸 Enter 仍被拦截；按 1 则允许。
 	advance(2 * time.Second)
@@ -1706,7 +1706,7 @@ func TestApprovalTypingHoldAndHighRiskEnter(t *testing.T) {
 	s.draft = ""
 	s.mu.Unlock()
 	tt.Frame()
-	waitFor(t, tt, func() bool { return tt.HasText("运行测试") })
+	waitFor(t, tt, func() bool { return hasText(tt, "运行测试") })
 
 	// 刚出现 200ms 内：拦截数字键和 Enter
 	advance(200 * time.Millisecond)
@@ -1764,8 +1764,8 @@ func TestQuestionSingleAutoAdvanceAndFocusComposer(t *testing.T) {
 		}},
 	}
 	fake1, tt1 := newApprovalTester(t, []Approval{single})
-	waitFor(t, tt1, func() bool { return tt1.HasText("单题单选自动提交") })
-	if !tt1.HasText("补充要求") {
+	waitFor(t, tt1, func() bool { return hasText(tt1, "单题单选自动提交") })
+	if !hasText(tt1, "补充要求") {
 		t.Fatalf("不允许自由输入时应显示「补充要求」按钮，当前文本：%q", tt1.Texts())
 	}
 	if err := tt1.Click("乙"); err != nil {
@@ -1789,8 +1789,8 @@ func TestQuestionSingleAutoAdvanceAndFocusComposer(t *testing.T) {
 		}},
 	}
 	ttOther := newQuestionCardTester(t, withOther)
-	waitFor(t, ttOther, func() bool { return ttOther.HasText("带自由输入题") })
-	if ttOther.HasText("补充要求") {
+	waitFor(t, ttOther, func() bool { return hasText(ttOther, "带自由输入题") })
+	if hasText(ttOther, "补充要求") {
 		t.Fatalf("允许自由输入时不应显示「补充要求」按钮，当前文本：%q", ttOther.Texts())
 	}
 
@@ -1805,11 +1805,11 @@ func TestQuestionSingleAutoAdvanceAndFocusComposer(t *testing.T) {
 		},
 	}
 	fake2, tt2 := newApprovalTester(t, []Approval{multi})
-	waitFor(t, tt2, func() bool { return tt2.HasText("第一题") })
+	waitFor(t, tt2, func() bool { return hasText(tt2, "第一题") })
 	if err := tt2.Click("一甲"); err != nil {
 		t.Fatalf("click '一甲' failed: %v", err)
 	}
-	waitFor(t, tt2, func() bool { return tt2.HasText("第二题") })
+	waitFor(t, tt2, func() bool { return hasText(tt2, "第二题") })
 	if _, ok := fake2.LastRespondAnswers(); ok {
 		t.Fatal("第一题自动前进到第二题时不应提前提交")
 	}
@@ -1834,7 +1834,7 @@ func TestQuestionSingleAutoAdvanceAndFocusComposer(t *testing.T) {
 		}},
 	}
 	fake3, tt3 := newApprovalTester(t, []Approval{skipAppr})
-	waitFor(t, tt3, func() bool { return tt3.HasText("取消跳过测试") })
+	waitFor(t, tt3, func() bool { return hasText(tt3, "取消跳过测试") })
 	if err := tt3.Click("甲"); err != nil {
 		t.Fatalf("click '甲' failed: %v", err)
 	}
@@ -1865,7 +1865,7 @@ func TestQuestionSingleAutoAdvanceAndFocusComposer(t *testing.T) {
 		}},
 	}
 	fake4, tt4 := newApprovalTester(t, []Approval{reselectAppr})
-	waitFor(t, tt4, func() bool { return tt4.HasText("改选取消旧定时器") })
+	waitFor(t, tt4, func() bool { return hasText(tt4, "改选取消旧定时器") })
 	if err := tt4.Click("甲"); err != nil {
 		t.Fatalf("click '甲' failed: %v", err)
 	}
@@ -1903,7 +1903,7 @@ func TestQuestionSingleAutoAdvanceAndFocusComposer(t *testing.T) {
 	tt5 := ui.NewTester(func() {
 		renderQuestionCard(s5, focusAppr)
 	}, 720, 480)
-	waitFor(t, tt5, func() bool { return tt5.HasText("补充要求") })
+	waitFor(t, tt5, func() bool { return hasText(tt5, "补充要求") })
 	if err := tt5.Click("甲"); err != nil {
 		t.Fatalf("click '甲' failed: %v", err)
 	}
@@ -1941,15 +1941,15 @@ func TestQuestionBodyShowsPromptOnly(t *testing.T) {
 	}
 
 	tt = show("r-diff-header-prompt", ApprovalQuestion{ID: "q1", Header: "覆盖范围", Prompt: "这次设计稿希望覆盖哪些模块?", Choices: choices})
-	if !tt.HasText("这次设计稿希望覆盖哪些模块?") {
+	if !hasText(tt, "这次设计稿希望覆盖哪些模块?") {
 		t.Fatalf("应显示 Prompt，texts=%q", tt.Texts())
 	}
-	if tt.HasText("覆盖范围") {
+	if hasText(tt, "覆盖范围") {
 		t.Fatalf("Prompt 不为空时不应再显示 Header，texts=%q", tt.Texts())
 	}
 
 	tt = show("r-header-only", ApprovalQuestion{ID: "q1", Header: "覆盖范围", Choices: choices})
-	if !tt.HasText("覆盖范围") {
+	if !hasText(tt, "覆盖范围") {
 		t.Fatalf("Prompt 为空时应显示 Header，texts=%q", tt.Texts())
 	}
 }
@@ -1989,11 +1989,11 @@ func TestQuestionCardCompactProgressJumpsBetweenQuestions(t *testing.T) {
 	s, tt := compactQuestionTester(t, a, false)
 	tt.Advance(time.Second)
 	for _, gone := range []string{"第 1 / 2 题", "上一题", "题未回答", "还有"} {
-		if tt.HasText(gone) {
+		if hasText(tt, gone) {
 			t.Fatalf("定稿后不应再出现 %q：%q", gone, tt.Texts())
 		}
 	}
-	if !tt.HasText("选择实现方案") || tt.HasText("包含哪些模块") {
+	if !hasText(tt, "选择实现方案") || hasText(tt, "包含哪些模块") {
 		t.Fatalf("应从第一题开始：%q", tt.Texts())
 	}
 	if _, ok := tt.Find("第 1 题，共 2 题"); !ok {
@@ -2004,7 +2004,7 @@ func TestQuestionCardCompactProgressJumpsBetweenQuestions(t *testing.T) {
 	if err := tt.Click("第 2 题：包含哪些模块"); err != nil {
 		t.Fatalf("点题号格失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("包含哪些模块") && !tt.HasText("选择实现方案") })
+	waitFor(t, tt, func() bool { return hasText(tt, "包含哪些模块") && !hasText(tt, "选择实现方案") })
 	if _, cur := compactQuestionDraft(s, a); cur != 1 {
 		t.Fatalf("点第 2 题后当前题应为 1，got %d", cur)
 	}
@@ -2012,7 +2012,7 @@ func TestQuestionCardCompactProgressJumpsBetweenQuestions(t *testing.T) {
 	if err := tt.Click("第 1 题：选择实现方案"); err != nil {
 		t.Fatalf("点题号格失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("选择实现方案") && !tt.HasText("包含哪些模块") })
+	waitFor(t, tt, func() bool { return hasText(tt, "选择实现方案") && !hasText(tt, "包含哪些模块") })
 	if _, cur := compactQuestionDraft(s, a); cur != 0 {
 		t.Fatalf("点第 1 题后当前题应为 0，got %d", cur)
 	}
@@ -2061,7 +2061,7 @@ func TestQuestionCardCompactKeyboardSubmit(t *testing.T) {
 			s.composerFocused = false
 			s.mu.Unlock()
 			tt := ui.NewTester(func() { renderApproval(s) }, 800, 600)
-			waitFor(t, tt, func() bool { return tt.HasText("选哪个？") })
+			waitFor(t, tt, func() bool { return hasText(tt, "选哪个？") })
 			for _, k := range tc.keys {
 				tt.Key(0, k)
 				tt.Frame()
@@ -2194,7 +2194,7 @@ func TestQuestionCardCompactStaticFrameAfterAnimations(t *testing.T) {
 			if tt.FrameRequested() {
 				t.Fatal("换题动画结束后不应再请求下一帧")
 			}
-			if !tt.HasText("第二问") {
+			if !hasText(tt, "第二问") {
 				t.Fatalf("应已换到第二题：%q", tt.Texts())
 			}
 		})
@@ -2250,7 +2250,7 @@ func TestQuestionProgressPickerTriggerText(t *testing.T) {
 	s.mu.Unlock()
 	s.invalidate()
 	tt.Advance(time.Second)
-	if !tt.HasText("2/5") {
+	if !hasText(tt, "2/5") {
 		t.Fatalf("触发器应显示 2/5：%q", tt.Texts())
 	}
 	if _, ok := tt.Find("第 2 题，共 5 题"); !ok {
@@ -2282,7 +2282,7 @@ func TestQuestionProgressPickerJumpKeepsSelection(t *testing.T) {
 	if _, cur := compactQuestionDraft(s, a); cur != 2 {
 		t.Fatalf("应跳到第 3 题，got %d", cur)
 	}
-	if !tt.HasText("3/5") {
+	if !hasText(tt, "3/5") {
 		t.Fatalf("触发器应显示 3/5：%q", tt.Texts())
 	}
 
@@ -2396,7 +2396,7 @@ func TestQuestionProgressPickerStaticFrame(t *testing.T) {
 			if _, ok := tt.Find("第 4 题：题目4"); ok {
 				t.Fatal("跳题后浮层应关闭")
 			}
-			if !tt.HasText("4/5") {
+			if !hasText(tt, "4/5") {
 				t.Fatalf("应已换到第 4 题：%q", tt.Texts())
 			}
 		})

@@ -55,7 +55,7 @@ func TestSettingsControls_AsyncFuncs(t *testing.T) {
 		t.Fatalf("渲染期间不应调用 set：switch=%d choice=%d text=%d", asyncSets, modeSets, draftSets)
 	}
 	for _, want := range []string{"异步开关", "异步档位", "异步文本", "标准", "简洁", "紧凑"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("页面缺少 %q: %v", want, tt.Texts())
 		}
 	}

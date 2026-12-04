@@ -37,7 +37,7 @@ func TestSettingsPageSourceControl_Tree(t *testing.T) {
 		"用 utility 角色模型生成",
 		"未选择时沿用 utility 角色模型",
 	} {
-		if tt.HasText(gone) {
+		if hasText(tt, gone) {
 			t.Fatalf("版本控制页不该再有 %q", gone)
 		}
 	}
@@ -56,7 +56,7 @@ func TestSettingsPageSourceControlChangeBadgeToggle(t *testing.T) {
 	st := NewSettingsState(dataDir, nil, newChatState(NewFakeClient()))
 	tt := ui.NewTester(func() { renderPageSourceControl(st) }, 1000, 3000)
 
-	waitFor(t, tt, func() bool { return tt.HasText("显示改动数角标") })
+	waitFor(t, tt, func() bool { return hasText(tt, "显示改动数角标") })
 	if !st.cfg.SourceControl.ShowChangeBadgeEnabled() {
 		t.Fatal("改动数角标默认应显示")
 	}
@@ -81,19 +81,19 @@ func TestSettingsSourceControl_PageRows(t *testing.T) {
 	tt := ui.NewTester(func() { renderPageSourceControl(st) }, 1000, 5000)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("提交信息生成") &&
-			tt.HasText("工作区与工作树") &&
-			tt.HasText("自动生成提交信息") &&
-			tt.HasText("提交信息附加说明") &&
-			tt.HasText("生成提交信息与会话标题的模型") &&
-			tt.HasText("默认工作区模式") &&
-			tt.HasText("删除会话时自动清理工作树") &&
-			tt.HasText("自动清理已合并的工作树") &&
-			tt.HasText("Worktree 清理")
+		return hasText(tt, "提交信息生成") &&
+			hasText(tt, "工作区与工作树") &&
+			hasText(tt, "自动生成提交信息") &&
+			hasText(tt, "提交信息附加说明") &&
+			hasText(tt, "生成提交信息与会话标题的模型") &&
+			hasText(tt, "默认工作区模式") &&
+			hasText(tt, "删除会话时自动清理工作树") &&
+			hasText(tt, "自动清理已合并的工作树") &&
+			hasText(tt, "Worktree 清理")
 	})
 
 	// 页面不再展示当前仓库信息区块
-	if tt.HasText("当前仓库") || tt.HasText("仓库路径") || tt.HasText("当前分支") {
+	if hasText(tt, "当前仓库") || hasText(tt, "仓库路径") || hasText(tt, "当前分支") {
 		t.Errorf("expected the source control page to hide the current repository section")
 	}
 
@@ -131,7 +131,7 @@ func TestSettingsSourceControl_LockedKeys(t *testing.T) {
 	tt := ui.NewTester(func() { renderPageSourceControl(st) }, 1000, 5000)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("锁定")
+		return hasText(tt, "锁定")
 	})
 	// Badge 给行节点和文字节点登记同一个 Label，tt.Texts() 因此把每个徽章算两次；
 	// 相邻去重后数的是徽章个数。
@@ -146,7 +146,7 @@ func TestSettingsSourceControl_LockedKeys(t *testing.T) {
 	if badges != 2 {
 		t.Fatalf("expected 2 locked badges, got %d: %v", badges, tt.Texts())
 	}
-	if tt.HasText("由启动参数指定，无法更改") {
+	if hasText(tt, "由启动参数指定，无法更改") {
 		t.Fatalf("锁定不再使用说明句: %v", tt.Texts())
 	}
 }

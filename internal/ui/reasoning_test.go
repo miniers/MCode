@@ -20,7 +20,7 @@ func TestLiveReasoningClickDoesNotChangeState(t *testing.T) {
 	if open {
 		t.Fatal("流式思考点击不应改变展开状态")
 	}
-	if !tt.HasText("正在推理的正文") {
+	if !hasText(tt, "正在推理的正文") {
 		t.Fatal("流式思考正文应继续显示")
 	}
 }

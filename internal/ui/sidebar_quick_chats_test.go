@@ -37,7 +37,7 @@ func buildSidebarQuickChatsFixture(t *testing.T, chats []Thread, projThreads []T
 	t.Cleanup(state.close)
 	tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("临时会话") && tt.HasText("普通项目")
+		return hasText(tt, "临时会话") && hasText(tt, "普通项目")
 	})
 	return tt, state
 }
@@ -317,7 +317,7 @@ func TestSidebarQuickChatsEarlierFold(t *testing.T) {
 	if _, ok := tt.Find("打开会话 休眠会话"); ok {
 		t.Fatalf("默认收起时不应显示休眠会话: %q", tt.Texts())
 	}
-	if !tt.HasText("更早（2）") {
+	if !hasText(tt, "更早（2）") {
 		t.Fatalf("默认应显示「更早（2）」折叠行: %q", tt.Texts())
 	}
 
@@ -329,7 +329,7 @@ func TestSidebarQuickChatsEarlierFold(t *testing.T) {
 	if _, ok := tt.Find("打开会话 三天前会话"); !ok {
 		t.Fatalf("展开更早后应显示三天前会话: %q", tt.Texts())
 	}
-	if !tt.HasText("已休眠会话（1）") {
+	if !hasText(tt, "已休眠会话（1）") {
 		t.Fatalf("展开更早后应显示「已休眠会话（1）」子折叠行: %q", tt.Texts())
 	}
 	if _, ok := tt.Find("打开会话 休眠会话"); ok {
@@ -419,7 +419,7 @@ func TestSidebarQuickChatsHeaderBulkMenu(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("临时会话") && tt.HasText("未读临时会话")
+		return hasText(tt, "临时会话") && hasText(tt, "未读临时会话")
 	})
 
 	if err := tt.RightClick("临时会话"); err != nil {
@@ -449,8 +449,8 @@ func TestSidebarQuickChatsHeaderBulkMenu(t *testing.T) {
 		calls := fake.BulkArchiveCalls()
 		return len(calls) == 1 &&
 			calls[0].ProjectID == "chats-builtin" &&
-			tt.HasText("已归档 1 个会话") &&
-			tt.HasText("撤销")
+			hasText(tt, "已归档 1 个会话") &&
+			hasText(tt, "撤销")
 	})
 }
 

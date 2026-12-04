@@ -37,7 +37,7 @@ func TestAutomationHistoryVisualNarrowRows(t *testing.T) {
 	runs := []AutomationRun{{ID: "failed", Status: "failed", Error: long, StartedAt: now, FinishedAt: now}, {ID: "running", Status: "running", Summary: long, StartedAt: now.AddDate(0, 0, -1)}}
 	tt, _, _, _ := historyVisualTester(runs)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("今天") && tt.HasText("昨天") && tt.HasText("0s") && tt.HasText("—")
+		return hasText(tt, "今天") && hasText(tt, "昨天") && hasText(tt, "0s") && hasText(tt, "—")
 	})
 	for _, label := range []string{"运行记录 failed", "运行记录 running", long} {
 		if r, ok := tt.Find(label); !ok || r.X+r.W > 620 {
@@ -47,7 +47,7 @@ func TestAutomationHistoryVisualNarrowRows(t *testing.T) {
 	if err := tt.Click("运行记录 failed"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("复制错误") })
+	waitFor(t, tt, func() bool { return hasText(tt, "复制错误") })
 	if r, ok := tt.Find(long); !ok || r.X+r.W > 620 {
 		t.Fatalf("错误详情越界: %+v", r)
 	}
@@ -55,13 +55,13 @@ func TestAutomationHistoryVisualNarrowRows(t *testing.T) {
 
 func TestAutomationHistoryVisualEmptyAndLimit(t *testing.T) {
 	tt, _, _, _ := historyVisualTester(nil)
-	waitFor(t, tt, func() bool { return tt.HasText("暂无运行记录") })
+	waitFor(t, tt, func() bool { return hasText(tt, "暂无运行记录") })
 	runs := make([]AutomationRun, 101)
 	for i := range runs {
 		runs[i] = AutomationRun{ID: fmt.Sprint(i), Status: "succeeded", StartedAt: time.Now().Add(-time.Duration(i) * time.Minute)}
 	}
 	tt, _, _, _ = historyVisualTester(runs)
-	waitFor(t, tt, func() bool { return tt.HasText("仅显示最近 100 条") })
+	waitFor(t, tt, func() bool { return hasText(tt, "仅显示最近 100 条") })
 	if _, ok := tt.Find("运行记录 100"); ok {
 		t.Fatal("超过 100 条")
 	}
@@ -71,7 +71,7 @@ func TestAutomationHistoryVisualEmptyAndLimit(t *testing.T) {
 	if err := tt.Click("筛选失败"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("无匹配") })
+	waitFor(t, tt, func() bool { return hasText(tt, "无匹配") })
 }
 
 func TestAutomationHistoryRetry(t *testing.T) {

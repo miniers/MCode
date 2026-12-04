@@ -260,7 +260,7 @@ func TestScrollToMessageIDExpandsTurnWorkFold(t *testing.T) {
 	state, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
 	// 回合折叠项在第一屏之外，虚拟化列表不构建屏外行，所以等最后那条可见的答复渲染出来。
-	waitFor(t, tt, func() bool { return tt.HasText("第 12 轮答复") })
+	waitFor(t, tt, func() bool { return hasText(tt, "第 12 轮答复") })
 
 	state.mu.Lock()
 	threadID := state.selectedThreadID
@@ -298,7 +298,7 @@ func TestScrollToMessageIDExpandsTurnWorkFold(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
-	if !tt.HasText("go build ./...") {
+	if !hasText(tt, "go build ./...") {
 		t.Fatalf("展开后应看到折叠区内的命令: %v", tt.Texts())
 	}
 	first, last := state.chatList.Visible()
@@ -396,7 +396,7 @@ func TestUIReview3OpenChatFindKeepsCursorWhenOpen(t *testing.T) {
 	if f.cursor != 1 {
 		t.Fatalf("已打开时再次调用 openChatFind 后 cursor=%d，期望保持 1", f.cursor)
 	}
-	if !tt.HasText("2/3") {
+	if !hasText(tt, "2/3") {
 		t.Fatalf("计数文案应保持 2/3，实际 Texts=%v", tt.Texts())
 	}
 }

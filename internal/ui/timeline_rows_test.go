@@ -130,7 +130,7 @@ func TestTimelineRows_StreamingAppendNonLastRowNotRebuilt(t *testing.T) {
 	tt := ui.NewTester(Root(fake), 1000, 700)
 	// 最后一条助手消息逐字显示，Tester 时间不前进时只会出现首字
 	waitFor(t, tt, func() bool {
-		return tt.HasText("请输出一段很长的文本") && tt.HasText("第")
+		return hasText(tt, "请输出一段很长的文本") && hasText(tt, "第")
 	})
 
 	// 模拟流式追加多行文字，触发多轮换行
@@ -152,14 +152,14 @@ func TestTimelineRows_StreamingAppendNonLastRowNotRebuilt(t *testing.T) {
 		tt.Frame()
 
 		// 验证历史非最后一行（用户提问）依然稳固存在
-		if !tt.HasText("请输出一段很长的文本") {
+		if !hasText(tt, "请输出一段很长的文本") {
 			t.Fatalf("非最后一行用户消息在流式换行时丢失或被重建")
 		}
 	}
 
 	// 推进时间让逐字显示追上，再断言完整文本
 	tt.Advance(10 * time.Second)
-	if !tt.HasText("第四行：换行测试第三句") {
+	if !hasText(tt, "第四行：换行测试第三句") {
 		// 流式结束：消息置为 IsFinal 且会话停止运行，改为整段渲染
 		done := running
 		done.IsRunning = false
@@ -168,9 +168,9 @@ func TestTimelineRows_StreamingAppendNonLastRowNotRebuilt(t *testing.T) {
 			Thread:   done,
 			Messages: []Message{{ID: "a1", Role: "assistant", Text: accumulated, TurnIndex: 1, IsFinal: true}},
 		})
-		waitFor(t, tt, func() bool { return tt.HasText("第四行：换行测试第三句") })
+		waitFor(t, tt, func() bool { return hasText(tt, "第四行：换行测试第三句") })
 	}
-	if !tt.HasText("请输出一段很长的文本") {
+	if !hasText(tt, "请输出一段很长的文本") {
 		t.Fatalf("流式结束后用户消息丢失")
 	}
 }
@@ -189,7 +189,7 @@ func TestTimelineRows_RunningIndicatorShownWhileWaitingReply(t *testing.T) {
 	}
 
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("正在回复…") })
+	waitFor(t, tt, func() bool { return hasText(tt, "正在回复…") })
 
 	// 助手开始流式输出后指示仍然显示。
 	fake.TriggerUpdate(ThreadUpdate{
@@ -197,13 +197,13 @@ func TestTimelineRows_RunningIndicatorShownWhileWaitingReply(t *testing.T) {
 		Thread:   running,
 		Messages: []Message{{ID: "a1", Role: "assistant", Text: "好的，我先看看。", TurnIndex: 1, IsFinal: false}},
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("好") && tt.HasText("正在回复…") })
+	waitFor(t, tt, func() bool { return hasText(tt, "好") && hasText(tt, "正在回复…") })
 
 	// 后端报告 turn 结束后指示消失。
 	done := running
 	done.IsRunning = false
 	fake.TriggerUpdate(ThreadUpdate{ThreadID: "t1", Thread: done})
-	waitFor(t, tt, func() bool { return !tt.HasText("正在回复…") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "正在回复…") })
 }
 
 // TestTimelineRows_RunningIndicatorDuringStreaming 验证流式输出期间指示常驻，结束后消失。
@@ -228,12 +228,12 @@ func TestTimelineRows_RunningIndicatorDuringStreaming(t *testing.T) {
 			}
 
 			tt := ui.NewTester(Root(fake), 1000, 700)
-			waitFor(t, tt, func() bool { return tt.HasText("开始吧") && tt.HasText("正在回复…") })
+			waitFor(t, tt, func() bool { return hasText(tt, "开始吧") && hasText(tt, "正在回复…") })
 
 			done := running
 			done.IsRunning = false
 			fake.TriggerUpdate(ThreadUpdate{ThreadID: "t1", Thread: done})
-			waitFor(t, tt, func() bool { return !tt.HasText("正在回复…") })
+			waitFor(t, tt, func() bool { return !hasText(tt, "正在回复…") })
 		})
 	}
 }
@@ -249,7 +249,7 @@ func TestTimelineRows_RunningIndicatorInEmptyThread(t *testing.T) {
 	)
 
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("正在回复…") })
+	waitFor(t, tt, func() bool { return hasText(tt, "正在回复…") })
 }
 
 // TestTimelineRows_SessionUsageRow 验证时间线底部显示「会话统计」入口按钮（完整用量在浮层里）。
@@ -262,8 +262,8 @@ func TestTimelineRows_SessionUsageRow(t *testing.T) {
 	fake.SetThreadUsage("t1", ThreadUsage{Total: TokenUsage{Input: 3700, Output: 956, Cached: 8400}})
 
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("会话统计") })
-	if tt.HasText("本会话共") {
+	waitFor(t, tt, func() bool { return hasText(tt, "会话统计") })
+	if hasText(tt, "本会话共") {
 		t.Fatalf("底部不再渲染「本会话共 …」整行: %q", tt.Texts())
 	}
 }
@@ -277,8 +277,8 @@ func TestTimelineRows_SessionUsageRowHiddenWithoutUsage(t *testing.T) {
 	}
 
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("世界") })
-	if tt.HasText("会话统计") {
+	waitFor(t, tt, func() bool { return hasText(tt, "世界") })
+	if hasText(tt, "会话统计") {
 		t.Fatalf("没有用量时不应显示会话统计入口: %q", tt.Texts())
 	}
 }
@@ -294,7 +294,7 @@ func TestTimelineRows_FollowAnimationAndOffsetConfig(t *testing.T) {
 	// 通过 Option 取得 Root 内部真实使用的 chatState
 	var s *chatState
 	tt := ui.NewTester(Root(fake, func(cs *chatState) { s = cs }), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("Hello") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Hello") })
 	if s == nil {
 		t.Fatalf("未能取得 Root 使用的 chatState")
 	}
@@ -310,7 +310,7 @@ func newTimelineTester(t *testing.T, msgs []Message, ready string) *ui.Tester {
 	fake := NewFakeClient()
 	fake.messages["t1"] = msgs
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText(ready) })
+	waitFor(t, tt, func() bool { return hasText(tt, ready) })
 	return tt
 }
 
@@ -350,13 +350,13 @@ func TestTimelineRows_ScrollUpStopsFollowing(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		tt.Frame()
 	}
-	if tt.HasText("消息-79") {
+	if hasText(tt, "消息-79") {
 		t.Fatalf("上滚后仍显示最后一条，视口被拉回底部: %q", tt.Texts())
 	}
 	for i := 0; i < 5; i++ {
 		tt.Frame()
 	}
-	if tt.HasText("消息-79") {
+	if hasText(tt, "消息-79") {
 		t.Fatalf("继续渲染几帧后视口被拉回底部")
 	}
 
@@ -365,7 +365,7 @@ func TestTimelineRows_ScrollUpStopsFollowing(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		tt.Frame()
 	}
-	if !tt.HasText("消息-79") {
+	if !hasText(tt, "消息-79") {
 		t.Fatalf("滚回底部后应显示最后一条")
 	}
 }
@@ -377,18 +377,18 @@ func TestTimelineRows_ToolRowToggle(t *testing.T) {
 		{ID: "t1", Role: "tool", Text: "ls -la\nTOOL-DETAIL-BODY", TurnIndex: 1},
 	}
 	tt := newTimelineTester(t, msgs, "ls -la")
-	if tt.HasText("TOOL-DETAIL-BODY") {
+	if hasText(tt, "TOOL-DETAIL-BODY") {
 		t.Fatalf("初始不应显示工具详情")
 	}
 
 	// 点击胶囊本体
 	clickText(t, tt, "ls -la")
-	if !tt.HasText("TOOL-DETAIL-BODY") {
+	if !hasText(tt, "TOOL-DETAIL-BODY") {
 		t.Fatalf("点击胶囊后应展开详情")
 	}
 	// 再点一次收起
 	clickText(t, tt, "ls -la")
-	if tt.HasText("TOOL-DETAIL-BODY") {
+	if hasText(tt, "TOOL-DETAIL-BODY") {
 		t.Fatalf("再次点击胶囊后应收起详情")
 	}
 }
@@ -403,16 +403,16 @@ func TestTimelineRows_ToolGroupToggle(t *testing.T) {
 		{ID: "t2", Role: "tool", Text: `Bash {"command":"go build ./..."}`, TurnIndex: 1},
 	}
 	tt := newTimelineTester(t, msgs, "思考 · 命令")
-	if tt.HasText("BODY-MARKER") {
+	if hasText(tt, "BODY-MARKER") {
 		t.Fatalf("初始不应显示思考正文: %q", tt.Texts())
 	}
 
 	// 组展开：思考段落与它触发的命令胶囊一起出现
 	clickText(t, tt, "思考 · 命令")
-	if !tt.HasText("BODY-MARKER") {
+	if !hasText(tt, "BODY-MARKER") {
 		t.Fatalf("展开组后应显示思考正文: %q", tt.Texts())
 	}
-	if !tt.HasText("git status") || !tt.HasText("go build") {
+	if !hasText(tt, "git status") || !hasText(tt, "go build") {
 		t.Fatalf("展开组后应直接列出两条命令胶囊: %q", tt.Texts())
 	}
 	// 组内不再有子组行
@@ -422,7 +422,7 @@ func TestTimelineRows_ToolGroupToggle(t *testing.T) {
 
 	// 组收起：思考正文与胶囊一起消失
 	clickText(t, tt, "收起")
-	if tt.HasText("BODY-MARKER") {
+	if hasText(tt, "BODY-MARKER") {
 		t.Fatalf("收起组后不应显示思考正文: %q", tt.Texts())
 	}
 	if _, ok := tt.Find("$ git status"); ok {
@@ -454,10 +454,10 @@ func TestTimelineRows_ToolBeatChips(t *testing.T) {
 	clickText(t, tt, "思考 · 命令")
 	// 等待时间线列表 MoveAnimation 落定，避免下方「等待后台任务」条在冻结时钟 0ms 处停留在展开前位置覆盖新展开的胶囊
 	tt.Advance(time.Second)
-	if !tt.HasText("先看仓库状态") {
+	if !hasText(tt, "先看仓库状态") {
 		t.Fatalf("展开组后应显示思考叙事: %q", tt.Texts())
 	}
-	if tt.HasText("OUT-STATUS") || tt.HasText("OUT-DIFF") {
+	if hasText(tt, "OUT-STATUS") || hasText(tt, "OUT-DIFF") {
 		t.Fatalf("胶囊未展开时不应显示详情: %q", tt.Texts())
 	}
 	first, ok1 := tt.Find("$ git status")
@@ -469,14 +469,14 @@ func TestTimelineRows_ToolBeatChips(t *testing.T) {
 
 	clickText(t, tt, "$ git status")
 	tt.Advance(motionUnfold + time.Second)
-	if !tt.HasText("OUT-STATUS") {
+	if !hasText(tt, "OUT-STATUS") {
 		t.Fatalf("点击胶囊后应展开详情: %q", tt.Texts())
 	}
 
 	// 同一节拍只展开一个：点开第二个胶囊时第一个自动收起
 	clickText(t, tt, "$ git diff")
 	tt.Advance(motionUnfold + time.Second)
-	if !tt.HasText("OUT-DIFF") || tt.HasText("OUT-STATUS") {
+	if !hasText(tt, "OUT-DIFF") || hasText(tt, "OUT-STATUS") {
 		t.Fatalf("同一节拍应只展开一个胶囊详情: %q", tt.Texts())
 	}
 	middle, ok2 = tt.Find("$ git diff")
@@ -495,7 +495,7 @@ func TestTimelineRows_ToolBeatChips(t *testing.T) {
 	// 再点一次收起
 	clickText(t, tt, "$ git diff")
 	tt.Advance(motionUnfold + time.Second)
-	if tt.HasText("OUT-DIFF") {
+	if hasText(tt, "OUT-DIFF") {
 		t.Fatalf("再次点击胶囊后应收起详情: %q", tt.Texts())
 	}
 }
@@ -531,15 +531,15 @@ func TestTimelineRows_ReasoningToggle(t *testing.T) {
 		{ID: "r1", Role: "assistant", Kind: "reasoning", Text: "先想一想\nREASONING-BODY", TurnIndex: 1, IsFinal: true},
 	}
 	tt := newTimelineTester(t, msgs, "思考过程 · 先想一想")
-	if tt.HasText("REASONING-BODY") {
+	if hasText(tt, "REASONING-BODY") {
 		t.Fatalf("初始不应显示思考正文")
 	}
 	clickText(t, tt, "思考过程 · 先想一想")
-	if !tt.HasText("REASONING-BODY") {
+	if !hasText(tt, "REASONING-BODY") {
 		t.Fatalf("点击后应显示思考正文")
 	}
 	clickText(t, tt, "思考过程 · 先想一想")
-	if tt.HasText("REASONING-BODY") {
+	if hasText(tt, "REASONING-BODY") {
 		t.Fatalf("再次点击后应收起思考正文")
 	}
 }
@@ -550,7 +550,7 @@ func TestTimelineRows_AssistantCopyButton(t *testing.T) {
 		{ID: "a1", Role: "assistant", Text: "这是一条测试助手的完整回复内容", TurnIndex: 1, IsFinal: true},
 	}
 	tt := newTimelineTester(t, msgs, "这是一条测试助手的完整回复内容")
-	if !tt.HasText("复制") {
+	if !hasText(tt, "复制") {
 		t.Fatalf("期望助手回复下方出现'复制'按钮")
 	}
 
@@ -571,7 +571,7 @@ func TestTimelineRows_UserMessageActions(t *testing.T) {
 		{ID: "a1", Role: "assistant", Text: "好的", TurnIndex: 1, IsFinal: true},
 	}
 	tt := newTimelineTester(t, msgs, "这条提问需要改")
-	if !tt.HasText("这条提问需要改") {
+	if !hasText(tt, "这条提问需要改") {
 		t.Fatalf("用户消息文字应可见: %q", tt.Texts())
 	}
 
@@ -585,8 +585,8 @@ func TestTimelineRows_UserMessageActions(t *testing.T) {
 		t.Fatalf("点击'修改'按钮失败: %v", err)
 	}
 	// 点击后原位换成就地编辑输入框，操作栏随行消失
-	waitFor(t, tt, func() bool { return tt.HasText("Esc 取消 · " + shortcutDisplay("⌘Enter") + " 发送") })
-	if tt.HasText("修改") {
+	waitFor(t, tt, func() bool { return hasText(tt, "Esc 取消 · "+shortcutDisplay("⌘Enter")+" 发送") })
+	if hasText(tt, "修改") {
 		t.Fatalf("就地编辑中不应再显示操作栏: %q", tt.Texts())
 	}
 }
@@ -1054,7 +1054,7 @@ func TestTimelineRows_ShowReasoningFiltering(t *testing.T) {
 	if renderedOpen == (ui.Element{}) {
 		t.Fatalf("expected reasoning row to be rendered when ShowReasoning is enabled")
 	}
-	if !ttOpen.HasText("思考过程") {
+	if !hasText(ttOpen, "思考过程") {
 		t.Fatalf("expected reasoning row to render '思考过程' when ShowReasoning is enabled")
 	}
 
@@ -1068,7 +1068,7 @@ func TestTimelineRows_ShowReasoningFiltering(t *testing.T) {
 	if renderedClosed != (ui.Element{}) {
 		t.Fatalf("expected reasoning row to be filtered (zero Element) when ShowReasoning is disabled, got %v", renderedClosed)
 	}
-	if ttClosed.HasText("思考过程") {
+	if hasText(ttClosed, "思考过程") {
 		t.Fatalf("expected reasoning row to be hidden when ShowReasoning is disabled")
 	}
 
@@ -1627,20 +1627,20 @@ func TestTimelineRows_GroupedTodoCard(t *testing.T) {
 				})
 			}, 1000, 700)
 			for _, want := range []string{"2/3", "$ go test"} {
-				if !tt.HasText(want) {
+				if !hasText(tt, want) {
 					t.Fatalf("缺少 %q: %q", want, tt.Texts())
 				}
 			}
 			if _, ok := tt.Find("a.go"); !ok {
 				t.Fatalf("缺少读取胶囊: %q", tt.Texts())
 			}
-			if tt.HasText("todo_write") || tt.HasText("待办清单") {
+			if hasText(tt, "todo_write") || hasText(tt, "待办清单") {
 				t.Fatalf("待办不应出现在工具组或显示旧卡片标题: %q", tt.Texts())
 			}
 			clickText(t, tt, "展开步骤清单，已完成 2/3 步")
 			tt.Advance(motionUnfold + 40*time.Millisecond)
 			for _, want := range []string{"读代码", "改代码", "跑测试"} {
-				if !tt.HasText(want) {
+				if !hasText(tt, want) {
 					t.Fatalf("展开后缺少 %q: %q", want, tt.Texts())
 				}
 			}
@@ -1655,17 +1655,17 @@ func TestTimelineRows_TodoCard(t *testing.T) {
 	}
 	tt := newTimelineTester(t, msgs, "1/3")
 	// 线程未运行时清单默认收起，只在回合头显示步骤入口
-	if tt.HasText("待办清单") {
+	if hasText(tt, "待办清单") {
 		t.Fatalf("新清单卡片不应再显示「待办清单」标题行: %q", tt.Texts())
 	}
-	if tt.HasText("读代码") {
+	if hasText(tt, "读代码") {
 		t.Fatalf("收起态不应列出待办项: %q", tt.Texts())
 	}
 	// 点击回合头步骤入口展开后完整列出每一项
 	clickText(t, tt, "展开步骤清单，已完成 1/3 步")
 	tt.Advance(motionUnfold + 40*time.Millisecond)
 	for _, want := range []string{"读代码", "改代码", "跑测试"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("展开后待办卡片缺少 %q: %q", want, tt.Texts())
 		}
 	}
@@ -1685,10 +1685,10 @@ func TestTimelineRows_StreamingCursorAndActions(t *testing.T) {
 	}
 
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("你好") })
+	waitFor(t, tt, func() bool { return hasText(tt, "你好") })
 	// 流式正文按字符逐个显示，推进时钟让整段（含光标）显出来
 	tt.Advance(2 * time.Second)
-	if !tt.HasText("▍") {
+	if !hasText(tt, "▍") {
 		t.Fatalf("流式回复末尾应显示光标: %q", tt.Texts())
 	}
 	// 用户消息的操作栏也带「复制」按钮，这里用只属于助手操作栏的「分支」判定它是否渲染
@@ -1707,7 +1707,7 @@ func TestTimelineRows_StreamingCursorAndActions(t *testing.T) {
 		_, ok := tt.Find("复制")
 		return ok
 	})
-	if tt.HasText("▍") {
+	if hasText(tt, "▍") {
 		t.Fatalf("定稿后不应再显示流式光标: %q", tt.Texts())
 	}
 }
@@ -2379,17 +2379,17 @@ func TestTimelineRows_ContinuationStartCard(t *testing.T) {
 
 	s, root := buildRoot(fake)
 	tt := ui.NewTester(root, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("继续自「原会话」") })
+	waitFor(t, tt, func() bool { return hasText(tt, "继续自「原会话」") })
 
-	if !tt.HasText("打开原会话") {
+	if !hasText(tt, "打开原会话") {
 		t.Fatalf("引导卡片缺少“打开原会话”按钮: %q", tt.Texts())
 	}
-	if tt.HasText(" 中构建什么？") {
+	if hasText(tt, " 中构建什么？") {
 		t.Fatalf("转发会话不应再显示通用的新会话引导")
 	}
 
 	clickText(t, tt, "打开原会话")
-	waitFor(t, tt, func() bool { return tt.HasText("原来的第一句") })
+	waitFor(t, tt, func() bool { return hasText(tt, "原来的第一句") })
 	s.mu.Lock()
 	selected := s.selectedThreadID
 	s.mu.Unlock()
@@ -2400,8 +2400,8 @@ func TestTimelineRows_ContinuationStartCard(t *testing.T) {
 	// 普通空会话：仍然显示通用引导，没有来源卡片。
 	plainFake := NewFakeClient()
 	plainTT := ui.NewTester(Root(plainFake), 1000, 700)
-	waitFor(t, plainTT, func() bool { return plainTT.HasText(" 中构建什么？") })
-	if plainTT.HasText("继续自") || plainTT.HasText("分叉自") || plainTT.HasText("打开原会话") {
+	waitFor(t, plainTT, func() bool { return hasText(plainTT, " 中构建什么？") })
+	if hasText(plainTT, "继续自") || hasText(plainTT, "分叉自") || hasText(plainTT, "打开原会话") {
 		t.Fatalf("普通空会话不应渲染引导卡片: %q", plainTT.Texts())
 	}
 
@@ -2413,8 +2413,8 @@ func TestTimelineRows_ContinuationStartCard(t *testing.T) {
 	)
 	busyFake.messages["t1"] = []Message{{ID: "u1", Role: "user", Text: "已经发出的消息", TurnIndex: 1, IsFinal: true}}
 	busyTT := ui.NewTester(Root(busyFake), 1000, 700)
-	waitFor(t, busyTT, func() bool { return busyTT.HasText("已经发出的消息") })
-	if busyTT.HasText("继续自") || busyTT.HasText("打开原会话") {
+	waitFor(t, busyTT, func() bool { return hasText(busyTT, "已经发出的消息") })
+	if hasText(busyTT, "继续自") || hasText(busyTT, "打开原会话") {
 		t.Fatalf("有消息的会话不应渲染引导卡片: %q", busyTT.Texts())
 	}
 
@@ -2430,8 +2430,8 @@ func TestTimelineRows_ContinuationStartCard(t *testing.T) {
 	)
 	longTT := ui.NewTester(Root(longFake), 1000, 700)
 	truncated := truncateContinuationSourceTitle(longTitle)
-	waitFor(t, longTT, func() bool { return longTT.HasText("继续自「" + truncated + "」") })
-	if longTT.HasText("继续自「" + longTitle + "」") {
+	waitFor(t, longTT, func() bool { return hasText(longTT, "继续自「"+truncated+"」") })
+	if hasText(longTT, "继续自「"+longTitle+"」") {
 		t.Fatalf("引导卡片不应展示未截断的超长标题: %q", longTT.Texts())
 	}
 }
@@ -2569,23 +2569,23 @@ func TestTimelineRows_ToolGroupRunningPreview(t *testing.T) {
 	fake.messages["t1"] = msgs
 
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("读取") })
+	waitFor(t, tt, func() bool { return hasText(tt, "读取") })
 
 	// 默认折叠：组头是「展开」，摘要只显示分类名
 	if _, ok := tt.Find("展开"); !ok {
 		t.Fatalf("运行中的工具组应默认折叠: %q", tt.Texts())
 	}
-	if !tt.HasText("读取") {
+	if !hasText(tt, "读取") {
 		t.Fatalf("运行中的组头应显示「读取」: %q", tt.Texts())
 	}
 	// 折叠预览只显示最近 3 条工具行
 	for _, name := range []string{"a5.go", "a4.go", "a3.go"} {
-		if !tt.HasText(name) {
+		if !hasText(tt, name) {
 			t.Fatalf("折叠预览应显示 %s: %q", name, tt.Texts())
 		}
 	}
 	for _, name := range []string{"a1.go", "a2.go"} {
-		if tt.HasText(name) {
+		if hasText(tt, name) {
 			t.Fatalf("折叠预览不应显示更早的 %s: %q", name, tt.Texts())
 		}
 	}
@@ -2602,7 +2602,7 @@ func TestTimelineRows_ToolGroupRunningPreview(t *testing.T) {
 	}
 	for i := 1; i <= 5; i++ {
 		name := fmt.Sprintf("a%d.go", i)
-		if !tt.HasText(name) {
+		if !hasText(tt, name) {
 			t.Fatalf("展开后应列出 %s: %q", name, tt.Texts())
 		}
 	}
@@ -2613,7 +2613,7 @@ func TestTimelineRows_ToolGroupRunningPreview(t *testing.T) {
 
 	// 再点一次收起，回到折叠预览
 	clickText(t, tt, "收起")
-	if tt.HasText("a1.go") {
+	if hasText(tt, "a1.go") {
 		t.Fatalf("收起后不应再列出更早的工具行: %q", tt.Texts())
 	}
 }
@@ -2647,9 +2647,9 @@ func TestTimelineRows_UserImagePlaceholderFailed(t *testing.T) {
 	fake := &failingMediaFakeClient{FakeClient: NewFakeClient()}
 	fake.messages["t1"] = msgs
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("看看这张图") })
-	waitFor(t, tt, func() bool { return tt.HasText("图片加载失败") })
-	if !tt.HasText("点击重试") {
+	waitFor(t, tt, func() bool { return hasText(tt, "看看这张图") })
+	waitFor(t, tt, func() bool { return hasText(tt, "图片加载失败") })
+	if !hasText(tt, "点击重试") {
 		t.Fatalf("失败占位卡应提示点击重试: %q", tt.Texts())
 	}
 }
@@ -2702,7 +2702,7 @@ func TestTimelineTurnFilesCard(t *testing.T) {
 		Total: TokenUsage{Output: 120},
 	})
 	tt := ui.NewTester(Root(fake), 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("改动文件") })
+	waitFor(t, tt, func() bool { return hasText(tt, "改动文件") })
 }
 
 // TestTimelineRows_SkipsStewardWakeMessage 验证总管唤醒消息不产生时间线行，全量与增量两条路径一致。
@@ -2800,8 +2800,8 @@ func TestHostEventCardStripsNoticePrefix(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(root, 1000, 700)
 
-	waitFor(t, tt, func() bool { return tt.HasText(body) })
-	if !tt.HasText(body) {
+	waitFor(t, tt, func() bool { return hasText(tt, body) })
+	if !hasText(tt, body) {
 		t.Fatalf("卡片应显示去掉前缀的事件正文，当前文本: %q", tt.Texts())
 	}
 	joined := strings.Join(tt.Texts(), "\n")
@@ -2866,10 +2866,10 @@ func TestTimelineRows_SplitDividerSurvivesTurnFold(t *testing.T) {
 	}
 
 	tt := newTimelineTester(t, msgs, "FIRST-TURN-ANSWER")
-	if tt.HasText("git status") {
+	if hasText(tt, "git status") {
 		t.Fatalf("上一轮的工具调用应已折叠收起: %v", tt.Texts())
 	}
-	if !tt.HasText(splitSessionNotice) {
+	if !hasText(tt, splitSessionNotice) {
 		t.Fatalf("折叠状态下分割线仍应可见: %v", tt.Texts())
 	}
 }
@@ -2896,7 +2896,7 @@ func TestTimelineRows_SplitDividerNeverFoldedEvenBeforeAnswer(t *testing.T) {
 	}
 
 	tt := newTimelineTester(t, msgs, "FIRST-TURN-ANSWER")
-	if !tt.HasText(splitSessionNotice) {
+	if !hasText(tt, splitSessionNotice) {
 		t.Fatalf("折叠状态下分割线仍应可见: %v", tt.Texts())
 	}
 }
@@ -3012,50 +3012,52 @@ func TestTimelineRows_ForwardedContextCard(t *testing.T) {
 
 	t.Run("空会话直接显示历史", func(t *testing.T) {
 		tt := ui.NewTester(Root(newFake("Continued: 原会话", false)), 1000, 700)
-		waitFor(t, tt, func() bool { return tt.HasText("原来的第一句") })
-		if !tt.HasText("原来的第一句") {
+		waitFor(t, tt, func() bool { return hasText(tt, "原来的第一句") })
+		if !hasText(tt, "原来的第一句") {
 			t.Fatalf("Hero 模式应直接看到带入的正文: %q", tt.Texts())
 		}
-		if tt.HasText("在下方选择模型或配对，发送消息继续对话。") {
+		if hasText(tt, "在下方选择模型或配对，发送消息继续对话。") {
 			t.Fatalf("不应显示引导文案: %q", tt.Texts())
 		}
 	})
 
 	t.Run("已有消息时显示历史", func(t *testing.T) {
 		tt := ui.NewTester(Root(newFake("Continued: 原会话", true)), 1000, 700)
-		waitFor(t, tt, func() bool { return tt.HasText(dockLabel) })
-		if !tt.HasText("原来的第一句") {
+		waitFor(t, tt, func() bool { return hasText(tt, dockLabel) })
+		if !hasText(tt, "原来的第一句") {
 			t.Fatalf("应显示最后一轮正文: %q", tt.Texts())
 		}
-		if tt.HasText("在下方选择模型或配对") {
+		if hasText(tt, "在下方选择模型或配对") {
 			t.Fatalf("停靠模式不应显示引导文案: %q", tt.Texts())
 		}
 	})
 
 	t.Run("标题改过后仍显示来源标题", func(t *testing.T) {
 		tt := ui.NewTester(Root(newFake("改过的标题", true)), 1000, 700)
-		waitFor(t, tt, func() bool { return tt.HasText(dockLabel) })
+		waitFor(t, tt, func() bool { return hasText(tt, dockLabel) })
 	})
 
 	t.Run("更早消息可展开", func(t *testing.T) {
 		fake := newFake("Continued: 原会话", false)
 		fake.forwardedContexts["t1"] = ForwardedContext{SourceTitle: "原会话", Content: "User:\n更早的问题\n\nAssistant:\n更早的回答\n\nUser:\n最后的问题\n\nAssistant:\n最后的回答"}
 		tt := ui.NewTester(Root(fake), 1000, 700)
-		waitFor(t, tt, func() bool { return tt.HasText("更早 2 条") && tt.HasText("最后的问题") })
-		if tt.HasText("更早的问题") {
+		waitFor(t, tt, func() bool { return hasText(tt, "更早 2 条") && hasText(tt, "最后的问题") })
+		if hasText(tt, "更早的问题") {
 			t.Fatalf("更早消息应默认收起: %q", tt.Texts())
 		}
 		clickText(t, tt, "更早 2 条")
-		waitFor(t, tt, func() bool { return tt.HasText("更早的问题") })
+		waitFor(t, tt, func() bool { return hasText(tt, "更早的问题") })
 		clickText(t, tt, "更早 2 条")
-		waitFor(t, tt, func() bool { return !tt.HasText("更早的问题") })
+		waitFor(t, tt, func() bool { return !hasText(tt, "更早的问题") })
 	})
 
 	t.Run("历史包含用户和助手消息", func(t *testing.T) {
 		fake := newFake("Continued: 原会话", false)
 		fake.forwardedContexts["t1"] = ForwardedContext{SourceTitle: "原会话", Content: "User:\n历史问题\n\nAssistant:\n**历史回答**"}
 		tt := ui.NewTester(Root(fake), 1000, 700)
-		waitFor(t, tt, func() bool { return tt.HasText("历史问题") && tt.HasText("历史回答") && tt.HasText(dockLabel) })
+		waitFor(t, tt, func() bool {
+			return hasText(tt, "历史问题") && hasText(tt, "历史回答") && hasText(tt, dockLabel)
+		})
 		user, userOK := tt.Find("历史问题")
 		assistant, assistantOK := tt.Find("历史回答")
 		origin, originOK := tt.Find(dockLabel)
@@ -3068,8 +3070,8 @@ func TestTimelineRows_ForwardedContextCard(t *testing.T) {
 		fake := newFake("Continued: 原会话", false)
 		fake.forwardedContexts["t1"] = ForwardedContext{SourceTitle: "原会话", Content: content, Truncated: true}
 		tt := ui.NewTester(Root(fake), 1000, 700)
-		waitFor(t, tt, func() bool { return tt.HasText(dockLabel) })
-		if tt.HasText("部分已截断") {
+		waitFor(t, tt, func() bool { return hasText(tt, dockLabel) })
+		if hasText(tt, "部分已截断") {
 			t.Fatalf("不应显示截断说明: %q", tt.Texts())
 		}
 	})
@@ -3082,30 +3084,30 @@ func TestTimelineRows_ForwardedContextCard(t *testing.T) {
 		)
 		fake.messages["t9"] = []Message{{ID: "u9", Role: "user", Text: "普通消息", TurnIndex: 1, IsFinal: true}}
 		tt := ui.NewTester(Root(fake), 1000, 700)
-		waitFor(t, tt, func() bool { return tt.HasText("普通消息") })
-		if tt.HasText("继续自") || tt.HasText("已带入") {
+		waitFor(t, tt, func() bool { return hasText(tt, "普通消息") })
+		if hasText(tt, "继续自") || hasText(tt, "已带入") {
 			t.Fatalf("普通会话不应显示上下文卡片: %q", tt.Texts())
 		}
 	})
 
 	t.Run("来源分隔线可跳转", func(t *testing.T) {
 		tt := ui.NewTester(Root(newFake("Continued: 原会话", true)), 1000, 700)
-		waitFor(t, tt, func() bool { return tt.HasText(dockLabel) })
-		if tt.HasText("打开原会话") {
+		waitFor(t, tt, func() bool { return hasText(tt, dockLabel) })
+		if hasText(tt, "打开原会话") {
 			t.Fatalf("停靠模式默认折叠，不应显示“打开原会话”: %q", tt.Texts())
 		}
 		clickText(t, tt, dockLabel)
-		waitFor(t, tt, func() bool { return !tt.HasText(dockLabel) })
+		waitFor(t, tt, func() bool { return !hasText(tt, dockLabel) })
 	})
 
 	t.Run("改名后的空转发会话仍显示来源卡片", func(t *testing.T) {
 		// 标题被改过，解析不到 “Continued: ” 前缀：靠着已加载上下文的来源标题撑起 Hero 卡片。
 		tt := ui.NewTester(Root(newFake("改过的标题", false)), 1000, 700)
-		waitFor(t, tt, func() bool { return tt.HasText("继续自「原会话」") })
-		if !tt.HasText("原来的第一句") {
+		waitFor(t, tt, func() bool { return hasText(tt, "继续自「原会话」") })
+		if !hasText(tt, "原来的第一句") {
 			t.Fatalf("改名后的空转发会话应看到带入的正文: %q", tt.Texts())
 		}
-		if tt.HasText(" 中构建什么？") {
+		if hasText(tt, " 中构建什么？") {
 			t.Fatalf("转发会话不应再显示通用的新会话引导")
 		}
 	})
@@ -3117,9 +3119,9 @@ func TestTimelineRows_ForwardedContextCard(t *testing.T) {
 		tt := ui.NewTester(root, 1000, 700)
 		waitFor(t, tt, func() bool {
 			_, loaded := s.loadedForwardedContext("t1")
-			return loaded && tt.HasText("已经发出的消息")
+			return loaded && hasText(tt, "已经发出的消息")
 		})
-		if tt.HasText("继续自") || tt.HasText("已带入") || tt.HasText("打开原会话") {
+		if hasText(tt, "继续自") || hasText(tt, "已带入") || hasText(tt, "打开原会话") {
 			t.Fatalf("上下文为空时不应显示停靠卡片: %q", tt.Texts())
 		}
 	})
@@ -3146,11 +3148,11 @@ func TestRenderToolDetail_TailPreview(t *testing.T) {
 	s.expandedTool["t1"] = true
 	s.mu.Unlock()
 	tt := ui.NewTester(root, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("LINE-01") })
-	if tt.HasText("LINE-40") {
+	waitFor(t, tt, func() bool { return hasText(tt, "LINE-01") })
+	if hasText(tt, "LINE-40") {
 		t.Fatalf("折叠时不应显示末尾: %q", tt.Texts())
 	}
-	if !tt.HasText("展开全部") {
+	if !hasText(tt, "展开全部") {
 		t.Fatalf("应提供展开入口: %q", tt.Texts())
 	}
 }
@@ -3168,10 +3170,10 @@ func TestRenderToolDetail_TailExpand(t *testing.T) {
 	s.expandedTool["t1"] = true
 	s.mu.Unlock()
 	tt := ui.NewTester(root, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("展开全部") })
+	waitFor(t, tt, func() bool { return hasText(tt, "展开全部") })
 	clickText(t, tt, "展开全部")
-	waitFor(t, tt, func() bool { return tt.HasText("LINE-40") })
-	if !tt.HasText("LINE-01") {
+	waitFor(t, tt, func() bool { return hasText(tt, "LINE-40") })
+	if !hasText(tt, "LINE-01") {
 		t.Fatalf("展开后应显示完整输出: %q", tt.Texts())
 	}
 }
@@ -3184,7 +3186,7 @@ func TestAssistantHeaderOmitsModelName(t *testing.T) {
 	s.threads = []Thread{{ID: "thread", Provider: "openai", Model: "unique-model-name"}}
 	s.messages = []Message{m}
 	tt := ui.NewTester(func() { renderAssistantHeader(s, m, true) }, 800, 600)
-	if tt.HasText("unique-model-name") {
+	if hasText(tt, "unique-model-name") {
 		t.Fatal("助手元信息行不应显示模型名")
 	}
 }
@@ -3193,12 +3195,12 @@ func TestPendingToolInputClosesAfterCompletion(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	m := Message{ID: "pending-input", Role: "tool", ToolName: "read", ToolStatus: "pending", ToolInput: `{"path":"unique-pending-file"}`}
 	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 800, 600)
-	if !tt.HasText(m.ToolInput) {
+	if !hasText(tt, m.ToolInput) {
 		t.Fatal("等待时应显示入参")
 	}
 	m.ToolStatus = "completed"
 	tt = ui.NewTester(func() { renderSingleToolItem(s, m) }, 800, 600)
-	if tt.HasText(m.ToolInput) {
+	if hasText(tt, m.ToolInput) {
 		t.Fatal("完成后应收起入参")
 	}
 }
@@ -3214,12 +3216,12 @@ func TestRenderToolDetail_ReadKeepsHead(t *testing.T) {
 	s.expandedTool["t1"] = true
 	s.mu.Unlock()
 	tt := ui.NewTester(root, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("LINE-01") })
+	waitFor(t, tt, func() bool { return hasText(tt, "LINE-01") })
 
-	if tt.HasText("… 前面省略") {
+	if hasText(tt, "… 前面省略") {
 		t.Fatalf("读文件保留头部时不应显示省略提示: %q", tt.Texts())
 	}
-	if tt.HasText("LINE-40") {
+	if hasText(tt, "LINE-40") {
 		t.Fatalf("读文件预览不应显示末尾的行: %q", tt.Texts())
 	}
 }
@@ -3239,7 +3241,7 @@ func TestTimelineRows_ExpandKeepsClickedRowInPlace(t *testing.T) {
 		t.Fatalf("最后一条工具行应在视口内")
 	}
 	clickText(t, tt, "ls -la")
-	if !tt.HasText("TOOL-DETAIL-BODY") {
+	if !hasText(tt, "TOOL-DETAIL-BODY") {
 		t.Fatalf("点击后应展开工具详情")
 	}
 	after, ok := tt.Find("ls -la")
@@ -3263,7 +3265,7 @@ func TestAssistantHeaderFirstFrameForHistoryMessage(t *testing.T) {
 	tt := ui.NewTester(func() {
 		renderAssistantMessage(s, m, "", "", true, false, TokenUsage{}, 0, false)
 	}, 800, 600)
-	if !tt.HasText("03:04") {
+	if !hasText(tt, "03:04") {
 		t.Fatalf("历史消息首帧就应显示时间: %q", tt.Texts())
 	}
 }
@@ -3291,7 +3293,7 @@ func TestAssistantRevealGate(t *testing.T) {
 	tt := ui.NewTester(func() {
 		renderAssistantHeader(s, m, s.assistantRevealed(m.ID))
 	}, 800, 600)
-	if tt.HasText("03:04") {
+	if hasText(tt, "03:04") {
 		t.Fatalf("正文未完全显示时不应显示时间: %q", tt.Texts())
 	}
 
@@ -3301,7 +3303,7 @@ func TestAssistantRevealGate(t *testing.T) {
 		t.Fatalf("标记为完全显示后应算已显示")
 	}
 	tt.Frame()
-	if !tt.HasText("03:04") {
+	if !hasText(tt, "03:04") {
 		t.Fatalf("完全显示后应补上时间: %q", tt.Texts())
 	}
 }

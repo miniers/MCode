@@ -141,10 +141,10 @@ func openProvidersPageTest(t *testing.T, fake *FakeClient) (*ui.Tester, *Setting
 // clickProviderDetailTabForTest 打开供应商面板；高级设置已全部直接展开。
 func clickProviderDetailTabForTest(t *testing.T, tt *ui.Tester, id, label string) {
 	t.Helper()
-	waitFor(t, tt, func() bool { return !tt.HasText("检查中…") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "检查中…") })
 	tt.Frame()
 	clickWhenSettled(t, tt, providerDisplayName(id))
-	waitFor(t, tt, func() bool { return tt.HasText("关闭供应商") })
+	waitFor(t, tt, func() bool { return hasText(tt, "关闭供应商") })
 }
 
 // 面板测量值和拖动偏移是包级状态，不清掉会在测试之间泄漏。
@@ -166,7 +166,7 @@ func openProvidersPageDataDirTest(t *testing.T, fake *FakeClient) (*ui.Tester, *
 	tt := ui.NewTester(Root(fake, WithSettings(dataDir, nil), func(s *chatState) {
 		st = getChatSettings(s)
 	}), 1000, 4000)
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	clickWhenSettled(t, tt, "设置")
 	clickWhenSettled(t, tt, "模型与供应商")
 	waitFor(t, tt, func() bool {
@@ -229,10 +229,10 @@ func TestSettingsModels_MagpieSettingsLinkInModelsSection(t *testing.T) {
 		}
 	}, 1200, 2400)
 	body.Frame()
-	if !body.HasText("Magpie 接入") || !body.HasText("仅 mcode") {
+	if !hasText(body, "Magpie 接入") || !hasText(body, "仅 mcode") {
 		t.Fatalf("模型节顶部缺少 Magpie 设置行：%v", body.Texts())
 	}
-	if body.HasText("直连") || body.HasText("全局") {
+	if hasText(body, "直连") || hasText(body, "全局") {
 		t.Fatalf("模型节不应再显示 Magpie 模式分段：%v", body.Texts())
 	}
 }
@@ -252,11 +252,11 @@ func TestProviders_AgySettingsInExpandedRow(t *testing.T) {
 	clickProviderDetailTabForTest(t, tt, "agy", "")
 	// 账号与调度策略直接可见，终端登录需要展开高级。
 	selectProviderSheetSectionForTest(t, tt, st, "sec-agy-accounts")
-	waitFor(t, tt, func() bool { return tt.HasText("agy-user@example.com") })
+	waitFor(t, tt, func() bool { return hasText(tt, "agy-user@example.com") })
 	selectProviderSheetSectionForTest(t, tt, st, "sec-agy-strategy")
-	waitFor(t, tt, func() bool { return tt.HasText("调度策略") })
+	waitFor(t, tt, func() bool { return hasText(tt, "调度策略") })
 	selectProviderSheetSectionForTest(t, tt, st, "sec-agy-advanced-login")
-	if !tt.HasText("终端登录（备用）") {
+	if !hasText(tt, "终端登录（备用）") {
 		t.Fatalf("供应商面板应显示账号与调度设置: %v", tt.Texts())
 	}
 }
@@ -278,7 +278,7 @@ func TestProviders_MultiAccountSwitchDeleteAdd(t *testing.T) {
 	clickProviderDetailTabForTest(t, tt, "agy", "")
 	selectProviderSheetSectionForTest(t, tt, st, "sec-agy-accounts")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("user1@example.com") && tt.HasText("user2@example.com")
+		return hasText(tt, "user1@example.com") && hasText(tt, "user2@example.com")
 	})
 
 	// 1. 点设为默认（针对 acc-2）
@@ -292,7 +292,7 @@ func TestProviders_MultiAccountSwitchDeleteAdd(t *testing.T) {
 	// 2. 删除确认后断言 AgyRemove 被调用（删除 acc-2）
 	clickWhenSettled(t, tt, "删除账号 user2@example.com")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("确认删除")
+		return hasText(tt, "确认删除")
 	})
 	clickWhenSettled(t, tt, "确认删除")
 	waitFor(t, tt, func() bool {
@@ -585,7 +585,7 @@ func TestProviders_AnthropicAPIKeyOnly(t *testing.T) {
 	openProviderSheet(st, "preset", "anthropic")
 	panel := ui.NewTester(func() { renderAPIProviderSheetSections(st, "preset", "anthropic") }, 1000, 1200)
 	panel.Frame()
-	if !panel.HasText("密钥（API Key）") || panel.HasText("接口地址（BaseURL）") || panel.HasText("默认模型") {
+	if !hasText(panel, "密钥（API Key）") || hasText(panel, "接口地址（BaseURL）") || hasText(panel, "默认模型") {
 		t.Fatalf("anthropic 面板应只有 API Key 行：%v", panel.Texts())
 	}
 
@@ -729,7 +729,7 @@ func TestProviders_SaveBinSendsProviderSetting(t *testing.T) {
 		t.Fatalf("expected trimmed draft synced from save result, got %q", draft)
 	}
 	saved := ui.NewTester(func() { renderProviderCLIExpanded(st, "copilot", false, false) }, 1000, 4000)
-	if !saved.HasText("已保存") {
+	if !hasText(saved, "已保存") {
 		t.Fatal("保存成功后缺少已保存状态")
 	}
 }
@@ -750,16 +750,16 @@ func TestProviders_CopilotLoginGuidanceAndDepletedBalance(t *testing.T) {
 	clickProviderDetailTabForTest(t, tt, "copilot", "")
 	// 账号节直接显示余额与登录引导。
 	selectProviderSheetSectionForTest(t, tt, st, "sec-provider-account")
-	waitFor(t, tt, func() bool { return tt.HasText("余额不足") })
+	waitFor(t, tt, func() bool { return hasText(tt, "余额不足") })
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("尚未登录 GitHub Copilot") &&
-			tt.HasText("在终端登录")
+		return hasText(tt, "尚未登录 GitHub Copilot") &&
+			hasText(tt, "在终端登录")
 	})
 
 	// 版本信息行在命令行节。
 	selectProviderSheetSectionForTest(t, tt, st, "sec-provider-cli")
-	if !tt.HasText("已安装版本") {
+	if !hasText(tt, "已安装版本") {
 		t.Fatal("expected version info row in expanded CLI row")
 	}
 }
@@ -778,8 +778,8 @@ func TestProviders_BalancePanelShowsAmount(t *testing.T) {
 
 	tt, _ := openProvidersPageTest(t, fake)
 	clickProviderDetailTabForTest(t, tt, "copilot", "")
-	waitFor(t, tt, func() bool { return tt.HasText("$12.50") })
-	if tt.HasText("余额不足") {
+	waitFor(t, tt, func() bool { return hasText(tt, "$12.50") })
+	if hasText(tt, "余额不足") {
 		t.Fatal("余额充足时不应显示「余额不足」")
 	}
 }
@@ -817,13 +817,13 @@ func TestProviders_DroidAuthAndRestartNote(t *testing.T) {
 	// 认证方式在账号节，重启提示在高级里的命令行节。
 	selectProviderSheetSectionForTest(t, tt, st, "sec-provider-account")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("认证方式") &&
-			tt.HasText("网页登录") &&
-			tt.HasText("API Key")
+		return hasText(tt, "认证方式") &&
+			hasText(tt, "网页登录") &&
+			hasText(tt, "API Key")
 	})
 	selectProviderSheetSectionForTest(t, tt, st, "sec-provider-cli")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("需重启生效")
+		return hasText(tt, "需重启生效")
 	})
 }
 
@@ -839,14 +839,14 @@ func TestProviders_CheckUpdateNotImplemented(t *testing.T) {
 	clickProviderDetailTabForTest(t, tt, "codex", "")
 	// 检查更新行在命令行节。
 	selectProviderSheetSectionForTest(t, tt, st, "sec-provider-cli")
-	waitFor(t, tt, func() bool { return tt.HasText("检查更新") })
+	waitFor(t, tt, func() bool { return hasText(tt, "检查更新") })
 
 	// 点击“检查更新”
 	clickWhenSettled(t, tt, "检查更新")
 
 	// 断言显示“暂不支持检查更新”
 	waitFor(t, tt, func() bool {
-		return tt.HasText("暂不支持检查更新")
+		return hasText(tt, "暂不支持检查更新")
 	})
 }
 
@@ -1096,7 +1096,7 @@ func TestProviders_VersionRowShowsDetectedPath(t *testing.T) {
 	// 版本信息行在命令行节。
 	selectProviderSheetSectionForTest(t, tt, st, "sec-provider-cli")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("可执行文件 /opt/homebrew/bin/pi")
+		return hasText(tt, "可执行文件 /opt/homebrew/bin/pi")
 	})
 }
 
@@ -1214,7 +1214,7 @@ func TestProviders_SettingsLoadFailureShowsError(t *testing.T) {
 	fake.mu.Unlock()
 
 	tt, st, _ := openProvidersPageDataDirTest(t, fake)
-	waitFor(t, tt, func() bool { return tt.HasText("Pi") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Pi") })
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -1226,8 +1226,8 @@ func TestProviders_SettingsLoadFailureShowsError(t *testing.T) {
 	fake.mu.Unlock()
 	st.loadProviderRows()
 
-	waitFor(t, tt, func() bool { return tt.HasText("供应商设置加载失败：读取设置失败") })
-	if !tt.HasText("Pi") {
+	waitFor(t, tt, func() bool { return hasText(tt, "供应商设置加载失败：读取设置失败") })
+	if !hasText(tt, "Pi") {
 		t.Fatal("设置读取失败后 CLI 行不应整块消失")
 	}
 }
@@ -1253,16 +1253,16 @@ func TestProviders_CodexMagpieQuotaGroupsPerAccount(t *testing.T) {
 	clickProviderDetailTabForTest(t, tt, "codex", "")
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("方案用量限额 · a@b.com · Plus") &&
-			tt.HasText("方案用量限额 · {{EMAIL_d949a3a8}} · Free")
+		return hasText(tt, "方案用量限额 · a@b.com · Plus") &&
+			hasText(tt, "方案用量限额 · {{EMAIL_d949a3a8}} · Free")
 	})
-	if tt.HasText("方案用量限额 · Pro 20x") {
+	if hasText(tt, "方案用量限额 · Pro 20x") {
 		t.Fatalf("本机登录套餐不能拼到 Magpie 额度上，texts: %q", tt.Texts())
 	}
-	if !tt.HasText("5 hours") || !tt.HasText("30 days") {
+	if !hasText(tt, "5 hours") || !hasText(tt, "30 days") {
 		t.Fatalf("两张卡片的窗口都应展示，texts: %q", tt.Texts())
 	}
-	if !tt.HasText("本机登录") {
+	if !hasText(tt, "本机登录") {
 		t.Fatalf("本机账号应明确标为「本机登录」，texts: %q", tt.Texts())
 	}
 }
@@ -1281,7 +1281,7 @@ func TestProviders_CodexDirectQuotaUsesLocalPlan(t *testing.T) {
 
 	tt, _ := openProvidersPageTest(t, fake)
 	clickProviderDetailTabForTest(t, tt, "codex", "")
-	waitFor(t, tt, func() bool { return tt.HasText("方案用量限额 · Pro 20x") })
+	waitFor(t, tt, func() bool { return hasText(tt, "方案用量限额 · Pro 20x") })
 }
 
 // 刷新失败保留旧窗口，同时展示错误与过期标记；恢复后用新窗口替换并清除错误。
@@ -1312,7 +1312,7 @@ func TestProviders_QuotaRefreshFailureAndRecovery(t *testing.T) {
 				return !st.providerRows.loading
 			})
 			clickProviderDetailTabForTest(t, tt, tc.id, "账号与额度")
-			waitFor(t, tt, func() bool { return tt.HasText("旧额度窗口") })
+			waitFor(t, tt, func() bool { return hasText(tt, "旧额度窗口") })
 
 			fake.mu.Lock()
 			fake.providerQuotaErr = errors.New("额度服务暂时不可用")
@@ -1323,14 +1323,14 @@ func TestProviders_QuotaRefreshFailureAndRecovery(t *testing.T) {
 				defer st.mu.Unlock()
 				return !st.providerRows.loading && st.providerRows.quotaErr[tc.id] != ""
 			})
-			waitFor(t, tt, func() bool { return tt.HasText("加载额度失败: 额度服务暂时不可用") })
+			waitFor(t, tt, func() bool { return hasText(tt, "加载额度失败: 额度服务暂时不可用") })
 			st.mu.Lock()
 			quota := st.providerRows.quota[tc.id]
 			st.mu.Unlock()
 			if !reflect.DeepEqual(quota, oldQuota) {
 				t.Fatalf("刷新失败应保留完整旧窗口，got %+v, want %+v", quota, oldQuota)
 			}
-			if !tt.HasText("旧额度窗口") || !tt.HasText("37%") || !tt.HasText(usageStaleSuffix()) {
+			if !hasText(tt, "旧额度窗口") || !hasText(tt, "37%") || !hasText(tt, usageStaleSuffix()) {
 				t.Fatalf("刷新失败应同时展示旧额度与过期标记，texts: %q", tt.Texts())
 			}
 
@@ -1345,11 +1345,11 @@ func TestProviders_QuotaRefreshFailureAndRecovery(t *testing.T) {
 				defer st.mu.Unlock()
 				return !st.providerRows.loading && reflect.DeepEqual(st.providerRows.quota[tc.id], newQuota)
 			})
-			waitFor(t, tt, func() bool { return tt.HasText("新额度窗口") && tt.HasText("12%") })
+			waitFor(t, tt, func() bool { return hasText(tt, "新额度窗口") && hasText(tt, "12%") })
 			st.mu.Lock()
 			errText := st.providerRows.quotaErr[tc.id]
 			st.mu.Unlock()
-			if errText != "" || tt.HasText("加载额度失败: 额度服务暂时不可用") || tt.HasText(usageStaleSuffix()) || tt.HasText("旧额度窗口") {
+			if errText != "" || hasText(tt, "加载额度失败: 额度服务暂时不可用") || hasText(tt, usageStaleSuffix()) || hasText(tt, "旧额度窗口") {
 				t.Fatalf("刷新恢复后应清除错误、旧额度与过期标记，quotaErr=%q, texts: %q", errText, tt.Texts())
 			}
 		})
@@ -1366,11 +1366,11 @@ func TestProviders_QuotaInitialFailureShowsError(t *testing.T) {
 			fake.providerQuotaErr = errors.New("额度服务暂时不可用")
 			tt, st := openProvidersPageTest(t, fake)
 			clickProviderDetailTabForTest(t, tt, id, "账号与额度")
-			waitFor(t, tt, func() bool { return tt.HasText("加载额度失败: 额度服务暂时不可用") })
+			waitFor(t, tt, func() bool { return hasText(tt, "加载额度失败: 额度服务暂时不可用") })
 			st.mu.Lock()
 			quota := st.providerRows.quota[id]
 			st.mu.Unlock()
-			if len(quota) != 0 || tt.HasText("0%") || tt.HasText(usageStaleSuffix()) {
+			if len(quota) != 0 || hasText(tt, "0%") || hasText(tt, usageStaleSuffix()) {
 				t.Fatalf("无旧数据时不应伪造额度或过期标记，quota=%+v, texts: %q", quota, tt.Texts())
 			}
 		})
@@ -1391,11 +1391,11 @@ func TestProviders_DirectQuotaReadAtStale(t *testing.T) {
 			}
 			tt, _ := openProvidersPageTest(t, fake)
 			clickProviderDetailTabForTest(t, tt, id, "账号与额度")
-			waitFor(t, tt, func() bool { return tt.HasText("过期窗口") && tt.HasText(usageStaleSuffix()) })
+			waitFor(t, tt, func() bool { return hasText(tt, "过期窗口") && hasText(tt, usageStaleSuffix()) })
 			if count := strings.Count(strings.Join(tt.Texts(), "\n"), usageStaleSuffix()); count != 1 {
 				t.Fatalf("仅过期窗口应带标记，got %d, texts: %q", count, tt.Texts())
 			}
-			if !tt.HasText("43%") || !tt.HasText("21%") || !tt.HasText("9%") {
+			if !hasText(tt, "43%") || !hasText(tt, "21%") || !hasText(tt, "9%") {
 				t.Fatalf("所有窗口的额度都应保留展示，texts: %q", tt.Texts())
 			}
 		})
@@ -1504,7 +1504,7 @@ func TestProviders_LoadProviderRowsReadsLoginState(t *testing.T) {
 	tt := ui.NewTester(Root(client, WithSettings(dataDir, nil), func(s *chatState) {
 		st = getChatSettings(s)
 	}), 1200, 2400)
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	clickWhenSettled(t, tt, "设置")
 	clickWhenSettled(t, tt, "模型与供应商")
 	waitFor(t, tt, func() bool {
@@ -1588,10 +1588,10 @@ func TestProviders_PiTuningRowsSaveValues(t *testing.T) {
 	clickProviderDetailTabForTest(t, tt, "pi", "")
 	// pi 调优行在命令行节。
 	selectProviderSheetSectionForTest(t, tt, st, "sec-provider-cli")
-	if !tt.HasText("长缓存") {
+	if !hasText(tt, "长缓存") {
 		t.Fatalf("pi 表单应展示长缓存开关，当前文本：%v", tt.Texts())
 	}
-	if !tt.HasText("视觉模型") {
+	if !hasText(tt, "视觉模型") {
 		t.Fatalf("pi 表单应展示视觉模型输入框，当前文本：%v", tt.Texts())
 	}
 
@@ -1651,9 +1651,9 @@ func TestProviders_PiTuningRowsOnlyForPi(t *testing.T) {
 	clickProviderDetailTabForTest(t, tt, "copilot", "")
 	// 切到命令行节检查 pi 专有设置不会出现在其他 Provider 中。
 	selectProviderSheetSectionForTest(t, tt, st, "sec-provider-cli")
-	waitFor(t, tt, func() bool { return tt.HasText("可执行文件路径") })
+	waitFor(t, tt, func() bool { return hasText(tt, "可执行文件路径") })
 
-	if tt.HasText("长缓存") || tt.HasText("视觉模型") {
+	if hasText(tt, "长缓存") || hasText(tt, "视觉模型") {
 		t.Fatalf("非 pi 的 Provider 表单不应出现 pi 专有设置，当前文本：%v", tt.Texts())
 	}
 }
@@ -1679,10 +1679,10 @@ func TestSettingsPageProviders_AgentMagpieSettingsLink(t *testing.T) {
 		return known && connected && routeKnown && value == "直连"
 	})
 	panel.Frame()
-	if !panel.HasText("Magpie 接入") || !panel.HasText("直连") || !panel.HasText("Claude 测试模型") {
+	if !hasText(panel, "Magpie 接入") || !hasText(panel, "直连") || !hasText(panel, "Claude 测试模型") {
 		t.Fatalf("Claude 模型节应显示跳转行和目录模型：%v", panel.Texts())
 	}
-	if panel.HasText("仅 mcode") || panel.HasText("全局") {
+	if hasText(panel, "仅 mcode") || hasText(panel, "全局") {
 		t.Fatalf("供应商模型节不应显示 Magpie 模式分段：%v", panel.Texts())
 	}
 	// 跳转按钮在行右侧，点按钮内的路由值验证点击穿透到按钮。
@@ -1701,7 +1701,7 @@ func TestSettingsPageProviders_AgentMagpieSettingsLink(t *testing.T) {
 		}
 	}, 1000, 4000)
 	cline.Frame()
-	if cline.HasText("Magpie 接入") {
+	if hasText(cline, "Magpie 接入") {
 		t.Fatalf("Cline 不应显示 Magpie 设置行：%v", cline.Texts())
 	}
 }
@@ -1715,7 +1715,7 @@ func TestSettingsPageProviders_CodexMagpieSettingsRow(t *testing.T) {
 	openProviderSheet(st, "cli", "codex")
 	panel := ui.NewTester(func() { renderCLIProviderSheetSections(st, "codex", nil) }, 1000, 4000)
 	waitFor(t, panel, func() bool { value, known := magpieAgentRouteValue(st, "codex"); return known && value == "直连" })
-	if !panel.HasText("Magpie 接入") || !panel.HasText("直连") || panel.HasText("全局") || panel.HasText("仅 mcode") {
+	if !hasText(panel, "Magpie 接入") || !hasText(panel, "直连") || hasText(panel, "全局") || hasText(panel, "仅 mcode") {
 		t.Fatalf("Codex 模型节应显示只读 Magpie 接入行：%v", panel.Texts())
 	}
 }
@@ -1898,7 +1898,7 @@ func Test供应商面板_Cline不显示Magpie设置行(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
 	openProviderSheet(st, "cli", "cline")
 	tt := ui.NewTester(func() { renderProviderSheetBody(st) }, 1200, 4000)
-	if tt.HasText("Magpie 接入") {
+	if hasText(tt, "Magpie 接入") {
 		t.Fatalf("Cline 不应显示 Magpie 设置行: %v", tt.Texts())
 	}
 }
@@ -1939,11 +1939,11 @@ func TestCLIProviderSheetSectionsNonMagpieAgentKeepsOwnModels(t *testing.T) {
 	}, 1000, 4000)
 	waitMagpie(t, tt, func() bool { connected, known := magpieConnected(st); return known && connected })
 	tt.Frame()
-	if !tt.HasText("Gemini 3 Pro") {
+	if !hasText(tt, "Gemini 3 Pro") {
 		t.Fatalf("antigravity 模型节未显示自身目录: %v", tt.Texts())
 	}
 	for _, unwanted := range []string{"先在下方勾选 Magpie 模型", "仅 mcode"} {
-		if tt.HasText(unwanted) {
+		if hasText(tt, unwanted) {
 			t.Fatalf("antigravity 模型节不应出现 %q: %v", unwanted, tt.Texts())
 		}
 	}

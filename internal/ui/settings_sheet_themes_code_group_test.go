@@ -15,7 +15,7 @@ func TestThemesSheetCodeColorGroup(t *testing.T) {
 	if _, ok := tt.Find("设置卡片 theme-section-代码"); ok {
 		t.Fatal("不应再有独立的 代码 分组")
 	}
-	if !tt.HasText("文字") {
+	if !hasText(tt, "文字") {
 		t.Fatal("缺少分组标题 文字")
 	}
 	for _, title := range []string{"标题", "次要标记", "链接", "粗体"} {
@@ -104,7 +104,7 @@ func TestSettingsThemesPickerDragInPanel(t *testing.T) {
 	waitFor(t, tt, func() bool { return st.open })
 	tt.Frame()
 	st.selectSettingsPage("appearance")
-	waitFor(t, tt, func() bool { return tt.HasText("编辑主题") })
+	waitFor(t, tt, func() bool { return hasText(tt, "编辑主题") })
 	openSettingsSheet(st, "themes", "")
 	waitFor(t, tt, func() bool { return st.openSheet == "themes" })
 	tt.Frame()

@@ -446,7 +446,7 @@ func TestReviewCommentPopoverAndReadButton(t *testing.T) {
 	tt.Frame()
 	clickText(t, tt, "添加")
 	tt.Advance(DurBase + 50*time.Millisecond)
-	if !tt.HasText("删除侧行内评论") || !tt.HasText("添加到对话 1") {
+	if !hasText(tt, "删除侧行内评论") || !hasText(tt, "添加到对话 1") {
 		t.Fatal("评论注解或批量入口不可见")
 	}
 	diffPanelMu.Lock()
@@ -462,12 +462,12 @@ func TestReviewCommentPopoverAndReadButton(t *testing.T) {
 	clickText(t, tt, "收起评论")
 	tt.Advance(DurBase + 50*time.Millisecond)
 	clickText(t, tt, "删除评论")
-	if !tt.HasText("确认删除") {
+	if !hasText(tt, "确认删除") {
 		t.Fatal("点击删除评论后应显示二次确认按钮")
 	}
 	clickText(t, tt, "确认删除")
 	tt.Advance(DurBase + 50*time.Millisecond)
-	if tt.HasText("添加到对话 1") {
+	if hasText(tt, "添加到对话 1") {
 		t.Fatal("删除后批量入口应消失")
 	}
 }
@@ -566,7 +566,7 @@ func TestReviewCommentEditPopover(t *testing.T) {
 	origID := dp.comments[0].id
 	diffPanelMu.Unlock()
 	tt.Frame()
-	if !tt.HasText("原始评论正文") {
+	if !hasText(tt, "原始评论正文") {
 		t.Fatal("未显示原评论")
 	}
 

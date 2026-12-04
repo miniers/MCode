@@ -100,10 +100,10 @@ func TestSettingsRedesignSheets_ProviderAddNoBackAndAddInFooter(t *testing.T) {
 	tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sh) }, 1200, 1000)
 	tt.Frame()
 
-	if tt.HasText("← API Key") {
+	if hasText(tt, "← API Key") {
 		t.Fatalf("provider-add 不应有返回按钮「← API Key」：%v", tt.Texts())
 	}
-	if !tt.HasText("预设") || !tt.HasText("DeepSeek") || !tt.HasText("自定义端点") {
+	if !hasText(tt, "预设") || !hasText(tt, "DeepSeek") || !hasText(tt, "自定义端点") {
 		t.Fatalf("provider-add 应在同张卡片内提供「预设」切换：%v", tt.Texts())
 	}
 	footer, ok := tt.Find("面板操作栏 添加供应商")
@@ -129,7 +129,7 @@ func TestSettingsRedesignSheets_QuickRepliesFooterDone(t *testing.T) {
 	tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sheetQuickReplies) }, 1200, 1000)
 	tt.Frame()
 
-	if tt.HasText("快捷回复列表") {
+	if hasText(tt, "快捷回复列表") {
 		t.Fatalf("quick-replies 不应显示分节标题「快捷回复列表」：%v", tt.Texts())
 	}
 	footer, ok := tt.Find("面板操作栏 快捷回复")
@@ -169,7 +169,7 @@ func TestSettingsRedesignSheets_OpenInDefaultBadgeAndFooter(t *testing.T) {
 	tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sheetOpenIn) }, 1200, 1000)
 	tt.Frame()
 
-	if tt.HasText("应用列表") {
+	if hasText(tt, "应用列表") {
 		t.Fatalf("open-in 不应显示分节标题「应用列表」：%v", tt.Texts())
 	}
 	defBadge, ok := tt.Find("默认")

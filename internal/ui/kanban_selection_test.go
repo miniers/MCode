@@ -189,7 +189,7 @@ func TestKanbanBatchDeleteNeedsConfirm(t *testing.T) {
 	if err := tt.Click("kanban-selection-delete"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("删除 1 项任务？") {
+	if !hasText(tt, "删除 1 项任务？") {
 		t.Fatal("delete confirmation not shown")
 	}
 	if err := tt.Click("confirm-kanban-batch-delete-cancel"); err != nil {
@@ -231,12 +231,12 @@ func TestKanbanBatchBarNoHelperText(t *testing.T) {
 	kanbanKeyboardMu.Unlock()
 	tt := ui.NewTester(func() { renderKanbanSelectionBar(s, getKanbanState(s)) }, 900, 400)
 	for _, text := range []string{"已选 1 项", "移回待办 1/1", "删除 1/1", "取消选择"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("missing %q", text)
 		}
 	}
 	for _, text := range []string{"说明", "点击", "批量", "选中后"} {
-		if tt.HasText(text) {
+		if hasText(tt, text) {
 			t.Fatalf("unexpected helper text %q", text)
 		}
 	}

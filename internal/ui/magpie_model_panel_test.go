@@ -20,7 +20,7 @@ func TestMagpieModelPanelShowsOperationError(t *testing.T) {
 	tt := ui.NewTester(func() {
 		renderMagpieModelPanel(st, lib, ProviderInfo{}, "pi", magpieModelPanelOptions{})
 	}, 1000, 2000)
-	if !tt.HasText(ps.opErr) {
+	if !hasText(tt, ps.opErr) {
 		t.Fatal("面板没有显示模型操作错误")
 	}
 }
@@ -133,9 +133,9 @@ func TestMagpieModelPanelShowsOnlyEnabled(t *testing.T) {
 
 	tt, _ := magpieModelPanelTester(t, fake, setting, ProviderInfo{ID: "claude", Name: "Claude", Models: []ModelInfo{{ID: "sonnet", Name: "目录 Sonnet"}}})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("已启用（1）") && tt.HasText("模型 1")
+		return hasText(tt, "已启用（1）") && hasText(tt, "模型 1")
 	})
-	if tt.HasText("收藏 模型 1") || tt.HasText("取消收藏 模型 1") {
+	if hasText(tt, "收藏 模型 1") || hasText(tt, "取消收藏 模型 1") {
 		t.Fatal("Magpie 面板不应显示收藏按钮")
 	}
 	for _, text := range tt.Texts() {
@@ -153,7 +153,7 @@ func TestMagpieModelPanelDisableUnchecks(t *testing.T) {
 	setting.Endpoints[0].Selected = []string{"auto/sonnet", "auto/haiku"}
 
 	tt, st := magpieModelPanelTester(t, fake, setting, ProviderInfo{ID: "claude", Name: "Claude", Models: []ModelInfo{{ID: "sonnet", Name: "目录 Sonnet"}}})
-	waitFor(t, tt, func() bool { return tt.HasText("停用 JP Haiku") })
+	waitFor(t, tt, func() bool { return hasText(tt, "停用 JP Haiku") })
 	beforeRefresh := catalogRefreshCount(st)
 	if err := tt.Click("停用 JP Haiku"); err != nil {
 		t.Fatalf("点击停用按钮失败: %v", err)
@@ -175,7 +175,7 @@ func TestMagpieModelPanel_默认模型下拉框保存(t *testing.T) {
 	setting.DefaultModel = "auto/opus"
 
 	tt, _ := magpieModelPanelTester(t, fake, setting, ProviderInfo{ID: "claude", Name: "Claude", Models: []ModelInfo{{ID: "sonnet", Name: "目录 Sonnet"}}})
-	waitFor(t, tt, func() bool { return tt.HasText("US Opus · US 网关") })
+	waitFor(t, tt, func() bool { return hasText(tt, "US Opus · US 网关") })
 	magpieTestSelectDefault(t, tt, "claude", "JP Sonnet · JP 网关")
 	waitFor(t, tt, func() bool {
 		calls := fake.SetAgentMagpieDefaultModelCalls()
@@ -197,7 +197,7 @@ func TestMagpieModelPanel_pi没有默认模型下拉框(t *testing.T) {
 	}}
 	piTT, _ := magpieModelPanelTester(t, NewFakeClient(), AgentMagpieSetting{Agent: "pi", Endpoints: piEndpoints}, ProviderInfo{ID: "pi", Name: "Pi", Models: []ModelInfo{{ID: "sonnet", Name: "目录 Sonnet"}}})
 	waitFor(t, piTT, func() bool {
-		return piTT.HasText("已启用（1）") && piTT.HasText("已启用的模型会注入 mcode 内启动的 pi")
+		return hasText(piTT, "已启用（1）") && hasText(piTT, "已启用的模型会注入 mcode 内启动的 pi")
 	})
 	if _, ok := piTT.Find("选择默认模型"); ok {
 		t.Fatal("pi 不应显示默认模型下拉框")
@@ -210,7 +210,7 @@ func TestMagpieModelPanelAddPopover(t *testing.T) {
 	fake := NewFakeClient()
 
 	tt, st := magpieModelPanelTester(t, fake, agentMagpieTestSetting(), ProviderInfo{ID: "claude", Name: "Claude", Models: []ModelInfo{{ID: "sonnet", Name: "目录 Sonnet"}}})
-	waitFor(t, tt, func() bool { return tt.HasText("已启用（1）") })
+	waitFor(t, tt, func() bool { return hasText(tt, "已启用（1）") })
 	clickWhenSettled(t, tt, "添加模型")
 	waitFor(t, tt, func() bool {
 		_, ok := tt.Find("JP Haiku")
@@ -230,7 +230,7 @@ func TestMagpieModelPanelAddPopover(t *testing.T) {
 		t.Fatalf("聚焦搜索框失败: %v", err)
 	}
 	tt.Type("haiku")
-	waitFor(t, tt, func() bool { return !tt.HasText("US Opus") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "US Opus") })
 	if err := tt.Click("clear-provider-models-search-magpie-add-claude"); err != nil {
 		t.Fatalf("清空搜索失败: %v", err)
 	}
@@ -238,7 +238,7 @@ func TestMagpieModelPanelAddPopover(t *testing.T) {
 		t.Fatalf("再次聚焦搜索框失败: %v", err)
 	}
 	tt.Type("zzz")
-	waitFor(t, tt, func() bool { return tt.HasText("无匹配模型") })
+	waitFor(t, tt, func() bool { return hasText(tt, "无匹配模型") })
 }
 
 // Magpie 面板里的同一个浮层也要能被 Esc 关掉，关掉后能再次打开。
@@ -246,7 +246,7 @@ func TestMagpieModelPanelAddPopoverClosesOnEscape(t *testing.T) {
 	testenv.TempHome(t)
 	fake := NewFakeClient()
 	tt, _ := magpieModelPanelTester(t, fake, agentMagpieTestSetting(), ProviderInfo{ID: "claude", Name: "Claude", Models: []ModelInfo{{ID: "sonnet", Name: "目录 Sonnet"}}})
-	waitFor(t, tt, func() bool { return tt.HasText("已启用（1）") })
+	waitFor(t, tt, func() bool { return hasText(tt, "已启用（1）") })
 	searchKey := "input-provider-models-search-magpie-add-claude"
 
 	clickWhenSettled(t, tt, "添加模型")
@@ -275,14 +275,14 @@ func TestMagpieModelPanelOwnGroupPicksNativeModel(t *testing.T) {
 		ID: "claude", Name: "Claude", Models: []ModelInfo{{ID: "claude-native-x", Name: "Native X"}},
 	})
 
-	waitFor(t, tt, func() bool { return tt.HasText("claude 自身配置") && tt.HasText("1 个模型") })
-	if tt.HasText("Native X") {
+	waitFor(t, tt, func() bool { return hasText(tt, "claude 自身配置") && hasText(tt, "1 个模型") })
+	if hasText(tt, "Native X") {
 		t.Fatal("自身配置组默认折叠，不应显示组内模型")
 	}
 	clickWhenSettled(t, tt, "展开 claude 自身配置")
-	waitFor(t, tt, func() bool { return tt.HasText("Native X") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Native X") })
 	clickWhenSettled(t, tt, "收起 claude 自身配置")
-	waitFor(t, tt, func() bool { return !tt.HasText("Native X") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "Native X") })
 }
 
 // TestMagpieModelPanelOwnGroupExcludesMagpiePins 覆盖：Magpie 模型属于网关组，不属于自身配置组。
@@ -299,10 +299,10 @@ func TestMagpieModelPanelOwnGroupExcludesMagpiePins(t *testing.T) {
 		{ID: "magpie-jp/auto/sonnet", Name: "JP Sonnet"},
 	}}
 	tt, _ := magpieModelPanelTester(t, fake, setting, catalog)
-	waitFor(t, tt, func() bool { return tt.HasText("claude 自身配置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "claude 自身配置") })
 	clickWhenSettled(t, tt, "展开 claude 自身配置")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("已启用（1）") && tt.HasText("Native X") && tt.HasText("JP Sonnet")
+		return hasText(tt, "已启用（1）") && hasText(tt, "Native X") && hasText(tt, "JP Sonnet")
 	})
 	groups := buildMagpieModelGroups(catalog.Models, setting.Endpoints, setting.Agent)
 	var inMagpie, inOwn bool
@@ -351,13 +351,13 @@ func TestMagpieModelPanelRestoreAuto(t *testing.T) {
 	setting.DefaultModel = "auto/opus"
 
 	tt, _ := magpieModelPanelTester(t, fake, setting, ProviderInfo{ID: "claude", Name: "Claude", Models: []ModelInfo{{ID: "sonnet", Name: "目录 Sonnet"}}})
-	waitFor(t, tt, func() bool { return tt.HasText("US Opus · US 网关") && magpieTestHasExactText(tt, "默认") })
+	waitFor(t, tt, func() bool { return hasText(tt, "US Opus · US 网关") && magpieTestHasExactText(tt, "默认") })
 	magpieTestSelectDefault(t, tt, "claude", "使用 claude 自己的默认")
 	waitFor(t, tt, func() bool {
 		calls := fake.SetAgentMagpieDefaultModelCalls()
 		return len(calls) > 0 && calls[len(calls)-1].EndpointID == "" && calls[len(calls)-1].ModelID == ""
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("使用 claude 自己的默认") })
+	waitFor(t, tt, func() bool { return hasText(tt, "使用 claude 自己的默认") })
 	if magpieTestHasExactText(tt, "默认") {
 		t.Fatalf("页面上不应再出现「默认」徽标: %v", tt.Texts())
 	}

@@ -39,7 +39,7 @@ func TestUIReview4UserMessageMentions(t *testing.T) {
 		if snapshotCalls != 0 {
 			t.Fatalf("不含 '@' 时不应调用快照函数，实际调用 %d 次", snapshotCalls)
 		}
-		if !tt.HasText("普通提问不需要查会话") {
+		if !hasText(tt, "普通提问不需要查会话") {
 			t.Fatalf("应渲染纯文本正文，当前文案: %q", tt.Texts())
 		}
 	})
@@ -54,7 +54,7 @@ func TestUIReview4UserMessageMentions(t *testing.T) {
 		if snapshotCalls == 0 {
 			t.Fatalf("含 '@' 时应调用快照函数")
 		}
-		if !tt.HasText("@发布计划") {
+		if !hasText(tt, "@发布计划") {
 			t.Fatalf("应渲染 @发布计划 引用胶囊，当前文案: %q", tt.Texts())
 		}
 	})

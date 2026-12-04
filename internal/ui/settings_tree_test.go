@@ -203,7 +203,7 @@ func TestSettingsTreeRender_Basic(t *testing.T) {
 	tt := ui.NewTester(func() { renderSettingsTreePage(st, page) }, 1000, 800)
 
 	for _, text := range []string{"权限", "自动化防休眠", "锁定开关", "锁定", "切换自动化防休眠", "切换锁定开关"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("页面缺少文案 %q: %v", text, tt.Texts())
 		}
 	}
@@ -255,11 +255,11 @@ func TestSettingsTreeSheet_NoLinkRow(t *testing.T) {
 	tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sheet) }, 1000, 900)
 
 	for _, text := range []string{"快捷键", "按键", "目标开关"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("面板缺少文案 %q: %v", text, tt.Texts())
 		}
 	}
-	if tt.HasText("全局快捷键") || tt.HasText("⌘K") {
+	if hasText(tt, "全局快捷键") || hasText(tt, "⌘K") {
 		t.Fatalf("面板内不应出现入口行: %v", tt.Texts())
 	}
 }
@@ -298,12 +298,12 @@ func TestSettingsTree_RowVisibility(t *testing.T) {
 	}}
 	page := settingsPage{ID: "visibility", Sections: []settingsSection{section}}
 	tt := ui.NewTester(func() { renderSettingsTreePage(st, page) }, 1000, 800)
-	if tt.HasText("可见分组") || tt.HasText("设置卡片 visibility") {
+	if hasText(tt, "可见分组") || hasText(tt, "设置卡片 visibility") {
 		t.Fatal("全部隐藏时不应渲染分组或卡片")
 	}
 	showMiddle = true
 	tt = ui.NewTester(func() { renderSettingsTreePage(st, page) }, 1000, 800)
-	if !tt.HasText("中行") || tt.HasText("首行") || tt.HasText("末行") {
+	if !hasText(tt, "中行") || hasText(tt, "首行") || hasText(tt, "末行") {
 		t.Fatalf("行可见性错误: %v", tt.Texts())
 	}
 	section.Rows = append(section.Rows, setting{ID: "second", Title: "第二行", Control: ctl})
@@ -313,7 +313,7 @@ func TestSettingsTree_RowVisibility(t *testing.T) {
 	}
 	showSection = false
 	tt = ui.NewTester(func() { renderSettingsTreePage(st, page) }, 1000, 800)
-	if tt.HasText("可见分组") || tt.HasText("中行") {
+	if hasText(tt, "可见分组") || hasText(tt, "中行") {
 		t.Fatal("隐藏分组不应渲染")
 	}
 }
@@ -489,10 +489,10 @@ func TestSettingsSectionCollapsed_ToggleAndMotion(t *testing.T) {
 			if tt.FrameRequested() {
 				t.Fatal("初始静止时不应请求下一帧")
 			}
-			if !tt.HasText("高级设置") {
+			if !hasText(tt, "高级设置") {
 				t.Fatalf("缺少折叠分节标题: %v", tt.Texts())
 			}
-			if tt.HasText("折叠内开关") {
+			if hasText(tt, "折叠内开关") {
 				t.Fatalf("默认折叠分节不应显示内部行: %v", tt.Texts())
 			}
 
@@ -506,7 +506,7 @@ func TestSettingsSectionCollapsed_ToggleAndMotion(t *testing.T) {
 			if tt.FrameRequested() {
 				t.Fatal("展开动画完成后不应继续请求下一帧")
 			}
-			if !tt.HasText("折叠内开关") {
+			if !hasText(tt, "折叠内开关") {
 				t.Fatalf("点击标题后应显示内部行: %v", tt.Texts())
 			}
 
@@ -531,7 +531,7 @@ func TestSettingsSectionCollapsed_ToggleAndMotion(t *testing.T) {
 				t.Logf("after +DurBase pending=%v", tt.FrameRequested())
 				t.Fatal("收起动画完成后不应继续请求下一帧")
 			}
-			if tt.HasText("折叠内开关") {
+			if hasText(tt, "折叠内开关") {
 				t.Fatalf("收起后不应再显示内部行: %v", tt.Texts())
 			}
 		})
@@ -583,7 +583,7 @@ func TestSettingsSectionCollapsed_SearchJumpAndHighlight(t *testing.T) {
 			}, 800, 600)
 			tt.Frame()
 
-			if !tt.HasText("目标高级项") {
+			if !hasText(tt, "目标高级项") {
 				t.Fatalf("%s 命中折叠分节后应自动展开并渲染目标行: %v", mode, tt.Texts())
 			}
 			if mode == "jump" {

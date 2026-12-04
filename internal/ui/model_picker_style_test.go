@@ -77,7 +77,7 @@ func TestComposerQuotaPopoverOpensAndClosesOnOutsideClick(t *testing.T) {
 	})
 
 	// 选项可见：两个账号的窗口都在列表里。
-	if !tt.HasText("账号0") || !tt.HasText("账号1") {
+	if !hasText(tt, "账号0") || !hasText(tt, "账号1") {
 		t.Fatalf("弹层选项不可见，texts: %q", tt.Texts())
 	}
 	if _, ok := tt.Find("额度列表"); !ok {

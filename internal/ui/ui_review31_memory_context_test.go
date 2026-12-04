@@ -39,12 +39,12 @@ func TestUIReview31_MemorySimilarLoadingEmptyPath(t *testing.T) {
 	memoryPanelMu.Unlock()
 
 	tt := ui.NewTester(func() { renderMemoryModal(s) }, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("无路径提议") })
+	waitFor(t, tt, func() bool { return hasText(tt, "无路径提议") })
 
 	if err := tt.Click("查看 / 编辑"); err != nil {
 		t.Fatalf("click 查看 / 编辑 failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("没有找到相似记忆") })
+	waitFor(t, tt, func() bool { return hasText(tt, "没有找到相似记忆") })
 
 	memoryPanelMu.Lock()
 	loading := st.similarLoading
@@ -52,7 +52,7 @@ func TestUIReview31_MemorySimilarLoadingEmptyPath(t *testing.T) {
 	if loading {
 		t.Fatal("项目路径为空时 similarLoading 不应卡在 true")
 	}
-	if tt.HasText("正在检索相似记忆…") {
+	if hasText(tt, "正在检索相似记忆…") {
 		t.Fatal("项目路径为空时界面不应显示加载指示")
 	}
 }
@@ -83,7 +83,7 @@ func TestUIReview31_CreateDialogErrorsInsideCard(t *testing.T) {
 		if err := tt.Click("创建"); err != nil {
 			t.Fatalf("click 创建 failed: %v", err)
 		}
-		waitFor(t, tt, func() bool { return tt.HasText("文档名称不能为空") })
+		waitFor(t, tt, func() bool { return hasText(tt, "文档名称不能为空") })
 
 		cardBox, ok := tt.Find("context-create-card")
 		if !ok {
@@ -112,7 +112,7 @@ func TestUIReview31_CreateDialogErrorsInsideCard(t *testing.T) {
 			_, ok := tt.Find("context-create-card")
 			return ok
 		})
-		if tt.HasText("文档名称不能为空") {
+		if hasText(tt, "文档名称不能为空") {
 			t.Fatal("重新打开新建文档弹窗后应清空旧错误")
 		}
 	})
@@ -124,7 +124,7 @@ func TestUIReview31_CreateDialogErrorsInsideCard(t *testing.T) {
 		t.Cleanup(s.close)
 
 		tt, _ := openMemoryPanel(t, fake, s, view)
-		waitFor(t, tt, func() bool { return tt.HasText("新建记忆") })
+		waitFor(t, tt, func() bool { return hasText(tt, "新建记忆") })
 
 		if err := tt.Click("新建记忆"); err != nil {
 			t.Fatalf("click 新建记忆 failed: %v", err)
@@ -141,7 +141,7 @@ func TestUIReview31_CreateDialogErrorsInsideCard(t *testing.T) {
 		if err := tt.Click("加入待审"); err != nil {
 			t.Fatalf("click 加入待审 failed: %v", err)
 		}
-		waitFor(t, tt, func() bool { return tt.HasText("创建记忆失败") })
+		waitFor(t, tt, func() bool { return hasText(tt, "创建记忆失败") })
 
 		cardBox, ok := tt.Find("memory-create-card")
 		if !ok {
@@ -170,7 +170,7 @@ func TestUIReview31_CreateDialogErrorsInsideCard(t *testing.T) {
 			_, ok := tt.Find("memory-create-card")
 			return ok
 		})
-		if tt.HasText("创建记忆失败") {
+		if hasText(tt, "创建记忆失败") {
 			t.Fatal("重新打开新建记忆弹窗后应清空旧错误")
 		}
 	})
@@ -205,7 +205,7 @@ func TestUIReview31_UpdatePopoverShowsErrMsg(t *testing.T) {
 		renderUpdatePopover(s, nil, "MCode v2.0.0", "更新内容", &status)
 	}, 500, 500)
 
-	if !tt.HasText("安装失败：签名校验未通过") {
+	if !hasText(tt, "安装失败：签名校验未通过") {
 		t.Fatal("更新浮层未显示 globalAboutState.errMsg")
 	}
 }

@@ -17,7 +17,7 @@ func TestGitHubCloneReposLoadingAndRows(t *testing.T) {
 	state, view := buildRoot(NewFakeClient())
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1200, 800)
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
 	cs := getGitHubCloneState(state)
 	cs.open = true
 	cs.reposLoading = true
@@ -52,7 +52,7 @@ func TestGitHubCloneReposLoadingShowsPastedRow(t *testing.T) {
 	state, view := buildRoot(NewFakeClient())
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1200, 800)
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
 	cs := getGitHubCloneState(state)
 	cs.open = true
 	cs.search = "ada/mcode"
@@ -170,7 +170,7 @@ func TestGitHubClonePanelOpenAndClose(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1200, 800)
 
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
 
 	// 侧边栏入口收进「添加项目」浮层：先展开浮层再点克隆项
 	if err := tt.Click("添加项目"); err != nil {
@@ -181,9 +181,9 @@ func TestGitHubClonePanelOpenAndClose(t *testing.T) {
 		t.Fatalf("点击侧边栏克隆入口失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("从 GitHub 克隆")
+		return hasText(tt, "从 GitHub 克隆")
 	})
-	if !tt.HasText("尚未选择目录") || !tt.HasText("从 GitHub 克隆") {
+	if !hasText(tt, "尚未选择目录") || !hasText(tt, "从 GitHub 克隆") {
 		t.Fatalf("克隆面板缺少目录提示或标题: %q", tt.Texts())
 	}
 
@@ -203,7 +203,7 @@ func TestGitHubClonePanelOpenAndClose(t *testing.T) {
 		t.Fatalf("点击关闭按钮失败: %v", err)
 	}
 	tt.Frame()
-	if tt.HasText("从 GitHub 克隆") {
+	if hasText(tt, "从 GitHub 克隆") {
 		t.Fatalf("关闭后不应再渲染克隆面板")
 	}
 	if cs.open {
@@ -220,7 +220,7 @@ func TestGitHubClonePanelValidation(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1200, 800)
 
-	waitFor(t, tt, func() bool { return tt.HasText("测试会话1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
 	openGitHubClonePanel(state)
 	tt.Frame()
 	cs := getGitHubCloneState(state)
@@ -232,7 +232,7 @@ func TestGitHubClonePanelValidation(t *testing.T) {
 	if err := tt.Click("克隆"); err != nil {
 		t.Fatalf("点击克隆失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("请输入 Git URL 或 owner/repo") })
+	waitFor(t, tt, func() bool { return hasText(tt, "请输入 Git URL 或 owner/repo") })
 
 	// 未选择目录（按钮此时禁用，直接调用启动函数覆盖该分支）
 	cs.search = "ada/mcode"
@@ -254,7 +254,7 @@ func TestGitHubClonePanelValidation(t *testing.T) {
 	if err := tt.Click("克隆"); err != nil {
 		t.Fatalf("点击克隆失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("目标目录已存在：") })
+	waitFor(t, tt, func() bool { return hasText(tt, "目标目录已存在：") })
 	if cs.cloning {
 		t.Fatalf("目标目录冲突时不应进入克隆中状态")
 	}
@@ -269,7 +269,7 @@ func TestGitHubClonePanelOpensFromEmptyState(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1200, 800)
 
-	waitFor(t, tt, func() bool { return tt.HasText(" 中构建什么？") })
+	waitFor(t, tt, func() bool { return hasText(tt, " 中构建什么？") })
 
 	// 收起侧边栏，确保点到的是空态浮层里的入口
 	tt.Key(ui.Cmd, ui.KeyB)
@@ -286,7 +286,7 @@ func TestGitHubClonePanelOpensFromEmptyState(t *testing.T) {
 		t.Fatalf("点击浮层克隆入口失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("从 GitHub 克隆")
+		return hasText(tt, "从 GitHub 克隆")
 	})
 	if cs := getGitHubCloneState(state); cs == nil || !cs.open {
 		t.Fatalf("空态入口应打开克隆面板")

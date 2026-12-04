@@ -216,7 +216,7 @@ func TestBrowserServerProbeChangesInvalidateWithoutTicks(t *testing.T) {
 	tester.Frame()
 	tester.Advance(time.Second)
 	deadline := time.Now().Add(3 * time.Second)
-	for !tester.HasText(srv.URL) {
+	for !hasText(tester, srv.URL) {
 		// 第一次结果变化允许一次重绘，先把候选渲染与入场动画推进完。
 		if tester.FrameRequested() {
 			tester.Advance(time.Second)

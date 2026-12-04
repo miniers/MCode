@@ -262,7 +262,7 @@ func TestFileTreeDragMoveIntoDir(t *testing.T) {
 	s.openFileManagerFile(threadID, "a.txt", true)
 	waitForFileManagerText(t, tt, s, "a.txt", "alpha")
 	s.showFileManagerList()
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") && tt.HasText("sub") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") && hasText(tt, "sub") })
 
 	from := mustFindRect(t, tt, "a.txt")
 	to := mustFindRect(t, tt, "sub")
@@ -273,7 +273,7 @@ func TestFileTreeDragMoveIntoDir(t *testing.T) {
 		return len(calls) == 1 && calls[0].Path == "a.txt" && calls[0].NewPath == "sub/a.txt"
 	})
 	waitFor(t, tt, func() bool {
-		return treeOpenForTest(s)["sub"] && tt.HasText("a.txt") && tt.HasText("b.go")
+		return treeOpenForTest(s)["sub"] && hasText(tt, "a.txt") && hasText(tt, "b.go")
 	})
 
 	if tabs := fileManagerTabPaths(s); !slices.Equal(tabs, []string{"sub/a.txt"}) {
@@ -372,7 +372,7 @@ func TestFileTreeDragMoveRejected(t *testing.T) {
 	openSet := st.tree.open
 	fileManagerMu.Unlock()
 	openSet.Add("sub")
-	waitFor(t, tt, func() bool { return tt.HasText("sub") && tt.HasText("inner") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sub") && hasText(tt, "inner") })
 
 	from := mustFindRect(t, tt, "sub")
 	to := mustFindRect(t, tt, "inner")
@@ -392,7 +392,7 @@ func TestFileTreeDragMoveRejected(t *testing.T) {
 	if calls := renameOpCalls(fake); len(calls) != 0 {
 		t.Fatalf("非法目标不应调用 FilesRename，得到 %v", calls)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("不可移入自身或子目录") })
+	waitFor(t, tt, func() bool { return hasText(tt, "不可移入自身或子目录") })
 }
 
 func TestFileTreeDragHoverExpands(t *testing.T) {
@@ -410,8 +410,8 @@ func TestFileTreeDragHoverExpands(t *testing.T) {
 	client := newMoveOpsTestClient(fake, tree)
 	s, tt := openFileTreeForTest(t, client)
 	t.Cleanup(s.close)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") && tt.HasText("sub") })
-	if tt.HasText("b.go") {
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") && hasText(tt, "sub") })
+	if hasText(tt, "b.go") {
 		t.Fatal("初始折叠目录下不应提前显示 b.go")
 	}
 
@@ -424,12 +424,12 @@ func TestFileTreeDragHoverExpands(t *testing.T) {
 	tt.MoveTo(ui.Point{X: tx, Y: ty})
 
 	tt.Advance(200 * time.Millisecond)
-	if tt.HasText("b.go") {
+	if hasText(tt, "b.go") {
 		t.Fatal("悬停未满 600ms 时不应展开目录")
 	}
 
 	tt.Advance(450 * time.Millisecond)
-	waitFor(t, tt, func() bool { return tt.HasText("b.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "b.go") })
 
 	tt.Release(ui.Point{X: tx, Y: ty})
 	waitFor(t, tt, func() bool { return len(renameOpCalls(fake)) == 1 })
@@ -463,7 +463,7 @@ func TestFileTreeDragPartialFailureShowsToast(t *testing.T) {
 	client.failErr = errors.New("permission denied")
 	s, tt := openFileTreeForTest(t, client)
 	t.Cleanup(s.close)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") && tt.HasText("c.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") && hasText(tt, "c.txt") })
 
 	st := getFileManagerState(s)
 	fileManagerMu.Lock()
@@ -476,6 +476,6 @@ func TestFileTreeDragPartialFailureShowsToast(t *testing.T) {
 	dragElementToElement(tt, mustFindRect(t, tt, "a.txt"), mustFindRect(t, tt, "sub"))
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("已移动 1 项，c.txt 失败：permission denied")
+		return hasText(tt, "已移动 1 项，c.txt 失败：permission denied")
 	})
 }

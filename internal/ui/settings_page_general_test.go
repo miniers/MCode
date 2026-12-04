@@ -41,7 +41,7 @@ func TestSettingsPageGeneral_Tree(t *testing.T) {
 		"在菜单栏显示 MCode 图标与运行中会话数，重启后生效",
 		"在任意应用中唤起窗口，重启后生效",
 	} {
-		if tt.HasText(desc) {
+		if hasText(tt, desc) {
 			t.Fatalf("通用页不该再有说明句 %q", desc)
 		}
 	}
@@ -65,7 +65,7 @@ func TestSettingsPageGeneral_Tree(t *testing.T) {
 		open := st.openSheet
 		st.mu.Unlock()
 		// 面板里才有分组里的快捷键行与「全部恢复默认」，页面只剩入口那两行。
-		return open == "shortcuts" && tt.HasText("新建会话") && tt.HasText("全部恢复默认")
+		return open == "shortcuts" && hasText(tt, "新建会话") && hasText(tt, "全部恢复默认")
 	})
 }
 
@@ -91,7 +91,7 @@ func TestSettingsGeneral_AboutFooter(t *testing.T) {
 	client := &generalAboutClient{&fakeUpdateClient{FakeClient: NewFakeClient(), version: "9.8.7"}}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(client))
 	general := ui.NewTester(func() { renderPageGeneral(st) }, 1000, 3000)
-	if general.HasText("版本号") || general.HasText("检查更新") {
+	if hasText(general, "版本号") || hasText(general, "检查更新") {
 		t.Fatal("通用页不应显示关于信息")
 	}
 	tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 3000)
@@ -100,7 +100,7 @@ func TestSettingsGeneral_AboutFooter(t *testing.T) {
 			t.Fatalf("%q 出现 %d 次", text, n)
 		}
 	}
-	if !tt.HasText("检查更新") || !tt.HasText("导出…") {
+	if !hasText(tt, "检查更新") || !hasText(tt, "导出…") {
 		t.Fatalf("关于操作不可达: %v", tt.Texts())
 	}
 }
@@ -184,25 +184,25 @@ func TestSettings_PermissionModeDisplayFollowsEditWhenNotLocked(t *testing.T) {
 	tt := ui.NewTester(Root(fake, WithSettings(dataDir, nil), WithLaunchMode(config.ModeFullAccess)), 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 	if err := tt.Click("设置"); err != nil {
 		t.Fatalf("click '设置' failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("默认权限") && tt.HasText("完全访问")
+		return hasText(tt, "默认权限") && hasText(tt, "完全访问")
 	})
 
 	if err := tt.Click("完全访问"); err != nil {
 		t.Fatalf("open permission picker failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("监督") })
+	waitFor(t, tt, func() bool { return hasText(tt, "监督") })
 	if err := tt.Click("监督"); err != nil {
 		t.Fatalf("click option '监督' failed: %v", err)
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("监督") && !tt.HasText("完全访问")
+		return hasText(tt, "监督") && !hasText(tt, "完全访问")
 	})
 }
 
@@ -213,15 +213,15 @@ func TestSettings_PermissionModeDisplayUsesLaunchModeWhenLocked(t *testing.T) {
 	tt := ui.NewTester(Root(fake, WithSettings(dataDir, locked), WithLaunchMode(config.ModeReadOnly)), 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 	if err := tt.Click("设置"); err != nil {
 		t.Fatalf("click '设置' failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("默认权限") && tt.HasText("只读") && tt.HasText("由启动参数指定（当前："+config.ModeReadOnly+"）")
+		return hasText(tt, "默认权限") && hasText(tt, "只读") && hasText(tt, "由启动参数指定（当前："+config.ModeReadOnly+"）")
 	})
-	if tt.HasText("完全访问") {
+	if hasText(tt, "完全访问") {
 		t.Fatalf("锁定时不应显示磁盘默认的完全访问: %v", tt.Texts())
 	}
 }

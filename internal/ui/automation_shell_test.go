@@ -72,7 +72,7 @@ func TestAutomationShellEscape(t *testing.T) {
 
 func TestAutomationShellLeaveDiscardRunsNextOnce(t *testing.T) {
 	tt, s := newWorkspaceTester(t, NewFakeClient(), "automations")
-	waitFor(t, tt, func() bool { return tt.HasText("此项目没有自动化") || tt.HasText("还没有自动化") })
+	waitFor(t, tt, func() bool { return hasText(tt, "此项目没有自动化") || hasText(tt, "还没有自动化") })
 	requestNewAutomation(s, "p1", nil)
 	waitFor(t, tt, func() bool { return tt.Focused("automation-name-input") })
 	tt.Type("草稿")
@@ -81,7 +81,7 @@ func TestAutomationShellLeaveDiscardRunsNextOnce(t *testing.T) {
 	if prepareAutomationLeave(s, next) {
 		t.Fatal("草稿未阻止离开")
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("继续编辑") })
+	waitFor(t, tt, func() bool { return hasText(tt, "继续编辑") })
 	if err := tt.Click("继续编辑"); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestAutomationShellLeaveDiscardRunsNextOnce(t *testing.T) {
 	if prepareAutomationLeave(s, next) {
 		t.Fatal("草稿未阻止离开")
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("放弃") })
+	waitFor(t, tt, func() bool { return hasText(tt, "放弃") })
 	if err := tt.Click("放弃"); err != nil {
 		t.Fatal(err)
 	}
@@ -138,11 +138,11 @@ func TestAutomationVisualEmptyStates(t *testing.T) {
 				renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: tc.scope, SearchText: tc.search})
 			}, 800, 600)
 			tt.Frame()
-			if !tt.HasText(tc.want) {
+			if !hasText(tt, tc.want) {
 				t.Fatalf("缺少 %s", tc.want)
 			}
 			for _, text := range []string{"还没有自动化", "此项目没有自动化", "无匹配结果", "正在加载自动化…", "读取失败"} {
-				if text != tc.want && tt.HasText(text) {
+				if text != tc.want && hasText(tt, text) {
 					t.Fatalf("错误显示 %s", text)
 				}
 			}

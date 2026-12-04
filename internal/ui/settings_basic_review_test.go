@@ -45,7 +45,7 @@ func TestArchiveRefreshErrorVisibleAfterLoaded(t *testing.T) {
 	if _, ok := tt.Find("row-archive-load-error"); !ok {
 		t.Fatalf("已加载且存在 loadErr 时应显示错误行 row-archive-load-error，实际文本: %v", tt.Texts())
 	}
-	if !tt.HasText("已归档会话一") {
+	if !hasText(tt, "已归档会话一") {
 		t.Fatalf("已加载且刷新失败时应保留列表显示，实际文本: %v", tt.Texts())
 	}
 }
@@ -82,7 +82,7 @@ func TestStorageRescanErrorVisibleAfterLoaded(t *testing.T) {
 	if _, ok := tt.Find("storage-scan-error-row"); !ok {
 		t.Fatalf("已加载且重扫失败时应显示错误行 storage-scan-error-row，实际文本: %v", tt.Texts())
 	}
-	if !tt.HasText("已删会话残留") {
+	if !hasText(tt, "已删会话残留") {
 		t.Fatalf("已加载且重扫失败时应同时显示存储列表，实际文本: %v", tt.Texts())
 	}
 }

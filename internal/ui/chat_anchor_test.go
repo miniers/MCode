@@ -306,7 +306,7 @@ func TestChatAnchorPinsSentMessage(t *testing.T) {
 		cfg.Session.PinSentMessage = &pin
 		setChatSettings(cs, &SettingsState{cfg: cfg})
 	}), 1000, 700)
-	waitFor(t, tt, func() bool { return s != nil && tt.HasText("回答12") })
+	waitFor(t, tt, func() bool { return s != nil && hasText(tt, "回答12") })
 
 	if !s.chatList.FollowEnd() {
 		t.Fatalf("没发送时应当跟随到底")
@@ -490,7 +490,7 @@ func TestJumpToLatestScrollsSmoothly(t *testing.T) {
 
 		var s *chatState
 		tt := ui.NewTester(Root(fake, func(cs *chatState) { s = cs }), 1000, 700)
-		waitFor(t, tt, func() bool { return s != nil && tt.HasText("消息-79") })
+		waitFor(t, tt, func() bool { return s != nil && hasText(tt, "消息-79") })
 
 		// 滚到顶部并等入场过渡停稳，确认未到底。
 		tt.Scroll(ui.Point{X: 600, Y: 300}, 0, -100000)

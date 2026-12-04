@@ -16,7 +16,7 @@ func TestSettingsWindowShell(t *testing.T) {
 	if !ok || root.X != 0 || root.Y != 0 || root.W != 640 || root.H != 420 {
 		t.Fatalf("设置窗口应铺满内容区：%+v", root)
 	}
-	if tt.HasText("返回") {
+	if hasText(tt, "返回") {
 		t.Fatal("设置导航仍显示返回")
 	}
 }

@@ -12,7 +12,7 @@ func TestMemoryCreateFormAndCancel(t *testing.T) {
 	s, view := buildRoot(fake)
 	t.Cleanup(s.close)
 	tt, path := openMemoryPanel(t, fake, s, view)
-	waitFor(t, tt, func() bool { return tt.HasText("新建记忆") })
+	waitFor(t, tt, func() bool { return hasText(tt, "新建记忆") })
 	if err := tt.Click("新建记忆"); err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestContextCloseConfirmationEscapeOrder(t *testing.T) {
 		renderContextModal(s)
 	}, 1000, 700)
 	tt.Key(0, ui.KeyEscape)
-	waitFor(t, tt, func() bool { return tt.HasText("保存这次编辑？") })
+	waitFor(t, tt, func() bool { return hasText(tt, "保存这次编辑？") })
 	if st := lockedContextPanelCopy(cp); !st.open || !st.leaveOpen || !st.dirty {
 		t.Fatal("关闭未保存文档时没有保留面板和确认框")
 	}
@@ -149,7 +149,7 @@ func TestFileOperationEnterOnceAndErrorKeepsDialog(t *testing.T) {
 	}
 	tt.Type("example.txt")
 	tt.Key(0, ui.KeyEnter)
-	waitFor(t, tt, func() bool { return tt.HasText("创建失败") })
+	waitFor(t, tt, func() bool { return hasText(tt, "创建失败") })
 	if calls := fake.FileOpCalls(); len(calls) != 1 || calls[0].Path != "example.txt" {
 		t.Fatalf("Enter 提交次数或路径错误：%v", calls)
 	}

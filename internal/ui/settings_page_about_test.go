@@ -110,14 +110,14 @@ func TestAboutDataDirMigrationError(t *testing.T) {
 	st := NewSettingsState(old, nil, nil)
 	tt := ui.NewTester(func() { renderAboutDataDirValue(st) }, 800, 200)
 	tt.Frame()
-	if !tt.HasText(old) || !tt.HasText("迁移失败："+err.Error()) {
+	if !hasText(tt, old) || !hasText(tt, "迁移失败："+err.Error()) {
 		t.Fatalf("应在数据目录下显示迁移错误: %v", tt.Texts())
 	}
 	if _, err := datadir.ApplyPending(); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if tt.HasText("迁移失败：" + err.Error()) {
+	if hasText(tt, "迁移失败："+err.Error()) {
 		t.Fatal("错误清除后不应显示迁移失败")
 	}
 	if _, ok := tt.Find("about-data-dir-path"); ok {
@@ -180,8 +180,8 @@ func TestAboutInstallUpdate(t *testing.T) {
 	}}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fc))
 	tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
-	waitFor(t, tt, func() bool { return tt.HasText("更新并重启") })
-	if _, ok := tt.Find("更新并重启"); !ok || tt.HasText("前往下载页") {
+	waitFor(t, tt, func() bool { return hasText(tt, "更新并重启") })
+	if _, ok := tt.Find("更新并重启"); !ok || hasText(tt, "前往下载页") {
 		t.Fatal("可安装更新应显示更新按钮而不是下载页")
 	}
 	globalAboutState.mu.Lock()
@@ -317,11 +317,11 @@ func TestSettingsPageAbout_VersionRowLoadsOnce(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fc))
 	tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
 
-	waitFor(t, tt, func() bool { return tt.HasText("版本号") && tt.HasText("3.2.1") })
+	waitFor(t, tt, func() bool { return hasText(tt, "版本号") && hasText(tt, "3.2.1") })
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
-	if !tt.HasText("版本号") || !tt.HasText("3.2.1") {
+	if !hasText(tt, "版本号") || !hasText(tt, "3.2.1") {
 		t.Fatalf("版本号行应持续可见: %v", tt.Texts())
 	}
 	if calls != 1 {
@@ -335,7 +335,7 @@ func TestSettingsAbout_BackgroundUpdate(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fc))
 	tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("发现新版本 v1.1.0") && tt.HasText("前往下载页") && tt.HasText("自动检查更新")
+		return hasText(tt, "发现新版本 v1.1.0") && hasText(tt, "前往下载页") && hasText(tt, "自动检查更新")
 	})
 	if fc.calls != 0 {
 		t.Fatal("后台结果不应触发手动检查")
@@ -399,7 +399,7 @@ func TestSettingsAbout_CheckUpdateRow(t *testing.T) {
 	tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("1.2.3") && tt.HasText("检查更新")
+		return hasText(tt, "1.2.3") && hasText(tt, "检查更新")
 	})
 
 	checkBtn, ok := tt.AccessByRole(ui.RoleButton, "检查更新")
@@ -409,7 +409,7 @@ func TestSettingsAbout_CheckUpdateRow(t *testing.T) {
 	tt.ClickAt(ui.Point{X: checkBtn.Bounds.X + checkBtn.Bounds.W/2, Y: checkBtn.Bounds.Y + checkBtn.Bounds.H/2})
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("发现新版本 v1.2.4") && tt.HasText("前往下载页")
+		return hasText(tt, "发现新版本 v1.2.4") && hasText(tt, "前往下载页")
 	})
 }
 
@@ -436,7 +436,7 @@ func TestUIReview14_AboutButtonsAndChangelogA11y(t *testing.T) {
 	label := "版本 " + firstVer
 	waitFor(t, tt, func() bool {
 		_, ok := tt.AccessNamed(label)
-		return ok && tt.HasText("检查更新") && tt.HasText("导出…") && tt.HasText("更改…")
+		return ok && hasText(tt, "检查更新") && hasText(tt, "导出…") && hasText(tt, "更改…")
 	})
 	if _, ok := tt.AccessNamed("about-changelog-header-" + firstVer); ok {
 		t.Fatal("更新日志行无障碍标签不应暴露内部 key")
@@ -517,7 +517,7 @@ func TestAboutCLIInstall(t *testing.T) {
 	tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("命令行工具") && tt.HasText("安装 mcode 命令")
+		return hasText(tt, "命令行工具") && hasText(tt, "安装 mcode 命令")
 	})
 
 	clickInstall := func() {
@@ -545,7 +545,7 @@ func TestAboutCLIInstall(t *testing.T) {
 
 	waitFor(t, tt, func() bool {
 		btn, ok := tt.AccessByRole(ui.RoleButton, "安装 mcode 命令")
-		return ok && !btn.Disabled && tt.HasText("已安装到 "+installedPath)
+		return ok && !btn.Disabled && hasText(tt, "已安装到 "+installedPath)
 	})
 	mu.Lock()
 	if gotExe != fakeExe {
@@ -567,9 +567,9 @@ func TestAboutCLIInstall(t *testing.T) {
 		msg := globalAboutState.cliMsg
 		errText := globalAboutState.cliErr
 		globalAboutState.mu.Unlock()
-		return !installing && msg == "" && errText == "" && !tt.HasText("已安装到 "+installedPath)
+		return !installing && msg == "" && errText == "" && !hasText(tt, "已安装到 "+installedPath)
 	})
-	if tt.HasText(clishim.ErrCanceled.Error()) {
+	if hasText(tt, clishim.ErrCanceled.Error()) {
 		t.Fatalf("取消授权不应显示错误文本: %v", tt.Texts())
 	}
 
@@ -581,7 +581,7 @@ func TestAboutCLIInstall(t *testing.T) {
 	clickInstall()
 	<-called
 	waitFor(t, tt, func() bool {
-		return tt.HasText("permission denied")
+		return hasText(tt, "permission denied")
 	})
 
 	if aboutFooterRowVisible("row-about-cli", true, true, false) {

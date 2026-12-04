@@ -32,7 +32,7 @@ func TestMCP_UnifiedListAndDetail(t *testing.T) {
 	if err := tt.Click("打开 MCP 服务 pi:global:shared-service"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("只读 · 外部配置") && tt.HasText("shared-tool") })
+	waitFor(t, tt, func() bool { return hasText(tt, "只读 · 外部配置") && hasText(tt, "shared-tool") })
 	for _, label := range []string{"切换启用 shared-service", "切换shared-service", "登录", "删除服务", "编辑", "全部工具可用"} {
 		if _, ok := tt.Find(label); ok {
 			t.Fatalf("只读服务不应显示 %q", label)
@@ -45,7 +45,7 @@ func TestMCP_UnifiedListAndDetail(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("登录") && tt.HasText("shared-tool") && tt.HasText("新会话与批量策略")
+		return hasText(tt, "登录") && hasText(tt, "shared-tool") && hasText(tt, "新会话与批量策略")
 	})
 	if err := tt.Click("切换禁用 shared-tool"); err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestMCP_UnifiedListAndDetail(t *testing.T) {
 	if err := tt.Click("新会话与批量策略"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("新会话默认启用") })
+	waitFor(t, tt, func() bool { return hasText(tt, "新会话默认启用") })
 	if err := tt.Click("切换shared-service"); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestMCP_UnifiedListAndDetail(t *testing.T) {
 	if err := tt.Click("登录"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("已登录") })
+	waitFor(t, tt, func() bool { return hasText(tt, "已登录") })
 }
 
 func TestMCP_AddSheet(t *testing.T) {
@@ -79,12 +79,12 @@ func TestMCP_AddSheet(t *testing.T) {
 	tt := ui.NewTester(Root(NewFakeClient(), WithSettings(dataDir, nil)), 1200, 6000)
 	openMCPPage(t, tt)
 	openMCPAddSheet(t, tt)
-	waitFor(t, tt, func() bool { return tt.HasText("手动填写") && tt.HasText("编辑搜索预设") })
+	waitFor(t, tt, func() bool { return hasText(tt, "手动填写") && hasText(tt, "编辑搜索预设") })
 	if err := tt.Click("编辑搜索预设"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("fetch")
-	waitFor(t, tt, func() bool { return tt.HasText("Fetch") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Fetch") })
 	if err := tt.Click("添加"); err != nil {
 		t.Fatal(err)
 	}
@@ -102,15 +102,15 @@ func TestMCP_AddSheet(t *testing.T) {
 		return false
 	})
 	// 等后台 startMCPToolProbe 跑完再离开当前页，避免清理 DefaultToolLister 时仍在探测。
-	waitFor(t, tt, func() bool { return tt.HasText("已连接 · 0 个工具") })
+	waitFor(t, tt, func() bool { return hasText(tt, "已连接 · 0 个工具") })
 	if err := tt.Click("手动填写"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("编辑服务名称") })
+	waitFor(t, tt, func() bool { return hasText(tt, "编辑服务名称") })
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("服务名称不能为空") })
+	waitFor(t, tt, func() bool { return hasText(tt, "服务名称不能为空") })
 	if err := tt.Click("编辑服务名称"); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestMCP_AddSheet(t *testing.T) {
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("执行命令不能为空") })
+	waitFor(t, tt, func() bool { return hasText(tt, "执行命令不能为空") })
 	if err := tt.Click("编辑执行命令"); err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestMCP_AddSheet(t *testing.T) {
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("manual-service") })
+	waitFor(t, tt, func() bool { return hasText(tt, "manual-service") })
 	servers, err := agentconf.ScanMCP(opts)
 	if err != nil {
 		t.Fatal(err)

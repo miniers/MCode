@@ -27,13 +27,13 @@ func TestTurnChecklist_FinishedAndRunningHeaders(t *testing.T) {
 	finished := turnChecklistFinishedMessages()
 	tt := newTurnHeaderUsageTester(t, finished, map[int]TokenUsage{1: {Input: 100, Output: 50, DurationMs: 12000}}, "3/3")
 
-	if !tt.HasText("用时 12s") || !tt.HasText("3/3") {
+	if !hasText(tt, "用时 12s") || !hasText(tt, "3/3") {
 		t.Fatalf("结束态回合头缺少用时或步骤入口: %v", tt.Texts())
 	}
-	if tt.HasText("读仓库") || tt.HasText("go build") {
+	if hasText(tt, "读仓库") || hasText(tt, "go build") {
 		t.Fatalf("默认状态不应提前展开清单或用时折叠体: %v", tt.Texts())
 	}
-	if tt.HasText("待办清单") {
+	if hasText(tt, "待办清单") {
 		t.Fatalf("新清单卡片不应保留旧标题行: %v", tt.Texts())
 	}
 
@@ -41,27 +41,27 @@ func TestTurnChecklist_FinishedAndRunningHeaders(t *testing.T) {
 	clickText(t, tt, "展开步骤清单，已完成 3/3 步")
 	tt.Advance(motionUnfold + 40*time.Millisecond)
 	for _, step := range []string{"读仓库", "改实现", "跑验证"} {
-		if !tt.HasText(step) {
+		if !hasText(tt, step) {
 			t.Fatalf("展开清单后缺少 %q: %v", step, tt.Texts())
 		}
 	}
-	if tt.HasText("go build") {
+	if hasText(tt, "go build") {
 		t.Fatalf("点击步骤入口不应触发「用时」折叠体展开: %v", tt.Texts())
 	}
 
 	// 再点步骤入口收起清单，然后点击「用时 12s」确认折叠体内不再有 todo 卡片。
 	clickText(t, tt, "收起步骤清单，已完成 3/3 步")
 	tt.Advance(motionUnfold + 40*time.Millisecond)
-	if tt.HasText("读仓库") {
+	if hasText(tt, "读仓库") {
 		t.Fatalf("收起清单后不应再显示步骤: %v", tt.Texts())
 	}
 
 	clickText(t, tt, "用时 12s")
 	tt.Advance(motionUnfold + 40*time.Millisecond)
-	if !tt.HasText("go build") {
+	if !hasText(tt, "go build") {
 		t.Fatalf("点开用时折叠体后应看到命令调用: %v", tt.Texts())
 	}
-	if tt.HasText("读仓库") || tt.HasText("TodoWrite") {
+	if hasText(tt, "读仓库") || hasText(tt, "TodoWrite") {
 		t.Fatalf("用时折叠体内不应再出现 todo 卡片或工具胶囊: %v", tt.Texts())
 	}
 
@@ -74,14 +74,14 @@ func TestTurnChecklist_FinishedAndRunningHeaders(t *testing.T) {
 	}
 	runTT := newTurnHeaderRunningTester(t, runningMsgs, "1/3")
 	runTT.Advance(motionUnfold + 40*time.Millisecond)
-	if !runTT.HasText("已处理") || !runTT.HasText("1/3") {
+	if !hasText(runTT, "已处理") || !hasText(runTT, "1/3") {
 		t.Fatalf("运行态回合头应显示计时与步骤入口: %v", runTT.Texts())
 	}
 	if _, ok := runTT.Find("展开步骤清单，已完成 1/3 步"); !ok {
 		t.Fatalf("运行态步骤入口默认应处于收起态: %v", runTT.Texts())
 	}
 	for _, step := range []string{"步骤一", "步骤三"} {
-		if runTT.HasText(step) {
+		if hasText(runTT, step) {
 			t.Fatalf("运行态清单卡片默认应收起，不应显示 %q: %v", step, runTT.Texts())
 		}
 	}
@@ -89,14 +89,14 @@ func TestTurnChecklist_FinishedAndRunningHeaders(t *testing.T) {
 	clickText(t, runTT, "展开步骤清单，已完成 1/3 步")
 	runTT.Advance(motionUnfold + 40*time.Millisecond)
 	for _, step := range []string{"步骤一", "步骤二", "步骤三"} {
-		if !runTT.HasText(step) {
+		if !hasText(runTT, step) {
 			t.Fatalf("点击展开后运行态清单应显示 %q: %v", step, runTT.Texts())
 		}
 	}
 	clickText(t, runTT, "收起步骤清单，已完成 1/3 步")
 	runTT.Advance(motionUnfold + 40*time.Millisecond)
 	for _, step := range []string{"步骤一", "步骤三"} {
-		if runTT.HasText(step) {
+		if hasText(runTT, step) {
 			t.Fatalf("点击收起后运行态清单应收起: %v", runTT.Texts())
 		}
 	}
@@ -111,7 +111,7 @@ func TestTurnChecklistRunningCollapsedByDefault(t *testing.T) {
 	}
 	tt := newTurnHeaderRunningTester(t, msgs, "1/3")
 	tt.Advance(motionUnfold + 40*time.Millisecond)
-	if !tt.HasText("1/3") {
+	if !hasText(tt, "1/3") {
 		t.Fatalf("运行中回合头应显示 1/3: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("展开步骤清单，已完成 1/3 步"); !ok {
@@ -120,7 +120,7 @@ func TestTurnChecklistRunningCollapsedByDefault(t *testing.T) {
 	if _, ok := tt.Find("待办进度 1/3"); !ok {
 		t.Fatalf("运行中应同时显示输入区待办进度胶囊: %v", tt.Texts())
 	}
-	if tt.HasText("步骤一") || tt.HasText("步骤三") {
+	if hasText(tt, "步骤一") || hasText(tt, "步骤三") {
 		t.Fatalf("运行中清单卡片默认不应展开: %v", tt.Texts())
 	}
 
@@ -130,7 +130,7 @@ func TestTurnChecklistRunningCollapsedByDefault(t *testing.T) {
 		t.Fatalf("点击入口后应切换为收起状态文案: %v", tt.Texts())
 	}
 	for _, step := range []string{"步骤一", "步骤二", "步骤三"} {
-		if !tt.HasText(step) {
+		if !hasText(tt, step) {
 			t.Fatalf("点入口后应展开清单并显示 %q: %v", step, tt.Texts())
 		}
 	}
@@ -225,7 +225,7 @@ func TestTurnChecklist_NoNextFrameAfterAnimationSettles(t *testing.T) {
 			fake.messages["t1"] = msgs
 			_, view := buildRoot(fake)
 			tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{ReduceMotion: reduced})
-			waitFor(t, tt, func() bool { return tt.HasText("1/3") })
+			waitFor(t, tt, func() bool { return hasText(tt, "1/3") })
 
 			// 静止时不应有帧在跑。
 			for i := 0; i < 30; i++ {
@@ -252,7 +252,7 @@ func TestTurnChecklist_NoNextFrameAfterAnimationSettles(t *testing.T) {
 					t.Fatal("展开动画结束后不应继续请求下一帧")
 				}
 			}
-			if !tt.HasText("已完成项") || !tt.HasText("待处理项") {
+			if !hasText(tt, "已完成项") || !hasText(tt, "待处理项") {
 				t.Fatalf("展开后应显示清单项: %v", tt.Texts())
 			}
 
@@ -272,7 +272,7 @@ func TestTurnChecklist_NoNextFrameAfterAnimationSettles(t *testing.T) {
 					t.Fatal("收起动画结束后不应继续请求下一帧")
 				}
 			}
-			if tt.HasText("已完成项") || tt.HasText("待处理项") {
+			if hasText(tt, "已完成项") || hasText(tt, "待处理项") {
 				t.Fatalf("收起后不应再显示清单项: %v", tt.Texts())
 			}
 		})
@@ -298,10 +298,10 @@ func TestTurnChecklistChip(t *testing.T) {
 			fake.messages["t1"] = msgs
 			_, view := buildRoot(fake)
 			tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{ReduceMotion: reduced})
-			waitFor(t, tt, func() bool { return tt.HasText("2/4") })
+			waitFor(t, tt, func() bool { return hasText(tt, "2/4") })
 
 			// 入口只剩 done/total：没有 › 文字，也没有「步」字。
-			if tt.HasText("›") {
+			if hasText(tt, "›") {
 				t.Fatalf("清单入口不应再有 › 文字: %v", tt.Texts())
 			}
 			// Texts() 也包含无障碍 Label「展开步骤清单，已完成 2/4 步」，它按约定保留「步」，所以只查可见文字。
@@ -341,11 +341,11 @@ func TestTurnChecklistChip(t *testing.T) {
 				tt.Frame()
 			}
 			for _, step := range []string{"读仓库", "改实现", "跑验证", "收尾"} {
-				if !tt.HasText(step) {
+				if !hasText(tt, step) {
 					t.Fatalf("展开清单后缺少 %q: %v", step, tt.Texts())
 				}
 			}
-			if tt.HasText("go build") {
+			if hasText(tt, "go build") {
 				t.Fatalf("点清单入口不应展开工作过程: %v", tt.Texts())
 			}
 			if tt.FrameRequested() {

@@ -50,7 +50,7 @@ func Test供应商面板_正文高度贴合且不显示空底栏(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		sheet, _ := settingsTreeSheetState(st)
 		kind, id := currentProviderSheet(st)
-		return sheet == "provider" && kind == "cli" && id == "claude" && tt.HasText("可执行文件路径")
+		return sheet == "provider" && kind == "cli" && id == "claude" && hasText(tt, "可执行文件路径")
 	})
 	for i := 0; i < 5; i++ {
 		tt.Frame()
@@ -72,7 +72,7 @@ func Test供应商面板_预设供应商显示底栏(t *testing.T) {
 	openProviderSheet(st, "preset", "deepseek")
 	waitFor(t, tt, func() bool {
 		_, ok := tt.Find("面板操作栏 供应商")
-		return ok && tt.HasText("密钥（API Key）")
+		return ok && hasText(tt, "密钥（API Key）")
 	})
 }
 
@@ -99,7 +99,7 @@ func Test供应商面板_接口供应商保留操作栏(t *testing.T) {
 			tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sh) }, 1200, 1000)
 			waitFor(t, tt, func() bool {
 				_, ok := tt.Find("面板操作栏 供应商")
-				return ok && tt.HasText("保存")
+				return ok && hasText(tt, "保存")
 			})
 		})
 	}
@@ -169,7 +169,7 @@ func Test供应商面板_用户高度优先于内容高度(t *testing.T) {
 	clickProviderDetailTabForTest(t, tt, "claude", "")
 	waitFor(t, tt, func() bool {
 		_, ok := tt.Find("设置面板 供应商")
-		return ok && tt.HasText("可执行文件路径")
+		return ok && hasText(tt, "可执行文件路径")
 	})
 	modalDragStateFor("settings-sheet-provider").rh.Set(600)
 	for i := 0; i < 5; i++ {

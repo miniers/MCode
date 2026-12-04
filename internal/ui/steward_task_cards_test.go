@@ -118,7 +118,7 @@ func TestStewardTaskChipsOpen(t *testing.T) {
 		renderStewardTaskChips(s, "tasks", tasks)
 	}, 500, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	for _, task := range tasks {
-		if !tt.HasText(task.Title) {
+		if !hasText(tt, task.Title) {
 			t.Fatalf("缺少任务标题 %q", task.Title)
 		}
 	}
@@ -177,11 +177,11 @@ func TestStewardTaskBoardRefreshAndOtherThread(t *testing.T) {
 	if got := kanbanStatusBadge(find()); got != "待办" {
 		t.Fatalf("初始状态: %q", got)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("待办") })
+	waitFor(t, tt, func() bool { return hasText(tt, "待办") })
 	task.Status = "done"
 	fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{task}})
 	fake.TriggerKanbanChange()
-	waitFor(t, tt, func() bool { return tt.HasText("已完成") })
+	waitFor(t, tt, func() bool { return hasText(tt, "已完成") })
 	updated := s.assembledTimelineItems(nil)
 	if s.stewardBoardRev() <= oldRev || len(updated) == 0 || &first[0] == &updated[0] || find().Status != "done" {
 		t.Fatal("看板更新后应重新组装并更新任务状态")
@@ -285,7 +285,7 @@ func TestStewardTaskDetailSheetActions(t *testing.T) {
 	if detailID != "" {
 		t.Fatalf("点击打开会话后应关闭详情弹层, detailTaskID=%q", detailID)
 	}
-	if !tt.HasText("汇总完成") {
+	if !hasText(tt, "汇总完成") {
 		t.Fatalf("切到执行会话后应显示总管任务状态带: %v", tt.Texts())
 	}
 
@@ -546,7 +546,7 @@ func TestSidebarStewardDecisionBadgeOpensAttention(t *testing.T) {
 		renderSidebarStewardSection(s)
 	}, 360, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
-	waitFor(t, tt, func() bool { return tt.HasText("未答决策 2 张") })
+	waitFor(t, tt, func() bool { return hasText(tt, "未答决策 2 张") })
 	if err := tt.Click("未答决策 2 张"); err != nil {
 		t.Fatalf("点击未答决策徽标失败: %v", err)
 	}

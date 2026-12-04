@@ -48,7 +48,7 @@ func TestThemeControl_ColorfulBuiltinSelection(t *testing.T) {
 		themeControl{}.render(st, appearanceThemeSection.Rows[0])
 	}, 1000, 600)
 
-	if !tt.HasText("多彩浅色") || !tt.HasText("多彩深色") {
+	if !hasText(tt, "多彩浅色") || !hasText(tt, "多彩深色") {
 		t.Fatalf("外观页缺少内置彩色主题：%v", tt.Texts())
 	}
 	for _, name := range []string{"跟随系统", "浅色", "深色"} {
@@ -134,7 +134,7 @@ func TestThemesSheet_BuiltinAndAdd(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if tt.HasText("删除主题") {
+		if hasText(tt, "删除主题") {
 			t.Fatalf("内置主题 %s 不应提供删除按钮", name)
 		}
 	}
@@ -148,7 +148,7 @@ func TestThemesSheet_BuiltinAndAdd(t *testing.T) {
 	tt.Frame()
 	page := getThemesSheetState(st)
 	theme, ok := st.cfg.Appearance.ThemeByID(page.editingID)
-	if !ok || config.IsBuiltinTheme(theme.ID) || theme.Base != config.ThemeDark || !tt.HasText("删除主题") {
+	if !ok || config.IsBuiltinTheme(theme.ID) || theme.Base != config.ThemeDark || !hasText(tt, "删除主题") {
 		t.Fatalf("新增后未进入副本编辑：id=%q, theme=%+v", page.editingID, theme)
 	}
 	if _, ok := tt.Find("主题名称"); !ok {
@@ -189,7 +189,7 @@ func TestThemeAddMenuClosesPiMenu(t *testing.T) {
 	if page.piMenuOpen {
 		t.Fatal("点击添加主题后 piMenuOpen 应已关闭")
 	}
-	if tt.HasText("没有主题") {
+	if hasText(tt, "没有主题") {
 		t.Fatal("点击添加主题后 pi 主题列表仍显示")
 	}
 }
@@ -332,14 +332,14 @@ func TestThemesSheet_LayoutAndValues(t *testing.T) {
 		_ = a.SetThemeFont(config.ThemeDark, "sidebar", 107)
 	})
 	tt.Frame()
-	if !tt.HasText("#123456") || !tt.HasText("107%") {
+	if !hasText(tt, "#123456") || !hasText(tt, "107%") {
 		t.Fatal("未显示颜色或字号")
 	}
 	if err := tt.Click("强调色跟随系统"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("系统") {
+	if !hasText(tt, "系统") {
 		t.Fatal("未显示系统强调色")
 	}
 	if st.cfg.Appearance.ThemeFonts(config.ThemeDark)["sidebar"] != 107 {
@@ -361,7 +361,7 @@ func TestThemesSheet_LayoutAndValues(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyRight)
 	tt.Frame()
-	if got := st.cfg.Appearance.ThemeFonts(config.ThemeDark)["sidebar"]; got != 190 || !tt.HasText("190%") {
+	if got := st.cfg.Appearance.ThemeFonts(config.ThemeDark)["sidebar"]; got != 190 || !hasText(tt, "190%") {
 		t.Fatalf("滑块字号或显示不正确：%d", got)
 	}
 	st.flushTextSave(true)
@@ -372,7 +372,7 @@ func TestThemesSheet_LayoutAndValues(t *testing.T) {
 
 	mutateTheme(st, func(a *config.AppearanceConfig) { _ = a.SetThemeFont(config.ThemeDark, "sidebar", 250) })
 	tt.Frame()
-	if !tt.HasText("200%") {
+	if !hasText(tt, "200%") {
 		t.Fatal("字号未限制到上限")
 	}
 	reference := ui.NewTester(func() {

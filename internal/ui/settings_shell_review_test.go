@@ -99,7 +99,7 @@ func TestSettingsNavSearchClearable(t *testing.T) {
 func TestSettingsReset_CancelAutoFocus(t *testing.T) {
 	tt, st := newSettingsAdvancedTester(t)
 	openSettingsAdvancedPage(t, tt, st, "conversation")
-	waitFor(t, tt, func() bool { return tt.HasText("恢复本页默认") })
+	waitFor(t, tt, func() bool { return hasText(tt, "恢复本页默认") })
 
 	def := config.Defaults()
 	st.cfg.Session.QueueWhileRunning = !def.Session.QueueWhileRunning

@@ -65,13 +65,13 @@ func TestUnifiedChangeReviewSplitToggleExpandCollapseAndRead(t *testing.T) {
 	}, 800, 600)
 	tt.Frame()
 
-	if !tt.HasText("2 个文件") || !tt.HasText("+2") || !tt.HasText("-1") || !tt.HasText("已查看 0/2") {
+	if !hasText(tt, "2 个文件") || !hasText(tt, "+2") || !hasText(tt, "-1") || !hasText(tt, "已查看 0/2") {
 		t.Fatalf("工具条统计不完整: %v", tt.Texts())
 	}
-	if !tt.HasText("修改") || !tt.HasText("新增") || !tt.HasText("a.go") || !tt.HasText("b.ts") {
+	if !hasText(tt, "修改") || !hasText(tt, "新增") || !hasText(tt, "a.go") || !hasText(tt, "b.ts") {
 		t.Fatalf("文件头状态或路径缺失: %v", tt.Texts())
 	}
-	if !tt.HasText("@@ -1,2 +1,2 @@") || !tt.HasText("@@ -0,0 +1,1 @@") {
+	if !hasText(tt, "@@ -1,2 +1,2 @@") || !hasText(tt, "@@ -0,0 +1,1 @@") {
 		t.Fatalf("多文件 DiffView hunk 未渲染: %v", tt.Texts())
 	}
 
@@ -152,7 +152,7 @@ func TestUnifiedChangeReviewSplitToggleExpandCollapseAndRead(t *testing.T) {
 	}
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
-	if tt.HasText("@@ -1,2 +1,2 @@") || tt.HasText("@@ -0,0 +1,1 @@") {
+	if hasText(tt, "@@ -1,2 +1,2 @@") || hasText(tt, "@@ -0,0 +1,1 @@") {
 		t.Fatalf("全部收起后不应继续渲染 DiffView 正文: %v", tt.Texts())
 	}
 
@@ -161,7 +161,7 @@ func TestUnifiedChangeReviewSplitToggleExpandCollapseAndRead(t *testing.T) {
 	}
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
-	if !tt.HasText("@@ -1,2 +1,2 @@") || !tt.HasText("@@ -0,0 +1,1 @@") {
+	if !hasText(tt, "@@ -1,2 +1,2 @@") || !hasText(tt, "@@ -0,0 +1,1 @@") {
 		t.Fatalf("全部展开后应重新显示 DiffView 正文: %v", tt.Texts())
 	}
 
@@ -171,7 +171,7 @@ func TestUnifiedChangeReviewSplitToggleExpandCollapseAndRead(t *testing.T) {
 	}
 	tt.Advance(DurSlow)
 	tt.Frame()
-	if !tt.HasText("已查看 1/2") {
+	if !hasText(tt, "已查看 1/2") {
 		t.Fatalf("已查看计数未更新为 1/2: %v", tt.Texts())
 	}
 
@@ -240,10 +240,10 @@ func TestUnifiedChangeReviewSwarmAndKanbanIntegration(t *testing.T) {
 				}, 800, 600, ui.TesterOptions{ReduceMotion: reduced})
 				tt.Frame()
 
-				if !tt.HasText("验收 1/1 · go test ./internal/ui · 0s") {
+				if !hasText(tt, "验收 1/1 · go test ./internal/ui · 0s") {
 					t.Fatalf("Swarm 审查未展示实时验收进度: %v", tt.Texts())
 				}
-				if !tt.HasText("@@ -1,2 +1,2 @@") || !tt.HasText("批准合并") || !tt.HasText("放弃") {
+				if !hasText(tt, "@@ -1,2 +1,2 @@") || !hasText(tt, "批准合并") || !hasText(tt, "放弃") {
 					t.Fatalf("Swarm 审查缺少现代 DiffView 或审批操作: %v", tt.Texts())
 				}
 
@@ -268,7 +268,7 @@ func TestUnifiedChangeReviewSwarmAndKanbanIntegration(t *testing.T) {
 				stSig.Set(next)
 				tt.Frame()
 				tt.Advance(2 * time.Second)
-				if tt.HasText("验收 1/1") || !tt.HasText("验收命令（1 条）：go test ./internal/ui") {
+				if hasText(tt, "验收 1/1") || !hasText(tt, "验收命令（1 条）：go test ./internal/ui") {
 					t.Fatalf("验收结束后未切换为静态摘要: %v", tt.Texts())
 				}
 				settledBuilds := builds
@@ -329,7 +329,7 @@ func TestUnifiedChangeReviewSwarmAndKanbanIntegration(t *testing.T) {
 
 				s.openTaskDetail(task)
 				waitFor(t, tt, func() bool {
-					return tt.HasText("main.go") && tt.HasText("@@ -1,2 +1,2 @@") && tt.HasText("改动过多，已截断")
+					return hasText(tt, "main.go") && hasText(tt, "@@ -1,2 +1,2 @@") && hasText(tt, "改动过多，已截断")
 				})
 				if _, ok := tt.Find("kanban-task-detail-accept"); !ok {
 					t.Fatal("缺少 kanban-task-detail-accept")

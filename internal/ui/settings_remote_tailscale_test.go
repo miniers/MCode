@@ -64,7 +64,7 @@ func TestSettingsRemoteTailscale_NodeAlwaysVisible(t *testing.T) {
 			tt := newRemoteSettingsTester(t, func() { renderPageRemote(st) }, 1000, 3000)
 			tt.Frame()
 			for _, title := range []string{"节点名称", "重置节点"} {
-				if !tt.HasText(title) {
+				if !hasText(tt, title) {
 					t.Errorf("%q 应始终可见", title)
 				}
 			}
@@ -130,8 +130,8 @@ func TestSettingsRemoteTailscale_LoginLink(t *testing.T) {
 	}
 
 	tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText("Tailscale") && tt.HasText("授权链接") })
-	if !tt.HasText(authURL) {
+	waitFor(t, tt, func() bool { return hasText(tt, "Tailscale") && hasText(tt, "授权链接") })
+	if !hasText(tt, authURL) {
 		t.Fatalf("登录链接应显示授权地址：%v", tt.Texts())
 	}
 
@@ -167,18 +167,18 @@ func TestSettingsRemoteTailscale_RunningEntry(t *testing.T) {
 	}
 
 	tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText("运行中") && tt.HasText(entryURL) })
-	if !tt.HasText(entryURL) {
+	waitFor(t, tt, func() bool { return hasText(tt, "运行中") && hasText(tt, entryURL) })
+	if !hasText(tt, entryURL) {
 		t.Fatalf("运行中应显示 HTTPS 入口：%v", tt.Texts())
 	}
-	if !tt.HasText("kai@example.com，iPhone") {
+	if !hasText(tt, "kai@example.com，iPhone") {
 		t.Errorf("运行中应显示最近连接身份：%v", tt.Texts())
 	}
-	if tt.HasText("授权链接") {
+	if hasText(tt, "授权链接") {
 		t.Errorf("运行中不应再显示授权链接")
 	}
 	// 域名并进入口一行展示，不再单独占一行。
-	if tt.HasText("MagicDNS 域名") {
+	if hasText(tt, "MagicDNS 域名") {
 		t.Errorf("运行中不应再显示 MagicDNS 域名行：%v", tt.Texts())
 	}
 	if _, ok := tt.Find("复制域名"); ok {
@@ -187,7 +187,7 @@ func TestSettingsRemoteTailscale_RunningEntry(t *testing.T) {
 
 	// 「复制入口」与配对卡的复制按钮同款：悬停、按下有背景变化，点击后短暂回执「已复制入口」。
 	clickRemoteSettingsLabel(t, tt, "复制入口")
-	waitFor(t, tt, func() bool { return tt.Clipboard() == entryURL && tt.HasText("已复制入口") })
+	waitFor(t, tt, func() bool { return tt.Clipboard() == entryURL && hasText(tt, "已复制入口") })
 }
 
 // TestSettingsRemoteTailscale_NeedsHTTPS 覆盖：needs_https 提示开 MagicDNS 与证书，并给出管理台按钮。
@@ -210,7 +210,7 @@ func TestSettingsRemoteTailscale_NeedsHTTPS(t *testing.T) {
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("需在 Tailscale 管理台开启 MagicDNS 与 HTTPS Certificates，开启后点重试")
+		return hasText(tt, "需在 Tailscale 管理台开启 MagicDNS 与 HTTPS Certificates，开启后点重试")
 	})
 	// 管理台按钮的 key 是 btn-remote-tailscale-console，Tester 只能按可见文字/Label「打开管理台」查找。
 	if _, ok := tt.Find("打开管理台"); !ok {
@@ -249,7 +249,7 @@ func TestSettingsRemoteTailscale_ToggleEnabled(t *testing.T) {
 	}
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText("通过 Tailscale 访问") })
+	waitFor(t, tt, func() bool { return hasText(tt, "通过 Tailscale 访问") })
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -301,7 +301,7 @@ func TestSettingsRemoteTailscale_ResetConfirm(t *testing.T) {
 	}
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText("重置节点") })
+	waitFor(t, tt, func() bool { return hasText(tt, "重置节点") })
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -309,7 +309,7 @@ func TestSettingsRemoteTailscale_ResetConfirm(t *testing.T) {
 	})
 
 	clickRemoteSettingsLabel(t, tt, "重置")
-	waitFor(t, tt, func() bool { return tt.HasText("重置 Tailscale 节点？") })
+	waitFor(t, tt, func() bool { return hasText(tt, "重置 Tailscale 节点？") })
 
 	fake.mu.Lock()
 	pendingCalls := fake.resetRemoteTailscaleCalls
@@ -381,10 +381,10 @@ func TestSettingsRemoteTailscale_PairingMagicDNS(t *testing.T) {
 	tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
 
 	// 配对卡默认收起，先点「配对新设备」把配对信息渲染出来；按钮可见即说明卡片已展开。
-	waitFor(t, tt, func() bool { return tt.HasText("配对新设备") })
+	waitFor(t, tt, func() bool { return hasText(tt, "配对新设备") })
 	clickRemoteSettingsLabel(t, tt, "配对新设备")
-	waitFor(t, tt, func() bool { return tt.HasText("复制配对码") })
-	waitFor(t, tt, func() bool { return tt.HasText("复制 MagicDNS 域名") })
+	waitFor(t, tt, func() bool { return hasText(tt, "复制配对码") })
+	waitFor(t, tt, func() bool { return hasText(tt, "复制 MagicDNS 域名") })
 
 	clickRemoteSettingsLabel(t, tt, "复制 MagicDNS 域名")
 	waitRemoteCondition(t, func() bool { return tt.Clipboard() == fqdn })
@@ -411,11 +411,11 @@ func TestSettingsRemoteTailscale_PairingMagicDNSHidden(t *testing.T) {
 	}
 
 	tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText("配对新设备") })
+	waitFor(t, tt, func() bool { return hasText(tt, "配对新设备") })
 	clickRemoteSettingsLabel(t, tt, "配对新设备")
-	waitFor(t, tt, func() bool { return tt.HasText("复制配对码") })
+	waitFor(t, tt, func() bool { return hasText(tt, "复制配对码") })
 
-	if tt.HasText("复制 MagicDNS 域名") {
+	if hasText(tt, "复制 MagicDNS 域名") {
 		t.Errorf("没有域名时配对卡不应出现复制域名按钮：%v", tt.Texts())
 	}
 }
@@ -448,7 +448,7 @@ func TestSettingsRemoteTailscale_RefreshAfterRestart(t *testing.T) {
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
 	// 配对卡未打开时页面上只有入口地址，所以带 https:// 前缀断言。
-	waitFor(t, tt, func() bool { return tt.HasText("https://" + oldFQDN) })
+	waitFor(t, tt, func() bool { return hasText(tt, "https://"+oldFQDN) })
 	// 等两边的异步请求都结束，避免残留的在途响应覆盖重启后的新状态。
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
@@ -468,7 +468,7 @@ func TestSettingsRemoteTailscale_RefreshAfterRestart(t *testing.T) {
 	fake.mu.Unlock()
 
 	restartRemote(st)
-	waitFor(t, tt, func() bool { return tt.HasText("https://" + newFQDN) })
+	waitFor(t, tt, func() bool { return hasText(tt, "https://"+newFQDN) })
 }
 
 // TestSettingsRemoteTailscale_EntryAppearsAfterRunning 覆盖：节点运行但入口还没起来时继续轮询，入口随后自动出现。
@@ -495,8 +495,8 @@ func TestSettingsRemoteTailscale_EntryAppearsAfterRunning(t *testing.T) {
 
 	tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
 	// 入口后面才有 URL，此时页面只靠「运行中」证明状态已加载；裸 fqdn 不再单独展示。
-	waitFor(t, tt, func() bool { return tt.HasText("运行中") })
-	if tt.HasText("https://" + fqdn) {
+	waitFor(t, tt, func() bool { return hasText(tt, "运行中") })
+	if hasText(tt, "https://"+fqdn) {
 		t.Fatalf("入口未起来前不应显示 HTTPS 入口：%v", tt.Texts())
 	}
 
@@ -507,7 +507,7 @@ func TestSettingsRemoteTailscale_EntryAppearsAfterRunning(t *testing.T) {
 
 	// 测试时钟要手动推进：物理时间不走，After(2s) 的轮询定时器不会自己到点。
 	tt.Advance(2 * time.Second)
-	waitFor(t, tt, func() bool { return tt.HasText("https://" + fqdn) })
+	waitFor(t, tt, func() bool { return hasText(tt, "https://"+fqdn) })
 }
 
 // TestSettingsRemoteTailscale_RecentConnectionRefreshes 覆盖：入口已在时仍低频刷新，
@@ -535,7 +535,7 @@ func TestSettingsRemoteTailscale_RecentConnectionRefreshes(t *testing.T) {
 	}
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText(entryURL) && tt.HasText("尚无通过 Tailscale 的连接") })
+	waitFor(t, tt, func() bool { return hasText(tt, entryURL) && hasText(tt, "尚无通过 Tailscale 的连接") })
 
 	// 轮询不应该占用 tailscaleBusy，否则开关会跟着闪一下禁用。
 	waitFor(t, tt, func() bool {
@@ -551,7 +551,7 @@ func TestSettingsRemoteTailscale_RecentConnectionRefreshes(t *testing.T) {
 
 	// 运行中的低频刷新靠 After(5s)，测试时钟要手动推进。
 	tt.Advance(5 * time.Second)
-	waitFor(t, tt, func() bool { return tt.HasText("kai@example.com，iPhone") })
+	waitFor(t, tt, func() bool { return hasText(tt, "kai@example.com，iPhone") })
 }
 
 // TestSettingsRemoteTailscale_RefreshFailureKeepsEntry 覆盖：后台刷新失败时保留旧状态，也不污染错误文案。
@@ -580,7 +580,7 @@ func TestSettingsRemoteTailscale_RefreshFailureKeepsEntry(t *testing.T) {
 	}
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText(entryURL) && tt.HasText("kai@example.com，iPhone") })
+	waitFor(t, tt, func() bool { return hasText(tt, entryURL) && hasText(tt, "kai@example.com，iPhone") })
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -599,13 +599,13 @@ func TestSettingsRemoteTailscale_RefreshFailureKeepsEntry(t *testing.T) {
 		return !st.remote.tailscaleRefreshing
 	})
 	tt.Frame()
-	if !tt.HasText(entryURL) {
+	if !hasText(tt, entryURL) {
 		t.Errorf("刷新失败后仍应显示 HTTPS 入口：%v", tt.Texts())
 	}
-	if !tt.HasText("kai@example.com，iPhone") {
+	if !hasText(tt, "kai@example.com，iPhone") {
 		t.Errorf("刷新失败后应保留旧状态：%v", tt.Texts())
 	}
-	if tt.HasText("tailscale 状态读取失败") {
+	if hasText(tt, "tailscale 状态读取失败") {
 		t.Errorf("后台刷新失败不应显示错误文案：%v", tt.Texts())
 	}
 }
@@ -632,7 +632,7 @@ func TestSettingsRemoteTailscale_FailedShowsRetry(t *testing.T) {
 	}
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText("启动失败") && tt.HasText(failure) })
+	waitFor(t, tt, func() bool { return hasText(tt, "启动失败") && hasText(tt, failure) })
 	if _, ok := tt.Find("重试"); !ok {
 		t.Fatalf("启动失败时应有重试按钮：%v", tt.Texts())
 	}
@@ -669,7 +669,7 @@ func TestSettingsRemoteTailscale_ErrorVisibleWhenDisabled(t *testing.T) {
 	}
 
 	tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText(failure) })
+	waitFor(t, tt, func() bool { return hasText(tt, failure) })
 	if _, ok := tt.Find("Tailscale 错误"); !ok {
 		t.Errorf("开关关闭时也应有一行「Tailscale 错误」：%v", tt.Texts())
 	}
@@ -689,7 +689,7 @@ func TestSettingsRemoteTailscale_SaveFailureRollsBack(t *testing.T) {
 	}
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText("通过 Tailscale 访问") })
+	waitFor(t, tt, func() bool { return hasText(tt, "通过 Tailscale 访问") })
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -732,7 +732,7 @@ func TestSettingsRemoteTailscale_SaveFailureRollsBack(t *testing.T) {
 		t.Errorf("Tailscale 卡片应显示保存失败原因：%q", errText)
 	}
 	// 开关已经退回关闭，错误只能在关闭分支里看到。
-	waitFor(t, tt, func() bool { return tt.HasText(errText) })
+	waitFor(t, tt, func() bool { return hasText(tt, errText) })
 }
 
 // TestSettingsRemoteTailscale_HostnameValidation 覆盖：非法节点名不写配置并提示，合法名保存后提示消失。
@@ -756,11 +756,11 @@ func TestSettingsRemoteTailscale_HostnameValidation(t *testing.T) {
 	}
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText("节点名称") })
+	waitFor(t, tt, func() bool { return hasText(tt, "节点名称") })
 
 	// 下划线不合 DNS label 规则：只提示，不写内存也不落盘。
 	applyRemoteTailscaleHostname(st, "a_b")
-	waitFor(t, tt, func() bool { return tt.HasText(remoteTailscaleHostnameErrText) })
+	waitFor(t, tt, func() bool { return hasText(tt, remoteTailscaleHostnameErrText) })
 
 	st.mu.Lock()
 	host := st.cfg.Remote.TailscaleHostname
@@ -782,7 +782,7 @@ func TestSettingsRemoteTailscale_HostnameValidation(t *testing.T) {
 
 	// 合法名去空白后保存，提示退回原来的说明。
 	applyRemoteTailscaleHostname(st, " my-mac ")
-	waitFor(t, tt, func() bool { return !tt.HasText(remoteTailscaleHostnameErrText) })
+	waitFor(t, tt, func() bool { return !hasText(tt, remoteTailscaleHostnameErrText) })
 	waitRemoteCondition(t, func() bool {
 		saved, err := config.Load(dataDir)
 		return err == nil && saved.Remote.TailscaleHostname == "my-mac"
@@ -816,7 +816,7 @@ func TestSettingsRemoteTailscale_ResetSaveFailureAborts(t *testing.T) {
 	}
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText("重置节点") })
+	waitFor(t, tt, func() bool { return hasText(tt, "重置节点") })
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -859,7 +859,7 @@ func TestSettingsRemoteTailscale_ResetSaveFailureAborts(t *testing.T) {
 		t.Errorf("Tailscale 卡片应显示保存失败原因：%q", errText)
 	}
 	// 开关仍是开启状态，错误显示在「连接状态」行里。
-	waitFor(t, tt, func() bool { return tt.HasText(errText) })
+	waitFor(t, tt, func() bool { return hasText(tt, errText) })
 
 	loaded, err := config.Load(dataDir)
 	if err != nil {
@@ -897,7 +897,7 @@ func TestSettingsRemoteTailscale_StaleRefreshDiscarded(t *testing.T) {
 	}
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText(oldEntry) })
+	waitFor(t, tt, func() bool { return hasText(tt, oldEntry) })
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -936,10 +936,10 @@ func TestSettingsRemoteTailscale_StaleRefreshDiscarded(t *testing.T) {
 		return !st.remote.tailscaleRefreshing
 	})
 	tt.Frame()
-	if tt.HasText(newEntry) {
+	if hasText(tt, newEntry) {
 		t.Errorf("代号已变，过期的刷新结果不应写回：%v", tt.Texts())
 	}
-	if !tt.HasText(oldEntry) {
+	if !hasText(tt, oldEntry) {
 		t.Errorf("过期结果被丢弃后应保持原入口：%v", tt.Texts())
 	}
 }
@@ -960,7 +960,7 @@ func TestSettingsRemoteTailscale_ResetDisabledWhenStopped(t *testing.T) {
 	}
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText("需先启动远程控制服务") })
+	waitFor(t, tt, func() bool { return hasText(tt, "需先启动远程控制服务") })
 
 	clickRemoteSettingsLabel(t, tt, "重置")
 	tt.Frame()
@@ -970,7 +970,7 @@ func TestSettingsRemoteTailscale_ResetDisabledWhenStopped(t *testing.T) {
 	if confirm {
 		t.Errorf("服务未运行时点重置不应置确认标记")
 	}
-	if tt.HasText("重置 Tailscale 节点？") {
+	if hasText(tt, "重置 Tailscale 节点？") {
 		t.Errorf("服务未运行时不应弹出重置确认框：%v", tt.Texts())
 	}
 }
@@ -996,7 +996,7 @@ func TestSettingsRemoteTailscale_ResetConfirmClearedWhenStopped(t *testing.T) {
 	}
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
-	waitFor(t, tt, func() bool { return tt.HasText("重置节点") })
+	waitFor(t, tt, func() bool { return hasText(tt, "重置节点") })
 	waitFor(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -1004,7 +1004,7 @@ func TestSettingsRemoteTailscale_ResetConfirmClearedWhenStopped(t *testing.T) {
 	})
 
 	clickRemoteSettingsLabel(t, tt, "重置")
-	waitFor(t, tt, func() bool { return tt.HasText("重置 Tailscale 节点？") })
+	waitFor(t, tt, func() bool { return hasText(tt, "重置 Tailscale 节点？") })
 
 	// 确认框开着的时候服务被停掉：卡片不再渲染，确认标记必须一起清掉。
 	st.mu.Lock()
@@ -1017,7 +1017,7 @@ func TestSettingsRemoteTailscale_ResetConfirmClearedWhenStopped(t *testing.T) {
 		defer st.mu.Unlock()
 		return !st.remote.tailscaleResetConfirm
 	})
-	if tt.HasText("重置 Tailscale 节点？") {
+	if hasText(tt, "重置 Tailscale 节点？") {
 		t.Errorf("服务停止后确认框应消失：%v", tt.Texts())
 	}
 }

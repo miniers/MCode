@@ -11,11 +11,11 @@ func TestSettingsWindowInlineRendersInTests(t *testing.T) {
 	t.Cleanup(resetSettingsWindowForTest)
 	tt := ui.NewTester(Root(NewFakeClient(), WithSettings(settingsTestDir(t), nil)), 1000, 3000)
 
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	if err := tt.Click("设置"); err != nil {
 		t.Fatalf("点击设置失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("通用") })
+	waitFor(t, tt, func() bool { return hasText(tt, "通用") })
 }
 
 func TestSettingsWindowHeadlessOpenDoesNotBlock(t *testing.T) {

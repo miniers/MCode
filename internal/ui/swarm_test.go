@@ -130,7 +130,7 @@ func TestSwarmHeaderUpdatesWhileClosed(t *testing.T) {
 		Bees: []SwarmBee{{ThreadID: "h1", Status: "running"}, {ThreadID: "h2", Status: "running"}},
 	})
 	fake.TriggerSwarmChange("t1")
-	waitFor(t, tt, func() bool { return tt.HasText("2") })
+	waitFor(t, tt, func() bool { return hasText(tt, "2") })
 	if getSwarmPanelState(state).IsOpen() {
 		t.Fatal("header update opened the panel")
 	}
@@ -156,7 +156,7 @@ func TestSwarmPanelStates(t *testing.T) {
 			hp.open, hp.loadedFor = true, "t1"
 			hp.state, hp.err, hp.loading = tc.state, tc.err, tc.loading
 			tt := ui.NewTester(func() { renderSwarmPanel(s) }, 800, 600)
-			if !tt.HasText(tc.want) {
+			if !hasText(tt, tc.want) {
 				t.Fatalf("missing %q in %v", tc.want, tt.Texts())
 			}
 		})
@@ -471,9 +471,9 @@ func TestSwarm_RenderNoPanic(t *testing.T) {
 
 	// 断言渲染出两个 Bee 的关键文本且无 panic
 	waitFor(t, tt, func() bool {
-		return tt.HasText("#1 运行Bee") &&
-			tt.HasText("冲突文件: config.go, app.go") &&
-			tt.HasText("合并错误: 自动合并失败，请手动解决冲突")
+		return hasText(tt, "#1 运行Bee") &&
+			hasText(tt, "冲突文件: config.go, app.go") &&
+			hasText(tt, "合并错误: 自动合并失败，请手动解决冲突")
 	})
 }
 
@@ -578,13 +578,13 @@ func TestSwarmReportFilesSurviveBeeCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("parser.go") || !tt.HasText("conflict.go") || !tt.HasText("修复完成") {
+	if !hasText(tt, "parser.go") || !hasText(tt, "conflict.go") || !hasText(tt, "修复完成") {
 		t.Fatalf("清理 bee 后未显示历史文件快照: %v", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	tt.Frame()
-	if tt.HasText("修复完成") {
+	if hasText(tt, "修复完成") {
 		t.Fatal("Escape 未关闭详情浮窗")
 	}
 }
@@ -603,11 +603,11 @@ func TestSwarmReportFallbackBodyStripsNoticePrefix(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("补充一句：正文细节。") {
+	if !hasText(tt, "补充一句：正文细节。") {
 		t.Fatalf("兜底正文未展开，当前文本: %v", tt.Texts())
 	}
 	for _, prefix := range []string{"[编排]", "[Hydra]"} {
-		if tt.HasText(prefix) {
+		if hasText(tt, prefix) {
 			t.Fatalf("正文不应出现前缀 %q，当前文本: %v", prefix, tt.Texts())
 		}
 	}
@@ -647,7 +647,7 @@ func TestSwarmReportLegacyDoesNotMatchReusedBee(t *testing.T) {
 			tt := ui.NewTester(func() {
 				renderSwarmReportEntryCard(s, hp, "legacy", 0, entries[0])
 			}, 800, 600)
-			if tt.HasText("current.go") != tc.wantFiles {
+			if hasText(tt, "current.go") != tc.wantFiles {
 				t.Fatalf("文件匹配错误: %v", tt.Texts())
 			}
 		})
@@ -663,7 +663,7 @@ func TestSwarmAvatarStackOverlaps(t *testing.T) {
 	first, ok1 := tt.Find("I")
 	second, ok2 := tt.Find("D")
 	distance := (second.X + second.W/2) - (first.X + first.W/2)
-	if !ok1 || !ok2 || distance < 17.99 || distance > 18.01 || !tt.HasText("+1") {
+	if !ok1 || !ok2 || distance < 17.99 || distance > 18.01 || !hasText(tt, "+1") {
 		t.Fatalf("头像未按 4px 重叠或缺少计数: first=%+v second=%+v texts=%v", first, second, tt.Texts())
 	}
 }
@@ -732,10 +732,10 @@ func TestRenderSwarmReportRow_Smoke(t *testing.T) {
 		renderSwarmReportRow(s, msg)
 	}, 800, 600)
 
-	if !tt.HasText("Ives 已完成工作") {
+	if !hasText(tt, "Ives 已完成工作") {
 		t.Errorf("expected per-bee button to show name and status, got %v", tt.Texts())
 	}
-	if tt.HasText("子代理汇报：Ives 已结束工作。") {
+	if hasText(tt, "子代理汇报：Ives 已结束工作。") {
 		t.Errorf("report row should no longer render the merged title")
 	}
 	// 汇报胶囊与运行中的子线程胶囊共用同一套横向流式布局：排在行首，不再靠右对齐、不再独占整行。
@@ -743,13 +743,13 @@ func TestRenderSwarmReportRow_Smoke(t *testing.T) {
 		t.Fatalf("汇报胶囊未按行首对齐或仍占满整行: %+v", bounds)
 	}
 
-	if tt.HasText("Fix parser") {
+	if hasText(tt, "Fix parser") {
 		t.Fatal("点击前不应显示详情")
 	}
 	if err := tt.Click("子代理汇报详情"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("Fix parser") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Fix parser") })
 }
 
 // TestSwarmCapsuleUnifiedAppearance 验证运行中的子线程胶囊与已完成的汇报胶囊共用同一套外观：
@@ -822,10 +822,10 @@ func TestRenderSwarmReportRow_SplitsPerBee(t *testing.T) {
 		renderSwarmReportRow(s, msg)
 	}, 800, 600)
 
-	if !tt.HasText("Ives 已完成工作") || !tt.HasText("Flint 失败") {
+	if !hasText(tt, "Ives 已完成工作") || !hasText(tt, "Flint 失败") {
 		t.Fatalf("expected one button per bee, got %v", tt.Texts())
 	}
-	if tt.HasText("Fix parser") || tt.HasText("Fix lexer") {
+	if hasText(tt, "Fix parser") || hasText(tt, "Fix lexer") {
 		t.Fatal("点击前不应显示任何 bee 的详情")
 	}
 
@@ -838,8 +838,8 @@ func TestRenderSwarmReportRow_SplitsPerBee(t *testing.T) {
 		t.Fatalf("多枚汇报胶囊未横向排列: ives=%+v flint=%+v", ives, flint)
 	}
 	tt.ClickAt(ui.Point{X: ives.X + ives.W/2, Y: ives.Y + ives.H/2})
-	waitFor(t, tt, func() bool { return tt.HasText("Fix parser") })
-	if tt.HasText("Fix lexer") {
+	waitFor(t, tt, func() bool { return hasText(tt, "Fix parser") })
+	if hasText(tt, "Fix lexer") {
 		t.Fatal("打开 Ives 详情时不应同时显示 Flint 的详情")
 	}
 }
@@ -1032,8 +1032,8 @@ func TestSwarmReview_DiscardConfirm(t *testing.T) {
 	if err := tt.Click("放弃"); err != nil {
 		t.Fatalf("click '放弃' failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("放弃这些改动？") })
-	if !tt.HasText("子代理的改动不会合入工作区，此操作不可撤销") {
+	waitFor(t, tt, func() bool { return hasText(tt, "放弃这些改动？") })
+	if !hasText(tt, "子代理的改动不会合入工作区，此操作不可撤销") {
 		t.Fatalf("确认框应说明后果，实际文本：%v", tt.Texts())
 	}
 	if calls := fake.DiscardMergeCalls(); len(calls) != 0 {
@@ -1064,12 +1064,12 @@ func TestSwarmReview_DiscardConfirmCancel(t *testing.T) {
 	if err := tt.Click("放弃"); err != nil {
 		t.Fatalf("click '放弃' failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("放弃这些改动？") })
+	waitFor(t, tt, func() bool { return hasText(tt, "放弃这些改动？") })
 
 	if err := tt.Click("取消"); err != nil {
 		t.Fatalf("click '取消' failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("放弃这些改动？") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "放弃这些改动？") })
 
 	// 取消只关确认框，不应触发放弃；留一点时间捕捉可能的异步误调用。
 	time.Sleep(100 * time.Millisecond)
@@ -1120,10 +1120,10 @@ func TestSwarmReview_RunningShowsProgress(t *testing.T) {
 		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
-	if !tt.HasText("审查模型正在审查…") {
+	if !hasText(tt, "审查模型正在审查…") {
 		t.Fatalf("审查中应显示进度，实际文本：%v", tt.Texts())
 	}
-	if tt.HasText("批准合并") || tt.HasText("放弃") {
+	if hasText(tt, "批准合并") || hasText(tt, "放弃") {
 		t.Fatalf("审查中不应显示批准或放弃按钮，实际文本：%v", tt.Texts())
 	}
 }
@@ -1144,13 +1144,13 @@ func TestSwarmReview_RejectedShowsReason(t *testing.T) {
 		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
-	if !tt.HasText("审查意见：改动不完整，缺少测试") {
+	if !hasText(tt, "审查意见：改动不完整，缺少测试") {
 		t.Fatalf("审查未通过应显示审查意见，实际文本：%v", tt.Texts())
 	}
-	if !tt.HasText("改动未合入，补丁已保留，可让主代理派子代理按审查意见返工") {
+	if !hasText(tt, "改动未合入，补丁已保留，可让主代理派子代理按审查意见返工") {
 		t.Fatalf("审查未通过应提示补丁已保留，实际文本：%v", tt.Texts())
 	}
-	if tt.HasText("批准合并") || tt.HasText("放弃") {
+	if hasText(tt, "批准合并") || hasText(tt, "放弃") {
 		t.Fatalf("审查未通过不应显示批准或放弃按钮，实际文本：%v", tt.Texts())
 	}
 }
@@ -1174,17 +1174,17 @@ func TestSwarmReview_ShowsReviewLayerAndConcerns(t *testing.T) {
 		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
-	if !tt.HasText("L2 模型审查") {
+	if !hasText(tt, "L2 模型审查") {
 		t.Fatalf("应显示审查决定层，实际文本：%v", tt.Texts())
 	}
-	if !tt.HasText("约 3.2k tokens") {
+	if !hasText(tt, "约 3.2k tokens") {
 		t.Fatalf("应显示估算 token 数，实际文本：%v", tt.Texts())
 	}
-	if !tt.HasText("审查疑点") {
+	if !hasText(tt, "审查疑点") {
 		t.Fatalf("应显示审查疑点小标题，实际文本：%v", tt.Texts())
 	}
 	for _, concern := range []string{"foo.go:10 缺少错误处理", "bar.go:20 测试不足"} {
-		if !tt.HasText(concern) {
+		if !hasText(tt, concern) {
 			t.Fatalf("应显示审查疑点 %q，实际文本：%v", concern, tt.Texts())
 		}
 	}
@@ -1206,11 +1206,11 @@ func TestSwarmReview_HidesFunnelInfoWhenEmpty(t *testing.T) {
 		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
-	if tt.HasText("审查疑点") {
+	if hasText(tt, "审查疑点") {
 		t.Fatalf("无审查疑点时不应显示小标题，实际文本：%v", tt.Texts())
 	}
 	for _, label := range []string{"L0 确定性检查", "L1 规则放行", "L2 模型审查", "L3 审查会话"} {
-		if tt.HasText(label) {
+		if hasText(tt, label) {
 			t.Fatalf("无决定层时不应显示 %q，实际文本：%v", label, tt.Texts())
 		}
 	}
@@ -1234,10 +1234,10 @@ func TestSwarmReview_HidesAcceptancePassedMarker(t *testing.T) {
 		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
-	if !tt.HasText("L2 模型审查") {
+	if !hasText(tt, "L2 模型审查") {
 		t.Fatalf("应渲染 bee 审查详情，实际文本：%v", tt.Texts())
 	}
-	if tt.HasText("审查疑点") || tt.HasText("验收命令通过") {
+	if hasText(tt, "审查疑点") || hasText(tt, "验收命令通过") {
 		t.Fatalf("仅含验收通过标记时不应显示审查疑点，实际文本：%v", tt.Texts())
 	}
 
@@ -1257,13 +1257,13 @@ func TestSwarmReview_HidesAcceptancePassedMarker(t *testing.T) {
 		renderSwarmMergeReview(s2, st2)
 	}, 800, 600)
 
-	if !tt2.HasText("L2 模型审查") {
+	if !hasText(tt2, "L2 模型审查") {
 		t.Fatalf("应渲染 bee 审查详情，实际文本：%v", tt2.Texts())
 	}
-	if tt2.HasText("验收命令通过") {
+	if hasText(tt2, "验收命令通过") {
 		t.Fatalf("审查面板不应展示验收通过闸门标记，实际文本：%v", tt2.Texts())
 	}
-	if !tt2.HasText("foo.go:10 缺少错误处理") {
+	if !hasText(tt2, "foo.go:10 缺少错误处理") {
 		t.Fatalf("审查面板应保留普通审查疑点，实际文本：%v", tt2.Texts())
 	}
 }
@@ -1319,7 +1319,7 @@ func TestSwarmReview_OpenReviewThread(t *testing.T) {
 		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
-	if !tt.HasText("查看审查会话") {
+	if !hasText(tt, "查看审查会话") {
 		t.Fatalf("有审查会话时应显示「查看审查会话」按钮，实际文本：%v", tt.Texts())
 	}
 	if err := tt.Click("查看审查会话"); err != nil {
@@ -1354,7 +1354,7 @@ func TestSwarmReview_OpenReviewThreadHiddenWithoutThread(t *testing.T) {
 		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
-	if tt.HasText("查看审查会话") {
+	if hasText(tt, "查看审查会话") {
 		t.Fatalf("无审查会话时不应显示「查看审查会话」按钮，实际文本：%v", tt.Texts())
 	}
 }
@@ -1454,13 +1454,13 @@ func TestSwarmReview_RenderSmoke(t *testing.T) {
 		renderSwarmMergeReview(s, st)
 	}, 800, 600)
 
-	if !tt.HasText("合并审查") {
+	if !hasText(tt, "合并审查") {
 		t.Fatal("expected '合并审查' title")
 	}
-	if !tt.HasText("批准合并") {
+	if !hasText(tt, "批准合并") {
 		t.Fatal("expected '批准合并' button for PendingMerge bee")
 	}
-	if !tt.HasText("放弃") {
+	if !hasText(tt, "放弃") {
 		t.Fatal("expected '放弃' button for PendingMerge bee")
 	}
 
@@ -1472,10 +1472,10 @@ func TestSwarmReview_RenderSmoke(t *testing.T) {
 
 	tt.Frame()
 
-	if !tt.HasText("冲突文件: main.go, util.go") {
+	if !hasText(tt, "冲突文件: main.go, util.go") {
 		t.Fatalf("expected conflict files displayed, got texts: %v", tt.Texts())
 	}
-	if !tt.HasText("合并错误: 自动合并发生冲突") {
+	if !hasText(tt, "合并错误: 自动合并发生冲突") {
 		t.Fatalf("expected merge error displayed, got texts: %v", tt.Texts())
 	}
 }
@@ -1527,10 +1527,10 @@ new file mode 100644
 		s.init()
 		renderSwarmMergeReview(s, st)
 	}, 800, 600)
-	if tt.HasText("old.go") {
+	if hasText(tt, "old.go") {
 		t.Fatal("新 bee 不应展示已移除 bee 的差异")
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("new.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "new.go") })
 }
 
 // recordingSwarmClient 记录 Swarm 会话开关的调用，供开关与只规划测试断言（FakeClient 自身不暴露这些记录）。
@@ -1960,7 +1960,7 @@ func TestSwarmHeaderWaitingBadge(t *testing.T) {
 	tt.Frame()
 
 	// 三个 bee 都是终态，运行中计数为 0，因此文本 "2" 只可能来自等待角标，且不显示运行点。
-	if !tt.HasText("2") {
+	if !hasText(tt, "2") {
 		t.Fatalf("应显示等待回答的角标 2，实际文本：%v", tt.Texts())
 	}
 	if _, ok := tt.Find("运行中"); ok {
@@ -2003,10 +2003,10 @@ func TestSwarmHeaderReviewBadge(t *testing.T) {
 	tt := ui.NewTester(func() { renderSwarmHeaderButton(s) }, 900, 600)
 	tt.Frame()
 
-	if tt.HasText("待审查 1") {
+	if hasText(tt, "待审查 1") {
 		t.Fatalf("不应再渲染「待审查 1」胶囊，实际文本：%v", tt.Texts())
 	}
-	if !tt.HasText("1") {
+	if !hasText(tt, "1") {
 		t.Fatalf("应显示待审查数字角标 1，实际文本：%v", tt.Texts())
 	}
 }
@@ -2119,10 +2119,10 @@ func TestSwarmHeaderFailedBadge(t *testing.T) {
 	tt := ui.NewTester(func() { renderSwarmHeaderButton(s) }, 900, 600)
 	tt.Frame()
 	// 失败与运行同时存在时只取一个角标（失败优先），不叠两个角标；运行状态改由右下角运行点指示。
-	if !tt.HasText("2") {
+	if !hasText(tt, "2") {
 		t.Fatalf("应显示失败角标 2：%v", tt.Texts())
 	}
-	if tt.HasText("1") {
+	if hasText(tt, "1") {
 		t.Fatalf("不应同时叠加两个数字角标：%v", tt.Texts())
 	}
 	if _, ok := tt.Find("运行中"); !ok {
@@ -2175,10 +2175,10 @@ func TestSwarmHeaderMergedButton(t *testing.T) {
 		if _, ok := tt.Find("chat-header-swarm-panel-btn"); ok {
 			t.Fatal("chat-header-swarm-panel-btn 不应再存在")
 		}
-		if tt.HasText("待审查 1") {
+		if hasText(tt, "待审查 1") {
 			t.Fatalf("不应再渲染待审查胶囊，texts=%v", tt.Texts())
 		}
-		if _, ok := tt.Find("1"); !ok || !tt.HasText("1") {
+		if _, ok := tt.Find("1"); !ok || !hasText(tt, "1") {
 			t.Fatalf("reviewCount>0 时应带待审查数字角标，texts=%v", tt.Texts())
 		}
 		if _, ok := tt.Find("运行中"); ok {

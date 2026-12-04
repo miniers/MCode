@@ -144,7 +144,7 @@ func TestUIReview4ErrorRowLastMessageRetry(t *testing.T) {
 		renderErrorMessage(s, errLast)
 	}, 600, 200)
 	ttLast.Frame()
-	if !ttLast.HasText("继续") {
+	if !hasText(ttLast, "继续") {
 		t.Fatalf("最后一条错误应显示「继续」，当前文案: %q", ttLast.Texts())
 	}
 
@@ -152,7 +152,7 @@ func TestUIReview4ErrorRowLastMessageRetry(t *testing.T) {
 		renderErrorMessage(s, errOlder)
 	}, 600, 200)
 	ttOlder.Frame()
-	if ttOlder.HasText("继续") {
+	if hasText(ttOlder, "继续") {
 		t.Fatalf("非最后一条错误不应显示「继续」，当前文案: %q", ttOlder.Texts())
 	}
 }

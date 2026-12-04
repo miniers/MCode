@@ -57,7 +57,7 @@ func TestKanbanCardProjectSignalAndPriority(t *testing.T) {
 		}
 		tt := ui.NewTester(func() { renderTaskCard(s, ks, task, kanbanTaskCardState{}) }, 400, 200)
 		_, hasSignal := tt.Find("kanban-task-signal-t1")
-		if hasSignal != mixed || tt.HasText("项目一") != mixed || tt.HasText(task.Notes) {
+		if hasSignal != mixed || hasText(tt, "项目一") != mixed || hasText(tt, task.Notes) {
 			t.Fatalf("mixed=%v，文本：%v", mixed, tt.Texts())
 		}
 	}
@@ -81,7 +81,7 @@ func TestKanbanWaitingCardDoesNotAnimate(t *testing.T) {
 	ks := &kanbanState{projectID: "p1"}
 	task := KanbanTask{ID: "waiting", Title: "等待任务", Status: "waiting", Column: "in_progress", WaitKind: "children"}
 	tt := ui.NewTester(func() { renderTaskCard(s, ks, task, kanbanTaskCardState{}) }, 400, 200)
-	if !tt.HasText("等待子任务") || tt.FrameRequested() {
+	if !hasText(tt, "等待子任务") || tt.FrameRequested() {
 		t.Fatalf("等待任务应显示静态信号：%v", tt.Texts())
 	}
 }
@@ -117,7 +117,7 @@ func TestKanbanListRowProjectAndSignal(t *testing.T) {
 			ks.scopeID = ""
 		}
 		tt := ui.NewTester(func() { renderKanbanListRow(s, task) }, 600, 100)
-		if !tt.HasText("等待子任务") || tt.HasText("项目一") != mixed || tt.HasText("更新于") {
+		if !hasText(tt, "等待子任务") || hasText(tt, "项目一") != mixed || hasText(tt, "更新于") {
 			t.Fatalf("mixed=%v，文本：%v", mixed, tt.Texts())
 		}
 	}

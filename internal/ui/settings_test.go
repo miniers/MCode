@@ -21,7 +21,7 @@ func TestSettings_EnterAndPageList(t *testing.T) {
 	tt := ui.NewTester(Root(fake, WithSettings(dataDir, nil)), 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 
 	if err := tt.Click("设置"); err != nil {
@@ -51,7 +51,7 @@ func TestSettings_EnterAndPageList(t *testing.T) {
 			if title == "Magpie" {
 				continue
 			}
-			if !tt.HasText(title) {
+			if !hasText(tt, title) {
 				return false
 			}
 		}
@@ -148,7 +148,7 @@ func TestSettings_SwitchPermissionMode(t *testing.T) {
 	tt := ui.NewTester(Root(fake, WithSettings(dataDir, nil)), 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 
 	if err := tt.Click("设置"); err != nil {
@@ -156,14 +156,14 @@ func TestSettings_SwitchPermissionMode(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("默认权限") && tt.HasText("完全访问")
+		return hasText(tt, "默认权限") && hasText(tt, "完全访问")
 	})
 
 	// 五档权限走下拉：先点开显示当前档位的触发器，再选「监督」。
 	if err := tt.Click("完全访问"); err != nil {
 		t.Fatalf("open permission picker failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("监督") })
+	waitFor(t, tt, func() bool { return hasText(tt, "监督") })
 	if err := tt.Click("监督"); err != nil {
 		t.Fatalf("click option '监督' failed: %v", err)
 	}
@@ -191,7 +191,7 @@ func TestSettings_NoDefaultProviderRow(t *testing.T) {
 	tt := ui.NewTester(Root(fake, WithSettings(dataDir, locked)), 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 
 	if err := tt.Click("设置"); err != nil {
@@ -199,9 +199,9 @@ func TestSettings_NoDefaultProviderRow(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("默认权限")
+		return hasText(tt, "默认权限")
 	})
-	if tt.HasText("默认 Agent") {
+	if hasText(tt, "默认 Agent") {
 		t.Fatalf("通用设置不应再出现“默认 Agent”行")
 	}
 
@@ -222,20 +222,20 @@ func TestSettings_ReadOnlyPermissionMode(t *testing.T) {
 	tt := ui.NewTester(Root(fake, WithSettings(dataDir, nil)), 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 	if err := tt.Click("设置"); err != nil {
 		t.Fatalf("click '设置' failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("默认权限") && tt.HasText("完全访问")
+		return hasText(tt, "默认权限") && hasText(tt, "完全访问")
 	})
 
 	// 只读也是合法档位，必须出现在下拉里并可选。
 	if err := tt.Click("完全访问"); err != nil {
 		t.Fatalf("open permission picker failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("只读") })
+	waitFor(t, tt, func() bool { return hasText(tt, "只读") })
 	if err := tt.Click("只读"); err != nil {
 		t.Fatalf("click option '只读' failed: %v", err)
 	}
@@ -244,7 +244,7 @@ func TestSettings_ReadOnlyPermissionMode(t *testing.T) {
 		cfg, err := config.Load(dataDir)
 		return err == nil && cfg.Permissions.Mode == config.ModeReadOnly
 	})
-	if tt.HasText("（未知档位）") {
+	if hasText(tt, "（未知档位）") {
 		t.Fatalf("只读档应在选项里，不应被当成未知档位")
 	}
 }
@@ -255,7 +255,7 @@ func TestSettings_UnknownPermissionModeHint(t *testing.T) {
 	st.cfg.Permissions.Mode = "bogus"
 
 	tt := ui.NewTester(func() { renderPageGeneral(st) }, 1000, 2400)
-	if !tt.HasText("当前：bogus（未知档位）") {
+	if !hasText(tt, "当前：bogus（未知档位）") {
 		t.Fatalf("未知权限档应兜底显示当前值: %v", tt.Texts())
 	}
 }
@@ -267,7 +267,7 @@ func TestSettings_EscClosesSettings(t *testing.T) {
 	tt := ui.NewTester(Root(fake, WithSettings(dataDir, nil)), 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 
 	if err := tt.Click("设置"); err != nil {
@@ -275,14 +275,14 @@ func TestSettings_EscClosesSettings(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("搜索设置")
+		return hasText(tt, "搜索设置")
 	})
 
 	tt.Key(0, ui.KeyEscape)
 
 	waitFor(t, tt, func() bool {
 		_, input := tt.Find("消息输入框")
-		return !tt.HasText("搜索设置") && input
+		return !hasText(tt, "搜索设置") && input
 	})
 }
 
@@ -292,10 +292,10 @@ func TestSettings_WithoutOptionNoGear(t *testing.T) {
 	tt := ui.NewTester(Root(fake), 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("添加项目")
+		return hasText(tt, "添加项目")
 	})
 
-	if tt.HasText("设置") {
+	if hasText(tt, "设置") {
 		t.Fatalf("expected gear button '设置' not to be shown when WithSettings is omitted")
 	}
 }
@@ -307,7 +307,7 @@ func TestSettings_NavSearchFilter(t *testing.T) {
 	tt := ui.NewTester(Root(fake, WithSettings(dataDir, nil)), 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 
 	if err := tt.Click("设置"); err != nil {
@@ -315,11 +315,11 @@ func TestSettings_NavSearchFilter(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("通用") &&
-			tt.HasText("模型与供应商") &&
-			tt.HasText("远程控制") &&
-			tt.HasText("工作台") &&
-			tt.HasText("扩展")
+		return hasText(tt, "通用") &&
+			hasText(tt, "模型与供应商") &&
+			hasText(tt, "远程控制") &&
+			hasText(tt, "工作台") &&
+			hasText(tt, "扩展")
 	})
 
 	// 点击搜索框聚焦并输入 "供应商" 进行筛选
@@ -329,7 +329,7 @@ func TestSettings_NavSearchFilter(t *testing.T) {
 	tt.Type("供应商")
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("模型与供应商") && !tt.HasText("工作台") && !tt.HasText("远程控制")
+		return hasText(tt, "模型与供应商") && !hasText(tt, "工作台") && !hasText(tt, "远程控制")
 	})
 }
 
@@ -343,7 +343,7 @@ func TestSettings_NavRealPages(t *testing.T) {
 	}), 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 
 	if err := tt.Click("设置"); err != nil {
@@ -367,7 +367,7 @@ func TestSettings_NavRealPages(t *testing.T) {
 			t.Fatalf("click %q failed: %v", p.title, err)
 		}
 		waitFor(t, tt, func() bool {
-			return tt.HasText(p.expectedTxt) && !tt.HasText("该页面尚在建设中")
+			return hasText(tt, p.expectedTxt) && !hasText(tt, "该页面尚在建设中")
 		})
 	}
 }
@@ -396,7 +396,7 @@ func TestSettings_ModelsPageBudget(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("模型")
+		return hasText(tt, "模型")
 	})
 
 	if err := tt.Click("模型与供应商"); err != nil {
@@ -404,10 +404,10 @@ func TestSettings_ModelsPageBudget(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("收藏模型")
+		return hasText(tt, "收藏模型")
 	})
 	for _, label := range []string{"采样温度", "Temperature 滑块", "上下文窗口上限", "最大输出 Token 滑块"} {
-		if tt.HasText(label) {
+		if hasText(tt, label) {
 			t.Fatalf("模型页不应再出现 %q", label)
 		}
 	}
@@ -660,24 +660,24 @@ func TestConversationPageMovedRows(t *testing.T) {
 		renderPageConversation(st)
 	}, 1000, 2800)
 	for _, title := range titles {
-		if !conv.HasText(title) {
+		if !hasText(conv, title) {
 			t.Fatalf("会话页缺少行 %q: %v", title, conv.Texts())
 		}
 	}
 
 	general := ui.NewTester(func() { renderPageGeneral(st) }, 1000, 2800)
 	for _, title := range titles {
-		if general.HasText(title) {
+		if hasText(general, title) {
 			t.Fatalf("通用页不应再包含行 %q", title)
 		}
 	}
 	for _, title := range []string{"启动与托盘", "通知与提示音", "权限", "默认权限", "关闭窗口时"} {
-		if !general.HasText(title) {
+		if !hasText(general, title) {
 			t.Fatalf("通用页缺少 %q: %v", title, general.Texts())
 		}
 	}
 	// 默认终端搬到工作台页。
-	if general.HasText("默认终端") {
+	if hasText(general, "默认终端") {
 		t.Fatalf("通用页不应再包含默认终端")
 	}
 }
@@ -990,7 +990,7 @@ func TestSettings_ExtensionsRefreshLoading(t *testing.T) {
 	st.currentPage = "extensions"
 	st.agentConfLoading = true
 	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1200, 1600)
-	if !tt.HasText("刷新中…") {
+	if !hasText(tt, "刷新中…") {
 		t.Fatalf("未显示刷新状态：%v", tt.Texts())
 	}
 }
@@ -1054,7 +1054,7 @@ func TestSettingsCompactSuggestRows(t *testing.T) {
 	st := NewSettingsState(dataDir, nil, newChatState(NewFakeClient()))
 	tt := ui.NewTester(func() { renderPageConversation(st) }, 1200, 3000)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("建议压缩比例") && tt.HasText("建议压缩上限")
+		return hasText(tt, "建议压缩比例") && hasText(tt, "建议压缩上限")
 	})
 
 	disabled := false
@@ -1062,7 +1062,7 @@ func TestSettingsCompactSuggestRows(t *testing.T) {
 	st.cfg.Session.AskCompactBeforeResume = &disabled
 	st.cfgMu.Unlock()
 	tt.Frame()
-	if tt.HasText("建议压缩比例") || tt.HasText("建议压缩上限") {
+	if hasText(tt, "建议压缩比例") || hasText(tt, "建议压缩上限") {
 		t.Fatalf("关闭「恢复旧会话前询问压缩」后不应显示阈值设置行: %v", tt.Texts())
 	}
 }

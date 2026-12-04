@@ -34,16 +34,16 @@ func TestSettingsSheetHeaderFooterHooks(t *testing.T) {
 
 	tt := ui.NewTester(func() { renderSettingsTreeSheet(st, shell) }, 1200, 1000)
 	tt.Frame()
-	if !tt.HasText("身份区") {
+	if !hasText(tt, "身份区") {
 		t.Fatal("缺少 Header 内容")
 	}
-	if !tt.HasText("底栏") {
+	if !hasText(tt, "底栏") {
 		t.Fatal("缺少 Footer 内容")
 	}
 	if _, ok := tt.Find("设置面板 外壳"); !ok {
 		t.Fatal("卡片无障碍 Label 未使用 Title")
 	}
-	if !tt.HasText("正文") {
+	if !hasText(tt, "正文") {
 		t.Fatal("缺少正文内容")
 	}
 }

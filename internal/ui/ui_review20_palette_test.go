@@ -111,10 +111,10 @@ func TestUIReview20PaletteMessageSearchLoadingAndError(t *testing.T) {
 	tt.Type("zzzz_no_cmd_match")
 	tt.Frame()
 
-	if !tt.HasText("搜索中…") {
+	if !hasText(tt, "搜索中…") {
 		t.Fatalf("搜索在途应显示「搜索中…」，实际：%v", tt.Texts())
 	}
-	if tt.HasText("没有匹配项") {
+	if hasText(tt, "没有匹配项") {
 		t.Fatalf("搜索在途不应显示「没有匹配项」，实际：%v", tt.Texts())
 	}
 
@@ -125,11 +125,11 @@ func TestUIReview20PaletteMessageSearchLoadingAndError(t *testing.T) {
 	}
 	close(client.release)
 
-	waitFor(t, tt, func() bool { return tt.HasText("搜索失败") })
-	if !tt.HasText("后端搜索失败") {
+	waitFor(t, tt, func() bool { return hasText(tt, "搜索失败") })
+	if !hasText(tt, "后端搜索失败") {
 		t.Fatalf("应显示具体错误信息，实际：%v", tt.Texts())
 	}
-	if tt.HasText("搜索中…") || tt.HasText("没有匹配项") {
+	if hasText(tt, "搜索中…") || hasText(tt, "没有匹配项") {
 		t.Fatalf("搜索结束后不应再显示加载中或没有匹配项：%v", tt.Texts())
 	}
 
@@ -138,7 +138,7 @@ func TestUIReview20PaletteMessageSearchLoadingAndError(t *testing.T) {
 	openPalette(state)
 	tt.Frame()
 	tt.Type("打开设置")
-	waitFor(t, tt, func() bool { return tt.HasText("打开设置") && tt.HasText("后端搜索失败") })
+	waitFor(t, tt, func() bool { return hasText(tt, "打开设置") && hasText(tt, "后端搜索失败") })
 }
 
 // TestUIReview20PaletteMessageSearchContextDeadline 验证 SearchMessages 收到的 context 带 Deadline。
@@ -255,7 +255,7 @@ func TestUIReview20OnboardingMagpieErrorStatus(t *testing.T) {
 	tt.Frame()
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if !tt.HasText("连接失败") || tt.HasText("检查中") {
+	if !hasText(tt, "连接失败") || hasText(tt, "检查中") {
 		t.Fatalf("Magpie 错误行应显示「连接失败」而非「检查中」：%v", tt.Texts())
 	}
 	if tt.FrameRequested() {

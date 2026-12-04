@@ -407,7 +407,7 @@ func newFlatBeeRowSidebar(t *testing.T, threads []Thread, reduced bool) (*chatSt
 		Preferences: ui.Preferences{ReduceMotion: reduced},
 	})
 	waitFor(t, tt, func() bool {
-		return len(threads) == 0 || tt.HasText(threads[0].Title)
+		return len(threads) == 0 || hasText(tt, threads[0].Title)
 	})
 	return state, tt
 }
@@ -509,7 +509,7 @@ func TestSidebarBeeRowFlat(t *testing.T) {
 		if !IsBeeFolded("lead-1") {
 			t.Fatalf("点击「收起子会话」后应标记为折叠")
 		}
-		if tt.HasText("+2") {
+		if hasText(tt, "+2") {
 			t.Fatalf("运行中的子代理不应被收进「+N」，texts: %q", tt.Texts())
 		}
 		if _, ok := tt.Find("Aspen"); !ok {
@@ -538,7 +538,7 @@ func TestSidebarBeeRowFlat(t *testing.T) {
 		if !IsBeeFolded("lead-1") {
 			t.Fatalf("键盘触发「收起子会话」后应折叠子行")
 		}
-		if tt.HasText("+2") {
+		if hasText(tt, "+2") {
 			t.Fatalf("运行中的子代理不应被收进「+N」，texts: %q", tt.Texts())
 		}
 		if _, ok := tt.Find("Aspen"); !ok {

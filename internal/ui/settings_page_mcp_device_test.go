@@ -127,7 +127,7 @@ func newDeviceAuthTester(t *testing.T, client *deviceAuthClient, srv agentconf.M
 	tt := ui.NewTester(Root(client, WithSettings(settingsTestDir(t), nil)), 1200, 6000)
 	openMCPPage(t, tt)
 	openMCPDetail(t, tt, srv.Name)
-	waitFor(t, tt, func() bool { return tt.HasText("登录") })
+	waitFor(t, tt, func() bool { return hasText(tt, "登录") })
 	return tt
 }
 
@@ -142,10 +142,10 @@ func TestMCPDeviceCodeRow(t *testing.T) {
 		t.Fatalf("click '登录' failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("ABCD-EFGH") &&
-			tt.HasText("example.com/device") &&
-			tt.HasText("复制验证码") &&
-			tt.HasText("等待授权…")
+		return hasText(tt, "ABCD-EFGH") &&
+			hasText(tt, "example.com/device") &&
+			hasText(tt, "复制验证码") &&
+			hasText(tt, "等待授权…")
 	})
 
 	if got := countExactText(tt.Texts(), "复制链接"); got != 0 {
@@ -163,13 +163,13 @@ func TestMCPDeviceCodeCopy(t *testing.T) {
 	if err := tt.Click("登录"); err != nil {
 		t.Fatalf("click '登录' failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("复制验证码") })
+	waitFor(t, tt, func() bool { return hasText(tt, "复制验证码") })
 
 	if err := tt.Click("复制验证码"); err != nil {
 		t.Fatalf("click '复制验证码' failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.Clipboard() == "ABCD-EFGH" && tt.HasText("已复制")
+		return tt.Clipboard() == "ABCD-EFGH" && hasText(tt, "已复制")
 	})
 }
 
@@ -183,7 +183,7 @@ func TestMCPDeviceCodeHiddenWhenNotPending(t *testing.T) {
 		t.Fatalf("click '登录' failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("复制链接") && tt.HasText("授权中…")
+		return hasText(tt, "复制链接") && hasText(tt, "授权中…")
 	})
 
 	if got := countExactText(tt.Texts(), "复制验证码"); got != 0 {
@@ -204,7 +204,7 @@ func TestMCPAuthLinkStillShownForLoopback(t *testing.T) {
 	if err := tt.Click("登录"); err != nil {
 		t.Fatalf("click '登录' failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("复制链接") && tt.HasText("授权中…") })
+	waitFor(t, tt, func() bool { return hasText(tt, "复制链接") && hasText(tt, "授权中…") })
 	if got := countExactText(tt.Texts(), "复制验证码"); got != 0 {
 		t.Fatalf("loopback 登录不应显示复制验证码按钮，实际出现 %d 次", got)
 	}
@@ -213,7 +213,7 @@ func TestMCPAuthLinkStillShownForLoopback(t *testing.T) {
 		t.Fatalf("click '复制链接' failed: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.Clipboard() == authURL && tt.HasText("已复制")
+		return tt.Clipboard() == authURL && hasText(tt, "已复制")
 	})
 
 	auth := client.signInAuth()
@@ -236,7 +236,7 @@ func TestMCPSignInPassesAuth(t *testing.T) {
 	tt := ui.NewTester(Root(fake, WithSettings(settingsTestDir(t), nil)), 1200, 6000)
 	openMCPPage(t, tt)
 	openMCPDetail(t, tt, srv.Name)
-	waitFor(t, tt, func() bool { return tt.HasText("登录") })
+	waitFor(t, tt, func() bool { return hasText(tt, "登录") })
 
 	if err := tt.Click("登录"); err != nil {
 		t.Fatalf("click '登录' failed: %v", err)

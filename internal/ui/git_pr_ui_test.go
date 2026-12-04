@@ -528,12 +528,12 @@ func TestGitPRDialogEmptyStateOffersCreate(t *testing.T) {
 	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	for _, text := range []string{"开放的 PR/MR", "从左侧选择一条 PR 查看详情", "Esc 关闭"} {
-		if tt.HasText(text) {
+		if hasText(tt, text) {
 			t.Errorf("空状态不应显示 %q", text)
 		}
 	}
 	for _, text := range []string{"没有开放的 PR", "创建 PR"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Errorf("空状态缺少 %q", text)
 		}
 	}
@@ -559,7 +559,7 @@ func TestGitPRDialogAutoSelectsFirst(t *testing.T) {
 
 	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
-	if !tt.HasText("第一条") {
+	if !hasText(tt, "第一条") {
 		t.Error("左列没有显示第一条 PR")
 	}
 }
@@ -587,10 +587,10 @@ func TestGitPRDialogConflictList(t *testing.T) {
 
 	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
-	if !tt.HasText("2 个文件冲突") {
+	if !hasText(tt, "2 个文件冲突") {
 		t.Fatal("状态条缺少冲突文件数量")
 	}
-	if tt.HasText("src/a.go") {
+	if hasText(tt, "src/a.go") {
 		t.Fatal("冲突文件列表默认应折叠")
 	}
 	if err := tt.Click("2 个文件冲突"); err != nil {
@@ -598,7 +598,7 @@ func TestGitPRDialogConflictList(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	for _, text := range []string{"src/a.go", "src/b.go"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Errorf("展开后缺少 %q", text)
 		}
 	}
@@ -688,7 +688,7 @@ func TestGitPRAIReviewThread(t *testing.T) {
 	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	// 拿不到改动文件数的客户端（如 GitLab）也要显示这个按钮。
-	if !tt.HasText("AI 审查") {
+	if !hasText(tt, "AI 审查") {
 		t.Fatal("缺少 AI 审查按钮")
 	}
 	if err := tt.Click("AI 审查"); err != nil {
@@ -784,7 +784,7 @@ func TestGitPRAIReviewCrossRepo(t *testing.T) {
 				}
 				tt.Advance(time.Second)
 			}
-			if !tt.HasText(tc.button) {
+			if !hasText(tt, tc.button) {
 				t.Fatalf("缺少 %s 按钮", tc.button)
 			}
 			if err := tt.Click(tc.button); err != nil {
@@ -824,7 +824,7 @@ func TestGitPRDialogCrossRepoBlocksResolve(t *testing.T) {
 
 	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
-	if !tt.HasText("解决冲突") {
+	if !hasText(tt, "解决冲突") {
 		t.Fatal("缺少解决冲突按钮")
 	}
 	_ = tt.Click("解决冲突")
@@ -852,7 +852,7 @@ func TestGitPRCheckRowURL(t *testing.T) {
 				renderGitPRCheckRow("modal-git-pr-detail-check-0", git.PRCheck{Name: "build", State: "success", URL: tc.url})
 			}, 600, 100)
 			tt.Frame()
-			if !tt.HasText("build") || !tt.HasText("检查通过") {
+			if !hasText(tt, "build") || !hasText(tt, "检查通过") {
 				t.Fatal("检查行缺少名称或状态")
 			}
 			if tc.wantOpen {
@@ -936,7 +936,7 @@ func TestGitPRCheckout(t *testing.T) {
 		t.Fatalf("打开更多操作菜单: %v", err)
 	}
 	tt.Advance(time.Second)
-	if !tt.HasText("检出到 worktree") {
+	if !hasText(tt, "检出到 worktree") {
 		t.Fatal("缺少检出到 worktree 菜单项")
 	}
 	if err := tt.Click("检出到 worktree"); err != nil {
@@ -1409,7 +1409,7 @@ func TestGitPRListSearch(t *testing.T) {
 	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
 	for _, title := range []string{"Fix auth bug", "Add dark mode", "Refactor parser"} {
-		if !tt.HasText(title) {
+		if !hasText(tt, title) {
 			t.Fatalf("初始列表缺少 %q", title)
 		}
 	}
@@ -1419,7 +1419,7 @@ func TestGitPRListSearch(t *testing.T) {
 	}
 	tt.Type("DARK")
 	tt.Frame()
-	if !tt.HasText("Add dark mode") || tt.HasText("Fix auth bug") || tt.HasText("Refactor parser") {
+	if !hasText(tt, "Add dark mode") || hasText(tt, "Fix auth bug") || hasText(tt, "Refactor parser") {
 		t.Fatalf("按标题过滤失败，当前文本: %v", tt.Texts())
 	}
 
@@ -1432,7 +1432,7 @@ func TestGitPRListSearch(t *testing.T) {
 	}
 	tt.Type("#103")
 	tt.Frame()
-	if !tt.HasText("Refactor parser") || tt.HasText("Fix auth bug") || tt.HasText("Add dark mode") {
+	if !hasText(tt, "Refactor parser") || hasText(tt, "Fix auth bug") || hasText(tt, "Add dark mode") {
 		t.Fatalf("按 #号过滤失败，当前文本: %v", tt.Texts())
 	}
 }
@@ -1505,7 +1505,7 @@ func TestGitPRDialogStatusActionsAndBrowser(t *testing.T) {
 		t.Fatalf("点击合并主按钮: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("确认合并") || !tt.HasText("取消") {
+	if !hasText(tt, "确认合并") || !hasText(tt, "取消") {
 		t.Fatal("点击合并后未进入二次确认")
 	}
 	if len(f.mergeCallsSnapshot()) != 0 {
@@ -1573,7 +1573,7 @@ func TestGitPRDialogChangesTab(t *testing.T) {
 	if reviewW <= 0 {
 		t.Fatalf("弹窗未更新 dp.reviewWidth: %v", reviewW)
 	}
-	if !tt.HasText("a.go") || !tt.HasText("b.go") {
+	if !hasText(tt, "a.go") || !hasText(tt, "b.go") {
 		t.Fatalf("弹窗未渲染文件卡片，文本: %v", tt.Texts())
 	}
 	if _, ok := tt.AccessNamed("总评"); !ok {
@@ -1675,7 +1675,7 @@ func TestGitPRDetailAIReviewButtonVisible(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	for _, want := range []string{"检出到 worktree", "复制链接"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("更多操作菜单缺少 %q", want)
 		}
 	}

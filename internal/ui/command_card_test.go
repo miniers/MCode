@@ -89,16 +89,16 @@ func TestCommandCardRunningMultiStep(t *testing.T) {
 		t.Fatalf("CPU 百分比应只出现一次，实际 %d 次: %q", n, tt.Texts())
 	}
 	for _, banned := range []string{"1/3", "CPU "} {
-		if tt.HasText(banned) {
+		if hasText(tt, banned) {
 			t.Fatalf("卡片不应出现 %q: %q", banned, tt.Texts())
 		}
 	}
 	for _, step := range []string{"go build ./...", "go vet ./...", "go test ./..."} {
-		if !tt.HasText(step) {
+		if !hasText(tt, step) {
 			t.Fatalf("展开后应列出步骤 %q: %q", step, tt.Texts())
 		}
 	}
-	if tt.HasText("compile") {
+	if hasText(tt, "compile") {
 		t.Fatalf("进程行只在悬停浮层里出现: %q", tt.Texts())
 	}
 	commandCardHover(t, tt, commandCardTestTitle(m))
@@ -115,7 +115,7 @@ func TestCommandCardBackground(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
-	if !tt.HasText("后台 ·") {
+	if !hasText(tt, "后台 ·") {
 		t.Fatalf("后台命令的耗时应带「后台」: %q", tt.Texts())
 	}
 	commandCardHover(t, tt, commandCardTestTitle(m))
@@ -137,7 +137,7 @@ func TestCommandCardGaugePopover(t *testing.T) {
 		tt.Frame()
 	}
 	memory := formatFileSize(st.rss)
-	if tt.HasText("compile") || tt.HasText(memory) {
+	if hasText(tt, "compile") || hasText(tt, memory) {
 		t.Fatalf("未悬停时不应显示进程与内存: %q", tt.Texts())
 	}
 	r, ok := tt.Find("资源占用")
@@ -145,9 +145,9 @@ func TestCommandCardGaugePopover(t *testing.T) {
 		t.Fatalf("有进程采样时应显示 CPU 仪表: %q", tt.Texts())
 	}
 	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
-	waitFor(t, tt, func() bool { return tt.HasText("compile") && tt.HasText(memory) })
+	waitFor(t, tt, func() bool { return hasText(tt, "compile") && hasText(tt, memory) })
 	tt.MoveTo(ui.Point{X: 890, Y: 490})
-	waitFor(t, tt, func() bool { return !tt.HasText("compile") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "compile") })
 }
 
 func TestCommandCardNoGaugeWithoutSample(t *testing.T) {
@@ -182,7 +182,7 @@ func TestCommandCardUnknownStatusStaysChip(t *testing.T) {
 	if _, ok := tt.Find("资源占用"); ok {
 		t.Fatalf("胶囊不应有 CPU 仪表: %q", tt.Texts())
 	}
-	if !tt.HasText("输出一行") {
+	if !hasText(tt, "输出一行") {
 		t.Fatalf("胶囊展开后应显示输出正文: %q", tt.Texts())
 	}
 }
@@ -233,7 +233,7 @@ func TestCommandCardStalled(t *testing.T) {
 			for i := 0; i < 3; i++ {
 				tt.Frame()
 			}
-			if !tt.HasText(tc.want) {
+			if !hasText(tt, tc.want) {
 				t.Fatalf("长时间无输出时应显示 %q: %q", tc.want, tt.Texts())
 			}
 		})

@@ -14,7 +14,7 @@ func newNumberFieldTestState(t *testing.T) (*SettingsState, *ui.Tester, string) 
 	st := NewSettingsState(dataDir, nil, newChatState(NewFakeClient()))
 	st.cfg.Appearance.ContentWidth = config.ContentWidthFull
 	tt := ui.NewTester(func() { renderPageAppearance(st) }, 1200, 1200)
-	waitFor(t, tt, func() bool { return tt.HasText("比例宽度") })
+	waitFor(t, tt, func() bool { return hasText(tt, "比例宽度") })
 	return st, tt, dataDir
 }
 

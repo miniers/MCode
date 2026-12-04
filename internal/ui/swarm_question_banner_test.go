@@ -68,17 +68,17 @@ func TestSwarmQuestionBannerShowsPendingQuestion(t *testing.T) {
 	}, 900, 400)
 
 	tt.Frame()
-	if !tt.HasText("快手 在提问") {
+	if !hasText(tt, "快手 在提问") {
 		t.Fatalf("banner missing bee name header, got %v", tt.Texts())
 	}
-	if !tt.HasText("要不要删掉旧配置？") {
+	if !hasText(tt, "要不要删掉旧配置？") {
 		t.Fatalf("banner missing inline question prompt, got %v", tt.Texts())
 	}
-	if !tt.HasText("第 1 题，共 2 题") {
+	if !hasText(tt, "第 1 题，共 2 题") {
 		t.Fatalf("banner missing inline question progress trigger, got %v", tt.Texts())
 	}
 	// 没有提问的 bee 不占行
-	if tt.HasText("疾风") {
+	if hasText(tt, "疾风") {
 		t.Fatalf("banner rendered a bee without pending question, got %v", tt.Texts())
 	}
 
@@ -117,11 +117,11 @@ func TestSwarmQuestionBannerForwarded(t *testing.T) {
 	}, 900, 400)
 
 	tt.Frame()
-	if !tt.HasText("已交给主线程") {
+	if !hasText(tt, "已交给主线程") {
 		t.Fatalf("banner missing forwarded hint, got %v", tt.Texts())
 	}
 	// 已转交后仍可自己去回答
-	if !tt.HasText("去回答") {
+	if !hasText(tt, "去回答") {
 		t.Fatalf("banner missing open-float action, got %v", tt.Texts())
 	}
 }
@@ -144,7 +144,7 @@ func TestSwarmQuestionBannerSkipsEmbeddedBee(t *testing.T) {
 	}, 900, 400)
 
 	tt.Frame()
-	if tt.HasText("在提问") {
+	if hasText(tt, "在提问") {
 		t.Fatalf("embedded bee state should not render the banner, got %v", tt.Texts())
 	}
 }
@@ -255,7 +255,7 @@ func TestUIReview4_SwarmQuestionCountdownNextChange(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	tt.Frame()
-	if !tt.HasText("3 分钟后自动交给主线程") {
+	if !hasText(tt, "3 分钟后自动交给主线程") {
 		t.Fatalf("应显示 3 分钟倒计时，got %v", tt.Texts())
 	}
 	// ≥1 分钟期间（距下一次分钟边界 30s 前）推进 29s 不应重绘
@@ -266,7 +266,7 @@ func TestUIReview4_SwarmQuestionCountdownNextChange(t *testing.T) {
 	}
 	// 到达 30s 边界时触发一次重绘并更新为 2 分钟
 	tt.Advance(time.Second)
-	if !tt.HasText("2 分钟后自动交给主线程") {
+	if !hasText(tt, "2 分钟后自动交给主线程") {
 		t.Fatalf("到达分钟边界后应更新为 2 分钟，got %v", tt.Texts())
 	}
 
@@ -294,7 +294,7 @@ func TestUIReview4_SwarmQuestionCountdownNextChange(t *testing.T) {
 
 	// 推进到已到期：显示即将自动转交，之后不再请求下一帧
 	tt.Advance(45 * time.Second)
-	if !tt.HasText("即将自动交给主线程") {
+	if !hasText(tt, "即将自动交给主线程") {
 		t.Fatalf("到期后应显示即将自动转交，got %v", tt.Texts())
 	}
 	before = builds
@@ -542,11 +542,11 @@ func TestSwarmQuestionBannerInlineAnswer(t *testing.T) {
 		tt.Frame()
 		// 第一位待答 bee 内联渲染提问卡，保留名称与转交按钮；第二位保持摘要行
 		for _, want := range []string{"快手 在提问", "要不要删掉旧配置？", "保留", "删除", "提交", "交给主线程回答", "巧手 在提问：是否合并旧分支？"} {
-			if !tt.HasText(want) {
+			if !hasText(tt, want) {
 				t.Fatalf("missing %q in banner texts: %v", want, tt.Texts())
 			}
 		}
-		if tt.HasText("直接合并") || tt.HasText("暂缓处理") {
+		if hasText(tt, "直接合并") || hasText(tt, "暂缓处理") {
 			t.Fatalf("second bee choices should not be rendered inline while first is pending, got %v", tt.Texts())
 		}
 
@@ -574,7 +574,7 @@ func TestSwarmQuestionBannerInlineAnswer(t *testing.T) {
 
 		// 第一位答完后，第二位自动升级为内联提问卡
 		waitFor(t, tt, func() bool {
-			return tt.HasText("巧手 在提问") && tt.HasText("直接合并") && !tt.HasText("快手 在提问")
+			return hasText(tt, "巧手 在提问") && hasText(tt, "直接合并") && !hasText(tt, "快手 在提问")
 		})
 
 		// 用户点「去回答」仍可打开该 bee 的浮窗
@@ -739,7 +739,7 @@ func TestSwarmQuestionBannerSkipsBeeShownInFloat(t *testing.T) {
 
 	// a. 浮窗未打开时，提示条显示待答提问。
 	tt.Frame()
-	if !tt.HasText("快手 在提问") || !tt.HasText("交给主线程回答") || !tt.HasText("要不要删掉旧配置？") {
+	if !hasText(tt, "快手 在提问") || !hasText(tt, "交给主线程回答") || !hasText(tt, "要不要删掉旧配置？") {
 		t.Fatalf("浮窗未打开时提示条应显示提问内容，got %v", tt.Texts())
 	}
 	// 等子会话完成首次线程加载，避免后续异步回调覆盖测试注入的审批列表。
@@ -765,7 +765,7 @@ func TestSwarmQuestionBannerSkipsBeeShownInFloat(t *testing.T) {
 	fake.TriggerApprovals("h1", []Approval{appr})
 	s.invalidate()
 	tt.Frame()
-	if tt.HasText("快手 在提问") || tt.HasText("交给主线程回答") {
+	if hasText(tt, "快手 在提问") || hasText(tt, "交给主线程回答") {
 		t.Fatalf("浮窗已显示该提问时提示条不应再渲染该 bee，got %v", tt.Texts())
 	}
 	promptCount := 0
@@ -782,7 +782,7 @@ func TestSwarmQuestionBannerSkipsBeeShownInFloat(t *testing.T) {
 	dismissSwarmFloatPanel(leadID, st.Bees)
 	s.invalidate()
 	tt.Frame()
-	if !tt.HasText("快手 在提问") || !tt.HasText("交给主线程回答") || !tt.HasText("要不要删掉旧配置？") {
+	if !hasText(tt, "快手 在提问") || !hasText(tt, "交给主线程回答") || !hasText(tt, "要不要删掉旧配置？") {
 		t.Fatalf("关闭浮窗后提示条应重新显示提问，got %v", tt.Texts())
 	}
 }

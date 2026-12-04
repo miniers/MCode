@@ -187,7 +187,7 @@ func TestUIReview25_SettingsNarrow640_Nowledge(t *testing.T) {
 			{ID: "p2", Name: "LongProjectNameForNarrowWidthCheck", Path: "/repo/long"},
 		}
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("记忆后端") })
+	waitFor(t, tt, func() bool { return hasText(tt, "记忆后端") })
 	assertUIReview25DetailBounds(t, tt, 640, "设置卡片 nowledge.memory")
 
 	projTT, _ := newUIReview25SettingsTester(t, "project", 640, 700, func(fc *FakeClient, chat *chatState, _ *SettingsState) {
@@ -197,7 +197,7 @@ func TestUIReview25_SettingsNarrow640_Nowledge(t *testing.T) {
 			{ID: "p2", Name: "LongProjectNameForNarrowWidthCheck", Path: "/repo/long"},
 		}
 	})
-	waitFor(t, projTT, func() bool { return projTT.HasText("Nowledge 记忆空间") })
+	waitFor(t, projTT, func() bool { return hasText(projTT, "Nowledge 记忆空间") })
 	assertUIReview25DetailBounds(t, projTT, 640, "设置卡片 project.memory")
 }
 
@@ -221,7 +221,7 @@ func TestUIReview25_SettingsNarrow640_GeneralAndAppearanceAndThemesSlider(t *tes
 		t.Cleanup(func() { closeSettingsSheet(st) })
 		waitFor(t, tt, func() bool {
 			_, ok := tt.Find("设置面板 主题")
-			return ok && tt.HasText("侧栏字号")
+			return ok && hasText(tt, "侧栏字号")
 		})
 		assertUIReview25SheetBounds(t, tt, 640, 700, "设置面板 主题")
 	})

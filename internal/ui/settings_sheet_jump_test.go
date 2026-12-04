@@ -24,13 +24,13 @@ func TestSettingsSearch_OpenInHitOpensSheet(t *testing.T) {
 		t.Fatalf("点击搜索框失败: %v", err)
 	}
 	tt.Type("Cursor")
-	waitFor(t, tt, func() bool { return tt.HasText("Cursor") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Cursor") })
 	if err := tt.Click("Cursor"); err != nil {
 		t.Fatalf("点击应用搜索结果失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
 		open, _ := settingsTreeSheetState(st)
-		return open == "open-in" && tt.HasText("关闭打开方式") && tt.HasText("Cursor") && tt.HasText("切换Cursor")
+		return open == "open-in" && hasText(tt, "关闭打开方式") && hasText(tt, "Cursor") && hasText(tt, "切换Cursor")
 	})
 }
 
@@ -46,7 +46,7 @@ func TestProviderSheetJump_KeepsJumpIDUntilRowRendered(t *testing.T) {
 	st.jumpToItemID = "sec-agy-routing-sink"
 	st.mu.Unlock()
 	waitFor(t, tt, func() bool {
-		return tt.HasText("冷却后的账号排到最后")
+		return hasText(tt, "冷却后的账号排到最后")
 	})
 	tt.Frame()
 	st.mu.Lock()

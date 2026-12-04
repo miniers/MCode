@@ -148,7 +148,7 @@ func TestUnknownCommandDetailKeepsFirstOutputLine(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		tt.Frame()
 	}
-	if !tt.HasText("LINE-01") {
+	if !hasText(tt, "LINE-01") {
 		t.Fatalf("unknown-status command detail should preserve the first output line: %v", tt.Texts())
 	}
 }
@@ -209,10 +209,10 @@ func TestRunningCommandCardUsesActivityLayout(t *testing.T) {
 	if _, ok := tt.Find("终止此命令"); !ok {
 		t.Fatal("running card should have a stop button")
 	}
-	if tt.HasText(`Bash {"command":"go build ./... && go test ./..."}`) {
+	if hasText(tt, `Bash {"command":"go build ./... && go test ./..."}`) {
 		t.Fatalf("running card should hide the input header: %v", tt.Texts())
 	}
-	if !tt.HasText("go build ./...") || !tt.HasText("go test ./...") || !tt.HasText("compiler output") {
+	if !hasText(tt, "go build ./...") || !hasText(tt, "go test ./...") || !hasText(tt, "compiler output") {
 		t.Fatalf("running card should show steps and output: %v", tt.Texts())
 	}
 
@@ -225,7 +225,7 @@ func TestRunningCommandCardUsesActivityLayout(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		tt.Frame()
 	}
-	if !tt.HasText(`Bash {"command":"go build ./... && go test ./..."}`) {
+	if !hasText(tt, `Bash {"command":"go build ./... && go test ./..."}`) {
 		t.Fatalf("completed detail should preserve the original output: %v", tt.Texts())
 	}
 }

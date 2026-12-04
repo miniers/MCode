@@ -243,7 +243,7 @@ func TestFileManagerSaveUpdatesLineCount(t *testing.T) {
 	})
 	openTestFileManagerFileExternal(t, s, "a.txt")
 	waitForFileManagerText(t, tt, s, "a.txt", "line1\nline2")
-	waitFor(t, tt, func() bool { return tt.HasText("11 B · 2 行") })
+	waitFor(t, tt, func() bool { return hasText(tt, "11 B · 2 行") })
 
 	st := getFileManagerState(s)
 	var preview *fileManagerCodePreview
@@ -264,5 +264,5 @@ func TestFileManagerSaveUpdatesLineCount(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		return !preview.state.Buffer.Modified() && fileManagerTabText(s, "a.txt") == "line1\nline2\nline3"
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("17 B · 3 行") })
+	waitFor(t, tt, func() bool { return hasText(tt, "17 B · 3 行") })
 }

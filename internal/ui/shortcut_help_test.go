@@ -80,19 +80,19 @@ func TestShortcutHelpOverlaySearchAndOpenSettings(t *testing.T) {
 	st := getShortcutHelpState(state)
 	waitFor(t, tt, func() bool {
 		return st.IsOpen() &&
-			tt.HasText("显示快捷键") &&
-			tt.HasText("新建会话") &&
-			tt.HasText("停止当前回复") &&
-			tt.HasText("在设置中编辑")
+			hasText(tt, "显示快捷键") &&
+			hasText(tt, "新建会话") &&
+			hasText(tt, "停止当前回复") &&
+			hasText(tt, "在设置中编辑")
 	})
 
 	tt.Click("搜索快捷键")
 	tt.Type("新建")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("新建会话") &&
-			tt.HasText("在 Worktree 新建会话") &&
-			!tt.HasText("停止当前回复") &&
-			!tt.HasText("显示快捷键")
+		return hasText(tt, "新建会话") &&
+			hasText(tt, "在 Worktree 新建会话") &&
+			!hasText(tt, "停止当前回复") &&
+			!hasText(tt, "显示快捷键")
 	})
 
 	tt.Click("在设置中编辑")
@@ -120,9 +120,9 @@ func TestShortcutHelpHidesSettingsButtonWithoutSettingsState(t *testing.T) {
 	state.toggleShortcutHelp()
 	st := getShortcutHelpState(state)
 	waitFor(t, tt, func() bool {
-		return st.IsOpen() && tt.HasText("显示快捷键")
+		return st.IsOpen() && hasText(tt, "显示快捷键")
 	})
-	if tt.HasText("在设置中编辑") {
+	if hasText(tt, "在设置中编辑") {
 		t.Fatal("没有设置状态时不应显示「在设置中编辑」按钮")
 	}
 }
@@ -212,12 +212,12 @@ func TestUIReview26_ShortcutHelpIncludesContextDoc(t *testing.T) {
 	state.toggleShortcutHelp()
 	st := getShortcutHelpState(state)
 	waitFor(t, tt, func() bool {
-		return st.IsOpen() && tt.HasText("显示快捷键") && tt.HasText("停止当前回复")
+		return st.IsOpen() && hasText(tt, "显示快捷键") && hasText(tt, "停止当前回复")
 	})
 
 	tt.Click("搜索快捷键")
 	tt.Type("项目文档")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("项目文档") && tt.HasText("⇧⌘K") && !tt.HasText("停止当前回复")
+		return hasText(tt, "项目文档") && hasText(tt, "⇧⌘K") && !hasText(tt, "停止当前回复")
 	})
 }

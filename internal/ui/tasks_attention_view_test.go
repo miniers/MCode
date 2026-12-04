@@ -157,7 +157,7 @@ func TestTasksAttentionViewAggregatesAndDeduplicates(t *testing.T) {
 	getKanbanState(sEmpty).initialized = true
 	tt := ui.NewTester(viewEmpty, 1140, 720)
 	tt.Frame()
-	if !tt.HasText("没有待你处理的事项") {
+	if !hasText(tt, "没有待你处理的事项") {
 		t.Fatalf("空态未显示「没有待你处理的事项」，当前文本: %v", tt.Texts())
 	}
 }
@@ -189,7 +189,7 @@ func TestTasksAttentionViewSelectOpensRightDetail(t *testing.T) {
 	tt := ui.NewTester(view, 1140, 720)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("是否采用方案 B？") && tt.HasText("待处理任务卡") && tt.HasText("待审目标卡")
+		return hasText(tt, "是否采用方案 B？") && hasText(tt, "待处理任务卡") && hasText(tt, "待审目标卡")
 	})
 
 	// 1. 点击任务打开右侧任务详情
@@ -229,8 +229,8 @@ func TestTasksAttentionViewSelectOpensRightDetail(t *testing.T) {
 		_, hasStatus := tt.Find("kanban-decision-detail-header-status")
 		_, hasClose := tt.Find("关闭决策详情")
 		return ok && hasOrigin && hasStatus && hasClose && ks.detailDecisionID == "D-0009" &&
-			tt.HasText("决策详情") && tt.HasText("打开会话") &&
-			tt.HasText("方案 B 改动更小") && tt.HasText("推荐")
+			hasText(tt, "决策详情") && hasText(tt, "打开会话") &&
+			hasText(tt, "方案 B 改动更小") && hasText(tt, "推荐")
 	})
 
 	if err := tt.Click("采用方案 B"); err != nil {
@@ -240,7 +240,7 @@ func TestTasksAttentionViewSelectOpensRightDetail(t *testing.T) {
 		fake.mu.Lock()
 		answered := len(fake.answered) == 1 && fake.answered[0].id == "D-0009" && fake.answered[0].answer == "采用方案 B"
 		fake.mu.Unlock()
-		return answered && tt.HasText("决策已处理") && !tt.HasText("是否采用方案 B？")
+		return answered && hasText(tt, "决策已处理") && !hasText(tt, "是否采用方案 B？")
 	})
 
 	// 4. Esc 关闭决策详情
@@ -338,7 +338,7 @@ func TestTasksAttentionViewNarrowDetailSheet(t *testing.T) {
 	tt := ui.NewTester(view, 640, 480)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("窄屏是否执行迁移？")
+		return hasText(tt, "窄屏是否执行迁移？")
 	})
 
 	if err := tt.Click("窄屏是否执行迁移？"); err != nil {
@@ -348,7 +348,7 @@ func TestTasksAttentionViewNarrowDetailSheet(t *testing.T) {
 		_, hasSheet := tt.Find("kanban-decision-sheet")
 		_, hasOrigin := tt.Find("kanban-decision-detail-header-origin")
 		_, hasStatus := tt.Find("kanban-decision-detail-header-status")
-		return hasSheet && hasOrigin && hasStatus && tt.HasText("决策详情") && tt.HasText("预计耗时 3 分钟")
+		return hasSheet && hasOrigin && hasStatus && hasText(tt, "决策详情") && hasText(tt, "预计耗时 3 分钟")
 	})
 
 	// 点击遮罩关闭窄屏详情弹层

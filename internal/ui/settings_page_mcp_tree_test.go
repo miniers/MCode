@@ -22,9 +22,9 @@ func TestSettingsPageMCP_Tree(t *testing.T) {
 	st := NewSettingsState(dir, nil, nil)
 	st.selectSettingsPage("mcp")
 	tt := ui.NewTester(func() { renderPageExtensions(st) }, 1000, 2000)
-	waitFor(t, tt, func() bool { return tt.HasText("tree-first-service") && tt.HasText("tree-second-service") })
+	waitFor(t, tt, func() bool { return hasText(tt, "tree-first-service") && hasText(tt, "tree-second-service") })
 	for _, title := range []string{"折叠大量工具", "MCP 服务", "claude"} {
-		if !tt.HasText(title) {
+		if !hasText(tt, title) {
 			t.Errorf("缺少标题 %s", title)
 		}
 	}

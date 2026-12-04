@@ -178,7 +178,7 @@ func TestSidebarProjectActiveRender(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitSidebarSnapshotSettled(t, tt, state, 2, func() bool {
-		return tt.HasText("会话一") && tt.HasText("会话二")
+		return hasText(tt, "会话一") && hasText(tt, "会话二")
 	})
 
 	state.selectThread("t1")

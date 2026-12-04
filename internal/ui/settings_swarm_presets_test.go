@@ -345,7 +345,7 @@ func TestSwarmPreset_ReadyPresetClickPersists(t *testing.T) {
 	if err := tt.Click("预设组合"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("就绪") {
+	if !hasText(tt, "就绪") {
 		t.Fatal("available preset must be ready")
 	}
 	if err := tt.Click("添加配对"); err != nil {
@@ -358,7 +358,7 @@ func TestSwarmPreset_ReadyPresetClickPersists(t *testing.T) {
 	if err := tt.Click("预设组合"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("已添加") {
+	if !hasText(tt, "已添加") {
 		t.Fatal("added preset must no longer offer another add action")
 	}
 }

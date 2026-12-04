@@ -17,7 +17,7 @@ func TestComposerPlan_ClickToggle(t *testing.T) {
 
 	waitChatReady(t, tt)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("构建")
+		return hasText(tt, "构建")
 	})
 
 	if err := tt.Click("构建"); err != nil {
@@ -29,7 +29,7 @@ func TestComposerPlan_ClickToggle(t *testing.T) {
 		return ok && tid == "t1" && prefs.InteractionMode == "plan"
 	})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("计划")
+		return hasText(tt, "计划")
 	})
 }
 
@@ -50,11 +50,11 @@ func TestComposerPlan_SaveFailureBlocksSendAndRollsBack(t *testing.T) {
 	}
 	state, view := buildRoot(fake)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("构建") })
+	waitFor(t, tt, func() bool { return hasText(tt, "构建") })
 	if err := tt.Click("构建"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return fake.ComposerPrefsCallCount() == 1 && tt.HasText("计划") })
+	waitFor(t, tt, func() bool { return fake.ComposerPrefsCallCount() == 1 && hasText(tt, "计划") })
 	state.toggleInteractionMode()
 	state.sendMessage("不能使用尚未保存的 Plan 偏好发送")
 	if fake.ComposerPrefsCallCount() != 1 || fake.SendCalls() != 0 {
@@ -71,7 +71,9 @@ func TestComposerPlan_SaveFailureBlocksSendAndRollsBack(t *testing.T) {
 		}
 		return false
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("构建") && tt.HasText("切换 Build/Plan 模式失败: 保存失败") })
+	waitFor(t, tt, func() bool {
+		return hasText(tt, "构建") && hasText(tt, "切换 Build/Plan 模式失败: 保存失败")
+	})
 }
 
 // 场景 2：⇧⌘P 在 build 与 plan 之间来回切换；toggleInteractionMode 再次切回 build。
@@ -82,7 +84,7 @@ func TestComposerPlan_ShortcutAndToggleBack(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("测试会话1") && tt.HasText("构建")
+		return hasText(tt, "测试会话1") && hasText(tt, "构建")
 	})
 
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyP)
@@ -91,7 +93,7 @@ func TestComposerPlan_ShortcutAndToggleBack(t *testing.T) {
 		return ok && tid == "t1" && prefs.InteractionMode == "plan"
 	})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("计划")
+		return hasText(tt, "计划")
 	})
 
 	state.toggleInteractionMode()
@@ -100,7 +102,7 @@ func TestComposerPlan_ShortcutAndToggleBack(t *testing.T) {
 		return ok && prefs.InteractionMode == "build" && fake.ComposerPrefsCallCount() == 2
 	})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("构建")
+		return hasText(tt, "构建")
 	})
 
 	// ⇧⌘P 不再切换预览
@@ -128,7 +130,7 @@ func TestComposerPlan_TogglePreservesOtherPrefs(t *testing.T) {
 	tt := ui.NewTester(Root(fake), 1000, 700)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("测试会话1") && tt.HasText("构建")
+		return hasText(tt, "测试会话1") && hasText(tt, "构建")
 	})
 	if err := tt.Click("构建"); err != nil {
 		t.Fatalf("click Build toggle failed: %v", err)

@@ -19,7 +19,7 @@ func rowMenuRoot(t *testing.T) (*chatState, *ui.Tester) {
 	state, view := buildRoot(fake)
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("会话一") })
+	waitFor(t, tt, func() bool { return hasText(tt, "会话一") })
 	return state, tt
 }
 
@@ -164,7 +164,7 @@ func TestRowMenuRowClickKeepsComposerFocus(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 	waitFor(t, tt, func() bool {
-		if !tt.HasText("会话一") {
+		if !hasText(tt, "会话一") {
 			return false
 		}
 		state.mu.Lock()

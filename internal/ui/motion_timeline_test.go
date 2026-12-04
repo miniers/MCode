@@ -150,7 +150,7 @@ func TestMotionTimelineReducedDock(t *testing.T) {
 	if err := tester.Click("测试会话1"); err != nil {
 		t.Fatalf("打开会话失败：%v", err)
 	}
-	waitFor(t, tester, func() bool { return tester.HasText("构建") })
+	waitFor(t, tester, func() bool { return hasText(tester, "构建") })
 	setTestThreadMessages(s, testDockMessages())
 	tester.Frame()
 	dockedY, ok := composerToggleY(tester)

@@ -54,7 +54,7 @@ func TestAttachEntry_MenuOrderAndActions(t *testing.T) {
 		})
 	}, 420, 600)
 
-	waitFor(t, tt, func() bool { return tt.HasText("recent.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "recent.txt") })
 
 	pickRect, ok := tt.Find("选择文件或文件夹…")
 	if !ok {
@@ -139,14 +139,14 @@ func TestAttachEntry_DownloadsCollapseAndExpand(t *testing.T) {
 		renderAttachMenuPanel(s, "", nil)
 	}, 420, 600)
 
-	waitFor(t, tt, func() bool { return tt.HasText("collapse-sample.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "collapse-sample.txt") })
 
 	// 收起
 	if err := tt.Click("最近下载"); err != nil {
 		t.Fatalf("点击最近下载标题收起失败: %v", err)
 	}
 	tt.Advance(motionUnfold + 50*time.Millisecond)
-	if tt.HasText("collapse-sample.txt") {
+	if hasText(tt, "collapse-sample.txt") {
 		t.Fatalf("收起后不应显示下载列表项，当前文本: %q", tt.Texts())
 	}
 	if tt.FrameRequested() {
@@ -158,7 +158,7 @@ func TestAttachEntry_DownloadsCollapseAndExpand(t *testing.T) {
 		t.Fatalf("点击最近下载标题展开失败: %v", err)
 	}
 	tt.Advance(motionUnfold + 50*time.Millisecond)
-	if !tt.HasText("collapse-sample.txt") {
+	if !hasText(tt, "collapse-sample.txt") {
 		t.Fatalf("再次点击后应展开显示下载列表项，当前文本: %q", tt.Texts())
 	}
 	if tt.FrameRequested() {
@@ -171,7 +171,7 @@ func TestAttachEntry_DownloadsCollapseAndExpand(t *testing.T) {
 		t.Fatalf("减少动效下收起失败: %v", err)
 	}
 	tt.Frame()
-	if tt.HasText("collapse-sample.txt") {
+	if hasText(tt, "collapse-sample.txt") {
 		t.Fatal("减少动效下收起应立即隐藏列表")
 	}
 	if tt.FrameRequested() {
@@ -181,7 +181,7 @@ func TestAttachEntry_DownloadsCollapseAndExpand(t *testing.T) {
 		t.Fatalf("减少动效下展开失败: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("collapse-sample.txt") {
+	if !hasText(tt, "collapse-sample.txt") {
 		t.Fatal("减少动效下展开应立即显示列表")
 	}
 	if tt.FrameRequested() {
@@ -211,12 +211,12 @@ func TestAttachEntry_MCPSubpageTransition(t *testing.T) {
 	tt := ui.NewTester(func() {
 		renderAttachMenuPanel(s, "t1", nil)
 	}, 420, 600)
-	waitFor(t, tt, func() bool { return tt.HasText("MCP 服务器") })
+	waitFor(t, tt, func() bool { return hasText(tt, "MCP 服务器") })
 
 	if err := tt.Click("MCP 服务器"); err != nil {
 		t.Fatalf("点击 MCP 服务器失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("demo · codex") })
+	waitFor(t, tt, func() bool { return hasText(tt, "demo · codex") })
 	tt.Advance(DurSnap + 50*time.Millisecond)
 	if tt.FrameRequested() {
 		t.Fatal("MCP 二级页切入动画结束后不应继续请求下一帧")
@@ -226,7 +226,7 @@ func TestAttachEntry_MCPSubpageTransition(t *testing.T) {
 		t.Fatalf("点击返回失败: %v", err)
 	}
 	tt.Advance(DurSnap + 50*time.Millisecond)
-	if !tt.HasText("选择文件或文件夹…") || !tt.HasText("最近下载") {
+	if !hasText(tt, "选择文件或文件夹…") || !hasText(tt, "最近下载") {
 		t.Fatalf("返回后应回到一级页，当前文本: %q", tt.Texts())
 	}
 	if tt.FrameRequested() {
@@ -246,7 +246,7 @@ func TestAttachEntry_DropOverlayRulesFromConstants(t *testing.T) {
 	}, 600, 300)
 
 	tt.Frame()
-	if tt.HasText("松开以添加附件") {
+	if hasText(tt, "松开以添加附件") {
 		t.Fatalf("未拖拽时不应显示拖放覆盖层，当前文本: %q", tt.Texts())
 	}
 
@@ -261,7 +261,7 @@ func TestAttachEntry_DropOverlayRulesFromConstants(t *testing.T) {
 	}
 
 	for _, want := range []string{"松开以添加附件", wantSingle, wantTotal, "目录会自动展开为文件"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("拖放覆盖层缺少文案 %q，当前文本: %q", want, tt.Texts())
 		}
 	}

@@ -27,7 +27,7 @@ func TestSettingsExtra_NavItems(t *testing.T) {
 	tt := ui.NewTester(Root(fake, WithSettings(dataDir, nil)), 1000, 3000)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 
 	if err := tt.Click("设置"); err != nil {
@@ -35,7 +35,7 @@ func TestSettingsExtra_NavItems(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("扩展") && tt.HasText("通用") && tt.HasText("工作台") && tt.HasText("编排")
+		return hasText(tt, "扩展") && hasText(tt, "通用") && hasText(tt, "工作台") && hasText(tt, "编排")
 	})
 }
 
@@ -68,7 +68,7 @@ func TestSettingsExtra_SkillsPage(t *testing.T) {
 	tt := ui.NewTester(Root(fake, WithSettings(dataDir, nil)), 1000, 3000)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 
 	if err := tt.Click("设置"); err != nil {
@@ -76,7 +76,7 @@ func TestSettingsExtra_SkillsPage(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("扩展")
+		return hasText(tt, "扩展")
 	})
 
 	if err := tt.Click("扩展"); err != nil {
@@ -84,9 +84,9 @@ func TestSettingsExtra_SkillsPage(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("fake-custom-skill") &&
-			tt.HasText("全局技能 (1)") &&
-			tt.HasText("Claude")
+		return hasText(tt, "fake-custom-skill") &&
+			hasText(tt, "全局技能 (1)") &&
+			hasText(tt, "Claude")
 	})
 }
 
@@ -122,7 +122,7 @@ func TestSettingsExtra_MCPPage(t *testing.T) {
 	tt := ui.NewTester(Root(fake, WithSettings(dataDir, nil)), 1000, 3000)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 
 	if err := tt.Click("设置"); err != nil {
@@ -133,9 +133,9 @@ func TestSettingsExtra_MCPPage(t *testing.T) {
 
 	openMCPDetail(t, tt, "fake-database-mcp")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("fake-database-mcp") &&
-			tt.HasText("docker-compose-mcp --arg1 val1") &&
-			tt.HasText("环境变量：SECRET_API_KEY, DB_PASSWORD")
+		return hasText(tt, "fake-database-mcp") &&
+			hasText(tt, "docker-compose-mcp --arg1 val1") &&
+			hasText(tt, "环境变量：SECRET_API_KEY, DB_PASSWORD")
 	})
 
 	// 验证环境变相仅显示名字，绝无敏感值或真实值泄露
@@ -155,10 +155,10 @@ func TestSettingsExtra_ShortcutsPage(t *testing.T) {
 	openShortcutsSettingsPage(t, tt)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("新建会话") &&
-			tt.HasText("⌘N") &&
-			tt.HasText("关闭设置") &&
-			tt.HasText("Esc")
+		return hasText(tt, "新建会话") &&
+			hasText(tt, "⌘N") &&
+			hasText(tt, "关闭设置") &&
+			hasText(tt, "Esc")
 	})
 }
 
@@ -170,7 +170,7 @@ func TestSettingsExtra_GlobalShortcutToggle(t *testing.T) {
 
 	openGeneralSettingsPage(t, tt)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("全局快捷键") && tt.HasText("全部快捷键")
+		return hasText(tt, "全局快捷键") && hasText(tt, "全部快捷键")
 	})
 
 	// 默认关闭；点一下打开并落盘。
@@ -231,7 +231,7 @@ func TestSettingsExtra_MCPAuthButtons(t *testing.T) {
 	tt := ui.NewTester(Root(fake, WithSettings(dataDir, nil)), 1000, 3000)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("设置")
+		return hasText(tt, "设置")
 	})
 
 	if err := tt.Click("设置"); err != nil {
@@ -241,25 +241,25 @@ func TestSettingsExtra_MCPAuthButtons(t *testing.T) {
 	clickExtensionsMCPTab(t, tt)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("remote-http-mcp") && tt.HasText("local-stdio-mcp")
+		return hasText(tt, "remote-http-mcp") && hasText(tt, "local-stdio-mcp")
 	})
 
 	openMCPDetail(t, tt, "local-stdio-mcp")
-	waitFor(t, tt, func() bool { return tt.HasText("node server.js") })
-	if tt.HasText("登录") {
+	waitFor(t, tt, func() bool { return hasText(tt, "node server.js") })
+	if hasText(tt, "登录") {
 		t.Fatal("stdio 服务不应显示登录按钮")
 	}
 	if err := tt.Click("关闭MCP 服务"); err != nil {
 		t.Fatal(err)
 	}
 	openMCPDetail(t, tt, "remote-http-mcp")
-	waitFor(t, tt, func() bool { return tt.HasText("登录") && tt.HasText("未登录") })
+	waitFor(t, tt, func() bool { return hasText(tt, "登录") && hasText(tt, "未登录") })
 
 	// URL 服务器显示“未登录”状态和“登录”按钮
-	if !tt.HasText("登录") {
+	if !hasText(tt, "登录") {
 		t.Fatalf("expected '登录' button rendered for remote-http-mcp")
 	}
-	if !tt.HasText("未登录") {
+	if !hasText(tt, "未登录") {
 		t.Fatalf("expected '未登录' status rendered for remote-http-mcp")
 	}
 
@@ -281,14 +281,14 @@ func TestSettingsExtra_MCPAuthButtons(t *testing.T) {
 	if err := tt.Click("登录"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("OAuth test failure") })
+	waitFor(t, tt, func() bool { return hasText(tt, "OAuth test failure") })
 	fake.mu.Lock()
 	fake.mcpSignInErr = nil
 	fake.mu.Unlock()
 	if err := tt.Click("登录"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("已登录") && tt.HasText("重新授权") && tt.HasText("退出") })
+	waitFor(t, tt, func() bool { return hasText(tt, "已登录") && hasText(tt, "重新授权") && hasText(tt, "退出") })
 	if err := tt.Click("重新授权"); err != nil {
 		t.Fatal(err)
 	}
@@ -296,12 +296,12 @@ func TestSettingsExtra_MCPAuthButtons(t *testing.T) {
 		fake.mu.Lock()
 		calls := len(fake.mcpSignInCalls)
 		fake.mu.Unlock()
-		return calls == 3 && tt.HasText("退出")
+		return calls == 3 && hasText(tt, "退出")
 	})
 	if err := tt.Click("退出"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("未登录") && tt.HasText("登录") })
+	waitFor(t, tt, func() bool { return hasText(tt, "未登录") && hasText(tt, "登录") })
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
 	wantID := (agentconf.MCPServer{Name: "remote-http-mcp", URL: "https://mcp.example.com"}).AuthID()
@@ -313,15 +313,15 @@ func TestSettingsExtra_MCPAuthButtons(t *testing.T) {
 // openGeneralSettingsPage 打开设置并切到通用页，不打开快捷键面板。
 func openGeneralSettingsPage(t *testing.T, tt *ui.Tester) {
 	t.Helper()
-	waitFor(t, tt, func() bool { return tt.HasText("设置") })
+	waitFor(t, tt, func() bool { return hasText(tt, "设置") })
 	if err := tt.Click("设置"); err != nil {
 		t.Fatalf("click '设置' failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("通用") })
+	waitFor(t, tt, func() bool { return hasText(tt, "通用") })
 	if err := settingsClick(t, tt, "通用"); err != nil {
 		t.Fatalf("click '通用' failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("全部快捷键") })
+	waitFor(t, tt, func() bool { return hasText(tt, "全部快捷键") })
 }
 
 // openShortcutsSettingsPage 从通用页打开快捷键面板。
@@ -341,7 +341,7 @@ func openShortcutsSettingsPage(t *testing.T, tt *ui.Tester) {
 	if err := settingsClick(t, tt, countLabel); err != nil {
 		t.Fatalf("click %q failed: %v", countLabel, err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("关闭快捷键") && tt.HasText("全部恢复默认") })
+	waitFor(t, tt, func() bool { return hasText(tt, "关闭快捷键") && hasText(tt, "全部恢复默认") })
 }
 
 // clickShortcutControl 在面板内滚动到控件后点击。
@@ -383,10 +383,10 @@ func TestSettingsExtra_ShortcutsCustomizeAndReset(t *testing.T) {
 
 	openShortcutsSettingsPage(t, tt)
 
-	if tt.HasText("点击输入框修改，格式如 Cmd+Shift+P；留空恢复默认") {
+	if hasText(tt, "点击输入框修改，格式如 Cmd+Shift+P；留空恢复默认") {
 		t.Fatal("快捷键面板不应显示自定义说明")
 	}
-	if tt.HasText("快捷键暂不支持自定义。") {
+	if hasText(tt, "快捷键暂不支持自定义。") {
 		t.Fatal("旧的只读提示不应再出现")
 	}
 
@@ -403,14 +403,14 @@ func TestSettingsExtra_ShortcutsCustomizeAndReset(t *testing.T) {
 		id, _, ok := matchShortcut(ui.Cmd|ui.Alt, ui.KeyD)
 		return ok && id == "toggle-diff"
 	})
-	waitFor(t, tt, func() bool { return tt.HasText("⌥⌘D") })
+	waitFor(t, tt, func() bool { return hasText(tt, "⌥⌘D") })
 	waitFor(t, tt, func() bool {
 		cfg, err := config.Load(dataDir)
 		return err == nil && cfg.Shortcuts.ShortcutOverrides["toggle-diff"] == "Alt+Cmd+D"
 	})
 
 	// 行内「重置」清空该条覆盖，旧键恢复
-	waitFor(t, tt, func() bool { return tt.HasText("重置 Git：本轮改动") })
+	waitFor(t, tt, func() bool { return hasText(tt, "重置 Git：本轮改动") })
 	clickShortcutControl(t, tt, "重置 Git：本轮改动")
 	waitFor(t, tt, func() bool {
 		id, _, ok := matchShortcut(ui.Cmd, ui.KeyD)
@@ -431,7 +431,7 @@ func TestSettingsExtra_ShortcutsCustomizeAndReset(t *testing.T) {
 	if err := settingsClick(t, tt, "全部恢复默认"); err != nil {
 		t.Fatalf("click reset all failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("全部恢复默认快捷键？") })
+	waitFor(t, tt, func() bool { return hasText(tt, "全部恢复默认快捷键？") })
 	if err := tt.Click("恢复默认"); err != nil {
 		t.Fatalf("confirm reset all failed: %v", err)
 	}
@@ -456,7 +456,7 @@ func TestSettingsExtra_ShortcutInvalidOverride(t *testing.T) {
 
 	clickShortcutControl(t, tt, "快捷键 Git：本轮改动")
 	tt.Type("Cmd+Foo")
-	waitFor(t, tt, func() bool { return tt.HasText("无法解析") })
+	waitFor(t, tt, func() bool { return hasText(tt, "无法解析") })
 
 	cfg, err := config.Load(dataDir)
 	if err != nil {
@@ -481,7 +481,7 @@ func TestSettingsExtra_ShortcutConflictWarning(t *testing.T) {
 
 	clickShortcutControl(t, tt, "快捷键 Git：本轮改动")
 	tt.Type("Cmd+B")
-	waitFor(t, tt, func() bool { return tt.HasText("与「显示/隐藏侧边栏」冲突") })
+	waitFor(t, tt, func() bool { return hasText(tt, "与「显示/隐藏侧边栏」冲突") })
 }
 
 // TestSettingsExtra_ShortcutReservedOverride 覆盖：系统保留组合显示提示、不生效、不落盘（J-06）。
@@ -495,7 +495,7 @@ func TestSettingsExtra_ShortcutReservedOverride(t *testing.T) {
 
 	clickShortcutControl(t, tt, "快捷键 Git：本轮改动")
 	tt.Type("Cmd+Q")
-	waitFor(t, tt, func() bool { return tt.HasText(shortcutReservedMessage()) })
+	waitFor(t, tt, func() bool { return hasText(tt, shortcutReservedMessage()) })
 
 	cfg, err := config.Load(dataDir)
 	if err != nil {

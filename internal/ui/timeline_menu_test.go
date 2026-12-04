@@ -235,7 +235,7 @@ func TestInlineEditMenuOpensEditor(t *testing.T) {
 		t.Fatalf("就地编辑应预填原文，got %q", st.draft)
 	}
 	for _, want := range []string{"取消编辑", "发送编辑"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("就地编辑缺少 %q: %q", want, tt.Texts())
 		}
 	}
@@ -251,7 +251,7 @@ func TestInlineEditCancelKeepsMessage(t *testing.T) {
 	waitFor(t, tt, func() bool { _, ok := inlineEditOf(s); return ok })
 	cancelInlineEdit(s)
 	waitFor(t, tt, func() bool { _, ok := inlineEditOf(s); return !ok })
-	if !tt.HasText("第一问") {
+	if !hasText(tt, "第一问") {
 		t.Fatalf("取消编辑后应恢复原消息: %q", tt.Texts())
 	}
 }
@@ -341,7 +341,7 @@ func TestInlineEditBranchFailureKeepsEditingState(t *testing.T) {
 	st.draft = "改过的提问"
 	s.submitInlineEdit(st.msgID, st.draft)
 
-	waitFor(t, tt, func() bool { return tt.HasText("分支失败：无法分支") })
+	waitFor(t, tt, func() bool { return hasText(tt, "分支失败：无法分支") })
 	if selectedThreadOf(s) != "t1" {
 		t.Fatal("分支失败改变了选中会话")
 	}
@@ -375,7 +375,7 @@ func TestInlineEditCreateFailureKeepsEditingState(t *testing.T) {
 	waitFor(t, tt, func() bool { _, ok := inlineEditOf(s); return ok })
 	s.submitInlineEdit("u1", "第一问（已改）")
 
-	waitFor(t, tt, func() bool { return tt.HasText("分支失败：新建失败") })
+	waitFor(t, tt, func() bool { return hasText(tt, "分支失败：新建失败") })
 	if selectedThreadOf(s) != "t1" {
 		t.Fatal("新建失败改变了选中会话")
 	}
@@ -429,7 +429,7 @@ func TestInlineEditDoesNotOverrideLaterUserActions(t *testing.T) {
 				cancelInlineEdit(s)
 			}
 			close(client.release)
-			waitFor(t, tt, func() bool { return tt.HasText("已创建新会话，请从侧边栏打开") })
+			waitFor(t, tt, func() bool { return hasText(tt, "已创建新会话，请从侧边栏打开") })
 			if selectedThreadOf(s) != wantThread {
 				t.Fatalf("后台分支覆盖了用户后续操作: selectedThreadID = %q, want %q", selectedThreadOf(s), wantThread)
 			}
@@ -459,10 +459,10 @@ func TestCodeBlockCopyButton(t *testing.T) {
 	})
 	_, tt := newMenuTestState(t, fake, 1)
 
-	if !tt.HasText("go") {
+	if !hasText(tt, "go") {
 		t.Fatalf("代码块应显示语言名: %q", tt.Texts())
 	}
-	if !tt.HasText("复制代码") {
+	if !hasText(tt, "复制代码") {
 		t.Fatalf("代码块应显示复制按钮: %q", tt.Texts())
 	}
 	if err := tt.Click("复制代码"); err != nil {
@@ -495,7 +495,7 @@ func TestMessageMoreButtonOpensContextMenu(t *testing.T) {
 	bar := ui.NewTester(func() {
 		ui.Row().Children(func() { renderMessageMoreButton(s, m) })
 	}, 400, 120)
-	if !bar.HasText("更多") {
+	if !hasText(bar, "更多") {
 		t.Fatalf("⋯按钮没有可读标签: %q", bar.Texts())
 	}
 	r, ok := bar.Find("更多")
@@ -586,7 +586,7 @@ func TestBranchButtonConfirmFlow(t *testing.T) {
 	s, tt := newMenuTestState(t, fake, 2)
 
 	clickText(t, tt, "分支")
-	if !tt.HasText("从这条回复分支？") || !tt.HasText("新会话将包含到这条回复为止的对话。") {
+	if !hasText(tt, "从这条回复分支？") || !hasText(tt, "新会话将包含到这条回复为止的对话。") {
 		t.Fatalf("分支确认浮层文案缺失: %q", tt.Texts())
 	}
 	if len(branchCallsOf(fake)) != 0 {
@@ -610,7 +610,7 @@ func TestSendToParentOnlyInChildThread(t *testing.T) {
 	})
 	_, tt := newMenuTestState(t, fake, 2)
 
-	if tt.HasText("回报父会话") {
+	if hasText(tt, "回报父会话") {
 		t.Fatalf("普通会话不应显示回报父会话按钮: %q", tt.Texts())
 	}
 	if err := tt.RightClick("答复"); err != nil {
@@ -631,7 +631,7 @@ func TestSendToParentThreadFromChild(t *testing.T) {
 	fake.SetSwarmState("t1", SwarmState{LeadThreadID: "lead-1", Available: true, Enabled: true, IsBee: true})
 	s, tt := newMenuTestState(t, fake, 2)
 
-	waitFor(t, tt, func() bool { return tt.HasText("回报父会话") })
+	waitFor(t, tt, func() bool { return hasText(tt, "回报父会话") })
 	clickText(t, tt, "回报父会话")
 
 	waitFor(t, tt, func() bool { return len(sendCallsOf(fake)) == 1 })
@@ -657,7 +657,7 @@ func TestSendToParentFromContextMenu(t *testing.T) {
 	fake.SetSwarmState("t1", SwarmState{LeadThreadID: "lead-1", Available: true, Enabled: true, IsBee: true})
 	_, tt := newMenuTestState(t, fake, 2)
 
-	waitFor(t, tt, func() bool { return tt.HasText("回报父会话") })
+	waitFor(t, tt, func() bool { return hasText(tt, "回报父会话") })
 	if err := tt.RightClick("子会话结论"); err != nil {
 		t.Fatal(err)
 	}
@@ -683,7 +683,7 @@ func TestBranchFromMessageErrorShowsToast(t *testing.T) {
 
 	s.branchFromMessage(Message{ID: "a1", Role: "assistant", Text: "答复", IsFinal: true})
 
-	waitFor(t, tt, func() bool { return tt.HasText("分支失败：会话正在运行") })
+	waitFor(t, tt, func() bool { return hasText(tt, "分支失败：会话正在运行") })
 	if got := selectedThreadOf(s); got != "t1" {
 		t.Fatalf("selectedThreadID = %q, want t1", got)
 	}

@@ -88,10 +88,10 @@ func TestComposerAgyAccountPopoverListsAutoAndAccounts(t *testing.T) {
 	}, 520, 480)
 
 	// 自动模式下额度条不展示账号名，只展示默认 Active 账号的读数。
-	if tt.HasText("个人账号") || tt.HasText("工作账号") {
+	if hasText(tt, "个人账号") || hasText(tt, "工作账号") {
 		t.Fatalf("自动模式额度条不应显示账号名，texts=%q", tt.Texts())
 	}
-	if !tt.HasText("18%") {
+	if !hasText(tt, "18%") {
 		t.Fatalf("自动模式额度条应显示当前在用账号读数，texts=%q", tt.Texts())
 	}
 
@@ -102,7 +102,7 @@ func TestComposerAgyAccountPopoverListsAutoAndAccounts(t *testing.T) {
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
 	for _, want := range []string{"自动选号", "个人账号", "工作账号", "18%", "32%"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("弹层缺少 %q，texts=%q", want, tt.Texts())
 		}
 	}
@@ -142,7 +142,7 @@ func TestComposerAgyAccountSelectSwitchesAccountAndStripReadout(t *testing.T) {
 		return len(calls) == 1 && calls[0].ThreadID == "t1" && calls[0].AccountID == "acc-2"
 	})
 	waitFor(t, tt, func() bool {
-		return tt.HasText("工作账号") && tt.HasText("32%") && !tt.HasText("18%")
+		return hasText(tt, "工作账号") && hasText(tt, "32%") && !hasText(tt, "18%")
 	})
 }
 
@@ -158,7 +158,7 @@ func TestComposerAgyAccountHiddenForSingleAccountOrNonAgy(t *testing.T) {
 		if err := tt.Click("额度 " + s.providerDisplayName("agy")); err != nil {
 			t.Fatalf("打开弹层失败: %v", err)
 		}
-		if tt.HasText("自动选号") {
+		if hasText(tt, "自动选号") {
 			t.Fatalf("只有一个可用账号时不应出现「自动选号」分段，texts=%q", tt.Texts())
 		}
 	})
@@ -174,7 +174,7 @@ func TestComposerAgyAccountHiddenForSingleAccountOrNonAgy(t *testing.T) {
 		if err := tt.Click("额度 " + s.providerDisplayName("claude")); err != nil {
 			t.Fatalf("打开弹层失败: %v", err)
 		}
-		if tt.HasText("自动选号") {
+		if hasText(tt, "自动选号") {
 			t.Fatalf("非 agy 线程不应出现「自动选号」分段，texts=%q", tt.Texts())
 		}
 	})

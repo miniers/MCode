@@ -23,7 +23,7 @@ func TestSettingsArchive_EmptyState(t *testing.T) {
 	openConversationSheet(t, tt, "已归档会话 0 个")
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("暂无已归档会话")
+		return hasText(tt, "暂无已归档会话")
 	})
 }
 
@@ -63,14 +63,14 @@ func TestSettingsArchive_RestoreAndDelete(t *testing.T) {
 	openConversationSheet(t, tt, "已归档会话 2 个")
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("归档会话1") && tt.HasText("归档会话2")
+		return hasText(tt, "归档会话1") && hasText(tt, "归档会话2")
 	})
 
 	// 通过面板恢复第一条。
 	if err := tt.Click("恢复会话 归档会话1"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("归档会话1") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "归档会话1") })
 	remaining, err := fake.ArchivedThreads(ctx)
 	if err != nil {
 		t.Fatalf("ArchivedThreads after restore failed: %v", err)
@@ -87,7 +87,7 @@ func TestSettingsArchive_RestoreAndDelete(t *testing.T) {
 	if err := tt.Click("确认删除单个已归档会话"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("暂无已归档会话") })
+	waitFor(t, tt, func() bool { return hasText(tt, "暂无已归档会话") })
 	afterDelete, err := fake.ArchivedThreads(ctx)
 	if err != nil {
 		t.Fatalf("ArchivedThreads after delete failed: %v", err)
@@ -186,10 +186,10 @@ func TestArchivePage_ShowsOperationErrors(t *testing.T) {
 	tt := archivePageTester(st)
 	openConversationSheet(t, tt, "已归档会话 1 个")
 
-	if !tt.HasText("删除失败：网络中断") {
+	if !hasText(tt, "删除失败：网络中断") {
 		t.Fatalf("单条删除失败原因应显示在区块内: %v", tt.Texts())
 	}
-	if !tt.HasText("会话二：网络中断") {
+	if !hasText(tt, "会话二：网络中断") {
 		t.Fatalf("批量删除的逐条失败原因应显示在区块内: %v", tt.Texts())
 	}
 }
@@ -263,7 +263,7 @@ func TestSettingsArchive_DataLoadOnce(t *testing.T) {
 		return ui.NewTester(func() { renderPageArchive(st) }, 1000, 4000)
 	}
 	tt := render()
-	waitFor(t, tt, func() bool { return tt.HasText("归档会话一") })
+	waitFor(t, tt, func() bool { return hasText(tt, "归档会话一") })
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
@@ -275,7 +275,7 @@ func TestSettingsArchive_DataLoadOnce(t *testing.T) {
 	resetArchivePageStateForTest()
 	fail.Store(true)
 	tt = render()
-	waitFor(t, tt, func() bool { return tt.HasText("加载失败：网络中断") })
+	waitFor(t, tt, func() bool { return hasText(tt, "加载失败：网络中断") })
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
@@ -288,7 +288,7 @@ func TestSettingsArchive_DataLoadOnce(t *testing.T) {
 	if err := tt.Click("重新加载已归档会话"); err != nil {
 		t.Fatalf("点击重试失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("归档会话一") })
+	waitFor(t, tt, func() bool { return hasText(tt, "归档会话一") })
 	if got := calls.Load(); got != 3 {
 		t.Fatalf("重试应再加载一次，实际 %d 次", got)
 	}

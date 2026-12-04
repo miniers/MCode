@@ -41,7 +41,7 @@ func TestFileTreeGitReloadsOnGenerationChange(t *testing.T) {
 	client.setChanged([]GitChangedFile{{Path: "a.go", Status: "M"}})
 
 	s, tt := openFileTreeWatchForTest(t, client)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	st := getFileManagerState(s)
 	w := fileWatchStateForTest(t, st)

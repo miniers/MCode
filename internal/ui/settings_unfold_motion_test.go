@@ -100,7 +100,7 @@ func TestUnfoldMotionSettingsMCPDetailEdit(t *testing.T) {
 	st, _ := newMCPDetailUnfoldTestSetup(t, true)
 	tt := ui.NewTester(func() { renderMCPDetailSheet(st) }, 900, 1200)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("编辑") && tt.HasText("支持的工具 (2):")
+		return hasText(tt, "编辑") && hasText(tt, "支持的工具 (2):")
 	})
 	settleFrames(t, tt)
 	assertUnfoldMovesTargetDown(t, tt, "编辑", "支持的工具 (2):")
@@ -116,7 +116,7 @@ func TestUnfoldMotionSettingsMCPTools(t *testing.T) {
 		})
 	}, 900, 1200)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("展开工具") && tt.HasText("mcp-tools-below")
+		return hasText(tt, "展开工具") && hasText(tt, "mcp-tools-below")
 	})
 	settleFrames(t, tt)
 	assertUnfoldMovesTargetDown(t, tt, "展开工具", "mcp-tools-below")
@@ -152,7 +152,7 @@ func TestUnfoldMotionSettingsMCPCatalogForm(t *testing.T) {
 		})
 	}, 900, 1200)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("添加") && tt.HasText("mcp-catalog-below")
+		return hasText(tt, "添加") && hasText(tt, "mcp-catalog-below")
 	})
 	settleFrames(t, tt)
 	assertUnfoldMovesTargetDown(t, tt, "添加", "mcp-catalog-below")
@@ -198,7 +198,7 @@ func TestUnfoldMotionSettingsOpenInAddForm(t *testing.T) {
 		})
 	}, 800, 1000)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("添加应用…") && tt.HasText("openin-below")
+		return hasText(tt, "添加应用…") && hasText(tt, "openin-below")
 	})
 	settleFrames(t, tt)
 	assertUnfoldMovesTargetDown(t, tt, "添加应用…", "openin-below")
@@ -231,7 +231,7 @@ func TestUnfoldMotionSettingsMagpieOwnGroup(t *testing.T) {
 		})
 	}, 800, 1000)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("claude 自身配置") && tt.HasText("magpie-own-below")
+		return hasText(tt, "claude 自身配置") && hasText(tt, "magpie-own-below")
 	})
 	settleFrames(t, tt)
 	assertUnfoldMovesTargetDown(t, tt, "展开 claude 自身配置", "magpie-own-below")
@@ -278,7 +278,7 @@ func TestUnfoldMotionSettingsMemoryProposalEditor(t *testing.T) {
 	setAppReduceMotion(t, false)
 	tt := newMemoryProposalUnfoldTestTester(t, false)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("提议一") && tt.HasText("提议二")
+		return hasText(tt, "提议一") && hasText(tt, "提议二")
 	})
 	settleFrames(t, tt)
 	assertUnfoldMovesTargetDown(t, tt, "提议一", "提议二")
@@ -307,7 +307,7 @@ func TestUnfoldMotionSettingsContextDraftPreview(t *testing.T) {
 
 		tt := ui.NewTester(func() { renderComposerContextDraftModal(s) }, 800, 800)
 		waitFor(t, tt, func() bool {
-			return tt.HasText("评论.txt") && tt.HasText("片段一标题")
+			return hasText(tt, "评论.txt") && hasText(tt, "片段一标题")
 		})
 		settleFrames(t, tt)
 
@@ -331,7 +331,7 @@ func TestUnfoldMotionSettingsContextDraftPreview(t *testing.T) {
 
 		tt := ui.NewTester(func() { renderComposerContextDraftModal(s) }, 800, 800)
 		waitFor(t, tt, func() bool {
-			return tt.HasText("片段一标题") && tt.HasText("片段二标题")
+			return hasText(tt, "片段一标题") && hasText(tt, "片段二标题")
 		})
 		settleFrames(t, tt)
 
@@ -350,7 +350,7 @@ func TestUnfoldMotionSettingsReduceMotion(t *testing.T) {
 			})
 		}, 900, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		waitFor(t, tt, func() bool {
-			return tt.HasText("展开工具") && tt.HasText("mcp-tools-below")
+			return hasText(tt, "展开工具") && hasText(tt, "mcp-tools-below")
 		})
 		settleFrames(t, tt)
 		assertUnfoldReducedMotion(t, tt, "展开工具", "mcp-tools-below")
@@ -391,7 +391,7 @@ func TestUnfoldMotionSettingsReduceMotion(t *testing.T) {
 		setAppReduceMotion(t, true)
 		tt := newMemoryProposalUnfoldTestTester(t, true)
 		waitFor(t, tt, func() bool {
-			return tt.HasText("提议一") && tt.HasText("提议二")
+			return hasText(tt, "提议一") && hasText(tt, "提议二")
 		})
 		settleFrames(t, tt)
 		assertUnfoldReducedMotion(t, tt, "提议一", "提议二")

@@ -15,7 +15,7 @@ func TestPreviewEmptyState(t *testing.T) {
 	s := sidePaneTestState(t)
 	defer s.close()
 	tt := ui.NewTester(func() { renderPreviewPanel(s) }, 800, 600)
-	if !tt.HasText("3000") {
+	if !hasText(tt, "3000") {
 		t.Fatal("缺少网页空状态")
 	}
 }
@@ -682,7 +682,7 @@ func TestBrowserToolbarRedesign(t *testing.T) {
 		if _, ok := tester.Find("选择元素"); !ok {
 			t.Fatal("缺少标注按钮")
 		}
-		if tester.HasText("3") {
+		if hasText(tester, "3") {
 			t.Fatal("0 条标注时不应显示数量角标")
 		}
 
@@ -722,7 +722,7 @@ func TestBrowserToolbarRedesign(t *testing.T) {
 		if _, ok := tester.Find("控制台"); !ok {
 			t.Fatal("控制台按钮未常驻显示")
 		}
-		if tester.HasText("0") {
+		if hasText(tester, "0") {
 			t.Fatal("无错误时控制台按钮不应显示 0")
 		}
 

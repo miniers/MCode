@@ -40,7 +40,7 @@ func TestTasksSidebarSectionsAndDuplicateProjects(t *testing.T) {
 	if gap := all.Y - (autos.Y + autos.H); gap < Space5 {
 		t.Fatalf("区段间距过小: %v", gap)
 	}
-	if tt.HasText("目标") {
+	if hasText(tt, "目标") {
 		t.Fatal("无目标时显示分组")
 	}
 	for i, id := range []string{"one", "two"} {
@@ -106,7 +106,7 @@ func TestTasksSidebarAutomationUnreadBadge(t *testing.T) {
 			automationStates[s] = &automationState{initialized: tc.initialized, unreadKnown: tc.known, unread: map[string]int{"a": tc.unread}}
 			automationMu.Unlock()
 			tt.Frame()
-			if got := tt.HasText("7"); got != tc.want {
+			if got := hasText(tt, "7"); got != tc.want {
 				t.Fatalf("未读数字显示 = %v，期望 %v", got, tc.want)
 			}
 			if tc.want {

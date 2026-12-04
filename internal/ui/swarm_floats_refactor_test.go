@@ -160,7 +160,7 @@ func TestSwarmFloatMenuAndUndock(t *testing.T) {
 		}
 		tt.Frame()
 
-		if tt.HasText("清理已结束") || tt.HasText("全部停止") {
+		if hasText(tt, "清理已结束") || hasText(tt, "全部停止") {
 			t.Fatalf("1 个运行中且无已结束时不应渲染全部停止或清理已结束: %v", tt.Texts())
 		}
 		if _, ok := tt.Find("swarm-menu-divider"); ok {
@@ -323,10 +323,10 @@ func TestSwarmBeeWindowArchivedThread(t *testing.T) {
 	}, 600, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	tt.Frame()
 
-	if tt.HasText("子代理已结束或不存在") {
+	if hasText(tt, "子代理已结束或不存在") {
 		t.Fatal("历史子代理窗口不应显示空态提示")
 	}
-	if !tt.HasText("Birch") || !tt.HasText("已完成") {
+	if !hasText(tt, "Birch") || !hasText(tt, "已完成") {
 		t.Fatalf("历史子代理窗口顶栏应显示名称与状态: %v", tt.Texts())
 	}
 	if tt.FrameRequested() {

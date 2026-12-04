@@ -56,7 +56,7 @@ func TestSettingsAdvanced_SearchIdle(t *testing.T) {
 	st.navSearch.Set("空闲")
 	tt := ui.NewTester(func() { renderSettingsNav(st) }, 1000, 2500)
 	tt.Frame()
-	if !tt.HasText("同步编排子代理会话") {
+	if !hasText(tt, "同步编排子代理会话") {
 		t.Fatal("未命中扩展页的同步编排子代理会话")
 	}
 	if err := tt.Click("同步编排子代理会话"); err != nil {

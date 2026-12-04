@@ -119,12 +119,12 @@ func TestFileManagerDuplicateFailureToast(t *testing.T) {
 func TestFileManagerOnlyChangedFailure(t *testing.T) {
 	client := newBehaviorClient()
 	_, tt := openFileTreeWatchForTest(t, client)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 	if err := tt.Click("只看改动"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("读取改动失败") })
-	if tt.HasText("没有改动") {
+	waitFor(t, tt, func() bool { return hasText(tt, "读取改动失败") })
+	if hasText(tt, "没有改动") {
 		t.Fatal("读取失败显示为空改动")
 	}
 }
@@ -177,8 +177,8 @@ func TestPaletteMessageSearchFailure(t *testing.T) {
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyK)
 	tt.Type("不存在的搜索内容")
-	waitFor(t, tt, func() bool { return tt.HasText("搜索失败") })
-	if tt.HasText("没有匹配项") {
+	waitFor(t, tt, func() bool { return hasText(tt, "搜索失败") })
+	if hasText(tt, "没有匹配项") {
 		t.Fatal("搜索失败显示为没有匹配项")
 	}
 }

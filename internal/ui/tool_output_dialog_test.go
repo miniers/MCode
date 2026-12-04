@@ -79,24 +79,24 @@ func TestToolOutputDialogShowsFullText(t *testing.T) {
 	s.expandedTool["t1"] = true
 	s.mu.Unlock()
 	tt := ui.NewTester(root, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("LINE-01") })
-	if tt.HasText("LINE-40") {
+	waitFor(t, tt, func() bool { return hasText(tt, "LINE-01") })
+	if hasText(tt, "LINE-40") {
 		t.Fatalf("预览只保留头部，不应出现最后一行: %v", tt.Texts())
 	}
 
 	s.openToolOutputDialog(Message{ID: "t1", Role: "tool", ToolName: "read"}, toolDetailTestLines(40))
-	waitFor(t, tt, func() bool { return tt.HasText("复制输出") })
+	waitFor(t, tt, func() bool { return hasText(tt, "复制输出") })
 
 	if got := countText(tt, "LINE-40"); got != 1 {
 		t.Fatalf("全文最后一行只应出现在弹窗里，got %d: %v", got, tt.Texts())
 	}
-	if !tt.HasText("关闭") {
+	if !hasText(tt, "关闭") {
 		t.Fatalf("弹窗应提供「关闭」按钮: %v", tt.Texts())
 	}
-	if !tt.HasText("展开全部") {
+	if !hasText(tt, "展开全部") {
 		t.Fatalf("时间线应保持折叠与入口: %v", tt.Texts())
 	}
 
 	clickText(t, tt, "关闭")
-	waitFor(t, tt, func() bool { return !tt.HasText("复制输出") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "复制输出") })
 }

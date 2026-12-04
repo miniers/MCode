@@ -568,7 +568,7 @@ func TestTaskLifecycleBeeWindowOwnStart(t *testing.T) {
 			if !hasExactText(tt, tc.want) {
 				t.Fatalf("子窗口应按自身起点显示 %q: %v", tc.want, tt.Texts())
 			}
-			if !tt.HasText("正在回复…") {
+			if !hasText(tt, "正在回复…") {
 				t.Fatalf("运行中的子窗口应保留回复中指示: %v", tt.Texts())
 			}
 			tt.Advance(time.Second)

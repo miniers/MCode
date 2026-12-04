@@ -167,16 +167,16 @@ func TestQueueSteerHiddenForAttachmentItem(t *testing.T) {
 	})
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("排队 2")
+		return hasText(tt, "排队 2")
 	})
 	if err := tt.Click("排队 2"); err != nil {
 		t.Fatalf("展开排队面板失败: %v", err)
 	}
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("插入到当前轮次 无附件排队项")
+		return hasText(tt, "插入到当前轮次 无附件排队项")
 	})
-	if tt.HasText("插入到当前轮次 带附件排队项") {
+	if hasText(tt, "插入到当前轮次 带附件排队项") {
 		t.Fatal("带附件的排队项不应渲染插入按钮")
 	}
 }

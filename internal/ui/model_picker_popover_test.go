@@ -72,9 +72,9 @@ func TestModelPicker_OnlyAddedModelsListed(t *testing.T) {
 	}}}
 	tt := modelPickerPageTester(t, fake, providers)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("收藏模型") && tt.HasText("Sonnet") && tt.HasText("移除收藏 Claude Sonnet")
+		return hasText(tt, "收藏模型") && hasText(tt, "Sonnet") && hasText(tt, "移除收藏 Claude Sonnet")
 	})
-	if tt.HasText("Haiku") {
+	if hasText(tt, "Haiku") {
 		t.Fatalf("未加入的模型不应出现在页面上: %v", tt.Texts())
 	}
 	pins, _, err := fake.ModelList(context.Background())
@@ -95,7 +95,7 @@ func TestModelPicker_RemoveButtonCallsClient(t *testing.T) {
 	clickWhenSettled(t, tt, "移除收藏 Claude Sonnet")
 	waitFor(t, tt, func() bool {
 		pins, _, err := fake.ModelList(context.Background())
-		return err == nil && len(pins) == 0 && tt.HasText("尚未选择模型") && !tt.HasText("Sonnet")
+		return err == nil && len(pins) == 0 && hasText(tt, "尚未选择模型") && !hasText(tt, "Sonnet")
 	})
 }
 
@@ -105,19 +105,19 @@ func TestModelPicker_AddAndSearch(t *testing.T) {
 	providers := []ProviderInfo{{ID: "claude", Name: "Claude", Models: []ModelInfo{{ID: "sonnet", Name: "Sonnet"}, {ID: "haiku", Name: "Haiku"}}}}
 	tt := modelPickerPageTester(t, fake, providers)
 	clickWhenSettled(t, tt, "添加收藏")
-	waitFor(t, tt, func() bool { return tt.HasText("Sonnet") && tt.HasText("Haiku") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Sonnet") && hasText(tt, "Haiku") })
 	search := "input-provider-models-search-models-add-pin"
 	if err := tt.Click(search); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("sonnet")
-	waitFor(t, tt, func() bool { return tt.HasText("Sonnet") && !tt.HasText("Haiku") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Sonnet") && !hasText(tt, "Haiku") })
 	if err := tt.Click("Sonnet"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
 		pins, _, err := fake.ModelList(context.Background())
-		return err == nil && len(pins) == 1 && pins[0].Key() == "claude/sonnet" && tt.HasText("移除收藏 Claude Sonnet")
+		return err == nil && len(pins) == 1 && pins[0].Key() == "claude/sonnet" && hasText(tt, "移除收藏 Claude Sonnet")
 	})
 	if _, ok := tt.Find(search); !ok {
 		t.Fatalf("勾选后浮层应保持打开: %v", tt.Texts())
@@ -171,7 +171,7 @@ func TestModelPicker_Flyout(t *testing.T) {
 	}
 	menu.Type("Model 00")
 	menu.Frame()
-	if !menu.HasText("Model 00") || menu.HasText("Model 29") {
+	if !hasText(menu, "Model 00") || hasText(menu, "Model 29") {
 		t.Fatalf("搜索未过滤模型: %v", menu.Texts())
 	}
 	if err := menu.Click("Model 00"); err != nil {
@@ -201,7 +201,7 @@ func TestModelPicker_LimitDisablesUnchecked(t *testing.T) {
 	tt := modelPickerPageTester(t, fake, providers)
 	clickWhenSettled(t, tt, "添加收藏")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("收藏模型已达上限（30 个），先移除一些再添加") && tt.HasText("Sonnet")
+		return hasText(tt, "收藏模型已达上限（30 个），先移除一些再添加") && hasText(tt, "Sonnet")
 	})
 	if err := tt.Click("Sonnet"); err != nil {
 		t.Fatal(err)
@@ -220,13 +220,13 @@ func TestModelPicker_GlobalSearchStillListsModels(t *testing.T) {
 	search := "input-provider-models-search-models-add-pin"
 	clickWhenSettled(t, tt, search)
 	tt.Type("sonnet")
-	waitFor(t, tt, func() bool { return tt.HasText("Sonnet") && !tt.HasText("Haiku") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Sonnet") && !hasText(tt, "Haiku") })
 	if err := tt.Click("Sonnet"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
 		pins, _, err := fake.ModelList(context.Background())
-		return err == nil && len(pins) == 1 && pins[0].Key() == "claude/sonnet" && tt.HasText("移除收藏 Claude Sonnet")
+		return err == nil && len(pins) == 1 && pins[0].Key() == "claude/sonnet" && hasText(tt, "移除收藏 Claude Sonnet")
 	})
 }
 
@@ -238,9 +238,9 @@ func TestModelPicker_PopoverClosesOnEscapeAndOutsideClick(t *testing.T) {
 	search := "input-provider-models-search-models-add-pin"
 	openPicker := func() {
 		clickWhenSettled(t, tt, "添加收藏")
-		waitFor(t, tt, func() bool { _, ok := tt.Find(search); return ok && tt.HasText("Sonnet") })
+		waitFor(t, tt, func() bool { _, ok := tt.Find(search); return ok && hasText(tt, "Sonnet") })
 	}
-	closed := func() bool { _, ok := tt.Find(search); return !ok && !tt.HasText("Sonnet") }
+	closed := func() bool { _, ok := tt.Find(search); return !ok && !hasText(tt, "Sonnet") }
 	openPicker()
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
@@ -250,7 +250,7 @@ func TestModelPicker_PopoverClosesOnEscapeAndOutsideClick(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Type("so")
-	waitFor(t, tt, func() bool { return tt.HasText("Sonnet") && !tt.HasText("Haiku") })
+	waitFor(t, tt, func() bool { return hasText(tt, "Sonnet") && !hasText(tt, "Haiku") })
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	waitFor(t, tt, closed)

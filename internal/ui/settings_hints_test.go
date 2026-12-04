@@ -129,7 +129,7 @@ func TestSettingHintTooltipOnHover(t *testing.T) {
 	if tipAcc.Name != wantHint {
 		t.Fatalf("Tooltip = %q, want %q", tipAcc.Name, wantHint)
 	}
-	if !tt.HasText(wantHint) {
+	if !hasText(tt, wantHint) {
 		t.Fatalf("界面文本中未显示说明 %q，texts=%v", wantHint, tt.Texts())
 	}
 

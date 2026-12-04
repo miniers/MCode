@@ -33,7 +33,7 @@ func TestComposerRunningStewardDoesNotShowStop(t *testing.T) {
 				return false
 			})
 			tt.Frame()
-			if got := tt.HasText("停止"); got != tc.wantStop {
+			if got := hasText(tt, "停止"); got != tc.wantStop {
 				t.Fatalf("停止按钮 = %v，期望 %v: %q", got, tc.wantStop, tt.Texts())
 			}
 		})

@@ -42,7 +42,7 @@ func TestSidebarP1RowFocusWithinAndHitbox(t *testing.T) {
 
 		tt := ui.NewTester(view, 1000, 700)
 		waitFor(t, tt, func() bool {
-			return tt.HasText(longTitle)
+			return hasText(tt, longTitle)
 		})
 
 		// 验证长会话标题具备 Tooltip（指针停留在标题文本上超过 tooltipDelay 后出现 RoleTooltip 提示）。
@@ -140,7 +140,7 @@ func TestSidebarP1BulkCheckAndPaginationKeyboard(t *testing.T) {
 	tt := ui.NewTester(view, 1000, 900)
 
 	waitFor(t, tt, func() bool {
-		return tt.HasText("加载更多")
+		return hasText(tt, "加载更多")
 	})
 
 	moreAcc, ok := tt.AccessNamed("加载更多")
@@ -160,7 +160,7 @@ func TestSidebarP1BulkCheckAndPaginationKeyboard(t *testing.T) {
 		t.Fatalf("选择「整理会话…」失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return tt.HasText("包含置顶") && tt.HasText("包含已休眠")
+		return hasText(tt, "包含置顶") && hasText(tt, "包含已休眠")
 	})
 
 	for _, label := range []string{"包含置顶", "包含已休眠"} {
@@ -224,7 +224,7 @@ func TestSidebarP1SortCacheUpdates(t *testing.T) {
 		tt := ui.NewTester(view, 1000, 700)
 
 		waitFor(t, tt, func() bool {
-			return tt.HasText("活跃会话") && tt.HasText("已休眠会话（2）")
+			return hasText(tt, "活跃会话") && hasText(tt, "已休眠会话（2）")
 		})
 		tt.Frame()
 
@@ -332,7 +332,7 @@ func TestSidebarP1SortCacheUpdates(t *testing.T) {
 		tt := ui.NewTester(view, 1000, 700)
 
 		waitSidebarSnapshotSettled(t, tt, state, 2, func() bool {
-			return tt.HasText("动态会话甲") && tt.HasText("动态会话乙")
+			return hasText(tt, "动态会话甲") && hasText(tt, "动态会话乙")
 		})
 
 		state.toggleActivityView()

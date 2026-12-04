@@ -97,13 +97,13 @@ func TestAppUpdateInstallConfirmsWhenBusy(t *testing.T) {
 		setAppReduceMotion(t, false)
 		fc, _, st := newUpdateConfirmFixture(t)
 		tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
-		waitFor(t, tt, func() bool { return tt.HasText("更新并重启") })
+		waitFor(t, tt, func() bool { return hasText(tt, "更新并重启") })
 
 		if err := tt.Click("更新并重启"); err != nil {
 			t.Fatalf("点击更新并重启失败: %v", err)
 		}
 		waitUpdateInstallDone(t, tt, fc, 1)
-		if tt.HasText("重启以完成更新？") {
+		if hasText(tt, "重启以完成更新？") {
 			t.Fatal("空闲状态下不应弹出确认框")
 		}
 		assertDialogAnimationSettled(t, tt, "空闲安装后")
@@ -117,13 +117,13 @@ func TestAppUpdateInstallConfirmsWhenBusy(t *testing.T) {
 		chat.mu.Unlock()
 
 		tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
-		waitFor(t, tt, func() bool { return tt.HasText("更新并重启") })
+		waitFor(t, tt, func() bool { return hasText(tt, "更新并重启") })
 
 		if err := tt.Click("更新并重启"); err != nil {
 			t.Fatalf("点击更新并重启失败: %v", err)
 		}
-		waitFor(t, tt, func() bool { return tt.HasText("重启以完成更新？") })
-		if !tt.HasText("1 个会话正在运行。重启会中断正在进行的回合。") {
+		waitFor(t, tt, func() bool { return hasText(tt, "重启以完成更新？") })
+		if !hasText(tt, "1 个会话正在运行。重启会中断正在进行的回合。") {
 			t.Fatalf("确认框正文缺少预期计数文案，实际Texts=%q", tt.Texts())
 		}
 		if got := fc.installCalls.Load(); got != 0 {
@@ -140,11 +140,11 @@ func TestAppUpdateInstallConfirmsWhenBusy(t *testing.T) {
 		chat.mu.Unlock()
 
 		tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
-		waitFor(t, tt, func() bool { return tt.HasText("更新并重启") })
+		waitFor(t, tt, func() bool { return hasText(tt, "更新并重启") })
 		if err := tt.Click("更新并重启"); err != nil {
 			t.Fatalf("点击更新并重启失败: %v", err)
 		}
-		waitFor(t, tt, func() bool { return tt.HasText("仍然更新") })
+		waitFor(t, tt, func() bool { return hasText(tt, "仍然更新") })
 		assertDialogAnimationSettled(t, tt, "确认前弹窗动画")
 
 		if err := tt.Click("仍然更新"); err != nil {
@@ -152,7 +152,7 @@ func TestAppUpdateInstallConfirmsWhenBusy(t *testing.T) {
 		}
 		waitUpdateInstallDone(t, tt, fc, 1)
 		tt.Frame()
-		if tt.HasText("重启以完成更新？") {
+		if hasText(tt, "重启以完成更新？") {
 			t.Fatal("点击仍然更新后确认框应关闭")
 		}
 		assertDialogAnimationSettled(t, tt, "点击仍然更新后")
@@ -166,17 +166,17 @@ func TestAppUpdateInstallConfirmsWhenBusy(t *testing.T) {
 		chat.mu.Unlock()
 
 		tt := ui.NewTester(func() { renderPageAbout(st) }, 1000, 4000)
-		waitFor(t, tt, func() bool { return tt.HasText("更新并重启") })
+		waitFor(t, tt, func() bool { return hasText(tt, "更新并重启") })
 		if err := tt.Click("更新并重启"); err != nil {
 			t.Fatalf("点击更新并重启失败: %v", err)
 		}
-		waitFor(t, tt, func() bool { return tt.HasText("取消") })
+		waitFor(t, tt, func() bool { return hasText(tt, "取消") })
 		assertDialogAnimationSettled(t, tt, "取消前弹窗动画")
 
 		if err := tt.Click("取消"); err != nil {
 			t.Fatalf("点击取消失败: %v", err)
 		}
-		waitFor(t, tt, func() bool { return !tt.HasText("重启以完成更新？") })
+		waitFor(t, tt, func() bool { return !hasText(tt, "重启以完成更新？") })
 		if got := fc.installCalls.Load(); got != 0 {
 			t.Fatalf("点击取消后不应调用安装器，实际调用 %d 次", got)
 		}
@@ -209,13 +209,13 @@ func TestAppUpdateInstallConfirmsWhenBusy(t *testing.T) {
 		if err := tt.Click("有新版本 2.0.0"); err != nil {
 			t.Fatalf("点击更新胶囊失败: %v", err)
 		}
-		waitFor(t, tt, func() bool { return tt.HasText("更新并重启") })
+		waitFor(t, tt, func() bool { return hasText(tt, "更新并重启") })
 		if err := tt.Click("更新并重启"); err != nil {
 			t.Fatalf("点击浮层更新并重启失败: %v", err)
 		}
-		waitFor(t, tt, func() bool { return tt.HasText("重启以完成更新？") })
+		waitFor(t, tt, func() bool { return hasText(tt, "重启以完成更新？") })
 		wantBody := "1 个会话正在运行，1 个审批待处理，1 个 bee 正在工作。重启会中断正在进行的回合。"
-		if !tt.HasText(wantBody) {
+		if !hasText(tt, wantBody) {
 			t.Fatalf("浮层确认框正文不匹配，期望 %q，实际 Texts=%q", wantBody, tt.Texts())
 		}
 		if got := fc.installCalls.Load(); got != 0 {

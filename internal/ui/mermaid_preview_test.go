@@ -62,13 +62,13 @@ func TestMermaidPreviewCodeBlockStreamingAndClosed(t *testing.T) {
 		markdown.View(source, &s.mdOpts)
 	}, 500, 300)
 
-	if tester.HasText("预览") {
+	if hasText(tester, "预览") {
 		t.Fatal("流式未闭合的 mermaid 代码块不应显示预览按钮")
 	}
 
 	source += "```\n"
 	tester.Frame()
-	if !tester.HasText("预览") {
+	if !hasText(tester, "预览") {
 		t.Fatal("闭合后的 mermaid 代码块应显示预览按钮")
 	}
 }

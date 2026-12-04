@@ -366,7 +366,7 @@ func TestFlyoutPopoverLifecycle(t *testing.T) {
 	version.Set(2)
 	host.Frame()
 	menu = ui.NewTester(popoverTestView(t, entry.ctx, "test-popover"), 120, 200)
-	if !menu.HasText("新内容") {
+	if !hasText(menu, "新内容") {
 		t.Fatal("浮层未使用最新内容")
 	}
 	capture.closed[1]()
@@ -528,7 +528,7 @@ func TestFlyoutSessionStats(t *testing.T) {
 		t.Fatal("未创建会话统计窗口")
 	}
 	menu := ui.NewTester(popoverTestView(t, entry.ctx, "test-stats-popover"), 330, 300)
-	if !menu.HasText("暂无统计数据") {
+	if !hasText(menu, "暂无统计数据") {
 		t.Fatalf("缺少统计内容: %v", menu.Texts())
 	}
 }
@@ -617,7 +617,7 @@ func TestFlyoutSessionStatsTicksAndStopsNative(t *testing.T) {
 		t.Fatalf("关闭后应销毁窗口: %v", capture.destroyedWindows)
 	}
 	menu.Frame()
-	if menu.HasText("总用时") {
+	if hasText(menu, "总用时") {
 		t.Fatalf("关闭后内容不应再渲染: %v", menu.Texts())
 	}
 	if menu.FrameRequested() {
@@ -662,14 +662,14 @@ func TestFlyoutSessionStatsFallbackTicksAndStops(t *testing.T) {
 	if err := tt.Click("会话统计"); err != nil {
 		t.Fatal(err)
 	}
-	if sessionStatsOpen(s) || tt.HasText("总用时") {
+	if sessionStatsOpen(s) || hasText(tt, "总用时") {
 		t.Fatalf("再次点击应关闭浮层: open=%v %v", sessionStatsOpen(s), tt.Texts())
 	}
 	tt.Advance(3 * time.Second)
 	if tt.FrameRequested() {
 		t.Fatal("关闭后宿主不应继续调度")
 	}
-	if tt.HasText("总用时") {
+	if hasText(tt, "总用时") {
 		t.Fatalf("关闭后内容不应再出现: %v", tt.Texts())
 	}
 }
@@ -703,7 +703,7 @@ func TestFlyoutAutomationProject(t *testing.T) {
 		t.Fatal("未创建任务窗口项目浮层")
 	}
 	menu := ui.NewTester(popoverTestView(t, entry.ctx, "automation-choose-project"), 320, 300)
-	if !menu.HasText("项目二") {
+	if !hasText(menu, "项目二") {
 		t.Fatalf("缺少项目: %v", menu.Texts())
 	}
 	if err := menu.Click("项目二"); err != nil {
@@ -722,7 +722,7 @@ func TestFlyoutPopoverFallback(t *testing.T) {
 		appFlyoutPopover("fallback", trigger, open, nil, appFlyoutProps{Width: 120}, func() { ui.Text("退回内容") })
 	}, 400, 300)
 	host.Frame()
-	if !host.HasText("退回内容") {
+	if !hasText(host, "退回内容") {
 		t.Fatalf("窗口内浮层不存在: %v", host.Texts())
 	}
 }
@@ -742,7 +742,7 @@ func TestFlyoutDiffTurnMenu(t *testing.T) {
 		t.Fatalf("窗口数: %d", len(capture.options))
 	}
 	menu := ui.NewTester(popoverTestView(t, entry.ctx, "diff-turn-popover"), 120, 200)
-	if !menu.HasText("第 1 轮") {
+	if !hasText(menu, "第 1 轮") {
 		t.Fatalf("缺少轮次: %v", menu.Texts())
 	}
 	if err := menu.Click("整个会话"); err != nil {
@@ -768,7 +768,7 @@ func TestFlyoutNewThreadProjectMenu(t *testing.T) {
 		t.Fatalf("窗口数: %d", len(capture.options))
 	}
 	menu := ui.NewTester(popoverTestView(t, entry.ctx, "chat-new-thread-project-popover"), 320, 300)
-	if !menu.HasText("项目Beta") {
+	if !hasText(menu, "项目Beta") {
 		t.Fatalf("缺少项目: %v", menu.Texts())
 	}
 	if err := menu.Click("项目Beta"); err != nil {

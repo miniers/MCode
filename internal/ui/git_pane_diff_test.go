@@ -231,7 +231,7 @@ func TestGitDiffHunkStageAndDiscard(t *testing.T) {
 			}
 			if discard {
 				waitFor(t, tt, func() bool {
-					return tt.HasText("丢弃此块改动？") && tt.HasText("确认丢弃")
+					return hasText(tt, "丢弃此块改动？") && hasText(tt, "确认丢弃")
 				})
 				clickWhenSettled(t, tt, "确认丢弃")
 			}
@@ -487,7 +487,7 @@ func TestGitDiffSpecialFilesAndConflictFallback(t *testing.T) {
 	}{{"二进制文件", git.FileDiff{Binary: true}, ""}, {"文件过大", git.FileDiff{IsDeferred: true, DeferredPatch: strings.Repeat("x", 3<<20)}, ""}, {"二进制文件", git.FileDiff{}, "a\x00b"}} {
 		t.Run(tc.name+tc.text, func(t *testing.T) {
 			_, _, _, tt := newGitDiffTester(t, tc.file, tc.text)
-			if !tt.HasText(tc.name) {
+			if !hasText(tt, tc.name) {
 				t.Fatalf("缺少 %s", tc.name)
 			}
 		})

@@ -196,12 +196,12 @@ func treeHasChildForTest(s *chatState, dir, child string) bool {
 func TestFileTreeWatcherRefreshPreservesSelection(t *testing.T) {
 	client := newWatchTestClient(treeTestBase())
 	s, tt := openFileTreeWatchForTest(t, client)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	if err := tt.Click("sub"); err != nil {
 		t.Fatalf("click sub failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("b.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "b.go") })
 	tt.Advance(motionUnfold + time.Second)
 	if err := tt.Click("b.go"); err != nil {
 		t.Fatalf("click b.go failed: %v", err)
@@ -236,7 +236,7 @@ func TestFileTreeWatcherRefreshPreservesSelection(t *testing.T) {
 func TestFileTreeWatcherStopsWhenHidden(t *testing.T) {
 	client := newWatchTestClient(treeTestBase())
 	s, tt := openFileTreeWatchForTest(t, client)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 	waitFor(t, tt, func() bool { return client.generationCalls("t1") >= 1 })
 
 	st := getFileManagerState(s)
@@ -290,14 +290,14 @@ func TestFileTreeOnlyChangedKeepsParents(t *testing.T) {
 		{Path: "sub/deep/c.go", Status: "?"},
 	})
 	s, tt := openFileTreeWatchForTest(t, client)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	if err := tt.Click("只看改动"); err != nil {
 		t.Fatalf("click only changed failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("c.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "c.go") })
 	for _, want := range []string{"sub", "deep", "b.go", "c.go"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("只看改动缺少 %q，当前文本：%q", want, tt.Texts())
 		}
 	}
@@ -321,7 +321,7 @@ func TestFileTreeOnlyChangedKeepsParents(t *testing.T) {
 	if err := tt.Click("只看改动"); err != nil {
 		t.Fatalf("toggle off failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("secret.env") })
+	waitFor(t, tt, func() bool { return hasText(tt, "secret.env") })
 }
 
 // 重命名同时保留来源路径，删除文件渲染为不可打开的灰色占位行。
@@ -345,12 +345,12 @@ func TestFileTreeRenameAndDeleteStatus(t *testing.T) {
 		{Path: "tmp.log", Status: "?"},
 	})
 	s, tt := openFileTreeWatchForTest(t, client)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	if err := tt.Click("只看改动"); err != nil {
 		t.Fatalf("click only changed failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("gone.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "gone.txt") })
 	if err := tt.Click("gone.txt"); err != nil {
 		t.Fatalf("click deleted file failed: %v", err)
 	}
@@ -369,7 +369,7 @@ func TestFileTreeRenameAndDeleteStatus(t *testing.T) {
 func TestFileTreeWatcherDisposeCancels(t *testing.T) {
 	client := newWatchTestClient(treeTestBase())
 	s, tt := openFileTreeWatchForTest(t, client)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 	waitFor(t, tt, func() bool { return client.generationCalls("t1") >= 1 })
 
 	st := getFileManagerState(s)

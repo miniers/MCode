@@ -20,7 +20,7 @@ func TestCopyButtonModes(t *testing.T) {
 			tester := ui.NewTester(func() {
 				CopyButton(CopyButtonProps{Label: "复制按钮", Text: "复制内容", Mode: tc.mode, Value: func() string { return "内容" }})
 			}, 300, 100)
-			if got := tester.HasText("复制内容"); got != tc.text {
+			if got := hasText(tester, "复制内容"); got != tc.text {
 				t.Fatalf("文字可见 = %v，期望 %v", got, tc.text)
 			}
 			if _, got := tester.Find("复制图标"); got != tc.icon {

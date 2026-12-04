@@ -52,22 +52,22 @@ func TestTasksAcceptanceAttentionIgnoresSearch(t *testing.T) {
 	ks.board = KanbanBoard{Tasks: []KanbanTask{{ID: "a", Title: "审批任务", Status: "failed"}}, Goals: []KanbanGoal{{ID: "g", Title: "目标", Status: "plan_review"}}}
 	tt := ui.NewTester(view, 840, 520)
 	tt.Frame()
-	if !tt.HasText("2") {
+	if !hasText(tt, "2") {
 		t.Fatal("未显示待处理计数")
 	}
 	ks.searchText = "不匹配"
 	tt.Frame()
-	if !tt.HasText("2") {
+	if !hasText(tt, "2") {
 		t.Fatal("搜索影响待处理计数")
 	}
 	ks.board.Tasks[0].Status = "done"
 	tt.Frame()
-	if !tt.HasText("1") || tt.HasText("2") {
+	if !hasText(tt, "1") || hasText(tt, "2") {
 		t.Fatal("处理后计数未下降")
 	}
 	ks.board.Goals[0].Status = "running"
 	tt.Frame()
-	if tt.HasText("0") || tt.HasText("1") {
+	if hasText(tt, "0") || hasText(tt, "1") {
 		t.Fatal("零计数不应显示")
 	}
 }
@@ -319,13 +319,13 @@ func TestTasksAcceptanceEmptyAndNoResults(t *testing.T) {
 	ks.initialized = true
 	tt := ui.NewTester(view, 840, 520)
 	tt.Frame()
-	if !tt.HasText("还没有任务") {
+	if !hasText(tt, "还没有任务") {
 		t.Fatal("未显示空状态")
 	}
 	ks.board.Tasks = []KanbanTask{{ID: "a", Title: "现有任务", Status: "todo"}}
 	ks.searchText = "无匹配"
 	tt.Frame()
-	if !tt.HasText("未找到任务") {
+	if !hasText(tt, "未找到任务") {
 		t.Fatal("未显示搜索无结果状态")
 	}
 }
@@ -338,7 +338,7 @@ func TestTasksAcceptanceProjectError(t *testing.T) {
 	ks.initialized, ks.err = true, "读取失败"
 	tt := ui.NewTester(view, 840, 520)
 	tt.Frame()
-	if !tt.HasText("读取失败") {
+	if !hasText(tt, "读取失败") {
 		t.Fatal("未显示错误状态")
 	}
 	if _, ok := tt.Find("tasks-sidebar"); !ok {

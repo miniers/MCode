@@ -38,8 +38,8 @@ func TestComposerOpenArtifactGrid(t *testing.T) {
 
 	// 1. 输入 /交付物 能命中 /open-artifact 及其中文别名提示
 	tt.Type("/交付物")
-	waitFor(t, tt, func() bool { return tt.HasText("/open-artifact") })
-	if !tt.HasText("创建交付物（别名 /交付物）") {
+	waitFor(t, tt, func() bool { return hasText(tt, "/open-artifact") })
+	if !hasText(tt, "创建交付物（别名 /交付物）") {
 		t.Fatalf("未展示创建交付物详情与别名提示，Texts=%v", tt.Texts())
 	}
 
@@ -57,7 +57,7 @@ func TestComposerOpenArtifactGrid(t *testing.T) {
 		t.Fatalf("进入网格时不应修改草稿，实际 = %q", draftInGrid)
 	}
 	for _, want := range []string{"看板", "幻灯片", "白板", "不指定类型，直接写需求"} {
-		if !tt.HasText(want) {
+		if !hasText(tt, want) {
 			t.Fatalf("类型网格缺少 %q，Texts=%v", want, tt.Texts())
 		}
 	}
@@ -72,7 +72,7 @@ func TestComposerOpenArtifactGrid(t *testing.T) {
 	if !backToList || draftAfterBack != "/交付物" {
 		t.Fatalf("网格内按 Backspace 未返回一级列表: back=%v draft=%q", backToList, draftAfterBack)
 	}
-	if !tt.HasText("/open-artifact") {
+	if !hasText(tt, "/open-artifact") {
 		t.Fatalf("返回一级列表后未重新显示 /open-artifact，Texts=%v", tt.Texts())
 	}
 
@@ -101,7 +101,7 @@ func TestComposerOpenArtifactGrid(t *testing.T) {
 	s.clearDraftAndCompletion()
 	tt.Frame()
 	tt.Type("/交付物")
-	waitFor(t, tt, func() bool { return tt.HasText("/open-artifact") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/open-artifact") })
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)
@@ -143,7 +143,7 @@ func TestComposerOpenArtifactChipExpandsOnSend(t *testing.T) {
 
 	// 1. 选 slides 胶囊后接着输入描述并发送，收到展开后的命令文本且草稿清空
 	tt.Type("/交付物")
-	waitFor(t, tt, func() bool { return tt.HasText("/open-artifact") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/open-artifact") })
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	tt.Key(0, ui.KeyRight)
@@ -204,7 +204,7 @@ func TestComposerOpenArtifactChipExpandsOnEnqueue(t *testing.T) {
 	tt.Frame()
 
 	tt.Type("/交付物")
-	waitFor(t, tt, func() bool { return tt.HasText("/open-artifact") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/open-artifact") })
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	tt.Key(0, ui.KeyRight)
@@ -243,7 +243,7 @@ func TestComposerOpenArtifactGridAnimationSettles(t *testing.T) {
 		tt := composerTester(s)
 
 		tt.Type("/交付物")
-		waitFor(t, tt, func() bool { return tt.HasText("/open-artifact") })
+		waitFor(t, tt, func() bool { return hasText(tt, "/open-artifact") })
 		tt.Advance(DurBase + 50*time.Millisecond)
 		tt.Frame()
 
@@ -273,7 +273,7 @@ func TestComposerOpenArtifactGridAnimationSettles(t *testing.T) {
 		tt := composerTester(s)
 
 		tt.Type("/交付物")
-		waitFor(t, tt, func() bool { return tt.HasText("/open-artifact") })
+		waitFor(t, tt, func() bool { return hasText(tt, "/open-artifact") })
 		tt.Key(0, ui.KeyEnter)
 		tt.Frame()
 		if tt.FrameRequested() {
@@ -336,22 +336,22 @@ func TestComposerOpenArtifactRecentList(t *testing.T) {
 		tt := composerTester(s)
 
 		tt.Type("/交付物")
-		waitFor(t, tt, func() bool { return tt.HasText("/open-artifact") })
+		waitFor(t, tt, func() bool { return hasText(tt, "/open-artifact") })
 		tt.Key(0, ui.KeyEnter)
-		waitFor(t, tt, func() bool { return tt.HasText("最近作品") && tt.HasText("作品 1") })
+		waitFor(t, tt, func() bool { return hasText(tt, "最近作品") && hasText(tt, "作品 1") })
 
 		for i := 1; i <= 5; i++ {
-			if !tt.HasText(fmt.Sprintf("作品 %d", i)) {
+			if !hasText(tt, fmt.Sprintf("作品 %d", i)) {
 				t.Fatalf("应渲染前 5 个作品，缺少 作品 %d，Texts=%v", i, tt.Texts())
 			}
 		}
 		for i := 6; i <= 7; i++ {
-			if tt.HasText(fmt.Sprintf("作品 %d", i)) {
+			if hasText(tt, fmt.Sprintf("作品 %d", i)) {
 				t.Fatalf("不应渲染超过 5 个作品，出现了 作品 %d，Texts=%v", i, tt.Texts())
 			}
 		}
 		for _, want := range []string{"幻灯片", "看板", "白板", "custom-type", "2分钟前"} {
-			if !tt.HasText(want) {
+			if !hasText(tt, want) {
 				t.Fatalf("最近作品列表缺少 %q，Texts=%v", want, tt.Texts())
 			}
 		}
@@ -364,16 +364,16 @@ func TestComposerOpenArtifactRecentList(t *testing.T) {
 		tt := composerTester(s)
 
 		tt.Type("/交付物")
-		waitFor(t, tt, func() bool { return tt.HasText("/open-artifact") })
+		waitFor(t, tt, func() bool { return hasText(tt, "/open-artifact") })
 		tt.Key(0, ui.KeyEnter)
 		waitFor(t, tt, func() bool { return client.listCalls.Load() == 1 })
 		tt.Frame()
 
-		if tt.HasText("最近作品") {
+		if hasText(tt, "最近作品") {
 			t.Fatalf("OpenArtifactList 出错时不应渲染「最近作品」，Texts=%v", tt.Texts())
 		}
 		for _, want := range []string{"看板", "幻灯片", "白板"} {
-			if !tt.HasText(want) {
+			if !hasText(tt, want) {
 				t.Fatalf("类型网格应保持原样，缺少 %q，Texts=%v", want, tt.Texts())
 			}
 		}
@@ -391,9 +391,9 @@ func TestComposerOpenArtifactRecentClickOpensAndCloses(t *testing.T) {
 	tt := composerTester(s)
 
 	tt.Type("/交付物")
-	waitFor(t, tt, func() bool { return tt.HasText("/open-artifact") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/open-artifact") })
 	tt.Key(0, ui.KeyEnter)
-	waitFor(t, tt, func() bool { return tt.HasText("季度汇报") && tt.HasText("架构白板") })
+	waitFor(t, tt, func() bool { return hasText(tt, "季度汇报") && hasText(tt, "架构白板") })
 
 	if err := tt.Click("架构白板"); err != nil {
 		t.Fatalf("点击最近作品行失败: %v", err)
@@ -424,9 +424,9 @@ func TestComposerOpenArtifactRecentKeyboardOpens(t *testing.T) {
 	tt := composerTester(s)
 
 	tt.Type("/交付物")
-	waitFor(t, tt, func() bool { return tt.HasText("/open-artifact") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/open-artifact") })
 	tt.Key(0, ui.KeyEnter)
-	waitFor(t, tt, func() bool { return tt.HasText("季度汇报") })
+	waitFor(t, tt, func() bool { return hasText(tt, "季度汇报") })
 
 	tt.Key(0, ui.KeyUp)
 	tt.Key(0, ui.KeyUp)
@@ -456,12 +456,12 @@ func TestComposerOpenArtifactRecentAnimationSettles(t *testing.T) {
 	tt := composerTester(s)
 
 	tt.Type("/交付物")
-	waitFor(t, tt, func() bool { return tt.HasText("/open-artifact") })
+	waitFor(t, tt, func() bool { return hasText(tt, "/open-artifact") })
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
 
 	tt.Key(0, ui.KeyEnter)
-	waitFor(t, tt, func() bool { return tt.HasText("最近作品") && tt.HasText("季度汇报") })
+	waitFor(t, tt, func() bool { return hasText(tt, "最近作品") && hasText(tt, "季度汇报") })
 	tt.Advance(DurFast + DurBase + 50*time.Millisecond)
 	tt.Frame()
 	if tt.FrameRequested() {

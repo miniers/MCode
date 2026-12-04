@@ -134,7 +134,7 @@ func TestScriptsSheetOpenForProjectUsesLatestThreadAndRendersInSettings(t *testi
 
 	mainTT := ui.NewTester(func() { renderScriptsSheet(s) }, 1000, 800)
 	mainTT.Frame()
-	if mainTT.HasText("项目脚本") {
+	if hasText(mainTT, "项目脚本") {
 		t.Fatal("inSettings 为真时主窗口不应渲染脚本弹窗")
 	}
 
@@ -147,7 +147,7 @@ func TestScriptsSheetOpenForProjectUsesLatestThreadAndRendersInSettings(t *testi
 
 	settingsTT := ui.NewTester(func() { renderSettingsScriptsSheet(s) }, 1000, 800)
 	settingsTT.Frame()
-	if !settingsTT.HasText("项目脚本") {
+	if !hasText(settingsTT, "项目脚本") {
 		t.Fatal("设置窗口应渲染脚本弹窗")
 	}
 
@@ -157,7 +157,7 @@ func TestScriptsSheetOpenForProjectUsesLatestThreadAndRendersInSettings(t *testi
 	st.mu.Lock()
 	open, inSettings = st.open, st.inSettings
 	st.mu.Unlock()
-	if !open || !inSettings || !settingsTT.HasText("项目脚本") {
+	if !open || !inSettings || !hasText(settingsTT, "项目脚本") {
 		t.Fatalf("主窗口刷新后设置弹窗不应关闭: open=%v inSettings=%v", open, inSettings)
 	}
 
@@ -248,7 +248,7 @@ func TestScriptsSheetInSettingsResetsOnCloseSaveAndDiscard(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if !tt.HasText("放弃未保存修改？") {
+		if !hasText(tt, "放弃未保存修改？") {
 			t.Fatal("未弹出放弃确认框")
 		}
 		if err := tt.Click("放弃修改"); err != nil {
@@ -333,13 +333,13 @@ func TestScriptsSheetOpenThreadFlowUnchanged(t *testing.T) {
 
 	settingsTT := ui.NewTester(func() { renderSettingsScriptsSheet(s) }, 1000, 800)
 	settingsTT.Frame()
-	if settingsTT.HasText("项目脚本") {
+	if hasText(settingsTT, "项目脚本") {
 		t.Fatal("非设置打开路径不应在设置窗口渲染")
 	}
 
 	mainTT := ui.NewTester(func() { renderScriptsSheet(s) }, 1000, 800)
 	mainTT.Frame()
-	if !mainTT.HasText("项目脚本") {
+	if !hasText(mainTT, "项目脚本") {
 		t.Fatal("主窗口应正常渲染脚本弹窗")
 	}
 
@@ -393,10 +393,10 @@ func TestScriptsSheetAccordionAndReorder(t *testing.T) {
 	tt.Advance(DurSlow + 100*time.Millisecond)
 	tt.Frame()
 
-	if !tt.HasText("lint") || !tt.HasText("go vet ./...") || !tt.HasText("test") || !tt.HasText("go test ./...") {
+	if !hasText(tt, "lint") || !hasText(tt, "go vet ./...") || !hasText(tt, "test") || !hasText(tt, "go test ./...") {
 		t.Fatalf("收起态应显示脚本名称和命令: %v", tt.Texts())
 	}
-	if tt.HasText("新建 worktree 时运行") {
+	if hasText(tt, "新建 worktree 时运行") {
 		t.Fatalf("默认应为收起态，不应展开编辑区: %v", tt.Texts())
 	}
 
@@ -405,7 +405,7 @@ func TestScriptsSheetAccordionAndReorder(t *testing.T) {
 		t.Fatalf("点击第一行失败: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("新建 worktree 时运行") || !tt.HasText("脚本名称") {
+	if !hasText(tt, "新建 worktree 时运行") || !hasText(tt, "脚本名称") {
 		t.Fatalf("点击后应展开第一行编辑区: %v", tt.Texts())
 	}
 	tt.Advance(DurBase + 100*time.Millisecond)
@@ -468,7 +468,7 @@ func TestScriptsSheetAccordionAndReorder(t *testing.T) {
 		t.Fatalf("点击添加脚本失败: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("新建脚本") {
+	if !hasText(tt, "新建脚本") {
 		t.Fatalf("添加后应显示新建脚本行: %v", tt.Texts())
 	}
 	if !tt.Focused("脚本名称") {
@@ -541,7 +541,7 @@ func TestScriptsSheetDesignFidelity(t *testing.T) {
 	tt.Advance(DurSlow + 100*time.Millisecond)
 	tt.Frame()
 
-	if !tt.HasText("MCode") {
+	if !hasText(tt, "MCode") {
 		t.Fatalf("弹窗头部应显示项目名徽标 MCode: %v", tt.Texts())
 	}
 
@@ -550,7 +550,7 @@ func TestScriptsSheetDesignFidelity(t *testing.T) {
 		t.Fatalf("点击脚本行失败: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("脚本名称") || !tt.HasText("执行命令") {
+	if !hasText(tt, "脚本名称") || !hasText(tt, "执行命令") {
 		t.Fatalf("展开后应显示「脚本名称」和「执行命令」标签: %v", tt.Texts())
 	}
 	tt.Advance(DurSlow + 100*time.Millisecond)
@@ -569,7 +569,7 @@ func TestScriptsSheetDesignFidelity(t *testing.T) {
 	}
 	tt.Type("go test ./...")
 	tt.Frame()
-	if !tt.HasText("有未保存修改") {
+	if !hasText(tt, "有未保存修改") {
 		t.Fatalf("有合法修改时底栏应显示「有未保存修改」: %v", tt.Texts())
 	}
 
@@ -579,7 +579,7 @@ func TestScriptsSheetDesignFidelity(t *testing.T) {
 	st.mu.Unlock()
 	invalidateScriptsSheet(s, true)
 	tt.Frame()
-	if !tt.HasText("脚本名称不能为空") {
+	if !hasText(tt, "脚本名称不能为空") {
 		t.Fatalf("名称留空时应显示「脚本名称不能为空」: %v", tt.Texts())
 	}
 	_ = tt.Click("保存脚本")
@@ -593,7 +593,7 @@ func TestScriptsSheetDesignFidelity(t *testing.T) {
 		t.Fatalf("点击取消失败: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("放弃未保存修改？") || !tt.HasText("继续编辑") {
+	if !hasText(tt, "放弃未保存修改？") || !hasText(tt, "继续编辑") {
 		t.Fatalf("确认框应显示「放弃未保存修改？」与「继续编辑」: %v", tt.Texts())
 	}
 	if err := tt.Click("继续编辑"); err != nil {

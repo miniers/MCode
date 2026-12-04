@@ -29,7 +29,9 @@ func TestSettingsNav_MagpieEntry(t *testing.T) {
 			st.open = true
 			st.currentPage = "general"
 			tt := ui.NewTester(func() { renderSettingsWindow(st) }, 1000, 4000)
-			waitMagpie(t, tt, func() bool { return tt.HasText(tc.status) && tt.HasText("模型与供应商") && tt.HasText("会话") })
+			waitMagpie(t, tt, func() bool {
+				return hasText(tt, tc.status) && hasText(tt, "模型与供应商") && hasText(tt, "会话")
+			})
 			models, ok := tt.Find("模型与供应商")
 			if !ok {
 				t.Fatal("未找到模型与供应商导航项")
@@ -63,12 +65,12 @@ func TestSettingsSearch_ProviderItemOpensSheet(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Type("可执行文件路径")
-	waitMagpie(t, tt, func() bool { return tt.HasText("Claude 可执行文件路径") })
+	waitMagpie(t, tt, func() bool { return hasText(tt, "Claude 可执行文件路径") })
 	if err := tt.Click("Claude 可执行文件路径"); err != nil {
 		t.Fatal(err)
 	}
 	waitMagpie(t, tt, func() bool {
 		open, _ := settingsTreeSheetState(st)
-		return open == "provider" && tt.HasText("可执行文件路径 Claude")
+		return open == "provider" && hasText(tt, "可执行文件路径 Claude")
 	})
 }

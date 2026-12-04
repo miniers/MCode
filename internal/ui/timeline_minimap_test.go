@@ -486,7 +486,7 @@ func TestTimelineMinimapMore_PlusCountRolls(t *testing.T) {
 	if _, ok := tt.Find("更早还有 10 条"); !ok {
 		t.Fatalf("悬停提示应更新为 10, texts=%v", tt.Texts())
 	}
-	if tt.HasText("9") {
+	if hasText(tt, "9") {
 		t.Fatalf("滚动结束后不应残留旧的 9, texts=%v", tt.Texts())
 	}
 

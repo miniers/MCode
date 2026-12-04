@@ -48,7 +48,7 @@ func TestStewardTaskBandApprovalStatus(t *testing.T) {
 	s.stewardTaskThreadID = "t1"
 	s.stewardTask = stewardTaskSnapshot{ID: "task-1", Status: "needs_approval"}
 	tt := ui.NewTester(func() { renderStewardTaskBand(s, "t1") }, 800, 300)
-	if !tt.HasText("待审批") || tt.HasText("needs_approval") || tt.HasText("—") {
+	if !hasText(tt, "待审批") || hasText(tt, "needs_approval") || hasText(tt, "—") {
 		t.Fatalf("任务状态显示错误: %q", tt.Texts())
 	}
 }
@@ -62,12 +62,12 @@ func TestStewardTaskBandRefreshesOnKanbanChange(t *testing.T) {
 	s, view := buildRoot(fake, WithInitialThread("t1"))
 	t.Cleanup(s.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("原状态") && fake.KanbanBoardCalls() >= 2 })
+	waitFor(t, tt, func() bool { return hasText(tt, "原状态") && fake.KanbanBoardCalls() >= 2 })
 	calls := fake.KanbanBoardCalls()
 	fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{{ID: "task-1", ThreadID: "t1", Status: "done", ResultSummary: "新状态"}}})
 	fake.TriggerKanbanChange()
-	waitFor(t, tt, func() bool { return tt.HasText("新状态") && fake.KanbanBoardCalls() > calls })
-	if tt.HasText("原状态") {
+	waitFor(t, tt, func() bool { return hasText(tt, "新状态") && fake.KanbanBoardCalls() > calls })
+	if hasText(tt, "原状态") {
 		t.Fatalf("任务信息带未更新: %q", tt.Texts())
 	}
 	s.selectThread("t2")
@@ -93,11 +93,11 @@ func TestStewardTaskResultOpensThreadAndShowsBand(t *testing.T) {
 	state, view := buildRoot(fake, WithInitialThread("feed"))
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("整理任务") })
-	if tt.HasText("打开任务") {
+	waitFor(t, tt, func() bool { return hasText(tt, "整理任务") })
+	if hasText(tt, "打开任务") {
 		t.Fatal("用户任务结果不应显示打开任务按钮")
 	}
-	if !tt.HasText("已完成") || tt.HasText("整理任务：已完成") {
+	if !hasText(tt, "已完成") || hasText(tt, "整理任务：已完成") {
 		t.Fatalf("用户任务结果应只显示摘要: %q", tt.Texts())
 	}
 	if err := tt.Click("整理任务"); err != nil {
@@ -113,8 +113,8 @@ func TestStewardTaskResultOpensThreadAndShowsBand(t *testing.T) {
 	if err := tt.Click("打开会话"); err != nil {
 		t.Fatalf("点击打开会话失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return selectedThreadForTest(state) == "task-thread" && tt.HasText("等待中") })
-	if !tt.HasText("等待文件") {
+	waitFor(t, tt, func() bool { return selectedThreadForTest(state) == "task-thread" && hasText(tt, "等待中") })
+	if !hasText(tt, "等待文件") {
 		t.Fatalf("任务信息带缺少结果摘要: %q", tt.Texts())
 	}
 
@@ -122,7 +122,7 @@ func TestStewardTaskResultOpensThreadAndShowsBand(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
-	if tt.HasText("等待文件") || tt.HasText("等待中") {
+	if hasText(tt, "等待文件") || hasText(tt, "等待中") {
 		t.Fatalf("切换线程后任务信息带仍存在: %q", tt.Texts())
 	}
 }
@@ -142,7 +142,7 @@ func TestStewardResultCompatibility(t *testing.T) {
 			tt := ui.NewTester(func() {
 				renderMessageItem(s, msg, "", "", true, false, TokenUsage{}, 0, false)
 			}, 800, 300)
-			if !tt.HasText(tc.want) {
+			if !hasText(tt, tc.want) {
 				t.Fatalf("结果正文不匹配: %q", tt.Texts())
 			}
 			if _, ok := tt.Find("sys-pill-result"); ok != tc.system {
@@ -163,19 +163,19 @@ func TestStewardTaskBandForSelectedThread(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 	waitFor(t, tt, func() bool { return selectedThreadForTest(state) == "t2" })
-	if tt.HasText("等待中") || tt.HasText("等待条件满足") {
+	if hasText(tt, "等待中") || hasText(tt, "等待条件满足") {
 		t.Fatalf("普通线程不应显示任务信息带: %q", tt.Texts())
 	}
 
 	state.selectThread("t1")
 	waitFor(t, tt, func() bool {
-		return tt.HasText("等待中") && tt.HasText("等待条件满足 · "+stewardWakeLocalTime(wakeAt))
+		return hasText(tt, "等待中") && hasText(tt, "等待条件满足 · "+stewardWakeLocalTime(wakeAt))
 	})
 	state.selectThread("t2")
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
-	if tt.HasText("等待中") || tt.HasText("等待条件满足 · "+stewardWakeLocalTime(wakeAt)) {
+	if hasText(tt, "等待中") || hasText(tt, "等待条件满足 · "+stewardWakeLocalTime(wakeAt)) {
 		t.Fatalf("切换到普通线程后任务信息带仍存在: %q", tt.Texts())
 	}
 }
@@ -189,8 +189,8 @@ func TestStewardResultPlainTextFallback(t *testing.T) {
 	state, view := buildRoot(fake, WithInitialThread("feed"))
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
-	waitFor(t, tt, func() bool { return tt.HasText("旧的纯文本结果") })
-	if tt.HasText("打开任务") {
+	waitFor(t, tt, func() bool { return hasText(tt, "旧的纯文本结果") })
+	if hasText(tt, "打开任务") {
 		t.Fatal("旧纯文本结果不应显示打开任务按钮")
 	}
 }
@@ -212,7 +212,7 @@ func TestUIReview12_TaskPageUsesByIDAndTooltip(t *testing.T) {
 		renderStewardTaskBand(s, "task-thread")
 	}, 800, 400)
 	tt.Frame()
-	if !tt.HasText("整理任务") || tt.HasText("打开任务") {
+	if !hasText(tt, "整理任务") || hasText(tt, "打开任务") {
 		t.Fatalf("应使用实时任务芯片渲染结果: %v", tt.Texts())
 	}
 	if live, ok := s.stewardBoardTaskByID("task-1"); !ok || live.Status != "in_progress" || live.Column != "doing" {

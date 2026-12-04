@@ -423,7 +423,7 @@ func TestPreviewDesignPickCapsuleAndPopover(t *testing.T) {
 	tester.Frame()
 	tester.Advance(time.Second)
 
-	if !tester.HasText("方案选择（已改 1/1）") {
+	if !hasText(tester, "方案选择（已改 1/1）") {
 		t.Fatalf("未展开方案一览浮层，texts=%q", tester.Texts())
 	}
 
@@ -463,7 +463,7 @@ func TestPreviewDesignPickCapsuleAndPopover(t *testing.T) {
 
 	tester.Frame()
 	tester.Advance(time.Second)
-	if !tester.HasText("1 项推荐") {
+	if !hasText(tester, "1 项推荐") {
 		t.Fatalf("改回推荐方案后胶囊应显示「1 项推荐」，texts=%q", tester.Texts())
 	}
 }
@@ -615,7 +615,7 @@ func TestPreviewDesignPickFinalizeStatesAndMotion(t *testing.T) {
 		tt1 := ui.NewTesterWith(func() { renderPreviewPanel(s1) }, 800, 600, ui.TesterOptions{ReduceMotion: true})
 		tt1.Frame()
 		tt1.Advance(time.Second)
-		if !tt1.HasText("1 项推荐") || !tt1.HasText("定稿") {
+		if !hasText(tt1, "1 项推荐") || !hasText(tt1, "定稿") {
 			t.Fatalf("待定稿状态应显示进度胶囊和「定稿」，texts=%q", tt1.Texts())
 		}
 
@@ -636,7 +636,7 @@ func TestPreviewDesignPickFinalizeStatesAndMotion(t *testing.T) {
 		if !ok || !btn2.Disabled {
 			t.Fatalf("定稿中应显示禁用加载按钮「定稿中」: ok=%v disabled=%v", ok, btn2.Disabled)
 		}
-		if tt2.HasText("1 项推荐") || tt2.HasText("已定稿") {
+		if hasText(tt2, "1 项推荐") || hasText(tt2, "已定稿") {
 			t.Fatalf("定稿中不应显示进度胶囊或「已定稿」，texts=%q", tt2.Texts())
 		}
 
@@ -653,13 +653,13 @@ func TestPreviewDesignPickFinalizeStatesAndMotion(t *testing.T) {
 		tt3 := ui.NewTesterWith(func() { renderPreviewPanel(s3) }, 800, 600, ui.TesterOptions{ReduceMotion: true})
 		tt3.Frame()
 		tt3.Advance(time.Second)
-		if !tt3.HasText("已定稿") {
+		if !hasText(tt3, "已定稿") {
 			t.Fatalf("已定稿状态应显示「已定稿」，texts=%q", tt3.Texts())
 		}
 		if _, ok := tt3.AccessByRole(ui.RoleButton, "已定稿"); ok {
 			t.Fatal("「已定稿」状态标记不应为可点击按钮")
 		}
-		if _, ok := tt3.AccessByRole(ui.RoleButton, "定稿"); ok || tt3.HasText("1 项推荐") || slices.Contains(tt3.Texts(), "定稿") {
+		if _, ok := tt3.AccessByRole(ui.RoleButton, "定稿"); ok || hasText(tt3, "1 项推荐") || slices.Contains(tt3.Texts(), "定稿") {
 			t.Fatalf("已定稿状态不应显示进度胶囊或「定稿」，texts=%q", tt3.Texts())
 		}
 	})

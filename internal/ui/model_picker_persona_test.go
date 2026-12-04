@@ -151,7 +151,7 @@ func TestModelPickerPersonaButton(t *testing.T) {
 						OnPersona:     tc.onPersona,
 					})
 				}, 900, 700)
-				waitFor(t, tt, func() bool { return tt.HasText("编排") })
+				waitFor(t, tt, func() bool { return hasText(tt, "编排") })
 				if _, ok := tt.Find("人设"); ok {
 					t.Fatalf("%s 时不应渲染人设按钮, texts=%v", tc.name, tt.Texts())
 				}

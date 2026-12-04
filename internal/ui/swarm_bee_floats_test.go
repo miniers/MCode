@@ -87,10 +87,10 @@ func TestRenderSwarmBeeFloats_StripShowsRunningBee(t *testing.T) {
 		renderSwarmBeeFloats(s)
 	}, 1600, 900)
 
-	if !tt.HasText("2") {
+	if !hasText(tt, "2") {
 		t.Fatal("顶栏应显示子代理计数 2")
 	}
-	if !tt.HasText("Birch") || !tt.HasText("正在工作") {
+	if !hasText(tt, "Birch") || !hasText(tt, "正在工作") {
 		t.Fatal("顶栏应显示运行中的子代理 Birch")
 	}
 }
@@ -111,7 +111,7 @@ func TestSwarmFloatAcceptanceProgress(t *testing.T) {
 	setStep(2)
 	tt := ui.NewTester(func() { renderSwarmBeeFloats(s) }, 1600, 900)
 	tt.Frame()
-	if !tt.HasText("验收 2/2 · go test ./internal/ui/") {
+	if !hasText(tt, "验收 2/2 · go test ./internal/ui/") {
 		t.Fatalf("浮窗未显示验收进度: %v", tt.Texts())
 	}
 	setStep(0)
@@ -247,7 +247,7 @@ func TestRenderSwarmBeeFloats_AutoPopsKeepsPanelsOnTrailingSide(t *testing.T) {
 		t.Fatalf("面板应都在右侧，reserve = %+v", reserve)
 	}
 	// 团队面板只留第一个子代理（Birch），Isle 单独成面板，两者的名字同时可见。
-	if !tt.HasText("Birch") || !tt.HasText("Isle") {
+	if !hasText(tt, "Birch") || !hasText(tt, "Isle") {
 		t.Fatal("两个子代理应各有面板")
 	}
 }
@@ -261,10 +261,10 @@ func TestRenderSwarmBeeFloats_ShowsTimeline(t *testing.T) {
 	if _, ok := tt.Find("swarm-progress"); ok {
 		t.Fatal("面板不应包含进度视图")
 	}
-	if tt.HasText("任务目标: 实现浮窗卡片") {
+	if hasText(tt, "任务目标: 实现浮窗卡片") {
 		t.Fatal("对话视图不应再显示进度视图的任务目标条")
 	}
-	if !tt.HasText("正在执行任务…") {
+	if !hasText(tt, "正在执行任务…") {
 		t.Fatal("没有记录时对话视图应显示等待提示")
 	}
 }
@@ -1297,7 +1297,7 @@ func TestSwarmFloatPendingLead(t *testing.T) {
 	if !frame.scene.has() || !frame.scene.showsTeam || !swarmFloatVisible(leadID, nil) {
 		t.Fatalf("标记待派发且无 bees 时浮窗应可见: has=%v showsTeam=%v", frame.scene.has(), frame.scene.showsTeam)
 	}
-	if !tt.HasText(swarmDispatchPendingText) {
+	if !hasText(tt, swarmDispatchPendingText) {
 		t.Fatalf("待派发空团队面板应显示 %q, got %v", swarmDispatchPendingText, tt.Texts())
 	}
 
@@ -1603,7 +1603,7 @@ func TestSwarmFloatShowsClearedKeptOpenBee(t *testing.T) {
 	if !found {
 		t.Fatalf("浮窗帧应包含已清理但手动打开的子代理 bee-cleared，got=%+v", frame.bees)
 	}
-	if !tt.HasText("Dune") {
+	if !hasText(tt, "Dune") {
 		t.Fatalf("浮窗渲染应显示子线程名 Dune，texts=%v", tt.Texts())
 	}
 }
@@ -1866,10 +1866,10 @@ func TestDismissSwarmFloatBee(t *testing.T) {
 		if _, ok := tt.Find("关闭 Isle"); ok {
 			t.Fatal("点击关闭后 Isle 卡片按钮应消失")
 		}
-		if tt.HasText("Isle") {
+		if hasText(tt, "Isle") {
 			t.Fatal("点击关闭后 Isle 卡片文本应消失")
 		}
-		if !tt.HasText("Birch") {
+		if !hasText(tt, "Birch") {
 			t.Fatal("关闭独立卡片 Isle 后团队面板 Birch 应保持显示")
 		}
 	})

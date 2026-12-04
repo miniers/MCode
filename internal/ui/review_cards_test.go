@@ -111,7 +111,7 @@ func TestReviewCardsCollapsedByDefault(t *testing.T) {
 		}
 		return total, paths
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("a.go") && tt.HasText("b.go") && tt.HasText("c.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.go") && hasText(tt, "b.go") && hasText(tt, "c.go") })
 	for range 10 {
 		tt.Advance(20 * time.Millisecond)
 		tt.Frame()
@@ -132,7 +132,7 @@ func TestReviewCardsCollapsedByDefault(t *testing.T) {
 	})
 	tt.Advance(DurSlow)
 	tt.Frame()
-	if !tt.HasText("新文本") {
+	if !hasText(tt, "新文本") {
 		t.Fatal("展开后没有渲染 diff 正文")
 	}
 	total, paths := reads()
@@ -142,7 +142,7 @@ func TestReviewCardsCollapsedByDefault(t *testing.T) {
 	clickText(t, tt, "a.go")
 	tt.Advance(DurSlow)
 	tt.Frame()
-	if tt.HasText("新文本") {
+	if hasText(tt, "新文本") {
 		t.Fatal("再次点击文件头应收起正文")
 	}
 	if total, paths := reads(); total != 1 || paths["a.go"] != 1 {
@@ -152,7 +152,7 @@ func TestReviewCardsCollapsedByDefault(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Advance(DurSlow)
 	tt.Frame()
-	if !tt.HasText("新文本") {
+	if !hasText(tt, "新文本") {
 		t.Fatal("Enter 应展开当前文件")
 	}
 	if total, paths := reads(); total != 1 || paths["a.go"] != 1 {
@@ -161,7 +161,7 @@ func TestReviewCardsCollapsedByDefault(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Advance(DurSlow)
 	tt.Frame()
-	if tt.HasText("新文本") {
+	if hasText(tt, "新文本") {
 		t.Fatal("再次 Enter 应收起当前文件")
 	}
 	tt.Advance(DurSlow)
@@ -184,7 +184,7 @@ func reviewUncommittedTester(t *testing.T) (*chatState, *gitChangesFakeClient, *
 	dp := getDiffPanelState(s)
 	dp.scope = "all"
 	tt := ui.NewTester(func() { renderReviewPanel(s, dp) }, 800, 600)
-	waitFor(t, tt, func() bool { return tt.HasText("提交信息") })
+	waitFor(t, tt, func() bool { return hasText(tt, "提交信息") })
 	return s, client, dp, tt
 }
 
@@ -240,7 +240,7 @@ func TestGitPaneShowsHistoryOnly(t *testing.T) {
 	ps.mu.Unlock()
 	tt := ui.NewTester(func() { renderGitPane(s) }, 480, 400)
 	tt.Frame()
-	if tt.HasText("提交信息") {
+	if hasText(tt, "提交信息") {
 		t.Fatal("工作区干净时 Git 标签不应显示提交框")
 	}
 	client.entries = []git.StatusEntry{{Path: "a.go", Worktree: 'M'}}
@@ -248,7 +248,7 @@ func TestGitPaneShowsHistoryOnly(t *testing.T) {
 	ps.entries = client.entries
 	ps.mu.Unlock()
 	tt.Frame()
-	if !tt.HasText("提交信息") {
+	if !hasText(tt, "提交信息") {
 		t.Fatal("工作区有改动时全部范围应显示提交框")
 	}
 }

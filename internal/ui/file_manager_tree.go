@@ -1196,7 +1196,7 @@ func fileManagerMoreMenu(s *chatState, threadID string, hasActive, hasOpen, hide
 
 // renderFileManagerNavHandle 渲染文件导航栏与正文之间的拖拽调宽手柄，
 // 复用侧栏手柄的悬停高亮、拖动与左右方向键语义，并在拖动结束或按键调整时持久化。
-func renderFileManagerNavHandle(s *chatState, panelWidth float32, navCol ui.Element) {
+func renderFileManagerNavHandle(s *chatState, panelWidth float32) {
 	handle := ui.Box().Key(fileTreeNavHandleKey).
 		Style(ui.Style{Width: style.Px(sidePaneHandleWidth), Height: style.Fill, NoShrink: true, Cursor: style.CursorResizeEW}).Focusable().
 		Role(ui.RoleSplitter).
@@ -1219,9 +1219,6 @@ func renderFileManagerNavHandle(s *chatState, panelWidth float32, navCol ui.Elem
 		notify := fileTreePrepareNotifyLocked(tree)
 		fileManagerMu.Unlock()
 		notify()
-		if navCol.Valid() {
-			navCol.Style(ui.Style{Width: style.Px(next)})
-		}
 		if persist {
 			inspectorRemember(s)
 		}
@@ -1727,9 +1724,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 	activeSelSet, activeSelKey, _ := fileTreeActiveSelectionLocked(tree)
 	fileManagerMu.Unlock()
 
-	selBarMemo := ui.NewMemo(func() fileTreeSelBarProps {
-		tree.treeRev.Get()
-		activeSelSet.Len()
+	computeSelBar := func() fileTreeSelBarProps {
 		fileManagerMu.Lock()
 		selCount, selTotalSize, selHasDir, selHasProtected := fileTreeSelectionBarStatsLocked(tree)
 		fileManagerMu.Unlock()
@@ -1741,6 +1736,18 @@ func renderFileManagerTree(s *chatState, threadID string) {
 			hasDir:       selHasDir,
 			hasProtected: selHasProtected,
 			canEdit:      canEdit,
+		}
+	}
+	selBar := ui.NewSignal(computeSelBar())
+	recompute := func() {
+		selBar.Set(computeSelBar())
+	}
+	// 选区集合会在持有 fileManagerMu 时修改，因此必须在同步 flush 之外计算统计信息以避免死锁。
+	ui.Effect(func() {
+		tree.treeRev.Get()
+		activeSelSet.Len()
+		if c != nil {
+			c.Post(recompute)
 		}
 	})
 
@@ -1768,7 +1775,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 			case fileManagerGOOS == "darwin" && k.Mods == 0 && k.Key == ui.KeySpace:
 				return fileManagerQuickLookSelected(s)
 			case k.Mods == 0 && k.Key == ui.KeyEscape:
-				if selBarMemo.Peek().show {
+				if selBar.Peek().show {
 					s.fileTreeCollapseSelection()
 					return true
 				}
@@ -2100,7 +2107,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 			}).
 			Style(func() ui.Style {
 				bottomPad := Space2
-				if selBarMemo.Get().show {
+				if selBar.Get().show {
 					bottomPad = fileTreeSelectionBottomPad
 				}
 				st := ui.Style{
@@ -2229,29 +2236,37 @@ func renderFileManagerTree(s *chatState, threadID string) {
 				prevOpen = nextMap
 				sort.Strings(opened)
 
-				fileManagerMu.Lock()
-				if changed {
-					fileTreeBumpOutlineGenLocked(tree)
-				}
-				if len(opened) > 0 {
-					st.dir = opened[len(opened)-1]
-				}
-				var needLoad []string
-				for _, dir := range opened {
-					if tree.children[dir] == nil && !tree.loading[dir] {
-						needLoad = append(needLoad, dir)
+				// 展开集合会在持有 fileManagerMu 时修改，因此必须在同步 flush 之外加锁处理。
+				applyOpen := func() {
+					fileManagerMu.Lock()
+					if changed {
+						fileTreeBumpOutlineGenLocked(tree)
+					}
+					if len(opened) > 0 {
+						st.dir = opened[len(opened)-1]
+					}
+					var needLoad []string
+					for _, dir := range opened {
+						if tree.children[dir] == nil && !tree.loading[dir] {
+							needLoad = append(needLoad, dir)
+						}
+					}
+					notify := fileTreePrepareNotifyLocked(tree)
+					fileManagerMu.Unlock()
+					notify()
+
+					for _, dir := range needLoad {
+						s.fileTreeLoadDir(threadID, dir)
+					}
+					if changed {
+						inspectorFollowPause(s, threadID)
+						inspectorRemember(s)
 					}
 				}
-				notify := fileTreePrepareNotifyLocked(tree)
-				fileManagerMu.Unlock()
-				notify()
-
-				for _, dir := range needLoad {
-					s.fileTreeLoadDir(threadID, dir)
-				}
-				if changed {
-					inspectorFollowPause(s, threadID)
-					inspectorRemember(s)
+				if c != nil {
+					c.Post(applyOpen)
+				} else {
+					applyOpen()
 				}
 			}, nil)
 		}
@@ -2344,7 +2359,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 		})
 
 		ui.Dynamic(func() {
-			sb := selBarMemo.Get()
+			sb := selBar.Get()
 			if sb.show {
 				renderFileTreeSelectionBar(s, threadID, sb.count, sb.totalSize, sb.hasDir, sb.hasProtected, sb.canEdit)
 			}
@@ -2384,7 +2399,7 @@ func fileTreeUpdateDragInvalidPathsLocked(tree *fileTreeState, dragInvalid bool,
 	return true
 }
 
-// fileTreeOpenSelected 用 Enter 打开当前选中文件或展开/收起当前选中目录（同点击行为）。
+// fileTreeOpenSelected 用 Enter 或双击固定打开当前选中文件。
 func fileTreeOpenSelected(s *chatState, threadID string) bool {
 	if s == nil || threadID == "" {
 		return false
@@ -2432,7 +2447,7 @@ func fileTreeOpenSelected(s *chatState, threadID string) bool {
 	if !found || entry.Protected || deleted {
 		return false
 	}
-	s.fileTreeClickEntry(threadID, entry, false, 0)
+	s.fileTreeClickEntry(threadID, entry, true, 0)
 	return true
 }
 

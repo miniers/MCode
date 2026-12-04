@@ -31,9 +31,9 @@ func TestComposerQueueCollapsedRowAndExpand(t *testing.T) {
 
 	// 折叠态：只剩数量、首条摘要和展开箭头。
 	waitFor(t, tt, func() bool {
-		return tt.HasText("排队 3") &&
-			tt.HasText("第一条排队跟进") &&
-			!tt.HasText("第二条排队跟进")
+		return hasText(tt, "排队 3") &&
+			hasText(tt, "第一条排队跟进") &&
+			!hasText(tt, "第二条排队跟进")
 	})
 	// HasText 是子串匹配，会命中顶部权限胶囊的「自动接受编辑 · 改文件不询问，其他操作询问」；
 	// 排队项按钮的 Label 是整段文字，这里用精确匹配确认折叠态没有渲染它们。
@@ -47,8 +47,8 @@ func TestComposerQueueCollapsedRowAndExpand(t *testing.T) {
 
 	// 展开态：三条都可见，原有按钮 Label 不变。
 	waitFor(t, tt, func() bool {
-		return tt.HasText("第二条排队跟进") &&
-			tt.HasText("第三条排队跟进") &&
+		return hasText(tt, "第二条排队跟进") &&
+			hasText(tt, "第三条排队跟进") &&
 			hasExactText(tt, "编辑") &&
 			hasExactText(tt, "删除") &&
 			hasExactText(tt, "立即发送")
@@ -87,7 +87,7 @@ func TestComposerDropOverlayPillFollowsDragState(t *testing.T) {
 	}, 600, 300)
 
 	tt.Frame()
-	if tt.HasText("松开以添加附件") {
+	if hasText(tt, "松开以添加附件") {
 		t.Fatalf("没有拖拽时不应出现覆盖层药丸，当前文本: %q", tt.Texts())
 	}
 
@@ -96,14 +96,14 @@ func TestComposerDropOverlayPillFollowsDragState(t *testing.T) {
 	tt.Frame()
 	tt.Advance(motionFast)
 	waitFor(t, tt, func() bool {
-		return tt.HasText("松开以添加附件")
+		return hasText(tt, "松开以添加附件")
 	})
 
 	setComposerFileDragOver(s, false)
 	tt.Frame()
 	tt.Advance(motionFast)
 	waitFor(t, tt, func() bool {
-		return !tt.HasText("松开以添加附件")
+		return !hasText(tt, "松开以添加附件")
 	})
 }
 

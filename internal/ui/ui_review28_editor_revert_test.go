@@ -87,7 +87,7 @@ func TestUIReview28RevertPreviewTimeout(t *testing.T) {
 
 	s.openRevertPreview("thread-1", "turn-1")
 	tt.Frame()
-	if !tt.HasText("正在预览改动…") {
+	if !hasText(tt, "正在预览改动…") {
 		t.Fatalf("刚打开预览时应处于加载态: %v", tt.Texts())
 	}
 
@@ -105,10 +105,10 @@ func TestUIReview28RevertPreviewTimeout(t *testing.T) {
 	}
 
 	tt.Frame()
-	if tt.HasText("正在预览改动…") {
+	if hasText(tt, "正在预览改动…") {
 		t.Fatalf("超时后应离开加载态: %v", tt.Texts())
 	}
-	if !tt.HasText("关闭") {
+	if !hasText(tt, "关闭") {
 		t.Fatalf("超时出错后应显示关闭按钮: %v", tt.Texts())
 	}
 	joined := strings.Join(tt.Texts(), "\n")
@@ -151,7 +151,7 @@ func TestUIReview28LongPathTruncationAndButtonBounds(t *testing.T) {
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
 
-	if revertTester.HasText("已保留（轮次结束后被修改过）") {
+	if hasText(revertTester, "已保留（轮次结束后被修改过）") {
 		t.Fatalf("不应再显示旧的冗长保留文案: %v", revertTester.Texts())
 	}
 	keptRect, ok := revertTester.Find("已保留")
@@ -213,7 +213,7 @@ func TestUIReview28_RevertDialogClosesByUser(t *testing.T) {
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
 
-	if !tt.HasText("撤销此轮改动") {
+	if !hasText(tt, "撤销此轮改动") {
 		t.Fatalf("打开撤销弹窗后应显示标题: %v", tt.Texts())
 	}
 
@@ -226,13 +226,13 @@ func TestUIReview28_RevertDialogClosesByUser(t *testing.T) {
 	if openAfterEsc {
 		t.Fatalf("按 Esc 后 st.open 应变为 false")
 	}
-	if tt.HasText("撤销此轮改动") || tt.HasText("取消") {
+	if hasText(tt, "撤销此轮改动") || hasText(tt, "取消") {
 		t.Fatalf("按 Esc 后弹窗元素应消失: %v", tt.Texts())
 	}
 
 	openDialog()
 	tt.Frame()
-	if !tt.HasText("撤销此轮改动") || !tt.HasText("取消") {
+	if !hasText(tt, "撤销此轮改动") || !hasText(tt, "取消") {
 		t.Fatalf("重新打开撤销弹窗后应显示标题与取消按钮: %v", tt.Texts())
 	}
 
@@ -247,7 +247,7 @@ func TestUIReview28_RevertDialogClosesByUser(t *testing.T) {
 	if openAfterCancel {
 		t.Fatalf("点击取消按钮后 st.open 应变为 false")
 	}
-	if tt.HasText("撤销此轮改动") || tt.HasText("取消") {
+	if hasText(tt, "撤销此轮改动") || hasText(tt, "取消") {
 		t.Fatalf("点击取消按钮后弹窗元素应消失: %v", tt.Texts())
 	}
 }

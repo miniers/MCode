@@ -16,7 +16,7 @@ func TestSettingsDraftResync_ResetRemotePage(t *testing.T) {
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
 	tt.Resize(1000, 4000)
-	waitFor(t, tt, func() bool { return tt.HasText("监听端口") && tt.HasText("恢复本页默认") })
+	waitFor(t, tt, func() bool { return hasText(tt, "监听端口") && hasText(tt, "恢复本页默认") })
 
 	clickRemoteSettingsLabel(t, tt, "编辑监听端口")
 	tt.Command("selectAll")

@@ -22,18 +22,18 @@ func TestUnfoldMotionFileTreeExpandAnimatesHeight(t *testing.T) {
 	fake := treeTestBase()
 	client := newTreeListRecorder(fake, fileManagerTestTree())
 	_, tt := openFileTreeForTest(t, client)
-	waitFor(t, tt, func() bool { return tt.HasText("sub") && tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sub") && hasText(tt, "a.txt") })
 
 	// 先完成一次懒加载并收起，让后续展开同步挂载子行，避免异步回包干扰半程时刻采样。
 	if err := tt.Click("sub"); err != nil {
 		t.Fatalf("expand sub failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("b.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "b.go") })
 	tt.Advance(motionUnfold + time.Second)
 	if err := tt.Click("sub"); err != nil {
 		t.Fatalf("collapse sub failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("b.go") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "b.go") })
 	tt.Advance(motionUnfold + time.Second)
 
 	collapsed := mustFindRect(t, tt, "a.txt").Y
@@ -73,7 +73,7 @@ func TestUnfoldMotionFileTreeWideNavToggle(t *testing.T) {
 		"sub/b.go": {Path: "sub/b.go", Kind: "text", Text: "world", TotalSize: 5},
 	})
 	s, tt := openFileTreeForTest(t, fake)
-	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	inspectorSession(s).Width = 800
 	s.invalidate()
@@ -134,17 +134,17 @@ func TestUnfoldMotionFileTreeReducedMotion(t *testing.T) {
 	fake := treeTestBase()
 	client := newTreeListRecorder(fake, fileManagerTestTree())
 	s, tt := openFileTreeForTest(t, client)
-	waitFor(t, tt, func() bool { return tt.HasText("sub") && tt.HasText("a.txt") })
+	waitFor(t, tt, func() bool { return hasText(tt, "sub") && hasText(tt, "a.txt") })
 
 	if err := tt.Click("sub"); err != nil {
 		t.Fatalf("expand sub failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return tt.HasText("b.go") })
+	waitFor(t, tt, func() bool { return hasText(tt, "b.go") })
 	tt.Advance(motionUnfold + time.Second)
 	if err := tt.Click("sub"); err != nil {
 		t.Fatalf("collapse sub failed: %v", err)
 	}
-	waitFor(t, tt, func() bool { return !tt.HasText("b.go") })
+	waitFor(t, tt, func() bool { return !hasText(tt, "b.go") })
 	tt.Advance(motionUnfold + time.Second)
 
 	collapsed := mustFindRect(t, tt, "a.txt").Y

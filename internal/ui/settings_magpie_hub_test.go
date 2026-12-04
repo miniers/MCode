@@ -12,12 +12,12 @@ import (
 func TestSettingsMagpieHub_EmptyState(t *testing.T) {
 	tt, _ := magpiePageWithFake(t, NewFakeClient(), false)
 	for _, text := range []string{"接口地址（BaseURL）", "密钥（API Key）", "连接"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("缺少 %q: %v", text, tt.Texts())
 		}
 	}
 	for _, text := range []string{"智能体路由", "人设", "添加网关"} {
-		if tt.HasText(text) {
+		if hasText(tt, text) {
 			t.Fatalf("未连接时不应显示 %q", text)
 		}
 	}
@@ -34,7 +34,7 @@ func TestSettingsMagpieHub_GatewayStatus(t *testing.T) {
 	fake.SetPiMagpieEndpoints([]PiMagpieEndpoint{{ID: "ok", Models: []PiMagpieModel{{ID: "alpha"}, {ID: "beta"}}}, {ID: "err", Err: "connection refused"}})
 	tt, _ := magpiePageWithFake(t, fake, false)
 	for _, text := range []string{"已连接 · 2 个模型", "未启用", "连接失败：connection refused", "未设置 API Key"} {
-		if !tt.HasText(text) {
+		if !hasText(tt, text) {
 			t.Fatalf("缺少状态 %q: %v", text, tt.Texts())
 		}
 	}
@@ -64,7 +64,7 @@ func TestSettingsMagpieHub_PersonaAndQuota(t *testing.T) {
 	if id, _ := settingsTreeSheetState(st); id != "magpie-gateway" {
 		t.Fatalf("面板未打开: %q", id)
 	}
-	waitMagpie(t, tt, func() bool { return tt.HasText("菜单栏额度") && tt.HasText("刷新供应商") })
+	waitMagpie(t, tt, func() bool { return hasText(tt, "菜单栏额度") && hasText(tt, "刷新供应商") })
 	waitMagpie(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -129,10 +129,10 @@ func TestSettingsMagpieHub_AgentRowsInlineRoute(t *testing.T) {
 		agent, title := agent, title
 		waitMagpie(t, tt, func() bool {
 			_, known := magpieAgentRouteValue(st, agent)
-			return known && tt.HasText(title)
+			return known && hasText(tt, title)
 		})
 	}
-	if tt.HasText("Cline") {
+	if hasText(tt, "Cline") {
 		t.Fatalf("页面不应再有 Cline 行: %v", tt.Texts())
 	}
 	for _, option := range []string{"直连", "仅 mcode", "全局"} {
@@ -158,11 +158,11 @@ func TestSettingsMagpieHub_CodexRowShowsGlobalMode(t *testing.T) {
 	tt, st := magpiePageWithFake(t, fake, true)
 	waitMagpie(t, tt, func() bool {
 		value, known := magpieAgentRouteValue(st, "codex")
-		return known && value == "全局" && tt.HasText("Codex")
+		return known && value == "全局" && hasText(tt, "Codex")
 	})
 	// 漂移状态与操作内嵌在 Codex 行的路由区块里。
 	waitMagpie(t, tt, func() bool {
-		return tt.HasText("配置被改动：model") && tt.HasText("重新写入") && tt.HasText("保留我的修改")
+		return hasText(tt, "配置被改动：model") && hasText(tt, "重新写入") && hasText(tt, "保留我的修改")
 	})
 }
 
@@ -172,9 +172,9 @@ func TestSettingsMagpieHub_ClaudeSnapshot(t *testing.T) {
 	tt, st := magpiePageWithFake(t, fake, true)
 	waitMagpie(t, tt, func() bool {
 		value, known := magpieAgentRouteValue(st, "claude")
-		return known && value == "全局" && tt.HasText("Claude")
+		return known && value == "全局" && hasText(tt, "Claude")
 	})
-	waitMagpie(t, tt, func() bool { return tt.HasText("配置文件不存在：/tmp/claude-settings.json") })
+	waitMagpie(t, tt, func() bool { return hasText(tt, "配置文件不存在：/tmp/claude-settings.json") })
 }
 
 func TestSettingsMagpieHub_GatewayMoreMenu(t *testing.T) {
@@ -184,11 +184,13 @@ func TestSettingsMagpieHub_GatewayMoreMenu(t *testing.T) {
 	if err := tt.Click("打开 测试网关"); err != nil {
 		t.Fatal(err)
 	}
-	waitMagpie(t, tt, func() bool { return tt.HasText("启用 测试网关") && tt.HasText("删除") && tt.HasText("刷新") })
+	waitMagpie(t, tt, func() bool {
+		return hasText(tt, "启用 测试网关") && hasText(tt, "删除") && hasText(tt, "刷新")
+	})
 	if err := tt.Click("删除"); err != nil {
 		t.Fatal(err)
 	}
-	waitMagpie(t, tt, func() bool { return tt.HasText("确认删除") })
+	waitMagpie(t, tt, func() bool { return hasText(tt, "确认删除") })
 	fake.mu.Lock()
 	count := len(fake.deleteCustomEndpointCalls)
 	fake.mu.Unlock()
@@ -333,7 +335,7 @@ func TestMagpieGatewayToggleSave_KeepsToggledEnabled(t *testing.T) {
 					})
 				}
 			}, 1200, 4000)
-			waitMagpie(t, tt, func() bool { return tt.HasText("切换启用 测试网关") })
+			waitMagpie(t, tt, func() bool { return hasText(tt, "切换启用 测试网关") })
 			if err := tt.Click("网关名称"); err != nil {
 				t.Fatal(err)
 			}
@@ -418,7 +420,7 @@ func TestMagpieGatewayToggleSave_RollbackOnFailure(t *testing.T) {
 			ui.Row().Children(func() { renderMagpieGatewaySheetFooter(st) })
 		})
 	}, 1200, 4000)
-	waitMagpie(t, tt, func() bool { return tt.HasText("切换启用 测试网关") })
+	waitMagpie(t, tt, func() bool { return hasText(tt, "切换启用 测试网关") })
 	if err := tt.Click("网关名称"); err != nil {
 		t.Fatal(err)
 	}
