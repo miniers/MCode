@@ -600,6 +600,13 @@ func applyAppTheme() {
 	c := ui.Current()
 	themeHost.Store(c)
 	c.Root().Style(ui.Style{FontFeatures: "tnum"})
+	ui.Watch(reduceMotion, func(on, _ bool) {
+		if on {
+			c.SetTooltipStyle(ui.Style{Enter: &ui.Style{}, Exit: &ui.Style{}})
+			return
+		}
+		c.SetTooltipStyle(ui.Style{})
+	})
 	base := c.Theme()
 	if base == nil {
 		return

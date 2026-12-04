@@ -470,11 +470,6 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 		initTarget = 0
 	}
 	fadeAnim := ui.NewAnimated(initTarget, ui.Animation{Duration: animateDuration(DurFast), Ease: ui.EaseOut})
-	if reduceMotionPeek() {
-		fadeAnim.Jump(initTarget)
-	} else if stopped {
-		fadeAnim.Set(0)
-	}
 	row := ui.Column().Key(rowKey).Style(func() ui.Style {
 		fade := fadeAnim.Get()
 		st := ui.Style{
@@ -524,9 +519,6 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 				angle = 90
 			}
 			arrowAnim := ui.NewAnimated(angle, ui.Animation{Duration: animateDuration(DurFast), Ease: ui.EaseOut})
-			if reduceMotionPeek() {
-				arrowAnim.Jump(angle)
-			}
 			btn.Children(func() {
 				ui.Row().Key(rowKey + "/icon").Style(ui.Style{Width: 18, Height: 18, Radius: RadiusXS, Background: ThemeHover().Alpha(0.6), Justify: style.Center, Align: style.Center}).
 					Children(func() {

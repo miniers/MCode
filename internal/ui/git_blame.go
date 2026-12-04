@@ -66,6 +66,7 @@ func renderGitBlameView(s *chatState, threadID string, ps *gitPaneState, path st
 	if st == nil || s == nil {
 		return
 	}
+	c := ui.Current()
 	ui.Dynamic(func() {
 		s.rev.track()
 		st.mu.Lock()
@@ -82,7 +83,9 @@ func renderGitBlameView(s *chatState, threadID string, ps *gitPaneState, path st
 		earliest, latest := st.earliest, st.latest
 		st.mu.Unlock()
 		if changed {
-			st.hoverBlockSig.Set(-1)
+			if st.hoverBlockSig.Peek() != -1 {
+				c.Post(func() { st.hoverBlockSig.Set(-1) })
+			}
 			go loadGitBlame(s, ps, st, threadID, path, seq)
 		}
 		if err != nil {

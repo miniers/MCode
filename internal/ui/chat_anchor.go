@@ -376,36 +376,67 @@ func (s *chatState) chatAnchorPadExtra(anim *ui.Animated) float32 {
 		return 0
 	}
 	chatAnchorMu.Lock()
-	defer chatAnchorMu.Unlock()
 	a := getChatAnchorState(s)
 	if a.padHeld {
 		// 动画已到位：垫高常驻到解除锚定，否则列表底部没有空白，锚点行就停不住。
+		chatAnchorMu.Unlock()
 		return chatAnchorBottomPad
 	}
 	if !a.padAnimating {
+		chatAnchorMu.Unlock()
 		return 0
 	}
 	if reduceMotionPeek() || anim == nil {
 		// 减少动效：垫高直接到位，不走弹簧。
-		if anim != nil {
-			anim.Jump(a.padTarget)
-		}
+		target := a.padTarget
 		a.padAnimating = false
 		a.padHeld = true
+		chatAnchorMu.Unlock()
+		if anim != nil {
+			if c := ui.Current(); c != nil {
+				c.Post(func() { anim.Jump(target) })
+			}
+		}
 		return chatAnchorBottomPad
 	}
-	if !a.padJumped {
-		anim.Jump(0)
-		a.padJumped = true
-	}
-	if !a.padAnimStarted {
-		anim.Animate(a.padTarget, ui.Smooth)
+	needStart := !a.padAnimStarted
+	target := a.padTarget
+	jumped := a.padJumped
+	if needStart {
 		a.padAnimStarted = true
 	}
+	chatAnchorMu.Unlock()
+
+	if needStart {
+		if c := ui.Current(); c != nil {
+			c.Post(func() {
+				chatAnchorMu.Lock()
+				st := getChatAnchorState(s)
+				shouldRun := st.padAnimating && st.padTarget == target && !st.padJumped
+				if shouldRun {
+					st.padJumped = true
+				}
+				chatAnchorMu.Unlock()
+				if shouldRun {
+					anim.Jump(0)
+					anim.Animate(target, ui.Smooth)
+				}
+			})
+		}
+	}
+
 	v := anim.Get()
+	if !jumped {
+		return 0
+	}
 	if anim.Settled() {
-		a.padAnimating = false
-		a.padHeld = true
+		chatAnchorMu.Lock()
+		st := getChatAnchorState(s)
+		if st.padAnimating && st.padJumped && st.padTarget == target {
+			st.padAnimating = false
+			st.padHeld = true
+		}
+		chatAnchorMu.Unlock()
 		return chatAnchorBottomPad
 	}
 	return v

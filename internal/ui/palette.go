@@ -1143,24 +1143,35 @@ func renderCommandPalette(s *chatState) {
 			}
 		}
 	})
-	ui.Effect(func() {
+	type paletteSync struct {
+		open     bool
+		query    string
+		selected int
+	}
+	ui.WatchFunc(func() paletteSync {
 		s.track()
-		if !p.open {
+		return paletteSync{
+			open:     p.open,
+			query:    p.query,
+			selected: p.selected,
+		}
+	}, func(v, _ paletteSync) {
+		if !v.open {
 			paletteMu.Lock()
 			p.taskCacheOpen = false
 			p.taskCacheSeq++
 			paletteMu.Unlock()
 		}
-		if openSig.Peek() != p.open {
-			openSig.Set(p.open)
+		if openSig.Peek() != v.open {
+			openSig.Set(v.open)
 		}
-		if querySig.Peek() != p.query {
-			querySig.Set(p.query)
+		if querySig.Peek() != v.query {
+			querySig.Set(v.query)
 		}
-		if selSig.Peek() != p.selected {
-			selSig.Set(p.selected)
+		if selSig.Peek() != v.selected {
+			selSig.Set(v.selected)
 		}
-	})
+	}, nil)
 
 	winSize := c.Size()
 	// 这里用 DialogBase 而不是 Modal，因为 Modal 给面板自带背景与内边距，卡片外会多出一圈黑框，
@@ -1188,13 +1199,14 @@ func renderCommandPalette(s *chatState) {
 			s.track()
 			return paletteCachedVisibleItems(s, p, querySig.Get())
 		}
-		ui.Effect(func() {
-			filtered := currentItems()
-			if len(filtered) > 0 {
+		ui.WatchFunc(func() int {
+			return len(currentItems())
+		}, func(n, _ int) {
+			if n > 0 {
 				if p.selected < 0 {
 					p.selected = 0
-				} else if p.selected >= len(filtered) {
-					p.selected = len(filtered) - 1
+				} else if p.selected >= n {
+					p.selected = n - 1
 				}
 			} else {
 				p.selected = 0
@@ -1202,7 +1214,7 @@ func renderCommandPalette(s *chatState) {
 			if selSig.Peek() != p.selected {
 				selSig.Set(p.selected)
 			}
-		})
+		}, nil)
 
 		ui.Column().Key("command-palette-card").
 			Style(func() ui.Style {

@@ -538,7 +538,6 @@ func renderComposerPlanBar(s *chatState, threadID string) {
 				ui.OnCleanup(cancel)
 			} else {
 				v.planBarHiding = true
-				showSig.Set(false)
 			}
 		default:
 			if v.planBarShown || v.planPillOpen {

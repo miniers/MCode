@@ -416,12 +416,14 @@ func renderChatEmpty(s *chatState) {
 	ui.Watch(addProjOpen.Get, func(on, _ bool) {
 		fs.chatAddProjectOpen = on
 	})
-	ui.Effect(func() {
+	ui.WatchFunc(func() bool {
 		s.track()
-		if fs.chatAddProjectOpen != addProjOpen.Peek() {
-			addProjOpen.Set(fs.chatAddProjectOpen)
+		return fs.chatAddProjectOpen
+	}, func(on, _ bool) {
+		if on != addProjOpen.Peek() {
+			addProjOpen.Set(on)
 		}
-	})
+	}, nil)
 
 	hasProjects := ui.NewMemo(func() bool {
 		s.track()
@@ -1175,12 +1177,14 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 					ui.Watch(projectOpen.Get, func(on, _ bool) {
 						us.projectPopoverOpen = on
 					})
-					ui.Effect(func() {
+					ui.WatchFunc(func() bool {
 						s.track()
-						if us.projectPopoverOpen != projectOpen.Peek() {
-							projectOpen.Set(us.projectPopoverOpen)
+						return us.projectPopoverOpen
+					}, func(on, _ bool) {
+						if on != projectOpen.Peek() {
+							projectOpen.Set(on)
 						}
-					})
+					}, nil)
 
 					triggerHovered := ui.NewSignal(false)
 					trigger := ui.ButtonBase().Key("chat-new-thread-project-btn").

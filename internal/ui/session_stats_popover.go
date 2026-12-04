@@ -81,13 +81,14 @@ func renderSessionStatsButtonFloating(s *chatState, threadID, key string, floati
 	c := ui.Current()
 	openSig := ui.NewSignal(sessionStatsOpen(s))
 	hoverSig := ui.NewSignal(false)
-	ui.Effect(func() {
+	ui.WatchFunc(func() bool {
 		s.track()
-		cur := sessionStatsOpen(s)
+		return sessionStatsOpen(s)
+	}, func(cur, _ bool) {
 		if openSig.Peek() != cur {
 			openSig.Set(cur)
 		}
-	})
+	}, nil)
 	btn := ui.ButtonBase().Key(key + "-stats-btn").
 		Label(locale.T("tlStatsTitle")).
 		Tooltip(locale.T("tlStatsTooltip")).

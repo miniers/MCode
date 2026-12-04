@@ -583,11 +583,12 @@ func renderGitPaneHistory(s *chatState, threadID string, ps *gitPaneState) {
 				return ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}
 			})
 			listPane.Children(func() {
-				w := widthSig.Get()
-				if w <= 0 {
-					w = inspectorSession(s).Width
-				}
-				renderGitHistoryList(s, ps, h, client, w, branchSig.Get())
+				renderGitHistoryListWith(s, ps, h, client, func() float32 {
+					if w := widthSig.Get(); w > 0 {
+						return w
+					}
+					return inspectorSession(s).Width
+				}, branchSig.Get)
 			})
 			ui.Show(func() bool { return viewKeySig.Get().mode == "commit" }, func() {
 				ui.Column().Key("git-history-detail-pane").Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0), Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeBorder()}).Children(func() {
@@ -655,7 +656,11 @@ func gitHistoryCloseSearch(ps *gitPaneState, h *gitHistoryState) {
 
 func renderGitHistorySearchField(ps *gitPaneState, h *gitHistoryState, search string, closeSearch func()) {
 	if h.searchSig.Peek() != search {
-		h.searchSig.Set(search)
+		ui.Watch(func() string { return search }, func(v, _ string) {
+			if h.searchSig.Peek() != v {
+				h.searchSig.Set(v)
+			}
+		})
 	}
 	SearchField(TextFieldProps{
 		Key:         "git-history-search",
@@ -887,6 +892,10 @@ type gitHistoryListSnap struct {
 }
 
 func renderGitHistoryList(s *chatState, ps *gitPaneState, h *gitHistoryState, client gitHistoryClient, width float32, branch string) {
+	renderGitHistoryListWith(s, ps, h, client, func() float32 { return width }, func() string { return branch })
+}
+
+func renderGitHistoryListWith(s *chatState, ps *gitPaneState, h *gitHistoryState, client gitHistoryClient, widthFn func() float32, branchFn func() string) {
 	c := ui.Current()
 	snapSig := ui.NewSignal(gitHistoryListSnap{})
 	syncList := func() {
@@ -911,17 +920,20 @@ func renderGitHistoryList(s *chatState, ps *gitPaneState, h *gitHistoryState, cl
 			indicator:   indicator,
 			query:       query,
 			more:        more,
-			showTime:    gitHistoryTimeVisible(width),
-			branch:      branch,
+			showTime:    gitHistoryTimeVisible(widthFn()),
+			branch:      branchFn(),
 		})
 	}
 	syncList()
 	if s != nil {
 		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) { syncList() })
 	}
+	ui.Watch(widthFn, func(_, _ float32) { syncList() })
+	ui.Watch(branchFn, func(_, _ string) { syncList() })
 
 	ui.Dynamic(func() {
 		snap := snapSig.Get()
+		curWidth := ui.Untrack(widthFn)
 		h.mu.Lock()
 		commits, graph, loading, indicator, query, more := h.commits, h.graph, h.loading, h.showLoading, h.opts.Query, h.more
 		h.mu.Unlock()
@@ -943,7 +955,7 @@ func renderGitHistoryList(s *chatState, ps *gitPaneState, h *gitHistoryState, cl
 			items[i] = gitHistoryRowItem{commit: commits[i], graph: graph[i]}
 		}
 		list := ui.List(items, func(it gitHistoryRowItem) string { return it.commit.SHA }, func(it gitHistoryRowItem, r ui.ListRow) {
-			renderGitHistoryRow(s, ps, h, client, snap.branch, width, graphWidth, it.commit, it.graph, r.Selected(), it.connectTop)
+			renderGitHistoryRow(s, ps, h, client, snap.branch, curWidth, graphWidth, it.commit, it.graph, r.Selected(), it.connectTop)
 		})
 		applyQuietChosen(list)
 		list.Select(h.selectedSHASig)
@@ -1100,7 +1112,9 @@ func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 							}
 							return locale.T("gitExpand")
 						}
-						Button(ButtonOpts{Key: "git-history-body-expand", Text: label(), Variant: ButtonGhost, OnClick: func() { h.mu.Lock(); h.bodyExpanded = !h.bodyExpanded; h.mu.Unlock(); gitHistoryInvalidate(ps) }})
+						ui.Dynamic(func() {
+							Button(ButtonOpts{Key: "git-history-body-expand", Text: label(), Variant: ButtonGhost, OnClick: func() { h.mu.Lock(); h.bodyExpanded = !h.bodyExpanded; h.mu.Unlock(); gitHistoryInvalidate(ps) }})
+						})
 					})
 				}
 				ui.Row().Key("git-history-meta").Style(ui.Style{Width: style.Fill, Wrap: true, Gap: Space2, Align: style.Center}).Children(func() {
@@ -1445,14 +1459,13 @@ func renderGitHistoryDialog(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 	})
 
 	modalDragModal("git-history-dialog", h.dialogOpenSig, func() {
-		kind := kindSig.Get()
-		sha := shaSig.Get()
-		title := locale.T("gitNewBranchFromCommitTitle")
-		if kind == "tag" {
-			title = locale.T("gitCreateTagTitle")
-		}
 		ui.Column().Key("git-history-dialog-card").Style(ui.Style{Width: style.Px(KanbanDetailMinWidth), MaxWidth: style.Px(KanbanDetailMaxWidth), Padding: style.Pad(Space5), Gap: Space4, Radius: RadiusLG, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()}.With(motionDialog())).Children(func() {
-			ui.Text(title).Style(ui.Style{FontSize: uiFont(TypeTitle), TextColor: ThemePrimaryText()})
+			ui.Text(func() string {
+				if kindSig.Get() == "tag" {
+					return locale.T("gitCreateTagTitle")
+				}
+				return locale.T("gitNewBranchFromCommitTitle")
+			}).Style(ui.Style{FontSize: uiFont(TypeTitle), TextColor: ThemePrimaryText()})
 			TextField(TextFieldProps{Key: "git-history-name", Label: locale.T("gitName"), Value: h.dialogNameSig, AutoFocus: true, FillWidth: true, OnChange: func(value string) { h.mu.Lock(); h.dialogName = value; h.mu.Unlock() }})
 			ui.Row().Key("git-history-dialog-actions").Style(ui.Style{Width: style.Fill, Justify: style.End, Gap: Space2}).Children(func() {
 				Button(ButtonOpts{Key: "git-history-dialog-cancel", Text: locale.T("commonCancel"), Variant: ButtonSecondary, OnClick: close})
@@ -1463,7 +1476,7 @@ func renderGitHistoryDialog(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 					d, _ := gitHistoryWriteBlocked(s, ps, h, false)
 					return d || strings.TrimSpace(h.dialogNameSig.Get()) == ""
 				}
-				confirmTip := func() string {
+				confirmTipMemo := ui.NewMemo(func() string {
 					if s != nil {
 						s.rev.track()
 					}
@@ -1472,21 +1485,25 @@ func renderGitHistoryDialog(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 						return locale.T("gitEnterName")
 					}
 					return tip
-				}
-				Button(ButtonOpts{Key: "git-history-dialog-confirm", Text: locale.T("gitCreate"), Variant: ButtonPrimary, Disabled: confirmDisabled, Tooltip: confirmTip(), OnClick: func() {
-					curName := strings.TrimSpace(h.dialogNameSig.Peek())
-					close()
-					toast := locale.T("gitBranchCreated", "name", curName)
-					if kind == "tag" {
-						toast = locale.T("gitTagCreated", "name", curName)
-					}
-					h.write(ps, client, false, toast, func(ctx context.Context) error {
-						if kind == "branch" {
-							return client.GitCreateBranchAt(ctx, ps.threadID, curName, sha, false)
+				})
+				ui.Dynamic(func() {
+					Button(ButtonOpts{Key: "git-history-dialog-confirm", Text: locale.T("gitCreate"), Variant: ButtonPrimary, Disabled: confirmDisabled, Tooltip: confirmTipMemo.Get(), OnClick: func() {
+						curName := strings.TrimSpace(h.dialogNameSig.Peek())
+						kind := kindSig.Peek()
+						sha := shaSig.Peek()
+						close()
+						toast := locale.T("gitBranchCreated", "name", curName)
+						if kind == "tag" {
+							toast = locale.T("gitTagCreated", "name", curName)
 						}
-						return client.GitTagCreate(ctx, ps.threadID, curName, sha, "")
-					})
-				}})
+						h.write(ps, client, false, toast, func(ctx context.Context) error {
+							if kind == "branch" {
+								return client.GitCreateBranchAt(ctx, ps.threadID, curName, sha, false)
+							}
+							return client.GitTagCreate(ctx, ps.threadID, curName, sha, "")
+						})
+					}})
+				})
 			})
 		})
 	})

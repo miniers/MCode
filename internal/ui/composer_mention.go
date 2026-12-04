@@ -829,7 +829,7 @@ func lowerRunes(s string) []rune {
 	return runes
 }
 
-// renderMentionHighlightedText 用 ui.RichText 对命中字符分段着色；无命中时直接渲染 ui.Text。
+// renderMentionHighlightedText 用 ui.Spans 对命中字符分段着色；无命中时直接渲染 ui.Text。
 func renderMentionHighlightedText(text string, hits []int, mono bool, size float32, baseColor style.Color, maxW float32, extra ui.Style) ui.Element {
 	st := ui.Style{
 		FontSize:  size,
@@ -877,7 +877,7 @@ func renderMentionHighlightedText(text string, hits []int, mono bool, size float
 			curHit = nextHit
 		}
 	}
-	return ui.RichText(spans).Style(st)
+	return ui.Spans(spans).Style(st)
 }
 
 // renderMentionBody 渲染方案 B 固定高度主体：左侧候选列表 +（宽面板下）右侧预览区。

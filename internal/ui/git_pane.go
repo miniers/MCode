@@ -644,7 +644,6 @@ func (ps *gitPaneState) stopSyncAndRefresh(s *chatState, dp *diffPanelState) {
 
 func renderGitPane(s *chatState) {
 	c := ui.Current()
-	rootKeySig := ui.NewSignal("")
 	syncRoot := func() string {
 		if s == nil {
 			return "nil"
@@ -675,7 +674,7 @@ func renderGitPane(s *chatState) {
 		return fmt.Sprintf("main:%s:%p:%v:%v", ps.threadID, ps, hasGit, modern)
 	}
 
-	rootKeySig.Set(syncRoot())
+	rootKeySig := ui.NewSignal(syncRoot())
 	if s != nil {
 		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) {
 			rootKeySig.Set(syncRoot())
@@ -706,7 +705,11 @@ func renderGitPane(s *chatState) {
 			ps.setVisible(true)
 		}
 
-		widthSig := ui.NewSignal(float32(0))
+		initWidth := float32(0)
+		if w := inspectorSession(s).Width; w > 0 {
+			initWidth = w
+		}
+		widthSig := ui.NewSignal(initWidth)
 		contentHSig := ui.NewSignal(float32(0))
 		notRepoSig := ui.NewSignal(false)
 		showProgressSig := ui.NewSignal(false)
@@ -769,9 +772,6 @@ func renderGitPane(s *chatState) {
 		ui.Watch(ps.remotesOpenSig.Get, func(v, _ bool) { ps.remotesOpen = v })
 
 		pane := ui.Column().Key("git-pane").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0)})
-		if w := inspectorSession(s).Width; w > 0 {
-			widthSig.Set(w)
-		}
 		pane.Draw(func(_ *ui.Painter, r ui.Rect) {
 			w := float32(int(r.W))
 			if w > 0 && w != widthSig.Peek() {
@@ -1119,11 +1119,11 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 
 			var commits []git.LogCommit
 			var graph []git.GraphRow
-			var loading, indicator, reset, more bool
+			var loading, indicator, more bool
 			var query string
 			if hasHist {
 				h.mu.Lock()
-				commits, graph, loading, indicator, query, reset, more = h.commits, h.graph, h.loading, h.showLoading, h.opts.Query, h.resetList, h.more
+				commits, graph, loading, indicator, query, _, more = h.commits, h.graph, h.loading, h.showLoading, h.opts.Query, h.resetList, h.more
 				h.resetList = false
 				h.mu.Unlock()
 			}
@@ -1168,9 +1168,6 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 				selected bool
 			}
 			selSig := ui.NewSignal[any](nil)
-			if reset {
-				selSig.Set(nil)
-			}
 			items := make([]gitTimelineItem, totalRows)
 			for row := 0; row < totalRows; row++ {
 				switch {

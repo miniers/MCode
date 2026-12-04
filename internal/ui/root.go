@@ -2,6 +2,7 @@ package mcodeui
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -77,23 +78,33 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 
 	view := func() {
 		c := ui.Current()
-		if takeOnboardingAutoOpen(state) {
-			openOnboarding(state)
-		}
 		applyAppTheme()
 		state.init()
-		state.applyWorkspaceUpdates()
-		// 后台建好的总管会话在挂载时检查一次并切到前台。
-		consumeStewardPendingThread(state)
 
-		sidebarCollapsedSig := ui.NewSignal(state.sidebarCollapsed)
-		sidebarWidthSig := ui.NewSignal(state.sidebarWidth)
-		workspaceViewSig := ui.NewSignal(currentWorkspaceView())
-		inlineSettingsSig := ui.NewSignal(inlineSettingsWindowState(state))
-
-		syncWorkspaceView := func() {
-			workspaceViewSig.Set(currentWorkspaceView())
-		}
+		winSize := c.Size()
+		sidebarCollapsedSig := ui.NewMemo(func() bool {
+			state.track()
+			state.mu.Lock()
+			v := state.sidebarCollapsed
+			state.mu.Unlock()
+			return v
+		})
+		sidebarWidthSig := ui.NewMemo(func() float32 {
+			state.track()
+			winW := winSize.Get().Width
+			state.mu.Lock()
+			w := clampSidebarWidthForWindow(winW, state.sidebarWidth)
+			state.mu.Unlock()
+			return w
+		})
+		workspaceViewSig := ui.NewMemo(func() string {
+			state.track()
+			return currentWorkspaceView()
+		})
+		inlineSettingsSig := ui.NewMemo(func() *SettingsState {
+			state.track()
+			return inlineSettingsWindowState(state)
+		})
 
 		// 侧边栏显隐过渡：0 为完全展开、1 为完全折叠，按 ease-out 约 220ms 插值；
 		// 展开、动画、折叠三种状态共用同一棵根布局树。
@@ -266,15 +277,12 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 			case "open-settings":
 				state.closeShortcutHelp()
 				openSettingsWindow(state, "")
-				inlineSettingsSig.Set(inlineSettingsWindowState(state))
 			case "open-about":
 				state.closeShortcutHelp()
 				openSettingsWindow(state, "about")
-				inlineSettingsSig.Set(inlineSettingsWindowState(state))
 			case "check-update":
 				state.closeShortcutHelp()
 				openAboutAndCheckUpdate(state)
-				inlineSettingsSig.Set(inlineSettingsWindowState(state))
 			case "show-shortcuts":
 				state.toggleShortcutHelp()
 			case "jump-to-latest":
@@ -305,33 +313,28 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 				}
 			case "toggle-sidebar":
 				toggleSidebarPersisted(state)
-				sidebarCollapsedSig.Set(state.sidebarCollapsed)
 			case "stop-reply":
 				state.interruptCurrent()
 			}
 			state.syncContextProject(false)
-			syncWorkspaceView()
 		}
 
-		shell.Children(func() {
-			// 检查是否有来自后台 goroutine 的错误信息，并在 UI 主线程中弹出 Toast
+		runPending := func() {
+			if takeOnboardingAutoOpen(state) {
+				openOnboarding(state)
+			}
+			state.applyWorkspaceUpdates()
+			// 后台建好的总管会话在挂载与每次状态刷新时检查并切到前台。
+			consumeStewardPendingThread(state)
+			// 检查是否有来自后台 goroutine 的错误信息，并在 UI 主线程中弹出 Toast。
 			state.mu.Lock()
-			if state.toastMessage != "" {
-				c.Toast(state.toastMessage)
+			toastMsg := state.toastMessage
+			if toastMsg != "" {
 				state.toastMessage = ""
 			}
 			state.mu.Unlock()
-
-			// 限制侧边栏宽度在 SidebarMinWidth 与 SidebarMaxWidth 之间（窄窗按主区最小宽度收紧上限）。
-			winSize := c.Size()
-			ui.Watch(func() float32 { return winSize.Get().Width }, func(winW, _ float32) {
-				clamped := clampSidebarWidthForWindow(winW, state.sidebarWidth)
-				state.sidebarWidth = clamped
-				sidebarWidthSig.Set(clamped)
-			})
-
-			if scID, scIdx, ok := dispatchActiveShortcut(); ok {
-				dispatchAction(scID, scIdx)
+			if toastMsg != "" {
+				c.Toast(toastMsg)
 			}
 			for {
 				scID, scIdx, ok := state.popPendingAction()
@@ -339,6 +342,37 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 					break
 				}
 				dispatchAction(scID, scIdx)
+			}
+			// 项目文档弹窗（快捷键 ⇧⌘K 与标题栏按钮经 toggleContextPanel 打开/关闭）。
+			state.applyPendingContextToggle()
+			state.syncContextProject(false)
+		}
+
+		shell.Children(func() {
+			// Watch 首次挂载会立即执行一次 apply，并在每次 invalidate 后重跑待处理动作。
+			ui.Watch(func() uint64 {
+				state.track()
+				return state.rev.n.Load()
+			}, func(_, _ uint64) {
+				runPending()
+			})
+
+			// 限制侧边栏宽度在 SidebarMinWidth 与 SidebarMaxWidth 之间（窄窗按主区最小宽度收紧上限）。
+			ui.Watch(func() float32 { return winSize.Get().Width }, func(winW, _ float32) {
+				state.mu.Lock()
+				state.sidebarWidth = clampSidebarWidthForWindow(winW, state.sidebarWidth)
+				state.mu.Unlock()
+			})
+
+			shortcutOverridesMu.RLock()
+			shortcutList := slices.Clone(registeredShortcutsList)
+			shortcutOverridesMu.RUnlock()
+			for _, sc := range shortcutList {
+				ui.Shortcut(sc.mods, sc.key, func() {
+					if id, idx, ok := matchShortcutIn(effectiveShortcutBindings(), sc.mods, sc.key); ok {
+						dispatchAction(id, idx)
+					}
+				})
 			}
 
 			// 注册全局快捷键（后注册的优先级高于 dispatchActiveShortcut）。
@@ -362,14 +396,12 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 						(v == "automations" && !handleAutomationEscape(state) && !consumeKanbanEscape(state)) ||
 						((v == "tasks" || v == "attention") && !consumeKanbanEscape(state)) {
 						state.closeWorkspace()
-						syncWorkspaceView()
 					}
 				})
 			})
 			if mods, key, ok := shortcutBindingFor("toggle-sidebar"); ok {
 				ui.Shortcut(mods, key, func() {
 					toggleSidebarPersisted(state)
-					sidebarCollapsedSig.Set(state.sidebarCollapsed)
 				})
 			}
 			// 命令面板与设置窗口互不遮挡。
@@ -381,10 +413,6 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 					}
 				})
 			}
-
-			// 项目文档弹窗（快捷键 ⇧⌘K 与标题栏按钮经 toggleContextPanel 打开/关闭）
-			state.applyPendingContextToggle()
-			state.syncContextProject(false)
 
 			// 整体主工作区内容
 			renderMainArea := func() {

@@ -527,14 +527,19 @@ func renderPreviewFindBar(s *chatState, st *browserTab, snap previewSnapshot) {
 					}
 					setPreviewFindQuery(s, activeTab, q)
 				})
-				ui.Effect(func() {
-					latest, activeTab := readSnap()
-					if latest.findQuery != lastSyncedQuery {
-						lastSyncedQuery = latest.findQuery
-						if querySig.Peek() != latest.findQuery {
-							querySig.Set(latest.findQuery)
+				ui.WatchFunc(func() string {
+					latest, _ := readSnap()
+					return latest.findQuery
+				}, func(q, _ string) {
+					if q != lastSyncedQuery {
+						lastSyncedQuery = q
+						if querySig.Peek() != q {
+							querySig.Set(q)
 						}
 					}
+				}, nil)
+				ui.Effect(func() {
+					latest, activeTab := readSnap()
 					if latest.findFocusPending && activeTab != nil {
 						in.Focus()
 						previewMu.Lock()

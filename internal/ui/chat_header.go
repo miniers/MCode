@@ -126,11 +126,12 @@ func syncMuBoolSignal(s *chatState, mu *sync.Mutex, field *bool) *ui.Signal[bool
 		return v
 	}
 	sig := ui.NewSignal(read())
-	ui.Effect(func() {
+	ui.Watch(func() bool {
 		if s != nil {
 			s.track()
 		}
-		cur := read()
+		return read()
+	}, func(cur, _ bool) {
 		if cur != sig.Peek() {
 			sig.Set(cur)
 		}
@@ -182,17 +183,19 @@ func renderChatHeaderTitle(s *chatState, th Thread) {
 		curTitle := hs.editTitle
 		chatHeaderMu.Unlock()
 		editTitleSig := ui.NewSignal(curTitle)
-		ui.Effect(func() {
+		ui.WatchFunc(func() string {
 			if s != nil {
 				s.track()
 			}
 			chatHeaderMu.Lock()
 			v := hs.editTitle
 			chatHeaderMu.Unlock()
+			return v
+		}, func(v, _ string) {
 			if v != editTitleSig.Peek() {
 				editTitleSig.Set(v)
 			}
-		})
+		}, nil)
 		ui.Effect(func() {
 			v := editTitleSig.Get()
 			chatHeaderMu.Lock()

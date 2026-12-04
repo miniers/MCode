@@ -49,40 +49,29 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 	_ = stopWhenEl
 	_ = maxRunsEl
 
-	ui.Watch(nameSig.Get, func(v, prev string) {
-		if v == prev {
-			return
-		}
-		automationMu.Lock()
-		as.name = v
-		automationMu.Unlock()
-	})
-	ui.Watch(promptSig.Get, func(v, prev string) {
-		if v == prev {
-			return
-		}
-		automationMu.Lock()
-		as.prompt = v
-		automationMu.Unlock()
-	})
-	ui.Watch(stopWhenSig.Get, func(v, prev string) {
-		if v == prev {
-			return
-		}
-		automationMu.Lock()
-		as.stopWhen = v
-		automationMu.Unlock()
-	})
-	ui.Watch(maxRunsSig.Get, func(v, prev string) {
-		if v == prev {
-			return
-		}
-		automationMu.Lock()
-		as.maxRunsInput = v
-		automationMu.Unlock()
-	})
-	ui.Watch(modeSig.Get, func(v, prev string) {
-		if v == prev {
+	bindDraftText := func(sig *ui.Signal[string], field *string) {
+		ready := false
+		ui.Watch(sig.Get, func(v, _ string) {
+			if !ready {
+				ready = true
+				return
+			}
+			automationMu.Lock()
+			if *field != v {
+				*field = v
+			}
+			automationMu.Unlock()
+		})
+	}
+	bindDraftText(nameSig, &as.name)
+	bindDraftText(promptSig, &as.prompt)
+	bindDraftText(stopWhenSig, &as.stopWhen)
+	bindDraftText(maxRunsSig, &as.maxRunsInput)
+
+	modeReady := false
+	ui.Watch(modeSig.Get, func(v, _ string) {
+		if !modeReady {
+			modeReady = true
 			return
 		}
 		next := ""
@@ -93,76 +82,124 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 			}
 		}
 		automationMu.Lock()
-		as.runtimeMode = next
-		as.formErr = ""
+		changed := as.runtimeMode != next
+		if changed {
+			as.runtimeMode = next
+			as.formErr = ""
+		}
 		automationMu.Unlock()
-		s.invalidate()
+		if changed {
+			s.invalidate()
+		}
 	})
-	ui.Watch(maxFailuresSig.Get, func(v, prev float64) {
-		if v == prev {
+	maxFailuresReady := false
+	ui.Watch(maxFailuresSig.Get, func(v, _ float64) {
+		if !maxFailuresReady {
+			maxFailuresReady = true
 			return
 		}
 		next := strconv.Itoa(int(v))
 		automationMu.Lock()
-		as.maxFailuresInput = next
-		as.formErr = ""
+		changed := as.maxFailuresInput != next
+		if changed {
+			as.maxFailuresInput = next
+			as.formErr = ""
+		}
 		automationMu.Unlock()
-		s.invalidate()
+		if changed {
+			s.invalidate()
+		}
 	})
-	ui.Watch(catchUpSig.Get, func(v, prev bool) {
-		if v == prev {
+	catchUpReady := false
+	ui.Watch(catchUpSig.Get, func(v, _ bool) {
+		if !catchUpReady {
+			catchUpReady = true
 			return
 		}
 		automationMu.Lock()
-		as.catchUp = v
-		as.formErr = ""
+		changed := as.catchUp != v
+		if changed {
+			as.catchUp = v
+			as.formErr = ""
+		}
 		automationMu.Unlock()
-		s.invalidate()
+		if changed {
+			s.invalidate()
+		}
 	})
-	ui.Watch(choiceSig.Get, func(v, prev string) {
-		if v == prev {
+	choiceReady := false
+	ui.Watch(choiceSig.Get, func(v, _ string) {
+		if !choiceReady {
+			choiceReady = true
 			return
 		}
 		en := v != createPaused
 		automationMu.Lock()
-		as.enabled = en
+		if as.enabled != en {
+			as.enabled = en
+		}
 		automationMu.Unlock()
-		enabledSig.Set(en)
+		if enabledSig.Peek() != en {
+			enabledSig.Set(en)
+		}
 	})
 
-	ui.Effect(func() {
+	type editorDraftView struct {
+		name, prompt, stopWhen, maxRuns, runtimeMode string
+		catchUp, enabled                             bool
+		nameFocused, promptFocused                   bool
+		stopWhenFocused, maxRunsFocused              bool
+	}
+	ui.Watch(func() editorDraftView {
 		s.track()
+		nf := nameEl != nil && nameEl.Focused()
+		pf := promptArea != nil && promptArea.Focused()
+		sf := stopWhenEl != nil && stopWhenEl.Focused()
+		mf := maxRunsEl != nil && maxRunsEl.Focused()
 		automationMu.Lock()
-		n, pr, sw, mr := as.name, as.prompt, as.stopWhen, as.maxRunsInput
-		rm, cu, en := as.runtimeMode, as.catchUp, as.enabled
+		v := editorDraftView{
+			name:            as.name,
+			prompt:          as.prompt,
+			stopWhen:        as.stopWhen,
+			maxRuns:         as.maxRunsInput,
+			runtimeMode:     as.runtimeMode,
+			catchUp:         as.catchUp,
+			enabled:         as.enabled,
+			nameFocused:     nf,
+			promptFocused:   pf,
+			stopWhenFocused: sf,
+			maxRunsFocused:  mf,
+		}
 		automationMu.Unlock()
-		if (nameEl == nil || !nameEl.Focused()) && nameSig.Peek() != n {
-			nameSig.Set(n)
+		return v
+	}, func(v, _ editorDraftView) {
+		if !v.nameFocused && nameSig.Peek() != v.name {
+			nameSig.Set(v.name)
 		}
-		if (promptArea == nil || !promptArea.Focused()) && promptSig.Peek() != pr {
-			promptSig.Set(pr)
+		if !v.promptFocused && promptSig.Peek() != v.prompt {
+			promptSig.Set(v.prompt)
 		}
-		if (stopWhenEl == nil || !stopWhenEl.Focused()) && stopWhenSig.Peek() != sw {
-			stopWhenSig.Set(sw)
+		if !v.stopWhenFocused && stopWhenSig.Peek() != v.stopWhen {
+			stopWhenSig.Set(v.stopWhen)
 		}
-		if (maxRunsEl == nil || !maxRunsEl.Focused()) && maxRunsSig.Peek() != mr {
-			maxRunsSig.Set(mr)
+		if !v.maxRunsFocused && maxRunsSig.Peek() != v.maxRuns {
+			maxRunsSig.Set(v.maxRuns)
 		}
-		if want := automationRuntimeModeLabel(rm); modeSig.Peek() != want {
+		if want := automationRuntimeModeLabel(v.runtimeMode); modeSig.Peek() != want {
 			modeSig.Set(want)
 		}
-		if catchUpSig.Peek() != cu {
-			catchUpSig.Set(cu)
+		if catchUpSig.Peek() != v.catchUp {
+			catchUpSig.Set(v.catchUp)
 		}
 		wantChoice := createEnable
-		if !en {
+		if !v.enabled {
 			wantChoice = createPaused
 		}
 		if choiceSig.Peek() != wantChoice {
 			choiceSig.Set(wantChoice)
 		}
-		if enabledSig.Peek() != en {
-			enabledSig.Set(en)
+		if enabledSig.Peek() != v.enabled {
+			enabledSig.Set(v.enabled)
 		}
 	})
 

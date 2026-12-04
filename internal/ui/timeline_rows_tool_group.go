@@ -531,9 +531,6 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 		focusRing(header)
 
 		iconAnim := ui.NewAnimated(angle, springSnappy)
-		if reduceMotionPeek() {
-			iconAnim.Jump(angle)
-		}
 		revealTarget := float32(0)
 		if open {
 			revealTarget = 1

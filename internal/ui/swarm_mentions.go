@@ -424,10 +424,10 @@ func (slot mentionIconSlot) paint(p *ui.Painter, box ui.Rect) {
 	p.Fill(r, slot.color, slot.size/2)
 }
 
-// renderSwarmMentionSpans 把 bee 名字建成段落里的行内 Span：名字前是 12pt 的行内对象占位
-// （U+FFFC，按对象宽度占位、行会绕开它折行），名字本身仍是专属人设颜色加粗、悬停时叠加
+// renderSwarmMentionInline 把 bee 名字建成段落里的行内元素：名字前是 12pt 的行内 Box 占位
+// （按对象宽度占位、行会绕开它折行），名字本身仍是专属人设颜色加粗、悬停时叠加
 // 主题悬停底色、Tooltip 与点击打开子代理浮窗，与前后正文连排、一起折行。
-func renderSwarmMentionSpans(s *chatState, bee SwarmBee, label string, hoverBg mygostyle.Color) (iconSpan, nameSpan ui.Span, slot mentionIconSlot, tip string) {
+func renderSwarmMentionInline(s *chatState, bee SwarmBee, label string) {
 	persona := findSwarmPersona(bee.Name)
 	color := persona.Color
 	if color.A == 0 {
@@ -445,25 +445,34 @@ func renderSwarmMentionSpans(s *chatState, bee SwarmBee, label string, hoverBg m
 
 	openFloatTip := locale.T("swmOpenFloat")
 	size := swarmMentionIconSize()
-	iconSpan = ui.Span{
-		Text:         "\uFFFC",
-		ObjectWidth:  size,
-		ObjectHeight: size,
-		OnClick:      open,
-	}
-	nameSpan = ui.Span{
-		Text: label,
-		Style: ui.Style{
-			FontWeight: 700,
-			TextColor:  color,
-			Radius:     RadiusSM,
-			Background: color.Alpha(0.12),
-			Hover:      &ui.Style{Background: hoverBg},
-		},
-		PaddingX: Space0,
-		OnClick:  open,
-	}
-	return iconSpan, nameSpan, mentionIconSlot{icon: safePersonaIcon(persona.Asset), color: color, size: size}, openFloatTip
+	slot := mentionIconSlot{icon: safePersonaIcon(persona.Asset), color: color, size: size}
+	ui.Box().
+		Label("\uFFFC").
+		Style(ui.Style{
+			Width:    mygostyle.Px(size),
+			Height:   mygostyle.Px(size),
+			NoShrink: true,
+			Cursor:   mygostyle.CursorPointer,
+		}).
+		Draw(func(p *ui.Painter, b ui.Rect) {
+			slot.paint(p, b)
+		}).
+		Tooltip(openFloatTip).
+		OnClick(open)
+	ui.Text(label).
+		Style(func() ui.Style {
+			return ui.Style{
+				FontWeight: 700,
+				TextColor:  color,
+				Padding:    mygostyle.Pad(0, Space0),
+				Radius:     RadiusSM,
+				Background: color.Alpha(0.12),
+				Cursor:     mygostyle.CursorPointer,
+				Hover:      &ui.Style{Background: ThemeHover()},
+			}
+		}).
+		Tooltip(openFloatTip).
+		OnClick(open)
 }
 
 // renderSwarmPersonaIcon 画 bee 的人设图标：正文行内与底部胶囊共用同一套图标，无圆底，
@@ -763,12 +772,13 @@ func renderAssistantContentWithMentions(s *chatState, m Message, isStreamingNow 
 	}
 	// 只有走 Markdown 的块带揭示动画：所有块都显示完才算整条正文已完全显示。
 	revealed := true
+	trackReveal := isStreamingNow || (lastLiveID != "" && m.ID == lastLiveID)
 	for blockIdx, block := range blocks {
 		blockKey := fmt.Sprintf("mention-block-%s-%d", m.ID, blockIdx)
 		if mentionBlockUsesMarkdown(block) {
 			md := markdown.View(block.text, &s.mdStaticOpts)
 			md.Key(blockKey)
-			if !md.Revealed().Get() {
+			if !observeMarkdownReveal(s, m.ID, trackReveal, md) {
 				revealed = false
 			}
 			continue
@@ -845,45 +855,18 @@ func renderMentionParagraph(s *chatState, key string, pieces []mentionPiece, siz
 }
 
 // renderMentionParagraphStyled 把一行的片段建成一个段落：普通文字按 ** 切分加粗，bee 名字是段落里的
-// 行内文字，名字前是 12pt 的头像占位（行内对象），头像本身在段落画完文字后叠画在占位框上。
+// 行内文字，名字前是 12pt 的行内头像 Box，与段落文字一起排版折行。
 // 字号、行高与字重由段落统一给出，行内片段只覆盖自己的颜色与粗细。
 func renderMentionParagraphStyled(s *chatState, key string, pieces []mentionPiece, size float32, weight int, extra ui.Style) ui.Element {
-	buildSpans := func() ([]ui.Span, map[int]mentionIconSlot, map[int]string) {
-		var spans []ui.Span
-		icons := make(map[int]mentionIconSlot)
-		tips := make(map[int]string)
-		runeOff := 0
+	return ui.RichText(func() {
 		bold := false
-		hoverBg := ThemeHover()
 		for _, piece := range pieces {
 			if piece.isBee {
-				iconSpan, nameSpan, slot, tip := renderSwarmMentionSpans(s, piece.bee, piece.text, hoverBg)
-				icons[runeOff] = slot
-				tips[len(spans)] = tip
-				spans = append(spans, iconSpan)
-				runeOff += utf8.RuneCountInString(iconSpan.Text)
-				tips[len(spans)] = tip
-				spans = append(spans, nameSpan)
-				runeOff += utf8.RuneCountInString(nameSpan.Text)
+				renderSwarmMentionInline(s, piece.bee, piece.text)
 				continue
 			}
-			var segSpans []ui.Span
-			segSpans, bold = buildMentionTextSpans(piece.text, weight, bold)
-			for _, sp := range segSpans {
-				spans = append(spans, sp)
-				runeOff += utf8.RuneCountInString(sp.Text)
-			}
+			bold = renderMentionTextRuns(piece.text, weight, bold)
 		}
-		return spans, icons, tips
-	}
-
-	var curIcons map[int]mentionIconSlot
-	var curTips map[int]string
-	para := ui.RichText(func() []ui.Span {
-		spans, icons, tips := buildSpans()
-		curIcons = icons
-		curTips = tips
-		return spans
 	}).Key(key).Style(func() ui.Style {
 		st := ui.Style{
 			AlignSelf:  mygostyle.Stretch,
@@ -894,24 +877,11 @@ func renderMentionParagraphStyled(s *chatState, key string, pieces []mentionPiec
 		}
 		return st.With(extra)
 	})
-	para.LinkTooltip(func(k int) string {
-		if curTips == nil {
-			return ""
-		}
-		return curTips[k]
-	}, nil)
-	para.DrawObjects(func(p *ui.Painter, at int, r ui.Rect) {
-		if slot, ok := curIcons[at]; ok {
-			slot.paint(p, r)
-		}
-	})
-	return para
 }
 
-// buildMentionTextSpans 构造一段不含 bee 名字的文本 Span：** 粗体标记被剥离并按加粗渲染。
-// 返回值是生成的 Span 列表和这段文本末尾的加粗状态，供同一行的后续片段延续（** 可以跨过 bee 名字）。
-func buildMentionTextSpans(text string, weight int, bold bool) ([]ui.Span, bool) {
-	var spans []ui.Span
+// renderMentionTextRuns 在段落内构造一段不含 bee 名字的文本元素：** 粗体标记被剥离并按加粗渲染。
+// 返回值是这段文本末尾的加粗状态，供同一行的后续片段延续（** 可以跨过 bee 名字）。
+func renderMentionTextRuns(text string, weight int, bold bool) bool {
 	for segIdx, seg := range strings.Split(text, "**") {
 		if segIdx > 0 {
 			bold = !bold
@@ -923,12 +893,21 @@ func buildMentionTextSpans(text string, weight int, bold bool) ([]ui.Span, bool)
 		if bold && w < mentionStrongWeight {
 			w = mentionStrongWeight
 		}
-		spans = append(spans, ui.Span{
-			Text:  seg,
-			Style: ui.Style{FontWeight: mygostyle.Weight(w)},
+		ui.Text(seg).Style(ui.Style{FontWeight: mygostyle.Weight(w)})
+	}
+	return bold
+}
+
+// observeMarkdownReveal 在挂载时取当前揭示态，并在流式/渐显完成时同步更新助手消息的揭示标记。
+func observeMarkdownReveal(s *chatState, msgID string, track bool, md *markdown.ViewElement) bool {
+	if s != nil && msgID != "" && track {
+		ui.Watch(md.Revealed().Get, func(rev, prev bool) {
+			if rev != prev {
+				s.markAssistantRevealed(msgID, true, rev)
+			}
 		})
 	}
-	return spans, bold
+	return md.Revealed().Peek()
 }
 
 // renderLiveMarkdown 渲染正在流式输出的正文：需要逐字揭示时走 markdown.Stream，
@@ -937,10 +916,12 @@ func buildMentionTextSpans(text string, weight int, bold bool) ([]ui.Span, bool)
 func renderLiveMarkdown(s *chatState, m Message, o *markdown.Options) bool {
 	if s.takeStreamReveal(m) {
 		md := markdown.Stream(m.Text, m.IsFinal, o)
-		return md.Revealed().Get()
+		// 仅返回构建当下是否已揭示的快照，调用方不据此订阅后续变化。
+		return md.Revealed().Peek()
 	}
 	md := markdown.View(m.Text, o)
-	return md.Revealed().Get()
+	// 仅返回构建当下是否已揭示的快照，调用方不据此订阅后续变化。
+	return md.Revealed().Peek()
 }
 
 // renderAssistantMarkdownDefault 执行原本的 Markdown 渲染，分三种情况：
@@ -953,25 +934,26 @@ func renderLiveMarkdown(s *chatState, m Message, o *markdown.Options) bool {
 // 查找条关闭时原样返回、不扫描（字级高亮的来源见 chat_find.go）。
 func renderAssistantMarkdownDefault(s *chatState, m Message, isStreamingNow bool, lastLiveID string) bool {
 	key := "msg-body-" + m.ID
+	trackReveal := isStreamingNow || (lastLiveID != "" && m.ID == lastLiveID)
 	if isStreamingNow {
 		// takeStreamReveal 会推进基线，每帧只调用一次。
 		if s.takeStreamReveal(m) {
 			md := markdown.Stream(findHighlightSource(s, m.ID, m.Text+streamingCursor), !isStreamingNow, &s.mdOpts)
 			md.Key(key)
-			return md.Revealed().Get()
+			return observeMarkdownReveal(s, m.ID, trackReveal, md)
 		}
 		md := markdown.View(findHighlightSource(s, m.ID, m.Text+streamingCursor), &s.mdStaticOpts)
 		md.Key(key)
-		return md.Revealed().Get()
+		return observeMarkdownReveal(s, m.ID, trackReveal, md)
 	}
 	switch {
 	case lastLiveID != "" && m.ID == lastLiveID:
 		md := markdown.View(findHighlightSource(s, m.ID, linkifyMessageText(s, m.Text)), &s.mdOpts)
 		md.Key(key)
-		return md.Revealed().Get()
+		return observeMarkdownReveal(s, m.ID, trackReveal, md)
 	default:
 		md := markdown.View(findHighlightSource(s, m.ID, linkifyMessageText(s, m.Text)), &s.mdStaticOpts)
 		md.Key(key)
-		return md.Revealed().Get()
+		return observeMarkdownReveal(s, m.ID, trackReveal, md)
 	}
 }

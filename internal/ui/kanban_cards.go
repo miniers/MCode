@@ -358,17 +358,23 @@ func renderTodoQuickAdd(s *chatState, ks *kanbanState) {
 		ks.quickAddText = v
 		kanbanMu.Unlock()
 	})
-	ui.Effect(func() {
+	type quickAddSync struct {
+		open bool
+		text string
+	}
+	ui.WatchFunc(func() quickAddSync {
 		s.track()
 		kanbanMu.Lock()
 		open, text := ks.quickAddOpen, ks.quickAddText
 		kanbanMu.Unlock()
-		if !open && quickAddSig.Peek() != text {
-			quickAddSig.Set(text)
-		} else if open && text == "" && quickAddSig.Peek() != "" {
+		return quickAddSync{open: open, text: text}
+	}, func(v, _ quickAddSync) {
+		if !v.open && quickAddSig.Peek() != v.text {
+			quickAddSig.Set(v.text)
+		} else if v.open && v.text == "" && quickAddSig.Peek() != "" {
 			quickAddSig.Set("")
 		}
-	})
+	}, nil)
 
 	ui.Show(func() bool {
 		s.track()
@@ -521,22 +527,30 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 			}
 		}
 	})
-	ui.Effect(func() {
+	type cardSync struct {
+		menu, inter, del, rev bool
+		rf                    string
+	}
+	ui.WatchFunc(func() cardSync {
 		s.track()
 		kanbanMu.Lock()
-		menu := ks.moveMenuTaskID == task.ID || ks.rescueMenuTaskID == task.ID
-		inter := ks.interruptTaskID == task.ID
-		del := ks.deleteTaskID == task.ID
-		rev := ks.reviewTaskID == task.ID
-		rf := ks.reviewFeedback
-		kanbanMu.Unlock()
-		moreOpen.Set(menu)
-		interruptOpen.Set(inter)
-		deleteOpen.Set(del)
-		if !rev && reviewSig.Peek() != rf {
-			reviewSig.Set(rf)
+		snap := cardSync{
+			menu:  ks.moveMenuTaskID == task.ID || ks.rescueMenuTaskID == task.ID,
+			inter: ks.interruptTaskID == task.ID,
+			del:   ks.deleteTaskID == task.ID,
+			rev:   ks.reviewTaskID == task.ID,
+			rf:    ks.reviewFeedback,
 		}
-	})
+		kanbanMu.Unlock()
+		return snap
+	}, func(v, _ cardSync) {
+		moreOpen.Set(v.menu)
+		interruptOpen.Set(v.inter)
+		deleteOpen.Set(v.del)
+		if !v.rev && reviewSig.Peek() != v.rf {
+			reviewSig.Set(v.rf)
+		}
+	}, nil)
 
 	shiftPressed := false
 	card := ui.Column().Key("kanban-task-card-" + task.ID).

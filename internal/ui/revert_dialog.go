@@ -192,11 +192,13 @@ func renderRevertDialog(s *chatState) {
 			s.closeRevertPreview()
 		}
 	})
-	ui.Effect(func() {
+	ui.Watch(func() bool {
 		s.track()
 		st.mu.Lock()
 		open := st.open
 		st.mu.Unlock()
+		return open
+	}, func(open, _ bool) {
 		if !open {
 			modalDragReset(modalDragRevert)
 		}

@@ -306,11 +306,12 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 		return open && mentionPreviewIsActive(key)
 	}
 	openSig := ui.NewSignal(readOpen())
-	ui.Effect(func() {
+	ui.Watch(func() bool {
 		if s != nil {
 			s.track()
 		}
-		cur := readOpen()
+		return readOpen()
+	}, func(cur, _ bool) {
 		if cur != openSig.Peek() {
 			openSig.Set(cur)
 		}
@@ -463,42 +464,38 @@ func renderMentionPreviewJump(s *chatState, key string, seg mentionSegment, onJu
 // 浮层锚定在整段气泡上。
 // MaxWidthPercent(100)：与普通正文同理，段落要压回气泡内容宽度，否则超宽段落会向左溢出气泡。
 func renderUserMentionParagraph(s *chatState, m Message, segments []mentionSegment) {
-	spans := make([]ui.Span, 0, len(segments))
-	for i, seg := range segments {
-		if seg.ThreadID == "" {
-			if seg.Text != "" {
-				spans = append(spans, ui.Span{Text: seg.Text})
-			}
-			continue
-		}
-		key := mentionPreviewKey(m.ID, i)
-		segCopy := seg
-		spans = append(spans, ui.Span{
-			Text:     seg.Text,
-			PaddingX: Space1,
-			PaddingY: 1,
-			Style: ui.Style{
-				TextColor:  ThemeAccent(),
-				FontWeight: 500,
-				Background: ThemeAccent().Alpha(0.18),
-				Radius:     RadiusSM,
-				Cursor:     style.CursorPointer,
-				Hover:      &ui.Style{Background: ThemeAccent().Alpha(0.24)},
-			},
-			OnClick: func() {
-				open, dismissed := mentionPreviewState(key)
-				// 浮层展开时点胶囊，PopoverBase 已先把状态置为关闭并把这次按下传给胶囊，
-				// 这里不能反手再打开，否则会互相抵消（同 renderSwarmCapsule）。
-				if !open && !dismissed {
-					startMentionPreviewLoad(s, segCopy.ThreadID)
+	para := ui.RichText(func() {
+		for i, seg := range segments {
+			if seg.ThreadID == "" {
+				if seg.Text != "" {
+					ui.Text(seg.Text)
 				}
-				mentionPreviewSetOpen(key, !open && !dismissed)
-				s.invalidate()
-			},
-		})
-	}
-	para := ui.RichText(spans).
-		Style(ui.Style{MaxWidth: style.Percent(100), FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemePrimaryText()})
+				continue
+			}
+			key := mentionPreviewKey(m.ID, i)
+			segCopy := seg
+			ui.Text(seg.Text).
+				Style(ui.Style{
+					Padding:    style.Pad(1, Space1),
+					TextColor:  ThemeAccent(),
+					FontWeight: 500,
+					Background: ThemeAccent().Alpha(0.18),
+					Radius:     RadiusSM,
+					Cursor:     style.CursorPointer,
+					Hover:      &ui.Style{Background: ThemeAccent().Alpha(0.24)},
+				}).
+				OnClick(func() {
+					open, dismissed := mentionPreviewState(key)
+					// 浮层展开时点胶囊，PopoverBase 已先把状态置为关闭并把这次按下传给胶囊，
+					// 这里不能反手再打开，否则会互相抵消（同 renderSwarmCapsule）。
+					if !open && !dismissed {
+						startMentionPreviewLoad(s, segCopy.ThreadID)
+					}
+					mentionPreviewSetOpen(key, !open && !dismissed)
+					s.invalidate()
+				})
+		}
+	}).Style(ui.Style{MaxWidth: style.Percent(100), FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemePrimaryText()})
 
 	for i, seg := range segments {
 		if seg.ThreadID == "" {

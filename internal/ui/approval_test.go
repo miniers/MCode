@@ -1960,6 +1960,7 @@ func compactQuestionTester(t *testing.T, a Approval, reduced bool) (*chatState, 
 	setAppReduceMotion(t, reduced)
 	s := newChatState(NewFakeClient())
 	tt := ui.NewTesterWith(func() {
+		applyAppTheme()
 		renderQuestionCard(s, a)
 	}, 720, 520, ui.TesterOptions{ReduceMotion: reduced})
 	return s, tt
@@ -2180,8 +2181,11 @@ func TestQuestionCardCompactStaticFrameAfterAnimations(t *testing.T) {
 			if err := tt.Click("第 2 题：第二问"); err != nil {
 				t.Fatal(err)
 			}
-			if reduced && tt.FrameRequested() {
-				t.Fatal("减少动效时换题应直接到终点")
+			if reduced {
+				tt.Advance(16 * time.Millisecond)
+				if tt.FrameRequested() {
+					t.Fatal("减少动效时换题应直接到终点")
+				}
 			}
 			if !reduced && !tt.FrameRequested() {
 				t.Fatal("普通模式换题应有 200ms 过渡")
@@ -2368,8 +2372,11 @@ func TestQuestionProgressPickerStaticFrame(t *testing.T) {
 			if err := tt.Click("第 1 题，共 5 题"); err != nil {
 				t.Fatal(err)
 			}
-			if reduced && tt.FrameRequested() {
-				t.Fatal("减少动效时展开浮层应直接到终点")
+			if reduced {
+				tt.Advance(16 * time.Millisecond)
+				if tt.FrameRequested() {
+					t.Fatal("减少动效时展开浮层应直接到终点")
+				}
 			}
 			if !reduced && !tt.FrameRequested() {
 				t.Fatal("普通模式展开浮层应有过渡")

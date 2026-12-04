@@ -47,8 +47,7 @@ func renderUpdateDot(key string, appearing bool) ui.Element {
 	if reduceMotion() || !appearing {
 		return renderUnreadDot(key).Label(locale.T("setExtUpdateAvailableLabel"))
 	}
-	anim := ui.NewAnimated(0, ui.Animation{Duration: animateDuration(DurFast), Ease: motionEaseStandard})
-	anim.Set(1)
+	anim := ui.Keyframes([]ui.Keyframe{{Value: 0}, {At: DurFast, Value: 1, Ease: motionEaseStandard}})
 	return ui.Box().Key(key).
 		Style(func() ui.Style {
 			p := anim.Get()

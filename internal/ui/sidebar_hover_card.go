@@ -177,23 +177,34 @@ func renderSidebarHoverCard(s *chatState, row ui.Element, hovered func() bool, o
 		c.Post(evaluate)
 	})
 
+	winSize := c.Size()
+	popMotion := motionPopover(0)
 	ui.PopoverBase(row, panelOpen, func(panel ui.Element) {
 		panel.Key("hover-card-" + thVal.ID)
-		sz := c.Size().Get()
-		maxW := max(1, sz.Width-Space8)
-		maxH := max(1, sz.Height-Space8)
-		panel.BaseStyle(ui.Style{
-			MaxWidth:  style.Px(maxW),
-			MaxHeight: style.Px(maxH),
-		}.With(motionPopover(0)))
-		look := popoverCardLook().With(ui.Style{
-			Padding:   style.Pad(Space2),
-			Width:     lengthOrZero(sidebarHoverCardWidth),
-			MaxWidth:  style.Px(maxW),
-			MaxHeight: style.Px(maxH),
+		panel.Style(func() ui.Style {
+			sz := winSize.Get()
+			maxW := max(1, sz.Width-Space8)
+			maxH := max(1, sz.Height-Space8)
+			return ui.Style{
+				MaxWidth:  style.Px(maxW),
+				MaxHeight: style.Px(maxH),
+			}.With(popMotion)
 		})
-		ui.Column().Style(look).Children(func() {
-			ui.ScrollView().Key("hover-card-scroll-" + thVal.ID).Style(ui.Style{MaxHeight: style.Px(max(1, maxH-Space4))}).Children(func() {
+		ui.Column().Style(func() ui.Style {
+			sz := winSize.Get()
+			maxW := max(1, sz.Width-Space8)
+			maxH := max(1, sz.Height-Space8)
+			return popoverCardLook().With(ui.Style{
+				Padding:   style.Pad(Space2),
+				Width:     lengthOrZero(sidebarHoverCardWidth),
+				MaxWidth:  style.Px(maxW),
+				MaxHeight: style.Px(maxH),
+			})
+		}).Children(func() {
+			ui.ScrollView().Key("hover-card-scroll-" + thVal.ID).Style(func() ui.Style {
+				maxH := max(1, winSize.Get().Height-Space8)
+				return ui.Style{MaxHeight: style.Px(max(1, maxH-Space4))}
+			}).Children(func() {
 				ui.Column().Key("hover-card-body-" + thVal.ID).
 					Style(ui.Style{Width: style.Fill, Gap: Space2}).
 					Children(func() {
@@ -212,8 +223,10 @@ func renderSidebarHoverCardBody(s *chatState, thVal Thread) {
 	if title == "" {
 		title = locale.T("sideThreadNew")
 	}
-	winH := c.Size().Get().Height
-	ui.ScrollView().Key("hover-card-title-scroll-" + thVal.ID).Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(max(1, winH/3))}).Children(func() {
+	winSize := c.Size()
+	ui.ScrollView().Key("hover-card-title-scroll-" + thVal.ID).Style(func() ui.Style {
+		return ui.Style{Width: style.Fill, MaxHeight: style.Px(max(1, winSize.Get().Height/3))}
+	}).Children(func() {
 		ui.Text(title).
 			Style(ui.Style{FontSize: sidebarFont(FontSizeThreadTitle), FontWeight: 500, TextColor: ThemePrimaryText()})
 	})

@@ -1644,7 +1644,6 @@ func renderPreviewFeedbackBar(s *chatState, snap previewSnapshot) {
 	draftSig := ui.NewSignal(initSnap.feedbackText)
 	lastSyncedDraft := initSnap.feedbackText
 	summaryOpen := ui.NewSignal(false)
-	lastGen := initSnap.token.generation
 
 	isBusy := func() bool {
 		cur, finalizing := readSnap()
@@ -1686,24 +1685,34 @@ func renderPreviewFeedbackBar(s *chatState, snap previewSnapshot) {
 			s.invalidate()
 		}
 	})
-	ui.Effect(func() {
+	type feedbackSummaryKey struct {
+		generation uint64
+		canShow    bool
+	}
+	ui.Watch(func() feedbackSummaryKey {
 		cur, _ := readSnap()
-		if cur.token.generation != lastGen {
-			lastGen = cur.token.generation
-			summaryOpen.Set(false)
+		return feedbackSummaryKey{
+			generation: cur.token.generation,
+			canShow:    previewFeedbackFinalizeState(s, cur.feedbackThreadID) == previewFinalizeAwaiting && len(cur.designPick.Choices) > 0,
 		}
-		if cur.feedbackText != lastSyncedDraft {
-			lastSyncedDraft = cur.feedbackText
-			if draftSig.Peek() != cur.feedbackText {
-				draftSig.Set(cur.feedbackText)
-			}
-		}
-		if previewFeedbackFinalizeState(s, cur.feedbackThreadID) != previewFinalizeAwaiting || len(cur.designPick.Choices) == 0 {
+	}, func(v, prev feedbackSummaryKey) {
+		if v.generation != prev.generation || !v.canShow {
 			if summaryOpen.Peek() {
 				summaryOpen.Set(false)
 			}
 		}
 	})
+	ui.WatchFunc(func() string {
+		cur, _ := readSnap()
+		return cur.feedbackText
+	}, func(text, _ string) {
+		if text != lastSyncedDraft {
+			lastSyncedDraft = text
+			if draftSig.Peek() != text {
+				draftSig.Set(text)
+			}
+		}
+	}, nil)
 	_ = initFinalizing
 
 	ui.Row().Key("preview-feedback-bar").
@@ -2342,19 +2351,31 @@ func renderPreviewAnnotateDrawer(s *chatState, snap previewSnapshot) {
 													}
 													previewMu.Unlock()
 												})
-												ui.Effect(func() {
+												type annotCommentSync struct {
+													found   bool
+													comment string
+												}
+												ui.WatchFunc(func() annotCommentSync {
 													cur := readSnap()
 													for _, it := range cur.annotations {
 														if it.id == item.id {
-															if it.Comment != lastSyncedComment {
-																lastSyncedComment = it.Comment
-																if commentSig.Peek() != it.Comment {
-																	commentSig.Set(it.Comment)
-																}
-															}
-															break
+															return annotCommentSync{found: true, comment: it.Comment}
 														}
 													}
+													return annotCommentSync{}
+												}, func(v, _ annotCommentSync) {
+													if !v.found {
+														return
+													}
+													if v.comment != lastSyncedComment {
+														lastSyncedComment = v.comment
+														if commentSig.Peek() != v.comment {
+															commentSig.Set(v.comment)
+														}
+													}
+												}, nil)
+												ui.Effect(func() {
+													cur := readSnap()
 													if cur.annotFocus == item.id && !cur.annotSending {
 														input.Focus()
 														previewMu.Lock()

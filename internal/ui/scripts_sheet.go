@@ -1046,9 +1046,16 @@ func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool
 				}).Key("scripts-sheet-save")
 			})
 		})
-		ui.Effect(func() {
-			_ = listKeyMemo.Get()
-			_ = draftRev.Get()
+		type fitHeightDeps struct {
+			listKey  string
+			draftRev uint64
+		}
+		ui.Watch(func() fitHeightDeps {
+			return fitHeightDeps{
+				listKey:  listKeyMemo.Get(),
+				draftRev: draftRev.Get(),
+			}
+		}, func(_, _ fitHeightDeps) {
 			if !head.Valid() || !content.Valid() || !footer.Valid() {
 				return
 			}

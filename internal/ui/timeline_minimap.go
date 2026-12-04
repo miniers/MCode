@@ -380,12 +380,6 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 		idleTick := ui.NewSignal(0)
 
 		dimSig := ui.NewSignal(float32(1))
-		activeID := ui.NewSignal("")
-		plusActive := ui.NewSignal(false)
-		plusCount := ui.NewSignal(0)
-		spacingSig := ui.NewSignal(minimapRailSpacingRoomy)
-		// rowsSig 保存轨道行结构（去掉 Active 标记，避免滚动仅切换高亮时整行重建，保住 hoveredRow）。
-		rowsSig := ui.NewSignalFunc([]minimapRow(nil), slices.Equal[[]minimapRow])
 
 		var idleCancel func()
 		ui.OnCleanup(func() {
@@ -394,11 +388,18 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 			}
 		})
 
-		ui.Effect(func() {
+		type minimapLayout struct {
+			activeID   string
+			plusActive bool
+			plusCount  int
+			spacing    float32
+			rows       []minimapRow
+		}
+		planMemo := ui.NewMemoFunc(func() minimapLayout {
 			s.track()
 			entries := entriesMemo.Get()
 			if !minimapShown(entries) {
-				return
+				return minimapLayout{spacing: minimapRailSpacingRoomy}
 			}
 			if s.chatScroll != nil {
 				s.chatScroll.Y()
@@ -412,14 +413,77 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 			first, last := s.chatList.Visible()
 			active := minimapActiveIndex(entries, first, last)
 			plan := minimapPlanRowsInBudget(entries, active, budget)
-			threadID := s.chatSelectedThreadID()
-			sinceRoll := minimapTouch(threadID, first, last, active, c.Now())
 
-			railHover := railHovered.Get()
-			_ = idleTick.Get()
-			dim := minimapOpacity(railHover, sinceRoll)
+			var out minimapLayout
+			out.spacing = plan.Spacing
+			out.rows = make([]minimapRow, len(plan.Rows))
+			for i, r := range plan.Rows {
+				if r.Plus > 0 {
+					out.plusCount = r.Plus
+					out.plusActive = r.Active
+				} else if r.Active {
+					out.activeID = r.Entry.ID
+				}
+				// Plus 格的个数通过 plusCount 信号动态更新，这里只保留 1 作为“是 +N 格”的占位标记。
+				plusMark := 0
+				if r.Plus > 0 {
+					plusMark = 1
+				}
+				out.rows[i] = minimapRow{Entry: r.Entry, Plus: plusMark}
+			}
+			return out
+		}, func(a, b minimapLayout) bool {
+			return a.activeID == b.activeID &&
+				a.plusActive == b.plusActive &&
+				a.plusCount == b.plusCount &&
+				a.spacing == b.spacing &&
+				slices.Equal(a.rows, b.rows)
+		})
+		activeID := ui.NewMemo(func() string { return planMemo.Get().activeID })
+		plusActive := ui.NewMemo(func() bool { return planMemo.Get().plusActive })
+		plusCount := ui.NewMemo(func() int { return planMemo.Get().plusCount })
+		spacingSig := ui.NewMemo(func() float32 { return planMemo.Get().spacing })
+		// rowsSig 保存轨道行结构（去掉 Active 标记，避免滚动仅切换高亮时整行重建，保住 hoveredRow）。
+		rowsSig := ui.NewMemoFunc(func() []minimapRow { return planMemo.Get().rows }, slices.Equal[[]minimapRow])
+
+		type minimapFadeKey struct {
+			shown     bool
+			threadID  string
+			first     int
+			last      int
+			active    int
+			railHover bool
+			idle      int
+		}
+		ui.Watch(func() minimapFadeKey {
+			s.track()
+			entries := entriesMemo.Get()
+			if !minimapShown(entries) {
+				return minimapFadeKey{}
+			}
+			if s.chatScroll != nil {
+				s.chatScroll.Y()
+				s.chatScroll.MaxY()
+			}
+			first, last := s.chatList.Visible()
+			active := minimapActiveIndex(entries, first, last)
+			return minimapFadeKey{
+				shown:     true,
+				threadID:  s.chatSelectedThreadID(),
+				first:     first,
+				last:      last,
+				active:    active,
+				railHover: railHovered.Get(),
+				idle:      idleTick.Get(),
+			}
+		}, func(v, _ minimapFadeKey) {
+			if !v.shown {
+				return
+			}
+			sinceRoll := minimapTouch(v.threadID, v.first, v.last, v.active, c.Now())
+			dim := minimapOpacity(v.railHover, sinceRoll)
 			dimSig.Set(dim)
-			if dim >= 1 && !railHover {
+			if dim >= 1 && !v.railHover {
 				if wait := minimapIdleDelay - sinceRoll; wait > 0 {
 					if idleCancel != nil {
 						idleCancel()
@@ -429,30 +493,6 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 					})
 				}
 			}
-
-			var curActiveID string
-			var curPlusActive bool
-			var curPlus int
-			stableRows := make([]minimapRow, len(plan.Rows))
-			for i, r := range plan.Rows {
-				if r.Plus > 0 {
-					curPlus = r.Plus
-					curPlusActive = r.Active
-				} else if r.Active {
-					curActiveID = r.Entry.ID
-				}
-				// Plus 格的个数通过 plusCount 信号动态更新，这里只保留 1 作为“是 +N 格”的占位标记。
-				plusMark := 0
-				if r.Plus > 0 {
-					plusMark = 1
-				}
-				stableRows[i] = minimapRow{Entry: r.Entry, Plus: plusMark}
-			}
-			activeID.Set(curActiveID)
-			plusActive.Set(curPlusActive)
-			plusCount.Set(curPlus)
-			spacingSig.Set(plan.Spacing)
-			rowsSig.Set(stableRows)
 		})
 
 		ui.Column().Key("timeline-minimap-wrap").
@@ -518,7 +558,7 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 // 整行都是命中区（高度 = 刻度 + 间距），刻度在行内垂直居中、靠右对齐，宽度随消息长度（Weight）变化；
 // 当前条目用强调色满宽高亮，指针进入轨道后其余刻度变亮加宽，悬停的那根最宽也最亮。
 // dim 是变淡时乘进不透明度的系数，指针下的那根始终清晰。
-func renderTimelineMinimapRow(s *chatState, entry minimapEntry, spacingSig *ui.Signal[float32], activeID, hoveredID *ui.Signal[string], railHovered *ui.Signal[bool], dimSig *ui.Signal[float32]) ui.Element {
+func renderTimelineMinimapRow(s *chatState, entry minimapEntry, spacingSig ui.Reader[float32], activeID ui.Reader[string], hoveredID *ui.Signal[string], railHovered *ui.Signal[bool], dimSig ui.Reader[float32]) ui.Element {
 	el := ui.Row().Key("timeline-minimap-row-" + entry.ID).
 		Style(func() ui.Style {
 			return ui.Style{
@@ -582,7 +622,7 @@ func renderTimelineMinimapRow(s *chatState, entry minimapEntry, spacingSig *ui.S
 // renderTimelineMinimapMore 渲染轨道最上面的「+N」一格：N 是被隐藏的更早条目数，
 // 悬停提示写「更早还有 N 条」，点击跳到最早一条被隐藏的条目；
 // 视口落在被隐藏的区间时这一格点亮，免得当前条目的高亮因为截断而消失。
-func renderTimelineMinimapMore(s *chatState, row minimapRow, plusCount *ui.Signal[int], plusActive *ui.Signal[bool], hoveredID *ui.Signal[string], dimSig *ui.Signal[float32]) ui.Element {
+func renderTimelineMinimapMore(s *chatState, row minimapRow, plusCount ui.Reader[int], plusActive ui.Reader[bool], hoveredID *ui.Signal[string], dimSig ui.Reader[float32]) ui.Element {
 	const plusHoverKey = "__plus__"
 	el := ui.Row().Key("timeline-minimap-more").
 		Style(ui.Style{

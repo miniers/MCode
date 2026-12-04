@@ -12,7 +12,8 @@ import (
 // 加锁修改并调用 invalidate()，invalidate() 递增修订号，读状态的 Dynamic/Style/Text 先 track()。
 // 零值可用。
 type uiRev struct {
-	n atomic.Uint64
+	n     atomic.Uint64
+	bound atomic.Bool
 
 	// sig 只在主线程读写（track 与 flush），按需创建。
 	sig *ui.Signal[uint64]
@@ -32,13 +33,27 @@ func (r *uiRev) signal() *ui.Signal[uint64] {
 	return r.sig
 }
 
-// track 追踪修订号；只在 ui.Dynamic/Style/Text/Effect/Watch 内调用（主线程）。
-func (r *uiRev) track() { r.signal().Get() }
+// track 追踪修订号；只在绑定区内、窗口线程上调用。
+// 尚未绑定上下文时自动绑定当前上下文；若信号已存在且落后于修订号，用 Post 安排一次刷新。
+func (r *uiRev) track() {
+	if !r.bound.Load() {
+		r.bind(ui.Current())
+	}
+	sig := r.signal()
+	if sig.Peek() < r.n.Load() {
+		r.postFlush()
+	}
+	sig.Get()
+}
 
 // bump 可在任意 goroutine、持有业务锁时调用：不阻塞、不取业务锁。
-// 连续的 bump 合并为一次投递；尚未绑定上下文时只递增。
+// 递增修订号；若已绑定上下文，连续的 bump 合并为一次投递，尚未绑定时只递增，由首次 track 同步。
 func (r *uiRev) bump() {
 	r.n.Add(1)
+	r.postFlush()
+}
+
+func (r *uiRev) postFlush() {
 	r.mu.Lock()
 	if r.pending || len(r.ctxs) == 0 {
 		r.mu.Unlock()
@@ -77,6 +92,7 @@ func (r *uiRev) bind(c *ui.Context) {
 	}
 	// 之前的投递可能因窗口已关闭被丢弃，pending 不能一直挂着。
 	r.pending = false
+	r.bound.Store(true)
 }
 
 // context 返回最近绑定的上下文，未绑定时为 nil。

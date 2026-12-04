@@ -185,43 +185,55 @@ func flashTimelineRowStyle(s *chatState, item timelineItem, base ui.Style) func(
 // 1.4s 内淡到透明；动画 key 带跳转序号，连续两次跳转时从头重播。减少动效时直接给静态高亮，
 // 直到 flashMessageID 被清除后自然消失。未命中目标时原样返回。
 func flashTimelineRow(s *chatState, item timelineItem, row ui.Element) ui.Element {
-	var lastSeq uint64
-	var anim *ui.Animated
-	row.Draw(func(p *ui.Painter, r ui.Rect) {
-		if s == nil {
-			return
-		}
+	if s == nil {
+		return row
+	}
+	type flashSnap struct {
+		hit     bool
+		seq     uint64
+		reduced bool
+	}
+	anim := ui.NewAnimated(0, ui.Animation{})
+	ui.Watch(func() flashSnap {
+		s.track()
+		reduced := reduceMotion()
 		s.mu.Lock()
 		flashID, flashSeq := s.flashMessageID, s.flashSeq
 		s.mu.Unlock()
-		if flashID == "" || !timelineItemContainsMessageID(item, flashID) {
-			anim = nil
-			lastSeq = 0
+		return flashSnap{
+			hit:     flashID != "" && timelineItemContainsMessageID(item, flashID),
+			seq:     flashSeq,
+			reduced: reduced,
+		}
+	}, func(snap, prev flashSnap) {
+		if !snap.hit {
+			anim.Jump(0)
 			return
 		}
-		var k float32 = 1
-		if !reduceMotionPeek() {
-			if anim == nil || flashSeq != lastSeq {
-				lastSeq = flashSeq
-				anim = ui.Keyframes([]ui.Keyframe{
-					{Value: 1},
-					{At: 80 * time.Millisecond, Value: 1},
-					{At: jumpFlashDuration, Value: 0, Ease: motionEaseStandard},
-				})
-			}
-			k = anim.Get()
+		if snap.reduced {
+			anim.Jump(1)
+			return
 		}
-		if k > 0 {
+		if !prev.hit || snap.seq != prev.seq || prev.reduced {
+			anim.Jump(1)
+			anim.Play([]ui.Keyframe{
+				{Value: 1},
+				{At: 80 * time.Millisecond, Value: 1},
+				{At: jumpFlashDuration, Value: 0, Ease: motionEaseStandard},
+			})
+		}
+	})
+	row.Draw(func(p *ui.Painter, r ui.Rect) {
+		if k := anim.Peek(); k > 0 {
 			p.Fill(r, ThemeAccent().Alpha(0.14*k), 0)
 			p.Border(r, ThemeAccent().Alpha(0.5*k), 2, 0)
 		}
 	})
-	if s != nil {
-		ui.Effect(func() {
-			s.track()
-			row.Repaint()
-		})
-	}
+	ui.Effect(func() {
+		_ = anim.Get()
+		_ = ThemeAccent()
+		row.Repaint()
+	})
 	return row
 }
 

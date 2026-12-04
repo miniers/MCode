@@ -459,15 +459,9 @@ func artifactsRowMenu(s *chatState, it openartifact.ArtifactSummary) func(*ui.Me
 func renderArtifactsPane(s *chatState) {
 	oa, _ := s.client.(OpenArtifactClient)
 	a := &s.artifacts
-	wideSig := ui.NewSignal(false)
 	root := ui.Column().Key("artifacts-pane").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0)})
-	ui.Effect(func() {
-		if w := root.LayoutBounds().W; w > 0 {
-			wide := w >= artifactsWideWidth
-			if wideSig.Peek() != wide {
-				wideSig.Set(wide)
-			}
-		}
+	wideSig := ui.NewMemo(func() bool {
+		return root.LayoutBounds().W >= artifactsWideWidth
 	})
 
 	if oa != nil {
@@ -489,7 +483,6 @@ func renderArtifactsPane(s *chatState) {
 		query, selected = a.query, a.selected
 		sessionCollapsed, allCollapsed = a.sessionCollapsed, a.allCollapsed
 		focusSearch = a.focusSearch
-		a.focusSearch = false
 		a.mu.Unlock()
 		threadID = s.chatSelectedThreadID()
 		opened, activeID = artifactOpenTabs(s)
@@ -506,8 +499,12 @@ func renderArtifactsPane(s *chatState) {
 
 	querySig := ui.NewSignal(initQuery)
 	focusSig := ui.NewSignal(initFocus)
+	type artifactsSync struct {
+		query string
+		focus bool
+	}
 	lastQuery := initQuery
-	ui.Watch(func() string {
+	ui.WatchFunc(func() artifactsSync {
 		if s != nil {
 			s.track()
 		}
@@ -516,17 +513,19 @@ func renderArtifactsPane(s *chatState) {
 		focus := a.focusSearch
 		a.focusSearch = false
 		a.mu.Unlock()
-		if focus && !focusSig.Peek() {
+		return artifactsSync{query: q, focus: focus}
+	}, func(v, _ artifactsSync) {
+		if v.focus && !focusSig.Peek() {
 			focusSig.Set(true)
 		}
-		return q
-	}, func(q, _ string) {
-		if q != lastQuery {
-			lastQuery = q
-			if querySig.Peek() != q {
-				querySig.Set(q)
+		if v.query != lastQuery {
+			lastQuery = v.query
+			if querySig.Peek() != v.query {
+				querySig.Set(v.query)
 			}
 		}
+	}, func(a, b artifactsSync) bool {
+		return !a.focus && a == b
 	})
 
 	computeOrder := func() []string {

@@ -1131,6 +1131,27 @@ func renderPreviewPanel(s *chatState) {
 						}
 						previewMu.Unlock()
 					})
+					type previewAddrSync struct {
+						ok   bool
+						addr string
+					}
+					ui.WatchFunc(func() previewAddrSync {
+						cur, snap, _ := readTab()
+						if cur == nil {
+							return previewAddrSync{}
+						}
+						return previewAddrSync{ok: true, addr: snap.addr}
+					}, func(v, _ previewAddrSync) {
+						if !v.ok {
+							return
+						}
+						if v.addr != lastSyncedAddr {
+							lastSyncedAddr = v.addr
+							if addrSig.Peek() != v.addr {
+								addrSig.Set(v.addr)
+							}
+						}
+					}, nil)
 					ui.Effect(func() {
 						cur, snap, _ := readTab()
 						if cur == nil {
@@ -1139,12 +1160,6 @@ func renderPreviewPanel(s *chatState) {
 						previewMu.Lock()
 						cur.addressInput = in
 						previewMu.Unlock()
-						if snap.addr != lastSyncedAddr {
-							lastSyncedAddr = snap.addr
-							if addrSig.Peek() != snap.addr {
-								addrSig.Set(snap.addr)
-							}
-						}
 						if snap.addressFocusPending {
 							in.Focus()
 							in.SetTextSelection(0, len([]rune(addrSig.Peek())))

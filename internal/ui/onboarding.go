@@ -385,10 +385,16 @@ func renderOnboardingDialog(s *chatState) {
 		animateOpen := u.animateOpen
 		u.animateOpen = false
 		u.mu.Unlock()
-		pop := ui.NewAnimated(1, springSnappy)
+		var pop *ui.Animated
 		if animateOpen && !reduceMotionPeek() {
-			pop.Jump(0)
-			pop.Set(1)
+			pop = ui.NewAnimated(0, springSnappy)
+			ui.Watch(func() bool { return true }, func(on, _ bool) {
+				if on {
+					pop.Set(1)
+				}
+			})
+		} else {
+			pop = ui.NewAnimated(1, springSnappy)
 		}
 
 		card := ui.Column().Key("onboarding-card").Label(locale.T("miscOnboardingCardLabel")).

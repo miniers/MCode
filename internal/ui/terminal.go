@@ -1345,11 +1345,15 @@ func renderTerminalDockResizer(s *chatState, st *terminalState, winHeight func()
 			}
 		}).
 		Draw(func(p *ui.Painter, r ui.Rect) {
-			if a := ink.Get(); a > 0 {
+			if a := ink.Peek(); a > 0 {
 				p.Fill(ui.Rect{X: r.X, Y: r.Y + (r.H-1)/2, W: r.W, H: 1}, ThemeAccent().Alpha(a), 0)
 			}
 		})
-	_ = resizer
+	ui.Effect(func() {
+		_ = ink.Get()
+		_ = ThemeAccent()
+		resizer.Repaint()
+	})
 }
 
 // terminalDockOccupiedHeight 是终端 dock 当前在窗口底部实际占用的高度，供浮窗等窗口级布局避让。

@@ -101,9 +101,6 @@ func renderTimelineSkeletonLayer(s *chatState, threadID string, hasMessages bool
 		initAlpha = 1
 	}
 	alphaAnim := ui.NewAnimated(initAlpha, ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard})
-	if reduceMotionPeek() {
-		alphaAnim.Jump(initAlpha)
-	}
 	ui.Watch(isVisible, func(show, _ bool) {
 		target := float32(0)
 		if show {

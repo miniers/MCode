@@ -147,13 +147,15 @@ func kanbanSheetProjectPicker(s *chatState, projectID *ui.Signal[string], onSele
 	initOpen := kst.pickerMenuOpen
 	kanbanModalMu.Unlock()
 	openSig := ui.NewSignal(initOpen)
-	ui.Effect(func() {
+	ui.WatchFunc(func() bool {
 		s.track()
 		kanbanModalMu.Lock()
 		o := kst.pickerMenuOpen
 		kanbanModalMu.Unlock()
+		return o
+	}, func(o, _ bool) {
 		openSig.Set(o)
-	})
+	}, nil)
 	ui.Watch(openSig.Get, func(on, wasOn bool) {
 		if on == wasOn {
 			return
@@ -262,30 +264,42 @@ func renderKanbanNewTaskSheet(s *chatState) {
 	kanbanMu.Lock()
 	initShow := ks.showNewTask
 	initProjectID := ks.newTaskProjectID
-	initBusy := ks.newTaskBusy
-	initErr := ks.newTaskErr
 	kanbanMu.Unlock()
 
 	openSig := ui.NewSignal(initShow)
 	projectIDSig := ui.NewSignal(initProjectID)
-	busySig := ui.NewSignal(initBusy)
-	errSig := ui.NewSignal(initErr)
-
-	ui.Effect(func() {
+	busySig := ui.NewMemo(func() bool {
 		s.track()
 		kanbanMu.Lock()
-		show := ks.showNewTask
-		pid := ks.newTaskProjectID
-		busy, errMsg := ks.newTaskBusy, ks.newTaskErr
+		busy := ks.newTaskBusy
 		kanbanMu.Unlock()
-		if !show {
+		return busy
+	})
+	errSig := ui.NewMemo(func() string {
+		s.track()
+		kanbanMu.Lock()
+		errMsg := ks.newTaskErr
+		kanbanMu.Unlock()
+		return errMsg
+	})
+
+	type newTaskSync struct {
+		show bool
+		pid  string
+	}
+	ui.WatchFunc(func() newTaskSync {
+		s.track()
+		kanbanMu.Lock()
+		show, pid := ks.showNewTask, ks.newTaskProjectID
+		kanbanMu.Unlock()
+		return newTaskSync{show: show, pid: pid}
+	}, func(v, _ newTaskSync) {
+		if !v.show {
 			modalDragReset(modalDragKanbanNewTask)
 		}
-		openSig.Set(show)
-		projectIDSig.Set(pid)
-		busySig.Set(busy)
-		errSig.Set(errMsg)
-	})
+		openSig.Set(v.show)
+		projectIDSig.Set(v.pid)
+	}, nil)
 	ui.Watch(openSig.Get, func(on, wasOn bool) {
 		if wasOn && !on {
 			closeKanbanNewTaskSheet(s)
@@ -453,30 +467,42 @@ func renderKanbanNewGoalSheet(s *chatState) {
 	kanbanMu.Lock()
 	initShow := ks.showNewGoal
 	initProjectID := ks.newGoalProjectID
-	initBusy := ks.newGoalBusy
-	initErr := ks.newGoalErr
 	kanbanMu.Unlock()
 
 	openSig := ui.NewSignal(initShow)
 	projectIDSig := ui.NewSignal(initProjectID)
-	busySig := ui.NewSignal(initBusy)
-	errSig := ui.NewSignal(initErr)
-
-	ui.Effect(func() {
+	busySig := ui.NewMemo(func() bool {
 		s.track()
 		kanbanMu.Lock()
-		show := ks.showNewGoal
-		pid := ks.newGoalProjectID
-		busy, errMsg := ks.newGoalBusy, ks.newGoalErr
+		busy := ks.newGoalBusy
 		kanbanMu.Unlock()
-		if !show {
+		return busy
+	})
+	errSig := ui.NewMemo(func() string {
+		s.track()
+		kanbanMu.Lock()
+		errMsg := ks.newGoalErr
+		kanbanMu.Unlock()
+		return errMsg
+	})
+
+	type newGoalSync struct {
+		show bool
+		pid  string
+	}
+	ui.WatchFunc(func() newGoalSync {
+		s.track()
+		kanbanMu.Lock()
+		show, pid := ks.showNewGoal, ks.newGoalProjectID
+		kanbanMu.Unlock()
+		return newGoalSync{show: show, pid: pid}
+	}, func(v, _ newGoalSync) {
+		if !v.show {
 			modalDragReset(modalDragKanbanNewGoal)
 		}
-		openSig.Set(show)
-		projectIDSig.Set(pid)
-		busySig.Set(busy)
-		errSig.Set(errMsg)
-	})
+		openSig.Set(v.show)
+		projectIDSig.Set(v.pid)
+	}, nil)
 	ui.Watch(openSig.Get, func(on, wasOn bool) {
 		if wasOn && !on {
 			closeKanbanNewGoalSheet(s)

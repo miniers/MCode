@@ -265,7 +265,7 @@ func renderTasksShell(s *chatState) {
 		kanbanMu.Unlock()
 		s.invalidate()
 	})
-	ui.Effect(func() {
+	ui.WatchFunc(func() string {
 		s.track()
 		kanbanMu.Lock()
 		q := ks.searchText
@@ -273,10 +273,12 @@ func renderTasksShell(s *chatState) {
 			q = ks.automationSearch
 		}
 		kanbanMu.Unlock()
+		return q
+	}, func(q, _ string) {
 		if searchQuerySig.Peek() != q {
 			searchQuerySig.Set(q)
 		}
-	})
+	}, nil)
 
 	ui.Show(func() bool {
 		s.track()
@@ -416,12 +418,13 @@ func renderTasksWindowToolbar(s *chatState, ks *kanbanState, searchQuerySig *ui.
 	if s != nil && s.tasksWindowView != "" {
 		trailingPad += titleBarTrailingInset()
 	}
-	viewIdxSig := ui.NewSignal(0)
+	initViewIdx := 0
 	kanbanMu.Lock()
 	if ks.viewMode == config.KanbanViewList {
-		viewIdxSig.Set(1)
+		initViewIdx = 1
 	}
 	kanbanMu.Unlock()
+	viewIdxSig := ui.NewSignal(initViewIdx)
 	ui.Watch(viewIdxSig.Get, func(idx, prev int) {
 		if idx == prev {
 			return
@@ -434,19 +437,20 @@ func renderTasksWindowToolbar(s *chatState, ks *kanbanState, searchQuerySig *ui.
 		kanbanMu.Unlock()
 		s.invalidate()
 	})
-	ui.Effect(func() {
+	ui.WatchFunc(func() int {
 		s.track()
 		kanbanMu.Lock()
 		vm := ks.viewMode
 		kanbanMu.Unlock()
-		want := 0
 		if vm == config.KanbanViewList {
-			want = 1
+			return 1
 		}
+		return 0
+	}, func(want, _ int) {
 		if viewIdxSig.Peek() != want {
 			viewIdxSig.Set(want)
 		}
-	})
+	}, nil)
 
 	ui.Row().Key("tasks-window-toolbar").Label("tasks-window-toolbar").Style(ui.Style{Width: style.Fill, Height: style.Px(TasksToolbarHeight), NoShrink: true, Padding: style.Pad(0, trailingPad, 0, Space5), Align: style.Center, Gap: Space4, Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder()}).Children(func() {
 		ui.Row().Key("tasks-window-toolbar-title-wrap").Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
@@ -535,12 +539,14 @@ func renderTasksAutomationCreate(s *chatState, ks *kanbanState) {
 			as.pendingProjectChoice = nil
 		}
 	})
-	ui.Effect(func() {
+	ui.WatchFunc(func() bool {
 		s.track()
-		if chooseOpenSig.Peek() != as.chooseProjectOpen {
-			chooseOpenSig.Set(as.chooseProjectOpen)
+		return as.chooseProjectOpen
+	}, func(open, _ bool) {
+		if chooseOpenSig.Peek() != open {
+			chooseOpenSig.Set(open)
 		}
-	})
+	}, nil)
 	button := Button(ButtonOpts{
 		Text:     locale.T("swmTasksNew"),
 		Label:    locale.T("swmAutoNewA11y"),
@@ -611,15 +617,17 @@ func kanbanCreateMenu(s *chatState, ks *kanbanState) {
 		kanbanMu.Unlock()
 		s.invalidate()
 	})
-	ui.Effect(func() {
+	ui.WatchFunc(func() bool {
 		s.track()
 		kanbanMu.Lock()
 		open := ks.newMenuOpen
 		kanbanMu.Unlock()
+		return open
+	}, func(open, _ bool) {
 		if newMenuOpenSig.Peek() != open {
 			newMenuOpenSig.Set(open)
 		}
-	})
+	}, nil)
 	ui.Row().Key("kanban-create-menu").Style(ui.Style{Align: style.Center, Gap: Space0}).Children(func() {
 		IconButton(IconButtonProps{Icon: IconPlus(), Label: locale.T("swmKanbanNewTask"), OnClick: func() { kanbanNewTaskAction(s) }, Variant: ButtonSecondary})
 		btn := ui.ButtonBase().Key("kanban-create-toggle").Label(locale.T("swmKanbanNewMenuA11y")).

@@ -127,26 +127,48 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 		kanbanMu.Unlock()
 	})
 
-	ui.Effect(func() {
+	type detailSync struct {
+		more, del, cancel                bool
+		editTitleActive, editNotesActive bool
+		editTitle, editNotes             string
+		needLoad                         bool
+		task                             KanbanTask
+	}
+	ui.WatchFunc(func() detailSync {
 		s.track()
 		taskID, threadID, revision, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 		kanbanMu.Lock()
 		more, del, cancel := ks.detailMoreOpen, ks.detailDeleteOpen, ks.detailCancelOpen
 		editField, editTaskID, editTitle, editNotes := ks.detailEditField, ks.detailEditTaskID, ks.detailEditTitle, ks.detailEditNotes
 		kanbanMu.Unlock()
-		moreOpen.Set(more)
-		deleteOpen.Set(del)
-		cancelOpen.Set(cancel && task != nil && kanbanTaskCanCancel(task.Status))
-		if editField == "title" && editTaskID == taskID && titleSig.Peek() != editTitle {
-			titleSig.Set(editTitle)
-		}
-		if editField == "notes" && editTaskID == taskID && notesSig.Peek() != editNotes {
-			notesSig.Set(editNotes)
+		out := detailSync{
+			more:            more,
+			del:             del,
+			cancel:          cancel && task != nil && kanbanTaskCanCancel(task.Status),
+			editTitleActive: editField == "title" && editTaskID == taskID,
+			editNotesActive: editField == "notes" && editTaskID == taskID,
+			editTitle:       editTitle,
+			editNotes:       editNotes,
 		}
 		if task != nil && (task.ThreadID != threadID || task.Revision != revision) {
-			s.loadTaskDetail(*task, false)
+			out.needLoad = true
+			out.task = *task
 		}
-	})
+		return out
+	}, func(v, _ detailSync) {
+		moreOpen.Set(v.more)
+		deleteOpen.Set(v.del)
+		cancelOpen.Set(v.cancel)
+		if v.editTitleActive && titleSig.Peek() != v.editTitle {
+			titleSig.Set(v.editTitle)
+		}
+		if v.editNotesActive && notesSig.Peek() != v.editNotes {
+			notesSig.Set(v.editNotes)
+		}
+		if v.needLoad {
+			s.loadTaskDetail(v.task, false)
+		}
+	}, nil)
 
 	closeDetail := func() {
 		kanbanMu.Lock()

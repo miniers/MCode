@@ -512,9 +512,7 @@ func renderComposerPRBar(s *chatState, threadID string) {
 		v.prBarThread = threadID
 		v.prBarShown = false
 		v.prConfirmOpen = false
-		if v.prConfirmOpenSig != nil {
-			v.prConfirmOpenSig.Set(false)
-		}
+		v.prConfirmOpenSig = nil
 	}
 	confirmSig := v.prConfirmOpenSignal()
 	ui.Watch(confirmSig.Get, func(on, _ bool) {

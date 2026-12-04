@@ -240,9 +240,6 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 					return ThemeSecondaryText()
 				}
 				chevronAnim := ui.NewAnimated(chevronTarget, ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard})
-				if reduceMotionPeek() {
-					chevronAnim.Jump(chevronTarget)
-				}
 				header.Children(func() {
 					if item.workAttention {
 						ui.Icon(IconAlertTriangle()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()}).Label(locale.T("tlToolExecFailed"))

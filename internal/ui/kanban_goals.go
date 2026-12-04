@@ -71,16 +71,27 @@ func renderGoalDetailContent(s *chatState, ks *kanbanState) {
 		ks.replanFeedback = v
 		kanbanMu.Unlock()
 	})
-	ui.Effect(func() {
+	type goalDetailSync struct {
+		syncReplan bool
+		fb         string
+		cancelOpen bool
+	}
+	ui.WatchFunc(func() goalDetailSync {
 		s.track()
 		kanbanMu.Lock()
 		gid, rid, cid, fb := ks.goalID, ks.replanGoalID, ks.cancelGoalID, ks.replanFeedback
 		kanbanMu.Unlock()
-		if rid != gid && replanSig.Peek() != fb {
-			replanSig.Set(fb)
+		return goalDetailSync{
+			syncReplan: rid != gid,
+			fb:         fb,
+			cancelOpen: gid != "" && cid == gid,
 		}
-		cancelOpenSig.Set(gid != "" && cid == gid)
-	})
+	}, func(v, _ goalDetailSync) {
+		if v.syncReplan && replanSig.Peek() != v.fb {
+			replanSig.Set(v.fb)
+		}
+		cancelOpenSig.Set(v.cancelOpen)
+	}, nil)
 	closeGoal := func() {
 		kanbanMu.Lock()
 		ks.goalDetailOpen = false

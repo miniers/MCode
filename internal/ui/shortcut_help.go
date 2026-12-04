@@ -170,9 +170,6 @@ func renderShortcutHelp(s *chatState) {
 	shortcutHelpMu.Lock()
 	initOpen := st.open
 	initFocus := st.focusPending
-	if initFocus {
-		st.focusPending = false
-	}
 	shortcutHelpMu.Unlock()
 	if !initOpen {
 		modalDragReset(shortcutHelpKey)
@@ -197,30 +194,39 @@ func renderShortcutHelp(s *chatState) {
 			*st.query = v
 		}
 	})
-	ui.Effect(func() {
+	type shortcutHelpSync struct {
+		open, fp bool
+		hasQuery bool
+		query    string
+	}
+	ui.WatchFunc(func() shortcutHelpSync {
 		s.track()
 		shortcutHelpMu.Lock()
-		open := st.open
-		fp := st.focusPending
-		if fp {
-			st.focusPending = false
+		open, fp := st.open, st.focusPending
+		hasQuery := st.query != nil
+		q := ""
+		if hasQuery {
+			q = *st.query
 		}
 		shortcutHelpMu.Unlock()
-		if !open {
+		return shortcutHelpSync{open: open, fp: fp, hasQuery: hasQuery, query: q}
+	}, func(v, _ shortcutHelpSync) {
+		if v.fp {
+			shortcutHelpMu.Lock()
+			st.focusPending = false
+			shortcutHelpMu.Unlock()
+		}
+		if !v.open {
 			modalDragReset(shortcutHelpKey)
 		}
-		if openSig.Peek() != open {
-			openSig.Set(open)
+		if openSig.Peek() != v.open {
+			openSig.Set(v.open)
 		}
-		if st.query != nil && !open && querySig.Peek() != *st.query {
-			querySig.Set(*st.query)
+		if v.hasQuery && !v.open && querySig.Peek() != v.query {
+			querySig.Set(v.query)
 		}
-		if fp {
-			focusSig.Set(true)
-		} else {
-			focusSig.Set(false)
-		}
-	})
+		focusSig.Set(v.fp)
+	}, nil)
 
 	winSz := c.Size().Peek()
 	width, height := modalResizeSize(shortcutHelpKey, shortcutHelpWidth, shortcutHelpHeight, 360, 240, winSz.Width, winSz.Height)

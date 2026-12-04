@@ -564,14 +564,16 @@ func renderUserMessageCollapseButton(s *chatState, m Message) {
 // Esc 取消，⌘Enter 发送；发送后从该消息之前最近的助手最终答复分支出新会话并直接发送编辑后的文本。
 func renderUserMessageInlineEdit(s *chatState, m Message, st *inlineEditState) ui.Element {
 	draftSig := ui.NewSignal(st.draft)
-	ui.Effect(func() {
+	ui.WatchFunc(func() string {
 		if s != nil {
 			s.track()
 		}
-		if st.draft != draftSig.Peek() {
-			draftSig.Set(st.draft)
+		return st.draft
+	}, func(draft, _ string) {
+		if draft != draftSig.Peek() {
+			draftSig.Set(draft)
 		}
-	})
+	}, nil)
 	ui.Effect(func() {
 		st.draft = draftSig.Get()
 	})

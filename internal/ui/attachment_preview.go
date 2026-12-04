@@ -1203,9 +1203,11 @@ func renderAttachmentPreviewModal(s *chatState) {
 		open := snap.open && len(snap.items) > 0 && snap.index >= 0 && snap.index < len(snap.items)
 		return st, snap, sending, open
 	}
-	ui.Effect(func() {
+	ui.Watch(func() bool {
 		s.track()
 		_, _, _, open := readState()
+		return open
+	}, func(open, _ bool) {
 		if openSig.Peek() != open {
 			openSig.Set(open)
 		}
@@ -1240,6 +1242,60 @@ func renderAttachmentPreviewModal(s *chatState) {
 
 		bodyOp := ui.NewAnimated(float32(1), ui.Animation{Duration: DurFast, Ease: EaseOut})
 		mdOp := ui.NewAnimated(float32(1), ui.Animation{Duration: DurFast, Ease: EaseOut})
+		ui.Watch(func() uint64 {
+			s.track()
+			_, snap, _, open := readState()
+			if !open || snap.index < 0 || snap.index >= len(snap.items) {
+				return 0
+			}
+			item := snap.items[snap.index]
+			if item.Loading || item.LoadErr != "" {
+				return 0
+			}
+			return snap.switchGen
+		}, func(gen, _ uint64) {
+			if gen == 0 {
+				return
+			}
+			st, _, _, _ := readState()
+			if st == nil {
+				return
+			}
+			if reduceMotionPeek() {
+				st.observeRenderedSwitchGen(gen)
+				bodyOp.Jump(1)
+			} else if st.observeRenderedSwitchGen(gen) {
+				bodyOp.Jump(0)
+				bodyOp.Animate(1, ui.Animation{Duration: DurFast, Ease: EaseOut})
+			}
+		})
+		ui.Watch(func() uint64 {
+			s.track()
+			_, snap, _, open := readState()
+			if !open || snap.index < 0 || snap.index >= len(snap.items) {
+				return 0
+			}
+			item := snap.items[snap.index]
+			if item.Loading || item.LoadErr != "" || item.Kind != attachPreviewMarkdown {
+				return 0
+			}
+			return snap.mdSwitchGen
+		}, func(gen, _ uint64) {
+			if gen == 0 {
+				return
+			}
+			st, _, _, _ := readState()
+			if st == nil {
+				return
+			}
+			if reduceMotionPeek() {
+				st.observeRenderedMdSwitchGen(gen)
+				mdOp.Jump(1)
+			} else if st.observeRenderedMdSwitchGen(gen) {
+				mdOp.Jump(0)
+				mdOp.Animate(1, ui.Animation{Duration: DurFast, Ease: EaseOut})
+			}
+		})
 
 		_, initSnap, _, _ := readState()
 		initName := ""
@@ -1357,14 +1413,6 @@ func renderAttachmentPreviewModal(s *chatState) {
 // renderAttachmentPreviewByKind 按附件分类渲染弹窗正文与底栏操作按钮。
 // 后续新增分类（如压缩包清单）在此函数内扩展分支。
 func renderAttachmentPreviewByKind(s *chatState, st *attachmentPreviewState, snap attachPreviewSnapshot, item attachPreviewItem, sending bool, bodyOp, mdOp *ui.Animated) {
-	switched := st.observeRenderedSwitchGen(snap.switchGen)
-	if reduceMotionPeek() {
-		bodyOp.Jump(1)
-	} else if switched {
-		bodyOp.Jump(0)
-		bodyOp.Animate(1, ui.Animation{Duration: DurFast, Ease: EaseOut})
-	}
-
 	bodyWrap := ui.Column().Key("attach-preview-body").
 		Style(func() ui.Style {
 			op := bodyOp.Get()
@@ -1696,13 +1744,6 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 				})
 			})
 
-		mdToggled := st.observeRenderedMdSwitchGen(snap.mdSwitchGen)
-		if reduceMotionPeek() {
-			mdOp.Jump(1)
-		} else if mdToggled {
-			mdOp.Jump(0)
-			mdOp.Animate(1, ui.Animation{Duration: DurFast, Ease: EaseOut})
-		}
 		mdPanel := ui.Column().Key("attach-preview-md-panel").
 			Style(func() ui.Style {
 				return ui.Style{

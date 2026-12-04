@@ -582,9 +582,10 @@ func renderAttentionInboxEntry(s *chatState) {
 	}
 	st.mu.Lock()
 	actionable, infoOnly := attentionBadgeCounts(st.items, st.loaded, st.count)
+	initOpen := st.open
 	st.mu.Unlock()
 
-	openSig := ui.NewSignal(st.open)
+	openSig := ui.NewSignal(initOpen)
 	hoverSig := ui.NewSignal(false)
 	ui.Watch(openSig.Get, func(v, prev bool) {
 		if v == prev {
@@ -594,15 +595,17 @@ func renderAttentionInboxEntry(s *chatState) {
 		st.open = v
 		st.mu.Unlock()
 	})
-	ui.Effect(func() {
+	ui.WatchFunc(func() bool {
 		s.track()
 		st.mu.Lock()
 		o := st.open
 		st.mu.Unlock()
+		return o
+	}, func(o, _ bool) {
 		if openSig.Peek() != o {
 			openSig.Set(o)
 		}
-	})
+	}, nil)
 
 	var row ui.Element
 	row = ui.Row().Key("sidebar-attention-inbox").

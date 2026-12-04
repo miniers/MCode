@@ -1546,11 +1546,9 @@ func renderQuestionCard(s *chatState, approval Approval) {
 	if draft.current < 0 {
 		draft.current = 0
 	}
-	initCurrent := draft.current
 	s.mu.Unlock()
 
-	currentSig := ui.NewSignal(initCurrent)
-	ui.Effect(func() {
+	currentSig := ui.NewMemo(func() int {
 		s.track()
 		s.mu.Lock()
 		d := s.questionDraftFor(approval)
@@ -1562,7 +1560,7 @@ func renderQuestionCard(s *chatState, approval Approval) {
 			cur = 0
 		}
 		s.mu.Unlock()
-		currentSig.Set(cur)
+		return cur
 	})
 
 	isResponding := func() bool {
@@ -1811,21 +1809,25 @@ func renderQuestionProgress(s *chatState, approval Approval, draft *questionDraf
 	qs := approval.Questions
 	total := len(qs)
 
-	off := isOn(responding)
+	off := ui.Untrack(func() bool { return isOn(responding) })
 	s.mu.Lock()
 	initOpen := draft.pickerOpen && !off
 	s.mu.Unlock()
 	pickerOpen := ui.NewSignal(initOpen)
 
-	ui.Effect(func() {
+	ui.Watch(func() bool {
 		s.track()
 		off := isOn(responding)
 		s.mu.Lock()
-		if off {
-			draft.pickerOpen = false
-		}
-		on := draft.pickerOpen
+		on := draft.pickerOpen && !off
 		s.mu.Unlock()
+		return on
+	}, func(on, _ bool) {
+		if !on {
+			s.mu.Lock()
+			draft.pickerOpen = false
+			s.mu.Unlock()
+		}
 		pickerOpen.Set(on)
 	})
 	ui.Watch(pickerOpen.Get, func(on, prev bool) {
@@ -1887,11 +1889,13 @@ func renderQuestionProgress(s *chatState, approval Approval, draft *questionDraf
 	trigger.Children(func() {
 		ui.Row().Key("question-progress-row-" + id).Style(ui.Style{Align: style.Center, Gap: Space1}).Children(func() {
 			ui.Row().Key("question-progress-num-" + id).Style(ui.Style{Width: style.Px(numWidth), Justify: style.Center}).Children(func() {
-				ui.RichText(func() []ui.Span {
-					return []ui.Span{
-						{Text: strconv.Itoa(current + 1), Style: ui.Style{FontWeight: 600, TextColor: ThemePrimaryText().Mix(ThemeAccent(), okK.Get())}},
-						{Text: "/" + strconv.Itoa(total), Style: ui.Style{TextColor: ThemeTertiaryText()}},
-					}
+				ui.RichText(func() {
+					ui.Text(strconv.Itoa(current + 1)).Style(func() ui.Style {
+						return ui.Style{FontWeight: 600, TextColor: ThemePrimaryText().Mix(ThemeAccent(), okK.Get())}
+					})
+					ui.Text("/" + strconv.Itoa(total)).Style(func() ui.Style {
+						return ui.Style{TextColor: ThemeTertiaryText()}
+					})
 				}).Key("question-progress-text-" + id).
 					Style(ui.Style{FontSize: uiFont(TypeFootnote)})
 			})
@@ -2110,7 +2114,7 @@ func renderQuestionChoice(s *chatState, approval Approval, draft *questionDraft,
 		Disabled(responding).
 		Style(func() ui.Style {
 			off := isOn(responding)
-			k := sel.Get()
+			k := questionStep(isSel())
 			st := ui.Style{
 				Width:      style.Fill,
 				MinHeight:  style.Px(questionRowHeight),
@@ -2224,11 +2228,13 @@ func renderQuestionOtherRow(s *chatState, approval Approval, draft *questionDraf
 	s.mu.Unlock()
 	otherSig := ui.NewSignal(initOther)
 
-	ui.Effect(func() {
+	ui.Watch(func() string {
 		s.track()
 		s.mu.Lock()
 		cur := draftAt(draft.others, qi)
 		s.mu.Unlock()
+		return cur
+	}, func(cur, _ string) {
 		otherSig.Set(cur)
 	})
 	ui.Watch(otherSig.Get, func(val, prev string) {
@@ -2253,7 +2259,7 @@ func renderQuestionOtherRow(s *chatState, approval Approval, draft *questionDraf
 	row := ui.Row().Key("question-other-row-" + key).
 		Style(func() ui.Style {
 			off := isOn(responding)
-			k := sel.Get()
+			k := questionStep(strings.TrimSpace(otherSig.Get()) != "")
 			bc := style.Transparent
 			if !off && in.Valid() && in.Focused() {
 				bc = ThemeAccent().Alpha(0.6)

@@ -662,16 +662,18 @@ func renderBrowserTabs(s *chatState, st *previewState) {
 	})
 	ui.Show(func() bool { return len(itemsMemo.Get()) >= 2 }, func() {
 		selection := ui.NewSignal(0)
-		ui.Effect(func() {
+		ui.Watch(func() int {
 			items := itemsMemo.Get()
 			activeID := activeIDMemo.Get()
 			for i, item := range items {
 				if item.id == activeID {
-					if selection.Peek() != i {
-						selection.Set(i)
-					}
-					break
+					return i
 				}
+			}
+			return -1
+		}, func(idx, _ int) {
+			if idx >= 0 && selection.Peek() != idx {
+				selection.Set(idx)
 			}
 		})
 		ui.Watch(selection.Get, func(idx, prev int) {

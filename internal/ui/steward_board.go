@@ -372,10 +372,10 @@ func renderStewardBoardBadge(s *chatState) {
 	if s == nil {
 		return
 	}
-	openSig := ui.NewSignal(false)
 	s.mu.Lock()
-	openSig.Set(s.stewardBoard.open)
+	initOpen := s.stewardBoard.open
 	s.mu.Unlock()
+	openSig := ui.NewSignal(initOpen)
 	ui.Watch(func() bool {
 		s.track()
 		s.mu.Lock()

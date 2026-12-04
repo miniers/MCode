@@ -269,9 +269,10 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 			return len(previewConsoleSelectedEntries(cur)) > 0
 		}
 
-		ui.Effect(func() {
+		ui.Watch(func() int {
 			cur, _ := readSnap()
-			idx := filterIdxFor(cur.consoleFilter)
+			return filterIdxFor(cur.consoleFilter)
+		}, func(idx, _ int) {
 			if filterIdx.Peek() != idx {
 				filterIdx.Set(idx)
 			}
@@ -399,9 +400,10 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 							s.invalidate()
 						}
 					})
-					ui.Effect(func() {
+					ui.Watch(func() bool {
 						latest, _ := readSnap()
-						want := latest.consoleSelected[entry.Sequence]
+						return latest.consoleSelected[entry.Sequence]
+					}, func(want, _ bool) {
 						if checked.Peek() != want {
 							checked.Set(want)
 						}

@@ -78,9 +78,12 @@ func initWhatsNew(s *chatState, st *SettingsState, fs *sidebarFooterState) {
 		fs.whatsNewVersion = version
 		fs.whatsNewSection = section
 		if fs.whatsNewOpen == nil {
-			fs.whatsNewOpen = ui.NewSignal(false)
+			fs.whatsNewOpen = ui.NewSignal(true)
+			return
 		}
-		fs.whatsNewOpen.Set(true)
+		ui.Watch(func() bool { return true }, func(open, _ bool) {
+			fs.whatsNewOpen.Set(open)
+		})
 	}
 }
 
@@ -96,10 +99,12 @@ func renderUpdateCapsule(s *chatState, st *SettingsState, fs *sidebarFooterState
 		}
 		s.invalidate()
 	})
-	ui.Effect(func() {
+	ui.Watch(func() bool {
 		s.track()
-		if openSig.Peek() != fs.updateOpen {
-			openSig.Set(fs.updateOpen)
+		return fs.updateOpen
+	}, func(open, _ bool) {
+		if openSig.Peek() != open {
+			openSig.Set(open)
 		}
 	})
 

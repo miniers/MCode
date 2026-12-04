@@ -308,17 +308,20 @@ func renderCommandCardSteps(s *chatState, m Message, st commandActivityState, fo
 						labelStyle.Ellipsis = "…"
 					}
 					label := ui.Text(step).Key(fmt.Sprintf("command-step-text-%s-%d", m.ID, i)).Style(labelStyle).Selectable()
-					ui.Effect(func() {
+					ui.Watch(func() bool {
 						if hasOverflowSig.Peek() {
-							return
+							return true
 						}
 						if w := label.LayoutBounds().W; w > 0 {
 							spanStyle := ui.Style{Font: fontFam, FontSize: fontSize, FontWeight: style.Weight(weight)}
 							_, stepH := cachedMeasureText(w, ui.Span{Text: step, Style: spanStyle})
 							_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: spanStyle})
-							if stepH > threeLineH+Hairline {
-								hasOverflowSig.Set(true)
-							}
+							return stepH > threeLineH+Hairline
+						}
+						return false
+					}, func(over, _ bool) {
+						if over {
+							hasOverflowSig.Set(true)
 						}
 					})
 				})

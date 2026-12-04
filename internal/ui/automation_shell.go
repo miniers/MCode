@@ -60,11 +60,13 @@ func renderAutomationSidebarSection(s *chatState) {
 			automationMu.Unlock()
 			s.invalidate()
 		})
-		ui.Effect(func() {
+		ui.Watch(func() bool {
 			s.track()
 			automationMu.Lock()
 			u := as.unreadOnly
 			automationMu.Unlock()
+			return u
+		}, func(u, _ bool) {
 			if unreadSig.Peek() != u {
 				unreadSig.Set(u)
 			}
@@ -289,17 +291,24 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 		}
 	}
 	winSize := c.Size()
-	sz := winSize.Get()
-	width, height := sz.Width, sz.Height
 	root := ui.Column().Key("automation-workspace-root").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeSurface()})
-	availWidth := root.Bounds().W
-	if availWidth <= 0 {
-		availWidth = width
-		if s.tasksWindowView != "" && availWidth > TasksSidebarWidth {
-			availWidth -= TasksSidebarWidth
-		}
+	type automationLayout struct {
+		availWidth float32
+		narrow     bool
 	}
-	narrow := width < automationNarrowWidth || availWidth < KanbanBoardPaneMinWidth+sidePaneHandleWidth+KanbanDetailMinWidth
+	layoutMemo := ui.NewMemo(func() automationLayout {
+		sz := winSize.Get()
+		width := sz.Width
+		availWidth := root.LayoutBounds().W
+		if availWidth <= 0 {
+			availWidth = width
+			if s.tasksWindowView != "" && availWidth > TasksSidebarWidth {
+				availWidth -= TasksSidebarWidth
+			}
+		}
+		narrow := width < automationNarrowWidth || availWidth < KanbanBoardPaneMinWidth+sidePaneHandleWidth+KanbanDetailMinWidth
+		return automationLayout{availWidth: availWidth, narrow: narrow}
+	})
 	ui.Shortcut(0, ui.KeyEscape, func() {
 		handleAutomationEscape(s)
 	})
@@ -337,7 +346,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			}
 			var leading func()
 			var onClose func()
-			if narrow {
+			if layoutMemo.Peek().narrow {
 				leading = func() {
 					Button(ButtonOpts{Text: locale.T("swmAutoBack"), Variant: ButtonGhost, Size: ControlSM, OnClick: closeNarrow})
 				}
@@ -559,37 +568,42 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			}
 			return
 		}
-		if !narrow {
-			automationMu.Lock()
-			preferredWidth := as.detailWidth
-			automationMu.Unlock()
-			renderTaskDetailDrawerSplit(taskDetailDrawerSplitOpts{
-				AvailableWidth: availWidth,
-				PreferredWidth: preferredWidth,
-				SplitKey:       "automation-main-row",
-				BoardKey:       "automation-split-list",
-				HandleKey:      "automation-split-handle",
-				PaneKey:        "automation-split-detail",
-				OnWidthChange: func(w float32) {
-					automationMu.Lock()
-					as.detailWidth = w
-					automationMu.Unlock()
-					s.invalidate()
-				},
-				OnWidthCommit: func(w float32) {
-					automationMu.Lock()
-					as.detailWidth = w
-					automationMu.Unlock()
-					s.invalidate()
-				},
-				Board:  func(float32) { renderList() },
-				Detail: renderDetail,
-			})
-		} else {
-			ui.Row().Key("automation-main-row").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(renderList)
-		}
+		ui.Dynamic(func() {
+			l := layoutMemo.Get()
+			if !l.narrow {
+				automationMu.Lock()
+				preferredWidth := as.detailWidth
+				automationMu.Unlock()
+				renderTaskDetailDrawerSplit(taskDetailDrawerSplitOpts{
+					AvailableWidth: l.availWidth,
+					PreferredWidth: preferredWidth,
+					SplitKey:       "automation-main-row",
+					BoardKey:       "automation-split-list",
+					HandleKey:      "automation-split-handle",
+					PaneKey:        "automation-split-detail",
+					OnWidthChange: func(w float32) {
+						automationMu.Lock()
+						as.detailWidth = w
+						automationMu.Unlock()
+						s.invalidate()
+					},
+					OnWidthCommit: func(w float32) {
+						automationMu.Lock()
+						as.detailWidth = w
+						automationMu.Unlock()
+						s.invalidate()
+					},
+					Board:  func(float32) { renderList() },
+					Detail: renderDetail,
+				})
+			} else {
+				ui.Row().Key("automation-main-row").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(renderList)
+			}
+		})
 	})
-	if narrow && narrowDetail && selected.ID != "" {
+	ui.Show(func() bool {
+		return layoutMemo.Get().narrow && narrowDetail && selected.ID != ""
+	}, func() {
 		renderTaskDetailDrawerSheet(taskDetailDrawerSheetOpts{
 			SheetKey: "automation-detail-sheet",
 			OnClose: func() {
@@ -602,7 +616,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			},
 			Content: renderDetail,
 		})
-	}
+	})
 	if editorOpen {
 		editorOpenSig := ui.NewSignal(true)
 		ui.Watch(editorOpenSig.Get, func(v, prev bool) {
@@ -618,17 +632,22 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			}
 		})
 		modalDragModal("automation-editor-modal", editorOpenSig, func() {
-			ui.Column().Key("automation-editor-card").Style(ui.Style{MaxWidth: style.Px(min(automationEditorMaxWidth, max(0, width-modalDragPanelInset))), MaxHeight: style.Px(max(0, height-modalDragPanelInset)), Background: ThemeSurface(), Radius: RadiusLG, Padding: style.Pad(Space5, Space5), Gap: Space4}).Children(func() {
+			ui.Column().Key("automation-editor-card").Style(func() ui.Style {
+				sz := winSize.Get()
+				return ui.Style{MaxWidth: style.Px(min(automationEditorMaxWidth, max(0, sz.Width-modalDragPanelInset))), MaxHeight: style.Px(max(0, sz.Height-modalDragPanelInset)), Background: ThemeSurface(), Radius: RadiusLG, Padding: style.Pad(Space5, Space5), Gap: Space4}
+			}).Children(func() {
 				renderAutomationEditor(s, as, isNew, selectedID, formErr, saving, confirmDelete, runningIDs, busyIDs, 0, includeArchived, runsLoading, runsErr, runs, runRead, runArchived, openRunID)
 			})
 		})
 	}
 	discardOpenSig := ui.NewSignal(discardOpen)
-	ui.Effect(func() {
+	ui.Watch(func() bool {
 		s.track()
 		automationMu.Lock()
 		d := as.confirmDiscard
 		automationMu.Unlock()
+		return d
+	}, func(d, _ bool) {
 		if discardOpenSig.Peek() != d {
 			discardOpenSig.Set(d)
 		}
@@ -663,11 +682,13 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 		},
 	})
 	deleteOpenSig := ui.NewSignal(confirmDelete && selected.ID != "")
-	ui.Effect(func() {
+	ui.Watch(func() bool {
 		s.track()
 		automationMu.Lock()
 		cd := as.confirmDelete && as.selectedID != ""
 		automationMu.Unlock()
+		return cd
+	}, func(cd, _ bool) {
 		if deleteOpenSig.Peek() != cd {
 			deleteOpenSig.Set(cd)
 		}

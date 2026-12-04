@@ -362,102 +362,126 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 		s.invalidate()
 	}
 
-	ui.Watch(typeSig.Get, func(v, prev string) {
-		if v == prev {
+	typeReady := false
+	ui.Watch(typeSig.Get, func(v, _ string) {
+		if !typeReady {
+			typeReady = true
 			return
 		}
+		next := ""
 		for _, opt := range scheduleTypeOptions {
 			if locale.T(opt.labelKey) == v {
-				as.switchScheduleType(opt.key)
+				next = opt.key
 				break
 			}
 		}
+		if next == "" || as.scheduleType == next {
+			return
+		}
+		as.switchScheduleType(next)
 		as.formErr = ""
 		refreshPreview()
 	})
-	ui.Watch(intervalSig.Get, func(v, prev string) {
-		if v == prev {
+	bindScheduleText := func(sig *ui.Signal[string], field *string) {
+		ready := false
+		ui.Watch(sig.Get, func(v, _ string) {
+			if !ready {
+				ready = true
+				return
+			}
+			if *field == v {
+				return
+			}
+			*field = v
+			refreshPreview()
+		})
+	}
+	bindScheduleText(intervalSig, &as.intervalInput)
+	unitReady := false
+	ui.Watch(unitSig.Get, func(v, _ string) {
+		if !unitReady {
+			unitReady = true
 			return
 		}
-		as.intervalInput = v
+		next := automationIntervalUnitKey(v)
+		if automationIntervalUnitKey(as.intervalUnit) == next {
+			return
+		}
+		as.intervalUnit = next
 		refreshPreview()
 	})
-	ui.Watch(unitSig.Get, func(v, prev string) {
-		if v == prev {
+	bindScheduleText(timeSig, &as.timeOfDay)
+	dayReady := false
+	ui.Watch(daySig.Get, func(v, _ string) {
+		if !dayReady {
+			dayReady = true
 			return
 		}
-		as.intervalUnit = automationIntervalUnitKey(v)
-		refreshPreview()
-	})
-	ui.Watch(timeSig.Get, func(v, prev string) {
-		if v == prev {
-			return
-		}
-		as.timeOfDay = v
-		refreshPreview()
-	})
-	ui.Watch(daySig.Get, func(v, prev string) {
-		if v == prev {
-			return
-		}
+		next := -1
 		for _, opt := range dayOfWeekOptions {
 			if locale.T(opt.labelKey) == v {
-				as.dayOfWeek = opt.day
+				next = opt.day
 				break
 			}
 		}
-		refreshPreview()
-	})
-	ui.Watch(cronSig.Get, func(v, prev string) {
-		if v == prev {
+		if next < 0 || as.dayOfWeek == next {
 			return
 		}
-		as.cronExpr = v
+		as.dayOfWeek = next
 		refreshPreview()
 	})
-	ui.Watch(onceSig.Get, func(v, prev string) {
-		if v == prev {
-			return
-		}
-		as.onceDateStr = v
-		refreshPreview()
-	})
-	ui.Watch(tzSig.Get, func(v, prev string) {
-		if v == prev {
-			return
-		}
-		as.timezone = v
-		refreshPreview()
-	})
+	bindScheduleText(cronSig, &as.cronExpr)
+	bindScheduleText(onceSig, &as.onceDateStr)
+	bindScheduleText(tzSig, &as.timezone)
 
-	ui.Effect(func() {
+	type scheduleDraftView struct {
+		scheduleType, intervalInput, intervalUnit, timeOfDay string
+		dayOfWeek                                            int
+		cronExpr, onceDateStr, timezone                      string
+	}
+	ui.Watch(func() scheduleDraftView {
 		s.track()
-		if want := scheduleTypeLabel(as.scheduleType); typeSig.Peek() != want {
-			typeSig.Set(want)
+		unit := as.intervalUnit
+		if unit == "" {
+			unit = "m"
 		}
-		if intervalSig.Peek() != as.intervalInput {
-			intervalSig.Set(as.intervalInput)
+		return scheduleDraftView{
+			scheduleType:  as.scheduleType,
+			intervalInput: as.intervalInput,
+			intervalUnit:  unit,
+			timeOfDay:     as.timeOfDay,
+			dayOfWeek:     as.dayOfWeek,
+			cronExpr:      as.cronExpr,
+			onceDateStr:   as.onceDateStr,
+			timezone:      as.timezone,
 		}
+	}, func(v, _ scheduleDraftView) {
 		if as.intervalUnit == "" {
 			as.intervalUnit = "m"
 		}
-		if want := automationIntervalUnitLabel(as.intervalUnit); unitSig.Peek() != want {
+		if want := scheduleTypeLabel(v.scheduleType); typeSig.Peek() != want {
+			typeSig.Set(want)
+		}
+		if intervalSig.Peek() != v.intervalInput {
+			intervalSig.Set(v.intervalInput)
+		}
+		if want := automationIntervalUnitLabel(v.intervalUnit); unitSig.Peek() != want {
 			unitSig.Set(want)
 		}
-		if timeSig.Peek() != as.timeOfDay {
-			timeSig.Set(as.timeOfDay)
+		if timeSig.Peek() != v.timeOfDay {
+			timeSig.Set(v.timeOfDay)
 		}
-		if want := dayLabelFor(as.dayOfWeek); daySig.Peek() != want {
+		if want := dayLabelFor(v.dayOfWeek); daySig.Peek() != want {
 			daySig.Set(want)
 		}
-		if cronSig.Peek() != as.cronExpr {
-			cronSig.Set(as.cronExpr)
+		if cronSig.Peek() != v.cronExpr {
+			cronSig.Set(v.cronExpr)
 		}
-		if onceSig.Peek() != as.onceDateStr {
-			onceSig.Set(as.onceDateStr)
+		if onceSig.Peek() != v.onceDateStr {
+			onceSig.Set(v.onceDateStr)
 		}
-		if tzSig.Peek() != as.timezone {
-			tzSig.Set(as.timezone)
+		if tzSig.Peek() != v.timezone {
+			tzSig.Set(v.timezone)
 		}
 	})
 

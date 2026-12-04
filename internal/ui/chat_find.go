@@ -752,12 +752,18 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 					}
 				})
 
+				ui.WatchFunc(func() string {
+					s.track()
+					return f.query
+				}, func(q, _ string) {
+					if querySig.Peek() != q {
+						querySig.Set(q)
+					}
+				}, nil)
+
 				ui.Effect(func() {
 					s.track()
 					st := snap()
-					if querySig.Peek() != f.query {
-						querySig.Set(f.query)
-					}
 					if f.threadID != st.threadID {
 						f.threadID = st.threadID
 						f.matches = nil

@@ -797,41 +797,43 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 				})
 				appPopover(more, st.menu, nil, func() {
 					popoverCard(ui.Column().Key("git-changes-commit-menu")).Style(ui.Style{Padding: style.Pad(Space1)}).FocusGroup(ui.Vertical).Children(func() {
-						menuRow(menuRowProps{
-							Key:      "git-changes-commit-push",
-							Label:    locale.T("gitCommitAndPush"),
-							Title:    locale.T("gitCommitAndPush"),
-							Disabled: commitDisabled(),
-							OnClick:  func() { st.menu.Set(false); commit(true) },
-						})
-						menuRow(menuRowProps{
-							Key:      "git-changes-commit-amend",
-							Label:    locale.T("gitAmendCommit"),
-							Title:    locale.T("gitAmendCommit"),
-							Disabled: busySig.Get(),
-							OnClick: func() {
-								client, ok := s.client.(gitChangesClient)
-								if !ok {
-									return
-								}
-								workDir := workDirSig.Peek()
-								st.menu.Set(false)
-								gitChangesRun(ps, st, "amend", func(ctx context.Context) error {
-									msg, err := client.GitLastCommitMessage(ctx, threadID)
-									if err != nil {
-										return err
+						ui.Dynamic(func() {
+							menuRow(menuRowProps{
+								Key:      "git-changes-commit-push",
+								Label:    locale.T("gitCommitAndPush"),
+								Title:    locale.T("gitCommitAndPush"),
+								Disabled: commitDisabled(),
+								OnClick:  func() { st.menu.Set(false); commit(true) },
+							})
+							menuRow(menuRowProps{
+								Key:      "git-changes-commit-amend",
+								Label:    locale.T("gitAmendCommit"),
+								Title:    locale.T("gitAmendCommit"),
+								Disabled: busySig.Get(),
+								OnClick: func() {
+									client, ok := s.client.(gitChangesClient)
+									if !ok {
+										return
 									}
-									pushed, err := client.GitHeadPushed(ctx, threadID)
-									if err != nil {
-										return err
-									}
-									st.mu.Lock()
-									st.draft, st.amend, st.pushed = msg, true, pushed
-									st.mu.Unlock()
-									gitChangesDrafts.Store(workDir, msg)
-									return nil
-								})
-							},
+									workDir := workDirSig.Peek()
+									st.menu.Set(false)
+									gitChangesRun(ps, st, "amend", func(ctx context.Context) error {
+										msg, err := client.GitLastCommitMessage(ctx, threadID)
+										if err != nil {
+											return err
+										}
+										pushed, err := client.GitHeadPushed(ctx, threadID)
+										if err != nil {
+											return err
+										}
+										st.mu.Lock()
+										st.draft, st.amend, st.pushed = msg, true, pushed
+										st.mu.Unlock()
+										gitChangesDrafts.Store(workDir, msg)
+										return nil
+									})
+								},
+							})
 						})
 					})
 				})
