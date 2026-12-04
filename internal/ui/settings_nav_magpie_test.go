@@ -42,7 +42,7 @@ func TestSettingsNav_MagpieEntry(t *testing.T) {
 			if !ok || magpie.Y <= models.Y || magpie.Y >= session.Y || magpie.X >= 500 {
 				t.Fatalf("Magpie 导航项应位于模型与供应商和会话之间：models=%+v magpie=%+v session=%+v", models, magpie, session)
 			}
-			tt.ClickAt(magpie.X+magpie.W/2, magpie.Y+magpie.H/2)
+			tt.ClickAt(ui.Point{X: magpie.X + magpie.W/2, Y: magpie.Y + magpie.H/2})
 			waitMagpie(t, tt, func() bool {
 				gateway, ok := tt.Find("网关")
 				return ok && gateway.X > magpie.X+magpie.W

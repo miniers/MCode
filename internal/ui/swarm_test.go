@@ -837,7 +837,7 @@ func TestRenderSwarmReportRow_SplitsPerBee(t *testing.T) {
 	if flint, ok := tt.Find("Flint 失败"); !ok || flint.Y != ives.Y || flint.X <= ives.X {
 		t.Fatalf("多枚汇报胶囊未横向排列: ives=%+v flint=%+v", ives, flint)
 	}
-	tt.ClickAt(ives.X+ives.W/2, ives.Y+ives.H/2)
+	tt.ClickAt(ui.Point{X: ives.X + ives.W/2, Y: ives.Y + ives.H/2})
 	waitFor(t, tt, func() bool { return tt.HasText("Fix parser") })
 	if tt.HasText("Fix lexer") {
 		t.Fatal("打开 Ives 详情时不应同时显示 Flint 的详情")
@@ -2099,7 +2099,7 @@ func TestSwarmStopBusy(t *testing.T) {
 	}
 	tt := ui.NewTester(func() { renderSwarmBeeRow(s, SwarmBee{ThreadID: "b1", Status: "running"}, 0) }, 800, 500)
 	tt.Frame()
-	if node, ok := tt.Access("停止"); !ok || !node.Disabled {
+	if node, ok := tt.AccessNamed("停止"); !ok || !node.Disabled {
 		t.Fatalf("停止按钮未禁用: %+v", node)
 	}
 }
@@ -2234,7 +2234,7 @@ func TestSwarmHeaderMergedButton(t *testing.T) {
 			tt.Advance(50 * time.Millisecond)
 			tt.Frame()
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("有运行中 bee 时编排按钮及运行点应保持静止，推进时钟后不应请求下一帧")
 		}
 	})

@@ -29,7 +29,7 @@ func TestSettingsControls_LinkRowClick(t *testing.T) {
 			if !ok {
 				t.Fatal("未找到入口标题")
 			}
-			tt.ClickAt(tc.x, label.Y+label.H/2)
+			tt.ClickAt(ui.Point{X: tc.x, Y: label.Y + label.H/2})
 			tt.Frame()
 			opened, _ := settingsTreeSheetState(st)
 			if tc.enabled && opened != "test-sheet" || !tc.enabled && opened != "" {

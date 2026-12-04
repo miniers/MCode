@@ -103,6 +103,7 @@ func TestSettings_EnterAndPageList(t *testing.T) {
 func TestSettingsNav_SearchSkipsPinnedMagpie(t *testing.T) {
 	newTester := func(st *SettingsState) *ui.Tester {
 		return ui.NewTester(func() {
+			st.rev.bind(ui.Current())
 			// 与设置面板真实布局一致：左导航、右详情，导航的切页请求下一帧由详情区执行。
 			ui.Row().Key("test-settings-split").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 				ui.Column().Key("test-settings-nav").Style(ui.Style{Width: 300, Height: style.Fill}).Children(func() {
@@ -123,7 +124,7 @@ func TestSettingsNav_SearchSkipsPinnedMagpie(t *testing.T) {
 		tt := newTester(st)
 		tt.Frame()
 
-		st.navSearch = query
+		st.navSearch.Set(query)
 		tt.Frame() // 导航请求切页
 		tt.Frame() // 详情区渲染前执行切页
 		st.mu.Lock()
@@ -583,7 +584,7 @@ func TestSettingsNav_SearchPageKeywords(t *testing.T) {
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			st := NewSettingsState(settingsTestDir(t), nil, nil)
-			st.navSearch = tc.query
+			st.navSearch.Set(tc.query)
 			tt := ui.NewTester(func() { renderSettingsNav(st) }, 400, 1600)
 			tt.Frame()
 			if _, ok := tt.Find(tc.want); !ok {
@@ -780,6 +781,9 @@ func TestRememberUsedProviderRacesWithRenderReaders(t *testing.T) {
 // 两个并发方都只能用 ui.Services 零值（包外无法构造非零句柄），但读写下的是同一字段，足以暴露竞争。
 func TestChatStateServicesRaceWithInvalidate(t *testing.T) {
 	state := newChatState(NewFakeClient())
+	var ctx1, ctx2 *ui.Context
+	ui.NewTester(func() { ctx1 = ui.Current() }, 10, 10)
+	ui.NewTester(func() { ctx2 = ui.Current() }, 10, 10)
 
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
@@ -796,16 +800,19 @@ func TestChatStateServicesRaceWithInvalidate(t *testing.T) {
 			}
 		}
 	}()
-	// 主 goroutine 反复登记服务句柄，模拟 init 与子窗口绑定。
+	// 主 goroutine 反复登记渲染上下文，模拟 init 与子窗口绑定。
 	for i := 0; i < 200; i++ {
-		// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-		state.setUIServices(ui.Services{})
+		if i%2 == 0 {
+			state.bindUIContext(ctx1)
+		} else {
+			state.bindUIContext(ctx2)
+		}
 	}
 	close(stop)
 	wg.Wait()
 
-	if got := state.uiServices(); got != (ui.Services{}) {
-		t.Fatalf("uiServices 应读回最后一次登记的句柄")
+	if got := state.uiContext(); got != ctx2 {
+		t.Fatalf("uiContext 应读回最后一次登记的上下文")
 	}
 }
 
@@ -1016,7 +1023,7 @@ func TestSettingsErrorBannerStaysOutsideScroll(t *testing.T) {
 	if !ok {
 		t.Fatal("缺少设置行")
 	}
-	tt.Scroll(400, 250, 0, 1000)
+	tt.Scroll(ui.Point{X: 400, Y: 250}, 0, 1000)
 	tt.Frame()
 	afterBanner, ok := tt.Find("设置错误")
 	if !ok || afterBanner.Y != banner.Y {

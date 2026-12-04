@@ -11,43 +11,218 @@ import (
 )
 
 func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selectedID, formErr string, saving, confirmDelete bool, runningIDs, busyIDs map[string]bool, selectedUnread int, includeArchived, runsLoading bool, runsErr string, runs []AutomationRun, runRead map[string]time.Time, runArchived map[string]bool, openRunID string) {
-	c := ui.Current()
-	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
-	if c.Shortcut(ui.Cmd, ui.KeyS) && !saving {
-		s.saveAutomation()
+	automationMu.Lock()
+	initName, initPrompt, initStopWhen, initMaxRuns := as.name, as.prompt, as.stopWhen, as.maxRunsInput
+	initRuntimeMode, initMaxFailures, initCatchUp, initEnabled := as.runtimeMode, as.maxFailuresInput, as.catchUp, as.enabled
+	automationMu.Unlock()
+
+	nameSig := ui.NewSignal(initName)
+	promptSig := ui.NewSignal(initPrompt)
+	stopWhenSig := ui.NewSignal(initStopWhen)
+	maxRunsSig := ui.NewSignal(initMaxRuns)
+	modeSig := ui.NewSignal(automationRuntimeModeLabel(initRuntimeMode))
+
+	maxFailuresVal := 3.0
+	if v, err := strconv.Atoi(strings.TrimSpace(initMaxFailures)); err == nil {
+		maxFailuresVal = float64(v)
 	}
+	if maxFailuresVal < 1 {
+		maxFailuresVal = 1
+	} else if maxFailuresVal > 10 {
+		maxFailuresVal = 10
+	}
+	maxFailuresSig := ui.NewSignal(maxFailuresVal)
+	catchUpSig := ui.NewSignal(initCatchUp)
+
+	createEnable := locale.T("swmAutoCreateEnable")
+	createPaused := locale.T("swmAutoCreatePaused")
+	initChoice := createEnable
+	if !initEnabled {
+		initChoice = createPaused
+	}
+	choiceSig := ui.NewSignal(initChoice)
+	enabledSig := ui.NewSignal(initEnabled)
+
+	var nameEl, stopWhenEl, maxRunsEl *ui.TextInputElement
+	var promptArea *ui.TextAreaElement
+	_ = nameEl
+	_ = stopWhenEl
+	_ = maxRunsEl
+
+	ui.Watch(nameSig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		automationMu.Lock()
+		as.name = v
+		automationMu.Unlock()
+	})
+	ui.Watch(promptSig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		automationMu.Lock()
+		as.prompt = v
+		automationMu.Unlock()
+	})
+	ui.Watch(stopWhenSig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		automationMu.Lock()
+		as.stopWhen = v
+		automationMu.Unlock()
+	})
+	ui.Watch(maxRunsSig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		automationMu.Lock()
+		as.maxRunsInput = v
+		automationMu.Unlock()
+	})
+	ui.Watch(modeSig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		next := ""
+		for _, opt := range automationRuntimeModeOptions {
+			if locale.T(opt.LabelKey) == v {
+				next = opt.Value
+				break
+			}
+		}
+		automationMu.Lock()
+		as.runtimeMode = next
+		as.formErr = ""
+		automationMu.Unlock()
+		s.invalidate()
+	})
+	ui.Watch(maxFailuresSig.Get, func(v, prev float64) {
+		if v == prev {
+			return
+		}
+		next := strconv.Itoa(int(v))
+		automationMu.Lock()
+		as.maxFailuresInput = next
+		as.formErr = ""
+		automationMu.Unlock()
+		s.invalidate()
+	})
+	ui.Watch(catchUpSig.Get, func(v, prev bool) {
+		if v == prev {
+			return
+		}
+		automationMu.Lock()
+		as.catchUp = v
+		as.formErr = ""
+		automationMu.Unlock()
+		s.invalidate()
+	})
+	ui.Watch(choiceSig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		en := v != createPaused
+		automationMu.Lock()
+		as.enabled = en
+		automationMu.Unlock()
+		enabledSig.Set(en)
+	})
+
+	ui.Effect(func() {
+		s.track()
+		automationMu.Lock()
+		n, pr, sw, mr := as.name, as.prompt, as.stopWhen, as.maxRunsInput
+		rm, cu, en := as.runtimeMode, as.catchUp, as.enabled
+		automationMu.Unlock()
+		if (nameEl == nil || !nameEl.Focused()) && nameSig.Peek() != n {
+			nameSig.Set(n)
+		}
+		if (promptArea == nil || !promptArea.Focused()) && promptSig.Peek() != pr {
+			promptSig.Set(pr)
+		}
+		if (stopWhenEl == nil || !stopWhenEl.Focused()) && stopWhenSig.Peek() != sw {
+			stopWhenSig.Set(sw)
+		}
+		if (maxRunsEl == nil || !maxRunsEl.Focused()) && maxRunsSig.Peek() != mr {
+			maxRunsSig.Set(mr)
+		}
+		if want := automationRuntimeModeLabel(rm); modeSig.Peek() != want {
+			modeSig.Set(want)
+		}
+		if catchUpSig.Peek() != cu {
+			catchUpSig.Set(cu)
+		}
+		wantChoice := createEnable
+		if !en {
+			wantChoice = createPaused
+		}
+		if choiceSig.Peek() != wantChoice {
+			choiceSig.Set(wantChoice)
+		}
+		if enabledSig.Peek() != en {
+			enabledSig.Set(en)
+		}
+	})
+
+	ui.Shortcut(ui.Cmd, ui.KeyS, func() {
+		automationMu.Lock()
+		curSaving := as.saving
+		automationMu.Unlock()
+		if !curSaving {
+			s.saveAutomation()
+		}
+	})
+
+	isSaving := func() bool {
+		s.track()
+		automationMu.Lock()
+		sv := as.saving
+		automationMu.Unlock()
+		return sv
+	}
+
 	// 标题与操作栏
 	ui.Row().Key("automation-detail-header").
 		Style(ui.Style{Width: style.Fill, Wrap: true, Align: style.Center}).
 		Children(func() {
-			title := as.name
-			if isNew {
-				title = locale.T("swmAutoNew")
-			}
-			ui.Text(title).
-				Style(ui.Style{FontSize: uiFont(TypePageTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1})
+			ui.Dynamic(func() {
+				title := nameSig.Get()
+				if isNew {
+					title = locale.T("swmAutoNew")
+				}
+				ui.Text(title).
+					Style(ui.Style{FontSize: uiFont(TypePageTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1})
+			})
 		})
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if as.confirmRun {
+	ui.Show(func() bool {
+		s.track()
+		automationMu.Lock()
+		cr := as.confirmRun
+		automationMu.Unlock()
+		return cr
+	}, func() {
 		ui.Row().Key("automation-confirm-run").Style(ui.Style{Gap: Space2, Wrap: true}).Children(func() {
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-			Button(ButtonOpts{Text: locale.T("swmAutoSaveAndRun"), Label: "automation-save-run", Disabled: saving, OnClick: func() { as.confirmRun = false; as.runAfterSave = true; s.saveAutomation() }, Variant: ButtonPrimary})
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-			Button(ButtonOpts{Text: locale.T("swmAutoRunSavedConfig"), Label: "automation-saved-run", Disabled: saving, OnClick: func() {
+			Button(ButtonOpts{Text: locale.T("swmAutoSaveAndRun"), Label: "automation-save-run", Disabled: isSaving, OnClick: func() { as.confirmRun = false; as.runAfterSave = true; s.saveAutomation() }, Variant: ButtonPrimary})
+			Button(ButtonOpts{Text: locale.T("swmAutoRunSavedConfig"), Label: "automation-saved-run", Disabled: isSaving, OnClick: func() {
 				as.confirmRun = false
 				as.editorOpen = false
 				as.stopSchedulePreview()
 				s.runAutomationNow(selectedID)
 			}, Variant: ButtonSecondary})
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 			Button(ButtonOpts{Text: locale.T("commonCancel"), Label: "automation-cancel-run", OnClick: func() { as.confirmRun = false; s.invalidate() }, Variant: ButtonGhost})
 		})
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if as.conflict {
+	})
+	ui.Show(func() bool {
+		s.track()
+		automationMu.Lock()
+		cf := as.conflict
+		automationMu.Unlock()
+		return cf
+	}, func() {
 		ui.Row().Key("automation-conflict-banner").Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
 			ui.Text(locale.T("swmAutoConflictModified")).Style(ui.Style{TextColor: ThemeWarning(), Grow: 1})
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 			Button(ButtonOpts{Text: locale.T("swmRefresh"), Label: "automation-conflict-refresh", Variant: ButtonPrimary, OnClick: func() {
 				automationMu.Lock()
 				as.conflict = false
@@ -57,21 +232,29 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 				s.loadAutomations(projectID)
 			}})
 		})
-	}
+	})
 
 	// 表单校验错误提示
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if formErr != "" {
-		ui.Row().Key("automation-form-err-banner").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-				Space2, Space3), Radius: RadiusSM, Background: ThemeDanger().Alpha(0.12), Gap: Space2, Align: style.Center}).
-			Children(func() {
-				ui.Icon(IconOctagonAlert()).
-					Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
-				ui.Text(formErr).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-			})
-	}
+	ui.Dynamic(func() {
+		s.track()
+		automationMu.Lock()
+		curErr := as.formErr
+		automationMu.Unlock()
+		if curErr == "" {
+			curErr = formErr
+		}
+		if curErr != "" {
+			ui.Row().Key("automation-form-err-banner").
+				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+					Space2, Space3), Radius: RadiusSM, Background: ThemeDanger().Alpha(0.12), Gap: Space2, Align: style.Center}).
+				Children(func() {
+					ui.Icon(IconOctagonAlert()).
+						Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
+					ui.Text(curErr).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				})
+		}
+	})
 
 	// 滚动表单主体与运行记录
 	ui.ScrollView().Key("automation-form-scroll").
@@ -86,8 +269,8 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 						Children(func() {
 							ui.Text(locale.T("swmAutoFieldName")).
 								Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSecondaryText()})
-							// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep as.name in a *ui.Signal and pass it
-							ui.TextInput(&as.name).Key("automation-name-input").
+							nameEl = ui.TextInput(nameSig)
+							nameEl.Key("automation-name-input").
 								Label("automation-name-input").
 								Style(ui.Style{Width: style.Fill}).AutoFocus()
 						})
@@ -98,8 +281,8 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 						Children(func() {
 							ui.Text(locale.T("swmAutoFieldTask")).
 								Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSecondaryText()})
-							// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep as.prompt in a *ui.Signal and pass it
-							ui.TextArea(&as.prompt).Key("automation-prompt-input").
+							promptArea = ui.TextArea(promptSig)
+							promptArea.Key("automation-prompt-input").
 								Label("automation-prompt-input").
 								Style(ui.Style{Height: style.Px(automationPromptMinHeight), Width: style.Fill})
 						})
@@ -109,9 +292,15 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 					ui.Text(locale.T("swmAutoSectionExecution")).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
 
 					// 模型与权限：只在每次运行新建会话时生效，心跳模式沿用原会话设置
-					heartbeat := as.runMode == "heartbeat"
 					catalog := modelPickerCatalogFor(s)
 					providers := catalog.Providers
+					isHeartbeat := func() bool {
+						s.track()
+						automationMu.Lock()
+						hb := as.runMode == "heartbeat"
+						automationMu.Unlock()
+						return hb
+					}
 					ui.Row().Key("form-run-settings-row").
 						Style(ui.Style{Width: style.Fill, Wrap: true, Align: style.Center, Gap: Space5}).
 						Children(func() {
@@ -121,55 +310,62 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 								Children(func() {
 									ui.Text(locale.T("swmAutoFieldModel")).
 										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-									followsDefault := strings.TrimSpace(as.provider) == "" && strings.TrimSpace(as.model) == ""
-									resolved := resolveModelPickerSelection(providers, ModelSelection{
-										Provider: as.provider,
-										Model:    as.model,
-										Effort:   as.effort,
-									}, s.invalidate)
-									capsule := locale.T("swmAutoPermDefault")
-									if !followsDefault {
-										capsule = modelShortDisplayName(providers, resolved.Provider, resolved.Model)
-									}
-									// 胶囊只显示短名，悬停提示补上模型全名与强度；跟随默认时只保留用途说明
-									tooltip := locale.T("swmAutoModelTooltip")
-									if !followsDefault {
-										tooltip = modelCapsuleFullNameTip(tooltip, providers, resolved)
-									}
-									renderModelPicker(catalog.apply(ModelPickerProps{
-										Mode:           ModelPickerSimple,
-										KeyPrefix:      "automation-model-",
-										ScopeKey:       "automation-model-" + as.selectedID,
-										Selection:      resolved,
-										CapsuleLabel:   capsule,
-										NoEffortSignal: followsDefault,
-										Tooltip:        tooltip,
-										TriggerLabel:   locale.T("swmAutoSelectModelA11y"),
-										Disabled:       heartbeat,
-										OnPickModel: func(_ ModelPickerSide, prov ProviderInfo, m ModelInfo) {
-											automationMu.Lock()
-											as.provider = prov.ID
-											as.model = m.ID
-											as.formErr = ""
-											automationMu.Unlock()
-											s.invalidate()
-										},
-										OnEffort: func(_ ModelPickerSide, effort string) {
-											automationMu.Lock()
-											as.effort = effort
-											automationMu.Unlock()
-											s.invalidate()
-										},
-										OnReset: func(ModelPickerSide) {
-											automationMu.Lock()
-											as.provider = ""
-											as.model = ""
-											as.effort = ""
-											automationMu.Unlock()
-											s.invalidate()
-										},
-										Invalidate: s.invalidate,
-									}))
+									ui.Dynamic(func() {
+										s.track()
+										automationMu.Lock()
+										provID, modelID, effortVal, selID, rm := as.provider, as.model, as.effort, as.selectedID, as.runMode
+										automationMu.Unlock()
+										heartbeat := rm == "heartbeat"
+										followsDefault := strings.TrimSpace(provID) == "" && strings.TrimSpace(modelID) == ""
+										resolved := resolveModelPickerSelection(providers, ModelSelection{
+											Provider: provID,
+											Model:    modelID,
+											Effort:   effortVal,
+										}, s.invalidate)
+										capsule := locale.T("swmAutoPermDefault")
+										if !followsDefault {
+											capsule = modelShortDisplayName(providers, resolved.Provider, resolved.Model)
+										}
+										// 胶囊只显示短名，悬停提示补上模型全名与强度；跟随默认时只保留用途说明
+										tooltip := locale.T("swmAutoModelTooltip")
+										if !followsDefault {
+											tooltip = modelCapsuleFullNameTip(tooltip, providers, resolved)
+										}
+										renderModelPicker(catalog.apply(ModelPickerProps{
+											Mode:           ModelPickerSimple,
+											KeyPrefix:      "automation-model-",
+											ScopeKey:       "automation-model-" + selID,
+											Selection:      resolved,
+											CapsuleLabel:   capsule,
+											NoEffortSignal: followsDefault,
+											Tooltip:        tooltip,
+											TriggerLabel:   locale.T("swmAutoSelectModelA11y"),
+											Disabled:       heartbeat,
+											OnPickModel: func(_ ModelPickerSide, prov ProviderInfo, m ModelInfo) {
+												automationMu.Lock()
+												as.provider = prov.ID
+												as.model = m.ID
+												as.formErr = ""
+												automationMu.Unlock()
+												s.invalidate()
+											},
+											OnEffort: func(_ ModelPickerSide, effort string) {
+												automationMu.Lock()
+												as.effort = effort
+												automationMu.Unlock()
+												s.invalidate()
+											},
+											OnReset: func(ModelPickerSide) {
+												automationMu.Lock()
+												as.provider = ""
+												as.model = ""
+												as.effort = ""
+												automationMu.Unlock()
+												s.invalidate()
+											},
+											Invalidate: s.invalidate,
+										}))
+									})
 								})
 
 							// 权限：空值表示跟随默认
@@ -178,39 +374,22 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 								Children(func() {
 									ui.Text(locale.T("swmAutoFieldPermission")).
 										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-									curLabel := automationRuntimeModeLabel(as.runtimeMode)
 									labels := make([]string, 0, len(automationRuntimeModeOptions))
 									for _, opt := range automationRuntimeModeOptions {
 										labels = append(labels, locale.T(opt.LabelKey))
 									}
-									// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep curLabel in a *ui.Signal and pass it
-									modeSel := ui.Select(&curLabel, labels).Key("automation-runtime-mode-select").
+									ui.Select(modeSig, labels).Key("automation-runtime-mode-select").
 										Label(locale.T("swmAutoPermModeA11y")).
 										Style(ui.Style{MinWidth: 150}).
-										Disabled(heartbeat)
-									// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-									if modeSel.Changed() {
-										next := ""
-										for _, opt := range automationRuntimeModeOptions {
-											if locale.T(opt.LabelKey) == curLabel {
-												next = opt.Value
-												break
-											}
-										}
-										automationMu.Lock()
-										as.runtimeMode = next
-										as.formErr = ""
-										automationMu.Unlock()
-										s.invalidate()
-									}
+										Disabled(isHeartbeat)
 								})
 						})
 
 					ui.Text(locale.T("swmAutoSectionLimits")).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
 					ui.Column().Key("form-stop-when-group").Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
 						ui.Text(locale.T("swmAutoStopWhenField")).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSecondaryText()})
-						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep as.stopWhen in a *ui.Signal and pass it
-						ui.TextInput(&as.stopWhen).Key("automation-stop-when-input").Label("automation-stop-when-input").Style(ui.Style{Width: style.Fill})
+						stopWhenEl = ui.TextInput(stopWhenSig)
+						stopWhenEl.Key("automation-stop-when-input").Label("automation-stop-when-input").Style(ui.Style{Width: style.Fill})
 					})
 					ui.Row().Key("form-limits-row").
 						Style(ui.Style{Width: style.Fill, Wrap: true, Align: style.Center, Gap: Space5}).
@@ -221,29 +400,12 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 								Children(func() {
 									ui.Text(locale.T("swmAutoMaxConsecutiveFailures")).
 										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-									maxFailuresVal := 3.0
-									if v, err := strconv.Atoi(strings.TrimSpace(as.maxFailuresInput)); err == nil {
-										maxFailuresVal = float64(v)
-									}
-									if maxFailuresVal < 1 {
-										maxFailuresVal = 1
-									} else if maxFailuresVal > 10 {
-										maxFailuresVal = 10
-									}
-									// TODO(mygo 1.0): ui.Stepper takes a signal in 1.0, not a pointer: keep maxFailuresVal in a *ui.Signal and pass it
-									failuresStepper := ui.Stepper(&maxFailuresVal, 1, 10, 1).Key("automation-max-failures-stepper").
+									ui.Stepper(maxFailuresSig, 1, 10, 1).Key("automation-max-failures-stepper").
 										Label(locale.T("swmAutoMaxConsecutiveFailuresA11y"))
-									// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-									if failuresStepper.Changed() {
-										next := strconv.Itoa(int(maxFailuresVal))
-										automationMu.Lock()
-										as.maxFailuresInput = next
-										as.formErr = ""
-										automationMu.Unlock()
-										s.invalidate()
-									}
-									ui.Text(strconv.Itoa(int(maxFailuresVal))).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
+									ui.Dynamic(func() {
+										ui.Text(strconv.Itoa(int(maxFailuresSig.Get()))).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
+									})
 								})
 
 							// 最大运行次数
@@ -252,8 +414,8 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 								Children(func() {
 									ui.Text(locale.T("swmAutoMaxRunsField")).
 										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-									// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep as.maxRunsInput in a *ui.Signal and pass it
-									ui.TextInput(&as.maxRunsInput).Key("automation-max-runs-input").
+									maxRunsEl = ui.TextInput(maxRunsSig)
+									maxRunsEl.Key("automation-max-runs-input").
 										Style(ui.Style{Width: 110}).
 										Label("automation-max-runs-input")
 								})
@@ -263,34 +425,13 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 					ui.Row().Key("form-catch-up-row").
 						Style(ui.Style{Gap: Space2, Align: style.Center}).
 						Children(func() {
-							catchUpVal := as.catchUp
-							// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep catchUpVal in a *ui.Signal and pass it
-							ui.Switch(&catchUpVal).Key("automation-catch-up-check").
-								Label("automation-catch-up-checkbox")
-							if catchUpVal != as.catchUp {
-								automationMu.Lock()
-								as.catchUp = catchUpVal
-								as.formErr = ""
-								automationMu.Unlock()
-								s.invalidate()
-							}
+							ui.Switch(catchUpSig, locale.T("swmAutoCatchUpOnce")).Key("automation-catch-up-check")
 							ui.Text(locale.T("swmAutoCatchUpOnce")).
 								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 						})
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if isNew {
-						createEnable := locale.T("swmAutoCreateEnable")
-						createPaused := locale.T("swmAutoCreatePaused")
-						choice := createEnable
-						if !as.enabled {
-							choice = createPaused
-						}
 						ui.Row().Key("automation-create-mode-row").Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
-							// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep choice in a *ui.Signal and pass it
-							// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-							if ui.Select(&choice, []string{createEnable, createPaused}).Key("automation-create-mode").Label(locale.T("swmAutoCreateStatusA11y")).Style(ui.Style{MinWidth: 140}).Changed() {
-								as.enabled = choice != createPaused
-							}
+							ui.Select(choiceSig, []string{createEnable, createPaused}).Key("automation-create-mode").Label(locale.T("swmAutoCreateStatusA11y")).Style(ui.Style{MinWidth: 140})
 						})
 					}
 
@@ -298,11 +439,21 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 		})
 	ui.Row().Key("automation-editor-footer").Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
 		if !isNew {
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-			Button(ButtonOpts{Text: locale.T("swmAutoRunNow"), Disabled: saving || runningIDs[selectedID], OnClick: func() { s.requestAutomationRun(selectedID) }, Variant: ButtonSecondary})
+			Button(ButtonOpts{
+				Text: locale.T("swmAutoRunNow"),
+				Disabled: func() bool {
+					s.track()
+					automationMu.Lock()
+					sv := as.saving
+					run := as.runningIDs[selectedID]
+					automationMu.Unlock()
+					return sv || saving || run || runningIDs[selectedID]
+				},
+				OnClick: func() { s.requestAutomationRun(selectedID) },
+				Variant: ButtonSecondary,
+			})
 		}
 		ui.Box().Key("automation-editor-footer-spacer").Style(ui.Style{Grow: 1})
-		// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 		Button(ButtonOpts{Text: locale.T("commonCancel"), Label: locale.T("swmAutoCancelEditA11y"), OnClick: func() {
 			automationMu.Lock()
 			if as.dirty() {
@@ -313,14 +464,19 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 			automationMu.Unlock()
 			s.invalidate()
 		}, Variant: ButtonSecondary})
-		label := locale.T("commonSave")
-		if isNew {
-			label = locale.T("swmAutoCreateEnable")
-			if !as.enabled {
-				label = locale.T("swmAutoCreatePaused")
-			}
+		saveDisabled := func() bool {
+			return isSaving() || saving || strings.TrimSpace(nameSig.Get()) == "" || strings.TrimSpace(promptSig.Get()) == ""
 		}
-		// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-		Button(ButtonOpts{Text: label, Label: "automation-save", Disabled: saving || strings.TrimSpace(as.name) == "" || strings.TrimSpace(as.prompt) == "", OnClick: func() { s.saveAutomation() }, Variant: ButtonPrimary})
+		if isNew {
+			ui.Dynamic(func() {
+				label := createEnable
+				if !enabledSig.Get() {
+					label = createPaused
+				}
+				Button(ButtonOpts{Text: label, Label: "automation-save", Disabled: saveDisabled, OnClick: func() { s.saveAutomation() }, Variant: ButtonPrimary})
+			})
+		} else {
+			Button(ButtonOpts{Text: locale.T("commonSave"), Label: "automation-save", Disabled: saveDisabled, OnClick: func() { s.saveAutomation() }, Variant: ButtonPrimary})
+		}
 	})
 }

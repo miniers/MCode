@@ -218,7 +218,7 @@ func TestComposerPRBarReduceMotionJumps(t *testing.T) {
 	if tt.HasText("#31") {
 		t.Fatalf("初始非 PR 状态不应显示 PR 条: %v", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("初始非 PR 状态不应请求下一帧")
 	}
 
@@ -229,7 +229,7 @@ func TestComposerPRBarReduceMotionJumps(t *testing.T) {
 	if !tt.HasText("#31") || !tt.HasText("推送并合并") {
 		t.Fatalf("减少动效下切换显示 PR 条后单帧应立即呈现: %v", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("减少动效下显示 PR 条推进一帧后不应再请求下一帧")
 	}
 
@@ -240,7 +240,7 @@ func TestComposerPRBarReduceMotionJumps(t *testing.T) {
 	if tt.HasText("#31") {
 		t.Fatalf("减少动效下隐藏 PR 条后单帧应立即收起: %v", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("减少动效下隐藏 PR 条推进一帧后不应再请求下一帧")
 	}
 }

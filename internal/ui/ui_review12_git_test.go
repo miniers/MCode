@@ -131,14 +131,14 @@ func TestUIReview12ConflictMenuClosesOnBulkResolve(t *testing.T) {
 		}
 		tt.Frame()
 		st := gitDiffStateFor(ps)
-		if !st.menuOpen {
+		if !st.menuOpen.Peek() {
 			t.Fatalf("%s 前菜单未打开", tc.label)
 		}
 		if err := tt.Click(tc.label); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if st.menuOpen {
+		if st.menuOpen.Peek() {
 			t.Fatalf("点击 %s 后菜单应关闭", tc.label)
 		}
 		if !tt.HasText(tc.confirm) {
@@ -179,7 +179,7 @@ func TestUIReview12CommitBlockedWhileSyncing(t *testing.T) {
 
 	tt := ui.NewTester(func() { renderGitComposerForTest(s, ps) }, 800, 600)
 	tt.Frame()
-	if node, ok := tt.Access("提交全部 1 个文件"); !ok || !node.Disabled {
+	if node, ok := tt.AccessNamed("提交全部 1 个文件"); !ok || !node.Disabled {
 		t.Fatalf("同步中提交按钮应禁用：%+v, ok=%v", node, ok)
 	}
 	if err := tt.Click("提交全部 1 个文件"); err != nil {
@@ -191,7 +191,7 @@ func TestUIReview12CommitBlockedWhileSyncing(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if node, ok := tt.Access("提交并推送"); !ok || !node.Disabled {
+	if node, ok := tt.AccessNamed("提交并推送"); !ok || !node.Disabled {
 		t.Fatalf("同步中提交并推送按钮应禁用：%+v, ok=%v", node, ok)
 	}
 	if err := tt.Click("提交并推送"); err != nil {

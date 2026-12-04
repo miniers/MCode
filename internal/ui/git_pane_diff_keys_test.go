@@ -100,10 +100,10 @@ func TestGitDiffKeysDoNotInterruptTextInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, ps, f, _ := newGitDiffTester(t, files[0], "")
-	var value string
+	value := ui.NewSignal("")
 	tt := ui.NewTester(func() {
 		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			TextField(TextFieldProps{Key: "input", Label: "输入", Value: &value})
+			TextField(TextFieldProps{Key: "input", Label: "输入", Value: value})
 			renderGitPaneDiff(s, "diff-test", ps, "a.go", false, nil)
 		})
 	}, 900, 500)

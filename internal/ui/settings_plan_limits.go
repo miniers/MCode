@@ -104,7 +104,6 @@ func renderPlanLimitsView(key, planName string, limits []planLimit, bankedResets
 					ui.Text(headerText).
 						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if refreshing {
 						ui.Box().Key(key + "-header-spacer").Style(ui.Style{Grow: 1})
 						LoadingIndicator(nil, "", IconSM, ThemeSecondaryText())
@@ -113,7 +112,6 @@ func renderPlanLimitsView(key, planName string, limits []planLimit, bankedResets
 
 			// 额度行（LimitRow）
 			now := time.Now()
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, lim := range limits {
 				idx := i
 				limit := lim
@@ -173,7 +171,6 @@ func renderPlanLimitsView(key, planName string, limits []planLimit, bankedResets
 			}
 
 			// 储存的重置次数（BankedResetsView 只读版）
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if bankedResets > 0 {
 				ui.Row().Key(key + "-banked-resets").
 					Style(ui.Style{Align: s.Center, Gap: Space2}).

@@ -622,7 +622,7 @@ func TestSettingsNav_ItemJumpAndHighlight(t *testing.T) {
 	tt := ui.NewTester(func() { renderSettingsNav(st) }, 900, 1400)
 	tt.Frame()
 
-	st.navSearch = "排队"
+	st.navSearch.Set("排队")
 	tt.Frame()
 	if !tt.HasText("运行中排队消息") {
 		t.Fatalf("导航里没有列出命中项「运行中排队消息」: %v", tt.Texts())
@@ -647,7 +647,7 @@ func TestSettingsNav_ItemJumpAndHighlight(t *testing.T) {
 	}
 
 	// 清空搜索后点页名「通用」，跳转与高亮都要被清掉。
-	st.navSearch = ""
+	st.navSearch.Set("")
 	tt.Frame()
 	if err := tt.Click("通用"); err != nil {
 		t.Fatalf("点击页名「通用」失败: %v", err)
@@ -690,6 +690,7 @@ func TestSettingsNav_SearchSwitchUsesLazyLoad(t *testing.T) {
 	st.mu.Unlock()
 
 	tt := ui.NewTester(func() {
+		st.rev.bind(ui.Current())
 		// 与设置面板真实布局一致：左导航、右详情，导航的切页请求下一帧由详情区执行。
 		ui.Row().Key("test-settings-split").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			ui.Column().Key("test-settings-nav").Style(ui.Style{Width: 300, Height: style.Fill}).Children(func() {
@@ -702,7 +703,7 @@ func TestSettingsNav_SearchSwitchUsesLazyLoad(t *testing.T) {
 	}, 1200, 1600)
 	tt.Frame()
 
-	st.navSearch = "模型"
+	st.navSearch.Set("模型")
 	tt.Frame() // 导航把当前页（关于）过滤掉，请求切到第一个可见页
 	tt.Frame() // 详情区渲染前执行切页
 	st.mu.Lock()
@@ -714,7 +715,7 @@ func TestSettingsNav_SearchSwitchUsesLazyLoad(t *testing.T) {
 	if loaded {
 		t.Fatal("切到模型页时应重置懒加载状态（走 selectSettingsPage），实际仍是已加载")
 	}
-	if st.navSearch != "模型" {
-		t.Fatalf("切页不应清掉搜索词，实际 %q", st.navSearch)
+	if got := st.navSearch.Peek(); got != "模型" {
+		t.Fatalf("切页不应清掉搜索词，实际 %q", got)
 	}
 }

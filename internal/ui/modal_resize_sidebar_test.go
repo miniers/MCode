@@ -10,7 +10,7 @@ func TestSidebarSmallDialogs_Resize(t *testing.T) {
 	for _, tc := range []struct {
 		name, key, card string
 		open            func(*chatState)
-		render          func(*ui.Context, *chatState)
+		render          func(*chatState)
 	}{
 		{"rename", modalDragRenameThread, "modal-rename-card", func(s *chatState) { s.renameModalOpen = true }, renderRenameThreadModal},
 		{"worktree", modalDragWorktreeMove, "modal-worktree-move-card", func(s *chatState) { getWorktreeUIState(s).moveOpen = true }, renderWorktreeMoveModal},
@@ -30,9 +30,9 @@ func TestSidebarSmallDialogs_Resize(t *testing.T) {
 				t.Fatal("未找到缩放抓手")
 			}
 			x, y := initial.X+initial.W-4, initial.Y+initial.H-4
-			tt.Press(x, y)
-			tt.Move(x+30, y+30)
-			tt.Release(x+30, y+30)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: x + 30, Y: y + 30})
+			tt.Release(ui.Point{X: x + 30, Y: y + 30})
 			tt.Frame()
 			larger, ok := tt.Find(tc.card)
 			if !ok || larger.W <= initial.W || larger.H <= initial.H {
@@ -41,6 +41,7 @@ func TestSidebarSmallDialogs_Resize(t *testing.T) {
 			tt.Key(0, ui.KeyEscape)
 			tt.Frame()
 			tc.open(s)
+			s.invalidate()
 			tt.Frame()
 			reopened, ok := tt.Find(tc.card)
 			if !ok || reopened.W != initial.W || reopened.H != initial.H {

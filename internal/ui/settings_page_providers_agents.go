@@ -1262,71 +1262,73 @@ func renderProviderRowIcon(id string, size float32) {
 // renderProviderBalancePanel 渲染余额面板：预付费余额与额度窗口。
 // claude/codex/agy 的额度窗口已在各自展开区渲染，这里不重复展示；两者都没有时不渲染。
 func renderProviderBalancePanel(st *SettingsState, id string) {
-	st.mu.Lock()
-	var credits ProviderCredits
-	hasCredits := false
-	if st.providerRows.credits != nil {
-		credits, hasCredits = st.providerRows.credits[id]
-	}
-	var quotaWindows []ProviderQuotaWindow
-	if st.providerRows.quota != nil {
-		quotaWindows = st.providerRows.quota[id]
-	}
-	quotaErr := st.providerRows.quotaErr[id]
-	plan := ""
-	if st.providerRows.account != nil {
-		plan = st.providerRows.account[id].Plan
-	}
-	loading := st.providerRows.loading
-	st.mu.Unlock()
-
-	showQuota := len(quotaWindows) > 0 && id != "claude" && id != "codex" && id != "agy"
-	if !hasCredits && !showQuota {
-		return
-	}
-
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if hasCredits {
-		amount := strings.TrimSpace(credits.AmountText)
-		if amount == "" {
-			amount = strings.TrimSpace(fmt.Sprintf("%.2f %s", credits.Total, credits.Currency))
+	ui.Dynamic(func() {
+		st.track()
+		st.mu.Lock()
+		var credits ProviderCredits
+		hasCredits := false
+		if st.providerRows.credits != nil {
+			credits, hasCredits = st.providerRows.credits[id]
 		}
-		depleted := credits.Depleted()
-		renderSettingRow("row-provider-balance", locale.T("setExtBalance"), func() {
-			ui.Row().Key("balance-" + id).
-				Style(ui.Style{Align: style.Center, Gap: Space3}).
-				Children(func() {
-					amountColor := ThemePrimaryText()
-					if depleted {
-						amountColor = ThemeWarning()
-					}
-					ui.Text(amount).
-						Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: amountColor})
-					if depleted {
-						ui.Row().Key("badge-balance-depleted-" + id).
-							Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeWarning().Alpha(0.12)}).
-							Children(func() {
-								ui.Text(locale.T("setExtLowBalance")).
-									Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeWarning()})
-							})
-					}
-				})
-		})
-	}
+		var quotaWindows []ProviderQuotaWindow
+		if st.providerRows.quota != nil {
+			quotaWindows = st.providerRows.quota[id]
+		}
+		quotaErr := st.providerRows.quotaErr[id]
+		plan := ""
+		if st.providerRows.account != nil {
+			plan = st.providerRows.account[id].Plan
+		}
+		loading := st.providerRows.loading
+		st.mu.Unlock()
 
-	if showQuota {
-		limits := make([]planLimit, 0, len(quotaWindows))
-		for _, w := range quotaWindows {
-			limits = append(limits, planLimit{
-				Label:       w.Label,
-				UsedPercent: w.UsedPercent,
-				ResetsAt:    w.ResetsAt,
-				RefreshedAt: w.ReadAt,
+		showQuota := len(quotaWindows) > 0 && id != "claude" && id != "codex" && id != "agy"
+		if !hasCredits && !showQuota {
+			return
+		}
+
+		if hasCredits {
+			amount := strings.TrimSpace(credits.AmountText)
+			if amount == "" {
+				amount = strings.TrimSpace(fmt.Sprintf("%.2f %s", credits.Total, credits.Currency))
+			}
+			depleted := credits.Depleted()
+			renderSettingRow("row-provider-balance", locale.T("setExtBalance"), func() {
+				ui.Row().Key("balance-" + id).
+					Style(ui.Style{Align: style.Center, Gap: Space3}).
+					Children(func() {
+						amountColor := ThemePrimaryText()
+						if depleted {
+							amountColor = ThemeWarning()
+						}
+						ui.Text(amount).
+							Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: amountColor})
+						if depleted {
+							ui.Row().Key("badge-balance-depleted-" + id).
+								Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeWarning().Alpha(0.12)}).
+								Children(func() {
+									ui.Text(locale.T("setExtLowBalance")).
+										Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeWarning()})
+								})
+						}
+					})
 			})
 		}
-		withPlanLimitsErr(limits, quotaErr)
-		renderPlanLimitsView("balance-limits-"+id, plan, limits, 0, loading)
-	}
+
+		if showQuota {
+			limits := make([]planLimit, 0, len(quotaWindows))
+			for _, w := range quotaWindows {
+				limits = append(limits, planLimit{
+					Label:       w.Label,
+					UsedPercent: w.UsedPercent,
+					ResetsAt:    w.ResetsAt,
+					RefreshedAt: w.ReadAt,
+				})
+			}
+			withPlanLimitsErr(limits, quotaErr)
+			renderPlanLimitsView("balance-limits-"+id, plan, limits, 0, loading)
+		}
+	})
 }
 
 // renderProviderCLIExpanded 渲染 CLI harness 展开区：启用开关、可执行文件路径、
@@ -1347,20 +1349,9 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 		visionValue = st.providerRows.visionDraft[id]
 	}
 	saving := st.providerRows.saving != nil && st.providerRows.saving[id]
-	binSaved := time.Since(st.providerRows.savedAt[id+":bin"]) < 1500*time.Millisecond
-	visionSaved := time.Since(st.providerRows.savedAt[id+":vision"]) < 1500*time.Millisecond
-	saveErr := ""
-	if st.providerRows.saveErr != nil {
-		saveErr = st.providerRows.saveErr[id]
-	}
 	var ver ProviderVersionInfo
 	if st.providerRows.versions != nil {
 		ver = st.providerRows.versions[id]
-	}
-	updateBusy := st.providerRows.updateBusy != nil && st.providerRows.updateBusy[id]
-	updateMsg := ""
-	if st.providerRows.updateMsg != nil {
-		updateMsg = st.providerRows.updateMsg[id]
 	}
 	var acc ProviderAccountInfo
 	hasAccount := false
@@ -1371,7 +1362,6 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 
 	name := providerRowName(st, id)
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !accountSection {
 		if providerNeedsRestart(id) {
 			ui.Column().Key("provider-restart-hint-" + id).Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX)}).Tooltip(locale.T("setExtRestartRequiredTip")).Children(func() {
@@ -1382,17 +1372,44 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 
 		// (b) 可执行文件路径：placeholder 显示自动检测到的路径，
 		// 输入值仍以用户填写为准，留空表示按检测链自动解析。
+		binSig := ui.NewSignal(binValue)
+		mountedBin := false
+		ui.Watch(func() string {
+			st.track()
+			st.mu.Lock()
+			v := ""
+			if st.providerRows.binDraft != nil {
+				v = st.providerRows.binDraft[id]
+			}
+			st.mu.Unlock()
+			return v
+		}, func(v, _ string) {
+			if !mountedBin {
+				mountedBin = true
+				return
+			}
+			if binSig.Peek() != v {
+				binSig.Set(v)
+			}
+		})
+		isBinSaveDisabled := func() bool {
+			st.track()
+			st.mu.Lock()
+			s := st.providerRows.saving != nil && st.providerRows.saving[id]
+			st.mu.Unlock()
+			return s || locked
+		}
 		renderSettingRow("row-provider-bin", locale.T("setExtExecutablePath"), func() {
 			ui.Row().Key("provider-bin-controls-" + id).
 				Style(ui.Style{Align: style.Center, Gap: Space3}).
 				Children(func() {
 					TextField(TextFieldProps{
 						Key:         "input-provider-bin-" + id,
-						Value:       &binValue,
+						Value:       binSig,
 						Label:       locale.T("setExtExecutablePathA11y", "name", name),
 						Placeholder: providerBinPlaceholder(ver),
 						Width:       280,
-						Disabled:    locked,
+						Disabled:    func() bool { return locked },
 						ReadOnly:    locked,
 						OnChange: func(text string) {
 							st.mu.Lock()
@@ -1406,28 +1423,30 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 
 					saveBtn := ui.ButtonBase().Key("btn-provider-bin-save-" + id).
 						Label(locale.T("commonSave")).
-						Disabled(saving || locked).
-						Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-							settingsPillPadX, Space4), Background: ThemeHover()})
-					// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-					scale := motionPressScale(saveBtn, "button-press-scale", !saving && !locked && saveBtn.Pressed())
-					// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-					saveBtn.Scale(scale, scale)
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-					if saveBtn.Hovered() {
-						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						saveBtn.Background(ThemeOverlay(0.15))
-					}
-					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-					if saveBtn.Clicked() && !saving && !locked {
-						saveProviderRowBin(st, id)
-					}
+						Disabled(isBinSaveDisabled).
+						Style(ui.Style{
+							Radius:     RadiusSM,
+							Padding:    style.Pad(settingsPillPadX, Space4),
+							Background: ThemeHover(),
+							Hover:      &ui.Style{Background: ThemeOverlay(0.15)},
+							Pressed:    &ui.Style{Pose: style.Pose{Scale: buttonPressScale}},
+						}.With(motionPressScale(false))).
+						OnClick(func() {
+							if !isBinSaveDisabled() {
+								saveProviderRowBin(st, id)
+							}
+						})
 					saveBtn.Children(func() {
-						label := locale.T("commonSave")
-						if binSaved {
-							label = locale.T("setExtSaved")
-						}
-						ui.Text(label).
+						ui.Text(func() string {
+							st.track()
+							st.mu.Lock()
+							saved := time.Since(st.providerRows.savedAt[id+":bin"]) < 1500*time.Millisecond
+							st.mu.Unlock()
+							if saved {
+								return locale.T("setExtSaved")
+							}
+							return locale.T("commonSave")
+						}).
 							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
 					})
 				})
@@ -1452,17 +1471,44 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 
 			renderSettingsDivider("div-provider-pi-vision-" + id)
 
+			visionSig := ui.NewSignal(visionValue)
+			mountedVision := false
+			ui.Watch(func() string {
+				st.track()
+				st.mu.Lock()
+				v := ""
+				if st.providerRows.visionDraft != nil {
+					v = st.providerRows.visionDraft[id]
+				}
+				st.mu.Unlock()
+				return v
+			}, func(v, _ string) {
+				if !mountedVision {
+					mountedVision = true
+					return
+				}
+				if visionSig.Peek() != v {
+					visionSig.Set(v)
+				}
+			})
+			isVisionSaveDisabled := func() bool {
+				st.track()
+				st.mu.Lock()
+				s := st.providerRows.saving != nil && st.providerRows.saving[id]
+				st.mu.Unlock()
+				return s || locked
+			}
 			renderSettingRow("row-provider-pi-vision", locale.T("setExtPiVisionModel"), func() {
 				ui.Row().Key("provider-vision-controls-" + id).
 					Style(ui.Style{Align: style.Center, Gap: Space3}).
 					Children(func() {
 						TextField(TextFieldProps{
 							Key:         "input-provider-vision-" + id,
-							Value:       &visionValue,
+							Value:       visionSig,
 							Label:       locale.T("setExtPiVisionModelA11y", "name", name),
 							Placeholder: "provider/model",
 							Width:       280,
-							Disabled:    locked,
+							Disabled:    func() bool { return locked },
 							ReadOnly:    locked,
 							OnChange: func(text string) {
 								st.mu.Lock()
@@ -1476,27 +1522,30 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 
 						saveBtn := ui.ButtonBase().Key("btn-provider-vision-save-" + id).
 							Label(locale.T("setExtSaveVisionModel")).
-							Disabled(saving || locked).
-							Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-								settingsPillPadX, Space4), Background: ThemeHover()})
-						// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-						scale := motionPressScale(saveBtn, "button-press-scale", !saving && !locked && saveBtn.Pressed())
-						saveBtn.Scale(scale, scale)
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-						if saveBtn.Hovered() {
-							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							saveBtn.Background(ThemeOverlay(0.15))
-						}
-						// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-						if saveBtn.Clicked() && !saving && !locked {
-							saveProviderRowVision(st, id)
-						}
+							Disabled(isVisionSaveDisabled).
+							Style(ui.Style{
+								Radius:     RadiusSM,
+								Padding:    style.Pad(settingsPillPadX, Space4),
+								Background: ThemeHover(),
+								Hover:      &ui.Style{Background: ThemeOverlay(0.15)},
+								Pressed:    &ui.Style{Pose: style.Pose{Scale: buttonPressScale}},
+							}.With(motionPressScale(false))).
+							OnClick(func() {
+								if !isVisionSaveDisabled() {
+									saveProviderRowVision(st, id)
+								}
+							})
 						saveBtn.Children(func() {
-							label := locale.T("commonSave")
-							if visionSaved {
-								label = locale.T("setExtSaved")
-							}
-							ui.Text(label).
+							ui.Text(func() string {
+								st.track()
+								st.mu.Lock()
+								saved := time.Since(st.providerRows.savedAt[id+":vision"]) < 1500*time.Millisecond
+								st.mu.Unlock()
+								if saved {
+									return locale.T("setExtSaved")
+								}
+								return locale.T("commonSave")
+							}).
 								Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
 						})
 					})
@@ -1527,45 +1576,53 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 					ui.Row().Key("provider-version-actions-" + id).
 						Style(ui.Style{Align: style.Center, Gap: Space3}).
 						Children(func() {
-							checkBtn := ui.ButtonBase().Key("btn-provider-check-update-" + id).
-								Label(locale.T("setExtCheckUpdate")).
-								Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-									settingsPillPadX, Space4), Background: ThemeHover()})
-							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-							if updateBusy {
-								checkBtn.Disabled(true)
-							} else if checkBtn.Hovered() {
-								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-								checkBtn.Background(ThemeOverlay(0.12))
-							}
-							// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-							if checkBtn.Clicked() && !updateBusy {
-								st.checkProviderUpdate(id)
-							}
-							checkBtn.Children(func() {
-								label := locale.T("setExtCheckUpdate")
-								if updateBusy {
-									label = locale.T("setExtCheckingUpdates")
+							ui.Dynamic(func() {
+								st.track()
+								st.mu.Lock()
+								curBusy := st.providerRows.updateBusy != nil && st.providerRows.updateBusy[id]
+								curMsg := ""
+								if st.providerRows.updateMsg != nil {
+									curMsg = st.providerRows.updateMsg[id]
 								}
-								ui.Text(label).
-									Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
-							})
+								st.mu.Unlock()
+								checkBtn := ui.ButtonBase().Key("btn-provider-check-update-" + id).
+									Label(locale.T("setExtCheckUpdate")).
+									Disabled(curBusy).
+									Style(ui.Style{
+										Radius:     RadiusSM,
+										Padding:    style.Pad(settingsPillPadX, Space4),
+										Background: ThemeHover(),
+										Hover:      &ui.Style{Background: ThemeOverlay(0.12)},
+									}).
+									OnClick(func() {
+										if !curBusy {
+											st.checkProviderUpdate(id)
+										}
+									})
+								checkBtn.Children(func() {
+									label := locale.T("setExtCheckUpdate")
+									if curBusy {
+										label = locale.T("setExtCheckingUpdates")
+									}
+									ui.Text(label).
+										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+								})
 
-							if updateMsg != "" {
-								msgColor := ThemeSecondaryText()
-								if strings.Contains(updateMsg, "失败") || strings.Contains(strings.ToLower(updateMsg), "error") || strings.Contains(strings.ToLower(updateMsg), "failed") {
-									msgColor = ThemeDanger()
-								} else if strings.Contains(updateMsg, "新版本") || strings.Contains(strings.ToLower(updateMsg), "update available") {
-									msgColor = ThemeAccent()
+								if curMsg != "" {
+									msgColor := ThemeSecondaryText()
+									if strings.Contains(curMsg, "失败") || strings.Contains(strings.ToLower(curMsg), "error") || strings.Contains(strings.ToLower(curMsg), "failed") {
+										msgColor = ThemeDanger()
+									} else if strings.Contains(curMsg, "新版本") || strings.Contains(strings.ToLower(curMsg), "update available") {
+										msgColor = ThemeAccent()
+									}
+									ui.Text(curMsg).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: msgColor})
 								}
-								ui.Text(updateMsg).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: msgColor})
-							}
+							})
 						})
 				})
 		})
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if accountSection {
 		// (e) droid 认证方式（网页登录 / API Key）
 		if id == "droid" {
@@ -1608,16 +1665,15 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 							settingStatus("provider-copilot-login-status-"+id, locale.T("setExtCopilotNotSignedIn"))
 							loginBtn := ui.ButtonBase().Key("btn-provider-copilot-login").
 								Label(locale.T("setExtSignInInTerminal")).
-								Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-									settingsPillPadX, Space4), Background: ThemeHover()})
-							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-							if loginBtn.Hovered() {
-								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-								loginBtn.Background(ThemeOverlay(0.15))
-							}
-							loginBtn.OnClick(func() {
-								launchProviderTerminalAction(st, "copilot", "login")
-							})
+								Style(ui.Style{
+									Radius:     RadiusSM,
+									Padding:    style.Pad(settingsPillPadX, Space4),
+									Background: ThemeHover(),
+									Hover:      &ui.Style{Background: ThemeOverlay(0.15)},
+								}).
+								OnClick(func() {
+									launchProviderTerminalAction(st, "copilot", "login")
+								})
 							loginBtn.Children(func() {
 								ui.Text(locale.T("setExtSignInInTerminal")).
 									Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
@@ -1631,14 +1687,24 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 		renderProviderAccountsSection(st, id)
 	}
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if !accountSection && saveErr != "" {
-		ui.Row().Key("row-provider-save-err-" + id).
-			Style(ui.Style{Padding: style.Pad(0, settingsRowPadX)}).
-			Children(func() {
-				ui.Text(saveErr).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-			})
+	if !accountSection {
+		ui.Dynamic(func() {
+			st.track()
+			st.mu.Lock()
+			errStr := ""
+			if st.providerRows.saveErr != nil {
+				errStr = st.providerRows.saveErr[id]
+			}
+			st.mu.Unlock()
+			if errStr != "" {
+				ui.Row().Key("row-provider-save-err-" + id).
+					Style(ui.Style{Padding: style.Pad(0, settingsRowPadX)}).
+					Children(func() {
+						ui.Text(errStr).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+					})
+			}
+		})
 	}
 }
 
@@ -1670,135 +1736,142 @@ func renderProvidersCard(st *SettingsState, lib *modelsLibraryView) {
 			win.OnFocus(st.recheckProvidersOnFocus)
 		}
 	}
-	st.mu.Lock()
-	load := !st.providerRows.loaded && !st.providerRows.loading
-	loadErr := st.providerRows.loadErr
-	st.mu.Unlock()
-	if load {
-		st.loadProviderRows()
-	}
-	agents := cliProviderListEntries(st, lib)
-	api := apiProviderListEntries(st)
-	st.mu.Lock()
-	presetErr := st.presets.saveErr
-	endpointsErr := st.endpoints.err
-	st.mu.Unlock()
-	for i := range api {
-		if api[i].Kind == "preset" {
-			switch api[i].ID {
-			case "anthropic", "deepseek", "zai", "z.ai", "meta", "openai":
-				api[i].Name = providerRowName(st, api[i].ID)
+	ui.Dynamic(func() {
+		st.track()
+		st.mu.Lock()
+		load := !st.providerRows.loaded && !st.providerRows.loading
+		loadErr := st.providerRows.loadErr
+		st.mu.Unlock()
+		if load {
+			st.loadProviderRows()
+		}
+		agents := cliProviderListEntries(st, lib)
+		api := apiProviderListEntries(st)
+		st.mu.Lock()
+		presetErr := st.presets.saveErr
+		endpointsErr := st.endpoints.err
+		st.mu.Unlock()
+		for i := range api {
+			if api[i].Kind == "preset" {
+				switch api[i].ID {
+				case "anthropic", "deepseek", "zai", "z.ai", "meta", "openai":
+					api[i].Name = providerRowName(st, api[i].ID)
+				}
 			}
 		}
-	}
-	for _, entries := range [][]providerListEntry{agents, api} {
-		sort.SliceStable(entries, func(i, j int) bool {
-			if entries[i].Enabled != entries[j].Enabled {
-				return entries[i].Enabled
-			}
-			return entries[i].Name < entries[j].Name
-		})
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if loadErr != "" {
-		ui.Text(loadErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Margin: style.Pad(Space2, settingsRowPadX)})
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if endpointsErr != "" {
-		ui.Row().Key("row-providers-endpoints-err").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-				Space2, settingsRowPadX), Align: style.Center, Gap: Space3}).
-			Children(func() {
-				ui.Text(endpointsErr).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Grow: 1})
-				Button(ButtonOpts{
-					Key:     "btn-providers-endpoints-retry",
-					Text:    locale.T("commonRetry"),
-					Label:   locale.T("commonRetry"),
-					Variant: ButtonSecondary,
-					Size:    ControlSM,
-					OnClick: func() { retryCustomEndpointsLoad(st) },
-				})
+		for _, entries := range [][]providerListEntry{agents, api} {
+			sort.SliceStable(entries, func(i, j int) bool {
+				if entries[i].Enabled != entries[j].Enabled {
+					return entries[i].Enabled
+				}
+				return entries[i].Name < entries[j].Name
 			})
-	}
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	for groupIndex, group := range []struct {
-		title   string
-		entries []providerListEntry
-	}{{locale.T("setExtAgents"), agents}, {"API Key", api}} {
-		renderSkillGroupTitle(group.title)
-		if groupIndex == 1 && presetErr != "" {
-			ui.Text(presetErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Margin: style.Pad(Space2, settingsRowPadX)})
 		}
-		for i, entry := range group.entries {
-			if i > 0 {
-				renderSettingsDivider(fmt.Sprintf("div-provider-list-%d-%d", groupIndex, i))
+		if loadErr != "" {
+			ui.Text(loadErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Margin: style.Pad(Space2, settingsRowPadX)})
+		}
+		if endpointsErr != "" {
+			ui.Row().Key("row-providers-endpoints-err").
+				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+					Space2, settingsRowPadX), Align: style.Center, Gap: Space3}).
+				Children(func() {
+					ui.Text(endpointsErr).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Grow: 1})
+					Button(ButtonOpts{
+						Key:     "btn-providers-endpoints-retry",
+						Text:    locale.T("commonRetry"),
+						Label:   locale.T("commonRetry"),
+						Variant: ButtonSecondary,
+						Size:    ControlSM,
+						OnClick: func() { retryCustomEndpointsLoad(st) },
+					})
+				})
+		}
+		for groupIndex, group := range []struct {
+			title   string
+			entries []providerListEntry
+		}{{locale.T("setExtAgents"), agents}, {"API Key", api}} {
+			renderSkillGroupTitle(group.title)
+			if groupIndex == 1 && presetErr != "" {
+				ui.Text(presetErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Margin: style.Pad(Space2, settingsRowPadX)})
 			}
-			e := entry
-			rowKey := "provider-row-" + e.Kind + "-" + e.ID
-			row := applySettingsRowFocus(ui.Row().Key(rowKey).
-				Label(e.Name).Style(ui.Style{Padding: style.Pad(Space3, settingsRowPadX), MinHeight: style.Px(settingsRowMinHeight), Align: style.Center, Gap: Space4, Width: style.Fill, Cursor: style.CursorPointer}).Focusable(), rowKey)
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			if row.Hovered() {
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				row.Background(ThemeHover())
-			}
-			focusRing(row)
-			childClicked := false
-			row.Children(func() {
-				renderProviderRowIcon(e.ID, 16)
-				ui.Text(e.Name).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
-				ui.Box().Key("provider-list-spacer-" + e.Kind + "-" + e.ID).Style(ui.Style{Grow: 1})
-				ui.Text(e.Status).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
-				if e.Kind == "cli" {
-					if route, known := magpieAgentRouteValue(st, e.ID); known && (route == locale.T("setExtMagpieRouteMcode") || route == locale.T("setExtMagpieRouteGlobal")) {
-						ui.Text(locale.T("setExtRouteMagpieBadge")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
-					}
+			for i, entry := range group.entries {
+				if i > 0 {
+					renderSettingsDivider(fmt.Sprintf("div-provider-list-%d-%d", groupIndex, i))
 				}
-				if e.Locked {
-					ui.Text(locale.T("setExtLocked")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
-				}
-				if e.CanToggle {
-					value := e.Enabled
-					if e.Locked {
-						SwitchDisabled("sw-provider-list-"+e.Kind+"-"+e.ID, value, locale.T("setExtEnableItem", "name", e.Name))
-					} else {
-						sw := Switch("sw-provider-list-"+e.Kind+"-"+e.ID, &value, locale.T("setExtEnableItem", "name", e.Name), func(on bool) {
-							childClicked = true
-							if e.Toggle != nil {
-								e.Toggle(on)
-							}
-						})
-						if e.Kind == "cli" && providerNeedsRestart(e.ID) {
-							sw.Tooltip(locale.T("setExtRestartAppRequiredTip"))
+				e := entry
+				rowKey := "provider-row-" + e.Kind + "-" + e.ID
+				row := applySettingsRowFocus(ui.Row().Key(rowKey).
+					Label(e.Name).
+					Style(ui.Style{
+						Padding:   style.Pad(Space3, settingsRowPadX),
+						MinHeight: style.Px(settingsRowMinHeight),
+						Align:     style.Center,
+						Gap:       Space4,
+						Width:     style.Fill,
+						Cursor:    style.CursorPointer,
+						Hover:     &ui.Style{Background: ThemeHover()},
+					}).Focusable(), rowKey)
+				focusRing(row)
+				var childClickAt time.Time
+				row.Children(func() {
+					renderProviderRowIcon(e.ID, 16)
+					ui.Text(e.Name).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
+					ui.Box().Key("provider-list-spacer-" + e.Kind + "-" + e.ID).Style(ui.Style{Grow: 1})
+					ui.Text(e.Status).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+					if e.Kind == "cli" {
+						if route, known := magpieAgentRouteValue(st, e.ID); known && (route == locale.T("setExtMagpieRouteMcode") || route == locale.T("setExtMagpieRouteGlobal")) {
+							ui.Text(locale.T("setExtRouteMagpieBadge")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
 						}
 					}
-				}
-				ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
-			})
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if row.Clicked() && !childClicked {
-				openProviderSheet(st, e.Kind, e.ID)
+					if e.Locked {
+						ui.Text(locale.T("setExtLocked")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+					}
+					if e.CanToggle {
+						valueSig := ui.NewSignal(e.Enabled)
+						if e.Locked {
+							SwitchDisabled("sw-provider-list-"+e.Kind+"-"+e.ID, valueSig, locale.T("setExtEnableItem", "name", e.Name))
+						} else {
+							sw := Switch("sw-provider-list-"+e.Kind+"-"+e.ID, valueSig, locale.T("setExtEnableItem", "name", e.Name), func(on bool) {
+								childClickAt = time.Now()
+								if e.Toggle != nil {
+									e.Toggle(on)
+								}
+							})
+							if e.Kind == "cli" && providerNeedsRestart(e.ID) {
+								sw.Tooltip(locale.T("setExtRestartAppRequiredTip"))
+							}
+						}
+					}
+					ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+				})
+				row.OnClick(func() {
+					if time.Since(childClickAt) > 50*time.Millisecond {
+						openProviderSheet(st, e.Kind, e.ID)
+					}
+				})
 			}
 		}
-	}
-	if len(agents)+len(api) > 0 || loadErr != "" || endpointsErr != "" {
-		renderSettingsDivider("div-provider-add")
-	}
-	row := applySettingsRowFocus(ui.Row().Key("row-provider-add").Label(locale.T("setExtAddProvider")).Style(ui.Style{Padding: style.Pad(Space3, settingsRowPadX), MinHeight: style.Px(settingsRowMinHeight), Align: style.Center, Width: style.Fill, Cursor: style.CursorPointer}).Focusable(), "row-provider-add")
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if row.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(ThemeHover())
-	}
-	focusRing(row)
-	row.Children(func() {
-		ui.Text(locale.T("setExtAddProvider")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
-		ui.Box().Key("provider-add-spacer").Style(ui.Style{Grow: 1})
-		ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
-	})
-	row.OnClick(func() {
-		openSettingsSheet(st, "provider-add", "")
+		if len(agents)+len(api) > 0 || loadErr != "" || endpointsErr != "" {
+			renderSettingsDivider("div-provider-add")
+		}
+		row := applySettingsRowFocus(ui.Row().Key("row-provider-add").Label(locale.T("setExtAddProvider")).Style(ui.Style{
+			Padding:   style.Pad(Space3, settingsRowPadX),
+			MinHeight: style.Px(settingsRowMinHeight),
+			Align:     style.Center,
+			Width:     style.Fill,
+			Cursor:    style.CursorPointer,
+			Hover:     &ui.Style{Background: ThemeHover()},
+		}).Focusable(), "row-provider-add")
+		focusRing(row)
+		row.Children(func() {
+			ui.Text(locale.T("setExtAddProvider")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+			ui.Box().Key("provider-add-spacer").Style(ui.Style{Grow: 1})
+			ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+		})
+		row.OnClick(func() {
+			openSettingsSheet(st, "provider-add", "")
+		})
 	})
 }
 
@@ -1871,32 +1944,31 @@ func cliProviderSheetSections(st *SettingsState, id string, lib *modelsLibraryVi
 			Title: locale.T("setExtModelsTab"),
 			Render: func(st *SettingsState) {
 				renderSettingsSection("sec-provider-models", "", func() {
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if routeAgent {
-						value, known := magpieAgentRouteValue(st, id)
-						if !known {
-							value = "…"
-						}
 						renderSettingRow("row-provider-magpie", locale.T("setExtMagpieIntegration"), func() {
 							btn := ui.ButtonBase().Key("row-provider-magpie-open").
 								Label(locale.T("setExtMagpieIntegration")).
-								Style(ui.Style{Padding: style.Pad(Space1, Space2), Radius: RadiusSM})
-							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-							if btn.Hovered() {
-								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-								btn.Background(ThemeHover())
-							} else {
-								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-								btn.Background(style.Transparent)
-							}
-							btn.OnClick(func() {
-								openMagpieSettingsPage(st)
-							})
+								Style(ui.Style{
+									Padding:    style.Pad(Space1, Space2),
+									Radius:     RadiusSM,
+									Background: style.Transparent,
+									Hover:      &ui.Style{Background: ThemeHover()},
+								}).
+								OnClick(func() {
+									openMagpieSettingsPage(st)
+								})
 							btn.Children(func() {
 								ui.Row().Key("row-provider-magpie-open-body").
 									Style(ui.Style{Align: style.Center, Gap: Space1}).
 									Children(func() {
-										ui.Text(value).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+										ui.Text(func() string {
+											st.track()
+											v, known := magpieAgentRouteValue(st, id)
+											if !known {
+												return "…"
+											}
+											return v
+										}).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 										ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
 									})
 							})
@@ -1906,7 +1978,6 @@ func cliProviderSheetSections(st *SettingsState, id string, lib *modelsLibraryVi
 						renderSettingRow("provider-models-empty", locale.T("setExtNoModels"), func() {})
 						return
 					}
-					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for i, model := range view.models.Models {
 						if i > 0 {
 							renderSettingsDivider(fmt.Sprintf("div-provider-model-%d", i))
@@ -2006,13 +2077,16 @@ func renderProviderTrayQuotaRowLocked(st *SettingsState, id string, locked bool)
 	shown := trayQuotaShown(st.cfg, id)
 	st.mu.Unlock()
 	renderSettingRow("row-provider-tray-quota", locale.T("setExtMenuBarQuota"), func() {
-		if locked {
-			SwitchDisabled("sw-tray-quota-"+id, shown, locale.T("setExtShowMenuBarQuotaA11y")).Style(ui.Style{NoShrink: true})
-		} else {
-			Switch("sw-tray-quota-"+id, &shown, locale.T("setExtShowMenuBarQuotaA11y"), func(on bool) {
-				setTrayQuotaShown(st, id, on)
-			}).Style(ui.Style{NoShrink: true})
-		}
+		shownSig := ui.NewSignal(shown)
+		ui.Box().Key("sw-tray-quota-wrap-" + id).Style(ui.Style{NoShrink: true}).Children(func() {
+			if locked {
+				SwitchDisabled("sw-tray-quota-"+id, shownSig, locale.T("setExtShowMenuBarQuotaA11y"))
+			} else {
+				Switch("sw-tray-quota-"+id, shownSig, locale.T("setExtShowMenuBarQuotaA11y"), func(on bool) {
+					setTrayQuotaShown(st, id, on)
+				})
+			}
+		})
 	})
 }
 
@@ -2069,19 +2143,18 @@ func renderProviderCheckUpdateRow(st *SettingsState, id string, updateBusy bool,
 		Children(func() {
 			checkBtn := ui.ButtonBase().Key("btn-check-update-" + id).
 				Label(locale.T("setExtCheckUpdate")).
-				Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-					settingsPillPadX, Space4), Background: ThemeHover()})
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			if updateBusy {
-				checkBtn.Disabled(true)
-			} else if checkBtn.Hovered() {
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				checkBtn.Background(ThemeOverlay(0.12))
-			}
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if checkBtn.Clicked() && !updateBusy {
-				st.checkProviderUpdate(id)
-			}
+				Disabled(updateBusy).
+				Style(ui.Style{
+					Radius:     RadiusSM,
+					Padding:    style.Pad(settingsPillPadX, Space4),
+					Background: ThemeHover(),
+					Hover:      &ui.Style{Background: ThemeOverlay(0.12)},
+				}).
+				OnClick(func() {
+					if !updateBusy {
+						st.checkProviderUpdate(id)
+					}
+				})
 			checkBtn.Children(func() {
 				btnLabel := locale.T("setExtCheckUpdate")
 				if updateBusy {
@@ -2091,7 +2164,6 @@ func renderProviderCheckUpdateRow(st *SettingsState, id string, updateBusy bool,
 					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
 			})
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if updateMsg != "" {
 				msgColor := ThemeSecondaryText()
 				if updateMsg == locale.T("setExtUpdateCheckUnsupported") {
@@ -2118,15 +2190,33 @@ func renderProviderAccountTab(st *SettingsState, id string, view providerDetailS
 		renderProviderTrayQuotaRowLocked(st, id, locked)
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if len(view.quota) == 0 && view.quotaErr != "" {
-		ui.Column().Key("provider-quota-status-" + id).Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX)}).Children(func() {
-			renderUsageStatusLine(usageStatusForData(view.quotaErr, false, time.Time{}, time.Now()), 11)
-		})
-	}
+	ui.Dynamic(func() {
+		st.track()
+		st.mu.Lock()
+		quota := st.providerRows.quota[id]
+		quotaErr := st.providerRows.quotaErr[id]
+		loading := st.providerRows.loading
+		st.mu.Unlock()
+		if len(quota) == 0 && len(view.quota) > 0 {
+			quota = view.quota
+		}
+		if quotaErr == "" {
+			quotaErr = view.quotaErr
+		}
+		if !loading {
+			loading = view.loading
+		}
+		if len(quota) == 0 && quotaErr != "" {
+			ui.Column().Key("provider-quota-status-" + id).Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX)}).Children(func() {
+				renderUsageStatusLine(usageStatusForData(quotaErr, false, time.Time{}, time.Now()), 11)
+			})
+		}
+		if !isCLIProviderID(id) {
+			// (a) 限额面板
+			renderProviderQuotaPanel(st, id, quota, quotaErr, loading)
+		}
+	})
 	if !isCLIProviderID(id) {
-		// (a) 限额面板
-		renderProviderQuotaPanel(st, id, view.quota, view.quotaErr, view.loading)
 		// (c) 多账号区
 		renderProviderAccountsSection(st, id)
 	}
@@ -2155,47 +2245,49 @@ func renderProviderAccountsSection(st *SettingsState, id string) {
 		return
 	}
 
-	st.mu.Lock()
-	var acc ProviderAccountInfo
-	hasAcc := false
-	if st.providerRows.account != nil {
-		acc, hasAcc = st.providerRows.account[id]
-	}
-	st.mu.Unlock()
+	ui.Dynamic(func() {
+		st.track()
+		st.mu.Lock()
+		var acc ProviderAccountInfo
+		hasAcc := false
+		if st.providerRows.account != nil {
+			acc, hasAcc = st.providerRows.account[id]
+		}
+		st.mu.Unlock()
 
-	if !hasAcc || (acc.Email == "" && acc.Plan == "") {
-		return
-	}
+		if !hasAcc || (acc.Email == "" && acc.Plan == "") {
+			return
+		}
 
-	ui.Column().Key("sec-accounts-" + id).Children(func() {
-		ui.Row().Key("row-acc-" + id).
-			Style(ui.Style{Padding: style.Pad(Space4, settingsRowPadX), Align: style.Center, Gap: Space4}).
-			Children(func() {
-				ui.Column().Key("col-acc-info-" + id).
-					Style(ui.Style{Grow: 1, Gap: Space0}).
-					Children(func() {
-						email := acc.Email
-						if email == "" {
-							email = locale.T("setExtConnected")
-						}
-						ui.Text(email).
-							Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
-						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-						if acc.Plan != "" {
-							ui.Text(acc.Plan).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
-						}
-					})
+		ui.Column().Key("sec-accounts-" + id).Children(func() {
+			ui.Row().Key("row-acc-" + id).
+				Style(ui.Style{Padding: style.Pad(Space4, settingsRowPadX), Align: style.Center, Gap: Space4}).
+				Children(func() {
+					ui.Column().Key("col-acc-info-" + id).
+						Style(ui.Style{Grow: 1, Gap: Space0}).
+						Children(func() {
+							email := acc.Email
+							if email == "" {
+								email = locale.T("setExtConnected")
+							}
+							ui.Text(email).
+								Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
+							if acc.Plan != "" {
+								ui.Text(acc.Plan).
+									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+							}
+						})
 
-				// 本机登录标签：这里的账号/套餐来自本机 Codex/Claude 登录，
-				// 与 Magpie 网关额度里的账号无关，不能看成同一个账号。
-				ui.Row().Key("badge-current-" + id).
-					Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeAccent().Alpha(0.12)}).
-					Children(func() {
-						ui.Text(locale.T("setExtLocalSignInBadge")).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeAccent()})
-					})
-			})
+					// 本机登录标签：这里的账号/套餐来自本机 Codex/Claude 登录，
+					// 与 Magpie 网关额度里的账号无关，不能看成同一个账号。
+					ui.Row().Key("badge-current-" + id).
+						Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeAccent().Alpha(0.12)}).
+						Children(func() {
+							ui.Text(locale.T("setExtLocalSignInBadge")).
+								Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeAccent()})
+						})
+				})
+		})
 	})
 }
 
@@ -2241,14 +2333,14 @@ func renderNativeProviderBinRow(st *SettingsState, id string) {
 }
 
 func renderNativeProviderBinInput(st *SettingsState, bin, key, label string, locked bool, onChange func(string)) {
-	draft := bin
+	draftSig := ui.NewSignal(bin)
 	TextField(TextFieldProps{
 		Key:         key,
-		Value:       &draft,
+		Value:       draftSig,
 		Label:       label,
 		Placeholder: locale.T("setExtBinPathEmptyPlaceholder"),
 		Width:       280,
-		Disabled:    locked,
+		Disabled:    func() bool { return locked },
 		ReadOnly:    locked,
 		OnChange:    onChange,
 		OnSubmit: func(string) {

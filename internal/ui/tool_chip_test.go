@@ -23,6 +23,7 @@ func TestConversationArrowsAnimate(t *testing.T) {
 			s := newChatState(NewFakeClient())
 			s.embeddedBee = true
 			view := func() {
+				s.bindUIContext(ui.Current())
 				if name == "group" {
 					renderToolGroupItem(s, []Message{{ID: "tool", ToolName: "read", ToolStatus: "completed"}}, "group", "", false)
 				} else {
@@ -69,16 +70,16 @@ func TestChatOverlaysReducedMotion(t *testing.T) {
 		t.Cleanup(func() { setChatSettings(s, nil) })
 		s.threads = []Thread{{ID: "t1", UpdatedAt: time.Now().Add(-2 * time.Hour)}}
 		s.threadUsage = ThreadUsage{Turns: map[int]TokenUsage{1: {Input: 180_000, ContextWindow: 200_000}}}
-		show := false
+		show := ui.NewSignal(false)
 		tt := ui.NewTesterWith(func() {
-			if show {
+			ui.Show(show, func() {
 				renderCompactSuggestionCard(s, "t1")
-			}
+			})
 		}, 800, 600, options)
 		tt.Frame()
-		show = true
+		show.Set(true)
 		tt.Frame()
-		if !tt.HasText("这个会话较长，继续之前要先压缩上下文吗？") || tt.FramePending() {
+		if !tt.HasText("这个会话较长，继续之前要先压缩上下文吗？") || tt.FrameRequested() {
 			t.Fatal("减少动效时压缩建议应立即出现且不请求帧")
 		}
 	})
@@ -93,9 +94,9 @@ func TestChatOverlaysReducedMotion(t *testing.T) {
 		t.Cleanup(s.close)
 		tt := ui.NewTesterWith(view, 1000, 700, options)
 		waitFor(t, tt, func() bool { return tt.HasText("消息-79") })
-		tt.Scroll(600, 300, 0, -3000)
+		tt.Scroll(ui.Point{X: 600, Y: 300}, 0, -3000)
 		tt.Frame()
-		if !tt.HasText("跳到最新") || tt.FramePending() {
+		if !tt.HasText("跳到最新") || tt.FrameRequested() {
 			t.Fatal("减少动效时跳到最新应立即出现且不请求帧")
 		}
 	})
@@ -109,6 +110,7 @@ func TestConversationArrowsReducedMotion(t *testing.T) {
 			s := newChatState(NewFakeClient())
 			s.embeddedBee = true
 			view := func() {
+				s.bindUIContext(ui.Current())
 				if name == "group" {
 					renderToolGroupItem(s, []Message{{ID: "tool", ToolName: "read", ToolStatus: "completed"}}, "group", "", false)
 				} else {
@@ -125,7 +127,7 @@ func TestConversationArrowsReducedMotion(t *testing.T) {
 			tester.Frame()
 			fresh := ui.NewTesterWith(view, 800, 600, options)
 			fresh.Frame()
-			if !bytes.Equal(tester.Image().Pix, fresh.Image().Pix) || tester.FramePending() {
+			if !bytes.Equal(tester.Image().Pix, fresh.Image().Pix) || tester.FrameRequested() {
 				t.Fatal("减少动效时展开应立即到达终态且不请求帧")
 			}
 		})
@@ -136,18 +138,21 @@ func TestToolDetailUnfoldMotion(t *testing.T) {
 	setAppReduceMotion(t, false)
 	s := newChatState(NewFakeClient())
 	m := Message{ID: "motion-tool", Role: "tool", ToolName: "read", ToolStatus: "completed", ToolInput: `{"path":"motion-detail-file"}`}
-	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 800, 600)
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderSingleToolItem(s, m)
+	}, 800, 600)
 	tt.Frame()
 	s.toggleToolChip(m, []Message{m})
 	tt.Frame()
 	tt.Advance(motionUnfold / 2)
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("展开时应请求动画帧")
 	}
 	tt.Advance(motionUnfold + time.Millisecond)
 	s.toggleToolChip(m, []Message{m})
 	tt.Frame()
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("收起时应请求动画帧")
 	}
 }
@@ -156,17 +161,18 @@ func TestChatFindReducedMotion(t *testing.T) {
 	setAppReduceMotion(t, true)
 	s := newChatState(NewFakeClient())
 	tester := ui.NewTesterWith(func() {
-		renderChatFindBar(s, "thread", 0, nil, nil)
+		s.bindUIContext(ui.Current())
+		renderChatFindBar(s, func() chatFindSnapshot { return chatFindSnapshot{threadID: "thread"} })
 	}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tester.Frame()
 	s.openChatFind()
 	tester.Frame()
-	if tester.FramePending() {
+	if tester.FrameRequested() {
 		t.Fatal("减少动效时查找条出现不应请求动画帧")
 	}
 	s.closeChatFind()
 	tester.Frame()
-	if tester.FramePending() {
+	if tester.FrameRequested() {
 		t.Fatal("减少动效时查找条消失不应请求动画帧")
 	}
 }

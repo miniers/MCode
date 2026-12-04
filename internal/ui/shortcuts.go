@@ -707,9 +707,9 @@ func dispatchActiveShortcut() (id string, index int, ok bool) {
 	shortcutOverridesMu.RLock()
 	list := registeredShortcutsList
 	shortcutOverridesMu.RUnlock()
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	// TODO(mygo 1.0): shortcuts_test.go 引用 dispatchActiveShortcut() (string, int, bool) 签名，暂不改为回调式 ui.Shortcut（测试同步调整前保留原签名）。
 	for _, s := range list {
-		// TODO(mygo 1.0): this handler changes id, index, ok, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		// TODO(mygo 1.0): 同上，shortcuts_test.go 依赖同步返回 (id, index, ok)，暂保留局部变量写入。
 		ui.Shortcut(s.mods, s.key, func() {
 			if !ok {
 				id, index, ok = matchShortcutIn(bindings, s.mods, s.key)

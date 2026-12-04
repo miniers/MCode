@@ -146,7 +146,7 @@ func TestSidebarStateGroupsLatchHoverKeepsRowInPlace(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到待悬停的空闲会话，texts: %q", tt.Texts())
 	}
-	tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+	tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 	tt.Frame()
 
 	// 指针停在行上时，会话从空闲变为待审批。
@@ -162,7 +162,7 @@ func TestSidebarStateGroupsLatchHoverKeepsRowInPlace(t *testing.T) {
 	}
 
 	// 指针移出列表后，重新归组，行进入顶部聚焦区（位于项目 A 标题行上方）。
-	tt.Move(900, 600)
+	tt.MoveTo(ui.Point{X: 900, Y: 600})
 	tt.Frame()
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()

@@ -106,8 +106,6 @@ type attachPreviewItem struct {
 	ArchiveExtracting bool
 }
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // attachmentPreviewState 是附件分类预览弹窗的运行时状态。
 type attachmentPreviewState struct {
 	mu                  sync.Mutex
@@ -125,8 +123,8 @@ type attachmentPreviewState struct {
 	renderedSwitchGen   uint64
 	mdSwitchGen         uint64
 	renderedMdSwitchGen uint64
-	codeList            ui.ListState
-	archiveList         ui.ListState
+	codeScroll          ui.ScrollState
+	archiveScroll       ui.ScrollState
 	bodyScroll          ui.ScrollState
 }
 
@@ -550,11 +548,9 @@ func openAttachmentPreviewForComposer(s *chatState, focusLocalID string, focusSn
 	st.mdRawMode = false
 	st.mdEditText = ""
 	st.switchGen++
-	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-	st.codeList = ui.ListState{}
-	st.archiveList = ui.ListState{}
-	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-	st.bodyScroll = ui.ScrollState{}
+	st.codeScroll = *ui.NewScrollState()
+	st.archiveScroll = *ui.NewScrollState()
+	st.bodyScroll = *ui.NewScrollState()
 	st.mu.Unlock()
 
 	ensureAttachmentPreviewItemReady(s, st, gen, focusIdx)
@@ -623,11 +619,9 @@ func openTimelineAttachmentPreview(s *chatState, threadID string, m Message, foc
 	st.mdRawMode = false
 	st.mdEditText = ""
 	st.switchGen++
-	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-	st.codeList = ui.ListState{}
-	st.archiveList = ui.ListState{}
-	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-	st.bodyScroll = ui.ScrollState{}
+	st.codeScroll = *ui.NewScrollState()
+	st.archiveScroll = *ui.NewScrollState()
+	st.bodyScroll = *ui.NewScrollState()
 	st.mu.Unlock()
 
 	ensureAttachmentPreviewItemReady(s, st, gen, focusIdx)
@@ -682,11 +676,9 @@ func stepAttachmentPreview(s *chatState, delta int) {
 	st.mdRawMode = false
 	st.mdEditText = ""
 	st.switchGen++
-	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-	st.codeList = ui.ListState{}
-	st.archiveList = ui.ListState{}
-	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-	st.bodyScroll = ui.ScrollState{}
+	st.codeScroll = *ui.NewScrollState()
+	st.archiveScroll = *ui.NewScrollState()
+	st.bodyScroll = *ui.NewScrollState()
 	gen := st.generation
 	idx := st.index
 	st.mu.Unlock()
@@ -712,8 +704,7 @@ func ensureAttachmentPreviewItemReady(s *chatState, st *attachmentPreviewState, 
 		}
 		if item.Kind == attachPreviewImage {
 			st.mu.Unlock()
-			// TODO(mygo 1.0): 等待 message_media.go 迁移：prefetchMessageMedia 的首个参数是 ui.Services，应删掉并改调 s.invalidate()
-			prefetchMessageMedia(s.uiContext(), s, item.ThreadID, item.MessageID, item.Media.ID, "full")
+			prefetchMessageMedia(s, item.ThreadID, item.MessageID, item.Media.ID, "full")
 			return
 		}
 		needLoad := !item.Loading && item.LoadErr == "" && item.Text == "" && item.SHA256 == "" && item.Size == 0 && !item.ArchiveLoaded
@@ -1193,46 +1184,94 @@ func renderAttachmentPreviewModal(s *chatState) {
 	if s == nil {
 		return
 	}
-	s.mu.Lock()
-	st := s.attachmentPreview
-	currentThreadID := s.selectedThreadID
-	sending := s.sending
-	s.mu.Unlock()
-	if st == nil {
-		return
+	openSig := ui.NewSignal(false)
+	ui.Watch(openSig.Get, func(v, prev bool) {
+		if !v && prev {
+			closeAttachmentPreview(s)
+		}
+	})
+	readState := func() (*attachmentPreviewState, attachPreviewSnapshot, bool, bool) {
+		s.mu.Lock()
+		st := s.attachmentPreview
+		currentThreadID := s.selectedThreadID
+		sending := s.sending
+		s.mu.Unlock()
+		if st == nil {
+			return nil, attachPreviewSnapshot{}, sending, false
+		}
+		snap := snapshotAttachmentPreview(st, currentThreadID)
+		open := snap.open && len(snap.items) > 0 && snap.index >= 0 && snap.index < len(snap.items)
+		return st, snap, sending, open
 	}
+	ui.Effect(func() {
+		s.track()
+		_, _, _, open := readState()
+		if openSig.Peek() != open {
+			openSig.Set(open)
+		}
+	})
 
-	snap := snapshotAttachmentPreview(st, currentThreadID)
-	if !snap.open || len(snap.items) == 0 || snap.index < 0 || snap.index >= len(snap.items) {
-		return
-	}
-	item := snap.items[snap.index]
-
-	winW, winH := c.Size()
-	cardW := min(attachPreviewModalWidth, max(attachPreviewModalMinWidth, winW-Space8))
-	cardH := min(attachPreviewModalHeight, max(attachPreviewModalMinHeight, winH-Space8))
-
-	open := true
-	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
-	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
-		backdrop.Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().Background(style.Color{}.Alpha(ScrimOpacity))
-		panel.MaxWidth(winW - Space8).MaxHeight(winH - Space8).Padding(0)
-
-		if len(snap.items) > 1 && !c.FocusTakesText() {
-			if panel.OverlayShortcut(0, ui.KeyLeft) {
+	winSize := c.Size()
+	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
+		backdrop.Style(ui.Style{
+			Align:      style.Center,
+			Justify:    style.Center,
+			Background: style.Color{}.Alpha(ScrimOpacity),
+		})
+		panel.Style(func() ui.Style {
+			sz := winSize.Get()
+			return ui.Style{
+				MaxWidth:  style.Px(sz.Width - Space8),
+				MaxHeight: style.Px(sz.Height - Space8),
+			}
+		})
+		panel.OverlayShortcut(0, ui.KeyLeft, func() {
+			_, snap, _, _ := readState()
+			if len(snap.items) > 1 && !c.FocusTakesText() {
 				stepAttachmentPreview(s, -1)
 			}
-			if panel.OverlayShortcut(0, ui.KeyRight) {
+		})
+		panel.OverlayShortcut(0, ui.KeyRight, func() {
+			_, snap, _, _ := readState()
+			if len(snap.items) > 1 && !c.FocusTakesText() {
 				stepAttachmentPreview(s, 1)
 			}
-		}
+		})
 
-		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-		ui.Column().Key("attach-preview-modal").
-			Label(locale.T("cmpAttachPreviewTitle", "name", item.Name)).
-			Style(ui.Style{Width: style.Px(cardW), Height: style.Px(
-				cardH), Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusLG, Overflow: style.Clip}).Transition(motionDialog()).
-			Children(func() {
+		bodyOp := ui.NewAnimated(float32(1), ui.Animation{Duration: DurFast, Ease: EaseOut})
+		mdOp := ui.NewAnimated(float32(1), ui.Animation{Duration: DurFast, Ease: EaseOut})
+
+		_, initSnap, _, _ := readState()
+		initName := ""
+		if initSnap.index >= 0 && initSnap.index < len(initSnap.items) {
+			initName = initSnap.items[initSnap.index].Name
+		}
+		card := ui.Column().Key("attach-preview-modal").
+			Label(locale.T("cmpAttachPreviewTitle", "name", initName)).
+			Style(func() ui.Style {
+				sz := winSize.Get()
+				cardW := min(attachPreviewModalWidth, max(attachPreviewModalMinWidth, sz.Width-Space8))
+				cardH := min(attachPreviewModalHeight, max(attachPreviewModalMinHeight, sz.Height-Space8))
+				return ui.Style{
+					Width:       style.Px(cardW),
+					Height:      style.Px(cardH),
+					Background:  ThemeSurface(),
+					BorderWidth: Hairline,
+					BorderColor: ThemeBorder(),
+					Radius:      RadiusLG,
+					Overflow:    style.Clip,
+				}.With(motionDialog())
+			})
+		card.Children(func() {
+			ui.Dynamic(func() {
+				s.track()
+				st, snap, sending, open := readState()
+				if !open || st == nil {
+					return
+				}
+				item := snap.items[snap.index]
+				card.Label(locale.T("cmpAttachPreviewTitle", "name", item.Name))
+
 				// 标题栏：名称、← / → 计数导航、关闭
 				ui.Row().Key("attach-preview-head").
 					Style(ui.Style{Width: style.Fill, Padding: style.Pad(
@@ -1245,7 +1284,6 @@ func renderAttachmentPreviewModal(s *chatState) {
 								weightFor(600)), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
 
 								0), Grow: 1})
-						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if len(snap.items) > 1 {
 							ui.Row().Key("attach-preview-nav-group").
 								Style(ui.Style{Gap: Space1, Align: style.Center, NoShrink: true}).
@@ -1283,7 +1321,6 @@ func renderAttachmentPreviewModal(s *chatState) {
 						})
 					})
 
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if item.Loading {
 					ui.Column().Key("attach-preview-loading").
 						Style(ui.Style{Grow: 1, MinHeight: style.Px(
@@ -1297,7 +1334,6 @@ func renderAttachmentPreviewModal(s *chatState) {
 					return
 				}
 
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if item.LoadErr != "" {
 					ui.Column().Key("attach-preview-error").
 						Style(ui.Style{Grow: 1, MinHeight: style.Px(
@@ -1312,38 +1348,36 @@ func renderAttachmentPreviewModal(s *chatState) {
 					return
 				}
 
-				renderAttachmentPreviewByKind(s, st, snap, item, sending)
+				renderAttachmentPreviewByKind(s, st, snap, item, sending, bodyOp, mdOp)
 			})
+		})
 	})
-	if !open {
-		closeAttachmentPreview(s)
-	}
 }
 
 // renderAttachmentPreviewByKind 按附件分类渲染弹窗正文与底栏操作按钮。
 // 后续新增分类（如压缩包清单）在此函数内扩展分支。
-func renderAttachmentPreviewByKind(s *chatState, st *attachmentPreviewState, snap attachPreviewSnapshot, item attachPreviewItem, sending bool) {
-	bodyWrap := ui.Column().Key("attach-preview-body").
-		Style(ui.Style{Grow: 1, MinHeight: style.Px(
-			0), Width: style.Fill, Padding: style.Pad(
-
-			Space4), Gap: Space3})
-
+func renderAttachmentPreviewByKind(s *chatState, st *attachmentPreviewState, snap attachPreviewSnapshot, item attachPreviewItem, sending bool, bodyOp, mdOp *ui.Animated) {
 	switched := st.observeRenderedSwitchGen(snap.switchGen)
-	var op float32
-	if reduceMotion() {
-		// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-		op = bodyWrap.Jump("attach-preview-switch", 1)
-	} else {
-		if switched {
-			bodyWrap.Jump("attach-preview-switch", 0)
-		}
-		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-		op = bodyWrap.AnimateTo("attach-preview-switch", 1, ui.Animation{Duration: DurFast, Ease: EaseOut})
+	if reduceMotionPeek() {
+		bodyOp.Jump(1)
+	} else if switched {
+		bodyOp.Jump(0)
+		bodyOp.Animate(1, ui.Animation{Duration: DurFast, Ease: EaseOut})
 	}
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	bodyWrap.Opacity(op).Translate(0, (1-op)*motionRiseOffset)
+
+	bodyWrap := ui.Column().Key("attach-preview-body").
+		Style(func() ui.Style {
+			op := bodyOp.Get()
+			return ui.Style{
+				Grow:      1,
+				MinHeight: style.Px(0),
+				Width:     style.Fill,
+				Padding:   style.Pad(Space4),
+				Gap:       Space3,
+				Opacity:   style.Frac(op),
+				Pose:      style.Pose{Y: (1 - op) * motionRiseOffset},
+			}
+		})
 
 	switch item.Kind {
 	case attachPreviewImage:
@@ -1351,7 +1385,7 @@ func renderAttachmentPreviewByKind(s *chatState, st *attachmentPreviewState, sna
 	case attachPreviewCode:
 		renderAttachPreviewCode(s, st, bodyWrap, snap, item, sending)
 	case attachPreviewMarkdown:
-		renderAttachPreviewMarkdown(s, st, bodyWrap, snap, item, sending)
+		renderAttachPreviewMarkdown(s, st, bodyWrap, snap, item, sending, mdOp)
 	case attachPreviewLog:
 		renderAttachPreviewLog(s, st, bodyWrap, snap, item, sending)
 	case attachPreviewSnippet:
@@ -1460,15 +1494,13 @@ func renderAttachPreviewImage(s *chatState, bodyWrap ui.Element, item attachPrev
 
 				Space3), Radius: RadiusMD, Background: ThemeSurfaceMain(), BorderWidth: Hairline, BorderColor: ThemeHairline(), Align: style.Center, Justify: style.Center})
 		stage.Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if src != nil {
 				dispW, dispH := previewFitSize(460, 340, src)
-				ui.Image(src).Key("attach-preview-img").
+				ui.Image(func() ui.ImageSource { return src }).Key("attach-preview-img").
 					Style(ui.Style{Width: style.Px(dispW), Height: style.Px(
 						dispH), Radius: RadiusSM})
 				return
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if loadErr != nil {
 				ui.Text(locale.T("cmpAttachImageLoadFailed")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 				return
@@ -1521,37 +1553,56 @@ func renderAttachPreviewCode(s *chatState, st *attachmentPreviewState, bodyWrap 
 
 				Space1, 0), Overflow: style.Clip})
 		viewer.Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(lines) == 0 {
 				ui.Box().Key("attach-preview-code-empty").Style(ui.Style{Padding: style.Pad(Space3)}).Children(func() {
 					ui.Text(locale.T("cmpAttachNoTextContent")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 				})
 				return
 			}
-			st.codeList.Key = func(i int) any { return i }
-			// TODO(mygo 1.0): ui.List takes a signal in 1.0, not a pointer: keep st.codeList in a *ui.Signal and pass it
-			ui.List(&st.codeList, len(lines), func(i int) {
-				lineNum := i + 1
-				lineText := lines[i]
-				if lineText == "" {
-					lineText = " "
+			type codePreviewRow struct {
+				num      int
+				text     string
+				selected bool
+			}
+			codeRows := make([]codePreviewRow, len(lines))
+			for i, ln := range lines {
+				num := i + 1
+				if ln == "" {
+					ln = " "
 				}
-				selected := hasSel && lineNum >= lo && lineNum <= hi
-				row := ui.Row().Key(fmt.Sprintf("attach-preview-code-row-%d-%d", snap.index, lineNum)).
-					Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-						Hairline, Space3, Hairline, Space2), Gap: Space3, Align: style.Start})
+				codeRows[i] = codePreviewRow{
+					num:      num,
+					text:     ln,
+					selected: hasSel && num >= lo && num <= hi,
+				}
+			}
+			ui.List(codeRows, func(r codePreviewRow) int { return r.num }, func(r codePreviewRow, _ ui.ListRow) {
+				lineNum := r.num
+				lineText := r.text
+				selected := r.selected
+				rowStyle := ui.Style{
+					Width:   style.Fill,
+					Padding: style.Pad(Hairline, Space3, Hairline, Space2),
+					Gap:     Space3,
+					Align:   style.Start,
+				}
 				if selected {
-					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					row.Background(ThemeAccentSubtle())
+					rowStyle.Background = ThemeAccentSubtle()
 				}
+				row := ui.Row().Key(fmt.Sprintf("attach-preview-code-row-%d-%d", snap.index, lineNum)).
+					Style(rowStyle)
 				row.Children(func() {
-					var lnBtn ui.Element
-					lnBtn = ui.ButtonBase().Key(fmt.Sprintf("attach-preview-ln-%d-%d", snap.index, lineNum)).
+					shift := false
+					lnBtn := ui.ButtonBase().Key(fmt.Sprintf("attach-preview-ln-%d-%d", snap.index, lineNum)).
 						Label(locale.T("cmpAttachSelectLine", "line", lineNum)).
 						Style(ui.Style{MinWidth: style.Px(attachPreviewLineGutterW), Padding: style.Pad(
 							0, Space1), Justify: style.End, Cursor: style.CursorPointer, Background: style.Transparent}).
+						OnPointer(func(ev ui.PointerEvent) {
+							if ev.Kind == ui.PointerPress {
+								shift = (ev.Mods|c.Modifiers())&ui.Shift != 0
+							}
+						}).
 						OnClick(func() {
-							shift := (lnBtn.ClickModifiers()|c.Modifiers())&ui.Shift != 0
 							selectCodePreviewLine(s, st, lineNum, shift)
 						})
 					lnCol := ThemeTertiaryText()
@@ -1568,7 +1619,8 @@ func renderAttachPreviewCode(s *chatState, st *attachmentPreviewState, bodyWrap 
 							0)})
 				})
 			}).Key(fmt.Sprintf("attach-preview-code-list-%d", snap.index)).
-				Style(ui.Style{Width: style.Fill, Height: style.Fill, MinHeight: style.Px(0)})
+				Style(ui.Style{Width: style.Fill, Height: style.Fill, MinHeight: style.Px(0)}).
+				TrackScroll(ensureScrollState(&st.codeScroll))
 		})
 	})
 
@@ -1580,7 +1632,7 @@ func renderAttachPreviewCode(s *chatState, st *attachmentPreviewState, bodyWrap 
 				Label:    locale.T("cmpAttachOnlyLines", "lo", lo, "hi", hi),
 				Size:     ControlSM,
 				Variant:  ButtonPrimary,
-				Disabled: sending,
+				Disabled: func() bool { return sending },
 				OnClick: func() {
 					trimmed, first, last := trimLinesRange(item.Text, lo, hi)
 					if trimmed == "" {
@@ -1597,10 +1649,17 @@ func renderAttachPreviewCode(s *chatState, st *attachmentPreviewState, bodyWrap 
 	})
 }
 
-func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyWrap ui.Element, snap attachPreviewSnapshot, item attachPreviewItem, sending bool) {
-	c := ui.Current()
+func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyWrap ui.Element, snap attachPreviewSnapshot, item attachPreviewItem, sending bool, mdOp *ui.Animated) {
 	fontFam, codeSz := attachPreviewCodeFontForState(s)
 	editable := !snap.readOnly && !item.ByPath && !item.Truncated && item.LocalID != "" && !sending
+	draftSig := ui.NewSignal(snap.mdEditText)
+	if snap.mdRawMode && editable {
+		ui.Watch(draftSig.Get, func(v, _ string) {
+			st.mu.Lock()
+			st.mdEditText = v
+			st.mu.Unlock()
+		})
+	}
 
 	toggleLabel := locale.T("cmpAttachViewSource")
 	if snap.mdRawMode {
@@ -1637,26 +1696,24 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 				})
 			})
 
-		mdPanel := ui.Column().Key("attach-preview-md-panel").
-			Style(ui.Style{Grow: 1, MinHeight: style.Px(
-				0), Width: style.Fill})
 		mdToggled := st.observeRenderedMdSwitchGen(snap.mdSwitchGen)
-		var mdOp float32
-		if reduceMotion() {
-			// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-			mdOp = mdPanel.Jump("attach-preview-md-fade", 1)
-		} else {
-			if mdToggled {
-				mdPanel.Jump("attach-preview-md-fade", 0)
-			}
-			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-			mdOp = mdPanel.AnimateTo("attach-preview-md-fade", 1, ui.Animation{Duration: DurFast, Ease: EaseOut})
+		if reduceMotionPeek() {
+			mdOp.Jump(1)
+		} else if mdToggled {
+			mdOp.Jump(0)
+			mdOp.Animate(1, ui.Animation{Duration: DurFast, Ease: EaseOut})
 		}
-		// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		mdPanel.Opacity(mdOp)
+		mdPanel := ui.Column().Key("attach-preview-md-panel").
+			Style(func() ui.Style {
+				return ui.Style{
+					Grow:      1,
+					MinHeight: style.Px(0),
+					Width:     style.Fill,
+					Opacity:   style.Frac(mdOp.Get()),
+				}
+			})
 
 		mdPanel.Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !snap.mdRawMode {
 				ensureChatMarkdown(s)
 				ui.ScrollView().Key(fmt.Sprintf("attach-preview-md-scroll-%d", snap.index)).
@@ -1664,34 +1721,25 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 						0), Width: style.Fill, Padding: style.Pad(
 
 						Space3, Space4), Radius: RadiusMD, Background: ThemeSurfaceMain(), BorderWidth: Hairline, BorderColor: ThemeHairline()}).
-					TrackScroll(&st.bodyScroll).
+					TrackScroll(ensureScrollState(&st.bodyScroll)).
 					Children(func() {
 						if item.Text == "" {
 							ui.Text(locale.T("cmpAttachNoMarkdown")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 							return
 						}
-						// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-						markdown.View(c.Key(fmt.Sprintf("attach-preview-md-view-%d-%d", snap.switchGen, snap.index)), item.Text, &s.mdStaticOpts)
+						markdown.View(item.Text, &s.mdStaticOpts).
+							Key(fmt.Sprintf("attach-preview-md-view-%d-%d", snap.switchGen, snap.index))
 					})
 				return
 			}
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if editable {
-				draft := snap.mdEditText
-				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep draft in a *ui.Signal and pass it
-				// TODO(mygo 1.0): .OnChange is not in 1.0: see docs/ui/migration.md
-				ui.TextArea(&draft).Key(fmt.Sprintf("attach-preview-md-editor-%d", snap.index)).
+				ui.TextArea(draftSig).Key(fmt.Sprintf("attach-preview-md-editor-%d", snap.index)).
 					Label(locale.T("cmpAttachEditMarkdown")).
 					Style(ui.Style{Grow: 1, MinHeight: style.Px(
 						0), Width: style.Fill, Font: fontFam, FontSize: uiFont(codeSz), TextColor: ThemePrimaryText(), Background: ThemeSurfaceMain(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusMD, Padding: style.Pad(
 
-						Space3)}).
-					OnChange(func() {
-						st.mu.Lock()
-						st.mdEditText = draft
-						st.mu.Unlock()
-					})
+						Space3)})
 				return
 			}
 
@@ -1700,7 +1748,7 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 					0), Width: style.Fill, Padding: style.Pad(
 
 					Space3), Radius: RadiusMD, Background: ThemeSurfaceMain(), BorderWidth: Hairline, BorderColor: ThemeHairline()}).
-				TrackScroll(&st.bodyScroll).
+				TrackScroll(ensureScrollState(&st.bodyScroll)).
 				Children(func() {
 					ui.Text(item.Text).
 						Style(ui.Style{Width: style.Fill, Font: fontFam, FontSize: uiFont(codeSz), LineHeight: 1.5, TextColor: ThemePrimaryText()}).
@@ -1717,7 +1765,7 @@ func renderAttachPreviewMarkdown(s *chatState, st *attachmentPreviewState, bodyW
 				Label:    locale.T("cmpSaveChanges"),
 				Size:     ControlSM,
 				Variant:  ButtonPrimary,
-				Disabled: sending || len(snap.mdEditText) == 0 || snap.mdEditText == item.Text,
+				Disabled: func() bool { v := draftSig.Get(); return sending || len(v) == 0 || v == item.Text },
 				OnClick: func() {
 					st.mu.Lock()
 					newText := st.mdEditText
@@ -1768,29 +1816,43 @@ func renderAttachPreviewLog(s *chatState, st *attachmentPreviewState, bodyWrap u
 
 				Space1, 0), Overflow: style.Clip})
 		viewer.Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(lines) == 0 {
 				ui.Box().Key("attach-preview-log-empty").Style(ui.Style{Padding: style.Pad(Space3)}).Children(func() {
 					ui.Text(locale.T("cmpAttachLogEmpty")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 				})
 				return
 			}
-			st.codeList.Key = func(i int) any { return i }
-			// TODO(mygo 1.0): ui.List takes a signal in 1.0, not a pointer: keep st.codeList in a *ui.Signal and pass it
-			ui.List(&st.codeList, len(lines), func(i int) {
-				lineNum := i + 1
-				lineText := lines[i]
-				if lineText == "" {
-					lineText = " "
+			type logPreviewRow struct {
+				num   int
+				text  string
+				isErr bool
+			}
+			logRows := make([]logPreviewRow, len(lines))
+			for i, ln := range lines {
+				if ln == "" {
+					ln = " "
 				}
-				isErr := strings.Contains(lineText, "ERROR")
-				row := ui.Row().Key(fmt.Sprintf("attach-preview-log-row-%d-%d", snap.index, lineNum)).
-					Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-						Hairline, Space3, Hairline, Space2), Gap: Space3, Align: style.Start})
+				logRows[i] = logPreviewRow{
+					num:   i + 1,
+					text:  ln,
+					isErr: strings.Contains(ln, "ERROR"),
+				}
+			}
+			ui.List(logRows, func(r logPreviewRow) int { return r.num }, func(r logPreviewRow, _ ui.ListRow) {
+				lineNum := r.num
+				lineText := r.text
+				isErr := r.isErr
+				rowStyle := ui.Style{
+					Width:   style.Fill,
+					Padding: style.Pad(Hairline, Space3, Hairline, Space2),
+					Gap:     Space3,
+					Align:   style.Start,
+				}
 				if isErr {
-					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					row.Background(ThemeDanger().Alpha(0.12))
+					rowStyle.Background = ThemeDanger().Alpha(0.12)
 				}
+				row := ui.Row().Key(fmt.Sprintf("attach-preview-log-row-%d-%d", snap.index, lineNum)).
+					Style(rowStyle)
 				row.Children(func() {
 					lnColor := ThemeTertiaryText()
 					txtColor := ThemePrimaryText()
@@ -1815,7 +1877,8 @@ func renderAttachPreviewLog(s *chatState, st *attachmentPreviewState, bodyWrap u
 							0)})
 				})
 			}).Key(fmt.Sprintf("attach-preview-log-list-%d", snap.index)).
-				Style(ui.Style{Width: style.Fill, Height: style.Fill, MinHeight: style.Px(0)})
+				Style(ui.Style{Width: style.Fill, Height: style.Fill, MinHeight: style.Px(0)}).
+				TrackScroll(ensureScrollState(&st.codeScroll))
 		})
 	})
 
@@ -1827,7 +1890,7 @@ func renderAttachPreviewLog(s *chatState, st *attachmentPreviewState, bodyWrap u
 				Label:    locale.T("cmpAttachKeepErrorContext"),
 				Size:     ControlSM,
 				Variant:  ButtonPrimary,
-				Disabled: sending,
+				Disabled: func() bool { return sending },
 				OnClick: func() {
 					trimmed, matched := trimLogAroundErrors(item.Text, attachPreviewLogContext)
 					if !matched || trimmed == "" {
@@ -1847,8 +1910,7 @@ func renderAttachPreviewLog(s *chatState, st *attachmentPreviewState, bodyWrap u
 						st.items[snap.index].ErrorCount = errCnt
 						st.items[snap.index].Size = len(trimmed)
 						st.items[snap.index].SourcePath = ""
-						// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-						st.codeList = ui.ListState{}
+						st.codeScroll = *ui.NewScrollState()
 					}
 					st.mu.Unlock()
 					s.setToast(locale.T("cmpAttachLogTrimmed"))
@@ -1871,7 +1933,7 @@ func renderAttachPreviewSnippet(s *chatState, st *attachmentPreviewState, bodyWr
 				0), Width: style.Fill, Padding: style.Pad(
 
 				Space3), Radius: RadiusMD, Background: ThemeSurfaceMain(), BorderWidth: Hairline, BorderColor: ThemeHairline()}).
-			TrackScroll(&st.bodyScroll).
+			TrackScroll(ensureScrollState(&st.bodyScroll)).
 			Children(func() {
 				ui.Text(item.Text).
 					Style(ui.Style{Width: style.Fill, Font: fontFam, FontSize: uiFont(codeSz), LineHeight: 1.5, TextColor: ThemePrimaryText()}).
@@ -1887,7 +1949,7 @@ func renderAttachPreviewSnippet(s *chatState, st *attachmentPreviewState, bodyWr
 				Label:    locale.T("cmpInsertIntoInput"),
 				Size:     ControlSM,
 				Variant:  ButtonPrimary,
-				Disabled: sending,
+				Disabled: func() bool { return sending },
 				OnClick: func() {
 					s.expandSnippet(item.SnippetID)
 					closeAttachmentPreview(s)
@@ -1969,7 +2031,7 @@ func renderAttachPreviewDoc(s *chatState, bodyWrap ui.Element, snap attachPrevie
 							Label:    locale.T("cmpAttachQuickLook"),
 							Size:     ControlSM,
 							Variant:  ButtonPrimary,
-							Disabled: !canOpen,
+							Disabled: func() bool { return !canOpen },
 							OnClick: func() {
 								attachPreviewOpenDocumentAction(s, item, fileManagerPreviewItem)
 							},
@@ -1980,7 +2042,7 @@ func renderAttachPreviewDoc(s *chatState, bodyWrap ui.Element, snap attachPrevie
 							Label:    locale.T("cmpAttachOpenDefaultApp"),
 							Size:     ControlSM,
 							Variant:  ButtonSecondary,
-							Disabled: !canOpen,
+							Disabled: func() bool { return !canOpen },
 							OnClick: func() {
 								attachPreviewOpenDocumentAction(s, item, fileManagerOpenDefault)
 							},
@@ -1991,7 +2053,7 @@ func renderAttachPreviewDoc(s *chatState, bodyWrap ui.Element, snap attachPrevie
 							Label:    locale.T("cmpAttachRevealInFinder"),
 							Size:     ControlSM,
 							Variant:  ButtonSecondary,
-							Disabled: !canOpen,
+							Disabled: func() bool { return !canOpen },
 							OnClick: func() {
 								attachPreviewOpenDocumentAction(s, item, func(p string) error {
 									attachPreviewRevealItem(p)
@@ -2069,7 +2131,7 @@ func renderAttachPreviewBinary(s *chatState, bodyWrap ui.Element, snap attachPre
 			Label:    locale.T("cmpAttachOpenDefaultApp"),
 			Size:     ControlSM,
 			Variant:  ButtonPrimary,
-			Disabled: !canOpen,
+			Disabled: func() bool { return !canOpen },
 			OnClick: func() {
 				attachPreviewOpenDocumentAction(s, item, fileManagerOpenDefault)
 			},
@@ -2348,7 +2410,6 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Grow: 1, MinWidth: style.Px(
 
 						0)})
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if !snap.readOnly && selectedCount > 0 {
 					ui.Text(locale.T("cmpAttachArchiveSelected", "count", selectedCount)).
 						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent(), MaxLines: 1, NoShrink: true})
@@ -2361,64 +2422,68 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 
 				Space1, 0), Overflow: style.Clip})
 		viewer.Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(rows) == 0 {
 				ui.Box().Key("attach-preview-archive-empty").Style(ui.Style{Padding: style.Pad(Space3)}).Children(func() {
 					ui.Text(locale.T("cmpAttachArchiveEmpty")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 				})
 				return
 			}
-			st.archiveList.Key = func(i int) any {
-				if i >= 0 && i < len(rows) {
-					return rows[i].Path
-				}
-				return i
+			type archivePreviewRow struct {
+				row        archiveTreeRow
+				collapsed  bool
+				checked    bool
+				readOnly   bool
+				extracting bool
 			}
-			// TODO(mygo 1.0): ui.List takes a signal in 1.0, not a pointer: keep st.archiveList in a *ui.Signal and pass it
-			ui.List(&st.archiveList, len(rows), func(i int) {
-				row := rows[i]
+			archiveRows := make([]archivePreviewRow, len(rows))
+			for i, r := range rows {
+				archiveRows[i] = archivePreviewRow{
+					row:        r,
+					collapsed:  r.IsDir && item.ArchiveCollapsed[r.Path],
+					checked:    !r.IsDir && !snap.readOnly && item.ArchiveSelected[r.Path],
+					readOnly:   snap.readOnly,
+					extracting: item.ArchiveExtracting,
+				}
+			}
+			ui.List(archiveRows, func(ar archivePreviewRow) string { return ar.row.Path }, func(ar archivePreviewRow, _ ui.ListRow) {
+				row := ar.row
 				indent := float32(row.Depth) * FolderIndent
 				padLeft := Space3 + indent
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if row.IsDir {
 					dirPath := row.Path
-					collapsed := item.ArchiveCollapsed[dirPath]
+					collapsed := ar.collapsed
 					dirKey := fmt.Sprintf("attach-preview-archive-dir-%d-%s", snap.index, dirPath)
-					// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
 					dirBtn := ui.ButtonBase().Key(dirKey).
 						Label(row.Name).
-						Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
-							RowHeightCompact), Padding: style.Pad(
-
-							Space0, Space3, Space0, padLeft), Gap: Space2, Align: style.Center, Radius: RadiusSM, Cursor: style.CursorPointer}).
-						Transition(motionFeedback()).
+						Style(ui.Style{
+							Width:     style.Fill,
+							MinHeight: style.Px(RowHeightCompact),
+							Padding:   style.Pad(Space0, Space3, Space0, padLeft),
+							Gap:       Space2,
+							Align:     style.Center,
+							Radius:    RadiusSM,
+							Cursor:    style.CursorPointer,
+							Hover:     &ui.Style{Background: ThemeHover()},
+						}.With(motionFeedback())).
 						OnClick(func() {
 							toggleArchiveDirCollapsed(s, st, snap.index, dirPath)
 						})
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-					if dirBtn.Hovered() {
-						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						dirBtn.Background(ThemeHover())
-					}
 					dirBtn.Children(func() {
-						chev := ui.Icon(IconChevronDown()).Key(dirKey + "-chev").
-							Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText(), NoShrink: true})
 						targetAngle := float32(0)
 						if collapsed {
 							targetAngle = -90
 						}
-						if reduceMotion() {
-							// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-							chev.Jump("archive-dir-chev", targetAngle)
-							// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-							chev.Rotate(targetAngle)
-						} else {
-							// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-							chev.Rotate(chev.AnimateTo("archive-dir-chev", targetAngle, ui.Animation{
-								Duration: animateDuration(DurSnap),
-								Ease:     EaseSnap,
-							}))
-						}
+						ui.Icon(IconChevronDown()).Key(dirKey + "-chev").
+							Style(ui.Style{
+								Width:     style.Px(IconSM),
+								Height:    style.Px(IconSM),
+								TextColor: ThemeSecondaryText(),
+								NoShrink:  true,
+								Pose:      style.Pose{Rotate: targetAngle},
+							}.With(motionTransition(ui.Transition{
+								Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap},
+								Pose:      true,
+							}, nil, nil)))
 						folderIcon := IconFolderOpen()
 						if collapsed {
 							folderIcon = IconFolder()
@@ -2436,29 +2501,32 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 
 				entryPath := row.Path
 				fileKey := fmt.Sprintf("attach-preview-archive-file-%d-%s", snap.index, entryPath)
-				fileRow := ui.Row().Key(fileKey).
-					Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
-						RowHeightCompact), Padding: style.Pad(
-
-						Space0, Space3, Space0, padLeft), Gap: Space2, Align: style.Center, Radius: RadiusSM}).
-					Transition(motionFeedback())
-				checked := !snap.readOnly && item.ArchiveSelected[entryPath]
-				if checked {
-					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					fileRow.Background(ThemeAccentSubtle())
+				checked := ar.checked
+				fileStyle := ui.Style{
+					Width:     style.Fill,
+					MinHeight: style.Px(RowHeightCompact),
+					Padding:   style.Pad(Space0, Space3, Space0, padLeft),
+					Gap:       Space2,
+					Align:     style.Center,
+					Radius:    RadiusSM,
 				}
+				if checked {
+					fileStyle.Background = ThemeAccentSubtle()
+				}
+				fileRow := ui.Row().Key(fileKey).
+					Style(fileStyle.With(motionFeedback()))
 				fileRow.Children(func() {
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if !snap.readOnly {
-						// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep checked in a *ui.Signal and pass it
-						cb := ui.Checkbox(&checked, "").Key(fileKey + "-check").
+					if !ar.readOnly {
+						checkedSig := ui.NewSignal(checked)
+						ui.Watch(checkedSig.Get, func(v, prev bool) {
+							if v != prev {
+								toggleArchiveEntrySelected(s, st, snap.index, entryPath, v)
+							}
+						})
+						cb := ui.Checkbox(checkedSig, "").Key(fileKey + "-check").
 							Label(locale.T("cmpAttachSelectFile", "name", row.Name))
-						if item.ArchiveExtracting {
+						if ar.extracting {
 							cb.Disabled(true)
-						}
-						// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-						if cb.Changed() {
-							toggleArchiveEntrySelected(s, st, snap.index, entryPath, checked)
 						}
 					}
 					cat, tag := classifyAttachment(row.Name, "")
@@ -2471,9 +2539,9 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
 				})
 			}).Key(fmt.Sprintf("attach-preview-archive-list-%d", snap.index)).
-				Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)})
+				Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}).
+				TrackScroll(ensureScrollState(&st.archiveScroll))
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if item.ArchiveTruncated {
 				ui.Text(locale.T("cmpAttachArchiveTruncated", "limit", archiveListLimit)).
 					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeWarning(), Padding: style.Pad(
@@ -2491,8 +2559,8 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 				Label:    locale.T("cmpAttachExtractSelected"),
 				Size:     ControlSM,
 				Variant:  ButtonPrimary,
-				Disabled: sending || selectedCount == 0 || item.ArchiveExtracting,
-				Loading:  item.ArchiveExtracting,
+				Disabled: func() bool { return sending || selectedCount == 0 || item.ArchiveExtracting },
+				Loading:  func() bool { return item.ArchiveExtracting },
 				OnClick: func() {
 					startExtractArchiveSelection(s, st, snap.index)
 				},
@@ -2504,7 +2572,7 @@ func renderAttachPreviewArchive(s *chatState, st *attachmentPreviewState, bodyWr
 			Label:    locale.T("cmpAttachRevealInFinder"),
 			Size:     ControlSM,
 			Variant:  ButtonSecondary,
-			Disabled: !canReveal,
+			Disabled: func() bool { return !canReveal },
 			OnClick: func() {
 				attachPreviewOpenDocumentAction(s, item, func(p string) error {
 					attachPreviewRevealItem(p)

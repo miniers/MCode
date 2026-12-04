@@ -20,7 +20,6 @@ func (s *chatState) withTimelineLoadError(items []timelineItem) []timelineItem {
 func renderTimelineLoadError(s *chatState, item timelineItem) {
 	ui.Row().Key("timeline-load-error-" + item.threadID).Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
 		ui.Text(item.msg.Text).Key("timeline-load-error-text").Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
-		// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-		Button(ButtonOpts{Text: locale.T("commonRetry"), Label: locale.T("commonRetry"), Variant: ButtonGhost, OnClick: func() { s.selectThread(item.threadID) }})
+		Button(ButtonOpts{Key: "timeline-load-error-retry-" + item.threadID, Text: locale.T("commonRetry"), Label: locale.T("commonRetry"), Variant: ButtonGhost, OnClick: func() { s.selectThread(item.threadID) }})
 	})
 }

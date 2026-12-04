@@ -9,10 +9,10 @@ import (
 
 func TestCodeBlockCopyStreamingAndToast(t *testing.T) {
 	state := &chatState{}
-	source := "```go\nprintln(1)\n"
+	source := ui.NewSignal("```go\nprintln(1)\n")
 	open := false
 	opts := &markdown.Options{CodeBlock: func(block *markdown.CodeBlockView) {
-		open = block.Open
+		open = block.Open()
 		renderCodeBlockContainer(state, block)
 	}}
 	tester := ui.NewTester(func() {
@@ -27,7 +27,7 @@ func TestCodeBlockCopyStreamingAndToast(t *testing.T) {
 	if state.toastMessage != "" {
 		t.Fatalf("流式代码块显示了提示：%q", state.toastMessage)
 	}
-	source += "```\n"
+	source.Set(source.Peek() + "```\n")
 	tester.Frame()
 	if open {
 		t.Fatal("闭合后的代码块仍处于流式状态")

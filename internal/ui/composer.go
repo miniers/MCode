@@ -240,19 +240,6 @@ func composerPressStyle(enabled bool) ui.Style {
 	})
 }
 
-// composerHoverBg 是输入框底部控件统一的悬停/展开反馈：指针悬停或面板已展开时
-// 叠加 ThemeHover 提高背景亮度，否则透明（保留调用方已有的底色时传 active=true）。
-// TODO(mygo 1.0): 等待 model_picker.go 迁移后删除此兼容包装。
-func composerHoverBg(btn ui.Element, active bool) {
-	btn.Style(composerHoverBgStyle(active, false))
-}
-
-// composerFloatingTabBg 在 Docked 悬浮态下给输入框上方胶囊/按钮铺不透明 ThemeSurface 底。
-// TODO(mygo 1.0): 等待 session_stats_popover.go 迁移后删除此兼容包装。
-func composerFloatingTabBg(btn ui.Element, active, floating bool) {
-	btn.Style(composerFloatingTabBgStyle(active, floating))
-}
-
 func renderComposerTabSlot(s *chatState, threadID string, items []QueuedFollowUp, isRunning bool, capsules []composerCapsule) bool {
 	return renderComposerTabSlotWithDock(s, threadID, items, isRunning, capsules, false)
 }
@@ -1555,7 +1542,7 @@ func renderComposer(s *chatState) {
 								}
 								textarea.SetTextSelection(target, target)
 							}
-							// TODO(mygo 1.0): TextRanges 已移除，等待后续 ui/richtext 编辑器迁移。
+							// TODO(mygo 1.0): TextRanges 已移除，mentionRanges 高亮需改用 ui/richtext 编辑器实现（本轮保持 TextArea 签名不变）。
 						})
 					})
 

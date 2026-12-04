@@ -57,54 +57,65 @@ func TestRollingShift(t *testing.T) {
 
 // 变化的数字位才滚动：进入字符从下方升起、离场字符向上离开；不变的数字位完全静止。
 func TestRollingDigitCellMovesOnlyChangedChar(t *testing.T) {
-	const lineH float32 = 16
-	var inY, outY, stillY float32
-	var hasOut bool
-	first := true
+	setAppReduceMotion(t, false)
+	var num *motionNumber
 	tt := ui.NewTester(func() {
+		num = newMotionNumber()
+		num.Play()
 		ui.Column().Key("digit-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			_, inMove, outMove, _ := rollingDigitCell("digit-move", 0, '4', '5', 1, first, lineH)
-			_, inStill, _, _ := rollingDigitCell("digit-still", 0, '0', '0', 1, first, lineH)
-			inY, outY, hasOut = inMove.Bounds().Y, outMove.Bounds().Y, outMove.Valid()
-			stillY = inStill.Bounds().Y
+			rollingDigitCell("digit-move", 0, '4', '5', 1, num)
+			rollingDigitCell("digit-still", 0, '0', '0', 1, num)
 		})
-		first = false
 	}, 200, 100)
 
-	// 滚动进度为 0：进入的字符还在下方一整行的位置，离场字符停在原位。
-	if math.Abs(float64(inY-lineH)) > 0.5 {
-		t.Fatalf("进入字符应从下方一行开始，got y=%v", inY)
+	in0, ok := tt.Find("5")
+	if !ok {
+		t.Fatalf("未找到进入字符 5，texts: %q", tt.Texts())
 	}
-	if math.Abs(float64(outY)) > 0.5 {
-		t.Fatalf("离场字符应从原位开始，got y=%v", outY)
-	}
+	out0, hasOut := tt.Find("4")
 	if !hasOut {
 		t.Fatalf("滚动中应渲染离场字符，texts: %q", tt.Texts())
 	}
+	still0, ok := tt.Find("0")
+	if !ok {
+		t.Fatalf("未找到静止字符 0，texts: %q", tt.Texts())
+	}
+	if in0.Y <= out0.Y+0.5 {
+		t.Fatalf("进入字符应从下方升起，got in=%v out=%v", in0.Y, out0.Y)
+	}
 
-	inY0, outY0, stillY0 := inY, outY, stillY
 	tt.Advance(motionRoll / 2)
 
-	if !(inY < inY0-0.5 && inY > -0.5) {
-		t.Fatalf("进入字符应向上靠近原位，got %v -> %v", inY0, inY)
+	inMid, ok := tt.Find("5")
+	if !ok {
+		t.Fatal("滚动途中找不到进入字符 5")
 	}
-	if !(outY < outY0-0.5) {
-		t.Fatalf("离场字符应向上移动，got %v -> %v", outY0, outY)
+	outMid, hasOutMid := tt.Find("4")
+	stillMid, ok := tt.Find("0")
+	if !ok {
+		t.Fatal("滚动途中找不到静止字符 0")
 	}
-	if math.Abs(float64(stillY-stillY0)) > 0.5 {
-		t.Fatalf("数值不变的数字位不应移动，got %v -> %v", stillY0, stillY)
+	if !(inMid.Y < in0.Y-0.5 && inMid.Y > -0.5) {
+		t.Fatalf("进入字符应向上靠近原位，got %v -> %v", in0.Y, inMid.Y)
 	}
-	if !hasOut {
+	if !(outMid.Y < out0.Y-0.5) {
+		t.Fatalf("离场字符应向上移动，got %v -> %v", out0.Y, outMid.Y)
+	}
+	if math.Abs(float64(stillMid.Y-still0.Y)) > 0.5 {
+		t.Fatalf("数值不变的数字位不应移动，got %v -> %v", still0.Y, stillMid.Y)
+	}
+	if !hasOutMid {
 		t.Fatal("滚动途中应保留离场字符")
 	}
 }
 
 // 数值不变时整串数字静止、首帧不播放滚动；变化时只换末位字符。
 func TestRollingNumberKeepsUnchangedDigitsStill(t *testing.T) {
-	value := 1234
+	setAppReduceMotion(t, false)
+	value := ui.NewSignal(1234)
 	tt := ui.NewTester(func() {
 		ui.Column().Key("roll-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			rollingNumber("roll-int", value)
+			rollingNumber("roll-int", value.Get)
 		})
 	}, 200, 100)
 
@@ -122,7 +133,7 @@ func TestRollingNumberKeepsUnchangedDigitsStill(t *testing.T) {
 		t.Fatalf("数值不变时整串数字不应移动，got %+v -> %+v ok=%v", whole, again, ok)
 	}
 
-	value = 1235
+	value.Set(1235)
 	tt.Frame()
 	if !rollingLabelShown(tt, "4") || !rollingLabelShown(tt, "5") {
 		t.Fatalf("滚动中应同时有离场与进入字符，texts: %q", tt.Texts())

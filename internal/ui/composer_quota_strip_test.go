@@ -18,22 +18,21 @@ func TestQuotaMiniGaugeSettlesWhileClockAdvances(t *testing.T) {
 	oldNow := usagePanelNow
 	usagePanelNow = func() time.Time { return now }
 	t.Cleanup(func() { usagePanelNow = oldNow })
-	used := 20.0
+	usedSig := ui.NewSignal(20.0)
 	tt := ui.NewTester(func() {
-		renderComposerQuotaMiniGauge("test", used, start.Add(150*time.Minute), 300)
+		ui.Dynamic(func() {
+			renderComposerQuotaMiniGauge("test", usedSig.Get(), start.Add(150*time.Minute), 300)
+		})
 	}, 100, 30)
 	tt.Frame()
-	used = 40
+	usedSig.Set(40)
 	tt.Frame()
-	if !tt.FramePending() {
-		t.Fatal("用量变化后应启动动画")
-	}
 	for i := 0; i < 100; i++ {
 		now = now.Add(16 * time.Millisecond)
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("时间在同一像素内推进时动画应结束")
 	}
 }

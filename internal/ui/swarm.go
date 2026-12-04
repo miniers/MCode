@@ -1739,7 +1739,7 @@ func renderSwarmMergeReview(s *chatState, st SwarmState) {
 									Label:    approveLabel,
 									Variant:  ButtonPrimary,
 									Size:     ControlSM,
-									Disabled: approveDisabled,
+									Disabled: func() bool { return approveDisabled },
 									OnClick: func() {
 										if approveDisabled {
 											return
@@ -2224,30 +2224,37 @@ func renderSwarmPanel(s *chatState) {
 
 			// 放弃合并的二次确认挂在根层、且在浮动面板之后渲染：嵌在面板卡片里会被裁剪，
 			// 后渲染的弹窗同时能优先拿到 Esc。
-			// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移（RenderConfirmDialog）
-			RenderConfirmDialog(ConfirmDialog{
-				Key:          modalDragSwarmDiscard,
-				Open:         discardOpen,
-				Tone:         ConfirmDanger,
-				Title:        locale.T("swmDiscardChangesTitle"),
-				Body:         locale.T("swmDiscardChangesBody"),
-				ConfirmLabel: locale.T("swmDiscardChanges"),
-				CancelLabel:  locale.T("commonCancel"),
-				OnConfirm: func() {
-					swarmPanelMu.Lock()
-					hp.discardConfirmOpen = false
-					hp.discardBeeID = ""
-					swarmPanelMu.Unlock()
-					s.discardSwarmMerge(discardBeeID)
-				},
-				OnCancel: func() {
-					swarmPanelMu.Lock()
-					hp.discardConfirmOpen = false
-					hp.discardBeeID = ""
-					swarmPanelMu.Unlock()
-					s.invalidate()
-				},
-			})
+			if !discardOpen {
+				RenderConfirmDialog(ConfirmDialog{Key: modalDragSwarmDiscard})
+			} else {
+				discardOpenSig := ui.NewSignal(true)
+				RenderConfirmDialog(ConfirmDialog{
+					Key:          modalDragSwarmDiscard,
+					Open:         discardOpenSig,
+					Tone:         ConfirmDanger,
+					Title:        locale.T("swmDiscardChangesTitle"),
+					Body:         locale.T("swmDiscardChangesBody"),
+					ConfirmLabel: locale.T("swmDiscardChanges"),
+					CancelLabel:  locale.T("commonCancel"),
+					OnConfirm: func() {
+						discardOpenSig.Set(false)
+						swarmPanelMu.Lock()
+						hp.discardConfirmOpen = false
+						hp.discardBeeID = ""
+						swarmPanelMu.Unlock()
+						s.invalidate()
+						s.discardSwarmMerge(discardBeeID)
+					},
+					OnCancel: func() {
+						discardOpenSig.Set(false)
+						swarmPanelMu.Lock()
+						hp.discardConfirmOpen = false
+						hp.discardBeeID = ""
+						swarmPanelMu.Unlock()
+						s.invalidate()
+					},
+				})
+			}
 		})
 	})
 }

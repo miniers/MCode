@@ -15,7 +15,7 @@ type providerSheetSection struct {
 	Title string
 	// Advanced 为真时这一节放进页面底部默认收起的「高级」折叠区。
 	Advanced bool
-	Render   func(c *ui.Context, st *SettingsState)
+	Render   func(st *SettingsState)
 }
 
 // providerSheetSections 按供应商类型分发正文的分节集合。
@@ -45,9 +45,8 @@ func renderProviderSheetBody(st *SettingsState) {
 	}
 	// 高级设置已全部平铺展开，直接消费一次性跳转行标记即可。
 	consumeProviderSheetJumpRow(st)
-	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 	ui.ScrollView().Key("settings-sheet-provider-scroll").
-		Style(ui.Style{Grow: 1, Width: s.Fill, Overflow: s.Clip}).Shrink(1).
+		Style(ui.Style{Grow: 1, Width: s.Fill, Overflow: s.Clip}).
 		Children(func() {
 			content := ui.Column().Key("settings-sheet-provider-content").
 				Style(ui.Style{Width: s.Fill, Gap: settingsSectionGap, Padding: s.Pad(
@@ -193,25 +192,19 @@ func renderProviderSheetStatusRow(st *SettingsState, kind, id string) {
 				Style(ui.Style{MinWidth: s.Px(0), Grow: 1, Gap: Space3, Align: s.Center}).
 				Children(func() {
 					renderProviderSheetStatusPill(entry.Status)
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if subtitle != "" {
-						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 						ui.Text(subtitle).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1}).
-							Shrink(1)
+							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
 					}
 				})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if ok {
 				btn := ui.ButtonBase().Key("provider-action-" + id).
 					Label(label).
-					Style(ui.Style{Radius: RadiusSM, Padding: s.Pad(
-						settingsPillPadX, Space4), Background: ThemeHover(), Cursor: s.CursorPointer, NoShrink: true})
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-				if btn.Hovered() {
-					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					btn.Background(ThemeOverlay(0.15))
-				}
+					Style(ui.Style{
+						Radius: RadiusSM, Padding: s.Pad(settingsPillPadX, Space4),
+						Background: ThemeHover(), Cursor: s.CursorPointer, NoShrink: true,
+						Hover: &ui.Style{Background: ThemeOverlay(0.15)},
+					})
 				focusRing(btn)
 				btn.OnClick(func() {
 					launchProviderTerminalAction(st, id, action)

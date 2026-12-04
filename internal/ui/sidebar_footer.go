@@ -24,7 +24,7 @@ type sidebarFooterState struct {
 	updateVisible      bool
 	updateOpen         bool
 	updateConfirm      appUpdateConfirmState
-	whatsNewOpen       bool
+	whatsNewOpen       *ui.Signal[bool]
 	whatsNewChecked    bool
 	whatsNewVersion    string
 	whatsNewSection    string
@@ -47,10 +47,16 @@ func getSidebarFooterState(s *chatState) *sidebarFooterState {
 	if !ok {
 		st = &sidebarFooterState{
 			addProjectOpen: ui.NewSignal(false),
+			whatsNewOpen:   ui.NewSignal(false),
 		}
 		sidebarFooterStates[s] = st
-	} else if st.addProjectOpen == nil {
-		st.addProjectOpen = ui.NewSignal(false)
+	} else {
+		if st.addProjectOpen == nil {
+			st.addProjectOpen = ui.NewSignal(false)
+		}
+		if st.whatsNewOpen == nil {
+			st.whatsNewOpen = ui.NewSignal(false)
+		}
 	}
 	return st
 }
@@ -68,7 +74,6 @@ func renderSidebarBottomBar(s *chatState) {
 	if s == nil {
 		return
 	}
-	c := ui.Current()
 	if _, ok := sidebarKanbanAttentionCount(s); !ok {
 		refreshKanbanBadge(s)
 	}
@@ -173,24 +178,7 @@ func renderSidebarBottomBar(s *chatState) {
 								openSettingsWindow(s, "")
 							},
 						})
-						// TODO(mygo 1.0): 等待 update_popover.go 迁移（whatsNewOpen、renderUpdateCapsule）
-						whatsNewOpen := ui.NewSignal(fs.whatsNewOpen)
-						ui.Effect(func() {
-							s.track()
-							want := fs.whatsNewOpen
-							c.Post(func() {
-								if whatsNewOpen.Peek() != want {
-									whatsNewOpen.Set(want)
-								}
-							})
-						})
-						ui.Watch(whatsNewOpen.Get, func(open, _ bool) {
-							if fs.whatsNewOpen != open {
-								fs.whatsNewOpen = open
-								s.invalidate()
-							}
-						})
-						appPopoverAbove(settingsBtn, whatsNewOpen, nil, func() {
+						appPopoverAbove(settingsBtn, fs.whatsNewOpen, nil, func() {
 							renderUpdatePopover(s, st, locale.T("sideFooterUpdatedTo", "version", fs.whatsNewVersion), fs.whatsNewSection, nil)
 						})
 						ui.Dynamic(func() {

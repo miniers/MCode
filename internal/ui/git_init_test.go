@@ -117,7 +117,7 @@ func TestChatHeaderGitInit(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		node, ok := tt.Access("初始化 Git")
+		node, ok := tt.AccessNamed("初始化 Git")
 		return ok && node.Disabled && tt.HasText("正在初始化…")
 	})
 
@@ -150,7 +150,7 @@ func TestChatHeaderGitInit(t *testing.T) {
 
 	tt.Advance(time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("Git 初始化完成且动画结束后不应再请求下一帧")
 	}
 }
@@ -257,7 +257,7 @@ func TestGitPaneNotRepoEmptyMatchesDesign(t *testing.T) {
 	}
 
 	waitFor(t, tt, func() bool {
-		node, ok := tt.Access("正在初始化…")
+		node, ok := tt.AccessNamed("正在初始化…")
 		return ok && node.Disabled && tt.HasText("正在初始化…") && !tt.HasText("初始化 Git")
 	})
 

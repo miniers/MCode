@@ -41,21 +41,23 @@ func TestQuotaBarMotion(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reduced=%v", reduced), func(t *testing.T) {
 			setAppReduceMotion(t, reduced)
-			used := 0.2
+			used := ui.NewSignal(0.2)
 			tt := ui.NewTesterWith(func() {
-				ui.Row().Key("bar").Style(ui.Style{Width: 200, Height: 4}).Children(func() {
-					renderQuotaBar("motion-quota", used, 0.5, false, false, ThemeAccent(), "marker")
+				ui.Row().Key("bar").Style(ui.Style{Width: style.Px(200), Height: style.Px(4)}).Children(func() {
+					renderQuotaBar("motion-quota", func() quotaBarProps {
+						return quotaBarProps{Used: used.Get(), Elapsed: 0.5, Fill: ThemeAccent()}
+					}, "marker")
 				})
-			}, 220, 50, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			}, 220, 50, ui.TesterOptions{ReduceMotion: reduced})
 			tt.Frame()
-			used = 0.4
+			used.Set(0.4)
 			tt.Frame()
-			if tt.FramePending() == reduced {
+			if tt.FrameRequested() == reduced {
 				t.Fatalf("减少动效=%v 时帧排队状态不正确", reduced)
 			}
 			tt.Advance(DurBase + time.Second)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("动效应结束")
 			}
 		})
@@ -133,25 +135,37 @@ func TestQuotaBarSlotsStableAcrossHover(t *testing.T) {
 func TestQuotaBarSettlesWhileClockAdvances(t *testing.T) {
 	for _, wide := range []bool{false, true} {
 		t.Run(fmt.Sprintf("wide=%v", wide), func(t *testing.T) {
-			elapsed := 0.4
-			used := 20.0
+			barW := float32(92)
+			if wide {
+				barW = 240
+			}
+			pixels := math.Max(1, float64(barW-quotaMarkerWidth))
+			elapsed := ui.NewSignal(0.4)
+			used := ui.NewSignal(20.0)
 			tt := ui.NewTester(func() {
-				win := trayQuotaWindowModel{ShortLabel: "5h", UsedPercent: used, Wide: wide, elapsedRatio: elapsed, hasElapsed: true, paceKnown: true}
-				groups := []trayQuotaGroupModel{{Accounts: []trayQuotaAccountModel{{Windows: []trayQuotaWindowModel{win}}}}}
-				renderQuotaGroupList("test-", groups, quotaGroupListOptions{})
+				ui.Row().Key("bar").Style(ui.Style{Width: style.Px(barW), Height: style.Px(quotaBarHeight)}).Children(func() {
+					renderQuotaBar("test-", func() quotaBarProps {
+						return quotaBarProps{
+							Used:      math.Round(used.Get()/100*pixels) / pixels,
+							Elapsed:   math.Round(elapsed.Get()*pixels) / pixels,
+							PaceKnown: true,
+							Fill:      quotaLevelColor(used.Get()),
+						}
+					}, "pace-marker")
+				})
 			}, 500, 300)
 			tt.Frame()
-			used = 30
+			used.Set(30)
 			tt.Frame()
-			if !tt.FramePending() {
+			if !tt.FrameRequested() {
 				t.Fatal("用量变化后应启动动画")
 			}
 			for i := 0; i < 100; i++ {
-				elapsed += 16.0 / (300 * 60 * 1000)
+				elapsed.Set(elapsed.Get() + 16.0/(300*60*1000))
 				tt.Advance(16 * time.Millisecond)
 				tt.Frame()
 			}
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("时间在同一像素内推进时动画应结束")
 			}
 		})
@@ -317,21 +331,23 @@ func TestQuotaBarHoverSettles(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reduced=%v", reduced), func(t *testing.T) {
 			setAppReduceMotion(t, reduced)
-			projected := false
+			projected := ui.NewSignal(false)
 			tt := ui.NewTesterWith(func() {
-				ui.Row().Key("bar").Style(ui.Style{Width: 200, Height: 4}).Children(func() {
-					renderQuotaBar("hover", 0.2, 0.4, true, projected, ThemeAccent(), "marker")
+				ui.Row().Key("bar").Style(ui.Style{Width: style.Px(200), Height: style.Px(4)}).Children(func() {
+					renderQuotaBar("hover", func() quotaBarProps {
+						return quotaBarProps{Used: 0.2, Elapsed: 0.4, PaceKnown: true, Projected: projected.Get(), Fill: ThemeAccent()}
+					}, "marker")
 				})
-			}, 220, 50, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			}, 220, 50, ui.TesterOptions{ReduceMotion: reduced})
 			tt.Frame()
-			projected = true
+			projected.Set(true)
 			tt.Frame()
-			if tt.FramePending() == reduced {
+			if tt.FrameRequested() == reduced {
 				t.Fatalf("减少动效=%v 时帧排队状态不正确", reduced)
 			}
 			tt.Advance(DurBase + time.Second)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("悬停虚影动效应结束")
 			}
 		})
@@ -426,7 +442,7 @@ func TestQuotaRedesign_NoReadingDisclosure(t *testing.T) {
 	}
 	tt.Advance(DurBase + time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("展开无读数动画完成后不应继续请求帧")
 	}
 	if !tt.HasText("Image generation") || !tt.HasText("Unknown") {
@@ -438,7 +454,7 @@ func TestQuotaRedesign_NoReadingDisclosure(t *testing.T) {
 	}
 	tt.Advance(DurBase + time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("收起无读数动画完成后不应继续请求帧")
 	}
 	if tt.HasText("Image generation") {
@@ -459,14 +475,13 @@ func TestQuotaRedesign_SelectableAccountsAndActiveBadge(t *testing.T) {
 		},
 	}}, now, now, false)
 
-	selected := ""
+	selected := ui.NewSignal("")
 	var picked []string
 	opts := quotaGroupListOptions{
 		HideSingleGroupTitle: true,
-		SelectedAccount:      selected,
 		OnSelectAccount: func(account string) {
 			picked = append(picked, account)
-			selected = account
+			selected.Set(account)
 		},
 		AccountDisabled: func(account string) bool {
 			return account == "系统账号"
@@ -474,8 +489,10 @@ func TestQuotaRedesign_SelectableAccountsAndActiveBadge(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() {
-		opts.SelectedAccount = selected
-		renderQuotaGroupList("redesign-sel-", model.Groups, opts)
+		ui.Dynamic(func() {
+			opts.SelectedAccount = selected.Get()
+			renderQuotaGroupList("redesign-sel-", model.Groups, opts)
+		})
 	}, 456, 300)
 	tt.Frame()
 
@@ -539,12 +556,12 @@ func TestQuotaRedesign_HoverAndExpandMotionSettles(t *testing.T) {
 		t.Run(fmt.Sprintf("reduced=%v", reduced), func(t *testing.T) {
 			setAppReduceMotion(t, reduced)
 			tt := ui.NewTesterWith(func() {
-				ui.ScrollView().Key("scroll").Style(ui.Style{Width: style.Fill, MaxHeight: 260}).Children(func() {
+				ui.ScrollView().Key("scroll").Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(260)}).Children(func() {
 					renderQuotaGroupList("redesign-motion-", model.Groups, quotaGroupListOptions{})
 				})
-			}, 456, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			}, 456, 320, ui.TesterOptions{ReduceMotion: reduced})
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("初始静止时不应请求下一帧")
 			}
 
@@ -552,7 +569,7 @@ func TestQuotaRedesign_HoverAndExpandMotionSettles(t *testing.T) {
 			if !ok {
 				t.Fatalf("找不到账号行: %v", tt.Texts())
 			}
-			tt.Move(rowRect.X+rowRect.W/2, rowRect.Y+rowRect.H/2)
+			tt.MoveTo(ui.Point{X: rowRect.X + rowRect.W/2, Y: rowRect.Y + rowRect.H/2})
 			tt.Frame()
 
 			acc := model.Groups[0].Accounts[0]
@@ -566,15 +583,15 @@ func TestQuotaRedesign_HoverAndExpandMotionSettles(t *testing.T) {
 
 			tt.Advance(DurBase + time.Second)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("悬停详情与虚影动效完成后不应继续请求下一帧")
 			}
 
 			// 移开指针后 Tooltip 退出并停止请求帧。
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{})
 			tt.Advance(DurBase + time.Second)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("离开悬停动效完成后不应继续请求下一帧")
 			}
 			if tipAcc, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok || tt.HasText(detail) {
@@ -587,7 +604,7 @@ func TestQuotaRedesign_HoverAndExpandMotionSettles(t *testing.T) {
 			}
 			tt.Advance(DurBase + time.Second)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("展开动画完成后不应继续请求下一帧")
 			}
 		})
@@ -610,9 +627,9 @@ func TestQuotaRedesignReduceMotionDisclosure(t *testing.T) {
 
 	tt := ui.NewTesterWith(func() {
 		renderQuotaGroupList("redesign-rm-nr-", model.Groups, quotaGroupListOptions{})
-	}, 456, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, 456, 360, ui.TesterOptions{ReduceMotion: true})
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("减少动效下初始静止不应请求帧")
 	}
 
@@ -620,7 +637,7 @@ func TestQuotaRedesignReduceMotionDisclosure(t *testing.T) {
 		t.Fatalf("点击展开无读数失败: %v", err)
 	}
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("减少动效开启时点击展开无读数后下一帧不应继续请求动画帧")
 	}
 	if !tt.HasText("Image generation") || !tt.HasText("Unknown") {
@@ -786,7 +803,7 @@ func TestQuotaRowHoverTooltip(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到账号行: %v", tt.Texts())
 	}
-	tt.Move(rowRect.X+rowRect.W/2, rowRect.Y+rowRect.H/2)
+	tt.MoveTo(ui.Point{X: rowRect.X + rowRect.W/2, Y: rowRect.Y + rowRect.H/2})
 	tt.Frame()
 	if tipAcc, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatalf("悬停行后不应立即出现 RoleTooltip: %+v", tipAcc)

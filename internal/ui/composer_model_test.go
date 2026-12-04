@@ -36,7 +36,7 @@ func tapText(t *testing.T, tt *ui.Tester, text string) {
 	if !ok {
 		t.Fatalf("text %q not found", text)
 	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 }
 
 // tapTextErr 点击文案对应的控件：先按无障碍名点击，找不到时再点击文案所在位置，把错误交回调用方。
@@ -47,7 +47,7 @@ func tapTextErr(t *testing.T, tt *ui.Tester, text string) error {
 		return nil
 	}
 	if r, ok := findTextRect(t, tt, text); ok {
-		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		return nil
 	}
 	return err
@@ -68,7 +68,7 @@ func clickEffortSlider(t *testing.T, tt *ui.Tester, frac float32) {
 	if !ok {
 		t.Fatalf("effort slider not found, texts: %v", tt.Texts())
 	}
-	tt.ClickAt(r.X+40+(r.W-80)*frac, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 40 + (r.W-80)*frac, Y: r.Y + r.H/2})
 }
 
 // waitText 轮询等待界面出现指定文案，超时返回 false。

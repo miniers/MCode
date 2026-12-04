@@ -96,16 +96,23 @@ func TestKanbanGoalScrollRestoredAfterTask(t *testing.T) {
 		ks.board.Tasks = append(ks.board.Tasks, KanbanTask{ID: fmt.Sprint(i), GoalID: "g", Title: fmt.Sprintf("任务 %d", i), Column: "todo"})
 	}
 	tt := ui.NewTester(func() {
-		if ks.detailTaskID != "" {
+		s.bindUIContext(ui.Current())
+		ui.Show(func() bool {
+			s.track()
+			kanbanMu.Lock()
+			id := ks.detailTaskID
+			kanbanMu.Unlock()
+			return id != ""
+		}, func() {
 			renderTaskDetailContent(s, ks)
-		} else {
+		}, func() {
 			renderGoalDetailContent(s, ks)
-		}
+		})
 	}, 500, 500)
 	tt.Frame()
-	tt.Scroll(250, 250, 0, 600)
+	tt.Scroll(ui.Point{X: 250, Y: 250}, 0, 600)
 	tt.Advance(time.Second)
-	before := ks.goalDetailScroll.Y
+	before := ks.goalDetailScroll.Y()
 	if before <= 0 {
 		t.Fatal("目标详情未滚动")
 	}
@@ -113,7 +120,7 @@ func TestKanbanGoalScrollRestoredAfterTask(t *testing.T) {
 	tt.Frame()
 	s.closeTaskDetail()
 	tt.Frame()
-	if ks.goalDetailScroll.Y != before {
-		t.Fatalf("返回后滚动位置从 %v 变为 %v", before, ks.goalDetailScroll.Y)
+	if ks.goalDetailScroll.Y() != before {
+		t.Fatalf("返回后滚动位置从 %v 变为 %v", before, ks.goalDetailScroll.Y())
 	}
 }

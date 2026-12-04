@@ -10,7 +10,6 @@ import (
 func renderSkeletonRows(key string, rows int, rowHeight, gap float32) {
 	widths := [...]float32{78, 56, 70}
 	ui.Column().Key(key).Style(ui.Style{Width: style.Fill, Gap: gap}).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i := 0; i < rows; i++ {
 			line := ui.Box().Key(key + "-" + strconv.Itoa(i)).
 				Style(ui.Style{Width: style.Percent(widths[i%len(widths)]), Height: style.Px(rowHeight), Radius: timelineSkeletonRadius})
@@ -64,11 +63,9 @@ func renderTimelineSkeleton() {
 	ui.Column().Key("timeline-skeleton").
 		Style(ui.Style{Gap: blockGap}).
 		Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, row := range rows {
 				line := ui.Box().Key("timeline-skeleton-" + row.key).
-					Style(ui.Style{Width: style.Percent(row.width), Height: style.Px(
-						row.height), Radius: timelineSkeletonRadius, AlignSelf: row.align})
+					Style(ui.Style{Width: style.Percent(row.width), Height: style.Px(row.height), Radius: timelineSkeletonRadius, AlignSelf: row.align})
 				drawSkeletonLine(line)
 			}
 		})
@@ -77,37 +74,64 @@ func renderTimelineSkeleton() {
 // renderTimelineSkeletonLayer 在聊天区顶部铺骨架层；数据落地后用 motionFast 淡出。
 // 骨架是绝对定位的 PassThrough 层，不参与布局、不改变已有滚动位置。
 func renderTimelineSkeletonLayer(s *chatState, threadID string, hasMessages bool) {
-	s.mu.Lock()
-	loading := threadID != "" && s.timelineLoadingThread == threadID && s.timelineLoadErrors[threadID] == ""
-	hasError := s.timelineLoadErrors[threadID] != ""
-	s.mu.Unlock()
-	target := float32(0)
-	if !hasMessages && loading {
-		target = 1
+	isVisible := func() bool {
+		if s != nil {
+			s.track()
+		}
+		if s == nil {
+			return false
+		}
+		s.mu.Lock()
+		tid := s.selectedThreadID
+		if tid == "" {
+			tid = threadID
+		}
+		curHasMsgs := hasMessages
+		if s.selectedThreadID != "" {
+			curHasMsgs = len(s.messages) > 0
+		}
+		loading := tid != "" && s.timelineLoadingThread == tid && s.timelineLoadErrors[tid] == ""
+		hasError := s.timelineLoadErrors[tid] != ""
+		s.mu.Unlock()
+		return !hasError && !curHasMsgs && loading
 	}
-	if hasError {
-		return
+
+	initAlpha := float32(0)
+	if isVisible() {
+		initAlpha = 1
 	}
-
-	layer := ui.Column().Key("timeline-skeleton-layer").
-		Style(ui.Style{Position: style.Absolute, Left: style.Px(
-			0), Top: style.Px(
-
-			0), Right: style.Px(
-
-			0), Padding: style.Pad(
-
-			Space5, Space7)}).
-		PassThrough().
-		IgnoreInput(true)
-	// TODO(mygo 1.0): .AnimateWith is not in 1.0: see docs/ui/migration.md
-	alpha := layer.AnimateWith("timeline-skeleton-layer/alpha", target, animateDuration(motionFast), motionEaseStandard)
-	// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	layer.Opacity(alpha)
-	if alpha <= 0.01 {
-		return
+	alphaAnim := ui.NewAnimated(initAlpha, ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard})
+	if reduceMotionPeek() {
+		alphaAnim.Jump(initAlpha)
 	}
-	layer.Children(func() {
-		renderTimelineSkeleton()
+	ui.Watch(isVisible, func(show, _ bool) {
+		target := float32(0)
+		if show {
+			target = 1
+		}
+		if reduceMotionPeek() {
+			alphaAnim.Jump(target)
+		} else {
+			alphaAnim.Set(target)
+		}
+	})
+
+	ui.Show(func() bool { return isVisible() || alphaAnim.Get() > 0.01 }, func() {
+		ui.Column().Key("timeline-skeleton-layer").
+			Style(func() ui.Style {
+				return ui.Style{
+					Position: style.Absolute,
+					Left:     style.Px(0),
+					Top:      style.Px(0),
+					Right:    style.Px(0),
+					Padding:  style.Pad(Space5, Space7),
+					Opacity:  style.Frac(alphaAnim.Get()),
+				}
+			}).
+			PassThrough().
+			IgnoreInput(true).
+			Children(func() {
+				renderTimelineSkeleton()
+			})
 	})
 }

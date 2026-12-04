@@ -118,7 +118,7 @@ func TestSettingHintTooltipOnHover(t *testing.T) {
 	if !ok {
 		t.Fatal("未找到「动效」标题")
 	}
-	tt.Move(hintRect.X+hintRect.W/2, hintRect.Y+hintRect.H/2)
+	tt.MoveTo(ui.Point{X: hintRect.X + hintRect.W/2, Y: hintRect.Y + hintRect.H/2})
 	tt.Advance(650 * time.Millisecond)
 	tt.Frame()
 
@@ -137,7 +137,7 @@ func TestSettingHintTooltipOnHover(t *testing.T) {
 	if !ok {
 		t.Fatal("未找到「无说明项」标题")
 	}
-	tt.Move(noHintRect.X+noHintRect.W/2, noHintRect.Y+noHintRect.H/2)
+	tt.MoveTo(ui.Point{X: noHintRect.X + noHintRect.W/2, Y: noHintRect.Y + noHintRect.H/2})
 	tt.Advance(650 * time.Millisecond)
 	tt.Frame()
 

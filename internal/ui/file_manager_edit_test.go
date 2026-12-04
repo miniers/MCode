@@ -22,7 +22,7 @@ func clickFileManagerEditorForTest(t *testing.T, tt *ui.Tester, name string) {
 		info, ok = tt.AccessByRole(ui.RoleTextField, name)
 		return ok && info.Bounds.W > 0 && info.Bounds.H > 0
 	})
-	tt.ClickAt(info.Bounds.X+info.Bounds.W-4, info.Bounds.Y+min(float32(12), info.Bounds.H/2))
+	tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W - 4, Y: info.Bounds.Y + min(float32(12), info.Bounds.H/2)})
 	tt.Frame()
 }
 
@@ -338,7 +338,7 @@ func TestFileManagerHeaderSaveButton(t *testing.T) {
 	tt.Advance(DurBase + 50*time.Millisecond)
 	edited := preview.state.Buffer.String()
 
-	if node, ok := tt.Access("保存"); !ok || node.Disabled {
+	if node, ok := tt.AccessNamed("保存"); !ok || node.Disabled {
 		t.Fatalf("dirty 时保存按钮应存在且可用: ok=%v disabled=%v", ok, node.Disabled)
 	}
 	if err := tt.Click("保存"); err != nil {
@@ -351,7 +351,7 @@ func TestFileManagerHeaderSaveButton(t *testing.T) {
 		t.Fatal("点击保存按钮后未触发 FilesWrite")
 	}
 	waitFor(t, tt, func() bool {
-		node, ok := tt.Access("保存")
+		node, ok := tt.AccessNamed("保存")
 		return ok && node.Disabled
 	})
 
@@ -380,29 +380,32 @@ func TestFileManagerHeaderSaveButton(t *testing.T) {
 	})
 
 	// 动效结束与减少动效下不应持续请求重绘。
-	snap := fileManagerPanelSnapshot{
-		tabs:   []fileManagerTabSnapshot{{path: "a.txt", kind: "text", dirty: true}},
-		active: "a.txt",
-	}
+	dirtySig := ui.NewSignal(true)
 	headerTester := ui.NewTester(func() {
-		activeTab, _ := snap.activeTab()
-		renderFileManagerHeaderActions(s, snap, activeTab, false)
+		ui.Dynamic(func() {
+			snap := fileManagerPanelSnapshot{
+				tabs:   []fileManagerTabSnapshot{{path: "a.txt", kind: "text", dirty: dirtySig.Get()}},
+				active: "a.txt",
+			}
+			activeTab, _ := snap.activeTab()
+			renderFileManagerHeaderActions(s, snap, activeTab, false)
+		})
 	}, 400, 100)
 	headerTester.Frame()
 	headerTester.Advance(DurBase + 50*time.Millisecond)
 	if _, ok := headerTester.Find("保存"); !ok {
 		t.Fatal("头部动作区 dirty 时应渲染保存按钮")
 	}
-	if headerTester.FramePending() {
+	if headerTester.FrameRequested() {
 		t.Fatal("保存按钮入场动画结束后不应继续请求重绘")
 	}
-	snap.tabs[0].dirty = false
+	dirtySig.Set(false)
 	headerTester.Frame()
 	headerTester.Advance(DurSnap + 50*time.Millisecond)
 	if _, ok := headerTester.Find("保存"); ok {
 		t.Fatal("取消 dirty 且退场动画结束后不应再保留保存按钮")
 	}
-	if headerTester.FramePending() {
+	if headerTester.FrameRequested() {
 		t.Fatal("保存按钮退场动画结束后不应继续请求重绘")
 	}
 }

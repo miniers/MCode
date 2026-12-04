@@ -38,7 +38,7 @@ func titleBarInsetsOf() titleBarInsets {
 	if c == nil {
 		return titleBarInsets{}
 	}
-	return resolveTitleBarInsets(titleBarGOOS, c.TitleBar())
+	return resolveTitleBarInsets(titleBarGOOS, c.TitleBar().Get())
 }
 
 // titleBarLeadingInset 是标题栏左侧要空出的宽度：macOS 为交通灯，Windows 为 0。

@@ -457,7 +457,7 @@ func TestUIReview14_BackupFailureColorAndLoading(t *testing.T) {
 	if !tt.HasText("磁盘空间不足") {
 		t.Fatal("应显示备份失败文本")
 	}
-	info, ok := tt.Access("备份中…")
+	info, ok := tt.AccessNamed("备份中…")
 	if !ok || !info.Disabled {
 		t.Fatalf("备份进行中按钮应禁用并显示备份中…: %+v ok=%v", info, ok)
 	}

@@ -173,53 +173,64 @@ func magpieOpenGatewayDraft(st *SettingsState, gatewayID string) bool {
 }
 
 func renderMagpieGatewayListRow(st *SettingsState, gw CustomEndpoint, onOpen func()) {
-	endpoints, _, _, _, _ := magpieEndpointsFor(st, "pi")
-	status := magpieGatewayStatusOf(gw, endpoints)
-	pill := status
-	if status.Kind == magpieGatewayStatusDanger {
-		pill.Text = locale.T("setExtConnectFailed")
-	}
-	row := ui.ButtonBase().Key("row-magpie-gateway-" + gw.ID).Label(locale.T("setExtOpenItem", "name", gw.Name)).Style(ui.Style{Width: s.Fill, Padding: s.Pad(
-		settingsRowPadY, settingsRowPadX), MinHeight: s.Px(
-		settingsRowMinHeight)})
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if row.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(ThemeHover())
-	}
+	row := ui.ButtonBase().Key("row-magpie-gateway-" + gw.ID).Label(locale.T("setExtOpenItem", "name", gw.Name)).
+		Style(func() ui.Style {
+			return ui.Style{
+				Width: s.Fill, Padding: s.Pad(settingsRowPadY, settingsRowPadX), MinHeight: s.Px(settingsRowMinHeight),
+				Hover: &ui.Style{Background: ThemeHover()},
+			}
+		})
 	if onOpen != nil {
 		row.OnClick(onOpen)
 	}
 	row.Children(func() {
-		ui.Column().Key("content-magpie-gateway-" + gw.ID).Style(ui.Style{Width: s.Fill, Gap: Space1}).Children(func() {
-			ui.Row().Key("head-magpie-gateway-" + gw.ID).Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space4}).Children(func() {
-				ui.Column().Key("name-magpie-gateway-" + gw.ID).Style(ui.Style{Grow: 1}).Children(func() {
-					ui.Text(gw.Name).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1})
-				})
-				ui.Row().Key("actions-magpie-gateway-" + gw.ID).Style(ui.Style{NoShrink: true, Align: s.Center, Gap: Space4}).Children(func() {
-					renderMagpieHubStatusPill("pill-magpie-gateway-"+gw.ID, pill)
-					ui.Icon(IconChevronRight()).Key("chevron-magpie-gateway-" + gw.ID).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemeSecondaryText()})
-				})
-			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		ui.Dynamic(func() {
+			st.track()
+			endpoints, _, _, _, _ := magpieEndpointsFor(st, "pi")
+			status := magpieGatewayStatusOf(gw, endpoints)
+			pill := status
 			if status.Kind == magpieGatewayStatusDanger {
-				ui.Text(status.Text).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				pill.Text = locale.T("setExtConnectFailed")
 			}
+			ui.Column().Key("content-magpie-gateway-" + gw.ID).Style(ui.Style{Width: s.Fill, Gap: Space1}).Children(func() {
+				ui.Row().Key("head-magpie-gateway-" + gw.ID).Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space4}).Children(func() {
+					ui.Column().Key("name-magpie-gateway-" + gw.ID).Style(ui.Style{Grow: 1}).Children(func() {
+						ui.Text(gw.Name).Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1}
+						})
+					})
+					ui.Row().Key("actions-magpie-gateway-" + gw.ID).Style(ui.Style{NoShrink: true, Align: s.Center, Gap: Space4}).Children(func() {
+						renderMagpieHubStatusPill("pill-magpie-gateway-"+gw.ID, pill)
+						ui.Icon(IconChevronRight()).Key("chevron-magpie-gateway-" + gw.ID).Style(func() ui.Style {
+							return ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemeSecondaryText()}
+						})
+					})
+				})
+				if status.Kind == magpieGatewayStatusDanger {
+					ui.Text(status.Text).Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()}
+					})
+				}
+			})
 		})
 	})
 }
 
 func renderMagpieGatewaySheetBody(st *SettingsState, gatewayID string) {
-	st.mu.Lock()
-	finished := st.magpieHub.sheetSaving && !st.endpoints.saving && !st.endpoints.editing
-	if finished || (!st.endpoints.saving && st.endpoints.editErr != "") {
-		st.magpieHub.sheetSaving = false
-	}
-	st.mu.Unlock()
-	if finished {
-		closeSettingsSheet(st)
-		return
-	}
+	ui.Watch(func() bool {
+		st.track()
+		st.mu.Lock()
+		finished := st.magpieHub.sheetSaving && !st.endpoints.saving && !st.endpoints.editing
+		if finished || (!st.endpoints.saving && st.endpoints.editErr != "") {
+			st.magpieHub.sheetSaving = false
+		}
+		st.mu.Unlock()
+		return finished
+	}, func(finished, _ bool) {
+		if finished {
+			closeSettingsSheet(st)
+		}
+	})
 	if !magpieOpenGatewayDraft(st, gatewayID) {
 		return
 	}
@@ -229,45 +240,62 @@ func renderMagpieGatewaySheetBody(st *SettingsState, gatewayID string) {
 	if shouldLoad {
 		loadMagpieQuotaProviders(st, gatewayID)
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if gatewayID != "" {
-		st.mu.Lock()
-		var gateway CustomEndpoint
-		for _, ep := range st.endpoints.endpoints {
-			if ep.ID == gatewayID {
-				gateway = ep
-				break
+		gatewayByID := func() (gateway CustomEndpoint, busy, confirm bool) {
+			st.mu.Lock()
+			defer st.mu.Unlock()
+			for _, ep := range st.endpoints.endpoints {
+				if ep.ID == gatewayID {
+					gateway = ep
+					break
+				}
 			}
+			busy = st.endpoints.saving || st.endpoints.testing || st.endpoints.personaTestBusy || st.endpoints.toggling || st.endpoints.deletingID != ""
+			confirm = st.endpoints.deleteConfirmID == gatewayID
+			return gateway, busy, confirm
 		}
-		busy := st.endpoints.saving || st.endpoints.testing || st.endpoints.personaTestBusy || st.endpoints.toggling || st.endpoints.deletingID != ""
-		confirm := st.endpoints.deleteConfirmID == gatewayID
-		st.mu.Unlock()
+		gateway, _, _ := gatewayByID()
 		renderSettingsSection("sec-magpie-gateway-operations", "", func() {
 			renderSettingRow("row-magpie-gateway-enabled", locale.T("setExtEnabled"), func() {
 				// 开关的无障碍标签带上网关名，行内标题保持「启用」。
 				enabledSetting := setting{ID: "row-magpie-gateway-enabled", Title: locale.T("setExtEnableItem", "name", gateway.Name)}
 				toggleFunc(
-					func(*SettingsState) (bool, bool) { return gateway.Enabled, busy },
-					func(st *SettingsState, on bool) { toggleCustomEndpointEnabled(st, gateway, on) },
+					func(*SettingsState) (bool, bool) {
+						g, busy, _ := gatewayByID()
+						return g.Enabled, busy
+					},
+					func(st *SettingsState, on bool) {
+						g, _, _ := gatewayByID()
+						toggleCustomEndpointEnabled(st, g, on)
+					},
 				).render(st, enabledSetting)
 			})
 			renderSettingsDivider("div-magpie-gateway-operations")
 			renderSettingRow("row-magpie-gateway-operations", locale.T("setExtManage"), func() {
 				ui.Row().Key("magpie-sheet-operations").Style(ui.Style{Gap: settingsCompactPadX}).Children(func() {
 					refreshLabel := locale.T("setExtRefresh")
-					refresh := ui.ButtonBase().Key("magpie-sheet-refresh").Label(refreshLabel).Disabled(busy)
+					isBusy := func() bool {
+						st.track()
+						_, busy, _ := gatewayByID()
+						return busy
+					}
+					refresh := ui.ButtonBase().Key("magpie-sheet-refresh").Label(refreshLabel).Disabled(isBusy)
 					refresh.OnClick(func() {
 						st.refreshPiMagpieEndpoints()
 						st.invalidate()
 					})
 					refresh.Children(func() { ui.Text(refreshLabel) })
-					label := locale.T("commonDelete")
-					if confirm {
-						label = locale.T("setExtConfirmDelete")
+					delLabel := func() string {
+						st.track()
+						_, _, confirm := gatewayByID()
+						if confirm {
+							return locale.T("setExtConfirmDelete")
+						}
+						return locale.T("commonDelete")
 					}
-					del := ui.ButtonBase().Key("magpie-sheet-delete").Label(label).Disabled(busy)
-					// TODO(mygo 1.0): this handler changes st.endpoints.deleteConfirmID, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					del := ui.ButtonBase().Key("magpie-sheet-delete").Label(delLabel).Disabled(isBusy)
 					del.OnClick(func() {
+						_, _, confirm := gatewayByID()
 						if confirm {
 							deleteCustomEndpoint(st, gatewayID)
 							closeSettingsSheet(st)
@@ -278,7 +306,7 @@ func renderMagpieGatewaySheetBody(st *SettingsState, gatewayID string) {
 							st.invalidate()
 						}
 					})
-					del.Children(func() { ui.Text(label) })
+					del.Children(func() { ui.Text(delLabel) })
 				})
 			})
 		})
@@ -308,34 +336,39 @@ func renderMagpiePersonasSheetBody(st *SettingsState) {
 	if id == "" || !magpieOpenGatewayDraft(st, id) {
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(gateways) > 1 {
-		for _, gw := range gateways {
-			gw := gw
-			btn := ui.ButtonBase().Key("persona-gateway-" + gw.ID).Label(gw.Name).Disabled(gw.ID == id)
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-			if btn.Clicked() {
-				st.mu.Lock()
-				current := customEndpointFormEndpoint(st)
-				var original CustomEndpoint
-				for _, ep := range st.endpoints.endpoints {
-					if ep.ID == id {
-						original = ep
-						break
+		ui.Dynamic(func() {
+			st.track()
+			st.mu.Lock()
+			curID := st.endpoints.editID
+			st.mu.Unlock()
+			for _, gw := range gateways {
+				gw := gw
+				btn := ui.ButtonBase().Key("persona-gateway-" + gw.ID).Label(gw.Name).Disabled(gw.ID == curID)
+				btn.OnClick(func() {
+					st.mu.Lock()
+					activeID := st.endpoints.editID
+					current := customEndpointFormEndpoint(st)
+					var original CustomEndpoint
+					for _, ep := range st.endpoints.endpoints {
+						if ep.ID == activeID {
+							original = ep
+							break
+						}
 					}
-				}
-				dirty := current.PersonaWebURL != strings.TrimSpace(original.PersonaWebURL) || current.PersonasJSON != strings.TrimSpace(original.PersonasJSON) || current.PersonaRules != original.PersonaRules || st.endpoints.editWebKey != "" || current.Name != strings.TrimSpace(original.Name) || current.BaseURL != strings.TrimSpace(original.BaseURL) || current.Model != strings.TrimSpace(original.Model) || st.endpoints.editAPIKey != ""
-				if !dirty {
-					closeCustomEndpointForm(st)
-					openCustomEndpointForm(st, &gw, endpointFormScopeMagpie)
-				} else {
-					st.endpoints.editErr = locale.T("setExtMagpieSaveOrCancelFirst")
-				}
-				st.mu.Unlock()
-				st.invalidate()
+					dirty := current.PersonaWebURL != strings.TrimSpace(original.PersonaWebURL) || current.PersonasJSON != strings.TrimSpace(original.PersonasJSON) || current.PersonaRules != original.PersonaRules || st.endpoints.editWebKey != "" || current.Name != strings.TrimSpace(original.Name) || current.BaseURL != strings.TrimSpace(original.BaseURL) || current.Model != strings.TrimSpace(original.Model) || st.endpoints.editAPIKey != ""
+					if !dirty {
+						closeCustomEndpointForm(st)
+						openCustomEndpointForm(st, &gw, endpointFormScopeMagpie)
+					} else {
+						st.endpoints.editErr = locale.T("setExtMagpieSaveOrCancelFirst")
+					}
+					st.mu.Unlock()
+					st.invalidate()
+				})
+				btn.Children(func() { ui.Text(gw.Name) })
 			}
-			btn.Children(func() { ui.Text(gw.Name) })
-		}
+		})
 	}
 	renderMagpieFormSnapshot(st, id, "persona")
 }

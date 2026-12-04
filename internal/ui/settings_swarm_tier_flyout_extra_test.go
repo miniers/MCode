@@ -65,7 +65,7 @@ func TestSwarmTierFlyoutScroll(t *testing.T) {
 	state := getSwarmTiersUIState(st)
 	editor := ui.NewTester(state.editor.view, 360, 260)
 	editor.Frame()
-	editor.Scroll(180, 130, 0, 2000)
+	editor.Scroll(ui.Point{X: 180, Y: 130}, 0, 2000)
 	if err := editor.Click("保存"); err != nil {
 		t.Fatalf("受限高度无法滚动到操作按钮: %v", err)
 	}

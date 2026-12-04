@@ -130,7 +130,7 @@ func TestAutomationDrawerOriginFilterAndHeader(t *testing.T) {
 			tt.Advance(20 * time.Millisecond)
 			tt.Frame()
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("窄屏 Sheet 关闭并推进时钟后不应继续请求空闲重绘")
 		}
 	})

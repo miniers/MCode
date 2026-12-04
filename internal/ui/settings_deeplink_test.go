@@ -53,7 +53,7 @@ func TestSettingsLegacyPageDeepLinks(t *testing.T) {
 func TestSettingsAdvanced_SearchIdle(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.open = true
-	st.navSearch = "空闲"
+	st.navSearch.Set("空闲")
 	tt := ui.NewTester(func() { renderSettingsNav(st) }, 1000, 2500)
 	tt.Frame()
 	if !tt.HasText("同步编排子代理会话") {

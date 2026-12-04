@@ -159,9 +159,9 @@ func TestMessageContextMenusCopySelection(t *testing.T) {
 				t.Fatal("找不到消息正文")
 			}
 			x, y := r.X+40, r.Y+r.H/2
-			tt.ClickAt(x, y)
-			tt.ClickAt(x, y)
-			tt.RightClickAt(x, y)
+			tt.ClickAt(ui.Point{X: x, Y: y})
+			tt.ClickAt(ui.Point{X: x, Y: y})
+			tt.RightClickAt(ui.Point{X: x, Y: y})
 			if err := tt.ChooseMenuItem("复制"); err != nil {
 				t.Fatal(err)
 			}
@@ -502,11 +502,11 @@ func TestMessageMoreButtonOpensContextMenu(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到⋯按钮: %q", bar.Texts())
 	}
-	bar.Press(r.X+r.W/2, r.Y+r.H/2)
+	bar.PressButton(r.Center(), 0, 1)
 	if got := bar.Menu(); !slices.Equal(got, want) {
 		t.Fatalf("⋯菜单 = %q, want %q", got, want)
 	}
-	bar.Release(r.X+r.W/2, r.Y+r.H/2)
+	bar.ReleaseButton(r.Center(), 0)
 	if err := bar.ChooseMenuItem("复制"); err != nil {
 		t.Fatalf("⋯菜单里选「复制」失败: %v", err)
 	}

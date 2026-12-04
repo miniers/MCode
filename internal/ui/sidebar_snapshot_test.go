@@ -59,14 +59,14 @@ func TestUIReview6SidebarSnapshotCachedAcrossFrames(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到会话一: %q", tt.Texts())
 	}
-	tt.Move(row1.X+row1.W/2, row1.Y+row1.H/2)
+	tt.MoveTo(ui.Point{X: row1.X + row1.W/2, Y: row1.Y + row1.H/2})
 	tt.Frame()
 
 	row2, ok := tt.Find("打开会话 会话二")
 	if !ok {
 		t.Fatalf("找不到会话二: %q", tt.Texts())
 	}
-	tt.Move(row2.X+row2.W/2, row2.Y+row2.H/2)
+	tt.MoveTo(ui.Point{X: row2.X + row2.W/2, Y: row2.Y + row2.H/2})
 	tt.Frame()
 
 	tt.Advance(20 * time.Millisecond)
@@ -127,7 +127,7 @@ func TestUIReview6SidebarSnapshotCachedAcrossFrames(t *testing.T) {
 		t.Fatalf("切换动态视图后快照应重建: afterRename=%d, afterActivity=%d", afterRename, afterActivity)
 	}
 	if renamedRow, ok := tt.Find("打开会话 重命名后的会话"); ok {
-		tt.Move(renamedRow.X+renamedRow.W/2, renamedRow.Y+renamedRow.H/2)
+		tt.MoveTo(ui.Point{X: renamedRow.X + renamedRow.W/2, Y: renamedRow.Y + renamedRow.H/2})
 		tt.Frame()
 	}
 	if got := sidebarSnapshotBuilds.Load(); got != afterActivity {
@@ -194,7 +194,7 @@ func TestUIReview6SidebarSnapshotFilterChange(t *testing.T) {
 	}
 
 	// 过滤后继续推进帧（无数据变更）不应重建快照。
-	tt.Move(900, 600)
+	tt.MoveTo(ui.Point{X: 900, Y: 600})
 	tt.Frame()
 	if got := sidebarSnapshotBuilds.Load(); got != afterFilter {
 		t.Fatalf("过滤后空闲推进帧快照不应重建: afterFilter=%d, got=%d", afterFilter, got)

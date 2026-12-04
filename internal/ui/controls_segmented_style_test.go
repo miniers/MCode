@@ -12,13 +12,12 @@ func TestSegmentedHorizontalPadding(t *testing.T) {
 	const segmentPadTolerance float32 = 0.5
 
 	segments := []Segment{{Label: "跟随系统"}, {Label: "浅色"}, {Label: "深色"}}
-	selected := 0
+	selected := ui.NewSignal(0)
 	tt := ui.NewTester(func() {
-		Segmented("segments", &selected, segments, nil)
+		Segmented("segments", selected, segments, nil)
 	}, 400, 100)
 	textTester := ui.NewTester(func() {
 		ui.Column().Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, segment := range segments {
 				ui.Row().Style(ui.Style{Align: s.Start}).Children(func() {
 					ui.Text(segment.Label).Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1})

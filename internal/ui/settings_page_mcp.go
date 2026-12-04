@@ -265,9 +265,9 @@ func init() {
 			Title:         "MCP 服务",
 			TitleKey:      "setExtTabMCP",
 			Width:         settingsSheetWideWidth,
-			Header:        renderMCPDetailHeader,
-			Body:          renderMCPDetailSheet,
-			Footer:        renderMCPDetailFooter,
+			Header:        func(st *SettingsState) { renderMCPDetailHeader(st) },
+			Body:          func(st *SettingsState) { renderMCPDetailSheet(st) },
+			Footer:        func(st *SettingsState) { renderMCPDetailFooter(st) },
 			FooterVisible: mcpDetailFooterVisible,
 		},
 		settingsSheet{
@@ -275,8 +275,8 @@ func init() {
 			Title:         "添加服务",
 			TitleKey:      "setExtMcpAddServerTitle",
 			Width:         settingsSheetWideWidth,
-			Body:          renderMCPAddSheet,
-			Footer:        renderMCPAddFooter,
+			Body:          func(st *SettingsState) { renderMCPAddSheet(st) },
+			Footer:        func(st *SettingsState) { renderMCPAddFooter(st) },
 			FooterVisible: mcpAddFooterVisible,
 		},
 	)
@@ -358,49 +358,54 @@ func mcpScopeLabel(scope string) string {
 
 // renderMCPServerDeleteModal 渲染删除确认框，外部服务写明将改写的来源文件。
 func renderMCPServerDeleteModal(st *SettingsState, uiSt *mcpPageUIState) {
-	uiSt.mu.Lock()
-	srv := uiSt.deleteConfirmTarget
-	opts := uiSt.deleteConfirmOptions
-	name, scope := srv.Name, srv.Scope
-	uiSt.mu.Unlock()
-
-	if name == "" {
-		modalDragReset(modalDragMCPDelete)
-		return
-	}
-
-	closeModal := func() {
+	ui.Dynamic(func() {
+		st.track()
 		uiSt.mu.Lock()
-		uiSt.deleteConfirmTarget = agentconf.MCPServer{}
-		uiSt.deleteConfirmOptions = agentconf.Options{}
+		srv := uiSt.deleteConfirmTarget
+		opts := uiSt.deleteConfirmOptions
+		name, scope := srv.Name, srv.Scope
 		uiSt.mu.Unlock()
-		st.invalidate()
-	}
 
-	body := locale.T("setExtMcpDeleteBody", "name", name, "scope", mcpScopeLabel(scope))
-	if agentconf.CanDeleteExternalMCPServer(opts, srv) {
-		source := srv.Source
-		if rel, err := filepath.Rel(opts.Home, source); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			source = filepath.Join("~", rel)
+		if name == "" {
+			modalDragReset(modalDragMCPDelete)
+			return
 		}
-		body = locale.T("setExtMcpDeleteExternalBody", "source", source, "name", name)
-	}
-	RenderConfirmDialog(ConfirmDialog{
-		Key:          modalDragMCPDelete,
-		Open:         true,
-		Tone:         ConfirmDanger,
-		Title:        locale.T("setExtMcpDeleteServerTitle"),
-		Body:         body,
-		ConfirmLabel: locale.T("commonDelete"),
-		ConfirmA11y:  locale.T("setExtMcpDeleteServerConfirmA11y"),
-		CancelLabel:  locale.T("commonCancel"),
-		CancelA11y:   locale.T("setExtMcpDeleteServerCancelA11y"),
-		OnConfirm: func() {
-			closeModal()
-			confirmMCPServerDelete(st, opts, srv)
-		},
-		// 点遮罩或按 Esc 关闭时同样要清掉待删目标，否则下一帧又会打开。
-		OnCancel: closeModal,
+
+		openSig := ui.NewSignal(true)
+		closeModal := func() {
+			openSig.Set(false)
+			uiSt.mu.Lock()
+			uiSt.deleteConfirmTarget = agentconf.MCPServer{}
+			uiSt.deleteConfirmOptions = agentconf.Options{}
+			uiSt.mu.Unlock()
+			st.invalidate()
+		}
+
+		body := locale.T("setExtMcpDeleteBody", "name", name, "scope", mcpScopeLabel(scope))
+		if agentconf.CanDeleteExternalMCPServer(opts, srv) {
+			source := srv.Source
+			if rel, err := filepath.Rel(opts.Home, source); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				source = filepath.Join("~", rel)
+			}
+			body = locale.T("setExtMcpDeleteExternalBody", "source", source, "name", name)
+		}
+		RenderConfirmDialog(ConfirmDialog{
+			Key:          modalDragMCPDelete,
+			Open:         openSig,
+			Tone:         ConfirmDanger,
+			Title:        locale.T("setExtMcpDeleteServerTitle"),
+			Body:         body,
+			ConfirmLabel: locale.T("commonDelete"),
+			ConfirmA11y:  locale.T("setExtMcpDeleteServerConfirmA11y"),
+			CancelLabel:  locale.T("commonCancel"),
+			CancelA11y:   locale.T("setExtMcpDeleteServerCancelA11y"),
+			OnConfirm: func() {
+				closeModal()
+				confirmMCPServerDelete(st, opts, srv)
+			},
+			// 点遮罩或按 Esc 关闭时同样要清掉待删目标，否则下一帧又会打开。
+			OnCancel: closeModal,
+		})
 	})
 }
 
@@ -600,20 +605,25 @@ type projectMCPSnapshotItem struct {
 
 // renderMCPCustomBody 兼容按单卡渲染的测试入口；扩展页主视图走 renderExtensionsMCPTab。
 func renderMCPCustomBody(st *SettingsState) {
-	snap := mcpPageSnapshot(st)
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if snap.loading {
-		ui.Text(locale.T("setExtMcpScanning")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Margin: style.Pad(Space2, settingsRowPadX, Space1, settingsRowPadX)})
-		return
-	}
-	renderExtensionsMCPContent(st, snap, false)
+	ui.Dynamic(func() {
+		st.track()
+		snap := mcpPageSnapshot(st)
+		if snap.loading {
+			ui.Text(locale.T("setExtMcpScanning")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Margin: style.Pad(Space2, settingsRowPadX, Space1, settingsRowPadX)})
+			return
+		}
+		renderExtensionsMCPContent(st, snap, false)
+	})
 }
 
 // renderExtensionsMCPTab 渲染扩展页「MCP 服务」页签：工具栏、全局与项目分组卡片及工具策略。
 func renderExtensionsMCPTab(st *SettingsState) {
-	snap := mcpPageSnapshot(st)
 	ui.Column().Key("mcp-extensions-tab").Style(ui.Style{Width: style.Fill, Gap: settingsSectionGap}).Children(func() {
-		renderExtensionsMCPContent(st, snap, true)
+		ui.Dynamic(func() {
+			st.track()
+			snap := mcpPageSnapshot(st)
+			renderExtensionsMCPContent(st, snap, true)
+		})
 		renderSettingsTreeSection(st, mcpSections[1], false)
 	})
 }
@@ -652,34 +662,30 @@ func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot, inStandalon
 	uiSt.mu.Unlock()
 
 	// 工具栏：左侧范围筛选 Select、弹性留白、右侧「+ 添加服务」按钮。
-	header := ui.Row().Key("row-mcp-custom-header").
-		Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center})
+	headerStyle := ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}
 	if !inStandaloneTab {
-		// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		header.Padding(settingsRowPadY, settingsRowPadX)
+		headerStyle.Padding = style.Pad(settingsRowPadY, settingsRowPadX)
 	}
+	header := ui.Row().Key("row-mcp-custom-header").Style(headerStyle)
 	header.Children(func() {
 		renderExtensionsScopeSelect(st, "sel-mcp-scope", currentFilter, scopeLabels, labelToFilter, filterToLabel)
 		ui.Spacer()
 
 		addBtn := ui.ButtonBase().Key("btn-mcp-add-server").
-			Style(ui.Style{Radius: RadiusSM, Height: style.Px(
-				ControlMD), Padding: style.Pad(
-
-				Space0, Space3), Align: style.Center, Background: ThemeOverlay(0.08), Cursor: style.CursorPointer})
-		{
-			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-			scale := motionPressScale(addBtn, "button-press-scale", addBtn.Pressed())
-			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-			addBtn.Scale(scale, scale)
-		}
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		if addBtn.Hovered() {
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			addBtn.Background(ThemeHover())
-		}
+			Style(func() ui.Style {
+				pressed := motionPressScale(true)
+				return ui.Style{
+					Radius:     RadiusSM,
+					Height:     style.Px(ControlMD),
+					Padding:    style.Pad(Space0, Space3),
+					Align:      style.Center,
+					Background: ThemeOverlay(0.08),
+					Cursor:     style.CursorPointer,
+					Hover:      &ui.Style{Background: ThemeHover()},
+					Pressed:    &pressed,
+				}.With(motionPressScale(false))
+			})
 		focusRing(addBtn)
-		// TODO(mygo 1.0): this handler changes uiSt.isFormOpen, uiSt.editingServer, uiSt.editingScope, uiSt.editingProjectDir, uiSt.editBaseName, uiSt.editBaseTransport, uiSt.editBaseCommand, uiSt.editBaseArgs, uiSt.editBaseURL, uiSt.editBaseEnv, uiSt.editBaseHeaders, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		addBtn.OnClick(func() {
 			uiSt.mu.Lock()
 			uiSt.isFormOpen = true
@@ -703,32 +709,30 @@ func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot, inStandalon
 		})
 	})
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if snap.loading {
 		ui.Text(locale.T("setExtMcpScanning")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if snap.errMsg != "" {
 		ui.Text(snap.errMsg).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if snap.policyErr != "" {
 		ui.Text(snap.policyErr).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
 	}
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if showGlobal {
 		ui.Column().Key("sec-mcp-global").Style(ui.Style{Width: style.Fill, Gap: settingsSectionTitleGap}).Children(func() {
 			renderSettingsSectionHeading("sec-mcp-global-title", locale.T("setExtMcpGlobalCount", "count", len(globalServers)))
 			SectionCard("mcp.custom-card", "", func() {
 				if len(globalServers) == 0 {
 					if !snap.loading && !isFormOpen {
-						EmptyState(EmptyStateProps{
-							Key:     "mcp-custom-empty",
-							Icon:    IconNetwork(),
-							Title:   locale.T("setExtMcpCustomEmpty"),
-							Compact: true,
-						}).Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space5, settingsRowPadX)})
+						ui.Box().Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space5, settingsRowPadX)}).Children(func() {
+							EmptyState(EmptyStateProps{
+								Key:     "mcp-custom-empty",
+								Icon:    IconNetwork(),
+								Title:   locale.T("setExtMcpCustomEmpty"),
+								Compact: true,
+							})
+						})
 					}
 					return
 				}
@@ -737,7 +741,6 @@ func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot, inStandalon
 		})
 	}
 
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, ps := range projSnaps {
 		psVal := ps
 		if currentFilter == extensionsScopeAll {
@@ -761,10 +764,7 @@ func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot, inStandalon
 				}
 				if len(psVal.servers) == 0 {
 					ui.Row().Key("mcp-empty-" + psVal.proj.ID).
-						Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
-							settingsRowMinHeight), Padding: style.Pad(
-
-							settingsRowPadY, settingsRowPadX), Align: style.Center}).
+						Style(ui.Style{Width: style.Fill, MinHeight: style.Px(settingsRowMinHeight), Padding: style.Pad(settingsRowPadY, settingsRowPadX), Align: style.Center}).
 						Children(func() {
 							EmptyState(EmptyStateProps{
 								Key:     "mcp-empty-state-" + psVal.proj.ID,
@@ -779,61 +779,59 @@ func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot, inStandalon
 		})
 	}
 	if currentFilter == extensionsScopeAll && anyProjLoading {
-		LoadingIndicator("mcp-projects-loading", locale.T("setExtScanningProjects"), IconSM, ThemeSecondaryText()).Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)})
+		ui.Box().Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)}).Children(func() {
+			LoadingIndicator("mcp-projects-loading", locale.T("setExtScanningProjects"), IconSM, ThemeSecondaryText())
+		})
 	}
 }
 
 // renderProjectMCPBody 渲染项目页的项目级 MCP 服务列表（与扩展页共用按项目缓存）。
 func renderProjectMCPBody(st *SettingsState) {
-	snap := mcpPageSnapshot(st)
-	uiSt := snap.uiSt
-	currentDir := st.currentProjectDir()
-	projServers, projStaticAuth, projLoaded, projLoading, projErr := st.projectMCPSnapshot(currentDir)
-	staleProject := currentDir != "" && !projLoaded && snap.scannedDir != currentDir
-	if projLoaded && len(projServers) > 0 {
-		mcpPrefetchAuthState(st, uiSt, projServers, snap.client)
-	}
-
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if snap.loading || projLoading || staleProject {
-		ui.Text(locale.T("setExtMcpScanning")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Margin: style.Pad(Space2, settingsRowPadX, Space1, settingsRowPadX)})
-	}
-	errMsg := snap.errMsg
-	if errMsg == "" {
-		errMsg = projErr
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if errMsg != "" {
-		ui.Text(errMsg).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Margin: style.Pad(Space2, settingsRowPadX, Space1, settingsRowPadX)})
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if snap.policyErr != "" {
-		ui.Text(snap.policyErr).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Margin: style.Pad(Space2, settingsRowPadX, Space1, settingsRowPadX)})
-	}
-	if staleProject {
-		return
-	}
-
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if len(projServers) == 0 {
-		if !snap.loading && !projLoading {
-			ui.Row().Key("project-mcp-empty").
-				Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
-					settingsRowMinHeight), Padding: style.Pad(
-
-					settingsRowPadY, settingsRowPadX), Align: style.Center}).
-				Children(func() {
-					EmptyState(EmptyStateProps{
-						Key:     "project-mcp-empty-state",
-						Title:   locale.T("setExtMcpProjectEmpty"),
-						Compact: true,
-					})
-				})
+	ui.Dynamic(func() {
+		st.track()
+		snap := mcpPageSnapshot(st)
+		uiSt := snap.uiSt
+		currentDir := st.currentProjectDir()
+		projServers, projStaticAuth, projLoaded, projLoading, projErr := st.projectMCPSnapshot(currentDir)
+		staleProject := currentDir != "" && !projLoaded && snap.scannedDir != currentDir
+		if projLoaded && len(projServers) > 0 {
+			mcpPrefetchAuthState(st, uiSt, projServers, snap.client)
 		}
-		return
-	}
 
-	renderMCPServerList(st, snap, projStaticAuth, "project-page", currentDir, "", projServers, false)
+		if snap.loading || projLoading || staleProject {
+			ui.Text(locale.T("setExtMcpScanning")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Margin: style.Pad(Space2, settingsRowPadX, Space1, settingsRowPadX)})
+		}
+		errMsg := snap.errMsg
+		if errMsg == "" {
+			errMsg = projErr
+		}
+		if errMsg != "" {
+			ui.Text(errMsg).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Margin: style.Pad(Space2, settingsRowPadX, Space1, settingsRowPadX)})
+		}
+		if snap.policyErr != "" {
+			ui.Text(snap.policyErr).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Margin: style.Pad(Space2, settingsRowPadX, Space1, settingsRowPadX)})
+		}
+		if staleProject {
+			return
+		}
+
+		if len(projServers) == 0 {
+			if !snap.loading && !projLoading {
+				ui.Row().Key("project-mcp-empty").
+					Style(ui.Style{Width: style.Fill, MinHeight: style.Px(settingsRowMinHeight), Padding: style.Pad(settingsRowPadY, settingsRowPadX), Align: style.Center}).
+					Children(func() {
+						EmptyState(EmptyStateProps{
+							Key:     "project-mcp-empty-state",
+							Title:   locale.T("setExtMcpProjectEmpty"),
+							Compact: true,
+						})
+					})
+			}
+			return
+		}
+
+		renderMCPServerList(st, snap, projStaticAuth, "project-page", currentDir, "", projServers, false)
+	})
 }
 
 func mcpRowSubText(source, scopeLabel, dotLabel string) string {
@@ -860,7 +858,6 @@ func renderMCPServerList(
 	leadDivider bool,
 ) {
 	uiSt := snap.uiSt
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for i, srv := range servers {
 		if i > 0 || leadDivider {
 			renderSettingsDivider("div-mcp-" + groupKey + "-" + strconv.Itoa(i))
@@ -873,24 +870,24 @@ func renderMCPServerList(
 		subText := mcpRowSubText(mcpSourceLabel(srvVal.Agent), scopeLabel, dotLabel)
 		row := ui.ButtonBase().Key("mcp-list-" + rowKey).
 			Label(locale.T("setExtMcpOpenA11y", "key", key)).
-			Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
-				settingsRowMinHeight), Padding: style.Pad(
-
-				settingsRowPadY, settingsRowPadX), Cursor: style.CursorPointer})
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		if row.Hovered() {
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			row.Background(ThemeHover())
-		}
+			Style(ui.Style{
+				Width:     style.Fill,
+				MinHeight: style.Px(settingsRowMinHeight),
+				Padding:   style.Pad(settingsRowPadY, settingsRowPadX),
+				Cursor:    style.CursorPointer,
+				Hover:     &ui.Style{Background: ThemeHover()},
+			})
 		focusRing(row)
 		childClicked := false
+		row.OnClick(func() {
+			if !childClicked {
+				openMCPServerDetailIn(st, uiSt, projectDir, srvVal)
+			}
+		})
 		row.Children(func() {
 			ui.Row().Key("mcp-list-content-" + rowKey).Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
-				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				ui.Column().Key("mcp-list-main-" + rowKey).
-					Style(ui.Style{Grow: 1, MinWidth: style.Px(
-
-						0), Gap: Space0}).Shrink(1).
+					Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space0}).
 					Children(func() {
 						ui.Row().Key("mcp-list-title-row-" + rowKey).
 							Style(ui.Style{Align: style.Center, Gap: Space2}).
@@ -911,18 +908,17 @@ func renderMCPServerList(
 					Tooltip(dotLabel)
 
 				if !srvVal.ReadOnly {
-					enabled := !srvVal.Disabled && !srvVal.Untrusted
-					Switch("mcp-list-sw-"+rowKey, &enabled, locale.T("setExtEnableItem", "name", srvVal.Name), func(newEnabled bool) {
+					enabledSig := ui.NewSignal(!srvVal.Disabled && !srvVal.Untrusted)
+					Switch("mcp-list-sw-"+rowKey, enabledSig, locale.T("setExtEnableItem", "name", srvVal.Name), func(newEnabled bool) {
 						childClicked = true
+						if c := ui.Current(); c != nil {
+							c.Post(func() { childClicked = false })
+						}
 						toggleMCPServerEnabledIn(st, uiSt, projectDir, srvVal, newEnabled, true)
 					})
 				}
 			})
 		})
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if row.Clicked() && !childClicked {
-			openMCPServerDetailIn(st, uiSt, projectDir, srvVal)
-		}
 	}
 }
 
@@ -985,8 +981,10 @@ func mcpDetailSheetTitle(st *SettingsState) string {
 }
 
 func renderMCPDetailHeader(st *SettingsState) {
-	ui.Text(mcpDetailSheetTitle(st)).
-		Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+	ui.Text(func() string {
+		st.track()
+		return mcpDetailSheetTitle(st)
+	}).Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
 }
 
 func mcpDetailFooterVisible(st *SettingsState) bool {
@@ -995,46 +993,44 @@ func mcpDetailFooterVisible(st *SettingsState) bool {
 }
 
 func renderMCPDetailFooter(st *SettingsState) {
-	srv, projectDir, ok := mcpSelectedServerWithDir(st)
-	if !ok || !mcpCanDeleteServerFor(st, projectDir, srv) {
-		return
-	}
-	uiSt := getMCPUIState(st)
-	delBtnLabel := locale.T("setExtMcpDeleteServerBtn")
-	delBtn := ui.ButtonBase().Key("btn-mcp-detail-delete").
-		Label(delBtnLabel).
-		Style(ui.Style{Height: style.Px(ControlMD), Padding: style.Pad(0,
-			Space4, 0,
-			Space4), Radius: RadiusSM, BorderWidth: Hairline, BorderColor: ThemeBorder(), Cursor: style.CursorPointer})
-	bg := ThemeSurfaceMain()
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if delBtn.Pressed() {
-		bg = ThemeOverlayPressed().Over(bg)
-	} else if delBtn.Hovered() {
-		bg = ThemeDanger().Alpha(dangerHoverAlpha).Over(bg)
-	}
-	// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	delBtn.Background(bg)
-	focusRing(delBtn)
-	{
-		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-		scale := motionPressScale(delBtn, "button-press-scale", delBtn.Pressed())
-		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-		delBtn.Scale(scale, scale)
-	}
-	// TODO(mygo 1.0): this handler changes uiSt.deleteConfirmTarget, uiSt.deleteConfirmOptions, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-	delBtn.OnClick(func() {
-		deleteOpts := st.agentConfWriteOptionsFor(projectDir)
-		uiSt.mu.Lock()
-		uiSt.deleteConfirmTarget = srv
-		uiSt.deleteConfirmOptions = deleteOpts
-		uiSt.mu.Unlock()
-		st.invalidate()
-	})
-	delBtn.Children(func() {
-		ui.Text(delBtnLabel).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeDanger()})
+	ui.Dynamic(func() {
+		st.track()
+		srv, projectDir, ok := mcpSelectedServerWithDir(st)
+		if !ok || !mcpCanDeleteServerFor(st, projectDir, srv) {
+			return
+		}
+		uiSt := getMCPUIState(st)
+		delBtnLabel := locale.T("setExtMcpDeleteServerBtn")
+		delBtn := ui.ButtonBase().Key("btn-mcp-detail-delete").
+			Label(delBtnLabel).
+			Style(func() ui.Style {
+				bg := ThemeSurfaceMain()
+				pressed := motionPressScale(true)
+				return ui.Style{
+					Height:      style.Px(ControlMD),
+					Padding:     style.Pad(0, Space4, 0, Space4),
+					Radius:      RadiusSM,
+					BorderWidth: Hairline,
+					BorderColor: ThemeBorder(),
+					Cursor:      style.CursorPointer,
+					Background:  bg,
+					Hover:       &ui.Style{Background: buttonOverlay(bg, ThemeDanger().Alpha(dangerHoverAlpha))},
+					Pressed:     &ui.Style{Background: buttonOverlay(bg, ThemeOverlayPressed()), Pose: pressed.Pose},
+				}.With(motionPressScale(false))
+			})
+		focusRing(delBtn)
+		delBtn.OnClick(func() {
+			deleteOpts := st.agentConfWriteOptionsFor(projectDir)
+			uiSt.mu.Lock()
+			uiSt.deleteConfirmTarget = srv
+			uiSt.deleteConfirmOptions = deleteOpts
+			uiSt.mu.Unlock()
+			st.invalidate()
+		})
+		delBtn.Children(func() {
+			ui.Text(delBtnLabel).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeDanger()})
+		})
 	})
 }
 
@@ -1053,65 +1049,102 @@ func renderMCPAddFooter(st *SettingsState) {
 }
 
 func renderMCPDetailSheet(st *SettingsState) {
-	snap := mcpPageSnapshot(st)
-	srv, projectDir, ok := mcpSelectedServerWithDir(st)
-	if !ok {
-		return
-	}
-	serverList := snap.servers
-	staticAuth := snap.staticAuth
-	if projectDir != "" {
-		if projServers, projStaticAuth, loaded, _, _ := st.projectMCPSnapshot(projectDir); loaded {
-			serverList = projServers
-			staticAuth = projStaticAuth
+	selectedProbeKey := func() string {
+		st.track()
+		srv, projectDir, ok := mcpSelectedServerWithDir(st)
+		if !ok {
+			return ""
 		}
+		return mcpProbeKey(projectDir, srv)
 	}
-	key := mcp.EndpointKey(srv.Agent, srv.Scope, srv.Name)
-	probeKey := mcpProbeKey(projectDir, srv)
-	snap.uiSt.mu.Lock()
-	formOpen := snap.uiSt.isFormOpen
-	isExpanded := snap.uiSt.expandedServers[probeKey]
-	snap.uiSt.mu.Unlock()
-	renderSettingsSection("sec-mcp-detail", "", func() {
-		row := ui.Column().Key("mcp-detail-server")
-		for _, other := range serverList {
-			if mcp.EndpointKey(other.Agent, other.Scope, other.Name) != key && other.Name == srv.Name {
-				row.Tooltip(locale.T("setExtMcpSharedToolFlagsTip"))
-				break
+	selectedSig := ui.NewSignal(selectedProbeKey())
+	ui.Watch(selectedProbeKey, func(k, _ string) {
+		selectedSig.Set(k)
+	})
+
+	ui.Dynamic(func() {
+		if selectedSig.Get() == "" {
+			return
+		}
+		snap := mcpPageSnapshot(st)
+		srv, projectDir, ok := mcpSelectedServerWithDir(st)
+		if !ok {
+			return
+		}
+		serverList := snap.servers
+		staticAuth := snap.staticAuth
+		if projectDir != "" {
+			if projServers, projStaticAuth, loaded, _, _ := st.projectMCPSnapshot(projectDir); loaded {
+				serverList = projServers
+				staticAuth = projStaticAuth
 			}
 		}
-		row.Children(func() {
-			renderMCPServerRowIn(st, snap.uiSt, projectDir, srv, 0, snap.client, snap.authBusy, snap.authErr, staticAuth, strings.EqualFold(srv.Agent, "custom") || strings.EqualFold(srv.Agent, "mcode"))
-			motionUnfoldBody("mcp-detail-edit-unfold-"+probeKey, !srv.ReadOnly && formOpen, func() {
-				renderSettingsDivider("div-mcp-detail-edit")
-				renderMCPCustomForm(st, snap.uiSt)
+		key := mcp.EndpointKey(srv.Agent, srv.Scope, srv.Name)
+		probeKey := mcpProbeKey(projectDir, srv)
+		renderSettingsSection("sec-mcp-detail", "", func() {
+			row := ui.Column().Key("mcp-detail-server")
+			for _, other := range serverList {
+				if mcp.EndpointKey(other.Agent, other.Scope, other.Name) != key && other.Name == srv.Name {
+					row.Tooltip(locale.T("setExtMcpSharedToolFlagsTip"))
+					break
+				}
+			}
+			row.Children(func() {
+				renderMCPServerRowIn(st, snap.uiSt, projectDir, srv, 0, snap.client, snap.authBusy, snap.authErr, staticAuth, strings.EqualFold(srv.Agent, "custom") || strings.EqualFold(srv.Agent, "mcode"))
+				motionUnfoldBody("mcp-detail-edit-unfold-"+probeKey, func() bool {
+					st.track()
+					if srv.ReadOnly {
+						return false
+					}
+					snap.uiSt.mu.Lock()
+					open := snap.uiSt.isFormOpen
+					snap.uiSt.mu.Unlock()
+					return open
+				}, func() {
+					renderSettingsDivider("div-mcp-detail-edit")
+					renderMCPCustomForm(st, snap.uiSt)
+				})
 			})
 		})
+		motionUnfoldBody("mcp-tools-unfold-"+probeKey, func() bool {
+			st.track()
+			snap.uiSt.mu.Lock()
+			expanded := snap.uiSt.expandedServers[probeKey]
+			snap.uiSt.mu.Unlock()
+			return expanded
+		}, func() {
+			renderMCPServerToolsSectionIn(st, snap.uiSt, projectDir, srv, 0)
+		})
+		// 确认框只在详情中渲染一次，避免重复叠加。
+		renderMCPServerDeleteModal(st, snap.uiSt)
 	})
-	motionUnfoldBody("mcp-tools-unfold-"+probeKey, isExpanded, func() {
-		renderMCPServerToolsSectionIn(st, snap.uiSt, projectDir, srv, 0)
-	})
-	// 确认框只在详情中渲染一次，避免重复叠加。
-	renderMCPServerDeleteModal(st, snap.uiSt)
 }
 
 func renderMCPAddSheet(st *SettingsState) {
 	uiSt := getMCPUIState(st)
-	uiSt.mu.Lock()
-	tab := uiSt.addTab
-	uiSt.mu.Unlock()
-	Segmented("mcp-add-mode", &tab, []Segment{{Label: locale.T("setExtMcpAddFromPreset")}, {Label: locale.T("setExtMcpAddManual")}}, func(next int) {
+	currentTab := func() int {
+		st.track()
+		uiSt.mu.Lock()
+		tab := uiSt.addTab
+		uiSt.mu.Unlock()
+		return tab
+	}
+	tabSig := ui.NewSignal(currentTab())
+	ui.Watch(currentTab, func(t, _ int) {
+		tabSig.Set(t)
+	})
+	Segmented("mcp-add-mode", tabSig, []Segment{{Label: locale.T("setExtMcpAddFromPreset")}, {Label: locale.T("setExtMcpAddManual")}}, func(next int) {
 		uiSt.mu.Lock()
 		uiSt.addTab = next
 		uiSt.mu.Unlock()
 		st.invalidate()
 	})
 	renderSettingsSection("sec-mcp-add", "", func() {
-		if tab == 0 {
+		ui.Show(func() bool { return tabSig.Get() == 0 }, func() {
 			renderMCPCatalogBody(st)
-		} else {
+		}, func() {
 			renderMCPCustomForm(st, uiSt)
-		}
+		})
 	})
 }
 
@@ -1295,23 +1328,30 @@ func markMCPAuthURLCopied(st *SettingsState, uiSt *mcpPageUIState, serverID stri
 	uiSt.mu.Unlock()
 	if st != nil {
 		st.invalidate()
+		reset := func() { st.invalidate() }
+		if c := ui.Current(); c != nil {
+			c.After(1500*time.Millisecond, reset)
+		} else {
+			time.AfterFunc(1500*time.Millisecond, reset)
+		}
 	}
 }
 
-// mcpAuthURLCopyLabel 在复制成功后的 1.5 秒内返回完成文案，并安排一次重绘让文案复原。
+// mcpAuthURLCopyLabel 在复制成功后的 1.5 秒内返回完成文案，超时后自动恢复默认文案。
 func mcpAuthURLCopyLabel(uiSt *mcpPageUIState, serverID, idle, copied string) string {
-	c := ui.Current()
 	uiSt.mu.Lock()
 	at := uiSt.authURLCopiedAt[serverID]
 	uiSt.mu.Unlock()
 	if at.IsZero() {
 		return idle
 	}
-	remaining := 1500*time.Millisecond - c.Now().Sub(at)
-	if remaining <= 0 {
+	now := time.Now()
+	if c := ui.Current(); c != nil {
+		now = c.Now()
+	}
+	if 1500*time.Millisecond-now.Sub(at) <= 0 {
 		return idle
 	}
-	c.After(remaining)
 	return copied
 }
 

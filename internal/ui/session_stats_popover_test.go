@@ -188,7 +188,7 @@ func TestSessionStatsLiveFrozenWhenMainTurnDone(t *testing.T) {
 			if !hasExactText(tt, tc.want) {
 				t.Fatalf("时钟推进后总用时仍应为 %q: %v", tc.want, tt.Texts())
 			}
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("终态/非运行不应继续安排刷新")
 			}
 		})
@@ -199,10 +199,11 @@ func TestSessionStatsLiveFrozenWhenMainTurnDone(t *testing.T) {
 // 无历史消息时总用时只有 now-start；当前轮完成后改用权威耗时，不含等待时间。
 func TestSessionStatsLiveReplacesRunningTurnContribution(t *testing.T) {
 	var s *chatState
+	var nowFn func() time.Time
 	renders := 0
 	tt := ui.NewTester(func() {
 		c := ui.Current()
-		renders++
+		nowFn = c.Now
 		if s == nil {
 			now := c.Now().Truncate(time.Second)
 			start := now.Add(-30 * time.Second)
@@ -215,18 +216,24 @@ func TestSessionStatsLiveReplacesRunningTurnContribution(t *testing.T) {
 				threadUsage: ThreadUsage{Turns: map[int]TokenUsage{1: {DurationMs: 25_000}}},
 			}
 		}
-		renderSessionStatsPopover(s, "t1", "stats", true)
+		s.bindUIContext(c)
+		ui.Dynamic(func() {
+			s.track()
+			renders++
+			renderSessionStatsPopover(s, "t1", "stats", true)
+		})
 	}, 330, 400)
 	if !hasExactText(tt, "30s") {
 		t.Fatalf("运行轮 usage 25s 不应叠加到实时 30s 上: %v", tt.Texts())
 	}
 	s.mu.Lock()
-	now := tt.Now()
+	now := nowFn()
 	s.threads[0].IsRunning = false
 	s.messages[0].TurnStatus = "completed"
 	s.messages[0].TurnStartedAt = now.Add(-30 * time.Second).Format(time.RFC3339Nano)
 	s.messages[0].TurnCompletedAt = now.Add(-10 * time.Second).Format(time.RFC3339Nano)
 	s.mu.Unlock()
+	s.invalidate()
 	tt.Frame()
 	if !hasExactText(tt, "20s") {
 		t.Fatalf("完成后应按权威耗时 20s 冻结: %v", tt.Texts())
@@ -276,7 +283,7 @@ func TestSessionStatsLiveRequiresSelectedRunningThread(t *testing.T) {
 			}
 			before := renders
 			tt.Advance(2 * time.Second)
-			if renders != before || tt.FramePending() {
+			if renders != before || tt.FrameRequested() {
 				t.Fatalf("非实时不应安排刷新: %d -> %d", before, renders)
 			}
 		})

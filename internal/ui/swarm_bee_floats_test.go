@@ -1233,7 +1233,7 @@ func TestBeesMenuScroll(t *testing.T) {
 		t.Fatal("未滚动前最后一个子代理行不应可直接点击")
 	}
 
-	tt.Scroll(scrollRect.X+scrollRect.W/2, scrollRect.Y+scrollRect.H/2, 0, 10000)
+	tt.Scroll(ui.Point{X: scrollRect.X + scrollRect.W/2, Y: scrollRect.Y + scrollRect.H/2}, 0, 10000)
 	tt.Frame()
 
 	lastRect, ok := tt.Find(lastLabel)
@@ -1469,7 +1469,8 @@ func TestSwarmPanelStripMergedSwitcher(t *testing.T) {
 		t.Fatalf("点击切换器后应打开 bees 菜单 %q", menuKey)
 	}
 	swarmFloatMu.Lock()
-	menuOpen := *swarmMenuOpen[leadID+"|"+string(teamPanelID)]
+	menuSig := swarmMenuOpen[leadID+"|"+string(teamPanelID)]
+	menuOpen := menuSig != nil && menuSig.Peek()
 	dragActive := len(swarmDragPos) > 0
 	dockBefore := swarmTeamDock[leadID]
 	swarmFloatMu.Unlock()
@@ -1487,7 +1488,7 @@ func TestSwarmPanelStripMergedSwitcher(t *testing.T) {
 	}
 
 	// 点菜单外空白收起菜单，再从拖动手柄的空白处把面板拖到左上角。
-	tt.ClickAt(10, 10)
+	tt.ClickAt(ui.Point{X: 10, Y: 10})
 	tt.Frame()
 
 	handleRect, ok := tt.Find("Birch 面板，可拖动")
@@ -1498,9 +1499,9 @@ func TestSwarmPanelStripMergedSwitcher(t *testing.T) {
 		t.Fatalf("空白拖动手柄 %+v 应位于切换器 %+v 右侧", handleRect, switcherRect)
 	}
 	hx, hy := handleRect.X+handleRect.W/2, handleRect.Y+handleRect.H/2
-	tt.Press(hx, hy)
-	tt.Move(hx-1000, hy-500)
-	tt.Release(hx-1000, hy-500)
+	tt.Press(ui.Point{X: hx, Y: hy}, 0)
+	tt.MoveTo(ui.Point{X: hx - 1000, Y: hy - 500})
+	tt.Release(ui.Point{X: hx - 1000, Y: hy - 500})
 	tt.Frame()
 
 	swarmFloatMu.Lock()
@@ -1523,7 +1524,7 @@ func TestSwarmPanelStripMergedSwitcher(t *testing.T) {
 	swarmPanelMu.Unlock()
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("全部子代理完成且静止后不应继续请求下一帧")
 	}
 
@@ -1536,7 +1537,7 @@ func TestSwarmPanelStripMergedSwitcher(t *testing.T) {
 	hp.setStateLocked(st2)
 	swarmPanelMu.Unlock()
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("ReduceMotion 开启时状态切换不应继续请求下一帧")
 	}
 }
@@ -1647,8 +1648,7 @@ func TestSwarmFloatPulseGlow(t *testing.T) {
 	}
 
 	t.Run("脉冲期内重绘并在结束后停止", func(t *testing.T) {
-		prevReduce := appReduceMotion.Swap(false)
-		t.Cleanup(func() { appReduceMotion.Store(prevReduce) })
+		setAppReduceMotion(t, false)
 
 		const leadID = "lead-pulse-glow-normal"
 		s := setup(t, leadID)
@@ -1660,8 +1660,8 @@ func TestSwarmFloatPulseGlow(t *testing.T) {
 			renderSwarmBeeFloats(s)
 		}, 1600, 900)
 		tt.Frame()
-		// p.After 走 repaintAt 定时器，不经由 FramePending 请求整窗重建。
-		if tt.FramePending() {
+		// p.After 走 repaintAt 定时器，不经由 FrameRequested 请求整窗重建。
+		if tt.FrameRequested() {
 			t.Fatal("打开浮窗后不应触发整窗帧循环")
 		}
 
@@ -1676,8 +1676,8 @@ func TestSwarmFloatPulseGlow(t *testing.T) {
 		}
 
 		tt.Advance(swarmPulseDuration)
-		if tt.FramePending() {
-			t.Fatal("越过 swarmPulseDuration 后 FramePending() 应为 false")
+		if tt.FrameRequested() {
+			t.Fatal("越过 swarmPulseDuration 后 FrameRequested() 应为 false")
 		}
 		swarmFloatMu.Lock()
 		glowDone := swarmPulseGlow[leadID+"|h-birch"].done
@@ -1696,8 +1696,8 @@ func TestSwarmFloatPulseGlow(t *testing.T) {
 		tt.Frame()
 		// 脉冲结束后重建视图时，卡片边框从强调色向常规边框做 DurBase 颜色过渡，推进后应完全静止。
 		tt.Advance(DurBase + 50*time.Millisecond)
-		if tt.FramePending() {
-			t.Fatal("光效及边框过渡结束后 FramePending() 应为 false")
+		if tt.FrameRequested() {
+			t.Fatal("光效及边框过渡结束后 FrameRequested() 应为 false")
 		}
 		afterRebuild := cloneImage(tt.Image())
 		tt.Advance(500 * time.Millisecond)
@@ -1707,8 +1707,7 @@ func TestSwarmFloatPulseGlow(t *testing.T) {
 	})
 
 	t.Run("减少动效开启时不因光效重绘", func(t *testing.T) {
-		prevReduce := appReduceMotion.Swap(true)
-		t.Cleanup(func() { appReduceMotion.Store(prevReduce) })
+		setAppReduceMotion(t, true)
 
 		const leadID = "lead-pulse-glow-reduced"
 		s := setup(t, leadID)
@@ -1718,12 +1717,12 @@ func TestSwarmFloatPulseGlow(t *testing.T) {
 			renderSwarmBeeFloats(s)
 		}, 1600, 900)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("开启 reduceMotion 时不应因光效请求下一帧")
 		}
 		frame0 := cloneImage(tt.Image())
 		tt.Advance(500 * time.Millisecond)
-		if tt.FramePending() || bandDiffers(frame0, tt.Image(), frame0.Bounds()) {
+		if tt.FrameRequested() || bandDiffers(frame0, tt.Image(), frame0.Bounds()) {
 			t.Fatal("开启 reduceMotion 后推进时钟不应绘制或重绘光效")
 		}
 	})

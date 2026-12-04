@@ -30,7 +30,7 @@ func TestThinkLabelLiveNoFramePending(t *testing.T) {
 	setAppReduceMotion(t, false)
 	cases := []struct {
 		name string
-		view func(*ui.Context, *chatState, Message)
+		view func(*chatState, Message)
 	}{
 		{"reasoning", func(s *chatState, m Message) {
 			renderReasoningMessage(s, m, m.ID, false, false, TokenUsage{}, 0)
@@ -57,7 +57,7 @@ func TestThinkLabelLiveNoFramePending(t *testing.T) {
 			if builds != beforeBuilds {
 				t.Errorf("流式思考标签不应持续重建组件树：%d → %d", beforeBuilds, builds)
 			}
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Error("流式思考标签静止时不应请求下一帧")
 			}
 		})

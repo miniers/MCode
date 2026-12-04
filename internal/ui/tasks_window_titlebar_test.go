@@ -28,7 +28,7 @@ func TestTasksWindowToolbarAvoidsWindowsCaptionButtons(t *testing.T) {
 				s.projects = []Project{{ID: "p1", Name: "项目一"}}
 				getKanbanState(s).initialized = true
 
-				tt := ui.NewTester(view, width, 720)
+				tt := ui.NewTester(view, float32(width), 720)
 				tt.SetTitleBar(ui.TitleBar{Height: TasksToolbarHeight, Right: captionWidth})
 
 				bar, ok := tt.Find("tasks-window-toolbar")

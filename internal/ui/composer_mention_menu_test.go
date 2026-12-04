@@ -336,7 +336,7 @@ func TestMentionMenuMotionSettles(t *testing.T) {
 	waitFor(t, tt, func() bool { return tt.HasText("internal/") })
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("open animation must settle after DurBase")
 	}
 
@@ -345,7 +345,7 @@ func TestMentionMenuMotionSettles(t *testing.T) {
 	waitFor(t, tt, func() bool { return tt.HasText("a.go") })
 	tt.Advance(DurSnap + 50*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("directory slide animation must settle and stop requesting frames")
 	}
 
@@ -354,7 +354,7 @@ func TestMentionMenuMotionSettles(t *testing.T) {
 	tt.Frame()
 	tt.Advance(DurSnap + 50*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("tab indicator animation must settle and stop requesting frames")
 	}
 }

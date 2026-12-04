@@ -17,10 +17,16 @@ const (
 	onboardingHeroFrameInterval = 33 * time.Millisecond
 )
 
-// onboardingEntry 为列表项提供交错淡入和升起效果。
-func onboardingEntry(el ui.Element, index int) {
-	k := motionEnter(el, "entry", index)
-	el.Translate(0, (1-k)*motionRiseOffset).Opacity(k)
+// onboardingEntryStyle 把交错淡入和升起动画合入基础样式。
+func onboardingEntryStyle(base ui.Style, index int) func() ui.Style {
+	k := motionEnter(index)
+	return func() ui.Style {
+		v := k.Get()
+		st := base
+		st.Pose.Y += (1 - v) * motionRiseOffset
+		st.Opacity = s.Frac(v)
+		return st
+	}
 }
 
 // onboardingPulsePhase 按绘制时间计算循环动效相位：单向在 [0, 1) 内按 motionSweep 线性前进，
@@ -54,16 +60,15 @@ func renderOnboardingHero() {
 	border := ThemeBorder()
 	reduced := reduceMotion()
 	ui.Row().Key("onboarding-illustration").Style(ui.Style{Width: s.Fill, Align: s.Center}).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, label := range []string{"mcode", "Magpie"} {
 			if i > 0 {
 				ui.Box().Key("onboarding-link-" + label).Style(ui.Style{Grow: 1, Height: s.Px(Space2)}).Draw(func(p *ui.Painter, r ui.Rect) {
 					lineRect := ui.Rect{X: r.X, Y: r.Y + (r.H-onboardingLinkHeight)/2, W: r.W, H: onboardingLinkHeight}
 					p.Fill(lineRect, border, 0)
 					k := float32(0)
-					if !reduced {
+					if !reduced && !p.ReduceMotion() {
 						k = onboardingPulsePhase(p.Now(), false)
-						p.After(onboardingHeroFrameInterval)
+						p.AnimationFrameRate(30)
 					}
 					dotRect := ui.Rect{
 						X: r.X + k*max(float32(0), r.W-Space2),
@@ -78,12 +83,12 @@ func renderOnboardingHero() {
 				node := ui.Row().Key("onboarding-node-icon-" + label).Style(ui.Style{Width: s.Px(onboardingNodeSize), Height: s.Px(onboardingNodeSize), Radius: RadiusPill, Align: s.Center, Justify: s.Center})
 				node.Draw(func(p *ui.Painter, r ui.Rect) {
 					glow := float32(0)
-					if !reduced {
+					if !reduced && !p.ReduceMotion() {
 						glow = onboardingPulsePhase(p.Now(), true)
-						p.After(onboardingHeroFrameInterval)
+						p.AnimationFrameRate(30)
 					}
 					p.Fill(r, accent.Alpha(0.08+0.1*glow), r.H/2)
-					p.Stroke(r, accent.Alpha(0.25+0.3*glow), r.H/2, Hairline)
+					p.Border(r, accent.Alpha(0.25+0.3*glow), Hairline, r.H/2)
 				})
 				node.Children(func() {
 					if label == "mcode" {
@@ -102,23 +107,24 @@ func renderOnboardingHero() {
 
 // onboardingBadge 为状态变化提供淡入，并为检查中状态显示脉冲。
 func onboardingBadge(key, text string, tone Tone) {
-	row := ui.Row().Key(key + "-" + text).Style(ui.Style{Gap: Space1, Align: s.Center})
-	if !reduceMotion() {
-		// TODO(mygo 1.0): .Keyframes is not in 1.0: see docs/ui/migration.md
-		k := row.Keyframes("fade", []ui.Keyframe{{Value: 0}, {At: animateDuration(motionIconFade), Value: 1, Ease: ui.Linear}})
-		// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Opacity(k)
+	var row ui.Element
+	if !reduceMotionPeek() {
+		k := ui.Keyframes([]ui.Keyframe{{Value: 0}, {At: animateDuration(motionIconFade), Value: 1, Ease: ui.Linear}})
+		row = ui.Row().Key(key + "-" + text).Style(func() ui.Style {
+			return ui.Style{Gap: Space1, Align: s.Center, Opacity: s.Frac(k.Get())}
+		})
+	} else {
+		row = ui.Row().Key(key + "-" + text).Style(ui.Style{Gap: Space1, Align: s.Center})
 	}
 	row.Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if text == locale.T("miscOnboardingChecking") || text == locale.T("setExtChecking") {
 			accent := ThemeAccent()
-			reduced := reduceMotion()
+			reduced := reduceMotionPeek()
 			ui.Box().Key(key + "-checking").Style(ui.Style{Width: s.Px(Space2), Height: s.Px(Space2), Radius: RadiusPill}).Draw(func(p *ui.Painter, r ui.Rect) {
 				glow := float32(0)
-				if !reduced {
+				if !reduced && !p.ReduceMotion() {
 					glow = onboardingPulsePhase(p.Now(), true)
-					p.After(onboardingHeroFrameInterval)
+					p.AnimationFrameRate(30)
 				}
 				p.Fill(r, accent.Alpha(0.4+0.6*glow), r.H/2)
 			})

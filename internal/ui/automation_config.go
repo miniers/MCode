@@ -51,9 +51,7 @@ func automationConfigLines(a Automation) []string {
 }
 
 func renderAutomationConfig(a Automation) {
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	// TODO(mygo 1.0): ui.Motion is not in 1.0: see docs/ui/migration.md
-	ui.Column().Key("automation-config").Style(ui.Style{Width: s.Fill, Gap: Space7}).Transition(motionTransition(ui.ElementTransition{Duration: DurBase, Enter: &ui.Motion{Opacity: 0}})).Children(func() {
+	ui.Column().Key("automation-config").Style(ui.Style{Width: s.Fill, Gap: Space7}.With(motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true}, &ui.Style{Opacity: s.Frac(0)}, nil))).Children(func() {
 		ui.Text(a.Prompt).Style(ui.Style{FontSize: uiFont(TypeBody), Width: s.Fill, TextColor: ThemePrimaryText()}).Selectable()
 		section := func(key, title string, body func()) {
 			ui.Column().Key(key).Style(ui.Style{Width: s.Fill, Gap: Space3}).Children(func() {

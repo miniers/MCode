@@ -271,74 +271,87 @@ func browserServerDiscoveryTick(s *chatState, threadID string) {
 }
 
 func renderBrowserServerCandidates(s *chatState, threadID string, quickPorts []string) {
-	if s != nil && threadID != "" {
-		s.mu.Lock()
-		active := s.selectedThreadID == threadID
-		if slot := inspectorExistingSessionLocked(s, threadID); slot == nil || !slot.Open || slot.Active != sidePanePreviewID {
-			active = false
+	prevCount := 0
+	numAnim := newMotionNumber()
+	ui.Dynamic(func() {
+		if s != nil {
+			s.track()
 		}
-		s.mu.Unlock()
-		if active {
-			_, root, main := getSelectedThreadDirs(s)
-			d := browserServerDiscoveryFor(s)
-			d.mu.Lock()
-			if d.threadID != threadID || d.workspace != root+"\x00"+main {
-				d.stopLocked()
-				d.threadID, d.workspace = threadID, root+"\x00"+main
-				d.candidates = make(map[string]*browserServerCandidate)
+		if s != nil && threadID != "" {
+			s.mu.Lock()
+			active := s.selectedThreadID == threadID
+			if slot := inspectorExistingSessionLocked(s, threadID); slot == nil || !slot.Open || slot.Active != sidePanePreviewID {
+				active = false
 			}
-			d.visible = true
-			d.mu.Unlock()
+			s.mu.Unlock()
+			if active {
+				_, root, main := getSelectedThreadDirs(s)
+				d := browserServerDiscoveryFor(s)
+				d.mu.Lock()
+				if d.threadID != threadID || d.workspace != root+"\x00"+main {
+					d.stopLocked()
+					d.threadID, d.workspace = threadID, root+"\x00"+main
+					d.candidates = make(map[string]*browserServerCandidate)
+				}
+				d.visible = true
+				d.mu.Unlock()
+			}
 		}
-	}
-	browserServerDiscoveryTick(s, threadID)
-	d := browserServerDiscoveryFor(s)
-	d.mu.Lock()
-	var discovered []browserServerCandidate
-	for _, x := range d.candidates {
-		if x.evidence && x.alive {
-			discovered = append(discovered, *x)
+		browserServerDiscoveryTick(s, threadID)
+		d := browserServerDiscoveryFor(s)
+		d.mu.Lock()
+		var discovered []browserServerCandidate
+		for _, x := range d.candidates {
+			if x.evidence && x.alive {
+				discovered = append(discovered, *x)
+			}
 		}
-	}
-	newCount := d.newCount
-	d.newCount = 0
-	d.mu.Unlock()
-	render := func(key, label, target string) {
-		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-		btn := ui.ButtonBase().Key(key).Label(label).Tooltip(target).Style(ui.Style{Radius: RadiusXS, Padding: style.Pad(Space0, Space2), Background: ThemeOverlay(.06)}).Transition(motionListItem())
-		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-		btnScale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-		btn.Scale(btnScale, btnScale)
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		if btn.Hovered() {
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			btn.Background(ThemeHover())
+		newCount := d.newCount
+		d.newCount = 0
+		d.mu.Unlock()
+		render := func(key, label, target string) {
+			btn := ui.ButtonBase().Key(key).Label(label).Tooltip(target).
+				Style(func() ui.Style {
+					pressed := motionPressScale(true)
+					st := ui.Style{
+						Radius:     RadiusXS,
+						Padding:    style.Pad(Space0, Space2),
+						Background: ThemeOverlay(.06),
+						Hover:      &ui.Style{Background: ThemeHover()},
+						Pressed:    &pressed,
+					}
+					if !reduceMotion() {
+						st.Pose = style.Pose{Scale: 1}
+					}
+					return st.With(motionListItem())
+				}).
+				OnClick(func() {
+					openPreviewURL(s, target)
+				})
+			btn.Children(func() {
+				ui.Text(label).Style(func() ui.Style {
+					return ui.Style{FontSize: codeFontSize(), Font: "monospace", FontWeight: 500, TextColor: ThemeSecondaryText()}
+				})
+			})
 		}
-		btn.OnClick(func() {
-			openPreviewURL(s, target)
-		})
-		btn.Children(func() {
-			ui.Text(label).Style(ui.Style{FontSize: codeFontSize(), Font: "monospace", FontWeight: 500, TextColor: ThemeSecondaryText()})
-		})
-	}
-	for _, x := range discovered {
-		render("preview-server-"+x.url, x.url, x.url)
-	}
-	for _, port := range quickPorts {
-		render("preview-port-"+port, port, "http://localhost:"+port)
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if newCount > 0 {
-		count := newCount
-		badge := ui.Row().Key("preview-server-discovery-badge").Style(ui.Style{Gap: Space1, Align: style.Center})
-		badge.Children(func() {
-			ui.Text("+").Style(ui.Style{FontSize: uiFont(TypeCaption)})
-			// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
-			prev := ui.Local(badge, "server-count", func() int { return count })
-			_, fade := motionNumberProgress(badge, *prev != count)
-			*prev = count
-			ui.Text(strconv.Itoa(count)).Style(ui.Style{FontSize: codeFontSize(), TextColor: ThemeAccent().Alpha(fade)})
-		})
-	}
+		for _, x := range discovered {
+			render("preview-server-"+x.url, x.url, x.url)
+		}
+		for _, port := range quickPorts {
+			render("preview-port-"+port, port, "http://localhost:"+port)
+		}
+		if newCount > 0 {
+			count := newCount
+			if prevCount != count {
+				prevCount = count
+				numAnim.Play()
+			}
+			ui.Row().Key("preview-server-discovery-badge").Style(ui.Style{Gap: Space1, Align: style.Center}).Children(func() {
+				ui.Text("+").Style(ui.Style{FontSize: uiFont(TypeCaption)})
+				ui.Text(strconv.Itoa(count)).Style(func() ui.Style {
+					return ui.Style{FontSize: codeFontSize(), TextColor: ThemeAccent().Alpha(numAnim.fade.Get())}
+				})
+			})
+		}
+	})
 }

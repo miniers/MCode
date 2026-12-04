@@ -8,12 +8,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func testHeaderInsertKeepsReveal(t *testing.T, s *chatState, render func(*ui.Context)) {
+func testHeaderInsertKeepsReveal(t *testing.T, s *chatState, render func()) {
 	t.Helper()
-	tt := ui.NewTester(render, 900, 700)
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		render()
+	}, 900, 700)
 	setLeadRevealText(s, "第一段正文")
+	s.invalidate()
 	tt.Frame()
 	setLeadRevealText(s, "第一段正文，第二段末尾文字")
+	s.invalidate()
 	tt.Frame()
 	for i := 0; i < 8; i++ {
 		tt.Advance(500 * time.Millisecond)
@@ -26,6 +31,7 @@ func testHeaderInsertKeepsReveal(t *testing.T, s *chatState, render func(*ui.Con
 	s.messages[0].IsFinal = true
 	s.messagesRev++
 	s.mu.Unlock()
+	s.invalidate()
 	tt.Frame()
 	if !strings.Contains(leadTexts(tt), "第二段末尾文字") {
 		t.Fatalf("插入头部后正文不应重新揭示：%v", tt.Texts())

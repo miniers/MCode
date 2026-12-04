@@ -301,7 +301,7 @@ func TestScrollToMessageIDExpandsTurnWorkFold(t *testing.T) {
 	if !tt.HasText("go build ./...") {
 		t.Fatalf("展开后应看到折叠区内的命令: %v", tt.Texts())
 	}
-	first, last := state.chatListState.Visible()
+	first, last := state.chatList.Visible()
 	if first > foldRow || last < foldRow {
 		t.Fatalf("视口应包含折叠项所在行 %d，got [%d,%d]", foldRow, first, last)
 	}
@@ -367,7 +367,9 @@ func TestUIReview3OpenChatFindKeepsCursorWhenOpen(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			renderChatFindBar(s, "t1", 1, msgs, items)
+			renderChatFindBar(s, func() chatFindSnapshot {
+				return chatFindSnapshot{threadID: "t1", rev: 1, messages: msgs, items: items}
+			})
 		})
 	}, 600, 200)
 

@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"mcode/internal/testenv"
 )
 
@@ -85,7 +86,7 @@ func TestComposerQuotaPopoverOpensAndClosesOnOutsideClick(t *testing.T) {
 
 	// 额度条贴底，面板从锚点往上长；左上角与右上角都在面板之外。
 	for _, pt := range [][2]float32{{width - 2, 2}, {2, 2}} {
-		tt.ClickAt(pt[0], pt[1])
+		tt.ClickAt(ui.Point{X: pt[0], Y: pt[1]})
 		tt.Frame()
 		if _, ok := tt.Find("额度详情"); !ok {
 			break

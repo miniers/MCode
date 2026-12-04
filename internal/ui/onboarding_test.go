@@ -135,7 +135,7 @@ func TestOnboardingSinglePage(t *testing.T) {
 
 		// 已就绪的 claude 行没有按钮；unknown 的 codex 行同样就绪且不显示「登录状态未知」。
 		for _, id := range []string{"claude", "codex"} {
-			tt := ui.NewTester(func() { onboardingProviderRow(s, st, id, 0) }, 600, 120)
+			tt := ui.NewTester(func() { onboardingProviderRow(s, func() *SettingsState { return st }, id, 0) }, 600, 120)
 			tt.UseScreenReader()
 			for _, a := range tt.AccessAll() {
 				if a.Role == ui.RoleButton {
@@ -148,13 +148,13 @@ func TestOnboardingSinglePage(t *testing.T) {
 		}
 
 		// 未登录的 agy 行有「登录」按钮；未连接的 Magpie 行有「打开设置」按钮。
-		ttAgy := ui.NewTester(func() { onboardingProviderRow(s, st, "agy", 2) }, 600, 120)
+		ttAgy := ui.NewTester(func() { onboardingProviderRow(s, func() *SettingsState { return st }, "agy", 2) }, 600, 120)
 		ttAgy.UseScreenReader()
 		if _, ok := ttAgy.AccessByRole(ui.RoleButton, "登录"); !ok {
 			t.Fatalf("未登录的 agy 行应显示「登录」按钮：%v", ttAgy.Texts())
 		}
 
-		ttMagpie := ui.NewTester(func() { onboardingMagpieRow(s, st, 3) }, 600, 120)
+		ttMagpie := ui.NewTester(func() { onboardingMagpieRow(s, func() *SettingsState { return st }, 3) }, 600, 120)
 		ttMagpie.UseScreenReader()
 		if _, ok := ttMagpie.AccessByRole(ui.RoleButton, "打开设置"); !ok {
 			t.Fatalf("未连接的 Magpie 行应显示「打开设置」按钮：%v", ttMagpie.Texts())
@@ -392,7 +392,7 @@ func TestOnboardingProviderErrorMessage(t *testing.T) {
 	st.mu.Lock()
 	st.providerRows.updateMsg = map[string]string{"claude": "打开终端失败：测试"}
 	st.mu.Unlock()
-	tt := ui.NewTester(func() { onboardingProviderRow(s, st, "claude", 0) }, 800, 700)
+	tt := ui.NewTester(func() { onboardingProviderRow(s, func() *SettingsState { return st }, "claude", 0) }, 800, 700)
 	if !tt.HasText("打开终端失败：测试") {
 		t.Fatalf("未显示错误：%v", tt.Texts())
 	}
@@ -408,7 +408,10 @@ func TestOnboardingProbingDisablesInstall(t *testing.T) {
 	st.mu.Unlock()
 	u := onboardingState(s)
 	u.open, u.probing = true, true
-	tt := ui.NewTester(func() { onboardingProviderRow(s, st, "claude", 0) }, 800, 200)
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		onboardingProviderRow(s, func() *SettingsState { s.track(); return st }, "claude", 0)
+	}, 800, 200)
 	tt.UseScreenReader()
 	info, ok := tt.AccessByRole(ui.RoleButton, "安装")
 	if !ok || !info.Disabled {
@@ -417,6 +420,7 @@ func TestOnboardingProbingDisablesInstall(t *testing.T) {
 	u.mu.Lock()
 	u.probing, u.nodeOK, u.npmOK = false, true, true
 	u.mu.Unlock()
+	s.invalidate()
 	tt.Frame()
 	info, ok = tt.AccessByRole(ui.RoleButton, "安装")
 	if !ok || info.Disabled {
@@ -429,7 +433,7 @@ func TestOnboardingHeroNoTreeRebuild(t *testing.T) {
 	cases := []struct {
 		name   string
 		settle time.Duration
-		view   func(*ui.Context)
+		view   func()
 	}{
 		{"hero", 0, renderOnboardingHero},
 		{"badge", 2 * motionIconFade, func() {
@@ -449,8 +453,8 @@ func TestOnboardingHeroNoTreeRebuild(t *testing.T) {
 					builds++
 					tc.view()
 				}, 600, 200, ui.TesterOptions{
-					Preferences: ui.Preferences{ReduceMotion: reduced},
-					Now:         time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+					ReduceMotion: reduced,
+					Now:          time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 				})
 				tt.Frame()
 				if tc.settle > 0 {
@@ -462,7 +466,7 @@ func TestOnboardingHeroNoTreeRebuild(t *testing.T) {
 				if builds != beforeBuilds {
 					t.Errorf("视图重建：%d → %d", beforeBuilds, builds)
 				}
-				if tt.FramePending() {
+				if tt.FrameRequested() {
 					t.Error("不应请求组件树的下一帧")
 				}
 				if same := bytes.Equal(before, tt.Image().Pix); same != reduced {
@@ -485,7 +489,7 @@ func TestOnboardingProviderLoadErrorAndRecheck(t *testing.T) {
 	if got := onboardingProviderStatus(st, "claude"); got.Summary != "检测失败" {
 		t.Fatalf("loadErr 非空时状态 = %q，期望 检测失败", got.Summary)
 	}
-	tt := ui.NewTester(func() { onboardingProviderRow(s, st, "claude", 0) }, 800, 700)
+	tt := ui.NewTester(func() { onboardingProviderRow(s, func() *SettingsState { return st }, "claude", 0) }, 800, 700)
 	if !tt.HasText("检测失败") || tt.HasText("未安装") {
 		t.Fatalf("应显示检测失败而非未安装：%v", tt.Texts())
 	}

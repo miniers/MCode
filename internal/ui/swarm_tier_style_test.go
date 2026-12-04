@@ -9,19 +9,19 @@ func TestSwarmTierColorUsesKnownIdentityColors(t *testing.T) {
 		}
 	}
 
-	choreColor := swarmTierColor(nil, "chore")
+	choreColor := swarmTierColor("chore")
 	if choreColor == ColorTextSecondaryLight {
-		t.Fatalf("swarmTierColor(nil, %q) returned fallback ColorTextSecondaryLight", "chore")
+		t.Fatalf("swarmTierColor(%q) returned fallback ColorTextSecondaryLight", "chore")
 	}
 	if want := identityPalette["eva"]; choreColor != want {
-		t.Fatalf("swarmTierColor(nil, %q) = %v, want %v", "chore", choreColor, want)
+		t.Fatalf("swarmTierColor(%q) = %v, want %v", "chore", choreColor, want)
 	}
 
 	var hitGwen, hitHugo bool
 	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
-		col := swarmTierColor(nil, id)
+		col := swarmTierColor(id)
 		if col == ColorTextSecondaryLight {
-			t.Fatalf("swarmTierColor(nil, %q) returned fallback ColorTextSecondaryLight", id)
+			t.Fatalf("swarmTierColor(%q) returned fallback ColorTextSecondaryLight", id)
 		}
 		if col == identityPalette["gwen"] {
 			hitGwen = true

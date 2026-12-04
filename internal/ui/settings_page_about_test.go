@@ -406,7 +406,7 @@ func TestSettingsAbout_CheckUpdateRow(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到检查更新按钮: %v", tt.Texts())
 	}
-	tt.ClickAt(checkBtn.Bounds.X+checkBtn.Bounds.W/2, checkBtn.Bounds.Y+checkBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: checkBtn.Bounds.X + checkBtn.Bounds.W/2, Y: checkBtn.Bounds.Y + checkBtn.Bounds.H/2})
 
 	waitFor(t, tt, func() bool {
 		return tt.HasText("发现新版本 v1.2.4") && tt.HasText("前往下载页")
@@ -435,14 +435,14 @@ func TestUIReview14_AboutButtonsAndChangelogA11y(t *testing.T) {
 
 	label := "版本 " + firstVer
 	waitFor(t, tt, func() bool {
-		_, ok := tt.Access(label)
+		_, ok := tt.AccessNamed(label)
 		return ok && tt.HasText("检查更新") && tt.HasText("导出…") && tt.HasText("更改…")
 	})
-	if _, ok := tt.Access("about-changelog-header-" + firstVer); ok {
+	if _, ok := tt.AccessNamed("about-changelog-header-" + firstVer); ok {
 		t.Fatal("更新日志行无障碍标签不应暴露内部 key")
 	}
 
-	info, ok := tt.Access(label)
+	info, ok := tt.AccessNamed(label)
 	if !ok || info.Expanded {
 		t.Fatalf("初始版本行应为未展开状态: %+v ok=%v", info, ok)
 	}
@@ -450,7 +450,7 @@ func TestUIReview14_AboutButtonsAndChangelogA11y(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	info, ok = tt.Access(label)
+	info, ok = tt.AccessNamed(label)
 	if !ok || !info.Expanded {
 		t.Fatalf("点击版本行后 Expanded 应为 true: %+v ok=%v", info, ok)
 	}
@@ -458,7 +458,7 @@ func TestUIReview14_AboutButtonsAndChangelogA11y(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	info, ok = tt.Access(label)
+	info, ok = tt.AccessNamed(label)
 	if !ok || info.Expanded {
 		t.Fatalf("再次点击版本行后 Expanded 应恢复为 false: %+v ok=%v", info, ok)
 	}
@@ -525,7 +525,7 @@ func TestAboutCLIInstall(t *testing.T) {
 		if !ok {
 			t.Fatalf("找不到安装 mcode 命令按钮: %v", tt.Texts())
 		}
-		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	}
 
 	// 1. 进行中禁用按钮，成功后显示安装路径。

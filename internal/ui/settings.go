@@ -2,7 +2,6 @@ package mcodeui
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -664,7 +663,6 @@ func (s *SettingsState) invalidate() {
 		chat.invalidate()
 	}
 	invalidateSettingsWindow(s)
-	// TODO(mygo 1.0): 等待 settings_swarm_tiers.go 迁移：swarmTiersPage.editor 的浮窗（appFlyout）要在自己的状态上调 invalidate()
 }
 
 func (s *SettingsState) isLocked(key string) bool {
@@ -1841,54 +1839,66 @@ func renderSettingsNavItem(st *SettingsState, item settingsNavDef, hits []settin
 
 // renderSettingsDetail 渲染设置面板右侧详情展示区，内容列最大宽度 720、窗口更窄时自适应。
 func renderSettingsDetail(st *SettingsState) {
-	// 文本输入的防抖落盘必须在界面线程做，这里每帧检查一次到期时间。
 	c := ui.Current()
-	st.flushTextSave(false)
-	// 快捷键输入同理：定时器只负责叫醒界面线程，真正的落盘在这里。
-	st.flushShortcutDrafts(false)
-
-	// 导航搜索把当前页过滤掉时，上一帧的导航会请求切到第一个可见页；渲染期不能直接切，
-	// 在这里先执行掉，后面的标题与页面内容都按新页渲染，懒加载也走同一个入口。
-	st.applyPendingPageSwitch()
-	syncAppearanceTheme(st)
-
-	// 每帧渲染详情区之前把逐项搜索的定位与高亮状态交给行渲染器；高亮过期就地清掉。
-	st.syncSettingsRowFocus()
-
-	st.mu.Lock()
-	toast := st.toastMessage
-	st.toastMessage = ""
-	st.mu.Unlock()
-	if toast != "" {
-		c.Toast(toast)
-	}
-
-	// 技能/MCP 列表与扫描时的项目目录绑定，切项目后重扫，避免写盘落到别的项目（J-07）。
-	if st.currentPage == "extensions" || st.currentPage == "project" {
-		st.ensureAgentConfCurrent()
-	}
-
-	st.cfgMu.Lock()
-	errMsg := st.errorMessage
-	st.cfgMu.Unlock()
+	scrollState := ui.NewScrollState()
+	pageMemo := ui.NewMemo(func() string {
+		st.track()
+		return normalizeSettingsPageID(st.currentPage)
+	})
+	ui.Effect(func() {
+		st.track()
+		// 文本输入与快捷键输入的防抖落盘在主线程同步，由 noteTextEdit/noteShortcutDraftEdit 到期后的 invalidate 唤醒。
+		st.flushTextSave(false)
+		st.flushShortcutDrafts(false)
+		st.applyPendingPageSwitch()
+		syncAppearanceTheme(st)
+		st.mu.Lock()
+		toast := st.toastMessage
+		st.toastMessage = ""
+		st.mu.Unlock()
+		if toast != "" {
+			c.Toast(toast)
+		}
+	})
+	ui.Watch(pageMemo.Get, func(next, prev string) {
+		if next != prev {
+			st.mu.Lock()
+			jumping := st.jumpToItemID != ""
+			st.mu.Unlock()
+			if !jumping {
+				scrollState.ScrollTo(0, 0)
+			}
+		}
+	})
 
 	ui.Column().Key("settings-detail-root").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if errMsg != "" {
+		ui.Show(func() bool {
+			st.track()
+			st.cfgMu.Lock()
+			hasErr := st.errorMessage != ""
+			st.cfgMu.Unlock()
+			return hasErr
+		}, func() {
 			ui.Row().Key("settings-error-outer").Style(ui.Style{Width: style.Fill, Justify: style.Center, Padding: style.Pad(Space5, Space7, settingsVerticalPadding, Space7)}).Children(func() {
 				ui.Row().Key("settings-error-banner").
 					Label(locale.T("setCoreSettingsErrorLabel")).
 					Style(ui.Style{MaxWidth: style.Px(settingsContentMaxWidth), Width: style.Fill, Padding: style.Pad(
-
 						Space3, Space4), Radius: RadiusMD, Background: ThemeDanger().Alpha(0.15)}).
 					Children(func() {
-						ui.Text(errMsg).
-							Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeBody)})
+						ui.Text(func() string {
+							st.track()
+							st.cfgMu.Lock()
+							msg := st.errorMessage
+							st.cfgMu.Unlock()
+							return msg
+						}).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeBody)})
 					})
 			})
-		}
-		detailScroll := ui.ScrollView().Key(fmt.Sprintf("settings-detail-scroll-%d", st.detailScrollGen)).Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0), Background: ThemeWindowBg()})
-		setSwarmTierEditorViewport(st, detailScroll.Bounds())
+		})
+		detailScroll := ui.ScrollView().Key("settings-detail-scroll").TrackScroll(scrollState).Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0), Background: ThemeWindowBg()})
+		detailScroll.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+			setSwarmTierEditorViewport(st, r)
+		})
 		detailScroll.Children(func() {
 			ui.Row().Key("settings-detail-outer").Style(ui.Style{Width: style.Fill, Justify: style.Center, Padding: style.Pad(Space5, Space7, Space8, Space7)}).Children(func() {
 				ui.Column().Key("settings-detail-container").
@@ -1971,18 +1981,31 @@ func renderSettingsDetail(st *SettingsState) {
 						})
 
 						// 页面树里的页面由声明式渲染器画，重置也按行派生；其余页面走原有实现。
-						page := normalizeSettingsPageID(st.currentPage)
-						if treePage, ok := settingsTreePageOf(page); ok {
-							switch page {
-							case "extensions":
-								renderPageExtensions(st)
-							case "project":
-								renderPageProject(st)
-							default:
-								renderSettingsTreePage(st, treePage)
+						// 只追踪当前页 id，避免每次 invalidate 重建整页导致页内输入框失焦。
+						ui.Dynamic(func() {
+							page := pageMemo.Get()
+							st.syncSettingsRowFocus()
+							if page == "extensions" || page == "project" {
+								st.ensureAgentConfCurrent()
 							}
-							renderSettingsResetArea(st, treePage.ID)
-						}
+							if treePage, ok := settingsTreePageOf(page); ok {
+								switch page {
+								case "extensions":
+									renderPageExtensions(st)
+								case "project":
+									renderPageProject(st)
+								default:
+									renderSettingsTreePage(st, treePage)
+								}
+								renderSettingsResetArea(st, treePage.ID)
+							}
+							if settingsRowFocus.jumpID != "" {
+								settingsRowFocus.jumpID = ""
+								st.mu.Lock()
+								st.jumpToItemID = ""
+								st.mu.Unlock()
+							}
+						})
 					})
 			})
 		})
@@ -1996,6 +2019,9 @@ const settingsVerticalPadding = 0
 func renderSettingsWindow(st *SettingsState) {
 	if st == nil || !st.IsOpen() {
 		return
+	}
+	if c := ui.Current(); c != nil {
+		st.rev.bind(c)
 	}
 	st.mu.Lock()
 	chat := st.chat
@@ -2033,11 +2059,18 @@ func renderSettingsWindow(st *SettingsState) {
 		})
 	})
 
-	if openSheet, _ := settingsTreeSheetState(st); openSheet != "" {
-		if sheet, ok := settingsTreeSheetOf(openSheet); ok {
-			renderSettingsTreeSheet(st, sheet)
+	sheetID := ui.NewMemo(func() string {
+		st.track()
+		id, _ := settingsTreeSheetState(st)
+		return id
+	})
+	ui.Dynamic(func() {
+		if openSheet := sheetID.Get(); openSheet != "" {
+			if sheet, ok := settingsTreeSheetOf(openSheet); ok {
+				renderSettingsTreeSheet(st, sheet)
+			}
 		}
-	}
+	})
 
 	renderSettingsResetConfirm(st)
 	renderAgyPrintModeConfirm(st)

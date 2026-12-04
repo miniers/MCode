@@ -299,14 +299,14 @@ func TestPRReviewCardHoverMotionSettles(t *testing.T) {
 	if !ok {
 		t.Fatalf("未找到定位行元素：%v", tt.Texts())
 	}
-	tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+	tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 	tt.Advance(DurSnap + 50*time.Millisecond)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("悬停过渡结束后不应持续请求重绘")
 	}
-	tt.Move(0, 0)
+	tt.MoveTo(ui.Point{})
 	tt.Advance(DurSnap + 50*time.Millisecond)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("移出悬停并结束过渡后不应持续请求重绘")
 	}
 
@@ -314,7 +314,7 @@ func TestPRReviewCardHoverMotionSettles(t *testing.T) {
 		t.Fatalf("点击展开问题失败：%v", err)
 	}
 	tt.Advance(DurBase + 50*time.Millisecond)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("展开过渡结束后不应持续请求重绘")
 	}
 
@@ -322,7 +322,7 @@ func TestPRReviewCardHoverMotionSettles(t *testing.T) {
 		t.Fatalf("点击收起问题失败：%v", err)
 	}
 	tt.Advance(DurSnap + 50*time.Millisecond)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("收起过渡结束后不应持续请求重绘")
 	}
 }

@@ -19,7 +19,7 @@ func TestNarrowLayoutP1SidebarFooter240(t *testing.T) {
 	s.sidebarWidth = SidebarMinWidth
 	s.mu.Unlock()
 
-	tt := ui.NewTester(func() { renderSidebarBottomBar(s) }, int(SidebarMinWidth), 100)
+	tt := ui.NewTester(func() { renderSidebarBottomBar(s) }, SidebarMinWidth, 100)
 	tt.Frame()
 
 	labels := []string{"添加项目", "任务", "自动化", "设置"}
@@ -74,7 +74,7 @@ func TestNarrowLayoutP1TasksSidebarGoalsScrollAndButtons(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		renderTasksWindowSidebar(s, ks, props)
-	}, int(TasksSidebarWidth), 400)
+	}, TasksSidebarWidth, 400)
 	tt.Frame()
 
 	scrollRect, ok := tt.Find("tasks-sidebar-goals-scroll")
@@ -252,7 +252,7 @@ func TestNarrowLayoutP1PaneMinWidthContracts(t *testing.T) {
 	}
 	*wPtr = 800
 
-	measureChatArea := func(winW int) float32 {
+	measureChatArea := func(winW float32) float32 {
 		var got float32
 		tt := ui.NewTester(func() {
 			got = chatAreaWidth(s)

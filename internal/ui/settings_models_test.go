@@ -1157,15 +1157,15 @@ func TestSettings_ModelsPage_DragGesture(t *testing.T) {
 	body, _ := tt.Find("Claude First")
 	neighbor, _ := tt.Find("Claude Second")
 	x, y := handle.X+handle.W/2, handle.Y+handle.H/2
-	tt.Press(x, y)
-	tt.Move(x, y+118)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: y + 118})
 	tt.Advance(DurSlow)
 	moved, _ := tt.Find("Claude First")
 	shifted, _ := tt.Find("Claude Second")
 	if moved.Y <= body.Y+100 || shifted.Y >= neighbor.Y {
 		t.Fatalf("拖动时整行应跟随且邻居应让位: body=%+v moved=%+v neighbor=%+v shifted=%+v", body, moved, neighbor, shifted)
 	}
-	tt.Release(x, y+118)
+	tt.Release(ui.Point{X: x, Y: y + 118})
 	want := []ModelPin{pins[1], pins[2], pins[0]}
 	waitFor(t, tt, func() bool {
 		persisted, _, _ := fake.ModelList(context.Background())
@@ -1177,9 +1177,9 @@ func TestSettings_ModelsPage_DragGesture(t *testing.T) {
 	}
 	handle, _ = tt.Find("拖动排序 Claude First")
 	x, y = handle.X+handle.W/2, handle.Y+handle.H/2
-	tt.Press(x, y)
-	tt.Move(x, y-118)
-	tt.Release(x, y-118)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: y - 118})
+	tt.Release(ui.Point{X: x, Y: y - 118})
 	waitFor(t, tt, func() bool {
 		persisted, _, _ := fake.ModelList(context.Background())
 		return reflect.DeepEqual(persisted, pins)

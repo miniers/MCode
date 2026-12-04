@@ -42,8 +42,8 @@ const modalDragContextLeave = "modal-drag-context-leave"
 
 // ConfirmDialog 描述一个确认弹窗。零值 Tone 即 ConfirmDanger。
 type ConfirmDialog struct {
-	Key    string // 拖拽 key，同时用作元素 key 前缀
-	Open   bool
+	Key    string           // 拖拽 key，同时用作元素 key 前缀
+	Open   *ui.Signal[bool] // 开关信号，由调用方持有并传给 modalDragModal
 	Tone   ConfirmTone
 	Title  string
 	Body   string
@@ -65,35 +65,16 @@ type ConfirmDialog struct {
 	Footer          func() // 明细之后、按钮行之前的自定义内容（错误提示、必须勾选的复选框）
 }
 
-// RenderConfirmDialog 渲染确认弹窗；d.Open 为 false 时只复位拖拽偏移。
+// RenderConfirmDialog 渲染确认弹窗；d.Open 为 nil 时只复位拖拽偏移。
 func RenderConfirmDialog(d ConfirmDialog) {
 	c := ui.Current()
 	key := d.Key
 	if key == "" {
 		key = "confirm-dialog"
 	}
-	if !d.Open {
+	if d.Open == nil {
 		modalDragReset(key)
 		return
-	}
-
-	// 一次渲染只执行一个回调：DialogBase 的 Esc / 点遮罩关闭与本组件 Enter 确认/取消
-	// 可能落在同一帧，用 closed 去重，避免同帧触发两次回调。
-	closed := false
-	run := func(fn func()) {
-		if closed || fn == nil {
-			return
-		}
-		closed = true
-		fn()
-	}
-	// 提示态只有「知道了」，Enter / Esc 都等同于按它。
-	closeNotice := func() {
-		if d.OnConfirm != nil {
-			run(d.OnConfirm)
-			return
-		}
-		run(d.OnCancel)
 	}
 
 	cancelText := d.CancelLabel
@@ -113,7 +94,7 @@ func RenderConfirmDialog(d ConfirmDialog) {
 		confirmVariant = ButtonDanger
 	}
 
-	width, _ := c.Size()
+	winSize := c.Size()
 	runes := utf8.RuneCountInString(d.Title + d.Body)
 	panelWidth := confirmDialogWidthShort
 	switch {
@@ -123,29 +104,72 @@ func RenderConfirmDialog(d ConfirmDialog) {
 		panelWidth = confirmDialogWidthLong
 	}
 
-	open := true
-	modalDragModal(key, &open, func() {
+	modalDragModal(key, d.Open, func() {
+		// 点击按钮或按 Enter 触发回调并关窗时标记 dismissedByAction，避免同一次关闭在 OnCleanup 再走一次 OnCancel。
+		dismissedByAction := false
+		run := func(fn func()) {
+			dismissedByAction = true
+			if fn != nil {
+				fn()
+			}
+			// 若回调未关闭弹窗（如单测连续按键场景），允许后续按键或 Esc 继续触发。
+			if d.Open.Peek() {
+				dismissedByAction = false
+			}
+		}
+		// 提示态只有「知道了」，Enter / Esc 都等同于按它。
+		closeNotice := func() {
+			if d.OnConfirm != nil {
+				run(d.OnConfirm)
+				return
+			}
+			run(d.OnCancel)
+		}
+
+		// Esc 或点遮罩关闭时 DialogBase 只把开关置回 false，卸载时补上取消回调。
+		ui.OnCleanup(func() {
+			if dismissedByAction || d.Open.Peek() {
+				return
+			}
+			if d.Tone == ConfirmNotice {
+				closeNotice()
+			} else {
+				run(d.OnCancel)
+			}
+		})
+
 		var cancelBtn, extraBtn, confirmBtn ui.Element
 		ui.Column().Key("confirm-" + key + "-card").
-			Style(ui.Style{Width: s.Px(panelWidth), MaxWidth: s.Px(
-				width - confirmDialogWindowInset), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: Hairline, Radius: RadiusLG, Padding: s.Pad(
-
-				Space6), Gap: Space4}).
+			Style(func() ui.Style {
+				w := winSize.Get().Width
+				return ui.Style{
+					Width:       s.Px(panelWidth),
+					MaxWidth:    s.Px(max(0, w-confirmDialogWindowInset)),
+					Background:  ThemeSurface(),
+					BorderColor: ThemeBorder(),
+					BorderWidth: Hairline,
+					Radius:      RadiusLG,
+					Padding:     s.Pad(Space6),
+					Gap:         Space4,
+				}
+			}).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
-				modalDragHandle(key, ui.Row().Key("confirm-"+key+"-title-row").Style(ui.Style{Width: s.Fill}).Children(func() {
+				modalDragHandle(key, ui.Row().Key("confirm-"+key+"-title-row").Style(ui.Style{Width: s.Fill}.With(modalDragHandleStyle)).Children(func() {
 					ui.Text(d.Title).
-						Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
+						Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()}
+						})
 				}))
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if d.Body != "" {
 					ui.Text(d.Body).
-						Style(ui.Style{FontSize: uiFont(TypeBody), LineHeight: 1.45, TextColor: ThemeSecondaryText()})
+						Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeBody), LineHeight: 1.45, TextColor: ThemeSecondaryText()}
+						})
 				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(d.Detail) > 0 {
 					ui.ScrollView().Key("confirm-" + key + "-detail-scroll").
-						Style(ui.Style{Width: s.Fill, MaxHeight: 240}).
+						Style(ui.Style{Width: s.Fill, MaxHeight: s.Px(240)}).
 						Children(func() {
 							ui.Column().Key("confirm-" + key + "-detail").
 								Style(ui.Style{Width: s.Fill, Gap: Space2}).
@@ -154,7 +178,9 @@ func RenderConfirmDialog(d ConfirmDialog) {
 										itemKey := fmt.Sprintf("confirm-%s-detail-%d", key, i)
 										ui.Row().Key(itemKey).Style(ui.Style{Width: s.Fill}).Children(func() {
 											ui.Text(line).
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
+												Style(func() ui.Style {
+													return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()}
+												})
 										})
 									}
 								})
@@ -169,7 +195,6 @@ func RenderConfirmDialog(d ConfirmDialog) {
 					Children(func() {
 						// 提示态没有取消与第三个动作，只有「知道了」。
 						if d.Tone != ConfirmNotice {
-							// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 							cancelBtn = Button(ButtonOpts{
 								Text:    cancelText,
 								Label:   d.CancelA11y,
@@ -184,7 +209,6 @@ func RenderConfirmDialog(d ConfirmDialog) {
 								if d.Tone == ConfirmDanger {
 									extraVariant = ButtonDanger
 								}
-								// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 								extraBtn = Button(ButtonOpts{
 									Text:    d.ExtraLabel,
 									Variant: extraVariant,
@@ -194,12 +218,15 @@ func RenderConfirmDialog(d ConfirmDialog) {
 						}
 						// 默认焦点通常在确认按钮上，让 Enter 直接确认；
 						// CancelAutoFocus 为 true 时把焦点放到「取消」上，防止不可撤销操作误按 Enter。
-						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						var confirmDisabled func() bool
+						if d.ConfirmDisabled {
+							confirmDisabled = func() bool { return true }
+						}
 						confirmBtn = Button(ButtonOpts{
 							Text:     confirmText,
 							Label:    d.ConfirmA11y,
 							Variant:  confirmVariant,
-							Disabled: d.ConfirmDisabled,
+							Disabled: confirmDisabled,
 							Tooltip:  d.ConfirmTooltip,
 							OnClick:  func() { run(d.OnConfirm) },
 						})
@@ -208,10 +235,7 @@ func RenderConfirmDialog(d ConfirmDialog) {
 						}
 					})
 			})
-		// TODO(mygo 1.0):  (left as it is: the if has an init, an else, or leaves the function)
-		// TODO(mygo 1.0): c.Shortcut(mods, key) is gone: use ui.Shortcut(mods, key, func() { … })
-		// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
-		if c.Shortcut(0, ui.KeyEnter) {
+		ui.Shortcut(0, ui.KeyEnter, func() {
 			switch {
 			case cancelBtn.Valid() && cancelBtn.Focused():
 				run(d.OnCancel)
@@ -232,17 +256,6 @@ func RenderConfirmDialog(d ConfirmDialog) {
 					run(d.OnConfirm)
 				}
 			}
-			return
-		}
+		})
 	})
-
-	// Esc 或点遮罩关闭时 DialogBase 只把开关置回 false，这里补上取消回调。
-	if !open {
-		modalDragReset(key)
-		if d.Tone == ConfirmNotice {
-			closeNotice()
-		} else {
-			run(d.OnCancel)
-		}
-	}
 }

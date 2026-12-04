@@ -294,8 +294,7 @@ func renderStewardTaskBand(s *chatState, selectedID string) {
 				})
 			}
 		})
-		// TODO(mygo 1.0): 等待 kanban_detail.go 迁移（renderCancelTaskConfirmDialog）
-		renderCancelTaskConfirmDialog("steward-task-cancel-dialog-"+snapshot.ID, cancelOpen && canCancel, busy(),
+		renderCancelTaskConfirmDialog("steward-task-cancel-dialog-"+snapshot.ID, ui.NewSignal(cancelOpen && canCancel), busy(),
 			func() {
 				s.mu.Lock()
 				s.stewardTaskCancelID = ""

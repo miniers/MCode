@@ -82,17 +82,14 @@ func searchList(p searchListProps) {
 		return 0
 	})
 
-	// TODO(mygo 1.0): 等待 controls_input.go 迁移：TextFieldProps.Value 改为 *ui.Signal[string] 后直接传 st.query
-	query := st.query.Peek()
 	SearchField(TextFieldProps{
 		Key:         p.Key + "-search",
-		Value:       &query,
+		Value:       st.query,
 		Label:       p.Label,
 		Placeholder: p.Placeholder,
 		FillWidth:   true,
 		AutoFocus:   true,
-		OnChange: func(v string) {
-			st.query.Set(v)
+		OnChange: func(string) {
 			st.selected.Set(0)
 			st.scroll.Set(false)
 		},

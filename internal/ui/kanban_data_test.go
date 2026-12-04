@@ -106,7 +106,7 @@ func TestKanbanGoalActionsBusyDisableButtons(t *testing.T) {
 			}
 			tt := ui.NewTester(func() { renderGoalDetailContent(s, ks) }, 840, 520)
 			tt.Frame()
-			if node, ok := tt.Access(tc.label); !ok || !node.Disabled {
+			if node, ok := tt.AccessNamed(tc.label); !ok || !node.Disabled {
 				t.Fatalf("%s 未禁用: %+v", tc.label, node)
 			}
 			reply <- errors.New("failed")

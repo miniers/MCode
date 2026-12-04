@@ -88,31 +88,34 @@ var pageSourceControl = settingsPage{
 					Aliases:  []string{"模型", "model", "utility", "会话标题", "提交"},
 					Control: resettableCustomControl{
 						renderFn: func(st *SettingsState, s setting) {
-							catalog := settingsModelPickerCatalog(st)
-							providers := catalog.Providers
-							sel := modelSelectionFromConfig(st.cfg.SourceControl.CommitMessageModel)
-							sel = resolveModelPickerSelection(providers, sel, st.invalidate)
-							renderModelPicker(catalog.apply(ModelPickerProps{
-								Mode:         ModelPickerSimple,
-								KeyPrefix:    "sc-commit-",
-								ScopeKey:     "sc-commit",
-								Selection:    sel,
-								CapsuleLabel: modelShortDisplayName(providers, sel.Provider, sel.Model),
-								Tooltip:      modelCapsuleFullNameTip(s.resolved().Title, providers, sel),
-								OnPickModel: func(_ ModelPickerSide, prov ProviderInfo, m ModelInfo) {
-									saveCommitMessageModel(st, ModelSelection{Provider: prov.ID, Model: m.ID, Effort: sel.Effort, Fast: sel.Fast})
-								},
-								OnEffort: func(_ ModelPickerSide, effort string) {
-									saveCommitMessageModel(st, ModelSelection{Provider: sel.Provider, Model: sel.Model, Effort: effort, Fast: sel.Fast})
-								},
-								OnToggleFast: func(ModelPickerSide) {
-									saveCommitMessageModel(st, ModelSelection{Provider: sel.Provider, Model: sel.Model, Effort: sel.Effort, Fast: !sel.Fast})
-								},
-								OnReset: func(ModelPickerSide) {
-									saveCommitMessageModel(st, ModelSelection{Provider: sel.Provider, Model: sel.Model})
-								},
-								Invalidate: st.invalidate,
-							}))
+							ui.Dynamic(func() {
+								st.track()
+								catalog := settingsModelPickerCatalog(st)
+								providers := catalog.Providers
+								sel := modelSelectionFromConfig(st.cfg.SourceControl.CommitMessageModel)
+								sel = resolveModelPickerSelection(providers, sel, st.invalidate)
+								renderModelPicker(catalog.apply(ModelPickerProps{
+									Mode:         ModelPickerSimple,
+									KeyPrefix:    "sc-commit-",
+									ScopeKey:     "sc-commit",
+									Selection:    sel,
+									CapsuleLabel: modelShortDisplayName(providers, sel.Provider, sel.Model),
+									Tooltip:      modelCapsuleFullNameTip(s.resolved().Title, providers, sel),
+									OnPickModel: func(_ ModelPickerSide, prov ProviderInfo, m ModelInfo) {
+										saveCommitMessageModel(st, ModelSelection{Provider: prov.ID, Model: m.ID, Effort: sel.Effort, Fast: sel.Fast})
+									},
+									OnEffort: func(_ ModelPickerSide, effort string) {
+										saveCommitMessageModel(st, ModelSelection{Provider: sel.Provider, Model: sel.Model, Effort: effort, Fast: sel.Fast})
+									},
+									OnToggleFast: func(ModelPickerSide) {
+										saveCommitMessageModel(st, ModelSelection{Provider: sel.Provider, Model: sel.Model, Effort: sel.Effort, Fast: !sel.Fast})
+									},
+									OnReset: func(ModelPickerSide) {
+										saveCommitMessageModel(st, ModelSelection{Provider: sel.Provider, Model: sel.Model})
+									},
+									Invalidate: st.invalidate,
+								}))
+							})
 						},
 						resetFn: func(cfg *config.Config) {
 							cfg.SourceControl.CommitMessageModel = config.ModelSelectionConfig{}
@@ -213,16 +216,17 @@ func (commitInstructionsControl) renderDisabled(st *SettingsState, s setting, di
 	draft := st.cfg.SourceControl.CommitInstructions
 	st.cfgMu.Unlock()
 	st.mu.Unlock()
+	draftSig := ui.NewSignal(draft)
 	TextField(TextFieldProps{
 		Key:         s.ID + "-area",
-		Value:       &draft,
+		Value:       draftSig,
 		Label:       s.resolved().Title,
 		Placeholder: "Conventional Commits",
 		Multiline:   true,
 		MinLines:    3,
 		MaxLines:    8,
 		FillWidth:   true,
-		Disabled:    disabled,
+		Disabled:    func() bool { return disabled },
 		OnChange: func(text string) {
 			st.mu.Lock()
 			st.cfgMu.Lock()
@@ -240,7 +244,7 @@ func (commitInstructionsControl) reset(cfg *config.Config) {
 
 // resettableCustomControl 让复杂的现有控件也能参与页面树的重置。
 type resettableCustomControl struct {
-	renderFn func(c *ui.Context, st *SettingsState, s setting)
+	renderFn func(st *SettingsState, s setting)
 	resetFn  func(cfg *config.Config)
 }
 

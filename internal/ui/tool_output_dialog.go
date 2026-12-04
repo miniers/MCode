@@ -82,7 +82,6 @@ func (s *chatState) closeToolOutputDialog() {
 // renderToolOutputDialog 渲染「显示完整输出」弹窗。它在会话根上渲染，同一时刻只有一个弹窗：
 // 时间线行在虚拟列表内部，弹窗挂在行里不会成为根级弹窗。
 // 弹窗用自己的 open 信号：点遮罩、按 Esc 与「关闭」都写 open=false，由 Watch 清掉 s.toolOutputDialog。
-// TODO(mygo 1.0): 等待 chatState 迁移：toolOutputDialog 改成信号后，调用方用 ui.Show 挂载本函数
 func renderToolOutputDialog(s *chatState) {
 	c := ui.Current()
 	if s == nil {

@@ -364,9 +364,9 @@ func clickShortcutControl(t *testing.T, tt *ui.Tester, label string) {
 			if y < sheet.Y+50 {
 				dy = -200
 			}
-			tt.Scroll(sheet.X+sheet.W/2, sheet.Y+sheet.H/2, 0, dy)
+			tt.Scroll(ui.Point{X: sheet.X + sheet.W/2, Y: sheet.Y + sheet.H/2}, 0, dy)
 		} else {
-			tt.Scroll(sheet.X+sheet.W/2, sheet.Y+sheet.H/2, 0, 200)
+			tt.Scroll(ui.Point{X: sheet.X + sheet.W/2, Y: sheet.Y + sheet.H/2}, 0, 200)
 		}
 		tt.Frame()
 	}

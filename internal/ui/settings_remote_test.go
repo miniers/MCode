@@ -462,10 +462,10 @@ func clickRemoteSettingsLabel(t *testing.T, tt *ui.Tester, label string) {
 
 // newRemoteSettingsTester 创建远程设置页测试器并关闭动效：冻结时钟下动画不会结束，
 // 每次 settle 都会跑满帧数，拖慢整组测试。
-func newRemoteSettingsTester(t *testing.T, view func(c *ui.Context), width, height int) *ui.Tester {
+func newRemoteSettingsTester(t *testing.T, view func(), width, height float32) *ui.Tester {
 	t.Helper()
 	setAppReduceMotion(t, true)
-	return ui.NewTesterWith(view, width, height, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	return ui.NewTesterWith(view, width, height, ui.TesterOptions{ReduceMotion: true})
 }
 
 // openRemoteSettingsPage 打开设置面板并进入远程控制页。
@@ -1411,7 +1411,7 @@ func TestSettingsRemote_PortDraftDebounce(t *testing.T) {
 	}
 
 	tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
-	tt.SetSize(1000, 4000)
+	tt.Resize(1000, 4000)
 	waitFor(t, tt, func() bool { return tt.HasText("监听端口") })
 
 	clickRemoteSettingsLabel(t, tt, "编辑监听端口")
@@ -1467,7 +1467,7 @@ func TestSettingsRemote_TLSTokenMaskedDraft(t *testing.T) {
 	}
 
 	tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
-	tt.SetSize(1000, 4000)
+	tt.Resize(1000, 4000)
 	waitFor(t, tt, func() bool { return tt.HasText("Cloudflare API 令牌") })
 
 	clickRemoteSettingsLabel(t, tt, "编辑Cloudflare API 令牌")

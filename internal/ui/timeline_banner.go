@@ -290,12 +290,10 @@ func renderProviderNoticeBanner(s *chatState, m Message, kind providerNoticeKind
 				ui.Text(strings.TrimSpace(m.Text)).
 					Style(ui.Style{FontSize: scaledFont(TypeFootnote), LineHeight: 1.45, TextColor: ThemeSecondaryText()}).
 					Selectable()
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if resetHint != "" {
 					ui.Text(locale.T("tlBannerResetHint", "hint", resetHint)).
 						Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
 				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if hint := providerNoticeActionHint(kind, m.ErrKind); hint != "" {
 					ui.Text(hint).
 						Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
@@ -350,45 +348,54 @@ func renderCapacityAutoRetry(s *chatState, m Message, fg style.Color) {
 	if s == nil {
 		return
 	}
-	isLast, running := providerNoticeProgress(s, m)
-	remaining, attempts, armed := s.tickCapacityRetry(c.Now(), m, isLast, running)
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if armed {
-		// 等待期间按整秒边界（或剩余时长）登记一次重绘，既让倒计时按秒走，也能按时自动重试。
-		c.After(capacityRetryRedrawDelay(remaining))
-		secs := capacityRetrySeconds(remaining)
-		ui.Row().Key("provider-banner-retry-" + m.ID).Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
-			ui.Text(locale.T("tlBannerAutoRetryIn", "secs", secs, "attempt", attempts+1, "max", capacityRetryMaxAttempts)).
-				Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
-			Button(ButtonOpts{
-				Key:     "provider-banner-cancel-" + m.ID,
-				Text:    locale.T("tlBannerCancelAutoRetry"),
-				Variant: ButtonSecondary,
-				Size:    ControlSM,
-				Label:   locale.T("tlBannerCancelAutoRetry"),
-				OnClick: func() { s.cancelCapacityRetry(m) },
+	tick := ui.NewSignal(0)
+	var cancelTimer func()
+	ui.Dynamic(func() {
+		if cancelTimer != nil {
+			cancelTimer()
+			cancelTimer = nil
+		}
+		_ = tick.Get()
+		s.track()
+		isLast, running := providerNoticeProgress(s, m)
+		remaining, attempts, armed := s.tickCapacityRetry(c.Now(), m, isLast, running)
+		if armed {
+			// 等待期间按整秒边界（或剩余时长）登记一次刷新，既让倒计时按秒走，也能按时自动重试。
+			cancelTimer = c.After(capacityRetryRedrawDelay(remaining), func() {
+				tick.Set(tick.Peek() + 1)
 			})
-		})
-		return
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if errorRetryVisible(isLast, running) && attempts < capacityRetryMaxAttempts {
-		// 额度窗口这类要几个小时才恢复：自动重发没有意义，直接说明并给手动「继续」。
-		if kind, _ := classifyMessageNotice(m); !capacityRetryWorthwhile(kind, m.Text) {
-			ui.Text(locale.T("tlBannerQuotaNoAutoRetry")).
+			secs := capacityRetrySeconds(remaining)
+			ui.Row().Key("provider-banner-retry-" + m.ID).Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
+				ui.Text(locale.T("tlBannerAutoRetryIn", "secs", secs, "attempt", attempts+1, "max", capacityRetryMaxAttempts)).
+					Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
+				Button(ButtonOpts{
+					Key:     "provider-banner-cancel-" + m.ID,
+					Text:    locale.T("tlBannerCancelAutoRetry"),
+					Variant: ButtonSecondary,
+					Size:    ControlSM,
+					Label:   locale.T("tlBannerCancelAutoRetry"),
+					OnClick: func() { s.cancelCapacityRetry(m) },
+				})
+			})
+			return
+		}
+		if errorRetryVisible(isLast, running) && attempts < capacityRetryMaxAttempts {
+			// 额度窗口这类要几个小时才恢复：自动重发没有意义，直接说明并给手动「继续」。
+			if kind, _ := classifyMessageNotice(m); !capacityRetryWorthwhile(kind, m.Text) {
+				ui.Text(locale.T("tlBannerQuotaNoAutoRetry")).
+					Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
+				renderErrorActionButton("err-retry-btn-"+m.ID, locale.T("tlContinue"), locale.T("tlContinueTooltip"), IconRefreshCw(), fg, func() {
+					retryErrorMessage(s, m)
+				})
+				return
+			}
+		}
+		if attempts >= capacityRetryMaxAttempts && errorRetryVisible(isLast, running) {
+			ui.Text(locale.T("tlBannerAutoRetryExhausted")).
 				Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
 			renderErrorActionButton("err-retry-btn-"+m.ID, locale.T("tlContinue"), locale.T("tlContinueTooltip"), IconRefreshCw(), fg, func() {
 				retryErrorMessage(s, m)
 			})
-			return
 		}
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if attempts >= capacityRetryMaxAttempts && errorRetryVisible(isLast, running) {
-		ui.Text(locale.T("tlBannerAutoRetryExhausted")).
-			Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
-		renderErrorActionButton("err-retry-btn-"+m.ID, locale.T("tlContinue"), locale.T("tlContinueTooltip"), IconRefreshCw(), fg, func() {
-			retryErrorMessage(s, m)
-		})
-	}
+	})
 }

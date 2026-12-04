@@ -153,14 +153,25 @@ func treeFirstVisibleForTest(s *chatState) string {
 	}
 	fileManagerMu.Lock()
 	defer fileManagerMu.Unlock()
-	if st.tree == nil || st.tree.outline.Rows() == 0 {
+	if st.tree == nil {
 		return ""
 	}
-	first, _ := st.tree.outline.List.Visible()
-	if first < 0 || first >= st.tree.outline.Rows() {
+	visible := fileTreeVisiblePathsLocked(st.tree)
+	if len(visible) == 0 {
 		return ""
 	}
-	return st.tree.outline.Item(first)
+	el := st.tree.treeEl
+	if st.tree.onlyChanged {
+		el = st.tree.changedTreeEl
+	}
+	if el == nil {
+		return ""
+	}
+	first, _ := el.Visible()
+	if first < 0 || first >= len(visible) {
+		return ""
+	}
+	return visible[first]
 }
 
 func treeOpenForTest(s *chatState) map[string]bool {
@@ -174,7 +185,7 @@ func treeOpenForTest(s *chatState) map[string]bool {
 	if st.tree == nil {
 		return result
 	}
-	for path := range st.tree.outline.Open.All() {
+	for _, path := range st.tree.open.PeekKeys() {
 		result[path] = true
 	}
 	return result
@@ -255,7 +266,7 @@ func TestFileTreeVisibleRowsBounded(t *testing.T) {
 	st := getFileManagerState(s)
 	fileManagerMu.Lock()
 	tree := ensureFileTreeLocked(st)
-	rows := tree.outline.Rows()
+	rows := len(fileTreeVisiblePathsLocked(tree))
 	fileManagerMu.Unlock()
 	if rows != total {
 		t.Fatalf("树应有 %d 行，得到 %d", total, rows)
@@ -295,7 +306,7 @@ func TestFileTreeSearchRestoresPosition(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到根目录首行")
 	}
-	tt.Scroll(row.X+Space2, row.Y+row.H/2, 0, 400)
+	tt.Scroll(ui.Point{X: row.X + Space2, Y: row.Y + row.H/2}, 0, 400)
 	tt.Frame()
 	before := treeFirstVisibleForTest(s)
 	if before == "" || before == "f00000" {
@@ -316,7 +327,7 @@ func TestFileTreeSearchRestoresPosition(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		fileManagerMu.Lock()
 		defer fileManagerMu.Unlock()
-		return state.query == "" && state.tree != nil && state.tree.outline.Rows() > 0
+		return state.query == "" && state.tree != nil && len(fileTreeVisiblePathsLocked(state.tree)) > 0
 	})
 	tt.Frame()
 
@@ -326,7 +337,7 @@ func TestFileTreeSearchRestoresPosition(t *testing.T) {
 	state = getFileManagerState(s)
 	fileManagerMu.Lock()
 	selected := ""
-	for path := range state.tree.selection.All() {
+	for _, path := range state.tree.selection.PeekKeys() {
 		selected = path
 	}
 	fileManagerMu.Unlock()
@@ -436,7 +447,7 @@ func TestFileTreeInvalidatePreservesState(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到根目录首行")
 	}
-	tt.Scroll(row.X+Space2, row.Y+row.H/2, 0, 300)
+	tt.Scroll(ui.Point{X: row.X + Space2, Y: row.Y + row.H/2}, 0, 300)
 	tt.Frame()
 	first := treeFirstVisibleForTest(s)
 	s.fileTreeSelect(first, 0)
@@ -460,7 +471,7 @@ func TestFileTreeInvalidatePreservesState(t *testing.T) {
 	}
 	fileManagerMu.Lock()
 	selected := ""
-	for path := range st.tree.selection.All() {
+	for _, path := range st.tree.selection.PeekKeys() {
 		selected = path
 	}
 	fileManagerMu.Unlock()
@@ -526,7 +537,7 @@ func TestFileManagerTreeRowCompact(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到文件行 a.txt")
 	}
-	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	tt.Frame()
 	if _, ok := tt.Find("更多操作"); !ok {
 		t.Fatal("悬停后应能找到「更多操作」按钮")
@@ -556,7 +567,7 @@ func TestFileTreeLoadingIndicatorStops(t *testing.T) {
 	if _, ok := tt.Find("加载中"); ok {
 		t.Fatal("目录加载完成后加载指示应消失")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("目录加载完成后不应继续请求下一帧")
 	}
 }
@@ -572,7 +583,7 @@ func treeSelectionSnapshotForTest(s *chatState) map[string]bool {
 	if st.tree == nil {
 		return result
 	}
-	for path := range st.tree.selection.All() {
+	for _, path := range st.tree.selection.PeekKeys() {
 		result[path] = true
 	}
 	return result
@@ -629,7 +640,10 @@ func TestFileTreeModifierClickSelectsWithoutOpening(t *testing.T) {
 	waitFor(t, tt, func() bool { return tt.HasText("b.txt") && tt.HasText("c.txt") && tt.HasText("sub") })
 
 	// (b) Cmd 点击文件 B：选区变为 A、B，不打开 B。
-	if err := tt.ClickWith(ui.Cmd, "b.txt"); err != nil {
+	tt.HoldModifiers(ui.Cmd)
+	err := tt.Click("b.txt")
+	tt.HoldModifiers(0)
+	if err != nil {
 		t.Fatalf("cmd click b.txt failed: %v", err)
 	}
 	tt.Frame()
@@ -643,7 +657,10 @@ func TestFileTreeModifierClickSelectsWithoutOpening(t *testing.T) {
 	}
 
 	// (c) Shift 点击文件 C：选区变为该区间，不打开 C。
-	if err := tt.ClickWith(ui.Shift, "c.txt"); err != nil {
+	tt.HoldModifiers(ui.Shift)
+	err = tt.Click("c.txt")
+	tt.HoldModifiers(0)
+	if err != nil {
 		t.Fatalf("shift click c.txt failed: %v", err)
 	}
 	tt.Frame()
@@ -658,7 +675,10 @@ func TestFileTreeModifierClickSelectsWithoutOpening(t *testing.T) {
 
 	// (d) Cmd 点击目录：展开状态不变。
 	openBefore := treeOpenForTest(s)
-	if err := tt.ClickWith(ui.Cmd, "sub"); err != nil {
+	tt.HoldModifiers(ui.Cmd)
+	err = tt.Click("sub")
+	tt.HoldModifiers(0)
+	if err != nil {
 		t.Fatalf("cmd click sub failed: %v", err)
 	}
 	tt.Frame()
@@ -674,12 +694,13 @@ func TestFileTreeModifierClickSelectsWithoutOpening(t *testing.T) {
 func TestQuietChosenRowColor(t *testing.T) {
 	testenv.TempHome(t)
 	client := newTreeListRecorder(treeTestBase(), fileManagerTestTree())
-	var wantColor, wantText style.Color
+	var wantColor, wantText, wantAccent style.Color
 	s, root := buildRoot(client)
 	tt := ui.NewTester(func() {
 		root()
 		wantColor = ThemeSelected()
 		wantText = ThemePrimaryText()
+		wantAccent = ThemeAccent()
 	}, 1400, 800)
 	waitFor(t, tt, func() bool {
 		s.mu.Lock()
@@ -692,44 +713,46 @@ func TestQuietChosenRowColor(t *testing.T) {
 	tt.Advance(DurSheet + 50*time.Millisecond)
 	waitFor(t, tt, func() bool { return tt.HasText("sub") })
 
-	st := getFileManagerState(s)
-	if st == nil {
-		t.Fatal("fileManagerState 为空")
+	if wantColor == (style.Color{}) || wantText == (style.Color{}) {
+		t.Fatalf("主题选中色或主文字色为零值: bg=%v text=%v", wantColor, wantText)
 	}
-	fileManagerMu.Lock()
-	var gotColor, gotText style.Color
-	if st.tree != nil {
-		gotColor = st.tree.outline.List.SelectionColor
-		gotText = st.tree.outline.List.SelectionTextColor
+	s.fileTreeSelect("sub", 0)
+	tt.Advance(DurBase + 50*time.Millisecond)
+	subRect, ok := tt.Find("sub")
+	if !ok {
+		t.Fatal("找不到目录行 sub")
 	}
-	fileManagerMu.Unlock()
-	if gotColor == (style.Color{}) {
-		t.Fatal("文件树 ListState.SelectionColor 为零值")
-	}
-	if gotColor != wantColor {
-		t.Fatalf("文件树 ListState.SelectionColor = %v, want %v", gotColor, wantColor)
-	}
-	if gotText != wantText {
-		t.Fatalf("文件树 ListState.SelectionTextColor = %v, want %v", gotText, wantText)
+	treePx := tt.Image().RGBAAt(int(subRect.X+subRect.W-2), int(subRect.Y+subRect.H/2))
+	if colorNear([3]int{int(treePx.R), int(treePx.G), int(treePx.B)}, [3]int{int(wantAccent.R), int(wantAccent.G), int(wantAccent.B)}, 24) {
+		t.Fatalf("文件树选中行底色不应使用强调色: got=%v accent=%v", treePx, wantAccent)
 	}
 
 	gs, gps, gh, gclient := gitHistoryTestState(t)
 	gclient.log = []git.LogCommit{{SHA: "abcdef012345", Subject: "测试提交", AuthorTime: time.Now()}}
-	var gitWantColor, gitWantText style.Color
+	var gitWantColor, gitWantText, gitWindowBg, gitAccent style.Color
 	gtt := ui.NewTester(func() {
 		renderGitPaneHistory(gs, gps.threadID, gps)
 		gitWantColor = ThemeSelected()
 		gitWantText = ThemePrimaryText()
+		gitWindowBg = ThemeWindowBg()
+		gitAccent = ThemeAccent()
 	}, 500, 320)
 	gitHistoryWaitLoaded(t, gh)
 	gtt.Frame()
-	if gh.list.SelectionColor == (style.Color{}) {
-		t.Fatal("Git 历史 ListState.SelectionColor 为零值")
+	if gitWantColor == (style.Color{}) || gitWantText == (style.Color{}) {
+		t.Fatalf("Git 历史主题选中色或主文字色为零值: bg=%v text=%v", gitWantColor, gitWantText)
 	}
-	if gh.list.SelectionColor != gitWantColor {
-		t.Fatalf("Git 历史 ListState.SelectionColor = %v, want %v", gh.list.SelectionColor, gitWantColor)
+	if err := gtt.Click("测试提交"); err != nil {
+		t.Fatalf("点击 Git 提交行失败: %v", err)
 	}
-	if gh.list.SelectionTextColor != gitWantText {
-		t.Fatalf("Git 历史 ListState.SelectionTextColor = %v, want %v", gh.list.SelectionTextColor, gitWantText)
+	gtt.Advance(DurBase + 50*time.Millisecond)
+	rowRect, ok := gtt.Find("测试提交")
+	if !ok {
+		t.Fatal("找不到 Git 提交行")
+	}
+	gitPx := gtt.Image().RGBAAt(int(rowRect.X+rowRect.W-2), int(rowRect.Y+rowRect.H/2))
+	wantGitBg := buttonOverlay(gitWindowBg, gitWantColor)
+	if !colorNear([3]int{int(gitPx.R), int(gitPx.G), int(gitPx.B)}, [3]int{int(wantGitBg.R), int(wantGitBg.G), int(wantGitBg.B)}, 8) {
+		t.Fatalf("Git 历史选中行底色 = %v, want %v (not accent %v)", gitPx, wantGitBg, gitAccent)
 	}
 }

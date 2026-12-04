@@ -43,7 +43,8 @@ func TestGitPaneForcePushLock(t *testing.T) {
 	ps.mu.Unlock()
 
 	tt := ui.NewTester(func() {
-		renderGitPaneToolbar(s, ps, ps.state, 420)
+		s.bindUIContext(ui.Current())
+		renderGitPaneToolbar(s, ps, ui.NewSignal(float32(420)))
 		renderGitPaneFailure(ps)
 		renderGitPaneForceConfirm(ps)
 	}, 700, 400)
@@ -633,6 +634,7 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 		ps := &gitPaneState{owner: s}
 		t.Cleanup(func() { gitBlameStates.Delete(ps) })
 		tt := ui.NewTester(func() {
+			s.bindUIContext(ui.Current())
 			renderGitBlameView(s, "thread", ps, "file.go", nil)
 		}, 600, 300)
 		st := gitBlameStateFor(ps)
@@ -644,7 +646,7 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 		tt.Frame()
 		tt.Advance(DurSlow)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("Blame 视图静止后仍在请求下一帧")
 		}
 	})

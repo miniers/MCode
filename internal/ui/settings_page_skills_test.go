@@ -999,7 +999,7 @@ func TestSkillBadgeAnimationSettles(t *testing.T) {
 		}
 		tt.Advance(motionPop + 60*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("Agent 浮层展开后不应继续请求下一帧")
 		}
 
@@ -1014,7 +1014,7 @@ func TestSkillBadgeAnimationSettles(t *testing.T) {
 		})
 		tt.Advance(DurBase + 50*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("Agent 浮层过渡结束后不应继续请求下一帧")
 		}
 	})
@@ -1044,7 +1044,7 @@ func TestSkillBadgeAnimationSettles(t *testing.T) {
 		if err := tt.Click("Agent「anim-skill」"); err != nil {
 			t.Fatalf("打开 Agent 浮层失败: %v", err)
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("ReduceMotion 开启时打开 Agent 浮层不应请求后续帧")
 		}
 		if err := tt.Click("Codex：已停用「anim-skill」"); err != nil {
@@ -1057,7 +1057,7 @@ func TestSkillBadgeAnimationSettles(t *testing.T) {
 			return !loading
 		})
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("ReduceMotion 开启时切换 Agent 项不应请求后续帧")
 		}
 	})

@@ -134,7 +134,7 @@ func TestPlanMarkdownExecutionDetailsFold(t *testing.T) {
 		if err := tt.Click("执行细节"); err != nil {
 			t.Fatalf("点击「执行细节」开关失败: %v", err)
 		}
-		if !tt.FramePending() {
+		if !tt.FrameRequested() {
 			t.Fatal("点击展开后应启动动效并请求下一帧")
 		}
 
@@ -145,7 +145,7 @@ func TestPlanMarkdownExecutionDetailsFold(t *testing.T) {
 		if !tt.HasText("这里是默认收起的执行细节正文。") {
 			t.Fatalf("展开动画结束后应可见执行细节正文，texts=%v", tt.Texts())
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("展开动画结束后不应继续请求下一帧")
 		}
 	})
@@ -166,7 +166,7 @@ func TestPlanMarkdownExecutionDetailsFold(t *testing.T) {
 		if !tt.HasText("这里是默认收起的执行细节正文。") {
 			t.Fatalf("减少动效开启时点击后应直接可见执行细节正文，texts=%v", tt.Texts())
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("减少动效开启时不应持续请求帧")
 		}
 	})

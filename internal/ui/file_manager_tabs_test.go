@@ -597,12 +597,12 @@ func TestFileManagerTabDragReorder(t *testing.T) {
 
 	x, y := from.X+from.W/2, from.Y+from.H/2
 	tx, ty := to.X+to.W*0.75, to.Y+to.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	for step := 1; step <= 4; step++ {
 		fraction := float32(step) / 4
-		tt.Move(x+(tx-x)*fraction, y+(ty-y)*fraction)
+		tt.MoveTo(ui.Point{X: x + (tx-x)*fraction, Y: y + (ty-y)*fraction})
 	}
-	tt.Release(tx, ty)
+	tt.Release(ui.Point{X: tx, Y: ty})
 	tt.Frame()
 
 	paths, active, _, _, _, _ := fileManagerTabsForTest(s)
@@ -614,7 +614,7 @@ func TestFileManagerTabDragReorder(t *testing.T) {
 	}
 
 	tt.Advance(DurBase + time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("标签重排动画结束后不应继续请求下一帧")
 	}
 }

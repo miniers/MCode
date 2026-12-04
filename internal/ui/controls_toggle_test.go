@@ -8,39 +8,36 @@ import (
 )
 
 func TestSwitchClick(t *testing.T) {
-	on := false
+	on := ui.NewSignal(false)
 	called := false
 	tester := ui.NewTester(func() {
-		Switch("switch", &on, "测试开关", func(value bool) { called = value })
+		Switch("switch", on, "测试开关", func(value bool) { called = value })
 	}, 200, 100)
 	if err := tester.Click("测试开关"); err != nil {
 		t.Fatal(err)
 	}
-	if !called || !on {
+	if !called || !on.Peek() {
 		t.Fatal("点击未传出取反后的值")
 	}
 }
 
 func TestSwitchDisabled(t *testing.T) {
-	changed := false
+	on := ui.NewSignal(false)
 	tester := ui.NewTester(func() {
-		// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-		if SwitchDisabled("switch", false, "禁用开关").Changed() {
-			changed = true
-		}
+		SwitchDisabled("switch", on, "禁用开关")
 	}, 200, 100)
 	if err := tester.Click("禁用开关"); err != nil {
 		t.Fatal(err)
 	}
-	if changed {
+	if on.Peek() {
 		t.Fatal("禁用开关响应了点击")
 	}
 }
 
 func TestSegmentedClick(t *testing.T) {
-	selected, changed := 0, -1
+	selected, changed := ui.NewSignal(0), -1
 	tester := ui.NewTester(func() {
-		Segmented("segments", &selected, []Segment{{Label: "第一项"}, {Label: "第二项", Count: 12}}, func(index int) { changed = index })
+		Segmented("segments", selected, []Segment{{Label: "第一项"}, {Label: "第二项", Count: 12}}, func(index int) { changed = index })
 	}, 300, 100)
 	if _, ok := tester.Find("12"); !ok {
 		t.Fatal("未显示选项数量")
@@ -48,8 +45,8 @@ func TestSegmentedClick(t *testing.T) {
 	if err := tester.Click("第二项"); err != nil {
 		t.Fatal(err)
 	}
-	if selected != 1 || changed != 1 {
-		t.Fatalf("选中 = %d，回调 = %d", selected, changed)
+	if selected.Peek() != 1 || changed != 1 {
+		t.Fatalf("选中 = %d，回调 = %d", selected.Peek(), changed)
 	}
 }
 

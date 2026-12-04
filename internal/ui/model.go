@@ -650,6 +650,7 @@ type chatState struct {
 
 	// chatHoldPlace 请求下一帧消息列表保持原位（holdChatPlace 置位，列表的 HoldRow 消费）。
 	chatHoldPlace     atomic.Bool
+	chatList          chatListHandle
 	chatScroll        *ui.ScrollState // 只用于「跳到最新」的平滑滚动
 	mdOpts            markdown.Options
 	mdStaticOpts      markdown.Options
@@ -711,6 +712,7 @@ type chatState struct {
 func newChatState(client Client) *chatState {
 	s := &chatState{
 		client:                 client,
+		chatList:               newChatListHandle(),
 		chatScroll:             ui.NewScrollState(),
 		threadsByProj:          make(map[string][]Thread),
 		collapsedProj:          make(map[string]bool),

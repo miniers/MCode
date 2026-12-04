@@ -30,24 +30,27 @@ func magpiePageWithFake(t *testing.T, fake *FakeClient, connected bool) (*ui.Tes
 	}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(&catalogRefreshWatchClient{Client: &routeTestClient{FakeClient: fake}}))
 	tt := ui.NewTester(func() {
-		id, _ := settingsTreeSheetState(st)
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		switch id {
-		case "magpie-gateway":
-			ui.Column().Children(func() {
-				sheetMagpieGateway.Body(st)
-				ui.Row().Children(func() { sheetMagpieGateway.Footer(st) })
-			})
-		case "magpie-personas":
-			ui.Column().Children(func() {
-				sheetMagpiePersonas.Body(st)
-				ui.Row().Children(func() { sheetMagpiePersonas.Footer(st) })
-			})
-		case "provider":
-			renderProviderSheetBody(st)
-		default:
-			renderPageMagpie(st)
-		}
+		st.rev.bind(ui.Current())
+		ui.Dynamic(func() {
+			st.track()
+			id, _ := settingsTreeSheetState(st)
+			switch id {
+			case "magpie-gateway":
+				ui.Column().Children(func() {
+					sheetMagpieGateway.Body(st)
+					ui.Row().Children(func() { sheetMagpieGateway.Footer(st) })
+				})
+			case "magpie-personas":
+				ui.Column().Children(func() {
+					sheetMagpiePersonas.Body(st)
+					ui.Row().Children(func() { sheetMagpiePersonas.Footer(st) })
+				})
+			case "provider":
+				renderProviderSheetBody(st)
+			default:
+				renderPageMagpie(st)
+			}
+		})
 	}, 1000, 4000)
 	waitMagpie(t, tt, func() bool { _, known := magpieConnected(st); return known })
 	tt.Frame()
@@ -76,7 +79,7 @@ func clickMagpieRouteOption(t *testing.T, tt *ui.Tester, control ui.Rect, agent,
 	options := magpieAgentRouteChoice(agent).options
 	for i, option := range options {
 		if option == choice {
-			tt.ClickAt(control.X+control.W*(float32(i)+0.5)/float32(len(options)), control.Y+control.H/2)
+			tt.ClickAt(ui.Point{X: control.X + control.W*(float32(i)+0.5)/float32(len(options)), Y: control.Y + control.H/2})
 			return
 		}
 	}

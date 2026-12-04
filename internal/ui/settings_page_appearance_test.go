@@ -23,13 +23,17 @@ func TestSettingsDetail_SyncAppearanceTheme(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	st.currentPage = "appearance"
 	st.cfg.Appearance.Theme = config.ThemeLight
-	tt := ui.NewTester(func() { renderSettingsDetail(st) }, 1000, 2400)
+	tt := ui.NewTester(func() {
+		st.rev.bind(ui.Current())
+		renderSettingsDetail(st)
+	}, 1000, 2400)
 	tt.Frame()
 	if len(applied) != 1 || applied[0] != mygo.ThemeSource(config.ThemeLight) {
 		t.Fatalf("浅色主题调用 = %v，想要 [light]", applied)
 	}
 
 	st.cfg.Appearance.Theme = config.ThemeDark
+	st.invalidate()
 	tt.Frame()
 	if len(applied) != 2 || applied[1] != mygo.ThemeSource(config.ThemeDark) {
 		t.Fatalf("深色主题调用 = %v，想要 [light dark]", applied)
@@ -41,13 +45,15 @@ func TestSettingsDetail_SyncAppearanceTheme(t *testing.T) {
 
 	st.cfg.Appearance.Theme = "custom"
 	st.cfg.Appearance.Themes = []config.ThemeDef{{ID: "custom", Base: config.ThemeLight, Colors: map[string]string{"accent": "#123456"}}}
+	st.invalidate()
 	tt.Frame()
-	if len(applied) != 3 || applied[2] != mygo.ThemeSource(config.ThemeLight) || activeTheme.Load().fixed.Accent != s.Hex("#123456") {
+	if len(applied) != 3 || applied[2] != mygo.ThemeSource(config.ThemeLight) || activeThemePeek().fixed.Accent != s.Hex("#123456") {
 		t.Fatalf("用户主题未使用明暗基底: %v", applied)
 	}
 	st.cfg.Appearance.Themes[0].Colors["accent"] = "#654321"
+	st.invalidate()
 	tt.Frame()
-	if len(applied) != 4 || activeTheme.Load().fixed.Accent != s.Hex("#654321") {
+	if len(applied) != 4 || activeThemePeek().fixed.Accent != s.Hex("#654321") {
 		t.Fatalf("同一主题颜色修改未刷新: %v", applied)
 	}
 	tt.Frame()
@@ -141,15 +147,17 @@ func TestSettingsAppearance_FontSettingsMoved(t *testing.T) {
 }
 
 func TestSettingsAppearanceMotion(t *testing.T) {
-	previous := appReduceMotion.Load()
-	t.Cleanup(func() { appReduceMotion.Store(previous) })
-	appReduceMotion.Store(false)
+	setAppReduceMotion(t, false)
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	var reduced bool
-	tt := ui.NewTester(func() { renderPageAppearance(st); reduced = reduceMotion() }, 1000, 3000)
+	tt := ui.NewTester(func() {
+		st.rev.bind(ui.Current())
+		renderPageAppearance(st)
+		ui.Effect(func() { reduced = reduceMotion() })
+	}, 1000, 3000)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
 	tt.Frame()
-	info, ok := tt.Access("切换动效")
+	info, ok := tt.AccessNamed("切换动效")
 	if !ok || !info.Checked {
 		t.Fatal("动效默认应开启")
 	}
@@ -162,7 +170,7 @@ func TestSettingsAppearanceMotion(t *testing.T) {
 	}
 	applySettingsPageReset(st, "appearance")
 	tt.Frame()
-	info, ok = tt.Access("切换动效")
+	info, ok = tt.AccessNamed("切换动效")
 	if !ok || !info.Checked || st.cfg.Appearance.ReduceMotion || reduced {
 		t.Fatal("重置后动效应恢复开启")
 	}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"image/png"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1622,212 +1623,310 @@ func previewFinalizeFeedback(s *chatState, token previewPageToken) {
 
 // renderPreviewFeedbackBar 在本地预览标签底部渲染单行意见输入栏与发送按钮。
 func renderPreviewFeedbackBar(s *chatState, snap previewSnapshot) {
-	previewMu.Lock()
-	finalizing := previewFinalizing[snap.token.state]
-	previewMu.Unlock()
-	sending := snap.feedbackSending || snap.annotSending
-	busy := sending || finalizing
-	draft := snap.feedbackText
-	hasContent := strings.TrimSpace(draft) != "" || len(snap.annotations) > 0
-	finalizeState := previewFeedbackFinalizeState(s, snap.feedbackThreadID)
-	submit := func() {
-		previewSubmitFeedback(s, snap.token)
-	}
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	row := ui.Row().Key("preview-feedback-bar").
-		Transition(motionCollapse()).
-		Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(
-
-			Space2, Space3), Gap: Space2, Align: style.Center, Background: ThemeWindowBg(), Borders: style.Pad(
-
-			Hairline, 0, 0, 0), BorderColor: ThemeBorder()})
-	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
-	summaryOpen := ui.Local(row, "design-pick-summary-open", func() bool { return false })
-	lastGen := ui.Local(row, "design-pick-summary-gen", func() uint64 { return snap.token.generation })
-	if *lastGen != snap.token.generation {
-		*lastGen = snap.token.generation
-		*summaryOpen = false
-	}
-	showChoiceCapsule := finalizeState == previewFinalizeAwaiting && len(snap.designPick.Choices) > 0
-	if !showChoiceCapsule {
-		*summaryOpen = false
-	}
-	row.Children(func() {
-		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep draft in a *ui.Signal and pass it
-		in := ui.TextInput(&draft).Key(fmt.Sprintf("preview-feedback-input-%p", snap.token.state)).
-			Label(locale.T("sidePreviewFeedbackLabel")).
-			Placeholder(locale.T("sidePreviewFeedbackPlaceholder")).
-			Disabled(busy).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), MinWidth: style.Px(
-				0), Grow: 1})
-		if draft != snap.feedbackText {
+	readSnap := func() (previewSnapshot, bool) {
+		if s != nil {
+			s.track()
+		}
+		cur := snap
+		if s != nil && snap.token.state != nil {
 			previewMu.Lock()
-			if current := previewStateForTokenLocked(s, snap.token); current != nil && previewFeedbackThreadIDLocked(current, "") == snap.feedbackThreadID {
-				current.feedbackText = draft
+			if tab := previewStateForTokenLocked(s, snap.token); tab != nil {
+				cur = previewSnapshotLocked(tab)
 			}
 			previewMu.Unlock()
-			hasContent = strings.TrimSpace(draft) != "" || len(snap.annotations) > 0
 		}
-		// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
-		if in.Submitted() && !busy && hasContent {
-			submit()
+		previewMu.Lock()
+		finalizing := previewFinalizing[cur.token.state]
+		previewMu.Unlock()
+		return cur, finalizing
+	}
+	initSnap, initFinalizing := readSnap()
+	draftSig := ui.NewSignal(initSnap.feedbackText)
+	lastSyncedDraft := initSnap.feedbackText
+	summaryOpen := ui.NewSignal(false)
+	lastGen := initSnap.token.generation
+
+	isBusy := func() bool {
+		cur, finalizing := readSnap()
+		return cur.feedbackSending || cur.annotSending || finalizing
+	}
+	isSending := func() bool {
+		cur, _ := readSnap()
+		return cur.feedbackSending || cur.annotSending
+	}
+	isFinalizing := func() bool {
+		_, finalizing := readSnap()
+		return finalizing
+	}
+	hasContent := func() bool {
+		cur, _ := readSnap()
+		return strings.TrimSpace(draftSig.Get()) != "" || len(cur.annotations) > 0
+	}
+	showChoiceCapsule := func() bool {
+		cur, _ := readSnap()
+		return previewFeedbackFinalizeState(s, cur.feedbackThreadID) == previewFinalizeAwaiting && len(cur.designPick.Choices) > 0
+	}
+	submit := func() {
+		cur, _ := readSnap()
+		previewSubmitFeedback(s, cur.token)
+	}
+
+	ui.Watch(draftSig.Get, func(draft, prev string) {
+		if draft == prev || draft == lastSyncedDraft {
+			return
 		}
-		if showChoiceCapsule {
-			renderPreviewDesignPickTrigger(s, snap, busy, summaryOpen)
+		lastSyncedDraft = draft
+		cur, _ := readSnap()
+		previewMu.Lock()
+		if current := previewStateForTokenLocked(s, cur.token); current != nil && previewFeedbackThreadIDLocked(current, "") == cur.feedbackThreadID {
+			current.feedbackText = draft
 		}
-		switch finalizeState {
-		case previewFinalizeAwaiting:
-			Button(ButtonOpts{
-				Key:      "preview-feedback-finalize",
-				Text:     locale.T("sidePreviewFinalize"),
-				Label:    locale.T("sidePreviewFinalize"),
-				Size:     ControlXS,
-				Variant:  ButtonSecondary,
-				Disabled: busy,
-				Loading:  finalizing,
-				OnClick: func() {
-					previewFinalizeFeedback(s, snap.token)
-				},
-			})
-		case previewFinalizeRunning:
-			Button(ButtonOpts{
-				Key:      "preview-feedback-finalizing",
-				Text:     locale.T("sidePreviewFinalizing"),
-				Label:    locale.T("sidePreviewFinalizing"),
-				Size:     ControlXS,
-				Variant:  ButtonSecondary,
-				Disabled: true,
-				Loading:  true,
-			})
-		case previewFinalizeDone:
-			renderPreviewFinalizedBadge()
+		previewMu.Unlock()
+		if s != nil {
+			s.invalidate()
 		}
-		Button(ButtonOpts{
-			Key:      "preview-feedback-send",
-			Text:     locale.T("sidePreviewSend"),
-			Label:    locale.T("sidePreviewSend"),
-			Size:     ControlXS,
-			Variant:  ButtonPrimary,
-			Disabled: busy || !hasContent,
-			Loading:  sending,
-			OnClick:  submit,
-		})
 	})
+	ui.Effect(func() {
+		cur, _ := readSnap()
+		if cur.token.generation != lastGen {
+			lastGen = cur.token.generation
+			summaryOpen.Set(false)
+		}
+		if cur.feedbackText != lastSyncedDraft {
+			lastSyncedDraft = cur.feedbackText
+			if draftSig.Peek() != cur.feedbackText {
+				draftSig.Set(cur.feedbackText)
+			}
+		}
+		if previewFeedbackFinalizeState(s, cur.feedbackThreadID) != previewFinalizeAwaiting || len(cur.designPick.Choices) == 0 {
+			if summaryOpen.Peek() {
+				summaryOpen.Set(false)
+			}
+		}
+	})
+	_ = initFinalizing
+
+	ui.Row().Key("preview-feedback-bar").
+		Style(func() ui.Style {
+			return ui.Style{
+				Width:       style.Fill,
+				NoShrink:    true,
+				Padding:     style.Pad(Space2, Space3),
+				Gap:         Space2,
+				Align:       style.Center,
+				Background:  ThemeWindowBg(),
+				Borders:     style.Pad(Hairline, 0, 0, 0),
+				BorderColor: ThemeBorder(),
+			}.With(motionCollapse())
+		}).
+		Children(func() {
+			in := ui.TextInput(draftSig).
+				Placeholder(locale.T("sidePreviewFeedbackPlaceholder")).
+				OnSubmit(func() {
+					if !isBusy() && hasContent() {
+						submit()
+					}
+				})
+			in.Key(fmt.Sprintf("preview-feedback-input-%p", initSnap.token.state)).
+				Label(locale.T("sidePreviewFeedbackLabel")).
+				Disabled(isBusy).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), MinWidth: style.Px(0), Grow: 1})
+			ui.Show(showChoiceCapsule, func() {
+				renderPreviewDesignPickTrigger(s, readSnap, isBusy, summaryOpen)
+			})
+			ui.Dynamic(func() {
+				cur, _ := readSnap()
+				switch previewFeedbackFinalizeState(s, cur.feedbackThreadID) {
+				case previewFinalizeAwaiting:
+					Button(ButtonOpts{
+						Key:      "preview-feedback-finalize",
+						Text:     locale.T("sidePreviewFinalize"),
+						Label:    locale.T("sidePreviewFinalize"),
+						Size:     ControlXS,
+						Variant:  ButtonSecondary,
+						Disabled: isBusy,
+						Loading:  isFinalizing,
+						OnClick: func() {
+							latest, _ := readSnap()
+							previewFinalizeFeedback(s, latest.token)
+						},
+					})
+				case previewFinalizeRunning:
+					Button(ButtonOpts{
+						Key:      "preview-feedback-finalizing",
+						Text:     locale.T("sidePreviewFinalizing"),
+						Label:    locale.T("sidePreviewFinalizing"),
+						Size:     ControlXS,
+						Variant:  ButtonSecondary,
+						Disabled: func() bool { return true },
+						Loading:  func() bool { return true },
+					})
+				case previewFinalizeDone:
+					renderPreviewFinalizedBadge()
+				}
+			})
+			Button(ButtonOpts{
+				Key:      "preview-feedback-send",
+				Text:     locale.T("sidePreviewSend"),
+				Label:    locale.T("sidePreviewSend"),
+				Size:     ControlXS,
+				Variant:  ButtonPrimary,
+				Disabled: func() bool { return isBusy() || !hasContent() },
+				Loading:  isSending,
+				OnClick:  submit,
+			})
+		})
 }
 
 func renderPreviewFinalizedBadge() ui.Element {
-	fg := ThemeSuccess()
-	bg := fg.Alpha(0.1)
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
 	badge := ui.Row().Key("preview-feedback-finalized").
 		Label(locale.T("sidePreviewFinalized")).
-		Style(ui.Style{Height: style.Px(ControlXS), Padding: style.Pad(
-			0, Space2), Gap: Space1, Radius: RadiusSM, Align: style.Center, NoShrink: true, Background: bg, BorderWidth: Hairline, BorderColor: fg.Alpha(0.24)}).
-		Transition(motionCapsule())
+		Style(func() ui.Style {
+			fg := ThemeSuccess()
+			return ui.Style{
+				Height:      style.Px(ControlXS),
+				Padding:     style.Pad(0, Space2),
+				Gap:         Space1,
+				Radius:      RadiusSM,
+				Align:       style.Center,
+				NoShrink:    true,
+				Background:  fg.Alpha(0.1),
+				BorderWidth: Hairline,
+				BorderColor: fg.Alpha(0.24),
+			}.With(motionCapsule())
+		})
 	badge.Children(func() {
-		ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fg})
+		ui.Icon(IconCheck()).Style(func() ui.Style {
+			return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()}
+		})
 		ui.Text(locale.T("sidePreviewFinalized")).
-			Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(
-				weightFor(500)), TextColor: fg, MaxLines: 1})
+			Style(func() ui.Style {
+				return ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(weightFor(500)), TextColor: ThemeSuccess(), MaxLines: 1}
+			})
 	})
 	return badge
 }
 
-func renderPreviewDesignPickTrigger(s *chatState, snap previewSnapshot, busy bool, open *bool) {
-	total := len(snap.designPick.Choices)
-	changed := max(snap.designPick.Changed, 0)
-	triggerText := locale.T("sidePreviewDesignPickCount", "count", total)
-	if changed > 0 {
-		triggerText = locale.T("sidePreviewDesignPickChanged", "changed", changed, "total", total)
+func renderPreviewDesignPickTrigger(s *chatState, readSnap func() (previewSnapshot, bool), isBusy func() bool, open *ui.Signal[bool]) {
+	triggerText := func() string {
+		cur, _ := readSnap()
+		total := len(cur.designPick.Choices)
+		changed := max(cur.designPick.Changed, 0)
+		if changed > 0 {
+			return locale.T("sidePreviewDesignPickChanged", "changed", changed, "total", total)
+		}
+		return locale.T("sidePreviewDesignPickCount", "count", total)
 	}
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	fgColor := func() style.Color {
+		cur, _ := readSnap()
+		if isBusy() {
+			return ThemeTertiaryText()
+		}
+		if cur.designPick.Changed > 0 {
+			return ThemeAccent()
+		}
+		return ThemeSecondaryText()
+	}
+	chevronAngle := motionAnimateTo(func() float32 {
+		if open.Get() {
+			return 0
+		}
+		return 180
+	}, DurSnap, EaseSnap)
 	trigger := ui.ButtonBase().Key("preview-design-pick-trigger").
-		Label(triggerText).
+		Label(triggerText()).
 		Tooltip(locale.T("sidePreviewDesignPickTip")).
-		Style(ui.Style{Height: style.Px(ControlXS), Padding: style.Pad(
-			0, Space2), Gap: Space1, Radius: RadiusPill, Align: style.Center, NoShrink: true}).
-		Disabled(busy).
-		Transition(motionCapsule())
-	fg := ThemeSecondaryText()
-	bg := ThemeSurfaceCard()
-	border := ThemeBorder()
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if changed > 0 {
-		fg = ThemeAccent()
-		bg = ThemeAccentSubtle()
-		border = ThemeAccent()
-	} else if trigger.Hovered() && !busy {
-		fg = ThemePrimaryText()
-		bg = ThemeOverlayHover()
-	}
-	if *open {
-		border = ThemeAccent()
-	}
-	if busy {
-		fg = ThemeTertiaryText()
-	}
-	// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	trigger.Background(bg).Border(Hairline, border)
-	focusRing(trigger)
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	scale := motionPressScale(trigger, "button-press-scale", !busy && trigger.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	trigger.Scale(scale, scale)
-	if !busy {
-		trigger.OnClick(func() {
+		Disabled(isBusy).
+		Style(func() ui.Style {
+			cur, _ := readSnap()
+			busy := isBusy()
+			changed := max(cur.designPick.Changed, 0)
+			bg := ThemeSurfaceCard()
+			border := ThemeBorder()
+			if changed > 0 {
+				bg = ThemeAccentSubtle()
+				border = ThemeAccent()
+			}
+			if open.Get() {
+				border = ThemeAccent()
+			}
+			st := ui.Style{
+				Height:      style.Px(ControlXS),
+				Padding:     style.Pad(0, Space2),
+				Gap:         Space1,
+				Radius:      RadiusPill,
+				Align:       style.Center,
+				NoShrink:    true,
+				Background:  bg,
+				BorderWidth: Hairline,
+				BorderColor: border,
+			}
+			if !busy {
+				if changed == 0 {
+					st.Hover = &ui.Style{Background: ThemeOverlayHover()}
+				}
+				pressed := motionPressScale(true)
+				st.Pressed = &pressed
+				if !reduceMotion() {
+					st.Pose = style.Pose{Scale: 1}
+				}
+			}
+			return st.With(motionCapsule())
+		}).
+		OnClick(func() {
+			if isBusy() {
+				return
+			}
 			togglePopoverOpen(open)
 			if s != nil {
 				s.invalidate()
 			}
 		})
-	}
+	focusRing(trigger)
 	trigger.Children(func() {
 		ui.Text(triggerText).
-			Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(
-				weightFor(600)), FontFeatures: "tnum", TextColor: fg, MaxLines: 1})
-		chevronAngle := float32(180)
-		if *open {
-			chevronAngle = 0
-		}
-		chev := ui.Icon(IconChevronDown()).Style(ui.Style{Width: 12, Height: 12, TextColor: fg})
-		if reduceMotion() {
-			chev.Rotate(chevronAngle)
-		} else {
-			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-			chev.Rotate(chev.AnimateTo("preview-design-pick-chevron", chevronAngle, ui.Animation{Duration: DurSnap, Ease: EaseSnap}))
-		}
+			Style(func() ui.Style {
+				return ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(weightFor(600)), FontFeatures: "tnum", TextColor: fgColor(), MaxLines: 1}
+			})
+		ui.Icon(IconChevronDown()).Style(func() ui.Style {
+			return ui.Style{
+				Width:     style.Px(12),
+				Height:    style.Px(12),
+				TextColor: fgColor(),
+				Pose:      style.Pose{Rotate: chevronAngle.Get()},
+			}
+		})
 	})
-	// TODO(mygo 1.0): appPopoverAbove no longer takes a context: give the key to the element it makes with .Key
 	appPopoverAbove(trigger, open, func() {
 		if s != nil {
 			s.invalidate()
 		}
 	}, func() {
-		renderPreviewDesignPickPopoverCard(s, snap, open)
+		renderPreviewDesignPickPopoverCard(s, readSnap, open)
 	})
 }
 
-func renderPreviewDesignPickPopoverCard(s *chatState, snap previewSnapshot, open *bool) {
-	choices := snap.designPick.Choices
-	total := len(choices)
-	changed := max(snap.designPick.Changed, 0)
+func renderPreviewDesignPickPopoverCard(s *chatState, readSnap func() (previewSnapshot, bool), open *ui.Signal[bool]) {
 	card := popoverCard(ui.Column().Key("preview-design-pick-card")).
-		Style(ui.Style{MinWidth: 280, MaxWidth: 420, MaxHeight: 320, Padding: style.Pad(
-
-			Space2), Gap: Space1})
+		Style(ui.Style{MinWidth: style.Px(280), MaxWidth: style.Px(420), MaxHeight: style.Px(320), Padding: style.Pad(Space2), Gap: Space1})
 	card.Children(func() {
 		ui.Row().Key("preview-design-pick-head").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-				0, Space1, Space1, Space1), Align: style.Center, Borders: style.Pad(
-
-				0, 0, Hairline, 0), BorderColor: ThemeHairline()}).
+			Style(func() ui.Style {
+				return ui.Style{
+					Width:       style.Fill,
+					Padding:     style.Pad(0, Space1, Space1, Space1),
+					Align:       style.Center,
+					Borders:     style.Pad(0, 0, Hairline, 0),
+					BorderColor: ThemeHairline(),
+				}
+			}).
 			Children(func() {
-				ui.Text(locale.T("sidePreviewDesignPickHeader", "changed", changed, "total", total)).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(
-						weightFor(600)), FontFeatures: "tnum", TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(
-
-						0), MaxLines: 1})
+				ui.Text(func() string {
+					cur, _ := readSnap()
+					return locale.T("sidePreviewDesignPickHeader", "changed", max(cur.designPick.Changed, 0), "total", len(cur.designPick.Choices))
+				}).Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(600)), FontFeatures: "tnum", TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1}
+				})
 				IconButton(IconButtonProps{
 					Key:     "preview-design-pick-close",
 					Icon:    IconX(),
@@ -1836,7 +1935,7 @@ func renderPreviewDesignPickPopoverCard(s *chatState, snap previewSnapshot, open
 					Size:    ControlXS,
 					Variant: ButtonGhost,
 					OnClick: func() {
-						*open = false
+						open.Set(false)
 						if s != nil {
 							s.invalidate()
 						}
@@ -1844,64 +1943,66 @@ func renderPreviewDesignPickPopoverCard(s *chatState, snap previewSnapshot, open
 				})
 			})
 		ui.ScrollView().Key("preview-design-pick-scroll").
-			Style(ui.Style{Width: style.Fill, MaxHeight: 260, Gap: Space1}).
+			Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(260), Gap: Space1}).
 			Children(func() {
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				for idx, ch := range choices {
-					q := ch.Question
-					selectedOpt := ch.Option
-					opts := ch.Options
-					// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-					row := ui.Row().Key(fmt.Sprintf("preview-design-pick-row-%d", idx)).
-						Transition(motionFeedback()).
-						Style(ui.Style{Width: style.Fill, Gap: Space2, Padding: style.Pad(
-
-							Space1, Space1), Radius: RadiusSM, Align: style.Center})
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-					if row.Hovered() {
-						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						row.Background(ThemeOverlayHover())
-					}
-					row.Children(func() {
-						qBtn := ui.ButtonBase().Key(fmt.Sprintf("preview-design-pick-q-%d", idx)).
-							Label(fmt.Sprintf("%d. %s", idx+1, q)).
-							Tooltip(q).
-							Style(ui.Style{Grow: 1, MinWidth: style.Px(
-								0), Padding: style.Pad(
-
-								Space0, Space1), Radius: RadiusXS, Align: style.Center, Cursor: style.CursorPointer}).
-							OnClick(func() {
-								previewScrollToDesignPick(s, snap.token, q)
+				ui.Dynamic(func() {
+					cur, _ := readSnap()
+					choices := cur.designPick.Choices
+					for idx, ch := range choices {
+						q := ch.Question
+						selectedOpt := ch.Option
+						opts := ch.Options
+						row := ui.Row().Key(fmt.Sprintf("preview-design-pick-row-%d", idx)).
+							Style(func() ui.Style {
+								return ui.Style{
+									Width:   style.Fill,
+									Gap:     Space2,
+									Padding: style.Pad(Space1, Space1),
+									Radius:  RadiusSM,
+									Align:   style.Center,
+									Hover:   &ui.Style{Background: ThemeOverlayHover()},
+								}.With(motionFeedback())
 							})
-						focusRing(qBtn)
-						qBtn.Children(func() {
-							qColor := ThemePrimaryText()
-							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-							if qBtn.Hovered() {
-								qColor = ThemeAccent()
+						row.Children(func() {
+							qHovered := ui.NewSignal(false)
+							qBtn := ui.ButtonBase().Key(fmt.Sprintf("preview-design-pick-q-%d", idx)).
+								Label(fmt.Sprintf("%d. %s", idx+1, q)).
+								Tooltip(q).
+								Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Align: style.Center, Cursor: style.CursorPointer}).
+								OnHover(qHovered.Set).
+								OnClick(func() {
+									previewScrollToDesignPick(s, cur.token, q)
+								})
+							focusRing(qBtn)
+							qBtn.Children(func() {
+								ui.Textf("%d. %s", idx+1, q).
+									Style(func() ui.Style {
+										qColor := ThemePrimaryText()
+										if qHovered.Get() {
+											qColor = ThemeAccent()
+										}
+										return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: qColor, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0), Width: style.Fill}
+									})
+							})
+							if len(opts) > 0 {
+								selectedIdx := -1
+								segments := make([]Segment, len(opts))
+								for oi, opt := range opts {
+									segments[oi] = Segment{Label: opt}
+									if opt == selectedOpt {
+										selectedIdx = oi
+									}
+								}
+								selectedIdxSig := ui.NewSignal(selectedIdx)
+								Segmented(fmt.Sprintf("preview-design-pick-seg-%d", idx), selectedIdxSig, segments, func(next int) {
+									if next >= 0 && next < len(opts) && opts[next] != selectedOpt {
+										previewSelectDesignPick(s, cur.token, q, opts[next])
+									}
+								}).Style(ui.Style{NoShrink: true})
 							}
-							ui.Textf("%d. %s", idx+1, q).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: qColor, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(
-
-									0), Width: style.Fill})
 						})
-						if len(opts) > 0 {
-							selectedIdx := -1
-							segments := make([]Segment, len(opts))
-							for oi, opt := range opts {
-								segments[oi] = Segment{Label: opt}
-								if opt == selectedOpt {
-									selectedIdx = oi
-								}
-							}
-							Segmented(fmt.Sprintf("preview-design-pick-seg-%d", idx), &selectedIdx, segments, func(next int) {
-								if next >= 0 && next < len(opts) && opts[next] != selectedOpt {
-									previewSelectDesignPick(s, snap.token, q, opts[next])
-								}
-							}).Style(ui.Style{NoShrink: true})
-						}
-					})
-				}
+					}
+				})
 			})
 	})
 }
@@ -1921,230 +2022,397 @@ func previewAnnotationDescription(item previewAnnotation) string {
 }
 
 func renderPreviewAnnotateThumb(s *chatState, item previewAnnotation, number int, desc string) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if item.Thumb == nil {
 		ui.Row().Key(fmt.Sprintf("preview-annotate-thumb-empty-%d", item.id)).
-			Style(ui.Style{Width: style.Px(previewAnnotateThumbWidth), Height: style.Px(
-				previewAnnotateThumbHeight), Radius: RadiusXS, Background: ThemeOverlay(OverlaySubtle), BorderWidth: Hairline, BorderColor: ThemeHairline(), NoShrink: true})
+			Style(func() ui.Style {
+				return ui.Style{
+					Width:       style.Px(previewAnnotateThumbWidth),
+					Height:      style.Px(previewAnnotateThumbHeight),
+					Radius:      RadiusXS,
+					Background:  ThemeOverlay(OverlaySubtle),
+					BorderWidth: Hairline,
+					BorderColor: ThemeHairline(),
+					NoShrink:    true,
+				}
+			})
 		return
 	}
 	btn := ui.ButtonBase().Key(fmt.Sprintf("preview-annotate-thumb-%d", item.id)).
 		Label(locale.T("sidePreviewThumbEnlargeLabel", "number", number)).
 		Tooltip(locale.T("sidePreviewThumbEnlargeTip")).
-		Style(ui.Style{Width: style.Px(previewAnnotateThumbWidth), Height: style.Px(
-			previewAnnotateThumbHeight), Padding: style.Pad(
-
-			0), Radius: RadiusXS, Overflow: style.Clip, Cursor: style.CursorPointer, NoShrink: true})
-	borderColor := ThemeBorder()
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if btn.Hovered() {
-		borderColor = ThemeAccent()
-	}
-	// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	btn.Border(Hairline, borderColor)
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	btn.Scale(scale, scale)
+		Style(func() ui.Style {
+			pressed := motionPressScale(true)
+			st := ui.Style{
+				Width:       style.Px(previewAnnotateThumbWidth),
+				Height:      style.Px(previewAnnotateThumbHeight),
+				Padding:     style.Pad(0),
+				Radius:      RadiusXS,
+				Overflow:    style.Clip,
+				Cursor:      style.CursorPointer,
+				NoShrink:    true,
+				BorderWidth: Hairline,
+				BorderColor: ThemeBorder(),
+				Hover:       &ui.Style{BorderColor: ThemeAccent()},
+				Pressed:     &pressed,
+			}
+			if !reduceMotion() {
+				st.Pose = style.Pose{Scale: 1}
+			}
+			return st.With(motionPressScale(false))
+		}).
+		OnClick(func() {
+			if s == nil {
+				return
+			}
+			setImagePreview(s, &imagePreviewState{src: item.Thumb, alt: desc})
+		})
 	btn.Children(func() {
-		ui.Image(item.Thumb).
+		ui.Image(func() ui.ImageSource { return item.Thumb }).
+			Fit(ui.Cover).
 			Key(fmt.Sprintf("preview-annotate-thumb-img-%d", item.id)).
-			Style(ui.Style{Width: style.Px(previewAnnotateThumbWidth), Height: style.Px(
-				previewAnnotateThumbHeight)}).
-			Fit(ui.Cover)
-	})
-	btn.OnClick(func() {
-		if s == nil {
-			return
-		}
-		setImagePreview(s, &imagePreviewState{src: item.Thumb, alt: desc})
+			Style(ui.Style{Width: style.Px(previewAnnotateThumbWidth), Height: style.Px(previewAnnotateThumbHeight)})
 	})
 }
 
 // renderPreviewAnnotateDrawer 渲染底部标注抽屉：可折叠标题条、缩略图、描述、单行备注与操作按钮。
-// 评论输入框绑定在本帧快照上，渲染结束后把快照里的评论写回状态，避免并发追加让指针悬空。
 func renderPreviewAnnotateDrawer(s *chatState, snap previewSnapshot) {
-	items := append([]previewAnnotation(nil), snap.annotations...)
-	var removeID, hoveredPID uint64
-	sending := snap.annotSending || snap.feedbackSending
+	readSnap := func() previewSnapshot {
+		if s != nil {
+			s.track()
+		}
+		if s != nil && snap.token.state != nil {
+			previewMu.Lock()
+			defer previewMu.Unlock()
+			if tab := previewStateForTokenLocked(s, snap.token); tab != nil {
+				return previewSnapshotLocked(tab)
+			}
+		}
+		return snap
+	}
+	itemsMemo := ui.NewMemoFunc(func() []previewAnnotation {
+		return append([]previewAnnotation(nil), readSnap().annotations...)
+	}, slices.Equal)
+	isSending := func() bool {
+		cur := readSnap()
+		return cur.annotSending || cur.feedbackSending
+	}
+	isAnnotSending := func() bool {
+		return readSnap().annotSending
+	}
 	submit := func(send bool) {
-		if previewCommitAnnotationEdits(s, snap.token, items, 0, false) {
-			previewSubmitAnnotations(s, snap.token, send)
+		cur := readSnap()
+		if previewCommitAnnotationEdits(s, cur.token, nil, 0, false) {
+			previewSubmitAnnotations(s, cur.token, send)
 		}
 	}
-	headerBorder := Hairline
-	if snap.annotCollapsed {
-		headerBorder = 0
-	}
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	chevronAngle := motionAnimateTo(func() float32 {
+		if readSnap().annotCollapsed {
+			return -90
+		}
+		return 0
+	}, DurBase, EaseOut)
+
 	ui.Column().Key("preview-annotate-drawer").
-		Transition(motionCollapse()).Style(ui.Style{NoShrink: true, Width: style.Fill, Background: ThemeWindowBg(), Borders: style.Pad(
-
-		Hairline, 0, 0, 0), BorderColor: ThemeBorder()}).Children(func() {
-		ui.Row().Key("preview-annotate-header").Style(ui.Style{Height: style.Px(ControlMD), Padding: style.Pad(0, Space3), Gap: Space2, Align: style.Center, Borders: style.Pad(
-			0, 0, headerBorder, 0), BorderColor: ThemeBorder()}).Children(func() {
-			toggleLabel := locale.T("sidePreviewCollapseAnnotations")
-			chevronAngle := float32(0)
-			if snap.annotCollapsed {
-				toggleLabel = locale.T("sidePreviewExpandAnnotations")
-				chevronAngle = -90
-			}
-			toggleBtn := ui.ButtonBase().Key("preview-annotate-toggle").
-				Label(toggleLabel).
-				Tooltip(toggleLabel).
-				Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(
-					0, Space1), Gap: Space1, Radius: RadiusSM, Align: style.Center, Cursor: style.CursorPointer})
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			if toggleBtn.Hovered() {
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				toggleBtn.Background(ThemeOverlayHover())
-			}
-			toggleBtn.OnClick(func() {
-				previewMu.Lock()
-				if current := previewStateForTokenLocked(s, snap.token); current != nil {
-					current.annotCollapsed = !snap.annotCollapsed
-				}
-				previewMu.Unlock()
-				if s != nil {
-					s.invalidate()
-				}
-			})
-			toggleBtn.Children(func() {
-				chev := ui.Icon(IconChevronDown()).Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText()})
-				if reduceMotion() {
-					// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-					chev.Rotate(chevronAngle)
-				} else {
-					// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-					chev.Rotate(chev.AnimateTo("preview-annotate-chevron", chevronAngle, ui.Animation{Duration: DurBase, Ease: EaseOut}))
-				}
-				ui.Text(locale.T("sidePreviewAnnotationsCount", "count", len(items))).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(600)), FontFeatures: "tnum", TextColor: ThemePrimaryText()})
-			})
-			ui.Spacer()
-			IconButton(IconButtonProps{Key: "preview-annotate-clear", Icon: IconTrash2(), Label: locale.T("sideFileClearShort"), Tooltip: locale.T("sidePreviewClearAllAnnotations"), Size: ControlXS, Variant: ButtonGhost, Disabled: sending, OnClick: func() { previewCommitAnnotationEdits(s, snap.token, items, 0, true) }})
-			Button(ButtonOpts{
-				Key:      "preview-annotate-send",
-				Text:     locale.T("sidePreviewAddToChat"),
-				Label:    locale.T("sidePreviewAddToChat"),
-				Size:     ControlXS,
-				Variant:  ButtonSecondary,
-				Disabled: sending,
-				OnClick:  func() { submit(false) },
-			})
-			Button(ButtonOpts{
-				Key:      "preview-annotate-send-now",
-				Text:     locale.T("sidePreviewSend"),
-				Label:    locale.T("sidePreviewSend"),
-				Size:     ControlXS,
-				Variant:  ButtonPrimary,
-				Disabled: sending,
-				OnClick:  func() { submit(true) },
-			})
-		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if !snap.annotCollapsed {
-			ui.Column().Key("preview-annotate-body").
-				Transition(motionCollapse()).
-				Style(ui.Style{Height: style.Px(previewAnnotateBodyHeight), Width: style.Fill}).
+		Style(func() ui.Style {
+			return ui.Style{
+				NoShrink:    true,
+				Width:       style.Fill,
+				Background:  ThemeWindowBg(),
+				Borders:     style.Pad(Hairline, 0, 0, 0),
+				BorderColor: ThemeBorder(),
+			}.With(motionCollapse())
+		}).
+		Children(func() {
+			ui.Row().Key("preview-annotate-header").
+				Style(func() ui.Style {
+					headerBorder := Hairline
+					if readSnap().annotCollapsed {
+						headerBorder = 0
+					}
+					return ui.Style{
+						Height:      style.Px(ControlMD),
+						Padding:     style.Pad(0, Space3),
+						Gap:         Space2,
+						Align:       style.Center,
+						Borders:     style.Pad(0, 0, headerBorder, 0),
+						BorderColor: ThemeBorder(),
+					}
+				}).
 				Children(func() {
-					ui.ScrollView().Key("preview-annotate-scroll").Style(ui.Style{Grow: 1, Width: style.Fill, Padding: style.Pad(Space1, Space2), Gap: Space1}).Children(func() {
-						for i := range items {
-							idx, item := i, items[i]
-							row := ui.Row().Key(fmt.Sprintf("preview-annotate-item-%d", item.id)).
-								Transition(motionListItem()).
-								Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center, Padding: style.Pad(
-
-									Space1, Space2), Radius: RadiusMD})
-							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-							rowHovered := row.Hovered()
-							if rowHovered {
-								hoveredPID = item.PageID
+					toggleLabel := locale.T("sidePreviewCollapseAnnotations")
+					if readSnap().annotCollapsed {
+						toggleLabel = locale.T("sidePreviewExpandAnnotations")
+					}
+					toggleBtn := ui.ButtonBase().Key("preview-annotate-toggle").
+						Label(toggleLabel).
+						Tooltip(toggleLabel).
+						Style(func() ui.Style {
+							return ui.Style{
+								Height:  style.Px(ControlSM),
+								Padding: style.Pad(0, Space1),
+								Gap:     Space1,
+								Radius:  RadiusSM,
+								Align:   style.Center,
+								Cursor:  style.CursorPointer,
+								Hover:   &ui.Style{Background: ThemeOverlayHover()},
 							}
-							pageHovered := snap.annotPageHover != 0 && item.PageID != 0 && snap.annotPageHover == item.PageID
-							isHighlighted := rowHovered || pageHovered
-							rowBg := ThemeSurfaceCard()
-							rowBorder := ThemeHairline()
-							if isHighlighted {
-								rowBg = ThemeOverlayHover()
-								rowBorder = ThemeBorder().Mix(ThemeWarning(), 0.55)
+						}).
+						OnClick(func() {
+							cur := readSnap()
+							previewMu.Lock()
+							if current := previewStateForTokenLocked(s, cur.token); current != nil {
+								current.annotCollapsed = !current.annotCollapsed
 							}
-							// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							row.Background(rowBg).Border(Hairline, rowBorder)
-							row.Children(func() {
-								number := idx + 1
-								badgeBg := ThemeAccentSubtle()
-								badgeFg := ThemeAccent()
-								if isHighlighted {
-									badgeBg = ThemeWarning().Alpha(0.18)
-									badgeFg = ThemeWarning()
-								}
-								ui.Row().Key(fmt.Sprintf("preview-annotate-badge-%d", item.id)).
-									Style(ui.Style{Width: style.Px(previewAnnotateBadgeSize), Height: style.Px(previewAnnotateBadgeSize), Radius: RadiusXS, Background: badgeBg, Align: style.Center, Justify: style.Center, NoShrink: true}).
-									Children(func() {
-										ui.Text(fmt.Sprint(number)).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(
-												weightFor(600)), Font: "monospace", FontFeatures: "tnum", TextColor: badgeFg})
-									})
-								desc := previewAnnotationDescription(item)
-								renderPreviewAnnotateThumb(s, item, number, desc)
-								ui.Column().Key(fmt.Sprintf("preview-annotate-main-%d", item.id)).
-									Style(ui.Style{Grow: 1, MinWidth: style.Px(
-										0), Gap: Space0}).
-									Children(func() {
-										descText := ui.Text(previewClipRunes(desc, 60)).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), Font: "monospace", TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(
-
-												0), Width: style.Fill, Ellipsis: "…"})
-										if item.Kind != "region" && item.Selector != "" {
-											descText.Tooltip(item.Selector)
-										}
-										// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep items[idx].Comment in a *ui.Signal and pass it
-										input := ui.TextInput(&items[idx].Comment).Key(fmt.Sprintf("preview-annotate-comment-%d", item.id)).
-											Label(locale.T("sidePreviewAnnotNoteLabel", "number", number)).
-											Placeholder(locale.T("sidePreviewAnnotNotePlaceholder")).
-											Disabled(snap.annotSending).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), MinWidth: style.Px(
-												0), Width: style.Fill})
-										if snap.annotFocus == item.id && !snap.annotSending {
-											input.Focus()
-										}
-									})
-								remove := ui.ButtonBase().Key(fmt.Sprintf("preview-annotate-remove-%d", item.id)).
-									Label(locale.T("commonDelete")).
-									Tooltip(locale.T("sidePreviewDeleteAnnotationTip")).
-									Disabled(snap.annotSending).
-									Style(ui.Style{Width: style.Px(previewAnnotateRemoveSize), Height: style.Px(previewAnnotateRemoveSize), Radius: RadiusXS, Align: style.Center, Justify: style.Center, NoShrink: true})
-								// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-								scale := motionPressScale(remove, "button-press-scale", remove.Pressed())
-								remove.Scale(scale, scale)
-								// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-								if remove.Hovered() {
-									// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-									remove.Background(ThemeDanger().Alpha(0.14))
-								}
-								// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-								if remove.Clicked() && !snap.annotSending {
-									removeID = item.id
-								}
-								remove.Children(func() {
-									iconColor := ThemeTertiaryText()
-									// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-									if remove.Hovered() {
-										iconColor = ThemeDanger()
-									}
-									ui.Icon(IconX()).Style(ui.Style{Width: style.Px(previewAnnotateRemoveIconSize), Height: style.Px(previewAnnotateRemoveIconSize), TextColor: iconColor})
-								})
-							})
-						}
+							previewMu.Unlock()
+							if s != nil {
+								s.invalidate()
+							}
+						})
+					toggleBtn.Children(func() {
+						ui.Icon(IconChevronDown()).Style(func() ui.Style {
+							return ui.Style{
+								Width:     style.Px(12),
+								Height:    style.Px(12),
+								TextColor: ThemeSecondaryText(),
+								Pose:      style.Pose{Rotate: chevronAngle.Get()},
+							}
+						})
+						ui.Text(func() string {
+							return locale.T("sidePreviewAnnotationsCount", "count", len(itemsMemo.Get()))
+						}).Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(600)), FontFeatures: "tnum", TextColor: ThemePrimaryText()}
+						})
+					})
+					ui.Spacer()
+					IconButton(IconButtonProps{
+						Key: "preview-annotate-clear", Icon: IconTrash2(), Label: locale.T("sideFileClearShort"), Tooltip: locale.T("sidePreviewClearAllAnnotations"),
+						Size: ControlXS, Variant: ButtonGhost, Disabled: isSending,
+						OnClick: func() {
+							cur := readSnap()
+							previewCommitAnnotationEdits(s, cur.token, nil, 0, true)
+						},
+					})
+					Button(ButtonOpts{
+						Key:      "preview-annotate-send",
+						Text:     locale.T("sidePreviewAddToChat"),
+						Label:    locale.T("sidePreviewAddToChat"),
+						Size:     ControlXS,
+						Variant:  ButtonSecondary,
+						Disabled: isSending,
+						OnClick:  func() { submit(false) },
+					})
+					Button(ButtonOpts{
+						Key:      "preview-annotate-send-now",
+						Text:     locale.T("sidePreviewSend"),
+						Label:    locale.T("sidePreviewSend"),
+						Size:     ControlXS,
+						Variant:  ButtonPrimary,
+						Disabled: isSending,
+						OnClick:  func() { submit(true) },
 					})
 				})
-		}
-	})
-	if !previewCommitAnnotationEdits(s, snap.token, items, removeID, false) {
-		return
-	}
-	previewHighlightAnnotation(s, snap.token, hoveredPID)
+			ui.Show(func() bool { return !readSnap().annotCollapsed }, func() {
+				ui.Column().Key("preview-annotate-body").
+					Style(func() ui.Style {
+						return ui.Style{Height: style.Px(previewAnnotateBodyHeight), Width: style.Fill}.With(motionCollapse())
+					}).
+					Children(func() {
+						ui.ScrollView().Key("preview-annotate-scroll").
+							Style(ui.Style{Grow: 1, Width: style.Fill, Padding: style.Pad(Space1, Space2), Gap: Space1}).
+							Children(func() {
+								ui.For(itemsMemo, func(it previewAnnotation) uint64 { return it.id }, func(item previewAnnotation) {
+									rowHovered := ui.NewSignal(false)
+									commentSig := ui.NewSignal(item.Comment)
+									lastSyncedComment := item.Comment
+									isHighlighted := func() bool {
+										cur := readSnap()
+										pageHovered := cur.annotPageHover != 0 && item.PageID != 0 && cur.annotPageHover == item.PageID
+										return rowHovered.Get() || pageHovered
+									}
+									itemNumber := func() int {
+										items := itemsMemo.Get()
+										for i, it := range items {
+											if it.id == item.id {
+												return i + 1
+											}
+										}
+										return 1
+									}
+									row := ui.Row().Key(fmt.Sprintf("preview-annotate-item-%d", item.id)).
+										Style(func() ui.Style {
+											rowBg := ThemeSurfaceCard()
+											rowBorder := ThemeHairline()
+											if isHighlighted() {
+												rowBg = ThemeOverlayHover()
+												rowBorder = ThemeBorder().Mix(ThemeWarning(), 0.55)
+											}
+											return ui.Style{
+												Width:       style.Fill,
+												Gap:         Space2,
+												Align:       style.Center,
+												Padding:     style.Pad(Space1, Space2),
+												Radius:      RadiusMD,
+												Background:  rowBg,
+												BorderWidth: Hairline,
+												BorderColor: rowBorder,
+											}.With(motionListItem())
+										}).
+										OnHover(func(in bool) {
+											rowHovered.Set(in)
+											cur := readSnap()
+											pid := uint64(0)
+											if in {
+												pid = item.PageID
+											}
+											previewHighlightAnnotation(s, cur.token, pid)
+										})
+									row.Children(func() {
+										ui.Row().Key(fmt.Sprintf("preview-annotate-badge-%d", item.id)).
+											Style(func() ui.Style {
+												badgeBg := ThemeAccentSubtle()
+												if isHighlighted() {
+													badgeBg = ThemeWarning().Alpha(0.18)
+												}
+												return ui.Style{
+													Width:      style.Px(previewAnnotateBadgeSize),
+													Height:     style.Px(previewAnnotateBadgeSize),
+													Radius:     RadiusXS,
+													Background: badgeBg,
+													Align:      style.Center,
+													Justify:    style.Center,
+													NoShrink:   true,
+												}
+											}).
+											Children(func() {
+												ui.Text(func() string { return fmt.Sprint(itemNumber()) }).
+													Style(func() ui.Style {
+														badgeFg := ThemeAccent()
+														if isHighlighted() {
+															badgeFg = ThemeWarning()
+														}
+														return ui.Style{
+															FontSize:     uiFont(TypeCaption),
+															FontWeight:   style.Weight(weightFor(600)),
+															Font:         "monospace",
+															FontFeatures: "tnum",
+															TextColor:    badgeFg,
+														}
+													})
+											})
+										desc := previewAnnotationDescription(item)
+										renderPreviewAnnotateThumb(s, item, itemNumber(), desc)
+										ui.Column().Key(fmt.Sprintf("preview-annotate-main-%d", item.id)).
+											Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space0}).
+											Children(func() {
+												descText := ui.Text(previewClipRunes(desc, 60)).
+													Style(func() ui.Style {
+														return ui.Style{
+															FontSize:  uiFont(TypeCaption),
+															Font:      "monospace",
+															TextColor: ThemeSecondaryText(),
+															MaxLines:  1,
+															MinWidth:  style.Px(0),
+															Width:     style.Fill,
+															Ellipsis:  "…",
+														}
+													})
+												if item.Kind != "region" && item.Selector != "" {
+													descText.Tooltip(item.Selector)
+												}
+												input := ui.TextInput(commentSig).
+													Placeholder(locale.T("sidePreviewAnnotNotePlaceholder"))
+												input.Key(fmt.Sprintf("preview-annotate-comment-%d", item.id)).
+													Label(locale.T("sidePreviewAnnotNoteLabel", "number", itemNumber())).
+													Disabled(isAnnotSending).
+													Style(ui.Style{FontSize: uiFont(TypeCaption), MinWidth: style.Px(0), Width: style.Fill})
+												ui.Watch(commentSig.Get, func(comment, prev string) {
+													if comment == prev || comment == lastSyncedComment {
+														return
+													}
+													lastSyncedComment = comment
+													cur := readSnap()
+													previewMu.Lock()
+													if current := previewStateForTokenLocked(s, cur.token); current != nil && current.annotRevision == cur.token.annotRevision && !current.annotSending {
+														for idx := range current.annotations {
+															if current.annotations[idx].id == item.id {
+																current.annotations[idx].Comment = comment
+																break
+															}
+														}
+													}
+													previewMu.Unlock()
+												})
+												ui.Effect(func() {
+													cur := readSnap()
+													for _, it := range cur.annotations {
+														if it.id == item.id {
+															if it.Comment != lastSyncedComment {
+																lastSyncedComment = it.Comment
+																if commentSig.Peek() != it.Comment {
+																	commentSig.Set(it.Comment)
+																}
+															}
+															break
+														}
+													}
+													if cur.annotFocus == item.id && !cur.annotSending {
+														input.Focus()
+														previewMu.Lock()
+														if current := previewStateForTokenLocked(s, cur.token); current != nil && current.annotFocus == item.id {
+															current.annotFocus = 0
+														}
+														previewMu.Unlock()
+													}
+												})
+											})
+										removeHovered := ui.NewSignal(false)
+										remove := ui.ButtonBase().Key(fmt.Sprintf("preview-annotate-remove-%d", item.id)).
+											Label(locale.T("commonDelete")).
+											Tooltip(locale.T("sidePreviewDeleteAnnotationTip")).
+											Disabled(isAnnotSending).
+											Style(func() ui.Style {
+												pressed := motionPressScale(true)
+												st := ui.Style{
+													Width:    style.Px(previewAnnotateRemoveSize),
+													Height:   style.Px(previewAnnotateRemoveSize),
+													Radius:   RadiusXS,
+													Align:    style.Center,
+													Justify:  style.Center,
+													NoShrink: true,
+													Hover:    &ui.Style{Background: ThemeDanger().Alpha(0.14)},
+													Pressed:  &pressed,
+												}
+												if !reduceMotion() {
+													st.Pose = style.Pose{Scale: 1}
+												}
+												return st.With(motionPressScale(false))
+											}).
+											OnHover(removeHovered.Set).
+											OnClick(func() {
+												cur := readSnap()
+												if !cur.annotSending {
+													previewCommitAnnotationEdits(s, cur.token, nil, item.id, false)
+												}
+											})
+										remove.Children(func() {
+											ui.Icon(IconX()).Style(func() ui.Style {
+												iconColor := ThemeTertiaryText()
+												if removeHovered.Get() {
+													iconColor = ThemeDanger()
+												}
+												return ui.Style{
+													Width:     style.Px(previewAnnotateRemoveIconSize),
+													Height:    style.Px(previewAnnotateRemoveIconSize),
+													TextColor: iconColor,
+												}
+											})
+										})
+									})
+								})
+							})
+					})
+			})
+		})
 }
 
 // previewHighlightAnnotation 只在悬停编号改变时排队执行页面脚本。

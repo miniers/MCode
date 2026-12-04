@@ -83,11 +83,11 @@ func TestFileManagerNavWidthDragAndPersist(t *testing.T) {
 		}
 		x := curAcc.Bounds.X + curAcc.Bounds.W/2
 		y := curAcc.Bounds.Y + curAcc.Bounds.H/2
-		tt.Press(x, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
 		for step := 1; step <= 4; step++ {
-			tt.Move(x+dx*float32(step)/4, y)
+			tt.MoveTo(ui.Point{X: x + dx*float32(step)/4, Y: y})
 		}
-		tt.Release(x+dx, y)
+		tt.Release(ui.Point{X: x + dx, Y: y})
 		tt.Frame()
 	}
 	_ = hx

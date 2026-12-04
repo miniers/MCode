@@ -161,7 +161,7 @@ func treeSelectionForTest(s *chatState, path string) bool {
 	}
 	fileManagerMu.Lock()
 	defer fileManagerMu.Unlock()
-	return st.tree != nil && st.tree.selection.Has(path)
+	return st.tree != nil && st.tree.selection.PeekHas(path)
 }
 
 func treeOpenDirForTest(s *chatState, dir string) bool {
@@ -171,7 +171,7 @@ func treeOpenDirForTest(s *chatState, dir string) bool {
 	}
 	fileManagerMu.Lock()
 	defer fileManagerMu.Unlock()
-	return st.tree != nil && st.tree.outline.Open.Has(dir)
+	return st.tree != nil && st.tree.open.PeekHas(dir)
 }
 
 func treeHasChildForTest(s *chatState, dir, child string) bool {
@@ -305,8 +305,8 @@ func TestFileTreeOnlyChangedKeepsParents(t *testing.T) {
 	st := getFileManagerState(s)
 	fileManagerMu.Lock()
 	roots, children, _ := fileTreeChangedRowsLocked(st.tree)
-	openSub := st.tree.changedOutline.Open.Has("sub")
-	openDeep := st.tree.changedOutline.Open.Has("sub/deep")
+	openSub := st.tree.changedOpen.PeekHas("sub")
+	openDeep := st.tree.changedOpen.PeekHas("sub/deep")
 	fileManagerMu.Unlock()
 	if len(roots) != 2 || roots[0] != "sub" || roots[1] != "a.txt" {
 		t.Fatalf("只看改动根条目 = %v", roots)

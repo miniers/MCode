@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
 
@@ -235,14 +236,11 @@ func requestAppUpdateInstallFromPopover(s *chatState, st *SettingsState, install
 	s.invalidate()
 }
 
-func renderAppUpdateConfirmDialog(key string, state appUpdateConfirmState, onClear, onConfirm func()) {
-	var body string
-	if state.open {
-		body = appUpdateConfirmBody(state.counts)
-	}
+func renderAppUpdateConfirmDialog(key string, openSig *ui.Signal[bool], state appUpdateConfirmState, onClear, onConfirm func()) {
+	body := appUpdateConfirmBody(state.counts)
 	RenderConfirmDialog(ConfirmDialog{
 		Key:             key,
-		Open:            state.open,
+		Open:            openSig,
 		Tone:            ConfirmDanger,
 		Title:           locale.T("setExtUpdateConfirmTitle"),
 		Body:            body,
@@ -258,7 +256,13 @@ func renderAboutUpdateConfirmDialog(st *SettingsState) {
 	globalAboutState.mu.Lock()
 	confirm := globalAboutState.updateConfirm
 	globalAboutState.mu.Unlock()
+	if !confirm.open {
+		modalDragReset("about-update-confirm")
+		return
+	}
+	openSig := ui.NewSignal(true)
 	clear := func() {
+		openSig.Set(false)
 		globalAboutState.mu.Lock()
 		globalAboutState.updateConfirm = appUpdateConfirmState{}
 		globalAboutState.mu.Unlock()
@@ -266,7 +270,7 @@ func renderAboutUpdateConfirmDialog(st *SettingsState) {
 			st.invalidate()
 		}
 	}
-	renderAppUpdateConfirmDialog("about-update-confirm", confirm, clear, func() {
+	renderAppUpdateConfirmDialog("about-update-confirm", openSig, confirm, clear, func() {
 		targetSt := confirm.st
 		if targetSt == nil {
 			targetSt = st
@@ -283,27 +287,36 @@ func renderSidebarUpdateConfirmModal(s *chatState) {
 	if s == nil {
 		return
 	}
-	sidebarFooterMu.Lock()
-	fs := sidebarFooterStates[s]
-	var confirm appUpdateConfirmState
-	if fs != nil {
-		confirm = fs.updateConfirm
-	}
-	sidebarFooterMu.Unlock()
-	clear := func() {
+	ui.Dynamic(func() {
+		s.track()
 		sidebarFooterMu.Lock()
-		if fs := sidebarFooterStates[s]; fs != nil {
-			fs.updateConfirm = appUpdateConfirmState{}
+		fs := sidebarFooterStates[s]
+		var confirm appUpdateConfirmState
+		if fs != nil {
+			confirm = fs.updateConfirm
 		}
 		sidebarFooterMu.Unlock()
-		s.invalidate()
-	}
-	renderAppUpdateConfirmDialog("sidebar-update-confirm", confirm, clear, func() {
-		targetSt := confirm.st
-		targetInstaller := confirm.installer
-		clear()
-		if targetInstaller != nil {
-			startAppUpdateInstall(targetSt, targetInstaller)
+		if !confirm.open {
+			modalDragReset("sidebar-update-confirm")
+			return
 		}
+		openSig := ui.NewSignal(true)
+		clear := func() {
+			openSig.Set(false)
+			sidebarFooterMu.Lock()
+			if fs := sidebarFooterStates[s]; fs != nil {
+				fs.updateConfirm = appUpdateConfirmState{}
+			}
+			sidebarFooterMu.Unlock()
+			s.invalidate()
+		}
+		renderAppUpdateConfirmDialog("sidebar-update-confirm", openSig, confirm, clear, func() {
+			targetSt := confirm.st
+			targetInstaller := confirm.installer
+			clear()
+			if targetInstaller != nil {
+				startAppUpdateInstall(targetSt, targetInstaller)
+			}
+		})
 	})
 }

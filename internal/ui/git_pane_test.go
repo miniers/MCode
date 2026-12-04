@@ -159,12 +159,12 @@ func TestGitPaneSyncButtonLabels(t *testing.T) {
 			if label != tc.label || action != tc.action {
 				t.Fatalf("同步状态 = %s/%s", label, action)
 			}
-			tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, tc.state, 600) }, 600, 100)
+			tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, ui.NewSignal(float32(600))) }, 600, 100)
 			btnLabel := tc.label
 			if tc.action == "fetch" {
 				btnLabel = "刷新"
 			}
-			if node, ok := tt.Access(btnLabel); !ok || node.Disabled || node.Description != btnLabel {
+			if node, ok := tt.AccessNamed(btnLabel); !ok || node.Disabled || node.Description != btnLabel {
 				t.Fatalf("同步按钮 = %+v，%v", node, ok)
 			}
 			if tc.action != "fetch" && !tt.HasText(tc.label) {
@@ -195,7 +195,7 @@ func TestGitPaneToolbarBackgroundRefresh(t *testing.T) {
 	s, ps, _ := gitPaneTestState(t)
 	ps.state = GitState{WorkDir: "/repo", Branch: "feature"}
 	ps.loading = true
-	tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, ps.state, 600) }, 600, 100)
+	tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, ui.NewSignal(float32(600))) }, 600, 100)
 	if _, ok := tt.Find("加载中"); ok {
 		t.Fatal("后台刷新时分支按钮不应显示加载指示器")
 	}
@@ -206,9 +206,9 @@ func TestGitPaneToolbarBackgroundRefresh(t *testing.T) {
 
 func TestGitPaneDetachedAndNarrowToolbar(t *testing.T) {
 	s, ps, client := gitPaneTestState(t)
-	state := GitState{WorkDir: "/repo", Detached: true, Head: "0123456789", HasUpstream: true, Ahead: 1}
-	tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, state, 350) }, 350, 100)
-	if node, ok := tt.Access("刷新"); !ok || node.Disabled || node.Description != "刷新" {
+	ps.state = GitState{WorkDir: "/repo", Detached: true, Head: "0123456789", HasUpstream: true, Ahead: 1}
+	tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, ui.NewSignal(float32(350))) }, 350, 100)
+	if node, ok := tt.AccessNamed("刷新"); !ok || node.Disabled || node.Description != "刷新" {
 		t.Fatalf("分离 HEAD 按钮 = %+v，%v", node, ok)
 	}
 	if tt.HasText("推送 ↑1") || !tt.HasText("0123456") {
@@ -230,28 +230,31 @@ func TestGitPaneOpConflictAndAgentBusy(t *testing.T) {
 	s, ps, _ := gitPaneTestState(t)
 	ps.op = git.OpState{Kind: git.OpRebase, Branch: "feature", Onto: "main", Step: 2, Total: 5, Conflicts: []git.ConflictFile{{}}}
 	tt := ui.NewTester(func() { renderGitPaneOpBanner(s, ps) }, 700, 100)
-	if node, ok := tt.Access("继续"); !ok || !node.Disabled || node.Description != "还有 1 个冲突" {
+	if node, ok := tt.AccessNamed("继续"); !ok || !node.Disabled || node.Description != "还有 1 个冲突" {
 		t.Fatalf("继续按钮 = %+v，%v", node, ok)
 	}
 	ps.mu.Lock()
 	ps.op.Conflicts = nil
 	ps.mu.Unlock()
+	s.invalidate()
 	tt.Frame()
-	if node, ok := tt.Access("继续"); !ok || node.Disabled {
+	if node, ok := tt.AccessNamed("继续"); !ok || node.Disabled {
 		t.Fatal("冲突清零后继续仍禁用")
 	}
 	s.mu.Lock()
 	s.threads[0].IsRunning = true
 	s.mu.Unlock()
+	s.invalidate()
 	tt.Frame()
 	for _, label := range []string{"中止", "跳过", "继续"} {
-		if node, ok := tt.Access(label); !ok || !node.Disabled || node.Description != "Agent 正在修改此工作区" {
+		if node, ok := tt.AccessNamed(label); !ok || !node.Disabled || node.Description != "Agent 正在修改此工作区" {
 			t.Fatalf("Agent 运行时按钮 = %+v，%v", node, ok)
 		}
 	}
 	ps.mu.Lock()
 	ps.op.Kind = git.OpMerge
 	ps.mu.Unlock()
+	s.invalidate()
 	tt.Frame()
 	if _, ok := tt.Find("跳过"); ok {
 		t.Fatal("合并不应显示跳过")
@@ -667,28 +670,29 @@ func TestGitPaneWatchUsesRepositoryRoot(t *testing.T) {
 
 func TestGitPaneMoreMenuConsolidatedActions(t *testing.T) {
 	s, ps, _ := gitPaneTestState(t)
-	state := GitState{WorkDir: "/repo", Branch: "feature"}
-	tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, state, 600) }, 1000, 800)
+	ps.state = GitState{WorkDir: "/repo", Branch: "feature"}
+	tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, ui.NewSignal(float32(600))) }, 1000, 800)
 	if err := tt.Click("Git 更多操作"); err != nil {
 		t.Fatal(err)
 	}
 	for _, label := range []string{"创建 PR…", "查看 Pull Request…", "贮藏…"} {
-		if _, ok := tt.Access(label); !ok {
+		if _, ok := tt.AccessNamed(label); !ok {
 			t.Fatalf("菜单缺少 %q", label)
 		}
 	}
-	if _, ok := tt.Access("合并子代理改动（PR）"); ok {
+	if _, ok := tt.AccessNamed("合并子代理改动（PR）"); ok {
 		t.Fatal("没有可合并子代理时不应显示 PR 合并入口")
 	}
 	hp := getSwarmPanelState(s)
 	swarmPanelMu.Lock()
 	hp.setStateLocked(SwarmState{LeadThreadID: ps.threadID, Bees: []SwarmBee{{Status: "completed"}}})
 	swarmPanelMu.Unlock()
+	s.invalidate()
 	tt.Frame()
-	if _, ok := tt.Access("合并子代理改动（PR）"); !ok {
+	if _, ok := tt.AccessNamed("合并子代理改动（PR）"); !ok {
 		t.Fatal("缺少 PR 合并入口")
 	}
-	if node, ok := tt.Access("创建 PR…"); !ok || !node.Disabled || node.Description != "没有可用的远端仓库地址" {
+	if node, ok := tt.AccessNamed("创建 PR…"); !ok || !node.Disabled || node.Description != "没有可用的远端仓库地址" {
 		t.Fatalf("无远端创建 PR 状态 = %+v", node)
 	}
 	if tt.HasText("打开仓库") {
@@ -697,9 +701,12 @@ func TestGitPaneMoreMenuConsolidatedActions(t *testing.T) {
 	if !tt.HasText("远端…") {
 		t.Fatal("接入远端弹窗后应显示入口")
 	}
-	state.RemoteURL = "git@github.com:owner/repo.git"
+	ps.mu.Lock()
+	ps.state.RemoteURL = "git@github.com:owner/repo.git"
+	ps.mu.Unlock()
+	s.invalidate()
 	tt.Frame()
-	if node, ok := tt.Access("创建 PR…"); !ok || node.Disabled {
+	if node, ok := tt.AccessNamed("创建 PR…"); !ok || node.Disabled {
 		t.Fatal("有远端时创建 PR 仍禁用")
 	}
 	if err := tt.Click("打开仓库"); err != nil {
@@ -713,18 +720,18 @@ func TestGitPaneMoreMenuConsolidatedActions(t *testing.T) {
 // 拉取合并成一项：菜单里只有「拉取」，点击后按默认策略拉取（strategy 为空）。
 func TestGitPaneMenuSinglePull(t *testing.T) {
 	s, ps, client := gitPaneTestState(t)
-	state := GitState{WorkDir: "/repo", Branch: "feature", HasUpstream: true, Ahead: 1}
-	tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, state, 600) }, 1000, 800)
+	ps.state = GitState{WorkDir: "/repo", Branch: "feature", HasUpstream: true, Ahead: 1}
+	tt := ui.NewTester(func() { renderGitPaneToolbar(s, ps, ui.NewSignal(float32(600))) }, 1000, 800)
 	if err := tt.Click("Git 更多操作"); err != nil {
 		t.Fatal(err)
 	}
 	for _, label := range []string{"拉取（变基）", "拉取（合并）"} {
-		if _, ok := tt.Access(label); ok {
+		if _, ok := tt.AccessNamed(label); ok {
 			t.Fatalf("菜单不应再有 %q", label)
 		}
 	}
 	for _, label := range []string{"抓取", "拉取"} {
-		if _, ok := tt.Access(label); !ok {
+		if _, ok := tt.AccessNamed(label); !ok {
 			t.Fatalf("菜单缺少「%s」", label)
 		}
 	}
@@ -967,16 +974,17 @@ func TestGitPaneFailureRecoveryButtons(t *testing.T) {
 		{git.FailureNoUpstream, "发布", "push"},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
-			_, ps, client := gitPaneTestState(t)
+			s, ps, client := gitPaneTestState(t)
 			ps.failure = &git.Failure{Kind: tc.kind, Title: "操作失败"}
 			ps.syncing = true
 			tt := ui.NewTester(func() { renderGitPaneFailure(ps) }, 600, 240)
-			if node, ok := tt.Access(tc.label); !ok || !node.Disabled {
+			if node, ok := tt.AccessNamed(tc.label); !ok || !node.Disabled {
 				t.Fatalf("同步时按钮未禁用：%+v", node)
 			}
 			ps.mu.Lock()
 			ps.syncing = false
 			ps.mu.Unlock()
+			s.invalidate()
 			tt.Frame()
 			if err := tt.Click(tc.label); err != nil {
 				t.Fatal(err)
@@ -1011,7 +1019,7 @@ func TestGitPaneOpBannerAIResolve(t *testing.T) {
 	s, ps, fake := gitPaneTestState(t)
 	ps.op = git.OpState{Kind: git.OpRebase, Conflicts: []git.ConflictFile{{Path: "first.go"}, {Path: "second.go"}}}
 	tt := ui.NewTester(func() { renderGitPaneOpBanner(s, ps) }, 800, 120)
-	if _, ok := tt.Access("交给 AI 解决"); !ok {
+	if _, ok := tt.AccessNamed("交给 AI 解决"); !ok {
 		t.Fatal("有冲突时缺少交给 AI 解决")
 	}
 	if err := tt.Click("交给 AI 解决"); err != nil {
@@ -1027,8 +1035,9 @@ func TestGitPaneOpBannerAIResolve(t *testing.T) {
 	ps.mu.Lock()
 	ps.op.Conflicts = nil
 	ps.mu.Unlock()
+	s.invalidate()
 	tt.Frame()
-	if _, ok := tt.Access("交给 AI 解决"); ok {
+	if _, ok := tt.AccessNamed("交给 AI 解决"); ok {
 		t.Fatal("无冲突时不应显示交给 AI 解决")
 	}
 }
@@ -1309,7 +1318,7 @@ func TestGitPaneHeaderSingleRefreshAndMore(t *testing.T) {
 	if _, ok := ttNoGit.Find("Git 更多操作"); ok {
 		t.Fatal("无 Git 能力时不应渲染第 1 行")
 	}
-	if _, ok := ttNoGit.Access("改动更多操作"); !ok {
+	if _, ok := ttNoGit.AccessNamed("改动更多操作"); !ok {
 		t.Fatal("无 Git 能力但为 modern 客户端时第 2 行应保留 renderDiffHeaderActions")
 	}
 }
@@ -1355,11 +1364,11 @@ func TestGitPaneHeaderUnifiedMoreMenu(t *testing.T) {
 		"全部暂存", "全部取消暂存", "贮藏…", "全部撤销…",
 		"创建 PR…", "查看 Pull Request…", "打开仓库", "远端…",
 	} {
-		if _, ok := tt.Access(want); !ok {
+		if _, ok := tt.AccessNamed(want); !ok {
 			t.Fatalf("⋯ 浮层缺少菜单项 %q，texts=%v", want, tt.Texts())
 		}
 	}
-	if _, ok := tt.Access("轮次"); ok {
+	if _, ok := tt.AccessNamed("轮次"); ok {
 		t.Fatal("all 范围不应显示轮次")
 	}
 
@@ -1371,20 +1380,20 @@ func TestGitPaneHeaderUnifiedMoreMenu(t *testing.T) {
 		return !dp.loading && dp.scope == "turn"
 	})
 	tt.Frame()
-	if _, ok := tt.Access("全部暂存"); ok {
+	if _, ok := tt.AccessNamed("全部暂存"); ok {
 		t.Fatal("turn 范围不应显示全部暂存")
 	}
-	if _, ok := tt.Access("轮次"); !ok {
+	if _, ok := tt.AccessNamed("轮次"); !ok {
 		t.Fatal("turn 范围且多轮时应显示轮次")
 	}
 	if err := tt.Click("轮次"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if _, ok := tt.Access("最新一轮"); !ok {
+	if _, ok := tt.AccessNamed("最新一轮"); !ok {
 		t.Fatal("展开轮次后缺少「最新一轮」")
 	}
-	if _, ok := tt.Access("第 2 轮"); !ok {
+	if _, ok := tt.AccessNamed("第 2 轮"); !ok {
 		t.Fatal("展开轮次后缺少「第 2 轮」")
 	}
 }
@@ -1510,7 +1519,7 @@ func TestGitPaneHeaderDetachedOnlyRefreshesLocally(t *testing.T) {
 	gitHistoryWaitLoaded(t, h)
 	waitFor(t, tt, func() bool { return tt.HasText("0123456") })
 
-	node, ok := tt.Access("刷新")
+	node, ok := tt.AccessNamed("刷新")
 	if !ok || node.Disabled || node.Description != "刷新" {
 		t.Fatalf("分离 HEAD 刷新按钮状态错误: %+v ok=%v", node, ok)
 	}
@@ -1544,7 +1553,7 @@ func TestGitPaneHeaderDetachedOnlyRefreshesLocally(t *testing.T) {
 	ps.state = GitState{}
 	ps.mu.Unlock()
 	waitFor(t, tt, func() bool {
-		_, hasRefresh := tt.Access("刷新")
+		_, hasRefresh := tt.AccessNamed("刷新")
 		return !hasRefresh && tt.HasText("当前目录不是 Git 仓库")
 	})
 	_ = s
@@ -1595,7 +1604,7 @@ func TestGitPaneHeaderSearchAndBranchFilterOnlyInAllScope(t *testing.T) {
 
 	// 窄宽下带文件过滤 chip 时不溢出。
 	openGitFileHistory(ps, "very/long/nested/directory/some_very_long_component_filename.go")
-	tt.SetSize(360, 600)
+	tt.Resize(360, 600)
 	tt.Frame()
 	chipRect, okChip := tt.Find("清除文件过滤")
 	scopeRect, okScope := tt.Find("当前分支")
@@ -1631,12 +1640,12 @@ func TestGitPaneHeaderCommentsStripAnimatesAndSettles(t *testing.T) {
 			tt := ui.NewTesterWith(func() {
 				builds++
 				renderGitPane(s)
-			}, 480, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			}, 480, 600, ui.TesterOptions{ReduceMotion: reduced})
 			gitHistoryWaitLoaded(t, h)
 			tt.Frame()
 			tt.Advance(2 * DurSlow)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("初始静止时不应继续请求下一帧")
 			}
 
@@ -1648,6 +1657,7 @@ func TestGitPaneHeaderCommentsStripAnimatesAndSettles(t *testing.T) {
 				body: "需要调整",
 			})
 			diffPanelMu.Unlock()
+			s.invalidate()
 			tt.Frame()
 			if !tt.HasText("添加到对话 1") {
 				t.Fatalf("有未添加批注时应显示提示条，texts=%v", tt.Texts())
@@ -1655,26 +1665,27 @@ func TestGitPaneHeaderCommentsStripAnimatesAndSettles(t *testing.T) {
 
 			tt.Advance(2 * DurSlow)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("批注提示条展开动画结束后仍在请求下一帧")
 			}
 			settled := builds
 			tt.Advance(time.Second)
-			if tt.FramePending() || builds != settled {
-				t.Fatalf("静止后不应重绘: pending=%v builds=%d->%d", tt.FramePending(), settled, builds)
+			if tt.FrameRequested() || builds != settled {
+				t.Fatalf("静止后不应重绘: pending=%v builds=%d->%d", tt.FrameRequested(), settled, builds)
 			}
 
 			// 移除批注，收起动画结束后同样静止。
 			diffPanelMu.Lock()
 			dp.comments = nil
 			diffPanelMu.Unlock()
+			s.invalidate()
 			tt.Frame()
 			tt.Advance(2 * DurSlow)
 			tt.Frame()
 			if tt.HasText("添加到对话 1") {
 				t.Fatal("清空批注后提示条应消失")
 			}
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("批注提示条收起动画结束后仍在请求下一帧")
 			}
 		})

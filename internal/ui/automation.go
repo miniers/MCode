@@ -29,7 +29,7 @@ const (
 	automationPromptMinHeight float32 = 90
 )
 
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
+// TODO(mygo 1.0): listScroll 被 automation_runnow_test.go 引用，暂保持值类型 ui.ScrollState，需改成 *ui.ScrollState 时再同步调整测试。
 // automationState 维护自动化工作区列表、表单与运行记录的本地状态。
 type automationState struct {
 	projectID       string

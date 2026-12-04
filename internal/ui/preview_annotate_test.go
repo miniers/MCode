@@ -602,20 +602,25 @@ func TestBrowserAnnotationMotionSettles(t *testing.T) {
 			s := &chatState{}
 			tab := getPreviewState(s)
 			tester := ui.NewTesterWith(func() {
-				previewMu.Lock()
-				snap := previewSnapshotLocked(tab)
-				previewMu.Unlock()
-				if len(snap.annotations) > 0 {
-					renderPreviewAnnotateDrawer(s, snap)
-				}
+				s.bindUIContext(ui.Current())
+				ui.Dynamic(func() {
+					s.track()
+					previewMu.Lock()
+					snap := previewSnapshotLocked(tab)
+					previewMu.Unlock()
+					if len(snap.annotations) > 0 {
+						renderPreviewAnnotateDrawer(s, snap)
+					}
+				})
 			}, 1000, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			for _, count := range []int{1, 2, 1, 0} {
 				previewMu.Lock()
 				tab.annotations = []previewAnnotation{{id: 1, PageID: 1}, {id: 2, PageID: 2}}[:count]
 				previewMu.Unlock()
+				s.invalidate()
 				tester.Frame()
 				tester.Advance(time.Second)
-				if tester.FramePending() {
+				if tester.FrameRequested() {
 					t.Fatalf("%d 条标注的过渡结束后仍请求帧", count)
 				}
 			}
@@ -678,7 +683,7 @@ func TestBrowserAnnotationFocusAndHover(t *testing.T) {
 	if !ok {
 		t.Fatal("缺少标注行")
 	}
-	tester.Move(r.X+r.W/2, r.Y+r.H/2)
+	tester.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	annotationScript(t, scripts, "highlightMark(12)")
 	tester.Frame()
 	select {
@@ -686,7 +691,7 @@ func TestBrowserAnnotationFocusAndHover(t *testing.T) {
 		t.Fatalf("悬停不变却重复执行脚本: %s", script)
 	default:
 	}
-	tester.Move(999, 299)
+	tester.MoveTo(ui.Point{X: 999, Y: 299})
 	annotationScript(t, scripts, "unhighlightMark()")
 }
 
@@ -944,6 +949,7 @@ func TestPreviewAnnotateSendNow(t *testing.T) {
 		s.mu.Unlock()
 
 		tester := ui.NewTesterWith(func() {
+			s.bindUIContext(ui.Current())
 			previewMu.Lock()
 			snap := previewSnapshotLocked(tab)
 			previewMu.Unlock()
@@ -969,17 +975,19 @@ func TestPreviewAnnotateSendNow(t *testing.T) {
 		previewMu.Lock()
 		tab.annotSending = true
 		previewMu.Unlock()
+		s.invalidate()
 		tester.Frame()
-		if btn, ok := tester.Access("添加到对话"); !ok || !btn.Disabled {
+		if btn, ok := tester.AccessNamed("添加到对话"); !ok || !btn.Disabled {
 			t.Fatalf("annotSending 时「添加到对话」应禁用: ok=%v disabled=%v", ok, btn.Disabled)
 		}
-		if btn, ok := tester.Access("发送"); !ok || !btn.Disabled {
+		if btn, ok := tester.AccessNamed("发送"); !ok || !btn.Disabled {
 			t.Fatalf("annotSending 时「发送」应禁用: ok=%v disabled=%v", ok, btn.Disabled)
 		}
 
 		previewMu.Lock()
 		tab.annotSending = false
 		previewMu.Unlock()
+		s.invalidate()
 		tester.Frame()
 		if err := tester.Click("发送"); err != nil {
 			t.Fatalf("点击「发送」失败: %v", err)
@@ -1055,13 +1063,16 @@ func TestPreviewFeedbackSendsToBee(t *testing.T) {
 				tab.previewThreadID = "bee-1"
 				previewMu.Unlock()
 
-				tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+				tester := ui.NewTesterWith(func() {
+					s.bindUIContext(ui.Current())
+					renderPreviewPanel(s)
+				}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 				tester.Frame()
 				tester.Advance(time.Second)
-				if tester.FramePending() {
+				if tester.FrameRequested() {
 					t.Fatal("输入栏静止后仍在请求帧")
 				}
-				if btn, ok := tester.Access("发送"); !ok || !btn.Disabled {
+				if btn, ok := tester.AccessNamed("发送"); !ok || !btn.Disabled {
 					t.Fatalf("空输入时「发送」应禁用: ok=%v disabled=%v", ok, btn.Disabled)
 				}
 
@@ -1070,24 +1081,26 @@ func TestPreviewFeedbackSendsToBee(t *testing.T) {
 				}
 				tester.Type("把按钮改大")
 				tester.Frame()
-				if btn, ok := tester.Access("发送"); !ok || btn.Disabled {
+				if btn, ok := tester.AccessNamed("发送"); !ok || btn.Disabled {
 					t.Fatalf("输入文字后「发送」应启用: ok=%v disabled=%v", ok, btn.Disabled)
 				}
 
 				previewMu.Lock()
 				tab.feedbackSending = true
 				previewMu.Unlock()
+				s.invalidate()
 				tester.Frame()
-				if in, ok := tester.Access("修改意见"); !ok || !in.Disabled {
+				if in, ok := tester.AccessNamed("修改意见"); !ok || !in.Disabled {
 					t.Fatalf("发送中输入框应禁用: ok=%v disabled=%v", ok, in.Disabled)
 				}
-				if btn, ok := tester.Access("发送"); !ok || !btn.Disabled {
+				if btn, ok := tester.AccessNamed("发送"); !ok || !btn.Disabled {
 					t.Fatalf("发送中「发送」应禁用: ok=%v disabled=%v", ok, btn.Disabled)
 				}
 
 				previewMu.Lock()
 				tab.feedbackSending = false
 				previewMu.Unlock()
+				s.invalidate()
 				tester.Frame()
 				if err := tester.Click("发送"); err != nil {
 					t.Fatalf("点击「发送」失败: %v", err)
@@ -1095,7 +1108,7 @@ func TestPreviewFeedbackSendsToBee(t *testing.T) {
 				waitSent(t, client, 1)
 				tester.Frame()
 				tester.Advance(time.Second)
-				if tester.FramePending() {
+				if tester.FrameRequested() {
 					t.Fatal("发送完成静止后仍在请求帧")
 				}
 
@@ -1789,7 +1802,7 @@ func TestPreviewFinalizeButton(t *testing.T) {
 			t.Fatalf("「定稿」应在「发送」左侧: finalize=%+v send=%+v", finalizeBtn.Bounds, sendBtn.Bounds)
 		}
 
-		tester.ClickAt(finalizeBtn.Bounds.X+finalizeBtn.Bounds.W/2, finalizeBtn.Bounds.Y+finalizeBtn.Bounds.H/2)
+		tester.ClickAt(finalizeBtn.Bounds.Center())
 
 		deadline := time.Now().Add(3 * time.Second)
 		for time.Now().Before(deadline) {
@@ -2393,7 +2406,7 @@ func TestPreviewAnnotateDrawerThumb(t *testing.T) {
 	}, 600, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
 	tester.Frame()
 	tester.Advance(time.Second)
-	if tester.FramePending() {
+	if tester.FrameRequested() {
 		t.Fatal("初始展开动画结束后仍请求下一帧")
 	}
 	if !tester.HasText("区域 120×40") {
@@ -2414,7 +2427,7 @@ func TestPreviewAnnotateDrawerThumb(t *testing.T) {
 		t.Fatalf("点击折叠失败: %v", err)
 	}
 	tester.Advance(time.Second)
-	if tester.FramePending() {
+	if tester.FrameRequested() {
 		t.Fatal("折叠动画结束后仍请求下一帧")
 	}
 	if !tester.HasText("标注 2") || tester.HasText("#hero") || tester.HasText("区域 120×40") {
@@ -2425,7 +2438,7 @@ func TestPreviewAnnotateDrawerThumb(t *testing.T) {
 		t.Fatalf("点击展开失败: %v", err)
 	}
 	tester.Advance(time.Second)
-	if tester.FramePending() {
+	if tester.FrameRequested() {
 		t.Fatal("展开动画结束后仍请求下一帧")
 	}
 	if !tester.HasText("#hero") || !tester.HasText("区域 120×40") {

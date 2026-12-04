@@ -294,7 +294,7 @@ func TestSidebarFocusZoneHoverLatchAndSettle(t *testing.T) {
 		}
 
 		// 指针悬停在聚焦区行上，此时待处理请求解除。
-		tt.Move(pendingRow.X+pendingRow.W/2, pendingRow.Y+pendingRow.H/2)
+		tt.MoveTo(ui.Point{X: pendingRow.X + pendingRow.W/2, Y: pendingRow.Y + pendingRow.H/2})
 		tt.Frame()
 		state.applyThreadSummary(Thread{ID: "a-pending", ProjectID: "pa", HasPendingRequest: false})
 		tt.Frame()
@@ -311,7 +311,7 @@ func TestSidebarFocusZoneHoverLatchAndSettle(t *testing.T) {
 		}
 
 		// 指针离开列表，等待折叠退场动画完成后归位到项目甲下方。
-		tt.Move(900, 600)
+		tt.MoveTo(ui.Point{X: 900, Y: 600})
 		tt.Frame()
 		tt.Advance(DurBase + DurSnap + 50*time.Millisecond)
 		tt.Frame()
@@ -345,7 +345,7 @@ func TestSidebarFocusZoneHoverLatchAndSettle(t *testing.T) {
 		}
 
 		// 指针停在下方项目树行上，聚焦区的「甲待审批」解除时也不应立刻缩回导致列表上移。
-		tt.Move(idleRow.X+idleRow.W/2, idleRow.Y+idleRow.H/2)
+		tt.MoveTo(ui.Point{X: idleRow.X + idleRow.W/2, Y: idleRow.Y + idleRow.H/2})
 		tt.Frame()
 		state.applyThreadSummary(Thread{ID: "a-pending", ProjectID: "pa", HasPendingRequest: false})
 		tt.Frame()
@@ -359,7 +359,7 @@ func TestSidebarFocusZoneHoverLatchAndSettle(t *testing.T) {
 			t.Fatalf("悬停的项目树行位置不应跳变: before=%v, after=%v", idleRow.Y, idleHeld.Y)
 		}
 
-		tt.Move(900, 600)
+		tt.MoveTo(ui.Point{X: 900, Y: 600})
 		tt.Frame()
 		tt.Advance(DurBase + DurSnap + 50*time.Millisecond)
 		tt.Frame()
@@ -461,7 +461,7 @@ func TestSidebarFocusZoneMotionAndReduceMotion(t *testing.T) {
 		tt.Frame()
 		tt.Advance(DurBase + DurSnap + 50*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("聚焦区行进入动画结束后不应继续请求下一帧")
 		}
 		projA, _ := tt.Find("收起项目 项目甲")
@@ -475,7 +475,7 @@ func TestSidebarFocusZoneMotionAndReduceMotion(t *testing.T) {
 		tt.Frame()
 		tt.Advance(DurBase + DurSnap + 50*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("聚焦区行退出动画结束后不应继续请求下一帧")
 		}
 		projA, _ = tt.Find("收起项目 项目甲")
@@ -492,7 +492,7 @@ func TestSidebarFocusZoneMotionAndReduceMotion(t *testing.T) {
 
 		state.applyThreadSummary(Thread{ID: "t1", ProjectID: "pa", HasPendingRequest: true})
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("ReduceMotion 开启时聚焦区进入不应请求过渡帧")
 		}
 		projA, _ := tt.Find("收起项目 项目甲")
@@ -503,7 +503,7 @@ func TestSidebarFocusZoneMotionAndReduceMotion(t *testing.T) {
 
 		state.applyThreadSummary(Thread{ID: "t1", ProjectID: "pa", HasPendingRequest: false})
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("ReduceMotion 开启时聚焦区退出不应请求过渡帧")
 		}
 		projA, _ = tt.Find("收起项目 项目甲")

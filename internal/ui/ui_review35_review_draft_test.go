@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
 
@@ -62,7 +63,7 @@ func TestUIReview35ReviewDraftKept(t *testing.T) {
 	}
 
 	// 2. 点外面关闭浮层后再点回同一行，正文恢复。
-	tt.ClickAt(1, 1)
+	tt.ClickAt(ui.Point{X: 1, Y: 1})
 	tt.Frame()
 	tt.Advance(DurBase + 50*time.Millisecond)
 	if dp.commentDraft != nil && dp.commentDraft.open {

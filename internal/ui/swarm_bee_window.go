@@ -259,7 +259,6 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 						})
 					return
 				}
-				// TODO(mygo 1.0): 等待 swarm_bee_floats.go 迁移（renderBeeTimeline）
 				renderBeeTimeline(child, bee)
 			})
 		})
@@ -268,7 +267,6 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 			bee, _, _, _ := beeSnap()
 			renderAcceptanceProgress(bee)
 		})
-		// TODO(mygo 1.0): 等待 composer.go 迁移（renderComposer）
 		renderComposer(child)
 	})
 }

@@ -284,8 +284,7 @@ func renderSwarmQuestionBannerInline(s *chatState, leadID string, h SwarmBee, ac
 			ui.Column().Key(key + "-inline-card").Style(func() ui.Style {
 				return ui.Style{Width: style.Fill, MinWidth: style.Px(0)}.With(motionCollapse())
 			}).Children(func() {
-				// TODO(mygo 1.0): 等待 approval.go 迁移（renderQuestionCard）
-				renderQuestionCard(child, appr, responding)
+				renderQuestionCard(child, appr)
 			})
 		}
 		if errText != "" {

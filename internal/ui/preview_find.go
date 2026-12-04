@@ -407,7 +407,7 @@ func openPreviewFindIfFocused(s *chatState) bool {
 		return false
 	}
 	previewMu.Lock()
-	focused := st.owner != nil && st.owner.focused
+	focused := st.owner != nil && (st.owner.focused || (st.owner.panel.Valid() && st.owner.panel.FocusWithin()))
 	previewMu.Unlock()
 	if !focused {
 		return false
@@ -443,102 +443,163 @@ func handlePreviewFindKey(s *chatState, mods ui.Modifiers, key ui.Key) bool {
 }
 
 func renderPreviewFindBar(s *chatState, st *browserTab, snap previewSnapshot) {
-	if !snap.findOpen || !previewSnapshotCanSearch(snap) {
-		return
+	readSnap := func() (previewSnapshot, *browserTab) {
+		if s != nil {
+			s.track()
+		}
+		cur := getPreviewState(s)
+		if cur == nil {
+			cur = st
+		}
+		if cur == nil {
+			return snap, nil
+		}
+		previewMu.Lock()
+		defer previewMu.Unlock()
+		return previewSnapshotLocked(cur), cur
 	}
-	query := snap.findQuery
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	ui.Row().Key("preview-find-bar").
-		Style(ui.Style{Width: style.Fill, Height: style.Px(
-			previewToolbarHeight), Padding: style.Pad(
-
-			0, Space2), Gap: Space1, NoShrink: true, Align: style.Center, Background: ThemeSurfaceMain(), Borders: style.Pad(
-
-			0, 0, Hairline, 0), BorderColor: ThemeHairline()}).
-		Transition(motionCollapse()).
-		Children(func() {
-			ui.Icon(IconSearch()).
-				Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText(), NoShrink: true})
-			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep query in a *ui.Signal and pass it
-			// TODO(mygo 1.0): a BorderWidth of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own BorderWidth stays
-			in := ui.TextInput(&query).Key(fmt.Sprintf("preview-find-input-%p-%d", st.owner, st.tabID)).
-				Label(locale.T("sidePreviewFindInPage")).
-				Placeholder(locale.T("sidePreviewFindInPage")).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), PlaceholderColor: ThemeTertiaryText(), Background: style.Transparent, Padding: style.Pad(
-
-					0), Grow: 1, MinWidth: style.Px(
-
-					0)}).
-				AutoFocus()
-			if snap.findFocusPending {
-				in.Focus()
-				previewMu.Lock()
-				if current := previewStateForTokenLocked(s, snap.token); current != nil {
-					current.findFocusPending = false
-				}
-				previewMu.Unlock()
-			}
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			if in.Changed() && query != snap.findQuery {
-				setPreviewFindQuery(s, st, query)
-			}
-			// TODO(mygo 1.0): .Composing is not in 1.0: see docs/ui/migration.md
-			composing := in.Composing()
-			in.OnTextKey(func(k ui.TextKey) bool {
-				if composing {
-					return false
-				}
-				switch k.Key {
-				case ui.KeyEnter:
-					stepPreviewFind(s, st, k.Mods&ui.Shift != 0)
-					return true
-				case ui.KeyEscape:
-					closePreviewFind(s, st)
-					return true
-				}
-				return false
+	ui.Show(func() bool {
+		cur, _ := readSnap()
+		return cur.findOpen && previewSnapshotCanSearch(cur)
+	}, func() {
+		curSnap, curTab := readSnap()
+		querySig := ui.NewSignal(curSnap.findQuery)
+		lastSyncedQuery := curSnap.findQuery
+		ui.Row().Key("preview-find-bar").
+			Style(func() ui.Style {
+				return ui.Style{
+					Width:       style.Fill,
+					Height:      style.Px(previewToolbarHeight),
+					Padding:     style.Pad(0, Space2),
+					Gap:         Space1,
+					NoShrink:    true,
+					Align:       style.Center,
+					Background:  ThemeSurfaceMain(),
+					Borders:     style.Pad(0, 0, Hairline, 0),
+					BorderColor: ThemeHairline(),
+				}.With(motionCollapse())
+			}).
+			Children(func() {
+				ui.Icon(IconSearch()).
+					Style(func() ui.Style {
+						return ui.Style{Width: style.Px(12), Height: style.Px(12), TextColor: ThemeSecondaryText(), NoShrink: true}
+					})
+				in := ui.TextInput(querySig).
+					Placeholder(locale.T("sidePreviewFindInPage")).
+					OnTextKey(func(k ui.TextKey) bool {
+						_, activeTab := readSnap()
+						if activeTab == nil {
+							activeTab = curTab
+						}
+						switch k.Key {
+						case ui.KeyEnter:
+							stepPreviewFind(s, activeTab, k.Mods&ui.Shift != 0)
+							return true
+						case ui.KeyEscape:
+							closePreviewFind(s, activeTab)
+							return true
+						}
+						return false
+					})
+				in.Key(fmt.Sprintf("preview-find-input-%p-%d", curTab.owner, curTab.tabID)).
+					Label(locale.T("sidePreviewFindInPage")).
+					Style(func() ui.Style {
+						return ui.Style{
+							FontSize:         uiFont(TypeFootnote),
+							TextColor:        ThemePrimaryText(),
+							PlaceholderColor: ThemeTertiaryText(),
+							Background:       style.Transparent,
+							Borders:          style.Pad(0),
+							Padding:          style.Pad(0),
+							Grow:             1,
+							MinWidth:         style.Px(0),
+						}
+					}).
+					AutoFocus()
+				ui.Watch(querySig.Get, func(q, prev string) {
+					if q == prev || q == lastSyncedQuery {
+						return
+					}
+					lastSyncedQuery = q
+					_, activeTab := readSnap()
+					if activeTab == nil {
+						activeTab = curTab
+					}
+					setPreviewFindQuery(s, activeTab, q)
+				})
+				ui.Effect(func() {
+					latest, activeTab := readSnap()
+					if latest.findQuery != lastSyncedQuery {
+						lastSyncedQuery = latest.findQuery
+						if querySig.Peek() != latest.findQuery {
+							querySig.Set(latest.findQuery)
+						}
+					}
+					if latest.findFocusPending && activeTab != nil {
+						in.Focus()
+						previewMu.Lock()
+						if current := previewStateForTokenLocked(s, latest.token); current != nil {
+							current.findFocusPending = false
+						}
+						previewMu.Unlock()
+					}
+				})
+				ui.Show(func() bool {
+					latest, _ := readSnap()
+					return previewFindCounterText(latest.findQuery, latest.findIndex, latest.findTotal) != ""
+				}, func() {
+					ui.Text(func() string {
+						latest, _ := readSnap()
+						return previewFindCounterText(latest.findQuery, latest.findIndex, latest.findTotal)
+					}).Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true}
+					})
+				})
+				IconButton(IconButtonProps{
+					Key:     "preview-find-prev-btn",
+					Icon:    IconArrowUp(),
+					Label:   locale.T("sidePreviewFindPrev"),
+					Tooltip: locale.T("sidePreviewFindPrevTip", "keys", shortcutDisplay("⇧↩")),
+					Size:    ControlSM,
+					Variant: ButtonGhost,
+					OnClick: func() {
+						_, activeTab := readSnap()
+						if activeTab == nil {
+							activeTab = curTab
+						}
+						stepPreviewFind(s, activeTab, true)
+					},
+				}).Style(ui.Style{NoShrink: true})
+				IconButton(IconButtonProps{
+					Key:     "preview-find-next-btn",
+					Icon:    IconChevronDown(),
+					Label:   locale.T("sidePreviewFindNext"),
+					Tooltip: locale.T("sidePreviewFindNextTip", "keys", shortcutDisplay("↩")),
+					Size:    ControlSM,
+					Variant: ButtonGhost,
+					OnClick: func() {
+						_, activeTab := readSnap()
+						if activeTab == nil {
+							activeTab = curTab
+						}
+						stepPreviewFind(s, activeTab, false)
+					},
+				}).Style(ui.Style{NoShrink: true})
+				IconButton(IconButtonProps{
+					Key:     "preview-find-close-btn",
+					Icon:    IconX(),
+					Label:   locale.T("sidePreviewFindClose"),
+					Tooltip: locale.T("sidePreviewFindCloseTip"),
+					Size:    ControlSM,
+					Variant: ButtonGhost,
+					OnClick: func() {
+						_, activeTab := readSnap()
+						if activeTab == nil {
+							activeTab = curTab
+						}
+						closePreviewFind(s, activeTab)
+					},
+				}).Style(ui.Style{NoShrink: true})
 			})
-			// TODO(mygo 1.0): .Shortcut is not in 1.0: see docs/ui/migration.md
-			if !composing && in.Shortcut(0, ui.KeyEscape) {
-				closePreviewFind(s, st)
-			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if counter := previewFindCounterText(snap.findQuery, snap.findIndex, snap.findTotal); counter != "" {
-				ui.Text(counter).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
-			}
-			IconButton(IconButtonProps{
-				Key:     "preview-find-prev-btn",
-				Icon:    IconArrowUp(),
-				Label:   locale.T("sidePreviewFindPrev"),
-				Tooltip: locale.T("sidePreviewFindPrevTip", "keys", shortcutDisplay("⇧↩")),
-				Size:    ControlSM,
-				Variant: ButtonGhost,
-				OnClick: func() {
-					stepPreviewFind(s, st, true)
-				},
-			}).Style(ui.Style{NoShrink: true})
-			IconButton(IconButtonProps{
-				Key:     "preview-find-next-btn",
-				Icon:    IconChevronDown(),
-				Label:   locale.T("sidePreviewFindNext"),
-				Tooltip: locale.T("sidePreviewFindNextTip", "keys", shortcutDisplay("↩")),
-				Size:    ControlSM,
-				Variant: ButtonGhost,
-				OnClick: func() {
-					stepPreviewFind(s, st, false)
-				},
-			}).Style(ui.Style{NoShrink: true})
-			IconButton(IconButtonProps{
-				Key:     "preview-find-close-btn",
-				Icon:    IconX(),
-				Label:   locale.T("sidePreviewFindClose"),
-				Tooltip: locale.T("sidePreviewFindCloseTip"),
-				Size:    ControlSM,
-				Variant: ButtonGhost,
-				OnClick: func() {
-					closePreviewFind(s, st)
-				},
-			}).Style(ui.Style{NoShrink: true})
-		})
+	})
 }

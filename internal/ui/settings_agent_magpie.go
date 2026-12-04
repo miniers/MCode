@@ -540,34 +540,37 @@ func magpieAgentRouteValue(st *SettingsState, agent string) (value string, known
 type magpieAgentRouteControl struct{ agent string }
 
 func (r magpieAgentRouteControl) render(st *SettingsState, s setting) {
-	_, known := magpieAgentRouteValue(st, r.agent)
-	st.mu.Lock()
-	state := st.agentMagpieFor(r.agent)
-	snapshot := state.setting
-	defaultErr := state.defaultErr
-	st.mu.Unlock()
-	endpoints, _, loaded, _, _ := magpieEndpointsFor(st, r.agent)
 	ui.Column().Key(s.ID).Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space1}).Children(func() {
 		ui.Row().Key(s.ID + "-mode").Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).Children(func() {
 			titleEl := ui.Text(s.Title).
-				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1, Grow: 1})
+				Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1, Grow: 1}
+				})
 			if h := settingHint(s.ID); h != "" {
 				titleEl.Tooltip(h)
 			}
 			magpieAgentRouteChoice(r.agent).render(st, setting{ID: s.ID + "-choice", Title: magpieAgentRouteLabel(s.Title)})
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if !loaded && !known {
-			ui.Text(locale.T("setExtLoadingEllipsis")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-		}
-		if loaded {
-			renderMagpieAgentDefaultPicker(st, r.agent, endpoints, snapshot)
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if defaultErr != "" {
-			ui.Text(defaultErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-		}
-		renderMagpieAgentRouteExtras(st, r.agent)
+		ui.Dynamic(func() {
+			st.track()
+			_, known := magpieAgentRouteValue(st, r.agent)
+			st.mu.Lock()
+			state := st.agentMagpieFor(r.agent)
+			snapshot := state.setting
+			defaultErr := state.defaultErr
+			st.mu.Unlock()
+			endpoints, _, loaded, _, _ := magpieEndpointsFor(st, r.agent)
+			if !loaded && !known {
+				ui.Text(locale.T("setExtLoadingEllipsis")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+			}
+			if loaded {
+				renderMagpieAgentDefaultPicker(st, r.agent, endpoints, snapshot)
+			}
+			if defaultErr != "" {
+				ui.Text(defaultErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+			}
+			renderMagpieAgentRouteExtras(st, r.agent)
+		})
 	})
 }
 
@@ -607,11 +610,17 @@ func renderMagpieAgentRouteExtras(st *SettingsState, agent string) {
 	if known && agentMagpieModeOf(setting) == agentMagpieModeGlobal {
 		renderAgentMagpieGlobalStatus(st, agent, setting.Global, globalErr)
 	}
+	if !confirmOpen {
+		modalDragReset("agent-magpie-route-global-" + agent)
+		return
+	}
+	openSig := ui.NewSignal(true)
 	body, detail := agentMagpieGlobalConfirmCopy(setting)
 	RenderConfirmDialog(ConfirmDialog{
-		Key: "agent-magpie-route-global-" + agent, Open: confirmOpen, Tone: ConfirmSafe,
+		Key: "agent-magpie-route-global-" + agent, Open: openSig, Tone: ConfirmSafe,
 		Title: locale.T("setExtMagpieGlobalConfirmTitle"), Body: body, Detail: detail, ConfirmLabel: locale.T("setExtMagpieGlobalConfirmBtn"),
 		OnConfirm: func() {
+			openSig.Set(false)
 			st.setAgentMagpieConfirm(agent, false)
 			// 确认框可能与勾选变化交错：没有勾选时写全局配置没有意义。
 			if !magpieAgentRouteHasModels(st, agent) {
@@ -619,7 +628,10 @@ func renderMagpieAgentRouteExtras(st *SettingsState, agent string) {
 			}
 			st.setAgentMagpieMode(agent, agentMagpieModeGlobal)
 		},
-		OnCancel: func() { st.setAgentMagpieConfirm(agent, false) },
+		OnCancel: func() {
+			openSig.Set(false)
+			st.setAgentMagpieConfirm(agent, false)
+		},
 	})
 }
 
@@ -784,42 +796,29 @@ func renderAgentMagpieGlobalStatus(st *SettingsState, agent string, g AgentMagpi
 		statusColor = ThemeDanger()
 	}
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if statusText != "" {
 		ui.Text(statusText).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: statusColor, Padding: style.Pad(
-
-				Space0, settingsRowPadX)})
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: statusColor, Padding: style.Pad(Space0, settingsRowPadX)})
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if actionErr != "" {
 		ui.Text(locale.T("setExtActionFailed", "err", actionErr)).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: style.Pad(
-
-				Space0, settingsRowPadX)})
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: style.Pad(Space0, settingsRowPadX)})
 	}
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if state == "drifted" {
 		ui.Row().Key("row-agent-magpie-global-actions-" + agent).
 			Style(ui.Style{Padding: style.Pad(Space0, settingsRowPadX), Gap: Space3, Align: style.Center}).
 			Children(func() {
+				pressed := motionPressScale(true)
 				reapplyLabel := locale.T("setExtMagpieGlobalReapply")
 				reapply := ui.ButtonBase().Key("btn-agent-magpie-reapply-" + agent).
 					Label(reapplyLabel).
-					Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-						Space1, Space4)})
-				{
-					// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-					scale := motionPressScale(reapply, "button-press-scale", reapply.Pressed())
-					// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-					reapply.Scale(scale, scale)
-				}
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-				if reapply.Hovered() {
-					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					reapply.Background(ThemeHover())
-				}
+					Style(func() ui.Style {
+						return ui.Style{
+							Radius: RadiusSM, Padding: style.Pad(Space1, Space4),
+							Hover: &ui.Style{Background: ThemeHover()}, Pressed: &pressed,
+						}.With(motionPressScale(false))
+					})
 				reapply.OnClick(func() {
 					st.runAgentMagpieGlobalAction(agent, "reapply")
 				})
@@ -831,18 +830,12 @@ func renderAgentMagpieGlobalStatus(st *SettingsState, agent string, g AgentMagpi
 				keepLabel := locale.T("setExtMagpieGlobalKeep")
 				keep := ui.ButtonBase().Key("btn-agent-magpie-keep-" + agent).
 					Label(keepLabel).
-					Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-						Space1, Space4), Background: ThemeHover()})
-				{
-					// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-					scale := motionPressScale(keep, "button-press-scale", keep.Pressed())
-					keep.Scale(scale, scale)
-				}
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-				if keep.Hovered() {
-					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					keep.Background(ThemeOverlay(0.12))
-				}
+					Style(func() ui.Style {
+						return ui.Style{
+							Radius: RadiusSM, Padding: style.Pad(Space1, Space4), Background: ThemeHover(),
+							Hover: &ui.Style{Background: ThemeOverlay(0.12)}, Pressed: &pressed,
+						}.With(motionPressScale(false))
+					})
 				keep.OnClick(func() {
 					st.runAgentMagpieGlobalAction(agent, "keep")
 				})
@@ -853,7 +846,6 @@ func renderAgentMagpieGlobalStatus(st *SettingsState, agent string, g AgentMagpi
 			})
 	}
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if managed := strings.TrimSpace(g.ManagedPath); managed != "" {
 		ui.Text(locale.T("setExtMagpieGlobalManaged", "path", managed)).
 			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning(), Padding: style.Pad(

@@ -225,10 +225,6 @@ func (logRetentionControl) reset(cfg *config.Config) {
 }
 
 func renderLogRetentionControl(st *SettingsState) {
-	st.cfgMu.Lock()
-	days := st.cfg.Retention.LogRetentionDays()
-	st.cfgMu.Unlock()
-
 	offLabel := locale.T("setPageOff")
 	options := []string{
 		offLabel,
@@ -237,9 +233,18 @@ func renderLogRetentionControl(st *SettingsState) {
 		locale.T("setPageDaysCount", "count", 180),
 		locale.T("setPageDaysCount", "count", 365),
 	}
-	curOpt := offLabel
+	readOpt := func() (int, string) {
+		st.track()
+		st.cfgMu.Lock()
+		days := st.cfg.Retention.LogRetentionDays()
+		st.cfgMu.Unlock()
+		if days > 0 {
+			return days, locale.T("setPageDaysCount", "count", days)
+		}
+		return 0, offLabel
+	}
+	days, curOpt := readOpt()
 	if days > 0 {
-		curOpt = locale.T("setPageDaysCount", "count", days)
 		known := false
 		for _, opt := range options {
 			if opt == curOpt {
@@ -251,19 +256,27 @@ func renderLogRetentionControl(st *SettingsState) {
 			options = append(options, curOpt)
 		}
 	}
-	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep curOpt in a *ui.Signal and pass it
-	sel := ui.Select(&curOpt, options).Key("sel-log-retention-days").
+	curSig := ui.NewSignal(curOpt)
+	ui.Watch(func() string {
+		_, opt := readOpt()
+		return opt
+	}, func(next, _ string) {
+		curSig.Set(next)
+	})
+	ui.Select(curSig, options).Key("sel-log-retention-days").
 		Label(locale.T("setPageConvLogRetention")).Style(ui.Style{MinWidth: s.Px(settingsFieldWidth), MaxWidth: 180})
-	// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-	if sel.Changed() {
+	ui.Watch(curSig.Get, func(next, _ string) {
 		val := 0
-		if curOpt != offLabel {
-			fmt.Sscanf(curOpt, "%d", &val)
+		if next != offLabel {
+			fmt.Sscanf(next, "%d", &val)
 		}
-		if val != days {
+		st.cfgMu.Lock()
+		curDays := st.cfg.Retention.LogRetentionDays()
+		st.cfgMu.Unlock()
+		if val != curDays {
 			commitSettingsControl(st, func(cfg *config.Config) {
 				cfg.Retention.LogDays = &val
 			})
 		}
-	}
+	})
 }

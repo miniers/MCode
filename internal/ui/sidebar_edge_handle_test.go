@@ -55,9 +55,9 @@ func TestSidebarEdgeHandleDrag(t *testing.T) {
 
 	// 未达阈值的拖拽不展开。
 	x, y := r.X+2, r.Y+r.H/2
-	tt.Press(x, y)
-	tt.Move(x+10, y)
-	tt.Release(x+10, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 10, Y: y})
+	tt.Release(ui.Point{X: x + 10, Y: y})
 	tt.Frame()
 	s.mu.Lock()
 	collapsed := s.sidebarCollapsed
@@ -67,9 +67,9 @@ func TestSidebarEdgeHandleDrag(t *testing.T) {
 	}
 
 	// 超过阈值的拖拽展开侧边栏。
-	tt.Press(x, y)
-	tt.Move(x+30, y)
-	tt.Release(x+30, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 30, Y: y})
+	tt.Release(ui.Point{X: x + 30, Y: y})
 	tt.Frame()
 	s.mu.Lock()
 	collapsed = s.sidebarCollapsed

@@ -85,7 +85,7 @@ func assertUnfoldMotionAnimates(t *testing.T, tt *ui.Tester, toggleText, topText
 	if math.Abs(float64(done-settled)) > 0.5 {
 		t.Fatalf("动画结束后距离应等于最终高度：done=%v settled=%v", done, settled)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("动画结束后不应再请求下一帧")
 	}
 }
@@ -95,7 +95,7 @@ func assertUnfoldMotionReduced(t *testing.T, tt *ui.Tester, toggleText, topText,
 	collapsed := unfoldMotionDistance(t, tt, topText, bottomText)
 	clickText(t, tt, toggleText)
 	start := unfoldMotionDistance(t, tt, topText, bottomText)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("减少动效开启时点击展开后不应有待画帧")
 	}
 

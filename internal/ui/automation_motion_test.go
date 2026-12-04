@@ -71,34 +71,36 @@ func TestAutomationMotionReduceMotion(t *testing.T) {
 			s := &chatState{client: NewFakeClient()}
 			as := getAutomationState(s)
 			runs := []AutomationRun{{ID: "r1", Status: "running", StartedAt: time.Now()}}
-			tab := 0
-			open := ""
+			tab := ui.NewSignal(0)
+			open := ui.NewSignal("")
 			tt := ui.NewTesterWith(func() {
-				if tab == 0 {
+				ui.Show(func() bool { return tab.Get() == 0 }, func() {
 					LoadingIndicator("automation-motion-loading", "运行中", IconSM)
-				} else {
-					renderAutomationRunHistory(s, as, false, "a", 0, false, false, "", runs, nil, nil, open)
-				}
-			}, 1000, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+				}, func() {
+					ui.Dynamic(func() {
+						renderAutomationRunHistory(s, as, false, "a", 0, false, false, "", runs, nil, nil, open.Get())
+					})
+				})
+			}, 1000, 800, ui.TesterOptions{ReduceMotion: reduced})
 			tt.Frame()
 			if !tt.HasText("运行中") {
 				t.Fatal("运行状态不可见")
 			}
-			if reduced && tt.FramePending() {
-				t.Fatalf("加载续帧状态错误：%v", tt.FramePending())
+			if reduced && tt.FrameRequested() {
+				t.Fatalf("加载续帧状态错误：%v", tt.FrameRequested())
 			}
-			tab = 1
+			tab.Set(1)
 			tt.Frame()
-			open = "r1"
+			open.Set("r1")
 			tt.Frame()
-			if !reduced && !tt.FramePending() {
+			if !reduced && !tt.FrameRequested() {
 				t.Fatal("普通模式切换详情应有动效")
 			}
 			tt.Frame()
 			if !tt.HasText("运行中") {
 				t.Fatal("详情状态不可见")
 			}
-			if reduced && tt.FramePending() {
+			if reduced && tt.FrameRequested() {
 				t.Fatal("减少动效时切换后仍续帧")
 			}
 		})

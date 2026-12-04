@@ -950,7 +950,7 @@ func TestGlobalInstructionsEditor_MotionSettles(t *testing.T) {
 		renderSettingsWindow(st)
 	}, 1200, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("静止状态下不应请求下一帧")
 	}
 
@@ -960,7 +960,7 @@ func TestGlobalInstructionsEditor_MotionSettles(t *testing.T) {
 	waitFor(t, tt, func() bool { return st.globalInstructionsEditor.open })
 	tt.Advance(DurSlow + 2*time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("弹窗打开动画结束后不应继续请求下一帧")
 	}
 
@@ -970,7 +970,7 @@ func TestGlobalInstructionsEditor_MotionSettles(t *testing.T) {
 	waitFor(t, tt, func() bool { return !st.globalInstructionsEditor.open })
 	tt.Advance(DurSnap + 2*time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("弹窗关闭动画结束后不应继续请求下一帧")
 	}
 }

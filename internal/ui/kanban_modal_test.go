@@ -11,7 +11,7 @@ import (
 )
 
 func TestKanbanHeaderButtonsStayWithinWindow(t *testing.T) {
-	for _, size := range []struct{ width, height int }{{840, 520}, {1140, 720}, {1440, 900}} {
+	for _, size := range []struct{ width, height float32 }{{840, 520}, {1140, 720}, {1440, 900}} {
 		for _, view := range []string{config.KanbanViewKanban, config.KanbanViewList, kanbanViewAutomations} {
 			t.Run(fmt.Sprintf("%dx%d/%s", size.width, size.height, view), func(t *testing.T) {
 				state, root := buildTasksRoot(nil, WithTasksWindowMode("tasks"))

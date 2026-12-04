@@ -8,12 +8,11 @@ import (
 	"mcode/internal/locale"
 )
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 type settingsWindowEntry struct {
 	win      *mygo.Window
 	owner    *chatState
 	state    *SettingsState
-	services ui.Services
+	ctx      *ui.Context
 	visitors map[*chatState]bool
 }
 
@@ -193,8 +192,7 @@ func openSettingsWindowNative(owner *chatState, page string) *mygo.Window {
 				c := ui.Current()
 				applyAppTheme()
 				settingsWindowMu.Lock()
-				// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-				entry.services = c.Services()
+				entry.ctx = c
 				settingsWindowMu.Unlock()
 				renderSettingsWindow(st)
 			}),
@@ -213,8 +211,7 @@ func openSettingsWindowNative(owner *chatState, page string) *mygo.Window {
 			if settingsWindow == entry {
 				settingsWindow = nil
 			}
-			// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-			entry.services = ui.Services{}
+			entry.ctx = nil
 			settingsWindowMu.Unlock()
 			st.Close()
 			for visitor := range entry.visitors {
@@ -226,14 +223,9 @@ func openSettingsWindowNative(owner *chatState, page string) *mygo.Window {
 }
 
 func invalidateSettingsWindow(st *SettingsState) {
-	settingsWindowMu.Lock()
-	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-	var services ui.Services
-	if settingsWindow != nil && settingsWindow.state == st {
-		services = settingsWindow.services
+	if st != nil {
+		st.rev.bump()
 	}
-	settingsWindowMu.Unlock()
-	services.Invalidate()
 }
 
 func closeSettingsWindowForOwner(owner *chatState) bool {

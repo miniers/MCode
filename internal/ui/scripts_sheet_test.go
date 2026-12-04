@@ -386,7 +386,10 @@ func TestScriptsSheetAccordionAndReorder(t *testing.T) {
 		return !st.loading && len(st.rows) == 2
 	})
 
-	tt := ui.NewTester(func() { renderSettingsScriptsSheet(s) }, 1000, 800)
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderSettingsScriptsSheet(s)
+	}, 1000, 800)
 	tt.Advance(DurSlow + 100*time.Millisecond)
 	tt.Frame()
 
@@ -407,7 +410,7 @@ func TestScriptsSheetAccordionAndReorder(t *testing.T) {
 	}
 	tt.Advance(DurBase + 100*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("展开动画结束后不应继续请求下一帧")
 	}
 
@@ -424,7 +427,7 @@ func TestScriptsSheetAccordionAndReorder(t *testing.T) {
 	}
 	tt.Advance(DurBase + 100*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("切换展开行动画结束后不应继续请求下一帧")
 	}
 	if got := countExactText(tt.Texts(), "新建 worktree 时运行"); got != 1 {
@@ -442,12 +445,12 @@ func TestScriptsSheetAccordionAndReorder(t *testing.T) {
 	}
 	fx, fy := from.X+from.W/2, from.Y+from.H/2
 	tx, ty := to.X+to.W/2, to.Y+to.H/2
-	tt.Press(fx, fy)
+	tt.PressButton(ui.Point{X: fx, Y: fy}, 0, 1)
 	for step := 1; step <= 4; step++ {
 		frac := float32(step) / 4
-		tt.Move(fx+(tx-fx)*frac, fy+(ty-fy)*frac)
+		tt.MoveTo(ui.Point{X: fx + (tx-fx)*frac, Y: fy + (ty-fy)*frac})
 	}
-	tt.Release(tx, ty)
+	tt.ReleaseButton(ui.Point{X: tx, Y: ty}, 0)
 	tt.Frame()
 
 	st.mu.Lock()
@@ -473,7 +476,7 @@ func TestScriptsSheetAccordionAndReorder(t *testing.T) {
 	}
 	tt.Advance(DurSlow + 100*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("添加展开动画结束后不应继续请求下一帧")
 	}
 
@@ -531,7 +534,10 @@ func TestScriptsSheetDesignFidelity(t *testing.T) {
 		return !st.loading && len(st.rows) == 1
 	})
 
-	tt := ui.NewTester(func() { renderSettingsScriptsSheet(s) }, 1000, 800)
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderSettingsScriptsSheet(s)
+	}, 1000, 800)
 	tt.Advance(DurSlow + 100*time.Millisecond)
 	tt.Frame()
 
@@ -549,7 +555,7 @@ func TestScriptsSheetDesignFidelity(t *testing.T) {
 	}
 	tt.Advance(DurSlow + 100*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("展开动画结束后不应继续请求下一帧")
 	}
 
@@ -571,6 +577,7 @@ func TestScriptsSheetDesignFidelity(t *testing.T) {
 	st.mu.Lock()
 	st.rows[1].name = ""
 	st.mu.Unlock()
+	invalidateScriptsSheet(s, true)
 	tt.Frame()
 	if !tt.HasText("脚本名称不能为空") {
 		t.Fatalf("名称留空时应显示「脚本名称不能为空」: %v", tt.Texts())
@@ -594,7 +601,7 @@ func TestScriptsSheetDesignFidelity(t *testing.T) {
 	}
 	tt.Advance(DurSlow + 100*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("关闭确认框后动画结束不应继续请求下一帧")
 	}
 }

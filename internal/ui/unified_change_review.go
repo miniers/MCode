@@ -771,8 +771,8 @@ type changeReviewApprovalAction struct {
 	Label    string
 	Variant  ButtonVariant
 	Size     float32
-	Disabled bool
-	Loading  bool
+	Disabled func() bool
+	Loading  func() bool
 	Tooltip  string
 	OnClick  func()
 }
@@ -782,7 +782,7 @@ type changeReviewApprovalBarOpts struct {
 	FeedbackKey         string
 	FeedbackLabel       string
 	FeedbackPlaceholder string
-	Feedback            *string
+	Feedback            *ui.Signal[string]
 	ErrorText           string
 	Busy                bool
 	BusyKey             string
@@ -799,14 +799,7 @@ func renderChangeReviewApprovalBar(key string, opts changeReviewApprovalBarOpts)
 			0), Gap: Space3}).
 		Children(func() {
 			if opts.ShowFeedback && opts.Feedback != nil {
-				// TODO(mygo 1.0): 等待 swarm.go / kanban_detail.go 迁移
-				feedbackSig := ui.NewSignal(*opts.Feedback)
-				ui.Watch(feedbackSig.Get, func(v, _ string) {
-					if opts.Feedback != nil {
-						*opts.Feedback = v
-					}
-				})
-				in := ui.TextInput(feedbackSig)
+				in := ui.TextInput(opts.Feedback)
 				if opts.FeedbackPlaceholder != "" {
 					in = in.Placeholder(opts.FeedbackPlaceholder)
 				}
@@ -851,8 +844,8 @@ func renderChangeReviewApprovalBar(key string, opts changeReviewApprovalBarOpts)
 						Label:    cur.Label,
 						Variant:  cur.Variant,
 						Size:     cur.Size,
-						Disabled: func() bool { return cur.Disabled }, // TODO(mygo 1.0): 等待 swarm.go / kanban_detail.go 迁移
-						Loading:  func() bool { return cur.Loading },  // TODO(mygo 1.0): 等待 swarm.go / kanban_detail.go 迁移
+						Disabled: cur.Disabled,
+						Loading:  cur.Loading,
 						Tooltip:  cur.Tooltip,
 						OnClick:  cur.OnClick,
 					})

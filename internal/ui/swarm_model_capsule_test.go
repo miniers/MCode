@@ -155,7 +155,7 @@ func TestSwarmModelCapsule_PairEditorLeadSelection(t *testing.T) {
 	if !ok {
 		t.Fatal("pair editor must be visible")
 	}
-	tt.Scroll(title.X+100, title.Y+60, 0, 10000)
+	tt.Scroll(ui.Point{X: title.X + 100, Y: title.Y + 60}, 0, 10000)
 	tt.Frame()
 
 	if err := tt.Click("保存"); err != nil {
@@ -221,7 +221,7 @@ func TestSwarmModelCapsule_TierMappingOverride(t *testing.T) {
 	if !ok {
 		t.Fatal("pair editor must be visible after picking tier model")
 	}
-	tt.Scroll(title.X+100, title.Y+60, 0, 10000)
+	tt.Scroll(ui.Point{X: title.X + 100, Y: title.Y + 60}, 0, 10000)
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("click '保存' failed: %v", err)
@@ -440,7 +440,7 @@ func TestSwarmPairEditor_StaysOpenAfterNestedPick(t *testing.T) {
 	if !ok {
 		t.Fatal("pair editor title must be visible")
 	}
-	tt.Scroll(title.X+100, title.Y+60, 0, 10000)
+	tt.Scroll(ui.Point{X: title.X + 100, Y: title.Y + 60}, 0, 10000)
 	tt.Frame()
 
 	if err := tt.Click("保存"); err != nil {

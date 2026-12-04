@@ -45,7 +45,7 @@ func flyoutHostWindow(host *ui.Context) *mygo.Window {
 	}
 	settingsWindowMu.Lock()
 	var w *mygo.Window
-	if settingsWindow != nil && settingsWindow.services == host {
+	if settingsWindow != nil && settingsWindow.ctx == host {
 		w = settingsWindow.win
 	}
 	settingsWindowMu.Unlock()

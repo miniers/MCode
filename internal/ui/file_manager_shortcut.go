@@ -66,23 +66,24 @@ func fileManagerQuickLookSelected(s *chatState) bool {
 		fileManagerMu.Unlock()
 		return false
 	}
-	outline := fileTreeActiveOutlineLocked(tree)
-	selected := tree.selected
-	selection := &tree.selection
-	if tree.onlyChanged {
-		selected = tree.changedSelected
-		selection = &tree.changedSelection
-	}
+	selection, selectedKey, selectedPtr := fileTreeActiveSelectionLocked(tree)
+	selected := *selectedPtr
+	visible := fileTreeVisiblePathsLocked(tree)
 	var entry FileEntry
 	var found bool
-	if selected >= 0 && selected < outline.Rows() {
-		path := outline.Item(selected)
-		if selection.Has(path) {
+	if selectedKey != nil {
+		if path := selectedKey.Peek(); path != "" && selection.PeekHas(path) {
 			entry, found = tree.entries[path]
 		}
 	}
-	if !found && selection.Len() == 1 {
-		for path := range selection.All() {
+	if !found && selected >= 0 && selected < len(visible) {
+		path := visible[selected]
+		if selection.PeekHas(path) {
+			entry, found = tree.entries[path]
+		}
+	}
+	if !found && selection.PeekLen() == 1 {
+		for _, path := range selection.PeekKeys() {
 			entry, found = tree.entries[path]
 			break
 		}
@@ -182,15 +183,15 @@ func fileTreeCopyPathsTargets(s *chatState) (threadID string, relPaths []string,
 		fileManagerMu.Unlock()
 		return threadID, nil, nil
 	}
-	outline, selection, _, _ := fileTreeActiveViewsLocked(tree)
-	for row := 0; row < outline.Rows(); row++ {
-		path := outline.Item(row)
-		if selection.Has(path) {
+	selection, _, _ := fileTreeActiveSelectionLocked(tree)
+	visible := fileTreeVisiblePathsLocked(tree)
+	for _, path := range visible {
+		if selection.PeekHas(path) {
 			relPaths = append(relPaths, path)
 		}
 	}
-	if len(relPaths) == 0 && outline.Rows() == 0 && selection.Len() > 0 {
-		for path := range selection.All() {
+	if len(relPaths) == 0 && len(visible) == 0 && selection.PeekLen() > 0 {
+		for _, path := range selection.PeekKeys() {
 			relPaths = append(relPaths, path)
 		}
 		slices.Sort(relPaths)

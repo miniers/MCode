@@ -44,9 +44,9 @@ func TestKanbanDetailHandleDragAndKeyboard(t *testing.T) {
 		t.Fatal("找不到手柄")
 	}
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
-	tt.Move(x-40, y)
-	tt.Release(x-40, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x - 40, Y: y})
+	tt.Release(ui.Point{X: x - 40, Y: y})
 	if ks.detailWidth != 520 || ks.detailTaskID != "task" {
 		t.Fatalf("拖动后状态: %v %q", ks.detailWidth, ks.detailTaskID)
 	}

@@ -1046,20 +1046,27 @@ func renderFileManagerDiscardDialog(s *chatState) {
 	}
 	fileManagerMu.Unlock()
 	if !dc.open {
-		RenderConfirmDialog(ConfirmDialog{Key: modalDragFileManagerDiscard, Open: false})
+		RenderConfirmDialog(ConfirmDialog{Key: modalDragFileManagerDiscard})
 		return
 	}
+	openSig := ui.NewSignal(true)
 	RenderConfirmDialog(ConfirmDialog{
 		Key:             modalDragFileManagerDiscard,
-		Open:            true,
+		Open:            openSig,
 		Tone:            ConfirmDanger,
 		Title:           locale.T("sideFileDiscardTitle"),
 		Body:            body,
 		ConfirmLabel:    locale.T("sideFileDiscardConfirm"),
 		CancelLabel:     locale.T("commonCancel"),
 		CancelAutoFocus: true,
-		OnConfirm:       func() { s.confirmDiscardFileManagerTabs() },
-		OnCancel:        func() { s.cancelDiscardFileManagerTabs() },
+		OnConfirm: func() {
+			openSig.Set(false)
+			s.confirmDiscardFileManagerTabs()
+		},
+		OnCancel: func() {
+			openSig.Set(false)
+			s.cancelDiscardFileManagerTabs()
+		},
 	})
 }
 

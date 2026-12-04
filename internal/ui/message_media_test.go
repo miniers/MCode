@@ -7,8 +7,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // fakeMediaReader 只实现 messageMediaReader；嵌入的 Client 为 nil，仅用来满足赋给
@@ -59,8 +57,7 @@ func TestMessageMediaStatusLifecycle(t *testing.T) {
 
 	reader := &fakeMediaReader{err: errors.New("网络中断")}
 	s := &chatState{client: reader}
-	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-	prefetchMessageMedia(ui.Services{}, s, threadID, messageID, mediaID, "thumb")
+	prefetchMessageMedia(s, threadID, messageID, mediaID, "thumb")
 	waitForMediaState(t, threadID, messageID, mediaID, messageMediaFailed)
 
 	if state, errText := messageMediaStatus(threadID, messageID, mediaID, "thumb"); state != messageMediaFailed || !strings.Contains(errText, "网络中断") {
@@ -68,12 +65,12 @@ func TestMessageMediaStatusLifecycle(t *testing.T) {
 	}
 
 	// 失败后保持缓存，重复 prefetch 不应再发起读取。
-	prefetchMessageMedia(ui.Services{}, s, threadID, messageID, mediaID, "thumb")
+	prefetchMessageMedia(s, threadID, messageID, mediaID, "thumb")
 	if got := reader.count.Load(); got != 1 {
 		t.Fatalf("失败后不应重试，读取次数 = %d", got)
 	}
 
-	retryMessageMedia(ui.Services{}, threadID, messageID, mediaID, "thumb")
+	retryMessageMedia(nil, threadID, messageID, mediaID, "thumb")
 	if state, _ := messageMediaStatus(threadID, messageID, mediaID, "thumb"); state != messageMediaLoading {
 		t.Fatalf("重试后应回到加载中，实际 %v", state)
 	}
@@ -92,8 +89,7 @@ func TestMessageMediaDecodeFailure(t *testing.T) {
 
 	reader := &fakeMediaReader{mime: "image/png", data: []byte("not an image")}
 	s := &chatState{client: reader}
-	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-	prefetchMessageMedia(ui.Services{}, s, threadID, messageID, mediaID, "thumb")
+	prefetchMessageMedia(s, threadID, messageID, mediaID, "thumb")
 	waitForMediaState(t, threadID, messageID, mediaID, messageMediaFailed)
 
 	if errText := mustMediaErrorText(t, threadID, messageID, mediaID); errText == "" {

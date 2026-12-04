@@ -115,7 +115,7 @@ func TestKanbanDetailEditFailureDoesNotRetry(t *testing.T) {
 	}
 	waitFor(t, tt, func() bool { return tt.Focused("任务标题") })
 	tt.Type("保留的输入")
-	tt.ClickAt(850, 650)
+	tt.ClickAt(ui.Point{X: 850, Y: 650})
 	waitFor(t, tt, func() bool {
 		fake.mu.Lock()
 		defer fake.mu.Unlock()
@@ -145,13 +145,13 @@ func TestKanbanDetailEmptyTitleCancelsOnBlur(t *testing.T) {
 	}
 	waitFor(t, tt, func() bool { return tt.Focused("任务标题") })
 	tt.Key(0, ui.KeyBackspace)
-	tt.ClickAt(850, 650)
+	tt.ClickAt(ui.Point{X: 850, Y: 650})
 	for i := 0; i < 5; i++ {
 		tt.Frame()
 	}
 	ks := getKanbanState(s)
-	if ks.detailEditField != "" || ks.detailEditHadFocus || !tt.HasText(task.Title) || len(fake.updateCalls) != 0 || tt.FramePending() {
-		t.Fatalf("空标题未取消: field=%q focus=%v calls=%d pending=%v", ks.detailEditField, ks.detailEditHadFocus, len(fake.updateCalls), tt.FramePending())
+	if ks.detailEditField != "" || ks.detailEditHadFocus || !tt.HasText(task.Title) || len(fake.updateCalls) != 0 || tt.FrameRequested() {
+		t.Fatalf("空标题未取消: field=%q focus=%v calls=%d pending=%v", ks.detailEditField, ks.detailEditHadFocus, len(fake.updateCalls), tt.FrameRequested())
 	}
 }
 
@@ -321,7 +321,8 @@ func TestKanbanDoneTaskDeleteConfirmCallsClient(t *testing.T) {
 	kanbanMu.Lock()
 	ks.doneExpanded = true
 	kanbanMu.Unlock()
-	tt.SetSize(2400, 1000)
+	s.invalidate()
+	tt.Resize(2400, 1000)
 	waitFor(t, tt, func() bool { return tt.HasText(task.Title) })
 	hoverKanbanCard(t, tt, task.Title)
 	if _, ok := tt.Find("kanban-task-" + task.ID + "-more"); !ok {

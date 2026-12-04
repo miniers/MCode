@@ -136,7 +136,7 @@ func TestComposer_HeroFitsNarrowViewport(t *testing.T) {
 			ui.Column().Key("hero-host").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center}).Children(func() {
 				renderComposer(s)
 			})
-		}, width, 500)
+		}, float32(width), 500)
 		rect, ok := tt.Find("消息输入框")
 		wantWidth := min(float32(width-40), composerDockMaxWidth)
 		if !ok || rect.X < 0 || rect.X+rect.W > float32(width) || rect.W != wantWidth {

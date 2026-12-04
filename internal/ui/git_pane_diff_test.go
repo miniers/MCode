@@ -211,7 +211,7 @@ func hoverGitDiffHunk(t *testing.T, tt *ui.Tester, ps *gitPaneState) {
 	if !ok {
 		t.Fatal("缺少差异视图")
 	}
-	tt.Move(r.X+200, r.Y+float32(d.LineTop(editor.DiffNew, 1))+5)
+	tt.MoveTo(ui.Point{X: r.X + 200, Y: r.Y + float32(d.LineTop(editor.DiffNew, 1)) + 5})
 	tt.Frame()
 }
 
@@ -294,7 +294,7 @@ func TestGitConflictSelectionsAndSave(t *testing.T) {
 	_, ps, f, tt := newGitDiffTester(t, git.FileDiff{}, text)
 	check := func(disabled bool) {
 		t.Helper()
-		node, ok := tt.Access("保存并标记已解决")
+		node, ok := tt.AccessNamed("保存并标记已解决")
 		if !ok || node.Disabled != disabled {
 			t.Fatalf("保存禁用状态 = %+v", node)
 		}
@@ -403,8 +403,10 @@ func TestGitDiffGutterShiftSelection(t *testing.T) {
 	if !ok {
 		t.Fatal("缺少差异视图")
 	}
-	tt.ClickAt(r.X+Space5, r.Y+float32(d.LineTop(editor.DiffNew, 1))+5)
-	tt.ClickAtWith(ui.Shift, r.X+Space5, r.Y+float32(d.LineTop(editor.DiffNew, 2))+5)
+	tt.ClickAt(ui.Point{X: r.X + Space5, Y: r.Y + float32(d.LineTop(editor.DiffNew, 1)) + 5})
+	tt.HoldModifiers(ui.Shift)
+	tt.ClickAt(ui.Point{X: r.X + Space5, Y: r.Y + float32(d.LineTop(editor.DiffNew, 2)) + 5})
+	tt.HoldModifiers(0)
 	if got, ok := d.SelectedLines(); !ok || got != (editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 2}) {
 		t.Fatalf("Shift 选择 = %+v,%v", got, ok)
 	}
@@ -532,7 +534,7 @@ func TestGitDiffStagedAndNarrowLayout(t *testing.T) {
 		return st.key.staged && !st.loading
 	})
 	tt.Frame()
-	node, ok := tt.Access("并排")
+	node, ok := tt.AccessNamed("并排")
 	if !ok || !node.Disabled {
 		t.Fatalf("窄视图并排未禁用: %+v", node)
 	}
@@ -627,7 +629,6 @@ func TestGitDiffSelectionEscapePrecedesWindowShortcut(t *testing.T) {
 	s, ps, _, _ := newGitDiffTester(t, gitDiffFixture(t), "")
 	escaped := false
 	tt := ui.NewTester(func() {
-		// TODO(mygo 1.0): this handler changes escaped, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		ui.Shortcut(0, ui.KeyEscape, func() {
 			escaped = true
 		})
@@ -639,7 +640,7 @@ func TestGitDiffSelectionEscapePrecedesWindowShortcut(t *testing.T) {
 	if !ok {
 		t.Fatal("缺少差异视图")
 	}
-	tt.ClickAt(r.X+Space5, r.Y+float32(d.LineTop(editor.DiffNew, 1))+5)
+	tt.ClickAt(ui.Point{X: r.X + Space5, Y: r.Y + float32(d.LineTop(editor.DiffNew, 1)) + 5})
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()

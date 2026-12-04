@@ -465,7 +465,7 @@ func scrollToTimelineRow(s *chatState, items []timelineItem, row int) bool {
 	}
 	expandTimelineItemForJump(s, items[row])
 	// 居中对齐让目标落在视口中部，而不是贴着顶边。
-	s.chatListState.ScrollTo(row, style.Center)
+	s.chatList.ScrollTo(row, style.Center)
 	return true
 }
 
@@ -488,7 +488,7 @@ func timelineRowForMessageID(s *chatState, items []timelineItem, id string) int 
 const jumpFlashDuration = 1400 * time.Millisecond
 
 // scrollToMessageID 把时间线滚动到指定消息所在的条目（与迷你地图点击跳转一致，
-// 用 chatListState.ScrollTo 把目标条目带到视口中央）；命中消息落在折叠区或工具组里时
+// 用 chatList.ScrollTo 把目标条目带到视口中央）；命中消息落在折叠区或工具组里时
 // 先展开该条目再滚动。找不到时返回 false。
 func scrollToMessageID(s *chatState, items []timelineItem, id string) bool {
 	row := timelineRowForMessageID(s, items, id)
@@ -648,180 +648,225 @@ func chatFindCounterText(f *chatFindState) string {
 	return fmt.Sprintf("%d/%d", cursor+1, len(f.matches))
 }
 
+// chatFindSnapshot 是查找条所需的当前会话与时间线快照。
+type chatFindSnapshot struct {
+	threadID string
+	rev      uint64
+	messages []Message
+	items    []timelineItem
+}
+
 // renderChatFindBar 渲染会话内查找条：浮在聊天区右上角、横向让出一个迷你地图的宽度，
 // 不占列表布局宽度。输入框获得焦点时 Enter 跳到下一个命中、⇧↩ 跳到上一个、Esc 关闭。
-// rev 是消息版本号（新消息落地后重算命中），messages 用于重算命中，items 用于把命中消息滚动到视口。
-func renderChatFindBar(s *chatState, threadID string, rev uint64, messages []Message, items []timelineItem) {
+// snap 返回当前的会话 ID、消息版本号、消息切片与时间线条目。
+func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
+	if s == nil || snap == nil {
+		return
+	}
 	// 命令面板点进来的跨会话消息跳转在这里落地：必须放在任何提前返回之前，
 	// 否则查找条没展开时跳转永远不会被消费。
-	c := ui.Current()
-	consumeMessageJump(s, threadID, items)
+	ui.Effect(func() {
+		s.track()
+		st := snap()
+		consumeMessageJump(s, st.threadID, st.items)
+	})
 
 	f := getChatFindState(s)
-	if f == nil || !f.open {
+	if f == nil {
 		return
 	}
 
-	// 切换会话后旧的命中列表作废，按新会话重算。
-	if f.threadID != threadID {
-		f.threadID = threadID
-		f.matches = nil
-		f.cursor = 0
-		f.dirty = true
-	}
-
-	// 输入框失焦时 Esc 也能关掉查找条；组字中不触发。
-	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
-	if !f.composing && !s.isComposing && c.Shortcut(0, ui.KeyEscape) {
-		s.closeChatFind()
-		return
-	}
-
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	ui.Row().Key("chat-find-bar").
-		Style(ui.Style{Position: style.Absolute, Right: style.Px(
-
-			minimapRailWidth + 12), Top: 8, Width: 248, Height: style.Px(
-
-			ControlLG), Radius: RadiusMD, Padding: style.Pad(
-
-			0, Space2), Gap: Space2, Align: style.Center, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).Transition(motionPopover(-motionRiseOffset)).
-		Children(func() {
-			ui.Icon(IconSearch()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
-
-			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep f.query in a *ui.Signal and pass it
-			// TODO(mygo 1.0): a BorderWidth of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own BorderWidth stays
-			in := ui.TextInput(&f.query).Key("chat-find-input").
-				Label(locale.T("cmpFindInChat")).
-				Placeholder(locale.T("cmpFindInChat")).
-				Style(ui.Style{FontSize: uiFont(FontSizeCapsuleText), TextColor: ThemePrimaryText(), Background: style.Transparent, Padding: style.Pad(
-
-					0), Grow: 1})
-
-			if f.focusPending {
-				in.Focus()
-				f.focusPending = false
+	ui.Show(func() bool {
+		s.track()
+		return f.open
+	}, func() {
+		// 输入框失焦时 Esc 也能关掉查找条；组字中不触发。
+		ui.Shortcut(0, ui.KeyEscape, func() {
+			if !f.composing && !s.isComposing {
+				s.closeChatFind()
 			}
-
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			if in.Changed() || f.query != f.prevQuery {
-				f.prevQuery = f.query
-				f.dirty = true
-			}
-
-			// 查询串变了就重算命中并跳到第一条；新消息落地时只重算、保持当前定位（本版只做消息级定位）。
-			if f.dirty || f.rev != rev {
-				jump := f.dirty
-				f.dirty = false
-				f.rev = rev
-				f.matches = findMessageMatches(messages, f.query, f.caseSensitive)
-				if len(f.matches) == 0 {
-					f.cursor = 0
-				} else if f.cursor >= len(f.matches) {
-					f.cursor = len(f.matches) - 1
-				} else if f.cursor < 0 {
-					f.cursor = 0
-				}
-				if jump {
-					f.cursor = 0
-					if len(f.matches) > 0 {
-						scrollToMessageID(s, items, f.matches[0])
-					}
-				}
-			}
-
-			// TODO(mygo 1.0): .Composing is not in 1.0: see docs/ui/migration.md
-			composing := in.Composing()
-			f.composing = composing
-			in.OnTextKey(func(k ui.TextKey) bool {
-				if composing || s.isComposing {
-					return false
-				}
-				switch k.Key {
-				case ui.KeyEnter:
-					if k.Mods&ui.Shift != 0 {
-						stepChatFind(s, f, items, -1)
-					} else {
-						stepChatFind(s, f, items, 1)
-					}
-					s.invalidate()
-					return true
-				case ui.KeyEscape:
-					s.closeChatFind()
-					return true
-				case ui.KeyDown:
-					stepChatFind(s, f, items, 1)
-					s.invalidate()
-					return true
-				case ui.KeyUp:
-					stepChatFind(s, f, items, -1)
-					s.invalidate()
-					return true
-				}
-				return false
-			})
-
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if counter := chatFindCounterText(f); counter != "" {
-				ui.Text(counter).
-					Style(ui.Style{FontSize: uiFont(FontSizeCapsuleText), TextColor: ThemeSecondaryText(), MaxLines: 1})
-			}
-
-			// 上一个 / 下一个命中
-			// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
-			IconButton(IconButtonProps{
-				Icon:    IconArrowUp(),
-				Label:   locale.T("cmpFindPrevMatch", "key", shortcutDisplay("⇧↩")),
-				Tooltip: locale.T("cmpFindPrevMatch", "key", shortcutDisplay("⇧↩")),
-				Variant: ButtonGhost,
-				Size:    ControlSM,
-				OnClick: func() {
-					stepChatFind(s, f, items, -1)
-					s.invalidate()
-				},
-			}).Style(ui.Style{NoShrink: true})
-
-			// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
-			IconButton(IconButtonProps{
-				Icon:    IconChevronDown(),
-				Label:   locale.T("cmpFindNextMatch", "key", shortcutDisplay("↩")),
-				Tooltip: locale.T("cmpFindNextMatch", "key", shortcutDisplay("↩")),
-				Variant: ButtonGhost,
-				Size:    ControlSM,
-				OnClick: func() {
-					stepChatFind(s, f, items, 1)
-					s.invalidate()
-				},
-			}).Style(ui.Style{NoShrink: true})
-
-			// 区分大小写开关
-			caseVariant := ButtonGhost
-			if f.caseSensitive {
-				caseVariant = ButtonPrimary
-			}
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-			Button(ButtonOpts{
-				Text:    "Aa",
-				Label:   locale.T("cmpFindCaseSensitive"),
-				Tooltip: locale.T("cmpFindCaseSensitive"),
-				Variant: caseVariant,
-				Size:    ControlSM,
-				OnClick: func() {
-					f.caseSensitive = !f.caseSensitive
-					f.dirty = true
-					s.invalidate()
-				},
-			}).Style(ui.Style{NoShrink: true})
-
-			// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
-			IconButton(IconButtonProps{
-				Icon:  IconX(),
-				Label: locale.T("cmpFindCloseEsc"),
-				OnClick: func() {
-					s.closeChatFind()
-				},
-				Variant: ButtonGhost,
-				Size:    ControlSM,
-			}).Style(ui.Style{NoShrink: true})
 		})
+
+		querySig := ui.NewSignal(f.query)
+		var inEl *ui.TextInputElement
+
+		ui.Row().Key("chat-find-bar").
+			Style(func() ui.Style {
+				return ui.Style{
+					Position: style.Absolute, Right: style.Px(minimapRailWidth + 12), Top: 8, Width: 248,
+					Height: style.Px(ControlLG), Radius: RadiusMD, Padding: style.Pad(0, Space2), Gap: Space2,
+					Align: style.Center, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(),
+				}.With(motionPopover(-motionRiseOffset))
+			}).
+			Children(func() {
+				ui.Icon(IconSearch()).Style(func() ui.Style {
+					return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()}
+				})
+
+				in := ui.TextInputBase(querySig).
+					Placeholder(locale.T("cmpFindInChat")).
+					OnTextKey(func(k ui.TextKey) bool {
+						if s.isComposing {
+							return false
+						}
+						items := ui.Untrack(func() []timelineItem { return snap().items })
+						switch k.Key {
+						case ui.KeyEnter:
+							if k.Mods&ui.Shift != 0 {
+								stepChatFind(s, f, items, -1)
+							} else {
+								stepChatFind(s, f, items, 1)
+							}
+							s.invalidate()
+							return true
+						case ui.KeyEscape:
+							s.closeChatFind()
+							return true
+						case ui.KeyDown:
+							stepChatFind(s, f, items, 1)
+							s.invalidate()
+							return true
+						case ui.KeyUp:
+							stepChatFind(s, f, items, -1)
+							s.invalidate()
+							return true
+						}
+						return false
+					})
+				in.Key("chat-find-input").
+					Label(locale.T("cmpFindInChat")).
+					Style(func() ui.Style {
+						return ui.Style{
+							FontSize: uiFont(FontSizeCapsuleText), TextColor: ThemePrimaryText(),
+							Background: style.Transparent, Padding: style.Pad(0), Grow: 1,
+						}
+					})
+				inEl = in
+
+				ui.Watch(querySig.Get, func(q, _ string) {
+					if q != f.query {
+						f.query = q
+						f.prevQuery = q
+						f.dirty = true
+						s.invalidate()
+					}
+				})
+
+				ui.Effect(func() {
+					s.track()
+					st := snap()
+					if querySig.Peek() != f.query {
+						querySig.Set(f.query)
+					}
+					if f.threadID != st.threadID {
+						f.threadID = st.threadID
+						f.matches = nil
+						f.cursor = 0
+						f.dirty = true
+					}
+					if f.focusPending && inEl != nil && inEl.Valid() {
+						inEl.Focus()
+						f.focusPending = false
+					}
+					// 查询串变了就重算命中并跳到第一条；新消息落地时只重算、保持当前定位（本版只做消息级定位）。
+					if f.dirty || f.rev != st.rev {
+						jump := f.dirty
+						f.dirty = false
+						f.rev = st.rev
+						f.matches = findMessageMatches(st.messages, f.query, f.caseSensitive)
+						if len(f.matches) == 0 {
+							f.cursor = 0
+						} else if f.cursor >= len(f.matches) {
+							f.cursor = len(f.matches) - 1
+						} else if f.cursor < 0 {
+							f.cursor = 0
+						}
+						if jump {
+							f.cursor = 0
+							if len(f.matches) > 0 {
+								scrollToMessageID(s, st.items, f.matches[0])
+							}
+						}
+					}
+				})
+
+				ui.Show(func() bool {
+					s.track()
+					return chatFindCounterText(f) != ""
+				}, func() {
+					ui.Text(func() string {
+						s.track()
+						return chatFindCounterText(f)
+					}).Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(FontSizeCapsuleText), TextColor: ThemeSecondaryText(), MaxLines: 1}
+					})
+				})
+
+				// 上一个 / 下一个命中
+				ui.Box().Style(ui.Style{NoShrink: true}).Children(func() {
+					IconButton(IconButtonProps{
+						Icon:    IconArrowUp(),
+						Label:   locale.T("cmpFindPrevMatch", "key", shortcutDisplay("⇧↩")),
+						Tooltip: locale.T("cmpFindPrevMatch", "key", shortcutDisplay("⇧↩")),
+						Variant: ButtonGhost,
+						Size:    ControlSM,
+						OnClick: func() {
+							items := ui.Untrack(func() []timelineItem { return snap().items })
+							stepChatFind(s, f, items, -1)
+							s.invalidate()
+						},
+					})
+				})
+
+				ui.Box().Style(ui.Style{NoShrink: true}).Children(func() {
+					IconButton(IconButtonProps{
+						Icon:    IconChevronDown(),
+						Label:   locale.T("cmpFindNextMatch", "key", shortcutDisplay("↩")),
+						Tooltip: locale.T("cmpFindNextMatch", "key", shortcutDisplay("↩")),
+						Variant: ButtonGhost,
+						Size:    ControlSM,
+						OnClick: func() {
+							items := ui.Untrack(func() []timelineItem { return snap().items })
+							stepChatFind(s, f, items, 1)
+							s.invalidate()
+						},
+					})
+				})
+
+				// 区分大小写开关
+				ui.Box().Style(ui.Style{NoShrink: true}).Children(func() {
+					ui.Dynamic(func() {
+						s.track()
+						caseVariant := ButtonGhost
+						if f.caseSensitive {
+							caseVariant = ButtonPrimary
+						}
+						Button(ButtonOpts{
+							Text:    "Aa",
+							Label:   locale.T("cmpFindCaseSensitive"),
+							Tooltip: locale.T("cmpFindCaseSensitive"),
+							Variant: caseVariant,
+							Size:    ControlSM,
+							OnClick: func() {
+								f.caseSensitive = !f.caseSensitive
+								f.dirty = true
+								s.invalidate()
+							},
+						})
+					})
+				})
+
+				ui.Box().Style(ui.Style{NoShrink: true}).Children(func() {
+					IconButton(IconButtonProps{
+						Icon:  IconX(),
+						Label: locale.T("cmpFindCloseEsc"),
+						OnClick: func() {
+							s.closeChatFind()
+						},
+						Variant: ButtonGhost,
+						Size:    ControlSM,
+					})
+				})
+			})
+	})
 }

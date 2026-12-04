@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func newUIReview25SettingsTester(t *testing.T, page string, width, height int, setup func(*FakeClient, *chatState, *SettingsState)) (*ui.Tester, *SettingsState) {
+func newUIReview25SettingsTester(t *testing.T, page string, width, height float32, setup func(*FakeClient, *chatState, *SettingsState)) (*ui.Tester, *SettingsState) {
 	t.Helper()
 	previousApply, previousTheme := applyThemeSource, appearanceThemeApplied
 	t.Cleanup(func() {
@@ -34,8 +34,7 @@ func newUIReview25SettingsTester(t *testing.T, page string, width, height int, s
 	return tt, st
 }
 
-// TODO(mygo 1.0): ui.Role is not in 1.0: see docs/ui/migration.md
-func uiReview25AccessOnScreen(t *testing.T, tt *ui.Tester, role ui.Role, name string) ui.AccessInfo {
+func uiReview25AccessOnScreen(t *testing.T, tt *ui.Tester, role ui.AccessRole, name string) ui.AccessInfo {
 	t.Helper()
 	winH := float32(tt.Image().Bounds().Dy())
 	var last ui.AccessInfo
@@ -83,7 +82,7 @@ func uiReview25AccessOnScreen(t *testing.T, tt *ui.Tester, role ui.Role, name st
 		}
 		dy *= scale
 		prevDY = dy
-		tt.Scroll(detail.X+detail.W/2, detail.Y+detail.H/2, 0, dy)
+		tt.Scroll(ui.Point{X: detail.X + detail.W/2, Y: detail.Y + detail.H/2}, 0, dy)
 		tt.Frame()
 	}
 	t.Fatalf("滚动后元素仍未完全进入可见区 (role=%v name=%q): %+v", role, name, last)

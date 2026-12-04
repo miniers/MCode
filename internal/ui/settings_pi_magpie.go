@@ -499,35 +499,34 @@ func renderMagpieAgentModels(st *SettingsState, lib *modelsLibraryView, catalog 
 // renderMagpieRefreshButton 渲染端点卡片头部右侧的刷新按钮；刷新期间禁用并显示进度文案。
 func renderMagpieRefreshButton(st *SettingsState, agent, key string, loading bool) {
 	refreshLabel := locale.T("setExtRefresh")
+	hoverSig := ui.NewSignal(false)
 	btn := ui.ButtonBase().Key(key).
 		Label(refreshLabel).
-		Style(ui.Style{Radius: RadiusXS, Padding: s.Pad(
-			0, Space0)})
-	{
-		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-		scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-		btn.Scale(scale, scale)
-	}
-	if loading {
-		btn.Disabled(true)
-	}
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if btn.Clicked() && !loading {
-		magpieLoadFor(st, agent)()
-	}
+		Disabled(loading).
+		Style(ui.Style{
+			Radius:  RadiusXS,
+			Padding: s.Pad(0, Space0),
+			Pressed: &ui.Style{Pose: s.Pose{Scale: buttonPressScale}},
+		}.With(motionPressScale(false))).
+		OnHover(func(in bool) { hoverSig.Set(in) }).
+		OnClick(func() {
+			if !loading {
+				magpieLoadFor(st, agent)()
+			}
+		})
 	btn.Children(func() {
 		label := refreshLabel
 		if loading {
 			label = locale.T("setExtRefreshing")
 		}
-		color := ThemeSecondaryText()
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		if btn.Hovered() && !loading {
-			color = ThemeAccent()
-		}
 		ui.Text(label).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color})
+			Style(func() ui.Style {
+				color := ThemeSecondaryText()
+				if hoverSig.Get() && !loading {
+					color = ThemeAccent()
+				}
+				return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color}
+			})
 	})
 }
 

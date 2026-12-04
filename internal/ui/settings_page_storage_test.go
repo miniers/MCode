@@ -144,7 +144,7 @@ func TestSettingsStoragePage_NoNextFrameAfterClockAdvances(t *testing.T) {
 		tt.Advance(20 * time.Millisecond)
 		tt.Frame()
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("扫描完成静止后不应继续请求下一帧")
 	}
 
@@ -160,7 +160,7 @@ func TestSettingsStoragePage_NoNextFrameAfterClockAdvances(t *testing.T) {
 		tt.Advance(20 * time.Millisecond)
 		tt.Frame()
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("展开动画结束后不应继续请求下一帧")
 	}
 
@@ -172,7 +172,7 @@ func TestSettingsStoragePage_NoNextFrameAfterClockAdvances(t *testing.T) {
 		tt.Advance(20 * time.Millisecond)
 		tt.Frame()
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("收起动画结束后不应继续请求下一帧")
 	}
 }

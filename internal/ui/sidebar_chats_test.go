@@ -702,7 +702,7 @@ func TestChatsMoveToProjectHoverSelect(t *testing.T) {
 	if !ok || target.Bounds.W <= 0 || target.Bounds.H <= 0 {
 		t.Fatalf("未找到「其他项目」按钮: ok=%v bounds=%+v", ok, target.Bounds)
 	}
-	tt.Move(target.Bounds.X+target.Bounds.W/2, target.Bounds.Y+target.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: target.Bounds.X + target.Bounds.W/2, Y: target.Bounds.Y + target.Bounds.H/2})
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 
@@ -765,7 +765,7 @@ func TestChatsMoveToProjectKeyboardScroll(t *testing.T) {
 		t.Fatal("未找到「项目-01」按钮")
 	}
 	// 先把指针停在第一行，验证后续键盘下移与滚动不会被静止悬停抢回。
-	tt.Move(first.Bounds.X+first.Bounds.W/2, first.Bounds.Y+first.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: first.Bounds.X + first.Bounds.W/2, Y: first.Bounds.Y + first.Bounds.H/2})
 	tt.Frame()
 
 	card, ok := tt.Find("移到项目")
@@ -1200,7 +1200,7 @@ func TestSidebarChatsIdleBeesHiddenUntilSelected(t *testing.T) {
 		}
 		waitFor(t, tt, func() bool { return selectedThreadIDOf(state) == "c-other" })
 	}
-	tt.Move(0, 0)
+	tt.MoveTo(ui.Point{X: 0, Y: 0})
 	tt.Advance(DurSlow + 200*time.Millisecond)
 	tt.Frame()
 
@@ -1219,7 +1219,7 @@ func TestSidebarChatsIdleBeesHiddenUntilSelected(t *testing.T) {
 	}
 	waitFor(t, tt, func() bool { return selectedThreadIDOf(state) == "c-lead" })
 	SetBeeFolded("c-lead", false)
-	tt.Move(0, 0)
+	tt.MoveTo(ui.Point{X: 0, Y: 0})
 	tt.Advance(DurSlow + 200*time.Millisecond)
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
@@ -1238,7 +1238,7 @@ func TestSidebarChatsIdleBeesHiddenUntilSelected(t *testing.T) {
 		t.Fatalf("点击子代理 Aspen 失败: %v", err)
 	}
 	waitFor(t, tt, func() bool { return selectedThreadIDOf(state) == "c-bee-1" })
-	tt.Move(0, 0)
+	tt.MoveTo(ui.Point{X: 0, Y: 0})
 	tt.Frame()
 	if _, ok := tt.Find("Birch"); !ok {
 		t.Fatalf("选中 Aspen 后 Birch 仍应保持可见，texts: %q", tt.Texts())
@@ -1248,7 +1248,7 @@ func TestSidebarChatsIdleBeesHiddenUntilSelected(t *testing.T) {
 		t.Fatalf("切回对话其他失败: %v", err)
 	}
 	waitFor(t, tt, func() bool { return selectedThreadIDOf(state) == "c-other" })
-	tt.Move(0, 0)
+	tt.MoveTo(ui.Point{X: 0, Y: 0})
 	tt.Advance(DurSlow + 200*time.Millisecond)
 	tt.Frame()
 

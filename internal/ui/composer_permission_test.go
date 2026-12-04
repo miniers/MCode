@@ -6,6 +6,8 @@ import (
 
 	"mcode/internal/config"
 	"mcode/internal/testenv"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestComposerPermissionCombo(t *testing.T) {
@@ -54,7 +56,7 @@ func TestComposerPermissionCombo(t *testing.T) {
 	}
 
 	// 切到完全访问后权限按钮保持方形单图标尺寸（不再渲染箭头），且无底色。
-	tt.Move(0, 0)
+	tt.MoveTo(ui.Point{X: 0, Y: 0})
 	tt.Advance(200 * time.Millisecond)
 	modeBounds, okMode := tt.Find("构建")
 	permBounds, okPerm := tt.Find("权限：完全访问")

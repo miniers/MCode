@@ -320,30 +320,40 @@ func (globalInstructionsControl) renderDisabled(st *SettingsState, s setting, di
 				Icon:     IconSquareArrowOutUpRight(),
 				Variant:  ButtonSecondary,
 				Size:     ControlSM,
-				Disabled: disabled,
+				Disabled: func() bool { return disabled },
 				OnClick:  func() { openGlobalInstructionsEditor(st) },
 			})
 		})
 
-		old := st.globalInstructions.value
+		valSig := ui.NewSignal(st.globalInstructions.value)
+		mounted := false
+		ui.Watch(func() string {
+			st.track()
+			return st.globalInstructions.value
+		}, func(v, _ string) {
+			if !mounted {
+				mounted = true
+				return
+			}
+			if valSig.Peek() != v {
+				valSig.Set(v)
+			}
+		})
 		TextField(TextFieldProps{
 			Key:       s.ID + "-area",
-			Value:     &st.globalInstructions.value,
+			Value:     valSig,
 			Label:     s.Title,
 			Multiline: true,
 			MinLines:  6,
 			MaxLines:  20,
 			FillWidth: true,
-			Disabled:  disabled,
-			OnChange: func(string) {
+			Disabled:  func() bool { return disabled },
+			OnChange: func(text string) {
+				st.globalInstructions.value = text
 				st.globalInstructions.dirty = true
 				st.noteTextEdit()
 			},
 		})
-		if !disabled && st.globalInstructions.value != old {
-			st.globalInstructions.dirty = true
-			st.noteTextEdit()
-		}
 	})
 }
 
@@ -369,37 +379,43 @@ func (d workbenchDocsControl) renderDisabled(st *SettingsState, s setting, disab
 		}
 		st.workbenchCtx.mu.Unlock()
 	}
-	docs := workbenchContextInjectEntries(workbenchContextManifest(st))
-	if len(docs) == 0 {
-		settingStatus(s.ID+"-empty", locale.T("setPageWbNoProjectDocs"))
-		return
-	}
-	ui.Column().Key(s.ID + "-list").Style(ui.Style{Gap: settingsCompactPadX}).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for _, doc := range docs {
-			doc := doc
-			always := doc.refID == projctx.DocInstructions || doc.refID == projctx.DocOverview
-			enabled := always || contextInjectDocEnabled(st.cfg.Workbench.ContextInjectCustomDocs, doc.refID)
-			value := enabled
-			rowID := s.ID + doc.refID
-			ctl := toggle(bind[bool]{plain: func(*config.Config) *bool { return &value }, def: true})
-			ui.Row().Key(rowID).Style(ui.Style{Gap: Space4, Align: style.Center}).Children(func() {
-				ui.Text(doc.title).Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Grow: 1})
-				ctl.renderDisabled(st, setting{ID: rowID, Title: doc.title}, disabled || always)
-				if always {
-					settingBadge(rowID+"-always", locale.T("setPageWbAlwaysInject"))
-				} else if doc.standard && !doc.exists {
-					settingBadge(rowID+"-missing", locale.T("setPageWbNotCreated"))
-				}
-			})
-			if disabled || always || value == enabled {
-				continue
-			}
-			commitSettingsControl(st, func(cfg *config.Config) {
-				cfg.Workbench.ContextInjectCustomDocs = setContextInjectDocEnabled(cfg.Workbench.ContextInjectCustomDocs, doc.refID, value)
-			})
-			invalidateWorkbenchContextCache(st)
+	ui.Dynamic(func() {
+		st.track()
+		docs := workbenchContextInjectEntries(workbenchContextManifest(st))
+		if len(docs) == 0 {
+			settingStatus(s.ID+"-empty", locale.T("setPageWbNoProjectDocs"))
+			return
 		}
+		ui.Column().Key(s.ID + "-list").Style(ui.Style{Gap: settingsCompactPadX}).Children(func() {
+			for _, doc := range docs {
+				doc := doc
+				always := doc.refID == projctx.DocInstructions || doc.refID == projctx.DocOverview
+				rowID := s.ID + doc.refID
+				ctl := toggleFunc(
+					func(*SettingsState) (bool, bool) {
+						return always || contextInjectDocEnabled(st.cfg.Workbench.ContextInjectCustomDocs, doc.refID), false
+					},
+					func(_ *SettingsState, value bool) {
+						if disabled || always {
+							return
+						}
+						commitSettingsControl(st, func(cfg *config.Config) {
+							cfg.Workbench.ContextInjectCustomDocs = setContextInjectDocEnabled(cfg.Workbench.ContextInjectCustomDocs, doc.refID, value)
+						})
+						invalidateWorkbenchContextCache(st)
+					},
+				)
+				ui.Row().Key(rowID).Style(ui.Style{Gap: Space4, Align: style.Center}).Children(func() {
+					ui.Text(doc.title).Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Grow: 1})
+					ctl.renderDisabled(st, setting{ID: rowID, Title: doc.title}, disabled || always)
+					if always {
+						settingBadge(rowID+"-always", locale.T("setPageWbAlwaysInject"))
+					} else if doc.standard && !doc.exists {
+						settingBadge(rowID+"-missing", locale.T("setPageWbNotCreated"))
+					}
+				})
+			}
+		})
 	})
 }
 
@@ -467,21 +483,22 @@ func (t terminalShellControl) render(st *SettingsState, s setting) {
 
 func (t terminalShellControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	options, current := terminalAppOptions(st.cfg.Workbench.TerminalShell)
-	old := current
-	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep current in a *ui.Signal and pass it
-	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	sel := ui.Select(&current, options).Key(s.ID + "-select").
+	curSig := ui.NewSignal(current)
+	ui.Select(curSig, options).Key(s.ID + "-select").
 		Label(s.Title).
-		Style(ui.Style{Width: style.Px(settingsSidePanelWidth), MinWidth: 96, MaxWidth: style.Px(
-
-			settingsSidePanelWidth)}).
-		Shrink(1).
+		Style(ui.Style{Width: style.Px(settingsSidePanelWidth), MinWidth: 96, MaxWidth: style.Px(settingsSidePanelWidth)}).
 		Disabled(disabled)
-	// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-	if disabled || (current == old && !sel.Changed()) {
-		return
-	}
-	commitSettingsControl(st, func(cfg *config.Config) { cfg.Workbench.TerminalShell = current })
+	mounted := false
+	ui.Watch(curSig.Get, func(next, _ string) {
+		if !mounted {
+			mounted = true
+			return
+		}
+		if disabled || next == current {
+			return
+		}
+		commitSettingsControl(st, func(cfg *config.Config) { cfg.Workbench.TerminalShell = next })
+	})
 }
 
 func (t terminalShellControl) reset(cfg *config.Config) {
@@ -496,18 +513,23 @@ func (t commandShellControl) render(st *SettingsState, s setting) {
 
 func (t commandShellControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	options, current := commandShellOptions(st.cfg.Workbench.CommandShell, loginenv.AvailableCommandShells())
-	old := current
-	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep current in a *ui.Signal and pass it
-	sel := ui.Select(&current, options).Key(s.ID + "-select").
+	curSig := ui.NewSignal(current)
+	ui.Select(curSig, options).Key(s.ID + "-select").
 		Label(s.Title).
 		Style(ui.Style{Width: style.Px(settingsSidePanelWidth)}).
 		Disabled(disabled)
-	// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-	if disabled || (current == old && !sel.Changed()) {
-		return
-	}
-	pref := commandShellPreference(current)
-	commitSettingsControl(st, func(cfg *config.Config) { cfg.Workbench.CommandShell = pref })
+	mounted := false
+	ui.Watch(curSig.Get, func(next, _ string) {
+		if !mounted {
+			mounted = true
+			return
+		}
+		if disabled || next == current {
+			return
+		}
+		pref := commandShellPreference(next)
+		commitSettingsControl(st, func(cfg *config.Config) { cfg.Workbench.CommandShell = pref })
+	})
 }
 
 func (t commandShellControl) reset(cfg *config.Config) {

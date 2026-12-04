@@ -145,7 +145,7 @@ func TestFileManagerTreeExpandAndCollapse(t *testing.T) {
 	st := getFileManagerState(s)
 	fileManagerMu.Lock()
 	tree := ensureFileTreeLocked(st)
-	expanded := tree.outline.Open.Has("sub")
+	expanded := tree.open.PeekHas("sub")
 	fileManagerMu.Unlock()
 	if !expanded {
 		t.Fatal("点击目录后应展开")

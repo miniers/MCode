@@ -55,7 +55,7 @@ func newFileManagerCodeState(filePath, content string, size float32) *editor.Sta
 	buffer.SetLanguage(editor.LanguageFor(filePath))
 	return &editor.State{
 		Buffer:       buffer,
-		Font:         ui.Font{Size: size},
+		Font:         editor.Font{Size: size},
 		LineNumbers:  editor.LineNumbersOn,
 		ReadOnly:     true,
 		NoActiveLine: true,
@@ -116,85 +116,133 @@ func fileManagerCodeViewFor(st *fileManagerState, key, filePath, content string,
 // renderFileManagerCodePreview 渲染代码编辑器：按文件名识别语言做语法高亮，显示行号，
 // 完整加载的文本文件可直接编辑并按 Cmd/Ctrl+S 保存，未完整加载或非文本保持只读。
 func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyPrefix string) ui.Element {
-	c := ui.Current()
-	s.applyFileManagerUpdates()
+	if s != nil {
+		s.applyFileManagerUpdates()
+	}
 	manager := getFileManagerState(s)
 	key := keyPrefix + tab.path
 	st := fileManagerCodeViewFor(manager, key, tab.path, tab.content, fileManagerPreviewFontSize(s))
-	editable := fileManagerTabEditable(tab)
-	st.ReadOnly = !editable
-	st.NoActiveLine = !editable
-	if manager != nil {
-		pendingFind := false
+
+	readLatestTab := func() fileManagerTabSnapshot {
+		if s != nil {
+			s.track()
+		}
+		if manager == nil {
+			return tab
+		}
 		fileManagerMu.Lock()
-		if manager.pendingFindKey == key {
-			manager.pendingFindKey = ""
-			pendingFind = true
-		}
-		fileManagerMu.Unlock()
-		if pendingFind {
-			st.Run(editor.Find)
-		}
-	}
-	e := ui.Column().Key(keyPrefix + "code-view-container").
-		Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(
-
-			0), MinHeight: style.Px(
-
-			0)})
-	if tab.reveal {
-		lineCount := st.Buffer.LineCount()
-		switch {
-		case tab.hlFirst > lineCount && tab.hasMore && !tab.limitReached:
-			s.loadMoreFileManagerTab(tab.path)
-		case st.ViewportHeight() <= 0:
-			if manager != nil {
-				if preview := manager.codeViews[key]; preview != nil {
-					if preview.revealSeq != tab.revealSeq {
-						preview.revealSeq = tab.revealSeq
-						preview.revealRetryCount = 0
-					}
-					if preview.revealRetryCount < fileManagerRevealMaxRetries {
-						preview.revealRetryCount++
-						s.invalidate()
-					}
-				}
+		defer fileManagerMu.Unlock()
+		if live := manager.findTabLocked(tab.path); live != nil {
+			snap := fileManagerSnapshotLocked(manager)
+			if found, ok := snap.tabByPath(tab.path); ok {
+				return found
 			}
-		case lineCount > 0:
-			st.GoTo(editor.Pos{Line: min(tab.hlFirst, lineCount) - 1})
-			// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-			e.Jump("line-highlight", 0)
+		}
+		return tab
+	}
+
+	highlightAnim := ui.NewAnimated(float32(0), ui.Animation{Duration: DurBase, Ease: EaseSnap})
+	var edEl ui.Element
+
+	syncEditor := func(cur fileManagerTabSnapshot) {
+		fileManagerCodeViewFor(manager, key, cur.path, cur.content, fileManagerPreviewFontSize(s))
+		editable := fileManagerTabEditable(cur)
+		st.ReadOnly = !editable
+		st.NoActiveLine = !editable
+		if manager != nil {
+			pendingFind := false
 			fileManagerMu.Lock()
-			if live := manager.findTabLocked(tab.path); live != nil && live.revealSeq == tab.revealSeq {
-				live.reveal = false
+			if manager.pendingFindKey == key {
+				manager.pendingFindKey = ""
+				pendingFind = true
 			}
 			fileManagerMu.Unlock()
+			if pendingFind {
+				st.Run(editor.Find)
+			}
 		}
-	}
-	if tab.hlFirst > 0 && tab.hlLast >= tab.hlFirst {
-		progress := float32(1)
-		if reduceMotion() {
-			e.Jump("line-highlight", 1)
+		if cur.reveal {
+			lineCount := st.Buffer.LineCount()
+			switch {
+			case cur.hlFirst > lineCount && cur.hasMore && !cur.limitReached:
+				s.loadMoreFileManagerTab(cur.path)
+			case st.ViewportHeight() <= 0:
+				if manager != nil {
+					if preview := manager.codeViews[key]; preview != nil {
+						if preview.revealSeq != cur.revealSeq {
+							preview.revealSeq = cur.revealSeq
+							preview.revealRetryCount = 0
+						}
+						if preview.revealRetryCount < fileManagerRevealMaxRetries {
+							preview.revealRetryCount++
+							s.invalidate()
+						}
+					}
+				}
+			case lineCount > 0:
+				st.GoTo(editor.Pos{Line: min(cur.hlFirst, lineCount) - 1})
+				highlightAnim.Jump(0)
+				fileManagerMu.Lock()
+				if live := manager.findTabLocked(cur.path); live != nil && live.revealSeq == cur.revealSeq {
+					live.reveal = false
+				}
+				fileManagerMu.Unlock()
+			}
+		}
+		if cur.hlFirst > 0 && cur.hlLast >= cur.hlFirst {
+			if reduceMotionPeek() {
+				highlightAnim.Jump(1)
+			} else {
+				highlightAnim.Set(1)
+			}
+			st.LineBackgrounds = []editor.LineBackground{{First: cur.hlFirst - 1, Last: cur.hlLast - 1, Color: fileManagerLineHighlightColor(ThemeAccentSubtle(), highlightAnim.Peek())}}
 		} else {
-			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-			progress = e.AnimateTo("line-highlight", 1, ui.Animation{Duration: DurBase, Ease: EaseSnap})
+			st.LineBackgrounds = nil
 		}
-		st.LineBackgrounds = []editor.LineBackground{{First: tab.hlFirst - 1, Last: tab.hlLast - 1, Color: fileManagerLineHighlightColor(ThemeAccentSubtle(), progress)}}
-	} else {
-		st.LineBackgrounds = nil
 	}
-	var edEl ui.Element
+
+	syncEditor(tab)
+
+	e := ui.Column().Key(keyPrefix + "code-view-container").
+		Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(0), MinHeight: style.Px(0)})
 	e.Children(func() {
-		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		edEl = editor.View(c.Key(keyPrefix+"code-view"), st).
-			Grow(1).
-			FillWidth().
-			MinWidth(0).
-			MinHeight(0)
+		edEl = editor.View(st).Key(keyPrefix + "code-view").
+			Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(0), MinHeight: style.Px(0)}).
+			OnKey(func(k ui.KeyEvent) bool {
+				cur := readLatestTab()
+				if fileManagerTabEditable(cur) && k.Mods == ui.Cmd && k.Key == ui.KeyS {
+					s.saveFileManagerTab(cur.path, keyPrefix)
+					return true
+				}
+				return false
+			})
 	})
-	if editable && edEl.Valid() && edEl.Focused() && edEl.Shortcut(ui.Cmd, ui.KeyS) {
-		s.saveFileManagerTab(tab.path, keyPrefix)
+
+	if s != nil {
+		ui.Watch(func() uint64 {
+			s.track()
+			return s.rev.n.Load()
+		}, func(_, _ uint64) {
+			s.applyFileManagerUpdates()
+			cur := readLatestTab()
+			syncEditor(cur)
+			if edEl.Valid() {
+				edEl.Repaint()
+			}
+		})
 	}
+	ui.Effect(func() {
+		progress := highlightAnim.Get()
+		cur := readLatestTab()
+		if cur.hlFirst > 0 && cur.hlLast >= cur.hlFirst {
+			st.LineBackgrounds = []editor.LineBackground{{First: cur.hlFirst - 1, Last: cur.hlLast - 1, Color: fileManagerLineHighlightColor(ThemeAccentSubtle(), progress)}}
+		} else {
+			st.LineBackgrounds = nil
+		}
+		if edEl.Valid() {
+			edEl.Repaint()
+		}
+	})
 	return e
 }
 

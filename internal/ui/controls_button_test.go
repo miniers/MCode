@@ -46,7 +46,7 @@ func TestButtonSizesAndHitArea(t *testing.T) {
 func TestButtonDisabled(t *testing.T) {
 	clicked := false
 	tester := ui.NewTester(func() {
-		Button(ButtonOpts{Text: "禁用按钮", Disabled: true, OnClick: func() { clicked = true }})
+		Button(ButtonOpts{Text: "禁用按钮", Disabled: func() bool { return true }, OnClick: func() { clicked = true }})
 	}, 200, 100)
 	if err := tester.Click("禁用按钮"); err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestWindowActive(t *testing.T) {
 	if !s.windowActive.Load() {
 		t.Fatal("窗口应恢复激活状态")
 	}
-	if !windowActiveFor(nil) {
+	if !windowActiveFor() {
 		t.Fatal("没有上下文时应默认为激活")
 	}
 	ui.NewTester(func() {
@@ -156,7 +156,7 @@ func TestButtonDisabledTooltip(t *testing.T) {
 			Button(ButtonOpts{
 				Key:      "disabled-tip-btn",
 				Text:     "禁用按钮",
-				Disabled: true,
+				Disabled: func() bool { return true },
 				Tooltip:  "先完成前置操作",
 				OnClick:  func() { clicked = true },
 			})
@@ -166,7 +166,7 @@ func TestButtonDisabledTooltip(t *testing.T) {
 	if !ok {
 		t.Fatal("未找到禁用按钮")
 	}
-	tester.Move(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+	tester.MoveTo(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
 	tester.Advance(time.Second)
 	if !tester.HasText("先完成前置操作") {
 		t.Fatalf("悬停后未显示禁用原因提示：%v", tester.Texts())

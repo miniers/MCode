@@ -333,7 +333,7 @@ func BenchmarkSwarmFloatsIdleFrame(b *testing.B) {
 		f.tt.Frame()
 	}
 	b.StopTimer()
-	if f.tt.FramePending() {
+	if f.tt.FrameRequested() {
 		b.Logf("注意：静止帧之后仍有一帧待渲染")
 	}
 }

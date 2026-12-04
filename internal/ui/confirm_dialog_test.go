@@ -58,7 +58,7 @@ func TestConfirmDialogDangerTone(t *testing.T) {
 	cnt := &confirmCounters{}
 	d := ConfirmDialog{
 		Key:          "test-danger",
-		Open:         true,
+		Open:         ui.NewSignal(true),
 		Tone:         ConfirmDanger,
 		Title:        "删除这个会话？",
 		Body:         "会话记录会一并删除，删除后无法恢复。",
@@ -108,7 +108,7 @@ func TestConfirmDialogSafeUsesPrimaryStyle(t *testing.T) {
 	cnt := &confirmCounters{}
 	d := ConfirmDialog{
 		Key:          "test-safe",
-		Open:         true,
+		Open:         ui.NewSignal(true),
 		Tone:         ConfirmSafe,
 		Title:        "保存这次编辑？",
 		Body:         "有未保存的修改，要先保存吗？",
@@ -162,7 +162,7 @@ func TestConfirmDialogNoticeHasNoCancel(t *testing.T) {
 	cnt := &confirmCounters{}
 	d := ConfirmDialog{
 		Key:       "test-notice",
-		Open:      true,
+		Open:      ui.NewSignal(true),
 		Tone:      ConfirmNotice,
 		Title:     "配对码已刷新",
 		Body:      "新配对码 5 分钟内有效。",
@@ -197,7 +197,7 @@ func TestConfirmDialogEnterAndEsc(t *testing.T) {
 	enterCnt := &confirmCounters{}
 	enterDialog := ConfirmDialog{
 		Key:          "test-enter",
-		Open:         true,
+		Open:         ui.NewSignal(true),
 		Tone:         ConfirmDanger,
 		Title:        "移除证书？",
 		Body:         "移除后 HTTPS 入口会立即下线。",
@@ -248,7 +248,7 @@ func TestConfirmDialogEnterAndEsc(t *testing.T) {
 	noticeCnt := &confirmCounters{}
 	noticeDialog := ConfirmDialog{
 		Key:       "test-enter-notice",
-		Open:      true,
+		Open:      ui.NewSignal(true),
 		Tone:      ConfirmNotice,
 		Title:     "配对码已刷新",
 		Body:      "新配对码 5 分钟内有效。",
@@ -267,7 +267,7 @@ func TestConfirmDialogDisabledConfirmIsInert(t *testing.T) {
 	cnt := &confirmCounters{}
 	d := ConfirmDialog{
 		Key:             "test-disabled",
-		Open:            true,
+		Open:            ui.NewSignal(true),
 		Tone:            ConfirmDanger,
 		Title:           "删除话题",
 		Body:            "话题记录与账本条目会一并移除。",
@@ -297,7 +297,7 @@ func TestConfirmDialogClicksByAccessibilityLabel(t *testing.T) {
 	newDialog := func(cnt *confirmCounters) ConfirmDialog {
 		return ConfirmDialog{
 			Key:          "test-a11y-label",
-			Open:         true,
+			Open:         ui.NewSignal(true),
 			Tone:         ConfirmSafe,
 			Title:        "写入工作记忆",
 			Body:         "这条记忆会加入项目待审列表。",
@@ -348,7 +348,7 @@ func TestConfirmDialogWidthFollowsContent(t *testing.T) {
 			name: "短文案 400",
 			d: ConfirmDialog{
 				Key:          "test-width-short",
-				Open:         true,
+				Open:         ui.NewSignal(true),
 				Tone:         ConfirmDanger,
 				Title:        "删除这个会话？",
 				Body:         "会话记录会一并删除，删除后无法恢复。",
@@ -362,7 +362,7 @@ func TestConfirmDialogWidthFollowsContent(t *testing.T) {
 			name: "长文案 520",
 			d: ConfirmDialog{
 				Key:          "test-width-long",
-				Open:         true,
+				Open:         ui.NewSignal(true),
 				Tone:         ConfirmDanger,
 				Title:        "同时删除这些会话？",
 				Body:         "选中的会话记录、附件与运行日志会一并删除，删除后无法恢复。",
@@ -376,7 +376,7 @@ func TestConfirmDialogWidthFollowsContent(t *testing.T) {
 			name: "带明细 720",
 			d: ConfirmDialog{
 				Key:          "test-width-detail",
-				Open:         true,
+				Open:         ui.NewSignal(true),
 				Tone:         ConfirmDanger,
 				Title:        "清理这些工作副本？",
 				Detail:       []string{"feature/one", "feature/two"},
@@ -409,7 +409,7 @@ func TestConfirmDialogCancelAutoFocus(t *testing.T) {
 		cnt := &confirmCounters{}
 		d := ConfirmDialog{
 			Key:             "test-cancel-autofocus",
-			Open:            true,
+			Open:            ui.NewSignal(true),
 			Tone:            ConfirmDanger,
 			Title:           "强制推送？",
 			ConfirmLabel:    "强制推送",
@@ -455,7 +455,7 @@ func TestConfirmDialogCancelAutoFocus(t *testing.T) {
 	t.Run("默认情况下确认按钮获焦", func(t *testing.T) {
 		d := ConfirmDialog{
 			Key:          "test-default-autofocus",
-			Open:         true,
+			Open:         ui.NewSignal(true),
 			Tone:         ConfirmDanger,
 			Title:        "删除记录？",
 			ConfirmLabel: "删除",
@@ -478,7 +478,7 @@ func TestConfirmDialogConfirmTooltip(t *testing.T) {
 	const tip = "Agent 正在修改此工作区"
 	d := ConfirmDialog{
 		Key:             "test-confirm-tooltip",
-		Open:            true,
+		Open:            ui.NewSignal(true),
 		Tone:            ConfirmDanger,
 		Title:           "丢弃全部改动？",
 		ConfirmLabel:    "丢弃并重置",
@@ -489,7 +489,7 @@ func TestConfirmDialogConfirmTooltip(t *testing.T) {
 	tt := ui.NewTester(func() { RenderConfirmDialog(d) }, 800, 600)
 	tt.Frame()
 
-	node, ok := tt.Access("丢弃并重置")
+	node, ok := tt.AccessNamed("丢弃并重置")
 	if !ok {
 		t.Fatal("没找到确认按钮")
 	}
@@ -507,7 +507,7 @@ func TestConfirmDialogTabEnterFocus(t *testing.T) {
 		cnt := &confirmCounters{}
 		d := ConfirmDialog{
 			Key:          "test-tab-enter-default",
-			Open:         true,
+			Open:         ui.NewSignal(true),
 			Tone:         ConfirmDanger,
 			Title:        "删除这个会话？",
 			ConfirmLabel: "删除",
@@ -535,7 +535,7 @@ func TestConfirmDialogTabEnterFocus(t *testing.T) {
 		cnt := &confirmCounters{}
 		d := ConfirmDialog{
 			Key:             "test-tab-enter-cancel-autofocus",
-			Open:            true,
+			Open:            ui.NewSignal(true),
 			Tone:            ConfirmDanger,
 			Title:           "强制推送？",
 			ConfirmLabel:    "强制推送",
@@ -566,7 +566,7 @@ func TestConfirmDialogTabEnterFocus(t *testing.T) {
 // 2. 设置页内打开确认弹窗时按 Escape 只关弹窗、设置页保持打开。
 func TestDialogBaseEscapeClosesOnlyDialog(t *testing.T) {
 	t.Run("确认弹窗按 Escape 关闭且取消回调只触发一次", func(t *testing.T) {
-		open := true
+		open := ui.NewSignal(true)
 		cancelCount, confirmCount := 0, 0
 		tt := ui.NewTester(func() {
 			RenderConfirmDialog(ConfirmDialog{
@@ -580,7 +580,7 @@ func TestDialogBaseEscapeClosesOnlyDialog(t *testing.T) {
 				OnConfirm:    func() { confirmCount++ },
 				OnCancel: func() {
 					cancelCount++
-					open = false
+					open.Set(false)
 				},
 			})
 		}, 800, 600)
@@ -591,8 +591,8 @@ func TestDialogBaseEscapeClosesOnlyDialog(t *testing.T) {
 
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
-		if open || tt.HasText("删除确认？") {
-			t.Fatalf("按 Escape 后确认弹窗应关闭，open=%v", open)
+		if open.Peek() || tt.HasText("删除确认？") {
+			t.Fatalf("按 Escape 后确认弹窗应关闭，open=%v", open.Peek())
 		}
 		if cancelCount != 1 || confirmCount != 0 {
 			t.Fatalf("按 Escape 后取消回调应只触发一次：cancel=%d confirm=%d", cancelCount, confirmCount)

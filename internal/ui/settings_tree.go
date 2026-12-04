@@ -41,7 +41,7 @@ type settingsSection struct {
 	Title        string
 	TitleKey     string
 	TitleFunc    func(st *SettingsState) string
-	HeaderAction func(c *ui.Context, st *SettingsState)
+	HeaderAction func(st *SettingsState)
 	Module       string
 	Collapsed    bool
 	Rows         []setting
@@ -125,7 +125,7 @@ func visibleSettingsRows(st *SettingsState, section settingsSection, inSheet boo
 
 // settingControl 只负责在行内画出控件。
 type settingControl interface {
-	render(c *ui.Context, st *SettingsState, s setting)
+	render(st *SettingsState, s setting)
 }
 
 // settingResettable 是控件的重置能力：只有带绑定的控件实现它。
@@ -136,7 +136,7 @@ type settingResettable interface {
 // settingDisableable 是控件的禁用能力：锁定行由渲染器统一传 disabled，
 // 控件自己不知道锁定键，也不调用 st.isLocked。
 type settingDisableable interface {
-	renderDisabled(c *ui.Context, st *SettingsState, s setting, disabled bool)
+	renderDisabled(st *SettingsState, s setting, disabled bool)
 }
 
 // settingsSheet 是二级面板的声明：结构同页面，但不进导航、不参与整页重置。
@@ -147,13 +147,13 @@ type settingsSheet struct {
 	Title    string
 	TitleKey string
 	Sections []settingsSection
-	Body     func(c *ui.Context, st *SettingsState)
+	Body     func(st *SettingsState)
 	Load     func(st *SettingsState)
 
 	// Header 非空时替换头部标题文本；关闭按钮仍由外壳画。
-	Header func(c *ui.Context, st *SettingsState)
+	Header func(st *SettingsState)
 	// Footer 非空时在滚动区下方画固定操作栏（含发丝线）。
-	Footer func(c *ui.Context, st *SettingsState)
+	Footer func(st *SettingsState)
 	// FooterVisible 非空时仅在返回真时显示操作栏，为空时沿用 Footer 非空即显示的行为。
 	FooterVisible func(st *SettingsState) bool
 	// FitContent 为真且用户未调整高度时，按上一帧内容高度贴合，限制在 240 到 640 之间。
@@ -305,6 +305,16 @@ func renderSettingsTreePage(st *SettingsState, p settingsPage) {
 	ui.Column().Key("settings-tree-page-" + p.ID).Style(ui.Style{Gap: settingsSectionGap}).Children(func() {
 		for _, section := range p.Sections {
 			section := section
+			if section.Visible != nil {
+				ui.Show(func() bool {
+					st.track()
+					return len(visibleSettingsRows(st, section, false)) > 0
+				}, func() {
+					rows := visibleSettingsRows(st, section, false)
+					renderSettingsTreeSectionRows(st, section, settingsSectionTitle(st, section), rows)
+				})
+				continue
+			}
 			rows := visibleSettingsRows(st, section, false)
 			if len(rows) == 0 {
 				continue
@@ -317,18 +327,45 @@ func renderSettingsTreePage(st *SettingsState, p settingsPage) {
 // renderSettingsTreeSheet 用 DialogBase 画面板：只允许从打开状态渲染，关闭时清空状态。
 func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 	c := ui.Current()
+	if c != nil {
+		st.rev.bind(c)
+	}
 	key := "settings-sheet-" + sh.ID
 	openID, _ := settingsTreeSheetState(st)
-	if openID != sh.ID {
-		return
-	}
+	openSig := ui.NewSignal(openID == sh.ID)
+	fitHeightSig := ui.NewSignal(float32(0))
+	fitVersion := ui.NewSignal(0)
 
-	st.mu.Lock()
-	confirmOpenBefore := st.sheetDiscardConfirmOpen
-	st.mu.Unlock()
+	ui.Watch(func() bool {
+		st.track()
+		id, _ := settingsTreeSheetState(st)
+		return id == sh.ID
+	}, func(wantOpen, _ bool) {
+		openSig.Set(wantOpen)
+		if !wantOpen {
+			modalDragReset(key)
+		}
+	})
+	ui.Watch(openSig.Get, func(on, wasOn bool) {
+		if wasOn && !on {
+			curID, _ := settingsTreeSheetState(st)
+			if curID != sh.ID {
+				return
+			}
+			st.mu.Lock()
+			confirmOpenBefore := st.sheetDiscardConfirmOpen
+			st.mu.Unlock()
+			if !confirmOpenBefore {
+				requestCloseSettingsSheet(st)
+			}
+			// 若有未保存改动确认框或正在确认，保持面板打开。
+			if nextID, _ := settingsTreeSheetState(st); nextID == sh.ID {
+				openSig.Set(true)
+			}
+		}
+	})
 
-	open := true
-	windowWidth, windowHeight := c.Size()
+	size := c.Size()
 	defaultWidth := sh.Width
 	switch defaultWidth {
 	case 0:
@@ -340,98 +377,150 @@ func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 	if minWidth == 0 {
 		minWidth = settingsSheetMinWidth
 	}
-	width, height := modalResizeSize(key, defaultWidth, 640, minWidth, 240, windowWidth, windowHeight)
-	settingsSheetMeasureMu.Lock()
-	measure := settingsSheetMeasures[sh.ID]
-	if measure == nil {
-		measure = &settingsSheetMeasure{}
-		settingsSheetMeasures[sh.ID] = measure
+
+	resolveDims := func() (float32, float32) {
+		sz := size.Peek()
+		w, h := modalResizeClamp(defaultWidth, 640, 0, 0, minWidth, 240, sz.Width, sz.Height)
+		if sh.FitContent && !modalResizeUserHeight(key) {
+			if fh := fitHeightSig.Peek(); fh > 0 {
+				h = fh
+			} else {
+				settingsSheetMeasureMu.Lock()
+				measure := settingsSheetMeasures[sh.ID]
+				if measure == nil {
+					measure = &settingsSheetMeasure{}
+					settingsSheetMeasures[sh.ID] = measure
+				}
+				previous := *measure
+				settingsSheetMeasureMu.Unlock()
+				if previous.head > 0 && previous.content > 0 {
+					h = max(float32(240), min(previous.head+previous.content+previous.footer, min(float32(640), sz.Height-modalDragPanelInset)))
+				}
+			}
+		}
+		return w, h
 	}
-	previous := *measure
-	settingsSheetMeasureMu.Unlock()
-	if sh.FitContent && !modalResizeUserHeight(key) && previous.head > 0 && previous.content > 0 {
-		height = max(float32(240), min(previous.head+previous.content+previous.footer, min(float32(640), windowHeight-modalDragPanelInset)))
-	}
-	var headHeight, contentHeight, footerHeight float32
 
 	shTitle := sh.resolvedTitle()
 	tr := settingsSheetTransition()
-	Sheet(SheetProps{Key: key, CardKey: "settings-sheet-card-" + sh.ID, Label: locale.T("setCoreSheetLabel", "title", shTitle), Open: &open, Width: width, Height: height, Transition: &tr}, func() {
-		head := modalDragHandle(key, ui.Row().Key("settings-sheet-head-"+sh.ID).
-			Style(ui.Style{Padding: style.Pad(Space4, Space5), Align: style.Center, Gap: Space4, NoShrink: true}))
-		head.Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if sh.Header != nil {
-				sh.Header(st)
-			} else {
-				ui.Text(shTitle).
-					Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
-			}
-			IconButton(IconButtonProps{
-				Key: "settings-sheet-close-" + sh.ID, Icon: IconX(), Label: locale.T("setCoreSheetClose", "title", shTitle),
-				Size: ControlSM, Variant: ButtonGhost, OnClick: func() { requestCloseSettingsSheet(st) },
-			}).Style(ui.Style{NoShrink: true, Cursor: style.CursorPointer})
-		})
-		ui.Box().Key("settings-sheet-head-rule-" + sh.ID).
-			Style(ui.Style{Height: style.Px(Hairline), Background: ThemeHairline(), NoShrink: true})
-		headHeight = head.Bounds().H + Hairline
-		ui.Column().Key("settings-sheet-body-" + sh.ID).
-			Style(ui.Style{Grow: 1, Overflow: style.Clip}).
-			Children(func() {
-				// BodyOwnsScroll 时正文列自己滚动（已 Grow(1).Clip()）。
-				if sh.Body != nil && sh.BodyOwnsScroll {
-					sh.Body(st)
-					return
+
+	ui.Show(openSig, func() {
+		ui.Dynamic(func() {
+			_ = fitVersion.Get()
+			width, height := resolveDims()
+			var headHeight, contentHeight, footerHeight float32
+			updateMeasure := func() {
+				settingsSheetMeasureMu.Lock()
+				measure := settingsSheetMeasures[sh.ID]
+				if measure == nil {
+					measure = &settingsSheetMeasure{}
+					settingsSheetMeasures[sh.ID] = measure
 				}
-				// 快捷键表这类内容比面板高，正文必须能滚动，否则下半截被裁掉。
-				ui.ScrollView().Key("settings-sheet-scroll-" + sh.ID).
-					Style(ui.Style{Width: style.Fill, Height: style.Fill}).
-					Children(func() {
-						content := ui.Column().Key("settings-sheet-content-" + sh.ID).Style(ui.Style{Width: style.Fill, Gap: settingsSectionGap, Padding: style.Pad(Space5)})
-						content.Children(func() {
-							if sh.Body != nil {
+				previous := *measure
+				measure.head, measure.footer, measure.height = headHeight, footerHeight, height
+				if !sh.BodyOwnsScroll {
+					measure.content = contentHeight
+				}
+				changed := *measure != previous
+				curContent := measure.content
+				settingsSheetMeasureMu.Unlock()
+				if sh.FitContent && changed && headHeight > 0 && curContent > 0 && !modalResizeUserHeight(key) {
+					sz := size.Peek()
+					nextH := max(float32(240), min(headHeight+curContent+footerHeight, min(float32(640), sz.Height-modalDragPanelInset)))
+					if nextH != height && c != nil {
+						c.Post(func() {
+							fitHeightSig.Set(nextH)
+							fitVersion.Set(fitVersion.Peek() + 1)
+						})
+					}
+				}
+			}
+
+			Sheet(SheetProps{Key: key, CardKey: "settings-sheet-card-" + sh.ID, Label: locale.T("setCoreSheetLabel", "title", shTitle), Open: openSig, Width: width, Height: height, Transition: &tr}, func() {
+				ui.Column().Key("settings-sheet-clip-" + sh.ID).Style(ui.Style{Width: style.Fill, Grow: 1, Overflow: style.Clip}).Children(func() {
+					head := modalDragHandle(key, ui.Row().Key("settings-sheet-head-"+sh.ID).
+						Style(ui.Style{Padding: style.Pad(Space4, Space5), Align: style.Center, Gap: Space4, NoShrink: true}.With(modalDragHandleStyle)))
+					head.Children(func() {
+						if sh.Header != nil {
+							sh.Header(st)
+						} else {
+							ui.Text(shTitle).
+								Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+						}
+						IconButton(IconButtonProps{
+							Key: "settings-sheet-close-" + sh.ID, Icon: IconX(), Label: locale.T("setCoreSheetClose", "title", shTitle),
+							Size: ControlSM, Variant: ButtonGhost, OnClick: func() { requestCloseSettingsSheet(st) },
+						})
+					})
+					head.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+						h := r.H + Hairline
+						if h != headHeight {
+							headHeight = h
+							updateMeasure()
+						}
+					})
+					ui.Box().Key("settings-sheet-head-rule-" + sh.ID).
+						Style(ui.Style{Height: style.Px(Hairline), Background: ThemeHairline(), NoShrink: true})
+					ui.Column().Key("settings-sheet-body-" + sh.ID).
+						Style(ui.Style{Grow: 1, Overflow: style.Clip}).
+						Children(func() {
+							// BodyOwnsScroll 时正文列自己滚动（已 Grow(1).Clip()）。
+							if sh.Body != nil && sh.BodyOwnsScroll {
 								sh.Body(st)
 								return
 							}
-							for _, section := range sh.Sections {
-								section := section
-								renderSettingsTreeSection(st, section, true)
-							}
+							// 快捷键表这类内容比面板高，正文必须能滚动，否则下半截被裁掉。
+							ui.ScrollView().Key("settings-sheet-scroll-" + sh.ID).
+								Style(ui.Style{Width: style.Fill, Height: style.Fill}).
+								Children(func() {
+									content := ui.Column().Key("settings-sheet-content-" + sh.ID).Style(ui.Style{Width: style.Fill, Gap: settingsSectionGap, Padding: style.Pad(Space5)})
+									content.Children(func() {
+										if sh.Body != nil {
+											sh.Body(st)
+											return
+										}
+										for _, section := range sh.Sections {
+											section := section
+											renderSettingsTreeSection(st, section, true)
+										}
+									})
+									content.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+										if r.H != contentHeight {
+											contentHeight = r.H
+											updateMeasure()
+										}
+									})
+								})
 						})
-						contentHeight = content.Bounds().H
-					})
+					if sh.Footer != nil {
+						showFooter := func() bool {
+							if sh.FooterVisible == nil {
+								return true
+							}
+							st.track()
+							return sh.FooterVisible(st)
+						}
+						ui.Show(showFooter, func() {
+							ui.Box().Key("settings-sheet-footer-rule-" + sh.ID).
+								Style(ui.Style{Height: style.Px(Hairline), Background: ThemeHairline(), NoShrink: true})
+							footer := ui.Row().Key("settings-sheet-footer-" + sh.ID).
+								Label(locale.T("setCoreSheetFooterLabel", "title", shTitle)).
+								Style(ui.Style{Padding: style.Pad(Space4, Space5), Align: style.Center, Gap: Space4, NoShrink: true})
+							footer.Children(func() { sh.Footer(st) })
+							footer.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+								h := Hairline + r.H
+								if h != footerHeight {
+									footerHeight = h
+									updateMeasure()
+								}
+							})
+						})
+					}
+				})
+				modalResizeGripsMin(key, width, height, minWidth, 240)
 			})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if sh.Footer != nil && (sh.FooterVisible == nil || sh.FooterVisible(st)) {
-			ui.Box().Key("settings-sheet-footer-rule-" + sh.ID).
-				Style(ui.Style{Height: style.Px(Hairline), Background: ThemeHairline(), NoShrink: true})
-			footer := ui.Row().Key("settings-sheet-footer-" + sh.ID).
-				Label(locale.T("setCoreSheetFooterLabel", "title", shTitle)).
-				Style(ui.Style{Padding: style.Pad(Space4, Space5), Align: style.Center, Gap: Space4, NoShrink: true})
-			footer.Children(func() { sh.Footer(st) })
-			footerHeight = Hairline + footer.Bounds().H
-		}
-		modalResizeGripsMin(key, width, height, minWidth, 240)
-	}).Style(ui.Style{Overflow: style.Clip})
-	settingsSheetMeasureMu.Lock()
-	measure.head, measure.footer, measure.height = headHeight, footerHeight, height
-	if !sh.BodyOwnsScroll {
-		measure.content = contentHeight
-	}
-	changed := *measure != previous
-	settingsSheetMeasureMu.Unlock()
-	if sh.FitContent && changed {
-		// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
-		c.Invalidate()
-	}
-	if currentID, _ := settingsTreeSheetState(st); !open || currentID != sh.ID {
-		if currentID != sh.ID {
-			modalDragReset(key)
-		}
-		if !open && !confirmOpenBefore {
-			requestCloseSettingsSheet(st)
-		}
-	}
+		})
+	})
 	renderSettingsSheetDiscardConfirm(st)
 }
 
@@ -451,7 +540,6 @@ func renderSettingsSectionHeading(key any, title string) {
 
 func renderSettingsSectionWithAction(key string, title string, headerAction func(), content func()) {
 	ui.Column().Key(key).Style(ui.Style{Gap: settingsSectionTitleGap}).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if title != "" {
 			if headerAction != nil {
 				ui.Row().Key(key + "-head").
@@ -547,18 +635,33 @@ func applySettingsRowFocus(row ui.Element, key string) ui.Element {
 		settingsRowFocus.highlightID = key
 	}
 	if settingsRowFocus.highlightID != "" && key == settingsRowFocus.highlightID {
-		pulse := float32(1)
-		if !reduceMotion() {
-			pulse = row.Keyframes(fmt.Sprintf("settings-search-pulse-%d", settingsRowFocus.pulseSeq), settingsSearchPulseKeyframes())
-		}
-		paint := settingsRowHighlightPaintFor(key, settingsRowFocus.highlightID, pulse)
-		row = row.Border(paint.BorderWidth, ThemeAccent().Alpha(paint.BorderAlpha)).Radius(settingsSearchPulseRadius)
-		if paint.SelectedBackground {
-			row = row.Background(ThemeSelected())
+		var accent style.Color
+		if reduceMotionPeek() {
+			ui.Effect(func() {
+				accent = ThemeAccent()
+				row.Repaint()
+			})
+			row.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				paint := settingsRowHighlightPaintFor(key, key, 1)
+				p.Border(r, accent.Alpha(paint.BorderAlpha), paint.BorderWidth, settingsSearchPulseRadius)
+			})
+		} else {
+			anim := ui.Keyframes(settingsSearchPulseKeyframes())
+			ui.Effect(func() {
+				accent = ThemeAccent()
+				anim.Get()
+				row.Repaint()
+			})
+			row.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				paint := settingsRowHighlightPaintFor(key, key, anim.Peek())
+				if paint.BorderAlpha > 0 {
+					p.Border(r, accent.Alpha(paint.BorderAlpha), paint.BorderWidth, settingsSearchPulseRadius)
+				}
+			})
 		}
 	}
 	if jump {
-		row = row.ScrollIntoView()
+		row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		settingsRowFocus.jumpID = ""
 		if onJump := settingsRowFocus.onJump; onJump != nil {
 			onJump(key)
@@ -582,7 +685,16 @@ func renderSettingRowState(key, title string, stacked, disabled bool, control fu
 			row = applySettingsRowFocus(row, key)
 		}
 		if disabled {
-			row = row.Opacity(settingsRowDisabledOpacity)
+			rowStyle := ui.Style{
+				Padding:   style.Pad(settingsRowPadY, settingsRowPadX),
+				MinHeight: style.Px(settingsRowMinHeight),
+				Gap:       Space4,
+				Opacity:   style.Frac(settingsRowDisabledOpacity),
+			}
+			if !stacked {
+				rowStyle.Align = style.Center
+			}
+			row = row.Style(rowStyle)
 		}
 		return row
 	}, control)
@@ -664,36 +776,40 @@ func settingsSectionTargetIDs(st *SettingsState) (jumpID, highlightID string) {
 // renderCollapsedSettingsSection 渲染默认折叠的分节卡片：头部整行可点击展开/收起，
 // 若搜索定位或高亮指向分节内某一行则自动强制展开。
 func renderCollapsedSettingsSection(st *SettingsState, section settingsSection, title string, rows []setting) {
-	expanded := isSettingsSectionExpanded(section)
-	if !expanded {
+	initialExpanded := isSettingsSectionExpanded(section)
+	if !initialExpanded {
 		jumpID, highlightID := settingsSectionTargetIDs(st)
 		if settingsSectionContainsRow(rows, jumpID) || settingsSectionContainsRow(rows, highlightID) {
 			setSettingsSectionExpanded(section.ID, true)
-			expanded = true
+			initialExpanded = true
 		}
 	}
+	expanded := ui.NewSignal(initialExpanded)
 
 	ui.Column().Key(section.ID).Style(ui.Style{Width: style.Fill}).Children(func() {
 		SectionCard(section.ID+"-card", "", func() {
 			header := ui.ButtonBase().Key(section.ID + "-collapse-toggle").
-				Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
-					settingsRowMinHeight), Padding: style.Pad(
-
-					settingsRowPadY, settingsRowPadX), Align: style.Center, Gap: Space4, Cursor: style.CursorPointer}).Label(title).
+				Style(func() ui.Style {
+					st := ui.Style{
+						Width:     style.Fill,
+						MinHeight: style.Px(settingsRowMinHeight),
+						Padding:   style.Pad(settingsRowPadY, settingsRowPadX),
+						Align:     style.Center,
+						Gap:       Space4,
+						Cursor:    style.CursorPointer,
+						Hover:     &ui.Style{Background: ThemeHover()},
+					}
+					if !expanded.Get() {
+						st.Radius = RadiusLG
+					}
+					return st
+				}).Label(title).
 				Expanded(expanded)
 
-			if !expanded {
-				// TODO(mygo 1.0): .Radius is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				header.Radius(RadiusLG)
-			}
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			if header.Hovered() {
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				header.Background(ThemeHover())
-			}
 			focusRing(header)
 			header.OnClick(func() {
-				next := !expanded
+				next := !expanded.Peek()
+				expanded.Set(next)
 				setSettingsSectionExpanded(section.ID, next)
 				if !next && st != nil {
 					st.mu.Lock()
@@ -711,33 +827,28 @@ func renderCollapsedSettingsSection(st *SettingsState, section settingsSection, 
 			})
 			header.Children(func() {
 				ui.Text(title).
-					Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 400, TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(
-
-						0), MaxLines: 1})
-				chevron := ui.Icon(IconChevronRight()).Key(section.ID + "-chevron").
-					Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText(), NoShrink: true})
-				targetAngle := float32(0)
-				if expanded {
-					targetAngle = 90
-				}
-				if reduceMotion() {
-					// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-					chevron.Jump(section.ID+"-chevron", targetAngle)
-					// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-					chevron.Rotate(targetAngle)
-				} else {
-					// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-					chevron.Rotate(chevron.AnimateTo(section.ID+"-chevron", targetAngle, ui.Animation{Duration: DurFast, Ease: EaseSnap}))
-				}
+					Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 400, TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1})
+				angle := motionAnimateTo(func() float32 {
+					if expanded.Get() {
+						return 90
+					}
+					return 0
+				}, DurFast, EaseSnap)
+				ui.Icon(IconChevronRight()).Key(section.ID + "-chevron").
+					Style(func() ui.Style {
+						return ui.Style{
+							Width:     style.Px(IconSM),
+							Height:    style.Px(IconSM),
+							TextColor: ThemeSecondaryText(),
+							NoShrink:  true,
+							Pose:      style.Pose{Rotate: angle.Get()},
+						}
+					})
 			})
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if expanded {
-				// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+			ui.Show(expanded, func() {
 				ui.Column().Key(section.ID + "-collapse-body").
-					Style(ui.Style{Width: style.Fill, Borders: style.Pad(
-						Hairline, 0, 0, 0), BorderColor: ThemeHairline()}).
-					Transition(motionCollapse()).
+					Style(ui.Style{Width: style.Fill, Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeHairline()}.With(motionCollapse())).
 					Children(func() {
 						for i, s := range rows {
 							if i > 0 {
@@ -746,7 +857,7 @@ func renderCollapsedSettingsSection(st *SettingsState, section settingsSection, 
 							renderSettingsTreeSetting(st, s)
 						}
 					})
-			}
+			})
 		}).Label(locale.T("setCoreSectionCard", "key", section.ID)).Style(ui.Style{Overflow: style.Clip})
 	})
 }
@@ -836,7 +947,10 @@ func renderSettingsTreeSetting(st *SettingsState, s setting) {
 	}
 
 	locked := settingRowLocked(st, s)
-	disabled := locked || (s.Enabled != nil && !s.Enabled(st))
+	isDisabled := func() bool {
+		return locked || (s.Enabled != nil && !s.Enabled(st))
+	}
+	disabled := isDisabled()
 	isStacked := settingRowStacked(s.Control)
 	link, isLink := s.Control.(linkControl)
 	var linkVal string
@@ -844,17 +958,15 @@ func renderSettingsTreeSetting(st *SettingsState, s setting) {
 		linkVal = link.value(st)
 	}
 	control := func() {
-		ctlRow := ui.Row().Key(s.ID + "-control").Style(ui.Style{Align: style.Center, Gap: Space3})
+		ctlStyle := ui.Style{Align: style.Center, Gap: Space3}
 		if isStacked {
-			// TODO(mygo 1.0): .FillWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			ctlRow.FillWidth()
+			ctlStyle.Width = style.Fill
 		} else if !isLink {
-			// TODO(mygo 1.0): .Justify is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): .Wrap is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): .MinWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			ctlRow.MinWidth(0).Shrink(1).Wrap().Justify(style.End)
+			ctlStyle.MinWidth = style.Px(0)
+			ctlStyle.Wrap = true
+			ctlStyle.Justify = style.End
 		}
+		ctlRow := ui.Row().Key(s.ID + "-control").Style(ctlStyle)
 		ctlRow.Children(func() {
 			if isLink {
 				link.renderValue(s, linkVal)
@@ -868,28 +980,32 @@ func renderSettingsTreeSetting(st *SettingsState, s setting) {
 			}
 		})
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if isLink {
-		button := ui.ButtonBase().Key(s.ID + "-link").Label(s.Title + " " + linkVal).Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			settingsRowPadY, settingsRowPadX), MinHeight: style.Px(
-			settingsRowMinHeight)}).Disabled(disabled)
-		if !disabled {
-			// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			button.Cursor(style.CursorPointer)
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			if button.Hovered() {
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				button.Background(ThemeHover())
+		button := ui.ButtonBase().Key(s.ID + "-link").Label(s.Title + " " + linkVal).Style(func() ui.Style {
+			st.track()
+			off := isDisabled()
+			btnStyle := ui.Style{
+				Width:     style.Fill,
+				Padding:   style.Pad(settingsRowPadY, settingsRowPadX),
+				MinHeight: style.Px(settingsRowMinHeight),
 			}
-		} else {
-			// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			button.Opacity(settingsRowDisabledOpacity)
-		}
+			if off {
+				btnStyle.Opacity = style.Frac(settingsRowDisabledOpacity)
+			} else {
+				btnStyle.Cursor = style.CursorPointer
+				btnStyle.Hover = &ui.Style{Background: ThemeHover()}
+			}
+			return btnStyle
+		}).Disabled(func() bool {
+			st.track()
+			return isDisabled()
+		})
 		focusRing(button)
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if !disabled && button.Clicked() {
-			openSettingsSheet(st, link.sheet, s.ID)
-		}
+		button.OnClick(func() {
+			if !isDisabled() {
+				openSettingsSheet(st, link.sheet, s.ID)
+			}
+		})
 		applySettingsRowFocus(button, s.ID).Children(func() {
 			ui.Row().Key(s.ID).Style(ui.Style{Width: style.Fill, Gap: Space4, Align: style.Center}).Children(func() {
 				settingRowContent(s.ID, s.Title, control)
@@ -902,12 +1018,16 @@ func renderSettingsTreeSetting(st *SettingsState, s setting) {
 	if s.Status == nil {
 		return
 	}
-	status := s.Status(st, locked)
-	if status == "" {
-		return
-	}
-	ui.Column().Key(s.ID + "-status").Style(ui.Style{Padding: style.Pad(0, settingsRowPadX, settingsRowPadY, settingsRowPadX)}).Children(func() {
-		settingStatus(s.ID+"-status-text", status)
+	ui.Show(func() bool {
+		st.track()
+		return s.Status(st, locked) != ""
+	}, func() {
+		ui.Column().Key(s.ID + "-status").Style(ui.Style{Padding: style.Pad(0, settingsRowPadX, settingsRowPadY, settingsRowPadX)}).Children(func() {
+			ui.Text(func() string {
+				st.track()
+				return s.Status(st, locked)
+			}).Key(s.ID + "-status-text").Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+		})
 	})
 }
 
@@ -1192,24 +1312,34 @@ func renderSettingsSheetDiscardConfirm(st *SettingsState) {
 	if st == nil {
 		return
 	}
-	st.mu.Lock()
-	open := st.sheetDiscardConfirmOpen && st.openSheet != ""
-	st.mu.Unlock()
+	confirmOpen := ui.NewMemo(func() bool {
+		st.track()
+		st.mu.Lock()
+		open := st.sheetDiscardConfirmOpen && st.openSheet != ""
+		st.mu.Unlock()
+		return open
+	})
+	confirmOpenSig := ui.NewSignal(confirmOpen.Peek())
+	ui.Watch(confirmOpen.Get, func(open, _ bool) {
+		confirmOpenSig.Set(open)
+	})
 	RenderConfirmDialog(ConfirmDialog{
 		Key:          "modal-drag-settings-sheet-discard",
-		Open:         open,
+		Open:         confirmOpenSig,
 		Tone:         ConfirmDanger,
 		Title:        locale.T("setCoreDiscardChangesTitle"),
 		Body:         locale.T("setCoreDiscardChangesBody"),
 		ConfirmLabel: locale.T("setCoreDiscard"),
 		CancelLabel:  locale.T("setCoreKeepEditing"),
 		OnCancel: func() {
+			confirmOpenSig.Set(false)
 			st.mu.Lock()
 			st.sheetDiscardConfirmOpen = false
 			st.mu.Unlock()
 			st.invalidate()
 		},
 		OnConfirm: func() {
+			confirmOpenSig.Set(false)
 			closeSettingsSheet(st)
 		},
 	})

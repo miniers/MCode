@@ -8,6 +8,26 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func popoverFlyoutTestView(t *testing.T, host *ui.Context, key string) func() {
+	t.Helper()
+	t.Cleanup(func() {
+		appFlyoutPopoverMu.Lock()
+		for k := range appFlyoutPopovers {
+			if k.host == host {
+				delete(appFlyoutPopovers, k)
+			}
+		}
+		appFlyoutPopoverMu.Unlock()
+	})
+	appFlyoutPopoverMu.Lock()
+	defer appFlyoutPopoverMu.Unlock()
+	entry := appFlyoutPopovers[appFlyoutPopoverKey{host: host, key: key}]
+	if entry == nil || entry.render == nil {
+		t.Fatal("浮层视图不存在")
+	}
+	return entry.render
+}
+
 func TestSwarmCapsuleFlyout(t *testing.T) {
 	entry, capture := setupPopoverFlyoutTest(t)
 	const leadID = "capsule-flyout-lead"
@@ -22,9 +42,7 @@ func TestSwarmCapsuleFlyout(t *testing.T) {
 
 	report := strings.Repeat("长汇报正文，用于确认内容按自然高度展开。\n", 100) + "\n自然高度末尾标记"
 	host := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		entry.services = c.Services()
+		entry.ctx = ui.Current()
 		renderSwarmTimelineCapsules(&chatState{}, swarmCapsuleRowID, leadID, []SwarmBee{{
 			ThreadID: beeID,
 			Name:     "Aspen",
@@ -39,7 +57,7 @@ func TestSwarmCapsuleFlyout(t *testing.T) {
 		t.Fatalf("胶囊浮层参数错误: %+v", capture.options)
 	}
 
-	menu := ui.NewTester(popoverTestView(t, entry.services, "swarm-capsule-popover-"+key), int(swarmCapsulePopoverWidth), 2000)
+	menu := ui.NewTester(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-"+key), swarmCapsulePopoverWidth, 2000)
 	menu.Frame()
 	if !menu.HasText("长汇报正文，用于确认内容按自然高度展开。") {
 		t.Fatalf("浮层内容缺失: %v", menu.Texts())
@@ -73,7 +91,7 @@ func TestSwarmCapsuleFlyout(t *testing.T) {
 	if err := host.Click("子线程 Aspen 已完成"); err != nil {
 		t.Fatal(err)
 	}
-	menu = ui.NewTester(popoverTestView(t, entry.services, "swarm-capsule-popover-"+key), int(swarmCapsulePopoverWidth), 2000)
+	menu = ui.NewTester(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-"+key), swarmCapsulePopoverWidth, 2000)
 	if err := menu.Click("打开浮窗"); err != nil {
 		t.Fatal(err)
 	}
@@ -97,9 +115,7 @@ func TestSwarmReportCapsuleFlyout(t *testing.T) {
 		Text: "[编排] 子代理汇报：Ives 已结束工作。\n\n## Ives：Fix parser (已完成)\n- 合并结果：已合并\n- 汇报总结：解析器已修复。",
 	}
 	host := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		entry.services = c.Services()
+		entry.ctx = ui.Current()
 		s.init()
 		renderSwarmReportRow(s, msg)
 	}, 800, 600)
@@ -109,7 +125,7 @@ func TestSwarmReportCapsuleFlyout(t *testing.T) {
 	if len(capture.options) != 1 || capture.options[0].Width != int(swarmCapsulePopoverWidth) {
 		t.Fatalf("汇报胶囊未创建正确浮层: %+v", capture.options)
 	}
-	menu := ui.NewTester(popoverTestView(t, entry.services, "swarm-capsule-popover-report-flyout-message#0"), int(swarmCapsulePopoverWidth), 600)
+	menu := ui.NewTester(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-report-flyout-message#0"), swarmCapsulePopoverWidth, 600)
 	menu.Frame()
 	if !menu.HasText("解析器已修复") {
 		t.Fatalf("汇报浮层内容缺失: %v", menu.Texts())
@@ -193,9 +209,7 @@ func TestSwarmReportPopoverFooterLayout(t *testing.T) {
 		s := newChatState(NewFakeClient())
 		t.Cleanup(s.close)
 		host := ui.NewTesterWith(func() {
-			c := ui.Current()
-			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-			entry.services = c.Services()
+			entry.ctx = ui.Current()
 			renderSwarmTimelineCapsules(s, swarmCapsuleRowID, leadID, []SwarmBee{{
 				ThreadID:     beeID,
 				Name:         agentName,
@@ -216,7 +230,7 @@ func TestSwarmReportPopoverFooterLayout(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		menu := ui.NewTesterWith(popoverTestView(t, entry.services, "swarm-capsule-popover-"+key), int(swarmCapsulePopoverWidth), int(constrainedH), ui.TesterOptions{
+		menu := ui.NewTesterWith(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-"+key), swarmCapsulePopoverWidth, constrainedH, ui.TesterOptions{
 			Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1},
 		})
 		menu.Frame()
@@ -249,7 +263,7 @@ func TestSwarmReportPopoverFooterLayout(t *testing.T) {
 
 		tt := ui.NewTesterWith(func() {
 			renderSwarmReportEntryCard(s, hp, "msg-footer-layout", 0, reportEntry)
-		}, int(swarmCapsulePopoverWidth), int(constrainedH), ui.TesterOptions{
+		}, swarmCapsulePopoverWidth, constrainedH, ui.TesterOptions{
 			Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1},
 		})
 		tt.Frame()

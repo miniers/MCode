@@ -60,7 +60,7 @@ func TestUnfoldMotionFileTreeExpandAnimatesHeight(t *testing.T) {
 	if math.Abs(float64(done-settled)) > 0.5 {
 		t.Fatalf("动画结束后下方行 Y 应等于最终位置：done=%v settled=%v", done, settled)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("动画结束后不应继续请求下一帧")
 	}
 }
@@ -104,19 +104,19 @@ func TestUnfoldMotionFileTreeWideNavToggle(t *testing.T) {
 	if math.Abs(float64(openDone-fileTreeNavWidth)) > 1 {
 		t.Fatalf("展开宽栏导航最终宽度应等于 %v：done=%v", fileTreeNavWidth, openDone)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("宽栏导航展开结束后不应继续请求下一帧")
 	}
 
 	if err := tt.Click("收起文件导航"); err != nil {
 		t.Fatalf("click collapse nav failed: %v", err)
 	}
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("收起宽栏导航首帧应启动退场动画")
 	}
 
 	tt.Advance(DurSnap / 2)
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("收起宽栏导航半程应仍在动画中")
 	}
 
@@ -124,7 +124,7 @@ func TestUnfoldMotionFileTreeWideNavToggle(t *testing.T) {
 	if _, ok := tt.Find("文件导航"); ok {
 		t.Fatal("收起宽栏导航结束后导航列应卸载")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("宽栏导航收起结束后不应继续请求下一帧")
 	}
 }
@@ -152,7 +152,7 @@ func TestUnfoldMotionFileTreeReducedMotion(t *testing.T) {
 		t.Fatalf("re-expand sub failed: %v", err)
 	}
 	start := mustFindRect(t, tt, "a.txt").Y
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("减少动效开启时展开目录首帧后不应有待画帧")
 	}
 	tt.Advance(motionUnfold + time.Second)
@@ -172,7 +172,7 @@ func TestUnfoldMotionFileTreeReducedMotion(t *testing.T) {
 		t.Fatalf("click expand nav failed: %v", err)
 	}
 	openStart := mustFindRect(t, tt, "文件导航").W
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("减少动效开启时展开宽栏导航首帧后不应有待画帧")
 	}
 	if math.Abs(float64(openStart-fileTreeNavWidth)) > 1 {

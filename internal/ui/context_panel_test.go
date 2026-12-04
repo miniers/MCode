@@ -926,6 +926,7 @@ func TestContextModalHeadingJump(t *testing.T) {
 		contextPanelMu.Unlock()
 
 		tt := ui.NewTesterWith(func() {
+			s.bindUIContext(ui.Current())
 			applyAppTheme()
 			renderContextModal(s)
 		}, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -945,7 +946,7 @@ func TestContextModalHeadingJump(t *testing.T) {
 		}
 		waitFor(t, tt, func() bool {
 			contextPanelMu.Lock()
-			y := cp.previewScroll.Y
+			y := cp.previewScroll.Y()
 			idx := cp.jumpHeadingIdx
 			contextPanelMu.Unlock()
 			return idx == 0 && y > 0

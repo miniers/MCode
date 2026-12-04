@@ -274,64 +274,86 @@ func kanbanKeyboardMoveColumn(s *chatState, id string, delta int) {
 }
 
 func kanbanKeyboardItem(s *chatState, e ui.Element, task KanbanTask) {
-	kanbanKeyboardMu.Lock()
-	st := kanbanKeyboardStates[s]
-	if st != nil && st.pendingID == task.ID {
-		e.Focus()
-		e.ScrollIntoView()
-		st.pendingID = ""
-	}
-	kanbanKeyboardMu.Unlock()
-	if !e.Focused() {
-		return
-	}
-	kanbanKeyboardMu.Lock()
-	if st != nil {
-		st.focusID = task.ID
-	}
-	kanbanKeyboardMu.Unlock()
-	switch {
-	case e.Shortcut(0, ui.KeySpace):
-		kanbanKeyboardSelect(s, task.ID, "toggle")
-	case e.Shortcut(ui.Cmd, ui.KeyA):
-		kanbanKeyboardSelect(s, task.ID, "all")
-	case e.Shortcut(ui.Shift, ui.KeyUp):
-		kanbanKeyboardExtend(s, task.ID, -1)
-	case e.Shortcut(ui.Shift, ui.KeyDown):
-		kanbanKeyboardExtend(s, task.ID, 1)
-	case e.Shortcut(0, ui.KeyUp), e.Shortcut(0, ui.KeyK):
-		kanbanKeyboardMove(s, task.ID, -1)
-	case e.Shortcut(0, ui.KeyDown), e.Shortcut(0, ui.KeyJ):
-		kanbanKeyboardMove(s, task.ID, 1)
-	case e.Shortcut(0, ui.KeyLeft):
-		ks := getKanbanState(s)
-		kanbanMu.Lock()
-		board := ks.viewMode != config.KanbanViewList
-		kanbanMu.Unlock()
-		if board {
-			kanbanKeyboardMoveColumn(s, task.ID, -1)
+	ui.Effect(func() {
+		s.track()
+		kanbanKeyboardMu.Lock()
+		st := kanbanKeyboardStates[s]
+		pending := st != nil && st.pendingID == task.ID
+		if pending {
+			st.pendingID = ""
 		}
-	case e.Shortcut(0, ui.KeyRight):
-		ks := getKanbanState(s)
-		kanbanMu.Lock()
-		board := ks.viewMode != config.KanbanViewList
-		kanbanMu.Unlock()
-		if board {
-			kanbanKeyboardMoveColumn(s, task.ID, 1)
+		kanbanKeyboardMu.Unlock()
+		if pending {
+			e.Focus()
+			e.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
-	case e.Shortcut(0, ui.KeyEnter):
-		s.openTaskDetail(task)
-	case e.Shortcut(ui.Shift, ui.KeyN):
-		kanbanNewGoalAction(s)
-	case e.Shortcut(0, ui.KeyN):
-		ks := getKanbanState(s)
-		kanbanMu.Lock()
-		list := ks.viewMode == config.KanbanViewList
-		kanbanMu.Unlock()
-		if list {
-			kanbanNewTaskAction(s)
-		} else {
-			kanbanQuickAddAction(s)
+	})
+	ui.Effect(func() {
+		if !e.Focused() {
+			return
 		}
-	}
+		kanbanKeyboardMu.Lock()
+		if st := kanbanKeyboardStates[s]; st != nil {
+			st.focusID = task.ID
+		}
+		kanbanKeyboardMu.Unlock()
+	})
+	e.OnKey(func(ev ui.KeyEvent) bool {
+		switch {
+		case ev.Mods == 0 && ev.Key == ui.KeySpace:
+			kanbanKeyboardSelect(s, task.ID, "toggle")
+			return true
+		case ev.Mods == ui.Cmd && ev.Key == ui.KeyA:
+			kanbanKeyboardSelect(s, task.ID, "all")
+			return true
+		case ev.Mods == ui.Shift && ev.Key == ui.KeyUp:
+			kanbanKeyboardExtend(s, task.ID, -1)
+			return true
+		case ev.Mods == ui.Shift && ev.Key == ui.KeyDown:
+			kanbanKeyboardExtend(s, task.ID, 1)
+			return true
+		case ev.Mods == 0 && (ev.Key == ui.KeyUp || ev.Key == ui.KeyK):
+			kanbanKeyboardMove(s, task.ID, -1)
+			return true
+		case ev.Mods == 0 && (ev.Key == ui.KeyDown || ev.Key == ui.KeyJ):
+			kanbanKeyboardMove(s, task.ID, 1)
+			return true
+		case ev.Mods == 0 && ev.Key == ui.KeyLeft:
+			ks := getKanbanState(s)
+			kanbanMu.Lock()
+			board := ks.viewMode != config.KanbanViewList
+			kanbanMu.Unlock()
+			if board {
+				kanbanKeyboardMoveColumn(s, task.ID, -1)
+				return true
+			}
+		case ev.Mods == 0 && ev.Key == ui.KeyRight:
+			ks := getKanbanState(s)
+			kanbanMu.Lock()
+			board := ks.viewMode != config.KanbanViewList
+			kanbanMu.Unlock()
+			if board {
+				kanbanKeyboardMoveColumn(s, task.ID, 1)
+				return true
+			}
+		case ev.Mods == 0 && ev.Key == ui.KeyEnter:
+			s.openTaskDetail(task)
+			return true
+		case ev.Mods == ui.Shift && ev.Key == ui.KeyN:
+			kanbanNewGoalAction(s)
+			return true
+		case ev.Mods == 0 && ev.Key == ui.KeyN:
+			ks := getKanbanState(s)
+			kanbanMu.Lock()
+			list := ks.viewMode == config.KanbanViewList
+			kanbanMu.Unlock()
+			if list {
+				kanbanNewTaskAction(s)
+			} else {
+				kanbanQuickAddAction(s)
+			}
+			return true
+		}
+		return false
+	})
 }

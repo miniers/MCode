@@ -34,7 +34,7 @@ func quotaPopoverTester(s *chatState, th *Thread, width, height int) *ui.Tester 
 			ui.Box().Key("quota-popover-spacer").Style(ui.Style{Grow: 1})
 			renderComposerQuotaStrip(s, th)
 		})
-	}, width, height)
+	}, float32(width), float32(height))
 }
 
 func TestComposerQuotaPopoverHeightCappedAndScrolls(t *testing.T) {
@@ -310,7 +310,7 @@ func TestQuotaResetDayInPopoverAndTray(t *testing.T) {
 
 	// 悬停 a@example.com 行并在停留超过原生 tooltip 延迟后应展示完整用尽与重置日详情。
 	rA := mustFind(tt, "a@example.com")
-	tt.Move(rA.X+rA.W/2, rA.Y+rA.H/2)
+	tt.MoveTo(ui.Point{X: rA.X + rA.W/2, Y: rA.Y + rA.H/2})
 	tt.Frame()
 	if tipAcc, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatalf("悬停行后不应立即出现 RoleTooltip: %+v", tipAcc)
@@ -396,12 +396,12 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 	if got := countLabel(); got != 1 {
 		t.Fatalf("悬停前「刷新额度」应仅作为无障碍标签出现 1 次，实际=%d，texts=%q", got, tt.Texts())
 	}
-	tt.Move(refreshBtn.Bounds.X+refreshBtn.Bounds.W/2, refreshBtn.Bounds.Y+refreshBtn.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: refreshBtn.Bounds.X + refreshBtn.Bounds.W/2, Y: refreshBtn.Bounds.Y + refreshBtn.Bounds.H/2})
 	tt.Advance(time.Second)
 	if got := countLabel(); got < 2 {
 		t.Fatalf("悬停刷新按钮后应展示 Tooltip「刷新额度」，出现次数=%d，texts=%q", got, tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("静止状态下刷新按钮不应请求后续帧")
 	}
 
@@ -415,7 +415,7 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 	if tt.HasText("刷新中…") {
 		t.Fatalf("加载中刷新按钮仍不应展示文字，texts=%q", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("ReduceMotion 开启时加载中刷新按钮不应请求后续帧")
 	}
 
@@ -440,7 +440,7 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 		ttSpin.Frame()
 		ttSpin.Advance(DurBase + 50*time.Millisecond)
 		ttSpin.Frame()
-		if ttSpin.FramePending() {
+		if ttSpin.FrameRequested() {
 			t.Fatal("静止态下刷新按钮不应请求后续帧")
 		}
 
@@ -455,7 +455,7 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 		if builds != beforeBuilds {
 			t.Fatalf("加载中旋转不应重建组件树：%d → %d", beforeBuilds, builds)
 		}
-		if ttSpin.FramePending() {
+		if ttSpin.FrameRequested() {
 			t.Fatal("Draw 旋转应只重画图标，不应通过组件树请求下一帧")
 		}
 		if slices.Equal(img1, img2) {
@@ -470,8 +470,8 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 		img3 := slices.Clone(ttSpin.Image().Pix)
 		ttSpin.Advance(150 * time.Millisecond)
 		img4 := slices.Clone(ttSpin.Image().Pix)
-		if builds != afterBuilds || ttSpin.FramePending() {
-			t.Fatalf("加载结束后不应继续重绘：builds=%d->%d pending=%v", afterBuilds, builds, ttSpin.FramePending())
+		if builds != afterBuilds || ttSpin.FrameRequested() {
+			t.Fatalf("加载结束后不应继续重绘：builds=%d->%d pending=%v", afterBuilds, builds, ttSpin.FrameRequested())
 		}
 		if !slices.Equal(img3, img4) {
 			t.Fatal("加载结束后推进时钟像素不应再变化")
@@ -638,21 +638,9 @@ func TestComposerQuotaRedesignLockedDisablesSegmented(t *testing.T) {
 	}
 }
 
-func resetRollingNumbersForTest(t *testing.T) {
-	t.Helper()
-	clear := func() {
-		rollingNumbers.mu.Lock()
-		rollingNumbers.items = make(map[string]*rollingNumberEntry)
-		rollingNumbers.mu.Unlock()
-	}
-	clear()
-	t.Cleanup(clear)
-}
-
 func TestComposerQuotaRedesignRouteSegmentedTransitionSettles(t *testing.T) {
 	t.Run("正常动效结束后不再请求帧", func(t *testing.T) {
 		setAppReduceMotion(t, false)
-		resetRollingNumbersForTest(t)
 		th := Thread{ID: "t1", ProjectID: "p1", Provider: "agy"}
 		_, s := newAgyAccountTestState(t, th, agyAccountTestWindows(32))
 
@@ -668,7 +656,7 @@ func TestComposerQuotaRedesignRouteSegmentedTransitionSettles(t *testing.T) {
 		}
 		tt.Advance(DurSnap + 50*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("分段选中过渡结束后不应继续请求下一帧")
 		}
 	})
@@ -688,7 +676,7 @@ func TestComposerQuotaRedesignRouteSegmentedTransitionSettles(t *testing.T) {
 		if err := tt.Click("指定"); err != nil {
 			t.Fatalf("点击「指定」失败: %v", err)
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("ReduceMotion 开启时切换分段不应请求后续帧")
 		}
 	})

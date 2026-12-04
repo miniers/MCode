@@ -195,7 +195,7 @@ func TestUIReview15_NavItemsTabFocusableAndActivatable(t *testing.T) {
 	})
 
 	// 搜索命中条目同样支持 Tab 聚焦与 Enter 激活。
-	st.navSearch = "编辑主题"
+	st.navSearch.Set("编辑主题")
 	tt.Frame()
 	focusedHit := false
 	for range 20 {

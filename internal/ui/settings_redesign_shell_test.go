@@ -29,7 +29,7 @@ func TestSettingsRedesignShell_SwarmIconDistinctFromMagpie(t *testing.T) {
 }
 
 func TestSettingsRedesignShell_SidebarWidth220(t *testing.T) {
-	for _, winW := range []int{960, 480} {
+	for _, winW := range []float32{960, 480} {
 		st := NewSettingsState(settingsTestDir(t), nil, nil)
 		st.open = true
 		st.currentPage = "appearance"
@@ -41,17 +41,17 @@ func TestSettingsRedesignShell_SidebarWidth220(t *testing.T) {
 
 		navItem, ok := tt.Find("通用")
 		if !ok {
-			t.Fatalf("winW=%d 找不到侧栏导航项: %v", winW, tt.Texts())
+			t.Fatalf("winW=%.0f 找不到侧栏导航项: %v", winW, tt.Texts())
 		}
 		if navItem.X+navItem.W > 220 {
-			t.Fatalf("winW=%d 侧栏导航项越过 220: %+v", winW, navItem)
+			t.Fatalf("winW=%.0f 侧栏导航项越过 220: %+v", winW, navItem)
 		}
 		detail, ok := tt.Find("设置详情列")
 		if !ok {
-			t.Fatalf("winW=%d 找不到设置详情列", winW)
+			t.Fatalf("winW=%.0f 找不到设置详情列", winW)
 		}
 		if detail.X < 220 {
-			t.Fatalf("winW=%d 详情列起点应不小于 220，实际 %+v", winW, detail)
+			t.Fatalf("winW=%.0f 详情列起点应不小于 220，实际 %+v", winW, detail)
 		}
 		if winW == 480 && detail.X != 220+Space7 {
 			t.Fatalf("winW=480 窄窗下侧栏应保持 220 且详情区左侧保留 24pt 内边距: detail=%+v", detail)
@@ -93,7 +93,7 @@ func TestSettingsRedesignShell_RowMinHeight44(t *testing.T) {
 }
 
 func TestSettingsRedesignShell_ContentMaxWidth680(t *testing.T) {
-	for _, winW := range []int{1400, 960} {
+	for _, winW := range []float32{1400, 960} {
 		st := NewSettingsState(settingsTestDir(t), nil, nil)
 		st.open = true
 		st.currentPage = "general"
@@ -105,13 +105,13 @@ func TestSettingsRedesignShell_ContentMaxWidth680(t *testing.T) {
 
 		detail, ok := tt.Find("设置详情列")
 		if !ok {
-			t.Fatalf("winW=%d 找不到设置详情列", winW)
+			t.Fatalf("winW=%.0f 找不到设置详情列", winW)
 		}
 		if detail.W > 680 {
-			t.Fatalf("winW=%d 内容列宽 %.1f 超过 680", winW, detail.W)
+			t.Fatalf("winW=%.0f 内容列宽 %.1f 超过 680", winW, detail.W)
 		}
 		if detail.W != 680 {
-			t.Fatalf("winW=%d 内容列宽 = %.1f，期望 680", winW, detail.W)
+			t.Fatalf("winW=%.0f 内容列宽 = %.1f，期望 680", winW, detail.W)
 		}
 	}
 }
@@ -288,13 +288,13 @@ func TestSettingsRedesignShell_SheetEnterAnimationSettles(t *testing.T) {
 
 		openSettingsSheet(st, id, "")
 		tt.Frame()
-		if !tt.FramePending() {
+		if !tt.FrameRequested() {
 			t.Fatal("面板刚打开时入场动效应当仍在运行")
 		}
 
 		tt.Advance(DurSheet + 100*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("面板入场动画超过 280ms 后仍未停止请求下一帧")
 		}
 	})
@@ -309,7 +309,7 @@ func TestSettingsRedesignShell_SheetEnterAnimationSettles(t *testing.T) {
 			renderSettingsTreeSheet(st, sh)
 		}, 1200, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("减少动效时面板打开首帧不应请求下一帧")
 		}
 	})

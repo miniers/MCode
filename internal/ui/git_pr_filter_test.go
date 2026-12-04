@@ -335,7 +335,7 @@ func TestGitPRFilterPopoverAnimationSettles(t *testing.T) {
 
 	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("初始静止状态下不应继续请求下一帧")
 	}
 
@@ -347,7 +347,7 @@ func TestGitPRFilterPopoverAnimationSettles(t *testing.T) {
 	if !tt.HasText("筛选条件") {
 		t.Fatalf("筛选浮层未打开: %v", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("筛选浮层打开动画结束后不应继续请求下一帧")
 	}
 
@@ -359,7 +359,7 @@ func TestGitPRFilterPopoverAnimationSettles(t *testing.T) {
 	if tt.HasText("筛选条件") {
 		t.Fatalf("筛选浮层未关闭: %v", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("筛选浮层关闭动画结束后不应继续请求下一帧")
 	}
 }

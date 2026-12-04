@@ -245,8 +245,8 @@ func TestSwarmTiers_PairOverridePersistenceAndReset(t *testing.T) {
 
 // 测试 swarmTierColor 对相同 ID 始终返回稳定一致的颜色。
 func TestSwarmTierColor_Stable(t *testing.T) {
-	cRead1 := swarmTierColor(nil, "read")
-	cRead2 := swarmTierColor(nil, "read")
+	cRead1 := swarmTierColor("read")
+	cRead2 := swarmTierColor("read")
 	if cRead1 != cRead2 {
 		t.Fatalf("swarmTierColor for 'read' must be stable: %v vs %v", cRead1, cRead2)
 	}
@@ -254,8 +254,8 @@ func TestSwarmTierColor_Stable(t *testing.T) {
 		t.Fatalf("expected read color (48, 176, 199), got: %v", cRead1)
 	}
 
-	cDeep1 := swarmTierColor(nil, "deep")
-	cDeep2 := swarmTierColor(nil, "deep")
+	cDeep1 := swarmTierColor("deep")
+	cDeep2 := swarmTierColor("deep")
 	if cDeep1 != cDeep2 {
 		t.Fatalf("swarmTierColor for 'deep' must be stable: %v vs %v", cDeep1, cDeep2)
 	}
@@ -264,8 +264,8 @@ func TestSwarmTierColor_Stable(t *testing.T) {
 	}
 
 	for _, id := range []string{"custom-tier-1", "custom-tier-2", "arbitrary-id"} {
-		colA := swarmTierColor(nil, id)
-		colB := swarmTierColor(nil, id)
+		colA := swarmTierColor(id)
+		colB := swarmTierColor(id)
 		if colA != colB {
 			t.Fatalf("swarmTierColor for %q must be stable: %v vs %v", id, colA, colB)
 		}

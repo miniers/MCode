@@ -224,8 +224,10 @@ func TestSettingsModels_MagpieSettingsLinkInModelsSection(t *testing.T) {
 	state.setting = routeTestSetting("claude", agentMagpieModeInject)
 	openProviderSheet(st, "cli", "claude")
 	body := ui.NewTester(func() {
+		c := ui.Current()
 		for _, def := range cliProviderSheetSections(st, "claude", nil) {
-			def.Render(st)
+			// TODO(mygo 1.0): 等待 settings_providers.go 迁移后移除 Render 的 *ui.Context 参数
+			def.Render(c, st)
 		}
 	}, 1200, 2400)
 	body.Frame()
@@ -1669,8 +1671,10 @@ func TestSettingsPageProviders_AgentMagpieSettingsLink(t *testing.T) {
 	lib := &modelsLibraryView{providers: []ProviderInfo{{ID: "claude", Name: "Claude", Models: []ModelInfo{{ID: "claude-test", Name: "Claude 测试模型"}}}}}
 	id := "claude"
 	panel := ui.NewTester(func() {
+		c := ui.Current()
 		for _, def := range cliProviderSheetSections(st, id, lib) {
-			def.Render(st)
+			// TODO(mygo 1.0): 等待 settings_providers.go 迁移后移除 Render 的 *ui.Context 参数
+			def.Render(c, st)
 		}
 	}, 1000, 4000)
 	waitMagpie(t, panel, func() bool {
@@ -1696,8 +1700,10 @@ func TestSettingsPageProviders_AgentMagpieSettingsLink(t *testing.T) {
 
 	id = "cline"
 	cline := ui.NewTester(func() {
+		c := ui.Current()
 		for _, def := range cliProviderSheetSections(st, id, lib) {
-			def.Render(st)
+			// TODO(mygo 1.0): 等待 settings_providers.go 迁移后移除 Render 的 *ui.Context 参数
+			def.Render(c, st)
 		}
 	}, 1000, 4000)
 	cline.Frame()
@@ -1832,7 +1838,7 @@ func TestProviders_TrayQuotaSwitchLivesInAccountTab(t *testing.T) {
 func TestProviders_TrayQuotaSwitchRespectsAccountCardInsets(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		width int
+		width float32
 	}{
 		{name: "窄面板", width: 360},
 		{name: "宽面板", width: 1000},
@@ -1933,8 +1939,10 @@ func TestCLIProviderSheetSectionsNonMagpieAgentKeepsOwnModels(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(&routeTestClient{FakeClient: fake}))
 	lib := &modelsLibraryView{providers: []ProviderInfo{{ID: "antigravity", Name: "Antigravity", Models: []ModelInfo{{ID: "gemini-3-pro", Name: "Gemini 3 Pro"}}}}}
 	tt := ui.NewTester(func() {
+		c := ui.Current()
 		for _, def := range cliProviderSheetSections(st, "antigravity", lib) {
-			def.Render(st)
+			// TODO(mygo 1.0): 等待 settings_providers.go 迁移后移除 Render 的 *ui.Context 参数
+			def.Render(c, st)
 		}
 	}, 1000, 4000)
 	waitMagpie(t, tt, func() bool { connected, known := magpieConnected(st); return known && connected })

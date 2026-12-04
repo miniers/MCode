@@ -352,7 +352,7 @@ func TestTasksAttentionViewNarrowDetailSheet(t *testing.T) {
 	})
 
 	// 点击遮罩关闭窄屏详情弹层
-	tt.ClickAt(4, 4)
+	tt.ClickAt(ui.Point{X: 4, Y: 4})
 	tt.Frame()
 	ks := getKanbanState(s)
 	kanbanMu.Lock()

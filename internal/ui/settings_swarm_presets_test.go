@@ -371,9 +371,7 @@ func TestSwarmPreset_Flyout(t *testing.T) {
 		{ID: "fable", Name: "Fable"}, {ID: "opus", Name: "Opus"},
 	}}}
 	host := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		entry.services = c.Services()
+		entry.ctx = ui.Current()
 		renderSwarmPresetsPanel(st, providers)
 	}, 900, 900)
 	if err := host.Click("预设组合"); err != nil {
@@ -382,7 +380,7 @@ func TestSwarmPreset_Flyout(t *testing.T) {
 	if len(capture.options) != 1 || capture.options[0].Width != int(settingsPresetPopoverWidth) || capture.options[0].Content == nil {
 		t.Fatalf("浮层参数错误: %+v", capture.options)
 	}
-	menu := ui.NewTester(popoverTestView(t, entry.services, "swarm-preset-popover"), 480, 4000)
+	menu := ui.NewTester(popoverTestView(t, entry.ctx, "swarm-preset-popover"), 480, 4000)
 	first, ok := menu.Find(swarmPresets[0].Title)
 	if !ok {
 		t.Fatalf("缺少预设: %v", menu.Texts())

@@ -387,7 +387,7 @@ func TestSettingsLayout_Tokens(t *testing.T) {
 	if !ok {
 		t.Fatal("缺少行标题")
 	}
-	tt.Scroll(160, 60, 0, 120)
+	tt.Scroll(ui.Point{X: 160, Y: 60}, 0, 120)
 	after, ok := tt.Find("保留天数")
 	if !ok || after.Y >= before.Y {
 		t.Fatal("内容没有向上滚动")
@@ -486,7 +486,7 @@ func TestSettingsSectionCollapsed_ToggleAndMotion(t *testing.T) {
 				renderSettingsTreePage(st, page)
 			}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduced}})
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("初始静止时不应请求下一帧")
 			}
 			if !tt.HasText("高级设置") {
@@ -503,7 +503,7 @@ func TestSettingsSectionCollapsed_ToggleAndMotion(t *testing.T) {
 				tt.Advance(DurBase + time.Second)
 			}
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("展开动画完成后不应继续请求下一帧")
 			}
 			if !tt.HasText("折叠内开关") {
@@ -524,11 +524,11 @@ func TestSettingsSectionCollapsed_ToggleAndMotion(t *testing.T) {
 				tt.Advance(DurBase + time.Second)
 			}
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				tt.Advance(time.Millisecond)
-				t.Logf("after +1ms pending=%v", tt.FramePending())
+				t.Logf("after +1ms pending=%v", tt.FrameRequested())
 				tt.Advance(DurBase)
-				t.Logf("after +DurBase pending=%v", tt.FramePending())
+				t.Logf("after +DurBase pending=%v", tt.FrameRequested())
 				t.Fatal("收起动画完成后不应继续请求下一帧")
 			}
 			if tt.HasText("折叠内开关") {
@@ -597,7 +597,7 @@ func TestSettingsSectionCollapsed_SearchJumpAndHighlight(t *testing.T) {
 
 			tt.Advance(settingsItemHighlightDuration + DurBase + time.Second)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("搜索展开与高亮动画结束后不应继续请求下一帧")
 			}
 		})

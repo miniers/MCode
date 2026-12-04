@@ -74,8 +74,10 @@ func TestModelsCatalogNoReadonlyLabel(t *testing.T) {
 		},
 	}
 	panel := ui.NewTester(func() {
+		c := ui.Current()
 		for _, def := range cliProviderSheetSections(st, "claude", lib) {
-			def.Render(st)
+			// TODO(mygo 1.0): 等待 settings_providers.go 迁移后移除 Render 的 *ui.Context 参数
+			def.Render(c, st)
 		}
 	}, 1000, 4000)
 	panel.Frame()

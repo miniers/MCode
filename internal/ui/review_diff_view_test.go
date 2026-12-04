@@ -140,7 +140,7 @@ func TestReviewCardsFetchOnlyOpenCards(t *testing.T) {
 	if !ok || open {
 		t.Fatal("再次点击文件头应收起卡片")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("卡片收起动画结束后仍在请求下一帧")
 	}
 }

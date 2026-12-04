@@ -21,6 +21,7 @@ func TestUIReview3FlashTimelineRowReduceMotion(t *testing.T) {
 	}
 
 	view := func() {
+		s.bindUIContext(ui.Current())
 		row := ui.Row().Key("timeline-row-" + item.id).Style(ui.Style{Width: 120, Height: 40})
 		flashTimelineRow(s, item, row)
 	}
@@ -37,9 +38,10 @@ func TestUIReview3FlashTimelineRowReduceMotion(t *testing.T) {
 	s.flashMessageID = "m1"
 	s.flashSeq = 1
 	s.mu.Unlock()
+	s.invalidate()
 
 	tester.Frame()
-	if tester.FramePending() {
+	if tester.FrameRequested() {
 		t.Fatal("ReduceMotion 开启时落点高亮不应请求下一帧动画")
 	}
 	if bytes.Equal(tester.Image().Pix, baselinePix) {
@@ -54,7 +56,7 @@ func TestUIReview3FlashTimelineRowReduceMotion(t *testing.T) {
 
 	clearJumpFlash(s, 1)
 	tester.Frame()
-	if tester.FramePending() {
+	if tester.FrameRequested() {
 		t.Fatal("清除落点高亮后不应请求下一帧动画")
 	}
 	if !bytes.Equal(tester.Image().Pix, baselinePix) {

@@ -10,10 +10,7 @@ import (
 
 func newSearchListTester(items []searchListItem, propsMod func(*searchListProps)) (*ui.Tester, *searchListState) {
 	st := &searchListState{}
-	var ctx *ui.Context
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		ctx = c
 		ui.Column().Key("search-list-test-wrap").
 			Style(ui.Style{Width: 320, Padding: s.Pad(
 				Space2), Gap: Space1}).
@@ -25,11 +22,6 @@ func newSearchListTester(items []searchListItem, propsMod func(*searchListProps)
 					Empty:       "无匹配结果",
 					Items:       items,
 					State:       st,
-					Invalidate: func() {
-						if ctx != nil {
-							ctx.Invalidate()
-						}
-					},
 				}
 				if propsMod != nil {
 					propsMod(&p)

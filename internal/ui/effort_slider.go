@@ -1320,8 +1320,8 @@ func renderToolbarPersonaButton(p EffortSliderCardProps) {
 
 	if !p.Disabled {
 		btn.OnClick(func() {
-			togglePopoverOpen(personaOpen)
-			openSig.Set(*personaOpen)
+			togglePopoverOpen(openSig)
+			*personaOpen = openSig.Peek()
 			if p.Invalidate != nil {
 				p.Invalidate()
 			}
@@ -1331,11 +1331,9 @@ func renderToolbarPersonaButton(p EffortSliderCardProps) {
 		ui.Icon(IconUserRoundCheck()).Style(ui.Style{Width: style.Px(effortToolbarIconSize), Height: style.Px(effortToolbarIconSize), TextColor: iconColor})
 	})
 
-	// TODO(mygo 1.0): 等待 flyout.go 迁移（appFlyoutPopover 仍接收 *bool 与 func(*ui.Context)，且 flyoutHostWindow 仍依赖 ui.Services）
-	appFlyoutPopover(p.KeyPrefix+"persona-popover", btn, personaOpen, func() {
+	appFlyoutPopover(p.KeyPrefix+"persona-popover", btn, openSig, func() {
 		*personaOpen = false
-		openSig.Set(false)
-	}, appFlyoutProps{Width: 156, Background: &ColorSurfacePopoverDark}, func(_ *ui.Context) {
+	}, appFlyoutProps{Width: 156, Background: &ColorSurfacePopoverDark}, func() {
 		optionsCol := ui.Column().Key(p.KeyPrefix + "persona-options").
 			Style(ui.Style{
 				Width:       156,

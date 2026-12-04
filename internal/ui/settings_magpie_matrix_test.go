@@ -687,7 +687,7 @@ func TestMagpieMatrixMcode_OffModeStillCheckable(t *testing.T) {
 		renderSettingsTreeSetting(st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
 	}, 1000, 2000)
 	tt.Frame()
-	access, ok := tt.Access("切换 mcode 模型 A")
+	access, ok := tt.AccessNamed("切换 mcode 模型 A")
 	if !ok {
 		t.Fatalf("找不到 mcode 勾选框: %v", tt.Texts())
 	}

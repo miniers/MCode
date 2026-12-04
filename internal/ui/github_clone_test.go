@@ -21,8 +21,9 @@ func TestGitHubCloneReposLoadingAndRows(t *testing.T) {
 	cs := getGitHubCloneState(state)
 	cs.open = true
 	cs.reposLoading = true
+	state.invalidate()
 	tt.Frame()
-	if _, ok := tt.Access("加载中"); !ok {
+	if _, ok := tt.AccessNamed("加载中"); !ok {
 		t.Fatal("仓库请求未返回时应显示加载状态")
 	}
 	for _, res := range []githubCloneResult{
@@ -38,8 +39,9 @@ func TestGitHubCloneReposLoadingAndRows(t *testing.T) {
 		}
 	}
 	cs.cloning = true
+	state.invalidate()
 	tt.Frame()
-	if node, ok := tt.Access("ada/mcode"); !ok || !node.Disabled {
+	if node, ok := tt.AccessNamed("ada/mcode"); !ok || !node.Disabled {
 		t.Fatalf("克隆中仓库行应禁用: %+v, found=%v", node, ok)
 	}
 }
@@ -56,11 +58,12 @@ func TestGitHubCloneReposLoadingShowsPastedRow(t *testing.T) {
 	cs.search = "ada/mcode"
 	cs.reposLoading = true
 	cs.reposLoaded = false
+	state.invalidate()
 	tt.Frame()
-	if _, ok := tt.Access("克隆 ada/mcode"); !ok {
+	if _, ok := tt.AccessNamed("克隆 ada/mcode"); !ok {
 		t.Fatal("仓库列表加载中时应显示粘贴的 URL 行")
 	}
-	if _, ok := tt.Access("加载中"); !ok {
+	if _, ok := tt.AccessNamed("加载中"); !ok {
 		t.Fatal("仓库列表加载中时应显示加载状态")
 	}
 }

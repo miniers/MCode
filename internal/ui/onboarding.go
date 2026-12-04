@@ -223,76 +223,96 @@ func onboardingStatusTone(status providerRowStatus, missing bool) Tone {
 }
 
 // onboardingProviderRow 处理新手引导中的对应流程。
-func onboardingProviderRow(s *chatState, st *SettingsState, id string, index int) {
-	status := onboardingProviderStatus(st, id)
-	isChecking := status.Summary == locale.T("miscOnboardingChecking") || status.Summary == locale.T("setExtChecking")
-	isDetectFailed := status.Summary == locale.T("miscOnboardingDetectFailed")
-	missing := !isChecking && !isDetectFailed && st != nil && providerRowNotInstalled(st, id)
-	u := onboardingState(s)
-	u.mu.Lock()
-	node, npm, probing := u.nodeOK, u.npmOK, u.probing
-	u.mu.Unlock()
-	msg := ""
-	if st != nil {
-		st.mu.Lock()
-		msg = st.providerRows.updateMsg[id]
-		st.mu.Unlock()
+func onboardingProviderRow(s *chatState, readSettings func() *SettingsState, id string, index int) {
+	row := ui.Column().Key("onboarding-provider-" + id).
+		Style(onboardingEntryStyle(ui.Style{Width: style.Fill, Gap: Space1, Padding: style.Pad(Space3), Radius: RadiusMD, Background: ThemeSurfaceCard()}, index))
+	readRow := func() (*SettingsState, providerRowStatus, bool, bool, bool, bool, bool, bool, string) {
+		st := readSettings()
+		status := onboardingProviderStatus(st, id)
+		isChecking := status.Summary == locale.T("miscOnboardingChecking") || status.Summary == locale.T("setExtChecking")
+		isDetectFailed := status.Summary == locale.T("miscOnboardingDetectFailed")
+		missing := !isChecking && !isDetectFailed && st != nil && providerRowNotInstalled(st, id)
+		u := onboardingState(s)
+		u.mu.Lock()
+		node, npm, probing := u.nodeOK, u.npmOK, u.probing
+		u.mu.Unlock()
+		msg := ""
+		if st != nil {
+			st.mu.Lock()
+			msg = st.providerRows.updateMsg[id]
+			st.mu.Unlock()
+		}
+		return st, status, isChecking, isDetectFailed, missing, node, npm, probing, msg
 	}
-	row := ui.Column().Key("onboarding-provider-" + id).Style(ui.Style{Width: style.Fill, Gap: Space1, Padding: style.Pad(Space3), Radius: RadiusMD, Background: ThemeSurfaceCard()})
-	onboardingEntry(row, index)
 	row.Children(func() {
 		ui.Row().Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
 			renderProviderRowIcon(id, IconMD)
 			ui.Text(providerDisplayName(id)).Style(ui.Style{FontSize: uiFont(TypeBody), Grow: 1})
-			onboardingBadge("onboarding-status-"+id, status.Summary, onboardingStatusTone(status, missing))
-			if !status.Ready {
-				action, label := "settings", locale.T("miscOnboardingOpenSettings")
-				if missing {
-					action, label = "install", locale.T("miscOnboardingInstall")
-				} else if id == "agy" && !isChecking && !isDetectFailed {
-					action, label = "login", locale.T("miscOnboardingSignIn")
-				}
-				Button(ButtonOpts{Key: "onboarding-action-" + id, Text: label, Variant: ButtonSecondary, Size: ControlSM, Disabled: st == nil || (action == "install" && onboardingInstallDisabled(id, node, npm, probing)), OnClick: func() {
-					if action == "settings" {
-						onboardingSuspend(s, "providers", false)
-					} else {
-						launchProviderTerminalAction(st, id, action)
+			ui.Dynamic(func() {
+				st, status, isChecking, isDetectFailed, missing, node, npm, probing, _ := readRow()
+				onboardingBadge("onboarding-status-"+id, status.Summary, onboardingStatusTone(status, missing))
+				if !status.Ready {
+					action, label := "settings", locale.T("miscOnboardingOpenSettings")
+					if missing {
+						action, label = "install", locale.T("miscOnboardingInstall")
+					} else if id == "agy" && !isChecking && !isDetectFailed {
+						action, label = "login", locale.T("miscOnboardingSignIn")
 					}
-				}})
+					Button(ButtonOpts{
+						Key:     "onboarding-action-" + id,
+						Text:    label,
+						Variant: ButtonSecondary,
+						Size:    ControlSM,
+						Disabled: func() bool {
+							return st == nil || (action == "install" && onboardingInstallDisabled(id, node, npm, probing))
+						},
+						OnClick: func() {
+							if action == "settings" {
+								onboardingSuspend(s, "providers", false)
+							} else {
+								launchProviderTerminalAction(st, id, action)
+							}
+						},
+					})
+				}
+			})
+		})
+		ui.Dynamic(func() {
+			_, _, _, _, missing, node, npm, probing, msg := readRow()
+			if msg != "" {
+				ui.Text(msg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+			}
+			if missing && onboardingNeedsNode(id) && !probing && (!node || !npm) {
+				ui.Text(locale.T("miscOnboardingNeedNode")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeWarning()})
 			}
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if msg != "" {
-			ui.Text(msg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if missing && onboardingNeedsNode(id) && !probing && (!node || !npm) {
-			ui.Text(locale.T("miscOnboardingNeedNode")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeWarning()})
-		}
 	})
 }
 
 // onboardingMagpieRow 渲染引导列表中的 Magpie 就绪状态行。
-func onboardingMagpieRow(s *chatState, st *SettingsState, index int) {
-	status, connected := onboardingMagpieStatus(st)
-	row := ui.Column().Key("onboarding-magpie-row").Style(ui.Style{Width: style.Fill, Gap: Space1, Padding: style.Pad(Space3), Radius: RadiusMD, Background: ThemeSurfaceCard()})
-	onboardingEntry(row, index)
+func onboardingMagpieRow(s *chatState, readSettings func() *SettingsState, index int) {
+	row := ui.Column().Key("onboarding-magpie-row").
+		Style(onboardingEntryStyle(ui.Style{Width: style.Fill, Gap: Space1, Padding: style.Pad(Space3), Radius: RadiusMD, Background: ThemeSurfaceCard()}, index))
 	row.Children(func() {
 		ui.Row().Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
 			ui.Icon(IconNetwork()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText()})
 			ui.Text("Magpie").Style(ui.Style{FontSize: uiFont(TypeBody), Grow: 1})
-			tone := onboardingStatusTone(providerRowStatus{Ready: connected, Summary: status}, status == locale.T("miscOnboardingDisconnected"))
-			onboardingBadge("onboarding-magpie-status", status, tone)
-			if !connected {
-				Button(ButtonOpts{
-					Key:      "onboarding-action-magpie",
-					Text:     locale.T("miscOnboardingOpenSettings"),
-					Variant:  ButtonSecondary,
-					Size:     ControlSM,
-					Disabled: st == nil,
-					OnClick:  func() { onboardingSuspend(s, "magpie", true) },
-				})
-			}
+			ui.Dynamic(func() {
+				st := readSettings()
+				status, connected := onboardingMagpieStatus(st)
+				tone := onboardingStatusTone(providerRowStatus{Ready: connected, Summary: status}, status == locale.T("miscOnboardingDisconnected"))
+				onboardingBadge("onboarding-magpie-status", status, tone)
+				if !connected {
+					Button(ButtonOpts{
+						Key:      "onboarding-action-magpie",
+						Text:     locale.T("miscOnboardingOpenSettings"),
+						Variant:  ButtonSecondary,
+						Size:     ControlSM,
+						Disabled: func() bool { return readSettings() == nil },
+						OnClick:  func() { onboardingSuspend(s, "magpie", true) },
+					})
+				}
+			})
 		})
 	})
 }
@@ -322,45 +342,68 @@ func onboardingButton(key, text string, primary bool, fn func()) {
 
 // renderOnboardingDialog 处理新手引导中的对应流程。
 func renderOnboardingDialog(s *chatState) {
-	c := ui.Current()
 	if s == nil {
 		return
 	}
-	st := getChatSettings(s)
-	if !onboardingResume(s, st) {
-		return
+	readSettings := func() *SettingsState {
+		s.track()
+		st := getChatSettings(s)
+		if st != nil {
+			st.track()
+		}
+		return st
 	}
-	u := onboardingState(s)
-	u.mu.Lock()
-	saveError := u.saveError
-	u.mu.Unlock()
-	open := true
-	width, height := c.Size()
-	width = min(float32(640), max(float32(0), width-32))
-	height = max(float32(0), height-32)
-	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
-	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
-		backdrop.Background(style.Color{}.Alpha(ScrimOpacity))
-		panel.MaxWidth(width).MaxHeight(height)
-		card := applyElevation(ui.Column().Key("onboarding-card").Label(locale.T("miscOnboardingCardLabel")).Style(ui.Style{Width: style.Px(width), MaxHeight: style.Px(height), Radius: RadiusLG, Background: ThemeWindowBg(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Overflow: style.Clip}), ElevDialog)
+	openSig := ui.NewSignal(onboardingResume(s, readSettings()))
+	ui.Watch(func() bool {
+		return onboardingResume(s, readSettings())
+	}, func(on, _ bool) {
+		if openSig.Peek() != on {
+			openSig.Set(on)
+		}
+	})
+	ui.Watch(openSig.Get, func(on, prev bool) {
+		if prev && !on && onboardingResume(s, readSettings()) {
+			closeOnboarding(s, true)
+		}
+	})
+
+	winSize := ui.Current().Size()
+	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
+		backdrop.Style(ui.Style{
+			Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0),
+			Align: style.Center, Justify: style.Center, Background: style.Color{}.Alpha(ScrimOpacity),
+		})
+		panel.Style(func() ui.Style {
+			sz := winSize.Get()
+			w := min(float32(640), max(float32(0), sz.Width-32))
+			h := max(float32(0), sz.Height-32)
+			return ui.Style{MaxWidth: style.Px(w), MaxHeight: style.Px(h)}
+		})
+
+		u := onboardingState(s)
 		u.mu.Lock()
 		animateOpen := u.animateOpen
 		u.animateOpen = false
 		u.mu.Unlock()
-		if animateOpen && !reduceMotion() {
-			// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-			card.Jump("onboarding-open", 0)
+		pop := ui.NewAnimated(1, springSnappy)
+		if animateOpen && !reduceMotionPeek() {
+			pop.Jump(0)
+			pop.Set(1)
 		}
-		pop := float32(1)
-		if reduceMotion() {
-			card.Jump("onboarding-open", 1)
-		} else {
-			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-			pop = card.AnimateTo("onboarding-open", 1, springSnappy)
-		}
-		// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-		card.Scale(0.96+0.04*pop, 0.96+0.04*pop).Opacity(pop)
+
+		card := ui.Column().Key("onboarding-card").Label(locale.T("miscOnboardingCardLabel")).
+			Style(func() ui.Style {
+				sz := winSize.Get()
+				w := min(float32(640), max(float32(0), sz.Width-32))
+				h := max(float32(0), sz.Height-32)
+				p := pop.Get()
+				return ui.Style{
+					Width: style.Px(w), MaxHeight: style.Px(h), Radius: RadiusLG,
+					Background: ThemeWindowBg(), BorderWidth: Hairline, BorderColor: ThemeBorder(),
+					Overflow: style.Clip, Shadows: elevationShadows(ElevDialog),
+					Opacity: style.Frac(p), Pose: style.Pose{Scale: 0.96 + 0.04*p},
+				}
+			})
 		panel.Children(func() {
 			card.Children(func() {
 				ui.Row().Key("onboarding-header").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5, 0, Space5), Align: style.Center, Justify: style.End}).Children(func() {
@@ -371,27 +414,37 @@ func renderOnboardingDialog(s *chatState) {
 						renderOnboardingHero()
 						ui.Text(locale.T("miscOnboardingWelcome")).Style(ui.Style{FontSize: uiFont(TypePageTitle), TextColor: ThemePrimaryText()})
 						ui.Column().Key("onboarding-list").Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
-							onboardingProviderRow(s, st, "claude", 0)
-							onboardingProviderRow(s, st, "codex", 1)
-							onboardingProviderRow(s, st, "agy", 2)
-							onboardingMagpieRow(s, st, 3)
+							onboardingProviderRow(s, readSettings, "claude", 0)
+							onboardingProviderRow(s, readSettings, "codex", 1)
+							onboardingProviderRow(s, readSettings, "agy", 2)
+							onboardingMagpieRow(s, readSettings, 3)
 						})
 					})
 				})
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if saveError != "" {
-					ui.Text(saveError).Style(ui.Style{Padding: style.Pad(0, Space5, Space2, Space5), FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-				}
-				readyCount := onboardingReadyCount(st)
+				ui.Show(func() bool {
+					s.track()
+					u.mu.Lock()
+					hasErr := u.saveError != ""
+					u.mu.Unlock()
+					return hasErr
+				}, func() {
+					ui.Text(func() string {
+						s.track()
+						u.mu.Lock()
+						saveError := u.saveError
+						u.mu.Unlock()
+						return saveError
+					}).Style(ui.Style{Padding: style.Pad(0, Space5, Space2, Space5), FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				})
 				ui.Row().Key("onboarding-footer").Style(ui.Style{Width: style.Fill, Gap: Space2, Padding: style.Pad(Space3, Space5, Space5, Space5), Align: style.Center}).Children(func() {
 					ui.Box().Style(ui.Style{Grow: 1})
-					ui.Text(locale.T("miscOnboardingReadyCount", "count", readyCount)).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+					ui.Text(func() string {
+						readyCount := onboardingReadyCount(readSettings())
+						return locale.T("miscOnboardingReadyCount", "count", readyCount)
+					}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 					onboardingButton("onboarding-start", locale.T("miscOnboardingGetStarted"), true, func() { closeOnboarding(s, true) })
 				})
 			})
 		})
 	})
-	if !open {
-		closeOnboarding(s, true)
-	}
 }

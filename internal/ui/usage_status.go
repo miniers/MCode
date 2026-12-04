@@ -199,7 +199,6 @@ func renderUsageStatusLine(st usageStatus, fontSize float32, targets ...usageSet
 	if message == "" {
 		return
 	}
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch st.State {
 	case usageStateNeedsAuth, usageStateUnsupported:
 		if st.State != usageStateNeedsAuth || len(targets) == 0 || targets[0].owner == nil {

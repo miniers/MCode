@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func newMenuRowTester(build func(c *ui.Context)) *ui.Tester {
+func newMenuRowTester(build func()) *ui.Tester {
 	tt := ui.NewTester(func() {
 		ui.Column().Key("menu-row-test-wrap").
 			Style(ui.Style{Width: 280, Padding: s.Pad(
@@ -72,7 +72,7 @@ func TestMenuRow(t *testing.T) {
 		if !info.Disabled {
 			t.Fatal("Disabled 行无障碍节点应标记为 Disabled")
 		}
-		tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 		tt.Frame()
 		if clicked != 0 {
 			t.Fatalf("Disabled 时点击不应触发 OnClick，实际=%d", clicked)
@@ -99,16 +99,15 @@ func TestMenuRow(t *testing.T) {
 }
 
 func TestUIReview5MenuRowFocusRing(t *testing.T) {
-	var focusVisible bool
+	var btn ui.Element
 	tt := newMenuRowTester(func() {
-		btn := menuRow(menuRowProps{
+		btn = menuRow(menuRowProps{
 			Key:   "row-focus",
 			Title: "焦点行",
 		})
-		focusVisible = btn.FocusVisible()
 	})
 
-	if tt.Focused("焦点行") || focusVisible {
+	if tt.Focused("焦点行") || btn.FocusVisible() {
 		t.Fatal("未聚焦时菜单行不应处于键盘焦点可见状态")
 	}
 	rect, ok := tt.Find("焦点行")
@@ -127,8 +126,8 @@ func TestUIReview5MenuRowFocusRing(t *testing.T) {
 
 	tt.Key(0, ui.KeyTab)
 	tt.Frame()
-	if !tt.Focused("焦点行") || !focusVisible {
-		t.Fatalf("按 Tab 后菜单行应获得 FocusVisible 键盘焦点，focused=%v focusVisible=%v", tt.Focused("焦点行"), focusVisible)
+	if !tt.Focused("焦点行") || !btn.FocusVisible() {
+		t.Fatalf("按 Tab 后菜单行应获得 FocusVisible 键盘焦点，focused=%v focusVisible=%v", tt.Focused("焦点行"), btn.FocusVisible())
 	}
 	focusedImg := tt.Image()
 	if bytes.Equal(unfocusedPix, focusedImg.Pix) {
@@ -152,13 +151,11 @@ func TestMenuRowLongTrailingKeepsTitle(t *testing.T) {
 		longCmd = "./scripts/package_personal.sh --no-relaunch --window-size 1200x800 --verbose --skip-notarize"
 	)
 
-	assertRow := func(t *testing.T, wrap func(c *ui.Context, child func())) {
+	assertRow := func(t *testing.T, wrap func(child func())) {
 		t.Helper()
 		var naturalTitleW float32
 		tt := ui.NewTester(func() {
-			c := ui.Current()
-			// TODO(mygo 1.0): c.MeasureText is not in 1.0's *ui.Context
-			naturalTitleW, _ = c.MeasureText(0, ui.Span{Text: title, Size: uiFont(TypeBody)})
+			naturalTitleW, _ = cachedMeasureText(0, ui.Span{Text: title, Style: ui.Style{FontSize: uiFont(TypeBody)}})
 			wrap(func() {
 				menuRow(menuRowProps{
 					Key:      "row-long-trailing",
@@ -213,19 +210,18 @@ func TestMenuRowLongTrailingKeepsTitle(t *testing.T) {
 }
 
 func TestUIReview8MenuFocusGroupArrows(t *testing.T) {
-	open := true
+	open := ui.NewSignal(true)
 	clicked2 := 0
 	tt := ui.NewTester(func() {
 		ui.Column().Key("menu-focus-group-wrap").
 			Style(ui.Style{Width: 320, Padding: s.Pad(
 				Space2)}).
 			Children(func() {
-				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 				trigger := Button(ButtonOpts{
 					Text:  "菜单",
 					Label: "菜单",
-				})
-				anchoredMenu("menu-focus-group", trigger, &open, nil, 180, 240, 200, func() {
+				}).Key("menu-focus-group-trigger")
+				anchoredMenu("menu-focus-group", trigger, open, nil, 180, 240, 200, func() {
 					popoverCard(ui.Column().Key("menu-focus-group-card").Style(ui.Style{Padding: s.Pad(Space1), Gap: Space0}).Children(func() {
 						menuRow(menuRowProps{Key: "row-1", Title: "第一项"})
 						menuRow(menuRowProps{

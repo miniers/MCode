@@ -55,7 +55,7 @@ func commandCardHover(t *testing.T, tt *ui.Tester, label string) {
 	if !ok {
 		t.Fatalf("找不到 %q，当前文本 %q", label, tt.Texts())
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Advance(DurSlow)
 	tt.Frame()
 }
@@ -144,9 +144,9 @@ func TestCommandCardGaugePopover(t *testing.T) {
 	if !ok {
 		t.Fatalf("有进程采样时应显示 CPU 仪表: %q", tt.Texts())
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	waitFor(t, tt, func() bool { return tt.HasText("compile") && tt.HasText(memory) })
-	tt.Move(890, 490)
+	tt.MoveTo(ui.Point{X: 890, Y: 490})
 	waitFor(t, tt, func() bool { return !tt.HasText("compile") })
 }
 
@@ -189,20 +189,25 @@ func TestCommandCardUnknownStatusStaysChip(t *testing.T) {
 
 func TestCommandCardIdleAfterSampleAnimation(t *testing.T) {
 	setAppReduceMotion(t, false)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	m := commandCardTestMessage("card-anim", commandCardTestMultiStep, "running", 2*time.Second)
 	s := commandCardTestState(m, commandCardTestActivity(commandCardTestMultiStep, true))
-	tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 900, 500)
+	tt := ui.NewTesterWith(func() {
+		s.bindUIContext(ui.Current())
+		renderSingleToolItem(s, m)
+	}, 900, 500, ui.TesterOptions{Now: now})
 	tt.Frame()
 	s.mu.Lock()
 	updateCommandActivity(s.commandActivity[m.ID], []CommandProc{
-		{PID: 2, Command: "/go/compile -p ui", StartTime: tt.Now().Add(-10 * time.Second), CPUTime: 8 * time.Second, RSS: 1 << 30},
-	}, tt.Now())
+		{PID: 2, Command: "/go/compile -p ui", StartTime: now.Add(-10 * time.Second), CPUTime: 8 * time.Second, RSS: 1 << 30},
+	}, now)
 	s.mu.Unlock()
+	s.invalidate()
 	tt.Frame()
 	for i := 0; i < 20; i++ {
 		tt.Advance(50 * time.Millisecond)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("采样更新的动画结束后不应再请求动画帧（每秒刷新耗时的定时除外）")
 	}
 }

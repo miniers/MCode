@@ -153,7 +153,7 @@ func mathTextRun(s string, size float32) mathBox {
 	return mathBox{
 		w: w, asc: mathAscent * size, desc: mathDescent * size,
 		draw: func(p *ui.Painter, x, baseline float32, ink style.Color) {
-			p.Text(x, baseline+y, s, size, ink)
+			p.Text(cachedShapeText(s, ui.Style{FontSize: size}, 0), x, baseline+y, ink)
 		},
 	}
 }
@@ -544,18 +544,17 @@ func installMathHooks(o *markdown.Options) {
 	o.Math = func(tex string) {
 		size := mathBlockSize(o)
 		box, ok := cachedTypesetTeX(tex, size)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !ok || box.w <= 0 {
 			// 排不出（或不支持的语法）：等宽小字显示原文，不画空白。
-			el := ui.Text(tex)
-			if o.Theme != nil && o.Theme.CodeFont != "" {
-				// TODO(mygo 1.0): .Font is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				el.Font(o.Theme.CodeFont)
+			elStyle := ui.Style{
+				FontSize: size * 0.875,
+				NoWrap:   true,
+				Margin:   style.Pad(0.15*size, 0),
 			}
-			// TODO(mygo 1.0): .Margin is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): .NoWrap is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): .FontSize is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			el.FontSize(size*0.875).NoWrap().Margin(0.15*size, 0)
+			if o.Theme != nil && o.Theme.CodeFont != "" {
+				elStyle.Font = o.Theme.CodeFont
+			}
+			ui.Text(tex).Style(elStyle)
 			return
 		}
 		// 铺满整行后自己把公式画在中间，避免依赖父容器的对齐方式。

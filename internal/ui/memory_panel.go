@@ -12,7 +12,6 @@ import (
 	"mcode/internal/locale"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -41,7 +40,6 @@ var (
 	memoryPanelStates = make(map[*chatState]*memoryPanelState)
 )
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // memoryPanelState 维护单个聊天窗口下的记忆面板状态。
 // 提议列表来自本地表，搜索与 Working Memory 直接读 Nowledge Mem。
 type memoryPanelState struct {
@@ -108,14 +106,12 @@ type memoryPanelState struct {
 	pendingCountAt     time.Time
 	pendingFetching    bool
 
-	// 虚拟化列表状态仅在渲染线程读写，reset* 标记用于在切项目或新搜索时于下一帧复位滚动位置。
-	pendingList      ui.ListState
-	searchList       ui.ListState
+	// reset* 标记用于在切项目或新搜索时于下一帧复位列表滚动位置。
 	resetPendingList bool
 	resetSearchList  bool
 }
 
-// takeMemoryListReset 在渲染线程原子读取并清除列表复位标记，避免持锁操作 ui.ListState。
+// takeMemoryListReset 在渲染线程原子读取并清除列表复位标记。
 func takeMemoryListReset(st *memoryPanelState, search bool) bool {
 	if st == nil {
 		return false

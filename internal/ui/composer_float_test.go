@@ -40,7 +40,7 @@ func TestComposerDockFloatsOverTimeline(t *testing.T) {
 		state.mu.Lock()
 		dockH := state.chatBottomDockH
 		state.mu.Unlock()
-		return dockH > 0 && state.chatListState.AtEnd() && tt.HasText("消息-79")
+		return dockH > 0 && state.chatList.AtEnd() && tt.HasText("消息-79")
 	})
 
 	// 推进时钟等待入场过渡与迷你地图空闲变淡都落定。
@@ -84,9 +84,9 @@ func TestComposerDockFloatsOverTimeline(t *testing.T) {
 
 	// 验证悬浮区两侧空隙不拦截时间线滚轮（可穿透到底下 message-list），且「跳到最新」保持在悬浮区上方。
 	if composerRect.X > dockRect.X+8 {
-		tt.Scroll(dockRect.X+4, composerRect.Y+composerRect.H/2, 0, -1200)
+		tt.Scroll(ui.Point{X: dockRect.X + 4, Y: composerRect.Y + composerRect.H/2}, 0, -1200)
 		tt.Frame()
-		if state.chatListState.AtEnd() {
+		if state.chatList.AtEnd() {
 			t.Fatalf("在悬浮区左侧空隙滚动应穿透到时间线并离开底部")
 		}
 		jumpRect, ok := tt.Find("跳到最新")
@@ -99,12 +99,12 @@ func TestComposerDockFloatsOverTimeline(t *testing.T) {
 		if err := tt.Click("跳到最新"); err != nil {
 			t.Fatalf("点击跳到最新失败: %v", err)
 		}
-		waitFor(t, tt, func() bool { return state.chatListState.AtEnd() })
+		waitFor(t, tt, func() bool { return state.chatList.AtEnd() })
 	}
 
 	// (c) 推进时钟后不再请求下一帧（静止不重绘）。
 	tt.Advance(3 * time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("静止后不应再请求下一帧")
 	}
 }
@@ -145,7 +145,7 @@ func TestComposerDockNoOpaqueMask(t *testing.T) {
 		state.mu.Lock()
 		dockH := state.chatBottomDockH
 		state.mu.Unlock()
-		return dockH > 0 && state.chatListState.AtEnd() && tt.HasText("消息-79")
+		return dockH > 0 && state.chatList.AtEnd() && tt.HasText("消息-79")
 	})
 
 	tt.Advance(3 * time.Second)
@@ -159,10 +159,10 @@ func TestComposerDockNoOpaqueMask(t *testing.T) {
 	}
 
 	// 向上滚动离开底部，使时间线内容穿过悬浮区下方。
-	tt.Scroll(timelineRect.X+timelineRect.W/2, timelineRect.Y+timelineRect.H/2, 0, -500)
+	tt.Scroll(ui.Point{X: timelineRect.X + timelineRect.W/2, Y: timelineRect.Y + timelineRect.H/2}, 0, -500)
 	tt.Advance(500 * time.Millisecond)
 	tt.Frame()
-	if state.chatListState.AtEnd() {
+	if state.chatList.AtEnd() {
 		t.Fatalf("向上滚动后列表应离开末尾位置")
 	}
 
@@ -243,14 +243,14 @@ func TestComposerDockChipsOpaque(t *testing.T) {
 	var wantBg s.Color
 	tt := ui.NewTester(func() {
 		view()
-		wantBg = ThemeHover().Over(ThemeSurface())
+		wantBg = buttonOverlay(ThemeSurface(), ThemeHover())
 	}, 1200, 700)
 
 	waitFor(t, tt, func() bool {
 		state.mu.Lock()
 		dockH := state.chatBottomDockH
 		state.mu.Unlock()
-		return dockH > 0 && state.chatListState.AtEnd() && tt.HasText("消息-79")
+		return dockH > 0 && state.chatList.AtEnd() && tt.HasText("消息-79")
 	})
 
 	state.mu.Lock()

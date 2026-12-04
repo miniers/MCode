@@ -13,8 +13,7 @@ func resetGitPRWindowStateForTest() {
 	gitPRWindowMu.Lock()
 	gitPRWindow = nil
 	gitPRWindowOwner = nil
-	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-	gitPRWindowServices = ui.Services{}
+	gitPRWindowContext = nil
 	gitPRWindowClosing = false
 	gitPRWindowMu.Unlock()
 }
@@ -69,10 +68,10 @@ func TestGitPRWindowRenderAndWidth(t *testing.T) {
 	if _, ok := ttWide.Find("PR 弹窗卡片"); ok {
 		t.Fatal("PR 窗口不应再包含弹窗卡片")
 	}
-	if _, ok := ttWide.Access("关闭"); ok {
+	if _, ok := ttWide.AccessNamed("关闭"); ok {
 		t.Fatal("PR 窗口标题栏不应包含应用内关闭按钮")
 	}
-	if ttWide.FramePending() {
+	if ttWide.FrameRequested() {
 		t.Fatal("PR 窗口渲染静止后仍在请求下一帧")
 	}
 
@@ -97,7 +96,7 @@ func TestGitPRWindowRenderAndWidth(t *testing.T) {
 	}
 
 	// 没有 DialogBase 遮罩：点击窗口角落不会关闭窗口。
-	ttWide.ClickAt(1, 1)
+	ttWide.ClickAt(ui.Point{X: 1, Y: 1})
 	ttWide.Frame()
 	st := getGitPRDialogState(s)
 	st.mu.Lock()

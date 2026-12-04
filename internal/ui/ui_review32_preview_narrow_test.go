@@ -28,7 +28,7 @@ func TestUIReview32PreviewAnnotateDrawerNarrow(t *testing.T) {
 		snap := previewSnapshotLocked(tab)
 		previewMu.Unlock()
 		renderPreviewAnnotateDrawer(s, snap)
-	}, int(inspectorMinWidth), 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, inspectorMinWidth, 300, ui.TesterOptions{ReduceMotion: true})
 	tester.Frame()
 	tester.Advance(time.Second)
 	tester.Frame()
@@ -82,7 +82,7 @@ func TestUIReview32PreviewTabsNarrow(t *testing.T) {
 
 	tester := ui.NewTesterWith(func() {
 		renderPreviewPanel(s)
-	}, int(inspectorMinWidth), 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, inspectorMinWidth, 600, ui.TesterOptions{ReduceMotion: true})
 	tester.Frame()
 	tester.Advance(time.Second)
 	tester.Frame()

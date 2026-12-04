@@ -134,13 +134,17 @@ func TestTasksWindowPreservesListScrollAcrossDestinations(t *testing.T) {
 		ks.board.Tasks = append(ks.board.Tasks, KanbanTask{ID: fmt.Sprintf("t%d", i), ProjectID: "p1", Title: fmt.Sprintf("任务 %02d", i), Column: "todo"})
 	}
 	tt := ui.NewTester(func() {
-		p := kanbanModalBodyProps{destination: ks.destination, viewMode: ks.viewMode, board: ks.board, visibleBoard: ks.board}
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderKanbanModalBody(s, ks, p) })
+		s.bindUIContext(ui.Current())
+		ui.Dynamic(func() {
+			s.track()
+			p := kanbanModalBodyProps{destination: ks.destination, viewMode: ks.viewMode, board: ks.board, visibleBoard: ks.board}
+			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderKanbanModalBody(s, ks, p) })
+		})
 	}, 840, 520)
 	tt.Frame()
-	tt.Scroll(400, 300, 0, 600)
+	tt.Scroll(ui.Point{X: 400, Y: 300}, 0, 600)
 	tt.Advance(time.Second)
-	before := ks.listScroll.Y
+	before := ks.listScroll.Y()
 	if before <= 0 {
 		t.Fatal("列表未滚动")
 	}
@@ -154,8 +158,8 @@ func TestTasksWindowPreservesListScrollAcrossDestinations(t *testing.T) {
 	if _, ok := tt.Find("kanban-list-group-todo"); !ok {
 		t.Fatal("切回后未显示任务列表")
 	}
-	if ks.listScroll.Y != before {
-		t.Fatalf("切换目的后列表位置从 %v 变为 %v", before, ks.listScroll.Y)
+	if ks.listScroll.Y() != before {
+		t.Fatalf("切换目的后列表位置从 %v 变为 %v", before, ks.listScroll.Y())
 	}
 }
 

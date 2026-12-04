@@ -11,7 +11,7 @@ func TestMemoryCreateFormAndCancel(t *testing.T) {
 	fake := NewFakeClient()
 	s, view := buildRoot(fake)
 	t.Cleanup(s.close)
-	tt, path := openMemoryPanel(t, fake, s, view)
+	tt, path := openMemoryPanel(t, fake, s, func(*ui.Context) { view() })
 	waitFor(t, tt, func() bool { return tt.HasText("新建记忆") })
 	if err := tt.Click("新建记忆"); err != nil {
 		t.Fatal(err)
@@ -53,13 +53,20 @@ func TestMemoryTabsAndPendingBadge(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	t.Cleanup(s.close)
 	st := getMemoryPanelState(s)
-	tt := ui.NewTester(func() { renderMemoryTabs(s) }, 800, 200)
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderMemoryTabs(s, func() memoryPanelSnapshot {
+			s.track()
+			return snapshotMemoryPanel(s)
+		})
+	}, 800, 200)
 	if _, ok := tt.Find("0"); ok {
 		t.Fatal("待审数量为零时不应显示徽标")
 	}
 	memoryPanelMu.Lock()
 	st.pendingCount = 17
 	memoryPanelMu.Unlock()
+	s.invalidate()
 	tt.Frame()
 	if _, ok := tt.Find("17"); !ok {
 		t.Fatal("待审数量非零时缺少徽标")
@@ -85,11 +92,12 @@ func TestContextCreateFormNameSync(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	t.Cleanup(s.close)
 	cp := getContextPanelState(s)
+	contextPanelMu.Lock()
+	cp.creating = true
+	contextPanelMu.Unlock()
 	tt := ui.NewTester(func() {
-		contextPanelMu.Lock()
-		name := cp.newName
-		contextPanelMu.Unlock()
-		renderContextCreateDialog(s, name)
+		s.bindUIContext(ui.Current())
+		renderContextCreateDialog(s)
 	}, 800, 600)
 	if err := tt.Click("文档名称"); err != nil {
 		t.Fatal(err)
@@ -110,7 +118,10 @@ func TestContextCloseConfirmationEscapeOrder(t *testing.T) {
 	contextPanelMu.Lock()
 	cp.open, cp.dirty, cp.draft = true, true, "未保存"
 	contextPanelMu.Unlock()
-	tt := ui.NewTester(func() { renderContextModal(s) }, 1000, 700)
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderContextModal(s)
+	}, 1000, 700)
 	tt.Key(0, ui.KeyEscape)
 	waitFor(t, tt, func() bool { return tt.HasText("保存这次编辑？") })
 	if st := lockedContextPanelCopy(cp); !st.open || !st.leaveOpen || !st.dirty {
@@ -129,7 +140,10 @@ func TestFileOperationEnterOnceAndErrorKeepsDialog(t *testing.T) {
 	s := newChatState(fake)
 	t.Cleanup(s.close)
 	s.openFileManagerOpsDialog(fileManagerOpsNewFile, "", "")
-	tt := ui.NewTester(func() { renderFileManagerOpsDialog(s) }, 800, 600)
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderFileManagerOpsDialog(s)
+	}, 800, 600)
 	if err := tt.Click("文件名"); err != nil {
 		t.Fatal(err)
 	}

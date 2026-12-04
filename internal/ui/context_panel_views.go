@@ -24,61 +24,82 @@ const (
 
 // renderContextModal 在根层挂载项目文档弹窗（760×600，居中卡片）。
 func renderContextModal(s *chatState) {
-	c := ui.Current()
 	cp := getContextPanelState(s)
 	if cp == nil {
 		return
 	}
-	contextPanelMu.Lock()
-	open := cp.open
-	contextPanelMu.Unlock()
-	if !open {
-		modalDragReset(modalDragContextPanel)
-		return
-	}
-
-	windowWidth, windowHeight := c.Size()
-	width, height := modalResizeSize(modalDragContextPanel, min(ContextPanelWidth, windowWidth-80), min(ContextPanelHeight, windowHeight-80), min(360, max(0, windowWidth-modalDragPanelInset)), min(240, max(0, windowHeight-modalDragPanelInset)), windowWidth, windowHeight)
-
-	Sheet(SheetProps{Key: modalDragContextPanel, CardKey: "context-modal-card", Label: "context-modal-card", Open: &open, Width: width, Height: height}, func() {
-		// 与命令面板一致，弹窗打开时也在此处理 ⇧⌘K 关闭。
-		ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyK, func() {
-			s.toggleContextPanel()
-		})
-		renderContextHeader(s)
-		contextPanelMu.Lock()
-		conflict := cp.conflict
-		errMsg := cp.err
-		creating := cp.creating
-		contextPanelMu.Unlock()
-		renderContextConflictBanner(s, conflict)
-		if errMsg != "" && !conflict && !creating {
-			renderContextErrorBanner(s, errMsg)
+	readOpen := func() bool {
+		if s != nil {
+			s.track()
 		}
-		ui.Row().Key("context-body").
-			Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(
-
-				0), Background: ThemeSurfaceMain()}).
-			Children(func() {
-				renderContextNav(s)
-				renderContextDocView(s)
-			})
-		modalResizeGrips(modalDragContextPanel, width, height)
-	}).Style(ui.Style{Overflow: style.Clip})
-	// 点击遮罩或按 Esc 关闭时同样要经过未保存修改确认。
-	if !open {
-		modalDragReset(modalDragContextPanel)
-		cp.requestClose(s)
+		contextPanelMu.Lock()
+		open := cp.open
+		contextPanelMu.Unlock()
+		return open
 	}
+	initOpen := readOpen()
+	openSig := ui.NewSignal(initOpen)
+	ui.Watch(readOpen, func(on, _ bool) {
+		if !on {
+			modalDragReset(modalDragContextPanel)
+		}
+		if openSig.Peek() != on {
+			openSig.Set(on)
+		}
+	})
+	ui.Watch(openSig.Get, func(on, prev bool) {
+		if prev && !on {
+			modalDragReset(modalDragContextPanel)
+			cp.requestClose(s)
+			if readOpen() {
+				openSig.Set(true)
+			}
+		}
+	})
+
+	winSize := ui.Current().Size()
+	Sheet(SheetProps{Key: modalDragContextPanel, CardKey: "context-modal-card", Label: "context-modal-card", Open: openSig}, func() {
+		ui.Column().
+			Style(func() ui.Style {
+				sz := winSize.Get()
+				width, height := modalResizeSize(modalDragContextPanel, min(ContextPanelWidth, sz.Width-80), min(ContextPanelHeight, sz.Height-80), min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
+				return ui.Style{Width: style.Px(width), Height: style.Px(height), Overflow: style.Clip}
+			}).
+			Children(func() {
+				// 与命令面板一致，弹窗打开时也在此处理 ⇧⌘K 关闭。
+				ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyK, func() {
+					s.toggleContextPanel()
+				})
+				renderContextHeader(s)
+				ui.Dynamic(func() {
+					if s != nil {
+						s.track()
+					}
+					contextPanelMu.Lock()
+					conflict := cp.conflict
+					errMsg := cp.err
+					creating := cp.creating
+					contextPanelMu.Unlock()
+					renderContextConflictBanner(s, conflict)
+					if errMsg != "" && !conflict && !creating {
+						renderContextErrorBanner(s, errMsg)
+					}
+				})
+				ui.Row().Key("context-body").
+					Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0), Background: ThemeSurfaceMain()}).
+					Children(func() {
+						renderContextNav(s)
+						renderContextDocView(s)
+					})
+				modalResizeGrips(modalDragContextPanel, ContextPanelWidth, ContextPanelHeight)
+			})
+	})
+
+	renderContextCreateDialog(s)
 
 	// 未保存修改的离开确认挂在根层、且在面板弹窗之后渲染：嵌在面板卡片里会被裁剪，
 	// 遮罩也只盖住卡片本身；后渲染的弹窗同时能优先拿到 Esc。
-	contextPanelMu.Lock()
-	leaveOpen := cp.leaveOpen
-	contextPanelMu.Unlock()
-	if leaveOpen {
-		renderContextLeaveConfirm(s)
-	}
+	renderContextLeaveConfirm(s)
 }
 
 // requestClose 请求关闭弹窗：有未保存修改时先确认「保存 / 放弃 / 取消」。
@@ -108,15 +129,20 @@ func (s *chatState) completeContextPanel() {
 	cp.requestClose(s)
 }
 
+// contextBaseButtonStyle 返回弹窗内无背景按钮基座的基础样式，含按压缩放反馈。
+func contextBaseButtonStyle() ui.Style {
+	pressed := motionPressScale(true)
+	return ui.Style{
+		Radius:  RadiusSM,
+		Gap:     Space2,
+		Align:   style.Center,
+		Pressed: &pressed,
+	}.With(motionPressScale(false))
+}
+
 // contextBaseButton 是弹窗内不带外观的按钮基座。
 func contextBaseButton(key any, label string) ui.Element {
-	b := ui.ButtonBase().Key(key).Style(ui.Style{Radius: RadiusSM, Gap: Space2, Align: style.Center})
-	{
-		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-		scale := motionPressScale(b, "button-press-scale", b.Pressed())
-		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-		b.Scale(scale, scale)
-	}
+	b := ui.ButtonBase().Key(key).Style(contextBaseButtonStyle())
 	if label != "" {
 		b.Label(label)
 	}
@@ -203,13 +229,17 @@ func snapshotContextPanel(s *chatState) contextPanelSnapshot {
 
 // renderContextHeader 渲染头部（56 高）：图标块、标题与副标题、Finder 与「完成」。
 func renderContextHeader(s *chatState) {
-	snap := snapshotContextPanel(s)
+	readSnap := func() contextPanelSnapshot {
+		if s != nil {
+			s.track()
+		}
+		return snapshotContextPanel(s)
+	}
+	initSnap := readSnap()
 	// 标题行同时是弹窗的拖拽把手。
 	modalDragHandle(modalDragContextPanel, ui.Row().Key("context-modal-header").
 		Style(ui.Style{Height: style.Px(panelHeaderHeight), Width: style.Fill, Padding: style.Pad(
-
 			0, contextModalPadding), Gap: Space4, Align: style.Center, Borders: style.Pad(
-
 			0, 0, Hairline, 0), BorderColor: ThemeBorder()}).
 		Children(func() {
 			ui.Row().Key("context-header-icon").
@@ -221,128 +251,126 @@ func renderContextHeader(s *chatState) {
 			ui.Column().Key("context-header-titles").
 				Style(ui.Style{Justify: style.Center}).
 				Children(func() {
-					title := locale.T("cmpHeaderProjectDocs")
-					if snap.global {
-						title = locale.T("cmpCtxGlobalMemory")
-					}
-					ui.Text(title).
-						Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText()})
+					ui.Text(func() string {
+						if readSnap().global {
+							return locale.T("cmpCtxGlobalMemory")
+						}
+						return locale.T("cmpHeaderProjectDocs")
+					}).Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText()})
 				})
 
 			ui.Spacer()
 			// 全局层只有本地记忆后端会读，nmem 后端不提供层切换，面板固定在项目层。
-			if snap.layerSwitch {
-				index := 0
-				if snap.global {
-					index = 1
+			ui.Show(func() bool { return readSnap().layerSwitch }, func() {
+				initIndex := 0
+				if initSnap.global {
+					initIndex = 1
 				}
-				Segmented("context-layer-switch", &index, []Segment{
+				indexSig := ui.NewSignal(initIndex)
+				ui.Watch(func() int {
+					if readSnap().global {
+						return 1
+					}
+					return 0
+				}, func(idx, _ int) {
+					if indexSig.Peek() != idx {
+						indexSig.Set(idx)
+					}
+				})
+				Segmented("context-layer-switch", indexSig, []Segment{
 					{Label: locale.T("cmpScopeProject")},
 					{Label: locale.T("cmpScopeGlobal")},
 				}, func(idx int) {
 					s.switchContextLayer(idx == 1)
 				}).Label(locale.T("cmpCtxTierLabel")).Style(ui.Style{NoShrink: true})
-			}
+			})
 
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 			Button(ButtonOpts{
 				Icon:     IconFolderOpen(),
 				Text:     locale.T("cmpCtxOpenInFileManager", "name", openInFileManagerName()),
-				Disabled: snap.path == "",
+				Disabled: func() bool { return readSnap().path == "" },
 				OnClick: func() {
-					if snap.path != "" {
-						revealContextItem(filepath.Join(snap.path, filepath.FromSlash(projctx.DirName)))
+					if p := snapshotContextPanel(s).path; p != "" {
+						revealContextItem(filepath.Join(p, filepath.FromSlash(projctx.DirName)))
 					}
 				},
 				Variant: ButtonSecondary,
-			})
+			}).Key("context-open-finder-btn")
 
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 			Button(ButtonOpts{
 				Text:    locale.T("commonDone"),
 				OnClick: func() { s.completeContextPanel() },
 				Variant: ButtonPrimary,
-			})
+			}).Key("context-done-btn")
 		}))
 }
 
 // renderContextNav 渲染左侧竖排文档目录：四篇标准文档一组，自定义文档一组，新建入口固定在列表底部。
 func renderContextNav(s *chatState) {
-	snap := snapshotContextPanel(s)
-	standard := snap.manifest.Standard()
-	customs := snap.manifest.Custom()
-
+	readSnap := func() contextPanelSnapshot {
+		if s != nil {
+			s.track()
+		}
+		return snapshotContextPanel(s)
+	}
 	ui.Column().Key("context-nav").
 		Label("context-nav").
 		Style(ui.Style{Width: style.Px(contextNavWidth), NoShrink: true, Height: style.Fill, Background: ThemeSidebarBg(), Borders: style.Pad(
-
 			0, Hairline, 0, 0), BorderColor: ThemeHairline()}).
 		Children(func() {
 			ui.ScrollView().Key("context-nav-scroll").
 				Label("context-nav-scroll").
-				Style(ui.Style{Grow: 1, MinHeight: style.Px(
-					0), Width: style.Fill, Padding: style.Pad(
-
-					Space3, Space2)}).
+				Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Padding: style.Pad(Space3, Space2)}).
 				Children(func() {
-					ui.Column().Key("context-nav-groups").
-						Style(ui.Style{Width: style.Fill, Gap: Space4}).
-						Children(func() {
-							renderContextNavGroup(s, snap, "standard", locale.T("cmpCtxStandardDocs"), standard, locale.T("cmpCtxNoProjectLinked"))
-							emptyCustom := locale.T("cmpCtxNoCustomDocs")
-							if snap.path == "" {
-								emptyCustom = "—"
-							}
-							renderContextNavGroup(s, snap, "custom", locale.T("cmpCtxCustomDocs"), customs, emptyCustom)
-						})
+					ui.Dynamic(func() {
+						snap := readSnap()
+						standard := snap.manifest.Standard()
+						customs := snap.manifest.Custom()
+						ui.Column().Key("context-nav-groups").
+							Style(ui.Style{Width: style.Fill, Gap: Space4}).
+							Children(func() {
+								renderContextNavGroup(s, snap, "standard", locale.T("cmpCtxStandardDocs"), standard, locale.T("cmpCtxNoProjectLinked"))
+								emptyCustom := locale.T("cmpCtxNoCustomDocs")
+								if snap.path == "" {
+									emptyCustom = "—"
+								}
+								renderContextNavGroup(s, snap, "custom", locale.T("cmpCtxCustomDocs"), customs, emptyCustom)
+							})
+					})
 				})
 
 			ui.Column().Key("context-nav-footer").
-				Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(
-
-					Space2), Borders: style.Pad(
-
-					Hairline, 0, 0, 0), BorderColor: ThemeHairline()}).
+				Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(Space2), Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeHairline()}).
 				Children(func() {
+					hovered := ui.NewSignal(false)
 					newBtn := contextBaseButton("context-nav-new-doc-btn", locale.T("cmpCtxNewCustomDoc")).
-						Style(ui.Style{Width: style.Fill, Height: style.Px(
-							ControlLG), Padding: style.Pad(
-
-							0, Space2)}).
-						Tooltip(locale.T("cmpCtxNewCustomDoc"))
-					hoverTarget := float32(0)
-					if snap.path != "" {
-						// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						newBtn = newBtn.Cursor(style.CursorPointer)
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-						if newBtn.Hovered() {
-							hoverTarget = 1
-						}
-					}
-					var hover float32
-					if reduceMotion() {
-						// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-						hover = newBtn.Jump("context-nav-new-hover", hoverTarget)
-					} else {
-						// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-						hover = newBtn.AnimateTo("context-nav-new-hover", hoverTarget, ui.Animation{Duration: DurFast, Ease: EaseSnap})
-					}
-					if hover > 0 {
-						bg := ThemeOverlayHover()
-						bg.A = uint8(float32(bg.A)*hover + 0.5)
-						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						newBtn.Background(bg)
-					}
-					if snap.path == "" {
-						newBtn = newBtn.Disabled(true)
-					} else {
-						newBtn = newBtn.OnClick(func() { s.requestCreateContextDoc() })
-					}
+						Style(func() ui.Style {
+							hasPath := readSnap().path != ""
+							st := contextBaseButtonStyle().With(ui.Style{
+								Width:   style.Fill,
+								Height:  style.Px(ControlLG),
+								Padding: style.Pad(0, Space2),
+							}).With(motionFeedback())
+							if hasPath {
+								st.Cursor = style.CursorPointer
+								if hovered.Get() {
+									st.Background = ThemeOverlayHover()
+								}
+							}
+							return st
+						}).
+						Tooltip(locale.T("cmpCtxNewCustomDoc")).
+						Disabled(func() bool { return readSnap().path == "" }).
+						OnHover(hovered.Set).
+						OnClick(func() {
+							if snapshotContextPanel(s).path != "" {
+								s.requestCreateContextDoc()
+							}
+						})
 					newBtn.Children(func() {
 						ui.Icon(IconPlus()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), NoShrink: true, TextColor: ThemeAccent()})
 						ui.Text(locale.T("cmpCtxNewCustomDoc")).
-							Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(
-								weightFor(500)), MaxLines: 1, TextColor: ThemeAccent()})
+							Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(weightFor(500)), MaxLines: 1, TextColor: ThemeAccent()})
 					})
 				})
 		})
@@ -353,19 +381,14 @@ func renderContextNavGroup(s *chatState, snap contextPanelSnapshot, key, title s
 		Style(ui.Style{Width: style.Fill, Gap: Space0}).
 		Children(func() {
 			ui.Row().Key("context-nav-head-" + key).
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-					0, Space2, Space1, Space2), Align: style.Center}).
+				Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space2, Space1, Space2), Align: style.Center}).
 				Children(func() {
 					ui.Text(title).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(
-							weightFor(600)), TextColor: ThemeTertiaryText()})
+						Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(weightFor(600)), TextColor: ThemeTertiaryText()})
 				})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(docs) == 0 {
 				ui.Text(emptyText).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), Padding: style.Pad(
-
-						Space2)})
+					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), Padding: style.Pad(Space2)})
 				return
 			}
 			for _, doc := range docs {
@@ -385,43 +408,28 @@ func renderContextNavRow(s *chatState, snap contextPanelSnapshot, doc projctx.Do
 		tooltip = doc.RelativePath()
 	}
 
-	// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
+	hovered := ui.NewSignal(false)
 	row := ui.Row().Key("context-nav-doc-" + doc.File).
-		Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
-			ControlLG), Padding: style.Pad(
-
-			Space1, Space2), Radius: RadiusSM, Gap: Space2, Align: style.Center, Cursor: style.CursorPointer}).Focusable().
-		KeepFocus().
+		Style(func() ui.Style {
+			st := ui.Style{
+				Width:     style.Fill,
+				MinHeight: style.Px(ControlLG),
+				Padding:   style.Pad(Space1, Space2),
+				Radius:    RadiusSM,
+				Gap:       Space2,
+				Align:     style.Center,
+				Cursor:    style.CursorPointer,
+			}.With(motionFeedback())
+			if selected {
+				st.Background = ThemeOverlaySelected()
+			} else if hovered.Get() {
+				st.Background = ThemeOverlayHover()
+			}
+			return st
+		}).Focusable().
+		OnHover(hovered.Set).
 		Tooltip(tooltip).
 		Label(doc.Title)
-
-	hoverTarget, selTarget := float32(0), float32(0)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if selected {
-		selTarget = 1
-	} else if row.Hovered() {
-		hoverTarget = 1
-	}
-	var hover, sel float32
-	if reduceMotion() {
-		// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-		hover = row.Jump("context-nav-hover", hoverTarget)
-		sel = row.Jump("context-nav-sel", selTarget)
-	} else {
-		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-		hover = row.AnimateTo("context-nav-hover", hoverTarget, ui.Animation{Duration: DurFast, Ease: EaseSnap})
-		sel = row.AnimateTo("context-nav-sel", selTarget, ui.Animation{Duration: DurFast, Ease: EaseSnap})
-	}
-	if selected {
-		hover = 0
-	}
-	if hover > 0 || sel > 0 {
-		bg := ThemeOverlayHover()
-		bg.A = uint8(float32(bg.A)*hover + 0.5)
-		bg = bg.Mix(ThemeOverlaySelected(), sel)
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(bg)
-	}
 	focusRing(row)
 
 	row.OnClick(func() {
@@ -436,24 +444,21 @@ func renderContextNavRow(s *chatState, snap contextPanelSnapshot, doc projctx.Do
 		ui.Icon(mapContextIcon(doc.Icon)).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), NoShrink: true, TextColor: iconColor})
 
 		ui.Column().Key("context-nav-main-" + doc.File).
-			Style(ui.Style{Grow: 1, MinWidth: style.Px(
-				0)}).
+			Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).
 			Children(func() {
 				titleColor := ThemePrimaryText()
 				if !doc.Exists && !selected {
 					titleColor = ThemeSecondaryText()
 				}
-				title := ui.Text(doc.Title).
-					Style(ui.Style{FontSize: uiFont(TypeBody), MaxLines: 1, TextColor: titleColor})
+				titleStyle := ui.Style{FontSize: uiFont(TypeBody), MaxLines: 1, TextColor: titleColor}
 				if selected {
-					// TODO(mygo 1.0): .FontWeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					title.FontWeight(weightFor(600))
+					titleStyle.FontWeight = style.Weight(weightFor(600))
 				}
+				ui.Text(doc.Title).Style(titleStyle)
 				ui.Text(doc.File).
 					Style(ui.Style{FontSize: uiFont(TypeMicro), MaxLines: 1, TextColor: ThemeTertiaryText()})
 			})
 
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case hasConflict:
 			ui.Box().Key("context-nav-conflict-" + doc.File).
@@ -463,8 +468,7 @@ func renderContextNavRow(s *chatState, snap contextPanelSnapshot, doc projctx.Do
 				Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: ThemeWarning(), NoShrink: true})
 		case !doc.Exists:
 			ui.Row().Key("context-nav-tpl-" + doc.File).
-				Style(ui.Style{Height: style.Px(Space5), Padding: style.Pad(
-					0, Space1), Radius: RadiusPill, Background: ThemeOverlayHover(), Align: style.Center, Justify: style.Center, NoShrink: true}).
+				Style(ui.Style{Height: style.Px(Space5), Padding: style.Pad(0, Space1), Radius: RadiusPill, Background: ThemeOverlayHover(), Align: style.Center, Justify: style.Center, NoShrink: true}).
 				Children(func() {
 					ui.Text(locale.T("cmpCtxTemplates")).
 						Style(ui.Style{FontSize: uiFont(TypeMicro), TextColor: ThemeTertiaryText()})
@@ -475,11 +479,25 @@ func renderContextNavRow(s *chatState, snap contextPanelSnapshot, doc projctx.Do
 
 // renderContextModeSwitch 渲染「编辑 / 预览」分段控件。
 func renderContextModeSwitch(s *chatState, editing bool) {
-	index := 1
+	initIndex := 1
 	if editing {
-		index = 0
+		initIndex = 0
 	}
-	Segmented("context-mode-switch", &index, []Segment{
+	indexSig := ui.NewSignal(initIndex)
+	ui.Watch(func() int {
+		if s != nil {
+			s.track()
+		}
+		if snapshotContextPanel(s).editing {
+			return 0
+		}
+		return 1
+	}, func(idx, _ int) {
+		if indexSig.Peek() != idx {
+			indexSig.Set(idx)
+		}
+	})
+	Segmented("context-mode-switch", indexSig, []Segment{
 		{Label: locale.T("commonEdit")},
 		{Label: locale.T("cmpPreview")},
 	}, func(idx int) {
@@ -503,25 +521,21 @@ func renderContextConflictBanner(s *chatState, conflict bool) {
 		msg = locale.T("cmpCtxConflictMsg")
 	}
 	ui.Row().Key("context-conflict-banner").
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			Space3, contextModalPadding), Gap: Space4, Align: style.Center, Background: ThemeDanger().Alpha(0.12)}).
+		Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, contextModalPadding), Gap: Space4, Align: style.Center, Background: ThemeDanger().Alpha(0.12)}).
 		Children(func() {
 			ui.Icon(IconOctagonAlert()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), NoShrink: true, TextColor: ThemeDanger()})
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			ui.Text(msg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: style.Px(0)}).Shrink(1)
+			ui.Text(msg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: style.Px(0)})
 			ui.Spacer()
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 			Button(ButtonOpts{
 				Text:    locale.T("cmpCtxReloadFromDisk"),
 				OnClick: func() { s.reloadContextDoc() },
 				Variant: ButtonSecondary,
-			}).Style(ui.Style{NoShrink: true})
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+			}).Key("context-conflict-reload-btn").Style(ui.Style{NoShrink: true})
 			Button(ButtonOpts{
 				Text:    locale.T("cmpCtxOverwriteDisk"),
 				OnClick: func() { s.overwriteContextDoc() },
 				Variant: ButtonDanger,
-			}).Style(ui.Style{NoShrink: true})
+			}).Key("context-conflict-overwrite-btn").Style(ui.Style{NoShrink: true})
 		})
 }
 
@@ -538,144 +552,171 @@ func renderContextErrorBanner(s *chatState, errMsg string) {
 
 // renderContextDocView 渲染文档详情行、章节跳转条与内容区（编辑 TextArea / 预览 markdown）。
 func renderContextDocView(s *chatState) {
-	c := ui.Current()
-	snap := snapshotContextPanel(s)
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if snap.selected == "" {
-		ui.Column().Key("context-doc-empty").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill, Align: style.Center, Justify: style.Center}).Children(func() {
-			ui.Text(locale.T("cmpCtxSelectDoc")).Style(ui.Style{TextColor: ThemeSecondaryText()})
-		})
-		if snap.creating {
-			renderContextCreateDialog(s, snap.newName)
+	readSnap := func() contextPanelSnapshot {
+		if s != nil {
+			s.track()
 		}
-		return
+		return snapshotContextPanel(s)
 	}
-	doc, ok := snap.manifest.Find(snap.selected)
-	if !ok {
-		doc = projctx.DocInfo{
-			Name:     projctx.TitleOf(snap.selected),
-			File:     snap.selected,
-			Title:    projctx.TitleOf(snap.selected),
-			Subtitle: locale.T("cmpCtxCustomDocsSubtitle"),
-			Icon:     projctx.IconFile,
+	selectedMemo := ui.NewMemo(func() string {
+		return readSnap().selected
+	})
+	ui.Dynamic(func() {
+		selected := selectedMemo.Get()
+		if selected == "" {
+			ui.Column().Key("context-doc-empty").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill, Align: style.Center, Justify: style.Center}).Children(func() {
+				ui.Text(locale.T("cmpCtxSelectDoc")).Style(ui.Style{TextColor: ThemeSecondaryText()})
+			})
+			return
 		}
-	}
-	filePath := filepath.Join(snap.path, filepath.FromSlash(doc.RelativePath()))
-
-	ui.Column().Key("context-doc-view").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
-		renderContextDocDetails(s, snap, doc, filePath)
-		if len(snap.headings) > 0 {
-			renderContextHeadingBar(s, snap)
-		}
-
-		draft := snap.draft
-		ui.Column().Key("context-doc-body").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Padding: style.Pad(contextModalPadding)}).Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if snap.editing {
-				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep draft in a *ui.Signal and pass it
-				// TODO(mygo 1.0): a BorderWidth of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own BorderWidth stays
-				// TODO(mygo 1.0): .OnChange is not in 1.0: see docs/ui/migration.md
-				ta := ui.TextArea(&draft).Key("context-editor-textarea-" + doc.File).
-					Label(locale.T("cmpCtxContentLabel")).
-					Style(ui.Style{Grow: 1, Width: style.Fill, FontSize: uiFont(TypeFootnote), Font: "monospace", LineHeight: 1.4, TextColor: ThemePrimaryText(), Background: style.Transparent, Padding: style.Pad(
-
-						0)}).
-					OnChange(func() { s.editContextDraft(draft) }).
-					AutoFocus()
-				if offset, ok := s.consumeContextEditorJump(draft); ok {
-					ta.Focus().SetTextSelection(offset, offset)
-				}
-			} else {
-				mdOpts, scrollState := contextPreviewMarkdownOpts(s, filePath, snap)
-				scroll := ui.ScrollView().Key("context-preview-scroll").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill})
-				if scrollState != nil {
-					scroll = scroll.TrackScroll(scrollState)
-				}
-				scroll.Children(func() {
-					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-					markdown.View(c.Key("context-markdown-"+doc.File), draft, mdOpts)
-				})
+		initSnap := snapshotContextPanel(s)
+		doc, ok := initSnap.manifest.Find(selected)
+		if !ok {
+			doc = projctx.DocInfo{
+				Name:     projctx.TitleOf(selected),
+				File:     selected,
+				Title:    projctx.TitleOf(selected),
+				Subtitle: locale.T("cmpCtxCustomDocsSubtitle"),
+				Icon:     projctx.IconFile,
 			}
-		})
-
-		if snap.creating {
-			renderContextCreateDialog(s, snap.newName)
 		}
+		filePath := filepath.Join(initSnap.path, filepath.FromSlash(doc.RelativePath()))
+
+		ui.Column().Key("context-doc-view").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
+			renderContextDocDetails(s, doc, filePath)
+			ui.Show(func() bool { return len(readSnap().headings) > 0 }, func() {
+				renderContextHeadingBar(s)
+			})
+
+			bodyKeyMemo := ui.NewMemo(func() string {
+				snap := readSnap()
+				return fmt.Sprintf("%s\x00%v\x00%s", snap.selected, snap.editing, snap.path)
+			})
+			ui.Column().Key("context-doc-body").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Padding: style.Pad(contextModalPadding)}).Children(func() {
+				ui.Dynamic(func() {
+					_ = bodyKeyMemo.Get()
+					snap := snapshotContextPanel(s)
+					curFilePath := filepath.Join(snap.path, filepath.FromSlash(doc.RelativePath()))
+					if snap.editing {
+						draftSig := ui.NewSignal(snap.draft)
+						lastSynced := snap.draft
+						ui.Watch(func() string {
+							return readSnap().draft
+						}, func(d, _ string) {
+							if d != lastSynced {
+								lastSynced = d
+								if draftSig.Peek() != d {
+									draftSig.Set(d)
+								}
+							}
+						})
+						ui.Watch(draftSig.Get, func(d, prev string) {
+							if d == prev || d == lastSynced {
+								return
+							}
+							lastSynced = d
+							s.editContextDraft(d)
+							s.invalidate()
+						})
+						ta := ui.TextArea(draftSig)
+						ta.AutoFocus().
+							Key("context-editor-textarea-" + doc.File).
+							Label(locale.T("cmpCtxContentLabel")).
+							Style(ui.Style{
+								Grow: 1, Width: style.Fill, FontSize: uiFont(TypeFootnote), Font: "monospace", LineHeight: 1.4,
+								TextColor: ThemePrimaryText(), Background: style.Transparent, BorderColor: style.Transparent, Padding: style.Pad(0),
+							})
+						ui.Effect(func() {
+							_ = readSnap()
+							if offset, ok := s.consumeContextEditorJump(draftSig.Peek()); ok {
+								ta.Focus()
+								ta.SetTextSelection(offset, offset)
+							}
+						})
+					} else {
+						mdOpts, scrollState := contextPreviewMarkdownOpts(s, curFilePath, snap)
+						scroll := ui.ScrollView().Key("context-preview-scroll").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill})
+						if scrollState != nil {
+							scroll = scroll.TrackScroll(scrollState)
+						}
+						scroll.Children(func() {
+							mdView := markdown.View(func() string { return readSnap().draft }, mdOpts)
+							mdView.Key("context-markdown-" + doc.File)
+							ui.Watch(func() uint64 { return readSnap().jumpSeq }, func(seq, _ uint64) {
+								if seq == 0 {
+									return
+								}
+								cur := snapshotContextPanel(s)
+								if cur.jumpHeadingIdx >= 0 {
+									mdView.ScrollToAnchor(fmt.Sprintf("h2-%d", cur.jumpHeadingIdx))
+								}
+							})
+						})
+					}
+				})
+			})
+		})
 	})
 }
 
-func renderContextHeadingBar(s *chatState, snap contextPanelSnapshot) {
+func renderContextHeadingBar(s *chatState) {
 	ui.Row().Key("context-heading-bar").
 		Label("context-heading-bar").
-		Style(ui.Style{Width: style.Fill, NoShrink: true, Background: ThemeSidebarBg(), Borders: style.Pad(
-
-			0, 0, Hairline, 0), BorderColor: ThemeHairline()}).
+		Style(ui.Style{Width: style.Fill, NoShrink: true, Background: ThemeSidebarBg(), Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeHairline()}).
 		Children(func() {
-			// TODO(mygo 1.0): ui.ScrollHorizontal is not in 1.0: see docs/ui/migration.md
-			ui.ScrollHorizontal().Key("context-heading-scroll").
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-					Space2, contextModalPadding)}).
+			ui.Row().Key("context-heading-scroll").
+				Style(ui.Style{Width: style.Fill, Overflow: style.ScrollX, Padding: style.Pad(Space2, contextModalPadding)}).
 				Children(func() {
-					ui.Row().Key("context-heading-row").
-						Style(ui.Style{Gap: Space1, Align: style.Center}).
-						Children(func() {
-							// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-							for i, h := range snap.headings {
-								idx := i
-								active := snap.jumpHeadingIdx == i
-								btn := contextBaseButton(fmt.Sprintf("context-heading-btn-%d", i), h.title).
-									Style(ui.Style{Height: style.Px(ControlXS), Padding: style.Pad(
-										0, Space2), Radius: RadiusPill, NoShrink: true, Cursor: style.CursorPointer}).
-									OnClick(func() { s.jumpToContextHeading(idx) })
-								hoverTarget, activeTarget := float32(0), float32(0)
-								// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-								if active {
-									activeTarget = 1
-								} else if btn.Hovered() {
-									hoverTarget = 1
+					ui.Dynamic(func() {
+						if s != nil {
+							s.track()
+						}
+						snap := snapshotContextPanel(s)
+						ui.Row().Key("context-heading-row").
+							Style(ui.Style{Gap: Space1, Align: style.Center}).
+							Children(func() {
+								for i, h := range snap.headings {
+									idx := i
+									heading := h
+									active := snap.jumpHeadingIdx == i
+									hovered := ui.NewSignal(false)
+									btn := contextBaseButton(fmt.Sprintf("context-heading-btn-%d", i), heading.title).
+										Style(func() ui.Style {
+											st := contextBaseButtonStyle().With(ui.Style{
+												Height:   style.Px(ControlXS),
+												Padding:  style.Pad(0, Space2),
+												Radius:   RadiusPill,
+												NoShrink: true,
+												Cursor:   style.CursorPointer,
+											}).With(motionFeedback())
+											if active {
+												st.Background = ThemeAccentSubtle()
+											} else if hovered.Get() {
+												st.Background = ThemeOverlayHover()
+											}
+											return st
+										}).
+										OnHover(hovered.Set).
+										OnClick(func() { s.jumpToContextHeading(idx) })
+									btn.Children(func() {
+										ui.Text(heading.title).Style(func() ui.Style {
+											st := ui.Style{FontSize: uiFont(TypeCaption), MaxLines: 1, TextColor: ThemeSecondaryText()}
+											if active {
+												st.TextColor = ThemeAccent()
+												st.FontWeight = style.Weight(weightFor(600))
+											} else if hovered.Get() {
+												st.TextColor = ThemePrimaryText()
+											}
+											return st
+										})
+									})
 								}
-								var hover, act float32
-								if reduceMotion() {
-									// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-									hover = btn.Jump("context-heading-hover", hoverTarget)
-									act = btn.Jump("context-heading-active", activeTarget)
-								} else {
-									// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-									hover = btn.AnimateTo("context-heading-hover", hoverTarget, ui.Animation{Duration: DurFast, Ease: EaseSnap})
-									act = btn.AnimateTo("context-heading-active", activeTarget, ui.Animation{Duration: DurFast, Ease: EaseSnap})
-								}
-								if active {
-									hover = 0
-								}
-								if hover > 0 || act > 0 {
-									bg := ThemeOverlayHover()
-									bg.A = uint8(float32(bg.A)*hover + 0.5)
-									bg = bg.Mix(ThemeAccentSubtle(), act)
-									// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-									btn.Background(bg)
-								}
-								textColor := ThemeSecondaryText()
-								// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-								if active {
-									textColor = ThemeAccent()
-								} else if btn.Hovered() {
-									textColor = ThemePrimaryText()
-								}
-								btn.Children(func() {
-									t := ui.Text(h.title).
-										Style(ui.Style{FontSize: uiFont(TypeCaption), MaxLines: 1, TextColor: textColor})
-									if active {
-										// TODO(mygo 1.0): .FontWeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-										t.FontWeight(weightFor(600))
-									}
-								})
-							}
-						})
+							})
+					})
 				})
 		})
 }
 
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 func contextPreviewMarkdownOpts(s *chatState, filePath string, snap contextPanelSnapshot) (*markdown.Options, *ui.ScrollState) {
 	cp := getContextPanelState(s)
 	if cp == nil {
@@ -690,7 +731,7 @@ func contextPreviewMarkdownOpts(s *chatState, filePath string, snap contextPanel
 		cp.previewMDOpts = &markdown.Options{}
 	}
 	opts := cp.previewMDOpts
-	scrollState := &cp.previewScroll
+	scrollState := ensureScrollState(&cp.previewScroll)
 	contextPanelMu.Unlock()
 
 	applyDocMarkdownTheme(s, opts, TypeBody)
@@ -699,8 +740,7 @@ func contextPreviewMarkdownOpts(s *chatState, filePath string, snap contextPanel
 	}
 	if snap.jumpSeq > 0 && snap.jumpHeadingIdx >= 0 {
 		targetIdx := snap.jumpHeadingIdx
-		opts.Anchor = fmt.Sprintf("h2-%d", targetIdx)
-		opts.AnchorVersion = snap.jumpSeq
+		opts.Anchor = func() string { return fmt.Sprintf("h2-%d", targetIdx) }
 		opts.AnchorBlock = func(d *parser.Document, _ string) int {
 			seen := 0
 			for b := 1; b < d.Len(); b++ {
@@ -715,8 +755,7 @@ func contextPreviewMarkdownOpts(s *chatState, filePath string, snap contextPanel
 			return -1
 		}
 	} else {
-		opts.Anchor = ""
-		opts.AnchorVersion = 0
+		opts.Anchor = nil
 		opts.AnchorBlock = nil
 	}
 	return opts, scrollState
@@ -724,39 +763,27 @@ func contextPreviewMarkdownOpts(s *chatState, filePath string, snap contextPanel
 
 // renderContextDocDetails 渲染 40 高的文档详情行：文件名 • 副标题、已保存徽标、外部编辑、
 // 「编辑 / 预览」分段控件、Spinner、保存。
-func renderContextDocDetails(s *chatState, snap contextPanelSnapshot, doc projctx.DocInfo, filePath string) {
-	saveBg := ThemeHover()
-	saveText := ThemeSecondaryText()
-	if snap.dirty || snap.conflict {
-		saveBg = ThemeAccent()
-		saveText = ThemeOnAccent()
+func renderContextDocDetails(s *chatState, doc projctx.DocInfo, filePath string) {
+	readSnap := func() contextPanelSnapshot {
+		if s != nil {
+			s.track()
+		}
+		return snapshotContextPanel(s)
 	}
-
 	ui.Row().Key("context-doc-details").
-		Style(ui.Style{Height: style.Px(contextDocRowHeight), Width: style.Fill, Padding: style.Pad(
-
-			0, contextModalPadding), Gap: Space3, Align: style.Center, Borders: style.Pad(
-
-			0, 0, Hairline, 0), BorderColor: ThemeBorder()}).
+		Style(ui.Style{Height: style.Px(contextDocRowHeight), Width: style.Fill, Padding: style.Pad(0, contextModalPadding), Gap: Space3, Align: style.Center, Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder()}).
 		Children(func() {
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			ui.Row().Key("context-doc-details-title").
-				Style(ui.Style{Align: style.Center, Gap: Space2, Grow: 1, MinWidth: style.Px(
-
-					0)}).Shrink(1).
+				Style(ui.Style{Align: style.Center, Gap: Space2, Grow: 1, MinWidth: style.Px(0)}).
 				Children(func() {
 					ui.Text(doc.File).
 						Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 700, Font: "monospace", MaxLines: 1, NoShrink: true, TextColor: ThemePrimaryText()})
 					ui.Text("•").Style(ui.Style{FontSize: uiFont(TypeFootnote), NoShrink: true, TextColor: ThemeSecondaryText()})
-					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 					ui.Text(doc.Subtitle).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, MinWidth: style.Px(
-
-							0), TextColor: ThemeSecondaryText()}).Shrink(1)
-
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, MinWidth: style.Px(0), TextColor: ThemeSecondaryText()})
 				})
 
-			if snap.showSaved {
+			ui.Show(func() bool { return readSnap().showSaved }, func() {
 				Capsule(CapsuleProps{
 					Key:  "context-saved-badge",
 					Text: locale.T("cmpCtxSaved"),
@@ -764,37 +791,67 @@ func renderContextDocDetails(s *chatState, snap contextPanelSnapshot, doc projct
 					Tone: ToneSuccess,
 					Size: ControlXS,
 				})
-			}
+			})
 
-			// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
 			IconButton(IconButtonProps{
 				Icon:  IconSquarePen(),
 				Label: locale.T("cmpCtxOpenInEditor"),
 				OnClick: func() {
-					if filePath != "" {
+					cur := snapshotContextPanel(s)
+					curPath := filepath.Join(cur.path, filepath.FromSlash(doc.RelativePath()))
+					if curPath != "" {
+						openContextDocInEditor(s, curPath)
+					} else if filePath != "" {
 						openContextDocInEditor(s, filePath)
 					}
 				},
 				Variant: ButtonGhost,
+			}).Key("context-open-editor-btn")
+
+			ui.Show(func() bool { return readSnap().saving }, func() {
+				LoadingIndicator(nil, "", IconSM)
 			})
 
-			if snap.saving {
-				LoadingIndicator(nil, "", IconSM)
+			renderContextModeSwitch(s, readSnap().editing)
+
+			canSave := func() bool {
+				snap := readSnap()
+				return !snap.saving && snap.dirty && !snap.conflict
 			}
-
-			renderContextModeSwitch(s, snap.editing)
-
+			saveColor := func() style.Color {
+				snap := readSnap()
+				if snap.dirty || snap.conflict {
+					return ThemeOnAccent()
+				}
+				return ThemeSecondaryText()
+			}
 			b := contextBaseButton("context-save-btn", locale.T("commonSave")).
-				Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(
-					0, Space4), NoShrink: true, Background: saveBg})
-			if snap.saving || !snap.dirty || snap.conflict {
-				b = b.Disabled(true)
-			} else {
-				b = b.OnClick(func() { s.saveContextDoc() })
-			}
+				Style(func() ui.Style {
+					snap := readSnap()
+					saveBg := ThemeHover()
+					if snap.dirty || snap.conflict {
+						saveBg = ThemeAccent()
+					}
+					return contextBaseButtonStyle().With(ui.Style{
+						Height:     style.Px(ControlSM),
+						Padding:    style.Pad(0, Space4),
+						NoShrink:   true,
+						Background: saveBg,
+					})
+				}).
+				Disabled(func() bool { return !canSave() }).
+				OnClick(func() {
+					if canSave() {
+						s.saveContextDoc()
+					}
+				})
 			b.Children(func() {
-				ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: saveText})
-				ui.Text(locale.T("commonSave")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: saveText})
+				ui.Icon(IconCheck()).Style(func() ui.Style {
+					return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: saveColor()}
+				})
+				ui.Text(locale.T("commonSave")).Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: saveColor()}
+				})
 			})
 		})
 }
@@ -802,9 +859,28 @@ func renderContextDocDetails(s *chatState, snap contextPanelSnapshot, doc projct
 // renderContextLeaveConfirm 在有未保存修改时，切换文档或关闭弹窗前弹出「保存 / 放弃 / 取消」。
 // 用统一的三态确认弹窗（安全态）：「保存并离开」是主按钮，Enter 即保存；Esc 取消。
 func renderContextLeaveConfirm(s *chatState) {
+	cp := getContextPanelState(s)
+	if cp == nil {
+		return
+	}
+	readLeaveOpen := func() bool {
+		if s != nil {
+			s.track()
+		}
+		contextPanelMu.Lock()
+		open := cp.open && cp.leaveOpen
+		contextPanelMu.Unlock()
+		return open
+	}
+	leaveSig := ui.NewSignal(readLeaveOpen())
+	ui.Watch(readLeaveOpen, func(on, _ bool) {
+		if leaveSig.Peek() != on {
+			leaveSig.Set(on)
+		}
+	})
 	RenderConfirmDialog(ConfirmDialog{
 		Key:          modalDragContextLeave,
-		Open:         true,
+		Open:         leaveSig,
 		Tone:         ConfirmSafe,
 		Title:        locale.T("cmpCtxSavePromptTitle"),
 		Body:         locale.T("cmpCtxSavePromptBody"),
@@ -820,37 +896,87 @@ func renderContextLeaveConfirm(s *chatState) {
 const contextCreateDialogHeight float32 = 240
 
 // renderContextCreateDialog 渲染「新建自定义文档」的输入对话框。
-func renderContextCreateDialog(s *chatState, initial string) {
-	c := ui.Current()
-	name := initial
-	errMsg := snapshotContextPanel(s).err
-	open := true
-	winW, winH := c.Size()
-	width, height := modalResizeSize(modalDragContextCreate, 360, contextCreateDialogHeight, 360, 160, winW, winH)
-	Sheet(SheetProps{Key: modalDragContextCreate, CardKey: "context-create-card", Label: "context-create-card", Open: &open, Width: width, Height: height}, func() {
+func renderContextCreateDialog(s *chatState) {
+	readState := func() (bool, string, string) {
+		if s != nil {
+			s.track()
+		}
+		snap := snapshotContextPanel(s)
+		return snap.creating, snap.newName, snap.err
+	}
+	initCreating, _, _ := readState()
+	creatingSig := ui.NewSignal(initCreating)
+	ui.Watch(func() bool {
+		c, _, _ := readState()
+		return c
+	}, func(on, _ bool) {
+		if creatingSig.Peek() != on {
+			creatingSig.Set(on)
+		}
+	})
+	ui.Watch(creatingSig.Get, func(on, prev bool) {
+		if prev && !on {
+			modalDragReset(modalDragContextCreate)
+			if c, _, _ := readState(); c {
+				s.cancelCreateContextDoc()
+			}
+		}
+	})
+	winSize := ui.Current().Size()
+	Sheet(SheetProps{Key: modalDragContextCreate, CardKey: "context-create-card", Label: "context-create-card", Open: creatingSig}, func() {
+		_, initName, _ := readState()
+		nameSig := ui.NewSignal(initName)
+		lastSynced := initName
+		ui.Watch(func() string {
+			_, name, _ := readState()
+			return name
+		}, func(name, _ string) {
+			if name != lastSynced {
+				lastSynced = name
+				if nameSig.Peek() != name {
+					nameSig.Set(name)
+				}
+			}
+		})
 		ui.Column().
-			Style(ui.Style{Width: style.Fill, Grow: 1, Padding: style.Pad(
-				Space5), Gap: Space4}).
+			Style(func() ui.Style {
+				sz := winSize.Get()
+				width, height := modalResizeSize(modalDragContextCreate, 360, contextCreateDialogHeight, 360, 160, sz.Width, sz.Height)
+				return ui.Style{Width: style.Px(width), Height: style.Px(height), Grow: 1, Padding: style.Pad(Space5), Gap: Space4}
+			}).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
 				modalDragHandle(modalDragContextCreate, ui.Row().Key("context-create-title-row").Style(ui.Style{Width: style.Fill}).Children(func() {
 					ui.Text(locale.T("cmpCtxNewCustomDoc")).Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
 				}))
-				TextField(TextFieldProps{Key: "context-new-name", Value: &name, Label: locale.T("cmpCtxDocNameLabel"), Placeholder: "api-spec.md", FillWidth: true, AutoFocus: true, OnChange: func(value string) {
-					cp := getContextPanelState(s)
-					if cp == nil {
-						return
-					}
-					contextPanelMu.Lock()
-					cp.newName = value
-					contextPanelMu.Unlock()
-				}})
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if errMsg != "" {
-					ui.Text(errMsg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Width: style.Fill})
-				}
+				TextField(TextFieldProps{
+					Key:         "context-new-name",
+					Value:       nameSig,
+					Label:       locale.T("cmpCtxDocNameLabel"),
+					Placeholder: "api-spec.md",
+					FillWidth:   true,
+					AutoFocus:   true,
+					OnChange: func(value string) {
+						lastSynced = value
+						cp := getContextPanelState(s)
+						if cp == nil {
+							return
+						}
+						contextPanelMu.Lock()
+						cp.newName = value
+						contextPanelMu.Unlock()
+					},
+				})
+				ui.Show(func() bool {
+					_, _, errMsg := readState()
+					return errMsg != ""
+				}, func() {
+					ui.Text(func() string {
+						_, _, errMsg := readState()
+						return errMsg
+					}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Width: style.Fill})
+				})
 				FormActions("context-create-actions", func() {
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 					Button(ButtonOpts{
 						Text: locale.T("commonCancel"),
 						OnClick: func() {
@@ -858,8 +984,7 @@ func renderContextCreateDialog(s *chatState, initial string) {
 							s.cancelCreateContextDoc()
 						},
 						Variant: ButtonSecondary,
-					})
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+					}).Key("context-create-cancel-btn")
 					Button(ButtonOpts{
 						Text: locale.T("cmpCtxCreate"),
 						OnClick: func() {
@@ -867,13 +992,9 @@ func renderContextCreateDialog(s *chatState, initial string) {
 							s.createContextDoc()
 						},
 						Variant: ButtonPrimary,
-					})
+					}).Key("context-create-submit-btn")
 				})
-				modalResizeGripsMin(modalDragContextCreate, width, height, 360, 160)
+				modalResizeGripsMin(modalDragContextCreate, 360, contextCreateDialogHeight, 360, 160)
 			})
 	})
-	if !open {
-		modalDragReset(modalDragContextCreate)
-		s.cancelCreateContextDoc()
-	}
 }

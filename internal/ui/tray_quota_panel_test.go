@@ -1614,7 +1614,7 @@ func TestUIReview26_TrayQuotaPanelButtons(t *testing.T) {
 	}
 
 	tt := ui.NewTesterWith(panel.renderView, 400, 480, ui.TesterOptions{
-		Preferences: ui.Preferences{ReduceMotion: true},
+		ReduceMotion: true,
 	})
 	tt.Frame()
 
@@ -1638,7 +1638,7 @@ func TestUIReview26_TrayQuotaPanelButtons(t *testing.T) {
 
 	tt.Advance(time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("托盘面板静止时不应有动画继续请求下一帧")
 	}
 }
@@ -1735,8 +1735,11 @@ func TestQuotaRedesign_TrayPanelWidthAndIconRefresh(t *testing.T) {
 	}
 
 	setAppReduceMotion(t, true)
-	tt := ui.NewTesterWith(panel.renderView, trayQuotaPanelWidth, 480, ui.TesterOptions{
-		Preferences: ui.Preferences{ReduceMotion: true},
+	tt := ui.NewTesterWith(func() {
+		panel.rev.bind(ui.Current())
+		panel.renderView()
+	}, trayQuotaPanelWidth, 480, ui.TesterOptions{
+		ReduceMotion: true,
 	})
 	tt.Frame()
 
@@ -1758,7 +1761,7 @@ func TestQuotaRedesign_TrayPanelWidthAndIconRefresh(t *testing.T) {
 	if !tt.HasText("Codex") || !tt.HasText("· plus") {
 		t.Fatalf("单账号分组标题应包含 Codex 与 · plus: %v", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("静止态下托盘面板不应请求下一帧")
 	}
 
@@ -1766,16 +1769,18 @@ func TestQuotaRedesign_TrayPanelWidthAndIconRefresh(t *testing.T) {
 	panel.mu.Lock()
 	panel.loading = true
 	panel.mu.Unlock()
+	panel.rev.bump()
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("减少动效下加载图标不应请求下一帧")
 	}
 
 	panel.mu.Lock()
 	panel.loading = false
 	panel.mu.Unlock()
+	panel.rev.bump()
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("加载结束后不应继续请求下一帧")
 	}
 }
@@ -1902,7 +1907,7 @@ func TestTrayQuotaPanelOpenRefreshesAgy(t *testing.T) {
 
 		setAppReduceMotion(t, true)
 		tt := ui.NewTesterWith(panel.renderView, trayQuotaPanelWidth, 480, ui.TesterOptions{
-			Preferences: ui.Preferences{ReduceMotion: true},
+			ReduceMotion: true,
 		})
 		tt.Frame()
 
@@ -1927,7 +1932,7 @@ func TestTrayQuotaPanelOpenRefreshesAgy(t *testing.T) {
 		// 保持打开再渲染多帧不重复触发，且 ReduceMotion 下静止不重绘。
 		tt.Frame()
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("ReduceMotion 下加载态不应请求下一帧")
 		}
 		mu.Lock()

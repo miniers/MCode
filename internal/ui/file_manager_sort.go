@@ -164,28 +164,29 @@ func fileManagerSortMenu(s *chatState, current fileTreeSort) func(*ui.Menu) {
 			{field: fileSortType, label: locale.T("sideFileSortType")},
 		}
 		for _, item := range fields {
-			if m.Item(item.label).Checked(current.Field == item.field).Chosen() {
+			field := item.field
+			m.Item(item.label).Checked(current.Field == field).OnClick(func() {
 				next := current
-				next.Field = item.field
+				next.Field = field
 				s.setFileTreeSort(next)
-			}
+			})
 		}
 		m.Separator()
-		if m.Item(locale.T("sideFileSortAsc")).Checked(!current.Desc).Chosen() {
+		m.Item(locale.T("sideFileSortAsc")).Checked(!current.Desc).OnClick(func() {
 			next := current
 			next.Desc = false
 			s.setFileTreeSort(next)
-		}
-		if m.Item(locale.T("sideFileSortDesc")).Checked(current.Desc).Chosen() {
+		})
+		m.Item(locale.T("sideFileSortDesc")).Checked(current.Desc).OnClick(func() {
 			next := current
 			next.Desc = true
 			s.setFileTreeSort(next)
-		}
+		})
 		m.Separator()
-		if m.Item(locale.T("sideFileSortDirsTop")).Checked(!current.DirsMixed).Chosen() {
+		m.Item(locale.T("sideFileSortDirsTop")).Checked(!current.DirsMixed).OnClick(func() {
 			next := current
 			next.DirsMixed = !current.DirsMixed
 			s.setFileTreeSort(next)
-		}
+		})
 	}
 }

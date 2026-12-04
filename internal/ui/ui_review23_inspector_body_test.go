@@ -17,8 +17,9 @@ func TestUIReview23ConcurrentInspectorBodyReadWrite(t *testing.T) {
 	inspectorSelect(s, sidePaneFileID, false)
 
 	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
 		ui.Column().Key("review23-root").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			renderInspectorBody(s, 320, false)
+			renderInspectorBody(s, func() float32 { return 320 }, false)
 		})
 	}, 400, 600)
 

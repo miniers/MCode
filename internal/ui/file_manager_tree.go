@@ -205,7 +205,6 @@ func fileTreePrepareNotifyLocked(tree *fileTreeState) func() {
 }
 
 // fileTreeActiveOpenLocked 返回当前视图（普通树或只看改动）的展开集合；调用方持 fileManagerMu。
-// TODO(mygo 1.0): 等待 file_manager_watch.go 迁移（fileTreeActiveOutlineLocked 仍返回 *ui.OutlineState[string]）
 func fileTreeActiveOpenLocked(tree *fileTreeState) *ui.Set[string] {
 	if tree.onlyChanged {
 		if tree.changedOpen == nil {
@@ -220,7 +219,6 @@ func fileTreeActiveOpenLocked(tree *fileTreeState) *ui.Set[string] {
 }
 
 // fileTreeActiveSelectionLocked 返回当前视图的选区集合、焦点路径信号与焦点下标；调用方持 fileManagerMu。
-// TODO(mygo 1.0): 等待 file_manager_selection.go 迁移（fileTreeActiveViewsLocked 仍返回 *ui.OutlineState[string] 与 *ui.Selection[string]）
 func fileTreeActiveSelectionLocked(tree *fileTreeState) (*ui.Set[string], *ui.Signal[string], *int) {
 	if tree.onlyChanged {
 		if tree.changedSelection == nil {
@@ -271,7 +269,6 @@ func fileTreeVisiblePathsLocked(tree *fileTreeState) []string {
 }
 
 // fileTreeDragPayloadFromRows 根据可见行路径切片与行号构造拖拽载荷。
-// TODO(mygo 1.0): 等待 file_manager_drag.go 迁移（fileTreeDragRowsPayload 仍接收 *ui.OutlineState[string]）
 func fileTreeDragPayloadFromRows(s *chatState, threadID string, visible []string, rows []int) (fileTreeDragPayload, bool) {
 	if s == nil || threadID == "" || len(rows) == 0 {
 		return fileTreeDragPayload{}, false
@@ -302,7 +299,6 @@ func fileTreeDragPayloadFromRows(s *chatState, threadID string, visible []string
 }
 
 // fileTreeDragLabelFromRows 返回拖拽行的浮标文案：单项为文件名，多项为数量。
-// TODO(mygo 1.0): 等待 file_manager_drag.go 迁移（fileTreeDragLabel 仍接收 *ui.OutlineState[string]）
 func fileTreeDragLabelFromRows(s *chatState, threadID string, visible []string, rows []int) string {
 	payload, ok := fileTreeDragPayloadFromRows(s, threadID, visible, rows)
 	if !ok || len(payload.Paths) == 0 {
@@ -1280,8 +1276,7 @@ func renderFileManagerNavHandle(s *chatState, panelWidth float32, navCol ui.Elem
 		}
 		return false
 	})
-	// TODO(mygo 1.0): 等待 side_pane.go 迁移（renderSplitterHandleLines 仍接收静态 hovered/held bool 并使用旧版 AnimateTo）
-	renderSplitterHandleLines(handle, fileTreeNavHandleKey, fileTreeNavHandleKey, hovered.Peek(), held.Peek(), 0, "")
+	renderSplitterHandleLines(handle, fileTreeNavHandleKey, hovered, held, 0, "")
 }
 
 type fileTreeNavMode struct {
@@ -1301,8 +1296,25 @@ func renderFileManagerNavigation(s *chatState, threadID, workDir string) {
 	fileManagerMu.Lock()
 	tree := ensureFileTreeLocked(st)
 	tree.uiCtx = c
-	queryPtr := &st.query
+	querySig := st.querySig
+	searchFocusSig := st.searchFocusSig
 	fileManagerMu.Unlock()
+	ui.Watch(func() uint64 { s.track(); return s.rev.n.Load() }, func(_, _ uint64) {
+		if st == nil {
+			return
+		}
+		fileManagerMu.Lock()
+		q := st.query
+		focus := st.searchFocusPending
+		st.searchFocusPending = false
+		fileManagerMu.Unlock()
+		if querySig != nil && querySig.Peek() != q {
+			querySig.Set(q)
+		}
+		if focus && searchFocusSig != nil {
+			searchFocusSig.Set(true)
+		}
+	})
 
 	navModeMemo := ui.NewMemo(func() fileTreeNavMode {
 		tree.navRev.Get()
@@ -1336,7 +1348,7 @@ func renderFileManagerNavigation(s *chatState, threadID, workDir string) {
 	ui.Column().Key("file-manager-nav").
 		Style(ui.Style{Width: style.Fill, Height: style.Fill}).
 		Children(func() {
-			renderFileManagerTreeHeader(s, queryPtr, threadID)
+			renderFileManagerTreeHeader(s, querySig, searchFocusSig, threadID)
 
 			if workDir == "" {
 				EmptyState(EmptyStateProps{Icon: IconFolder(), Title: locale.T("sideFileNoWorkspace")}).Style(ui.Style{Margin: style.Pad(style.AutoMargin)})
@@ -1395,16 +1407,17 @@ func renderFileManagerNavigation(s *chatState, threadID, workDir string) {
 }
 
 // renderFileManagerTreeHeader 渲染导航顶部：搜索框与新建入口。
-func renderFileManagerTreeHeader(s *chatState, query *string, threadID string) {
+func renderFileManagerTreeHeader(s *chatState, querySig *ui.Signal[string], searchFocusSig *ui.Signal[bool], threadID string) {
 	st := getFileManagerState(s)
-	focusSearch := false
 	var tree *fileTreeState
 	if st != nil {
 		fileManagerMu.Lock()
-		focusSearch = st.searchFocusPending
-		st.searchFocusPending = false
 		tree = ensureFileTreeLocked(st)
 		fileManagerMu.Unlock()
+	}
+	var focusedFn func() bool
+	if searchFocusSig != nil {
+		focusedFn = searchFocusSig.Get
 	}
 	ui.Row().Key("file-manager-tree-header").
 		Style(ui.Style{
@@ -1417,10 +1430,14 @@ func renderFileManagerTreeHeader(s *chatState, query *string, threadID string) {
 			Gap:         Space1,
 		}).
 		Children(func() {
-			// TODO(mygo 1.0): 等待 controls_input.go 迁移（SearchField 仍接收 Value *string 与静态 Focused bool）
 			SearchField(TextFieldProps{
-				Key: "file-manager-search-input", Value: query, Label: locale.T("sideFileSearchLabel"), Placeholder: locale.T("sideFileSearchPlaceholder"),
-				Grow: true, Clearable: true, ClearLabel: locale.T("sideFileClearSearch"), Focused: focusSearch,
+				Key: "file-manager-search-input", Value: querySig, Label: locale.T("sideFileSearchLabel"), Placeholder: locale.T("sideFileSearchPlaceholder"),
+				Grow: true, Clearable: true, ClearLabel: locale.T("sideFileClearSearch"), Focused: focusedFn,
+				OnFocusChange: func(focused bool) {
+					if !focused && searchFocusSig != nil && searchFocusSig.Peek() {
+						searchFocusSig.Set(false)
+					}
+				},
 				OnChange: func(value string) {
 					s.fileManagerSearch(threadID, value)
 					if tree != nil && tree.navRev != nil {
@@ -2034,49 +2051,43 @@ func renderFileManagerTree(s *chatState, threadID string) {
 						return treeFocusedSig.Get() && selKey.Get() == path
 					})
 					row.Children(func() {
-						// TODO(mygo 1.0): 等待 file_manager.go 迁移（renderFileManagerRow 仍接收静态 selected/focused/dropValid bool）
-						ui.Dynamic(func() {
-							dropValid := dropValidSig.Get()
-							rowSelected := r.Selected()
-							rowFocused := rowFocusedMemo.Get()
-							props := fileManagerRowProps{
-								key:       "file-tree-row-" + path,
-								icon:      fileManagerEntryIcon(entry),
-								name:      entry.Name,
-								ignored:   entry.Ignored || deleted,
-								protected: entry.Protected,
-								isDir:     entry.IsDir,
-								inTree:    true,
-								deleted:   deleted,
-								dropValid: dropValid,
-								sortField: sortField,
-								selected:  rowSelected,
-								focused:   rowFocused,
-								hasGit:    hasStatus,
-								git:       status,
-								threadID:  threadID,
-								entry:     entry,
-								onOpen: func(pin bool, mods ui.Modifiers) {
-									s.fileTreeClickEntry(threadID, entry, pin, mods)
-								},
-							}
-							if deleted {
-								props.onOpen = nil
-							}
-							contentRow = renderFileManagerRow(s, props)
-							if !deleted && contentRow.Valid() {
-								contentRow.Style(func() ui.Style {
-									tree.treeRev.Get()
-									fileManagerMu.Lock()
-									rowDragInvalid := tree.dragInvalidPaths[path]
-									fileManagerMu.Unlock()
-									if rowDragInvalid {
-										return ui.Style{Cursor: style.CursorNotAllowed}
-									}
-									return ui.Style{}
-								})
-							}
-						})
+						props := fileManagerRowProps{
+							key:         "file-tree-row-" + path,
+							icon:        fileManagerEntryIcon(entry),
+							name:        entry.Name,
+							ignored:     entry.Ignored || deleted,
+							protected:   entry.Protected,
+							isDir:       entry.IsDir,
+							inTree:      true,
+							deleted:     deleted,
+							dropValidFn: dropValidSig.Get,
+							sortField:   sortField,
+							selectedFn:  r.Selected,
+							focusedFn:   rowFocusedMemo.Get,
+							hasGit:      hasStatus,
+							git:         status,
+							threadID:    threadID,
+							entry:       entry,
+							onOpen: func(pin bool, mods ui.Modifiers) {
+								s.fileTreeClickEntry(threadID, entry, pin, mods)
+							},
+						}
+						if deleted {
+							props.onOpen = nil
+						}
+						contentRow = renderFileManagerRow(s, props)
+						if !deleted && contentRow.Valid() {
+							contentRow.Style(func() ui.Style {
+								tree.treeRev.Get()
+								fileManagerMu.Lock()
+								rowDragInvalid := tree.dragInvalidPaths[path]
+								fileManagerMu.Unlock()
+								if rowDragInvalid {
+									return ui.Style{Cursor: style.CursorNotAllowed}
+								}
+								return ui.Style{}
+							})
+						}
 					})
 				})
 			})

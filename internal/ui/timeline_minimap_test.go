@@ -458,8 +458,12 @@ func TestTimelineMinimapMore_PlusCountRolls(t *testing.T) {
 	defer s.close()
 
 	row := minimapRow{Plus: 9, Entry: minimapEntry{Index: 0}}
+	plusCount := ui.NewSignal(9)
+	plusActive := ui.NewSignal(false)
+	hoveredID := ui.NewSignal("")
+	dimSig := ui.NewSignal(float32(1))
 	tt := ui.NewTester(func() {
-		renderTimelineMinimapMore(s, row, 1)
+		renderTimelineMinimapMore(s, row, plusCount, plusActive, hoveredID, dimSig)
 	}, 80, 40)
 	tt.Frame()
 	// 首次渲染不滚动：数字位的 Label 就是当前值。
@@ -471,7 +475,7 @@ func TestTimelineMinimapMore_PlusCountRolls(t *testing.T) {
 	}
 
 	// 9 → 10：位数变多，十位从空变 1、个位从 9 变 0。
-	row.Plus = 10
+	plusCount.Set(10)
 	tt.Frame()
 	// 多给一段：帧时间是 1/60 秒的整数倍，正好 900ms 的那一帧可能落在时长之内。
 	tt.Advance(2 * motionRoll)
@@ -487,7 +491,7 @@ func TestTimelineMinimapMore_PlusCountRolls(t *testing.T) {
 	}
 
 	// 19 → 29：只有十位变化，个位的 9 原地不动（纵向零位移）。
-	row.Plus = 19
+	plusCount.Set(19)
 	tt.Frame()
 	tt.Advance(2 * motionRoll)
 	tt.Frame()
@@ -495,7 +499,7 @@ func TestTimelineMinimapMore_PlusCountRolls(t *testing.T) {
 	if !ok {
 		t.Fatalf("19 应显示个位 9, texts=%v", tt.Texts())
 	}
-	row.Plus = 29
+	plusCount.Set(29)
 	tt.Frame()
 	tt.Advance(motionRoll / 2)
 	after, ok := tt.Find("9")

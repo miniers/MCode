@@ -46,7 +46,7 @@ func TestSidebarRelativeTimeAndStableTitleWidth(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到会话标题")
 	}
-	tt.Move(before.X+before.W/2, before.Y+before.H/2)
+	tt.MoveTo(ui.Point{X: before.X + before.W/2, Y: before.Y + before.H/2})
 	tt.Frame()
 	after, ok := tt.Find("时间测试会话")
 	if !ok || before.W != after.W {
@@ -72,7 +72,7 @@ func TestSidebarPaginationAndStableTitleWidth(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到会话标题")
 	}
-	tt.Move(before.X+before.W/2, before.Y+before.H/2)
+	tt.MoveTo(ui.Point{X: before.X + before.W/2, Y: before.Y + before.H/2})
 	tt.Frame()
 	after, ok := tt.Find("分页会话00")
 	if !ok || before.W != after.W {

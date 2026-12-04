@@ -96,7 +96,7 @@ func TestComposerChinQuotaReadouts(t *testing.T) {
 		t.Run(composerChinTierName(width), func(t *testing.T) {
 			tt := ui.NewTester(func() {
 				renderComposerQuotaStrip(s, th, composerChinTier(float32(width)))
-			}, width, 400)
+			}, float32(width), 400)
 			if width >= 384 && !hasExactQuotaText(tt, "58%") {
 				t.Fatalf("额度读数不可见: %v", tt.Texts())
 			}

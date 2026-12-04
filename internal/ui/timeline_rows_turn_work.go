@@ -210,33 +210,38 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 			timelineContentMaxWidth(s))}).
 		Children(func() {
 			renderHeader := func() {
+				hovered := ui.NewSignal(false)
+				headerBase := ui.Style{
+					Gap:       Space2,
+					Align:     style.Center,
+					Padding:   style.Pad(Space0, Space2),
+					Radius:    RadiusSM,
+					MinHeight: style.Px(ControlSM),
+				}
+				if canToggleFold {
+					headerBase.Cursor = style.CursorPointer
+					headerBase.Hover = &ui.Style{Background: ThemeOverlayHover()}
+					headerBase = headerBase.With(motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Colors: true}, nil, nil))
+				}
 				header := ui.Row().Key("turnwork-header-" + item.id).
-					Style(ui.Style{Gap: Space2, Align: style.Center, Padding: style.Pad(
-
-						Space0, Space2), Radius: RadiusSM, MinHeight: style.Px(
-
-						ControlSM)}).
+					Style(headerBase).
 					Label(headerLabel).
 					Tooltip(tooltip)
 				if canToggleFold {
-					header = header.Role(ui.RoleButton).Focusable()
-				}
-				textColor := ThemeSecondaryText()
-				var rotation float32
-				if canToggleFold {
-					// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-					// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					header.Cursor(style.CursorPointer).OnClick(func() { s.setToolGroupOpen(item.id, !open) }).
-						Transition(motionTransition(ui.ElementTransition{Duration: DurFast, Ease: EaseOut, Colors: true}))
+					header = header.Role(ui.RoleButton).Focusable().
+						OnHover(func(in bool) { hovered.Set(in) }).
+						OnClick(func() { s.setToolGroupOpen(item.id, !open) })
 					focusRing(header)
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-					if header.Hovered() {
-						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						header.Background(ThemeOverlayHover())
-						textColor = ThemePrimaryText()
+				}
+				textColorFn := func() style.Color {
+					if canToggleFold && hovered.Get() {
+						return ThemePrimaryText()
 					}
-					// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-					rotation = header.AnimateTo(item.id+"/chevron", chevronTarget, ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard})
+					return ThemeSecondaryText()
+				}
+				chevronAnim := ui.NewAnimated(chevronTarget, ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard})
+				if reduceMotionPeek() {
+					chevronAnim.Jump(chevronTarget)
 				}
 				header.Children(func() {
 					if item.workAttention {
@@ -246,21 +251,28 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 						// 运行中的头只扫一道光；本回合已有工具胶囊在扫光时让位，避免同一屏两处同步高光。
 						renderShimmerTitle(item.id+"/turn-header-shimmer", locale.T("tlTurnHeaderShimmer"),
 							!runningTurnHasRunningTool(s, item), func() ui.Element {
-								return ui.Text(headerText).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: textColor, MaxLines: 1})
+								return ui.Text(headerText).Style(func() ui.Style {
+									return ui.Style{FontSize: scaledFont(TypeBody), TextColor: textColorFn(), MaxLines: 1}
+								})
 							})
 						// 只有运行态需要每秒重建这一行来更新计时；结束态不再持续重绘。
 						afterNextSecond()
 						return
 					}
-					renderTurnWorkHeaderText(item, counts, textColor)
+					renderTurnWorkHeaderText(item, counts, ThemeSecondaryText())
 					if canToggleFold {
-						// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-						ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: textColor}).Label(locale.T("tlCollapseArrow")).Rotate(rotation)
+						ui.Icon(IconChevronRight()).Style(func() ui.Style {
+							return ui.Style{
+								Width:     style.Px(IconSM),
+								Height:    style.Px(IconSM),
+								TextColor: textColorFn(),
+								Pose:      style.Pose{Rotate: chevronAnim.Get()},
+							}
+						}).Label(locale.T("tlCollapseArrow"))
 					}
 				})
 			}
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if hasTodo {
 				ui.Row().Key("turnwork-header-line-" + item.id).
 					Style(ui.Style{Align: style.Center, Gap: Space1}).
@@ -286,40 +298,55 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 // 没有箭头；作为回合头折叠按钮的兄弟元素存在，点击只开合清单卡片，不触及「用时」折叠体。
 func renderTurnChecklistToggle(s *chatState, m Message, items []todoItem) {
 	running := s.isThreadRunning(selectedThreadIDSnapshot(s))
-	expanded := s.todoCardExpanded(m, running)
+	expandedFn := func() bool {
+		if s != nil {
+			s.track()
+		}
+		return s.todoCardExpanded(m, running)
+	}
 	done, total := todoProgress(items)
 	allDone := total > 0 && done == total
-	action := locale.T("tlExpand")
-	if expanded {
-		action = locale.T("tlCollapse")
-	}
-	label := locale.T("tlChecklistA11y", "action", action, "done", done, "total", total)
+	label := locale.T("tlChecklistA11y", "action", func() string {
+		if expandedFn() {
+			return locale.T("tlCollapse")
+		}
+		return locale.T("tlExpand")
+	}(), "done", done, "total", total)
 
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	hovered := ui.NewSignal(false)
+	toggleMotion := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Colors: true}, nil, nil)
 	btn := ui.Row().Key("turnwork-todo-toggle-" + m.ID).
-		Style(ui.Style{Gap: Space2, Align: style.Center, Padding: style.Pad(
-
-			Space0, Space3, Space0, Space2), Radius: RadiusPill, Height: style.Px(
-
-			ControlXS), Background: ThemeOverlayHover(), Cursor: style.CursorPointer}).
+		Style(func() ui.Style {
+			bg := ThemeOverlayHover()
+			if hovered.Get() || expandedFn() {
+				bg = ThemeOverlaySelected()
+			}
+			return ui.Style{
+				Gap:        Space2,
+				Align:      style.Center,
+				Padding:    style.Pad(Space0, Space3, Space0, Space2),
+				Radius:     RadiusPill,
+				Height:     style.Px(ControlXS),
+				Background: bg,
+				Cursor:     style.CursorPointer,
+			}.With(toggleMotion)
+		}).
+		OnHover(func(in bool) { hovered.Set(in) }).
 		Focusable().
 		Role(ui.RoleButton).
 		Label(label).
 		Tooltip(label).
-		Transition(motionTransition(ui.ElementTransition{Duration: DurFast, Ease: EaseOut, Colors: true})).
 		OnClick(func() {
-			s.toggleTodoCard(m.ID, !expanded)
+			s.toggleTodoCard(m.ID, !expandedFn())
 		})
 	focusRing(btn)
-	textColor := ThemeSecondaryText()
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if btn.Hovered() || expanded {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Background(ThemeOverlaySelected())
-		textColor = ThemePrimaryText()
+	textColorFn := func() style.Color {
+		if hovered.Get() || expandedFn() {
+			return ThemePrimaryText()
+		}
+		return ThemeSecondaryText()
 	}
 	btn.Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if allDone {
 			ui.Icon(IconCircleCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()})
 		} else {
@@ -327,9 +354,11 @@ func renderTurnChecklistToggle(s *chatState, m Message, items []todoItem) {
 			if running {
 				arc = ThemeAccent()
 			}
-			ui.Image(turnChecklistRingSVG(done, total, ThemeDivider(), arc)).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM)}).Fit(ui.Contain)
+			ui.Image(turnChecklistRingSVG(done, total, ThemeDivider(), arc)).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM)})
 		}
-		ui.Textf("%d/%d", done, total).Style(ui.Style{FontSize: scaledFont(TypeBody), FontFeatures: "tnum", TextColor: textColor, MaxLines: 1})
+		ui.Textf("%d/%d", done, total).Style(func() ui.Style {
+			return ui.Style{FontSize: scaledFont(TypeBody), FontFeatures: "tnum", TextColor: textColorFn(), MaxLines: 1}
+		})
 	})
 }
 
@@ -420,7 +449,7 @@ func turnWorkFooterText(s *chatState, turnIndex int, usage TokenUsage, task task
 func renderToolBeatItem(s *chatState, item timelineItem, liveID string) ui.Element {
 	beatTools := item.beatTools
 	enterAnim := false
-	needJump := false
+	_ = s.toolGroupEnterMounted // keep field semantics
 	if s != nil {
 		s.mu.Lock()
 		if item.groupID != "" && item.groupID == s.toolGroupEnterID &&
@@ -429,10 +458,7 @@ func renderToolBeatItem(s *chatState, item timelineItem, liveID string) ui.Eleme
 			if s.toolGroupEnterMounted == nil {
 				s.toolGroupEnterMounted = make(map[string]struct{})
 			}
-			if _, ok := s.toolGroupEnterMounted[item.id]; !ok {
-				s.toolGroupEnterMounted[item.id] = struct{}{}
-				needJump = true
-			}
+			s.toolGroupEnterMounted[item.id] = struct{}{}
 		} else if s.toolGroupEnterID != "" && (s.toolGroupEnterAt.IsZero() || time.Since(s.toolGroupEnterAt) >= toolGroupEnterWindow) {
 			s.toolGroupEnterID = ""
 			s.toolGroupEnterAt = time.Time{}
@@ -441,21 +467,18 @@ func renderToolBeatItem(s *chatState, item timelineItem, liveID string) ui.Eleme
 		s.mu.Unlock()
 	}
 
-	clip := ui.Column().Key("tool-beat-" + item.id).
-		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
-			timelineContentMaxWidth(s)), NoShrink: true})
-	k := float32(1)
-	if enterAnim && !reduceMotion() {
-		if needJump {
-			// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-			clip.Jump("tool-beat-enter", 0)
-		}
-		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-		k = clip.AnimateTo("tool-beat-enter", 1, ui.Animation{
-			Duration: animateDuration(motionUnfold),
-			Ease:     motionEaseStandard,
-		})
+	clipStyle := ui.Style{
+		Width:    style.Fill,
+		MaxWidth: style.Px(timelineContentMaxWidth(s)),
+		NoShrink: true,
 	}
+	if enterAnim && !reduceMotionPeek() {
+		clipStyle = clipStyle.With(motionTransition(ui.Transition{
+			Animation: ui.Animation{Duration: animateDuration(motionUnfold), Ease: motionEaseStandard},
+			Opacity:   true,
+		}, &ui.Style{Collapse: true, Opacity: style.Frac(0)}, nil))
+	}
+	clip := ui.Column().Key("tool-beat-" + item.id).Style(clipStyle)
 	clip.Children(func() {
 		inner := ui.Column().Key("tool-beat-body-" + item.id).
 			Style(ui.Style{Width: style.Fill, Gap: Space1, NoShrink: true})
@@ -463,33 +486,32 @@ func renderToolBeatItem(s *chatState, item timelineItem, liveID string) ui.Eleme
 			if isReasoningMessage(item.msg) && isShowReasoningEnabled(s) {
 				renderToolBeatReasoning(s, item.msg, liveID)
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(beatTools) > 0 {
 				ui.Column().Key("tool-beat-chips-" + item.id).
 					Style(ui.Style{Width: style.Fill, Gap: Space1, Align: style.Start}).
 					Children(func() {
 						opened := false
 						for _, toolMsg := range beatTools {
-							if _, ok := todoItemsFromMessage(toolMsg); ok {
+							tm := toolMsg
+							if _, ok := todoItemsFromMessage(tm); ok {
 								continue
 							}
-							if isCommandCard(toolMsg) {
-								ui.Column().Key("tool-beat-chip-row-" + toolMsg.ID).
-									Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-										0, 0, 0, toolBeatPadLeft)}).
+							if isCommandCard(tm) {
+								ui.Column().Key("tool-beat-chip-row-" + tm.ID).
+									Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, 0, 0, toolBeatPadLeft)}).
 									Children(func() {
-										renderCommandCard(s, toolMsg, beatTools)
+										renderCommandCard(s, tm, beatTools)
 									})
 								continue
 							}
-							ui.Row().Key("tool-beat-chip-row-" + toolMsg.ID).
+							ui.Row().Key("tool-beat-chip-row-" + tm.ID).
 								Style(ui.Style{Padding: style.Pad(0, 0, 0, toolBeatPadLeft), Align: style.Center}).
 								Children(func() {
-									renderToolChip(s, toolMsg, beatTools)
+									renderToolChip(s, tm, beatTools)
 								})
-							open := !opened && s.toolMessageExpanded(toolMsg)
-							motionUnfoldBody("tool-beat-detail-"+toolMsg.ID, open, func() {
-								renderToolDetail(s, toolMsg)
+							open := !opened && s.toolMessageExpanded(tm)
+							motionUnfoldBody("tool-beat-detail-"+tm.ID, open, func() {
+								renderToolDetail(s, tm)
 							})
 							if open {
 								opened = true
@@ -498,13 +520,6 @@ func renderToolBeatItem(s *chatState, item timelineItem, liveID string) ui.Eleme
 					})
 			}
 		})
-		if k < 1 {
-			h := inner.LayoutBounds().H
-			// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): .Height is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): .ClipY is not in 1.0: see docs/ui/migration.md
-			clip.ClipY().Height(k * h).Opacity(k)
-		}
 	})
 	return clip
 }
@@ -534,7 +549,6 @@ func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
 	ui.Column().Key("tool-beat-think-" + m.ID).
 		Style(ui.Style{Width: style.Fill, Gap: Space0}).
 		Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if isLive {
 				live := ui.Row().Key("tool-beat-think-live-" + m.ID).Style(ui.Style{Align: style.Center})
 				live.Children(func() {
@@ -544,7 +558,6 @@ func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
 			}
 
 			// 流式输出时不折叠：和独立思考行一样把正在生成的正文整段渲染出来
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if long && !full && !isLive && autoCollapse {
 				ui.Text(strings.TrimSpace(m.Text)).
 					Style(ui.Style{FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemeSecondaryText(), MaxLines: 2, Ellipsis: "…"})

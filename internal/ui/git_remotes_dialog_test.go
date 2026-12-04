@@ -37,15 +37,15 @@ func TestGitRemotesDialogReopenCached(t *testing.T) {
 	s := newChatState(f)
 	defer s.close()
 	defer close(f.release)
-	open := true
-	st := gitRemotesStateFor(&open)
+	open := ui.NewSignal(true)
+	st := gitRemotesStateFor(open)
 	st.entries = []git.RemoteInfo{{Name: "cached-remote", FetchURL: "cached-url"}}
-	tt := ui.NewTester(func() { renderGitRemotesDialog(s, "thread", &open) }, 800, 600)
+	tt := ui.NewTester(func() { renderGitRemotesDialog(s, "thread", open) }, 800, 600)
 	st.mu.Lock()
 	st.editing, st.name, st.url, st.confirm, st.err = "cached-remote", "draft", "draft-url", "cached-remote", "error"
 	st.adding, st.busy, st.completed = true, true, true
 	st.mu.Unlock()
-	open = false
+	open.Set(false)
 	tt.Frame()
 	st.mu.Lock()
 	if st.active || st.loading || st.busy || st.completed || st.adding || st.editing != "" || st.name != "" || st.url != "" || st.confirm != "" || st.err != "" {
@@ -53,11 +53,12 @@ func TestGitRemotesDialogReopenCached(t *testing.T) {
 		t.Fatal("关闭时应清空临时状态")
 	}
 	st.mu.Unlock()
-	open = true
+	open.Set(true)
 	tt.Frame()
 	st.mu.Lock()
 	st.loadingSince = time.Now().Add(-time.Second)
 	st.mu.Unlock()
+	s.invalidate()
 	tt.Frame()
 	if !tt.HasText("cached-remote") || !tt.HasText("cached-url") {
 		t.Fatal("刷新完成前应显示缓存远端")
@@ -68,11 +69,12 @@ func TestGitRemotesDialogReopenCached(t *testing.T) {
 	st.mu.Lock()
 	st.entries = nil
 	st.mu.Unlock()
+	s.invalidate()
 	tt.Frame()
 	if _, ok := tt.Find("加载中"); !ok {
 		t.Fatal("没有缓存远端时应显示加载行")
 	}
-	open = false
+	open.Set(false)
 	tt.Frame()
 }
 
@@ -147,39 +149,48 @@ func TestGitRemotesDialog(t *testing.T) {
 	f := &gitRemotesFake{FakeClient: NewFakeClient(), entries: []git.RemoteInfo{{Name: "origin", FetchURL: "https://example.com/repo"}}}
 	s := newChatState(f)
 	defer s.close()
-	open := true
-	tt := ui.NewTester(func() { renderGitRemotesDialog(s, "thread", &open) }, 800, 600)
-	st := gitRemotesStateFor(&open)
+	open := ui.NewSignal(true)
+	tt := ui.NewTester(func() { renderGitRemotesDialog(s, "thread", open) }, 800, 600)
+	st := gitRemotesStateFor(open)
 	gitPaneWait(t, func() bool { st.mu.Lock(); defer st.mu.Unlock(); return !st.loading })
 	tt.Frame()
 	if !tt.HasText("origin") || !tt.HasText("https://example.com/repo") {
 		t.Fatal("未显示远端")
 	}
-	st.adding = true
-	for _, tc := range []struct {
-		name, url string
-		disabled  bool
-	}{{"", "", true}, {"origin", "", true}, {"", "url", true}, {"origin", "url", false}} {
-		st.name, st.url = tc.name, tc.url
-		tt.Frame()
-		node, ok := tt.Access("添加")
-		if !ok || node.Disabled != tc.disabled {
+	if err := tt.Click("添加远端"); err != nil {
+		t.Fatal(err)
+	}
+	checkDisabled := func(want bool) {
+		t.Helper()
+		node, ok := tt.AccessNamed("添加")
+		if !ok || node.Disabled != want {
 			t.Fatalf("添加按钮状态 = %+v，存在 %v", node, ok)
 		}
 	}
-	open = false
+	checkDisabled(true)
+	if err := tt.Focus("名称"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("origin")
+	checkDisabled(true)
+	if err := tt.Focus("URL"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("url")
+	checkDisabled(false)
+	open.Set(false)
 	tt.Frame()
 }
 
 func TestGitRemotesUnsupported(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	defer s.close()
-	open := true
-	tt := ui.NewTester(func() { renderGitRemotesDialog(s, "thread", &open) }, 800, 600)
+	open := ui.NewSignal(true)
+	tt := ui.NewTester(func() { renderGitRemotesDialog(s, "thread", open) }, 800, 600)
 	if !tt.HasText("暂无远端") {
 		t.Fatal("未显示空状态")
 	}
-	open = false
+	open.Set(false)
 	tt.Frame()
 }
 

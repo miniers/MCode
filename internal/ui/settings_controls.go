@@ -116,14 +116,20 @@ func (t toggleControl) render(st *SettingsState, s setting) {
 }
 
 func (t toggleControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
-	val := t.b.value(&st.cfg)
 	label := locale.T("setCoreToggleLabel", "title", s.Title)
 	if disabled {
 		// 锁定或条件禁用时只画禁用态，不给回调，值不会被改。
-		SwitchDisabled(s.ID+"-switch", val, label)
+		SwitchDisabled(s.ID+"-switch", func() bool { st.track(); return t.b.value(&st.cfg) }, label)
 		return
 	}
-	Switch(s.ID+"-switch", &val, label, func(next bool) {
+	val := ui.NewSignal(t.b.value(&st.cfg))
+	ui.Watch(func() bool { st.track(); return t.b.value(&st.cfg) }, func(v, _ bool) {
+		val.Set(v)
+	})
+	Switch(s.ID+"-switch", val, label, func(next bool) {
+		if t.b.value(&st.cfg) == next {
+			return
+		}
 		commitSettingsControl(st, func(cfg *config.Config) { t.b.write(cfg, next) })
 	})
 }
@@ -180,18 +186,30 @@ func (ch choiceControl) render(st *SettingsState, s setting) {
 	ch.renderDisabled(st, s, false)
 }
 
+func (ch choiceControl) choiceIndexAndLabel(st *SettingsState) (int, string) {
+	cur := ch.current(st)
+	idx := 0
+	for i, opt := range ch.opts {
+		if opt.Value == cur {
+			idx = i
+			break
+		}
+	}
+	sel := ch.opts[idx].text()
+	if cur != "" && cur != ch.opts[idx].Value {
+		// 配置里是不认识的档位：不假装选中第一项，把原值写出来，状态行负责解释。
+		sel = cur
+	}
+	return idx, sel
+}
+
 func (ch choiceControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	if len(ch.opts) == 0 {
 		return
 	}
-	cur := ch.current(st)
-	idx := 0
 	labels := make([]string, len(ch.opts))
 	for i, opt := range ch.opts {
 		labels[i] = opt.text()
-		if opt.Value == cur {
-			idx = i
-		}
 	}
 
 	if len(ch.opts) <= 3 {
@@ -199,41 +217,60 @@ func (ch choiceControl) renderDisabled(st *SettingsState, s setting, disabled bo
 		for i, opt := range ch.opts {
 			segments[i] = Segment{Label: opt.text(), Disabled: disabled}
 		}
-		Segmented(s.ID+"-seg", &idx, segments, func(next int) {
+		initIdx, _ := ch.choiceIndexAndLabel(st)
+		idxSig := ui.NewSignal(initIdx)
+		ui.Watch(func() int {
+			st.track()
+			i, _ := ch.choiceIndexAndLabel(st)
+			return i
+		}, func(v, _ int) {
+			idxSig.Set(v)
+		})
+		Segmented(s.ID+"-seg", idxSig, segments, func(next int) {
 			if next < 0 || next >= len(ch.opts) {
 				return
 			}
 			value := ch.opts[next].Value
+			if ch.current(st) == value {
+				return
+			}
 			commitSettingsControl(st, func(cfg *config.Config) { ch.b.write(cfg, value) })
 		}).Label(s.Title)
 		return
 	}
 
-	sel := labels[idx]
-	if cur != "" && cur != ch.opts[idx].Value {
-		// 配置里是不认识的档位：不假装选中第一项，把原值写出来，状态行负责解释。
-		sel = cur
-	}
-	oldSel := sel
-	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep sel in a *ui.Signal and pass it
-	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	pick := ui.Select(&sel, labels).Key(s.ID + "-select").
+	_, initSel := ch.choiceIndexAndLabel(st)
+	selSig := ui.NewSignal(initSel)
+	ui.Watch(func() string {
+		st.track()
+		_, label := ch.choiceIndexAndLabel(st)
+		return label
+	}, func(v, _ string) {
+		selSig.Set(v)
+	})
+	ui.Select(selSig, labels).Key(s.ID + "-select").
 		Label(s.Title).
-		Style(ui.Style{Width: 160, MinWidth: 96, MaxWidth: 160, Height: style.Px(
-
-			RowHeight)}).Shrink(1).
+		Style(ui.Style{Width: style.Px(160), MinWidth: style.Px(96), MaxWidth: style.Px(160), Height: style.Px(RowHeight)}).
 		Disabled(disabled)
-	// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-	if disabled || (sel == oldSel && !pick.Changed()) {
-		return
-	}
-	for _, opt := range ch.opts {
-		if opt.text() == sel {
-			next := opt.Value
-			commitSettingsControl(st, func(cfg *config.Config) { ch.b.write(cfg, next) })
+	mounted := false
+	ui.Watch(selSig.Get, func(sel, _ string) {
+		if !mounted {
+			mounted = true
 			return
 		}
-	}
+		if disabled {
+			return
+		}
+		for _, opt := range ch.opts {
+			if opt.text() == sel {
+				next := opt.Value
+				if ch.current(st) != next {
+					commitSettingsControl(st, func(cfg *config.Config) { ch.b.write(cfg, next) })
+				}
+				return
+			}
+		}
+	})
 }
 
 func (ch choiceControl) reset(cfg *config.Config) { ch.b.reset(cfg) }
@@ -242,9 +279,18 @@ func (ch choiceControl) reset(cfg *config.Config) { ch.b.reset(cfg) }
 // 数值
 // ---------------------------------------------------------------------------
 
-func settingsSlider(key string, value *float64, min, max float64, label string) bool {
-	// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-	return ui.Slider(value, min, max).Key(key).Step(1).Style(ui.Style{Width: style.Px(settingsPreviewTileW * 2)}).Label(label).Changed()
+func settingsSlider(key string, value *ui.Signal[float64], min, max float64, label string, onChange func(float64)) ui.Element {
+	el := ui.StepSlider(value, min, max, 1).Key(key).Style(ui.Style{Width: style.Px(settingsPreviewTileW * 2)}).Label(label)
+	if onChange != nil {
+		mounted := false
+		ui.Watch(value.Get, func(v, _ float64) {
+			if mounted {
+				onChange(v)
+			}
+			mounted = true
+		})
+	}
+	return el
 }
 
 type numberControl struct {
@@ -265,64 +311,83 @@ func (n numberControl) render(st *SettingsState, s setting) {
 }
 
 func (n numberControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
-	c := ui.Current()
 	if disabled {
 		st.clearNumberDraft(s.ID)
 		st.clearNumberError(s.ID)
 	}
-	txt, editing := st.numberDraft(s.ID)
+	initTxt, editing := st.numberDraft(s.ID)
 	if disabled || !editing {
-		txt = n.displayText(st)
+		initTxt = n.displayText(st)
 	}
-	oldTxt := txt
-	errMsg := st.numberError(s.ID)
+	txtSig := ui.NewSignal(initTxt)
+	errSig := ui.NewSignal(st.numberError(s.ID))
+	ui.Watch(func() string {
+		st.track()
+		if disabled {
+			return n.displayText(st)
+		}
+		if d, ok := st.numberDraft(s.ID); ok {
+			return d
+		}
+		return n.displayText(st)
+	}, func(v, _ string) {
+		txtSig.Set(v)
+	})
+	ui.Watch(func() string {
+		st.track()
+		return st.numberError(s.ID)
+	}, func(v, _ string) {
+		errSig.Set(v)
+	})
 	ui.Column().Key(s.ID + "-wrap").Style(ui.Style{Align: style.End, Gap: Space1}).Children(func() {
 		ui.Row().Key(s.ID + "-value").Style(ui.Style{Align: style.Center, Gap: Space2}).Children(func() {
 			TextField(TextFieldProps{
 				Key:         s.ID + "-input",
-				Value:       &txt,
+				Value:       txtSig,
 				Placeholder: strconv.Itoa(n.b.def),
 				Width:       90,
 				Label:       locale.T("setCoreEditLabel", "title", s.Title),
-				Disabled:    disabled,
-				OnSubmit:    func(string) { n.commit(st, s) },
+				Disabled:    func() bool { return disabled },
+				OnChange: func(txt string) {
+					if disabled {
+						return
+					}
+					if txt == n.displayText(st) {
+						st.clearNumberDraft(s.ID)
+						return
+					}
+					// 还没定稿的输入只留在草稿里：中间值可能是「90」这种区间内但不完整的值，
+					// 边打边写会把用户还在敲的数字当成结果。
+					st.clearNumberError(s.ID)
+					errSig.Set("")
+					st.setNumberDraft(s.ID, txt)
+				},
+				OnSubmit: func(string) {
+					n.commit(st, s)
+					txtSig.Set(n.displayText(st))
+					errSig.Set(st.numberError(s.ID))
+				},
 				OnFocusChange: func(f bool) {
 					if !f {
 						n.commit(st, s)
+						txtSig.Set(n.displayText(st))
+						errSig.Set(st.numberError(s.ID))
 					}
 				},
 			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if n.unit != "" {
 				ui.Text(n.unit).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 			}
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if errMsg != "" {
-			ui.Text(errMsg).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
-		}
+		ui.Show(func() bool { return errSig.Get() != "" }, func() {
+			ui.Text(errSig).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
+		})
 	})
-	if txt == oldTxt {
-		// 没有新文本：已经显示配置值就收掉草稿，否则留着草稿等下一帧。
-		if txt == n.displayText(st) {
-			st.clearNumberDraft(s.ID)
-		}
-		return
-	}
-	// 还没定稿的输入只留在草稿里：中间值可能是「90」这种区间内但不完整的值，
-	// 边打边写会把用户还在敲的数字当成结果。
-	st.clearNumberError(s.ID)
-	st.setNumberDraft(s.ID, txt)
-	if errMsg != "" {
-		// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
-		c.Invalidate()
-	}
 }
 
 // commit 在失焦或回车时定稿：区间内的值写进配置，其余丢掉输入框里的内容，
 // 显示回到配置当前值——不替用户改成边界值，并记录范围校验错误供界面展示。
 func (n numberControl) commit(st *SettingsState, s setting) {
-	c := ui.Current()
 	txt, ok := st.numberDraft(s.ID)
 	if !ok {
 		return
@@ -345,9 +410,8 @@ func (n numberControl) commit(st *SettingsState, s setting) {
 	if committed && strings.TrimSpace(txt) == n.displayText(st) {
 		return
 	}
-	// 显示要变（越界被丢弃，或写法不同，或需要展示错误提示），补一帧让它立刻画出来。
-	// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
-	c.Invalidate()
+	// 显示要变（越界被丢弃，或写法不同，或需要展示错误提示），刷新界面让它立刻画出来。
+	st.invalidate()
 }
 
 // displayText 是输入框在编辑之外显示的值。
@@ -405,19 +469,25 @@ func (t textControl) render(st *SettingsState, s setting) {
 }
 
 func (t textControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
-	val := t.b.value(&st.cfg)
+	val := ui.NewSignal(t.b.value(&st.cfg))
+	ui.Watch(func() string { st.track(); return t.b.value(&st.cfg) }, func(v, _ string) {
+		val.Set(v)
+	})
 	placeholder := t.placeholder
 	if t.placeholderKey != "" {
 		placeholder = locale.T(t.placeholderKey)
 	}
 	TextField(TextFieldProps{
 		Key:         s.ID + "-input",
-		Value:       &val,
+		Value:       val,
 		Placeholder: placeholder,
 		Grow:        true,
 		Label:       locale.T("setCoreEditLabel", "title", s.Title),
-		Disabled:    disabled,
+		Disabled:    func() bool { return disabled },
 		OnChange: func(text string) {
+			if t.b.value(&st.cfg) == text {
+				return
+			}
 			st.mu.Lock()
 			st.cfgMu.Lock()
 			t.b.write(&st.cfg, text)
@@ -461,22 +531,47 @@ func (t toggleFuncControl) render(st *SettingsState, s setting) {
 	t.renderDisabled(st, s, false)
 }
 
+func trackSettings(st *SettingsState) {
+	if st != nil {
+		st.track()
+	}
+}
+
 func (t toggleFuncControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	if t.get == nil {
 		return
 	}
-	on, busy := t.get(st)
-	val := on
-	off := disabled || busy || (t.disabled != nil && t.disabled(st))
 	label := locale.T("setCoreToggleLabel", "title", s.Title)
-	if off {
-		SwitchDisabled(s.ID+"-switch", on, label)
-		return
+	initOn, _ := t.get(st)
+	val := ui.NewSignal(initOn)
+	ui.Watch(func() bool {
+		trackSettings(st)
+		on, _ := t.get(st)
+		return on
+	}, func(v, _ bool) {
+		val.Set(v)
+	})
+	isOff := func() bool {
+		trackSettings(st)
+		_, busy := t.get(st)
+		return disabled || busy || (t.disabled != nil && t.disabled(st))
 	}
-	Switch(s.ID+"-switch", &val, label, func(next bool) {
-		if t.set != nil {
-			t.set(st, next)
-		}
+	ui.Show(isOff, func() {
+		SwitchDisabled(s.ID+"-switch", func() bool {
+			trackSettings(st)
+			on, _ := t.get(st)
+			return on
+		}, label)
+	}, func() {
+		Switch(s.ID+"-switch", val, label, func(next bool) {
+			cur, _ := t.get(st)
+			if cur == next {
+				return
+			}
+			if t.set != nil {
+				t.set(st, next)
+			}
+		})
 	})
 }
 
@@ -512,56 +607,83 @@ func (ch choiceFuncControl) render(st *SettingsState, s setting) {
 	ch.renderDisabled(st, s, false)
 }
 
-func (ch choiceFuncControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
-	if len(ch.options) == 0 || ch.get == nil {
-		return
-	}
+func (ch choiceFuncControl) clampedIndex(st *SettingsState) (int, bool) {
 	idx, busy := ch.get(st)
 	if idx < 0 || idx >= len(ch.options) {
 		idx = 0
 	}
-	off := disabled || busy || (ch.disabled != nil && ch.disabled(st))
+	return idx, busy
+}
 
+func (ch choiceFuncControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
+	if len(ch.options) == 0 || ch.get == nil {
+		return
+	}
 	if len(ch.options) <= 3 {
-		segments := make([]Segment, len(ch.options))
-		for i, opt := range ch.options {
-			segments[i] = Segment{Label: opt, Disabled: off || ch.itemOff(st, i)}
-		}
-		apply := func(next int) {
-			if ch.set != nil && next >= 0 && next < len(ch.options) {
-				ch.set(st, next)
+		ui.Dynamic(func() {
+			trackSettings(st)
+			idx, busy := ch.clampedIndex(st)
+			off := disabled || busy || (ch.disabled != nil && ch.disabled(st))
+			segments := make([]Segment, len(ch.options))
+			for i, opt := range ch.options {
+				segments[i] = Segment{Label: opt, Disabled: off || ch.itemOff(st, i)}
 			}
-		}
-		if ch.fill {
-			SegmentedFill(s.ID+"-seg", &idx, segments, apply).Label(s.Title)
-			return
-		}
-		Segmented(s.ID+"-seg", &idx, segments, apply).Label(s.Title)
+			idxSig := ui.NewSignal(idx)
+			apply := func(next int) {
+				cur, _ := ch.clampedIndex(st)
+				if cur == next {
+					return
+				}
+				if ch.set != nil && next >= 0 && next < len(ch.options) {
+					ch.set(st, next)
+				}
+			}
+			if ch.fill {
+				SegmentedFill(s.ID+"-seg", idxSig, segments, apply).Label(s.Title)
+				return
+			}
+			Segmented(s.ID+"-seg", idxSig, segments, apply).Label(s.Title)
+		})
 		return
 	}
 
-	sel := ch.options[idx]
-	oldSel := sel
-	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep sel in a *ui.Signal and pass it
-	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	pick := ui.Select(&sel, ch.options).Key(s.ID + "-select").
+	initIdx, _ := ch.clampedIndex(st)
+	selSig := ui.NewSignal(ch.options[initIdx])
+	ui.Watch(func() string {
+		trackSettings(st)
+		i, _ := ch.clampedIndex(st)
+		return ch.options[i]
+	}, func(v, _ string) {
+		selSig.Set(v)
+	})
+	isOff := func() bool {
+		trackSettings(st)
+		_, busy := ch.get(st)
+		return disabled || busy || (ch.disabled != nil && ch.disabled(st))
+	}
+	ui.Select(selSig, ch.options).Key(s.ID + "-select").
 		Label(s.Title).
-		Style(ui.Style{Width: 160, MinWidth: 96, MaxWidth: 160, Height: style.Px(
-
-			RowHeight)}).Shrink(1).
-		Disabled(off)
-	// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-	if off || (sel == oldSel && !pick.Changed()) {
-		return
-	}
-	for i, opt := range ch.options {
-		if opt == sel {
-			if ch.set != nil {
-				ch.set(st, i)
-			}
+		Style(ui.Style{Width: style.Px(160), MinWidth: style.Px(96), MaxWidth: style.Px(160), Height: style.Px(RowHeight)}).
+		Disabled(isOff)
+	mounted := false
+	ui.Watch(selSig.Get, func(sel, _ string) {
+		if !mounted {
+			mounted = true
 			return
 		}
-	}
+		if isOff() {
+			return
+		}
+		cur, _ := ch.clampedIndex(st)
+		for i, opt := range ch.options {
+			if opt == sel {
+				if i != cur && ch.set != nil {
+					ch.set(st, i)
+				}
+				return
+			}
+		}
+	})
 }
 
 // textFuncControl 用于值不在 config 里、或保存是异步且期间要显示忙碌的文本行：
@@ -616,18 +738,32 @@ func (t textFuncControl) renderDisabled(st *SettingsState, s setting, disabled b
 	if t.get == nil {
 		return
 	}
-	val, busy := t.get(st)
-	off := disabled || busy || (t.disabled != nil && t.disabled(st))
+	initVal, _ := t.get(st)
+	val := ui.NewSignal(initVal)
+	ui.Watch(func() string {
+		trackSettings(st)
+		v, _ := t.get(st)
+		return v
+	}, func(v, _ string) {
+		val.Set(v)
+	})
 	TextField(TextFieldProps{
 		Key:         s.ID + "-input",
-		Value:       &val,
+		Value:       val,
 		Placeholder: t.placeholder,
 		Width:       t.width,
 		Grow:        t.width <= 0,
 		Label:       locale.T("setCoreEditLabel", "title", s.Title),
 		Password:    t.secret,
-		Disabled:    off,
+		Disabled: func() bool {
+			trackSettings(st)
+			_, busy := t.get(st)
+			return disabled || busy || (t.disabled != nil && t.disabled(st))
+		},
 		OnChange: func(text string) {
+			if cur, _ := t.get(st); cur == text {
+				return
+			}
 			if t.set != nil {
 				t.set(st, text)
 			}
@@ -660,7 +796,10 @@ func link(value func(st *SettingsState) string, sheet string) linkControl {
 }
 
 func (l linkControl) render(st *SettingsState, s setting) {
-	l.renderValue(s, l.value(st))
+	ui.Row().Key(s.ID + "-link-body").Style(ui.Style{Align: style.Center, Gap: Space1}).Children(func() {
+		ui.Text(func() string { st.track(); return l.value(st) }).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+		ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+	})
 }
 
 func (l linkControl) renderValue(s setting, val string) {
@@ -692,9 +831,12 @@ func list(prefix string, rows func(st *SettingsState) []settingListRow) listCont
 
 func (l listControl) render(st *SettingsState, s setting) {
 	ui.Column().Key(s.ID + "-list").Style(ui.Style{Gap: Space0}).Children(func() {
-		for _, r := range l.rows(st) {
-			renderSettingRow(l.prefix+r.ID, r.Title, func() {})
-		}
+		ui.Dynamic(func() {
+			st.track()
+			for _, r := range l.rows(st) {
+				renderSettingRow(l.prefix+r.ID, r.Title, func() {})
+			}
+		})
 	})
 }
 
@@ -703,27 +845,25 @@ func (l listControl) render(st *SettingsState, s setting) {
 // ---------------------------------------------------------------------------
 
 type customControl struct {
-	renderFn  func(c *ui.Context, st *SettingsState)
+	renderFn  func(st *SettingsState)
 	fullWidth bool
 }
 
 // custom 声明一行完全自定义的内容，由调用方负责绘制。
-func custom(renderFn func(c *ui.Context, st *SettingsState)) customControl {
+func custom(renderFn func(st *SettingsState)) customControl {
 	return customControl{renderFn: renderFn}
 }
 
-func customFullWidth(renderFn func(c *ui.Context, st *SettingsState)) customControl {
+func customFullWidth(renderFn func(st *SettingsState)) customControl {
 	return customControl{renderFn: renderFn, fullWidth: true}
 }
 
 func (cc customControl) render(st *SettingsState, s setting) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if s.Title == "" {
 		// 没有行标题时内容占满整行，不留一列空白去挤压右侧内容。
 		row := ui.Column().Key(s.ID)
 		if !cc.fullWidth {
-			// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			row.Padding(settingsRowPadY, settingsRowPadX)
+			row.Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)})
 		}
 		applySettingsRowFocus(row, s.ID).Children(func() {
 			cc.renderFn(st)

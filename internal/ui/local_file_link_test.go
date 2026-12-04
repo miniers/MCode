@@ -148,7 +148,7 @@ func TestInstallLocalFileLinkPreview(t *testing.T) {
 		return nil
 	}}
 	installLocalFileLinkHook(o, s)
-	o.Preview(nil, "")
+	o.Preview("")
 	if !called {
 		t.Fatal("不应覆盖已有的预览钩子")
 	}
@@ -174,7 +174,7 @@ func TestLocalFileLinkPreviewDest(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := localFileLinkPreview(nil, tc.dest) != nil
+			got := localFileLinkPreview(tc.dest) != nil
 			if got != tc.want {
 				t.Fatalf("localFileLinkPreview(%q) 有内容 = %v，期望 %v", tc.dest, got, tc.want)
 			}
@@ -334,7 +334,7 @@ func TestLocalFileLinkMarkdownIntegration(t *testing.T) {
 	if first != 173 || last != 173 {
 		t.Fatalf("localFileLinkLineRange(%q) = %d, %d，期望 173, 173", rawDest, first, last)
 	}
-	previewFn := o.Preview(nil, rawDest)
+	previewFn := o.Preview(rawDest)
 	if previewFn == nil {
 		t.Fatalf("o.Preview(nil, %q) 应返回卡片填充函数", rawDest)
 	}

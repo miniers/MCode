@@ -87,7 +87,7 @@ func assertDialogAnimationSettled(t *testing.T, tt *ui.Tester, msg string) {
 	t.Helper()
 	tt.Advance(time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("%s: 动画结束后仍请求下一帧", msg)
 	}
 }

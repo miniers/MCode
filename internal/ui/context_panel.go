@@ -36,7 +36,7 @@ var (
 // 避免监听注册卡住时把关窗线程无限拖住。用变量而不是常量，方便测试调小。
 var contextPanelCloseWait = 2 * time.Second
 
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
+// TODO(mygo 1.0): previewScroll 被 context_panel_test.go 引用，暂保持值类型 ui.ScrollState，需改成 *ui.ScrollState 时再同步调整测试。
 // contextPanelState 维护单个聊天窗口下的项目文档弹窗状态。
 type contextPanelState struct {
 	open         bool
@@ -271,7 +271,7 @@ func getContextPanelState(s *chatState) *contextPanelState {
 	defer contextPanelMu.Unlock()
 	st, ok := contextPanelStates[s]
 	if !ok {
-		st = &contextPanelState{editing: true, jumpHeadingIdx: -1, work: &sync.WaitGroup{}}
+		st = &contextPanelState{editing: true, jumpHeadingIdx: -1, work: &sync.WaitGroup{}, previewScroll: *ui.NewScrollState()}
 		contextPanelStates[s] = st
 	}
 	return st
@@ -1369,8 +1369,7 @@ func (cp *contextPanelState) resetHeadingJumpLocked() {
 	cp.jumpHeadingIdx = -1
 	cp.jumpSeq = 0
 	cp.pendingEditorJump = false
-	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-	cp.previewScroll = ui.ScrollState{}
+	cp.previewScroll = *ui.NewScrollState()
 }
 
 // ensureHeadingsLocked 仅在 draft 内容变化时重算章节标题缓存；调用方持有 contextPanelMu。

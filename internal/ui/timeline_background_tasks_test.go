@@ -94,7 +94,7 @@ func TestBackgroundTaskExpandAndStop(t *testing.T) {
 	if after != before {
 		t.Fatal("收起后不应继续请求日志")
 	}
-	tt.Move(0, 0)
+	tt.MoveTo(ui.Point{})
 	tt.Frame()
 	if _, ok := tt.Find("停止"); !ok {
 		t.Fatal("任务行未悬停时应显示停止按钮")
@@ -145,7 +145,7 @@ func TestBackgroundTaskExpandAndStop(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到命令行")
 	}
-	commandOnly.Move(command.X+command.W/2, command.Y+command.H/2)
+	commandOnly.MoveTo(ui.Point{X: command.X + command.W/2, Y: command.Y + command.H/2})
 	commandOnly.Frame()
 	if _, ok := commandOnly.Find("停止"); ok {
 		t.Fatal("命令行不应有停止按钮")

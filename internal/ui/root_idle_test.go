@@ -230,7 +230,7 @@ func TestRootIdleStopsRedraw(t *testing.T) {
 	// 推进足够时长让入场和进度条动画彻底收敛，验证整窗静止后不再请求下一帧。
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("整窗空闲 2s 后仍继续请求下一帧")
 	}
 
@@ -239,7 +239,7 @@ func TestRootIdleStopsRedraw(t *testing.T) {
 		now = now.Add(100 * time.Millisecond)
 		tt.Advance(50 * time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("假时钟在同一像素内推进后整窗仍请求下一帧 (step=%d)", i)
 		}
 	}
@@ -253,7 +253,7 @@ func TestRootIdleStopsRedraw(t *testing.T) {
 	})
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("额度详情面板空闲 2s 后仍继续请求下一帧")
 	}
 
@@ -261,7 +261,7 @@ func TestRootIdleStopsRedraw(t *testing.T) {
 		now = now.Add(100 * time.Millisecond)
 		tt.Advance(50 * time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("假时钟在同一像素内推进后额度详情面板仍请求下一帧 (step=%d)", i)
 		}
 	}

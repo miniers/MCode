@@ -26,7 +26,7 @@ func TestGitEnglishPaneRender(t *testing.T) {
 
 		tt := ui.NewTester(func() {
 			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-				renderGitPaneToolbar(s, ps, state, 600)
+				renderGitPaneToolbar(s, ps, ui.NewSignal(float32(600)))
 				renderGitPaneOpBanner(s, ps)
 			})
 		}, 700, 200)
@@ -36,7 +36,7 @@ func TestGitEnglishPaneRender(t *testing.T) {
 				t.Fatalf("英文 Git 面板缺少 %q: %v", want, tt.Texts())
 			}
 		}
-		if _, ok := tt.Access("More Git actions"); !ok {
+		if _, ok := tt.AccessNamed("More Git actions"); !ok {
 			t.Fatal("英文 Git 工具栏缺少无障碍按钮 More Git actions")
 		}
 		for _, unwanted := range []string{"推送 ↑2", "正在变基", "个冲突", "交给 AI 解决", "中止", "跳过", "继续", "Git 更多操作"} {

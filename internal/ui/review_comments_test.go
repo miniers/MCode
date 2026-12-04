@@ -476,20 +476,20 @@ func TestReviewReadButtonSettles(t *testing.T) {
 	for _, reduce := range []bool{false, true} {
 		t.Run(fmt.Sprint(reduce), func(t *testing.T) {
 			setAppReduceMotion(t, reduce)
-			read := false
+			read := ui.NewSignal(false)
 			tt := ui.NewTesterWith(func() {
-				renderReviewReadButton("a.go", read, true, func() { read = !read })
-			}, 320, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduce}})
+				renderReviewReadButton("a.go", read.Get, func() bool { return true }, func() { read.Set(!read.Peek()) })
+			}, 320, 100, ui.TesterOptions{ReduceMotion: reduce})
 			tt.Frame()
 			clickText(t, tt, "标记为已查看")
 			tt.Frame()
-			if _, ok := tt.Find("标记为未查看"); !ok || !read {
+			if _, ok := tt.Find("标记为未查看"); !ok || !read.Peek() {
 				t.Fatal("点击后没有变为已查看")
 			}
 			// 动画结束后界面静止，不得继续请求下一帧（AGENTS.md 第 11 条）。
 			tt.Advance(DurSlow)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("已查看动画结束后仍在请求下一帧")
 			}
 		})
@@ -572,11 +572,11 @@ func TestReviewCommentEditPopover(t *testing.T) {
 
 	// 确认删除态不显示「编辑」按钮。
 	clickText(t, tt, "删除评论")
-	if _, ok := tt.Access("编辑"); ok {
+	if _, ok := tt.AccessNamed("编辑"); ok {
 		t.Fatal("确认删除状态不应显示编辑按钮")
 	}
 	clickText(t, tt, "取消删除")
-	if _, ok := tt.Access("编辑"); !ok {
+	if _, ok := tt.AccessNamed("编辑"); !ok {
 		t.Fatal("取消删除后应恢复编辑按钮")
 	}
 
@@ -586,7 +586,7 @@ func TestReviewCommentEditPopover(t *testing.T) {
 	if dp.commentDraft == nil || !dp.commentDraft.open || dp.commentDraft.editID != int(origID) || dp.commentDraft.body != "原始评论正文" {
 		t.Fatalf("点击编辑后草稿预填错误: %+v", dp.commentDraft)
 	}
-	tt.ClickAt(1, 1)
+	tt.ClickAt(ui.Point{X: 1, Y: 1})
 	tt.Frame()
 	tt.Advance(DurBase + 50*time.Millisecond)
 	diffPanelMu.Lock()
@@ -707,7 +707,7 @@ func TestReviewLineDragConfigureClickAndGutter(t *testing.T) {
 		t.Fatalf("单击行选择未立即打开草稿: %+v", dp.commentDraft)
 	}
 
-	tt.ClickAt(1, 1)
+	tt.ClickAt(ui.Point{X: 1, Y: 1})
 	tt.Frame()
 	tt.Advance(DurBase + 50*time.Millisecond)
 	if dp.commentDraft != nil && dp.commentDraft.open {

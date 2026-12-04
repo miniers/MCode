@@ -7,7 +7,7 @@ import (
 )
 
 // newSettingsDetailOnlyTester 只渲染设置详情列，按窗口宽度量列宽与左右留白。
-func newSettingsDetailOnlyTester(t *testing.T, page string, width, height int) *ui.Tester {
+func newSettingsDetailOnlyTester(t *testing.T, page string, width, height float32) *ui.Tester {
 	t.Helper()
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.open = true
@@ -24,18 +24,18 @@ func newSettingsDetailOnlyTester(t *testing.T, page string, width, height int) *
 func TestSettingsLayout_DetailColumnWidth(t *testing.T) {
 	const maxWidth float32 = 680
 
-	for _, width := range []int{1600, 1200} {
+	for _, width := range []float32{1600, 1200} {
 		tt := newSettingsDetailOnlyTester(t, "general", width, 1000)
 		column, ok := tt.Find("设置详情列")
 		if !ok {
-			t.Fatalf("%d 宽窗口里找不到详情列：%v", width, tt.Texts())
+			t.Fatalf("%.0f 宽窗口里找不到详情列：%v", width, tt.Texts())
 		}
 		if column.W > maxWidth {
-			t.Fatalf("%d 宽窗口里详情列宽 %.1f，超过上限 %.0f", width, column.W, maxWidth)
+			t.Fatalf("%.0f 宽窗口里详情列宽 %.1f，超过上限 %.0f", width, column.W, maxWidth)
 		}
 		if width == 1600 {
 			left := column.X
-			right := float32(width) - (column.X + column.W)
+			right := width - (column.X + column.W)
 			if diff := left - right; diff > 2 || diff < -2 {
 				t.Fatalf("左右留白不对称：左 %.1f 右 %.1f（详情列 %.1f 宽）", left, right, column.W)
 			}
@@ -58,7 +58,7 @@ func TestSettingsLayout_DetailColumnWidth(t *testing.T) {
 
 // TestSettingsLayout_Dialog 校验弹窗居中、导航纵向排列及小窗口边界。
 func TestSettingsLayout_Dialog(t *testing.T) {
-	for _, size := range []struct{ width, height int }{{1600, 1000}, {700, 500}} {
+	for _, size := range []struct{ width, height float32 }{{1600, 1000}, {700, 500}} {
 		st := NewSettingsState(settingsTestDir(t), nil, nil)
 		st.open = true
 		st.currentPage = "general"
@@ -68,7 +68,7 @@ func TestSettingsLayout_Dialog(t *testing.T) {
 		if !ok {
 			t.Fatal("找不到设置卡片")
 		}
-		w, h := float32(size.width), float32(size.height)
+		w, h := size.width, size.height
 		if card.W < 0 || card.H < 0 || card.X < 0 || card.Y < 0 || card.X+card.W > w || card.Y+card.H > h {
 			t.Fatalf("设置卡片超出窗口：%+v", card)
 		}

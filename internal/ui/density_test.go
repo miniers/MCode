@@ -20,14 +20,14 @@ func TestCurrentDensity(t *testing.T) {
 		settingsMu.Unlock()
 	})
 
-	if got := currentDensity(nil, state); got != DensityComfortable {
+	if got := currentDensity(state); got != DensityComfortable {
 		t.Fatalf("默认密度 = %+v，期望舒适档", got)
 	}
 	st.cfg.Appearance.ConversationDensity = config.DensityCompact
-	if got := currentDensity(nil, state); got != DensityCompact {
+	if got := currentDensity(state); got != DensityCompact {
 		t.Fatalf("紧凑配置下的密度 = %+v，期望紧凑档", got)
 	}
-	if got := currentDensity(nil, nil); got != DensityComfortable {
+	if got := currentDensity(nil); got != DensityComfortable {
 		t.Fatalf("没有会话状态时的密度 = %+v，期望舒适档", got)
 	}
 }

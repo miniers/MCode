@@ -123,82 +123,122 @@ func kanbanBatchRun(s *chatState, kind string, tasks []KanbanTask) {
 }
 
 func renderKanbanSelectionBar(s *chatState, ks *kanbanState) {
-	kanbanKeyboardMu.Lock()
-	var tasks []KanbanTask
-	if keyboard := kanbanKeyboardStates[s]; keyboard != nil {
-		for _, task := range keyboard.tasks {
-			if keyboard.selected[task.ID] {
-				tasks = append(tasks, task)
+	ui.Dynamic(func() {
+		s.track()
+		kanbanKeyboardMu.Lock()
+		var tasks []KanbanTask
+		if keyboard := kanbanKeyboardStates[s]; keyboard != nil {
+			for _, task := range keyboard.tasks {
+				if keyboard.selected[task.ID] {
+					tasks = append(tasks, task)
+				}
 			}
 		}
-	}
-	kanbanKeyboardMu.Unlock()
-	if len(tasks) == 0 {
-		return
-	}
-	moveable, deletable := kanbanBatchEligible(s, tasks)
-	kanbanBatchMu.Lock()
-	st := kanbanBatchStates[s]
-	if st == nil {
-		st = &kanbanBatchState{}
-		kanbanBatchStates[s] = st
-	}
-	running, failed, expanded := st.running, len(st.failures), st.expanded
-	confirmDelete := st.confirmDelete
-	failures := append([]kanbanBatchFailure(nil), st.failures...)
-	kanbanBatchMu.Unlock()
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	ui.Column().Key("kanban-selection-wrap").Style(ui.Style{Width: style.Fill, Gap: Space2}).Transition(motionDialog()).Children(func() {
-		ui.Row().Key("kanban-selection-bar").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space4), Radius: RadiusMD, Background: ThemeHover(), Align: style.Center, Gap: Space3}).Children(func() {
-			ui.Text(locale.T("swmKanbanSelectedCount", "count", len(tasks))).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, NoShrink: true})
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-			Button(ButtonOpts{Text: locale.T("swmKanbanMoveToTodoCount", "ready", len(moveable), "total", len(tasks)), Label: locale.T("swmKanbanMoveToTodoA11y"), Loading: running, Disabled: running || len(moveable) == 0, Variant: ButtonSecondary, Size: ControlSM, OnClick: func() { kanbanBatchRun(s, "todo", moveable) }})
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-			Button(ButtonOpts{Text: locale.T("swmKanbanDeleteCount", "ready", len(deletable), "total", len(tasks)), Label: "kanban-selection-delete", Loading: running, Disabled: running || len(deletable) == 0, Variant: ButtonSecondary, Size: ControlSM, OnClick: func() {
-				kanbanBatchMu.Lock()
-				if st := kanbanBatchStates[s]; st != nil {
-					st.confirmDelete = len(deletable)
+		kanbanKeyboardMu.Unlock()
+		if len(tasks) == 0 {
+			return
+		}
+		moveable, deletable := kanbanBatchEligible(s, tasks)
+		kanbanBatchMu.Lock()
+		st := kanbanBatchStates[s]
+		if st == nil {
+			st = &kanbanBatchState{}
+			kanbanBatchStates[s] = st
+		}
+		running, failed, expanded := st.running, len(st.failures), st.expanded
+		confirmDelete := st.confirmDelete
+		failures := append([]kanbanBatchFailure(nil), st.failures...)
+		kanbanBatchMu.Unlock()
+		ui.Column().Key("kanban-selection-wrap").Style(ui.Style{Width: style.Fill, Gap: Space2}.With(motionDialog())).Children(func() {
+			ui.Row().Key("kanban-selection-bar").Style(func() ui.Style {
+				return ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space4), Radius: RadiusMD, Background: ThemeHover(), Align: style.Center, Gap: Space3}
+			}).Children(func() {
+				ui.Text(locale.T("swmKanbanSelectedCount", "count", len(tasks))).Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, NoShrink: true}
+				})
+				Button(ButtonOpts{
+					Text:     locale.T("swmKanbanMoveToTodoCount", "ready", len(moveable), "total", len(tasks)),
+					Label:    locale.T("swmKanbanMoveToTodoA11y"),
+					Loading:  func() bool { return running },
+					Disabled: func() bool { return running || len(moveable) == 0 },
+					Variant:  ButtonSecondary,
+					Size:     ControlSM,
+					OnClick:  func() { kanbanBatchRun(s, "todo", moveable) },
+				})
+				Button(ButtonOpts{
+					Text:     locale.T("swmKanbanDeleteCount", "ready", len(deletable), "total", len(tasks)),
+					Label:    "kanban-selection-delete",
+					Loading:  func() bool { return running },
+					Disabled: func() bool { return running || len(deletable) == 0 },
+					Variant:  ButtonSecondary,
+					Size:     ControlSM,
+					OnClick: func() {
+						kanbanBatchMu.Lock()
+						if st := kanbanBatchStates[s]; st != nil {
+							st.confirmDelete = len(deletable)
+						}
+						kanbanBatchMu.Unlock()
+						s.invalidate()
+					},
+				})
+				clearSel := locale.T("swmKanbanClearSelection")
+				Button(ButtonOpts{
+					Text:     clearSel,
+					Label:    clearSel,
+					Disabled: func() bool { return running },
+					Variant:  ButtonSecondary,
+					Size:     ControlSM,
+					OnClick:  func() { kanbanKeyboardClearSelection(s); s.invalidate() },
+				})
+				if failed > 0 {
+					Button(ButtonOpts{Text: locale.T("swmKanbanBatchFailedCount", "count", failed), OnClick: func() {
+						kanbanBatchMu.Lock()
+						if st := kanbanBatchStates[s]; st != nil {
+							st.expanded = !st.expanded
+						}
+						kanbanBatchMu.Unlock()
+						s.invalidate()
+					}, Variant: ButtonGhost, Size: ControlSM})
 				}
-				kanbanBatchMu.Unlock()
-				s.invalidate()
-			}})
-			clearSel := locale.T("swmKanbanClearSelection")
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-			Button(ButtonOpts{Text: clearSel, Label: clearSel, Disabled: running, Variant: ButtonSecondary, Size: ControlSM, OnClick: func() { kanbanKeyboardClearSelection(s); s.invalidate() }})
-			if failed > 0 {
-				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-				Button(ButtonOpts{Text: locale.T("swmKanbanBatchFailedCount", "count", failed), OnClick: func() {
+			})
+			if expanded {
+				for i, failure := range failures {
+					ui.Text(failure.Title + "：" + failure.Reason).Key(fmt.Sprintf("kanban-selection-failure-%d", i)).Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}
+					})
+				}
+			}
+		})
+		if confirmDelete > 0 {
+			confirmOpen := ui.NewSignal(true)
+			RenderConfirmDialog(ConfirmDialog{
+				Key:          "kanban-batch-delete",
+				Open:         confirmOpen,
+				Tone:         ConfirmDanger,
+				Title:        locale.T("swmKanbanBatchDeleteTitle", "count", confirmDelete),
+				ConfirmLabel: locale.T("commonDelete"),
+				ConfirmA11y:  "confirm-kanban-batch-delete-confirm",
+				CancelLabel:  locale.T("commonCancel"),
+				CancelA11y:   "confirm-kanban-batch-delete-cancel",
+				OnConfirm: func() {
+					confirmOpen.Set(false)
 					kanbanBatchMu.Lock()
 					if st := kanbanBatchStates[s]; st != nil {
-						st.expanded = !st.expanded
+						st.confirmDelete = 0
+					}
+					kanbanBatchMu.Unlock()
+					kanbanBatchRun(s, "delete", deletable)
+				},
+				OnCancel: func() {
+					confirmOpen.Set(false)
+					kanbanBatchMu.Lock()
+					if st := kanbanBatchStates[s]; st != nil {
+						st.confirmDelete = 0
 					}
 					kanbanBatchMu.Unlock()
 					s.invalidate()
-				}, Variant: ButtonGhost, Size: ControlSM})
-			}
-		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if expanded {
-			for i, failure := range failures {
-				ui.Text(failure.Title + "：" + failure.Reason).Key(fmt.Sprintf("kanban-selection-failure-%d", i)).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-			}
+				},
+			})
 		}
 	})
-	if confirmDelete > 0 {
-		RenderConfirmDialog(ConfirmDialog{Key: "kanban-batch-delete", Open: true, Tone: ConfirmDanger, Title: locale.T("swmKanbanBatchDeleteTitle", "count", confirmDelete), ConfirmLabel: locale.T("commonDelete"), ConfirmA11y: "confirm-kanban-batch-delete-confirm", CancelLabel: locale.T("commonCancel"), CancelA11y: "confirm-kanban-batch-delete-cancel", OnConfirm: func() {
-			kanbanBatchMu.Lock()
-			if st := kanbanBatchStates[s]; st != nil {
-				st.confirmDelete = 0
-			}
-			kanbanBatchMu.Unlock()
-			kanbanBatchRun(s, "delete", deletable)
-		}, OnCancel: func() {
-			kanbanBatchMu.Lock()
-			if st := kanbanBatchStates[s]; st != nil {
-				st.confirmDelete = 0
-			}
-			kanbanBatchMu.Unlock()
-			s.invalidate()
-		}})
-	}
 }

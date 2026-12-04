@@ -14,17 +14,17 @@ func TestKanbanCardAndListRowListMotion(t *testing.T) {
 			defer s.close()
 			ks := &kanbanState{scopeID: "p1"}
 			task := KanbanTask{ID: "motion", ProjectID: "p1", Title: "动效任务", Status: "todo", Column: "todo"}
-			show := false
+			show := ui.NewSignal(false)
 			tt := ui.NewTesterWith(func() {
 				ui.Column().Key("kanban-motion-root").Children(func() {
-					if show {
+					ui.Show(show, func() {
 						renderTaskCard(s, ks, task, kanbanTaskCardState{})
 						renderKanbanListRow(s, task)
-					}
+					})
 				})
 			}, 600, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 
-			show = true
+			show.Set(true)
 			tt.Frame()
 			if _, ok := tt.Find(task.Title); !ok {
 				t.Fatal("卡片未渲染")
@@ -32,17 +32,17 @@ func TestKanbanCardAndListRowListMotion(t *testing.T) {
 			if _, ok := tt.Find("kanban-list-row-motion"); !ok {
 				t.Fatal("列表行未渲染")
 			}
-			if tt.FramePending() == reduced {
-				t.Fatalf("新增卡片和列表行的待处理帧错误：%v", tt.FramePending())
+			if tt.FrameRequested() == reduced {
+				t.Fatalf("新增卡片和列表行的待处理帧错误：%v", tt.FrameRequested())
 			}
 
 			if !reduced {
 				tt.Advance(DurBase + DurSnap)
 			}
-			show = false
+			show.Set(false)
 			tt.Frame()
-			if tt.FramePending() == reduced {
-				t.Fatalf("移除卡片和列表行的待处理帧错误：%v", tt.FramePending())
+			if tt.FrameRequested() == reduced {
+				t.Fatalf("移除卡片和列表行的待处理帧错误：%v", tt.FrameRequested())
 			}
 		})
 	}

@@ -184,9 +184,9 @@ func TestAutomationListScrollSurvivesDestinationChange(t *testing.T) {
 		t.Fatal("缺少列表项")
 	}
 	for i := 0; i < 5; i++ {
-		tt.Scroll(item.X+item.W/2, item.Y+item.H/2, 0, 100)
+		tt.Scroll(item.Center(), 0, 100)
 	}
-	before := as.listScroll.Y
+	before := as.listScroll.Y()
 	if before <= 0 {
 		t.Fatal("列表未滚动")
 	}
@@ -194,8 +194,8 @@ func TestAutomationListScrollSurvivesDestinationChange(t *testing.T) {
 	tt.Frame()
 	s.openWorkspace("automations")
 	waitFor(t, tt, func() bool { return tt.HasText("自动化项 任务00") })
-	if math.Abs(float64(as.listScroll.Y-before)) > 1 {
-		t.Fatalf("滚动位置 %v，期望 %v", as.listScroll.Y, before)
+	if math.Abs(float64(as.listScroll.Y()-before)) > 1 {
+		t.Fatalf("滚动位置 %v，期望 %v", as.listScroll.Y(), before)
 	}
 }
 

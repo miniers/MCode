@@ -73,13 +73,11 @@ func renderModelPickerPopover(st *SettingsState, ps *modelsPageState, popoverKey
 // 显示一条提示（例如模型数量已达上限）。
 func renderModelPickerPopoverWithNotice(st *SettingsState, ps *modelsPageState, popoverKey string, anchor ui.Element, items []modelPickerItem, emptyHint, notice string, onToggle func(item modelPickerItem, checked bool), custom modelPickerCustom) {
 	c := ui.Current()
-	open := ps.openPopoverKey == popoverKey
+	open := ui.NewSignal(ps.openPopoverKey == popoverKey)
 	key := "popover-" + popoverKey
-	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-	host := c.Services()
-	native := flyoutHostWindow(host) != nil
+	native := flyoutHostWindow(c) != nil
 	background := ThemeSurfacePopover()
-	appFlyoutPopover(key, anchor, &open, func() {
+	appFlyoutPopover(key, anchor, open, func() {
 		if ps.openPopoverKey == popoverKey {
 			ps.openPopoverKey = ""
 		}
@@ -96,44 +94,43 @@ func renderModelPickerPopoverWithNotice(st *SettingsState, ps *modelsPageState, 
 					Children(func() {
 						renderProviderModelSearchBox(st, popoverKey, query).Style(ui.Style{Width: s.Fill})
 					})
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if custom.Candidate != nil {
-					if id, ok := custom.Candidate(strings.TrimSpace(*query)); ok {
-						label := locale.T("cmpAddCustomModel", "id", id)
-						btn := ui.ButtonBase().Key("model-picker-custom-" + popoverKey).
-							Label(label).
-							Style(ui.Style{Width: s.Fill, Align: s.Start, Padding: s.Pad(
-
-								Space3, Space3), Radius: RadiusXS})
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-						if btn.Hovered() {
-							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							btn.Background(ThemeHover())
+					ui.Dynamic(func() {
+						if id, ok := custom.Candidate(strings.TrimSpace(query.Get())); ok {
+							label := locale.T("cmpAddCustomModel", "id", id)
+							btn := ui.ButtonBase().Key("model-picker-custom-" + popoverKey).
+								Label(label).
+								Style(ui.Style{
+									Width: s.Fill, Align: s.Start, Padding: s.Pad(Space3, Space3),
+									Radius: RadiusXS, Background: s.Transparent,
+									Hover: &ui.Style{Background: ThemeHover()},
+								})
+							btn.OnClick(func() {
+								if custom.Add != nil {
+									custom.Add(id)
+								}
+							})
+							btn.Children(func() {
+								ui.Text(label).
+									Style(func() ui.Style { return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()} })
+							})
 						}
-						btn.OnClick(func() {
-							if custom.Add != nil {
-								custom.Add(id)
-							}
-						})
-						btn.Children(func() {
-							ui.Text(label).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
-						})
-					}
+					})
 				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if notice != "" {
 					ui.Text(notice).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: s.Pad(
-
-							0, Space1)})
+						Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: s.Pad(0, Space1)}
+						})
 				}
 				ui.ScrollView().Key(popoverKey + "-scroll").
 					Label(popoverKey + "-scroll").
-					Style(ui.Style{Width: s.Fill, MaxHeight: 360}).
+					Style(ui.Style{Width: s.Fill, MaxHeight: s.Px(360)}).
 					Children(func() {
 						ui.Column().Key(popoverKey + "-list").Style(ui.Style{Width: s.Fill}).Children(func() {
-							renderModelPickerSections(st, ps, popoverKey, items, strings.TrimSpace(*query), emptyHint, onToggle)
+							ui.Dynamic(func() {
+								renderModelPickerSections(st, ps, popoverKey, items, strings.TrimSpace(query.Get()), emptyHint, onToggle)
+							})
 						})
 					})
 			})
@@ -286,7 +283,6 @@ func renderModelPickerSections(st *SettingsState, ps *modelsPageState, popoverKe
 	layout := getSortedModelPickerSections(popoverKey, items, query)
 
 	rendered := false
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, sec := range layout.sections {
 		section := sec.section
 		if layout.byProvider {
@@ -369,33 +365,29 @@ func renderModelPickerRow(st *SettingsState, ps *modelsPageState, popoverKey str
 	if name == "" {
 		name = item.ID
 	}
-	checked := item.Checked
+	checked := ui.NewSignal(item.Checked)
+	ui.Watch(checked.Get, func(on, prev bool) {
+		if on == prev {
+			return
+		}
+		if onToggle != nil {
+			onToggle(item, on)
+		}
+		if ps.openPopoverKey == "" {
+			ps.openPopoverKey = popoverKey
+		}
+		st.invalidate()
+	})
 	ui.Row().Key("row-" + item.Key).
-		Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space2, Padding: s.Pad(
-
-			Space0, Space1)}).
+		Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space2, Padding: s.Pad(Space0, Space1)}).
 		Children(func() {
-			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep checked in a *ui.Signal and pass it
-			cb := ui.Checkbox(&checked, name).Key(item.Key)
+			cb := ui.Checkbox(checked, name).Key(item.Key)
 			cb.Disabled(item.Disabled)
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			if cb.Changed() {
-				if onToggle != nil {
-					onToggle(item, checked)
-				}
-				if ps.openPopoverKey == "" {
-					ps.openPopoverKey = popoverKey
-				}
-				st.invalidate()
-			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if strings.TrimSpace(item.ID) != "" && item.ID != name {
-				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				ui.Text(item.ID).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(
-
-						0)}).Shrink(1)
-
+					Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(0)}
+					})
 			}
 		})
 }

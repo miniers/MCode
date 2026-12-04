@@ -227,18 +227,25 @@ func TestAutomationRunHistoryDetailsAndFilters(t *testing.T) {
 	as := getAutomationState(s)
 	as.projectID, as.selectedID, as.runRead, as.runs = "p1", "auto-1", map[string]time.Time{}, f.runs
 	tt := ui.NewTesterWith(func() {
-		s.applyWorkspaceUpdates()
-		automationMu.Lock()
-		open := as.openRunID
-		reads := make(map[string]time.Time, len(as.runRead))
-		for id, at := range as.runRead {
-			reads[id] = at
-		}
-		automationMu.Unlock()
-		ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			renderAutomationRunHistory(s, as, false, "auto-1", 2, false, false, "", f.runs, reads, nil, open)
+		s.bindUIContext(ui.Current())
+		ui.Effect(func() {
+			s.track()
+			s.applyWorkspaceUpdates()
 		})
-	}, 1000, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Dynamic(func() {
+				s.track()
+				automationMu.Lock()
+				open := as.openRunID
+				reads := make(map[string]time.Time, len(as.runRead))
+				for id, at := range as.runRead {
+					reads[id] = at
+				}
+				automationMu.Unlock()
+				renderAutomationRunHistory(s, as, false, "auto-1", 2, false, false, "", f.runs, reads, nil, open)
+			})
+		})
+	}, 1000, 800, ui.TesterOptions{ReduceMotion: true})
 	waitFor(t, tt, func() bool { return tt.HasText("今天") && tt.HasText("昨天") && tt.HasText("运行中") })
 	if err := tt.Click("筛选运行记录"); err != nil {
 		t.Fatal(err)
@@ -286,18 +293,25 @@ func TestAutomationRunHistorySummaryAndUnread(t *testing.T) {
 	as := getAutomationState(s)
 	as.projectID, as.selectedID, as.runRead, as.runs = "p1", "auto-1", map[string]time.Time{"r2": time.Now()}, runs
 	tt := ui.NewTesterWith(func() {
-		s.applyWorkspaceUpdates()
-		automationMu.Lock()
-		open := as.openRunID
-		reads := make(map[string]time.Time, len(as.runRead))
-		for id, at := range as.runRead {
-			reads[id] = at
-		}
-		automationMu.Unlock()
-		ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			renderAutomationRunHistory(s, as, false, "auto-1", 1, false, false, "", runs, reads, nil, open)
+		s.bindUIContext(ui.Current())
+		ui.Effect(func() {
+			s.track()
+			s.applyWorkspaceUpdates()
 		})
-	}, 1000, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Dynamic(func() {
+				s.track()
+				automationMu.Lock()
+				open := as.openRunID
+				reads := make(map[string]time.Time, len(as.runRead))
+				for id, at := range as.runRead {
+					reads[id] = at
+				}
+				automationMu.Unlock()
+				renderAutomationRunHistory(s, as, false, "auto-1", 1, false, false, "", runs, reads, nil, open)
+			})
+		})
+	}, 1000, 800, ui.TesterOptions{ReduceMotion: true})
 	tt.Frame()
 	if err := tt.Click("筛选运行记录"); err != nil {
 		t.Fatal(err)
@@ -347,7 +361,7 @@ func TestAutomationRefreshLoading(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if node, ok := tt.Access("刷新记录"); !ok || !node.Disabled {
+		if node, ok := tt.AccessNamed("刷新记录"); !ok || !node.Disabled {
 			t.Fatalf("刷新按钮未显示加载禁用状态: %+v", node)
 		}
 	}

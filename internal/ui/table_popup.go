@@ -311,63 +311,80 @@ func clampTablePopupAxis(v, win, minSide float32) float32 {
 // renderTablePopupOverlay 渲染表格浮窗：半透明遮罩 + 自绘圆角卡片（不用 ui.Modal，避免卡片外多一圈黑边）。
 // 点击遮罩或按 Esc 关闭，标题栏可拖动，右边、下边、右下角三处抓手可缩放。
 func renderTablePopupOverlay(s *chatState) {
-	c := ui.Current()
 	if s == nil {
 		return
 	}
-	tablePopupMu.Lock()
-	st := tablePopupOpen
-	tablePopupMu.Unlock()
-	if st == nil || st.src == "" {
-		return
+	readPopup := func() *tablePopupState {
+		s.track()
+		tablePopupMu.Lock()
+		st := tablePopupOpen
+		tablePopupMu.Unlock()
+		if st == nil || st.src == "" {
+			return nil
+		}
+		return st
 	}
-
-	// TODO(mygo 1.0): 等待 controls_sheet.go 迁移：SheetProps 的 Width/Height 与 Open 改成信号后，尺寸在 Style 函数里读 modalResizeSize，关闭用 ui.Watch(open.Get) 调 closeTablePopup
-	win := c.Size().Peek()
-	winW, winH := win.Width, win.Height
-	defaultW, defaultH := defaultTablePopupSize(winW, winH)
-	minW := min(float32(tablePopupMinWidth), max(1, winW-2*tablePopupInset))
-	minH := min(float32(tablePopupMinHeight), max(1, winH-2*tablePopupInset))
-	var width, height float32
-	ui.Untrack(func() struct{} {
-		width, height = modalResizeSize(modalDragTablePopup, defaultW, defaultH, minW, minH, winW, winH)
-		return struct{}{}
+	openSig := ui.NewSignal(readPopup() != nil)
+	ui.Watch(func() bool {
+		return readPopup() != nil
+	}, func(on, _ bool) {
+		if openSig.Peek() != on {
+			openSig.Set(on)
+		}
+	})
+	ui.Watch(openSig.Get, func(on, prev bool) {
+		if prev && !on {
+			if st := readPopup(); st != nil {
+				closeTablePopup(s, st.key)
+			}
+		}
 	})
 
-	open := true
-	Sheet(SheetProps{Key: modalDragTablePopup, PanelKey: "table-popup-panel", PanelLabel: "table-popup-panel", CardKey: "table-popup-card", Label: "table-popup-card", Open: &open, Width: width, Height: height}, func() {
-		renderTablePopupHeader(s, st)
-		ui.ScrollView().Key("table-popup-body").
-			Style(ui.Style{Width: style.Fill, Grow: 1, Padding: style.Pad(
-
-				Space2, Space3)}).
+	winSize := ui.Current().Size()
+	Sheet(SheetProps{Key: modalDragTablePopup, PanelKey: "table-popup-panel", PanelLabel: "table-popup-panel", CardKey: "table-popup-card", Label: "table-popup-card", Open: openSig}, func() {
+		szInit := winSize.Get()
+		defaultWInit, defaultHInit := defaultTablePopupSize(szInit.Width, szInit.Height)
+		minWInit := min(float32(tablePopupMinWidth), max(1, szInit.Width-2*tablePopupInset))
+		minHInit := min(float32(tablePopupMinHeight), max(1, szInit.Height-2*tablePopupInset))
+		ui.Column().
+			Style(func() ui.Style {
+				win := winSize.Get()
+				winW, winH := win.Width, win.Height
+				defaultW, defaultH := defaultTablePopupSize(winW, winH)
+				minW := min(float32(tablePopupMinWidth), max(1, winW-2*tablePopupInset))
+				minH := min(float32(tablePopupMinHeight), max(1, winH-2*tablePopupInset))
+				width, height := modalResizeSize(modalDragTablePopup, defaultW, defaultH, minW, minH, winW, winH)
+				return ui.Style{Width: style.Px(width), Height: style.Px(height)}
+			}).
 			Children(func() {
-				// 表格内部已有横向滚动，外层只补纵向滚动；选择交给这一层容器。
-				ui.Column().Key("table-popup-body-content").
-					Style(ui.Style{Width: style.Fill}).
-					Selectable().
+				renderTablePopupHeader(s, readPopup)
+				ui.ScrollView().Key("table-popup-body").
+					Style(ui.Style{Width: style.Fill, Grow: 1, Padding: style.Pad(Space2, Space3)}).
 					Children(func() {
-						markdown.View(st.src, st.opts)
+						ui.Dynamic(func() {
+							st := readPopup()
+							if st == nil {
+								return
+							}
+							// 表格内部已有横向滚动，外层只补纵向滚动；选择交给这一层容器。
+							ui.Column().Key("table-popup-body-content").
+								Style(ui.Style{Width: style.Fill}).
+								Selectable().
+								Children(func() {
+									markdown.View(st.src, st.opts)
+								})
+						})
 					})
 			})
-		modalResizeGripsMin(modalDragTablePopup, width, height, minW, minH)
+		modalResizeGripsMin(modalDragTablePopup, defaultWInit, defaultHInit, minWInit, minHInit)
 	})
-	// DialogBase 已经把遮罩点击与 Esc 写回 open，这里据此关闭。
-	if !open {
-		closeTablePopup(s, st.key)
-	}
 }
 
 // renderTablePopupHeader 渲染浮窗标题行：「表格」标题、关闭按钮，整行可拖动移动浮窗。
-func renderTablePopupHeader(s *chatState, st *tablePopupState) {
+func renderTablePopupHeader(s *chatState, readPopup func() *tablePopupState) {
 	c := ui.Current()
 	header := ui.Row().Key("table-popup-header").
-		Style(ui.Style{Width: style.Fill, Height: style.Px(
-			tablePopupHeaderHeight), Padding: style.Pad(
-
-			0, Space3), Align: style.Center, Gap: Space3, Borders: style.Pad(
-
-			0, 0, Hairline, 0), BorderColor: ThemeBorder()})
+		Style(ui.Style{Width: style.Fill, Height: style.Px(tablePopupHeaderHeight), Padding: style.Pad(0, Space3), Align: style.Center, Gap: Space3, Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder()})
 	header.Children(func() {
 		ui.Icon(IconSquareArrowOutUpRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
 		ui.Text(locale.T("miscTableTitle")).
@@ -381,9 +398,10 @@ func renderTablePopupHeader(s *chatState, st *tablePopupState) {
 			Variant:  ButtonSecondary,
 			Label:    copyMdLabel,
 			Size:     ControlSM,
-			Disabled: st.markdown == "",
+			Disabled: func() bool { st := readPopup(); return st == nil || st.markdown == "" },
 			OnClick: func() {
-				if st.markdown == "" {
+				st := readPopup()
+				if st == nil || st.markdown == "" {
 					return
 				}
 				c.WriteClipboard(st.markdown)
@@ -396,7 +414,11 @@ func renderTablePopupHeader(s *chatState, st *tablePopupState) {
 		IconButton(IconButtonProps{
 			Key: "table-popup-close", Icon: IconX(), Label: closeLabel, Tooltip: closeLabel,
 			Size: ControlXS, Variant: ButtonGhost,
-			OnClick: func() { closeTablePopup(s, st.key) },
+			OnClick: func() {
+				if st := readPopup(); st != nil {
+					closeTablePopup(s, st.key)
+				}
+			},
 		})
 	})
 	// 标题行当拖拽把手：按在关闭按钮上的指针由按钮接管，不会拖动窗口。

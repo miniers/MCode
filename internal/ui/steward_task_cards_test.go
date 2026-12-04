@@ -350,7 +350,7 @@ func TestUIReview12_TaskCardAndChipTooltips(t *testing.T) {
 			t.Fatal("未找到进展文本")
 		}
 		before := countText(tt, longSignal)
-		tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+		tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
@@ -371,7 +371,7 @@ func TestUIReview12_TaskCardAndChipTooltips(t *testing.T) {
 			t.Fatal("未找到卡片标题")
 		}
 		before := countText(tt, longTitle)
-		tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+		tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
@@ -391,7 +391,7 @@ func TestUIReview12_TaskCardAndChipTooltips(t *testing.T) {
 			t.Fatal("未找到短标题")
 		}
 		before := countText(titleTT, "短标题")
-		titleTT.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+		titleTT.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 		titleTT.Frame()
 		titleTT.Advance(time.Second)
 		titleTT.Frame()
@@ -412,7 +412,7 @@ func TestUIReview12_TaskCardAndChipTooltips(t *testing.T) {
 			t.Fatal("未找到短进展文本")
 		}
 		sBefore := countText(signalTT, "正在执行检查步骤")
-		signalTT.Move(sRect.X+sRect.W/2, sRect.Y+sRect.H/2)
+		signalTT.MoveTo(ui.Point{X: sRect.X + sRect.W/2, Y: sRect.Y + sRect.H/2})
 		signalTT.Frame()
 		signalTT.Advance(time.Second)
 		signalTT.Frame()
@@ -435,7 +435,7 @@ func TestUIReview12_TaskCardAndChipTooltips(t *testing.T) {
 			t.Fatal("未找到胶囊标题")
 		}
 		before := countText(tt, longTitle)
-		tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+		tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 		tt.Advance(time.Second)
 		tt.Frame()
 		if countText(tt, longTitle) <= before {

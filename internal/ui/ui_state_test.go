@@ -439,8 +439,8 @@ func TestFileTreeRestoresSessionPosition(t *testing.T) {
 		fileManagerMu.Lock()
 		defer fileManagerMu.Unlock()
 		tree := ensureFileTreeLocked(st.Files)
-		tree.outline.Open.Add("sub")
-		tree.outline.Open.Add("sub/deep")
+		tree.open.Add("sub")
+		tree.open.Add("sub/deep")
 		tree.restoreExpanded["gone"] = true
 		tree.selection.Add("a.txt")
 		tree.anchor = "a.txt"
@@ -480,9 +480,9 @@ func TestFileTreeRestoresSessionPosition(t *testing.T) {
 		fileTreeApplyListingLocked(st2.Files, tree2, "sub", FileListing{Entries: []FileEntry{
 			{Name: "deep", Path: "sub/deep", IsDir: true},
 		}})
-		goneOpen = tree2.outline.Open.Has("gone")
-		subOpen = tree2.outline.Open.Has("sub")
-		deepOpen = tree2.outline.Open.Has("sub/deep")
+		goneOpen = tree2.open.PeekHas("gone")
+		subOpen = tree2.open.PeekHas("sub")
+		deepOpen = tree2.open.PeekHas("sub/deep")
 		pending = tree2.pendingOpen
 	}()
 

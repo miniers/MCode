@@ -73,7 +73,7 @@ func TestToolGroupUnfoldAnimatesBeatHeight(t *testing.T) {
 	if math.Abs(float64(done-settled)) > 0.5 {
 		t.Fatalf("动画结束后距离应等于最终高度：done=%v settled=%v", done, settled)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("动画结束后不应再请求下一帧")
 	}
 }
@@ -119,7 +119,7 @@ func TestToolGroupUnfoldInsideTurnWork(t *testing.T) {
 	if math.Abs(float64(done-settled)) > 0.5 {
 		t.Fatalf("动画结束后距离应等于最终高度：done=%v settled=%v", done, settled)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("动画结束后不应再请求下一帧")
 	}
 }
@@ -133,7 +133,7 @@ func TestToolGroupUnfoldReducedMotion(t *testing.T) {
 	collapsed := toolGroupDistance(t, tt, headerText, "BELOW-ANSWER")
 	clickText(t, tt, headerText)
 	start := toolGroupDistance(t, tt, headerText, "BELOW-ANSWER")
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("减少动效开启时点击展开后不应有待画帧")
 	}
 

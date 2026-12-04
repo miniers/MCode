@@ -374,19 +374,19 @@ func newThreadDefaultsTestTester(t *testing.T, dataDir string) *ui.Tester {
 func clickNewThreadToggle(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	const width, height float32 = 1000, 6000
-	tt.Scroll(width/2, height/2, 0, -1e6)
+	tt.Scroll(ui.Point{X: width / 2, Y: height / 2}, 0, -1e6)
 	tt.Frame()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		if r, ok := tt.Find(label); ok && r.W > 0 && r.H > 0 &&
 			r.X >= 0 && r.Y >= 0 && r.X+r.W <= width && r.Y+r.H <= height {
-			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			return
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("元素 %q 始终不可见: %v", label, tt.Texts())
 		}
-		tt.Scroll(width/2, height/2, 0, 120)
+		tt.Scroll(ui.Point{X: width / 2, Y: height / 2}, 0, 120)
 		tt.Frame()
 	}
 }
@@ -862,7 +862,7 @@ func TestMCPDetailCollapsed(t *testing.T) {
 				return tt.HasText("支持的工具 (1):") && tt.HasText("切换启用 collapse-mcp") && tt.HasText("新会话与批量策略")
 			})
 			settleFrames(t, tt)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("详情弹出落位后不应继续请求帧")
 			}
 
@@ -877,15 +877,15 @@ func TestMCPDetailCollapsed(t *testing.T) {
 			if err := tt.Click("新会话与批量策略"); err != nil {
 				t.Fatalf("点击展开行失败: %v", err)
 			}
-			if !reduced && !tt.FramePending() {
+			if !reduced && !tt.FrameRequested() {
 				t.Fatal("正常模式下展开折叠行应请求动效帧")
 			}
-			if reduced && tt.FramePending() {
+			if reduced && tt.FrameRequested() {
 				t.Fatal("ReduceMotion 开启时展开不应请求后续帧")
 			}
 			tt.Advance(DurBase + 50*time.Millisecond)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("展开动画结束后不应继续请求下一帧")
 			}
 			for _, shown := range []string{"新会话默认启用", "全部工具可用", "全部免审批"} {
@@ -896,7 +896,7 @@ func TestMCPDetailCollapsed(t *testing.T) {
 
 			// 静止推进时钟不再重启动效。
 			tt.Advance(DurBase)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("展开静止状态下不应继续请求下一帧")
 			}
 
@@ -926,15 +926,15 @@ func TestMCPDetailCollapsed(t *testing.T) {
 			if err := tt.Click("新会话与批量策略"); err != nil {
 				t.Fatalf("点击收起行失败: %v", err)
 			}
-			if !reduced && !tt.FramePending() {
+			if !reduced && !tt.FrameRequested() {
 				t.Fatal("正常模式下收起折叠行应请求动效帧")
 			}
-			if reduced && tt.FramePending() {
+			if reduced && tt.FrameRequested() {
 				t.Fatal("ReduceMotion 开启时收起不应请求后续帧")
 			}
 			tt.Advance(DurBase + 50*time.Millisecond)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("收起动画结束后不应继续请求下一帧")
 			}
 			for _, hidden := range []string{"新会话默认启用", "全部工具可用", "全部免审批"} {

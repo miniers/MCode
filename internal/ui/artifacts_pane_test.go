@@ -37,7 +37,10 @@ func artifactsPaneTestState(t *testing.T, items []openartifact.ArtifactSummary) 
 }
 
 func artifactsPaneTester(s *chatState, width int) *ui.Tester {
-	return ui.NewTester(func() { renderArtifactsPane(s) }, width, 600)
+	return ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderArtifactsPane(s)
+	}, float32(width), 600)
 }
 
 func TestArtifactsPaneGroupsSortedByUpdatedAt(t *testing.T) {
@@ -168,7 +171,7 @@ func TestArtifactsPaneIdleRequestsNoFrames(t *testing.T) {
 		tt.Advance(100 * time.Millisecond)
 		tt.Frame()
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("列表静止后不应再请求下一帧")
 	}
 }

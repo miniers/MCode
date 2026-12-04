@@ -84,7 +84,7 @@ func (c *readmeShowcaseClient) SearchMessages(_ context.Context, query string, l
 }
 
 // writeReadmeShot 用 1320×860 DIP、scale 2（输出 2640×1720）、ReduceMotion 渲染指定视图并写入 docs/images/<name>.png。
-func writeReadmeShot(t *testing.T, name string, view func(*ui.Context), dark bool) {
+func writeReadmeShot(t *testing.T, name string, view func(), dark bool) {
 	t.Helper()
 	setAppReduceMotion(t, true)
 	tt := ui.NewTesterWith(view, WindowDefaultWidth, WindowDefaultHeight, ui.TesterOptions{
@@ -98,13 +98,13 @@ func writeReadmeShot(t *testing.T, name string, view func(*ui.Context), dark boo
 		time.Sleep(12 * time.Millisecond)
 		tt.Advance(50 * time.Millisecond)
 		tt.Frame()
-		if i >= 28 && !tt.FramePending() {
+		if i >= 28 && !tt.FrameRequested() {
 			break
 		}
 	}
 	// 取图前移走窗口键盘焦点，避免输入框占位文字或输入内容前出现闪烁光标。
 	tt.SetFocused(false)
-	if active, _ := tt.TextInputActive(); active {
+	if tt.TextInputState().Active {
 		t.Fatalf("screenshot %s still has active text input focus", name)
 	}
 
@@ -626,7 +626,7 @@ func resetReadmeShotSwarmGlobals() {
 	swarmFloatMu.Unlock()
 }
 
-func buildReadmeRoot(t *testing.T, client Client, initialThread string) (*chatState, func(*ui.Context)) {
+func buildReadmeRoot(t *testing.T, client Client, initialThread string) (*chatState, func()) {
 	t.Helper()
 	t.Cleanup(waitUIStateWrites)
 	t.Cleanup(resetReadmeShotSwarmGlobals)
@@ -642,7 +642,7 @@ func buildReadmeRoot(t *testing.T, client Client, initialThread string) (*chatSt
 	return state, view
 }
 
-func assertReadmeHeroVisible(t *testing.T, view func(*ui.Context), dark bool) {
+func assertReadmeHeroVisible(t *testing.T, view func(), dark bool) {
 	t.Helper()
 	setAppReduceMotion(t, true)
 	tt := ui.NewTesterWith(view, WindowDefaultWidth, WindowDefaultHeight, ui.TesterOptions{
@@ -653,12 +653,12 @@ func assertReadmeHeroVisible(t *testing.T, view func(*ui.Context), dark bool) {
 		time.Sleep(12 * time.Millisecond)
 		tt.Advance(50 * time.Millisecond)
 		tt.Frame()
-		if i >= 28 && !tt.FramePending() {
+		if i >= 28 && !tt.FrameRequested() {
 			break
 		}
 	}
 	tt.SetFocused(false)
-	if active, _ := tt.TextInputActive(); active {
+	if tt.TextInputState().Active {
 		t.Fatalf("hero shot still has active text input focus")
 	}
 	r, ok := tt.Find("订单列表数据越来越多，请改成游标分页，并保持结果稳定。")

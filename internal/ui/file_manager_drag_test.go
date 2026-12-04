@@ -17,14 +17,14 @@ func dragTreeToComposer(t *testing.T, tt *ui.Tester, s *chatState, name string) 
 		t.Fatalf("未找到拖动源 %s", name)
 	}
 	x, y := from.X+from.W/2, from.Y+from.H/2
-	tt.Press(x, y)
-	tt.Move(x-15, y+8)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x - 15, Y: y + 8})
 	// 1400×800 测试窗口的聊天区，避开右栏和左侧会话列表。
-	tt.Move(550, 180)
+	tt.MoveTo(ui.Point{X: 550, Y: 180})
 	if !composerFileDragOver(s) {
 		t.Fatal("内部引用未复用拖入高亮")
 	}
-	tt.Release(550, 180)
+	tt.Release(ui.Point{X: 550, Y: 180})
 	tt.Advance(DurSheet + 50*time.Millisecond)
 }
 
@@ -72,8 +72,9 @@ func TestFileTreeMultiSelectionDropOrder(t *testing.T) {
 	waitFor(t, tt, func() bool { return tt.HasText("a.txt") })
 	st := getFileManagerState(s)
 	fileManagerMu.Lock()
-	st.tree.outline.Open.Add("sub")
+	openSet := st.tree.open
 	fileManagerMu.Unlock()
+	openSet.Add("sub")
 	waitFor(t, tt, func() bool { return tt.HasText("b.go") })
 	fileManagerMu.Lock()
 	st.tree.selection.Add("a.txt")
@@ -177,7 +178,7 @@ func TestComposerExternalFileDropUnchanged(t *testing.T) {
 	if err := os.WriteFile(path, []byte("外部文件正文"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.DropFiles(550, 180, path) {
+	if !tt.DropFiles(ui.Point{X: 550, Y: 180}, path) {
 		t.Fatal("聊天区未接收系统文件")
 	}
 	waitFor(t, tt, func() bool {
@@ -217,25 +218,26 @@ func TestFileTreeDragLabel(t *testing.T) {
 
 	st := getFileManagerState(s)
 	fileManagerMu.Lock()
-	st.tree.outline.Open.Add("sub")
+	openSet := st.tree.open
 	fileManagerMu.Unlock()
+	openSet.Add("sub")
 	waitFor(t, tt, func() bool { return tt.HasText("b.go") })
 
 	threadID := fileManagerThreadID(s)
 	fileManagerMu.Lock()
+	visible := fileTreeVisiblePathsLocked(st.tree)
 	aIdx := fileTreeRowIndexLocked(st.tree, "a.txt")
 	subIdx := fileTreeRowIndexLocked(st.tree, "sub")
 	bIdx := fileTreeRowIndexLocked(st.tree, "sub/b.go")
-	outline := &st.tree.outline
 	fileManagerMu.Unlock()
 	if aIdx < 0 || subIdx < 0 || bIdx < 0 {
 		t.Fatalf("未找到文件树行下标：a=%d sub=%d b=%d", aIdx, subIdx, bIdx)
 	}
 
-	if got := outline.List.DragLabel([]int{bIdx}); got != "b.go" {
+	if got := fileTreeDragLabelFromRows(s, threadID, visible, []int{bIdx}); got != "b.go" {
 		t.Fatalf("单个嵌套文件 DragLabel = %q, want %q", got, "b.go")
 	}
-	if got := outline.List.DragLabel([]int{aIdx, subIdx, bIdx}); got != "3 个项目" {
+	if got := fileTreeDragLabelFromRows(s, threadID, visible, []int{aIdx, subIdx, bIdx}); got != "3 个项目" {
 		t.Fatalf("多选 DragLabel = %q, want %q", got, "3 个项目")
 	}
 
@@ -243,11 +245,11 @@ func TestFileTreeDragLabel(t *testing.T) {
 	waitFor(t, tt, func() bool { return tt.HasText("gone.go") })
 
 	fileManagerMu.Lock()
-	changedOutline := fileTreeChangedOutlineLocked(st.tree)
+	changedVisible := fileTreeVisiblePathsLocked(st.tree)
 	goneIdx := -1
 	changedAIdx := -1
-	for row := 0; row < changedOutline.Rows(); row++ {
-		switch changedOutline.Item(row) {
+	for row, p := range changedVisible {
+		switch p {
 		case "gone.go":
 			goneIdx = row
 		case "a.txt":
@@ -258,13 +260,13 @@ func TestFileTreeDragLabel(t *testing.T) {
 	if goneIdx < 0 || changedAIdx < 0 {
 		t.Fatalf("未找到只看改动视图行下标：gone=%d a=%d", goneIdx, changedAIdx)
 	}
-	if got := changedOutline.List.DragRows([]int{goneIdx}); got != nil {
-		t.Fatalf("删除态行 DragRows = %#v, want nil", got)
+	if _, ok := fileTreeDragPayloadFromRows(s, threadID, changedVisible, []int{goneIdx}); ok {
+		t.Fatal("删除态行 DragPayload 不应允许拖动")
 	}
-	if got := changedOutline.List.DragLabel([]int{goneIdx}); got != "" {
+	if got := fileTreeDragLabelFromRows(s, threadID, changedVisible, []int{goneIdx}); got != "" {
 		t.Fatalf("删除态行 DragLabel = %q, want empty", got)
 	}
-	if got := changedOutline.List.DragLabel([]int{changedAIdx}); got != "a.txt" {
+	if got := fileTreeDragLabelFromRows(s, threadID, changedVisible, []int{changedAIdx}); got != "a.txt" {
 		t.Fatalf("改动文件 DragLabel = %q, want %q", got, "a.txt")
 	}
 }

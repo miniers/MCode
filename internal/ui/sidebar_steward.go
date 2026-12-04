@@ -158,7 +158,6 @@ func renderSidebarStewardRow(s *chatState, threadID string) {
 	// 决策数在后台按最小间隔刷新，渲染线程只读缓存，不同步查库。
 	s.refreshStewardDecisionCount()
 
-	// TODO(mygo 1.0): 等待 attention_inbox.go 迁移（st.open）
 	attnOpen := ui.NewSignal(st != nil && st.open)
 	if st != nil {
 		ui.Effect(func() {

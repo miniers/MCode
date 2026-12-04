@@ -111,9 +111,7 @@ func TestSwarmReportDetailFold(t *testing.T) {
 
 	report := "## 结论\n第一行结论摘要\n\n## 详情\n这里是默认折叠的详情正文。"
 	host := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		entry.services = c.Services()
+		entry.ctx = ui.Current()
 		renderSwarmTimelineCapsules(&chatState{}, swarmCapsuleRowID, leadID, []SwarmBee{{
 			ThreadID: beeID,
 			Name:     "Aspen",
@@ -125,7 +123,7 @@ func TestSwarmReportDetailFold(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	menu := ui.NewTester(popoverTestView(t, entry.services, "swarm-capsule-popover-"+key), int(swarmCapsulePopoverWidth), 800)
+	menu := ui.NewTester(popoverFlyoutTestView(t, entry.ctx, "swarm-capsule-popover-"+key), swarmCapsulePopoverWidth, 800)
 	menu.Frame()
 	if !menu.HasText("第一行结论摘要") {
 		t.Fatalf("浮窗应先显示结论文字: %v", menu.Texts())
@@ -141,7 +139,7 @@ func TestSwarmReportDetailFold(t *testing.T) {
 	if !menu.HasText("这里是默认折叠的详情正文。") {
 		t.Fatalf("点击详情后应展开显示详情文字: %v", menu.Texts())
 	}
-	if menu.FramePending() {
+	if menu.FrameRequested() {
 		t.Fatal("展开动画结束后不应继续请求下一帧")
 	}
 }

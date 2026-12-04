@@ -27,26 +27,29 @@ func TestTerminalDockTransition(t *testing.T) {
 			defer s.close()
 			st := getTerminalState(s)
 			tt := ui.NewTesterWith(func() {
+				s.bindUIContext(ui.Current())
 				ui.Column().Key("shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderTerminalDock(s) })
-			}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			}, 800, 600, ui.TesterOptions{ReduceMotion: reduced})
 			st.visible = true
+			s.invalidate()
 			tt.Frame()
 			if !tt.HasText("没有选中会话") {
 				t.Fatal("缺少终端空状态")
 			}
-			if !reduced && !tt.FramePending() {
+			if !reduced && !tt.FrameRequested() {
 				t.Fatal("打开终端未请求动画帧")
 			}
-			if reduced && tt.FramePending() {
+			if reduced && tt.FrameRequested() {
 				t.Fatal("减少动效时打开终端仍请求动画帧")
 			}
 			tt.Advance(DurSheet)
 			st.visible = false
+			s.invalidate()
 			tt.Frame()
-			if reduced && tt.FramePending() {
+			if reduced && tt.FrameRequested() {
 				t.Fatal("减少动效时关闭终端仍请求动画帧")
 			}
-			if !reduced && !tt.FramePending() {
+			if !reduced && !tt.FrameRequested() {
 				t.Fatal("关闭终端未请求动画帧")
 			}
 		})
@@ -112,9 +115,7 @@ func TestTerminal_Toggle(t *testing.T) {
 	s := newChatState(fake)
 
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.services = c.Services()
+		s.bindUIContext(ui.Current())
 		renderTerminalDock(s)
 	}, 800, 600)
 	_ = tt
@@ -162,9 +163,7 @@ func TestTerminal_CloseTerminals(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.services = c.Services()
+		s.bindUIContext(ui.Current())
 	}, 800, 600)
 	_ = tt
 
@@ -249,9 +248,7 @@ func TestTerminal_NoSelectedThreadDoesNotCreate(t *testing.T) {
 	st.visible = true
 
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.services = c.Services()
+		s.bindUIContext(ui.Current())
 		renderTerminalDock(s)
 	}, 800, 600)
 
@@ -305,9 +302,7 @@ func TestTerminal_RunScriptInTerminal(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.services = c.Services()
+		s.bindUIContext(ui.Current())
 	}, 800, 600)
 	_ = tt
 
@@ -373,9 +368,7 @@ func TestTerminal_EnvLangFallback(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.services = c.Services()
+		s.bindUIContext(ui.Current())
 	}, 800, 600)
 	_ = tt
 
@@ -867,10 +860,8 @@ func TestTerminal_DockTabControls(t *testing.T) {
 	st := getTerminalState(s)
 	st.visible = true
 	tt := ui.NewTester(func() {
-		c := ui.Current()
 		if !s.initialized {
-			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-			s.services = c.Services()
+			s.bindUIContext(ui.Current())
 			s.initialized = true
 		}
 		renderTerminalDock(s)
@@ -967,10 +958,8 @@ func TestTerminal_RenderDuringExit(t *testing.T) {
 		}
 	}
 	tt := ui.NewTester(func() {
-		c := ui.Current()
 		if !s.initialized {
-			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-			s.services = c.Services()
+			s.bindUIContext(ui.Current())
 			s.initialized = true
 		}
 		renderTerminalDock(s)
@@ -1555,9 +1544,7 @@ func TestTerminalDock_DefaultHeight(t *testing.T) {
 	t.Cleanup(func() { closeTerminals(s) })
 
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.services = c.Services()
+		s.bindUIContext(ui.Current())
 		renderTerminalDock(s)
 	}, 800, 600)
 
@@ -1588,9 +1575,7 @@ func TestTerminalDock_ResizerDrag(t *testing.T) {
 
 	// 顶部垫一块空白，让拖拽条不贴窗口上缘，向上拖时指针仍在窗口内。
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.services = c.Services()
+		s.bindUIContext(ui.Current())
 		ui.Column().Key("terminal-dock-test-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			ui.Box().Key("terminal-dock-test-spacer").Style(ui.Style{Width: style.Fill, Height: 200})
 			renderTerminalDock(s)
@@ -1617,9 +1602,9 @@ func TestTerminalDock_ResizerDrag(t *testing.T) {
 
 	// 向上拖 40pt：dock 增高 40。
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
-	tt.Move(x, y-40)
-	tt.Release(x, y-40)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: y - 40})
+	tt.Release(ui.Point{X: x, Y: y - 40})
 	tt.Frame()
 	if got, want := dockHeight(), TerminalDockDefaultHeight+40; got != want {
 		t.Fatalf("向上拖拽后高度 = %v, want %v", got, want)
@@ -1631,9 +1616,9 @@ func TestTerminalDock_ResizerDrag(t *testing.T) {
 		t.Fatalf("拖拽后缺少拖拽条, texts: %q", tt.Texts())
 	}
 	x, y = r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
-	tt.Move(x, y+300)
-	tt.Release(x, y+300)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: y + 300})
+	tt.Release(ui.Point{X: x, Y: y + 300})
 	tt.Frame()
 	if got := dockHeight(); got != TerminalDockMinHeight {
 		t.Fatalf("向下拖拽后高度 = %v, want %v", got, TerminalDockMinHeight)

@@ -126,9 +126,7 @@ func TestSettingsModels_ClaudeBinRowInExpandedArea(t *testing.T) {
 func TestSettingsModels_SearchExpandsProviderRow(t *testing.T) {
 	tt, st := newSettingsAdvancedTester(t)
 	openSettingsAdvancedPage(t, tt, st, "models")
-	st.mu.Lock()
-	st.navSearch = "调度策略"
-	st.mu.Unlock()
+	st.navSearch.Set("调度策略")
 	tt.Frame()
 	if _, ok := tt.Find("调度策略"); !ok {
 		t.Fatalf("没有调度策略搜索结果: %v", tt.Texts())

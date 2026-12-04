@@ -229,7 +229,8 @@ func TestSwarmFloatMenuAndUndock(t *testing.T) {
 
 		swarmFloatMu.Lock()
 		selected := swarmSelectedBeeID[leadID]
-		menuOpen := *swarmMenuOpen[leadID+"|"+string(teamPanelID)]
+		menuSig := swarmMenuOpen[leadID+"|"+string(teamPanelID)]
+		menuOpen := menuSig != nil && menuSig.Peek()
 		swarmFloatMu.Unlock()
 		if selected != "h-birch" {
 			t.Fatalf("点击行内弹出图标不应冒泡切换当前选中项，got %q want h-birch", selected)
@@ -328,7 +329,7 @@ func TestSwarmBeeWindowArchivedThread(t *testing.T) {
 	if !tt.HasText("Birch") || !tt.HasText("已完成") {
 		t.Fatalf("历史子代理窗口顶栏应显示名称与状态: %v", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("已结束的历史子代理窗口不应继续排秒级重绘")
 	}
 }

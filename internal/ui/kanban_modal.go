@@ -39,48 +39,55 @@ const (
 // 工作区视图为 tasks 表示弹窗打开；按 Esc 或点击遮罩时关闭工作区。
 func renderKanbanWorkspace(s *chatState) {
 	c := ui.Current()
-	winWidth, winHeight := c.Size()
-	width, height := max(0, winWidth-kanbanModalInset*2), max(0, winHeight-kanbanModalInset*2)
-	width, height = modalResizeSize(modalDragKanbanWorkspace, width, height, min(360, max(0, winWidth-modalDragPanelInset)), min(240, max(0, winHeight-modalDragPanelInset)), winWidth, winHeight)
-	open := true
-	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
-	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
-		backdrop.Absolute().Left(0).Top(0).Right(0).Bottom(0).Center()
-		ui.Box().Key("kanban-modal-backdrop").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: style.Transparent}).OnClick(func() { open = false })
-		if !open {
-			return
+	winSize := c.Size()
+	panelSize := func(sz ui.Size) (float32, float32) {
+		width, height := max(0, sz.Width-kanbanModalInset*2), max(0, sz.Height-kanbanModalInset*2)
+		return modalResizeSize(modalDragKanbanWorkspace, width, height, min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
+	}
+	open := ui.NewSignal(true)
+	ui.Watch(open.Get, func(v, prev bool) {
+		if !v && prev {
+			modalDragReset(modalDragKanbanWorkspace)
+			kanbanBatchCancel(s)
+			s.closeWorkspace()
 		}
-		panel.Key("kanban-modal-panel")
-		modalDragPanel(modalDragKanbanWorkspace, panel)
-		panel.Label("kanban-modal-panel").Width(width).Height(height).Padding(0).Gap(0)
-		// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
-		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-		card := ui.Column().Key("kanban-modal-card").Label("kanban-modal-card").Style(ui.Style{Width: style.Fill, Height: style.Fill, Radius: kanbanModalRadius, Background: ThemeWindowBg(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Overflow: style.Clip}).Transition(motionDialog())
-		applyElevation(card, ElevDialog).Children(func() {
+	})
+	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		backdrop.Style(ui.Style{Align: style.Center, Justify: style.Center})
+		ui.Box().Key("kanban-modal-backdrop").Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Background: style.Transparent}).OnClick(func() {
+			open.Set(false)
+		})
+		panel.Key("kanban-modal-panel").Label("kanban-modal-panel")
+		modalDragPanel(modalDragKanbanWorkspace, panel, func() ui.Style {
+			width, height := panelSize(winSize.Get())
+			return ui.Style{Width: style.Px(width), Height: style.Px(height), Padding: style.Pad(0)}
+		})
+		ui.Column().Key("kanban-modal-card").Label("kanban-modal-card").Style(ui.Style{
+			Width: style.Fill, Height: style.Fill, Radius: kanbanModalRadius,
+			Background: ThemeWindowBg(), BorderWidth: Hairline, BorderColor: ThemeBorder(),
+			Overflow: style.Clip, Shadows: elevationShadows(ElevDialog),
+		}.With(motionDialog())).Children(func() {
 			renderTasksShell(s)
-			modalResizeGrips(modalDragKanbanWorkspace, width, height)
+			ui.Dynamic(func() {
+				width, height := panelSize(winSize.Get())
+				modalResizeGrips(modalDragKanbanWorkspace, width, height)
+			})
 		})
 	})
-	if !open {
-		modalDragReset(modalDragKanbanWorkspace)
-		kanbanBatchCancel(s)
-		s.closeWorkspace()
-	}
 }
 
-// renderTasksShell 渲染任务窗口的侧栏、顶栏和内容。
-func renderTasksShell(s *chatState) {
-	c := ui.Current()
-	if s == nil {
-		return
-	}
-	if s.tasksWindowView != "" && !kanbanModalOpen(s) {
-		s.openWorkspace("tasks")
-	}
-	ks := getKanbanState(s)
-	if ks == nil {
-		return
-	}
+type tasksShellViewData struct {
+	p                kanbanModalBodyProps
+	detailTaskID     string
+	goalDetailOpen   bool
+	detailDecisionID string
+	detailWidth      float32
+	contentWidth     float32
+	wideDetail       bool
+	hasDetail        bool
+}
+
+func computeTasksShellViewData(c *ui.Context, s *chatState, ks *kanbanState, syncSideEffects bool) tasksShellViewData {
 	defaultView := kanbanConfiguredDefaultView(s)
 	var curPID string
 	if s.tasksWindowView == "" {
@@ -96,7 +103,7 @@ func renderTasksShell(s *chatState) {
 			ks.projectID, ks.scopeID, ks.overview = curPID, curPID, curPID == ""
 		}
 		kanbanMu.Unlock()
-		if destination == "tasks" {
+		if syncSideEffects && destination == "tasks" {
 			s.syncKanbanProject(curPID)
 		}
 	} else {
@@ -104,7 +111,7 @@ func renderTasksShell(s *chatState) {
 		initialized := ks.initialized
 		curPID = ks.scopeID
 		kanbanMu.Unlock()
-		if !initialized {
+		if syncSideEffects && !initialized {
 			s.setKanbanScope(curPID, curPID == "")
 		}
 	}
@@ -183,7 +190,8 @@ func renderTasksShell(s *chatState) {
 	detailDecisionID := ks.detailDecisionID
 	detailWidth := ks.detailWidth
 	kanbanMu.Unlock()
-	if p.destination != "automations" {
+
+	if syncSideEffects && p.destination != "automations" {
 		kanbanKeyboardMu.Lock()
 		oldProject := ""
 		if keyboard := kanbanKeyboardStates[s]; keyboard != nil {
@@ -196,148 +204,296 @@ func renderTasksShell(s *chatState) {
 		kanbanKeyboardProject(s, p.projectID)
 		kanbanKeyboardUpdate(s, p.visibleBoard.Tasks, p.viewMode)
 	}
-	winWidth, _ := c.Size()
+	winSz := c.Size().Get()
+	winWidth, winHeight := winSz.Width, winSz.Height
 	contentWidth := winWidth - TasksSidebarWidth
 	if s.tasksWindowView == "" {
-		_, winHeight := c.Size()
 		width, _ := modalResizeSize(modalDragKanbanWorkspace, max(0, winWidth-kanbanModalInset*2), max(0, winHeight-kanbanModalInset*2), min(360, max(0, winWidth-modalDragPanelInset)), min(240, max(0, winHeight-modalDragPanelInset)), winWidth, winHeight)
 		contentWidth = width - TasksSidebarWidth
 	}
 	pane, _, _ := kanbanDetailLayout(contentWidth, detailWidth)
 	hasDetail := detailTaskID != "" || goalDetailOpen || detailDecisionID != ""
 	wideDetail := pane && p.destination != "automations" && hasDetail
-	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
-	if wideDetail && detailDecisionID != "" && detailTaskID == "" && !goalDetailOpen && c.Shortcut(0, ui.KeyEscape) {
-		kanbanMu.Lock()
-		ks.detailDecisionID = ""
-		kanbanMu.Unlock()
-		detailDecisionID = ""
-		wideDetail = false
-		hasDetail = false
-		s.invalidate()
-	}
-	renderDetailContent := func() {
-		if detailTaskID != "" {
-			renderTaskDetailContent(s, ks)
-		} else if goalDetailOpen {
-			renderGoalDetailContent(s, ks)
-		} else {
-			renderStewardDecisionDetailContent(s, ks)
-		}
-	}
-	renderBody := func() {
-		if !wideDetail {
-			p.boardWidth = contentWidth
-			renderKanbanModalBody(s, ks, p)
-			return
-		}
-		renderKanbanDetailSplit(s, ks, contentWidth, func(width float32) {
-			p.boardWidth = width
-			renderKanbanModalBody(s, ks, p)
-		}, renderDetailContent)
-	}
-
-	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
-	ui.Row().Key("kanban-window-root").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeWindowBg(), Overflow: style.Clip}).Children(func() {
-		renderTasksWindowSidebar(s, ks, p)
-		// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
-		ui.Column().Key("tasks-window-content").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
-			renderTasksWindowHeader(s, ks, p)
-			renderBody()
-		})
-	})
-
-	if !wideDetail && p.destination != "automations" && hasDetail {
-		key := "kanban-goal-sheet"
-		if detailTaskID != "" {
-			key = "kanban-detail-sheet"
-		} else if detailDecisionID != "" {
-			key = "kanban-decision-sheet"
-		}
-		renderTaskDetailDrawerSheet(taskDetailDrawerSheetOpts{
-			SheetKey: key,
-			OnEscape: func() {
-				if detailDecisionID != "" && detailTaskID == "" && !goalDetailOpen {
-					kanbanMu.Lock()
-					ks.detailDecisionID = ""
-					kanbanMu.Unlock()
-					s.invalidate()
-				} else {
-					consumeKanbanEscape(s)
-				}
-			},
-			OnClose: func() {
-				if detailTaskID != "" {
-					s.closeTaskDetail()
-				} else if goalDetailOpen {
-					kanbanMu.Lock()
-					ks.goalDetailOpen = false
-					kanbanMu.Unlock()
-					s.invalidate()
-				} else if detailDecisionID != "" {
-					kanbanMu.Lock()
-					ks.detailDecisionID = ""
-					kanbanMu.Unlock()
-					s.invalidate()
-				}
-			},
-			Content: renderDetailContent,
-		})
+	return tasksShellViewData{
+		p:                p,
+		detailTaskID:     detailTaskID,
+		goalDetailOpen:   goalDetailOpen,
+		detailDecisionID: detailDecisionID,
+		detailWidth:      detailWidth,
+		contentWidth:     contentWidth,
+		wideDetail:       wideDetail,
+		hasDetail:        hasDetail,
 	}
 }
 
-func renderTasksWindowHeader(s *chatState, ks *kanbanState, p kanbanModalBodyProps) {
+// renderTasksShell 渲染任务窗口的侧栏、顶栏和内容。
+func renderTasksShell(s *chatState) {
+	c := ui.Current()
+	if s == nil {
+		return
+	}
+	if s.tasksWindowView != "" && !kanbanModalOpen(s) {
+		s.openWorkspace("tasks")
+	}
+	ks := getKanbanState(s)
+	if ks == nil {
+		return
+	}
+	ensureScrollState(&ks.columnsScroll)
+
+	initial := computeTasksShellViewData(c, s, ks, true)
+	ui.Effect(func() {
+		s.track()
+		computeTasksShellViewData(c, s, ks, true)
+	})
+
+	initialQuery := initial.p.searchText
+	if initial.p.destination == "automations" {
+		initialQuery = initial.p.automationSearch
+	}
+	searchQuerySig := ui.NewSignal(initialQuery)
+	ui.Watch(searchQuerySig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		kanbanMu.Lock()
+		if ks.destination == "automations" {
+			ks.automationSearch = v
+		} else {
+			ks.searchText = v
+		}
+		kanbanMu.Unlock()
+		s.invalidate()
+	})
+	ui.Effect(func() {
+		s.track()
+		kanbanMu.Lock()
+		q := ks.searchText
+		if ks.destination == "automations" {
+			q = ks.automationSearch
+		}
+		kanbanMu.Unlock()
+		if searchQuerySig.Peek() != q {
+			searchQuerySig.Set(q)
+		}
+	})
+
+	ui.Show(func() bool {
+		s.track()
+		data := computeTasksShellViewData(c, s, ks, false)
+		return data.wideDetail && data.detailDecisionID != "" && data.detailTaskID == "" && !data.goalDetailOpen
+	}, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() {
+			kanbanMu.Lock()
+			ks.detailDecisionID = ""
+			kanbanMu.Unlock()
+			s.invalidate()
+		})
+	})
+
+	renderDetailContent := func() {
+		ui.Dynamic(func() {
+			s.track()
+			kanbanMu.Lock()
+			taskID, goalOpen := ks.detailTaskID, ks.goalDetailOpen
+			kanbanMu.Unlock()
+			if taskID != "" {
+				renderTaskDetailContent(s, ks)
+			} else if goalOpen {
+				renderGoalDetailContent(s, ks)
+			} else {
+				renderStewardDecisionDetailContent(s, ks)
+			}
+		})
+	}
+
+	ui.Row().Key("kanban-window-root").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeWindowBg(), Overflow: style.Clip}).Children(func() {
+		ui.Dynamic(func() {
+			s.track()
+			data := computeTasksShellViewData(c, s, ks, false)
+			renderTasksWindowSidebar(s, ks, data.p)
+		})
+		ui.Column().Key("tasks-window-content").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
+			renderTasksWindowToolbar(s, ks, searchQuerySig)
+			ui.Dynamic(func() {
+				s.track()
+				data := computeTasksShellViewData(c, s, ks, false)
+				p := data.p
+				if !data.wideDetail {
+					p.boardWidth = data.contentWidth
+					renderKanbanModalBody(s, ks, p)
+					return
+				}
+				renderKanbanDetailSplit(s, ks, data.contentWidth, func(width float32) {
+					p.boardWidth = width
+					renderKanbanModalBody(s, ks, p)
+				}, renderDetailContent)
+			})
+		})
+	})
+
+	ui.Show(func() bool {
+		s.track()
+		data := computeTasksShellViewData(c, s, ks, false)
+		return !data.wideDetail && data.p.destination != "automations" && data.hasDetail
+	}, func() {
+		ui.Dynamic(func() {
+			s.track()
+			data := computeTasksShellViewData(c, s, ks, false)
+			if data.wideDetail || data.p.destination == "automations" || !data.hasDetail {
+				return
+			}
+			key := "kanban-goal-sheet"
+			if data.detailTaskID != "" {
+				key = "kanban-detail-sheet"
+			} else if data.detailDecisionID != "" {
+				key = "kanban-decision-sheet"
+			}
+			renderTaskDetailDrawerSheet(taskDetailDrawerSheetOpts{
+				SheetKey: key,
+				OnEscape: func() {
+					kanbanMu.Lock()
+					decID, taskID, goalOpen := ks.detailDecisionID, ks.detailTaskID, ks.goalDetailOpen
+					kanbanMu.Unlock()
+					if decID != "" && taskID == "" && !goalOpen {
+						kanbanMu.Lock()
+						ks.detailDecisionID = ""
+						kanbanMu.Unlock()
+						s.invalidate()
+					} else {
+						consumeKanbanEscape(s)
+					}
+				},
+				OnClose: func() {
+					kanbanMu.Lock()
+					taskID, goalOpen, decID := ks.detailTaskID, ks.goalDetailOpen, ks.detailDecisionID
+					kanbanMu.Unlock()
+					if taskID != "" {
+						s.closeTaskDetail()
+					} else if goalOpen {
+						kanbanMu.Lock()
+						ks.goalDetailOpen = false
+						kanbanMu.Unlock()
+						s.invalidate()
+					} else if decID != "" {
+						kanbanMu.Lock()
+						ks.detailDecisionID = ""
+						kanbanMu.Unlock()
+						s.invalidate()
+					}
+				},
+				Content: renderDetailContent,
+			})
+		})
+	})
+}
+
+func tasksWindowToolbarTitle(s *chatState, ks *kanbanState, p kanbanModalBodyProps) string {
+	title := locale.T("swmKanbanAllTasks")
+	if p.destination == "automations" {
+		title = locale.T("swmAutomations")
+	} else if p.destination == "attention" {
+		title = locale.T("swmKanbanColNeedsYou")
+	} else if ks.viewFilter == "attention" {
+		title = locale.T("swmKanbanColNeedsYou")
+	} else if p.goalID != "" {
+		for _, goal := range p.board.Goals {
+			if goal.ID == p.goalID {
+				title = goal.Title
+				if title == "" {
+					title = goal.Prompt
+				}
+				break
+			}
+		}
+	}
+	return title
+}
+
+func renderTasksWindowToolbar(s *chatState, ks *kanbanState, searchQuerySig *ui.Signal[string]) {
+	c := ui.Current()
 	trailingPad := Space5
 	if s != nil && s.tasksWindowView != "" {
 		trailingPad += titleBarTrailingInset()
 	}
-	ui.Row().Key("tasks-window-toolbar").Label("tasks-window-toolbar").Style(ui.Style{Width: style.Fill, Height: style.Px(TasksToolbarHeight), NoShrink: true, Padding: style.Pad(0, trailingPad, 0, Space5), Align: style.Center, Gap: Space4, Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder()}).Children(func() {
-		title := locale.T("swmKanbanAllTasks")
-		if p.destination == "automations" {
-			title = locale.T("swmAutomations")
-		} else if p.destination == "attention" {
-			title = locale.T("swmKanbanColNeedsYou")
-		} else if ks.viewFilter == "attention" {
-			title = locale.T("swmKanbanColNeedsYou")
-		} else if p.goalID != "" {
-			for _, goal := range p.board.Goals {
-				if goal.ID == p.goalID {
-					title = goal.Title
-					if title == "" {
-						title = goal.Prompt
-					}
-					break
-				}
-			}
+	viewIdxSig := ui.NewSignal(0)
+	kanbanMu.Lock()
+	if ks.viewMode == config.KanbanViewList {
+		viewIdxSig.Set(1)
+	}
+	kanbanMu.Unlock()
+	ui.Watch(viewIdxSig.Get, func(idx, prev int) {
+		if idx == prev {
+			return
 		}
-		ui.Text(title).Style(ui.Style{MaxLines: 1, FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)})
-		if p.destination == "tasks" {
-			idx := 0
-			if p.viewMode == config.KanbanViewList {
-				idx = 1
-			}
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			if kanbanViewSwitch(&idx).Changed() {
-				kanbanMu.Lock()
-				ks.viewMode = config.KanbanViewKanban
-				if idx == 1 {
-					ks.viewMode = config.KanbanViewList
-				}
-				kanbanMu.Unlock()
-				s.invalidate()
-			}
+		kanbanMu.Lock()
+		ks.viewMode = config.KanbanViewKanban
+		if idx == 1 {
+			ks.viewMode = config.KanbanViewList
 		}
-		query := p.automationSearch
-		if p.destination != "automations" {
-			query = ks.searchText
+		kanbanMu.Unlock()
+		s.invalidate()
+	})
+	ui.Effect(func() {
+		s.track()
+		kanbanMu.Lock()
+		vm := ks.viewMode
+		kanbanMu.Unlock()
+		want := 0
+		if vm == config.KanbanViewList {
+			want = 1
 		}
-		kanbanSearchRow(s, ks, &query)
-		if p.destination == "automations" {
-			renderTasksAutomationCreate(s, p.scopeID)
-		} else if p.destination == "tasks" {
-			kanbanCreateMenu(s, ks)
+		if viewIdxSig.Peek() != want {
+			viewIdxSig.Set(want)
 		}
 	})
+
+	ui.Row().Key("tasks-window-toolbar").Label("tasks-window-toolbar").Style(ui.Style{Width: style.Fill, Height: style.Px(TasksToolbarHeight), NoShrink: true, Padding: style.Pad(0, trailingPad, 0, Space5), Align: style.Center, Gap: Space4, Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder()}).Children(func() {
+		ui.Row().Key("tasks-window-toolbar-title-wrap").Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
+			ui.Dynamic(func() {
+				s.track()
+				data := computeTasksShellViewData(c, s, ks, false)
+				title := tasksWindowToolbarTitle(s, ks, data.p)
+				ui.Text(title).Style(ui.Style{MaxLines: 1, FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)})
+			})
+		})
+		ui.Show(func() bool {
+			s.track()
+			kanbanMu.Lock()
+			dest := ks.destination
+			kanbanMu.Unlock()
+			return dest == "tasks"
+		}, func() {
+			kanbanViewSwitch(viewIdxSig)
+		})
+		kanbanSearchRow(s, ks, searchQuerySig)
+		ui.Show(func() bool {
+			s.track()
+			kanbanMu.Lock()
+			dest := ks.destination
+			kanbanMu.Unlock()
+			return dest == "automations"
+		}, func() {
+			renderTasksAutomationCreate(s, ks)
+		})
+		ui.Show(func() bool {
+			s.track()
+			kanbanMu.Lock()
+			dest := ks.destination
+			kanbanMu.Unlock()
+			return dest == "tasks"
+		}, func() {
+			kanbanCreateMenu(s, ks)
+		})
+	})
+}
+
+func renderTasksWindowHeader(s *chatState, ks *kanbanState, p kanbanModalBodyProps) {
+	q := p.automationSearch
+	if p.destination != "automations" {
+		q = ks.searchText
+	}
+	renderTasksWindowToolbar(s, ks, ui.NewSignal(q))
 }
 
 // kanbanModalBodyProps 汇总看板弹窗内容区需要的只读状态快照。
@@ -370,83 +526,133 @@ type kanbanModalBodyProps struct {
 	interruptTarget  string
 }
 
-func renderTasksAutomationCreate(s *chatState, scopeID string) {
-	c := ui.Current()
+func renderTasksAutomationCreate(s *chatState, ks *kanbanState) {
 	as := getAutomationState(s)
-	// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-	button := Button(ButtonOpts{Text: locale.T("swmTasksNew"), Label: locale.T("swmAutoNewA11y"), Disabled: !automationCanCreate(s), Variant: ButtonPrimary, OnClick: func() {
-		requestNewAutomation(s, scopeID, func(onChosen func(string)) {
-			as.pendingProjectChoice = onChosen
-			as.chooseProjectOpen = true
-			as.projectListState().reset()
-		})
-	}})
-	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-	host := c.Services()
-	appPopover(button, &as.chooseProjectOpen, nil, func() {
-		s.mu.Lock()
-		projects := slices.Clone(s.projects)
-		s.mu.Unlock()
-		items := make([]searchListItem, 0, len(projects))
-		for _, project := range projects {
-			items = append(items, searchListItem{ID: project.ID, Title: project.Name})
+	chooseOpenSig := ui.NewSignal(as.chooseProjectOpen)
+	ui.Watch(chooseOpenSig.Get, func(v, _ bool) {
+		as.chooseProjectOpen = v
+		if !v {
+			as.pendingProjectChoice = nil
 		}
-		popoverCard(ui.Column().Key("tasks-automation-project-menu")).
-			Style(ui.Style{Width: 320, Padding: style.Pad(
-				Space2), Gap: Space1}).
-			Children(func() {
-				searchList(searchListProps{
-					Key:         "tasks-automation-project",
-					Label:       locale.T("swmSearchProjects"),
-					Placeholder: locale.T("swmSelectProjectPlaceholder"),
-					Empty:       locale.T("swmNoMatchingProjects"),
-					Items:       items,
-					State:       as.projectListState(),
-					OnSelect: func(id string) {
-						choose := as.pendingProjectChoice
-						as.pendingProjectChoice = nil
-						as.chooseProjectOpen = false
-						if choose != nil {
-							choose(id)
-						}
-					},
-					OnDismiss: func() {
-						as.chooseProjectOpen = false
-						as.pendingProjectChoice = nil
-						host.Invalidate()
-					},
-					Invalidate: host.Invalidate,
-				})
+	})
+	ui.Effect(func() {
+		s.track()
+		if chooseOpenSig.Peek() != as.chooseProjectOpen {
+			chooseOpenSig.Set(as.chooseProjectOpen)
+		}
+	})
+	button := Button(ButtonOpts{
+		Text:     locale.T("swmTasksNew"),
+		Label:    locale.T("swmAutoNewA11y"),
+		Disabled: func() bool { s.track(); return !automationCanCreate(s) },
+		Variant:  ButtonPrimary,
+		OnClick: func() {
+			kanbanMu.Lock()
+			scopeID := ks.scopeID
+			kanbanMu.Unlock()
+			requestNewAutomation(s, scopeID, func(onChosen func(string)) {
+				as.pendingProjectChoice = onChosen
+				as.chooseProjectOpen = true
+				chooseOpenSig.Set(true)
+				as.projectListState().reset()
 			})
+		},
+	})
+	appPopover(button, chooseOpenSig, nil, func() {
+		ui.Dynamic(func() {
+			s.track()
+			s.mu.Lock()
+			projects := slices.Clone(s.projects)
+			s.mu.Unlock()
+			items := make([]searchListItem, 0, len(projects))
+			for _, project := range projects {
+				items = append(items, searchListItem{ID: project.ID, Title: project.Name})
+			}
+			popoverCard(ui.Column().Key("tasks-automation-project-menu")).
+				Style(ui.Style{Width: 320, Padding: style.Pad(
+					Space2), Gap: Space1}).
+				Children(func() {
+					searchList(searchListProps{
+						Key:         "tasks-automation-project",
+						Label:       locale.T("swmSearchProjects"),
+						Placeholder: locale.T("swmSelectProjectPlaceholder"),
+						Empty:       locale.T("swmNoMatchingProjects"),
+						Items:       items,
+						State:       as.projectListState(),
+						OnSelect: func(id string) {
+							choose := as.pendingProjectChoice
+							as.pendingProjectChoice = nil
+							as.chooseProjectOpen = false
+							chooseOpenSig.Set(false)
+							if choose != nil {
+								choose(id)
+							}
+						},
+						OnDismiss: func() {
+							as.chooseProjectOpen = false
+							as.pendingProjectChoice = nil
+							chooseOpenSig.Set(false)
+							s.invalidate()
+						},
+					})
+				})
+		})
 	})
 }
 
 func kanbanCreateMenu(s *chatState, ks *kanbanState) {
-	ui.Row().Key("kanban-create-menu").Style(ui.Style{Align: style.Center, Gap: Space0}).Children(func() {
-		// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
-		IconButton(IconButtonProps{Icon: IconPlus(), Label: locale.T("swmKanbanNewTask"), OnClick: func() { kanbanNewTaskAction(s) }, Variant: ButtonSecondary})
-		btn := ui.ButtonBase().Key("kanban-create-toggle").Label(locale.T("swmKanbanNewMenuA11y")).Style(ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), Align: style.Center, Justify: style.Center}).OnClick(func() { kanbanMu.Lock(); ks.newMenuOpen = !ks.newMenuOpen; kanbanMu.Unlock(); s.invalidate() })
-		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-		scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-		btn.Scale(scale, scale)
-		btn.Children(func() {
-			ui.Icon(IconChevronDown()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
-		})
+	newMenuOpenSig := ui.NewSignal(false)
+	ui.Watch(newMenuOpenSig.Get, func(v, prev bool) {
+		if v == prev {
+			return
+		}
+		kanbanMu.Lock()
+		ks.newMenuOpen = v
+		kanbanMu.Unlock()
+		s.invalidate()
+	})
+	ui.Effect(func() {
+		s.track()
 		kanbanMu.Lock()
 		open := ks.newMenuOpen
 		kanbanMu.Unlock()
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if open {
-			opened := true
-			anchoredMenu("kanban-create-picker", btn, &opened, func() { kanbanMu.Lock(); ks.newMenuOpen = false; kanbanMu.Unlock(); s.invalidate() }, 180, 220, 200, func() {
-				popoverCard(ui.Column().Key("kanban-create-card").Style(ui.Style{Padding: style.Pad(Space1)}).Children(func() {
-					newGoalLabel := locale.T("swmKanbanNewGoal")
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-					Button(ButtonOpts{Text: newGoalLabel, Label: newGoalLabel, Variant: ButtonGhost, OnClick: func() { kanbanMu.Lock(); ks.newMenuOpen = false; kanbanMu.Unlock(); kanbanNewGoalAction(s) }})
-				}))
-			})
+		if newMenuOpenSig.Peek() != open {
+			newMenuOpenSig.Set(open)
 		}
+	})
+	ui.Row().Key("kanban-create-menu").Style(ui.Style{Align: style.Center, Gap: Space0}).Children(func() {
+		IconButton(IconButtonProps{Icon: IconPlus(), Label: locale.T("swmKanbanNewTask"), OnClick: func() { kanbanNewTaskAction(s) }, Variant: ButtonSecondary})
+		btn := ui.ButtonBase().Key("kanban-create-toggle").Label(locale.T("swmKanbanNewMenuA11y")).
+			Style(composerPressStyle(true).With(ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), Align: style.Center, Justify: style.Center})).
+			OnClick(func() {
+				next := !newMenuOpenSig.Peek()
+				kanbanMu.Lock()
+				ks.newMenuOpen = next
+				kanbanMu.Unlock()
+				newMenuOpenSig.Set(next)
+				s.invalidate()
+			})
+		btn.Children(func() {
+			ui.Icon(IconChevronDown()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+		})
+		anchoredMenu("kanban-create-picker", btn, newMenuOpenSig, func() {
+			kanbanMu.Lock()
+			ks.newMenuOpen = false
+			kanbanMu.Unlock()
+			newMenuOpenSig.Set(false)
+			s.invalidate()
+		}, 180, 220, 200, func() {
+			popoverCard(ui.Column().Key("kanban-create-card").Style(ui.Style{Padding: style.Pad(Space1)}).Children(func() {
+				newGoalLabel := locale.T("swmKanbanNewGoal")
+				Button(ButtonOpts{Text: newGoalLabel, Label: newGoalLabel, Variant: ButtonGhost, OnClick: func() {
+					kanbanMu.Lock()
+					ks.newMenuOpen = false
+					kanbanMu.Unlock()
+					newMenuOpenSig.Set(false)
+					kanbanNewGoalAction(s)
+				}})
+			}))
+		})
 	})
 }
 
@@ -461,7 +667,7 @@ func kanbanNewGoalAction(s *chatState) {
 }
 
 // kanbanViewSwitch 渲染「看板 / 列表」两段切换。
-func kanbanViewSwitch(viewIdx *int) ui.Element {
+func kanbanViewSwitch(viewIdx *ui.Signal[int]) ui.Element {
 	return Segmented("kanban-view-switch", viewIdx, []Segment{
 		{Label: locale.T("swmKanbanViewBoard")},
 		{Label: locale.T("swmKanbanViewList")},
@@ -470,79 +676,63 @@ func kanbanViewSwitch(viewIdx *int) ui.Element {
 
 // kanbanSearchRow 渲染看板自有的小号搜索行：高 24、宽 140、1pt 细边框。
 // 不再用统一搜索框的胶囊外观，避免在头部占宽过多。
-func kanbanSearchRow(s *chatState, ks *kanbanState, query *string) {
-	c := ui.Current()
-	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+func kanbanSearchRow(s *chatState, ks *kanbanState, query *ui.Signal[string]) {
+	var in *ui.TextInputElement
 	row := ui.Row().Key("kanban-search-row").
 		Style(ui.Style{Width: style.Px(TasksSearchWidth), Height: style.Px(
 			ControlSM), Radius: RadiusSM, BorderWidth: Hairline, BorderColor: ThemeOverlay(0.10), Background: ThemeHover(), Padding: style.Pad(
-
-			0, Space3), Gap: Space2, Align: style.Center, MinWidth: style.Px(
-
-			TasksSearchMinWidth)}).Shrink(1)
+			0, Space3), Gap: Space2, Align: style.Center, MinWidth: style.Px(TasksSearchMinWidth)}).
+		OnClick(func() {
+			if in != nil {
+				in.Focus()
+			}
+		})
 
 	row.Children(func() {
 		ui.Icon(IconSearch()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText(), NoShrink: true})
 
-		// TODO(mygo 1.0): a BorderWidth of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own BorderWidth stays
-		in := ui.TextInput(query).Key("kanban-search-input").
+		in = ui.TextInput(query).Placeholder(locale.T("swmKanbanFilterTasksPlaceholder"))
+		in.Key("kanban-search-input").
 			Label(locale.T("swmKanbanFilterTasksA11y")).
-			Placeholder(locale.T("swmKanbanFilterTasksPlaceholder")).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Background: style.Transparent, Padding: style.Pad(
+			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Background: style.Transparent, Padding: style.Pad(0), Grow: 1, MinWidth: style.Px(0)})
 
-				0), Grow: 1, MinWidth: style.Px(
-
-				0)})
-
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
-		if kanbanKeyboardSearchFocus(s, false) || row.Clicked() || c.Shortcut(ui.Cmd, ui.KeyF) {
-			in.Focus()
-		}
-		// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-		if in.Changed() && query != nil {
-			kanbanMu.Lock()
-			if ks.destination == "automations" {
-				ks.automationSearch = *query
-			} else {
-				ks.searchText = *query
+		ui.Shortcut(ui.Cmd, ui.KeyF, func() { in.Focus() })
+		ui.Effect(func() {
+			s.track()
+			if kanbanKeyboardSearchFocus(s, false) {
+				in.Focus()
 			}
-			kanbanMu.Unlock()
-			s.invalidate()
-		}
+		})
 
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if query != nil && *query != "" {
+		ui.Show(func() bool {
+			return query != nil && query.Get() != ""
+		}, func() {
 			clear := ui.ButtonBase().Key("kanban-search-clear").
-				Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), Radius: RadiusSM, Align: style.Center, Justify: style.Center, Cursor: style.CursorPointer}).Label(locale.T("swmClearSearch")).
-				Tooltip(locale.T("swmClearSearch"))
-
-			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-			scale := motionPressScale(clear, "button-press-scale", clear.Pressed())
-			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-			clear.Scale(scale, scale)
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			if clear.Hovered() {
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				clear.Background(ThemeOverlay(0.20))
-			} else {
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				clear.Background(ThemeOverlay(0.10))
-			}
-			clear.OnClick(func() {
-				kanbanMu.Lock()
-				if ks.destination == "automations" {
-					ks.automationSearch = ""
-				} else {
-					ks.searchText = ""
-				}
-				kanbanMu.Unlock()
-				s.invalidate()
-			})
+				Style(composerPressStyle(true).With(ui.Style{
+					Width: style.Px(IconSM), Height: style.Px(IconSM), Radius: RadiusSM,
+					Align: style.Center, Justify: style.Center, Cursor: style.CursorPointer,
+					Background: ThemeOverlay(0.10),
+					Hover:      &ui.Style{Background: ThemeOverlay(0.20)},
+				})).
+				Label(locale.T("swmClearSearch")).
+				Tooltip(locale.T("swmClearSearch")).
+				OnClick(func() {
+					if query != nil {
+						query.Set("")
+					}
+					kanbanMu.Lock()
+					if ks.destination == "automations" {
+						ks.automationSearch = ""
+					} else {
+						ks.searchText = ""
+					}
+					kanbanMu.Unlock()
+					s.invalidate()
+				})
 			clear.Children(func() {
 				ui.Icon(IconX()).Style(ui.Style{Width: style.Px(microIconSize), Height: style.Px(microIconSize), TextColor: ThemeSecondaryText()})
 			})
-		}
+		})
 	})
 }
 
@@ -559,7 +749,6 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 			renderKanbanSelectionBar(s, ks)
 
 			// 1. 版本冲突横幅
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if p.conflict {
 				ui.Row().Key("kanban-conflict-banner").
 					Style(ui.Style{Width: style.Fill, Padding: style.Pad(
@@ -569,7 +758,6 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 							Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeWarning()})
 						ui.Text(locale.T("swmAutoConflictModified")).
 							Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemeWarning(), Grow: 1})
-						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 						Button(ButtonOpts{
 							Text:  locale.T("swmRefresh"),
 							Label: "kanban-conflict-refresh",
@@ -585,10 +773,8 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 			}
 
 			// 2. 自动化视图：直接嵌入现有的自动化工作区
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if p.destination == "automations" {
-				// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-				ui.Column().Key("kanban-automations-embed").Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(0)}).Transition(motionDialog()).Children(func() {
+				ui.Column().Key("kanban-automations-embed").Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(0)}.With(motionDialog())).Children(func() {
 					renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: p.scopeID, SearchText: p.automationSearch, ClearSearch: func() {
 						kanbanMu.Lock()
 						ks.automationSearch = ""
@@ -605,19 +791,16 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 				return
 			}
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if p.errMsg != "" && (len(p.board.Tasks) > 0 || len(p.board.Goals) > 0) {
 				ui.Row().Key("kanban-refresh-error").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
 					ui.Text(locale.T("swmRefreshFailedTitle")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 					retryLabel := locale.T("commonRetry")
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 					Button(ButtonOpts{Text: retryLabel, Label: retryLabel, Variant: ButtonGhost, OnClick: func() { s.loadKanban(p.scopeID) }})
 				})
 			}
 
 			// 3. 目标区域 (Goals)
 			attentionGoals := 0
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if p.viewFilter == "attention" {
 				query := strings.ToLower(strings.TrimSpace(ks.searchText))
 				for _, goal := range p.board.Goals {
@@ -643,7 +826,6 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 					})
 				}
 			}
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, goal := range p.board.Goals {
 				if goal.ID != p.goalID {
 					continue
@@ -653,7 +835,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 				if title == "" {
 					title = goal.Prompt
 				}
-				ui.ButtonBase().Key("kanban-selected-goal-" + goal.ID).Label(locale.T("swmGoalDetailA11y", "title", title)).Style(ui.Style{Width: style.Fill, Height: style.Px(ControlMD), NoShrink: true, Align: style.Center}).Transition(motionCollapse()).OnClick(func() { kanbanMu.Lock(); ks.goalDetailOpen = true; kanbanMu.Unlock(); s.invalidate() }).Children(func() {
+				ui.ButtonBase().Key("kanban-selected-goal-" + goal.ID).Label(locale.T("swmGoalDetailA11y", "title", title)).Style(ui.Style{Width: style.Fill, Height: style.Px(ControlMD), NoShrink: true, Align: style.Center}.With(motionCollapse())).OnClick(func() { kanbanMu.Lock(); ks.goalDetailOpen = true; kanbanMu.Unlock(); s.invalidate() }).Children(func() {
 					ui.Textf("%s · %d/%d", title, goal.Done, goal.Total).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
 				})
 				break
@@ -662,7 +844,6 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 			// 4. 全部项目概览
 
 			// 5. 三态处理与看板五列主体
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if p.loading && len(p.board.Tasks) == 0 && len(p.board.Goals) == 0 {
 				ui.Column().Key("kanban-loading-box").
 					Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Gap: Space3}).
@@ -672,7 +853,6 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 				return
 			}
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if p.errMsg != "" && len(p.board.Tasks) == 0 && len(p.board.Goals) == 0 {
 				ui.Column().Key("kanban-error-box").
 					Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Gap: Space3}).
@@ -682,7 +862,6 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 						ui.Text(p.errMsg).
 							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
 						retryLabel := locale.T("commonRetry")
-						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 						Button(ButtonOpts{
 							Text:  retryLabel,
 							Label: retryLabel,
@@ -698,11 +877,9 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 			s.mu.Lock()
 			hasProjects := len(s.projects) > 0
 			s.mu.Unlock()
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !hasProjects {
 				addProj := locale.T("swmAddProject")
 				ui.Column().Key("kanban-no-projects").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center}).Children(func() {
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 					Button(ButtonOpts{Text: addProj, Label: addProj, Variant: ButtonPrimary, OnClick: s.promptAddProject})
 				})
 				return
@@ -713,12 +890,11 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 					Icon:  IconColumns3(),
 					Title: locale.T("swmKanbanEmptyTitle"),
 					Action: func() {
-						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 						Button(ButtonOpts{
 							Icon:     IconPlus(),
 							Text:     locale.T("swmKanbanNewTask"),
 							Label:    locale.T("swmKanbanEmptyNewTaskA11y"),
-							Disabled: p.projectID == "",
+							Disabled: func() bool { return p.projectID == "" },
 							OnClick: func() {
 								kanbanNewTaskAction(s)
 							},
@@ -740,7 +916,6 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 					Title: locale.T("swmKanbanSearchEmptyTitle"),
 					Action: func() {
 						clearLabel := locale.T("swmClearFilters")
-						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 						Button(ButtonOpts{Text: clearLabel, Label: clearLabel, Variant: ButtonSecondary, OnClick: func() {
 							kanbanMu.Lock()
 							ks.searchText = ""
@@ -766,15 +941,12 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 			}
 			boardWidth := p.boardWidth
 			if boardWidth <= 0 {
-				boardWidth, _ = c.Size()
+				boardWidth = c.Size().Peek().Width
 			}
 			colWidth := kanbanColumnWidthFor(max(0, boardWidth-2*Space5), len(kanbanColumnDefs)-collapsed, collapsed)
-			// TODO(mygo 1.0): ui.ScrollHorizontal is not in 1.0: see docs/ui/migration.md
-			ui.ScrollHorizontal().Key("kanban-columns-row").
-				TrackScroll(&ks.columnsScroll).
-				Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(
-
-					0), Gap: kanbanColumnSpacing}).
+			ui.Row().Key("kanban-columns-row").
+				TrackScroll(ensureScrollState(&ks.columnsScroll)).
+				Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(0), Gap: kanbanColumnSpacing, Overflow: style.ScrollX}).
 				Children(func() {
 					for _, colDef := range kanbanColumnDefs {
 						colDefVal := colDef
@@ -811,7 +983,7 @@ func renderKanbanOriginFilterBar(s *chatState, ks *kanbanState, originFilter str
 					Text:        opt.label,
 					Size:        ControlSM,
 					Interactive: true,
-					Selected:    originFilter == opt.value,
+					Selected:    func() bool { return originFilter == opt.value },
 					OnClick: func() {
 						kanbanMu.Lock()
 						ks.originFilter = opt.value

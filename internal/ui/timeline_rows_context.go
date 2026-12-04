@@ -66,10 +66,8 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 			turnDur = d
 		}
 	}
-	return flashTimelineRow(s, item, ui.Row().Key("timeline-row-"+item.id).
-		Style(ui.Style{Width: style.Fill, Justify: style.Center, Padding: style.Pad(
-
-			topGap, 0, 0, 0)}).
+	return ui.Row().Key("timeline-row-" + item.id).
+		Style(flashTimelineRowStyle(s, item, ui.Style{Width: style.Fill, Justify: style.Center, Padding: style.Pad(topGap, 0, 0, 0)})).
 		Children(func() {
 			ui.Column().Key("timeline-col-" + item.id).Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), Padding: style.Pad(0, colPadX)}).Children(func() {
 				switch item.kind {
@@ -131,30 +129,100 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 					}
 				}
 			})
-		}))
+		})
+}
+
+// flashTimelineRowStyle 返回带跳转高亮状态的响应式行样式，保留调用方的布局字段。
+func flashTimelineRowStyle(s *chatState, item timelineItem, base ui.Style) func() ui.Style {
+	type flashSnap struct {
+		hit bool
+		seq uint64
+	}
+	readSnap := func() flashSnap {
+		if s != nil {
+			s.track()
+			s.mu.Lock()
+			flashID, flashSeq := s.flashMessageID, s.flashSeq
+			s.mu.Unlock()
+			return flashSnap{hit: flashID != "" && timelineItemContainsMessageID(item, flashID), seq: flashSeq}
+		}
+		return flashSnap{}
+	}
+	var lastSeq uint64
+	var anim *ui.Animated
+	return func() ui.Style {
+		snap := readSnap()
+		if !snap.hit {
+			anim = nil
+			lastSeq = 0
+			return base
+		}
+		if reduceMotionPeek() {
+			st := base
+			st.Background = ThemeAccent().Alpha(0.14)
+			st.BorderWidth = 2
+			st.BorderColor = ThemeAccent().Alpha(0.5)
+			return st
+		}
+		if anim == nil || snap.seq != lastSeq {
+			lastSeq = snap.seq
+			anim = ui.Keyframes([]ui.Keyframe{
+				{Value: 1},
+				{At: 80 * time.Millisecond, Value: 1},
+				{At: jumpFlashDuration, Value: 0, Ease: motionEaseStandard},
+			})
+		}
+		k := anim.Get()
+		st := base
+		st.Background = ThemeAccent().Alpha(0.14 * k)
+		st.BorderWidth = 2
+		st.BorderColor = ThemeAccent().Alpha(0.5 * k)
+		return st
+	}
 }
 
 // flashTimelineRow 给跳转落点所在行加上淡出高亮：背景用强调色的 14% 透明度、2pt 描边用 50%，
 // 1.4s 内淡到透明；动画 key 带跳转序号，连续两次跳转时从头重播。减少动效时直接给静态高亮，
 // 直到 flashMessageID 被清除后自然消失。未命中目标时原样返回。
 func flashTimelineRow(s *chatState, item timelineItem, row ui.Element) ui.Element {
-	s.mu.Lock()
-	flashID, flashSeq := s.flashMessageID, s.flashSeq
-	s.mu.Unlock()
-	if flashID == "" || !timelineItemContainsMessageID(item, flashID) {
-		return row
-	}
-	if reduceMotion() {
-		return row.Background(ThemeAccent().Alpha(0.14)).
-			Border(2, ThemeAccent().Alpha(0.5))
-	}
-	k := row.Keyframes(fmt.Sprintf("jump-flash-%d", flashSeq), []ui.Keyframe{
-		{Value: 1},
-		{At: 80 * time.Millisecond, Value: 1},
-		{At: jumpFlashDuration, Value: 0, Ease: motionEaseStandard},
+	var lastSeq uint64
+	var anim *ui.Animated
+	row.Draw(func(p *ui.Painter, r ui.Rect) {
+		if s == nil {
+			return
+		}
+		s.mu.Lock()
+		flashID, flashSeq := s.flashMessageID, s.flashSeq
+		s.mu.Unlock()
+		if flashID == "" || !timelineItemContainsMessageID(item, flashID) {
+			anim = nil
+			lastSeq = 0
+			return
+		}
+		var k float32 = 1
+		if !reduceMotionPeek() {
+			if anim == nil || flashSeq != lastSeq {
+				lastSeq = flashSeq
+				anim = ui.Keyframes([]ui.Keyframe{
+					{Value: 1},
+					{At: 80 * time.Millisecond, Value: 1},
+					{At: jumpFlashDuration, Value: 0, Ease: motionEaseStandard},
+				})
+			}
+			k = anim.Get()
+		}
+		if k > 0 {
+			p.Fill(r, ThemeAccent().Alpha(0.14*k), 0)
+			p.Border(r, ThemeAccent().Alpha(0.5*k), 2, 0)
+		}
 	})
-	return row.Background(ThemeAccent().Alpha(0.14*k)).
-		Border(2, ThemeAccent().Alpha(0.5*k))
+	if s != nil {
+		ui.Effect(func() {
+			s.track()
+			row.Repaint()
+		})
+	}
+	return row
 }
 
 // turnEndDuration 从界面现有的字段推导本回合生成时长：回合完成时间减去本回合用户消息的发送时间。
@@ -242,25 +310,29 @@ func renderForwardedContextRow(s *chatState, item timelineItem) {
 	}
 	ui.Column().Key(item.id + "-context").Style(ui.Style{Width: style.Fill, Gap: turnGap}).Children(func() {
 		ui.Column().Key(item.id + "-history").Style(ui.Style{Width: style.Fill, Opacity: style.Frac(0.7), Gap: turnGap}).Selectable().Children(func() {
-			expanded := s.forwardedContextExpanded(item.threadID, false)
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			expandedFn := func() bool {
+				if s != nil {
+					s.track()
+				}
+				return s.forwardedContextExpanded(item.threadID, false)
+			}
 			if count > 0 {
 				label := locale.T("tlEarlierCount", "count", count)
-				btn := ui.ButtonBase().Key(item.id + "-earlier").Label(label).Style(ui.Style{Cursor: style.CursorPointer, Padding: style.Pad(Space1, Space2), Radius: RadiusSM})
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-				if btn.Hovered() {
-					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					btn.Background(ThemeHover())
-				}
+				btn := ui.ButtonBase().Key(item.id + "-earlier").Label(label).Style(ui.Style{
+					Cursor:  style.CursorPointer,
+					Padding: style.Pad(Space1, Space2),
+					Radius:  RadiusSM,
+					Hover:   &ui.Style{Background: ThemeHover()},
+				})
 				btn.OnClick(func() {
 					s.toggleForwardedContext(item.threadID, false)
 				})
 				btn.Children(func() {
-					icon := IconChevronRight()
-					if expanded {
-						icon = IconChevronDown()
-					}
-					ui.Icon(icon).Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()})
+					ui.Show(expandedFn, func() {
+						ui.Icon(IconChevronDown()).Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()})
+					}, func() {
+						ui.Icon(IconChevronRight()).Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()})
+					})
 					ui.Text(label).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}).Unselectable()
 				})
 			}
@@ -269,9 +341,8 @@ func renderForwardedContextRow(s *chatState, item timelineItem) {
 					renderForwardedTurn(s, fmt.Sprintf("%s-earlier-%d", item.id, i), turn)
 				}
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if count > 0 {
-				motionUnfoldBody(item.id+"-earlier-body", expanded, func() {
+				motionUnfoldBody(item.id+"-earlier-body", expandedFn, func() {
 					ui.Column().Key(item.id + "-earlier-turns").Style(ui.Style{Width: style.Fill, Gap: turnGap}).Children(renderEarlier)
 				})
 			} else {
@@ -286,8 +357,6 @@ func renderForwardedContextRow(s *chatState, item timelineItem) {
 }
 
 func renderForwardedTurn(s *chatState, key string, turn forwardedTurn) {
-	c := ui.Current()
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch turn.Role {
 	case "user":
 		ui.Row().Key(key).Style(ui.Style{Width: style.Fill, Justify: style.End}).Children(func() {
@@ -296,8 +365,7 @@ func renderForwardedTurn(s *chatState, key string, turn forwardedTurn) {
 			})
 		})
 	case "assistant":
-		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		markdown.View(c.Key(key), turn.Text, &s.mdStaticOpts)
+		markdown.View(turn.Text, &s.mdStaticOpts).Key(key)
 	case "omitted":
 		ui.Row().Key(key).Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).Children(func() {
 			ui.Box().Key(key + "-left").Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeDivider()})
@@ -322,20 +390,17 @@ func renderForwardedOriginRow(s *chatState, key string, info continuationStartIn
 				text.Tooltip(info.SourceTitle)
 			}
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if info.TargetThreadID == "" {
 			ui.Row().Key(key + "-origin-label").Style(ui.Style{Gap: Space2, Align: style.Center, Padding: style.Pad(Space0, Space1)}).Children(content)
 		} else {
-			btn := ui.ButtonBase().Key(key + "-origin-link").Label(label).Style(ui.Style{Cursor: style.CursorPointer, Padding: style.Pad(Space0, Space1), Radius: RadiusSM})
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			if btn.Hovered() {
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				btn.Background(ThemeHover())
-			}
-			btn.OnClick(func() {
+			ui.ButtonBase().Key(key + "-origin-link").Label(label).Style(ui.Style{
+				Cursor:  style.CursorPointer,
+				Padding: style.Pad(Space0, Space1),
+				Radius:  RadiusSM,
+				Hover:   &ui.Style{Background: ThemeHover()},
+			}).OnClick(func() {
 				s.headerSelectThread(info.TargetThreadID)
-			})
-			btn.Children(content)
+			}).Children(content)
 		}
 		ui.Box().Key(key + "-origin-right").Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeDivider()})
 	})
@@ -351,34 +416,30 @@ func renderForkOriginRow(s *chatState, item timelineItem) {
 	}
 	label := locale.T("tlForkedFromTitle", "title", title)
 	ui.Row().Key(item.id + "-row").
-		Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3, Margin: style.Pad(
-
-			0, 0, 10, 0)}).
+		Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3, Margin: style.Pad(0, 0, 10, 0)}).
 		Children(func() {
 			ui.Box().Key(item.id + "-line-left").Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeDivider()})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if missing {
 				ui.Row().Key(item.id + "-label").Style(ui.Style{Gap: Space2, Align: style.Center, Padding: style.Pad(Space0, Space1)}).Children(func() {
 					ui.Icon(IconGitBranch()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeSecondaryText()})
 					ui.Text(label).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
 				})
 			} else {
-				btn := ui.ButtonBase().Key(item.id + "-link").
+				ui.ButtonBase().Key(item.id + "-link").
 					Label(label).
-					Style(ui.Style{Cursor: style.CursorPointer, Padding: style.Pad(
-						Space0, Space1), Radius: RadiusSM})
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-				if btn.Hovered() {
-					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					btn.Background(ThemeHover())
-				}
-				btn.OnClick(func() {
-					s.headerSelectThread(sourceThreadID)
-				})
-				btn.Children(func() {
-					ui.Icon(IconGitBranch()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeAccent()})
-					ui.Text(label).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeAccent(), MaxLines: 1})
-				})
+					Style(ui.Style{
+						Cursor:  style.CursorPointer,
+						Padding: style.Pad(Space0, Space1),
+						Radius:  RadiusSM,
+						Hover:   &ui.Style{Background: ThemeHover()},
+					}).
+					OnClick(func() {
+						s.headerSelectThread(sourceThreadID)
+					}).
+					Children(func() {
+						ui.Icon(IconGitBranch()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeAccent()})
+						ui.Text(label).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeAccent(), MaxLines: 1})
+					})
 			}
 			ui.Box().Key(item.id + "-line-right").Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeDivider()})
 		})
@@ -407,30 +468,35 @@ func renderTimelinePlanCard(s *chatState, plan resolvedPlan, pending bool) {
 	if id == "" {
 		id = fmt.Sprintf("plan-%d", plan.Time.UnixNano())
 	}
-	s.mu.Lock()
-	collapsed, known := s.collapsedPlans[id]
-	if !known {
-		collapsed = true
+	collapsedFn := func() bool {
+		if pending {
+			return false
+		}
+		if s != nil {
+			s.track()
+		}
+		s.mu.Lock()
+		v := s.collapsedPlans[id]
+		s.mu.Unlock()
+		return v
 	}
-	s.mu.Unlock()
 	key := "resolved-plan-" + id
 	if pending {
 		key = pendingPlanCardID(id)
-		collapsed = false
 	}
-	ui.Column().Key(key).Style(ui.Style{Radius: RadiusXL, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Padding: style.Pad(
-		Space4), Gap: Space3, MaxWidth: style.Px(
-
-		timelineContentMaxWidth(s))}).Children(func() {
-		header := ui.Row().Key(key + "-header").Style(ui.Style{Gap: Space3, Align: style.Center, Width: style.Fill})
+	ui.Column().Key(key).Style(ui.Style{Radius: RadiusXL, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Padding: style.Pad(Space4), Gap: Space3, MaxWidth: style.Px(timelineContentMaxWidth(s))}).Children(func() {
+		headerStyle := ui.Style{Gap: Space3, Align: style.Center, Width: style.Fill}
 		if !pending {
-			// TODO(mygo 1.0): .Cursor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			header.Cursor(style.CursorPointer).OnClick(func() {
+			headerStyle.Cursor = style.CursorPointer
+		}
+		header := ui.Row().Key(key + "-header").Style(headerStyle)
+		if !pending {
+			header.OnClick(func() {
 				s.mu.Lock()
 				if s.collapsedPlans == nil {
 					s.collapsedPlans = make(map[string]bool)
 				}
-				s.collapsedPlans[id] = !collapsed
+				s.collapsedPlans[id] = !s.collapsedPlans[id]
 				s.mu.Unlock()
 				s.holdChatPlace()
 				s.invalidate()
@@ -438,7 +504,6 @@ func renderTimelinePlanCard(s *chatState, plan resolvedPlan, pending bool) {
 		}
 		header.Children(func() {
 			ui.Icon(IconClipboardList()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeAccent()})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !pending {
 				status := locale.T("tlPlanRejected")
 				if plan.Approved {
@@ -446,29 +511,24 @@ func renderTimelinePlanCard(s *chatState, plan resolvedPlan, pending bool) {
 				}
 				ui.Text(status).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText(), NoShrink: true})
 			}
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			ui.Text(planTitle(plan.Plan)).Style(ui.Style{FontWeight: style.Bold, FontSize: scaledFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1}).Shrink(1)
+			ui.Text(planTitle(plan.Plan)).Style(ui.Style{FontWeight: style.Bold, FontSize: scaledFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1})
 			ui.Spacer()
 			renderPlanCopyButton(key+"-copy", plan.Plan)
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if !collapsed {
-			// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-			body := ui.Column().Key(key + "-body").Style(ui.Style{Width: style.Fill, Gap: Space3}).
-				Transition(motionCollapse()).Selectable()
+		ui.Show(func() bool { return !collapsedFn() }, func() {
+			body := ui.Column().Key(key + "-body").Style(ui.Style{Width: style.Fill, Gap: Space3}.With(motionCollapse())).Selectable()
 			body = body.ContextMenu(messageContextMenuWithSelection(s, Message{Role: "assistant", Text: plan.Plan}, func() []ui.SelectedText {
 				return body.SelectedTexts()
 			}))
 			body.Children(func() {
 				renderPlanMarkdown(s, key+"-markdown", plan.Plan, 0)
 				if !pending && !plan.Approved && plan.Feedback != "" {
-					// TODO(mygo 1.0): .BorderStartWidth is not in 1.0: see docs/ui/migration.md
-					ui.Row().Key(key + "-feedback").BorderStartWidth(Space1).Style(ui.Style{BorderColor: ThemeBorder(), Padding: style.Pad(0, Space3)}).Children(func() {
+					ui.Row().Key(key + "-feedback").Style(ui.Style{Borders: style.Pad(0, 0, 0, Space1), BorderColor: ThemeBorder(), Padding: style.Pad(0, Space3)}).Children(func() {
 						ui.Text(plan.Feedback).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText()}).Selectable()
 					})
 				}
 			})
-		}
+		})
 	})
 }
 
@@ -825,8 +885,8 @@ func renderContinuationContextCard(s *chatState, info continuationStartInfo) boo
 // renderOpenOriginalThreadButton 渲染「打开原会话」按钮：点击切回来源会话。
 func renderOpenOriginalThreadButton(s *chatState, key, targetThreadID string) {
 	ui.Row().Key(key + "-actions").Style(ui.Style{Margin: style.Pad(2, 0, 0, 0)}).Children(func() {
-		// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 		Button(ButtonOpts{
+			Key:     key + "-open-original-btn",
 			Text:    locale.T("tlOpenOriginalChat"),
 			Variant: ButtonSecondary,
 			Size:    ControlMD,
@@ -874,24 +934,27 @@ func renderTerminalOriginCard(s *chatState, threadID string) bool {
 		meta = locale.T("cmpTerminalOriginBranchMeta", "agent", agentName)
 	}
 
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
 	ui.Column().Key("terminal-origin-card").
-		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
-			continuationStartCardMaxWidth), AlignSelf: style.Center, Align: style.Start, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusXL, Padding: style.Pad(
-
-			Space5), Gap: Space2, Margin: style.Pad(
-
-			0, 0, Space6, 0)}).
-		Transition(motionListItem()).
+		Style(ui.Style{
+			Width:       style.Fill,
+			MaxWidth:    style.Px(continuationStartCardMaxWidth),
+			AlignSelf:   style.Center,
+			Align:       style.Start,
+			Background:  ThemeSurface(),
+			BorderWidth: Hairline,
+			BorderColor: ThemeBorder(),
+			Radius:      RadiusXL,
+			Padding:     style.Pad(Space5),
+			Gap:         Space2,
+			Margin:      style.Pad(0, 0, Space6, 0),
+		}.With(motionListItem())).
 		Children(func() {
 			ui.Row().Key("terminal-origin-header").
 				Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).
 				Children(func() {
 					ui.Icon(icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeAccent()})
 					origin := ui.Text(label).
-						Style(ui.Style{Grow: 1, FontSize: scaledFont(TypeBody), FontWeight: style.Weight(
-
-							weightFor(500)), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"})
+						Style(ui.Style{Grow: 1, FontSize: scaledFont(TypeBody), FontWeight: style.Weight(weightFor(500)), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"})
 					origin.Tooltip(title)
 				})
 
@@ -902,12 +965,9 @@ func renderTerminalOriginCard(s *chatState, threadID string) bool {
 						Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 				})
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(previewTurns) > 0 {
 				ui.Column().Key("terminal-origin-preview-" + threadID).
-					Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-						0, 0, 0, Space7), Gap: Space2}).
-					Transition(motionListItem()).
+					Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, 0, 0, Space7), Gap: Space2}.With(motionListItem())).
 					Children(func() {
 						for _, turn := range previewTurns {
 							fontSize := scaledFont(TypeFootnote)
@@ -939,7 +999,6 @@ func renderHostEventCard(s *chatState, m Message) ui.Element {
 		Children(func() {
 			ui.Row().Key("msg-host-event-meta-" + m.ID).Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
 				ui.Icon(IconSparkles()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeSecondaryText().Alpha(0.7)})
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if at, ok := messageTime(m); ok {
 					ui.Text(formatRelativeTime(at)).
 						Style(ui.Style{FontSize: scaledFont(FontSizeRelativeTime), TextColor: ThemeSecondaryText().Alpha(0.85)})

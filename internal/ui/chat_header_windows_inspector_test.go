@@ -36,7 +36,7 @@ func TestChatHeaderActionsStayTopRightWithInspectorOnWindows(t *testing.T) {
 		})
 		tt.Advance(time.Second)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("右栏关闭动画结束后不应再请求下一帧")
 		}
 
@@ -59,7 +59,7 @@ func TestChatHeaderActionsStayTopRightWithInspectorOnWindows(t *testing.T) {
 		})
 		tt.Advance(DurSheet + 100*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("右栏打开动画结束后不应再请求下一帧")
 		}
 
@@ -135,7 +135,7 @@ func TestChatHeaderActionsStayTopRightWithInspectorOnWindows(t *testing.T) {
 		toggleInspector(s)
 		tt.Advance(DurSheet + 100*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("关闭右栏动画结束后不应再请求下一帧")
 		}
 		if _, ok := tt.Find("文件"); ok {
@@ -153,7 +153,8 @@ func TestChatHeaderActionsStayTopRightWithInspectorOnWindows(t *testing.T) {
 		s.mu.Lock()
 		s.sidebarCollapsed = true
 		s.mu.Unlock()
-		tt.SetSize(1000, 700)
+		s.invalidate()
+		tt.Resize(1000, 700)
 		tt.SetTitleBar(ui.TitleBar{Height: HeaderHeight, Right: trailing})
 		if err := tt.Click("右栏"); err != nil {
 			t.Fatalf("窄窗点击右栏按钮失败: %v", err)
@@ -164,7 +165,7 @@ func TestChatHeaderActionsStayTopRightWithInspectorOnWindows(t *testing.T) {
 		})
 		tt.Advance(DurSheet + 100*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("窄窗右栏动画结束后不应再请求下一帧")
 		}
 		narrowOpenIn, ok := tt.Find("在其它应用中打开")
@@ -190,7 +191,7 @@ func TestChatHeaderActionsStayTopRightWithInspectorOnWindows(t *testing.T) {
 		}
 		tt.Advance(DurSheet + 100*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("再次关闭右栏动画结束后不应再请求下一帧")
 		}
 		if _, ok := tt.Find("文件"); ok {
@@ -222,7 +223,7 @@ func TestChatHeaderActionsStayTopRightWithInspectorOnWindows(t *testing.T) {
 		})
 		tt.Advance(DurSheet + 100*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("macOS 右栏动画结束后不应再请求下一帧")
 		}
 

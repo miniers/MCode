@@ -274,14 +274,14 @@ func TestTimelineTurnWork_RunningTimerTicksWithoutMessages(t *testing.T) {
 					item = timelineItem{kind: timelineItemTurnWork, id: turnWorkFoldID("u1"), turnIndex: 1, workRunning: true, workStartedAt: start}
 				}
 				renderTurnWorkItem(s, item, TokenUsage{}, false)
-			}, 900, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			}, 900, 300, ui.TesterOptions{ReduceMotion: reduced})
 			assertTick := func(secs int) {
 				t.Helper()
 				label := fmt.Sprintf("已处理 %ds", secs)
 				if !hasExactText(tt, label) {
 					t.Fatalf("应显示 %q: %v", label, tt.Texts())
 				}
-				info, ok := tt.Access(label)
+				info, ok := tt.AccessNamed(label)
 				if !ok || info.Description != "本回合"+label {
 					t.Fatalf("Tooltip 应为 本回合%s，got %+v found=%v", label, info, ok)
 				}

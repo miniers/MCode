@@ -319,178 +319,273 @@ func formatIntervalMinutesText(seconds int) string {
 }
 
 func renderAutomationScheduleFields(s *chatState, as *automationState) {
+	scheduleTypeLabel := func(k string) string {
+		for _, opt := range scheduleTypeOptions {
+			if opt.key == k {
+				return locale.T(opt.labelKey)
+			}
+		}
+		return locale.T("swmAutoSchedTypeInterval")
+	}
+	typeLabels := make([]string, len(scheduleTypeOptions))
+	for i, opt := range scheduleTypeOptions {
+		typeLabels[i] = locale.T(opt.labelKey)
+	}
+	if as.intervalUnit == "" {
+		as.intervalUnit = "m"
+	}
+
+	typeSig := ui.NewSignal(scheduleTypeLabel(as.scheduleType))
+	intervalSig := ui.NewSignal(as.intervalInput)
+	unitSig := ui.NewSignal(automationIntervalUnitLabel(as.intervalUnit))
+	timeSig := ui.NewSignal(as.timeOfDay)
+
+	dayLabelFor := func(day int) string {
+		for _, opt := range dayOfWeekOptions {
+			if opt.day == day {
+				return locale.T(opt.labelKey)
+			}
+		}
+		return locale.T("swmWeekdayFull1")
+	}
+	dayLabels := make([]string, len(dayOfWeekOptions))
+	for i, opt := range dayOfWeekOptions {
+		dayLabels[i] = locale.T(opt.labelKey)
+	}
+	daySig := ui.NewSignal(dayLabelFor(as.dayOfWeek))
+	cronSig := ui.NewSignal(as.cronExpr)
+	onceSig := ui.NewSignal(as.onceDateStr)
+	tzSig := ui.NewSignal(as.timezone)
+
+	refreshPreview := func() {
+		as.updateSchedulePreview(s)
+		s.invalidate()
+	}
+
+	ui.Watch(typeSig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		for _, opt := range scheduleTypeOptions {
+			if locale.T(opt.labelKey) == v {
+				as.switchScheduleType(opt.key)
+				break
+			}
+		}
+		as.formErr = ""
+		refreshPreview()
+	})
+	ui.Watch(intervalSig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		as.intervalInput = v
+		refreshPreview()
+	})
+	ui.Watch(unitSig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		as.intervalUnit = automationIntervalUnitKey(v)
+		refreshPreview()
+	})
+	ui.Watch(timeSig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		as.timeOfDay = v
+		refreshPreview()
+	})
+	ui.Watch(daySig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		for _, opt := range dayOfWeekOptions {
+			if locale.T(opt.labelKey) == v {
+				as.dayOfWeek = opt.day
+				break
+			}
+		}
+		refreshPreview()
+	})
+	ui.Watch(cronSig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		as.cronExpr = v
+		refreshPreview()
+	})
+	ui.Watch(onceSig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		as.onceDateStr = v
+		refreshPreview()
+	})
+	ui.Watch(tzSig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		as.timezone = v
+		refreshPreview()
+	})
+
+	ui.Effect(func() {
+		s.track()
+		if want := scheduleTypeLabel(as.scheduleType); typeSig.Peek() != want {
+			typeSig.Set(want)
+		}
+		if intervalSig.Peek() != as.intervalInput {
+			intervalSig.Set(as.intervalInput)
+		}
+		if as.intervalUnit == "" {
+			as.intervalUnit = "m"
+		}
+		if want := automationIntervalUnitLabel(as.intervalUnit); unitSig.Peek() != want {
+			unitSig.Set(want)
+		}
+		if timeSig.Peek() != as.timeOfDay {
+			timeSig.Set(as.timeOfDay)
+		}
+		if want := dayLabelFor(as.dayOfWeek); daySig.Peek() != want {
+			daySig.Set(want)
+		}
+		if cronSig.Peek() != as.cronExpr {
+			cronSig.Set(as.cronExpr)
+		}
+		if onceSig.Peek() != as.onceDateStr {
+			onceSig.Set(as.onceDateStr)
+		}
+		if tzSig.Peek() != as.timezone {
+			tzSig.Set(as.timezone)
+		}
+	})
+
+	schedErrText := func(key string) {
+		ui.Dynamic(func() {
+			s.track()
+			if msg := as.scheduleErrors[key]; msg != "" {
+				ui.Text(msg).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
+			}
+		})
+	}
+
 	// 调度类型选择
 	ui.Row().Key("form-sched-type-group").
 		Style(ui.Style{Width: style.Fill, Wrap: true, Gap: Space2}).
 		Children(func() {
-			typeLabels := make([]string, len(scheduleTypeOptions))
-			curType := locale.T("swmAutoSchedTypeInterval")
-			for i, opt := range scheduleTypeOptions {
-				typeLabels[i] = locale.T(opt.labelKey)
-				if opt.key == as.scheduleType {
-					curType = typeLabels[i]
-				}
-			}
-			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep curType in a *ui.Signal and pass it
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if ui.Select(&curType, typeLabels).Key("automation-sched-type-select").Label(locale.T("swmAutoSchedTypeA11y")).Style(ui.Style{MinWidth: 150}).Changed() {
-				for _, opt := range scheduleTypeOptions {
-					if locale.T(opt.labelKey) == curType {
-						as.switchScheduleType(opt.key)
-						break
-					}
-				}
-				as.formErr = ""
-				s.invalidate()
-			}
+			ui.Select(typeSig, typeLabels).Key("automation-sched-type-select").Label(locale.T("swmAutoSchedTypeA11y")).Style(ui.Style{MinWidth: 150})
 			ui.Column().Key("form-sched-params").
 				Children(func() {
-					// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					switch as.scheduleType {
-					case "interval":
+					ui.Show(func() bool { s.track(); return as.scheduleType == "interval" }, func() {
 						ui.Column().Key("sched-interval-group").
 							Style(ui.Style{Gap: Space1}).
 							Children(func() {
 								ui.Row().Key("automation-interval-row").Style(ui.Style{Wrap: true, Gap: Space2}).Children(func() {
-									// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep as.intervalInput in a *ui.Signal and pass it
-									ui.TextInput(&as.intervalInput).Key("automation-interval-input").Label(locale.T("swmAutoIntervalA11y")).Style(ui.Style{Width: 110})
-									if as.intervalUnit == "" {
-										as.intervalUnit = "m"
-									}
-									unitLabel := automationIntervalUnitLabel(as.intervalUnit)
-									// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep unitLabel in a *ui.Signal and pass it
-									// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-									if ui.Select(&unitLabel, []string{locale.T("swmAutoUnitSeconds"), locale.T("swmAutoUnitMinutes"), locale.T("swmAutoUnitHours")}).Key("automation-interval-unit").Label(locale.T("swmAutoIntervalUnitA11y")).Style(ui.Style{MinWidth: 100}).Changed() {
-										as.intervalUnit = automationIntervalUnitKey(unitLabel)
-									}
+									ui.TextInput(intervalSig).Key("automation-interval-input").Label(locale.T("swmAutoIntervalA11y")).Style(ui.Style{Width: 110})
+									ui.Select(unitSig, []string{locale.T("swmAutoUnitSeconds"), locale.T("swmAutoUnitMinutes"), locale.T("swmAutoUnitHours")}).Key("automation-interval-unit").Label(locale.T("swmAutoIntervalUnitA11y")).Style(ui.Style{MinWidth: 100})
 								})
-								if msg := as.scheduleErrors["interval"]; msg != "" {
-									ui.Text(msg).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
-								}
+								schedErrText("interval")
 							})
+					})
 
-					case "daily", "weekdays":
+					ui.Show(func() bool { s.track(); return as.scheduleType == "daily" || as.scheduleType == "weekdays" }, func() {
 						ui.Column().Key("sched-time-group").
 							Style(ui.Style{Width: 150, Gap: Space1}).
 							Children(func() {
-								// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep as.timeOfDay in a *ui.Signal and pass it
-								ui.TextInput(&as.timeOfDay).Key("automation-time-input").
+								ui.TextInput(timeSig).
 									Placeholder(locale.T("swmAutoTimePlaceholder")).
+									Key("automation-time-input").
 									Label("automation-time-input").
 									Style(ui.Style{Width: style.Fill})
-								if msg := as.scheduleErrors["time"]; msg != "" {
-									ui.Text(msg).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
-								}
+								schedErrText("time")
 							})
+					})
 
-					case "weekly":
+					ui.Show(func() bool { s.track(); return as.scheduleType == "weekly" }, func() {
 						ui.Row().Key("sched-weekly-group").
 							Style(ui.Style{Wrap: true, Gap: Space2}).
 							Children(func() {
 								ui.Column().Key("sched-weekly-day-group").
 									Style(ui.Style{Gap: Space1}).
 									Children(func() {
-										labels := make([]string, len(dayOfWeekOptions))
-										day := locale.T("swmWeekdayFull1")
-										for i, opt := range dayOfWeekOptions {
-											labels[i] = locale.T(opt.labelKey)
-											if opt.day == as.dayOfWeek {
-												day = labels[i]
-											}
-										}
-										// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep day in a *ui.Signal and pass it
-										// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-										if ui.Select(&day, labels).Key("automation-sched-day").Label(locale.T("swmAutoDayA11y")).Style(ui.Style{MinWidth: 110}).Changed() {
-											for _, opt := range dayOfWeekOptions {
-												if locale.T(opt.labelKey) == day {
-													as.dayOfWeek = opt.day
-													break
-												}
-											}
-										}
+										ui.Select(daySig, dayLabels).Key("automation-sched-day").Label(locale.T("swmAutoDayA11y")).Style(ui.Style{MinWidth: 110})
 									})
 
 								ui.Column().Key("sched-weekly-time-group").
 									Style(ui.Style{Width: 120, Gap: Space1}).
 									Children(func() {
-										// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep as.timeOfDay in a *ui.Signal and pass it
-										ui.TextInput(&as.timeOfDay).Key("automation-time-input").
+										ui.TextInput(timeSig).
 											Placeholder(locale.T("swmAutoWeeklyTimePlaceholder")).
+											Key("automation-time-input").
 											Label("automation-time-input").
 											Style(ui.Style{Width: style.Fill})
-										if msg := as.scheduleErrors["time"]; msg != "" {
-											ui.Text(msg).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
-										}
+										schedErrText("time")
 									})
 							})
+					})
 
-					case "cron":
+					ui.Show(func() bool { s.track(); return as.scheduleType == "cron" }, func() {
 						ui.Column().Key("sched-cron-group").
 							Style(ui.Style{Width: 210, Gap: Space1}).
 							Children(func() {
-								// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep as.cronExpr in a *ui.Signal and pass it
-								ui.TextInput(&as.cronExpr).Key("automation-cron-input").
+								ui.TextInput(cronSig).
 									Placeholder(locale.T("swmAutoCronPlaceholder")).
+									Key("automation-cron-input").
 									Label("automation-cron-input").
 									Style(ui.Style{Width: style.Fill})
-								if msg := as.scheduleErrors["cron"]; msg != "" {
-									ui.Text(msg).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
-								}
+								schedErrText("cron")
 							})
+					})
 
-					case "once":
+					ui.Show(func() bool { s.track(); return as.scheduleType == "once" }, func() {
 						ui.Column().Key("sched-once-group").
 							Style(ui.Style{Width: 200, Gap: Space1}).
 							Children(func() {
-								// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep as.onceDateStr in a *ui.Signal and pass it
-								ui.TextInput(&as.onceDateStr).Key("automation-once-input").
+								ui.TextInput(onceSig).
 									Placeholder(locale.T("swmAutoOncePlaceholder")).
+									Key("automation-once-input").
 									Label("automation-once-input").
 									Style(ui.Style{Width: style.Fill})
-								if msg := as.scheduleErrors["once"]; msg != "" {
-									ui.Text(msg).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
-								}
+								schedErrText("once")
 							})
-					}
+					})
 				})
 		})
 	ui.Row().Key("automation-timezone-row").Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
 		ui.Text(locale.T("swmAutoTimezone")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep as.timezone in a *ui.Signal and pass it
-		ui.TextInput(&as.timezone).Key("automation-timezone-input").Label(locale.T("swmAutoTimezone")).Placeholder(locale.T("swmAutoTimezonePlaceholder")).Style(ui.Style{Grow: 1})
+		ui.TextInput(tzSig).Placeholder(locale.T("swmAutoTimezonePlaceholder")).Key("automation-timezone-input").Label(locale.T("swmAutoTimezone")).Style(ui.Style{Grow: 1})
 	})
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if msg := as.scheduleErrors["timezone"]; msg != "" {
-		ui.Text(msg).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
-	}
-	as.updateSchedulePreview(s)
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if as.previewErr != "" {
-		ui.Text(as.previewErr).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if as.previewVisible {
-		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-		// TODO(mygo 1.0): ui.Motion is not in 1.0: see docs/ui/migration.md
-		ui.Column().Key("automation-preview").Style(ui.Style{Gap: Space1}).Transition(motionTransition(ui.ElementTransition{Duration: DurBase, Enter: &ui.Motion{Opacity: 0}})).Children(func() {
-			ui.Text(locale.T("swmAutoNextRuns")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-			loc := time.Local
-			if as.timezone != "" {
-				if zone, err := cachedLoadLocation(as.timezone); err == nil {
-					loc = zone
+	ui.Dynamic(func() {
+		s.track()
+		if msg := as.scheduleErrors["timezone"]; msg != "" {
+			ui.Text(msg).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
+		}
+		as.updateSchedulePreview(s)
+		if as.previewErr != "" {
+			ui.Text(as.previewErr).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
+		}
+		if as.previewVisible {
+			fadeEnter := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true}, &ui.Style{Opacity: style.Frac(0)}, nil)
+			ui.Column().Key("automation-preview").Style(ui.Style{Gap: Space1}.With(fadeEnter)).Children(func() {
+				ui.Text(locale.T("swmAutoNextRuns")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+				loc := time.Local
+				if as.timezone != "" {
+					if zone, err := cachedLoadLocation(as.timezone); err == nil {
+						loc = zone
+					}
 				}
-			}
-			for i, t := range as.preview.Times {
-				if i >= 3 || (as.scheduleType == "once" && i >= 1) {
-					break
+				for i, t := range as.preview.Times {
+					if i >= 3 || (as.scheduleType == "once" && i >= 1) {
+						break
+					}
+					ui.Text(automationShortTime(t.In(loc), time.Now().In(loc))).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
 				}
-				ui.Text(automationShortTime(t.In(loc), time.Now().In(loc))).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
-			}
-			if len(as.preview.Times) == 0 && as.preview.Exhausted {
-				ui.Text(locale.T("swmAutoNoUpcomingRuns")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-			}
-		})
-	}
+				if len(as.preview.Times) == 0 && as.preview.Exhausted {
+					ui.Text(locale.T("swmAutoNoUpcomingRuns")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+				}
+			})
+		}
+	})
 
 }

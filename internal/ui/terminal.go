@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/style"
@@ -604,7 +605,7 @@ func startTerminalProcess(s *chatState, dir string) (*terminal.Terminal, error) 
 		// 字体族里带上 Nerd Font 回退，否则 oh-my-zsh 等主题的图标会显示成方块。
 		Font: terminal.Font{Family: terminalFontFamily(), Size: float32(getTerminalFontSize(s))},
 		// 减少动效时禁用终端光标闪烁，避免每 600ms 触发一次重绘。
-		NoBlink: appReduceMotion.Load(),
+		NoBlink: reduceMotionPeek(),
 		// 搜索状态回报给搜索条的匹配计数；按键里处理 ⌘F 打开搜索条。
 		OnSearch: func(status terminal.SearchStatus) { handleTerminalSearchStatus(s, status) },
 		OnKey:    func(mods ui.Modifiers, key ui.Key) bool { return handleTerminalSearchKey(s, mods, key) },
@@ -1149,84 +1150,89 @@ func syncTerminalFontSize(st *terminalState, threadID string, size int) {
 
 // renderTerminalSearchBar 渲染终端搜索条：输入框、匹配计数、上一个/下一个、大小写开关与关闭按钮。
 // 样式跟 dock 顶栏保持一致：底部一条分隔线、12 号文本，颜色全部取自主题。
-func renderTerminalSearchBar(s *chatState, st *terminalState, tab *terminalTab) {
-	terminalMu.Lock()
-	state := st.search
-	terminalMu.Unlock()
-
-	var term *terminal.Terminal
-	if tab != nil {
-		term = tab.term
+func renderTerminalSearchBar(s *chatState, st *terminalState, getActTab func() *terminalTab) {
+	readSearch := func() terminalSearchState {
+		if s != nil {
+			s.track()
+		}
+		terminalMu.Lock()
+		search := st.search
+		terminalMu.Unlock()
+		return search
 	}
-	text := state.text
+	initSearch := readSearch()
+	textSig := ui.NewSignal(initSearch.text)
+	lastText := initSearch.text
+	ui.Watch(func() string {
+		return readSearch().text
+	}, func(t, _ string) {
+		if t != lastText {
+			lastText = t
+			if textSig.Peek() != t {
+				textSig.Set(t)
+			}
+		}
+	})
+	ui.Watch(textSig.Get, func(t, prev string) {
+		if t == prev || t == lastText {
+			return
+		}
+		lastText = t
+		terminalMu.Lock()
+		st.search = st.search.withText(t)
+		current := st.search.text
+		terminalMu.Unlock()
+		if tab := getActTab(); tab != nil && tab.term != nil {
+			runTerminalSearch(tab.term, current)
+		}
+		s.invalidate()
+	})
 
 	ui.Row().Key("terminal-search-bar").
-		Style(ui.Style{Width: style.Fill, Height: style.Px(
-			ControlLG), Padding: style.Pad(
-
-			0, Space4), Gap: Space3, Align: style.Center, Borders: style.Pad(
-
-			0, 0, 1, 0), BorderColor: ThemeBorder()}).
+		Style(ui.Style{Width: style.Fill, Height: style.Px(ControlLG), Padding: style.Pad(0, Space4), Gap: Space3, Align: style.Center, Borders: style.Pad(0, 0, 1, 0), BorderColor: ThemeBorder()}).
 		Children(func() {
 			ui.Icon(IconSearch()).
 				Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText(), NoShrink: true})
 
-			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep text in a *ui.Signal and pass it
-			// TODO(mygo 1.0): a BorderWidth of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own BorderWidth stays
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			in := ui.TextInput(&text).Key("terminal-search-input").
-				Label(locale.T("sideTermSearchLabel")).
-				Placeholder(locale.T("sideTermSearchLabel")).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Background: style.Transparent, Padding: style.Pad(
-
-					0), Grow: 1, MaxWidth: 220, MinWidth: style.Px(
-
-					0)}).
-				Shrink(1).
+			in := ui.TextInput(textSig)
+			in.Placeholder(locale.T("sideTermSearchLabel")).
+				OnTextKey(func(k ui.TextKey) bool {
+					if k.Key == ui.KeyEscape {
+						closeTerminalSearch(s, st)
+						return true
+					}
+					if k.Key != ui.KeyEnter {
+						return false
+					}
+					// Shift+Enter 与「上一个」一致，直接回车即「下一个」。
+					if tab := getActTab(); tab != nil && tab.term != nil {
+						terminalSearchStep(tab.term, k.Mods&ui.Shift != 0)
+					}
+					s.invalidate()
+					return true
+				}).
 				AutoFocus()
+			in.Key("terminal-search-input").
+				Label(locale.T("sideTermSearchLabel")).
+				Style(ui.Style{
+					FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(),
+					Background: style.Transparent, BorderColor: style.Transparent,
+					Padding: style.Pad(0), Grow: 1, MaxWidth: 220, MinWidth: style.Px(0),
+				})
 
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			if in.Changed() && text != state.text {
-				terminalMu.Lock()
-				st.search = st.search.withText(text)
-				current := st.search.text
-				terminalMu.Unlock()
-				runTerminalSearch(term, current)
-				s.invalidate()
-			}
-
-			in.OnTextKey(func(k ui.TextKey) bool {
-				if k.Key != ui.KeyEnter {
-					return false
-				}
-				// Shift+Enter 与「上一个」一致，直接回车即「下一个」。
-				terminalSearchStep(term, k.Mods&ui.Shift != 0)
-				s.invalidate()
-				return true
+			ui.Show(func() bool { return readSearch().matchLabel() != "" }, func() {
+				ui.Text(func() string { return readSearch().matchLabel() }).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxWidth: 72, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
 			})
-
-			// Esc 登记为输入框自己的快捷键：根窗口的 Esc 会先于 OnTextKey 收到按键。
-			// TODO(mygo 1.0): .Shortcut is not in 1.0: see docs/ui/migration.md
-			if in.Shortcut(0, ui.KeyEscape) {
-				closeTerminalSearch(s, st)
-			}
-
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if label := state.matchLabel(); label != "" {
-				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				ui.Text(label).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxWidth: 72, MinWidth: style.Px(
-
-						0), MaxLines: 1, Ellipsis: "…"}).Shrink(1)
-
-			}
 
 			Button(ButtonOpts{
 				Key:   "terminal-search-prev",
 				Text:  locale.T("sideTermPrevShort"),
 				Label: locale.T("sidePreviewFindPrev"),
 				OnClick: func() {
-					terminalSearchStep(term, true)
+					if tab := getActTab(); tab != nil && tab.term != nil {
+						terminalSearchStep(tab.term, true)
+					}
 					s.invalidate()
 				},
 				Variant: ButtonSecondary,
@@ -1236,7 +1242,9 @@ func renderTerminalSearchBar(s *chatState, st *terminalState, tab *terminalTab) 
 				Text:  locale.T("sideTermNextShort"),
 				Label: locale.T("sidePreviewFindNext"),
 				OnClick: func() {
-					terminalSearchStep(term, false)
+					if tab := getActTab(); tab != nil && tab.term != nil {
+						terminalSearchStep(tab.term, false)
+					}
 					s.invalidate()
 				},
 				Variant: ButtonSecondary,
@@ -1259,45 +1267,89 @@ func renderTerminalSearchBar(s *chatState, st *terminalState, tab *terminalTab) 
 }
 
 // renderTerminalDockResizer 渲染 dock 上边缘的拖拽条：它位于 dock 列最顶部、横跨整宽。
-// Dragged 只报每帧增量，向上拖 dy 为负而 dock 应变高，所以每帧 height -= dy；
+// 指针移动只算增量，向上拖 dy 为负而 dock 应变高，所以 height -= dy；
 // 写入后立即钳制并触发重绘。拖拽结束时写盘，重启后沿用同一高度。
-func renderTerminalDockResizer(s *chatState, st *terminalState, winHeight float32) {
+func renderTerminalDockResizer(s *chatState, st *terminalState, winHeight func() float32) {
 	c := ui.Current()
-	resizer := ui.Box().Key("terminal-dock-resizer").
-		Style(ui.Style{Width: style.Fill, Height: style.Px(
-			terminalDockResizerHeight), NoShrink: true, Cursor: style.CursorResizeNS}).
-		Label(locale.T("sideTermDragHeight"))
-
-	// TODO(mygo 1.0): .Dragged is not in 1.0: see docs/ui/migration.md
-	_, dy, held := resizer.Dragged()
-	if held && dy != 0 {
-		terminalMu.Lock()
-		next := clampTerminalDockHeight(st.height-dy, winHeight)
-		changed := next != st.height
-		st.height = next
-		terminalMu.Unlock()
-		if changed {
-			s.invalidate()
+	hovered := ui.NewSignal(false)
+	held := ui.NewSignal(false)
+	armed := ui.NewSignal(false)
+	var cancel func()
+	stop := func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
 		}
 	}
-
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	hovered := resizer.Hovered()
-	elapsed, wait := sidePaneHandles.observe("terminal-dock-resizer", c.Now(), hovered)
-	if wait > 0 {
-		c.After(wait)
-	}
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-	ink := resizer.AnimateTo("ink", sidePaneHandleInkTarget(hovered, held, elapsed), ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard})
-	resizer.Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Fill(ui.Rect{X: r.X, Y: r.Y + (r.H-1)/2, W: r.W, H: 1}, ThemeAccent().Alpha(ink), 0)
+	ui.OnCleanup(stop)
+	ui.Watch(hovered.Get, func(in, _ bool) {
+		stop()
+		armed.Set(false)
+		if in {
+			cancel = c.After(motionHoverDelay, func() {
+				cancel = nil
+				armed.Set(true)
+			})
+		}
 	})
+	ink := motionAnimateTo(func() float32 {
+		var elapsed time.Duration
+		if armed.Get() {
+			elapsed = motionHoverDelay
+		}
+		return sidePaneHandleInkTarget(hovered.Get(), held.Get(), elapsed)
+	}, motionFast, motionEaseStandard)
 
-	// 拖拽结束（按住后松开且确实移动过）时持久化高度。
-	// TODO(mygo 1.0): DragEnded() is gone: use .OnDragging(func(bool) { … })
-	if _, _, done := resizer.DragEnded(); done {
-		persistUIState(s)
-	}
+	var lastY float32
+	moved := false
+	resizer := ui.Box().Key("terminal-dock-resizer").
+		Style(ui.Style{Width: style.Fill, Height: style.Px(terminalDockResizerHeight), NoShrink: true, Cursor: style.CursorResizeNS}).
+		Label(locale.T("sideTermDragHeight")).
+		OnHover(hovered.Set).
+		OnPointer(func(ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				if ev.Button != 0 {
+					return
+				}
+				lastY = ev.Window.Y
+				moved = false
+				held.Set(true)
+			case ui.PointerMove:
+				if !held.Peek() {
+					return
+				}
+				dy := ev.Window.Y - lastY
+				lastY = ev.Window.Y
+				if dy != 0 {
+					moved = true
+					winH := winHeight()
+					terminalMu.Lock()
+					next := clampTerminalDockHeight(st.height-dy, winH)
+					changed := next != st.height
+					st.height = next
+					terminalMu.Unlock()
+					if changed {
+						s.invalidate()
+					}
+				}
+			case ui.PointerRelease, ui.PointerCancel:
+				if !held.Peek() {
+					return
+				}
+				held.Set(false)
+				if moved {
+					moved = false
+					persistUIState(s)
+				}
+			}
+		}).
+		Draw(func(p *ui.Painter, r ui.Rect) {
+			if a := ink.Get(); a > 0 {
+				p.Fill(ui.Rect{X: r.X, Y: r.Y + (r.H-1)/2, W: r.W, H: 1}, ThemeAccent().Alpha(a), 0)
+			}
+		})
+	_ = resizer
 }
 
 // terminalDockOccupiedHeight 是终端 dock 当前在窗口底部实际占用的高度，供浮窗等窗口级布局避让。
@@ -1324,7 +1376,6 @@ func terminalDockOccupiedHeight(s *chatState, winHeight float32) float32 {
 
 // renderTerminalDock 未显示时什么都不渲染。显示时渲染一个高度为 height 的面板，背景取 ThemeWindowBg、上边框取 ThemeBorder。
 func renderTerminalDock(s *chatState) {
-	c := ui.Current()
 	if s == nil {
 		return
 	}
@@ -1333,361 +1384,432 @@ func renderTerminalDock(s *chatState) {
 		return
 	}
 
-	terminalMu.Lock()
-	visible := st.visible
-	height := st.height
-	if !visible && st.focused {
-		st.focused = false
-	}
-	terminalMu.Unlock()
-
-	if !visible {
-		return
-	}
-
-	// 窗口可能在拖拽后被缩小，渲染前先钳制高度，保证聊天区至少保留一段空间。
-	_, winHeight := c.Size()
-	if clamped := clampTerminalDockHeight(height, winHeight); clamped != height {
-		height = clamped
+	readVisible := func() bool {
+		s.track()
 		terminalMu.Lock()
-		st.height = clamped
-		terminalMu.Unlock()
-	}
-
-	threadID, workDir, mainDir := getSelectedThreadDirs(s)
-
-	if workDir != "" && threadID != "" {
-		terminalMu.Lock()
-		shouldRestore := !st.closed && len(st.tabs[threadID]) == 0 && st.errors[threadID] == "" && !st.restoring[threadID] && !st.restored[threadID]
-		if shouldRestore {
-			st.restoring[threadID] = true
+		visible := st.visible
+		if !visible && st.focused {
+			st.focused = false
 		}
 		terminalMu.Unlock()
-
-		if shouldRestore {
-			// 读盘与目录探测放到后台 goroutine，避免在渲染调用栈里同步做 IO。
-			startTerminalRestoreAsync(s, st, threadID, workDir)
-		}
+		return visible
 	}
 
-	terminalMu.Lock()
-	// 退出监听会修改标签字段，渲染必须在锁内取得值快照。
-	tabs := make([]terminalTab, len(st.tabs[threadID]))
-	var actTab *terminalTab
-	for i, tab := range st.tabs[threadID] {
-		tabs[i] = *tab
-		if tab.id == st.active[threadID] {
-			actTab = &tabs[i]
+	winSize := ui.Current().Size()
+	ui.Show(readVisible, func() {
+		ui.Effect(func() {
+			s.track()
+			threadID, workDir, _ := getSelectedThreadDirs(s)
+			if workDir != "" && threadID != "" {
+				terminalMu.Lock()
+				shouldRestore := !st.closed && len(st.tabs[threadID]) == 0 && st.errors[threadID] == "" && !st.restoring[threadID] && !st.restored[threadID]
+				if shouldRestore {
+					st.restoring[threadID] = true
+				}
+				terminalMu.Unlock()
+				if shouldRestore {
+					// 读盘与目录探测放到后台 goroutine，避免在渲染调用栈里同步做 IO。
+					startTerminalRestoreAsync(s, st, threadID, workDir)
+				}
+			}
+			// 设置里的字号变化同步到已打开的终端；只在字号真的变了时才调用 SetFont。
+			syncTerminalFontSize(st, threadID, getTerminalFontSize(s))
+		})
+
+		type terminalDockSnap struct {
+			threadID  string
+			workDir   string
+			mainDir   string
+			tabs      []terminalTab
+			actTab    *terminalTab
+			errText   string
+			restoring bool
+			search    terminalSearchState
 		}
-	}
-	currentErrText := st.errors[threadID]
-	restoring := st.restoring[threadID]
-	newTabOpen := st.newTabOpen
-	searchState := st.search
-	terminalMu.Unlock()
+		readSnap := func() terminalDockSnap {
+			s.track()
+			threadID, workDir, mainDir := getSelectedThreadDirs(s)
+			terminalMu.Lock()
+			tabs := make([]terminalTab, len(st.tabs[threadID]))
+			var actTab *terminalTab
+			for i, tab := range st.tabs[threadID] {
+				tabs[i] = *tab
+				if tab.id == st.active[threadID] {
+					actTab = &tabs[i]
+				}
+			}
+			errText := st.errors[threadID]
+			restoring := st.restoring[threadID]
+			search := st.search
+			terminalMu.Unlock()
+			return terminalDockSnap{
+				threadID:  threadID,
+				workDir:   workDir,
+				mainDir:   mainDir,
+				tabs:      tabs,
+				actTab:    actTab,
+				errText:   errText,
+				restoring: restoring,
+				search:    search,
+			}
+		}
 
-	// 设置里的字号变化同步到已打开的终端；只在字号真的变了时才调用 SetFont。
-	syncTerminalFontSize(st, threadID, getTerminalFontSize(s))
+		dockHeight := func() float32 {
+			s.track()
+			winHeight := winSize.Get().Height
+			terminalMu.Lock()
+			height := st.height
+			if clamped := clampTerminalDockHeight(height, winHeight); clamped != height {
+				height = clamped
+				st.height = clamped
+			}
+			terminalMu.Unlock()
+			return height
+		}
 
-	focused := false
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	ui.Column().Key("terminal-dock").
-		Style(ui.Style{Width: style.Fill, Height: style.Px(
-			height), Background: ThemeWindowBg(), Borders: style.Pad(
+		ui.Column().Key("terminal-dock").
+			Style(func() ui.Style {
+				return ui.Style{
+					Width: style.Fill, Height: style.Px(dockHeight()),
+					Background: ThemeWindowBg(), Borders: style.Pad(1, 0, 0, 0), BorderColor: ThemeBorder(),
+				}.With(motionCollapse())
+			}).
+			Children(func() {
+				renderTerminalDockResizer(s, st, func() float32 { return winSize.Get().Height })
 
-			1, 0, 0, 0), BorderColor: ThemeBorder()}).
-		Transition(motionCollapse()).
-		Children(func() {
-			renderTerminalDockResizer(s, st, winHeight)
+				// 顶栏
+				ui.Row().Key("terminal-dock-header").
+					Style(ui.Style{Width: style.Fill, Height: style.Px(terminalHeaderHeight), Padding: style.Pad(0, Space4), Borders: style.Pad(0, 0, 1, 0), BorderColor: ThemeBorder(), Align: style.Center, Gap: Space3}).
+					Children(func() {
+						ui.Icon(IconTerminal()).
+							Style(ui.Style{Width: 14, Height: 14, TextColor: ThemeSecondaryText()})
 
-			// 顶栏
-			ui.Row().Key("terminal-dock-header").
-				Style(ui.Style{Width: style.Fill, Height: style.Px(
-					terminalHeaderHeight), Padding: style.Pad(
+						// 标签栏水平滚动容器
+						ui.Row().Key("terminal-tabs-scroll").
+							Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Overflow: style.ScrollX}).
+							Children(func() {
+								ui.Dynamic(func() {
+									snap := readSnap()
+									ui.Row().Key("terminal-tabs").
+										Style(ui.Style{Gap: Space1, Align: style.Center}).
+										Children(func() {
+											for i, tab := range snap.tabs {
+												idx := i
+												tb := tab
+												isActive := snap.actTab != nil && tb.id == snap.actTab.id
 
-					0, Space4), Borders: style.Pad(
+												tabTitle := ""
+												if tb.term != nil && tb.term.Title() != "" {
+													tabTitle = tb.term.Title()
+												} else if tb.dir != "" {
+													tabTitle = filepath.Base(tb.dir)
+												} else {
+													tabTitle = locale.T("sideTermTitle")
+												}
+												if tb.main {
+													tabTitle += locale.T("sideTermMainDirSuffix")
+												}
+												label := fmt.Sprintf("%d %s", idx+1, tabTitle)
 
-					0, 0, 1, 0), BorderColor: ThemeBorder(), Align: style.Center, Gap: Space3}).
-				Children(func() {
-					ui.Icon(IconTerminal()).
-						Style(ui.Style{Width: 14, Height: 14, TextColor: ThemeSecondaryText()})
+												textColor := ThemePrimaryText()
+												if tb.err != "" || tb.term == nil {
+													textColor = ThemeSecondaryText()
+												}
 
-					// 标签栏水平滚动容器
-					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					// TODO(mygo 1.0): ui.ScrollHorizontal is not in 1.0: see docs/ui/migration.md
-					ui.ScrollHorizontal().Key("terminal-tabs-scroll").
-						Shrink(1).
-						Children(func() {
-							ui.Row().Key("terminal-tabs").
-								Style(ui.Style{Gap: Space1, Align: style.Center}).
-								Children(func() {
-									// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-									for i, tab := range tabs {
-										idx := i
-										tb := tab
-										isActive := actTab != nil && tb.id == actTab.id
+												TabButton(TabButtonProps{
+													Key: fmt.Sprintf("terminal-tab-%d", tb.id), Label: label, Tooltip: tb.dir, Active: func() bool { return isActive },
+												}, func() {
+													ui.Row().Key(fmt.Sprintf("terminal-tab-inner-%d", tb.id)).
+														Style(ui.Style{Gap: Space1, Align: style.Center}).
+														Children(func() {
+															ui.Text(label).
+																Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: textColor})
 
-										tabTitle := ""
-										if tb.term != nil && tb.term.Title() != "" {
-											tabTitle = tb.term.Title()
-										} else if tb.dir != "" {
-											tabTitle = filepath.Base(tb.dir)
-										} else {
-											tabTitle = locale.T("sideTermTitle")
-										}
-										if tb.main {
-											tabTitle += locale.T("sideTermMainDirSuffix")
-										}
-										label := fmt.Sprintf("%d %s", idx+1, tabTitle)
-
-										textColor := ThemePrimaryText()
-										if tb.err != "" || tb.term == nil {
-											textColor = ThemeSecondaryText()
-										}
-
-										closeClicked := false
-										tabBtn := TabButton(TabButtonProps{
-											Key: fmt.Sprintf("terminal-tab-%d", tb.id), Label: label, Tooltip: tb.dir, Active: isActive,
-										}, func() {
-											ui.Row().Key(fmt.Sprintf("terminal-tab-inner-%d", tb.id)).
-												Style(ui.Style{Gap: Space1, Align: style.Center}).
-												Children(func() {
-													ui.Text(label).
-														Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: textColor})
-
-													// TODO(mygo 1.0): this handler changes closeClicked, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-													IconButton(IconButtonProps{
-														Key:     fmt.Sprintf("terminal-tab-close-%d", tb.id),
-														Icon:    IconX(),
-														Label:   locale.T("sideTermCloseTab"),
-														Variant: ButtonGhost,
-													}).OnClick(func() {
-														closeClicked = true
-													})
+															IconButton(IconButtonProps{
+																Key:     fmt.Sprintf("terminal-tab-close-%d", tb.id),
+																Icon:    IconX(),
+																Label:   locale.T("sideTermCloseTab"),
+																Variant: ButtonGhost,
+																OnClick: func() {
+																	closeTerminalTab(s, st, snap.threadID, tb.id)
+																},
+															})
+														})
+												}).OnClick(func() {
+													switchTerminalTab(s, st, snap.threadID, tb.id)
 												})
-										})
-										// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-										if closeClicked {
-											closeTerminalTab(s, st, threadID, tb.id)
-										} else if tabBtn.Clicked() {
-											switchTerminalTab(s, st, threadID, tb.id)
-										}
-									}
-
-									// 新建按钮（+）
-									isWorktree := workDir != "" && mainDir != "" && workDir != mainDir
-									// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-									if isWorktree {
-										trigger := ui.ButtonBase().Key("terminal-tab-new").
-											Label(locale.T("sideTermNew")).
-											Tooltip(locale.T("sideTermNew")).
-											Style(ui.Style{Radius: RowCornerRadius, Padding: style.Pad(
-												Space1, Space1)})
-										{
-											// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-											scale := motionPressScale(trigger, "button-press-scale", trigger.Pressed())
-											// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-											trigger.Scale(scale, scale)
-										}
-										// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-										if trigger.Hovered() {
-											// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-											trigger.Background(ThemeHover())
-										}
-										// TODO(mygo 1.0): this handler changes st.newTabOpen, newTabOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-										trigger.OnClick(func() {
-											terminalMu.Lock()
-											st.newTabOpen = !st.newTabOpen
-											newTabOpen = st.newTabOpen
-											terminalMu.Unlock()
-											s.invalidate()
-										})
-										trigger.Children(func() {
-											ui.Icon(IconPlus()).
-												Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText()})
-										})
-
-										// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
-										appPopover(trigger, &newTabOpen, func() {
-											newTabOpen = false
-										}, func() {
-											popoverCard(ui.Column().Key("terminal-tab-new-menu")).
-												Style(ui.Style{Gap: Space0, Padding: style.Pad(
-													Space1), MinWidth: 140}).
-												FocusGroup(ui.Vertical).
-												Children(func() {
-													menuRow(menuRowProps{
-														Key:   "terminal-tab-new-worktree",
-														Label: locale.T("sideTermWorktreeDir"),
-														Title: locale.T("sideTermWorktreeDir"),
-														OnClick: func() {
-															terminalMu.Lock()
-															st.newTabOpen = false
-															newTabOpen = false
-															terminalMu.Unlock()
-															_, _ = createTerminalTab(s, st, workDir, false)
-															s.invalidate()
-														},
-													})
-													menuRow(menuRowProps{
-														Key:   "terminal-tab-new-main",
-														Label: locale.T("sideTermMainProjectDir"),
-														Title: locale.T("sideTermMainProjectDir"),
-														OnClick: func() {
-															terminalMu.Lock()
-															st.newTabOpen = false
-															newTabOpen = false
-															terminalMu.Unlock()
-															_, _ = createTerminalTab(s, st, mainDir, true)
-															s.invalidate()
-														},
-													})
-												})
-										})
-
-										terminalMu.Lock()
-										st.newTabOpen = newTabOpen
-										terminalMu.Unlock()
-									} else {
-										newBtn := ui.ButtonBase().Key("terminal-tab-new").
-											Label(locale.T("sideTermNew")).
-											Tooltip(locale.T("sideTermNew")).
-											Style(ui.Style{Radius: RowCornerRadius, Padding: style.Pad(
-												Space1, Space1)})
-										// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-										if newBtn.Hovered() {
-											// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-											newBtn.Background(ThemeHover())
-										}
-										newBtn.OnClick(func() {
-											targetDir := workDir
-											if targetDir == "" {
-												targetDir = mainDir
 											}
-											_, _ = createTerminalTab(s, st, targetDir, false)
-											s.invalidate()
+
+											// 新建按钮（+）
+											isWorktree := snap.workDir != "" && snap.mainDir != "" && snap.workDir != snap.mainDir
+											if isWorktree {
+												newTabOpenSig := ui.NewSignal(false)
+												ui.Watch(func() bool {
+													s.track()
+													terminalMu.Lock()
+													open := st.newTabOpen
+													terminalMu.Unlock()
+													return open
+												}, func(on, _ bool) {
+													if newTabOpenSig.Peek() != on {
+														newTabOpenSig.Set(on)
+													}
+												})
+												ui.Watch(newTabOpenSig.Get, func(on, prev bool) {
+													if on != prev {
+														terminalMu.Lock()
+														st.newTabOpen = on
+														terminalMu.Unlock()
+													}
+												})
+
+												triggerHovered := ui.NewSignal(false)
+												trigger := ui.ButtonBase().Key("terminal-tab-new").
+													Label(locale.T("sideTermNew")).
+													Tooltip(locale.T("sideTermNew")).
+													Style(func() ui.Style {
+														pressed := motionPressScale(true)
+														styleVal := ui.Style{
+															Radius:  RowCornerRadius,
+															Padding: style.Pad(Space1, Space1),
+															Pressed: &pressed,
+														}.With(motionPressScale(false))
+														if triggerHovered.Get() {
+															styleVal.Background = ThemeHover()
+														}
+														return styleVal
+													}).
+													OnHover(triggerHovered.Set).
+													OnClick(func() {
+														terminalMu.Lock()
+														st.newTabOpen = !st.newTabOpen
+														open := st.newTabOpen
+														terminalMu.Unlock()
+														newTabOpenSig.Set(open)
+														s.invalidate()
+													})
+												trigger.Children(func() {
+													ui.Icon(IconPlus()).
+														Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText()})
+												})
+
+												appPopover(trigger, newTabOpenSig, func() {
+													terminalMu.Lock()
+													st.newTabOpen = false
+													terminalMu.Unlock()
+												}, func() {
+													popoverCard(ui.Column().Key("terminal-tab-new-menu")).
+														Style(ui.Style{Gap: Space0, Padding: style.Pad(Space1), MinWidth: 140}).
+														FocusGroup(ui.Vertical).
+														Children(func() {
+															menuRow(menuRowProps{
+																Key:   "terminal-tab-new-worktree",
+																Label: locale.T("sideTermWorktreeDir"),
+																Title: locale.T("sideTermWorktreeDir"),
+																OnClick: func() {
+																	terminalMu.Lock()
+																	st.newTabOpen = false
+																	terminalMu.Unlock()
+																	newTabOpenSig.Set(false)
+																	_, _ = createTerminalTab(s, st, snap.workDir, false)
+																	s.invalidate()
+																},
+															})
+															menuRow(menuRowProps{
+																Key:   "terminal-tab-new-main",
+																Label: locale.T("sideTermMainProjectDir"),
+																Title: locale.T("sideTermMainProjectDir"),
+																OnClick: func() {
+																	terminalMu.Lock()
+																	st.newTabOpen = false
+																	terminalMu.Unlock()
+																	newTabOpenSig.Set(false)
+																	_, _ = createTerminalTab(s, st, snap.mainDir, true)
+																	s.invalidate()
+																},
+															})
+														})
+												})
+											} else {
+												newHovered := ui.NewSignal(false)
+												newBtn := ui.ButtonBase().Key("terminal-tab-new").
+													Label(locale.T("sideTermNew")).
+													Tooltip(locale.T("sideTermNew")).
+													Style(func() ui.Style {
+														styleVal := ui.Style{Radius: RowCornerRadius, Padding: style.Pad(Space1, Space1)}
+														if newHovered.Get() {
+															styleVal.Background = ThemeHover()
+														}
+														return styleVal
+													}).
+													OnHover(newHovered.Set).
+													OnClick(func() {
+														targetDir := snap.workDir
+														if targetDir == "" {
+															targetDir = snap.mainDir
+														}
+														_, _ = createTerminalTab(s, st, targetDir, false)
+														s.invalidate()
+													})
+												newBtn.Children(func() {
+													ui.Icon(IconPlus()).
+														Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText()})
+												})
+											}
 										})
-										newBtn.Children(func() {
-											ui.Icon(IconPlus()).
-												Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText()})
-										})
-									}
 								})
+							})
+
+						ui.Spacer()
+
+						// 收起按钮
+						IconButton(IconButtonProps{
+							Key:   "terminal-dock-close",
+							Icon:  IconX(),
+							Label: locale.T("sideTermCollapse"),
+							OnClick: func() {
+								toggleTerminal(s)
+							},
+							Variant: ButtonGhost,
 						})
+					})
 
-					ui.Spacer()
-
-					// 收起按钮
-					IconButton(IconButtonProps{
-						Key:   "terminal-dock-close",
-						Icon:  IconX(),
-						Label: locale.T("sideTermCollapse"),
-						OnClick: func() {
-							toggleTerminal(s)
-						},
-						Variant: ButtonGhost,
+				// 搜索条：绑定在打开时的标签上；切到别的标签或该终端已退出时收起。
+				searchOpenMemo := ui.NewMemo(func() bool {
+					snap := readSnap()
+					if !snap.search.open {
+						return false
+					}
+					return snap.actTab != nil && snap.actTab.id == snap.search.tabID && snap.actTab.term != nil
+				})
+				ui.Effect(func() {
+					snap := readSnap()
+					if snap.search.open && !(snap.actTab != nil && snap.actTab.id == snap.search.tabID && snap.actTab.term != nil) {
+						closeTerminalSearch(s, st)
+					}
+				})
+				ui.Show(searchOpenMemo.Get, func() {
+					renderTerminalSearchBar(s, st, func() *terminalTab {
+						return readSnap().actTab
 					})
 				})
 
-			// 搜索条：绑定在打开时的标签上；切到别的标签或该终端已退出时收起。
-			if searchState.open {
-				if actTab != nil && actTab.id == searchState.tabID && actTab.term != nil {
-					renderTerminalSearchBar(s, st, actTab)
-				} else {
-					closeTerminalSearch(s, st)
-				}
-			}
+				ui.Show(func() bool {
+					snap := readSnap()
+					return snap.errText != "" && snap.actTab != nil
+				}, func() {
+					ui.Text(func() string {
+						return locale.T("sideTermNewFailedPrefix", "err", readSnap().errText)
+					}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: style.Pad(Space1, Space4)})
+				})
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if currentErrText != "" && actTab != nil {
-				ui.Text(locale.T("sideTermNewFailedPrefix", "err", currentErrText)).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: style.Pad(
+				// 主体区域：用 key memo 保证终端视图只随活动终端实例切换重建，不随高度、焦点、弹层或搜索重绘重建。
+				bodyKeyMemo := ui.NewMemo(func() string {
+					snap := readSnap()
+					switch {
+					case snap.threadID == "":
+						return "empty:"
+					case snap.errText != "" && snap.actTab == nil:
+						return "err:" + snap.threadID + ":" + snap.errText
+					case snap.actTab != nil && snap.actTab.err != "":
+						return fmt.Sprintf("taberr:%s:%d:%s", snap.threadID, snap.actTab.id, snap.actTab.err)
+					case snap.actTab != nil && snap.actTab.term != nil:
+						return fmt.Sprintf("term:%s:%d:%p", snap.threadID, snap.actTab.id, snap.actTab.term)
+					case snap.restoring:
+						return "restoring:" + snap.threadID
+					default:
+						return "nodir:" + snap.threadID
+					}
+				})
 
-						Space1, Space4)})
-			}
-
-			// 主体区域
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if threadID == "" {
-				ui.Column().Key("terminal-dock-empty").
-					Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Align: style.Center}).
-					Children(func() {
-						EmptyState(EmptyStateProps{Icon: IconTerminal(), Title: locale.T("sideTermErrNoChat"), Compact: true})
-					})
-			} else if currentErrText != "" && actTab == nil {
-				ui.Column().Key("terminal-dock-error").
-					Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Align: style.Center}).
-					Children(func() {
-						ui.Text(currentErrText).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
-						Button(ButtonOpts{
-							Key:   "terminal-retry",
-							Text:  locale.T("commonRetry"),
-							Label: locale.T("sideTermRecreate"),
-							OnClick: func() {
-								terminalMu.Lock()
-								delete(st.errors, threadID)
-								terminalMu.Unlock()
-								s.invalidate()
-							},
-							Variant: ButtonSecondary,
-						})
-					})
-			} else if actTab != nil && actTab.err != "" {
-				ui.Column().Key("terminal-dock-tab-error").
-					Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Align: style.Center, Gap: Space3}).
-					Children(func() {
-						ui.Text(actTab.err).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
-						ui.Row().Key("terminal-dock-tab-actions").
-							Style(ui.Style{Gap: Space3}).
+				ui.Dynamic(func() {
+					_ = bodyKeyMemo.Get()
+					snap := readSnap()
+					switch {
+					case snap.threadID == "":
+						ui.Column().Key("terminal-dock-empty").
+							Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Align: style.Center}).
 							Children(func() {
+								EmptyState(EmptyStateProps{Icon: IconTerminal(), Title: locale.T("sideTermErrNoChat"), Compact: true})
+							})
+					case snap.errText != "" && snap.actTab == nil:
+						ui.Column().Key("terminal-dock-error").
+							Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Align: style.Center}).
+							Children(func() {
+								ui.Text(snap.errText).
+									Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
 								Button(ButtonOpts{
-									Key:   "terminal-tab-restart",
-									Text:  locale.T("sideTermRestart"),
-									Label: locale.T("sideTermRestartLabel"),
+									Key:   "terminal-retry",
+									Text:  locale.T("commonRetry"),
+									Label: locale.T("sideTermRecreate"),
 									OnClick: func() {
-										restartTerminalTab(s, st, threadID, actTab.id)
-									},
-									Variant: ButtonSecondary,
-								})
-								Button(ButtonOpts{
-									Key:   "terminal-tab-close-exited",
-									Text:  locale.T("commonClose"),
-									Label: locale.T("sideTermCloseTab"),
-									OnClick: func() {
-										closeTerminalTab(s, st, threadID, actTab.id)
+										terminalMu.Lock()
+										delete(st.errors, snap.threadID)
+										terminalMu.Unlock()
+										s.invalidate()
 									},
 									Variant: ButtonSecondary,
 								})
 							})
-					})
-			} else if actTab != nil && actTab.term != nil {
-				termView := terminal.View(actTab.term).Fill()
-				focused = termView.Focused()
-			} else if restoring {
-				ui.Column().Key("terminal-dock-restoring").
-					Style(ui.Style{Grow: 1, Width: style.Fill})
-			} else {
-				ui.Column().Key("terminal-dock-empty-dir").
-					Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Align: style.Center}).
-					Children(func() {
-						ui.Text(locale.T("sideTermNoWorkspaceDir")).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
-					})
-			}
-		})
-
-	focusedChanged := false
-	terminalMu.Lock()
-	if st.focused != focused {
-		st.focused = focused
-		focusedChanged = true
-	}
-	terminalMu.Unlock()
-	if focusedChanged {
-		s.invalidate()
-	}
+					case snap.actTab != nil && snap.actTab.err != "":
+						ui.Column().Key("terminal-dock-tab-error").
+							Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Align: style.Center, Gap: Space3}).
+							Children(func() {
+								ui.Text(snap.actTab.err).
+									Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+								ui.Row().Key("terminal-dock-tab-actions").
+									Style(ui.Style{Gap: Space3}).
+									Children(func() {
+										Button(ButtonOpts{
+											Key:   "terminal-tab-restart",
+											Text:  locale.T("sideTermRestart"),
+											Label: locale.T("sideTermRestartLabel"),
+											OnClick: func() {
+												restartTerminalTab(s, st, snap.threadID, snap.actTab.id)
+											},
+											Variant: ButtonSecondary,
+										})
+										Button(ButtonOpts{
+											Key:   "terminal-tab-close-exited",
+											Text:  locale.T("commonClose"),
+											Label: locale.T("sideTermCloseTab"),
+											OnClick: func() {
+												closeTerminalTab(s, st, snap.threadID, snap.actTab.id)
+											},
+											Variant: ButtonSecondary,
+										})
+									})
+							})
+					case snap.actTab != nil && snap.actTab.term != nil:
+						termView := terminal.View(snap.actTab.term).
+							Key(fmt.Sprintf("terminal-view-%d", snap.actTab.id)).
+							Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)})
+						ui.Effect(func() {
+							focused := termView.Focused() || termView.FocusWithin()
+							terminalMu.Lock()
+							focusedChanged := st.focused != focused
+							if focusedChanged {
+								st.focused = focused
+							}
+							terminalMu.Unlock()
+							if focusedChanged {
+								s.invalidate()
+							}
+						})
+					case snap.restoring:
+						ui.Column().Key("terminal-dock-restoring").
+							Style(ui.Style{Grow: 1, Width: style.Fill})
+					default:
+						ui.Column().Key("terminal-dock-empty-dir").
+							Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Align: style.Center}).
+							Children(func() {
+								ui.Text(locale.T("sideTermNoWorkspaceDir")).
+									Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+							})
+					}
+				})
+			})
+	})
 }
 
 // runScriptInTerminal 确保当前工作目录的终端存在并可见，然后发送脚本命令行。

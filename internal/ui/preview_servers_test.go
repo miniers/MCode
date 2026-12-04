@@ -208,9 +208,7 @@ func TestBrowserServerProbeChangesInvalidateWithoutTicks(t *testing.T) {
 	defer s.close()
 	inspectorSelect(s, sidePanePreviewID, false)
 	tester := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.setUIServices(c.Services())
+		s.bindUIContext(ui.Current())
 		renderPreviewPanel(s)
 	}, 800, 600)
 	tester.Advance(time.Second)
@@ -220,7 +218,7 @@ func TestBrowserServerProbeChangesInvalidateWithoutTicks(t *testing.T) {
 	deadline := time.Now().Add(3 * time.Second)
 	for !tester.HasText(srv.URL) {
 		// 第一次结果变化允许一次重绘，先把候选渲染与入场动画推进完。
-		if tester.FramePending() {
+		if tester.FrameRequested() {
 			tester.Advance(time.Second)
 		}
 		if time.Now().After(deadline) {
@@ -235,11 +233,11 @@ func TestBrowserServerProbeChangesInvalidateWithoutTicks(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if tester.FramePending() {
+	if tester.FrameRequested() {
 		t.Fatal("稳定探测结果仍请求帧")
 	}
 	tester.Advance(3 * browserServerProbeInterval)
-	if tester.FramePending() {
+	if tester.FrameRequested() {
 		t.Fatal("稳定探测结果仍请求帧")
 	}
 }

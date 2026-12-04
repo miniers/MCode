@@ -99,7 +99,7 @@ func TestUIReview27SwarmSummaryPanelNarrow(t *testing.T) {
 	const winH float32 = 640
 	tt := ui.NewTesterWith(func() {
 		renderSwarmPanel(s)
-	}, int(winW), int(winH), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+	}, winW, winH, ui.TesterOptions{ReduceMotion: true, Preferences: ui.Preferences{TextScale: 1}})
 	tt.Frame()
 
 	winBounds := ui.Rect{X: 0, Y: 0, W: winW, H: winH}
@@ -174,7 +174,7 @@ func TestUIReview27SwarmMenuLongTask(t *testing.T) {
 
 	tt := ui.NewTesterWith(func() {
 		renderSwarmBeeFloats(s)
-	}, 900, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+	}, 900, 700, ui.TesterOptions{ReduceMotion: true, Preferences: ui.Preferences{TextScale: 1}})
 	tt.Frame()
 
 	if err := tt.Click("子代理列表，共 2 个"); err != nil {
@@ -264,7 +264,7 @@ func TestUIReview27SwarmFloatStripAndBeeWindowNarrow(t *testing.T) {
 		const winH float32 = 600
 		tt := ui.NewTesterWith(func() {
 			renderSwarmBeeFloats(s)
-		}, int(winW), int(winH), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+		}, winW, winH, ui.TesterOptions{ReduceMotion: true, Preferences: ui.Preferences{TextScale: 1}})
 		tt.Frame()
 
 		winBounds := ui.Rect{X: 0, Y: 0, W: winW, H: winH}
@@ -329,7 +329,7 @@ func TestUIReview27SwarmFloatStripAndBeeWindowNarrow(t *testing.T) {
 		const winH float32 = beeWindowMinHeight
 		tt := ui.NewTesterWith(func() {
 			renderBeeWindow(parent, "bee-win", child)
-		}, int(winW), int(winH), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+		}, winW, winH, ui.TesterOptions{ReduceMotion: true, Preferences: ui.Preferences{TextScale: 1}})
 		tt.Frame()
 
 		winBounds := ui.Rect{X: 0, Y: 0, W: winW, H: winH}
@@ -379,7 +379,7 @@ func TestUIReview27KanbanListRowLongTitle(t *testing.T) {
 
 	const winW float32 = 840
 	const winH float32 = 520
-	tt := ui.NewTesterWith(view, int(winW), int(winH), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+	tt := ui.NewTesterWith(view, winW, winH, ui.TesterOptions{ReduceMotion: true, Preferences: ui.Preferences{TextScale: 1}})
 	tt.Frame()
 
 	rowRect, ok := tt.Find("kanban-list-row-task-long-1")
@@ -403,7 +403,7 @@ func TestUIReview27KanbanListRowLongTitle(t *testing.T) {
 	// 同宽度下单独渲染列表行，核对项目名称与信号同时不越界。
 	rowTT := ui.NewTesterWith(func() {
 		renderKanbanListRow(s, ks.board.Tasks[0])
-	}, int(rowRect.W), 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+	}, rowRect.W, 80, ui.TesterOptions{ReduceMotion: true, Preferences: ui.Preferences{TextScale: 1}})
 	rowTT.Frame()
 	standaloneRow, ok := rowTT.Find("kanban-list-row-task-long-1")
 	if !ok {

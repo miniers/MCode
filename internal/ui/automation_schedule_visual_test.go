@@ -20,6 +20,7 @@ func TestAutomationSchedulePreviewError(t *testing.T) {
 	as := &automationState{scheduleType: "daily", timeOfDay: "09:00"}
 	defer as.stopSchedulePreview()
 	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
 		s.applyWorkspaceUpdates()
 		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderAutomationScheduleFields(s, as) })
 	}, 660, 600)
@@ -35,7 +36,7 @@ func TestAutomationScheduleVisualAllTypes(t *testing.T) {
 				defer as.stopSchedulePreview()
 				tt := ui.NewTester(func() {
 					ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderAutomationScheduleFields(s, as) })
-				}, width, 600)
+				}, float32(width), 600)
 				tt.Frame()
 				for _, label := range []string{"调度类型", tc.field, "时区"} {
 					r, ok := tt.Find(label)

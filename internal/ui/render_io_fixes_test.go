@@ -92,9 +92,7 @@ func TestRenderDoesNotLoadConfigSync(t *testing.T) {
 	s.mu.Unlock()
 
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.setUIServices(c.Services())
+		s.bindUIContext(ui.Current())
 		renderGID.Store(testGoroutineID())
 		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			renderComposer(s)
@@ -170,9 +168,7 @@ func TestToolDiffStatCached(t *testing.T) {
 
 	var renderFrames atomic.Int32
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.setUIServices(c.Services())
+		s.bindUIContext(ui.Current())
 		renderFrames.Add(1)
 		renderToolChip(s, m, nil)
 	}, 800, 600)
@@ -219,9 +215,7 @@ func TestToolOutputExpandTruncated(t *testing.T) {
 			m := Message{ID: "expand-trunc-" + tc.name, Role: "tool", Text: tc.text}
 
 			tt := ui.NewTester(func() {
-				c := ui.Current()
-				// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-				s.setUIServices(c.Services())
+				s.bindUIContext(ui.Current())
 				renderToolDetail(s, m)
 			}, 800, 600)
 
@@ -255,9 +249,7 @@ func TestToolOutputExpandLongUnbrokenLine(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.setUIServices(c.Services())
+		s.bindUIContext(ui.Current())
 		renderToolDetail(s, m)
 	}, 800, 600)
 

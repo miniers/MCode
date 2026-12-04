@@ -63,7 +63,7 @@ func settingsRevealInDetail(t *testing.T, tt *ui.Tester, label string) {
 			}
 		}
 		previous, previousFound = r, found
-		tt.Scroll(viewport.X+viewport.W/2, viewport.Y+viewport.H/2, 0, dy)
+		tt.Scroll(ui.Point{X: viewport.X + viewport.W/2, Y: viewport.Y + viewport.H/2}, 0, dy)
 		tt.Frame()
 	}
 	t.Fatalf("设置详情中找不到可见元素 %q: %v", label, tt.Texts())
@@ -76,7 +76,7 @@ func settingsClickModelPickerID(t *testing.T, tt *ui.Tester, id string) {
 		return ok
 	})
 	r, _ := tt.Find(id)
-	tt.ClickAt(r.X-Space2-1, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X - Space2 - 1, Y: r.Y + r.H/2})
 }
 
 func settingsClick(t *testing.T, tt *ui.Tester, label string) error {

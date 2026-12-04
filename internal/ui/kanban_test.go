@@ -76,7 +76,7 @@ func hoverKanbanCard(t *testing.T, tt *ui.Tester, label string) {
 	if !ok {
 		t.Fatalf("找不到任务卡片 %s", label)
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 }
 
 // (b) TestKanbanWorkspace_MoveTask：看板里放一个 Column 为 todo、CanMove 为 true、Revision 为 3 的任务，
@@ -331,7 +331,7 @@ func TestKanbanWorkspace_DragTransitions(t *testing.T) {
 				if !ok {
 					t.Fatal("middle column missing")
 				}
-				tt.Scroll(column.X+column.W/2, column.Y+20, 200, 0)
+				tt.Scroll(ui.Point{X: column.X + column.W/2, Y: column.Y + 20}, 200, 0)
 			}
 			from, ok := tt.Find("拖动任务")
 			if !ok {
@@ -341,12 +341,12 @@ func TestKanbanWorkspace_DragTransitions(t *testing.T) {
 			if !ok {
 				t.Fatal("target column missing")
 			}
-			tt.Press(from.X+5, from.Y+5)
+			tt.Press(ui.Point{X: from.X + 5, Y: from.Y + 5}, 0)
 			for step := 1; step <= 4; step++ {
 				fraction := float32(step) / 4
-				tt.Move(from.X+5+(to.X+20-from.X-5)*fraction, from.Y+5+(to.Y+20-from.Y-5)*fraction)
+				tt.MoveTo(ui.Point{X: from.X + 5 + (to.X+20-from.X-5)*fraction, Y: from.Y + 5 + (to.Y+20-from.Y-5)*fraction})
 			}
-			tt.Release(to.X+20, to.Y+20)
+			tt.Release(ui.Point{X: to.X + 20, Y: to.Y + 20})
 			if tc.invalid {
 				if len(fake.StartTaskCalls()) != 0 || len(fake.MoveTaskCalls()) != 0 {
 					t.Fatal("invalid drop changed the task")
@@ -380,6 +380,7 @@ func TestKanbanWorkspace_DragRejectsInvalidTransition(t *testing.T) {
 	kanbanMu.Lock()
 	ks.doneExpanded = true
 	kanbanMu.Unlock()
+	s.invalidate()
 	waitFor(t, tt, func() bool { return tt.HasText("已完成任务") })
 	from, ok := tt.Find("已完成任务")
 	if !ok {
@@ -389,12 +390,12 @@ func TestKanbanWorkspace_DragRejectsInvalidTransition(t *testing.T) {
 	if !ok {
 		t.Fatal("target column missing")
 	}
-	tt.Press(from.X+5, from.Y+5)
+	tt.Press(ui.Point{X: from.X + 5, Y: from.Y + 5}, 0)
 	for step := 1; step <= 4; step++ {
 		fraction := float32(step) / 4
-		tt.Move(from.X+5+(to.X+20-from.X-5)*fraction, from.Y+5+(to.Y+20-from.Y-5)*fraction)
+		tt.MoveTo(ui.Point{X: from.X + 5 + (to.X+20-from.X-5)*fraction, Y: from.Y + 5 + (to.Y+20-from.Y-5)*fraction})
 	}
-	tt.Release(to.X+20, to.Y+20)
+	tt.Release(ui.Point{X: to.X + 20, Y: to.Y + 20})
 	if calls := fake.MoveTaskCalls(); len(calls) != 0 {
 		t.Fatalf("非法迁移不应调用 MoveTask: %+v", calls)
 	}
@@ -966,12 +967,14 @@ func TestKanbanWorkspace_ReopenDone(t *testing.T) {
 	}}})
 
 	tt, s := newWorkspaceTester(t, fake, "tasks")
+	setAppReduceMotion(t, true)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.SetSize(1800, 860)
+	tt.Resize(1800, 860)
 	ks := getKanbanState(s)
 	kanbanMu.Lock()
 	ks.doneExpanded = true
 	kanbanMu.Unlock()
+	s.invalidate()
 	waitFor(t, tt, func() bool { return tt.HasText("已完成任务") })
 
 	hoverKanbanCard(t, tt, "已完成任务")
@@ -1248,7 +1251,7 @@ func TestKanbanSheetProjectPickerSearch(t *testing.T) {
 		if !ok {
 			t.Fatal("未找到项目选择器按钮")
 		}
-		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 		waitFor(t, tt, func() bool {
 			_, menuOK := tt.Find("kanban-sheet-project-menu")
 			return menuOK && tt.Focused("搜索项目")

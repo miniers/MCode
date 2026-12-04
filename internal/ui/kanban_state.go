@@ -54,7 +54,7 @@ func setKanbanPickerMenuOpen(s *chatState, open bool) {
 	s.invalidate()
 }
 
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
+// TODO(mygo 1.0): listScroll 与 goalDetailScroll 被 _test.go 引用，暂保持值类型 ui.ScrollState，需改成 *ui.ScrollState 时再同步调整测试。
 type kanbanState struct {
 	listScroll    ui.ScrollState
 	columnsScroll ui.ScrollState

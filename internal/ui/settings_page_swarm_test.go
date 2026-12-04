@@ -340,7 +340,7 @@ func TestSwarmSettings_PairEditorAndPreset(t *testing.T) {
 	if !ok {
 		t.Fatal("pair editor must be visible")
 	}
-	tt.Scroll(title.X+100, title.Y+60, 0, 10000)
+	tt.Scroll(ui.Point{X: title.X + 100, Y: title.Y + 60}, 0, 10000)
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +357,7 @@ func TestSwarmSettings_PairEditorAndPreset(t *testing.T) {
 	if err := tt.Click("取消"); err != nil {
 		// 编辑器复用滚动位置，未滚动时按钮在下方。
 		title, _ = tt.Find("编辑模型配对")
-		tt.Scroll(title.X+100, title.Y+60, 0, 10000)
+		tt.Scroll(ui.Point{X: title.X + 100, Y: title.Y + 60}, 0, 10000)
 		if err := tt.Click("取消"); err != nil {
 			t.Fatal(err)
 		}
@@ -863,12 +863,12 @@ func TestSwarmSettings_PairEditorRedesignLayoutAndReset(t *testing.T) {
 			workerRect2.X+workerRect2.W, leadRect2.X+leadRect2.W, diff)
 	}
 
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("expected no pending frame under ReduceMotion after reset")
 	}
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("expected UI to remain idle without continuous redraw under ReduceMotion")
 	}
 }

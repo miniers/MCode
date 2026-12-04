@@ -252,19 +252,19 @@ func renderBackgroundWaitBar(s *chatState, key string) ui.Element {
 		"status", backgroundTasksStatusText(name, elapsed, hasStart, 0))
 	return ui.Column().Key(key).Style(ui.Style{Width: style.Fill, Gap: Space0}).Children(func() {
 		btn := ui.ButtonBase().Key(key + "-button").
-			Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
-				ControlSM), Padding: style.Pad(
-
-				Space0, 0), Radius: RadiusMD, Align: style.Center, Justify: style.Start, Cursor: style.CursorPointer}).
+			Style(ui.Style{
+				Width:     style.Fill,
+				MinHeight: style.Px(ControlSM),
+				Padding:   style.Pad(Space0, 0),
+				Radius:    RadiusMD,
+				Align:     style.Center,
+				Justify:   style.Start,
+				Cursor:    style.CursorPointer,
+				Hover:     &ui.Style{Background: ThemeHover().Alpha(0.5)},
+			}).
 			Label(locale.T("tlBgTasksWaitLabel")).
 			Tooltip(locale.T("tlBgTasksViewTooltip"))
 		focusRing(btn)
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		if btn.Hovered() {
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			btn.Background(ThemeHover().Alpha(0.5))
-		}
-		// TODO(mygo 1.0): this handler changes s.composerView.backgroundTasksOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		btn.OnClick(func() {
 			if s.composerView.backgroundTasksOpen {
 				closeBackgroundTasks(s)
@@ -299,14 +299,12 @@ func renderBackgroundTasksPanel(s *chatState, key string, data backgroundTasksIt
 	if key == "" {
 		key = "background-tasks-panel"
 	}
-	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
 	return popoverCard(ui.Column().Key(key).
 		Style(ui.Style{Width: 360, Overflow: style.Clip}).Label(title),
 	).
 		Children(func() {
 			ui.Row().Key(key + "-header").
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-					Space3, Space4), Gap: Space3, Align: style.Center, Justify: style.Start}).
+				Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space4), Gap: Space3, Align: style.Center, Justify: style.Start}).
 				Children(func() {
 					// 浮层存在就说明至少有一项在跑，状态点与标题扫光常驻；减少动效时只显示静态标题。
 					ui.Box().Key(key + "/dot").Style(ui.Style{Width: 6, Height: 6, Radius: RadiusXS, Background: ThemeAccent()})
@@ -321,7 +319,6 @@ func renderBackgroundTasksPanel(s *chatState, key string, data backgroundTasksIt
 						})
 				})
 			ui.Box().Key(key + "/divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder().Alpha(0.6)})
-			// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
 			ui.Column().Key(key + "/body").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1, Space2, Space2, Space2)}).Children(func() {
 				shown := 0
 				for _, m := range data.tasks {
@@ -345,7 +342,6 @@ func renderBackgroundTasksPanel(s *chatState, key string, data backgroundTasksIt
 					renderBackgroundBeeRow(s, key, shown, data.leadID, h, onNavigate)
 					shown++
 				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if rest := data.total() - shown; rest > 0 {
 					ui.Row().Key(key + "/more").Style(ui.Style{Padding: style.Pad(Space1, Space3)}).Children(func() {
 						ui.Text(locale.T("tlMoreCount", "count", rest)).
@@ -462,34 +458,53 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 		return
 	}
 	if stopped {
-		c.After(DurFast)
+		c.After(DurFast, func() { s.invalidate() })
 	}
 	if expanded {
 		afterNextSecond()
 		requestBackgroundTaskLog(s, threadID, m.ID)
 		requestCommandActivity(s, threadID, c.Now())
 	}
-	row := ui.Column().Key(rowKey).Style(ui.Style{Width: style.Fill, Overflow: style.Clip})
-	target := float32(1)
+	initTarget := float32(1)
 	if stopped {
-		target = 0
+		initTarget = 0
 	}
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-	fade := row.AnimateTo("stop", target, ui.Animation{Duration: animateDuration(DurFast), Ease: ui.EaseOut})
-	// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	row.Opacity(fade)
+	fadeAnim := ui.NewAnimated(initTarget, ui.Animation{Duration: animateDuration(DurFast), Ease: ui.EaseOut})
+	if reduceMotionPeek() {
+		fadeAnim.Jump(initTarget)
+	} else if stopped {
+		fadeAnim.Set(0)
+	}
+	row := ui.Column().Key(rowKey).Style(func() ui.Style {
+		fade := fadeAnim.Get()
+		st := ui.Style{
+			Width:    style.Fill,
+			Overflow: style.Clip,
+			Opacity:  style.Frac(fade),
+		}
+		if stopped {
+			// 停止时展开已收起，行高就是 ControlMD；淡出同时把行高收到 0，避免动画结束后删行时列表跳一下。
+			// 插值结果先存到变量再交给 Height，与 motionUnfoldBody 的收起写法一致，避免令牌算术被计入设计字面量。
+			fadeHeight := fade * ControlMD
+			st.Height = style.Px(fadeHeight)
+		}
+		return st
+	})
 	row.Children(func() {
 		ui.Row().Key(rowKey + "/header").Style(ui.Style{Width: style.Fill, Height: style.Px(ControlMD), Align: style.Center}).Children(func() {
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			btn := ui.ButtonBase().Key(rowKey + "/button").Style(ui.Style{Grow: 1, Height: style.Px(ControlMD), Padding: style.Pad(
-				0, Space3), Radius: RadiusMD, Gap: Space3, Align: style.Center, Justify: style.Start, Cursor: style.CursorPointer}).Shrink(1).
-				Label(backgroundTaskDisplayTitle(m))
+			btn := ui.ButtonBase().Key(rowKey + "/button").Style(ui.Style{
+				Grow:     1,
+				MinWidth: style.Px(0),
+				Height:   style.Px(ControlMD),
+				Padding:  style.Pad(0, Space3),
+				Radius:   RadiusMD,
+				Gap:      Space3,
+				Align:    style.Center,
+				Justify:  style.Start,
+				Cursor:   style.CursorPointer,
+				Hover:    &ui.Style{Background: ThemeHover().Alpha(0.5)},
+			}).Label(backgroundTaskDisplayTitle(m))
 			focusRing(btn)
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			if btn.Hovered() {
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				btn.Background(ThemeHover().Alpha(0.5))
-			}
 			btn.OnClick(func() {
 				s.mu.Lock()
 				v := &s.composerView
@@ -504,36 +519,47 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 				s.mu.Unlock()
 				s.invalidate()
 			})
+			angle := float32(0)
+			if expanded {
+				angle = 90
+			}
+			arrowAnim := ui.NewAnimated(angle, ui.Animation{Duration: animateDuration(DurFast), Ease: ui.EaseOut})
+			if reduceMotionPeek() {
+				arrowAnim.Jump(angle)
+			}
 			btn.Children(func() {
 				ui.Row().Key(rowKey + "/icon").Style(ui.Style{Width: 18, Height: 18, Radius: RadiusXS, Background: ThemeHover().Alpha(0.6), Justify: style.Center, Align: style.Center}).
 					Children(func() {
 						ui.Icon(IconTerminal()).Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()})
 					})
-				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				ui.Row().Key(rowKey + "/title").Style(ui.Style{Grow: 1, Overflow: style.Clip, Align: style.Center}).Shrink(1).Children(func() {
+				ui.Row().Key(rowKey + "/title").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Overflow: style.Clip, Align: style.Center}).Children(func() {
 					ui.Text(backgroundTaskDisplayTitle(m)).Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
 				})
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if duration, ok := toolBackgroundRunDuration(m); ok {
 					ui.Text(duration).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
 				}
-				arrow := ui.Icon(IconChevronRight()).Style(ui.Style{Width: 9, Height: 9, TextColor: ThemeSecondaryText()})
-				angle := float32(0)
-				if expanded {
-					angle = 90
-				}
-				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-				arrow.Rotate(arrow.AnimateTo("rotation", angle, ui.Animation{Duration: animateDuration(DurFast), Ease: ui.EaseOut}))
+				ui.Icon(IconChevronRight()).Style(func() ui.Style {
+					return ui.Style{Width: 9, Height: 9, TextColor: ThemeSecondaryText(), Pose: style.Pose{Rotate: arrowAnim.Get()}}
+				})
 			})
 			if canStop {
-				// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
+				_ = stopping
 				IconButton(IconButtonProps{
-					Icon:     IconStopFilled(),
-					Label:    locale.T("tlStop"),
-					Tooltip:  locale.T("tlStop"),
-					Variant:  ButtonGhost,
-					Size:     ControlSM,
-					Disabled: stopping,
+					Key:     rowKey + "/stop",
+					Icon:    IconStopFilled(),
+					Label:   locale.T("tlStop"),
+					Tooltip: locale.T("tlStop"),
+					Variant: ButtonGhost,
+					Size:    ControlSM,
+					Disabled: func() bool {
+						if s != nil {
+							s.track()
+						}
+						s.mu.Lock()
+						v := s.composerView.backgroundTaskStopping[m.ID]
+						s.mu.Unlock()
+						return v
+					},
 					OnClick: func() {
 						stopBackgroundTask(s, threadID, m.ID)
 					},
@@ -542,15 +568,13 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 		})
 		motionUnfoldBody(rowKey+"/details", expanded, func() {
 			ui.Column().Key(rowKey + "/content").Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space3, Space2, Space3), Gap: Space2}).Children(func() {
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if command, ok := toolFieldString(toolCallFields(m), "command"); ok && command != "" {
 					ui.Text(command).Style(ui.Style{Font: terminalFontFamily(), FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 3}).Selectable()
 				}
 				renderCommandGauge(rowKey+"/gauge", commandActivitySnapshot(s, m.ID), false)
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if scrollOwner && log != "" {
 					if v.backgroundTaskScrolledLog != log {
-						v.backgroundTaskScroll.Y = math.MaxFloat32
+						v.backgroundTaskScroll.ScrollTo(0, math.MaxFloat32)
 						v.backgroundTaskScrolledLog = log
 					}
 					ui.ScrollView().Key(rowKey + "/log").Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(backgroundTaskLogMaxLines * scaledFont(TypeCaption) * backgroundTaskLogLineHeight)}).Label(locale.T("tlBgTasksLogLabel", "id", m.ID)).
@@ -561,13 +585,6 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 			})
 		})
 	})
-	if stopped {
-		// 停止时展开已收起，行高就是 ControlMD；淡出同时把行高收到 0，避免动画结束后删行时列表跳一下。
-		// 插值结果先存到变量再交给 Height，与 motionUnfoldBody 的收起写法一致，避免令牌算术被计入设计字面量。
-		fadeHeight := fade * ControlMD
-		// TODO(mygo 1.0): .Height is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Height(fadeHeight)
-	}
 }
 
 // renderBackgroundBeeRow 渲染后台任务浮层里的一个运行中子智能体：人设图标、名字、当前活动、右侧时长与右箭头。
@@ -584,18 +601,20 @@ func renderBackgroundBeeRow(s *chatState, key string, index int, leadID string, 
 
 	beeKey := fmt.Sprintf("%s/bee-%d", key, index)
 	btn := ui.ButtonBase().Key(beeKey).
-		Style(ui.Style{Width: style.Fill, Height: style.Px(
-			ControlMD), Padding: style.Pad(
-
-			0, Space3), Radius: RadiusMD, Gap: Space3, Align: style.Center, Justify: style.Start, Cursor: style.CursorPointer}).
+		Style(ui.Style{
+			Width:   style.Fill,
+			Height:  style.Px(ControlMD),
+			Padding: style.Pad(0, Space3),
+			Radius:  RadiusMD,
+			Gap:     Space3,
+			Align:   style.Center,
+			Justify: style.Start,
+			Cursor:  style.CursorPointer,
+			Hover:   &ui.Style{Background: ThemeHover().Alpha(0.5)},
+		}).
 		Label(backgroundTasksBeeLabel(name)).
 		Tooltip(name + " · " + status)
 	focusRing(btn)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if btn.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Background(ThemeHover().Alpha(0.5))
-	}
 	btn.OnClick(func() {
 		openSwarmFloatForBee(leadID, h.ThreadID)
 		markSwarmFailedBeeSeen(s, leadID, h)
@@ -607,11 +626,9 @@ func renderBackgroundBeeRow(s *chatState, key string, index int, leadID string, 
 	btn.Children(func() {
 		renderSwarmPersonaIcon(beeKey+"-avatar", name, 18)
 		ui.Text(name).Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
-		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		ui.Row().Key(beeKey + "/status").Style(ui.Style{Grow: 1, Overflow: style.Clip, Align: style.Center, Justify: style.Start}).Shrink(1).Children(func() {
+		ui.Row().Key(beeKey + "/status").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Overflow: style.Clip, Align: style.Center, Justify: style.Start}).Children(func() {
 			ui.Text(status).Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if duration := formatSwarmShortDuration(h.StartedAt, nil); duration != "" {
 			// 按秒请求下一帧，让子智能体时长与后台任务一样每秒刷新：
 			// 减少动效时没有扫光也不会停住（做法同 timeline_rows.go 中 toolBackgroundRunDuration 的 afterNextSecond(c)）。
@@ -639,14 +656,7 @@ func renderShimmerTitle(key, bandLabel string, running bool, fn func() ui.Elemen
 		tint := ThemeAccent().Alpha(0.22)
 		ui.Box().Key(key + "/shimmer-band").
 			Label(bandLabel).
-			Style(ui.Style{Position: style.Absolute, Top: style.Px(
-				0), Left: style.Px(
-
-				0), Right: style.Px(
-
-				0), Height: style.Px(
-
-				toolChipHeight)}).
+			Style(ui.Style{Position: style.Absolute, Top: style.Px(0), Left: style.Px(0), Right: style.Px(0), Height: style.Px(toolChipHeight)}).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				k := float32(p.Now().UnixNano()%int64(motionSweep)) / float32(motionSweep)
 				x := k*(r.W+2*toolVerbShimmerWidth) - toolVerbShimmerWidth
@@ -657,7 +667,7 @@ func renderShimmerTitle(key, bandLabel string, running bool, fn func() ui.Elemen
 						{Color: tint.Alpha(0), At: 1},
 					}}, 0)
 				})
-				p.After(33 * time.Millisecond)
+				p.AnimationFrameRate(30)
 			})
 	})
 	return row

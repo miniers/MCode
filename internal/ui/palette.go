@@ -92,7 +92,7 @@ type paletteItem struct {
 	title       string
 	subtitle    string
 	statusText  string
-	statusColor func(c *ui.Context) style.Color
+	statusColor func() style.Color
 	keywords    string
 	shortcutID  string
 	run         func(s *chatState)
@@ -1118,117 +1118,174 @@ func renderCommandPalette(s *chatState) {
 		return
 	}
 	p := getPaletteState(s)
-	if p == nil || !p.open {
+	if p == nil {
 		return
 	}
 
-	filtered := paletteCachedVisibleItems(s, p, p.query)
+	openSig := ui.NewSignal(p.open)
+	querySig := ui.NewSignal(p.query)
+	selSig := ui.NewSignal(p.selected)
 
-	if len(filtered) > 0 {
-		if p.selected < 0 {
-			p.selected = 0
-		} else if p.selected >= len(filtered) {
-			p.selected = len(filtered) - 1
-		}
-	} else {
-		p.selected = 0
-	}
-
-	width, _ := c.Size()
-	// 这里用 DialogBase 而不是 Modal，因为 Modal 给面板自带背景与内边距，卡片外会多出一圈黑框，
-	// 面板只负责限制大小，外观全部由卡片自己负责。
-	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep p.open in a *ui.Signal and pass it
-	ui.DialogBase(&p.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(style.Color{}.Alpha(ScrimOpacity))
-		winW, winH := c.Size()
-		panel.MaxWidth(winW - paletteWindowInset).MaxHeight(winH - paletteWindowInset)
-		if mods, key, ok := shortcutBindingFor("command-palette"); ok && backdrop.OverlayShortcut(mods, key) {
+	ui.Watch(openSig.Get, func(v, prev bool) {
+		if !v && prev && p.open {
 			closePalette(s)
 		}
-		ui.Column().Key("command-palette-card").
-			Style(ui.Style{Width: style.Px(paletteWidth), MaxWidth: style.Px(
-				width - paletteCardInset), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: Hairline, Radius: RadiusLG, Padding: style.Pad(
+	})
+	ui.Watch(querySig.Get, func(v, _ string) {
+		if p.query != v {
+			p.query = v
+			p.prevQuery = v
+			p.selected = 0
+			selSig.Set(0)
+			p.scrollSelection = true
+			if p.open {
+				scheduleMessageSearch(s, p, v)
+			}
+		}
+	})
+	ui.Effect(func() {
+		s.track()
+		if !p.open {
+			paletteMu.Lock()
+			p.taskCacheOpen = false
+			p.taskCacheSeq++
+			paletteMu.Unlock()
+		}
+		if openSig.Peek() != p.open {
+			openSig.Set(p.open)
+		}
+		if querySig.Peek() != p.query {
+			querySig.Set(p.query)
+		}
+		if selSig.Peek() != p.selected {
+			selSig.Set(p.selected)
+		}
+	})
 
-				Space3), Gap: Space3}).
+	winSize := c.Size()
+	// 这里用 DialogBase 而不是 Modal，因为 Modal 给面板自带背景与内边距，卡片外会多出一圈黑框，
+	// 面板只负责限制大小，外观全部由卡片自己负责。
+	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
+		backdrop.Style(ui.Style{
+			Align:      style.Center,
+			Justify:    style.Center,
+			Background: style.Color{}.Alpha(ScrimOpacity),
+		})
+		panel.Style(func() ui.Style {
+			sz := winSize.Get()
+			return ui.Style{
+				MaxWidth:  style.Px(sz.Width - paletteWindowInset),
+				MaxHeight: style.Px(sz.Height - paletteWindowInset),
+			}
+		})
+		if mods, key, ok := shortcutBindingFor("command-palette"); ok {
+			backdrop.OverlayShortcut(mods, key, func() {
+				closePalette(s)
+			})
+		}
+
+		currentItems := func() []paletteItem {
+			s.track()
+			return paletteCachedVisibleItems(s, p, querySig.Get())
+		}
+		ui.Effect(func() {
+			filtered := currentItems()
+			if len(filtered) > 0 {
+				if p.selected < 0 {
+					p.selected = 0
+				} else if p.selected >= len(filtered) {
+					p.selected = len(filtered) - 1
+				}
+			} else {
+				p.selected = 0
+			}
+			if selSig.Peek() != p.selected {
+				selSig.Set(p.selected)
+			}
+		})
+
+		ui.Column().Key("command-palette-card").
+			Style(func() ui.Style {
+				sz := winSize.Get()
+				return ui.Style{
+					Width:       style.Px(paletteWidth),
+					MaxWidth:    style.Px(sz.Width - paletteCardInset),
+					Background:  ThemeSurface(),
+					BorderColor: ThemeBorder(),
+					BorderWidth: Hairline,
+					Radius:      RadiusLG,
+					Padding:     style.Pad(Space3),
+					Gap:         Space3,
+				}
+			}).
 			Children(func() {
 				// 顶部搜索输入框
 				ui.Row().Key("palette-input-wrapper").
 					Style(ui.Style{Width: style.Fill, Radius: RadiusMD, Background: ThemeHover().Alpha(0.25), BorderColor: ThemeBorder(), BorderWidth: Hairline, Padding: style.Pad(
-
 						Space2, Space3), Align: style.Center, Gap: Space3}).
 					Children(func() {
 						ui.Icon(IconSearch()).
 							Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
 
-						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep p.query in a *ui.Signal and pass it
-						// TODO(mygo 1.0): a BorderWidth of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own BorderWidth stays
-						in := ui.TextInput(&p.query).Key("palette-query-input").
-							Label(locale.T("sidePalSearchPlaceholder")).
+						in := ui.TextInput(querySig).
 							Placeholder(locale.T("sidePalSearchPlaceholder")).
+							OnTextKey(func(k ui.TextKey) bool {
+								if k.Text() != p.prevQuery {
+									p.prevQuery = k.Text()
+									p.selected = 0
+									selSig.Set(0)
+									scheduleMessageSearch(s, p, k.Text())
+								}
+								current := paletteCachedVisibleItems(s, p, k.Text())
+								if k.Key == ui.KeyUp {
+									p.move(-1, len(current))
+									// 选中项移动不是数据变化，不能递增 invalidateGen，否则候选缓存重算。
+									s.invalidate()
+									return true
+								}
+								if k.Key == ui.KeyDown {
+									p.move(1, len(current))
+									// 选中项移动不是数据变化，不能递增 invalidateGen，否则候选缓存重算。
+									s.invalidate()
+									return true
+								}
+								if k.Key == ui.KeyEnter {
+									executePaletteSelection(s, current)
+									return true
+								}
+								if k.Key == ui.KeyEscape {
+									closePalette(s)
+									return true
+								}
+								return false
+							})
+						in.Key("palette-query-input").
+							Label(locale.T("sidePalSearchPlaceholder")).
 							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Background: style.Transparent, Grow: 1}).
 							AutoFocus()
-
-						// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-						if in.Changed() || p.query != p.prevQuery {
-							p.prevQuery = p.query
-							p.selected = 0
-							p.scrollSelection = true
-							scheduleMessageSearch(s, p, p.query)
-						}
-
-						in.OnTextKey(func(k ui.TextKey) bool {
-							if k.Text() != p.prevQuery {
-								p.prevQuery = k.Text()
-								p.selected = 0
-								scheduleMessageSearch(s, p, k.Text())
-							}
-							current := paletteCachedVisibleItems(s, p, k.Text())
-							if k.Key == ui.KeyUp {
-								p.move(-1, len(current))
-								// 选中项移动不是数据变化，不能递增 invalidateGen，否则候选缓存重算。
-								s.invalidate()
-								return true
-							}
-							if k.Key == ui.KeyDown {
-								p.move(1, len(current))
-								// 选中项移动不是数据变化，不能递增 invalidateGen，否则候选缓存重算。
-								s.invalidate()
-								return true
-							}
-							if k.Key == ui.KeyEnter {
-								executePaletteSelection(s, current)
-								return true
-							}
-							if k.Key == ui.KeyEscape {
-								closePalette(s)
-								return true
-							}
-							return false
-						})
 					})
 
 				// 候选项列表或空状态
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if len(filtered) == 0 {
-					ui.Row().Key("palette-empty-row").
-						Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-							Space7, 0), Justify: style.Center}).
-						Children(func() {
-							title := locale.T("sidePalNoMatches")
-							color := ThemeSecondaryText()
-							if p.msgSearching {
-								title = locale.T("sidePalSearching")
-							} else if p.msgErr != "" {
-								title = locale.T("sidePalSearchFailed", "err", p.msgErr)
-								color = ThemeDanger()
-							}
-							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							ui.Text(title).
-								Style(ui.Style{MaxLines: 1, MinWidth: style.Px(
-									0), Ellipsis: "…", FontSize: uiFont(TypeFootnote), TextColor: color}).Shrink(1)
-
-						})
-				} else {
+				ui.Dynamic(func() {
+					filtered := currentItems()
+					if len(filtered) == 0 {
+						ui.Row().Key("palette-empty-row").
+							Style(ui.Style{Width: style.Fill, Padding: style.Pad(
+								Space7, 0), Justify: style.Center}).
+							Children(func() {
+								title := locale.T("sidePalNoMatches")
+								color := ThemeSecondaryText()
+								if p.msgSearching {
+									title = locale.T("sidePalSearching")
+								} else if p.msgErr != "" {
+									title = locale.T("sidePalSearchFailed", "err", p.msgErr)
+									color = ThemeDanger()
+								}
+								ui.Text(title).
+									Style(ui.Style{MaxLines: 1, MinWidth: style.Px(0), Ellipsis: "…", FontSize: uiFont(TypeFootnote), TextColor: color})
+							})
+						return
+					}
 					ui.ScrollView().Key("palette-scroll").
 						Style(ui.Style{MaxHeight: style.Px(paletteListMaxHeight), Width: style.Fill}).
 						Children(func() {
@@ -1238,35 +1295,43 @@ func renderCommandPalette(s *chatState) {
 									for i, it := range filtered {
 										idx := i
 										item := it
-										isSelected := (p.selected == idx)
 
 										row := ui.ButtonBase().Key("palette-item-" + item.id).
 											Label(item.title).
-											Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-												Space3, Space3), Radius: RadiusSM, Align: style.Center, Justify: style.Start, Gap: Space3, Cursor: style.CursorPointer})
+											Style(func() ui.Style {
+												st := ui.Style{
+													Width:   style.Fill,
+													Padding: style.Pad(Space3, Space3),
+													Radius:  RadiusSM,
+													Align:   style.Center,
+													Justify: style.Start,
+													Gap:     Space3,
+													Cursor:  style.CursorPointer,
+												}
+												if selSig.Get() == idx {
+													st.Background = ThemeSelected()
+												} else {
+													st.Hover = &ui.Style{Background: ThemeHover()}
+												}
+												return st
+											}).
+											OnHover(func(in bool) {
+												if in && selSig.Peek() != idx {
+													p.selected = idx
+													selSig.Set(idx)
+												}
+											}).
+											OnClick(func() {
+												p.selected = idx
+												selSig.Set(idx)
+												executePaletteSelection(s, paletteCachedVisibleItems(s, p, querySig.Peek()))
+											})
 
-										// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-										if row.Hovered() && p.selected != idx {
-											p.selected = idx
-											isSelected = true
-											s.invalidate()
-										}
-										// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-										if isSelected {
-											// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-											row.Background(ThemeSelected())
-											if p.scrollSelection {
-												row.ScrollIntoView()
+										ui.Effect(func() {
+											if selSig.Get() == idx && p.scrollSelection {
+												p.scrollSelection = false
+												row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 											}
-										} else if row.Hovered() {
-											// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-											row.Background(ThemeHover())
-										}
-
-										// TODO(mygo 1.0): this handler changes p.selected, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-										row.OnClick(func() {
-											p.selected = idx
-											executePaletteSelection(s, filtered)
 										})
 
 										kindLabel := locale.T("sidePalKindCommand")
@@ -1295,11 +1360,8 @@ func renderCommandPalette(s *chatState) {
 														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 												})
 
-											// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 											ui.Text(item.title).
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(
-
-													0), MaxLines: 1, Ellipsis: "…"}).Shrink(1)
+												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
 
 											if item.statusText != "" {
 												statusCol := ThemeSecondaryText()
@@ -1311,12 +1373,8 @@ func renderCommandPalette(s *chatState) {
 											}
 
 											if item.subtitle != "" {
-												// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 												ui.Text(item.subtitle).
-													Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MinWidth: style.Px(
-
-														0), MaxLines: 1, Ellipsis: "…"}).Shrink(1)
-
+													Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
 											}
 											if mods, key, ok := shortcutBindingFor(item.shortcutID); ok {
 												Kbd("palette-kbd-"+item.id, formatShortcutKeys(mods, key))
@@ -1330,10 +1388,9 @@ func renderCommandPalette(s *chatState) {
 									}
 								})
 						})
-				}
+				})
 
 				// 面板页脚：左侧按键提示，右侧当前可见结果数。
-				// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
 				ui.Column().Key("palette-footer").Style(ui.Style{Width: style.Fill}).Children(func() {
 					ui.Box().Key("palette-footer-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
 					ui.Row().Key("palette-footer-row").
@@ -1344,19 +1401,14 @@ func renderCommandPalette(s *chatState) {
 							renderPaletteFooterHint("palette-footer-enter", "↵", locale.T("sidePalFooterRun"))
 							renderPaletteFooterHint("palette-footer-esc", "esc", locale.T("commonClose"))
 							ui.Spacer()
-							ui.Text(locale.T("sidePalResultsCount", "count", len(filtered))).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+							ui.Dynamic(func() {
+								ui.Text(locale.T("sidePalResultsCount", "count", len(currentItems()))).
+									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+							})
 						})
 				})
 			})
 	})
-	if !p.open {
-		paletteMu.Lock()
-		p.taskCacheOpen = false
-		p.taskCacheSeq++
-		paletteMu.Unlock()
-	}
-	p.scrollSelection = false
 }
 
 // renderPaletteStatusRow 在命令面板列表末尾渲染非交互的状态/错误提示行。
@@ -1365,11 +1417,8 @@ func renderPaletteStatusRow(key, text string, color style.Color) {
 		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
 			Space3, Space3), Radius: RadiusSM, Align: style.Center, Justify: style.Start, Gap: Space3}).
 		Children(func() {
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			ui.Text(text).
-				Style(ui.Style{MaxLines: 1, MinWidth: style.Px(
-					0), Ellipsis: "…", FontSize: uiFont(TypeFootnote), TextColor: color}).Shrink(1)
-
+				Style(ui.Style{MaxLines: 1, MinWidth: style.Px(0), Ellipsis: "…", FontSize: uiFont(TypeFootnote), TextColor: color})
 		})
 }
 

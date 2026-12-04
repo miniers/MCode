@@ -111,7 +111,6 @@ func tasksRootView(s *chatState) func() {
 			}
 		})
 		ui.Column().Key("root-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			// TODO(mygo 1.0): 等待 kanban_modal.go 迁移（renderTasksShell/Sheet）
 			renderTasksShell(s)
 			renderKanbanNewTaskSheet(s)
 			renderKanbanNewGoalSheet(s)

@@ -137,16 +137,19 @@ func TestModelPicker_Flyout(t *testing.T) {
 	selected := false
 	host := ui.NewTester(func() {
 		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		entry.services = c.Services()
-		anchor := renderModelPickerAddButton(st, &ps, "test-picker", "打开模型")
-		renderModelPickerPopover(st, &ps, "test-picker", anchor, items, "空", func(_ modelPickerItem, checked bool) {
-			selected = checked
-			items[0].Checked = checked
-			if !checked {
-				ps.openPopoverKey = ""
-			}
-		}, modelPickerCustom{})
+		entry.ctx = c
+		st.rev.bind(c)
+		ui.Dynamic(func() {
+			st.track()
+			anchor := renderModelPickerAddButton(st, &ps, "test-picker", "打开模型")
+			renderModelPickerPopover(st, &ps, "test-picker", anchor, items, "空", func(_ modelPickerItem, checked bool) {
+				selected = checked
+				items[0].Checked = checked
+				if !checked {
+					ps.openPopoverKey = ""
+				}
+			}, modelPickerCustom{})
+		})
 	}, 600, 300)
 	if err := host.Click("打开模型"); err != nil {
 		t.Fatal(err)
@@ -154,7 +157,7 @@ func TestModelPicker_Flyout(t *testing.T) {
 	if len(capture.options) != 1 || capture.options[0].Width != 420 || !capture.options[0].Focusable || capture.options[0].Content == nil {
 		t.Fatalf("浮层参数错误: %+v", capture.options)
 	}
-	menu := ui.NewTester(popoverTestView(t, entry.services, "popover-test-picker"), 420, 3000)
+	menu := ui.NewTester(popoverTestView(t, entry.ctx, "popover-test-picker"), 420, 3000)
 	first, ok := menu.Find("Model 00")
 	if !ok {
 		t.Fatalf("缺少模型: %v", menu.Texts())
@@ -256,7 +259,7 @@ func TestModelPicker_PopoverClosesOnEscapeAndOutsideClick(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到收藏模型标题")
 	}
-	tt.ClickAt(heading.X+heading.W/2, heading.Y+heading.H/2)
+	tt.ClickAt(heading.Center())
 	waitFor(t, tt, closed)
 	openPicker()
 	clickWhenSettled(t, tt, "添加收藏")
@@ -275,15 +278,18 @@ func TestModelPickerPopoverScroll(t *testing.T) {
 	}
 	host := ui.NewTesterWith(func() {
 		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		entry.services = c.Services()
-		anchor := renderModelPickerAddButton(st, &ps, "scroll-picker", "打开模型")
-		renderModelPickerPopover(st, &ps, "scroll-picker", anchor, items, "空", func(_ modelPickerItem, _ bool) {}, modelPickerCustom{})
+		entry.ctx = c
+		st.rev.bind(c)
+		ui.Dynamic(func() {
+			st.track()
+			anchor := renderModelPickerAddButton(st, &ps, "scroll-picker", "打开模型")
+			renderModelPickerPopover(st, &ps, "scroll-picker", anchor, items, "空", func(_ modelPickerItem, _ bool) {}, modelPickerCustom{})
+		})
 	}, 600, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	if err := host.Click("打开模型"); err != nil {
 		t.Fatal(err)
 	}
-	menu := ui.NewTesterWith(popoverTestView(t, entry.services, "popover-scroll-picker"), 420, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+	menu := ui.NewTesterWith(popoverTestView(t, entry.ctx, "popover-scroll-picker"), 420, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	menu.Frame()
 
 	scrollRect, ok := menu.Find("scroll-picker-scroll")
@@ -301,7 +307,7 @@ func TestModelPickerPopoverScroll(t *testing.T) {
 	if err := menu.Click("Model 39"); err == nil {
 		t.Fatal("未滚动前最后一个模型不应可直接点击")
 	}
-	menu.Scroll(scrollRect.X+scrollRect.W/2, scrollRect.Y+scrollRect.H/2, 0, 10000)
+	menu.Scroll(ui.Point{X: scrollRect.X + scrollRect.W/2, Y: scrollRect.Y + scrollRect.H/2}, 0, 10000)
 	menu.Frame()
 	lastRect, ok := menu.Find("Model 39")
 	if !ok || lastRect.H <= 0 {

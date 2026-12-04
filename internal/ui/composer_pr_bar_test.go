@@ -120,8 +120,7 @@ func composerPRTestHarness(t *testing.T, client Client, thread Thread, reduce bo
 
 	tt := ui.NewTesterWith(func() {
 		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.setUIServices(c.Services())
+		s.bindUIContext(c)
 		ui.Column().Key("composer-pr-test-root").Style(ui.Style{Width: style.Fill, Height: style.Fill, Justify: style.End}).Children(func() {
 			renderComposer(s)
 		})
@@ -151,7 +150,7 @@ func TestComposerPRBarNonPRHidden(t *testing.T) {
 		if tt.HasText("合并") || tt.HasText("推送并合并") || tt.HasText("#") {
 			t.Fatalf("未实现 gitPRFlowClient 时不应显示 PR 条: %v", tt.Texts())
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("非 PR 会话不应请求下一帧")
 		}
 	})
@@ -164,7 +163,7 @@ func TestComposerPRBarNonPRHidden(t *testing.T) {
 		if tt.HasText("合并") || tt.HasText("推送并合并") {
 			t.Fatalf("非 PR 分支不应显示 PR 条: %v", tt.Texts())
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("非 PR 分支不应请求下一帧")
 		}
 	})
@@ -183,8 +182,7 @@ func TestComposerPRBarNonPRHidden(t *testing.T) {
 		s.mu.Unlock()
 		tt := ui.NewTesterWith(func() {
 			c := ui.Current()
-			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-			s.setUIServices(c.Services())
+			s.bindUIContext(c)
 			ui.Column().Key("bee-root").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 				renderComposer(s)
 			})
@@ -481,11 +479,11 @@ func TestComposerPRBarExpandAnimationSettles(t *testing.T) {
 	if !tt.HasText("#31") || !tt.HasText("推送并合并") {
 		t.Fatalf("展开后应显示 PR 条内容: %v", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("展开动画结束后不应再请求下一帧")
 	}
 	tt.Advance(2 * time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("静止 PR 条推进时钟后不应请求帧")
 	}
 }

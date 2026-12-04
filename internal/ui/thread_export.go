@@ -647,13 +647,10 @@ func (s *chatState) copyThreadMarkdown(threadID string) {
 	}
 	thread, msgs, needFetch := threadCopySource(id, s.selectedThreadID, s.threads, s.messages)
 	client := s.client
-	// ui.Context 只在当前构建帧有效，取出持久的 Services 供后台回写剪贴板使用。
-	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-	services := c.Services()
 	s.mu.Unlock()
 
 	if !needFetch {
-		s.writeThreadMarkdownClipboard(services, thread, msgs)
+		s.writeThreadMarkdownClipboard(c, thread, msgs)
 		return
 	}
 
@@ -671,17 +668,18 @@ func (s *chatState) copyThreadMarkdown(threadID string) {
 			return
 		}
 		mygo.RunOnMain(func() {
-			s.writeThreadMarkdownClipboard(services, thread, msgs)
+			s.writeThreadMarkdownClipboard(c, thread, msgs)
 		})
 	}()
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // writeThreadMarkdownClipboard 生成预算版 Markdown 写入剪贴板，并提示复制结果。
-// 剪贴板要求在主线程写入，调用方负责线程约束；services 跨帧有效，可在后台回调里使用。
-func (s *chatState) writeThreadMarkdownClipboard(services ui.Services, thread Thread, msgs []Message) {
+// 剪贴板要求在主线程写入，调用方负责线程约束；c 来自主线程捕获的上下文。
+func (s *chatState) writeThreadMarkdownClipboard(c *ui.Context, thread Thread, msgs []Message) {
 	md, trimmed := buildThreadExportMarkdownBudgeted(thread, msgs, time.Now(), threadExportBudgetChars)
-	services.WriteClipboard(md)
+	if c != nil {
+		c.WriteClipboard(md)
+	}
 	if trimmed {
 		s.setToast(locale.T("tlCopyChatMarkdownTrimmed"))
 		return

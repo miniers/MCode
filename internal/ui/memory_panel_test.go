@@ -12,7 +12,7 @@ import (
 )
 
 // openMemoryPanel 用测试替身打开记忆面板：先写入测试数据，再切换面板并等待渲染。
-func openMemoryPanel(t *testing.T, fake *FakeClient, s *chatState, view func(c *ui.Context), proposals ...MemoryProposal) (*ui.Tester, string) {
+func openMemoryPanel(t *testing.T, fake *FakeClient, s *chatState, view func(), proposals ...MemoryProposal) (*ui.Tester, string) {
 	t.Helper()
 	tt := ui.NewTester(view, 1000, 700)
 	// 面板按「当前选中会话所属项目」的路径过滤提议。项目与会话是异步加载的，
@@ -203,7 +203,7 @@ func TestMemoryPanelProposalEditToggle(t *testing.T) {
 	}
 
 	// 展开后的编辑区高于可视区，先滚动到底部再点类型选项。
-	tt.Scroll(176, 300, 0, 600)
+	tt.Scroll(ui.Point{X: 176, Y: 300}, 0, 600)
 	if err := tt.Click("决策"); err != nil {
 		t.Fatalf("click 决策 failed: %v", err)
 	}
@@ -316,7 +316,7 @@ func TestMemoryPanelSimilarMemoriesTarget(t *testing.T) {
 	})
 
 	// 相似记忆区块在编辑区下方，先滚到可见位置再点击。
-	tt.Scroll(176, 300, 0, 10000)
+	tt.Scroll(ui.Point{X: 176, Y: 300}, 0, 10000)
 	if err := tt.Click("合并到这条"); err != nil {
 		t.Fatalf("click 合并到这条 failed: %v", err)
 	}
@@ -562,7 +562,7 @@ func TestMemoryPanelBackendTabs(t *testing.T) {
 			t.Cleanup(s.close)
 			st := getMemoryPanelState(s)
 			st.tab = memoryTabWorking
-			tt := ui.NewTester(func() { renderMemoryTabs(s) }, 800, 200)
+			tt := ui.NewTester(func() { renderMemoryTabs(s, func() memoryPanelSnapshot { s.track(); return snapshotMemoryPanel(s) }) }, 800, 200)
 			if !tt.HasText("待审") || !tt.HasText("全部记忆") {
 				t.Fatal("缺少待审或全部记忆标签")
 			}

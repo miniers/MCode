@@ -19,11 +19,11 @@ func TestThemesSheetCodeColorGroup(t *testing.T) {
 		t.Fatal("缺少分组标题 文字")
 	}
 	for _, title := range []string{"标题", "次要标记", "链接", "粗体"} {
-		if _, ok := tt.Access("编辑" + title); !ok {
+		if _, ok := tt.AccessNamed("编辑" + title); !ok {
 			t.Errorf("缺少颜色行 %q", title)
 		}
 	}
-	if _, ok := tt.Access("编辑输入框"); !ok {
+	if _, ok := tt.AccessNamed("编辑输入框"); !ok {
 		t.Error("缺少颜色行 \"输入框\"")
 	}
 }
@@ -163,11 +163,11 @@ func dragGridColor(t *testing.T, tt *ui.Tester, st *SettingsState, key string) [
 	for i := range 4 {
 		moveTo := square.X + square.W*(0.3+0.1*float32(i))
 		y := square.Y + square.H*0.5
-		tt.Press(square.X+square.W*0.2, y)
+		tt.Press(ui.Point{X: square.X + square.W*0.2, Y: y}, 0)
 		tt.Frame()
-		tt.Move(moveTo, y)
+		tt.MoveTo(ui.Point{X: moveTo, Y: y})
 		tt.Frame()
-		tt.Release(moveTo, y)
+		tt.Release(ui.Point{X: moveTo, Y: y})
 		tt.Frame()
 		theme, _ := st.cfg.Appearance.ThemeByID(id)
 		colors = append(colors, theme.Colors[key])
@@ -229,7 +229,7 @@ func panelContentBottom(tt *ui.Tester) float32 {
 
 // colorButtonBySection 返回该分组里、上下边都落在弹窗可视区内且完整露出的编辑按钮。
 func colorButtonBySection(tt *ui.Tester, title, section string) (ui.Rect, bool) {
-	card, cardOK := tt.Access("设置卡片 theme-section-" + section)
+	card, cardOK := tt.AccessNamed("设置卡片 theme-section-" + section)
 	if !cardOK || card.Bounds.W <= 0 || card.Bounds.H <= 0 {
 		return ui.Rect{}, false
 	}
@@ -265,14 +265,14 @@ func scrollColorRowToButton(t *testing.T, tt *ui.Tester, st *SettingsState, key,
 			return r
 		}
 		dir := colorRowScrollDirection(tt, key, title, section)
-		card, cardOK := tt.Access(cardKey)
+		card, cardOK := tt.AccessNamed(cardKey)
 		step := float32(40)
 		if cardOK && !card.Offscreen && card.Bounds.W > 0 && card.Bounds.H > 0 {
 			// 颜色行按钮只有 20 DIP 高。步长小于按钮高度，滚动时才能停在一个完整可见的位置；
 			// 60 DIP 这类大于按钮高度的步长在字体度量不同的平台上会把按钮从视口外直接跳到只剩一条边。
 			step = min(8, max(float32(1), card.Bounds.H-1))
 		}
-		tt.Wheel(500, 450, 0, dir*step)
+		tt.Wheel(ui.Point{X: 500, Y: 450}, 0, dir*step, true, 0)
 		for range 6 {
 			tt.Advance(30 * time.Millisecond)
 			tt.Frame()
@@ -379,7 +379,7 @@ func scrollToBeacon(t *testing.T, tt *ui.Tester, delta float32, anchor string) {
 	t.Helper()
 	before, _ := tt.Find(anchor)
 	for range 60 {
-		tt.Wheel(500, 450, 0, delta)
+		tt.Wheel(ui.Point{X: 500, Y: 450}, 0, delta, true, 0)
 		for range 6 {
 			tt.Advance(30 * time.Millisecond)
 			tt.Frame()
@@ -404,8 +404,11 @@ func slicesContains(list []string, value string) bool {
 // sampleComposerCardBg 发布主题后用 100x100 画布铺满输入卡片底色并取左上角像素。
 func sampleComposerCardBg(t *testing.T, cfg config.AppearanceConfig, id string) [3]int {
 	t.Helper()
-	prev := activeTheme.Load()
-	t.Cleanup(func() { activeTheme.Store(prev) })
+	prev := activeThemePeek()
+	t.Cleanup(func() {
+		activeThemeNow.Store(prev)
+		activeThemeSig.Set(prev)
+	})
 	setActiveTheme(cfg)
 	if _, ok := cfg.ThemeByID(id); !ok {
 		t.Fatalf("主题 %q 不存在", id)

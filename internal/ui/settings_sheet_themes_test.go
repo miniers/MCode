@@ -16,9 +16,12 @@ import (
 
 func restoreActiveTheme(t *testing.T) {
 	t.Helper()
-	prev := activeTheme.Load()
+	prev := activeThemePeek()
 	// t.Cleanup 按后进先出执行，需在 st.Close 之前注册，以在 Close 写入主题后再还原全局 activeTheme。
-	t.Cleanup(func() { activeTheme.Store(prev) })
+	t.Cleanup(func() {
+		activeThemeNow.Store(prev)
+		activeThemeSig.Set(prev)
+	})
 }
 
 func newThemesTester(t *testing.T) (*SettingsState, *ui.Tester) {
@@ -439,34 +442,34 @@ func TestUIReview14_ThemeSheetA11yAndResetPlaceholder(t *testing.T) {
 			t.Fatalf("缺少 %s 的显示名，请在 colorTitles 里补齐", key)
 		}
 		editLabel := "编辑" + colorTitles
-		if _, ok := tt.Access(editLabel); !ok {
+		if _, ok := tt.AccessNamed(editLabel); !ok {
 			t.Errorf("缺少颜色按钮无障碍标签 %q", editLabel)
 		}
 		resetLabel := "还原" + colorTitles
-		if _, ok := tt.Access(resetLabel); !ok {
+		if _, ok := tt.AccessNamed(resetLabel); !ok {
 			t.Errorf("缺少颜色还原按钮无障碍标签 %q", resetLabel)
 		}
-		if _, ok := tt.Access("编辑" + key); ok {
+		if _, ok := tt.AccessNamed("编辑" + key); ok {
 			t.Errorf("颜色按钮不应暴露内部 key: 编辑%s", key)
 		}
-		if _, ok := tt.Access("theme-reset-color-" + key); ok {
+		if _, ok := tt.AccessNamed("theme-reset-color-" + key); ok {
 			t.Errorf("颜色还原按钮不应暴露内部 key: theme-reset-color-%s", key)
 		}
 	}
 
 	for i, key := range config.ThemeFontKeys {
 		sliderLabel := fontTitles[i] + "字号"
-		if _, ok := tt.Access(sliderLabel); !ok {
+		if _, ok := tt.AccessNamed(sliderLabel); !ok {
 			t.Errorf("缺少字号滑块无障碍标签 %q", sliderLabel)
 		}
 		resetLabel := "还原" + fontTitles[i]
-		if _, ok := tt.Access(resetLabel); !ok {
+		if _, ok := tt.AccessNamed(resetLabel); !ok {
 			t.Errorf("缺少字号还原按钮无障碍标签 %q", resetLabel)
 		}
-		if _, ok := tt.Access(key + "字号"); ok {
+		if _, ok := tt.AccessNamed(key + "字号"); ok {
 			t.Errorf("字号滑块不应暴露内部 key: %s字号", key)
 		}
-		if _, ok := tt.Access("theme-reset-font-" + key); ok {
+		if _, ok := tt.AccessNamed("theme-reset-font-" + key); ok {
 			t.Errorf("字号还原按钮不应暴露内部 key: theme-reset-font-%s", key)
 		}
 	}

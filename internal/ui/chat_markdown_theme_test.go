@@ -74,9 +74,15 @@ func TestMarkdownCodeColorsFollowTheme(t *testing.T) {
 		{"light-accent", custom(config.ThemeLight, map[string]string{"accent": "#123456"}), false, style.Hex("#123456")},
 		{"dark-accent", custom(config.ThemeDark, map[string]string{"accent": "#123456"}), true, style.Hex("#123456")},
 	}
+	tokenColor := func(cc *markdown.CodeColors, k editor.TokenKind) style.Color {
+		if c := cc.Tokens[k].Color; c.IsSet() {
+			return c
+		}
+		return cc.Text
+	}
 	for _, tc := range cases {
 		setActiveTheme(tc.cfg)
-		appReduceMotion.Store(true)
+		storeReduceMotion(true)
 		var mdTheme *markdown.Theme
 		tt := ui.NewTester(func() { mdTheme = buildMarkdownTheme(13, "", 12) }, 100, 100)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -86,7 +92,7 @@ func TestMarkdownCodeColorsFollowTheme(t *testing.T) {
 		if cc == nil {
 			t.Fatalf("%s: 代码块缺少语法配色", tc.name)
 		}
-		if got := cc.TokenColor(editor.TokenKeyword); got != tc.accent {
+		if got := tokenColor(cc, editor.TokenKeyword); got != tc.accent {
 			t.Fatalf("%s: keyword 色 = %v，期望强调色 %v", tc.name, got, tc.accent)
 		}
 		for _, k := range []editor.TokenKind{editor.TokenString, editor.TokenType, editor.TokenComment, editor.TokenOperator, editor.TokenNumber, editor.TokenVariable, editor.TokenPunctuation, editor.TokenFunction} {
@@ -95,20 +101,20 @@ func TestMarkdownCodeColorsFollowTheme(t *testing.T) {
 			}
 			t.Fatalf("%s: token %d 未设置颜色", tc.name, k)
 		}
-		if cc.TokenColor(editor.TokenKeyword) == cc.TokenColor(editor.TokenString) || cc.TokenColor(editor.TokenString) == cc.TokenColor(editor.TokenType) {
+		if tokenColor(cc, editor.TokenKeyword) == tokenColor(cc, editor.TokenString) || tokenColor(cc, editor.TokenString) == tokenColor(cc, editor.TokenType) {
 			t.Fatalf("%s: 关键字/字符串/类型应使用不同语义色", tc.name)
 		}
 	}
 	setActiveTheme(custom(config.ThemeLight, map[string]string{"success": "#112233", "plan": "#445566"}))
-	appReduceMotion.Store(true)
+	storeReduceMotion(true)
 	var overwritten *markdown.Theme
 	tt := ui.NewTester(func() { overwritten = buildMarkdownTheme(13, "", 12) }, 100, 100)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
-	if got := overwritten.CodeColors.TokenColor(editor.TokenString); got != style.Hex("#112233") {
+	if got := tokenColor(overwritten.CodeColors, editor.TokenString); got != style.Hex("#112233") {
 		t.Fatalf("字符串色应跟随 success: %v", got)
 	}
-	if got := overwritten.CodeColors.TokenColor(editor.TokenType); got != style.Hex("#445566") {
+	if got := tokenColor(overwritten.CodeColors, editor.TokenType); got != style.Hex("#445566") {
 		t.Fatalf("类型色应跟随 plan: %v", got)
 	}
 }

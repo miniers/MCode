@@ -22,37 +22,66 @@ func renderAutomationSidebarSection(s *chatState) {
 		return
 	}
 	as := getAutomationState(s)
-	sidebarRow := func(key, label, a11yLabel string, active bool, onSelect func()) {
-		row := ui.Row().Key(key).Style(ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Radius: RowCornerRadius, Padding: style.Pad(0, Space3), Align: style.Center}).Focusable().Label(a11yLabel)
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		if active {
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			row.Background(ThemeSelected())
-		} else if row.Hovered() {
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			row.Background(ThemeHover())
-		}
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		// TODO(mygo 1.0): .Shortcut is not in 1.0: see docs/ui/migration.md
-		if row.Clicked() || (row.Focused() && row.Shortcut(0, ui.KeyEnter)) {
-			onSelect()
-			s.invalidate()
-		}
+	sidebarRow := func(key, label, a11yLabel string, active func() bool, onSelect func()) {
+		row := ui.Row().Key(key).Style(func() ui.Style {
+			st := ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Radius: RowCornerRadius, Padding: style.Pad(0, Space3), Align: style.Center}
+			if active() {
+				st.Background = ThemeSelected()
+			} else {
+				st.Hover = &ui.Style{Background: ThemeHover()}
+			}
+			return st
+		}).Focusable().Label(a11yLabel).
+			OnClick(func() {
+				onSelect()
+				s.invalidate()
+			}).
+			OnKey(func(ev ui.KeyEvent) bool {
+				if ev.Key == ui.KeyEnter && ev.Mods == 0 {
+					onSelect()
+					s.invalidate()
+					return true
+				}
+				return false
+			})
 		row.Children(func() { ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()}) })
 	}
 	ui.Column().Key("automation-sidebar-section").Style(ui.Style{Width: style.Fill}).Children(func() {
 		automationMu.Lock()
-		filter := as.filter
-		originFilter := as.originFilter
-		value := as.unreadOnly
+		initialUnread := as.unreadOnly
 		automationMu.Unlock()
+		unreadSig := ui.NewSignal(initialUnread)
+		ui.Watch(unreadSig.Get, func(v, prev bool) {
+			if v == prev {
+				return
+			}
+			automationMu.Lock()
+			as.unreadOnly = v
+			automationMu.Unlock()
+			s.invalidate()
+		})
+		ui.Effect(func() {
+			s.track()
+			automationMu.Lock()
+			u := as.unreadOnly
+			automationMu.Unlock()
+			if unreadSig.Peek() != u {
+				unreadSig.Set(u)
+			}
+		})
 		for i, item := range []struct{ keySuffix, label string }{
 			{"全部", locale.T("swmAll")},
 			{"失败", locale.T("swmAutoRunStatusFailed")},
 			{"已暂停", locale.T("swmAutoStatusPaused")},
 		} {
 			i := i
-			sidebarRow("automation-sidebar-"+item.keySuffix, item.label, item.label, filter == i, func() {
+			sidebarRow("automation-sidebar-"+item.keySuffix, item.label, item.label, func() bool {
+				s.track()
+				automationMu.Lock()
+				f := as.filter
+				automationMu.Unlock()
+				return f == i
+			}, func() {
 				automationMu.Lock()
 				as.filter = i
 				automationMu.Unlock()
@@ -66,22 +95,20 @@ func renderAutomationSidebarSection(s *chatState) {
 				{key: "automation-origin-steward", label: locale.T("swmSteward"), value: "steward"},
 			} {
 				opt := opt
-				sidebarRow(opt.key, opt.label, opt.key, originFilter == opt.value, func() {
+				sidebarRow(opt.key, opt.label, opt.key, func() bool {
+					s.track()
+					automationMu.Lock()
+					of := as.originFilter
+					automationMu.Unlock()
+					return of == opt.value
+				}, func() {
 					automationMu.Lock()
 					as.originFilter = opt.value
 					automationMu.Unlock()
 				})
 			}
 		})
-		// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep value in a *ui.Signal and pass it
-		// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.Switch(&value).Key("automation-unread-filter").Label(locale.T("swmAutoUnread")).Changed() {
-			automationMu.Lock()
-			as.unreadOnly = value
-			automationMu.Unlock()
-			s.invalidate()
-		}
+		ui.Switch(unreadSig, locale.T("swmAutoUnread")).Key("automation-unread-filter")
 	})
 }
 
@@ -261,7 +288,9 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			break
 		}
 	}
-	width, height := c.Size()
+	winSize := c.Size()
+	sz := winSize.Get()
+	width, height := sz.Width, sz.Height
 	root := ui.Column().Key("automation-workspace-root").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeSurface()})
 	availWidth := root.Bounds().W
 	if availWidth <= 0 {
@@ -289,7 +318,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			for _, project := range projects {
 				names[project.ID] = project.Name
 			}
-			renderAutomationList(automationListProps{Visible: visible, SelectedID: selectedID, Unread: unread, RunningIDs: runningIDs, ScopeID: p.ScopeID, ProjectNames: names, Scroll: &as.listScroll, KeyboardFocusID: &as.keyboardFocusID, EditorOpen: editorOpen, Now: time.Now(), OnSelect: func(a Automation) { as.selectAutomation(a, s) }, OnEdit: func(a Automation) {
+			renderAutomationList(automationListProps{Visible: visible, SelectedID: selectedID, Unread: unread, RunningIDs: runningIDs, ScopeID: p.ScopeID, ProjectNames: names, Scroll: ensureScrollState(&as.listScroll), KeyboardFocusID: &as.keyboardFocusID, EditorOpen: editorOpen, Now: time.Now(), OnSelect: func(a Automation) { as.selectAutomation(a, s) }, OnEdit: func(a Automation) {
 				automationMu.Lock()
 				as.fillAutomation(a)
 				as.editorOpen = true
@@ -299,7 +328,6 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 		})
 	}
 	renderDetail := func() {
-		// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
 		ui.Column().Key("automation-detail-col").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0)}).Children(func() {
 			if selected.ID == "" {
 				ui.Column().Key("automation-select-prompt-wrap").Label("automation-select-prompt").Style(ui.Style{Grow: 1, Width: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(Space5)}).Children(func() {
@@ -311,7 +339,6 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			var onClose func()
 			if narrow {
 				leading = func() {
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 					Button(ButtonOpts{Text: locale.T("swmAutoBack"), Variant: ButtonGhost, Size: ControlSM, OnClick: closeNarrow})
 				}
 				onClose = closeNarrow
@@ -325,6 +352,20 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			if p.ScopeID == "" {
 				projectName = projectNameFor(s, selected.ProjectID)
 			}
+			enabledSig := ui.NewSignal(selected.Enabled)
+			selCopy := selected
+			ui.Watch(enabledSig.Get, func(v, prev bool) {
+				if v == prev {
+					return
+				}
+				s.setAutomationEnabled(selCopy, v)
+			})
+			moreOpenSig := ui.NewSignal(as.moreOpen)
+			ui.Watch(moreOpenSig.Get, func(v, _ bool) {
+				automationMu.Lock()
+				as.moreOpen = v
+				automationMu.Unlock()
+			})
 			renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
 				Key:           "automation-selected-header",
 				Leading:       leading,
@@ -334,26 +375,29 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 				Title:         selected.Name,
 				ProjectName:   projectName,
 				ExtraActions: func() {
-					enabled := selected.Enabled
-					// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep enabled in a *ui.Signal and pass it
-					// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-					if ui.Switch(&enabled).Key("automation-detail-toggle").Label(locale.T("swmAutoEnableA11y")).Disabled(busyIDs[selected.ID]).Changed() {
-						s.setAutomationEnabled(selected, enabled)
-					}
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-					Button(ButtonOpts{Text: locale.T("swmAutoRunNow"), Label: locale.T("swmAutoRunNow"), Disabled: runningIDs[selected.ID] || busyIDs[selected.ID], Variant: ButtonSecondary, Size: ControlSM, OnClick: func() { s.requestAutomationRun(selected.ID) }})
-					// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
-					more := IconButton(IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmAutoMoreA11y"), Variant: ButtonGhost, OnClick: func() { as.moreOpen = true }})
-					appPopover(more, &as.moreOpen, nil, func() {
+					ui.Switch(enabledSig, locale.T("swmAutoEnableA11y")).Key("automation-detail-toggle").Disabled(func() bool { return busyIDs[selCopy.ID] })
+					Button(ButtonOpts{Text: locale.T("swmAutoRunNow"), Label: locale.T("swmAutoRunNow"), Disabled: func() bool { return runningIDs[selCopy.ID] || busyIDs[selCopy.ID] }, Variant: ButtonSecondary, Size: ControlSM, OnClick: func() { s.requestAutomationRun(selCopy.ID) }})
+					more := IconButton(IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmAutoMoreA11y"), Variant: ButtonGhost, OnClick: func() {
+						automationMu.Lock()
+						as.moreOpen = true
+						automationMu.Unlock()
+						moreOpenSig.Set(true)
+					}})
+					appPopover(more, moreOpenSig, nil, func() {
 						popoverCard(ui.Column().Key("automation-more-menu")).Style(ui.Style{Padding: style.Pad(Space2, Space2)}).Children(func() {
-							// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-							Button(ButtonOpts{Text: locale.T("commonCopy"), Label: locale.T("swmAutoCopyA11y"), Variant: ButtonGhost, OnClick: func() { as.moreOpen = false; s.duplicateAutomation(selected) }})
-							// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-							Button(ButtonOpts{Text: locale.T("commonDelete"), Variant: ButtonDanger, OnClick: func() {
-								as.moreOpen = false
+							Button(ButtonOpts{Text: locale.T("commonCopy"), Label: locale.T("swmAutoCopyA11y"), Variant: ButtonGhost, OnClick: func() {
 								automationMu.Lock()
+								as.moreOpen = false
+								automationMu.Unlock()
+								moreOpenSig.Set(false)
+								s.duplicateAutomation(selCopy)
+							}})
+							Button(ButtonOpts{Text: locale.T("commonDelete"), Variant: ButtonDanger, OnClick: func() {
+								automationMu.Lock()
+								as.moreOpen = false
 								as.confirmDelete = true
 								automationMu.Unlock()
+								moreOpenSig.Set(false)
 								s.invalidate()
 							}})
 						})
@@ -366,8 +410,8 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			})
 			ui.Column().Key("automation-detail-body").Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0), Padding: style.Pad(0, Space5, Space5, Space5), Gap: Space3}).Children(func() {
 				ui.Text(automationScheduleText(selected.Schedule)).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-				detailTabVal := detailTab
-				Segmented("automation-detail-tabs", &detailTabVal, []Segment{{Label: locale.T("swmAutoTabRuns")}, {Label: locale.T("swmAutoTabConfig")}}, func(i int) {
+				detailTabSig := ui.NewSignal(detailTab)
+				Segmented("automation-detail-tabs", detailTabSig, []Segment{{Label: locale.T("swmAutoTabRuns")}, {Label: locale.T("swmAutoTabConfig")}}, func(i int) {
 					automationMu.Lock()
 					as.detailTab = i
 					automationMu.Unlock()
@@ -382,13 +426,12 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 					}
 					scroll := ui.ScrollView().Key("automation-history-scroll").Style(ui.Style{Grow: 1, Width: style.Fill})
 					if openRunID == "" {
-						scroll.TrackScroll(&as.historyScroll)
+						scroll.TrackScroll(ensureScrollState(&as.historyScroll))
 					}
 					scroll.Children(func() {
 						renderAutomationRunHistory(s, as, false, selected.ID, unreadCount, includeArchived, runsLoading, runsErr, runs, runRead, runArchived, openRunID)
 					})
 				} else {
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 					Button(ButtonOpts{Text: locale.T("commonEdit"), Variant: ButtonSecondary, OnClick: func() {
 						automationMu.Lock()
 						if !as.dirty() {
@@ -406,29 +449,23 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 		})
 	}
 	root.Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if hint := automationSchedulerHint(schedulerStatus); hint != "" {
 			ui.Text(hint).Key("automation-scheduler-hint").Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning()})
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if loading && len(autos) == 0 {
 			ui.Column().Key("automation-loading-box").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center}).Children(func() { LoadingIndicator(nil, locale.T("swmAutoLoading"), IconMD) })
 			return
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errMsg != "" && len(autos) == 0 {
 			ui.Column().Key("automation-error-box").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Gap: Space2}).Children(func() {
 				ui.Text(errMsg).Style(ui.Style{TextColor: ThemeDanger()})
-				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 				Button(ButtonOpts{Text: locale.T("commonRetry"), OnClick: func() { s.loadAutomations(p.ScopeID) }, Variant: ButtonSecondary})
 			})
 			return
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if errMsg != "" {
 			ui.Text(locale.T("swmRefreshFailed", "err", errMsg)).Style(ui.Style{TextColor: ThemeDanger()})
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(visible) == 0 {
 			filtered := strings.TrimSpace(p.SearchText) != "" || filter != 0 || originFilter != "" || unreadOnly
 			if filtered {
@@ -437,7 +474,6 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 					Icon:  IconSearch(),
 					Title: locale.T("swmNoMatches"),
 					Action: func() {
-						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 						Button(ButtonOpts{Text: locale.T("swmClearFilters"), Variant: ButtonSecondary, OnClick: func() {
 							automationMu.Lock()
 							as.filter = 0
@@ -461,19 +497,24 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 					Icon:  IconCalendarClock(),
 					Title: label,
 					Action: func() {
-						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-						button := Button(ButtonOpts{Text: locale.T("swmAutoNew"), Disabled: !automationCanCreate(s), Variant: ButtonPrimary, OnClick: func() {
+						chooseOpenSig := ui.NewSignal(as.chooseProjectOpen)
+						ui.Watch(chooseOpenSig.Get, func(v, _ bool) {
+							as.chooseProjectOpen = v
+							if !v {
+								as.pendingProjectChoice = nil
+							}
+						})
+						button := Button(ButtonOpts{Text: locale.T("swmAutoNew"), Disabled: func() bool { s.track(); return !automationCanCreate(s) }, Variant: ButtonPrimary, OnClick: func() {
 							requestNewAutomation(s, p.ScopeID, func(onChosen func(string)) {
 								as.pendingProjectChoice = onChosen
 								as.chooseProjectOpen = true
+								chooseOpenSig.Set(true)
 								as.projectListState().reset()
 							})
 						}})
 						background := ThemeSurfacePopover()
-						// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-						native := flyoutHostWindow(c.Services()) != nil
-						host := c.Services()
-						appFlyoutPopover("automation-choose-project", button, &as.chooseProjectOpen, nil, appFlyoutProps{Width: 320, Background: &background}, func() {
+						native := isAppFlyoutServices(c)
+						appFlyoutPopover("automation-choose-project", button, chooseOpenSig, nil, appFlyoutProps{Width: 320, Background: &background}, func() {
 							s.mu.Lock()
 							projects := slices.Clone(s.projects)
 							s.mu.Unlock()
@@ -485,13 +526,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 							if !native {
 								card = popoverCard(card)
 							}
-							// TODO(mygo 1.0): .Gap is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							// TODO(mygo 1.0): .Width is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							card.
-								Width(320).
-								Padding(Space2).
-								Gap(Space1).
+							card.Style(ui.Style{Width: style.Px(320), Padding: style.Pad(Space2), Gap: Space1}).
 								Children(func() {
 									searchList(searchListProps{
 										Key:         "automation-choose-project",
@@ -504,8 +539,8 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 											choose := as.pendingProjectChoice
 											as.pendingProjectChoice = nil
 											as.chooseProjectOpen = false
-											closeAppFlyoutPopover(host, "automation-choose-project")
-											host.Invalidate()
+											chooseOpenSig.Set(false)
+											s.invalidate()
 											if choose != nil {
 												choose(id)
 											}
@@ -513,10 +548,9 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 										OnDismiss: func() {
 											as.chooseProjectOpen = false
 											as.pendingProjectChoice = nil
-											closeAppFlyoutPopover(host, "automation-choose-project")
-											host.Invalidate()
+											chooseOpenSig.Set(false)
+											s.invalidate()
 										},
-										Invalidate: host.Invalidate,
 									})
 								})
 						})
@@ -525,7 +559,6 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			}
 			return
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !narrow {
 			automationMu.Lock()
 			preferredWidth := as.detailWidth
@@ -570,28 +603,39 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			Content: renderDetail,
 		})
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if editorOpen {
-		open := true
-		modalDragModal("automation-editor-modal", &open, func() {
+		editorOpenSig := ui.NewSignal(true)
+		ui.Watch(editorOpenSig.Get, func(v, prev bool) {
+			if !v && prev {
+				automationMu.Lock()
+				if as.dirty() {
+					as.confirmDiscard = true
+				} else {
+					as.closeEditor()
+				}
+				automationMu.Unlock()
+				s.invalidate()
+			}
+		})
+		modalDragModal("automation-editor-modal", editorOpenSig, func() {
 			ui.Column().Key("automation-editor-card").Style(ui.Style{MaxWidth: style.Px(min(automationEditorMaxWidth, max(0, width-modalDragPanelInset))), MaxHeight: style.Px(max(0, height-modalDragPanelInset)), Background: ThemeSurface(), Radius: RadiusLG, Padding: style.Pad(Space5, Space5), Gap: Space4}).Children(func() {
 				renderAutomationEditor(s, as, isNew, selectedID, formErr, saving, confirmDelete, runningIDs, busyIDs, 0, includeArchived, runsLoading, runsErr, runs, runRead, runArchived, openRunID)
 			})
 		})
-		if !open {
-			automationMu.Lock()
-			if as.dirty() {
-				as.confirmDiscard = true
-			} else {
-				as.closeEditor()
-			}
-			automationMu.Unlock()
-			s.invalidate()
-		}
 	}
+	discardOpenSig := ui.NewSignal(discardOpen)
+	ui.Effect(func() {
+		s.track()
+		automationMu.Lock()
+		d := as.confirmDiscard
+		automationMu.Unlock()
+		if discardOpenSig.Peek() != d {
+			discardOpenSig.Set(d)
+		}
+	})
 	RenderConfirmDialog(ConfirmDialog{
 		Key:             "automation-discard-confirm",
-		Open:            discardOpen,
+		Open:            discardOpenSig,
 		Tone:            ConfirmDanger,
 		Title:           locale.T("swmAutoDiscardTitle"),
 		ConfirmLabel:    locale.T("swmDiscard"),
@@ -618,9 +662,19 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			s.invalidate()
 		},
 	})
+	deleteOpenSig := ui.NewSignal(confirmDelete && selected.ID != "")
+	ui.Effect(func() {
+		s.track()
+		automationMu.Lock()
+		cd := as.confirmDelete && as.selectedID != ""
+		automationMu.Unlock()
+		if deleteOpenSig.Peek() != cd {
+			deleteOpenSig.Set(cd)
+		}
+	})
 	RenderConfirmDialog(ConfirmDialog{
 		Key:          "automation-delete-confirm",
-		Open:         confirmDelete && selected.ID != "",
+		Open:         deleteOpenSig,
 		Tone:         ConfirmDanger,
 		Title:        locale.T("swmAutoDeleteTitle"),
 		Body:         locale.T("swmActionIrreversible"),

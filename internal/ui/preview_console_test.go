@@ -430,14 +430,13 @@ func TestBrowserVisibleIdleNoFrames(t *testing.T) {
 	inspectorSelect(s, sidePanePreviewID, false)
 	frames := 0
 	tester := ui.NewTester(func() {
-		c := ui.Current()
 		frames++
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.setUIServices(c.Services())
+		s.bindUIContext(ui.Current())
 		renderPreviewPanel(s)
 	}, 800, 600)
 	tester.Advance(time.Second)
 	initial := frames
+	initialRev := s.rev.n.Load()
 	for range 3 {
 		select {
 		case <-polled:
@@ -445,8 +444,8 @@ func TestBrowserVisibleIdleNoFrames(t *testing.T) {
 			t.Fatal("可见空闲页没有在后台轮询")
 		}
 		tester.Advance(2 * previewConsolePollInterval)
-		if tester.FramePending() || frames != initial {
-			t.Fatalf("无新记录仍请求了帧：%d -> %d", initial, frames)
+		if tester.FrameRequested() || frames != initial || s.rev.n.Load() != initialRev {
+			t.Fatalf("无新记录仍请求了帧：%d -> %d (rev %d -> %d)", initial, frames, initialRev, s.rev.n.Load())
 		}
 	}
 	previewMu.Lock()
@@ -475,15 +474,14 @@ func TestBrowserPollingNewRecordInvalidates(t *testing.T) {
 	tab.page, tab.url = page, "https://example.test/new"
 	previewMu.Unlock()
 	inspectorSelect(s, sidePanePreviewID, false)
+	beforeRev := s.rev.n.Load()
 	tester := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.setUIServices(c.Services())
+		s.bindUIContext(ui.Current())
 		renderPreviewPanel(s)
 	}, 800, 600)
 	tester.Advance(time.Second)
 	deadline := time.Now().Add(500 * time.Millisecond)
-	for !tester.FramePending() {
+	for s.rev.n.Load() == beforeRev && !tester.FrameRequested() {
 		if time.Now().After(deadline) {
 			t.Fatal("新记录没有触发 invalidate")
 		}
@@ -494,8 +492,9 @@ func TestBrowserPollingNewRecordInvalidates(t *testing.T) {
 		t.Fatal("新错误未显示徽标，或页面没有轮询")
 	}
 	// 同一水位的重复回包不再请求帧。
+	afterRev := s.rev.n.Load()
 	time.Sleep(previewConsolePollInterval + 20*time.Millisecond)
-	if tester.FramePending() {
+	if s.rev.n.Load() != afterRev || tester.FrameRequested() {
 		t.Fatal("重复记录触发了 invalidate")
 	}
 }

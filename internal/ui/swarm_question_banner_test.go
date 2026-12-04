@@ -208,6 +208,7 @@ func TestUIReview4_SwarmQuestionCountdownNextChange(t *testing.T) {
 	s.selectedThreadID = "lead"
 	hp := getSwarmPanelState(s)
 
+	var hostCtx *ui.Context
 	var baseTime time.Time
 	setCountdown := func(d time.Duration) {
 		st := swarmQuestionBannerState(false)
@@ -222,6 +223,7 @@ func TestUIReview4_SwarmQuestionCountdownNextChange(t *testing.T) {
 	builds := 0
 	tt := ui.NewTesterWith(func() {
 		c := ui.Current()
+		hostCtx = c
 		if baseTime.IsZero() {
 			baseTime = c.Now()
 			setCountdown(150 * time.Second)
@@ -269,7 +271,7 @@ func TestUIReview4_SwarmQuestionCountdownNextChange(t *testing.T) {
 	}
 
 	// 切到 <1 分钟（42s）：等宽数字、按秒边界刷新
-	baseTime = tt.Now()
+	baseTime = hostCtx.Now()
 	setCountdown(42 * time.Second)
 	tt.Frame()
 	r42, ok := tt.Find("42 秒后自动交给主线程")
@@ -371,7 +373,7 @@ func TestSwarmQuestionBannerNarrowWrap(t *testing.T) {
 				}
 				s.init()
 				renderSwarmQuestionBanner(s)
-			}, winW, 560)
+			}, float32(winW), 560)
 
 			tt.Frame()
 
@@ -643,7 +645,7 @@ func TestSwarmQuestionBannerInlineAnswer(t *testing.T) {
 					tt.Advance(DurBase + DurSnap + 50*time.Millisecond)
 				}
 				tt.Frame()
-				if tt.FramePending() {
+				if tt.FrameRequested() {
 					t.Fatalf("reduced=%v: 静止时不应有动画继续调度下一帧", reduced)
 				}
 				before := builds
@@ -661,7 +663,7 @@ func TestSwarmQuestionBannerInlineAnswer(t *testing.T) {
 					tt.Advance(DurBase + DurSnap + 50*time.Millisecond)
 					tt.Frame()
 				}
-				if tt.FramePending() {
+				if tt.FrameRequested() {
 					t.Fatalf("reduced=%v: 收起结束后不应继续调度下一帧", reduced)
 				}
 			})

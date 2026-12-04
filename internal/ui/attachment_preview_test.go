@@ -225,7 +225,10 @@ func TestAttachPreviewPendingCodeSelectAndTrim(t *testing.T) {
 	if err := tt.Click("选择第 2 行"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ClickWith(ui.Shift, "选择第 4 行"); err != nil {
+	tt.HoldModifiers(ui.Shift)
+	err := tt.Click("选择第 4 行")
+	tt.HoldModifiers(0)
+	if err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {
@@ -433,7 +436,7 @@ func TestAttachPreviewMotionEnds(t *testing.T) {
 	// 推进时钟使弹窗升起动画结束
 	tt.Advance(DurSlow + 100*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("modal rise animation did not settle after DurSlow")
 	}
 
@@ -443,7 +446,7 @@ func TestAttachPreviewMotionEnds(t *testing.T) {
 	}
 	tt.Advance(DurFast + 50*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("item switch animation did not settle after DurFast")
 	}
 
@@ -458,7 +461,7 @@ func TestAttachPreviewMotionEnds(t *testing.T) {
 	}
 	tt.Advance(DurFast + 50*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("markdown toggle animation did not settle after DurFast")
 	}
 }
@@ -529,7 +532,7 @@ func TestAttachPreviewArchivePendingExtractAndMotion(t *testing.T) {
 	// 加载完成并推进时钟后，动画结束不再请求下一帧。
 	tt.Advance(DurSlow + 100*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("archive preview animation did not settle after loading")
 	}
 
@@ -542,7 +545,7 @@ func TestAttachPreviewArchivePendingExtractAndMotion(t *testing.T) {
 	})
 	tt.Advance(DurSnap + 50*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("archive dir collapse animation did not settle")
 	}
 	if err := tt.Click("src"); err != nil {

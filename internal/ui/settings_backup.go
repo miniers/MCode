@@ -63,24 +63,30 @@ func renderBackupStartupResult(s *chatState) {
 			s.invalidate()
 		}()
 	})
-	backupResultUI.mu.Lock()
-	failures := append([]backup.SecretFailure(nil), backupResultUI.failures...)
-	errorText := backupResultUI.errorText
-	backupResultUI.mu.Unlock()
-	if errorText == "" && len(failures) == 0 {
-		return
-	}
-	title, detail := locale.T("setExtBackupPartialSecretsTitle"), backupFailureDetails(failures)
-	if errorText != "" {
-		title, detail = locale.T("setExtBackupRestoreRevertedTitle"), []string{errorText}
-	}
-	RenderConfirmDialog(ConfirmDialog{Key: "backup-result", Open: true, Tone: ConfirmNotice, Title: title, Detail: detail, ConfirmLabel: locale.T("setExtOK"), OnConfirm: func() {
+	ui.Dynamic(func() {
+		s.track()
 		backupResultUI.mu.Lock()
-		backupResultUI.failures = nil
-		backupResultUI.errorText = ""
+		failures := append([]backup.SecretFailure(nil), backupResultUI.failures...)
+		errorText := backupResultUI.errorText
 		backupResultUI.mu.Unlock()
-		s.invalidate()
-	}})
+		if errorText == "" && len(failures) == 0 {
+			modalDragReset("backup-result")
+			return
+		}
+		title, detail := locale.T("setExtBackupPartialSecretsTitle"), backupFailureDetails(failures)
+		if errorText != "" {
+			title, detail = locale.T("setExtBackupRestoreRevertedTitle"), []string{errorText}
+		}
+		openSig := ui.NewSignal(true)
+		RenderConfirmDialog(ConfirmDialog{Key: "backup-result", Open: openSig, Tone: ConfirmNotice, Title: title, Detail: detail, ConfirmLabel: locale.T("setExtOK"), OnConfirm: func() {
+			openSig.Set(false)
+			backupResultUI.mu.Lock()
+			backupResultUI.failures = nil
+			backupResultUI.errorText = ""
+			backupResultUI.mu.Unlock()
+			s.invalidate()
+		}})
+	})
 }
 
 func backupFailureDetails(failures []backup.SecretFailure) []string {
@@ -246,113 +252,219 @@ func backupResultColor(isErr bool) style.Color {
 	return ThemeSecondaryText()
 }
 
-func renderBackupControl(st *SettingsState) {
+func backupStateSnapshot() (working bool, operation, message string, messageErr bool, restoreMessage string, confirm bool, mode string) {
 	backupUI.mu.Lock()
-	working, operation, message, messageErr := backupUI.working, backupUI.operation, backupUI.message, backupUI.messageErr
-	backupUI.mu.Unlock()
+	defer backupUI.mu.Unlock()
+	return backupUI.working, backupUI.operation, backupUI.message, backupUI.messageErr, backupUI.restoreMessage, backupUI.confirm, backupUI.mode
+}
+
+func renderBackupControl(st *SettingsState) {
 	ui.Row().Key("backup-controls").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if message != "" {
-			isErr := messageErr || message != locale.T("setExtBackupSaved")
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			ui.Text(message).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: backupResultColor(isErr), MaxLines: 1, MinWidth: style.Px(0)}).Shrink(1).Tooltip(message)
-		}
-		label := locale.T("setExtBackupEllipsis")
-		if operation == "backup" {
-			label = locale.T("setExtBackingUp")
-		}
-		// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-		Button(ButtonOpts{Text: label, Variant: ButtonSecondary, Disabled: working, Loading: operation == "backup", OnClick: func() {
-			backupUI.mu.Lock()
-			backupUI.mode = "backup"
-			backupUI.mu.Unlock()
-			backupPasswordDraft.password, backupPasswordDraft.repeat = "", ""
-			st.invalidate()
-		}})
+		ui.Show(func() bool {
+			st.track()
+			_, _, msg, _, _, _, _ := backupStateSnapshot()
+			return msg != ""
+		}, func() {
+			msgFn := func() string {
+				st.track()
+				_, _, msg, _, _, _, _ := backupStateSnapshot()
+				return msg
+			}
+			ui.Text(msgFn).Style(func() ui.Style {
+				st.track()
+				_, _, msg, msgErr, _, _, _ := backupStateSnapshot()
+				isErr := msgErr || msg != locale.T("setExtBackupSaved")
+				return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: backupResultColor(isErr), MaxLines: 1, MinWidth: style.Px(0)}
+			}).Tooltip(msgFn)
+		})
+		ui.Dynamic(func() {
+			st.track()
+			working, operation, _, _, _, _, _ := backupStateSnapshot()
+			label := locale.T("setExtBackupEllipsis")
+			if operation == "backup" {
+				label = locale.T("setExtBackingUp")
+			}
+			Button(ButtonOpts{
+				Key:      "backup-start-btn",
+				Text:     label,
+				Variant:  ButtonSecondary,
+				Disabled: func() bool { return working },
+				Loading:  func() bool { return operation == "backup" },
+				OnClick: func() {
+					backupUI.mu.Lock()
+					backupUI.mode = "backup"
+					backupUI.mu.Unlock()
+					backupPasswordDraft.password, backupPasswordDraft.repeat = "", ""
+					st.invalidate()
+				},
+			})
+		})
 	})
 	renderBackupPasswordDialog(st)
 }
 
 func renderRestoreControl(st *SettingsState) {
-	backupUI.mu.Lock()
-	working, operation, message, confirm := backupUI.working, backupUI.operation, backupUI.restoreMessage, backupUI.confirm
-	backupUI.mu.Unlock()
 	ui.Row().Key("restore-controls").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if message != "" {
-			ui.Text(message).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-		}
-		label := locale.T("setExtRestoreEllipsis")
-		if operation == "restore" {
-			label = locale.T("setExtVerifying")
-		}
-		// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-		Button(ButtonOpts{Text: label, Variant: ButtonSecondary, Disabled: working, Loading: operation == "open" || operation == "restore", OnClick: func() { chooseBackupRestore(st) }})
+		ui.Show(func() bool {
+			st.track()
+			_, _, _, _, msg, _, _ := backupStateSnapshot()
+			return msg != ""
+		}, func() {
+			ui.Text(func() string {
+				st.track()
+				_, _, _, _, msg, _, _ := backupStateSnapshot()
+				return msg
+			}).Style(func() ui.Style {
+				return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()}
+			})
+		})
+		ui.Dynamic(func() {
+			st.track()
+			working, operation, _, _, _, _, _ := backupStateSnapshot()
+			label := locale.T("setExtRestoreEllipsis")
+			if operation == "restore" {
+				label = locale.T("setExtVerifying")
+			}
+			Button(ButtonOpts{
+				Key:      "backup-restore-btn",
+				Text:     label,
+				Variant:  ButtonSecondary,
+				Disabled: func() bool { return working },
+				Loading:  func() bool { return operation == "open" || operation == "restore" },
+				OnClick:  func() { chooseBackupRestore(st) },
+			})
+		})
 	})
-	RenderConfirmDialog(ConfirmDialog{Key: "backup-restore-confirm", Open: confirm, Tone: ConfirmDanger, Title: locale.T("setExtRestoreConfirmTitle"), Body: locale.T("setExtRestoreConfirmBody"), ConfirmLabel: locale.T("setExtRestoreConfirmBtn"), CancelAutoFocus: true, OnConfirm: func() { finishBackupRestore(st, true) }, OnCancel: func() { finishBackupRestore(st, false) }})
+	readConfirm := func() bool {
+		st.track()
+		_, _, _, _, _, confirm, _ := backupStateSnapshot()
+		return confirm
+	}
+	confirmSig := ui.NewSignal(readConfirm())
+	ui.Watch(readConfirm, func(v, _ bool) {
+		confirmSig.Set(v)
+	})
+	RenderConfirmDialog(ConfirmDialog{Key: "backup-restore-confirm", Open: confirmSig, Tone: ConfirmDanger, Title: locale.T("setExtRestoreConfirmTitle"), Body: locale.T("setExtRestoreConfirmBody"), ConfirmLabel: locale.T("setExtRestoreConfirmBtn"), CancelAutoFocus: true, OnConfirm: func() {
+		confirmSig.Set(false)
+		finishBackupRestore(st, true)
+	}, OnCancel: func() {
+		confirmSig.Set(false)
+		finishBackupRestore(st, false)
+	}})
 }
 
 func renderBackupPasswordDialog(st *SettingsState) {
-	backupUI.mu.Lock()
-	mode := backupUI.mode
-	backupUI.mu.Unlock()
-	if mode == "" {
-		return
-	}
-	open := true
+	_, _, _, _, _, _, initMode := backupStateSnapshot()
+	modeSig := ui.NewSignal(initMode)
+	openSig := ui.NewSignal(initMode != "")
+	pwSig := ui.NewSignal(backupPasswordDraft.password)
+	repSig := ui.NewSignal(backupPasswordDraft.repeat)
+	histSig := ui.NewSignal(backupPasswordDraft.history)
+
+	ui.Watch(func() string {
+		st.track()
+		_, _, _, _, _, _, m := backupStateSnapshot()
+		return m
+	}, func(m, _ string) {
+		modeSig.Set(m)
+		openSig.Set(m != "")
+		if m != "" {
+			pwSig.Set(backupPasswordDraft.password)
+			repSig.Set(backupPasswordDraft.repeat)
+			histSig.Set(backupPasswordDraft.history)
+		}
+	})
+	ui.Watch(openSig.Get, func(on, prev bool) {
+		if prev && !on {
+			backupPasswordDraft.password, backupPasswordDraft.repeat = "", ""
+			pwSig.Set("")
+			repSig.Set("")
+			backupUI.mu.Lock()
+			wasOpen := backupUI.mode != ""
+			backupUI.mode = ""
+			backupUI.mu.Unlock()
+			if wasOpen {
+				st.invalidate()
+			}
+		}
+	})
+
 	submit := func() {
-		if !backupPasswordValid(mode, backupPasswordDraft.password, backupPasswordDraft.repeat) {
+		mode := modeSig.Peek()
+		pw := pwSig.Peek()
+		rep := repSig.Peek()
+		if !backupPasswordValid(mode, pw, rep) {
 			return
 		}
-		password := []byte(backupPasswordDraft.password)
-		history := backupPasswordDraft.history
+		password := []byte(pw)
+		history := histSig.Peek()
 		backupPasswordDraft.password, backupPasswordDraft.repeat = "", ""
+		pwSig.Set("")
+		repSig.Set("")
 		backupUI.mu.Lock()
 		source := backupUI.source
 		backupUI.mode = ""
 		backupUI.mu.Unlock()
+		openSig.Set(false)
 		if mode == "backup" {
 			startBackup(st, password, history)
 		} else {
 			startBackupRestore(st, source, password)
 		}
 	}
-	modalDragModal("backup-password", &open, func() {
-		ui.Column().Key("backup-password-card").Style(ui.Style{Width: 400, Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: 1, Radius: RadiusLG, Padding: style.Pad(Space5), Gap: Space4}).Children(func() {
-			title := locale.T("setExtBackupSetPasswordTitle")
-			if mode == "restore" {
-				title = locale.T("setExtBackupEnterPasswordTitle")
-			}
-			modalDragHandle("backup-password", ui.Row().Key("backup-password-title").Style(ui.Style{Width: style.Fill}).Children(func() {
-				ui.Text(title).Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
-			}))
-			TextField(TextFieldProps{Key: "backup-password-input", Value: &backupPasswordDraft.password, Placeholder: locale.T("setExtPasswordPlaceholder"), Password: true, FillWidth: true, AutoFocus: true, OnSubmit: func(string) { submit() }})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if mode == "backup" {
-				TextField(TextFieldProps{Key: "backup-password-repeat", Value: &backupPasswordDraft.repeat, Placeholder: locale.T("setExtConfirmPasswordPlaceholder"), Password: true, FillWidth: true, OnSubmit: func(string) { submit() }})
-				if backupPasswordDraft.repeat != "" && backupPasswordDraft.password != backupPasswordDraft.repeat {
-					ui.Text(locale.T("setExtPasswordsDoNotMatch")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-				}
-				includeHistoryLabel := locale.T("setExtBackupIncludeHistory")
-				ui.Row().Key("backup-history-row").Style(ui.Style{Width: style.Fill, Align: style.Center}).Children(func() {
-					ui.Text(includeHistoryLabel).Style(ui.Style{Grow: 1, TextColor: ThemePrimaryText()}).Tooltip(settingHint("backup-include-history"))
-					Switch("backup-history", &backupPasswordDraft.history, includeHistoryLabel, nil)
+
+	modalDragModal("backup-password", openSig, func() {
+		ui.Column().Key("backup-password-card").Style(func() ui.Style {
+			return ui.Style{Width: style.Px(400), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: 1, Radius: RadiusLG, Padding: style.Pad(Space5), Gap: Space4}
+		}).Children(func() {
+			modalDragHandle("backup-password", ui.Row().Key("backup-password-title").Style(ui.Style{Width: style.Fill}.With(modalDragHandleStyle)).Children(func() {
+				ui.Text(func() string {
+					if modeSig.Get() == "restore" {
+						return locale.T("setExtBackupEnterPasswordTitle")
+					}
+					return locale.T("setExtBackupSetPasswordTitle")
+				}).Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()}
 				})
-			}
-			valid := backupPasswordValid(mode, backupPasswordDraft.password, backupPasswordDraft.repeat)
+			}))
+			TextField(TextFieldProps{
+				Key: "backup-password-input", Value: pwSig, Placeholder: locale.T("setExtPasswordPlaceholder"), Password: true, FillWidth: true, AutoFocus: true,
+				OnChange: func(v string) { backupPasswordDraft.password = v },
+				OnSubmit: func(string) { submit() },
+			})
+			ui.Show(func() bool { return modeSig.Get() == "backup" }, func() {
+				ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space4}).Children(func() {
+					TextField(TextFieldProps{
+						Key: "backup-password-repeat", Value: repSig, Placeholder: locale.T("setExtConfirmPasswordPlaceholder"), Password: true, FillWidth: true,
+						OnChange: func(v string) { backupPasswordDraft.repeat = v },
+						OnSubmit: func(string) { submit() },
+					})
+					ui.Show(func() bool { return repSig.Get() != "" && pwSig.Get() != repSig.Get() }, func() {
+						ui.Text(locale.T("setExtPasswordsDoNotMatch")).Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()}
+						})
+					})
+					includeHistoryLabel := locale.T("setExtBackupIncludeHistory")
+					ui.Row().Key("backup-history-row").Style(ui.Style{Width: style.Fill, Align: style.Center}).Children(func() {
+						ui.Text(includeHistoryLabel).Style(func() ui.Style {
+							return ui.Style{Grow: 1, TextColor: ThemePrimaryText()}
+						}).Tooltip(settingHint("backup-include-history"))
+						Switch("backup-history", histSig, includeHistoryLabel, func(on bool) {
+							backupPasswordDraft.history = on
+						})
+					})
+				})
+			})
 			ui.Row().Key("backup-password-actions").Style(ui.Style{Width: style.Fill, Justify: style.End, Gap: Space3}).Children(func() {
-				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-				Button(ButtonOpts{Text: locale.T("commonCancel"), Variant: ButtonSecondary, OnClick: func() { open = false }})
-				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-				Button(ButtonOpts{Text: locale.T("commonConfirm"), Variant: ButtonPrimary, Disabled: !valid, OnClick: submit})
+				Button(ButtonOpts{Key: "backup-password-cancel", Text: locale.T("commonCancel"), Variant: ButtonSecondary, OnClick: func() { openSig.Set(false) }})
+				Button(ButtonOpts{
+					Key:      "backup-password-confirm",
+					Text:     locale.T("commonConfirm"),
+					Variant:  ButtonPrimary,
+					Disabled: func() bool { return !backupPasswordValid(modeSig.Get(), pwSig.Get(), repSig.Get()) },
+					OnClick:  submit,
+				})
 			})
 		})
 	})
-	if !open {
-		backupPasswordDraft.password, backupPasswordDraft.repeat = "", ""
-		backupUI.mu.Lock()
-		backupUI.mode = ""
-		backupUI.mu.Unlock()
-		st.invalidate()
-	}
 }

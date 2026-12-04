@@ -813,22 +813,30 @@ func renderSwarmCapsuleDiscardConfirm(s *chatState, key string) {
 		swarmFloatMu.Lock()
 		beeID := swarmCapsuleDiscardBee[key]
 		swarmFloatMu.Unlock()
-		// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移（RenderConfirmDialog）
+		dialogKey := "swarm-capsule-discard-confirm-" + key
+		if beeID == "" {
+			RenderConfirmDialog(ConfirmDialog{Key: dialogKey})
+			return
+		}
+		openSig := ui.NewSignal(true)
 		RenderConfirmDialog(ConfirmDialog{
-			Key:          "swarm-capsule-discard-confirm-" + key,
-			Open:         beeID != "",
+			Key:          dialogKey,
+			Open:         openSig,
 			Tone:         ConfirmDanger,
 			Title:        locale.T("swmDiscardChangesTitle"),
 			Body:         locale.T("swmDiscardChangesBody"),
 			ConfirmLabel: locale.T("swmDiscardChanges"),
 			CancelLabel:  locale.T("commonCancel"),
 			OnConfirm: func() {
+				openSig.Set(false)
 				swarmFloatMu.Lock()
 				delete(swarmCapsuleDiscardBee, key)
 				swarmFloatMu.Unlock()
+				s.invalidate()
 				s.discardSwarmMerge(beeID)
 			},
 			OnCancel: func() {
+				openSig.Set(false)
 				swarmFloatMu.Lock()
 				delete(swarmCapsuleDiscardBee, key)
 				swarmFloatMu.Unlock()

@@ -200,13 +200,8 @@ func branchPopoverMonoFont(s *chatState) string {
 	return "monospace"
 }
 
-// TODO(mygo 1.0): 等待 chat_header.go 迁移
+// renderGitBranchPopoverContent 是给旧测试签名（*bool）使用的适配入口。
 func renderGitBranchPopoverContent(s *chatState, threadID string, width float32, open *bool) {
-	renderGitBranchPopoverBody(s, threadID, width, open, false)
-}
-
-// TODO(mygo 1.0): 等待 chat_header.go 迁移
-func renderGitBranchPopoverBody(s *chatState, threadID string, width float32, open *bool, withCard bool) {
 	openSig := ui.NewSignal(open != nil && *open)
 	if s != nil {
 		ui.Watch(func() uint64 { return s.rev.signal().Get() }, func(_, _ uint64) {
@@ -223,7 +218,7 @@ func renderGitBranchPopoverBody(s *chatState, threadID string, width float32, op
 			s.invalidate()
 		}
 	})
-	renderGitBranchPopoverBodySig(s, threadID, width, openSig, withCard)
+	renderGitBranchPopoverBodySig(s, threadID, width, openSig, false)
 }
 
 func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32, openSig *ui.Signal[bool], withCard bool) {
@@ -1326,14 +1321,19 @@ func renderGitBranchConfirmDialog(s *chatState, threadID string) {
 		confirmTitle = locale.T("gitTagDeleteConfirmTitle", "name", name)
 	}
 
-	dialogOpen := kind != ""
+	if kind == "" {
+		RenderConfirmDialog(ConfirmDialog{Key: "git-branch-confirm"})
+		return
+	}
+	dialogOpen := ui.NewSignal(true)
 	cancelConfirm := func() {
+		dialogOpen.Set(false)
 		p.mu.Lock()
 		p.confirm = ""
 		p.mu.Unlock()
+		s.invalidate()
 	}
 
-	// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移
 	RenderConfirmDialog(ConfirmDialog{
 		Key:             "git-branch-confirm",
 		Open:            dialogOpen,

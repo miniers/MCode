@@ -214,9 +214,8 @@ func previewDisplaySize(maxW, maxH float32, src ui.ImageSource, player *ui.Video
 
 // previewStageElement 根据是否存在播放器构造对应的显示元素（Video 或静态 Image）。
 func previewStageElement(src ui.ImageSource, player *ui.VideoPlayer) ui.Element {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if player != nil {
 		return ui.Video(player).Key("image-preview-video")
 	}
-	return ui.Image(src).Key("image-preview-image")
+	return ui.Image(func() ui.ImageSource { return src }).Key("image-preview-image")
 }

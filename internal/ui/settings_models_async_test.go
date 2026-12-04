@@ -72,7 +72,7 @@ func TestSettingsModelsAsyncAddBusy(t *testing.T) {
 				t.Fatal(err)
 			}
 			waitFor(t, tt, func() bool { return calls.Load() == 1 })
-			if node, ok := tt.Access("models-add-claude/sonnet"); !ok || !node.Disabled {
+			if node, ok := tt.AccessNamed("models-add-claude/sonnet"); !ok || !node.Disabled {
 				t.Fatal("pending add must disable its button")
 			}
 			if err := tt.Click("models-add-claude/sonnet"); err != nil {
@@ -113,7 +113,7 @@ func TestSettingsModelsAsyncRemoveFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool { return calls.Load() == 1 })
-	if node, ok := tt.Access("models-added-claude/sonnet"); !ok || !node.Disabled {
+	if node, ok := tt.AccessNamed("models-added-claude/sonnet"); !ok || !node.Disabled {
 		t.Fatal("pending remove must disable its button")
 	}
 	ps.removePin(st, client, pin)

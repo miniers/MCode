@@ -9,7 +9,7 @@ import (
 func TestTabButtonLabels(t *testing.T) {
 	tester := ui.NewTester(func() {
 		ui.Row().Children(func() {
-			TabButton(TabButtonProps{Key: "active", Label: "已选标签", Active: true}, nil)
+			TabButton(TabButtonProps{Key: "active", Label: "已选标签", Active: func() bool { return true }}, nil)
 			TabButton(TabButtonProps{Key: "inactive", Label: "其他标签"}, nil)
 			TabButton(TabButtonProps{Key: "custom", Label: "自定义标签"}, func() {
 				ui.Text("自定义内容")

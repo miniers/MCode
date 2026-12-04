@@ -171,7 +171,7 @@ func Test供应商面板_agy滚动后展开高级(t *testing.T) {
 	if !ok {
 		t.Fatalf("账号节缺少浏览器登录按钮：%v", tt.Texts())
 	}
-	tt.Scroll(login.X+login.W/2, login.Y+login.H/2, 0, 1e6)
+	tt.Scroll(ui.Point{X: login.X + login.W/2, Y: login.Y + login.H/2}, 0, 1e6)
 	tt.Frame()
 	if kind, id := currentProviderSheet(st); kind != "cli" || id != "agy" {
 		t.Fatalf("滚动后 agy 面板应仍然打开，当前为 %q/%q", kind, id)

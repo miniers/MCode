@@ -845,89 +845,113 @@ func renderGitChangesDialogs(ps *gitPaneState, st *gitChangesState, client gitCh
 	st.mu.Lock()
 	confirm, confirmPath, pendingCommit := st.confirm, st.confirmDiscardPath, st.confirmCommit
 	st.mu.Unlock()
-	// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移
-	RenderConfirmDialog(ConfirmDialog{
-		Key:             "git-changes-discard-confirm",
-		Open:            confirm,
-		Tone:            ConfirmDanger,
-		Title:           locale.T("gitDiscardAllConfirmTitle", "count", len(groups[2].entries)),
-		ConfirmLabel:    locale.T("gitDiscard"),
-		CancelLabel:     locale.T("commonCancel"),
-		CancelAutoFocus: true,
-		OnConfirm: func() {
-			st.mu.Lock()
-			st.confirm = false
-			st.mu.Unlock()
-			gitChangesDiscard(ps, st, client, threadID, gitChangesPaths(groups[2].entries))
-		},
-		OnCancel: func() {
-			st.mu.Lock()
-			st.confirm = false
-			st.mu.Unlock()
-		},
-	})
-	discardTitle := ""
-	discardBody := ""
-	if confirmPath != "" {
-		discardTitle = locale.T("gitDiscardFileConfirmTitle", "name", path.Base(confirmPath))
-		discardBody = locale.T("gitDiscardFileConfirmBody", "path", confirmPath)
+	if !confirm {
+		RenderConfirmDialog(ConfirmDialog{Key: "git-changes-discard-confirm"})
+	} else {
+		discardAllOpen := ui.NewSignal(true)
+		RenderConfirmDialog(ConfirmDialog{
+			Key:             "git-changes-discard-confirm",
+			Open:            discardAllOpen,
+			Tone:            ConfirmDanger,
+			Title:           locale.T("gitDiscardAllConfirmTitle", "count", len(groups[2].entries)),
+			ConfirmLabel:    locale.T("gitDiscard"),
+			CancelLabel:     locale.T("commonCancel"),
+			CancelAutoFocus: true,
+			OnConfirm: func() {
+				discardAllOpen.Set(false)
+				st.mu.Lock()
+				st.confirm = false
+				st.mu.Unlock()
+				if ps.owner != nil {
+					ps.owner.invalidate()
+				}
+				gitChangesDiscard(ps, st, client, threadID, gitChangesPaths(groups[2].entries))
+			},
+			OnCancel: func() {
+				discardAllOpen.Set(false)
+				st.mu.Lock()
+				st.confirm = false
+				st.mu.Unlock()
+				if ps.owner != nil {
+					ps.owner.invalidate()
+				}
+			},
+		})
 	}
-	busy := gitPaneAgentBusy(ps.owner, threadID)
-	tip := ""
-	if busy {
-		tip = locale.T("gitAgentBusy")
+	if confirmPath == "" {
+		RenderConfirmDialog(ConfirmDialog{Key: "git-changes-discard-file-confirm"})
+	} else {
+		discardTitle := locale.T("gitDiscardFileConfirmTitle", "name", path.Base(confirmPath))
+		discardBody := locale.T("gitDiscardFileConfirmBody", "path", confirmPath)
+		busy := gitPaneAgentBusy(ps.owner, threadID)
+		tip := ""
+		if busy {
+			tip = locale.T("gitAgentBusy")
+		}
+		discardFileOpen := ui.NewSignal(true)
+		RenderConfirmDialog(ConfirmDialog{
+			Key:             "git-changes-discard-file-confirm",
+			Open:            discardFileOpen,
+			Tone:            ConfirmDanger,
+			Title:           discardTitle,
+			Body:            discardBody,
+			ConfirmLabel:    locale.T("gitConfirmDiscard"),
+			CancelLabel:     locale.T("commonCancel"),
+			CancelAutoFocus: true,
+			ConfirmDisabled: busy,
+			ConfirmTooltip:  tip,
+			OnConfirm: func() {
+				discardFileOpen.Set(false)
+				st.mu.Lock()
+				st.confirmDiscardPath = ""
+				st.mu.Unlock()
+				if ps.owner != nil {
+					ps.owner.invalidate()
+				}
+				gitChangesDiscard(ps, st, client, threadID, []string{confirmPath})
+			},
+			OnCancel: func() {
+				discardFileOpen.Set(false)
+				st.mu.Lock()
+				st.confirmDiscardPath = ""
+				st.mu.Unlock()
+				if ps.owner != nil {
+					ps.owner.invalidate()
+				}
+			},
+		})
 	}
-	// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移
-	RenderConfirmDialog(ConfirmDialog{
-		Key:             "git-changes-discard-file-confirm",
-		Open:            confirmPath != "",
-		Tone:            ConfirmDanger,
-		Title:           discardTitle,
-		Body:            discardBody,
-		ConfirmLabel:    locale.T("gitConfirmDiscard"),
-		CancelLabel:     locale.T("commonCancel"),
-		CancelAutoFocus: true,
-		ConfirmDisabled: busy,
-		ConfirmTooltip:  tip,
-		OnConfirm: func() {
-			st.mu.Lock()
-			st.confirmDiscardPath = ""
-			st.mu.Unlock()
-			if ps.owner != nil {
-				ps.owner.invalidate()
-			}
-			gitChangesDiscard(ps, st, client, threadID, []string{confirmPath})
-		},
-		OnCancel: func() {
-			st.mu.Lock()
-			st.confirmDiscardPath = ""
-			st.mu.Unlock()
-			if ps.owner != nil {
-				ps.owner.invalidate()
-			}
-		},
-	})
-	// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移
-	RenderConfirmDialog(ConfirmDialog{
-		Key:             "git-changes-commit-confirm",
-		Open:            pendingCommit != nil,
-		Tone:            ConfirmSafe,
-		Title:           locale.T("gitCommitWhileAgentBusyTitle"),
-		ConfirmLabel:    locale.T("gitCommit"),
-		CancelLabel:     locale.T("commonCancel"),
-		CancelAutoFocus: true,
-		OnConfirm: func() {
-			st.mu.Lock()
-			st.confirmCommit = nil
-			st.mu.Unlock()
-			if pendingCommit != nil {
+	if pendingCommit == nil {
+		RenderConfirmDialog(ConfirmDialog{Key: "git-changes-commit-confirm"})
+	} else {
+		commitOpen := ui.NewSignal(true)
+		RenderConfirmDialog(ConfirmDialog{
+			Key:             "git-changes-commit-confirm",
+			Open:            commitOpen,
+			Tone:            ConfirmSafe,
+			Title:           locale.T("gitCommitWhileAgentBusyTitle"),
+			ConfirmLabel:    locale.T("gitCommit"),
+			CancelLabel:     locale.T("commonCancel"),
+			CancelAutoFocus: true,
+			OnConfirm: func() {
+				commitOpen.Set(false)
+				st.mu.Lock()
+				st.confirmCommit = nil
+				st.mu.Unlock()
+				if ps.owner != nil {
+					ps.owner.invalidate()
+				}
 				pendingCommit()
-			}
-		},
-		OnCancel: func() {
-			st.mu.Lock()
-			st.confirmCommit = nil
-			st.mu.Unlock()
-		},
-	})
+			},
+			OnCancel: func() {
+				commitOpen.Set(false)
+				st.mu.Lock()
+				st.confirmCommit = nil
+				st.mu.Unlock()
+				if ps.owner != nil {
+					ps.owner.invalidate()
+				}
+			},
+		})
+	}
 }

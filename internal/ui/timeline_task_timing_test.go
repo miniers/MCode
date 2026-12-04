@@ -323,7 +323,7 @@ func TestTaskTimingFinishedBlockUI(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到完成行文本: %v", tt.Texts())
 	}
-	tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+	tt.MoveTo(rect.Center())
 	tt.Advance(time.Second)
 	var tip string
 	for _, text := range tt.Texts() {

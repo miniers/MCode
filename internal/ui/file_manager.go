@@ -37,7 +37,6 @@ var (
 	fileManagerStates = make(map[*chatState]*fileManagerState)
 )
 
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // fileManagerState 维护文件管理面板的状态。
 // 树导航（tree）与文件预览共用一个面板：tabs 里是按打开顺序排列的预览 tab，
 // active 是当前 tab 的路径，showList 为 true 时窄栏显示树而不是内容。
@@ -48,6 +47,8 @@ type fileManagerState struct {
 	err      string // 根目录读取错误
 
 	query              string
+	querySig           *ui.Signal[string]
+	searchFocusSig     *ui.Signal[bool]
 	searchGen          int
 	searching          bool
 	searchResults      []FileMatch
@@ -57,11 +58,12 @@ type fileManagerState struct {
 	searchReveal       bool
 	searchFocusPending bool
 	panelFocused       bool
+	panel              ui.Element
 
 	// 预览 tab 与拆分状态：拆分时第一栏固定为 splitAnchor，第二栏为 splitSide；
 	// splitVertical 为 true 表示上下分栏，false（默认）表示左右分栏，取消拆分后保留这个偏好。
 	tabs               []*fileManagerTab
-	tabsScroll         ui.ScrollState
+	tabsScroll         *ui.ScrollState
 	active             string
 	showList           bool
 	splitAnchor        string
@@ -175,18 +177,26 @@ func (s *chatState) loadFileManagerDir(threadID, dir string) {
 		fileManagerResetForThreadLocked(st, threadID)
 	}
 	tree := ensureFileTreeLocked(st)
+	if tree.open == nil {
+		tree.open = ui.NewSet[string]()
+	}
 	addedOpen := false
 	for _, path := range fileTreeAncestors(dir) {
-		if path != "" && !tree.outline.Open.Has(path) {
-			tree.outline.Open.Add(path)
+		if path != "" && !tree.open.PeekHas(path) {
+			tree.open.Add(path)
 			addedOpen = true
 		}
 	}
+	var notify func()
 	if addedOpen {
 		fileTreeBumpOutlineGenLocked(tree)
+		notify = fileTreePrepareNotifyLocked(tree)
 	}
 	st.dir = dir
 	fileManagerMu.Unlock()
+	if notify != nil {
+		notify()
+	}
 
 	// 兼容旧入口的刷新语义：目标目录标记过期后重新读取，其它已加载目录不受影响。
 	fileTreeInvalidate(s, threadID, []string{dir})
@@ -225,8 +235,7 @@ func fileManagerResetForThreadLocked(st *fileManagerState, threadID string) {
 	st.showList = true
 	st.err = ""
 	st.tabs = nil
-	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-	st.tabsScroll = ui.ScrollState{}
+	st.tabsScroll = ui.NewScrollState()
 	st.active = ""
 	st.splitAnchor = ""
 	st.splitSide = ""
@@ -365,107 +374,166 @@ func renderFileManagerPanel(s *chatState) {
 		s.prepareFileManagerTree(threadID)
 	}
 
-	fileManagerMu.Lock()
-	syncFileManagerDirtyLocked(st)
-	width := st.width
-	navOpen := st.treeNavOpen
-	rawNavWidth := float32(0)
-	if st.tree != nil {
-		rawNavWidth = st.tree.navWidth
+	type fileManagerLayoutKey struct {
+		treeOnly bool
+		narrow   bool
+		navOpen  bool
+		threadID string
+		workDir  string
 	}
-	snap := fileManagerSnapshotLocked(st)
-	fileManagerMu.Unlock()
-
-	hasActive := false
-	if _, ok := snap.activeTab(); ok {
-		hasActive = true
-	}
-	narrow := width < fileTreeSplitMinWidth
-	treeOnly := !hasActive
-	if narrow {
-		treeOnly = !hasActive || snap.showList
-	}
-
-	// 单栏树切换到并排导航（或关闭最后标签切回单栏树）时，树节点会随父容器重挂；
-	// 若切屏前树持有焦点，需要把焦点带回重挂后的树节点。
-	fileManagerMu.Lock()
-	if st.tree != nil {
-		if st.tree.lastTreeOnlyInit && st.tree.lastTreeOnly != treeOnly && st.tree.wasFocused {
-			st.tree.focusPending = true
-		}
-		st.tree.lastTreeOnlyInit = true
-		st.tree.lastTreeOnly = treeOnly
-	}
-	fileManagerMu.Unlock()
-
-	if treeOnly {
+	readLayout := func() (fileManagerLayoutKey, fileManagerPanelSnapshot, float32, float32) {
+		s.track()
+		tid, wdir := getSelectedThreadWorkDir(s)
 		fileManagerMu.Lock()
-		st.previewFocusPath = ""
-		st.previewFocusPrefix = ""
+		syncFileManagerDirtyLocked(st)
+		width := st.width
+		navOpen := st.treeNavOpen
+		rawNavWidth := float32(0)
+		if st.tree != nil {
+			rawNavWidth = st.tree.navWidth
+		}
+		snap := fileManagerSnapshotLocked(st)
+		hasActive := false
+		if _, ok := snap.activeTab(); ok {
+			hasActive = true
+		}
+		narrow := width < fileTreeSplitMinWidth
+		treeOnly := !hasActive
+		if narrow {
+			treeOnly = !hasActive || snap.showList
+		}
+		if st.tree != nil {
+			if st.tree.lastTreeOnlyInit && st.tree.lastTreeOnly != treeOnly && st.tree.wasFocused {
+				st.tree.focusPending = true
+			}
+			st.tree.lastTreeOnlyInit = true
+			st.tree.lastTreeOnly = treeOnly
+		}
+		if treeOnly {
+			st.previewFocusPath = ""
+			st.previewFocusPrefix = ""
+		}
 		fileManagerMu.Unlock()
+		return fileManagerLayoutKey{
+			treeOnly: treeOnly,
+			narrow:   narrow,
+			navOpen:  navOpen,
+			threadID: tid,
+			workDir:  wdir,
+		}, snap, width, rawNavWidth
 	}
 
-	panel := inspectorFollowSurface(s, threadID, "file-manager-panel").
-		Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeWindowBg(), Borders: style.Pad(
+	ui.Watch(func() uint64 {
+		s.track()
+		return s.rev.n.Load()
+	}, func(_, _ uint64) {
+		s.applyFileManagerUpdates()
+		tid, wdir := getSelectedThreadWorkDir(s)
+		if tid != "" && wdir != "" {
+			s.prepareFileManagerTree(tid)
+		}
+	})
 
-			0, 0, 0, Hairline), BorderColor: ThemeBorder()}).
-		Children(func() {
-			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	layoutMemo := ui.NewMemo(func() fileManagerLayoutKey {
+		k, _, _, _ := readLayout()
+		return k
+	})
+
+	initThreadID, _ := getSelectedThreadWorkDir(s)
+	panel := inspectorFollowSurface(s, initThreadID, "file-manager-panel").
+		Style(func() ui.Style {
+			return ui.Style{
+				Width:       style.Fill,
+				Height:      style.Fill,
+				Background:  ThemeWindowBg(),
+				Borders:     style.Pad(0, 0, 0, Hairline),
+				BorderColor: ThemeBorder(),
+			}
+		})
+	fileManagerMu.Lock()
+	st.panel = panel
+	fileManagerMu.Unlock()
+	ui.OnCleanup(func() {
+		fileManagerMu.Lock()
+		if st.panel == panel {
+			st.panel = ui.Element{}
+			st.panelFocused = false
+		}
+		fileManagerMu.Unlock()
+	})
+	panel.OnFocusLeave(func() {
+		fileManagerMu.Lock()
+		st.panelFocused = false
+		fileManagerMu.Unlock()
+	})
+	panel.OnKey(func(k ui.KeyEvent) bool {
+		if fileManagerOpsOpen(s) {
+			return false
+		}
+		switch {
+		case k.Mods == ui.Cmd && k.Key == ui.KeyF:
+			return fileManagerFocusSearch(s)
+		case k.Mods == ui.Cmd && k.Key == ui.KeyR:
+			return fileManagerRefresh(s)
+		case k.Mods == (ui.Cmd|ui.Shift) && k.Key == ui.KeyBracketLeft:
+			return fileManagerStepTab(s, -1)
+		case k.Mods == (ui.Cmd|ui.Shift) && k.Key == ui.KeyBracketRight:
+			return fileManagerStepTab(s, 1)
+		}
+		return false
+	})
+
+	panel.Children(func() {
+		ui.Dynamic(func() {
+			lk := layoutMemo.Get()
+			_, snap, width, _ := readLayout()
 			switch {
-			case treeOnly:
-				renderFileManagerNavigation(s, threadID, workDir)
-			case narrow:
-				renderFileManagerContent(s, snap, true, navOpen)
+			case lk.treeOnly:
+				renderFileManagerNavigation(s, lk.threadID, lk.workDir)
+			case lk.narrow:
+				renderFileManagerContent(s, snap, true, lk.navOpen)
 			default:
 				ui.Row().Key("file-manager-split-nav").
 					Style(ui.Style{Width: style.Fill, Height: style.Fill}).
 					Children(func() {
-						if navOpen {
-							navWidth := fileTreeClampNavWidth(rawNavWidth, width)
-							// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+						if lk.navOpen {
 							navCol := ui.Column().Key("file-manager-nav-column").
 								Label(locale.T("sideFileNavLabel")).
-								Style(ui.Style{Width: style.Px(navWidth), NoShrink: true, Height: style.Fill, Overflow: style.Clip}).
-								Transition(motionCollapse()).
+								Style(func() ui.Style {
+									_, _, curW, curNavW := readLayout()
+									if curNavW <= 0 && st.tree != nil && st.tree.navWidthSig != nil {
+										curNavW = st.tree.navWidthSig.Get()
+									}
+									return ui.Style{
+										Width:    style.Px(fileTreeClampNavWidth(curNavW, curW)),
+										NoShrink: true,
+										Height:   style.Fill,
+										Overflow: style.Clip,
+									}.With(motionCollapse())
+								}).
 								Children(func() {
-									renderFileManagerNavigation(s, threadID, workDir)
+									renderFileManagerNavigation(s, lk.threadID, lk.workDir)
 								})
 							renderFileManagerNavHandle(s, width, navCol)
 						}
 						ui.Column().Key("file-manager-content-column").
-							Style(ui.Style{Grow: 1, MinWidth: style.Px(
-								0), Height: style.Fill}).
-							Transition(motionCollapse()).
+							Style(func() ui.Style {
+								return ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}.With(motionCollapse())
+							}).
 							Children(func() {
-								renderFileManagerContent(s, snap, false, navOpen)
+								renderFileManagerContent(s, snap, false, lk.navOpen)
 							})
 					})
 			}
 		})
-
-	panelFocused := panel.FocusWithin()
-	fileManagerMu.Lock()
-	st.panelFocused = panelFocused
-	fileManagerMu.Unlock()
-	if !fileManagerOpsOpen(s) {
-		// TODO(mygo 1.0): .Shortcut is not in 1.0: see docs/ui/migration.md
-		if panel.Shortcut(ui.Cmd, ui.KeyF) {
-			fileManagerFocusSearch(s)
-		}
-		if panel.Shortcut(ui.Cmd, ui.KeyR) {
-			fileManagerRefresh(s)
-		}
-		if panel.Shortcut(ui.Cmd|ui.Shift, ui.KeyBracketLeft) {
-			fileManagerStepTab(s, -1)
-		}
-		if panel.Shortcut(ui.Cmd|ui.Shift, ui.KeyBracketRight) {
-			fileManagerStepTab(s, 1)
-		}
-	}
+	})
 
 	// 写操作弹窗与未保存丢弃确认弹窗挂在面板末尾：DialogBase 自己挂到 overlay root，不受面板裁剪影响。
 	renderFileManagerOpsDialog(s)
-	renderFileManagerDiscardDialog(s)
+	ui.Dynamic(func() {
+		s.track()
+		renderFileManagerDiscardDialog(s)
+	})
 }
 
 // fileManagerThreadID 返回面板当前绑定的会话 ID（面包屑跳转等即时操作使用）。
@@ -486,16 +554,15 @@ func renderFileManagerSearchResults(s *chatState, searching bool, errMsg string,
 		return
 	}
 	if searching && len(results) == 0 {
-		LoadingIndicator("file-manager-search-loading", locale.T("sideFileSearching"), IconSM).Style(ui.Style{Margin: style.Pad(style.Auto)})
+		LoadingIndicator("file-manager-search-loading", locale.T("sideFileSearching"), IconSM).Style(ui.Style{Margin: style.Pad(style.AutoMargin)})
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(results) == 0 {
 		if truncated {
-			ui.Text(locale.T("sideFileSearchTruncated")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning(), Margin: style.Pad(style.Auto)})
+			ui.Text(locale.T("sideFileSearchTruncated")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning(), Margin: style.Pad(style.AutoMargin)})
 			return
 		}
-		EmptyState(EmptyStateProps{Icon: iconFileSearch, Title: locale.T("sideFileNoMatchingFiles"), Compact: true}).Style(ui.Style{Margin: style.Pad(style.Auto)})
+		EmptyState(EmptyStateProps{Icon: iconFileSearch, Title: locale.T("sideFileNoMatchingFiles"), Compact: true}).Style(ui.Style{Margin: style.Pad(style.AutoMargin)})
 		return
 	}
 
@@ -552,12 +619,11 @@ func renderFileManagerSearchResults(s *chatState, searching bool, errMsg string,
 					},
 				})
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if truncated {
 				ui.Text(locale.T("sideFileSearchTruncated")).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning(), Padding: style.Pad(
-
-						Space2, Space1, 0, Space1)})
+					Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning(), Padding: style.Pad(Space2, Space1, 0, Space1)}
+					})
 			}
 		})
 }
@@ -576,6 +642,9 @@ type fileManagerRowProps struct {
 	sortField      fileSortField
 	selected       bool
 	focused        bool
+	selectedFn     func() bool
+	focusedFn      func() bool
+	dropValidFn    func() bool
 	scrollIntoView bool
 	hasGit         bool
 	git            GitChangedFile
@@ -590,157 +659,247 @@ type fileManagerRowProps struct {
 // Protected 条目点击无效（次要文字色、不绑定打开回调）。
 func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 	st := getFileManagerState(s)
-	isRenaming := false
-	renameErr := ""
-	renameBusy := false
-	if st != nil {
-		fileManagerMu.Lock()
-		if st.rename.active && st.rename.path == props.entry.Path && st.threadID == props.threadID {
-			isRenaming = true
-			renameErr = st.rename.err
-			renameBusy = st.rename.busy
+	readRename := func() (bool, string, bool) {
+		if s != nil {
+			s.track()
 		}
-		fileManagerMu.Unlock()
+		if st == nil {
+			return false, "", false
+		}
+		fileManagerMu.Lock()
+		defer fileManagerMu.Unlock()
+		if st.rename.active && st.rename.path == props.entry.Path && st.threadID == props.threadID {
+			return true, st.rename.err, st.rename.busy
+		}
+		return false, "", false
+	}
+	isRenaming, initRenameErr, _ := readRename()
+	isSelected := func() bool {
+		if props.selectedFn != nil {
+			return props.selectedFn()
+		}
+		return props.selected
+	}
+	isFocused := func() bool {
+		if props.focusedFn != nil {
+			return props.focusedFn()
+		}
+		return props.focused
+	}
+	isDropValid := func() bool {
+		if props.dropValidFn != nil {
+			return props.dropValidFn()
+		}
+		return props.dropValid
 	}
 
 	buildRow := func() ui.Element {
-		row := ui.Row().Key(props.key).
-			Style(ui.Style{Width: style.Fill, Height: style.Px(
-				RowHeightCompact), Padding: style.Pad(
-
-				0, Space2), Radius: RadiusXS, Gap: Space2, Align: style.Center})
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		rowHovered := row.Hovered()
-		if props.inTree && !props.deleted {
-			// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-			// TODO(mygo 1.0): .BorderColor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): .BorderWidth is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			row.BorderWidth(1.5).BorderColor(style.Color{}).Transition(motionFeedback())
-		}
-		if props.dropValid {
-			// TODO(mygo 1.0): .BorderColor is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			row.Background(ThemeAccentSubtle()).BorderColor(ThemeAccent())
-		} else if props.selected && !props.inTree {
-			// TODO(mygo 1.0): .Selected is not in 1.0: see docs/ui/migration.md
-			row.Selected(true)
-		} else if !props.selected && rowHovered && !props.protected && !isRenaming {
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			row.Background(ThemeHover())
-		}
-		if props.scrollIntoView {
-			row.ScrollIntoView()
-		}
-
-		nameColor := ThemePrimaryText()
-		if props.ignored || props.protected {
-			nameColor = ThemeSecondaryText()
-		}
-
+		rowHovered := ui.NewSignal(false)
 		morePressed := false
-		showMore := !isRenaming && (rowHovered || props.selected || props.focused || row.FocusWithin())
+		var row ui.Element
+		row = ui.Row().Key(props.key).
+			Style(func() ui.Style {
+				sel := isSelected()
+				drop := isDropValid()
+				base := ui.Style{
+					Width:   style.Fill,
+					Height:  style.Px(RowHeightCompact),
+					Padding: style.Pad(0, Space2),
+					Radius:  RadiusXS,
+					Gap:     Space2,
+					Align:   style.Center,
+				}
+				if props.inTree && !props.deleted {
+					base.BorderWidth = 1.5
+					base.BorderColor = style.Transparent
+					base = base.With(motionFeedback())
+				}
+				if drop {
+					base.Background = ThemeAccentSubtle()
+					base.BorderColor = ThemeAccent()
+				} else if sel && !props.inTree {
+					base.Background = ThemeSelected()
+				} else if !sel && !props.protected && !isRenaming {
+					base.Hover = &ui.Style{Background: ThemeHover()}
+				}
+				return base
+			}).
+			OnHover(rowHovered.Set)
+		if props.scrollIntoView {
+			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
+
+		nameColor := func() style.Color {
+			if props.ignored || props.protected {
+				return ThemeSecondaryText()
+			}
+			return ThemePrimaryText()
+		}
+
+		showMore := func() bool {
+			return !isRenaming && (rowHovered.Get() || isSelected() || isFocused() || (row.Valid() && row.FocusWithin()))
+		}
 
 		// 右键菜单与行尾「更多操作」按钮共用同一套菜单项；重命名编辑中不抢右键。
 		if !isRenaming {
 			row.ContextMenu(fileManagerEntryMenu(s, props.threadID, props.entry))
 		}
+		if !props.protected && props.onOpen != nil {
+			row.OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerRelease && ev.Button == 0 && !morePressed {
+					if ev.Clicks >= 2 {
+						props.onOpen(true, ev.Mods)
+					} else if ev.Clicks == 1 {
+						props.onOpen(false, ev.Mods)
+					}
+				}
+			})
+		}
 
 		row.Children(func() {
-			iconColor := ThemeSecondaryText()
-			if props.isDir {
-				iconColor = ThemeAccent()
-			}
-			ui.Icon(props.icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: iconColor, NoShrink: true})
+			ui.Icon(props.icon).Style(func() ui.Style {
+				iconColor := ThemeSecondaryText()
+				if props.isDir {
+					iconColor = ThemeAccent()
+				}
+				return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: iconColor, NoShrink: true}
+			})
 
 			if isRenaming && st != nil {
-				borderColor := ThemeAccent()
-				if renameErr != "" {
-					borderColor = ThemeDanger()
-				}
-				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep st.rename.draft in a *ui.Signal and pass it
-				in := ui.TextInput(&st.rename.draft).Key(props.key + "-rename-input").
+				fileManagerMu.Lock()
+				initDraft := st.rename.draft
+				fileManagerMu.Unlock()
+				draftSig := ui.NewSignal(initDraft)
+				lastSyncedDraft := initDraft
+				in := ui.TextInput(draftSig).
+					OnTextKey(func(k ui.TextKey) bool {
+						if k.Key == ui.KeyEnter && k.Mods == 0 {
+							fileManagerMu.Lock()
+							if st.rename.active && st.rename.path == props.entry.Path {
+								st.rename.draft = k.Text()
+							}
+							fileManagerMu.Unlock()
+							s.submitFileManagerInlineRename(true)
+							return true
+						}
+						if k.Key == ui.KeyEscape {
+							s.cancelFileManagerInlineRename(true)
+							return true
+						}
+						return false
+					})
+				in.Key(props.key + "-rename-input").
 					Label(locale.T("commonRename")).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Background: ThemeSurfaceCard(), BorderWidth: 1.5, BorderColor: borderColor, Radius: RadiusXS, Padding: style.Pad(
-
-						0, Space1), Height: style.Px(
-
-						ControlXS), Grow: 1, MinWidth: style.Px(
-
-						0)}).
-					Disabled(renameBusy).
-					AutoFocus()
-				// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-				if in.Changed() {
+					Style(func() ui.Style {
+						_, rErr, _ := readRename()
+						borderColor := ThemeAccent()
+						if rErr != "" {
+							borderColor = ThemeDanger()
+						}
+						return ui.Style{
+							FontSize:    uiFont(TypeFootnote),
+							TextColor:   ThemePrimaryText(),
+							Background:  ThemeSurfaceCard(),
+							BorderWidth: 1.5,
+							BorderColor: borderColor,
+							Radius:      RadiusXS,
+							Padding:     style.Pad(0, Space1),
+							Height:      style.Px(ControlXS),
+							Grow:        1,
+							MinWidth:    style.Px(0),
+						}
+					}).
+					Disabled(func() bool {
+						_, _, busy := readRename()
+						return busy
+					}).
+					AutoFocus().
+					OnFocus(func(focused bool) {
+						fileManagerMu.Lock()
+						stillRenaming := st.rename.active && st.rename.path == props.entry.Path
+						blurred := stillRenaming && !st.rename.busy && st.rename.hadFocus && !focused
+						if stillRenaming {
+							if focused {
+								if !st.rename.hadFocus && st.rename.needSelect {
+									in.SetTextSelection(0, fileManagerRenameSelectEnd(draftSig.Peek(), props.isDir))
+									st.rename.needSelect = false
+								}
+								st.rename.hadFocus = true
+							} else {
+								st.rename.hadFocus = false
+							}
+						}
+						fileManagerMu.Unlock()
+						if blurred {
+							s.submitFileManagerInlineRename(false)
+						}
+					})
+				ui.Watch(draftSig.Get, func(draft, prev string) {
+					if draft == prev || draft == lastSyncedDraft {
+						return
+					}
+					lastSyncedDraft = draft
 					fileManagerMu.Lock()
 					if st.rename.active && st.rename.path == props.entry.Path {
+						st.rename.draft = draft
 						st.rename.err = ""
 					}
 					fileManagerMu.Unlock()
-				}
-				in.OnTextKey(func(k ui.TextKey) bool {
-					if k.Key == ui.KeyEnter && k.Mods == 0 {
-						fileManagerMu.Lock()
-						if st.rename.active && st.rename.path == props.entry.Path {
-							st.rename.draft = k.Text()
-						}
-						fileManagerMu.Unlock()
-						s.submitFileManagerInlineRename(true)
-						return true
-					}
-					if k.Key == ui.KeyEscape {
-						s.cancelFileManagerInlineRename(true)
-						return true
-					}
-					return false
 				})
-				// 失焦提交：获得过焦点后又失去才算失焦，避免 AutoFocus 生效前的首帧误提交。
-				focused := in.Focused()
-				fileManagerMu.Lock()
-				stillRenaming := st.rename.active && st.rename.path == props.entry.Path
-				blurred := stillRenaming && !st.rename.busy && st.rename.hadFocus && !focused
-				if stillRenaming {
-					if focused {
-						if !st.rename.hadFocus && st.rename.needSelect {
-							in.SetTextSelection(0, fileManagerRenameSelectEnd(st.rename.draft, props.isDir))
-							st.rename.needSelect = false
-						}
-						st.rename.hadFocus = true
-					} else {
-						st.rename.hadFocus = false
+				ui.Watch(func() string {
+					if s != nil {
+						s.track()
 					}
-				}
-				fileManagerMu.Unlock()
-				if blurred {
-					s.submitFileManagerInlineRename(false)
-				}
+					fileManagerMu.Lock()
+					defer fileManagerMu.Unlock()
+					if st.rename.active && st.rename.path == props.entry.Path {
+						return st.rename.draft
+					}
+					return lastSyncedDraft
+				}, func(d, _ string) {
+					if d != lastSyncedDraft {
+						lastSyncedDraft = d
+						if draftSig.Peek() != d {
+							draftSig.Set(d)
+						}
+					}
+				})
 				return
 			}
 
 			renderName := func(grow bool) {
 				nameText := ui.Text(props.name).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: nameColor, MaxLines: 1, MinWidth: style.Px(
-
-						0)}).TruncateMiddle()
-
-				if grow {
-					// TODO(mygo 1.0): .Grow is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					nameText.Grow(1)
-				} else {
-					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					nameText.Shrink(1)
-				}
-				if props.entry.Path != "" && nameText.Truncated() {
-					nameText.Tooltip(props.entry.Path)
+					Style(func() ui.Style {
+						stText := ui.Style{
+							FontSize:  uiFont(TypeFootnote),
+							TextColor: nameColor(),
+							MaxLines:  1,
+							MinWidth:  style.Px(0),
+						}
+						if grow {
+							stText.Grow = 1
+						}
+						return stText
+					}).TruncateMiddle()
+				if props.entry.Path != "" {
+					trunc := nameText.Truncated()
+					nameText.Tooltip(func() string {
+						if trunc.Get() {
+							return props.entry.Path
+						}
+						return ""
+					})
 				}
 			}
 			if props.protected {
 				ui.Row().Key(props.key + "-name-wrap").
-					Style(ui.Style{Grow: 1, MinWidth: style.Px(
-						0), Align: style.Center, Gap: Space1}).
+					Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Align: style.Center, Gap: Space1}).
 					Children(func() {
 						renderName(false)
 						ui.Icon(IconLock()).
-							Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText(), NoShrink: true})
+							Style(func() ui.Style {
+								return ui.Style{Width: style.Px(12), Height: style.Px(12), TextColor: ThemeSecondaryText(), NoShrink: true}
+							})
 					})
 			} else {
 				renderName(true)
@@ -758,73 +917,69 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 			}
 
 			if metaText != "" || props.hasGit {
-				trailing := ui.Row().Key(props.key + "-trailing").
-					Style(ui.Style{NoShrink: true, Align: style.Center, Gap: Space1})
-				if showMore {
-					// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					trailing.Opacity(0)
-				}
-				trailing.Children(func() {
-					if metaText != "" {
-						ui.Text(metaText).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), FontFeatures: "tnum", TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
-					}
-					if props.hasGit {
-						renderFileTreeGitTag("file-tree-git-"+props.entry.Path, props.git)
-					}
-				})
+				ui.Row().Key(props.key + "-trailing").
+					Style(func() ui.Style {
+						stTrail := ui.Style{NoShrink: true, Align: style.Center, Gap: Space1}
+						if showMore() {
+							stTrail.Opacity = style.Frac(0)
+						}
+						return stTrail
+					}).
+					Children(func() {
+						if metaText != "" {
+							ui.Text(metaText).
+								Style(func() ui.Style {
+									return ui.Style{FontSize: uiFont(TypeCaption), FontFeatures: "tnum", TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true}
+								})
+						}
+						if props.hasGit {
+							renderFileTreeGitTag("file-tree-git-"+props.entry.Path, props.git)
+						}
+					})
 			}
 
 			// 菜单选中项只交给下一帧仍构建的按钮，指针移进菜单后行不再悬停，所以常驻构建并用 Hidden 隐藏。
 			// 按钮叠在行尾，避免悬停时行宽与文件名截断位置跳动。
 			moreWrap := ui.Row().Key(props.key + "-more-wrap").
-				Style(ui.Style{Position: style.Absolute, Right: style.Px(
-					Space2), Top: style.Px(
-
-					0), Bottom: style.Px(
-
-					0), Align: style.Center}).
-				Hidden(!showMore)
+				Style(ui.Style{Position: style.Absolute, Right: style.Px(Space2), Top: style.Px(0), Bottom: style.Px(0), Align: style.Center}).
+				Hidden(func() bool { return !showMore() })
 			moreWrap.Children(func() {
-				// TODO(mygo 1.0): KeepFocus is not in 1.0 for apps (docs/rfc/porting.md)
 				more := ui.ButtonBase().Key(props.key + "-more").
 					Label(locale.T("sideSidebarMoreActions")).
 					Tooltip(locale.T("sideSidebarMoreActions")).
-					KeepFocus().
-					Style(ui.Style{Radius: RadiusXS, Padding: style.Pad(
-						Hairline, Space1), Cursor: style.CursorPointer})
+					Style(func() ui.Style {
+						pressed := motionPressScale(true)
+						stMore := ui.Style{
+							Radius:  RadiusXS,
+							Padding: style.Pad(Hairline, Space1),
+							Cursor:  style.CursorPointer,
+							Hover:   &ui.Style{Background: ThemeSelected()},
+							Pressed: &pressed,
+						}
+						if !reduceMotion() {
+							stMore.Pose = style.Pose{Scale: 1}
+						}
+						return stMore.With(motionPressScale(false))
+					}).
+					OnPointer(func(ev ui.PointerEvent) {
+						switch ev.Kind {
+						case ui.PointerPress:
+							if ev.Button == 0 {
+								morePressed = true
+							}
+						case ui.PointerRelease, ui.PointerCancel:
+							morePressed = false
+						}
+					})
 				focusRing(more)
-				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-				moreScale := motionPressScale(more, "button-press-scale", more.Pressed())
-				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-				more.Scale(moreScale, moreScale)
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-				if more.Hovered() {
-					// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					more.Background(ThemeSelected())
-				}
-				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-				if more.Pressed() {
-					morePressed = true
-				}
 				more.Menu(fileManagerEntryMenu(s, props.threadID, props.entry))
 				more.Children(func() {
 					ui.Icon(IconMoreHorizontal()).
-						Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+						Style(func() ui.Style {
+							return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()}
+						})
 				})
 			})
-
-			if !props.protected && !morePressed && props.onOpen != nil {
-				// 双击固定预览，单击只开临时 tab；双击先于 Clicked 拦下。
-				// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				if row.DoubleClicked() {
-					props.onOpen(true, 0)
-				} else if row.Clicked() {
-					// TODO(mygo 1.0): .ClickModifiers is not in 1.0: see docs/ui/migration.md
-					props.onOpen(false, row.ClickModifiers())
-				}
-			}
 		})
 		return row
 	}
@@ -838,19 +993,34 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 		Style(ui.Style{Width: style.Fill}).
 		Children(func() {
 			rowEl = buildRow()
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if renameErr != "" {
+			ui.Show(func() bool {
+				_, rErr, _ := readRename()
+				return rErr != ""
+			}, func() {
 				ui.Row().Key(props.key + "-rename-error").
-					Style(ui.Style{Width: style.Fill, Margin: style.Pad(
-						Space0, Space2, Space1, Space7), Padding: style.Pad(
-
-						Space0, Space2), Radius: RadiusXS, Background: ThemeDanger().Alpha(0.10), BorderWidth: Hairline, BorderColor: ThemeDanger().Alpha(0.28)}).
+					Style(func() ui.Style {
+						return ui.Style{
+							Width:       style.Fill,
+							Margin:      style.Pad(Space0, Space2, Space1, Space7),
+							Padding:     style.Pad(Space0, Space2),
+							Radius:      RadiusXS,
+							Background:  ThemeDanger().Alpha(0.10),
+							BorderWidth: Hairline,
+							BorderColor: ThemeDanger().Alpha(0.28),
+						}
+					}).
 					Children(func() {
-						ui.Text(renameErr).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
-
+						ui.Text(func() string {
+							_, rErr, _ := readRename()
+							if rErr != "" {
+								return rErr
+							}
+							return initRenameErr
+						}).Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()}
+						})
 					})
-			}
+			})
 		})
 	return rowEl
 }
@@ -877,17 +1047,14 @@ func fileManagerEntryIcon(entry FileEntry) *ui.SVG {
 // keyPrefix 用于区分同时渲染的两栏。
 func renderFileManagerError(s *chatState, keyPrefix, errMsg string, onRetry func()) {
 	ui.Column().Key(keyPrefix + "file-manager-error").
-		Style(ui.Style{Align: style.Center, Justify: style.Center, Gap: Space3, Margin: style.Pad(
-
-			style.Auto)}).
+		Style(ui.Style{Align: style.Center, Justify: style.Center, Gap: Space3, Margin: style.Pad(style.AutoMargin)}).
 		Children(func() {
 			ui.Icon(IconOctagonAlert()).
 				Style(ui.Style{Width: style.Px(fileManagerIconAlert), Height: style.Px(fileManagerIconAlert), TextColor: ThemeDanger().Alpha(0.6)})
 			ui.Text(locale.T("sideFileReadFailed")).
 				Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
 			ui.Text(errMsg).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxWidth: style.Px(
-					fileManagerErrorMaxWidth), TextAlign: style.Center, TextColor: ThemeSecondaryText()})
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxWidth: style.Px(fileManagerErrorMaxWidth), TextAlign: style.Center, TextColor: ThemeSecondaryText()})
 			if onRetry != nil {
 				Button(ButtonOpts{
 					Key:     keyPrefix + "file-manager-error-retry",
@@ -910,7 +1077,8 @@ func renderFileManagerPreviewToggle(key string, preview bool, onToggle func(bool
 	if preview {
 		selected = 0
 	}
-	Segmented(key, &selected, []Segment{
+	selectedSig := ui.NewSignal(selected)
+	Segmented(key, selectedSig, []Segment{
 		{Label: locale.T("sideFileModePreview")},
 		{Label: locale.T("sideFileModeSource")},
 	}, func(idx int) {
@@ -927,47 +1095,39 @@ func renderFileManagerMarkdownToggle(s *chatState, tab fileManagerTabSnapshot, k
 
 // renderFileManagerFileBody 渲染某一栏的预览主体：文本（含 Markdown 预览）、图片或二进制提示。
 func renderFileManagerFileBody(s *chatState, tab fileManagerTabSnapshot, keyPrefix string) {
-	c := ui.Current()
 	if tab.fileErr != "" {
 		renderFileManagerError(s, keyPrefix, tab.fileErr, nil)
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tab.fileLoading && tab.content == "" && tab.imageBmp == nil {
 		ui.Row().Key(keyPrefix + "file-manager-file-loading").
-			Style(ui.Style{Gap: Space3, Align: style.Center, Margin: style.Pad(
-
-				style.Auto)}).
+			Style(ui.Style{Gap: Space3, Align: style.Center, Margin: style.Pad(style.AutoMargin)}).
 			Children(func() {
 				LoadingIndicator(nil, locale.T("sideFileReading"), IconSM)
 			})
 		return
 	}
 
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch tab.kind {
 	case "image":
 		if tab.imageBmp == nil {
 			LoadingIndicator(keyPrefix+"file-manager-image-loading", "", IconSM, ThemeAccent()).
-				Style(ui.Style{Margin: style.Pad(style.Auto)})
+				Style(ui.Style{Margin: style.Pad(style.AutoMargin)})
 			return
 		}
 		ui.Column().Key(keyPrefix + "file-manager-image-col").
 			Style(ui.Style{Align: style.Center, Gap: Space3, Width: style.Fill}).
 			Children(func() {
-				img := ui.Image(tab.imageBmp).Key(keyPrefix + "file-manager-image").
-					Style(ui.Style{MaxWidth: style.Percent(100), Radius: RadiusXS})
+				stImg := ui.Style{MaxWidth: style.Percent(100), Radius: RadiusXS}
 				if w, h := tab.imageBmp.Size(); w > 0 && h > 0 {
-					// TODO(mygo 1.0): .AspectRatio is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					img.AspectRatio(float32(w) / float32(h))
+					stImg.AspectRatio = float32(w) / float32(h)
 				}
+				ui.Image(tab.imageBmp).Key(keyPrefix + "file-manager-image").Style(stImg)
 			})
 	case "binary":
 		abs := fileManagerWorkspacePath(s, fileManagerThreadID(s), tab.path)
 		ui.Column().Key(keyPrefix + "file-manager-binary").
-			Style(ui.Style{Align: style.Center, Justify: style.Center, Gap: Space3, Margin: style.Pad(
-
-				style.Auto)}).
+			Style(ui.Style{Align: style.Center, Justify: style.Center, Gap: Space3, Margin: style.Pad(style.AutoMargin)}).
 			Children(func() {
 				ui.Text(locale.T("sideFileCannotPreview")).
 					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
@@ -994,43 +1154,49 @@ func renderFileManagerFileBody(s *chatState, tab fileManagerTabSnapshot, keyPref
 		mdPreview := tab.mdPreview && isMarkdownPath(tab.path)
 		if mdPreview && tab.content == "" {
 			ui.Text(locale.T("sideFileEmptyFile")).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Margin: style.Pad(
-
-					style.Auto)})
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Margin: style.Pad(style.AutoMargin)})
 			return
 		}
 		if mdPreview {
-			// Markdown 交给 markdown.View：表格、列表、代码块高亮都由它渲染，
-			// 正文默认可选中复制。配置按被预览文件所在目录绑定相对路径解析，正文比代码字号大一档。
 			baseDir := ""
 			if abs := fileManagerWorkspacePath(s, fileManagerThreadID(s), tab.path); abs != "" {
 				baseDir = filepath.Dir(abs)
 			} else if filepath.IsAbs(tab.path) {
 				baseDir = filepath.Dir(tab.path)
 			}
-			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			markdown.View(c.Key(keyPrefix+"file-manager-md-view"), tab.content, markdownDocOptions(s, fileManagerPreviewFontSize(s)+1, baseDir)).
-				FillWidth()
+			markdown.View(tab.content, markdownDocOptions(s, fileManagerPreviewFontSize(s)+1, baseDir)).
+				Key(keyPrefix + "file-manager-md-view").
+				Style(ui.Style{Width: style.Fill})
 		} else {
-			// 文本预览用只读代码编辑器：语法高亮、行号、可选中复制，滚动也由它管理。
 			inspectorFollowCodePreview(s, tab, keyPrefix)
 		}
-		if tab.limitReached {
-			ui.Text(locale.T("sideFilePreviewLimitReached")).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning(), Padding: style.Pad(
-
-					Space3, 0, 0, 0)})
-			return
-		}
-		if tab.hasMore {
-			Button(ButtonOpts{
-				Key:     keyPrefix + "file-manager-load-more",
-				Text:    locale.T("sideFileLoadMore"),
-				Loading: tab.fileLoading,
-				Variant: ButtonSecondary,
-				OnClick: func() { s.loadMoreFileManagerTab(tab.path) },
-			})
-		}
+		ui.Dynamic(func() {
+			if s != nil {
+				s.track()
+			}
+			cur := tab
+			if st := getFileManagerState(s); st != nil {
+				fileManagerMu.Lock()
+				if live, ok := fileManagerSnapshotLocked(st).tabByPath(tab.path); ok {
+					cur = live
+				}
+				fileManagerMu.Unlock()
+			}
+			if cur.limitReached {
+				ui.Text(locale.T("sideFilePreviewLimitReached")).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning(), Padding: style.Pad(Space3, 0, 0, 0)})
+				return
+			}
+			if cur.hasMore {
+				Button(ButtonOpts{
+					Key:     keyPrefix + "file-manager-load-more",
+					Text:    locale.T("sideFileLoadMore"),
+					Loading: func() bool { return cur.fileLoading },
+					Variant: ButtonSecondary,
+					OnClick: func() { s.loadMoreFileManagerTab(cur.path) },
+				})
+			}
+		})
 	}
 }
 

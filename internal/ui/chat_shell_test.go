@@ -186,7 +186,7 @@ func TestChatEmptyStatePromptAndProjectSwitch(t *testing.T) {
 	if !ok {
 		t.Fatalf("未找到项目 Beta 选项: %q", tt.Texts())
 	}
-	tt.ClickAt(betaBtn.Bounds.X+betaBtn.Bounds.W/2, betaBtn.Bounds.Y+betaBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: betaBtn.Bounds.X + betaBtn.Bounds.W/2, Y: betaBtn.Bounds.Y + betaBtn.Bounds.H/2})
 	waitFor(t, tt, func() bool {
 		state.mu.Lock()
 		defer state.mu.Unlock()
@@ -273,7 +273,7 @@ func TestChatJumpToLatestButton(t *testing.T) {
 	}
 
 	// 上滚后按钮出现
-	tt.Scroll(600, 300, 0, -3000)
+	tt.Scroll(ui.Point{X: 600, Y: 300}, 0, -3000)
 	for i := 0; i < 5; i++ {
 		tt.Frame()
 	}
@@ -314,7 +314,7 @@ func TestChatJumpToLatestUnreadLabel(t *testing.T) {
 
 	waitFor(t, tt, func() bool { return tt.HasText("消息-79") })
 	// 上滚离开底部，这一帧记下未读基线。
-	tt.Scroll(600, 300, 0, -3000)
+	tt.Scroll(ui.Point{X: 600, Y: 300}, 0, -3000)
 	for i := 0; i < 5; i++ {
 		tt.Frame()
 	}
@@ -416,7 +416,7 @@ func forwardCallsContain(fake *FakeClient, threadID string) bool {
 
 // newForwardSuggestionFixture 构造一个上下文占用 85%（窗口 100k）、最近刚活动的会话，
 // 使压缩卡片因“会话不够久未活动”不显示，只剩转发建议卡片。
-func newForwardSuggestionFixture(t *testing.T) (*FakeClient, *chatState, func(c *ui.Context)) {
+func newForwardSuggestionFixture(t *testing.T) (*FakeClient, *chatState, func()) {
 	t.Helper()
 	t.Setenv("MCODE_DATA", t.TempDir())
 	t.Cleanup(waitUIStateWrites)

@@ -298,28 +298,19 @@ func renderTerminalSessionsEntry(s *chatState, selectedID string, isRunning, has
 		shown = shown[:emptyTerminalPreviewLimit]
 	}
 
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	// TODO(mygo 1.0): ui.Motion is not in 1.0: see docs/ui/migration.md
+	entryExit := motionTransition(
+		ui.Transition{Animation: ui.Animation{Duration: composerHeroExitDuration, Ease: EaseOut}, Colors: true, Opacity: true},
+		nil,
+		&ui.Style{Opacity: style.Frac(0)},
+	)
 	wrap := ui.Row().Key("terminal-sessions-entry-wrap").
-		Style(ui.Style{Width: style.Fill, Justify: style.Center, Padding: style.Pad(
-
-			0, Space6, 0, Space6)}).
-		Transition(motionTransition(ui.ElementTransition{
-			Duration: composerHeroExitDuration,
-			Colors:   true,
-			Exit:     &ui.Motion{Opacity: 0},
-		}))
+		Style(ui.Style{Width: style.Fill, Justify: style.Center, Padding: style.Pad(0, Space6, 0, Space6)}.With(entryExit))
 	wrap.Children(func() {
 		ui.Column().Key("terminal-sessions-entry").
-			Style(ui.Style{Grow: 1, MaxWidth: style.Px(
-				composerDockMaxWidth), Margin: style.Pad(
-
-				Space4, 0, 0, 0), Gap: Space1}).
+			Style(ui.Style{Grow: 1, MaxWidth: style.Px(composerDockMaxWidth), Margin: style.Pad(Space4, 0, 0, 0), Gap: Space1}).
 			Children(func() {
 				ui.Row().Key("terminal-sessions-header").
-					Style(ui.Style{Width: style.Fill, Align: style.Center, Justify: style.SpaceBetween, Padding: style.Pad(
-
-						0, Space2)}).
+					Style(ui.Style{Width: style.Fill, Align: style.Center, Justify: style.SpaceBetween, Padding: style.Pad(0, Space2)}).
 					Children(func() {
 						ui.Row().Key("terminal-sessions-title-row").
 							Style(ui.Style{Align: style.Center, Gap: Space2}).
@@ -327,35 +318,39 @@ func renderTerminalSessionsEntry(s *chatState, selectedID string, isRunning, has
 								ui.Icon(IconTerminal()).
 									Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
 								ui.Text(locale.T("cmpTerminalSessionsTitle")).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(
-										weightFor(500)), TextColor: ThemeSecondaryText(), MaxLines: 1})
+									Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(500)), TextColor: ThemeSecondaryText(), MaxLines: 1})
 							})
 
 						allLabel := locale.T("cmpTerminalSessionsAll")
+						allHovered := ui.NewSignal(false)
 						allBtn := ui.ButtonBase().Key("terminal-sessions-all-btn").
 							Label(allLabel).
-							Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS}).
+							Style(func() ui.Style {
+								pressed := motionPressScale(true)
+								st := ui.Style{
+									Padding: style.Pad(Space0, Space2),
+									Radius:  RadiusXS,
+									Pressed: &pressed,
+								}.With(motionPressScale(false))
+								if allHovered.Get() {
+									st.Background = ThemeHover()
+								}
+								return st
+							}).
+							OnHover(allHovered.Set).
 							OnClick(func() {
 								s.openTerminalSessionsModal(projectID)
 							})
-						// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-						scale := motionPressScale(allBtn, "button-press-scale", allBtn.Pressed())
-						// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-						allBtn.Scale(scale, scale)
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-						if allBtn.Hovered() {
-							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							allBtn.Background(ThemeHover())
-						}
 						focusRing(allBtn)
 						allBtn.Children(func() {
-							textColor := ThemeSecondaryText()
-							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-							if allBtn.Hovered() {
-								textColor = ThemePrimaryText()
-							}
 							ui.Text(locale.T("cmpTerminalSessionsAllCount", "count", len(sessions))).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: textColor, MaxLines: 1})
+								Style(func() ui.Style {
+									textColor := ThemeSecondaryText()
+									if allHovered.Get() {
+										textColor = ThemePrimaryText()
+									}
+									return ui.Style{FontSize: uiFont(TypeCaption), TextColor: textColor, MaxLines: 1}
+								})
 						})
 					})
 
@@ -389,28 +384,30 @@ func renderTerminalSessionRow(s *chatState, projectID string, sess TerminalSessi
 		padX = Space2
 	}
 
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	rowHovered := ui.NewSignal(false)
 	row := ui.ButtonBase().Key(rowKey).
 		Label(title).
 		Tooltip(title).
 		Disabled(disabled).
-		Style(ui.Style{Width: style.Fill, Radius: RadiusMD, Padding: style.Pad(
-
-			padY, padX)}).
-		Transition(motionListItem())
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	scale := motionPressScale(row, "button-press-scale", !disabled && row.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	row.Scale(scale, scale)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if row.Hovered() && !disabled {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Background(ThemeHover())
-	}
-	if disabled {
-		// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Opacity(settingsRowDisabledOpacity)
-	}
+		Style(func() ui.Style {
+			st := ui.Style{
+				Width:   style.Fill,
+				Radius:  RadiusMD,
+				Padding: style.Pad(padY, padX),
+			}.With(motionListItem())
+			if !disabled {
+				pressed := motionPressScale(true)
+				st = st.With(motionPressScale(false))
+				st.Pressed = &pressed
+				if rowHovered.Get() {
+					st.Background = ThemeHover()
+				}
+			} else {
+				st.Opacity = style.Frac(settingsRowDisabledOpacity)
+			}
+			return st
+		}).
+		OnHover(rowHovered.Set)
 	focusRing(row)
 	row.OnClick(func() {
 		s.resumeTerminalSession(projectID, sess)
@@ -431,8 +428,7 @@ func renderTerminalSessionRow(s *chatState, projectID string, sess TerminalSessi
 					})
 
 				ui.Column().Key(rowKey + "-main").
-					Style(ui.Style{Grow: 1, MinWidth: style.Px(
-						0), Gap: Space0}).
+					Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space0}).
 					Children(func() {
 						ui.Text(title).
 							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"})
@@ -442,21 +438,17 @@ func renderTerminalSessionRow(s *chatState, projectID string, sess TerminalSessi
 							Children(func() {
 								ui.Text(terminalSessionAgentName(sess.Agent)).
 									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
-								// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 								if sess.Active {
 									ui.Row().Key(rowKey + "-active-tag").
-										Style(ui.Style{Height: style.Px(ControlKbd), Padding: style.Pad(
-											0, Space2), Radius: RadiusPill, Background: ThemeAccentSubtle(), Align: style.Center}).
+										Style(ui.Style{Height: style.Px(ControlKbd), Padding: style.Pad(0, Space2), Radius: RadiusPill, Background: ThemeAccentSubtle(), Align: style.Center}).
 										Children(func() {
 											ui.Text(locale.T("cmpTerminalSessionsRunningBranch")).
-												Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(
-													weightFor(500)), TextColor: ThemeAccent(), MaxLines: 1})
+												Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(weightFor(500)), TextColor: ThemeAccent(), MaxLines: 1})
 										})
 								}
 							})
 					})
 
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if !sess.UpdatedAt.IsZero() {
 					ui.Text(formatRelativeTime(sess.UpdatedAt)).
 						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, NoShrink: true})
@@ -467,47 +459,65 @@ func renderTerminalSessionRow(s *chatState, projectID string, sess TerminalSessi
 
 // renderTerminalSessionsModal 渲染「全部」终端会话列表弹窗（使用 modalDragModal / ui.DialogBase）。
 func renderTerminalSessionsModal(s *chatState) {
-	c := ui.Current()
 	if s == nil {
 		return
 	}
-	s.mu.Lock()
-	open := s.terminalSessionsAllOpen
-	projectID := s.terminalSessionsProject
-	s.mu.Unlock()
-	if !open {
-		modalDragReset(modalDragTerminalSessions)
-		return
+	readOpen := func() (bool, string) {
+		s.track()
+		s.mu.Lock()
+		open := s.terminalSessionsAllOpen
+		projectID := s.terminalSessionsProject
+		s.mu.Unlock()
+		return open, projectID
 	}
+	initOpen, _ := readOpen()
+	if !initOpen {
+		modalDragReset(modalDragTerminalSessions)
+	}
+	openSig := ui.NewSignal(initOpen)
+	ui.Watch(func() bool {
+		open, _ := readOpen()
+		return open
+	}, func(on, _ bool) {
+		if !on {
+			modalDragReset(modalDragTerminalSessions)
+		}
+		if openSig.Peek() != on {
+			openSig.Set(on)
+		}
+	})
+	ui.Watch(openSig.Get, func(on, prev bool) {
+		if prev && !on {
+			modalDragReset(modalDragTerminalSessions)
+			s.closeTerminalSessionsModal()
+		}
+	})
 
-	sessions := s.cachedTerminalSessions(projectID)
-	_, winH := c.Size()
-	modalDragModal(modalDragTerminalSessions, &open, func() {
-		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+	winSize := ui.Current().Size()
+	modalDragModal(modalDragTerminalSessions, openSig, func() {
 		ui.Column().Key("terminal-sessions-modal-card").
-			Style(ui.Style{Width: style.Px(settingsSheetNarrowWidth), Background: ThemeSurfacePopover(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusLG, Overflow: style.Clip}).
-			Transition(motionDialog()).
+			Style(ui.Style{Width: style.Px(settingsSheetNarrowWidth), Background: ThemeSurfacePopover(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusLG, Overflow: style.Clip}.With(motionDialog())).
 			Children(func() {
 				modalDragHandle(modalDragTerminalSessions, ui.Row().Key("terminal-sessions-modal-head").
-					Style(ui.Style{Width: style.Fill, Align: style.Center, Justify: style.SpaceBetween, Padding: style.Pad(
-
-						Space4, Space4, Space3, Space4)}).
+					Style(ui.Style{Width: style.Fill, Align: style.Center, Justify: style.SpaceBetween, Padding: style.Pad(Space4, Space4, Space3, Space4)}).
 					Children(func() {
 						ui.Text(locale.T("cmpTerminalSessionsModalTitle")).
-							Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: style.Weight(
-								weightFor(600)), TextColor: ThemePrimaryText(), MaxLines: 1})
+							Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: style.Weight(weightFor(600)), TextColor: ThemePrimaryText(), MaxLines: 1})
 
+						closeHovered := ui.NewSignal(false)
 						closeBtn := ui.ButtonBase().Key("terminal-sessions-modal-close").
 							Label(locale.T("commonClose")).
-							Style(ui.Style{Width: style.Px(ControlMD), Height: style.Px(ControlMD), Radius: RadiusSM, Align: style.Center, Justify: style.Center}).
+							Style(func() ui.Style {
+								st := ui.Style{Width: style.Px(ControlMD), Height: style.Px(ControlMD), Radius: RadiusSM, Align: style.Center, Justify: style.Center}
+								if closeHovered.Get() {
+									st.Background = ThemeHover()
+								}
+								return st
+							}).
+							OnHover(closeHovered.Set).
 							OnClick(func() {
 								s.closeTerminalSessionsModal()
 							})
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-						if closeBtn.Hovered() {
-							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							closeBtn.Background(ThemeHover())
-						}
 						focusRing(closeBtn)
 						closeBtn.Children(func() {
 							ui.Icon(IconX()).
@@ -519,23 +529,22 @@ func renderTerminalSessionsModal(s *chatState) {
 					Style(ui.Style{Height: style.Px(Hairline), Width: style.Fill, Background: ThemeHairline()})
 
 				ui.ScrollView().Key("terminal-sessions-modal-scroll").
-					Style(ui.Style{MaxHeight: style.Px(composerCardMaxHeight(winH)), Width: style.Fill, Padding: style.Pad(
-
-						Space3)}).
+					Style(func() ui.Style {
+						return ui.Style{MaxHeight: style.Px(composerCardMaxHeight(winSize.Get().Height)), Width: style.Fill, Padding: style.Pad(Space3)}
+					}).
 					Children(func() {
-						ui.Column().Key("terminal-sessions-modal-list").
-							Style(ui.Style{Width: style.Fill, Gap: Space0}).
-							Children(func() {
-								for _, sess := range sessions {
-									renderTerminalSessionRow(s, projectID, sess, "modal", false)
-								}
-							})
+						ui.Dynamic(func() {
+							_, projectID := readOpen()
+							sessions := s.cachedTerminalSessions(projectID)
+							ui.Column().Key("terminal-sessions-modal-list").
+								Style(ui.Style{Width: style.Fill, Gap: Space0}).
+								Children(func() {
+									for _, sess := range sessions {
+										renderTerminalSessionRow(s, projectID, sess, "modal", false)
+									}
+								})
+						})
 					})
 			})
 	})
-
-	if !open {
-		modalDragReset(modalDragTerminalSessions)
-		s.closeTerminalSessionsModal()
-	}
 }

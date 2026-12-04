@@ -134,11 +134,11 @@ func settleTerminalSessionsAnimations(t *testing.T, tt *ui.Tester) {
 	for i := 0; i < 40; i++ {
 		tt.Advance(50 * time.Millisecond)
 		tt.Frame()
-		if !tt.FramePending() {
+		if !tt.FrameRequested() {
 			return
 		}
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("推进动画时钟后仍有待处理帧")
 	}
 }
@@ -510,7 +510,7 @@ func TestTerminalOriginPreview(t *testing.T) {
 			tt.HasText("原会话里的助手回复内容")
 	})
 	settleTerminalSessionsAnimations(t, tt)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("动画结束后不应再请求下一帧")
 	}
 }

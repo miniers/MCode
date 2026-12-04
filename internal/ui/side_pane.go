@@ -475,7 +475,6 @@ var (
 	sidePaneHeaderSlots   = make(map[*ui.Context]*sidePaneHeaderSlot)
 )
 
-// TODO(mygo 1.0): 等待 chat_header.go 迁移：rightColumnWidth 与 lastRightWidth 已是信号，右侧留白要在 Style 函数里读 .Get()
 func getSidePaneHeaderSlot() *sidePaneHeaderSlot {
 	c := ui.Current()
 	if c == nil {
@@ -507,8 +506,10 @@ func renderSidePaneSplit(s *chatState, renderChat func()) {
 	}
 	win := c.Size()
 	// 主区可用宽度：窗口宽扣掉左侧边栏。
-	// TODO(mygo 1.0): 等待 chatState 迁移：sidebarWidth、sidebarCollapsed 改成信号后，这里随侧栏宽度更新
 	available := ui.NewMemo(func() float32 {
+		if s != nil {
+			s.track()
+		}
 		s.mu.Lock()
 		sidebarW, sidebarHidden := s.sidebarWidth, s.sidebarCollapsed
 		s.mu.Unlock()
@@ -646,10 +647,33 @@ func renderInspectorBody(s *chatState, width func() float32, topAligned bool) {
 		st.Files.width = w
 		fileManagerMu.Unlock()
 	})
-	// TODO(mygo 1.0): 等待 inspector.go 迁移：Active 改成信号后，用 ui.Dynamic 在切换面板时重建
-	if p := activeSidePane(s); p != nil {
-		ui.Box().Key("inspector-body").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill}).Children(func() { p.render(s) })
-	}
+	activePane := ui.NewMemo(func() string {
+		if s != nil {
+			s.track()
+		}
+		cur := inspectorSession(s)
+		if cur == nil {
+			return ""
+		}
+		s.mu.Lock()
+		isOpen := cur.Open
+		s.mu.Unlock()
+		if !isOpen {
+			return ""
+		}
+		if p := activeSidePane(s); p != nil {
+			return p.id
+		}
+		return ""
+	})
+	ui.Dynamic(func() {
+		if activePane.Get() == "" {
+			return
+		}
+		if p := activeSidePane(s); p != nil {
+			ui.Box().Key("inspector-body").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill}).Children(func() { p.render(s) })
+		}
+	})
 }
 
 // sidePanePrefs 保存每个窗口从 ui-state.json 恢复的侧栏宽度偏好（面板 ID -> 宽度），

@@ -39,7 +39,7 @@ func TestKanbanCardActionSlotStable(t *testing.T) {
 						task.Blocked = true
 						task.DependsOn = []string{"dep"}
 					}
-					tt := ui.NewTesterWith(func() { renderTaskCard(s, ks, task, kanbanTaskCardState{}) }, width, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+					tt := ui.NewTesterWith(func() { renderTaskCard(s, ks, task, kanbanTaskCardState{}) }, float32(width), 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 					before, ok := tt.Find(task.Title)
 					if !ok {
 						t.Fatal("卡片不存在")
@@ -69,10 +69,14 @@ func TestKanbanMorePopoverStableAndEscape(t *testing.T) {
 	ks := &kanbanState{scopeID: "p1"}
 	task := KanbanTask{ID: "menu", Title: "菜单任务", Status: "todo", Column: "todo"}
 	tt := ui.NewTesterWith(func() {
-		kanbanMu.Lock()
-		st := kanbanTaskCardState{rescueMenuTaskID: ks.rescueMenuTaskID, moveMenuTaskID: ks.moveMenuTaskID}
-		kanbanMu.Unlock()
-		renderTaskCard(s, ks, task, st)
+		s.bindUIContext(ui.Current())
+		ui.Dynamic(func() {
+			s.track()
+			kanbanMu.Lock()
+			st := kanbanTaskCardState{rescueMenuTaskID: ks.rescueMenuTaskID, moveMenuTaskID: ks.moveMenuTaskID}
+			kanbanMu.Unlock()
+			renderTaskCard(s, ks, task, st)
+		})
 	}, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	before, _ := tt.Find(task.Title)
 	hoverKanbanCard(t, tt, task.Title)
@@ -103,7 +107,13 @@ func TestKanbanDoneRailReduceMotion(t *testing.T) {
 			def = col
 		}
 	}
-	tt := ui.NewTesterWith(func() { renderKanbanColumn(s, ks, def, nil, nil, false, 280, kanbanTaskCardState{}) }, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(func() {
+		s.bindUIContext(ui.Current())
+		ui.Dynamic(func() {
+			s.track()
+			renderKanbanColumn(s, ks, def, nil, nil, false, 280, kanbanTaskCardState{})
+		})
+	}, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	if err := tt.Click("kanban-column-done"); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +121,7 @@ func TestKanbanDoneRailReduceMotion(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("减少动效时折叠不应续帧")
 	}
 }
@@ -190,12 +200,12 @@ func visualDragToColumn(t *testing.T, tt *ui.Tester, taskLabel, column string) {
 	}
 	sx, sy := from.X+5, from.Y+5
 	x, y := to.X+to.W/2, to.Y+to.H-20
-	tt.Press(sx, sy)
+	tt.PressButton(ui.Point{X: sx, Y: sy}, 0, 1)
 	for step := 1; step <= 4; step++ {
 		f := float32(step) / 4
-		tt.Move(sx+(x-sx)*f, sy+(y-sy)*f)
+		tt.MoveTo(ui.Point{X: sx + (x-sx)*f, Y: sy + (y-sy)*f})
 	}
-	tt.Release(x, y)
+	tt.ReleaseButton(ui.Point{X: x, Y: y}, 0)
 }
 
 func visualColumnTester(t *testing.T, task KanbanTask, target string) (*ui.Tester, *chatState, *FakeClient) {

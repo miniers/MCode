@@ -40,7 +40,7 @@ func TestKanbanTaskSignals(t *testing.T) {
 		}
 	}
 	_, tone := kanbanTaskSignal(KanbanTask{Status: "cancelled", Column: "done"})
-	if tone != "neutral" || kanbanSignalColor(nil, tone) == ThemeSuccess(nil) {
+	if tone != "neutral" || kanbanSignalColor(tone) == ThemeSuccess() {
 		t.Fatal("取消任务必须使用中性色")
 	}
 }
@@ -81,7 +81,7 @@ func TestKanbanWaitingCardDoesNotAnimate(t *testing.T) {
 	ks := &kanbanState{projectID: "p1"}
 	task := KanbanTask{ID: "waiting", Title: "等待任务", Status: "waiting", Column: "in_progress", WaitKind: "children"}
 	tt := ui.NewTester(func() { renderTaskCard(s, ks, task, kanbanTaskCardState{}) }, 400, 200)
-	if !tt.HasText("等待子任务") || tt.FramePending() {
+	if !tt.HasText("等待子任务") || tt.FrameRequested() {
 		t.Fatalf("等待任务应显示静态信号：%v", tt.Texts())
 	}
 }

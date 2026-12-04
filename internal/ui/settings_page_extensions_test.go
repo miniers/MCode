@@ -112,7 +112,7 @@ func TestExtensionsTab_SwitchTabsAndMotionSettles(t *testing.T) {
 		}
 		tt.Advance(DurSnap + 50*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("切换到 MCP 服务后动画未停止")
 		}
 		if _, ok := tt.Find("设置卡片 mcp.custom"); !ok || !tt.HasText("折叠大量工具") {
@@ -129,7 +129,7 @@ func TestExtensionsTab_SwitchTabsAndMotionSettles(t *testing.T) {
 		}
 		tt.Advance(DurSnap + 50*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("切换到记忆后动画未停止")
 		}
 		if _, ok := tt.Find("设置卡片 nowledge.memory"); !ok || !tt.HasText("记忆后端") {
@@ -146,7 +146,7 @@ func TestExtensionsTab_SwitchTabsAndMotionSettles(t *testing.T) {
 		}
 		tt.Advance(DurBase + time.Second)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("展开高级设置后动画未停止")
 		}
 		if !tt.HasText("Working Memory 字数上限") {
@@ -163,7 +163,7 @@ func TestExtensionsTab_SwitchTabsAndMotionSettles(t *testing.T) {
 		}
 		tt.Advance(DurSnap + 50*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("切回技能后动画未停止")
 		}
 		if _, ok := tt.Find("设置卡片 skills.list"); !ok {
@@ -190,7 +190,7 @@ func TestExtensionsTab_SwitchTabsAndMotionSettles(t *testing.T) {
 		if err := tt.Click("MCP 服务"); err != nil {
 			t.Fatalf("点击 MCP 服务失败: %v", err)
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("ReduceMotion 开启时切换到 MCP 服务不应请求后续帧")
 		}
 		if _, ok := tt.Find("设置卡片 mcp.custom"); !ok {
@@ -200,7 +200,7 @@ func TestExtensionsTab_SwitchTabsAndMotionSettles(t *testing.T) {
 		if err := tt.Click("记忆"); err != nil {
 			t.Fatalf("点击记忆失败: %v", err)
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("ReduceMotion 开启时切换到记忆不应请求后续帧")
 		}
 		if _, ok := tt.Find("设置卡片 nowledge.memory"); !ok {
@@ -657,7 +657,7 @@ func TestProjectSkillsJumpToExtensions(t *testing.T) {
 		}
 		tt.Advance(DurBase + 50*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("跳转高亮结束后不应继续请求下一帧")
 		}
 		if st.extensionsJumpHighlightProjectID != "" {
@@ -677,7 +677,7 @@ func TestProjectSkillsJumpToExtensions(t *testing.T) {
 				tt.HasText("项目 · ProjectB (1)")
 		})
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("ReduceMotion 开启时跳转后不应请求下一帧")
 		}
 		if st.extensionsJumpHighlightProjectID != "" {

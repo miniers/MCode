@@ -8,7 +8,7 @@ import (
 	"mcode/internal/locale"
 )
 
-func renderSettingsPagesEnglishCheck(t *testing.T, render func(*ui.Context, *SettingsState), setup func(*SettingsState), want, forbid []string) {
+func renderSettingsPagesEnglishCheck(t *testing.T, render func(*SettingsState), setup func(*SettingsState), want, forbid []string) {
 	t.Helper()
 	useTestLocale(t, "en")
 	chat := newChatState(NewFakeClient())

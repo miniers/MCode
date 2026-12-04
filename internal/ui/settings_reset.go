@@ -123,34 +123,30 @@ func renderSettingsResetArea(st *SettingsState, page string) {
 			resetText := locale.T("setCoreResetPageButton")
 			btn := ui.ButtonBase().Key("btn-settings-reset-" + page).
 				Label(resetText).
-				Style(ui.Style{Height: style.Px(ControlMD), Padding: style.Pad(0,
-					Space4, 0,
-					Space4), Radius: RadiusSM, BorderWidth: Hairline, BorderColor: ThemeBorder(), Cursor: style.CursorPointer})
-			bg := ThemeSurfaceMain()
-			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			if btn.Pressed() {
-				bg = ThemeOverlayPressed().Over(bg)
-			} else if btn.Hovered() {
-				bg = ThemeOverlayHover().Over(bg)
-			}
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			btn.Background(bg)
+				Style(func() ui.Style {
+					bg := ThemeSurfaceMain()
+					return ui.Style{
+						Height:      style.Px(ControlMD),
+						Padding:     style.Pad(0, Space4, 0, Space4),
+						Radius:      RadiusSM,
+						BorderWidth: Hairline,
+						BorderColor: ThemeBorder(),
+						Cursor:      style.CursorPointer,
+						Background:  bg,
+						Hover:       &ui.Style{Background: buttonOverlay(bg, ThemeOverlayHover())},
+						Pressed:     &ui.Style{Background: buttonOverlay(bg, ThemeOverlayPressed()), Pose: style.Pose{Scale: buttonPressScale}},
+					}.With(motionPressScale(false))
+				})
 			focusRing(btn)
-			{
-				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-				scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-				btn.Scale(scale, scale)
-			}
-			// TODO(mygo 1.0): this handler changes st.resetPendingPage, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			btn.OnClick(func() {
 				st.resetPendingPage = page
 				st.invalidate()
 			})
 			btn.Children(func() {
 				ui.Text(resetText).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()})
+					Style(func() ui.Style {
+						return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()}
+					})
 			})
 		})
 
@@ -158,32 +154,47 @@ func renderSettingsResetArea(st *SettingsState, page string) {
 
 // renderSettingsResetConfirm 把确认框放在设置卡片及二级面板之上。
 func renderSettingsResetConfirm(st *SettingsState) {
-	if st == nil || st.resetPendingPage == "" {
+	if st == nil {
 		return
 	}
-	page := st.resetPendingPage
-	target, ok := settingsResetTargetFor(page, st)
-	if !ok {
-		return
-	}
-	RenderConfirmDialog(ConfirmDialog{
-		Key:   "settings-reset-" + page,
-		Open:  true,
-		Tone:  ConfirmDanger,
-		Title: locale.T("setCoreResetPageTitle", "title", target.title),
-		Body:  locale.T("setCoreResetPageBody"),
-		Detail: []string{
-			locale.T("setCoreResetPageDetail", "sections", strings.Join(target.sections, locale.T("setCoreWarningSep"))),
-		},
-		ConfirmLabel:    locale.T("setCoreResetDefault"),
-		ConfirmA11y:     locale.T("setCoreResetPageConfirmA11y"),
-		CancelLabel:     locale.T("commonCancel"),
-		CancelAutoFocus: true,
-		OnConfirm:       func() { applySettingsPageReset(st, page) },
-		OnCancel: func() {
-			st.resetPendingPage = ""
-			st.invalidate()
-		},
+	pending := ui.NewMemo(func() string {
+		st.track()
+		return st.resetPendingPage
+	})
+	ui.Dynamic(func() {
+		page := pending.Get()
+		if page == "" {
+			modalDragReset("settings-reset-" + page)
+			return
+		}
+		target, ok := settingsResetTargetFor(page, st)
+		if !ok {
+			return
+		}
+		openSig := ui.NewSignal(true)
+		RenderConfirmDialog(ConfirmDialog{
+			Key:   "settings-reset-" + page,
+			Open:  openSig,
+			Tone:  ConfirmDanger,
+			Title: locale.T("setCoreResetPageTitle", "title", target.title),
+			Body:  locale.T("setCoreResetPageBody"),
+			Detail: []string{
+				locale.T("setCoreResetPageDetail", "sections", strings.Join(target.sections, locale.T("setCoreWarningSep"))),
+			},
+			ConfirmLabel:    locale.T("setCoreResetDefault"),
+			ConfirmA11y:     locale.T("setCoreResetPageConfirmA11y"),
+			CancelLabel:     locale.T("commonCancel"),
+			CancelAutoFocus: true,
+			OnConfirm: func() {
+				openSig.Set(false)
+				applySettingsPageReset(st, page)
+			},
+			OnCancel: func() {
+				openSig.Set(false)
+				st.resetPendingPage = ""
+				st.invalidate()
+			},
+		})
 	})
 }
 

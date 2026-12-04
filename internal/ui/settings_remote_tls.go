@@ -169,18 +169,29 @@ func remoteTLSPortErrorText(text string, initialized bool) string {
 func (remoteTLSPortControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	st.mu.Lock()
 	portText := st.remote.tlsPortText
-	fieldsInit := st.remote.tlsFieldsInit
 	st.mu.Unlock()
-	errText := remoteTLSPortErrorText(portText, fieldsInit)
+	portSig := ui.NewSignal(portText)
+	ui.Watch(func() string {
+		st.track()
+		st.mu.Lock()
+		v := st.remote.tlsPortText
+		st.mu.Unlock()
+		return v
+	}, func(v, _ string) {
+		if portSig.Peek() != v {
+			portSig.Set(v)
+		}
+	})
 
 	ui.Column().Key("col-remote-tls-port-control").Style(ui.Style{Gap: Space1}).Children(func() {
-		textFunc(
-			func(st *SettingsState) (string, bool) {
-				st.mu.Lock()
-				defer st.mu.Unlock()
-				return st.remote.tlsPortText, false
-			},
-			func(st *SettingsState, text string) {
+		TextField(TextFieldProps{
+			Key:         s.ID + "-input",
+			Value:       portSig,
+			Placeholder: strconv.Itoa(config.DefaultRemoteTLSPort),
+			Width:       settingsTextFieldWidth,
+			Label:       locale.T("setCoreEditLabel", "title", s.Title),
+			Disabled:    func() bool { return disabled },
+			OnChange: func(text string) {
 				st.mu.Lock()
 				st.remote.tlsPortText = text
 				st.remote.tlsFieldsInit = true
@@ -198,13 +209,19 @@ func (remoteTLSPortControl) renderDisabled(st *SettingsState, s setting, disable
 					cfg.Remote.TLSListen = remoteTLSListenWithPort(cfg.Remote.TLSListen, port)
 				})
 			},
-			strconv.Itoa(config.DefaultRemoteTLSPort),
-		).withWidth(settingsTextFieldWidth).renderDisabled(st, s, disabled)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if errText != "" {
-			ui.Text(errText).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-		}
+		})
+		ui.Show(func() bool {
+			st.track()
+			st.mu.Lock()
+			pt, fi := st.remote.tlsPortText, st.remote.tlsFieldsInit
+			st.mu.Unlock()
+			return remoteTLSPortErrorText(pt, fi) != "" || remoteTLSPortErrorText(portSig.Get(), true) != ""
+		}, func() {
+			ui.Text(func() string {
+				st.track()
+				return remoteTLSPortErrorText(portSig.Get(), true)
+			}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+		})
 	})
 }
 
@@ -218,88 +235,146 @@ func (remoteTLSTokenControl) render(st *SettingsState, s setting) {
 }
 
 func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
+	readState := func() (bool, bool, bool, string) {
+		st.mu.Lock()
+		hasToken := st.remote.tlsHasToken
+		busy := st.remote.tlsBusy
+		clearConfirm := st.remote.tlsTokenClearConfirm
+		trimmed := strings.TrimSpace(st.remote.tlsTokenInput)
+		st.mu.Unlock()
+		return hasToken, busy, clearConfirm, trimmed
+	}
+	initHasToken, _, _, _ := readState()
 	st.mu.Lock()
-	hasToken := st.remote.tlsHasToken
-	busy := st.remote.tlsBusy
-	clearConfirm := st.remote.tlsTokenClearConfirm
+	initToken := st.remote.tlsTokenInput
 	st.mu.Unlock()
+	tokenSig := ui.NewSignal(initToken)
+	ui.Watch(func() string {
+		st.track()
+		st.mu.Lock()
+		v := st.remote.tlsTokenInput
+		st.mu.Unlock()
+		return v
+	}, func(v, _ string) {
+		if tokenSig.Peek() != v {
+			tokenSig.Set(v)
+		}
+	})
+
+	placeholder := locale.T("setPageRemoteTLSTokenPlaceholder")
+	if initHasToken {
+		placeholder = locale.T("setPageRemoteTLSTokenReplacePlaceholder")
+	}
 
 	ui.Row().Key("row-remote-tls-token-controls").
 		Style(ui.Style{Gap: Space3, Align: style.Center}).
 		Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if hasToken {
+			ui.Show(func() bool {
+				st.track()
+				hasToken, _, _, _ := readState()
+				return hasToken
+			}, func() {
 				ui.Text(locale.T("setPageSaved")).
 					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-			}
+			})
 
-			placeholder := locale.T("setPageRemoteTLSTokenPlaceholder")
-			if hasToken {
-				placeholder = locale.T("setPageRemoteTLSTokenReplacePlaceholder")
-			}
-			textFunc(
-				func(st *SettingsState) (string, bool) {
-					st.mu.Lock()
-					defer st.mu.Unlock()
-					return st.remote.tlsTokenInput, st.remote.tlsBusy
+			TextField(TextFieldProps{
+				Key:         s.ID + "-input",
+				Value:       tokenSig,
+				Placeholder: placeholder,
+				Width:       settingsTextFieldWidth,
+				Password:    true,
+				Label:       locale.T("setCoreEditLabel", "title", s.Title),
+				Disabled: func() bool {
+					st.track()
+					_, busy, _, _ := readState()
+					return disabled || busy
 				},
-				func(st *SettingsState, text string) {
+				OnChange: func(text string) {
 					st.mu.Lock()
 					st.remote.tlsTokenInput = text
 					st.mu.Unlock()
 				},
-				placeholder,
-			).withWidth(settingsTextFieldWidth).withSecret().renderDisabled(st, s, disabled)
+			})
 
-			st.mu.Lock()
-			trimmed := strings.TrimSpace(st.remote.tlsTokenInput)
-			st.mu.Unlock()
 			Button(ButtonOpts{
-				Key:      "btn-remote-tls-token-save",
-				Text:     locale.T("commonSave"),
-				Label:    locale.T("setPageRemoteTLSSaveToken"),
-				Tooltip:  locale.T("setPageRemoteTLSSaveTokenTip"),
-				Variant:  ButtonSecondary,
-				Size:     ControlSM,
-				Disabled: disabled || busy || trimmed == "",
-				Loading:  busy,
+				Key:     "btn-remote-tls-token-save",
+				Text:    locale.T("commonSave"),
+				Label:   locale.T("setPageRemoteTLSSaveToken"),
+				Tooltip: locale.T("setPageRemoteTLSSaveTokenTip"),
+				Variant: ButtonSecondary,
+				Size:    ControlSM,
+				Disabled: func() bool {
+					st.track()
+					_, busy, _, _ := readState()
+					return disabled || busy || strings.TrimSpace(tokenSig.Get()) == ""
+				},
+				Loading: func() bool {
+					st.track()
+					_, busy, _, _ := readState()
+					return busy
+				},
 				OnClick: func() {
-					saveRemoteCloudflareToken(st, trimmed)
+					saveRemoteCloudflareToken(st, strings.TrimSpace(tokenSig.Peek()))
 				},
 			})
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if hasToken {
+			ui.Show(func() bool {
+				st.track()
+				hasToken, _, _, _ := readState()
+				return hasToken
+			}, func() {
+				isClearOff := func() bool {
+					_, busy, _, _ := readState()
+					return disabled || busy
+				}
 				clearBtn := ui.ButtonBase().Key("btn-remote-tls-token-clear").
 					Label(locale.T("setPageRemoteTLSClearToken")).
 					Tooltip(locale.T("setPageRemoteTLSClearTokenTip")).
-					Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-						Space1, settingsCompactPadX), Background: ThemeHover()})
-				{
-					// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-					scale := motionPressScale(clearBtn, "button-press-scale", clearBtn.Pressed())
-					// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-					clearBtn.Scale(scale, scale)
-				}
-				if disabled || busy {
-					clearBtn.Disabled(true)
-				}
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				if clearBtn.Clicked() && !disabled && !busy {
-					st.mu.Lock()
-					st.remote.tlsTokenClearConfirm = true
-					st.mu.Unlock()
-					st.invalidate()
-				}
+					Disabled(func() bool {
+						st.track()
+						return isClearOff()
+					}).
+					Style(func() ui.Style {
+						st.track()
+						off := isClearOff()
+						st := ui.Style{
+							Radius:     RadiusSM,
+							Padding:    style.Pad(Space1, settingsCompactPadX),
+							Background: ThemeHover(),
+						}
+						if !off {
+							st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+							st = st.With(motionPressScale(false))
+						}
+						return st
+					})
+				clearBtn.OnClick(func() {
+					if !isClearOff() {
+						st.mu.Lock()
+						st.remote.tlsTokenClearConfirm = true
+						st.mu.Unlock()
+						st.invalidate()
+					}
+				})
 				clearBtn.Children(func() {
 					ui.Text(locale.T("setPageClear")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 				})
-			}
+			})
 		})
 
+	readClearConfirm := func() bool {
+		st.track()
+		_, _, clearConfirm, _ := readState()
+		return clearConfirm
+	}
+	clearConfirmSig := ui.NewSignal(readClearConfirm())
+	ui.Watch(readClearConfirm, func(v, _ bool) {
+		clearConfirmSig.Set(v)
+	})
 	RenderConfirmDialog(ConfirmDialog{
 		Key:             "modal-drag-remote-tls-token-clear",
-		Open:            clearConfirm,
+		Open:            clearConfirmSig,
 		Tone:            ConfirmDanger,
 		Title:           locale.T("setPageRemoteTLSClearTitle"),
 		Body:            locale.T("setPageRemoteTLSClearBody"),
@@ -309,12 +384,14 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 		CancelA11y:      locale.T("setPageRemoteTLSClearCancelA11y"),
 		CancelAutoFocus: true,
 		OnConfirm: func() {
+			clearConfirmSig.Set(false)
 			st.mu.Lock()
 			st.remote.tlsTokenClearConfirm = false
 			st.mu.Unlock()
 			saveRemoteCloudflareToken(st, "")
 		},
 		OnCancel: func() {
+			clearConfirmSig.Set(false)
 			st.mu.Lock()
 			st.remote.tlsTokenClearConfirm = false
 			st.mu.Unlock()
@@ -388,97 +465,142 @@ func remoteTLSFeedback(st *SettingsState, _ bool) string {
 type remoteTLSActionsControl struct{}
 
 func (remoteTLSActionsControl) render(st *SettingsState, s setting) {
-	st.mu.Lock()
-	tls := st.remote.tls
-	tlsBusy := st.remote.tlsBusy
-	tlsRemoveConfirm := st.remote.tlsRemoveConfirm
-	hasToken := st.remote.tlsHasToken
-	cfgDomain := st.cfg.Remote.TLSDomain
-	st.mu.Unlock()
+	readActions := func() (tlsBusy, hasToken, certInstalled, tlsRemoveConfirm bool, cfgDomain string) {
+		st.mu.Lock()
+		tls := st.remote.tls
+		tlsBusy = st.remote.tlsBusy
+		tlsRemoveConfirm = st.remote.tlsRemoveConfirm
+		hasToken = st.remote.tlsHasToken
+		cfgDomain = st.cfg.Remote.TLSDomain
+		st.mu.Unlock()
+		certInstalled = remoteTLSCertInstalled(tls)
+		return
+	}
 
-	// 移除按钮只看证书本身是否装好：Configured 仅表示 TLSListen 非空，
-	// 只填过端口没签发时不该允许「移除证书」。
-	certInstalled := remoteTLSCertInstalled(tls)
 	ui.Row().Key("row-remote-tls-action-buttons").
 		Style(ui.Style{Gap: Space3, Align: style.Center}).
 		Children(func() {
+			issueDisabled := func() bool {
+				tlsBusy, hasToken, _, _, cfgDomain := readActions()
+				return tlsBusy || cfgDomain == "" || !hasToken
+			}
 			issueBtn := ui.ButtonBase().Key("btn-remote-tls-issue").
 				Label(locale.T("setPageRemoteTLSIssue")).
 				Tooltip(locale.T("setPageRemoteTLSIssueTip")).
-				Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-					Space1, settingsCompactPadX), Background: ThemeHover()})
-			{
-				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-				scale := motionPressScale(issueBtn, "button-press-scale", issueBtn.Pressed())
-				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-				issueBtn.Scale(scale, scale)
-			}
-			if tlsBusy || cfgDomain == "" || !hasToken {
-				issueBtn.Disabled(true)
-			}
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if issueBtn.Clicked() && !tlsBusy && cfgDomain != "" && hasToken {
-				issueRemoteTLSCertificate(st)
-			}
+				Disabled(func() bool {
+					st.track()
+					return issueDisabled()
+				}).
+				Style(func() ui.Style {
+					st.track()
+					off := issueDisabled()
+					st := ui.Style{
+						Radius:     RadiusSM,
+						Padding:    style.Pad(Space1, settingsCompactPadX),
+						Background: ThemeHover(),
+					}
+					if !off {
+						st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+						st = st.With(motionPressScale(false))
+					}
+					return st
+				})
+			issueBtn.OnClick(func() {
+				if !issueDisabled() {
+					issueRemoteTLSCertificate(st)
+				}
+			})
 			issueBtn.Children(func() {
 				ui.Text(locale.T("setPageRemoteTLSIssue")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 			})
 
+			importDisabled := func() bool {
+				tlsBusy, _, _, _, _ := readActions()
+				return tlsBusy
+			}
 			importBtn := ui.ButtonBase().Key("btn-remote-tls-import").
 				Label(locale.T("setPageRemoteTLSImport")).
 				Tooltip(locale.T("setPageRemoteTLSImportTip")).
-				Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-					Space1, settingsCompactPadX), Background: ThemeHover()})
-			{
-				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-				scale := motionPressScale(importBtn, "button-press-scale", importBtn.Pressed())
-				importBtn.Scale(scale, scale)
-			}
-			if tlsBusy {
-				importBtn.Disabled(true)
-			}
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if importBtn.Clicked() && !tlsBusy {
-				importRemoteTLSCertificate(st)
-			}
+				Disabled(func() bool {
+					st.track()
+					return importDisabled()
+				}).
+				Style(func() ui.Style {
+					st.track()
+					off := importDisabled()
+					st := ui.Style{
+						Radius:     RadiusSM,
+						Padding:    style.Pad(Space1, settingsCompactPadX),
+						Background: ThemeHover(),
+					}
+					if !off {
+						st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+						st = st.With(motionPressScale(false))
+					}
+					return st
+				})
+			importBtn.OnClick(func() {
+				if !importDisabled() {
+					importRemoteTLSCertificate(st)
+				}
+			})
 			importBtn.Children(func() {
 				ui.Text(locale.T("setPageRemoteTLSImport")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 			})
 
+			removeDisabled := func() bool {
+				tlsBusy, _, certInstalled, _, _ := readActions()
+				return tlsBusy || !certInstalled
+			}
 			removeBtn := ui.ButtonBase().Key("btn-remote-tls-remove").
 				Label(locale.T("setPageRemoteTLSRemove")).
 				Tooltip(locale.T("setPageRemoteTLSRemoveTip")).
-				Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-					Space1, settingsCompactPadX), Background: ThemeHover()})
-			{
-				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-				scale := motionPressScale(removeBtn, "button-press-scale", removeBtn.Pressed())
-				removeBtn.Scale(scale, scale)
-			}
-			if tlsBusy || !certInstalled {
-				removeBtn.Disabled(true)
-			}
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if removeBtn.Clicked() && !tlsBusy && certInstalled {
-				// 移除后 HTTPS 入口立即下线，与撤销设备一样先二次确认。
-				st.mu.Lock()
-				st.remote.tlsRemoveConfirm = true
-				st.mu.Unlock()
-				st.invalidate()
-			}
+				Disabled(func() bool {
+					st.track()
+					return removeDisabled()
+				}).
+				Style(func() ui.Style {
+					st.track()
+					off := removeDisabled()
+					st := ui.Style{
+						Radius:     RadiusSM,
+						Padding:    style.Pad(Space1, settingsCompactPadX),
+						Background: ThemeHover(),
+					}
+					if !off {
+						st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+						st = st.With(motionPressScale(false))
+					}
+					return st
+				})
+			removeBtn.OnClick(func() {
+				if !removeDisabled() {
+					// 移除后 HTTPS 入口立即下线，与撤销设备一样先二次确认。
+					st.mu.Lock()
+					st.remote.tlsRemoveConfirm = true
+					st.mu.Unlock()
+					st.invalidate()
+				}
+			})
 			removeBtn.Children(func() {
 				ui.Text(locale.T("setPageRemoteTLSRemove")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 			})
 		})
 
-	if tlsRemoveConfirm {
+	ui.Show(func() bool {
+		st.track()
+		_, _, _, tlsRemoveConfirm, _ := readActions()
+		return tlsRemoveConfirm
+	}, func() {
 		renderRemoteTLSRemoveConfirmModal(st)
-	}
+	})
 }
 
 // renderRemoteTLSRemoveConfirmModal 渲染移除证书前的确认框。
 func renderRemoteTLSRemoveConfirmModal(st *SettingsState) {
+	openSig := ui.NewSignal(true)
 	closeModal := func() {
+		openSig.Set(false)
 		st.mu.Lock()
 		st.remote.tlsRemoveConfirm = false
 		st.mu.Unlock()
@@ -486,7 +608,7 @@ func renderRemoteTLSRemoveConfirmModal(st *SettingsState) {
 	}
 	RenderConfirmDialog(ConfirmDialog{
 		Key:             modalDragRemoteTLSRemove,
-		Open:            true,
+		Open:            openSig,
 		Tone:            ConfirmDanger,
 		Title:           locale.T("setPageRemoteTLSRemoveTitle"),
 		Body:            locale.T("setPageRemoteTLSRemoveBody"),
@@ -496,6 +618,7 @@ func renderRemoteTLSRemoveConfirmModal(st *SettingsState) {
 		CancelA11y:      locale.T("setPageRemoteTLSRemoveCancelA11y"),
 		CancelAutoFocus: true,
 		OnConfirm: func() {
+			openSig.Set(false)
 			st.mu.Lock()
 			st.remote.tlsRemoveConfirm = false
 			st.mu.Unlock()

@@ -338,7 +338,7 @@ func TestNowledgeSettings_SearchFindsRows(t *testing.T) {
 			st.currentPage = "extensions"
 
 			// 旧说明文字里的检索词搬到了别名：搜「空闲」仍能命中会话同步行。
-			st.navSearch = "空闲"
+			st.navSearch.Set("空闲")
 			tt := ui.NewTester(func() { renderSettingsNav(st) }, 900, 1400)
 			tt.Frame()
 			if !tt.HasText("同步会话到 Nowledge") {
@@ -399,9 +399,12 @@ func TestSettingsSectionCollapsed_MemoryAdvanced(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	t.Cleanup(s.close)
 	st := NewSettingsState(settingsTestDir(t), nil, s)
-	tt := ui.NewTester(func() { renderPageNowledge(st) }, 1000, 1600)
+	tt := ui.NewTester(func() {
+		st.rev.bind(ui.Current())
+		renderPageNowledge(st)
+	}, 1000, 1600)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("初始静止时不应请求下一帧")
 	}
 
@@ -425,7 +428,7 @@ func TestSettingsSectionCollapsed_MemoryAdvanced(t *testing.T) {
 	}
 	tt.Advance(DurBase + time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("展开动画完成后不应继续请求下一帧")
 	}
 	for _, row := range advancedRows {
@@ -446,13 +449,14 @@ func TestSettingsSectionCollapsed_MemoryAdvanced(t *testing.T) {
 	st.jumpToItemID = "row-nowledge-working-memory-budget"
 	st.highlightItemID = "row-nowledge-working-memory-budget"
 	st.mu.Unlock()
+	st.invalidate()
 	tt.Frame()
 	if !tt.HasText("Working Memory 字数上限") {
 		t.Fatalf("搜索定位命中高级设置行时应自动展开: %v", tt.Texts())
 	}
 	tt.Advance(DurBase + time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("搜索自动展开动画完成后不应继续请求下一帧")
 	}
 }
@@ -577,7 +581,7 @@ func TestNowledgeSpaceAllScopeFoldsAutoProjects(t *testing.T) {
 				return tt.HasText("项目记忆空间 (3)") && tt.HasText("ManualProj") && tt.HasText("自动匹配 (2)")
 			})
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("初始静止时不应请求下一帧")
 			}
 			if !tt.HasText("手动指定：team") {
@@ -594,7 +598,7 @@ func TestNowledgeSpaceAllScopeFoldsAutoProjects(t *testing.T) {
 				tt.Advance(DurBase + time.Second)
 			}
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("展开动画完成后不应继续请求下一帧")
 			}
 			if !tt.HasText("AutoProj1") || !tt.HasText("AutoProj2") || !tt.HasText("自动匹配：mcode") {
@@ -608,7 +612,7 @@ func TestNowledgeSpaceAllScopeFoldsAutoProjects(t *testing.T) {
 				tt.Advance(DurBase + time.Second)
 			}
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("收起动画完成后不应继续请求下一帧")
 			}
 			if tt.HasText("AutoProj1") || tt.HasText("AutoProj2") {

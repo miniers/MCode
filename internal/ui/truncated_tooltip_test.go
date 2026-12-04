@@ -21,7 +21,7 @@ func TestTruncatedTooltip(t *testing.T) {
 		wantTip     string
 		narrowW     float32
 		wideW       float32
-		render      func(c *ui.Context, s *chatState)
+		render      func(s *chatState)
 	}{
 		{
 			name:        "file_manager_row",
@@ -76,10 +76,10 @@ func TestTruncatedTooltip(t *testing.T) {
 					ui.Box().Style(ui.Style{Width: style.Px(width)}).Children(func() {
 						tc.render(s)
 					})
-				}, int(width)+80, 120)
+				}, width+80, 120)
 				tester.Frame()
 
-				info, ok := tester.Access(tc.accessLabel)
+				info, ok := tester.AccessNamed(tc.accessLabel)
 				if !ok {
 					t.Fatalf("width=%g: access node %q not found: %v", width, tc.accessLabel, tester.AccessAll())
 				}

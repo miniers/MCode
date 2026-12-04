@@ -5,22 +5,23 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 	t.Run("ShapeText命中、失效与超长文本透传", func(t *testing.T) {
 		resetTextMeasureCache()
-		baseFont := ui.Font{Size: 13, Weight: 500}
+		baseFont := ui.Style{FontSize: 13, FontWeight: 500}
 		l1 := cachedShapeText("hello cache", baseFont, 0)
 		l2 := cachedShapeText("hello cache", baseFont, 0)
 		if l1 == nil || l2 == nil {
 			t.Fatal("cachedShapeText returned nil layout")
 		}
-		w1, h1 := l1.Size()
-		w2, h2 := l2.Size()
-		// TODO(mygo 1.0): .Size is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		wantW, wantH := ui.ShapeText("hello cache", baseFont, 0).Size()
+		w1, h1 := l1.Width, l1.Height
+		w2, h2 := l2.Width, l2.Height
+		wantL0 := ui.ShapeText("hello cache", baseFont, 0)
+		wantW, wantH := wantL0.Width, wantL0.Height
 		if w1 != wantW || h1 != wantH || w2 != wantW || h2 != wantH {
 			t.Fatalf("cachedShapeText size mismatch: got (%v,%v) (%v,%v), want (%v,%v)", w1, h1, w2, h2, wantW, wantH)
 		}
@@ -32,21 +33,21 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 		variants := []struct {
 			name     string
 			text     string
-			font     ui.Font
+			font     ui.Style
 			maxWidth float32
 		}{
-			{"字号变化", "hello cache", ui.Font{Size: 16, Weight: 500}, 0},
-			{"字体变化", "hello cache", ui.Font{Family: "monospace", Size: 13, Weight: 500}, 0},
+			{"字号变化", "hello cache", ui.Style{FontSize: 16, FontWeight: 500}, 0},
+			{"字体变化", "hello cache", ui.Style{Font: "monospace", FontSize: 13, FontWeight: 500}, 0},
 			{"文本变化", "hello cache updated", baseFont, 0},
-			{"字重变化", "hello cache", ui.Font{Size: 13, Weight: 700}, 0},
+			{"字重变化", "hello cache", ui.Style{FontSize: 13, FontWeight: 700}, 0},
 			{"限宽变化", "hello cache", baseFont, 40},
 		}
 		prevMisses := shapeMisses
 		for _, tc := range variants {
 			got := cachedShapeText(tc.text, tc.font, tc.maxWidth)
-			gw, gh := got.Size()
-			// TODO(mygo 1.0): .Size is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			ww, wh := ui.ShapeText(tc.text, tc.font, tc.maxWidth).Size()
+			gw, gh := got.Width, got.Height
+			wantL := ui.ShapeText(tc.text, tc.font, tc.maxWidth)
+			ww, wh := wantL.Width, wantL.Height
 			if gw != ww || gh != wh {
 				t.Fatalf("%s: size mismatch got (%v,%v), want (%v,%v)", tc.name, gw, gh, ww, wh)
 			}
@@ -60,9 +61,9 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 		shapeLenBefore, _ := textMeasureCacheLens()
 		longText := strings.Repeat("a", textMeasureCacheMaxTextLen+1)
 		longLayout := cachedShapeText(longText, baseFont, 0)
-		lw, lh := longLayout.Size()
-		// TODO(mygo 1.0): .Size is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		ww, wh := ui.ShapeText(longText, baseFont, 0).Size()
+		lw, lh := longLayout.Width, longLayout.Height
+		wantLong := ui.ShapeText(longText, baseFont, 0)
+		ww, wh := wantLong.Width, wantLong.Height
 		if lw != ww || lh != wh {
 			t.Fatalf("long text passthrough size mismatch: got (%v,%v), want (%v,%v)", lw, lh, ww, wh)
 		}
@@ -74,7 +75,7 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 
 	t.Run("MeasureText重复帧命中、参数失效与nil上下文回退", func(t *testing.T) {
 		resetTextMeasureCache()
-		if w, h := cachedMeasureText(nil, 0, ui.Span{Text: "nil"}); w != 0 || h != 0 {
+		if w, h := cachedMeasureText(0, ui.Span{Text: "nil"}); w != 0 || h != 0 {
 			t.Fatalf("expected (0,0) for nil context, got (%v,%v)", w, h)
 		}
 
@@ -82,17 +83,31 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 			maxWidth float32
 			span     ui.Span
 		}
-		cur := step{
+		cur := ui.NewSignal(&step{
 			maxWidth: 0,
-			span:     ui.Span{Text: "100% 文本测量", Size: 13},
-		}
+			span:     ui.Span{Text: "100% 文本测量", Style: ui.Style{FontSize: 13}},
+		})
+		tick := ui.NewSignal(0)
 		var gotW, gotH, wantW, wantH float32
 		tt := ui.NewTester(func() {
-			c := ui.Current()
-			gotW, gotH = cachedMeasureText(cur.maxWidth, cur.span)
-			// TODO(mygo 1.0): c.MeasureText is not in 1.0's *ui.Context
-			wantW, wantH = c.MeasureText(cur.maxWidth, cur.span)
+			ui.Dynamic(func() {
+				_ = tick.Get()
+				s := cur.Get()
+				c := ui.Current()
+				gotW, gotH = cachedMeasureText(s.maxWidth, s.span)
+				th := c.Theme()
+				st := s.span.Style
+				if st.Font == "" {
+					st.Font = th.Font
+				}
+				if st.FontSize == 0 {
+					st.FontSize = th.FontSize
+				}
+				l := ui.ShapeText(s.span.Text, st, s.maxWidth)
+				wantW, wantH = l.Width, l.Height
+			})
 		}, 400, 120)
+		tt.Frame()
 
 		if gotW != wantW || gotH != wantH {
 			t.Fatalf("frame 1 mismatch: got (%v,%v), want (%v,%v)", gotW, gotH, wantW, wantH)
@@ -102,7 +117,9 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 			t.Fatalf("expected 1 miss after initial frame, got hits=%d misses=%d", hits1, misses1)
 		}
 
+		tick.Set(tick.Get() + 1)
 		tt.Frame()
+		tick.Set(tick.Get() + 1)
 		tt.Frame()
 		_, _, hits3, misses3 := textMeasureCacheStats()
 		if misses3 != 1 || hits3 < hits1+2 {
@@ -113,14 +130,14 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 			name string
 			next step
 		}{
-			{"宽度变化", step{maxWidth: 36, span: ui.Span{Text: "100% 文本测量", Size: 13}}},
-			{"字号变化", step{maxWidth: 36, span: ui.Span{Text: "100% 文本测量", Size: 17}}},
-			{"文本变化", step{maxWidth: 36, span: ui.Span{Text: "100% 新文本", Size: 17}}},
-			{"特性变化", step{maxWidth: 0, span: ui.Span{Text: "100%", Size: 13, Features: "tnum"}}},
+			{"宽度变化", step{maxWidth: 36, span: ui.Span{Text: "100% 文本测量", Style: ui.Style{FontSize: 13}}}},
+			{"字号变化", step{maxWidth: 36, span: ui.Span{Text: "100% 文本测量", Style: ui.Style{FontSize: 17}}}},
+			{"文本变化", step{maxWidth: 36, span: ui.Span{Text: "100% 新文本", Style: ui.Style{FontSize: 17}}}},
+			{"斜体变化", step{maxWidth: 0, span: ui.Span{Text: "100%", Style: ui.Style{FontSize: 13, Italic: true}}}},
 		}
 		prevMisses := misses3
 		for _, tc := range invalidations {
-			cur = tc.next
+			cur.Set(&tc.next)
 			tt.Frame()
 			if gotW != wantW || gotH != wantH {
 				t.Fatalf("%s: got (%v,%v), want (%v,%v)", tc.name, gotW, gotH, wantW, wantH)
@@ -135,7 +152,7 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 
 	t.Run("容量上限约束", func(t *testing.T) {
 		resetTextMeasureCache()
-		font := ui.Font{Size: 13}
+		font := ui.Style{FontSize: 13}
 		var ctx *ui.Context
 		tt := ui.NewTester(func() {
 			c := ui.Current()
@@ -143,7 +160,7 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 			for i := 0; i < textMeasureCacheMaxEntries+200; i++ {
 				text := fmt.Sprintf("row-%d", i)
 				cachedShapeText(text, font, 0)
-				cachedMeasureText(0, ui.Span{Text: text, Size: 13})
+				cachedMeasureText(0, ui.Span{Text: text, Style: ui.Style{FontSize: 13}})
 			}
 		}, 200, 80)
 		tt.Frame()
@@ -164,11 +181,16 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 		setAppReduceMotion(t, false)
 		resetTextMeasureCache()
 		longTitle := strings.Repeat("侧栏跑马灯缓存命中测试标题", 4)
+		tick := ui.NewSignal(0)
 		tt := ui.NewTester(func() {
-			ui.Row().Style(ui.Style{Width: 100}).Children(func() {
-				renderSidebarScrollingTitle("cache-marquee", longTitle, true, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
+			ui.Dynamic(func() {
+				_ = tick.Get()
+				ui.Row().Style(ui.Style{Width: style.Px(100)}).Children(func() {
+					renderSidebarScrollingTitle("cache-marquee", longTitle, true, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
+				})
 			})
 		}, 120, 40)
+		tt.Frame()
 
 		hits1, misses1, _, _ := textMeasureCacheStats()
 		if misses1 != 1 {
@@ -176,6 +198,7 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 		}
 
 		for i := 0; i < 4; i++ {
+			tick.Set(tick.Get() + 1)
 			tt.Frame()
 		}
 		hitsAfter, missesAfter, _, _ := textMeasureCacheStats()

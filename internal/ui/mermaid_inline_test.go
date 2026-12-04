@@ -48,8 +48,7 @@ func TestMermaidInlineCacheDedupAndDone(t *testing.T) {
 
 	code := "graph TD\nA-->B\n"
 	for i := 0; i < 4; i++ {
-		// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-		mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code, false)
+		mermaidInlineRenderer.lookupOrStart(nil, nil, code, false)
 	}
 
 	entry := waitMermaidEntryDone(t, code, false)
@@ -61,7 +60,7 @@ func TestMermaidInlineCacheDedupAndDone(t *testing.T) {
 	}
 
 	// 完成后再次查询命中缓存，不再增加调用次数。
-	again := mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code, false)
+	again := mermaidInlineRenderer.lookupOrStart(nil, nil, code, false)
 	if again.status != mermaidStatusDone || again.svg == nil {
 		t.Fatalf("缓存命中状态异常: status=%v svg=%v", again.status, again.svg != nil)
 	}
@@ -76,8 +75,7 @@ func TestMermaidInlineErrorAndForeignObjectFailed(t *testing.T) {
 			return "", errors.New("boom")
 		})
 		code := "graph TD\nErr-->Fail\n"
-		// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-		mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code, false)
+		mermaidInlineRenderer.lookupOrStart(nil, nil, code, false)
 		entry := waitMermaidEntryDone(t, code, false)
 		if entry.status != mermaidStatusFailed || entry.svg != nil {
 			t.Fatalf("渲染报错应记为 failed 且 SVG 为 nil，实际 status=%v svg=%v", entry.status, entry.svg != nil)
@@ -89,7 +87,7 @@ func TestMermaidInlineErrorAndForeignObjectFailed(t *testing.T) {
 			return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 60"><foreignObject width="100" height="40"><div>hi</div></foreignObject></svg>`, nil
 		})
 		code := "graph TD\nFO-->Fail\n"
-		mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code, false)
+		mermaidInlineRenderer.lookupOrStart(nil, nil, code, false)
 		entry := waitMermaidEntryDone(t, code, false)
 		if entry.status != mermaidStatusFailed || entry.svg != nil {
 			t.Fatalf("含 foreignObject 的 SVG 应记为 failed 且 SVG 为 nil，实际 status=%v svg=%v", entry.status, entry.svg != nil)
@@ -108,9 +106,8 @@ func TestMermaidInlineThemeKeySeparate(t *testing.T) {
 	})
 
 	code := "graph LR\nLight-->Dark\n"
-	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-	mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code, false)
-	mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code, true)
+	mermaidInlineRenderer.lookupOrStart(nil, nil, code, false)
+	mermaidInlineRenderer.lookupOrStart(nil, nil, code, true)
 
 	light := waitMermaidEntryDone(t, code, false)
 	dark := waitMermaidEntryDone(t, code, true)
@@ -138,7 +135,7 @@ func TestMermaidInlineHeadlessRenderDoneAndFailed(t *testing.T) {
 		s := sidePaneTestState(t)
 		defer s.close()
 
-		source := "```mermaid\ngraph TD\nA-->B\n"
+		source := ui.NewSignal("```mermaid\ngraph TD\nA-->B\n")
 		tester := ui.NewTester(func() {
 			markdown.View(source, &s.mdOpts)
 		}, 600, 400)
@@ -150,7 +147,7 @@ func TestMermaidInlineHeadlessRenderDoneAndFailed(t *testing.T) {
 			t.Fatal("流式未闭合时不应该显示预览按钮")
 		}
 
-		source += "```\n"
+		source.Set(source.Peek() + "```\n")
 		tester.Frame()
 		waitMermaidEntryDone(t, "graph TD\nA-->B\n", false)
 		tester.Frame()
@@ -180,7 +177,7 @@ func TestMermaidInlineHeadlessRenderDoneAndFailed(t *testing.T) {
 		}
 
 		tester.Advance(time.Second)
-		if tester.FramePending() {
+		if tester.FrameRequested() {
 			t.Fatal("渲染稳定后推进时钟不应继续请求下一帧")
 		}
 	})
@@ -219,7 +216,7 @@ func TestMermaidInlineHeadlessRenderDoneAndFailed(t *testing.T) {
 		}
 
 		tester.Advance(time.Second)
-		if tester.FramePending() {
+		if tester.FrameRequested() {
 			t.Fatal("回退态稳定后推进时钟不应继续请求下一帧")
 		}
 	})
@@ -282,8 +279,7 @@ func TestMermaidInlineIdleRelease(t *testing.T) {
 		mermaidReleaseIdleWebView = prevRelease
 	})
 
-	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-	mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code1, false)
+	mermaidInlineRenderer.lookupOrStart(nil, nil, code1, false)
 	waitMermaidEntryDone(t, code1, false)
 
 	select {
@@ -296,7 +292,7 @@ func TestMermaidInlineIdleRelease(t *testing.T) {
 	}
 
 	// 再次渲染完成后等待定时器挂起，在到期前入队阻塞任务，验证运行期间不触发回收。
-	mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code2, false)
+	mermaidInlineRenderer.lookupOrStart(nil, nil, code2, false)
 	deadline := time.Now().Add(2 * time.Second)
 	armed := false
 	for time.Now().Before(deadline) {
@@ -312,7 +308,7 @@ func TestMermaidInlineIdleRelease(t *testing.T) {
 		t.Fatal("等待空闲回收定时器挂载超时")
 	}
 
-	mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, blockedCode, false)
+	mermaidInlineRenderer.lookupOrStart(nil, nil, blockedCode, false)
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):
@@ -357,8 +353,7 @@ func TestMermaidInlineCacheBound(t *testing.T) {
 				oldestCode = code
 			}
 			latestCode = code
-			// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-			mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, code, false)
+			mermaidInlineRenderer.lookupOrStart(nil, nil, code, false)
 		}
 
 		waitMermaidIdle(t, func(entryCount, orderCount int) bool {
@@ -407,7 +402,7 @@ func TestMermaidInlineCacheBound(t *testing.T) {
 		})
 		t.Cleanup(closeUnblock)
 
-		mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, pendingCode, false)
+		mermaidInlineRenderer.lookupOrStart(nil, nil, pendingCode, false)
 		select {
 		case <-started:
 		case <-time.After(2 * time.Second):
@@ -417,7 +412,7 @@ func TestMermaidInlineCacheBound(t *testing.T) {
 		var latestCode string
 		for i := 0; i < extra; i++ {
 			latestCode = fmt.Sprintf("graph TD\nP%d-->Q%d\n", i, i)
-			mermaidInlineRenderer.lookupOrStart(ui.Services{}, nil, latestCode, false)
+			mermaidInlineRenderer.lookupOrStart(nil, nil, latestCode, false)
 		}
 
 		pendingEntry, ok := mermaidInlineRenderer.getEntry(pendingCode, false)

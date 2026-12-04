@@ -339,38 +339,48 @@ func (s *chatState) resetProjectIcon(projectID string) {
 // renderProjectIconRow 是项目设置页「项目图标」行右侧：选择图片，有手动图标时可恢复自动。
 // 只读 chatState 缓存，不做文件 IO。
 func renderProjectIconRow(st *SettingsState) {
-	_, selected, _, ok := projectPageSelection(st)
-	st.mu.Lock()
-	chat := st.chat
-	st.mu.Unlock()
-	if !ok || chat == nil {
-		return
-	}
-	chat.mu.Lock()
-	manual := chat.projectIconManual[selected.ID]
-	errText := chat.projectIconErr[selected.ID]
-	chat.mu.Unlock()
-
 	ui.Row().Key("project-icon-actions").Style(ui.Style{Align: style.Center, Gap: Space2}).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if errText != "" {
-			ui.Text(errText).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1})
-		}
-		if manual {
-			Button(ButtonOpts{
-				Key:     "btn-project-icon-reset",
-				Text:    locale.T("sideProjIconReset"),
-				Variant: ButtonGhost,
-				Size:    ControlSM,
-				OnClick: func() { go chat.resetProjectIcon(selected.ID) },
-			})
-		}
+		ui.Dynamic(func() {
+			st.track()
+			_, selected, _, ok := projectPageSelection(st)
+			st.mu.Lock()
+			chat := st.chat
+			st.mu.Unlock()
+			if !ok || chat == nil {
+				return
+			}
+			chat.track()
+			chat.mu.Lock()
+			manual := chat.projectIconManual[selected.ID]
+			errText := chat.projectIconErr[selected.ID]
+			chat.mu.Unlock()
+			if errText != "" {
+				ui.Text(errText).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1})
+			}
+			if manual {
+				Button(ButtonOpts{
+					Key:     "btn-project-icon-reset",
+					Text:    locale.T("sideProjIconReset"),
+					Variant: ButtonGhost,
+					Size:    ControlSM,
+					OnClick: func() { go chat.resetProjectIcon(selected.ID) },
+				})
+			}
+		})
 		Button(ButtonOpts{
 			Key:     "btn-project-icon-choose",
 			Text:    locale.T("sideProjIconChoose"),
 			Variant: ButtonSecondary,
 			Size:    ControlSM,
-			OnClick: func() { go chat.chooseProjectIcon(selected.ID) },
+			OnClick: func() {
+				_, selected, _, ok := projectPageSelection(st)
+				st.mu.Lock()
+				chat := st.chat
+				st.mu.Unlock()
+				if ok && chat != nil {
+					go chat.chooseProjectIcon(selected.ID)
+				}
+			},
 		})
 	})
 }

@@ -108,16 +108,23 @@ func TestInspectorHeaderShortcutOverride(t *testing.T) {
 	t.Cleanup(func() { setShortcutOverrides(nil) })
 	s := sidePaneTestState(t)
 	defer s.close()
-	tt := ui.NewTester(func() { renderInspectorHeader(s, inspectorSession(s), false) }, 500, 60)
-	if node, ok := tt.Access("关闭右栏"); !ok || node.Description != "关闭（"+shortcutDisplay("⌥⌘B")+"）" {
+	rev := ui.NewSignal(0)
+	tt := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			rev.Get()
+			renderInspectorHeader(s, inspectorSession(s), false)
+		})
+	}, 500, 60)
+	if node, ok := tt.AccessNamed("关闭右栏"); !ok || node.Description != "关闭（"+shortcutDisplay("⌥⌘B")+"）" {
 		t.Fatalf("默认关闭按钮说明：%+v %v", node, ok)
 	}
 	if got := shortcutTitleWithKey("toggle-inspector", "关闭"); got != "关闭（"+shortcutDisplay("⌥⌘B")+"）" {
 		t.Fatalf("默认提示：%q", got)
 	}
 	setShortcutOverrides(map[string]string{"toggle-inspector": "Cmd+Shift+Y"})
+	rev.Set(1)
 	tt.Frame()
-	if node, ok := tt.Access("关闭右栏"); !ok || node.Description != "关闭（"+shortcutDisplay("⇧⌘Y")+"）" {
+	if node, ok := tt.AccessNamed("关闭右栏"); !ok || node.Description != "关闭（"+shortcutDisplay("⇧⌘Y")+"）" {
 		t.Fatalf("覆盖后的关闭按钮说明：%+v %v", node, ok)
 	}
 	if got := shortcutTitleWithKey("toggle-inspector", "关闭"); got != "关闭（"+shortcutDisplay("⇧⌘Y")+"）" {

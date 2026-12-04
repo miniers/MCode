@@ -277,7 +277,7 @@ func TestUIReview4CapacityRetryCountdownAndCancelButton(t *testing.T) {
 	tt.Advance(3 * time.Second)
 	waitRetrySend(t, s, fake, 1)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("自动重试完成后不应有未决重绘")
 	}
 	framesAfterDone := frames

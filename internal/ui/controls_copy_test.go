@@ -47,7 +47,7 @@ func TestCopyButtonClick(t *testing.T) {
 				value = func() string { values++; return "内容" }
 			}
 			tester := ui.NewTester(func() {
-				CopyButton(CopyButtonProps{Label: "复制按钮", Text: "复制", Disabled: tc.disabled, Value: value, OnCopy: func() { copies++ }})
+				CopyButton(CopyButtonProps{Label: "复制按钮", Text: "复制", Disabled: func() bool { return tc.disabled }, Value: value, OnCopy: func() { copies++ }})
 			}, 300, 100)
 			if values != 0 || copies != 0 {
 				t.Fatal("点击前调用了回调")
@@ -72,7 +72,7 @@ func TestCopyButtonClick(t *testing.T) {
 
 func TestCopyButtonCopiedIcon(t *testing.T) {
 	tester := ui.NewTester(func() {
-		CopyButton(CopyButtonProps{Label: "复制按钮", Text: "复制", Copied: true})
+		CopyButton(CopyButtonProps{Label: "复制按钮", Text: "复制", Copied: func() bool { return true }})
 	}, 300, 100)
 	if _, ok := tester.Find("复制成功"); !ok {
 		t.Fatal("没有显示成功图标")

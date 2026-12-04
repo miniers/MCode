@@ -72,7 +72,7 @@ func TestEffortSliderCardInteraction(t *testing.T) {
 		t.Fatalf("missing slider: %+v", r)
 	}
 	// 滑轨左右各留半个滑块宽度（32）的内边距，点击 0.55 处吸附到 high。
-	tt.ClickAt(r.X+40+(r.W-80)*0.55, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 40 + (r.W-80)*0.55, Y: r.Y + r.H/2})
 	if current != "high" {
 		t.Fatalf("click must snap to high, got %q", current)
 	}
@@ -94,7 +94,7 @@ func TestEffortSliderCardInteraction(t *testing.T) {
 	if !tt.HasText("Claude 3.7 Sonnet") {
 		t.Fatalf("expected model title Claude 3.7 Sonnet, got %v", tt.Texts())
 	}
-	info, ok := tt.Access("推理强度")
+	info, ok := tt.AccessNamed("推理强度")
 	if !ok || info.Value != "Max" {
 		t.Fatalf("expected slider value Max, got (%+v, %v)", info, ok)
 	}
@@ -148,7 +148,7 @@ func TestEffortSliderHidesSingleEffort(t *testing.T) {
 			if tt.HasText("不支持调节强度") {
 				t.Fatalf("unexpected no-effort hint: %v", tt.Texts())
 			}
-			_, hasSlider := tt.Access("推理强度")
+			_, hasSlider := tt.AccessNamed("推理强度")
 			if hasSlider != tc.wantSlider {
 				t.Fatalf("hasSlider = %v, want %v (texts=%v)", hasSlider, tc.wantSlider, tt.Texts())
 			}
@@ -455,7 +455,7 @@ func TestEffortTitleColors(t *testing.T) {
 				SupportsFast: true,
 			}
 			tc.mutate(&p)
-			from, to := effortTitleColors(nil, p)
+			from, to := effortTitleColors(p)
 			if from != tc.wantFrom || to != tc.wantTo {
 				t.Fatalf("effortTitleColors = (%v, %v), want (%v, %v)", from, to, tc.wantFrom, tc.wantTo)
 			}
@@ -489,7 +489,7 @@ func TestEffortSliderCardShowsCurrentTierTitle(t *testing.T) {
 	if tt.HasText("Low") || tt.HasText("当前：") {
 		t.Fatalf("tier text and current-tier row must not appear as card text, got %v", tt.Texts())
 	}
-	if info, ok := tt.Access("推理强度"); !ok || info.Value != "Low" {
+	if info, ok := tt.AccessNamed("推理强度"); !ok || info.Value != "Low" {
 		t.Fatalf("expected initial slider value 'Low', got (%+v, %v)", info, ok)
 	}
 
@@ -497,7 +497,7 @@ func TestEffortSliderCardShowsCurrentTierTitle(t *testing.T) {
 	if !ok {
 		t.Fatal("missing slider")
 	}
-	tt.ClickAt(r.X+40+(r.W-80), r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 40 + (r.W - 80), Y: r.Y + r.H/2})
 	if current != "max" {
 		t.Fatalf("click must snap to max, got %q", current)
 	}
@@ -505,7 +505,7 @@ func TestEffortSliderCardShowsCurrentTierTitle(t *testing.T) {
 	if !tt.HasText("Claude 3.7 Sonnet") || tt.HasText("Max") {
 		t.Fatalf("title must remain model name and not show 'Max' as card text, got %v", tt.Texts())
 	}
-	if info, ok := tt.Access("推理强度"); !ok || info.Value != "Max" {
+	if info, ok := tt.AccessNamed("推理强度"); !ok || info.Value != "Max" {
 		t.Fatalf("expected slider value 'Max' after change, got (%+v, %v)", info, ok)
 	}
 }
@@ -538,7 +538,7 @@ func TestEffortSliderCardShowsModelTitleAndPillTier(t *testing.T) {
 	if got := countText("Claude Opus 4.6"); got != 1 {
 		t.Fatalf("expected single model title without duplicate subtitle, got count=%d texts=%v", got, tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("idle effort slider card must not request another frame")
 	}
 
@@ -547,7 +547,7 @@ func TestEffortSliderCardShowsModelTitleAndPillTier(t *testing.T) {
 		t.Fatal("missing slider")
 	}
 	// 点击首档聚焦滑块，再依次右移档位验证 Low -> Med -> High -> Max。
-	tt.ClickAt(r.X+32, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 32, Y: r.Y + r.H/2})
 	wantTiers := []string{"Low", "Med", "High", "Max"}
 	for i, want := range wantTiers {
 		if i > 0 {
@@ -557,7 +557,7 @@ func TestEffortSliderCardShowsModelTitleAndPillTier(t *testing.T) {
 		if got := countText("Claude Opus 4.6"); got != 1 {
 			t.Fatalf("step %d: expected model title once, got count=%d texts=%v", i, got, tt.Texts())
 		}
-		info, ok := tt.Access("推理强度")
+		info, ok := tt.AccessNamed("推理强度")
 		if !ok || info.Value != want {
 			t.Fatalf("step %d: slider value = (%q, %v), want %q", i, info.Value, ok, want)
 		}
@@ -661,10 +661,10 @@ func TestEffortSliderCardRosterPairedLayout(t *testing.T) {
 	if tt.HasText("+") {
 		t.Fatalf("双槽配对卡不应渲染多余的 '+': %v", tt.Texts())
 	}
-	if _, ok := tt.Access("编排开关"); !ok {
+	if _, ok := tt.AccessNamed("编排开关"); !ok {
 		t.Fatalf("缺少顶栏编排开关按钮: %v", tt.AccessAll())
 	}
-	if _, ok := tt.Access("存为配对"); !ok {
+	if _, ok := tt.AccessNamed("存为配对"); !ok {
 		t.Fatalf("缺少顶栏收藏配对按钮: %v", tt.AccessAll())
 	}
 
@@ -691,7 +691,7 @@ func TestEffortSliderCardRosterPairedLayout(t *testing.T) {
 
 	tt.Advance(time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("静止的双槽配对卡片不应持续请求重绘")
 	}
 }

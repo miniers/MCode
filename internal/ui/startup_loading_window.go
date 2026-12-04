@@ -18,13 +18,14 @@ const (
 	startupCardPaddingX float32 = 28
 )
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 // StartupLoadingWindow 是启动加载窗口的句柄。进度由 app.Open 所在的后台 goroutine
-// 写入，因此状态用 mu 保护，重绘通过 ui.Services 请求（Invalidate 允许跨 goroutine 调用）。
+// 写入，因此状态用 mu 保护，重绘通过 ui.Context.Post 更新信号。
 type StartupLoadingWindow struct {
 	mu       sync.Mutex
 	win      *mygo.Window
-	services ui.Services
+	ctx      *ui.Context
+	doneSig  *ui.Signal[int64]
+	totalSig *ui.Signal[int64]
 	done     int64
 	total    int64
 	closed   bool
@@ -58,20 +59,33 @@ func OpenStartupLoadingWindow() *StartupLoadingWindow {
 	return w
 }
 
-// SetProgress 记录最新进度并请求重绘；任意 goroutine 都可以调用。
+// SetProgress 记录最新进度并请求更新；任意 goroutine 都可以调用。
 func (w *StartupLoadingWindow) SetProgress(done, total int64) {
 	if w == nil {
 		return
 	}
 	w.mu.Lock()
 	w.done, w.total = done, total
-	services, closed := w.services, w.closed
+	c, closed := w.ctx, w.closed
 	w.mu.Unlock()
-	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-	if closed || services == (ui.Services{}) {
+	if closed || c == nil {
 		return
 	}
-	services.Invalidate()
+	c.Post(func() {
+		w.mu.Lock()
+		d, t, isClosed := w.done, w.total, w.closed
+		doneSig, totalSig := w.doneSig, w.totalSig
+		w.mu.Unlock()
+		if isClosed {
+			return
+		}
+		if doneSig != nil {
+			doneSig.Set(d)
+		}
+		if totalSig != nil {
+			totalSig.Set(t)
+		}
+	})
 }
 
 // Close 关闭加载窗口；窗口已经关掉或还没创建时什么也不做。任意 goroutine 都可以调用
@@ -90,20 +104,24 @@ func (w *StartupLoadingWindow) Close() {
 	}
 }
 
-// render 是窗口每帧的内容：记下本窗口的 ui.Services 供 SetProgress 请求重绘，并按最新进度渲染。
+// render 是窗口的内容构建入口：记下本窗口的 *ui.Context 供 SetProgress 投递信号更新，并随进度动态重绘。
 func (w *StartupLoadingWindow) render() {
 	c := ui.Current()
 	applyAppTheme()
 	w.mu.Lock()
-	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-	if w.services == (ui.Services{}) {
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		w.services = c.Services()
+	w.ctx = c
+	if w.doneSig == nil {
+		w.doneSig = ui.NewSignal(w.done)
 	}
-	done, total := w.done, w.total
+	if w.totalSig == nil {
+		w.totalSig = ui.NewSignal(w.total)
+	}
+	doneSig, totalSig := w.doneSig, w.totalSig
 	w.mu.Unlock()
 
-	renderStartupLoading(done, total)
+	ui.Dynamic(func() {
+		renderStartupLoading(doneSig.Get(), totalSig.Get())
+	})
 }
 
 // startupMB 把字节换成 MB 并四舍五入到整数：进度文字里的用量只保留到 MB。
@@ -157,7 +175,7 @@ func renderStartupLoading(done, total int64) {
 
 			// 进度条：高 6、圆角 3，轨道是低透明度主文本色，填充用强调色。
 			ProgressBar(ProgressBarProps{
-				Key: "startup-loading-bar", Label: locale.T("miscStartupProgressLabel"), Ratio: ratio, Height: Space2,
+				Key: "startup-loading-bar", Label: locale.T("miscStartupProgressLabel"), Ratio: func() float32 { return ratio }, Height: Space2,
 				Track: ThemeOverlay(0.1), Fill: ThemeAccent(),
 			}).Style(ui.Style{Margin: s.Pad(12, 0, 12, 0), Overflow: s.Clip})
 

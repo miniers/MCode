@@ -174,28 +174,30 @@ func buildTimelineRefCapsuleMenu(menu *ui.Menu, s *chatState, threadID string, r
 	}
 
 	if isDir {
-		if menu.Item(locale.T("commonOpen")).Chosen() {
+		menu.Item(locale.T("commonOpen")).OnClick(func() {
 			inspectorSelect(s, sidePaneFileID, false)
 			s.loadFileManagerDir(threadID, ref.path)
-		}
+		})
 	} else {
-		if menu.Item(locale.T("commonOpen")).Chosen() {
+		menu.Item(locale.T("commonOpen")).OnClick(func() {
 			inspectorSelect(s, sidePaneFileID, false)
 			s.openFileManagerFileAt(threadID, ref.path, true, ref.first, ref.last, true)
-		}
-		if menu.Item(locale.T("tlMenuOpenInSplit")).Chosen() {
+		})
+		menu.Item(locale.T("tlMenuOpenInSplit")).OnClick(func() {
 			inspectorSelect(s, sidePaneFileID, false)
 			openFileManagerInSplit(s, threadID, ref.path)
-		}
-		if local && fileManagerGOOS == "darwin" && menu.Item(locale.T("tlMenuQuickLook")).Chosen() {
-			_ = fileManagerPreviewItem(abs)
+		})
+		if local && fileManagerGOOS == "darwin" {
+			menu.Item(locale.T("tlMenuQuickLook")).OnClick(func() {
+				_ = fileManagerPreviewItem(abs)
+			})
 		}
 	}
 
 	if local {
 		menu.Separator()
 		if !isDir {
-			if menu.Item(locale.T("tlMenuOpenExternalEditor")).Chosen() {
+			menu.Item(locale.T("tlMenuOpenExternalEditor")).OnClick(func() {
 				s.openFileAtLocation(fileJumpRequest{
 					Path:     abs,
 					ThreadID: threadID,
@@ -203,18 +205,18 @@ func buildTimelineRefCapsuleMenu(menu *ui.Menu, s *chatState, threadID string, r
 					EndLine:  ref.last,
 					Target:   fileJumpExternal,
 				})
-			}
-			if menu.Item(locale.T("tlMenuOpenDefaultApp")).Chosen() {
+			})
+			menu.Item(locale.T("tlMenuOpenDefaultApp")).OnClick(func() {
 				_ = mygo.Shell.OpenPath(abs)
-			}
+			})
 		}
-		if menu.Item(revealInFileManagerLabel()).Chosen() {
+		menu.Item(revealInFileManagerLabel()).OnClick(func() {
 			openItemInFinder(abs)
-		}
+		})
 	}
 
 	menu.Separator()
-	if menu.Item(locale.T("tlMenuRefInInput")).Chosen() {
+	menu.Item(locale.T("tlMenuRefInInput")).OnClick(func() {
 		if st := getFileManagerState(s); st != nil {
 			fileManagerMu.Lock()
 			if st.threadID != threadID {
@@ -223,15 +225,15 @@ func buildTimelineRefCapsuleMenu(menu *ui.Menu, s *chatState, threadID string, r
 			fileManagerMu.Unlock()
 		}
 		s.addInspectorFileRefs([]inspectorFileRef{inspectorFileReference(s, threadID, ref.path, ref.first, ref.last)})
-	}
-	if menu.Item(locale.T("tlMenuCopyPath")).Disabled(abs == "").Chosen() {
+	})
+	menu.Item(locale.T("tlMenuCopyPath")).Disabled(abs == "").OnClick(func() {
 		c.WriteClipboard(abs)
 		s.setToast(locale.T("tlToastCopiedPath"))
-	}
-	if menu.Item(locale.T("tlMenuCopyRelPath")).Chosen() {
+	})
+	menu.Item(locale.T("tlMenuCopyRelPath")).OnClick(func() {
 		c.WriteClipboard(ref.path)
 		s.setToast(locale.T("tlToastCopiedRelPath"))
-	}
+	})
 }
 
 func isTimelineMissingFileError(err error) bool {
@@ -279,67 +281,69 @@ func buildTimelineMediaCapsuleMenu(menu *ui.Menu, s *chatState, threadID, messag
 	isDir := isPath && isDirectoryMime(med.MimeType)
 
 	if isDir {
-		if menu.Item(locale.T("commonOpen")).Chosen() {
+		menu.Item(locale.T("commonOpen")).OnClick(func() {
 			openTimelinePathAttachment(s, med.Path, fileManagerOpenDefault)
-		}
-		if menu.Item(revealInFileManagerLabel()).Chosen() {
+		})
+		menu.Item(revealInFileManagerLabel()).OnClick(func() {
 			openTimelinePathAttachment(s, med.Path, func(p string) error {
 				attachPreviewRevealItem(p)
 				return nil
 			})
-		}
+		})
 		menu.Separator()
-		if menu.Item(locale.T("tlMenuCopyPath")).Chosen() {
+		menu.Item(locale.T("tlMenuCopyPath")).OnClick(func() {
 			c.WriteClipboard(med.Path)
 			s.setToast(locale.T("tlToastCopiedPath"))
-		}
-		if menu.Item(locale.T("tlMenuCopyFileName")).Disabled(med.Name == "").Chosen() {
+		})
+		menu.Item(locale.T("tlMenuCopyFileName")).Disabled(med.Name == "").OnClick(func() {
 			c.WriteClipboard(med.Name)
 			s.setToast(locale.T("tlToastCopiedFileName"))
-		}
+		})
 		return
 	}
 
 	if fileManagerGOOS == "darwin" {
-		if menu.Item(locale.T("tlMenuQuickLook")).Disabled(!canRead && !isPath).Chosen() {
+		menu.Item(locale.T("tlMenuQuickLook")).Disabled(!canRead && !isPath).OnClick(func() {
 			if isPath {
 				openTimelinePathAttachment(s, med.Path, fileManagerPreviewItem)
 			} else {
 				openTimelineAttachmentTemp(s, threadID, messageID, med, fileManagerPreviewItem)
 			}
-		}
+		})
 	}
-	if menu.Item(locale.T("tlMenuOpenDefaultApp")).Disabled(!canRead && !isPath).Chosen() {
+	menu.Item(locale.T("tlMenuOpenDefaultApp")).Disabled(!canRead && !isPath).OnClick(func() {
 		if isPath {
 			openTimelinePathAttachment(s, med.Path, fileManagerOpenDefault)
 		} else {
 			openTimelineAttachmentTemp(s, threadID, messageID, med, fileManagerOpenDefault)
 		}
-	}
+	})
 
 	menu.Separator()
-	if menu.Item(locale.T("tlMenuSaveAsEllipsis")).Disabled(!canRead).Chosen() {
+	menu.Item(locale.T("tlMenuSaveAsEllipsis")).Disabled(!canRead).OnClick(func() {
 		saveTimelineAttachment(s, threadID, messageID, med)
-	}
-	if menu.Item(locale.T("tlMenuSendToChat")).Disabled(!canRead).Chosen() {
+	})
+	menu.Item(locale.T("tlMenuSendToChat")).Disabled(!canRead).OnClick(func() {
 		sendTimelineAttachmentToComposer(s, threadID, messageID, med)
-	}
+	})
 
 	menu.Separator()
-	if isPath && menu.Item(revealInFileManagerLabel()).Chosen() {
-		openTimelinePathAttachment(s, med.Path, func(p string) error {
-			attachPreviewRevealItem(p)
-			return nil
+	if isPath {
+		menu.Item(revealInFileManagerLabel()).OnClick(func() {
+			openTimelinePathAttachment(s, med.Path, func(p string) error {
+				attachPreviewRevealItem(p)
+				return nil
+			})
+		})
+		menu.Item(locale.T("tlMenuCopyPath")).OnClick(func() {
+			c.WriteClipboard(med.Path)
+			s.setToast(locale.T("tlToastCopiedPath"))
 		})
 	}
-	if isPath && menu.Item(locale.T("tlMenuCopyPath")).Chosen() {
-		c.WriteClipboard(med.Path)
-		s.setToast(locale.T("tlToastCopiedPath"))
-	}
-	if menu.Item(locale.T("tlMenuCopyFileName")).Disabled(med.Name == "").Chosen() {
+	menu.Item(locale.T("tlMenuCopyFileName")).Disabled(med.Name == "").OnClick(func() {
 		c.WriteClipboard(med.Name)
 		s.setToast(locale.T("tlToastCopiedFileName"))
-	}
+	})
 }
 
 func readTimelineAttachmentFull(s *chatState, threadID, messageID, mediaID string) (string, []byte, error) {

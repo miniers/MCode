@@ -83,36 +83,37 @@ func renderSystemMessage(s *chatState, m Message) ui.Element {
 		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
 			timelineContentMaxWidth(s)), Align: style.Center, Gap: Space4}).
 		Children(func() {
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			ui.Box().Key("sys-rule-left-" + m.ID).Label("sys-rule-left-" + m.ID).
-				Style(ui.Style{Height: style.Px(Hairline), Grow: 1, MinWidth: style.Px(0), Background: ThemeDivider()}).Shrink(1)
+				Style(ui.Style{Height: style.Px(Hairline), Grow: 1, MinWidth: style.Px(0), Background: ThemeDivider()})
 			// 药丸要能被压缩到行宽以内：MinWidth(0) 让自动最小宽度不再等于整段文本的宽度，
-			// Shrink(1) 让它与两条发丝线一起分配剩余空间；文本单行截断，完整内容放进 tooltip。
+			// MinWidth: 0 与自动收缩让它与两条发丝线一起分配剩余空间；文本单行截断，完整内容放进 tooltip。
 			// 药丸必须在行的 Children 里创建：mygo 在元素创建那一刻就把它挂到当前父节点，
 			// 在 return 之前创建会变成通知行的前一个兄弟节点，进不了行内布局。
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+			pillStyle := ui.Style{
+				Align:       style.Center,
+				Gap:         Space2,
+				Height:      style.Px(ControlSM),
+				Padding:     style.Pad(0, Space4),
+				Radius:      RadiusLG,
+				BorderWidth: 1,
+				BorderColor: ThemeBorder(),
+				MinWidth:    style.Px(0),
+				Background:  systemNoticePillBackground(kind, false),
+			}
+			// 可操作的通知 hover 时药丸上底色；纯提示不加 hover。
+			if systemNoticeActionable(m.Text) {
+				pillStyle.Hover = &ui.Style{Background: systemNoticePillBackground(kind, true)}
+			}
 			pill := ui.Row().Key("sys-pill-" + m.ID).
 				Label("sys-pill-" + m.ID).
-				Style(ui.Style{Align: style.Center, Gap: Space2, Height: style.Px(
-
-					ControlSM), Padding: style.Pad(
-
-					0, Space4), Radius: RadiusLG, BorderWidth: 1, BorderColor: ThemeBorder(), MinWidth: style.Px(
-
-					0)}).Shrink(1).
+				Style(pillStyle).
 				Tooltip(m.Text)
-			// 可操作的通知 hover 时药丸上底色；纯提示不加 hover。
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			pill.Background(systemNoticePillBackground(kind, systemNoticeActionable(m.Text) && pill.Hovered()))
 			pill.Children(func() {
 				ui.Icon(icon).Style(ui.Style{Width: 11, Height: 11, TextColor: fg})
-				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				ui.Text(m.Text).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(0)}).Selectable().Shrink(1)
+				ui.Text(m.Text).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(0)}).Selectable()
 			})
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			ui.Box().Key("sys-rule-right-" + m.ID).Label("sys-rule-right-" + m.ID).
-				Style(ui.Style{Height: style.Px(Hairline), Grow: 1, MinWidth: style.Px(0), Background: ThemeDivider()}).Shrink(1)
+				Style(ui.Style{Height: style.Px(Hairline), Grow: 1, MinWidth: style.Px(0), Background: ThemeDivider()})
 		})
 }
 

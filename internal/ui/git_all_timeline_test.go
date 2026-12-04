@@ -8,12 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
 )
 
-func gitAllTimelineSetup(t *testing.T, width, height int) (*chatState, *gitPaneState, *gitHistoryState, *gitTabMergedFakeClient, *diffPanelState, func() *ui.Tester) {
+func gitAllTimelineSetup(t *testing.T, width, height float32) (*chatState, *gitPaneState, *gitHistoryState, *gitTabMergedFakeClient, *diffPanelState, func() *ui.Tester) {
 	t.Helper()
 	s, ps, h, histClient := gitHistoryTestState(t)
 	client := &gitTabMergedFakeClient{gitHistoryFakeClient: histClient}
@@ -79,7 +78,7 @@ func TestGitAllTimeline_DirtyOrderAndCleanWorkspace(t *testing.T) {
 	if !(wipRect.Y < aRect.Y && aRect.Y < bRect.Y && bRect.Y < compRect.Y && compRect.Y < c1Rect.Y && c1Rect.Y < c2Rect.Y) {
 		t.Fatalf("统一列表行序异常：wip=%v a=%v b=%v comp=%v c1=%v c2=%v", wipRect.Y, aRect.Y, bRect.Y, compRect.Y, c1Rect.Y, c2Rect.Y)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("静止状态下不应持续请求下一帧")
 	}
 
@@ -137,7 +136,7 @@ func TestGitAllTimeline_OffsetPaginationAndSubmitted(t *testing.T) {
 		t.Fatalf("到达底部前请求数=%d，期望 1", beforeCount)
 	}
 
-	h.list.ScrollToEnd()
+	tt.Scroll(ui.Point{X: 350, Y: 250}, 0, 20000)
 	tt.Frame()
 	tt.Frame()
 	gitPaneWait(t, func() bool {
@@ -154,7 +153,7 @@ func TestGitAllTimeline_OffsetPaginationAndSubmitted(t *testing.T) {
 	}
 
 	// 滚回顶部选中提交并用键盘 Enter 打开，验证偏移换算后打开正确 SHA 且宽屏分栏保留统一列表
-	h.list.ScrollTo(0, style.Start)
+	tt.Scroll(ui.Point{X: 350, Y: 250}, 0, -20000)
 	tt.Frame()
 	waitFor(t, tt, func() bool {
 		return tt.HasText("提交 000") && tt.HasText("提交 001")
@@ -261,7 +260,7 @@ func TestGitAllTimeline_CommitHoverMoreMenu(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到提交行")
 	}
-	tt.Move(rowRect.X+rowRect.W/2, rowRect.Y+rowRect.H/2)
+	tt.MoveTo(ui.Point{X: rowRect.X + rowRect.W/2, Y: rowRect.Y + rowRect.H/2})
 	tt.Frame()
 
 	if tt.HasText(relTime) {
@@ -271,7 +270,7 @@ func TestGitAllTimeline_CommitHoverMoreMenu(t *testing.T) {
 	if !ok {
 		t.Fatal("悬停时应显示「提交操作」按钮")
 	}
-	tt.ClickAt(moreRect.X+moreRect.W/2, moreRect.Y+moreRect.H/2)
+	tt.ClickAt(ui.Point{X: moreRect.X + moreRect.W/2, Y: moreRect.Y + moreRect.H/2})
 	tt.Frame()
 	menu := tt.Menu()
 	if menu == nil || !slices.Contains(menu, "复制 SHA") || !slices.Contains(menu, "让 AI 解释此提交") {

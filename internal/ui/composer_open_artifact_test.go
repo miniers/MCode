@@ -249,20 +249,20 @@ func TestComposerOpenArtifactGridAnimationSettles(t *testing.T) {
 
 		tt.Key(0, ui.KeyEnter)
 		tt.Frame()
-		if !tt.FramePending() {
+		if !tt.FrameRequested() {
 			t.Fatal("进入类型网格滑入动画期间应请求下一帧")
 		}
 
 		tt.Advance(DurFast + DurBase + 50*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("滑入动画结束后不应继续请求下一帧")
 		}
 
 		tt.Key(0, ui.KeyEscape)
 		tt.Advance(DurFast + 50*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("Esc 收起网格动画结束后不应继续请求下一帧")
 		}
 	})
@@ -276,7 +276,7 @@ func TestComposerOpenArtifactGridAnimationSettles(t *testing.T) {
 		waitFor(t, tt, func() bool { return tt.HasText("/open-artifact") })
 		tt.Key(0, ui.KeyEnter)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("开启 reduceMotion 时进入类型网格不应请求下一帧")
 		}
 	})
@@ -464,7 +464,7 @@ func TestComposerOpenArtifactRecentAnimationSettles(t *testing.T) {
 	waitFor(t, tt, func() bool { return tt.HasText("最近作品") && tt.HasText("季度汇报") })
 	tt.Advance(DurFast + DurBase + 50*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("最近作品列表出现动画结束后不应继续请求下一帧")
 	}
 }
@@ -479,7 +479,7 @@ func TestOpenArtifactThemeSyncDeduplicatesAndUpdates(t *testing.T) {
 	})
 
 	client := newOpenArtifactComposerClient()
-	registerOpenArtifactThemeClient(nil, client)
+	registerOpenArtifactThemeClient(client)
 
 	// 注册时上报一次初始主题，随后连续两次相同 (dark, accent) 不重复上报。
 	initial := client.recordedThemeCalls()

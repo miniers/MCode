@@ -300,25 +300,66 @@ func clipMentionPreviewText(text string, limit int) string {
 // （同 renderSwarmCapsule 的处理）。
 func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg mentionSegment) {
 	c := ui.Current()
-	open, _ := mentionPreviewState(key)
-	openedBefore := open
-	closeRequested := false
-	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
-	panel := appPopover(anchor, &open, nil, func() {
-		_, winHeight := c.Size()
-		maxH := max(160, winHeight-200)
-		if maxH > mentionPreviewMaxHeight {
-			maxH = mentionPreviewMaxHeight
+	sizeR := c.Size()
+	readOpen := func() bool {
+		open, _ := mentionPreviewState(key)
+		return open && mentionPreviewIsActive(key)
+	}
+	openSig := ui.NewSignal(readOpen())
+	ui.Effect(func() {
+		if s != nil {
+			s.track()
 		}
-		exists := mentionThreadExists(s, seg.ThreadID)
-		digest := mentionPreviewDigestOf(seg.ThreadID)
-		card := ui.Column().Key("mention-preview-card-" + key).
-			Style(ui.Style{Width: style.Px(mentionPreviewWidth), Padding: style.Pad(
-				Space4, Space5, Space4, Space5), Gap: Space3, Radius: RadiusLG, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()})
-		applyElevation(card, ElevPopover).
-			Children(func() {
+		cur := readOpen()
+		if cur != openSig.Peek() {
+			openSig.Set(cur)
+		}
+	})
+	ui.Effect(func() {
+		if !openSig.Get() && readOpen() {
+			mentionPreviewMu.Lock()
+			openedBefore := mentionPreviewOpen[key]
+			mentionPreviewOpen[key] = false
+			mentionPreviewDismissed[key] = openedBefore
+			if mentionPreviewActive == key {
+				mentionPreviewActive = ""
+			}
+			mentionPreviewMu.Unlock()
+			if s != nil {
+				s.invalidate()
+			}
+		}
+	})
+	appPopover(anchor, openSig, func() {
+		mentionPreviewSetOpen(key, false)
+		if s != nil {
+			s.invalidate()
+		}
+	}, func() {
+		ui.Dynamic(func() {
+			if s != nil {
+				s.track()
+			}
+			winHeight := sizeR.Get().Height
+			maxH := max(160, winHeight-200)
+			if maxH > mentionPreviewMaxHeight {
+				maxH = mentionPreviewMaxHeight
+			}
+			exists := mentionThreadExists(s, seg.ThreadID)
+			digest := mentionPreviewDigestOf(seg.ThreadID)
+			card := ui.Column().Key("mention-preview-card-" + key).
+				Style(ui.Style{
+					Width:       style.Px(mentionPreviewWidth),
+					Padding:     style.Pad(Space4, Space5, Space4, Space5),
+					Gap:         Space3,
+					Radius:      RadiusLG,
+					Background:  ThemeSurface(),
+					BorderWidth: Hairline,
+					BorderColor: ThemeBorder(),
+					Shadows:     elevationShadows(ElevPopover),
+				})
+			card.Children(func() {
 				renderMentionPreviewHeader(s, seg)
-				// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				switch {
 				case !exists || (digest != nil && digest.missing):
 					ui.Text(locale.T("tlMentionChatMissing")).Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText()})
@@ -331,21 +372,11 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 					renderMentionPreviewBody(key, digest, maxH)
 				}
 				if exists {
-					renderMentionPreviewJump(s, key, seg, func() { closeRequested = true })
+					renderMentionPreviewJump(s, key, seg, func() { openSig.Set(false) })
 				}
 			})
+		})
 	})
-	if closeRequested {
-		open = false
-	}
-	mentionPreviewMu.Lock()
-	mentionPreviewOpen[key] = open
-	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
-	mentionPreviewDismissed[key] = openedBefore && !open && panel.Dismissed()
-	if !open && mentionPreviewActive == key {
-		mentionPreviewActive = ""
-	}
-	mentionPreviewMu.Unlock()
 }
 
 // renderMentionPreviewHeader 渲染浮层头部：被引用会话的当前标题。
@@ -360,7 +391,6 @@ func renderMentionPreviewHeader(s *chatState, seg mentionSegment) {
 
 // renderMentionPreviewBody 渲染三段式摘要正文：目标、近期对话与结论，超出高度上限时内部滚动。
 func renderMentionPreviewBody(key string, digest *mentionPreviewDigest, maxH float32) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if strings.TrimSpace(digest.goal) == "" && strings.TrimSpace(digest.conclusion) == "" && len(digest.recent) == 0 {
 		ui.Text(locale.T("tlMentionEmpty")).Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 		return
@@ -368,7 +398,6 @@ func renderMentionPreviewBody(key string, digest *mentionPreviewDigest, maxH flo
 	ui.ScrollView().Key("mention-preview-scroll-" + key).Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(maxH)}).Children(func() {
 		ui.Column().Key("mention-preview-body-" + key).Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
 			renderMentionPreviewSection(key+"-goal", locale.T("tlMentionGoal"), digest.goal)
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(digest.recent) > 0 {
 				ui.Text(locale.T("tlMentionRecent")).
 					Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 600, TextColor: ThemeAccent()})
@@ -409,13 +438,12 @@ func renderMentionPreviewSection(key, label, text string) {
 func renderMentionPreviewJump(s *chatState, key string, seg mentionSegment, onJumped func()) {
 	btn := ui.ButtonBase().Key("mention-preview-jump-" + key).
 		Label(locale.T("tlMentionJump")).
-		Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-			Space1, Space3), Background: ThemeAccent().Alpha(0.14)})
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if btn.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Background(ThemeAccent().Alpha(0.24))
-	}
+		Style(ui.Style{
+			Radius:     RadiusSM,
+			Padding:    style.Pad(Space1, Space3),
+			Background: ThemeAccent().Alpha(0.14),
+			Hover:      &ui.Style{Background: ThemeAccent().Alpha(0.24)},
+		})
 	btn.OnClick(func() {
 		if onJumped != nil {
 			onJumped()
@@ -435,52 +463,48 @@ func renderMentionPreviewJump(s *chatState, key string, seg mentionSegment, onJu
 // 浮层锚定在整段气泡上。
 // MaxWidthPercent(100)：与普通正文同理，段落要压回气泡内容宽度，否则超宽段落会向左溢出气泡。
 func renderUserMentionParagraph(s *chatState, m Message, segments []mentionSegment) {
-	para := ui.RichText().
-		Style(ui.Style{MaxWidth: style.Percent(100), FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemePrimaryText()})
-	para.Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for i, seg := range segments {
-			if seg.ThreadID == "" {
-				if seg.Text != "" {
-					ui.Text(seg.Text)
-				}
-				continue
+	spans := make([]ui.Span, 0, len(segments))
+	for i, seg := range segments {
+		if seg.ThreadID == "" {
+			if seg.Text != "" {
+				spans = append(spans, ui.Span{Text: seg.Text})
 			}
-			key := mentionPreviewKey(m.ID, i)
-			open, dismissed := mentionPreviewState(key)
-			tooltip := mentionThreadTitle(s, seg.ThreadID)
-			if tooltip == "" {
-				tooltip = seg.Text
-			}
-			ui.Text(seg.Text).Key("mention-" + key).
-				Style(ui.Style{TextColor: ThemeAccent(), FontWeight: 500, Background: ThemeAccent().Alpha(0.18), Radius: RadiusSM, Cursor: style.CursorPointer}).Tooltip(tooltip).
-				OnClick(func() {
-					// 浮层展开时点胶囊，PopoverBase 已先把状态置为关闭并把这次按下传给胶囊，
-					// 这里不能反手再打开，否则会互相抵消（同 renderSwarmCapsule）。
-					if !open && !dismissed {
-						startMentionPreviewLoad(s, seg.ThreadID)
-					}
-					mentionPreviewSetOpen(key, !open && !dismissed)
-					s.invalidate()
-				})
+			continue
 		}
-	})
+		key := mentionPreviewKey(m.ID, i)
+		segCopy := seg
+		spans = append(spans, ui.Span{
+			Text:     seg.Text,
+			PaddingX: Space1,
+			PaddingY: 1,
+			Style: ui.Style{
+				TextColor:  ThemeAccent(),
+				FontWeight: 500,
+				Background: ThemeAccent().Alpha(0.18),
+				Radius:     RadiusSM,
+				Cursor:     style.CursorPointer,
+				Hover:      &ui.Style{Background: ThemeAccent().Alpha(0.24)},
+			},
+			OnClick: func() {
+				open, dismissed := mentionPreviewState(key)
+				// 浮层展开时点胶囊，PopoverBase 已先把状态置为关闭并把这次按下传给胶囊，
+				// 这里不能反手再打开，否则会互相抵消（同 renderSwarmCapsule）。
+				if !open && !dismissed {
+					startMentionPreviewLoad(s, segCopy.ThreadID)
+				}
+				mentionPreviewSetOpen(key, !open && !dismissed)
+				s.invalidate()
+			},
+		})
+	}
+	para := ui.RichText(spans).
+		Style(ui.Style{MaxWidth: style.Percent(100), FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemePrimaryText()})
 
-	// 段落构建完之后再渲染浮层：浮层是否展开由点击写下的状态决定，
-	// 同一时间只渲染当前那一枚，其余胶囊的旧状态按帧清掉。
 	for i, seg := range segments {
 		if seg.ThreadID == "" {
 			continue
 		}
 		key := mentionPreviewKey(m.ID, i)
-		if open, _ := mentionPreviewState(key); open && mentionPreviewIsActive(key) {
-			renderMentionPreview(s, para, key, seg)
-			continue
-		}
-		// 未展开时每帧清掉旧的关闭记录，避免浮层收起后下一次点击又被它挡住。
-		mentionPreviewMu.Lock()
-		mentionPreviewOpen[key] = false
-		mentionPreviewDismissed[key] = false
-		mentionPreviewMu.Unlock()
+		renderMentionPreview(s, para, key, seg)
 	}
 }

@@ -359,14 +359,17 @@ func TestBrowserTabCloseButtonClick(t *testing.T) {
 	if initialCount != 2 {
 		t.Fatalf("初始标签数=%d，期望 2", initialCount)
 	}
-	tester := ui.NewTester(func() { renderPreviewPanel(s) }, 480, 600)
+	tester := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderPreviewPanel(s)
+	}, 480, 600)
 	tester.Frame()
 	tester.Advance(DurSheet + 50*time.Millisecond)
 	closeBtn, ok := tester.AccessByRole(ui.RoleButton, "关闭网页标签")
 	if !ok {
 		t.Fatal("未找到关闭网页标签按钮")
 	}
-	tester.ClickAt(closeBtn.Bounds.X+closeBtn.Bounds.W/2, closeBtn.Bounds.Y+closeBtn.Bounds.H/2)
+	tester.ClickAt(closeBtn.Bounds.Center())
 	tester.Frame()
 	previewMu.Lock()
 	remainingCount := len(first.owner.tabs)

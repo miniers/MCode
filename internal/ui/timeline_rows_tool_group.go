@@ -497,10 +497,30 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 	groupAt := toolGroupStartTime(tools)
 
 	return ui.Column().Key("msg-group-" + groupID).Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s))}).Children(func() {
+		hovered := ui.NewSignal(false)
+		textColorFn := func() style.Color {
+			if hovered.Get() {
+				return ThemePrimaryText()
+			}
+			return ThemeSecondaryText()
+		}
 		header := ui.Row().Key("group-header-" + groupID).
-			Style(ui.Style{Gap: Space2, Align: style.Center, Padding: style.Pad(
-
-				Space0, Space2), Radius: RadiusSM, MinHeight: 24, Cursor: style.CursorPointer}).
+			Style(func() ui.Style {
+				bg := style.Transparent
+				if hovered.Get() {
+					bg = ThemeHover().Alpha(0.35)
+				}
+				return ui.Style{
+					Gap:        Space2,
+					Align:      style.Center,
+					Padding:    style.Pad(Space0, Space2),
+					Radius:     RadiusSM,
+					MinHeight:  24,
+					Cursor:     style.CursorPointer,
+					Background: bg,
+				}
+			}).
+			OnHover(func(in bool) { hovered.Set(in) }).
 			Focusable().
 			Role(ui.RoleButton).
 			Label(btnLabel).
@@ -509,15 +529,28 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 				s.setToolGroupOpen(groupID, !open)
 			})
 		focusRing(header)
-		// hover 时摘要变为主色，只铺一层很淡的底，避免组头看起来像一个按钮
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		hovered := header.Hovered()
-		textColor := ThemeSecondaryText()
-		if hovered {
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			header.Background(ThemeHover().Alpha(0.35))
-			textColor = ThemePrimaryText()
+
+		iconAnim := ui.NewAnimated(angle, springSnappy)
+		if reduceMotionPeek() {
+			iconAnim.Jump(angle)
 		}
+		revealTarget := float32(0)
+		if open {
+			revealTarget = 1
+		}
+		revealAnim := ui.NewAnimated(revealTarget, ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard})
+		ui.Watch(func() bool { return hovered.Get() || open }, func(show, _ bool) {
+			target := float32(0)
+			if show {
+				target = 1
+			}
+			if reduceMotionPeek() {
+				revealAnim.Jump(target)
+			} else {
+				revealAnim.Set(target)
+			}
+		})
+
 		header.Children(func() {
 			if running {
 				// running 成立即保证组内至少有一条消息，首条消息 ID 在同一视图内唯一。
@@ -526,29 +559,30 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 				afterNextSecond()
 			}
 			// 摘要已带上“工作中 · / 用时 Xs · ”前缀，耗时不再单独显示一次
-			ui.Text(headerText).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: textColor})
-			icon := ui.Icon(IconChevronRight()).Style(ui.Style{Width: 11, Height: 11, TextColor: textColor})
-			if reduceMotion() {
-				// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-				icon.Jump("tool-group-arrow", angle)
-				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-				icon.Rotate(angle)
-			} else {
-				// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-				icon.Rotate(icon.AnimateTo("tool-group-arrow", angle, springSnappy))
-			}
+			ui.Text(headerText).Style(func() ui.Style {
+				return ui.Style{FontSize: scaledFont(TypeBody), TextColor: textColorFn()}
+			})
+			ui.Icon(IconChevronRight()).Style(func() ui.Style {
+				return ui.Style{
+					Width:     11,
+					Height:    11,
+					TextColor: textColorFn(),
+					Pose:      style.Pose{Rotate: iconAnim.Get()},
+				}
+			})
 			// 右侧时刻位：默认透明，组头 hover 或展开时淡入；组内没有时间戳就不画。
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if clock := toolGroupClock(groupAt); clock != "" {
 				ui.Spacer()
-				reveal := float32(0)
-				if hovered || open {
-					reveal = 1
-				}
-				stamp := ui.Text(clock).Key("group-time-" + groupID).
-					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), Width: 44, TextAlign: style.End})
-				// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				stamp.Opacity(stamp.AnimateTo("tool-group-time-reveal", reveal, ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard}))
+				ui.Text(clock).Key("group-time-" + groupID).
+					Style(func() ui.Style {
+						return ui.Style{
+							FontSize:  scaledFont(TypeCaption),
+							TextColor: ThemeSecondaryText(),
+							Width:     44,
+							TextAlign: style.End,
+							Opacity:   style.Frac(revealAnim.Get()),
+						}
+					})
 			}
 		})
 		// 运行中且折叠时，组头下方给最近几条工具行做只读预览；组跑完或展开后不再渲染。
@@ -642,29 +676,30 @@ func renderToolChipReadOnly(s *chatState, m Message) {
 	fontFam := codeFontFamily(appCfg)
 	label := locale.T("tlPreviewPrefix", "label", toolCallRowLabel(verb, target, detail))
 
-	chip := ui.Row().Key("tool-chip-preview-" + m.ID).
-		Style(ui.Style{AlignSelf: style.Start, Gap: Space2, Height: style.Px(
-
-			toolChipHeight), Radius: toolChipHeight / 2, Padding: style.Pad(
-
-			0, Space3), Background: ThemeSecondaryText().Alpha(0.06)}).Label(label).
-		Tooltip(toolCallRowLabel(verb, target, detail))
-
-	if isToolFailed(m) {
-		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		chip.Border(1, ThemeDanger())
+	chipStyle := ui.Style{
+		AlignSelf:  style.Start,
+		Gap:        Space2,
+		Height:     style.Px(toolChipHeight),
+		Radius:     toolChipHeight / 2,
+		Padding:    style.Pad(0, Space3),
+		Background: ThemeSecondaryText().Alpha(0.06),
 	}
+	if isToolFailed(m) {
+		chipStyle.BorderWidth = 1
+		chipStyle.BorderColor = ThemeDanger()
+	}
+	chip := ui.Row().Key("tool-chip-preview-" + m.ID).
+		Style(chipStyle).Label(label).
+		Tooltip(toolCallRowLabel(verb, target, detail))
 
 	chip.Children(func() {
 		renderToolChipStatus(m)
 		renderToolChipCategoryMark(category, cmdInfo.IsCommand, fontFam)
-		title := ui.Text(toolChipShortTitle(m, verb, target)).
-			Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+		titleStyle := ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1}
 		if cmdInfo.IsCommand && toolChipDescription(m) == "" {
-			// TODO(mygo 1.0): .Font is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			title.Font(fontFam)
+			titleStyle.Font = fontFam
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		ui.Text(toolChipShortTitle(m, verb, target)).Style(titleStyle)
 		if duration != "" {
 			ui.Text(duration).
 				Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText().Alpha(0.85)})

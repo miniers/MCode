@@ -183,59 +183,75 @@ func renderRevertDialog(s *chatState) {
 	}
 	st := getRevertDialogState(s)
 	st.mu.Lock()
-	open := st.open
-	loading := st.loading
-	errText := st.err
-	executing := st.executing
-	preview := st.preview
+	initOpen := st.open
 	st.mu.Unlock()
-	if !open {
-		modalDragReset(modalDragRevert)
-		return
-	}
-
-	winW, winH := c.Size()
-	width, height := modalResizeSize(modalDragRevert, 480, max(440, winH-120), 360, 240, winW, winH)
-	modalDragModal(modalDragRevert, &open, func() {
-		ui.Column().Key("modal-revert-card").
-			Style(ui.Style{Width: style.Px(width), Height: style.Px(
-				height), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: Hairline, Radius: RadiusLG, Padding: style.Pad(
-
-				Space5), Gap: Space4}).
-			Children(func() {
-				// 标题行同时是弹窗的拖拽把手。
-				modalDragHandle(modalDragRevert, ui.Row().Key("modal-revert-title-row").Style(ui.Style{Width: style.Fill}).Children(func() {
-					ui.Text(locale.T("miscRevertTitle")).
-						Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
-				}))
-
-				// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				switch {
-				case loading:
-					ui.Row().Key("modal-revert-loading").
-						Style(ui.Style{Gap: Space2, Align: style.Center}).
-						Children(func() {
-							LoadingIndicator(nil, locale.T("miscRevertPreviewLoading"), IconSM)
-						})
-				case errText != "":
-					ui.Text(errText).
-						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
-				case preview == nil || len(preview.Files) == 0:
-					ui.Text(locale.T("miscRevertEmpty")).
-						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
-				default:
-					renderRevertFileList(preview, height)
-				}
-
-				renderRevertDialogActions(s, loading, errText, executing, preview)
-				modalResizeGrips(modalDragRevert, width, height)
-			})
+	openSig := ui.NewSignal(initOpen)
+	ui.Watch(openSig.Get, func(v, prev bool) {
+		if !v && prev {
+			modalDragReset(modalDragRevert)
+			s.closeRevertPreview()
+		}
 	})
-	// DialogBase 已经把遮罩点击与 Esc 写回 open，这里同步清理状态。
-	if !open {
-		modalDragReset(modalDragRevert)
-		s.closeRevertPreview()
-	}
+	ui.Effect(func() {
+		s.track()
+		st.mu.Lock()
+		open := st.open
+		st.mu.Unlock()
+		if !open {
+			modalDragReset(modalDragRevert)
+		}
+		if openSig.Peek() != open {
+			openSig.Set(open)
+		}
+	})
+
+	winSize := c.Size()
+	modalDragModal(modalDragRevert, openSig, func() {
+		ui.Dynamic(func() {
+			s.track()
+			st.mu.Lock()
+			loading := st.loading
+			errText := st.err
+			executing := st.executing
+			preview := st.preview
+			st.mu.Unlock()
+			sz := winSize.Get()
+			winW, winH := sz.Width, sz.Height
+			width, height := modalResizeSize(modalDragRevert, 480, max(440, winH-120), 360, 240, winW, winH)
+			ui.Column().Key("modal-revert-card").
+				Style(ui.Style{Width: style.Px(width), Height: style.Px(
+					height), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: Hairline, Radius: RadiusLG, Padding: style.Pad(
+
+					Space5), Gap: Space4}).
+				Children(func() {
+					// 标题行同时是弹窗的拖拽把手。
+					modalDragHandle(modalDragRevert, ui.Row().Key("modal-revert-title-row").Style(ui.Style{Width: style.Fill}).Children(func() {
+						ui.Text(locale.T("miscRevertTitle")).
+							Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
+					}))
+
+					switch {
+					case loading:
+						ui.Row().Key("modal-revert-loading").
+							Style(ui.Style{Gap: Space2, Align: style.Center}).
+							Children(func() {
+								LoadingIndicator(nil, locale.T("miscRevertPreviewLoading"), IconSM)
+							})
+					case errText != "":
+						ui.Text(errText).
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+					case preview == nil || len(preview.Files) == 0:
+						ui.Text(locale.T("miscRevertEmpty")).
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+					default:
+						renderRevertFileList(preview, height)
+					}
+
+					renderRevertDialogActions(s, loading, errText, executing, preview)
+					modalResizeGrips(modalDragRevert, width, height)
+				})
+		})
+	})
 }
 
 // renderRevertDialogActions 渲染弹窗底部：加载与错误态只提供关闭入口，其余展示统计与“取消 / 还原”。
@@ -243,11 +259,9 @@ func renderRevertDialogActions(s *chatState, loading bool, errText string, execu
 	ui.Row().Key("modal-revert-actions").
 		Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
 		Children(func() {
-			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case errText != "":
 				ui.Box().Key("modal-revert-actions-spacer").Style(ui.Style{Grow: 1})
-				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 				Button(ButtonOpts{
 					Text:    locale.T("commonClose"),
 					Variant: ButtonSecondary,
@@ -257,7 +271,6 @@ func renderRevertDialogActions(s *chatState, loading bool, errText string, execu
 				})
 			case loading:
 				ui.Box().Key("modal-revert-actions-spacer").Style(ui.Style{Grow: 1})
-				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 				Button(ButtonOpts{
 					Text:    locale.T("commonCancel"),
 					Variant: ButtonSecondary,
@@ -270,7 +283,6 @@ func renderRevertDialogActions(s *chatState, loading bool, errText string, execu
 				ui.Text(locale.T("miscRevertSummary", "revert", revert, "kept", kept)).
 					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Grow: 1})
 
-				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 				Button(ButtonOpts{
 					Text:    locale.T("commonCancel"),
 					Variant: ButtonSecondary,
@@ -283,11 +295,10 @@ func renderRevertDialogActions(s *chatState, loading bool, errText string, execu
 				if executing {
 					confirmText = locale.T("miscReverting")
 				}
-				// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 				Button(ButtonOpts{
 					Text:     confirmText,
 					Variant:  ButtonPrimary,
-					Disabled: revert == 0 || executing,
+					Disabled: func() bool { return revert == 0 || executing },
 					OnClick: func() {
 						s.confirmRevert()
 					},
@@ -327,23 +338,17 @@ func renderRevertFileRow(f RevertFile) {
 		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
 			Space1, Space3), Gap: Space3, Align: style.Center}).
 		Children(func() {
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			ui.Text(f.Path).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
 
-					0), MaxLines: 1, Ellipsis: "…"}).Shrink(1)
-
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if f.Additions > 0 {
 				ui.Textf("+%d", f.Additions).
 					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSuccess(), NoShrink: true})
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if f.Deletions > 0 {
 				ui.Textf("-%d", f.Deletions).
 					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeDanger(), NoShrink: true})
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if f.IsKept {
 				ui.Text(locale.T("miscRevertKept")).
 					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), NoShrink: true})

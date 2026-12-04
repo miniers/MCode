@@ -160,23 +160,33 @@ func setExtensionsTab(st *SettingsState, tab extensionsTab) {
 
 func renderPageExtensions(st *SettingsState) {
 	tab := syncExtensionsTab(st)
+	selected := ui.NewSignal(int(tab))
+	ui.Watch(func() int {
+		st.track()
+		return int(syncExtensionsTab(st))
+	}, func(v, _ int) {
+		selected.Set(v)
+	})
 	ui.Column().Key("extensions-page").Style(ui.Style{Width: s.Fill, Gap: settingsSectionGap}).Children(func() {
-		selected := int(tab)
-		SegmentedFill("extensions-tab", &selected, []Segment{
+		SegmentedFill("extensions-tab", selected, []Segment{
 			{Label: locale.T("setExtTabSkills")},
 			{Label: locale.T("setExtTabMCP")},
 			{Label: locale.T("setExtTabMemory")},
 		}, func(next int) {
-			setExtensionsTab(st, extensionsTab(next))
-		}).Style(ui.Style{Width: s.Fill})
+			if int(syncExtensionsTab(st)) != next {
+				setExtensionsTab(st, extensionsTab(next))
+			}
+		})
 
-		switch tab {
-		case extensionsTabMCP:
-			renderExtensionsMCPTab(st)
-		case extensionsTabMemory:
-			renderExtensionsMemoryTab(st)
-		default:
-			renderSkillsContent(st)
-		}
+		ui.Dynamic(func() {
+			switch extensionsTab(selected.Get()) {
+			case extensionsTabMCP:
+				renderExtensionsMCPTab(st)
+			case extensionsTabMemory:
+				renderExtensionsMemoryTab(st)
+			default:
+				renderSkillsContent(st)
+			}
+		})
 	})
 }

@@ -203,13 +203,16 @@ func TestFileManagerCodeRevealBounded(t *testing.T) {
 		reveal:    true,
 		revealSeq: 1,
 	}
+	seqSig := ui.NewSignal(1)
 	before := s.invalidateGen.Load()
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.setUIServices(c.Services())
+		s.bindUIContext(ui.Current())
 		ui.Box().Style(ui.Style{Width: 400, Height: style.Px(0)}).Children(func() {
-			renderFileManagerCodePreview(s, tab, "file-manager-pane-0-")
+			ui.Dynamic(func() {
+				curTab := tab
+				curTab.revealSeq = seqSig.Get()
+				renderFileManagerCodePreview(s, curTab, "file-manager-pane-0-")
+			})
 		})
 	}, 400, 300)
 
@@ -222,8 +225,8 @@ func TestFileManagerCodeRevealBounded(t *testing.T) {
 	}
 
 	// 新 revealSeq 允许再次重试，同样不超过上限。
-	tab.revealSeq = 2
 	before = s.invalidateGen.Load()
+	seqSig.Set(2)
 	for range 10 {
 		tt.Frame()
 	}

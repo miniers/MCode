@@ -23,8 +23,7 @@ func TestAutomationListVisualHierarchy(t *testing.T) {
 func TestAutomationListPausedFailureIcon(t *testing.T) {
 	fields := automationVisualRowFields(Automation{LastRunStatus: "failed"}, "", "", false, time.Now())
 	var icon *ui.SVG
-	// TODO(mygo 1.0): .Frame is not in 1.0: see docs/ui/migration.md
-	ui.NewTester(func() { icon, _ = automationListIcon(fields) }, 100, 100).Frame()
+	ui.NewTester(func() { icon, _ = automationListIcon(fields) }, 100, 100)
 	if fields.Plan != "已暂停" || icon != IconCircleX() {
 		t.Fatal("暂停且失败时应显示失败图标")
 	}
@@ -36,7 +35,7 @@ func TestAutomationListVisualBounds(t *testing.T) {
 		a := Automation{ID: "a", Name: name, Enabled: true, Schedule: AutomationSchedule{Type: "cron", Expression: strings.Repeat("长", 100)}}
 		tt := ui.NewTester(func() {
 			renderAutomationList(automationListProps{Visible: []Automation{a}, Unread: map[string]int{"a": 2}, Now: time.Now()})
-		}, int(width), 400)
+		}, width, 400)
 		for _, label := range []string{name, "未读"} {
 			r, ok := tt.Find(label)
 			if !ok {

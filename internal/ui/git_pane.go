@@ -1838,42 +1838,53 @@ func renderGitPaneSwitchStash(ps *gitPaneState) {
 }
 
 func renderGitPaneForceConfirm(ps *gitPaneState) {
-	ps.mu.Lock()
-	blocked := ps.syncing || ps.state.Detached || ps.state.Branch != ps.forceBranch
-	open, branch := ps.forceOpen, ps.forceBranch
-	ps.mu.Unlock()
-	tip := ""
-	if blocked {
-		tip = locale.T("gitOpOrBranchChanged")
-	}
-	// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移
-	RenderConfirmDialog(ConfirmDialog{
-		Key:             "git-pane-force-dialog",
-		Open:            open,
-		Tone:            ConfirmDanger,
-		Title:           locale.T("gitForcePushConfirmTitle", "branch", branch),
-		ConfirmLabel:    locale.T("gitForcePush"),
-		CancelLabel:     locale.T("commonCancel"),
-		CancelAutoFocus: true,
-		ConfirmDisabled: blocked,
-		ConfirmTooltip:  tip,
-		OnConfirm: func() {
-			ps.mu.Lock()
-			ps.forceOpen = false
-			ps.mu.Unlock()
-			if ps.owner != nil {
-				ps.owner.invalidate()
-			}
-			ps.run("force")
-		},
-		OnCancel: func() {
-			ps.mu.Lock()
-			ps.forceOpen = false
-			ps.mu.Unlock()
-			if ps.owner != nil {
-				ps.owner.invalidate()
-			}
-		},
+	ui.Dynamic(func() {
+		if ps.owner != nil {
+			ps.owner.track()
+		}
+		ps.mu.Lock()
+		blocked := ps.syncing || ps.state.Detached || ps.state.Branch != ps.forceBranch
+		open, branch := ps.forceOpen, ps.forceBranch
+		ps.mu.Unlock()
+		if !open {
+			RenderConfirmDialog(ConfirmDialog{Key: "git-pane-force-dialog"})
+			return
+		}
+		tip := ""
+		if blocked {
+			tip = locale.T("gitOpOrBranchChanged")
+		}
+		openSig := ui.NewSignal(true)
+		RenderConfirmDialog(ConfirmDialog{
+			Key:             "git-pane-force-dialog",
+			Open:            openSig,
+			Tone:            ConfirmDanger,
+			Title:           locale.T("gitForcePushConfirmTitle", "branch", branch),
+			ConfirmLabel:    locale.T("gitForcePush"),
+			CancelLabel:     locale.T("commonCancel"),
+			CancelAutoFocus: true,
+			ConfirmDisabled: blocked,
+			ConfirmTooltip:  tip,
+			OnConfirm: func() {
+				openSig.Set(false)
+				ps.mu.Lock()
+				ps.forceOpen = false
+				ps.mu.Unlock()
+				if ps.owner != nil {
+					ps.owner.invalidate()
+				}
+				ps.run("force")
+			},
+			OnCancel: func() {
+				openSig.Set(false)
+				ps.mu.Lock()
+				ps.forceOpen = false
+				ps.mu.Unlock()
+				if ps.owner != nil {
+					ps.owner.invalidate()
+				}
+			},
+		})
 	})
 }
 

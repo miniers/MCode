@@ -290,7 +290,10 @@ func TestFileManagerShortcutCopyPathsSingleAndMulti(t *testing.T) {
 	})
 
 	// 多选 a.txt + b.txt：辅助函数与快捷键都产出按显示顺序拼接的路径与计数 toast。
-	if err := tt.ClickWith(ui.Cmd, "b.txt"); err != nil {
+	tt.HoldModifiers(ui.Cmd)
+	err := tt.Click("b.txt")
+	tt.HoldModifiers(0)
+	if err != nil {
 		t.Fatalf("cmd click b.txt failed: %v", err)
 	}
 	tt.Frame()

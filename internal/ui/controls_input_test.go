@@ -8,23 +8,23 @@ import (
 )
 
 func TestTextFieldChange(t *testing.T) {
-	value, changed := "", ""
+	value, changed := ui.NewSignal(""), ""
 	tester := ui.NewTester(func() {
-		TextField(TextFieldProps{Value: &value, Label: "输入内容", OnChange: func(s string) { changed = s }})
+		TextField(TextFieldProps{Value: value, Label: "输入内容", OnChange: func(s string) { changed = s }})
 	}, 300, 100)
 	if err := tester.Click("输入内容"); err != nil {
 		t.Fatal(err)
 	}
 	tester.Type("测试")
-	if value != "测试" || changed != "测试" {
-		t.Fatalf("值 = %q，回调 = %q", value, changed)
+	if value.Peek() != "测试" || changed != "测试" {
+		t.Fatalf("值 = %q，回调 = %q", value.Peek(), changed)
 	}
 }
 
 func TestTextFieldClear(t *testing.T) {
-	value, changed := "", "未调用"
+	value, changed := ui.NewSignal(""), "未调用"
 	tester := ui.NewTester(func() {
-		TextField(TextFieldProps{Value: &value, Label: "输入内容", Clearable: true, OnChange: func(s string) { changed = s }})
+		TextField(TextFieldProps{Value: value, Label: "输入内容", Clearable: true, OnChange: func(s string) { changed = s }})
 	}, 300, 100)
 	if _, ok := tester.Find("清空"); ok {
 		t.Fatal("空值显示了清空按钮")
@@ -39,15 +39,15 @@ func TestTextFieldClear(t *testing.T) {
 	if err := tester.Click("清空"); err != nil {
 		t.Fatal(err)
 	}
-	if value != "" || changed != "" {
-		t.Fatalf("清空后值 = %q，回调 = %q", value, changed)
+	if value.Peek() != "" || changed != "" {
+		t.Fatalf("清空后值 = %q，回调 = %q", value.Peek(), changed)
 	}
 }
 
 func TestTextFieldDisabled(t *testing.T) {
-	value, called := "内容", false
+	value, called := ui.NewSignal("内容"), false
 	tester := ui.NewTester(func() {
-		TextField(TextFieldProps{Value: &value, Label: "禁用输入", Clearable: true, Disabled: true, OnChange: func(string) { called = true }})
+		TextField(TextFieldProps{Value: value, Label: "禁用输入", Clearable: true, Disabled: func() bool { return true }, OnChange: func(string) { called = true }})
 	}, 300, 100)
 	if err := tester.Click("禁用输入"); err != nil {
 		t.Fatal(err)
@@ -56,8 +56,8 @@ func TestTextFieldDisabled(t *testing.T) {
 	if err := tester.Click("清空"); err != nil {
 		t.Fatal(err)
 	}
-	if called || value != "内容" {
-		t.Fatalf("禁用控件发生变化：值 = %q，回调 = %v", value, called)
+	if called || value.Peek() != "内容" {
+		t.Fatalf("禁用控件发生变化：值 = %q，回调 = %v", value.Peek(), called)
 	}
 }
 
@@ -83,9 +83,9 @@ func TestInputBorderColor(t *testing.T) {
 }
 
 func TestTextFieldSubmitOnEnter(t *testing.T) {
-	value, submitted := "", ""
+	value, submitted := ui.NewSignal(""), ""
 	tester := ui.NewTester(func() {
-		TextField(TextFieldProps{Value: &value, Label: "提交输入", OnSubmit: func(s string) { submitted = s }})
+		TextField(TextFieldProps{Value: value, Label: "提交输入", OnSubmit: func(s string) { submitted = s }})
 	}, 300, 100)
 	if err := tester.Click("提交输入"); err != nil {
 		t.Fatal(err)
@@ -93,15 +93,15 @@ func TestTextFieldSubmitOnEnter(t *testing.T) {
 	tester.Type("文件名")
 	tester.Key(0, ui.KeyEnter)
 	tester.Frame()
-	if submitted != "文件名" || value != "文件名" {
-		t.Fatalf("回车提交 = %q，值 = %q", submitted, value)
+	if submitted != "文件名" || value.Peek() != "文件名" {
+		t.Fatalf("回车提交 = %q，值 = %q", submitted, value.Peek())
 	}
 }
 
 func TestTextFieldWidth(t *testing.T) {
-	value := ""
+	value := ui.NewSignal("")
 	tester := ui.NewTester(func() {
-		TextField(TextFieldProps{Value: &value, Label: "定宽输入", Width: 220}).Label("定宽外框")
+		TextField(TextFieldProps{Value: value, Label: "定宽输入", Width: 220}).Label("定宽外框")
 	}, 500, 100)
 	r, ok := tester.Find("定宽外框")
 	if !ok {
@@ -113,9 +113,9 @@ func TestTextFieldWidth(t *testing.T) {
 }
 
 func TestSearchFieldHeight(t *testing.T) {
-	query := ""
+	query := ui.NewSignal("")
 	tester := ui.NewTester(func() {
-		SearchField(TextFieldProps{Value: &query, Label: "搜索输入"}).Label("搜索外框")
+		SearchField(TextFieldProps{Value: query, Label: "搜索输入"}).Label("搜索外框")
 	}, 300, 100)
 	r, ok := tester.Find("搜索外框")
 	if !ok {

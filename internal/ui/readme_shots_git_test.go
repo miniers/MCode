@@ -342,25 +342,27 @@ func TestReadmeShotsGit(t *testing.T) {
 	state.toggleTodoCard("pag-todo1", true)
 
 	opened := false
-	wrappedView := func() {
-		c := ui.Current()
-		view()
-		if !opened {
-			state.mu.Lock()
-			tid := state.selectedThreadID
-			state.mu.Unlock()
-			if tid == readmePaginationThreadID {
-				opened = true
-				toggleGitPane(state)
-				dp := getDiffPanelState(state)
-				diffPanelMu.Lock()
-				dp.selectedPath = "internal/order/repository.go"
-				setReviewCardOpenLocked(dp, "internal/order/repository.go", true)
-				diffPanelMu.Unlock()
-				// TODO(mygo 1.0): c.Invalidate is not in 1.0's *ui.Context
-				c.Invalidate()
+	// TODO(mygo 1.0): 等待 readme_shots_test.go 迁移
+	wrappedView := func(c *ui.Context) {
+		view(c)
+		ui.Effect(func() {
+			state.track()
+			if !opened {
+				state.mu.Lock()
+				tid := state.selectedThreadID
+				state.mu.Unlock()
+				if tid == readmePaginationThreadID {
+					opened = true
+					toggleGitPane(state)
+					dp := getDiffPanelState(state)
+					diffPanelMu.Lock()
+					dp.selectedPath = "internal/order/repository.go"
+					setReviewCardOpenLocked(dp, "internal/order/repository.go", true)
+					diffPanelMu.Unlock()
+					state.invalidate()
+				}
 			}
-		}
+		})
 	}
 
 	writeReadmeShot(t, "git", wrappedView, false)

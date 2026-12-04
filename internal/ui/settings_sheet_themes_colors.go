@@ -103,15 +103,25 @@ func renderThemeColorRow(rowKey, controlKey, title string, body func()) {
 }
 
 func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title string, color s.Color) {
-	theme, _ := st.cfg.Appearance.ThemeByID(id)
-	follows := theme.Colors[key] == config.ThemeAccentSystem
-	_, changed := theme.Colors[key]
-	renderThemeReset("theme-reset-color-"+key, title, changed, func() { mutateTheme(st, func(a *config.AppearanceConfig) { a.ResetThemeColor(id, key) }) })
-	label := formatThemeColor(color)
-	if follows {
-		label = locale.T("setCoreThemeColorSystemValue")
+	currentColor := func() (s.Color, bool, bool) {
+		t, _ := st.cfg.Appearance.ThemeByID(id)
+		cur := themeColorBases(resolvePalette(st.cfg.Appearance, id))[key]
+		_, chg := t.Colors[key]
+		return cur, t.Colors[key] == config.ThemeAccentSystem, chg
 	}
-	ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+	renderThemeReset("theme-reset-color-"+key, title, func() bool {
+		st.track()
+		_, _, chg := currentColor()
+		return chg
+	}, func() { mutateTheme(st, func(a *config.AppearanceConfig) { a.ResetThemeColor(id, key) }) })
+	ui.Text(func() string {
+		st.track()
+		cur, sys, _ := currentColor()
+		if sys {
+			return locale.T("setCoreThemeColorSystemValue")
+		}
+		return formatThemeColor(cur)
+	}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 	// 颜色地址必须跨帧保留，供拾色面板持续写入；开关地址同样取自参数求值，
 	// 不经过随后就地改写过的局部变量，面板才能跨帧保持打开。
 	valueKey := id + "/" + key
@@ -126,27 +136,63 @@ func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title 
 		open = new(bool)
 		page.colorOpen[valueKey] = open
 	}
-	// 按钮与色块都取 Space6 并量在色块自身：行高由 SettingRowKeyedTall 的右侧控件决定，按钮始终落在行内。
-	trigger := ui.ButtonBase().Key("theme-color-" + id + "-" + key).Label(locale.T("setCoreEditLabel", "title", title)).Disabled(follows).Style(ui.Style{Width: s.Px(Space6), Height: s.Px(Space6), Radius: RadiusXS, Cursor: s.CursorPointer}).OnClick(func() { *open = true })
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if !follows && trigger.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		trigger.Background(ThemeHover())
-	}
-	focusRing(trigger)
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	scale := motionPressScale(trigger, "button-press-scale", !follows && trigger.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	trigger.Scale(scale, scale)
-	trigger.Children(func() {
-		ui.Box().Key("theme-color-swatch-" + key).Style(ui.Style{Width: s.Px(Space6), Height: s.Px(Space6), Radius: RadiusXS, Background: color, BorderWidth: Hairline, BorderColor: ThemeBorder()})
-	})
-	PopoverCard(trigger, PopoverProps{Key: "theme-color-picker-" + id + "/" + key, Open: open}, func() {
-		// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.ColorPicker(value).Key("picker").Changed() && !follows {
-			next := formatThemeColor(*value)
-			mutateTheme(st, func(a *config.AppearanceConfig) { _ = a.SetThemeColor(id, key, next) })
+	openSig := ui.NewSignal(*open)
+	colorSig := ui.NewSignal(*value)
+	ui.Watch(openSig.Get, func(v, _ bool) {
+		*open = v
+		if v {
+			cur, _, _ := currentColor()
+			*value = cur
+			if colorSig.Peek() != cur {
+				colorSig.Set(cur)
+			}
 		}
+	})
+	isFollows := func() bool {
+		st.track()
+		_, sys, _ := currentColor()
+		return sys
+	}
+	// 按钮与色块都取 Space6 并量在色块自身：行高由 SettingRowKeyedTall 的右侧控件决定，按钮始终落在行内。
+	trigger := ui.ButtonBase().Key("theme-color-" + id + "-" + key).
+		Label(locale.T("setCoreEditLabel", "title", title)).
+		Disabled(isFollows).
+		Style(ui.Style{
+			Width:   s.Px(Space6),
+			Height:  s.Px(Space6),
+			Radius:  RadiusXS,
+			Cursor:  s.CursorPointer,
+			Hover:   &ui.Style{Background: ThemeHover()},
+			Pressed: &ui.Style{Pose: s.Pose{Scale: buttonPressScale}},
+		}.With(motionPressScale(false))).
+		OnClick(func() {
+			if isFollows() {
+				return
+			}
+			*open = true
+			openSig.Set(true)
+		})
+	focusRing(trigger)
+	trigger.Children(func() {
+		ui.Box().Key("theme-color-swatch-" + key).Style(func() ui.Style {
+			st.track()
+			cur, _, _ := currentColor()
+			return ui.Style{Width: s.Px(Space6), Height: s.Px(Space6), Radius: RadiusXS, Background: cur, BorderWidth: Hairline, BorderColor: ThemeBorder()}
+		})
+	})
+	PopoverCard(trigger, PopoverProps{Key: "theme-color-picker-" + id + "/" + key, Open: openSig}, func() {
+		mountedColor := false
+		ui.Watch(colorSig.Get, func(nextColor, _ s.Color) {
+			if !mountedColor {
+				mountedColor = true
+				return
+			}
+			*value = nextColor
+			if _, sys, _ := currentColor(); !sys {
+				next := formatThemeColor(nextColor)
+				mutateTheme(st, func(a *config.AppearanceConfig) { _ = a.SetThemeColor(id, key, next) })
+			}
+		})
+		ui.ColorPicker(colorSig).Key("picker")
 	})
 }

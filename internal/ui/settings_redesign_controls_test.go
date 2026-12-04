@@ -11,9 +11,9 @@ import (
 
 // TestSettingsRedesignControls_SegmentedHeight 验证分段控件每个选项按钮高度为 24（ControlSM）。
 func TestSettingsRedesignControls_SegmentedHeight(t *testing.T) {
-	selected := 0
+	selected := ui.NewSignal(0)
 	tt := ui.NewTester(func() {
-		Segmented("seg-height", &selected, []Segment{{Label: "stdio"}, {Label: "http"}}, nil)
+		Segmented("seg-height", selected, []Segment{{Label: "stdio"}, {Label: "http"}}, nil)
 	}, 400, 100)
 	for _, label := range []string{"stdio", "http"} {
 		rect, ok := tt.Find(label)

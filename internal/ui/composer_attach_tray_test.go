@@ -124,7 +124,7 @@ func TestAttachTrayFileChipBadgeNameSizeAndCrossfade(t *testing.T) {
 	}
 
 	// 悬停普通胶囊：× 与文件大小在同一位置交叉淡入，宽度不变。
-	tt.Move(chipBefore.X+chipBefore.W/2, chipBefore.Y+chipBefore.H/2)
+	tt.MoveTo(ui.Point{X: chipBefore.X + chipBefore.W/2, Y: chipBefore.Y + chipBefore.H/2})
 	tt.Advance(DurFast + 20*time.Millisecond)
 	tt.Frame()
 	chipAfter, ok := tt.Find("附件 main.go")
@@ -136,7 +136,7 @@ func TestAttachTrayFileChipBadgeNameSizeAndCrossfade(t *testing.T) {
 	}
 
 	// 悬停失败胶囊：宽度不变，且 × 可点击移除。
-	tt.Move(errBefore.X+errBefore.W/2, errBefore.Y+errBefore.H/2)
+	tt.MoveTo(ui.Point{X: errBefore.X + errBefore.W/2, Y: errBefore.Y + errBefore.H/2})
 	tt.Advance(DurFast + 20*time.Millisecond)
 	tt.Frame()
 	errAfter, ok := tt.Find("附件 failed.go")

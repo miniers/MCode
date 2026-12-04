@@ -25,8 +25,8 @@ func TestShimmerTitleRepaintsWithoutRebuild(t *testing.T) {
 				})
 			}
 			tt := ui.NewTesterWith(view, 200, 100, ui.TesterOptions{
-				Preferences: ui.Preferences{ReduceMotion: reduced},
-				Now:         time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+				ReduceMotion: reduced,
+				Now:          time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 			})
 			tt.Frame()
 			beforeBuilds := builds
@@ -35,7 +35,7 @@ func TestShimmerTitleRepaintsWithoutRebuild(t *testing.T) {
 			if builds != beforeBuilds {
 				t.Fatalf("扫光重建了视图：%d -> %d", beforeBuilds, builds)
 			}
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("扫光请求了整窗帧")
 			}
 			changed := !bytes.Equal(before, tt.Image().Pix)

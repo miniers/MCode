@@ -276,7 +276,7 @@ func TestChatFindEnterWhileComposing(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			renderChatFindBar(s, "t1", 1, msgs, items)
+			renderChatFindBar(s, func() chatFindSnapshot { return chatFindSnapshot{threadID: "t1", rev: 1, messages: msgs, items: items} })
 		})
 	}, 600, 200)
 

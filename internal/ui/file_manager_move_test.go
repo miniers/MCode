@@ -98,12 +98,12 @@ func (c *moveOpsTestClient) FilesRename(ctx context.Context, threadID, oldPath, 
 
 func dragElementToPoint(tt *ui.Tester, from ui.Rect, tx, ty float32) {
 	x, y := from.X+from.W/2, from.Y+from.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	for step := 1; step <= 4; step++ {
 		fraction := float32(step) / 4
-		tt.Move(x+(tx-x)*fraction, y+(ty-y)*fraction)
+		tt.MoveTo(ui.Point{X: x + (tx-x)*fraction, Y: y + (ty-y)*fraction})
 	}
-	tt.Release(tx, ty)
+	tt.Release(ui.Point{X: tx, Y: ty})
 	tt.Frame()
 }
 
@@ -369,23 +369,24 @@ func TestFileTreeDragMoveRejected(t *testing.T) {
 
 	st := getFileManagerState(s)
 	fileManagerMu.Lock()
-	st.tree.outline.Open.Add("sub")
+	openSet := st.tree.open
 	fileManagerMu.Unlock()
+	openSet.Add("sub")
 	waitFor(t, tt, func() bool { return tt.HasText("sub") && tt.HasText("inner") })
 
 	from := mustFindRect(t, tt, "sub")
 	to := mustFindRect(t, tt, "inner")
 	x, y := from.X+from.W/2, from.Y+from.H/2
 	tx, ty := to.X+to.W/2, to.Y+to.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	for step := 1; step <= 4; step++ {
 		fraction := float32(step) / 4
-		tt.Move(x+(tx-x)*fraction, y+(ty-y)*fraction)
+		tt.MoveTo(ui.Point{X: x + (tx-x)*fraction, Y: y + (ty-y)*fraction})
 	}
 	if got := tt.Cursor(); got != style.CursorNotAllowed {
 		t.Fatalf("悬停在非法目录目标上时指针样式 = %v, want ui.CursorNotAllowed", got)
 	}
-	tt.Release(tx, ty)
+	tt.Release(ui.Point{X: tx, Y: ty})
 	tt.Frame()
 
 	if calls := renameOpCalls(fake); len(calls) != 0 {
@@ -418,9 +419,9 @@ func TestFileTreeDragHoverExpands(t *testing.T) {
 	to := mustFindRect(t, tt, "sub")
 	x, y := from.X+from.W/2, from.Y+from.H/2
 	tx, ty := to.X+to.W/2, to.Y+to.H/2
-	tt.Press(x, y)
-	tt.Move(x, y+6)
-	tt.Move(tx, ty)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: y + 6})
+	tt.MoveTo(ui.Point{X: tx, Y: ty})
 
 	tt.Advance(200 * time.Millisecond)
 	if tt.HasText("b.go") {
@@ -430,7 +431,7 @@ func TestFileTreeDragHoverExpands(t *testing.T) {
 	tt.Advance(450 * time.Millisecond)
 	waitFor(t, tt, func() bool { return tt.HasText("b.go") })
 
-	tt.Release(tx, ty)
+	tt.Release(ui.Point{X: tx, Y: ty})
 	waitFor(t, tt, func() bool { return len(renameOpCalls(fake)) == 1 })
 	waitFor(t, tt, func() bool {
 		st := getFileManagerState(s)
@@ -440,7 +441,7 @@ func TestFileTreeDragHoverExpands(t *testing.T) {
 	})
 
 	tt.Advance(DurSheet + time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("拖动及展开动画结束后不应继续请求下一帧")
 	}
 }

@@ -72,7 +72,7 @@ func TestSwarmEmptyPanelConsolidated(t *testing.T) {
 	s := &chatState{}
 	tester := ui.NewTester(func() {
 		ui.Column().Style(ui.Style{Width: 300, Height: 200}).Children(func() {
-			renderSwarmEmptyTeamPanel(s, swarmFloatFrame{leadID: leadID})
+			renderSwarmEmptyTeamPanel(s, ui.NewMemoFunc(func() swarmFloatFrame { return swarmFloatFrame{leadID: leadID} }, func(a, b swarmFloatFrame) bool { return a.leadID == b.leadID }))
 		})
 	}, 300, 200)
 	if !tester.HasText("暂无子代理") {

@@ -377,7 +377,7 @@ func TestQuestionCardActionChangesOnLastQuestion(t *testing.T) {
 	a := questionApproval()
 	s := newChatState(NewFakeClient())
 	tt := ui.NewTester(func() {
-		renderQuestionCard(s, a, false)
+		renderQuestionCard(s, a)
 	}, 1000, 700)
 	waitFor(t, tt, func() bool { return tt.HasText("选择实现方案") })
 	if !tt.HasText("下一题") || tt.HasText("提交") {
@@ -1103,7 +1103,7 @@ func newQuestionCardTester(t *testing.T, a Approval) *ui.Tester {
 	t.Helper()
 	s := newChatState(NewFakeClient())
 	return ui.NewTester(func() {
-		renderQuestionCard(s, a, false)
+		renderQuestionCard(s, a)
 	}, 1000, 700)
 }
 
@@ -1203,10 +1203,10 @@ func TestApprovalCardSurfaceBackground(t *testing.T) {
 		ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
 			ui.Row().Style(ui.Style{Gap: Space3}).Children(func() {
 				ui.Box().Key("surface-swatch").Style(ui.Style{Width: 12, Height: 12, Background: ThemeSurfaceCard()}).Label("surface-swatch")
-				ui.Box().Key("tint-swatch").Style(ui.Style{Width: 12, Height: 12, Background: ThemeWarning().Alpha(0.08).Over(ThemeSurface())}).
+				ui.Box().Key("tint-swatch").Style(ui.Style{Width: style.Px(12), Height: style.Px(12), Background: ThemeSurface().Mix(ThemeWarning(), 0.08)}).
 					Label("tint-swatch")
 			})
-			renderTypedApprovalCard(nil, appr, false, IconTerminal(), func() {
+			renderTypedApprovalCard(nil, appr, IconTerminal(), func() {
 				renderApprovalCode("approval-detail-"+appr.RequestID, appr.Detail)
 			})
 		})
@@ -1303,6 +1303,7 @@ func TestUIReview4_DeliveryErrorUsesDangerTone(t *testing.T) {
 	for _, tc := range cards {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newChatState(NewFakeClient())
+			s.approvals = []Approval{tc.appr}
 			tt := ui.NewTester(func() {
 				cardBg := ThemeSurfaceCard()
 				switch tc.appr.Kind {
@@ -1314,7 +1315,7 @@ func TestUIReview4_DeliveryErrorUsesDangerTone(t *testing.T) {
 						Banner(BannerProps{Key: "ref-danger", Tone: ToneDanger, Text: "ref-danger"})
 						Banner(BannerProps{Key: "ref-warning", Tone: ToneWarning, Text: "ref-warning"})
 					})
-					renderApprovalCard(s, tc.appr, false)
+					renderApprovalCard(s, tc.appr.RequestID)
 				})
 			}, 720, 480)
 
@@ -1375,10 +1376,11 @@ func TestUIReview4_NarrowLayoutAndRespondingLock(t *testing.T) {
 		Detail:    "diff",
 		Options:   allowDenyOptions(),
 	}
+	s.approvals = []Approval{plan, fileAppr}
 	ttNarrow := ui.NewTester(func() {
 		ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3, Padding: style.Pad(Space2)}).Children(func() {
-			renderApprovalCard(s, plan, false)
-			renderApprovalCard(s, fileAppr, false)
+			renderApprovalCard(s, plan.RequestID)
+			renderApprovalCard(s, fileAppr.RequestID)
 		})
 	}, 320, 600)
 	waitFor(t, ttNarrow, func() bool {
@@ -1407,8 +1409,9 @@ func TestUIReview4_NarrowLayoutAndRespondingLock(t *testing.T) {
 		}},
 	}
 	sLock := newChatState(NewFakeClient())
+	sLock.respondingApproval = 1
 	ttLock := ui.NewTester(func() {
-		renderQuestionCard(sLock, qAppr, true)
+		renderQuestionCard(sLock, qAppr)
 	}, 720, 480)
 	waitFor(t, ttLock, func() bool { return ttLock.HasText("锁定测试") })
 
@@ -1557,16 +1560,17 @@ func TestApprovalRiskGrading(t *testing.T) {
 		Detail:    "ls -la",
 		Options:   allowDenyOptions(),
 	}
+	s.approvals = []Approval{highAppr, netAppr, fileAppr, roAppr}
 	tt := ui.NewTester(func() {
 		ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
 			ui.Row().Style(ui.Style{Gap: Space3}).Children(func() {
 				ui.Box().Key("danger-swatch").Style(ui.Style{Width: 12, Height: 12, Background: ThemeDanger()}).Label("danger-swatch")
 				ui.Box().Key("warning-swatch").Style(ui.Style{Width: 12, Height: 12, Background: ThemeWarning()}).Label("warning-swatch")
 			})
-			renderApprovalCard(s, highAppr, false)
-			renderApprovalCard(s, netAppr, false)
-			renderApprovalCard(s, fileAppr, false)
-			renderApprovalCard(s, roAppr, false)
+			renderApprovalCard(s, highAppr.RequestID)
+			renderApprovalCard(s, netAppr.RequestID)
+			renderApprovalCard(s, fileAppr.RequestID)
+			renderApprovalCard(s, roAppr.RequestID)
 		})
 	}, 720, 900)
 
@@ -1897,7 +1901,7 @@ func TestQuestionSingleAutoAdvanceAndFocusComposer(t *testing.T) {
 	s5.approvals = []Approval{focusAppr}
 	s5.mu.Unlock()
 	tt5 := ui.NewTester(func() {
-		renderQuestionCard(s5, focusAppr, false)
+		renderQuestionCard(s5, focusAppr)
 	}, 720, 480)
 	waitFor(t, tt5, func() bool { return tt5.HasText("补充要求") })
 	if err := tt5.Click("甲"); err != nil {
@@ -1924,7 +1928,7 @@ func TestQuestionBodyShowsPromptOnly(t *testing.T) {
 	show := func(id string, q ApprovalQuestion) *ui.Tester {
 		a := Approval{ThreadID: "t1", RequestID: id, Kind: ApprovalKindQuestion, Questions: []ApprovalQuestion{q}}
 		s := newChatState(NewFakeClient())
-		tt := ui.NewTester(func() { renderQuestionCard(s, a, false) }, 720, 480)
+		tt := ui.NewTester(func() { renderQuestionCard(s, a) }, 720, 480)
 		tt.Frame()
 		return tt
 	}
@@ -1956,8 +1960,8 @@ func compactQuestionTester(t *testing.T, a Approval, reduced bool) (*chatState, 
 	setAppReduceMotion(t, reduced)
 	s := newChatState(NewFakeClient())
 	tt := ui.NewTesterWith(func() {
-		renderQuestionCard(s, a, false)
-	}, 720, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+		renderQuestionCard(s, a)
+	}, 720, 520, ui.TesterOptions{ReduceMotion: reduced})
 	return s, tt
 }
 
@@ -2154,21 +2158,21 @@ func TestQuestionCardCompactStaticFrameAfterAnimations(t *testing.T) {
 			}
 			_, tt := compactQuestionTester(t, a, reduced)
 			tt.Advance(time.Second)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("初始动画结束后界面静止，不应再请求下一帧")
 			}
 
 			if err := tt.Click("子项甲"); err != nil {
 				t.Fatal(err)
 			}
-			if reduced && tt.FramePending() {
+			if reduced && tt.FrameRequested() {
 				t.Fatal("减少动效时勾选应直接到终点")
 			}
-			if !reduced && !tt.FramePending() {
+			if !reduced && !tt.FrameRequested() {
 				t.Fatal("普通模式勾选应有 140ms 过渡")
 			}
 			tt.Advance(time.Second)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("勾选动画结束后不应再请求下一帧")
 			}
 
@@ -2176,14 +2180,14 @@ func TestQuestionCardCompactStaticFrameAfterAnimations(t *testing.T) {
 			if err := tt.Click("第 2 题：第二问"); err != nil {
 				t.Fatal(err)
 			}
-			if reduced && tt.FramePending() {
+			if reduced && tt.FrameRequested() {
 				t.Fatal("减少动效时换题应直接到终点")
 			}
-			if !reduced && !tt.FramePending() {
+			if !reduced && !tt.FrameRequested() {
 				t.Fatal("普通模式换题应有 200ms 过渡")
 			}
 			tt.Advance(time.Second)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("换题动画结束后不应再请求下一帧")
 			}
 			if !tt.HasText("第二问") {
@@ -2215,6 +2219,7 @@ func TestQuestionProgressPickerTriggerWidth(t *testing.T) {
 	s.mu.Lock()
 	s.questionDraftFor(a).current = 9
 	s.mu.Unlock()
+	s.invalidate()
 	tt.Advance(time.Second)
 	trigger, ok := tt.Find("第 10 题，共 12 题")
 	if !ok {
@@ -2239,6 +2244,7 @@ func TestQuestionProgressPickerTriggerText(t *testing.T) {
 	s.mu.Lock()
 	s.questionDraftFor(a).current = 1
 	s.mu.Unlock()
+	s.invalidate()
 	tt.Advance(time.Second)
 	if !tt.HasText("2/5") {
 		t.Fatalf("触发器应显示 2/5：%q", tt.Texts())
@@ -2291,10 +2297,9 @@ func TestQuestionProgressPickerJumpKeepsSelection(t *testing.T) {
 func TestQuestionProgressPickerDisabledWhileResponding(t *testing.T) {
 	a := questionPickerApproval("r-picker-busy", 5, "")
 	s := newChatState(NewFakeClient())
-	responding := false
-	tt := ui.NewTester(func() { renderQuestionCard(s, a, responding) }, 720, 520)
+	tt := ui.NewTester(func() { renderQuestionCard(s, a) }, 720, 520)
 	tt.Advance(time.Second)
-	if info, ok := tt.Access("第 1 题，共 5 题"); !ok || info.Disabled {
+	if info, ok := tt.AccessNamed("第 1 题，共 5 题"); !ok || info.Disabled {
 		t.Fatalf("空闲时触发器应可点：%+v 存在=%v", info, ok)
 	}
 
@@ -2302,10 +2307,13 @@ func TestQuestionProgressPickerDisabledWhileResponding(t *testing.T) {
 	if _, ok := tt.Find("第 2 题：题目2"); !ok {
 		t.Fatalf("浮层应已展开：%q", tt.Texts())
 	}
-	responding = true
+	s.mu.Lock()
+	s.respondingApproval = 1
+	s.mu.Unlock()
+	s.invalidate()
 	tt.Frame()
 	tt.Advance(time.Second)
-	if info, ok := tt.Access("第 1 题，共 5 题"); !ok || !info.Disabled {
+	if info, ok := tt.AccessNamed("第 1 题，共 5 题"); !ok || !info.Disabled {
 		t.Fatalf("提交中触发器应禁用：%+v 存在=%v", info, ok)
 	}
 	if _, ok := tt.Find("第 2 题：题目2"); ok {
@@ -2353,21 +2361,21 @@ func TestQuestionProgressPickerStaticFrame(t *testing.T) {
 			a := questionPickerApproval("r-picker-motion", 5, "")
 			_, tt := compactQuestionTester(t, a, reduced)
 			tt.Advance(time.Second)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("初始动画结束后界面静止，不应再请求下一帧")
 			}
 
 			if err := tt.Click("第 1 题，共 5 题"); err != nil {
 				t.Fatal(err)
 			}
-			if reduced && tt.FramePending() {
+			if reduced && tt.FrameRequested() {
 				t.Fatal("减少动效时展开浮层应直接到终点")
 			}
-			if !reduced && !tt.FramePending() {
+			if !reduced && !tt.FrameRequested() {
 				t.Fatal("普通模式展开浮层应有过渡")
 			}
 			tt.Advance(time.Second)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("展开动画结束后不应再请求下一帧")
 			}
 
@@ -2375,7 +2383,7 @@ func TestQuestionProgressPickerStaticFrame(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Advance(time.Second)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("跳题与收起动画结束后不应再请求下一帧")
 			}
 			if _, ok := tt.Find("第 4 题：题目4"); ok {

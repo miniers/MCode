@@ -185,21 +185,22 @@ func hoverAttentionItem(t *testing.T, tt *ui.Tester, label string) {
 	if !ok {
 		t.Fatalf("找不到条目 %s", label)
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	waitFor(t, tt, func() bool { return tt.HasText("标记已处理") })
 }
 
 func TestAttentionInboxRowActions(t *testing.T) {
+	setAppReduceMotion(t, true)
 	s := &chatState{client: newAttentionFakeClient()}
 	item := attentionItem("a", "thread_failed", "thread", "t1", "测试事项", time.Minute)
-	tt := ui.NewTesterWith(func() { renderAttentionInboxItem(s, item) }, 500, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.Move(490, 190)
+	tt := ui.NewTesterWith(func() { renderAttentionInboxItem(s, item) }, 500, 200, ui.TesterOptions{ReduceMotion: true})
+	tt.MoveTo(ui.Point{X: 490, Y: 190})
 	tt.Frame()
 	if tt.HasText("标记已处理") {
 		t.Fatal("未悬停时显示操作")
 	}
 	hoverAttentionItem(t, tt, "待处理事项 测试事项")
-	tt.Move(490, 190)
+	tt.MoveTo(ui.Point{X: 490, Y: 190})
 	tt.Frame()
 	if tt.HasText("标记已处理") {
 		t.Fatal("离开后仍显示操作")
@@ -209,20 +210,21 @@ func TestAttentionInboxRowActions(t *testing.T) {
 }
 
 func TestAttentionInboxReducedMotionRemoval(t *testing.T) {
+	setAppReduceMotion(t, true)
 	s := &chatState{client: newAttentionFakeClient()}
 	item := attentionItem("a", "thread_failed", "thread", "t1", "测试事项", time.Minute)
-	visible := true
+	visible := ui.NewSignal(true)
 	tt := ui.NewTesterWith(func() {
 		ui.Column().Key("attention-test-list").Children(func() {
-			if visible {
+			ui.Show(visible, func() {
 				renderAttentionInboxItem(s, item)
-			}
+			})
 		})
-	}, 500, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, 500, 200, ui.TesterOptions{ReduceMotion: true})
 	tt.Frame()
-	visible = false
+	visible.Set(false)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("减少动效时移除条目不应请求后续帧")
 	}
 }
@@ -770,7 +772,7 @@ func TestAttentionInboxHoverShortcutHint(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	tt.Move(990, 690)
+	tt.MoveTo(ui.Point{X: 990, Y: 690})
 	waitFor(t, tt, func() bool { return tt.HasText("待你处理 1 条") })
 	if tt.HasText(shortcut) {
 		t.Fatalf("未悬停时不应显示快捷键提示，当前文本: %q", tt.Texts())
@@ -780,19 +782,20 @@ func TestAttentionInboxHoverShortcutHint(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到侧栏收件箱入口")
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	waitFor(t, tt, func() bool { return tt.HasText(shortcut) })
 
-	tt.Move(990, 690)
+	tt.MoveTo(ui.Point{X: 990, Y: 690})
 	waitFor(t, tt, func() bool { return !tt.HasText(shortcut) })
 
+	setAppReduceMotion(t, true)
 	s := &chatState{client: newAttentionFakeClient()}
 	st := getAttentionInboxState(s)
 	st.loaded = true
 	pt := ui.NewTesterWith(func() {
 		renderAttentionInboxPopover(s)
-	}, 450, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	pt.Move(440, 290)
+	}, 450, 300, ui.TesterOptions{ReduceMotion: true})
+	pt.MoveTo(ui.Point{X: 440, Y: 290})
 	pt.Frame()
 	if pt.HasText(shortcut) {
 		t.Fatalf("浮层标题行未悬停时不应显示快捷键提示，当前文本: %q", pt.Texts())
@@ -801,9 +804,9 @@ func TestAttentionInboxHoverShortcutHint(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到浮层标题行")
 	}
-	pt.Move(hr.X+hr.W/2, hr.Y+hr.H/2)
+	pt.MoveTo(ui.Point{X: hr.X + hr.W/2, Y: hr.Y + hr.H/2})
 	waitFor(t, pt, func() bool { return pt.HasText(shortcut) })
-	pt.Move(440, 290)
+	pt.MoveTo(ui.Point{X: 440, Y: 290})
 	pt.Frame()
 	if pt.HasText(shortcut) {
 		t.Fatalf("移出浮层标题行后应隐藏快捷键提示，当前文本: %q", pt.Texts())

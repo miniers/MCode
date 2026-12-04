@@ -367,28 +367,22 @@ func renderEffortSignal(key string, props EffortSliderCardProps) {
 	colors := effortTitleGradient(props)
 
 	row := ui.Row().Key(key).Style(ui.Style{Height: style.Px(IconSM), Gap: Space0, Align: style.End})
-	progress := float32(filled)
-	if !reduceMotion() {
-		// TODO(mygo 1.0): .AnimateWith is not in 1.0: see docs/ui/migration.md
-		progress = row.AnimateWith(key+"/progress", float32(filled), animateDuration(effortSignalDuration), ui.EaseOut)
-	}
+	progress := motionAnimateTo(func() float32 { return float32(filled) }, effortSignalDuration, ui.EaseOut)
 	row.Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i := 0; i < n; i++ {
-			// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-			bar := ui.Box().Key(fmt.Sprintf("%s/bar-%d", key, i)).
-				Style(ui.Style{Width: 3, Height: style.Px(
-					heights[i]), Radius: RadiusXS}).
-				Transition(motionFeedback())
-			if progress >= float32(i)+0.5 {
-				col := effortSignalThemeColor(effortSignalSampleColor(colors, i, n))
-				// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				bar.Background(col).Border(1, col)
-			} else {
-				// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				bar.Border(1, ThemeSecondaryText().Alpha(0.4))
-			}
+			idx := i
+			ui.Box().Key(fmt.Sprintf("%s/bar-%d", key, idx)).
+				Style(func() ui.Style {
+					st := ui.Style{Width: 3, Height: style.Px(heights[idx]), Radius: RadiusXS, BorderWidth: 1}.With(motionFeedback())
+					if progress.Get() >= float32(idx)+0.5 {
+						col := effortSignalThemeColor(effortSignalSampleColor(colors, idx, n))
+						st.Background = col
+						st.BorderColor = col
+					} else {
+						st.BorderColor = ThemeSecondaryText().Alpha(0.4)
+					}
+					return st
+				})
 		}
 	})
 }

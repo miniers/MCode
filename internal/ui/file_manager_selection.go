@@ -1,21 +1,15 @@
 package mcodeui
 
-import (
-	"strings"
+import "strings"
 
-	"github.com/egoist/mygo/ui"
-)
-
-// TODO(mygo 1.0): ui.OutlineState is not in 1.0: see docs/ui/migration.md
-// TODO(mygo 1.0): ui.Selection is not in 1.0: see docs/ui/migration.md
-// fileTreeActiveViewsLocked 返回当前视图（普通树或只看改动）的 Outline、选区、焦点下标与条目映射。
+// fileTreeActiveEntriesLocked 返回当前视图（普通树或只看改动）的条目映射。
 // 调用方持 fileManagerMu。
-func fileTreeActiveViewsLocked(tree *fileTreeState) (*ui.OutlineState[string], *ui.Selection[string], *int, map[string]FileEntry) {
+func fileTreeActiveEntriesLocked(tree *fileTreeState) map[string]FileEntry {
 	if tree.onlyChanged {
 		_, _, entries := fileTreeChangedRowsLocked(tree)
-		return fileTreeChangedOutlineLocked(tree), &tree.changedSelection, &tree.changedSelected, entries
+		return entries
 	}
-	return &tree.outline, &tree.selection, &tree.selected, tree.entries
+	return tree.entries
 }
 
 // fileTreeEntryProtectedLocked 判断 path 本身或其任一祖先目录是否受保护。
@@ -50,13 +44,13 @@ func fileTreeSelectionSnapshotLocked(tree *fileTreeState) (entries []FileEntry, 
 	if tree == nil {
 		return nil, false
 	}
-	outline, selection, _, entryMap := fileTreeActiveViewsLocked(tree)
-	if selection.Len() == 0 {
+	selection, _, _ := fileTreeActiveSelectionLocked(tree)
+	entryMap := fileTreeActiveEntriesLocked(tree)
+	if selection.PeekLen() == 0 {
 		return nil, false
 	}
-	for row := 0; row < outline.Rows(); row++ {
-		path := outline.Item(row)
-		if !selection.Has(path) {
+	for _, path := range fileTreeVisiblePathsLocked(tree) {
+		if !selection.PeekHas(path) {
 			continue
 		}
 		entry, ok := entryMap[path]
@@ -92,17 +86,20 @@ func fileTreeSelectionBarStatsLocked(tree *fileTreeState) (count int, totalSize 
 	if tree == nil {
 		return 0, 0, false, false
 	}
-	selection := &tree.selection
+	selection := tree.selection
 	entries := tree.entries
 	if tree.onlyChanged {
-		selection = &tree.changedSelection
+		selection = tree.changedSelection
 		if tree.changedCacheOK {
 			entries = tree.changedEntries
 		} else {
 			_, _, entries = fileTreeChangedRowsLocked(tree)
 		}
 	}
-	for path := range selection.All() {
+	if selection == nil {
+		return 0, 0, false, false
+	}
+	for _, path := range selection.PeekKeys() {
 		entry, ok := entries[path]
 		if !ok {
 			continue
@@ -128,11 +125,12 @@ func (s *chatState) fileTreeSelectAll() {
 	}
 	fileManagerMu.Lock()
 	tree := ensureFileTreeLocked(st)
-	outline, selection, selected, entries := fileTreeActiveViewsLocked(tree)
+	selection, selectedKey, selected := fileTreeActiveSelectionLocked(tree)
+	entries := fileTreeActiveEntriesLocked(tree)
+	visible := fileTreeVisiblePathsLocked(tree)
 	selection.Clear()
 	firstIdx := -1
-	for row := 0; row < outline.Rows(); row++ {
-		path := outline.Item(row)
+	for row, path := range visible {
 		if fileTreeEntryProtectedLocked(tree, entries, path) {
 			continue
 		}
@@ -141,8 +139,11 @@ func (s *chatState) fileTreeSelectAll() {
 			firstIdx = row
 		}
 	}
-	if (*selected < 0 || *selected >= outline.Rows()) && firstIdx >= 0 {
+	if (*selected < 0 || *selected >= len(visible)) && firstIdx >= 0 {
 		*selected = firstIdx
+		if selectedKey != nil {
+			selectedKey.Set(visible[firstIdx])
+		}
 	}
 	fileManagerMu.Unlock()
 	s.invalidate()
@@ -156,12 +157,22 @@ func (s *chatState) fileTreeCollapseSelection() {
 	}
 	fileManagerMu.Lock()
 	tree := ensureFileTreeLocked(st)
-	outline, selection, selected, _ := fileTreeActiveViewsLocked(tree)
+	selection, selectedKey, selected := fileTreeActiveSelectionLocked(tree)
+	visible := fileTreeVisiblePathsLocked(tree)
 	selection.Clear()
-	if *selected >= 0 && *selected < outline.Rows() {
-		selection.Add(outline.Item(*selected))
+	if *selected >= 0 && *selected < len(visible) {
+		selection.Add(visible[*selected])
+		if selectedKey != nil {
+			selectedKey.Set(visible[*selected])
+		}
+	} else if key := ""; selectedKey != nil && selectedKey.Peek() != "" {
+		key = selectedKey.Peek()
+		selection.Add(key)
 	} else {
 		*selected = -1
+		if selectedKey != nil {
+			selectedKey.Set("")
+		}
 	}
 	fileManagerMu.Unlock()
 	s.invalidate()
@@ -172,15 +183,24 @@ func fileTreeFocusedPathLocked(tree *fileTreeState) (string, FileEntry, bool) {
 	if tree == nil {
 		return "", FileEntry{}, false
 	}
-	outline, selection, selected, entries := fileTreeActiveViewsLocked(tree)
-	if *selected >= 0 && *selected < outline.Rows() {
-		path := outline.Item(*selected)
+	selection, selectedKey, selected := fileTreeActiveSelectionLocked(tree)
+	entries := fileTreeActiveEntriesLocked(tree)
+	visible := fileTreeVisiblePathsLocked(tree)
+	if selectedKey != nil {
+		if path := selectedKey.Peek(); path != "" {
+			if entry, ok := entries[path]; ok {
+				return path, entry, true
+			}
+		}
+	}
+	if *selected >= 0 && *selected < len(visible) {
+		path := visible[*selected]
 		if entry, ok := entries[path]; ok {
 			return path, entry, true
 		}
 	}
-	if selection.Len() == 1 {
-		for path := range selection.All() {
+	if selection.PeekLen() == 1 {
+		for _, path := range selection.PeekKeys() {
 			if entry, ok := entries[path]; ok {
 				return path, entry, true
 			}
@@ -203,10 +223,10 @@ func fileTreeSelectionDragReference(s *chatState, threadID string) (fileTreeDrag
 		return payload, false
 	}
 	tree := ensureFileTreeLocked(st)
-	outline, selection, _, entries := fileTreeActiveViewsLocked(tree)
-	for row := 0; row < outline.Rows(); row++ {
-		path := outline.Item(row)
-		if selection.Has(path) && fileTreeEntrySelectableLocked(tree, entries, path) {
+	selection, _, _ := fileTreeActiveSelectionLocked(tree)
+	entries := fileTreeActiveEntriesLocked(tree)
+	for _, path := range fileTreeVisiblePathsLocked(tree) {
+		if selection.PeekHas(path) && fileTreeEntrySelectableLocked(tree, entries, path) {
 			payload.Paths = append(payload.Paths, path)
 		}
 	}
@@ -224,10 +244,10 @@ func fileTreeSelectionPaths(s *chatState) (allPaths []string, actionablePaths []
 	if st.tree == nil {
 		return nil, nil, false
 	}
-	outline, selection, _, entries := fileTreeActiveViewsLocked(st.tree)
-	for row := 0; row < outline.Rows(); row++ {
-		path := outline.Item(row)
-		if !selection.Has(path) {
+	selection, _, _ := fileTreeActiveSelectionLocked(st.tree)
+	entries := fileTreeActiveEntriesLocked(st.tree)
+	for _, path := range fileTreeVisiblePathsLocked(st.tree) {
+		if !selection.PeekHas(path) {
 			continue
 		}
 		allPaths = append(allPaths, path)
@@ -285,8 +305,8 @@ func fileTreeSelectionContainsLocked(st *fileManagerState, path string) bool {
 	if st == nil || st.tree == nil || st.query != "" || path == "" {
 		return false
 	}
-	_, selection, _, _ := fileTreeActiveViewsLocked(st.tree)
-	return selection.Len() >= 2 && selection.Has(path)
+	selection, _, _ := fileTreeActiveSelectionLocked(st.tree)
+	return selection.PeekLen() >= 2 && selection.PeekHas(path)
 }
 
 // fileManagerJoinClipboardPaths 用换行符拼接多条路径。

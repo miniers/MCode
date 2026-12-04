@@ -10,19 +10,22 @@ import (
 
 func setAppReduceMotion(t *testing.T, value bool) {
 	t.Helper()
-	previous := appReduceMotion.Swap(value)
-	t.Cleanup(func() { appReduceMotion.Store(previous) })
+	previous := reduceMotionPeek()
+	storeReduceMotion(value)
+	t.Cleanup(func() { storeReduceMotion(previous) })
 }
 
 func TestReduceMotionUsesAppPreference(t *testing.T) {
 	setAppReduceMotion(t, false)
 	var reduced bool
-	tt := ui.NewTesterWith(func() { reduced = reduceMotion() }, 100, 100,
-		ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(func() {
+		ui.Effect(func() { reduced = reduceMotion() })
+	}, 100, 100,
+		ui.TesterOptions{ReduceMotion: true})
 	if reduced {
 		t.Fatal("系统偏好不应覆盖应用开关")
 	}
-	appReduceMotion.Store(true)
+	storeReduceMotion(true)
 	tt.Frame()
 	if !reduced {
 		t.Fatal("应用减少动效开关应生效")
@@ -82,12 +85,14 @@ func TestMotionTokens_OrderedAndBounded(t *testing.T) {
 func TestStaggerDelayForReduceMotion(t *testing.T) {
 	var normalFirst, normalThird, reducedThird time.Duration
 	tt := ui.NewTester(func() {
-		if reduceMotion() {
-			reducedThird = staggerDelayFor(3, staggerStep)
-			return
-		}
-		normalFirst = staggerDelayFor(0, staggerStep)
-		normalThird = staggerDelayFor(3, staggerStep)
+		ui.Effect(func() {
+			if reduceMotion() {
+				reducedThird = staggerDelayFor(3, staggerStep)
+				return
+			}
+			normalFirst = staggerDelayFor(0, staggerStep)
+			normalThird = staggerDelayFor(3, staggerStep)
+		})
 	}, 100, 100)
 	tt.SetPreferences(ui.Preferences{TextScale: 1})
 	if normalFirst != 0 {
@@ -107,11 +112,13 @@ func TestStaggerDelayForReduceMotion(t *testing.T) {
 func TestAnimateDurationReduceMotion(t *testing.T) {
 	var normal, reduced time.Duration
 	tt := ui.NewTester(func() {
-		if reduceMotion() {
-			reduced = animateDuration(motionUnfold)
-			return
-		}
-		normal = animateDuration(motionUnfold)
+		ui.Effect(func() {
+			if reduceMotion() {
+				reduced = animateDuration(motionUnfold)
+				return
+			}
+			normal = animateDuration(motionUnfold)
+		})
 	}, 100, 100)
 	tt.SetPreferences(ui.Preferences{TextScale: 1})
 	if normal != motionUnfold {
@@ -125,10 +132,8 @@ func TestAnimateDurationReduceMotion(t *testing.T) {
 }
 
 // 折叠内容展开后可见、展开途中有中间高度、收起完成后不再渲染。
-// 外部变量改变后必须先 Frame() 触发重建：Advance 只在视图请求了帧（有动画或定时器）时才出帧，
-// 光改外部状态不会让视图重画。
 func TestMotionUnfoldBodyExpandsAndCollapses(t *testing.T) {
-	open := false
+	open := ui.NewSignal(false)
 	tt := ui.NewTester(func() {
 		ui.Column().Key("unfold-shell").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
 			motionUnfoldBody("unfold-test", open, func() {
@@ -141,7 +146,7 @@ func TestMotionUnfoldBodyExpandsAndCollapses(t *testing.T) {
 		t.Fatal("收起状态下不应渲染折叠内容")
 	}
 
-	open = true
+	open.Set(true)
 	tt.Frame()
 	if _, ok := tt.Find("折叠内容"); !ok {
 		t.Fatalf("展开开始后应建好折叠内容节点，texts: %q", tt.Texts())
@@ -163,7 +168,7 @@ func TestMotionUnfoldBodyExpandsAndCollapses(t *testing.T) {
 		t.Fatalf("展开途中高度应小于完整高度，got 途中 %v / 完整 %v", mid.H, full.H)
 	}
 
-	open = false
+	open.Set(false)
 	tt.Frame()
 	tt.Advance(motionUnfold + 40*time.Millisecond)
 	if _, ok := tt.Find("折叠内容"); ok {

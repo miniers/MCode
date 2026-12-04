@@ -166,7 +166,7 @@ func TestReviewCardsCollapsedByDefault(t *testing.T) {
 	}
 	tt.Advance(DurSlow)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("开合动画结束后仍在请求下一帧")
 	}
 }

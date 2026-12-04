@@ -71,7 +71,7 @@ func TestAvatarGradientAndIconScale(t *testing.T) {
 	if r, ok := textTester.Find("渐变文字头像"); !ok || r.W != 40 || r.H != 40 {
 		t.Errorf("渐变文字头像尺寸 = %v，存在 = %v", r, ok)
 	}
-	if textTester.FramePending() {
+	if textTester.FrameRequested() {
 		t.Error("渐变头像应为静态绘制，不应触发下一帧动画")
 	}
 
@@ -93,7 +93,7 @@ func TestAvatarGradientAndIconScale(t *testing.T) {
 	if r, ok := iconTester.Find("渐变图标头像"); !ok || r.W != 36 || r.H != 36 {
 		t.Errorf("渐变图标头像尺寸 = %v，存在 = %v", r, ok)
 	}
-	if iconTester.FramePending() {
+	if iconTester.FrameRequested() {
 		t.Error("渐变图标头像应为静态绘制，不应触发下一帧动画")
 	}
 }

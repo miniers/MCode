@@ -67,6 +67,7 @@ type TrayQuotaPanel struct {
 	lastErr string
 
 	panel trayFlyoutWindow
+	rev   uiRev
 
 	ticker   *time.Ticker
 	stopCh   chan struct{}
@@ -198,6 +199,7 @@ func (p *TrayQuotaPanel) Close() {
 
 func (p *TrayQuotaPanel) invalidatePanel() {
 	trayPanelRunOnMain(func() {
+		p.rev.bump()
 		p.mu.Lock()
 		panel := p.panel
 		p.mu.Unlock()
@@ -313,6 +315,7 @@ func (p *TrayQuotaPanel) Refresh(force bool) {
 			if p.opts.OnSummary != nil {
 				p.opts.OnSummary(summary)
 			}
+			p.rev.bump()
 			p.mu.Lock()
 			panel := p.panel
 			p.mu.Unlock()
@@ -858,18 +861,23 @@ func buildTrayQuotaModel(groups []TrayQuotaGroup, refreshedAt, now time.Time, lo
 
 func (p *TrayQuotaPanel) renderView() {
 	applyAppTheme()
-	p.mu.Lock()
-	groups := make([]TrayQuotaGroup, len(p.groups))
-	copy(groups, p.groups)
-	refreshedAt := p.refreshedAt
-	loading := p.loading || p.agyRefreshing
-	lastErr := p.lastErr
-	p.mu.Unlock()
+	c := ui.Current()
+	c.Root().Style(ui.Style{Background: trayPanelRootBackground(runtime.GOOS)})
+	ui.Dynamic(func() {
+		p.rev.track()
+		p.mu.Lock()
+		groups := make([]TrayQuotaGroup, len(p.groups))
+		copy(groups, p.groups)
+		refreshedAt := p.refreshedAt
+		loading := p.loading || p.agyRefreshing
+		lastErr := p.lastErr
+		p.mu.Unlock()
 
-	now := time.Now()
-	m := buildTrayQuotaModel(groups, refreshedAt, now, loading)
-	m.StaleNote = lastErr
-	p.renderModelView(m)
+		now := time.Now()
+		m := buildTrayQuotaModel(groups, refreshedAt, now, loading)
+		m.StaleNote = lastErr
+		p.renderModelView(m)
+	})
 }
 
 func trayPanelRootBackground(goos string) s.Color {
@@ -881,7 +889,6 @@ func trayPanelRootBackground(goos string) s.Color {
 
 func renderTrayQuotaRefreshSpin() {
 	color := ThemeSecondaryText()
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if reduceMotion() {
 		ui.Icon(IconRefreshCw()).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: color})
 		return
@@ -889,17 +896,14 @@ func renderTrayQuotaRefreshSpin() {
 	ui.Box().Key("tray-quota-refresh-spin").Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM)}).Draw(func(p *ui.Painter, r ui.Rect) {
 		const period = 900
 		angle := float32(p.Now().UnixMilli()%period) / float32(period) * 360
-		p.Transform(ui.Rotation(angle), r.X+r.W/2, r.Y+r.H/2, func() {
+		p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
 			p.Icon(IconRefreshCw(), r, color)
 		})
-		p.After(33 * time.Millisecond)
+		p.AnimationFrameRate(30)
 	})
 }
 
 func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
-	c := ui.Current()
-	c.Root().Style(ui.Style{Background: trayPanelRootBackground(runtime.GOOS)})
-
 	ui.Column().Key("tray-quota-panel-root").
 		Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(
 			Space4, 0), Gap: Space3}).
@@ -914,7 +918,6 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 
 					ui.Spacer()
 
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if m.UpdatedText != "" {
 						textColor := ThemeSecondaryText()
 						if m.IsStale {
@@ -925,7 +928,6 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 					}
 
 					refreshLabel := locale.T("miscQuotaRefresh")
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if m.Loading {
 						ui.ButtonBase().Key("tray-quota-refresh-btn").
 							Style(ui.Style{Width: s.Px(Space7), Height: s.Px(Space7), Radius: RadiusSM, Align: s.Center, Justify: s.Center}).
@@ -961,7 +963,6 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 				})
 
 			// 上次刷新失败时保留旧数据，这里用次要文字提示数据不是最新的
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if m.StaleNote != "" {
 				ui.Text(m.StaleNote).
 					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), Padding: s.Pad(
@@ -973,7 +974,6 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 			ui.ScrollView().Key("tray-quota-scroll").
 				Style(ui.Style{Grow: 1, Width: s.Fill}).
 				Children(func() {
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if len(m.Groups) == 0 {
 						ui.Row().Key("tray-quota-empty").
 							Style(ui.Style{Width: s.Fill, Padding: s.Pad(

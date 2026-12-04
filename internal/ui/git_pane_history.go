@@ -1372,8 +1372,7 @@ func renderGitHistoryDialog(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 		kind := kindSig.Get()
 		sha := shaSig.Get()
 		if kind == "" {
-			// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移
-			RenderConfirmDialog(ConfirmDialog{Key: "git-history-dialog", Open: false})
+			RenderConfirmDialog(ConfirmDialog{Key: "git-history-dialog"})
 			return
 		}
 		short := gitHistoryShortSHA(sha)
@@ -1420,10 +1419,10 @@ func renderGitHistoryDialog(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 		}
 		if op != nil {
 			disabled, tip := gitHistoryWriteBlocked(s, ps, h, true)
-			// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移
+			confirmOpen := ui.NewSignal(true)
 			RenderConfirmDialog(ConfirmDialog{
 				Key:             "git-history-dialog",
-				Open:            true,
+				Open:            confirmOpen,
 				Tone:            confirmTone,
 				Title:           confirmTitle,
 				ConfirmLabel:    confirmLabel,
@@ -1432,10 +1431,14 @@ func renderGitHistoryDialog(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 				ConfirmDisabled: disabled,
 				ConfirmTooltip:  tip,
 				OnConfirm: func() {
+					confirmOpen.Set(false)
 					close()
 					h.write(ps, client, true, toast, op)
 				},
-				OnCancel: close,
+				OnCancel: func() {
+					confirmOpen.Set(false)
+					close()
+				},
 			})
 			return
 		}

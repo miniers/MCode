@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"mcode/internal/git"
 	"mcode/internal/locale"
 )
 
@@ -80,31 +81,101 @@ func renderTaskDetail(s *chatState, ks *kanbanState) {
 	})
 }
 
-func renderTaskDetailContent(s *chatState, ks *kanbanState) {
-	c := ui.Current()
+func kanbanDetailTaskSnapshot(s *chatState, ks *kanbanState) (taskID, threadID string, revision int, tab string, loading bool, detailErr, diffErr string, messages []Message, detailReview *changeReviewState, files []git.FileDiff, truncated, conflict, boardLoading bool, boardErr, goalBack string, tasks []KanbanTask, goals []KanbanGoal, task *KanbanTask) {
 	kanbanMu.Lock()
-	taskID, threadID, revision := ks.detailTaskID, ks.detailThreadID, ks.detailRevision
-	tab, loading, detailErr, diffErr := ks.detailTab, ks.detailLoading, ks.detailErr, ks.detailDiffErr
+	taskID, threadID, revision = ks.detailTaskID, ks.detailThreadID, ks.detailRevision
+	tab, loading, detailErr, diffErr = ks.detailTab, ks.detailLoading, ks.detailErr, ks.detailDiffErr
 	if ks.detailReview == nil {
 		ks.detailReview = newChangeReviewState()
 	}
-	messages, detailReview, files, truncated := ks.detailMessages, ks.detailReview, ks.detailFiles, ks.detailDiffTruncated
-	conflict, boardLoading, boardErr := ks.detailConflict, ks.loading, ks.err
-	tasks, goals := ks.board.Tasks, ks.board.Goals
-	goalBack := ks.detailGoalID
+	messages, detailReview, files, truncated = ks.detailMessages, ks.detailReview, ks.detailFiles, ks.detailDiffTruncated
+	conflict, boardLoading, boardErr = ks.detailConflict, ks.loading, ks.err
+	tasks, goals = ks.board.Tasks, ks.board.Goals
+	goalBack = ks.detailGoalID
 	kanbanMu.Unlock()
-	if taskID == "" {
-		return
-	}
-	var task *KanbanTask
 	for i := range tasks {
 		if tasks[i].ID == taskID {
-			task = &tasks[i]
+			t := tasks[i]
+			task = &t
 			break
 		}
 	}
-	var leading func()
-	if goalBack != "" {
+	return
+}
+
+func renderTaskDetailContent(s *chatState, ks *kanbanState) {
+	c := ui.Current()
+	moreOpen := ui.NewSignal(false)
+	deleteOpen := ui.NewSignal(false)
+	cancelOpen := ui.NewSignal(false)
+	titleSig := ui.NewSignal("")
+	notesSig := ui.NewSignal("")
+
+	ui.Watch(moreOpen.Get, func(v, _ bool) {
+		kanbanMu.Lock()
+		ks.detailMoreOpen = v
+		kanbanMu.Unlock()
+	})
+	ui.Watch(titleSig.Get, func(v, _ string) {
+		kanbanMu.Lock()
+		ks.detailEditTitle = v
+		kanbanMu.Unlock()
+	})
+	ui.Watch(notesSig.Get, func(v, _ string) {
+		kanbanMu.Lock()
+		ks.detailEditNotes = v
+		kanbanMu.Unlock()
+	})
+
+	ui.Effect(func() {
+		s.track()
+		taskID, threadID, revision, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+		kanbanMu.Lock()
+		more, del, cancel := ks.detailMoreOpen, ks.detailDeleteOpen, ks.detailCancelOpen
+		editField, editTaskID, editTitle, editNotes := ks.detailEditField, ks.detailEditTaskID, ks.detailEditTitle, ks.detailEditNotes
+		kanbanMu.Unlock()
+		moreOpen.Set(more)
+		deleteOpen.Set(del)
+		cancelOpen.Set(cancel && task != nil && kanbanTaskCanCancel(task.Status))
+		if editField == "title" && editTaskID == taskID && titleSig.Peek() != editTitle {
+			titleSig.Set(editTitle)
+		}
+		if editField == "notes" && editTaskID == taskID && notesSig.Peek() != editNotes {
+			notesSig.Set(editNotes)
+		}
+		if task != nil && (task.ThreadID != threadID || task.Revision != revision) {
+			s.loadTaskDetail(*task, false)
+		}
+	})
+
+	closeDetail := func() {
+		kanbanMu.Lock()
+		ks.goalDetailOpen = false
+		kanbanMu.Unlock()
+		s.closeTaskDetail()
+	}
+	openExecutionThread := func(target KanbanTask) {
+		if target.ThreadID == "" {
+			return
+		}
+		if s.tasksWindowView == "" {
+			s.closeTaskDetail()
+			if isStewardTaskOrigin(target.Origin) {
+				openStewardTask(s, stewardResult{
+					Task:    target.ID,
+					Thread:  target.ThreadID,
+					Status:  target.Status,
+					Summary: target.ResultSummary,
+				})
+				return
+			}
+		}
+		s.revealThread(target.ThreadID)
+	}
+	headerLeading := func(goalBack string, goals []KanbanGoal) func() {
+		if goalBack == "" {
+			return nil
+		}
 		label := locale.T("swmGoalBack")
 		for _, goal := range goals {
 			if goal.ID == goalBack {
@@ -112,377 +183,619 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 				break
 			}
 		}
-		leading = func() {
-			// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+		return func() {
 			Button(ButtonOpts{Text: label, Label: locale.T("swmGoalBackA11y"), Variant: ButtonGhost, OnClick: s.closeTaskDetail})
 		}
 	}
-	closeDetail := func() {
-		kanbanMu.Lock()
-		ks.goalDetailOpen = false
-		kanbanMu.Unlock()
-		s.closeTaskDetail()
-	}
-	// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
-	ui.Column().Key("kanban-task-detail").Label("kanban-task-detail").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0)}).
-		Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if task == nil {
-				renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
-					Key:           "kanban-detail-header",
-					Leading:       leading,
-					FallbackTitle: locale.T("swmKanbanDetailTitle"),
-					CloseKey:      "kanban-task-detail-close",
-					CloseLabel:    "kanban-task-detail-close",
-					CloseTooltip:  locale.T("swmKanbanDetailCloseA11y"),
-					OnClose:       closeDetail,
-				})
-				ui.Column().Key("kanban-task-detail-empty-wrap").Style(ui.Style{Grow: 1, Width: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(Space5)}).Children(func() {
-					renderTaskDetailDrawerEmpty("kanban-task-detail-empty", locale.T("swmKanbanDetailNotFound"))
-				})
-				return
-			}
-			busy := kanbanTaskBusy(ks, task.ID)
-			openExecutionThread := func(target KanbanTask) {
-				if target.ThreadID == "" {
-					return
-				}
-				if s.tasksWindowView == "" {
-					s.closeTaskDetail()
-					if isStewardTaskOrigin(target.Origin) {
-						openStewardTask(s, stewardResult{
-							Task:    target.ID,
-							Thread:  target.ThreadID,
-							Status:  target.Status,
-							Summary: target.ResultSummary,
+
+	ui.Show(func() bool {
+		s.track()
+		taskID, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
+		return taskID != ""
+	}, func() {
+		ui.Column().Key("kanban-task-detail").Label("kanban-task-detail").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0)}).
+			Children(func() {
+				ui.Show(func() bool {
+					s.track()
+					_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+					return task == nil
+				}, func() {
+					ui.Dynamic(func() {
+						s.track()
+						_, _, _, _, _, _, _, _, _, _, _, _, _, _, goalBack, _, goals, task := kanbanDetailTaskSnapshot(s, ks)
+						if task != nil {
+							return
+						}
+						renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
+							Key:           "kanban-detail-header",
+							Leading:       headerLeading(goalBack, goals),
+							FallbackTitle: locale.T("swmKanbanDetailTitle"),
+							CloseKey:      "kanban-task-detail-close",
+							CloseLabel:    "kanban-task-detail-close",
+							CloseTooltip:  locale.T("swmKanbanDetailCloseA11y"),
+							OnClose:       closeDetail,
 						})
-						return
-					}
-				}
-				s.revealThread(target.ThreadID)
-			}
-			var onOpenThread func()
-			if task.ThreadID != "" {
-				curTask := *task
-				onOpenThread = func() { openExecutionThread(curTask) }
-			}
-			renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
-				Key:           "kanban-detail-header",
-				Leading:       leading,
-				OriginSteward: isStewardTaskOrigin(task.Origin),
-				StatusLabel:   kanbanTaskBadgeLabel(*task),
-				StatusColor:   kanbanStatusColor(task.Status),
-				ProjectName:   projectNameFor(s, task.ProjectID),
-				ThreadID:      task.ThreadID,
-				OnOpenThread:  onOpenThread,
-				ExtraActions: func() {
-					if s.tasksWindowView == "" && s.openTasksWindowTargetFn != nil {
-						curTask := *task
-						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-						Button(ButtonOpts{
-							Text:    locale.T("swmKanbanOpenInTasksWindow"),
-							Label:   locale.T("swmKanbanOpenInTasksWindow"),
-							Variant: ButtonGhost,
-							Size:    ControlSM,
-							OnClick: func() {
-								s.closeTaskDetail()
-								s.openTasksWindowTarget(taskCenterTarget{
-									Kind:      "task",
-									ID:        curTask.ID,
-									ProjectID: curTask.ProjectID,
-									Title:     curTask.Title,
-								})
-							},
-						})
-					}
-					// TODO(mygo 1.0): IconButton no longer takes a context: give the key to the element it makes with .Key
-					more := IconButton(IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmKanbanMoreA11y"), Variant: ButtonGhost, OnClick: func() { ks.detailMoreOpen = true }})
-					// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
-					appPopover(more, &ks.detailMoreOpen, nil, func() {
-						popoverCard(ui.Column().Key("kanban-detail-more-menu")).Style(ui.Style{Padding: style.Pad(Space2), Gap: Space1}).Children(func() {
-							for _, opt := range kanbanActions(*task, busy).menu {
-								opt := opt
-								if opt.status == "in_progress" && task.CanStart || opt.status == "done" && task.Status == "review" {
-									continue
-								}
-								// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-								Button(ButtonOpts{Text: locale.T("swmKanbanMoveTo", "target", opt.label), Label: "kanban-detail-move-" + opt.status, Variant: ButtonGhost, OnClick: func() { ks.detailMoreOpen = false; s.performKanbanTarget(*task, opt.status) }})
-							}
-							// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-							Button(ButtonOpts{Text: locale.T("swmKanbanCopyID"), Variant: ButtonGhost, OnClick: func() { c.WriteClipboard(task.ID); ks.detailMoreOpen = false }})
-							if kanbanTaskCanCancel(task.Status) {
-								// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-								Button(ButtonOpts{Text: locale.T("swmKanbanCancelTask"), Label: "kanban-detail-cancel", Variant: ButtonGhost, Disabled: busy, OnClick: func() { ks.detailMoreOpen = false; ks.detailCancelOpen = true }})
-							}
-							// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-							Button(ButtonOpts{Text: locale.T("commonDelete"), Label: "kanban-detail-delete", Variant: ButtonDanger, Disabled: busy, OnClick: func() { ks.detailMoreOpen = false; ks.detailDeleteOpen = true }})
+						ui.Column().Key("kanban-task-detail-empty-wrap").Style(ui.Style{Grow: 1, Width: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(Space5)}).Children(func() {
+							renderTaskDetailDrawerEmpty("kanban-task-detail-empty", locale.T("swmKanbanDetailNotFound"))
 						})
 					})
-				},
-				CloseKey:     "kanban-task-detail-close",
-				CloseLabel:   "kanban-task-detail-close",
-				CloseTooltip: locale.T("swmKanbanDetailCloseA11y"),
-				OnClose:      closeDetail,
-			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if ks.detailEditField == "title" && ks.detailEditTaskID == task.ID {
-				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep ks.detailEditTitle in a *ui.Signal and pass it
-				in := ui.TextInput(&ks.detailEditTitle).Key("kanban-detail-title-edit").Label(locale.T("swmKanbanTaskTitle")).Style(ui.Style{Width: style.Fill}).AutoFocus()
-				in.OnTextKey(func(k ui.TextKey) bool {
-					if k.Key == ui.KeyEscape {
-						ks.detailEditField = ""
-						s.invalidate()
-						return true
-					}
-					if k.Key == ui.KeyEnter && k.Mods == 0 {
-						ks.detailEditTitle = k.Text()
-						s.commitKanbanDetailEdit(*task, "title")
-						return true
-					}
-					return false
 				})
-				focused := in.Focused()
-				if focused && !ks.detailEditHadFocus {
-					in.SetTextSelection(0, len([]rune(ks.detailEditTitle)))
-					ks.detailEditHadFocus = true
-				} else if focused {
-					ks.detailEditHadFocus = true
-				} else if ks.detailEditHadFocus {
-					ks.detailEditHadFocus = false
-					s.commitKanbanDetailEdit(*task, "title")
-				}
-			} else {
-				title := ui.Text(task.Title).Key("kanban-detail-title").Style(ui.Style{Padding: style.Pad(0, Space5), FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()}).Focusable()
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				if title.Clicked() && s.kanbanEditAvailable() {
-					ks.detailEditField, ks.detailEditTaskID = "title", task.ID
-					ks.detailEditTitle, ks.detailEditOrigTitle = task.Title, task.Title
-					ks.detailEditHadFocus = false
-				}
-			}
-			RenderConfirmDialog(ConfirmDialog{
-				Key:             "kanban-detail-delete-dialog",
-				Open:            ks.detailDeleteOpen,
-				Tone:            ConfirmDanger,
-				Title:           locale.T("swmKanbanDeleteTaskTitle"),
-				Body:            locale.T("swmActionIrreversible"),
-				ConfirmLabel:    locale.T("commonDelete"),
-				ConfirmA11y:     "kanban-detail-delete-confirm",
-				CancelLabel:     locale.T("commonCancel"),
-				CancelA11y:      "kanban-detail-delete-cancel",
-				ConfirmDisabled: kanbanTaskBusy(ks, task.ID),
-				OnConfirm:       func() { ks.detailDeleteOpen = false; s.deleteKanbanTask(*task) },
-				OnCancel:        func() { ks.detailDeleteOpen = false },
-			})
-			renderCancelTaskConfirmDialog("kanban-detail-cancel-dialog", ks.detailCancelOpen && kanbanTaskCanCancel(task.Status), kanbanTaskBusy(ks, task.ID),
-				func() { ks.detailCancelOpen = false; s.cancelKanbanTask(task.ID, task.Revision) },
-				func() { ks.detailCancelOpen = false },
-			)
-			if task.ThreadID != threadID || task.Revision != revision {
-				s.loadTaskDetail(*task, false)
-			}
-			var goalLink *KanbanGoal
-			for i := range goals {
-				if goals[i].ID == task.GoalID {
-					goalLink = &goals[i]
-					break
-				}
-			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if goalLink != nil || task.ReviewStatus == "merge_failed" {
-				ui.Row().Key("kanban-detail-meta").Style(ui.Style{Padding: style.Pad(Space3, Space5), Gap: Space3}).Children(func() {
-					if goalLink != nil {
-						goal := *goalLink
-						// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-						Button(ButtonOpts{Text: goal.Title, Label: locale.T("swmGoalOpenA11y"), Variant: ButtonGhost, OnClick: func() {
-							kanbanMu.Lock()
-							ks.goalID = goal.ID
-							ks.goalDetailOpen = true
-							kanbanMu.Unlock()
-							s.closeTaskDetail()
-						}})
-					}
-					if task.ReviewStatus == "merge_failed" {
-						reason := task.LastFailureReason
-						if reason == "" {
-							reason = task.ReviewFeedback
+
+				ui.Show(func() bool {
+					s.track()
+					_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+					return task != nil
+				}, func() {
+					ui.Dynamic(func() {
+						s.track()
+						_, _, _, _, _, _, _, _, _, _, _, _, _, _, goalBack, _, goals, task := kanbanDetailTaskSnapshot(s, ks)
+						if task == nil {
+							return
 						}
-						ui.Text(locale.T("swmMergeFailedErr", "err", reason)).Style(ui.Style{TextColor: ThemeDanger()})
-					}
-				})
-			}
-			ui.Row().Key("kanban-detail-tabs").Style(ui.Style{Padding: style.Pad(Space3, Space5, 0, Space5), Gap: Space2}).Children(func() {
-				for _, item := range []struct{ id, label string }{{"result", locale.T("swmKanbanTabResult")}, {"diff", locale.T("swmKanbanTabDiff")}, {"session", locale.T("swmKanbanTabSession")}} {
-					item := item
-					variant := ButtonGhost
-					if tab == item.id {
-						variant = ButtonSecondary
-					}
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-					Button(ButtonOpts{Text: item.label, Label: "kanban-detail-tab-" + item.id, Variant: variant, OnClick: func() {
-						kanbanMu.Lock()
-						ks.detailTab = item.id
-						kanbanMu.Unlock()
-						s.loadTaskDetail(*task, false)
-						s.invalidate()
-					}})
-				}
-			})
-			ui.ScrollView().Key("kanban-task-detail-scroll-" + tab).Style(ui.Style{Grow: 1, Width: style.Fill}).Children(func() {
-				// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-				ui.Column().Key("kanban-task-detail-body-" + tab).Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space5), Gap: Space3}).Transition(motionFeedback()).Children(func() {
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if conflict {
-						ui.Text(locale.T("swmKanbanDetailConflict")).Style(ui.Style{TextColor: ThemeDanger()})
-						if boardLoading {
-							ui.Text(locale.T("swmKanbanRefreshing")).Style(ui.Style{TextColor: ThemeSecondaryText()})
-						} else if boardErr != "" {
-							ui.Text(locale.T("swmRefreshFailed", "err", boardErr)).Style(ui.Style{TextColor: ThemeDanger()})
-							// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-							Button(ButtonOpts{Text: locale.T("swmKanbanRefreshRetry"), Label: "kanban-task-detail-refresh", Variant: ButtonSecondary, OnClick: s.refreshKanban})
-						}
-					}
-					// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					switch tab {
-					case "diff":
-						renderChangeReviewDiff("kanban-detail-diff", detailReview, changeReviewDiffOpts{
-							Files:              files,
-							Loading:            loading,
-							LoadingText:        locale.T("swmKanbanLoadingDiff"),
-							Err:                diffErr,
-							ErrPrefix:          locale.T("swmKanbanDiffLoadErr", "err", ""),
-							Truncated:          truncated,
-							EmptyText:          locale.T("swmNoChanges"),
-							OnRetry:            func() { s.loadTaskDetail(*task, false) },
-							RetryKey:           "kanban-detail-diff-retry",
-							RetryLabel:         locale.T("swmKanbanRetryDiff"),
-							MaxExpandedDefault: changeReviewDefaultMaxExpand,
-							ShowReadToggle:     true,
-							ScopeKey:           taskID + ":" + threadID,
-							Invalidate:         s.invalidate,
-						})
-					case "session":
+						var onOpenThread func()
 						if task.ThreadID != "" {
 							curTask := *task
-							execLabel := locale.T("swmKanbanExecutionThread")
-							// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-							Button(ButtonOpts{Text: execLabel, Label: execLabel, OnClick: func() { openExecutionThread(curTask) }})
+							onOpenThread = func() { openExecutionThread(curTask) }
 						}
-						if task.ReviewThreadID != "" {
-							reviewLabel := locale.T("swmKanbanReviewThread")
-							// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-							Button(ButtonOpts{Text: reviewLabel, Label: reviewLabel, OnClick: func() { s.revealThread(task.ReviewThreadID) }})
-						}
-						if loading {
-							LoadingIndicator(nil, locale.T("swmKanbanLoadingLogs"), IconSM)
-						} else if detailErr != "" {
-							ui.Text(locale.T("swmKanbanLogLoadErr", "err", detailErr)).Style(ui.Style{TextColor: ThemeDanger()})
-							// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-							Button(ButtonOpts{Text: locale.T("commonRetry"), Label: locale.T("swmKanbanRetryLogA11y"), OnClick: func() { s.loadTaskDetail(*task, false) }})
-						} else {
-							for i, msg := range messages {
-								ui.Text(msg.Text).Key(fmt.Sprintf("kanban-detail-msg-%d", i)).Style(ui.Style{TextColor: ThemePrimaryText()})
+						renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
+							Key:           "kanban-detail-header",
+							Leading:       headerLeading(goalBack, goals),
+							OriginSteward: isStewardTaskOrigin(task.Origin),
+							StatusLabel:   kanbanTaskBadgeLabel(*task),
+							StatusColor:   kanbanStatusColor(task.Status),
+							ProjectName:   projectNameFor(s, task.ProjectID),
+							ThreadID:      task.ThreadID,
+							OnOpenThread:  onOpenThread,
+							ExtraActions: func() {
+								if s.tasksWindowView == "" && s.openTasksWindowTargetFn != nil {
+									curTask := *task
+									Button(ButtonOpts{
+										Text:    locale.T("swmKanbanOpenInTasksWindow"),
+										Label:   locale.T("swmKanbanOpenInTasksWindow"),
+										Variant: ButtonGhost,
+										Size:    ControlSM,
+										OnClick: func() {
+											s.closeTaskDetail()
+											s.openTasksWindowTarget(taskCenterTarget{
+												Kind:      "task",
+												ID:        curTask.ID,
+												ProjectID: curTask.ProjectID,
+												Title:     curTask.Title,
+											})
+										},
+									})
+								}
+								more := IconButton(IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmKanbanMoreA11y"), Variant: ButtonGhost, OnClick: func() {
+									moreOpen.Set(true)
+								}})
+								appPopover(more, moreOpen, nil, func() {
+									ui.Dynamic(func() {
+										s.track()
+										_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, curTask := kanbanDetailTaskSnapshot(s, ks)
+										if curTask == nil {
+											return
+										}
+										curBusy := func() bool {
+											s.track()
+											return kanbanTaskBusy(ks, curTask.ID)
+										}
+										popoverCard(ui.Column().Key("kanban-detail-more-menu")).Style(ui.Style{Padding: style.Pad(Space2), Gap: Space1}).Children(func() {
+											for _, opt := range kanbanActions(*curTask, curBusy()).menu {
+												opt := opt
+												if opt.status == "in_progress" && curTask.CanStart || opt.status == "done" && curTask.Status == "review" {
+													continue
+												}
+												t := *curTask
+												Button(ButtonOpts{Text: locale.T("swmKanbanMoveTo", "target", opt.label), Label: "kanban-detail-move-" + opt.status, Variant: ButtonGhost, OnClick: func() {
+													moreOpen.Set(false)
+													s.performKanbanTarget(t, opt.status)
+												}})
+											}
+											t := *curTask
+											Button(ButtonOpts{Text: locale.T("swmKanbanCopyID"), Variant: ButtonGhost, OnClick: func() {
+												c.WriteClipboard(t.ID)
+												moreOpen.Set(false)
+											}})
+											if kanbanTaskCanCancel(curTask.Status) {
+												Button(ButtonOpts{Text: locale.T("swmKanbanCancelTask"), Label: "kanban-detail-cancel", Variant: ButtonGhost, Disabled: curBusy, OnClick: func() {
+													moreOpen.Set(false)
+													kanbanMu.Lock()
+													ks.detailCancelOpen = true
+													kanbanMu.Unlock()
+													cancelOpen.Set(true)
+												}})
+											}
+											Button(ButtonOpts{Text: locale.T("commonDelete"), Label: "kanban-detail-delete", Variant: ButtonDanger, Disabled: curBusy, OnClick: func() {
+												moreOpen.Set(false)
+												kanbanMu.Lock()
+												ks.detailDeleteOpen = true
+												kanbanMu.Unlock()
+												deleteOpen.Set(true)
+											}})
+										})
+									})
+								})
+							},
+							CloseKey:     "kanban-task-detail-close",
+							CloseLabel:   "kanban-task-detail-close",
+							CloseTooltip: locale.T("swmKanbanDetailCloseA11y"),
+							OnClose:      closeDetail,
+						})
+					})
+
+					ui.Show(func() bool {
+						s.track()
+						taskID, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+						kanbanMu.Lock()
+						editing := ks.detailEditField == "title" && ks.detailEditTaskID == taskID
+						kanbanMu.Unlock()
+						return task != nil && editing
+					}, func() {
+						in := ui.TextInput(titleSig).OnTextKey(func(k ui.TextKey) bool {
+							if k.Key == ui.KeyEscape {
+								kanbanMu.Lock()
+								ks.detailEditField = ""
+								kanbanMu.Unlock()
+								s.invalidate()
+								return true
 							}
-						}
-					default:
-						if ks.detailEditField == "notes" && ks.detailEditTaskID == task.ID {
-							// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep ks.detailEditNotes in a *ui.Signal and pass it
-							// TODO(mygo 1.0): .Lines is not in 1.0: see docs/ui/migration.md
-							in := ui.TextArea(&ks.detailEditNotes).Key("kanban-detail-notes-edit").Label(locale.T("swmKanbanTaskNotes")).Lines(3, 8).Style(ui.Style{Width: style.Fill}).AutoFocus()
-							in.OnTextKey(func(k ui.TextKey) bool {
-								if k.Key == ui.KeyEscape {
-									ks.detailEditField = ""
-									s.invalidate()
-									return true
+							if k.Key == ui.KeyEnter && k.Mods == 0 {
+								_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+								kanbanMu.Lock()
+								ks.detailEditTitle = k.Text()
+								kanbanMu.Unlock()
+								if task != nil {
+									s.commitKanbanDetailEdit(*task, "title")
 								}
-								if k.Key == ui.KeyEnter && k.Mods == ui.Cmd {
-									s.commitKanbanDetailEdit(*task, "notes")
-									return true
-								}
-								return false
-							})
+								return true
+							}
+							return false
+						})
+						in.Key("kanban-detail-title-edit").Label(locale.T("swmKanbanTaskTitle")).Style(ui.Style{Width: style.Fill}).AutoFocus()
+						ui.Effect(func() {
 							focused := in.Focused()
-							if focused {
+							if focused && !ks.detailEditHadFocus {
+								in.SetTextSelection(0, len([]rune(titleSig.Peek())))
+								ks.detailEditHadFocus = true
+							} else if focused {
 								ks.detailEditHadFocus = true
 							} else if ks.detailEditHadFocus {
 								ks.detailEditHadFocus = false
-								s.commitKanbanDetailEdit(*task, "notes")
-							}
-						} else if strings.TrimSpace(task.Notes) != "" {
-							notes := ui.Text(task.Notes).Key("kanban-detail-notes").Focusable()
-							// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-							if notes.Clicked() && s.kanbanEditAvailable() {
-								ks.detailEditField, ks.detailEditTaskID = "notes", task.ID
-								ks.detailEditNotes, ks.detailEditOrigNotes = task.Notes, task.Notes
-								ks.detailEditHadFocus = false
-							}
-						}
-						for _, section := range []struct{ title, text string }{
-							{locale.T("swmKanbanTabResult"), task.ResultSummary},
-							{locale.T("swmKanbanSecAcceptance"), task.AcceptanceCriteria},
-							{locale.T("swmKanbanSecReviewFeedback"), task.ReviewFeedback},
-							{locale.T("swmKanbanSecReviewSummary"), task.ReviewSummary},
-							{locale.T("swmKanbanSecFailureReason"), task.LastFailureReason},
-							{locale.T("swmKanbanSecWaitKind"), task.WaitKind},
-							{locale.T("swmKanbanSecWakeAt"), task.WakeAt},
-						} {
-							if section.text != "" {
-								ui.Text(locale.T("swmFieldKVColon", "name", section.title, "value", section.text)).Style(ui.Style{TextColor: ThemePrimaryText()})
-							}
-						}
-						for _, id := range task.DependsOn {
-							found := false
-							for _, dep := range tasks {
-								if dep.ID == id {
-									dep := dep
-									found = true
-									// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-									Button(ButtonOpts{Text: dep.Title, Label: dep.Title, Variant: ButtonGhost, OnClick: func() { s.openTaskDetail(dep) }})
-									break
+								taskID, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+								kanbanMu.Lock()
+								stillEditing := ks.detailEditField == "title" && ks.detailEditTaskID == taskID
+								kanbanMu.Unlock()
+								if stillEditing && task != nil {
+									s.commitKanbanDetailEdit(*task, "title")
 								}
 							}
-							if !found {
-								ui.Text(locale.T("swmKanbanMissingDep", "id", id)).Style(ui.Style{TextColor: ThemeDanger()})
+						})
+					})
+
+					ui.Show(func() bool {
+						s.track()
+						taskID, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+						kanbanMu.Lock()
+						editing := ks.detailEditField == "title" && ks.detailEditTaskID == taskID
+						kanbanMu.Unlock()
+						return task != nil && !editing
+					}, func() {
+						ui.Dynamic(func() {
+							s.track()
+							_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+							if task == nil {
+								return
 							}
-						}
-					}
-				})
-			})
-			ui.Column().Key("kanban-task-detail-footer").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space3}).Children(func() {
-				if task.CanReview || task.Column == "review" {
-					busy := kanbanTaskBusy(ks, task.ID) || (conflict && boardErr != "")
-					renderChangeReviewApprovalBar("kanban-task-detail", changeReviewApprovalBarOpts{
-						ShowFeedback:        true,
-						FeedbackKey:         "kanban-task-detail-feedback-input",
-						FeedbackLabel:       "kanban-task-detail-feedback",
-						FeedbackPlaceholder: locale.T("swmKanbanSecReviewFeedback"),
-						Feedback:            &ks.detailFeedback,
-						Secondary: &changeReviewApprovalAction{
-							Key:      "kanban-task-detail-reject",
-							Text:     locale.T("swmKanbanRequestChanges"),
-							Label:    "kanban-task-detail-reject",
-							Variant:  ButtonSecondary,
-							Disabled: busy || !task.CanReview,
-							OnClick:  func() { s.reviewTask(task.ID, "reject", ks.detailFeedback, task.Revision) },
+							t := *task
+							ui.Text(t.Title).Key("kanban-detail-title").Style(ui.Style{Padding: style.Pad(0, Space5), FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()}).Focusable().OnClick(func() {
+								if !s.kanbanEditAvailable() {
+									return
+								}
+								kanbanMu.Lock()
+								ks.detailEditField, ks.detailEditTaskID = "title", t.ID
+								ks.detailEditTitle, ks.detailEditOrigTitle = t.Title, t.Title
+								ks.detailEditHadFocus = false
+								kanbanMu.Unlock()
+								titleSig.Set(t.Title)
+								s.invalidate()
+							})
+						})
+					})
+
+					RenderConfirmDialog(ConfirmDialog{
+						Key:          "kanban-detail-delete-dialog",
+						Open:         deleteOpen,
+						Tone:         ConfirmDanger,
+						Title:        locale.T("swmKanbanDeleteTaskTitle"),
+						Body:         locale.T("swmActionIrreversible"),
+						ConfirmLabel: locale.T("commonDelete"),
+						ConfirmA11y:  "kanban-detail-delete-confirm",
+						CancelLabel:  locale.T("commonCancel"),
+						CancelA11y:   "kanban-detail-delete-cancel",
+						OnConfirm: func() {
+							_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+							if task != nil && kanbanTaskBusy(ks, task.ID) {
+								return
+							}
+							kanbanMu.Lock()
+							ks.detailDeleteOpen = false
+							kanbanMu.Unlock()
+							deleteOpen.Set(false)
+							if task != nil {
+								s.deleteKanbanTask(*task)
+							}
 						},
-						Primary: &changeReviewApprovalAction{
-							Key:      "kanban-task-detail-accept",
-							Text:     locale.T("swmKanbanAccept"),
-							Label:    "kanban-task-detail-accept",
-							Variant:  ButtonPrimary,
-							Disabled: busy || !task.CanApprove,
-							OnClick:  func() { s.reviewTask(task.ID, "accept", ks.detailFeedback, task.Revision) },
+						OnCancel: func() {
+							kanbanMu.Lock()
+							ks.detailDeleteOpen = false
+							kanbanMu.Unlock()
+							deleteOpen.Set(false)
 						},
 					})
-				} else if kanbanActions(*task, false).primary == locale.T("swmKanbanActionStart") {
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-					Button(ButtonOpts{Text: locale.T("swmKanbanActionStart"), Label: "kanban-task-detail-start", Variant: ButtonPrimary, Loading: kanbanTaskBusy(ks, task.ID), Disabled: kanbanTaskBusy(ks, task.ID) || task.Blocked, OnClick: func() { s.performKanbanTarget(*task, "in_progress") }})
-				}
+
+					ui.Show(cancelOpen.Get, func() {
+						_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+						busy := task != nil && kanbanTaskBusy(ks, task.ID)
+						renderCancelTaskConfirmDialog("kanban-detail-cancel-dialog", cancelOpen, busy,
+							func() {
+								_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, curTask := kanbanDetailTaskSnapshot(s, ks)
+								kanbanMu.Lock()
+								ks.detailCancelOpen = false
+								kanbanMu.Unlock()
+								cancelOpen.Set(false)
+								if curTask != nil {
+									s.cancelKanbanTask(curTask.ID, curTask.Revision)
+								}
+							},
+							func() {
+								kanbanMu.Lock()
+								ks.detailCancelOpen = false
+								kanbanMu.Unlock()
+								cancelOpen.Set(false)
+							},
+						)
+					})
+
+					ui.Dynamic(func() {
+						s.track()
+						_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, _, goals, task := kanbanDetailTaskSnapshot(s, ks)
+						if task == nil {
+							return
+						}
+						var goalLink *KanbanGoal
+						for i := range goals {
+							if goals[i].ID == task.GoalID {
+								goalLink = &goals[i]
+								break
+							}
+						}
+						if goalLink != nil || task.ReviewStatus == "merge_failed" {
+							ui.Row().Key("kanban-detail-meta").Style(ui.Style{Padding: style.Pad(Space3, Space5), Gap: Space3}).Children(func() {
+								if goalLink != nil {
+									goal := *goalLink
+									Button(ButtonOpts{Text: goal.Title, Label: locale.T("swmGoalOpenA11y"), Variant: ButtonGhost, OnClick: func() {
+										kanbanMu.Lock()
+										ks.goalID = goal.ID
+										ks.goalDetailOpen = true
+										kanbanMu.Unlock()
+										s.closeTaskDetail()
+									}})
+								}
+								if task.ReviewStatus == "merge_failed" {
+									reason := task.LastFailureReason
+									if reason == "" {
+										reason = task.ReviewFeedback
+									}
+									ui.Text(locale.T("swmMergeFailedErr", "err", reason)).Style(ui.Style{TextColor: ThemeDanger()})
+								}
+							})
+						}
+						ui.Row().Key("kanban-detail-tabs").Style(ui.Style{Padding: style.Pad(Space3, Space5, 0, Space5), Gap: Space2}).Children(func() {
+							for _, item := range []struct{ id, label string }{{"result", locale.T("swmKanbanTabResult")}, {"diff", locale.T("swmKanbanTabDiff")}, {"session", locale.T("swmKanbanTabSession")}} {
+								item := item
+								variant := ButtonGhost
+								if tab == item.id {
+									variant = ButtonSecondary
+								}
+								t := *task
+								Button(ButtonOpts{Text: item.label, Label: "kanban-detail-tab-" + item.id, Variant: variant, OnClick: func() {
+									kanbanMu.Lock()
+									ks.detailTab = item.id
+									kanbanMu.Unlock()
+									s.loadTaskDetail(t, false)
+									s.invalidate()
+								}})
+							}
+						})
+					})
+
+					ui.ScrollView().Key("kanban-task-detail-scroll").Style(ui.Style{Grow: 1, Width: style.Fill}).Children(func() {
+						ui.Column().Key("kanban-task-detail-body").Style(func() ui.Style {
+							return ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space5), Gap: Space3}.With(motionFeedback())
+						}).Children(func() {
+							ui.Dynamic(func() {
+								s.track()
+								_, _, _, _, _, _, _, _, _, _, _, conflict, boardLoading, boardErr, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
+								if !conflict {
+									return
+								}
+								ui.Text(locale.T("swmKanbanDetailConflict")).Style(ui.Style{TextColor: ThemeDanger()})
+								if boardLoading {
+									ui.Text(locale.T("swmKanbanRefreshing")).Style(ui.Style{TextColor: ThemeSecondaryText()})
+								} else if boardErr != "" {
+									ui.Text(locale.T("swmRefreshFailed", "err", boardErr)).Style(ui.Style{TextColor: ThemeDanger()})
+									Button(ButtonOpts{Text: locale.T("swmKanbanRefreshRetry"), Label: "kanban-task-detail-refresh", Variant: ButtonSecondary, OnClick: s.refreshKanban})
+								}
+							})
+
+							ui.Show(func() bool {
+								s.track()
+								_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
+								return tab == "diff"
+							}, func() {
+								ui.Dynamic(func() {
+									s.track()
+									taskID, threadID, _, tab, loading, _, diffErr, _, detailReview, files, truncated, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+									if tab != "diff" || task == nil {
+										return
+									}
+									t := *task
+									renderChangeReviewDiff("kanban-detail-diff", detailReview, changeReviewDiffOpts{
+										Files:              files,
+										Loading:            loading,
+										LoadingText:        locale.T("swmKanbanLoadingDiff"),
+										Err:                diffErr,
+										ErrPrefix:          locale.T("swmKanbanDiffLoadErr", "err", ""),
+										Truncated:          truncated,
+										EmptyText:          locale.T("swmNoChanges"),
+										OnRetry:            func() { s.loadTaskDetail(t, false) },
+										RetryKey:           "kanban-detail-diff-retry",
+										RetryLabel:         locale.T("swmKanbanRetryDiff"),
+										MaxExpandedDefault: changeReviewDefaultMaxExpand,
+										ShowReadToggle:     true,
+										ScopeKey:           taskID + ":" + threadID,
+										Invalidate:         s.invalidate,
+									})
+								})
+							})
+
+							ui.Show(func() bool {
+								s.track()
+								_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
+								return tab == "session"
+							}, func() {
+								ui.Dynamic(func() {
+									s.track()
+									_, _, _, tab, loading, detailErr, _, messages, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+									if tab != "session" || task == nil {
+										return
+									}
+									t := *task
+									if t.ThreadID != "" {
+										execLabel := locale.T("swmKanbanExecutionThread")
+										Button(ButtonOpts{Text: execLabel, Label: execLabel, OnClick: func() { openExecutionThread(t) }})
+									}
+									if t.ReviewThreadID != "" {
+										reviewLabel := locale.T("swmKanbanReviewThread")
+										Button(ButtonOpts{Text: reviewLabel, Label: reviewLabel, OnClick: func() { s.revealThread(t.ReviewThreadID) }})
+									}
+									if loading {
+										LoadingIndicator(nil, locale.T("swmKanbanLoadingLogs"), IconSM)
+									} else if detailErr != "" {
+										ui.Text(locale.T("swmKanbanLogLoadErr", "err", detailErr)).Style(ui.Style{TextColor: ThemeDanger()})
+										Button(ButtonOpts{Text: locale.T("commonRetry"), Label: locale.T("swmKanbanRetryLogA11y"), OnClick: func() { s.loadTaskDetail(t, false) }})
+									} else {
+										for i, msg := range messages {
+											ui.Text(msg.Text).Key(fmt.Sprintf("kanban-detail-msg-%d", i)).Style(ui.Style{TextColor: ThemePrimaryText()})
+										}
+									}
+								})
+							})
+
+							ui.Show(func() bool {
+								s.track()
+								_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
+								return tab != "diff" && tab != "session"
+							}, func() {
+								ui.Show(func() bool {
+									s.track()
+									taskID, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+									kanbanMu.Lock()
+									editing := ks.detailEditField == "notes" && ks.detailEditTaskID == taskID
+									kanbanMu.Unlock()
+									return task != nil && editing
+								}, func() {
+									in := ui.TextArea(notesSig).OnTextKey(func(k ui.TextKey) bool {
+										if k.Key == ui.KeyEscape {
+											kanbanMu.Lock()
+											ks.detailEditField = ""
+											kanbanMu.Unlock()
+											s.invalidate()
+											return true
+										}
+										if k.Key == ui.KeyEnter && k.Mods == ui.Cmd {
+											_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+											kanbanMu.Lock()
+											ks.detailEditNotes = k.Text()
+											kanbanMu.Unlock()
+											if task != nil {
+												s.commitKanbanDetailEdit(*task, "notes")
+											}
+											return true
+										}
+										return false
+									})
+									notesPad := 2 * Space2
+									in.Key("kanban-detail-notes-edit").Label(locale.T("swmKanbanTaskNotes")).Style(ui.Style{
+										Width:      style.Fill,
+										LineHeight: textAreaLineHeight,
+										MinHeight:  style.Px(3*uiFont(TypeBody)*textAreaLineHeight + notesPad),
+										MaxHeight:  style.Px(8*uiFont(TypeBody)*textAreaLineHeight + notesPad),
+									}).AutoFocus()
+									ui.Effect(func() {
+										focused := in.Focused()
+										if focused {
+											ks.detailEditHadFocus = true
+										} else if ks.detailEditHadFocus {
+											ks.detailEditHadFocus = false
+											taskID, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+											kanbanMu.Lock()
+											stillEditing := ks.detailEditField == "notes" && ks.detailEditTaskID == taskID
+											kanbanMu.Unlock()
+											if stillEditing && task != nil {
+												s.commitKanbanDetailEdit(*task, "notes")
+											}
+										}
+									})
+								})
+
+								ui.Show(func() bool {
+									s.track()
+									taskID, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+									kanbanMu.Lock()
+									editing := ks.detailEditField == "notes" && ks.detailEditTaskID == taskID
+									kanbanMu.Unlock()
+									return task != nil && !editing && strings.TrimSpace(task.Notes) != ""
+								}, func() {
+									ui.Dynamic(func() {
+										s.track()
+										_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+										if task == nil || strings.TrimSpace(task.Notes) == "" {
+											return
+										}
+										t := *task
+										ui.Text(t.Notes).Key("kanban-detail-notes").Focusable().OnClick(func() {
+											if !s.kanbanEditAvailable() {
+												return
+											}
+											kanbanMu.Lock()
+											ks.detailEditField, ks.detailEditTaskID = "notes", t.ID
+											ks.detailEditNotes, ks.detailEditOrigNotes = t.Notes, t.Notes
+											ks.detailEditHadFocus = false
+											kanbanMu.Unlock()
+											notesSig.Set(t.Notes)
+											s.invalidate()
+										})
+									})
+								})
+
+								ui.Dynamic(func() {
+									s.track()
+									_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, tasks, _, task := kanbanDetailTaskSnapshot(s, ks)
+									if tab == "diff" || tab == "session" || task == nil {
+										return
+									}
+									for _, section := range []struct{ title, text string }{
+										{locale.T("swmKanbanTabResult"), task.ResultSummary},
+										{locale.T("swmKanbanSecAcceptance"), task.AcceptanceCriteria},
+										{locale.T("swmKanbanSecReviewFeedback"), task.ReviewFeedback},
+										{locale.T("swmKanbanSecReviewSummary"), task.ReviewSummary},
+										{locale.T("swmKanbanSecFailureReason"), task.LastFailureReason},
+										{locale.T("swmKanbanSecWaitKind"), task.WaitKind},
+										{locale.T("swmKanbanSecWakeAt"), task.WakeAt},
+									} {
+										if section.text != "" {
+											ui.Text(locale.T("swmFieldKVColon", "name", section.title, "value", section.text)).Style(ui.Style{TextColor: ThemePrimaryText()})
+										}
+									}
+									for _, id := range task.DependsOn {
+										found := false
+										for _, dep := range tasks {
+											if dep.ID == id {
+												dep := dep
+												found = true
+												Button(ButtonOpts{Text: dep.Title, Label: dep.Title, Variant: ButtonGhost, OnClick: func() { s.openTaskDetail(dep) }})
+												break
+											}
+										}
+										if !found {
+											ui.Text(locale.T("swmKanbanMissingDep", "id", id)).Style(ui.Style{TextColor: ThemeDanger()})
+										}
+									}
+								})
+							})
+						})
+					})
+
+					kanbanMu.Lock()
+					initFeedback := ks.detailFeedback
+					kanbanMu.Unlock()
+					feedbackSig := ui.NewSignal(initFeedback)
+					ui.Watch(func() string {
+						s.track()
+						kanbanMu.Lock()
+						v := ks.detailFeedback
+						kanbanMu.Unlock()
+						return v
+					}, func(v, _ string) {
+						if feedbackSig.Peek() != v {
+							feedbackSig.Set(v)
+						}
+					})
+					ui.Watch(feedbackSig.Get, func(v, _ string) {
+						kanbanMu.Lock()
+						ks.detailFeedback = v
+						kanbanMu.Unlock()
+					})
+
+					ui.Dynamic(func() {
+						s.track()
+						_, _, _, _, _, _, _, _, _, _, _, conflict, _, boardErr, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+						if task == nil {
+							return
+						}
+						t := *task
+						ui.Column().Key("kanban-task-detail-footer").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space3}).Children(func() {
+							if t.CanReview || t.Column == "review" {
+								busy := kanbanTaskBusy(ks, t.ID) || (conflict && boardErr != "")
+								renderChangeReviewApprovalBar("kanban-task-detail", changeReviewApprovalBarOpts{
+									ShowFeedback:        true,
+									FeedbackKey:         "kanban-task-detail-feedback-input",
+									FeedbackLabel:       "kanban-task-detail-feedback",
+									FeedbackPlaceholder: locale.T("swmKanbanSecReviewFeedback"),
+									Feedback:            feedbackSig,
+									Secondary: &changeReviewApprovalAction{
+										Key:      "kanban-task-detail-reject",
+										Text:     locale.T("swmKanbanRequestChanges"),
+										Label:    "kanban-task-detail-reject",
+										Variant:  ButtonSecondary,
+										Disabled: func() bool { return busy || !t.CanReview },
+										OnClick:  func() { s.reviewTask(t.ID, "reject", feedbackSig.Peek(), t.Revision) },
+									},
+									Primary: &changeReviewApprovalAction{
+										Key:      "kanban-task-detail-accept",
+										Text:     locale.T("swmKanbanAccept"),
+										Label:    "kanban-task-detail-accept",
+										Variant:  ButtonPrimary,
+										Disabled: func() bool { return busy || !t.CanApprove },
+										OnClick:  func() { s.reviewTask(t.ID, "accept", feedbackSig.Peek(), t.Revision) },
+									},
+								})
+							} else if kanbanActions(t, false).primary == locale.T("swmKanbanActionStart") {
+								Button(ButtonOpts{
+									Text:    locale.T("swmKanbanActionStart"),
+									Label:   "kanban-task-detail-start",
+									Variant: ButtonPrimary,
+									Loading: func() bool {
+										s.track()
+										return kanbanTaskBusy(ks, t.ID)
+									},
+									Disabled: func() bool {
+										s.track()
+										return kanbanTaskBusy(ks, t.ID) || t.Blocked
+									},
+									OnClick: func() { s.performKanbanTarget(t, "in_progress") },
+								})
+							}
+						})
+					})
+				})
 			})
-		})
+	})
 }
 
-func renderCancelTaskConfirmDialog(key string, open, busy bool, onConfirm, onCancel func()) {
+// renderCancelTaskConfirmDialog 渲染取消任务的确认弹窗。
+func renderCancelTaskConfirmDialog(key string, open *ui.Signal[bool], busy bool, onConfirm, onCancel func()) {
 	cancelTaskLabel := locale.T("swmKanbanCancelTask")
 	RenderConfirmDialog(ConfirmDialog{
 		Key:             key,

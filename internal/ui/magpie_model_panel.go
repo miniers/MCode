@@ -31,77 +31,83 @@ type magpieEnabledRow struct {
 // 「已启用」列表、默认模型与 agent 自身配置的折叠分组。首次渲染时异步加载端点。
 func renderMagpieModelPanel(st *SettingsState, lib *modelsLibraryView, catalog ProviderInfo, agent string, opts magpieModelPanelOptions) {
 	ns := agent
-	endpoints, loading, loaded, errMsg, saveErr := magpieEndpointsFor(st, agent)
-
-	if !loaded && !loading && errMsg == "" {
-		magpieLoadFor(st, agent)()
-	}
-
-	var ps *modelsPageState
-	var client Client
-	if lib != nil {
-		ps = lib.ps
-		client = lib.client
-	}
-	hasGroups := len(endpoints) > 0
-
-	// pi 以外的 agent 没有 Magpie 端点时就是普通供应商：不渲染刷新行与加载状态，
-	// 直接用通用列表渲染，保证加载完成前后布局不变。
-	if agent != "pi" && !hasGroups && ps != nil {
-		renderProviderModelsList(st, ps, client, catalog)
-		return
-	}
-
-	if loading && !loaded {
-		renderPiMagpieNotice(ns+"-magpie-loading", locale.T("miscMagpieLoading"), ThemeSecondaryText())
-	}
-	if errMsg != "" {
-		renderPiMagpieNotice(ns+"-magpie-load-err", locale.T("miscMagpieLoadErr", "err", errMsg), ThemeDanger())
-	}
-
-	if ps == nil {
-		// 没有模型库（例如非模型页的供应商卡片）时只显示状态，不渲染列表。
-		return
-	}
-
-	if !hasGroups {
-		// pi 没有 Magpie 端点：交给通用列表样式渲染。
-		renderProviderModelsList(st, ps, client, catalog)
-		return
-	}
-
-	allGroups := buildMagpieModelGroups(catalog.Models, endpoints, agent)
-	// 写全局配置时 agent 自身配置组只是全局配置文件的回显，隐藏它。
-	if agent != "pi" && magpieAgentMode(st, agent) == agentMagpieModeGlobal {
-		allGroups = dropMagpieOwnGroup(allGroups)
-	}
-
-	searchWord := ""
-	if lib != nil {
-		searchWord = lib.search
-	}
-	var ownGroup *piModelGroup
-	if len(allGroups) > 0 && allGroups[len(allGroups)-1].Endpoint == nil {
-		g := allGroups[len(allGroups)-1]
-		if groups := filterPiModelGroups([]piModelGroup{g}, searchWord); len(groups) > 0 {
-			ownGroup = &groups[0]
+	ui.Effect(func() {
+		st.track()
+		_, loading, loaded, errMsg, _ := magpieEndpointsFor(st, agent)
+		if !loaded && !loading && errMsg == "" {
+			magpieLoadFor(st, agent)()
 		}
-	}
+	})
 
-	ui.Column().Key(agent + "-magpie-model-panel").
-		Style(ui.Style{Width: s.Fill}).
-		Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if ps.opErr != "" {
-				ui.Text(ps.opErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: s.Pad(0, Space5, Space1, Space5)})
+	ui.Dynamic(func() {
+		st.track()
+		endpoints, loading, loaded, errMsg, saveErr := magpieEndpointsFor(st, agent)
+
+		var ps *modelsPageState
+		var client Client
+		if lib != nil {
+			ps = lib.ps
+			client = lib.client
+		}
+		hasGroups := len(endpoints) > 0
+
+		// pi 以外的 agent 没有 Magpie 端点时就是普通供应商：不渲染刷新行与加载状态，
+		// 直接用通用列表渲染，保证加载完成前后布局不变。
+		if agent != "pi" && !hasGroups && ps != nil {
+			renderProviderModelsList(st, ps, client, catalog)
+			return
+		}
+
+		if loading && !loaded {
+			renderPiMagpieNotice(ns+"-magpie-loading", locale.T("miscMagpieLoading"), ThemeSecondaryText())
+		}
+		if errMsg != "" {
+			renderPiMagpieNotice(ns+"-magpie-load-err", locale.T("miscMagpieLoadErr", "err", errMsg), ThemeDanger())
+		}
+
+		if ps == nil {
+			// 没有模型库（例如非模型页的供应商卡片）时只显示状态，不渲染列表。
+			return
+		}
+
+		if !hasGroups {
+			// pi 没有 Magpie 端点：交给通用列表样式渲染。
+			renderProviderModelsList(st, ps, client, catalog)
+			return
+		}
+
+		allGroups := buildMagpieModelGroups(catalog.Models, endpoints, agent)
+		// 写全局配置时 agent 自身配置组只是全局配置文件的回显，隐藏它。
+		if agent != "pi" && magpieAgentMode(st, agent) == agentMagpieModeGlobal {
+			allGroups = dropMagpieOwnGroup(allGroups)
+		}
+
+		searchWord := ""
+		if lib != nil {
+			searchWord = lib.search
+		}
+		var ownGroup *piModelGroup
+		if len(allGroups) > 0 && allGroups[len(allGroups)-1].Endpoint == nil {
+			g := allGroups[len(allGroups)-1]
+			if groups := filterPiModelGroups([]piModelGroup{g}, searchWord); len(groups) > 0 {
+				ownGroup = &groups[0]
 			}
-			renderMagpieEnabledSection(st, ps, client, catalog, agent, endpoints, opts, loading, saveErr)
-			// 档位映射区块插在这里：位于「已启用」与 agent 自身配置分组之间。
-			if opts.ShowTiers {
-				renderMagpieTierSection(st, agent, endpoints)
-			}
-			renderMagpieOwnModelGroup(st, ps, client, catalog, agent, endpoints, ownGroup, strings.TrimSpace(searchWord) != "")
-		})
+		}
+
+		ui.Column().Key(agent + "-magpie-model-panel").
+			Style(ui.Style{Width: s.Fill}).
+			Children(func() {
+				if ps.opErr != "" {
+					ui.Text(ps.opErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: s.Pad(0, Space5, Space1, Space5)})
+				}
+				renderMagpieEnabledSection(st, ps, client, catalog, agent, endpoints, opts, loading, saveErr)
+				// 档位映射区块插在这里：位于「已启用」与 agent 自身配置分组之间。
+				if opts.ShowTiers {
+					renderMagpieTierSection(st, agent, endpoints)
+				}
+				renderMagpieOwnModelGroup(st, ps, client, catalog, agent, endpoints, ownGroup, strings.TrimSpace(searchWord) != "")
+			})
+	})
 }
 
 // renderMagpieEnabledSection 渲染「已启用」区块：标题行、已勾选的模型行与默认模型说明。
@@ -123,21 +129,18 @@ func renderMagpieEnabledSection(st *SettingsState, ps *modelsPageState, client C
 					renderMagpieRefreshButton(st, agent, "magpie-enabled-refresh-"+agent, loading)
 					addAnchor = renderModelPickerAddButton(st, ps, addKey, locale.T("miscMagpieAddModel"))
 				})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !opts.ShowDefault && strings.TrimSpace(opts.Footer) != "" {
 				ui.Text(opts.Footer).
 					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), Padding: s.Pad(
 
 						0, Space5, Space3, Space5)})
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(rows) == 0 {
 				ui.Text(locale.T("miscMagpieNoEnabled")).
 					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: s.Pad(
 
 						0, Space5, Space3, Space5)})
 			}
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, ep := range endpoints {
 				// 端点出错时保留提示：已启用的行照旧渲染，用户仍能停用或取消收藏。
 				if ep.Err != "" {
@@ -243,7 +246,6 @@ func renderMagpieEnabledRow(st *SettingsState, ps *modelsPageState, client Clien
 					ui.Row().Key(key + "-name").Style(ui.Style{Gap: Space2, Align: s.Center}).Children(func() {
 						ui.Text(name).
 							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1})
-						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if showDefault {
 							if defEP, defModel, ok := agentMagpieCurrentDefault(st, agent); ok && defEP == ep.ID && defModel == modelID {
 								ui.Text(locale.T("miscMagpieDefaultBadge")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
@@ -253,7 +255,6 @@ func renderMagpieEnabledRow(st *SettingsState, ps *modelsPageState, client Clien
 					ui.Text(modelID).
 						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 				})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if showEndpoint {
 				ui.Text(agentMagpieEndpointName(ep)).
 					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
@@ -264,17 +265,14 @@ func renderMagpieEnabledRow(st *SettingsState, ps *modelsPageState, client Clien
 
 // renderMagpieDisableButton 渲染停用按钮：已收藏的模型先取消收藏，再取消勾选。
 func renderMagpieDisableButton(st *SettingsState, ps *modelsPageState, client Client, agent, endpointID, modelID string, pin ModelPin, name string) {
-	btn := ui.ButtonBase().Key("magpie-disable-" + agent + "-" + endpointID + "-" + modelID).
-		Label(locale.T("miscMagpieDisableLabel", "name", name)).
-		Style(ui.Style{Radius: RadiusXS, Padding: s.Pad(
-			Space1, Space1)})
 	busy := ps.pinBusy(pin)
 	disabled := client == nil || busy
-	btn.Disabled(disabled)
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	scale := motionPressScale(btn, "button-press-scale", !disabled && btn.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	btn.Scale(scale, scale)
+	hoverSig := ui.NewSignal(false)
+	btn := ui.ButtonBase().Key("magpie-disable-" + agent + "-" + endpointID + "-" + modelID).
+		Label(locale.T("miscMagpieDisableLabel", "name", name)).
+		Disabled(disabled).
+		OnHover(func(in bool) { hoverSig.Set(in) }).
+		Style(composerPressStyle(!disabled).With(ui.Style{Radius: RadiusXS, Padding: s.Pad(Space1, Space1)}))
 	btn.OnClick(func() {
 		if ps.pinBusy(pin) || client == nil {
 			return
@@ -291,12 +289,13 @@ func renderMagpieDisableButton(st *SettingsState, ps *modelsPageState, client Cl
 			LoadingIndicator(nil, "", IconSM)
 			return
 		}
-		color := ThemeSecondaryText()
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		if btn.Hovered() {
-			color = ThemeDanger()
-		}
-		ui.Icon(IconX()).Style(ui.Style{Width: 16, Height: 16, TextColor: color})
+		ui.Dynamic(func() {
+			color := ThemeSecondaryText()
+			if hoverSig.Get() {
+				color = ThemeDanger()
+			}
+			ui.Icon(IconX()).Style(ui.Style{Width: 16, Height: 16, TextColor: color})
+		})
 	})
 }
 
@@ -365,31 +364,31 @@ func renderMagpieDefaultSummary(st *SettingsState, catalog ProviderInfo, agent s
 		Children(func() {
 			ui.Text(locale.T("miscMagpieDefaultModel")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
 			ui.Row().Key("magpie-default-gap-" + agent).Style(ui.Style{Grow: 1})
-			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep sel in a *ui.Signal and pass it
-			pick := ui.Select(&sel, labels).Key("magpie-default-select-" + agent).
-				Label(locale.T("miscMagpieSelectDefaultModel")).Style(ui.Style{Width: 220, Height: s.Px(RowHeight)})
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			if pick.Changed() {
-				if sel == labels[0] {
+			selSig := ui.NewSignal(sel)
+			ui.Watch(selSig.Get, func(v, prev string) {
+				if v == prev {
+					return
+				}
+				if v == labels[0] {
 					st.setAgentMagpieDefault(agent, "", "")
 				} else {
 					for i, row := range rows {
-						if sel == labels[i+1] {
+						if v == labels[i+1] {
 							st.setAgentMagpieDefault(agent, row.Endpoint.ID, row.EndpointModelID)
 							break
 						}
 					}
 				}
-			}
+			})
+			ui.Select(selSig, labels).Key("magpie-default-select-" + agent).
+				Label(locale.T("miscMagpieSelectDefaultModel")).Style(ui.Style{Width: 220, Height: s.Px(RowHeight)})
 		})
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if strings.TrimSpace(footer) != "" {
 		ui.Text(footer).
 			Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), Padding: s.Pad(
 
 				0, Space5, Space3, Space5)})
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if stale {
 		ui.Text(locale.T("miscMagpieDefaultStale", "model", strings.TrimSpace(setting.DefaultModel))).
 			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning(), Padding: s.Pad(
@@ -449,7 +448,6 @@ func renderMagpieTierRow(agent string, tier AgentMagpieTier, endpoints []PiMagpi
 				Style(ui.Style{Width: 110, FontSize: uiFont(TypeFootnote), TextColor: secondary})
 			ui.Text("→").
 				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: secondary})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if modelID == "" {
 				ui.Text(locale.T("miscMagpieTierBuiltin")).
 					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: secondary})
@@ -457,7 +455,6 @@ func renderMagpieTierRow(agent string, tier AgentMagpieTier, endpoints []PiMagpi
 			}
 			ui.Text(name).
 				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if tier.Tier == "haiku" {
 				ui.Text(locale.T("miscMagpieTierHaikuNote")).
 					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: secondary})
@@ -571,12 +568,7 @@ func renderMagpieOwnModelGroup(st *SettingsState, ps *modelsPageState, client Cl
 		Children(func() {
 			btn := ui.ButtonBase().Key(key + "-toggle").
 				Label(toggleLabel).
-				Style(ui.Style{Width: s.Fill, Padding: s.Pad(
-					Space2, Space5)})
-			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-			scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-			btn.Scale(scale, scale)
+				Style(composerPressStyle(true).With(ui.Style{Width: s.Fill, Padding: s.Pad(Space2, Space5)}))
 			btn.OnClick(func() {
 				magpieOwnModelGroups.Lock()
 				magpieOwnModelGroups.expanded[agent] = !expanded
@@ -598,7 +590,6 @@ func renderMagpieOwnModelGroup(st *SettingsState, ps *modelsPageState, client Cl
 			})
 			motionUnfoldBody(key+"-unfold", expanded, func() {
 				ui.Column().Key(key + "-list").Style(ui.Style{Width: s.Fill}).Children(func() {
-					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for i, r := range g.Rows {
 						if i > 0 {
 							renderSettingsDivider(fmt.Sprintf("div-%s-%d", key, i))

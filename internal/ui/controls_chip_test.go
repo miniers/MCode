@@ -10,7 +10,7 @@ import (
 
 func TestToneColors(t *testing.T) {
 	for _, tone := range []Tone{ToneNeutral, ToneAccent, ToneSuccess, ToneWarning, ToneDanger} {
-		fg, bg, border := toneColors(nil, tone)
+		fg, bg, border := toneColors(tone)
 		if fg == (s.Color{}) || bg == (s.Color{}) || border == (s.Color{}) {
 			t.Fatalf("色调 %v 的颜色不得为空：%v %v %v", tone, fg, bg, border)
 		}
@@ -23,7 +23,7 @@ func TestToneColors(t *testing.T) {
 func TestStatusDotColors(t *testing.T) {
 	seen := make(map[s.Color]Status)
 	for _, status := range []Status{StatusIdle, StatusRunning, StatusAttention, StatusError} {
-		color := statusDotColor(nil, status)
+		color := statusDotColor(status)
 		if color == (s.Color{}) {
 			t.Fatalf("状态 %v 的颜色为空", status)
 		}

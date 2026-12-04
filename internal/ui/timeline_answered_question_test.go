@@ -542,7 +542,7 @@ func TestAnsweredQuestionCardMultiExpandsOnClick(t *testing.T) {
 			t.Fatalf("展开后应显示 %q：%q", want, tt.Texts())
 		}
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("展开动画结束后不应再请求下一帧")
 	}
 
@@ -553,7 +553,7 @@ func TestAnsweredQuestionCardMultiExpandsOnClick(t *testing.T) {
 	if tt.HasText("先做哪一项？") {
 		t.Fatalf("再点一次应收起：%q", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("收起动画结束后不应再请求下一帧")
 	}
 }

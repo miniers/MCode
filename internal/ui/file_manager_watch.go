@@ -468,37 +468,13 @@ func (s *chatState) fileTreeToggleOnlyChanged(threadID string) {
 		tree.changedCacheOK = false
 	}
 	fileTreeBumpOutlineGenLocked(tree)
+	notify := fileTreePrepareNotifyLocked(tree)
 	fileManagerMu.Unlock()
+	notify()
 	if on {
 		fileTreeRefreshGit(s, threadID)
 	}
 	s.invalidate()
-}
-
-// TODO(mygo 1.0): ui.OutlineState is not in 1.0: see docs/ui/migration.md
-// fileTreeActiveOutlineLocked 返回当前视图使用的 Outline 状态。
-func fileTreeActiveOutlineLocked(tree *fileTreeState) *ui.OutlineState[string] {
-	if tree.onlyChanged && tree.changedOutline != nil {
-		return tree.changedOutline
-	}
-	return &tree.outline
-}
-
-// TODO(mygo 1.0): ui.OutlineState is not in 1.0: see docs/ui/migration.md
-// fileTreeChangedOutlineLocked 返回「只看改动」专用 Outline，与完整树的状态互不影响。
-func fileTreeChangedOutlineLocked(tree *fileTreeState) *ui.OutlineState[string] {
-	if tree.changedOutline != nil {
-		return tree.changedOutline
-	}
-	if tree.outlineGen == 0 {
-		tree.outlineGen = 1
-	}
-	outline := &ui.OutlineState[string]{Generation: tree.outlineGen}
-	outline.List.Selected = &tree.changedSelected
-	outline.List.Selection = &tree.changedSelection
-	outline.Indent = Space3
-	tree.changedOutline = outline
-	return outline
 }
 
 // fileTreeChangedRowsBuilds 记录「只看改动」树结构的实际构建次数，供缓存命中测试观测。
@@ -562,11 +538,13 @@ func fileTreeChangedRowsLocked(tree *fileTreeState) (roots []string, children ma
 
 	if signature := strings.Join(sig, "\n"); signature != tree.changedSig {
 		tree.changedSig = signature
-		outline := fileTreeChangedOutlineLocked(tree)
-		outline.Open.Clear()
+		if tree.changedOpen == nil {
+			tree.changedOpen = ui.NewSet[string]()
+		}
+		tree.changedOpen.Clear()
 		for dir := range dirs {
 			if dir != "" {
-				outline.Open.Add(dir)
+				tree.changedOpen.Add(dir)
 			}
 		}
 	}
@@ -632,11 +610,11 @@ func fileTreeAccessibilityLabel(file GitChangedFile) string {
 // renderFileTreeGitTag 渲染单字符状态标记，完整含义放在无障碍名称里。
 func renderFileTreeGitTag(key string, file GitChangedFile) {
 	letter, _, color := fileTreeStatusPresentation(file.Status)
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
 	ui.Box().Key(key + "-status").
-		Style(ui.Style{NoShrink: true}).
+		Style(func() ui.Style {
+			return ui.Style{NoShrink: true}.With(motionFeedback())
+		}).
 		Label(fileTreeAccessibilityLabel(file)).
-		Transition(motionFeedback()).
 		Children(func() {
 			renderFileManagerTag(key, letter, color)
 		})

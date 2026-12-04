@@ -224,7 +224,7 @@ func TestTurnChecklist_NoNextFrameAfterAnimationSettles(t *testing.T) {
 			fake := NewFakeClient()
 			fake.messages["t1"] = msgs
 			_, view := buildRoot(fake)
-			tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{ReduceMotion: reduced})
 			waitFor(t, tt, func() bool { return tt.HasText("1/3") })
 
 			// 静止时不应有帧在跑。
@@ -232,7 +232,7 @@ func TestTurnChecklist_NoNextFrameAfterAnimationSettles(t *testing.T) {
 				tt.Advance(20 * time.Millisecond)
 				tt.Frame()
 			}
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatalf("静止态（ReduceMotion=%v）不应继续请求下一帧", reduced)
 			}
 
@@ -240,7 +240,7 @@ func TestTurnChecklist_NoNextFrameAfterAnimationSettles(t *testing.T) {
 			clickText(t, tt, "展开步骤清单，已完成 1/3 步")
 			if reduced {
 				tt.Frame()
-				if tt.FramePending() {
+				if tt.FrameRequested() {
 					t.Fatal("ReduceMotion 开启时展开应直接到终点，不再请求下一帧")
 				}
 			} else {
@@ -248,7 +248,7 @@ func TestTurnChecklist_NoNextFrameAfterAnimationSettles(t *testing.T) {
 					tt.Advance(20 * time.Millisecond)
 					tt.Frame()
 				}
-				if tt.FramePending() {
+				if tt.FrameRequested() {
 					t.Fatal("展开动画结束后不应继续请求下一帧")
 				}
 			}
@@ -260,7 +260,7 @@ func TestTurnChecklist_NoNextFrameAfterAnimationSettles(t *testing.T) {
 			clickText(t, tt, "收起步骤清单，已完成 1/3 步")
 			if reduced {
 				tt.Frame()
-				if tt.FramePending() {
+				if tt.FrameRequested() {
 					t.Fatal("ReduceMotion 开启时收起应直接到终点，不再请求下一帧")
 				}
 			} else {
@@ -268,7 +268,7 @@ func TestTurnChecklist_NoNextFrameAfterAnimationSettles(t *testing.T) {
 					tt.Advance(20 * time.Millisecond)
 					tt.Frame()
 				}
-				if tt.FramePending() {
+				if tt.FrameRequested() {
 					t.Fatal("收起动画结束后不应继续请求下一帧")
 				}
 			}
@@ -297,7 +297,7 @@ func TestTurnChecklistChip(t *testing.T) {
 			fake := NewFakeClient()
 			fake.messages["t1"] = msgs
 			_, view := buildRoot(fake)
-			tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			tt := ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{ReduceMotion: reduced})
 			waitFor(t, tt, func() bool { return tt.HasText("2/4") })
 
 			// 入口只剩 done/total：没有 › 文字，也没有「步」字。
@@ -348,7 +348,7 @@ func TestTurnChecklistChip(t *testing.T) {
 			if tt.HasText("go build") {
 				t.Fatalf("点清单入口不应展开工作过程: %v", tt.Texts())
 			}
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatalf("动画结束后（ReduceMotion=%v）不应继续请求下一帧", reduced)
 			}
 		})

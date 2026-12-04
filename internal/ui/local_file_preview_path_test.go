@@ -13,11 +13,10 @@ import (
 func renderPreviewTester(dest string, width, height int) *ui.Tester {
 	return ui.NewTester(func() {
 		preview := localFileLinkPreview(dest)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if preview != nil {
 			preview(ui.Column())
 		}
-	}, width, height)
+	}, float32(width), float32(height))
 }
 
 // TestLocalFilePreviewPath 展示悬浮卡片完整路径，并在路径超过上限时换行显示、限制卡片宽度。

@@ -475,7 +475,6 @@ func renderTodoCard(s *chatState, m Message, items []todoItem) {
 
 				Space3, Space4), Radius: RadiusLG, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Gap: Space2}).
 			Children(func() {
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i, it := range items {
 					ui.Row().Key(fmt.Sprintf("todo-item-%s-%d", m.ID, i)).
 						Style(ui.Style{Gap: Space3, Align: style.Start}).
@@ -492,7 +491,6 @@ func renderTodoCard(s *chatState, m Message, items []todoItem) {
 // renderTodoStatusIcon 渲染待办项前的状态图标：待处理为空心圆，进行中在运行时为点阵动效、
 // 停止后为强调色实心点，已完成为绿色圆圈对勾。
 func renderTodoStatusIcon(key, status string, run bool) {
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch status {
 	case "completed":
 		ui.Box().Key(key + "-box").Style(ui.Style{Width: 11, Height: 16, Align: style.Center, Justify: style.Center}).Children(func() {

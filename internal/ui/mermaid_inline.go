@@ -42,13 +42,12 @@ type mermaidCacheEntry struct {
 	err    error
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 type mermaidRenderTask struct {
-	key      mermaidCacheKey
-	code     string
-	dark     bool
-	entry    *mermaidCacheEntry
-	services ui.Services
+	key   mermaidCacheKey
+	code  string
+	dark  bool
+	entry *mermaidCacheEntry
+	ctx   *ui.Context
 }
 
 type mermaidInlineRendererState struct {
@@ -60,6 +59,7 @@ type mermaidInlineRendererState struct {
 	seq       uint64
 	idleTimer *time.Timer
 	idleSeq   uint64
+	rev       uiRev
 
 	win     *mygo.Window
 	wv      *mygo.WebView
@@ -342,8 +342,7 @@ func (r *mermaidInlineRendererState) evictOldEntriesLocked() {
 	r.order = kept
 }
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-func (r *mermaidInlineRendererState) lookupOrStart(services ui.Services, win *mygo.Window, code string, dark bool) mermaidCacheEntry {
+func (r *mermaidInlineRendererState) lookupOrStart(c *ui.Context, win *mygo.Window, code string, dark bool) mermaidCacheEntry {
 	key := makeMermaidCacheKey(code, dark)
 
 	r.mu.Lock()
@@ -364,11 +363,11 @@ func (r *mermaidInlineRendererState) lookupOrStart(services ui.Services, win *my
 	r.order = append(r.order, key)
 	r.evictOldEntriesLocked()
 	r.queue = append(r.queue, mermaidRenderTask{
-		key:      key,
-		code:     code,
-		dark:     dark,
-		entry:    e,
-		services: services,
+		key:   key,
+		code:  code,
+		dark:  dark,
+		entry: e,
+		ctx:   c,
 	})
 	if !r.running {
 		r.running = true
@@ -413,9 +412,9 @@ func (r *mermaidInlineRendererState) runWorker() {
 		r.evictOldEntriesLocked()
 		r.mu.Unlock()
 
-		// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-		if task.services != (ui.Services{}) {
-			task.services.Invalidate()
+		r.rev.bump()
+		if task.ctx != nil {
+			task.ctx.Post(func() {})
 		}
 	}
 }
@@ -486,88 +485,84 @@ func renderMermaidFallbackCodeBlock(s *chatState, b *markdown.CodeBlockView, cod
 
 // renderMermaidCodeBlock 渲染时间线中的 mermaid 代码块：流式保持源码，闭合后内联显示 SVG 并支持源码/右栏预览切换。
 func renderMermaidCodeBlock(s *chatState, b *markdown.CodeBlockView) {
-	c := ui.Current()
 	if b == nil {
 		return
 	}
-	if b.Open {
-		markdown.DefaultCodeBlock(b)
-		return
-	}
+	c := ui.Current()
+	mermaidInlineRenderer.rev.bind(c)
+	ui.Dynamic(func() {
+		mermaidInlineRenderer.rev.track()
+		if s != nil {
+			s.track()
+		}
+		if b.Open() {
+			markdown.DefaultCodeBlock(b)
+			return
+		}
 
-	code := b.Code()
-	key := makeMermaidCacheKey(code, themeDark.Load())
-	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-	entry := mermaidInlineRenderer.lookupOrStart(c.Services(), s.currentWindow(), code, key.dark)
-	if entry.status != mermaidStatusDone || entry.svg == nil {
-		renderMermaidFallbackCodeBlock(s, b, code)
-		return
-	}
+		code := b.Code()
+		key := makeMermaidCacheKey(code, themeDark.Load())
+		entry := mermaidInlineRenderer.lookupOrStart(c, s.currentWindow(), code, key.dark)
+		if entry.status != mermaidStatusDone || entry.svg == nil {
+			renderMermaidFallbackCodeBlock(s, b, code)
+			return
+		}
 
-	toggleKey := fmt.Sprintf("%x:%d", key.digest, b.Index)
-	showSource := s.isMermaidSourceShown(toggleKey)
-	services := c.Services()
-	cardKey := fmt.Sprintf("mermaid-inline-%d", b.Index)
+		blockID := b.SourceLine()
+		toggleKey := fmt.Sprintf("%x:%d", key.digest, blockID)
+		showSource := s.isMermaidSourceShown(toggleKey)
+		cardKey := fmt.Sprintf("mermaid-inline-%d", blockID)
 
-	ui.Column().Key(cardKey).
-		Direction(ui.LeftToRight).
-		Style(ui.Style{AlignSelf: style.Stretch, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusLG, Overflow: style.Clip}).
-		Children(func() {
-			ui.Row().Key(cardKey + "-header").
-				Style(ui.Style{Height: style.Px(codeBlockHeaderHeight), Align: style.Center, Padding: style.Pad(
-
-					Space1, Space2), Gap: Space1, Background: ThemeHover(), Borders: style.Pad(
-
-					0, 0, 1, 0), BorderColor: ThemeBorder()}).
-				Children(func() {
-					ui.Text("mermaid").Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}).Unselectable()
-					ui.Spacer()
-					toggleText, toggleLabel := locale.T("miscMermaidSource"), locale.T("miscShowMermaidSource")
-					if showSource {
-						toggleText, toggleLabel = locale.T("miscMermaidDiagram"), locale.T("miscShowMermaidDiagram")
-					}
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-					Button(ButtonOpts{
-						Text:    toggleText,
-						Label:   toggleLabel,
-						Size:    ControlXS,
-						Variant: ButtonSecondary,
-						OnClick: func() {
-							s.toggleMermaidSource(toggleKey)
-							// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-							if services != (ui.Services{}) {
-								services.Invalidate()
-							}
-						},
+		ui.Column().Key(cardKey).
+			Direction(ui.LeftToRight).
+			Style(ui.Style{AlignSelf: style.Stretch, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusLG, Overflow: style.Clip}).
+			Children(func() {
+				ui.Row().Key(cardKey + "-header").
+					Style(ui.Style{Height: style.Px(codeBlockHeaderHeight), Align: style.Center, Padding: style.Pad(Space1, Space2), Gap: Space1, Background: ThemeHover(), Borders: style.Pad(0, 0, 1, 0), BorderColor: ThemeBorder()}).
+					Children(func() {
+						ui.Text("mermaid").Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}).Unselectable()
+						ui.Spacer()
+						toggleText, toggleLabel := locale.T("miscMermaidSource"), locale.T("miscShowMermaidSource")
+						if showSource {
+							toggleText, toggleLabel = locale.T("miscMermaidDiagram"), locale.T("miscShowMermaidDiagram")
+						}
+						Button(ButtonOpts{
+							Text:    toggleText,
+							Label:   toggleLabel,
+							Size:    ControlXS,
+							Variant: ButtonSecondary,
+							OnClick: func() {
+								s.toggleMermaidSource(toggleKey)
+								s.invalidate()
+								mermaidInlineRenderer.rev.bump()
+							},
+						}).Key(cardKey + "-toggle")
+						Button(ButtonOpts{
+							Text:    locale.T("miscPreview"),
+							Label:   locale.T("miscPreviewMermaid"),
+							Size:    ControlXS,
+							Variant: ButtonSecondary,
+							OnClick: func() {
+								openPreviewMermaid(s, code)
+							},
+						}).Key(cardKey + "-preview")
 					})
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-					Button(ButtonOpts{
-						Text:    locale.T("miscPreview"),
-						Label:   locale.T("miscPreviewMermaid"),
-						Size:    ControlXS,
-						Variant: ButtonSecondary,
-						OnClick: func() {
-							openPreviewMermaid(s, code)
-						},
+				if showSource {
+					b.Body()
+					return
+				}
+				ui.Column().Key(cardKey + "-body").
+					Style(ui.Style{AlignSelf: style.Stretch, Align: style.Center, Padding: style.Pad(Space3), Cursor: style.CursorPointer}).
+					OnClick(func() {
+						openPreviewMermaid(s, code)
+					}).
+					Children(func() {
+						imgStyle := ui.Style{MaxWidth: style.Percent(100)}
+						if w, h := entry.svg.Size(); w > 0 && h > 0 {
+							imgStyle.AspectRatio = w / h
+						}
+						ui.Image(entry.svg).Style(imgStyle).Role(ui.RoleImage).Label(locale.T("miscMermaidDiagramLabel"))
 					})
-				})
-			if showSource {
-				b.Body()
-				return
-			}
-			ui.Column().Key(cardKey + "-body").
-				Style(ui.Style{AlignSelf: style.Stretch, Align: style.Center, Padding: style.Pad(
-
-					Space3), Cursor: style.CursorPointer}).
-				OnClick(func() {
-					openPreviewMermaid(s, code)
-				}).
-				Children(func() {
-					img := ui.Image(entry.svg).Style(ui.Style{MaxWidth: style.Percent(100)}).Role(ui.RoleImage).Label(locale.T("miscMermaidDiagramLabel"))
-					if w, h := entry.svg.Size(); w > 0 && h > 0 {
-						// TODO(mygo 1.0): .AspectRatio is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						img.AspectRatio(w / h)
-					}
-				})
-		})
+			})
+	})
 }

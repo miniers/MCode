@@ -142,7 +142,7 @@ func TestGitBranchPopoverActionMenu(t *testing.T) {
 	if !ok {
 		t.Fatal("未找到分支 other")
 	}
-	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	tt.Frame()
 	more, _ := tt.Find("分支操作 other")
 	if more.W <= 0 {
@@ -332,7 +332,7 @@ func TestGitBranchPopoverMatchesDesign(t *testing.T) {
 		return tt.HasText("最近") && tt.HasText("全部本地")
 	})
 
-	if node, ok := tt.Access("搜索分支"); !ok || node.Placeholder != "搜索或输入新分支名…" {
+	if node, ok := tt.AccessNamed("搜索分支"); !ok || node.Placeholder != "搜索或输入新分支名…" {
 		t.Fatalf("搜索框占位符不匹配：ok=%v node=%+v", ok, node)
 	}
 	if _, ok := tt.Find("新建分支"); !ok {
@@ -511,12 +511,12 @@ func TestGitBranchPopoverRowHighlightSpansMoreButton(t *testing.T) {
 	defer s.close()
 	s.loadGitState("t1")
 	openBranchPopover(s, "t1")
-	open := true
+	open := ui.NewSignal(true)
 	tt := ui.NewTesterWith(func() {
 		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(24)}).Children(func() {
-			gitPaneBranchPopover(s, "t1", 320, &open)
+			gitPaneBranchPopover(s, "t1", 320, open)
 		})
-	}, 600, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+	}, 600, 500, ui.TesterOptions{ReduceMotion: true, Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	p := branchPopoverFor(s, "t1")
 	waitFor(t, tt, func() bool {
 		p.mu.Lock()

@@ -255,7 +255,7 @@ func TestPlanPillRunningNoFramePending(t *testing.T) {
 	if builds != beforeBuilds {
 		t.Errorf("待办胶囊不应重建组件树：%d → %d", beforeBuilds, builds)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Error("待办胶囊运行中不应持续请求下一帧")
 	}
 }
@@ -435,7 +435,7 @@ func TestComposerPlanBarAboveCard(t *testing.T) {
 	if !ok {
 		t.Fatal("后台任务胶囊应仍在胶囊行里")
 	}
-	if row.Contains(head.X+head.W/2, head.Y+head.H/2) {
+	if row.Contains(ui.Point{X: head.X + head.W/2, Y: head.Y + head.H/2}) {
 		t.Fatalf("待办不应出现在胶囊行里: row=%+v head=%+v", row, head)
 	}
 	if !tt.HasText("第二步") || !tt.HasText("1/3") {
@@ -462,7 +462,7 @@ func TestComposerPlanBarToggle(t *testing.T) {
 			}
 			// 点外部不收起。
 			card, _ := tt.Find("输入卡片")
-			tt.ClickAt(card.X+card.W/2, card.Y+card.H/2)
+			tt.ClickAt(ui.Point{X: card.X + card.W/2, Y: card.Y + card.H/2})
 			tt.Advance(DurBase + 60*time.Millisecond)
 			if !tt.HasText("第三步") {
 				t.Fatal("点外部不应收起")
@@ -534,11 +534,11 @@ func TestComposerPlanBarAllDone(t *testing.T) {
 			if tt.HasText("全部完成") || tt.HasText("2/2") {
 				t.Fatalf("停留结束后条应消失: %v", tt.Texts())
 			}
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("条消失后不应再请求下一帧")
 			}
 			tt.Advance(5 * time.Second)
-			if tt.FramePending() || tt.HasText("全部完成") {
+			if tt.FrameRequested() || tt.HasText("全部完成") {
 				t.Fatal("条消失后推进时钟不应再有帧或文字")
 			}
 			if s.composerView.planPillOpen || s.composerView.planBarShown {
@@ -555,7 +555,7 @@ func TestComposerPlanBarAlreadyCompletedHidden(t *testing.T) {
 	if tt.HasText("全部完成") || tt.HasText("2/2") {
 		t.Fatalf("已全部完成的清单不应显示条: %v", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("没有条时不应请求帧")
 	}
 }
@@ -570,12 +570,12 @@ func TestComposerPlanBarSettles(t *testing.T) {
 			s := planBarState(false, todos)
 			tt := planBarHarness(t, s, reduce)
 			tt.Advance(time.Second)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("静止的条不应请求帧")
 			}
 			clickText(t, tt, "待办进度 0/2")
 			tt.Advance(DurBase + 100*time.Millisecond)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("展开动画结束后不应请求帧")
 			}
 			collapsed, ok := tt.Find(long)
@@ -595,7 +595,7 @@ func TestComposerPlanBarSettles(t *testing.T) {
 			}
 			clickText(t, tt, "待办进度 0/2")
 			tt.Advance(DurBase + 100*time.Millisecond)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("收起动画结束后不应请求帧")
 			}
 			if tt.HasText(long) {

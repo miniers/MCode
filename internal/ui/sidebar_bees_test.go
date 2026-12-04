@@ -560,9 +560,9 @@ func TestSidebarBeeRowFlat(t *testing.T) {
 		if !ok {
 			t.Fatalf("运行中子代理 Aspen 应可见，texts: %q", tt.Texts())
 		}
-		tt.Move(0, 0)
+		tt.MoveTo(ui.Point{X: 0, Y: 0})
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("ReduceMotion 时运行中点阵不应请求下一帧")
 		}
 
@@ -576,7 +576,7 @@ func TestSidebarBeeRowFlat(t *testing.T) {
 		before := cloneImage(tt.Image())
 		tt.Advance(400 * time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("ReduceMotion 下推进时钟后仍不应请求下一帧")
 		}
 		if bandDiffers(before, tt.Image(), badgeBand) {

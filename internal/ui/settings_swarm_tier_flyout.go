@@ -9,18 +9,21 @@ import (
 	"mcode/internal/locale"
 )
 
-// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 type swarmTierEditorSession struct {
 	parent *mygo.Window
 	appFlyout
-	hostServices ui.Services
-	viewport     ui.Rect
-	key          string
-	model        *swarmTierModelSession
+	hostCtx  *ui.Context
+	ctx      *ui.Context
+	viewport ui.Rect
+	key      string
+	view     func()
+	model    *swarmTierModelSession
 }
 
 type swarmTierModelSession struct {
 	appFlyout
+	ctx  *ui.Context
+	view func()
 }
 
 func setSwarmTierEditorViewport(st *SettingsState, viewport ui.Rect) {
@@ -29,8 +32,7 @@ func setSwarmTierEditorViewport(st *SettingsState, viewport ui.Rect) {
 		return
 	}
 	st.mu.Lock()
-	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-	if state := st.swarmTiersPage; state != nil && state.editor != nil && state.editor.hostServices == c.Services() {
+	if state := st.swarmTiersPage; state != nil && state.editor != nil && state.editor.hostCtx == c {
 		state.editor.viewport = viewport
 	}
 	st.mu.Unlock()
@@ -117,26 +119,29 @@ func createSwarmTierModelFlyout(st *SettingsState, state *swarmTiersUIState, ses
 	}
 	view := func() {
 		c := ui.Current()
+		st.rev.bind(c)
 		st.mu.Lock()
 		active := st.swarmTiersPage == state && state.editor == session && session.model == model
 		if active {
-			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-			model.services = c.Services()
+			model.ctx = c
 		}
 		st.mu.Unlock()
 		if !active {
 			return
 		}
-		catalog := settingsModelPickerCatalog(st)
-		props := catalog.apply(swarmTierModelProps(st, state, session.key, catalog))
-		props.NativeMenu = func(ui.Rect, float32, bool) {}
-		pick := props.OnPickModel
-		props.OnPickModel = func(side ModelPickerSide, provider ProviderInfo, item ModelInfo) {
-			pick(side, provider, item)
-			closeSwarmTierModel(st, state, session, model, true)
-		}
 		renderAppFlyout("swarm-tier-model-flyout-root", "swarm-tier-model-flyout-scroll", 330, &modelPickerPanelBg, 0, func() {
-			renderModelPickerMenuBody(props, props.State)
+			ui.Dynamic(func() {
+				st.track()
+				catalog := settingsModelPickerCatalog(st)
+				props := catalog.apply(swarmTierModelProps(st, state, session.key, catalog))
+				props.NativeMenu = func(ui.Rect, float32, bool) {}
+				pick := props.OnPickModel
+				props.OnPickModel = func(side ModelPickerSide, provider ProviderInfo, item ModelInfo) {
+					pick(side, provider, item)
+					closeSwarmTierModel(st, state, session, model, true)
+				}
+				renderModelPickerMenuBody(props, props.State)
+			})
 		})
 	}
 	st.mu.Lock()
@@ -149,9 +154,7 @@ func createSwarmTierModelFlyout(st *SettingsState, state *swarmTiersUIState, ses
 
 func openSwarmTierEditor(st *SettingsState, state *swarmTiersUIState, anchor ui.Element, key string, tier config.SwarmTier) {
 	c := ui.Current()
-	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-	services := c.Services()
-	parent := flyoutHostWindow(services)
+	parent := flyoutHostWindow(c)
 	st.mu.Lock()
 	if state.openPopoverKey != "" {
 		if session := state.editor; session != nil {
@@ -183,7 +186,7 @@ func openSwarmTierEditor(st *SettingsState, state *swarmTiersUIState, anchor ui.
 		st.mu.Unlock()
 		return
 	}
-	session := &swarmTierEditorSession{parent: parent, hostServices: services, key: key}
+	session := &swarmTierEditorSession{parent: parent, hostCtx: c, key: key}
 	state.editor = session
 	st.mu.Unlock()
 	updateSwarmTierEditorAnchor(st, anchor, key)
@@ -204,12 +207,12 @@ func updateSwarmTierEditorAnchor(st *SettingsState, element ui.Element, key stri
 	}
 	state := st.swarmTiersPage
 	session := state.editor
-	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-	if session == nil || session.key != key || session.hostServices != c.Services() {
+	if session == nil || session.key != key || session.hostCtx != c {
 		st.mu.Unlock()
 		return
 	}
-	width, height := c.Size()
+	sz := c.Size().Peek()
+	width, height := sz.Width, sz.Height
 	viewport := session.viewport
 	if viewport.W <= 0 || viewport.H <= 0 {
 		viewport = ui.Rect{W: width, H: height}
@@ -234,7 +237,7 @@ func createSwarmTierEditor(st *SettingsState, state *swarmTiersUIState, session 
 	active := st.swarmTiersPage == state && state.editor == session
 	anchor := session.anchor
 	st.mu.Unlock()
-	if !active || session.parent.IsDestroyed() || flyoutHostWindow(session.hostServices) != session.parent {
+	if !active || session.parent.IsDestroyed() || flyoutHostWindow(session.hostCtx) != session.parent {
 		if active {
 			disposeSwarmTierEditor(st)
 		}
@@ -242,11 +245,11 @@ func createSwarmTierEditor(st *SettingsState, state *swarmTiersUIState, session 
 	}
 	view := func() {
 		c := ui.Current()
+		st.rev.bind(c)
 		st.mu.Lock()
 		active := st.swarmTiersPage == state && state.editor == session
 		if active {
-			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-			session.services = c.Services()
+			session.ctx = c
 		}
 		st.mu.Unlock()
 		if !active {

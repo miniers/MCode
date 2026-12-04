@@ -93,7 +93,7 @@ func TestUIReview16_RemotePortValidationError(t *testing.T) {
 	}
 
 	tt, st := openRemoteSettingsPageState(t, fake, dataDir)
-	tt.SetSize(1000, 4000)
+	tt.Resize(1000, 4000)
 	waitFor(t, tt, func() bool { return tt.HasText("监听端口") && tt.HasText("HTTPS 端口") })
 
 	for _, bad := range []string{"0", "80", "abc"} {
@@ -169,7 +169,7 @@ func TestUIReview16_ConfirmDialogs(t *testing.T) {
 		}
 
 		tt, _ := openRemoteSettingsPageState(t, fake, dataDir)
-		tt.SetSize(1000, 4000)
+		tt.Resize(1000, 4000)
 		waitFor(t, tt, func() bool { return tt.HasText("清除") })
 
 		clickRemoteSettingsLabel(t, tt, "清除 Token")

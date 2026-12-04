@@ -491,7 +491,7 @@ func newSidePaneSplitTester(t *testing.T, s *chatState) *ui.Tester {
 	t.Helper()
 	tt := ui.NewTester(func() {
 		renderSidePaneSplit(s, func() { ui.Text("会话主区") })
-	}, int(sidePaneSplitTestWidth), int(sidePaneSplitTestHeight))
+	}, sidePaneSplitTestWidth, sidePaneSplitTestHeight)
 	tt.Frame()
 	return tt
 }
@@ -512,7 +512,7 @@ func TestInspectorTopInsetByPlatform(t *testing.T) {
 		name      string
 		goos      string
 		bar       ui.TitleBar
-		width     int
+		width     float32
 		inset     float32
 		tabHeight float32
 		overlay   bool
@@ -550,7 +550,7 @@ func TestInspectorTopInsetByPlatform(t *testing.T) {
 			}
 			if tc.overlay {
 				img := tt.Image()
-				x, y := tc.width-3, int(tab.Y+tab.H)-1
+				x, y := int(tc.width)-3, int(tab.Y+tab.H)-1
 				if img.At(x, y) == img.At(x, y-1) {
 					t.Fatal("浮层标签行底部应有分隔线")
 				}
@@ -653,7 +653,7 @@ func TestSidePaneSplit_HandleHighlightsAfterDelay(t *testing.T) {
 		t.Fatal("未悬停时不应有高亮线")
 	}
 
-	tt.Move(hx, hy)
+	tt.MoveTo(ui.Point{X: hx, Y: hy})
 	if _, ok := tt.Find(sidePaneHandleHighlightLabel); ok {
 		t.Fatal("刚移入手柄时不应有高亮线")
 	}
@@ -667,7 +667,7 @@ func TestSidePaneSplit_HandleHighlightsAfterDelay(t *testing.T) {
 		t.Fatalf("悬停满 150ms 后应出现高亮线, texts=%v", tt.Texts())
 	}
 
-	tt.Move(hx-200, hy)
+	tt.MoveTo(ui.Point{X: hx - 200, Y: hy})
 	tt.Advance(2 * motionFast)
 	tt.Frame()
 	if _, ok := tt.Find(sidePaneHandleHighlightLabel); ok {
@@ -708,16 +708,16 @@ func TestSidePaneSplit_AutoCollapsesWhenTooNarrow(t *testing.T) {
 	tt := newSidePaneSplitTester(t, s)
 	hx, hy := sidePaneHandlePoint(t, tt)
 
-	tt.Press(hx, hy)
+	tt.Press(ui.Point{X: hx, Y: hy}, 0)
 	// 分三次往右拖，把 420 DIP 的面板压到 80 DIP（< 220/2）。
-	tt.Move(hx+150, hy)
-	tt.Move(hx+300, hy)
-	tt.Move(hx+340, hy)
+	tt.MoveTo(ui.Point{X: hx + 150, Y: hy})
+	tt.MoveTo(ui.Point{X: hx + 300, Y: hy})
+	tt.MoveTo(ui.Point{X: hx + 340, Y: hy})
 	file, _, _ := paneOpenFlags(s)
 	if !file {
 		t.Fatal("拖动过程中面板不应提前收起")
 	}
-	tt.Release(hx+340, hy)
+	tt.Release(ui.Point{X: hx + 340, Y: hy})
 
 	file, _, _ = paneOpenFlags(s)
 	if file {
@@ -745,9 +745,9 @@ func TestSidePaneSplit_DragPersistsWidth(t *testing.T) {
 	tt := newSidePaneSplitTester(t, s)
 	hx, hy := sidePaneHandlePoint(t, tt)
 
-	tt.Press(hx, hy)
-	tt.Move(hx-40, hy) // 手柄左移 40：面板加宽 40
-	tt.Release(hx-40, hy)
+	tt.Press(ui.Point{X: hx, Y: hy}, 0)
+	tt.MoveTo(ui.Point{X: hx - 40, Y: hy}) // 手柄左移 40：面板加宽 40
+	tt.Release(ui.Point{X: hx - 40, Y: hy})
 
 	width := inspectorSession(s).Width
 	if width != start+40 {
@@ -771,18 +771,19 @@ func TestSidePaneSplit_DragKeepsChatMinimum(t *testing.T) {
 	stubSidePanePanelRender(t, sidePaneFileID)
 	openFilePaneForTest(t, s)
 
-	var chatWidth float32
+	var chatBox ui.Element
 	tt := ui.NewTester(func() {
 		renderSidePaneSplit(s, func() {
-			chatWidth = ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Label("主对话区").Bounds().W
+			chatBox = ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Label("主对话区")
 		})
-	}, int(sidePaneSplitTestWidth), int(sidePaneSplitTestHeight))
+	}, sidePaneSplitTestWidth, sidePaneSplitTestHeight)
 	tt.Frame()
 	hx, hy := sidePaneHandlePoint(t, tt)
-	tt.Press(hx, hy)
-	tt.Move(hx-500, hy)
-	tt.Release(hx-500, hy)
+	tt.Press(ui.Point{X: hx, Y: hy}, 0)
+	tt.MoveTo(ui.Point{X: hx - 500, Y: hy})
+	tt.Release(ui.Point{X: hx - 500, Y: hy})
 
+	chatWidth := chatBox.Bounds().W
 	if chatWidth < inspectorChatMinWidth {
 		t.Fatalf("拖动后主对话区宽度=%v, 小于最小值 %v", chatWidth, inspectorChatMinWidth)
 	}

@@ -166,9 +166,7 @@ func TestComposerDownloadFlyout(t *testing.T) {
 	s, view := buildRoot(newStewardFakeClient("other"), WithInitialThread("t1"))
 	t.Cleanup(s.close)
 	host := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		entry.services = c.Services()
+		entry.ctx = ui.Current()
 		view()
 	}, 1000, 700)
 	waitChatReady(t, host)
@@ -178,7 +176,7 @@ func TestComposerDownloadFlyout(t *testing.T) {
 	if len(capture.options) != 1 || capture.options[0].Width != 360 || capture.options[0].Placement != mygo.PlacementTopStart {
 		t.Fatalf("窗口参数: %+v", capture.options)
 	}
-	menu := ui.NewTester(popoverTestView(t, entry.services, "composer-downloads-popover"), 360, 500)
+	menu := ui.NewTester(popoverFlyoutTestView(t, entry.ctx, "composer-downloads-popover"), 360, 500)
 	waitFor(t, menu, func() bool { return menu.HasText("sample.txt") })
 	if err := menu.Click("sample.txt"); err != nil {
 		t.Fatal(err)
@@ -329,7 +327,7 @@ func TestDownloadsPanelScroll(t *testing.T) {
 	if err := tt.Click("download_14.txt"); err == nil {
 		t.Fatal("未滚动前最后一项不应可直接点击")
 	}
-	tt.Scroll(scrollRect.X+scrollRect.W/2, scrollRect.Y+scrollRect.H/2, 0, 10000)
+	tt.Scroll(ui.Point{X: scrollRect.X + scrollRect.W/2, Y: scrollRect.Y + scrollRect.H/2}, 0, 10000)
 	tt.Frame()
 	lastRect, ok := tt.Find("download_14.txt")
 	if !ok || lastRect.H <= 0 {

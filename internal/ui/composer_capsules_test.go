@@ -184,7 +184,7 @@ func TestComposerCapsulesShareOneRow(t *testing.T) {
 	if math.Abs(float64(planY-continueY)) > 1 {
 		t.Fatalf("两枚胶囊应在同一行，中心 Y 不一致: 后台任务 %.1f / 继续 %.1f", planY, continueY)
 	}
-	if !rowRect.Contains(planRect.X+planRect.W/2, planY) || !rowRect.Contains(continueRect.X+continueRect.W/2, continueY) {
+	if !rowRect.Contains(ui.Point{X: planRect.X + planRect.W/2, Y: planY}) || !rowRect.Contains(ui.Point{X: continueRect.X + continueRect.W/2, Y: continueY}) {
 		t.Fatalf("两枚胶囊都应落在同一个胶囊行容器内: row=%+v plan=%+v continue=%+v", rowRect, planRect, continueRect)
 	}
 }
@@ -236,7 +236,7 @@ func TestComposerBackgroundTasksCapsule(t *testing.T) {
 	}
 	s.mu.Unlock()
 
-	capsule, ok := composerBackgroundTasksCapsule(nil, s, "t1")
+	capsule, ok := composerBackgroundTasksCapsule(s, "t1")
 	if !ok {
 		t.Fatalf("有后台任务时应显示后台任务胶囊")
 	}
@@ -258,7 +258,7 @@ func TestComposerBackgroundTasksCapsule(t *testing.T) {
 	s.messages = []Message{{ID: "u1", Role: "user", Text: "开始", TurnIndex: 1, IsFinal: true}}
 	s.mu.Unlock()
 	s.composerView.backgroundTasksOpen = true
-	if _, ok := composerBackgroundTasksCapsule(nil, s, "t1"); ok {
+	if _, ok := composerBackgroundTasksCapsule(s, "t1"); ok {
 		t.Fatalf("没有后台项时不应显示后台任务胶囊")
 	}
 	if s.composerView.backgroundTasksOpen {
@@ -270,7 +270,7 @@ func TestComposerBackgroundTasksCapsule(t *testing.T) {
 	s.messages = []Message{backgroundTasksTestBackground("bg1")}
 	s.mu.Unlock()
 	s.embeddedBee = true
-	if _, ok := composerBackgroundTasksCapsule(nil, s, "t1"); ok {
+	if _, ok := composerBackgroundTasksCapsule(s, "t1"); ok {
 		t.Fatalf("子代理浮动面板里不应显示后台任务胶囊")
 	}
 }
@@ -346,14 +346,14 @@ func TestComposerCapsulesMergeIntoChangesRow(t *testing.T) {
 // 胶囊行贴在窗口底部时，浮层整体落在胶囊上方，不会遮住输入框。
 func TestComposerCapsulePopoverOpensAbove(t *testing.T) {
 	testenv.TempHome(t)
-	open := true
+	open := ui.NewSignal(true)
 	tt := ui.NewTester(func() {
 		capsules := []composerCapsule{{
 			Key:         "test-pill",
 			Label:       "测试胶囊",
 			Text:        "1 个后台任务",
 			PopoverKey:  "test-popover",
-			PopoverOpen: &open,
+			PopoverOpen: open,
 			PopoverBody: func() {
 				ui.Column().Key("test-popover-body").
 					Label("测试浮层").

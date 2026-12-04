@@ -68,7 +68,7 @@ func TestInspectorFollowRevealsAgentFileWithoutFocusSteal(t *testing.T) {
 	if !ok {
 		t.Fatal("消息输入框不存在")
 	}
-	tt.ClickAt(card.X+card.W/2, card.Y+card.H/2)
+	tt.ClickAt(ui.Point{X: card.X + card.W/2, Y: card.Y + card.H/2})
 	tt.Frame()
 	inspectorFollowUpdate(s, "t1", "read-1", "read", `{"path":"sub/b.go","offset":120,"limit":3}`, "completed")
 	inspectorFollowWaitFile(t, tt, s, "sub/b.go")
@@ -308,10 +308,9 @@ func TestInspectorFollowConcurrentUpdatesAndDispose(t *testing.T) {
 }
 
 func TestInspectorFollowReduceMotionJumpsToLine(t *testing.T) {
-	previous := appReduceMotion.Swap(true)
-	t.Cleanup(func() { appReduceMotion.Store(previous) })
+	setAppReduceMotion(t, true)
 	_, s, tt := inspectorFollowTestState(t)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.SetReduceMotion(true)
 	inspectorFollowUpdate(s, "t1", "read-1", "read", `{"path":"a.txt","start_line":150}`, "completed")
 	inspectorFollowWaitFile(t, tt, s, "a.txt")
 	tt.Frame()

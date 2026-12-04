@@ -27,7 +27,7 @@ func assertUnfoldMovesTargetDown(t *testing.T, tt *ui.Tester, clickLabel, target
 	}
 
 	tt.Advance(motionUnfold + time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("展开动画结束后不应继续请求下一帧")
 	}
 	end, ok := tt.Find(targetLabel)
@@ -48,7 +48,7 @@ func assertUnfoldReducedMotion(t *testing.T, tt *ui.Tester, clickLabel, targetLa
 	if err := tt.Click(clickLabel); err != nil {
 		t.Fatalf("点击 %q 失败: %v", clickLabel, err)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("ReduceMotion 开启时展开不应请求后续帧")
 	}
 	first, ok := tt.Find(targetLabel)

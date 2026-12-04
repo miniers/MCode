@@ -270,29 +270,30 @@ func renderAnsweredQuestionCard(s *chatState, q answeredQuestion) {
 	}
 	key := "answered-question-" + id
 	many := !q.Skip && len(q.Items) > 1
-	open := false
-	if many {
+	openFn := func() bool {
+		if !many {
+			return false
+		}
+		if s != nil {
+			s.track()
+		}
 		s.mu.Lock()
-		open = s.expandedReasoning[answeredQuestionExpandedKey(id)]
+		v := s.expandedReasoning[answeredQuestionExpandedKey(id)]
 		s.mu.Unlock()
+		return v
 	}
 	ui.Column().Key(key).
-		Style(ui.Style{Overflow: style.Clip, Radius: RadiusLG, Background: ThemeSurfaceCard(), BorderWidth: Hairline, BorderColor: ThemeBorder(), MaxWidth: style.Px(
-
-			timelineContentMaxWidth(s))}).
+		Style(ui.Style{Overflow: style.Clip, Radius: RadiusLG, Background: ThemeSurfaceCard(), BorderWidth: Hairline, BorderColor: ThemeBorder(), MaxWidth: style.Px(timelineContentMaxWidth(s))}).
 		Children(func() {
-			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case q.Skip:
 				renderAnsweredQuestionHead(key, IconCircleEllipsis(), ThemeSecondaryText(), func() {
-					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					ui.Text(locale.T("tlQuestionSkipped")).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1).Selectable()
+					ui.Text(locale.T("tlQuestionSkipped")).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Selectable()
 				})
 			case many:
-				renderAnsweredQuestionToggle(s, key, id, len(q.Items), open)
-				motionUnfoldBody(key+"-fold", open, func() {
-					ui.Column().Key(key + "-list").Style(ui.Style{Width: style.Fill, Gap: Space4, Padding: style.Pad(
-						Space1, Space4, Space4, answeredEntryIndent)}).Children(func() {
+				renderAnsweredQuestionToggle(s, key, id, len(q.Items), openFn())
+				motionUnfoldBody(key+"-fold", openFn, func() {
+					ui.Column().Key(key + "-list").Style(ui.Style{Width: style.Fill, Gap: Space4, Padding: style.Pad(Space1, Space4, Space4, answeredEntryIndent)}).Children(func() {
 						for i, item := range q.Items {
 							renderAnsweredQuestionEntry(id, i, item)
 						}
@@ -328,46 +329,69 @@ func renderAnsweredQuestionSummary(key string, item answeredQuestionItem) {
 	answer := answeredQuestionAnswerText(item.Answers)
 	full := strings.TrimSpace(item.Prompt + " " + answer)
 	ui.Row().Key(key + "-summary").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space2}).Tooltip(full).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if item.Prompt != "" {
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			ui.Text(item.Prompt).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1).Selectable()
+			ui.Text(item.Prompt).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Selectable()
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if answer == "" {
 			ui.Text(locale.T("tlQuestionUnanswered")).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeTertiaryText(), NoShrink: true})
 			return
 		}
-		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		ui.Text(answer).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1).Selectable()
+		ui.Text(answer).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Selectable()
 	})
 }
 
 // renderAnsweredQuestionToggle 渲染多题卡片的头：「N 个问题」与展开箭头，点击展开或收起。
 func renderAnsweredQuestionToggle(s *chatState, key, id string, n int, open bool) {
+	openFn := func() bool {
+		if s == nil {
+			return open
+		}
+		s.track()
+		s.mu.Lock()
+		v := s.expandedReasoning[answeredQuestionExpandedKey(id)]
+		s.mu.Unlock()
+		return v
+	}
 	label := locale.T("tlQuestionCount", "count", n)
+	headStyle := ui.Style{
+		Width:     style.Fill,
+		MinHeight: style.Px(ControlLG + Space2),
+		Padding:   style.Pad(Space3, Space4),
+		Hover:     &ui.Style{Background: ThemeOverlayHover()},
+	}
+	if !reduceMotionPeek() {
+		headStyle.Transition = &ui.Transition{Animation: questionAnim(DurFast), Colors: true}
+	}
 	head := ui.ButtonBase().Key(key + "-head").
 		Label(label).
 		Role(ui.RoleDisclosure).
-		Expanded(open).
-		Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
-			ControlLG + Space2), Padding: style.Pad(
-
-			Space3, Space4)}).
+		Expanded(openFn).
+		Style(headStyle).
 		OnClick(func() { s.toggleAnsweredQuestion(id) })
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	hover := head.AnimateTo("answered-hover", questionStep(head.Hovered()), questionAnim(DurFast))
-	// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	head.Background(style.Transparent.Mix(ThemeOverlayHover(), hover))
 	focusRing(head)
+
+	chevronAnim := ui.NewAnimated(180*questionStep(openFn()), questionAnim(DurBase))
+	ui.Watch(openFn, func(v, _ bool) {
+		target := 180 * questionStep(v)
+		if reduceMotionPeek() {
+			chevronAnim.Jump(target)
+		} else {
+			chevronAnim.Set(target)
+		}
+	})
 	head.Children(func() {
 		ui.Row().Key(key + "-head-row").Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
 			ui.Icon(IconCircleCheck()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSuccess(), NoShrink: true})
 			ui.Text(label).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)})
-			chevron := ui.Icon(IconChevronDown()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeTertiaryText(), NoShrink: true})
-			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-			chevron.Rotate(chevron.AnimateTo("answered-chevron", 180*questionStep(open), questionAnim(DurBase)))
+			ui.Icon(IconChevronDown()).Style(func() ui.Style {
+				return ui.Style{
+					Width:     style.Px(IconMD),
+					Height:    style.Px(IconMD),
+					TextColor: ThemeTertiaryText(),
+					NoShrink:  true,
+					Pose:      style.Pose{Rotate: chevronAnim.Get()},
+				}
+			})
 		})
 	})
 }
@@ -378,7 +402,6 @@ func renderAnsweredQuestionEntry(cardID string, idx int, item answeredQuestionIt
 	key := fmt.Sprintf("%s-%d", cardID, idx)
 	ui.Column().Key("answered-question-entry-" + key).Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
 		ui.Text(item.Prompt).Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: answeredQuestionAnswerLimit, Ellipsis: "…"}).Selectable()
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if answer := answeredQuestionAnswerText(item.Answers); answer != "" {
 			ui.Text(answer).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: answeredQuestionAnswerLimit, Ellipsis: "…"}).Selectable()
 			return

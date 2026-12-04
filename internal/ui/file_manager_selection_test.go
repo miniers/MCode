@@ -133,7 +133,10 @@ func TestFileTreeSelectionBatchMenu(t *testing.T) {
 		t.Fatalf("click a.txt failed: %v", err)
 	}
 	waitForFileManagerText(t, tt, s, "a.txt", "alpha")
-	if err := tt.ClickWith(ui.Cmd, "b.txt"); err != nil {
+	tt.HoldModifiers(ui.Cmd)
+	err := tt.Click("b.txt")
+	tt.HoldModifiers(0)
+	if err != nil {
 		t.Fatalf("cmd click b.txt failed: %v", err)
 	}
 	tt.Frame()
@@ -198,10 +201,15 @@ func TestFileTreeSelectionBatchTrash(t *testing.T) {
 	tt.Advance(motionUnfold + time.Second)
 
 	// 选中目录 sub、其内部文件 sub/d.go 和根目录文件 a.txt。
-	if err := tt.ClickWith(ui.Cmd, "d.go"); err != nil {
+	tt.HoldModifiers(ui.Cmd)
+	err := tt.Click("d.go")
+	if err != nil {
+		tt.HoldModifiers(0)
 		t.Fatalf("cmd click d.go failed: %v", err)
 	}
-	if err := tt.ClickWith(ui.Cmd, "a.txt"); err != nil {
+	err = tt.Click("a.txt")
+	tt.HoldModifiers(0)
+	if err != nil {
 		t.Fatalf("cmd click a.txt failed: %v", err)
 	}
 	tt.Frame()
@@ -238,7 +246,10 @@ func TestFileTreeSelectionBatchTrash(t *testing.T) {
 		t.Fatalf("click b.txt failed: %v", err)
 	}
 	waitForFileManagerText(t, tt, s, "b.txt", "beta")
-	if err := tt.ClickWith(ui.Cmd, "c.txt"); err != nil {
+	tt.HoldModifiers(ui.Cmd)
+	err = tt.Click("c.txt")
+	tt.HoldModifiers(0)
+	if err != nil {
 		t.Fatalf("cmd click c.txt failed: %v", err)
 	}
 	tt.Frame()
@@ -297,18 +308,24 @@ func TestFileTreeSelectionBar(t *testing.T) {
 	}
 
 	// 多选 2 个文件时显示「2 项 · <总大小>」。
-	if err := tt.ClickWith(ui.Cmd, "b.txt"); err != nil {
+	tt.HoldModifiers(ui.Cmd)
+	err := tt.Click("b.txt")
+	tt.HoldModifiers(0)
+	if err != nil {
 		t.Fatalf("cmd click b.txt failed: %v", err)
 	}
 	wantSummary := "2 项 · " + formatFileSize(20)
 	waitFor(t, tt, func() bool { return tt.HasText(wantSummary) })
 	tt.Advance(DurBase + 50*time.Millisecond)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("选区条入场动画结束后不应继续请求下一帧")
 	}
 
 	// 选区包含目录时只显示「N 项」，不累加大小。
-	if err := tt.ClickWith(ui.Cmd, "sub"); err != nil {
+	tt.HoldModifiers(ui.Cmd)
+	err = tt.Click("sub")
+	tt.HoldModifiers(0)
+	if err != nil {
 		t.Fatalf("cmd click sub failed: %v", err)
 	}
 	waitFor(t, tt, func() bool { return tt.HasText("3 项") && !tt.HasText(wantSummary) })
@@ -321,7 +338,7 @@ func TestFileTreeSelectionBar(t *testing.T) {
 	if _, ok := tt.Find("清空"); ok {
 		t.Fatal("清空选区后选区条应消失")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("选区条退场动画结束后不应继续请求下一帧")
 	}
 	sel := treeSelectionSnapshotForTest(s)

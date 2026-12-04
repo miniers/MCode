@@ -55,7 +55,7 @@ func TestInteractionModeToggleIconAndTooltip(t *testing.T) {
 				_, radius := composerShellRadii(false)
 				tt := ui.NewTester(func() {
 					renderModePermissionCombo(s, "t1", tc.mode, false, radius)
-				}, width, 400)
+				}, float32(width), 400)
 				bounds, found := tt.Find(tc.title)
 				if !found {
 					t.Fatalf("找不到模式按钮 %s", tc.title)
@@ -63,7 +63,7 @@ func TestInteractionModeToggleIconAndTooltip(t *testing.T) {
 				if bounds.W != composerActionBtnSize || bounds.H != composerActionBtnSize {
 					t.Fatalf("模式按钮应为方形图标按钮，bounds=%+v", bounds)
 				}
-				tt.Move(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+				tt.MoveTo(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
 				tt.Advance(time.Second)
 				if want := tc.title + " · " + shortcutDisplay("⇧⌘M"); !tt.HasText(want) {
 					t.Fatalf("缺少提示 %q: %v", want, tt.Texts())
@@ -145,7 +145,7 @@ func TestComposerModePermissionQuietColors(t *testing.T) {
 		})
 	}, 400, 200)
 
-	tt.Move(390, 190)
+	tt.MoveTo(ui.Point{X: 390, Y: 190})
 	tt.Advance(200 * time.Millisecond)
 
 	modeRect, ok := tt.Find("构建")

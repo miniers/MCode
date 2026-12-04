@@ -26,61 +26,61 @@ func messageContextMenuWithSelection(s *chatState, m Message, sel func() []ui.Se
 		if sel != nil {
 			selected = selectedQuoteText(sel())
 		}
-		if menu.Item(locale.T("commonCopy")).Chosen() {
+		menu.Item(locale.T("commonCopy")).OnClick(func() {
 			text := selected
 			if text == "" {
 				text = markdownToPlain(m.Text)
 			}
 			c.WriteClipboard(text)
 			s.setToast(locale.T("commonCopied"))
-		}
-		if menu.Item(locale.T("tlMenuCopyMarkdown")).Chosen() {
+		})
+		menu.Item(locale.T("tlMenuCopyMarkdown")).OnClick(func() {
 			c.WriteClipboard(m.Text)
 			s.setToast(locale.T("commonCopied"))
-		}
+		})
 		// 仅助手消息提供「复制最后一个代码块」，且只在正文确实含围栏代码块时出现
 		if m.Role == "assistant" {
 			if code, ok := lastCodeBlock(m.Text); ok {
-				if menu.Item(locale.T("tlMenuCopyLastCodeBlock")).Chosen() {
+				menu.Item(locale.T("tlMenuCopyLastCodeBlock")).OnClick(func() {
 					c.WriteClipboard(code)
 					s.setToast(locale.T("commonCopied"))
-				}
+				})
 			}
 		}
-		if menu.Item(locale.T("tlMenuQuoteInReply")).Chosen() {
+		menu.Item(locale.T("tlMenuQuoteInReply")).OnClick(func() {
 			quote := m.Text
 			if selected != "" {
 				quote = selected
 			}
 			s.quoteIntoDraft(quote)
-		}
+		})
 		if m.Role == "user" {
 			menu.Separator()
-			if menu.Item(locale.T("commonEdit")).Chosen() {
+			menu.Item(locale.T("commonEdit")).OnClick(func() {
 				startInlineEdit(s, m)
-			}
+			})
 		}
 		if m.Role == "assistant" && m.IsFinal {
 			menu.Separator()
-			if menu.Item(locale.T("tlMenuBranch")).Chosen() {
+			menu.Item(locale.T("tlMenuBranch")).OnClick(func() {
 				s.branchFromMessage(m)
-			}
+			})
 			// 只有带轮次 ID 的消息才能定位到该轮的检查点
 			if m.TurnID != "" {
-				if menu.Item(locale.T("tlMenuRevertTurn")).Danger().Chosen() {
+				menu.Item(locale.T("tlMenuRevertTurn")).Danger().OnClick(func() {
 					s.mu.Lock()
 					threadID := s.selectedThreadID
 					s.mu.Unlock()
 					s.openRevertPreview(threadID, m.TurnID)
-				}
+				})
 			}
 		}
 		// 只有子会话（Swarm bee）才有父会话可以回报
 		if leadID := parentThreadID(s); leadID != "" {
 			menu.Separator()
-			if menu.Item(locale.T("tlMenuSendToParent")).Chosen() {
+			menu.Item(locale.T("tlMenuSendToParent")).OnClick(func() {
 				s.sendToParentThread(leadID, m)
-			}
+			})
 		}
 	}
 }
@@ -557,8 +557,8 @@ func (s *chatState) sendToParentThread(leadID string, m Message) {
 
 // renderSendToParentButton 渲染助手操作栏的「回报父会话」按钮，只在子会话中显示。
 func renderSendToParentButton(s *chatState, m Message, leadID string) {
-	// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 	Button(ButtonOpts{
+		Key:     "send-to-parent-" + m.ID,
 		Text:    locale.T("tlReportToParent"),
 		Icon:    IconReply(),
 		Label:   locale.T("tlReportToParent"),
@@ -574,14 +574,14 @@ func renderSendToParentButton(s *chatState, m Message, leadID string) {
 
 var (
 	branchPopoverMu sync.Mutex
-	branchPopovers  = make(map[string]*bool)
+	branchPopovers  = make(map[string]*ui.Signal[bool])
 )
 
 // renderEditMessageButton 渲染用户消息操作栏的「修改」按钮：进入就地编辑，
 // 与右键菜单的「编辑」项同一条件（仅用户消息）与同一入口 startInlineEdit。
 func renderEditMessageButton(s *chatState, m Message) {
-	// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 	Button(ButtonOpts{
+		Key:     "edit-action-" + m.ID,
 		Text:    locale.T("tlEditAction"),
 		Icon:    IconPencilLine(),
 		Label:   locale.T("tlEditAction"),
@@ -596,12 +596,12 @@ func renderEditMessageButton(s *chatState, m Message) {
 }
 
 // branchPopoverState 返回某条消息分支确认浮层的开合状态；每条消息一份，跨帧地址稳定。
-func branchPopoverState(msgID string) *bool {
+func branchPopoverState(msgID string) *ui.Signal[bool] {
 	branchPopoverMu.Lock()
 	defer branchPopoverMu.Unlock()
 	open, ok := branchPopovers[msgID]
 	if !ok {
-		open = new(bool)
+		open = ui.NewSignal(false)
 		branchPopovers[msgID] = open
 	}
 	return open
@@ -611,8 +611,8 @@ func branchPopoverState(msgID string) *bool {
 func renderBranchActionButton(s *chatState, m Message) {
 	open := branchPopoverState(m.ID)
 
-	// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 	btn := Button(ButtonOpts{
+		Key:     "branch-action-" + m.ID,
 		Text:    locale.T("tlMenuBranch"),
 		Icon:    IconGitBranch(),
 		Label:   locale.T("tlMenuBranch"),
@@ -621,12 +621,10 @@ func renderBranchActionButton(s *chatState, m Message) {
 		Size:    ControlSM,
 		Muted:   true,
 		OnClick: func() {
-			*open = true
-			s.invalidate()
+			open.Set(true)
 		},
 	})
 
-	// TODO(mygo 1.0): appPopover no longer takes a context: give the key to the element it makes with .Key
 	appPopover(btn, open, nil, func() {
 		popoverCard(ui.Column().Key("branch-popover-body-" + m.ID).Style(ui.Style{Gap: Space3, Padding: style.Pad(Space3), MaxWidth: style.Px(branchPopoverMaxWidth)})).Children(func() {
 			ui.Text(locale.T("tlBranchConfirmTitle")).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText()})
@@ -639,8 +637,7 @@ func renderBranchActionButton(s *chatState, m Message) {
 					Label:   locale.T("tlBranchCancelLabel"),
 					Variant: ButtonSecondary,
 					OnClick: func() {
-						*open = false
-						s.invalidate()
+						open.Set(false)
 					},
 				})
 				Button(ButtonOpts{
@@ -649,7 +646,7 @@ func renderBranchActionButton(s *chatState, m Message) {
 					Label:   locale.T("tlBranchConfirmLabel"),
 					Variant: ButtonPrimary,
 					OnClick: func() {
-						*open = false
+						open.Set(false)
 						s.branchFromMessage(m)
 					},
 				})

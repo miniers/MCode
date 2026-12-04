@@ -137,51 +137,58 @@ func configureReviewHunkActions(s *chatState, dp *diffPanelState, tid string, sn
 			open, pending, actionErr := state.open, state.pending, state.err
 			state.mu.Unlock()
 			start, count := hunk.NewStart+1, hunk.NewEnd-hunk.NewStart
-			// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移
-			RenderConfirmDialog(ConfirmDialog{Key: fmt.Sprintf("review-revert-confirm-%p-%d", view, index), Open: open, Title: locale.T("gitRevertHunkConfirmTitle"), ConfirmLabel: locale.T("gitRevertHunkConfirm"), CancelLabel: locale.T("commonCancel"), CancelAutoFocus: true, ConfirmDisabled: pending,
-				OnCancel: func() {
-					state.mu.Lock()
-					state.open = false
-					state.mu.Unlock()
-					if s != nil {
-						s.invalidate()
-					}
-				},
-				OnConfirm: func() {
-					hash, err := reviewHunkHash(content.NewText, start, count)
-					if err != nil {
+			dialogKey := fmt.Sprintf("review-revert-confirm-%p-%d", view, index)
+			if !open {
+				RenderConfirmDialog(ConfirmDialog{Key: dialogKey})
+			} else {
+				confirmOpen := ui.NewSignal(true)
+				RenderConfirmDialog(ConfirmDialog{Key: dialogKey, Open: confirmOpen, Title: locale.T("gitRevertHunkConfirmTitle"), ConfirmLabel: locale.T("gitRevertHunkConfirm"), CancelLabel: locale.T("commonCancel"), CancelAutoFocus: true, ConfirmDisabled: pending,
+					OnCancel: func() {
+						confirmOpen.Set(false)
 						state.mu.Lock()
-						state.open, state.err = false, err.Error()
+						state.open = false
 						state.mu.Unlock()
 						if s != nil {
 							s.invalidate()
 						}
-						return
-					}
-					state.mu.Lock()
-					state.open, state.pending, state.err = false, true, ""
-					state.mu.Unlock()
-					s.invalidate()
-					go func() {
-						ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-						defer cancel()
-						_, callErr := client.ReviewRevertHunk(ctx, ReviewRevertHunkParams{ThreadID: tid, Scope: reviewBackendScope(snapshot.Scope), TurnID: snapshot.TurnID, Path: file.Path, BaseRevision: snapshot.BaseRevision, HeadRevision: snapshot.HeadRevision, StartLine: start, LineCount: count, HunkHash: hash, ExpectedFileHash: reviewContentHash(content.NewText)})
+					},
+					OnConfirm: func() {
+						confirmOpen.Set(false)
+						hash, err := reviewHunkHash(content.NewText, start, count)
+						if err != nil {
+							state.mu.Lock()
+							state.open, state.err = false, err.Error()
+							state.mu.Unlock()
+							if s != nil {
+								s.invalidate()
+							}
+							return
+						}
 						state.mu.Lock()
-						if callErr != nil {
-							state.err = callErr.Error()
-						} else {
-							state.err = ""
-						}
-						state.pending = false
+						state.open, state.pending, state.err = false, true, ""
 						state.mu.Unlock()
-						if callErr == nil {
-							fileTreeInvalidate(s, tid, nil)
-							s.loadDiff(tid, snapshot.TurnID)
-							s.gitChanged(tid)
-						}
 						s.invalidate()
-					}()
-				}})
+						go func() {
+							ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+							defer cancel()
+							_, callErr := client.ReviewRevertHunk(ctx, ReviewRevertHunkParams{ThreadID: tid, Scope: reviewBackendScope(snapshot.Scope), TurnID: snapshot.TurnID, Path: file.Path, BaseRevision: snapshot.BaseRevision, HeadRevision: snapshot.HeadRevision, StartLine: start, LineCount: count, HunkHash: hash, ExpectedFileHash: reviewContentHash(content.NewText)})
+							state.mu.Lock()
+							if callErr != nil {
+								state.err = callErr.Error()
+							} else {
+								state.err = ""
+							}
+							state.pending = false
+							state.mu.Unlock()
+							if callErr == nil {
+								fileTreeInvalidate(s, tid, nil)
+								s.loadDiff(tid, snapshot.TurnID)
+								s.gitChanged(tid)
+							}
+							s.invalidate()
+						}()
+					}})
+			}
 			if actionErr != "" {
 				ui.Text(actionErr).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
 			}

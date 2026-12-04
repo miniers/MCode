@@ -298,7 +298,7 @@ func TestSettingsOpenArtifact_NodeMissingAndDownloadFlow(t *testing.T) {
 	})
 	tt.Advance(DurBase + time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("进度条到达目标百分比并推进时钟后不应继续请求下一帧")
 	}
 
@@ -403,7 +403,7 @@ func TestSettingsOpenArtifact_ToggleSyncsDraftAndShowsBridgeError(t *testing.T) 
 		t.Fatalf("关闭开关失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		info, ok := tt.Access("切换启用")
+		info, ok := tt.AccessNamed("切换启用")
 		return len(client.recordedEnabledCalls()) == 2 && ok && !info.Disabled && !info.Checked
 	})
 	if err := tt.Click("切换启用"); err != nil {
@@ -460,7 +460,7 @@ func TestSettingsOpenArtifact_PrewarmSwitch(t *testing.T) {
 	waitFor(t, tt, func() bool { return tt.HasText("v22.18.0") })
 
 	// 功能未启用时，「后台预热」开关应禁用。
-	info, ok := tt.Access("切换后台预热")
+	info, ok := tt.AccessNamed("切换后台预热")
 	if !ok || !info.Disabled {
 		t.Fatalf("功能未启用时后台预热开关应禁用: info=%+v ok=%v", info, ok)
 	}
@@ -479,14 +479,14 @@ func TestSettingsOpenArtifact_PrewarmSwitch(t *testing.T) {
 	tt.Frame()
 
 	waitFor(t, tt, func() bool {
-		sw, exists := tt.Access("切换后台预热")
+		sw, exists := tt.AccessNamed("切换后台预热")
 		return exists && !sw.Disabled
 	})
 	if err := tt.Click("切换后台预热"); err != nil {
 		t.Fatalf("点击后台预热开关失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		sw, exists := tt.Access("切换后台预热")
+		sw, exists := tt.AccessNamed("切换后台预热")
 		return len(client.recordedPrewarmCalls()) == 1 && exists && !sw.Disabled && sw.Checked
 	})
 	if calls := client.recordedPrewarmCalls(); !calls[0] {
@@ -611,7 +611,7 @@ func TestSettingsOpenArtifact_NoPollingWhenNotStarting(t *testing.T) {
 		t.Fatalf("点击启用开关失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		info, ok := tt.Access("切换启用")
+		info, ok := tt.AccessNamed("切换启用")
 		return len(client.recordedEnabledCalls()) == 1 && ok && !info.Disabled && info.Checked
 	})
 

@@ -60,16 +60,10 @@ func renderFileManagerMetaBar(tab fileManagerTabSnapshot, keyPrefix string) {
 
 			0, 0, Hairline, 0), BorderColor: ThemeBorder(), Align: s.Center, Gap: Space2, Overflow: s.Clip, NoShrink: true}).
 		Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(segments) > 0 {
-				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 				ui.Text(strings.Join(segments, " · ")).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), FontFeatures: "tnum", TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: s.Px(
-
-						0)}).
-					Shrink(1)
+					Style(ui.Style{FontSize: uiFont(TypeCaption), FontFeatures: "tnum", TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: s.Px(0)})
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if tab.hasGit {
 				if len(segments) > 0 {
 					ui.Text("·").

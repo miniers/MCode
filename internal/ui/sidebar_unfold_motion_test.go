@@ -43,7 +43,7 @@ func assertUnfoldProgressBetween(t *testing.T, label string, start, mid, end flo
 	if !(mid > start && mid < end) {
 		t.Fatalf("%s 半程应介于首帧与结束之间: start=%v mid=%v end=%v", label, start, mid, end)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("%s 动画结束后不应再请求下一帧", label)
 	}
 }
@@ -383,7 +383,7 @@ func TestUnfoldMotionSidebarQuickChatsEarlier(t *testing.T) {
 		if !tt.HasText("旧闲聊") {
 			t.Fatalf("减少动效开启时展开后首帧应立即显示旧闲聊: %q", tt.Texts())
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("减少动效开启时展开后不应请求过渡帧")
 		}
 
@@ -433,7 +433,7 @@ func TestUnfoldMotionSidebarReducedMotion(t *testing.T) {
 	if !tt.HasText("休眠B") {
 		t.Fatalf("减少动效开启时展开后首帧应立即显示休眠会话: %q", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("减少动效开启时展开后不应请求过渡帧")
 	}
 	p2First, ok := tt.Find("收起项目 项目二")
@@ -457,7 +457,7 @@ func TestUnfoldMotionSidebarReducedMotion(t *testing.T) {
 	if _, ok := tt.Find("打开会话 活跃A"); ok {
 		t.Fatalf("减少动效开启时收起后首帧应立即移除会话: %q", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("减少动效开启时收起后不应请求过渡帧")
 	}
 
@@ -468,7 +468,7 @@ func TestUnfoldMotionSidebarReducedMotion(t *testing.T) {
 	if _, ok := tt.Find("打开会话 活跃A"); !ok {
 		t.Fatalf("减少动效开启时再次展开首帧应立即显示会话: %q", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("减少动效开启时再次展开不应请求过渡帧")
 	}
 }
@@ -535,11 +535,11 @@ func TestUnfoldMotionSidebarPagination(t *testing.T) {
 	tt.Advance(DurBase / 2)
 	tt.Frame()
 	midRow, midOk := tt.Find("打开会话 分页会话11")
-	midPending := tt.FramePending()
+	midPending := tt.FrameRequested()
 
 	tt.Advance(DurBase + time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("分页入场动画结束后不应再请求下一帧")
 	}
 	endRow, endOk := tt.Find("打开会话 分页会话11")

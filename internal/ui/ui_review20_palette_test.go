@@ -204,7 +204,7 @@ func TestUIReview20PaletteHoverSelectsAndEnterRuns(t *testing.T) {
 		t.Fatalf("未找到「悬停会话二」条目: ok=%v bounds=%+v", ok, target.Bounds)
 	}
 
-	tt.Move(target.Bounds.X+target.Bounds.W/2, target.Bounds.Y+target.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: target.Bounds.X + target.Bounds.W/2, Y: target.Bounds.Y + target.Bounds.H/2})
 	tt.Frame()
 
 	p := getPaletteState(state)
@@ -251,14 +251,14 @@ func TestUIReview20OnboardingMagpieErrorStatus(t *testing.T) {
 	}
 
 	setAppReduceMotion(t, false)
-	tt := ui.NewTester(func() { onboardingMagpieRow(s, st, 0) }, 800, 700)
+	tt := ui.NewTester(func() { onboardingMagpieRow(s, func() *SettingsState { return st }, 0) }, 800, 700)
 	tt.Frame()
 	tt.Advance(2 * time.Second)
 	tt.Frame()
 	if !tt.HasText("连接失败") || tt.HasText("检查中") {
 		t.Fatalf("Magpie 错误行应显示「连接失败」而非「检查中」：%v", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("Magpie 连接失败时不应继续请求下一帧")
 	}
 	before := append([]byte(nil), tt.Image().Pix...)

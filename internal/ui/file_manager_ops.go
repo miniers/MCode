@@ -684,82 +684,141 @@ func renderFileManagerOpsDialog(s *chatState) {
 	if st == nil {
 		return
 	}
-
-	fileManagerMu.Lock()
-	ops := st.ops
-	fileManagerMu.Unlock()
-	if !ops.open {
-		RenderConfirmDialog(ConfirmDialog{Key: modalDragFileManagerOp, Open: false})
-		return
+	readOps := func() (fileManagerOpsDialog, string) {
+		if s != nil {
+			s.track()
+		}
+		fileManagerMu.Lock()
+		defer fileManagerMu.Unlock()
+		return st.ops, st.opsNameDraft
 	}
 
-	if ops.kind == fileManagerOpsTrash {
-		action := trashActionLabel()
-		count := len(ops.targetList())
-		title := locale.T("sideFileTrashSingleTitle", "action", action)
-		body := locale.T("sideFileTrashSingleBody", "path", ops.targetPath, "action", action)
-		if count > 1 {
-			title = locale.T("sideFileTrashMultiTitle", "count", count, "action", action)
-			body = locale.T("sideFileTrashMultiBody", "count", count, "action", action)
+	ui.Dynamic(func() {
+		ops, _ := readOps()
+		if !ops.open {
+			RenderConfirmDialog(ConfirmDialog{Key: modalDragFileManagerOp})
+			return
 		}
-		var footer func()
-		if ops.err != "" {
-			footer = func() { renderFileManagerOpsError(ops.err) }
+		if ops.kind == fileManagerOpsTrash {
+			action := trashActionLabel()
+			count := len(ops.targetList())
+			title := locale.T("sideFileTrashSingleTitle", "action", action)
+			body := locale.T("sideFileTrashSingleBody", "path", ops.targetPath, "action", action)
+			if count > 1 {
+				title = locale.T("sideFileTrashMultiTitle", "count", count, "action", action)
+				body = locale.T("sideFileTrashMultiBody", "count", count, "action", action)
+			}
+			var footer func()
+			if ops.err != "" {
+				footer = func() { renderFileManagerOpsError(ops.err) }
+			}
+			trashOpenSig := ui.NewSignal(true)
+			RenderConfirmDialog(ConfirmDialog{
+				Key:             modalDragFileManagerOp,
+				Open:            trashOpenSig,
+				Tone:            ConfirmDanger,
+				Title:           title,
+				Body:            body,
+				ConfirmLabel:    action,
+				ConfirmA11y:     locale.T("sideFileTrashConfirmA11y", "action", action),
+				CancelLabel:     locale.T("commonCancel"),
+				ConfirmDisabled: ops.busy,
+				Footer:          footer,
+				OnConfirm:       func() { s.submitFileManagerOpsDialog() },
+				OnCancel: func() {
+					trashOpenSig.Set(false)
+					s.closeFileManagerOpsDialog()
+				},
+			})
 		}
-		RenderConfirmDialog(ConfirmDialog{
-			Key:             modalDragFileManagerOp,
-			Open:            true,
-			Tone:            ConfirmDanger,
-			Title:           title,
-			Body:            body,
-			ConfirmLabel:    action,
-			ConfirmA11y:     locale.T("sideFileTrashConfirmA11y", "action", action),
-			CancelLabel:     locale.T("commonCancel"),
-			ConfirmDisabled: ops.busy,
-			Footer:          footer,
-			OnConfirm:       func() { s.submitFileManagerOpsDialog() },
-			OnCancel:        func() { s.closeFileManagerOpsDialog() },
+	})
+
+	isInputDialog := func() bool {
+		ops, _ := readOps()
+		return ops.open && (ops.kind == fileManagerOpsNewFile || ops.kind == fileManagerOpsNewDir)
+	}
+	openSig := ui.NewSignal(false)
+	ui.Watch(isInputDialog, func(on, prev bool) {
+		if on != prev {
+			openSig.Set(on)
+		}
+	})
+	ui.Watch(openSig.Get, func(on, prev bool) {
+		if prev && !on && isInputDialog() {
+			s.closeFileManagerOpsDialog()
+		}
+	})
+
+	winSize := c.Size()
+	Sheet(SheetProps{Key: modalDragFileManagerOp, PanelKey: "file-manager-ops-panel", CardKey: "file-manager-ops-card", Label: "file-manager-ops-card", Open: openSig}, func() {
+		initOps, initDraft := readOps()
+		title, confirm, inputLabel, placeholder := "", "", "", ""
+		switch initOps.kind {
+		case fileManagerOpsNewFile:
+			title, confirm, inputLabel, placeholder = locale.T("sideFileNewFileTitle"), locale.T("sideFileCreate"), locale.T("sideFileNameLabel"), locale.T("sideFileNewFilePlaceholder")
+		case fileManagerOpsNewDir:
+			title, confirm, inputLabel, placeholder = locale.T("sideFileNewFolderTitle"), locale.T("sideFileCreate"), locale.T("sideFileFolderNameLabel"), locale.T("sideFileNewFolderPlaceholder")
+		}
+		draftSig := ui.NewSignal(initDraft)
+		lastSyncedDraft := initDraft
+		ui.Watch(func() string {
+			_, d := readOps()
+			return d
+		}, func(d, _ string) {
+			if d != lastSyncedDraft {
+				lastSyncedDraft = d
+				if draftSig.Peek() != d {
+					draftSig.Set(d)
+				}
+			}
 		})
-		return
-	}
-
-	title, confirm, inputLabel, placeholder := "", "", "", ""
-	switch ops.kind {
-	case fileManagerOpsNewFile:
-		title, confirm, inputLabel, placeholder = locale.T("sideFileNewFileTitle"), locale.T("sideFileCreate"), locale.T("sideFileNameLabel"), locale.T("sideFileNewFilePlaceholder")
-	case fileManagerOpsNewDir:
-		title, confirm, inputLabel, placeholder = locale.T("sideFileNewFolderTitle"), locale.T("sideFileCreate"), locale.T("sideFileFolderNameLabel"), locale.T("sideFileNewFolderPlaceholder")
-	default:
-		return
-	}
-
-	open := true
-	winW, winH := c.Size()
-	width, height := modalResizeSize(modalDragFileManagerOp, fileManagerOpsCardWidth, fileManagerOpsCardHeight, 360, 160, winW, winH)
-	Sheet(SheetProps{Key: modalDragFileManagerOp, PanelKey: "file-manager-ops-panel", CardKey: "file-manager-ops-card", Label: "file-manager-ops-card", Open: &open, Width: width, Height: height}, func() {
 		ui.Column().
-			Style(ui.Style{Width: style.Fill, Grow: 1, Padding: style.Pad(
-				Space6), Gap: Space4}).
+			Style(func() ui.Style {
+				sz := winSize.Get()
+				width, height := modalResizeSize(modalDragFileManagerOp, fileManagerOpsCardWidth, fileManagerOpsCardHeight, 360, 160, sz.Width, sz.Height)
+				return ui.Style{
+					Width:   style.Px(width),
+					Height:  style.Px(height),
+					Padding: style.Pad(Space6),
+					Gap:     Space4,
+				}
+			}).
 			Children(func() {
 				ui.Text(title).
 					Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
 
-				TextField(TextFieldProps{Key: "file-manager-ops-input", Value: &st.opsNameDraft, Label: inputLabel, Placeholder: placeholder, FillWidth: true, AutoFocus: true, OnKeyDown: func(k ui.TextKey) bool {
-					if k.Key == ui.KeyEscape {
-						s.closeFileManagerOpsDialog()
-						return true
-					}
-					if k.Key == ui.KeyEnter {
-						s.submitFileManagerOpsDialog()
-						return true
-					}
-					return false
-				}})
+				TextField(TextFieldProps{
+					Key:         "file-manager-ops-input",
+					Value:       draftSig,
+					Label:       inputLabel,
+					Placeholder: placeholder,
+					FillWidth:   true,
+					AutoFocus:   true,
+					OnChange: func(v string) {
+						lastSyncedDraft = v
+						fileManagerMu.Lock()
+						st.opsNameDraft = v
+						fileManagerMu.Unlock()
+					},
+					OnKeyDown: func(k ui.TextKey) bool {
+						if k.Key == ui.KeyEscape {
+							s.closeFileManagerOpsDialog()
+							return true
+						}
+						if k.Key == ui.KeyEnter {
+							s.submitFileManagerOpsDialog()
+							return true
+						}
+						return false
+					},
+				})
 
-				renderFileManagerOpsError(ops.err)
+				ui.Dynamic(func() {
+					ops, _ := readOps()
+					renderFileManagerOpsError(ops.err)
+				})
 
 				FormActions("file-manager-ops-actions", func() {
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 					Button(ButtonOpts{
 						Text:    locale.T("commonCancel"),
 						Variant: ButtonSecondary,
@@ -767,21 +826,17 @@ func renderFileManagerOpsDialog(s *chatState) {
 							s.closeFileManagerOpsDialog()
 						},
 					})
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 					Button(ButtonOpts{
 						Text:     confirm,
 						Label:    confirm,
 						Variant:  ButtonPrimary,
-						Disabled: ops.busy,
+						Disabled: func() bool { ops, _ := readOps(); return ops.busy },
 						OnClick: func() {
 							s.submitFileManagerOpsDialog()
 						},
 					})
 				})
-				modalResizeGripsMin(modalDragFileManagerOp, width, height, 360, 160)
+				modalResizeGripsMin(modalDragFileManagerOp, fileManagerOpsCardWidth, fileManagerOpsCardHeight, 360, 160)
 			})
 	})
-	if !open {
-		s.closeFileManagerOpsDialog()
-	}
 }

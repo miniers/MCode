@@ -603,7 +603,7 @@ func TestBrowserToolbarRedesign(t *testing.T) {
 			t.Fatalf("新建标签按钮仍固定在标签条右端：newBtn=%+v", newBtn.Bounds)
 		}
 
-		tester.ClickAt(newBtn.Bounds.X+newBtn.Bounds.W/2, newBtn.Bounds.Y+newBtn.Bounds.H/2)
+		tester.ClickAt(ui.Point{X: newBtn.Bounds.X + newBtn.Bounds.W/2, Y: newBtn.Bounds.Y + newBtn.Bounds.H/2})
 		tester.Frame()
 		previewMu.Lock()
 		count := len(first.owner.tabs)
@@ -792,10 +792,10 @@ func TestBrowserToolbarRedesign(t *testing.T) {
 			previewMu.Unlock()
 			inspectorSelect(s, sidePanePreviewID, false)
 
-			tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			tester := ui.NewTesterWith(func() { renderPreviewPanel(s) }, 800, 600, ui.TesterOptions{ReduceMotion: reduced})
 			tester.Frame()
 			tester.Advance(2 * time.Second)
-			if tester.FramePending() {
+			if tester.FrameRequested() {
 				t.Fatalf("reduceMotion=%v 静止后仍请求下一帧", reduced)
 			}
 			inspectorDisposeAllSessions(s)

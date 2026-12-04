@@ -722,11 +722,12 @@ func renderGitDiffDiscardConfirm(s *chatState, ps *gitPaneState, st *gitDiffView
 	}
 	st.mu.Unlock()
 	if pending == nil {
-		// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移
-		RenderConfirmDialog(ConfirmDialog{Key: "git-diff-discard-confirm", Open: false})
+		RenderConfirmDialog(ConfirmDialog{Key: "git-diff-discard-confirm"})
 		return
 	}
+	openSig := ui.NewSignal(true)
 	clear := func() {
+		openSig.Set(false)
 		st.mu.Lock()
 		st.confirmDiscard = nil
 		st.mu.Unlock()
@@ -745,10 +746,9 @@ func renderGitDiffDiscardConfirm(s *chatState, ps *gitPaneState, st *gitDiffView
 	}
 	sels := append([]git.LineSel(nil), pending.sels...)
 	hunk := pending.hunk
-	// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移
 	RenderConfirmDialog(ConfirmDialog{
 		Key:             "git-diff-discard-confirm",
-		Open:            true,
+		Open:            openSig,
 		Tone:            ConfirmDanger,
 		Title:           title,
 		Body:            body,

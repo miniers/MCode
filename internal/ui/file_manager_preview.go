@@ -146,35 +146,50 @@ func (s *chatState) openInspectorPreview(threadID, filePath string) bool {
 // renderFileManagerBrowserOpenButton 渲染文件头的「在浏览器打开」图标按钮。
 func renderFileManagerBrowserOpenButton(s *chatState, tab fileManagerTabSnapshot, keyPrefix string) {
 	threadID := fileManagerThreadID(s)
-	previewMu.Lock()
-	loading := inspectorPreviewInflight[s][threadID+"\x00"+tab.path]
-	previewMu.Unlock()
+	isLoading := func() bool {
+		if s != nil {
+			s.track()
+		}
+		previewMu.Lock()
+		defer previewMu.Unlock()
+		return inspectorPreviewInflight[s][threadID+"\x00"+tab.path]
+	}
 	btn := ui.ButtonBase().Key(keyPrefix + "file-manager-open-browser").
 		Label(locale.T("sideFileOpenInBrowser")).
-		Disabled(loading).
+		Disabled(isLoading).
 		Tooltip(locale.T("sideFileOpenInBrowser")).
-		Style(ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), Radius: RadiusSM, Align: style.Center, Justify: style.Center, NoShrink: true})
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	scale := motionPressScale(btn, "button-press-scale", !loading && btn.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	btn.Scale(scale, scale)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if btn.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Background(ThemeHover())
-	}
-	btn.OnClick(func() {
-		if threadID := fileManagerThreadID(s); threadID != "" {
-			s.openInspectorPreview(threadID, tab.path)
-		}
-	})
+		Style(func() ui.Style {
+			st := ui.Style{
+				Width:    style.Px(ControlSM),
+				Height:   style.Px(ControlSM),
+				Radius:   RadiusSM,
+				Align:    style.Center,
+				Justify:  style.Center,
+				NoShrink: true,
+				Hover:    &ui.Style{Background: ThemeHover()},
+			}
+			if !isLoading() {
+				pressed := motionPressScale(true)
+				st.Pressed = &pressed
+				if !reduceMotion() {
+					st.Pose = style.Pose{Scale: 1}
+				}
+			}
+			return st.With(motionPressScale(false))
+		}).
+		OnClick(func() {
+			if tid := fileManagerThreadID(s); tid != "" {
+				s.openInspectorPreview(tid, tab.path)
+			}
+		})
 	btn.Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if loading {
+		ui.Show(isLoading, func() {
 			LoadingIndicator(nil, "", IconSM)
-		} else {
-			ui.Icon(IconExternalLink()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
-		}
+		}, func() {
+			ui.Icon(IconExternalLink()).Style(func() ui.Style {
+				return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()}
+			})
+		})
 	})
 }
 
@@ -239,13 +254,11 @@ func renderFileManagerSVGPreview(tab fileManagerTabSnapshot, keyPrefix string) {
 
 			Space3)}).
 		Children(func() {
-			img := ui.Image(tab.svg).Key(keyPrefix + "file-manager-svg").
-				Style(ui.Style{MaxWidth: style.Percent(100), MaxHeight: style.Percent(
-					100)})
+			stImg := ui.Style{MaxWidth: style.Percent(100), MaxHeight: style.Percent(100)}
 			if w, h := tab.svg.Size(); w > 0 && h > 0 {
-				// TODO(mygo 1.0): .AspectRatio is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				img.AspectRatio(w / h)
+				stImg.AspectRatio = w / h
 			}
+			ui.Image(tab.svg).Key(keyPrefix + "file-manager-svg").Style(stImg)
 		})
 }
 

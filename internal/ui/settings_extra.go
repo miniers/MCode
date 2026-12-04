@@ -547,25 +547,24 @@ func renderExtensionsScopeSelect(st *SettingsState, key, currentFilter string, l
 	if current == "" {
 		current = locale.T("setExtScopeAll")
 	}
-	initial := current
-	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep current in a *ui.Signal and pass it
-	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	sel := ui.Select(&current, labels).Key(key).
+	sig := ui.NewSignal(current)
+	ui.Select(sig, labels).Key(key).
 		Label(locale.T("setExtFilterByScope")).
-		Style(ui.Style{Width: style.Px(extensionsScopeSelectWidth), MinWidth: 96, MaxWidth: style.Px(
-
-			extensionsScopeSelectWidth)}).
-		Shrink(1)
-	// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-	if sel.Changed() && current != initial {
-		if next, ok := labelToFilter[current]; ok && next != currentFilter {
+		Style(ui.Style{Width: style.Px(extensionsScopeSelectWidth), MinWidth: style.Px(96), MaxWidth: style.Px(extensionsScopeSelectWidth)})
+	mounted := false
+	ui.Watch(sig.Get, func(cur, _ string) {
+		if !mounted {
+			mounted = true
+			return
+		}
+		if next, ok := labelToFilter[cur]; ok && next != currentFilter {
 			st.mu.Lock()
 			st.extensionsScopeFilter = next
 			st.extensionsJumpHighlightProjectID = ""
 			st.mu.Unlock()
 			st.invalidate()
 		}
-	}
+	})
 }
 
 func jumpProjectSkillsToExtensions(st *SettingsState) {
@@ -600,45 +599,39 @@ func clearExtensionsJumpHighlight(st *SettingsState, projectID string, seq uint6
 }
 
 func renderHighlightableSectionCard(key, label string, highlightActive bool, seq uint64, onSettled func(), body func()) {
-	card := ui.Column().Key(key).
-		Style(ui.Style{Width: style.Fill, Radius: RadiusLG, Background: ThemeSurfaceCard()}).
-		Label(locale.T("setCoreSectionCard", "key", label))
+	_ = seq
+	var progress *ui.Animated
 	if highlightActive {
-		if reduceMotion() {
-			// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			card.Border(Hairline, ThemeHairline())
+		if reduceMotionPeek() {
 			if onSettled != nil {
 				onSettled()
 			}
 		} else {
-			// TODO(mygo 1.0): .Keyframes is not in 1.0: see docs/ui/migration.md
-			progress := card.Keyframes(
-				fmt.Sprintf("ext-jump-highlight-%s-%d", label, seq),
-				[]ui.Keyframe{
-					{Value: 1},
-					{At: DurBase, Value: 0, Ease: EaseOut},
-				},
-			)
-			if progress > 0 {
-				// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				card.Border(Hairline, ThemeHairline().Mix(ThemeAccent(), progress))
-			} else {
-				// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				card.Border(Hairline, ThemeHairline())
-				if onSettled != nil {
-					onSettled()
-				}
+			target := ui.NewSignal(float32(1))
+			progress = motionAnimateTo(target.Get, DurBase, EaseOut)
+			target.Set(0)
+			if onSettled != nil {
+				cancel := ui.Current().After(DurBase, onSettled)
+				ui.OnCleanup(cancel)
 			}
 		}
-	} else {
-		// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		card.Border(Hairline, ThemeHairline())
 	}
-	card.Children(func() {
-		if body != nil {
-			body()
-		}
-	})
+	ui.Column().Key(key).
+		Style(func() ui.Style {
+			borderColor := ThemeHairline()
+			if progress != nil {
+				if p := progress.Get(); p > 0 {
+					borderColor = borderColor.Mix(ThemeAccent(), p)
+				}
+			}
+			return ui.Style{Width: style.Fill, Radius: RadiusLG, Background: ThemeSurfaceCard(), BorderWidth: Hairline, BorderColor: borderColor}
+		}).
+		Label(locale.T("setCoreSectionCard", "key", label)).
+		Children(func() {
+			if body != nil {
+				body()
+			}
+		})
 }
 
 // ensureAgentConfCurrent 在扫描时的项目目录与当前项目不一致（或尚未扫过）时重扫技能与 MCP，
@@ -705,17 +698,37 @@ func renderGlobalShortcutControl(st *SettingsState) {
 			// 输入框只绑稳定的草稿指针，不直接绑 st.cfg 字段；改动在锁内写回 cfg，落盘走文本防抖。
 			st.cfgMu.Lock()
 			draft := st.globalShortcutDraft
+			var initText string
+			if draft != nil {
+				initText = *draft
+			}
 			st.cfgMu.Unlock()
 			if draft == nil {
 				return
 			}
+			sig := ui.NewSignal(initText)
+			ui.Watch(func() string {
+				st.track()
+				st.cfgMu.Lock()
+				v := *draft
+				st.cfgMu.Unlock()
+				return v
+			}, func(v, _ string) {
+				sig.Set(v)
+			})
 			TextField(TextFieldProps{
 				Key:         "input-global-shortcut",
-				Value:       draft,
+				Value:       sig,
 				Label:       locale.T("setExtGlobalShortcutInputA11y"),
 				Placeholder: globalShortcutPlaceholder(),
 				Width:       settingsTextFieldWidth,
-				Disabled:    !st.cfg.Shortcuts.GlobalShortcutEnabled,
+				Disabled: func() bool {
+					st.track()
+					st.cfgMu.Lock()
+					off := !st.cfg.Shortcuts.GlobalShortcutEnabled
+					st.cfgMu.Unlock()
+					return off
+				},
 				OnChange: func(text string) {
 					st.setGlobalShortcutDraft(text)
 				},
@@ -780,25 +793,22 @@ func renderShortcutGroup(st *SettingsState, grp string, items []appShortcut, con
 // renderShortcutResetAll 渲染「全部恢复默认」按钮。
 func renderShortcutResetAll(st *SettingsState) {
 	resetAllLabel := locale.T("setExtShortcutsResetAll")
+	pressed := motionPressScale(true)
 	resetAll := ui.ButtonBase().Key("btn-reset-all-shortcuts").
 		Label(resetAllLabel).
-		Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-			settingsPillPadX, Space4), Background: ThemeHover(), Cursor: style.CursorPointer})
-	{
-		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-		scale := motionPressScale(resetAll, "button-press-scale", resetAll.Pressed())
-		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-		resetAll.Scale(scale, scale)
-	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if resetAll.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		resetAll.Background(ThemeOverlay(0.15))
-	}
+		Style(func() ui.Style {
+			return ui.Style{
+				Radius: RadiusSM, Padding: style.Pad(settingsPillPadX, Space4),
+				Background: ThemeHover(), Cursor: style.CursorPointer,
+				Hover:   &ui.Style{Background: ThemeOverlay(0.15)},
+				Pressed: &pressed,
+			}.With(motionPressScale(false))
+		})
 	focusRing(resetAll)
-	// TODO(mygo 1.0): this handler changes st.shortcutResetConfirmOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	resetAll.OnClick(func() {
+		st.mu.Lock()
 		st.shortcutResetConfirmOpen = true
+		st.mu.Unlock()
 		st.invalidate()
 	})
 	resetAll.Children(func() {
@@ -814,12 +824,9 @@ func renderShortcutTable(st *SettingsState, hint string) {
 	conflicts := shortcutConflicts(effectiveShortcutBindings())
 	groups, grouped := groupAppShortcuts(shortcuts)
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if hint != "" {
 		ui.Row().Key("shortcuts-toolbar").
-			Style(ui.Style{Justify: style.SpaceBetween, Align: style.Center, Margin: style.Pad(
-
-				Space4, 0, Space1, 0)}).
+			Style(ui.Style{Justify: style.SpaceBetween, Align: style.Center, Margin: style.Pad(Space4, 0, Space1, 0)}).
 			Children(func() {
 				ui.Text(hint).
 					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Grow: 1})
@@ -830,20 +837,37 @@ func renderShortcutTable(st *SettingsState, hint string) {
 		renderShortcutGroup(st, grp, grouped[grp], conflicts)
 	}
 
+	readConfirmOpen := func() bool {
+		st.track()
+		st.mu.Lock()
+		open := st.shortcutResetConfirmOpen
+		st.mu.Unlock()
+		return open
+	}
+	confirmOpenSig := ui.NewSignal(readConfirmOpen())
+	ui.Watch(readConfirmOpen, func(v, _ bool) {
+		confirmOpenSig.Set(v)
+	})
 	RenderConfirmDialog(ConfirmDialog{
 		Key:          "settings-shortcuts-reset-all",
-		Open:         st.shortcutResetConfirmOpen,
+		Open:         confirmOpenSig,
 		Tone:         ConfirmDanger,
 		Title:        locale.T("setExtShortcutsResetAllTitle"),
 		Body:         locale.T("setExtShortcutsResetAllBody"),
 		ConfirmLabel: locale.T("setExtRestoreDefaults"),
 		CancelLabel:  locale.T("commonCancel"),
 		OnConfirm: func() {
+			confirmOpenSig.Set(false)
+			st.mu.Lock()
 			st.shortcutResetConfirmOpen = false
+			st.mu.Unlock()
 			st.resetShortcutOverrides()
 		},
 		OnCancel: func() {
+			confirmOpenSig.Set(false)
+			st.mu.Lock()
 			st.shortcutResetConfirmOpen = false
+			st.mu.Unlock()
 			st.invalidate()
 		},
 	})
@@ -862,6 +886,19 @@ func renderShortcutKeysBadge(sc appShortcut) {
 // renderShortcutOverrideControl 渲染可自定义快捷键行的输入框、当前有效键位、重置按钮与冲突/错误提示。
 func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts []string) {
 	draft := shortcutDraftFor(sc.id)
+	shortcutDraftsMu.Lock()
+	initVal := *draft
+	shortcutDraftsMu.Unlock()
+	sig := ui.NewSignal(initVal)
+	ui.Watch(func() string {
+		st.track()
+		shortcutDraftsMu.Lock()
+		v := *draft
+		shortcutDraftsMu.Unlock()
+		return v
+	}, func(v, _ string) {
+		sig.Set(v)
+	})
 
 	ui.Column().Key("ctl-shortcut-" + sc.id).
 		Style(ui.Style{Gap: Space1, Align: style.End}).
@@ -871,11 +908,14 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 				Children(func() {
 					TextField(TextFieldProps{
 						Key:         "input-shortcut-" + sc.id,
-						Value:       draft,
+						Value:       sig,
 						Label:       locale.T("setExtShortcutA11y", "title", sc.title),
 						Placeholder: defaultShortcutKeys(sc),
 						Width:       160,
-						OnChange: func(string) {
+						OnChange: func(text string) {
+							shortcutDraftsMu.Lock()
+							*draft = text
+							shortcutDraftsMu.Unlock()
 							// 输入只更新草稿；落盘推迟到失焦或防抖到期，避免每个按键都写一次盘。
 							st.noteShortcutDraftEdit(sc.id)
 						},
@@ -889,23 +929,24 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 
 					renderShortcutKeysBadge(sc)
 
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if strings.TrimSpace(st.cfg.Shortcuts.ShortcutOverrides[sc.id]) != "" {
+					ui.Show(func() bool {
+						st.track()
+						st.cfgMu.Lock()
+						hasOverride := strings.TrimSpace(st.cfg.Shortcuts.ShortcutOverrides[sc.id]) != ""
+						st.cfgMu.Unlock()
+						return hasOverride
+					}, func() {
+						pressed := motionPressScale(true)
 						reset := ui.ButtonBase().Key("btn-reset-shortcut-" + sc.id).
 							Label(locale.T("setExtResetItem", "title", sc.title)).
-							Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-								settingsBadgePadY, settingsCompactPadX), Background: ThemeOverlay(0.06), Cursor: style.CursorPointer})
-						{
-							// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-							scale := motionPressScale(reset, "button-press-scale", reset.Pressed())
-							// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-							reset.Scale(scale, scale)
-						}
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-						if reset.Hovered() {
-							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							reset.Background(ThemeHover())
-						}
+							Style(func() ui.Style {
+								return ui.Style{
+									Radius: RadiusSM, Padding: style.Pad(settingsBadgePadY, settingsCompactPadX),
+									Background: ThemeOverlay(0.06), Cursor: style.CursorPointer,
+									Hover:   &ui.Style{Background: ThemeHover()},
+									Pressed: &pressed,
+								}.With(motionPressScale(false))
+							})
 						focusRing(reset)
 						reset.OnClick(func() {
 							st.applyShortcutOverride(sc.id, "")
@@ -914,17 +955,22 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 							ui.Text(locale.T("setExtReset")).
 								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 						})
-					}
+					})
 				})
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if msg := shortcutOverrideError(*draft); msg != "" {
-				ui.Text(msg).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
-			} else if len(conflicts) > 0 {
-				ui.Text(shortcutConflictMessage(conflicts)).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeWarning()})
-			}
+			ui.Dynamic(func() {
+				st.track()
+				if msg := shortcutOverrideError(sig.Get()); msg != "" {
+					ui.Text(msg).
+						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
+				} else if curConflicts := shortcutConflicts(effectiveShortcutBindings())[sc.id]; len(curConflicts) > 0 {
+					ui.Text(shortcutConflictMessage(curConflicts)).
+						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeWarning()})
+				} else if len(conflicts) > 0 && strings.TrimSpace(sig.Get()) == initVal {
+					ui.Text(shortcutConflictMessage(conflicts)).
+						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeWarning()})
+				}
+			})
 		})
 }
 

@@ -286,7 +286,7 @@ func TestFileJumpBusReviewCommentAndConsoleJump(t *testing.T) {
 
 	consoleTT.Advance(DurSlow)
 	consoleTT.Frame()
-	if consoleTT.FramePending() {
+	if consoleTT.FrameRequested() {
 		t.Fatal("控制台抽屉静止后不应继续请求下一帧")
 	}
 }

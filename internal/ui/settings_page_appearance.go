@@ -19,36 +19,65 @@ func (themeControl) render(st *SettingsState, s setting) {
 
 func (themeControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	ids := []string{config.ThemeSystem, config.ThemeLight, config.ThemeDark}
-	selected := -1
-	for i, id := range ids {
-		if st.cfg.Appearance.Theme == id || (i == 0 && st.cfg.Appearance.Theme == "") {
-			selected = i
+	currentIdx := func() int {
+		st.track()
+		if st == nil {
+			return -1
 		}
+		for i, id := range ids {
+			if st.cfg.Appearance.Theme == id || (i == 0 && st.cfg.Appearance.Theme == "") {
+				return i
+			}
+		}
+		return -1
 	}
+	selected := ui.NewSignal(currentIdx())
+	ui.Watch(currentIdx, func(idx, _ int) {
+		selected.Set(idx)
+	})
 	ui.Column().Key(s.ID + "-choices").Style(ui.Style{Gap: Space2, Align: style.End}).Children(func() {
-		Segmented(s.ID+"-seg", &selected, []Segment{
+		Segmented(s.ID+"-seg", selected, []Segment{
 			{Label: locale.T("commonSystem"), Disabled: disabled},
 			{Label: locale.T("setCoreThemeLight"), Disabled: disabled},
 			{Label: locale.T("setCoreThemeDark"), Disabled: disabled},
 		}, func(i int) {
 			commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = ids[i] })
 		}).Label(locale.T("setCoreRowTheme"))
-		ui.Row().Key(s.ID + "-custom").Style(ui.Style{Wrap: true, Gap: Space2}).Children(func() {
-			for _, id := range builtinThemeOrder()[2:] {
-				// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-				Capsule(CapsuleProps{Key: id, Text: themeDisplayName(st.cfg.Appearance, id), Selected: st.cfg.Appearance.Theme == id, Interactive: !disabled, OnClick: func() {
-					commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = id })
-				}}).Transition(motionFeedback())
+		ui.Dynamic(func() {
+			st.track()
+			if st == nil {
+				return
 			}
-			for _, theme := range st.cfg.Appearance.Themes {
-				if config.IsBuiltinTheme(theme.ID) {
-					continue
+			appCfg := st.cfg.Appearance
+			ui.Row().Key(s.ID + "-custom").Style(ui.Style{Wrap: true, Gap: Space2}).Children(func() {
+				for _, id := range builtinThemeOrder()[2:] {
+					id := id
+					Capsule(CapsuleProps{
+						Key:         id,
+						Text:        themeDisplayName(appCfg, id),
+						Selected:    func() bool { st.track(); return st != nil && st.cfg.Appearance.Theme == id },
+						Interactive: !disabled,
+						OnClick: func() {
+							commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = id })
+						},
+					})
 				}
-				id := theme.ID
-				Capsule(CapsuleProps{Key: id, Text: themeDisplayName(st.cfg.Appearance, id), Selected: st.cfg.Appearance.Theme == id, Interactive: !disabled, OnClick: func() {
-					commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = id })
-				}}).Transition(motionFeedback())
-			}
+				for _, theme := range appCfg.Themes {
+					if config.IsBuiltinTheme(theme.ID) {
+						continue
+					}
+					id := theme.ID
+					Capsule(CapsuleProps{
+						Key:         id,
+						Text:        themeDisplayName(appCfg, id),
+						Selected:    func() bool { st.track(); return st != nil && st.cfg.Appearance.Theme == id },
+						Interactive: !disabled,
+						OnClick: func() {
+							commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = id })
+						},
+					})
+				}
+			})
 		})
 	})
 }

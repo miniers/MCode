@@ -168,18 +168,65 @@ func renderShortcutHelp(s *chatState) {
 		return
 	}
 	shortcutHelpMu.Lock()
-	open := st.open
+	initOpen := st.open
+	initFocus := st.focusPending
+	if initFocus {
+		st.focusPending = false
+	}
 	shortcutHelpMu.Unlock()
-	if !open {
+	if !initOpen {
 		modalDragReset(shortcutHelpKey)
-		return
+	}
+	initQuery := ""
+	if st.query != nil {
+		initQuery = *st.query
 	}
 
-	windowWidth, windowHeight := c.Size()
-	width, height := modalResizeSize(shortcutHelpKey, shortcutHelpWidth, shortcutHelpHeight, 360, 240, windowWidth, windowHeight)
+	openSig := ui.NewSignal(initOpen)
+	querySig := ui.NewSignal(initQuery)
+	focusSig := ui.NewSignal(initFocus)
+
+	ui.Watch(openSig.Get, func(v, prev bool) {
+		if !v && prev {
+			modalDragReset(shortcutHelpKey)
+			s.closeShortcutHelp()
+		}
+	})
+	ui.Watch(querySig.Get, func(v, _ string) {
+		if st.query != nil {
+			*st.query = v
+		}
+	})
+	ui.Effect(func() {
+		s.track()
+		shortcutHelpMu.Lock()
+		open := st.open
+		fp := st.focusPending
+		if fp {
+			st.focusPending = false
+		}
+		shortcutHelpMu.Unlock()
+		if !open {
+			modalDragReset(shortcutHelpKey)
+		}
+		if openSig.Peek() != open {
+			openSig.Set(open)
+		}
+		if st.query != nil && !open && querySig.Peek() != *st.query {
+			querySig.Set(*st.query)
+		}
+		if fp {
+			focusSig.Set(true)
+		} else {
+			focusSig.Set(false)
+		}
+	})
+
+	winSz := c.Size().Peek()
+	width, height := modalResizeSize(shortcutHelpKey, shortcutHelpWidth, shortcutHelpHeight, 360, 240, winSz.Width, winSz.Height)
 
 	list := appShortcuts()
-	Sheet(SheetProps{Key: shortcutHelpKey, CardKey: "shortcut-help-card", Label: "shortcut-help-card", Open: &open, Width: width, Height: height}, func() {
+	Sheet(SheetProps{Key: shortcutHelpKey, CardKey: "shortcut-help-card", Label: "shortcut-help-card", Open: openSig, Width: width, Height: height}, func() {
 		modalDragHandle(shortcutHelpKey, ui.Row().Key("shortcut-help-header").
 			Style(ui.Style{Width: style.Fill, Height: style.Px(
 				shortcutHelpHeaderHeight), Padding: style.Pad(
@@ -198,31 +245,32 @@ func renderShortcutHelp(s *chatState) {
 				Space5, Space5), Gap: Space3}).
 			Children(func() {
 				SearchField(TextFieldProps{
-					Key: "shortcut-help-search", Value: st.query,
+					Key: "shortcut-help-search", Value: querySig,
 					Label: locale.T("sideScHelpSearch"), Placeholder: locale.T("sideScHelpSearch"), FillWidth: true,
-					Focused: st.focusPending,
+					Focused: focusSig.Get,
 				})
-				st.focusPending = false
 
-				groups := filterShortcutHelpGroups(shortcutHelpGroups(list), *st.query)
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if len(groups) == 0 {
-					ui.Text(locale.T("sideScHelpEmpty")).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-					return
-				}
-				conflicts := shortcutConflicts(effectiveShortcutBindings())
-				ui.ScrollView().Key("shortcut-help-scroll").
-					Style(ui.Style{Width: style.Fill, Grow: 1}).
-					Children(func() {
-						ui.Column().Key("shortcut-help-groups").
-							Style(ui.Style{Width: style.Fill, Gap: Space3}).
-							Children(func() {
-								for _, grp := range groups {
-									renderShortcutHelpGroup(grp, conflicts)
-								}
-							})
-					})
+				ui.Dynamic(func() {
+					s.track()
+					groups := filterShortcutHelpGroups(shortcutHelpGroups(list), querySig.Get())
+					if len(groups) == 0 {
+						ui.Text(locale.T("sideScHelpEmpty")).
+							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+						return
+					}
+					conflicts := shortcutConflicts(effectiveShortcutBindings())
+					ui.ScrollView().Key("shortcut-help-scroll").
+						Style(ui.Style{Width: style.Fill, Grow: 1}).
+						Children(func() {
+							ui.Column().Key("shortcut-help-groups").
+								Style(ui.Style{Width: style.Fill, Gap: Space3}).
+								Children(func() {
+									for _, grp := range groups {
+										renderShortcutHelpGroup(grp, conflicts)
+									}
+								})
+						})
+				})
 			})
 
 		ui.Row().Key("shortcut-help-footer").
@@ -236,10 +284,8 @@ func renderShortcutHelp(s *chatState) {
 				ui.Text(locale.T("sideScHelpCount", "count", len(list))).
 					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
 				// 没有设置状态时（如精简窗口/测试未注入设置）不渲染按钮，避免点了没反应。
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if getChatSettings(s) != nil {
 					ui.Box().Key("shortcut-help-footer-spacer").Style(ui.Style{Grow: 1})
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 					Button(ButtonOpts{
 						Text:    locale.T("sideScHelpEditInSettings"),
 						Label:   locale.T("sideScHelpEditInSettingsLabel"),
@@ -253,10 +299,6 @@ func renderShortcutHelp(s *chatState) {
 			})
 		modalResizeGrips(shortcutHelpKey, width, height)
 	})
-
-	if !open {
-		s.closeShortcutHelp()
-	}
 }
 
 // renderShortcutHelpGroup 渲染一组快捷键：组名在上，组内每行左侧标题、右侧键位。
@@ -279,13 +321,9 @@ func renderShortcutHelpRow(sc appShortcut, conflicts []string) {
 		Style(ui.Style{Width: style.Fill, Height: style.Px(
 			ControlMD), Gap: Space3, Align: style.Center}).
 		Children(func() {
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 			ui.Text(sc.title).
-				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(
+				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
 
-					0), MaxLines: 1, Ellipsis: "…"}).Shrink(1)
-
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(conflicts) > 0 {
 				ui.Row().Key("shortcut-help-conflict-" + sc.id).
 					Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeDanger().Alpha(0.14)}).

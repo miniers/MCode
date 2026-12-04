@@ -45,19 +45,13 @@ func fileTreeDragReference(s *chatState, threadID string, entry FileEntry) (file
 		return payload, false
 	}
 	tree := ensureFileTreeLocked(st)
-	outline := &tree.outline
-	selection := &tree.selection
-	if tree.onlyChanged {
-		outline = fileTreeChangedOutlineLocked(tree)
-		selection = &tree.changedSelection
-	}
+	selection, _, _ := fileTreeActiveSelectionLocked(tree)
 	if !fileTreePathAllowedLocked(tree, entry.Path) {
 		return payload, false
 	}
-	if selection.Has(entry.Path) {
-		for row := 0; row < outline.Rows(); row++ {
-			path := outline.Item(row)
-			if selection.Has(path) && fileTreePathAllowedLocked(tree, path) {
+	if selection.PeekHas(entry.Path) {
+		for _, path := range fileTreeVisiblePathsLocked(tree) {
+			if selection.PeekHas(path) && fileTreePathAllowedLocked(tree, path) {
 				payload.Paths = append(payload.Paths, path)
 			}
 		}
@@ -65,50 +59,6 @@ func fileTreeDragReference(s *chatState, threadID string, entry FileEntry) (file
 		payload.Paths = []string{entry.Path}
 	}
 	return payload, len(payload.Paths) > 0
-}
-
-// TODO(mygo 1.0): ui.OutlineState is not in 1.0: see docs/ui/migration.md
-// fileTreeDragRowsPayload 根据 Outline 行号切片构造拖拽载荷；无有效可拖条目时返回 false。
-func fileTreeDragRowsPayload(s *chatState, threadID string, outline *ui.OutlineState[string], rows []int) (fileTreeDragPayload, bool) {
-	if s == nil || threadID == "" || outline == nil || len(rows) == 0 {
-		return fileTreeDragPayload{}, false
-	}
-	ref := inspectorFileReference(s, threadID, "", 0, 0)
-	payload := fileTreeDragPayload{ThreadID: threadID, Identity: ref.Identity}
-	st := getFileManagerState(s)
-	if st == nil {
-		return payload, false
-	}
-	fileManagerMu.Lock()
-	defer fileManagerMu.Unlock()
-	if st.threadID != threadID || st.tree == nil {
-		return payload, false
-	}
-	tree := st.tree
-	for _, row := range rows {
-		if row < 0 || row >= outline.Rows() {
-			continue
-		}
-		path := outline.Item(row)
-		if path == "" || !fileTreePathAllowedLocked(tree, path) {
-			continue
-		}
-		payload.Paths = append(payload.Paths, path)
-	}
-	return payload, len(payload.Paths) > 0
-}
-
-// TODO(mygo 1.0): ui.OutlineState is not in 1.0: see docs/ui/migration.md
-// fileTreeDragLabel 返回拖拽行对应的浮标文案：单项为文件名，多项为数量。
-func fileTreeDragLabel(s *chatState, threadID string, outline *ui.OutlineState[string], rows []int) string {
-	payload, ok := fileTreeDragRowsPayload(s, threadID, outline, rows)
-	if !ok || len(payload.Paths) == 0 {
-		return ""
-	}
-	if len(payload.Paths) == 1 {
-		return fileManagerTabName(payload.Paths[0])
-	}
-	return locale.T("sideFileDragItemsCount", "count", len(payload.Paths))
 }
 
 func (p fileTreeDragPayload) refs() []inspectorFileRef {
@@ -120,17 +70,21 @@ func (p fileTreeDragPayload) refs() []inspectorFileRef {
 }
 
 func composerInspectorDrop(s *chatState, target ui.Element) bool {
-	// TODO(mygo 1.0): ui.DragOver is not in 1.0: see docs/ui/migration.md
-	payload, over := ui.DragOver[fileTreeDragPayload](target)
-	if over {
+	target.OnDragOver(func(payload fileTreeDragPayload, over bool) {
+		if over {
+			threadID, root, main := getSelectedThreadDirs(s)
+			over = payload.ThreadID == threadID && payload.Identity == root+"\x00"+main
+		}
+		setComposerFileDragOver(s, over)
+	})
+	target.OnDrop(func(payload fileTreeDragPayload, _ ui.Point) {
 		threadID, root, main := getSelectedThreadDirs(s)
-		over = payload.ThreadID == threadID && payload.Identity == root+"\x00"+main
-	}
-	// TODO(mygo 1.0): ui.Drop is not in 1.0: see docs/ui/migration.md
-	if payload, ok := ui.Drop[fileTreeDragPayload](target); ok {
-		s.addInspectorFileRefs(payload.refs())
-	}
-	return over
+		if payload.ThreadID == threadID && payload.Identity == root+"\x00"+main {
+			s.addInspectorFileRefs(payload.refs())
+		}
+		setComposerFileDragOver(s, false)
+	})
+	return false
 }
 
 // fileTreeDragPayloadMatchesTree 校验拖拽载荷的会话与工作区身份是否与当前树一致。
@@ -283,17 +237,24 @@ func (s *chatState) moveFileTreePaths(threadID string, paths []string, targetDir
 		movedCopy := append([]string(nil), moved...)
 		s.updateFileManager(func() {
 			needLoadTarget := false
+			var notify func()
 			fileManagerMu.Lock()
 			if st.threadID == tid && st.gen == gen {
 				tree := ensureFileTreeLocked(st)
 				if dst != "" {
+					if tree.open == nil {
+						tree.open = ui.NewSet[string]()
+					}
 					for _, anc := range fileTreeAncestors(dst) {
 						if anc != "" {
-							tree.outline.Open.Add(anc)
+							tree.open.Add(anc)
 						}
 					}
 					st.dir = dst
 					needLoadTarget = tree.children[dst] == nil && !tree.loading[dst]
+				}
+				if tree.selection == nil {
+					tree.selection = ui.NewSet[string]()
 				}
 				tree.selection.Clear()
 				for _, p := range movedCopy {
@@ -301,13 +262,20 @@ func (s *chatState) moveFileTreePaths(threadID string, paths []string, targetDir
 				}
 				if len(movedCopy) > 0 {
 					tree.selected = fileTreeRowIndexLocked(tree, movedCopy[0])
+					if tree.selectedKey != nil {
+						tree.selectedKey.Set(movedCopy[0])
+					}
 					if len(movedCopy) == 1 {
 						tree.revealPath = movedCopy[0]
 					}
 				}
 				fileTreeBumpOutlineGenLocked(tree)
+				notify = fileTreePrepareNotifyLocked(tree)
 			}
 			fileManagerMu.Unlock()
+			if notify != nil {
+				notify()
+			}
 
 			if needLoadTarget {
 				s.fileTreeLoadDir(tid, dst)

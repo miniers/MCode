@@ -99,7 +99,7 @@ func TestChatHeaderGitLongMenuScrolls(t *testing.T) {
 	if lastBefore, ok := tt.Find("切换到分支 branch-49"); ok && lastBefore.Y+lastBefore.H <= scrollRect.Y+scrollRect.H+1 {
 		t.Fatalf("未滚动前末端分支不应已在可视区: before=%+v scroll=%+v", lastBefore, scrollRect)
 	}
-	tt.Scroll(scrollRect.X+scrollRect.W/2, scrollRect.Y+scrollRect.H/2, 0, 10000)
+	tt.Scroll(ui.Point{X: scrollRect.X + scrollRect.W/2, Y: scrollRect.Y + scrollRect.H/2}, 0, 10000)
 	tt.Frame()
 	lastAfter, ok := tt.Find("切换到分支 branch-49")
 	if !ok || lastAfter.H <= 0 || lastAfter.Y < scrollRect.Y-1 || lastAfter.Y+lastAfter.H > scrollRect.Y+scrollRect.H+1 {
@@ -916,7 +916,7 @@ func TestChatHeaderScriptsMenuScroll(t *testing.T) {
 	if err := tt.Click("script-29"); err == nil {
 		t.Fatal("未滚动前最后一个脚本不应可直接点击")
 	}
-	tt.Scroll(scrollRect.X+scrollRect.W/2, scrollRect.Y+scrollRect.H/2, 0, 10000)
+	tt.Scroll(ui.Point{X: scrollRect.X + scrollRect.W/2, Y: scrollRect.Y + scrollRect.H/2}, 0, 10000)
 	tt.Frame()
 	lastRect, ok := tt.Find("script-29")
 	if !ok || lastRect.H <= 0 {
@@ -1016,8 +1016,7 @@ func TestChatHeaderManualPushPR(t *testing.T) {
 	swarmPanelStates[s] = &swarmPanelState{state: SwarmState{LeadThreadID: "t1", Bees: []SwarmBee{{Status: "completed"}}}}
 	swarmPanelMu.Unlock()
 	ps := getGitPaneState(s)
-	state := GitState{WorkDir: "/repo", Branch: "feature/login"}
-	tt = ui.NewTester(func() { renderGitPaneToolbar(s, ps, state, 600) }, 1000, 700)
+	tt = ui.NewTester(func() { renderGitPaneToolbar(s, ps, ui.NewSignal[float32](600)) }, 1000, 700)
 	if err := tt.Click("Git 更多操作"); err != nil {
 		t.Fatalf("click commit button failed: %v", err)
 	}
@@ -1042,10 +1041,10 @@ func TestChatHeaderManualPushPR(t *testing.T) {
 	if !pushConfirmOf(s) {
 		t.Fatal("执行中确认区应保持打开")
 	}
-	if node, ok := tt.Access("确认合并"); !ok || !node.Disabled {
+	if node, ok := tt.AccessNamed("确认合并"); !ok || !node.Disabled {
 		t.Fatalf("执行中确认按钮应禁用：%+v", node)
 	}
-	if node, ok := tt.Access("取消"); !ok || !node.Disabled {
+	if node, ok := tt.AccessNamed("取消"); !ok || !node.Disabled {
 		t.Fatalf("执行中取消按钮应禁用：%+v", node)
 	}
 
@@ -1087,8 +1086,7 @@ func TestChatHeaderManualPushPRUsesSwarmLeadID(t *testing.T) {
 	swarmPanelStates[s] = &swarmPanelState{state: SwarmState{LeadThreadID: "t1", Bees: []SwarmBee{{Status: "completed"}}}}
 	swarmPanelMu.Unlock()
 	ps := getGitPaneState(s)
-	state := GitState{WorkDir: "/repo", Branch: "feature/login"}
-	tt = ui.NewTester(func() { renderGitPaneToolbar(s, ps, state, 600) }, 1000, 700)
+	tt = ui.NewTester(func() { renderGitPaneToolbar(s, ps, ui.NewSignal[float32](600)) }, 1000, 700)
 	if err := tt.Click("Git 更多操作"); err != nil {
 		t.Fatalf("click commit button failed: %v", err)
 	}
@@ -1542,7 +1540,7 @@ func TestChatHeaderNoUnmergedBeesMenu(t *testing.T) {
 	waitFor(t, tt, func() bool { return tt.HasText("feature/login") })
 	ps := getGitPaneState(s)
 	tt = ui.NewTester(func() {
-		renderGitPaneToolbar(s, ps, GitState{WorkDir: "/repo", Branch: "feature/login"}, 600)
+		renderGitPaneToolbar(s, ps, ui.NewSignal[float32](600))
 	}, 1000, 700)
 	if err := tt.Click("Git 更多操作"); err != nil {
 		t.Fatal(err)
@@ -1659,10 +1657,10 @@ func TestUIReview2BranchPopoverSingleCard(t *testing.T) {
 	// 单独通过 gitPaneBranchPopover 打开时仍应保留一层 popoverCard。
 	s := newChatState(fake)
 	defer s.close()
-	open := true
+	open := ui.NewSignal(true)
 	paneTT := ui.NewTesterWith(func() {
 		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(24)}).Children(func() {
-			gitPaneBranchPopover(s, "t1", 320, &open)
+			gitPaneBranchPopover(s, "t1", 320, open)
 		})
 	}, 600, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	paneCard, ok := paneTT.Find("分支列表")
@@ -1811,7 +1809,7 @@ func TestChatHeaderPRChipOpenAndClick(t *testing.T) {
 	waitFor(t, tt, func() bool { return tt.HasText("#128") })
 	tt.Advance(time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("PR chip 动画结束后不应再请求下一帧")
 	}
 
@@ -1846,7 +1844,7 @@ func TestChatHeaderPRChipNoPRCreateButton(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("分支菜单动画结束后不应再请求下一帧")
 	}
 }
@@ -1866,7 +1864,7 @@ func TestChatHeaderPRChipHiddenOnMainNoRemoteAndError(t *testing.T) {
 		if _, ok := tt.Find("PR #0"); ok {
 			t.Fatalf("main 分支不应显示 PR chip")
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("main 分支静止后不应有待处理帧")
 		}
 	})
@@ -1882,7 +1880,7 @@ func TestChatHeaderPRChipHiddenOnMainNoRemoteAndError(t *testing.T) {
 		if _, loaded := s.headerGitPR("t1"); loaded {
 			t.Fatalf("无 remote 时不应缓存 PR 结果")
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("无 remote 静止后不应有待处理帧")
 		}
 	})
@@ -1912,7 +1910,7 @@ func TestChatHeaderPRChipHiddenOnMainNoRemoteAndError(t *testing.T) {
 		if toast != "" {
 			t.Fatalf("GitPRForBranch 报错不应弹 toast，got %q", toast)
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("报错后静止时不应有待处理帧")
 		}
 	})
@@ -1961,7 +1959,7 @@ func TestChatHeaderPRChipStaleBranchDiscarded(t *testing.T) {
 	if !tt.HasText("#202") {
 		t.Fatalf("新分支 PR #202 应保留显示，texts=%q", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("动画结束后不应再请求下一帧")
 	}
 }
@@ -2283,7 +2281,7 @@ func TestChatHeaderPopoverAboveSwarmFloats(t *testing.T) {
 
 	hitX := (interLeft + interRight) / 2
 	hitY := (interTop + interBottom) / 2
-	tt.ClickAt(hitX, hitY)
+	tt.ClickAt(ui.Point{X: hitX, Y: hitY})
 	tt.Frame()
 
 	termSt := getTerminalState(s)

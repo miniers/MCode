@@ -11,10 +11,10 @@ import (
 
 func TestMotionTimelineMessageEnter(t *testing.T) {
 	setAppReduceMotion(t, true)
-	options := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
-	view := func(animate bool) func(*ui.Context) {
+	options := ui.TesterOptions{ReduceMotion: true}
+	view := func(animate bool) func() {
 		return func() {
-			row := ui.Box().Key("message").Style(ui.Style{Width: 40, Height: 20, Background: style.Color{R: 255, A: 255}}).Label("message")
+			row := ui.Box().Key("message").Style(ui.Style{Width: style.Px(40), Height: style.Px(20), Background: style.Color{R: 255, A: 255}}).Label("message")
 			animateMessageEnter(row, "new", animate)
 		}
 	}
@@ -25,24 +25,24 @@ func TestMotionTimelineMessageEnter(t *testing.T) {
 	if !bytes.Equal(actual.Image().Pix, expected.Image().Pix) {
 		t.Fatal("减少动效时新消息未立即完全显示")
 	}
-	if actual.FramePending() {
+	if actual.FrameRequested() {
 		t.Fatal("减少动效时消息入场仍请求帧")
 	}
 
-	appReduceMotion.Store(false)
+	storeReduceMotion(false)
 	normal := ui.NewTester(view(true), 100, 60)
 	normal.Advance(DurBase / 2)
-	if !normal.FramePending() {
+	if !normal.FrameRequested() {
 		t.Fatal("正常模式下消息应正在入场")
 	}
 	normal.Advance(DurBase)
-	if normal.FramePending() {
+	if normal.FrameRequested() {
 		t.Fatal("消息入场结束后仍请求帧")
 	}
 }
 
 func TestMotionTimelineSkeletonAndShimmer(t *testing.T) {
-	options := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
+	options := ui.TesterOptions{ReduceMotion: true}
 	t.Run("skeleton", func(t *testing.T) {
 		setAppReduceMotion(t, true)
 		view := func() {
@@ -50,47 +50,49 @@ func TestMotionTimelineSkeletonAndShimmer(t *testing.T) {
 		}
 		tester := ui.NewTesterWith(view, 200, 100, options)
 		tester.Frame()
-		if tester.FramePending() {
+		if tester.FrameRequested() {
 			t.Fatal("减少动效时骨架屏仍请求帧")
 		}
-		appReduceMotion.Store(false)
+		storeReduceMotion(false)
 		normal := ui.NewTester(view, 200, 100)
 		normal.Advance(50 * time.Millisecond)
-		if !normal.FramePending() {
+		if !normal.FrameRequested() {
 			t.Fatal("正常模式下骨架屏应持续呼吸")
 		}
-		appReduceMotion.Store(true)
-		normal.SetPreferences(ui.Preferences{ReduceMotion: true})
+		storeReduceMotion(true)
+		normal.SetReduceMotion(true)
 		normal.Frame()
 		normal.Advance(50 * time.Millisecond)
-		if normal.FramePending() {
+		if normal.FrameRequested() {
 			t.Fatal("切换减少动效后骨架屏仍持续请求帧")
 		}
 	})
 	t.Run("shimmer", func(t *testing.T) {
 		setAppReduceMotion(t, true)
 		view := func() {
-			renderShimmerTitle("shimmer", "扫光", true, func() ui.Element {
-				return ui.Text("标题")
+			ui.Dynamic(func() {
+				renderShimmerTitle("shimmer", "扫光", true, func() ui.Element {
+					return ui.Text("标题")
+				})
 			})
 		}
 		tester := ui.NewTesterWith(view, 200, 100, options)
 		tester.Frame()
-		if _, ok := tester.Find("扫光"); ok || tester.FramePending() {
+		if _, ok := tester.Find("扫光"); ok || tester.FrameRequested() {
 			t.Fatal("减少动效时扫光仍存在或请求帧")
 		}
-		appReduceMotion.Store(false)
+		storeReduceMotion(false)
 		normal := ui.NewTester(view, 200, 100)
 		normal.Frame()
 		normal.Advance(50 * time.Millisecond)
-		if _, ok := normal.Find("扫光"); !ok || normal.FramePending() {
+		if _, ok := normal.Find("扫光"); !ok || normal.FrameRequested() {
 			t.Fatal("正常模式下扫光应运行")
 		}
-		appReduceMotion.Store(true)
-		normal.SetPreferences(ui.Preferences{ReduceMotion: true})
+		storeReduceMotion(true)
+		normal.SetReduceMotion(true)
 		normal.Frame()
 		normal.Advance(50 * time.Millisecond)
-		if _, ok := normal.Find("扫光"); ok || normal.FramePending() {
+		if _, ok := normal.Find("扫光"); ok || normal.FrameRequested() {
 			t.Fatal("切换减少动效后扫光仍存在或持续请求帧")
 		}
 	})
@@ -104,15 +106,16 @@ func TestMotionTimelineSkeletonDisappears(t *testing.T) {
 		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			renderTimelineSkeletonLayer(s, "motion-skeleton", false)
 		})
-	}, 300, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, 300, 200, ui.TesterOptions{ReduceMotion: true})
 	tester.Frame()
 	before := append([]byte(nil), tester.Image().Pix...)
 	s.timelineLoadingThread = ""
+	s.invalidate()
 	tester.Frame()
 	if bytes.Equal(before, tester.Image().Pix) {
 		t.Fatal("历史加载完成后骨架屏未消失")
 	}
-	if tester.FramePending() {
+	if tester.FrameRequested() {
 		t.Fatal("骨架屏消失后仍请求帧")
 	}
 }
@@ -133,7 +136,7 @@ func TestMotionTimelineSkeletonLoadError(t *testing.T) {
 	baseline := ui.NewTesterWith(empty, 300, 200, options)
 	tester.Frame()
 	baseline.Frame()
-	if !bytes.Equal(tester.Image().Pix, baseline.Image().Pix) || tester.FramePending() {
+	if !bytes.Equal(tester.Image().Pix, baseline.Image().Pix) || tester.FrameRequested() {
 		t.Fatal("历史加载出错时不应显示骨架或请求帧")
 	}
 }

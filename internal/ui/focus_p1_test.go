@@ -148,7 +148,9 @@ func TestFocusP1FindAndBackgroundTaskButtons(t *testing.T) {
 		f := getChatFindState(s)
 		f.open = true
 		tt := ui.NewTester(func() {
-			renderChatFindBar(s, "t1", 1, nil, nil)
+			renderChatFindBar(s, func() chatFindSnapshot {
+				return chatFindSnapshot{threadID: "t1", rev: 1}
+			})
 		}, 800, 300)
 		tt.Frame()
 
@@ -201,7 +203,7 @@ func TestClickableSpaceActivatesOnRelease(t *testing.T) {
 		t.Fatal("按 Tab 后工具组折叠头应获焦")
 	}
 
-	tt.KeyDown(ui.KeySpace)
+	tt.KeyPress(0, ui.KeySpace)
 	s.mu.Lock()
 	openOnDown := s.expandedTool["group-space-release"]
 	revOnDown := s.expandedRev
@@ -210,7 +212,7 @@ func TestClickableSpaceActivatesOnRelease(t *testing.T) {
 		t.Fatalf("Space 按下时不应切换状态: open=%v, rev=%d", openOnDown, revOnDown)
 	}
 
-	tt.KeyUp(ui.KeySpace)
+	tt.KeyRelease(0, ui.KeySpace)
 	s.mu.Lock()
 	openOnUp := s.expandedTool["group-space-release"]
 	revOnUp := s.expandedRev

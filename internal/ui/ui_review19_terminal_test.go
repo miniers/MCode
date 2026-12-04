@@ -192,9 +192,7 @@ func TestUIReview19_RenderDockAsyncRestore(t *testing.T) {
 
 	// 若在渲染栈内同步读盘，NewTester 首帧就会在 <-gate 处阻塞。
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.setUIServices(c.Services())
+		s.bindUIContext(ui.Current())
 		renderTerminalDock(s)
 	}, 800, 600)
 
@@ -265,9 +263,7 @@ func TestUIReview19_NoBlinkAndCopyAndNarrowSearchBar(t *testing.T) {
 
 	const narrowWidth = 280
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.setUIServices(c.Services())
+		s.bindUIContext(ui.Current())
 		renderTerminalDock(s)
 	}, narrowWidth, 300)
 
@@ -291,10 +287,10 @@ func TestUIReview19_NoBlinkAndCopyAndNarrowSearchBar(t *testing.T) {
 	if !ok {
 		t.Fatalf("缺少拖拽条元素")
 	}
-	if info, hasAccess := tt.Access("拖动调整终端高度"); !hasAccess || info.Description != "" {
+	if info, hasAccess := tt.AccessNamed("拖动调整终端高度"); !hasAccess || info.Description != "" {
 		t.Fatalf("拖拽条不应带有 Tooltip 描述，got access=%v desc=%q", hasAccess, info.Description)
 	}
-	tt.Move(resizerRect.X+resizerRect.W/2, resizerRect.Y+resizerRect.H/2)
+	tt.MoveTo(resizerRect.Center())
 	tt.Advance(time.Second)
 	tt.Frame()
 	labelCount := 0

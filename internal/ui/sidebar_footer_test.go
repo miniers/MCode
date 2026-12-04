@@ -169,7 +169,7 @@ func TestEmptyChatAddProjectCloneClosesPopover(t *testing.T) {
 	clicked := false
 	for _, node := range tt.AccessAll() {
 		if node.Role == ui.RoleButton && node.Name == "添加项目" && node.Bounds.X > SidebarDefaultWidth {
-			tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
 			clicked = true
 			break
 		}
@@ -207,7 +207,7 @@ func TestSidebarFooterUnified(t *testing.T) {
 				s.sidebarWidth = float32(width)
 				s.mu.Unlock()
 
-				tt := ui.NewTester(func() { renderSidebarBottomBar(s) }, width, 100)
+				tt := ui.NewTester(func() { renderSidebarBottomBar(s) }, float32(width), 100)
 				tt.Frame()
 
 				texts := tt.Texts()

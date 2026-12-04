@@ -57,8 +57,7 @@ func setupSwarmTierFlyoutTest(t *testing.T) (*SettingsState, *ui.Tester, *swarmT
 	host := ui.NewTester(func() {
 		c := ui.Current()
 		settingsWindowMu.Lock()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		entry.services = c.Services()
+		entry.ctx = c
 		settingsWindowMu.Unlock()
 		if capture.viewport != nil {
 			setSwarmTierEditorViewport(st, *capture.viewport)
@@ -123,7 +122,7 @@ func TestSwarmTierModelFlyout(t *testing.T) {
 		if state.draft.FastMode != want || state.editor.model != model {
 			t.Fatalf("快速模式草稿或窗口错误: %+v", state.draft)
 		}
-		if info, ok := menu.Access("快速模式"); !ok || info.Checked != want {
+		if info, ok := menu.AccessNamed("快速模式"); !ok || info.Checked != want {
 			t.Fatalf("子窗口快速模式未更新: %+v, %v", info, ok)
 		}
 	}
@@ -257,30 +256,27 @@ func TestSwarmTierFlyoutStaleClosedAndPageSwitch(t *testing.T) {
 
 func TestSwarmTierFlyoutInlineHost(t *testing.T) {
 	_, host, _, parent := setupSwarmTierFlyoutTest(t)
-	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-	var services ui.Services
+	var hostCtx *ui.Context
 	tester := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		services = c.Services()
+		hostCtx = ui.Current()
 		ui.Box().Style(ui.Style{Width: 10, Height: 10})
 	}, 20, 20)
 	tester.Frame()
 	chat := &chatState{}
-	chat.setUIServices(services)
+	chat.bindUIContext(hostCtx)
 	settingsWindowMu.Lock()
 	settingsWindowInline = true
-	settingsWindow.services = ui.Services{}
+	settingsWindow.ctx = nil
 	settingsWindowMu.Unlock()
 	chatWindowsMu.Lock()
 	chatWindows[parent] = chat
 	chatWindowsMu.Unlock()
 	t.Cleanup(func() { chatWindowsMu.Lock(); delete(chatWindows, parent); chatWindowsMu.Unlock() })
-	if got := flyoutHostWindow(services); got != parent {
+	if got := flyoutHostWindow(hostCtx); got != parent {
 		t.Fatal("内联宿主解析失败")
 	}
-	if flyoutHostWindow(ui.Services{}) != nil {
-		t.Fatal("空 services 不能匹配")
+	if flyoutHostWindow(nil) != nil {
+		t.Fatal("空上下文不能匹配")
 	}
 	_ = host
 }

@@ -265,9 +265,15 @@ func remoteTailscaleWhoisDesc(status RemoteTailscaleStatus) string {
 func renderRemoteCopyButton(st *SettingsState, key, label, copiedLabel, tooltip, value, copiedKey string, copiedAt time.Time) {
 	c := ui.Current()
 	shown := pairingCopyLabel(key, label, copiedLabel, copiedKey, copiedAt)
+	copied := copiedKey == key && !copiedAt.IsZero() && c.Now().Sub(copiedAt) < 1500*time.Millisecond
+	if copied {
+		if remaining := 1500*time.Millisecond - c.Now().Sub(copiedAt); remaining > 0 {
+			ui.OnCleanup(c.After(remaining, st.invalidate))
+		}
+	}
 	CopyButton(CopyButtonProps{
 		Key: key, Label: label, Tooltip: tooltip, Text: shown, Mode: CopyText,
-		Copied: copiedKey == key && !copiedAt.IsZero() && c.Now().Sub(copiedAt) < 1500*time.Millisecond,
+		Copied: func() bool { return copied },
 		Value:  func() string { return value },
 		OnCopy: func() {
 			markRemoteCopied(st, key, c.Now())
@@ -282,21 +288,24 @@ func renderRemoteTailscaleRetryButton(busy bool, tooltip string, onClick func())
 	btn := ui.ButtonBase().Key("btn-remote-tailscale-retry").
 		Label(retryLabel).
 		Tooltip(tooltip).
-		Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-			Space1, settingsCompactPadX), Background: ThemeHover()})
-	{
-		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-		scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-		btn.Scale(scale, scale)
-	}
-	if busy {
-		btn.Disabled(true)
-	}
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if btn.Clicked() && !busy {
-		onClick()
-	}
+		Disabled(busy).
+		Style(func() ui.Style {
+			st := ui.Style{
+				Radius:     RadiusSM,
+				Padding:    style.Pad(Space1, settingsCompactPadX),
+				Background: ThemeHover(),
+			}
+			if !busy {
+				st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+				st = st.With(motionPressScale(false))
+			}
+			return st
+		})
+	btn.OnClick(func() {
+		if !busy {
+			onClick()
+		}
+	})
 	btn.Children(func() {
 		ui.Text(retryLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
 	})
@@ -512,7 +521,7 @@ func remoteTailscalePoll(st *SettingsState) {
 			// 用静默刷新：整页重载会置 tailscaleBusy，login_required 期间开关会每 2 秒变灰一次，点击被丢弃。
 			refreshRemoteTailscaleStatus(st)
 		}
-		c.After(2 * time.Second)
+		ui.OnCleanup(c.After(2*time.Second, st.invalidate))
 		return
 	}
 	if enabled && status.State == RemoteTailscaleRunning {
@@ -523,7 +532,7 @@ func remoteTailscalePoll(st *SettingsState) {
 			st.mu.Unlock()
 			refreshRemoteTailscaleStatus(st)
 		}
-		c.After(5 * time.Second)
+		ui.OnCleanup(c.After(5*time.Second, st.invalidate))
 	}
 }
 
@@ -532,49 +541,49 @@ type remoteTailscaleStateControl struct{}
 
 func (remoteTailscaleStateControl) render(st *SettingsState, s setting) {
 	c := ui.Current()
-	remoteTailscalePoll(st)
+	ui.Dynamic(func() {
+		st.track()
+		remoteTailscalePoll(st)
 
-	st.mu.Lock()
-	status := st.remote.tailscaleStatus
-	busy := st.remote.tailscaleBusy
-	errText := st.remote.tailscaleErr
-	st.mu.Unlock()
+		st.mu.Lock()
+		status := st.remote.tailscaleStatus
+		busy := st.remote.tailscaleBusy
+		errText := st.remote.tailscaleErr
+		st.mu.Unlock()
 
-	ui.Row().Key("row-remote-tailscale-state-actions").Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if status.State == RemoteTailscaleNeedsHTTPS {
-			consoleLabel := locale.T("setPageRemoteTSOpenConsole")
-			btn := ui.ButtonBase().Key("btn-remote-tailscale-console").
-				Label(consoleLabel).
-				Tooltip(locale.T("setPageRemoteTSOpenConsoleTip")).
-				Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-					Space1, settingsCompactPadX), Background: ThemeHover()})
-			{
-				// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-				scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-				btn.Scale(scale, scale)
+		ui.Row().Key("row-remote-tailscale-state-actions").Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
+			if status.State == RemoteTailscaleNeedsHTTPS {
+				consoleLabel := locale.T("setPageRemoteTSOpenConsole")
+				btn := ui.ButtonBase().Key("btn-remote-tailscale-console").
+					Label(consoleLabel).
+					Tooltip(locale.T("setPageRemoteTSOpenConsoleTip")).
+					Style(ui.Style{
+						Radius:     RadiusSM,
+						Padding:    style.Pad(Space1, settingsCompactPadX),
+						Background: ThemeHover(),
+						Pressed:    &ui.Style{Pose: style.Pose{Scale: buttonPressScale}},
+					}.With(motionPressScale(false)))
+				btn.OnClick(func() {
+					c.OpenURL(tailscaleAdminConsoleURL)
+				})
+				btn.Children(func() {
+					ui.Text(consoleLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+				})
 			}
-			btn.OnClick(func() {
-				c.OpenURL(tailscaleAdminConsoleURL)
-			})
-			btn.Children(func() {
-				ui.Text(consoleLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
-			})
-		}
 
-		switch {
-		case status.State == RemoteTailscaleNeedsHTTPS || status.State == RemoteTailscaleFailed:
-			// 失败与待开启 HTTPS 都能只靠再次启用重试：后者先去管理台打开开关，回来再点。
-			renderRemoteTailscaleRetryButton(busy, locale.T("setPageRemoteTSRetryStartTip"), func() {
-				setRemoteTailscaleEnabled(st, true)
-			})
-		case status.State == "" && errText != "":
-			// 首次拉取状态就失败：状态为空串，重试等于再拉一次。
-			renderRemoteTailscaleRetryButton(busy, locale.T("setPageRemoteTSRetryFetchTip"), func() {
-				loadRemoteTailscaleStatus(st)
-			})
-		}
+			switch {
+			case status.State == RemoteTailscaleNeedsHTTPS || status.State == RemoteTailscaleFailed:
+				// 失败与待开启 HTTPS 都能只靠再次启用重试：后者先去管理台打开开关，回来再点。
+				renderRemoteTailscaleRetryButton(busy, locale.T("setPageRemoteTSRetryStartTip"), func() {
+					setRemoteTailscaleEnabled(st, true)
+				})
+			case status.State == "" && errText != "":
+				// 首次拉取状态就失败：状态为空串，重试等于再拉一次。
+				renderRemoteTailscaleRetryButton(busy, locale.T("setPageRemoteTSRetryFetchTip"), func() {
+					loadRemoteTailscaleStatus(st)
+				})
+			}
+		})
 	})
 }
 
@@ -583,36 +592,37 @@ type remoteTailscaleLoginControl struct{}
 
 func (remoteTailscaleLoginControl) render(st *SettingsState, s setting) {
 	c := ui.Current()
-	st.mu.Lock()
-	authURL := st.remote.tailscaleStatus.AuthURL
-	copiedKey := st.remote.copiedKey
-	copiedAt := st.remote.copiedAt
-	st.mu.Unlock()
-	if authURL == "" {
-		return
-	}
-
-	ui.Row().Key("row-remote-tailscale-login-actions").Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
-		openAuthLabel := locale.T("setPageRemoteTSOpenAuth")
-		openBtn := ui.ButtonBase().Key("btn-remote-tailscale-login-open").
-			Label(openAuthLabel).
-			Tooltip(locale.T("setPageRemoteTSOpenAuthTip")).
-			Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-				Space1, settingsCompactPadX), Background: ThemeHover()})
-		{
-			// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-			scale := motionPressScale(openBtn, "button-press-scale", openBtn.Pressed())
-			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-			openBtn.Scale(scale, scale)
+	ui.Dynamic(func() {
+		st.track()
+		st.mu.Lock()
+		authURL := st.remote.tailscaleStatus.AuthURL
+		copiedKey := st.remote.copiedKey
+		copiedAt := st.remote.copiedAt
+		st.mu.Unlock()
+		if authURL == "" {
+			return
 		}
-		openBtn.OnClick(func() {
-			c.OpenURL(authURL)
-		})
-		openBtn.Children(func() {
-			ui.Text(openAuthLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
-		})
 
-		renderRemoteCopyButton(st, "btn-remote-tailscale-login-copy", locale.T("setPageRemoteTSCopyAuthLink"), locale.T("setPageRemoteCopiedLink"), locale.T("setPageRemoteTSCopyAuthLinkTip"), authURL, copiedKey, copiedAt)
+		ui.Row().Key("row-remote-tailscale-login-actions").Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
+			openAuthLabel := locale.T("setPageRemoteTSOpenAuth")
+			openBtn := ui.ButtonBase().Key("btn-remote-tailscale-login-open").
+				Label(openAuthLabel).
+				Tooltip(locale.T("setPageRemoteTSOpenAuthTip")).
+				Style(ui.Style{
+					Radius:     RadiusSM,
+					Padding:    style.Pad(Space1, settingsCompactPadX),
+					Background: ThemeHover(),
+					Pressed:    &ui.Style{Pose: style.Pose{Scale: buttonPressScale}},
+				}.With(motionPressScale(false)))
+			openBtn.OnClick(func() {
+				c.OpenURL(authURL)
+			})
+			openBtn.Children(func() {
+				ui.Text(openAuthLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+			})
+
+			renderRemoteCopyButton(st, "btn-remote-tailscale-login-copy", locale.T("setPageRemoteTSCopyAuthLink"), locale.T("setPageRemoteCopiedLink"), locale.T("setPageRemoteTSCopyAuthLinkTip"), authURL, copiedKey, copiedAt)
+		})
 	})
 }
 
@@ -620,17 +630,20 @@ func (remoteTailscaleLoginControl) render(st *SettingsState, s setting) {
 type remoteTailscaleEntryControl struct{}
 
 func (remoteTailscaleEntryControl) render(st *SettingsState, s setting) {
-	st.mu.Lock()
-	entryURL := st.remote.tailscaleStatus.URL
-	copiedKey := st.remote.copiedKey
-	copiedAt := st.remote.copiedAt
-	st.mu.Unlock()
-	if entryURL == "" {
-		return
-	}
-	// 可见文字与 a11y Label 都写成「复制入口」：局域网区块的复制按钮也叫「复制」，
-	// 同名会让 tt.Find 命中上面那个按钮，这里必须保持唯一。
-	renderRemoteCopyButton(st, "btn-remote-tailscale-copy-entry", locale.T("setPageRemoteTSCopyEntry"), locale.T("setPageRemoteTSCopiedEntry"), locale.T("setPageRemoteTLSCopyEntry"), entryURL, copiedKey, copiedAt)
+	ui.Dynamic(func() {
+		st.track()
+		st.mu.Lock()
+		entryURL := st.remote.tailscaleStatus.URL
+		copiedKey := st.remote.copiedKey
+		copiedAt := st.remote.copiedAt
+		st.mu.Unlock()
+		if entryURL == "" {
+			return
+		}
+		// 可见文字与 a11y Label 都写成「复制入口」：局域网区块的复制按钮也叫「复制」，
+		// 同名会让 tt.Find 命中上面那个按钮，这里必须保持唯一。
+		renderRemoteCopyButton(st, "btn-remote-tailscale-copy-entry", locale.T("setPageRemoteTSCopyEntry"), locale.T("setPageRemoteTSCopiedEntry"), locale.T("setPageRemoteTLSCopyEntry"), entryURL, copiedKey, copiedAt)
+	})
 }
 
 // remoteTailscaleHostnameControl 是 tailnet 里的节点名，非法输入只提示、不落盘。
@@ -646,22 +659,47 @@ func (remoteTailscaleHostnameControl) renderDisabled(st *SettingsState, s settin
 		st.remote.tailscaleHostnameText = st.cfg.Remote.TailscaleHostname
 		st.remote.tailscaleHostInit = true
 	}
+	initText := st.remote.tailscaleHostnameText
 	st.mu.Unlock()
 
-	textFunc(
-		func(st *SettingsState) (string, bool) {
+	hostSig := ui.NewSignal(initText)
+	ui.Watch(func() string {
+		st.track()
+		st.mu.Lock()
+		v := st.remote.tailscaleHostnameText
+		st.mu.Unlock()
+		return v
+	}, func(v, _ string) {
+		if hostSig.Peek() != v {
+			hostSig.Set(v)
+		}
+	})
+	TextField(TextFieldProps{
+		Key:         s.ID + "-input",
+		Value:       hostSig,
+		Placeholder: "mcode",
+		Width:       settingsTextFieldWidth,
+		Label:       locale.T("setCoreEditLabel", "title", s.Title),
+		Disabled: func() bool {
+			st.track()
 			st.mu.Lock()
-			defer st.mu.Unlock()
-			return st.remote.tailscaleHostnameText, st.remote.tailscaleBusy
+			busy := st.remote.tailscaleBusy
+			st.mu.Unlock()
+			return disabled || busy
 		},
-		func(st *SettingsState, text string) {
+		OnChange: func(text string) {
 			st.mu.Lock()
 			st.remote.tailscaleHostnameText = text
 			st.mu.Unlock()
 			applyRemoteTailscaleHostname(st, text)
 		},
-		"mcode",
-	).withWidth(settingsTextFieldWidth).renderDisabled(st, s, disabled)
+		OnSubmit: func(text string) {
+			st.mu.Lock()
+			st.remote.tailscaleHostnameText = text
+			st.mu.Unlock()
+			applyRemoteTailscaleHostname(st, text)
+		},
+	})
 }
 
 func (remoteTailscaleHostnameControl) reset(cfg *config.Config) { cfg.Remote.TailscaleHostname = "" }
@@ -677,13 +715,13 @@ func remoteTailscaleHostnameStatus(st *SettingsState, _ bool) string {
 type remoteTailscaleResetControl struct{}
 
 func (remoteTailscaleResetControl) render(st *SettingsState, s setting) {
-	st.mu.Lock()
-	busy := st.remote.tailscaleBusy
-	resetConfirm := st.remote.tailscaleResetConfirm
-	// 确认框只由本行渲染，而本行只在 Tailscale 块出现时才算：服务没跑时按钮必须禁用，
-	// 否则点了只会置一个看不见的标记，等服务启动后突然弹出确认框。
-	running := remoteServiceRunning(st.remote.status)
-	st.mu.Unlock()
+	isDisabled := func() bool {
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		// 确认框只由本行渲染，而本行只在 Tailscale 块出现时才算：服务没跑时按钮必须禁用，
+		// 否则点了只会置一个看不见的标记，等服务启动后突然弹出确认框。
+		return st.remote.tailscaleBusy || !remoteServiceRunning(st.remote.status)
+	}
 
 	// Label 用行内按钮文字「重置」而不是行标题「重置节点」：
 	// 行标题是普通文本、点了没有任何作用，同名会让 tt.Find 命中标题。
@@ -691,31 +729,45 @@ func (remoteTailscaleResetControl) render(st *SettingsState, s setting) {
 	btn := ui.ButtonBase().Key("btn-remote-tailscale-reset").
 		Label(resetLabel).
 		Tooltip(locale.T("setPageRemoteTSResetTip")).
-		Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-			Space1, settingsCompactPadX), Background: ThemeHover()})
-	{
-		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-		scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-		btn.Scale(scale, scale)
-	}
-	if busy || !running {
-		btn.Disabled(true)
-	}
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if btn.Clicked() && !busy && running {
-		st.mu.Lock()
-		st.remote.tailscaleResetConfirm = true
-		st.mu.Unlock()
-		st.invalidate()
-	}
+		Disabled(func() bool {
+			st.track()
+			return isDisabled()
+		}).
+		Style(func() ui.Style {
+			st.track()
+			off := isDisabled()
+			st := ui.Style{
+				Radius:     RadiusSM,
+				Padding:    style.Pad(Space1, settingsCompactPadX),
+				Background: ThemeHover(),
+			}
+			if !off {
+				st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+				st = st.With(motionPressScale(false))
+			}
+			return st
+		})
+	btn.OnClick(func() {
+		if !isDisabled() {
+			st.mu.Lock()
+			st.remote.tailscaleResetConfirm = true
+			st.mu.Unlock()
+			st.invalidate()
+		}
+	})
 	btn.Children(func() {
 		ui.Text(resetLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 	})
 
-	if resetConfirm {
+	ui.Show(func() bool {
+		st.track()
+		st.mu.Lock()
+		confirm := st.remote.tailscaleResetConfirm
+		st.mu.Unlock()
+		return confirm
+	}, func() {
 		renderRemoteTailscaleResetConfirmModal(st)
-	}
+	})
 }
 
 func (remoteTailscaleResetControl) reset(cfg *config.Config) { cfg.Remote.TailscaleOn = nil }
@@ -730,7 +782,9 @@ func remoteTailscaleResetStatus(st *SettingsState, _ bool) string {
 
 // renderRemoteTailscaleResetConfirmModal 渲染重置节点前的确认框。
 func renderRemoteTailscaleResetConfirmModal(st *SettingsState) {
+	openSig := ui.NewSignal(true)
 	closeModal := func() {
+		openSig.Set(false)
 		st.mu.Lock()
 		st.remote.tailscaleResetConfirm = false
 		st.mu.Unlock()
@@ -738,7 +792,7 @@ func renderRemoteTailscaleResetConfirmModal(st *SettingsState) {
 	}
 	RenderConfirmDialog(ConfirmDialog{
 		Key:             modalDragRemoteTailscaleReset,
-		Open:            true,
+		Open:            openSig,
 		Tone:            ConfirmDanger,
 		Title:           locale.T("setPageRemoteTSResetConfirmTitle"),
 		Body:            locale.T("setPageRemoteTSResetConfirmBody"),
@@ -748,6 +802,7 @@ func renderRemoteTailscaleResetConfirmModal(st *SettingsState) {
 		CancelA11y:      locale.T("setPageRemoteTSResetCancelA11y"),
 		CancelAutoFocus: true,
 		OnConfirm: func() {
+			openSig.Set(false)
 			st.mu.Lock()
 			st.remote.tailscaleResetConfirm = false
 			st.mu.Unlock()

@@ -537,7 +537,7 @@ func TestGitPRDialogEmptyStateOffersCreate(t *testing.T) {
 			t.Errorf("空状态缺少 %q", text)
 		}
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Error("空状态弹窗动画结束后仍在请求下一帧")
 	}
 }
@@ -602,7 +602,7 @@ func TestGitPRDialogConflictList(t *testing.T) {
 			t.Errorf("展开后缺少 %q", text)
 		}
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Error("冲突列表加载并展开完成后仍在请求下一帧")
 	}
 }
@@ -1359,7 +1359,7 @@ func TestGitPRDialogEmptySameSize(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到空态 PR 窗口")
 	}
-	if emptyTT.FramePending() {
+	if emptyTT.FrameRequested() {
 		t.Fatal("空态窗口渲染结束后仍在请求下一帧")
 	}
 
@@ -1378,7 +1378,7 @@ func TestGitPRDialogEmptySameSize(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到非空 PR 窗口")
 	}
-	if nonEmptyTT.FramePending() {
+	if nonEmptyTT.FrameRequested() {
 		t.Fatal("非空窗口渲染结束后仍在请求下一帧")
 	}
 
@@ -1463,7 +1463,7 @@ func TestGitPRDialogStatusActionsAndBrowser(t *testing.T) {
 
 	tt := ui.NewTester(func() { renderGitPRWindow(s) }, 1200, 800)
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("弹窗静止后仍在请求下一帧")
 	}
 
@@ -1576,7 +1576,7 @@ func TestGitPRDialogChangesTab(t *testing.T) {
 	if !tt.HasText("a.go") || !tt.HasText("b.go") {
 		t.Fatalf("弹窗未渲染文件卡片，文本: %v", tt.Texts())
 	}
-	if _, ok := tt.Access("总评"); !ok {
+	if _, ok := tt.AccessNamed("总评"); !ok {
 		t.Fatal("弹窗未渲染「总评」输入框")
 	}
 	if !inspectorPaneOpen(s, sidePaneFileID) || inspectorPaneOpen(s, sidePaneGitID) {
@@ -1601,7 +1601,7 @@ func TestGitPRDialogChangesTab(t *testing.T) {
 	if !inspectorPaneOpen(s, sidePaneFileID) || inspectorFollowPaused(s) {
 		t.Fatal("弹窗内点击文件卡片改变了侧栏或跟随状态")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("弹窗改动 Tab 动画推进结束后仍在请求下一帧")
 	}
 
@@ -1629,7 +1629,7 @@ func TestGitPRDialogChangesTab(t *testing.T) {
 	if !inspectorPaneOpen(s, sidePaneFileID) || inspectorPaneOpen(s, sidePaneGitID) {
 		t.Fatal("点击开始评审不应改变侧栏选中项")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("开始评审动画推进结束后仍在请求下一帧")
 	}
 }
@@ -1665,7 +1665,7 @@ func TestGitPRDetailAIReviewButtonVisible(t *testing.T) {
 	if _, ok := tt.Find("AI 审查"); !ok {
 		t.Fatal("标题栏缺少「AI 审查」按钮")
 	}
-	if acc, ok := tt.Access("AI 审查"); !ok || acc.Disabled {
+	if acc, ok := tt.AccessNamed("AI 审查"); !ok || acc.Disabled {
 		t.Fatalf("标题栏「AI 审查」按钮不可用: ok=%v acc=%+v", ok, acc)
 	}
 

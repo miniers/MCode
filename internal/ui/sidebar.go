@@ -3446,54 +3446,74 @@ func (s *chatState) removeProjectNow(id string) {
 }
 
 func renderDeleteThreadModal(s *chatState) {
-	// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移（RenderConfirmDialog）
 	ui.Dynamic(func() {
 		s.track()
 		s.mu.Lock()
 		open := s.deleteModalOpen
 		title := s.deleteThreadTitle
 		s.mu.Unlock()
+		if !open {
+			RenderConfirmDialog(ConfirmDialog{Key: modalDragDeleteThread})
+			return
+		}
 
 		desc := locale.T("sideThreadDeleteDesc")
 		if title != "" {
 			desc = locale.T("sideThreadDeleteDescNamed", "title", fmt.Sprintf("%q", title))
 		}
+		openSig := ui.NewSignal(true)
 		RenderConfirmDialog(ConfirmDialog{
 			Key:          modalDragDeleteThread,
-			Open:         open,
+			Open:         openSig,
 			Tone:         ConfirmDanger,
 			Title:        locale.T("sideThreadDeleteTitle"),
 			Body:         desc,
 			ConfirmLabel: locale.T("commonDelete"),
 			// 确认与取消都沿用原有语义：confirmDelete 内部会先关闭弹窗再异步删除。
-			OnConfirm: func() { s.confirmDelete() },
-			OnCancel:  func() { s.closeDeleteModal() },
+			OnConfirm: func() {
+				openSig.Set(false)
+				s.confirmDelete()
+			},
+			OnCancel: func() {
+				openSig.Set(false)
+				s.closeDeleteModal()
+			},
 		})
 	})
 }
 
 func renderRemoveProjectModal(s *chatState) {
-	// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移（RenderConfirmDialog）
 	ui.Dynamic(func() {
 		s.track()
 		s.mu.Lock()
 		open := s.removeProjModalOpen
 		name := s.removeProjName
 		s.mu.Unlock()
+		if !open {
+			RenderConfirmDialog(ConfirmDialog{Key: modalDragRemoveProject})
+			return
+		}
 
 		desc := locale.T("sideProjRemoveModalDesc")
 		if name != "" {
 			desc = locale.T("sideProjRemoveModalDescNamed", "name", fmt.Sprintf("%q", name))
 		}
+		openSig := ui.NewSignal(true)
 		RenderConfirmDialog(ConfirmDialog{
 			Key:          modalDragRemoveProject,
-			Open:         open,
+			Open:         openSig,
 			Tone:         ConfirmDanger,
 			Title:        locale.T("sideProjRemoveModalTitle"),
 			Body:         desc,
 			ConfirmLabel: locale.T("sideProjRemoveConfirm"),
-			OnConfirm:    func() { s.confirmRemoveProject() },
-			OnCancel:     func() { s.closeRemoveProjectModal() },
+			OnConfirm: func() {
+				openSig.Set(false)
+				s.confirmRemoveProject()
+			},
+			OnCancel: func() {
+				openSig.Set(false)
+				s.closeRemoveProjectModal()
+			},
 		})
 	})
 }

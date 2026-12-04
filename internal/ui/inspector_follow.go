@@ -346,91 +346,106 @@ func inspectorFollowReveal(s *chatState, tid, id string, target inspectorFollowT
 
 func inspectorFollowCodePreview(s *chatState, tab fileManagerTabSnapshot, keyPrefix string) ui.Element {
 	manager := getFileManagerState(s)
-	s.mu.Lock()
-	slot := inspectorExistingSessionLocked(s, s.selectedThreadID)
-	following := slot != nil && slot.follow != nil && !slot.follow.paused
-	s.mu.Unlock()
-	view := manager.codeViews[keyPrefix+tab.path]
-	reveal := following && tab.reveal && view != nil && view.state.ViewportHeight() > 0 && (tab.hlFirst <= view.state.Buffer.LineCount() || !tab.hasMore || tab.limitReached)
-	if reveal {
-		tab.reveal = false
-	}
 	e := renderFileManagerCodePreview(s, tab, keyPrefix)
+	if s == nil || manager == nil {
+		return e
+	}
 	type scrollMotion struct {
 		active       bool
 		from, to, at float64
 	}
-	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
-	motion := ui.Local(e, "inspector-follow-scroll", func() scrollMotion { return scrollMotion{} })
-	if !following {
-		motion.active = false
-		return e
-	}
-	view = manager.codeViews[keyPrefix+tab.path]
-	if view == nil {
-		return e
-	}
-	state := view.state
-	if motion.active && !reveal && state.ScrollY() != motion.at {
-		inspectorFollowPause(s, "")
-		motion.active = false
-		return e
-	}
-	if reveal {
-		state.ScrollTo(min(tab.hlFirst, state.Buffer.LineCount()) - 1)
-		motion.to = max(0, state.LineTop(min(tab.hlFirst, state.Buffer.LineCount())-1)-state.ViewportHeight()/2)
-		// 远距离跳转最多移动两个视口，不让用户等待整份文件滚完。
-		span := 2 * state.ViewportHeight()
-		motion.from = min(max(state.ScrollY(), motion.to-span), motion.to+span)
-		motion.active = true
-		// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-		e.Jump("follow-scroll", 0)
-		if !reduceMotion() {
-			e.Jump("line-highlight", 0)
+	var motion scrollMotion
+	followAnim := ui.NewAnimated(float32(0), ui.Animation{Duration: DurBase, Ease: EaseSnap})
+
+	step := func() {
+		s.mu.Lock()
+		slot := inspectorExistingSessionLocked(s, s.selectedThreadID)
+		following := slot != nil && slot.follow != nil && !slot.follow.paused
+		s.mu.Unlock()
+		if !following {
+			motion.active = false
+			return
+		}
+		view := manager.codeViews[keyPrefix+tab.path]
+		if view == nil {
+			return
+		}
+		state := view.state
+		if motion.active && state.ScrollY() != motion.at {
+			inspectorFollowPause(s, "")
+			motion.active = false
+			return
 		}
 		fileManagerMu.Lock()
-		if live := manager.findTabLocked(tab.path); live != nil && live.revealSeq == tab.revealSeq {
-			live.reveal = false
+		curTab := tab
+		if live := manager.findTabLocked(tab.path); live != nil {
+			if found, ok := fileManagerSnapshotLocked(manager).tabByPath(tab.path); ok {
+				curTab = found
+			}
 		}
 		fileManagerMu.Unlock()
-	}
-	if motion.active {
-		progress := float32(1)
-		if reduceMotion() {
-			e.Jump("follow-scroll", 1)
-		} else {
-			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-			progress = e.AnimateTo("follow-scroll", 1, ui.Animation{Duration: DurBase, Ease: EaseSnap})
+		reveal := curTab.reveal && state.ViewportHeight() > 0 && (curTab.hlFirst <= state.Buffer.LineCount() || !curTab.hasMore || curTab.limitReached)
+		if reveal {
+			state.ScrollTo(min(curTab.hlFirst, state.Buffer.LineCount()) - 1)
+			motion.to = max(0, state.LineTop(min(curTab.hlFirst, state.Buffer.LineCount())-1)-state.ViewportHeight()/2)
+			span := 2 * state.ViewportHeight()
+			motion.from = min(max(state.ScrollY(), motion.to-span), motion.to+span)
+			motion.active = true
+			followAnim.Jump(0)
+			if reduceMotionPeek() {
+				followAnim.Jump(1)
+			} else {
+				followAnim.Set(1)
+			}
+			fileManagerMu.Lock()
+			if live := manager.findTabLocked(tab.path); live != nil && live.revealSeq == curTab.revealSeq {
+				live.reveal = false
+			}
+			fileManagerMu.Unlock()
 		}
+	}
+	step()
+	ui.Watch(func() uint64 {
+		s.track()
+		return s.rev.n.Load()
+	}, func(_, _ uint64) {
+		step()
+	})
+	ui.Effect(func() {
+		progress := followAnim.Get()
+		if !motion.active {
+			return
+		}
+		view := manager.codeViews[keyPrefix+tab.path]
+		if view == nil {
+			return
+		}
+		state := view.state
 		state.SetScrollY(motion.from + (motion.to-motion.from)*float64(progress))
 		motion.at = state.ScrollY()
 		motion.active = progress < 1
 		s.mu.Lock()
+		slot := inspectorExistingSessionLocked(s, s.selectedThreadID)
 		if slot != nil && slot.follow != nil {
 			slot.follow.ignoreScroll = true
 		}
 		s.mu.Unlock()
-	}
+	})
 	return e
 }
 
 // 父级输入观察覆盖键盘和拖动；Draw 比较编辑器滚动，避免子编辑器吞掉滚轮后漏掉接管。
 func inspectorFollowSurface(s *chatState, tid, key string) ui.Element {
 	st := inspectorSession(s)
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if st == nil {
 		return ui.Column().Key(key).Style(ui.Style{Width: style.Fill, Height: style.Fill})
 	}
-	// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
 	return ui.Column().Key(key).Style(ui.Style{Width: style.Fill, Height: style.Fill}).ObserveInput(func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
 			inspectorFollowPause(s, tid)
 		}
-	}).HandleInput(func(ev ui.InputEvent) bool {
-		// TODO(mygo 1.0): ui.InputEvent is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll and OnTouch
-		if ev.Kind == ui.InputScroll {
-			inspectorFollowPause(s, tid)
-		}
+	}).OnScroll(func(_ ui.ScrollEvent) bool {
+		inspectorFollowPause(s, tid)
 		return false
 	}).Draw(func(_ *ui.Painter, _ ui.Rect) {
 		positions := inspectorFollowScrollPositions(st)

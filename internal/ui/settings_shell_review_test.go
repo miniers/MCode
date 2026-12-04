@@ -54,7 +54,7 @@ func TestSettingsSearchHighlightVisibleWithReduceMotion(t *testing.T) {
 	if bytes.Equal(actual.Image().Pix, noHighlight.Image().Pix) {
 		t.Fatal("减少动效时搜索命中行描边不可见")
 	}
-	if actual.FramePending() {
+	if actual.FrameRequested() {
 		t.Fatal("减少动效时搜索高亮不应请求下一帧动画")
 	}
 }
@@ -88,8 +88,8 @@ func TestSettingsNavSearchClearable(t *testing.T) {
 	}
 	tt.Frame()
 
-	if st.navSearch != "" {
-		t.Fatalf("点击清除后搜索词应为空，实际 %q", st.navSearch)
+	if got := st.navSearch.Peek(); got != "" {
+		t.Fatalf("点击清除后搜索词应为空，实际 %q", got)
 	}
 	if _, ok := tt.Find("清除搜索"); ok {
 		t.Fatal("清空后不应再显示清除按钮")

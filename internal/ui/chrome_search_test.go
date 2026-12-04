@@ -9,13 +9,13 @@ import (
 
 // 搜索框：空查询不显示清除按钮，输入后出现清除按钮，点击后查询串清空且按钮消失。
 func TestSearchFieldClearButton(t *testing.T) {
-	query := ""
+	query := ui.NewSignal("")
 	changed := -1
 	tt := ui.NewTester(func() {
 		ui.Column().Key("search-test-shell").Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(8)}).Children(func() {
 			SearchField(TextFieldProps{
 				Key:         "search-test",
-				Value:       &query,
+				Value:       query,
 				Label:       "搜索",
 				Placeholder: "搜索…",
 				Clearable:   true,
@@ -44,8 +44,8 @@ func TestSearchFieldClearButton(t *testing.T) {
 		t.Fatalf("click clear failed: %v", err)
 	}
 	tt.Frame()
-	if query != "" {
-		t.Fatalf("点击清除后 query = %q, want empty", query)
+	if query.Peek() != "" {
+		t.Fatalf("点击清除后 query = %q, want empty", query.Peek())
 	}
 	if changed != 0 {
 		t.Fatalf("OnChange 回调值长度 = %d, want 0", changed)

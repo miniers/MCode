@@ -44,7 +44,7 @@ func TestTasksSidebarSectionsAndDuplicateProjects(t *testing.T) {
 		t.Fatal("无目标时显示分组")
 	}
 	for i, id := range []string{"one", "two"} {
-		tt.ClickAt(all.X+Space3, all.Y+all.H+RowHeight*float32(i)+RowHeight/2)
+		tt.ClickAt(ui.Point{X: all.X + Space3, Y: all.Y + all.H + RowHeight*float32(i) + RowHeight/2})
 		kanbanMu.Lock()
 		got := ks.scopeID
 		kanbanMu.Unlock()
@@ -162,14 +162,14 @@ func TestTruncatedTitleTooltip(t *testing.T) {
 				ui.Box().Style(ui.Style{Width: style.Px(tc.width)}).Children(func() {
 					tasksSidebarRow("tasks-sidebar-trunc-row", tc.title, 0, false, nil, func() {})
 				})
-			}, int(tc.width)+80, 120)
+			}, tc.width+80, 120)
 			tt.Frame()
 
 			rect, ok := tt.Find(tc.title)
 			if !ok {
 				t.Fatalf("未找到侧栏标题行 %q, texts=%v", tc.title, tt.Texts())
 			}
-			tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+			tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 			tt.Frame()
 			tt.Advance(650 * time.Millisecond)
 			tt.Frame()

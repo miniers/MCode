@@ -51,9 +51,7 @@ func TestRevealThreadFallsBackToLocalState(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	t.Cleanup(s.close)
 	ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.services = c.Services()
+		s.bindUIContext(ui.Current())
 	}, 100, 100)
 
 	s.revealThread("thread-456")

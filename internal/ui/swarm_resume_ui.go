@@ -91,7 +91,6 @@ func renderSwarmInterruptedBanner(s *chatState, leadThreadID string, interrupted
 					return ui.Style{Grow: 1, MinWidth: style.Px(0), FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 2}
 				})
 			ui.Row().Key(key + "-actions").Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
-				// TODO(mygo 1.0): 等待 approval.go 迁移（renderApprovalButton）
 				renderApprovalButton(key+"-resume", locale.T("swmResumeAction"), locale.T("swmResumeTip"), true, busy, func() {
 					resumeInterruptedSwarm(s, leadID)
 				})

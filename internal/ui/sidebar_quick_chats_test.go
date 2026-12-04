@@ -79,7 +79,7 @@ func TestSidebarQuickChatsAddButtonsAlwaysVisible(t *testing.T) {
 	)
 
 	// 将指针移到远离侧栏的区域，确认未悬停状态下两个「+」仍直接绘制可见。
-	tt.Move(900, 600)
+	tt.MoveTo(ui.Point{X: 900, Y: 600})
 	tt.Frame()
 
 	chatsAdd, ok := tt.Find("新建对话")

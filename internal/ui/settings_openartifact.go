@@ -575,16 +575,14 @@ func checkOpenArtifactUpdate(st *SettingsState) {
 	}()
 }
 
-func renderOpenArtifactErrorText(errText string) {
-	if errText == "" {
-		return
-	}
-	// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	ui.Text(errText).
-		Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1, MinWidth: style.Px(
-
-			0)}).Shrink(1).
-		Tooltip(errText)
+func renderOpenArtifactErrorText(errFn func() string) {
+	ui.Show(func() bool { return errFn() != "" }, func() {
+		ui.Text(errFn).
+			Style(func() ui.Style {
+				return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1, MinWidth: style.Px(0)}
+			}).
+			Tooltip(errFn)
+	})
 }
 
 // openArtifactFeatureEnabled 供设置行判断 OpenArtifact 是否启用，未启用时该行禁用。
@@ -599,31 +597,55 @@ type openArtifactEnabledControl struct{}
 func (openArtifactEnabledControl) render(st *SettingsState, s setting) {
 	ensureOpenArtifactLoaded(st)
 
-	var enabled bool
-	if st != nil {
-		st.cfgMu.Lock()
-		enabled = st.cfg.OpenArtifact.Enabled
-		st.cfgMu.Unlock()
+	readState := func() (enabled, busy bool, errText string) {
+		if st != nil {
+			st.cfgMu.Lock()
+			enabled = st.cfg.OpenArtifact.Enabled
+			st.cfgMu.Unlock()
+		}
+		openArtifactUI.mu.Lock()
+		busy = openArtifactUI.toggleBusy
+		errText = openArtifactUI.toggleErr
+		if errText == "" && enabled && !openArtifactUI.bridgeReady {
+			errText = openArtifactUI.bridgeErr
+		}
+		openArtifactUI.mu.Unlock()
+		return enabled, busy, errText
 	}
 
-	openArtifactUI.mu.Lock()
-	busy := openArtifactUI.toggleBusy
-	errText := openArtifactUI.toggleErr
-	if errText == "" && enabled && !openArtifactUI.bridgeReady {
-		errText = openArtifactUI.bridgeErr
-	}
-	openArtifactUI.mu.Unlock()
-
-	renderOpenArtifactErrorText(errText)
+	renderOpenArtifactErrorText(func() string {
+		st.track()
+		_, _, errText := readState()
+		return errText
+	})
 
 	label := locale.T("setExtToggleItem", "title", s.resolved().Title)
-	if busy {
-		SwitchDisabled(s.ID+"-switch", enabled, label)
-		return
-	}
-	val := enabled
-	Switch(s.ID+"-switch", &val, label, func(next bool) {
-		setOpenArtifactEnabled(st, next)
+	initOn, _, _ := readState()
+	valSig := ui.NewSignal(initOn)
+	ui.Watch(func() bool {
+		st.track()
+		on, _, _ := readState()
+		return on
+	}, func(on, _ bool) {
+		valSig.Set(on)
+	})
+	ui.Show(func() bool {
+		st.track()
+		_, busy, _ := readState()
+		return busy
+	}, func() {
+		SwitchDisabled(s.ID+"-switch", func() bool {
+			st.track()
+			on, _, _ := readState()
+			return on
+		}, label)
+	}, func() {
+		Switch(s.ID+"-switch", valSig, label, func(next bool) {
+			cur, _, _ := readState()
+			if cur != next {
+				setOpenArtifactEnabled(st, next)
+			}
+		})
 	})
 }
 
@@ -632,29 +654,53 @@ type openArtifactPrewarmControl struct{}
 func (openArtifactPrewarmControl) render(st *SettingsState, s setting) {
 	ensureOpenArtifactLoaded(st)
 
-	var featureEnabled, prewarm bool
-	if st != nil {
-		st.cfgMu.Lock()
-		featureEnabled = st.cfg.OpenArtifact.Enabled
-		prewarm = st.cfg.OpenArtifact.Prewarm
-		st.cfgMu.Unlock()
+	readState := func() (featureEnabled, prewarm, busy bool, errText string) {
+		if st != nil {
+			st.cfgMu.Lock()
+			featureEnabled = st.cfg.OpenArtifact.Enabled
+			prewarm = st.cfg.OpenArtifact.Prewarm
+			st.cfgMu.Unlock()
+		}
+		openArtifactUI.mu.Lock()
+		busy = openArtifactUI.prewarmBusy
+		errText = openArtifactUI.prewarmErr
+		openArtifactUI.mu.Unlock()
+		return featureEnabled, prewarm, busy, errText
 	}
 
-	openArtifactUI.mu.Lock()
-	busy := openArtifactUI.prewarmBusy
-	errText := openArtifactUI.prewarmErr
-	openArtifactUI.mu.Unlock()
-
-	renderOpenArtifactErrorText(errText)
+	renderOpenArtifactErrorText(func() string {
+		st.track()
+		_, _, _, errText := readState()
+		return errText
+	})
 
 	label := locale.T("setExtToggleItem", "title", s.resolved().Title)
-	if busy || !featureEnabled {
-		SwitchDisabled(s.ID+"-switch", prewarm, label)
-		return
-	}
-	val := prewarm
-	Switch(s.ID+"-switch", &val, label, func(next bool) {
-		setOpenArtifactPrewarm(st, next)
+	_, initPrewarm, _, _ := readState()
+	valSig := ui.NewSignal(initPrewarm)
+	ui.Watch(func() bool {
+		st.track()
+		_, prewarm, _, _ := readState()
+		return prewarm
+	}, func(on, _ bool) {
+		valSig.Set(on)
+	})
+	ui.Show(func() bool {
+		st.track()
+		fe, _, busy, _ := readState()
+		return busy || !fe
+	}, func() {
+		SwitchDisabled(s.ID+"-switch", func() bool {
+			st.track()
+			_, prewarm, _, _ := readState()
+			return prewarm
+		}, label)
+	}, func() {
+		Switch(s.ID+"-switch", valSig, label, func(next bool) {
+			_, cur, _, _ := readState()
+			if cur != next {
+				setOpenArtifactPrewarm(st, next)
+			}
+		})
 	})
 }
 
@@ -663,75 +709,80 @@ type openArtifactNodeControl struct{}
 func (openArtifactNodeControl) render(st *SettingsState, s setting) {
 	ensureOpenArtifactLoaded(st)
 
-	openArtifactUI.mu.Lock()
-	loaded := openArtifactUI.nodeLoaded
-	status := openArtifactUI.nodeStatus
-	downloading := openArtifactUI.downloading
-	pct := openArtifactUI.downloadPct
-	downloadErr := openArtifactUI.downloadErr
-	openArtifactUI.mu.Unlock()
+	ui.Dynamic(func() {
+		st.track()
+		openArtifactUI.mu.Lock()
+		loaded := openArtifactUI.nodeLoaded
+		status := openArtifactUI.nodeStatus
+		downloading := openArtifactUI.downloading
+		pct := openArtifactUI.downloadPct
+		downloadErr := openArtifactUI.downloadErr
+		openArtifactUI.mu.Unlock()
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if downloading {
-		ui.Text(locale.T("setExtDownloadingPct", "pct", pct)).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
-		ui.Column().Key("artifact-node-progress-wrap").Style(ui.Style{Width: 96}).Children(func() {
-			ProgressBar(ProgressBarProps{
-				Key:    "artifact-node-progress",
-				Label:  locale.T("setExtDownloadNode"),
-				Ratio:  float32(pct) / 100,
-				Height: Space0,
-				Track:  ThemeAccent().Alpha(0.22),
-				Fill:   ThemeAccent(),
+		if downloading {
+			ui.Text(locale.T("setExtDownloadingPct", "pct", pct)).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+			ui.Column().Key("artifact-node-progress-wrap").Style(ui.Style{Width: style.Px(96)}).Children(func() {
+				ProgressBar(ProgressBarProps{
+					Key:   "artifact-node-progress",
+					Label: locale.T("setExtDownloadNode"),
+					Ratio: func() float32 {
+						st.track()
+						openArtifactUI.mu.Lock()
+						p := openArtifactUI.downloadPct
+						openArtifactUI.mu.Unlock()
+						return float32(p) / 100
+					},
+					Height: Space0,
+					Track:  ThemeAccent().Alpha(0.22),
+					Fill:   ThemeAccent(),
+				})
 			})
-		})
-		Button(ButtonOpts{
-			Key:     "btn-artifact-cancel-download",
-			Text:    locale.T("commonCancel"),
-			Variant: ButtonSecondary,
-			OnClick: cancelOpenArtifactNodeDownload,
-		})
-		return
-	}
+			Button(ButtonOpts{
+				Key:     "btn-artifact-cancel-download",
+				Text:    locale.T("commonCancel"),
+				Variant: ButtonSecondary,
+				OnClick: cancelOpenArtifactNodeDownload,
+			})
+			return
+		}
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if !loaded {
-		ui.Text(locale.T("setExtDetecting")).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
-		return
-	}
+		if !loaded {
+			ui.Text(locale.T("setExtDetecting")).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+			return
+		}
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if status.OK {
-		verText := locale.T("setExtAvailable")
+		if status.OK {
+			verText := locale.T("setExtAvailable")
+			if ver := strings.TrimPrefix(strings.TrimSpace(status.Version), "v"); ver != "" {
+				verText = "v" + ver
+			}
+			ui.Text(verText).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+			if status.Path != "" {
+				ui.Text(status.Path).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(0)}).
+					Tooltip(status.Path)
+			}
+			return
+		}
+
+		statusText := locale.T("setExtNodeNotFound", "min", noderuntime.MinVersion)
 		if ver := strings.TrimPrefix(strings.TrimSpace(status.Version), "v"); ver != "" {
-			verText = "v" + ver
+			statusText = locale.T("setExtNodeTooOld", "version", ver, "min", noderuntime.MinVersion)
 		}
-		ui.Text(verText).
+		ui.Text(statusText).
 			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
-		if status.Path != "" {
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			ui.Text(status.Path).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(
-
-					0)}).Shrink(1).
-				Tooltip(status.Path)
+		if downloadErr != "" {
+			renderOpenArtifactErrorText(func() string { return downloadErr })
 		}
-		return
-	}
-
-	statusText := locale.T("setExtNodeNotFound", "min", noderuntime.MinVersion)
-	if ver := strings.TrimPrefix(strings.TrimSpace(status.Version), "v"); ver != "" {
-		statusText = locale.T("setExtNodeTooOld", "version", ver, "min", noderuntime.MinVersion)
-	}
-	ui.Text(statusText).
-		Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
-	renderOpenArtifactErrorText(downloadErr)
-	Button(ButtonOpts{
-		Key:     "btn-artifact-download-node",
-		Text:    locale.T("setExtDownloadNode"),
-		Variant: ButtonSecondary,
-		OnClick: func() { startOpenArtifactNodeDownload(st) },
+		Button(ButtonOpts{
+			Key:     "btn-artifact-download-node",
+			Text:    locale.T("setExtDownloadNode"),
+			Variant: ButtonSecondary,
+			OnClick: func() { startOpenArtifactNodeDownload(st) },
+		})
 	})
 }
 
@@ -740,36 +791,39 @@ type openArtifactVersionControl struct{}
 func (openArtifactVersionControl) render(st *SettingsState, s setting) {
 	ensureOpenArtifactLoaded(st)
 
-	openArtifactUI.mu.Lock()
-	nodeOK := openArtifactUI.nodeStatus.OK
-	version := openArtifactUI.version
-	updating := openArtifactUI.updating
-	upToDate := openArtifactUI.updateUpToDate
-	updateErr := openArtifactUI.updateErr
-	openArtifactUI.mu.Unlock()
+	ui.Dynamic(func() {
+		st.track()
+		openArtifactUI.mu.Lock()
+		nodeOK := openArtifactUI.nodeStatus.OK
+		version := openArtifactUI.version
+		updating := openArtifactUI.updating
+		upToDate := openArtifactUI.updateUpToDate
+		updateErr := openArtifactUI.updateErr
+		openArtifactUI.mu.Unlock()
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if ver := strings.TrimPrefix(strings.TrimSpace(version), "v"); ver != "" {
-		ui.Text("v" + ver).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if upToDate && updateErr == "" && !updating {
-		ui.Text(locale.T("setExtLatestShort")).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
-	}
-	renderOpenArtifactErrorText(updateErr)
+		if ver := strings.TrimPrefix(strings.TrimSpace(version), "v"); ver != "" {
+			ui.Text("v" + ver).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+		}
+		if upToDate && updateErr == "" && !updating {
+			ui.Text(locale.T("setExtLatestShort")).
+				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+		}
+		if updateErr != "" {
+			renderOpenArtifactErrorText(func() string { return updateErr })
+		}
 
-	label := locale.T("setExtCheckUpdate")
-	if updating {
-		label = locale.T("setExtChecking")
-	}
-	Button(ButtonOpts{
-		Key:      "btn-artifact-check-update",
-		Text:     label,
-		Variant:  ButtonSecondary,
-		Disabled: !nodeOK || updating,
-		Loading:  updating,
-		OnClick:  func() { checkOpenArtifactUpdate(st) },
+		label := locale.T("setExtCheckUpdate")
+		if updating {
+			label = locale.T("setExtChecking")
+		}
+		Button(ButtonOpts{
+			Key:      "btn-artifact-check-update",
+			Text:     label,
+			Variant:  ButtonSecondary,
+			Disabled: func() bool { return !nodeOK || updating },
+			Loading:  func() bool { return updating },
+			OnClick:  func() { checkOpenArtifactUpdate(st) },
+		})
 	})
 }

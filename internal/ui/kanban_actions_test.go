@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"sort"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestKanbanActionsTargets(t *testing.T) {
@@ -58,7 +60,7 @@ func TestKanbanDragReviewOpensDetail(t *testing.T) {
 	if !ok {
 		t.Fatal("middle column missing")
 	}
-	tt.Scroll(column.X+column.W/2, column.Y+20, 200, 0)
+	tt.Scroll(ui.Point{X: column.X + column.W/2, Y: column.Y + 20}, 200, 0)
 	from, ok := tt.Find("拖动审阅")
 	if !ok {
 		t.Fatal("task card missing")
@@ -67,12 +69,12 @@ func TestKanbanDragReviewOpensDetail(t *testing.T) {
 	if !ok {
 		t.Fatal("done column missing")
 	}
-	tt.Press(from.X+5, from.Y+5)
+	tt.PressButton(ui.Point{X: from.X + 5, Y: from.Y + 5}, 0, 1)
 	for step := 1; step <= 4; step++ {
 		fraction := float32(step) / 4
-		tt.Move(from.X+5+(to.X+20-from.X-5)*fraction, from.Y+5+(to.Y+20-from.Y-5)*fraction)
+		tt.MoveTo(ui.Point{X: from.X + 5 + (to.X+20-from.X-5)*fraction, Y: from.Y + 5 + (to.Y+20-from.Y-5)*fraction})
 	}
-	tt.Release(to.X+20, to.Y+20)
+	tt.ReleaseButton(ui.Point{X: to.X + 20, Y: to.Y + 20}, 0)
 	waitFor(t, tt, func() bool { _, ok := tt.Find("kanban-task-detail"); return ok })
 	if len(fake.MoveTaskCalls()) != 0 || len(fake.ReviewTaskCalls()) != 0 {
 		t.Fatal("drag must only open the review")
@@ -94,12 +96,12 @@ func TestKanbanTargetPreservesStaleRevision(t *testing.T) {
 	if !ok {
 		t.Fatal("review column missing")
 	}
-	tt.Press(from.X+5, from.Y+5)
+	tt.PressButton(ui.Point{X: from.X + 5, Y: from.Y + 5}, 0, 1)
 	for step := 1; step <= 4; step++ {
 		fraction := float32(step) / 4
-		tt.Move(from.X+5+(to.X+20-from.X-5)*fraction, from.Y+5+(to.Y+20-from.Y-5)*fraction)
+		tt.MoveTo(ui.Point{X: from.X + 5 + (to.X+20-from.X-5)*fraction, Y: from.Y + 5 + (to.Y+20-from.Y-5)*fraction})
 	}
-	tt.Release(to.X+20, to.Y+20)
+	tt.ReleaseButton(ui.Point{X: to.X + 20, Y: to.Y + 20}, 0)
 	waitFor(t, tt, func() bool { return len(fake.MoveTaskCalls()) == 1 })
 	if call := fake.MoveTaskCalls()[0]; call.Revision != 3 {
 		t.Fatalf("revision=%d", call.Revision)

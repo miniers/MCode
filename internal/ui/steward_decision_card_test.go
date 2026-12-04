@@ -57,7 +57,7 @@ func TestStewardDecisionSubmittingDisablesOptions(t *testing.T) {
 	tt := ui.NewTester(func() { renderStewardDecisionCard(s, m) }, 840, 520)
 	tt.Frame()
 	for _, label := range []string{"A 方案一", "B 方案二", "忽略", "其他指示"} {
-		if node, ok := tt.Access(label); !ok || !node.Disabled {
+		if node, ok := tt.AccessNamed(label); !ok || !node.Disabled {
 			t.Errorf("%s 未禁用: %+v", label, node)
 		}
 	}
@@ -233,7 +233,7 @@ func TestUIReview12_DecisionCardTooltipAndSubmitting(t *testing.T) {
 		return n
 	}
 	before := countTitle()
-	tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+	tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -248,7 +248,7 @@ func TestUIReview12_DecisionCardTooltipAndSubmitting(t *testing.T) {
 		t.Fatal("提交未开始")
 	}
 	tt.Frame()
-	if node, ok := tt.Access("A 方案一"); !ok || !node.Disabled {
+	if node, ok := tt.AccessNamed("A 方案一"); !ok || !node.Disabled {
 		t.Fatalf("提交中选项应禁用: %+v", node)
 	}
 	close(client.release)

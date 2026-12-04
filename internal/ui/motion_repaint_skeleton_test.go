@@ -11,7 +11,7 @@ import (
 func TestSkeletonRepaintsWithoutRebuild(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		view func(*ui.Context)
+		view func()
 	}{
 		{"rows", func() { renderSkeletonRows("repaint", 3, 14, 8) }},
 		{"timeline", renderTimelineSkeleton},
@@ -30,7 +30,7 @@ func TestSkeletonRepaintsWithoutRebuild(t *testing.T) {
 				if builds != beforeBuilds {
 					t.Errorf("组件重建: builds %d -> %d", beforeBuilds, builds)
 				}
-				if reduced && tt.FramePending() {
+				if reduced && tt.FrameRequested() {
 					t.Error("减少动效时请求了下一帧")
 				}
 				if same := bytes.Equal(before, tt.Image().Pix); same != reduced {
@@ -59,7 +59,7 @@ func TestGitSyncSpinRepaintsWithoutRebuild(t *testing.T) {
 			if builds != beforeBuilds {
 				t.Errorf("组件重建: builds %d -> %d", beforeBuilds, builds)
 			}
-			if reduced && tt.FramePending() {
+			if reduced && tt.FrameRequested() {
 				t.Error("减少动效时请求了下一帧")
 			}
 			if same := bytes.Equal(before, tt.Image().Pix); same != reduced {

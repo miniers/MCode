@@ -21,7 +21,7 @@ func TestTasksAcceptanceToolbarGeometry(t *testing.T) {
 			defer s.close()
 			s.projects = []Project{{ID: "p1", Name: "项目一"}}
 			getKanbanState(s).initialized = true
-			tt := ui.NewTester(view, width, 720)
+			tt := ui.NewTester(view, float32(width), 720)
 			tt.Frame()
 			sidebar, ok := tt.Find("tasks-sidebar")
 			if !ok || sidebar.W != TasksSidebarWidth {
@@ -92,9 +92,9 @@ func TestTasksAcceptanceDetailWidthPersistence(t *testing.T) {
 		t.Fatal("找不到分栏手柄")
 	}
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
-	tt.Move(x-40, y)
-	tt.Release(x-40, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x - 40, Y: y})
+	tt.Release(ui.Point{X: x - 40, Y: y})
 	waitUIStateWrites()
 	if got := loadTasksDetailWidth(); got != 540 {
 		t.Fatalf("保存宽度 %v", got)
@@ -149,7 +149,7 @@ func TestTasksAcceptanceSearchScopeAndCreate(t *testing.T) {
 	if projectBtn == nil {
 		t.Fatalf("未找到项目二选项: %v", tt.Texts())
 	}
-	tt.ClickAt(projectBtn.Bounds.X+projectBtn.Bounds.W/2, projectBtn.Bounds.Y+projectBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: projectBtn.Bounds.X + projectBtn.Bounds.W/2, Y: projectBtn.Bounds.Y + projectBtn.Bounds.H/2})
 	tt.Frame()
 	if !as.editorOpen || as.editorProjectID != "p2" || ks.scopeID != "" {
 		t.Fatalf("选择项目后状态错误: %v %q %q", as.editorOpen, as.editorProjectID, ks.scopeID)
@@ -184,8 +184,7 @@ func TestTasksAcceptanceMatrix(t *testing.T) {
 					pane, _, _ := kanbanDetailLayout(float32(size[0])-TasksSidebarWidth, ks.detailWidth)
 					title := "这是一个非常长的任务标题，用于检查标题是否越过内容区域边界"
 					ks.board = KanbanBoard{Tasks: []KanbanTask{{ID: "long", Title: title, Status: "todo", Column: "todo"}}}
-					// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-					var transition ui.ElementTransition
+					var transition ui.Style
 					tt := ui.NewTesterWith(func() {
 						if !pane {
 							transition = motionDialog()
@@ -193,7 +192,7 @@ func TestTasksAcceptanceMatrix(t *testing.T) {
 							transition = motionSidePanel(false)
 						}
 						view()
-					}, size[0], size[1], ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+					}, float32(size[0]), float32(size[1]), ui.TesterOptions{ReduceMotion: reduced})
 					tt.SetDark(dark)
 					tt.Frame()
 					sidebar, ok := tt.Find("tasks-sidebar")
@@ -283,7 +282,7 @@ func TestTasksAcceptanceMatrix(t *testing.T) {
 								if method == "Escape" {
 									tt.Key(0, ui.KeyEscape)
 								} else {
-									tt.ClickAt(1, 1)
+									tt.ClickAt(ui.Point{X: 1, Y: 1})
 								}
 								tt.Frame()
 								if _, ok := tt.Find("kanban-task-detail"); ok {
@@ -299,7 +298,7 @@ func TestTasksAcceptanceMatrix(t *testing.T) {
 						}
 					})
 					if reduced {
-						if transition.Enter != nil || transition.Duration >= 0 {
+						if transition.Transition != nil || transition.Enter != nil || transition.Exit != nil {
 							t.Errorf("减少动效时详情进入动画未立即结束: %+v", transition)
 						}
 						if pane && detail.X+detail.W != float32(size[0]) {

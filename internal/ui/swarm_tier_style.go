@@ -57,7 +57,6 @@ func renderSwarmTierChipColored(key string, name string, col s.Color, readOnly b
 	ui.Row().Key(key).
 		Style(ui.Style{Padding: s.Pad(Space0, Space2), Radius: RadiusMD, Background: col.Alpha(0.15), Align: s.Center, Gap: Space1}).
 		Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if readOnly {
 				ui.Icon(IconLock()).
 					Style(ui.Style{Width: 10, Height: 10, TextColor: col})

@@ -132,7 +132,7 @@ func kanbanProjectHint(path string) string {
 // kanbanSheetProjectPicker 渲染新建弹窗里的项目选择：显示当前项目名，点击在下方展开项目列表。
 // 弹窗内的下拉使用独立的开关状态与浮层，不与看板头部的项目菜单共用；
 // 选中、点外部、按 Esc 关闭弹窗时都会清理该状态。
-func kanbanSheetProjectPicker(s *chatState, projectID string, onSelect func(string)) {
+func kanbanSheetProjectPicker(s *chatState, projectID *ui.Signal[string], onSelect func(string)) {
 	s.mu.Lock()
 	projects := append([]Project(nil), s.projects...)
 	s.mu.Unlock()
@@ -144,62 +144,89 @@ func kanbanSheetProjectPicker(s *chatState, projectID string, onSelect func(stri
 		return
 	}
 	kanbanModalMu.Lock()
-	open := kst.pickerMenuOpen
+	initOpen := kst.pickerMenuOpen
 	kanbanModalMu.Unlock()
-	nextOpen := !open
-
-	name := locale.T("swmSelectProject")
-	for _, opt := range opts {
-		if opt.ID == projectID {
-			name = opt.Name
-			break
+	openSig := ui.NewSignal(initOpen)
+	ui.Effect(func() {
+		s.track()
+		kanbanModalMu.Lock()
+		o := kst.pickerMenuOpen
+		kanbanModalMu.Unlock()
+		openSig.Set(o)
+	})
+	ui.Watch(openSig.Get, func(on, wasOn bool) {
+		if on == wasOn {
+			return
 		}
+		setKanbanPickerMenuOpen(s, on)
+	})
+
+	selectedName := func() string {
+		pid := ""
+		if projectID != nil {
+			pid = projectID.Get()
+		}
+		for _, opt := range opts {
+			if opt.ID == pid {
+				return opt.Name
+			}
+		}
+		return locale.T("swmSelectProject")
 	}
 
 	ui.Column().Key("kanban-sheet-project").Style(ui.Style{Gap: Space1}).Children(func() {
 		btn := ui.ButtonBase().Key("kanban-sheet-project-toggle").
 			Label(locale.T("swmProject")).
-			Style(ui.Style{Width: style.Fill, Height: style.Px(
-				ControlMD), Padding: style.Pad(
-
-				0, Space3), Radius: RadiusSM, Align: style.Center, Gap: Space2, Cursor: style.CursorPointer, Background: ThemeOverlay(0.06)}).
-			// 点按钮只负责开合；关闭统一走下面的 appPopover（点外部 / Esc 也会写回该状态）。
+			Style(func() ui.Style {
+				return ui.Style{
+					Width: style.Fill, Height: style.Px(ControlMD),
+					Padding: style.Pad(0, Space3), Radius: RadiusSM,
+					Align: style.Center, Gap: Space2, Cursor: style.CursorPointer,
+					Background: ThemeOverlay(0.06),
+				}.With(composerPressStyle(true))
+			}).
+			// 点按钮只负责开合；关闭统一走下面的 anchoredMenu（点外部 / Esc 也会写回该状态）。
 			OnClick(func() {
-				setKanbanPickerMenuOpen(s, nextOpen)
+				next := togglePopoverOpen(openSig)
+				setKanbanPickerMenuOpen(s, next)
 			})
-		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-		scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-		btn.Scale(scale, scale)
 		btn.Children(func() {
-			ui.Icon(IconFolder()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
-			ui.Text(name).
-				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
-			ui.Icon(IconChevronDown()).Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()})
+			ui.Icon(IconFolder()).Style(func() ui.Style {
+				return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()}
+			})
+			ui.Text(selectedName).
+				Style(func() ui.Style {
+					return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1}
+				})
+			ui.Icon(IconChevronDown()).Style(func() ui.Style {
+				return ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()}
+			})
 		})
 
-		if !open || len(opts) == 0 {
+		if len(opts) == 0 {
 			return
 		}
-		items := make([]searchListItem, 0, len(opts))
-		for _, opt := range opts {
-			items = append(items, searchListItem{
-				ID:       opt.ID,
-				Title:    opt.Name,
-				Trailing: opt.Hint,
-				Checked:  opt.ID == projectID,
-			})
-		}
-		opened := true
 		const pickerMenuWidth float32 = 320
 		// 列表上限由 searchList 默认 MaxHeight(360) 控制，整体加上搜索框与内边距不超过 404。
 		pickerMenuMaxHeight := 360 + ControlMD + Space2*2 + Space1
-		anchoredMenu("kanban-sheet-project-menu", btn, &opened, func() {
+		anchoredMenu("kanban-sheet-project-menu", btn, openSig, func() {
 			setKanbanPickerMenuOpen(s, false)
 		}, pickerMenuWidth, pickerMenuWidth, pickerMenuMaxHeight, func() {
+			pid := ""
+			if projectID != nil {
+				pid = projectID.Peek()
+			}
+			items := make([]searchListItem, 0, len(opts))
+			for _, opt := range opts {
+				items = append(items, searchListItem{
+					ID:       opt.ID,
+					Title:    opt.Name,
+					Trailing: opt.Hint,
+					Checked:  opt.ID == pid,
+				})
+			}
 			popoverCard(ui.Column().Key("kanban-sheet-project-menu-card")).
-				Style(ui.Style{Width: style.Px(pickerMenuWidth), Padding: style.Pad(
-					Space2), Gap: Space1}).
+				Style(ui.Style{Width: style.Px(pickerMenuWidth), Padding: style.Pad(Space2), Gap: Space1}).
 				Children(func() {
 					searchList(searchListProps{
 						Key:         "kanban-sheet-project",
@@ -209,13 +236,14 @@ func kanbanSheetProjectPicker(s *chatState, projectID string, onSelect func(stri
 						Items:       items,
 						State:       &kst.pickerList,
 						OnSelect: func(id string) {
+							openSig.Set(false)
 							setKanbanPickerMenuOpen(s, false)
 							onSelect(id)
 						},
 						OnDismiss: func() {
+							openSig.Set(false)
 							setKanbanPickerMenuOpen(s, false)
 						},
-						Invalidate: s.invalidate,
 					})
 				})
 		})
@@ -232,35 +260,83 @@ func renderKanbanNewTaskSheet(s *chatState) {
 		return
 	}
 	kanbanMu.Lock()
-	show := ks.showNewTask
-	title := ks.newTaskTitle
-	notes := ks.newTaskNotes
-	projectID := ks.newTaskProjectID
-	busy, errMsg := ks.newTaskBusy, ks.newTaskErr
+	initShow := ks.showNewTask
+	initProjectID := ks.newTaskProjectID
+	initBusy := ks.newTaskBusy
+	initErr := ks.newTaskErr
 	kanbanMu.Unlock()
-	if !show {
-		modalDragReset(modalDragKanbanNewTask)
-		return
-	}
 
-	winW, winH := c.Size()
-	width, height := modalResizeSize(modalDragKanbanNewTask, 540, 480, min(360, max(0, winW-modalDragPanelInset)), min(240, max(0, winH-modalDragPanelInset)), winW, winH)
-	open := true
-	Sheet(SheetProps{Key: modalDragKanbanNewTask, PanelKey: "kanban-new-task-sheet", PanelLabel: "kanban-new-task-sheet", CardKey: "kanban-new-task-card", Label: "kanban-new-task-card", Open: &open, Width: width, Height: height}, func() {
+	openSig := ui.NewSignal(initShow)
+	projectIDSig := ui.NewSignal(initProjectID)
+	busySig := ui.NewSignal(initBusy)
+	errSig := ui.NewSignal(initErr)
+
+	ui.Effect(func() {
+		s.track()
+		kanbanMu.Lock()
+		show := ks.showNewTask
+		pid := ks.newTaskProjectID
+		busy, errMsg := ks.newTaskBusy, ks.newTaskErr
+		kanbanMu.Unlock()
+		if !show {
+			modalDragReset(modalDragKanbanNewTask)
+		}
+		openSig.Set(show)
+		projectIDSig.Set(pid)
+		busySig.Set(busy)
+		errSig.Set(errMsg)
+	})
+	ui.Watch(openSig.Get, func(on, wasOn bool) {
+		if wasOn && !on {
+			closeKanbanNewTaskSheet(s)
+		}
+	})
+
+	winSize := c.Size()
+	sz := winSize.Peek()
+	width, height := modalResizeSize(modalDragKanbanNewTask, 540, 480, min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
+
+	Sheet(SheetProps{Key: modalDragKanbanNewTask, PanelKey: "kanban-new-task-sheet", PanelLabel: "kanban-new-task-sheet", CardKey: "kanban-new-task-card", Label: "kanban-new-task-card", Open: openSig, Width: width, Height: height}, func() {
+		kanbanMu.Lock()
+		initTitle := ks.newTaskTitle
+		initNotes := ks.newTaskNotes
+		kanbanMu.Unlock()
+		titleSig := ui.NewSignal(initTitle)
+		notesSig := ui.NewSignal(initNotes)
+		ui.Watch(titleSig.Get, func(v, prev string) {
+			if v == prev {
+				return
+			}
+			kanbanMu.Lock()
+			ks.newTaskTitle = v
+			ks.newTaskVersion++
+			kanbanMu.Unlock()
+		})
+		ui.Watch(notesSig.Get, func(v, prev string) {
+			if v == prev {
+				return
+			}
+			kanbanMu.Lock()
+			ks.newTaskNotes = v
+			ks.newTaskVersion++
+			kanbanMu.Unlock()
+		})
+
 		ui.Column().Style(ui.Style{Width: style.Fill, Grow: 1, Padding: style.Pad(Space6), Gap: Space5}).Children(func() {
 			// 标题行：标题 + 右上角取消，整行兼作弹窗的拖拽把手
 			modalDragHandle(modalDragKanbanNewTask, ui.Row().Key("kanban-new-task-header").
-				Style(ui.Style{Width: style.Fill, Align: style.Center}).
+				Style(ui.Style{Width: style.Fill, Align: style.Center}.With(modalDragHandleStyle)).
 				Children(func() {
 					ui.Text(locale.T("swmKanbanNewTask")).
-						Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1})
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
+						Style(func() ui.Style {
+							return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1}
+						})
 					Button(ButtonOpts{
 						Text:    locale.T("commonCancel"),
 						Label:   "kanban-new-task-cancel",
 						Variant: ButtonSecondary,
 						OnClick: func() {
-							closeKanbanNewTaskSheet(s)
+							openSig.Set(false)
 						},
 					})
 				}))
@@ -271,25 +347,20 @@ func renderKanbanNewTaskSheet(s *chatState) {
 					ui.Column().Key("kanban-new-task-title-field").Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
 						taskTitle := locale.T("swmKanbanTaskTitle")
 						kanbanSheetLabel(taskTitle, taskTitle)
-						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep ks.newTaskTitle in a *ui.Signal and pass it
-						input := ui.TextInput(&ks.newTaskTitle).Key("kanban-new-task-title").
-							Label("kanban-new-task-title").
+						ui.TextInput(titleSig).
 							Placeholder(locale.T("swmKanbanTitlePlaceholder")).
+							Key("kanban-new-task-title").
+							Label("kanban-new-task-title").
 							Style(ui.Style{Width: style.Fill}).
 							AutoFocus()
-						// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-						if input.Changed() {
-							kanbanMu.Lock()
-							ks.newTaskVersion++
-							kanbanMu.Unlock()
-						}
 					})
 
 					// 项目
 					ui.Column().Key("kanban-new-task-project-field").Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
 						projLabel := locale.T("swmProject")
 						kanbanSheetLabel(projLabel, projLabel)
-						kanbanSheetProjectPicker(s, projectID, func(id string) {
+						kanbanSheetProjectPicker(s, projectIDSig, func(id string) {
+							projectIDSig.Set(id)
 							kanbanMu.Lock()
 							ks.newTaskProjectID = id
 							ks.newTaskVersion++
@@ -302,18 +373,10 @@ func renderKanbanNewTaskSheet(s *chatState) {
 					ui.Column().Key("kanban-new-task-notes-field").Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
 						notesLabel := locale.T("swmKanbanNotesLabel")
 						kanbanSheetLabel(notesLabel, notesLabel)
-						// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep ks.newTaskNotes in a *ui.Signal and pass it
-						// TODO(mygo 1.0): .Lines is not in 1.0: see docs/ui/migration.md
-						input := ui.TextArea(&ks.newTaskNotes).Key("kanban-new-task-notes").
+						notesLineH := uiFont(TypeBody) * 1.4
+						ui.TextArea(notesSig).Key("kanban-new-task-notes").
 							Label("kanban-new-task-notes").
-							Lines(4, 6).
-							Style(ui.Style{Width: style.Fill})
-						// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-						if input.Changed() {
-							kanbanMu.Lock()
-							ks.newTaskVersion++
-							kanbanMu.Unlock()
-						}
+							Style(ui.Style{Width: style.Fill, MinHeight: style.Px(notesLineH*4 + Space4), MaxHeight: style.Px(notesLineH*6 + Space4)})
 					})
 
 				})
@@ -322,18 +385,18 @@ func renderKanbanNewTaskSheet(s *chatState) {
 			ui.Row().Key("kanban-new-task-footer").
 				Style(ui.Style{Width: style.Fill, Align: style.Center}).
 				Children(func() {
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if errMsg != "" {
-						ui.Text(errMsg).Style(ui.Style{TextColor: ThemeDanger()})
-					}
+					ui.Show(func() bool { return errSig.Get() != "" }, func() {
+						ui.Text(errSig.Get).Style(func() ui.Style { return ui.Style{TextColor: ThemeDanger()} })
+					})
 					ui.Box().Key("kanban-new-task-footer-spacer").Style(ui.Style{Grow: 1})
 					saveTask := locale.T("swmKanbanSaveTask")
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 					Button(ButtonOpts{
-						Text:     saveTask,
-						Label:    saveTask,
-						Variant:  ButtonPrimary,
-						Disabled: busy || (strings.TrimSpace(title) == "" && strings.TrimSpace(notes) == ""),
+						Text:    saveTask,
+						Label:   saveTask,
+						Variant: ButtonPrimary,
+						Disabled: func() bool {
+							return busySig.Get() || (strings.TrimSpace(titleSig.Get()) == "" && strings.TrimSpace(notesSig.Get()) == "")
+						},
 						OnClick: func() {
 							submitKanbanNewTask(s)
 						},
@@ -342,10 +405,6 @@ func renderKanbanNewTaskSheet(s *chatState) {
 		})
 		modalResizeGrips(modalDragKanbanNewTask, width, height)
 	})
-
-	if !open {
-		closeKanbanNewTaskSheet(s)
-	}
 }
 
 // submitKanbanNewTask 校验并提交新建任务：标题留空时用备注首行生成标题。
@@ -392,38 +451,74 @@ func renderKanbanNewGoalSheet(s *chatState) {
 		return
 	}
 	kanbanMu.Lock()
-	show := ks.showNewGoal
-	prompt := ks.newGoalPrompt
-	projectID := ks.newGoalProjectID
-	busy, errMsg := ks.newGoalBusy, ks.newGoalErr
+	initShow := ks.showNewGoal
+	initProjectID := ks.newGoalProjectID
+	initBusy := ks.newGoalBusy
+	initErr := ks.newGoalErr
 	kanbanMu.Unlock()
-	if !show {
-		modalDragReset(modalDragKanbanNewGoal)
-		return
-	}
 
-	canCreate := !busy && projectID != "" && strings.TrimSpace(prompt) != ""
-	winW, winH := c.Size()
-	width, height := modalResizeSize(modalDragKanbanNewGoal, 560, 520, min(360, max(0, winW-modalDragPanelInset)), min(240, max(0, winH-modalDragPanelInset)), winW, winH)
+	openSig := ui.NewSignal(initShow)
+	projectIDSig := ui.NewSignal(initProjectID)
+	busySig := ui.NewSignal(initBusy)
+	errSig := ui.NewSignal(initErr)
 
-	open := true
-	Sheet(SheetProps{Key: modalDragKanbanNewGoal, PanelKey: "kanban-new-goal-sheet", PanelLabel: "kanban-new-goal-sheet", CardKey: "kanban-new-goal-card", Label: "kanban-new-goal-card", Open: &open, Width: width, Height: height}, func() {
+	ui.Effect(func() {
+		s.track()
+		kanbanMu.Lock()
+		show := ks.showNewGoal
+		pid := ks.newGoalProjectID
+		busy, errMsg := ks.newGoalBusy, ks.newGoalErr
+		kanbanMu.Unlock()
+		if !show {
+			modalDragReset(modalDragKanbanNewGoal)
+		}
+		openSig.Set(show)
+		projectIDSig.Set(pid)
+		busySig.Set(busy)
+		errSig.Set(errMsg)
+	})
+	ui.Watch(openSig.Get, func(on, wasOn bool) {
+		if wasOn && !on {
+			closeKanbanNewGoalSheet(s)
+		}
+	})
+
+	winSize := c.Size()
+	sz := winSize.Peek()
+	width, height := modalResizeSize(modalDragKanbanNewGoal, 560, 520, min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
+
+	Sheet(SheetProps{Key: modalDragKanbanNewGoal, PanelKey: "kanban-new-goal-sheet", PanelLabel: "kanban-new-goal-sheet", CardKey: "kanban-new-goal-card", Label: "kanban-new-goal-card", Open: openSig, Width: width, Height: height}, func() {
+		kanbanMu.Lock()
+		initPrompt := ks.newGoalPrompt
+		kanbanMu.Unlock()
+		promptSig := ui.NewSignal(initPrompt)
+		ui.Watch(promptSig.Get, func(v, prev string) {
+			if v == prev {
+				return
+			}
+			kanbanMu.Lock()
+			ks.newGoalPrompt = v
+			ks.newGoalVersion++
+			kanbanMu.Unlock()
+		})
+
 		ui.Column().Style(ui.Style{Width: style.Fill, Grow: 1, Padding: style.Pad(Space7), Gap: Space5}).Children(func() {
 			// 头部：标题、说明与关闭，整行兼作弹窗的拖拽把手
 			modalDragHandle(modalDragKanbanNewGoal, ui.Row().Key("kanban-new-goal-header").
-				Style(ui.Style{Width: style.Fill, Align: style.Start, Gap: Space4}).
+				Style(ui.Style{Width: style.Fill, Align: style.Start, Gap: Space4}.With(modalDragHandleStyle)).
 				Children(func() {
 					ui.Column().Key("kanban-new-goal-header-text").Style(ui.Style{Grow: 1, Gap: Space1}).Children(func() {
 						ui.Text(locale.T("swmKanbanNewGoal")).
-							Style(ui.Style{FontSize: uiFont(TypePageTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
+							Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypePageTitle), FontWeight: 600, TextColor: ThemePrimaryText()}
+							})
 					})
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 					Button(ButtonOpts{
 						Text:    locale.T("commonCancel"),
 						Label:   "kanban-new-goal-cancel",
 						Variant: ButtonSecondary,
 						OnClick: func() {
-							closeKanbanNewGoalSheet(s)
+							openSig.Set(false)
 						},
 					})
 				}))
@@ -431,29 +526,26 @@ func renderKanbanNewGoalSheet(s *chatState) {
 			ui.ScrollView().Key("kanban-new-goal-scroll").Style(ui.Style{Width: style.Fill, Grow: 1}).Children(func() {
 				ui.Column().Key("kanban-new-goal-fields").Style(ui.Style{Width: style.Fill, Gap: Space5}).Children(func() {
 					// Prompt 输入卡：多行输入 + 底部工具栏（项目选择）
-					// TODO(mygo 1.0): a Gap of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own Gap stays
 					ui.Column().Key("kanban-new-goal-prompt-card").
-						Style(ui.Style{Width: style.Fill, Radius: RadiusXL, Background: ThemeOverlay(0.04), BorderWidth: 1, BorderColor: ThemeOverlay(0.10)}).
+						Style(func() ui.Style {
+							return ui.Style{Width: style.Fill, Radius: RadiusXL, Background: ThemeOverlay(0.04), BorderWidth: 1, BorderColor: ThemeOverlay(0.10)}
+						}).
 						Children(func() {
-							// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep ks.newGoalPrompt in a *ui.Signal and pass it
-							// TODO(mygo 1.0): .Lines is not in 1.0: see docs/ui/migration.md
-							input := ui.TextArea(&ks.newGoalPrompt).Key("kanban-new-goal-prompt").
-								Label("kanban-new-goal-prompt").
+							promptLineH := uiFont(TypeProse) * 1.4
+							ui.TextArea(promptSig).
 								Placeholder(locale.T("swmGoalPromptPlaceholder")).
-								Style(ui.Style{FontSize: uiFont(TypeProse), Width: style.Fill}).Lines(5, 9).
+								Key("kanban-new-goal-prompt").
+								Label("kanban-new-goal-prompt").
+								Style(ui.Style{FontSize: uiFont(TypeProse), Width: style.Fill, MinHeight: style.Px(promptLineH*5 + Space4), MaxHeight: style.Px(promptLineH*9 + Space4)}).
 								AutoFocus()
-							// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-							if input.Changed() {
-								ks.newGoalVersion++
-							}
 							ui.Row().Key("kanban-new-goal-toolbar").
-								Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-									Space3, Space3), Borders: style.Pad(
-
-									1, 0, 0, 0), BorderColor: ThemeOverlay(0.06), Align: style.Center}).
+								Style(func() ui.Style {
+									return ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space3), Borders: style.Pad(1, 0, 0, 0), BorderColor: ThemeOverlay(0.06), Align: style.Center}
+								}).
 								Children(func() {
 									ui.Column().Key("kanban-new-goal-project").Style(ui.Style{Width: 220}).Children(func() {
-										kanbanSheetProjectPicker(s, projectID, func(id string) {
+										kanbanSheetProjectPicker(s, projectIDSig, func(id string) {
+											projectIDSig.Set(id)
 											kanbanMu.Lock()
 											ks.newGoalProjectID = id
 											ks.newGoalVersion++
@@ -470,19 +562,19 @@ func renderKanbanNewGoalSheet(s *chatState) {
 			ui.Row().Key("kanban-new-goal-footer").
 				Style(ui.Style{Width: style.Fill, Align: style.Center}).
 				Children(func() {
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if errMsg != "" {
-						ui.Text(errMsg).Style(ui.Style{TextColor: ThemeDanger()})
-					}
+					ui.Show(func() bool { return errSig.Get() != "" }, func() {
+						ui.Text(errSig.Get).Style(func() ui.Style { return ui.Style{TextColor: ThemeDanger()} })
+					})
 					ui.Box().Style(ui.Style{Grow: 1})
 					planGoal := locale.T("swmGoalPlanAction")
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 					Button(ButtonOpts{
-						Text:     planGoal,
-						Label:    planGoal,
-						Variant:  ButtonPrimary,
-						Size:     ControlLG,
-						Disabled: !canCreate,
+						Text:    planGoal,
+						Label:   planGoal,
+						Variant: ButtonPrimary,
+						Size:    ControlLG,
+						Disabled: func() bool {
+							return busySig.Get() || projectIDSig.Get() == "" || strings.TrimSpace(promptSig.Get()) == ""
+						},
 						OnClick: func() {
 							submitKanbanNewGoal(s)
 						},
@@ -491,10 +583,6 @@ func renderKanbanNewGoalSheet(s *chatState) {
 		})
 		modalResizeGrips(modalDragKanbanNewGoal, width, height)
 	})
-
-	if !open {
-		closeKanbanNewGoalSheet(s)
-	}
 }
 
 // kanbanGoalOptionPill 渲染目标弹窗里的选项胶囊，只做展示。
@@ -509,7 +597,7 @@ func kanbanGoalOptionPill(key, label string, on bool) {
 		Icon:     IconCheck(),
 		Tone:     tone,
 		Size:     ControlSM,
-		Selected: on,
+		Selected: func() bool { return on },
 	})
 }
 

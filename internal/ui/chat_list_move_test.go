@@ -35,17 +35,17 @@ func TestChatListAppendDoesNotSlideRows(t *testing.T) {
 	s.mu.Unlock()
 
 	tt := ui.NewTester(func() { renderChat(s) }, 900, 700)
-	waitFor(t, tt, func() bool { return s.chatListState.AtEnd() && tt.HasText("回答-20") })
+	waitFor(t, tt, func() bool { return s.chatList.AtEnd() && tt.HasText("回答-20") })
 	tt.Advance(3 * time.Second)
 	tt.Frame()
 
-	if !s.chatListState.FollowEnd || !s.chatListState.AtEnd() {
-		t.Fatalf("初始应处于溢出并贴底跟随状态：FollowEnd=%v AtEnd=%v", s.chatListState.FollowEnd, s.chatListState.AtEnd())
+	if !s.chatList.FollowEnd() || !s.chatList.AtEnd() {
+		t.Fatalf("初始应处于溢出并贴底跟随状态：FollowEnd=%v AtEnd=%v", s.chatList.FollowEnd(), s.chatList.AtEnd())
 	}
 	if tt.HasText("问题-01") {
 		t.Fatal("初始消息列表应溢出视口，最早期消息不应仍在视口内")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("静止状态下不应请求下一帧")
 	}
 	beforeRect, ok := tt.Find("回答-20")
@@ -64,12 +64,10 @@ func TestChatListAppendDoesNotSlideRows(t *testing.T) {
 	})
 	s.messagesRev++
 	s.mu.Unlock()
+	s.invalidate()
 	tt.Frame()
 
-	if s.chatListState.MoveAnimation != nil {
-		t.Fatal("主聊天列表 chatListState.MoveAnimation 必须为 nil")
-	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("追加消息后不应为行位移动画请求下一帧")
 	}
 	if !tt.HasText("新问题-21") {

@@ -79,24 +79,27 @@ func renderSessionStatsButton(s *chatState, threadID, key string) {
 
 func renderSessionStatsButtonFloating(s *chatState, threadID, key string, floating bool) {
 	c := ui.Current()
-	open := sessionStatsOpen(s)
+	openSig := ui.NewSignal(sessionStatsOpen(s))
+	hoverSig := ui.NewSignal(false)
+	ui.Effect(func() {
+		s.track()
+		cur := sessionStatsOpen(s)
+		if openSig.Peek() != cur {
+			openSig.Set(cur)
+		}
+	})
 	btn := ui.ButtonBase().Key(key + "-stats-btn").
 		Label(locale.T("tlStatsTitle")).
 		Tooltip(locale.T("tlStatsTooltip")).
-		Style(ui.Style{Height: style.Px(ControlSM), Radius: RadiusLG, Padding: style.Pad(
-
-			Space0, Space3)}).
+		OnHover(func(in bool) { hoverSig.Set(in) }).
+		Style(func() ui.Style {
+			return ui.Style{Height: style.Px(ControlSM), Radius: RadiusLG, Padding: style.Pad(Space0, Space3)}.
+				With(composerPressStyle(true)).
+				With(composerFloatingTabBgStyle(hoverSig.Get() || openSig.Get(), floating))
+		}).
 		OnClick(func() {
 			setSessionStatsOpen(s, !sessionStatsOpen(s))
 		})
-	{
-		// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-		scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-		// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-		btn.Scale(scale, scale)
-	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	composerFloatingTabBg(btn, btn.Hovered() || open, floating)
 	btn.Children(func() {
 		ui.Row().Key(key + "-stats-btn-content").
 			Style(ui.Style{Gap: Space1, Align: style.Center}).
@@ -107,20 +110,16 @@ func renderSessionStatsButtonFloating(s *chatState, threadID, key string, floati
 			})
 	})
 
-	// 局部开关在点外部或 Esc 时写回 false，再据此清空全局状态，
-	// 避免按钮的取反与面板的关闭相互抵消。
-	panelOpen := open
 	background := ThemeSurfacePopover()
-	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-	native := flyoutHostWindow(c.Services()) != nil
-	appFlyoutPopover(key+"-stats-popover", btn, &panelOpen, func() {
+	native := isAppFlyoutServices(c)
+	appFlyoutPopover(key+"-stats-popover", btn, openSig, func() {
 		setSessionStatsOpen(s, false)
 	}, appFlyoutProps{Width: int(sessionStatsMaxWidth), Background: &background}, func() {
-		renderSessionStatsPopover(s, threadID, key, native)
+		ui.Dynamic(func() {
+			s.track()
+			renderSessionStatsPopover(s, threadID, key, native)
+		})
 	})
-	if open && !panelOpen {
-		setSessionStatsOpen(s, false)
-	}
 }
 
 // sessionStatsSummary 是会话统计浮层展示的一组数字，全部由已持久化的用量与消息推导。
@@ -616,7 +615,6 @@ func renderSessionStatsPopover(s *chatState, threadID, key string, native bool) 
 			}
 			sessionStatsGroup(key+"-cost", "", [][2]string{{label, value}})
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(tokenRows)+len(activityRows)+len(toolRows)+len(timeRows)+len(changeRows)+len(beeRows) == 0 {
 			ui.Text(locale.T("tlStatsEmpty")).
 				Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
@@ -630,7 +628,6 @@ func sessionStatsGroup(key, title string, rows [][2]string) {
 	if len(rows) == 0 {
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if title != "" {
 		ui.Row().Key(key + "-header").Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
 			ui.Text(title).
@@ -640,7 +637,6 @@ func sessionStatsGroup(key, title string, rows [][2]string) {
 	} else {
 		ui.Box().Key(key + "-divider").Style(ui.Style{Height: style.Px(Hairline), Width: style.Fill, Background: ThemeDivider()})
 	}
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for i, r := range rows {
 		ui.Row().Key(fmt.Sprintf("%s-row-%d", key, i)).
 			Style(ui.Style{Width: style.Fill, Justify: style.SpaceBetween, Align: style.Center, Gap: Space5}).

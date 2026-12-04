@@ -20,7 +20,7 @@ func hoverRow(t *testing.T, tt *ui.Tester, title string) {
 	if !ok {
 		t.Fatalf("expected to find thread title %q, texts: %q", title, tt.Texts())
 	}
-	tt.Move(rect.X+8, rect.Y+rect.H/2)
+	tt.MoveTo(ui.Point{X: rect.X + 8, Y: rect.Y + rect.H/2})
 	tt.Frame()
 }
 
@@ -102,7 +102,7 @@ func TestSidebarHoverCardAppearsAfterDelay(t *testing.T) {
 	}
 
 	// 指针移开后卡片消失（宽限期 180ms 之后）。
-	tt.Move(900, 600)
+	tt.MoveTo(ui.Point{X: 900, Y: 600})
 	tt.Frame()
 	if !tt.HasText("最近活动") {
 		t.Fatalf("hover card should stay during the grace period, texts: %q", tt.Texts())
@@ -322,11 +322,8 @@ func TestSidebarCompactTitleEllipsis(t *testing.T) {
 			}, 120, 40)
 			expected := ui.NewTester(func() {
 				ui.Row().Style(ui.Style{Width: 100}).Children(func() {
-					// TODO(mygo 1.0): .ClipX is not in 1.0: see docs/ui/migration.md
-					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					ui.Row().Key("title").Style(ui.Style{Grow: 1, MinWidth: s.Px(0)}).Shrink(1).ClipX().Children(func() {
-						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						ui.Text(tc.title).Style(ui.Style{MaxLines: 1, Grow: 1, MinWidth: s.Px(0), Ellipsis: "…", FontSize: sidebarFont(FontSizeThreadTitle), TextColor: ThemePrimaryText()}).Shrink(1)
+					ui.Row().Key("title").Style(ui.Style{Grow: 1, MinWidth: s.Px(0), Overflow: s.Clip}).Children(func() {
+						ui.Text(tc.title).Style(ui.Style{MaxLines: 1, Grow: 1, MinWidth: s.Px(0), Ellipsis: "…", FontSize: sidebarFont(FontSizeThreadTitle), TextColor: ThemePrimaryText()})
 
 					})
 				})
@@ -538,13 +535,10 @@ func TestSidebarMarqueeDrawDrivenAndStopsWhenIdle(t *testing.T) {
 		resetSidebarHoverCardForTest()
 		setAppReduceMotion(t, false)
 		builds := 0
-		settled := false
 		tt := ui.NewTesterWith(func() {
 			builds++
 			ui.Row().Style(ui.Style{Width: 100}).Children(func() {
-				el := renderSidebarScrollingTitle("marquee-test", longTitle, true, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
-				// TODO(mygo 1.0): .Settled is not in 1.0: see docs/ui/migration.md
-				settled = el.Settled("marquee")
+				renderSidebarScrollingTitle("marquee-test", longTitle, true, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
 			})
 		}, 120, 40, ui.TesterOptions{
 			Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -552,9 +546,6 @@ func TestSidebarMarqueeDrawDrivenAndStopsWhenIdle(t *testing.T) {
 		// 第 2 帧拿到布局宽高并挂载 Draw 跑马灯。
 		tt.Frame()
 		tt.Frame()
-		if !settled {
-			t.Fatal("悬停且溢出时不应再挂组件级 Keyframes(\"marquee\")")
-		}
 		sidebarMarqueeMu.Lock()
 		marqueeCount := len(sidebarMarqueeStart)
 		sidebarMarqueeMu.Unlock()
@@ -598,7 +589,7 @@ func TestSidebarMarqueeDrawDrivenAndStopsWhenIdle(t *testing.T) {
 			beforeBuilds := builds
 			before := cloneImage(tt.Image())
 			tt.Advance(2 * time.Second)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatalf("%s 推进时钟后不应再请求下一帧", tc.name)
 			}
 			if builds != beforeBuilds {
@@ -613,12 +604,14 @@ func TestSidebarMarqueeDrawDrivenAndStopsWhenIdle(t *testing.T) {
 	t.Run("离开悬停后停止请求下一帧", func(t *testing.T) {
 		resetSidebarHoverCardForTest()
 		setAppReduceMotion(t, false)
-		hovered := true
+		hovered := ui.NewSignal(true)
 		builds := 0
 		tt := ui.NewTesterWith(func() {
-			builds++
 			ui.Row().Style(ui.Style{Width: 100}).Children(func() {
-				renderSidebarScrollingTitle("marquee-leave", longTitle, hovered, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
+				ui.Dynamic(func() {
+					builds++
+					renderSidebarScrollingTitle("marquee-leave", longTitle, hovered.Get(), 0, FontSizeThreadTitle, 0, ThemePrimaryText())
+				})
 			})
 		}, 120, 40, ui.TesterOptions{
 			Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -630,12 +623,12 @@ func TestSidebarMarqueeDrawDrivenAndStopsWhenIdle(t *testing.T) {
 		if bytes.Equal(beforeHover.Pix, tt.Image().Pix) {
 			t.Fatal("悬停溢出标题应通过 p.After 驱动跑马灯重画")
 		}
-		hovered = false
+		hovered.Set(false)
 		tt.Frame()
 		afterLeave := cloneImage(tt.Image())
 		beforeBuilds := builds
 		tt.Advance(2 * time.Second)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("离开悬停并推进时钟后不应再请求下一帧")
 		}
 		if builds != beforeBuilds {
@@ -703,7 +696,7 @@ func TestSidebarScrollingTitleUsesCallerStyle(t *testing.T) {
 			ui.Row().Style(ui.Style{Width: s.Px(dormantW)}).Children(func() {
 				renderSidebarScrollingTitle("overflow", title, true, 0, size, 500, ThemeDanger())
 			})
-		}, int(dormantW)+20, 40, ui.TesterOptions{
+		}, dormantW+20, 40, ui.TesterOptions{
 			Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		})
 		tt.Frame()
@@ -720,7 +713,7 @@ func TestSidebarScrollingTitleUsesCallerStyle(t *testing.T) {
 	}
 
 	// 悬停且溢出进入 Draw 跑马灯时，自绘颜色应使用调用方传入颜色。
-	renderMarqueeImage := func(pickColor func(*ui.Context) s.Color) *image.RGBA {
+	renderMarqueeImage := func(pickColor func() s.Color) *image.RGBA {
 		resetSidebarHoverCardForTest()
 		tt := ui.NewTester(func() {
 			ui.Row().Style(ui.Style{Width: 100}).Children(func() {
@@ -782,8 +775,8 @@ func TestSidebarCompactMarqueeStartsOnFirstHover(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected to find thread title %q, texts: %q", longTitle, tt.Texts())
 	}
-	tt.Move(rect.X+8, rect.Y+rect.H/2)
-	hoverAt := tt.Now()
+	tt.MoveTo(ui.Point{X: rect.X + 8, Y: rect.Y + rect.H/2})
+	hoverAt := state.uiContext().Now()
 	titleRect := image.Rect(int(rect.X), int(rect.Y), int(rect.X+rect.W), int(rect.Y+rect.H))
 	before := cloneImage(tt.Image())
 

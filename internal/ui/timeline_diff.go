@@ -713,7 +713,6 @@ func renderInlineToolDiff(s *chatState, m Message) {
 	ui.Column().Key("tool-diff-" + m.ID).
 		Style(ui.Style{Width: style.Fill, Gap: Space3}).
 		Children(func() {
-			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case entry.loading:
 				ui.Row().Key("tool-diff-loading-" + m.ID).
@@ -757,7 +756,6 @@ func renderInlineToolDiff(s *chatState, m Message) {
 				}
 				renderInlineToolDiffFileData(s, m.ID, idx, file, stats, m.TurnID)
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if entry.truncated {
 				ui.Text(locale.T("tlDiffTruncated")).
 					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeWarning()})
@@ -841,70 +839,72 @@ func (s *chatState) loadToolReview(client reviewClient, tid string, index int, t
 
 // 工具摘要只在拿不到该轮完整版本时回退为 patch，绝不把上下文片段交给 DiffState。
 func renderTimelineReview(s *chatState, m Message) {
-	s.mu.Lock()
-	tid := s.selectedThreadID
-	s.mu.Unlock()
-	entry := s.toolReviewEntryFor(tid, m)
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-	ui.Column().Key("timeline-review-" + m.ID).Style(ui.Style{Width: style.Fill}).Transition(motionCollapse()).Children(func() {
-		if entry.loading {
-			reviewBusy("timeline-review-loading")
-			return
-		}
-		if entry.snapshot == nil || entry.failure != "" || entry.err != "" {
-			data, ok := s.toolDiffDataFor(m, "fallback", func() []git.FileDiff {
-				if raw := toolEmbeddedDiff(m.Text); raw != "" {
-					files, _ := toolDiffParse([]byte(raw))
-					return files
+	ui.Column().Key("timeline-review-" + m.ID).Style(ui.Style{Width: style.Fill}.With(motionCollapse())).Children(func() {
+		ui.Dynamic(func() {
+			if s != nil {
+				s.track()
+			}
+			s.mu.Lock()
+			tid := s.selectedThreadID
+			s.mu.Unlock()
+			entry := s.toolReviewEntryFor(tid, m)
+			if entry.loading {
+				reviewBusy("timeline-review-loading")
+				return
+			}
+			if entry.snapshot == nil || entry.failure != "" || entry.err != "" {
+				data, ok := s.toolDiffDataFor(m, "fallback", func() []git.FileDiff {
+					if raw := toolEmbeddedDiff(m.Text); raw != "" {
+						files, _ := toolDiffParse([]byte(raw))
+						return files
+					}
+					return toolInputFileDiff(m)
+				})
+				if ok {
+					for i, file := range data.files {
+						// 拿不到文件版本时改动面板同样打不开，不给「在改动中打开」
+						renderInlineToolDiffFileData(nil, m.ID, i, file, data.stats[i], m.TurnID)
+					}
+					return
 				}
-				return toolInputFileDiff(m)
-			})
-			if ok {
-				for i, file := range data.files {
-					// 拿不到文件版本时改动面板同样打不开，不给「在改动中打开」
-					renderInlineToolDiffFileData(nil, m.ID, i, file, data.stats[i], m.TurnID)
+				reason := entry.failure
+				if entry.err != "" {
+					reason = entry.err
+				}
+				if reason == "" {
+					reason = locale.T("tlDiffFileUnavailable")
+				}
+				renderDiffStatusState("timeline-review-unavailable", IconFile(), reason, "", nil)
+				for _, path := range toolEditedPaths(m) {
+					path := path
+					Button(ButtonOpts{Key: "timeline-open-" + path, Text: locale.T("tlDiffOpenInChanges"), Variant: ButtonSecondary, OnClick: func() { openReviewPath(s, m.TurnID, path) }})
 				}
 				return
 			}
-			reason := entry.failure
-			if entry.err != "" {
-				reason = entry.err
+			snapshot := *entry.snapshot
+			paths := toolEditedPaths(m)
+			dp := getDiffPanelState(s)
+			shown := false
+			for _, file := range snapshot.Files {
+				matched := len(paths) == 0
+				for _, path := range paths {
+					matched = matched || toolDiffPathMatch(file.Path, path) || toolDiffPathMatch(file.OrigPath, path)
+				}
+				if !matched {
+					continue
+				}
+				file := file
+				ui.Text(file.Path).Style(ui.Style{FontSize: TypeFootnote, MaxLines: 1})
+				if !shown {
+					shown = true
+					ui.Column().Key("timeline-review-file-" + m.ID).Style(ui.Style{Width: style.Fill, Height: style.Px(timelineReviewViewportHeight)}).Children(func() { renderReviewFile(s, dp, tid, snapshot, file, false, 0, m.ID) })
+				}
+				Button(ButtonOpts{Key: "timeline-open-" + m.ID + file.Path, Text: locale.T("tlDiffOpenInChanges"), Variant: ButtonSecondary, OnClick: func() { openReviewPath(s, m.TurnID, file.Path) }})
 			}
-			if reason == "" {
-				reason = locale.T("tlDiffFileUnavailable")
-			}
-			renderDiffStatusState("timeline-review-unavailable", IconFile(), reason, "", nil)
-			for _, path := range toolEditedPaths(m) {
-				path := path
-				Button(ButtonOpts{Key: "timeline-open-" + path, Text: locale.T("tlDiffOpenInChanges"), Variant: ButtonSecondary, OnClick: func() { openReviewPath(s, m.TurnID, path) }})
-			}
-			return
-		}
-		snapshot := *entry.snapshot
-		paths := toolEditedPaths(m)
-		dp := getDiffPanelState(s)
-		shown := false
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for _, file := range snapshot.Files {
-			matched := len(paths) == 0
-			for _, path := range paths {
-				matched = matched || toolDiffPathMatch(file.Path, path) || toolDiffPathMatch(file.OrigPath, path)
-			}
-			if !matched {
-				continue
-			}
-			file := file
-			ui.Text(file.Path).Style(ui.Style{FontSize: TypeFootnote, MaxLines: 1})
 			if !shown {
-				shown = true
-				ui.Column().Key("timeline-review-file-" + m.ID).Style(ui.Style{Width: style.Fill, Height: style.Px(timelineReviewViewportHeight)}).Children(func() { renderReviewFile(s, dp, tid, snapshot, file, false, 0, m.ID) })
+				ui.Text(locale.T("tlDiffEmptyStep")).Style(ui.Style{FontSize: TypeFootnote})
 			}
-			Button(ButtonOpts{Key: "timeline-open-" + m.ID + file.Path, Text: locale.T("tlDiffOpenInChanges"), Variant: ButtonSecondary, OnClick: func() { openReviewPath(s, m.TurnID, file.Path) }})
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if !shown {
-			ui.Text(locale.T("tlDiffEmptyStep")).Style(ui.Style{FontSize: TypeFootnote})
-		}
+		})
 	})
 }
 

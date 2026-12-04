@@ -112,7 +112,7 @@ func Test设置面板_长内容封顶且正文可滚动(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	openSettingsSheet(st, id, "")
 	t.Cleanup(func() { closeSettingsSheet(st) })
-	var viewport, content ui.Rect
+	var scroll, column ui.Element
 	sh := settingsSheet{
 		ID:             id,
 		Title:          "长内容",
@@ -122,19 +122,17 @@ func Test设置面板_长内容封顶且正文可滚动(t *testing.T) {
 			ui.Text("固定操作")
 		},
 		Body: func(st *SettingsState) {
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			scroll := ui.ScrollView().Key("fit-long-scroll").Style(ui.Style{Grow: 1, Width: s.Fill, Overflow: s.Clip}).Shrink(1)
-			viewport = scroll.Bounds()
+			scroll = ui.ScrollView().Key("fit-long-scroll").Style(ui.Style{Grow: 1, Width: s.Fill, Overflow: s.Clip})
 			scroll.Children(func() {
-				column := ui.Column().Key("fit-long-content").Style(ui.Style{Width: s.Fill})
-				content = column.Bounds()
+				column = ui.Column().Key("fit-long-content").Style(ui.Style{Width: s.Fill})
+				column.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+					reportSettingsSheetContentHeight(id, r.H)
+				})
 				column.Children(func() {
-					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for i := 0; i < 60; i++ {
 						ui.Textf("长正文第%d行", i+1).Style(ui.Style{Height: 32, NoShrink: true})
 					}
 				})
-				reportSettingsSheetContentHeight(id, content.H)
 			})
 		},
 	}
@@ -142,6 +140,8 @@ func Test设置面板_长内容封顶且正文可滚动(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		tt.Frame()
 	}
+	viewport := scroll.Bounds()
+	content := column.Bounds()
 	card, ok := tt.Find("设置面板 长内容")
 	if !ok || card.H <= 0 || card.H > 640 {
 		t.Fatalf("长内容高度应封顶：card=%+v，found=%v", card, ok)
@@ -154,11 +154,11 @@ func Test设置面板_长内容封顶且正文可滚动(t *testing.T) {
 		t.Fatalf("操作栏应留在卡片内：footer=%+v，card=%+v，found=%v", footer, card, ok)
 	}
 	before := content.Y
-	tt.Scroll(viewport.X+viewport.W/2, viewport.Y+viewport.H/2, 0, 100000)
+	tt.Scroll(ui.Point{X: viewport.X + viewport.W/2, Y: viewport.Y + viewport.H/2}, 0, 100000)
 	tt.Frame()
 	tt.Frame()
-	if content.Y >= before {
-		t.Fatalf("正文未向上滚动：之前=%v，之后=%v", before, content.Y)
+	if after := column.Bounds().Y; after >= before {
+		t.Fatalf("正文未向上滚动：之前=%v，之后=%v", before, after)
 	}
 }
 
@@ -171,9 +171,7 @@ func Test供应商面板_用户高度优先于内容高度(t *testing.T) {
 		_, ok := tt.Find("设置面板 供应商")
 		return ok && tt.HasText("可执行文件路径")
 	})
-	modalDragMu.Lock()
-	modalDragOffsets["settings-sheet-provider"] = &modalDragOffset{rh: 600}
-	modalDragMu.Unlock()
+	modalDragStateFor("settings-sheet-provider").rh.Set(600)
 	for i := 0; i < 5; i++ {
 		tt.Frame()
 	}
@@ -191,7 +189,7 @@ func Test设置面板_用户高度优先且其他面板保持固定高度(t *tes
 		name         string
 		fit          bool
 		userHeight   float32
-		windowHeight int
+		windowHeight float32
 		want         float32
 	}{
 		{"用户高度", true, 700, 1000, 700},
@@ -202,9 +200,7 @@ func Test设置面板_用户高度优先且其他面板保持固定高度(t *tes
 			const id = "fit-size-fixture"
 			const key = "settings-sheet-" + id
 			modalDragReset(key)
-			modalDragMu.Lock()
-			modalDragOffsets[key] = &modalDragOffset{rh: tc.userHeight}
-			modalDragMu.Unlock()
+			modalDragStateFor(key).rh.Set(tc.userHeight)
 			st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 			openSettingsSheet(st, id, "")
 			t.Cleanup(func() { closeSettingsSheet(st) })

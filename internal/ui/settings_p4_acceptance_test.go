@@ -158,7 +158,7 @@ func TestSettingsModels_MagpieSourceBadge(t *testing.T) {
 	pin := ModelPin{Provider: "pi", ModelID: "magpie-jp/auto/x"}
 	ps := newModelsPageState()
 	tt := ui.NewTester(func() {
-		renderPinnedModelRow(st, &ps, nil, []ProviderInfo{{ID: "pi", Models: []ModelInfo{{ID: pin.ModelID, Name: "P4 注入模型"}}}}, []ModelPin{pin}, 0, pin)
+		renderPinnedModelRow(st, &ps, nil, []ProviderInfo{{ID: "pi", Models: []ModelInfo{{ID: pin.ModelID, Name: "P4 注入模型"}}}}, []ModelPin{pin}, 0, pin, ui.NewSignal(-1), ui.NewSignal(float32(0)))
 	}, 1000, 4000)
 	tt.Frame()
 	if !tt.HasText("P4 注入模型") || !tt.HasText("Magpie") {

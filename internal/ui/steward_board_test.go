@@ -107,7 +107,7 @@ func newStewardBoardTester(t *testing.T, width int, selected string, tasks []Kan
 	}
 	s.mu.Unlock()
 	t.Cleanup(s.close)
-	tt := ui.NewTesterWith(func() { renderChat(s) }, width, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(func() { renderChat(s) }, float32(width), 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	return tt, s, fake
 }
 
@@ -335,10 +335,10 @@ func TestUIReview12_DoneUnfoldAnimationSettles(t *testing.T) {
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("初始静止状态下不应有未结束动画")
 	}
-	if acc, ok := tt.Access("已完成"); !ok || acc.Expanded {
+	if acc, ok := tt.AccessNamed("已完成"); !ok || acc.Expanded {
 		t.Fatalf("初始折叠头应为未展开态: ok=%v, acc=%+v", ok, acc)
 	}
 	if tt.HasText("已完成任务") {
@@ -351,17 +351,17 @@ func TestUIReview12_DoneUnfoldAnimationSettles(t *testing.T) {
 	if !s.stewardBoard.doneOpen {
 		t.Fatal("点击折叠头后 doneOpen 应为 true")
 	}
-	if acc, ok := tt.Access("已完成"); !ok || !acc.Expanded {
+	if acc, ok := tt.AccessNamed("已完成"); !ok || !acc.Expanded {
 		t.Fatalf("展开后无障碍状态应标出 Expanded: ok=%v, acc=%+v", ok, acc)
 	}
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("非 ReduceMotion 下点击展开应启动动画")
 	}
 	for i := 0; i < 30; i++ {
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("「已完成」展开动画推进时钟到结束后不应再请求下一帧")
 	}
 	if !tt.HasText("已完成任务") {

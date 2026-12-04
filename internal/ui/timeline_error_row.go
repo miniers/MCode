@@ -183,13 +183,15 @@ func renderErrorDetail(m Message, fontFam string, codeSz float32) {
 // renderErrorCopyButton 渲染错误卡片的「复制」按钮，复制后按钮内换成绿勾 1.4 秒，与其它复制按钮一致。
 func renderErrorCopyButton(s *chatState, m Message) {
 	key := "err-copy-" + m.ID
-	copied := copyFeedbackActive(key, time.Now())
-	text := locale.T("commonCopy")
-	if copied {
-		text = locale.T("commonCopied")
+	copiedFn := func() bool {
+		if s != nil {
+			s.track()
+		}
+		return copyFeedbackActive(key, time.Now())
 	}
 	CopyButton(CopyButtonProps{
-		Key: key, Label: locale.T("commonCopy"), Tooltip: locale.T("tlErrCopyTooltip"), Text: text, Copied: copied,
+		Key: key, Label: locale.T("commonCopy"), Tooltip: locale.T("tlErrCopyTooltip"),
+		Text: locale.T("commonCopy"), Copied: copiedFn,
 		Value: func() string { return m.Text }, OnCopy: func() { markCopyFeedback(s, key) },
 	})
 }
@@ -197,8 +199,8 @@ func renderErrorCopyButton(s *chatState, m Message) {
 // renderErrorActionButton 渲染错误卡片里的文字小按钮（详情、重试共用）。
 func renderErrorActionButton(key, label, tooltip string, icon *ui.SVG, iconColor style.Color, onClick func()) {
 	_ = iconColor
-	// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
 	Button(ButtonOpts{
+		Key:     key,
 		Text:    label,
 		Icon:    icon,
 		Label:   label,

@@ -113,7 +113,7 @@ func TestUnifiedChangeReviewSplitToggleExpandCollapseAndRead(t *testing.T) {
 	}
 
 	// 窄宽 < 520 自动降级统一视图，但保留 split 偏好；加宽后恢复并排
-	tt.SetSize(420, 600)
+	tt.Resize(420, 600)
 	tt.Frame()
 	tt.Frame()
 	st.mu.Lock()
@@ -124,7 +124,7 @@ func TestUnifiedChangeReviewSplitToggleExpandCollapseAndRead(t *testing.T) {
 		t.Fatalf("窄屏未自动降级统一视图: split=%v layout=%v", splitKept, layoutNarrow)
 	}
 
-	tt.SetSize(800, 600)
+	tt.Resize(800, 600)
 	tt.Frame()
 	tt.Frame()
 	st.mu.Lock()
@@ -222,17 +222,22 @@ func TestUnifiedChangeReviewSwarmAndKanbanIntegration(t *testing.T) {
 				swarmPanelMu.Unlock()
 
 				builds := 0
+				stSig := ui.NewSignalFunc(st, func(a, b SwarmState) bool { return false })
 				tt := ui.NewTesterWith(func() {
 					c := ui.Current()
-					builds++
 					s.init()
 					if st.Bees[0].AcceptanceStep > 0 && st.Bees[0].AcceptanceStartedAt.IsZero() {
-						st.Bees[0].AcceptanceStartedAt = c.Now().Truncate(time.Second)
+						next := stSig.Peek()
+						next.Bees[0].AcceptanceStartedAt = c.Now().Truncate(time.Second)
+						stSig.Set(next)
 					}
 					ui.ScrollView().Key("swarm-test-scroll").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-						renderSwarmMergeReview(s, st)
+						ui.Dynamic(func() {
+							builds++
+							renderSwarmMergeReview(s, stSig.Get())
+						})
 					})
-				}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+				}, 800, 600, ui.TesterOptions{ReduceMotion: reduced})
 				tt.Frame()
 
 				if !tt.HasText("验收 1/1 · go test ./internal/ui · 0s") {
@@ -258,7 +263,9 @@ func TestUnifiedChangeReviewSwarmAndKanbanIntegration(t *testing.T) {
 				}
 
 				// 验收结束：卸载动态扫光与计时，推进时钟后界面静止不重绘
-				st.Bees[0].AcceptanceStep = 0
+				next := stSig.Peek()
+				next.Bees[0].AcceptanceStep = 0
+				stSig.Set(next)
 				tt.Frame()
 				tt.Advance(2 * time.Second)
 				if tt.HasText("验收 1/1") || !tt.HasText("验收命令（1 条）：go test ./internal/ui") {
@@ -266,8 +273,8 @@ func TestUnifiedChangeReviewSwarmAndKanbanIntegration(t *testing.T) {
 				}
 				settledBuilds := builds
 				tt.Advance(2 * time.Second)
-				if tt.FramePending() || builds != settledBuilds {
-					t.Fatalf("Swarm 审查静止后仍在重绘: pending=%v builds=%d->%d", tt.FramePending(), settledBuilds, builds)
+				if tt.FrameRequested() || builds != settledBuilds {
+					t.Fatalf("Swarm 审查静止后仍在重绘: pending=%v builds=%d->%d", tt.FrameRequested(), settledBuilds, builds)
 				}
 			})
 		}
@@ -313,9 +320,12 @@ func TestUnifiedChangeReviewSwarmAndKanbanIntegration(t *testing.T) {
 				tt := ui.NewTesterWith(func() {
 					builds++
 					s.init()
-					s.applyWorkspaceUpdates()
+					ui.Effect(func() {
+						s.track()
+						s.applyWorkspaceUpdates()
+					})
 					renderTaskDetailContent(s, ks)
-				}, 900, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+				}, 900, 700, ui.TesterOptions{ReduceMotion: reduced})
 
 				s.openTaskDetail(task)
 				waitFor(t, tt, func() bool {
@@ -349,8 +359,8 @@ func TestUnifiedChangeReviewSwarmAndKanbanIntegration(t *testing.T) {
 				tt.Frame()
 				settledBuilds := builds
 				tt.Advance(2 * time.Second)
-				if tt.FramePending() || builds != settledBuilds {
-					t.Fatalf("Kanban 审查静止后仍在重绘: pending=%v builds=%d->%d", tt.FramePending(), settledBuilds, builds)
+				if tt.FrameRequested() || builds != settledBuilds {
+					t.Fatalf("Kanban 审查静止后仍在重绘: pending=%v builds=%d->%d", tt.FrameRequested(), settledBuilds, builds)
 				}
 			})
 		}

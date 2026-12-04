@@ -47,7 +47,9 @@ func TestTitleBarInsetsHelpers(t *testing.T) {
 	tt := ui.NewTester(func() {
 		c := ui.Current()
 		ctx = c
-		leading, top, trailing = titleBarLeadingInset(), titleBarTopOffset(), titleBarTrailingInset()
+		ui.Effect(func() {
+			leading, top, trailing = titleBarLeadingInset(), titleBarTopOffset(), titleBarTrailingInset()
+		})
 	}, 800, 600)
 	tt.Frame()
 	if ctx == nil {
@@ -87,15 +89,17 @@ func TestTitleBarInsetsHelpers(t *testing.T) {
 	}
 
 	// 没有上下文的兜底：不 panic，返回全 0。
-	if got := titleBarInsetsOf(nil); got != (titleBarInsets{}) {
-		t.Errorf("titleBarInsetsOf(nil) = %+v, want 零值", got)
+	if got := titleBarInsetsOf(); got != (titleBarInsets{}) {
+		t.Errorf("titleBarInsetsOf() = %+v, want 零值", got)
 	}
 }
 
 func TestSidebarTopBarHeight(t *testing.T) {
 	var height float32
 	tt := ui.NewTester(func() {
-		height = sidebarTopBarHeight(titleBarTopOffset())
+		ui.Effect(func() {
+			height = sidebarTopBarHeight(titleBarTopOffset())
+		})
 	}, 800, 600)
 
 	withTitleBarGOOS(t, "windows")

@@ -57,9 +57,7 @@ func TestUIReview11LoadURLErrorResetsLoading(t *testing.T) {
 
 	inspectorSelect(s, sidePanePreviewID, false)
 	tester := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.setUIServices(c.Services())
+		s.bindUIContext(ui.Current())
 		renderPreviewPanel(s)
 	}, 800, 600)
 	tester.Frame()
@@ -104,9 +102,7 @@ func TestUIReview11ConsoleBadgeWithoutErrors(t *testing.T) {
 
 	inspectorSelect(s, sidePanePreviewID, false)
 	tester := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-		s.setUIServices(c.Services())
+		s.bindUIContext(ui.Current())
 		renderPreviewPanel(s)
 	}, 800, 600)
 	tester.Frame()
@@ -207,13 +203,13 @@ func TestUIReview11ChangedRowsCached(t *testing.T) {
 		fileManagerMu.Unlock()
 		t.Fatalf("首次构建计数 = %d，期望 %d", got, before+1)
 	}
-	if len(roots1) != 2 || !tree.changedOutline.Open.Has("sub") {
+	if len(roots1) != 2 || !tree.changedOpen.PeekHas("sub") {
 		fileManagerMu.Unlock()
-		t.Fatalf("首次构建结果或默认展开异常：roots=%v openSub=%v", roots1, tree.changedOutline.Open.Has("sub"))
+		t.Fatalf("首次构建结果或默认展开异常：roots=%v openSub=%v", roots1, tree.changedOpen.PeekHas("sub"))
 	}
 
 	// 用户手动收起目录后，git 未变化时的重复调用不重建且保持收起。
-	tree.changedOutline.Open.Remove("sub")
+	tree.changedOpen.Delete("sub")
 	for range 5 {
 		fileTreeChangedRowsLocked(tree)
 	}
@@ -221,7 +217,7 @@ func TestUIReview11ChangedRowsCached(t *testing.T) {
 		fileManagerMu.Unlock()
 		t.Fatalf("git 未变化时不应重建，计数 = %d，期望 %d", got, before+1)
 	}
-	if tree.changedOutline.Open.Has("sub") {
+	if tree.changedOpen.PeekHas("sub") {
 		fileManagerMu.Unlock()
 		t.Fatal("缓存命中时不应覆盖用户收起的目录")
 	}
@@ -234,7 +230,7 @@ func TestUIReview11ChangedRowsCached(t *testing.T) {
 	})
 	fileTreeChangedRowsLocked(tree)
 	after := fileTreeChangedRowsBuilds.Load()
-	openSub := tree.changedOutline.Open.Has("sub")
+	openSub := tree.changedOpen.PeekHas("sub")
 	fileManagerMu.Unlock()
 	if after != before+2 {
 		t.Fatalf("git 变化后构建计数 = %d，期望 %d", after, before+2)
@@ -337,7 +333,7 @@ func TestUIReview11TruncatedRowTooltip(t *testing.T) {
 	tester.Frame()
 	tester.Frame()
 
-	info, ok := tester.Access(longName)
+	info, ok := tester.AccessNamed(longName)
 	if !ok {
 		t.Fatalf("未找到文件名无障碍节点 %q: %v", longName, tester.AccessAll())
 	}

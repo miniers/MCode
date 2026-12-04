@@ -1336,12 +1336,12 @@ func TestSlashArgHintBarSettles(t *testing.T) {
 
 	tt.Type("/effort ")
 	tt.Frame()
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("参数提示条入场动画应请求下一帧")
 	}
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("参数提示条入场动画结束后不应继续请求下一帧")
 	}
 	if !tt.HasText("/effort") || !tt.HasText("low | medium | high") {
@@ -1353,7 +1353,7 @@ func TestSlashArgHintBarSettles(t *testing.T) {
 	tt.Frame()
 	tt.Advance(DurFast + 50*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("参数提示条退场动画结束后不应继续请求下一帧")
 	}
 	if tt.HasText("low | medium | high") {
@@ -1371,9 +1371,7 @@ func TestCompletionRowKeepsLabelWidth(t *testing.T) {
 
 	var naturalLabelW float32
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.MeasureText is not in 1.0's *ui.Context
-		naturalLabelW, _ = c.MeasureText(0, ui.Span{Text: label, Size: uiFont(TypeBody)})
+		naturalLabelW, _ = cachedMeasureText(0, ui.Span{Text: label, Style: ui.Style{FontSize: uiFont(TypeBody)}})
 		renderComposer(s)
 	}, 900, 500)
 
@@ -1403,7 +1401,7 @@ func TestCompletionPreviewWrapsLongText(t *testing.T) {
 	tt := ui.NewTester(func() {
 		shortH = completionPreviewHeight(completionSlash, shortItems, composerCompleteWidth)
 		longH = completionPreviewHeight(completionSlash, longItems, composerCompleteWidth)
-		_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Size: uiFont(TypeFootnote)})
+		_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: ui.Style{FontSize: uiFont(TypeFootnote)}})
 		maxAllowed = threeLineH + 2*Space1 + Hairline
 	}, 400, 200)
 	tt.Frame()
@@ -1739,9 +1737,9 @@ func TestCompletionWheelScrollKeepsOffset(t *testing.T) {
 	}
 
 	cx, cy := rect0.X+rect0.W/2, rect0.Y+rect0.H/2
-	tt.Move(cx, cy)
+	tt.MoveTo(ui.Point{X: cx, Y: cy})
 	tt.Frame()
-	tt.Wheel(cx, cy, 0, 200)
+	tt.Wheel(ui.Point{X: cx, Y: cy}, 0, 200, true, 0)
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 
@@ -1790,7 +1788,7 @@ func TestCompletionHoverSelectsRow(t *testing.T) {
 	if !ok {
 		t.Fatalf("未找到第二项 /zz-second，Texts=%v", tt.Texts())
 	}
-	tt.Move(row2.X+row2.W/2, row2.Y+row2.H/2)
+	tt.MoveTo(ui.Point{X: row2.X + row2.W/2, Y: row2.Y + row2.H/2})
 	tt.Frame()
 
 	s.mu.Lock()

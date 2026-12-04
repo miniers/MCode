@@ -39,7 +39,7 @@ func TestFileManagerTabClickAndClose(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到另一个标签")
 	}
-	tester.Move(other.X+other.W/2, other.Y+other.H/2)
+	tester.MoveTo(other.Center())
 	tester.Frame()
 	if err := tester.Click("关闭 a.txt"); err != nil {
 		t.Fatal(err)
@@ -67,7 +67,6 @@ func TestFileManagerSameNameTabsKeepSeparateState(t *testing.T) {
 		snap := fileManagerSnapshotLocked(st)
 		fileManagerMu.Unlock()
 		ui.Row().Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, tab := range snap.tabs {
 				ui.Row().Label(tab.path).Children(func() {
 					renderFileManagerTabItem(s, snap, tab)
@@ -80,15 +79,15 @@ func TestFileManagerSameNameTabsKeepSeparateState(t *testing.T) {
 		t.Fatal("找不到第二个标签")
 	}
 	x, y := second.X+Space2, second.Y+second.H/2
-	tester.ClickAt(x, y)
+	tester.ClickAt(ui.Point{X: x, Y: y})
 	tester.Frame()
 	_, active, _, _, _, _ := fileManagerTabsForTest(s)
 	if active != "two/file.txt" {
 		t.Fatalf("选中的同名文件 = %q", active)
 	}
-	tester.ClickAt(x, y)
+	tester.ClickAt(ui.Point{X: x, Y: y})
 	tester.Frame()
-	tester.ClickAt(x, y)
+	tester.ClickAt(ui.Point{X: x, Y: y})
 	tester.Frame()
 	if temporary, ok := fileManagerTabTemporaryForTest(s, "two/file.txt"); !ok || temporary {
 		t.Fatalf("双击后临时状态 = %v，存在 = %v", temporary, ok)
@@ -103,7 +102,6 @@ func TestFileManagerHiddenCloseKeepsTabWidth(t *testing.T) {
 	snap := fileManagerPanelSnapshot{active: "one/file.txt"}
 	tester := ui.NewTester(func() {
 		ui.Row().Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, path := range []string{"one/file.txt", "two/file.txt"} {
 				ui.Row().Label(path).Children(func() {
 					renderFileManagerTabItem(s, snap, fileManagerTabSnapshot{path: path})

@@ -56,7 +56,7 @@ func TestBeeWindowAcceptanceProgressStopsFrames(t *testing.T) {
 			tt.Advance(2 * time.Second)
 			settledBuilds := builds
 			tt.Advance(2 * time.Second)
-			if tt.HasText("验收") || tt.FramePending() || builds != settledBuilds {
+			if tt.HasText("验收") || tt.FrameRequested() || builds != settledBuilds {
 				t.Fatal("验收结束后仍有进度条或整窗帧")
 			}
 		})

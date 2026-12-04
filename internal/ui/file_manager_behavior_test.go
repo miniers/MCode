@@ -84,7 +84,7 @@ func TestFileManagerPreviewInflightAndError(t *testing.T) {
 				t.Fatal("请求未开始")
 			}
 			tt.Frame()
-			info, ok := tt.Access("在浏览器打开")
+			info, ok := tt.AccessNamed("在浏览器打开")
 			if !ok || !info.Disabled {
 				t.Fatalf("按钮未禁用: %+v", info)
 			}
@@ -101,7 +101,7 @@ func TestFileManagerPreviewInflightAndError(t *testing.T) {
 				t.Fatalf("toast = %q", got)
 			}
 			tt.Frame()
-			info, ok = tt.Access("在浏览器打开")
+			info, ok = tt.AccessNamed("在浏览器打开")
 			if !ok || info.Disabled {
 				t.Fatalf("按钮未恢复: %+v", info)
 			}

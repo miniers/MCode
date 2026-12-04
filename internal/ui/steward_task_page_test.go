@@ -218,14 +218,14 @@ func TestUIReview12_TaskPageUsesByIDAndTooltip(t *testing.T) {
 	if live, ok := s.stewardBoardTaskByID("task-1"); !ok || live.Status != "in_progress" || live.Column != "doing" {
 		t.Fatalf("stewardBoardTaskByID 未命中实时任务: ok=%v, live=%+v", ok, live)
 	}
-	if acc, ok := tt.Access(longReason); !ok || acc.Description != longReason {
+	if acc, ok := tt.AccessNamed(longReason); !ok || acc.Description != longReason {
 		t.Fatalf("任务信息带原因文本应带 Tooltip: ok=%v, acc=%+v", ok, acc)
 	}
 	rect, ok := tt.Find(longReason)
 	if !ok {
 		t.Fatalf("未找到任务信息带原因文本: %v", tt.Texts())
 	}
-	tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+	tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -243,14 +243,14 @@ func TestUIReview12_TaskPageUsesByIDAndTooltip(t *testing.T) {
 		renderStewardTaskBand(shortState, "task-thread")
 	}, 800, 400)
 	shortTT.Frame()
-	if acc, ok := shortTT.Access("等待文件同步完成"); !ok || acc.Description != "" {
+	if acc, ok := shortTT.AccessNamed("等待文件同步完成"); !ok || acc.Description != "" {
 		t.Fatalf("未截断原因文本不应带 Tooltip: ok=%v, acc=%+v", ok, acc)
 	}
 	shortRect, ok := shortTT.Find("等待文件同步完成")
 	if !ok {
 		t.Fatalf("未找到短原因文本: %v", shortTT.Texts())
 	}
-	shortTT.Move(shortRect.X+shortRect.W/2, shortRect.Y+shortRect.H/2)
+	shortTT.MoveTo(ui.Point{X: shortRect.X + shortRect.W/2, Y: shortRect.Y + shortRect.H/2})
 	shortTT.Frame()
 	shortTT.Advance(time.Second)
 	shortTT.Frame()

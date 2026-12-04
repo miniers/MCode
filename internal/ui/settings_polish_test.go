@@ -68,12 +68,16 @@ func TestSettingsNavSearchTriggersLazyLoad(t *testing.T) {
 	st.open = true
 	st.currentPage = "general"
 	// 「供应商」只出现在模型与供应商页的关键词里，general 页不匹配。
-	st.navSearch = "供应商"
+	st.navSearch.Set("供应商")
 
 	// 真实布局里导航先渲染、详情区随后在同一帧开头执行待切页，这里照样复现。
 	tt := ui.NewTester(func() {
+		st.rev.bind(ui.Current())
 		renderSettingsNav(st)
-		st.applyPendingPageSwitch()
+		ui.Effect(func() {
+			st.track()
+			st.applyPendingPageSwitch()
+		})
 	}, 900, 1400)
 	tt.Frame()
 

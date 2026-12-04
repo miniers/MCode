@@ -55,20 +55,29 @@ func renderCommandGauge(key string, st commandActivityState, stalled bool) {
 	for _, value := range st.history {
 		peak = max(peak, value)
 	}
+	gaugeHovered := ui.NewSignal(false)
+	gaugeFocused := ui.NewSignal(false)
 	gauge := ui.Row().Key(key).Style(ui.Style{NoShrink: true, Gap: Space2, Align: style.Center, Radius: RadiusXS}).Focusable().Label(locale.T("miscResourceUsage"))
 	focusRing(gauge)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	open := gauge.Hovered() || gauge.FocusVisible()
+	gauge.OnHover(gaugeHovered.Set).OnFocus(gaugeFocused.Set)
+	openSig := ui.NewSignal(false)
+	ui.Watch(func() bool {
+		return gaugeHovered.Get() || (gauge.Valid() && gauge.FocusVisible()) || gaugeFocused.Get()
+	}, func(on, _ bool) {
+		if openSig.Peek() != on {
+			openSig.Set(on)
+		}
+	})
 	barsHeight := scaledFont(TypeFootnote)
 	gauge.Children(func() {
 		ui.Row().Key(key + "-bars").Style(ui.Style{Height: style.Px(barsHeight), Gap: Hairline, Align: style.End}).Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, value := range st.history {
-				bar := ui.Box().Key(fmt.Sprintf("%s-bar-%d", key, i)).Style(ui.Style{Width: style.Px(Space0), Background: color})
 				target := commandGaugeBarHeight(value, peak, barsHeight)
-				// TODO(mygo 1.0): .Height is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-				bar.Height(bar.AnimateTo("height", target, ui.Animation{Duration: animateDuration(DurBase), Ease: ui.EaseOut}))
+				barHeight := motionAnimateTo(func() float32 { return target }, DurBase, ui.EaseOut)
+				ui.Box().Key(fmt.Sprintf("%s-bar-%d", key, i)).
+					Style(func() ui.Style {
+						return ui.Style{Width: style.Px(Space0), Height: style.Px(barHeight.Get()), Background: color}
+					})
 			}
 		})
 		ui.Textf("%.0f%%", st.cpu).Style(ui.Style{Font: terminalFontFamily(), FontSize: scaledFont(TypeCaption), TextColor: color, MaxLines: 1})
@@ -76,12 +85,11 @@ func renderCommandGauge(key string, st commandActivityState, stalled bool) {
 	if len(st.processes) == 0 && st.rss <= 0 {
 		return
 	}
-	PopoverCard(gauge, PopoverProps{Key: key + "-popover", Open: &open, Align: BelowEnd, Width: commandGaugePopoverWidth}, func() {
+	PopoverCard(gauge, PopoverProps{Key: key + "-popover", Open: openSig, Align: BelowEnd, Width: commandGaugePopoverWidth}, func() {
 		ui.Column().Key(key + "-processes").Style(ui.Style{Width: style.Fill, Gap: Hairline}).Children(func() {
 			for i, p := range st.processes {
 				renderCommandProcessRow(key, i, p, stalled)
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.rss > 0 {
 				ui.Row().Key(key + "-memory").Style(ui.Style{Width: style.Fill, Justify: style.End, Padding: style.Pad(0, Space2)}).Children(func() {
 					ui.Text(formatFileSize(st.rss)).Style(ui.Style{Font: terminalFontFamily(), FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
@@ -93,13 +101,19 @@ func renderCommandGauge(key string, st commandActivityState, stalled bool) {
 
 // renderCommandProcessRow 渲染浮层里的一行进程：进程名、对象和随 CPU 占用伸缩的底色条。
 func renderCommandProcessRow(key string, i int, p commandProcessView, stalled bool) {
-	row := ui.Row().Key(fmt.Sprintf("%s-process-%d", key, i)).Style(ui.Style{Width: style.Fill, Height: style.Px(ControlXS), Radius: RadiusXS, Overflow: style.Clip, Padding: style.Pad(0, Space2), Gap: Space2, Align: style.Center})
-	opacity := motionEnter(row, "enter", i)
-	if p.cpu < 1 {
-		opacity *= 0.5
-	}
-	// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	row.Opacity(opacity)
+	opacityAnim := motionEnter(i)
+	row := ui.Row().Key(fmt.Sprintf("%s-process-%d", key, i)).
+		Style(func() ui.Style {
+			op := opacityAnim.Get()
+			if p.cpu < 1 {
+				op *= 0.5
+			}
+			return ui.Style{
+				Width: style.Fill, Height: style.Px(ControlXS), Radius: RadiusXS,
+				Overflow: style.Clip, Padding: style.Pad(0, Space2), Gap: Space2,
+				Align: style.Center, Opacity: style.Frac(op),
+			}
+		})
 	tone := ThemeAccent()
 	cpuColor := ThemeSecondaryText()
 	if stalled {
@@ -107,16 +121,25 @@ func renderCommandProcessRow(key string, i int, p commandProcessView, stalled bo
 		cpuColor = tone
 	}
 	row.Children(func() {
-		fill := ui.Box().Key(fmt.Sprintf("%s-fill-%d", key, i)).Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Bottom: style.Px(0), Radius: RadiusXS, Background: tone.Alpha(0.12)}).PassThrough()
-		width := commandActivityFillWidth(row.LayoutBounds().W, p.cpu)
-		// TODO(mygo 1.0): .Width is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-		fill.Width(fill.AnimateTo("width", width, ui.Animation{Duration: animateDuration(DurBase), Ease: ui.EaseOut}))
+		fillWidth := motionAnimateTo(func() float32 {
+			return commandActivityFillWidth(row.LayoutBounds().W, p.cpu)
+		}, DurBase, ui.EaseOut)
+		ui.Box().Key(fmt.Sprintf("%s-fill-%d", key, i)).
+			Style(func() ui.Style {
+				return ui.Style{
+					Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Bottom: style.Px(0),
+					Width: style.Px(fillWidth.Get()), Radius: RadiusXS, Background: tone.Alpha(0.12),
+				}
+			}).PassThrough()
 		ui.Text(p.name).Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1}).Selectable()
-		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		objText := ui.Text(p.object).Key(fmt.Sprintf("%s-process-%d-object", key, i)).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"}).Shrink(1).Selectable()
-		if p.object != "" && objText.Truncated() {
-			objText.Tooltip(p.object)
+		objText := ui.Text(p.object).Key(fmt.Sprintf("%s-process-%d-object", key, i)).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"}).Selectable()
+		if p.object != "" {
+			objText.Tooltip(func() string {
+				if objText.Truncated().Get() {
+					return p.object
+				}
+				return ""
+			})
 		}
 		ui.Textf("%.0f%%", p.cpu).Style(ui.Style{Font: terminalFontFamily(), FontSize: scaledFont(TypeCaption), TextColor: cpuColor, MaxLines: 1})
 	})
@@ -149,38 +172,44 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 	}
 
 	ui.Column().Key("command-card-" + m.ID).Style(ui.Style{Width: style.Fill, Radius: RadiusMD, Background: ThemeSurfaceCard(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).Children(func() {
-		head := ui.Row().Key("command-card-head-" + m.ID).Style(ui.Style{Width: style.Fill, Height: style.Px(ControlLG), Radius: RadiusMD, Padding: style.Pad(0, Space3), Gap: Space3, Align: style.Center, Cursor: style.CursorPointer}).Focusable().Label(toolCallRowLabel(verb, target, detail))
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		showActions := head.Hovered() || head.FocusWithin()
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		if head.Hovered() {
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			head.Background(ThemeHover())
-		}
+		headHovered := ui.NewSignal(false)
+		headFocused := ui.NewSignal(false)
+		head := ui.Row().Key("command-card-head-" + m.ID).
+			Style(func() ui.Style {
+				st := ui.Style{Width: style.Fill, Height: style.Px(ControlLG), Radius: RadiusMD, Padding: style.Pad(0, Space3), Gap: Space3, Align: style.Center, Cursor: style.CursorPointer}
+				if headHovered.Get() {
+					st.Background = ThemeHover()
+				}
+				return st
+			}).Focusable().Label(toolCallRowLabel(verb, target, detail))
+		showActions := func() bool { return headHovered.Get() || (head.Valid() && head.FocusWithin()) }
 		focusRing(head)
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		// TODO(mygo 1.0): .Shortcut is not in 1.0: see docs/ui/migration.md
-		if head.Clicked() || (head.Focused() && (head.Shortcut(0, ui.KeyEnter) || head.Shortcut(0, ui.KeySpace))) {
-			s.toggleToolChip(m, beatTools)
-		}
+		head.OnHover(headHovered.Set).
+			OnFocus(headFocused.Set).
+			OnClick(func() {
+				s.toggleToolChip(m, beatTools)
+			}).
+			OnKey(func(k ui.KeyEvent) bool {
+				if headFocused.Get() && k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace) {
+					s.toggleToolChip(m, beatTools)
+					return true
+				}
+				return false
+			})
 		head.Children(func() {
 			renderRunningGlyph("command-card-run-"+m.ID, Space4, tone)
 			// 标题外包一层可伸缩的行：运行中扫光的包裹行不带 Grow，由这一层把仪表与耗时推到右侧。
-			// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			ui.Row().Key("command-card-title-" + m.ID).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Shrink(1).Children(func() {
+			ui.Row().Key("command-card-title-" + m.ID).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
 				renderToolChipTitle(m, func() ui.Element {
-					// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-					name := ui.Text(title).Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}).Shrink(1)
+					nameStyle := ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}
 					if toolChipDescription(m) == "" {
-						// TODO(mygo 1.0): .Font is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						name.Font(fontFam)
+						nameStyle.Font = fontFam
 					}
-					return name
+					return ui.Text(title).Style(nameStyle)
 				})
 			})
 			renderCommandGauge("command-gauge-"+m.ID, st, stalled)
 			renderCommandCardActions(s, m, rawCmd, killing, background, showActions)
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if badge != "" {
 				ui.Text(badge).Style(ui.Style{Font: terminalFontFamily(), FontSize: scaledFont(TypeCaption), TextColor: metaColor, MaxLines: 1, NoShrink: true})
 			}
@@ -210,21 +239,22 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 // renderCommandCardActions 渲染标题行里的复制与终止按钮：悬停或键盘聚焦标题行时宽度展开，
 // 其余时间收成零宽（按钮仍在树里，键盘 Tab 能到达，聚焦后标题行 FocusWithin 即展开）。
 // 终止只杀这一条命令、不中断本轮；后台任务由后台任务面板停止，这里不给终止按钮。
-func renderCommandCardActions(s *chatState, m Message, rawCmd string, killing, background, show bool) {
+func renderCommandCardActions(s *chatState, m Message, rawCmd string, killing, background bool, show func() bool) {
 	full := ControlXS
 	if !background {
 		full = ControlXS*2 + Space1
 	}
-	target := float32(0)
-	if show {
-		target = full
-	}
-	acts := ui.Row().Key("command-card-actions-" + m.ID).Style(ui.Style{NoShrink: true, Overflow: style.Clip, Gap: Space1, Align: style.Center})
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-	width := acts.AnimateTo("width", target, ui.Animation{Duration: animateDuration(DurSnap), Ease: ui.EaseOut})
-	// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	// TODO(mygo 1.0): .Width is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	acts.Width(width).Opacity(width / full)
+	widthAnim := motionAnimateTo(func() float32 {
+		if show != nil && show() {
+			return full
+		}
+		return 0
+	}, DurSnap, ui.EaseOut)
+	acts := ui.Row().Key("command-card-actions-" + m.ID).
+		Style(func() ui.Style {
+			w := widthAnim.Get()
+			return ui.Style{NoShrink: true, Overflow: style.Clip, Gap: Space1, Align: style.Center, Width: style.Px(w), Opacity: style.Frac(w / full)}
+		})
 	acts.Children(func() {
 		copyKey := "command-copy-" + m.ID
 		copyCmdLabel := locale.T("miscCopyCommand")
@@ -233,14 +263,14 @@ func renderCommandCardActions(s *chatState, m Message, rawCmd string, killing, b
 			Label:    copyCmdLabel,
 			Tooltip:  copyCmdLabel,
 			Mode:     CopyIcon,
-			Copied:   copyFeedbackActive(copyKey, time.Now()),
-			Disabled: rawCmd == "",
+			Copied:   func() bool { return copyFeedbackActive(copyKey, time.Now()) },
+			Disabled: func() bool { return rawCmd == "" },
 			Value:    func() string { return rawCmd },
 			OnCopy:   func() { markCopyFeedback(s, copyKey) },
 		}).Style(ui.Style{NoShrink: true})
 		if !background {
 			stopCmdLabel := locale.T("miscStopCommand")
-			IconButton(IconButtonProps{Key: "tool-kill-" + m.ID, Icon: IconCircleStop(), Label: stopCmdLabel, Tooltip: stopCmdLabel, Size: ControlXS, Variant: ButtonGhost, Loading: killing, Disabled: killing, OnClick: func() { s.killRunningCommand(m.ID) }}).Style(ui.Style{NoShrink: true})
+			IconButton(IconButtonProps{Key: "tool-kill-" + m.ID, Icon: IconCircleStop(), Label: stopCmdLabel, Tooltip: stopCmdLabel, Size: ControlXS, Variant: ButtonGhost, Loading: func() bool { return killing }, Disabled: func() bool { return killing }, OnClick: func() { s.killRunningCommand(m.ID) }}).Style(ui.Style{NoShrink: true})
 		}
 	})
 }
@@ -251,12 +281,12 @@ func renderCommandCardSteps(s *chatState, m Message, st commandActivityState, fo
 	s.mu.Lock()
 	expanded := s.expandedCommandSteps[m.ID]
 	s.mu.Unlock()
-	hasOverflow := false
+	hasOverflowSig := ui.NewSignal(false)
 	ui.Row().Key("command-header-" + m.ID).Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Start}).Children(func() {
 		ui.Column().Key("command-steps-" + m.ID).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space1}).Children(func() {
 			fontSize := scaledFont(TypeCaption)
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, step := range st.steps {
+				step := step
 				status := commandStepStatus(i, st.maxStep)
 				ui.Row().Key(fmt.Sprintf("command-step-%s-%d", m.ID, i)).Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Start}).Children(func() {
 					ui.Box().Key(fmt.Sprintf("command-step-icon-wrap-%s-%d", m.ID, i)).Style(ui.Style{Padding: style.Pad(Space0, 0, 0, 0), NoShrink: true}).Children(func() {
@@ -268,31 +298,33 @@ func renderCommandCardSteps(s *chatState, m Message, st commandActivityState, fo
 					} else if status == "in_progress" {
 						color = ThemePrimaryText()
 					}
-					label := ui.Text(step).Key(fmt.Sprintf("command-step-text-%s-%d", m.ID, i)).Style(ui.Style{Font: fontFam, FontSize: fontSize, Grow: 1, MinWidth: style.Px(0), TextColor: color}).Selectable()
-					if !expanded {
-						// TODO(mygo 1.0): .Ellipsis is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						// TODO(mygo 1.0): .MaxLines is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						label.MaxLines(3).Ellipsis("…")
-					}
 					weight := 0
 					if status == "in_progress" {
 						weight = 500
-						// TODO(mygo 1.0): .FontWeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						label.FontWeight(500)
 					}
-					if !hasOverflow {
+					labelStyle := ui.Style{Font: fontFam, FontSize: fontSize, FontWeight: style.Weight(weight), Grow: 1, MinWidth: style.Px(0), TextColor: color}
+					if !expanded {
+						labelStyle.MaxLines = 3
+						labelStyle.Ellipsis = "…"
+					}
+					label := ui.Text(step).Key(fmt.Sprintf("command-step-text-%s-%d", m.ID, i)).Style(labelStyle).Selectable()
+					ui.Effect(func() {
+						if hasOverflowSig.Peek() {
+							return
+						}
 						if w := label.LayoutBounds().W; w > 0 {
-							_, stepH := cachedMeasureText(w, ui.Span{Text: step, Font: fontFam, Size: fontSize, Weight: weight})
-							_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Font: fontFam, Size: fontSize, Weight: weight})
+							spanStyle := ui.Style{Font: fontFam, FontSize: fontSize, FontWeight: style.Weight(weight)}
+							_, stepH := cachedMeasureText(w, ui.Span{Text: step, Style: spanStyle})
+							_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: spanStyle})
 							if stepH > threeLineH+Hairline {
-								hasOverflow = true
+								hasOverflowSig.Set(true)
 							}
 						}
-					}
+					})
 				})
 			}
 		})
-		if hasOverflow {
+		ui.Show(hasOverflowSig.Get, func() {
 			toggleIcon := IconChevronRight()
 			toggleLabel := locale.T("miscExpandCommand")
 			if expanded {
@@ -316,7 +348,7 @@ func renderCommandCardSteps(s *chatState, m Message, st commandActivityState, fo
 					s.invalidate()
 				},
 			}).Style(ui.Style{NoShrink: true})
-		}
+		})
 	})
 }
 
@@ -326,8 +358,8 @@ func renderCommandCardOutput(s *chatState, m Message, text, fontFam string, outp
 		return
 	}
 	stScroll := s.toolOutputScrollStateFor(m.ID)
-	if stScroll.MaxY <= 0 || stScroll.Y >= stScroll.MaxY-toolOutputFollowThreshold {
-		stScroll.Y = 1e9
+	if stScroll.MaxY() <= 0 || stScroll.Y() >= stScroll.MaxY()-toolOutputFollowThreshold {
+		stScroll.ScrollTo(0, math.MaxFloat32)
 	}
 	ui.Box().Key("tool-output-wrap-" + m.ID).Style(ui.Style{Width: style.Fill}).Children(func() {
 		ui.ScrollView().Key("tool-output-scroll-" + m.ID).Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(outputMax)}).TrackScroll(stScroll).Children(func() {

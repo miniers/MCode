@@ -11,7 +11,7 @@ import (
 func TestSettingsRowInset_AllBlocksAndSheets(t *testing.T) {
 	type fixture struct {
 		card, content string
-		render        func(*ui.Context, *SettingsState)
+		render        func(*SettingsState)
 	}
 	fixtures := map[string]fixture{
 		"block-themes": {"设置卡片 theme-section-强调", "强调色", func(st *SettingsState) {

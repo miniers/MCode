@@ -30,13 +30,13 @@ func openRowMenu(t *testing.T, tt *ui.Tester, title string) ui.Rect {
 	if !ok {
 		t.Fatalf("找不到会话行 %s", title)
 	}
-	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	tt.Frame()
 	btn, ok := tt.Find("更多操作")
 	if !ok {
 		t.Fatalf("%s 行外没有更多操作按钮", title)
 	}
-	tt.ClickAt(btn.X+btn.W/2, btn.Y+btn.H/2)
+	tt.ClickAt(ui.Point{X: btn.X + btn.W/2, Y: btn.Y + btn.H/2})
 	tt.Frame()
 	if tt.Menu() == nil {
 		t.Fatalf("%s 的更多操作菜单没有打开", title)
@@ -60,7 +60,7 @@ func rowPinned(state *chatState, id string) bool {
 func TestRowMenuChoiceAfterPointerLeaves(t *testing.T) {
 	state, tt := rowMenuRoot(t)
 	btn := openRowMenu(t, tt, "会话一")
-	tt.Move(btn.X+btn.W+60, btn.Y+btn.H+60)
+	tt.MoveTo(ui.Point{X: btn.X + btn.W + 60, Y: btn.Y + btn.H + 60})
 	tt.Frame()
 	if err := tt.ChooseMenuItem("置顶"); err != nil {
 		t.Fatalf("选择置顶失败: %v", err)
@@ -80,7 +80,7 @@ func TestRowMenuChoiceOnOtherRow(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到会话二")
 	}
-	tt.Move(row2.X+row2.W/2, row2.Y+row2.H/2)
+	tt.MoveTo(ui.Point{X: row2.X + row2.W/2, Y: row2.Y + row2.H/2})
 	tt.Frame()
 	if err := tt.ChooseMenuItem("置顶"); err != nil {
 		t.Fatalf("选择置顶失败: %v", err)
@@ -95,7 +95,7 @@ func TestRowMenuChoiceOnOtherRow(t *testing.T) {
 func TestRowMenuDelete(t *testing.T) {
 	state, tt := rowMenuRoot(t)
 	btn := openRowMenu(t, tt, "会话一")
-	tt.Move(btn.X+btn.W+60, btn.Y+btn.H+60)
+	tt.MoveTo(ui.Point{X: btn.X + btn.W + 60, Y: btn.Y + btn.H + 60})
 	tt.Frame()
 	if err := tt.ChooseMenuItem("删除…"); err != nil {
 		t.Fatalf("选择删除…失败: %v", err)
@@ -120,7 +120,7 @@ func TestRowMenuDeleteClosesPinning(t *testing.T) {
 		t.Fatalf("选择删除…失败: %v", err)
 	}
 	tt.Frame()
-	tt.Move(btn.X+btn.W/2, btn.Y-40)
+	tt.MoveTo(ui.Point{X: btn.X + btn.W/2, Y: btn.Y - 40})
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
@@ -176,7 +176,7 @@ func TestRowMenuRowClickKeepsComposerFocus(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到会话二")
 	}
-	tt.ClickAt(row2.X+row2.W/2, row2.Y+row2.H/2)
+	tt.ClickAt(ui.Point{X: row2.X + row2.W/2, Y: row2.Y + row2.H/2})
 	tt.Frame()
 	waitFor(t, tt, func() bool {
 		state.mu.Lock()
@@ -203,9 +203,9 @@ func TestRowMenuActionsHideAfterRowClick(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到会话一")
 	}
-	tt.ClickAt(row.X+row.W/2, row.Y+row.H/2)
+	tt.ClickAt(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	tt.Frame()
-	tt.Move(row.X+row.W+200, row.Y+row.H+200)
+	tt.MoveTo(ui.Point{X: row.X + row.W + 200, Y: row.Y + row.H + 200})
 	tt.Frame()
 	if _, ok := tt.Find("更多操作"); ok {
 		t.Fatal("点击会话行并移出指针后更多操作按钮仍可见")

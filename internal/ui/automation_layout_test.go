@@ -90,7 +90,7 @@ func TestAutomationLayoutCreatePaused(t *testing.T) {
 		t.Fatal("缺少编辑表单")
 	}
 	for i := 0; i < 8; i++ {
-		tt.Scroll(form.X+form.W/2, form.Y+form.H/2, 0, 150)
+		tt.Scroll(form.Center(), 0, 150)
 	}
 	if err := tt.Click("创建并启用"); err != nil {
 		t.Fatal(err)

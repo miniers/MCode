@@ -176,7 +176,7 @@ func TestKanbanDetailSheetAndPanelShareContent(t *testing.T) {
 		task := KanbanTask{ID: "shared", ProjectID: "p1", Title: "共同内容", AcceptanceCriteria: "[你验] 人工验收", Status: "todo", Column: "todo"}
 		fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{task}})
 		var s *chatState
-		tt := ui.NewTester(Root(fake, func(state *chatState) { s = state }), width, 800)
+		tt := ui.NewTester(Root(fake, func(state *chatState) { s = state }), float32(width), 800)
 		waitFor(t, tt, func() bool { return s != nil })
 		s.openWorkspace("tasks")
 		waitFor(t, tt, func() bool { return tt.HasText(task.Title) })

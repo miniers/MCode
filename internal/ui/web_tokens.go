@@ -86,7 +86,7 @@ func webLightVars() []webVar {
 		{"强调", "accent-hover", webCSSColor(webMix(accent, text, 10))},
 		{"强调", "accent-pressed", webCSSColor(webMix(accent, text, 18))},
 		{"强调", "accent-subtle", webCSSColor(webAlpha(accent, 12))},
-		{"强调", "on-accent", webCSSColor(ThemeOnAccent(nil))},
+		{"强调", "on-accent", webCSSColor(ThemeOnAccent())},
 
 		{"语义", "danger", webCSSColor(palette.Danger)},
 		{"语义", "warning", webCSSColor(palette.Warning)},
@@ -172,7 +172,7 @@ func webDarkVars() []webVar {
 		{"强调", "accent-hover", webCSSColor(webMix(accent, text, 10))},
 		{"强调", "accent-pressed", webCSSColor(webMix(accent, text, 18))},
 		{"强调", "accent-subtle", webCSSColor(webAlpha(accent, 12))},
-		{"强调", "on-accent", webCSSColor(ThemeOnAccent(nil))},
+		{"强调", "on-accent", webCSSColor(ThemeOnAccent())},
 
 		{"语义", "danger", webCSSColor(palette.Danger)},
 		{"语义", "warning", webCSSColor(palette.Warning)},

@@ -257,565 +257,529 @@ func (st *SettingsState) updateAgyRouting(mutate func(cfg *multiaccount.Config))
 
 // renderAgyRefreshQuota 渲染顶部说明与“刷新额度”行及刷新错误提示。
 func renderAgyRefreshQuota(st *SettingsState) {
-	st.mu.Lock()
-	refreshBusy := st.agy.refreshBusy
-	refreshErr := st.agy.refreshErr
-	st.mu.Unlock()
+	isBusy := func() bool {
+		st.track()
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.agy.refreshBusy
+	}
+	errFn := func() string {
+		st.track()
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.agy.refreshErr
+	}
 
 	// “刷新额度”行：动作靠右，错误原文接在下方。
 	ui.Row().Key("sec-agy-top-bar").
-		Style(ui.Style{Align: style.Center, Margin: style.Pad(
-			0, 0, Space1, 0), Gap: Space3}).
+		Style(ui.Style{Align: style.Center, Margin: style.Pad(0, 0, Space1, 0), Gap: Space3}).
 		Children(func() {
 			ui.Spacer()
 
 			refreshLabel := locale.T("setExtAgyRefreshQuota")
-			refreshQuotaBtn := ui.ButtonBase().Key("agy-top-refresh-quota-btn").
-				Label(refreshLabel).
-				Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-					Space1, Space4)})
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			if refreshBusy {
-				refreshQuotaBtn.Disabled(true)
-			} else if refreshQuotaBtn.Hovered() {
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				refreshQuotaBtn.Background(ThemeHover())
-			}
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if refreshQuotaBtn.Clicked() && !refreshBusy {
-				st.refreshAgyQuota(true)
-			}
-			refreshQuotaBtn.Children(func() {
-				label := refreshLabel
-				if refreshBusy {
-					label = locale.T("setExtAgyRefreshingQuota")
+			btnText := func() string {
+				if isBusy() {
+					return locale.T("setExtAgyRefreshingQuota")
 				}
-				ui.Text(label).
-					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
+				return refreshLabel
+			}
+			refreshQuotaBtn := ui.ButtonBase().Key("agy-top-refresh-quota-btn").
+				Label(btnText).
+				Disabled(isBusy).
+				Style(func() ui.Style {
+					st := ui.Style{Radius: RadiusSM, Padding: style.Pad(Space1, Space4)}
+					if !isBusy() {
+						st.Hover = &ui.Style{Background: ThemeHover()}
+					}
+					return st
+				})
+			refreshQuotaBtn.OnClick(func() {
+				if !isBusy() {
+					st.refreshAgyQuota(true)
+				}
+			})
+			refreshQuotaBtn.Children(func() {
+				ui.Text(btnText).
+					Style(func() ui.Style { return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()} })
 			})
 		})
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if refreshErr != "" {
-		ui.Text(locale.T("setExtAgyRefreshQuotaErr", "err", refreshErr)).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Margin: style.Pad(
-
-				0, 0, Space1, 0)})
-	}
+	ui.Show(func() bool { return errFn() != "" }, func() {
+		ui.Text(func() string {
+			return locale.T("setExtAgyRefreshQuotaErr", "err", errFn())
+		}).Style(func() ui.Style {
+			return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Margin: style.Pad(0, 0, Space1, 0)}
+		})
+	})
 }
 
 // renderAgyAccountsSection 渲染 agy 账号列表、删除与登录（添加账号）区。
 func renderAgyAccountsSection(st *SettingsState) {
-	st.mu.Lock()
-	loaded := st.agy.loaded
-	loading := st.agy.loading
-	errMsg := st.agy.err
-	accs := make([]accounts.Account, len(st.agy.accounts))
-	copy(accs, st.agy.accounts)
-	defaultID := st.agy.defaultID
-	deleteConfirmID := st.agy.deleteConfirmID
-	deleteBoundInfo := st.agy.deleteBoundInfo
-	deleteBusyID := st.agy.deleteBusyID
-
-	deleteErr := make(map[string]string, len(st.agy.deleteErr))
-	for k, v := range st.agy.deleteErr {
-		deleteErr[k] = v
-	}
-	rowErr := make(map[string]string, len(st.agy.rowErr))
-	for k, v := range st.agy.rowErr {
-		rowErr[k] = v
-	}
-
-	loginBrowserBusy := st.agy.loginBrowserBusy
-
-	// localLogin 表示本机是否真的有系统凭证；没有时系统账号不能当作正常账号展示。
-	localLogin := st.agy.localLogin
-	st.mu.Unlock()
-
 	client := st.agyClient()
-
-	if !loaded && !loading {
-		st.loadAgy(true)
-		loading = true
-	}
 
 	// 1. 账号列表部分
 	renderSettingsSection("sec-agy-accounts", locale.T("setExtAgySecAccounts"), func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if loading && !loaded {
-			ui.Row().Key("agy-accounts-loading").
-				Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)}).
-				Children(func() {
-					ui.Text(locale.T("setExtAgyLoadingAccounts")).
-						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
-				})
-			return
-		}
+		ui.Dynamic(func() {
+			st.track()
+			st.mu.Lock()
+			loaded := st.agy.loaded
+			loading := st.agy.loading
+			errMsg := st.agy.err
+			accs := make([]accounts.Account, len(st.agy.accounts))
+			copy(accs, st.agy.accounts)
+			defaultID := st.agy.defaultID
+			deleteConfirmID := st.agy.deleteConfirmID
+			deleteBoundInfo := st.agy.deleteBoundInfo
+			deleteBusyID := st.agy.deleteBusyID
 
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if errMsg != "" {
-			ui.Column().Key("agy-accounts-error").
-				Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space3}).
-				Children(func() {
-					ui.Text(errMsg).
-						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+			deleteErr := make(map[string]string, len(st.agy.deleteErr))
+			for k, v := range st.agy.deleteErr {
+				deleteErr[k] = v
+			}
+			rowErr := make(map[string]string, len(st.agy.rowErr))
+			for k, v := range st.agy.rowErr {
+				rowErr[k] = v
+			}
 
-					retryLabel := locale.T("commonRetry")
-					retryBtn := ui.ButtonBase().Key("agy-retry-btn").
-						Label(retryLabel).
-						Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-							Space1, Space4)})
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-					if retryBtn.Hovered() {
-						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						retryBtn.Background(ThemeHover())
-					}
-					retryBtn.OnClick(func() {
-						st.loadAgy(true)
+			loginBrowserBusy := st.agy.loginBrowserBusy
+			localLogin := st.agy.localLogin
+			st.mu.Unlock()
+
+			if !loaded && !loading {
+				st.loadAgy(true)
+				loading = true
+			}
+
+			if loading && !loaded {
+				ui.Row().Key("agy-accounts-loading").
+					Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)}).
+					Children(func() {
+						ui.Text(locale.T("setExtAgyLoadingAccounts")).
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 					})
-					retryBtn.Children(func() {
-						ui.Text(retryLabel).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
-					})
-				})
-			if len(accs) == 0 {
 				return
 			}
-		}
 
-		if len(accs) == 0 {
-			EmptyState(EmptyStateProps{
-				Key:   "agy-accounts-empty",
-				Title: locale.T("setExtAgyNoAccounts"),
-				Action: func() {
-					// TODO(mygo 1.0): Button no longer takes a context: give the key to the element it makes with .Key
-					Button(ButtonOpts{
-						Text:    locale.T("setExtAgyLoginAccount"),
-						Label:   locale.T("setExtAddAccount"),
-						Variant: ButtonSecondary,
-						OnClick: func() {
-							if client != nil {
-								st.startBrowserLogin("")
-							}
-						},
+			if errMsg != "" {
+				ui.Column().Key("agy-accounts-error").
+					Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space3}).
+					Children(func() {
+						ui.Text(errMsg).
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+
+						retryLabel := locale.T("commonRetry")
+						retryBtn := ui.ButtonBase().Key("agy-retry-btn").
+							Label(retryLabel).
+							Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(Space1, Space4), Hover: &ui.Style{Background: ThemeHover()}})
+						retryBtn.OnClick(func() {
+							st.loadAgy(true)
+						})
+						retryBtn.Children(func() {
+							ui.Text(retryLabel).
+								Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
+						})
 					})
-				},
-			}).Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)})
-			return
-		}
-
-		now := time.Now()
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for i, acc := range accs {
-			if i > 0 {
-				renderSettingsDivider(fmt.Sprintf("div-agy-acc-%d", i))
+				if len(accs) == 0 {
+					return
+				}
 			}
 
-			accVal := acc
-			accKey := fmt.Sprintf("agy-acc-%s-%d", accVal.ID, i)
-			isSystem := accVal.ID == accounts.SystemAccountID
-			isDefault := accVal.ID == defaultID
+			if len(accs) == 0 {
+				EmptyState(EmptyStateProps{
+					Key:   "agy-accounts-empty",
+					Title: locale.T("setExtAgyNoAccounts"),
+					Action: func() {
+						Button(ButtonOpts{
+							Key:     "agy-btn-empty-login",
+							Text:    locale.T("setExtAgyLoginAccount"),
+							Label:   locale.T("setExtAddAccount"),
+							Variant: ButtonSecondary,
+							OnClick: func() {
+								if client != nil {
+									st.startBrowserLogin("")
+								}
+							},
+						})
+					},
+				}).Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)})
+				return
+			}
 
-			ui.Column().Key(accKey).
-				Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space3}).
-				Children(func() {
-					displayName := accVal.Label
-					if displayName == "" {
-						displayName = accVal.Email
-					}
-					if displayName == "" {
-						displayName = accVal.ID
-					}
+			now := time.Now()
+			for i, acc := range accs {
+				if i > 0 {
+					renderSettingsDivider(fmt.Sprintf("div-agy-acc-%d", i))
+				}
 
-					// 顶部：账号名称/邮箱 + 徽章
-					ui.Row().Key(accKey + "-header").
-						Style(ui.Style{Align: style.Center, Gap: Space3}).
-						Children(func() {
-							ui.Text(displayName).
-								Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
+				accVal := acc
+				accKey := fmt.Sprintf("agy-acc-%s-%d", accVal.ID, i)
+				isSystem := accVal.ID == accounts.SystemAccountID
+				isDefault := accVal.ID == defaultID
 
-							if accVal.Label != "" && accVal.Email != "" && accVal.Label != accVal.Email {
-								ui.Text("(" + accVal.Email + ")").
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
-							}
+				ui.Column().Key(accKey).
+					Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space3}).
+					Children(func() {
+						displayName := accVal.Label
+						if displayName == "" {
+							displayName = accVal.Email
+						}
+						if displayName == "" {
+							displayName = accVal.ID
+						}
 
-							// 系统账号徽章
-							if isSystem {
-								Badge(accKey+"-badge-system", locale.T("setExtAgySystemBadge"), ToneNeutral)
-							}
+						// 顶部：账号名称/邮箱 + 徽章
+						ui.Row().Key(accKey + "-header").
+							Style(ui.Style{Align: style.Center, Gap: Space3}).
+							Children(func() {
+								ui.Text(displayName).
+									Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
 
-							// 默认账号徽章
-							if isDefault {
-								Badge(accKey+"-badge-default", locale.T("setExtDefault"), ToneNeutral)
-							}
+								if accVal.Label != "" && accVal.Email != "" && accVal.Label != accVal.Email {
+									ui.Text("(" + accVal.Email + ")").
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+								}
 
-							// Tier 徽章
-							if accVal.Tier != "" {
-								Badge(accKey+"-badge-tier", accVal.Tier, ToneNeutral)
-							}
+								if isSystem {
+									Badge(accKey+"-badge-system", locale.T("setExtAgySystemBadge"), ToneNeutral)
+								}
+								if isDefault {
+									Badge(accKey+"-badge-default", locale.T("setExtDefault"), ToneNeutral)
+								}
+								if accVal.Tier != "" {
+									Badge(accKey+"-badge-tier", accVal.Tier, ToneNeutral)
+								}
 
-							// 状态徽章 (active/disabled/invalid/forbidden)
-							// 启用开关只写 On，关掉的账号 Status 仍是 active，所以这里以 On 为准显示「已停用」。
-							statusText, statusTone := locale.T("setExtUnknown"), ToneNeutral
-							switch accVal.Status {
-							case accounts.StatusActive:
-								// 系统账号的凭证来自本机，本机没有凭证时不能算「正常」。
-								if isSystem && !localLogin {
-									statusText, statusTone = locale.T("setExtNotSignedIn"), ToneWarning
-								} else if accVal.On {
-									statusText, statusTone = locale.T("setExtAgyStatusActive"), ToneSuccess
-								} else {
+								statusText, statusTone := locale.T("setExtUnknown"), ToneNeutral
+								switch accVal.Status {
+								case accounts.StatusActive:
+									if isSystem && !localLogin {
+										statusText, statusTone = locale.T("setExtNotSignedIn"), ToneWarning
+									} else if accVal.On {
+										statusText, statusTone = locale.T("setExtAgyStatusActive"), ToneSuccess
+									} else {
+										statusText = locale.T("setExtDisabled")
+									}
+								case accounts.StatusDisabled:
 									statusText = locale.T("setExtDisabled")
+								case accounts.StatusInvalid:
+									statusText, statusTone = locale.T("setExtAgyStatusInvalid"), ToneDanger
+								case accounts.StatusForbidden:
+									statusText, statusTone = locale.T("setExtAgyStatusForbidden"), ToneDanger
+								default:
+									if accVal.Status != "" {
+										statusText = accVal.Status
+									}
 								}
-							case accounts.StatusDisabled:
-								statusText = locale.T("setExtDisabled")
-							case accounts.StatusInvalid:
-								statusText, statusTone = locale.T("setExtAgyStatusInvalid"), ToneDanger
-							case accounts.StatusForbidden:
-								statusText, statusTone = locale.T("setExtAgyStatusForbidden"), ToneDanger
-							default:
-								if accVal.Status != "" {
-									statusText = accVal.Status
-								}
-							}
-							Badge(accKey+"-badge-status", statusText, statusTone)
-						})
+								Badge(accKey+"-badge-status", statusText, statusTone)
+							})
 
-					// 启用/停用开关：只写 On，卡片内的错误由 rowErr 统一展示。
-					accOn := accVal.On
-					toggleFunc(
-						func(*SettingsState) (bool, bool) { return accOn, false },
-						func(_ *SettingsState, on bool) {
-							if client == nil {
-								return
-							}
-							go func(id string, on bool) {
-								err := client.AgyUpdate(id, accounts.UpdatePatch{On: &on})
-								st.mu.Lock()
-								if st.agy.rowErr == nil {
-									st.agy.rowErr = make(map[string]string)
+						// 启用/停用开关：只写 On，卡片内的错误由 rowErr 统一展示。
+						accOn := accVal.On
+						toggleFunc(
+							func(*SettingsState) (bool, bool) { return accOn, false },
+							func(_ *SettingsState, on bool) {
+								if client == nil {
+									return
 								}
-								if err != nil {
-									st.agy.rowErr[id] = err.Error()
+								go func(id string, on bool) {
+									err := client.AgyUpdate(id, accounts.UpdatePatch{On: &on})
+									st.mu.Lock()
+									if st.agy.rowErr == nil {
+										st.agy.rowErr = make(map[string]string)
+									}
+									if err != nil {
+										st.agy.rowErr[id] = err.Error()
+									} else {
+										delete(st.agy.rowErr, id)
+										for idx := range st.agy.accounts {
+											if st.agy.accounts[idx].ID == id {
+												st.agy.accounts[idx].On = on
+												break
+											}
+										}
+									}
+									st.mu.Unlock()
+									if err == nil {
+										st.loadProviderRows()
+										refreshCustomEndpointProviders(st, client)
+									}
+									st.invalidate()
+								}(accVal.ID, on)
+							},
+						).render(st, setting{ID: accKey + "-enable", Title: locale.T("setExtAgyEnableAccountA11y", "name", displayName)})
+
+						if isSystem && !localLogin {
+							ui.Text(locale.T("setExtAgyNoLocalCreds")).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning()})
+						}
+
+						if accVal.StatusReason != "" {
+							ui.Text(accVal.StatusReason).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+						}
+						if accVal.CoolingUntil.After(now) {
+							ui.Text(locale.T("setExtAgyRoutingCoolingUntil", "time", accVal.CoolingUntil.Local().Format("15:04:05"))).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+						}
+
+						// 额度展示区
+						ui.Column().Key(accKey + "-quota-box").
+							Style(ui.Style{Gap: Space1}).
+							Children(func() {
+								if accVal.QuotaReadAt == "" {
+									ui.Text(locale.T("setExtAgyQuotaNotFetched")).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 								} else {
-									delete(st.agy.rowErr, id)
-									for idx := range st.agy.accounts {
-										if st.agy.accounts[idx].ID == id {
-											st.agy.accounts[idx].On = on
-											break
+									if accVal.QuotaStale {
+										ui.Text(locale.T("setExtAgyQuotaStale")).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+									}
+
+									quotaKeys := []struct {
+										key   string
+										label string
+									}{
+										{quota.GroupGemini, "Gemini"},
+										{quota.GroupGemini + " 7d", locale.T("setExtAgyGeminiWeekly")},
+									}
+
+									for _, qk := range quotaKeys {
+										qg, ok := accVal.Quota[qk.key]
+										if !ok {
+											continue
 										}
+										qg = accounts.EffectiveQuota(qg, accVal.QuotaReadAt, now)
+
+										resetStr := ""
+										isCooling := false
+										coolingUntilStr := ""
+										if qg.ResetAt != "" {
+											if t, err := time.Parse(time.RFC3339, qg.ResetAt); err == nil {
+												loc := t.Local()
+												if loc.Year() == now.Year() && loc.YearDay() == now.YearDay() {
+													resetStr = loc.Format("15:04")
+												} else {
+													resetStr = loc.Format(locale.T("setExtDateTimeFmt"))
+												}
+												if qg.UsedPercent >= 100 && t.After(now) {
+													isCooling = true
+													coolingUntilStr = loc.Format("15:04")
+												}
+											}
+										}
+
+										ui.Row().Key(fmt.Sprintf("%s-q-%s", accKey, qk.key)).
+											Style(ui.Style{Gap: Space3, Align: style.Center}).
+											Children(func() {
+												ui.Text(qk.label + ":").
+													Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+
+												usedText := locale.T("setExtUsedPct", "pct", fmt.Sprintf("%.0f", qg.UsedPercent))
+												ui.Text(usedText).
+													Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()})
+
+												if resetStr != "" {
+													ui.Text(locale.T("setExtAgyResetTimeParen", "time", resetStr)).
+														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+												}
+
+												if isCooling {
+													ui.Text(locale.T("setExtCoolingUntil", "time", coolingUntilStr)).
+														Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeDanger()})
+												}
+											})
 									}
 								}
-								st.mu.Unlock()
-								if err == nil {
-									st.loadProviderRows()
-									refreshCustomEndpointProviders(st, client)
-								}
-								st.invalidate()
-							}(accVal.ID, on)
-						},
-					).render(st, setting{ID: accKey + "-enable", Title: locale.T("setExtAgyEnableAccountA11y", "name", displayName)})
+							})
 
-					// 系统账号在本机没有凭证时给出提示，避免把缺失的凭证当成正常状态。
-					if isSystem && !localLogin {
-						ui.Text(locale.T("setExtAgyNoLocalCreds")).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning()})
-					}
-
-					// 状态说明（如有 StatusReason）
-					if accVal.StatusReason != "" {
-						ui.Text(accVal.StatusReason).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-					}
-					if accVal.CoolingUntil.After(now) {
-						ui.Text(locale.T("setExtAgyRoutingCoolingUntil", "time", accVal.CoolingUntil.Local().Format("15:04:05"))).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-					}
-
-					// 额度展示区
-					ui.Column().Key(accKey + "-quota-box").
-						Style(ui.Style{Gap: Space1}).
-						Children(func() {
-							if accVal.QuotaReadAt == "" {
-								ui.Text(locale.T("setExtAgyQuotaNotFetched")).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-							} else {
-								if accVal.QuotaStale {
-									ui.Text(locale.T("setExtAgyQuotaStale")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-								}
-
-								// 遍历 Gemini 额度及 7d 周额度
-								quotaKeys := []struct {
-									key   string
-									label string
-								}{
-									{quota.GroupGemini, "Gemini"},
-									{quota.GroupGemini + " 7d", locale.T("setExtAgyGeminiWeekly")},
-								}
-
-								for _, qk := range quotaKeys {
-									qg, ok := accVal.Quota[qk.key]
-									if !ok {
-										continue
-									}
-									qg = accounts.EffectiveQuota(qg, accVal.QuotaReadAt, now)
-
-									// 解析重置时间
-									resetStr := ""
-									isCooling := false
-									coolingUntilStr := ""
-									if qg.ResetAt != "" {
-										if t, err := time.Parse(time.RFC3339, qg.ResetAt); err == nil {
-											loc := t.Local()
-											if loc.Year() == now.Year() && loc.YearDay() == now.YearDay() {
-												resetStr = loc.Format("15:04")
+						// 操作按钮行：设为默认、重新登录、删除
+						ui.Row().Key(accKey + "-actions").
+							Style(ui.Style{Align: style.Center, Gap: Space3, Margin: style.Pad(Space1, 0, 0, 0)}).
+							Children(func() {
+								if !isDefault {
+									setDefaultLabel := locale.T("setExtSetDefault")
+									defBtn := ui.ButtonBase().Key(accKey + "-btn-setdefault").
+										Label(setDefaultLabel).
+										Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(Space1, Space3), Hover: &ui.Style{Background: ThemeHover()}})
+									defBtn.OnClick(func() {
+										if client == nil {
+											return
+										}
+										go func(id string) {
+											err := client.AgySetDefault(id)
+											st.mu.Lock()
+											if st.agy.rowErr == nil {
+												st.agy.rowErr = make(map[string]string)
+											}
+											if err != nil {
+												st.agy.rowErr[id] = err.Error()
 											} else {
-												resetStr = loc.Format(locale.T("setExtDateTimeFmt"))
+												delete(st.agy.rowErr, id)
+												st.agy.defaultID = id
 											}
-											if qg.UsedPercent >= 100 && t.After(now) {
-												isCooling = true
-												coolingUntilStr = loc.Format("15:04")
+											st.mu.Unlock()
+											st.invalidate()
+										}(accVal.ID)
+									})
+									defBtn.Children(func() {
+										ui.Text(setDefaultLabel).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+									})
+								}
+
+								if !isSystem {
+									reSignInLabel := locale.T("setExtReSignIn")
+									reloginBtn := ui.ButtonBase().Key(accKey + "-btn-relogin").
+										Label(reSignInLabel).
+										Disabled(loginBrowserBusy).
+										Style(func() ui.Style {
+											s := ui.Style{Radius: RadiusSM, Padding: style.Pad(Space1, Space3)}
+											if !loginBrowserBusy {
+												s.Hover = &ui.Style{Background: ThemeHover()}
 											}
+											return s
+										})
+									reloginBtn.OnClick(func() {
+										if !loginBrowserBusy && client != nil {
+											st.mu.Lock()
+											st.jumpToItemID = "row-agy-browser-login"
+											st.mu.Unlock()
+											st.startBrowserLogin(accVal.ID)
 										}
+									})
+									reloginBtn.Children(func() {
+										ui.Text(reSignInLabel).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+									})
+								}
+
+								ui.Spacer()
+
+								if isSystem {
+									sysDelLabel := locale.T("setExtAgySystemCannotDelete")
+									delBtn := ui.ButtonBase().Key(accKey + "-btn-del-sys").
+										Label(sysDelLabel).
+										Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(Space1, Space3)}).
+										Disabled(true)
+									delBtn.Children(func() {
+										ui.Text(sysDelLabel).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText().Alpha(0.6)})
+									})
+								} else if deleteConfirmID == accVal.ID {
+									confirmPrompt := locale.T("setExtAgyDeleteConfirm")
+									if deleteBoundInfo != "" {
+										confirmPrompt = deleteBoundInfo
 									}
 
-									ui.Row().Key(fmt.Sprintf("%s-q-%s", accKey, qk.key)).
-										Style(ui.Style{Gap: Space3, Align: style.Center}).
-										Children(func() {
-											ui.Text(qk.label + ":").
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+									ui.Text(confirmPrompt).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 
-											usedText := locale.T("setExtUsedPct", "pct", fmt.Sprintf("%.0f", qg.UsedPercent))
-											ui.Text(usedText).
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()})
-
-											if resetStr != "" {
-												ui.Text(locale.T("setExtAgyResetTimeParen", "time", resetStr)).
-													Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
-											}
-
-											if isCooling {
-												ui.Text(locale.T("setExtCoolingUntil", "time", coolingUntilStr)).
-													Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeDanger()})
-											}
+									confirmDelLabel := locale.T("setExtConfirmDelete")
+									confirmBtn := ui.ButtonBase().Key("btn-del-confirm-" + accVal.ID).
+										Label(confirmDelLabel).
+										Style(ui.Style{
+											Radius: RadiusSM, Padding: style.Pad(Space1, Space3),
+											Background: ThemeDanger().Alpha(0.15),
+											Hover:      &ui.Style{Background: ThemeDanger().Alpha(0.25)},
 										})
-								}
-							}
-						})
-
-					// 操作按钮行：设为默认、重新登录、删除
-					ui.Row().Key(accKey + "-actions").
-						Style(ui.Style{Align: style.Center, Gap: Space3, Margin: style.Pad(
-
-							Space1, 0, 0, 0)}).
-						Children(func() {
-							// 设为默认按钮（仅对非默认账号显示）
-							if !isDefault {
-								setDefaultLabel := locale.T("setExtSetDefault")
-								defBtn := ui.ButtonBase().Key(accKey + "-btn-setdefault").
-									Label(setDefaultLabel).
-									Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-										Space1, Space3)})
-								// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-								if defBtn.Hovered() {
-									// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-									defBtn.Background(ThemeHover())
-								}
-								// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-								if defBtn.Clicked() && client != nil {
-									go func(id string) {
-										err := client.AgySetDefault(id)
-										st.mu.Lock()
-										if st.agy.rowErr == nil {
-											st.agy.rowErr = make(map[string]string)
+									confirmBtn.OnClick(func() {
+										if client == nil {
+											return
 										}
-										if err != nil {
-											st.agy.rowErr[id] = err.Error()
-										} else {
-											delete(st.agy.rowErr, id)
-											st.agy.defaultID = id
+										st.mu.Lock()
+										st.agy.deleteBusyID = accVal.ID
+										st.agy.deleteConfirmID = ""
+										st.agy.deleteBoundInfo = ""
+										st.mu.Unlock()
+										st.invalidate()
+
+										go func(id string) {
+											err := client.AgyRemove(id)
+											st.mu.Lock()
+											st.agy.deleteBusyID = ""
+											if st.agy.deleteErr == nil {
+												st.agy.deleteErr = make(map[string]string)
+											}
+											if err != nil {
+												st.agy.deleteErr[id] = err.Error()
+											} else {
+												delete(st.agy.deleteErr, id)
+											}
+											st.mu.Unlock()
+
+											if err == nil {
+												st.loadAgy(false)
+												st.loadProviderRows()
+												refreshCustomEndpointProviders(st, client)
+											} else {
+												st.invalidate()
+											}
+										}(accVal.ID)
+									})
+									confirmBtn.Children(func() {
+										ui.Text(confirmDelLabel).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+									})
+
+									cancelLabel := locale.T("commonCancel")
+									cancelBtn := ui.ButtonBase().Key(accKey + "-btn-del-cancel").
+										Label(cancelLabel).
+										Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(Space1, Space3), Hover: &ui.Style{Background: ThemeHover()}})
+									cancelBtn.OnClick(func() {
+										st.mu.Lock()
+										st.agy.deleteConfirmID = ""
+										st.agy.deleteBoundInfo = ""
+										st.mu.Unlock()
+										st.invalidate()
+									})
+									cancelBtn.Children(func() {
+										ui.Text(cancelLabel).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+									})
+								} else if deleteBusyID == accVal.ID {
+									ui.Text(locale.T("setExtDeleting")).
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+								} else {
+									delBtn := ui.ButtonBase().Key("btn-del-" + accVal.ID).
+										Label(locale.T("setExtAgyDeleteAccountA11y", "name", displayName)).
+										Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(Space1, Space3), Hover: &ui.Style{Background: ThemeHover()}})
+									delBtn.OnClick(func() {
+										if client == nil {
+											return
+										}
+										bound := client.AgyBoundConversations(accVal.ID)
+										prompt := locale.T("setExtAgyDeleteConfirm")
+										if len(bound) > 0 {
+											prompt = locale.T("setExtAgyDeleteConfirmBound", "count", len(bound))
+										}
+
+										st.mu.Lock()
+										st.agy.deleteConfirmID = accVal.ID
+										st.agy.deleteBoundInfo = prompt
+										if st.agy.deleteErr != nil {
+											delete(st.agy.deleteErr, accVal.ID)
 										}
 										st.mu.Unlock()
 										st.invalidate()
-									}(accVal.ID)
+									})
+									delBtn.Children(func() {
+										ui.Text(locale.T("commonDelete")).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+									})
 								}
-								defBtn.Children(func() {
-									ui.Text(setDefaultLabel).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
-								})
-							}
+							})
 
-							// 重新登录：复用浏览器登录，系统账号的凭证来自宿主机，不提供。
-							if !isSystem {
-								reSignInLabel := locale.T("setExtReSignIn")
-								reloginBtn := ui.ButtonBase().Key(accKey + "-btn-relogin").
-									Label(reSignInLabel).
-									Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-										Space1, Space3)})
-								// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-								if loginBrowserBusy {
-									reloginBtn.Disabled(true)
-								} else if reloginBtn.Hovered() {
-									// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-									reloginBtn.Background(ThemeHover())
-								}
-								// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-								if reloginBtn.Clicked() && !loginBrowserBusy && client != nil {
-									st.mu.Lock()
-									st.jumpToItemID = "row-agy-browser-login"
-									st.mu.Unlock()
-									st.startBrowserLogin(accVal.ID)
-								}
-								reloginBtn.Children(func() {
-									ui.Text(reSignInLabel).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
-								})
-							}
-
-							ui.Spacer()
-
-							// 删除按钮处理
-							if isSystem {
-								// 系统账号不可删除：按钮禁用并文字提示
-								sysDelLabel := locale.T("setExtAgySystemCannotDelete")
-								delBtn := ui.ButtonBase().Key(accKey + "-btn-del-sys").
-									Label(sysDelLabel).
-									Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-										Space1, Space3)}).
-									Disabled(true)
-								delBtn.Children(func() {
-									ui.Text(sysDelLabel).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText().Alpha(0.6)})
-								})
-							} else if deleteConfirmID == accVal.ID {
-								// 二次确认态
-								confirmPrompt := locale.T("setExtAgyDeleteConfirm")
-								if deleteBoundInfo != "" {
-									confirmPrompt = deleteBoundInfo
-								}
-
-								ui.Text(confirmPrompt).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-
-								confirmDelLabel := locale.T("setExtConfirmDelete")
-								confirmBtn := ui.ButtonBase().Key("btn-del-confirm-" + accVal.ID).
-									Label(confirmDelLabel).
-									Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-										Space1, Space3), Background: ThemeDanger().Alpha(0.15)})
-								// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-								if confirmBtn.Hovered() {
-									// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-									confirmBtn.Background(ThemeDanger().Alpha(0.25))
-								}
-								// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-								if confirmBtn.Clicked() && client != nil {
-									st.mu.Lock()
-									st.agy.deleteBusyID = accVal.ID
-									st.agy.deleteConfirmID = ""
-									st.agy.deleteBoundInfo = ""
-									st.mu.Unlock()
-									st.invalidate()
-
-									go func(id string) {
-										err := client.AgyRemove(id)
-										st.mu.Lock()
-										st.agy.deleteBusyID = ""
-										if st.agy.deleteErr == nil {
-											st.agy.deleteErr = make(map[string]string)
-										}
-										if err != nil {
-											st.agy.deleteErr[id] = err.Error()
-										} else {
-											delete(st.agy.deleteErr, id)
-										}
-										st.mu.Unlock()
-
-										if err == nil {
-											st.loadAgy(false)
-											st.loadProviderRows()
-											refreshCustomEndpointProviders(st, client)
-										} else {
-											st.invalidate()
-										}
-									}(accVal.ID)
-								}
-								confirmBtn.Children(func() {
-									ui.Text(confirmDelLabel).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-								})
-
-								cancelLabel := locale.T("commonCancel")
-								cancelBtn := ui.ButtonBase().Key(accKey + "-btn-del-cancel").
-									Label(cancelLabel).
-									Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-										Space1, Space3)})
-								// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-								if cancelBtn.Hovered() {
-									// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-									cancelBtn.Background(ThemeHover())
-								}
-								// TODO(mygo 1.0): this handler changes st.agy.deleteConfirmID, st.agy.deleteBoundInfo, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-								cancelBtn.OnClick(func() {
-									st.mu.Lock()
-									st.agy.deleteConfirmID = ""
-									st.agy.deleteBoundInfo = ""
-									st.mu.Unlock()
-									st.invalidate()
-								})
-								cancelBtn.Children(func() {
-									ui.Text(cancelLabel).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-								})
-							} else if deleteBusyID == accVal.ID {
-								ui.Text(locale.T("setExtDeleting")).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-							} else {
-								// 正常删除按钮
-								delBtn := ui.ButtonBase().Key("btn-del-" + accVal.ID).
-									Label(locale.T("setExtAgyDeleteAccountA11y", "name", displayName)).
-									Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-										Space1, Space3)})
-								// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-								if delBtn.Hovered() {
-									// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-									delBtn.Background(ThemeHover())
-								}
-								// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-								if delBtn.Clicked() && client != nil {
-									bound := client.AgyBoundConversations(accVal.ID)
-									prompt := locale.T("setExtAgyDeleteConfirm")
-									if len(bound) > 0 {
-										prompt = locale.T("setExtAgyDeleteConfirmBound", "count", len(bound))
-									}
-
-									st.mu.Lock()
-									st.agy.deleteConfirmID = accVal.ID
-									st.agy.deleteBoundInfo = prompt
-									if st.agy.deleteErr != nil {
-										delete(st.agy.deleteErr, accVal.ID)
-									}
-									st.mu.Unlock()
-									st.invalidate()
-								}
-								delBtn.Children(func() {
-									ui.Text(locale.T("commonDelete")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-								})
-							}
-						})
-
-					// 行级错误显示
-					if errStr, ok := deleteErr[accVal.ID]; ok && errStr != "" {
-						ui.Text(locale.T("setExtDeleteFailedColon", "err", errStr)).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-					}
-					if errStr, ok := rowErr[accVal.ID]; ok && errStr != "" {
-						ui.Text(errStr).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-					}
-				})
-		}
+						if errStr, ok := deleteErr[accVal.ID]; ok && errStr != "" {
+							ui.Text(locale.T("setExtDeleteFailedColon", "err", errStr)).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+						}
+						if errStr, ok := rowErr[accVal.ID]; ok && errStr != "" {
+							ui.Text(errStr).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+						}
+					})
+			}
+		})
 	})
 
 	// 2. 登录与添加账号区
@@ -837,11 +801,19 @@ var agyLoginSection = settingsSection{
 
 // renderAgyBrowserLoginBody 画浏览器一键登录块：发起与取消按钮及错误原文。
 func renderAgyBrowserLoginBody(st *SettingsState) {
-	st.mu.Lock()
-	busy := st.agy.loginBrowserBusy
-	loginErr := st.agy.loginBrowserErr
-	st.mu.Unlock()
 	client := st.agyClient()
+	isBusy := func() bool {
+		st.track()
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.agy.loginBrowserBusy
+	}
+	errFn := func() string {
+		st.track()
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.agy.loginBrowserErr
+	}
 
 	ui.Column().Key("col-agy-browser-login").
 		Style(ui.Style{Gap: Space3, Width: style.Fill}).
@@ -850,43 +822,39 @@ func renderAgyBrowserLoginBody(st *SettingsState) {
 				Style(ui.Style{Gap: Space3, Align: style.Center}).
 				Children(func() {
 					browserLoginLabel := locale.T("setExtAgyBrowserLogin")
+					btnText := func() string {
+						if isBusy() {
+							return locale.T("setExtAgyWaitingBrowserLogin")
+						}
+						return browserLoginLabel
+					}
 					startBtn := ui.ButtonBase().Key("agy-btn-browser-start").
 						Label(browserLoginLabel).
-						Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-							Space2, Space4), Background: ThemeAccent().Alpha(0.12)})
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-					if busy {
-						startBtn.Disabled(true)
-					} else if startBtn.Hovered() {
-						// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						startBtn.Background(ThemeAccent().Alpha(0.20))
-					}
-					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-					if startBtn.Clicked() && !busy && client != nil {
-						st.startBrowserLogin("")
-					}
-					startBtn.Children(func() {
-						btnText := browserLoginLabel
-						if busy {
-							btnText = locale.T("setExtAgyWaitingBrowserLogin")
+						Disabled(isBusy).
+						Style(func() ui.Style {
+							s := ui.Style{Radius: RadiusSM, Padding: style.Pad(Space2, Space4), Background: ThemeAccent().Alpha(0.12)}
+							if !isBusy() {
+								s.Hover = &ui.Style{Background: ThemeAccent().Alpha(0.20)}
+							}
+							return s
+						})
+					startBtn.OnClick(func() {
+						if !isBusy() && client != nil {
+							st.startBrowserLogin("")
 						}
+					})
+					startBtn.Children(func() {
 						ui.Text(btnText).
-							Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemeAccent()})
+							Style(func() ui.Style {
+								return ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemeAccent()}
+							})
 					})
 
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if busy {
+					ui.Show(isBusy, func() {
 						cancelLabel := locale.T("commonCancel")
 						cancelBtn := ui.ButtonBase().Key("agy-btn-browser-cancel").
 							Label(cancelLabel).
-							Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-								Space2, Space4)})
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-						if cancelBtn.Hovered() {
-							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							cancelBtn.Background(ThemeHover())
-						}
-						// TODO(mygo 1.0): this handler changes st.agy.loginCancel, st.agy.loginBrowserBusy, st.agy.loginBrowserErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+							Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(Space2, Space4), Hover: &ui.Style{Background: ThemeHover()}})
 						cancelBtn.OnClick(func() {
 							st.mu.Lock()
 							cancel := st.agy.loginCancel
@@ -903,14 +871,13 @@ func renderAgyBrowserLoginBody(st *SettingsState) {
 							ui.Text(cancelLabel).
 								Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
 						})
-					}
+					})
 				})
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if loginErr != "" {
-				ui.Text(loginErr).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-			}
+			ui.Show(func() bool { return errFn() != "" }, func() {
+				ui.Text(errFn).
+					Style(func() ui.Style { return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()} })
+			})
 		})
 }
 
@@ -919,14 +886,18 @@ const agyClipboardNoticeDuration = 2 * time.Second
 
 // renderAgyCopyButton 画复制按钮：把 text 写进剪贴板，短暂显示「已复制」作为反馈。
 func renderAgyCopyButton(st *SettingsState, key, text, label string) {
-	copied := agyClipboardCopied(st, key)
-	shown := label
-	if copied {
-		shown = locale.T("commonCopied")
-	}
-	CopyButton(CopyButtonProps{
-		Key: "agy-btn-copy-" + key, Label: label, Text: shown, Mode: CopyText, Copied: copied,
-		Value: func() string { return text }, OnCopy: func() { st.markAgyClipboardCopied(key) },
+	ui.Dynamic(func() {
+		st.track()
+		copied := agyClipboardCopied(st, key)
+		shown := label
+		if copied {
+			shown = locale.T("commonCopied")
+		}
+		CopyButton(CopyButtonProps{
+			Key: "agy-btn-copy-" + key, Label: label, Text: shown, Mode: CopyText,
+			Copied: func() bool { st.track(); return agyClipboardCopied(st, key) },
+			Value:  func() string { return text }, OnCopy: func() { st.markAgyClipboardCopied(key) },
+		})
 	})
 }
 
@@ -1015,13 +986,6 @@ func agyRoutingStatus(st *SettingsState, _ bool) string {
 
 // renderAgyStrategyBody 画调度策略选择器与当前策略的取舍说明。
 func renderAgyStrategyBody(st *SettingsState) {
-	st.mu.Lock()
-	strategyStr := string(st.agy.routing.Strategy)
-	disabled := !st.agy.routingLoaded || st.agy.routingBusy
-	st.mu.Unlock()
-	if strategyStr == "" {
-		strategyStr = string(multiaccount.StrategySmart)
-	}
 	stratOptions := []visualPickerOption{
 		{value: string(multiaccount.StrategySmart), label: locale.T("setExtAgyStratSmart"), icon: IconBrain()},
 		{value: string(multiaccount.StrategyOrder), label: locale.T("setExtAgyStratOrder"), icon: IconListOrdered()},
@@ -1033,9 +997,19 @@ func renderAgyStrategyBody(st *SettingsState) {
 	ui.Column().Key("agy-strategy-control").
 		Style(ui.Style{Width: style.Fill, Gap: Space4}).
 		Children(func() {
-			renderVisualPicker("picker-agy-strategy", &strategyStr, stratOptions, disabled, func(val string) {
-				st.updateAgyRouting(func(cfg *multiaccount.Config) {
-					cfg.Strategy = multiaccount.Strategy(val)
+			ui.Dynamic(func() {
+				st.track()
+				st.mu.Lock()
+				strategyStr := string(st.agy.routing.Strategy)
+				disabled := !st.agy.routingLoaded || st.agy.routingBusy
+				st.mu.Unlock()
+				if strategyStr == "" {
+					strategyStr = string(multiaccount.StrategySmart)
+				}
+				renderVisualPicker("picker-agy-strategy", &strategyStr, stratOptions, disabled, func(val string) {
+					st.updateAgyRouting(func(cfg *multiaccount.Config) {
+						cfg.Strategy = multiaccount.Strategy(val)
+					})
 				})
 			})
 		})
@@ -1043,13 +1017,6 @@ func renderAgyStrategyBody(st *SettingsState) {
 
 // renderAgyAffinityBody 画会话保持模式选择器。
 func renderAgyAffinityBody(st *SettingsState) {
-	st.mu.Lock()
-	affStr := string(st.agy.routing.Affinity)
-	disabled := !st.agy.routingLoaded || st.agy.routingBusy
-	st.mu.Unlock()
-	if affStr == "" {
-		affStr = string(multiaccount.AffinitySession)
-	}
 	affOptions := []visualPickerOption{
 		{value: string(multiaccount.AffinitySession), label: locale.T("setExtAgyAffSession"), icon: IconMagnet()},
 		{value: string(multiaccount.AffinityTurn), label: locale.T("setExtAgyAffTurn"), icon: IconShuffle()},
@@ -1058,9 +1025,19 @@ func renderAgyAffinityBody(st *SettingsState) {
 	ui.Column().Key("agy-affinity-control").
 		Style(ui.Style{Width: style.Fill, Gap: Space4}).
 		Children(func() {
-			renderVisualPicker("picker-agy-affinity", &affStr, affOptions, disabled, func(val string) {
-				st.updateAgyRouting(func(cfg *multiaccount.Config) {
-					cfg.Affinity = multiaccount.Affinity(val)
+			ui.Dynamic(func() {
+				st.track()
+				st.mu.Lock()
+				affStr := string(st.agy.routing.Affinity)
+				disabled := !st.agy.routingLoaded || st.agy.routingBusy
+				st.mu.Unlock()
+				if affStr == "" {
+					affStr = string(multiaccount.AffinitySession)
+				}
+				renderVisualPicker("picker-agy-affinity", &affStr, affOptions, disabled, func(val string) {
+					st.updateAgyRouting(func(cfg *multiaccount.Config) {
+						cfg.Affinity = multiaccount.Affinity(val)
+					})
 				})
 			})
 		})
@@ -1235,126 +1212,131 @@ func registerAgyProviderSheetSections() {
 
 // renderAgyTerminalLoginBody 画终端登录块：生成命令、复制命令、采纳登录与错误原文。
 func renderAgyTerminalLoginBody(st *SettingsState) {
-	st.mu.Lock()
-	terminalLoginID := st.agy.terminalLoginID
-	terminalLoginEnv := append([]string(nil), st.agy.terminalLoginEnv...)
-	terminalLoginArgs := append([]string(nil), st.agy.terminalLoginArgs...)
-	terminalLoginBusy := st.agy.terminalLoginBusy
-	terminalLoginErr := st.agy.terminalLoginErr
-	st.cfgMu.Lock()
-	terminalBinary := st.cfg.Providers.Agy.Bin
-	st.cfgMu.Unlock()
-	st.mu.Unlock()
 	client := st.agyClient()
 
-	ui.Column().Key("col-agy-terminal-login").
-		Style(ui.Style{Gap: Space3, Width: style.Fill}).
-		Children(func() {
-			termLoginLabel := locale.T("setExtAgyTerminalLogin")
-			startTermBtn := ui.ButtonBase().Key("agy-btn-terminal-start").
-				Label(termLoginLabel).
-				Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-					Space2, Space4), Background: ThemeHover()})
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			if terminalLoginBusy {
-				startTermBtn.Disabled(true)
-			} else if startTermBtn.Hovered() {
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				startTermBtn.Background(ThemeOverlay(0.12))
-			}
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if startTermBtn.Clicked() && client != nil {
-				id, env, args, err := client.AgyTerminalLogin()
-				st.mu.Lock()
-				if err != nil {
-					st.agy.terminalLoginErr = err.Error()
-				} else {
-					st.agy.terminalLoginErr = ""
-					st.agy.terminalLoginID = id
-					st.agy.terminalLoginEnv = env
-					st.agy.terminalLoginArgs = args
-				}
-				st.mu.Unlock()
-				st.invalidate()
-			}
-			startTermBtn.Children(func() {
-				ui.Text(termLoginLabel).
-					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
-			})
+	ui.Dynamic(func() {
+		st.track()
+		st.mu.Lock()
+		terminalLoginID := st.agy.terminalLoginID
+		terminalLoginEnv := append([]string(nil), st.agy.terminalLoginEnv...)
+		terminalLoginArgs := append([]string(nil), st.agy.terminalLoginArgs...)
+		terminalLoginBusy := st.agy.terminalLoginBusy
+		terminalLoginErr := st.agy.terminalLoginErr
+		st.cfgMu.Lock()
+		terminalBinary := st.cfg.Providers.Agy.Bin
+		st.cfgMu.Unlock()
+		st.mu.Unlock()
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if terminalLoginID != "" {
-				fullCmd := agyTerminalCommand(terminalBinary, terminalLoginEnv, terminalLoginArgs)
+		ui.Column().Key("col-agy-terminal-login").
+			Style(ui.Style{Gap: Space3, Width: style.Fill}).
+			Children(func() {
+				termLoginLabel := locale.T("setExtAgyTerminalLogin")
+				startTermBtn := ui.ButtonBase().Key("agy-btn-terminal-start").
+					Label(termLoginLabel).
+					Disabled(terminalLoginBusy).
+					Style(func() ui.Style {
+						s := ui.Style{Radius: RadiusSM, Padding: style.Pad(Space2, Space4), Background: ThemeHover()}
+						if !terminalLoginBusy {
+							s.Hover = &ui.Style{Background: ThemeOverlay(0.12)}
+						}
+						return s
+					})
+				startTermBtn.OnClick(func() {
+					if client == nil {
+						return
+					}
+					id, env, args, err := client.AgyTerminalLogin()
+					st.mu.Lock()
+					if err != nil {
+						st.agy.terminalLoginErr = err.Error()
+					} else {
+						st.agy.terminalLoginErr = ""
+						st.agy.terminalLoginID = id
+						st.agy.terminalLoginEnv = env
+						st.agy.terminalLoginArgs = args
+					}
+					st.mu.Unlock()
+					st.invalidate()
+				})
+				startTermBtn.Children(func() {
+					ui.Text(termLoginLabel).
+						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+				})
 
-				ui.Column().Key("col-agy-terminal-cmd-box").
-					Style(ui.Style{Gap: Space2}).
-					Children(func() {
-						ui.Text(fullCmd).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+				if terminalLoginID != "" {
+					fullCmd := agyTerminalCommand(terminalBinary, terminalLoginEnv, terminalLoginArgs)
 
-						ui.Row().Key("row-agy-terminal-adopt").
-							Style(ui.Style{Align: style.Center, Gap: Space3}).
-							Children(func() {
-								renderAgyCopyButton(st, "terminal-cmd", fullCmd, locale.T("setExtCopyCommand"))
+					ui.Column().Key("col-agy-terminal-cmd-box").
+						Style(ui.Style{Gap: Space2}).
+						Children(func() {
+							ui.Text(fullCmd).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 
-								completeLoginLabel := locale.T("setExtAgyCompleteLogin")
-								adoptBtn := ui.ButtonBase().Key("agy-btn-terminal-adopt").
-									Label(completeLoginLabel).
-									Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-										Space2, Space4), Background: ThemeAccent().Alpha(0.12)})
-								// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-								if adoptBtn.Hovered() {
-									// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-									adoptBtn.Background(ThemeAccent().Alpha(0.20))
-								}
-								adoptBtn.Disabled(terminalLoginBusy)
-								// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-								if adoptBtn.Clicked() && !terminalLoginBusy && client != nil {
-									st.mu.Lock()
-									st.agy.terminalLoginBusy = true
-									st.mu.Unlock()
-									st.invalidate()
+							ui.Row().Key("row-agy-terminal-adopt").
+								Style(ui.Style{Align: style.Center, Gap: Space3}).
+								Children(func() {
+									renderAgyCopyButton(st, "terminal-cmd", fullCmd, locale.T("setExtCopyCommand"))
 
-									go func(tid string) {
-										acc, err := client.AgyAdoptTerminalLogin(context.Background(), tid)
-										st.mu.Lock()
-										st.agy.terminalLoginBusy = false
-										if err != nil {
-											st.agy.terminalLoginErr = err.Error()
-										} else {
-											st.agy.terminalLoginErr = ""
-											st.agy.terminalLoginID = ""
-											st.agy.terminalLoginEnv = nil
-											st.agy.terminalLoginArgs = nil
+									completeLoginLabel := locale.T("setExtAgyCompleteLogin")
+									adoptBtn := ui.ButtonBase().Key("agy-btn-terminal-adopt").
+										Label(completeLoginLabel).
+										Disabled(terminalLoginBusy).
+										Style(func() ui.Style {
+											s := ui.Style{Radius: RadiusSM, Padding: style.Pad(Space2, Space4), Background: ThemeAccent().Alpha(0.12)}
+											if !terminalLoginBusy {
+												s.Hover = &ui.Style{Background: ThemeAccent().Alpha(0.20)}
+											}
+											return s
+										})
+									adoptBtn.OnClick(func() {
+										if terminalLoginBusy || client == nil {
+											return
 										}
+										st.mu.Lock()
+										st.agy.terminalLoginBusy = true
 										st.mu.Unlock()
 										st.invalidate()
 
-										if err == nil {
-											st.noteAgyQuotaRefresh(acc.ID, client.AgyRefreshQuota(context.Background(), acc.ID))
-											st.loadAgy(false)
-											st.loadProviderRows()
-											refreshCustomEndpointProviders(st, client)
-										}
-									}(terminalLoginID)
-								}
-								adoptBtn.Children(func() {
-									ui.Text(completeLoginLabel).
-										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
+										go func(tid string) {
+											acc, err := client.AgyAdoptTerminalLogin(context.Background(), tid)
+											st.mu.Lock()
+											st.agy.terminalLoginBusy = false
+											if err != nil {
+												st.agy.terminalLoginErr = err.Error()
+											} else {
+												st.agy.terminalLoginErr = ""
+												st.agy.terminalLoginID = ""
+												st.agy.terminalLoginEnv = nil
+												st.agy.terminalLoginArgs = nil
+											}
+											st.mu.Unlock()
+											st.invalidate()
+
+											if err == nil {
+												st.noteAgyQuotaRefresh(acc.ID, client.AgyRefreshQuota(context.Background(), acc.ID))
+												st.loadAgy(false)
+												st.loadProviderRows()
+												refreshCustomEndpointProviders(st, client)
+											}
+										}(terminalLoginID)
+									})
+									adoptBtn.Children(func() {
+										ui.Text(completeLoginLabel).
+											Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
+									})
+
+									if terminalLoginBusy {
+										ui.Text(locale.T("setExtAgyVerifyingLogin")).
+											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+									}
 								})
+						})
+				}
 
-								if terminalLoginBusy {
-									ui.Text(locale.T("setExtAgyVerifyingLogin")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-								}
-							})
-					})
-			}
-
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if terminalLoginErr != "" {
-				ui.Text(terminalLoginErr).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-			}
-		})
+				if terminalLoginErr != "" {
+					ui.Text(terminalLoginErr).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				}
+			})
+	})
 }

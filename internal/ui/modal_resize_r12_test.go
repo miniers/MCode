@@ -11,9 +11,9 @@ func TestKanbanModal_Resize(t *testing.T) {
 	t.Cleanup(s.close)
 	ks := getKanbanState(s)
 	ks.showNewTask = true
-	modalDragMu.Lock()
-	modalDragOffsets[modalDragKanbanNewTask] = &modalDragOffset{rw: 600, rh: 500}
-	modalDragMu.Unlock()
+	st := modalDragStateFor(modalDragKanbanNewTask)
+	st.rw.Set(600)
+	st.rh.Set(500)
 	t.Cleanup(func() { modalDragReset(modalDragKanbanNewTask) })
 	tt := ui.NewTester(func() { renderKanbanNewTaskSheet(s) }, 1200, 1000)
 	tt.Frame()
@@ -29,7 +29,7 @@ func TestKanbanModal_Resize(t *testing.T) {
 func TestContextAndMemoryDialogs_Resize(t *testing.T) {
 	for _, tc := range []struct {
 		name, key, label string
-		render           func(*ui.Context, *chatState)
+		render           func(*chatState)
 		open             func(*chatState)
 	}{
 		{"context", modalDragContextPanel, "context-modal-card", renderContextModal, func(s *chatState) { getContextPanelState(s).open = true }},
@@ -39,9 +39,9 @@ func TestContextAndMemoryDialogs_Resize(t *testing.T) {
 			s := newChatState(NewFakeClient())
 			t.Cleanup(s.close)
 			tc.open(s)
-			modalDragMu.Lock()
-			modalDragOffsets[tc.key] = &modalDragOffset{rw: 700, rh: 650}
-			modalDragMu.Unlock()
+			st := modalDragStateFor(tc.key)
+			st.rw.Set(700)
+			st.rh.Set(650)
 			t.Cleanup(func() { modalDragReset(tc.key) })
 			tt := ui.NewTester(func() { tc.render(s) }, 1200, 1000)
 			tt.Frame()

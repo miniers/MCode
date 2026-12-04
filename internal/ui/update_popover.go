@@ -77,60 +77,79 @@ func initWhatsNew(s *chatState, st *SettingsState, fs *sidebarFooterState) {
 	if show {
 		fs.whatsNewVersion = version
 		fs.whatsNewSection = section
-		fs.whatsNewOpen = true
+		if fs.whatsNewOpen == nil {
+			fs.whatsNewOpen = ui.NewSignal(false)
+		}
+		fs.whatsNewOpen.Set(true)
 	}
 }
 
 func renderUpdateCapsule(s *chatState, st *SettingsState, fs *sidebarFooterState, status AppUpdateStatus) {
-	btn := ui.ButtonBase().Key("sidebar-update-capsule").
-		Label(locale.T("miscNewVersionLabel", "version", status.Latest)).
-		Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(
-			Space1, Space2), Background: ThemeAccentSubtle()})
-	// TODO(mygo 1.0): this handler changes fs.updateOpen, fs.whatsNewOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-	btn.OnClick(func() {
-		fs.updateOpen = !fs.updateOpen
-		fs.whatsNewOpen = false
+	openSig := ui.NewSignal(fs.updateOpen)
+	ui.Watch(openSig.Get, func(v, prev bool) {
+		if v == prev {
+			return
+		}
+		fs.updateOpen = v
+		if v && fs.whatsNewOpen != nil {
+			fs.whatsNewOpen.Set(false)
+		}
 		s.invalidate()
 	})
-	progress := float32(1)
-	if !reduceMotion() {
-		if !fs.updateVisible {
-			// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-			btn.Jump("update-capsule-in", 0)
+	ui.Effect(func() {
+		s.track()
+		if openSig.Peek() != fs.updateOpen {
+			openSig.Set(fs.updateOpen)
 		}
-		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-		progress = btn.AnimateTo("update-capsule-in", 1, ui.Animation{Duration: animateDuration(DurBase), Ease: motionEaseStandard})
+	})
+
+	btnStyle := composerPressStyle(true).With(ui.Style{
+		Radius: RadiusSM, Padding: style.Pad(Space1, Space2), Background: ThemeAccentSubtle(),
+	})
+	if !fs.updateVisible {
+		btnStyle = btnStyle.With(motionTransition(
+			ui.Transition{Animation: ui.Animation{Duration: animateDuration(DurBase), Ease: motionEaseStandard}, Opacity: true, Pose: true},
+			&ui.Style{Pose: style.Pose{Y: motionRiseOffset, Scale: 0.95}, Opacity: style.Frac(0)},
+			nil,
+		))
 	}
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-	// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	btn.Scale((0.95+0.05*progress)*scale, (0.95+0.05*progress)*scale).Translate(0, (1-progress)*motionRiseOffset).Opacity(progress).Children(func() {
+	btn := ui.ButtonBase().Key("sidebar-update-capsule").
+		Label(locale.T("miscNewVersionLabel", "version", status.Latest)).
+		Style(btnStyle).
+		OnClick(func() {
+			next := !openSig.Peek()
+			fs.updateOpen = next
+			if next && fs.whatsNewOpen != nil {
+				fs.whatsNewOpen.Set(false)
+			}
+			openSig.Set(next)
+			s.invalidate()
+		})
+	btn.Children(func() {
 		ui.Text(status.Latest).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
 	})
-	// TODO(mygo 1.0): appPopoverAbove no longer takes a context: give the key to the element it makes with .Key
-	appPopoverAbove(btn, &fs.updateOpen, nil, func() {
-		notes := ""
-		if client, ok := s.client.(appUpdateNotesClient); ok {
-			notes = client.UpdateNotes()
-		}
-		renderUpdatePopover(s, st, "MCode "+status.Latest, notes, &status)
+	appPopoverAbove(btn, openSig, nil, func() {
+		ui.Dynamic(func() {
+			s.track()
+			notes := ""
+			if client, ok := s.client.(appUpdateNotesClient); ok {
+				notes = client.UpdateNotes()
+			}
+			renderUpdatePopover(s, st, "MCode "+status.Latest, notes, &status)
+		})
 	})
 }
 
 func renderUpdatePopover(s *chatState, st *SettingsState, title, notes string, status *AppUpdateStatus) {
-	c := ui.Current()
 	popoverCard(ui.Column().Key("update-popover-card")).
 		Style(ui.Style{Width: 360, MaxWidth: 360, Padding: style.Pad(
 
 			Space4), Gap: Space3}).
 		Children(func() {
 			ui.Text(title).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText()})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if strings.TrimSpace(notes) != "" {
 				ui.ScrollView().Key("update-popover-notes").Style(ui.Style{Width: style.Fill, MaxHeight: 320}).Children(func() {
-					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-					markdown.View(c.Key("update-popover-markdown"), notes, swarmReportMarkdownOptions(s, TypeBody))
+					markdown.View(notes, swarmReportMarkdownOptions(s, TypeBody)).Key("update-popover-markdown")
 				})
 			}
 			if status == nil {
@@ -139,7 +158,6 @@ func renderUpdatePopover(s *chatState, st *SettingsState, title, notes string, s
 			globalAboutState.mu.Lock()
 			installing, progress, errMsg := globalAboutState.installing, globalAboutState.progress, globalAboutState.errMsg
 			globalAboutState.mu.Unlock()
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if errMsg != "" {
 				ui.Text(errMsg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 			}
@@ -148,7 +166,14 @@ func renderUpdatePopover(s *chatState, st *SettingsState, title, notes string, s
 				text = fmt.Sprintf("%.0f%%", progress*100)
 			}
 			Button(ButtonOpts{
-				Key: "update-popover-action", Text: text, Variant: ButtonPrimary, Size: ControlSM, Disabled: installing,
+				Key: "update-popover-action", Text: text, Variant: ButtonPrimary, Size: ControlSM,
+				Disabled: func() bool {
+					s.track()
+					globalAboutState.mu.Lock()
+					inst := globalAboutState.installing
+					globalAboutState.mu.Unlock()
+					return inst
+				},
 				OnClick: func() {
 					if status.Installable {
 						if installer, ok := s.client.(appUpdateInstallClient); ok {

@@ -200,7 +200,7 @@ func previewBindPageCallbacks(s *chatState, token previewPageToken, page preview
 		}
 		captureConsole := previewConsoleCaptureEnabled(s)
 		view := swarmStateViewFor(s)
-		reduced := appReduceMotion.Load()
+		reduced := reduceMotionPeek()
 		back, forward := browserPageHistory(page)
 		previewMu.Lock()
 		st := previewStateForTokenLocked(s, token)

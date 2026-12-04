@@ -251,7 +251,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 				}
 				waitFor(t, tt, func() bool { return selectedThreadIDOf(state) == "other-1" })
 			}
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			if !reduced {
 				tt.Advance(DurSlow + 200*time.Millisecond)
 			}
@@ -275,10 +275,10 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 			waitFor(t, tt, func() bool { return selectedThreadIDOf(state) == "lead-1" })
 			SetBeeFolded("lead-1", false)
 			tt.Frame()
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			tt.Advance(DurSlow + 200*time.Millisecond)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatalf("展开过渡结束后不应持续请求下一帧")
 			}
 			if tt.HasText("2 个子代理") {
@@ -295,7 +295,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 				t.Fatalf("点击子代理 Aspen 失败: %v", err)
 			}
 			waitFor(t, tt, func() bool { return selectedThreadIDOf(state) == "bee-1" })
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			tt.Frame()
 			if _, ok := tt.Find("Birch"); !ok {
 				t.Fatalf("选中 Aspen 后 Birch 仍应保持可见，texts: %q", tt.Texts())
@@ -309,10 +309,10 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 			if err := tt.Click("收起子会话"); err != nil {
 				t.Fatalf("点击「收起子会话」失败: %v", err)
 			}
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			tt.Advance(DurSlow + 200*time.Millisecond)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatalf("折叠过渡结束后不应持续请求下一帧")
 			}
 			if _, ok := tt.Find("+1"); !ok {
@@ -328,10 +328,10 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 			if err := tt.Click("+1"); err != nil {
 				t.Fatalf("点击「+1」展开失败: %v", err)
 			}
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			tt.Advance(DurSlow + 200*time.Millisecond)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatalf("重新展开过渡结束后不应持续请求下一帧")
 			}
 			if _, ok := tt.Find("Aspen"); !ok {
@@ -346,10 +346,10 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 				t.Fatalf("切换到另一个主会话失败: %v", err)
 			}
 			waitFor(t, tt, func() bool { return selectedThreadIDOf(state) == "other-1" })
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			tt.Advance(DurSlow + 200*time.Millisecond)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatalf("切换会话收起过渡结束后不应持续请求下一帧")
 			}
 			if tt.HasText("2 个子代理") {
@@ -401,7 +401,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 		tt.Frame()
 		tt.Advance(DurBase + 50*time.Millisecond)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("ReduceMotion 下展开头像条不应请求下一帧")
 		}
 		if _, ok := tt.Find("Aspen"); !ok {
@@ -411,7 +411,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 		ToggleBeeFold("lead-1")
 		state.invalidate()
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("ReduceMotion 下折叠头像条不应请求下一帧")
 		}
 		if _, ok := tt.Find("+1"); !ok {
@@ -421,7 +421,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 		ToggleBeeFold("lead-1")
 		state.invalidate()
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("ReduceMotion 下重新展开头像条不应请求下一帧")
 		}
 		if _, ok := tt.Find("Aspen"); !ok {
@@ -430,7 +430,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 
 		state.selectThreadState("other-1", true, nil)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("ReduceMotion 下切走隐藏头像条不应请求下一帧")
 		}
 		if _, ok := tt.Find("Aspen"); ok || tt.HasText("2 个子代理") {
@@ -545,20 +545,20 @@ func TestSidebarBeeSubRowExpandAnimationSettles(t *testing.T) {
 		}
 		waitFor(t, tt, func() bool { return selectedThreadIDOf(state) == "lead-1" })
 	}
-	tt.Move(0, 0)
+	tt.MoveTo(ui.Point{X: 0, Y: 0})
 	tt.Advance(DurSlow + 200*time.Millisecond)
 	tt.Frame()
 
 	if err := tt.Click("+2"); err != nil {
 		t.Fatalf("点击「+2」展开失败: %v", err)
 	}
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatalf("开启展开动效后首帧应仍在过渡中")
 	}
 
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("展开动画结束后不应再请求下一帧")
 	}
 	if IsBeeFolded("lead-1") {

@@ -394,7 +394,7 @@ func TestRootCreateThreadForProject(t *testing.T) {
 	if !ok {
 		t.Fatalf("element for '项目Beta' not found")
 	}
-	tt.ClickAt(SidebarDefaultWidth-ListInset-RowHorizontalPadding-11, betaBox.Y+betaBox.H/2)
+	tt.ClickAt(ui.Point{X: SidebarDefaultWidth - ListInset - RowHorizontalPadding - 11, Y: betaBox.Y + betaBox.H/2})
 
 	waitFor(t, tt, func() bool { return pendingProject() == "p2" })
 
@@ -645,7 +645,7 @@ func TestRootSidebarSlideAnimation(t *testing.T) {
 	// 推进到动画结束：不再渲染侧边栏且不再请求下一帧
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("折叠动画结束后不应继续请求下一帧")
 	}
 	if p := sidebarVisibleProgress(state); p > 0.02 {
@@ -666,7 +666,7 @@ func TestRootSidebarSlideAnimation(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyB)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("展开动画结束后不应继续请求下一帧")
 	}
 	if p := sidebarVisibleProgress(state); p < 0.98 {
@@ -721,7 +721,7 @@ func TestRootSidebarSlideKeepsMainFullHeight(t *testing.T) {
 
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("折叠动画结束后不应继续请求下一帧")
 	}
 
@@ -733,7 +733,7 @@ func TestRootSidebarSlideKeepsMainFullHeight(t *testing.T) {
 
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("展开动画结束后不应继续请求下一帧")
 	}
 }
@@ -766,7 +766,7 @@ func TestRootSidebarToggleKeepsMainState(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyB)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("折叠动画结束后不应继续请求下一帧")
 	}
 
@@ -774,7 +774,7 @@ func TestRootSidebarToggleKeepsMainState(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyB)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("展开动画结束后不应继续请求下一帧")
 	}
 
@@ -815,12 +815,12 @@ func TestRootSidebarResizeHandle(t *testing.T) {
 
 	before := state.sidebarWidth
 	hx, hy := info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2
-	tt.Press(hx, hy)
-	tt.Move(hx+40, hy)
-	tt.Release(hx+40, hy)
+	tt.Press(ui.Point{X: hx, Y: hy}, 0)
+	tt.MoveTo(ui.Point{X: hx + 40, Y: hy})
+	tt.Release(ui.Point{X: hx + 40, Y: hy})
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("拖拽结束后不应继续请求下一帧")
 	}
 
@@ -836,7 +836,7 @@ func TestRootSidebarResizeHandle(t *testing.T) {
 	tt.Key(0, ui.KeyRight)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatalf("键盘调宽后不应继续请求下一帧")
 	}
 	wantAfterKey := clampSidebarWidthForWindow(1000, afterDrag+sidePaneHandleStep)

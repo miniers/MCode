@@ -81,19 +81,17 @@ func splitPlanDetails(plan string) (summary, details string) {
 
 // renderPlanMarkdown 渲染计划正文；maxHeight > 0 时放进限高滚动区，否则整篇铺开。
 func renderPlanMarkdown(s *chatState, key, plan string, maxHeight float32) {
-	c := ui.Current()
 	if plan == "" {
 		return
 	}
 	summary, details := splitPlanDetails(plan)
 	renderBody := func() {
 		if details == "" {
-			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			markdown.View(c.Key(key+"-md"), plan, &s.mdStaticOpts)
+			markdown.View(plan, &s.mdStaticOpts).Key(key + "-md")
 			return
 		}
 		if summary != "" {
-			markdown.View(c.Key(key+"-md"), summary, &s.mdStaticOpts)
+			markdown.View(summary, &s.mdStaticOpts).Key(key + "-md")
 		}
 		s.mu.Lock()
 		open := s.planDetailsOpen[key]
@@ -106,7 +104,7 @@ func renderPlanMarkdown(s *chatState, key, plan string, maxHeight float32) {
 			s.planDetailsOpen[key] = next
 			s.mu.Unlock()
 		}, func() {
-			markdown.View(c.Key(key+"-details-md"), details, &s.mdStaticOpts)
+			markdown.View(details, &s.mdStaticOpts).Key(key + "-details-md")
 		})
 	}
 	if maxHeight <= 0 {

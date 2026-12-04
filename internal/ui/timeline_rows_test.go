@@ -299,13 +299,7 @@ func TestTimelineRows_FollowAnimationAndOffsetConfig(t *testing.T) {
 		t.Fatalf("未能取得 Root 使用的 chatState")
 	}
 
-	if s.chatListState.FollowAnimation != nil {
-		t.Fatalf("FollowAnimation should be nil to prevent glideToEnd jumping on newline/expand")
-	}
-	if s.chatListState.KeepOffset {
-		t.Fatalf("KeepOffset should be false to allow anchorKey tracking")
-	}
-	if !s.chatListState.FollowEnd {
+	if !s.chatList.FollowEnd() {
 		t.Fatalf("FollowEnd should be true for chat log following")
 	}
 }
@@ -338,7 +332,7 @@ func hoverText(t *testing.T, tt *ui.Tester, text string) {
 	if !ok {
 		t.Fatalf("no element shows %q", text)
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	for i := 0; i < 3; i++ {
 		tt.Frame()
 	}
@@ -352,7 +346,7 @@ func TestTimelineRows_ScrollUpStopsFollowing(t *testing.T) {
 	}
 	tt := newTimelineTester(t, msgs, "消息-79")
 
-	tt.Scroll(600, 300, 0, -3000)
+	tt.Scroll(ui.Point{X: 600, Y: 300}, 0, -3000)
 	for i := 0; i < 5; i++ {
 		tt.Frame()
 	}
@@ -367,7 +361,7 @@ func TestTimelineRows_ScrollUpStopsFollowing(t *testing.T) {
 	}
 
 	// 滚回底部后恢复跟随
-	tt.Scroll(600, 300, 0, 100000)
+	tt.Scroll(ui.Point{X: 600, Y: 300}, 0, 100000)
 	for i := 0; i < 5; i++ {
 		tt.Frame()
 	}

@@ -348,7 +348,7 @@ func TestGitPRCreateDialogInAppPushedCreatesAndOpensPR(t *testing.T) {
 	}
 	gitPaneWait(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.creating && d.createdNumber == 129 })
 	tt.Advance(DurSlow)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("成功态切换动画结束后不应继续排帧")
 	}
 
@@ -480,7 +480,7 @@ func TestGitPRCreateDialogInAppSwitchBaseBranch(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if _, ok := tt.Access("origin/develop"); ok {
+	if _, ok := tt.AccessNamed("origin/develop"); ok {
 		t.Fatal("基分支列表不应包含远端跟踪分支")
 	}
 	if err := tt.Click("develop"); err != nil {
@@ -605,7 +605,7 @@ func TestGitPRCreateDialogInAppAIGenerateEmptyDisableAndReduceMotion(t *testing.
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Advance(DurSheet)
 
-	if node, ok := tt.Access("创建"); !ok || !node.Disabled {
+	if node, ok := tt.AccessNamed("创建"); !ok || !node.Disabled {
 		t.Fatalf("标题为空时创建按钮应禁用: %+v, ok=%v", node, ok)
 	}
 	if !tt.HasText("master") {
@@ -618,7 +618,7 @@ func TestGitPRCreateDialogInAppAIGenerateEmptyDisableAndReduceMotion(t *testing.
 	}
 	gitPaneWait(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.generating && d.title == "feat: AI 重生成" })
 	tt.Frame()
-	if node, ok := tt.Access("创建"); !ok || node.Disabled {
+	if node, ok := tt.AccessNamed("创建"); !ok || node.Disabled {
 		t.Fatalf("生成标题后创建按钮应启用: %+v, ok=%v", node, ok)
 	}
 	if err := tt.Click("创建"); err != nil {
@@ -626,7 +626,7 @@ func TestGitPRCreateDialogInAppAIGenerateEmptyDisableAndReduceMotion(t *testing.
 	}
 	gitPaneWait(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return !d.creating && d.createdURL != "" })
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("ReduceMotion 开启时成功态切换不应继续排帧")
 	}
 	if !tt.HasText("已创建") || tt.HasText("#") {

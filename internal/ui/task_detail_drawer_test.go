@@ -33,9 +33,9 @@ func TestTaskDetailDrawerSplitAndSheet(t *testing.T) {
 			t.Fatal("找不到详情分隔手柄")
 		}
 		x, y := r.X+r.W/2, r.Y+r.H/2
-		tt.Press(x, y)
-		tt.Move(x-40, y)
-		tt.Release(x-40, y)
+		tt.PressButton(ui.Point{X: x, Y: y}, 0, 1)
+		tt.MoveTo(ui.Point{X: x - 40, Y: y})
+		tt.ReleaseButton(ui.Point{X: x - 40, Y: y}, 0)
 		if width != 520 || committed != 520 {
 			t.Fatalf("拖拽后宽度异常: width=%v committed=%v", width, committed)
 		}
@@ -68,7 +68,7 @@ func TestTaskDetailDrawerSplitAndSheet(t *testing.T) {
 		if closed != 1 {
 			t.Fatalf("按 Esc 应触发 OnClose 一次，实际 %d", closed)
 		}
-		tt.ClickAt(4, 4)
+		tt.ClickAt(ui.Point{X: 4, Y: 4})
 		if closed != 2 {
 			t.Fatalf("点击遮罩背景应触发 OnClose，实际 %d", closed)
 		}

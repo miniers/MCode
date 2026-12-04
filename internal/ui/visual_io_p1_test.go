@@ -224,9 +224,7 @@ func TestVisualIOP1OpenInAndDownloadsNoSyncIOInRender(t *testing.T) {
 
 		s := newChatState(NewFakeClient())
 		tt := ui.NewTester(func() {
-			c := ui.Current()
-			// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-			s.setUIServices(c.Services())
+			s.bindUIContext(ui.Current())
 			renderDownloadsPanel(s, nil)
 		}, 400, 400)
 

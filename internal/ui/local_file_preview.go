@@ -91,7 +91,6 @@ func localFilePreviewPath(dest string) (string, localPreviewKind) {
 func localFileLinkPreview(dest string) func(tip ui.Element) {
 	path, kind := localFilePreviewPath(dest)
 	first, last := localFileLinkLineRange(dest)
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch kind {
 	case localPreviewImage:
 		return func(tip ui.Element) {
@@ -102,7 +101,7 @@ func localFileLinkPreview(dest string) func(tip ui.Element) {
 				return
 			}
 			card.Children(func() {
-				ui.Image(entry.src).
+				ui.Image(func() ui.ImageSource { return entry.src }).
 					Style(ui.Style{MaxWidth: s.Px(localPreviewThumbWidth), Radius: RadiusXS})
 			})
 		}
@@ -122,12 +121,11 @@ func localFileLinkPreview(dest string) func(tip ui.Element) {
 			card.Children(func() {
 				ui.Column().Style(ui.Style{Gap: Space0}).Children(func() {
 					for i, line := range lines {
-						row := ui.Row().Style(ui.Style{Width: s.Fill})
+						rowStyle := ui.Style{Width: s.Fill}
 						if first > 0 && start+i >= first && start+i <= last {
-							// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							row.Background(ThemeAccentSubtle())
+							rowStyle.Background = ThemeAccentSubtle()
 						}
-						row.Children(func() {
+						ui.Row().Style(rowStyle).Children(func() {
 							// 按字符截到 72 仍可能比卡片宽（中文与 ASCII 宽度不同），
 							// SingleLine 在布局宽度处再截一次并补省略号。
 							ui.Text(line).
@@ -143,13 +141,16 @@ func localFileLinkPreview(dest string) func(tip ui.Element) {
 
 // localPreviewCard 给 TooltipBase 交来的卡片加上统一的底色、描边与内边距。
 func localPreviewCard(tip ui.Element) ui.Element {
-	card := tip.MaxWidth(localPreviewMaxWidth).
-		Padding(Space2).
-		Gap(Space2).
-		Radius(RadiusSM).
-		Background(ThemeSurfacePopover()).
-		Border(Hairline, ThemeBorder())
-	return applyElevation(card, ElevPopover)
+	return tip.Style(ui.Style{
+		MaxWidth:    s.Px(localPreviewMaxWidth),
+		Padding:     s.Pad(Space2),
+		Gap:         Space2,
+		Radius:      RadiusSM,
+		Background:  ThemeSurfacePopover(),
+		BorderWidth: Hairline,
+		BorderColor: ThemeBorder(),
+		Shadows:     elevationShadows(ElevPopover),
+	})
 }
 
 // localPreviewPathText 渲染悬停卡片中的完整路径。

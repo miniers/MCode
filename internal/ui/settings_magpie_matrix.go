@@ -390,8 +390,17 @@ func retryMagpieMatrixAgent(st *SettingsState, agent string) {
 // renderMagpieModelMatrix 画 Magpie 页的模型矩阵：搜索框、每个网关的模型家族与逐列勾选。
 func renderMagpieModelMatrix(st *SettingsState) {
 	st.mu.Lock()
-	query := &st.magpieMatrixSearch
+	initQuery := st.magpieMatrixSearch
 	st.mu.Unlock()
+	querySig := ui.NewSignal(initQuery)
+	ui.Watch(querySig.Get, func(v, prev string) {
+		if v == prev {
+			return
+		}
+		st.mu.Lock()
+		st.magpieMatrixSearch = v
+		st.mu.Unlock()
+	})
 
 	agents := magpieInstalledAgents(st)
 	for _, agent := range agents {
@@ -400,141 +409,122 @@ func renderMagpieModelMatrix(st *SettingsState) {
 	ui.Column().Key("magpie-model-matrix").Style(ui.Style{Width: s.Fill, Gap: Space2, Padding: s.Pad(Space0, Space0, Space3, Space0)}).Children(func() {
 		ui.Row().Key("magpie-matrix-search").Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space2, Padding: s.Pad(Space2, Space3)}).Children(func() {
 			// 复用供应商页的搜索框，避免在 settings_controls.go 之外直接调用 ui.TextInput。
-			renderProviderModelSearchBox(st, "magpie-matrix", query).Style(ui.Style{Grow: 1})
+			renderProviderModelSearchBox(st, "magpie-matrix", querySig)
 		})
-		loadErrs := make(map[string]string, len(agents))
-		matrixErrs := make(map[string]string, len(agents))
-		allLoaded := true
-		anyLoading := false
-		for _, agent := range agents {
-			st.mu.Lock()
-			state := st.agentMagpieFor(agent)
-			loading, loaded, loadErr := state.loading, state.loaded, state.err
-			if agent == "pi" {
-				loading = st.piMagpie.loading
-				loaded = st.piMagpie.loaded
-				loadErr = st.piMagpie.err
+		ui.Dynamic(func() {
+			st.track()
+			q := querySig.Get()
+			curAgents := magpieInstalledAgents(st)
+			for _, agent := range curAgents {
+				ensureAgentMagpieLoaded(st, agent)
 			}
-			matrixErr := state.matrixErr
-			if state.loading || !state.loaded || state.err != "" {
-				allLoaded = false
-			}
-			st.mu.Unlock()
-			if loading || !loaded {
-				allLoaded = false
-			}
-			if !loaded {
-				anyLoading = true
-			}
-			if loadErr != "" {
-				loadErrs[agent] = locale.T("setExtLoadFailed", "err", loadErr)
-			}
-			if matrixErr != "" {
-				matrixErrs[agent] = matrixErr
-			}
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if anyLoading {
-			ui.Text(locale.T("setExtLoadingEllipsis")).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: s.Pad(0,
-
-					settingsRowPadX, 0,
-
-					settingsRowPadX)})
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if lines := magpieMatrixErrorLines(agents, loadErrs); len(lines) > 0 {
-			ui.Row().Key("magpie-matrix-load-err").Style(ui.Style{Gap: Space2, Padding: s.Pad(0, settingsRowPadX, 0, settingsRowPadX)}).Children(func() {
-				ui.Column().Key("magpie-matrix-load-err-lines").Style(ui.Style{Gap: Space1}).Children(func() {
-					for _, line := range lines {
-						ui.Text(line).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
-					}
-				})
-				retryLabel := locale.T("commonRetry")
-				retry := ui.ButtonBase().Key("retry-magpie-matrix").Label(retryLabel)
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-				if retry.Clicked() {
-					for _, agent := range agents {
-						if loadErrs[agent] == "" {
-							continue
-						}
-						retryMagpieMatrixAgent(st, agent)
-					}
+			loadErrs := make(map[string]string, len(curAgents))
+			matrixErrs := make(map[string]string, len(curAgents))
+			allLoaded := true
+			anyLoading := false
+			for _, agent := range curAgents {
+				st.mu.Lock()
+				state := st.agentMagpieFor(agent)
+				loading, loaded, loadErr := state.loading, state.loaded, state.err
+				if agent == "pi" {
+					loading = st.piMagpie.loading
+					loaded = st.piMagpie.loaded
+					loadErr = st.piMagpie.err
 				}
-				retry.Children(func() {
-					ui.Text(retryLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
-				})
-			})
-		}
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for _, line := range magpieMatrixErrorLines(agents, matrixErrs) {
-			ui.Text(line).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: s.Pad(0,
-
-					settingsRowPadX, 0,
-
-					settingsRowPadX)})
-		}
-		ui.Row().Key("magpie-matrix-head").
-			Style(ui.Style{Width: s.Fill, Gap: Space2, Align: s.Center, Padding: s.Pad(
-
-				Space2, settingsRowPadX)}).
-			Children(func() {
-				ui.Text(locale.T("setExtModelCol")).
-					Style(ui.Style{Grow: 1, FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				for _, agent := range agents {
-					magpieMatrixCell("magpie-matrix-head-"+agent, func() {
-						ui.Text(magpieMatrixAgentTitle(agent)).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
+				matrixErr := state.matrixErr
+				if state.loading || !state.loaded || state.err != "" {
+					allLoaded = false
+				}
+				st.mu.Unlock()
+				if loading || !loaded {
+					allLoaded = false
+				}
+				if !loaded {
+					anyLoading = true
+				}
+				if loadErr != "" {
+					loadErrs[agent] = locale.T("setExtLoadFailed", "err", loadErr)
+				}
+				if matrixErr != "" {
+					matrixErrs[agent] = matrixErr
+				}
+			}
+			if anyLoading {
+				ui.Text(locale.T("setExtLoadingEllipsis")).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: s.Pad(0, settingsRowPadX, 0, settingsRowPadX)})
+			}
+			if lines := magpieMatrixErrorLines(curAgents, loadErrs); len(lines) > 0 {
+				ui.Row().Key("magpie-matrix-load-err").Style(ui.Style{Gap: Space2, Padding: s.Pad(0, settingsRowPadX, 0, settingsRowPadX)}).Children(func() {
+					ui.Column().Key("magpie-matrix-load-err-lines").Style(ui.Style{Gap: Space1}).Children(func() {
+						for _, line := range lines {
+							ui.Text(line).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+						}
 					})
-				}
-			})
-		renderSettingsDivider("magpie-matrix-head-divider")
-		gateways := magpieMatrixData(st, *query)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if len(gateways) == 0 {
-			if len(agents) > 0 && allLoaded && len(loadErrs) == 0 && strings.TrimSpace(*query) == "" {
-				ui.Text(locale.T("setExtMagpieMatrixEmpty")).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: s.Pad(0,
-
-						settingsRowPadX, 0,
-
-						settingsRowPadX)})
+					retryLabel := locale.T("commonRetry")
+					retry := ui.ButtonBase().Key("retry-magpie-matrix").Label(retryLabel)
+					retry.OnClick(func() {
+						for _, agent := range curAgents {
+							if loadErrs[agent] == "" {
+								continue
+							}
+							retryMagpieMatrixAgent(st, agent)
+						}
+					})
+					retry.Children(func() {
+						ui.Text(retryLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+					})
+				})
 			}
-			return
-		}
-		showGateway := len(gateways) > 1
-		firstFamily := true
-		ui.Column().Key("magpie-matrix-scroll").Style(ui.Style{Width: s.Fill}).Children(func() {
-			ui.Column().Key("magpie-matrix-groups").Style(ui.Style{Width: s.Fill, Gap: Space1}).Children(func() {
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				for _, gateway := range gateways {
-					if showGateway {
-						ui.Text(gateway.name).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1, Padding: s.Pad(
-
-								Space2, settingsRowPadX)})
+			for _, line := range magpieMatrixErrorLines(curAgents, matrixErrs) {
+				ui.Text(line).
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: s.Pad(0, settingsRowPadX, 0, settingsRowPadX)})
+			}
+			ui.Row().Key("magpie-matrix-head").
+				Style(ui.Style{Width: s.Fill, Gap: Space2, Align: s.Center, Padding: s.Pad(Space2, settingsRowPadX)}).
+				Children(func() {
+					ui.Text(locale.T("setExtModelCol")).
+						Style(ui.Style{Grow: 1, FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
+					for _, agent := range curAgents {
+						magpieMatrixCell("magpie-matrix-head-"+agent, func() {
+							ui.Text(magpieMatrixAgentTitle(agent)).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
+						})
 					}
-					epErrs := make(map[string]string, len(gateway.endpoints))
-					for _, agent := range agents {
-						if ep, ok := gateway.endpoints[agent]; ok && ep.Err != "" {
-							epErrs[agent] = ep.Err
+				})
+			renderSettingsDivider("magpie-matrix-head-divider")
+			gateways := magpieMatrixData(st, q)
+			if len(gateways) == 0 {
+				if len(curAgents) > 0 && allLoaded && len(loadErrs) == 0 && strings.TrimSpace(q) == "" {
+					ui.Text(locale.T("setExtMagpieMatrixEmpty")).
+						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: s.Pad(0, settingsRowPadX, 0, settingsRowPadX)})
+				}
+				return
+			}
+			showGateway := len(gateways) > 1
+			firstFamily := true
+			ui.Column().Key("magpie-matrix-scroll").Style(ui.Style{Width: s.Fill}).Children(func() {
+				ui.Column().Key("magpie-matrix-groups").Style(ui.Style{Width: s.Fill, Gap: Space1}).Children(func() {
+					for _, gateway := range gateways {
+						if showGateway {
+							ui.Text(gateway.name).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1, Padding: s.Pad(Space2, settingsRowPadX)})
+						}
+						epErrs := make(map[string]string, len(gateway.endpoints))
+						for _, agent := range curAgents {
+							if ep, ok := gateway.endpoints[agent]; ok && ep.Err != "" {
+								epErrs[agent] = ep.Err
+							}
+						}
+						for _, line := range magpieMatrixErrorLines(curAgents, epErrs) {
+							ui.Text(line).
+								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: s.Pad(0, settingsRowPadX, 0, settingsRowPadX)})
+						}
+						for _, family := range gateway.families {
+							renderMagpieMatrixFamily(st, gateway, family, q, !firstFamily)
+							firstFamily = false
 						}
 					}
-					for _, line := range magpieMatrixErrorLines(agents, epErrs) {
-						ui.Text(line).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: s.Pad(0,
-
-								settingsRowPadX, 0,
-
-								settingsRowPadX)})
-					}
-					for _, family := range gateway.families {
-						renderMagpieMatrixFamily(st, gateway, family, *query, !firstFamily)
-						firstFamily = false
-					}
-				}
+				})
 			})
 		})
 	})
@@ -545,22 +535,19 @@ func renderMagpieModelMatrix(st *SettingsState) {
 func renderMagpieMatrixFamily(st *SettingsState, gateway magpieMatrixGateway, family magpieMatrixFamily, query string, separated bool) {
 	agents := magpieInstalledAgents(st)
 	ui.Column().Key("magpie-family-" + gateway.id + "-" + family.title).Style(ui.Style{Width: s.Fill}).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if separated {
 			ui.Box().Key("magpie-family-gap-" + gateway.id + "-" + family.title).Style(ui.Style{Height: s.Px(Space2)})
 		}
 		ui.Row().Key("magpie-family-head-" + gateway.id + "-" + family.title).
-			Style(ui.Style{Width: s.Fill, Gap: Space2, Align: s.Center, Padding: s.Pad(
-
-				Space1, settingsRowPadX)}).
+			Style(ui.Style{Width: s.Fill, Gap: Space2, Align: s.Center, Padding: s.Pad(Space1, settingsRowPadX)}).
 			Children(func() {
 				ui.Text(family.title).
 					Style(ui.Style{Grow: 1, FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, agent := range agents {
+					agentCap := agent
 					checked, total, picked := true, 0, 0
 					for _, row := range family.models {
-						ep, ok := gateway.endpoints[agent]
+						ep, ok := gateway.endpoints[agentCap]
 						if !ok {
 							continue
 						}
@@ -568,7 +555,7 @@ func renderMagpieMatrixFamily(st *SettingsState, gateway magpieMatrixGateway, fa
 							continue
 						}
 						total++
-						if row.selected[agent] {
+						if row.selected[agentCap] {
 							picked++
 						} else {
 							checked = false
@@ -576,98 +563,90 @@ func renderMagpieMatrixFamily(st *SettingsState, gateway magpieMatrixGateway, fa
 					}
 					checked = checked && total > 0
 					mixed := picked > 0 && picked < total
-					magpieMatrixCell("magpie-family-bulk-"+gateway.id+"-"+family.title+"-"+agent, func() {
-						value := checked
+					magpieMatrixCell("magpie-family-bulk-"+gateway.id+"-"+family.title+"-"+agentCap, func() {
 						if total == 0 {
 							return
 						}
-						label := locale.T("setExtMagpieMatrixBulkToggle", "agent", magpieMatrixAgentTitle(agent), "family", family.title)
+						label := locale.T("setExtMagpieMatrixBulkToggle", "agent", magpieMatrixAgentTitle(agentCap), "family", family.title)
 						if mixed {
 							label = locale.T("setExtMagpieMatrixPartial", "label", label)
 						}
-						// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep value in a *ui.Signal and pass it
-						box := ui.Checkbox(&value, "").Key("magpie-bulk-" + gateway.id + "-" + family.title + "-" + agent).
-							Label(label)
+						initState := ui.CheckOff
 						if mixed {
-							// TODO(mygo 1.0): .Mixed is not in 1.0: see docs/ui/migration.md
-							box = box.Mixed()
+							initState = ui.CheckMixed
+						} else if checked {
+							initState = ui.CheckOn
 						}
-						// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-						if box.Changed() {
-							saveMagpieMatrixFamily(st, agent, gateway, family, value, query)
-						}
+						stateSig := ui.NewSignal(initState)
+						ui.CheckboxState(stateSig, "").Key("magpie-bulk-" + gateway.id + "-" + family.title + "-" + agentCap).
+							Label(label)
+						mounted := false
+						ui.Watch(stateSig.Get, func(next, _ ui.CheckState) {
+							if !mounted {
+								mounted = true
+								return
+							}
+							if next == ui.CheckMixed {
+								return
+							}
+							saveMagpieMatrixFamily(st, agentCap, gateway, family, next == ui.CheckOn, query)
+						})
 					})
 				}
 			})
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, row := range family.models {
-			modelRow := ui.Row().Key("magpie-model-" + gateway.id + "-" + row.model.ID).
-				Style(ui.Style{Width: s.Fill, Gap: Space2, Align: s.Center, Padding: s.Pad(
-
-					Space1, settingsRowPadX), MinHeight: s.Px(
-
-					RowHeight)})
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-			if modelRow.Hovered() {
-				// TODO(mygo 1.0): .Radius is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				modelRow.Background(ThemeHover()).Radius(RadiusSM)
-			}
+			rowVal := row
+			modelRow := ui.Row().Key("magpie-model-" + gateway.id + "-" + rowVal.model.ID).
+				Style(ui.Style{
+					Width: s.Fill, Gap: Space2, Align: s.Center, Padding: s.Pad(Space1, settingsRowPadX),
+					MinHeight: s.Px(RowHeight), Radius: RadiusSM,
+					Hover: &ui.Style{Background: ThemeHover()},
+				})
 			modelRow.Children(func() {
-				// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				ui.Row().Key("magpie-model-name-" + gateway.id + "-" + row.model.ID).
-					Style(ui.Style{Grow: 1, MinWidth: s.Px(
-
-						0), Align: s.Center, Gap: Space1}).Shrink(1).
+				ui.Row().Key("magpie-model-name-" + gateway.id + "-" + rowVal.model.ID).
+					Style(ui.Style{Grow: 1, MinWidth: s.Px(0), Align: s.Center, Gap: Space1}).
 					Children(func() {
-						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-						ui.Text(row.model.Name).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1, MinWidth: s.Px(
+						ui.Text(rowVal.model.Name).
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1, MinWidth: s.Px(0)})
 
-								0)}).Shrink(1)
-
-						if id := magpieMatrixModelIDLabel(row.model); id != "" {
-							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
+						if id := magpieMatrixModelIDLabel(rowVal.model); id != "" {
 							ui.Text(id).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, MinWidth: s.Px(
-
-									0)}).Shrink(1)
-
+								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, MinWidth: s.Px(0)})
 						}
 						var defaults []string
 						for _, agent := range agents {
 							ep, ok := gateway.endpoints[agent]
-							if ok && matrixDefaultMatches(st, agent, ep, row.model.ID) {
+							if ok && matrixDefaultMatches(st, agent, ep, rowVal.model.ID) {
 								defaults = append(defaults, agent)
 							}
 						}
 						if badge := magpieMatrixDefaultBadge(defaults); badge != "" {
 							ui.Text(badge).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent(), Background: ThemeAccent().Alpha(0.12), Radius: RadiusPill, Padding: s.Pad(
-
-									Space0, settingsPillPadX), MaxLines: 1, NoShrink: true})
+								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent(), Background: ThemeAccent().Alpha(0.12), Radius: RadiusPill, Padding: s.Pad(Space0, settingsPillPadX), MaxLines: 1, NoShrink: true})
 						}
 					})
 				for _, agent := range agents {
-					magpieMatrixCell("magpie-cell-"+gateway.id+"-"+row.model.ID+"-"+agent, func() {
-						ep, ok := gateway.endpoints[agent]
-						if !ok || !matrixEndpointHasModel(ep, row.model.ID) {
+					agentCap := agent
+					magpieMatrixCell("magpie-cell-"+gateway.id+"-"+rowVal.model.ID+"-"+agentCap, func() {
+						ep, ok := gateway.endpoints[agentCap]
+						if !ok || !matrixEndpointHasModel(ep, rowVal.model.ID) {
 							return
 						}
 						st.mu.Lock()
-						saving := st.agentMagpieFor(agent).modelSaving[ep.ID]
+						saving := st.agentMagpieFor(agentCap).modelSaving[ep.ID]
 						st.mu.Unlock()
-						value := row.selected[agent]
-						// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep value in a *ui.Signal and pass it
-						box := ui.Checkbox(&value, "").Key("magpie-checkbox-" + gateway.id + "-" + row.model.ID + "-" + agent).
-							Label(locale.T("setExtMagpieMatrixToggleModel", "agent", magpieMatrixAgentTitle(agent), "model", row.model.Name))
-						if saving {
-							box.Disabled(true)
-						}
-						// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-						if box.Changed() {
-							magpieToggleFor(st, agent)(ep.ID, row.model.ID, value)
-						}
+						valSig := ui.NewSignal(rowVal.selected[agentCap])
+						ui.Checkbox(valSig, "").Key("magpie-checkbox-" + gateway.id + "-" + rowVal.model.ID + "-" + agentCap).
+							Label(locale.T("setExtMagpieMatrixToggleModel", "agent", magpieMatrixAgentTitle(agentCap), "model", rowVal.model.Name)).
+							Disabled(saving)
+						mounted := false
+						ui.Watch(valSig.Get, func(on, _ bool) {
+							if !mounted {
+								mounted = true
+								return
+							}
+							magpieToggleFor(st, agentCap)(ep.ID, rowVal.model.ID, on)
+						})
 					})
 				}
 			})
@@ -768,31 +747,34 @@ func renderMagpieAgentDefaultPicker(st *SettingsState, agent string, endpoints [
 			}
 		}
 	}
+	pickSig := ui.NewSignal(selected)
 	ui.Row().Key("magpie-default-" + agent).
-		Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space2, MinHeight: s.Px(
-
-			RowHeight)}).
+		Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space2, MinHeight: s.Px(RowHeight)}).
 		Children(func() {
 			ui.Text(locale.T("setExtDefaultModel")).
 				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
-			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep selected in a *ui.Signal and pass it
-			pick := ui.Select(&selected, labels).Key("magpie-default-select-" + agent).
+			ui.Select(pickSig, labels).Key("magpie-default-select-" + agent).
 				Label(locale.T("setExtSelectDefaultModel")).
-				Style(ui.Style{Width: 260, Height: s.Px(
-					RowHeight)})
-			// TODO(mygo 1.0): Changed() is gone: the widget writes its signal; follow it with ui.Effect, ui.Watch or a binding
-			if !pick.Changed() {
-				return
-			}
-			if selected == labels[0] {
-				st.setAgentMagpieDefault(agent, "", "")
-				return
-			}
-			for i, row := range rows {
-				if selected == labels[i+1] {
-					st.setAgentMagpieDefault(agent, row.Endpoint.ID, row.EndpointModelID)
-					break
+				Style(ui.Style{Width: s.Px(260), Height: s.Px(RowHeight)})
+			mounted := false
+			ui.Watch(pickSig.Get, func(sel, _ string) {
+				if !mounted {
+					mounted = true
+					return
 				}
-			}
+				if sel == selected {
+					return
+				}
+				if sel == labels[0] {
+					st.setAgentMagpieDefault(agent, "", "")
+					return
+				}
+				for i, row := range rows {
+					if sel == labels[i+1] {
+						st.setAgentMagpieDefault(agent, row.Endpoint.ID, row.EndpointModelID)
+						break
+					}
+				}
+			})
 		})
 }

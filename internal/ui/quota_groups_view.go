@@ -22,7 +22,7 @@ func quotaGroupTitleVisible(groupCount int, opts quotaGroupListOptions) bool {
 
 // quotaPercentWidth 按当前字体测量「100%」宽度并留出余量，确保不同字号与缩放下都能完整显示且按列对齐。
 func quotaPercentWidth() float32 {
-	w, _ := cachedMeasureText(0, ui.Span{Text: "100%", Size: uiFont(TypeFootnote), Weight: 600, Features: "tnum"})
+	w, _ := cachedMeasureText(0, ui.Span{Text: "100%", Style: ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, FontFeatures: "tnum"}})
 	w = float32(math.Ceil(float64(w))) + Space1
 	minW := 36 * uiScaleFactor()
 	if w < minW {
@@ -35,7 +35,7 @@ func quotaPercentWidth() float32 {
 func quotaStatusColWidth() float32 {
 	var maxW float32
 	for _, sample := range []string{locale.T("miscQuotaWidthSampleDate"), locale.T("miscQuotaWidthSampleDur"), locale.T("miscQuotaWidthSampleEarly")} {
-		w, _ := cachedMeasureText(0, ui.Span{Text: sample, Size: uiFont(TypeCaption), Weight: 500, Features: "tnum"})
+		w, _ := cachedMeasureText(0, ui.Span{Text: sample, Style: ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, FontFeatures: "tnum"}})
 		if w > maxW {
 			maxW = w
 		}
@@ -67,7 +67,7 @@ func renderQuotaPercent(winKey string, usedPercent float64, justify s.Align) {
 		Label(fmt.Sprintf("%d%%", pct)).
 		Style(ui.Style{MinWidth: s.Px(quotaPercentWidth()), NoShrink: true, Justify: justify, Align: s.Center, FontSize: uiFont(TypeFootnote), FontWeight: 600, FontFeatures: "tnum", TextColor: quotaPercentColor(usedPercent)}).
 		Children(func() {
-			rollingNumber(winKey+"-number", pct)
+			rollingNumber(winKey+"-number", func() int { return pct })
 			ui.Text("%")
 		})
 }
@@ -149,45 +149,45 @@ func quotaRowTooltipText(left, right, detail string) string {
 }
 
 // renderQuotaRadioRing 渲染 14×14 单选圈，选中切换带 DurFast 过渡，尊重 ReduceMotion。
-func renderQuotaRadioRing(key string, selected, disabled, rowHovered bool) {
-	borderColor := ThemeBorder()
-	bgColor := s.Transparent
-	switch {
-	case disabled:
-		borderColor = ThemeHairline()
-		bgColor = ThemeOverlayHover()
-	case selected:
-		borderColor = ThemeAccent()
-		bgColor = ThemeAccent()
-	case rowHovered:
-		borderColor = ThemeAccent()
-	}
-
-	// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+func renderQuotaRadioRing(key string, selected, disabled bool, rowHovered func() bool) {
 	ring := ui.Box().Key(key).
-		Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), Radius: RadiusPill, BorderWidth: 1.5, BorderColor: borderColor, Background: bgColor, Align: s.Center, Justify: s.Center, NoShrink: true}).
-		Transition(motionTransition(ui.ElementTransition{Duration: DurFast, Ease: EaseOut, Colors: true}))
+		Style(func() ui.Style {
+			borderColor := ThemeBorder()
+			bgColor := s.Transparent
+			switch {
+			case disabled:
+				borderColor = ThemeHairline()
+				bgColor = ThemeOverlayHover()
+			case selected:
+				borderColor = ThemeAccent()
+				bgColor = ThemeAccent()
+			case rowHovered():
+				borderColor = ThemeAccent()
+			}
+			return ui.Style{
+				Width: s.Px(IconSM), Height: s.Px(IconSM), Radius: RadiusPill,
+				BorderWidth: 1.5, BorderColor: borderColor, Background: bgColor,
+				Align: s.Center, Justify: s.Center, NoShrink: true,
+			}.With(motionFeedback())
+		})
 
 	dotTarget := float32(0)
 	if selected {
 		dotTarget = 1
 	}
-	if reduceMotion() {
-		// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-		ring.Jump("radio-dot", dotTarget)
-	}
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-	dotScale := ring.AnimateTo("radio-dot", dotTarget, ui.Animation{Duration: animateDuration(DurFast), Ease: EaseOut})
+	dotScale := motionAnimateTo(func() float32 { return dotTarget }, DurFast, EaseOut)
 	ring.Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if dotScale > 0 {
-			// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-			ui.Box().Key(key+"-dot").
-				Style(ui.Style{Width: 6, Height: 6, Radius: RadiusPill, Background: ThemeOnAccent(), Opacity: s.Frac(
-
-					dotScale)}).Scale(dotScale, dotScale)
-
-		}
+		ui.Show(func() bool { return dotScale.Get() > 0 }, func() {
+			ui.Box().Key(key + "-dot").
+				Style(func() ui.Style {
+					sc := dotScale.Get()
+					return ui.Style{
+						Width: 6, Height: 6, Radius: RadiusPill,
+						Background: ThemeOnAccent(), Opacity: s.Frac(sc),
+						Pose: s.Pose{Scale: sc},
+					}
+				})
+		})
 	})
 }
 
@@ -234,41 +234,35 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 	ui.Column().Key(keyPrefix + "list").
 		Style(ui.Style{Width: s.Fill, Gap: Space3}).
 		Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for gIdx, g := range groups {
+				g := g
 				groupKey := fmt.Sprintf("%sg-%d", keyPrefix, gIdx)
 				if gIdx > 0 {
 					ui.Row().Key(groupKey + "-divider-wrap").
-						Style(ui.Style{Width: s.Fill, Padding: s.Pad(
-							0, Space4)}).
+						Style(ui.Style{Width: s.Fill, Padding: s.Pad(0, Space4)}).
 						Children(func() {
 							ui.Row().Key(groupKey + "-divider").
-								Style(ui.Style{Width: s.Fill, Height: s.Px(
-									Hairline), Background: ThemeDivider()})
+								Style(ui.Style{Width: s.Fill, Height: s.Px(Hairline), Background: ThemeDivider()})
 						})
 				}
 
 				groupCol := ui.Column().Key(groupKey).
 					Style(ui.Style{Width: s.Fill, Gap: Space1})
-				// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
-				groupExpanded := ui.Local(groupCol, "group-expanded", func() bool { return true })
-				noReadingsOpen := ui.Local(groupCol, "no-readings-open", func() bool { return false })
+				groupExpanded := ui.NewSignal(true)
+				noReadingsOpen := ui.NewSignal(false)
 				collapsibleGroup := quotaGroupTitleVisible(len(groups), opts) && !g.HasErr && len(groups) > 1
 
 				groupCol.Children(func() {
 					if quotaGroupTitleVisible(len(groups), opts) {
-						renderTitleContent := func(showChevron bool, collapsed bool) {
+						renderTitleContent := func(showChevron bool) {
 							ui.Box().Key(groupKey + "-icon-box").
 								Style(ui.Style{Width: s.Px(IconMD), Height: s.Px(IconMD), Align: s.Center, Justify: s.Center, NoShrink: true}).
 								Children(func() {
 									renderProviderIconColor(g.IconID, IconMD, ThemeSecondaryText())
 								})
 
-							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 							ui.Text(g.Title).
-								Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: s.Bold, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(
-
-									0)}).Shrink(1)
+								Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: s.Bold, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(0)})
 
 							if !g.HasErr && g.Plan != "" {
 								ui.Text("· " + g.Plan).
@@ -283,64 +277,63 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 							}
 
 							if showChevron {
-								if collapsed {
-									if summary := quotaGroupSummaryMaxText(g); summary != "" {
+								if summary := quotaGroupSummaryMaxText(g); summary != "" {
+									ui.Show(func() bool { return !groupExpanded.Get() }, func() {
 										ui.Text(summary).
 											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, NoShrink: true})
+									})
+								}
+								chevronAngle := motionAnimateTo(func() float32 {
+									if !groupExpanded.Get() {
+										return -90
 									}
-								}
-								chevron := ui.Icon(IconChevronDown()).Key(groupKey + "-chevron").
-									Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemeTertiaryText(), NoShrink: true})
-								targetAngle := float32(0)
-								if collapsed {
-									targetAngle = -90
-								}
-								if reduceMotion() {
-									// TODO(mygo 1.0): .Jump is not in 1.0: see docs/ui/migration.md
-									chevron.Jump(groupKey+"-chevron", targetAngle)
-								}
-								// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-								// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-								chevron.Rotate(chevron.AnimateTo(groupKey+"-chevron", targetAngle, ui.Animation{Duration: animateDuration(DurSnap), Ease: EaseSnap}))
+									return 0
+								}, DurSnap, EaseSnap)
+								ui.Icon(IconChevronDown()).Key(groupKey + "-chevron").
+									Style(func() ui.Style {
+										return ui.Style{
+											Width: s.Px(IconSM), Height: s.Px(IconSM),
+											TextColor: ThemeTertiaryText(), NoShrink: true,
+											Pose: s.Pose{Rotate: chevronAngle.Get()},
+										}
+									})
 							}
 						}
 
 						if collapsibleGroup {
-							// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
+							hdrHovered := ui.NewSignal(false)
 							hdrBtn := ui.ButtonBase().Key(groupKey + "-title-btn").
 								Label(g.Title).
-								Style(ui.Style{Height: s.Px(ControlSM), Margin: s.Pad(
-									0, Space2), Padding: s.Pad(
-
-									0, Space2), Radius: RadiusSM, Align: s.Center, Gap: Space2}).
-								Expanded(*groupExpanded).
-								Transition(motionFeedback())
-							// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-							if hdrBtn.Hovered() {
-								// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-								hdrBtn.Background(ThemeOverlayHover())
-							}
+								Style(func() ui.Style {
+									st := ui.Style{
+										Height: s.Px(ControlSM), Margin: s.Pad(0, Space2),
+										Padding: s.Pad(0, Space2), Radius: RadiusSM,
+										Align: s.Center, Gap: Space2,
+									}.With(motionFeedback())
+									if hdrHovered.Get() {
+										st.Background = ThemeOverlayHover()
+									}
+									return st
+								}).
+								Expanded(groupExpanded.Get).
+								OnHover(hdrHovered.Set)
 							focusRing(hdrBtn)
 							hdrBtn.OnClick(func() {
-								*groupExpanded = !*groupExpanded
+								groupExpanded.Update(func(v bool) bool { return !v })
 							})
 							hdrBtn.Children(func() {
-								renderTitleContent(true, !*groupExpanded)
+								renderTitleContent(true)
 							})
 						} else {
 							ui.Row().Key(groupKey + "-title-row").
-								Style(ui.Style{Width: s.Fill, Height: s.Px(
-									ControlSM), Padding: s.Pad(
-
-									0, Space4), Align: s.Center, Gap: Space2}).
+								Style(ui.Style{Width: s.Fill, Height: s.Px(ControlSM), Padding: s.Pad(0, Space4), Align: s.Center, Gap: Space2}).
 								Children(func() {
-									renderTitleContent(false, false)
+									renderTitleContent(false)
 								})
 						}
 					} else if g.HasErr {
 						ui.Row().Key(groupKey + "-err-row").
-							Style(ui.Style{Width: s.Fill, Padding: s.Pad(
-								0, Space4)}).
+							Style(ui.Style{Width: s.Fill, Padding: s.Pad(0, Space4)}).
 							Children(func() {
 								renderQuotaGroupError(g)
 							})
@@ -351,41 +344,43 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 					}
 
 					renderGroupBody := func() {
-						renderBar := func(win trayQuotaWindowModel, winKey string, projected bool, fixedWidth float32) {
+						renderBar := func(win trayQuotaWindowModel, winKey string, projected func() bool, fixedWidth float32) {
 							clamped := math.Max(0, math.Min(100, win.UsedPercent))
 							ratio := float32(clamped / 100.0)
 
 							bar := ui.Row().Key(winKey + "-bar").
-								Style(ui.Style{Height: s.Px(quotaBarHeight), Radius: quotaBarRadius, Background: quotaBarTrackColor(), Overflow: s.Clip, Grow: 1, Width: s.Px(
-
-									0), MinWidth: 24})
-							if !win.hasElapsed {
-								if reduceMotion() {
-									bar.Jump("ratio", ratio)
-								}
-								ratio = bar.AnimateTo("ratio", ratio, ui.Animation{Duration: animateDuration(DurBase), Ease: ui.EaseOut})
-							}
+								Style(ui.Style{Height: s.Px(quotaBarHeight), Radius: quotaBarRadius, Background: quotaBarTrackColor(), Overflow: s.Clip, Grow: 1, Width: s.Px(0), MinWidth: 24})
 							bar.Children(func() {
 								if !win.hasElapsed {
-									if ratio > 0 {
+									ratioAnim := motionAnimateTo(func() float32 { return ratio }, DurBase, ui.EaseOut)
+									ui.Show(func() bool { return ratioAnim.Get() > 0 }, func() {
 										ui.Box().Key(winKey + "-fill").
-											Style(ui.Style{Height: s.Fill, Width: s.Px(
-												0), Grow: ratio, Radius: quotaBarRadius, Background: quotaLevelColor(win.UsedPercent)})
-									}
-									if ratio < 1 {
+											Style(func() ui.Style {
+												return ui.Style{Height: s.Fill, Width: s.Px(0), Grow: ratioAnim.Get(), Radius: quotaBarRadius, Background: quotaLevelColor(win.UsedPercent)}
+											})
+									})
+									ui.Show(func() bool { return ratioAnim.Get() < 1 }, func() {
 										ui.Box().Key(winKey + "-empty").
-											Style(ui.Style{Width: s.Px(0), Grow: 1 - ratio})
-									}
+											Style(func() ui.Style {
+												return ui.Style{Width: s.Px(0), Grow: 1 - ratioAnim.Get()}
+											})
+									})
 									return
 								}
-								width := bar.Bounds().W
-								if width <= 0 {
-									width = max(fixedWidth, ControlSM)
-								}
-								pixels := math.Max(1, float64(width-quotaMarkerWidth))
-								used := math.Round(clamped/100*pixels) / pixels
-								elapsed := math.Round(win.elapsedRatio*pixels) / pixels
-								renderQuotaBar(winKey, used, elapsed, win.paceKnown, projected, quotaLevelColor(win.UsedPercent), keyPrefix+"pace-marker")
+								renderQuotaBar(winKey, func() quotaBarProps {
+									width := bar.LayoutBounds().W
+									if width <= 0 {
+										width = max(fixedWidth, ControlSM)
+									}
+									pixels := math.Max(1, float64(width-quotaMarkerWidth))
+									return quotaBarProps{
+										Used:      math.Round(clamped/100*pixels) / pixels,
+										Elapsed:   math.Round(win.elapsedRatio*pixels) / pixels,
+										PaceKnown: win.paceKnown,
+										Projected: projected(),
+										Fill:      quotaLevelColor(win.UsedPercent),
+									}
+								}, keyPrefix+"pace-marker")
 							})
 						}
 
@@ -396,12 +391,11 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 									if text == "" {
 										return
 									}
-									st := ui.Text(text).
-										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: quotaStatusColor(tone), MaxLines: 1, Ellipsis: "…"})
+									txtStyle := ui.Style{FontSize: uiFont(TypeCaption), TextColor: quotaStatusColor(tone), MaxLines: 1, Ellipsis: "…"}
 									if tone != quotaStatusNormal {
-										// TODO(mygo 1.0): .FontWeight is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-										st.FontWeight(500)
+										txtStyle.FontWeight = 500
 									}
+									ui.Text(text).Style(txtStyle)
 								})
 						}
 
@@ -419,27 +413,30 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 							for wIdx, win := range acc.Windows {
 								winKey := fmt.Sprintf("%s-w-%d", accKey, wIdx)
 								curWin := win
+								rowHovered := ui.NewSignal(false)
+								rowFocused := ui.NewSignal(false)
+								rowActive := func() bool { return rowHovered.Get() || rowFocused.Get() }
 								row := ui.Row().Key(winKey).
-									Style(ui.Style{Height: s.Px(RowHeight), Margin: s.Pad(
-										0, Space2), Padding: s.Pad(
-
-										0, Space2), Radius: RadiusSM, Align: s.Center, Gap: Space3}).Focusable().
-									Transition(motionFeedback())
-								// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-								rowActive := row.Hovered() || row.Focused()
-								if rowActive {
-									// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-									row.Background(ThemeOverlayHover())
-								}
+									Style(func() ui.Style {
+										st := ui.Style{
+											Height: s.Px(RowHeight), Margin: s.Pad(0, Space2),
+											Padding: s.Pad(0, Space2), Radius: RadiusSM,
+											Align: s.Center, Gap: Space3,
+										}.With(motionFeedback())
+										if rowActive() {
+											st.Background = ThemeOverlayHover()
+										}
+										return st
+									}).Focusable().
+									OnHover(rowHovered.Set).
+									OnFocus(rowFocused.Set)
 								focusRing(row)
 								if tip := quotaRowTooltipText(curWin.hoverLeft, curWin.hoverRight, curWin.HoverDetail); tip != "" {
 									row.Tooltip(tip)
 								}
 								row.Children(func() {
 									ui.Text(curWin.ShortLabel).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MinWidth: s.Px(
-
-											32 * uiScaleFactor()), MaxLines: 1, NoShrink: true})
+										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MinWidth: s.Px(32 * uiScaleFactor()), MaxLines: 1, NoShrink: true})
 
 									if curWin.NoBar {
 										ui.Spacer()
@@ -453,12 +450,8 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 											content = locale.T("miscQuotaUnlimited")
 										}
 										if content != "" {
-											// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 											ui.Text(content).
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(
-
-													0)}).Shrink(1)
-
+												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(0)})
 										}
 										if hasAnyStatus {
 											renderStatusText(winKey+"-status", curWin.CompactStatus, curWin.statusTone)
@@ -467,12 +460,8 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 									}
 
 									if curWin.Display != "" {
-										// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 										ui.Text(curWin.Display).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(
-
-												0)}).Shrink(1)
-
+											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(0)})
 									}
 									renderBar(curWin, winKey, rowActive, 0)
 									renderQuotaPercent(winKey, curWin.UsedPercent, s.End)
@@ -500,15 +489,10 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 									statusHead = locale.T("miscQuotaColStatus")
 								}
 								ui.Row().Key(groupKey + "-col-head").
-									Style(ui.Style{Width: s.Fill, Height: s.Px(
-										ControlKbd), Padding: s.Pad(
-
-										0, Space4), Align: s.Center, Gap: colGap}).
+									Style(ui.Style{Width: s.Fill, Height: s.Px(ControlKbd), Padding: s.Pad(0, Space4), Align: s.Center, Gap: colGap}).
 									Children(func() {
 										ui.Text(locale.T("miscQuotaColAccount")).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeTertiaryText(), Grow: 1, MinWidth: s.Px(
-
-												0), MaxLines: 1})
+											Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeTertiaryText(), Grow: 1, MinWidth: s.Px(0), MaxLines: 1})
 
 										for ci, col := range cols {
 											ui.Row().Key(fmt.Sprintf("%s-col-%d", groupKey, ci)).
@@ -553,36 +537,41 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 
 								cells, extra := quotaRowAllocateColumns(curAcc.Windows, cols)
 
+								rowHovered := ui.NewSignal(false)
+								rowFocused := ui.NewSignal(false)
 								var rowEl ui.Element
-								var rowActive bool
+								var rowActive func() bool
 								if selectable {
+									rowActive = func() bool { return (!accDisabled && rowHovered.Get()) || rowFocused.Get() }
 									btn := ui.ButtonBase().Key(accKey + "-btn").
 										Label(curAcc.DisplayName).
-										Style(ui.Style{Height: s.Px(RowHeight), Margin: s.Pad(
-											0, Space2), Padding: s.Pad(
-
-											0, Space2), Radius: RadiusSM, Align: s.Center, Gap: colGap}).
+										Style(func() ui.Style {
+											st := ui.Style{
+												Height: s.Px(RowHeight), Margin: s.Pad(0, Space2),
+												Padding: s.Pad(0, Space2), Radius: RadiusSM,
+												Align: s.Center, Gap: colGap,
+											}.With(motionFeedback())
+											active := rowActive()
+											switch {
+											case accDisabled:
+												st.Opacity = s.Frac(0.55)
+											case accSelected && active:
+												st.Background = ThemeAccentSubtle()
+												st.BorderWidth = Hairline
+												st.BorderColor = ThemeAccent().Alpha(0.32)
+											case accSelected:
+												st.Background = ThemeAccentSubtle().Alpha(0.75)
+												st.BorderWidth = Hairline
+												st.BorderColor = ThemeAccent().Alpha(0.32)
+											case active:
+												st.Background = ThemeOverlayHover()
+											}
+											return st
+										}).
 										Checked(accSelected).
 										Disabled(accDisabled).
-										Transition(motionFeedback())
-									// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-									rowActive = (!accDisabled && btn.Hovered()) || btn.Focused()
-									switch {
-									case accDisabled:
-										// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-										btn.Opacity(0.55)
-									case accSelected && rowActive:
-										// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-										// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-										btn.Background(ThemeAccentSubtle()).Border(Hairline, ThemeAccent().Alpha(0.32))
-									case accSelected:
-										// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-										// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-										btn.Background(ThemeAccentSubtle().Alpha(0.75)).Border(Hairline, ThemeAccent().Alpha(0.32))
-									case rowActive:
-										// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-										btn.Background(ThemeOverlayHover())
-									}
+										OnHover(rowHovered.Set).
+										OnFocus(rowFocused.Set)
 									if !accDisabled {
 										focusRing(btn)
 										btn.OnClick(func() {
@@ -591,18 +580,21 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 									}
 									rowEl = btn
 								} else {
+									rowActive = func() bool { return rowHovered.Get() || rowFocused.Get() }
 									row := ui.Row().Key(accKey + "-row").
-										Style(ui.Style{Height: s.Px(RowHeight), Margin: s.Pad(
-											0, Space2), Padding: s.Pad(
-
-											0, Space2), Radius: RadiusSM, Align: s.Center, Gap: colGap}).Focusable().
-										Transition(motionFeedback())
-									// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-									rowActive = row.Hovered() || row.Focused()
-									if rowActive {
-										// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-										row.Background(ThemeOverlayHover())
-									}
+										Style(func() ui.Style {
+											st := ui.Style{
+												Height: s.Px(RowHeight), Margin: s.Pad(0, Space2),
+												Padding: s.Pad(0, Space2), Radius: RadiusSM,
+												Align: s.Center, Gap: colGap,
+											}.With(motionFeedback())
+											if rowActive() {
+												st.Background = ThemeOverlayHover()
+											}
+											return st
+										}).Focusable().
+										OnHover(rowHovered.Set).
+										OnFocus(rowFocused.Set)
 									focusRing(row)
 									rowEl = row
 								}
@@ -612,8 +604,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 
 								rowEl.Children(func() {
 									ui.Row().Key(accKey + "-acc-cell").
-										Style(ui.Style{Grow: 1, MinWidth: s.Px(
-											0), Align: s.Center, Gap: Space2}).
+										Style(ui.Style{Grow: 1, MinWidth: s.Px(0), Align: s.Center, Gap: Space2}).
 										Children(func() {
 											if selectable {
 												renderQuotaRadioRing(accKey+"-radio", accSelected, accDisabled, rowActive)
@@ -621,11 +612,8 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 												renderDot()
 											}
 
-											// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 											ui.Text(curAcc.DisplayName).
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(
-
-													0)}).Shrink(1)
+												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(0)})
 
 											if selectable && opts.SelectedAccount == "" && curAcc.IsActive {
 												renderQuotaActiveBadge(accKey + "-active-badge")
@@ -669,10 +657,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 									exKey := fmt.Sprintf("%s-ex-%d", accKey, exIdx)
 									curEx := ex
 									ui.Row().Key(exKey).
-										Style(ui.Style{Height: s.Px(ControlSM), Margin: s.Pad(
-											0, Space2), Padding: s.Pad(
-
-											0, Space2, 0, Space6), Align: s.Center, Gap: Space2}).
+										Style(ui.Style{Height: s.Px(ControlSM), Margin: s.Pad(0, Space2), Padding: s.Pad(0, Space2, 0, Space6), Align: s.Center, Gap: Space2}).
 										Children(func() {
 											if curEx.ShortLabel != "" {
 												ui.Text(curEx.ShortLabel).
@@ -690,22 +675,14 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 													content = locale.T("miscQuotaUnlimited")
 												}
 												if content != "" {
-													// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 													ui.Text(content).
-														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(
-
-															0)}).Shrink(1)
-
+														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(0)})
 												}
 												return
 											}
 											if curEx.Display != "" {
-												// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 												ui.Text(curEx.Display).
-													Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(
-
-														0)}).Shrink(1)
-
+													Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(0)})
 											}
 											renderBar(curEx, exKey, rowActive, 0)
 											renderQuotaPercent(exKey, curEx.UsedPercent, s.Start)
@@ -717,43 +694,46 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 						if len(g.NoReadings) > 0 {
 							discLabel := locale.T("miscQuotaNoReadings", "count", len(g.NoReadings))
 							ui.Column().Key(groupKey + "-disclosure").
-								Style(ui.Style{Width: s.Fill, Padding: s.Pad(
-									Space0, Space4, 0, Space4), Gap: Space1}).
+								Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space0, Space4, 0, Space4), Gap: Space1}).
 								Children(func() {
+									discHovered := ui.NewSignal(false)
 									discBtn := ui.ButtonBase().Key(groupKey + "-no-readings-btn").
 										Label(discLabel).
-										Style(ui.Style{AlignSelf: s.Start, Padding: s.Pad(
-											Space0, Space2), Radius: RadiusXS, Align: s.Center, Gap: Space1}).
-										Expanded(*noReadingsOpen).
-										Transition(motionFeedback())
-									// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-									if discBtn.Hovered() {
-										// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-										discBtn.Background(ThemeOverlayHover())
-									}
+										Style(func() ui.Style {
+											st := ui.Style{AlignSelf: s.Start, Padding: s.Pad(Space0, Space2), Radius: RadiusXS, Align: s.Center, Gap: Space1}.With(motionFeedback())
+											if discHovered.Get() {
+												st.Background = ThemeOverlayHover()
+											}
+											return st
+										}).
+										Expanded(noReadingsOpen.Get).
+										OnHover(discHovered.Set)
 									focusRing(discBtn)
 									discBtn.OnClick(func() {
-										*noReadingsOpen = !*noReadingsOpen
+										noReadingsOpen.Update(func(v bool) bool { return !v })
 									})
 									discBtn.Children(func() {
-										arrow := ui.Icon(IconChevronRight()).Key(groupKey + "-nr-arrow").
-											Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeTertiaryText(), NoShrink: true})
-										arrowAngle := float32(0)
-										if *noReadingsOpen {
-											arrowAngle = 90
-										}
-										if reduceMotion() {
-											arrow.Jump(groupKey+"-nr-arrow", arrowAngle)
-										}
-										arrow.Rotate(arrow.AnimateTo(groupKey+"-nr-arrow", arrowAngle, ui.Animation{Duration: animateDuration(DurSnap), Ease: EaseSnap}))
+										arrowAngle := motionAnimateTo(func() float32 {
+											if noReadingsOpen.Get() {
+												return 90
+											}
+											return 0
+										}, DurSnap, EaseSnap)
+										ui.Icon(IconChevronRight()).Key(groupKey + "-nr-arrow").
+											Style(func() ui.Style {
+												return ui.Style{
+													Width: 12, Height: 12,
+													TextColor: ThemeTertiaryText(), NoShrink: true,
+													Pose: s.Pose{Rotate: arrowAngle.Get()},
+												}
+											})
 										ui.Text(discLabel).
 											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1})
 									})
 
-									motionUnfoldBody(groupKey+"-no-readings-body", *noReadingsOpen, func() {
+									motionUnfoldBody(groupKey+"-no-readings-body", noReadingsOpen.Get, func() {
 										ui.Column().Key(groupKey + "-nr-list").
-											Style(ui.Style{Width: s.Fill, Padding: s.Pad(
-												Space1, Space2), Radius: RadiusSM, Background: ThemeOverlayHover(), Gap: 2}).
+											Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space1, Space2), Radius: RadiusSM, Background: ThemeOverlayHover(), Gap: 2}).
 											Children(func() {
 												for nrIdx, item := range g.NoReadings {
 													name := item.Label
@@ -765,14 +745,10 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 														}
 													}
 													ui.Row().Key(fmt.Sprintf("%s-nr-%d", groupKey, nrIdx)).
-														Style(ui.Style{Width: s.Fill, Height: s.Px(
-															ControlXS), Align: s.Center, Gap: Space2}).
+														Style(ui.Style{Width: s.Fill, Height: s.Px(ControlXS), Align: s.Center, Gap: Space2}).
 														Children(func() {
-															// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 															ui.Text(name).
-																Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(
-
-																	0)}).Shrink(1)
+																Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(0)})
 
 															ui.Spacer()
 															ui.Text(item.Value).
@@ -786,7 +762,7 @@ func renderQuotaGroupList(keyPrefix string, groups []trayQuotaGroupModel, opts q
 					}
 
 					if collapsibleGroup {
-						motionUnfoldBody(groupKey+"-body", *groupExpanded, renderGroupBody)
+						motionUnfoldBody(groupKey+"-body", groupExpanded.Get, renderGroupBody)
 					} else {
 						renderGroupBody()
 					}

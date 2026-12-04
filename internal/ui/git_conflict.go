@@ -386,11 +386,12 @@ func renderGitConflictConfirm(s *chatState, ps *gitPaneState, st *gitDiffViewSta
 	}
 	slot.mu.Unlock()
 	if pending == nil {
-		// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移
-		RenderConfirmDialog(ConfirmDialog{Key: "git-conflict-resolve-confirm", Open: false})
+		RenderConfirmDialog(ConfirmDialog{Key: "git-conflict-resolve-confirm"})
 		return
 	}
+	openSig := ui.NewSignal(true)
 	clear := func() {
+		openSig.Set(false)
 		slot.mu.Lock()
 		slot.pending = nil
 		slot.mu.Unlock()
@@ -414,10 +415,9 @@ func renderGitConflictConfirm(s *chatState, ps *gitPaneState, st *gitDiffViewSta
 	paths := append([]string(nil), pending.paths...)
 	ours := pending.ours
 	all := pending.all
-	// TODO(mygo 1.0): 等待 confirm_dialog.go 迁移
 	RenderConfirmDialog(ConfirmDialog{
 		Key:             "git-conflict-resolve-confirm",
-		Open:            true,
+		Open:            openSig,
 		Tone:            ConfirmDanger,
 		Title:           title,
 		Body:            body,

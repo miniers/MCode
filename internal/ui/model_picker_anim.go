@@ -1,22 +1,15 @@
 package mcodeui
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
-// 模型选择弹层里的两处过渡都复用框架的逐帧插值（Element.AnimateTo）：目标值变化时
-// 框架按 Animation 的时长与曲线逐帧推进，值到达目标后自动停止请求重绘，
-// 因此这里只给目标值、时长与曲线，不自己维护起始时间或逐帧 tick。
+// 模型选择弹层里的两处过渡都使用 mygo 1.0 的声明式过渡与动画信号：
+// 换页过渡随组件挂载播放一次；分段指示块在信号变化时按 springSnappy 插值，到达目标后自动停止。
 const (
 	// modelPickerPageSlide 是二级页换页时内容起始的横向偏移（pt）。
 	modelPickerPageSlide = float32(10)
-)
-
-// modelPickerTabSlideKey 与 modelPickerPageProgressKey 分别是分段指示块位置、二级页换页
-// 进度在元素动画通道里的键名；同一元素上的不同动画必须用不同的键。
-const (
-	// modelPickerTabSlideKey 是分段指示块位置的动画键。
-	modelPickerTabSlideKey = "side-indicator"
-	// modelPickerPageProgressKey 是二级页换页进度的动画键。
-	modelPickerPageProgressKey = "page-progress"
 )
 
 // modelPickerPageDepth 返回某一侧当前渲染的页面深度：0 为推理强度卡片、1 为模型列表。
@@ -27,18 +20,16 @@ func modelPickerPageDepth(p ModelPickerProps, state *ModelPickerState, side Mode
 	return 0
 }
 
-// modelPickerPageTransition 给二级页内容加上换页时的横向滑入与淡入。
-// depth 是当前页的深度：深度变化的那一帧把进度重置为 0 并记下方向（变深视为进入、
-// 变浅视为返回），进度随后按 DurBase ease-out 插值到 1；
-// 进度 0 时内容朝来向偏移 modelPickerPageSlide 且完全透明，进度 1 时回到原位并全不透明。
-func modelPickerPageTransition(el ui.Element, state *ModelPickerState, depth int) {
+// modelPickerPageTransitionStyle 返回二级页内容换页时的横向滑入与淡入样式片段：
+// depth 变化时记录方向（变深视为进入、变浅视为返回），新挂载页从偏移 modelPickerPageSlide 与透明态过渡到终点；
+// 首次渲染（depth == state.pageDepth）或减少动效时返回零 Style，不播放动画。
+func modelPickerPageTransitionStyle(state *ModelPickerState, depth int) ui.Style {
 	if state == nil {
-		return
+		return ui.Style{}
 	}
-	if reduceMotion() {
+	if reduceMotionPeek() {
 		state.pageDepth = depth
-		el.Translate(0, 0).Opacity(1)
-		return
+		return ui.Style{}
 	}
 	if depth != state.pageDepth {
 		if depth < state.pageDepth {
@@ -47,28 +38,26 @@ func modelPickerPageTransition(el ui.Element, state *ModelPickerState, depth int
 			state.pageDir = 1
 		}
 		state.pageDepth = depth
-		// 换页那一帧把进度拉回起点，让下面的 AnimateTo 从 0 走到 1 播出入场。
-		el.Jump(modelPickerPageProgressKey, 0)
+		dir := state.pageDir
+		return motionTransition(
+			ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true, Pose: true},
+			&ui.Style{Pose: s.Pose{X: dir * modelPickerPageSlide}, Opacity: s.Frac(0)},
+			nil,
+		)
 	}
-	dir := state.pageDir
-	if dir == 0 {
-		// 首次渲染时没有换页方向：按进入处理，且进度通道初值即为 1，不播放动画。
-		dir = 1
-	}
-	progress := el.AnimateTo(modelPickerPageProgressKey, 1, ui.Animation{
-		Duration: animateDuration(DurBase),
-		Ease:     ui.EaseOut,
-	})
-	el.Translate(dir*(1-progress)*modelPickerPageSlide, 0).Opacity(progress)
+	return ui.Style{}
 }
 
-// modelPickerTabSlide 驱动主导/执行分段指示块的位置：sel 为 0（主导段）或 1（执行段），
-// 返回当前帧插值出的位置。切换分段时框架按 springSnappy 逐帧
-// 滑动，动画结束后停止请求重绘。
-func modelPickerTabSlide(el ui.Element, sel float32) float32 {
-	if reduceMotion() {
-		el.Jump(modelPickerTabSlideKey, sel)
-		return sel
-	}
-	return el.AnimateTo(modelPickerTabSlideKey, sel, springSnappy)
+// modelPickerTabSlide 创建跟随 target（0 为主导段、1 为执行段）的主导/执行分段指示块动画值：
+// 切换分段时按 springSnappy 滑动，减少动效时直接跳到目标值，动画结束后自动停止请求重绘。
+func modelPickerTabSlide(target func() float32) *ui.Animated {
+	x := ui.NewAnimated(ui.Untrack(target), springSnappy)
+	ui.Watch(target, func(v, _ float32) {
+		if reduceMotionPeek() {
+			x.Jump(v)
+			return
+		}
+		x.Animate(v, springSnappy)
+	})
+	return x
 }

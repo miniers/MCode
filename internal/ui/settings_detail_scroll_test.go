@@ -26,7 +26,7 @@ func TestSettingsDetailScrollResetsOnPageSwitch(t *testing.T) {
 	if !ok {
 		t.Fatalf("未找到设置详情列：%v", tt.Texts())
 	}
-	tt.Scroll(detail.X+detail.W/2, 200, 0, 10000)
+	tt.Scroll(ui.Point{X: detail.X + detail.W/2, Y: 200}, 0, 10000)
 	tt.Frame()
 
 	firstAfterScroll, ok := tt.Find("默认权限")
@@ -57,7 +57,7 @@ func TestSettingsDetailScrollResetsOnPageSwitch(t *testing.T) {
 	if !ok || navAppearance.X >= 220 {
 		t.Fatalf("未在侧栏找到外观导航项：ok=%v rect=%+v", ok, navAppearance)
 	}
-	tt.ClickAt(navAppearance.X+navAppearance.W/2, navAppearance.Y+navAppearance.H/2)
+	tt.ClickAt(ui.Point{X: navAppearance.X + navAppearance.W/2, Y: navAppearance.Y + navAppearance.H/2})
 	tt.Frame()
 	if st.currentPage != "appearance" {
 		t.Fatalf("点击外观后当前页 = %q，期望 appearance", st.currentPage)
@@ -121,14 +121,14 @@ func TestSettingsNavAboutPinnedBottom(t *testing.T) {
 	}
 
 	// 搜索过滤掉关于时，底部不显示关于项。
-	st.navSearch = "外观"
+	st.navSearch.Set("外观")
 	tt.Frame()
 	if _, ok := tt.Find("关于"); ok {
 		t.Fatal("搜索过滤掉关于时，侧栏底部不应显示关于导航项")
 	}
 
 	// 搜索命中关于时，底部仍固定在侧栏底边。
-	st.navSearch = "关于"
+	st.navSearch.Set("关于")
 	tt.Frame()
 	aboutFiltered, ok := tt.Find("关于")
 	if !ok {

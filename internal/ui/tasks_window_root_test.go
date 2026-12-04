@@ -99,7 +99,7 @@ func TestTasksRootEscapeChain(t *testing.T) {
 			ks := getKanbanState(s)
 			ks.initialized = true
 			ks.board.Tasks = []KanbanTask{{ID: "a", Title: "任务 A", Column: "todo"}}
-			tt := ui.NewTester(view, width, 720)
+			tt := ui.NewTester(view, float32(width), 720)
 			tt.Frame()
 			kanbanKeyboardSelect(s, "a", "toggle")
 			ks.detailTaskID, ks.newMenuOpen, ks.searchText = "a", true, "任务"

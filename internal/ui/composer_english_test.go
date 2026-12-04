@@ -37,7 +37,7 @@ func TestComposerEnglish_MainUI(t *testing.T) {
 			}
 		}
 		for _, access := range []string{"Terminal", "Right Sidebar", "Switch Project", "Select Model"} {
-			if _, ok := tt.Access(access); !ok {
+			if _, ok := tt.AccessNamed(access); !ok {
 				t.Fatalf("英文主界面缺少无障碍标签 %q", access)
 			}
 		}
@@ -45,7 +45,7 @@ func TestComposerEnglish_MainUI(t *testing.T) {
 			if tt.HasText(unwanted) {
 				t.Fatalf("英文主界面不应出现中文 %q: %v", unwanted, tt.Texts())
 			}
-			if _, ok := tt.Access(unwanted); ok {
+			if _, ok := tt.AccessNamed(unwanted); ok {
 				t.Fatalf("英文主界面不应出现中文无障碍标签 %q", unwanted)
 			}
 		}
@@ -112,7 +112,7 @@ func TestComposerEnglish_MainUI(t *testing.T) {
 			}
 		}
 		for _, access := range []string{"Reasoning Effort", "Reset effort and fast mode"} {
-			if _, ok := tt.Access(access); !ok {
+			if _, ok := tt.AccessNamed(access); !ok {
 				t.Fatalf("英文模型弹层缺少无障碍标签 %q", access)
 			}
 		}

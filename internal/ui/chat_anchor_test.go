@@ -308,7 +308,7 @@ func TestChatAnchorPinsSentMessage(t *testing.T) {
 	}), 1000, 700)
 	waitFor(t, tt, func() bool { return s != nil && tt.HasText("回答12") })
 
-	if !s.chatListState.FollowEnd {
+	if !s.chatList.FollowEnd() {
 		t.Fatalf("没发送时应当跟随到底")
 	}
 
@@ -327,10 +327,10 @@ func TestChatAnchorPinsSentMessage(t *testing.T) {
 	if !s.chatAnchorHolding("t1") {
 		t.Fatalf("发送后应处在锚定状态")
 	}
-	if s.chatListState.FollowEnd {
+	if s.chatList.FollowEnd() {
 		t.Fatalf("锚定期间不应跟随到底")
 	}
-	first, last := s.chatListState.Visible()
+	first, last := s.chatList.Visible()
 	if a.scrolledByUser(first) {
 		t.Fatalf("锚点行 %d 应当停在视口顶部，实际首行 %d", a.row, first)
 	}
@@ -349,19 +349,19 @@ func TestChatAnchorPinsSentMessage(t *testing.T) {
 	}
 
 	// 用户自己往上滚：锚定解除，但不再把视口拽回底部。
-	tt.Scroll(400, 300, 0, -900)
+	tt.Scroll(ui.Point{X: 400, Y: 300}, 0, -900)
 	tt.Frame()
 	waitFor(t, tt, func() bool { return !s.chatAnchorHolding("t1") })
-	if !s.chatListState.FollowEnd {
+	if !s.chatList.FollowEnd() {
 		t.Fatalf("用户滚动解除锚定后应恢复跟随")
 	}
-	if s.chatListState.AtEnd() {
+	if s.chatList.AtEnd() {
 		t.Fatalf("用户滚动解除锚定后不应被强行拉回底部")
 	}
 
 	// 点「跳到最新」走的分支：解除锚定并滚到底。
 	s.releaseChatAnchor("t1", true)
-	waitFor(t, tt, func() bool { return s.chatListState.AtEnd() })
+	waitFor(t, tt, func() bool { return s.chatList.AtEnd() })
 
 	// 回到底部后再发一条：还能重新锚定。
 	waitFor(t, tt, func() bool { return !testThreadSending(s) })
@@ -374,7 +374,7 @@ func TestChatAnchorPinsSentMessage(t *testing.T) {
 		a := testChatAnchor(s)
 		return a.holding && a.pinned && a.messageID != "" && a.messageID != prevAnchor
 	})
-	if s.chatListState.FollowEnd {
+	if s.chatList.FollowEnd() {
 		t.Fatalf("第二次发送后同样不应跟随到底")
 	}
 }
@@ -493,40 +493,40 @@ func TestJumpToLatestScrollsSmoothly(t *testing.T) {
 		waitFor(t, tt, func() bool { return s != nil && tt.HasText("消息-79") })
 
 		// 滚到顶部并等入场过渡停稳，确认未到底。
-		tt.Scroll(600, 300, 0, -100000)
+		tt.Scroll(ui.Point{X: 600, Y: 300}, 0, -100000)
 		tt.Frame()
 		tt.Advance(DurSlow * 3)
-		if s.chatListState.AtEnd() {
-			t.Fatalf("滚到顶部后 chatListState.AtEnd() 应为 false")
+		if s.chatList.AtEnd() {
+			t.Fatalf("滚到顶部后 chatList.AtEnd() 应为 false")
 		}
 		return tt, s
 	}
 
 	t.Run("动效开启时平滑滚动并空闲停帧", func(t *testing.T) {
 		tt, s := setup(t, false)
-		startY := s.chatScroll.Y
+		startY := s.chatScroll.Y()
 
 		s.jumpChatToLatest("t1")
 		tt.Frame()
 		tt.Advance(20 * time.Millisecond)
 
-		if s.chatListState.AtEnd() {
+		if s.chatList.AtEnd() {
 			t.Fatalf("推进一小段时间后列表不应一帧到底")
 		}
-		if s.chatScroll.Y <= startY {
-			t.Fatalf("推进一小段时间后滚动位置应已向下移动: startY=%v curY=%v", startY, s.chatScroll.Y)
+		if s.chatScroll.Y() <= startY {
+			t.Fatalf("推进一小段时间后滚动位置应已向下移动: startY=%v curY=%v", startY, s.chatScroll.Y())
 		}
 
 		// 推进超过 DurSlow 后应到底且恢复跟随，之后再推进不再请求下一帧。
 		tt.Advance(DurSlow * 4)
-		if !s.chatListState.AtEnd() {
-			t.Fatalf("推进超过 DurSlow 后 chatListState.AtEnd() 应为 true")
+		if !s.chatList.AtEnd() {
+			t.Fatalf("推进超过 DurSlow 后 chatList.AtEnd() 应为 true")
 		}
-		if !s.chatListState.FollowEnd {
-			t.Fatalf("推进超过 DurSlow 后 chatListState.FollowEnd 应为 true")
+		if !s.chatList.FollowEnd() {
+			t.Fatalf("推进超过 DurSlow 后 chatList.FollowEnd() 应为 true")
 		}
 		tt.Advance(DurSlow * 2)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatalf("滚到底部停稳后不应再请求下一帧")
 		}
 	})
@@ -537,11 +537,11 @@ func TestJumpToLatestScrollsSmoothly(t *testing.T) {
 		s.jumpChatToLatest("t1")
 		tt.Frame()
 
-		if !s.chatListState.AtEnd() {
+		if !s.chatList.AtEnd() {
 			t.Fatalf("减少动效时调用 jumpChatToLatest 后一帧即应到底")
 		}
-		if !s.chatListState.FollowEnd {
-			t.Fatalf("减少动效时调用 jumpChatToLatest 后 FollowEnd 应为 true")
+		if !s.chatList.FollowEnd() {
+			t.Fatalf("减少动效时调用 jumpChatToLatest 后 FollowEnd() 应为 true")
 		}
 	})
 }

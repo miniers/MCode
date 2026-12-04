@@ -173,19 +173,22 @@ func TestUIReview29ReduceMotionEndsImmediately(t *testing.T) {
 	options := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
 
 	t.Run("quota ring", func(t *testing.T) {
-		used := 10.0
+		used := ui.NewSignal(10.0)
 		actual := ui.NewTesterWith(func() {
-			renderComposerQuotaRing("rm-ring", "额度", &quotaRingWindow{used: used}, nil)
+			renderComposerQuotaRing("rm-ring", "额度", func() (outer, inner *quotaRingWindow) {
+				return &quotaRingWindow{used: used.Get()}, nil
+			})
 		}, 40, 40, options)
-		used = 85.0
+		used.Set(85.0)
 		actual.Frame()
 
 		expected := ui.NewTesterWith(func() {
-			color := quotaLevelColor(used)
+			u := used.Peek()
+			color := quotaLevelColor(u)
 			ui.Box().Key("expected").Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD)}).Children(func() {
-				ui.Image(makeQuotaRingSVG(isDark(), used/100, 0, true, false, color, ThemeSecondaryText())).
-					Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD)}).
-					Fit(ui.Contain)
+				ui.Image(makeQuotaRingSVG(isDark(), u/100, 0, true, false, color, ThemeSecondaryText())).
+					Fit(ui.Contain).
+					Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD)})
 			})
 		}, 40, 40, options)
 		expected.Frame()
@@ -193,41 +196,46 @@ func TestUIReview29ReduceMotionEndsImmediately(t *testing.T) {
 		if !bytes.Equal(actual.Image().Pix, expected.Image().Pix) {
 			t.Fatal("开启 ReduceMotion 后额度环应在第一帧即到达终值")
 		}
-		if actual.FramePending() {
+		if actual.FrameRequested() {
 			t.Fatal("开启 ReduceMotion 后额度环不应再请求下一帧")
 		}
 	})
 
 	t.Run("model picker page", func(t *testing.T) {
-		depth := 0
+		depth := ui.NewSignal(0)
 		state := &ModelPickerState{}
 		tt := ui.NewTesterWith(func() {
-			page := ui.Column().Key("rm-page")
-			modelPickerPageTransition(page, state, depth)
-			page.Children(func() { ui.Text("模型列表页") })
+			ui.Dynamic(func() {
+				d := depth.Get()
+				ui.Column().Key("rm-page").
+					Style(modelPickerPageTransitionStyle(state, d)).
+					Children(func() { ui.Text("模型列表页") })
+			})
 		}, 240, 120, options)
-		depth = 1
+		depth.Set(1)
 		tt.Frame()
 		if !tt.HasText("模型列表页") {
 			t.Fatal("模型选择器翻页未渲染目标页")
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("开启 ReduceMotion 后模型选择器翻页不应再请求下一帧")
 		}
 	})
 
 	t.Run("effort signal", func(t *testing.T) {
-		current := "low"
+		current := ui.NewSignal("low")
 		tt := ui.NewTesterWith(func() {
-			renderEffortSignal("rm-signal", EffortSliderCardProps{
-				Efforts:       []string{"low", "medium", "high"},
-				Current:       current,
-				DefaultEffort: "medium",
+			ui.Dynamic(func() {
+				renderEffortSignal("rm-signal", EffortSliderCardProps{
+					Efforts:       []string{"low", "medium", "high"},
+					Current:       current.Get(),
+					DefaultEffort: "medium",
+				})
 			})
 		}, 80, 40, options)
-		current = "high"
+		current.Set("high")
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("开启 ReduceMotion 后推理强度信号格不应再请求下一帧")
 		}
 	})
@@ -269,24 +277,22 @@ func TestUIReview29NarrowLayoutBounds(t *testing.T) {
 			t.Cleanup(func() { SetChatQuotaWindowsForProvider(s, th.Provider, nil) })
 
 			tt := ui.NewTester(func() {
+				s.bindUIContext(ui.Current())
 				ui.Row().Key("shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if float32(tc.winW) > tc.mainW {
 						ui.Box().Key("left-pane").Style(ui.Style{Grow: 1, Height: style.Fill})
 					}
 					ui.Column().Key("main-pane").Style(ui.Style{Width: style.Px(tc.mainW), Height: style.Fill}).Children(func() {
 						ui.Box().Key("main-spacer").Style(ui.Style{Grow: 1})
 						ui.Row().Key("bottom-bar").Style(ui.Style{Width: style.Fill, Align: style.Center}).Children(func() {
-							// TODO(mygo 1.0): .ClipX is not in 1.0: see docs/ui/migration.md
-							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							ui.Row().Key("quota-slot").Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Shrink(1).ClipX().Children(func() {
+							ui.Row().Key("quota-slot").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Overflow: style.Clip}).Children(func() {
 								renderComposerQuotaStrip(s, th)
 							})
 							renderContextMeter(s, th)
 						})
 					})
 				})
-			}, tc.winW, winH)
+			}, float32(tc.winW), winH)
 
 			winRect := ui.Rect{X: 0, Y: 0, W: float32(tc.winW), H: winH}
 

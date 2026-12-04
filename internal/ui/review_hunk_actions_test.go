@@ -38,7 +38,7 @@ func newReviewHunkTester(t *testing.T, client Client, snapshot ReviewSnapshot, f
 	tt.Advance(DurSheet + 50*time.Millisecond)
 	// 点击新侧变更行，让光标保持该块为活动块，弹窗接管指针后也不会丢失。
 	y := float32(view.state.LineTop(editor.DiffNew, 1)) + 5
-	tt.ClickAt(200, y)
+	tt.ClickAt(ui.Point{X: 200, Y: y})
 	tt.Frame()
 	return s, tt, view
 }
@@ -50,7 +50,7 @@ func hoverReviewHunk(t *testing.T, tt *ui.Tester, view *reviewDiffView) {
 	if !ok {
 		t.Fatal("缺少 diff 视口")
 	}
-	tt.Move(r.X+200, r.Y+float32(view.state.LineTop(editor.DiffNew, 1))+5)
+	tt.MoveTo(ui.Point{X: r.X + 200, Y: r.Y + float32(view.state.LineTop(editor.DiffNew, 1)) + 5})
 	tt.Frame()
 }
 
@@ -111,7 +111,7 @@ func TestReviewHunkRevertWaitsForServer(t *testing.T) {
 	if !ok {
 		t.Fatal("请求中缺少块按钮")
 	}
-	tt.ClickAt(button.X+button.W/2, button.Y+button.H/2)
+	tt.ClickAt(ui.Point{X: button.X + button.W/2, Y: button.Y + button.H/2})
 	tt.Frame()
 	if tt.HasText("撤销此块？") {
 		t.Fatal("请求中仍能点击块按钮")
@@ -199,7 +199,7 @@ func TestReviewHunkActionsHiddenWhenUnsupported(t *testing.T) {
 			}, 800, 400)
 			tt.Frame()
 			tt.Advance(DurSheet + 50*time.Millisecond)
-			tt.ClickAt(200, float32(view.state.LineTop(editor.DiffNew, 1))+5)
+			tt.ClickAt(ui.Point{X: 200, Y: float32(view.state.LineTop(editor.DiffNew, 1)) + 5})
 			tt.Frame()
 			if view.state.HunkActions || view.state.RenderHunkActions != nil || tt.HasText("撤销此块") || tt.HasText("Revert") || tt.HasText("Keep") {
 				t.Fatal("不支持撤销时显示了自定义或默认块动作")

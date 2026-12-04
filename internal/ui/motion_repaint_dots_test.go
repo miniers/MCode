@@ -12,7 +12,7 @@ func TestLiveDotsRepaintWithoutRebuild(t *testing.T) {
 	cases := []struct {
 		name   string
 		period time.Duration
-		view   func(*ui.Context)
+		view   func()
 	}{
 		{"status", statusDotPulsePeriod, func() { StatusDot(nil, StatusRunning, "运行中") }},
 		{"capsule", swarmDispatchPulsePeriod, func() {
@@ -32,8 +32,8 @@ func TestLiveDotsRepaintWithoutRebuild(t *testing.T) {
 					builds++
 					tc.view()
 				}, 400, 100, ui.TesterOptions{
-					Preferences: ui.Preferences{ReduceMotion: reduced},
-					Now:         time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+					ReduceMotion: reduced,
+					Now:          time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 				})
 				tt.Frame()
 				beforeBuilds := builds
@@ -43,7 +43,7 @@ func TestLiveDotsRepaintWithoutRebuild(t *testing.T) {
 				if builds != beforeBuilds {
 					t.Errorf("视图重建：%d → %d", beforeBuilds, builds)
 				}
-				if tt.FramePending() {
+				if tt.FrameRequested() {
 					t.Error("不应请求组件树的下一帧")
 				}
 				if same != reduced {

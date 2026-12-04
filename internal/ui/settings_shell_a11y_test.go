@@ -23,7 +23,7 @@ func TestSettingsNavHitA11yLabelIsTitle(t *testing.T) {
 	tt.Type("排队")
 	tt.Frame()
 
-	info, ok := tt.Access("运行中排队消息")
+	info, ok := tt.AccessNamed("运行中排队消息")
 	if !ok {
 		t.Fatalf("未找到命中行的无障碍信息: %v", tt.Texts())
 	}
@@ -98,14 +98,14 @@ func TestSettingsVisualTileA11yLabel(t *testing.T) {
 	tt.Frame()
 
 	for _, opt := range opts {
-		info, ok := tt.Access(opt.label)
+		info, ok := tt.AccessNamed(opt.label)
 		if !ok {
 			t.Fatalf("未找到方块读屏标签 %q", opt.label)
 		}
 		if info.Name != opt.label {
 			t.Fatalf("方块读屏标签 = %q，期望 %q", info.Name, opt.label)
 		}
-		if _, leaked := tt.Access(opt.value); leaked {
+		if _, leaked := tt.AccessNamed(opt.value); leaked {
 			t.Fatalf("方块不应以内部枚举值 %q 作为读屏标签", opt.value)
 		}
 	}

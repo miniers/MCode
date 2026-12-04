@@ -45,7 +45,8 @@ func renderModelPickerListPage(p ModelPickerProps, state *ModelPickerState, side
 	if state == nil {
 		state = modelPickerStateFor(p.KeyPrefix + p.ScopeKey)
 	}
-	query := state.searchQuery
+	querySig := state.searchQuerySignal()
+	state.setSearchQuery(state.searchQuery)
 	// 正在为某个档位选模型：编辑状态记在面板状态里，选中模型后落到该档位而不是会话子代理模型。
 	editingTier := ""
 	if side == ModelPickerSideBees {
@@ -55,9 +56,10 @@ func renderModelPickerListPage(p ModelPickerProps, state *ModelPickerState, side
 	onBack := func() {
 		state.setListOpen(scopeKey, side, false)
 		// 返回后下次打开不残留旧查询与旧展开状态。
-		state.searchQuery = ""
+		state.setSearchQuery("")
 		state.openCard = ""
 		state.openCardSet = false
+		state.bump()
 		modelPickerInvalidate(p)
 	}
 
@@ -68,7 +70,7 @@ func renderModelPickerListPage(p ModelPickerProps, state *ModelPickerState, side
 		}
 		if side == ModelPickerSideBees && editingTier != "" {
 			tierID := editingTier
-			state.searchQuery = ""
+			state.setSearchQuery("")
 			state.openCard = ""
 			state.openCardSet = false
 			if p.OnSetTierOverride != nil {
@@ -78,17 +80,19 @@ func renderModelPickerListPage(p ModelPickerProps, state *ModelPickerState, side
 				})
 			}
 			state.TierEditing = ""
+			state.bump()
 			modelPickerInvalidate(p)
 			return
 		}
 		state.setListOpen(scopeKey, side, false)
 		// 选中后清空查询与展开状态，下次打开列表不残留旧状态。
-		state.searchQuery = ""
+		state.setSearchQuery("")
 		state.openCard = ""
 		state.openCardSet = false
 		if p.OnPickModel != nil {
 			p.OnPickModel(side, prov, m)
 		}
+		state.bump()
 		modelPickerInvalidate(p)
 	}
 
@@ -111,41 +115,54 @@ func renderModelPickerListPage(p ModelPickerProps, state *ModelPickerState, side
 	}
 
 	body := ui.Column().Key(p.KeyPrefix + "model-list-column").
-		Style(ui.Style{MinWidth: s.Px(0), Width: s.Fill})
+		Style(ui.Style{MinWidth: s.Px(0), Width: s.Fill}.With(modelPickerPageTransitionStyle(state, modelPickerPageDepth(p, state, side))))
 	body.Children(func() {
 		// 搜索框固定在正文顶部：列表滚动时返回按钮与搜索框都不动。
 		ui.Row().Key(p.KeyPrefix + "model-list-search-row").
-			Style(ui.Style{Align: s.Center, Gap: Space2, Padding: s.Pad(
-
-				Space2, Space3, Space1, Space1), Width: s.Fill}).
+			Style(ui.Style{Align: s.Center, Gap: Space2, Padding: s.Pad(Space2, Space3, Space1, Space1), Width: s.Fill}).
 			Children(func() {
 				if !p.ListOnly {
 					renderModelPickerBackButton(p.KeyPrefix, onBack)
 				}
-				SearchField(TextFieldProps{Key: p.KeyPrefix + "model-list-search", Value: &state.searchQuery, Label: "model-list-search-input", Placeholder: locale.T("cmpSearchModelsPlaceholder"), FillWidth: true, AutoFocus: true, OnChange: func(string) { modelPickerInvalidate(p) }})
+				SearchField(TextFieldProps{
+					Key:         p.KeyPrefix + "model-list-search",
+					Value:       querySig,
+					Label:       "model-list-search-input",
+					Placeholder: locale.T("cmpSearchModelsPlaceholder"),
+					FillWidth:   true,
+					AutoFocus:   true,
+					OnChange: func(v string) {
+						state.searchQuery = v
+						state.bump()
+						modelPickerInvalidate(p)
+					},
+				})
 			})
-		renderModelPickerListRegion(p, state, side, selection, query, providers, pinned, onPick)
+		renderModelPickerListRegion(p, state, side, selection, querySig, providers, pinned, onPick)
 	})
-	modelPickerPageTransition(body, state, modelPickerPageDepth(p, state, side))
 }
 
 // renderModelPickerListRegion 渲染搜索框下方的列表：固定为按 Agent 折叠的分组列表，
 // 搜索词非空时同一套卡片只显示命中的模型并强制展开。
 func renderModelPickerListRegion(p ModelPickerProps, state *ModelPickerState, side ModelPickerSide,
-	selection ModelSelection, query string,
+	selection ModelSelection, querySig *ui.Signal[string],
 	providers []ProviderInfo, pinned []modelPickerPinnedEntry, onPick func(ProviderInfo, ModelInfo)) {
 	c := ui.Current()
 	var list ui.Element
-	// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if isAppFlyoutServices(c.Services()) && p.NativeMenu == nil {
-		list = ui.Column().Key(p.KeyPrefix + "model-list-rows")
+	if isAppFlyoutServices(c) && p.NativeMenu == nil {
+		list = ui.Column().Key(p.KeyPrefix + "model-list-rows").Style(ui.Style{MinWidth: s.Px(0), Width: s.Fill})
 	} else {
-		list = ui.ScrollView().Key(p.KeyPrefix + "model-list-rows").Style(ui.Style{MaxHeight: 400}).ScrollbarInsets(s.Pad(4, 0, 4, 0))
+		list = ui.ScrollView().Key(p.KeyPrefix + "model-list-rows").
+			Style(ui.Style{MinWidth: s.Px(0), Width: s.Fill, MaxHeight: s.Px(400)}).
+			ScrollbarInsets(s.Pad(4, 0, 4, 0))
 	}
-	list.MinWidth(0).FillWidth().Children(func() {
-		// 搜索态复用同一套分组卡片：保留 Agent 标题行，只显示命中的模型。
-		renderModelPickerGroupedList(p, state, side, selection, providers, pinned, query, onPick)
+	list.Children(func() {
+		ui.Dynamic(func() {
+			state.track()
+			query := querySig.Get()
+			// 搜索态复用同一套分组卡片：保留 Agent 标题行，只显示命中的模型。
+			renderModelPickerGroupedList(p, state, side, selection, providers, pinned, query, onPick)
+		})
 	})
 }
 
@@ -200,10 +217,8 @@ func renderModelPickerCollapsibleCard(keyPrefix, keySuffix, title string, open b
 		ui.Box().Key(keyPrefix + "-divider" + keySuffix).
 			Style(ui.Style{Height: s.Px(Hairline), Margin: s.Pad(
 				0, Space3), Background: modelPickerDivider, Width: s.Fill})
-		// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
 		ui.Column().Key(keyPrefix + "-body" + keySuffix).
-			Style(ui.Style{Gap: Space0, Width: s.Fill}).
-			Transition(motionCollapse()).
+			Style(ui.Style{Gap: Space0, Width: s.Fill}.With(motionCollapse())).
 			Children(body)
 	})
 }
@@ -216,10 +231,7 @@ func renderModelPickerGroupedList(p ModelPickerProps, state *ModelPickerState, s
 	query string, onPick func(ProviderInfo, ModelInfo)) {
 	searching := strings.TrimSpace(query) != ""
 	ui.Column().Key(p.KeyPrefix + "model-list-items").
-		Style(ui.Style{Gap: Space3, MinWidth: s.Px(
-			0), Padding: s.Pad(
-
-			0, 0, Space2, 0), Width: s.Fill}).
+		Style(ui.Style{Gap: Space3, MinWidth: s.Px(0), Padding: s.Pad(0, 0, Space2, 0), Width: s.Fill}).
 		Children(func() {
 			if side == ModelPickerSideBees && state != nil && state.TierEditing != "" {
 				renderTierEditingBanner(p, state)
@@ -252,6 +264,7 @@ func renderModelPickerGroupedList(p ModelPickerProps, state *ModelPickerState, s
 					state.openCard = cardID
 				}
 				state.openCardSet = true
+				state.bump()
 				modelPickerInvalidate(p)
 			}
 
@@ -266,7 +279,6 @@ func renderModelPickerGroupedList(p ModelPickerProps, state *ModelPickerState, s
 					}
 				}
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(pinnedShown) > 0 {
 				renderedAny = true
 				open := openCard == modelPickerPinnedCardID
@@ -357,16 +369,13 @@ func renderModelPickerGroupedList(p ModelPickerProps, state *ModelPickerState, s
 					},
 				)
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !renderedAny {
 				emptyText := locale.T("cmpModelNoneAvailable")
 				if searching {
 					emptyText = locale.T("cmpModelNoneMatching")
 				}
 				ui.Text(emptyText).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: modelPickerTextSecondary, Padding: s.Pad(
-
-						Space2, Space3)})
+					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: modelPickerTextSecondary, Padding: s.Pad(Space2, Space3)})
 			}
 		})
 }
@@ -414,11 +423,8 @@ func renderModelPickerAgentHeader(key string, icon func(), title string, collaps
 					icon()
 				}
 			})
-		// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 		ui.Text(title).
-			Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: modelPickerTextPrimary, MaxLines: 1, MinWidth: s.Px(
-
-				0), Ellipsis: "…", Grow: 1}).Shrink(1)
+			Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: modelPickerTextPrimary, MaxLines: 1, MinWidth: s.Px(0), Ellipsis: "…", Grow: 1})
 
 		if trailing != nil {
 			trailing()
@@ -428,23 +434,17 @@ func renderModelPickerAgentHeader(key string, icon func(), title string, collaps
 			if collapsed {
 				angle = 0
 			}
-			arrow := ui.Icon(IconChevronRight()).Key(key + "-arrow").
-				Style(ui.Style{Width: 10, Height: 10, TextColor: modelPickerTextSecondary, NoShrink: true})
-			if reduceMotion() {
-				// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-				arrow.Rotate(angle)
-			} else {
-				// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-				arrow.Rotate(arrow.AnimateTo(key+"-arrow", angle, ui.Animation{Duration: animateDuration(DurFast), Ease: ui.EaseOut}))
-			}
+			arrowStyle := ui.Style{
+				Width: 10, Height: 10, TextColor: modelPickerTextSecondary, NoShrink: true,
+				Pose: s.Pose{Rotate: angle},
+			}.With(motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Pose: true}, nil, nil))
+			ui.Icon(IconChevronRight()).Key(key + "-arrow").Style(arrowStyle)
 		}
 	}
 
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if onToggle == nil {
 		ui.Row().Key(key).
-			Style(ui.Style{Height: s.Px(ControlMD), Padding: s.Pad(
-				Space0, Space3), Radius: RadiusMD, Width: s.Fill, Align: s.Center, Gap: Space2}).
+			Style(ui.Style{Height: s.Px(ControlMD), Padding: s.Pad(Space0, Space3), Radius: RadiusMD, Width: s.Fill, Align: s.Center, Gap: Space2}).
 			Children(renderContent)
 		return
 	}
@@ -456,16 +456,10 @@ func renderModelPickerAgentHeader(key string, icon func(), title string, collaps
 	btn := ui.ButtonBase().Key(key).
 		Label(label).
 		Tooltip(label).
-		Style(ui.Style{Height: s.Px(ControlMD), Padding: s.Pad(
-			Space0, Space3), Radius: RadiusMD, Width: s.Fill})
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if btn.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Background(ColorHoverSubtleDark)
-	} else {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Background(s.Transparent)
-	}
+		Style(ui.Style{
+			Height: s.Px(ControlMD), Padding: s.Pad(Space0, Space3), Radius: RadiusMD, Width: s.Fill,
+			Background: s.Transparent, Hover: &ui.Style{Background: ColorHoverSubtleDark},
+		})
 	btn.OnClick(onToggle)
 	btn.Children(func() {
 		ui.Row().Key(key + "-content").
@@ -489,21 +483,21 @@ func renderModelPickerFollowLeadRow(p ModelPickerProps, state *ModelPickerState)
 		Title:       locale.T("cmpFollowLeadShort"),
 		Checked:     selected,
 		Disabled:    disabled,
-		Highlighted: !disabled && selected,
+		Highlighted: func() bool { return !disabled && selected },
 		OnClick: func() {
 			state.setListOpen(p.ScopeKey, ModelPickerSideBees, false)
-			state.searchQuery = ""
+			state.setSearchQuery("")
 			state.openCard = ""
 			state.openCardSet = false
 			if p.OnFollowLead != nil {
 				p.OnFollowLead()
 			}
+			state.bump()
 			modelPickerInvalidate(p)
 		},
 	}).Tooltip(tip)
 	if disabled {
-		// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		row.Opacity(0.45)
+		row.Style(ui.Style{Opacity: s.Frac(0.45)})
 	}
 }
 
@@ -544,12 +538,11 @@ func renderModelPickerBackButton(keyPrefix string, onBack func()) {
 	btn := ui.ButtonBase().Key(keyPrefix + "model-list-back").
 		Label(locale.T("cmpBack")).
 		Tooltip(locale.T("cmpBack")).
-		Style(ui.Style{Width: s.Px(ControlMD), Height: s.Px(ControlMD), Radius: RadiusSM, NoShrink: true, Align: s.Center, Justify: s.Center, Background: s.Transparent})
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if btn.Hovered() {
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Background(ColorHoverDark)
-	}
+		Style(ui.Style{
+			Width: s.Px(ControlMD), Height: s.Px(ControlMD), Radius: RadiusSM, NoShrink: true,
+			Align: s.Center, Justify: s.Center, Background: s.Transparent,
+			Hover: &ui.Style{Background: ColorHoverDark},
+		})
 	btn.OnClick(onBack)
 	btn.Children(func() {
 		ui.Icon(iconChevronLeft).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: modelPickerTextSecondary})
@@ -645,34 +638,29 @@ func renderModelPickerListRow(p ModelPickerProps, opt modelRowOptions) {
 	if groupName != "" && name != groupName && !strings.HasPrefix(name, groupName+"/") {
 		tip = name + " · " + groupName
 	}
+	baseStyle := ui.Style{Height: s.Px(modelPickerRowHeight), Padding: s.Pad(Space2, Space3), Radius: RadiusMD, Width: s.Fill}
 	btn := ui.ButtonBase().Key(rowKey).
 		Label(name).
 		Tooltip(tip).
-		Checked(opt.IsChecked).
-		Style(ui.Style{Height: s.Px(modelPickerRowHeight), Padding: s.Pad(
-			Space2, Space3), Radius: RadiusMD, Width: s.Fill})
+		Checked(opt.IsChecked)
 	if opt.IsLocked {
 		tip := opt.LockedReason
 		if tip == "" {
 			tip = locale.T("cmpModelSameAgentOnly")
 		}
-		// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): .Opacity is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Disabled(true).Opacity(0.45).Background(s.Transparent).Tooltip(tip)
+		btn.Disabled(true).
+			Style(baseStyle.With(ui.Style{Opacity: s.Frac(0.45), Background: s.Transparent})).
+			Tooltip(tip)
 	} else {
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-		switch {
-		case opt.IsChecked:
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			btn.Background(ColorSelectedDark)
-		case btn.Hovered():
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			btn.Background(ColorHoverSubtleDark)
-		default:
-			// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-			btn.Background(s.Transparent)
+		bg := s.Transparent
+		if opt.IsChecked {
+			bg = ColorSelectedDark
 		}
-		btn.OnClick(func() {
+		st := baseStyle.With(ui.Style{Background: bg})
+		if !opt.IsChecked {
+			st.Hover = &ui.Style{Background: ColorHoverSubtleDark}
+		}
+		btn.Style(st).OnClick(func() {
 			if opt.OnPick != nil {
 				opt.OnPick(prov, modelItem)
 			}
@@ -690,7 +678,6 @@ func renderModelPickerListRow(p ModelPickerProps, opt modelRowOptions) {
 				}
 				iconSlot.Children(func() {
 					// 收藏分组行已有供应商图标；普通分组内已收藏的模型在左侧图标槽显示星标。
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if opt.ShowGroup {
 						renderProviderIcon(prov.ID, IconSM)
 					} else if pinnedStar {
@@ -699,27 +686,16 @@ func renderModelPickerListRow(p ModelPickerProps, opt modelRowOptions) {
 					}
 				})
 				ui.Row().Key(rowKey + "-label-wrap").
-					Style(ui.Style{Align: s.Center, Gap: Space1, Grow: 1, MinWidth: s.Px(
-
-						0)}).
+					Style(ui.Style{Align: s.Center, Gap: Space1, Grow: 1, MinWidth: s.Px(0)}).
 					Children(func() {
-						// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 						ui.Text(displayName).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: modelPickerTextPrimary, MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(
+							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: modelPickerTextPrimary, MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(0)})
 
-								0)}).Shrink(1)
-
-						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if groupName != "" {
-							// TODO(mygo 1.0): .Shrink is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
 							ui.Text("· " + groupName).
-								Style(ui.Style{FontSize: uiFont(TypeMicro), TextColor: modelPickerTextSecondary, MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(
-
-									0)}).Shrink(10)
-
+								Style(ui.Style{FontSize: uiFont(TypeMicro), TextColor: modelPickerTextSecondary, MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(0)})
 						}
 					})
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if opt.IsChecked {
 					ui.Icon(IconCheck()).
 						Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: modelPickerTextPrimary, NoShrink: true})

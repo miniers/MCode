@@ -129,7 +129,7 @@ func hoverReviewCardRow(t *testing.T, tt *ui.Tester, path string) {
 	if !ok {
 		t.Fatalf("找不到审阅文件行 %q", path)
 	}
-	tt.Move(rowRect.X+rowRect.W/2, rowRect.Y+rowRect.H/2)
+	tt.MoveTo(ui.Point{X: rowRect.X + rowRect.W/2, Y: rowRect.Y + rowRect.H/2})
 	tt.Frame()
 }
 

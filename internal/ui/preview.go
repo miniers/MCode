@@ -785,74 +785,108 @@ type previewBadgeButtonProps struct {
 }
 
 func renderPreviewBadgeButton(p previewBadgeButtonProps) ui.Element {
+	hovered := ui.NewSignal(false)
+	pressed := ui.NewSignal(false)
+	hover := motionAnimateTo(func() float32 {
+		if hovered.Get() {
+			return 1
+		}
+		return 0
+	}, DurSnap, EaseSnap)
+	press := motionAnimateTo(func() float32 {
+		if pressed.Get() {
+			return 1
+		}
+		return 0
+	}, DurFast, EaseSnap)
+	prevCount := p.Count
+	numAnim := newMotionNumber()
+	if prevCount != p.Count {
+		prevCount = p.Count
+		numAnim.Play()
+	}
+
+	fgColor := func() style.Color {
+		if p.Danger {
+			return ThemeDanger()
+		}
+		if p.Active {
+			return ThemeAccent()
+		}
+		return ThemeSecondaryText().Mix(ThemePrimaryText(), hover.Get())
+	}
+
 	btn := ui.ButtonBase().Key(p.Key).
 		Label(p.Label).
 		Tooltip(p.Tooltip).
-		Style(ui.Style{Height: style.Px(ControlSM), Radius: RadiusSM, Align: style.Center, Justify: style.Center, NoShrink: true})
-	if p.Count > 0 {
-		// TODO(mygo 1.0): .Gap is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Padding(0, Space2).Gap(Space1)
-	} else {
-		// TODO(mygo 1.0): .Width is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-		btn.Width(ControlSM)
-	}
-
-	hoverTarget, pressTarget := float32(0), float32(0)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-	if btn.Hovered() {
-		hoverTarget = 1
-	}
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	if btn.Pressed() {
-		pressTarget = 1
-	}
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or set Style.Transition
-	hover := btn.AnimateTo("button-hover", hoverTarget, ui.Animation{Duration: animateDuration(DurSnap), Ease: EaseSnap})
-	press := btn.AnimateTo("button-press", pressTarget, ui.Animation{Duration: animateDuration(DurFast), Ease: EaseSnap})
-
-	fg := ThemeSecondaryText().Mix(ThemePrimaryText(), hover)
-	bg := buttonBackground(ButtonGhost, false, windowActiveFor(), hover, press, buttonColors{
-		accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
-		tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
-		overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
-	})
-	switch {
-	case p.Danger:
-		fg = ThemeDanger()
-		bg = ThemeDanger().Alpha(0.14).
-			Mix(ThemeDanger().Alpha(0.20), hover).
-			Mix(ThemeDanger().Alpha(0.26), press)
-	case p.Active:
-		fg = ThemeAccent()
-		base := ThemeAccentSubtle()
-		bg = base.Mix(buttonOverlay(base, ThemeOverlayHover()), hover).
-			Mix(buttonOverlay(base, ThemeOverlayPressed()), press)
-	}
-
-	// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-	btn.Background(bg)
+		Style(func() ui.Style {
+			hv, pr := hover.Get(), press.Get()
+			bg := buttonBackground(ButtonGhost, false, windowActiveFor(), hv, pr, buttonColors{
+				accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
+				tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
+				overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
+			})
+			switch {
+			case p.Danger:
+				bg = ThemeDanger().Alpha(0.14).
+					Mix(ThemeDanger().Alpha(0.20), hv).
+					Mix(ThemeDanger().Alpha(0.26), pr)
+			case p.Active:
+				base := ThemeAccentSubtle()
+				bg = base.Mix(buttonOverlay(base, ThemeOverlayHover()), hv).
+					Mix(buttonOverlay(base, ThemeOverlayPressed()), pr)
+			}
+			st := ui.Style{
+				Height:     style.Px(ControlSM),
+				Radius:     RadiusSM,
+				Align:      style.Center,
+				Justify:    style.Center,
+				NoShrink:   true,
+				Background: bg,
+			}
+			if p.Count > 0 {
+				st.Padding = style.Pad(0, Space2)
+				st.Gap = Space1
+			} else {
+				st.Width = style.Px(ControlSM)
+			}
+			pressStyle := motionPressScale(true)
+			st.Pressed = &pressStyle
+			if !reduceMotion() {
+				st.Pose = style.Pose{Scale: 1}
+			}
+			return st.With(motionPressScale(false))
+		}).
+		OnHover(hovered.Set).
+		OnPointer(func(ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				if ev.Button == 0 {
+					pressed.Set(true)
+				}
+			case ui.PointerRelease, ui.PointerCancel:
+				pressed.Set(false)
+			}
+		})
 	focusRing(btn)
-	// TODO(mygo 1.0): Pressed() is gone: style the press with Style's Pressed, or use .OnPointer
-	scale := motionPressScale(btn, "button-press-scale", btn.Pressed())
-	// TODO(mygo 1.0): transforms are Style's Pose in 1.0 (s.Pose{…}), animated with Style.Transition
-	btn.Scale(scale, scale)
 	if p.OnClick != nil {
 		btn.OnClick(p.OnClick)
 	}
 
 	btn.Children(func() {
-		ui.Icon(p.Icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fg})
-		// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
-		previous := ui.Local(btn, "badge-count", func() int { return p.Count })
-		changed := *previous != p.Count
-		*previous = p.Count
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		ui.Icon(p.Icon).Style(func() ui.Style {
+			return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fgColor()}
+		})
 		if p.Count > 0 {
-			_, fade := motionNumberProgress(btn, changed)
 			ui.Text(fmt.Sprint(p.Count)).
-				Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(
-					weightFor(600)), FontFeatures: "tnum", TextColor: fg.Alpha(fade)})
+				Style(func() ui.Style {
+					return ui.Style{
+						FontSize:     uiFont(TypeCaption),
+						FontWeight:   style.Weight(weightFor(600)),
+						FontFeatures: "tnum",
+						TextColor:    fgColor().Alpha(numAnim.fade.Get()),
+					}
+				})
 		}
 	})
 	return btn
@@ -881,110 +915,253 @@ func renderPreviewPanel(s *chatState) {
 	if st == nil {
 		return
 	}
-	captureConsole := previewConsoleCaptureEnabled(s)
+	ensurePreviewLocalPathBeesLoaded()
+
+	readTab := func() (*browserTab, previewSnapshot, bool) {
+		s.track()
+		captureConsole := previewConsoleCaptureEnabled(s)
+		cur := getPreviewState(s)
+		if cur == nil {
+			return nil, previewSnapshot{}, captureConsole
+		}
+		previewMu.Lock()
+		snap := previewSnapshotLocked(cur)
+		previewMu.Unlock()
+		return cur, snap, captureConsole
+	}
+
+	// 首次挂载时保证已有 URL/HTML 立即创建 WebView；之后随状态变化在 Effect 中补建与启停轮询。
 	previewMu.Lock()
-	hasContent := st.url != "" || st.html != ""
+	initHasContent := st.url != "" || st.html != ""
 	previewMu.Unlock()
-	if hasContent {
+	if initHasContent {
 		ensureWebView(s, st)
 	}
 	browserStartPolling(s, st)
-	ensurePreviewLocalPathBeesLoaded()
-	previewMu.Lock()
-	snap := previewSnapshotLocked(st)
-	previewMu.Unlock()
+
+	ui.Effect(func() {
+		cur, snap, _ := readTab()
+		if cur == nil {
+			return
+		}
+		if snap.url != "" || snap.html != "" {
+			if ensureWebView(s, cur) {
+				s.invalidate()
+			}
+		}
+		browserStartPolling(s, cur)
+	})
+
+	_, initSnap, _ := readTab()
+	addrSig := ui.NewSignal(initSnap.addr)
+	lastSyncedAddr := initSnap.addr
+	addrFocusedSig := ui.NewSignal(false)
+	viewportMenuOpen := ui.NewSignal(false)
+	captureMenuOpen := ui.NewSignal(false)
+
+	type previewWebKey struct {
+		web *mygo.WebView
+	}
+	activeWeb := ui.NewMemo(func() previewWebKey {
+		cur, snap, _ := readTab()
+		if cur == nil || snap.web == nil || !snap.visible {
+			return previewWebKey{}
+		}
+		return previewWebKey{web: snap.web}
+	})
 
 	panel := ui.Column().Key("preview-panel").
-		Style(ui.Style{Grow: 1, Height: style.Fill, Background: ThemeWindowBg(), Borders: style.Pad(
+		Style(func() ui.Style {
+			return ui.Style{
+				Grow:        1,
+				Height:      style.Fill,
+				Background:  ThemeWindowBg(),
+				Borders:     style.Pad(0, 0, 0, Hairline),
+				BorderColor: ThemeBorder(),
+			}
+		})
+	previewMu.Lock()
+	if st.owner != nil {
+		st.owner.panel = panel
+	}
+	previewMu.Unlock()
+	ui.OnCleanup(func() {
+		previewMu.Lock()
+		if st.owner != nil && st.owner.panel == panel {
+			st.owner.panel = ui.Element{}
+			st.owner.focused = false
+		}
+		previewMu.Unlock()
+	})
+	panel.OnFocusLeave(func() {
+		previewMu.Lock()
+		if st.owner != nil {
+			st.owner.focused = false
+		}
+		previewMu.Unlock()
+	})
+	panel.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods == previewFindOpenMods() && k.Key == ui.KeyF {
+			return handlePreviewFindKey(s, previewFindOpenMods(), ui.KeyF)
+		}
+		if k.Mods == 0 && k.Key == ui.KeyEscape {
+			cur, snap, _ := readTab()
+			_ = cur
+			if snap.findOpen {
+				return handlePreviewFindKey(s, 0, ui.KeyEscape)
+			}
+		}
+		for _, sc := range browserPanelShortcuts {
+			if k.Mods == sc.mods && k.Key == sc.key {
+				return handleBrowserShortcut(s, sc.mods, sc.key)
+			}
+		}
+		return false
+	})
 
-			0, 0, 0, Hairline), BorderColor: ThemeBorder()})
 	panel.Children(func() {
 		renderBrowserTabs(s, st.owner)
 		// 顶栏 Toolbar
 		ui.Row().Key("preview-toolbar").
-			Style(ui.Style{Height: style.Px(previewToolbarHeight), Padding: style.Pad(
-				0, Space2), Gap: Space1, NoShrink: true, Align: style.Center, Background: ThemeSurfaceMain(), Borders: style.Pad(
-
-				0, 0, Hairline, 0), BorderColor: ThemeHairline()}).
+			Style(func() ui.Style {
+				return ui.Style{
+					Height:      style.Px(previewToolbarHeight),
+					Padding:     style.Pad(0, Space2),
+					Gap:         Space1,
+					NoShrink:    true,
+					Align:       style.Center,
+					Background:  ThemeSurfaceMain(),
+					Borders:     style.Pad(0, 0, Hairline, 0),
+					BorderColor: ThemeHairline(),
+				}
+			}).
 			Children(func() {
 				// 导航与地址栏合成一体化胶囊
 				capsule := ui.Row().Key("preview-nav-capsule").
-					Style(ui.Style{Grow: 1, MinWidth: style.Px(
-						0), Height: style.Px(
-
-						previewNavCapsuleHeight), Padding: style.Pad(
-
-						0, Space2, 0, Space1), Gap: Space1, Align: style.Center, Radius: RadiusMD})
-				var addrFocused bool
+					Style(func() ui.Style {
+						capsuleBg := ThemeSurfaceCanvas()
+						capsuleBorder := ThemeHairline()
+						var hover *ui.Style
+						if addrFocusedSig.Get() {
+							capsuleBg = ThemeSurfaceCard()
+							capsuleBorder = ThemeAccent()
+						} else {
+							hover = &ui.Style{BorderColor: ThemeBorder()}
+						}
+						return ui.Style{
+							Grow:        1,
+							MinWidth:    style.Px(0),
+							Height:      style.Px(previewNavCapsuleHeight),
+							Padding:     style.Pad(0, Space2, 0, Space1),
+							Gap:         Space1,
+							Align:       style.Center,
+							Radius:      RadiusMD,
+							Background:  capsuleBg,
+							BorderWidth: Hairline,
+							BorderColor: capsuleBorder,
+							Hover:       hover,
+						}
+					})
 				capsule.Children(func() {
 					ui.Row().Key("preview-nav-group").
 						Style(ui.Style{Gap: Space0, Align: style.Center, NoShrink: true}).
 						Children(func() {
-							renderBrowserHistory(s, st, snap)
+							renderBrowserHistory(s, st, initSnap)
 						})
-					ui.Box().Style(ui.Style{Width: style.Px(Hairline), Height: style.Px(IconSM), Background: ThemeHairline(), NoShrink: true})
-					statusColor := ThemeTertiaryText()
-					switch {
-					case snap.err != "":
-						statusColor = ThemeDanger()
-					case snap.loading:
-						statusColor = ThemeAccent()
-					case snap.url != "" || snap.html != "":
-						statusColor = ThemeSuccess()
-					}
-					ui.Icon(IconGlobe()).Style(ui.Style{Width: 12, Height: 12, TextColor: statusColor, NoShrink: true})
-					addr := snap.addr
-					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep addr in a *ui.Signal and pass it
-					// TODO(mygo 1.0): a BorderWidth of 0 sets nothing in a 1.0 ui.Style, where 0 means not set: the element's own BorderWidth stays
-					in := ui.TextInput(&addr).Key(fmt.Sprintf("preview-addr-input-%p-%d", st.owner, st.tabID)).
-						Label(locale.T("sidePreviewAddressLabel")).
-						Placeholder(locale.T("sidePreviewAddressPlaceholder")).
-						Style(ui.Style{PlaceholderColor: ThemeTertiaryText(), FontSize: uiFont(TypeCaption), TextColor: ThemePrimaryText(), Background: style.Transparent, Padding: style.Pad(
-
-							0), MinWidth: style.Px(
-
-							0), Grow: 1})
-					// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
-					in.Bind(&st.addressInput)
-					if snap.addressFocusPending {
-						st.addressInput.SelectAll()
-						previewMu.Lock()
-						if current := previewStateForTokenLocked(s, snap.token); current != nil {
-							current.addressFocusPending = false
+					ui.Box().Style(func() ui.Style {
+						return ui.Style{Width: style.Px(Hairline), Height: style.Px(IconSM), Background: ThemeHairline(), NoShrink: true}
+					})
+					ui.Icon(IconGlobe()).Style(func() ui.Style {
+						_, snap, _ := readTab()
+						statusColor := ThemeTertiaryText()
+						switch {
+						case snap.err != "":
+							statusColor = ThemeDanger()
+						case snap.loading:
+							statusColor = ThemeAccent()
+						case snap.url != "" || snap.html != "":
+							statusColor = ThemeSuccess()
 						}
-						previewMu.Unlock()
-					}
-					addrFocused = in.Focused()
-					if addr != snap.addr || addrFocused != snap.addressEditing {
+						return ui.Style{Width: style.Px(12), Height: style.Px(12), TextColor: statusColor, NoShrink: true}
+					})
+					in := ui.TextInput(addrSig).
+						Placeholder(locale.T("sidePreviewAddressPlaceholder")).
+						OnSubmit(func() {
+							openPreviewURL(s, addrSig.Peek())
+						})
+					in.Key(fmt.Sprintf("preview-addr-input-%p-%d", st.owner, st.tabID)).
+						Label(locale.T("sidePreviewAddressLabel")).
+						Style(func() ui.Style {
+							return ui.Style{
+								PlaceholderColor: ThemeTertiaryText(),
+								FontSize:         uiFont(TypeCaption),
+								TextColor:        ThemePrimaryText(),
+								Background:       style.Transparent,
+								Borders:          style.Pad(0),
+								Padding:          style.Pad(0),
+								MinWidth:         style.Px(0),
+								Grow:             1,
+							}
+						}).
+						OnFocus(func(on bool) {
+							addrFocusedSig.Set(on)
+							_, snap, _ := readTab()
+							previewMu.Lock()
+							if current := previewStateForTokenLocked(s, snap.token); current != nil {
+								current.addressEditing = on
+							}
+							if st.owner != nil && on {
+								st.owner.focused = true
+							}
+							previewMu.Unlock()
+						})
+					previewMu.Lock()
+					st.addressInput = in
+					previewMu.Unlock()
+					ui.Watch(addrSig.Get, func(addr, prev string) {
+						if addr == prev || addr == lastSyncedAddr {
+							return
+						}
+						lastSyncedAddr = addr
+						_, snap, _ := readTab()
 						previewMu.Lock()
 						if current := previewStateForTokenLocked(s, snap.token); current != nil {
 							current.addr = addr
-							current.addressEditing = addrFocused
 						}
 						previewMu.Unlock()
-					}
-					in.OnSubmit(func() {
-						openPreviewURL(s, addr)
+					})
+					ui.Effect(func() {
+						cur, snap, _ := readTab()
+						if cur == nil {
+							return
+						}
+						previewMu.Lock()
+						cur.addressInput = in
+						previewMu.Unlock()
+						if snap.addr != lastSyncedAddr {
+							lastSyncedAddr = snap.addr
+							if addrSig.Peek() != snap.addr {
+								addrSig.Set(snap.addr)
+							}
+						}
+						if snap.addressFocusPending {
+							in.Focus()
+							in.SetTextSelection(0, len([]rune(addrSig.Peek())))
+							previewMu.Lock()
+							if current := previewStateForTokenLocked(s, snap.token); current != nil {
+								current.addressFocusPending = false
+							}
+							previewMu.Unlock()
+						}
 					})
 				})
-				capsuleBg := ThemeSurfaceCanvas()
-				capsuleBorder := ThemeHairline()
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with Style's Hover, or follow it with .OnHover(func(in bool) { … })
-				if addrFocused {
-					capsuleBg = ThemeSurfaceCard()
-					capsuleBorder = ThemeAccent()
-				} else if capsule.Hovered() {
-					capsuleBorder = ThemeBorder()
-				}
-				// TODO(mygo 1.0): .Border is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				// TODO(mygo 1.0): .Background is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-				capsule.Background(capsuleBg).Border(Hairline, capsuleBorder)
 
-				ui.Box().Style(ui.Style{Width: style.Px(Hairline), Height: style.Px(IconSM), Background: ThemeHairline(), NoShrink: true})
+				ui.Box().Style(func() ui.Style {
+					return ui.Style{Width: style.Px(Hairline), Height: style.Px(IconSM), Background: ThemeHairline(), NoShrink: true}
+				})
 
 				background := ThemeSurfacePopover()
-				// TODO(mygo 1.0): c.Services is not in 1.0's *ui.Context
-				native := flyoutHostWindow(c.Services()) != nil
+				native := flyoutHostWindow(c) != nil
 
 				ui.Row().Key("preview-tool-group").
 					Style(ui.Style{Gap: Space0, Align: style.Center, NoShrink: true}).
@@ -992,63 +1169,72 @@ func renderPreviewPanel(s *chatState) {
 						// 1. 视口切换
 						vpBtn := IconButton(IconButtonProps{
 							Key:     "preview-viewport-btn",
-							Icon:    previewViewportIcon(snap.viewport),
+							Icon:    previewViewportIcon(initSnap.viewport),
 							Label:   locale.T("sidePreviewViewportSize"),
 							Tooltip: locale.T("sidePreviewViewportSize"),
 							Size:    ControlSM,
 							Variant: ButtonGhost,
-							Active:  st.owner.viewportMenuOpen || snap.viewport != previewViewportDesktop,
+							Active: func() bool {
+								_, snap, _ := readTab()
+								return viewportMenuOpen.Get() || snap.viewport != previewViewportDesktop
+							},
 							OnClick: func() {
-								if togglePopoverOpen(&st.owner.viewportMenuOpen) {
-									st.owner.captureMenuOpen = false
+								if togglePopoverOpen(viewportMenuOpen) {
+									captureMenuOpen.Set(false)
 								}
 							},
 						}).Style(ui.Style{NoShrink: true})
-						appFlyoutPopover("preview-viewport-menu", vpBtn, &st.owner.viewportMenuOpen, func() { st.owner.viewportMenuOpen = false }, appFlyoutProps{Width: 168, Background: &background}, func() {
+						appFlyoutPopover("preview-viewport-menu", vpBtn, viewportMenuOpen, nil, appFlyoutProps{Width: 168, Background: &background}, func() {
 							card := ui.Column().Key("preview-viewport-menu-panel")
 							if !native {
 								card = popoverCard(card)
 							}
-							// TODO(mygo 1.0): transitions are Style's Transition (a *ui.Transition), Enter and Exit in 1.0
-							// TODO(mygo 1.0): .Gap is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							card.Padding(Space1).Gap(Space0).Transition(motionPopover(motionRiseOffset)).Children(func() {
+							card.Style(ui.Style{Padding: style.Pad(Space1), Gap: Space0}.With(motionPopover(motionRiseOffset))).Children(func() {
+								cur, snap, _ := readTab()
 								for _, mode := range previewViewportModes() {
-									selected := snap.viewport == mode
-									// TODO(mygo 1.0): .Selected is not in 1.0: see docs/ui/migration.md
+									m := mode
+									selected := snap.viewport == m
 									menuRow(menuRowProps{
-										Key:     "preview-viewport-" + string(mode),
-										Icon:    previewViewportIcon(mode),
-										Title:   previewViewportLabel(mode),
-										Checked: selected,
+										Key:         "preview-viewport-" + string(m),
+										Icon:        previewViewportIcon(m),
+										Title:       previewViewportLabel(m),
+										Checked:     selected,
+										Highlighted: func() bool { return selected },
 										OnClick: func() {
-											st.owner.viewportMenuOpen = false
-											setPreviewViewport(s, st, mode)
+											viewportMenuOpen.Set(false)
+											setPreviewViewport(s, cur, m)
 										},
-									}).Selected(selected)
+									})
 								}
 							})
 						})
 
 						// 2. 标注模式
-						annotLabel := locale.T("sidePreviewSelectElement")
-						if snap.annotating {
-							annotLabel = locale.T("sidePreviewExitSelect")
-						}
-						renderPreviewBadgeButton(previewBadgeButtonProps{
-							Key:     "preview-annotate-btn",
-							Icon:    IconHighlighter(),
-							Label:   annotLabel,
-							Tooltip: annotLabel,
-							Count:   len(snap.annotations),
-							Active:  snap.annotating,
-							OnClick: func() {
-								togglePreviewAnnotate(s, st)
-							},
+						ui.Dynamic(func() {
+							cur, snap, _ := readTab()
+							annotLabel := locale.T("sidePreviewSelectElement")
+							if snap.annotating {
+								annotLabel = locale.T("sidePreviewExitSelect")
+							}
+							renderPreviewBadgeButton(previewBadgeButtonProps{
+								Key:     "preview-annotate-btn",
+								Icon:    IconHighlighter(),
+								Label:   annotLabel,
+								Tooltip: annotLabel,
+								Count:   len(snap.annotations),
+								Active:  snap.annotating,
+								OnClick: func() {
+									togglePreviewAnnotate(s, cur)
+								},
+							})
 						})
 
 						// 3. 控制台（常驻）
-						if captureConsole {
+						ui.Dynamic(func() {
+							_, snap, captureConsole := readTab()
+							if !captureConsole {
+								return
+							}
 							errorCount := previewConsoleErrorCount(snap.consoleErrors)
 							renderPreviewBadgeButton(previewBadgeButtonProps{
 								Key:     "preview-console-badge",
@@ -1067,7 +1253,7 @@ func renderPreviewPanel(s *chatState) {
 									s.invalidate()
 								},
 							})
-						}
+						})
 
 						// 4. 整页截图
 						IconButton(IconButtonProps{
@@ -1077,11 +1263,17 @@ func renderPreviewPanel(s *chatState) {
 							Tooltip: locale.T("sidePreviewScreenshotTip"),
 							Size:    ControlSM,
 							Variant: ButtonGhost,
-							OnClick: func() { previewCaptureScreenshot(s, st) },
+							OnClick: func() {
+								cur, _, _ := readTab()
+								previewCaptureScreenshot(s, cur)
+							},
 						}).Style(ui.Style{NoShrink: true})
 
 						// 5. 页内查找
-						if previewSnapshotCanSearch(snap) {
+						ui.Show(func() bool {
+							_, snap, _ := readTab()
+							return previewSnapshotCanSearch(snap)
+						}, func() {
 							IconButton(IconButtonProps{
 								Key:     "preview-find-btn",
 								Icon:    IconSearch(),
@@ -1089,10 +1281,16 @@ func renderPreviewPanel(s *chatState) {
 								Tooltip: locale.T("sidePreviewFindInPageTip", "keys", previewFindShortcutLabel()),
 								Size:    ControlSM,
 								Variant: ButtonGhost,
-								Active:  snap.findOpen,
-								OnClick: func() { togglePreviewFind(s, st) },
+								Active: func() bool {
+									_, snap, _ := readTab()
+									return snap.findOpen
+								},
+								OnClick: func() {
+									cur, _, _ := readTab()
+									togglePreviewFind(s, cur)
+								},
 							}).Style(ui.Style{NoShrink: true})
-						}
+						})
 
 						// 6. 更多菜单
 						menuBtn := IconButton(IconButtonProps{
@@ -1102,28 +1300,27 @@ func renderPreviewPanel(s *chatState) {
 							Tooltip: locale.T("commonMore"),
 							Size:    ControlSM,
 							Variant: ButtonGhost,
-							Active:  st.owner.captureMenuOpen,
+							Active:  captureMenuOpen.Get,
 							OnClick: func() {
-								if togglePopoverOpen(&st.owner.captureMenuOpen) {
-									st.owner.viewportMenuOpen = false
+								if togglePopoverOpen(captureMenuOpen) {
+									viewportMenuOpen.Set(false)
 								}
 							},
 						}).Style(ui.Style{NoShrink: true})
-						appFlyoutPopover("preview-capture-menu", menuBtn, &st.owner.captureMenuOpen, func() { st.owner.captureMenuOpen = false }, appFlyoutProps{Width: 216, Background: &background}, func() {
+						appFlyoutPopover("preview-capture-menu", menuBtn, captureMenuOpen, nil, appFlyoutProps{Width: 216, Background: &background}, func() {
 							fc := ui.Current()
 							card := ui.Column().Key("preview-capture-menu-panel")
 							if !native {
 								card = popoverCard(card)
 							}
-							// TODO(mygo 1.0): .Gap is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							// TODO(mygo 1.0): .Padding is a field of ui.Style now: put it in the element's Style where it is made, or give Style a function of the state
-							card.Padding(Space1).Gap(Space0).Transition(motionPopover(motionRiseOffset)).Children(func() {
+							card.Style(ui.Style{Padding: style.Pad(Space1), Gap: Space0}.With(motionPopover(motionRiseOffset))).Children(func() {
+								cur, snap, _ := readTab()
 								menuRow(menuRowProps{
 									Key:   "browser-new-tab",
 									Icon:  IconPlus(),
 									Title: locale.T("sidePreviewNewTab"),
 									OnClick: func() {
-										st.owner.captureMenuOpen = false
+										captureMenuOpen.Set(false)
 										browserNewTab(s)
 									},
 								})
@@ -1133,7 +1330,7 @@ func renderPreviewPanel(s *chatState) {
 										Icon:  IconExternalLink(),
 										Title: locale.T("sidePreviewOpenExternal"),
 										OnClick: func() {
-											st.owner.captureMenuOpen = false
+											captureMenuOpen.Set(false)
 											fc.OpenURL(target)
 										},
 									})
@@ -1142,23 +1339,24 @@ func renderPreviewPanel(s *chatState) {
 										Icon:  IconCopy(),
 										Title: locale.T("sidePreviewCopyURL"),
 										OnClick: func() {
-											st.owner.captureMenuOpen = false
+											captureMenuOpen.Set(false)
 											fc.WriteClipboard(target)
 											s.setToast(locale.T("sidePreviewCopiedURL"))
 										},
 									})
 								}
-								// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 								if len(snap.annotations) > 0 {
-									ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeHairline(), Margin: style.Pad(Space1, 0)})
+									ui.Box().Style(func() ui.Style {
+										return ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeHairline(), Margin: style.Pad(Space1, 0)}
+									})
 									menuRow(menuRowProps{
 										Key:    "preview-clear-annotations-menu-btn",
 										Icon:   IconTrash2(),
 										Title:  locale.T("sidePreviewClearAnnotations"),
 										Danger: true,
 										OnClick: func() {
-											st.owner.captureMenuOpen = false
-											previewClearAnnotations(s, st)
+											captureMenuOpen.Set(false)
+											previewClearAnnotations(s, cur)
 										},
 									})
 								}
@@ -1167,41 +1365,54 @@ func renderPreviewPanel(s *chatState) {
 					})
 			})
 
-		renderPreviewFindBar(s, st, snap)
+		renderPreviewFindBar(s, st, initSnap)
 
 		// 主体区域
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if snap.err != "" && snap.web != nil {
+		ui.Show(func() bool {
+			_, snap, _ := readTab()
+			return snap.err != "" && snap.web != nil
+		}, func() {
 			ui.Row().Key("preview-err-bar").
 				Style(ui.Style{Padding: style.Pad(Space3), Gap: Space2, Align: style.Center}).
 				Children(func() {
-					ui.Text(snap.err).
-						Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote), Grow: 1, MinWidth: style.Px(
-
-							0)})
+					ui.Text(func() string {
+						_, snap, _ := readTab()
+						return snap.err
+					}).Style(func() ui.Style {
+						return ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote), Grow: 1, MinWidth: style.Px(0)}
+					})
 					Button(ButtonOpts{
 						Key:     "preview-retry-btn",
 						Text:    locale.T("commonRetry"),
 						Size:    ControlXS,
 						Variant: ButtonSecondary,
-						OnClick: func() { browserReloadOrStop(s, st) },
+						OnClick: func() {
+							cur, _, _ := readTab()
+							browserReloadOrStop(s, cur)
+						},
 					})
 				})
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if snap.web == nil {
+		})
+
+		ui.Show(func() bool {
+			_, snap, _ := readTab()
+			return snap.web == nil
+		}, func() {
 			ui.Column().Key("preview-empty-state").
 				Style(ui.Style{Grow: 1, Height: style.Fill, Justify: style.Center, Align: style.Center}).
 				Children(func() {
-					msg := snap.err
-					if msg == "" {
-						msg = locale.T("sidePreviewNoPageOpen")
-					}
-					if snap.url == "" && snap.html == "" {
-						ui.Column().Key("preview-server-candidates").Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
-							renderBrowserServerCandidates(s, threadID, getBrowserQuickPorts(s))
-						})
-					} else {
+					ui.Dynamic(func() {
+						_, snap, _ := readTab()
+						if snap.url == "" && snap.html == "" {
+							ui.Column().Key("preview-server-candidates").Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
+								renderBrowserServerCandidates(s, threadID, getBrowserQuickPorts(s))
+							})
+							return
+						}
+						msg := snap.err
+						if msg == "" {
+							msg = locale.T("sidePreviewNoPageOpen")
+						}
 						var retryAction func()
 						if snap.err != "" {
 							retryAction = func() {
@@ -1210,58 +1421,80 @@ func renderPreviewPanel(s *chatState) {
 									Text:    locale.T("commonRetry"),
 									Size:    ControlXS,
 									Variant: ButtonSecondary,
-									OnClick: func() { browserReloadOrStop(s, st) },
+									OnClick: func() {
+										cur, _, _ := readTab()
+										browserReloadOrStop(s, cur)
+									},
 								})
 							}
 						}
 						EmptyState(EmptyStateProps{Icon: IconGlobe(), Title: msg, Action: retryAction})
-					}
+					})
 				})
-		} else if browserTabVisible(st) {
-			renderPreviewViewport(snap)
-			if len(snap.annotations) > 0 {
-				renderPreviewAnnotateDrawer(s, snap)
+		})
+
+		ui.Dynamic(func() {
+			k := activeWeb.Get()
+			if k.web == nil {
+				return
 			}
-			if captureConsole {
-				renderPreviewConsoleDrawer(s, st, snap)
-			}
-		}
-		if snap.feedbackThreadID != "" {
+			renderPreviewViewport(s, k.web)
+		})
+		ui.Show(func() bool {
+			_, snap, _ := readTab()
+			return snap.web != nil && snap.visible && len(snap.annotations) > 0
+		}, func() {
+			_, snap, _ := readTab()
+			renderPreviewAnnotateDrawer(s, snap)
+		})
+		ui.Show(func() bool {
+			_, snap, captureConsole := readTab()
+			return snap.web != nil && snap.visible && captureConsole
+		}, func() {
+			cur, snap, _ := readTab()
+			renderPreviewConsoleDrawer(s, cur, snap)
+		})
+		ui.Show(func() bool {
+			_, snap, _ := readTab()
+			return snap.feedbackThreadID != ""
+		}, func() {
+			_, snap, _ := readTab()
 			renderPreviewFeedbackBar(s, snap)
-		}
+		})
 	})
-	focused := panel.FocusWithin()
-	previewMu.Lock()
-	if st.owner != nil {
-		st.owner.focused = focused
-	}
-	previewMu.Unlock()
-	// TODO(mygo 1.0): .Shortcut is not in 1.0: see docs/ui/migration.md
-	if panel.Shortcut(previewFindOpenMods(), ui.KeyF) {
-		handlePreviewFindKey(s, previewFindOpenMods(), ui.KeyF)
-	}
-	if snap.findOpen && panel.Shortcut(0, ui.KeyEscape) {
-		handlePreviewFindKey(s, 0, ui.KeyEscape)
-	}
-	for _, sc := range browserPanelShortcuts {
-		if panel.Shortcut(sc.mods, sc.key) {
-			handleBrowserShortcut(s, sc.mods, sc.key)
-		}
-	}
 }
 
 // renderPreviewViewport 渲染 Web 视图：桌面铺满面板，平板与手机居中并限制宽度。
-func renderPreviewViewport(st previewSnapshot) {
-	width := previewViewportWidth(st.viewport)
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if width <= 0 {
-		ui.WebView(st.web).Style(ui.Style{Grow: 1})
-		return
+func renderPreviewViewport(s *chatState, web *mygo.WebView) {
+	readViewport := func() previewViewportMode {
+		if s != nil {
+			s.track()
+		}
+		cur := getPreviewState(s)
+		if cur == nil {
+			return previewViewportDesktop
+		}
+		previewMu.Lock()
+		defer previewMu.Unlock()
+		return cur.viewport
 	}
-
-	ui.Row().Key("preview-viewport-row-" + string(st.viewport)).
-		Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Background: ThemeSidebarBg()}).
+	ui.Row().Key("preview-viewport-row").
+		Style(func() ui.Style {
+			mode := readViewport()
+			st := ui.Style{Grow: 1, Width: style.Fill}
+			if previewViewportWidth(mode) > 0 {
+				st.Justify = style.Center
+				st.Background = ThemeSidebarBg()
+			}
+			return st
+		}).
 		Children(func() {
-			ui.WebView(st.web).Style(ui.Style{Width: style.Px(width)})
+			ui.WebView(web).Style(func() ui.Style {
+				width := previewViewportWidth(readViewport())
+				if width <= 0 {
+					return ui.Style{Grow: 1}
+				}
+				return ui.Style{Width: style.Px(width), NoShrink: true}
+			})
 		})
 }

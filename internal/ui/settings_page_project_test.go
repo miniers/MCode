@@ -230,7 +230,7 @@ func TestSettingsProjectPage_SwitchAnimationSettles(t *testing.T) {
 		t.Fatalf("切换到 ProjectB 失败: %v", err)
 	}
 	tt.Frame()
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("标准动效下切换项目后应播放入场过渡")
 	}
 
@@ -248,7 +248,7 @@ func TestSettingsProjectPage_SwitchAnimationSettles(t *testing.T) {
 
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("切换动画推进时钟到结束后不应继续请求下一帧")
 	}
 }
@@ -348,7 +348,7 @@ func TestSettingsProjectPage_ScopeSeparationAndMCPDetail(t *testing.T) {
 				break
 			}
 		}
-		tt.Scroll(sheet.X+sheet.W/2, sheet.Y+sheet.H/2, 0, 160)
+		tt.Scroll(ui.Point{X: sheet.X + sheet.W/2, Y: sheet.Y + sheet.H/2}, 0, 160)
 		tt.Advance(50 * time.Millisecond)
 		tt.Frame()
 	}
@@ -665,7 +665,7 @@ func TestSettingsProjectPageHeader(t *testing.T) {
 	}
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("浮层升起动画结束后不应继续请求下一帧")
 	}
 
@@ -688,7 +688,7 @@ func TestSettingsProjectPageHeader(t *testing.T) {
 
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("切换项目与浮层收起动画结束后不应继续请求下一帧")
 	}
 }
