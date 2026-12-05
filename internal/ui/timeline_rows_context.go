@@ -166,7 +166,7 @@ func flashTimelineRowStyle(s *chatState, item timelineItem, base ui.Style) func(
 		}
 		if anim == nil || snap.seq != lastSeq {
 			lastSeq = snap.seq
-			anim = ui.Keyframes([]ui.Keyframe{
+			anim = motionKeyframes([]ui.Keyframe{
 				{Value: 1},
 				{At: 80 * time.Millisecond, Value: 1},
 				{At: jumpFlashDuration, Value: 0, Ease: motionEaseStandard},

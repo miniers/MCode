@@ -94,10 +94,6 @@ Provider 的契约测试放在各自的包里（如 `internal/providers/codex`�
 | head | bee | 列 `heads_json`、`head_tiers`；会话模式旧值 `alwaysHeads` 归一化为 `alwaysBees` |
 | `general.swarm_*` | `orchestration.*` | 仅 `internal/config/migrate.go` |
 
-## 已知差异
-
-暂无。
-
 ## 平台
 
 macOS 14.0 以上是主要支持平台。Windows 尽力支持，发布前不做完整验证。平台差异放在带平台后缀的文件里，例如 `internal/remote/sleepguard_windows.go`、`internal/git/watch_darwin.go`、`internal/git/watch_other.go`（FSEvents 监听在其他平台退回轮询）。

@@ -649,7 +649,7 @@ func applySettingsRowFocus(row ui.Element, key string) ui.Element {
 				p.Border(r, accent.Alpha(paint.BorderAlpha), paint.BorderWidth, settingsSearchPulseRadius)
 			})
 		} else {
-			anim := ui.Keyframes(settingsSearchPulseKeyframes())
+			anim := motionKeyframes(settingsSearchPulseKeyframes())
 			ui.Effect(func() {
 				accent = ThemeAccent()
 				anim.Get()

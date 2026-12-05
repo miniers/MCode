@@ -109,7 +109,7 @@ func renderOnboardingHero() {
 func onboardingBadge(key, text string, tone Tone) {
 	var row ui.Element
 	if !reduceMotionPeek() {
-		k := ui.Keyframes([]ui.Keyframe{{Value: 0}, {At: animateDuration(motionIconFade), Value: 1, Ease: ui.Linear}})
+		k := motionKeyframes([]ui.Keyframe{{Value: 0}, {At: animateDuration(motionIconFade), Value: 1, Ease: ui.Linear}})
 		row = ui.Row().Key(key + "-" + text).Style(func() ui.Style {
 			return ui.Style{Gap: Space1, Align: s.Center, Opacity: s.Frac(k.Get())}
 		})

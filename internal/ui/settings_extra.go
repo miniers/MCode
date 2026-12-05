@@ -607,7 +607,7 @@ func renderHighlightableSectionCard(key, label string, highlightActive bool, seq
 				onSettled()
 			}
 		} else {
-			progress = ui.Keyframes([]ui.Keyframe{{Value: 1}, {At: DurBase, Value: 0, Ease: EaseOut}})
+			progress = motionKeyframes([]ui.Keyframe{{Value: 1}, {At: DurBase, Value: 0, Ease: EaseOut}})
 			if onSettled != nil {
 				cancel := ui.Current().After(DurBase, onSettled)
 				ui.OnCleanup(cancel)

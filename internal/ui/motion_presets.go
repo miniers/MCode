@@ -156,6 +156,14 @@ func motionEnter(index int) *ui.Animated {
 		ui.KeyframeOptions{Delay: staggerDelayFor(min(max(index, 0), staggerLimit), staggerStep)})
 }
 
+// motionKeyframes 返回关键帧动画；减少动效时直接落在最后一帧。
+func motionKeyframes(frames []ui.Keyframe, opts ...ui.KeyframeOptions) *ui.Animated {
+	if reduceMotionPeek() {
+		return ui.NewAnimated(frames[len(frames)-1].Value, springGentle)
+	}
+	return ui.Keyframes(frames, opts...)
+}
+
 var (
 	motionPopoverMu     sync.Mutex
 	motionPopoverStyles = map[float32]ui.Style{}

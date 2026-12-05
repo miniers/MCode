@@ -110,15 +110,12 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 		// 侧边栏显隐过渡：0 为完全展开、1 为完全折叠，按 ease-out 约 220ms 插值；
 		// 展开、动画、折叠三种状态共用同一棵根布局树。
 		shell := ui.Column().Key("root-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill})
-		collapse := ui.AnimateTo(func() float32 {
+		collapse := motionAnimateTo(func() float32 {
 			if sidebarCollapsedSig.Get() {
 				return 1
 			}
 			return 0
-		}, ui.Animation{
-			Duration: animateDuration(sidebarSlideDuration),
-			Ease:     ui.EaseOut,
-		})
+		}, sidebarSlideDuration, ui.EaseOut)
 		ui.Watch(func() float32 { return 1 - collapse.Get() }, func(v, _ float32) {
 			setSidebarVisibleProgress(state, v)
 		})
