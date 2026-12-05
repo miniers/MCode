@@ -190,7 +190,7 @@ func renderThreadChangesTab(s *chatState, add, del, files int, capsules []compos
 func renderThreadChangesTabFloating(s *chatState, add, del, files int, capsules []composerCapsule, floating bool) {
 	ui.Row().Key("composer-changes-row").
 		Style(ui.Style{Width: style.Fill, Gap: Space3, Wrap: true, Align: style.Center}).
-		PassThrough().
+		PassThrough(true).
 		Children(func() {
 			tabText := locale.T("cmpFilesCount", "count", files)
 			var tab ui.Element

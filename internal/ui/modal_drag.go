@@ -93,10 +93,18 @@ func modalDragReset(key string) {
 	if st == nil {
 		return
 	}
-	st.dx.Set(0)
-	st.dy.Set(0)
-	st.rw.Set(0)
-	st.rh.Set(0)
+	if st.dx.Peek() != 0 {
+		st.dx.Set(0)
+	}
+	if st.dy.Peek() != 0 {
+		st.dy.Set(0)
+	}
+	if st.rw.Peek() != 0 {
+		st.rw.Set(0)
+	}
+	if st.rh.Peek() != 0 {
+		st.rh.Set(0)
+	}
 }
 
 // modalDragPanelInset 是弹窗面板四周相对窗口边缘保留的留白。

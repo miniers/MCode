@@ -1248,7 +1248,7 @@ func renderChatActive(s *chatState) {
 							}
 							return ui.Style{Position: style.Relative, Width: style.Fill}.With(motionFeedback())
 						}).
-						PassThrough()
+						PassThrough(true)
 					dockEl = dock
 					dock.Children(func() {
 						ui.Show(isDockedSig, func() {
@@ -1448,7 +1448,7 @@ func renderCompactSuggestionCard(s *chatState, threadID string) bool {
 		return false
 	}
 
-	ui.Column().Key("chat-compact-offer").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space7), Align: style.Center}.With(motionCollapse())).PassThrough().Children(func() {
+	ui.Column().Key("chat-compact-offer").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space7), Align: style.Center}.With(motionCollapse())).PassThrough(true).Children(func() {
 		ui.Column().Key("chat-compact-offer-card").
 			Style(ui.Style{Align: style.End, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusXL, Padding: style.Pad(
 				Space5), Gap: Space4}).
@@ -1522,7 +1522,7 @@ func renderForwardSuggestionCard(s *chatState, threadID string, running bool) {
 		return
 	}
 
-	ui.Column().Key("chat-forward-offer").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space7), Align: style.Center}).PassThrough().Children(func() {
+	ui.Column().Key("chat-forward-offer").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space7), Align: style.Center}).PassThrough(true).Children(func() {
 		ui.Column().Key("chat-forward-offer-card").
 			Style(ui.Style{Align: style.End, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusXL, Padding: style.Pad(
 

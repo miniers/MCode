@@ -102,9 +102,9 @@ func renderSwarmQuestionBanner(s *chatState) {
 					Padding: style.Pad(0, Space6, Space2, Space6),
 				}.With(motionCollapse())
 			}).
-			PassThrough().
+			PassThrough(true).
 			Children(func() {
-				ui.Column().Key("swarm-question-banner-stack").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), MaxWidth: style.Px(composerDockMaxWidth), Gap: Space2}).PassThrough().Children(func() {
+				ui.Column().Key("swarm-question-banner-stack").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), MaxWidth: style.Px(composerDockMaxWidth), Gap: Space2}).PassThrough(true).Children(func() {
 					accent := ThemeWarning()
 					for i, h := range shown {
 						if i == 0 {

@@ -196,7 +196,7 @@ func renderStewardFocusStrip(s *chatState, groups stewardGroups) {
 		Style(func() ui.Style {
 			return ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), AlignSelf: style.Center, Gap: Space2, Wrap: true}.With(motionListItem())
 		}).
-		PassThrough().
+		PassThrough(true).
 		Children(func() {
 			for _, task := range tasks {
 				renderStewardTaskChip(s, "steward-focus-task-"+task.ID, task)

@@ -253,7 +253,7 @@ func renderComposerDropOverlay(s *chatState) {
 				}.With(fadeMotion)
 			}).
 			// 整层包括药丸都不接收指针：拖放事件由聊天区整体处理。
-			PassThrough().
+			PassThrough(true).
 			IgnoreInput(true).
 			Children(func() {
 				ui.Row().Key("composer-drop-overlay-pill").

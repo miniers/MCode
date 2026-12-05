@@ -59,7 +59,7 @@ func renderComposerCapsuleRow(s *chatState, capsules []composerCapsule) {
 	ui.Row().Key("composer-capsule-row").
 		Label(locale.T("cmpCapsulesRegionLabel")).
 		Style(ui.Style{Wrap: true, Gap: composerCapsuleGap, Align: style.Center}).
-		PassThrough().
+		PassThrough(true).
 		Children(func() {
 			for _, capsule := range capsules {
 				renderComposerCapsule(s, capsule)

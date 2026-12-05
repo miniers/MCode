@@ -130,7 +130,7 @@ func renderCommandProcessRow(key string, i int, p commandProcessView, stalled bo
 					Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Bottom: style.Px(0),
 					Width: style.Px(fillWidth.Get()), Radius: RadiusXS, Background: tone.Alpha(0.12),
 				}
-			}).PassThrough()
+			}).PassThrough(true)
 		ui.Text(p.name).Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1}).Selectable()
 		objText := ui.Text(p.object).Key(fmt.Sprintf("%s-process-%d-object", key, i)).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"}).Selectable()
 		if p.object != "" {

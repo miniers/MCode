@@ -125,7 +125,7 @@ func renderTimelineSkeletonLayer(s *chatState, threadID string, hasMessages bool
 					Opacity:  style.Frac(alphaAnim.Get()),
 				}
 			}).
-			PassThrough().
+			PassThrough(true).
 			IgnoreInput(true).
 			Children(func() {
 				renderTimelineSkeleton()

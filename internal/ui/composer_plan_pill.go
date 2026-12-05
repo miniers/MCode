@@ -787,7 +787,7 @@ func renderPlanBarFade(key string, top bool) {
 	} else {
 		st.Bottom = style.Px(0)
 	}
-	ui.Box().Key(key).Style(st).PassThrough().
+	ui.Box().Key(key).Style(st).PassThrough(true).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			bg := buttonOverlay(ThemeSurface(), ThemeOverlayHover())
 			p.FillGradient(r, ui.LinearGradient{

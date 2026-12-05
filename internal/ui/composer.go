@@ -409,7 +409,7 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 	provider := s.queuedThreadProvider(threadID)
 	canSteer := provider == "" || providerSupportsSteer(provider)
 
-	ui.Column().Key("composer-tab-slot").Style(ui.Style{Gap: Space2}).PassThrough().Children(func() {
+	ui.Column().Key("composer-tab-slot").Style(ui.Style{Gap: Space2}).PassThrough(true).Children(func() {
 		// D-14：排队区默认折叠成 28pt 单行——数量 + 首条 12pt 摘要 + 展开箭头。
 		// 展开状态按会话记住，点这一行切换。
 		expanded := queueExpandedFor(s, threadID)
@@ -1292,7 +1292,7 @@ func renderComposer(s *chatState) {
 			}
 			return st
 		}).
-		PassThrough()
+		PassThrough(true)
 
 	if !s.embeddedBee {
 		ui.Effect(func() {
@@ -1333,7 +1333,7 @@ func renderComposer(s *chatState) {
 				}
 				return st
 			}).
-			PassThrough()
+			PassThrough(true)
 
 		outerCol.Children(func() {
 			prMergedMemo := ui.NewMemo(func() bool {
@@ -1388,7 +1388,7 @@ func renderComposer(s *chatState) {
 					}
 					capsules := composerCapsules(s, snap.currentThreadID, pillKind, snap.continueState.lastMessageID, snap.isRunning, snap.isEditingQueued, snap.hasContent)
 					// 无 key 包装列隔离新旧交替，避免 composer-tab-slot / composer-capsule-row 同父重复 key。
-					ui.Column().Style(ui.Style{Width: style.Fill}).PassThrough().Children(func() {
+					ui.Column().Style(ui.Style{Width: style.Fill}).PassThrough(true).Children(func() {
 						merged := renderComposerTabSlotWithDock(s, snap.currentThreadID, snap.queueItems, snap.isRunning, capsules, snap.docked)
 						if !merged {
 							renderComposerCapsuleRow(s, capsules)
@@ -1405,7 +1405,7 @@ func renderComposer(s *chatState) {
 				})
 				ui.Dynamic(func() {
 					tid := threadKeyMemo.Get()
-					ui.Column().Style(ui.Style{Width: style.Fill}).PassThrough().Children(func() {
+					ui.Column().Style(ui.Style{Width: style.Fill}).PassThrough(true).Children(func() {
 						renderComposerPlanBar(s, tid)
 						renderComposerPRBar(s, tid)
 					})

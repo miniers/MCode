@@ -180,7 +180,7 @@ func renderQuickReplies(s *chatState) {
 	ui.Show(func() bool { return len(itemsMemo.Get()) > 0 }, func() {
 		ui.Row().Key("composer-quick-replies").
 			Style(ui.Style{Wrap: true, Gap: Space3}).
-			PassThrough().
+			PassThrough(true).
 			Children(func() {
 				ui.For(itemsMemo.Get, func(entry indexedQuickReply) string {
 					return fmt.Sprintf("%d\x00%s\x00%s", entry.idx, entry.item.Label, entry.item.Message)

@@ -504,7 +504,7 @@ func renderTimelineMinimap(s *chatState, entriesFn func() []minimapEntry) {
 					Width: style.Px(minimapRailWidth), Justify: style.Center,
 				}
 			}).
-			PassThrough().
+			PassThrough(true).
 			Children(func() {
 				rail := ui.Column().Key("timeline-minimap").
 					Style(ui.Style{Width: style.Px(minimapRailWidth), Padding: style.Pad(0, minimapRailPadX), Align: style.End}).
@@ -680,7 +680,7 @@ func renderTimelineMinimapMore(s *chatState, row minimapRow, plusCount ui.Reader
 // 卡片随手出现、随手消失（不像 Tooltip 那样要停留 600ms），指针可穿透它，不抢轨道与列表的悬停。
 func renderTimelineMinimapCard(entry minimapEntry, row ui.Element) {
 	ui.AttachTo(row, ui.Placement{Side: ui.SideLeft, Align: style.Center, Offset: Space3}, func(panel ui.Element) {
-		panel.PassThrough()
+		panel.PassThrough(true)
 		popoverCard(panel).Key("timeline-minimap-card").
 			Style(ui.Style{Width: style.Px(minimapCardWidth), Padding: style.Pad(Space3, Space4), Gap: Space0}).
 			Children(func() {

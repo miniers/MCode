@@ -946,10 +946,10 @@ func renderApproval(s *chatState) {
 			return batchApprovals(approvals)
 		}
 
-		ui.Row().Key("approval-container").Style(ui.Style{Justify: style.Center, Padding: style.Pad(0, Space6, Space3, Space6)}).PassThrough().Children(func() {
+		ui.Row().Key("approval-container").Style(ui.Style{Justify: style.Center, Padding: style.Pad(0, Space6, Space3, Space6)}).PassThrough(true).Children(func() {
 			ui.Column().Key("approval-stack").
 				Style(ui.Style{Grow: 1, MaxWidth: style.Px(composerDockMaxWidth), Gap: Space4}.With(motionListItem())).
-				PassThrough().
+				PassThrough(true).
 				Children(func() {
 					ui.Show(func() bool { return len(currentBatch()) >= 2 }, func() {
 						ui.Row().Key("approval-batch-row").Style(ui.Style{Width: style.Fill, Wrap: true, Gap: Space2, Align: style.Center}).Children(func() {

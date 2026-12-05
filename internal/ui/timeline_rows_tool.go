@@ -905,7 +905,7 @@ func renderToolDetail(s *chatState, m Message) {
 							})
 							ui.Show(foldedFn, func() {
 								color := ThemeHover()
-								ui.Box().Key("tool-output-fade-" + m.ID).Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Height: style.Px(toolOutputFadeHeight), Gradient: &ui.LinearGradient{Angle: 180, From: color.Alpha(0), To: color}}).PassThrough()
+								ui.Box().Key("tool-output-fade-" + m.ID).Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Height: style.Px(toolOutputFadeHeight), Gradient: &ui.LinearGradient{Angle: 180, From: color.Alpha(0), To: color}}).PassThrough(true)
 							})
 						})
 						ui.Show(foldedFn, func() {

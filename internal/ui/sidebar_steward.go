@@ -480,7 +480,7 @@ func renderStewardStarterCapsules(s *chatState) {
 			Style(ui.Style{Width: style.Fill, Justify: style.Center, Gap: Space3, Margin: style.Pad(
 
 				0, 0, Space3, 0)}).
-			PassThrough().
+			PassThrough(true).
 			Children(func() {
 				for i, key := range stewardStarterPromptKeys {
 					text := locale.T(key)

@@ -464,7 +464,7 @@ func renderUserMessage(s *chatState, m Message) ui.Element {
 									From:  fadeColor.Alpha(0),
 									To:    fadeColor,
 								}}).
-								PassThrough()
+								PassThrough(true)
 						}
 					})
 				})

@@ -1766,7 +1766,7 @@ func renderFileAttachmentChip(s *chatState, a composerAttachment, sending bool) 
 										Opacity:  style.Frac(1 - fade.Get()),
 									}
 								}).
-								PassThrough().
+								PassThrough(true).
 								Children(func() {
 									ui.Text(a.Err).
 										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
@@ -2255,7 +2255,7 @@ func renderAttachments(s *chatState) {
 
 	ui.Show(func() bool { return attMemo.Get().hasAny }, func() {
 		collapseMotion := motionCollapse()
-		ui.Column().Style(ui.Style{Width: style.Fill}.With(collapseMotion)).PassThrough().Children(func() {
+		ui.Column().Style(ui.Style{Width: style.Fill}.With(collapseMotion)).PassThrough(true).Children(func() {
 			ui.Column().Key("composer-attachments-container").
 				Style(ui.Style{
 					Width:       style.Fill,
@@ -2264,7 +2264,7 @@ func renderAttachments(s *chatState) {
 					Borders:     style.Pad(0, 0, Hairline, 0),
 					BorderColor: ThemeHairline(),
 				}).
-				PassThrough().
+				PassThrough(true).
 				Children(func() {
 					ui.Dynamic(func() {
 						snap := attMemo.Get()
@@ -2281,7 +2281,7 @@ func renderAttachments(s *chatState) {
 						currentThreadID := snap.currentThreadID
 						hasItems := len(attachments) > 0 || len(snippets) > 0
 
-						ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space2}).PassThrough().Children(func() {
+						ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space2}).PassThrough(true).Children(func() {
 							// 附件 token 估算超限提示（实时计算，带 × 手动关闭）
 							if showTokenNotice {
 								renderAttachmentNoticeBar("composer-attachment-token-notice", locale.T("cmpAttachDismissContextNotice"), tokenNotice, func() {
