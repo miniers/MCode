@@ -170,7 +170,10 @@ var imagePreviewHooksInstalled sync.Map // *markdown.Options → struct{}
 // ensurePreviewImageEntry 返回 url 对应的缓存条目，首次调用时在独立 goroutine 中开始加载，
 // 加载完成后触发重绘（与 markdown 包 viewState.image 的写法一致）。
 func ensurePreviewImageEntry(url string) *previewImageEntry {
-	c := ui.Current()
+	return ensurePreviewImageEntryWith(nil, url)
+}
+
+func ensurePreviewImageEntryWith(c *ui.Context, url string) *previewImageEntry {
 	imagePreviewSignal.Get()
 	if url == "" {
 		return nil
@@ -178,6 +181,9 @@ func ensurePreviewImageEntry(url string) *previewImageEntry {
 	v, loaded := imagePreviewCache.LoadOrStore(url, &previewImageEntry{})
 	e := v.(*previewImageEntry)
 	if !loaded {
+		if c == nil {
+			c = ui.Current()
+		}
 		go func() {
 			src, gifData, err := decodePreviewLocalImage(url)
 			e.mu.Lock()
@@ -195,7 +201,11 @@ func ensurePreviewImageEntry(url string) *previewImageEntry {
 // cachedPreviewImage 返回已加载的图片，首次调用时在独立 goroutine 中开始加载，
 // 加载完成后触发重绘（与 markdown 包 viewState.image 的写法一致）。
 func cachedPreviewImage(url string) ui.ImageSource {
-	e := ensurePreviewImageEntry(url)
+	return cachedPreviewImageWith(nil, url)
+}
+
+func cachedPreviewImageWith(c *ui.Context, url string) ui.ImageSource {
+	e := ensurePreviewImageEntryWith(c, url)
 	if e == nil {
 		return nil
 	}
@@ -355,15 +365,16 @@ func renderMarkdownImages(s *chatState, items []markdownImageItem) {
 	if len(items) == 0 {
 		return
 	}
+	c := ui.Current()
 	ui.Row().Style(ui.Style{Wrap: true, Gap: Space2, AlignSelf: style.Stretch}).Children(func() {
 		for _, item := range items {
 			item := item
 			readyMemo := ui.NewMemo(func() bool {
-				return !item.pending && cachedPreviewImage(item.url) != nil
+				return !item.pending && cachedPreviewImageWith(c, item.url) != nil
 			})
 			ui.Dynamic(func() {
 				ready := readyMemo.Get()
-				src := cachedPreviewImage(item.url)
+				src := cachedPreviewImageWith(c, item.url)
 				if !ready || src == nil {
 					label := item.alt
 					if label == "" {
@@ -438,7 +449,11 @@ func previewImageSource(s *chatState, pv *imagePreviewState) ui.ImageSource {
 		}
 	}
 	if pv.src == nil && pv.url != "" {
-		return cachedPreviewImage(pv.url)
+		var c *ui.Context
+		if s != nil {
+			c = s.uiContext()
+		}
+		return cachedPreviewImageWith(c, pv.url)
 	}
 	return pv.src
 }
@@ -492,7 +507,9 @@ func renderImagePreviewOverlay(s *chatState) {
 		}
 	})
 
-	winSize := ui.Current().Size()
+	c := ui.Current()
+	s.bindUIContext(c)
+	winSize := c.Size()
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 		// 半透明遮罩铺满窗口；点击遮罩与 Esc 由 DialogBase 写回 openSig。
 		backdrop.Style(ui.Style{

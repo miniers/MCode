@@ -712,49 +712,68 @@ func renderFileManagerPanel(s *chatState) {
 		return fileManagerSnapshotLocked(st)
 	}
 
+	type fileManagerContentKey struct {
+		narrow  bool
+		navOpen bool
+	}
+	navVisible := func() bool {
+		lk := layoutMemo.Get()
+		return lk.treeOnly || (!lk.narrow && lk.navOpen)
+	}
+	showNavHandle := func() bool {
+		lk := layoutMemo.Get()
+		return !lk.treeOnly && !lk.narrow && lk.navOpen
+	}
+	showContent := func() bool {
+		return !layoutMemo.Get().treeOnly
+	}
+
 	panel.Children(func() {
-		ui.For(func() []fileManagerLayoutKey { return []fileManagerLayoutKey{layoutMemo.Get()} }, func(fileManagerLayoutKey) int { return 0 }, func(lk fileManagerLayoutKey) {
-			switch {
-			case lk.treeOnly:
-				renderFileManagerNavigation(s, lk.threadID, lk.workDir)
-			case lk.narrow:
-				renderFileManagerContent(s, peekSnap(), true, lk.navOpen)
-			default:
-				ui.Row().Key("file-manager-split-nav").
-					Style(ui.Style{Width: style.Fill, Height: style.Fill}).
-					Children(func() {
-						if lk.navOpen {
-							ui.Column().Key("file-manager-nav-column").
-								Label(locale.T("sideFileNavLabel")).
-								Style(func() ui.Style {
-									_, _, curW, curNavW := readLayout()
-									if curNavW <= 0 && st.tree != nil && st.tree.navWidthSig != nil {
-										curNavW = st.tree.navWidthSig.Get()
-									}
-									return ui.Style{
-										Width:    style.Px(fileTreeClampNavWidth(curNavW, curW)),
-										NoShrink: true,
-										Height:   style.Fill,
-										Overflow: style.Clip,
-									}.With(motionCollapse())
-								}).
-								Children(func() {
-									renderFileManagerNavigation(s, lk.threadID, lk.workDir)
-								})
-							fileManagerMu.Lock()
-							initWidth := st.width
-							fileManagerMu.Unlock()
-							renderFileManagerNavHandle(s, initWidth)
-						}
-						ui.Column().Key("file-manager-content-column").
+		ui.DynamicOn(threadDirMemo.Get, func(td fileManagerThreadDir) {
+			ui.Row().Key("file-manager-split-nav").
+				Style(ui.Style{Width: style.Fill, Height: style.Fill}).
+				Children(func() {
+					ui.Show(navVisible, func() {
+						ui.Column().Key("file-manager-nav-column").
+							Label(locale.T("sideFileNavLabel")).
 							Style(func() ui.Style {
-								return ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}.With(motionCollapse())
+								lk, _, curW, curNavW := readLayout()
+								if lk.treeOnly {
+									return ui.Style{Width: style.Fill, Height: style.Fill}
+								}
+								if curNavW <= 0 && st.tree != nil && st.tree.navWidthSig != nil {
+									curNavW = st.tree.navWidthSig.Get()
+								}
+								return ui.Style{
+									Width:    style.Px(fileTreeClampNavWidth(curNavW, curW)),
+									NoShrink: true,
+									Height:   style.Fill,
+									Overflow: style.Clip,
+								}.With(motionCollapse())
 							}).
 							Children(func() {
-								renderFileManagerContent(s, peekSnap(), false, lk.navOpen)
+								renderFileManagerNavigation(s, td.threadID, td.workDir)
 							})
 					})
-			}
+					ui.Show(showNavHandle, func() {
+						fileManagerMu.Lock()
+						initWidth := st.width
+						fileManagerMu.Unlock()
+						renderFileManagerNavHandle(s, initWidth)
+					})
+					ui.Show(showContent, func() {
+						ui.Column().Key("file-manager-content-column").
+							Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).
+							Children(func() {
+								ui.DynamicOn(func() fileManagerContentKey {
+									lk := layoutMemo.Get()
+									return fileManagerContentKey{narrow: lk.narrow, navOpen: lk.navOpen}
+								}, func(ck fileManagerContentKey) {
+									renderFileManagerContent(s, peekSnap(), ck.narrow, ck.navOpen)
+								})
+							})
+					})
+				})
 		})
 	})
 

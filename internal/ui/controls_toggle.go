@@ -96,7 +96,7 @@ func segmentedControl(key any, selected *ui.Signal[int], segments []Segment, onC
 	if onChange != nil {
 		mounted := false
 		ui.Watch(selected.Get, func(v, _ int) {
-			if mounted {
+			if mounted && v >= 0 && v < len(segments) {
 				onChange(v)
 			}
 			mounted = true

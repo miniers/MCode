@@ -72,14 +72,12 @@ func TestAutomationMotionReduceMotion(t *testing.T) {
 			as := getAutomationState(s)
 			runs := []AutomationRun{{ID: "r1", Status: "running", StartedAt: time.Now()}}
 			tab := ui.NewSignal(0)
-			open := ui.NewSignal("")
 			tt := ui.NewTesterWith(func() {
+				s.bindUIContext(ui.Current())
 				ui.Show(func() bool { return tab.Get() == 0 }, func() {
 					LoadingIndicator("automation-motion-loading", "运行中", IconSM)
 				}, func() {
-					ui.Dynamic(func() {
-						renderAutomationRunHistory(s, as, false, "a", 0, false, false, "", runs, nil, nil, open.Get())
-					})
+					renderAutomationRunHistory(s, as, false, "a", 0, false, false, "", runs, nil, nil, "")
 				})
 			}, 1000, 800, ui.TesterOptions{ReduceMotion: reduced})
 			tt.Frame()
@@ -91,7 +89,10 @@ func TestAutomationMotionReduceMotion(t *testing.T) {
 			}
 			tab.Set(1)
 			tt.Frame()
-			open.Set("r1")
+			automationMu.Lock()
+			openAutomationRun(as, "r1")
+			automationMu.Unlock()
+			s.invalidateKanban()
 			tt.Frame()
 			if !reduced && !tt.FrameRequested() {
 				t.Fatal("普通模式切换详情应有动效")

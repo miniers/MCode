@@ -69,12 +69,14 @@ func TestAutomationScheduleVisualPreviewPlacement(t *testing.T) {
 	as.scheduleType = "once"
 	as.onceDateStr = "2030-01-01 09:00"
 	as.previewSchedule, _ = automationScheduleFromDraft(as)
+	s.invalidateKanban()
 	tt.Frame()
 	if !hasText(tt, "预计运行") || hasText(tt, automationShortTime(as.preview.Times[1], now)) {
 		t.Fatal("单次调度预览超过一条")
 	}
 	as.timeOfDay = "无效"
 	as.onceDateStr = "无效"
+	s.invalidateKanban()
 	tt.Frame()
 	if hasText(tt, "预计运行") {
 		t.Fatal("无效输入残留预览")

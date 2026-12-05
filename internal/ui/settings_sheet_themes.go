@@ -182,13 +182,16 @@ func applyImportedTheme(a *config.AppearanceConfig, data string) (string, bool) 
 	return theme.ID, true
 }
 
-func themesPage(st *SettingsState) *themesSheetState {
-	c := ui.Current()
+func themesPage(c *ui.Context, st *SettingsState) *themesSheetState {
 	page := getThemesSheetState(st)
 	// 文件导入的 atomic 标记与待应用主题在主线程消费。
 	if atomic.CompareAndSwapInt32(&page.fileImportFailed, 1, 0) {
 		page.message = locale.T("setCoreThemeImportFailed")
-		page.messageUntil = c.Now().Add(2 * time.Second)
+		if c != nil {
+			page.messageUntil = c.Now().Add(2 * time.Second)
+		} else {
+			page.messageUntil = time.Now().Add(2 * time.Second)
+		}
 	}
 	if pending, _ := page.pendingFileTheme.Load().(*config.ThemeDef); pending != nil {
 		page.pendingFileTheme.Store((*config.ThemeDef)(nil))
@@ -299,11 +302,13 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 }
 
 func renderThemesSheet(st *SettingsState) {
-	page := themesPage(st)
+	c := ui.Current()
+	st.bindUI(c)
+	page := themesPage(c, st)
 	idMemo := ui.NewMemo(func() string {
 		st.domainSignal(settingsDomainPage).Get()
 		st.domainSignal(settingsDomainCfg).Get()
-		return themesPage(st).editingID
+		return themesPage(c, st).editingID
 	})
 
 	ui.Column().Key("themes-editor").Style(ui.Style{Width: s.Fill, Gap: settingsSectionGap}).Children(func() {
@@ -365,7 +370,7 @@ func renderThemesSheet(st *SettingsState) {
 	})
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainPage).Get()
-		renderThemeConfirm(st, themesPage(st))
+		renderThemeConfirm(st, themesPage(c, st))
 	})
 }
 

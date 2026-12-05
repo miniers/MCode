@@ -510,10 +510,10 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 				if !enabledSig.Get() {
 					label = createPaused
 				}
-				Button(ButtonOpts{Text: label, Label: "automation-save", Disabled: saveDisabled, OnClick: func() { s.saveAutomation() }, Variant: ButtonPrimary})
+				Button(ButtonOpts{Text: label, Label: "automation-save", Disabled: saveDisabled, OnClick: func() { s.saveAutomation() }, Variant: ButtonPrimary}).Key("automation-save")
 			})
 		} else {
-			Button(ButtonOpts{Text: locale.T("commonSave"), Label: "automation-save", Disabled: saveDisabled, OnClick: func() { s.saveAutomation() }, Variant: ButtonPrimary})
+			Button(ButtonOpts{Text: locale.T("commonSave"), Label: "automation-save", Disabled: saveDisabled, OnClick: func() { s.saveAutomation() }, Variant: ButtonPrimary}).Key("automation-save")
 		}
 	})
 }

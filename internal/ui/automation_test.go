@@ -373,17 +373,18 @@ func TestAutomationWorkspace_ProjectIsolation(t *testing.T) {
 	s := newChatState(fake)
 	t.Cleanup(s.close)
 	s.projects = []Project{{ID: "p1", Name: "项目一"}, {ID: "p2", Name: "项目二"}}
-	scope := "p1"
+	scopeSig := ui.NewSignal("p1")
 	tt := ui.NewTester(func() {
-		s.applyWorkspaceUpdates()
-		renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: scope})
+		ui.DynamicOn(scopeSig.Get, func(scope string) {
+			renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: scope})
+		})
 	}, 1320, 860)
 	waitFor(t, tt, func() bool { return hasText(tt, "auto-p1") })
 	if err := tt.Click("auto-p1"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool { return hasText(tt, "运行记录") })
-	scope = "p2"
+	scopeSig.Set("p2")
 	waitFor(t, tt, func() bool {
 		return hasText(tt, "auto-p2") && !hasText(tt, "auto-p1") && !hasText(tt, "编辑自动化")
 	})
@@ -586,7 +587,7 @@ func TestAutomationWorkspace_MaxRunsAndCatchUp(t *testing.T) {
 	}
 	tt.Command("selectAll")
 	tt.Type("5")
-	if err := tt.Click("automation-catch-up-checkbox"); err != nil {
+	if err := tt.Click("automation-catch-up-check"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {

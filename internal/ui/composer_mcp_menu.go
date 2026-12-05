@@ -220,6 +220,7 @@ func (s *chatState) mcpMenuSaving() bool {
 // 点「MCP 服务器」后在同一浮层切到二级页，点返回回到一级页。
 func renderAttachMenuPanel(s *chatState, threadID string, onClose func()) {
 	c := ui.Current()
+	s.bindUIContext(c)
 	ui.OnCleanup(func() {
 		if !s.composerView.mcpMenuOpen {
 			setMCPMenuVisited(s, false)

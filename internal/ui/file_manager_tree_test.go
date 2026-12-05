@@ -851,3 +851,45 @@ func TestFileTreeDoubleClickFileOpensPinned(t *testing.T) {
 		return tab != nil && !tab.temporary
 	})
 }
+
+func TestFileTreeFirstClickKeepsTreeInstance(t *testing.T) {
+	setAppReduceMotion(t, false)
+	s, tt := openFileTreeForTest(t, treeTestBase())
+	t.Cleanup(s.close)
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
+
+	inspectorSession(s).Width = 800
+	st := getFileManagerState(s)
+	fileManagerMu.Lock()
+	st.treeNavOpen = true
+	fileManagerMu.Unlock()
+	publishInspectorTabs(s)
+	fileManagerTabsChanged(s)
+	tt.Advance(DurSheet + 50*time.Millisecond)
+	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
+
+	fileManagerMu.Lock()
+	treeBefore := st.tree.treeEl
+	fileManagerMu.Unlock()
+
+	aRect := mustFindRect(t, tt, "a.txt")
+	p := ui.Point{X: aRect.X + 10, Y: aRect.Y + aRect.H/2}
+	tt.PressButton(p, 0, 1)
+	tt.ReleaseButton(p, 0)
+	tt.Frame()
+
+	fileManagerMu.Lock()
+	tab := st.findTabLocked("a.txt")
+	treeAfter := st.tree.treeEl
+	fileManagerMu.Unlock()
+	if tab == nil || !tab.temporary {
+		t.Fatalf("首次单击后应打开临时标签，得到 %+v", tab)
+	}
+	if treeAfter == nil || treeAfter != treeBefore {
+		t.Fatalf("首次打开标签后导航树元素不应重建：before=%p after=%p", treeBefore, treeAfter)
+	}
+	navW := mustFindRect(t, tt, "文件导航").W
+	if navW < fileTreeNavWidth-1 || navW > fileTreeNavWidth+1 {
+		t.Fatalf("首次打开标签首帧导航栏应保持目标宽度 %v（无折叠入场），得到 %v", fileTreeNavWidth, navW)
+	}
+}

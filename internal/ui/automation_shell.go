@@ -12,9 +12,12 @@ import (
 )
 
 type automationWorkspaceProps struct {
-	ScopeID     string
-	SearchText  string
-	ClearSearch func()
+	ScopeID          string
+	SearchText       string
+	SearchTextGetter func() string
+	AvailableWidth   float32
+	AvailWidthGetter func() float32
+	ClearSearch      func()
 }
 
 func renderAutomationSidebarSection(s *chatState) {
@@ -228,11 +231,93 @@ func automationScopeUnread(s *chatState) (count int, known bool) {
 	return count, true
 }
 
+type automationViewSnapshot struct {
+	autos           []Automation
+	visible         []Automation
+	selected        Automation
+	unread          map[string]int
+	runningIDs      map[string]bool
+	busyIDs         map[string]bool
+	schedulerStatus AutomationSchedulerStatus
+	loading         bool
+	errMsg          string
+	narrowDetail    bool
+	confirmDelete   bool
+	editorOpen      bool
+	detailTab       int
+	runs            []AutomationRun
+	runRead         map[string]time.Time
+	runArchived     map[string]bool
+	includeArchived bool
+	runsLoading     bool
+	runsErr         string
+	openRunID       string
+	isNew           bool
+	formErr         string
+	saving          bool
+	discardOpen     bool
+	filter          int
+	originFilter    string
+	unreadOnly      bool
+	selectedID      string
+}
+
+func snapshotAutomationView(as *automationState, searchText string) automationViewSnapshot {
+	automationMu.Lock()
+	snap := automationViewSnapshot{
+		autos:           slices.Clone(as.autos),
+		unread:          maps.Clone(as.unread),
+		filter:          as.filter,
+		originFilter:    as.originFilter,
+		unreadOnly:      as.unreadOnly,
+		selectedID:      as.selectedID,
+		runningIDs:      maps.Clone(as.runningIDs),
+		busyIDs:         maps.Clone(as.busyIDs),
+		schedulerStatus: as.schedulerStatus,
+		loading:         as.loading,
+		errMsg:          as.err,
+		narrowDetail:    as.narrowDetail,
+		confirmDelete:   as.confirmDelete,
+		editorOpen:      as.editorOpen,
+		detailTab:       as.detailTab,
+		runs:            slices.Clone(as.runs),
+		runRead:         maps.Clone(as.runRead),
+		runArchived:     maps.Clone(as.runArchived),
+		includeArchived: as.includeArchived,
+		runsLoading:     as.runsLoading,
+		runsErr:         as.runsErr,
+		openRunID:       as.openRunID,
+		isNew:           as.isNew,
+		formErr:         as.formErr,
+		saving:          as.saving,
+		discardOpen:     as.confirmDiscard,
+	}
+	automationMu.Unlock()
+	if snap.runningIDs == nil {
+		snap.runningIDs = make(map[string]bool)
+	}
+	if snap.busyIDs == nil {
+		snap.busyIDs = make(map[string]bool)
+	}
+	snap.visible = filterAutomationStatusWithOrigin(snap.autos, searchText, snap.filter, snap.originFilter, snap.unreadOnly, snap.unread)
+	for _, a := range snap.visible {
+		if a.ID == snap.selectedID {
+			snap.selected = a
+			break
+		}
+	}
+	return snap
+}
+
 func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 	c := ui.Current()
 	if s == nil {
 		return
 	}
+	s.bindUIContext(c)
+	ui.Watch(kanbanStateSignal(s).Get, func(_, _ uint64) {
+		s.applyWorkspaceUpdates()
+	})
 	as := getAutomationState(s)
 	automationMu.Lock()
 	needLoad := as.projectID != p.ScopeID || !as.initialized
@@ -245,48 +330,17 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 		s.startAutomationWatch(p.ScopeID)
 		s.loadAutomations(p.ScopeID)
 	}
-	automationMu.Lock()
-	autos := slices.Clone(as.autos)
-	unread := maps.Clone(as.unread)
-	filter := as.filter
-	originFilter := as.originFilter
-	unreadOnly := as.unreadOnly
-	selectedID := as.selectedID
-	runningIDs := maps.Clone(as.runningIDs)
-	busyIDs := maps.Clone(as.busyIDs)
-	schedulerStatus := as.schedulerStatus
-	loading := as.loading
-	errMsg := as.err
-	narrowDetail := as.narrowDetail
-	confirmDelete := as.confirmDelete
-	editorOpen := as.editorOpen
-	detailTab := as.detailTab
-	runs := slices.Clone(as.runs)
-	runRead := maps.Clone(as.runRead)
-	runArchived := maps.Clone(as.runArchived)
-	includeArchived := as.includeArchived
-	runsLoading := as.runsLoading
-	runsErr := as.runsErr
-	openRunID := as.openRunID
-	isNew := as.isNew
-	formErr := as.formErr
-	saving := as.saving
-	discardOpen := as.confirmDiscard
-	automationMu.Unlock()
-	if runningIDs == nil {
-		runningIDs = make(map[string]bool)
-	}
-	if busyIDs == nil {
-		busyIDs = make(map[string]bool)
-	}
-	visible := filterAutomationStatusWithOrigin(autos, p.SearchText, filter, originFilter, unreadOnly, unread)
-	var selected Automation
-	for _, a := range visible {
-		if a.ID == selectedID {
-			selected = a
-			break
+	searchText := func() string {
+		if p.SearchTextGetter != nil {
+			return p.SearchTextGetter()
 		}
+		return p.SearchText
 	}
+	readSnap := func() automationViewSnapshot {
+		kanbanStateSignal(s).Get()
+		return snapshotAutomationView(as, searchText())
+	}
+	initial := snapshotAutomationView(as, searchText())
 	winSize := c.Size()
 	root := ui.Column().Key("automation-workspace-root").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeSurface()})
 	type automationLayout struct {
@@ -296,7 +350,10 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 	layoutMemo := ui.NewMemo(func() automationLayout {
 		sz := winSize.Get()
 		width := sz.Width
-		availWidth := root.LayoutBounds().W
+		availWidth := p.AvailableWidth
+		if p.AvailWidthGetter != nil {
+			availWidth = p.AvailWidthGetter()
+		}
 		if availWidth <= 0 {
 			availWidth = width
 			if s.tasksWindowView != "" && availWidth > TasksSidebarWidth {
@@ -316,287 +373,370 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 		s.invalidateKanban()
 	}
 	renderList := func() {
-		ui.Column().Key("automation-list-col").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			s.mu.Lock()
-			projects := slices.Clone(s.projects)
-			s.mu.Unlock()
-			names := make(map[string]string, len(projects))
-			for _, project := range projects {
-				names[project.ID] = project.Name
-			}
-			renderAutomationList(automationListProps{Visible: visible, SelectedID: selectedID, Unread: unread, RunningIDs: runningIDs, ScopeID: p.ScopeID, ProjectNames: names, Scroll: ensureScrollState(&as.listScroll), KeyboardFocusID: &as.keyboardFocusID, EditorOpen: editorOpen, Now: time.Now(), OnSelect: func(a Automation) { as.selectAutomation(a, s) }, OnEdit: func(a Automation) {
-				automationMu.Lock()
-				as.fillAutomation(a)
-				as.editorOpen = true
-				automationMu.Unlock()
-				s.invalidateKanban()
-			}})
+		ui.Column().Key("automation-list-col").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0)}).Children(func() {
+			renderAutomationList(automationListProps{
+				ScopeID:         p.ScopeID,
+				Scroll:          ensureScrollState(&as.listScroll),
+				KeyboardFocusID: &as.keyboardFocusID,
+				Now:             time.Now(),
+				Snapshot: func() automationListSnapshot {
+					snap := readSnap()
+					s.mu.Lock()
+					projects := slices.Clone(s.projects)
+					s.mu.Unlock()
+					names := make(map[string]string, len(projects))
+					for _, project := range projects {
+						names[project.ID] = project.Name
+					}
+					return automationListSnapshot{
+						Visible:      snap.visible,
+						SelectedID:   snap.selectedID,
+						Unread:       snap.unread,
+						RunningIDs:   snap.runningIDs,
+						ProjectNames: names,
+						EditorOpen:   snap.editorOpen,
+					}
+				},
+				OnSelect: func(a Automation) { as.selectAutomation(a, s) },
+				OnEdit: func(a Automation) {
+					automationMu.Lock()
+					as.fillAutomation(a)
+					as.editorOpen = true
+					automationMu.Unlock()
+					s.invalidateKanban()
+				},
+			})
 		})
 	}
 	renderDetail := func() {
 		ui.Column().Key("automation-detail-col").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0)}).Children(func() {
-			if selected.ID == "" {
-				ui.Column().Key("automation-select-prompt-wrap").Label("automation-select-prompt").Style(ui.Style{Grow: 1, Width: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(Space5)}).Children(func() {
-					renderTaskDetailDrawerEmpty("automation-select-prompt", locale.T("swmAutoNoneSelected"))
-				})
-				return
-			}
-			var leading func()
-			var onClose func()
-			if layoutMemo.Peek().narrow {
-				leading = func() {
-					Button(ButtonOpts{Text: locale.T("swmAutoBack"), Variant: ButtonGhost, Size: ControlSM, OnClick: closeNarrow})
+			ui.Dynamic(func() {
+				snap := readSnap()
+				selected := snap.selected
+				runningIDs := snap.runningIDs
+				busyIDs := snap.busyIDs
+				detailTab := snap.detailTab
+				runs := snap.runs
+				runRead := snap.runRead
+				runArchived := snap.runArchived
+				includeArchived := snap.includeArchived
+				runsLoading := snap.runsLoading
+				runsErr := snap.runsErr
+				openRunID := snap.openRunID
+				if selected.ID == "" {
+					ui.Column().Key("automation-select-prompt-wrap").Label("automation-select-prompt").Style(ui.Style{Grow: 1, Width: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(Space5)}).Children(func() {
+						renderTaskDetailDrawerEmpty("automation-select-prompt", locale.T("swmAutoNoneSelected"))
+					})
+					return
 				}
-				onClose = closeNarrow
-			}
-			statusText, statusKind := automationLocalizedCardStatus(selected, runningIDs[selected.ID])
-			var statusColor style.Color
-			if statusText != "" {
-				statusColor = automationCardStatusColor(statusKind)
-			}
-			projectName := ""
-			if p.ScopeID == "" {
-				projectName = projectNameFor(s, selected.ProjectID)
-			}
-			enabledSig := ui.NewSignal(selected.Enabled)
-			selCopy := selected
-			watchChange(enabledSig.Get, func(v, _ bool) {
-				s.setAutomationEnabled(selCopy, v)
-			})
-			moreOpenSig := ui.NewSignal(as.moreOpen)
-			ui.Watch(moreOpenSig.Get, func(v, _ bool) {
-				automationMu.Lock()
-				as.moreOpen = v
-				automationMu.Unlock()
-			})
-			renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
-				Key:           "automation-selected-header",
-				Leading:       leading,
-				OriginSteward: isStewardAutomationOrigin(selected.Origin),
-				StatusLabel:   statusText,
-				StatusColor:   statusColor,
-				Title:         selected.Name,
-				ProjectName:   projectName,
-				ExtraActions: func() {
-					ui.Switch(enabledSig, locale.T("swmAutoEnableA11y")).Key("automation-detail-toggle").Disabled(func() bool { return busyIDs[selCopy.ID] })
-					Button(ButtonOpts{Text: locale.T("swmAutoRunNow"), Label: locale.T("swmAutoRunNow"), Disabled: func() bool { return runningIDs[selCopy.ID] || busyIDs[selCopy.ID] }, Variant: ButtonSecondary, Size: ControlSM, OnClick: func() { s.requestAutomationRun(selCopy.ID) }})
-					more := IconButton(IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmAutoMoreA11y"), Variant: ButtonGhost, OnClick: func() {
-						automationMu.Lock()
-						as.moreOpen = true
-						automationMu.Unlock()
-						moreOpenSig.Set(true)
-					}})
-					appPopover(more, moreOpenSig, nil, func() {
-						popoverCard(ui.Column().Key("automation-more-menu")).Style(ui.Style{Padding: style.Pad(Space2, Space2)}).Children(func() {
-							Button(ButtonOpts{Text: locale.T("commonCopy"), Label: locale.T("swmAutoCopyA11y"), Variant: ButtonGhost, OnClick: func() {
-								automationMu.Lock()
-								as.moreOpen = false
-								automationMu.Unlock()
-								moreOpenSig.Set(false)
-								s.duplicateAutomation(selCopy)
-							}})
-							Button(ButtonOpts{Text: locale.T("commonDelete"), Variant: ButtonDanger, OnClick: func() {
-								automationMu.Lock()
-								as.moreOpen = false
-								as.confirmDelete = true
-								automationMu.Unlock()
-								moreOpenSig.Set(false)
-								s.invalidateKanban()
-							}})
-						})
-					})
-				},
-				CloseKey:     "automation-detail-close",
-				CloseLabel:   locale.T("swmAutoCloseDetailA11y"),
-				CloseTooltip: locale.T("commonClose"),
-				OnClose:      onClose,
-			})
-			ui.Column().Key("automation-detail-body").Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0), Padding: style.Pad(0, Space5, Space5, Space5), Gap: Space3}).Children(func() {
-				ui.Text(automationScheduleText(selected.Schedule)).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-				detailTabSig := ui.NewSignal(detailTab)
-				Segmented("automation-detail-tabs", detailTabSig, []Segment{{Label: locale.T("swmAutoTabRuns")}, {Label: locale.T("swmAutoTabConfig")}}, func(i int) {
-					automationMu.Lock()
-					as.detailTab = i
-					automationMu.Unlock()
-					s.invalidateKanban()
+				var leading func()
+				var onClose func()
+				if layoutMemo.Get().narrow {
+					leading = func() {
+						Button(ButtonOpts{Text: locale.T("swmAutoBack"), Variant: ButtonGhost, Size: ControlSM, OnClick: closeNarrow})
+					}
+					onClose = closeNarrow
+				}
+				statusText, statusKind := automationLocalizedCardStatus(selected, runningIDs[selected.ID])
+				var statusColor style.Color
+				if statusText != "" {
+					statusColor = automationCardStatusColor(statusKind)
+				}
+				projectName := ""
+				if p.ScopeID == "" {
+					projectName = projectNameFor(s, selected.ProjectID)
+				}
+				enabledSig := ui.NewSignal(selected.Enabled)
+				selCopy := selected
+				watchChange(enabledSig.Get, func(v, _ bool) {
+					s.setAutomationEnabled(selCopy, v)
 				})
-				if detailTab == 0 {
-					unreadCount := 0
-					for _, r := range runs {
-						if automationRunUnread(runRead, r.ID) {
-							unreadCount++
-						}
-					}
-					scroll := ui.ScrollView().Key("automation-history-scroll").Style(ui.Style{Grow: 1, Width: style.Fill})
-					if openRunID == "" {
-						scroll.TrackScroll(ensureScrollState(&as.historyScroll))
-					}
-					scroll.Children(func() {
-						renderAutomationRunHistory(s, as, false, selected.ID, unreadCount, includeArchived, runsLoading, runsErr, runs, runRead, runArchived, openRunID)
-					})
-				} else {
-					Button(ButtonOpts{Text: locale.T("commonEdit"), Variant: ButtonSecondary, OnClick: func() {
+				moreOpenSig := ui.NewSignal(as.moreOpen)
+				ui.Watch(moreOpenSig.Get, func(v, _ bool) {
+					automationMu.Lock()
+					as.moreOpen = v
+					automationMu.Unlock()
+				})
+				renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
+					Key:           "automation-selected-header",
+					Leading:       leading,
+					OriginSteward: isStewardAutomationOrigin(selected.Origin),
+					StatusLabel:   statusText,
+					StatusColor:   statusColor,
+					Title:         selected.Name,
+					ProjectName:   projectName,
+					ExtraActions: func() {
+						ui.Switch(enabledSig, locale.T("swmAutoEnableA11y")).Key("automation-detail-toggle").Disabled(func() bool { return busyIDs[selCopy.ID] })
+						Button(ButtonOpts{Text: locale.T("swmAutoRunNow"), Label: locale.T("swmAutoRunNow"), Disabled: func() bool { return runningIDs[selCopy.ID] || busyIDs[selCopy.ID] }, Variant: ButtonSecondary, Size: ControlSM, OnClick: func() { s.requestAutomationRun(selCopy.ID) }})
+						more := IconButton(IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmAutoMoreA11y"), Variant: ButtonGhost, OnClick: func() {
+							automationMu.Lock()
+							as.moreOpen = true
+							automationMu.Unlock()
+							moreOpenSig.Set(true)
+						}})
+						appPopover(more, moreOpenSig, nil, func() {
+							popoverCard(ui.Column().Key("automation-more-menu")).Style(ui.Style{Padding: style.Pad(Space2, Space2)}).Children(func() {
+								Button(ButtonOpts{Text: locale.T("commonCopy"), Label: locale.T("swmAutoCopyA11y"), Variant: ButtonGhost, OnClick: func() {
+									automationMu.Lock()
+									as.moreOpen = false
+									automationMu.Unlock()
+									moreOpenSig.Set(false)
+									s.duplicateAutomation(selCopy)
+								}})
+								Button(ButtonOpts{Text: locale.T("commonDelete"), Variant: ButtonDanger, OnClick: func() {
+									automationMu.Lock()
+									as.moreOpen = false
+									as.confirmDelete = true
+									automationMu.Unlock()
+									moreOpenSig.Set(false)
+									s.invalidateKanban()
+								}})
+							})
+						})
+					},
+					CloseKey:     "automation-detail-close",
+					CloseLabel:   locale.T("swmAutoCloseDetailA11y"),
+					CloseTooltip: locale.T("commonClose"),
+					OnClose:      onClose,
+				})
+				ui.Column().Key("automation-detail-body").Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0), Padding: style.Pad(0, Space5, Space5, Space5), Gap: Space3}).Children(func() {
+					ui.Text(automationScheduleText(selected.Schedule)).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+					detailTabSig := ui.NewSignal(detailTab)
+					Segmented("automation-detail-tabs", detailTabSig, []Segment{{Label: locale.T("swmAutoTabRuns")}, {Label: locale.T("swmAutoTabConfig")}}, func(i int) {
 						automationMu.Lock()
-						if !as.dirty() {
-							as.fillAutomation(selected)
-						}
-						as.editorOpen = true
+						as.detailTab = i
 						automationMu.Unlock()
 						s.invalidateKanban()
-					}})
-					view := selected
-					view.Provider = s.providerDisplayName(selected.Provider)
-					renderAutomationConfig(view)
-				}
+					})
+					if detailTab == 0 {
+						unreadCount := 0
+						for _, r := range runs {
+							if automationRunUnread(runRead, r.ID) {
+								unreadCount++
+							}
+						}
+						scroll := ui.ScrollView().Key("automation-history-scroll").Style(ui.Style{Grow: 1, Width: style.Fill})
+						if openRunID == "" {
+							scroll.TrackScroll(ensureScrollState(&as.historyScroll))
+						}
+						scroll.Children(func() {
+							renderAutomationRunHistory(s, as, false, selected.ID, unreadCount, includeArchived, runsLoading, runsErr, runs, runRead, runArchived, openRunID)
+						})
+					} else {
+						Button(ButtonOpts{Text: locale.T("commonEdit"), Variant: ButtonSecondary, OnClick: func() {
+							automationMu.Lock()
+							if !as.dirty() {
+								as.fillAutomation(selected)
+							}
+							as.editorOpen = true
+							automationMu.Unlock()
+							s.invalidateKanban()
+						}})
+						view := selected
+						view.Provider = s.providerDisplayName(selected.Provider)
+						renderAutomationConfig(view)
+					}
+				})
 			})
 		})
 	}
+	type automationBodyMode int
+	const (
+		bodyLoading automationBodyMode = iota
+		bodyError
+		bodyEmpty
+		bodyList
+	)
+	type automationBodyKey struct {
+		mode       automationBodyMode
+		errMsg     string
+		filtered   bool
+		narrow     bool
+		availWidth float32
+	}
+	bodyKeyMemo := ui.NewMemo(func() automationBodyKey {
+		snap := readSnap()
+		if snap.loading && len(snap.autos) == 0 {
+			return automationBodyKey{mode: bodyLoading}
+		}
+		if snap.errMsg != "" && len(snap.autos) == 0 {
+			return automationBodyKey{mode: bodyError, errMsg: snap.errMsg}
+		}
+		if len(snap.visible) == 0 {
+			filtered := strings.TrimSpace(searchText()) != "" || snap.filter != 0 || snap.originFilter != "" || snap.unreadOnly
+			return automationBodyKey{mode: bodyEmpty, filtered: filtered}
+		}
+		l := layoutMemo.Get()
+		var splitW float32
+		if !l.narrow {
+			splitW = l.availWidth
+		}
+		return automationBodyKey{mode: bodyList, narrow: l.narrow, availWidth: splitW}
+	})
 	root.Children(func() {
-		if hint := automationSchedulerHint(schedulerStatus); hint != "" {
-			ui.Text(hint).Key("automation-scheduler-hint").Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning()})
-		}
-		if loading && len(autos) == 0 {
-			ui.Column().Key("automation-loading-box").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center}).Children(func() { LoadingIndicator(nil, locale.T("swmAutoLoading"), IconMD) })
-			return
-		}
-		if errMsg != "" && len(autos) == 0 {
-			ui.Column().Key("automation-error-box").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Gap: Space2}).Children(func() {
-				ui.Text(errMsg).Style(ui.Style{TextColor: ThemeDanger()})
-				Button(ButtonOpts{Text: locale.T("commonRetry"), OnClick: func() { s.loadAutomations(p.ScopeID) }, Variant: ButtonSecondary})
-			})
-			return
-		}
-		if errMsg != "" {
-			ui.Text(locale.T("swmRefreshFailed", "err", errMsg)).Style(ui.Style{TextColor: ThemeDanger()})
-		}
-		if len(visible) == 0 {
-			filtered := strings.TrimSpace(p.SearchText) != "" || filter != 0 || originFilter != "" || unreadOnly
-			if filtered {
-				EmptyState(EmptyStateProps{
-					Key:   "automation-empty-full",
-					Icon:  IconSearch(),
-					Title: locale.T("swmNoMatches"),
-					Action: func() {
-						Button(ButtonOpts{Text: locale.T("swmClearFilters"), Variant: ButtonSecondary, OnClick: func() {
-							automationMu.Lock()
-							as.filter = 0
-							as.originFilter = ""
-							as.unreadOnly = false
-							automationMu.Unlock()
-							if p.ClearSearch != nil {
-								p.ClearSearch()
-							}
-							s.invalidateKanban()
-						}})
-					},
-				}).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center})
-			} else {
-				label := locale.T("swmAutoEmptyAll")
-				if p.ScopeID != "" {
-					label = locale.T("swmAutoEmptyProject")
-				}
-				EmptyState(EmptyStateProps{
-					Key:   "automation-empty-full",
-					Icon:  IconCalendarClock(),
-					Title: label,
-					Action: func() {
-						chooseOpenSig := ui.NewSignal(as.chooseProjectOpen)
-						ui.Watch(chooseOpenSig.Get, func(v, _ bool) {
-							as.chooseProjectOpen = v
-							if !v {
-								as.pendingProjectChoice = nil
-							}
-						})
-						button := Button(ButtonOpts{Text: locale.T("swmAutoNew"), Disabled: func() bool { kanbanStateSignal(s).Get(); return !automationCanCreate(s) }, Variant: ButtonPrimary, OnClick: func() {
-							requestNewAutomation(s, p.ScopeID, func(onChosen func(string)) {
-								as.pendingProjectChoice = onChosen
-								as.chooseProjectOpen = true
-								chooseOpenSig.Set(true)
-								as.projectListState().reset()
-							})
-						}})
-						background := ThemeSurfacePopover()
-						native := isAppFlyoutServices(c)
-						appFlyoutPopover("automation-choose-project", button, chooseOpenSig, nil, appFlyoutProps{Width: 320, Background: &background}, func() {
-							s.mu.Lock()
-							projects := slices.Clone(s.projects)
-							s.mu.Unlock()
-							items := make([]searchListItem, 0, len(projects))
-							for _, project := range projects {
-								items = append(items, searchListItem{ID: project.ID, Title: project.Name})
-							}
-							card := ui.Column().Key("automation-project-menu")
-							if !native {
-								card = popoverCard(card)
-							}
-							card.Style(ui.Style{Width: style.Px(320), Padding: style.Pad(Space2), Gap: Space1}).
-								Children(func() {
-									searchList(searchListProps{
-										Key:         "automation-choose-project",
-										Label:       locale.T("swmSearchProjects"),
-										Placeholder: locale.T("swmSelectProjectPlaceholder"),
-										Empty:       locale.T("swmNoMatchingProjects"),
-										Items:       items,
-										State:       as.projectListState(),
-										OnSelect: func(id string) {
-											choose := as.pendingProjectChoice
-											as.pendingProjectChoice = nil
-											as.chooseProjectOpen = false
-											chooseOpenSig.Set(false)
-											s.invalidateKanban()
-											if choose != nil {
-												choose(id)
-											}
-										},
-										OnDismiss: func() {
-											as.chooseProjectOpen = false
-											as.pendingProjectChoice = nil
-											chooseOpenSig.Set(false)
-											s.invalidateKanban()
-										},
-									})
-								})
-						})
-					},
-				}).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center})
-			}
-			return
-		}
 		ui.Dynamic(func() {
-			l := layoutMemo.Get()
-			if !l.narrow {
-				automationMu.Lock()
-				preferredWidth := as.detailWidth
-				automationMu.Unlock()
-				renderTaskDetailDrawerSplit(taskDetailDrawerSplitOpts{
-					AvailableWidth: l.availWidth,
-					PreferredWidth: preferredWidth,
-					SplitKey:       "automation-main-row",
-					BoardKey:       "automation-split-list",
-					HandleKey:      "automation-split-handle",
-					PaneKey:        "automation-split-detail",
-					OnWidthChange: func(w float32) {
-						automationMu.Lock()
-						as.detailWidth = w
-						automationMu.Unlock()
-						s.invalidateKanban()
-					},
-					OnWidthCommit: func(w float32) {
-						automationMu.Lock()
-						as.detailWidth = w
-						automationMu.Unlock()
-						s.invalidateKanban()
-					},
-					Board:  func(float32) { renderList() },
-					Detail: renderDetail,
+			snap := readSnap()
+			if hint := automationSchedulerHint(snap.schedulerStatus); hint != "" {
+				ui.Text(hint).Key("automation-scheduler-hint").Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning()})
+			}
+			if snap.errMsg != "" && len(snap.autos) > 0 {
+				ui.Text(locale.T("swmRefreshFailed", "err", snap.errMsg)).Style(ui.Style{TextColor: ThemeDanger()})
+			}
+		})
+		ui.DynamicOn(bodyKeyMemo.Get, func(k automationBodyKey) {
+			switch k.mode {
+			case bodyLoading:
+				ui.Column().Key("automation-loading-box").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center}).Children(func() { LoadingIndicator(nil, locale.T("swmAutoLoading"), IconMD) })
+			case bodyError:
+				ui.Column().Key("automation-error-box").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Gap: Space2}).Children(func() {
+					ui.Text(k.errMsg).Style(ui.Style{TextColor: ThemeDanger()})
+					Button(ButtonOpts{Text: locale.T("commonRetry"), OnClick: func() { s.loadAutomations(p.ScopeID) }, Variant: ButtonSecondary})
 				})
-			} else {
-				ui.Row().Key("automation-main-row").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(renderList)
+			case bodyEmpty:
+				if k.filtered {
+					EmptyState(EmptyStateProps{
+						Key:   "automation-empty-full",
+						Icon:  IconSearch(),
+						Title: locale.T("swmNoMatches"),
+						Action: func() {
+							Button(ButtonOpts{Text: locale.T("swmClearFilters"), Variant: ButtonSecondary, OnClick: func() {
+								automationMu.Lock()
+								as.filter = 0
+								as.originFilter = ""
+								as.unreadOnly = false
+								automationMu.Unlock()
+								if p.ClearSearch != nil {
+									p.ClearSearch()
+								}
+								s.invalidateKanban()
+							}})
+						},
+					}).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center})
+				} else {
+					label := locale.T("swmAutoEmptyAll")
+					if p.ScopeID != "" {
+						label = locale.T("swmAutoEmptyProject")
+					}
+					EmptyState(EmptyStateProps{
+						Key:   "automation-empty-full",
+						Icon:  IconCalendarClock(),
+						Title: label,
+						Action: func() {
+							automationMu.Lock()
+							initChooseOpen := as.chooseProjectOpen
+							automationMu.Unlock()
+							chooseOpenSig := ui.NewSignal(initChooseOpen)
+							ui.Watch(chooseOpenSig.Get, func(v, _ bool) {
+								automationMu.Lock()
+								as.chooseProjectOpen = v
+								if !v {
+									as.pendingProjectChoice = nil
+								}
+								automationMu.Unlock()
+							})
+							ui.Watch(func() bool {
+								kanbanStateSignal(s).Get()
+								automationMu.Lock()
+								open := as.chooseProjectOpen
+								automationMu.Unlock()
+								return open
+							}, func(open, _ bool) {
+								if chooseOpenSig.Peek() != open {
+									chooseOpenSig.Set(open)
+								}
+							})
+							button := Button(ButtonOpts{Text: locale.T("swmAutoNew"), Disabled: func() bool { kanbanStateSignal(s).Get(); return !automationCanCreate(s) }, Variant: ButtonPrimary, OnClick: func() {
+								requestNewAutomation(s, p.ScopeID, func(onChosen func(string)) {
+									as.pendingProjectChoice = onChosen
+									as.chooseProjectOpen = true
+									chooseOpenSig.Set(true)
+									as.projectListState().reset()
+								})
+							}})
+							background := ThemeSurfacePopover()
+							native := isAppFlyoutServices(c)
+							appFlyoutPopover("automation-choose-project", button, chooseOpenSig, nil, appFlyoutProps{Width: 320, Background: &background}, func() {
+								s.mu.Lock()
+								projects := slices.Clone(s.projects)
+								s.mu.Unlock()
+								items := make([]searchListItem, 0, len(projects))
+								for _, project := range projects {
+									items = append(items, searchListItem{ID: project.ID, Title: project.Name})
+								}
+								card := ui.Column().Key("automation-project-menu")
+								if !native {
+									card = popoverCard(card)
+								}
+								card.Style(ui.Style{Width: style.Px(320), Padding: style.Pad(Space2), Gap: Space1}).
+									Children(func() {
+										searchList(searchListProps{
+											Key:         "automation-choose-project",
+											Label:       locale.T("swmSearchProjects"),
+											Placeholder: locale.T("swmSelectProjectPlaceholder"),
+											Empty:       locale.T("swmNoMatchingProjects"),
+											Items:       items,
+											State:       as.projectListState(),
+											OnSelect: func(id string) {
+												choose := as.pendingProjectChoice
+												as.pendingProjectChoice = nil
+												as.chooseProjectOpen = false
+												chooseOpenSig.Set(false)
+												s.invalidateKanban()
+												if choose != nil {
+													choose(id)
+												}
+											},
+											OnDismiss: func() {
+												as.chooseProjectOpen = false
+												as.pendingProjectChoice = nil
+												chooseOpenSig.Set(false)
+												s.invalidateKanban()
+											},
+										})
+									})
+							})
+						},
+					}).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center})
+				}
+			case bodyList:
+				if !k.narrow {
+					automationMu.Lock()
+					preferredWidth := as.detailWidth
+					automationMu.Unlock()
+					renderTaskDetailDrawerSplit(taskDetailDrawerSplitOpts{
+						AvailableWidth: k.availWidth,
+						PreferredWidth: preferredWidth,
+						SplitKey:       "automation-main-row",
+						BoardKey:       "automation-split-list",
+						HandleKey:      "automation-split-handle",
+						PaneKey:        "automation-split-detail",
+						OnWidthChange: func(w float32) {
+							automationMu.Lock()
+							as.detailWidth = w
+							automationMu.Unlock()
+							s.invalidateKanban()
+						},
+						OnWidthCommit: func(w float32) {
+							automationMu.Lock()
+							as.detailWidth = w
+							automationMu.Unlock()
+							s.invalidateKanban()
+						},
+						Board:  func(float32) { renderList() },
+						Detail: renderDetail,
+					})
+				} else {
+					ui.Row().Key("automation-main-row").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(renderList)
+				}
 			}
 		})
 	})
 	ui.Show(func() bool {
-		return layoutMemo.Get().narrow && narrowDetail && selected.ID != ""
+		if !layoutMemo.Get().narrow {
+			return false
+		}
+		snap := readSnap()
+		return snap.narrowDetail && snap.selected.ID != ""
 	}, func() {
 		renderTaskDetailDrawerSheet(taskDetailDrawerSheetOpts{
 			SheetKey: "automation-detail-sheet",
@@ -611,7 +751,14 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			Content: renderDetail,
 		})
 	})
-	if editorOpen {
+	ui.Show(func() bool {
+		kanbanStateSignal(s).Get()
+		automationMu.Lock()
+		open := as.editorOpen
+		automationMu.Unlock()
+		return open
+	}, func() {
+		snap := snapshotAutomationView(as, searchText())
 		editorOpenSig := ui.NewSignal(true)
 		ui.Watch(editorOpenSig.Get, func(v, prev bool) {
 			if !v && prev {
@@ -630,11 +777,11 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 				sz := winSize.Get()
 				return ui.Style{MaxWidth: style.Px(min(automationEditorMaxWidth, max(0, sz.Width-modalDragPanelInset))), MaxHeight: style.Px(max(0, sz.Height-modalDragPanelInset)), Background: ThemeSurface(), Radius: RadiusLG, Padding: style.Pad(Space5, Space5), Gap: Space4}
 			}).Children(func() {
-				renderAutomationEditor(s, as, isNew, selectedID, formErr, saving, confirmDelete, runningIDs, busyIDs, 0, includeArchived, runsLoading, runsErr, runs, runRead, runArchived, openRunID)
+				renderAutomationEditor(s, as, snap.isNew, snap.selectedID, snap.formErr, snap.saving, snap.confirmDelete, snap.runningIDs, snap.busyIDs, 0, snap.includeArchived, snap.runsLoading, snap.runsErr, snap.runs, snap.runRead, snap.runArchived, snap.openRunID)
 			})
 		})
-	}
-	discardOpenSig := ui.NewSignal(discardOpen)
+	})
+	discardOpenSig := ui.NewSignal(initial.discardOpen)
 	ui.Watch(func() bool {
 		kanbanStateSignal(s).Get()
 		automationMu.Lock()
@@ -675,7 +822,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 			s.invalidateKanban()
 		},
 	})
-	deleteOpenSig := ui.NewSignal(confirmDelete && selected.ID != "")
+	deleteOpenSig := ui.NewSignal(initial.confirmDelete && initial.selected.ID != "")
 	ui.Watch(func() bool {
 		kanbanStateSignal(s).Get()
 		automationMu.Lock()
@@ -698,8 +845,9 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 		OnConfirm: func() {
 			automationMu.Lock()
 			as.confirmDelete = false
+			targetID := as.selectedID
 			automationMu.Unlock()
-			s.deleteAutomation(selected.ID)
+			s.deleteAutomation(targetID)
 			s.invalidateKanban()
 		},
 		OnCancel: func() {

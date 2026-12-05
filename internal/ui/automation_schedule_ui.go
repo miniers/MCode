@@ -319,6 +319,12 @@ func formatIntervalMinutesText(seconds int) string {
 }
 
 func renderAutomationScheduleFields(s *chatState, as *automationState) {
+	if s != nil {
+		s.bindUIContext(ui.Current())
+		ui.Watch(kanbanStateSignal(s).Get, func(_, _ uint64) {
+			s.applyWorkspaceUpdates()
+		})
+	}
 	scheduleTypeLabel := func(k string) string {
 		for _, opt := range scheduleTypeOptions {
 			if opt.key == k {

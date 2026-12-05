@@ -75,7 +75,7 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 
 	t.Run("MeasureText重复帧命中、参数失效与nil上下文回退", func(t *testing.T) {
 		resetTextMeasureCache()
-		if w, h := cachedMeasureText(0, ui.Span{Text: "nil"}); w != 0 || h != 0 {
+		if w, h := cachedMeasureTextWith(nil, 0, ui.Span{Text: "nil"}); w != 0 || h != 0 {
 			t.Fatalf("expected (0,0) for nil context, got (%v,%v)", w, h)
 		}
 

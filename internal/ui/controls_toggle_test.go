@@ -79,6 +79,26 @@ func TestSegmentedClick(t *testing.T) {
 	}
 }
 
+func TestSegmentedIgnoresOutOfRangeSelection(t *testing.T) {
+	selected := ui.NewSignal(0)
+	var calls []int
+	tt := ui.NewTester(func() {
+		Segmented("segments", selected, []Segment{{Label: "甲"}, {Label: "乙"}, {Label: "丙"}}, func(index int) {
+			calls = append(calls, index)
+		})
+	}, 300, 100)
+	selected.Set(-1)
+	tt.Frame()
+	if len(calls) != 0 {
+		t.Fatalf("越界下标 -1 不应触发 onChange，实际 calls=%v", calls)
+	}
+	selected.Set(1)
+	tt.Frame()
+	if len(calls) != 1 || calls[0] != 1 {
+		t.Fatalf("合法下标 1 应触发 onChange(1)，实际 calls=%v", calls)
+	}
+}
+
 func TestSwitchTrackColor(t *testing.T) {
 	ui.NewTester(func() {
 		winActive := ui.Current().WindowActive()

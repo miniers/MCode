@@ -1,13 +1,20 @@
 package mcodeui
 
 import (
+	"cmp"
+	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
 )
@@ -89,11 +96,71 @@ func TestMain(m *testing.M) {
 	settingsWindowInline = true
 	gitPRWindowOpener = func(*chatState) {}
 	gitPRWindowCloser = func() {}
+	reportPath := os.Getenv("MCODE_UI_REACTIVITY_REPORT")
+	var probe *ui.Tester
+	if reportPath != "" {
+		probe = ui.NewTester(func() {}, 1, 1)
+	}
 	code := m.Run()
 	// 测试期间可能还有后台写 ui-state.json 的 goroutine 未结束，先等它们写完再删临时数据目录。
 	waitUIStateWrites()
 	cleanup()
+	if probe != nil {
+		if err := writeReactivityReport(reactivityReportPath(reportPath), probe); err != nil {
+			fmt.Fprintf(os.Stderr, "reactivity report: %v\n", err)
+		}
+	}
 	os.Exit(code)
+}
+
+func reactivityReportPath(p string) string {
+	if info, err := os.Stat(p); err == nil && info.IsDir() {
+		return filepath.Join(p, strconv.Itoa(os.Getpid())+".txt")
+	}
+	return p
+}
+
+func writeReactivityReport(path string, probe *ui.Tester) error {
+	content := formatReactivityReport(probe.Untracked(), probe.StaticEffects(), probe.OwnedWrites())
+	return os.WriteFile(path, []byte(content), 0o644)
+}
+
+func formatReactivityReport(untracked, staticEffects, ownedWrites []string) string {
+	var b strings.Builder
+	sections := []struct {
+		title   string
+		entries []string
+	}{
+		{"## untracked", untracked},
+		{"## static-effects", staticEffects},
+		{"## owned-writes", ownedWrites},
+	}
+	for _, s := range sections {
+		b.WriteString(s.title)
+		b.WriteByte('\n')
+		counts := make(map[string]int, len(s.entries))
+		for _, entry := range s.entries {
+			counts[entry]++
+		}
+		type item struct {
+			entry string
+			count int
+		}
+		items := make([]item, 0, len(counts))
+		for entry, count := range counts {
+			items = append(items, item{entry: entry, count: count})
+		}
+		slices.SortFunc(items, func(a, b item) int {
+			if c := cmp.Compare(b.count, a.count); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.entry, b.entry)
+		})
+		for _, it := range items {
+			fmt.Fprintf(&b, "%d\t%s\n", it.count, it.entry)
+		}
+	}
+	return b.String()
 }
 
 // settingsTestDir 返回测试用数据目录：删除目录前先等设置页后台写缓存的 goroutine 结束，
@@ -108,4 +175,49 @@ func settingsTestDir(t *testing.T) string {
 		waitUIStateWrites()
 	})
 	return dir
+}
+
+func TestReactivityReportFormat(t *testing.T) {
+	got := formatReactivityReport(
+		[]string{"b.go:2", "a.go:1", "b.go:2", "c.go:3", "b.go:2"},
+		[]string{"s.go:9"},
+		nil,
+	)
+	want := "## untracked\n3\tb.go:2\n1\ta.go:1\n1\tc.go:3\n## static-effects\n1\ts.go:9\n## owned-writes\n"
+	if got != want {
+		t.Fatalf("formatReactivityReport = %q, want %q", got, want)
+	}
+
+	probe := ui.NewTester(func() {}, 1, 1)
+	out := filepath.Join(t.TempDir(), "report.txt")
+	if err := writeReactivityReport(out, probe); err != nil {
+		t.Fatalf("writeReactivityReport unexpected error: %v", err)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatalf("read report: %v", err)
+	}
+	for _, heading := range []string{"## untracked\n", "## static-effects\n", "## owned-writes\n"} {
+		if !strings.Contains(string(data), heading) {
+			t.Fatalf("report missing heading %q:\n%s", heading, data)
+		}
+	}
+
+	badPath := filepath.Join(t.TempDir(), "missing", "report.txt")
+	if err := writeReactivityReport(badPath, probe); err == nil {
+		t.Fatal("expected error writing to missing parent dir, got nil")
+	}
+}
+
+func TestReactivityReportPath(t *testing.T) {
+	dir := t.TempDir()
+	wantInDir := filepath.Join(dir, strconv.Itoa(os.Getpid())+".txt")
+	if got := reactivityReportPath(dir); got != wantInDir {
+		t.Fatalf("reactivityReportPath(%q) = %q, want %q", dir, got, wantInDir)
+	}
+
+	missingFile := filepath.Join(dir, "report.txt")
+	if got := reactivityReportPath(missingFile); got != missingFile {
+		t.Fatalf("reactivityReportPath(%q) = %q, want %q", missingFile, got, missingFile)
+	}
 }

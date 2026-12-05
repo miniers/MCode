@@ -50,7 +50,13 @@ func TestAutomationScopeAllProjects(t *testing.T) {
 	as := getAutomationState(s)
 	as.projectID, as.initialized = "", true
 	s.loadAutomationList("", true)
-	testUI := ui.NewTester(func() { s.applyWorkspaceUpdates() }, 800, 600)
+	testUI := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		ui.Effect(func() {
+			kanbanStateSignal(s).Get()
+			s.applyWorkspaceUpdates()
+		})
+	}, 800, 600)
 	waitFor(t, testUI, func() bool { return as.unreadKnown })
 	s.loadAutomationUnread("")
 	waitAutomationRunsQueued(t, s)
@@ -67,10 +73,11 @@ func TestAutomationScopeLateResult(t *testing.T) {
 	client := &delayedScopeListClient{FakeClient: NewFakeClient(), started: make(chan string, 2), release: make(chan struct{})}
 	client.SetAutomations([]Automation{testAutomation("p2-item", "p2")})
 	s := &chatState{client: client, projects: []Project{{ID: "p1"}, {ID: "p2"}}}
-	scope := "p1"
+	scopeSig := ui.NewSignal("p1")
 	tt := ui.NewTester(func() {
-		s.applyWorkspaceUpdates()
-		renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: scope})
+		ui.DynamicOn(scopeSig.Get, func(scope string) {
+			renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: scope})
+		})
 	}, 800, 600)
 	tt.Frame()
 	select {
@@ -79,7 +86,7 @@ func TestAutomationScopeLateResult(t *testing.T) {
 		t.Fatal("单项目请求未启动")
 	}
 	as := getAutomationState(s)
-	scope = ""
+	scopeSig.Set("")
 	tt.Frame()
 	select {
 	case <-client.started:

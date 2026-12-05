@@ -316,19 +316,61 @@ func renderTasksShell(s *chatState) {
 		})
 		ui.Column().Key("tasks-window-content").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
 			renderTasksWindowToolbar(s, ks, searchQuerySig)
-			ui.Dynamic(func() {
+			ui.Show(func() bool {
 				kanbanStateSignal(s).Get()
-				data := computeTasksShellViewData(c, s, ks, false)
-				p := data.p
-				if !data.wideDetail {
-					p.boardWidth = data.contentWidth
-					renderKanbanModalBody(s, ks, p)
-					return
-				}
-				renderKanbanDetailSplit(s, ks, data.contentWidth, func(width float32) {
-					p.boardWidth = width
-					renderKanbanModalBody(s, ks, p)
-				}, renderDetailContent)
+				return computeTasksShellViewData(c, s, ks, false).p.destination == "automations"
+			}, func() {
+				autoScopeMemo := ui.NewMemo(func() string {
+					kanbanStateSignal(s).Get()
+					return computeTasksShellViewData(c, s, ks, false).p.scopeID
+				})
+				autoSearchMemo := ui.NewMemo(func() string {
+					kanbanStateSignal(s).Get()
+					kanbanMu.Lock()
+					q := ks.automationSearch
+					kanbanMu.Unlock()
+					return q
+				})
+				autoWidthMemo := ui.NewMemo(func() float32 {
+					_ = c.Size().Get()
+					_ = kanbanStateSignal(s).Get()
+					data := computeTasksShellViewData(c, s, ks, false)
+					return max(0, data.contentWidth-Space5*2)
+				})
+				ui.Column().Key("kanban-modal-body").
+					Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(0), Padding: style.Pad(Space5), Gap: Space3}).
+					Children(func() {
+						ui.Column().Key("kanban-automations-embed").Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(0)}.With(motionDialog())).Children(func() {
+							ui.DynamicOn(autoScopeMemo.Get, func(scopeID string) {
+								renderAutomationWorkspaceInScope(s, automationWorkspaceProps{
+									ScopeID:          scopeID,
+									SearchTextGetter: autoSearchMemo.Get,
+									AvailWidthGetter: autoWidthMemo.Get,
+									ClearSearch: func() {
+										kanbanMu.Lock()
+										ks.automationSearch = ""
+										kanbanMu.Unlock()
+										s.invalidateKanban()
+									},
+								})
+							})
+						})
+					})
+			}, func() {
+				ui.Dynamic(func() {
+					kanbanStateSignal(s).Get()
+					data := computeTasksShellViewData(c, s, ks, false)
+					p := data.p
+					if !data.wideDetail {
+						p.boardWidth = data.contentWidth
+						renderKanbanModalBody(s, ks, p)
+						return
+					}
+					renderKanbanDetailSplit(s, ks, data.contentWidth, func(width float32) {
+						p.boardWidth = width
+						renderKanbanModalBody(s, ks, p)
+					}, renderDetailContent)
+				})
 			})
 		})
 	})
@@ -779,7 +821,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 			// 2. 自动化视图：直接嵌入现有的自动化工作区
 			if p.destination == "automations" {
 				ui.Column().Key("kanban-automations-embed").Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(0)}.With(motionDialog())).Children(func() {
-					renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: p.scopeID, SearchText: p.automationSearch, ClearSearch: func() {
+					renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: p.scopeID, SearchText: p.automationSearch, AvailableWidth: max(0, p.boardWidth-Space5*2), ClearSearch: func() {
 						kanbanMu.Lock()
 						ks.automationSearch = ""
 						kanbanMu.Unlock()
