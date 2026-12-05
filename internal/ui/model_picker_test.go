@@ -2979,3 +2979,52 @@ func TestModelPickerFastAndResetInvalidate(t *testing.T) {
 		t.Fatalf("重置后 Invalidate 调用次数 = %d，期望至少 1 次", invalidates)
 	}
 }
+
+// 未绑定窗口上下文时，后台协程切换会话只清理旧会话胶囊快照，不复位进程级模型选择器状态。
+func TestSelectThreadWithoutUIContextSkipsGlobalPickerReset(t *testing.T) {
+	testenv.TempHome(t)
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+
+	s.mu.Lock()
+	s.selectedThreadID = "t1"
+	s.mu.Unlock()
+
+	prevTab := composerModelPickerState.Tab
+	prevTierEditing := composerModelPickerState.TierEditing
+	t.Cleanup(func() {
+		composerModelPickerState.Tab = prevTab
+		composerModelPickerState.TierEditing = prevTierEditing
+		clearModelCapsuleSnapshot("t1")
+	})
+
+	composerModelPickerState.Tab = "bees"
+	composerModelPickerState.TierEditing = "fast"
+	setModelCapsuleSnapshot("t1", "old-capsule")
+	composerModelPickerState.revMu.Lock()
+	beforeRev := composerModelPickerState.revCount
+	composerModelPickerState.revMu.Unlock()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.selectThreadState("t2", true, nil)
+	}()
+	<-done
+
+	composerModelPickerState.revMu.Lock()
+	afterRev := composerModelPickerState.revCount
+	composerModelPickerState.revMu.Unlock()
+	if afterRev != beforeRev {
+		t.Fatalf("未绑定窗口上下文时不应触发全局选择器重置：revCount = %d, want %d", afterRev, beforeRev)
+	}
+	if composerModelPickerState.Tab != "bees" {
+		t.Fatalf("未绑定窗口上下文时 Tab 不应被清空，got %q", composerModelPickerState.Tab)
+	}
+	if composerModelPickerState.TierEditing != "fast" {
+		t.Fatalf("未绑定窗口上下文时 TierEditing 不应被清空，got %q", composerModelPickerState.TierEditing)
+	}
+	if label, ok := getModelCapsuleSnapshot("t1"); ok {
+		t.Fatalf("旧会话胶囊快照应已清理，got %q", label)
+	}
+}

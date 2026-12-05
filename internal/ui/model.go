@@ -1680,9 +1680,14 @@ func (s *chatState) selectThreadState(threadID string, knownEmpty bool, expected
 	s.scrollToEnd = true
 	s.mu.Unlock()
 	if oldThreadID != threadID {
-		postFileManagerUI(s, nil, func() {
-			resetComposerModelPickerState(oldThreadID)
-		})
+		// shortcut: 未绑定窗口时没有可见的选择器，跳过全局复位；若出现窗口打开前就需复位的场景再改为延迟到绑定后执行
+		if c := s.uiContext(); c != nil {
+			c.Post(func() {
+				resetComposerModelPickerState(oldThreadID)
+			})
+		} else if oldThreadID != "" {
+			clearModelCapsuleSnapshot(oldThreadID)
+		}
 		inspectorSwitchThread(s, oldThreadID)
 		s.syncMemoryPanelProject()
 		s.afterSelectionChange()
