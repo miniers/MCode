@@ -53,6 +53,35 @@ func TestStewardTaskBandApprovalStatus(t *testing.T) {
 	}
 }
 
+func TestStewardTaskBandBackgroundPublish(t *testing.T) {
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+	s.mu.Lock()
+	s.stewardTaskThreadID = "t1"
+	s.stewardTask = stewardTaskSnapshot{ID: "task-1", Status: "in_progress", ResultSummary: "原状态"}
+	s.mu.Unlock()
+
+	tt := ui.NewTester(func() { renderStewardTaskBand(s, "t1") }, 800, 300)
+	if !hasText(tt, "原状态") {
+		t.Fatalf("初始任务信息带应显示原状态: %q", tt.Texts())
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.mu.Lock()
+		s.stewardTask = stewardTaskSnapshot{ID: "task-1", Status: "done", ResultSummary: "新状态"}
+		s.mu.Unlock()
+		publishStewardState(s)
+	}()
+	<-done
+
+	tt.Frame()
+	if !hasText(tt, "新状态") || hasText(tt, "原状态") || hasText(tt, "取消任务") {
+		t.Fatalf("后台发布后任务信息带未更新: %q", tt.Texts())
+	}
+}
+
 func TestStewardTaskBandRefreshesOnKanbanChange(t *testing.T) {
 	fake := &stewardTaskWatchClient{FakeClient: NewFakeClient()}
 	fake.SetProjectsAndThreads([]Project{{ID: "p1", Name: "项目"}}, map[string][]Thread{

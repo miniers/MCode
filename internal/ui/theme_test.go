@@ -918,3 +918,19 @@ func TestApplyAppThemeReactsToPreferencesAndActiveTheme(t *testing.T) {
 		t.Fatalf("切回跟随系统后未能响应浅色外观: dark=%v themeDark=%v accent=%v", winCtx.Theme().Dark, themeDark.Load(), winCtx.Theme().Accent)
 	}
 }
+
+func TestIsDarkDefaultsToLightWithoutThemeHost(t *testing.T) {
+	prevHost := themeHost.Load()
+	t.Cleanup(func() { themeHost.Store(prevHost) })
+	themeHost.Store(nil)
+	resetRuntimeTheme(t)
+	if isDark() {
+		t.Fatal("themeHost 为空时 isDark() 应默认浅色")
+	}
+	var got style.Color
+	tt := ui.NewTester(func() { got = ThemePrimaryText() }, 100, 100)
+	tt.Frame()
+	if got != ColorTextPrimaryLight {
+		t.Fatalf("未调用 applyAppTheme 时 ThemePrimaryText() = %v，期望 %v", got, ColorTextPrimaryLight)
+	}
+}

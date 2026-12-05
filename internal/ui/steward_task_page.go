@@ -43,6 +43,9 @@ func parseStewardResult(text string) (stewardResult, bool) {
 }
 
 func renderStewardResult(s *chatState, m Message, liveID, lastLiveID string, isLastAssistant, hasUsage bool, turnUsage TokenUsage, turnDur time.Duration, suppressTurnEnd bool) ui.Element {
+	if s != nil {
+		s.bindUIContext(ui.Current())
+	}
 	if m.Role == "system" {
 		return renderSystemMessage(s, m)
 	}
@@ -214,6 +217,7 @@ func renderStewardTaskBand(s *chatState, selectedID string) {
 	if s == nil {
 		return
 	}
+	s.bindUIContext(ui.Current())
 	alpha := motionEnter(0)
 	ui.Dynamic(func() {
 		_ = stewardStateSignal(s).Get()

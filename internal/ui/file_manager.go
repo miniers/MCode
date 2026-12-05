@@ -368,15 +368,16 @@ func (s *chatState) loadFileManagerDir(threadID, dir string) {
 	if tree.open == nil {
 		tree.open = ui.NewSet[string]()
 	}
-	addedOpen := false
+	var toOpen []string
+	var openSet *ui.Set[string]
 	for _, path := range fileTreeAncestors(dir) {
 		if path != "" && !tree.open.PeekHas(path) {
-			tree.open.Add(path)
-			addedOpen = true
+			toOpen = append(toOpen, path)
 		}
 	}
 	var notify func()
-	if addedOpen {
+	if len(toOpen) > 0 {
+		openSet = tree.open
 		fileTreeBumpOutlineGenLocked(tree)
 		notify = fileTreePrepareNotifyLocked(tree)
 	}
@@ -385,6 +386,11 @@ func (s *chatState) loadFileManagerDir(threadID, dir string) {
 	if reset {
 		fileManagerResetSignals(st)
 		fileManagerTabsChanged(s)
+	}
+	if openSet != nil {
+		for _, path := range toOpen {
+			openSet.Add(path)
+		}
 	}
 	if notify != nil {
 		notify()
@@ -626,6 +632,29 @@ func renderFileManagerPanel(s *chatState) {
 			s.prepareFileManagerTree(td.threadID)
 		}
 	})
+	if ins := inspectorSession(s); ins != nil {
+		tabsSig, _ := s.inspectorTabsSignal(readInspectorTabsSnapshot(s, ins))
+		ui.Effect(func() {
+			tabsSig.Get()
+			td := threadDirMemo.Get()
+			if td.threadID == "" || td.workDir == "" {
+				return
+			}
+			curIns := inspectorSession(s)
+			if curIns == nil {
+				return
+			}
+			s.mu.Lock()
+			visible := curIns.Open && curIns.Active == sidePaneFileID
+			files := curIns.Files
+			s.mu.Unlock()
+			if !visible {
+				return
+			}
+			s.prepareFileManagerTree(td.threadID)
+			fileTreeWatchTick(s, files, td.threadID)
+		})
+	}
 
 	layoutMemo := ui.NewMemo(func() fileManagerLayoutKey {
 		k, _, _, _ := readLayout()
@@ -1164,39 +1193,71 @@ func renderFileManagerRow(s *chatState, props fileManagerRowProps) ui.Element {
 				}
 			})
 
-			metaText := ""
-			if props.inTree && !props.isDir && !props.entry.IsSymlink && !props.deleted {
-				if props.sortField == fileSortModTime {
-					if !props.entry.ModTime.IsZero() {
-						metaText = formatRelativeTime(props.entry.ModTime)
+			ui.Dynamic(func() {
+				entry := props.entry
+				sortField := props.sortField
+				hasGit := props.hasGit
+				git := props.git
+				deleted := props.deleted
+				if props.inTree && st != nil {
+					fileManagerMu.Lock()
+					tree := st.tree
+					fileManagerMu.Unlock()
+					if tree != nil {
+						if tree.treeRev != nil {
+							tree.treeRev.Get()
+						}
+						if tree.sortSig != nil {
+							tree.sortSig.Get()
+						}
+						fileManagerMu.Lock()
+						sortField = tree.sort.Field
+						if tree.onlyChanged {
+							_, _, changedEntries := fileTreeChangedRowsLocked(tree)
+							if ce, ok := changedEntries[props.entry.Path]; ok {
+								entry = ce
+							}
+						} else if te, ok := tree.entries[props.entry.Path]; ok {
+							entry = te
+						}
+						git, hasGit = fileTreeStatusLocked(tree, entry.Path, entry.IsDir)
+						deleted = tree.onlyChanged && hasGit && git.Status == "D"
+						fileManagerMu.Unlock()
 					}
-				} else {
-					metaText = formatFileSize(props.entry.Size)
 				}
-			}
-
-			if metaText != "" || props.hasGit {
-				ui.Row().Key(props.key + "-trailing").
-					Style(func() ui.Style {
-						stTrail := ui.Style{NoShrink: true, Align: style.Center, Gap: Space1}
-						if showMore() {
-							stTrail.Opacity = style.Frac(0)
+				metaText := ""
+				if props.inTree && !props.isDir && !entry.IsSymlink && !deleted {
+					if sortField == fileSortModTime {
+						if !entry.ModTime.IsZero() {
+							metaText = formatRelativeTime(entry.ModTime)
 						}
-						return stTrail
-					}).
-					Hidden(isRenaming).
-					Children(func() {
-						if metaText != "" {
-							ui.Text(metaText).
-								Style(func() ui.Style {
-									return ui.Style{FontSize: uiFont(TypeCaption), FontFeatures: "tnum", TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true}
-								})
-						}
-						if props.hasGit {
-							renderFileTreeGitTag("file-tree-git-"+props.entry.Path, props.git)
-						}
-					})
-			}
+					} else {
+						metaText = formatFileSize(entry.Size)
+					}
+				}
+				if metaText != "" || hasGit {
+					ui.Row().Key(props.key + "-trailing").
+						Style(func() ui.Style {
+							stTrail := ui.Style{NoShrink: true, Align: style.Center, Gap: Space1}
+							if showMore() {
+								stTrail.Opacity = style.Frac(0)
+							}
+							return stTrail
+						}).
+						Hidden(isRenaming).
+						Children(func() {
+							if metaText != "" {
+								ui.Text(metaText).
+									Style(func() ui.Style {
+										return ui.Style{FontSize: uiFont(TypeCaption), FontFeatures: "tnum", TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true}
+									})
+							}
+							if hasGit {
+								renderFileTreeGitTag("file-tree-git-"+entry.Path, git)
+							}
+						})
+				}
+			})
 
 			// 菜单选中项只交给下一帧仍构建的按钮，指针移进菜单后行不再悬停，所以常驻构建并用 Hidden 隐藏。
 			// 按钮叠在行尾，避免悬停时行宽与文件名截断位置跳动。

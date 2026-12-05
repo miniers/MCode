@@ -202,7 +202,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 				TextField(TextFieldProps{
 					Key:         "hub-baseurl-input",
 					Value:       baseURLSig,
-					Label:       locale.T("setExtEditLabel", "title", locale.T("setExtGatewayBaseURL")),
+					Label:       locale.T("setExtEditItem", "name", locale.T("setExtGatewayBaseURL")),
 					Placeholder: magpieDefaultBaseURL,
 					Width:       settingsTextFieldWidth,
 					OnChange: func(v string) {
@@ -220,7 +220,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 					TextField(TextFieldProps{
 						Key:         "hub-model-input",
 						Value:       modelSig,
-						Label:       locale.T("setExtEditLabel", "title", locale.T("setExtGatewayDefaultModel")),
+						Label:       locale.T("setExtEditItem", "name", locale.T("setExtGatewayDefaultModel")),
 						Placeholder: locale.T("setExtAuto"),
 						Width:       settingsTextFieldWidth,
 						OnChange: func(v string) {
@@ -238,7 +238,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 				TextField(TextFieldProps{
 					Key:         "hub-apikey-input",
 					Value:       apiKeySig,
-					Label:       locale.T("setExtEditLabel", "title", locale.T("setExtGatewayAPIKey")),
+					Label:       locale.T("setExtEditItem", "name", locale.T("setExtGatewayAPIKey")),
 					Placeholder: keyPlaceholder,
 					Width:       settingsTextFieldWidth,
 					Password:    true,
@@ -268,7 +268,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 				TextField(TextFieldProps{
 					Key:         "hub-persona-weburl-input",
 					Value:       personaURLSig,
-					Label:       locale.T("setExtEditLabel", "title", locale.T("setExtMagpiePersonaWebURLA11y")),
+					Label:       locale.T("setExtEditItem", "name", locale.T("setExtMagpiePersonaWebURLA11y")),
 					Placeholder: locale.T("setExtMagpiePersonaWebURLPlaceholder"),
 					Width:       settingsTextFieldWidth,
 					OnChange: func(v string) {
@@ -298,7 +298,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 				TextField(TextFieldProps{
 					Key:         "hub-persona-webkey-input",
 					Value:       webKeySig,
-					Label:       locale.T("setExtEditLabel", "title", locale.T("setExtMagpiePersonaWebKeyA11y")),
+					Label:       locale.T("setExtEditItem", "name", locale.T("setExtMagpiePersonaWebKeyA11y")),
 					Placeholder: placeholder,
 					Width:       settingsTextFieldWidth,
 					Password:    true,

@@ -405,16 +405,24 @@ func (s *chatState) fileTreeLoadDir(threadID, dir string) {
 			}
 			delete(tree.loading, sub)
 			if err != nil {
+				var deleteOpen string
+				var openSet *ui.Set[string]
 				if sub == "" {
 					st.err = err.Error()
 				} else {
 					// 恢复偏好里的目录已不存在：静默丢弃展开状态。
-					tree.open.Delete(sub)
+					if tree.open != nil && tree.open.PeekHas(sub) {
+						deleteOpen = sub
+						openSet = tree.open
+					}
 					delete(tree.restoreExpanded, sub)
 				}
 				fileTreeBumpOutlineGenLocked(tree)
 				notify := fileTreePrepareNotifyLocked(tree)
 				fileManagerMu.Unlock()
+				if openSet != nil && deleteOpen != "" {
+					openSet.Delete(deleteOpen)
+				}
 				notify()
 				if sub != "" {
 					s.setToast(err.Error())
@@ -422,9 +430,18 @@ func (s *chatState) fileTreeLoadDir(threadID, dir string) {
 				s.invalidate()
 				return
 			}
-			opened, openFile := fileTreeApplyListingLocked(st, tree, sub, listing)
+			opened, openFile, openAdd, openDel := fileTreeApplyListingPlanLocked(st, tree, sub, listing)
+			openSet := tree.open
 			notify := fileTreePrepareNotifyLocked(tree)
 			fileManagerMu.Unlock()
+			if openSet != nil {
+				for _, p := range openDel {
+					openSet.Delete(p)
+				}
+				for _, p := range openAdd {
+					openSet.Add(p)
+				}
+			}
 			notify()
 
 			for _, path := range opened {
@@ -446,6 +463,20 @@ func (s *chatState) fileTreeLoadDir(threadID, dir string) {
 // fileTreeApplyListingLocked 用新目录结果替换缓存，并返回需要继续加载的新展开目录。
 // 旧子项按路径清理，展开、选中与滚动锚点只保留仍然存在的路径。
 func fileTreeApplyListingLocked(st *fileManagerState, tree *fileTreeState, dir string, listing FileListing) (opened []string, openFile string) {
+	opened, openFile, openAdd, openDel := fileTreeApplyListingPlanLocked(st, tree, dir, listing)
+	if tree != nil && tree.open != nil {
+		for _, p := range openDel {
+			tree.open.Delete(p)
+		}
+		for _, p := range openAdd {
+			tree.open.Add(p)
+		}
+	}
+	return opened, openFile
+}
+
+// fileTreeApplyListingPlanLocked 计算新目录结果与需要解锁后更新的 open 变更。调用方持 fileManagerMu。
+func fileTreeApplyListingPlanLocked(st *fileManagerState, tree *fileTreeState, dir string, listing FileListing) (opened []string, openFile string, openAdd []string, openDel []string) {
 	if tree.rawChildren == nil {
 		tree.rawChildren = make(map[string][]string)
 	}
@@ -469,11 +500,15 @@ func fileTreeApplyListingLocked(st *fileManagerState, tree *fileTreeState, dir s
 		tree.entries[entry.Path] = entry
 		hidden := tree.hideIgnored && entry.Ignored
 		if entry.IsDir && !hidden {
+			restored := false
 			if tree.restoreExpanded[entry.Path] {
-				tree.open.Add(entry.Path)
+				if tree.open != nil && !tree.open.PeekHas(entry.Path) {
+					openAdd = append(openAdd, entry.Path)
+				}
 				delete(tree.restoreExpanded, entry.Path)
+				restored = true
 			}
-			if tree.open.PeekHas(entry.Path) && tree.children[entry.Path] == nil && !tree.loading[entry.Path] {
+			if (restored || tree.open.PeekHas(entry.Path)) && tree.children[entry.Path] == nil && !tree.loading[entry.Path] {
 				opened = append(opened, entry.Path)
 			}
 		} else if !entry.IsDir && tree.restoreActive == entry.Path {
@@ -487,7 +522,7 @@ func fileTreeApplyListingLocked(st *fileManagerState, tree *fileTreeState, dir s
 		if next[old] {
 			continue
 		}
-		fileTreeForgetLocked(st, tree, old)
+		openDel = append(openDel, fileTreeForgetPlanLocked(st, tree, old)...)
 	}
 	// 恢复偏好里属于本目录、但已经不存在的直接子项直接丢弃。
 	for p := range tree.restoreExpanded {
@@ -506,13 +541,23 @@ func fileTreeApplyListingLocked(st *fileManagerState, tree *fileTreeState, dir s
 		st.err = ""
 	}
 	fileTreeBumpOutlineGenLocked(tree)
-	return opened, openFile
+	return opened, openFile, openAdd, openDel
 }
 
 // fileTreeForgetLocked 从树状态中移除 path 及其子树。调用方持 fileManagerMu。
 func fileTreeForgetLocked(st *fileManagerState, tree *fileTreeState, path string) {
+	openDel := fileTreeForgetPlanLocked(st, tree, path)
+	if tree != nil && tree.open != nil {
+		for _, key := range openDel {
+			tree.open.Delete(key)
+		}
+	}
+}
+
+// fileTreeForgetPlanLocked 移除 path 及其子树，并返回需在解锁后从 tree.open 删除的路径。调用方持 fileManagerMu。
+func fileTreeForgetPlanLocked(st *fileManagerState, tree *fileTreeState, path string) (openDel []string) {
 	if path == "" {
-		return
+		return nil
 	}
 	prefix := path + "/"
 	for key := range tree.entries {
@@ -538,7 +583,7 @@ func fileTreeForgetLocked(st *fileManagerState, tree *fileTreeState, path string
 	}
 	for _, key := range tree.open.PeekKeys() {
 		if key == path || strings.HasPrefix(key, prefix) {
-			tree.open.Delete(key)
+			openDel = append(openDel, key)
 		}
 	}
 	for _, key := range tree.selection.PeekKeys() {
@@ -571,7 +616,7 @@ func fileTreeForgetLocked(st *fileManagerState, tree *fileTreeState, path string
 		tree.enterAt = time.Time{}
 		tree.enterMounted = nil
 	}
-	fileTreeBumpOutlineGenLocked(tree)
+	return openDel
 }
 
 // fileTreeRenamePaths 在重命名目录后同步树里的展开、选中与锚点路径。
@@ -595,10 +640,10 @@ func (s *chatState) fileTreeRenamePaths(oldPath, newPath string) {
 	}
 	fileManagerMu.Lock()
 	tree := ensureFileTreeLocked(st)
+	var openAdd []string
 	for _, key := range tree.open.PeekKeys() {
 		if key == oldPath || strings.HasPrefix(key, oldPath+"/") {
-			tree.open.Delete(key)
-			tree.open.Add(rename(key))
+			openAdd = append(openAdd, rename(key))
 		}
 	}
 	for _, key := range tree.selection.PeekKeys() {
@@ -615,7 +660,7 @@ func (s *chatState) fileTreeRenamePaths(oldPath, newPath string) {
 	for path := range tree.restoreExpanded {
 		restoreExpanded[rename(path)] = true
 	}
-	fileTreeForgetLocked(st, tree, oldPath)
+	openDel := fileTreeForgetPlanLocked(st, tree, oldPath)
 	if tree.anchor == "" {
 		tree.anchor = anchor
 	}
@@ -625,9 +670,18 @@ func (s *chatState) fileTreeRenamePaths(oldPath, newPath string) {
 	if len(restoreExpanded) > 0 {
 		tree.restoreExpanded = restoreExpanded
 	}
+	openSet := tree.open
 	fileTreeBumpOutlineGenLocked(tree)
 	notify := fileTreePrepareNotifyLocked(tree)
 	fileManagerMu.Unlock()
+	if openSet != nil {
+		for _, key := range openDel {
+			openSet.Delete(key)
+		}
+		for _, key := range openAdd {
+			openSet.Add(key)
+		}
+	}
 	notify()
 }
 
@@ -642,12 +696,18 @@ func (s *chatState) fileTreeTrashPath(path string) {
 	}
 	fileManagerMu.Lock()
 	tree := ensureFileTreeLocked(st)
-	fileTreeForgetLocked(st, tree, path)
+	openDel := fileTreeForgetPlanLocked(st, tree, path)
 	if st.dir == path || strings.HasPrefix(st.dir, path+"/") {
 		st.dir = fileManagerParentPath(path)
 	}
+	openSet := tree.open
 	notify := fileTreePrepareNotifyLocked(tree)
 	fileManagerMu.Unlock()
+	if openSet != nil {
+		for _, key := range openDel {
+			openSet.Delete(key)
+		}
+	}
 	notify()
 }
 
@@ -803,13 +863,7 @@ func (s *chatState) fileTreeToggleDir(threadID, path string) {
 	fileManagerMu.Lock()
 	tree := ensureFileTreeLocked(st)
 	openSet := fileTreeActiveOpenLocked(tree)
-	open := false
-	if openSet.PeekHas(path) {
-		openSet.Delete(path)
-	} else {
-		openSet.Add(path)
-		open = true
-	}
+	open := !openSet.PeekHas(path)
 	st.dir = path
 	if open {
 		tree.enterDir = path
@@ -825,6 +879,11 @@ func (s *chatState) fileTreeToggleDir(threadID, path string) {
 	fileTreeBumpOutlineGenLocked(tree)
 	notify := fileTreePrepareNotifyLocked(tree)
 	fileManagerMu.Unlock()
+	if open {
+		openSet.Add(path)
+	} else {
+		openSet.Delete(path)
+	}
 	notify()
 
 	if needLoad {
@@ -847,16 +906,23 @@ func (s *chatState) fileTreeRevealDir(threadID, dir string) {
 	fileManagerMu.Lock()
 	tree := ensureFileTreeLocked(st)
 	ancestors := fileTreeAncestors(dir)
+	var toOpen []string
 	for _, path := range ancestors {
-		if path != "" {
-			tree.open.Add(path)
+		if path != "" && !tree.open.PeekHas(path) {
+			toOpen = append(toOpen, path)
 		}
 	}
+	openSet := tree.open
 	st.dir = dir
 	st.showList = true
 	fileTreeBumpOutlineGenLocked(tree)
 	notify := fileTreePrepareNotifyLocked(tree)
 	fileManagerMu.Unlock()
+	if openSet != nil {
+		for _, path := range toOpen {
+			openSet.Add(path)
+		}
+	}
 	notify()
 
 	s.fileManagerSearch(threadID, "")
@@ -1079,7 +1145,6 @@ func (s *chatState) fileTreeCollapseAll() {
 		fileManagerMu.Unlock()
 		return
 	}
-	openSet.Clear()
 	tree.enterDir = ""
 	tree.enterAt = time.Time{}
 	tree.enterMounted = nil
@@ -1089,6 +1154,7 @@ func (s *chatState) fileTreeCollapseAll() {
 	fileTreeBumpOutlineGenLocked(tree)
 	notify := fileTreePrepareNotifyLocked(tree)
 	fileManagerMu.Unlock()
+	openSet.Clear()
 	notify()
 
 	inspectorRemember(s)
@@ -1121,9 +1187,10 @@ func (s *chatState) fileTreeRevealActiveFile(threadID string) {
 	parent := fileManagerParentPath(active)
 	ancestors := fileTreeAncestors(parent)
 	openSet := fileTreeActiveOpenLocked(tree)
+	var toOpen []string
 	for _, p := range ancestors {
-		if p != "" {
-			openSet.Add(p)
+		if p != "" && !openSet.PeekHas(p) {
+			toOpen = append(toOpen, p)
 		}
 	}
 	if !tree.onlyChanged {
@@ -1143,6 +1210,9 @@ func (s *chatState) fileTreeRevealActiveFile(threadID string) {
 	fileTreeBumpOutlineGenLocked(tree)
 	notify := fileTreePrepareNotifyLocked(tree)
 	fileManagerMu.Unlock()
+	for _, p := range toOpen {
+		openSet.Add(p)
+	}
 	notify()
 
 	inspectorFollowPause(s, threadID)

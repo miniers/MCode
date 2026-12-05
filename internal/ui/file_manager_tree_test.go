@@ -375,7 +375,7 @@ func TestFileTreeNarrowNavigation(t *testing.T) {
 	// 拉到 800：内容占满，用户主动展开导航后并排。
 	session := inspectorSession(s)
 	session.Width = 800
-	s.invalidate()
+	publishInspectorTabs(s)
 	tt.Advance(DurSheet + 50*time.Millisecond)
 	if err := tt.Click("a.txt"); err != nil {
 		t.Fatal(err)
@@ -404,7 +404,7 @@ func TestFileTreeNarrowNavigation(t *testing.T) {
 
 	// 缩窄后只显示活动文件，但活动文件与拆分偏好都保留。
 	session.Width = 500
-	s.invalidate()
+	publishInspectorTabs(s)
 	tt.Advance(DurSheet + 50*time.Millisecond)
 	_, active, anchor, side, _, _ = fileManagerTabsForTest(s)
 	if active != "sub/b.go" || anchor != "sub/b.go" || side != "a.txt" {
@@ -416,7 +416,7 @@ func TestFileTreeNarrowNavigation(t *testing.T) {
 
 	// 再拉宽，导航展开偏好仍然保留，树与内容重新并排。
 	session.Width = 800
-	s.invalidate()
+	publishInspectorTabs(s)
 	tt.Advance(DurSheet + 50*time.Millisecond)
 	if _, ok := tt.Find("收起文件导航"); !ok {
 		t.Fatal("重新拉宽后导航展开偏好丢失")
@@ -829,7 +829,8 @@ func TestFileTreeDoubleClickFileOpensPinned(t *testing.T) {
 	fileManagerMu.Lock()
 	st.treeNavOpen = true
 	fileManagerMu.Unlock()
-	s.invalidate()
+	publishInspectorTabs(s)
+	fileManagerTabsChanged(s)
 	tt.Advance(DurSheet + 50*time.Millisecond)
 	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 

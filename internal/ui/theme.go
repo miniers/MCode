@@ -682,7 +682,7 @@ func applyAppTheme() {
 func isDark() bool {
 	c := themeHost.Load()
 	if c == nil || c.Theme() == nil {
-		return true // 默认深色
+		return false // 未应用应用主题时跟随 mygo 默认浅色主题
 	}
 	return c.Theme().Dark
 }

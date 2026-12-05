@@ -15,7 +15,10 @@ func TestFileManagerEmptyAndLoadingWithEntries(t *testing.T) {
 	tree := ensureFileTreeLocked(st)
 	tree.children[""] = []string{}
 	tree.loading[""] = false
+	fileTreeBumpOutlineGenLocked(tree)
+	notify := fileTreePrepareNotifyLocked(tree)
 	fileManagerMu.Unlock()
+	notify()
 	tester.Frame()
 	if !hasText(tester, "空目录") {
 		t.Fatal("空目录未显示空态")
@@ -25,7 +28,10 @@ func TestFileManagerEmptyAndLoadingWithEntries(t *testing.T) {
 	tree.children[""] = []string{"old.txt"}
 	tree.entries["old.txt"] = FileEntry{Name: "old.txt", Path: "old.txt"}
 	tree.loading[""] = true
+	fileTreeBumpOutlineGenLocked(tree)
+	notify = fileTreePrepareNotifyLocked(tree)
 	fileManagerMu.Unlock()
+	notify()
 	tester.Frame()
 	if !hasText(tester, "old.txt") || hasText(tester, "空目录") || hasText(tester, "正在读取目录…") {
 		t.Fatal("加载期间应保留旧目录内容")
