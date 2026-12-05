@@ -386,10 +386,30 @@ var userMentionThreadsSnapshot = mentionThreadsSnapshot
 // 操作栏里也补一个「收起」。若带图片附件在顶部展示缩略图条。
 // 就地编辑中时原位改为多行输入框（见 timeline_menu.go 的 inlineEditState）。
 func renderUserMessage(s *chatState, m Message) ui.Element {
+	editingMemo := ui.NewMemo(func() *inlineEditState {
+		if s != nil {
+			_ = s.timelineSignal().Get()
+		}
+		if st, ok := inlineEditOf(s); ok && st.msgID == m.ID {
+			return st
+		}
+		return nil
+	})
+	return ui.Column().Key("msg-user-slot-" + m.ID).
+		Style(ui.Style{Width: style.Fill}).
+		Children(func() {
+			ui.Dynamic(func() {
+				if st := editingMemo.Get(); st != nil {
+					renderUserMessageInlineEdit(s, m, st)
+					return
+				}
+				renderUserMessageBubble(s, m)
+			})
+		})
+}
+
+func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 	c := ui.Current()
-	if st, ok := inlineEditOf(s); ok && st.msgID == m.ID {
-		return renderUserMessageInlineEdit(s, m, st)
-	}
 	enter := s.beginMessageEnter(m, false, c.Now())
 
 	maxLines, maxRunes := userCollapseLimits(s)

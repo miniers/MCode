@@ -1098,7 +1098,9 @@ func renderChatActive(s *chatState) {
 								})
 							})
 							listEl.FollowEnd().HoldRow(func() (int, float32, bool) {
-								s.chatHoldPlace.Store(false)
+								if s != nil && s.chatHoldPlace.Swap(false) {
+									listEl.HoldPlace()
+								}
 								first, last := listEl.Visible()
 								if first >= last {
 									return 0, 0, false

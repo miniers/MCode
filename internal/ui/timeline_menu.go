@@ -361,6 +361,7 @@ func startInlineEdit(s *chatState, m Message) {
 	inlineEditMu.Lock()
 	inlineEditStates[s] = &inlineEditState{msgID: m.ID, draft: m.Text}
 	inlineEditMu.Unlock()
+	s.publishTimeline()
 	s.invalidate()
 }
 
@@ -386,6 +387,7 @@ func cancelInlineEdit(s *chatState) {
 	inlineEditMu.Lock()
 	delete(inlineEditStates, s)
 	inlineEditMu.Unlock()
+	s.publishTimeline()
 	s.invalidate()
 }
 

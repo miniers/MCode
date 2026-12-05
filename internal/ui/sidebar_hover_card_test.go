@@ -140,6 +140,11 @@ func TestSidebarHoverCardHiddenWhileMoveToProjectOpen(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 	waitFor(t, tt, func() bool { return hasText(tt, "对话会话") })
+	rowRect, ok := tt.Find("对话会话")
+	if !ok {
+		t.Fatalf("expected to find thread title %q, texts: %q", "对话会话", tt.Texts())
+	}
+	rowPoint := ui.Point{X: rowRect.X + 8, Y: rowRect.Y + rowRect.H/2}
 
 	if err := tt.RightClick("对话会话"); err != nil {
 		t.Fatalf("RightClick 对话会话失败: %v", err)
@@ -153,7 +158,8 @@ func TestSidebarHoverCardHiddenWhileMoveToProjectOpen(t *testing.T) {
 		return ok && tt.Focused("搜索项目")
 	})
 
-	hoverRow(t, tt, "对话会话")
+	tt.MoveTo(rowPoint)
+	tt.Frame()
 	tt.Advance(sidebarHoverCardWarmup + 50*time.Millisecond)
 	tt.Frame()
 	if hasText(tt, "最近活动") || hasText(tt, "Claude · claude-3-7-sonnet") {
@@ -166,7 +172,8 @@ func TestSidebarHoverCardHiddenWhileMoveToProjectOpen(t *testing.T) {
 		return !ok
 	})
 
-	hoverRow(t, tt, "对话会话")
+	tt.MoveTo(rowPoint)
+	tt.Frame()
 	tt.Advance(sidebarHoverCardWarmup + 50*time.Millisecond)
 	tt.Frame()
 	if !hasText(tt, "最近活动") || !hasText(tt, "Claude · claude-3-7-sonnet") {
@@ -274,27 +281,23 @@ func TestSidebarCompactTitleMarquee(t *testing.T) {
 		hoverRow(t, tt, longTitle)
 		tt.Advance(time.Second)
 		tt.Frame()
-		band, ok := titleBand(tt, longTitle)
-		if !ok {
-			t.Fatalf("expected to find the title after hover, texts: %q", tt.Texts())
-		}
 		first = cloneImage(tt.Image())
 		tt.Advance(800 * time.Millisecond)
 		tt.Frame()
-		if !bandDiffers(first, tt.Image(), band) {
+		if !bandDiffers(first, tt.Image(), bandBefore) {
 			t.Fatalf("expected the long title to scroll on hover")
 		}
 	})
 
 	t.Run("短标题不滚动", func(t *testing.T) {
 		tt, _ := build(t, shortTitle)
-		hoverRow(t, tt, shortTitle)
-		tt.Advance(time.Second)
-		tt.Frame()
 		band, ok := titleBand(tt, shortTitle)
 		if !ok {
 			t.Fatalf("expected to find the title, texts: %q", tt.Texts())
 		}
+		hoverRow(t, tt, shortTitle)
+		tt.Advance(time.Second)
+		tt.Frame()
 		first := cloneImage(tt.Image())
 		tt.Advance(800 * time.Millisecond)
 		tt.Frame()

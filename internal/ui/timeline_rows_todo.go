@@ -467,9 +467,15 @@ func (s *chatState) toggleTodoCard(msgID string, open bool) {
 // 每步一行（左侧状态图标 + 步骤文本），不放标题行、摘要与进度条。
 func renderTodoCard(s *chatState, m Message, items []todoItem) {
 	running := s.isThreadRunning(selectedThreadIDSnapshot(s))
-	expanded := s.todoCardExpanded(m, running)
+	expandedFn := func() bool {
+		if s == nil {
+			return false
+		}
+		_ = s.timelineSignal().Get()
+		return s.todoCardExpanded(m, running)
+	}
 
-	motionUnfoldBody("todo-body-"+m.ID, expanded, func() {
+	motionUnfoldBody("todo-body-"+m.ID, expandedFn, func() {
 		ui.Column().Key("msg-todo-" + m.ID).
 			Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
 				timelineContentMaxWidth(s)), Padding: style.Pad(

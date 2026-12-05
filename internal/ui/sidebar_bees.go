@@ -833,9 +833,11 @@ func renderSidebarBeeActionChip(s *chatState, key, text, label, tooltip string, 
 			}.With(motionStyle(buttonMotionStyle))
 		}).
 		Label(label).
-		Tooltip(tooltip).
 		Focusable().
 		OnHover(hovered.Set)
+	if tooltip != "" && tooltip != label && tooltip != text {
+		btn.Tooltip(tooltip)
+	}
 	focusRing(btn)
 	btn.OnClick(func() {
 		if onClick != nil {

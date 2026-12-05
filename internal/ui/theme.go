@@ -2,7 +2,6 @@ package mcodeui
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -325,14 +324,11 @@ func parseThemeColor(value string) (s.Color, bool) {
 	if (len(value) != 7 && len(value) != 9) || value[0] != '#' {
 		return s.Color{}, false
 	}
-	n, err := strconv.ParseUint(value[1:], 16, 32)
+	c, err := s.ParseHex(value)
 	if err != nil {
 		return s.Color{}, false
 	}
-	if len(value) == 7 {
-		n = n<<8 | 255
-	}
-	return s.Color{R: uint8(n >> 24), G: uint8(n >> 16), B: uint8(n >> 8), A: uint8(n)}, true
+	return c, true
 }
 
 func resolvePalette(cfg config.AppearanceConfig, id string) themePalette {

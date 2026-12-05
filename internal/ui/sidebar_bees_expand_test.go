@@ -276,6 +276,7 @@ func TestSidebarIdleBeesHiddenUntilSelected(t *testing.T) {
 			SetBeeFolded("lead-1", false)
 			tt.Frame()
 			tt.MoveTo(ui.Point{X: 0, Y: 0})
+			tt.Frame()
 			tt.Advance(DurSlow + 200*time.Millisecond)
 			tt.Frame()
 			if tt.FrameRequested() {
@@ -555,6 +556,8 @@ func TestSidebarBeeSubRowExpandAnimationSettles(t *testing.T) {
 	if !tt.FrameRequested() {
 		t.Fatalf("开启展开动效后首帧应仍在过渡中")
 	}
+	tt.MoveTo(ui.Point{X: 0, Y: 0})
+	tt.Frame()
 
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"mcode/internal/locale"
 )
 
 // TestGroupThreadsByParent_ParentVisibleAndInvisible 验证父会话在列表中存在（可见）与不存在（不可见）时的分组表现。
@@ -581,6 +582,87 @@ func TestSidebarBeeRowFlat(t *testing.T) {
 		}
 		if bandDiffers(before, tt.Image(), badgeBand) {
 			t.Fatalf("ReduceMotion 时运行中点阵画面应保持静止")
+		}
+	})
+}
+
+// TestSidebarBeeActionChipTooltips 验证子代理操作芯片的提示规则：
+// 与可见文字或无障碍标签相同的提示不设置（避免键盘聚焦时弹出同名 Tooltip 层），
+// 而携带补充信息的折叠/展开芯片仍保留 Tooltip。
+func TestSidebarBeeActionChipTooltips(t *testing.T) {
+	t.Run("fold_chip_skips_redundant_tooltip", func(t *testing.T) {
+		now := time.Now()
+		_, tt := newFlatBeeRowSidebar(t, []Thread{
+			{ID: "lead-1", ProjectID: "p1", Title: "无冗余提示主会话", UpdatedAt: now},
+			{ID: "bee-1", ProjectID: "p1", Title: "Aspen: 运行任务", ParentThreadID: "lead-1", IsHelper: true, IsRunning: true, UpdatedAt: now},
+		}, true)
+		SetBeeFolded("lead-1", false)
+		tt.Advance(DurBase + 50*time.Millisecond)
+		tt.Frame()
+
+		collapseLabel := locale.T("sideBeeCollapseSub")
+		if info, ok := tt.AccessNamed(collapseLabel); !ok || info.Description != "" {
+			t.Fatalf("折叠芯片不应带同名 Tooltip，got ok=%v desc=%q", ok, info.Description)
+		}
+		for i := 0; i < 64 && !tt.Focused(collapseLabel); i++ {
+			tt.Key(0, ui.KeyTab)
+		}
+		if !tt.Focused(collapseLabel) {
+			t.Fatalf("折叠芯片 %q 应支持 Tab 聚焦", collapseLabel)
+		}
+		if tip, hasTip := tt.AccessByRole(ui.RoleTooltip, ""); hasTip {
+			t.Fatalf("折叠芯片聚焦后不应弹出同名 Tooltip 层，got %+v", tip)
+		}
+	})
+
+	t.Run("folded_plus_chip_keeps_tooltip", func(t *testing.T) {
+		now := time.Now()
+		_, tt := newFlatBeeRowSidebar(t, []Thread{
+			{ID: "lead-1", ProjectID: "p1", Title: "折叠展开提示主会话", UpdatedAt: now},
+			{ID: "bee-1", ProjectID: "p1", Title: "Aspen: 已完成", ParentThreadID: "lead-1", IsHelper: true, LastStatus: "completed", UpdatedAt: now},
+			{ID: "bee-2", ProjectID: "p1", Title: "Birch: 已完成", ParentThreadID: "lead-1", IsHelper: true, LastStatus: "completed", UpdatedAt: now.Add(-time.Second)},
+		}, true)
+
+		expandLabel := locale.T("sideBeeExpand")
+		wantTip := locale.T("sideBeeExpandCount", "count", 2)
+		if info, ok := tt.AccessNamed(expandLabel); !ok || info.Description != wantTip {
+			t.Fatalf("折叠行尾 +N 芯片 Tooltip 期望 %q，got ok=%v desc=%q", wantTip, ok, info.Description)
+		}
+		for i := 0; i < 64 && !tt.Focused(expandLabel); i++ {
+			tt.Key(0, ui.KeyTab)
+		}
+		if !tt.Focused(expandLabel) {
+			t.Fatalf("折叠行尾芯片 %q 应支持 Tab 聚焦", expandLabel)
+		}
+		if tip, hasTip := tt.AccessByRole(ui.RoleTooltip, ""); !hasTip || tip.Name != wantTip {
+			t.Fatalf("折叠行尾芯片聚焦后应弹出 Tooltip %q，got hasTip=%v tip=%+v", wantTip, hasTip, tip)
+		}
+	})
+
+	t.Run("auto_hide_expand_chip_keeps_tooltip", func(t *testing.T) {
+		now := time.Now()
+		_, tt := newFlatBeeRowSidebar(t, []Thread{
+			{ID: "lead-1", ProjectID: "p1", Title: "自动隐藏展开提示主会话", UpdatedAt: now},
+			{ID: "bee-run", ProjectID: "p1", Title: "Cove: 运行中", ParentThreadID: "lead-1", IsHelper: true, IsRunning: true, UpdatedAt: now},
+			{ID: "bee-idle-1", ProjectID: "p1", Title: "Aspen: 已完成", ParentThreadID: "lead-1", IsHelper: true, LastStatus: "completed", UpdatedAt: now.Add(-time.Minute)},
+			{ID: "bee-idle-2", ProjectID: "p1", Title: "Birch: 已停止", ParentThreadID: "lead-1", IsHelper: true, LastStatus: "stopped", UpdatedAt: now.Add(-2 * time.Minute)},
+		}, true)
+		SetBeeFolded("lead-1", false)
+		tt.Advance(DurBase + 50*time.Millisecond)
+		tt.Frame()
+
+		wantTip := locale.T("sideBeeShowAll")
+		if info, ok := tt.AccessNamed("+2"); !ok || info.Description != wantTip {
+			t.Fatalf("展开态 +N 芯片 Tooltip 期望 %q，got ok=%v desc=%q", wantTip, ok, info.Description)
+		}
+		for i := 0; i < 64 && !tt.Focused("+2"); i++ {
+			tt.Key(0, ui.KeyTab)
+		}
+		if !tt.Focused("+2") {
+			t.Fatalf("展开态 +2 芯片应支持 Tab 聚焦")
+		}
+		if tip, hasTip := tt.AccessByRole(ui.RoleTooltip, ""); !hasTip || tip.Name != wantTip {
+			t.Fatalf("展开态 +2 芯片聚焦后应弹出 Tooltip %q，got hasTip=%v tip=%+v", wantTip, hasTip, tip)
 		}
 	})
 }

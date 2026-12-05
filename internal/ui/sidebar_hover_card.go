@@ -46,6 +46,7 @@ type sidebarHoverState struct {
 	projectID string
 	enteredAt time.Time
 	leftAt    time.Time
+	cardOpen  bool
 }
 
 var sidebarHover sidebarHoverState
@@ -67,6 +68,7 @@ func (st *sidebarHoverState) resetLocked(win *ui.Context) {
 	st.projectID = ""
 	st.enteredAt = time.Time{}
 	st.leftAt = time.Time{}
+	st.cardOpen = false
 }
 
 // resetSidebarHoverCardForTest 清空悬停卡和跑马灯的包级状态，避免测试之间串味。
@@ -98,6 +100,7 @@ func (st *sidebarHoverState) observe(now time.Time, threadID, projectID string, 
 		case st.threadID != threadID:
 			st.threadID, st.projectID = threadID, projectID
 			st.enteredAt, st.leftAt = now, time.Time{}
+			st.cardOpen = false
 		case !st.leftAt.IsZero():
 			// 回到同一行：3 秒内视为温热，直接跳过预热。
 			if now.Sub(st.leftAt) < sidebarHoverCardWarm {
@@ -106,23 +109,31 @@ func (st *sidebarHoverState) observe(now time.Time, threadID, projectID string, 
 				st.enteredAt = now
 			}
 			st.leftAt = time.Time{}
+			st.cardOpen = false
 		}
 		if elapsed := now.Sub(st.enteredAt); elapsed < sidebarHoverCardWarmup {
 			return false, sidebarHoverCardWarmup - elapsed
 		}
+		st.cardOpen = true
 		return true, 0
 	}
 
-	// 未悬停：只有当前记录的那一行负责记离开时间与收卡。
+	// 未悬停：只有当前记录的那一行负责记离开时间与收卡；
+	// 尚未真正出卡时离开直接清空悬停目标，不进入宽限期。
 	if st.threadID != threadID {
 		return false, 0
 	}
 	if st.leftAt.IsZero() {
+		if !st.cardOpen {
+			st.resetLocked(c)
+			return false, 0
+		}
 		st.leftAt = now
 	}
 	if since := now.Sub(st.leftAt); since < sidebarHoverCardGrace {
 		return true, sidebarHoverCardGrace - since
 	}
+	st.cardOpen = false
 	return false, 0
 }
 
