@@ -221,6 +221,7 @@ func TestSidebarThreadDraftIndicator(t *testing.T) {
 	state.mu.Lock()
 	state.drafts["t2"] = composerDraft{Text: "待发送草稿"}
 	state.mu.Unlock()
+	state.publishComposerInput()
 	state.invalidate()
 
 	waitFor(t, tt, func() bool {
@@ -242,8 +243,9 @@ func TestSidebarThreadDraftIndicator(t *testing.T) {
 
 	// 清空草稿后，即使不额外 invalidate，下一帧也应自动移除草稿图标。
 	state.mu.Lock()
-	delete(state.drafts, "t2")
+	state.clearDraftLocked("t2")
 	state.mu.Unlock()
+	state.publishComposerInput()
 	tt.Frame()
 
 	if _, ok := tt.Find("草稿"); ok {
@@ -256,6 +258,7 @@ func TestSidebarThreadDraftIndicator(t *testing.T) {
 		Attachments: []composerAttachment{{ID: "att-1", Name: "note.png"}},
 	}
 	state.mu.Unlock()
+	state.publishComposerInput()
 	tt.Frame()
 
 	if _, ok := tt.Find("草稿"); !ok {

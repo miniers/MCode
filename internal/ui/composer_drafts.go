@@ -490,6 +490,7 @@ func (s *chatState) noteComposerDraft(threadID, text string) {
 		len(s.attachments) == 0 && len(s.snippets) == 0 &&
 		composerThreadEmpty(len(s.messages), len(s.resolvedPlans[threadID]), len(s.answeredQuestions[threadID]))
 	s.mu.Unlock()
+	s.publishComposerInput()
 	if retain {
 		go s.retainProvisionalThread(threadID)
 	} else if demote {

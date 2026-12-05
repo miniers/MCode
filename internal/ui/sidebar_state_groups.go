@@ -62,8 +62,10 @@ func (l *sidebarStateGroupLatch) endFrame() bool {
 	defer l.mu.Unlock()
 	needFrame := !l.frameHovered && l.pointerInside && l.pendingRegroup
 	l.pointerInside = l.frameHovered
+	if !l.frameHovered {
+		l.pendingRegroup = false
+	}
 	l.frameHovered = false
-	l.pendingRegroup = false
 	return needFrame
 }
 

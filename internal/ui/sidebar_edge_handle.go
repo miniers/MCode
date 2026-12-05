@@ -52,55 +52,59 @@ func resetEdgeDrag(s *chatState) {
 // 透明的绝对定位元素，悬停时显示水平双向调整光标；向右拖拽累计超过阈值即展开
 // 侧边栏并重置拖拽状态。侧边栏展开时不渲染任何元素，布局与折叠前一致。
 func renderSidebarEdgeHandle(s *chatState) ui.Element {
-	s.mu.Lock()
-	collapsed := s.sidebarCollapsed
-	s.mu.Unlock()
-	if !collapsed {
+	if s == nil {
 		return ui.Element{}
 	}
+	layoutSig := s.sidebarLayoutSignal()
+	ui.Show(func() bool {
+		_ = layoutSig.Get()
+		s.mu.Lock()
+		collapsed := s.sidebarCollapsed
+		s.mu.Unlock()
+		return collapsed
+	}, func() {
+		var dragging bool
+		var lastX float32
+		ui.Box().Key("sidebar-edge-handle").
+			Style(ui.Style{Position: style.Absolute, Left: style.Px(
+				0), Top: style.Px(
 
-	var dragging bool
-	var lastX float32
-	handle := ui.Box().Key("sidebar-edge-handle").
-		Style(ui.Style{Position: style.Absolute, Left: style.Px(
-			0), Top: style.Px(
+				0), Width: style.Px(
 
-			0), Width: style.Px(
-
-			sidebarEdgeHandleWidth), Height: style.Fill, Cursor: style.CursorResizeEW}).
-		Label(locale.T("sideSidebarExpand")).
-		Tooltip(locale.T("sideSidebarDragToExpand")).
-		OnPointer(func(ev ui.PointerEvent) {
-			switch ev.Kind {
-			case ui.PointerPress:
-				if ev.Button != 0 {
-					return
-				}
-				dragging = true
-				lastX = ev.Window.X
-				resetEdgeDrag(s)
-			case ui.PointerMove:
-				if !dragging {
-					return
-				}
-				dx := ev.Window.X - lastX
-				lastX = ev.Window.X
-				if dx != 0 && edgeDragShouldExpand(accumulateEdgeDrag(s, dx)) {
-					// 达到阈值：重置拖拽状态并展开侧边栏（与 ⌘B 一致，写入 UI 状态）；展开后本热区不再渲染。
+				sidebarEdgeHandleWidth), Height: style.Fill, Cursor: style.CursorResizeEW}).
+			Label(locale.T("sideSidebarExpand")).
+			Tooltip(locale.T("sideSidebarDragToExpand")).
+			OnPointer(func(ev ui.PointerEvent) {
+				switch ev.Kind {
+				case ui.PointerPress:
+					if ev.Button != 0 {
+						return
+					}
+					dragging = true
+					lastX = ev.Window.X
+					resetEdgeDrag(s)
+				case ui.PointerMove:
+					if !dragging {
+						return
+					}
+					dx := ev.Window.X - lastX
+					lastX = ev.Window.X
+					if dx != 0 && edgeDragShouldExpand(accumulateEdgeDrag(s, dx)) {
+						// 达到阈值：重置拖拽状态并展开侧边栏（与 ⌘B 一致，写入 UI 状态）；展开后本热区不再渲染。
+						dragging = false
+						resetEdgeDrag(s)
+						toggleSidebarPersisted(s)
+					}
+				case ui.PointerRelease, ui.PointerCancel:
+					if !dragging {
+						return
+					}
 					dragging = false
 					resetEdgeDrag(s)
-					toggleSidebarPersisted(s)
 				}
-			case ui.PointerRelease, ui.PointerCancel:
-				if !dragging {
-					return
-				}
-				dragging = false
-				resetEdgeDrag(s)
-			}
-		})
-
-	return handle
+			})
+	})
+	return ui.Element{}
 }
 
 // renderSidebarResizeHandle 渲染展开态侧边栏右缘的分栏调宽手柄：

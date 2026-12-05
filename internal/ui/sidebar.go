@@ -2356,6 +2356,7 @@ func renderSidebar(s *chatState) {
 	catalogSig := s.catalogSignal()
 	selectionSig := s.selectionSignal()
 	layoutSig := s.sidebarLayoutSignal()
+	composerInputSig := s.composerInputSignal()
 	searchQuerySig := sidebarSearchQuerySignal(s)
 	dormantProjOpenSig := sidebarDormantProjectsOpenSignal(s)
 	activitySig := sidebarActivitySignal(s)
@@ -2403,9 +2404,11 @@ func renderSidebar(s *chatState) {
 	})
 
 	frameMemo := ui.NewMemo(func() *sidebarFrameData {
+		_ = c.Locale()
 		_ = catalogSig.Get().rev
 		_ = selectionSig.Get()
 		_ = layoutDepsMemo.Get()
+		_ = composerInputSig.Get().rev
 		_ = searchQuerySig.Get()
 		_ = dormantProjOpenSig.Get()
 		_ = activitySig.Get()
@@ -3446,13 +3449,13 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 		return rowHovered.Get() || focusWithin.Get()
 	}
 
-	if o.latchHover {
-		ui.OnCleanup(func() {
-			if rowHovered.Peek() {
-				sidebarUpdateLatchForHover(s, -1)
-			}
-		})
-	}
+	var hoverLatched bool
+	ui.OnCleanup(func() {
+		if hoverLatched {
+			hoverLatched = false
+			sidebarUpdateLatchForHover(s, -1)
+		}
+	})
 
 	selectedMemo := ui.NewMemo(func() bool {
 		if o.frameMemo != nil {
@@ -3521,12 +3524,17 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 	row.OnHover(func(in bool) {
 		prev := rowHovered.Peek()
 		rowHovered.Set(in)
-		if o.latchHover && prev != in {
-			if in {
+		if prev == in {
+			return
+		}
+		if in {
+			if !hoverLatched && ui.Untrack(getOpt).latchHover {
+				hoverLatched = true
 				sidebarUpdateLatchForHover(s, 1)
-			} else {
-				sidebarUpdateLatchForHover(s, -1)
 			}
+		} else if hoverLatched {
+			hoverLatched = false
+			sidebarUpdateLatchForHover(s, -1)
 		}
 	})
 	row.OnFocus(func(in bool) {
