@@ -400,11 +400,6 @@ func renderMagpieModelMatrix(st *SettingsState) {
 		st.magpieMatrixSearch = v
 		st.mu.Unlock()
 	})
-
-	agents := magpieInstalledAgents(st)
-	for _, agent := range agents {
-		ensureAgentMagpieLoaded(st, agent)
-	}
 	ui.Column().Key("magpie-model-matrix").Style(ui.Style{Width: s.Fill, Gap: Space2, Padding: s.Pad(Space0, Space0, Space3, Space0)}).Children(func() {
 		ui.Row().Key("magpie-matrix-search").Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space2, Padding: s.Pad(Space2, Space3)}).Children(func() {
 			// 复用供应商页的搜索框，避免在 settings_controls.go 之外直接调用 ui.TextInput。
@@ -519,7 +514,7 @@ func renderMagpieModelMatrix(st *SettingsState) {
 								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: s.Pad(0, settingsRowPadX, 0, settingsRowPadX)})
 						}
 						for _, family := range gateway.families {
-							renderMagpieMatrixFamily(st, gateway, family, q, !firstFamily)
+							renderMagpieMatrixFamily(st, curAgents, gateway, family, q, !firstFamily)
 							firstFamily = false
 						}
 					}
@@ -531,8 +526,7 @@ func renderMagpieModelMatrix(st *SettingsState) {
 
 // renderMagpieMatrixFamily 画一个模型家族：家族标题行带批量勾选，下面逐行列出模型。
 // separated 为真时在家族上方留出间距，把不同模型组隔开。
-func renderMagpieMatrixFamily(st *SettingsState, gateway magpieMatrixGateway, family magpieMatrixFamily, query string, separated bool) {
-	agents := magpieInstalledAgents(st)
+func renderMagpieMatrixFamily(st *SettingsState, agents []string, gateway magpieMatrixGateway, family magpieMatrixFamily, query string, separated bool) {
 	ui.Column().Key("magpie-family-" + gateway.id + "-" + family.title).Style(ui.Style{Width: s.Fill}).Children(func() {
 		if separated {
 			ui.Box().Key("magpie-family-gap-" + gateway.id + "-" + family.title).Style(ui.Style{Height: s.Px(Space2)})

@@ -406,6 +406,7 @@ func renderPresetBadge(key string, text string, textColor style.Color, bgColor s
 // renderSwarmPresetsPanel 渲染 Swarm 预设组合入口按钮及弹层面板。
 func renderSwarmPresetsPanel(st *SettingsState, providers []ProviderInfo) {
 	c := ui.Current()
+	st.bindUI(c)
 	uiSt := getSwarmUIState(st)
 	presetOpenSig := ui.NewSignal(uiSt.presetOpen)
 	ui.Watch(presetOpenSig.Get, func(on, _ bool) {

@@ -93,7 +93,7 @@ func gitDiffFixture(t *testing.T) git.FileDiff {
 	return files[0]
 }
 
-func newGitDiffTester(t *testing.T, file git.FileDiff, conflictText string) (*chatState, *gitPaneState, *gitDiffFakeClient, *ui.Tester) {
+func gitDiffTestState(t *testing.T, file git.FileDiff, conflictText string) (*chatState, *gitPaneState, *gitDiffFakeClient) {
 	t.Helper()
 	root := t.TempDir()
 	base := &gitPaneFakeClient{FakeClient: NewFakeClient(), state: GitState{WorkDir: root}}
@@ -115,6 +115,12 @@ func newGitDiffTester(t *testing.T, file git.FileDiff, conflictText string) (*ch
 	ps.entries = base.entries
 	ps.mu.Unlock()
 	t.Cleanup(func() { s.close(); gitDiffStates.Delete(ps) })
+	return s, ps, f
+}
+
+func newGitDiffTester(t *testing.T, file git.FileDiff, conflictText string) (*chatState, *gitPaneState, *gitDiffFakeClient, *ui.Tester) {
+	t.Helper()
+	s, ps, f := gitDiffTestState(t, file, conflictText)
 	tt := ui.NewTester(func() { renderGitPaneDiff(s, "diff-test", ps, "a.go", false, nil) }, 900, 500)
 	waitFor(t, tt, func() bool {
 		st := gitDiffStateFor(ps)
@@ -525,13 +531,13 @@ func TestGitDiffRefreshReloadsSameStatus(t *testing.T) {
 }
 
 func TestGitDiffStagedAndNarrowLayout(t *testing.T) {
-	s, ps, f, _ := newGitDiffTester(t, gitDiffFixture(t), "")
+	s, ps, f := gitDiffTestState(t, gitDiffFixture(t), "")
 	tt := ui.NewTester(func() { renderGitPaneDiff(s, "diff-test", ps, "a.go", true, nil) }, 500, 400)
 	waitFor(t, tt, func() bool {
 		st := gitDiffStateFor(ps)
 		st.mu.Lock()
 		defer st.mu.Unlock()
-		return st.key.staged && !st.loading
+		return st.key.staged && st.view != nil && !st.loading
 	})
 	tt.Frame()
 	node, ok := tt.AccessNamed("并排")

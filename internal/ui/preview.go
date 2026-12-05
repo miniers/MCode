@@ -1459,7 +1459,7 @@ func renderPreviewPanel(s *chatState) {
 		})
 		ui.Show(func() bool {
 			_, snap, _ := readTab()
-			return snap.web != nil && snap.visible && len(snap.annotations) > 0
+			return snap.hasPage && snap.visible && len(snap.annotations) > 0
 		}, func() {
 			_, snap, _ := readTab()
 			renderPreviewAnnotateDrawer(s, snap)

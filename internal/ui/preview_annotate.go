@@ -710,6 +710,7 @@ func togglePreviewAnnotate(s *chatState, st *browserTab) {
 	previewMu.Unlock()
 	go previewEvalAnnotations(s, token, page, previewAnnotateStartScript)
 	if s != nil {
+		s.previewInvalidate()
 		s.setToast(locale.T("sidePreviewAnnotateHint"))
 	}
 }

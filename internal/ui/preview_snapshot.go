@@ -47,6 +47,7 @@ type previewPageToken struct {
 type previewSnapshot struct {
 	token                            previewPageToken
 	visible                          bool
+	hasPage                          bool
 	url, html                        string
 	web                              *mygo.WebView
 	addr, err                        string
@@ -105,7 +106,7 @@ func previewSnapshotLocked(st *browserTab) previewSnapshot {
 		selected[seq] = value
 	}
 	return previewSnapshot{
-		token: previewPageTokenLocked(st), visible: st.visible,
+		token: previewPageTokenLocked(st), visible: st.visible, hasPage: st.page != nil,
 		url: st.url, html: st.html, web: st.web,
 		addr: st.addr, err: st.err, webFailed: st.webFailed, viewport: st.viewport,
 		addressEditing: st.addressEditing, canGoBack: st.canGoBack, canGoForward: st.canGoForward, loading: st.loading,

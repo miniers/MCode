@@ -109,6 +109,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 	editHasWebKey, editHasAPIKey, personaTestBusy, personaTestShown bool, personaTestErr string, personaTestResult PersonaSourceTestResult,
 	quotaLoading bool, quotaErr string, quotaList []string, editQuotaMap map[string]bool,
 	busy bool, testing, saving bool, editErr string, testErr string, testResult *CustomEndpointTestResult, modes ...string) {
+	st.bindUI(ui.Current())
 	mode := "hub"
 	if len(modes) > 0 {
 		mode = modes[0]
@@ -754,6 +755,7 @@ func renderMagpieSheetFooter(st *SettingsState, testKey string, testLabel func()
 }
 
 func renderMagpieGatewaySheetFooter(st *SettingsState) {
+	st.bindUI(ui.Current())
 	isBusy := func() bool {
 		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
@@ -789,6 +791,7 @@ func renderMagpieGatewaySheetFooter(st *SettingsState) {
 }
 
 func renderMagpiePersonasSheetFooter(st *SettingsState) {
+	st.bindUI(ui.Current())
 	isBusy := func() bool {
 		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()

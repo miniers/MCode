@@ -500,7 +500,6 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 		cardModeSig.Set(mode)
 	}
 
-	syncComposer()
 	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "changes").Get() }, func(_, _ uint64) { syncComposer() })
 	ui.Watch(st.draftSig.Get, func(v, _ string) {
 		st.mu.Lock()

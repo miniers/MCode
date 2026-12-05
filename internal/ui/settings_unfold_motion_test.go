@@ -204,39 +204,6 @@ func TestUnfoldMotionSettingsOpenInAddForm(t *testing.T) {
 	assertUnfoldMovesTargetDown(t, tt, "添加应用…", "openin-below")
 }
 
-func TestUnfoldMotionSettingsMagpieOwnGroup(t *testing.T) {
-	setAppReduceMotion(t, false)
-	testenv.TempHome(t)
-	magpieOwnModelGroups.Lock()
-	delete(magpieOwnModelGroups.expanded, "claude")
-	magpieOwnModelGroups.Unlock()
-	t.Cleanup(func() {
-		magpieOwnModelGroups.Lock()
-		delete(magpieOwnModelGroups.expanded, "claude")
-		magpieOwnModelGroups.Unlock()
-	})
-
-	st := NewSettingsState(settingsTestDir(t), nil, nil)
-	g := &piModelGroup{
-		Title: "claude 自身配置",
-		Rows: []piModelRow{
-			{Model: ModelInfo{ID: "claude-sonnet", Name: "Claude Sonnet"}},
-			{Model: ModelInfo{ID: "claude-haiku", Name: "Claude Haiku"}},
-		},
-	}
-	tt := ui.NewTester(func() {
-		ui.Column().Key("test-magpie-own-shell").Style(ui.Style{Width: 800}).Children(func() {
-			renderMagpieOwnModelGroup(st, nil, nil, ProviderInfo{}, "claude", nil, g, false)
-			ui.Text("magpie-own-below")
-		})
-	}, 800, 1000)
-	waitFor(t, tt, func() bool {
-		return hasText(tt, "claude 自身配置") && hasText(tt, "magpie-own-below")
-	})
-	settleFrames(t, tt)
-	assertUnfoldMovesTargetDown(t, tt, "展开 claude 自身配置", "magpie-own-below")
-}
-
 func newMemoryProposalUnfoldTestTester(t *testing.T, reduced bool) *ui.Tester {
 	t.Helper()
 	fake := NewFakeClient()

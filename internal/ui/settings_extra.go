@@ -176,7 +176,7 @@ func (s *SettingsState) loadAgentConf(projectDir string) {
 	s.agentConfWriteErr = ""
 	dataDir := s.dataDir
 	s.mu.Unlock()
-	s.publish(settingsDomainSkills)
+	s.publishIfBound(settingsDomainSkills)
 
 	go func() {
 		home, _ := os.UserHomeDir()
@@ -290,7 +290,7 @@ func (s *SettingsState) loadProjectAgentConf(projectDir string) {
 	entry.err = ""
 	dataDir := s.dataDir
 	s.mu.Unlock()
-	s.publish(settingsDomainSkills)
+	s.publishIfBound(settingsDomainSkills)
 
 	go func() {
 		home, _ := os.UserHomeDir()
@@ -687,6 +687,7 @@ func renderBadge(key string, text string) {
 
 // renderGlobalShortcutControl 渲染全局快捷键的开关与组合输入框（「通用」页的一行）。
 func renderGlobalShortcutControl(st *SettingsState) {
+	st.bindUI(ui.Current())
 	ui.Row().Key("global-shortcut-control").
 		Style(ui.Style{Gap: Space4, Align: style.Center}).
 		Children(func() {
@@ -843,7 +844,7 @@ func renderShortcutTable(st *SettingsState, hint string) {
 		st.mu.Unlock()
 		return open
 	}
-	confirmOpenSig := ui.NewSignal(readConfirmOpen())
+	confirmOpenSig := ui.NewSignal(ui.Untrack(readConfirmOpen))
 	ui.Watch(readConfirmOpen, func(v, _ bool) {
 		confirmOpenSig.Set(v)
 	})

@@ -160,6 +160,16 @@ func (ps *modelsPageState) magpieListScrollState(key string) *ui.ScrollState {
 // 写 cfg 要同时持有 mu 与 cfgMu（顺序 mu → cfgMu），渲染路径在 mu 下读 cfg；
 // 本函数不调 save/invalidate，避免在持锁时重入 st.mu。
 func (ps *modelsPageState) syncSettings(st *SettingsState) {
+	ps.syncSettingsFields(st)
+	st.publish(settingsDomainCfg)
+}
+
+func (ps *modelsPageState) syncSettingsOnRender(st *SettingsState) {
+	ps.syncSettingsFields(st)
+	st.publishIfBound(settingsDomainCfg)
+}
+
+func (ps *modelsPageState) syncSettingsFields(st *SettingsState) {
 	st.mu.Lock()
 	st.cfgMu.Lock()
 	st.cfg.Models.Pins = append([]ModelPin(nil), ps.pins...)
@@ -171,7 +181,6 @@ func (ps *modelsPageState) syncSettings(st *SettingsState) {
 	}
 	st.cfgMu.Unlock()
 	st.mu.Unlock()
-	st.publish(settingsDomainCfg)
 }
 
 // changePin 将收藏读写放到后台；不同模型的结果合并，旧列表快照不能覆盖较新的操作。
@@ -238,7 +247,7 @@ func (ps *modelsPageState) changePin(st *SettingsState, client Client, pin Model
 			}
 			ps.pinsVersion++
 			ps.opErr = ""
-			ps.syncSettings(st)
+			ps.syncSettingsOnRender(st)
 			if !adding && ps.openPopoverKey == pin.Key() {
 				ps.openPopoverKey = ""
 			}
@@ -577,6 +586,7 @@ var pageModels = settingsPage{
 func init() { settingsTreePageDefs = append(settingsTreePageDefs, pageModels) }
 
 func renderAddModelPin(st *SettingsState) {
+	st.bindUI(ui.Current())
 	lib := modelsPageLibrary(st)
 	ps := lib.ps
 	const key = "models-add-pin"
@@ -648,6 +658,7 @@ func renderAddModelPin(st *SettingsState) {
 }
 
 func renderPinnedModels(st *SettingsState) {
+	st.bindUI(ui.Current())
 	dragFromSig := ui.NewSignal(-1)
 	dragDySig := ui.NewSignal(float32(0))
 
@@ -748,6 +759,7 @@ func leftoverProviderModels(providers []ProviderInfo, rowIDs []string) []Provide
 }
 
 func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client, providers []ProviderInfo, visiblePins []ModelPin, idx int, pin ModelPin, dragFromSig *ui.Signal[int], dragDySig *ui.Signal[float32]) {
+	st.bindUI(ui.Current())
 	pinKey := pin.Key()
 	modelName := resolveModelName(providers, pin)
 	if modelName == pin.ModelID {
@@ -1019,38 +1031,6 @@ func renderProviderModelSearchBox(st *SettingsState, id string, query *ui.Signal
 		})
 }
 
-// providerModelsListOptions 是 renderProviderModelsListExt 的渲染选项。
-type providerModelsListOptions struct {
-	// ExcludePin 返回 true 的 pin 不计入「已添加」，也不在已添加列表里显示；nil 表示不排除。
-	ExcludePin func(ModelPin) bool
-}
-
-// renderProviderModelsList 渲染某个供应商的模型区：页面只列出已添加的模型，
-// 其余模型收进「添加模型」浮层；设置页全局搜索非空时仍平铺命中的模型。
-func renderProviderModelsList(st *SettingsState, ps *modelsPageState, client Client, p ProviderInfo) {
-	if strings.TrimSpace(ps.searchQuery) != "" {
-		// 全局搜索时按供应商平铺命中模型，保持跨供应商浏览的习惯。
-		for i, m := range p.Models {
-			renderSettingsDivider(fmt.Sprintf("div-provider-%s-%d", p.ID, i))
-			renderProviderModelRow(st, ps, client, p, m)
-		}
-		return
-	}
-	renderProviderModelsListExt(st, ps, client, p, providerModelsListOptions{})
-}
-
-// renderProviderModelsListExt 渲染「收藏（N）+ 添加模型」布局；
-// opts.ExcludePin 可以把某些 pin 排除在「收藏」之外，供 Magpie 面板复用。
-func renderProviderModelsListExt(st *SettingsState, ps *modelsPageState, client Client, p ProviderInfo, opts providerModelsListOptions) {
-	for _, model := range p.Models {
-		name := strings.TrimSpace(model.Name)
-		if name == "" {
-			name = model.ID
-		}
-		ui.Text(name).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Padding: style.Pad(Space2, Space5)})
-	}
-}
-
 // providerModelPickerItems 把供应商模型转换成浮层选项：主模型在前、次要模型在后，
 // 已加入的显示为勾选；不能编辑、加载失败或达到数量上限时禁用未加入的选项。
 func providerModelPickerItems(ps *modelsPageState, client Client, p ProviderInfo) []modelPickerItem {
@@ -1133,10 +1113,12 @@ func providerModelRowInset(inset int) float32 {
 }
 
 func renderProviderModelRow(st *SettingsState, ps *modelsPageState, client Client, p ProviderInfo, m ModelInfo) {
+	st.bindUI(ui.Current())
 	renderProviderModelRowExt(st, ps, client, p, m, providerModelRowExtras{})
 }
 
 func renderProviderModelRowExt(st *SettingsState, ps *modelsPageState, client Client, p ProviderInfo, m ModelInfo, extras providerModelRowExtras) {
+	st.bindUI(ui.Current())
 	pin := ModelPin{Provider: p.ID, ModelID: m.ID}
 	pinKey := pin.Key()
 	dispName := m.Name

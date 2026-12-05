@@ -603,6 +603,7 @@ func renderSkillsContent(st *SettingsState) {
 }
 
 func renderProjectSkillsBody(st *SettingsState) {
+	st.bindUI(ui.Current())
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainSkills).Get()
 		snap := snapshotSkillsState(st)

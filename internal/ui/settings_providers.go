@@ -269,7 +269,7 @@ func loadCustomEndpoints(st *SettingsState) {
 	st.endpoints.loading = true
 	st.endpoints.err = ""
 	st.mu.Unlock()
-	st.publish(settingsDomainProviders)
+	st.publishIfBound(settingsDomainProviders)
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), settingsRPCTimeout)
@@ -581,7 +581,7 @@ func loadMagpieQuotaProviders(st *SettingsState, endpointID string) {
 	st.endpoints.quotaProviderErr = ""
 	st.endpoints.quotaProviderLoadedFor = endpointID
 	st.mu.Unlock()
-	st.publish(settingsDomainProviders)
+	st.publishIfBound(settingsDomainProviders)
 
 	go func() {
 		list, err := client.MagpieQuotaProviders(context.Background(), endpointID)
@@ -1605,7 +1605,7 @@ func loadPresetProviders(st *SettingsState) {
 	}
 	st.presets.loading = true
 	st.mu.Unlock()
-	st.publish(settingsDomainProviders)
+	st.publishIfBound(settingsDomainProviders)
 
 	go func() {
 		list, err := client.ProviderSettings(context.Background())

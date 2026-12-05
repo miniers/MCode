@@ -194,6 +194,11 @@ func publishGitPaneAreaInContext(ps *gitPaneState, area string, ctx *ui.Context)
 		snapshot = gitPaneSnapshotLocked(ps)
 	}
 	ps.mu.Unlock()
+	if ctx == nil {
+		ps.mu.Lock()
+		ctx = ps.uiContext
+		ps.mu.Unlock()
+	}
 	postFileManagerUI(ps.owner, ctx, func() {
 		ps.mu.Lock()
 		latest := !ps.disposed && ps.viewSeq[area] == seq && ps.viewSig[area] == sig
@@ -909,7 +914,6 @@ func renderGitPane(s *chatState) {
 			}
 		}
 
-		syncPane()
 		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "pane").Get() }, func(_, _ uint64) { syncPane() })
 		ui.Watch(ps.branchOpenSig.Get, func(v, _ bool) { ps.branchOpen = v })
 		ui.Watch(ps.menuOpenSig.Get, func(v, _ bool) { ps.menuOpen = v })
@@ -1050,7 +1054,7 @@ func renderGitPaneFilterBar(s *chatState, ps *gitPaneState, dp *diffPanelState, 
 	writeIndicatorSig := ui.NewSignal(false)
 
 	h := gitHistoryStateFor(ps)
-	syncFilter := func() string {
+	syncFilter := func() {
 		diffPanelMu.Lock()
 		sc := reviewScope(dp.scope)
 		diffPanelMu.Unlock()
@@ -1058,7 +1062,7 @@ func renderGitPaneFilterBar(s *chatState, ps *gitPaneState, dp *diffPanelState, 
 		wd := ps.state.WorkDir
 		ps.mu.Unlock()
 		h.mu.Lock()
-		so, sr, all, p, wi := h.searchOpen, h.search, h.opts.All, h.opts.Path, h.writeIndicator
+		so, all, p, wi := h.searchOpen, h.opts.All, h.opts.Path, h.writeIndicator
 		h.mu.Unlock()
 		scopeSig.Set(sc)
 		workDirSig.Set(wd)
@@ -1066,11 +1070,13 @@ func renderGitPaneFilterBar(s *chatState, ps *gitPaneState, dp *diffPanelState, 
 		allSig.Set(all)
 		pathSig.Set(p)
 		writeIndicatorSig.Set(wi)
-		return sr
 	}
-	initSearch := syncFilter()
-	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "pane").Get() }, func(_, _ uint64) { syncFilter() })
-	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "history").Get() }, func(_, _ uint64) { syncFilter() })
+	h.mu.Lock()
+	initSearch := h.search
+	h.mu.Unlock()
+	ui.Watch(func() [2]uint64 {
+		return [2]uint64{gitPaneAreaSignal(s, "pane").Get(), gitPaneAreaSignal(s, "history").Get()}
+	}, func(_, _ [2]uint64) { syncFilter() })
 
 	closeSearch := func() { gitHistoryCloseSearch(ps, h) }
 	showHist := func() bool {
@@ -1391,7 +1397,7 @@ func renderGitPaneAllScope(s *chatState, ps *gitPaneState, dp *diffPanelState, h
 						})
 					})
 				default:
-					renderGitHistoryRow(s, ps, h, histClient, branch, width, graphWidth, *it.commit, it.graph, r.Selected(), it.cTop)
+					renderGitHistoryRow(s, ps, h, histClient, branch, width, graphWidth, *it.commit, it.graph, r.Selected, it.cTop)
 				}
 			})
 			if hasHist && len(commits) > 0 {
@@ -1486,7 +1492,6 @@ func renderGitPaneToolbar(s *chatState, ps *gitPaneState, widthSig *ui.Signal[fl
 		turnIDSig.Set(turnID)
 		scopeSig.Set(scope)
 	}
-	syncToolbar()
 	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "pane").Get() }, func(_, _ uint64) { syncToolbar() })
 
 	branchName := func() string {
@@ -1876,123 +1881,143 @@ func gitPaneAIResolvePrompt(conflicts []git.ConflictFile) string {
 }
 
 func renderGitPaneOpBanner(s *chatState, ps *gitPaneState) {
-	snapshot := gitPaneSnapshotSignal(ps).Get()
-	op, syncing := snapshot.op, snapshot.syncing
-	if op.Kind == "" {
-		return
+	if s != nil {
+		s.bindUIContext(ui.Current())
+	} else if ps != nil && ps.owner != nil {
+		ps.owner.bindUIContext(ui.Current())
 	}
-	busy := gitPaneAgentBusy(s, ps.threadID)
-	ui.Row().Key("git-pane-op-banner").Style(ui.Style{Width: style.Fill, Height: style.Px(ControlLG), NoShrink: true, Radius: RadiusMD, Background: ThemeWarning().Alpha(0.12), Padding: style.Pad(0, Space3), Gap: Space2, Align: style.Center}.With(motionCollapse())).Children(func() {
-		ui.Text(gitPaneOpTitle(op)).Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, Grow: 1, MinWidth: style.Px(0)})
-		if len(op.Conflicts) > 0 {
-			Button(ButtonOpts{Key: "git-pane-op-conflicts", Text: locale.T("gitConflictsBadge", "count", len(op.Conflicts)), Variant: ButtonGhost, Size: ControlSM, OnClick: func() {
-				openReviewUncommitted(s, op.Conflicts[0].Path)
-			}})
-			// 禁用条件与「中止」一致：Git 操作进行中或 Agent 正在修改工作区。
-			tip := ""
-			if syncing {
-				tip = locale.T("gitOpInProgress")
-			}
-			if busy {
-				tip = locale.T("gitAgentBusy")
-			}
-			Button(ButtonOpts{Key: "git-pane-op-ai-resolve", Text: locale.T("gitResolveWithAI"), Variant: ButtonGhost, Size: ControlSM, Disabled: func() bool { return syncing || busy }, Tooltip: tip, OnClick: func() {
-				s.sendDraft(ps.threadID, gitPaneAIResolvePrompt(op.Conflicts))
-			}})
+	ui.Dynamic(func() {
+		snapshot := gitPaneSnapshotSignal(ps).Get()
+		op, syncing := snapshot.op, snapshot.syncing
+		if op.Kind == "" {
+			return
 		}
-		for _, item := range []struct{ label, action string }{{locale.T("gitAbort"), "abort"}, {locale.T("gitSkip"), "skip"}, {locale.T("gitContinue"), "continue"}} {
-			item := item
-			if item.action == "skip" && op.Kind == git.OpMerge {
-				continue
-			}
-			disabled := syncing || busy
-			tip := ""
-			if syncing {
-				tip = locale.T("gitOpInProgress")
-			}
-			variant := ButtonGhost
-			if item.action == "continue" {
-				if len(op.Conflicts) > 0 {
-					disabled = true
-					tip = locale.T("gitConflictsRemaining", "count", len(op.Conflicts))
-				} else {
-					variant = ButtonPrimary
+		busy := gitPaneAgentBusy(s, ps.threadID)
+		ui.Row().Key("git-pane-op-banner").Style(ui.Style{Width: style.Fill, Height: style.Px(ControlLG), NoShrink: true, Radius: RadiusMD, Background: ThemeWarning().Alpha(0.12), Padding: style.Pad(0, Space3), Gap: Space2, Align: style.Center}.With(motionCollapse())).Children(func() {
+			ui.Text(gitPaneOpTitle(op)).Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, Grow: 1, MinWidth: style.Px(0)})
+			if len(op.Conflicts) > 0 {
+				Button(ButtonOpts{Key: "git-pane-op-conflicts", Text: locale.T("gitConflictsBadge", "count", len(op.Conflicts)), Variant: ButtonGhost, Size: ControlSM, OnClick: func() {
+					openReviewUncommitted(s, op.Conflicts[0].Path)
+				}})
+				// 禁用条件与「中止」一致：Git 操作进行中或 Agent 正在修改工作区。
+				tip := ""
+				if syncing {
+					tip = locale.T("gitOpInProgress")
 				}
+				if busy {
+					tip = locale.T("gitAgentBusy")
+				}
+				Button(ButtonOpts{Key: "git-pane-op-ai-resolve", Text: locale.T("gitResolveWithAI"), Variant: ButtonGhost, Size: ControlSM, Disabled: func() bool { return syncing || busy }, Tooltip: tip, OnClick: func() {
+					s.sendDraft(ps.threadID, gitPaneAIResolvePrompt(op.Conflicts))
+				}})
 			}
-			if busy {
-				tip = locale.T("gitAgentBusy")
+			for _, item := range []struct{ label, action string }{{locale.T("gitAbort"), "abort"}, {locale.T("gitSkip"), "skip"}, {locale.T("gitContinue"), "continue"}} {
+				item := item
+				if item.action == "skip" && op.Kind == git.OpMerge {
+					continue
+				}
+				disabled := syncing || busy
+				tip := ""
+				if syncing {
+					tip = locale.T("gitOpInProgress")
+				}
+				variant := ButtonGhost
+				if item.action == "continue" {
+					if len(op.Conflicts) > 0 {
+						disabled = true
+						tip = locale.T("gitConflictsRemaining", "count", len(op.Conflicts))
+					} else {
+						variant = ButtonPrimary
+					}
+				}
+				if busy {
+					tip = locale.T("gitAgentBusy")
+				}
+				Button(ButtonOpts{Key: "git-pane-op-" + item.action, Text: item.label, Size: ControlSM, Variant: variant, Disabled: func() bool { return disabled }, Tooltip: tip, OnClick: func() { ps.run(item.action) }})
 			}
-			Button(ButtonOpts{Key: "git-pane-op-" + item.action, Text: item.label, Size: ControlSM, Variant: variant, Disabled: func() bool { return disabled }, Tooltip: tip, OnClick: func() { ps.run(item.action) }})
-		}
+		})
 	})
 }
 
 func renderGitPaneFailure(ps *gitPaneState) {
-	snapshot := gitPaneSnapshotSignal(ps).Get()
-	failure, syncing := snapshot.failure, snapshot.syncing
-	if failure == nil || failure.Kind == git.FailureCanceled {
-		return
+	if ps != nil && ps.owner != nil {
+		ps.owner.bindUIContext(ui.Current())
 	}
-	tip := ""
-	if syncing {
-		tip = locale.T("gitOpInProgress")
-	}
-	ui.Column().Key("git-pane-error").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3), Gap: Space2, Radius: RadiusMD, Background: ThemeDanger().Alpha(0.12)}.With(motionCollapse())).Children(func() {
-		ui.Row().Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
-			ui.Text(failure.Title).Style(ui.Style{FontSize: uiFont(TypeBody), Grow: 1, MinWidth: style.Px(0)})
-			Button(ButtonOpts{Text: locale.T("gitDetails"), Variant: ButtonGhost, Size: ControlSM, OnClick: func() {
-				ps.detailOpen = !ps.detailOpen
-				if ps.owner != nil {
-					invalidateGitPaneAreaFor(ps, "pane")
-				}
-			}})
-			IconButton(IconButtonProps{Icon: IconX(), Label: locale.T("gitDismissError"), Size: ControlSM, Variant: ButtonGhost, OnClick: func() { ps.fail(nil) }})
-		})
-		switch failure.Kind {
-		case git.FailureDiverged:
-			ui.Row().Style(ui.Style{Gap: Space2}).Children(func() {
-				Button(ButtonOpts{Text: locale.T("gitPullRebase"), Variant: ButtonSecondary, Disabled: func() bool { return syncing }, Tooltip: tip, OnClick: func() { ps.run("rebase") }})
-				Button(ButtonOpts{Text: locale.T("gitPullMerge"), Variant: ButtonSecondary, Disabled: func() bool { return syncing }, Tooltip: tip, OnClick: func() { ps.run("merge") }})
+	ui.Dynamic(func() {
+		snapshot := gitPaneSnapshotSignal(ps).Get()
+		failure, syncing := snapshot.failure, snapshot.syncing
+		if failure == nil || failure.Kind == git.FailureCanceled {
+			return
+		}
+		tip := ""
+		if syncing {
+			tip = locale.T("gitOpInProgress")
+		}
+		ui.Column().Key("git-pane-error").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3), Gap: Space2, Radius: RadiusMD, Background: ThemeDanger().Alpha(0.12)}.With(motionCollapse())).Children(func() {
+			ui.Row().Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
+				ui.Text(failure.Title).Style(ui.Style{FontSize: uiFont(TypeBody), Grow: 1, MinWidth: style.Px(0)})
+				Button(ButtonOpts{Text: locale.T("gitDetails"), Variant: ButtonGhost, Size: ControlSM, OnClick: func() {
+					ps.detailOpen = !ps.detailOpen
+					if ps.owner != nil {
+						invalidateGitPaneAreaFor(ps, "pane")
+					}
+				}})
+				IconButton(IconButtonProps{Icon: IconX(), Label: locale.T("gitDismissError"), Size: ControlSM, Variant: ButtonGhost, OnClick: func() { ps.fail(nil) }})
 			})
-		case git.FailureNoUpstream:
-			Button(ButtonOpts{Text: locale.T("gitPublish"), Variant: ButtonSecondary, Disabled: func() bool { return syncing }, Tooltip: tip, OnClick: func() { ps.run("push") }})
-		case git.FailureRejected:
-			Button(ButtonOpts{Text: locale.T("gitPullAndRetry"), Variant: ButtonSecondary, Disabled: func() bool { return syncing }, Tooltip: tip, OnClick: func() { ps.run("retry") }})
-		case git.FailureLease:
-			Button(ButtonOpts{Text: locale.T("gitForcePushDots"), Variant: ButtonSecondary, Disabled: func() bool { return syncing }, Tooltip: tip, OnClick: func() {
-				ps.mu.Lock()
-				ps.forceBranch, ps.forceOpen = ps.state.Branch, true
-				ps.mu.Unlock()
-				if ps.owner != nil {
-					invalidateGitPaneAreaFor(ps, "pane")
+			switch failure.Kind {
+			case git.FailureDiverged:
+				ui.Row().Style(ui.Style{Gap: Space2}).Children(func() {
+					Button(ButtonOpts{Text: locale.T("gitPullRebase"), Variant: ButtonSecondary, Disabled: func() bool { return syncing }, Tooltip: tip, OnClick: func() { ps.run("rebase") }})
+					Button(ButtonOpts{Text: locale.T("gitPullMerge"), Variant: ButtonSecondary, Disabled: func() bool { return syncing }, Tooltip: tip, OnClick: func() { ps.run("merge") }})
+				})
+			case git.FailureNoUpstream:
+				Button(ButtonOpts{Text: locale.T("gitPublish"), Variant: ButtonSecondary, Disabled: func() bool { return syncing }, Tooltip: tip, OnClick: func() { ps.run("push") }})
+			case git.FailureRejected:
+				Button(ButtonOpts{Text: locale.T("gitPullAndRetry"), Variant: ButtonSecondary, Disabled: func() bool { return syncing }, Tooltip: tip, OnClick: func() { ps.run("retry") }})
+			case git.FailureLease:
+				Button(ButtonOpts{Text: locale.T("gitForcePushDots"), Variant: ButtonSecondary, Disabled: func() bool { return syncing }, Tooltip: tip, OnClick: func() {
+					ps.mu.Lock()
+					ps.forceBranch, ps.forceOpen = ps.state.Branch, true
+					ps.mu.Unlock()
+					if ps.owner != nil {
+						invalidateGitPaneAreaFor(ps, "pane")
+					}
+				}})
+			default:
+				if failure.Hint != "" {
+					ui.Text(failure.Hint).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 				}
-			}})
-		default:
-			if failure.Hint != "" {
-				ui.Text(failure.Hint).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 			}
-		}
-		if ps.detailOpen {
-			ui.ScrollView().Key("git-pane-error-detail").Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(inspectorDefaultWidth)}).Children(func() {
-				ui.Text(failure.Detail).Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCode)}).Selectable()
-			})
-		}
+			if ps.detailOpen {
+				ui.ScrollView().Key("git-pane-error-detail").Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(inspectorDefaultWidth)}).Children(func() {
+					ui.Text(failure.Detail).Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCode)}).Selectable()
+				})
+			}
+		})
 	})
 }
 
 func renderGitPaneSwitchStash(ps *gitPaneState) {
-	snapshot := gitPaneSnapshotSignal(ps).Get()
-	entry, syncing := snapshot.switchStash, snapshot.syncing
-	if entry == nil {
-		return
+	if ps != nil && ps.owner != nil {
+		ps.owner.bindUIContext(ui.Current())
 	}
-	ui.Row().Key("git-pane-switch-stash").Style(ui.Style{Width: style.Fill, Height: style.Px(ControlLG), NoShrink: true, Padding: style.Pad(0, Space3), Gap: Space2, Align: style.Center, Background: ThemeSelected()}.With(motionCollapse())).Children(func() {
-		ui.Text(locale.T("gitSwitchStashBanner")).Style(ui.Style{FontSize: uiFont(TypeFootnote), Grow: 1, MinWidth: style.Px(0)})
-		Button(ButtonOpts{Text: locale.T("gitRestore"), Variant: ButtonGhost, Size: ControlSM, Disabled: func() bool { return syncing }, OnClick: func() { ps.run("restore-switch-stash") }})
+	ui.Dynamic(func() {
+		snapshot := gitPaneSnapshotSignal(ps).Get()
+		entry, syncing := snapshot.switchStash, snapshot.syncing
+		if entry == nil {
+			return
+		}
+		ui.Row().Key("git-pane-switch-stash").Style(ui.Style{Width: style.Fill, Height: style.Px(ControlLG), NoShrink: true, Padding: style.Pad(0, Space3), Gap: Space2, Align: style.Center, Background: ThemeSelected()}.With(motionCollapse())).Children(func() {
+			ui.Text(locale.T("gitSwitchStashBanner")).Style(ui.Style{FontSize: uiFont(TypeFootnote), Grow: 1, MinWidth: style.Px(0)})
+			Button(ButtonOpts{Text: locale.T("gitRestore"), Variant: ButtonGhost, Size: ControlSM, Disabled: func() bool { return syncing }, OnClick: func() { ps.run("restore-switch-stash") }})
+		})
 	})
 }
 
 func renderGitPaneForceConfirm(ps *gitPaneState) {
+	if ps != nil && ps.owner != nil {
+		ps.owner.bindUIContext(ui.Current())
+	}
 	ui.Dynamic(func() {
 		snapshot := gitPaneSnapshotSignal(ps).Get()
 		blocked := snapshot.syncing || snapshot.state.Detached || snapshot.state.Branch != snapshot.forceBranch
@@ -2040,18 +2065,23 @@ func renderGitPaneForceConfirm(ps *gitPaneState) {
 }
 
 func renderGitPaneUndo(ps *gitPaneState) {
-	snapshot := gitPaneSnapshotSignal(ps).Get()
-	label, snap, syncing := snapshot.undoLabel, snapshot.undoSnap, snapshot.syncing
-	if snap == nil {
-		return
+	if ps != nil && ps.owner != nil {
+		ps.owner.bindUIContext(ui.Current())
 	}
-	tip := ""
-	if syncing {
-		tip = locale.T("gitOpInProgress")
-	}
-	ui.Row().Key("git-pane-undo").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3), Gap: Space2, Align: style.Center, Background: ThemeSelected()}.With(motionCollapse())).Children(func() {
-		ui.Text(label + " ·").Style(ui.Style{FontSize: uiFont(TypeFootnote)})
-		Button(ButtonOpts{Text: locale.T("gitUndo"), Variant: ButtonGhost, Size: ControlSM, Disabled: func() bool { return syncing }, Tooltip: tip, OnClick: func() { ps.run("undo") }})
+	ui.Dynamic(func() {
+		snapshot := gitPaneSnapshotSignal(ps).Get()
+		label, snap, syncing := snapshot.undoLabel, snapshot.undoSnap, snapshot.syncing
+		if snap == nil {
+			return
+		}
+		tip := ""
+		if syncing {
+			tip = locale.T("gitOpInProgress")
+		}
+		ui.Row().Key("git-pane-undo").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3), Gap: Space2, Align: style.Center, Background: ThemeSelected()}.With(motionCollapse())).Children(func() {
+			ui.Text(label + " ·").Style(ui.Style{FontSize: uiFont(TypeFootnote)})
+			Button(ButtonOpts{Text: locale.T("gitUndo"), Variant: ButtonGhost, Size: ControlSM, Disabled: func() bool { return syncing }, Tooltip: tip, OnClick: func() { ps.run("undo") }})
+		})
 	})
 }
 
@@ -2066,44 +2096,41 @@ func renderGitPaneNotRepoEmpty(s *chatState, threadID string) {
 		var action func()
 		if canGitInit(s) {
 			action = func() {
-				Button(ButtonOpts{
-					Key: "git-pane-init-btn",
-					Text: func() string {
-						if s != nil {
-							gitPaneAreaSignal(s, "pane").Get()
-						}
-						if isGitInitBusy(s, threadID) {
-							return locale.T("gitInitBusy")
-						}
-						return locale.T("gitInitAction")
-					}(),
-					Icon:    IconPlus(),
-					Variant: ButtonPrimary,
-					Size:    ControlSM,
-					Disabled: func() bool {
-						if s != nil {
-							gitPaneAreaSignal(s, "pane").Get()
-						}
-						return s != nil && s.isThreadRunning(threadID)
-					},
-					Loading: func() bool {
-						if s != nil {
-							gitPaneAreaSignal(s, "pane").Get()
-						}
-						return isGitInitBusy(s, threadID)
-					},
-					Tooltip: func() string {
-						if s != nil {
-							gitPaneAreaSignal(s, "pane").Get()
-						}
-						if s != nil && s.isThreadRunning(threadID) {
-							return locale.T("gitInitChatRunningTip")
-						}
-						return ""
-					}(),
-					OnClick: func() {
-						startGitInit(s, threadID)
-					},
+				ui.Dynamic(func() {
+					if s != nil {
+						gitPaneAreaSignal(s, "pane").Get()
+					}
+					text := locale.T("gitInitAction")
+					if isGitInitBusy(s, threadID) {
+						text = locale.T("gitInitBusy")
+					}
+					tip := ""
+					if s != nil && s.isThreadRunning(threadID) {
+						tip = locale.T("gitInitChatRunningTip")
+					}
+					Button(ButtonOpts{
+						Key:     "git-pane-init-btn",
+						Text:    text,
+						Icon:    IconPlus(),
+						Variant: ButtonPrimary,
+						Size:    ControlSM,
+						Disabled: func() bool {
+							if s != nil {
+								gitPaneAreaSignal(s, "pane").Get()
+							}
+							return s != nil && s.isThreadRunning(threadID)
+						},
+						Loading: func() bool {
+							if s != nil {
+								gitPaneAreaSignal(s, "pane").Get()
+							}
+							return isGitInitBusy(s, threadID)
+						},
+						Tooltip: tip,
+						OnClick: func() {
+							startGitInit(s, threadID)
+						},
+					})
 				})
 			}
 		}

@@ -518,6 +518,7 @@ func renderThemeReset(key, title string, changed func() bool, reset func()) {
 
 func renderThemeActions(st *SettingsState, page *themesSheetState) {
 	c := ui.Current()
+	st.bindUI(c)
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainPage).Get()
 		st.domainSignal(settingsDomainCfg).Get()

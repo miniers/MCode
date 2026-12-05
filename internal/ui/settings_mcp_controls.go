@@ -75,6 +75,7 @@ func mcpSmallBtnStyle() ui.Style {
 }
 
 func renderMCPNewThreadDefaultRowIn(st *SettingsState, uiSt *mcpPageUIState, projectDir string, srv agentconf.MCPServer, key string) {
+	st.bindUI(ui.Current())
 	// 渲染路径只读缓存快照，避免逐帧读盘。
 	ui.Show(func() bool {
 		st.domainSignal(settingsDomainMCP).Get()
@@ -156,7 +157,7 @@ func renderMCPCustomForm(st *SettingsState, uiSt *mcpPageUIState) {
 		}
 		return 0
 	}
-	transSig := ui.NewSignal(currentTransIdx())
+	transSig := ui.NewSignal(ui.Untrack(currentTransIdx))
 	ui.Watch(currentTransIdx, func(idx, _ int) {
 		transSig.Set(idx)
 	})
@@ -513,6 +514,7 @@ func renderMCPServerRowIn(
 	staticAuth map[string]bool,
 	isCustom bool,
 ) {
+	st.bindUI(ui.Current())
 	srvVal := srv
 	// 逐帧拼接的 key 用直接拼接代替 fmt.Sprintf，减少每帧的格式化开销。
 	mcpKey := "mcp-" + srvVal.Agent + "-" + srvVal.Scope + "-" + srvVal.Name + "-" + strconv.Itoa(index)
@@ -1033,6 +1035,7 @@ func renderMCPServerToolsSection(st *SettingsState, uiSt *mcpPageUIState, srv ag
 }
 
 func renderMCPServerToolsSectionIn(st *SettingsState, uiSt *mcpPageUIState, projectDir string, srv agentconf.MCPServer, index int) {
+	st.bindUI(ui.Current())
 	srvVal := srv
 	mcpKey := "mcp-" + srvVal.Agent + "-" + srvVal.Scope + "-" + srvVal.Name + "-" + strconv.Itoa(index)
 	serverKey := mcpProbeKey(projectDir, srvVal)

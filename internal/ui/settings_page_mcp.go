@@ -1054,6 +1054,7 @@ func renderMCPAddFooter(st *SettingsState) {
 }
 
 func renderMCPDetailSheet(st *SettingsState) {
+	st.bindUI(ui.Current())
 	selectedProbeKey := func() string {
 		st.domainSignal(settingsDomainMCP).Get()
 		srv, projectDir, ok := mcpSelectedServerWithDir(st)
@@ -1062,7 +1063,7 @@ func renderMCPDetailSheet(st *SettingsState) {
 		}
 		return mcpProbeKey(projectDir, srv)
 	}
-	selectedSig := ui.NewSignal(selectedProbeKey())
+	selectedSig := ui.NewSignal(ui.Untrack(selectedProbeKey))
 	ui.Watch(selectedProbeKey, func(k, _ string) {
 		selectedSig.Set(k)
 	})
@@ -1126,6 +1127,7 @@ func renderMCPDetailSheet(st *SettingsState) {
 }
 
 func renderMCPAddSheet(st *SettingsState) {
+	st.bindUI(ui.Current())
 	uiSt := getMCPUIState(st)
 	currentTab := func() int {
 		st.domainSignal(settingsDomainMCP).Get()
@@ -1134,7 +1136,7 @@ func renderMCPAddSheet(st *SettingsState) {
 		uiSt.mu.Unlock()
 		return tab
 	}
-	tabSig := ui.NewSignal(currentTab())
+	tabSig := ui.NewSignal(ui.Untrack(currentTab))
 	ui.Watch(currentTab, func(t, _ int) {
 		tabSig.Set(t)
 	})

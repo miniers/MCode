@@ -1636,6 +1636,8 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 					}
 					ui.Dynamic(func() {
 						gitPaneAreaSignal(s, "pr").Get()
+						// 审查数据由 loadReview 发布在 pane 区域。
+						gitPaneAreaSignal(s, "pane").Get()
 						renderReviewBody(s, dp, changesPane, tid, reviewHost{dialog: true})
 					})
 					ui.Column().Key("modal-git-pr-review-bar").

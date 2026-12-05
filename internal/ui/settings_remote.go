@@ -573,7 +573,7 @@ func loadRemoteStatus(st *SettingsState) {
 	st.remote.busy = true
 	st.remote.err = ""
 	st.mu.Unlock()
-	st.publish(settingsDomainRemote)
+	st.publishIfBound(settingsDomainRemote)
 
 	go func() {
 		status, err := client.RemoteStatus(context.Background())

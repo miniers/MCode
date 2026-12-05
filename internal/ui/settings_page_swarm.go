@@ -920,6 +920,7 @@ func init() {
 func renderPageSwarm(st *SettingsState) { renderSettingsTreePage(st, pageSwarm) }
 
 func renderSwarmPairsBody(st *SettingsState) {
+	st.bindUI(ui.Current())
 	providers := settingsModelPickerCatalog(st).Providers
 	uiSt := getSwarmUIState(st)
 
@@ -1037,6 +1038,7 @@ func renderSwarmPairsBody(st *SettingsState) {
 }
 
 func renderSwarmTiersBody(st *SettingsState) {
+	st.bindUI(ui.Current())
 	providers := settingsModelPickerCatalog(st).Providers
 	uiSt := getSwarmTiersUIState(st)
 	ui.Effect(func() {

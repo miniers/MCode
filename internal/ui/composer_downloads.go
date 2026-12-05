@@ -203,6 +203,7 @@ const composerDownloadsScrollMaxHeight float32 = 240
 
 // renderDownloadsPanel 渲染可折叠的“最近下载”分组（默认展开，点击标题切换折叠状态）。
 func renderDownloadsPanel(s *chatState, onDone func()) {
+	s.bindUIContext(ui.Current())
 	panel := ui.Column().Key("composer-downloads-panel").
 		Style(ui.Style{Width: style.Fill, Gap: Space1})
 

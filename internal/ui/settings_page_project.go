@@ -442,7 +442,7 @@ func renderPageProject(st *SettingsState) {
 		st.mu.Unlock()
 		return fmt.Sprintf("%s#%d", selected.ID, switchSeq)
 	}
-	stateSig := ui.NewSignal(stateKey())
+	stateSig := ui.NewSignal(ui.Untrack(stateKey))
 	ui.Watch(stateKey, func(next, _ string) {
 		stateSig.Set(next)
 	})

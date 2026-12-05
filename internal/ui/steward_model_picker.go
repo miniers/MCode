@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/apisource"
 	"mcode/internal/config"
@@ -183,10 +184,13 @@ func stewardModelEmptyLabel(cfg config.Config, catalog modelPickerCatalog, sel M
 
 // renderStewardComposerModel 与设置页共用前台模型配置和保存路径。
 func renderStewardComposerModel(s *chatState) {
+	c := ui.Current()
+	s.bindUIContext(c)
 	st := getChatSettings(s)
 	if st == nil {
 		return
 	}
+	st.bindUI(c)
 	catalog := frontdeskModelPickerCatalog(settingsModelPickerCatalog(st), st.cfg)
 	sel := stewardModelSelection(st.cfg, catalog)
 	renderSwarmModelCapsuleCatalog(st, "composer-steward-model", "composer-steward-model", sel, st.stewardAutoLabel(catalog, sel), locale.T("tlStewardSelectFrontModel"), func(next ModelSelection) {

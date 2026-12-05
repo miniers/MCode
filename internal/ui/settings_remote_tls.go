@@ -374,7 +374,7 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 		_, _, clearConfirm, _ := readState()
 		return clearConfirm
 	}
-	clearConfirmSig := ui.NewSignal(readClearConfirm())
+	clearConfirmSig := ui.NewSignal(ui.Untrack(readClearConfirm))
 	ui.Watch(readClearConfirm, func(v, _ bool) {
 		clearConfirmSig.Set(v)
 	})
@@ -752,7 +752,7 @@ func loadRemoteTLSStatus(st *SettingsState) {
 	st.remote.tlsBusy = true
 	st.remote.tlsErr = ""
 	st.mu.Unlock()
-	st.publish(settingsDomainRemote)
+	st.publishIfBound(settingsDomainRemote)
 
 	go func() {
 		status, err := client.RemoteTLSStatus(context.Background())

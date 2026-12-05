@@ -1695,36 +1695,43 @@ func settingsNavVisible(st *SettingsState) ([]settingsNavDef, map[string][]setti
 	return visible, hitsByPage
 }
 
-// settingsNavEnsureCurrent 在搜索把当前页滤掉时登记切到第一个可见页。
-func settingsNavEnsureCurrent(st *SettingsState, visible []settingsNavDef) {
-	hasCurrent := false
+// settingsNavEnsureTarget 在搜索把当前页滤掉时返回应切到的第一个可见页，不修改状态。
+func settingsNavEnsureTarget(st *SettingsState, visible []settingsNavDef) string {
 	for _, p := range visible {
 		if p.id == st.currentPage {
-			hasCurrent = true
+			return ""
+		}
+	}
+	if len(visible) == 0 {
+		return ""
+	}
+	// 置顶的 Magpie 入口是账号入口，不是列表页：优先切到第一个可见的普通页，
+	// 只有 Magpie 是唯一可见项时才切过去。
+	target := visible[0].id
+	for _, p := range visible {
+		if p.id != "magpie" {
+			target = p.id
 			break
 		}
 	}
-	if !hasCurrent && len(visible) > 0 {
-		// 搜索把当前页滤掉时自动切到第一个可见页。渲染期不能直接改 currentPage：
-		// 那会绕过 selectSettingsPage，目标页的懒加载（供应商目录、远程设备等）永远不触发；
-		// 而在渲染中直接调 selectSettingsPage 又会重入（加锁、懒加载并 invalidate）。
-		// 所以这里只登记目标页，由 applyPendingPageSwitch 在下一帧渲染详情区之前执行。
-		// 置顶的 Magpie 入口是账号入口，不是列表页：优先切到第一个可见的普通页，
-		// 只有 Magpie 是唯一可见项时才切过去。
-		target := visible[0].id
-		for _, p := range visible {
-			if p.id != "magpie" {
-				target = p.id
-				break
-			}
-		}
-		st.requestSettingsPageSwitch(target)
-	}
+	return target
 }
 
 // renderSettingsNav 渲染设置面板左侧搜索与导航。
 // 搜索框与滚动容器在 Dynamic 之外，重建导航行不会丢失输入焦点与滚动位置。
 func renderSettingsNav(st *SettingsState) {
+	if c := ui.Current(); c != nil {
+		st.bindUI(c)
+	}
+	// 搜索把当前页滤掉时在 Watch 的 apply 阶段登记切页，避免在渲染或 Dynamic 内同步 publish。
+	ui.Watch(func() string {
+		visible, _ := settingsNavVisible(st)
+		return settingsNavEnsureTarget(st, visible)
+	}, func(target, _ string) {
+		if target != "" {
+			st.requestSettingsPageSwitch(target)
+		}
+	})
 	ui.Column().Key("settings-nav-col").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeSidebarBg(), Borders: style.Pad(0, Hairline, 0, 0), BorderColor: ThemeHairline()}).Children(func() {
 		// 按页面名和设置项过滤导航。
 		ui.Row().Key("settings-nav-search-wrap").
@@ -1748,7 +1755,6 @@ func renderSettingsNav(st *SettingsState) {
 		ui.ScrollView().Key("settings-nav-scroll").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Padding: style.Pad(Space1, ListInset, Space4, ListInset)}).Children(func() {
 			ui.Dynamic(func() {
 				visible, hitsByPage := settingsNavVisible(st)
-				settingsNavEnsureCurrent(st, visible)
 				previousGroup := ""
 				scrollIndex := 0
 				for _, item := range visible {
@@ -1798,6 +1804,9 @@ const settingsNavTitleFontSize = TypeBody
 
 // renderSettingsNavItem 渲染一个导航项：图标、名称与选中底色，命中项缩进列在页名下。
 func renderSettingsNavItem(st *SettingsState, item settingsNavDef, hits []settingsItemHit) {
+	if c := ui.Current(); c != nil {
+		st.bindUI(c)
+	}
 	isSelected := st.currentPage == item.id
 	// 行高 RowHeight 加上下各 1 的外边距：10 项加三处组间空隙约 400pt，700 高的窗口里最后一项仍完整可见可点。
 	rowStyle := ui.Style{Height: style.Px(RowHeight), Padding: style.Pad(
@@ -1826,23 +1835,26 @@ func renderSettingsNavItem(st *SettingsState, item settingsNavDef, hits []settin
 		ui.Icon(item.icon).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: iconColor})
 
 		title := item.displayTitle()
-		connected := false
-		if item.id == "magpie" {
-			st.mu.Lock()
-			loadFailed := st.endpoints.loaded && st.endpoints.err != ""
-			st.mu.Unlock()
-			if !loadFailed {
-				title, connected = magpieNavStatus(st)
-			}
-		}
 		titleStyle := ui.Style{FontSize: uiFont(settingsNavTitleFontSize), MaxLines: 1, Grow: 1, TextColor: ThemeSecondaryText()}
 		if isSelected {
 			titleStyle.FontWeight = 500
 			titleStyle.TextColor = ThemePrimaryText()
 		}
 		ui.Text(title).Style(titleStyle)
-		if connected {
-			ui.Box().Key("settings-nav-magpie-dot").Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: ThemeSuccess(), NoShrink: true}).Label(locale.T("setCoreConnected"))
+		if item.id == "magpie" {
+			ui.Show(func() bool {
+				st.domainSignal(settingsDomainProviders).Get()
+				st.mu.Lock()
+				loadFailed := st.endpoints.loaded && st.endpoints.err != ""
+				st.mu.Unlock()
+				if loadFailed {
+					return false
+				}
+				_, connected := magpieNavStatus(st)
+				return connected
+			}, func() {
+				ui.Box().Key("settings-nav-magpie-dot").Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: ThemeSuccess(), NoShrink: true}).Label(locale.T("setCoreConnected"))
+			})
 		}
 		if item.id == "about" {
 			available := updateAvailable(archiveClient(st))
@@ -1866,10 +1878,13 @@ func renderSettingsDetail(st *SettingsState) {
 		st.domainSignal(settingsDomainShell).Get()
 		return normalizeSettingsPageID(st.currentPage)
 	})
-	ui.Effect(func() {
-		st.domainSignal(settingsDomainShell).Get()
-		st.domainSignal(settingsDomainSave).Get()
-		st.domainSignal(settingsDomainProviders).Get()
+	ui.Watch(func() [3]uint64 {
+		return [3]uint64{
+			st.domainSignal(settingsDomainShell).Get(),
+			st.domainSignal(settingsDomainSave).Get(),
+			st.domainSignal(settingsDomainProviders).Get(),
+		}
+	}, func(_, _ [3]uint64) {
 		// 文本输入与快捷键输入的防抖落盘在主线程同步，由 noteTextEdit/noteShortcutDraftEdit 到期后的 invalidate 唤醒。
 		st.flushTextSave(false)
 		st.flushShortcutDrafts(false)
@@ -2023,7 +2038,7 @@ func renderSettingsDetail(st *SettingsState) {
 								}
 								renderSettingsResetArea(st, treePage.ID)
 							}
-							if settingsRowFocus.jumpID != "" {
+							if openSheet, _ := settingsTreeSheetState(st); openSheet == "" && settingsRowFocus.jumpID != "" {
 								settingsRowFocus.jumpID = ""
 								st.mu.Lock()
 								st.jumpToItemID = ""
@@ -2091,6 +2106,7 @@ func renderSettingsWindow(st *SettingsState) {
 	ui.Dynamic(func() {
 		if openSheet := sheetID.Get(); openSheet != "" {
 			if sheet, ok := settingsTreeSheetOf(openSheet); ok {
+				st.syncSettingsRowFocus()
 				renderSettingsTreeSheet(st, sheet)
 			}
 		}

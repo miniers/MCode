@@ -307,24 +307,63 @@ func renderSettingsTreePage(st *SettingsState, p settingsPage) {
 	}
 	ui.Column().Key("settings-tree-page-" + p.ID).Style(ui.Style{Gap: settingsSectionGap}).Children(func() {
 		for _, section := range p.Sections {
-			section := section
-			if section.Visible != nil {
-				ui.Show(func() bool {
-					st.domainSignal(settingsDomainPage).Get()
-					return len(visibleSettingsRows(st, section, false)) > 0
-				}, func() {
-					rows := visibleSettingsRows(st, section, false)
-					renderSettingsTreeSectionRows(st, section, settingsSectionTitle(st, section), rows)
-				})
-				continue
-			}
-			rows := visibleSettingsRows(st, section, false)
-			if len(rows) == 0 {
-				continue
-			}
-			renderSettingsTreeSectionRows(st, section, settingsSectionTitle(st, section), rows)
+			renderSettingsTreeSectionItem(st, section, false)
 		}
 	})
+}
+
+func settingsSectionHasDynamicVisibility(section settingsSection) bool {
+	if section.Visible != nil {
+		return true
+	}
+	for _, r := range section.Rows {
+		if r.Visible != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func visibleSettingsRowsKey(st *SettingsState, section settingsSection, inSheet bool) string {
+	rows := visibleSettingsRows(st, section, inSheet)
+	if len(rows) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for i, r := range rows {
+		if i > 0 {
+			b.WriteByte('\x00')
+		}
+		b.WriteString(r.ID)
+	}
+	return b.String()
+}
+
+func renderSettingsTreeSectionItem(st *SettingsState, section settingsSection, inSheet bool) {
+	if settingsSectionHasDynamicVisibility(section) {
+		ui.DynamicOn(func() string {
+			st.domainSignal(settingsDomainPage).Get()
+			st.domainSignal(settingsDomainCfg).Get()
+			return visibleSettingsRowsKey(st, section, inSheet)
+		}, func(visKey string) {
+			if visKey == "" {
+				return
+			}
+			rows := ui.Untrack(func() []setting {
+				return visibleSettingsRows(st, section, inSheet)
+			})
+			if len(rows) == 0 {
+				return
+			}
+			renderSettingsTreeSectionRows(st, section, settingsSectionTitle(st, section), rows)
+		})
+		return
+	}
+	rows := visibleSettingsRows(st, section, inSheet)
+	if len(rows) == 0 {
+		return
+	}
+	renderSettingsTreeSectionRows(st, section, settingsSectionTitle(st, section), rows)
 }
 
 // renderSettingsTreeSheet 用 DialogBase 画面板：只允许从打开状态渲染，关闭时清空状态。
@@ -902,11 +941,10 @@ func renderSettingsTreeSectionRows(st *SettingsState, section settingsSection, t
 
 // renderSettingsTreeSection 画一个 section：节标题、卡片与行之间的分隔线。
 func renderSettingsTreeSection(st *SettingsState, section settingsSection, inSheet bool) {
-	rows := visibleSettingsRows(st, section, inSheet)
-	if len(rows) == 0 {
-		return
+	if c := ui.Current(); c != nil {
+		st.bindUI(c)
 	}
-	renderSettingsTreeSectionRows(st, section, settingsSectionTitle(st, section), rows)
+	renderSettingsTreeSectionItem(st, section, inSheet)
 }
 
 // settingRowLocked 判断一行是否被命令行参数锁定；st 为空时不锁定。
@@ -927,6 +965,9 @@ func settingRowStacked(ctl settingControl) bool {
 // renderSettingsTreeSetting 画一行：锁定或条件禁用时统一禁用并在行尾加「锁定」徽标，
 // 运行时状态放在行下方，不当说明句写。
 func renderSettingsTreeSetting(st *SettingsState, s setting) {
+	if c := ui.Current(); c != nil {
+		st.bindUI(c)
+	}
 	s = s.resolved()
 	switch ctl := s.Control.(type) {
 	case listControl:
@@ -953,38 +994,25 @@ func renderSettingsTreeSetting(st *SettingsState, s setting) {
 	isDisabled := func() bool {
 		return locked || (s.Enabled != nil && !s.Enabled(st))
 	}
-	disabled := isDisabled()
 	isStacked := settingRowStacked(s.Control)
-	link, isLink := s.Control.(linkControl)
-	var linkVal string
-	if isLink {
-		linkVal = link.value(st)
-	}
-	control := func() {
-		ctlStyle := ui.Style{Align: style.Center, Gap: Space3}
-		if isStacked {
-			ctlStyle.Width = style.Fill
-		} else if !isLink {
-			ctlStyle.MinWidth = style.Px(0)
-			ctlStyle.Wrap = true
-			ctlStyle.Justify = style.End
-		}
-		ctlRow := ui.Row().Key(s.ID + "-control").Style(ctlStyle)
-		ctlRow.Children(func() {
-			if isLink {
-				link.renderValue(s, linkVal)
-			} else if d, ok := s.Control.(settingDisableable); ok {
-				d.renderDisabled(st, s, disabled)
-			} else {
-				s.Control.render(st, s)
-			}
-			if locked {
-				settingBadge(s.ID+"-locked", locale.T("setCoreLocked"))
-			}
+	if link, isLink := s.Control.(linkControl); isLink {
+		linkValMemo := ui.NewMemo(func() string {
+			st.domainSignal(settingsDomainCfg).Get()
+			st.domainSignal(settingsDomainPage).Get()
+			return link.value(st)
 		})
-	}
-	if isLink {
-		button := ui.ButtonBase().Key(s.ID + "-link").Label(s.Title + " " + linkVal).Style(func() ui.Style {
+		control := func() {
+			ctlRow := ui.Row().Key(s.ID + "-control").Style(ui.Style{Align: style.Center, Gap: Space3})
+			ctlRow.Children(func() {
+				link.renderValue(s, linkValMemo.Get)
+				if locked {
+					settingBadge(s.ID+"-locked", locale.T("setCoreLocked"))
+				}
+			})
+		}
+		button := ui.ButtonBase().Key(s.ID + "-link").Label(func() string {
+			return s.Title + " " + linkValMemo.Get()
+		}).Style(func() ui.Style {
 			st.domainSignal(settingsDomainPage).Get()
 			off := isDisabled()
 			btnStyle := ui.Style{
@@ -1015,7 +1043,39 @@ func renderSettingsTreeSetting(st *SettingsState, s setting) {
 			})
 		})
 	} else {
-		renderSettingRowState(s.ID, s.Title, isStacked, disabled, control)
+		renderRow := func(disabled bool) {
+			control := func() {
+				ctlStyle := ui.Style{Align: style.Center, Gap: Space3}
+				if isStacked {
+					ctlStyle.Width = style.Fill
+				} else {
+					ctlStyle.MinWidth = style.Px(0)
+					ctlStyle.Wrap = true
+					ctlStyle.Justify = style.End
+				}
+				ctlRow := ui.Row().Key(s.ID + "-control").Style(ctlStyle)
+				ctlRow.Children(func() {
+					if d, ok := s.Control.(settingDisableable); ok {
+						d.renderDisabled(st, s, disabled)
+					} else {
+						s.Control.render(st, s)
+					}
+					if locked {
+						settingBadge(s.ID+"-locked", locale.T("setCoreLocked"))
+					}
+				})
+			}
+			renderSettingRowState(s.ID, s.Title, isStacked, disabled, control)
+		}
+		if s.Enabled != nil {
+			ui.DynamicOn(func() bool {
+				st.domainSignal(settingsDomainPage).Get()
+				st.domainSignal(settingsDomainCfg).Get()
+				return isDisabled()
+			}, renderRow)
+		} else {
+			renderRow(locked)
+		}
 	}
 
 	if s.Status == nil {

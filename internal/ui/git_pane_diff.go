@@ -436,10 +436,18 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 		bodyKeySig.Set(next)
 	}
 
-	syncView()
-	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "diff").Get() }, func(_, _ uint64) { syncView() })
-	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "pane").Get() }, func(_, _ uint64) { syncView() })
-	ui.Watch(st.widthSig.Get, func(_, _ float32) { syncView() })
+	type diffWatchKey struct {
+		diffRev uint64
+		paneRev uint64
+		width   float32
+	}
+	ui.Watch(func() diffWatchKey {
+		return diffWatchKey{
+			diffRev: gitPaneAreaSignal(s, "diff").Get(),
+			paneRev: gitPaneAreaSignal(s, "pane").Get(),
+			width:   st.widthSig.Get(),
+		}
+	}, func(_, _ diffWatchKey) { syncView() })
 
 	container := ui.Column().Key("git-pane-diff").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0), MinHeight: style.Px(0)})
 	container.Draw(func(_ *ui.Painter, r ui.Rect) {

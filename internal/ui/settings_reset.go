@@ -109,6 +109,7 @@ func renderSettingsResetArea(st *SettingsState, page string) {
 	if st == nil {
 		return
 	}
+	st.bindUI(ui.Current())
 	if _, ok := settingsResetTargetFor(page, st); !ok {
 		return
 	}

@@ -31,7 +31,7 @@ func (themeControl) renderDisabled(st *SettingsState, s setting, disabled bool) 
 		}
 		return -1
 	}
-	selected := ui.NewSignal(currentIdx())
+	selected := ui.NewSignal(ui.Untrack(currentIdx))
 	ui.Watch(currentIdx, func(idx, _ int) {
 		selected.Set(idx)
 	})

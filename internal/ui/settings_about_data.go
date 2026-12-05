@@ -256,6 +256,9 @@ func renderAppUpdateConfirmDialog(key string, openSig *ui.Signal[bool], state ap
 }
 
 func renderAboutUpdateConfirmDialog(st *SettingsState) {
+	if st != nil {
+		st.bindUI(ui.Current())
+	}
 	globalAboutState.mu.Lock()
 	confirm := globalAboutState.updateConfirm
 	globalAboutState.mu.Unlock()
@@ -290,8 +293,10 @@ func renderSidebarUpdateConfirmModal(s *chatState) {
 	if s == nil {
 		return
 	}
+	c := ui.Current()
 	ui.Dynamic(func() {
 		if st := getChatSettings(s); st != nil {
+			st.bindUI(c)
 			st.domainSignal(settingsDomainPage).Get()
 		}
 		sidebarFooterMu.Lock()

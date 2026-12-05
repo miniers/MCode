@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -370,6 +371,27 @@ func TestSettings_NavRealPages(t *testing.T) {
 			return hasText(tt, p.expectedTxt) && !hasText(tt, "该页面尚在建设中")
 		})
 	}
+
+	assertNoSettingsReactivity := func(kind string, entries []string) {
+		t.Helper()
+		var bad []string
+		for _, entry := range entries {
+			file := entry
+			if i := strings.LastIndex(entry, ":"); i > 0 {
+				file = entry[:i]
+			}
+			slash := filepath.ToSlash(file)
+			if strings.Contains(slash, "/internal/ui/settings") || strings.HasPrefix(slash, "internal/ui/settings") {
+				bad = append(bad, entry)
+			}
+		}
+		if len(bad) > 0 {
+			t.Fatalf("settings %s diagnostics not empty: %v", kind, bad)
+		}
+	}
+	assertNoSettingsReactivity("owned-writes", tt.OwnedWrites())
+	assertNoSettingsReactivity("untracked", tt.Untracked())
+	assertNoSettingsReactivity("static-effects", tt.StaticEffects())
 }
 
 // 测试用例 9：模型页不再提供采样温度与上下文预算滑块，这些值不再由界面写入配置。

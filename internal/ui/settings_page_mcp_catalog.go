@@ -149,6 +149,7 @@ func renderMCPCatalogCard(
 	client Client,
 ) {
 	c := ui.Current()
+	st.bindUI(c)
 	entryVal := row.view.entry
 	key := row.view.key
 

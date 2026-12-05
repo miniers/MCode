@@ -102,7 +102,7 @@ func (st *SettingsState) loadAgy(refreshQuota bool) {
 	st.agy.loading = true
 	st.agy.err = ""
 	st.mu.Unlock()
-	st.publish(settingsDomainAgy)
+	st.publishIfBound(settingsDomainAgy)
 
 	providerStatusCacheWriters.Add(1)
 	go func() {
@@ -165,7 +165,7 @@ func (st *SettingsState) refreshAgyQuota(all bool) {
 	st.agy.refreshBusy = true
 	st.agy.refreshErr = ""
 	st.mu.Unlock()
-	st.publish(settingsDomainAgy)
+	st.publishIfBound(settingsDomainAgy)
 
 	go func() {
 		var err error
@@ -1182,6 +1182,7 @@ func agyProviderSheetSections(st *SettingsState) []providerSheetSection {
 
 // renderAgyProviderSheetSections 把各节整块堆叠，仅供测试与调试；生产路径走 renderProviderSheetBody。
 func renderAgyProviderSheetSections(st *SettingsState) {
+	st.bindUI(ui.Current())
 	for _, def := range agyProviderSheetSections(st) {
 		def.Render(st)
 	}

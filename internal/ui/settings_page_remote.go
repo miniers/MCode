@@ -599,6 +599,7 @@ func renderRemotePairingBlock(st *SettingsState) {
 
 // renderRemoteDevicesBlock 渲染已授权设备列表：错误、加载中、空态与逐台设备复用原有行结构。
 func renderRemoteDevicesBlock(st *SettingsState) {
+	st.bindUI(ui.Current())
 	readDevices := func() ([]RemoteDevice, bool, string, string) {
 		st.mu.Lock()
 		devices := append([]RemoteDevice(nil), st.remote.devices...)

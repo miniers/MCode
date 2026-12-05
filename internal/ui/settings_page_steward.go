@@ -148,6 +148,7 @@ var stewardModelSection = settingsSection{
 // renderStewardTaskModelControl 画总管下发任务的模型胶囊：选编排配对即任务走编排，选单个模型即不走编排；
 // 选过之后可退回自动。
 func renderStewardTaskModelControl(st *SettingsState) {
+	st.bindUI(ui.Current())
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainSwarm).Get()
 		st.domainSignal(settingsDomainCfg).Get()
@@ -217,6 +218,7 @@ func renderStewardTaskModelControl(st *SettingsState) {
 
 // renderStewardModelControl 画模型胶囊，以及选过模型后出现的「自动」退回按钮。
 func renderStewardModelControl(st *SettingsState) {
+	st.bindUI(ui.Current())
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainCfg).Get()
 		st.domainSignal(settingsDomainProviders).Get()

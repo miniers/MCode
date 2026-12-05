@@ -4,13 +4,16 @@ import (
 	"context"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
 )
 
 // renderPageModels 渲染模型设置页：已启用模型列表、搜索过滤及采样参数，并把过滤后的供应商目录交给模型供应商卡片渲染。
 func modelsPageLibrary(st *SettingsState) *modelsLibraryView {
-	st.domainSignal(settingsDomainCfg).Get()
+	if c := ui.Current(); c != nil {
+		st.bindUI(c)
+	}
 	ps := modelsPageStateOf(st)
 	ps.applyOperations()
 	if modelsPageStateHook != nil {
@@ -163,7 +166,7 @@ func modelsPageLibrary(st *SettingsState) *modelsLibraryView {
 					if r.limit > 0 && r.limit < ps.limit {
 						ps.limit = r.limit
 					}
-					ps.syncSettings(st)
+					ps.syncSettingsOnRender(st)
 				}
 			}
 		default:
@@ -328,7 +331,7 @@ func (ps *modelsPageState) savePreference(st *SettingsState, client Client, pin 
 				ps.preferences[pinKey] = pref
 				ps.opErr = ""
 			}
-			ps.syncSettings(st)
+			ps.syncSettingsOnRender(st)
 		})
 		ps.opMu.Unlock()
 		st.publish(settingsDomainProviders)

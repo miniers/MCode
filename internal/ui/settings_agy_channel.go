@@ -9,6 +9,7 @@ import (
 )
 
 func renderAgyChannelRow(st *SettingsState, locked bool) {
+	st.bindUI(ui.Current())
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
@@ -78,6 +79,7 @@ func renderAgyChannelRow(st *SettingsState, locked bool) {
 
 // renderAgyPrintModeConfirm 把低版本 agy 启用单次输出的封号风险确认框放在设置卡片及二级面板之上。
 func renderAgyPrintModeConfirm(st *SettingsState) {
+	st.bindUI(ui.Current())
 	if st == nil {
 		return
 	}
@@ -88,7 +90,7 @@ func renderAgyPrintModeConfirm(st *SettingsState) {
 		st.mu.Unlock()
 		return open
 	}
-	openSig := ui.NewSignal(readOpen())
+	openSig := ui.NewSignal(ui.Untrack(readOpen))
 	ui.Watch(readOpen, func(open, _ bool) {
 		openSig.Set(open)
 	})

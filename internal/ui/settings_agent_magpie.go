@@ -87,7 +87,7 @@ func (st *SettingsState) loadAgentMagpie(agent string) {
 	state.loading = true
 	generation := state.generation
 	st.mu.Unlock()
-	st.publish(settingsDomainProviders)
+	st.publishIfBound(settingsDomainProviders)
 
 	go func() {
 		for {
@@ -446,37 +446,6 @@ func agentMagpieEffectiveDefault(setting AgentMagpieSetting) (endpointID, modelI
 	}
 	autoEndpointID, autoModelID := agentMagpieAutoDefault(setting)
 	return autoEndpointID, autoModelID, false
-}
-
-// agentMagpieCurrentDefault 返回某个 agent 当前生效的默认模型；没有端点或没有勾选时 ok 为 false。
-func agentMagpieCurrentDefault(st *SettingsState, agent string) (endpointID, modelID string, ok bool) {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	setting := st.agentMagpieFor(agent).setting
-	endpointID, modelID, manual := agentMagpieEffectiveDefault(setting)
-	// 运行时注入只在用户手设了默认模型时才把它填进路由的 Default；没手设时
-	// 交给 agent 自己的默认模型，界面也不该给它标默认徽标。
-	if agentMagpieModeOf(setting) == agentMagpieModeInject && !manual {
-		return "", "", false
-	}
-	if endpointID == "" || modelID == "" {
-		return "", "", false
-	}
-	return endpointID, modelID, true
-}
-
-// agentMagpieModelName 返回端点上某个模型的展示名：优先网关给出的名称，找不到用 ID。
-func agentMagpieModelName(ep PiMagpieEndpoint, modelID string) string {
-	for _, m := range ep.Models {
-		if m.ID != modelID {
-			continue
-		}
-		if name := strings.TrimSpace(m.Name); name != "" {
-			return name
-		}
-		break
-	}
-	return modelID
 }
 
 // agentMagpieEndpointName 返回端点在选择框里的名称：没有名称时用端点 ID。

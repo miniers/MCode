@@ -243,7 +243,12 @@ func renderLogRetentionControl(st *SettingsState) {
 		}
 		return 0, offLabel
 	}
-	days, curOpt := readOpt()
+	var days int
+	var curOpt string
+	ui.Untrack(func() struct{} {
+		days, curOpt = readOpt()
+		return struct{}{}
+	})
 	if days > 0 {
 		known := false
 		for _, opt := range options {

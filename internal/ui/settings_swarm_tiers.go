@@ -731,6 +731,7 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 
 // renderSwarmTierRow 渲染单个 Bee 档位条目。
 func renderSwarmTierRow(st *SettingsState, uiSt *swarmTiersUIState, tier config.SwarmTier, providers []ProviderInfo) {
+	st.bindUI(ui.Current())
 	popKey := "edit-" + tier.ID
 	rowBtn := ui.ButtonBase().Key("row-swarm-tier-" + tier.ID).
 		Label(tier.Name).

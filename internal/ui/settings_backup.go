@@ -269,6 +269,7 @@ func backupStateSnapshot() (working bool, operation, message string, messageErr 
 }
 
 func renderBackupControl(st *SettingsState) {
+	st.bindUI(ui.Current())
 	ui.Row().Key("backup-controls").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
 		ui.Show(func() bool {
 			st.domainSignal(settingsDomainPage).Get()
@@ -314,6 +315,7 @@ func renderBackupControl(st *SettingsState) {
 }
 
 func renderRestoreControl(st *SettingsState) {
+	st.bindUI(ui.Current())
 	ui.Row().Key("restore-controls").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
 		ui.Show(func() bool {
 			st.domainSignal(settingsDomainPage).Get()
@@ -350,7 +352,7 @@ func renderRestoreControl(st *SettingsState) {
 		_, _, _, _, _, confirm, _ := backupStateSnapshot()
 		return confirm
 	}
-	confirmSig := ui.NewSignal(readConfirm())
+	confirmSig := ui.NewSignal(ui.Untrack(readConfirm))
 	ui.Watch(readConfirm, func(v, _ bool) {
 		confirmSig.Set(v)
 	})
@@ -364,6 +366,7 @@ func renderRestoreControl(st *SettingsState) {
 }
 
 func renderBackupPasswordDialog(st *SettingsState) {
+	st.bindUI(ui.Current())
 	_, _, _, _, _, _, initMode := backupStateSnapshot()
 	modeSig := ui.NewSignal(initMode)
 	openSig := ui.NewSignal(initMode != "")

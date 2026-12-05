@@ -220,6 +220,9 @@ func renderMagpieGatewayListRow(st *SettingsState, gw CustomEndpoint, onOpen fun
 }
 
 func renderMagpieGatewaySheetBody(st *SettingsState, gatewayID string) {
+	if c := ui.Current(); c != nil {
+		st.bindUI(c)
+	}
 	ui.Watch(func() bool {
 		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
@@ -318,62 +321,74 @@ func renderMagpieGatewaySheetBody(st *SettingsState, gatewayID string) {
 }
 
 func renderMagpiePersonasSheetBody(st *SettingsState) {
-	gateways, loaded := magpieGateways(st)
-	if !loaded {
-		return
+	if c := ui.Current(); c != nil {
+		st.bindUI(c)
 	}
-	st.mu.Lock()
-	id := ""
-	if st.endpoints.editing && st.endpoints.editScope == endpointFormScopeMagpie {
-		id = st.endpoints.editID
-	}
-	st.mu.Unlock()
-	if id == "" {
-		for _, gw := range gateways {
-			if gw.Enabled {
-				id = gw.ID
-				break
+	ui.DynamicOn(func() bool {
+		_, loaded := magpieGateways(st)
+		return loaded
+	}, func(loaded bool) {
+		if !loaded {
+			return
+		}
+		var gateways []CustomEndpoint
+		ui.Untrack(func() struct{} {
+			gateways, _ = magpieGateways(st)
+			return struct{}{}
+		})
+		st.mu.Lock()
+		id := ""
+		if st.endpoints.editing && st.endpoints.editScope == endpointFormScopeMagpie {
+			id = st.endpoints.editID
+		}
+		st.mu.Unlock()
+		if id == "" {
+			for _, gw := range gateways {
+				if gw.Enabled {
+					id = gw.ID
+					break
+				}
 			}
 		}
-	}
-	if id == "" || !magpieOpenGatewayDraft(st, id) {
-		return
-	}
-	if len(gateways) > 1 {
-		ui.Dynamic(func() {
-			st.domainSignal(settingsDomainProviders).Get()
-			st.mu.Lock()
-			curID := st.endpoints.editID
-			st.mu.Unlock()
-			for _, gw := range gateways {
-				gw := gw
-				btn := ui.ButtonBase().Key("persona-gateway-" + gw.ID).Label(gw.Name).Disabled(gw.ID == curID)
-				btn.OnClick(func() {
-					st.mu.Lock()
-					activeID := st.endpoints.editID
-					current := customEndpointFormEndpoint(st)
-					var original CustomEndpoint
-					for _, ep := range st.endpoints.endpoints {
-						if ep.ID == activeID {
-							original = ep
-							break
+		if id == "" || !magpieOpenGatewayDraft(st, id) {
+			return
+		}
+		if len(gateways) > 1 {
+			ui.Dynamic(func() {
+				st.domainSignal(settingsDomainProviders).Get()
+				st.mu.Lock()
+				curID := st.endpoints.editID
+				st.mu.Unlock()
+				for _, gw := range gateways {
+					gw := gw
+					btn := ui.ButtonBase().Key("persona-gateway-" + gw.ID).Label(gw.Name).Disabled(gw.ID == curID)
+					btn.OnClick(func() {
+						st.mu.Lock()
+						activeID := st.endpoints.editID
+						current := customEndpointFormEndpoint(st)
+						var original CustomEndpoint
+						for _, ep := range st.endpoints.endpoints {
+							if ep.ID == activeID {
+								original = ep
+								break
+							}
 						}
-					}
-					dirty := current.PersonaWebURL != strings.TrimSpace(original.PersonaWebURL) || current.PersonasJSON != strings.TrimSpace(original.PersonasJSON) || current.PersonaRules != original.PersonaRules || st.endpoints.editWebKey != "" || current.Name != strings.TrimSpace(original.Name) || current.BaseURL != strings.TrimSpace(original.BaseURL) || current.Model != strings.TrimSpace(original.Model) || st.endpoints.editAPIKey != ""
-					if !dirty {
-						closeCustomEndpointForm(st)
-						openCustomEndpointForm(st, &gw, endpointFormScopeMagpie)
-					} else {
-						st.endpoints.editErr = locale.T("setExtMagpieSaveOrCancelFirst")
-					}
-					st.mu.Unlock()
-					st.publish(settingsDomainProviders)
-				})
-				btn.Children(func() { ui.Text(gw.Name) })
-			}
-		})
-	}
-	renderMagpieFormSnapshot(st, id, "persona")
+						dirty := current.PersonaWebURL != strings.TrimSpace(original.PersonaWebURL) || current.PersonasJSON != strings.TrimSpace(original.PersonasJSON) || current.PersonaRules != original.PersonaRules || st.endpoints.editWebKey != "" || current.Name != strings.TrimSpace(original.Name) || current.BaseURL != strings.TrimSpace(original.BaseURL) || current.Model != strings.TrimSpace(original.Model) || st.endpoints.editAPIKey != ""
+						if !dirty {
+							closeCustomEndpointForm(st)
+							openCustomEndpointForm(st, &gw, endpointFormScopeMagpie)
+						} else {
+							st.endpoints.editErr = locale.T("setExtMagpieSaveOrCancelFirst")
+						}
+						st.mu.Unlock()
+						st.publish(settingsDomainProviders)
+					})
+					btn.Children(func() { ui.Text(gw.Name) })
+				}
+			})
+		}
+		renderMagpieFormSnapshot(st, id, "persona")
+	})
 }
 
 func renderMagpieConnectForm(st *SettingsState) {
@@ -384,6 +399,7 @@ func renderMagpieConnectForm(st *SettingsState) {
 }
 
 func renderMagpieFormSnapshot(st *SettingsState, id, mode string) {
+	st.bindUI(ui.Current())
 	st.mu.Lock()
 	e := st.endpoints
 	quota := make(map[string]bool, len(e.editQuotaProviders))

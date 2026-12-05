@@ -380,6 +380,7 @@ func renderAboutVersionValue(st *SettingsState) {
 }
 
 func renderAboutDataDirValue(st *SettingsState) {
+	st.bindUI(ui.Current())
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainPage).Get()
 		migrationErr := datadir.MigrationError()

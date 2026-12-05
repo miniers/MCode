@@ -331,6 +331,7 @@ func renderArchiveWorktreeSection(st *SettingsState) {
 
 // renderArchiveWorktreeSectionWithTitle 渲染「Worktree 清理」区块，允许按入口控制是否显示卡片外小标题。
 func renderArchiveWorktreeSectionWithTitle(st *SettingsState, title string) {
+	st.bindUI(ui.Current())
 	renderSettingsSection("sec-archive-worktrees", title, func() {
 		ui.Dynamic(func() {
 			st.domainSignal(settingsDomainPage).Get()

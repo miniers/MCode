@@ -1,10 +1,6 @@
 package mcodeui
 
-import (
-	"testing"
-
-	"github.com/egoist/mygo/ui"
-)
+import "testing"
 
 // agentMagpieCodexTestSetting 构造 codex 的 Magpie 设置：一个端点一个模型，支持写全局配置。
 func agentMagpieCodexTestSetting() AgentMagpieSetting {
@@ -26,11 +22,6 @@ func agentMagpieCodexTestSetting() AgentMagpieSetting {
 			Path:      "/home/me/.codex/config.toml",
 		},
 	}
-}
-
-func agentMagpieCodexTester(t *testing.T, fake *FakeClient, setting AgentMagpieSetting) (*ui.Tester, *SettingsState) {
-	t.Helper()
-	return magpieModelPanelTester(t, fake, setting, ProviderInfo{ID: "codex", Name: "Codex", Models: []ModelInfo{{ID: "gpt-5", Name: "目录 GPT-5"}}})
 }
 
 func TestSettings_AgentMagpieCodex_InjectDescription(t *testing.T) {
@@ -93,36 +84,5 @@ func TestSettings_AgentMagpieCodex_GlobalModeCancel(t *testing.T) {
 	value, known := magpieAgentRouteValue(st, "codex")
 	if !known || value != "直连" || len(fake.SetAgentMagpieModeCalls()) != 0 {
 		t.Fatal("取消应保持原路由且不保存")
-	}
-}
-
-// TestSettings_AgentMagpieCodex_说明位于默认模型下方 覆盖：说明紧跟默认模型行。
-func TestSettings_AgentMagpieCodex_说明位于默认模型下方(t *testing.T) {
-	tt, _ := agentMagpieCodexTester(t, NewFakeClient(), agentMagpieCodexTestSetting())
-	waitFor(t, tt, func() bool {
-		return hasText(tt, "默认模型") && hasText(tt, "写全局配置后，codex 使用这里选定的默认模型")
-	})
-	row, ok := tt.Find("选择默认模型")
-	if !ok {
-		t.Fatal("找不到默认模型行")
-	}
-	footer, ok := tt.Find("写全局配置后，codex 使用这里选定的默认模型")
-	if !ok || footer.Y < row.Y+row.H {
-		t.Fatalf("说明应位于默认模型行下方: row=%+v, footer=%+v", row, footer)
-	}
-}
-
-func TestSettings_AgentMagpieCodex_NoTierSection(t *testing.T) {
-	setting := agentMagpieCodexTestSetting()
-	setting.Mode = "global"
-	setting.Global.State = "applied"
-	setting.Tiers = []AgentMagpieTier{{Tier: "opus", EndpointID: "jp", ModelID: "auto/gpt-5"}}
-	tt, _ := agentMagpieCodexTester(t, NewFakeClient(), setting)
-	waitFor(t, tt, func() bool { return hasText(tt, "已启用（1）") && hasText(tt, "JP GPT-5") })
-	if hasText(tt, "档位映射") {
-		t.Fatalf("codex 不应显示档位映射: %v", tt.Texts())
-	}
-	if !hasText(tt, "写全局配置后，codex 使用这里选定的默认模型") {
-		t.Fatalf("codex 应显示默认模型说明: %v", tt.Texts())
 	}
 }

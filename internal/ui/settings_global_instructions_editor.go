@@ -328,7 +328,7 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 		open, confirmOpen, ed, _, _, _ := snapshot()
 		return open && ed != nil && ed.Buffer != nil && confirmOpen
 	}
-	confirmOpenSig := ui.NewSignal(readConfirmOpen())
+	confirmOpenSig := ui.NewSignal(ui.Untrack(readConfirmOpen))
 	ui.Watch(readConfirmOpen, func(v, _ bool) {
 		confirmOpenSig.Set(v)
 	})

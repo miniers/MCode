@@ -37,7 +37,7 @@ func (st *SettingsState) domainSignal(d settingsDomain) *ui.Signal[uint64] {
 		st.domainVersions = make(map[settingsDomain]uint64)
 	}
 	if st.domainSignals[d] == nil {
-		st.domainSignals[d] = ui.NewSignal(uint64(0))
+		st.domainSignals[d] = ui.NewSignal(st.domainVersions[d])
 	}
 	return st.domainSignals[d]
 }
@@ -46,35 +46,53 @@ func (st *SettingsState) publish(ds ...settingsDomain) {
 	if st == nil {
 		return
 	}
-	domains := append([]settingsDomain(nil), ds...)
-	sigs := make([]*ui.Signal[uint64], len(domains))
-	for i, d := range domains {
-		sigs[i] = st.domainSignal(d)
-	}
-	st.signalsMu.Lock()
-	for _, d := range domains {
-		st.domainVersions[d]++
-	}
-	st.signalsMu.Unlock()
-
 	st.uiContextMu.Lock()
 	ctx := st.uiContext
 	st.uiContextMu.Unlock()
 
-	apply := func() {
-		for i, d := range domains {
+	st.signalsMu.Lock()
+	if st.domainVersions == nil {
+		st.domainVersions = make(map[settingsDomain]uint64)
+	}
+	var pubDomains []settingsDomain
+	var sigs []*ui.Signal[uint64]
+	for _, d := range ds {
+		st.domainVersions[d]++
+		if ctx != nil {
+			if sig := st.domainSignals[d]; sig != nil {
+				pubDomains = append(pubDomains, d)
+				sigs = append(sigs, sig)
+			}
+		}
+	}
+	st.signalsMu.Unlock()
+
+	if ctx == nil {
+		st.notifySettingsDependents()
+		return
+	}
+	ctx.Post(func() {
+		for i, d := range pubDomains {
 			st.signalsMu.Lock()
 			next := st.domainVersions[d]
 			st.signalsMu.Unlock()
 			sigs[i].Set(next)
 		}
 		st.notifySettingsDependents()
-	}
-	if ctx != nil {
-		ctx.Post(apply)
+	})
+}
+
+// publishIfBound 只在已绑定 UI 上下文时发布，避免未绑定组件在渲染期同步写信号。
+func (st *SettingsState) publishIfBound(ds ...settingsDomain) {
+	if st == nil {
 		return
 	}
-	apply()
+	st.uiContextMu.Lock()
+	ctx := st.uiContext
+	st.uiContextMu.Unlock()
+	if ctx != nil {
+		st.publish(ds...)
+	}
 }
 
 func (st *SettingsState) bindUI(c *ui.Context) {
@@ -82,6 +100,28 @@ func (st *SettingsState) bindUI(c *ui.Context) {
 		return
 	}
 	st.uiContextMu.Lock()
+	prev := st.uiContext
 	st.uiContext = c
 	st.uiContextMu.Unlock()
+	if prev == c {
+		return
+	}
+	st.signalsMu.Lock()
+	var stale []*ui.Signal[uint64]
+	var nexts []uint64
+	for d, sig := range st.domainSignals {
+		ver := st.domainVersions[d]
+		if sig.Peek() != ver {
+			stale = append(stale, sig)
+			nexts = append(nexts, ver)
+		}
+	}
+	st.signalsMu.Unlock()
+	if len(stale) > 0 {
+		c.Post(func() {
+			for i, sig := range stale {
+				sig.Set(nexts[i])
+			}
+		})
+	}
 }

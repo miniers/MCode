@@ -374,7 +374,7 @@ func (st *SettingsState) loadProviderRows() {
 	dataDir := st.dataDir
 	st.providerRows.loading = true
 	st.mu.Unlock()
-	st.publish(settingsDomainProviders)
+	st.publishIfBound(settingsDomainProviders)
 
 	providerStatusCacheWriters.Add(1)
 	go func() {
@@ -736,7 +736,6 @@ func groupProviderIDs(ids []string, inputs map[string]providerGroupInput) (enabl
 // providerRowSwitchState 返回某行启用开关是否存在、当前是否启用：claude/codex 读固定配置，
 // CLI harness 读 ProviderSettings.Enabled；其余 Provider（例如 agy）没有启用开关。
 func providerRowSwitchState(st *SettingsState, id string) (hasSwitch bool, enabled bool) {
-	st.domainSignal(settingsDomainCfg).Get()
 	if id != "claude" && id != "codex" && !isCLIProviderID(id) {
 		return false, false
 	}
@@ -965,7 +964,6 @@ func providerRowBin(st *SettingsState, id string) string {
 // 更新优先用后端按安装渠道动态生成的命令（ProviderVersionInfo.UpdateCommand），
 // 它跟着二进制的真实安装方式走，不只限 claude/codex/copilot。
 func providerTerminalCommand(st *SettingsState, id, action string) (string, bool) {
-	st.domainSignal(settingsDomainCfg).Get()
 	if action == "update" {
 		if cmd := providerUpdateCommand(st, id); cmd != "" {
 			return cmd, true
@@ -1339,7 +1337,6 @@ func renderProviderBalancePanel(st *SettingsState, id string) {
 // locked 为真时写配置的控件一律禁用，只读展示照常渲染。
 func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool, locked bool) {
 	st.bindUI(ui.Current())
-	st.domainSignal(settingsDomainCfg).Get()
 	st.mu.Lock()
 	var provSetting ProviderSetting
 	if st.providerRows.settings != nil {
@@ -1820,16 +1817,19 @@ func renderProvidersCard(st *SettingsState, lib *modelsLibraryView) {
 						Hover:     &ui.Style{Background: ThemeHover()},
 					}).Focusable(), rowKey)
 				focusRing(row)
+				var route string
+				var routeKnown bool
+				if e.Kind == "cli" {
+					route, routeKnown = magpieAgentRouteValue(st, e.ID)
+				}
 				var childClickAt time.Time
 				row.Children(func() {
 					renderProviderRowIcon(e.ID, 16)
 					ui.Text(e.Name).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
 					ui.Box().Key("provider-list-spacer-" + e.Kind + "-" + e.ID).Style(ui.Style{Grow: 1})
 					ui.Text(e.Status).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
-					if e.Kind == "cli" {
-						if route, known := magpieAgentRouteValue(st, e.ID); known && (route == locale.T("setExtMagpieRouteMcode") || route == locale.T("setExtMagpieRouteGlobal")) {
-							ui.Text(locale.T("setExtRouteMagpieBadge")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
-						}
+					if routeKnown && (route == locale.T("setExtMagpieRouteMcode") || route == locale.T("setExtMagpieRouteGlobal")) {
+						ui.Text(locale.T("setExtRouteMagpieBadge")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
 					}
 					if e.Locked {
 						ui.Text(locale.T("setExtLocked")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
@@ -1941,10 +1941,12 @@ func cliProviderSheetSections(st *SettingsState, id string, lib *modelsLibraryVi
 	routeAgent := false
 	switch id {
 	case "claude", "codex", "pi":
-		connected, _ := magpieConnected(st)
-		// 已连接网关，或该 agent 的 Magpie 设置里已有端点、已写全局配置时
-		// 才有路由可管：未连接、未登录且目录为空的供应商不新增空的模型节。
-		routeAgent = connected || agentMagpieRouteConfigured(st, id)
+		routeAgent = ui.Untrack(func() bool {
+			connected, _ := magpieConnected(st)
+			// 已连接网关，或该 agent 的 Magpie 设置里已有端点、已写全局配置时
+			// 才有路由可管：未连接、未登录且目录为空的供应商不新增空的模型节。
+			return connected || agentMagpieRouteConfigured(st, id)
+		})
 	}
 	if view.hasModels || routeAgent {
 		sections = append(sections, providerSheetSection{
@@ -2032,6 +2034,7 @@ func openMagpieSettingsPage(st *SettingsState) {
 
 // renderCLIProviderSheetSections 把各节整块堆叠，仅供测试与调试；生产路径走 renderProviderSheetBody。
 func renderCLIProviderSheetSections(st *SettingsState, id string, lib *modelsLibraryView) {
+	st.bindUI(ui.Current())
 	for _, def := range cliProviderSheetSections(st, id, lib) {
 		def.Render(st)
 	}
@@ -2080,15 +2083,21 @@ func renderProviderTrayQuotaRow(st *SettingsState, id string) {
 
 // renderProviderTrayQuotaRowLocked 按调用方算好的锁定状态渲染「菜单栏额度」行。
 func renderProviderTrayQuotaRowLocked(st *SettingsState, id string, locked bool) {
-	st.domainSignal(settingsDomainCfg).Get()
 	if !providerHasTrayQuotaSwitch(id) {
 		return
 	}
-	st.mu.Lock()
-	shown := trayQuotaShown(st.cfg, id)
-	st.mu.Unlock()
+	readShown := func() bool {
+		st.domainSignal(settingsDomainCfg).Get()
+		st.mu.Lock()
+		shown := trayQuotaShown(st.cfg, id)
+		st.mu.Unlock()
+		return shown
+	}
 	renderSettingRow("row-provider-tray-quota", locale.T("setExtMenuBarQuota"), func() {
-		shownSig := ui.NewSignal(shown)
+		shownSig := ui.NewSignal(ui.Untrack(readShown))
+		ui.Watch(readShown, func(v, _ bool) {
+			shownSig.Set(v)
+		})
 		ui.Box().Key("sw-tray-quota-wrap-" + id).Style(ui.Style{NoShrink: true}).Children(func() {
 			if locked {
 				SwitchDisabled("sw-tray-quota-"+id, shownSig, locale.T("setExtShowMenuBarQuotaA11y"))
@@ -2193,6 +2202,7 @@ func renderProviderCheckUpdateRow(st *SettingsState, id string, updateBusy bool,
 // renderProviderAccountTab 渲染「账号」节：额度、账号、菜单栏额度开关与余额面板；
 // locked 为真时写配置的开关禁用，只读展示照常渲染。
 func renderProviderAccountTab(st *SettingsState, id string, view providerDetailState, locked bool) {
+	st.bindUI(ui.Current())
 	if id == "agy" {
 		// (d) agy 刷新额度行
 		renderAgyRefreshQuota(st)
@@ -2305,23 +2315,26 @@ func renderProviderAccountsSection(st *SettingsState, id string) {
 // renderNativeProviderBinRow 渲染内置 Claude / Codex 供应商展开区里的「可执行文件路径」行：
 // row key、输入框 key 与 Label 保持不变。
 func renderNativeProviderBinRow(st *SettingsState, id string) {
-	st.domainSignal(settingsDomainCfg).Get()
 	locked := st.isLocked(id + "-bin")
-	st.mu.Lock()
-	st.cfgMu.Lock()
-	var bin string
-	switch id {
-	case "claude":
-		bin = st.cfg.Providers.Claude.Bin
-	case "codex":
-		bin = st.cfg.Providers.Codex.Bin
+	readBin := func() string {
+		st.domainSignal(settingsDomainCfg).Get()
+		st.mu.Lock()
+		st.cfgMu.Lock()
+		var bin string
+		switch id {
+		case "claude":
+			bin = st.cfg.Providers.Claude.Bin
+		case "codex":
+			bin = st.cfg.Providers.Codex.Bin
+		}
+		st.cfgMu.Unlock()
+		st.mu.Unlock()
+		return bin
 	}
-	st.cfgMu.Unlock()
-	st.mu.Unlock()
 	switch id {
 	case "claude":
 		renderSettingRow("row-claude-bin", locale.T("setExtClaudeBinPath"), func() {
-			renderNativeProviderBinInput(st, bin, "input-claude-bin", locale.T("setExtExecutablePathA11y", "name", "Claude"), locked, func(text string) {
+			renderNativeProviderBinInput(st, readBin, "input-claude-bin", locale.T("setExtExecutablePathA11y", "name", "Claude"), locked, func(text string) {
 				st.mu.Lock()
 				st.cfgMu.Lock()
 				st.cfg.Providers.Claude.Bin = text
@@ -2332,7 +2345,7 @@ func renderNativeProviderBinRow(st *SettingsState, id string) {
 		})
 	case "codex":
 		renderSettingRow("row-codex-bin", locale.T("setExtCodexBinPath"), func() {
-			renderNativeProviderBinInput(st, bin, "input-codex-bin", locale.T("setExtExecutablePathA11y", "name", "Codex"), locked, func(text string) {
+			renderNativeProviderBinInput(st, readBin, "input-codex-bin", locale.T("setExtExecutablePathA11y", "name", "Codex"), locked, func(text string) {
 				st.mu.Lock()
 				st.cfgMu.Lock()
 				st.cfg.Providers.Codex.Bin = text
@@ -2344,8 +2357,18 @@ func renderNativeProviderBinRow(st *SettingsState, id string) {
 	}
 }
 
-func renderNativeProviderBinInput(st *SettingsState, bin, key, label string, locked bool, onChange func(string)) {
-	draftSig := ui.NewSignal(bin)
+func renderNativeProviderBinInput(st *SettingsState, readBin func() string, key, label string, locked bool, onChange func(string)) {
+	draftSig := ui.NewSignal(ui.Untrack(readBin))
+	mounted := false
+	ui.Watch(readBin, func(v, _ string) {
+		if !mounted {
+			mounted = true
+			return
+		}
+		if draftSig.Peek() != v {
+			draftSig.Set(v)
+		}
+	})
 	TextField(TextFieldProps{
 		Key:         key,
 		Value:       draftSig,

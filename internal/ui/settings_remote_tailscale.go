@@ -32,7 +32,7 @@ func loadRemoteTailscaleStatus(st *SettingsState) {
 	}
 	st.remote.tailscaleBusy = true
 	st.mu.Unlock()
-	st.publish(settingsDomainRemote)
+	st.publishIfBound(settingsDomainRemote)
 
 	go func() {
 		status, err := client.RemoteTailscaleStatus(context.Background())

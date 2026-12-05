@@ -224,6 +224,9 @@ func renderGitBranchPopoverContent(s *chatState, threadID string, width float32,
 
 func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32, openSig *ui.Signal[bool], withCard bool) {
 	c := ui.Current()
+	if s != nil {
+		s.bindUIContext(c)
+	}
 	p := branchPopoverFor(s, threadID)
 	client, advanced := s.client.(gitBranchClient)
 
@@ -436,7 +439,6 @@ func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32,
 		footerRevSig.Set(footerRevSig.Peek() + 1)
 	}
 
-	syncSignals()
 	if s != nil {
 		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "branch").Get() }, func(_, _ uint64) { syncSignals() })
 	}

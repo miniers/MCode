@@ -543,15 +543,20 @@ func (t toggleFuncControl) renderDisabled(st *SettingsState, s setting, disabled
 		return
 	}
 	label := locale.T("setCoreToggleLabel", "title", s.Title)
-	initOn, _ := t.get(st)
-	val := ui.NewSignal(initOn)
-	ui.Watch(func() bool {
-		trackSettings(st)
+	initOn := ui.Untrack(func() bool {
 		on, _ := t.get(st)
 		return on
-	}, func(v, _ bool) {
-		val.Set(v)
 	})
+	val := ui.NewSignal(initOn)
+	if st != nil {
+		ui.Watch(func() bool {
+			trackSettings(st)
+			on, _ := t.get(st)
+			return on
+		}, func(v, _ bool) {
+			val.Set(v)
+		})
+	}
 	isOff := func() bool {
 		trackSettings(st)
 		_, busy := t.get(st)
@@ -648,15 +653,20 @@ func (ch choiceFuncControl) renderDisabled(st *SettingsState, s setting, disable
 		return
 	}
 
-	initIdx, _ := ch.clampedIndex(st)
-	selSig := ui.NewSignal(ch.options[initIdx])
-	ui.Watch(func() string {
-		trackSettings(st)
-		i, _ := ch.clampedIndex(st)
-		return ch.options[i]
-	}, func(v, _ string) {
-		selSig.Set(v)
+	initIdx := ui.Untrack(func() int {
+		idx, _ := ch.clampedIndex(st)
+		return idx
 	})
+	selSig := ui.NewSignal(ch.options[initIdx])
+	if st != nil {
+		ui.Watch(func() string {
+			trackSettings(st)
+			i, _ := ch.clampedIndex(st)
+			return ch.options[i]
+		}, func(v, _ string) {
+			selSig.Set(v)
+		})
+	}
 	isOff := func() bool {
 		trackSettings(st)
 		_, busy := ch.get(st)
@@ -739,15 +749,20 @@ func (t textFuncControl) renderDisabled(st *SettingsState, s setting, disabled b
 	if t.get == nil {
 		return
 	}
-	initVal, _ := t.get(st)
-	val := ui.NewSignal(initVal)
-	ui.Watch(func() string {
-		trackSettings(st)
+	initVal := ui.Untrack(func() string {
 		v, _ := t.get(st)
 		return v
-	}, func(v, _ string) {
-		val.Set(v)
 	})
+	val := ui.NewSignal(initVal)
+	if st != nil {
+		ui.Watch(func() string {
+			trackSettings(st)
+			v, _ := t.get(st)
+			return v
+		}, func(v, _ string) {
+			val.Set(v)
+		})
+	}
 	TextField(TextFieldProps{
 		Key:         s.ID + "-input",
 		Value:       val,
@@ -803,7 +818,7 @@ func (l linkControl) render(st *SettingsState, s setting) {
 	})
 }
 
-func (l linkControl) renderValue(s setting, val string) {
+func (l linkControl) renderValue(s setting, val func() string) {
 	ui.Row().Key(s.ID + "-link-body").Style(ui.Style{Align: style.Center, Gap: Space1}).Children(func() {
 		ui.Text(val).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
 		ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})

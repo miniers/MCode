@@ -538,7 +538,6 @@ func renderGitPaneHistory(s *chatState, threadID string, ps *gitPaneState) {
 		})
 	}
 
-	syncState()
 	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "history").Get() }, func(_, _ uint64) { syncState() })
 	ui.Watch(widthSig.Get, func(_, _ float32) { syncState() })
 	ui.Watch(heightSig.Get, func(_, _ float32) { syncState() })
@@ -785,24 +784,24 @@ func renderGitHistoryFileChip(ps *gitPaneState, h *gitHistoryState, path string)
 }
 
 func renderGitHistoryFilters(ps *gitPaneState, h *gitHistoryState) {
-	searchOpenSig := ui.NewSignal(false)
-	allSig := ui.NewSignal(false)
-	pathSig := ui.NewSignal("")
-	writeIndicatorSig := ui.NewSignal(false)
-	searchInit := ""
-	syncFilters := func() string {
-		h.mu.Lock()
-		searchOpen, search, all, p, writeIndicator := h.searchOpen, h.search, h.opts.All, h.opts.Path, h.writeIndicator
-		h.mu.Unlock()
-		searchOpenSig.Set(searchOpen)
-		allSig.Set(all)
-		pathSig.Set(p)
-		writeIndicatorSig.Set(writeIndicator)
-		return search
-	}
-	searchInit = syncFilters()
+	h.mu.Lock()
+	searchOpen, searchInit, all, initPath, writeIndicator := h.searchOpen, h.search, h.opts.All, h.opts.Path, h.writeIndicator
+	h.mu.Unlock()
+	searchOpenSig := ui.NewSignal(searchOpen)
+	allSig := ui.NewSignal(all)
+	pathSig := ui.NewSignal(initPath)
+	writeIndicatorSig := ui.NewSignal(writeIndicator)
 	if ps != nil && ps.owner != nil {
-		ui.Watch(func() uint64 { return gitPaneAreaSignal(ps.owner, "history").Get() }, func(_, _ uint64) { syncFilters() })
+		ps.owner.bindUIContext(ui.Current())
+		ui.Watch(func() uint64 { return gitPaneAreaSignal(ps.owner, "history").Get() }, func(_, _ uint64) {
+			h.mu.Lock()
+			so, a, p, wi := h.searchOpen, h.opts.All, h.opts.Path, h.writeIndicator
+			h.mu.Unlock()
+			searchOpenSig.Set(so)
+			allSig.Set(a)
+			pathSig.Set(p)
+			writeIndicatorSig.Set(wi)
+		})
 	}
 	closeSearch := func() { gitHistoryCloseSearch(ps, h) }
 
@@ -837,10 +836,11 @@ type gitHistoryRowItem struct {
 	connectTop bool
 }
 
-func renderGitHistoryRow(s *chatState, ps *gitPaneState, h *gitHistoryState, client gitHistoryClient, branch string, width, graphWidth float32, commit git.LogCommit, graphRow git.GraphRow, selected, connectTop bool) {
+func renderGitHistoryRow(s *chatState, ps *gitPaneState, h *gitHistoryState, client gitHistoryClient, branch string, width, graphWidth float32, commit git.LogCommit, graphRow git.GraphRow, selectedFn func() bool, connectTop bool) {
 	hoveredSig := ui.NewSignal(false)
 	row := ui.Row().Key("git-history-row-" + commit.SHA).Style(func() ui.Style {
 		bg := ThemeWindowBg()
+		selected := selectedFn != nil && selectedFn()
 		if h.selectedSHASig.Get() == commit.SHA || selected {
 			bg = ThemeSelected()
 		}
@@ -861,6 +861,7 @@ func renderGitHistoryRow(s *chatState, ps *gitPaneState, h *gitHistoryState, cli
 	row.ContextMenu(menu)
 	row.Children(func() {
 		bg := ThemeWindowBg()
+		selected := selectedFn != nil && ui.Untrack(selectedFn)
 		if h.selectedSHASig.Peek() == commit.SHA || selected {
 			bg = ThemeSelected()
 		}
@@ -910,22 +911,20 @@ func renderGitHistoryList(s *chatState, ps *gitPaneState, h *gitHistoryState, cl
 
 func renderGitHistoryListWith(s *chatState, ps *gitPaneState, h *gitHistoryState, client gitHistoryClient, widthFn func() float32, branchFn func() string) {
 	c := ui.Current()
-	snapSig := ui.NewSignal(gitHistoryListSnap{})
-	syncList := func() {
+	if s != nil {
+		s.bindUIContext(c)
+	}
+	readSnap := func() (gitHistoryListSnap, bool) {
 		h.mu.Lock()
 		commits, loading, indicator, query, reset, more := h.commits, h.loading, h.showLoading, h.opts.Query, h.resetList, h.more
 		h.resetList = false
 		h.mu.Unlock()
-		if reset {
-			h.selectedSHASig.Set("")
-			h.selected = -1
-		}
 		firstSHA, lastSHA := "", ""
 		if len(commits) > 0 {
 			firstSHA = commits[0].SHA
 			lastSHA = commits[len(commits)-1].SHA
 		}
-		snapSig.Set(gitHistoryListSnap{
+		return gitHistoryListSnap{
 			commitCount: len(commits),
 			firstSHA:    firstSHA,
 			lastSHA:     lastSHA,
@@ -933,16 +932,36 @@ func renderGitHistoryListWith(s *chatState, ps *gitPaneState, h *gitHistoryState
 			indicator:   indicator,
 			query:       query,
 			more:        more,
-			showTime:    gitHistoryTimeVisible(widthFn()),
-			branch:      branchFn(),
-		})
+			showTime:    gitHistoryTimeVisible(ui.Untrack(widthFn)),
+			branch:      ui.Untrack(branchFn),
+		}, reset
 	}
-	syncList()
+	var snapSig *ui.Signal[gitHistoryListSnap]
 	if s != nil {
-		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "history").Get() }, func(_, _ uint64) { syncList() })
+		snapSig = ui.NewSignal(gitHistoryListSnap{})
+		type listWatchKey struct {
+			rev    uint64
+			width  float32
+			branch string
+		}
+		ui.Watch(func() listWatchKey {
+			return listWatchKey{
+				rev:    gitPaneAreaSignal(s, "history").Get(),
+				width:  widthFn(),
+				branch: branchFn(),
+			}
+		}, func(_, _ listWatchKey) {
+			snap, reset := readSnap()
+			if reset {
+				h.selectedSHASig.Set("")
+				h.selected = -1
+			}
+			snapSig.Set(snap)
+		})
+	} else {
+		initSnap, _ := readSnap()
+		snapSig = ui.NewSignal(initSnap)
 	}
-	ui.Watch(widthFn, func(_, _ float32) { syncList() })
-	ui.Watch(branchFn, func(_, _ string) { syncList() })
 
 	ui.Dynamic(func() {
 		snap := snapSig.Get()
@@ -968,7 +987,7 @@ func renderGitHistoryListWith(s *chatState, ps *gitPaneState, h *gitHistoryState
 			items[i] = gitHistoryRowItem{commit: commits[i], graph: graph[i]}
 		}
 		list := ui.List(items, func(it gitHistoryRowItem) string { return it.commit.SHA }, func(it gitHistoryRowItem, r ui.ListRow) {
-			renderGitHistoryRow(s, ps, h, client, snap.branch, curWidth, graphWidth, it.commit, it.graph, r.Selected(), it.connectTop)
+			renderGitHistoryRow(s, ps, h, client, snap.branch, curWidth, graphWidth, it.commit, it.graph, r.Selected, it.connectTop)
 		})
 		applyQuietChosen(list)
 		list.Select(h.selectedSHASig)
@@ -1027,17 +1046,15 @@ type gitHistoryDetailSnap struct {
 
 func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, client gitHistoryClient) {
 	c := ui.Current()
-	snapSig := ui.NewSignal(gitHistoryDetailSnap{})
-	expandedSig := ui.NewSignal(false)
-	copiedSig := ui.NewSignal(false)
-	syncDetail := func() {
+	if s != nil {
+		s.bindUIContext(c)
+	}
+	readDetail := func() (bool, bool, gitHistoryDetailSnap) {
 		h.mu.Lock()
 		detail, loading, indicator, expanded, copied := h.detail, h.detailLoading, h.detailIndicator, h.bodyExpanded, time.Now().Before(h.copiedUntil)
 		diffPath, files, diffLoading, diffIndicator, diffSeq := h.diffPath, h.diff, h.diffLoading, h.diffIndicator, h.diffSeq
 		h.mu.Unlock()
-		expandedSig.Set(expanded)
-		copiedSig.Set(copied)
-		snapSig.Set(gitHistoryDetailSnap{
+		return expanded, copied, gitHistoryDetailSnap{
 			sha:           detail.SHA,
 			loading:       loading,
 			indicator:     indicator,
@@ -1046,11 +1063,28 @@ func renderGitHistoryDetail(s *chatState, ps *gitPaneState, h *gitHistoryState, 
 			diffIndicator: diffIndicator,
 			diffSeq:       diffSeq,
 			diffLen:       len(files),
-		})
+		}
 	}
-	syncDetail()
+	var (
+		snapSig     *ui.Signal[gitHistoryDetailSnap]
+		expandedSig *ui.Signal[bool]
+		copiedSig   *ui.Signal[bool]
+	)
 	if s != nil {
-		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "history").Get() }, func(_, _ uint64) { syncDetail() })
+		snapSig = ui.NewSignal(gitHistoryDetailSnap{})
+		expandedSig = ui.NewSignal(false)
+		copiedSig = ui.NewSignal(false)
+		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "history").Get() }, func(_, _ uint64) {
+			expanded, copied, snap := readDetail()
+			expandedSig.Set(expanded)
+			copiedSig.Set(copied)
+			snapSig.Set(snap)
+		})
+	} else {
+		expanded, copied, snap := readDetail()
+		expandedSig = ui.NewSignal(expanded)
+		copiedSig = ui.NewSignal(copied)
+		snapSig = ui.NewSignal(snap)
 	}
 
 	ui.Dynamic(func() {
@@ -1356,25 +1390,34 @@ func (h *gitHistoryState) resetTo(ps *gitPaneState, _ gitHistoryClient, sha, mod
 }
 
 func renderGitHistoryDialog(s *chatState, ps *gitPaneState, h *gitHistoryState, client gitHistoryClient) {
-	kindSig := ui.NewSignal("")
-	shaSig := ui.NewSignal("")
-	syncDialog := func() {
-		h.mu.Lock()
-		kind, sha, name := h.dialog, h.dialogSHA, h.dialogName
-		h.mu.Unlock()
-		kindSig.Set(kind)
-		shaSig.Set(sha)
-		if h.dialogNameSig.Peek() != name {
-			h.dialogNameSig.Set(name)
-		}
-		wantModal := kind == "branch" || kind == "tag"
-		if h.dialogOpenSig.Peek() != wantModal {
-			h.dialogOpenSig.Set(wantModal)
-		}
-	}
-	syncDialog()
+	var (
+		kindSig *ui.Signal[string]
+		shaSig  *ui.Signal[string]
+	)
 	if s != nil {
-		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "history").Get() }, func(_, _ uint64) { syncDialog() })
+		s.bindUIContext(ui.Current())
+		kindSig = ui.NewSignal("")
+		shaSig = ui.NewSignal("")
+		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "history").Get() }, func(_, _ uint64) {
+			h.mu.Lock()
+			kind, sha, name := h.dialog, h.dialogSHA, h.dialogName
+			h.mu.Unlock()
+			kindSig.Set(kind)
+			shaSig.Set(sha)
+			if h.dialogNameSig.Peek() != name {
+				h.dialogNameSig.Set(name)
+			}
+			wantModal := kind == "branch" || kind == "tag"
+			if h.dialogOpenSig.Peek() != wantModal {
+				h.dialogOpenSig.Set(wantModal)
+			}
+		})
+	} else {
+		h.mu.Lock()
+		kind, sha := h.dialog, h.dialogSHA
+		h.mu.Unlock()
+		kindSig = ui.NewSignal(kind)
+		shaSig = ui.NewSignal(sha)
 	}
 
 	close := func() {

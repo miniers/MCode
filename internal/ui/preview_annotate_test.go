@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/testenv"
 )
@@ -527,7 +526,7 @@ func TestBrowserAnnotationDrawerAndToolbar(t *testing.T) {
 	scripts := make(chan string, 8)
 	page := &previewTestPage{eval: func(script string) (any, error) { scripts <- script; return `null`, nil }}
 	previewMu.Lock()
-	tab.page, tab.web, tab.visible = page, &mygo.WebView{}, true
+	tab.page, tab.visible = page, true
 	tab.annotations = []previewAnnotation{{id: 1, PageID: 8, Selector: "#app"}}
 	previewMu.Unlock()
 	tester := ui.NewTester(func() { renderPreviewPanel(s) }, 1100, 600)
@@ -539,11 +538,20 @@ func TestBrowserAnnotationDrawerAndToolbar(t *testing.T) {
 		t.Fatal(err)
 	}
 	annotationScript(t, scripts, "state.active = true")
+	tester.Frame()
 	previewMu.Lock()
 	kept := len(tab.annotations) == 1 && tab.annotating
 	previewMu.Unlock()
 	if !kept || !hasText(tester, "退出选择") || !hasText(tester, "添加到对话") {
 		t.Fatal("工具栏按钮发送了标注或抽屉消失")
+	}
+	previewMu.Lock()
+	tab.page = nil
+	previewMu.Unlock()
+	s.previewInvalidate()
+	tester.Frame()
+	if hasText(tester, "标注 1") || hasText(tester, "添加到对话") {
+		t.Fatal("无页面时不应显示标注抽屉")
 	}
 }
 
@@ -554,7 +562,7 @@ func TestBrowserAnnotationClearButton(t *testing.T) {
 	scripts := make(chan string, 8)
 	page := &previewTestPage{eval: func(script string) (any, error) { scripts <- script; return `null`, nil }}
 	previewMu.Lock()
-	tab.page, tab.web, tab.visible, tab.annotating = page, &mygo.WebView{}, true, true
+	tab.page, tab.visible, tab.annotating = page, true, true
 	tab.annotations = []previewAnnotation{
 		{id: 1, PageID: 8, Selector: "#app"},
 		{id: 2, PageID: 9, Selector: "#nav"},
@@ -1088,7 +1096,7 @@ func TestPreviewFeedbackSendsToBee(t *testing.T) {
 				previewMu.Lock()
 				tab.feedbackSending = true
 				previewMu.Unlock()
-				s.invalidate()
+				s.previewInvalidate()
 				tester.Frame()
 				if in, ok := tester.AccessNamed("修改意见"); !ok || !in.Disabled {
 					t.Fatalf("发送中输入框应禁用: ok=%v disabled=%v", ok, in.Disabled)
@@ -1100,7 +1108,7 @@ func TestPreviewFeedbackSendsToBee(t *testing.T) {
 				previewMu.Lock()
 				tab.feedbackSending = false
 				previewMu.Unlock()
-				s.invalidate()
+				s.previewInvalidate()
 				tester.Frame()
 				if err := tester.Click("发送"); err != nil {
 					t.Fatalf("点击「发送」失败: %v", err)
@@ -1143,7 +1151,7 @@ func TestPreviewFeedbackSendsToBee(t *testing.T) {
 		page := &screenshotTestPage{data: screenshotPNG(t)}
 		page.eval = func(string) (any, error) { return nil, nil }
 		previewMu.Lock()
-		tab.page, tab.web, tab.visible, tab.annotating = page, &mygo.WebView{}, true, true
+		tab.page, tab.visible, tab.annotating = page, true, true
 		tab.localPreview = true
 		tab.previewThreadID = "bee-1"
 		tab.feedbackText = "按标注调整"

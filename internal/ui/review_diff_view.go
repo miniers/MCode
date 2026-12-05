@@ -317,6 +317,7 @@ func renderReviewPanelBody(s *chatState, dp *diffPanelState) {
 
 func renderReviewPanelWithHeader(s *chatState, dp *diffPanelState, showHeader bool) {
 	c := ui.Current()
+	s.bindUIContext(c)
 	type reviewPanelMeta struct {
 		tid     string
 		scope   string
