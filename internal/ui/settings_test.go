@@ -103,7 +103,7 @@ func TestSettings_EnterAndPageList(t *testing.T) {
 func TestSettingsNav_SearchSkipsPinnedMagpie(t *testing.T) {
 	newTester := func(st *SettingsState) *ui.Tester {
 		return ui.NewTester(func() {
-			st.rev.bind(ui.Current())
+			st.bindUI(ui.Current())
 			// 与设置面板真实布局一致：左导航、右详情，导航的切页请求下一帧由详情区执行。
 			ui.Row().Key("test-settings-split").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 				ui.Column().Key("test-settings-nav").Style(ui.Style{Width: 300, Height: style.Fill}).Children(func() {
@@ -775,44 +775,42 @@ func TestRememberUsedProviderRacesWithRenderReaders(t *testing.T) {
 	}
 }
 
-// TestChatStateServicesRaceWithInvalidate 覆盖未 init 的 chatState 上 invalidate 与 setUIServices 的竞争：
-// invalidate 会从后台 goroutine 调用（调用方可能已持有 s.mu），所以 services 由独立的 servicesMu 保护，
-// 不能读在 servicesMu 外、写却在 s.mu 里。go test -race 下这里不应报竞争。
-// 两个并发方都只能用 ui.Services 零值（包外无法构造非零句柄），但读写下的是同一字段，足以暴露竞争。
-func TestChatStateServicesRaceWithInvalidate(t *testing.T) {
+func TestChatStateUIContextConcurrentBinding(t *testing.T) {
 	state := newChatState(NewFakeClient())
+	t.Cleanup(state.close)
+	if got := state.uiContext(); got != nil {
+		t.Fatal("未绑定时上下文应为 nil")
+	}
 	var ctx1, ctx2 *ui.Context
 	ui.NewTester(func() { ctx1 = ui.Current() }, 10, 10)
 	ui.NewTester(func() { ctx2 = ui.Current() }, 10, 10)
 
-	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-				// 和 selectThread 起的后台 goroutine 一样，只是要求重绘。
-				state.invalidate()
-			}
+		for range 200 {
+			state.mu.Lock()
+			state.uiContext()
+			state.invalidate()
+			state.mu.Unlock()
 		}
 	}()
-	// 主 goroutine 反复登记渲染上下文，模拟 init 与子窗口绑定。
-	for i := 0; i < 200; i++ {
-		if i%2 == 0 {
-			state.bindUIContext(ctx1)
-		} else {
-			state.bindUIContext(ctx2)
-		}
+	for range 200 {
+		state.bindUIContext(ctx1)
+		state.bindUIContext(ctx2)
 	}
-	close(stop)
 	wg.Wait()
 
 	if got := state.uiContext(); got != ctx2 {
 		t.Fatalf("uiContext 应读回最后一次登记的上下文")
+	}
+	state.mu.Lock()
+	state.bindUIContext(ctx1)
+	state.bindUIContext(nil)
+	state.mu.Unlock()
+	if got := state.uiContext(); got != ctx1 {
+		t.Fatal("重新绑定旧上下文后，nil 绑定应保留该上下文")
 	}
 }
 

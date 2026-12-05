@@ -345,7 +345,7 @@ func TestReadmeShotsGit(t *testing.T) {
 	wrappedView := func() {
 		view()
 		ui.Effect(func() {
-			state.track()
+			state.selectionSignal().Get()
 			if !opened {
 				state.mu.Lock()
 				tid := state.selectedThreadID
@@ -358,6 +358,7 @@ func TestReadmeShotsGit(t *testing.T) {
 					dp.selectedPath = "internal/order/repository.go"
 					setReviewCardOpenLocked(dp, "internal/order/repository.go", true)
 					diffPanelMu.Unlock()
+					publishGitPaneArea(getGitPaneState(state), "pane")
 					state.invalidate()
 				}
 			}

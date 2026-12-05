@@ -203,13 +203,22 @@ func invalidateGitPRWindow(s *chatState) {
 		return
 	}
 	gitPRWindowMu.Lock()
+	win := gitPRWindow
 	var ctx *ui.Context
-	if gitPRWindow != nil && gitPRWindowOwner == s {
+	if win != nil && gitPRWindowOwner == s {
 		ctx = gitPRWindowContext
 	}
 	gitPRWindowMu.Unlock()
 	if ctx != nil {
 		s.bindUIContext(ctx)
-		s.rev.bump()
+		// 调用方可能已持有 s.mu，投递后再查找 Git 面板状态。
+		ctx.Post(func() {
+			gitPRWindowMu.Lock()
+			current := gitPRWindow == win && gitPRWindowOwner == s && gitPRWindowContext == ctx
+			gitPRWindowMu.Unlock()
+			if current {
+				publishGitPaneAreaInContext(getGitPaneState(s), "pr", ctx)
+			}
+		})
 	}
 }

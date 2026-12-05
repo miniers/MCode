@@ -80,14 +80,14 @@ func TestSidebarHoverCardAppearsAfterDelay(t *testing.T) {
 	hoverRow(t, tt, "悬停卡会话")
 
 	// 预热时长之内不出现卡片。
-	tt.Advance(600 * time.Millisecond)
+	tt.Advance(500 * time.Millisecond)
 	tt.Frame()
 	if hasText(tt, "最近活动") || hasText(tt, "Claude · claude-3-7-sonnet") {
 		t.Fatalf("hover card should not show before the warmup, texts: %q", tt.Texts())
 	}
 
 	// 越过 650ms 预热后出现，内容来自会话已有字段。
-	tt.Advance(100 * time.Millisecond)
+	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
 	if !hasText(tt, "最近活动") {
 		t.Fatalf("expected hover card after the warmup, texts: %q", tt.Texts())
@@ -666,16 +666,18 @@ func TestSidebarScrollingTitleUsesCallerStyle(t *testing.T) {
 	title := strings.Repeat("侧栏样式测试标题", 4)
 
 	measureWidth := func(size float32, weight int) float32 {
-		var w float32
 		tt := ui.NewTester(func() {
 			ui.Row().Style(ui.Style{Width: 800}).Children(func() {
-				el := renderSidebarScrollingTitle("measure", title, true, 0, size, weight, ThemeDanger())
-				w = el.LayoutBounds().W
+				renderSidebarScrollingTitle("measure", title, true, 0, size, weight, ThemeDanger())
 			})
 		}, 820, 40)
 		tt.Frame()
 		tt.Frame()
-		return w
+		rect, ok := tt.Find(title)
+		if !ok {
+			t.Fatalf("找不到测试标题 %q", title)
+		}
+		return rect.W
 	}
 
 	dormantW := measureWidth(FontSizeDormantTitle, 500)

@@ -70,13 +70,7 @@ func TestKanbanMorePopoverStableAndEscape(t *testing.T) {
 	task := KanbanTask{ID: "menu", Title: "菜单任务", Status: "todo", Column: "todo"}
 	tt := ui.NewTesterWith(func() {
 		s.bindUIContext(ui.Current())
-		ui.Dynamic(func() {
-			s.track()
-			kanbanMu.Lock()
-			st := kanbanTaskCardState{rescueMenuTaskID: ks.rescueMenuTaskID, moveMenuTaskID: ks.moveMenuTaskID}
-			kanbanMu.Unlock()
-			renderTaskCard(s, ks, task, st)
-		})
+		renderTaskCard(s, ks, task, kanbanTaskCardState{})
 	}, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	before, _ := tt.Find(task.Title)
 	hoverKanbanCard(t, tt, task.Title)
@@ -110,7 +104,7 @@ func TestKanbanDoneRailReduceMotion(t *testing.T) {
 	tt := ui.NewTesterWith(func() {
 		s.bindUIContext(ui.Current())
 		ui.Dynamic(func() {
-			s.track()
+			kanbanStateSignal(s).Get()
 			renderKanbanColumn(s, ks, def, nil, nil, false, 280, kanbanTaskCardState{})
 		})
 	}, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

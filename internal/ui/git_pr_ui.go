@@ -728,6 +728,7 @@ func renderGitPRWindow(s *chatState) {
 		return
 	}
 	c := ui.Current()
+	s.bindUIContext(c)
 	applyAppTheme()
 	st := getGitPRDialogState(s)
 
@@ -855,7 +856,7 @@ func renderGitPRListPaneLive(s *chatState, st *gitPRDialogState, contentHFn func
 	if s != nil && st != nil {
 		ui.Watch(func() uint64 {
 			gitPaneAreaSignal(s, "pr").Get()
-			return s.rev.n.Load()
+			return s.invalidateGen.Load()
 		}, func(_, _ uint64) {
 			st.mu.Lock()
 			q, fOpen := st.query, st.filterOpen
@@ -1405,7 +1406,7 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 
 	ui.Watch(func() uint64 {
 		gitPaneAreaSignal(s, "pr").Get()
-		return s.rev.n.Load()
+		return s.invalidateGen.Load()
 	}, func(_, _ uint64) {
 		st.mu.Lock()
 		tabSig.Set(st.tab)

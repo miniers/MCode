@@ -279,7 +279,6 @@ type pendingMenuAction struct {
 }
 
 // chatState 维护整个 UI 层的本地状态。
-// 根据 MyGo 规范，*ui.Context 和 ui.Element 不能存入结构体字段中。
 type chatState struct {
 	mu           sync.Mutex
 	windowActive atomic.Bool
@@ -288,9 +287,10 @@ type chatState struct {
 	artifacts artifactsPaneState
 
 	client Client
-	// rev 是界面刷新的修订号信号：invalidate 会从后台 goroutine 调用，调用方可能已经持有 s.mu，
-	// 所以 rev 有自己的锁，不取 s.mu。视图用 track() 订阅。
-	rev           uiRev
+	// 窗口上下文使用独立的锁，因为调用方可能已持有 s.mu。
+	uiContextMu sync.Mutex
+	uiCtx       *ui.Context
+
 	previewPub    previewSignalState
 	attachmentPub previewSignalState
 	artifactPub   previewSignalState
@@ -941,16 +941,11 @@ func (s *chatState) startQueueWatch() {
 	s.mu.Unlock()
 }
 
-// invalidate 通知界面状态已变，订阅了 track() 的区域会更新。
-// 可能在已持有 s.mu 时被调用，所以只能碰 atomic 与 rev 自己的锁。
+// invalidate 记录状态变化并通知 PR 窗口。调用方可能已持有 s.mu。
 func (s *chatState) invalidate() {
 	s.invalidateGen.Add(1)
-	s.rev.bump()
 	invalidateGitPRWindow(s)
 }
-
-// track 保留尚未迁移的视图对旧修订号的订阅。
-func (s *chatState) track() { s.rev.subscribe() }
 
 func (s *chatState) revisionSignal(p *snapPub[uint64]) *ui.Signal[uint64] {
 	s.mu.Lock()
@@ -983,12 +978,22 @@ func (s *chatState) publishRootToast() {
 	}
 }
 
-// bindUIContext 首次进入 Build Pass（或子窗口绑定）时登记用于投递刷新的窗口上下文。
-// 允许在持有 s.mu 时调用。
-func (s *chatState) bindUIContext(c *ui.Context) { s.rev.bind(c) }
+// bindUIContext 记录最近绑定的非空窗口上下文，可在持有 s.mu 时调用。
+func (s *chatState) bindUIContext(c *ui.Context) {
+	if c == nil {
+		return
+	}
+	s.uiContextMu.Lock()
+	s.uiCtx = c
+	s.uiContextMu.Unlock()
+}
 
 // uiContext 返回最近绑定的窗口上下文，未绑定时为 nil。
-func (s *chatState) uiContext() *ui.Context { return s.rev.context() }
+func (s *chatState) uiContext() *ui.Context {
+	s.uiContextMu.Lock()
+	defer s.uiContextMu.Unlock()
+	return s.uiCtx
+}
 
 // enqueueAction 把菜单派发的动作追加到待执行队列，并请求重绘让根视图出队执行。
 func (s *chatState) enqueueAction(id string, index int) {

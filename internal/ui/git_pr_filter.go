@@ -452,7 +452,7 @@ func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
 	hideDraftSig := ui.NewSignal(false)
 	ui.Watch(func() uint64 {
 		gitPaneAreaSignal(s, "pr").Get()
-		return s.rev.n.Load()
+		return s.invalidateGen.Load()
 	}, func(_, _ uint64) {
 		st.mu.Lock()
 		prState := st.prState

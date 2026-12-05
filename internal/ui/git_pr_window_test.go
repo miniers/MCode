@@ -117,6 +117,50 @@ func TestGitPRWindowRenderAndWidth(t *testing.T) {
 	}
 }
 
+func TestGitPRWindowInvalidateRefreshesList(t *testing.T) {
+	stubGitPRWindowHooks(t)
+	s := newGitPRDialogTestState(t, &gitPRDialogFake{FakeClient: NewFakeClient()})
+	st := getGitPRDialogState(s)
+	st.mu.Lock()
+	st.open = true
+	st.prs = []git.PRSummary{{Number: 7, Title: "原有 PR", State: "open"}}
+	st.mu.Unlock()
+	win := &mygo.Window{}
+	gitPRWindowMu.Lock()
+	gitPRWindow, gitPRWindowOwner = win, s
+	gitPRWindowMu.Unlock()
+	pr := ui.NewTester(func() {
+		setGitPRWindowContext(win, ui.Current())
+		renderGitPRWindow(s)
+	}, 1200, 800)
+	if !hasText(pr, "原有 PR") {
+		t.Fatal("PR 窗口缺少原有列表项")
+	}
+
+	updated := make(chan struct{})
+	go func() {
+		st.mu.Lock()
+		st.prs = []git.PRSummary{
+			{Number: 8, Title: "最新 PR", State: "open"},
+			{Number: 9, Title: "其他 PR", State: "open"},
+		}
+		st.query = "最新"
+		st.mu.Unlock()
+		s.mu.Lock()
+		s.invalidate()
+		s.mu.Unlock()
+		close(updated)
+	}()
+	<-updated
+	// 主窗口重新绑定后，待发布的信号仍由 PR 窗口投递。
+	main := ui.NewTester(func() { s.bindUIContext(ui.Current()) }, 100, 100)
+	main.Frame()
+	pr.Advance(time.Second)
+	if !hasText(pr, "最新 PR") || hasText(pr, "原有 PR") || hasText(pr, "其他 PR") {
+		t.Fatalf("PR 列表与搜索状态未同步：%v", pr.Texts())
+	}
+}
+
 // TestGitPRWindowClosesOnThreadChange 覆盖主窗口切换会话后同步检查会关闭 PR 状态与窗口。
 func TestGitPRWindowClosesOnThreadChange(t *testing.T) {
 	openCalls, closeCalls := stubGitPRWindowHooks(t)

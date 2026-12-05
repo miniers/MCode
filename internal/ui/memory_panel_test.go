@@ -562,7 +562,14 @@ func TestMemoryPanelBackendTabs(t *testing.T) {
 			t.Cleanup(s.close)
 			st := getMemoryPanelState(s)
 			st.tab = memoryTabWorking
-			tt := ui.NewTester(func() { renderMemoryTabs(s, func() memoryPanelSnapshot { s.track(); return snapshotMemoryPanel(s) }) }, 800, 200)
+			tt := ui.NewTester(func() {
+				s.bindUIContext(ui.Current())
+				viewSig := headerUint64Signal(&memoryPanelMu, &st.viewPub)
+				renderMemoryTabs(s, func() memoryPanelSnapshot {
+					viewSig.Get()
+					return snapshotMemoryPanel(s)
+				})
+			}, 800, 200)
 			if !hasText(tt, "待审") || !hasText(tt, "全部记忆") {
 				t.Fatal("缺少待审或全部记忆标签")
 			}

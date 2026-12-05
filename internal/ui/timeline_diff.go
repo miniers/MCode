@@ -844,6 +844,9 @@ func (s *chatState) loadToolReview(client reviewClient, tid string, index int, t
 
 // 工具摘要只在拿不到该轮完整版本时回退为 patch，绝不把上下文片段交给 DiffState。
 func renderTimelineReview(s *chatState, m Message) {
+	if s != nil {
+		s.bindUIContext(ui.Current())
+	}
 	ui.Column().Key("timeline-review-" + m.ID).Style(ui.Style{Width: style.Fill}.With(motionCollapse())).Children(func() {
 		ui.Dynamic(func() {
 			if s != nil {
@@ -902,7 +905,14 @@ func renderTimelineReview(s *chatState, m Message) {
 				ui.Text(file.Path).Style(ui.Style{FontSize: TypeFootnote, MaxLines: 1})
 				if !shown {
 					shown = true
-					ui.Column().Key("timeline-review-file-" + m.ID).Style(ui.Style{Width: style.Fill, Height: style.Px(timelineReviewViewportHeight)}).Children(func() { renderReviewFile(s, dp, tid, snapshot, file, false, 0, m.ID) })
+					ui.Column().Key("timeline-review-file-" + m.ID).Style(ui.Style{Width: style.Fill, Height: style.Px(timelineReviewViewportHeight)}).Children(func() {
+						ui.Dynamic(func() {
+							if s != nil {
+								_ = gitPaneAreaSignal(s, "pane").Get()
+							}
+							renderReviewFile(s, dp, tid, snapshot, file, false, 0, m.ID)
+						})
+					})
 				}
 				Button(ButtonOpts{Key: "timeline-open-" + m.ID + file.Path, Text: locale.T("tlDiffOpenInChanges"), Variant: ButtonSecondary, OnClick: func() { openReviewPath(s, m.TurnID, file.Path) }})
 			}

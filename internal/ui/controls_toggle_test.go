@@ -34,6 +34,35 @@ func TestSwitchDisabled(t *testing.T) {
 	}
 }
 
+func TestSwitchNoVisibleLabelText(t *testing.T) {
+	on := ui.NewSignal(false)
+	tester := ui.NewTester(func() {
+		ui.Row().Children(func() {
+			Switch("switch", on, "测试开关", nil)
+			SwitchDisabled("switch-disabled", on, "禁用开关")
+		})
+	}, 200, 100)
+	if texts := tester.Texts(); len(texts) != 0 {
+		t.Fatalf("开关不应渲染可见文字，实际 texts=%v", texts)
+	}
+	for _, tc := range []struct {
+		label    string
+		disabled bool
+	}{
+		{label: "测试开关", disabled: false},
+		{label: "禁用开关", disabled: true},
+	} {
+		info, ok := tester.AccessNamed(tc.label)
+		if !ok || info.Role != ui.RoleSwitch || info.Name != tc.label || info.Disabled != tc.disabled {
+			t.Fatalf("开关无障碍信息异常 %q: info=%+v ok=%v", tc.label, info, ok)
+		}
+		rect, ok := tester.Find(tc.label)
+		if !ok || rect.W != 36 {
+			t.Fatalf("开关尺寸异常 %q: rect=%+v ok=%v", tc.label, rect, ok)
+		}
+	}
+}
+
 func TestSegmentedClick(t *testing.T) {
 	selected, changed := ui.NewSignal(0), -1
 	tester := ui.NewTester(func() {

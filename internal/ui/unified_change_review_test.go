@@ -321,7 +321,7 @@ func TestUnifiedChangeReviewSwarmAndKanbanIntegration(t *testing.T) {
 					builds++
 					s.init()
 					ui.Effect(func() {
-						s.track()
+						kanbanStateSignal(s).Get()
 						s.applyWorkspaceUpdates()
 					})
 					renderTaskDetailContent(s, ks)

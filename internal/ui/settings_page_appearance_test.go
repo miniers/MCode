@@ -24,7 +24,6 @@ func TestSettingsDetail_SyncAppearanceTheme(t *testing.T) {
 	st.currentPage = "appearance"
 	st.cfg.Appearance.Theme = config.ThemeLight
 	tt := ui.NewTester(func() {
-		st.rev.bind(ui.Current())
 		renderSettingsDetail(st)
 	}, 1000, 2400)
 	tt.Frame()
@@ -151,7 +150,7 @@ func TestSettingsAppearanceMotion(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	var reduced bool
 	tt := ui.NewTester(func() {
-		st.rev.bind(ui.Current())
+		st.bindUI(ui.Current())
 		renderPageAppearance(st)
 		ui.Effect(func() { reduced = reduceMotion() })
 	}, 1000, 3000)

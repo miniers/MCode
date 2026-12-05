@@ -604,7 +604,7 @@ func TestBrowserAnnotationMotionSettles(t *testing.T) {
 			tester := ui.NewTesterWith(func() {
 				s.bindUIContext(ui.Current())
 				ui.Dynamic(func() {
-					s.track()
+					s.previewSignal().Get()
 					previewMu.Lock()
 					snap := previewSnapshotLocked(tab)
 					previewMu.Unlock()

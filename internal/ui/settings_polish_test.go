@@ -72,10 +72,10 @@ func TestSettingsNavSearchTriggersLazyLoad(t *testing.T) {
 
 	// 真实布局里导航先渲染、详情区随后在同一帧开头执行待切页，这里照样复现。
 	tt := ui.NewTester(func() {
-		st.rev.bind(ui.Current())
+		st.bindUI(ui.Current())
 		renderSettingsNav(st)
 		ui.Effect(func() {
-			st.track()
+			st.domainSignal(settingsDomainShell).Get()
 			st.applyPendingPageSwitch()
 		})
 	}, 900, 1400)

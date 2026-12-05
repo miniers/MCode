@@ -68,6 +68,8 @@ type prReviewItemUIState struct {
 	selected bool
 }
 
+const maxPRReviewContexts = 8
+
 var (
 	prReviewStateMu     sync.Mutex
 	prReviewStates      = make(map[prReviewItemStateKey]prReviewItemUIState)
@@ -99,7 +101,7 @@ func bindPRReviewContext(c *ui.Context) {
 		prReviewContexts = slices.Delete(prReviewContexts, i, i+1)
 	}
 	prReviewContexts = append(prReviewContexts, c)
-	if len(prReviewContexts) > maxUIRevContexts {
+	if len(prReviewContexts) > maxPRReviewContexts {
 		dropped := prReviewContexts[0]
 		prReviewContexts = prReviewContexts[1:]
 		delete(prReviewContextRefs, dropped)

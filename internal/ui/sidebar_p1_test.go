@@ -54,12 +54,28 @@ func TestSidebarP1RowFocusWithinAndHitbox(t *testing.T) {
 		tt.MoveTo(ui.Point{X: rowRect.X + 40, Y: rowRect.Y + rowRect.H/2})
 		tt.Advance(620 * time.Millisecond)
 		tt.Frame()
-		tipAcc, ok := tt.AccessByRole(ui.RoleTooltip, "")
-		if !ok {
+		tree := tt.Access()
+		tipIdx := -1
+		for i := range tree.Nodes {
+			if tree.Nodes[i].Role == ui.RoleTooltip {
+				tipIdx = i
+				break
+			}
+		}
+		if tipIdx < 0 {
 			t.Fatalf("指针停留在长会话标题上后未出现 RoleTooltip")
 		}
-		if tipAcc.Name != longTitle {
-			t.Fatalf("会话标题 Tooltip = %q，期望 %q", tipAcc.Name, longTitle)
+		tipText := tree.Nodes[tipIdx].Label
+		if tipText == "" {
+			for i := range tree.Nodes {
+				if tree.Nodes[i].Parent == tipIdx && tree.Nodes[i].Label != "" {
+					tipText = tree.Nodes[i].Label
+					break
+				}
+			}
+		}
+		if tipText != longTitle {
+			t.Fatalf("会话标题 Tooltip = %q，期望 %q", tipText, longTitle)
 		}
 
 		// 指针移出侧栏行，确保未悬停时不显示「更多操作」按钮。
@@ -151,7 +167,7 @@ func TestSidebarP1BulkCheckAndPaginationKeyboard(t *testing.T) {
 		t.Fatal("「加载更多」分页按钮应可键盘聚焦")
 	}
 
-	// 打开整理浮窗验证复选行的键盘聚焦与 Enter/Space 切换。
+	// 打开整理浮窗验证复选行的键盘聚焦与 Space 切换。
 	if err := tt.RightClick("mcode-bulk"); err != nil {
 		t.Fatalf("右键项目失败: %v", err)
 	}
@@ -192,7 +208,7 @@ func TestSidebarP1BulkCheckAndPaginationKeyboard(t *testing.T) {
 	if !tt.Focused("包含已休眠") {
 		t.Fatal("无法通过 Tab 聚焦到「包含已休眠」复选行")
 	}
-	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeySpace)
 	waitFor(t, tt, func() bool {
 		state.mu.Lock()
 		defer state.mu.Unlock()

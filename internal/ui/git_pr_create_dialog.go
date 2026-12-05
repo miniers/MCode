@@ -340,7 +340,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 
 	ui.Watch(func() uint64 {
 		gitPaneAreaSignal(d.s, "pr-create").Get()
-		return d.s.rev.n.Load()
+		return d.s.invalidateGen.Load()
 	}, func(_, _ uint64) {
 		d.mu.Lock()
 		open := d.open

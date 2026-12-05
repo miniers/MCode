@@ -555,27 +555,67 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 								_, _, _, tab, _, _, _, _, _, _, _, _, _, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
 								return tab == "diff"
 							}, func() {
-								ui.Dynamic(func() {
+								type kanbanDiffSnap struct {
+									taskID, threadID, diffErr string
+									revision                  int
+									loading, truncated        bool
+									filesFP                   string
+									detailReview              *changeReviewState
+									files                     []git.FileDiff
+									task                      KanbanTask
+									hasTask                   bool
+								}
+								// 仅在差异内容或加载态变化时重建，避免无关 kanban 刷新在同一 Dynamic 内重挂载缓存 DiffView 并被旧 OnCleanup 清空。
+								diffMemo := ui.NewMemoFunc(func() kanbanDiffSnap {
 									kanbanStateSignal(s).Get()
-									taskID, threadID, _, tab, loading, _, diffErr, _, detailReview, files, truncated, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
+									taskID, threadID, revision, tab, loading, _, diffErr, _, detailReview, files, truncated, _, _, _, _, _, _, task := kanbanDetailTaskSnapshot(s, ks)
 									if tab != "diff" || task == nil {
+										return kanbanDiffSnap{}
+									}
+									return kanbanDiffSnap{
+										taskID:       taskID,
+										threadID:     threadID,
+										revision:     revision,
+										diffErr:      diffErr,
+										loading:      loading,
+										truncated:    truncated,
+										filesFP:      changeReviewFilesFingerprint(files),
+										detailReview: detailReview,
+										files:        files,
+										task:         *task,
+										hasTask:      true,
+									}
+								}, func(a, b kanbanDiffSnap) bool {
+									return a.hasTask == b.hasTask &&
+										a.taskID == b.taskID &&
+										a.threadID == b.threadID &&
+										a.revision == b.revision &&
+										a.diffErr == b.diffErr &&
+										a.loading == b.loading &&
+										a.truncated == b.truncated &&
+										a.filesFP == b.filesFP &&
+										a.detailReview == b.detailReview
+								})
+								ui.Dynamic(func() {
+									snap := diffMemo.Get()
+									if !snap.hasTask {
 										return
 									}
-									t := *task
-									renderChangeReviewDiff("kanban-detail-diff", detailReview, changeReviewDiffOpts{
-										Files:              files,
-										Loading:            loading,
+									t := snap.task
+									renderChangeReviewDiff("kanban-detail-diff", snap.detailReview, changeReviewDiffOpts{
+										Files:              snap.files,
+										Loading:            snap.loading,
 										LoadingText:        locale.T("swmKanbanLoadingDiff"),
-										Err:                diffErr,
+										Err:                snap.diffErr,
 										ErrPrefix:          locale.T("swmKanbanDiffLoadErr", "err", ""),
-										Truncated:          truncated,
+										Truncated:          snap.truncated,
 										EmptyText:          locale.T("swmNoChanges"),
 										OnRetry:            func() { s.loadTaskDetail(t, false) },
 										RetryKey:           "kanban-detail-diff-retry",
 										RetryLabel:         locale.T("swmKanbanRetryDiff"),
 										MaxExpandedDefault: changeReviewDefaultMaxExpand,
 										ShowReadToggle:     true,
-										ScopeKey:           taskID + ":" + threadID,
+										ScopeKey:           snap.taskID + ":" + snap.threadID,
 										Invalidate:         s.invalidateKanban,
 									})
 								})

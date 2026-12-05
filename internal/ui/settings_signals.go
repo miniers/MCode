@@ -46,27 +46,35 @@ func (st *SettingsState) publish(ds ...settingsDomain) {
 	if st == nil {
 		return
 	}
-	for _, d := range ds {
-		sig := st.domainSignal(d)
-		st.signalsMu.Lock()
+	domains := append([]settingsDomain(nil), ds...)
+	sigs := make([]*ui.Signal[uint64], len(domains))
+	for i, d := range domains {
+		sigs[i] = st.domainSignal(d)
+	}
+	st.signalsMu.Lock()
+	for _, d := range domains {
 		st.domainVersions[d]++
-		st.signalsMu.Unlock()
-		st.uiContextMu.Lock()
-		ctx := st.uiContext
-		st.uiContextMu.Unlock()
-		set := func() {
+	}
+	st.signalsMu.Unlock()
+
+	st.uiContextMu.Lock()
+	ctx := st.uiContext
+	st.uiContextMu.Unlock()
+
+	apply := func() {
+		for i, d := range domains {
 			st.signalsMu.Lock()
 			next := st.domainVersions[d]
 			st.signalsMu.Unlock()
-			sig.Set(next)
+			sigs[i].Set(next)
 		}
-		if ctx != nil {
-			ctx.Post(set)
-		} else {
-			set()
-		}
+		st.notifySettingsDependents()
 	}
-	st.notifySettingsDependents()
+	if ctx != nil {
+		ctx.Post(apply)
+		return
+	}
+	apply()
 }
 
 func (st *SettingsState) bindUI(c *ui.Context) {
@@ -76,5 +84,4 @@ func (st *SettingsState) bindUI(c *ui.Context) {
 	st.uiContextMu.Lock()
 	st.uiContext = c
 	st.uiContextMu.Unlock()
-	st.rev.bind(c)
 }

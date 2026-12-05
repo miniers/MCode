@@ -605,6 +605,7 @@ func loadMagpieQuotaProviders(st *SettingsState, endpointID string) {
 
 // renderPageCustomEndpoints 渲染自定义 OpenAI 兼容端点设置区域。
 func renderPageCustomEndpoints(st *SettingsState) {
+	st.bindUI(ui.Current())
 	st.mu.Lock()
 	loaded := st.endpoints.loaded
 	loading := st.endpoints.loading
@@ -1172,6 +1173,7 @@ func apiProviderSheetSections(st *SettingsState, kind, id string) []providerShee
 			ID:    "sec-provider-account",
 			Title: locale.T("setExtAccounts"),
 			Render: func(st *SettingsState) {
+				st.bindUI(ui.Current())
 				state, ok := apiProviderSheetStateFor(st, kind, id)
 				if !ok {
 					return
@@ -1249,6 +1251,7 @@ func apiProviderSheetSections(st *SettingsState, kind, id string) []providerShee
 }
 
 func renderAPIProviderSheetFooter(st *SettingsState, kind, id string) {
+	st.bindUI(ui.Current())
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainProviders).Get()
 		state, ok := apiProviderSheetStateFor(st, kind, id)
@@ -1334,6 +1337,7 @@ func renderAPIProviderSheetFooter(st *SettingsState, kind, id string) {
 
 // renderAPIProviderSheetSections 整块堆叠，仅供测试与调试；生产路径由 providerSheet 外壳按节渲染。
 func renderAPIProviderSheetSections(st *SettingsState, kind, id string) {
+	st.bindUI(ui.Current())
 	if _, ok := apiProviderSheetStateFor(st, kind, id); !ok {
 		return
 	}
@@ -1369,6 +1373,7 @@ func providerAddSelectedPreset(available []ProviderSetting, selected string) (*P
 }
 
 func renderProviderAddSheetBody(st *SettingsState, cliCandidates []providerListEntry) {
+	st.bindUI(ui.Current())
 	st.mu.Lock()
 	kind := st.presets.addType
 	selected := st.presets.addPresetID
@@ -1534,6 +1539,7 @@ func renderProviderAddSheetBody(st *SettingsState, cliCandidates []providerListE
 }
 
 func renderProviderAddSheetFooter(st *SettingsState) {
+	st.bindUI(ui.Current())
 	st.mu.Lock()
 	kind := st.presets.addType
 	selected := st.presets.addPresetID

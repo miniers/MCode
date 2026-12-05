@@ -136,7 +136,7 @@ func TestTasksWindowPreservesListScrollAcrossDestinations(t *testing.T) {
 	tt := ui.NewTester(func() {
 		s.bindUIContext(ui.Current())
 		ui.Dynamic(func() {
-			s.track()
+			kanbanStateSignal(s).Get()
 			p := kanbanModalBodyProps{destination: ks.destination, viewMode: ks.viewMode, board: ks.board, visibleBoard: ks.board}
 			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderKanbanModalBody(s, ks, p) })
 		})

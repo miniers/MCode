@@ -400,7 +400,7 @@ func TestSettingsSectionCollapsed_MemoryAdvanced(t *testing.T) {
 	t.Cleanup(s.close)
 	st := NewSettingsState(settingsTestDir(t), nil, s)
 	tt := ui.NewTester(func() {
-		st.rev.bind(ui.Current())
+		st.bindUI(ui.Current())
 		renderPageNowledge(st)
 	}, 1000, 1600)
 	tt.Frame()

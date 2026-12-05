@@ -173,6 +173,10 @@ func gitPaneAreaSignal(s *chatState, area string) *ui.Signal[uint64] {
 }
 
 func publishGitPaneArea(ps *gitPaneState, area string) {
+	publishGitPaneAreaInContext(ps, area, nil)
+}
+
+func publishGitPaneAreaInContext(ps *gitPaneState, area string, ctx *ui.Context) {
 	if ps == nil || ps.owner == nil {
 		return
 	}
@@ -190,7 +194,7 @@ func publishGitPaneArea(ps *gitPaneState, area string) {
 		snapshot = gitPaneSnapshotLocked(ps)
 	}
 	ps.mu.Unlock()
-	postFileManagerUI(ps.owner, nil, func() {
+	postFileManagerUI(ps.owner, ctx, func() {
 		ps.mu.Lock()
 		latest := !ps.disposed && ps.viewSeq[area] == seq && ps.viewSig[area] == sig
 		ps.mu.Unlock()

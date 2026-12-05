@@ -1338,6 +1338,7 @@ func renderProviderBalancePanel(st *SettingsState, id string) {
 // 更新监控、版本信息、droid 认证方式与 Copilot 登录引导；pi 额外有长缓存与视觉模型两项。
 // locked 为真时写配置的控件一律禁用，只读展示照常渲染。
 func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool, locked bool) {
+	st.bindUI(ui.Current())
 	st.domainSignal(settingsDomainCfg).Get()
 	st.mu.Lock()
 	var provSetting ProviderSetting
@@ -1725,6 +1726,7 @@ func retryCustomEndpointsLoad(st *SettingsState) {
 
 // renderProvidersCard 渲染全部模型供应商单卡片折叠行列表；lib 用于在供应商行里展示各自的模型。
 func renderProvidersCard(st *SettingsState, lib *modelsLibraryView) {
+	st.bindUI(ui.Current())
 	settingsWindowMu.Lock()
 	var win *mygo.Window
 	if settingsWindow != nil && settingsWindow.state == st {
@@ -1926,6 +1928,7 @@ func cliProviderSheetSections(st *SettingsState, id string, lib *modelsLibraryVi
 			ID:    "sec-provider-account",
 			Title: locale.T("setExtAccounts"),
 			Render: func(st *SettingsState) {
+				st.bindUI(ui.Current())
 				renderSettingsSection("sec-provider-account", "", func() {
 					renderProviderAccountTab(st, id, view, locked)
 					if isCLIProviderID(id) {
@@ -1948,6 +1951,7 @@ func cliProviderSheetSections(st *SettingsState, id string, lib *modelsLibraryVi
 			ID:    "sec-provider-models",
 			Title: locale.T("setExtModelsTab"),
 			Render: func(st *SettingsState) {
+				st.bindUI(ui.Current())
 				renderSettingsSection("sec-provider-models", "", func() {
 					if routeAgent {
 						renderSettingRow("row-provider-magpie", locale.T("setExtMagpieIntegration"), func() {
@@ -2006,6 +2010,7 @@ func cliProviderSheetSections(st *SettingsState, id string, lib *modelsLibraryVi
 			ID:    "sec-provider-cli",
 			Title: locale.T("setExtCLI"),
 			Render: func(st *SettingsState) {
+				st.bindUI(ui.Current())
 				renderSettingsSection("sec-provider-cli", "", func() {
 					renderProviderAdvancedTab(st, id, view, locked)
 				})

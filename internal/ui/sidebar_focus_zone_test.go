@@ -20,6 +20,16 @@ func countExactSidebarText(tt *ui.Tester, exact string) int {
 	return n
 }
 
+func countExactSidebarLabel(tt *ui.Tester, exact string) int {
+	n := 0
+	for _, a := range tt.AccessAll() {
+		if a.Name == exact {
+			n++
+		}
+	}
+	return n
+}
+
 func buildSidebarFocusZoneFixture(t *testing.T, reduceMotion bool) (*ui.Tester, *chatState) {
 	t.Helper()
 	testenv.TempHome(t)
@@ -146,15 +156,15 @@ func TestSidebarFocusZoneDefaultAndDeduplication(t *testing.T) {
 
 	// 运行中会话不在聚焦区渲染（不带聚焦区项目标签），且各会话都不重复渲染。
 	for _, title := range []string{"甲待审批", "对话运行", "乙运行"} {
-		if n := countExactSidebarText(tt, "打开会话 "+title); n != 1 {
+		if n := countExactSidebarLabel(tt, "打开会话 "+title); n != 1 {
 			t.Fatalf("会话 %q 应仅渲染 1 次，不能重复: got %d", title, n)
 		}
 	}
-	if n := countText(tt, "项目甲"); n < 3 {
+	if n := countText(tt, "项目甲"); n < 2 {
 		t.Fatalf("项目甲名称应同时出现在聚焦区行内与项目标题行: got %d, texts=%q", n, tt.Texts())
 	}
-	if n := countText(tt, "项目乙"); n != 2 {
-		t.Fatalf("项目乙名称应仅出现在项目标题行与标签中，不应出现在聚焦区: got %d, texts=%q", n, tt.Texts())
+	if n := countText(tt, "项目乙"); n != 1 {
+		t.Fatalf("项目乙名称应仅出现在项目标题行，不应出现在聚焦区: got %d, texts=%q", n, tt.Texts())
 	}
 }
 
@@ -189,10 +199,10 @@ func TestSidebarFocusZoneFallbackModes(t *testing.T) {
 		if projBRunRow.Y <= projBHeader.Y {
 			t.Fatalf("搜索态应回到单一列表，「乙运行」应位于项目乙下方: header=%v, row=%v", projBHeader.Y, projBRunRow.Y)
 		}
-		if n := countExactSidebarText(tt, "打开会话 对话运行"); n != 1 {
+		if n := countExactSidebarLabel(tt, "打开会话 对话运行"); n != 1 {
 			t.Fatalf("搜索态不应重复渲染「对话运行」: got %d", n)
 		}
-		if n := countExactSidebarText(tt, "打开会话 乙运行"); n != 1 {
+		if n := countExactSidebarLabel(tt, "打开会话 乙运行"); n != 1 {
 			t.Fatalf("搜索态不应重复渲染「乙运行」: got %d", n)
 		}
 	})
@@ -234,9 +244,9 @@ func TestSidebarFocusZoneFallbackModes(t *testing.T) {
 		if _, ok := tt.Find("打开会话 甲空闲"); ok {
 			t.Fatalf("过滤运行中不应显示空闲会话: %q", tt.Texts())
 		}
-		if n := countExactSidebarText(tt, "打开会话 对话运行"); n != 1 || countExactSidebarText(tt, "打开会话 乙运行") != 1 {
+		if n := countExactSidebarLabel(tt, "打开会话 对话运行"); n != 1 || countExactSidebarLabel(tt, "打开会话 乙运行") != 1 {
 			t.Fatalf("过滤态不应重复渲染会话: chatRun=%d, bRun=%d",
-				countExactSidebarText(tt, "打开会话 对话运行"), countExactSidebarText(tt, "打开会话 乙运行"))
+				countExactSidebarLabel(tt, "打开会话 对话运行"), countExactSidebarLabel(tt, "打开会话 乙运行"))
 		}
 	})
 
@@ -255,7 +265,7 @@ func TestSidebarFocusZoneFallbackModes(t *testing.T) {
 			t.Fatalf("动态视图应显示时间分组「今天」: %q", tt.Texts())
 		}
 		for _, title := range []string{"甲待审批", "对话运行", "乙运行", "甲空闲"} {
-			if n := countExactSidebarText(tt, "打开会话 "+title); n != 1 {
+			if n := countExactSidebarLabel(tt, "打开会话 "+title); n != 1 {
 				t.Fatalf("动态视图下 %q 应只出现 1 次: got %d", title, n)
 			}
 		}
@@ -306,7 +316,7 @@ func TestSidebarFocusZoneHoverLatchAndSettle(t *testing.T) {
 		if held.Y >= chatsHeader.Y {
 			t.Fatalf("指针悬停时刚解除待处理的会话应留在聚焦区: held=%v, chatsHeader=%v", held.Y, chatsHeader.Y)
 		}
-		if n := countExactSidebarText(tt, "打开会话 甲待审批"); n != 1 {
+		if n := countExactSidebarLabel(tt, "打开会话 甲待审批"); n != 1 {
 			t.Fatalf("悬停冻结期间不应在下方重复: got %d", n)
 		}
 
@@ -327,7 +337,7 @@ func TestSidebarFocusZoneHoverLatchAndSettle(t *testing.T) {
 		if settled.Y <= projAHeader.Y {
 			t.Fatalf("指针离开后「甲待审批」应归位到项目甲下方: settled=%v, projA=%v", settled.Y, projAHeader.Y)
 		}
-		if n := countExactSidebarText(tt, "打开会话 甲待审批"); n != 1 {
+		if n := countExactSidebarLabel(tt, "打开会话 甲待审批"); n != 1 {
 			t.Fatalf("归位后不应重复渲染: got %d", n)
 		}
 	})
@@ -535,10 +545,10 @@ func TestSidebarRunningThreadStaysInProjectFolder(t *testing.T) {
 	if row.Y <= chatsHeader.Y || row.Y <= projBHeader.Y {
 		t.Fatalf("运行中会话应位于项目乙标题行下方而非聚焦区: row=%v, chats=%v, projB=%v", row.Y, chatsHeader.Y, projBHeader.Y)
 	}
-	if n := countExactSidebarText(tt, "打开会话 乙运行"); n != 1 {
+	if n := countExactSidebarLabel(tt, "打开会话 乙运行"); n != 1 {
 		t.Fatalf("运行中会话应只渲染 1 次: got %d", n)
 	}
-	if n := countText(tt, "项目乙"); n != 2 {
+	if n := countText(tt, "项目乙"); n != 1 {
 		t.Fatalf("运行中会话不应在聚焦区带项目名渲染: got %d, texts=%q", n, tt.Texts())
 	}
 

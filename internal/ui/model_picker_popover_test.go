@@ -138,9 +138,9 @@ func TestModelPicker_Flyout(t *testing.T) {
 	host := ui.NewTester(func() {
 		c := ui.Current()
 		entry.ctx = c
-		st.rev.bind(c)
+		st.bindUI(c)
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainProviders).Get()
 			anchor := renderModelPickerAddButton(st, &ps, "test-picker", "打开模型")
 			renderModelPickerPopover(st, &ps, "test-picker", anchor, items, "空", func(_ modelPickerItem, checked bool) {
 				selected = checked
@@ -279,9 +279,9 @@ func TestModelPickerPopoverScroll(t *testing.T) {
 	host := ui.NewTesterWith(func() {
 		c := ui.Current()
 		entry.ctx = c
-		st.rev.bind(c)
+		st.bindUI(c)
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainProviders).Get()
 			anchor := renderModelPickerAddButton(st, &ps, "scroll-picker", "打开模型")
 			renderModelPickerPopover(st, &ps, "scroll-picker", anchor, items, "空", func(_ modelPickerItem, _ bool) {}, modelPickerCustom{})
 		})

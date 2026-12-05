@@ -126,8 +126,7 @@ type SettingsState struct {
 	dataDir    string
 	lockedKeys map[string]bool
 	chat       *chatState
-	// rev 保留给未迁移的外围视图；设置页读点通过领域信号刷新。
-	rev            uiRev
+
 	signalsMu      sync.Mutex
 	domainSignals  map[settingsDomain]*ui.Signal[uint64]
 	domainVersions map[settingsDomain]uint64
@@ -671,11 +670,7 @@ func (s *SettingsState) setToast(msg string) {
 
 func (s *SettingsState) invalidate() {
 	s.publish(settingsAllDomains...)
-	s.rev.bump()
 }
-
-// track 保留未迁移设置页的旧修订号订阅。
-func (s *SettingsState) track() { s.rev.subscribe() }
 
 func (s *SettingsState) notifySettingsDependents() {
 	s.mu.Lock()

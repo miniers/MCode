@@ -30,9 +30,9 @@ func magpiePageWithFake(t *testing.T, fake *FakeClient, connected bool) (*ui.Tes
 	}
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(&catalogRefreshWatchClient{Client: &routeTestClient{FakeClient: fake}}))
 	tt := ui.NewTester(func() {
-		st.rev.bind(ui.Current())
+		st.bindUI(ui.Current())
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainShell).Get()
 			id, _ := settingsTreeSheetState(st)
 			switch id {
 			case "magpie-gateway":

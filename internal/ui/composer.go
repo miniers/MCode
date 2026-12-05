@@ -1703,6 +1703,7 @@ func renderComposer(s *chatState) {
 							})
 
 							textareaEl := textarea.Key("composer-textarea").
+								Label(locale.T("miscComposerCardLabel")).
 								Style(func() ui.Style {
 									_ = snapMemo.Get()
 									viewportHeight := c.Size().Get().Height

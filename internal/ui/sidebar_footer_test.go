@@ -215,12 +215,12 @@ func TestSidebarFooterUnified(t *testing.T) {
 				if !ok {
 					t.Fatalf("宽度 %d 缺少「添加项目」按钮: texts=%q", width, texts)
 				}
-				if countText(texts, "添加项目") < 2 || addBtn.Bounds.W <= ControlSM {
+				if countText(texts, "添加项目") < 1 || addBtn.Bounds.W <= ControlSM {
 					t.Fatalf("宽度 %d 左侧「添加项目」应保持带文字主按钮形态: bounds=%+v texts=%q", width, addBtn.Bounds, texts)
 				}
 
 				for _, label := range []string{"任务", "自动化", "设置"} {
-					if countText(texts, label) > 1 {
+					if countText(texts, label) > 0 {
 						t.Fatalf("宽度 %d 不应出现右侧文字按钮 %q: texts=%q", width, label, texts)
 					}
 				}
@@ -293,7 +293,7 @@ func TestSidebarFooterUnified(t *testing.T) {
 			waitFor(t, tt, func() bool { _, ok := tt.Find("3"); return ok })
 
 			texts := tt.Texts()
-			if countText(texts, "任务") > 1 {
+			if countText(texts, "任务") > 0 {
 				t.Fatalf("任务按钮与角标不应包含文字标签「任务」: texts=%q", texts)
 			}
 			if countText(texts, "3") < 1 {

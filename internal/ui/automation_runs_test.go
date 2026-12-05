@@ -229,12 +229,12 @@ func TestAutomationRunHistoryDetailsAndFilters(t *testing.T) {
 	tt := ui.NewTesterWith(func() {
 		s.bindUIContext(ui.Current())
 		ui.Effect(func() {
-			s.track()
+			kanbanStateSignal(s).Get()
 			s.applyWorkspaceUpdates()
 		})
 		ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			ui.Dynamic(func() {
-				s.track()
+				kanbanStateSignal(s).Get()
 				automationMu.Lock()
 				open := as.openRunID
 				reads := make(map[string]time.Time, len(as.runRead))
@@ -295,12 +295,12 @@ func TestAutomationRunHistorySummaryAndUnread(t *testing.T) {
 	tt := ui.NewTesterWith(func() {
 		s.bindUIContext(ui.Current())
 		ui.Effect(func() {
-			s.track()
+			kanbanStateSignal(s).Get()
 			s.applyWorkspaceUpdates()
 		})
 		ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			ui.Dynamic(func() {
-				s.track()
+				kanbanStateSignal(s).Get()
 				automationMu.Lock()
 				open := as.openRunID
 				reads := make(map[string]time.Time, len(as.runRead))

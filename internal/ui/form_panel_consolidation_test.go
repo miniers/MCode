@@ -55,8 +55,9 @@ func TestMemoryTabsAndPendingBadge(t *testing.T) {
 	st := getMemoryPanelState(s)
 	tt := ui.NewTester(func() {
 		s.bindUIContext(ui.Current())
+		viewSig := headerUint64Signal(&memoryPanelMu, &st.viewPub)
 		renderMemoryTabs(s, func() memoryPanelSnapshot {
-			s.track()
+			viewSig.Get()
 			return snapshotMemoryPanel(s)
 		})
 	}, 800, 200)
@@ -66,6 +67,7 @@ func TestMemoryTabsAndPendingBadge(t *testing.T) {
 	memoryPanelMu.Lock()
 	st.pendingCount = 17
 	memoryPanelMu.Unlock()
+	publishViewRevision(s, &memoryPanelMu, &st.viewPub)
 	s.invalidate()
 	tt.Frame()
 	if _, ok := tt.Find("17"); !ok {

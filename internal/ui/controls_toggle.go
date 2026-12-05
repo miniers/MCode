@@ -141,9 +141,6 @@ func switchControl(on *ui.Signal[bool], label string, extra ui.Style) ui.Element
 			ThemeTertiaryText()
 			track.Repaint()
 		})
-		if label != "" {
-			ui.Text(label)
-		}
 	})
 	return el
 }

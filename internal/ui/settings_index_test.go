@@ -690,7 +690,7 @@ func TestSettingsNav_SearchSwitchUsesLazyLoad(t *testing.T) {
 	st.mu.Unlock()
 
 	tt := ui.NewTester(func() {
-		st.rev.bind(ui.Current())
+		st.bindUI(ui.Current())
 		// 与设置面板真实布局一致：左导航、右详情，导航的切页请求下一帧由详情区执行。
 		ui.Row().Key("test-settings-split").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
 			ui.Column().Key("test-settings-nav").Style(ui.Style{Width: 300, Height: style.Fill}).Children(func() {

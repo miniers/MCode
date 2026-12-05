@@ -64,7 +64,7 @@ func TestSidebarStateGroupsRenderWithPagination(t *testing.T) {
 	if !ok {
 		t.Fatalf("项目 A 内应展示运行中会话，texts: %q", tt.Texts())
 	}
-	if n := countExactSidebarText(tt, "打开会话 A-运行中"); n != 1 {
+	if n := countExactSidebarLabel(tt, "打开会话 A-运行中"); n != 1 {
 		t.Fatalf("运行中会话应只渲染 1 次，got %d", n)
 	}
 	projAHeader, ok := tt.Find("收起项目 A")
@@ -116,19 +116,10 @@ func TestSidebarStateGroupsRenderWithPagination(t *testing.T) {
 	if hasText(tt, "加载更多") {
 		t.Fatalf("全部展开后不应再有「加载更多」")
 	}
-	countRow := func(label string) int {
-		n := 0
-		for _, txt := range tt.Texts() {
-			if txt == label {
-				n++
-			}
-		}
-		return n
-	}
-	if n := countRow("打开会话 A-待审批"); n != 1 {
+	if n := countExactSidebarLabel(tt, "打开会话 A-待审批"); n != 1 {
 		t.Fatalf("展开后 A-待审批应只出现 1 次，got %d", n)
 	}
-	if n := countRow("打开会话 A-运行中"); n != 1 {
+	if n := countExactSidebarLabel(tt, "打开会话 A-运行中"); n != 1 {
 		t.Fatalf("展开后 A-运行中应只出现 1 次，got %d", n)
 	}
 }
