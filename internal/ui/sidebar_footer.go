@@ -22,7 +22,7 @@ type sidebarFooterState struct {
 	addProjectOpen     *ui.Signal[bool]
 	chatAddProjectOpen bool
 	updateVisible      bool
-	updateOpen         bool
+	updateOpen         *ui.Signal[bool]
 	updateConfirm      appUpdateConfirmState
 	whatsNewOpen       *ui.Signal[bool]
 	whatsNewChecked    bool
@@ -30,6 +30,7 @@ type sidebarFooterState struct {
 	whatsNewSection    string
 
 	kanbanReviewCount int
+	kanbanReviewSig   *ui.Signal[int]
 	kanbanFetchedAt   time.Time
 	kanbanLoading     bool
 }
@@ -58,7 +59,34 @@ func getSidebarFooterState(s *chatState) *sidebarFooterState {
 			st.whatsNewOpen = ui.NewSignal(false)
 		}
 	}
+	if st.updateOpen == nil {
+		st.updateOpen = ui.NewSignal(false)
+	}
 	return st
+}
+
+func sidebarKanbanCountReader(s *chatState, fs *sidebarFooterState) func() int {
+	if _, ok := s.attentionClient(); ok {
+		sig := getAttentionInboxState(s).viewSignal()
+		sidebarKanbanAttentionCount(s)
+		return ui.NewMemo(func() int {
+			count := 0
+			for _, item := range sig.Get().items {
+				if strings.HasPrefix(item.Kind, "kanban_") {
+					count++
+				}
+			}
+			return count
+		}).Get
+	}
+	sidebarFooterMu.Lock()
+	if fs.kanbanReviewSig == nil {
+		fs.kanbanReviewSig = ui.NewSignal(fs.kanbanReviewCount)
+	}
+	sig := fs.kanbanReviewSig
+	sidebarFooterMu.Unlock()
+	refreshKanbanBadge(s)
+	return sig.Get
 }
 
 // renderUnreadDot 渲染 6x6 的强调色圆点；样式与侧边栏会话行的未读点一致，返回元素以便调用方继续定位。
@@ -74,17 +102,9 @@ func renderSidebarBottomBar(s *chatState) {
 	if s == nil {
 		return
 	}
-	if _, ok := sidebarKanbanAttentionCount(s); !ok {
-		refreshKanbanBadge(s)
-	}
-	readKanbanCount := func() int {
-		if count, ok := sidebarKanbanAttentionCountRead(s); ok {
-			return count
-		}
-		return sidebarKanbanReviewCount(s)
-	}
-
+	s.bindUIContext(ui.Current())
 	fs := getSidebarFooterState(s)
+	readKanbanCount := sidebarKanbanCountReader(s, fs)
 
 	ui.Row().Key("sidebar-bottom-bar").
 		Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
@@ -132,7 +152,6 @@ func renderSidebarBottomBar(s *chatState) {
 								},
 							})
 							ui.Show(func() bool {
-								s.track()
 								return readKanbanCount() > 0
 							}, func() {
 								ui.Row().Key("sidebar-kanban-review-dot").
@@ -143,10 +162,7 @@ func renderSidebarBottomBar(s *chatState) {
 
 										style.AnchorTopRight, style.AnchorCenter)}).
 									Children(func() {
-										rollingNumber(fmt.Sprintf("sidebar-kanban-count-%p", s), func() int {
-											s.track()
-											return readKanbanCount()
-										}).
+										rollingNumber(fmt.Sprintf("sidebar-kanban-count-%p", s), readKanbanCount).
 											Style(ui.Style{FontSize: sidebarFont(TypeMicro), FontWeight: 600, TextColor: ThemeOnAccent()})
 									})
 							})
@@ -181,15 +197,21 @@ func renderSidebarBottomBar(s *chatState) {
 						appPopoverAbove(settingsBtn, fs.whatsNewOpen, nil, func() {
 							renderUpdatePopover(s, st, locale.T("sideFooterUpdatedTo", "version", fs.whatsNewVersion), fs.whatsNewSection, nil)
 						})
-						ui.Dynamic(func() {
-							s.track()
+						updateStatus := ui.NewMemo(func() AppUpdateStatus {
+							_ = sidebarSettingsSignal(s).Get()
 							status, _ := latestUpdateStatus(s.client)
-							if status.Available {
-								renderUpdateCapsule(s, st, fs, status)
-							} else {
-								fs.updateOpen = false
+							return status
+						})
+						available := func() bool { return updateStatus.Get().Available }
+						ui.Watch(available, func(open, _ bool) {
+							if !open {
+								fs.updateOpen.Set(false)
+								fs.updateVisible = false
 							}
-							fs.updateVisible = status.Available
+						})
+						ui.Show(available, func() {
+							renderUpdateCapsule(s, st, fs, updateStatus)
+							fs.updateVisible = true
 						})
 					}
 				})
@@ -340,7 +362,16 @@ func refreshKanbanBadge(s *chatState) {
 		if err == nil {
 			st.kanbanReviewCount = sidebarAttentionCount(board)
 		}
+		sig := st.kanbanReviewSig
 		sidebarFooterMu.Unlock()
+		if sig != nil && err == nil {
+			postFileManagerUI(s, nil, func() {
+				sidebarFooterMu.Lock()
+				count := st.kanbanReviewCount
+				sidebarFooterMu.Unlock()
+				sig.Set(count)
+			})
+		}
 		s.invalidate()
 	}()
 }

@@ -225,7 +225,6 @@ func requestAppUpdateInstallFromPopover(s *chatState, st *SettingsState, install
 	}
 	fs := getSidebarFooterState(s)
 	sidebarFooterMu.Lock()
-	fs.updateOpen = false
 	fs.updateConfirm = appUpdateConfirmState{
 		open:      true,
 		counts:    counts,
@@ -233,6 +232,7 @@ func requestAppUpdateInstallFromPopover(s *chatState, st *SettingsState, install
 		installer: installer,
 	}
 	sidebarFooterMu.Unlock()
+	fs.updateOpen.Set(false)
 	s.invalidate()
 }
 

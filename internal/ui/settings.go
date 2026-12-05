@@ -73,6 +73,7 @@ func setChatSettings(s *chatState, st *SettingsState) {
 	settingsMu.Lock()
 	settingsList[s] = st
 	settingsMu.Unlock()
+	bumpSidebarSettingsSignal(s)
 	publishHeaderSettings(s)
 }
 
@@ -379,6 +380,8 @@ func (s *SettingsState) handleConfigChanged() {
 	chat := s.chat
 	if chat != nil {
 		chat.invalidateConfigCache()
+		// 后台更新检查也复用配置通知；草稿待保存时仍需刷新版本胶囊。
+		bumpSidebarSettingsSignal(chat)
 	}
 	s.refreshFromDisk()
 	s.cfgMu.Lock()
@@ -672,7 +675,7 @@ func (s *SettingsState) invalidate() {
 }
 
 // track 保留未迁移设置页的旧修订号订阅。
-func (s *SettingsState) track() { s.rev.track() }
+func (s *SettingsState) track() { s.rev.subscribe() }
 
 func (s *SettingsState) notifySettingsDependents() {
 	s.mu.Lock()

@@ -26,6 +26,7 @@ const magpieBuiltinAgent = "mcode"
 var magpieMatrixAgents = []string{magpieBuiltinAgent, "claude", "codex", "pi"}
 
 func magpieInstalledAgents(st *SettingsState) []string {
+	st.domainSignal(settingsDomainCfg).Get()
 	st.mu.Lock()
 	cfg := st.cfg
 	providerRows := make(map[string]ProviderSetting, len(st.providerRows.settings))
@@ -409,7 +410,7 @@ func renderMagpieModelMatrix(st *SettingsState) {
 			renderProviderModelSearchBox(st, "magpie-matrix", querySig)
 		})
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainProviders).Get()
 			q := querySig.Get()
 			curAgents := magpieInstalledAgents(st)
 			for _, agent := range curAgents {

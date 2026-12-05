@@ -99,7 +99,7 @@ func (st *SettingsState) refreshModels() {
 	st.modelsRefreshDone = false
 	st.modelsRefreshErr = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 	seq := chat.nextProviderCatalogRequest()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), modelsRefreshTimeout)
@@ -117,7 +117,7 @@ func (st *SettingsState) refreshModels() {
 			st.toastMessage = locale.T("setExtModelsRefreshedToast")
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -171,6 +171,7 @@ func (ps *modelsPageState) syncSettings(st *SettingsState) {
 	}
 	st.cfgMu.Unlock()
 	st.mu.Unlock()
+	st.publish(settingsDomainCfg)
 }
 
 // changePin 将收藏读写放到后台；不同模型的结果合并，旧列表快照不能覆盖较新的操作。
@@ -595,7 +596,7 @@ func renderAddModelPin(st *SettingsState) {
 		} else {
 			ps.openPopoverKey = key
 		}
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	})
 	btn.Children(func() {
 		ui.Text(locale.T("setExtAddPinBtn")).Style(func() ui.Style {
@@ -603,7 +604,8 @@ func renderAddModelPin(st *SettingsState) {
 		})
 	})
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		curLib := modelsPageLibrary(st)
 		curPS, curClient := curLib.ps, curLib.client
 		st.mu.Lock()
@@ -650,7 +652,8 @@ func renderPinnedModels(st *SettingsState) {
 	dragDySig := ui.NewSignal(float32(0))
 
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		lib := modelsPageLibrary(st)
 		ps, client, providers := lib.ps, lib.client, lib.providers
 		st.mu.Lock()
@@ -675,7 +678,7 @@ func renderPinnedModels(st *SettingsState) {
 						ps.loaded = false
 						ps.loadErr = ""
 						ps.catalogErr = ""
-						st.invalidate()
+						st.publish(settingsDomainProviders)
 					})
 				}
 				if ps.opErr != "" {
@@ -846,7 +849,7 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 						ps.dragFrom, ps.dragDy = -1, 0
 						dragFromSig.Set(-1)
 						dragDySig.Set(0)
-						st.invalidate()
+						st.publish(settingsDomainProviders)
 					}
 				}
 			})
@@ -883,7 +886,7 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 
 			popOpen := ui.NewSignal(ps.openPopoverKey == pinKey)
 			ui.Watch(func() bool {
-				st.track()
+				st.domainSignal(settingsDomainProviders).Get()
 				return ps.openPopoverKey == pinKey
 			}, func(v, _ bool) {
 				popOpen.Set(v)
@@ -903,7 +906,7 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 						ui.Row().Key("pin-name-" + pinKey).Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
 							ui.Text(modelName).Tooltip(pin.ModelID).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
 							ui.Show(func() bool {
-								st.track()
+								st.domainSignal(settingsDomainProviders).Get()
 								_, ok := magpieModelSource(st, pin.Provider, pin.ModelID)
 								return ok
 							}, func() {
@@ -1010,7 +1013,7 @@ func renderProviderModelSearchBox(st *SettingsState, id string, query *ui.Signal
 				ClearLabel:  "clear-provider-models-search-" + id,
 				Grow:        true,
 				OnChange: func(string) {
-					st.invalidate()
+					st.publish(settingsDomainProviders)
 				},
 			})
 		})
@@ -1262,7 +1265,7 @@ func renderProviderModelRowExt(st *SettingsState, ps *modelsPageState, client Cl
 						if extras.beforeAdd != nil {
 							if err := extras.beforeAdd(); err != nil {
 								ps.opErr = locale.T("setExtModelAddErr", "err", err.Error())
-								st.invalidate()
+								st.publish(settingsDomainProviders)
 								return
 							}
 						}

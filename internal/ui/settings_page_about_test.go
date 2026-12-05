@@ -380,6 +380,7 @@ func TestSidebarUpdateCapsule(t *testing.T) {
 	}
 	fc.latest.Available = true
 	fc.latest.Latest = "9.9.9"
+	bumpSidebarSettingsSignal(chat)
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
 	if _, ok := tt.Find("有新版本 9.9.9"); !ok {

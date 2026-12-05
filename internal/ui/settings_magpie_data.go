@@ -16,12 +16,13 @@ func refreshMagpieGatewaySnapshots(st *SettingsState, client Client) {
 	for _, agent := range magpieMatrixAgents {
 		st.reloadAgentMagpie(agent)
 	}
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 	refreshCatalogAfterPiMagpieSave(st, client)
 	st.refreshModels()
 }
 
 func magpieGateways(st *SettingsState) (gateways []CustomEndpoint, loaded bool) {
+	st.domainSignal(settingsDomainProviders).Get()
 	st.mu.Lock()
 	loaded = st.endpoints.loaded && !st.endpoints.loading && st.endpoints.err == ""
 	loading := st.endpoints.loading
@@ -96,6 +97,7 @@ func magpieNavStatus(st *SettingsState) (string, bool) {
 }
 
 func magpieModelSource(st *SettingsState, agent, modelID string) (endpointID string, ok bool) {
+	st.domainSignal(settingsDomainProviders).Get()
 	endpoints, loading, loaded, errText, _ := magpieEndpointsFor(st, agent)
 	if !loaded {
 		if !loading && errText == "" {
@@ -117,6 +119,7 @@ func magpieModelSource(st *SettingsState, agent, modelID string) (endpointID str
 }
 
 func magpiePersonaCount(st *SettingsState) (n int, known bool) {
+	st.domainSignal(settingsDomainProviders).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	for _, ep := range st.endpoints.endpoints {
@@ -185,7 +188,7 @@ func renderMagpieGatewayListRow(st *SettingsState, gw CustomEndpoint, onOpen fun
 	}
 	row.Children(func() {
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainProviders).Get()
 			endpoints, _, _, _, _ := magpieEndpointsFor(st, "pi")
 			status := magpieGatewayStatusOf(gw, endpoints)
 			pill := status
@@ -218,7 +221,7 @@ func renderMagpieGatewayListRow(st *SettingsState, gw CustomEndpoint, onOpen fun
 
 func renderMagpieGatewaySheetBody(st *SettingsState, gatewayID string) {
 	ui.Watch(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
 		finished := st.magpieHub.sheetSaving && !st.endpoints.saving && !st.endpoints.editing
 		if finished || (!st.endpoints.saving && st.endpoints.editErr != "") {
@@ -275,18 +278,18 @@ func renderMagpieGatewaySheetBody(st *SettingsState, gatewayID string) {
 				ui.Row().Key("magpie-sheet-operations").Style(ui.Style{Gap: settingsCompactPadX}).Children(func() {
 					refreshLabel := locale.T("setExtRefresh")
 					isBusy := func() bool {
-						st.track()
+						st.domainSignal(settingsDomainProviders).Get()
 						_, busy, _ := gatewayByID()
 						return busy
 					}
 					refresh := ui.ButtonBase().Key("magpie-sheet-refresh").Label(refreshLabel).Disabled(isBusy)
 					refresh.OnClick(func() {
 						st.refreshPiMagpieEndpoints()
-						st.invalidate()
+						st.publish(settingsDomainProviders)
 					})
 					refresh.Children(func() { ui.Text(refreshLabel) })
 					delLabel := func() string {
-						st.track()
+						st.domainSignal(settingsDomainProviders).Get()
 						_, _, confirm := gatewayByID()
 						if confirm {
 							return locale.T("setExtConfirmDelete")
@@ -303,7 +306,7 @@ func renderMagpieGatewaySheetBody(st *SettingsState, gatewayID string) {
 							st.mu.Lock()
 							st.endpoints.deleteConfirmID = gatewayID
 							st.mu.Unlock()
-							st.invalidate()
+							st.publish(settingsDomainProviders)
 						}
 					})
 					del.Children(func() { ui.Text(delLabel) })
@@ -338,7 +341,7 @@ func renderMagpiePersonasSheetBody(st *SettingsState) {
 	}
 	if len(gateways) > 1 {
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainProviders).Get()
 			st.mu.Lock()
 			curID := st.endpoints.editID
 			st.mu.Unlock()
@@ -364,7 +367,7 @@ func renderMagpiePersonasSheetBody(st *SettingsState) {
 						st.endpoints.editErr = locale.T("setExtMagpieSaveOrCancelFirst")
 					}
 					st.mu.Unlock()
-					st.invalidate()
+					st.publish(settingsDomainProviders)
 				})
 				btn.Children(func() { ui.Text(gw.Name) })
 			}

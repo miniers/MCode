@@ -27,6 +27,8 @@ var onboardingStates = struct {
 }{states: make(map[*chatState]*onboardingUI)}
 var onboardingComplete = CompleteOnboarding
 
+func (s *chatState) publishOnboarding() { s.publishRevision(&s.onboardingPub) }
+
 // onboardingState 处理新手引导中的对应流程。
 func onboardingState(s *chatState) *onboardingUI {
 	onboardingStates.Lock()
@@ -61,6 +63,7 @@ func closeOnboarding(s *chatState, complete bool) {
 			u.mu.Lock()
 			u.saveError = locale.T("miscOnboardingSaveErr")
 			u.mu.Unlock()
+			s.publishOnboarding()
 			s.invalidate()
 			return
 		}
@@ -72,6 +75,7 @@ func closeOnboarding(s *chatState, complete bool) {
 	onboardingStates.Lock()
 	delete(onboardingStates.states, s)
 	onboardingStates.Unlock()
+	s.publishOnboarding()
 	s.invalidate()
 }
 
@@ -91,14 +95,19 @@ func refreshOnboarding(s *chatState) {
 	u.probing = true
 	u.lastRefresh = time.Now()
 	u.mu.Unlock()
+	s.publishOnboarding()
 	go func() {
 		node, npm := probeOnboardingPrerequisites()
 		u.mu.Lock()
-		if u.generation == generation {
+		current := u.generation == generation
+		if current {
 			u.nodeOK, u.npmOK, u.probing = node, npm, false
 		}
 		u.mu.Unlock()
-		s.invalidate()
+		if current {
+			s.publishOnboarding()
+			s.invalidate()
+		}
 	}()
 	s.invalidate()
 }
@@ -113,12 +122,14 @@ func onboardingSuspend(s *chatState, page string, gateway bool) {
 	u.mu.Lock()
 	u.suspendedForSettings = true
 	u.mu.Unlock()
+	s.publishOnboarding()
 	openSettingsWindow(s, page)
 	st = currentSettingsWindowState()
 	if st == nil {
 		u.mu.Lock()
 		u.suspendedForSettings = false
 		u.mu.Unlock()
+		s.publishOnboarding()
 		return
 	}
 	if gateway && st != nil {
@@ -224,9 +235,11 @@ func onboardingStatusTone(status providerRowStatus, missing bool) Tone {
 
 // onboardingProviderRow 处理新手引导中的对应流程。
 func onboardingProviderRow(s *chatState, readSettings func() *SettingsState, id string, index int) {
+	onboardingSig := s.revisionSignal(&s.onboardingPub)
 	row := ui.Column().Key("onboarding-provider-" + id).
 		Style(onboardingEntryStyle(ui.Style{Width: style.Fill, Gap: Space1, Padding: style.Pad(Space3), Radius: RadiusMD, Background: ThemeSurfaceCard()}, index))
 	readRow := func() (*SettingsState, providerRowStatus, bool, bool, bool, bool, bool, bool, string) {
+		_ = onboardingSig.Get()
 		st := readSettings()
 		status := onboardingProviderStatus(st, id)
 		isChecking := status.Summary == locale.T("miscOnboardingChecking") || status.Summary == locale.T("setExtChecking")
@@ -345,24 +358,24 @@ func renderOnboardingDialog(s *chatState) {
 	if s == nil {
 		return
 	}
+	s.bindUIContext(ui.Current())
+	onboardingSig := s.revisionSignal(&s.onboardingPub)
+	settingsSig := sidebarSettingsSignal(s)
 	readSettings := func() *SettingsState {
-		s.track()
-		st := getChatSettings(s)
-		if st != nil {
-			st.track()
-		}
-		return st
+		_ = settingsSig.Get()
+		return getChatSettings(s)
 	}
-	openSig := ui.NewSignal(onboardingResume(s, readSettings()))
-	ui.Watch(func() bool {
-		return onboardingResume(s, readSettings())
-	}, func(on, _ bool) {
+	openSig := ui.NewSignal(onboardingResume(s, getChatSettings(s)))
+	ui.Watch(func() [2]uint64 {
+		return [2]uint64{onboardingSig.Get(), settingsSig.Get()}
+	}, func(_, _ [2]uint64) {
+		on := onboardingResume(s, getChatSettings(s))
 		if openSig.Peek() != on {
 			openSig.Set(on)
 		}
 	})
 	ui.Watch(openSig.Get, func(on, prev bool) {
-		if prev && !on && onboardingResume(s, readSettings()) {
+		if prev && !on && onboardingResume(s, getChatSettings(s)) {
 			closeOnboarding(s, true)
 		}
 	})
@@ -427,20 +440,14 @@ func renderOnboardingDialog(s *chatState) {
 						})
 					})
 				})
-				ui.Show(func() bool {
-					s.track()
+				saveError := ui.NewMemo(func() string {
+					_ = onboardingSig.Get()
 					u.mu.Lock()
-					hasErr := u.saveError != ""
-					u.mu.Unlock()
-					return hasErr
-				}, func() {
-					ui.Text(func() string {
-						s.track()
-						u.mu.Lock()
-						saveError := u.saveError
-						u.mu.Unlock()
-						return saveError
-					}).Style(ui.Style{Padding: style.Pad(0, Space5, Space2, Space5), FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+					defer u.mu.Unlock()
+					return u.saveError
+				})
+				ui.Show(func() bool { return saveError.Get() != "" }, func() {
+					ui.Text(saveError.Get).Style(ui.Style{Padding: style.Pad(0, Space5, Space2, Space5), FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
 				})
 				ui.Row().Key("onboarding-footer").Style(ui.Style{Width: style.Fill, Gap: Space2, Padding: style.Pad(Space3, Space5, Space5, Space5), Align: style.Center}).Children(func() {
 					ui.Box().Style(ui.Style{Grow: 1})

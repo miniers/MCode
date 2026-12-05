@@ -167,13 +167,19 @@ func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 		attnOpen = st.openSignal()
 	}
 
+	selectionSig := s.selectionSignal()
+	catalogSig := s.catalogSignal()
+	beesSig := sidebarBeesSignal(s)
+	selected := ui.NewMemo(func() bool {
+		_ = selectionSig.Get()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.selectedThreadID == threadID
+	})
+
 	label := stewardLabel(nickname)
 	row := ui.Row().Key("sidebar-steward").
 		Style(func() ui.Style {
-			_ = stewardStateSignal(s).Get()
-			s.mu.Lock()
-			isSelected := s.selectedThreadID == threadID
-			s.mu.Unlock()
 			rs := ui.Style{
 				MinHeight: style.Px(HeightThreadRow),
 				Padding:   style.Pad(Space1, ListInset, Space1, ListInset),
@@ -182,7 +188,7 @@ func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 				Align:     style.Center,
 				Radius:    RowCornerRadius,
 			}
-			if isSelected || attnOpen.Get() {
+			if selected.Get() || attnOpen.Get() {
 				rs.Background = ThemeSelected()
 			} else {
 				rs.Hover = &ui.Style{Background: ThemeHover()}
@@ -213,11 +219,9 @@ func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 			Style(ui.Style{FontSize: sidebarFont(FontSizeThreadTitle), TextColor: ThemePrimaryText().Alpha(0.92), Grow: 1, MaxLines: 1})
 		// 未读点与普通会话行同款：总管回复完而用户没看时能一眼看出来（可与待处理徽标共存）。
 		ui.Show(func() bool {
-			_ = stewardStateSignal(s).Get()
-			s.mu.Lock()
-			isSelected := s.selectedThreadID == threadID
-			s.mu.Unlock()
-			return !isSelected && s.stewardThreadUnread(threadID)
+			_ = catalogSig.Get()
+			_ = beesSig.Get()
+			return !selected.Get() && s.stewardThreadUnread(threadID)
 		}, func() {
 			StatusDot("unread-dot-"+threadID, StatusIdle, locale.T("sideStewardUnreadMsg")).
 				Style(ui.Style{Background: ThemeAccent(), Margin: style.Pad(

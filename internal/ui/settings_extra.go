@@ -176,7 +176,7 @@ func (s *SettingsState) loadAgentConf(projectDir string) {
 	s.agentConfWriteErr = ""
 	dataDir := s.dataDir
 	s.mu.Unlock()
-	s.invalidate()
+	s.publish(settingsDomainSkills)
 
 	go func() {
 		home, _ := os.UserHomeDir()
@@ -249,7 +249,7 @@ func (s *SettingsState) loadAgentConf(projectDir string) {
 		}
 		s.mu.Unlock()
 
-		s.invalidate()
+		s.publish(settingsDomainSkills)
 		if reload {
 			s.loadAgentConf(reloadDir)
 		}
@@ -290,7 +290,7 @@ func (s *SettingsState) loadProjectAgentConf(projectDir string) {
 	entry.err = ""
 	dataDir := s.dataDir
 	s.mu.Unlock()
-	s.invalidate()
+	s.publish(settingsDomainSkills)
 
 	go func() {
 		home, _ := os.UserHomeDir()
@@ -344,7 +344,7 @@ func (s *SettingsState) loadProjectAgentConf(projectDir string) {
 		entry.reload = false
 		s.mu.Unlock()
 
-		s.invalidate()
+		s.publish(settingsDomainSkills)
 		if needReload {
 			s.loadProjectAgentConf(projectDir)
 		}
@@ -562,7 +562,7 @@ func renderExtensionsScopeSelect(st *SettingsState, key, currentFilter string, l
 			st.extensionsScopeFilter = next
 			st.extensionsJumpHighlightProjectID = ""
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainSkills)
 		}
 	})
 }
@@ -584,7 +584,7 @@ func jumpProjectSkillsToExtensions(st *SettingsState) {
 		st.extensionsJumpHighlightProjectID = ""
 	}
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainSkills)
 }
 
 func clearExtensionsJumpHighlight(st *SettingsState, projectID string, seq uint64) {
@@ -671,7 +671,7 @@ func (s *SettingsState) setAgentConfWriteErr(msg string) {
 	s.mu.Lock()
 	s.agentConfWriteErr = msg
 	s.mu.Unlock()
-	s.invalidate()
+	s.publish(settingsDomainSkills)
 }
 
 // renderBadge 渲染小号圆角浅底标签
@@ -706,7 +706,7 @@ func renderGlobalShortcutControl(st *SettingsState) {
 			}
 			sig := ui.NewSignal(initText)
 			ui.Watch(func() string {
-				st.track()
+				st.domainSignal(settingsDomainSave).Get()
 				st.cfgMu.Lock()
 				v := *draft
 				st.cfgMu.Unlock()
@@ -721,7 +721,8 @@ func renderGlobalShortcutControl(st *SettingsState) {
 				Placeholder: globalShortcutPlaceholder(),
 				Width:       settingsTextFieldWidth,
 				Disabled: func() bool {
-					st.track()
+					st.domainSignal(settingsDomainSave).Get()
+					st.domainSignal(settingsDomainCfg).Get()
 					st.cfgMu.Lock()
 					off := !st.cfg.Shortcuts.GlobalShortcutEnabled
 					st.cfgMu.Unlock()
@@ -807,7 +808,7 @@ func renderShortcutResetAll(st *SettingsState) {
 		st.mu.Lock()
 		st.shortcutResetConfirmOpen = true
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainSave)
 	})
 	resetAll.Children(func() {
 		ui.Text(resetAllLabel).
@@ -836,7 +837,7 @@ func renderShortcutTable(st *SettingsState, hint string) {
 	}
 
 	readConfirmOpen := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainSave).Get()
 		st.mu.Lock()
 		open := st.shortcutResetConfirmOpen
 		st.mu.Unlock()
@@ -866,7 +867,7 @@ func renderShortcutTable(st *SettingsState, hint string) {
 			st.mu.Lock()
 			st.shortcutResetConfirmOpen = false
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainSave)
 		},
 	})
 }
@@ -889,7 +890,7 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 	shortcutDraftsMu.Unlock()
 	sig := ui.NewSignal(initVal)
 	ui.Watch(func() string {
-		st.track()
+		st.domainSignal(settingsDomainSave).Get()
 		shortcutDraftsMu.Lock()
 		v := *draft
 		shortcutDraftsMu.Unlock()
@@ -928,7 +929,8 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 					renderShortcutKeysBadge(sc)
 
 					ui.Show(func() bool {
-						st.track()
+						st.domainSignal(settingsDomainSave).Get()
+						st.domainSignal(settingsDomainCfg).Get()
 						st.cfgMu.Lock()
 						hasOverride := strings.TrimSpace(st.cfg.Shortcuts.ShortcutOverrides[sc.id]) != ""
 						st.cfgMu.Unlock()
@@ -957,7 +959,7 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 				})
 
 			ui.Dynamic(func() {
-				st.track()
+				st.domainSignal(settingsDomainSave).Get()
 				if msg := shortcutOverrideError(sig.Get()); msg != "" {
 					ui.Text(msg).
 						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
@@ -1022,7 +1024,7 @@ func (st *SettingsState) setGlobalShortcutDraft(text string) {
 	if changed {
 		st.noteTextEdit()
 	}
-	st.invalidate()
+	st.publish(settingsDomainSave, settingsDomainCfg)
 }
 
 // shortcutOverrideError 返回输入文本的提示：解析失败或属于系统保留组合时给出原因，
@@ -1064,7 +1066,7 @@ func (st *SettingsState) noteShortcutDraftEdit(id string) {
 	st.shortcutSaveDue = time.Now().Add(settingsShortcutSaveDebounce)
 	st.mu.Unlock()
 
-	time.AfterFunc(settingsShortcutSaveDebounce+settingsTextSaveGrace, st.invalidate)
+	time.AfterFunc(settingsShortcutSaveDebounce+settingsTextSaveGrace, func() { st.publish(settingsDomainSave) })
 }
 
 // trackShortcutDraftFocus 记录输入框的焦点状态，返回是否刚刚失焦（获得过焦点后失去）。
@@ -1150,7 +1152,7 @@ func (st *SettingsState) flushShortcutDrafts(force bool) bool {
 	}
 	st.mu.Unlock()
 	setShortcutOverrides(next)
-	st.invalidate()
+	st.publish(settingsDomainSave, settingsDomainCfg)
 	return true
 }
 
@@ -1185,7 +1187,7 @@ func (st *SettingsState) applyShortcutOverride(id string, text string) {
 	})
 
 	setShortcutOverrides(next)
-	st.invalidate()
+	st.publish(settingsDomainSave, settingsDomainCfg)
 }
 
 // resetShortcutOverrides 清空全部快捷键覆盖并立即生效、持久化。
@@ -1199,5 +1201,5 @@ func (st *SettingsState) resetShortcutOverrides() {
 		cfg.Shortcuts.ShortcutOverrides = nil
 	})
 	setShortcutOverrides(nil)
-	st.invalidate()
+	st.publish(settingsDomainSave, settingsDomainCfg)
 }

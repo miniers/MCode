@@ -303,6 +303,9 @@ type chatState struct {
 	timelinePub      snapPub[timelineSnapshot]
 	composerInputPub snapPub[composerInputSnapshot]
 	sidebarLayoutPub snapPub[sidebarLayoutSnapshot]
+	rootActionsPub   snapPub[uint64]
+	onboardingPub    snapPub[uint64]
+	lastBulkPub      snapPub[*lastBulkInfo]
 
 	projects              []Project
 	projectPathsChecked   map[string]string
@@ -943,8 +946,39 @@ func (s *chatState) invalidate() {
 	invalidateGitPRWindow(s)
 }
 
-// track 订阅界面修订号；只在 ui.Dynamic/Style/Text 等响应式函数内调用。
-func (s *chatState) track() { s.rev.track() }
+// track 保留尚未迁移的视图对旧修订号的订阅。
+func (s *chatState) track() { s.rev.subscribe() }
+
+func (s *chatState) revisionSignal(p *snapPub[uint64]) *ui.Signal[uint64] {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p.sig == nil {
+		*p = newComparableSnapPub(uint64(0))
+	}
+	return p.sig
+}
+
+func (s *chatState) publishRevision(p *snapPub[uint64]) {
+	s.mu.Lock()
+	if p.sig == nil {
+		s.mu.Unlock()
+		return
+	}
+	seq := p.nextLocked()
+	s.mu.Unlock()
+	p.post(s, seq, seq)
+}
+
+func (s *chatState) publishRootActions() { s.publishRevision(&s.rootActionsPub) }
+
+func (s *chatState) publishRootToast() {
+	s.mu.Lock()
+	pending := s.toastMessage != ""
+	s.mu.Unlock()
+	if pending {
+		s.publishRootActions()
+	}
+}
 
 // bindUIContext 首次进入 Build Pass（或子窗口绑定）时登记用于投递刷新的窗口上下文。
 // 允许在持有 s.mu 时调用。
@@ -958,6 +992,7 @@ func (s *chatState) enqueueAction(id string, index int) {
 	s.mu.Lock()
 	s.pendingActions = append(s.pendingActions, pendingMenuAction{id: id, index: index})
 	s.mu.Unlock()
+	s.publishRootActions()
 	s.invalidate()
 }
 
@@ -979,6 +1014,7 @@ func (s *chatState) setToast(msg string) {
 	owner.mu.Lock()
 	owner.toastMessage = msg
 	owner.mu.Unlock()
+	owner.publishRootActions()
 	owner.invalidate()
 }
 
@@ -2572,6 +2608,7 @@ func (s *chatState) sendMessage(text string) {
 			s.mu.Lock()
 			s.finishOutgoingMessageLocked(tid, text, localIDs, false, err, locale.T("cmpErrSendMessage"))
 			s.mu.Unlock()
+			s.publishRootToast()
 			s.publishComposerInput()
 			s.publishTimeline()
 			s.publishCatalog()
@@ -2583,6 +2620,7 @@ func (s *chatState) sendMessage(text string) {
 			s.mu.Lock()
 			s.finishOutgoingMessageLocked(tid, text, localIDs, false, err, locale.T("cmpErrSendMessage"))
 			s.mu.Unlock()
+			s.publishRootToast()
 			s.publishComposerInput()
 			s.publishTimeline()
 			s.publishCatalog()
@@ -2611,6 +2649,8 @@ func (s *chatState) sendMessage(text string) {
 		if err == nil {
 			// 发送成功后草稿已清空，后台补一次落盘（内部自行加锁）。
 			s.persistDraftsAsync()
+		} else {
+			s.publishRootToast()
 		}
 		s.publishComposerInput()
 		s.publishTimeline()
@@ -2802,6 +2842,7 @@ func (s *chatState) sendTextOnly(text string) {
 			s.toastMessage = locale.T("cmpErrSendMessageWithErr", "err", err.Error())
 		}
 		s.mu.Unlock()
+		s.publishRootToast()
 		s.publishComposerInput()
 		s.publishTimeline()
 		s.publishCatalog()
@@ -2992,6 +3033,7 @@ func (s *chatState) respondApproval(a Approval, optionID string) {
 			}
 		}
 		s.mu.Unlock()
+		s.publishRootToast()
 		s.publishTimeline()
 		s.invalidate()
 	}()
@@ -3047,6 +3089,7 @@ func (s *chatState) respondAnswers(a Approval, optionID string, answers map[stri
 			s.recordAnsweredQuestion(a, answers, skip)
 		}
 		s.mu.Unlock()
+		s.publishRootToast()
 		s.publishTimeline()
 		s.invalidate()
 	}()
@@ -3233,6 +3276,7 @@ func (s *chatState) stopCurrent(tryRecall bool) {
 			s.interrupted[tid] = true
 		}
 		s.mu.Unlock()
+		s.publishRootToast()
 		s.publishComposerInput()
 		s.publishTimeline()
 		s.publishCatalog()
@@ -3458,6 +3502,8 @@ func (s *chatState) steerMessage(text string) {
 		if err == nil {
 			// 发送成功后草稿已清空，后台补一次落盘（内部自行加锁）。
 			s.persistDraftsAsync()
+		} else {
+			s.publishRootToast()
 		}
 		s.publishComposerInput()
 		s.publishTimeline()
@@ -3495,6 +3541,8 @@ func (s *chatState) enqueueMessage(text string) {
 		if err == nil {
 			// 入队成功后草稿已清空，后台补一次落盘（内部自行加锁）。
 			s.persistDraftsAsync()
+		} else {
+			s.publishRootToast()
 		}
 		s.publishComposerInput()
 		s.publishTimeline()
@@ -3537,6 +3585,8 @@ func (s *chatState) injectMessage(text string) {
 		if err == nil {
 			// 发送成功后草稿已清空，后台补一次落盘（内部自行加锁）。
 			s.persistDraftsAsync()
+		} else {
+			s.publishRootToast()
 		}
 		s.publishComposerInput()
 		s.publishTimeline()
@@ -3572,6 +3622,7 @@ func (s *chatState) beginEditQueued(followUpID string) {
 	editor, supportsAttachments := s.client.(queueAttachmentEditor)
 	if target.AttachmentCount > 0 && !supportsAttachments {
 		s.toastMessage = locale.T("cmpErrQueueEditAttachUnsupported")
+		post = s.publishRootToast
 		s.invalidate()
 		return
 	}
@@ -3613,6 +3664,7 @@ func (s *chatState) beginEditQueued(followUpID string) {
 				}
 			}
 			s.mu.Unlock()
+			s.publishRootToast()
 			s.publishComposerInput()
 			s.publishComposerQueueExpand()
 			s.publishComposerExternal()
@@ -3669,6 +3721,7 @@ func (s *chatState) saveQueuedEdit(text string) {
 	if !ok {
 		s.toastMessage = locale.T("cmpErrQueueEditUnsupported")
 		s.mu.Unlock()
+		s.publishRootToast()
 		s.invalidate()
 		return
 	}
@@ -3676,6 +3729,7 @@ func (s *chatState) saveQueuedEdit(text string) {
 	if len(s.attachments) > 0 && !supportsAttachments {
 		s.toastMessage = locale.T("cmpErrQueueSaveAttachUnsupported")
 		s.mu.Unlock()
+		s.publishRootToast()
 		s.invalidate()
 		return
 	}
@@ -3720,6 +3774,7 @@ func (s *chatState) saveQueuedEdit(text string) {
 			s.toastMessage = locale.T("cmpErrQueueSaveFailed", "err", err.Error())
 		}
 		s.mu.Unlock()
+		s.publishRootToast()
 		s.publishComposerInput()
 		s.publishComposerQueueExpand()
 		s.publishComposerExternal()
@@ -3980,6 +4035,7 @@ func (s *chatState) continueLastTurn() {
 			}
 		}
 		s.mu.Unlock()
+		s.publishRootToast()
 		s.publishComposerInput()
 		s.publishTimeline()
 		s.publishCatalog()

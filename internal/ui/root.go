@@ -82,15 +82,16 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 		state.init()
 
 		winSize := c.Size()
+		layoutSig := state.sidebarLayoutSignal()
 		sidebarCollapsedSig := ui.NewMemo(func() bool {
-			state.track()
+			_ = layoutSig.Get()
 			state.mu.Lock()
 			v := state.sidebarCollapsed
 			state.mu.Unlock()
 			return v
 		})
 		sidebarWidthSig := ui.NewMemo(func() float32 {
-			state.track()
+			_ = layoutSig.Get()
 			winW := winSize.Get().Width
 			state.mu.Lock()
 			w := clampSidebarWidthForWindow(winW, state.sidebarWidth)
@@ -98,11 +99,11 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 			return w
 		})
 		workspaceViewSig := ui.NewMemo(func() string {
-			state.track()
+			_ = kanbanStateSignal(state).Get()
 			return currentWorkspaceView()
 		})
 		inlineSettingsSig := ui.NewMemo(func() *SettingsState {
-			state.track()
+			_ = sidebarSettingsSignal(state).Get()
 			return inlineSettingsWindowState(state)
 		})
 
@@ -320,12 +321,6 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 		}
 
 		runPending := func() {
-			if takeOnboardingAutoOpen(state) {
-				openOnboarding(state)
-			}
-			state.applyWorkspaceUpdates()
-			// 后台建好的总管会话在挂载与每次状态刷新时检查并切到前台。
-			consumeStewardPendingThread(state)
 			// 检查是否有来自后台 goroutine 的错误信息，并在 UI 主线程中弹出 Toast。
 			state.mu.Lock()
 			toastMsg := state.toastMessage
@@ -345,17 +340,34 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 			}
 			// 项目文档弹窗（快捷键 ⇧⌘K 与标题栏按钮经 toggleContextPanel 打开/关闭）。
 			state.applyPendingContextToggle()
-			state.syncContextProject(false)
 		}
 
 		shell.Children(func() {
-			// Watch 首次挂载会立即执行一次 apply，并在每次 invalidate 后重跑待处理动作。
-			ui.Watch(func() uint64 {
-				state.track()
-				return state.rev.n.Load()
-			}, func(_, _ uint64) {
+			ui.Watch(state.revisionSignal(&state.rootActionsPub).Get, func(_, _ uint64) {
 				runPending()
 			})
+			ui.Watch(kanbanStateSignal(state).Get, func(_, _ uint64) {
+				state.applyWorkspaceUpdates()
+			})
+			ui.Watch(func() string {
+				_ = stewardStateSignal(state).Get()
+				st := getStewardOpenState(state)
+				st.mu.Lock()
+				defer st.mu.Unlock()
+				return st.pending
+			}, func(_, _ string) { consumeStewardPendingThread(state) })
+			contextSig := state.contextPanelSignal()
+			ui.Watch(func() string {
+				_ = state.selectionSignal().Get()
+				_ = state.catalogSignal().Get()
+				if !contextSig.Get().open {
+					return ""
+				}
+				return state.getSelectedProjectPath()
+			}, func(_, _ string) { state.syncContextProject(false) })
+			if takeOnboardingAutoOpen(state) {
+				ui.Watch(func() bool { return true }, func(_, _ bool) { openOnboarding(state) })
+			}
 
 			// 限制侧边栏宽度在 SidebarMinWidth 与 SidebarMaxWidth 之间（窄窗按主区最小宽度收紧上限）。
 			ui.Watch(func() float32 { return winSize.Get().Width }, func(winW, _ float32) {
@@ -456,10 +468,11 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 			// 仅供没有主事件循环的测试在聊天窗口内渲染设置。
 			ui.Dynamic(func() {
 				if st := inlineSettingsSig.Get(); st != nil {
-					ui.Box().Key("settings-inline-window").Style(func() ui.Style {
-						return ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Background: ThemeWindowBg()}
-					}).Children(func() {
-						renderSettingsWindow(st)
+					ui.Untrack(func() struct{} {
+						ui.Box().Key("settings-inline-window").Style(func() ui.Style {
+							return ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Background: ThemeWindowBg()}
+						}).Children(func() { renderSettingsWindow(st) })
+						return struct{}{}
 					})
 				}
 			})

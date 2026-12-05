@@ -269,7 +269,7 @@ func loadCustomEndpoints(st *SettingsState) {
 	st.endpoints.loading = true
 	st.endpoints.err = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), settingsRPCTimeout)
@@ -287,7 +287,7 @@ func loadCustomEndpoints(st *SettingsState) {
 			st.endpoints.endpoints = list
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -309,7 +309,7 @@ func saveCustomEndpoint(st *SettingsState) {
 	st.endpoints.saving = true
 	st.endpoints.editErr = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		saved, err := client.SaveCustomEndpoint(context.Background(), ep, apiKey, webKey)
@@ -318,7 +318,7 @@ func saveCustomEndpoint(st *SettingsState) {
 			st.endpoints.saving = false
 			st.endpoints.editErr = err.Error()
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainProviders)
 			return
 		}
 
@@ -348,7 +348,7 @@ func saveCustomEndpoint(st *SettingsState) {
 			st.refreshModels()
 		}
 		st.markSaved()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -373,7 +373,7 @@ func deleteCustomEndpoint(st *SettingsState, id string) {
 		}
 	}
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		err := client.DeleteCustomEndpoint(context.Background(), id)
@@ -382,7 +382,7 @@ func deleteCustomEndpoint(st *SettingsState, id string) {
 			st.endpoints.deletingID = ""
 			st.endpoints.err = err.Error()
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainProviders)
 			return
 		}
 
@@ -412,7 +412,7 @@ func deleteCustomEndpoint(st *SettingsState, id string) {
 		if wasMagpie {
 			refreshMagpieGatewaySnapshots(st, client)
 		}
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -444,7 +444,7 @@ func toggleCustomEndpointEnabled(st *SettingsState, ep CustomEndpoint, enabled b
 		}
 	}
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		// ep 是列表里读回的完整端点，PersonaWebURL/PersonasJSON/PersonaRules/QuotaProviders 随原值写回；
@@ -464,7 +464,7 @@ func toggleCustomEndpointEnabled(st *SettingsState, ep CustomEndpoint, enabled b
 				st.endpoints.editEnabled = draftEnabled
 			}
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainProviders)
 			return
 		}
 
@@ -490,7 +490,7 @@ func toggleCustomEndpointEnabled(st *SettingsState, ep CustomEndpoint, enabled b
 		if ep.Magpie {
 			refreshMagpieGatewaySnapshots(st, client)
 		}
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -511,7 +511,7 @@ func testCustomEndpoint(st *SettingsState) {
 	st.endpoints.testResult = nil
 	st.endpoints.testErr = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		res, err := client.TestCustomEndpoint(context.Background(), ep, apiKey)
@@ -525,7 +525,7 @@ func testCustomEndpoint(st *SettingsState) {
 			st.endpoints.testResult = &res
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -547,7 +547,7 @@ func testMagpiePersonas(st *SettingsState) {
 	st.endpoints.personaTestShown = false
 	st.endpoints.personaTestErr = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		res, err := client.TestMagpiePersonas(context.Background(), ep, webKey)
@@ -562,7 +562,7 @@ func testMagpiePersonas(st *SettingsState) {
 			st.endpoints.personaTestShown = true
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -581,7 +581,7 @@ func loadMagpieQuotaProviders(st *SettingsState, endpointID string) {
 	st.endpoints.quotaProviderErr = ""
 	st.endpoints.quotaProviderLoadedFor = endpointID
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		list, err := client.MagpieQuotaProviders(context.Background(), endpointID)
@@ -599,7 +599,7 @@ func loadMagpieQuotaProviders(st *SettingsState, endpointID string) {
 			st.endpoints.quotaProviderList = list
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -618,7 +618,7 @@ func renderPageCustomEndpoints(st *SettingsState) {
 
 	renderSettingsSection("sec-custom-endpoints", locale.T("setExtCustomEndpointsSection"), func() {
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainProviders).Get()
 			st.mu.Lock()
 			eps := make([]CustomEndpoint, len(st.endpoints.endpoints))
 			copy(eps, st.endpoints.endpoints)
@@ -702,7 +702,7 @@ func renderPageCustomEndpoints(st *SettingsState) {
 								st.mu.Lock()
 								openCustomEndpointForm(st, &epCopy, endpointFormScopeCustom)
 								st.mu.Unlock()
-								st.invalidate()
+								st.publish(settingsDomainProviders)
 							})
 							editBtn.Children(func() {
 								ui.Text(locale.T("commonEdit")).
@@ -756,7 +756,7 @@ func renderPageCustomEndpoints(st *SettingsState) {
 									st.mu.Lock()
 									st.endpoints.deleteConfirmID = epVal.ID
 									st.mu.Unlock()
-									st.invalidate()
+									st.publish(settingsDomainProviders)
 								}
 							})
 							delBtn.Children(func() {
@@ -792,7 +792,7 @@ func renderPageCustomEndpoints(st *SettingsState) {
 							st.mu.Lock()
 							openCustomEndpointForm(st, nil, endpointFormScopeCustom)
 							st.mu.Unlock()
-							st.invalidate()
+							st.publish(settingsDomainProviders)
 						})
 						addBtn.Children(func() {
 							ui.Text(locale.T("setExtAddEndpoint")).
@@ -955,7 +955,7 @@ func renderPageCustomEndpoints(st *SettingsState) {
 							st.mu.Lock()
 							closeCustomEndpointForm(st)
 							st.mu.Unlock()
-							st.invalidate()
+							st.publish(settingsDomainProviders)
 						})
 						cancelBtn.Children(func() {
 							ui.Text(locale.T("commonCancel")).
@@ -1232,7 +1232,7 @@ func apiProviderSheetSections(st *SettingsState, kind, id string) []providerShee
 					})
 					renderProviderBalancePanel(st, id)
 					ui.Dynamic(func() {
-						st.track()
+						st.domainSignal(settingsDomainProviders).Get()
 						cur, ok := apiProviderSheetStateFor(st, kind, id)
 						if !ok || cur.credits.BreakdownText == "" {
 							return
@@ -1250,7 +1250,7 @@ func apiProviderSheetSections(st *SettingsState, kind, id string) []providerShee
 
 func renderAPIProviderSheetFooter(st *SettingsState, kind, id string) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		state, ok := apiProviderSheetStateFor(st, kind, id)
 		if !ok {
 			return
@@ -1294,7 +1294,7 @@ func renderAPIProviderSheetFooter(st *SettingsState, kind, id string) {
 						st.mu.Lock()
 						st.endpoints.deleteConfirmID = id
 						st.mu.Unlock()
-						st.invalidate()
+						st.publish(settingsDomainProviders)
 					})
 				}
 				ui.Box().Key("provider-sheet-footer-spacer").Style(ui.Style{Grow: 1})
@@ -1425,7 +1425,7 @@ func renderProviderAddSheetBody(st *SettingsState, cliCandidates []providerListE
 						st.endpoints.editErr = ""
 					}
 					st.mu.Unlock()
-					st.invalidate()
+					st.publish(settingsDomainProviders)
 				},
 			).render(st, setting{ID: "provider-add-type", Title: locale.T("setExtType")})
 		})
@@ -1479,7 +1479,7 @@ func renderProviderAddSheetBody(st *SettingsState, cliCandidates []providerListE
 							st.presets.saveErr = ""
 						}
 						st.mu.Unlock()
-						st.invalidate()
+						st.publish(settingsDomainProviders)
 					},
 				).render(st, setting{ID: "provider-add-preset", Title: locale.T("setExtPreset")})
 			})
@@ -1510,7 +1510,7 @@ func renderProviderAddSheetBody(st *SettingsState, cliCandidates []providerListE
 		}
 
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainProviders).Get()
 			st.mu.Lock()
 			curKind := st.presets.addType
 			curPresets := append([]ProviderSetting(nil), st.presets.items...)
@@ -1599,7 +1599,7 @@ func loadPresetProviders(st *SettingsState) {
 	}
 	st.presets.loading = true
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		list, err := client.ProviderSettings(context.Background())
@@ -1613,7 +1613,7 @@ func loadPresetProviders(st *SettingsState) {
 			st.presets.saveErr = err.Error()
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -1635,7 +1635,7 @@ func savePresetProvider(st *SettingsState, s ProviderSetting, apiKey string) {
 	st.presets.saving = true
 	st.presets.saveErr = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		_, err := client.SaveProviderSetting(context.Background(), s, apiKey)
@@ -1644,7 +1644,7 @@ func savePresetProvider(st *SettingsState, s ProviderSetting, apiKey string) {
 			st.presets.saving = false
 			st.presets.saveErr = err.Error()
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainProviders)
 			return
 		}
 
@@ -1665,7 +1665,7 @@ func savePresetProvider(st *SettingsState, s ProviderSetting, apiKey string) {
 		st.mu.Unlock()
 		st.refreshModels()
 		st.markSaved()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -1688,7 +1688,7 @@ func togglePresetProviderEnabled(st *SettingsState, s ProviderSetting, enabled b
 		}
 	}
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		_, err := client.SaveProviderSetting(context.Background(), s, "")
@@ -1702,7 +1702,7 @@ func togglePresetProviderEnabled(st *SettingsState, s ProviderSetting, enabled b
 				}
 			}
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainProviders)
 			return
 		}
 
@@ -1715,7 +1715,7 @@ func togglePresetProviderEnabled(st *SettingsState, s ProviderSetting, enabled b
 			st.presets.loaded = true
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 

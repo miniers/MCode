@@ -92,14 +92,14 @@ func renderMCPCatalogBody(st *SettingsState) {
 				catSt.mu.Lock()
 				catSt.search = text
 				catSt.mu.Unlock()
-				st.invalidate()
+				st.publish(settingsDomainMCP)
 			},
 			locale.T("setExtMcpSearchPlaceholder"),
 		).withWidth(settingsTextFieldWidth).render(st, setting{ID: rowKey, Title: searchTitle})
 	})
 
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainMCP).Get()
 		snap := mcpPageSnapshot(st)
 		servers, client := snap.servers, snap.client
 
@@ -153,13 +153,13 @@ func renderMCPCatalogCard(
 	key := row.view.key
 
 	isOpenFn := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainMCP).Get()
 		catSt.mu.Lock()
 		defer catSt.mu.Unlock()
 		return catSt.openEntry == entryVal.ID
 	}
 	errMsgFn := func() string {
-		st.track()
+		st.domainSignal(settingsDomainMCP).Get()
 		catSt.mu.Lock()
 		defer catSt.mu.Unlock()
 		return catSt.errs[entryVal.ID]
@@ -207,7 +207,7 @@ func renderMCPCatalogCard(
 							reprobeBtn.OnClick(func() {
 								resetMCPToolProbe(uiSt, mcp.EndpointKey(saved.Agent, saved.Scope, saved.Name))
 								startMCPToolProbe(st, uiSt, saved)
-								st.invalidate()
+								st.publish(settingsDomainMCP)
 							})
 							reprobeBtn.Children(func() {
 								ui.Text(locale.T("setExtMcpReprobe")).
@@ -238,7 +238,7 @@ func renderMCPCatalogCard(
 							}
 							delete(catSt.errs, entryVal.ID)
 							catSt.mu.Unlock()
-							st.invalidate()
+							st.publish(settingsDomainMCP)
 						}
 					})
 					addBtn.Children(func() {
@@ -383,7 +383,7 @@ func renderMCPCatalogCard(
 										delete(catSt.values, entryVal.ID+"."+field.Key)
 									}
 									catSt.mu.Unlock()
-									st.invalidate()
+									st.publish(settingsDomainMCP)
 								})
 								cancelBtn.Children(func() {
 									ui.Text(locale.T("commonCancel")).
@@ -415,7 +415,7 @@ func addMCPCatalogEntry(st *SettingsState, catSt *mcpCatalogUIState, entry agent
 		catSt.errs[entryVal.ID] = err.Error()
 		catSt.openEntry = entryVal.ID
 		catSt.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainMCP)
 		return
 	}
 
@@ -424,7 +424,7 @@ func addMCPCatalogEntry(st *SettingsState, catSt *mcpCatalogUIState, entry agent
 		catSt.errs[entryVal.ID] = err.Error()
 		catSt.openEntry = entryVal.ID
 		catSt.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainMCP)
 		return
 	}
 

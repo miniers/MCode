@@ -102,7 +102,7 @@ func (st *SettingsState) loadAgy(refreshQuota bool) {
 	st.agy.loading = true
 	st.agy.err = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainAgy)
 
 	providerStatusCacheWriters.Add(1)
 	go func() {
@@ -146,7 +146,7 @@ func (st *SettingsState) loadAgy(refreshQuota bool) {
 			cache.AgyLocalLogin = localLogin
 		})
 
-		st.invalidate()
+		st.publish(settingsDomainAgy)
 	}()
 }
 
@@ -165,7 +165,7 @@ func (st *SettingsState) refreshAgyQuota(all bool) {
 	st.agy.refreshBusy = true
 	st.agy.refreshErr = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainAgy)
 
 	go func() {
 		var err error
@@ -190,7 +190,7 @@ func (st *SettingsState) refreshAgyQuota(all bool) {
 			st.agy.accounts = updatedAccs
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainAgy)
 	}()
 }
 
@@ -238,7 +238,7 @@ func (st *SettingsState) updateAgyRouting(mutate func(cfg *multiaccount.Config))
 	mutate(&newCfg)
 	st.agy.routingBusy = true
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainAgy)
 
 	go func() {
 		err := client.AgySetRouting(newCfg)
@@ -251,20 +251,20 @@ func (st *SettingsState) updateAgyRouting(mutate func(cfg *multiaccount.Config))
 			st.agy.routing = newCfg
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainAgy)
 	}()
 }
 
 // renderAgyRefreshQuota 渲染顶部说明与“刷新额度”行及刷新错误提示。
 func renderAgyRefreshQuota(st *SettingsState) {
 	isBusy := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainAgy).Get()
 		st.mu.Lock()
 		defer st.mu.Unlock()
 		return st.agy.refreshBusy
 	}
 	errFn := func() string {
-		st.track()
+		st.domainSignal(settingsDomainAgy).Get()
 		st.mu.Lock()
 		defer st.mu.Unlock()
 		return st.agy.refreshErr
@@ -315,12 +315,14 @@ func renderAgyRefreshQuota(st *SettingsState) {
 
 // renderAgyAccountsSection 渲染 agy 账号列表、删除与登录（添加账号）区。
 func renderAgyAccountsSection(st *SettingsState) {
+	c := ui.Current()
+	st.bindUI(c)
 	client := st.agyClient()
 
 	// 1. 账号列表部分
 	renderSettingsSection("sec-agy-accounts", locale.T("setExtAgySecAccounts"), func() {
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainAgy).Get()
 			st.mu.Lock()
 			loaded := st.agy.loaded
 			loading := st.agy.loading
@@ -503,7 +505,7 @@ func renderAgyAccountsSection(st *SettingsState) {
 										st.loadProviderRows()
 										refreshCustomEndpointProviders(st, client)
 									}
-									st.invalidate()
+									st.publish(settingsDomainAgy)
 								}(accVal.ID, on)
 							},
 						).render(st, setting{ID: accKey + "-enable", Title: locale.T("setExtAgyEnableAccountA11y", "name", displayName)})
@@ -618,7 +620,7 @@ func renderAgyAccountsSection(st *SettingsState) {
 												st.agy.defaultID = id
 											}
 											st.mu.Unlock()
-											st.invalidate()
+											st.publish(settingsDomainAgy)
 										}(accVal.ID)
 									})
 									defBtn.Children(func() {
@@ -691,7 +693,7 @@ func renderAgyAccountsSection(st *SettingsState) {
 										st.agy.deleteConfirmID = ""
 										st.agy.deleteBoundInfo = ""
 										st.mu.Unlock()
-										st.invalidate()
+										st.publish(settingsDomainAgy)
 
 										go func(id string) {
 											err := client.AgyRemove(id)
@@ -712,7 +714,7 @@ func renderAgyAccountsSection(st *SettingsState) {
 												st.loadProviderRows()
 												refreshCustomEndpointProviders(st, client)
 											} else {
-												st.invalidate()
+												st.publish(settingsDomainAgy)
 											}
 										}(accVal.ID)
 									})
@@ -730,7 +732,7 @@ func renderAgyAccountsSection(st *SettingsState) {
 										st.agy.deleteConfirmID = ""
 										st.agy.deleteBoundInfo = ""
 										st.mu.Unlock()
-										st.invalidate()
+										st.publish(settingsDomainAgy)
 									})
 									cancelBtn.Children(func() {
 										ui.Text(cancelLabel).
@@ -760,7 +762,7 @@ func renderAgyAccountsSection(st *SettingsState) {
 											delete(st.agy.deleteErr, accVal.ID)
 										}
 										st.mu.Unlock()
-										st.invalidate()
+										st.publish(settingsDomainAgy)
 									})
 									delBtn.Children(func() {
 										ui.Text(locale.T("commonDelete")).
@@ -803,13 +805,13 @@ var agyLoginSection = settingsSection{
 func renderAgyBrowserLoginBody(st *SettingsState) {
 	client := st.agyClient()
 	isBusy := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainAgy).Get()
 		st.mu.Lock()
 		defer st.mu.Unlock()
 		return st.agy.loginBrowserBusy
 	}
 	errFn := func() string {
-		st.track()
+		st.domainSignal(settingsDomainAgy).Get()
 		st.mu.Lock()
 		defer st.mu.Unlock()
 		return st.agy.loginBrowserErr
@@ -865,7 +867,7 @@ func renderAgyBrowserLoginBody(st *SettingsState) {
 							if cancel != nil {
 								cancel()
 							}
-							st.invalidate()
+							st.publish(settingsDomainAgy)
 						})
 						cancelBtn.Children(func() {
 							ui.Text(cancelLabel).
@@ -887,7 +889,7 @@ const agyClipboardNoticeDuration = 2 * time.Second
 // renderAgyCopyButton 画复制按钮：把 text 写进剪贴板，短暂显示「已复制」作为反馈。
 func renderAgyCopyButton(st *SettingsState, key, text, label string) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainAgy).Get()
 		copied := agyClipboardCopied(st, key)
 		shown := label
 		if copied {
@@ -895,7 +897,7 @@ func renderAgyCopyButton(st *SettingsState, key, text, label string) {
 		}
 		CopyButton(CopyButtonProps{
 			Key: "agy-btn-copy-" + key, Label: label, Text: shown, Mode: CopyText,
-			Copied: func() bool { st.track(); return agyClipboardCopied(st, key) },
+			Copied: func() bool { st.domainSignal(settingsDomainAgy).Get(); return agyClipboardCopied(st, key) },
 			Value:  func() string { return text }, OnCopy: func() { st.markAgyClipboardCopied(key) },
 		})
 	})
@@ -907,8 +909,8 @@ func (st *SettingsState) markAgyClipboardCopied(key string) {
 	st.agy.clipboardKey = key
 	st.agy.clipboardAt = time.Now()
 	st.mu.Unlock()
-	st.invalidate()
-	time.AfterFunc(agyClipboardNoticeDuration, st.invalidate)
+	st.publish(settingsDomainAgy)
+	time.AfterFunc(agyClipboardNoticeDuration, func() { st.publish(settingsDomainAgy) })
 }
 
 // agyClipboardCopied 判断 key 对应的复制提示是否还在有效期内。
@@ -976,6 +978,7 @@ func agyRoutingStatus(st *SettingsState, _ bool) string {
 	if st == nil {
 		return ""
 	}
+	st.domainSignal(settingsDomainAgy).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if st.agy.routingErr == "" {
@@ -998,7 +1001,7 @@ func renderAgyStrategyBody(st *SettingsState) {
 		Style(ui.Style{Width: style.Fill, Gap: Space4}).
 		Children(func() {
 			ui.Dynamic(func() {
-				st.track()
+				st.domainSignal(settingsDomainAgy).Get()
 				st.mu.Lock()
 				strategyStr := string(st.agy.routing.Strategy)
 				disabled := !st.agy.routingLoaded || st.agy.routingBusy
@@ -1026,7 +1029,7 @@ func renderAgyAffinityBody(st *SettingsState) {
 		Style(ui.Style{Width: style.Fill, Gap: Space4}).
 		Children(func() {
 			ui.Dynamic(func() {
-				st.track()
+				st.domainSignal(settingsDomainAgy).Get()
 				st.mu.Lock()
 				affStr := string(st.agy.routing.Affinity)
 				disabled := !st.agy.routingLoaded || st.agy.routingBusy
@@ -1076,7 +1079,7 @@ func (st *SettingsState) startBrowserLogin(targetID string) {
 	st.agy.loginSeq++
 	seq := st.agy.loginSeq
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainAgy)
 
 	go func() {
 		defer cancel()
@@ -1100,7 +1103,7 @@ func (st *SettingsState) startBrowserLogin(targetID string) {
 			st.loadProviderRows()
 			refreshCustomEndpointProviders(st, client)
 		} else {
-			st.invalidate()
+			st.publish(settingsDomainAgy)
 		}
 	}()
 }
@@ -1215,7 +1218,7 @@ func renderAgyTerminalLoginBody(st *SettingsState) {
 	client := st.agyClient()
 
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainAgy).Get()
 		st.mu.Lock()
 		terminalLoginID := st.agy.terminalLoginID
 		terminalLoginEnv := append([]string(nil), st.agy.terminalLoginEnv...)
@@ -1256,7 +1259,7 @@ func renderAgyTerminalLoginBody(st *SettingsState) {
 						st.agy.terminalLoginArgs = args
 					}
 					st.mu.Unlock()
-					st.invalidate()
+					st.publish(settingsDomainAgy)
 				})
 				startTermBtn.Children(func() {
 					ui.Text(termLoginLabel).
@@ -1295,7 +1298,7 @@ func renderAgyTerminalLoginBody(st *SettingsState) {
 										st.mu.Lock()
 										st.agy.terminalLoginBusy = true
 										st.mu.Unlock()
-										st.invalidate()
+										st.publish(settingsDomainAgy)
 
 										go func(tid string) {
 											acc, err := client.AgyAdoptTerminalLogin(context.Background(), tid)
@@ -1310,7 +1313,7 @@ func renderAgyTerminalLoginBody(st *SettingsState) {
 												st.agy.terminalLoginArgs = nil
 											}
 											st.mu.Unlock()
-											st.invalidate()
+											st.publish(settingsDomainAgy)
 
 											if err == nil {
 												st.noteAgyQuotaRefresh(acc.ID, client.AgyRefreshQuota(context.Background(), acc.ID))

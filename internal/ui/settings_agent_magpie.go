@@ -87,7 +87,7 @@ func (st *SettingsState) loadAgentMagpie(agent string) {
 	state.loading = true
 	generation := state.generation
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		for {
@@ -126,7 +126,7 @@ func (st *SettingsState) loadAgentMagpie(agent string) {
 			}
 			state.loading = false
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainProviders)
 			return
 		}
 	}()
@@ -167,7 +167,7 @@ func (st *SettingsState) toggleAgentMagpieModel(agent, endpointID, modelID strin
 	}
 	state.saveErr[endpointID] = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		err := client.SetAgentMagpieModels(context.Background(), agent, endpointID, ids)
@@ -191,7 +191,7 @@ func (st *SettingsState) toggleAgentMagpieModel(agent, endpointID, modelID strin
 			break
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 		if err != nil {
 			// 保存失败时后端可能已经改了配置：重读设置，界面以服务端为准。
 			st.reloadAgentMagpie(agent)
@@ -206,7 +206,7 @@ func (st *SettingsState) toggleAgentMagpieModel(agent, endpointID, modelID strin
 		if global {
 			st.reloadAgentMagpie(agent)
 		}
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -243,7 +243,7 @@ func (st *SettingsState) setAgentMagpieEndpointModels(agent, endpointID string, 
 	state.modelSaving[endpointID] = true
 	state.matrixErr = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		err := client.SetAgentMagpieModels(context.Background(), agent, endpointID, ids)
@@ -259,7 +259,7 @@ func (st *SettingsState) setAgentMagpieEndpointModels(agent, endpointID string, 
 			}
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 		if err != nil {
 			st.reloadAgentMagpie(agent)
 			return
@@ -275,7 +275,7 @@ func (st *SettingsState) setAgentMagpieEndpointModels(agent, endpointID string, 
 				st.reloadAgentMagpie(agent)
 			}
 		}
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -298,7 +298,7 @@ func (st *SettingsState) setAgentMagpieMode(agent, mode string) {
 	state.modeErr = ""
 	state.modeSaving = true
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		err := client.SetAgentMagpieMode(context.Background(), agent, mode)
@@ -315,10 +315,10 @@ func (st *SettingsState) setAgentMagpieMode(agent, mode string) {
 			}
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 		if err == nil {
 			st.reloadAgentMagpie(agent)
-			st.invalidate()
+			st.publish(settingsDomainProviders)
 		}
 	}()
 }
@@ -340,7 +340,7 @@ func (st *SettingsState) setAgentMagpieDefault(agent, endpointID, modelID string
 	state.setting.DefaultModel = modelID
 	state.defaultErr = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		err := client.SetAgentMagpieDefaultModel(context.Background(), agent, endpointID, modelID)
@@ -357,7 +357,7 @@ func (st *SettingsState) setAgentMagpieDefault(agent, endpointID, modelID string
 			}
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 		if err == nil {
 			// 写全局配置时主模型写在 settings.json 的 model 里，重读让状态行与勾选同步。
 			st.mu.Lock()
@@ -366,7 +366,7 @@ func (st *SettingsState) setAgentMagpieDefault(agent, endpointID, modelID string
 			if global {
 				st.reloadAgentMagpie(agent)
 			}
-			st.invalidate()
+			st.publish(settingsDomainProviders)
 		}
 	}()
 }
@@ -383,7 +383,7 @@ func (st *SettingsState) runAgentMagpieGlobalAction(agent, action string) {
 	state := st.agentMagpieFor(agent)
 	state.globalErr = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		err := client.AgentMagpieGlobalAction(context.Background(), agent, action)
@@ -398,10 +398,10 @@ func (st *SettingsState) runAgentMagpieGlobalAction(agent, action string) {
 			}
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 		if err == nil {
 			st.reloadAgentMagpie(agent)
-			st.invalidate()
+			st.publish(settingsDomainProviders)
 		}
 	}()
 }
@@ -411,7 +411,7 @@ func (st *SettingsState) setAgentMagpieConfirm(agent string, open bool) {
 	st.mu.Lock()
 	st.agentMagpieFor(agent).confirmGlobal = open
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 }
 
 // agentMagpieAutoDefault 按自动规则挑默认模型：取第一个勾选非空的端点的第一项。
@@ -500,6 +500,7 @@ func ensureAgentMagpieLoaded(st *SettingsState, agent string) {
 // agentMagpieRouteConfigured 报告该 agent 的 Magpie 设置里是否已有可路由的内容：
 // 已加载且（有端点或已写全局配置）。不触发加载。
 func agentMagpieRouteConfigured(st *SettingsState, agent string) bool {
+	st.domainSignal(settingsDomainProviders).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	state := st.agentMagpieFor(agent)
@@ -511,6 +512,7 @@ func agentMagpieRouteConfigured(st *SettingsState, agent string) bool {
 
 // magpieAgentRouteValue 返回已加载的路由值，首次读取时异步加载。
 func magpieAgentRouteValue(st *SettingsState, agent string) (value string, known bool) {
+	st.domainSignal(settingsDomainProviders).Get()
 	switch agent {
 	case "claude", "codex", "pi":
 	default:
@@ -552,7 +554,7 @@ func (r magpieAgentRouteControl) render(st *SettingsState, s setting) {
 			magpieAgentRouteChoice(r.agent).render(st, setting{ID: s.ID + "-choice", Title: magpieAgentRouteLabel(s.Title)})
 		})
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainProviders).Get()
 			_, known := magpieAgentRouteValue(st, r.agent)
 			st.mu.Lock()
 			state := st.agentMagpieFor(r.agent)
@@ -577,6 +579,7 @@ func (r magpieAgentRouteControl) render(st *SettingsState, s setting) {
 // magpieAgentRouteHasModels 报告该 agent 在界面上是否有可用勾选：任一端点 Selected 非空
 // 即视为可用；pi 读的是模型区展示的 piMagpie 端点，保证与界面上的勾选一致。
 func magpieAgentRouteHasModels(st *SettingsState, agent string) bool {
+	st.domainSignal(settingsDomainProviders).Get()
 	endpoints, _, loaded, errMsg, _ := magpieEndpointsFor(st, agent)
 	if !loaded || errMsg != "" {
 		return false

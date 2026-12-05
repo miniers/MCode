@@ -48,7 +48,7 @@ func launchProviderTerminalAction(st *SettingsState, id, action string) {
 		}
 		st.providerRows.updateMsg[id] = locale.T("sideTermOpenFailedErr", "err", err.Error())
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}
 
 	go func() {

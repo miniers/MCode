@@ -699,6 +699,7 @@ func (s *chatState) updateCompletion(threadID string) {
 			}
 		}
 		s.mu.Unlock()
+		s.publishRootToast()
 		s.publishComposerCompletion()
 		s.invalidate()
 	}()

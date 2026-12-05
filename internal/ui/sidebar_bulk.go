@@ -67,7 +67,8 @@ func bulkThreadsSnapshotLocked(s *chatState, projectID string) []Thread {
 
 // renderBulkPopover 渲染整理会话浮窗，外观按性能模式无毛玻璃设计。
 func renderBulkPopover(s *chatState, projectID string) {
-	c := ui.Current()
+	layoutSig := s.sidebarLayoutSignal()
+	catalogSig := s.catalogSignal()
 	primaryText := ThemePrimaryText()
 	secondaryText := ThemeSecondaryText()
 
@@ -95,21 +96,19 @@ func renderBulkPopover(s *chatState, projectID string) {
 	initDays := s.bulkRangeDays
 	s.mu.Unlock()
 	rangeIdxSig := ui.NewSignal(readRangeIdx(initDays))
-	ui.Effect(func() {
-		s.track()
+	ui.Watch(func() int {
+		_ = layoutSig.Get()
 		s.mu.Lock()
 		d := s.bulkRangeDays
 		s.mu.Unlock()
-		want := readRangeIdx(d)
-		c.Post(func() {
-			if rangeIdxSig.Peek() != want {
-				rangeIdxSig.Set(want)
-			}
-		})
+		return readRangeIdx(d)
+	}, func(want, _ int) {
+		rangeIdxSig.Set(want)
 	})
 
 	readPreview := func() bulkPreviewResult {
-		s.track()
+		_ = layoutSig.Get()
+		_ = catalogSig.Get()
 		s.mu.Lock()
 		days := s.bulkRangeDays
 		incPinned := s.bulkIncludePinned
@@ -142,6 +141,7 @@ func renderBulkPopover(s *chatState, projectID string) {
 				s.mu.Lock()
 				s.bulkRangeDays = ranges[idx].days
 				s.mu.Unlock()
+				s.publishSidebarLayout()
 				s.invalidate()
 			}).Label(locale.T("sideBulkLastActive"))
 
@@ -191,7 +191,7 @@ func renderBulkPopover(s *chatState, projectID string) {
 					}
 
 					renderBulkCheckRow("bulk-check-pinned", locale.T("sideBulkIncludePinned"), func() bool {
-						s.track()
+						_ = layoutSig.Get()
 						s.mu.Lock()
 						v := s.bulkIncludePinned
 						s.mu.Unlock()
@@ -200,11 +200,12 @@ func renderBulkPopover(s *chatState, projectID string) {
 						s.mu.Lock()
 						s.bulkIncludePinned = !s.bulkIncludePinned
 						s.mu.Unlock()
+						s.publishSidebarLayout()
 						s.invalidate()
 					})
 
 					renderBulkCheckRow("bulk-check-dormant", locale.T("sideBulkIncludeDormant"), func() bool {
-						s.track()
+						_ = layoutSig.Get()
 						s.mu.Lock()
 						v := s.bulkIncludeDormant
 						s.mu.Unlock()
@@ -213,6 +214,7 @@ func renderBulkPopover(s *chatState, projectID string) {
 						s.mu.Lock()
 						s.bulkIncludeDormant = !s.bulkIncludeDormant
 						s.mu.Unlock()
+						s.publishSidebarLayout()
 						s.invalidate()
 					})
 				})
@@ -281,24 +283,47 @@ func renderBulkPopover(s *chatState, projectID string) {
 	card = applyElevation(card, ElevPopover)
 }
 
+func (s *chatState) lastBulkSignal() *ui.Signal[*lastBulkInfo] {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lastBulkPub.sig == nil {
+		s.lastBulkPub = newComparableSnapPub(s.lastBulk)
+	}
+	return s.lastBulkPub.sig
+}
+
+func (s *chatState) publishLastBulk() {
+	s.mu.Lock()
+	p := &s.lastBulkPub
+	if p.sig == nil {
+		s.mu.Unlock()
+		return
+	}
+	seq, lb := p.nextLocked(), s.lastBulk
+	s.mu.Unlock()
+	p.post(s, seq, lb)
+}
+
 // renderBulkUndoNotice 在侧边栏底部栏上方渲染一条不透明撤销提示条。
 func renderBulkUndoNotice(s *chatState) {
-	ui.Dynamic(func() {
-		s.track()
-		s.mu.Lock()
-		lb := s.lastBulk
-		s.mu.Unlock()
-
-		if lb == nil || time.Since(lb.at) > 10*time.Second {
-			return
-		}
-
-		noticeText := locale.T("sideBulkNoticeRead", "count", lb.count)
-		if lb.kind == "archive" {
-			noticeText = locale.T("sideBulkNoticeArchive", "count", lb.count)
-		}
-		if lb.kind == "dormant" {
-			noticeText = locale.T("sideBulkNoticeDormant", "count", lb.count)
+	sig := s.lastBulkSignal()
+	ui.Show(func() bool {
+		lb := sig.Get()
+		return lb != nil && time.Since(lb.at) <= 10*time.Second
+	}, func() {
+		noticeText := func() string {
+			lb := sig.Get()
+			if lb == nil {
+				return ""
+			}
+			switch lb.kind {
+			case "archive":
+				return locale.T("sideBulkNoticeArchive", "count", lb.count)
+			case "dormant":
+				return locale.T("sideBulkNoticeDormant", "count", lb.count)
+			default:
+				return locale.T("sideBulkNoticeRead", "count", lb.count)
+			}
 		}
 
 		ui.Row().Key("sidebar-bulk-undo-notice").
@@ -310,7 +335,10 @@ func renderBulkUndoNotice(s *chatState) {
 				ui.Text(noticeText).
 					Style(ui.Style{FontSize: sidebarFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
 
-				if len(lb.undo) > 0 {
+				ui.Show(func() bool {
+					lb := sig.Get()
+					return lb != nil && len(lb.undo) > 0
+				}, func() {
 					Button(ButtonOpts{
 						Key:     "bulk-undo",
 						Text:    locale.T("sideBulkUndo"),
@@ -320,7 +348,7 @@ func renderBulkUndoNotice(s *chatState) {
 							s.undoLastBulk()
 						},
 					})
-				}
+				})
 			})
 	})
 }
@@ -562,6 +590,7 @@ func (s *chatState) undoLastBulk() {
 	if time.Since(lb.at) > 10*time.Second {
 		s.lastBulk = nil
 		s.mu.Unlock()
+		s.publishLastBulk()
 		s.setToast(locale.T("sideBulkUndoExpired"))
 		s.invalidate()
 		return
@@ -573,6 +602,7 @@ func (s *chatState) undoLastBulk() {
 	}
 	s.lastBulk = nil
 	s.mu.Unlock()
+	s.publishLastBulk()
 
 	go func() {
 		ctx := context.Background()
@@ -644,12 +674,14 @@ func (s *chatState) undoLastBulk() {
 
 // scheduleLastBulkExpiry 调度 10 秒后自动清除撤销条。
 func (s *chatState) scheduleLastBulkExpiry() {
+	s.publishLastBulk()
 	time.AfterFunc(10*time.Second, func() {
 		s.mu.Lock()
 		if s.lastBulk != nil && time.Since(s.lastBulk.at) >= 10*time.Second {
 			s.lastBulk = nil
 		}
 		s.mu.Unlock()
+		s.publishLastBulk()
 		s.invalidate()
 	})
 }

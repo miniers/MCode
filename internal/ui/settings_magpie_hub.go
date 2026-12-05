@@ -132,8 +132,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 	curID := ui.NewSignal(id)
 
 	ui.Watch(func() uint64 {
-		st.track()
-		return st.rev.n.Load()
+		return st.domainSignal(settingsDomainProviders).Get()
 	}, func(_, _ uint64) {
 		st.mu.Lock()
 		e := st.endpoints
@@ -155,7 +154,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 	})
 
 	isBusy := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		if editing {
 			_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b, _, _, _, _, _ := magpieFormStateSnapshot(st)
 			return b
@@ -349,7 +348,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 				renderSettingsDivider("div-hub-persona-test")
 				renderSettingRow("row-magpie-persona-test", locale.T("setExtMagpieTestPersonas"), func() {
 					testLabel := func() string {
-						st.track()
+						st.domainSignal(settingsDomainProviders).Get()
 						ptBusy := personaTestBusy
 						if editing {
 							_, _, _, _, _, _, _, _, _, _, ptBusy, _, _, _, _, _, _, _, _, _, _, _, _, _ = magpieFormStateSnapshot(st)
@@ -386,7 +385,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 			}
 
 			ui.Dynamic(func() {
-				st.track()
+				st.domainSignal(settingsDomainProviders).Get()
 				ptShown, ptErr, ptRes := personaTestShown, personaTestErr, personaTestResult
 				if editing {
 					_, _, _, _, _, _, _, _, _, _, _, ptShown, ptErr, ptRes, _, _, _, _, _, _, _, _, _, _ = magpieFormStateSnapshot(st)
@@ -443,7 +442,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 			})
 
 			ui.Dynamic(func() {
-				st.track()
+				st.domainSignal(settingsDomainProviders).Get()
 				qLoading, qErr, qList, qMap := quotaLoading, quotaErr, quotaList, editQuotaMap
 				if editing {
 					_, _, _, _, _, _, _, _, _, _, _, _, _, _, qLoading, qErr, qList, qMap, _, _, _, _, _, _ = magpieFormStateSnapshot(st)
@@ -507,7 +506,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 	}
 	// 测试结果
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		tErr, tRes, eErr := testErr, testResult, editErr
 		if editing {
 			_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, eErr, tErr, tRes = magpieFormStateSnapshot(st)
@@ -574,7 +573,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 			pressed := motionPressScale(true)
 			if mode == "hub" {
 				testLabel := func() string {
-					st.track()
+					st.domainSignal(settingsDomainProviders).Get()
 					t := testing
 					if editing {
 						_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, t, _, _, _, _ = magpieFormStateSnapshot(st)
@@ -607,7 +606,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 				})
 			}
 			saveLabel := func() string {
-				st.track()
+				st.domainSignal(settingsDomainProviders).Get()
 				sv := saving
 				if editing {
 					_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, sv, _, _, _ = magpieFormStateSnapshot(st)
@@ -661,7 +660,7 @@ func renderMagpieGatewayForm(st *SettingsState, id, keyDraft, webKeyDraft, perso
 						st.mu.Lock()
 						closeCustomEndpointForm(st)
 						st.mu.Unlock()
-						st.invalidate()
+						st.publish(settingsDomainProviders)
 					}
 				})
 				cancelBtn.Children(func() {
@@ -717,7 +716,7 @@ func renderMagpieSheetFooter(st *SettingsState, testKey string, testLabel func()
 			closeCustomEndpointForm(st)
 			st.mu.Unlock()
 			closeSettingsSheet(st)
-			st.invalidate()
+			st.publish(settingsDomainProviders)
 		}
 	})
 	cancelBtn.Children(func() {
@@ -756,21 +755,21 @@ func renderMagpieSheetFooter(st *SettingsState, testKey string, testLabel func()
 
 func renderMagpieGatewaySheetFooter(st *SettingsState) {
 	isBusy := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
 		e := st.endpoints
 		st.mu.Unlock()
 		return e.saving || e.testing || e.personaTestBusy || e.toggling || e.deletingID != ""
 	}
 	isSaving := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
 		saving := st.endpoints.saving
 		st.mu.Unlock()
 		return saving
 	}
 	testLabel := func() string {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
 		testing := st.endpoints.testing
 		st.mu.Unlock()
@@ -791,21 +790,21 @@ func renderMagpieGatewaySheetFooter(st *SettingsState) {
 
 func renderMagpiePersonasSheetFooter(st *SettingsState) {
 	isBusy := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
 		e := st.endpoints
 		st.mu.Unlock()
 		return e.saving || e.testing || e.personaTestBusy || e.toggling || e.deletingID != ""
 	}
 	isSaving := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
 		saving := st.endpoints.saving
 		st.mu.Unlock()
 		return saving
 	}
 	testLabel := func() string {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
 		ptBusy := st.endpoints.personaTestBusy
 		st.mu.Unlock()

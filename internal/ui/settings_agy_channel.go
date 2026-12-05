@@ -10,7 +10,7 @@ import (
 
 func renderAgyChannelRow(st *SettingsState, locked bool) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
 		setting := st.providerRows.settings["agy"]
 		_, loaded := st.providerRows.settings["agy"]
@@ -53,7 +53,7 @@ func renderAgyChannelRow(st *SettingsState, locked bool) {
 					st.mu.Lock()
 					st.providerRows.agyPrintModeConfirmOpen = true
 					st.mu.Unlock()
-					st.invalidate()
+					st.publish(settingsDomainProviders)
 				},
 			})
 		})
@@ -82,7 +82,7 @@ func renderAgyPrintModeConfirm(st *SettingsState) {
 		return
 	}
 	readOpen := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
 		open := st.providerRows.agyPrintModeConfirmOpen
 		st.mu.Unlock()
@@ -107,14 +107,14 @@ func renderAgyPrintModeConfirm(st *SettingsState) {
 			st.providerRows.agyPrintModeConfirmOpen = false
 			st.mu.Unlock()
 			saveProviderRowSetting(st, "agy", func(s *ProviderSetting) { s.AgyPrintModeConfirmed = true })
-			st.invalidate()
+			st.publish(settingsDomainProviders)
 		},
 		OnCancel: func() {
 			openSig.Set(false)
 			st.mu.Lock()
 			st.providerRows.agyPrintModeConfirmOpen = false
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainProviders)
 		},
 	})
 }

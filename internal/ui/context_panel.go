@@ -1123,6 +1123,7 @@ func (s *chatState) toggleContextPanel() {
 		cp.open = true
 		cp.pendingToggle = true
 		contextPanelMu.Unlock()
+		s.publishRootActions()
 		publishContextPanel(s)
 		s.invalidate()
 		return

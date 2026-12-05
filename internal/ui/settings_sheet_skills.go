@@ -15,7 +15,7 @@ func renderSkillsSearchBox(st *SettingsState, query *string) {
 	querySig := ui.NewSignal(initial)
 	mounted := false
 	ui.Watch(func() string {
-		st.track()
+		st.domainSignal(settingsDomainSkills).Get()
 		if query != nil {
 			return *query
 		}
@@ -41,7 +41,7 @@ func renderSkillsSearchBox(st *SettingsState, query *string) {
 			if query != nil {
 				*query = v
 			}
-			st.invalidate()
+			st.publish(settingsDomainSkills)
 		},
 	})
 }

@@ -410,7 +410,7 @@ func TestOnboardingProbingDisablesInstall(t *testing.T) {
 	u.open, u.probing = true, true
 	tt := ui.NewTester(func() {
 		s.bindUIContext(ui.Current())
-		onboardingProviderRow(s, func() *SettingsState { s.track(); return st }, "claude", 0)
+		onboardingProviderRow(s, func() *SettingsState { return st }, "claude", 0)
 	}, 800, 200)
 	tt.UseScreenReader()
 	info, ok := tt.AccessByRole(ui.RoleButton, "安装")
@@ -420,7 +420,7 @@ func TestOnboardingProbingDisablesInstall(t *testing.T) {
 	u.mu.Lock()
 	u.probing, u.nodeOK, u.npmOK = false, true, true
 	u.mu.Unlock()
-	s.invalidate()
+	s.publishOnboarding()
 	tt.Frame()
 	info, ok = tt.AccessByRole(ui.RoleButton, "安装")
 	if !ok || info.Disabled {

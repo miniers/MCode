@@ -1088,9 +1088,11 @@ func renderComposer(s *chatState) {
 			}
 			s.sentDraft = nil
 		}
+		prevToast := s.toastMessage
 		if fill, ok := s.consumePendingDraftFillLocked(); ok {
 			s.draft = fill
 		}
+		toastChanged := s.toastMessage != prevToast
 		if draftSig.Peek() != s.draft {
 			fillDraft = s.draft
 			setDraft = true
@@ -1132,6 +1134,9 @@ func renderComposer(s *chatState) {
 		}
 		curDraft := s.draft
 		s.mu.Unlock()
+		if toastChanged {
+			s.publishRootActions()
+		}
 
 		s.composerView.dockThreadID = currentThreadID
 		s.composerView.dockDocked = docked
@@ -1336,6 +1341,10 @@ func renderComposer(s *chatState) {
 					return false
 				}
 				snap := snapMemo.Get()
+				if snap.currentThreadID != "" {
+					_ = composerPRThreadSignal(s, snap.currentThreadID).Get()
+					_ = sidebarSettingsSignal(s).Get()
+				}
 				merged, _, _ := composerPRMergedSnapshot(s, snap.currentThreadID, snap.currentThread)
 				return merged
 			})
@@ -2444,6 +2453,7 @@ func (s *chatState) updateComposerPrefsWith(threadID string, mutate func(p *Comp
 		}
 		projectID := s.projectIDForRememberLocked(threadID)
 		s.mu.Unlock()
+		s.publishRootToast()
 		s.publishCatalog()
 		s.publishComposerInput()
 		s.publishComposerAux()

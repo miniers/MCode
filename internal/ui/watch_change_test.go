@@ -48,7 +48,7 @@ func TestUpdateCapsuleOpenDoesNotRebuildLoop(t *testing.T) {
 	setAppReduceMotion(t, false)
 	_, chat, _ := newUpdateConfirmFixture(t)
 	fs := getSidebarFooterState(chat)
-	fs.updateOpen = true
+	fs.updateOpen.Set(true)
 
 	tt := ui.NewTesterWith(func() {
 		ui.Column().Key("update-capsule-loop-root").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {

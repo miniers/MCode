@@ -101,6 +101,11 @@ func renderHeaderScriptsMenuButton(s *chatState, threadID string) {
 
 // renderHeaderScriptsMenuRows 渲染脚本菜单内的脚本列表与编辑入口；供标题栏按钮弹层与窄屏「…」弹层共用。
 func renderHeaderScriptsMenuRows(s *chatState, threadID string, closeMenu func()) {
+	if s == nil {
+		return
+	}
+	s.bindUIContext(ui.Current())
+	hs := getChatHeaderState(s)
 	mn := headerScriptsViewState(s)
 
 	ui.Column().Key("chat-header-scripts-menu-list").
@@ -108,10 +113,7 @@ func renderHeaderScriptsMenuRows(s *chatState, threadID string, closeMenu func()
 		FocusGroup(ui.Vertical).
 		Children(func() {
 			ui.Dynamic(func() {
-				if s != nil {
-					s.track()
-				}
-				hs := getChatHeaderState(s)
+				_ = hs.scriptsSignal().Get()
 				chatHeaderMu.Lock()
 				scripts := append([]Script(nil), hs.scripts[threadID]...)
 				_, loaded := hs.scripts[threadID]
@@ -211,6 +213,7 @@ func renderHeaderScriptsExpandRow(s *chatState, mn *headerScriptsState, total in
 		Style(st)
 	more.OnClick(func() {
 		mn.expanded = !mn.expanded
+		publishHeaderScripts(s)
 		s.invalidate()
 	})
 	more.Children(func() {

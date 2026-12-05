@@ -11,7 +11,7 @@ func TestUIRevAutoBindsOnTrack(t *testing.T) {
 	var r uiRev
 	tt := ui.NewTester(func() {
 		ui.Text(func() string {
-			r.track()
+			r.subscribe()
 			return strconv.FormatUint(r.n.Load(), 10)
 		})
 	}, 200, 100)

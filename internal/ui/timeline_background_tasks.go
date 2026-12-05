@@ -460,6 +460,7 @@ func stopBackgroundTask(s *chatState, threadID, messageID string) {
 			}
 		}
 		s.mu.Unlock()
+		s.publishRootToast()
 		s.publishComposerAux()
 		s.publishTimeline()
 		s.invalidate()

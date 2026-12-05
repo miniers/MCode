@@ -864,7 +864,7 @@ func (p *TrayQuotaPanel) renderView() {
 	c := ui.Current()
 	c.Root().Style(ui.Style{Background: trayPanelRootBackground(runtime.GOOS)})
 	ui.Dynamic(func() {
-		p.rev.track()
+		p.rev.subscribe()
 		p.mu.Lock()
 		groups := make([]TrayQuotaGroup, len(p.groups))
 		copy(groups, p.groups)

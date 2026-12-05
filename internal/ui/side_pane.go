@@ -345,9 +345,9 @@ func inspectorTopInset(c *ui.Context) float32 {
 // 为什么不用 ui.Split：它的分隔条与手柄是内部节点，既拿不到悬停/拖动状态，也改不了
 // 「悬停 150ms 才亮」的延迟和 2 DIP 的线宽；而且它的 *size 是第一个窗格（会话主区）的宽度，
 // 与这里的字段名正好相反（见并行的 ui.Split 实现：first 取 Width(*size)）。
-func renderSidePaneHandle(c *ui.Context, s *chatState, p *sidePane, width func() float32, setWidth func(float32), dragging *ui.Signal[bool], maxWidth func() float32) {
+func renderSidePaneHandle(c *ui.Context, s *chatState, splitKey string, width func() float32, setWidth func(float32), dragging *ui.Signal[bool], maxWidth func() float32) {
 	limit := func() float32 { return max(maxWidth(), inspectorMinWidth) }
-	key := p.splitKey + "/handle"
+	key := splitKey + "/handle"
 	hovered := ui.NewSignal(false)
 	held := ui.NewSignal(false)
 	var lastX float32
@@ -365,7 +365,7 @@ func renderSidePaneHandle(c *ui.Context, s *chatState, p *sidePane, width func()
 			lastX = ev.Window.X
 			held.Set(true)
 			dragging.Set(true)
-			sidePaneHandles.setDragging(p.splitKey, true)
+			sidePaneHandles.setDragging(splitKey, true)
 		case ui.PointerMove:
 			if !held.Peek() {
 				return
@@ -385,9 +385,11 @@ func renderSidePaneHandle(c *ui.Context, s *chatState, p *sidePane, width func()
 			// 松手：压得过窄就收起面板并把宽度复位到默认值，否则夹取到面板自己的范围。
 			next, collapsed := sidePaneReleasedWidth(width(), inspectorMinWidth, inspectorDefaultWidth, limit())
 			setWidth(next)
-			sidePaneHandles.setDragging(p.splitKey, false)
+			sidePaneHandles.setDragging(splitKey, false)
 			if collapsed {
-				p.close(s)
+				if p := activeSidePane(s); p != nil {
+					p.close(s)
+				}
 			}
 			inspectorRemember(s)
 		}
@@ -509,36 +511,32 @@ func renderSidePaneSplit(s *chatState, renderChat func()) {
 	if renderChat == nil {
 		return
 	}
+	if s == nil {
+		renderChat()
+		return
+	}
+	s.bindUIContext(c)
 	inspectorValidateWorkspace(s)
 	if st := inspectorSession(s); st != nil {
 		inspectorSyncVisibility(st)
 	}
 	win := c.Size()
+	layoutSig := s.sidebarLayoutSignal()
+	tabsSig, _ := s.inspectorTabsSignal(readInspectorTabsSnapshot(s, nil))
+	selectionSig := s.selectionSignal()
+	const splitKey = "chat-inspector-split"
 	// 主区可用宽度：窗口宽扣掉左侧边栏。
 	available := ui.NewMemo(func() float32 {
-		if s != nil {
-			s.track()
-		}
+		_ = layoutSig.Get()
 		s.mu.Lock()
 		sidebarW, sidebarHidden := s.sidebarWidth, s.sidebarCollapsed
 		s.mu.Unlock()
 		return mainAreaWidth(win.Get().Width, sidebarW, sidebarHidden)
 	})
-	widthPtr := func(p *sidePane) *float32 {
-		if s == nil || p == nil {
-			return nil
-		}
-		if sidePaneHandles.dragging(p.splitKey) {
-			return p.rawWidthPointer(s)
-		}
-		return p.widthPointer(s)
-	}
 	paneID := ui.NewMemo(func() string {
-		if s != nil {
-			s.track()
-		}
-		p := activeSidePane(s)
-		if widthPtr(p) != nil {
+		_ = tabsSig.Get()
+		_ = selectionSig.Get()
+		if p := activeSidePane(s); p != nil {
 			return p.id
 		}
 		return ""
@@ -548,20 +546,19 @@ func renderSidePaneSplit(s *chatState, renderChat func()) {
 		if paneID.Get() == "" {
 			return 0
 		}
-		if s != nil {
-			s.track()
-		}
-		p := activeSidePane(s)
-		if p == nil {
+		_ = tabsSig.Get()
+		_ = selectionSig.Get()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		st := inspectorExistingSessionLocked(s, s.selectedThreadID)
+		if st == nil || !st.Open {
 			return 0
 		}
-		if sidePaneHandles.dragging(p.splitKey) {
-			return widthSig.Peek()
+		w := st.Width
+		if !sidePaneHandles.dragging(splitKey) && (w < inspectorMinWidth || math.IsNaN(float64(w)) || math.IsInf(float64(w), 0)) {
+			return inspectorDefaultWidth
 		}
-		if ptr := widthPtr(p); ptr != nil {
-			return *ptr
-		}
-		return 0
+		return w
 	})
 	ui.Watch(paneWidth.Get, func(w, _ float32) {
 		if w > 0 {
@@ -569,11 +566,13 @@ func renderSidePaneSplit(s *chatState, renderChat func()) {
 		}
 	})
 	setWidth := func(w float32) {
-		if ptr := widthPtr(activeSidePane(s)); ptr != nil {
-			*ptr = w
+		s.mu.Lock()
+		if st := inspectorExistingSessionLocked(s, s.selectedThreadID); st != nil && st.Open {
+			st.Width = w
 		}
+		s.mu.Unlock()
 		widthSig.Set(w)
-		publishHeaderInspector(s)
+		publishInspectorTabs(s)
 	}
 	dragging := ui.NewSignal(false)
 	layout := func() (overlay bool, actual float32) {
@@ -608,42 +607,32 @@ func renderSidePaneSplit(s *chatState, renderChat func()) {
 	host.Children(func() {
 		ui.Box().Key("chat-inspector-main").Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(renderChat)
 		ui.Show(func() bool { return paneID.Get() != "" && !overlay.Get() }, func() {
-			ui.Dynamic(func() {
-				id := paneID.Get()
-				if id == "" {
-					return
-				}
-				ui.Untrack(func() struct{} {
-					p := activeSidePane(s)
-					if p == nil {
-						return struct{}{}
-					}
-					renderSidePaneHandle(c, s, p, widthSig.Peek, setWidth, dragging, func() float32 {
-						return max(0, available.Get()-inspectorChatMinWidth-sidePaneHandleWidth)
-					})
-					ui.Column().Key("inspector-shell").
-						Style(func() ui.Style {
-							return ui.Style{Width: style.Px(actualWidth()), NoShrink: true, Overflow: style.Clip, Margin: style.Pad(inspectorTopInset(c), 0, 0, 0)}.With(motionSidePanel(false))
-						}).
-						Children(func() {
-							renderInspectorBody(s, actualWidth, inspectorTopInset(c) == 0)
-						})
-					ui.Show(func() bool { return inspectorTopInset(c) > 0 }, func() {
-						ui.Box().Key("inspector-top-drag").
-							Style(func() ui.Style {
-								return ui.Style{Position: style.Absolute, Top: style.Px(0), Right: style.Px(0), Width: style.Px(sidePaneHandleWidth + actualWidth()), Height: style.Px(HeaderHeight)}
-							}).
-							DragWindow().
-							Children(func() {
-								ui.Box().Key("inspector-top-border").
-									Style(func() ui.Style {
-										return ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Height: style.Px(Hairline), Background: ThemeBorder()}
-									}).Label(locale.T("miscSidePaneTopDividerLabel"))
-							})
-					})
-					return struct{}{}
+			p := activeSidePane(s)
+			if p != nil {
+				renderSidePaneHandle(c, s, splitKey, widthSig.Peek, setWidth, dragging, func() float32 {
+					return max(0, available.Get()-inspectorChatMinWidth-sidePaneHandleWidth)
 				})
-			})
+				ui.Column().Key("inspector-shell").
+					Style(func() ui.Style {
+						return ui.Style{Width: style.Px(actualWidth()), NoShrink: true, Overflow: style.Clip, Margin: style.Pad(inspectorTopInset(c), 0, 0, 0)}.With(motionSidePanel(false))
+					}).
+					Children(func() {
+						renderInspectorBody(s, actualWidth, inspectorTopInset(c) == 0)
+					})
+				ui.Show(func() bool { return inspectorTopInset(c) > 0 }, func() {
+					ui.Box().Key("inspector-top-drag").
+						Style(func() ui.Style {
+							return ui.Style{Position: style.Absolute, Top: style.Px(0), Right: style.Px(0), Width: style.Px(sidePaneHandleWidth + actualWidth()), Height: style.Px(HeaderHeight)}
+						}).
+						DragWindow().
+						Children(func() {
+							ui.Box().Key("inspector-top-border").
+								Style(func() ui.Style {
+									return ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Height: style.Px(Hairline), Background: ThemeBorder()}
+								}).Label(locale.T("miscSidePaneTopDividerLabel"))
+						})
+				})
+			}
 		})
 		// renderChat 刚跑完，聊天头部已把工具组放进 slot；有系统按钮时把它固定在右上角。
 		if slot != nil && slot.active && slot.renderTopRight != nil {
@@ -696,41 +685,54 @@ func renderInspectorBody(s *chatState, width func() float32, topAligned bool) {
 	if !open {
 		return
 	}
-	ui.Watch(width, func(w, _ float32) {
-		fileManagerMu.Lock()
-		st.Files.width = w
-		wSig := st.Files.widthSig
-		fileManagerMu.Unlock()
-		if wSig != nil {
-			wSig.Set(w)
+	tabsSig, _ := s.inspectorTabsSignal(readInspectorTabsSnapshot(s, st))
+	selectionSig := s.selectionSignal()
+	watchChange(selectionSig.Get, func(_, _ string) {
+		if cur := inspectorSession(s); cur != nil {
+			inspectorFallbackHiddenPane(s, cur)
 		}
 	})
-	activePane := ui.NewMemo(func() string {
-		if s != nil {
-			s.track()
-		}
+	type paneWidthKey struct {
+		threadID string
+		width    float32
+	}
+	ui.Watch(func() paneWidthKey {
+		return paneWidthKey{selectionSig.Get(), width()}
+	}, func(v, _ paneWidthKey) {
 		cur := inspectorSession(s)
 		if cur == nil {
-			return ""
-		}
-		s.mu.Lock()
-		isOpen := cur.Open
-		s.mu.Unlock()
-		if !isOpen {
-			return ""
-		}
-		if p := activeSidePane(s); p != nil {
-			return p.id
-		}
-		return ""
-	})
-	ui.Dynamic(func() {
-		if activePane.Get() == "" {
 			return
 		}
-		if p := activeSidePane(s); p != nil {
-			ui.Box().Key("inspector-body").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill}).Children(func() { p.render(s) })
+		fileManagerMu.Lock()
+		cur.Files.width = v.width
+		wSig := cur.Files.widthSig
+		fileManagerMu.Unlock()
+		if wSig != nil {
+			wSig.Set(v.width)
 		}
+	})
+	type paneKey struct{ threadID, paneID string }
+	activePane := ui.NewMemo(func() paneKey {
+		_ = tabsSig.Get()
+		_ = selectionSig.Get()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		id := s.selectedThreadID
+		if cur := inspectorExistingSessionLocked(s, id); cur != nil && cur.Open && findSidePaneByID(cur.Active) != nil {
+			return paneKey{id, cur.Active}
+		}
+		return paneKey{}
+	})
+	ui.Box().Key("inspector-body").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill}).Children(func() {
+		ui.For(func() []paneKey {
+			key := activePane.Get()
+			if key.paneID == "" {
+				return nil
+			}
+			return []paneKey{key}
+		}, func(key paneKey) paneKey { return key }, func(key paneKey) {
+			findSidePaneByID(key.paneID).render(s)
+		})
 	})
 }
 

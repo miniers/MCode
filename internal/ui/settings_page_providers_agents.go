@@ -374,7 +374,7 @@ func (st *SettingsState) loadProviderRows() {
 	dataDir := st.dataDir
 	st.providerRows.loading = true
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	providerStatusCacheWriters.Add(1)
 	go func() {
@@ -386,7 +386,7 @@ func (st *SettingsState) loadProviderRows() {
 					applyProviderStatusCache(st, cached)
 				}
 				st.mu.Unlock()
-				st.invalidate()
+				st.publish(settingsDomainProviders)
 			}
 		})
 		// 无论中途哪个调用失败，都要把 loading 复位，否则行会一直停在「检查中…」。
@@ -394,7 +394,7 @@ func (st *SettingsState) loadProviderRows() {
 			st.mu.Lock()
 			st.providerRows.loading = false
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainProviders)
 		}()
 
 		ctx, cancel := context.WithTimeout(context.Background(), providerRowsLoadTimeout)
@@ -575,7 +575,7 @@ func (st *SettingsState) loadProviderRows() {
 			})
 		}
 
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -604,7 +604,7 @@ func openProviderSheet(st *SettingsState, kind, id string) {
 		// 记下来源行，Esc 关闭面板后高亮回到这一行。
 		openSettingsSheetFrom(st, "provider", "", "provider-row-"+kind+"-"+id)
 	} else {
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}
 }
 
@@ -736,6 +736,7 @@ func groupProviderIDs(ids []string, inputs map[string]providerGroupInput) (enabl
 // providerRowSwitchState 返回某行启用开关是否存在、当前是否启用：claude/codex 读固定配置，
 // CLI harness 读 ProviderSettings.Enabled；其余 Provider（例如 agy）没有启用开关。
 func providerRowSwitchState(st *SettingsState, id string) (hasSwitch bool, enabled bool) {
+	st.domainSignal(settingsDomainCfg).Get()
 	if id != "claude" && id != "codex" && !isCLIProviderID(id) {
 		return false, false
 	}
@@ -964,6 +965,7 @@ func providerRowBin(st *SettingsState, id string) string {
 // 更新优先用后端按安装渠道动态生成的命令（ProviderVersionInfo.UpdateCommand），
 // 它跟着二进制的真实安装方式走，不只限 claude/codex/copilot。
 func providerTerminalCommand(st *SettingsState, id, action string) (string, bool) {
+	st.domainSignal(settingsDomainCfg).Get()
 	if action == "update" {
 		if cmd := providerUpdateCommand(st, id); cmd != "" {
 			return cmd, true
@@ -1070,6 +1072,7 @@ func providerUpdateCommand(st *SettingsState, id string) string {
 
 // providerConfiguredBin 返回设置里指定的可执行文件：claude/codex 用固定配置，其余用 CLI harness 设置。
 func providerConfiguredBin(st *SettingsState, id string) string {
+	st.domainSignal(settingsDomainCfg).Get()
 	switch id {
 	case "claude":
 		return strings.TrimSpace(st.cfg.Providers.Claude.Bin)
@@ -1103,7 +1106,7 @@ func (st *SettingsState) checkProviderUpdate(id string) {
 	}
 	st.providerRows.updateMsg[id] = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		ver, err := client.CheckProviderUpdate(context.Background(), id)
@@ -1127,7 +1130,7 @@ func (st *SettingsState) checkProviderUpdate(id string) {
 			}
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -1170,7 +1173,7 @@ func saveProviderRowSettingMarked(st *SettingsState, id, apiKey, marker string, 
 	mutate(&s)
 	enabledChanged := s.Enabled != previousEnabled
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		saved, err := client.SaveProviderSetting(context.Background(), s, apiKey)
@@ -1203,7 +1206,7 @@ func saveProviderRowSettingMarked(st *SettingsState, id, apiKey, marker string, 
 			}
 			st.markSaved()
 		}
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}()
 }
 
@@ -1263,7 +1266,7 @@ func renderProviderRowIcon(id string, size float32) {
 // claude/codex/agy 的额度窗口已在各自展开区渲染，这里不重复展示；两者都没有时不渲染。
 func renderProviderBalancePanel(st *SettingsState, id string) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
 		var credits ProviderCredits
 		hasCredits := false
@@ -1335,6 +1338,7 @@ func renderProviderBalancePanel(st *SettingsState, id string) {
 // 更新监控、版本信息、droid 认证方式与 Copilot 登录引导；pi 额外有长缓存与视觉模型两项。
 // locked 为真时写配置的控件一律禁用，只读展示照常渲染。
 func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool, locked bool) {
+	st.domainSignal(settingsDomainCfg).Get()
 	st.mu.Lock()
 	var provSetting ProviderSetting
 	if st.providerRows.settings != nil {
@@ -1375,7 +1379,7 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 		binSig := ui.NewSignal(binValue)
 		mountedBin := false
 		ui.Watch(func() string {
-			st.track()
+			st.domainSignal(settingsDomainProviders).Get()
 			st.mu.Lock()
 			v := ""
 			if st.providerRows.binDraft != nil {
@@ -1393,7 +1397,7 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 			}
 		})
 		isBinSaveDisabled := func() bool {
-			st.track()
+			st.domainSignal(settingsDomainProviders).Get()
 			st.mu.Lock()
 			s := st.providerRows.saving != nil && st.providerRows.saving[id]
 			st.mu.Unlock()
@@ -1438,7 +1442,7 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 						})
 					saveBtn.Children(func() {
 						ui.Text(func() string {
-							st.track()
+							st.domainSignal(settingsDomainProviders).Get()
 							st.mu.Lock()
 							saved := time.Since(st.providerRows.savedAt[id+":bin"]) < 1500*time.Millisecond
 							st.mu.Unlock()
@@ -1474,7 +1478,7 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 			visionSig := ui.NewSignal(visionValue)
 			mountedVision := false
 			ui.Watch(func() string {
-				st.track()
+				st.domainSignal(settingsDomainProviders).Get()
 				st.mu.Lock()
 				v := ""
 				if st.providerRows.visionDraft != nil {
@@ -1492,7 +1496,7 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 				}
 			})
 			isVisionSaveDisabled := func() bool {
-				st.track()
+				st.domainSignal(settingsDomainProviders).Get()
 				st.mu.Lock()
 				s := st.providerRows.saving != nil && st.providerRows.saving[id]
 				st.mu.Unlock()
@@ -1537,7 +1541,7 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 							})
 						saveBtn.Children(func() {
 							ui.Text(func() string {
-								st.track()
+								st.domainSignal(settingsDomainProviders).Get()
 								st.mu.Lock()
 								saved := time.Since(st.providerRows.savedAt[id+":vision"]) < 1500*time.Millisecond
 								st.mu.Unlock()
@@ -1577,7 +1581,7 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 						Style(ui.Style{Align: style.Center, Gap: Space3}).
 						Children(func() {
 							ui.Dynamic(func() {
-								st.track()
+								st.domainSignal(settingsDomainProviders).Get()
 								st.mu.Lock()
 								curBusy := st.providerRows.updateBusy != nil && st.providerRows.updateBusy[id]
 								curMsg := ""
@@ -1689,7 +1693,7 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 
 	if !accountSection {
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainProviders).Get()
 			st.mu.Lock()
 			errStr := ""
 			if st.providerRows.saveErr != nil {
@@ -1716,7 +1720,7 @@ func retryCustomEndpointsLoad(st *SettingsState) {
 	st.endpoints.failedAt = time.Time{}
 	st.mu.Unlock()
 	loadCustomEndpoints(st)
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 }
 
 // renderProvidersCard 渲染全部模型供应商单卡片折叠行列表；lib 用于在供应商行里展示各自的模型。
@@ -1737,7 +1741,8 @@ func renderProvidersCard(st *SettingsState, lib *modelsLibraryView) {
 		}
 	}
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		st.mu.Lock()
 		load := !st.providerRows.loaded && !st.providerRows.loading
 		loadErr := st.providerRows.loadErr
@@ -1887,7 +1892,7 @@ func (st *SettingsState) recheckProvidersOnFocus() {
 	st.mu.Unlock()
 	if recheck {
 		refreshProviderCatalogAsync(st)
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	}
 }
 
@@ -1962,7 +1967,7 @@ func cliProviderSheetSections(st *SettingsState, id string, lib *modelsLibraryVi
 									Style(ui.Style{Align: style.Center, Gap: Space1}).
 									Children(func() {
 										ui.Text(func() string {
-											st.track()
+											st.domainSignal(settingsDomainProviders).Get()
 											v, known := magpieAgentRouteValue(st, id)
 											if !known {
 												return "…"
@@ -2070,6 +2075,7 @@ func renderProviderTrayQuotaRow(st *SettingsState, id string) {
 
 // renderProviderTrayQuotaRowLocked 按调用方算好的锁定状态渲染「菜单栏额度」行。
 func renderProviderTrayQuotaRowLocked(st *SettingsState, id string, locked bool) {
+	st.domainSignal(settingsDomainCfg).Get()
 	if !providerHasTrayQuotaSwitch(id) {
 		return
 	}
@@ -2191,7 +2197,7 @@ func renderProviderAccountTab(st *SettingsState, id string, view providerDetailS
 		return
 	}
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
 		quota := st.providerRows.quota[id]
 		quotaErr := st.providerRows.quotaErr[id]
@@ -2246,7 +2252,7 @@ func renderProviderAccountsSection(st *SettingsState, id string) {
 	}
 
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainProviders).Get()
 		st.mu.Lock()
 		var acc ProviderAccountInfo
 		hasAcc := false
@@ -2294,6 +2300,7 @@ func renderProviderAccountsSection(st *SettingsState, id string) {
 // renderNativeProviderBinRow 渲染内置 Claude / Codex 供应商展开区里的「可执行文件路径」行：
 // row key、输入框 key 与 Label 保持不变。
 func renderNativeProviderBinRow(st *SettingsState, id string) {
+	st.domainSignal(settingsDomainCfg).Get()
 	locked := st.isLocked(id + "-bin")
 	st.mu.Lock()
 	st.cfgMu.Lock()

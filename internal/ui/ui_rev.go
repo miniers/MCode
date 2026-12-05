@@ -33,9 +33,9 @@ func (r *uiRev) signal() *ui.Signal[uint64] {
 	return r.sig
 }
 
-// track 追踪修订号；只在绑定区内、窗口线程上调用。
+// subscribe 追踪修订号；只在绑定区内、窗口线程上调用。
 // 尚未绑定上下文时自动绑定当前上下文；若信号已存在且落后于修订号，用 Post 安排一次刷新。
-func (r *uiRev) track() {
+func (r *uiRev) subscribe() {
 	if !r.bound.Load() {
 		r.bind(ui.Current())
 	}

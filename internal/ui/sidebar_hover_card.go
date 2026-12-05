@@ -135,6 +135,13 @@ func renderSidebarHoverCard(s *chatState, row ui.Element, hovered func() bool, o
 	}
 
 	panelOpen := ui.NewSignal(false)
+	ws := getWorktreeUIState(s)
+	moveToProject := ui.NewMemo(func() bool {
+		_ = ws.signal().Get()
+		ws.mu.Lock()
+		defer ws.mu.Unlock()
+		return ws.moveToProjectOpen && ws.moveToProjectThreadID == thVal.ID
+	})
 	var cancel func()
 	stopTimer := func() {
 		if cancel != nil {
@@ -147,10 +154,7 @@ func renderSidebarHoverCard(s *chatState, row ui.Element, hovered func() bool, o
 	var evaluate func()
 	evaluate = func() {
 		stopTimer()
-		ws := getWorktreeUIState(s)
-		ws.mu.Lock()
-		showMoveToProject := ws.moveToProjectOpen && ws.moveToProjectThreadID == thVal.ID
-		ws.mu.Unlock()
+		showMoveToProject := moveToProject.Peek()
 		effHovered := hovered()
 		if showMoveToProject {
 			// shortcut: mygo#2634 同一锚点不能同时打开两个浮层，上游修复后删除这段判断
@@ -173,7 +177,7 @@ func renderSidebarHoverCard(s *chatState, row ui.Element, hovered func() bool, o
 
 	ui.Effect(func() {
 		_ = hovered()
-		s.track()
+		_ = moveToProject.Get()
 		c.Post(evaluate)
 	})
 

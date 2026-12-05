@@ -44,7 +44,7 @@ func (st *SettingsState) loadPiMagpieEndpoints() {
 	st.piMagpie.loading = true
 	generation := st.piMagpie.generation
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		for {
@@ -93,7 +93,7 @@ func (st *SettingsState) loadPiMagpieEndpoints() {
 			}
 			st.piMagpie.loading = false
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainProviders)
 			return
 		}
 	}()
@@ -180,7 +180,7 @@ func (st *SettingsState) togglePiMagpieModel(endpointID, modelID string, selecte
 	}
 	st.piMagpie.saveErr[endpointID] = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 
 	go func() {
 		err := client.SetPiMagpieModels(endpointID, ids)
@@ -203,7 +203,7 @@ func (st *SettingsState) togglePiMagpieModel(endpointID, modelID string, selecte
 			break
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 		// 勾选变化同时影响 pi 自己的端点快照与 agentMagpie["pi"]，两份都要重读。
 		refreshPiMagpieSnapshots(st)
 		if err == nil {
@@ -260,6 +260,7 @@ func magpieAgentMode(st *SettingsState, agent string) string {
 // magpieEndpointsFor 返回指定 agent 的 Magpie 端点快照、加载状态与保存错误。
 // pi 用独立的 piMagpie 状态，其它 agent 用 agentMagpie 状态。
 func magpieEndpointsFor(st *SettingsState, agent string) (endpoints []PiMagpieEndpoint, loading, loaded bool, errMsg string, saveErr map[string]string) {
+	st.domainSignal(settingsDomainProviders).Get()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 

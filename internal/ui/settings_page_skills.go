@@ -92,7 +92,7 @@ func runSkillOperationFor(st *SettingsState, projectDir string, operation func()
 	page.busy = true
 	st.agentConfWriteErr = ""
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainSkills)
 	go func() {
 		changed, err := operation()
 		st.mu.Lock()
@@ -115,7 +115,7 @@ func runSkillOperationFor(st *SettingsState, projectDir string, operation func()
 				st.setAgentConfWriteErr(err.Error())
 			}
 		}
-		st.invalidate()
+		st.publish(settingsDomainSkills)
 	}()
 }
 
@@ -143,7 +143,7 @@ func renderSkillDeleteDialog(st *SettingsState) {
 		page.deleteProjectDir = ""
 		page.deleteBrokenLinks = 0
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainSkills)
 	}
 	body := locale.T("setExtSkillsDeleteBody", "name", skill.Name)
 	if brokenLinks > 0 {
@@ -435,7 +435,7 @@ func renderSkillsContent(st *SettingsState) {
 	searchText := getSkillsSearchText(st)
 
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainSkills).Get()
 		renderSkillDeleteDialog(st)
 	})
 
@@ -454,7 +454,7 @@ func renderSkillsContent(st *SettingsState) {
 					Variant: ButtonSecondary,
 					Size:    ControlMD,
 					Disabled: func() bool {
-						st.track()
+						st.domainSignal(settingsDomainSkills).Get()
 						return skillOperationBusy(st)
 					},
 					OnClick: func() {
@@ -464,7 +464,7 @@ func renderSkillsContent(st *SettingsState) {
 			})
 
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainSkills).Get()
 			snap := snapshotSkillsState(st)
 			page := snap.page
 
@@ -603,7 +603,7 @@ func renderSkillsContent(st *SettingsState) {
 
 func renderProjectSkillsBody(st *SettingsState) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainSkills).Get()
 		snap := snapshotSkillsState(st)
 		renderSkillDeleteDialog(st)
 
@@ -852,7 +852,7 @@ func renderSkillAgentMenu(st *SettingsState, page *skillsPageState, skillKey, pr
 			page.agentMenuOpen = true
 			agentOpenSig.Set(true)
 		}
-		st.invalidate()
+		st.publish(settingsDomainSkills)
 	})
 	btn.Children(func() {
 		ui.Text(btnText).
@@ -865,7 +865,7 @@ func renderSkillAgentMenu(st *SettingsState, page *skillsPageState, skillKey, pr
 	}
 	appPopover(btn, agentOpenSig, func() {
 		page.agentMenuOpen = false
-		st.invalidate()
+		st.publish(settingsDomainSkills)
 	}, func() {
 		popoverCard(ui.Column().Key(skillKey + "-agent-menu")).
 			Style(ui.Style{MinWidth: style.Px(skillAgentMenuMinWidth), MaxWidth: style.Px(
@@ -1021,7 +1021,7 @@ func renderSkillRowMenu(st *SettingsState, page *skillsPageState, skillKey, proj
 			} else {
 				page.rowMenuLinks = nil
 			}
-			st.invalidate()
+			st.publish(settingsDomainSkills)
 		},
 	})
 	if page.rowMenuKey != skillKey {
@@ -1030,7 +1030,7 @@ func renderSkillRowMenu(st *SettingsState, page *skillsPageState, skillKey, proj
 	appPopover(moreBtn, rowOpenSig, func() {
 		page.rowMenuOpen = false
 		page.rowMenuLinks = nil
-		st.invalidate()
+		st.publish(settingsDomainSkills)
 	}, func() {
 		popoverCard(ui.Column().Key(skillKey + "-menu")).
 			Style(ui.Style{MinWidth: 240, MaxWidth: 360, Padding: style.Pad(Space1), Gap: Space0}).
@@ -1102,7 +1102,7 @@ func renderSkillRowMenu(st *SettingsState, page *skillsPageState, skillKey, proj
 						OnClick: func() {
 							page.rowMenuOpen = false
 							page.rowMenuLinks = nil
-							st.invalidate()
+							st.publish(settingsDomainSkills)
 							openItemInFinder(mVal.Path)
 						},
 					})
@@ -1135,7 +1135,7 @@ func renderSkillRowMenu(st *SettingsState, page *skillsPageState, skillKey, proj
 								p.deleteProjectDir = projectDir
 								p.deleteBrokenLinks = broken
 								st.mu.Unlock()
-								st.invalidate()
+								st.publish(settingsDomainSkills)
 							},
 						})
 					}

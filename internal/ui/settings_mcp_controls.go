@@ -36,7 +36,7 @@ func setMCPFoldEnabled(st *SettingsState, on bool) {
 		uiSt.foldThreshold = prevThreshold
 	}
 	uiSt.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainMCP)
 }
 
 // mcpFormTextField 把表单里的某个输入字段包装成回调控件的读写函数；
@@ -77,14 +77,14 @@ func mcpSmallBtnStyle() ui.Style {
 func renderMCPNewThreadDefaultRowIn(st *SettingsState, uiSt *mcpPageUIState, projectDir string, srv agentconf.MCPServer, key string) {
 	// 渲染路径只读缓存快照，避免逐帧读盘。
 	ui.Show(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainMCP).Get()
 		uiSt.mu.Lock()
 		err := uiSt.newThreadDisabledErr
 		uiSt.mu.Unlock()
 		return err != ""
 	}, func() {
 		ui.Text(func() string {
-			st.track()
+			st.domainSignal(settingsDomainMCP).Get()
 			uiSt.mu.Lock()
 			defer uiSt.mu.Unlock()
 			return uiSt.newThreadDisabledErr
@@ -95,7 +95,7 @@ func renderMCPNewThreadDefaultRowIn(st *SettingsState, uiSt *mcpPageUIState, pro
 	renderSettingRow("row-mcp-newthread-"+srvKey, locale.T("setExtMcpNewChatDefault"), func() {
 		toggleFunc(
 			func(*SettingsState) (bool, bool) {
-				st.track()
+				st.domainSignal(settingsDomainMCP).Get()
 				uiSt.mu.Lock()
 				enabled := !uiSt.newThreadDisabled[key]
 				uiSt.mu.Unlock()
@@ -124,7 +124,7 @@ func renderMCPNewThreadDefaultRowIn(st *SettingsState, uiSt *mcpPageUIState, pro
 					}
 				}
 				uiSt.mu.Unlock()
-				st.invalidate()
+				st.publish(settingsDomainMCP)
 			},
 		).render(st, setting{ID: "row-mcp-newthread-" + srvKey, Title: srv.Name})
 	})
@@ -133,21 +133,21 @@ func renderMCPNewThreadDefaultRowIn(st *SettingsState, uiSt *mcpPageUIState, pro
 // renderMCPCustomForm 渲染新增/编辑自定义 MCP 服务的表单。
 func renderMCPCustomForm(st *SettingsState, uiSt *mcpPageUIState) {
 	isEditing := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainMCP).Get()
 		uiSt.mu.Lock()
 		editing := uiSt.editingServer
 		uiSt.mu.Unlock()
 		return editing != ""
 	}
 	hasFormErr := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainMCP).Get()
 		uiSt.mu.Lock()
 		err := uiSt.formError
 		uiSt.mu.Unlock()
 		return err != ""
 	}
 	currentTransIdx := func() int {
-		st.track()
+		st.domainSignal(settingsDomainMCP).Get()
 		uiSt.mu.Lock()
 		t := uiSt.transportInput
 		uiSt.mu.Unlock()
@@ -165,7 +165,7 @@ func renderMCPCustomForm(st *SettingsState, uiSt *mcpPageUIState) {
 		Children(func() {
 			ui.Show(isEditing, func() {
 				ui.Text(func() string {
-					st.track()
+					st.domainSignal(settingsDomainMCP).Get()
 					uiSt.mu.Lock()
 					editingName := uiSt.editingServer
 					uiSt.mu.Unlock()
@@ -176,7 +176,7 @@ func renderMCPCustomForm(st *SettingsState, uiSt *mcpPageUIState) {
 
 			ui.Show(hasFormErr, func() {
 				ui.Text(func() string {
-					st.track()
+					st.domainSignal(settingsDomainMCP).Get()
 					uiSt.mu.Lock()
 					err := uiSt.formError
 					uiSt.mu.Unlock()
@@ -207,7 +207,7 @@ func renderMCPCustomForm(st *SettingsState, uiSt *mcpPageUIState) {
 						uiSt.transportInput = "stdio"
 					}
 					uiSt.mu.Unlock()
-					st.invalidate()
+					st.publish(settingsDomainMCP)
 				}).Label(transportLabel)
 			})
 
@@ -313,7 +313,7 @@ func renderMCPFormActions(st *SettingsState, uiSt *mcpPageUIState, editingName s
 		if !wasEditing {
 			closeSettingsSheet(st)
 		}
-		st.invalidate()
+		st.publish(settingsDomainMCP)
 	})
 	cancelBtn.Children(func() {
 		ui.Text(cancelLabel).
@@ -363,7 +363,7 @@ func saveMCPCustomForm(st *SettingsState, uiSt *mcpPageUIState) {
 		uiSt.mu.Lock()
 		uiSt.formError = locale.T("setExtMcpErrNameRequired")
 		uiSt.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainMCP)
 		return
 	}
 	isStdio := !strings.EqualFold(transVal, "http") && !strings.EqualFold(transVal, "sse")
@@ -371,14 +371,14 @@ func saveMCPCustomForm(st *SettingsState, uiSt *mcpPageUIState) {
 		uiSt.mu.Lock()
 		uiSt.formError = locale.T("setExtMcpErrCmdRequired")
 		uiSt.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainMCP)
 		return
 	}
 	if !isStdio && strings.TrimSpace(rawURLVal) == "" {
 		uiSt.mu.Lock()
 		uiSt.formError = locale.T("setExtMcpErrURLRequired")
 		uiSt.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainMCP)
 		return
 	}
 
@@ -439,7 +439,7 @@ func saveMCPCustomForm(st *SettingsState, uiSt *mcpPageUIState) {
 		uiSt.mu.Lock()
 		uiSt.formError = err.Error()
 		uiSt.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainMCP)
 		return
 	}
 
@@ -451,7 +451,7 @@ func saveMCPCustomForm(st *SettingsState, uiSt *mcpPageUIState) {
 			uiSt.formError = locale.T("setExtMcpErrRenameFailed", "name", editingNameVal, "err", err.Error())
 			uiSt.mu.Unlock()
 			st.rescanAfterWrite(writeProjectDir)
-			st.invalidate()
+			st.publish(settingsDomainMCP)
 			return
 		}
 	}
@@ -549,7 +549,7 @@ func renderMCPServerRowIn(
 		SettingRow(mcpKey+"-row-enabled", locale.T("setExtEnabled"), func() {
 			toggleFunc(
 				func(st *SettingsState) (bool, bool) {
-					st.track()
+					st.domainSignal(settingsDomainMCP).Get()
 					curSrv := srvVal
 					if st != nil {
 						if liveSrv, _, ok := mcpSelectedServerWithDir(st); ok && mcp.EndpointKey(liveSrv.Agent, liveSrv.Scope, liveSrv.Name) == serverKey {
@@ -619,17 +619,17 @@ func renderMCPServerRowIn(
 			SettingRow(mcpKey+"-row-tools-available", allToolsAvailLabel, func() {
 				toggleFunc(
 					func(*SettingsState) (bool, bool) {
-						st.track()
+						st.domainSignal(settingsDomainMCP).Get()
 						allToolsAvailable, _, _ := toolPolicyStats()
 						return allToolsAvailable, false
 					},
 					func(st *SettingsState, on bool) {
 						_, _, toolNames := toolPolicyStats()
 						setMCPToolFlags(uiSt, uiSt.disabledTools, srvVal.Name, toolNames, !on)
-						st.invalidate()
+						st.publish(settingsDomainMCP)
 					},
 				).withDisabled(func(*SettingsState) bool {
-					st.track()
+					st.domainSignal(settingsDomainMCP).Get()
 					_, _, toolNames := toolPolicyStats()
 					return len(toolNames) == 0
 				}).render(st, setting{ID: mcpKey + "-batch-available", Title: allToolsAvailLabel})
@@ -640,17 +640,17 @@ func renderMCPServerRowIn(
 			SettingRow(mcpKey+"-row-tools-approve", allToolsApproveLabel, func() {
 				toggleFunc(
 					func(*SettingsState) (bool, bool) {
-						st.track()
+						st.domainSignal(settingsDomainMCP).Get()
 						_, allApprove, _ := toolPolicyStats()
 						return allApprove, false
 					},
 					func(st *SettingsState, on bool) {
 						_, _, toolNames := toolPolicyStats()
 						setMCPToolFlags(uiSt, uiSt.autoApproveTools, srvVal.Name, toolNames, on)
-						st.invalidate()
+						st.publish(settingsDomainMCP)
 					},
 				).withDisabled(func(*SettingsState) bool {
-					st.track()
+					st.domainSignal(settingsDomainMCP).Get()
 					_, _, toolNames := toolPolicyStats()
 					return len(toolNames) == 0
 				}).render(st, setting{ID: mcpKey + "-batch-approve", Title: allToolsApproveLabel})
@@ -663,7 +663,7 @@ func renderMCPServerRowIn(
 		Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space1}).
 		Children(func() {
 			ui.Dynamic(func() {
-				st.track()
+				st.domainSignal(settingsDomainMCP).Get()
 				curSrv := srvVal
 				curClient := client
 				curAuthBusy := authBusy
@@ -783,7 +783,7 @@ func renderMCPServerRowIn(
 											focusRing(cancelBtn)
 											cancelBtn.OnClick(func() {
 												authInspector.MCPCancelSignIn(serverID)
-												st.invalidate()
+												st.publish(settingsDomainMCP)
 											})
 											cancelBtn.Children(func() {
 												ui.Text(locale.T("commonCancel")).
@@ -846,7 +846,7 @@ func renderMCPServerRowIn(
 							newExp := !uiSt.expandedServers[probeKey]
 							uiSt.expandedServers[probeKey] = newExp
 							uiSt.mu.Unlock()
-							st.invalidate()
+							st.publish(settingsDomainMCP)
 
 							if newExp {
 								startMCPToolProbeIn(st, uiSt, projectDir, curSrv)
@@ -917,7 +917,7 @@ func renderMCPServerRowIn(
 								uiSt.editBaseHeaders = uiSt.headersInput
 								uiSt.formError = ""
 								uiSt.mu.Unlock()
-								st.invalidate()
+								st.publish(settingsDomainMCP)
 							})
 							editBtn.Children(func() {
 								ui.Text(locale.T("commonEdit")).
@@ -975,7 +975,7 @@ func renderMCPServerRowIn(
 								Text: label,
 								Mode: CopyText,
 								Copied: func() bool {
-									st.track()
+									st.domainSignal(settingsDomainMCP).Get()
 									return mcpAuthURLCopyLabel(uiSt, serverID, locale.T("setExtCopyLink"), copiedLabel) == copiedLabel
 								},
 								Value:  func() string { return authLink },
@@ -1006,7 +1006,7 @@ func renderMCPServerRowIn(
 								Text: label,
 								Mode: CopyText,
 								Copied: func() bool {
-									st.track()
+									st.domainSignal(settingsDomainMCP).Get()
 									return mcpAuthURLCopyLabel(uiSt, serverID+"#device", locale.T("setExtCopyCode"), copiedLabel) == copiedLabel
 								},
 								Value:  func() string { return userCode },
@@ -1042,7 +1042,7 @@ func renderMCPServerToolsSectionIn(st *SettingsState, uiSt *mcpPageUIState, proj
 			Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space1}).
 			Children(func() {
 				ui.Dynamic(func() {
-					st.track()
+					st.domainSignal(settingsDomainMCP).Get()
 					uiSt.mu.Lock()
 					tools, toolsProbed := uiSt.toolsCache[serverKey]
 					isLoadingTools := uiSt.toolsLoading[serverKey]
@@ -1103,7 +1103,7 @@ func renderMCPServerToolsSectionIn(st *SettingsState, uiSt *mcpPageUIState, proj
 											func(*SettingsState) (bool, bool) { return toolDisabled, false },
 											func(st *SettingsState, on bool) {
 												setMCPToolFlag(uiSt, uiSt.disabledTools, srvVal.Name, t.Name, on)
-												st.invalidate()
+												st.publish(settingsDomainMCP)
 											},
 										).render(st, setting{ID: toolKey + "-disable", Title: locale.T("setExtDisableItem", "name", t.Name)})
 									})
@@ -1113,7 +1113,7 @@ func renderMCPServerToolsSectionIn(st *SettingsState, uiSt *mcpPageUIState, proj
 											func(*SettingsState) (bool, bool) { return toolAutoApprove, false },
 											func(st *SettingsState, on bool) {
 												setMCPToolFlag(uiSt, uiSt.autoApproveTools, srvVal.Name, t.Name, on)
-												st.invalidate()
+												st.publish(settingsDomainMCP)
 											},
 										).render(st, setting{ID: toolKey + "-approve", Title: locale.T("setExtAutoApproveItem", "name", t.Name)})
 									})
@@ -1132,7 +1132,7 @@ func renderMCPServerToolsSectionIn(st *SettingsState, uiSt *mcpPageUIState, proj
 								retryBtn.OnClick(func() {
 									resetMCPToolProbe(uiSt, serverKey)
 									startMCPToolProbeIn(st, uiSt, projectDir, srvVal)
-									st.invalidate()
+									st.publish(settingsDomainMCP)
 								})
 								retryBtn.Children(func() {
 									ui.Text(reprobeLabel).

@@ -31,7 +31,7 @@ func retryPiMagpieLoad(st *SettingsState) {
 	st.piMagpie.loaded = false
 	st.mu.Unlock()
 	magpieLoadFor(st, "pi")()
-	st.invalidate()
+	st.publish(settingsDomainProviders)
 }
 
 var pageMagpie = settingsPage{
@@ -39,7 +39,7 @@ var pageMagpie = settingsPage{
 	Sections: []settingsSection{
 		{ID: "sec-magpie-gateways", Title: "网关", TitleKey: "setExtMagpieSecGateways", Rows: []setting{{ID: "row-magpie-gateways", Control: customFullWidth(func(st *SettingsState) {
 			phase := func() string {
-				st.track()
+				st.domainSignal(settingsDomainProviders).Get()
 				connected, known := magpieConnected(st)
 				if !known {
 					return "unknown"
@@ -51,7 +51,7 @@ var pageMagpie = settingsPage{
 			}
 			ui.Show(func() bool { return phase() == "unknown" }, func() {
 				ui.Dynamic(func() {
-					st.track()
+					st.domainSignal(settingsDomainProviders).Get()
 					_, _, _, errText, _ := magpieEndpointsFor(st, "pi")
 					if errText != "" {
 						ui.Row().Key("row-magpie-gateways-load-err").
@@ -83,7 +83,7 @@ var pageMagpie = settingsPage{
 			})
 			ui.Show(func() bool { return phase() == "list" }, func() {
 				ui.Dynamic(func() {
-					st.track()
+					st.domainSignal(settingsDomainProviders).Get()
 					gateways, _ := magpieGateways(st)
 					for i, gateway := range gateways {
 						gw := gateway

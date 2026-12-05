@@ -16,6 +16,8 @@ type appUpdateNotesClient interface {
 	UpdateNotes() string
 }
 
+var sidebarUpdateCapsuleRenderHook func()
+
 type appVersionClient interface {
 	AppVersion() string
 }
@@ -87,21 +89,14 @@ func initWhatsNew(s *chatState, st *SettingsState, fs *sidebarFooterState) {
 	}
 }
 
-func renderUpdateCapsule(s *chatState, st *SettingsState, fs *sidebarFooterState, status AppUpdateStatus) {
-	openSig := ui.NewSignal(fs.updateOpen)
-	watchChange(openSig.Get, func(v, _ bool) {
-		fs.updateOpen = v
-		if v && fs.whatsNewOpen != nil {
+func renderUpdateCapsule(s *chatState, st *SettingsState, fs *sidebarFooterState, status *ui.Memo[AppUpdateStatus]) {
+	if sidebarUpdateCapsuleRenderHook != nil {
+		sidebarUpdateCapsuleRenderHook()
+	}
+	openSig := fs.updateOpen
+	watchChange(openSig.Get, func(open, _ bool) {
+		if open && fs.whatsNewOpen != nil {
 			fs.whatsNewOpen.Set(false)
-		}
-		s.invalidate()
-	})
-	ui.Watch(func() bool {
-		s.track()
-		return fs.updateOpen
-	}, func(open, _ bool) {
-		if openSig.Peek() != open {
-			openSig.Set(open)
 		}
 	})
 
@@ -116,75 +111,84 @@ func renderUpdateCapsule(s *chatState, st *SettingsState, fs *sidebarFooterState
 		))
 	}
 	btn := ui.ButtonBase().Key("sidebar-update-capsule").
-		Label(locale.T("miscNewVersionLabel", "version", status.Latest)).
+		Label(func() string { return locale.T("miscNewVersionLabel", "version", status.Get().Latest) }).
 		Style(btnStyle).
-		OnClick(func() {
-			next := !openSig.Peek()
-			fs.updateOpen = next
-			if next && fs.whatsNewOpen != nil {
-				fs.whatsNewOpen.Set(false)
-			}
-			openSig.Set(next)
-			s.invalidate()
-		})
+		OnClick(func() { openSig.Set(!openSig.Peek()) })
 	btn.Children(func() {
-		ui.Text(status.Latest).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
+		ui.Text(func() string { return status.Get().Latest }).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
 	})
 	appPopoverAbove(btn, openSig, nil, func() {
-		ui.Dynamic(func() {
-			s.track()
-			notes := ""
+		settingsSig := sidebarSettingsSignal(s)
+		notes := ui.NewMemo(func() string {
+			_ = settingsSig.Get()
 			if client, ok := s.client.(appUpdateNotesClient); ok {
-				notes = client.UpdateNotes()
+				return client.UpdateNotes()
 			}
-			renderUpdatePopover(s, st, "MCode "+status.Latest, notes, &status)
+			return ""
 		})
+		renderUpdatePopoverContent(s, st, func() string { return "MCode " + status.Get().Latest }, notes.Get, status.Get)
 	})
 }
 
 func renderUpdatePopover(s *chatState, st *SettingsState, title, notes string, status *AppUpdateStatus) {
+	var readStatus func() AppUpdateStatus
+	if status != nil {
+		readStatus = func() AppUpdateStatus { return *status }
+	}
+	renderUpdatePopoverContent(s, st, func() string { return title }, func() string { return notes }, readStatus)
+}
+
+func renderUpdatePopoverContent(s *chatState, st *SettingsState, title, notes func() string, status func() AppUpdateStatus) {
 	popoverCard(ui.Column().Key("update-popover-card")).
 		Style(ui.Style{Width: 360, MaxWidth: 360, Padding: style.Pad(
 
 			Space4), Gap: Space3}).
 		Children(func() {
 			ui.Text(title).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText()})
-			if strings.TrimSpace(notes) != "" {
+			ui.Show(func() bool { return strings.TrimSpace(notes()) != "" }, func() {
 				ui.ScrollView().Key("update-popover-notes").Style(ui.Style{Width: style.Fill, MaxHeight: 320}).Children(func() {
 					markdown.View(notes, swarmReportMarkdownOptions(s, TypeBody)).Key("update-popover-markdown")
 				})
-			}
+			})
 			if status == nil {
 				return
 			}
-			globalAboutState.mu.Lock()
-			installing, progress, errMsg := globalAboutState.installing, globalAboutState.progress, globalAboutState.errMsg
-			globalAboutState.mu.Unlock()
-			if errMsg != "" {
-				ui.Text(errMsg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+			settingsSig := sidebarSettingsSignal(s)
+			type installView struct {
+				installing bool
+				progress   float64
+				err        string
 			}
-			text := updateButtonText(status.Installable)
-			if installing {
-				text = fmt.Sprintf("%.0f%%", progress*100)
-			}
+			install := ui.NewMemo(func() installView {
+				_ = settingsSig.Get()
+				globalAboutState.mu.Lock()
+				defer globalAboutState.mu.Unlock()
+				return installView{globalAboutState.installing, globalAboutState.progress, globalAboutState.errMsg}
+			})
+			ui.Show(func() bool { return install.Get().err != "" }, func() {
+				ui.Text(func() string { return install.Get().err }).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+			})
+			actionText := ui.NewMemo(func() string {
+				if v := install.Get(); v.installing {
+					return fmt.Sprintf("%.0f%%", v.progress*100)
+				}
+				return updateButtonText(status().Installable)
+			})
 			Button(ButtonOpts{
-				Key: "update-popover-action", Text: text, Variant: ButtonPrimary, Size: ControlSM,
-				Disabled: func() bool {
-					s.track()
-					globalAboutState.mu.Lock()
-					inst := globalAboutState.installing
-					globalAboutState.mu.Unlock()
-					return inst
-				},
+				Key: "update-popover-action", Variant: ButtonPrimary, Size: ControlSM,
+				Disabled: func() bool { return install.Get().installing },
 				OnClick: func() {
-					if status.Installable {
+					current := status()
+					if current.Installable {
 						if installer, ok := s.client.(appUpdateInstallClient); ok {
 							requestAppUpdateInstallFromPopover(s, st, installer)
 						}
 					} else {
-						openExternalURL(status.URL)
+						openExternalURL(current.URL)
 					}
 				},
+			}).Label(actionText.Get).Children(func() {
+				ui.Text(actionText.Get).Style(func() ui.Style { return ui.Style{FontSize: uiFont(TypeFootnote)} })
 			})
 		})
 }

@@ -130,6 +130,7 @@ func openSettingsWindowHeadless(owner *chatState, page string) *mygo.Window {
 		st.selectSettingsPage(page)
 		st.openLegacySettingsSheet(page)
 	}
+	bumpSidebarSettingsSignal(owner)
 	return nil
 }
 
@@ -245,6 +246,11 @@ func closeSettingsWindowForOwner(owner *chatState) bool {
 		}
 		settingsWindowMu.Unlock()
 		entry.state.Close()
+		for visitor := range entry.visitors {
+			if visitor != owner {
+				bumpSidebarSettingsSignal(visitor)
+			}
+		}
 		return true
 	}
 	entry.win.Close()

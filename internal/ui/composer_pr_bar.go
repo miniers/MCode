@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
@@ -26,6 +27,8 @@ const (
 
 var composerPRNumberPattern = regexp.MustCompile(`#(\d+)`)
 
+var composerPRIdleRenderHook func()
+
 // gitPRFlowClient 是输入框上方 PR 会话条与一键合并流程所需的后端能力，由 app.Client 实现。
 type gitPRFlowClient interface {
 	GitPRThreadState(ctx context.Context, threadID string) (git.PRThreadState, bool, error)
@@ -43,6 +46,8 @@ var composerPRMergeSteps = []struct {
 }
 
 type composerPRThreadEntry struct {
+	view *ui.Signal[composerPRThreadSnapshot]
+
 	state      git.PRThreadState
 	hasPR      bool
 	loadedOnce bool
@@ -117,26 +122,56 @@ func snapshotComposerPRThread(s *chatState, threadID string) composerPRThreadSna
 	if entry == nil {
 		return composerPRThreadSnapshot{mergeMethod: "squash"}
 	}
-	var completed map[string]bool
-	if len(entry.completedSteps) > 0 {
-		completed = make(map[string]bool, len(entry.completedSteps))
-		for k, v := range entry.completedSteps {
-			completed[k] = v
-		}
-	}
+	return entry.snapshotLocked()
+}
+
+func (entry *composerPRThreadEntry) snapshotLocked() composerPRThreadSnapshot {
 	return composerPRThreadSnapshot{
 		state:           entry.state,
 		hasPR:           entry.hasPR,
 		mergeMethod:     gitPRCurrentMergeMethod(entry.mergeMethod),
 		merging:         entry.merging,
 		activeStep:      entry.activeStep,
-		completedSteps:  completed,
+		completedSteps:  maps.Clone(entry.completedSteps),
 		failedStep:      entry.failedStep,
 		mergeErr:        entry.mergeErr,
 		merged:          entry.merged,
 		mergedNumber:    entry.mergedNumber,
 		mergedProjectID: entry.mergedProjectID,
 	}
+}
+
+func composerPRThreadSignal(s *chatState, threadID string) *ui.Signal[composerPRThreadSnapshot] {
+	composerPRBarMu.Lock()
+	defer composerPRBarMu.Unlock()
+	entry := getComposerPRThreadEntryLocked(getComposerPRBarStateLocked(s), threadID)
+	if entry.view == nil {
+		entry.view = ui.NewSignalFunc(entry.snapshotLocked(), func(a, b composerPRThreadSnapshot) bool {
+			sameSteps := maps.Equal(a.completedSteps, b.completedSteps)
+			return sameSteps && a.state == b.state && a.hasPR == b.hasPR && a.mergeMethod == b.mergeMethod &&
+				a.merging == b.merging && a.activeStep == b.activeStep && a.failedStep == b.failedStep && a.mergeErr == b.mergeErr &&
+				a.merged == b.merged && a.mergedNumber == b.mergedNumber && a.mergedProjectID == b.mergedProjectID
+		})
+	}
+	return entry.view
+}
+
+func (entry *composerPRThreadEntry) publish(s *chatState) {
+	composerPRBarMu.Lock()
+	sig := entry.view
+	composerPRBarMu.Unlock()
+	if sig == nil {
+		return
+	}
+	postFileManagerUI(s, nil, func() {
+		if s.isClosed() {
+			return
+		}
+		composerPRBarMu.Lock()
+		snap := entry.snapshotLocked()
+		composerPRBarMu.Unlock()
+		sig.Set(snap)
+	})
 }
 
 // headerGitObs 返回指定会话当前的 Git 刷新序号与状态指纹，用于感知切会话、回合结束与 git 刷新（不做 IO）。
@@ -226,6 +261,7 @@ func startPRThreadStateRefreshLocked(s *chatState, flowClient gitPRFlowClient, e
 			}
 		}
 		composerPRBarMu.Unlock()
+		entry.publish(s)
 		s.invalidate()
 	}()
 }
@@ -330,15 +366,15 @@ func startComposerPRMergeFlow(s *chatState, threadID string, number int, method,
 		entry.completedSteps[step.key] = true
 	}
 	composerPRBarMu.Unlock()
+	entry.publish(s)
 	s.invalidate()
 
 	go func() {
 		onStep := func(step string) {
-			composerPRBarMu.Lock()
-			if s.closed {
-				composerPRBarMu.Unlock()
+			if s.isClosed() {
 				return
 			}
+			composerPRBarMu.Lock()
 			if entry.completedSteps == nil {
 				entry.completedSteps = make(map[string]bool)
 			}
@@ -350,21 +386,23 @@ func startComposerPRMergeFlow(s *chatState, threadID string, number int, method,
 			}
 			entry.activeStep = step
 			composerPRBarMu.Unlock()
+			entry.publish(s)
 			s.invalidate()
 		}
 
 		failedStep, err := flowClient.GitPRMergeFlow(context.Background(), threadID, number, method, from, onStep)
-
-		composerPRBarMu.Lock()
-		if s.closed {
-			composerPRBarMu.Unlock()
+		if s.isClosed() {
 			return
 		}
+		th, _ := threadSnapshotForPRBar(s, threadID)
+
+		composerPRBarMu.Lock()
 		entry.merging = false
 		if err != nil {
 			entry.failedStep = failedStep
 			entry.mergeErr = err.Error()
 			composerPRBarMu.Unlock()
+			entry.publish(s)
 			refreshComposerPRThreadState(s, threadID)
 			s.invalidate()
 			return
@@ -375,9 +413,7 @@ func startComposerPRMergeFlow(s *chatState, threadID string, number int, method,
 		entry.merged = true
 		entry.mergedNumber = number
 		if entry.mergedProjectID == "" {
-			if th, found := threadSnapshotForPRBar(s, threadID); found {
-				entry.mergedProjectID = th.ProjectID
-			}
+			entry.mergedProjectID = th.ProjectID
 		}
 		if entry.completedSteps == nil {
 			entry.completedSteps = make(map[string]bool)
@@ -386,6 +422,7 @@ func startComposerPRMergeFlow(s *chatState, threadID string, number int, method,
 			entry.completedSteps[step.key] = true
 		}
 		composerPRBarMu.Unlock()
+		entry.publish(s)
 		s.gitChanged(threadID)
 		s.refreshGitPRList()
 	}()
@@ -525,20 +562,42 @@ func renderComposerPRBar(s *chatState, threadID string) {
 		}
 	})
 
-	visibleMemo := ui.NewMemo(func() bool {
-		s.track()
+	prSig := composerPRThreadSignal(s, threadID)
+	catalog := s.catalogSignal()
+	// 归档列表加载完成时经设置状态通知聊天窗口。
+	archiveSig := sidebarSettingsSignal(s)
+	gitSig := getChatHeaderState(s).gitSignal()
+	mergedMemo := ui.NewMemo(func() bool {
+		_ = prSig.Get()
+		_ = catalog.Get()
+		_ = archiveSig.Get()
 		th, hasThread := threadSnapshotForPRBar(s, threadID)
 		var currentThreadPtr *Thread
 		if hasThread {
 			currentThreadPtr = &th
 		}
-		if merged, _, _ := composerPRMergedSnapshot(s, threadID, currentThreadPtr); merged {
-			return false
+		merged, _, _ := composerPRMergedSnapshot(s, threadID, currentThreadPtr)
+		return merged
+	})
+	type refreshKey struct {
+		seq             uint64
+		git             string
+		running, merged bool
+	}
+	ui.Watch(func() refreshKey {
+		_ = catalog.Get()
+		_ = gitSig.Get()
+		th, hasThread := threadSnapshotForPRBar(s, threadID)
+		seq, git := headerGitObs(s, threadID)
+		return refreshKey{seq, git, hasThread && (th.IsRunning || th.SwarmBusy), mergedMemo.Get()}
+	}, func(key, _ refreshKey) {
+		if !key.merged {
+			syncComposerPRThreadState(s, threadID, key.running)
 		}
-		isRunning := hasThread && (th.IsRunning || th.SwarmBusy)
-		syncComposerPRThreadState(s, threadID, isRunning)
-		snap := snapshotComposerPRThread(s, threadID)
-		return snap.hasPR || snap.merging || snap.mergeErr != ""
+	})
+	visibleMemo := ui.NewMemo(func() bool {
+		snap := prSig.Get()
+		return !mergedMemo.Get() && (snap.hasPR || snap.merging || snap.mergeErr != "")
 	})
 
 	ui.Watch(visibleMemo.Get, func(vis, _ bool) {
@@ -578,15 +637,16 @@ func renderComposerPRBar(s *chatState, threadID string) {
 				}).
 				Children(func() {
 					modeMemo := ui.NewMemo(func() bool {
-						s.track()
-						snap := snapshotComposerPRThread(s, threadID)
+						snap := prSig.Get()
 						return snap.merging || snap.mergeErr != ""
 					})
 					ui.Show(modeMemo, func() {
 						ui.Dynamic(func() {
-							s.track()
-							snap := snapshotComposerPRThread(s, threadID)
-							renderComposerPRFlowBar(s, threadID, snap)
+							snap := prSig.Get()
+							ui.Untrack(func() struct{} {
+								renderComposerPRFlowBar(s, threadID, snap)
+								return struct{}{}
+							})
 						})
 					}, func() {
 						renderComposerPRIdleBar(s, threadID)
@@ -599,10 +659,7 @@ func renderComposerPRBar(s *chatState, threadID string) {
 func renderComposerPRIdleBar(s *chatState, threadID string) {
 	v := &s.composerView
 	confirmSig := v.prConfirmOpenSignal()
-	snap := func() composerPRThreadSnapshot {
-		s.track()
-		return snapshotComposerPRThread(s, threadID)
-	}
+	snap := composerPRThreadSignal(s, threadID).Get
 
 	ui.Row().Key("composer-pr-bar-head").
 		Label(func() string { return fmt.Sprintf("PR #%d", snap().state.Number) }).
@@ -612,6 +669,9 @@ func renderComposerPRIdleBar(s *chatState, threadID string) {
 				Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space2, Align: style.Center}).
 				Children(func() {
 					ui.Dynamic(func() {
+						if composerPRIdleRenderHook != nil {
+							composerPRIdleRenderHook()
+						}
 						cur := snap()
 						prNumText := fmt.Sprintf("#%d", cur.state.Number)
 						ui.Icon(IconGitPullRequest()).Style(func() ui.Style {
@@ -648,22 +708,40 @@ func renderComposerPRIdleBar(s *chatState, threadID string) {
 					})
 				})
 
-			cur0 := ui.Untrack(snap)
-			btnText, _, btnVariant := composerPRPrimaryButtonSpec(cur0.state)
-			mergeBtn := Button(ButtonOpts{
-				Key:     "composer-pr-merge-btn",
-				Text:    btnText,
-				Variant: btnVariant,
-				Size:    ControlSM,
-				Disabled: func() bool {
-					_, dis, _ := composerPRPrimaryButtonSpec(snap().state)
-					return dis
-				},
-				OnClick: func() {
-					if togglePopoverOpen(confirmSig) {
-						refreshComposerPRThreadState(s, threadID)
+			buttonText := func() string {
+				text, _, _ := composerPRPrimaryButtonSpec(snap().state)
+				return text
+			}
+			isDirty := func() bool { return snap().state.Dirty }
+			windowActive := ui.Current().WindowActive()
+			mergeBtn := ui.ButtonBase().Key("composer-pr-merge-btn").
+				Label(buttonText).Disabled(isDirty).
+				Style(func() ui.Style {
+					_, off, variant := composerPRPrimaryButtonSpec(snap().state)
+					colors := buttonColors{accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed()}
+					win := windowActive.Get()
+					st := ui.Style{Height: style.Px(ControlSM), Radius: RadiusSM, Padding: style.Pad(0, Space3), Align: style.Center}
+					st.TextColor = buttonForeground(variant, false, off, ThemePrimaryText(), ThemeSecondaryText(), ThemeTertiaryText(), ThemeOnAccent(), ThemeDanger())
+					st.Background = buttonBackground(variant, false, win, 0, 0, colors)
+					if off {
+						st.BorderWidth, st.BorderColor = Hairline, ThemeBorder()
+					} else {
+						st.Hover = &ui.Style{Background: buttonBackground(variant, false, win, 1, 0, colors)}
+						st.Pressed = &ui.Style{Background: buttonBackground(variant, false, win, 1, 1, colors)}
+						if !reduceMotion() {
+							st.Pose = style.Pose{Scale: 1}
+							st.Pressed.Pose = style.Pose{Scale: buttonPressScale}
+						}
 					}
-				},
+					return st.With(motionStyle(buttonMotionStyle))
+				}).OnClick(func() {
+				if togglePopoverOpen(confirmSig) {
+					refreshComposerPRThreadState(s, threadID)
+				}
+			})
+			focusRing(mergeBtn)
+			mergeBtn.Children(func() {
+				ui.Text(buttonText).Style(func() ui.Style { return ui.Style{FontSize: uiFont(TypeFootnote)} })
 			})
 
 			anchoredPopover(mergeBtn, anchoredPopoverProps{
@@ -681,10 +759,10 @@ func renderComposerPRIdleBar(s *chatState, threadID string) {
 func renderComposerPRMergePopover(s *chatState, threadID string) {
 	v := &s.composerView
 	confirmSig := v.prConfirmOpenSignal()
+	prSig := composerPRThreadSignal(s, threadID)
 
 	ui.Dynamic(func() {
-		s.track()
-		snap := snapshotComposerPRThread(s, threadID)
+		snap := prSig.Get()
 		method := gitPRCurrentMergeMethod(snap.mergeMethod)
 
 		popoverCard(ui.Column()).
@@ -745,6 +823,7 @@ func renderComposerPRMergePopover(s *chatState, threadID string) {
 									entry := getComposerPRThreadEntryLocked(st, threadID)
 									entry.mergeMethod = methodVal
 									composerPRBarMu.Unlock()
+									entry.publish(s)
 									s.invalidate()
 								})
 							focusRing(btn)

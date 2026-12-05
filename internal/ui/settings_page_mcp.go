@@ -110,7 +110,7 @@ func startMCPToolProbeIn(st *SettingsState, uiSt *mcpPageUIState, projectDir str
 			uiSt.toolsErr[key] = err.Error()
 		}
 		uiSt.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainMCP)
 	}(srv)
 }
 
@@ -295,6 +295,8 @@ type mcpSnapshot struct {
 }
 
 func mcpPageSnapshot(st *SettingsState) mcpSnapshot {
+	st.domainSignal(settingsDomainMCP).Get()
+	st.domainSignal(settingsDomainSkills).Get()
 	st.ensureAgentConfCurrent()
 	st.mu.Lock()
 	loaded := st.agentConfLoaded
@@ -359,7 +361,7 @@ func mcpScopeLabel(scope string) string {
 // renderMCPServerDeleteModal 渲染删除确认框，外部服务写明将改写的来源文件。
 func renderMCPServerDeleteModal(st *SettingsState, uiSt *mcpPageUIState) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainMCP).Get()
 		uiSt.mu.Lock()
 		srv := uiSt.deleteConfirmTarget
 		opts := uiSt.deleteConfirmOptions
@@ -378,7 +380,7 @@ func renderMCPServerDeleteModal(st *SettingsState, uiSt *mcpPageUIState) {
 			uiSt.deleteConfirmTarget = agentconf.MCPServer{}
 			uiSt.deleteConfirmOptions = agentconf.Options{}
 			uiSt.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainMCP)
 		}
 
 		body := locale.T("setExtMcpDeleteBody", "name", name, "scope", mcpScopeLabel(scope))
@@ -433,7 +435,7 @@ func confirmMCPServerDelete(st *SettingsState, opts agentconf.Options, srv agent
 	}
 	if err != nil {
 		st.noteError(locale.T("setExtMcpDeleteErr", "name", srv.Name, "err", err.Error()))
-		st.invalidate()
+		st.publish(settingsDomainMCP)
 		return
 	}
 	st.noteError("")
@@ -515,7 +517,7 @@ func toggleMCPServerEnabledIn(st *SettingsState, uiSt *mcpPageUIState, projectDi
 	// 而开关下次重建又弹回去，用户看不出到底存了什么。
 	if err := agentconf.SetMCPServerEnabledFor(opts, srv, newEnabled); err != nil {
 		st.noteError(locale.T("setExtMcpToggleErr", "name", srv.Name, "err", err.Error()))
-		st.invalidate()
+		st.publish(settingsDomainMCP)
 		return
 	}
 	st.noteError("")
@@ -547,7 +549,7 @@ func toggleMCPServerEnabledIn(st *SettingsState, uiSt *mcpPageUIState, projectDi
 		resetMCPToolProbe(uiSt, mcpProbeKey(projectDir, srv))
 	}
 	st.rescanAfterWrite(projectDir)
-	st.invalidate()
+	st.publish(settingsDomainMCP)
 }
 
 // mcpListStatusDot 返回列表行状态点的颜色与无障碍状态文案，只读渲染缓存并复用状态徽标语义。
@@ -606,7 +608,7 @@ type projectMCPSnapshotItem struct {
 // renderMCPCustomBody 兼容按单卡渲染的测试入口；扩展页主视图走 renderExtensionsMCPTab。
 func renderMCPCustomBody(st *SettingsState) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainMCP).Get()
 		snap := mcpPageSnapshot(st)
 		if snap.loading {
 			ui.Text(locale.T("setExtMcpScanning")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Margin: style.Pad(Space2, settingsRowPadX, Space1, settingsRowPadX)})
@@ -620,7 +622,7 @@ func renderMCPCustomBody(st *SettingsState) {
 func renderExtensionsMCPTab(st *SettingsState) {
 	ui.Column().Key("mcp-extensions-tab").Style(ui.Style{Width: style.Fill, Gap: settingsSectionGap}).Children(func() {
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainMCP).Get()
 			snap := mcpPageSnapshot(st)
 			renderExtensionsMCPContent(st, snap, true)
 		})
@@ -701,7 +703,7 @@ func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot, inStandalon
 			uiSt.editBaseHeaders = ""
 			uiSt.mu.Unlock()
 			openSettingsSheet(st, "mcp-add", "")
-			st.invalidate()
+			st.publish(settingsDomainMCP)
 		})
 		addBtn.Children(func() {
 			ui.Text(locale.T("setExtMcpAddServerBtn")).
@@ -788,7 +790,7 @@ func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot, inStandalon
 // renderProjectMCPBody 渲染项目页的项目级 MCP 服务列表（与扩展页共用按项目缓存）。
 func renderProjectMCPBody(st *SettingsState) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainMCP).Get()
 		snap := mcpPageSnapshot(st)
 		uiSt := snap.uiSt
 		currentDir := st.currentProjectDir()
@@ -982,7 +984,7 @@ func mcpDetailSheetTitle(st *SettingsState) string {
 
 func renderMCPDetailHeader(st *SettingsState) {
 	ui.Text(func() string {
-		st.track()
+		st.domainSignal(settingsDomainMCP).Get()
 		return mcpDetailSheetTitle(st)
 	}).Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
 }
@@ -994,7 +996,7 @@ func mcpDetailFooterVisible(st *SettingsState) bool {
 
 func renderMCPDetailFooter(st *SettingsState) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainMCP).Get()
 		srv, projectDir, ok := mcpSelectedServerWithDir(st)
 		if !ok || !mcpCanDeleteServerFor(st, projectDir, srv) {
 			return
@@ -1025,7 +1027,7 @@ func renderMCPDetailFooter(st *SettingsState) {
 			uiSt.deleteConfirmTarget = srv
 			uiSt.deleteConfirmOptions = deleteOpts
 			uiSt.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainMCP)
 		})
 		delBtn.Children(func() {
 			ui.Text(delBtnLabel).
@@ -1035,6 +1037,7 @@ func renderMCPDetailFooter(st *SettingsState) {
 }
 
 func mcpAddFooterVisible(st *SettingsState) bool {
+	st.domainSignal(settingsDomainMCP).Get()
 	uiSt := getMCPUIState(st)
 	uiSt.mu.Lock()
 	tab := uiSt.addTab
@@ -1050,7 +1053,7 @@ func renderMCPAddFooter(st *SettingsState) {
 
 func renderMCPDetailSheet(st *SettingsState) {
 	selectedProbeKey := func() string {
-		st.track()
+		st.domainSignal(settingsDomainMCP).Get()
 		srv, projectDir, ok := mcpSelectedServerWithDir(st)
 		if !ok {
 			return ""
@@ -1092,7 +1095,7 @@ func renderMCPDetailSheet(st *SettingsState) {
 			row.Children(func() {
 				renderMCPServerRowIn(st, snap.uiSt, projectDir, srv, 0, snap.client, snap.authBusy, snap.authErr, staticAuth, strings.EqualFold(srv.Agent, "custom") || strings.EqualFold(srv.Agent, "mcode"))
 				motionUnfoldBody("mcp-detail-edit-unfold-"+probeKey, func() bool {
-					st.track()
+					st.domainSignal(settingsDomainMCP).Get()
 					if srv.ReadOnly {
 						return false
 					}
@@ -1107,7 +1110,7 @@ func renderMCPDetailSheet(st *SettingsState) {
 			})
 		})
 		motionUnfoldBody("mcp-tools-unfold-"+probeKey, func() bool {
-			st.track()
+			st.domainSignal(settingsDomainMCP).Get()
 			snap.uiSt.mu.Lock()
 			expanded := snap.uiSt.expandedServers[probeKey]
 			snap.uiSt.mu.Unlock()
@@ -1123,7 +1126,7 @@ func renderMCPDetailSheet(st *SettingsState) {
 func renderMCPAddSheet(st *SettingsState) {
 	uiSt := getMCPUIState(st)
 	currentTab := func() int {
-		st.track()
+		st.domainSignal(settingsDomainMCP).Get()
 		uiSt.mu.Lock()
 		tab := uiSt.addTab
 		uiSt.mu.Unlock()
@@ -1137,7 +1140,7 @@ func renderMCPAddSheet(st *SettingsState) {
 		uiSt.mu.Lock()
 		uiSt.addTab = next
 		uiSt.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainMCP)
 	})
 	renderSettingsSection("sec-mcp-add", "", func() {
 		ui.Show(func() bool { return tabSig.Get() == 0 }, func() {
@@ -1277,7 +1280,7 @@ func (st *SettingsState) startMCPAuth(serverID string, action func() error) {
 	// 放在锁外执行：可能首次创建页面状态并读取策略文件。
 	uiSt := getMCPUIState(st)
 	invalidateMCPSignedIn(uiSt, serverID)
-	st.invalidate()
+	st.publish(settingsDomainMCP)
 	go func() {
 		err := action()
 		invalidateMCPSignedIn(uiSt, serverID)
@@ -1292,7 +1295,7 @@ func (st *SettingsState) startMCPAuth(serverID string, action func() error) {
 			delete(st.mcpAuthErr, serverID)
 		}
 		st.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainMCP)
 	}()
 }
 
@@ -1327,8 +1330,8 @@ func markMCPAuthURLCopied(st *SettingsState, uiSt *mcpPageUIState, serverID stri
 	uiSt.authURLCopiedAt[serverID] = at
 	uiSt.mu.Unlock()
 	if st != nil {
-		st.invalidate()
-		reset := func() { st.invalidate() }
+		st.publish(settingsDomainMCP)
+		reset := func() { st.publish(settingsDomainMCP) }
 		if c := ui.Current(); c != nil {
 			c.After(1500*time.Millisecond, reset)
 		} else {
