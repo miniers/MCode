@@ -100,7 +100,7 @@ func loadBranchPopover(s *chatState, id string, p *gitBranchPopupState) {
 	p.loadStarted = time.Now()
 	p.err = git.Failure{}
 	p.mu.Unlock()
-	time.AfterFunc(150*time.Millisecond, s.invalidate)
+	time.AfterFunc(150*time.Millisecond, func() { invalidateGitPaneArea(s, "branch") })
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -224,9 +224,7 @@ func renderGitBranchPopoverContent(s *chatState, threadID string, width float32,
 
 func renderGitBranchPopoverBodySig(s *chatState, threadID string, width float32, openSig *ui.Signal[bool], withCard bool) {
 	c := ui.Current()
-	if s != nil {
-		s.bindUIContext(c)
-	}
+	bindGitPaneUIContext(s, c)
 	p := branchPopoverFor(s, threadID)
 	client, advanced := s.client.(gitBranchClient)
 

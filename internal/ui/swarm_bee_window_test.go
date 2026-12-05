@@ -29,15 +29,13 @@ func TestBeeWindowAcceptanceProgressStopsFrames(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(fmt.Sprint(reduced), func(t *testing.T) {
 			setAppReduceMotion(t, reduced)
-			bee := SwarmBee{ThreadID: "bee", Acceptance: []string{"true"}, AcceptanceStep: 1}
-			builds := 0
+			var bee *ui.Signal[SwarmBee]
 			tt := ui.NewTester(func() {
-				c := ui.Current()
-				builds++
-				if bee.AcceptanceStartedAt.IsZero() {
-					bee.AcceptanceStartedAt = c.Now().Truncate(time.Second)
-				}
-				renderAcceptanceProgress(bee)
+				bee = ui.NewSignalFunc(SwarmBee{
+					ThreadID: "bee", Acceptance: []string{"true"}, AcceptanceStep: 1,
+					AcceptanceStartedAt: ui.Current().Now(),
+				}, nil)
+				renderAcceptanceProgressReactive(bee.Get)
 			}, 500, 100)
 			tt.Frame()
 			if !hasText(tt, "验收 1/1 · true · 0s") {
@@ -51,12 +49,16 @@ func TestBeeWindowAcceptanceProgressStopsFrames(t *testing.T) {
 			if !hasText(tt, "验收 1/1 · true · 1s") {
 				t.Fatalf("计时未刷新: %v", tt.Texts())
 			}
-			bee.AcceptanceStep = 0
+			finished := bee.Peek()
+			finished.AcceptanceStep = 0
+			bee.Set(finished)
 			tt.Frame()
+			if _, ok := tt.Find("验收进度"); ok {
+				t.Fatal("验收结束后仍有进度条")
+			}
+			settledFrames := tt.Stats().Frames
 			tt.Advance(2 * time.Second)
-			settledBuilds := builds
-			tt.Advance(2 * time.Second)
-			if hasText(tt, "验收") || tt.FrameRequested() || builds != settledBuilds {
+			if hasText(tt, "验收") || tt.FrameRequested() || tt.Stats().Frames != settledFrames {
 				t.Fatal("验收结束后仍有进度条或整窗帧")
 			}
 		})

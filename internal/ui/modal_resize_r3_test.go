@@ -8,13 +8,14 @@ import (
 )
 
 func TestTextDialogs_Resize(t *testing.T) {
+	setAppReduceMotion(t, true)
 	for _, tc := range []struct {
 		name, key, label string
 		open             func(*chatState)
 		render           func(*chatState)
 	}{
 		{"output", toolOutputDialogKey, "tool-output-dialog-card", func(s *chatState) {
-			s.toolOutputDialog = &toolOutputDialogState{title: "输出", text: strings.Repeat("长输出\n", 100)}
+			s.openToolOutputDialog(Message{ToolName: "Bash"}, strings.Repeat("长输出\n", 100))
 		}, renderToolOutputDialog},
 		{"shortcuts", shortcutHelpKey, "shortcut-help-card", func(s *chatState) { s.toggleShortcutHelp() }, renderShortcutHelp},
 	} {
@@ -55,6 +56,14 @@ func TestTextDialogs_Resize(t *testing.T) {
 			reopened, ok := tt.Find(tc.label)
 			if !ok || reopened.W != initial.W || reopened.H != initial.H {
 				t.Fatalf("重新打开尺寸 = %v，初始 = %v", reopened, initial)
+			}
+			if tc.key == shortcutHelpKey {
+				tt.Resize(500, 400)
+				tt.Frame()
+				clamped, ok := tt.Find(tc.label)
+				if !ok || clamped.W != 500-modalDragPanelInset || clamped.H != 400-modalDragPanelInset {
+					t.Fatalf("窗口缩小后快捷键弹窗尺寸 = %v，找到 = %v", clamped, ok)
+				}
 			}
 		})
 	}

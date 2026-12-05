@@ -86,6 +86,7 @@ func TestOnboardingSinglePage(t *testing.T) {
 		st.providerRows.available["agy"] = true
 		st.agy.localLogin = true
 		st.mu.Unlock()
+		st.notifySettingsDependents()
 		tt.Advance(time.Second)
 		tt.Frame()
 		if !hasText(tt, "4/4 就绪") {

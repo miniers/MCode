@@ -539,6 +539,10 @@ func trackSettings(st *SettingsState) {
 }
 
 func (t toggleFuncControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
+	t.renderWithRevision(st, s, disabled, nil)
+}
+
+func (t toggleFuncControl) renderWithRevision(st *SettingsState, s setting, disabled bool, revision *ui.Signal[uint64]) {
 	if t.get == nil {
 		return
 	}
@@ -549,12 +553,20 @@ func (t toggleFuncControl) renderDisabled(st *SettingsState, s setting, disabled
 	})
 	val := ui.NewSignal(initOn)
 	if st != nil {
-		ui.Watch(func() bool {
+		type switchSnapshot struct {
+			on       bool
+			revision uint64
+		}
+		ui.Watch(func() switchSnapshot {
 			trackSettings(st)
 			on, _ := t.get(st)
-			return on
-		}, func(v, _ bool) {
-			val.Set(v)
+			snapshot := switchSnapshot{on: on}
+			if revision != nil {
+				snapshot.revision = revision.Get()
+			}
+			return snapshot
+		}, func(v, _ switchSnapshot) {
+			val.Set(v.on)
 		})
 	}
 	isOff := func() bool {

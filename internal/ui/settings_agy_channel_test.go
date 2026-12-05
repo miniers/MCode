@@ -69,6 +69,7 @@ func TestAgyChannelRowRendersConfirmOnlyWhenUnsupported(t *testing.T) {
 	st.mu.Lock()
 	st.providerRows.versions["agy"] = ProviderVersionInfo{Provider: "agy", Installed: "1.6.0"}
 	st.mu.Unlock()
+	st.publish(settingsDomainProviders)
 	tt.Frame()
 	if !hasText(tt, "ACP") || hasText(tt, "使用单次输出") || hasText(tt, "需要 1.5.8 以上") {
 		t.Fatalf("1.6.0 支持 ACP 时只应显示 ACP：%v", tt.Texts())

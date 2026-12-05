@@ -1742,15 +1742,14 @@ func TestQuotaRedesign_TrayPanelWidthAndIconRefresh(t *testing.T) {
 	})
 	tt.Frame()
 
-	// 刷新按钮为纯图标按钮：Texts() 里仅出现 1 次（ButtonBase.Label），没有额外文字子元素。
-	refreshCount := 0
+	// 刷新按钮必须有无障碍名称，且没有可见文字。
+	if btn, ok := tt.AccessByRole(ui.RoleButton, "刷新"); !ok || btn.Disabled {
+		t.Fatalf("未找到可用的刷新按钮：%+v", btn)
+	}
 	for _, txt := range tt.Texts() {
 		if txt == "刷新" {
-			refreshCount++
+			t.Fatalf("刷新按钮应为纯图标：%v", tt.Texts())
 		}
-	}
-	if refreshCount != 1 {
-		t.Fatalf("刷新按钮应为纯图标（仅 Label 出现 1 次），实际 %d 次: %v", refreshCount, tt.Texts())
 	}
 
 	// 单账号分组省略账号名，套餐移到分组标题行。
@@ -1770,6 +1769,9 @@ func TestQuotaRedesign_TrayPanelWidthAndIconRefresh(t *testing.T) {
 	panel.mu.Unlock()
 	panel.publishPanel()
 	tt.Frame()
+	if btn, ok := tt.AccessByRole(ui.RoleButton, "刷新"); !ok || !btn.Disabled {
+		t.Fatalf("加载时刷新按钮应禁用：%+v", btn)
+	}
 	if tt.FrameRequested() {
 		t.Fatal("减少动效下加载图标不应请求下一帧")
 	}
@@ -1779,6 +1781,9 @@ func TestQuotaRedesign_TrayPanelWidthAndIconRefresh(t *testing.T) {
 	panel.mu.Unlock()
 	panel.publishPanel()
 	tt.Frame()
+	if btn, ok := tt.AccessByRole(ui.RoleButton, "刷新"); !ok || btn.Disabled {
+		t.Fatalf("加载后刷新按钮应恢复：%+v", btn)
+	}
 	if tt.FrameRequested() {
 		t.Fatal("加载结束后不应继续请求下一帧")
 	}

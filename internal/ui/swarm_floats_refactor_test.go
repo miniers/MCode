@@ -60,7 +60,10 @@ func TestSwarmFloatMenuAndUndock(t *testing.T) {
 		// 初始分散态：Birch 在团队面板，Isle 在独立浮窗。
 		var frame swarmFloatFrame
 		tt := ui.NewTesterWith(func() {
-			frame = swarmFloatFrameFor(s)
+			ui.Effect(func() {
+				_ = swarmStateSignal(s).Get()
+				frame = swarmFloatFrameFor(s)
+			})
 			renderSwarmBeeFloats(s)
 		}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		tt.Frame()
@@ -85,6 +88,7 @@ func TestSwarmFloatMenuAndUndock(t *testing.T) {
 		swarmAutoPopsOverride[leadID] = false
 		swarmFloatMu.Unlock()
 		releaseSwarmAutoHeld(leadID, "h-isle")
+		publishSwarmState(s)
 		tt.Frame()
 		if isSwarmAutoHeld(leadID, "h-isle") {
 			t.Fatal("releaseSwarmAutoHeld 应清除 swarmAutoHeld 标记")
@@ -95,6 +99,7 @@ func TestSwarmFloatMenuAndUndock(t *testing.T) {
 
 		// 再放回团队面板：顶栏不再放「弹出为独立浮窗」，从切换器菜单行点击「弹出 Isle 为独立浮窗」可再次弹出。
 		holdSwarmAutoBee(leadID, "h-isle")
+		publishSwarmState(s)
 		tt.Frame()
 		if _, ok := tt.Find("弹出为独立浮窗"); ok {
 			t.Fatal("顶栏不应再渲染「弹出为独立浮窗」按钮")
@@ -212,7 +217,10 @@ func TestSwarmFloatMenuAndUndock(t *testing.T) {
 
 		var frame swarmFloatFrame
 		tt := ui.NewTesterWith(func() {
-			frame = swarmFloatFrameFor(s)
+			ui.Effect(func() {
+				_ = swarmStateSignal(s).Get()
+				frame = swarmFloatFrameFor(s)
+			})
 			renderSwarmBeeFloats(s)
 		}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 		tt.Frame()

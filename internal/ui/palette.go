@@ -1225,11 +1225,11 @@ func renderCommandPalette(s *chatState) {
 				style.MaxHeight(sz.Height-paletteWindowInset),
 			)
 		}))
-		if mods, key, ok := shortcutBindingFor("command-palette"); ok {
-			backdrop.OverlayShortcut(mods, key, func() {
-				closePalette(s)
-			})
-		}
+		ui.DynamicOn(shortcutBindingsSignal.Get, func(_ uint64) {
+			if mods, key, ok := shortcutBindingFor("command-palette"); ok {
+				backdrop.OverlayShortcut(mods, key, func() { closePalette(s) })
+			}
+		})
 
 		currentItems := func() []paletteItem {
 			resultsRev.Get()

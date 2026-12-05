@@ -76,9 +76,10 @@ func TestGitDiscardHunkConfirm(t *testing.T) {
 
 func TestGitDiscardLinesConfirm(t *testing.T) {
 	t.Run("confirm", func(t *testing.T) {
-		_, ps, f, tt := newGitDiffTester(t, gitDiffFixture(t), "")
+		s, ps, f, tt := newGitDiffTester(t, gitDiffFixture(t), "")
 		d := gitDiffStateFor(ps).view
 		d.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 2}, true)
+		invalidateGitPaneArea(s, "diff")
 		tt.Frame()
 		clickWhenSettled(t, tt, "丢弃")
 		waitFor(t, tt, func() bool {
@@ -99,9 +100,10 @@ func TestGitDiscardLinesConfirm(t *testing.T) {
 	})
 
 	t.Run("cancel", func(t *testing.T) {
-		_, ps, f, tt := newGitDiffTester(t, gitDiffFixture(t), "")
+		s, ps, f, tt := newGitDiffTester(t, gitDiffFixture(t), "")
 		d := gitDiffStateFor(ps).view
 		d.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 2}, true)
+		invalidateGitPaneArea(s, "diff")
 		tt.Frame()
 		clickWhenSettled(t, tt, "丢弃")
 		waitFor(t, tt, func() bool { return hasText(tt, "丢弃选中行改动？") })

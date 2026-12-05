@@ -279,8 +279,8 @@ func TestUIReview30ReviewPRActionsWrapInNarrowPanel(t *testing.T) {
 		var minBtnY, maxBtnY, maxAllY float32
 		for i, label := range []string{"评论", "批准", "要求修改", "重试"} {
 			info, ok := tt.AccessNamed(label)
-			if !ok {
-				t.Fatalf("未找到 PR 动作按钮 %q", label)
+			if !ok || info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+				t.Fatalf("PR 动作按钮 %q 不可见：%+v", label, info.Bounds)
 			}
 			assertInsideBounds(t, label, info.Bounds, panelBounds)
 			if i == 0 || info.Bounds.Y < minBtnY {

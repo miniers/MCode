@@ -45,6 +45,7 @@ func TestRenderComposerQuotaStrip_WithWindows(t *testing.T) {
 	t.Cleanup(func() { usagePanelNow = time.Now })
 
 	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
 	th := &Thread{ID: "t1", Provider: "agy"}
 	SetChatQuotaWindowsForProvider(s, th.Provider, []ProviderQuotaWindow{
 		{Label: "lkliuss@gmail.com · Gemini Models", UsedPercent: 42.4, Active: true, ResetsAt: now.Add(2*time.Hour + 30*time.Minute)},
@@ -53,15 +54,13 @@ func TestRenderComposerQuotaStrip_WithWindows(t *testing.T) {
 	})
 	defer SetChatQuotaWindowsForProvider(s, th.Provider, nil)
 
-	tt := ui.NewTester(func() {
-		renderComposerQuotaStrip(s, th)
-	}, 400, 400)
+	tt := quotaPopoverTester(s, th, 480, 400)
 
 	// 额度条每个窗口渲染为「短标签 + 迷你进度条 + 已用百分比」。
-	if !hasText(tt, "5h") || !hasText(tt, "42%") {
+	if !tt.HasText("5h") || !hasExactQuotaText(tt, "42%") {
 		t.Fatalf("expected 5-hour readout '5h' + '42%%', texts: %q", tt.Texts())
 	}
-	if !hasText(tt, "周") || !hasText(tt, "58%") {
+	if !tt.HasText("周") || !hasExactQuotaText(tt, "58%") {
 		t.Fatalf("expected weekly readout '周' + '58%%', texts: %q", tt.Texts())
 	}
 	for _, text := range tt.Texts() {
@@ -83,7 +82,8 @@ func TestRenderComposerQuotaStrip_WithWindows(t *testing.T) {
 	if !s.composerView.quotaOpen || s.composerView.quotaPopoverKey != "agy" {
 		t.Fatalf("expected popover anchored on agy, open=%v key=%q", s.composerView.quotaOpen, s.composerView.quotaPopoverKey)
 	}
-	if _, ok := tt.Find("额度详情"); !ok || !hasText(tt, "58%") {
+	tt.Advance(DurBase)
+	if _, ok := tt.Find("额度详情"); !ok {
 		t.Fatalf("expected quota popover content, texts: %q", tt.Texts())
 	}
 	if !hasText(tt, "2h30m 重置") {
@@ -92,24 +92,14 @@ func TestRenderComposerQuotaStrip_WithWindows(t *testing.T) {
 	if hasText(tt, "lkliuss@gmail.com · 在用") {
 		t.Fatalf("single account should not have a header, texts: %q", tt.Texts())
 	}
-	texts := tt.Texts()
-	var listTexts []string
-	for i, text := range texts {
-		if text == "额度列表" {
-			listTexts = texts[i+1:]
-			break
-		}
+	list, ok := tt.Find("额度列表")
+	if !ok || list.H <= 0 {
+		t.Fatalf("expected quota list, bounds: %+v", list)
 	}
 	for _, want := range []string{"5h", "周", "42%", "58%"} {
-		found := false
-		for _, text := range listTexts {
-			if text == want {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Fatalf("popover must list every window, missing %q, texts: %q", want, texts)
+		item, found := tt.Find(want)
+		if !found || item.H <= 0 || item.Y < list.Y || item.Y+item.H > list.Y+list.H {
+			t.Fatalf("popover must list every window, missing %q inside %+v, got %+v", want, list, item)
 		}
 	}
 
@@ -204,6 +194,7 @@ func TestRenderComposerQuotaStrip_AgyGeminiOnly(t *testing.T) {
 	testenv.TempHome(t)
 
 	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
 	th := &Thread{ID: "t1", Provider: "agy"}
 	SetChatQuotaWindowsForProvider(s, th.Provider, []ProviderQuotaWindow{
 		{Label: "acc · Gemini Models", UsedPercent: 18, Account: "acc", Active: true},
@@ -217,10 +208,10 @@ func TestRenderComposerQuotaStrip_AgyGeminiOnly(t *testing.T) {
 		renderComposerQuotaStrip(s, th)
 	}, 400, 400)
 
-	if !hasText(tt, "5h") || !hasText(tt, "18%") {
+	if !tt.HasText("5h") || !hasExactQuotaText(tt, "18%") {
 		t.Fatalf("expected 5-hour readout '5h' + '18%%', texts: %q", tt.Texts())
 	}
-	if !hasText(tt, "周") || !hasText(tt, "62%") {
+	if !tt.HasText("周") || !hasExactQuotaText(tt, "62%") {
 		t.Fatalf("expected weekly readout '周' + '62%%', texts: %q", tt.Texts())
 	}
 	for _, text := range tt.Texts() {
@@ -233,14 +224,9 @@ func TestRenderComposerQuotaStrip_AgyGeminiOnly(t *testing.T) {
 			t.Fatalf("expected progress bar %q, texts: %q", label, tt.Texts())
 		}
 	}
-	var gaugeCount int
-	for _, text := range tt.Texts() {
-		if strings.HasPrefix(text, "composer-quota-gauge-") {
-			gaugeCount++
-		}
-	}
-	if gaugeCount != 2 {
-		t.Fatalf("expected exactly two gauges, got %d, texts: %q", gaugeCount, tt.Texts())
+	// 每条进度条都有一个可见百分号；额外计数不依赖进度条的内部标签。
+	if got := countExactText(tt.Texts(), "%"); got != 2 {
+		t.Fatalf("expected exactly two readouts, got %d, texts: %q", got, tt.Texts())
 	}
 }
 

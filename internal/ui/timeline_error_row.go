@@ -78,8 +78,7 @@ func isErrorDetailExpanded(s *chatState, messageID string) bool {
 	return s.expandedTool[errorDetailKey(messageID)]
 }
 
-// toggleErrorDetail 切换错误详情展开状态。行内容每帧重建，只需请求重绘，
-// 不必让时间轴 item 缓存失效（错的是展开后的文本，不是行结构）。
+// toggleErrorDetail 切换错误详情展开状态，不重建时间线条目。
 func toggleErrorDetail(s *chatState, m Message) {
 	if m.ID == "" {
 		return
@@ -102,7 +101,10 @@ func renderErrorMessage(s *chatState, m Message) ui.Element {
 		return renderProviderNoticeBanner(s, m, kind, resetHint)
 	}
 
-	expanded := isErrorDetailExpanded(s, m.ID)
+	expanded := func() bool {
+		_ = s.timelineSignal().Get()
+		return isErrorDetailExpanded(s, m.ID)
+	}
 	summary := errorSummaryLine(m.Text)
 	if summary == "" {
 		summary = locale.T("tlErrUnknown")
@@ -134,12 +136,14 @@ func renderErrorMessage(s *chatState, m Message) ui.Element {
 						ui.Text(summary).
 							Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(style.Bold), style.TextColor(ThemeDanger()), style.MaxLines(1), style.Grow(1))
 						if errorNeedsDetailToggle(m.Text) {
-							label := locale.T("tlDetails")
-							if expanded {
-								label = locale.T("tlCollapse")
-							}
-							renderErrorActionButton("err-detail-btn-"+m.ID, label, locale.T("tlErrExpandTooltip"), IconChevronDown(), ThemeSecondaryText(), func() {
-								toggleErrorDetail(s, m)
+							ui.DynamicOn(expanded, func(open bool) {
+								label := locale.T("tlDetails")
+								if open {
+									label = locale.T("tlCollapse")
+								}
+								renderErrorActionButton("err-detail-btn-"+m.ID, label, locale.T("tlErrExpandTooltip"), IconChevronDown(), ThemeSecondaryText(), func() {
+									toggleErrorDetail(s, m)
+								})
 							})
 						}
 						renderErrorCopyButton(s, m)

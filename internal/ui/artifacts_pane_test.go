@@ -153,14 +153,12 @@ func TestArtifactsPaneChangedRefetches(t *testing.T) {
 
 func TestArtifactsPaneNarrowHidesTypePill(t *testing.T) {
 	s, _ := artifactsPaneTestState(t, artifactsPaneTestItems())
-	wide := artifactsPaneTester(s, 480)
-	waitFor(t, wide, func() bool { return hasText(wide, "报告A") && hasText(wide, "幻灯片") })
-
-	narrow := artifactsPaneTester(s, 320)
-	waitFor(t, narrow, func() bool { return hasText(narrow, "报告A") })
-	if hasText(narrow, "幻灯片") {
-		t.Fatalf("窄栏不应显示类型胶囊，Texts=%v", narrow.Texts())
-	}
+	tt := artifactsPaneTester(s, 480)
+	waitFor(t, tt, func() bool { return hasText(tt, "报告A") && hasText(tt, "幻灯片") })
+	tt.Resize(320, 600)
+	waitFor(t, tt, func() bool { return hasText(tt, "报告A") && !hasText(tt, "幻灯片") })
+	tt.Resize(480, 600)
+	waitFor(t, tt, func() bool { return hasText(tt, "报告A") && hasText(tt, "幻灯片") })
 }
 
 func TestArtifactsPaneIdleRequestsNoFrames(t *testing.T) {

@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"image/color"
 	"slices"
 	"sync"
 	"testing"
@@ -20,17 +21,16 @@ func builtinPalette(id string) themePalette {
 }
 
 func TestSurfaceAndAccentTokens(t *testing.T) {
+	resetRuntimeTheme(t)
 	setAppReduceMotion(t, true)
 	for _, dark := range []bool{false, true} {
 		var colors [5]style.Color
 		var accent, hover, pressed, subtle, onAccent, hairline style.Color
-		tester := ui.NewTester(func() {
+		tester := ui.NewTesterWith(func() {
 			colors = [5]style.Color{ThemeSurfaceCanvas(), ThemeSurfaceMain(), ThemeSurfaceCard(), ThemeSurfaceRaised(), ThemeSurfacePopover()}
 			accent, hover, pressed = ThemeAccent(), ThemeAccentHover(), ThemeAccentPressed()
 			subtle, onAccent, hairline = ThemeAccentSubtle(), ThemeOnAccent(), ThemeHairline()
-		}, 100, 100)
-		tester.SetPreferences(ui.Preferences{ReduceMotion: true})
-		tester.SetDark(dark)
+		}, 100, 100, ui.TesterOptions{Dark: dark, ReduceMotion: true, Preferences: ui.Preferences{ReduceMotion: true}})
 		tester.Frame()
 		want := [5]style.Color{style.Hex("#F5F5F3"), style.Hex("#FAFAF9"), style.Hex("#FFFFFF"), style.Hex("#FFFFFF"), style.Hex("#FFFFFF")}
 		text := ColorTextPrimaryLight
@@ -637,11 +637,9 @@ func TestThemeScrollbarStyleHoverActive(t *testing.T) {
 	setAppReduceMotion(t, true)
 	for _, base := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
 		var colors ui.Theme
-		tester := ui.NewTester(func() {
+		tester := ui.NewTesterWith(func() {
 			colors = nativeThemeColors()
-		}, 100, 100)
-		tester.SetPreferences(ui.Preferences{ReduceMotion: true})
-		tester.SetDark(base.Dark)
+		}, 100, 100, ui.TesterOptions{Dark: base.Dark, ReduceMotion: true, Preferences: ui.Preferences{ReduceMotion: true}})
 		tester.Frame()
 		s := nativeTheme(*base, colors, false).ScrollbarStyle
 		if s.Thumb != colors.Scrollbar {
@@ -657,7 +655,7 @@ func TestThemeScrollbarStyleHoverActive(t *testing.T) {
 			s.Active.R != s.Thumb.R || s.Active.G != s.Thumb.G || s.Active.B != s.Thumb.B {
 			t.Errorf("dark=%v: Hover(%v) 或 Active(%v) 的 RGB 与 Thumb(%v) 不一致", base.Dark, s.Hover, s.Active, s.Thumb)
 		}
-		if s.TrackWidth != 0 || s.ThumbWidth != 0 || s.Radius != 0 || s.MinLength != 0 || s.Square || s.Flush || s.Track != style.Transparent {
+		if s.TrackWidth != 0 || s.ThumbWidth != 0 || s.Radius != 0 || s.MinLength != 0 || s.Square || s.Flush || s.Track != (style.Color{}) {
 			t.Errorf("dark=%v: ScrollbarStyle 其余字段应保持零值: %+v", base.Dark, s)
 		}
 	}
@@ -772,9 +770,7 @@ func TestMarkdownQuoteRoleColors(t *testing.T) {
 			base = builtinPalette(config.ThemeDark)
 		}
 		mdTheme := (*markdown.Theme)(nil)
-		tt := ui.NewTester(func() { mdTheme = buildMarkdownTheme(13, "", 12) }, 100, 100)
-		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-		tt.SetDark(dark)
+		tt := ui.NewTesterWith(func() { mdTheme = buildMarkdownTheme(13, "", 12) }, 100, 100, ui.TesterOptions{Dark: dark, ReduceMotion: true, Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 		if mdTheme.QuoteText != base.TextSecondary || mdTheme.QuoteBar != base.Border {
 			t.Fatalf("dark=%v 引用块默认色应派生为次要文字与默认边框: text=%v bar=%v", dark, mdTheme.QuoteText, mdTheme.QuoteBar)
@@ -851,7 +847,7 @@ func TestUserMessageBackgroundColor(t *testing.T) {
 	if _, ok := cfg.ThemeByID("custom"); !ok {
 		t.Fatal("主题缺失")
 	}
-	want := style.Color{R: 0x12, G: 0x34, B: 0x56, A: 255}
+	want := style.RGBA(0x12, 0x34, 0x56, 1)
 	if got := resolvePalette(cfg, "custom").UserMessageBackground; got != want {
 		t.Fatalf("设置 %s 后气泡底色 = %v，期望 %v", key, got, want)
 	}
@@ -865,6 +861,58 @@ func TestUserMessageBackgroundColor(t *testing.T) {
 		}
 	}, 100, 100)
 	tt.Frame()
+}
+
+func TestThemeSwitchRebuildsWindowRoot(t *testing.T) {
+	resetRuntimeTheme(t)
+	dark := config.AppearanceConfig{Theme: config.ThemeDark}
+	light := config.AppearanceConfig{Theme: config.ThemeLight}
+	setActiveTheme(dark)
+	darkBackground := ThemeSidebarBg()
+	other := ui.NewSignal(0)
+	mounted := ui.NewSignal(true)
+	t.Cleanup(func() { mounted.Set(false) })
+	var renders [2]int
+	var windows [2]*ui.Tester
+	for i := range windows {
+		windows[i] = ui.NewTester(func() {
+			ui.Show(mounted, func() {
+				applyAppTheme()
+				themedRoot(func() {
+					renders[i]++
+					_ = other.Get()
+					ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeSidebarBg()))
+				})
+			})
+		}, 100, 100)
+	}
+	check := func(background style.Color, count int) {
+		t.Helper()
+		want := color.RGBA{R: background.R, G: background.G, B: background.B, A: background.A}
+		// 主题发布队列在最后挂载的窗口上。
+		for i := len(windows) - 1; i >= 0; i-- {
+			windows[i].Frame()
+			if got := windows[i].Image().RGBAAt(50, 50); got != want {
+				t.Errorf("窗口 %d 背景 = %v，期望 %v", i, got, want)
+			}
+			if got := renders[i]; got != count {
+				t.Errorf("窗口 %d 根视图构建次数 = %d，期望 %d", i, got, count)
+			}
+		}
+	}
+	check(darkBackground, 1)
+	other.Set(1)
+	setActiveTheme(dark)
+	check(darkBackground, 1)
+
+	var publish sync.WaitGroup
+	publish.Go(func() {
+		setActiveTheme(light)
+	})
+	publish.Wait()
+	check(builtinPalette(config.ThemeLight).Canvas, 2)
+	setActiveTheme(dark)
+	check(darkBackground, 3)
 }
 
 func TestApplyAppThemeReactsToPreferencesAndActiveTheme(t *testing.T) {
@@ -934,5 +982,61 @@ func TestIsDarkDefaultsToLightWithoutThemeHost(t *testing.T) {
 	tt.Frame()
 	if got != ColorTextPrimaryLight {
 		t.Fatalf("未调用 applyAppTheme 时 ThemePrimaryText() = %v，期望 %v", got, ColorTextPrimaryLight)
+	}
+}
+
+func TestSetActiveThemeCoalescesQueuedPublishes(t *testing.T) {
+	resetRuntimeTheme(t)
+	var changes int
+	var got *resolvedTheme
+	host := ui.NewTester(func() {
+		applyAppTheme()
+		ui.Watch(activeTheme, func(cur, _ *resolvedTheme) {
+			changes++
+			got = cur
+		})
+	}, 100, 100)
+	changes = 0
+
+	cfgA := config.AppearanceConfig{Theme: "custom-a", Themes: []config.ThemeDef{{ID: "custom-a", Base: config.ThemeLight, Colors: map[string]string{"accent": "#111111"}}}}
+	cfgB := config.AppearanceConfig{Theme: "custom-b", Themes: []config.ThemeDef{{ID: "custom-b", Base: config.ThemeDark, Colors: map[string]string{"accent": "#222222"}}}}
+	for i := range 50 {
+		if i%2 == 0 {
+			setActiveTheme(cfgA)
+		} else {
+			setActiveTheme(cfgB)
+		}
+	}
+	host.Frame()
+	if changes == 0 || changes > 2 {
+		t.Fatalf("队列合并后 activeThemeSig 变化次数 = %d，期望 1..2 次", changes)
+	}
+	if got != activeThemePeek() || got.fixed == nil || got.fixed.Accent != style.Hex("#222222") {
+		t.Fatalf("最终主题未落到最后一次设置: got=%+v peek=%+v", got, activeThemePeek())
+	}
+}
+
+func TestSetActiveThemeSkipsUnchanged(t *testing.T) {
+	resetRuntimeTheme(t)
+	var changes int
+	host := ui.NewTester(func() {
+		applyAppTheme()
+		ui.Watch(activeTheme, func(_, _ *resolvedTheme) {
+			changes++
+		})
+	}, 100, 100)
+
+	cfg := config.AppearanceConfig{Theme: "custom", Themes: []config.ThemeDef{{ID: "custom", Base: config.ThemeLight, Colors: map[string]string{"accent": "#123456"}}}}
+	setActiveTheme(cfg)
+	host.Frame()
+	before := changes
+	if before == 0 {
+		t.Fatal("首次设置新主题应触发变化")
+	}
+
+	setActiveTheme(cfg)
+	host.Frame()
+	if changes != before {
+		t.Fatalf("重复设置相同主题不应触发变化: before=%d after=%d", before, changes)
 	}
 }

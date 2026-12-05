@@ -57,7 +57,7 @@ func TestReviewCardsFetchEachBodyOnceAtListedHead(t *testing.T) {
 		client.atMu.Lock()
 		defer client.atMu.Unlock()
 		for path, heads := range client.heads {
-			if len(heads) > 2 || slices.ContainsFunc(heads, func(h string) bool { return h != "head" }) {
+			if len(heads) != 1 || slices.ContainsFunc(heads, func(h string) bool { return h != "head" }) {
 				t.Fatalf("%s 取数 %v", path, heads)
 			}
 			n += len(heads)
@@ -71,10 +71,11 @@ func TestReviewCardsFetchEachBodyOnceAtListedHead(t *testing.T) {
 			time.Sleep(time.Millisecond)
 		}
 	}
+	waitFor(t, tt, func() bool { return calls() > reviewDiffCacheLimit })
 	settle()
 	before := calls()
 	settle()
-	if before == 0 || calls() != before {
+	if before <= reviewDiffCacheLimit || calls() != before {
 		t.Fatalf("正文取数没有停下：%d -> %d", before, calls())
 	}
 }
@@ -101,6 +102,14 @@ func TestReviewCardsCollapsedByDefault(t *testing.T) {
 	}
 	dp := getDiffPanelState(s)
 	tt := ui.NewTester(func() { renderReviewPanel(s, dp) }, 800, 600)
+	bodyVisible := func() bool {
+		for _, field := range tt.AccessAll() {
+			if field.Role == ui.RoleTextField && field.ReadOnly && !field.Offscreen && strings.Contains(field.Value, body["a.go"]) {
+				return true
+			}
+		}
+		return false
+	}
 	reads := func() (total int, paths map[string]int) {
 		client.atMu.Lock()
 		defer client.atMu.Unlock()
@@ -132,7 +141,7 @@ func TestReviewCardsCollapsedByDefault(t *testing.T) {
 	})
 	tt.Advance(DurSlow)
 	tt.Frame()
-	if !hasText(tt, "新文本") {
+	if !bodyVisible() {
 		t.Fatal("展开后没有渲染 diff 正文")
 	}
 	total, paths := reads()
@@ -142,7 +151,7 @@ func TestReviewCardsCollapsedByDefault(t *testing.T) {
 	clickText(t, tt, "a.go")
 	tt.Advance(DurSlow)
 	tt.Frame()
-	if hasText(tt, "新文本") {
+	if bodyVisible() {
 		t.Fatal("再次点击文件头应收起正文")
 	}
 	if total, paths := reads(); total != 1 || paths["a.go"] != 1 {
@@ -152,7 +161,7 @@ func TestReviewCardsCollapsedByDefault(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Advance(DurSlow)
 	tt.Frame()
-	if !hasText(tt, "新文本") {
+	if !bodyVisible() {
 		t.Fatal("Enter 应展开当前文件")
 	}
 	if total, paths := reads(); total != 1 || paths["a.go"] != 1 {
@@ -161,7 +170,7 @@ func TestReviewCardsCollapsedByDefault(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Advance(DurSlow)
 	tt.Frame()
-	if hasText(tt, "新文本") {
+	if bodyVisible() {
 		t.Fatal("再次 Enter 应收起当前文件")
 	}
 	tt.Advance(DurSlow)
@@ -171,11 +180,29 @@ func TestReviewCardsCollapsedByDefault(t *testing.T) {
 	}
 }
 
+type reviewUncommittedFakeClient struct {
+	*gitChangesFakeClient
+	snapshotReady <-chan struct{}
+}
+
+func (f *reviewUncommittedFakeClient) ReviewGet(ctx context.Context, tid, scope, turn, path string) (ReviewSnapshot, error) {
+	if scope == "uncommitted" {
+		select {
+		case <-f.snapshotReady:
+		case <-ctx.Done():
+			return ReviewSnapshot{}, ctx.Err()
+		}
+	}
+	return f.gitChangesFakeClient.ReviewGet(ctx, tid, scope, turn, path)
+}
+
 func reviewUncommittedTester(t *testing.T) (*chatState, *gitChangesFakeClient, *diffPanelState, *ui.Tester) {
 	t.Helper()
 	s, ps, base := gitPaneTestState(t)
 	client := &gitChangesFakeClient{gitPaneFakeClient: base}
-	s.client = client
+	snapshot, releaseSnapshot := context.WithCancel(t.Context())
+	defer releaseSnapshot()
+	s.client = &reviewUncommittedFakeClient{gitChangesFakeClient: client, snapshotReady: snapshot.Done()}
 	root := t.TempDir()
 	entries := []git.StatusEntry{{Path: "a.go", Index: ' ', Worktree: 'M'}}
 	base.state, base.entries = GitState{WorkDir: root}, entries
@@ -185,6 +212,14 @@ func reviewUncommittedTester(t *testing.T) (*chatState, *gitChangesFakeClient, *
 	dp.scope = "all"
 	tt := ui.NewTester(func() { renderReviewPanel(s, dp) }, 800, 600)
 	waitFor(t, tt, func() bool { return hasText(tt, "提交信息") })
+	if _, ok := tt.Find("暂存"); ok {
+		t.Fatal("快照返回前不应显示暂存按钮")
+	}
+	releaseSnapshot()
+	waitFor(t, tt, func() bool {
+		_, ok := tt.Find("暂存")
+		return ok
+	})
 	return s, client, dp, tt
 }
 
@@ -247,6 +282,7 @@ func TestGitPaneShowsHistoryOnly(t *testing.T) {
 	ps.mu.Lock()
 	ps.entries = client.entries
 	ps.mu.Unlock()
+	invalidateGitPane(ps)
 	tt.Frame()
 	if !hasText(tt, "提交信息") {
 		t.Fatal("工作区有改动时全部范围应显示提交框")

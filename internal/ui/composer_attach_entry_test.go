@@ -167,10 +167,10 @@ func TestAttachEntry_DownloadsCollapseAndExpand(t *testing.T) {
 
 	// 减少动效模式下直接到终点且不挂起动画帧。
 	storeReduceMotion(true)
+	tt.Frame()
 	if err := tt.Click("最近下载"); err != nil {
 		t.Fatalf("减少动效下收起失败: %v", err)
 	}
-	tt.Frame()
 	if hasText(tt, "collapse-sample.txt") {
 		t.Fatal("减少动效下收起应立即隐藏列表")
 	}

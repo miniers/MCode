@@ -355,6 +355,7 @@ func TestSettingsAgy_AdoptQuotaFailureVisible(t *testing.T) {
 	st.mu.Lock()
 	st.agy.terminalLoginID = "term-mock-id"
 	st.mu.Unlock()
+	st.publish(settingsDomainAgy)
 	tt.Frame()
 
 	if !hasText(tt, "复制命令") {

@@ -425,27 +425,35 @@ func renderSwarmTierEditorForm(st *SettingsState, uiSt *swarmTiersUIState, popKe
 					Label("tier-model-capsule").
 					Style(s.Align(s.Center), s.Gap(Space3)).
 					Children(func() {
+						pickerAnchor := ui.Row().Key("tier-model-anchor-" + popKey).Style(s.Align(s.Center))
+						pickerAnchor.Children(func() {
+							session := uiSt.editor
+							propsMemo := ui.NewMemoFunc(func() ModelPickerProps {
+								st.domainSignal(settingsDomainSwarm).Get()
+								st.domainSignal(settingsDomainCfg).Get()
+								st.domainSignal(settingsDomainProviders).Get()
+								catalog := settingsModelPickerCatalog(st)
+								props := swarmTierModelProps(st, uiSt, popKey, catalog)
+								if session != nil {
+									props.NativeMenu = func(ui.Rect, float32, bool) {}
+								}
+								return catalog.apply(props)
+							}, nil)
+							props := propsMemo.Peek()
+							if session != nil {
+								c := ui.Current()
+								open := props.State.menuOpenSignal()
+								update := func() {
+									updateSwarmTierModelFlyout(st, uiSt, session, pickerAnchor.Bounds(), c.Zoom(), open.Peek())
+								}
+								ui.Watch(open.Get, func(bool, bool) { c.Post(update) })
+								pickerAnchor.DrawOver(func(*ui.Painter, ui.Rect) { update() })
+							}
+							renderModelPickerReactive(props, propsMemo)
+						})
 						ui.Dynamic(func() {
 							st.domainSignal(settingsDomainSwarm).Get()
-							st.domainSignal(settingsDomainCfg).Get()
-							st.domainSignal(settingsDomainProviders).Get()
-							tierSel := ModelSelection{
-								Provider: uiSt.draft.Provider,
-								Model:    uiSt.draft.Model,
-								Effort:   uiSt.draft.Effort,
-								Fast:     uiSt.draft.FastMode,
-							}
-							catalog := settingsModelPickerCatalog(st)
-							props := swarmTierModelProps(st, uiSt, popKey, catalog)
-							if uiSt.editor != nil {
-								session := uiSt.editor
-								props.NativeMenu = func(bounds ui.Rect, zoom float32, open bool) {
-									updateSwarmTierModelFlyout(st, uiSt, session, bounds, zoom, open)
-								}
-							}
-							renderModelPicker(catalog.apply(props))
-
-							if !swarmEmptySelection(tierSel) {
+							if uiSt.draft.Model != "" {
 								followChat := locale.T("setPageTierFollowChat")
 								btnClear := ui.ButtonBase().Key("btn-clear-tier-model-" + popKey).
 									Label(followChat).

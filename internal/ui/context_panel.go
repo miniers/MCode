@@ -680,6 +680,10 @@ func saveContextDocSync(s *chatState) error {
 // writeContextDocSync 同步调用 Client.WriteContextDoc 写回草稿并更新 baseHash。
 // overwrite 为真时以空哈希强制覆盖。冲突时置 conflict 并返回 ErrContextConflict。
 func writeContextDocSync(s *chatState, overwrite bool, targets ...contextTarget) error {
+	return writeContextDoc(s, overwrite, publishContextPanel, targets...)
+}
+
+func writeContextDoc(s *chatState, overwrite bool, publish func(*chatState), targets ...contextTarget) error {
 	if s == nil || s.client == nil {
 		return nil
 	}
@@ -712,13 +716,13 @@ func writeContextDocSync(s *chatState, overwrite bool, targets ...contextTarget)
 	}
 	cp.saving = true
 	contextPanelMu.Unlock()
-	publishContextPanel(s)
+	publish(s)
 
 	if path == "" || selected == "" {
 		contextPanelMu.Lock()
 		cp.saving = false
 		contextPanelMu.Unlock()
-		publishContextPanel(s)
+		publish(s)
 		return nil
 	}
 
@@ -734,7 +738,7 @@ func writeContextDocSync(s *chatState, overwrite bool, targets ...contextTarget)
 			cp.drafts[key] = cached
 		}
 		contextPanelMu.Unlock()
-		publishContextPanel(s)
+		publish(s)
 		return err
 	}
 	if err != nil {
@@ -745,7 +749,7 @@ func writeContextDocSync(s *chatState, overwrite bool, targets ...contextTarget)
 			cp.err = err.Error()
 		}
 		contextPanelMu.Unlock()
-		publishContextPanel(s)
+		publish(s)
 		return err
 	}
 
@@ -762,7 +766,7 @@ func writeContextDocSync(s *chatState, overwrite bool, targets ...contextTarget)
 	cp.showSaved = true
 	scheduleSavedBadgeClear(s, cp, cp.savedSeq)
 	contextPanelMu.Unlock()
-	publishContextPanel(s)
+	publish(s)
 	return nil
 }
 
@@ -776,8 +780,12 @@ func scheduleSavedBadgeClear(s *chatState, cp *contextPanelState, seq uint64) {
 		}
 		cp.showSaved = false
 		contextPanelMu.Unlock()
-		publishContextPanel(s)
-		s.invalidate()
+		if c := s.uiContext(); c != nil {
+			c.Post(func() {
+				publishContextPanel(s)
+				s.invalidate()
+			})
+		}
 	})
 }
 
@@ -888,8 +896,14 @@ func (s *chatState) scheduleContextSaveLocked(cp *contextPanelState) {
 		contextPanelMu.Unlock()
 		if current {
 			defer cp.work.Done()
-			_ = writeContextDocSync(s, false, target)
-			s.invalidate()
+			_ = writeContextDoc(s, false, func(s *chatState) {
+				if c := s.uiContext(); c != nil {
+					c.Post(func() {
+						publishContextPanel(s)
+						s.invalidate()
+					})
+				}
+			}, target)
 		}
 	})
 }

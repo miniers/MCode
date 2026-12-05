@@ -15,7 +15,7 @@ type swarmTierFlyoutCapture struct {
 	closes           []func(*mygo.CloseEvent)
 	closed           []func()
 	anchors          []mygo.Rectangle
-	viewport         *ui.Rect
+	viewport         *ui.Signal[ui.Rect]
 	destroyed        int
 	destroyedWindows []*mygo.Window
 	focused          int
@@ -27,7 +27,7 @@ func setupSwarmTierFlyoutTest(t *testing.T) (*SettingsState, *ui.Tester, *swarmT
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	st.currentPage = "swarm"
 	parent := &mygo.Window{}
-	capture := &swarmTierFlyoutCapture{}
+	capture := &swarmTierFlyoutCapture{viewport: ui.NewSignal(ui.Rect{})}
 	oldRun, oldNew, oldDestroy, oldFocus, oldAnchor := flyoutRunOnMain, flyoutNew, flyoutDestroy, flyoutFocus, flyoutSetAnchor
 	settingsWindowMu.Lock()
 	oldEntry, oldInline := settingsWindow, settingsWindowInline
@@ -59,9 +59,7 @@ func setupSwarmTierFlyoutTest(t *testing.T) (*SettingsState, *ui.Tester, *swarmT
 		settingsWindowMu.Lock()
 		entry.ctx = c
 		settingsWindowMu.Unlock()
-		if capture.viewport != nil {
-			setSwarmTierEditorViewport(st, *capture.viewport)
-		}
+		ui.Watch(capture.viewport.Get, func(viewport, _ ui.Rect) { setSwarmTierEditorViewport(st, viewport) })
 		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(settingsContentMaxWidth)).Children(func() { renderSwarmTiersBody(st) })
 	}, 1100, 3000)
 	host.Frame()
@@ -81,7 +79,7 @@ func TestSwarmTierModelFlyout(t *testing.T) {
 	state := getSwarmTiersUIState(st)
 	state.draft.Name = "保留草稿"
 	editor := ui.NewTester(state.editor.view, 360, 1200)
-	editor.Frame()
+	editor.Advance(DurBase)
 	if err := editor.Click("选择档位模型"); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +93,7 @@ func TestSwarmTierModelFlyout(t *testing.T) {
 	}
 	model := state.editor.model
 	menu := ui.NewTester(model.view, 330, 800)
-	menu.Frame()
+	menu.Advance(DurBase)
 	if err := menu.Click("Sonnet"); err != nil {
 		t.Fatalf("选择模型: %v，内容: %v", err, menu.Texts())
 	}
@@ -109,17 +107,19 @@ func TestSwarmTierModelFlyout(t *testing.T) {
 	editor.Frame()
 	model = state.editor.model
 	menu = ui.NewTester(model.view, 330, 800)
-	menu.Frame()
+	menu.Advance(DurBase)
 	clickEffortSlider(t, menu, 1)
 	if state.draft.Effort != "high" {
 		t.Fatalf("强度: %q", state.draft.Effort)
 	}
 	for _, want := range []bool{true, false} {
+		// 模拟设置页先重绘，导致共用状态的发布目标切回设置页。
+		st.bindUI(state.editor.hostCtx)
 		if err := menu.Click("快速模式"); err != nil {
 			t.Fatalf("快速模式: %v，内容: %v", err, menu.Texts())
 		}
 		menu.Frame()
-		if state.draft.FastMode != want || state.editor.model != model {
+		if state.draft.FastMode != want || state.draft.Effort != "high" || state.editor.model != model {
 			t.Fatalf("快速模式草稿或窗口错误: %+v", state.draft)
 		}
 		if info, ok := menu.AccessNamed("快速模式"); !ok || info.Checked != want {
@@ -159,7 +159,7 @@ func TestSwarmTierFlyoutAnchorLeavesViewport(t *testing.T) {
 	if err := host.Click("deep"); err != nil {
 		t.Fatal(err)
 	}
-	capture.viewport = &ui.Rect{X: 0, Y: 0, W: 10, H: 10}
+	capture.viewport.Set(ui.Rect{W: 10, H: 10})
 	host.Frame()
 	if getSwarmTiersUIState(st).editor != nil || capture.destroyed != 1 {
 		t.Fatal("锚点离开可见区域后没有清理窗口")

@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
+	"mcode/internal/locale"
 	"mcode/internal/testenv"
 )
 
@@ -128,7 +129,7 @@ func TestProviderAddSheet_TwoKinds(t *testing.T) {
 	candidates := []providerListEntry{{ID: "cli", Name: "示例 CLI", CanToggle: true, Toggle: func(v bool) { enabled = v }}}
 	tt := ui.NewTester(func() {
 		ui.Column().Key("test-add").Children(func() {
-			renderProviderAddSheetBody(st, candidates)
+			renderProviderAddSheetBody(st, func() []providerListEntry { return candidates })
 			renderProviderAddSheetFooter(st)
 		})
 	}, 1000, 3000)
@@ -302,34 +303,52 @@ func TestSettingsProviders_DeleteWithConfirmation(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
 	st.endpoints.loaded = true
 	st.endpoints.endpoints = []CustomEndpoint{ep}
-	tt := ui.NewTester(func() {
-		ui.Column().Key("test-sheet").Children(func() { renderAPIProviderSheetSections(st, "custom", ep.ID) })
-	}, 1000, 3000)
-	if err := tt.Click("删除"); err != nil {
-		t.Fatal(err)
-	}
-	if !hasText(tt, "确认删除") {
-		t.Fatal("缺少二次确认")
-	}
-	if err := tt.Click("取消"); err != nil {
-		t.Fatal(err)
-	}
+	openProviderSheet(st, "custom", ep.ID)
+	tt := ui.NewTester(func() { renderActiveSettingsTreeSheet(st) }, 1000, 3000)
+	clickWhenSettled(t, tt, "删除")
+	waitFor(t, tt, func() bool { return hasText(tt, "确认删除") })
+	clickWhenSettled(t, tt, "取消")
+	waitFor(t, tt, func() bool { id, _ := settingsTreeSheetState(st); return id == "" && !hasText(tt, "确认删除") })
 	fake.mu.Lock()
 	n := len(fake.deleteCustomEndpointCalls)
 	fake.mu.Unlock()
 	if n != 0 {
 		t.Fatal("取消后发生删除")
 	}
-	if err := tt.Click("删除"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.Click("确认删除"); err != nil {
-		t.Fatal(err)
-	}
+	openProviderSheet(st, "custom", ep.ID)
+	clickWhenSettled(t, tt, "删除")
+	clickWhenSettled(t, tt, "确认删除")
 	waitFor(t, tt, func() bool {
 		fake.mu.Lock()
 		defer fake.mu.Unlock()
 		return len(fake.deleteCustomEndpointCalls) == 1 && fake.deleteCustomEndpointCalls[0] == ep.ID && len(fake.customEndpoints) == 0
+	})
+}
+
+func TestProviderAddSheet_PresetKeyEnablesSave(t *testing.T) {
+	fake := NewFakeClient()
+	preset := ProviderSetting{ID: "anthropic", Name: "Anthropic", Kind: "api"}
+	fake.providerSettings = []ProviderSetting{preset}
+	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
+	st.presets.loaded, st.presets.items = true, []ProviderSetting{preset}
+	openSettingsSheet(st, "provider-add", "")
+	tt := ui.NewTester(func() { renderActiveSettingsTreeSheet(st) }, 1000, 1200)
+	clickWhenSettled(t, tt, "API Key")
+	waitFor(t, tt, func() bool {
+		node, ok := tt.AccessNamed(locale.T("commonAdd"))
+		return ok && node.Disabled
+	})
+	clickWhenSettled(t, tt, locale.T("setCoreEditLabel", "title", locale.T("setExtPresetAPIKey")))
+	tt.Type("test-key")
+	waitFor(t, tt, func() bool {
+		node, ok := tt.AccessNamed(locale.T("commonAdd"))
+		return ok && !node.Disabled
+	})
+	clickWhenSettled(t, tt, locale.T("commonAdd"))
+	waitFor(t, tt, func() bool {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		return len(fake.saveProviderSettingKeys) == 1 && fake.saveProviderSettingKeys[0] == "test-key"
 	})
 }
 

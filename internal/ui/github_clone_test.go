@@ -228,6 +228,7 @@ func TestGitHubClonePanelValidation(t *testing.T) {
 	// 输入既不是 Git URL 也不是 owner/repo
 	cs.search = "not a url"
 	cs.parentDir = t.TempDir()
+	invalidateGitPaneArea(state, "clone")
 	tt.Frame()
 	if err := tt.Click("克隆"); err != nil {
 		t.Fatalf("点击克隆失败: %v", err)
@@ -250,6 +251,7 @@ func TestGitHubClonePanelValidation(t *testing.T) {
 	}
 	cs.search = "https://github.com/ada/mcode.git"
 	cs.parentDir = parent
+	invalidateGitPaneArea(state, "clone")
 	tt.Frame()
 	if err := tt.Click("克隆"); err != nil {
 		t.Fatalf("点击克隆失败: %v", err)

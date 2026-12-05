@@ -701,7 +701,7 @@ func renderBrowserTabs(s *chatState, st *previewState) {
 					items := itemsMemo.Get()
 					tabs := ui.TabsBase(selection)
 					tabs.List.Key("browser-tabs").
-						Style(style.Direction(style.Horizontal), style.Gap(Space0), style.Height(style.Fill), style.Grow(1), style.MinWidth(0)).
+						Style(style.Direction(style.Horizontal), style.Gap(Space0), style.Height(style.Fill), style.MinWidth(0)).
 						Children(func() {
 							for i, item := range items {
 								idx := i

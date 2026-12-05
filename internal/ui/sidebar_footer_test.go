@@ -148,15 +148,16 @@ func TestEmptyChatAddProject(t *testing.T) {
 	if hasText(tt, "新用户引导") || hasText(tt, "选择或新建一个会话") {
 		t.Fatalf("无项目时应显示添加项目入口: %q", tt.Texts())
 	}
-	count := 0
-	for _, text := range tt.Texts() {
-		if text == "添加项目" {
-			count++
+	main, ok := tt.AccessByRole(ui.RoleMain, "主工作区")
+	if !ok {
+		t.Fatal("找不到主工作区")
+	}
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleButton && node.Name == "添加项目" && main.Bounds.Contains(node.Bounds.Center()) {
+			return
 		}
 	}
-	if count < 4 {
-		t.Fatalf("主区缺少添加项目按钮: %q", tt.Texts())
-	}
+	t.Fatalf("主区缺少添加项目按钮: %v", tt.AccessAll())
 }
 
 func TestEmptyChatAddProjectCloneClosesPopover(t *testing.T) {

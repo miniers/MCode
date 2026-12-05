@@ -370,6 +370,7 @@ func TestGitHistoryReloadsWhenUpstreamMoves(t *testing.T) {
 	ps.mu.Lock()
 	ps.state.Ahead = 0
 	ps.mu.Unlock()
+	invalidateGitPane(ps)
 	tt.Frame()
 	gitHistoryWaitLoaded(t, h)
 	client.historyMu.Lock()
@@ -563,6 +564,14 @@ func TestGitHistoryKeyboardOpensSelectedCommit(t *testing.T) {
 func TestGitHistorySearchShortcutAndEscape(t *testing.T) {
 	s, ps, h, client := gitHistoryTestState(t)
 	tt := ui.NewTester(func() { renderGitPaneHistory(s, ps.threadID, ps) }, 500, 360)
+	waitForQuery := func(query string) {
+		t.Helper()
+		waitFor(t, tt, func() bool {
+			client.historyMu.Lock()
+			defer client.historyMu.Unlock()
+			return len(client.logCalls) > 0 && client.logCalls[len(client.logCalls)-1].Query == query
+		})
+	}
 	gitHistoryWaitLoaded(t, h)
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyF)
@@ -573,15 +582,8 @@ func TestGitHistorySearchShortcutAndEscape(t *testing.T) {
 	if search != "needle" {
 		t.Fatalf("搜索框输入=%q", search)
 	}
-	gitPaneWait(t, func() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.dirty })
-	tt.Frame()
+	waitForQuery("needle")
 	gitHistoryWaitLoaded(t, h)
-	client.historyMu.Lock()
-	opts := client.logCalls[len(client.logCalls)-1]
-	client.historyMu.Unlock()
-	if opts.Query != "needle" {
-		t.Fatalf("查询=%+v", opts)
-	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	h.mu.Lock()
@@ -590,6 +592,7 @@ func TestGitHistorySearchShortcutAndEscape(t *testing.T) {
 	if open || query != "" {
 		t.Fatalf("Esc 未收起并清空=%v %q", open, query)
 	}
+	waitForQuery("")
 }
 
 func TestGitHistoryDiffViewPreservesPatchCoordinates(t *testing.T) {
@@ -639,15 +642,20 @@ func TestGitHistoryMoveAnimationSettlesAndRespectsReduceMotion(t *testing.T) {
 		s, ps, h, client := gitHistoryTestState(t)
 		client.log = []git.LogCommit{{SHA: "c2", Subject: "第二条"}, {SHA: "c1", Subject: "第一条"}}
 		tt := ui.NewTester(func() { renderGitPaneHistory(s, ps.threadID, ps) }, 500, 360)
-		gitHistoryWaitLoaded(t, h)
+		waitFor(t, tt, func() bool { return hasText(tt, "第二条") })
+		tt.Advance(DurSlow)
 		tt.Frame()
 		if tt.FrameRequested() {
 			t.Fatal("静止状态下不应请求下一帧")
 		}
+		before, ok := tt.Find("第一条")
+		if !ok {
+			t.Fatal("缺少待移动的提交")
+		}
 
-		// 插入新提交到列表顶部，触发后续行位移动画。
+		// 在第二条之后插入新提交，保留列表滚动锚点并移动第一条。
 		h.mu.Lock()
-		h.commits = []git.LogCommit{{SHA: "c3", Subject: "第三条"}, {SHA: "c2", Subject: "第二条"}, {SHA: "c1", Subject: "第一条"}}
+		h.commits = []git.LogCommit{{SHA: "c2", Subject: "第二条"}, {SHA: "c3", Subject: "第三条"}, {SHA: "c1", Subject: "第一条"}}
 		h.graph = git.ComputeGraph(h.commits, 6)
 		h.mu.Unlock()
 		gitHistoryInvalidate(ps)
@@ -655,8 +663,16 @@ func TestGitHistoryMoveAnimationSettlesAndRespectsReduceMotion(t *testing.T) {
 		if !tt.FrameRequested() {
 			t.Fatal("插入行后应启动 MoveAnimation 并请求下一帧")
 		}
+		moving, ok := tt.Find("第一条")
+		if !ok {
+			t.Fatal("位移动画期间缺少提交")
+		}
 
 		tt.Advance(3 * time.Second)
+		settled, ok := tt.Find("第一条")
+		if !ok || settled.Y <= before.Y || settled.Y <= moving.Y {
+			t.Fatalf("提交未从原位移到新位置：%v -> %v -> %v", before.Y, moving.Y, settled.Y)
+		}
 		if tt.FrameRequested() {
 			t.Fatal("动画结束后不应继续请求下一帧")
 		}
@@ -667,15 +683,18 @@ func TestGitHistoryMoveAnimationSettlesAndRespectsReduceMotion(t *testing.T) {
 		s, ps, h, client := gitHistoryTestState(t)
 		client.log = []git.LogCommit{{SHA: "c2", Subject: "第二条"}, {SHA: "c1", Subject: "第一条"}}
 		tt := ui.NewTesterWith(func() { renderGitPaneHistory(s, ps.threadID, ps) }, 500, 360, ui.TesterOptions{ReduceMotion: true})
-		gitHistoryWaitLoaded(t, h)
+		waitFor(t, tt, func() bool { return hasText(tt, "第二条") })
 		tt.Frame()
 
 		h.mu.Lock()
-		h.commits = []git.LogCommit{{SHA: "c3", Subject: "第三条"}, {SHA: "c2", Subject: "第二条"}, {SHA: "c1", Subject: "第一条"}}
+		h.commits = []git.LogCommit{{SHA: "c2", Subject: "第二条"}, {SHA: "c3", Subject: "第三条"}, {SHA: "c1", Subject: "第一条"}}
 		h.graph = git.ComputeGraph(h.commits, 6)
 		h.mu.Unlock()
 		gitHistoryInvalidate(ps)
 		tt.Frame()
+		if !hasText(tt, "第三条") {
+			t.Fatal("开启 reduceMotion 时也应显示插入的提交")
+		}
 		if tt.FrameRequested() {
 			t.Fatal("开启 reduceMotion 时插入行不应请求下一帧")
 		}

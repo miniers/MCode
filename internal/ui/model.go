@@ -3365,9 +3365,11 @@ func (s *chatState) scheduleStoppingTimeoutLocked(started time.Time) {
 			s.stoppingSince = time.Time{}
 		}
 		s.mu.Unlock()
-		if expired {
-			s.publishComposerInput()
-			s.invalidate()
+		if c := s.uiContext(); expired && c != nil {
+			c.Post(func() {
+				s.publishComposerInput()
+				s.invalidate()
+			})
 		}
 	})
 }

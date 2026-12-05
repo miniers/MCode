@@ -83,6 +83,7 @@ func TestUIReview10DecisionResultCached(t *testing.T) {
 	})
 	s.messagesRev++
 	s.mu.Unlock()
+	s.publishTimeline()
 	tt.Frame()
 
 	after := stewardDecisionResultBuildCount.Load()

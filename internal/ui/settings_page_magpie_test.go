@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"mcode/internal/locale"
 )
 
 func waitMagpie(t *testing.T, tt *ui.Tester, cond func() bool) {
@@ -96,12 +97,14 @@ func TestMagpieModelMatrix(t *testing.T) {
 	st.providerRows.available = map[string]bool{"claude": true, "codex": true, "pi": true}
 	st.providerRows.loaded = true
 	st.mu.Unlock()
+	st.publish(settingsDomainProviders)
 	waitMagpie(t, tt, func() bool {
 		return hasText(tt, "网关没有返回模型")
 	})
 	st.mu.Lock()
 	st.agentMagpieFor("codex").loading = true
 	st.mu.Unlock()
+	st.publish(settingsDomainProviders)
 	tt.Frame()
 	if hasText(tt, "网关没有返回模型") {
 		t.Fatal("加载中不应提示网关没有返回模型")
@@ -109,6 +112,7 @@ func TestMagpieModelMatrix(t *testing.T) {
 	st.mu.Lock()
 	st.agentMagpieFor("codex").loading = false
 	st.mu.Unlock()
+	st.publish(settingsDomainProviders)
 	tt.Frame()
 	if !hasText(tt, "网关没有返回模型") {
 		t.Fatal("关闭开关后矩阵仍应渲染")
@@ -133,16 +137,20 @@ func TestMagpieInstalledAgentSections(t *testing.T) {
 			st.providerRows.versions = nil
 			st.providerRows.loaded = true
 			st.mu.Unlock()
+			st.publish(settingsDomainProviders)
 			if tc.codex {
-				waitMagpie(t, tt, func() bool { return hasText(tt, "切换 Codex 测试模型") })
+				waitMagpie(t, tt, func() bool {
+					_, ok := tt.Find(locale.T("setExtMagpieMatrixToggleModel", "agent", "Codex", "model", "测试模型"))
+					return ok
+				})
 				if countExactText(tt.Texts(), "Codex") != 2 {
 					t.Fatalf("应显示 Codex 行和矩阵列: %v", tt.Texts())
 				}
 			} else {
 				tt.Frame()
 				// 内置引擎始终有一列，模型分组与矩阵不随 CLI 智能体的安装状态消失。
-				for _, text := range []string{"智能体路由", "sec-magpie-agents"} {
-					if countExactText(tt.Texts(), text) > 0 {
+				for _, text := range []string{"智能体路由", locale.T("setCoreSectionCard", "key", "sec-magpie-agents")} {
+					if _, ok := tt.Find(text); ok {
 						t.Fatalf("没有已安装的 CLI 智能体时不应显示 %q: %v", text, tt.Texts())
 					}
 				}
@@ -153,7 +161,7 @@ func TestMagpieInstalledAgentSections(t *testing.T) {
 				}
 			}
 			for _, text := range []string{"Claude", "pi", "Claude 路由", "pi 路由", "切换 Claude 测试模型", "切换 pi 测试模型"} {
-				if countExactText(tt.Texts(), text) > 0 {
+				if _, ok := tt.Find(text); ok {
 					t.Fatalf("未安装的智能体不应显示 %q: %v", text, tt.Texts())
 				}
 			}
@@ -270,9 +278,8 @@ func TestSettingsMagpie_AgentRowsSummary(t *testing.T) {
 		t.Fatalf("页面不应再有 Cline 行: %v", tt.Texts())
 	}
 	for _, option := range []string{"直连", "仅 mcode", "全局"} {
-		// 每个分段选项在 Texts() 里出现两次（无障碍标签 + 文本），三个智能体合计 6 次。
-		if count := countExactText(tt.Texts(), option); count != 6 {
-			t.Fatalf("三个智能体都应有 %s，实际 %d: %v", option, count, tt.Texts())
+		if count := countMagpieRouteSegments(tt, option); count != 3 {
+			t.Fatalf("三个智能体都应有 %s，实际 %d: %v", option, count, tt.AccessAll())
 		}
 	}
 	clickMagpieRoute(t, tt, st, "claude", "直连")

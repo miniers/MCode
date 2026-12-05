@@ -26,7 +26,7 @@ func TestUIReview15_ProviderAddTypeSwitchAllDirections(t *testing.T) {
 		})
 	}, 1000, 3000)
 
-	if !hasText(tt, "端点名称") || hasText(tt, "← API Key") {
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "编辑端点名称"); !ok || hasText(tt, "← API Key") {
 		t.Fatalf("addType==2 时应渲染自定义端点表单且无返回按钮: %v", tt.Texts())
 	}
 
@@ -124,7 +124,7 @@ func TestUIReview15_ShortcutsResetAllConfirmDialog(t *testing.T) {
 		return ok && id == "toggle-diff"
 	})
 
-	if err := settingsClick(t, tt, "全部恢复默认"); err != nil {
+	if err := tt.Click("全部恢复默认"); err != nil {
 		t.Fatalf("点击全部恢复默认失败: %v", err)
 	}
 	waitFor(t, tt, func() bool { return hasText(tt, "全部恢复默认快捷键？") })
@@ -140,7 +140,7 @@ func TestUIReview15_ShortcutsResetAllConfirmDialog(t *testing.T) {
 		t.Fatal("取消确认后自定义快捷键应保留")
 	}
 
-	if err := settingsClick(t, tt, "全部恢复默认"); err != nil {
+	if err := tt.Click("全部恢复默认"); err != nil {
 		t.Fatalf("再次点击全部恢复默认失败: %v", err)
 	}
 	waitFor(t, tt, func() bool { return hasText(tt, "全部恢复默认快捷键？") })

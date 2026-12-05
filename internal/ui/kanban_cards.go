@@ -607,6 +607,7 @@ func renderTaskCard(s *chatState, ks *kanbanState, task KanbanTask, st kanbanTas
 
 	// 右键菜单：与卡片内的按钮复用同一批调用
 	card.ContextMenu(func(m *ui.Menu) {
+		actions := kanbanActions(task, kanbanTaskBusy(ks, task.ID))
 		m.Item(locale.T("swmViewDetails")).OnClick(func() {
 			s.openTaskDetail(task)
 		})

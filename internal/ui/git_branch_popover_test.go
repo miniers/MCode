@@ -56,6 +56,7 @@ func TestGitBranchPopoverReopenCached(t *testing.T) {
 	p.mu.Lock()
 	p.loaded = false
 	p.mu.Unlock()
+	invalidateGitPaneArea(s, "branch")
 	tt.Frame()
 	if !hasText(tt, "正在加载…") {
 		t.Fatal("首次加载应显示加载行")
@@ -124,17 +125,13 @@ func TestGitBranchPopoverForceDelete(t *testing.T) {
 
 func TestGitBranchPopoverActionMenu(t *testing.T) {
 	f := &branchPopoverFake{newGitFakeClient()}
-	tt := ui.NewTester(Root(f), 1000, 700)
+	tt := ui.NewTesterWith(Root(f), 1000, 700, ui.TesterOptions{ReduceMotion: true})
 	waitFor(t, tt, func() bool { return hasText(tt, "feature/login") })
 	if err := tt.Click("切换分支与同步"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool { _, ok := tt.Find("分支操作 other"); return ok })
 	waitFor(t, tt, func() bool { r, ok := tt.Find("分支操作 other"); return ok && r.W > 0 })
-	before, ok := tt.Find("切换到分支 unmerged")
-	if !ok {
-		t.Fatal("未找到后续分支")
-	}
 	if _, ok := tt.Find("复制分支名"); ok {
 		t.Fatal("菜单打开前不应显示操作项")
 	}
@@ -153,23 +150,17 @@ func TestGitBranchPopoverActionMenu(t *testing.T) {
 	if !ok || !cardOK || longMore.W <= 0 || longMore.X+longMore.W > card.X+card.W {
 		t.Fatalf("长分支操作按钮应位于卡片内且有正宽度：按钮 %v，卡片 %v", longMore, card)
 	}
+	before, ok := tt.Find("切换到分支 unmerged")
+	if !ok {
+		t.Fatal("未找到后续分支")
+	}
 	if err := tt.Click("分支操作 other"); err != nil {
 		t.Fatal(err)
 	}
-	// 比较菜单打开前后的布局时保持动画时钟不变。
-	deadline := time.Now().Add(uiWaitTimeout)
-	for time.Now().Before(deadline) {
-		tt.Frame()
-		if _, ok := tt.Find("复制分支名"); ok {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if _, ok := tt.Find("复制分支名"); !ok {
-		t.Fatal("菜单未打开")
-	}
+	waitFor(t, tt, func() bool { _, ok := tt.Find("复制分支名"); return ok })
 	after, ok := tt.Find("切换到分支 unmerged")
-	if !ok || after.Y != before.Y {
+	cardAfter, cardOK := tt.Find("分支列表")
+	if !ok || !cardOK || after.Y-cardAfter.Y != before.Y-card.Y {
 		t.Fatal("打开菜单不应改变列表中后续分支的位置")
 	}
 	if err := tt.Click("复制分支名"); err != nil {

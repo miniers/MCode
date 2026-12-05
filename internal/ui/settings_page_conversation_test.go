@@ -12,11 +12,7 @@ import (
 func conversationSheetsTester(st *SettingsState) *ui.Tester {
 	return ui.NewTester(func() {
 		renderPageConversation(st)
-		if id, _ := settingsTreeSheetState(st); id != "" {
-			if sheet, ok := settingsTreeSheetOf(id); ok {
-				renderSettingsTreeSheet(st, sheet)
-			}
-		}
+		renderActiveSettingsTreeSheet(st)
 	}, 1000, 2400)
 }
 

@@ -55,8 +55,10 @@ func renderTaskDetailDrawerSplit(opts taskDetailDrawerSplitOpts) {
 			return s.Of(s.Width(bw), s.Height(s.Fill), s.NoShrink(true))
 		})).Children(func() {
 			if opts.Board != nil {
-				_, bw, _ := kanbanDetailLayout(opts.AvailableWidth, detailWidthSig.Peek())
-				opts.Board(bw)
+				ui.Dynamic(func() {
+					_, bw, _ := kanbanDetailLayout(opts.AvailableWidth, detailWidthSig.Get())
+					opts.Board(bw)
+				})
 			}
 		})
 		handle := ui.Box().Key(handleKey).Label(locale.T("sideTaskResizeDetail")).Style(s.Width(sidePaneHandleWidth), s.Height(s.Fill), s.NoShrink(true), s.Cursor(s.CursorResizeEW)).Focusable().Role(ui.RoleSplitter)
@@ -147,14 +149,9 @@ func renderTaskDetailDrawerSheet(opts taskDetailDrawerSheetOpts) {
 	}
 	winSize := c.Size()
 	open := ui.NewSignal(true)
-	escaped := false
 	ui.Watch(open.Get, func(on, wasOn bool) {
-		if wasOn && !on {
-			if escaped && opts.OnEscape != nil {
-				opts.OnEscape()
-			} else if opts.OnClose != nil {
-				opts.OnClose()
-			}
+		if wasOn && !on && opts.OnClose != nil {
+			opts.OnClose()
 		}
 	})
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
@@ -170,10 +167,7 @@ func renderTaskDetailDrawerSheet(opts taskDetailDrawerSheetOpts) {
 			)
 		}))
 		if opts.OnEscape != nil {
-			ui.Shortcut(0, ui.KeyEscape, func() {
-				escaped = true
-				open.Set(false)
-			})
+			panel.OverlayShortcut(0, ui.KeyEscape, opts.OnEscape)
 		}
 		ui.Column().Key(sheetKey).Label(sheetKey).Style(s.Dynamic(func() s.Attr {
 			sz := winSize.Get()

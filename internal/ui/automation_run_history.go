@@ -164,7 +164,9 @@ func openAutomationRun(as *automationState, runID string) {
 func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, selectedID string, selectedUnread int, includeArchived, runsLoading bool, runsErr string, runs []AutomationRun, runRead map[string]time.Time, runArchived map[string]bool, openRunID string) {
 	c := ui.Current()
 	if s != nil {
-		s.bindUIContext(c)
+		if s.uiContext() == nil {
+			s.bindUIContext(c)
+		}
 		ui.Watch(kanbanStateSignal(s).Get, func(_, _ uint64) {
 			s.applyWorkspaceUpdates()
 		})

@@ -68,7 +68,7 @@ func renderStewardResult(s *chatState, m Message, liveID, lastLiveID string, isL
 			if result.Thread != "" {
 				ui.Row().Key("steward-result-actions-" + m.ID).Style(style.Margin(Space0, 0, 0, 0)).Children(func() {
 					if result.Owner {
-						task := KanbanTask{ID: result.Task, ThreadID: result.Thread, Title: result.Title, Status: result.Status, ResultSummary: result.Summary}
+						task := KanbanTask{ID: result.Task, ThreadID: result.Thread, Title: result.Title, Status: result.Status, ResultSummary: result.Summary, Origin: "owner"}
 						if live, ok := s.stewardBoardTaskByID(result.Task); ok {
 							task.Status, task.Column = live.Status, live.Column
 						}

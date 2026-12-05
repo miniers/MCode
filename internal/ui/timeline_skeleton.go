@@ -20,7 +20,11 @@ func renderSkeletonRows(key string, rows int, rowHeight, gap float32) {
 
 func drawSkeletonLine(line ui.Element) {
 	color := ThemeHover().Alpha(timelineSkeletonFillAlpha)
-	reduced := reduceMotion()
+	var reduced bool
+	ui.Effect(func() {
+		reduced = reduceMotion()
+		line.Repaint()
+	})
 	line.Draw(func(p *ui.Painter, r ui.Rect) {
 		alpha := float32(1)
 		if !reduced {

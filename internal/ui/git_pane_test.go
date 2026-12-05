@@ -237,7 +237,7 @@ func TestGitPaneOpConflictAndAgentBusy(t *testing.T) {
 	ps.mu.Lock()
 	ps.op.Conflicts = nil
 	ps.mu.Unlock()
-	s.invalidate()
+	invalidateGitPane(ps)
 	tt.Frame()
 	if node, ok := tt.AccessNamed("继续"); !ok || node.Disabled {
 		t.Fatal("冲突清零后继续仍禁用")
@@ -245,7 +245,7 @@ func TestGitPaneOpConflictAndAgentBusy(t *testing.T) {
 	s.mu.Lock()
 	s.threads[0].IsRunning = true
 	s.mu.Unlock()
-	s.invalidate()
+	s.publishCatalog()
 	tt.Frame()
 	for _, label := range []string{"中止", "跳过", "继续"} {
 		if node, ok := tt.AccessNamed(label); !ok || !node.Disabled || node.Description != "Agent 正在修改此工作区" {
@@ -255,9 +255,9 @@ func TestGitPaneOpConflictAndAgentBusy(t *testing.T) {
 	ps.mu.Lock()
 	ps.op.Kind = git.OpMerge
 	ps.mu.Unlock()
-	s.invalidate()
+	invalidateGitPane(ps)
 	tt.Frame()
-	if _, ok := tt.Find("跳过"); ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "跳过"); ok {
 		t.Fatal("合并不应显示跳过")
 	}
 }
@@ -278,6 +278,7 @@ func TestGitPaneCanceledFailureHidden(t *testing.T) {
 	ps.mu.Lock()
 	ps.failure = &git.Failure{Kind: git.FailureCanceled, Title: "操作已取消"}
 	ps.mu.Unlock()
+	invalidateGitPane(ps)
 	tt.Frame()
 	if hasText(tt, "操作已取消") {
 		t.Fatal("canceled 错误不应渲染")
@@ -969,7 +970,7 @@ func TestGitPaneFailureRecoveryButtons(t *testing.T) {
 		{git.FailureNoUpstream, "发布", "push"},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
-			s, ps, client := gitPaneTestState(t)
+			_, ps, client := gitPaneTestState(t)
 			ps.failure = &git.Failure{Kind: tc.kind, Title: "操作失败"}
 			ps.syncing = true
 			tt := ui.NewTester(func() { renderGitPaneFailure(ps) }, 600, 240)
@@ -979,8 +980,11 @@ func TestGitPaneFailureRecoveryButtons(t *testing.T) {
 			ps.mu.Lock()
 			ps.syncing = false
 			ps.mu.Unlock()
-			s.invalidate()
+			invalidateGitPane(ps)
 			tt.Frame()
+			if node, ok := tt.AccessNamed(tc.label); !ok || node.Disabled || node.Description != "" {
+				t.Fatalf("同步完成后按钮未恢复：%+v", node)
+			}
 			if err := tt.Click(tc.label); err != nil {
 				t.Fatal(err)
 			}
@@ -1030,7 +1034,7 @@ func TestGitPaneOpBannerAIResolve(t *testing.T) {
 	ps.mu.Lock()
 	ps.op.Conflicts = nil
 	ps.mu.Unlock()
-	s.invalidate()
+	invalidateGitPane(ps)
 	tt.Frame()
 	if _, ok := tt.AccessNamed("交给 AI 解决"); ok {
 		t.Fatal("无冲突时不应显示交给 AI 解决")
@@ -1212,7 +1216,18 @@ func TestGitPaneSwitchStashRefreshAndRestore(t *testing.T) {
 			if err := tt.Click("恢复"); err != nil {
 				t.Fatal(err)
 			}
-			gitPaneWait(t, func() bool { ps.mu.Lock(); defer ps.mu.Unlock(); return !ps.syncing && !ps.refreshing })
+			gitPaneWait(t, func() bool {
+				tt.Frame()
+				ps.mu.Lock()
+				defer ps.mu.Unlock()
+				if ps.syncing || ps.refreshing {
+					return false
+				}
+				if fail {
+					return ps.failure != nil
+				}
+				return ps.switchStash == nil
+			})
 			mu.Lock()
 			index := popped
 			mu.Unlock()

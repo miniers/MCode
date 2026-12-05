@@ -594,6 +594,7 @@ func TestReviewCommentEditPopover(t *testing.T) {
 	diffPanelMu.Lock()
 	origID := dp.comments[0].id
 	diffPanelMu.Unlock()
+	invalidateGitPaneArea(s, "pane")
 	tt.Frame()
 	if !hasText(tt, "原始评论正文") {
 		t.Fatal("未显示原评论")
@@ -628,7 +629,10 @@ func TestReviewCommentEditPopover(t *testing.T) {
 	// 再次点击「编辑」，修改正文并点击「保存」。
 	clickText(t, tt, "编辑")
 	tt.Advance(DurBase + 50*time.Millisecond)
-	if err := tt.Click("评论"); err != nil {
+	if field, ok := tt.AccessByRole(ui.RoleTextField, "评论"); !ok || field.Value != "原始评论正文" {
+		t.Fatalf("评论输入框未显示原文：%+v", field)
+	}
+	if err := tt.Focus("评论"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("·已改")

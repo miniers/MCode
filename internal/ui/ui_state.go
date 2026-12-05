@@ -1921,7 +1921,7 @@ var (
 )
 
 // cachedFallbackConfig 在 getChatSettings(s) 为 nil 时只读进程内缓存的持久化配置；
-// 缓存缺失或超过 2 秒时最多启动一个后台协程加载，加载完成后写入缓存并触发重绘。
+// 缓存缺失或超过 2 秒时最多启动一个后台协程加载，加载完成后通知依赖配置的视图。
 func cachedFallbackConfig(s *chatState) (config.Config, bool) {
 	dataDir := resolveDataDirFallback()
 	snap := fallbackConfigCache.Load()
@@ -1952,9 +1952,7 @@ func startFallbackConfigLoad(s *chatState, dataDir string) {
 			next.loaded = true
 		}
 		fallbackConfigCache.Store(next)
-		if s != nil {
-			s.invalidate()
-		}
+		s.publishComposerAux()
 	}()
 }
 
@@ -1970,6 +1968,7 @@ func (s *chatState) compactSuggestSession() config.SessionConfig {
 		defer st.mu.Unlock()
 		return copySessionConfigForCompact(st.cfg.Session)
 	}
+	_ = s.composerAuxSignal().Get()
 	if cfg, ok := cachedFallbackConfig(s); ok {
 		return copySessionConfigForCompact(cfg.Session)
 	}

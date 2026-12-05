@@ -66,17 +66,17 @@ type diffPanelState struct {
 	contentOrder  []reviewDiffKey
 	views         map[reviewDiffKey]*reviewDiffView
 	viewOrder     []reviewDiffKey
-	// cacheLimit 随一屏可见的卡片数增长；低于同屏正文数时缓存会互相挤掉、反复取数。
-	cacheLimit int
-	owner      *chatState
-	requestGen uint64
-	threadID   string
-	turnID     string
-	loading    bool
-	err        string
-	data       ThreadDiff
-	files      []git.FileDiff
-	collapsed  map[string]bool
+	// 已挂载的卡片正文不参与缓存淘汰。
+	mountedBodies map[reviewDiffKey]int
+	owner         *chatState
+	requestGen    uint64
+	threadID      string
+	turnID        string
+	loading       bool
+	err           string
+	data          ThreadDiff
+	files         []git.FileDiff
+	collapsed     map[string]bool
 	// expandedDeferred 缓存大文件延迟补丁点开后的展开结果，键为文件路径（见 expandDeferredDiffFile）。
 	expandedDeferred map[string]git.FileDiff
 	// expandingDeferred 记录正在后台展开的大文件，重复点开只排队一次解析。

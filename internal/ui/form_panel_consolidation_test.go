@@ -50,6 +50,7 @@ func TestMemoryCreateFormAndCancel(t *testing.T) {
 }
 
 func TestMemoryTabsAndPendingBadge(t *testing.T) {
+	setAppReduceMotion(t, true)
 	s := newChatState(NewFakeClient())
 	t.Cleanup(s.close)
 	st := getMemoryPanelState(s)
@@ -61,7 +62,7 @@ func TestMemoryTabsAndPendingBadge(t *testing.T) {
 			return snapshotMemoryPanel(s)
 		})
 	}, 800, 200)
-	if _, ok := tt.Find("0"); ok {
+	if tt.HasText("0") {
 		t.Fatal("待审数量为零时不应显示徽标")
 	}
 	memoryPanelMu.Lock()
@@ -70,7 +71,7 @@ func TestMemoryTabsAndPendingBadge(t *testing.T) {
 	publishViewRevision(s, &memoryPanelMu, &st.viewPub)
 	s.invalidate()
 	tt.Frame()
-	if _, ok := tt.Find("17"); !ok {
+	if !tt.HasText("17") {
 		t.Fatal("待审数量非零时缺少徽标")
 	}
 	if err := tt.Click("全部记忆"); err != nil {
@@ -85,7 +86,7 @@ func TestMemoryTabsAndPendingBadge(t *testing.T) {
 	if snapshotMemoryPanel(s).tab != memoryTabPending {
 		t.Fatal("点击待审后没有切换标签")
 	}
-	if _, ok := tt.Find("17"); !ok {
+	if !tt.HasText("17") {
 		t.Fatal("切换标签后徽标消失")
 	}
 }

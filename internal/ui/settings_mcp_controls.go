@@ -89,7 +89,7 @@ func renderMCPNewThreadDefaultRowIn(st *SettingsState, uiSt *mcpPageUIState, pro
 			uiSt.mu.Lock()
 			defer uiSt.mu.Unlock()
 			return uiSt.newThreadDisabledErr
-		}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Margin(0, Space5, Space3, Space5))
+		}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Margin(Space0, Space5, Space3, Space5))
 	})
 
 	srvKey := key + "-0"
@@ -277,7 +277,7 @@ func renderMCPFormActions(st *SettingsState, uiSt *mcpPageUIState, editingName s
 			pressed := motionPressScale(true)
 			return style.Of(
 				style.Height(ControlMD),
-				style.Padding(0, Space4, 0, Space4),
+				style.Padding(Space0, Space4, Space0, Space4),
 				style.Radius(RadiusSM),
 				style.BorderWidth(Hairline),
 				style.BorderColor(ThemeBorder()),
@@ -328,7 +328,7 @@ func renderMCPFormActions(st *SettingsState, uiSt *mcpPageUIState, editingName s
 			pressed := motionPressScale(true)
 			return style.Of(
 				style.Height(ControlMD),
-				style.Padding(0, Space4, 0, Space4),
+				style.Padding(Space0, Space4, Space0, Space4),
 				style.Radius(RadiusSM),
 				style.Cursor(style.CursorPointer),
 				style.Background(ThemeAccent()),

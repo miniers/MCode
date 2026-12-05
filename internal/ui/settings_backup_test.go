@@ -402,7 +402,7 @@ func TestUIReview14_BackupRestoreConfirmAndPasswordDialog(t *testing.T) {
 		t.Fatalf("密码不一致时按 Enter 不应提交: saveCalls=%d mode=%q", saveCalls, backupUI.mode)
 	}
 
-	ttBackup.Key(ui.Cmd, ui.KeyA)
+	ttBackup.Command("selectAll")
 	ttBackup.Type("secret")
 	ttBackup.Frame()
 	if hasText(ttBackup, "两次密码不一致") {
@@ -419,6 +419,7 @@ func TestUIReview14_BackupRestoreConfirmAndPasswordDialog(t *testing.T) {
 	backupUI.mode = "backup"
 	backupUI.mu.Unlock()
 	backupPasswordDraft.password, backupPasswordDraft.repeat = "", ""
+	st.publish(settingsDomainPage)
 	ttBackup.Frame()
 	ttBackup.Key(0, ui.KeyEscape)
 	ttBackup.Frame()
@@ -453,6 +454,7 @@ func TestUIReview14_BackupFailureColorAndLoading(t *testing.T) {
 	backupUI.working = true
 	backupUI.operation = "backup"
 	backupUI.mu.Unlock()
+	st.publish(settingsDomainPage)
 	tt.Frame()
 	if !hasText(tt, "磁盘空间不足") {
 		t.Fatal("应显示备份失败文本")

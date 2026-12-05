@@ -147,17 +147,24 @@ func TestStewardTaskBoardRefreshAndOtherThread(t *testing.T) {
 	s := newChatState(fake)
 	t.Cleanup(s.close)
 	tt := ui.NewTester(func() {
-		for _, item := range s.assembledTimelineItems(nil) {
-			if item.kind == timelineItemStewardTask {
-				renderStewardTaskCard(s, item.id, item.stewardTask)
+		s.bindUIContext(ui.Current())
+		ui.Dynamic(func() {
+			s.timelineSignal().Get()
+			s.selectionSignal().Get()
+			for _, item := range s.assembledTimelineItems(nil) {
+				if item.kind == timelineItemStewardTask {
+					renderStewardTaskCard(s, item.id, item.stewardTask)
+				}
 			}
-		}
+		})
 	}, 300, 200)
 	s.mu.Lock()
 	s.selectedThreadID = "steward"
 	s.timelineCacheItems = []timelineItem{{kind: timelineItemSingle, id: "u1", msg: Message{ID: "u1", Role: "user"}}}
 	s.timelineCacheRev++
 	s.mu.Unlock()
+	s.publishSelection()
+	s.publishTimeline()
 	s.syncStewardBoard(true)
 	waitFor(t, tt, func() bool { return len(s.stewardBoardTasks()) == 1 })
 	first := s.assembledTimelineItems(nil)
@@ -189,6 +196,7 @@ func TestStewardTaskBoardRefreshAndOtherThread(t *testing.T) {
 	s.mu.Lock()
 	s.selectedThreadID = "other"
 	s.mu.Unlock()
+	s.publishSelection()
 	for _, item := range s.assembledTimelineItems(nil) {
 		if item.kind == timelineItemStewardTask || item.kind == timelineItemStewardAmend || item.kind == timelineItemStewardTaskChips {
 			t.Fatal("普通会话出现任务")
@@ -233,6 +241,7 @@ func TestStewardTaskCardAndChipOpen(t *testing.T) {
 }
 
 func TestStewardTaskDetailSheetActions(t *testing.T) {
+	setAppReduceMotion(t, true)
 	var gotTarget taskCenterTarget
 	var targetCalls int
 	task := KanbanTask{
@@ -257,10 +266,9 @@ func TestStewardTaskDetailSheetActions(t *testing.T) {
 	s.mu.Unlock()
 
 	tt := ui.NewTesterWith(func() {
-		s.mu.Lock()
-		cur := s.selectedThreadID
-		s.mu.Unlock()
-		renderStewardTaskBand(s, cur)
+		ui.DynamicOn(s.selectionSignal().Get, func(threadID string) {
+			renderStewardTaskBand(s, threadID)
+		})
 		renderStewardTaskCard(s, "card", task)
 		renderStewardTaskDetailSheet(s)
 	}, 900, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -445,6 +453,7 @@ func TestUIReview12_TaskCardAndChipTooltips(t *testing.T) {
 }
 
 func TestStewardResultChipOpensDetailSheetWithoutSwitchingThread(t *testing.T) {
+	setAppReduceMotion(t, true)
 	task := KanbanTask{
 		ID:            "t-result",
 		ProjectID:     "p1",
@@ -485,6 +494,7 @@ func TestStewardResultChipOpensDetailSheetWithoutSwitchingThread(t *testing.T) {
 }
 
 func TestStewardDecisionTaskLabelOpensDetailSheet(t *testing.T) {
+	setAppReduceMotion(t, true)
 	task := KanbanTask{
 		ID:        "task-decision-1",
 		ProjectID: "p1",

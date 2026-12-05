@@ -475,20 +475,24 @@ func renderImagePreviewOverlay(s *chatState) {
 	if s == nil {
 		return
 	}
-	readSnap := func() (imagePreviewState, bool) {
+	readPreview := func() (*imagePreviewState, imagePreviewState) {
 		s.imageSignal().Get()
 		imagePreviewSignal.Get()
 		s.mu.Lock()
 		pv := s.imagePreview
 		if pv == nil {
 			s.mu.Unlock()
-			return imagePreviewState{}, false
+			return nil, imagePreviewState{}
 		}
 		// 缩放与平移会被输入回调在锁内改写，这里只读一份快照。
 		snap := *pv
 		snap.zoom = previewClampZoom(snap.zoom)
 		s.mu.Unlock()
-		return snap, true
+		return pv, snap
+	}
+	readSnap := func() (imagePreviewState, bool) {
+		pv, snap := readPreview()
+		return snap, pv != nil
 	}
 
 	initOpen := ui.Untrack(func() bool {
@@ -580,18 +584,11 @@ func renderImagePreviewOverlay(s *chatState) {
 				total    int
 			}
 			stageMemo := ui.NewMemo(func() stageKey {
-				snap, ok := readSnap()
-				if !ok {
+				pv, snap := readPreview()
+				if pv == nil {
 					return stageKey{}
 				}
-				s.mu.Lock()
-				pv := s.imagePreview
-				var pvCopy imagePreviewState
-				if pv != nil {
-					pvCopy = *pv
-				}
-				s.mu.Unlock()
-				src, player := previewImageMedia(s, &pvCopy, &snap)
+				src, player := previewImageMedia(s, pv, &snap)
 				sz := winSize.Get()
 				maxW, maxH := sz.Width*0.9, sz.Height*0.9
 				dispW, dispH := previewDisplaySize(maxW, maxH, src, player)

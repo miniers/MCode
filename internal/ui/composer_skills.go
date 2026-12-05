@@ -72,6 +72,13 @@ func (s *chatState) skillsForProject(projectPath string) ([]agentconf.Skill, boo
 		skillCache.mu.Unlock()
 
 		if s != nil {
+			s.mu.Lock()
+			tid := s.completionThreadID
+			isSkill := s.completionKind == completionSkill
+			s.mu.Unlock()
+			if isSkill {
+				s.updateCompletion(tid)
+			}
 			s.publishComposerCompletion()
 			s.invalidate()
 		}

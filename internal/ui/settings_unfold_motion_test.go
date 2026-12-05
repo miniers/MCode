@@ -11,7 +11,7 @@ import (
 	"mcode/internal/testenv"
 )
 
-func assertUnfoldMovesTargetDown(t *testing.T, tt *ui.Tester, clickLabel, targetLabel string) {
+func assertUnfoldMovesTargetDown(t *testing.T, tt *ui.Tester, clickLabel, targetLabel string) (firstY, endY float32) {
 	t.Helper()
 	if err := tt.Click(clickLabel); err != nil {
 		t.Fatalf("点击 %q 失败: %v", clickLabel, err)
@@ -38,6 +38,7 @@ func assertUnfoldMovesTargetDown(t *testing.T, tt *ui.Tester, clickLabel, target
 	if !(first.Y < mid.Y && mid.Y < end.Y) {
 		t.Fatalf("元素 %q 的 Y 坐标应平滑递增：首帧=%v 途中=%v 结束=%v", targetLabel, first.Y, mid.Y, end.Y)
 	}
+	return first.Y, end.Y
 }
 
 func assertUnfoldReducedMotion(t *testing.T, tt *ui.Tester, clickLabel, targetLabel string) {
@@ -104,7 +105,16 @@ func TestUnfoldMotionSettingsMCPDetailEdit(t *testing.T) {
 		return hasText(tt, "编辑") && hasText(tt, "支持的工具 (2):")
 	})
 	settleFrames(t, tt)
-	assertUnfoldMovesTargetDown(t, tt, "编辑", "支持的工具 (2):")
+	const toolsLabel = "支持的工具 (2):"
+	before, ok := tt.Find(toolsLabel)
+	if !ok {
+		t.Fatalf("展开前未找到 %q", toolsLabel)
+	}
+	firstY, endY := assertUnfoldMovesTargetDown(t, tt, "编辑", toolsLabel)
+	// Click 推进一帧虚拟时间，允许少量展开，但首帧仍应接近收起位置。
+	if firstY < before.Y-1 || firstY-before.Y >= (endY-before.Y)/2 {
+		t.Fatalf("首帧应接近表单收起时的位置：展开前=%v 首帧=%v 结束=%v", before.Y, firstY, endY)
+	}
 }
 
 func TestUnfoldMotionSettingsMCPTools(t *testing.T) {
@@ -280,6 +290,9 @@ func TestUnfoldMotionSettingsContextDraftPreview(t *testing.T) {
 		settleFrames(t, tt)
 
 		assertUnfoldMovesTargetDown(t, tt, "展开 评论.txt", "片段一标题")
+		if _, ok := tt.Find("收起 评论.txt"); !ok {
+			t.Fatal("附件展开后应显示收起按钮")
+		}
 	})
 
 	t.Run("snippet", func(t *testing.T) {
@@ -304,6 +317,13 @@ func TestUnfoldMotionSettingsContextDraftPreview(t *testing.T) {
 		settleFrames(t, tt)
 
 		assertUnfoldMovesTargetDown(t, tt, "展开 片段一标题", "片段二标题")
+		if err := tt.Click("收起 片段一标题"); err != nil {
+			t.Fatal(err)
+		}
+		finishUnfold(tt)
+		if _, ok := tt.Find("展开 片段一标题"); !ok || hasText(tt, "片段一正文") {
+			t.Fatal("片段收起后应隐藏预览并恢复展开按钮")
+		}
 	})
 }
 

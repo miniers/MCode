@@ -913,7 +913,7 @@ func (st *SettingsState) markAgyClipboardCopied(key string) {
 	st.agy.clipboardAt = time.Now()
 	st.mu.Unlock()
 	st.publish(settingsDomainAgy)
-	time.AfterFunc(agyClipboardNoticeDuration, func() { st.publish(settingsDomainAgy) })
+	time.AfterFunc(agyClipboardNoticeDuration, func() { st.publishIfBound(settingsDomainAgy) })
 }
 
 // agyClipboardCopied 判断 key 对应的复制提示是否还在有效期内。

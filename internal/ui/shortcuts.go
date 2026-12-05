@@ -15,7 +15,7 @@ import (
 // appShortcut 定义应用快捷键展示数据。
 // bound 为 true 的条目带默认绑定，参与按键匹配与冲突检测；
 // customizable 为 true 的条目可在设置页自定义键位；registered 为 true 的条目由
-// dispatchActiveShortcut 每帧注册并派发（send-message 等由 composer 直接处理的条目不注册）。
+// registerActiveShortcuts 注册并派发（send-message 等由 composer 直接处理的条目不注册）。
 type appShortcut struct {
 	id           string
 	title        string
@@ -82,7 +82,7 @@ var shortcutDefaultsOnce = sync.OnceValue(func() []appShortcut {
 		// 否则关窗口；归档仍用 ⌃⌘A。
 		{id: "archive-thread", title: "归档会话", titleKey: "sideScArchiveThread", group: "会话", groupKey: "sideScGroupChat", keys: "⌃⌘A", mods: archiveThreadMods(), key: ui.KeyA, bound: true, customizable: true, registered: true},
 		// ⌘F 默认未被占用（⇧⌘F 归文件面板）；与 ⌘K、⌘B 一样不进每帧注册集合，
-		// 由 chat.go 按有效绑定直接检测，避免被 dispatchActiveShortcut 每帧抢占。
+		// 由 chat.go 按有效绑定直接检测，避免被全局快捷键抢占。
 		{id: "find-in-thread", title: "会话内查找", titleKey: "sideScFindInThread", group: "会话", groupKey: "sideScGroupChat", keys: "⌘F", mods: ui.Cmd, key: ui.KeyF, bound: true, customizable: true},
 
 		// 窗口组
@@ -129,7 +129,7 @@ var shortcutDefaultsOnce = sync.OnceValue(func() []appShortcut {
 func fixedShortcutBindings() []shortcutBinding {
 	return []shortcutBinding{
 		{id: "toggle-terminal", mods: ui.Ctrl, key: ui.KeyBackquote, registered: true},
-		// Esc 参与匹配与冲突检测，但不注册：注册后会被 dispatchActiveShortcut 每帧抢占，
+		// Esc 参与匹配与冲突检测，但不注册：注册后会被全局快捷键抢占，
 		// 吞掉输入框（如会话标题重命名）的 Esc 取消。
 		{id: "close-or-escape", mods: 0, key: ui.KeyEscape},
 	}
@@ -155,7 +155,7 @@ var shortcutBindingsSignal = ui.NewSignal(uint64(0))
 // effectiveShortcutBindingsList 保存应用覆盖后的有效绑定表，避免渲染与按键匹配每帧重建切片。
 var effectiveShortcutBindingsList = effectiveShortcutBindingsFor(nil)
 
-// registeredShortcutsList 保存每帧注册的应用快捷键绑定，由有效绑定动态生成。
+// registeredShortcutsList 保存全局快捷键绑定，由有效绑定动态生成。
 var registeredShortcutsList = registeredShortcutsFrom(effectiveShortcutBindingsList)
 
 // setShortcutOverrides 应用配置中的快捷键覆盖并重建注册表（须在 UI 线程或测试中调用）。
@@ -244,7 +244,7 @@ func resolveShortcutBinding(sc appShortcut, overrides map[string]string) (ui.Mod
 	return mods, key
 }
 
-// registeredShortcutsFrom 从有效绑定生成每帧注册表。
+// registeredShortcutsFrom 从有效绑定生成全局注册表。
 func registeredShortcutsFrom(bindings []shortcutBinding) []registeredShortcut {
 	list := make([]registeredShortcut, 0, len(bindings))
 	for _, b := range bindings {
@@ -704,20 +704,18 @@ type registeredShortcut struct {
 	key  ui.Key
 }
 
-// dispatchActiveShortcut 遍历检测当前帧触发的应用快捷键。
-func dispatchActiveShortcut() (id string, index int, ok bool) {
-	bindings := effectiveShortcutBindings()
-	shortcutOverridesMu.RLock()
-	list := registeredShortcutsList
-	shortcutOverridesMu.RUnlock()
-	// TODO(mygo 1.0): shortcuts_test.go 引用 dispatchActiveShortcut() (string, int, bool) 签名，暂不改为回调式 ui.Shortcut（测试同步调整前保留原签名）。
-	for _, s := range list {
-		// TODO(mygo 1.0): 同上，shortcuts_test.go 依赖同步返回 (id, index, ok)，暂保留局部变量写入。
-		ui.Shortcut(s.mods, s.key, func() {
-			if !ok {
-				id, index, ok = matchShortcutIn(bindings, s.mods, s.key)
-			}
-		})
-	}
-	return id, index, ok
+// registerActiveShortcuts 注册当前绑定，在绑定变更时重新注册。
+func registerActiveShortcuts(dispatch func(id string, index int)) {
+	ui.DynamicOn(shortcutBindingsSignal.Get, func(_ uint64) {
+		shortcutOverridesMu.RLock()
+		list, bindings := registeredShortcutsList, effectiveShortcutBindingsList
+		shortcutOverridesMu.RUnlock()
+		for _, s := range list {
+			ui.Shortcut(s.mods, s.key, func() {
+				if id, index, ok := matchShortcutIn(bindings, s.mods, s.key); ok {
+					dispatch(id, index)
+				}
+			})
+		}
+	})
 }

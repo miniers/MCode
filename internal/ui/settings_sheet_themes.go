@@ -394,7 +394,7 @@ func renderThemeListItem(st *SettingsState, page *themesSheetState, id string) {
 	name := themeDisplayName(st.cfg.Appearance, id)
 	palette := resolvePalette(st.cfg.Appearance, id)
 	selected := page.editingID == id
-	button := ui.ButtonBase().Key("theme-list-"+id).Label(name).AccessSelected(selected).
+	button := ui.ButtonBase().Key("theme-list-"+id).Label(name).Checked(selected).
 		Style(
 			s.Radius(RadiusMD),
 			s.Cursor(s.CursorPointer),

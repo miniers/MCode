@@ -8,6 +8,7 @@ import (
 
 func TestTaskDetailDrawerSplitAndSheet(t *testing.T) {
 	t.Run("宽屏分栏支持拖拽与键盘调宽", func(t *testing.T) {
+		setAppReduceMotion(t, true)
 		width := float32(480)
 		committed := float32(0)
 		tt := ui.NewTester(func() {
@@ -46,7 +47,9 @@ func TestTaskDetailDrawerSplitAndSheet(t *testing.T) {
 	})
 
 	t.Run("窄屏不足时仅渲染主区且Sheet支持背景点击与Esc关闭", func(t *testing.T) {
+		setAppReduceMotion(t, true)
 		closed := 0
+		open := ui.NewSignal(true)
 		tt := ui.NewTester(func() {
 			renderTaskDetailDrawerSplit(taskDetailDrawerSplitOpts{
 				AvailableWidth: 640,
@@ -54,10 +57,12 @@ func TestTaskDetailDrawerSplitAndSheet(t *testing.T) {
 				Board:          func(float32) { ui.Text("board-only") },
 				Detail:         func() { ui.Text("detail-hidden") },
 			})
-			renderTaskDetailDrawerSheet(taskDetailDrawerSheetOpts{
-				SheetKey: "test-sheet",
-				OnClose:  func() { closed++ },
-				Content:  func() { ui.Text("sheet-body") },
+			ui.Show(open.Get, func() {
+				renderTaskDetailDrawerSheet(taskDetailDrawerSheetOpts{
+					SheetKey: "test-sheet",
+					OnClose:  func() { closed++; open.Set(false) },
+					Content:  func() { ui.Text("sheet-body") },
+				})
 			})
 		}, 640, 480)
 		tt.Frame()
@@ -68,6 +73,11 @@ func TestTaskDetailDrawerSplitAndSheet(t *testing.T) {
 		if closed != 1 {
 			t.Fatalf("按 Esc 应触发 OnClose 一次，实际 %d", closed)
 		}
+		if _, ok := tt.Find("test-sheet"); ok {
+			t.Fatal("按 Esc 后 Sheet 仍打开")
+		}
+		open.Set(true)
+		tt.Frame()
 		tt.ClickAt(ui.Point{X: 4, Y: 4})
 		if closed != 2 {
 			t.Fatalf("点击遮罩背景应触发 OnClose，实际 %d", closed)
@@ -113,6 +123,7 @@ func TestTaskDetailDrawerTaskHeaderAndEmptyState(t *testing.T) {
 	}
 
 	ks.detailTaskID = "missing-task"
+	s.invalidateKanban()
 	tt.Frame()
 	if !hasText(tt, "任务已不存在") {
 		t.Fatalf("任务不存在时应展示空态文案: %v", tt.Texts())
@@ -140,6 +151,7 @@ func TestTaskDetailDrawerGoalEmptyAndBadge(t *testing.T) {
 		Status:    "plan_review",
 	}}
 	ks.goalID = "goal-1"
+	s.invalidateKanban()
 	tt.Frame()
 	if !hasText(tt, "方案待审") || !hasText(tt, "Phase 3A 目标") {
 		t.Fatalf("目标详情未显示状态译名或标题: %v", tt.Texts())

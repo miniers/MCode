@@ -199,8 +199,7 @@ func TestUIReview4_SwarmQuestionCountdownNextChange(t *testing.T) {
 
 	// 2. headless 渲染：使用 c.Now() 与按需 c.After，且数字等宽、已到期后不再重绘
 	setAppReduceMotion(t, true)
-	fake := NewFakeClient()
-	s := newChatState(fake)
+	s := newChatState(NewFakeClient())
 	t.Cleanup(func() {
 		closeEmbeddedBees(s)
 		s.close()
@@ -208,61 +207,46 @@ func TestUIReview4_SwarmQuestionCountdownNextChange(t *testing.T) {
 	s.selectedThreadID = "lead"
 	hp := getSwarmPanelState(s)
 
+	// 模拟已打开的子会话，倒计时帧数不受异步历史加载影响。
+	child := newEmbeddedBeeState(s)
+	child.selectedThreadID = "h1"
+	child.initialized = true
+	embeddedMu.Lock()
+	embeddedBees[embeddedBeeKey{s, "h1"}] = &embeddedBeeEntry{state: child}
+	embeddedMu.Unlock()
+
 	var hostCtx *ui.Context
 	var baseTime time.Time
 	setCountdown := func(d time.Duration) {
 		st := swarmQuestionBannerState(false)
+		if d < time.Minute {
+			st.Bees[1].PendingQuestion.RequestID = "req-2"
+		}
 		st.Bees[1].PendingQuestion.AutoForwardAt = baseTime.Add(d)
 		swarmPanelMu.Lock()
 		hp.loadedFor = "lead"
 		hp.setStateLocked(st)
 		swarmPanelMu.Unlock()
+		publishSwarmState(s)
 	}
 	closeSwarmFloatForBannerTest(t, "lead", swarmQuestionBannerState(false).Bees)
 
-	builds := 0
 	tt := ui.NewTesterWith(func() {
-		c := ui.Current()
-		hostCtx = c
-		if baseTime.IsZero() {
-			baseTime = c.Now()
-			setCountdown(150 * time.Second)
-		}
-		builds++
-		s.init()
+		hostCtx = ui.Current()
+		s.bindUIContext(hostCtx)
+		baseTime = hostCtx.Now()
+		setCountdown(150 * time.Second)
 		renderSwarmQuestionBanner(s)
 	}, 900, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
-	tt.Frame()
-	// 等待嵌入子会话首次 selectThread 完成并消化其异步 invalidate，避免干扰后续倒计时帧数断言。
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		embeddedMu.Lock()
-		entry := embeddedBees[embeddedBeeKey{s, "h1"}]
-		var child *chatState
-		if entry != nil {
-			child = entry.state
-		}
-		embeddedMu.Unlock()
-		if child != nil {
-			child.mu.Lock()
-			ready := child.watchStop != nil
-			child.mu.Unlock()
-			if ready {
-				break
-			}
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	tt.Frame()
 	if !hasText(tt, "3 分钟后自动交给主线程") {
 		t.Fatalf("应显示 3 分钟倒计时，got %v", tt.Texts())
 	}
 	// ≥1 分钟期间（距下一次分钟边界 30s 前）推进 29s 不应重绘
-	before := builds
+	before := tt.Stats().Frames
 	tt.Advance(29 * time.Second)
-	if builds != before {
-		t.Fatalf("剩余 ≥1 分钟时不应每秒重绘：builds %d -> %d", before, builds)
+	if frames := tt.Stats().Frames; frames != before {
+		t.Fatalf("剩余 ≥1 分钟时不应每秒重绘：frames %d -> %d", before, frames)
 	}
 	// 到达 30s 边界时触发一次重绘并更新为 2 分钟
 	tt.Advance(time.Second)
@@ -278,10 +262,10 @@ func TestUIReview4_SwarmQuestionCountdownNextChange(t *testing.T) {
 	if !ok {
 		t.Fatalf("应显示 42 秒倒计时，got %v", tt.Texts())
 	}
-	before = builds
+	before = tt.Stats().Frames
 	tt.Advance(900 * time.Millisecond)
-	if builds != before {
-		t.Fatalf("未到整秒边界不应提前重绘：builds %d -> %d", before, builds)
+	if frames := tt.Stats().Frames; frames != before {
+		t.Fatalf("未到整秒边界不应提前重绘：frames %d -> %d", before, frames)
 	}
 	tt.Advance(100 * time.Millisecond)
 	r41, ok := tt.Find("41 秒后自动交给主线程")
@@ -297,10 +281,10 @@ func TestUIReview4_SwarmQuestionCountdownNextChange(t *testing.T) {
 	if !hasText(tt, "即将自动交给主线程") {
 		t.Fatalf("到期后应显示即将自动转交，got %v", tt.Texts())
 	}
-	before = builds
+	before = tt.Stats().Frames
 	tt.Advance(10 * time.Second)
-	if builds != before {
-		t.Fatalf("已到期后不应再请求下一帧：builds %d -> %d", before, builds)
+	if frames := tt.Stats().Frames; frames != before || tt.FrameRequested() {
+		t.Fatalf("已到期后不应再请求下一帧：frames %d -> %d", before, frames)
 	}
 }
 

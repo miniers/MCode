@@ -3451,6 +3451,8 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 
 	rowHovered := ui.NewSignal(false)
 	focusWithin := ui.NewSignal(false)
+	var restoreComposer bool
+	var rowHadKeyboardFocus bool
 	showRowActions := func() bool {
 		return rowHovered.Get() || focusWithin.Get()
 	}
@@ -3545,12 +3547,29 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 	})
 	row.OnFocus(func(in bool) {
 		if in {
-			focusWithin.Set(true)
+			focusWithin.Set(row.FocusVisible())
 		}
 	})
 	row.OnFocusLeave(func() {
 		focusWithin.Set(false)
 	})
+	row.ObserveInput(func(ev ui.InputEvent) {
+		switch {
+		case ev.Kind == ui.InputPointerDown && ev.Button == 0:
+			s.mu.Lock()
+			restoreComposer = s.composerFocused
+			s.mu.Unlock()
+			rowHadKeyboardFocus = row.FocusVisible()
+		case ev.Kind == ui.InputKeyDown:
+			restoreComposer = false
+		}
+	})
+	focusComposer := func() {
+		s.mu.Lock()
+		s.composerFocusRequest = true
+		s.mu.Unlock()
+		s.publishComposerExternal()
+	}
 
 	// 悬停一段时间后在行尾浮出只读信息卡（标题、项目、分支、状态等）。
 	renderSidebarHoverCard(s, row, rowHovered.Get, o, thVal)
@@ -3561,6 +3580,13 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 	row.OnClick(func() {
 		s.closeWorkspace()
 		s.selectThread(thID)
+		if !row.FocusVisible() {
+			focusWithin.Set(false)
+			if restoreComposer {
+				focusComposer()
+			}
+		}
+		restoreComposer = false
 	})
 
 	row.Children(func() {
@@ -3809,7 +3835,17 @@ func renderSidebarThreadRow(s *chatState, o sidebarThreadRowOptions) {
 			})).
 			Hidden(func() bool { return !showRowActions() }).
 			Children(func() {
-				renderThreadRowHoverActions(s, o, thVal)
+				renderThreadRowHoverActions(s, o, thVal).OnPointer(func(ev ui.PointerEvent) {
+					if ev.Kind != ui.PointerPress || ev.Button != 0 {
+						return
+					}
+					if restoreComposer {
+						focusComposer()
+						return
+					}
+					row.Focus(ui.FocusOptions{PreventScroll: true})
+					focusWithin.Set(rowHadKeyboardFocus)
+				})
 			})
 	})
 
@@ -4217,8 +4253,8 @@ func threadContextMenu(s *chatState, projectID string, thVal Thread) func(*ui.Me
 // renderThreadRowHoverActions 渲染会话行悬停或焦点进入时右侧的「更多操作」按钮（ellipsis 图标，
 // 热区至少 ControlSM，点击打开该会话的上下文菜单）。休眠入口只保留在右键菜单与项目菜单里，
 // 行悬停不再提供按钮，避免误点把会话休眠掉。
-func renderThreadRowHoverActions(s *chatState, o sidebarThreadRowOptions, thVal Thread) {
-	IconButton(IconButtonProps{
+func renderThreadRowHoverActions(s *chatState, o sidebarThreadRowOptions, thVal Thread) ui.Element {
+	return IconButton(IconButtonProps{
 		Key:     "th-more-" + thVal.ID,
 		Icon:    IconMoreHorizontal(),
 		Size:    ControlSM,

@@ -271,8 +271,8 @@ func closeAppFlyoutPopover(host *ui.Context, key string) {
 	var actions []func()
 	var parent *mygo.Window
 	if entry != nil {
-		parent = entry.parent
 		if entry.window != nil {
+			parent = entry.parent
 			actions = append(actions, disposeFlyoutChildrenLocked(entry.window)...)
 		}
 		delete(appFlyoutPopovers, k)
@@ -314,7 +314,7 @@ func appFlyoutPopover(key string, anchor ui.Element, open *ui.Signal[bool], onDi
 		}
 		appFlyoutPopoverMu.Lock()
 		entry := appFlyoutPopovers[k]
-		if entry == nil {
+		if entry == nil || entry.closedWindow != nil {
 			appFlyoutPopoverMu.Unlock()
 			return
 		}
@@ -406,7 +406,6 @@ func createAppFlyoutWindow(host *ui.Context, parent *mygo.Window, k appFlyoutPop
 		if active {
 			if entry.closedWindow != nil {
 				children = disposeFlyoutChildrenLocked(entry.closedWindow)
-				entry.closedWindow = nil
 			}
 		}
 		appFlyoutPopoverMu.Unlock()
@@ -416,6 +415,12 @@ func createAppFlyoutWindow(host *ui.Context, parent *mygo.Window, k appFlyoutPop
 		if active {
 			// 浮窗是被用户关掉的：回到主线程写回 open=false 并通知调用方。
 			host.Post(func() {
+				appFlyoutPopoverMu.Lock()
+				current := appFlyoutPopovers[k] == entry
+				appFlyoutPopoverMu.Unlock()
+				if !current {
+					return
+				}
 				open.Set(false)
 				if onDismiss != nil {
 					onDismiss()
@@ -436,18 +441,20 @@ func renderAppFlyoutWithScroll(rootKey, scrollKey string, width float32, backgro
 	applyAppTheme()
 	// 浮窗是新窗口，根节点随首帧创建，mygo 不对它播 Enter，所以用 Keyframes 的入场进度。
 	enter := motionEnter(0)
-	root := ui.Column().Key(rootKey).Style(s.Dynamic(func() s.Attr {
-		k := enter.Get()
-		st := s.Of(s.MaxWidth(width), s.Width(s.Fill), s.Height(s.Fill), s.Opacity(k), s.Y(riseY*(1-k)))
-		if background != nil {
-			st = s.Of(st, s.Background(*background))
-			st = s.Of(st, s.Radius(RadiusMD))
+	themedRoot(func() {
+		root := ui.Column().Key(rootKey).Style(s.Dynamic(func() s.Attr {
+			k := enter.Get()
+			st := s.Of(s.MaxWidth(width), s.Width(s.Fill), s.Height(s.Fill), s.Opacity(k), s.Y(riseY*(1-k)))
+			if background != nil {
+				st = s.Of(st, s.Background(*background))
+				st = s.Of(st, s.Radius(RadiusMD))
+			}
+			return st
+		}))
+		if disableScroll {
+			root.Children(body)
+			return
 		}
-		return st
-	}))
-	if disableScroll {
-		root.Children(body)
-		return
-	}
-	root.Children(func() { ui.ScrollView().Key(scrollKey).Style(s.Grow(1), s.Width(s.Fill)).Children(body) })
+		root.Children(func() { ui.ScrollView().Key(scrollKey).Style(s.Grow(1), s.Width(s.Fill)).Children(body) })
+	})
 }

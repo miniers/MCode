@@ -568,9 +568,11 @@ func clearJumpFlash(s *chatState, seq uint64) {
 		s.flashMessageID = ""
 	}
 	s.mu.Unlock()
-	if cleared {
-		s.publishTimeline()
-		s.invalidate()
+	if c := s.uiContext(); cleared && c != nil {
+		c.Post(func() {
+			s.publishTimeline()
+			s.invalidate()
+		})
 	}
 }
 
@@ -730,14 +732,13 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 		})
 
 		querySig := ui.NewSignal(f.query)
-		var inEl *ui.TextInputElement
 
 		ui.Row().Key("chat-find-bar").
 			Style(style.Dynamic(func() style.Attr {
 				return style.Of(
 					style.Position(style.Absolute), style.Right(minimapRailWidth+12), style.Top(8), style.Width(248),
 					style.Height(ControlLG), style.Radius(RadiusMD), style.Padding(0, Space2), style.Gap(Space2),
-					style.Align(style.Center), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), motionPopover(-motionRiseOffset),
+					style.Align(style.Center), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), reactiveMotionPopover(-motionRiseOffset),
 				)
 			})).
 			Children(func() {
@@ -786,8 +787,6 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 							style.Background(style.Transparent), style.Padding(0), style.Grow(1),
 						)
 					}))
-				inEl = in
-
 				ui.Watch(querySig.Get, func(q, _ string) {
 					if q != f.query {
 						f.query = q
@@ -817,8 +816,8 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 						f.cursor = 0
 						f.dirty = true
 					}
-					if f.focusPending && inEl != nil && inEl.Valid() {
-						inEl.Focus()
+					if f.focusPending && in.Valid() {
+						in.AutoFocus(ui.FocusOptions{PreventScroll: true})
 						f.focusPending = false
 					}
 					// 查询串变了就重算命中并跳到第一条；新消息落地时只重算、保持当前定位（本版只做消息级定位）。

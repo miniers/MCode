@@ -362,7 +362,10 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 
 	tt := ui.NewTesterWith(func() {
 		ui.Box().Style(style.Width(quotaPopoverWidth)).Children(func() {
-			renderComposerQuotaPopover(s, th, th.Provider, 0)
+			ui.Dynamic(func() {
+				_ = s.composerQuotaDataSignal().Get()
+				renderComposerQuotaPopover(s, th, th.Provider, 0)
+			})
 		})
 	}, 480, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
@@ -383,26 +386,20 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 	if refreshBtn.Bounds.W != ControlSM || refreshBtn.Bounds.H != ControlSM {
 		t.Fatalf("刷新按钮应为 ControlSM 正方形，bounds=%+v", refreshBtn.Bounds)
 	}
-	countLabel := func() int {
-		n := 0
-		for _, txt := range tt.Texts() {
-			if txt == "刷新额度" {
-				n++
-			}
-		}
-		return n
-	}
-	if got := countLabel(); got != 1 {
-		t.Fatalf("悬停前「刷新额度」应仅作为无障碍标签出现 1 次，实际=%d，texts=%q", got, tt.Texts())
+	if tt.HasText("刷新额度") {
+		t.Fatalf("悬停前「刷新额度」应仅作为无障碍标签出现，texts=%q", tt.Texts())
 	}
 	tt.MoveTo(ui.Point{X: refreshBtn.Bounds.X + refreshBtn.Bounds.W/2, Y: refreshBtn.Bounds.Y + refreshBtn.Bounds.H/2})
 	tt.Advance(time.Second)
-	if got := countLabel(); got < 2 {
-		t.Fatalf("悬停刷新按钮后应展示 Tooltip「刷新额度」，出现次数=%d，texts=%q", got, tt.Texts())
+	tt.Advance(DurBase)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !tt.HasText("刷新额度") {
+		t.Fatalf("悬停刷新按钮后应展示 Tooltip「刷新额度」，texts=%q", tt.Texts())
 	}
 	if tt.FrameRequested() {
 		t.Fatal("静止状态下刷新按钮不应请求后续帧")
 	}
+	tt.MoveTo(ui.Point{X: 479, Y: 319})
+	tt.Advance(DurBase)
 
 	s.mu.Lock()
 	if s.quotaRefreshingProviders == nil {
@@ -410,6 +407,7 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 	}
 	s.quotaRefreshingProviders[th.Provider] = true
 	s.mu.Unlock()
+	s.publishComposerQuotaData()
 	tt.Frame()
 	if hasText(tt, "刷新中…") {
 		t.Fatalf("加载中刷新按钮仍不应展示文字，texts=%q", tt.Texts())
@@ -427,11 +425,12 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 		s.mu.Lock()
 		s.quotaRefreshingProviders[th.Provider] = false
 		s.mu.Unlock()
-		builds := 0
 		ttSpin := ui.NewTesterWith(func() {
-			builds++
 			ui.Box().Style(style.Width(quotaPopoverWidth)).Children(func() {
-				renderComposerQuotaPopover(s, th, th.Provider, 0)
+				ui.Dynamic(func() {
+					_ = s.composerQuotaDataSignal().Get()
+					renderComposerQuotaPopover(s, th, th.Provider, 0)
+				})
 			})
 		}, 480, 320, ui.TesterOptions{
 			Now: fixedNow,
@@ -446,13 +445,14 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 		s.mu.Lock()
 		s.quotaRefreshingProviders[th.Provider] = true
 		s.mu.Unlock()
+		s.publishComposerQuotaData()
 		ttSpin.Frame()
-		beforeBuilds := builds
+		beforeMade := ttSpin.Stats().Made
 		img1 := slices.Clone(ttSpin.Image().Pix)
 		ttSpin.Advance(150 * time.Millisecond)
 		img2 := slices.Clone(ttSpin.Image().Pix)
-		if builds != beforeBuilds {
-			t.Fatalf("加载中旋转不应重建组件树：%d → %d", beforeBuilds, builds)
+		if made := ttSpin.Stats().Made; made != beforeMade {
+			t.Fatalf("加载中旋转不应重建组件树：%d → %d", beforeMade, made)
 		}
 		if ttSpin.FrameRequested() {
 			t.Fatal("Draw 旋转应只重画图标，不应通过组件树请求下一帧")
@@ -464,13 +464,14 @@ func TestComposerQuotaRedesignPopoverWidthAndRefreshIconButton(t *testing.T) {
 		s.mu.Lock()
 		s.quotaRefreshingProviders[th.Provider] = false
 		s.mu.Unlock()
+		s.publishComposerQuotaData()
 		ttSpin.Frame()
-		afterBuilds := builds
+		afterMade := ttSpin.Stats().Made
 		img3 := slices.Clone(ttSpin.Image().Pix)
 		ttSpin.Advance(150 * time.Millisecond)
 		img4 := slices.Clone(ttSpin.Image().Pix)
-		if builds != afterBuilds || ttSpin.FrameRequested() {
-			t.Fatalf("加载结束后不应继续重绘：builds=%d->%d pending=%v", afterBuilds, builds, ttSpin.FrameRequested())
+		if made := ttSpin.Stats().Made; made != afterMade || ttSpin.FrameRequested() {
+			t.Fatalf("加载结束后不应继续重绘：made=%d->%d pending=%v", afterMade, made, ttSpin.FrameRequested())
 		}
 		if !slices.Equal(img3, img4) {
 			t.Fatal("加载结束后推进时钟像素不应再变化")
@@ -486,7 +487,7 @@ func TestComposerQuotaRedesignHeaderRouteSegmentedAndSelection(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		ui.Box().Style(style.Width(quotaPopoverWidth)).Children(func() {
-			renderComposerQuotaPopover(s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
+			renderTestQuotaAccountPopover(s, th)
 		})
 	}, 480, 480)
 
@@ -532,8 +533,7 @@ func TestComposerQuotaRedesignHeaderRouteSegmentedAndSelection(t *testing.T) {
 		return len(calls) == 1 && calls[0].ThreadID == "t1" && calls[0].AccountID == "acc-1"
 	})
 
-	s.composerView.quotaOpen = true
-	s.composerView.quotaPopoverKey = "agy"
+	s.composerView.setQuotaOpen(true, "agy")
 	tt.Frame()
 	autoBtn, _ = tt.AccessByRole(ui.RoleButton, "自动选号")
 	manualBtn, _ = tt.AccessByRole(ui.RoleButton, "指定")

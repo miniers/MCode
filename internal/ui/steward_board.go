@@ -490,25 +490,21 @@ func renderStewardTaskDetailSheet(s *chatState) {
 	if s == nil || s.tasksWindowView != "" {
 		return
 	}
-	s.mu.Lock()
-	detailTaskID := s.stewardBoard.detailTaskID
-	s.mu.Unlock()
-	if detailTaskID == "" {
-		return
-	}
 	ks := getKanbanState(s)
-	if ks == nil {
-		return
-	}
-	kanbanMu.Lock()
-	ksDetailTaskID := ks.detailTaskID
-	kanbanMu.Unlock()
-	if ksDetailTaskID == "" {
-		return
-	}
-	renderTaskDetailDrawerSheet(taskDetailDrawerSheetOpts{
-		SheetKey: "steward-task-detail-sheet",
-		OnClose:  s.closeTaskDetail,
-		Content:  func() { renderTaskDetailContent(s, ks) },
+	ui.Show(func() bool {
+		stewardStateSignal(s).Get()
+		s.mu.Lock()
+		id := s.stewardBoard.detailTaskID
+		s.mu.Unlock()
+		kanbanMu.Lock()
+		open := id != "" && ks.detailTaskID == id
+		kanbanMu.Unlock()
+		return open
+	}, func() {
+		renderTaskDetailDrawerSheet(taskDetailDrawerSheetOpts{
+			SheetKey: "steward-task-detail-sheet",
+			OnClose:  s.closeTaskDetail,
+			Content:  func() { renderTaskDetailContent(s, ks) },
+		})
 	})
 }

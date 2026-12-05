@@ -309,7 +309,7 @@ func TestProjectIconSidebarRowDrawsImage(t *testing.T) {
 		st.cfgMu.Lock()
 		st.cfg.Appearance.ProjectIcons = on
 		st.cfgMu.Unlock()
-		state.invalidate()
+		st.notifySettingsDependents()
 	}
 
 	waitFor(t, tt, hasIcon)

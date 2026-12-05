@@ -379,6 +379,7 @@ func planBarHarness(t *testing.T, s *chatState, reduce bool) *ui.Tester {
 	t.Helper()
 	setAppReduceMotion(t, reduce)
 	tt := ui.NewTesterWith(func() {
+		s.bindUIContext(ui.Current())
 		ui.Column().Key("plan-bar-host").Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 			renderComposerPlanBar(s, "t1")
 			ui.Box().Key("plan-bar-card").Label("输入卡片").Style(style.Width(style.Fill), style.Height(60), style.Background(ThemeSurface()))
@@ -522,6 +523,7 @@ func TestComposerPlanBarAllDone(t *testing.T) {
 			s.messages = append(s.messages, todoToolMsg("p2", `{"todos":[{"content":"甲","status":"completed"},{"content":"乙","status":"completed"}]}`))
 			s.messagesRev++
 			s.mu.Unlock()
+			s.publishTimeline()
 			tt.Frame()
 			if !hasText(tt, "全部完成") || !hasText(tt, "2/2") {
 				t.Fatalf("应显示全部完成: %v", tt.Texts())
@@ -530,7 +532,8 @@ func TestComposerPlanBarAllDone(t *testing.T) {
 			if !hasText(tt, "全部完成") {
 				t.Fatalf("停留期内条不应消失: %v", tt.Texts())
 			}
-			tt.Advance(300*time.Millisecond + DurBase + 100*time.Millisecond)
+			tt.Advance(300 * time.Millisecond)
+			tt.Advance(DurBase + 100*time.Millisecond)
 			if hasText(tt, "全部完成") || hasText(tt, "2/2") {
 				t.Fatalf("停留结束后条应消失: %v", tt.Texts())
 			}

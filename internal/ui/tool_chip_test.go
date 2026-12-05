@@ -51,7 +51,7 @@ func TestConversationArrowsAnimate(t *testing.T) {
 			fresh.Frame()
 			want := fresh.Image().SubImage(image.Rect(0, 0, 800, 24)).(*image.RGBA).Pix
 			if bytes.Equal(start, middle) || bytes.Equal(middle, end) || !bytes.Equal(end, want) {
-				t.Fatal("箭头应逐步旋转并到达展开角度")
+				t.Fatalf("%s 箭头应逐步旋转并到达展开角度", name)
 			}
 		})
 	}
@@ -118,6 +118,7 @@ func TestConversationArrowsReducedMotion(t *testing.T) {
 				}
 			}
 			tester := ui.NewTesterWith(view, 800, 600, options)
+			ctx := s.uiContext()
 			tester.Frame()
 			if name == "group" {
 				s.setToolGroupOpen("group", true)
@@ -129,6 +130,15 @@ func TestConversationArrowsReducedMotion(t *testing.T) {
 			fresh.Frame()
 			if !bytes.Equal(tester.Image().Pix, fresh.Image().Pix) || tester.FrameRequested() {
 				t.Fatal("减少动效时展开应立即到达终态且不请求帧")
+			}
+			if name == "group" {
+				s.bindUIContext(ctx)
+				if err := tester.Click("收起"); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := tester.Find("展开"); !ok {
+					t.Fatal("同一个组头应支持再次点击收起")
+				}
 			}
 		})
 	}
@@ -166,6 +176,11 @@ func TestChatFindReducedMotion(t *testing.T) {
 	}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tester.Frame()
 	s.openChatFind()
+	tester.Frame()
+	if !tester.Focused("在会话中查找") {
+		t.Fatal("查找条打开后应聚焦输入框")
+	}
+	// AutoFocus can request one final paint for the caret, not an animation.
 	tester.Frame()
 	if tester.FrameRequested() {
 		t.Fatal("减少动效时查找条出现不应请求动画帧")

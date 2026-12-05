@@ -337,7 +337,9 @@ func (s *chatState) refreshStewardDecisionCount() {
 			st.decisionCount = count
 		}
 		st.mu.Unlock()
-		invalidateStewardState(s)
+		if c := s.uiContext(); c != nil {
+			c.Post(func() { invalidateStewardState(s) })
+		}
 	}()
 }
 

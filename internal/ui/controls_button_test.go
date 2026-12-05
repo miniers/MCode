@@ -73,12 +73,12 @@ func TestWindowActive(t *testing.T) {
 
 func TestButtonBackground(t *testing.T) {
 	colors := buttonColors{
-		accent:          style.Color{R: 200, A: 255},
-		tertiary:        style.Color{R: 100, A: 255},
-		overlaySelected: style.Color{R: 255, A: 26},
-		overlayHover:    style.Color{R: 255, A: 13},
-		overlayPressed:  style.Color{R: 255, A: 36},
-		danger:          style.Color{R: 255, A: 255},
+		accent:          style.RGBA(200, 0, 0, 1),
+		tertiary:        style.RGBA(100, 0, 0, 1),
+		overlaySelected: style.RGBA(255, 0, 0, 0.10),
+		overlayHover:    style.RGBA(255, 0, 0, 0.05),
+		overlayPressed:  style.RGBA(255, 0, 0, 0.14),
+		danger:          style.RGBA(255, 0, 0, 1),
 	}
 	for _, variant := range []ButtonVariant{ButtonSecondary, ButtonGhost} {
 		base := buttonBackground(variant, true, true, 0, 0, colors)

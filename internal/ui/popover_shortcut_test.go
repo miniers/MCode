@@ -45,6 +45,7 @@ func workspaceViewOf(s *chatState) string {
 }
 
 func TestPopoverYieldsGlobalShortcuts(t *testing.T) {
+	setAppReduceMotion(t, true)
 	testenv.TempHome(t)
 	t.Setenv("MCODE_DATA", t.TempDir())
 	t.Cleanup(lastSelectionWriteWG.Wait)
@@ -62,8 +63,9 @@ func TestPopoverYieldsGlobalShortcuts(t *testing.T) {
 		})
 
 		// 先在聊天视图打开经过 anchoredPopover 的侧栏过滤浮层，验证全局快捷键全部让路。
-		state.sidebarFilterOpen = true
-		tt.Frame()
+		if err := tt.Click("过滤对话"); err != nil {
+			t.Fatal(err)
+		}
 		if !hasText(tt, "最近 24 小时活跃") {
 			t.Fatalf("过滤浮层未渲染，texts: %v", tt.Texts())
 		}
@@ -116,7 +118,7 @@ func TestPopoverYieldsGlobalShortcuts(t *testing.T) {
 
 		// 打开工作区后再打开工作区内的 anchoredPopover：按 Esc 只关闭浮层、不关闭工作区；再次按 Esc 才关闭工作区。
 		state.openWorkspace("tasks")
-		tt.Frame()
+		waitFor(t, tt, func() bool { _, ok := tt.Find("新建菜单"); return ok })
 		if got := workspaceViewOf(state); got != "tasks" {
 			t.Fatalf("工作区应已打开为 tasks，实际 %q", got)
 		}
@@ -166,6 +168,12 @@ func TestPopoverYieldsGlobalShortcuts(t *testing.T) {
 			t.Fatal("模型浮层打开时 ⌘B 不应折叠侧栏")
 		}
 
+		tt.Key(ui.Cmd, ui.KeyK)
+		tt.Frame()
+		if getPaletteState(state).open {
+			t.Fatal("模型浮层打开时 ⌘K 不应打开命令面板")
+		}
+
 		tt.Key(ui.Cmd, ui.Key2)
 		tt.Frame()
 		state.mu.Lock()
@@ -203,8 +211,9 @@ func TestPopoverYieldsGlobalShortcuts(t *testing.T) {
 		waitFor(t, ttB, func() bool { return hasText(ttB, "first") })
 
 		// 仅窗口 A 打开浮层。
-		stateA.sidebarFilterOpen = true
-		ttA.Frame()
+		if err := ttA.Click("过滤对话"); err != nil {
+			t.Fatal(err)
+		}
 		if !hasText(ttA, "最近 24 小时活跃") {
 			t.Fatal("窗口 A 浮层未打开")
 		}

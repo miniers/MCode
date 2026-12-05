@@ -21,9 +21,21 @@ func modelsAsyncRowTester(t *testing.T, client Client, pins []ModelPin) (*ui.Tes
 	ps.loaded, ps.seeded = true, true
 	ps.pins = append([]ModelPin(nil), pins...)
 	ps.syncSettings(st)
+	st.mu.Lock()
+	st.open = true
+	st.mu.Unlock()
 	tt := ui.NewTester(func() {
-		ps.applyOperations()
-		renderProviderModelRow(st, ps, client, ProviderInfo{ID: "claude"}, ModelInfo{ID: "sonnet", Name: "Sonnet"})
+		st.bindUI(ui.Current())
+		ui.Show(func() bool {
+			st.domainSignal(settingsDomainShell).Get()
+			return st.IsOpen()
+		}, func() {
+			ui.Dynamic(func() {
+				st.domainSignal(settingsDomainProviders).Get()
+				ps.applyOperations()
+				renderProviderModelRow(st, ps, client, ProviderInfo{ID: "claude"}, ModelInfo{ID: "sonnet", Name: "Sonnet"})
+			})
+		})
 	}, 800, 500)
 	return tt, st, ps
 }
@@ -72,12 +84,11 @@ func TestSettingsModelsAsyncAddBusy(t *testing.T) {
 				t.Fatal(err)
 			}
 			waitFor(t, tt, func() bool { return calls.Load() == 1 })
-			if node, ok := tt.AccessNamed("models-add-claude/sonnet"); !ok || !node.Disabled {
+			node, ok := tt.AccessNamed("models-add-claude/sonnet")
+			if !ok || !node.Disabled {
 				t.Fatal("pending add must disable its button")
 			}
-			if err := tt.Click("models-add-claude/sonnet"); err != nil {
-				t.Fatal(err)
-			}
+			tt.ClickAt(node.Bounds.Center())
 			magpieAddModelPin(st, ps, client, pin)
 			if calls.Load() != 1 || !ps.pinBusy(pin) {
 				t.Fatal("duplicate add must not start a second RPC")
@@ -238,12 +249,15 @@ func TestSettingsModelsAsyncCompletionAfterClose(t *testing.T) {
 	tt, st, ps := modelsAsyncRowTester(t, client, []ModelPin{pin})
 	ps.removePin(st, client, pin)
 	st.Close()
+	tt.Frame()
 	unblock()
 	waitModelsOperationQueued(t, ps)
+	tt.Frame()
 	if ps.opErr != "" || !ps.pinBusy(pin) {
 		t.Fatal("background completion must not mutate UI state while the window is closed")
 	}
-	tt.Frame()
+	st.Open()
+	waitFor(t, tt, func() bool { return !ps.pinBusy(pin) })
 	if ps.opErr != "移除模型失败：closed window" || ps.pinBusy(pin) {
 		t.Fatal("the next render must consume the pending completion")
 	}

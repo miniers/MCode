@@ -164,6 +164,7 @@ func TestStewardBoardExpiredDoneDoesNotRender(t *testing.T) {
 }
 
 func TestStewardBoardClickTask(t *testing.T) {
+	setAppReduceMotion(t, true)
 	task := KanbanTask{ID: "task", ThreadID: "worker", Title: "测试任务", Origin: "owner", Status: "todo"}
 	tt, s, _ := newStewardBoardTester(t, 1100, "steward", []KanbanTask{task})
 	waitFor(t, tt, func() bool { _, ok := tt.Find("测试任务"); return ok })
@@ -215,6 +216,7 @@ func TestStewardBoardStopsWatchOnLeaving(t *testing.T) {
 	s.mu.Lock()
 	s.selectedThreadID = "other"
 	s.mu.Unlock()
+	s.publishSelection()
 	tt.Frame()
 	s.mu.Lock()
 	active, stop, tasks := s.stewardBoard.active, s.stewardBoard.stop, s.stewardBoard.tasks
@@ -245,6 +247,7 @@ func TestUIReview12_BadgeHidesZeroWhenOnlyDone(t *testing.T) {
 }
 
 func TestUIReview12_BadgePopoverClickCloses(t *testing.T) {
+	setAppReduceMotion(t, true)
 	task := KanbanTask{ID: "t1", ThreadID: "worker", Title: "浮层任务", Origin: "owner", Status: "todo"}
 	tt, s, _ := newStewardBoardTester(t, 700, "steward", []KanbanTask{task})
 	waitFor(t, tt, func() bool { _, ok := tt.Find("总管任务 1"); return ok })

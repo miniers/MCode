@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/style"
@@ -22,18 +21,6 @@ type gitConflictConfirm struct {
 	ours  bool
 	label string
 	paths []string
-}
-
-type gitConflictConfirmSlot struct {
-	mu      sync.Mutex
-	pending *gitConflictConfirm
-}
-
-var gitConflictConfirms sync.Map // *gitDiffViewState → *gitConflictConfirmSlot
-
-func gitConflictConfirmFor(st *gitDiffViewState) *gitConflictConfirmSlot {
-	v, _ := gitConflictConfirms.LoadOrStore(st, &gitConflictConfirmSlot{})
-	return v.(*gitConflictConfirmSlot)
 }
 
 type gitConflictListItem struct {
@@ -218,22 +205,18 @@ func renderGitConflict(s *chatState, ps *gitPaneState, st *gitDiffViewState, cli
 		renderGitDiffMenu(s, ps, st, client, key, menuState, disabled)
 	})
 	if cs == nil {
-		renderGitConflictConfirm(s, ps, st, client, key, disabled)
 		return
 	}
 	if cs.err != nil {
 		renderGitPaneEmpty(locale.T("gitConflictReadFailed"), IconFile())
-		renderGitConflictConfirm(s, ps, st, client, key, disabled)
 		return
 	}
 	if cs.binary {
 		renderGitPaneEmpty(locale.T("gitBinaryFile"), IconFile())
-		renderGitConflictConfirm(s, ps, st, client, key, disabled)
 		return
 	}
 	if cs.tooLarge {
 		renderGitPaneEmpty(locale.T("gitFileTooLarge"), IconFile())
-		renderGitConflictConfirm(s, ps, st, client, key, disabled)
 		return
 	}
 	// 冲突需要在首行之前插入工具条；DiffAnnotation 只支持行后插入，因此使用等宽文本列表。
@@ -286,7 +269,6 @@ func renderGitConflict(s *chatState, ps *gitPaneState, st *gitDiffViewState, cli
 		ui.Text(row.text).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.MinHeight(ControlXS), style.MaxLines(1)).Selectable()
 	}).Key("git-conflict-content").
 		Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0))
-	renderGitConflictConfirm(s, ps, st, client, key, disabled)
 }
 
 func saveGitConflict(s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, cs *gitConflictState) {
@@ -332,39 +314,31 @@ func renderGitConflictMenu(s *chatState, ps *gitPaneState, st *gitDiffViewState,
 	st.mu.Lock()
 	pendingAction := st.pendingAction
 	st.mu.Unlock()
-	slot := gitConflictConfirmFor(st)
 	for _, side := range []struct {
 		ours  bool
 		label string
 	}{{true, ours}, {false, theirs}} {
 		action := fmt.Sprintf("file-%t", side.ours)
 		Button(ButtonOpts{Text: locale.T("gitConflictFileUseSide", "side", side.label), Loading: func() bool { return pendingAction == action }, Variant: ButtonGhost, Disabled: func() bool { return disabled || busy }, Tooltip: tip, OnClick: func() {
-			slot.mu.Lock()
-			slot.pending = &gitConflictConfirm{
+			st.menuOpen.Set(false)
+			st.confirmConflictSig.Set(&gitConflictConfirm{
 				key:   key,
-				all:   false,
 				ours:  side.ours,
 				label: side.label,
 				paths: []string{key.path},
-			}
-			slot.mu.Unlock()
-			st.menuOpen.Set(false)
-			s.invalidate()
+			})
 		}})
 		if len(paths) > 1 {
 			action := fmt.Sprintf("all-%t", side.ours)
 			Button(ButtonOpts{Text: locale.T("gitConflictAllUseSide", "side", side.label), Loading: func() bool { return pendingAction == action }, Variant: ButtonGhost, Disabled: func() bool { return disabled || busy }, Tooltip: tip, OnClick: func() {
-				slot.mu.Lock()
-				slot.pending = &gitConflictConfirm{
+				st.menuOpen.Set(false)
+				st.confirmConflictSig.Set(&gitConflictConfirm{
 					key:   key,
 					all:   true,
 					ours:  side.ours,
 					label: side.label,
 					paths: append([]string(nil), paths...),
-				}
-				slot.mu.Unlock()
-				st.menuOpen.Set(false)
-				s.invalidate()
+				})
 			}})
 		}
 	}
@@ -387,73 +361,63 @@ func renderGitConflictMenu(s *chatState, ps *gitPaneState, st *gitDiffViewState,
 	}})
 }
 
-func renderGitConflictConfirm(s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, disabled bool) {
-	slot := gitConflictConfirmFor(st)
-	slot.mu.Lock()
-	pending := slot.pending
-	if pending != nil && pending.key != key {
-		slot.pending = nil
-		pending = nil
-	}
-	slot.mu.Unlock()
-	if pending == nil {
-		RenderConfirmDialog(ConfirmDialog{Key: "git-conflict-resolve-confirm"})
-		return
-	}
-	openSig := ui.NewSignal(true)
-	clear := func() {
-		openSig.Set(false)
-		slot.mu.Lock()
-		slot.pending = nil
-		slot.mu.Unlock()
-		s.invalidate()
-	}
-	busy := gitPaneAgentBusy(s, key.threadID)
-	tip := ""
-	if busy {
-		tip = locale.T("gitAgentBusy")
-	}
-	title := locale.T("gitConflictOverwriteFileTitle", "side", pending.label)
-	body := locale.T("gitConflictOverwriteFileBody", "side", pending.label, "path", key.path)
-	confirmLabel := locale.T("gitConflictOverwriteFileConfirm")
-	action := fmt.Sprintf("file-%t", pending.ours)
-	if pending.all {
-		title = locale.T("gitConflictOverwriteAllTitle", "count", len(pending.paths), "side", pending.label)
-		body = locale.T("gitConflictOverwriteAllBody", "side", pending.label, "count", len(pending.paths))
-		confirmLabel = locale.T("gitConflictOverwriteAllConfirm")
-		action = fmt.Sprintf("all-%t", pending.ours)
-	}
-	paths := append([]string(nil), pending.paths...)
-	ours := pending.ours
-	all := pending.all
-	RenderConfirmDialog(ConfirmDialog{
-		Key:             "git-conflict-resolve-confirm",
-		Open:            openSig,
-		Tone:            ConfirmDanger,
-		Title:           title,
-		Body:            body,
-		ConfirmLabel:    confirmLabel,
-		CancelLabel:     locale.T("commonCancel"),
-		CancelAutoFocus: true,
-		ConfirmDisabled: disabled || busy,
-		ConfirmTooltip:  tip,
-		OnConfirm: func() {
-			clear()
-			runGitDiffWrite(s, ps, st, key, true, action, func(ctx context.Context) (*git.Snapshot, error) {
-				if all {
-					for _, path := range paths {
-						if err := client.GitResolveFileSide(ctx, key.threadID, path, ours); err != nil {
-							return nil, err
+func renderGitConflictConfirm(s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, disabled *ui.Signal[bool]) {
+	ui.DynamicOn(st.confirmConflictSig.Get, func(pending *gitConflictConfirm) {
+		if pending == nil || pending.key != key {
+			return
+		}
+		openSig := ui.NewSignal(true)
+		clear := func() {
+			openSig.Set(false)
+			st.confirmConflictSig.Set(nil)
+		}
+		busy := gitPaneAgentBusy(s, key.threadID)
+		tip := ""
+		if busy {
+			tip = locale.T("gitAgentBusy")
+		}
+		title := locale.T("gitConflictOverwriteFileTitle", "side", pending.label)
+		body := locale.T("gitConflictOverwriteFileBody", "side", pending.label, "path", key.path)
+		confirmLabel := locale.T("gitConflictOverwriteFileConfirm")
+		action := fmt.Sprintf("file-%t", pending.ours)
+		if pending.all {
+			title = locale.T("gitConflictOverwriteAllTitle", "count", len(pending.paths), "side", pending.label)
+			body = locale.T("gitConflictOverwriteAllBody", "side", pending.label, "count", len(pending.paths))
+			confirmLabel = locale.T("gitConflictOverwriteAllConfirm")
+			action = fmt.Sprintf("all-%t", pending.ours)
+		}
+		paths := append([]string(nil), pending.paths...)
+		ours := pending.ours
+		all := pending.all
+		RenderConfirmDialog(ConfirmDialog{
+			Key:             "git-conflict-resolve-confirm",
+			Open:            openSig,
+			Tone:            ConfirmDanger,
+			Title:           title,
+			Body:            body,
+			ConfirmLabel:    confirmLabel,
+			CancelLabel:     locale.T("commonCancel"),
+			CancelAutoFocus: true,
+			ConfirmDisabled: disabled.Peek() || busy,
+			ConfirmTooltip:  tip,
+			OnConfirm: func() {
+				clear()
+				runGitDiffWrite(s, ps, st, key, true, action, func(ctx context.Context) (*git.Snapshot, error) {
+					if all {
+						for _, path := range paths {
+							if err := client.GitResolveFileSide(ctx, key.threadID, path, ours); err != nil {
+								return nil, err
+							}
 						}
+						return nil, client.GitMarkResolved(ctx, key.threadID, paths)
 					}
-					return nil, client.GitMarkResolved(ctx, key.threadID, paths)
-				}
-				if err := client.GitResolveFileSide(ctx, key.threadID, key.path, ours); err != nil {
-					return nil, err
-				}
-				return nil, client.GitMarkResolved(ctx, key.threadID, []string{key.path})
-			}, "")
-		},
-		OnCancel: clear,
+					if err := client.GitResolveFileSide(ctx, key.threadID, key.path, ours); err != nil {
+						return nil, err
+					}
+					return nil, client.GitMarkResolved(ctx, key.threadID, []string{key.path})
+				}, "")
+			},
+			OnCancel: clear,
+		})
 	})
 }

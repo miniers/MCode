@@ -30,12 +30,11 @@ func TestThemesSheetCodeColorGroup(t *testing.T) {
 
 // 输入卡片底色与卡片色一样走调色板：未设置时回退卡片色，主题设置 composer_background 后改用该色。
 func TestComposerCardBackground(t *testing.T) {
+	resetRuntimeTheme(t)
 	const key = "composer_background"
 	if !slicesContains(config.ThemeColorKeys, key) {
 		t.Fatalf("%s 未登记到 ThemeColorKeys", key)
 	}
-	setAppReduceMotion(t, true)
-
 	// 阶段一：未设置 composer_background 的干净状态，底色回退内置浅色卡片色。
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	t.Cleanup(st.Close)
@@ -65,7 +64,7 @@ func TestComposerCardBackground(t *testing.T) {
 		t.Fatalf("登记后配置校验失败：%v", err)
 	}
 	palette = resolvePalette(cfg, config.ThemeLight)
-	want := style.Color{R: 0x12, G: 0x34, B: 0x56, A: 255}
+	want := style.RGBA(0x12, 0x34, 0x56, 1)
 	if palette.ComposerBackground != want {
 		t.Fatalf("设置 %s=#123456 后调色板底色 = %v，期望 %v", key, palette.ComposerBackground, want)
 	}
@@ -78,7 +77,7 @@ func TestComposerCardBackground(t *testing.T) {
 	if err := cardCfg.SetThemeColor(config.ThemeLight, "card", "#0A0B0C"); err != nil {
 		t.Fatalf("SetThemeColor(card) 失败：%v", err)
 	}
-	if p := resolvePalette(cardCfg, config.ThemeLight); p.ComposerBackground != p.Card || p.ComposerBackground != (style.Color{R: 0x0A, G: 0x0B, B: 0x0C, A: 255}) {
+	if p := resolvePalette(cardCfg, config.ThemeLight); p.ComposerBackground != p.Card || p.ComposerBackground != style.RGBA(0x0A, 0x0B, 0x0C, 1) {
 		t.Fatalf("只设置 card 后输入框底色 = %v，期望跟随卡片色 %v", p.ComposerBackground, p.Card)
 	}
 }
@@ -404,7 +403,7 @@ func slicesContains(list []string, value string) bool {
 // sampleComposerCardBg 发布主题后用 100x100 画布铺满输入卡片底色并取左上角像素。
 func sampleComposerCardBg(t *testing.T, cfg config.AppearanceConfig, id string) [3]int {
 	t.Helper()
-	t.Cleanup(resetThemeGlobals)
+	cfg.ReduceMotion = true
 	setActiveTheme(cfg)
 	if _, ok := cfg.ThemeByID(id); !ok {
 		t.Fatalf("主题 %q 不存在", id)

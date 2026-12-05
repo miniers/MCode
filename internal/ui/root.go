@@ -2,7 +2,6 @@ package mcodeui
 
 import (
 	"context"
-	"slices"
 	"strings"
 	"time"
 
@@ -113,7 +112,6 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 
 		// 侧边栏显隐过渡：0 为完全展开、1 为完全折叠，按 ease-out 约 220ms 插值；
 		// 展开、动画、折叠三种状态共用同一棵根布局树。
-		shell := ui.Column().Key("root-shell").Style(style.Width(style.Fill), style.Height(style.Fill))
 		collapse := motionAnimateTo(func() float32 {
 			if sidebarCollapsedSig.Get() {
 				return 1
@@ -343,91 +341,82 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 			state.applyPendingContextToggle()
 		}
 
-		shell.Children(func() {
-			ui.Watch(state.revisionSignal(&state.rootActionsPub).Get, func(_, _ uint64) {
-				runPending()
-			})
-			ui.Watch(kanbanStateSignal(state).Get, func(_, _ uint64) {
-				state.applyWorkspaceUpdates()
-			})
-			ui.Watch(func() string {
-				_ = stewardStateSignal(state).Get()
-				st := getStewardOpenState(state)
-				st.mu.Lock()
-				defer st.mu.Unlock()
-				return st.pending
-			}, func(_, _ string) { consumeStewardPendingThread(state) })
-			contextSig := state.contextPanelSignal()
-			ui.Watch(func() string {
-				_ = state.selectionSignal().Get()
-				_ = state.catalogSignal().Get()
-				if !contextSig.Get().open {
-					return ""
-				}
-				return state.getSelectedProjectPath()
-			}, func(_, _ string) { state.syncContextProject(false) })
-			if takeOnboardingAutoOpen(state) {
-				ui.Watch(func() bool { return true }, func(_, _ bool) { openOnboarding(state) })
+		ui.Watch(state.revisionSignal(&state.rootActionsPub).Get, func(_, _ uint64) {
+			runPending()
+		})
+		ui.Watch(kanbanStateSignal(state).Get, func(_, _ uint64) {
+			state.applyWorkspaceUpdates()
+		})
+		ui.Watch(func() string {
+			_ = stewardStateSignal(state).Get()
+			st := getStewardOpenState(state)
+			st.mu.Lock()
+			defer st.mu.Unlock()
+			return st.pending
+		}, func(_, _ string) { consumeStewardPendingThread(state) })
+		contextSig := state.contextPanelSignal()
+		ui.Watch(func() string {
+			_ = state.selectionSignal().Get()
+			_ = state.catalogSignal().Get()
+			if !contextSig.Get().open {
+				return ""
 			}
+			return state.getSelectedProjectPath()
+		}, func(_, _ string) { state.syncContextProject(false) })
+		if takeOnboardingAutoOpen(state) {
+			ui.Watch(func() bool { return true }, func(_, _ bool) { openOnboarding(state) })
+		}
 
-			// 限制侧边栏宽度在 SidebarMinWidth 与 SidebarMaxWidth 之间（窄窗按主区最小宽度收紧上限）。
-			ui.Watch(func() float32 { return winSize.Get().Width }, func(winW, _ float32) {
-				state.mu.Lock()
-				prev := state.sidebarWidth
-				next := clampSidebarWidthForWindow(winW, prev)
-				state.sidebarWidth = next
-				var post func()
-				if next != prev {
-					post = state.publishSidebarLayoutLocked()
-				}
-				state.mu.Unlock()
-				if post != nil {
-					post()
-				}
-			})
+		// 限制侧边栏宽度在 SidebarMinWidth 与 SidebarMaxWidth 之间（窄窗按主区最小宽度收紧上限）。
+		ui.Watch(func() float32 { return winSize.Get().Width }, func(winW, _ float32) {
+			state.mu.Lock()
+			prev := state.sidebarWidth
+			next := clampSidebarWidthForWindow(winW, prev)
+			state.sidebarWidth = next
+			var post func()
+			if next != prev {
+				post = state.publishSidebarLayoutLocked()
+			}
+			state.mu.Unlock()
+			if post != nil {
+				post()
+			}
+		})
 
-			shortcutOverridesMu.RLock()
-			shortcutList := slices.Clone(registeredShortcutsList)
-			shortcutOverridesMu.RUnlock()
-			for _, sc := range shortcutList {
-				ui.Shortcut(sc.mods, sc.key, func() {
-					if id, idx, ok := matchShortcutIn(effectiveShortcutBindings(), sc.mods, sc.key); ok {
-						dispatchAction(id, idx)
-					}
-				})
-			}
+		registerActiveShortcuts(dispatchAction)
 
-			// 注册全局快捷键（后注册的优先级高于 dispatchActiveShortcut）。
-			isKanbanView := func() bool {
-				v := workspaceViewSig.Get()
-				return v == "attention" || v == "tasks" || v == "automations"
-			}
-			ui.Show(isKanbanView, func() {
-				ui.Shortcut(ui.Cmd, ui.KeyF, func() {
-					kanbanKeyboardSearchFocus(state, true)
-				})
+		// 注册看板专用快捷键。
+		isKanbanView := func() bool {
+			v := workspaceViewSig.Get()
+			return v == "attention" || v == "tasks" || v == "automations"
+		}
+		ui.Show(isKanbanView, func() {
+			ui.Shortcut(ui.Cmd, ui.KeyF, func() {
+				kanbanKeyboardSearchFocus(state, true)
 			})
-			ui.Show(func() bool { return workspaceViewSig.Get() != "chat" }, func() {
-				ui.Shortcut(0, ui.KeyEscape, func() {
-					v := currentWorkspaceView()
-					if v == "chat" {
-						return
-					}
-					// 看板的快速添加与搜索框先消费 Esc（取消输入或清空搜索），工作区保持打开。
-					if (v != "attention" && v != "tasks" && v != "automations") ||
-						(v == "automations" && !handleAutomationEscape(state) && !consumeKanbanEscape(state)) ||
-						((v == "tasks" || v == "attention") && !consumeKanbanEscape(state)) {
-						state.closeWorkspace()
-					}
-				})
+		})
+		ui.Show(func() bool { return workspaceViewSig.Get() != "chat" }, func() {
+			ui.Shortcut(0, ui.KeyEscape, func() {
+				v := currentWorkspaceView()
+				if v == "chat" {
+					return
+				}
+				// 看板的快速添加与搜索框先消费 Esc（取消输入或清空搜索），工作区保持打开。
+				if (v != "attention" && v != "tasks" && v != "automations") ||
+					(v == "automations" && !handleAutomationEscape(state) && !consumeKanbanEscape(state)) ||
+					((v == "tasks" || v == "attention") && !consumeKanbanEscape(state)) {
+					state.closeWorkspace()
+				}
 			})
-			if mods, key, ok := shortcutBindingFor("toggle-sidebar"); ok {
-				ui.Shortcut(mods, key, func() {
-					toggleSidebarPersisted(state)
-				})
-			}
-			// 命令面板与设置窗口互不遮挡。
-			// 终端聚焦时不消费命令面板快捷键，让按键直达终端视图（例如 ⌘K 清屏）。
+		})
+		if mods, key, ok := shortcutBindingFor("toggle-sidebar"); ok {
+			ui.Shortcut(mods, key, func() {
+				toggleSidebarPersisted(state)
+			})
+		}
+		// 命令面板与设置窗口互不遮挡。
+		// 终端聚焦时不消费命令面板快捷键，让按键直达终端视图（例如 ⌘K 清屏）。
+		ui.DynamicOn(shortcutBindingsSignal.Get, func(_ uint64) {
 			if mods, key, ok := shortcutBindingFor("command-palette"); ok {
 				ui.Shortcut(mods, key, func() {
 					if !terminalFocused(state) {
@@ -435,7 +424,17 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 					}
 				})
 			}
+		})
+		ui.Watch(workspaceViewSig.Get, func(v, _ string) {
+			if v == "attention" && !attentionPrewarmed {
+				attentionPrewarmed = true
+				refreshStewardOpenDecisions(state)
+			} else if v != "attention" && v != "tasks" && v != "automations" {
+				attentionPrewarmed = false
+			}
+		})
 
+		render := func() {
 			// 整体主工作区内容
 			renderMainArea := func() {
 				ui.Column().Key("chat-wrapper").Style(style.Dynamic(func() style.Attr {
@@ -454,7 +453,13 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 						v := workspaceViewSig.Get()
 						return v == "chat" || v == "tasks"
 					}, func() {
-						renderSidePaneSplit(state, renderChatArea)
+						renderSidePaneSplitInArea(state, renderChatArea, func() float32 {
+							width := winSize.Get().Width
+							if sidebar := sidebarSlideWidth(); sidebar > 0.5 {
+								width -= sidebar + sidePaneHandleWidth
+							}
+							return max(0, width)
+						})
 					}, func() {
 						inspectorSuspend(state)
 						renderChatArea()
@@ -478,14 +483,6 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 				}
 			})
 
-			ui.Watch(workspaceViewSig.Get, func(v, _ string) {
-				if v == "attention" && !attentionPrewarmed {
-					attentionPrewarmed = true
-					refreshStewardOpenDecisions(state)
-				} else if v != "attention" && v != "tasks" && v != "automations" {
-					attentionPrewarmed = false
-				}
-			})
 			// 任务看板与新建任务 / 新建目标弹窗挂在根层，覆盖侧边栏与主区
 			ui.Show(isKanbanView, func() {
 				renderKanbanWorkspace(state)
@@ -506,6 +503,9 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 			renderShortcutHelp(state)
 			renderOnboardingDialog(state)
 			renderCommandPalette(state)
+		}
+		themedRoot(func() {
+			ui.Column().Key("root-shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(render)
 		})
 	}
 

@@ -60,6 +60,10 @@ func TestSwarmReportCopyConsolidated(t *testing.T) {
 	if _, ok := tester.Find("复制成功"); !ok {
 		t.Fatal("复制后没有显示对勾")
 	}
+	tester.Advance(copyFeedbackDuration)
+	if _, ok := tester.Find("复制成功"); ok {
+		t.Fatal("复制反馈到期后仍显示对勾")
+	}
 }
 
 func TestSwarmEmptyPanelConsolidated(t *testing.T) {

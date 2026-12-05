@@ -247,14 +247,19 @@ func renderBackgroundWaitBar(s *chatState, key string) ui.Element {
 	}
 	name, start, ok := data.lead()
 	hasStart := ok && !start.IsZero()
-	var elapsed time.Duration
+	var tick *ui.Signal[time.Time]
 	if hasStart {
-		elapsed = c.Now().Sub(start)
-		afterNextSecond()
+		tick = timelineSecond(c)
 	}
 	// 总数已经写在前面，状态文案不再带「+N」，避免重复计数。
-	text := locale.T("tlBgTasksWaitBar", "count", data.total(),
-		"status", backgroundTasksStatusText(name, elapsed, hasStart, 0))
+	text := func() string {
+		var elapsed time.Duration
+		if tick != nil {
+			elapsed = tick.Get().Sub(start)
+		}
+		return locale.T("tlBgTasksWaitBar", "count", data.total(),
+			"status", backgroundTasksStatusText(name, elapsed, hasStart, 0))
+	}
 	return ui.Column().Key(key).Style(style.Width(style.Fill), style.Gap(Space0)).Children(func() {
 		btn := ui.ButtonBase().Key(key+"-button").
 			Style(
@@ -441,6 +446,7 @@ func stopBackgroundTask(s *chatState, threadID, messageID string) {
 	v.backgroundTaskStopping[messageID] = true
 	client := s.client
 	s.mu.Unlock()
+	s.publishTimeline()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), killCommandTimeout)
 		defer cancel()
@@ -474,55 +480,37 @@ func stopBackgroundTask(s *chatState, threadID, messageID string) {
 
 // renderBackgroundTaskRow 渲染可展开的任务或命令，只有任务可以停止。
 func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canStop bool) {
+	ui.Show(func() bool {
+		_ = s.timelineSignal().Get()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		_, stopped := s.composerView.backgroundTaskStopped[m.ID]
+		return !stopped
+	}, func() {
+		renderActiveBackgroundTaskRow(s, key, threadID, m, canStop)
+	})
+}
+
+var backgroundTaskExit = style.Of(
+	ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: ui.EaseOut}, Opacity: true}),
+	style.Exit(motionCollapsed),
+)
+
+func renderActiveBackgroundTaskRow(s *chatState, key, threadID string, m Message, canStop bool) {
 	c := ui.Current()
 	rowKey := key + "/task-" + m.ID
-	s.mu.Lock()
-	v := &s.composerView
-	expanded := v.backgroundTaskExpanded == m.ID
-	if expanded {
-		v.backgroundTaskScrollOwner = m.ID
+	expanded := func() bool {
+		_ = s.timelineSignal().Get()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.composerView.backgroundTaskExpanded == m.ID
 	}
-	scrollOwner := v.backgroundTaskScrollOwner == m.ID && (expanded || v.backgroundTaskExpanded == "")
-	log := ""
-	if v.backgroundTaskLogID == m.ID {
-		log = v.backgroundTaskLog
-	}
-	stoppedAt, stopped := v.backgroundTaskStopped[m.ID]
-	stopping := v.backgroundTaskStopping[m.ID]
-	s.mu.Unlock()
-	if stopped && (reduceMotion() || c.Now().Sub(stoppedAt) >= DurFast) {
-		return
-	}
-	if stopped {
-		c.After(DurFast, func() {
-			s.publishTimeline()
-			s.invalidate()
-		})
-	}
-	if expanded {
-		afterNextSecond()
-		requestBackgroundTaskLog(s, threadID, m.ID)
-		requestCommandActivity(s, threadID, c.Now())
-	}
-	initTarget := float32(1)
-	if stopped {
-		initTarget = 0
-	}
-	fadeAnim := ui.NewAnimated(initTarget, ui.Animation{Duration: animateDuration(DurFast), Ease: ui.EaseOut})
+	base := style.Of(style.Width(style.Fill), style.Overflow(style.Clip))
 	row := ui.Column().Key(rowKey).Style(style.Dynamic(func() style.Attr {
-		fade := fadeAnim.Get()
-		st := style.Of(
-			style.Width(style.Fill),
-			style.Overflow(style.Clip),
-			style.Opacity(fade),
-		)
-		if stopped {
-			// 停止时展开已收起，行高就是 ControlMD；淡出同时把行高收到 0，避免动画结束后删行时列表跳一下。
-			// 插值结果先存到变量再交给 Height，与 motionUnfoldBody 的收起写法一致，避免令牌算术被计入设计字面量。
-			fadeHeight := fade * ControlMD
-			st = style.Of(st, style.Height(fadeHeight))
+		if reduceMotion() {
+			return base
 		}
-		return st
+		return style.Of(base, backgroundTaskExit)
 	}))
 	row.Children(func() {
 		ui.Row().Key(rowKey+"/header").Style(style.Width(style.Fill), style.Height(ControlMD), style.Align(style.Center)).Children(func() {
@@ -546,6 +534,9 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 					v.backgroundTaskExpanded = ""
 				} else {
 					v.backgroundTaskExpanded = m.ID
+					if v.backgroundTaskScrollOwner != m.ID {
+						v.backgroundTaskScrolledLog = ""
+					}
 					v.backgroundTaskScrollOwner = m.ID
 				}
 				v.backgroundTaskGeneration++
@@ -555,11 +546,12 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 				s.publishTimeline()
 				s.invalidate()
 			})
-			angle := float32(0)
-			if expanded {
-				angle = 90
-			}
-			arrowAnim := ui.NewAnimated(angle, ui.Animation{Duration: animateDuration(DurFast), Ease: ui.EaseOut})
+			arrowAnim := motionAnimateTo(func() float32 {
+				if expanded() {
+					return 90
+				}
+				return 0
+			}, DurFast, ui.EaseOut)
 			btn.Children(func() {
 				ui.Row().Key(rowKey+"/icon").Style(style.Width(bgTaskIconBoxSize), style.Height(bgTaskIconBoxSize), style.Radius(RadiusXS), style.Background(ThemeHover().Alpha(0.6)), style.Justify(style.Center), style.Align(style.Center)).
 					Children(func() {
@@ -568,15 +560,15 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 				ui.Row().Key(rowKey+"/title").Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.Clip), style.Align(style.Center)).Children(func() {
 					ui.Text(backgroundTaskDisplayTitle(m)).Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 				})
-				if duration, ok := toolBackgroundRunDuration(m); ok {
-					ui.Text(duration).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+				if start, ok := parseRFC3339Time(m.CreatedAt); ok {
+					tick := timelineSecond(c)
+					ui.Text(func() string { return formatDuration(max(0, tick.Get().Sub(start))) }).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 				}
 				ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
 					return style.Of(style.Width(bgTaskChevronSize), style.Height(bgTaskChevronSize), style.TextColor(ThemeSecondaryText()), style.Rotate(arrowAnim.Get()))
 				}))
 			})
 			if canStop {
-				_ = stopping
 				IconButton(IconButtonProps{
 					Key:     rowKey + "/stop",
 					Icon:    IconStopFilled(),
@@ -600,23 +592,49 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 			}
 		})
 		motionUnfoldBody(rowKey+"/details", expanded, func() {
+			tick := timelineSecond(c)
+			ui.Effect(func() {
+				now := tick.Get()
+				requestBackgroundTaskLog(s, threadID, m.ID)
+				requestCommandActivity(s, threadID, now)
+			})
 			ui.Column().Key(rowKey+"/content").Style(style.Width(style.Fill), style.Padding(0, Space3, Space2, Space3), style.Gap(Space2)).Children(func() {
 				if command, ok := toolFieldString(toolCallFields(m), "command"); ok && command != "" {
 					ui.Text(command).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(3)).Selectable()
 				}
-				renderCommandGauge(rowKey+"/gauge", commandActivitySnapshot(s, m.ID), false)
-				if scrollOwner && log != "" {
-					scroll := v.backgroundTaskScrollState()
-					if v.backgroundTaskScrolledLog != log {
-						scroll.ScrollTo(0, math.MaxFloat32)
-						v.backgroundTaskScrolledLog = log
-					}
-					ui.ScrollView().Key(rowKey+"/log").Style(style.Width(style.Fill), style.MaxHeight(backgroundTaskLogMaxLines*scaledFont(TypeCaption)*backgroundTaskLogLineHeight)).Label(locale.T("tlBgTasksLogLabel", "id", m.ID)).
-						TrackScroll(scroll).Children(func() {
-						ui.Text(log).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.LineHeight(backgroundTaskLogLineHeight), style.TextColor(ThemeSecondaryText())).Selectable()
-					})
-				}
+				ui.Dynamic(func() {
+					_ = tick.Get()
+					_ = s.timelineSignal().Get()
+					renderCommandGauge(rowKey+"/gauge", commandActivitySnapshot(s, m.ID), false)
+				})
+				renderBackgroundTaskLog(s, m.ID, rowKey)
 			})
+		})
+	})
+}
+
+func renderBackgroundTaskLog(s *chatState, id, key string) {
+	log := ui.NewMemo(func() string {
+		_ = s.timelineSignal().Get()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		v := &s.composerView
+		if v.backgroundTaskExpanded != id || v.backgroundTaskLogID != id {
+			return ""
+		}
+		return v.backgroundTaskLog
+	})
+	ui.Show(func() bool { return log.Get() != "" }, func() {
+		scroll := s.composerView.backgroundTaskScrollState()
+		ui.ScrollView().Key(key+"/log").Style(style.Width(style.Fill), style.MaxHeight(backgroundTaskLogMaxLines*scaledFont(TypeCaption)*backgroundTaskLogLineHeight)).Label(locale.T("tlBgTasksLogLabel", "id", id)).
+			TrackScroll(scroll).Children(func() {
+			ui.Text(log).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.LineHeight(backgroundTaskLogLineHeight), style.TextColor(ThemeSecondaryText())).Selectable()
+		})
+		ui.Watch(log.Get, func(text, _ string) {
+			if text != "" && text != s.composerView.backgroundTaskScrolledLog {
+				scroll.ScrollTo(0, math.MaxFloat32)
+				s.composerView.backgroundTaskScrolledLog = text
+			}
 		})
 	})
 }
@@ -664,11 +682,13 @@ func renderBackgroundBeeRow(s *chatState, key string, index int, leadID string, 
 		ui.Row().Key(beeKey+"/status").Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.Clip), style.Align(style.Center), style.Justify(style.Start)).Children(func() {
 			ui.Text(status).Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 		})
-		if duration := formatSwarmShortDuration(h.StartedAt, nil); duration != "" {
-			// 按秒请求下一帧，让子智能体时长与后台任务一样每秒刷新：
-			// 减少动效时没有扫光也不会停住（做法同 timeline_rows.go 中 toolBackgroundRunDuration 的 afterNextSecond(c)）。
-			afterNextSecond()
-			ui.Text(duration).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+		if !h.StartedAt.IsZero() {
+			tick := timelineSecond(ui.Current())
+			ui.Text(func() string {
+				// StartedAt 来自服务端，窗口时钟只驱动刷新。
+				_ = tick.Get()
+				return formatSwarmShortDuration(h.StartedAt, nil)
+			}).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 		}
 		ui.Icon(IconChevronRight()).Style(style.Width(bgTaskChevronSize), style.Height(bgTaskChevronSize), style.TextColor(ThemeSecondaryText()))
 	})

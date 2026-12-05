@@ -175,8 +175,8 @@ func TestBrowserServerDiscoveryIdleWhenHidden(t *testing.T) {
 	idle.Frame()
 	initialFrames := frames
 	idle.Advance(3 * browserServerProbeInterval)
-	if frames != initialFrames {
-		t.Fatalf("隐藏后仍调度了 %d 帧", frames-initialFrames)
+	if frames != initialFrames || idle.FrameRequested() {
+		t.Fatalf("隐藏后仍调度帧：构建增加 %d，待绘制 = %v", frames-initialFrames, idle.FrameRequested())
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -226,6 +226,7 @@ func TestBrowserServerProbeChangesInvalidateWithoutTicks(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
+	tester.Advance(time.Second)
 	stableTarget := max(int32(2), requests.Load()+1)
 	for requests.Load() < stableTarget {
 		if time.Now().After(deadline) {

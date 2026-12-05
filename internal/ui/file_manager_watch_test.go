@@ -395,6 +395,7 @@ func TestFileTreeWatcherDisposeCancels(t *testing.T) {
 	w.stopTimerLocked()
 	w.lastCheck = time.Time{}
 	w.mu.Unlock()
+	fileTreeWatchTick(s, st, "t1")
 	tt.Frame()
 	client.waitStarted(t)
 

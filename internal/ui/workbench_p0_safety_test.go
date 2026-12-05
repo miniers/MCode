@@ -364,6 +364,7 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 		ps.mu.Lock()
 		ps.op.Conflicts = conflicts
 		ps.mu.Unlock()
+		invalidateGitPane(ps)
 		tt.Frame()
 
 		// 整文件覆盖先弹窗确认，取消不调用客户端。

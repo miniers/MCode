@@ -466,7 +466,7 @@ func startAboutDataDirChange(st *SettingsState) {
 		globalAboutState.dataDirErr = ""
 		globalAboutState.dataDirConfirm = true
 		globalAboutState.mu.Unlock()
-		st.publish(settingsDomainPage)
+		st.publishIfBound(settingsDomainPage)
 	})
 }
 

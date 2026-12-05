@@ -25,7 +25,7 @@ func waitFileImport(t *testing.T, tt interface {
 	for time.Now().Before(deadline) {
 		tt.Frame()
 		page := getThemesSheetState(st)
-		if len(st.cfg.Appearance.Themes) != before || (page.message != "" && time.Now().Before(page.messageUntil)) {
+		if len(st.cfg.Appearance.Themes) != before || (page.message != "" && tt.HasText(page.message)) {
 			return true
 		}
 		time.Sleep(10 * time.Millisecond)

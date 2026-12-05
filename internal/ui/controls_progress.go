@@ -37,11 +37,13 @@ func ProgressBar(p ProgressBarProps) ui.Element {
 		track.Key(p.Key)
 	}
 	return track.Children(func() {
-		ui.Box().Label(locale.T("miscProgressFillLabel", "label", p.Label)).Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.Height(p.Height), s.Radius(RadiusPill), s.Grow(max(0, min(1, shown.Get()))), s.Background(p.Fill))
-		}))
+		ui.Show(func() bool { return shown.Get() > 0 }, func() {
+			ui.Box().Label(locale.T("miscProgressFillLabel", "label", p.Label)).Style(s.Dynamic(func() s.Attr {
+				return s.Of(s.Width(0), s.Height(p.Height), s.Radius(RadiusPill), s.Grow(min(1, shown.Get())), s.Background(p.Fill))
+			}))
+		})
 		ui.Box().Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.Height(p.Height), s.Grow(1-max(0, min(1, shown.Get()))))
+			return s.Of(s.Width(0), s.Height(p.Height), s.Grow(1-max(0, min(1, shown.Get()))))
 		}))
 	})
 }

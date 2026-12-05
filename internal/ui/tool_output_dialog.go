@@ -85,17 +85,20 @@ func (s *chatState) closeToolOutputDialog() {
 // 时间线行在虚拟列表内部，弹窗挂在行里不会成为根级弹窗。
 // 弹窗用自己的 open 信号：点遮罩、按 Esc 与「关闭」都写 open=false，由 Watch 清掉 s.toolOutputDialog。
 func renderToolOutputDialog(s *chatState) {
-	c := ui.Current()
 	if s == nil {
 		return
 	}
-	s.mu.Lock()
-	dlg := s.toolOutputDialog
-	s.mu.Unlock()
-	if dlg == nil {
-		return
-	}
+	c := ui.Current()
+	s.bindUIContext(c)
+	dialog := ui.NewMemo(func() *toolOutputDialogState { return s.timelineSignal().Get().toolOutputDialog })
+	ui.Dynamic(func() {
+		if dlg := dialog.Get(); dlg != nil {
+			renderToolOutputDialogCard(s, c, dlg)
+		}
+	})
+}
 
+func renderToolOutputDialogCard(s *chatState, c *ui.Context, dlg *toolOutputDialogState) {
 	var appCfg config.AppearanceConfig
 	if st := getChatSettings(s); st != nil {
 		appCfg = st.cfg.Appearance

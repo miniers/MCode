@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"mcode/internal/locale"
 )
 
 func TestSettingsMagpieHub_EmptyState(t *testing.T) {
@@ -136,9 +137,8 @@ func TestSettingsMagpieHub_AgentRowsInlineRoute(t *testing.T) {
 		t.Fatalf("页面不应再有 Cline 行: %v", tt.Texts())
 	}
 	for _, option := range []string{"直连", "仅 mcode", "全局"} {
-		// 每个分段选项在 Texts() 里出现两次（无障碍标签 + 文本），三个智能体合计 6 次。
-		if count := countExactText(tt.Texts(), option); count != 6 {
-			t.Fatalf("三个智能体都应有 %s，实际 %d: %v", option, count, tt.Texts())
+		if count := countMagpieRouteSegments(tt, option); count != 3 {
+			t.Fatalf("三个智能体都应有 %s，实际 %d: %v", option, count, tt.AccessAll())
 		}
 	}
 	for _, title := range []string{"Claude", "Codex", "pi"} {
@@ -146,6 +146,20 @@ func TestSettingsMagpieHub_AgentRowsInlineRoute(t *testing.T) {
 			t.Fatalf("缺少 %s 的路由控件: %v", title, tt.Texts())
 		}
 	}
+}
+
+func countMagpieRouteSegments(tt *ui.Tester, option string) int {
+	count := 0
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleRadio && node.Name == option {
+			count++
+		}
+	}
+	return count
+}
+
+func magpieGatewayModelInputLabel() string {
+	return locale.T("setExtEditItem", "name", locale.T("setExtGatewayDefaultModel"))
 }
 
 func TestSettingsMagpieHub_CodexRowShowsGlobalMode(t *testing.T) {
@@ -273,7 +287,7 @@ func TestMagpieGatewaySheetBody_SaveKeepsKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Type("新名称")
-	if err := tt.Click("编辑网关默认模型"); err != nil {
+	if err := tt.Click(magpieGatewayModelInputLabel()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("magpie-model")
@@ -326,21 +340,13 @@ func TestMagpieGatewayToggleSave_KeepsToggledEnabled(t *testing.T) {
 			st.endpoints.endpoints = []CustomEndpoint{gw}
 			st.mu.Unlock()
 			openMagpieGatewaySheet(st, "gw")
-			tt := ui.NewTester(func() {
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if id, _ := settingsTreeSheetState(st); id == "magpie-gateway" {
-					ui.Column().Children(func() {
-						renderMagpieGatewaySheetBody(st, "gw")
-						ui.Row().Children(func() { renderMagpieGatewaySheetFooter(st) })
-					})
-				}
-			}, 1200, 4000)
-			waitMagpie(t, tt, func() bool { return hasText(tt, "切换启用 测试网关") })
+			tt := ui.NewTester(func() { renderActiveSettingsTreeSheet(st) }, 1200, 4000)
+			waitFor(t, tt, func() bool { return hasText(tt, "切换启用 测试网关") })
 			if err := tt.Click("网关名称"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Type(" 草稿")
-			if err := tt.Click("编辑网关默认模型"); err != nil {
+			if err := tt.Click(magpieGatewayModelInputLabel()); err != nil {
 				t.Fatal(err)
 			}
 			tt.Type("draft-model")
@@ -400,6 +406,7 @@ func TestMagpieGatewayToggleSave_KeepsToggledEnabled(t *testing.T) {
 				return st.endpoints.editing && st.endpoints.editID == "gw" && st.endpoints.editEnabled == tc.target &&
 					len(st.endpoints.endpoints) == 1 && st.endpoints.endpoints[0].Enabled == tc.target
 			})
+			assertMagpieGatewaySwitch(t, tt, formSaved.Name, tc.target)
 		})
 	}
 }
@@ -425,7 +432,7 @@ func TestMagpieGatewayToggleSave_RollbackOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Type(" 草稿")
-	if err := tt.Click("编辑网关默认模型"); err != nil {
+	if err := tt.Click(magpieGatewayModelInputLabel()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("draft-model")
@@ -450,6 +457,16 @@ func TestMagpieGatewayToggleSave_RollbackOnFailure(t *testing.T) {
 	if !strings.Contains(draftName, "草稿") || draftModel != "draft-model" {
 		t.Fatalf("切换失败重置了草稿: name=%q model=%q", draftName, draftModel)
 	}
+	assertMagpieGatewaySwitch(t, tt, gw.Name, true)
+}
+
+func assertMagpieGatewaySwitch(t *testing.T, tt *ui.Tester, name string, on bool) {
+	t.Helper()
+	label := locale.T("setCoreToggleLabel", "title", locale.T("setExtEnableItem", "name", name))
+	waitFor(t, tt, func() bool {
+		node, ok := tt.AccessNamed(label)
+		return ok && !node.Disabled && node.Checked == on
+	})
 }
 
 func TestCustomEndpointToggle_LeavesOtherDraftUntouched(t *testing.T) {

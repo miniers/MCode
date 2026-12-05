@@ -194,7 +194,8 @@ func buildSnapshotMain(t *testing.T) (func(), func(tt *ui.Tester)) {
 		{ID: "a2", Role: "assistant", Text: "改完了：状态位只留一个槽位，测试通过。", TurnIndex: 1, IsFinal: true},
 	})
 	// 显式选中 t1，不依赖排序结果。
-	view := Root(fake, func(cs *chatState) { cs.initialThreadID = "t1" })
+	s, view := buildRoot(fake, func(cs *chatState) { cs.initialThreadID = "t1" })
+	t.Cleanup(s.close)
 	return view, nil
 }
 
@@ -203,6 +204,7 @@ func buildSnapshotComposer(t *testing.T) (func(), func(tt *ui.Tester)) {
 	t.Helper()
 	fake := NewFakeClient()
 	s := newChatState(fake)
+	t.Cleanup(s.close)
 	s.threads = []Thread{{ID: "t1", ProjectID: "p1", Title: "侧边栏状态位"}}
 	s.selectedThreadID = "t1"
 	s.commandsCache["t1"] = []SlashCommand{
@@ -232,11 +234,7 @@ func buildSnapshotQuickReplies(t *testing.T) (func(), func(tt *ui.Tester)) {
 	}
 	view := func() {
 		renderSettingsDetail(st)
-		if id, _ := settingsTreeSheetState(st); id != "" {
-			if sheet, ok := settingsTreeSheetOf(id); ok {
-				renderSettingsTreeSheet(st, sheet)
-			}
-		}
+		renderActiveSettingsTreeSheet(st)
 	}
 	setup := func(tt *ui.Tester) {
 		if err := settingsClick(t, tt, "快捷回复 3 个"); err != nil {
@@ -253,6 +251,7 @@ func buildSnapshotArchive(t *testing.T) (func(), func(tt *ui.Tester)) {
 	t.Helper()
 	fake := NewFakeClient()
 	chat := newChatState(fake)
+	t.Cleanup(chat.close)
 	st := NewSettingsState(settingsTestDir(t), nil, chat)
 	now := time.Now()
 	globalArchiveState.mu.Lock()

@@ -334,14 +334,14 @@ func TestChatAnchorPinsSentMessage(t *testing.T) {
 	if a.scrolledByUser(first) {
 		t.Fatalf("锚点行 %d 应当停在视口顶部，实际首行 %d", a.row, first)
 	}
-	if last != a.row {
+	if last != a.row+1 {
 		// 刚发出的消息之下只允许出现高度为 0 的占位行（子线程胶囊行、派发占位行）：
 		// 它们不渲染内容，所以锚点行仍然是唯一可见的新行。
 		items := s.assembledTimelineItems(nil)
-		if last < a.row {
+		if last <= a.row {
 			t.Fatalf("刚发出的消息应当可见，实际末行 %d，锚点行 %d", last, a.row)
 		}
-		for i := a.row + 1; i <= last && i < len(items); i++ {
+		for i := a.row + 1; i < last && i < len(items); i++ {
 			if !anchorPlaceholderItem(items[i]) {
 				t.Fatalf("刚发出的消息之下不应有可见的新内容行：末行 %d，锚点行 %d，漏出的条目 %q", last, a.row, items[i].id)
 			}
@@ -518,7 +518,9 @@ func TestJumpToLatestScrollsSmoothly(t *testing.T) {
 		}
 
 		// 推进超过 DurSlow 后应到底且恢复跟随，之后再推进不再请求下一帧。
-		tt.Advance(DurSlow * 4)
+		for elapsed := time.Duration(0); elapsed < DurSlow*4 && !s.chatList.AtEnd(); elapsed += 16 * time.Millisecond {
+			tt.Frame()
+		}
 		if !s.chatList.AtEnd() {
 			t.Fatalf("推进超过 DurSlow 后 chatList.AtEnd() 应为 true")
 		}
@@ -526,6 +528,10 @@ func TestJumpToLatestScrollsSmoothly(t *testing.T) {
 			t.Fatalf("推进超过 DurSlow 后 chatList.FollowEnd() 应为 true")
 		}
 		tt.Advance(DurSlow * 2)
+		tt.Frame()
+		if s.chatScroll.Scrolling() {
+			t.Fatalf("滚到底部后滚动动画应结束")
+		}
 		if tt.FrameRequested() {
 			t.Fatalf("滚到底部停稳后不应再请求下一帧")
 		}

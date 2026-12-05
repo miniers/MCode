@@ -280,6 +280,7 @@ func writeTestGlobalSkill(t *testing.T, home, name string) {
 }
 
 func TestSettingsProjectPage_ScopeSeparationAndMCPDetail(t *testing.T) {
+	setAppReduceMotion(t, true)
 	home := testenv.TempHome(t)
 	dataDir := settingsTestDir(t)
 	dirA := t.TempDir()
@@ -376,7 +377,7 @@ func TestSettingsProjectPage_ScopeSeparationAndMCPDetail(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		return hasText(tt, "global-only-skill") && hasText(tt, "proj-only-skill")
 	})
-	if err := tt.Click("全部范围"); err != nil {
+	if err := tt.Click("按范围筛选"); err != nil {
 		t.Fatalf("打开技能范围筛选下拉框失败: %v", err)
 	}
 	tt.Frame()
@@ -390,7 +391,7 @@ func TestSettingsProjectPage_ScopeSeparationAndMCPDetail(t *testing.T) {
 	if hasText(tt, "proj-only-skill") {
 		t.Fatalf("技能页签选仅全局后不应显示项目技能：%v", tt.Texts())
 	}
-	if err := tt.Click("仅全局"); err != nil {
+	if err := tt.Click("按范围筛选"); err != nil {
 		t.Fatalf("打开技能范围筛选下拉框失败: %v", err)
 	}
 	tt.Frame()
@@ -405,7 +406,7 @@ func TestSettingsProjectPage_ScopeSeparationAndMCPDetail(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		return hasText(tt, "global-mcp-srv") && hasText(tt, "proj-mcp-srv")
 	})
-	if err := tt.Click("全部范围"); err != nil {
+	if err := tt.Click("按范围筛选"); err != nil {
 		t.Fatalf("打开 MCP 范围筛选下拉框失败: %v", err)
 	}
 	tt.Frame()
@@ -473,8 +474,18 @@ func TestSettingsProjectPage_SwitchProjectAndToggleSkillWritesSelected(t *testin
 }
 
 func TestSettingsProjectPage_ScriptsSectionAndSheet(t *testing.T) {
+	setAppReduceMotion(t, true)
 	t.Cleanup(func() { modalDragReset(modalDragScriptsSheet) })
 	t.Cleanup(resetSettingsWindowForTest)
+	countSaveButtons := func(tt *ui.Tester) int {
+		count := 0
+		for _, info := range tt.AccessAll() {
+			if info.Role == ui.RoleButton && info.Name == "保存脚本" {
+				count++
+			}
+		}
+		return count
+	}
 
 	t.Run("无会话时不显示项目脚本分组", func(t *testing.T) {
 		testenv.TempHome(t)
@@ -509,7 +520,7 @@ func TestSettingsProjectPage_ScriptsSectionAndSheet(t *testing.T) {
 
 		tt := ui.NewTester(func() { renderSettingsWindow(st) }, 1000, 1600)
 		waitFor(t, tt, func() bool {
-			return hasText(tt, "项目脚本") && hasText(tt, "编辑脚本…") && hasText(tt, "lint") && hasText(tt, "go vet ./...")
+			return hasText(tt, "项目脚本 (1)") && hasText(tt, "编辑脚本…") && hasText(tt, "lint") && hasText(tt, "go vet ./...")
 		})
 		if err := tt.Click("编辑脚本…"); err != nil {
 			t.Fatalf("点击编辑脚本失败: %v", err)
@@ -517,7 +528,7 @@ func TestSettingsProjectPage_ScriptsSectionAndSheet(t *testing.T) {
 		waitFor(t, tt, func() bool {
 			return hasText(tt, "添加脚本") && hasText(tt, "保存脚本")
 		})
-		if got := countExactText(tt.Texts(), "保存脚本"); got != 1 {
+		if got := countSaveButtons(tt); got != 1 {
 			t.Fatalf("脚本弹窗在设置窗口应只渲染一次，实际保存脚本按钮数量=%d", got)
 		}
 	})
@@ -602,7 +613,7 @@ func TestSettingsProjectPage_ScriptsSectionAndSheet(t *testing.T) {
 			t.Fatalf("点击编辑脚本失败: %v", err)
 		}
 		waitFor(t, tt, func() bool { return hasText(tt, "保存脚本") })
-		if got := countExactText(tt.Texts(), "保存脚本"); got != 1 {
+		if got := countSaveButtons(tt); got != 1 {
 			t.Fatalf("内联设置模式下脚本弹窗应只渲染一次，实际保存脚本按钮数量=%d", got)
 		}
 	})
@@ -694,6 +705,7 @@ func TestSettingsProjectPageHeader(t *testing.T) {
 }
 
 func TestProjectPageDesignFidelity(t *testing.T) {
+	setAppReduceMotion(t, true)
 	testenv.TempHome(t)
 	dataDir := settingsTestDir(t)
 	dirA := t.TempDir()

@@ -649,6 +649,9 @@ func TestOpenInWindows(t *testing.T) {
 
 func TestHeaderOpenInSkipsAppStatWhileClosed(t *testing.T) {
 	testenv.TempHome(t)
+	origGOOS := openInGOOS
+	openInGOOS = "darwin"
+	t.Cleanup(func() { openInGOOS = origGOOS })
 	fake := newGitFakeClient()
 	s, root := buildRoot(fake)
 	t.Cleanup(s.close)
@@ -669,8 +672,9 @@ func TestHeaderOpenInSkipsAppStatWhileClosed(t *testing.T) {
 	if got := stats.Load(); got != 0 {
 		t.Fatalf("菜单关闭时检测应用 %d 次，期望 0 次", got)
 	}
-	getChatHeaderState(s).openInMenuOpen = true
-	tt.Frame()
+	if err := tt.Click("在其它应用中打开"); err != nil {
+		t.Fatal(err)
+	}
 	waitFor(t, tt, func() bool { return stats.Load() > 0 && hasText(tt, "Cursor") })
 }
 
@@ -1016,7 +1020,13 @@ func TestChatHeaderManualPushPR(t *testing.T) {
 	swarmPanelStates[s] = &swarmPanelState{state: SwarmState{LeadThreadID: "t1", Bees: []SwarmBee{{Status: "completed"}}}}
 	swarmPanelMu.Unlock()
 	ps := getGitPaneState(s)
-	tt = ui.NewTester(func() { renderGitPaneToolbar(s, ps, ui.NewSignal[float32](600)) }, 1000, 700)
+	ps.mu.Lock()
+	ps.state = s.headerGitState("t1")
+	ps.mu.Unlock()
+	tt = ui.NewTester(func() {
+		bindGitPaneUIContext(s, ui.Current())
+		renderGitPaneToolbar(s, ps, ui.NewSignal[float32](600))
+	}, 1000, 700)
 	if err := tt.Click("Git 更多操作"); err != nil {
 		t.Fatalf("click commit button failed: %v", err)
 	}
@@ -1086,7 +1096,13 @@ func TestChatHeaderManualPushPRUsesSwarmLeadID(t *testing.T) {
 	swarmPanelStates[s] = &swarmPanelState{state: SwarmState{LeadThreadID: "t1", Bees: []SwarmBee{{Status: "completed"}}}}
 	swarmPanelMu.Unlock()
 	ps := getGitPaneState(s)
-	tt = ui.NewTester(func() { renderGitPaneToolbar(s, ps, ui.NewSignal[float32](600)) }, 1000, 700)
+	ps.mu.Lock()
+	ps.state = s.headerGitState("t1")
+	ps.mu.Unlock()
+	tt = ui.NewTester(func() {
+		bindGitPaneUIContext(s, ui.Current())
+		renderGitPaneToolbar(s, ps, ui.NewSignal[float32](600))
+	}, 1000, 700)
 	if err := tt.Click("Git 更多操作"); err != nil {
 		t.Fatalf("click commit button failed: %v", err)
 	}
@@ -1497,7 +1513,10 @@ func TestChatHeaderCommitBadgeFollowsSetting(t *testing.T) {
 		t.Fatal("关掉角标后仍渲染出改动小点")
 	}
 
+	st.cfgMu.Lock()
 	st.cfg.SourceControl.ShowChangeBadge = &on
+	st.cfgMu.Unlock()
+	publishHeaderSettings(s)
 	tt.Frame()
 	if _, ok := tt.Find("27 个文件有改动"); !ok {
 		t.Fatal("打开角标后没有渲染出改动小点")
@@ -1713,7 +1732,7 @@ func TestUIReview2NoRedundantHeadersOrWorktreeSuffix(t *testing.T) {
 	aw.found["t1"] = aiWorktreeInfo{Path: "/tmp/ai-wt", Branch: "feat/ai-wt"}
 	aw.revs["t1"] = rev
 	aw.mu.Unlock()
-	s.invalidate()
+	publishHeaderGit(s)
 
 	waitFor(t, tt, func() bool { return hasText(tt, "feat/ai-wt") })
 	if hasText(tt, "AI Worktree") {
@@ -2091,11 +2110,10 @@ func TestChatHeaderGitDirtyPill(t *testing.T) {
 		return hasBranch && hasInspector && hasText(tt, "3")
 	})
 
-	texts := tt.Texts()
-	capsuleIdx := slices.Index(texts, "切换分支与同步")
-	titleIdx := slices.Index(texts, "会话标题拖动区")
-	if capsuleIdx < 0 || titleIdx <= capsuleIdx || !slices.Contains(texts[capsuleIdx+1:titleIdx], "3") {
-		t.Fatalf("分支胶囊缺少未提交改动数小药丸: texts=%q", texts)
+	capsule, _ := tt.Find("切换分支与同步")
+	pill, found := tt.Find("3")
+	if !found || !capsule.Contains(pill.Center()) {
+		t.Fatalf("分支胶囊缺少未提交改动数小药丸: capsule=%+v pill=%+v", capsule, pill)
 	}
 	if _, ok := tt.Find("3 个文件有改动"); ok {
 		t.Fatal("分支胶囊可见时右栏按钮不应再叠改动小点")

@@ -3,7 +3,6 @@ package mcodeui
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -25,6 +24,7 @@ func setLeadRevealText(s *chatState, text string) {
 	s.messages[0].Text = text
 	s.messagesRev++
 	s.mu.Unlock()
+	s.publishTimeline()
 }
 
 func leadTexts(tt *ui.Tester) string {
@@ -32,11 +32,12 @@ func leadTexts(tt *ui.Tester) string {
 }
 
 func TestSwarmLeadRevealFinishesWhileBeeRuns(t *testing.T) {
+	setAppReduceMotion(t, false)
 	s := newLeadRevealState()
 	tt := ui.NewTester(func() { renderChat(s) }, 900, 700)
 	setLeadRevealText(s, "开始处理，")
 	tt.Frame()
-	tt.Advance(3 * time.Second)
+	advanceRevealFrames(tt)
 	if !strings.Contains(leadTexts(tt), streamingCursor) {
 		t.Fatalf("主线程运行时应保留光标：%v", tt.Texts())
 	}
@@ -54,10 +55,8 @@ func TestSwarmLeadRevealFinishesWhileBeeRuns(t *testing.T) {
 	s.threads[0].IsRunning = false
 	s.threads[0].SwarmBusy = true
 	s.mu.Unlock()
-	for i := 0; i < 8; i++ {
-		tt.Advance(500 * time.Millisecond)
-	}
-	tt.Frame()
+	s.publishCatalog()
+	advanceRevealFrames(tt)
 	text := leadTexts(tt)
 	for _, part := range []string{"开始处理", "inline", "完成最后半句", "追加正文"} {
 		if !strings.Contains(text, part) {
@@ -70,7 +69,7 @@ func TestSwarmLeadRevealFinishesWhileBeeRuns(t *testing.T) {
 	if !s.assistantRevealed("lead-answer") {
 		t.Fatal("正文应完全揭示")
 	}
-	if !strings.Contains(text, "复制") {
+	if _, ok := tt.Find("复制"); !ok {
 		t.Fatalf("正文完成后操作栏应恢复：%v", tt.Texts())
 	}
 }
@@ -78,11 +77,9 @@ func TestSwarmLeadRevealFinishesWhileBeeRuns(t *testing.T) {
 func TestSwarmLeadReduceMotionAndHistory(t *testing.T) {
 	setAppReduceMotion(t, true)
 	s := newLeadRevealState()
-	visible := true
+	visible := ui.NewSignal(true)
 	tt := ui.NewTester(func() {
-		if visible {
-			renderChat(s)
-		}
+		ui.Show(visible, func() { renderChat(s) })
 	}, 900, 700)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	text := "减少动效时首帧显示完整正文"
@@ -101,10 +98,13 @@ func TestSwarmLeadReduceMotionAndHistory(t *testing.T) {
 		t.Fatal("恢复动效后应恢复逐字揭示")
 	}
 
-	visible = false
+	visible.Set(false)
 	tt.Frame()
+	if strings.Contains(leadTexts(tt), text) {
+		t.Fatal("卸载视图后正文应消失")
+	}
 	s.resetRevealBaseline()
-	visible = true
+	visible.Set(true)
 	tt.Frame()
 	if !strings.Contains(leadTexts(tt), text) {
 		t.Fatalf("视图重建后不应重播：%v", tt.Texts())

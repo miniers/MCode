@@ -11,8 +11,11 @@ import (
 
 // 浮层出现时从下方 4 DIP 升起并淡入：打开的那一帧比静止位置低 4 DIP。
 func TestPopoverRisesFromFourDips(t *testing.T) {
+	setAppReduceMotion(t, false)
 	open := ui.NewSignal(false)
+	var c *ui.Context
 	tt := ui.NewTester(func() {
+		c = ui.Current()
 		ui.Box().Key("pop-shell").Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			anchor := ui.Box().Key("pop-anchor").Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Width(80), s.Height(24))
 			appPopover(anchor, open, nil, func() {
@@ -27,9 +30,8 @@ func TestPopoverRisesFromFourDips(t *testing.T) {
 		t.Fatal("关闭状态下不应渲染浮层")
 	}
 
-	open.Set(true)
-	// 打开后只重建视图、不推进时间：面板落点稳定下来时升起进度仍是 0。
-	tt.Frame()
+	// 在帧时钟推进后打开，测量动画的起点。
+	c.After(time.Millisecond, func() { open.Set(true) })
 	tt.Frame()
 	start, ok := tt.Find("浮层内容")
 	if !ok {

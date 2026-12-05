@@ -47,10 +47,12 @@ func TestUIReview18AutomationScopeSwitchRace(t *testing.T) {
 	as := getAutomationState(s)
 	defer stopAutomationWatch(s)
 
-	scope := "p1"
+	scope := ui.NewSignal("p1")
 	tt := ui.NewTester(func() {
-		s.applyWorkspaceUpdates()
-		renderAutomationScopedBody(s, automationWorkspaceProps{ScopeID: scope})
+		s.bindUIContext(ui.Current())
+		ui.DynamicOn(scope.Get, func(projectID string) {
+			renderAutomationScopedBody(s, automationWorkspaceProps{ScopeID: projectID})
+		})
 	}, 800, 600)
 
 	done := make(chan struct{})
@@ -81,9 +83,9 @@ func TestUIReview18AutomationScopeSwitchRace(t *testing.T) {
 
 	for i := 0; i < 60; i++ {
 		if i%2 == 0 {
-			scope = "p1"
+			scope.Set("p1")
 		} else {
-			scope = "p2"
+			scope.Set("p2")
 		}
 		tt.Frame()
 	}
@@ -94,6 +96,6 @@ func TestUIReview18AutomationScopeSwitchRace(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		automationMu.Lock()
 		defer automationMu.Unlock()
-		return !as.loading && as.unreadKnown && as.projectID == scope && as.initialized
+		return !as.loading && as.unreadKnown && as.projectID == scope.Peek() && as.initialized
 	})
 }

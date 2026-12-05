@@ -57,7 +57,6 @@ type composerViewState struct {
 	lastThreadID              string                        // 上一帧的选中会话，用于切换会话时重置历史导航
 	dockThreadID              string                        // 上一帧 Hero/Docked 判定所属的会话
 	dockDocked                bool                          // 上一帧是否停靠（仅当 dockThreadID 与当前会话一致时有效）
-	dockTransitioning         bool                          // 外层 chat-bottom-dock 是否正在进行 Hero→Docked 位移过渡
 	quotaLastSeen             map[string]quotaUsageSnapshot // 按 provider+账户记录上一次观察到的已用百分比
 	quotaChangedAt            map[string]time.Time          // 按账户记录额度最近一次变动的时间
 	activeQuotaAccount        map[string]string             // 后端 Active 标记给出的在用账户（按 provider）
@@ -83,6 +82,11 @@ type composerViewState struct {
 	lastCompletionKind completionKind
 	// lastArtifactGrid 记录上一次可见时是否处于交付物类型网格，供关闭动画继续渲染网格。
 	lastArtifactGrid bool
+	// keepingCompletionFocus 标记指针正按下补全浮层，忽略期间产生的瞬时失焦并保持主输入框焦点。
+	keepingCompletionFocus bool
+	// completionScroll 与 completionScrollKey 保持补全列表在局部重建时的滚动偏移。
+	completionScroll    *ui.ScrollState
+	completionScrollKey string
 	// attachManageOpen 表示附件超过两行时打开的「全部附件」管理弹窗是否打开。
 	attachManageOpen     bool
 	attachManageOpenSig  *ui.Signal[bool]
@@ -418,10 +422,13 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 	ui.Column().Key("composer-tab-slot").Style(style.Gap(Space2)).PassThrough(true).Children(func() {
 		// D-14：排队区默认折叠成 28pt 单行——数量 + 首条 12pt 摘要 + 展开箭头。
 		// 展开状态按会话记住，点这一行切换。
-		expanded := queueExpandedFor(s, threadID)
+		expanded := func() bool {
+			_ = s.composerQueueExpandSignal().Get()
+			return queueExpandedFor(s, threadID)
+		}
 		tabText := locale.T("miscQueueTabCount", "count", len(items))
 		chevronRot := motionAnimateTo(func() float32 {
-			if queueExpandedFor(s, threadID) {
+			if expanded() {
 				return 180
 			}
 			return 0
@@ -436,7 +443,7 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 					style.Radius(RadiusXL),
 					style.Padding(Space1, Space3),
 					style.BorderWidth(Hairline),
-					style.BorderColor(ThemeBorder()), composerFloatingTabBgStyle(expanded, docked), composerPressStyle(true),
+					style.BorderColor(ThemeBorder()), composerFloatingTabBgStyle(expanded(), docked), composerPressStyle(true),
 				)
 			})).
 			OnClick(func() {
@@ -469,7 +476,7 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 		})
 
 		// 展开时渲染排队消息抽屉面板
-		motionUnfoldBody("composer-queue-body", func() bool { return expanded }, func() {
+		motionUnfoldBody("composer-queue-body", expanded, func() {
 			ui.Column().Key("composer-queue-panel").
 				Style(style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Radius(RadiusXL), style.Padding(Space3, Space4, Space3, Space4), style.Gap(Space3)).
 				Children(func() {
@@ -899,7 +906,6 @@ type composerRenderSnap struct {
 	attachmentCount         int
 	hasMessages             bool
 	docked                  bool
-	promote                 bool
 	providers               []ProviderInfo
 	draftMentions           []ThreadMention
 	newThreadProvider       string
@@ -968,8 +974,7 @@ func (s *chatState) composerSnapshot() composerRenderSnap {
 		len(s.resolvedPlans[snap.currentThreadID]),
 		len(s.answeredQuestions[snap.currentThreadID]),
 	)
-	dockDec := s.composerDockDecisionLocked(empty, snap.currentThreadID)
-	snap.docked, snap.promote = dockDec.Docked, dockDec.Promote
+	snap.docked = s.composerDockDecisionLocked(empty, snap.currentThreadID).Docked
 	snap.providers = append([]ProviderInfo(nil), s.providers...)
 	snap.draftMentions = append([]ThreadMention(nil), s.draftThreadMentions...)
 	snap.newThreadProvider = s.newThreadProvider
@@ -1019,7 +1024,6 @@ type composerSnapKey struct {
 	tl    uint64
 	input uint64
 	ext   uint64
-	queue uint64
 	aux   uint64
 }
 
@@ -1040,7 +1044,6 @@ func (c *composerSnapCache) Get() composerRenderSnap {
 		tl:    c.s.timelineSignal().Get().rev,
 		input: c.s.composerInputSignal().Get().rev,
 		ext:   c.s.composerExternalSignal().Get(),
-		queue: c.s.composerQueueExpandSignal().Get(),
 		aux:   c.s.composerAuxSignal().Get(),
 	}
 	if !c.initialized || key != c.lastKey {
@@ -1056,6 +1059,10 @@ func (c *composerSnapCache) Get() composerRenderSnap {
 
 // renderComposer 渲染底部多行输入框与发送控制。
 func renderComposer(s *chatState) {
+	renderComposerWithDockPromotion(s, nil)
+}
+
+func renderComposerWithDockPromotion(s *chatState, dockPromote *ui.Signal[bool]) {
 	c := ui.Current()
 	s.bindUIContext(c)
 	s.mu.Lock()
@@ -1065,6 +1072,11 @@ func renderComposer(s *chatState) {
 	draftSig := s.composerView.draftSignal(initDraft)
 
 	var textarea *ui.TextAreaElement
+
+	var initFocus, initCaret bool
+	initCaretTarget := -1
+	pendingCaretTarget := -1
+	hasPendingCaret := false
 
 	// 同步外部对 s.draft / sentDraft / pendingDraftFill / focus / caret / thread 的变更到信号与输入框。
 	var syncExternal func() (bool, bool, int)
@@ -1159,24 +1171,27 @@ func renderComposer(s *chatState) {
 		if setDraft {
 			draftSig.Set(fillDraft)
 		}
+		if wantCaret {
+			n := utf8.RuneCountInString(curDraft)
+			target := n
+			if caretTarget >= 0 && caretTarget < target {
+				target = caretTarget
+			}
+			pendingCaretTarget = target
+			hasPendingCaret = true
+		}
 		if textarea != nil {
 			if wantFocus {
 				textarea.Focus()
 			}
-			if wantCaret {
-				n := utf8.RuneCountInString(curDraft)
-				target := n
-				if caretTarget >= 0 && caretTarget < target {
-					target = caretTarget
-				}
-				textarea.SetTextSelection(target, target)
+			if wantCaret && !setDraft {
+				hasPendingCaret = false
+				textarea.SetTextSelection(pendingCaretTarget, pendingCaretTarget)
+				pendingCaretTarget = -1
 			}
 		}
 		return wantFocus, wantCaret, caretTarget
 	}
-
-	var initFocus, initCaret bool
-	initCaretTarget := -1
 
 	type composerSyncKey struct {
 		sel   string
@@ -1210,10 +1225,19 @@ func renderComposer(s *chatState) {
 		if s == nil {
 			return
 		}
+		caret := -1
+		hasCaret := false
+		if textarea != nil {
+			_, caret = textarea.TextSelection()
+			hasCaret = true
+		}
 		s.mu.Lock()
 		changed := s.draft != text
 		if changed {
 			s.draft = text
+			if hasCaret && !s.completionCaretToEnd {
+				s.completionCaret = caret
+			}
 		}
 		editingQueued := s.editingFollowUpThread == s.selectedThreadID && s.editingFollowUpID != ""
 		tid := s.selectedThreadID
@@ -1271,20 +1295,16 @@ func renderComposer(s *chatState) {
 		}
 		return composerDockPadBottom
 	}, composerDockDuration, ui.EaseOut)
-	ui.Watch(func() bool { return snapMemo.Get().promote }, func(p, _ bool) {
-		if p && !s.embeddedBee {
-			padBottomAnim.Jump(composerDockPadBottom)
-		}
-	})
-
-	dockTravelStyle := motionTransition(ui.Transition{
-		Position:  true,
-		Animation: composerDockTravelAnimation,
-	}, style.Attr{}, style.Attr{})
+	if dockPromote != nil {
+		ui.Watch(dockPromote.Get, func(p, _ bool) {
+			if p {
+				padBottomAnim.Jump(composerDockPadBottom)
+			}
+		})
+	}
 
 	// Hero 和停靠模式均以标准宽度居中。PassThrough 让两侧留白与子行间隙把点击和滚轮透传给下方时间线。
-	var container ui.Element
-	container = ui.Row().Key("composer-container").
+	container := ui.Row().Key("composer-container").
 		Style(style.Dynamic(func() style.Attr {
 			snap := snapMemo.Get()
 			st := style.Of(style.Width(style.Fill), style.Justify(style.Center))
@@ -1293,10 +1313,7 @@ func renderComposer(s *chatState) {
 				return st
 			}
 			st = style.Of(st, style.Padding(0, Space6, padBottomAnim.Get(), Space6))
-			switch {
-			case snap.promote || container.Transitioning().Get():
-				return style.Of(st, dockTravelStyle)
-			case !snap.docked:
+			if !snap.docked {
 				return style.Of(st, motionFeedback())
 			}
 			return st
@@ -1314,33 +1331,26 @@ func renderComposer(s *chatState) {
 		})
 	}
 
-	minHAnim := motionAnimateTo(func() float32 {
-		if snapMemo.Get().docked {
-			return 0
-		}
-		return composerCardHeroMinHeight
-	}, composerCardMinHDuration, ui.EaseOut)
-	ui.Watch(func() bool {
-		snap := snapMemo.Get()
-		return !snap.promote && !s.composerView.dockTransitioning && !container.Transitioning().Get()
-	}, func(jump, _ bool) {
-		if jump {
-			target := composerCardHeroMinHeight
-			if ui.Untrack(snapMemo.Get).docked {
-				target = 0
-			}
-			minHAnim.Jump(target)
+	minHAnim := ui.NewAnimated(composerCardHeroMinHeight, ui.Animation{Duration: composerCardMinHDuration, Ease: ui.EaseOut})
+	ui.Watch(func() bool { return snapMemo.Get().docked }, func(docked, _ bool) {
+		// 复用外层切换信号，避免同步输入状态后再次判定时丢掉首条消息标记。
+		switch {
+		case !docked:
+			minHAnim.Jump(composerCardHeroMinHeight)
+		case dockPromote != nil && dockPromote.Peek() && !reduceMotionPeek():
+			minHAnim.Set(0)
+		default:
+			minHAnim.Jump(0)
 		}
 	})
 
 	container.Children(func() {
 		outerCol := ui.Column().Key("composer-outer-col").
 			Style(style.Dynamic(func() style.Attr {
-				st := style.Of(style.Gap(Space3), style.Grow(1))
-				if !s.embeddedBee {
-					st = style.Of(st, style.MaxWidth(composerDockMaxWidth))
+				if s.embeddedBee {
+					return style.Of(style.Gap(Space3), style.Grow(1))
 				}
-				return st
+				return style.Of(style.Gap(Space3), style.Width(style.Fill), style.MaxWidth(composerDockMaxWidth))
 			})).
 			PassThrough(true)
 
@@ -1367,6 +1377,12 @@ func renderComposer(s *chatState) {
 			})
 
 			ui.Show(func() bool { return !prMergedMemo.Get() }, func() {
+				queueRecalling := ui.NewMemo(func() bool {
+					_ = s.composerQueueExpandSignal().Get()
+					s.mu.Lock()
+					defer s.mu.Unlock()
+					return s.recallAllInflight
+				})
 				// 输入区状态胶囊与 Tab 槽位：用结构指纹去重，避免日志刷新或无关无效化反复销毁胶囊锚点。
 				tabCapsKey := ui.NewMemo(func() string {
 					snap := snapMemo.Get()
@@ -1376,7 +1392,7 @@ func renderComposer(s *chatState) {
 					}
 					caps := composerCapsules(s, snap.currentThreadID, pillKind, snap.continueState.lastMessageID, snap.isRunning, snap.isEditingQueued, snap.hasContent)
 					var b strings.Builder
-					fmt.Fprintf(&b, "%s|%v|%v|%d|%v|%v", snap.currentThreadID, snap.isRunning, snap.docked, len(snap.queueItems), queueExpandedFor(s, snap.currentThreadID), snap.sending)
+					fmt.Fprintf(&b, "%s|%v|%v|%d|%v|%v", snap.currentThreadID, snap.isRunning, snap.docked, len(snap.queueItems), queueRecalling.Get(), snap.sending)
 					if len(snap.queueItems) > 0 {
 						fmt.Fprintf(&b, "|q:%s:%v", snap.queueItems[0].ID, snap.isEditingQueued)
 					}
@@ -1483,6 +1499,18 @@ func renderComposer(s *chatState) {
 							})
 
 							ui.Effect(func() {
+								_ = draftSig.Get()
+								_ = s.composerInputSignal().Get()
+								_ = s.composerExternalSignal().Get()
+								if hasPendingCaret {
+									target := pendingCaretTarget
+									hasPendingCaret = false
+									pendingCaretTarget = -1
+									textarea.SetTextSelection(target, target)
+								}
+							})
+
+							ui.Effect(func() {
 								snap := snapMemo.Get()
 								waitingBackground := !snap.isRunning && !snap.isEditingQueued && snap.disabledReason == "" &&
 									!backgroundTasksFor(s, snap.currentThreadID).empty()
@@ -1514,12 +1542,12 @@ func renderComposer(s *chatState) {
 									s.noteComposerDraft(currentThreadID, k.Text())
 								}
 								// 光标在起始处按 Backspace：正文没东西可删时删最后一颗引用胶囊。
-								if k.Key == ui.KeyBackspace && k.Mods == 0 && start == 0 && end == 0 {
+								if !s.isComposing && k.Key == ui.KeyBackspace && k.Mods == 0 && start == 0 && end == 0 {
 									if s.removeLastDraftThreadMention() {
 										return true
 									}
 								}
-								if k.Mods == 0 && start == end && (k.Key == ui.KeyBackspace || k.Key == ui.KeyDelete) {
+								if !s.isComposing && k.Mods == 0 && start == end && (k.Key == ui.KeyBackspace || k.Key == ui.KeyDelete) {
 									if draft, newCaret, ok := s.deleteTagRunAt(end, k.Key == ui.KeyDelete); ok {
 										k.SetText(draft)
 										s.completionCaretToEnd = true
@@ -1551,20 +1579,26 @@ func renderComposer(s *chatState) {
 								}
 
 								// 补全按键处理：Up/Down/Tab/Enter/Esc
+								prevDraft := k.Text()
 								if newText, handled := s.handleCompletionKey(k.Key, k.Mods); handled {
+									textChanged := false
 									if newText != "" {
 										k.SetText(newText)
-									} else if s.draft != k.Text() {
+										textChanged = true
+									} else if s.draft != prevDraft {
 										k.SetText(s.draft)
+										textChanged = true
 									}
-									s.publishComposerInput()
+									if textChanged || s.completionCaretToEnd {
+										s.publishComposerInput()
+									}
 									s.publishComposerCompletion()
 									s.invalidate()
 									return true
 								}
 
 								// 方向键历史导航：首行 ↑ 翻更旧、末行 ↓ 翻更新。
-								if k.Mods == 0 && start == end && s.editingQueuedID() == "" {
+								if !s.isComposing && k.Mods == 0 && start == end && s.editingQueuedID() == "" {
 									switch {
 									case k.Key == ui.KeyUp && caretOnFirstLine(k.Text(), start):
 										if text, ok := s.composerView.history.prev(historyEntries, k.Text()); ok {
@@ -1591,6 +1625,9 @@ func renderComposer(s *chatState) {
 
 								// Esc 处理：正在编辑排队项时取消编辑；历史导航中恢复草稿；运行中按 Esc 停止当前回合
 								if k.Key == ui.KeyEscape && k.Mods == 0 {
+									if s.isComposing {
+										return true
+									}
 									if s.editingQueuedID() != "" {
 										s.cancelQueuedEdit()
 										return true
@@ -1612,6 +1649,9 @@ func renderComposer(s *chatState) {
 
 								// ⌘Return / ⌘Enter 快捷键
 								if k.Key == ui.KeyEnter && (k.Mods == ui.Cmd || k.Mods == ui.Super || (k.Mods&ui.Cmd != 0) || (k.Mods&ui.Super != 0)) {
+									if s.isComposing {
+										return true
+									}
 									if planFeedbackMode {
 										return true
 									}
@@ -1651,6 +1691,9 @@ func renderComposer(s *chatState) {
 
 								// 普通 Enter 快捷键：按设置匹配发送键（默认 Enter 发送，Shift+Enter 换行）
 								if k.Key == ui.KeyEnter && k.Mods == composerSendMods(sendKey) {
+									if s.isComposing {
+										return true
+									}
 									text := k.Text()
 									if s.sendPlanFeedback(currentThreadID, text) {
 										s.mu.Lock()
@@ -1732,18 +1775,81 @@ func renderComposer(s *chatState) {
 									return snapMemo.Get().isInputDisabled
 								}).
 								OnFocus(func(focused bool) {
+									if !focused && s != nil && s.composerView.keepingCompletionFocus {
+										s.mu.Lock()
+										s.composerFocusRequest = true
+										s.mu.Unlock()
+										c.Post(func() {
+											s.publishComposerExternal()
+											s.invalidate()
+										})
+										return
+									}
 									snap := s.composerSnapshot()
 									effective := focused && !snap.isInputDisabled
 									suspended := !effective
 									s.mu.Lock()
+									if effective {
+										s.composerView.keepingCompletionFocus = false
+									}
 									changed := s.composerFocused != effective || s.completionSuspended != suspended
 									s.composerFocused = effective
 									s.completionSuspended = suspended
 									s.mu.Unlock()
 									noteEmbeddedComposerFocus(s, effective)
 									if changed {
+										s.updateCompletion(snap.currentThreadID)
 										s.publishComposerCompletion()
 										s.invalidate()
+									}
+								}).
+								ObserveInput(func(ev ui.InputEvent) {
+									if s == nil {
+										return
+									}
+									switch ev.Kind {
+									case ui.InputCompose:
+										composing := ev.Text != ""
+										s.mu.Lock()
+										changed := s.isComposing != composing
+										s.isComposing = composing
+										tid := s.selectedThreadID
+										s.mu.Unlock()
+										if changed {
+											s.updateCompletion(tid)
+											s.publishComposerCompletion()
+											s.invalidate()
+										}
+									case ui.InputText:
+										s.mu.Lock()
+										wasComposing := s.isComposing
+										s.isComposing = false
+										tid := s.selectedThreadID
+										s.mu.Unlock()
+										if wasComposing {
+											s.updateCompletion(tid)
+											s.publishComposerCompletion()
+											s.invalidate()
+										}
+									case ui.InputKeyDown, ui.InputPointerDown, ui.InputPointerUp, ui.InputCommand:
+										c.Post(func() {
+											if s == nil || textarea == nil {
+												return
+											}
+											_, end := textarea.TextSelection()
+											s.mu.Lock()
+											if s.completionCaretToEnd {
+												s.mu.Unlock()
+												return
+											}
+											changed := s.completionCaret != end
+											s.completionCaret = end
+											tid := s.selectedThreadID
+											s.mu.Unlock()
+											if changed {
+												s.updateCompletion(tid)
+											}
+										})
 									}
 								})
 							if !s.embeddedBee {

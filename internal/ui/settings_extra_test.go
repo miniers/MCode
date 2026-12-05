@@ -338,7 +338,7 @@ func openShortcutsSettingsPage(t *testing.T, tt *ui.Tester) {
 	if countLabel == "" {
 		t.Fatalf("找不到快捷键数量: %v", tt.Texts())
 	}
-	if err := settingsClick(t, tt, countLabel); err != nil {
+	if err := settingsClick(t, tt, "全部快捷键 "+countLabel); err != nil {
 		t.Fatalf("click %q failed: %v", countLabel, err)
 	}
 	waitFor(t, tt, func() bool { return hasText(tt, "关闭快捷键") && hasText(tt, "全部恢复默认") })
@@ -428,7 +428,7 @@ func TestSettingsExtra_ShortcutsCustomizeAndReset(t *testing.T) {
 		id, _, ok := matchShortcut(ui.Cmd|ui.Alt, ui.KeyD)
 		return ok && id == "toggle-diff"
 	})
-	if err := settingsClick(t, tt, "全部恢复默认"); err != nil {
+	if err := tt.Click("全部恢复默认"); err != nil {
 		t.Fatalf("click reset all failed: %v", err)
 	}
 	waitFor(t, tt, func() bool { return hasText(tt, "全部恢复默认快捷键？") })

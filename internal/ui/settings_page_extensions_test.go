@@ -261,6 +261,7 @@ func TestExtensionsTab_SearchJumpAutoSwitches(t *testing.T) {
 	st.jumpToItemID = "row-mcp-fold-tools"
 	st.highlightItemID = ""
 	st.mu.Unlock()
+	st.publish(settingsDomainShell, settingsDomainPage)
 	tt.Frame()
 	if st.extensionsTab != extensionsTabMCP || !hasText(tt, "折叠大量工具") {
 		t.Fatalf("jumpToItemID 未在渲染前切到 MCP 段: tab=%v", st.extensionsTab)
@@ -271,6 +272,7 @@ func TestExtensionsTab_SearchJumpAutoSwitches(t *testing.T) {
 	st.jumpToItemID = ""
 	st.highlightItemID = "row-nowledge-working-memory-budget"
 	st.mu.Unlock()
+	st.publish(settingsDomainShell, settingsDomainPage)
 	tt.Frame()
 	if st.extensionsTab != extensionsTabMemory || !hasText(tt, "Working Memory 字数上限") {
 		t.Fatalf("highlightItemID 未在渲染前切到记忆段: tab=%v", st.extensionsTab)
@@ -350,6 +352,7 @@ func TestExtensionsTab_LegacyDeepLinks(t *testing.T) {
 }
 
 func TestSettingsExtensionsScopeFilter(t *testing.T) {
+	setAppReduceMotion(t, true)
 	home := testenv.TempHome(t)
 	dataDir := settingsTestDir(t)
 	dirA := t.TempDir()
@@ -417,7 +420,7 @@ func TestSettingsExtensionsScopeFilter(t *testing.T) {
 	}
 
 	// 选「仅全局」后，只剩全局分组。
-	if err := tt.Click("全部范围"); err != nil {
+	if err := tt.Click("按范围筛选"); err != nil {
 		t.Fatalf("打开范围筛选下拉框失败: %v", err)
 	}
 	tt.Frame()
@@ -435,7 +438,7 @@ func TestSettingsExtensionsScopeFilter(t *testing.T) {
 	}
 
 	// 切回「全部范围」并在扩展页关闭 B 项目的技能：写入 B 的目录，不影响 A。
-	if err := tt.Click("仅全局"); err != nil {
+	if err := tt.Click("按范围筛选"); err != nil {
 		t.Fatalf("打开范围筛选下拉框失败: %v", err)
 	}
 	tt.Frame()
@@ -463,7 +466,7 @@ func TestSettingsExtensionsScopeFilter(t *testing.T) {
 			hasText(tt, "proj-b-mcp") &&
 			hasText(tt, "mcode · 项目 · ProjectB")
 	})
-	if err := tt.Click("全部范围"); err != nil {
+	if err := tt.Click("按范围筛选"); err != nil {
 		t.Fatalf("打开 MCP 范围筛选失败: %v", err)
 	}
 	tt.Frame()
@@ -476,7 +479,7 @@ func TestSettingsExtensionsScopeFilter(t *testing.T) {
 	}
 
 	// 切到记忆页签并切回「全部范围」，验证范围筛选与项目记忆空间数量标题。
-	if err := tt.Click("仅全局"); err != nil {
+	if err := tt.Click("按范围筛选"); err != nil {
 		t.Fatalf("打开 MCP 范围筛选失败: %v", err)
 	}
 	tt.Frame()
@@ -490,7 +493,7 @@ func TestSettingsExtensionsScopeFilter(t *testing.T) {
 	waitFor(t, tt, func() bool {
 		return hasText(tt, "全局记忆设置") && hasText(tt, "项目记忆空间 (3)")
 	})
-	if err := tt.Click("全部范围"); err != nil {
+	if err := tt.Click("按范围筛选"); err != nil {
 		t.Fatalf("打开记忆范围筛选失败: %v", err)
 	}
 	tt.Frame()
@@ -687,6 +690,7 @@ func TestProjectSkillsJumpToExtensions(t *testing.T) {
 }
 
 func TestExtensionsAllScopeHidesEmptyProjects(t *testing.T) {
+	setAppReduceMotion(t, true)
 	home := testenv.TempHome(t)
 	dataDir := settingsTestDir(t)
 	dirSkill := t.TempDir()

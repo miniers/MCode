@@ -108,10 +108,6 @@ func themeDisplayName(a config.AppearanceConfig, id string) string {
 
 func (themeControl) reset(cfg *config.Config) { cfg.Appearance.Theme = config.ThemeSystem }
 
-// appearanceThemeApplied 记录最近一次同步到运行时主题源的值：主题控件与整页重置都只改配置，
-// 页面渲染时发现配置里的主题变了就立刻应用，避免要重启才生效。
-var appearanceThemeApplied string
-
 // appearanceThemeKey 计算配置对应的运行时主题源与去重键。
 func appearanceThemeKey(appearance config.AppearanceConfig) (source, key string) {
 	source = appearance.Theme
@@ -132,18 +128,19 @@ func appearanceThemeKey(appearance config.AppearanceConfig) (source, key string)
 	return source, source + string(content)
 }
 
-// syncAppearanceTheme 把配置里的主题同步到运行时主题源；值没变就不重复设置。
+// syncAppearanceTheme 仅在当前设置实例的主题键变化时同步运行时主题。
 func syncAppearanceTheme(st *SettingsState) {
 	st.cfgMu.Lock()
 	appearance := st.cfg.Appearance
 	source, key := appearanceThemeKey(appearance)
-	if key == appearanceThemeApplied {
+	if key == st.appliedThemeKey {
 		st.cfgMu.Unlock()
 		return
 	}
-	appearanceThemeApplied = key
+	st.appliedThemeKey = key
 	st.cfgMu.Unlock()
-	setActiveTheme(appearance)
+	// 动效设置在加载或保存配置时发布。同步主题时保留当前动效设置。
+	setActiveThemeWithMotion(appearance, false)
 	applyThemeSource(mygo.ThemeSource(source))
 }
 

@@ -1,7 +1,9 @@
 package mcodeui
 
 import (
+	"bytes"
 	"fmt"
+	"image"
 	"math"
 	"testing"
 	"time"
@@ -202,47 +204,36 @@ func TestUnfoldMotionSidebarDormantProjects(t *testing.T) {
 	})
 	settleSidebarUnfoldMotion(tt)
 
-	toggleRect, ok := tt.Find("更多项目 (8)")
-	if !ok {
-		t.Fatalf("找不到「更多项目 (8)」: %q", tt.Texts())
-	}
-	baseY := toggleRect.Y + toggleRect.H
-
-	measureBodyHeight := func() float32 {
-		var maxBottom float32
-		for i := 1; i <= 8; i++ {
-			label := fmt.Sprintf("收起项目 陈旧项目%d", i)
-			if r, found := tt.Find(label); found && r.H > 0 {
-				if b := r.Y + r.H - baseY; b > maxBottom {
-					maxBottom = b
-				}
-			}
-		}
-		for _, label := range []string{"已休眠会话（2）", "打开会话 旧会话8b"} {
-			if r, found := tt.Find(label); found && r.H > 0 {
-				if b := r.Y + r.H - baseY; b > maxBottom {
-					maxBottom = b
-				}
-			}
-		}
-		return maxBottom
-	}
-
+	before := tt.Image()
 	if err := tt.Click("更多项目 (8)"); err != nil {
 		t.Fatalf("点击「更多项目 (8)」失败: %v", err)
 	}
-	tt.Frame()
-	tt.Frame()
-	startH := measureBodyHeight()
+	start := tt.Image()
 
-	tt.Advance(motionUnfold / 2)
 	tt.Frame()
-	midH := measureBodyHeight()
+	middle := tt.Image()
 
 	settleSidebarUnfoldMotion(tt)
-	endH := measureBodyHeight()
-
-	assertUnfoldProgressBetween(t, "更多项目组", startH, midH, endH, tt)
+	end := tt.Image()
+	// Find reports the full layout box even when Collapse clips part of it.
+	countVisible := func(frame *image.RGBA) int {
+		visible := 0
+		for i := 1; i <= 8; i++ {
+			if r, ok := tt.Find(fmt.Sprintf("陈旧项目%d", i)); ok {
+				bounds := image.Rect(int(r.X), int(r.Y), int(r.X+r.W), int(r.Y+r.H)).Intersect(frame.Bounds())
+				for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+					a, b := frame.PixOffset(bounds.Min.X, y), before.PixOffset(bounds.Min.X, y)
+					n := 4 * bounds.Dx()
+					if !bytes.Equal(frame.Pix[a:a+n], before.Pix[b:b+n]) {
+						visible++
+						break
+					}
+				}
+			}
+		}
+		return visible
+	}
+	assertUnfoldProgressBetween(t, "更多项目组", float32(countVisible(start)), float32(countVisible(middle)), float32(countVisible(end)), tt)
 }
 
 func TestUnfoldMotionSidebarQuickChats(t *testing.T) {
@@ -527,16 +518,16 @@ func TestUnfoldMotionSidebarPagination(t *testing.T) {
 	if err := tt.Click("加载更多"); err != nil {
 		t.Fatalf("点击加载更多失败: %v", err)
 	}
-	tt.Frame()
 	if !hasText(tt, "分页会话11") {
 		t.Fatalf("点击加载更多后应新增分页会话: %q", tt.Texts())
 	}
 
-	tt.Advance(DurBase / 2)
-	tt.Frame()
+	tt.Advance(DurBase / 3)
 	midRow, midOk := tt.Find("打开会话 分页会话11")
 	midPending := tt.FrameRequested()
 
+	// Leave the rows so a hover card or marquee cannot keep requesting frames.
+	tt.MoveTo(ui.Point{X: 950, Y: 880})
 	tt.Advance(DurBase + time.Second)
 	tt.Frame()
 	if tt.FrameRequested() {
@@ -546,7 +537,7 @@ func TestUnfoldMotionSidebarPagination(t *testing.T) {
 	if !endOk {
 		t.Fatalf("入场动画结束后找不到分页会话11: %q", tt.Texts())
 	}
-	if !(midOk && midRow.H < endRow.H) && !midPending {
-		t.Fatalf("点击加载更多后新一页在半程应仍在入场中: midOk=%v midH=%v endH=%v framePending=%v", midOk, midRow.H, endRow.H, midPending)
+	if !midOk || midRow.Y >= endRow.Y || !midPending {
+		t.Fatalf("分页末行应随前面的入场行向下移动: midOk=%v midY=%v endY=%v framePending=%v", midOk, midRow.Y, endRow.Y, midPending)
 	}
 }

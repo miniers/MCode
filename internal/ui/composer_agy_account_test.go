@@ -91,7 +91,7 @@ func TestComposerAgyAccountPopoverListsAutoAndAccounts(t *testing.T) {
 	if hasText(tt, "个人账号") || hasText(tt, "工作账号") {
 		t.Fatalf("自动模式额度条不应显示账号名，texts=%q", tt.Texts())
 	}
-	if !hasText(tt, "18%") {
+	if !hasExactQuotaText(tt, "18%") {
 		t.Fatalf("自动模式额度条应显示当前在用账号读数，texts=%q", tt.Texts())
 	}
 
@@ -102,7 +102,7 @@ func TestComposerAgyAccountPopoverListsAutoAndAccounts(t *testing.T) {
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
 	for _, want := range []string{"自动选号", "个人账号", "工作账号", "18%", "32%"} {
-		if !hasText(tt, want) {
+		if _, ok := tt.Find(want); !ok {
 			t.Fatalf("弹层缺少 %q，texts=%q", want, tt.Texts())
 		}
 	}

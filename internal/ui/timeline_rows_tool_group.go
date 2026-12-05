@@ -469,12 +469,11 @@ func toolGroupHeaderTooltip(summary string, at time.Time) string {
 func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID string, defaultOpen bool) ui.Element {
 	// 展开状态与 buildTimelineItems 的判定保持一致：用户显式设置过就以设置为准，
 	// 否则用默认值（所有组默认折叠，运行中的组靠组头实时耗时与折叠预览显示进度）。
-	s.mu.Lock()
-	explicitOpen, hasExplicit := s.expandedTool[groupID]
-	s.mu.Unlock()
-	open := defaultOpen
-	if hasExplicit {
-		open = explicitOpen
+	open := func() bool {
+		_ = s.timelineSignal().Get()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return toolGroupOpen(s.expandedTool, groupID, defaultOpen)
 	}
 
 	// 关闭“显示思考过程”时，摘要不能再统计思考次数
@@ -488,11 +487,11 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 		}
 		summaryTools = filtered
 	}
-	btnLabel := locale.T("tlExpand")
-	angle := float32(0)
-	if open {
-		btnLabel = locale.T("tlCollapse")
-		angle = 90
+	btnLabel := func() string {
+		if open() {
+			return locale.T("tlCollapse")
+		}
+		return locale.T("tlExpand")
 	}
 	running := toolGroupLive(s, tools, liveID)
 	headerText := toolGroupCategoryNames(countToolGroupCategories(summaryTools))
@@ -528,34 +527,27 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 			Label(btnLabel).
 			Tooltip(toolGroupHeaderTooltip(headerText, groupAt)).
 			OnClick(func() {
-				s.setToolGroupOpen(groupID, !open)
+				s.setToolGroupOpen(groupID, !ui.Untrack(open))
 			})
 		focusRing(header)
 
-		iconAnim := ui.NewAnimated(angle, springSnappy)
-		revealTarget := float32(0)
-		if open {
-			revealTarget = 1
-		}
-		revealAnim := ui.NewAnimated(revealTarget, ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard})
-		ui.Watch(func() bool { return hovered.Get() || open }, func(show, _ bool) {
-			target := float32(0)
-			if show {
-				target = 1
+		iconAnim := motionAnimateTo(func() float32 {
+			if open() {
+				return 90
 			}
-			if reduceMotionPeek() {
-				revealAnim.Jump(target)
-			} else {
-				revealAnim.Set(target)
+			return 0
+		}, motionFast, motionEaseStandard)
+		revealAnim := motionAnimateTo(func() float32 {
+			if hovered.Get() || open() {
+				return 1
 			}
-		})
+			return 0
+		}, motionFast, motionEaseStandard)
 
 		header.Children(func() {
 			if running {
 				// running 成立即保证组内至少有一条消息，首条消息 ID 在同一视图内唯一。
 				renderRunningGlyph("tool-group-run-"+tools[0].ID, 12, ThemeSecondaryText())
-				// 实时耗时每秒走一格，请求下一秒再重绘一行
-				afterNextSecond()
 			}
 			// 摘要已带上“工作中 · / 用时 Xs · ”前缀，耗时不再单独显示一次
 			ui.Text(headerText).Style(style.Dynamic(func() style.Attr {
@@ -585,8 +577,10 @@ func renderToolGroupItem(s *chatState, tools []Message, groupID string, liveID s
 			}
 		})
 		// 运行中且折叠时，组头下方给最近几条工具行做只读预览；组跑完或展开后不再渲染。
-		if running && !open {
-			renderToolGroupPreview(s, tools, groupID)
+		if running {
+			ui.Show(func() bool { return !open() }, func() {
+				renderToolGroupPreview(s, tools, groupID)
+			})
 		}
 	})
 }

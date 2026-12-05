@@ -18,11 +18,15 @@ type workspaceState struct {
 
 // 表单绑定只能由 UI 线程修改，后台结果在下一次构建前应用。
 func (s *chatState) updateWorkspace(fn func()) {
+	s.queueWorkspaceUpdate(fn)
+	s.invalidateKanban()
+}
+
+func (s *chatState) queueWorkspaceUpdate(fn func()) {
 	ws := getWorkspaceState(s)
 	workspaceMu.Lock()
 	ws.updates = append(ws.updates, fn)
 	workspaceMu.Unlock()
-	s.invalidateKanban()
 }
 
 func (s *chatState) applyWorkspaceUpdates() {

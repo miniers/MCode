@@ -63,6 +63,8 @@ func TestUIReview26NarrowChatHeaderAndComposerBounds(t *testing.T) {
 	s.sidebarWidth = SidebarMinWidth
 	s.threadUsage = ThreadUsage{Turns: map[int]TokenUsage{0: {ContextTokens: 20, ContextWindow: 100}}}
 	s.mu.Unlock()
+	s.publishSidebarLayout()
+	s.publishTimeline()
 	inspectorSelect(s, sidePaneFileID, false)
 	waitFor(t, tt, func() bool {
 		_, hasInspectorTab := tt.Find("文件")

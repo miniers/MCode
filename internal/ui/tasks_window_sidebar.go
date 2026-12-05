@@ -40,7 +40,7 @@ func tasksAttentionCount(board KanbanBoard) int {
 
 func renderTasksWindowSidebar(s *chatState, ks *kanbanState, p kanbanModalBodyProps) {
 	c := ui.Current()
-	if s != nil {
+	if s != nil && s.uiContext() == nil {
 		s.bindUIContext(c)
 	}
 	winSize := c.Size()

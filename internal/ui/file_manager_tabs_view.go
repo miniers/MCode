@@ -261,16 +261,19 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 	if st != nil {
 		tabsRevSig = st.tabsRevSignal()
 	}
-	readSnap := func() fileManagerPanelSnapshot {
-		if tabsRevSig != nil {
-			tabsRevSig.Get()
-		}
+	peekSnap := func() fileManagerPanelSnapshot {
 		if st == nil {
 			return snap
 		}
 		fileManagerMu.Lock()
 		defer fileManagerMu.Unlock()
 		return fileManagerSnapshotLocked(st)
+	}
+	readSnap := func() fileManagerPanelSnapshot {
+		if tabsRevSig != nil {
+			tabsRevSig.Get()
+		}
+		return peekSnap()
 	}
 	if st != nil && st.tabsScroll == nil {
 		st.tabsScroll = ui.NewScrollState()
@@ -289,9 +292,34 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 			)
 		})).
 		Children(func() {
-			renderFileManagerNavToggle(s, narrow, navOpen)
+			if narrow {
+				renderFileManagerNavToggle(s, true, navOpen)
+			} else {
+				ui.Dynamic(func() {
+					curNavOpen := navOpen
+					if tabsRevSig != nil {
+						tabsRevSig.Get()
+					}
+					if st != nil {
+						fileManagerMu.Lock()
+						curNavOpen = st.treeNavOpen
+						fileManagerMu.Unlock()
+					}
+					renderFileManagerNavToggle(s, false, curNavOpen)
+				})
+			}
 
-			var wrappers []ui.Element
+			wrapperByPath := make(map[string]ui.Element)
+			currentWrappers := func() []ui.Element {
+				curSnap := readSnap()
+				out := make([]ui.Element, 0, len(curSnap.tabs))
+				for _, tab := range curSnap.tabs {
+					if w, ok := wrapperByPath[tab.path]; ok && w.Valid() {
+						out = append(out, w)
+					}
+				}
+				return out
+			}
 			dragOverIdx := -1
 			dragFromIdx := -1
 			var tabsScroll ui.Element
@@ -301,7 +329,8 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 				tabsScroll.TrackScroll(st.tabsScroll)
 			}
 			handleTabDrop := func(payload fileManagerTabDragPayload, at ui.Point) {
-				if payload.owner != s || len(wrappers) == 0 {
+				ws := currentWrappers()
+				if payload.owner != s || len(ws) == 0 {
 					return
 				}
 				curSnap := readSnap()
@@ -315,7 +344,7 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 				if fromIdx < 0 {
 					return
 				}
-				insertIdx := fileManagerTabInsertIndex(wrappers, at.X)
+				insertIdx := fileManagerTabInsertIndex(ws, at.X)
 				toIdx := insertIdx
 				if insertIdx > fromIdx {
 					toIdx = insertIdx - 1
@@ -331,8 +360,9 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 					}
 				}
 			}).OnDrop(handleTabDrop).DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if dragOverIdx >= 0 && dragFromIdx >= 0 && dragOverIdx != dragFromIdx && dragOverIdx != dragFromIdx+1 && len(wrappers) > 0 {
-					lineX := fileManagerTabInsertLineX(wrappers, dragOverIdx, r)
+				ws := currentWrappers()
+				if dragOverIdx >= 0 && dragFromIdx >= 0 && dragOverIdx != dragFromIdx && dragOverIdx != dragFromIdx+1 && len(ws) > 0 {
+					lineX := fileManagerTabInsertLineX(ws, dragOverIdx, r)
 					y := r.Y + Space0
 					h := max(r.H-Space0*2, 0)
 					p.Fill(ui.Rect{X: lineX - fileManagerTabInsertLineW/2, Y: y, W: fileManagerTabInsertLineW, H: h}, ThemeAccent(), fileManagerTabInsertLineW/2)
@@ -340,49 +370,60 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 			})
 
 			tabsScroll.Children(func() {
-				ui.Dynamic(func() {
-					curSnap := readSnap()
-					wrappers = make([]ui.Element, 0, len(curSnap.tabs))
-					ui.Row().Key("file-manager-tabs").
-						Style(style.Gap(Space0), style.Align(style.Center)).
-						Children(func() {
-							for i, tab := range curSnap.tabs {
-								idx := i
-								t := tab
-								w := renderFileManagerTabItem(s, curSnap, t)
-								w.OnDragOver(func(payload fileManagerTabDragPayload, over bool) {
-									if payload.owner != s {
-										return
+				ui.Row().Key("file-manager-tabs").
+					Style(style.Gap(Space0), style.Align(style.Center)).
+					Children(func() {
+						ui.For(func() []fileManagerTabSnapshot {
+							return readSnap().tabs
+						}, func(t fileManagerTabSnapshot) string {
+							return t.path
+						}, func(t fileManagerTabSnapshot) {
+							curSnap := peekSnap()
+							w := renderFileManagerTabItem(s, curSnap, t)
+							wrapperByPath[t.path] = w
+							ui.OnCleanup(func() {
+								if wrapperByPath[t.path] == w {
+									delete(wrapperByPath, t.path)
+								}
+							})
+							w.OnDragOver(func(payload fileManagerTabDragPayload, over bool) {
+								if payload.owner != s {
+									return
+								}
+								snapNow := readSnap()
+								idx := -1
+								from := -1
+								for j, other := range snapNow.tabs {
+									if other.path == t.path {
+										idx = j
 									}
-									if !over {
-										if dragOverIdx == idx {
-											dragOverIdx, dragFromIdx = -1, -1
-											tabsScroll.Repaint()
-										}
-										return
+									if other.path == payload.path {
+										from = j
 									}
-									from := -1
-									for j, other := range curSnap.tabs {
-										if other.path == payload.path {
-											from = j
-											break
-										}
+								}
+								if idx < 0 {
+									return
+								}
+								if !over {
+									if dragOverIdx == idx {
+										dragOverIdx, dragFromIdx = -1, -1
+										tabsScroll.Repaint()
 									}
-									if from >= 0 {
-										nextInsert := idx
-										if from < idx {
-											nextInsert = idx + 1
-										}
-										if dragOverIdx != nextInsert || dragFromIdx != from {
-											dragOverIdx, dragFromIdx = nextInsert, from
-											tabsScroll.Repaint()
-										}
+									return
+								}
+								if from >= 0 {
+									nextInsert := idx
+									if from < idx {
+										nextInsert = idx + 1
 									}
-								}).OnDrop(handleTabDrop)
-								wrappers = append(wrappers, w)
-							}
+									if dragOverIdx != nextInsert || dragFromIdx != from {
+										dragOverIdx, dragFromIdx = nextInsert, from
+										tabsScroll.Repaint()
+									}
+								}
+							}).OnDrop(handleTabDrop)
 						})
-				})
+					})
 			})
 
 			ui.Dynamic(func() {
@@ -582,53 +623,77 @@ func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab f
 	if tab.temporary {
 		tooltip += locale.T("sideFilePreviewPinHint")
 	}
-	active := snap.active == tab.path
-	inOtherPane := snap.splitAnchor != "" && !active &&
-		(tab.path == snap.splitAnchor || tab.path == snap.splitSide)
+	st := getFileManagerState(s)
+	var tabsRevSig *ui.Signal[uint64]
+	if st != nil {
+		tabsRevSig = st.tabsRevSignal()
+	}
+	readSnap := func() fileManagerPanelSnapshot {
+		if st == nil {
+			return snap
+		}
+		if tabsRevSig != nil {
+			tabsRevSig.Get()
+		}
+		fileManagerMu.Lock()
+		defer fileManagerMu.Unlock()
+		if len(st.tabs) == 0 && len(snap.tabs) == 0 && snap.active != "" {
+			return snap
+		}
+		return fileManagerSnapshotLocked(st)
+	}
+	isActive := func() bool {
+		return readSnap().active == tab.path
+	}
+	isInOtherPane := func() bool {
+		cur := readSnap()
+		return cur.splitAnchor != "" && cur.active != tab.path &&
+			(tab.path == cur.splitAnchor || tab.path == cur.splitSide)
+	}
 
 	// 关闭 ×：当前 tab 一直显示，其他 tab 只在悬停时显示；
 	// 隐藏时仍然占位（Invisible），避免悬停时 tab 宽度跳动。
 	dragging := ui.NewSignal(false)
 	hovered := ui.NewSignal(false)
-	wrapper := ui.Row().Key("file-manager-tab-wrapper-" + tab.path).
-		Style(style.Dynamic(func() style.Attr {
+	wrapper := ui.Row().Key("file-manager-tab-wrapper-"+tab.path).
+		Style(fileManagerTabMoveTransition(), style.Dynamic(func() style.Attr {
 			stWrap := style.NoShrink(true)
 			if dragging.Get() {
 				stWrap = style.Of(stWrap, style.Opacity(fileManagerTabDragOpacity))
 			}
-			if inOtherPane {
+			if isInOtherPane() {
 				stWrap = style.Of(stWrap, style.Background(ThemeHover()))
 				stWrap = style.Of(stWrap, style.Radius(RadiusSM))
 			}
-			return style.Of(stWrap, fileManagerTabMoveTransition())
+			return stWrap
 		})).
-		Drag(fileManagerTabDragPayload{owner: s, path: tab.path}).
-		OnDragging(dragging.Set).
 		OnHover(hovered.Set)
 	wrapper.Children(func() {
-		showClose := func() bool { return active || hovered.Get() }
+		showClose := func() bool { return isActive() || hovered.Get() }
 		closeClicked := false
 		btn := TabButton(TabButtonProps{
-			Key: "file-manager-tab-" + tab.path, Label: name, Tooltip: tooltip, Active: func() bool { return active },
+			Key: "file-manager-tab-" + tab.path, Label: name, Tooltip: tooltip, Active: isActive,
 		}, func() {
 			ui.Row().Key("file-manager-tab-inner-"+tab.path).
 				Style(style.Gap(Space0), style.Align(style.Center)).
 				Children(func() {
-					color := ThemeSecondaryText()
-					if active {
-						color = ThemePrimaryText()
-					}
-					if tab.temporary {
-						color = color.Alpha(0.75)
-					}
 					ui.Text(name).
-						Style(
-							style.FontSize(uiFont(TypeFootnote)),
-							style.MaxLines(1),
-							style.MaxWidth(fileManagerTabMaxWidth),
-							style.TextColor(color),
-							style.Italic(tab.temporary),
-						)
+						Style(style.Dynamic(func() style.Attr {
+							color := ThemeSecondaryText()
+							if isActive() {
+								color = ThemePrimaryText()
+							}
+							if tab.temporary {
+								color = color.Alpha(0.75)
+							}
+							return style.Of(
+								style.FontSize(uiFont(TypeFootnote)),
+								style.MaxLines(1),
+								style.MaxWidth(fileManagerTabMaxWidth),
+								style.TextColor(color),
+								style.Italic(tab.temporary),
+							)
+						}))
 					if tab.dirty {
 						ui.Box().Key("file-manager-tab-dirty-"+tab.path).
 							Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(ThemeSecondaryText()), style.NoShrink(true)).
@@ -668,7 +733,23 @@ func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab f
 					})
 				})
 		})
-		btn.ContextMenu(fileManagerTabMenu(s, snap, tab))
+		btn.Drag(fileManagerTabDragPayload{owner: s, path: tab.path}).
+			OnDragging(dragging.Set).
+			ContextMenu(func(m *ui.Menu) {
+				curSnap := snap
+				if st != nil {
+					fileManagerMu.Lock()
+					if !(len(st.tabs) == 0 && len(snap.tabs) == 0 && snap.active != "") {
+						curSnap = fileManagerSnapshotLocked(st)
+					}
+					fileManagerMu.Unlock()
+				}
+				curTab := tab
+				if latest, ok := curSnap.tabByPath(tab.path); ok {
+					curTab = latest
+				}
+				fileManagerTabMenu(s, curSnap, curTab)(m)
+			})
 		btn.OnPointer(func(ev ui.PointerEvent) {
 			if ev.Kind == ui.PointerRelease && ev.Button == 0 && !closeClicked {
 				if ev.Clicks >= 2 {
@@ -788,6 +869,35 @@ func renderFileManagerPanes(s *chatState, snap fileManagerPanelSnapshot, splitVi
 			fileManagerMu.Unlock()
 		}
 
+		clearPreviewFocus := func(prefix string) {
+			if st == nil {
+				return
+			}
+			fileManagerMu.Lock()
+			if st.previewFocusPrefix == prefix {
+				st.previewFocusPath = ""
+				st.previewFocusPrefix = ""
+			}
+			fileManagerMu.Unlock()
+		}
+
+		watchPaneFocus := func(pane ui.Element, tab fileManagerTabSnapshot, prefix string) {
+			ui.Watch(pane.FocusWithin, func(on, _ bool) {
+				if on {
+					curTab := tab
+					if latest, ok := peekSnap().tabByPath(tab.path); ok {
+						curTab = latest
+					}
+					setPreviewFocus(curTab, prefix)
+					return
+				}
+				clearPreviewFocus(prefix)
+			})
+			ui.OnCleanup(func() {
+				clearPreviewFocus(prefix)
+			})
+		}
+
 		if !lk.splitVisible {
 			tab, ok := curSnap.activeTab()
 			if !ok {
@@ -795,11 +905,7 @@ func renderFileManagerPanes(s *chatState, snap fileManagerPanelSnapshot, splitVi
 				return
 			}
 			pane0 := renderFileManagerPane(s, curSnap, tab, 0, false, readSnap)
-			pane0.OnFocus(func(on bool) {
-				if on {
-					setPreviewFocus(tab, "file-manager-pane-0-")
-				}
-			})
+			watchPaneFocus(pane0, tab, "file-manager-pane-0-")
 			return
 		}
 
@@ -820,11 +926,7 @@ func renderFileManagerPanes(s *chatState, snap fileManagerPanelSnapshot, splitVi
 			Style(style.Grow(1), style.Width(style.Fill)).
 			Children(func() {
 				pane0 := renderFileManagerPane(s, curSnap, anchor, 0, true, readSnap)
-				pane0.OnFocus(func(on bool) {
-					if on {
-						setPreviewFocus(anchor, "file-manager-pane-0-")
-					}
-				})
+				watchPaneFocus(pane0, anchor, "file-manager-pane-0-")
 
 				if lk.splitVertical {
 					ui.Row().Key("file-manager-split-divider").
@@ -835,11 +937,7 @@ func renderFileManagerPanes(s *chatState, snap fileManagerPanelSnapshot, splitVi
 				}
 
 				pane1 := renderFileManagerPane(s, curSnap, pane1Tab, 1, true, readSnap)
-				pane1.OnFocus(func(on bool) {
-					if on {
-						setPreviewFocus(pane1Tab, "file-manager-pane-1-")
-					}
-				})
+				watchPaneFocus(pane1, pane1Tab, "file-manager-pane-1-")
 			})
 	})
 }
@@ -886,7 +984,7 @@ func renderFileManagerPane(s *chatState, snap fileManagerPanelSnapshot, tab file
 	} else {
 		stPane = style.Of(stPane, style.Height(style.Fill))
 	}
-	pane := ui.Column().Key(prefix + "pane").Style(stPane)
+	pane := ui.Column().Key(prefix + "pane").Style(stPane).Focusable().FocusRing(false)
 	if split {
 		pane.ObserveInput(func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputPointerDown {
@@ -938,6 +1036,22 @@ func renderFileManagerPane(s *chatState, snap fileManagerPanelSnapshot, tab file
 		scroll.Children(func() {
 			renderFileManagerFileBody(s, tab, prefix)
 		})
+		if st := getFileManagerState(s); st != nil {
+			wantFocus := false
+			fileManagerMu.Lock()
+			if st.pendingPaneFocus && (!split || tab.path == st.active) {
+				st.pendingPaneFocus = false
+				wantFocus = true
+			}
+			fileManagerMu.Unlock()
+			if wantFocus {
+				if tab.mdPreview && isMarkdownPath(tab.path) && tab.fileErr == "" && tab.kind != "image" && tab.kind != "binary" {
+					scroll.AutoFocus(ui.FocusOptions{PreventScroll: true})
+				} else {
+					pane.AutoFocus(ui.FocusOptions{PreventScroll: true})
+				}
+			}
+		}
 	})
 	return pane
 }

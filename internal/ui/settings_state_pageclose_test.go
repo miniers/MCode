@@ -82,17 +82,15 @@ func TestSettingsState_PageClose(t *testing.T) {
 	getMCPCatalogUIState(st)
 	getSwarmTiersUIState(st)
 	getSwarmUIState(st)
-	getSkillsSearchText(st)
+	getSkillsSearchText(st).Set("技能草稿")
 	getOpenInPageState(st)
 	getQuickRepliesPage(st)
-	skillsDraft := "技能草稿"
 	nowledge := newNowledgeSpacePageState()
 	st.mu.Lock()
 	st.mcpPage = &mcpPageUIState{}
 	st.mcpCatalogPage = &mcpCatalogUIState{}
 	st.swarmTiersPage = &swarmTiersUIState{}
 	st.swarmPage = &swarmPairsUIState{}
-	st.skillsSearch = &skillsDraft
 	st.openInPage = &openInPageState{draftName: "草稿"}
 	st.quickRepliesPage = newQuickRepliesPageState(nil)
 	st.nowledgePage = &nowledge

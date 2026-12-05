@@ -191,15 +191,17 @@ func TestReviewPRSubmit(t *testing.T) {
 				tt := ui.NewTester(func() {
 					s.bindUIContext(ui.Current())
 					renderReviewPRAction(s, dp, "t1")
-				}, 800, 100)
+				}, 800, 160)
 				tt.Frame()
 				if !hasText(tt, "评论") || !hasText(tt, "批准") || !hasText(tt, "要求修改") {
 					t.Fatal("缺少 PR 审阅按钮")
 				}
 				for _, label := range []string{"评论", "批准", "要求修改"} {
-					if err := tt.Click(label); err != nil {
-						t.Fatal(err)
+					button, ok := tt.AccessByRole(ui.RoleButton, label)
+					if !ok || !button.Disabled || button.Offscreen {
+						t.Fatalf("提交期间按钮 %q 应显示且禁用：%+v", label, button)
 					}
+					tt.ClickAt(button.Bounds.Center())
 				}
 				select {
 				case <-calls:
@@ -211,6 +213,7 @@ func TestReviewPRSubmit(t *testing.T) {
 				diffPanelMu.Lock()
 				dp.prNumber = 8
 				diffPanelMu.Unlock()
+				invalidateGitPaneArea(s, "pane")
 				close(release)
 				waitReviewComments(t, func() bool {
 					diffPanelMu.Lock()
@@ -234,6 +237,7 @@ func TestReviewPRSubmit(t *testing.T) {
 				diffPanelMu.Lock()
 				dp.prNumber = 7
 				diffPanelMu.Unlock()
+				invalidateGitPaneArea(s, "pane")
 				tt.Frame()
 				if hasText(tt, "提交失败") != fail {
 					t.Fatal("错误文字显示错误")

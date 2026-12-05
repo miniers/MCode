@@ -114,9 +114,8 @@ func TestChatBodyReceivesFileDrops(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`setComposerFileDragOver(s, chatBody.FileDragOver())`,
-		`if dropped := chatBody.DroppedFiles(); len(dropped) > 0 {`,
-		`s.addAttachmentFiles(dropped)`,
+		"OnFileDragOver(func(over bool) {\n\t\t\t\t\tsetComposerFileDragOver(s, over)",
+		"OnFileDrop(func(files []string) {\n\t\t\t\t\ts.addAttachmentFiles(files)",
 	} {
 		if !strings.Contains(string(chat), want) {
 			t.Errorf("聊天区缺少拖放处理 %q", want)
@@ -126,7 +125,7 @@ func TestChatBodyReceivesFileDrops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, unwanted := range []string{`card.FileDragOver()`, `card.DroppedFiles()`} {
+	for _, unwanted := range []string{`.OnFileDragOver(`, `.OnFileDrop(`} {
 		if strings.Contains(string(composer), unwanted) {
 			t.Errorf("输入卡不应注册拖放 %q", unwanted)
 		}

@@ -116,13 +116,13 @@ func browserServerObserveToolOutput(s *chatState, update ThreadUpdate) {
 	workspace := root + "\x00" + main
 	d := browserServerDiscoveryFor(s)
 	d.mu.Lock()
-	defer d.mu.Unlock()
 	if d.threadID != update.ThreadID || d.workspace != workspace {
 		d.stopLocked()
 		d.threadID, d.workspace = update.ThreadID, workspace
 		d.candidates = make(map[string]*browserServerCandidate)
 	}
 	d.visible = true
+	previousCount := d.newCount
 	for _, m := range update.Messages {
 		if m.Role != "tool" || m.Text == "" {
 			continue
@@ -130,6 +130,11 @@ func browserServerObserveToolOutput(s *chatState, update ThreadUpdate) {
 		for _, origin := range browserServerURLs(m.Text) {
 			d.addLocked(update.ThreadID, workspace, origin, "tool")
 		}
+	}
+	added := d.newCount != previousCount
+	d.mu.Unlock()
+	if added {
+		s.previewInvalidate()
 	}
 }
 func (d *browserServerDiscovery) addLocked(tid, workspace, origin, source string) {

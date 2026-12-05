@@ -240,6 +240,7 @@ func TestComposerOpenArtifactGridAnimationSettles(t *testing.T) {
 	t.Run("normal", func(t *testing.T) {
 		setAppReduceMotion(t, false)
 		s := newChatState(newOpenArtifactComposerClient())
+		t.Cleanup(s.close)
 		tt := composerTester(s)
 
 		tt.Type("/交付物")
@@ -248,13 +249,19 @@ func TestComposerOpenArtifactGridAnimationSettles(t *testing.T) {
 		tt.Frame()
 
 		tt.Key(0, ui.KeyEnter)
-		tt.Frame()
+		start, ok := tt.Find("看板")
+		if !ok {
+			t.Fatalf("进入网格后应显示类型：%v", tt.Texts())
+		}
 		if !tt.FrameRequested() {
 			t.Fatal("进入类型网格滑入动画期间应请求下一帧")
 		}
 
 		tt.Advance(DurFast + DurBase + 50*time.Millisecond)
 		tt.Frame()
+		if end, ok := tt.Find("看板"); !ok || start.X <= end.X {
+			t.Fatalf("类型网格应从右侧滑入：start=%+v end=%+v", start, end)
+		}
 		if tt.FrameRequested() {
 			t.Fatal("滑入动画结束后不应继续请求下一帧")
 		}
@@ -262,6 +269,9 @@ func TestComposerOpenArtifactGridAnimationSettles(t *testing.T) {
 		tt.Key(0, ui.KeyEscape)
 		tt.Advance(DurFast + 50*time.Millisecond)
 		tt.Frame()
+		if _, ok := tt.Find("看板"); ok {
+			t.Fatal("Esc 后应隐藏类型网格")
+		}
 		if tt.FrameRequested() {
 			t.Fatal("Esc 收起网格动画结束后不应继续请求下一帧")
 		}
@@ -270,12 +280,16 @@ func TestComposerOpenArtifactGridAnimationSettles(t *testing.T) {
 	t.Run("reduceMotion", func(t *testing.T) {
 		setAppReduceMotion(t, true)
 		s := newChatState(newOpenArtifactComposerClient())
+		t.Cleanup(s.close)
 		tt := composerTester(s)
 
 		tt.Type("/交付物")
 		waitFor(t, tt, func() bool { return hasText(tt, "/open-artifact") })
 		tt.Key(0, ui.KeyEnter)
 		tt.Frame()
+		if _, ok := tt.Find("看板"); !ok {
+			t.Fatal("开启 reduceMotion 时应立即显示类型网格")
+		}
 		if tt.FrameRequested() {
 			t.Fatal("开启 reduceMotion 时进入类型网格不应请求下一帧")
 		}

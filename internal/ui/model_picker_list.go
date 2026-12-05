@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	modelPickerMiniIconSize float32 = 10
-	modelPickerFastIconSize float32 = 12
+	modelPickerListMaxHeight         = 400
+	modelPickerMiniIconSize  float32 = 10
+	modelPickerFastIconSize  float32 = 12
 )
 
 // modelPickerSideFromTab 把分段 ID 换算成侧别；空串按主导侧处理（与默认分段一致）。
@@ -131,7 +132,7 @@ func renderModelPickerListPageWithProps(p ModelPickerProps, state *ModelPickerSt
 	body.Children(func() {
 		// 搜索框固定在正文顶部：列表滚动时返回按钮与搜索框都不动。
 		ui.Row().Key(p.KeyPrefix+"model-list-search-row").
-			Style(s.Align(s.Center), s.Gap(Space2), s.Padding(Space2, Space3, Space1, Space1), s.Width(s.Fill)).
+			Style(s.Align(s.Center), s.Gap(Space2), s.Padding(Space2, Space3, Space1, Space1), s.Width(s.Fill), s.NoShrink(true)).
 			Children(func() {
 				if !p.ListOnly {
 					renderModelPickerBackButton(p.KeyPrefix, onBack)
@@ -168,15 +169,9 @@ func renderModelPickerListRegion(p ModelPickerProps, state *ModelPickerState, si
 
 func renderModelPickerListRegionWithProps(p ModelPickerProps, state *ModelPickerState, side ModelPickerSide,
 	querySig *ui.Signal[string], propsMemo *ui.Memo[ModelPickerProps]) {
-	c := ui.Current()
-	var list ui.Element
-	if isAppFlyoutServices(c) && p.NativeMenu == nil {
-		list = ui.Column().Key(p.KeyPrefix+"model-list-rows").Style(s.MinWidth(0), s.Width(s.Fill))
-	} else {
-		list = ui.ScrollView().Key(p.KeyPrefix+"model-list-rows").
-			Style(s.MinWidth(0), s.Width(s.Fill), s.MaxHeight(400)).
-			ScrollbarInsets(s.Pad(4, 0, 4, 0))
-	}
+	list := ui.ScrollView().Key(p.KeyPrefix+"model-list-rows").
+		Style(s.MinWidth(0), s.Width(s.Fill), s.MaxHeight(modelPickerListMaxHeight)).
+		ScrollbarInsets(s.Pad(4, 0, 4, 0))
 	list.Children(func() {
 		ui.Dynamic(func() {
 			if state != nil {
@@ -238,18 +233,17 @@ func renderModelPickerListCard(key string, body func()) {
 }
 
 // renderModelPickerCollapsibleCard 渲染列表页可折叠分组卡片：标题行固定在顶部，展开时渲染分隔线与带折叠动效的行体。
-func renderModelPickerCollapsibleCard(keyPrefix, keySuffix, title string, open bool,
+func renderModelPickerCollapsibleCard(keyPrefix, keySuffix, title string, open func() bool,
 	icon, trailing, onToggle, body func()) {
 	renderModelPickerListCard(keyPrefix+"-wrap"+keySuffix, func() {
-		renderModelPickerAgentHeader(keyPrefix+keySuffix, icon, title, !open, trailing, onToggle)
-		if !open {
-			return
-		}
-		ui.Box().Key(keyPrefix+"-divider"+keySuffix).
-			Style(s.Height(Hairline), s.Margin(0, Space3), s.Background(modelPickerDivider), s.Width(s.Fill))
-		ui.Column().Key(keyPrefix+"-body"+keySuffix).
-			Style(s.Gap(Space0), s.Width(s.Fill), motionCollapse()).
-			Children(body)
+		renderModelPickerAgentHeader(keyPrefix+keySuffix, icon, title, open, trailing, onToggle)
+		ui.Show(open, func() {
+			ui.Box().Key(keyPrefix+"-divider"+keySuffix).
+				Style(s.Height(Hairline), s.Margin(0, Space3), s.Background(modelPickerDivider), s.Width(s.Fill))
+			ui.Column().Key(keyPrefix+"-body"+keySuffix).
+				Style(s.Gap(Space0), s.Width(s.Fill), motionCollapse()).
+				Children(body)
+		})
 	})
 }
 
@@ -278,24 +272,24 @@ func renderModelPickerGroupedList(p ModelPickerProps, state *ModelPickerState, s
 				}
 			}
 
-			openCard := ""
+			initialOpen := ""
 			if state != nil && state.openCardSet {
-				openCard = state.openCard
+				initialOpen = state.openCard
 			} else {
-				openCard = modelPickerDefaultOpenCard(providers, pinned, selection)
+				initialOpen = modelPickerDefaultOpenCard(providers, pinned, selection)
 			}
-			toggleCard := func(cardID string, isOpen bool) {
+			// 切换卡片只更新行体和箭头，保留卡片父节点以播放 Exit。
+			openCard := ui.NewSignal(initialOpen)
+			toggleCard := func(cardID string) {
 				if state == nil {
 					return
 				}
-				if isOpen {
-					state.openCard = ""
-				} else {
-					state.openCard = cardID
+				if openCard.Peek() == cardID {
+					cardID = ""
 				}
+				state.openCard = cardID
 				state.openCardSet = true
-				state.bump()
-				modelPickerInvalidate(p)
+				openCard.Set(cardID)
 			}
 
 			renderedAny := false
@@ -311,12 +305,10 @@ func renderModelPickerGroupedList(p ModelPickerProps, state *ModelPickerState, s
 			}
 			if len(pinnedShown) > 0 {
 				renderedAny = true
-				open := openCard == modelPickerPinnedCardID
+				open := func() bool { return searching || openCard.Get() == modelPickerPinnedCardID }
 				var onToggle func()
-				if searching {
-					open = true
-				} else {
-					onToggle = func() { toggleCard(modelPickerPinnedCardID, open) }
+				if !searching {
+					onToggle = func() { toggleCard(modelPickerPinnedCardID) }
 				}
 				renderModelPickerCollapsibleCard(p.KeyPrefix+"pinned-group", "", locale.T("cmpModelPinnedGroup"), open,
 					func() {
@@ -371,13 +363,10 @@ func renderModelPickerGroupedList(p ModelPickerProps, state *ModelPickerState, s
 					continue
 				}
 				renderedAny = true
-				open := openCard == prov.ID
+				open := func() bool { return searching || openCard.Get() == prov.ID }
 				var onToggle func()
-				if searching {
-					// 搜索命中直接铺开，标题行不提供折叠，避免多一步点击。
-					open = true
-				} else {
-					onToggle = func() { toggleCard(prov.ID, open) }
+				if !searching {
+					onToggle = func() { toggleCard(prov.ID) }
 				}
 				renderModelPickerCollapsibleCard(p.KeyPrefix+"agent-group", "-"+prov.ID, modelPickerAgentName(prov), open,
 					func() { renderProviderIcon(prov.ID, IconSM) },
@@ -444,7 +433,7 @@ func renderModelPickerQuotaPercent(quotaUsed func(string) (float64, bool), provi
 }
 
 // renderModelPickerAgentHeader 渲染列表页分组标题：可折叠时为可点击按钮（带悬停底与折叠箭头），不可折叠时为静态容器。
-func renderModelPickerAgentHeader(key string, icon func(), title string, collapsed bool, trailing func(), onToggle func()) {
+func renderModelPickerAgentHeader(key string, icon func(), title string, open func() bool, trailing func(), onToggle func()) {
 	renderContent := func() {
 		ui.Box().Key(key+"-icon-slot").
 			Style(s.Width(IconSM), s.Height(IconSM), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).
@@ -460,15 +449,16 @@ func renderModelPickerAgentHeader(key string, icon func(), title string, collaps
 			trailing()
 		}
 		if onToggle != nil {
-			angle := float32(90)
-			if collapsed {
-				angle = 0
-			}
 			arrowStyle := s.Of(
 				s.Width(modelPickerMiniIconSize), s.Height(modelPickerMiniIconSize), s.TextColor(modelPickerTextSecondary), s.NoShrink(true),
-				s.Rotate(angle), motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Pose: true}, s.Attr{}, s.Attr{}),
+				motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Pose: true}, s.Attr{}, s.Attr{}),
 			)
-			ui.Icon(IconChevronRight()).Key(key + "-arrow").Style(arrowStyle)
+			ui.Icon(IconChevronRight()).Key(key+"-arrow").Style(arrowStyle, s.Dynamic(func() s.Attr {
+				if open() {
+					return s.Rotate(90)
+				}
+				return s.Rotate(0)
+			}))
 		}
 	}
 
@@ -479,9 +469,11 @@ func renderModelPickerAgentHeader(key string, icon func(), title string, collaps
 		return
 	}
 
-	label := locale.T("cmpCollapseGroup", "title", title)
-	if collapsed {
-		label = locale.T("cmpExpandGroup", "title", title)
+	label := func() string {
+		if open() {
+			return locale.T("cmpCollapseGroup", "title", title)
+		}
+		return locale.T("cmpExpandGroup", "title", title)
 	}
 	btn := ui.ButtonBase().Key(key).
 		Label(label).

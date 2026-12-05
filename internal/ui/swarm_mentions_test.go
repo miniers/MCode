@@ -398,7 +398,7 @@ func TestRenderMentionParagraphInline(t *testing.T) {
 	if icon.Y < para.Y || icon.Y+icon.H > para.Y+para.H {
 		t.Fatalf("头像占位不在段落内: 头像 %+v, 段落 %+v", icon, para)
 	}
-	if d := icon.Y - name.Y; d > 0.5 || d < -0.5 {
+	if icon.Y < name.Y-0.5 || icon.Y+icon.H > name.Y+name.H+0.5 {
 		t.Fatalf("头像与名字不在同一行: 头像 %+v, 名字 %+v", icon, name)
 	}
 

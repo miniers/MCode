@@ -120,7 +120,7 @@ func prepareReviewCards(s *chatState, dp *diffPanelState, host ui.Element, tid s
 	base := reviewKey(s, tid, snapshot, "")
 	scope := reviewScope(snapshot.Scope)
 	diffPanelMu.Lock()
-	selected, scrolled := dp.selectedPath, dp.scrolledPath
+	selected := dp.selectedPath
 	readKeys := dp.readKeys
 	reads := make([]bool, len(files))
 	opens := make([]bool, len(files))
@@ -132,30 +132,31 @@ func prepareReviewCards(s *chatState, dp *diffPanelState, host ui.Element, tid s
 		opens[i] = reviewCardOpen(dp, file.Path)
 		touched[i] = scope == "all" && dp.sessionFiles[file.Path]
 	}
-	// 跟随、时间线或恢复的选中文件：滚到它的文件头并展开。
-	if selected != scrolled {
-		dp.scrolledPath = selected
-		for i, file := range files {
-			if file.Path == selected {
-				setReviewCardOpenLocked(dp, file.Path, true)
-				opens[i] = true
-				list.ScrollTo(rowOffset+2*i, style.Start)
-				break
-			}
-		}
-	}
-	// 上一帧可见行加前后预建的余量；正文还在加载时每张卡片很矮，一屏能放下很多张。
-	first, last := list.Visible()
-	visFirst := max(first, rowOffset)
-	visLast := min(last, rowOffset+2*len(files)-1)
-	if visLast < visFirst {
-		dp.cacheLimit = 4
-	} else {
-		dp.cacheLimit = (visLast-visFirst)/2 + 4
-	}
 	diffPanelMu.Unlock()
+	// 跟随、时间线或恢复改变选中文件时，展开并滚动到它。
+	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "pane").Get() }, func(_, _ uint64) {
+		diffPanelMu.Lock()
+		path := dp.selectedPath
+		if path == dp.scrolledPath {
+			diffPanelMu.Unlock()
+			return
+		}
+		dp.scrolledPath = path
+		i := slices.IndexFunc(files, func(file ReviewFile) bool { return file.Path == path })
+		if i >= 0 {
+			setReviewCardOpenLocked(dp, path, true)
+			opens[i] = true
+		}
+		diffPanelMu.Unlock()
+		if i >= 0 {
+			list.ScrollTo(rowOffset+2*i, style.Start)
+		}
+	})
 
 	current := func() int {
+		diffPanelMu.Lock()
+		selected := dp.selectedPath
+		diffPanelMu.Unlock()
 		first, _ := list.Visible()
 		for i, file := range files {
 			if file.Path == selected {
@@ -244,6 +245,23 @@ func prepareReviewCards(s *chatState, dp *diffPanelState, host ui.Element, tid s
 					return op
 				}
 				motionUnfoldBody("review-card-body-"+file.Path, openFn, func() {
+					diffPanelMu.Lock()
+					if dp.mountedBodies == nil {
+						dp.mountedBodies = make(map[reviewDiffKey]int)
+					}
+					key := base
+					key.path = file.Path
+					dp.mountedBodies[key]++
+					diffPanelMu.Unlock()
+					ui.OnCleanup(func() {
+						diffPanelMu.Lock()
+						if dp.mountedBodies[key]--; dp.mountedBodies[key] == 0 {
+							delete(dp.mountedBodies, key)
+						}
+						dp.contentOrder = trimReviewCache(dp, dp.contents, dp.contentOrder)
+						dp.viewOrder = trimReviewCache(dp, dp.views, dp.viewOrder)
+						diffPanelMu.Unlock()
+					})
 					ui.Dynamic(func() {
 						if s != nil {
 							gitPaneAreaSignal(s, "pane").Get()
@@ -338,6 +356,13 @@ func renderReviewCardHead(s *chatState, dp *diffPanelState, tid string, file Rev
 	}
 
 	head := ui.Row().Key("review-card-head-" + file.Path).Label(file.Path).Style(style.Dynamic(headStyle)).OnHover(hoveredSig.Set).Focusable().OnClick(onToggle)
+	head.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 || k.Key != ui.KeyEnter || !head.Focused() {
+			return false
+		}
+		onToggle()
+		return true
+	})
 	menu := func(m *ui.Menu) { reviewFileMenu(m, s, dp, tid, file, g, rh) }
 	head.ContextMenu(menu)
 	renderContent := func() {
@@ -656,7 +681,7 @@ func (g *reviewGit) renderFileAction(s *chatState, dp *diffPanelState, p string,
 				g.st.mu.Lock()
 				g.st.confirmDiscardPath = p
 				g.st.mu.Unlock()
-				invalidateGitPaneArea(s, "pane")
+				invalidateGitPaneAreaFor(g.ps, "changes")
 			},
 		})
 		b.OnFocus(focusedSig.Set)

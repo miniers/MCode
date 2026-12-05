@@ -41,10 +41,12 @@ func TestStewardComposerModelCachesAutoLabel(t *testing.T) {
 	if !hasText(tt, "GPT Test") || secrets.gets.Load() != 1 {
 		t.Fatalf("缓存标签或解析次数不正确: %v, %d", tt.Texts(), secrets.gets.Load())
 	}
-	st.cfg.Orchestration.Steward.Provider = "anthropic"
-	st.save()
+	commitSettingsControl(st, func(cfg *config.Config) {
+		cfg.Orchestration.Steward.Provider = "anthropic"
+	})
 	waitFor(t, tt, func() bool { return hasText(tt, "Opus Test") && secrets.gets.Load() == 2 })
 	st.save()
+	st.publish(settingsDomainCfg)
 	waitFor(t, tt, func() bool { return secrets.gets.Load() == 3 })
 }
 
@@ -84,6 +86,7 @@ func TestStewardModelEmptyLabel(t *testing.T) {
 }
 
 func TestStewardComposerModel(t *testing.T) {
+	setAppReduceMotion(t, true)
 	fake := newStewardFakeClient("")
 	fake.threadID = "steward"
 	s := newChatState(fake)
@@ -122,6 +125,7 @@ func TestStewardComposerModel(t *testing.T) {
 		t.Fatalf("前台模型未保存: %+v", st.cfg.Orchestration.Steward)
 	}
 	s.selectedThreadID = "ordinary"
+	s.publishSelection()
 	tt.Frame()
 	if _, ok := tt.Find("构建"); !ok {
 		t.Fatal("普通会话缺少模式切换")
@@ -131,6 +135,8 @@ func TestStewardComposerModel(t *testing.T) {
 	}
 	s.selectedThreadID = "steward"
 	s.threads = nil
+	s.publishSelection()
+	s.publishCatalog()
 	tt.Frame()
 	if _, ok := tt.Find("选择前台模型"); !ok {
 		t.Fatal("总管会话尚未载入时缺少前台模型胶囊")
@@ -154,8 +160,10 @@ func TestStewardComposerModelLegacySelection(t *testing.T) {
 	if st.cfg.Orchestration.Steward.Provider != "pi" || st.cfg.Orchestration.Steward.Model != "magpie-jp/auto/deepseek-v4.1-flash" {
 		t.Fatal("显示旧来源时不应修改配置")
 	}
-	st.cfg.Orchestration.Steward.Provider = "openai"
-	st.cfg.Orchestration.Steward.Model = "gpt-test"
+	commitSettingsControl(st, func(cfg *config.Config) {
+		cfg.Orchestration.Steward.Provider = "openai"
+		cfg.Orchestration.Steward.Model = "gpt-test"
+	})
 	tt.Frame()
 	if !hasText(tt, "GPT Test") {
 		t.Fatalf("API 模型应显示原值: %v", tt.Texts())
@@ -335,7 +343,9 @@ func TestUIReview12_StewardAutoLabelDiscardsStale(t *testing.T) {
 	tt := ui.NewTester(func() { renderStewardComposerModel(s) }, 1000, 700)
 	<-enteredOld
 
-	st.cfg.Orchestration.Steward.Provider = "anthropic"
+	commitSettingsControl(st, func(cfg *config.Config) {
+		cfg.Orchestration.Steward.Provider = "anthropic"
+	})
 	tt.Frame()
 	waitFor(t, tt, func() bool { return hasText(tt, "Opus Test") })
 

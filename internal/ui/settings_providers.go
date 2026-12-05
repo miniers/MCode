@@ -1016,21 +1016,24 @@ func apiProviderListEntries(st *SettingsState) []providerListEntry {
 	return entries
 }
 
-// providerDraftInput 只把本帧快照交给控件，避免与后台保存协程竞争。
-func providerDraftInput(st *SettingsState, key, label, placeholder string, value string, password bool, set func(string)) {
-	ctl := textFunc(
-		func(*SettingsState) (string, bool) { return value, false },
-		func(_ *SettingsState, v string) {
+// providerDraftInput 从草稿快照初始化控件；清空输入也写回草稿。
+func providerDraftInput(st *SettingsState, key, label, placeholder string, value string, password bool, set func(string), domains ...settingsDomain) {
+	TextField(TextFieldProps{
+		Key:         key + "-input",
+		Label:       locale.T("setCoreEditLabel", "title", label),
+		Placeholder: placeholder,
+		Value:       ui.NewSignal(value),
+		Width:       settingsTextFieldWidth,
+		Password:    password,
+		OnChange: func(v string) {
 			st.mu.Lock()
 			set(v)
 			st.mu.Unlock()
+			if len(domains) > 0 {
+				st.publish(domains...)
+			}
 		},
-		placeholder,
-	).withWidth(settingsTextFieldWidth)
-	if password {
-		ctl = ctl.withSecret()
-	}
-	ctl.render(st, setting{ID: key, Title: label})
+	})
 }
 
 // providerDefaultPlaceholder 用供应商默认值当占位符；没有默认值时说明可以留空。
@@ -1060,7 +1063,7 @@ func providerSheetButtonWithColor(key, label string, disabled bool, textColor st
 	b.Children(func() { ui.Text(label).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(textColor)) })
 }
 
-func providerSheetPrimaryButton(key, label string, disabled bool, action func()) {
+func providerSheetPrimaryButton[D ui.BoolValue](key, label string, disabled D, action func()) {
 	b := ui.ButtonBase().Key(key).Label(label).Disabled(disabled).Style(
 		style.Radius(RadiusSM),
 		style.Padding(Space2, Space4),
@@ -1328,7 +1331,7 @@ func renderAPIProviderSheetFooter(st *SettingsState, kind, id string) {
 					if kind == "custom" {
 						saveCustomEndpoint(st)
 					} else {
-						savePresetProvider(st, state.provider, state.key)
+						savePresetProvider(st, state.provider)
 					}
 				})
 			})
@@ -1372,8 +1375,18 @@ func providerAddSelectedPreset(available []ProviderSetting, selected string) (*P
 	return &p, 0
 }
 
-func renderProviderAddSheetBody(st *SettingsState, cliCandidates []providerListEntry) {
+func renderProviderAddSheetBody(st *SettingsState, cliCandidates func() []providerListEntry) {
 	st.bindUI(ui.Current())
+	if cliCandidates == nil {
+		cliCandidates = func() []providerListEntry { return nil }
+	}
+	ui.Dynamic(func() {
+		st.domainSignal(settingsDomainProviders).Get()
+		renderProviderAddForm(st, cliCandidates)
+	})
+}
+
+func renderProviderAddForm(st *SettingsState, cliCandidates func() []providerListEntry) {
 	st.mu.Lock()
 	kind := st.presets.addType
 	selected := st.presets.addPresetID
@@ -1437,7 +1450,7 @@ func renderProviderAddSheetBody(st *SettingsState, cliCandidates []providerListE
 
 		switch kind {
 		case 0:
-			for _, entry := range cliCandidates {
+			for _, entry := range cliCandidates() {
 				if entry.Enabled {
 					continue
 				}
@@ -1509,59 +1522,57 @@ func renderProviderAddSheetBody(st *SettingsState, cliCandidates []providerListE
 			} else if chosen, _ := providerAddSelectedPreset(available, selected); chosen != nil {
 				renderSettingsDivider("div-provider-add-apikey")
 				renderSettingRow("row-provider-add-apikey", locale.T("setExtAPIKey"), func() {
-					providerDraftInput(st, "provider-add-preset-key", locale.T("setExtPresetAPIKey"), "API Key", presetKey, true, func(v string) { st.presets.apiKeyDraft = v })
+					providerDraftInput(st, "provider-add-preset-key", locale.T("setExtPresetAPIKey"), "API Key", presetKey, true, func(v string) {
+						st.presets.apiKeyDraft = v
+					}, settingsDomainSave)
 				})
 			}
 		}
 
-		ui.Dynamic(func() {
-			st.domainSignal(settingsDomainProviders).Get()
-			st.mu.Lock()
-			curKind := st.presets.addType
-			curPresets := append([]ProviderSetting(nil), st.presets.items...)
-			curAvailable := providerAddAvailablePresets(curPresets)
-			curCustom := curKind == 2 || (curKind == 1 && len(curAvailable) == 0)
-			curErr := st.endpoints.editErr
-			if curKind == 1 && !curCustom {
-				curErr = st.presets.saveErr
-			}
-			st.mu.Unlock()
-			if curErr != "" {
-				renderSettingsDivider("div-provider-add-err")
-				ui.Row().Key("row-provider-add-err").
-					Style(style.Padding(settingsRowPadY, settingsRowPadX)).
-					Children(func() {
-						ui.Text(curErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
-					})
-			}
-		})
+		st.mu.Lock()
+		errText := st.endpoints.editErr
+		if kind == 1 && !customMode {
+			errText = st.presets.saveErr
+		}
+		st.mu.Unlock()
+		if errText != "" {
+			renderSettingsDivider("div-provider-add-err")
+			ui.Row().Key("row-provider-add-err").
+				Style(style.Padding(settingsRowPadY, settingsRowPadX)).
+				Children(func() {
+					ui.Text(errText).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+				})
+		}
 	})
 }
 
 func renderProviderAddSheetFooter(st *SettingsState) {
 	st.bindUI(ui.Current())
-	st.mu.Lock()
-	kind := st.presets.addType
-	selected := st.presets.addPresetID
-	presets := append([]ProviderSetting(nil), st.presets.items...)
-	presetKey := st.presets.apiKeyDraft
-	available := providerAddAvailablePresets(presets)
-	customMode := kind == 2 || (kind == 1 && len(available) == 0)
-	busy := st.endpoints.saving
-	if kind == 1 && !customMode {
-		busy = st.presets.saving
-	}
-	st.mu.Unlock()
+	ui.Dynamic(func() {
+		st.domainSignal(settingsDomainProviders).Get()
+		st.mu.Lock()
+		kind := st.presets.addType
+		chosen, _ := providerAddSelectedPreset(providerAddAvailablePresets(st.presets.items), st.presets.addPresetID)
+		endpointBusy, presetBusy := st.endpoints.saving, st.presets.saving
+		st.mu.Unlock()
 
-	ui.Box().Key("provider-add-footer-spacer").Style(style.Grow(1))
-	if customMode {
-		providerSheetPrimaryButton("provider-add-custom-save", locale.T("commonAdd"), busy, func() { saveCustomEndpoint(st) })
-		return
-	}
-	if chosen, _ := providerAddSelectedPreset(available, selected); chosen != nil {
+		if kind == 0 {
+			return
+		}
+		ui.Box().Key("provider-add-footer-spacer").Style(style.Grow(1))
+		if kind == 2 || chosen == nil {
+			providerSheetPrimaryButton("provider-add-custom-save", locale.T("commonAdd"), endpointBusy, func() { saveCustomEndpoint(st) })
+			return
+		}
 		p := *chosen
-		providerSheetPrimaryButton("provider-add-preset-save", locale.T("commonAdd"), busy || strings.TrimSpace(presetKey) == "", func() { p.Enabled = true; savePresetProvider(st, p, presetKey) })
-	}
+		p.Enabled = true
+		providerSheetPrimaryButton("provider-add-preset-save", locale.T("commonAdd"), func() bool {
+			st.domainSignal(settingsDomainSave).Get()
+			st.mu.Lock()
+			defer st.mu.Unlock()
+			return presetBusy || strings.TrimSpace(st.presets.apiKeyDraft) == ""
+		}, func() { savePresetProvider(st, p) })
+	})
 }
 
 // presetProvidersState 维护「API 供应商」预设区域的交互状态。
@@ -1624,8 +1635,8 @@ func loadPresetProviders(st *SettingsState) {
 }
 
 // savePresetProvider 异步保存预设供应商的 BaseURL、模型与可选的新 API Key；
-// BaseURL 与模型取表单草稿（留空表示用默认），apiKey 为空表示保留已保存的 Key。
-func savePresetProvider(st *SettingsState, s ProviderSetting, apiKey string) {
+// 地址、模型与密钥在点击保存时读取草稿；密钥留空时保留已保存的值。
+func savePresetProvider(st *SettingsState, s ProviderSetting) {
 	client := st.customEndpointsClient()
 	if client == nil {
 		return
@@ -1637,7 +1648,7 @@ func savePresetProvider(st *SettingsState, s ProviderSetting, apiKey string) {
 	}
 	s.BaseURL = strings.TrimSpace(st.presets.baseURLDraft)
 	s.Model = strings.TrimSpace(st.presets.modelDraft)
-	apiKey = strings.TrimSpace(apiKey)
+	apiKey := strings.TrimSpace(st.presets.apiKeyDraft)
 	st.presets.saving = true
 	st.presets.saveErr = ""
 	st.mu.Unlock()

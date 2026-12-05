@@ -120,8 +120,12 @@ func markCopyFeedback(s *chatState, key string) {
 			delete(copyFeedbackAt, key)
 		}
 		copyFeedbackMu.Unlock()
-		s.publishTimeline()
-		s.invalidate()
+		if c := s.uiContext(); c != nil {
+			c.Post(func() {
+				s.publishTimeline()
+				s.invalidate()
+			})
+		}
 	})
 }
 

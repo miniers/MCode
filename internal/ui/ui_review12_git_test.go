@@ -46,11 +46,12 @@ func TestUIReview12ReviewDetailShowsUndo(t *testing.T) {
 	}
 	s.client = client
 	t.Cleanup(func() { gitDiffStates.Delete(ps) })
-	base.SetReviewSnapshot("git-test", "uncommitted", "", "", ReviewSnapshot{
+	review := ReviewSnapshot{
 		Scope:        "uncommitted",
 		HeadRevision: "head",
 		Files:        []ReviewFile{{Path: "a.go", Status: "M", Additions: 1, Deletions: 1}},
-	})
+	}
+	base.SetReviewSnapshot("git-test", "uncommitted", "", "", review)
 	ps.mu.Lock()
 	ps.state = base.state
 	ps.entries = base.entries
@@ -61,12 +62,29 @@ func TestUIReview12ReviewDetailShowsUndo(t *testing.T) {
 
 	tt := ui.NewTester(func() { renderReviewPanel(s, dp) }, 900, 600)
 	waitFor(t, tt, func() bool {
+		diffPanelMu.Lock()
+		reviewLoaded := !dp.loading && dp.snapshot.HeadRevision == review.HeadRevision
+		diffPanelMu.Unlock()
 		st := gitDiffStateFor(ps)
 		st.mu.Lock()
 		defer st.mu.Unlock()
-		return st.view != nil && !st.loading
+		return reviewLoaded && st.view != nil && !st.loading
 	})
+	if _, ok := tt.Find("丢弃此块"); ok {
+		t.Fatal("悬停前显示了丢弃此块")
+	}
 	hoverGitDiffHunk(t, tt, ps)
+	if _, ok := tt.Find("丢弃此块"); !ok {
+		t.Fatal("悬停后缺少丢弃此块")
+	}
+	review.HeadRevision = "next-head"
+	base.SetReviewSnapshot("git-test", "uncommitted", "", "", review)
+	s.loadDiff("git-test", "")
+	waitFor(t, tt, func() bool {
+		diffPanelMu.Lock()
+		defer diffPanelMu.Unlock()
+		return !dp.loading && dp.snapshot.HeadRevision == review.HeadRevision
+	})
 	if err := tt.Click("丢弃此块"); err != nil {
 		t.Fatal(err)
 	}
@@ -117,6 +135,7 @@ func TestUIReview12ConflictMenuClosesOnBulkResolve(t *testing.T) {
 	ps.mu.Lock()
 	ps.op.Conflicts = conflicts
 	ps.mu.Unlock()
+	invalidateGitPane(ps)
 	tt.Frame()
 
 	for _, tc := range []struct {

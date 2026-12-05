@@ -689,8 +689,8 @@ func (s *chatState) selectSwarmReviewBee(beeID string) {
 		d, err := s.client.SwarmMergeDiff(ctx, lid, hid)
 
 		swarmPanelMu.Lock()
-		defer swarmPanelMu.Unlock()
 		if hp.reviewLoadID != curLoadID {
+			swarmPanelMu.Unlock()
 			return
 		}
 		hp.reviewLoading = false
@@ -707,6 +707,7 @@ func (s *chatState) selectSwarmReviewBee(beeID string) {
 				hp.reviewFiles = files
 			}
 		}
+		swarmPanelMu.Unlock()
 		invalidateSwarmState(s)
 	}(leadID, beeID, loadID)
 }
@@ -1480,6 +1481,17 @@ func formatReviewTokenCount(n int, estimated bool) string {
 
 // renderSwarmMergeReview 渲染 Swarm 多 Bee 代码合并审查器。
 func renderSwarmMergeReview(s *chatState, st SwarmState) {
+	if s == nil {
+		return
+	}
+	s.bindUIContext(ui.Current())
+	ui.Dynamic(func() {
+		_ = swarmStateSignal(s).Get()
+		renderSwarmMergeReviewContent(s, st)
+	})
+}
+
+func renderSwarmMergeReviewContent(s *chatState, st SwarmState) {
 	hp := getSwarmPanelState(s)
 	if hp == nil {
 		return
@@ -3291,32 +3303,42 @@ func renderSwarmReportAvatar(key, name string, size, fontSize float32) {
 // renderSwarmReportCopyButton 渲染表头右侧的汇总复制按钮：只显示图标，复制后短暂换成对勾。
 func renderSwarmReportCopyButton(s *chatState, key, text string) {
 	copyKey := key + "-copy"
-	copied := func() bool {
-		if s != nil {
-			_ = swarmStateSignal(s).Get()
-		}
-		return copyFeedbackActive(copyKey, time.Now())
-	}
+	copied, onCopy := swarmReportCopyFeedback(s, copyKey)
 	copyReport := locale.T("swmCopyReport")
 	CopyButton(CopyButtonProps{
 		Key: copyKey, Label: copyReport, Tooltip: copyReport, Mode: CopyIcon, Copied: copied,
-		Value: func() string { return text }, OnCopy: func() { markCopyFeedback(s, copyKey) },
+		Value: func() string { return text }, OnCopy: onCopy,
 	})
+}
+
+func swarmReportCopyFeedback(s *chatState, key string) (copied func() bool, onCopy func()) {
+	c := ui.Current()
+	feedback := ui.NewSignal(false)
+	var cancel func()
+	stop := func() {
+		if cancel != nil {
+			cancel()
+		}
+	}
+	ui.OnCleanup(stop)
+	return feedback.Get, func() {
+		markCopyFeedback(s, key)
+		stop()
+		feedback.Set(true)
+		cancel = c.After(copyFeedbackDuration, func() { feedback.Set(false) })
+	}
 }
 
 // renderSwarmReportCopyTextButton 渲染报告浮层底栏的文字复制按钮：显示「复制汇报」，复制后短暂变为对勾反馈。
 func renderSwarmReportCopyTextButton(s *chatState, key, text string) {
 	c := ui.Current()
 	copyKey := key + "-copy"
+	copied, onCopy := swarmReportCopyFeedback(s, copyKey)
 	copyReport := locale.T("swmCopyReport")
 	ui.Dynamic(func() {
-		if s != nil {
-			_ = swarmStateSignal(s).Get()
-		}
-		copied := copyFeedbackActive(copyKey, time.Now())
 		icon := IconCopy()
 		btnText := copyReport
-		if copied {
+		if copied() {
 			icon = IconCheck()
 			btnText = locale.T("commonCopied")
 		}
@@ -3330,7 +3352,7 @@ func renderSwarmReportCopyTextButton(s *chatState, key, text string) {
 			Size:    ControlSM,
 			OnClick: func() {
 				c.WriteClipboard(text)
-				markCopyFeedback(s, copyKey)
+				onCopy()
 			},
 		})
 	})

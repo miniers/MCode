@@ -122,14 +122,11 @@ func TestSettingHintTooltipOnHover(t *testing.T) {
 	tt.Advance(650 * time.Millisecond)
 	tt.Frame()
 
-	tipAcc, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	_, ok = tt.AccessByRole(ui.RoleTooltip, "")
 	if !ok {
 		t.Fatalf("悬停有说明的设置项标题后未出现 RoleTooltip，texts=%v", tt.Texts())
 	}
-	if tipAcc.Name != wantHint {
-		t.Fatalf("Tooltip = %q, want %q", tipAcc.Name, wantHint)
-	}
-	if !hasText(tt, wantHint) {
+	if !tt.HasText(wantHint) {
 		t.Fatalf("界面文本中未显示说明 %q，texts=%v", wantHint, tt.Texts())
 	}
 

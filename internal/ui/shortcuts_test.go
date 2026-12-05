@@ -180,17 +180,25 @@ func TestForwardThreadSkipsInflight(t *testing.T) {
 
 func TestDispatchActiveShortcutRegistersEveryFrame(t *testing.T) {
 	testenv.TempHome(t)
+	setShortcutOverrides(nil)
+	t.Cleanup(func() { setShortcutOverrides(nil) })
 	var got []string
 	tt := ui.NewTester(func() {
-		if id, _, ok := dispatchActiveShortcut(); ok {
+		registerActiveShortcuts(func(id string, _ int) {
 			got = append(got, id)
-		}
+		})
 	}, 200, 100)
 	tt.Key(ui.Cmd, ui.KeyN)
 	tt.Key(ui.Cmd|ui.Alt, ui.KeyUp)
 	tt.Key(ui.Cmd, ui.Key9)
 	if fmt.Sprint(got) != "[new-thread previous-thread select-thread-n]" {
 		t.Fatalf("shortcuts lost between frames: %v", got)
+	}
+	setShortcutOverrides(map[string]string{"new-thread": "Cmd+Shift+L"})
+	tt.Key(ui.Cmd, ui.KeyN)
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyL)
+	if fmt.Sprint(got) != "[new-thread previous-thread select-thread-n new-thread]" {
+		t.Fatalf("shortcut override left an old binding or missed the new one: %v", got)
 	}
 }
 

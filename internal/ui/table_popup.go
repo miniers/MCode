@@ -314,6 +314,7 @@ func renderTablePopupOverlay(s *chatState) {
 	if s == nil {
 		return
 	}
+	s.bindUIContext(ui.Current())
 	readPopup := func() *tablePopupState {
 		s.tableSignal().Get()
 		tablePopupMu.Lock()
@@ -353,7 +354,7 @@ func renderTablePopupOverlay(s *chatState) {
 				defaultW, defaultH := defaultTablePopupSize(winW, winH)
 				minW := min(float32(tablePopupMinWidth), max(1, winW-2*tablePopupInset))
 				minH := min(float32(tablePopupMinHeight), max(1, winH-2*tablePopupInset))
-				width, height := modalResizeSize(modalDragTablePopup, defaultW, defaultH, minW, minH, winW, winH)
+				width, height := modalResizeSheetContentSize(modalDragTablePopup, defaultW, defaultH, minW, minH, winW, winH)
 				return style.Of(style.Width(width), style.Height(height))
 			})).
 			Children(func() {

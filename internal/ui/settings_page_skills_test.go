@@ -528,7 +528,7 @@ func TestRenderSkillListShowsInjectBadge(t *testing.T) {
 }
 
 // TestSettingsPageSkills_SearchFiltersByTitle 覆盖顶部搜索框：按标题过滤、无匹配时给空态提示。
-// 搜索文本住在 SettingsState 上（见 getSkillsSearchText），所以直接改它也能驱动过滤。
+// 直接更新 SettingsState 中的搜索信号也能驱动过滤。
 func TestSettingsPageSkills_SearchFiltersByTitle(t *testing.T) {
 	testenv.TempHome(t)
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
@@ -555,13 +555,25 @@ func TestSettingsPageSkills_SearchFiltersByTitle(t *testing.T) {
 	}
 
 	// 换一个不存在的关键字：只剩空态提示。
-	tt.Command("selectAll")
+	if !tt.Command("selectAll") {
+		t.Fatal("搜索框未响应全选")
+	}
 	tt.Type("不存在的技能")
+	search := getSkillsSearchText(st)
+	if got := search.Peek(); got != "不存在的技能" {
+		t.Fatalf("替换后的搜索文本 = %q，期望不存在的技能", got)
+	}
 	if hasText(tt, "first-skill") || hasText(tt, "second-skill") {
 		t.Fatalf("无匹配时不应列出技能: %v", tt.Texts())
 	}
 	if !hasText(tt, "无匹配的全局技能") {
 		t.Fatalf("无匹配时应给空态提示: %v", tt.Texts())
+	}
+
+	search.Set("second")
+	tt.Frame()
+	if hasText(tt, "first-skill") || !hasText(tt, "second-skill") || hasText(tt, "无匹配的全局技能") {
+		t.Fatalf("直接更新搜索信号后应只列出 second-skill: %v", tt.Texts())
 	}
 }
 
@@ -577,8 +589,8 @@ func TestSkillsEmptyAndSheetClose(t *testing.T) {
 		t.Fatal("无技能时应显示空态")
 	}
 	count := 0
-	for _, text := range tt.Texts() {
-		if text == "关闭技能" {
+	for _, info := range tt.AccessAll() {
+		if info.Role == ui.RoleButton && info.Name == "关闭技能" {
 			count++
 		}
 	}
@@ -601,7 +613,7 @@ func TestSettingsPageSkills_StateLivesOnSettingsState(t *testing.T) {
 	if search != getSkillsSearchText(st) {
 		t.Fatal("同一 st 两次取搜索文本应返回同一指针")
 	}
-	*search = "first"
+	search.Set("first")
 	space := getNowledgeSpacePageState(st)
 	if space != getNowledgeSpacePageState(st) {
 		t.Fatal("同一 st 两次取记忆空间页状态应返回同一指针")

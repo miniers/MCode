@@ -27,9 +27,6 @@ func TestSwarmReportCapsuleReopen(t *testing.T) {
 		for k := range swarmCapsuleOpen {
 			delete(swarmCapsuleOpen, k)
 		}
-		for k := range swarmCapsuleDismissed {
-			delete(swarmCapsuleDismissed, k)
-		}
 		swarmFloatMu.Unlock()
 	})
 
@@ -321,6 +318,7 @@ func TestSwarmSummaryPanelEntryAndFilter(t *testing.T) {
 		swarmPanelMu.Lock()
 		hp.setStateLocked(doneOnly)
 		swarmPanelMu.Unlock()
+		publishSwarmState(s)
 		tt.Frame()
 
 		if err := tt.Click("编排"); err != nil {
@@ -404,6 +402,7 @@ func TestSwarmSummaryPanelEntryAndFilter(t *testing.T) {
 			Bees:         []SwarmBee{{ThreadID: "b-done", Index: 1, Name: "DoneBee", Status: "completed"}},
 		})
 		swarmPanelMu.Unlock()
+		publishSwarmState(s)
 		tt.Frame()
 		if !hasText(tt, "无运行中子代理") {
 			t.Fatalf("筛选空态文本缺失，texts=%v", tt.Texts())

@@ -420,7 +420,9 @@ func (s *chatState) persistDraftsAsync() {
 		records := s.snapshotDraftRecordsLocked()
 		s.mu.Unlock()
 		if err := saveComposerDrafts(records); err != nil {
-			s.setToast(locale.T("cmpDraftsSaveFailed", "err", err.Error()))
+			if c := toastOwner(s).uiContext(); c != nil {
+				c.Post(func() { s.setToast(locale.T("cmpDraftsSaveFailed", "err", err.Error())) })
+			}
 		}
 	}()
 }

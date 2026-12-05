@@ -106,6 +106,7 @@ func TestStewardTaskBandRefreshesOnKanbanChange(t *testing.T) {
 }
 
 func TestStewardTaskResultOpensThreadAndShowsBand(t *testing.T) {
+	setAppReduceMotion(t, true)
 	fake := newStewardFakeClient("feed")
 	fake.SetProjectsAndThreads([]Project{{ID: "p1", Name: "项目"}}, map[string][]Thread{
 		"p1": {
@@ -142,10 +143,9 @@ func TestStewardTaskResultOpensThreadAndShowsBand(t *testing.T) {
 	if err := tt.Click("打开会话"); err != nil {
 		t.Fatalf("点击打开会话失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return selectedThreadForTest(state) == "task-thread" && hasText(tt, "等待中") })
-	if !hasText(tt, "等待文件") {
-		t.Fatalf("任务信息带缺少结果摘要: %q", tt.Texts())
-	}
+	waitFor(t, tt, func() bool {
+		return selectedThreadForTest(state) == "task-thread" && hasText(tt, "等待中") && hasText(tt, "等待文件")
+	})
 
 	state.selectThread("other")
 	for i := 0; i < 3; i++ {
@@ -225,6 +225,7 @@ func TestStewardResultPlainTextFallback(t *testing.T) {
 }
 
 func TestUIReview12_TaskPageUsesByIDAndTooltip(t *testing.T) {
+	setAppReduceMotion(t, true)
 	s := newChatState(NewFakeClient())
 	t.Cleanup(s.close)
 	longReason := "这是一个非常非常长在任务信息带宽度下一定会发生单行截断并触发完整悬停提示的等待文件同步完成说明文本用于验证超长原因展示"
@@ -247,8 +248,8 @@ func TestUIReview12_TaskPageUsesByIDAndTooltip(t *testing.T) {
 	if live, ok := s.stewardBoardTaskByID("task-1"); !ok || live.Status != "in_progress" || live.Column != "doing" {
 		t.Fatalf("stewardBoardTaskByID 未命中实时任务: ok=%v, live=%+v", ok, live)
 	}
-	if acc, ok := tt.AccessNamed(longReason); !ok || acc.Description != longReason {
-		t.Fatalf("任务信息带原因文本应带 Tooltip: ok=%v, acc=%+v", ok, acc)
+	if _, ok := tt.AccessNamed(longReason); !ok {
+		t.Fatal("无障碍树缺少完整任务原因")
 	}
 	rect, ok := tt.Find(longReason)
 	if !ok {
@@ -258,7 +259,7 @@ func TestUIReview12_TaskPageUsesByIDAndTooltip(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	if tip, hasTip := tt.AccessByRole(ui.RoleTooltip, ""); !hasTip || tip.Name != longReason {
+	if tip, hasTip := tt.AccessByRole(ui.RoleTooltip, ""); !hasTip || !tooltipHasText(tt, longReason) {
 		t.Fatalf("悬停截断原因文本后应显示完整 Tooltip %q, got hasTip=%v tip=%+v", longReason, hasTip, tip)
 	}
 

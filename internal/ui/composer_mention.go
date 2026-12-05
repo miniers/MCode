@@ -343,8 +343,12 @@ func (s *chatState) startMentionFileFetchLocked(threadID, dir, query string, deb
 			s.ensureMentionSelectionPreviewLocked()
 		}
 		s.mu.Unlock()
-		s.publishComposerCompletion()
-		s.invalidate()
+		if c := s.uiContext(); c != nil {
+			c.Post(func() {
+				s.publishComposerCompletion()
+				s.invalidate()
+			})
+		}
 	}
 
 	if debounce {
@@ -996,53 +1000,56 @@ func renderMentionListPane(
 		return
 	}
 
-	ui.ScrollView().Key("composer-complete-scroll").
-		Style(style.Width(style.Fill), style.Height(style.Fill)).
-		Children(func() {
-			listKey := "composer-complete-list"
-			var slideStyle style.Attr
-			if !reduceMotion() && dirAnimRun > 0 && dirAnim != "" {
-				listKey = fmt.Sprintf("composer-complete-list-%d", dirAnimRun)
-				startX := mentionMenuDirSlideOffset
-				if dirAnim == "back" {
-					startX = -mentionMenuDirSlideOffset
-				}
-				slideStyle = motionTransition(ui.Transition{
-					Animation: ui.Animation{Duration: DurFast, Ease: EaseOut},
-					Pose:      true,
-				}, style.X(startX), style.Attr{})
+	sv := ui.ScrollView().Key("composer-complete-scroll").
+		Style(style.Width(style.Fill), style.Height(style.Fill))
+	if s != nil && s.composerView.completionScroll != nil {
+		sv.TrackScroll(s.composerView.completionScroll)
+	}
+	sv.Children(func() {
+		listKey := "composer-complete-list"
+		var slideStyle style.Attr
+		if !reduceMotion() && dirAnimRun > 0 && dirAnim != "" {
+			listKey = fmt.Sprintf("composer-complete-list-%d", dirAnimRun)
+			startX := mentionMenuDirSlideOffset
+			if dirAnim == "back" {
+				startX = -mentionMenuDirSlideOffset
 			}
-			ui.Column().Key(listKey).
-				Style(style.Width(style.Fill), style.Padding(Space1), style.Gap(Space0), slideStyle).
-				Children(func() {
-					for i, item := range items {
-						idx := i
-						it := item
-						if it.Header {
-							ui.Row().Key(fmt.Sprintf("composer-complete-header-%d", idx)).
-								Style(style.Width(style.Fill), style.Padding(Space1, Space3), style.Align(style.Center)).
-								Children(func() {
-									ui.Text(it.Label).
-										Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemeTertiaryText()))
-								})
-							continue
-						}
-						reason := ""
-						if idx < len(reasons) {
-							reason = reasons[idx]
-						}
-						renderMentionRow(s, listW, idx, it, reason, idx == selected, scrollSelection, query, draft)
-					}
-					if loading {
-						ui.Row().Key("composer-complete-loading").
-							Style(style.Width(style.Fill), style.Padding(Space1, Space3)).
+			slideStyle = motionTransition(ui.Transition{
+				Animation: ui.Animation{Duration: DurFast, Ease: EaseOut},
+				Pose:      true,
+			}, style.X(startX), style.Attr{})
+		}
+		ui.Column().Key(listKey).
+			Style(style.Width(style.Fill), style.Padding(Space1), style.Gap(Space0), slideStyle).
+			Children(func() {
+				for i, item := range items {
+					idx := i
+					it := item
+					if it.Header {
+						ui.Row().Key(fmt.Sprintf("composer-complete-header-%d", idx)).
+							Style(style.Width(style.Fill), style.Padding(Space1, Space3), style.Align(style.Center)).
 							Children(func() {
-								ui.Text(locale.T("cmpAttachReadingText")).
-									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+								ui.Text(it.Label).
+									Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemeTertiaryText()))
 							})
+						continue
 					}
-				})
-		})
+					reason := ""
+					if idx < len(reasons) {
+						reason = reasons[idx]
+					}
+					renderMentionRow(s, listW, idx, it, reason, idx == selected, scrollSelection, query, draft)
+				}
+				if loading {
+					ui.Row().Key("composer-complete-loading").
+						Style(style.Width(style.Fill), style.Padding(Space1, Space3)).
+						Children(func() {
+							ui.Text(locale.T("cmpAttachReadingText")).
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+						})
+				}
+			})
+	})
 }
 
 func renderMentionRow(

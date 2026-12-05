@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -47,6 +48,10 @@ func TestAutomationRunNowDoubleClickAndLateProject(t *testing.T) {
 	fake.SetAutomations([]Automation{testAutomation("a", "p1"), testAutomation("b", "p2")})
 	client := &delayedRunClient{FakeClient: fake, started: make(chan struct{}), release: make(chan struct{})}
 	tt, s := newWorkspaceTester(t, client, "automations")
+	t.Cleanup(s.close)
+	releaseRun := sync.OnceFunc(func() { close(client.release) })
+	t.Cleanup(releaseRun)
+	oldWindow := tt
 	waitFor(t, tt, func() bool { return hasText(tt, "a") })
 	if err := tt.Click("a"); err != nil {
 		t.Fatal(err)
@@ -58,7 +63,9 @@ func TestAutomationRunNowDoubleClickAndLateProject(t *testing.T) {
 		t.Fatal("运行未开始")
 	}
 	s.runAutomationNow("a")
+	var newContext *ui.Context
 	tt = ui.NewTester(func() {
+		newContext = ui.Current()
 		s.applyWorkspaceUpdates()
 		renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: "p2"})
 	}, 1320, 860)
@@ -66,9 +73,16 @@ func TestAutomationRunNowDoubleClickAndLateProject(t *testing.T) {
 	if err := tt.Click("b"); err != nil {
 		t.Fatal(err)
 	}
-	close(client.release)
-	waitFor(t, tt, func() bool { return len(fake.RunAutomationCalls()) == 1 })
-	tt.Frame()
+	oldWindow.Frame()
+	if got := s.uiContext(); got != newContext {
+		t.Fatal("旧窗口重算后覆盖了新窗口上下文")
+	}
+	beforeResult := kanbanStateSignal(s).Peek()
+	releaseRun()
+	waitFor(t, tt, func() bool {
+		return len(fake.RunAutomationCalls()) == 1 &&
+			kanbanStateSignal(s).Peek() > beforeResult
+	})
 	as := getAutomationState(s)
 	if as.projectID != "p2" || as.selectedID != "b" || as.openRunID != "" {
 		t.Fatal("迟到的运行结果改变了新项目")

@@ -615,6 +615,7 @@ func TestFileTreeModifierClickSelectsWithoutOpening(t *testing.T) {
 	})
 
 	inspectorSession(s).Width = 800
+	publishInspectorTabs(s)
 	s.invalidate()
 	tt.Advance(DurSheet + 50*time.Millisecond)
 
@@ -693,10 +694,12 @@ func TestFileTreeModifierClickSelectsWithoutOpening(t *testing.T) {
 }
 
 func TestQuietChosenRowColor(t *testing.T) {
+	resetRuntimeTheme(t)
 	testenv.TempHome(t)
 	client := newTreeListRecorder(treeTestBase(), fileManagerTestTree())
 	var wantColor, wantText, wantAccent style.Color
 	s, root := buildRoot(client)
+	t.Cleanup(s.close)
 	tt := ui.NewTester(func() {
 		root()
 		wantColor = ThemeSelected()

@@ -220,6 +220,7 @@ func TestUIReview14_KanbanInterruptComplete(t *testing.T) {
 }
 
 func TestUIReview14_KanbanGoalCancelConfirm(t *testing.T) {
+	setAppReduceMotion(t, true)
 	fake := NewFakeClient()
 	goal := KanbanGoal{ID: "goal-cancel-1", ProjectID: "p1", Title: "待取消目标", Status: "running", Revision: 3}
 	fake.SetKanbanBoard(KanbanBoard{Goals: []KanbanGoal{goal}})
@@ -240,7 +241,7 @@ func TestUIReview14_KanbanGoalCancelConfirm(t *testing.T) {
 	if len(fake.GoalCalls()) != 0 {
 		t.Fatalf("点取消目标后不应立即调用 CancelGoal: %+v", fake.GoalCalls())
 	}
-	if err := tt.Click("kanban-goal-cancel-confirm-yes-" + goal.ID); err != nil {
+	if err := tt.Click("kanban-goal-cancel-confirm-yes"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool { return len(fake.GoalCalls()) == 1 })
@@ -251,6 +252,7 @@ func TestUIReview14_KanbanGoalCancelConfirm(t *testing.T) {
 }
 
 func TestUIReview14_KanbanCardEmptyTitleFallbackAndBusy(t *testing.T) {
+	setAppReduceMotion(t, true)
 	s := newChatState(NewFakeClient())
 	defer s.close()
 	ks := getKanbanState(s)
@@ -269,9 +271,13 @@ func TestUIReview14_KanbanCardEmptyTitleFallbackAndBusy(t *testing.T) {
 	if err := tt.RightClick("任务"); err != nil {
 		t.Fatal(err)
 	}
-	for _, item := range tt.Menu() {
+	items := tt.Menu()
+	if len(items) == 0 {
+		t.Fatal("忙碌卡片仍应提供查看详情的右键菜单")
+	}
+	for _, item := range items {
 		if item == "开始" || item == "移动到 待审阅" || item == "移动到 已完成" {
-			t.Fatalf("忙碌卡片右键菜单不应出现可操作项: %v", tt.Menu())
+			t.Fatalf("忙碌卡片右键菜单不应出现可操作项: %v", items)
 		}
 	}
 }

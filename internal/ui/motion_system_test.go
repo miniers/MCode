@@ -167,11 +167,14 @@ func TestMotionSystemCustomTransitions(t *testing.T) {
 
 // 退出快照在移除那一帧按当时的过渡创建，退出途中切换偏好由 mygo 运行时处理，不在本测试覆盖范围内。
 func TestMotionSystemTransitionPreferenceChange(t *testing.T) {
+	setAppReduceMotion(t, false)
 	show := ui.NewSignal(false)
 	tester := ui.NewTester(func() {
 		ui.Column().Key("shell").Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Show(show, func() {
-				ui.Box().Key("item").Style(s.Width(40), s.Height(20), motionPopover(4)).Label("item")
+				ui.Box().Key("item").Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.Width(40), s.Height(20), reactiveMotionPopover(4))
+				})).Label("item")
 			})
 		})
 	}, 200, 100)
@@ -182,7 +185,6 @@ func TestMotionSystemTransitionPreferenceChange(t *testing.T) {
 		t.Fatalf("进入后几何不正确：%+v，存在=%v", rect, ok)
 	}
 	setAppReduceMotion(t, true)
-	tester.SetReduceMotion(true)
 	tester.Frame()
 	show.Set(false)
 	tester.Frame()

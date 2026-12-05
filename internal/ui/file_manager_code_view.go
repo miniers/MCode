@@ -8,6 +8,7 @@ import (
 	"path"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -51,18 +52,106 @@ func fileManagerCodePreviewTab(tab fileManagerTabSnapshot) bool {
 	return !(tab.mdPreview && isMarkdownPath(tab.path))
 }
 
+// renderFileManagerEditorFindBar 渲染代码预览内嵌查找条：复用 FindBar 控制，
+// 在输入框获焦时自动全选现有查询文本，便于再次点击「搜索」或按 ⌘F 时直接替换。
+func renderFileManagerEditorFindBar(bar ui.Element, f *editor.FindBar) {
+	bar.Style(style.Dynamic(func() style.Attr {
+		return style.Of(
+			style.Gap(4),
+			style.Padding(Space2),
+			style.Background(ThemeSurfacePopover()),
+			style.BorderWidth(1),
+			style.BorderColor(ThemeBorder()),
+			style.Radius(RadiusMD),
+		)
+	}))
+	bar = applyElevation(bar, ElevPopover)
+	size := f.Size()
+	fieldStyle := style.Dynamic(func() style.Attr {
+		bc := ThemeBorder()
+		if f.Invalid().Get() {
+			bc = ThemeDanger()
+		}
+		return style.Of(
+			style.Width(220),
+			style.MinWidth(0),
+			style.MinHeight(24),
+			style.Padding(settingsBadgePadY, Space2),
+			style.FontSize(uiFont(TypeFootnote)),
+			style.BorderColor(bc),
+		)
+	})
+	btnStyle := style.Of(style.Padding(Space0, Space2), style.MinHeight(22), style.FontSize(uiFont(TypeFootnote)))
+	button := func(label, tip string, fn func()) ui.Element {
+		return ui.Button(label).Label(tip).Tooltip(tip).Style(btnStyle).OnClick(fn)
+	}
+	toggle := func(on *ui.Signal[bool], label, tip string) {
+		ui.Button(label).Label(tip).Tooltip(tip).Style(style.Dynamic(func() style.Attr {
+			return style.Of(
+				style.Padding(Space0, settingsPillPadX),
+				style.MinHeight(22),
+				style.FontSize(uiFont(TypeCaption)),
+				style.Checked(style.Background(ThemeAccent()), style.TextColor(ThemeOnAccent())),
+			)
+		})).Checked(on).OnClick(func() { on.Set(!on.Peek()) })
+	}
+	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+		in := f.QueryInput(ui.TextInput(f.Query()).Placeholder(locale.T("commonSearch")))
+		in.Label(locale.T("commonSearch")).Style(fieldStyle).AutoFocus().OnFocus(func(on bool) {
+			if on {
+				in.SetTextSelection(0, utf8.RuneCountInString(f.Query().Peek()))
+			}
+		})
+		ui.Show(func() bool { return size.Get() > 0 }, func() {
+			toggle(f.CaseSensitive(), "Aa", "Match Case")
+			toggle(f.WholeWord(), "ab", "Match Whole Word")
+			toggle(f.Regexp(), ".*", "Use Regular Expression")
+			toggle(f.InSelection(), "[ ]", "Find in Selection")
+		})
+		ui.Show(func() bool { return size.Get() > 1 }, func() {
+			ui.Text(f.Status()).Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.FontSize(uiFont(TypeCaption)),
+					style.TextColor(ThemeSecondaryText()),
+					style.MinWidth(64),
+				)
+			})).Role(ui.RoleStatus)
+		})
+		ui.Show(func() bool { return size.Get() > 0 }, func() {
+			button("↑", "Previous Match", f.Previous)
+			button("↓", "Next Match", f.Next)
+		})
+		if f.CanReplace() {
+			r := f.Replacing()
+			button("⇄", "Replace", func() { r.Set(!r.Peek()) })
+		}
+		button("✕", locale.T("commonClose"), f.Close)
+	})
+	ui.Show(f.Replacing(), func() {
+		ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+			f.ReplacementInput(ui.TextInput(f.Replacement()).Placeholder("Replace")).Label("Replace").Style(fieldStyle)
+			ui.Show(func() bool { return size.Get() > 0 }, func() {
+				button("Replace", "Replace", f.Replace)
+				button("Replace All", "Replace All", f.ReplaceAll)
+			})
+		})
+	})
+}
+
 // newFileManagerCodeState 按预览内容新建一份只读编辑器状态。
 func newFileManagerCodeState(filePath, content string, size float32) *editor.State {
 	buffer := editor.NewBuffer(content)
 	buffer.SetLanguage(editor.LanguageFor(filePath))
 	return &editor.State{
-		Buffer:       buffer,
-		Font:         editor.Font{Size: size},
-		LineNumbers:  editor.LineNumbersOn,
-		ReadOnly:     true,
-		NoActiveLine: true,
-		SoftWrap:     false,
-		Label:        path.Base(filePath),
+		Buffer:        buffer,
+		Font:          editor.Font{Size: size},
+		LineNumbers:   editor.LineNumbersOn,
+		ReadOnly:      true,
+		NoActiveLine:  true,
+		SoftWrap:      false,
+		Label:         path.Base(filePath),
+		Bindings:      []editor.Binding{{Mods: ui.Cmd, Key: ui.KeyF, Command: editor.NoCommand}},
+		RenderFindBar: renderFileManagerEditorFindBar,
 	}
 }
 
@@ -129,13 +218,15 @@ func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyP
 		// mygo ui.Dynamic 先建新树再清理旧树；若直接复用同一 State，旧树 OnCleanup 会把新视图的 ed.c 置 nil。
 		old := preview.state
 		next := &editor.State{
-			Buffer:       old.Buffer,
-			Font:         old.Font,
-			LineNumbers:  old.LineNumbers,
-			ReadOnly:     old.ReadOnly,
-			NoActiveLine: old.NoActiveLine,
-			SoftWrap:     old.SoftWrap,
-			Label:        old.Label,
+			Buffer:        old.Buffer,
+			Font:          old.Font,
+			LineNumbers:   old.LineNumbers,
+			ReadOnly:      old.ReadOnly,
+			NoActiveLine:  old.NoActiveLine,
+			SoftWrap:      old.SoftWrap,
+			Label:         old.Label,
+			Bindings:      old.Bindings,
+			RenderFindBar: old.RenderFindBar,
 		}
 		ui.Untrack(func() struct{} {
 			if sels := old.Selections(); len(sels) > 0 {
@@ -258,6 +349,18 @@ func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyP
 	if manager != nil && manager.codeViews != nil {
 		if preview := manager.codeViews[key]; preview != nil {
 			preview.el = edEl
+		}
+	}
+	if manager != nil && edEl.Valid() {
+		wantFocus := false
+		fileManagerMu.Lock()
+		if manager.pendingPaneFocus && manager.active == tab.path && keyPrefix != "" {
+			manager.pendingPaneFocus = false
+			wantFocus = true
+		}
+		fileManagerMu.Unlock()
+		if wantFocus {
+			edEl.AutoFocus(ui.FocusOptions{PreventScroll: true})
 		}
 	}
 
@@ -541,7 +644,7 @@ func openFileManagerFindIfFocused(s *chatState) bool {
 			return s.openFileManagerTabFind(tab, prefix)
 		}
 	}
-	if panelFocused {
+	if panelFocused || (st.panel.Valid() && st.panel.FocusWithin()) {
 		return fileManagerFocusSearch(s)
 	}
 	return false

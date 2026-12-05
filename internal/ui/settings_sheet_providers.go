@@ -1,5 +1,7 @@
 package mcodeui
 
+import "github.com/egoist/mygo/ui"
+
 func init() {
 	settingsTreeSheetDefs = append(settingsTreeSheetDefs,
 		settingsSheet{
@@ -15,7 +17,12 @@ func init() {
 				return id != "" && (kind == "preset" || kind == "custom")
 			},
 			Header: renderProviderSheetHero,
-			Body:   renderProviderSheetBody,
+			Body: func(st *SettingsState) {
+				kind, id := currentProviderSheet(st)
+				ui.DynamicOn(func() bool {
+					return kind == "cli" && providerSheetMagpieRouteAvailable(st, id)
+				}, func(bool) { renderProviderSheetBody(st) })
+			},
 			Footer: func(st *SettingsState) {
 				kind, id := currentProviderSheet(st)
 				if id == "" || (kind != "preset" && kind != "custom") {
@@ -30,9 +37,12 @@ func init() {
 			Title:    "添加供应商",
 			TitleKey: "setCoreSheetProviderAdd",
 			Body: func(st *SettingsState) {
-				renderProviderAddSheetBody(st, cliProviderListEntries(st, modelsPageLibrary(st)))
+				renderProviderAddSheetBody(st, func() []providerListEntry {
+					return cliProviderListEntries(st, modelsPageLibrary(st))
+				})
 			},
 			FooterVisible: func(st *SettingsState) bool {
+				st.domainSignal(settingsDomainProviders).Get()
 				st.mu.Lock()
 				kind := st.presets.addType
 				st.mu.Unlock()

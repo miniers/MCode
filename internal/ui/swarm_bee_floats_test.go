@@ -98,18 +98,23 @@ func TestRenderSwarmBeeFloats_StripShowsRunningBee(t *testing.T) {
 func TestSwarmFloatAcceptanceProgress(t *testing.T) {
 	s := newFloatTestState(t)
 	hp := getSwarmPanelState(s)
+	var now time.Time
 	setStep := func(step int) {
 		swarmPanelMu.Lock()
 		st := hp.state
 		st.Bees = slices.Clone(st.Bees)
 		st.Bees[0].Acceptance = []string{"true", "go test ./internal/ui/"}
 		st.Bees[0].AcceptanceStep = step
-		st.Bees[0].AcceptanceStartedAt = time.Now()
+		st.Bees[0].AcceptanceStartedAt = now
 		hp.setStateLocked(st)
 		swarmPanelMu.Unlock()
+		publishSwarmState(s)
 	}
-	setStep(2)
-	tt := ui.NewTester(func() { renderSwarmBeeFloats(s) }, 1600, 900)
+	tt := ui.NewTester(func() {
+		now = ui.Current().Now()
+		setStep(2)
+		renderSwarmBeeFloats(s)
+	}, 1600, 900)
 	tt.Frame()
 	if !hasText(tt, "验收 2/2 · go test ./internal/ui/") {
 		t.Fatalf("浮窗未显示验收进度: %v", tt.Texts())
@@ -1273,6 +1278,7 @@ func TestSwarmFloatPendingLead(t *testing.T) {
 			Bees:         bees,
 		})
 		swarmPanelMu.Unlock()
+		publishSwarmState(s)
 	}
 	setBees(nil)
 	t.Cleanup(func() {
@@ -1282,13 +1288,16 @@ func TestSwarmFloatPendingLead(t *testing.T) {
 
 	var frame swarmFloatFrame
 	tt := ui.NewTesterWith(func() {
-		frame = swarmFloatFrameFor(s)
+		ui.Effect(func() {
+			_ = swarmStateSignal(s).Get()
+			frame = swarmFloatFrameFor(s)
+		})
 		renderSwarmBeeFloats(s)
 	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 
 	// 先模拟之前关闭过浮窗；标记待派发后应立即清除关闭记录并弹出空团队面板。
 	dismissSwarmFloatPanel(leadID, nil)
-	markSwarmFloatPending(leadID)
+	markSwarmFloatPending(s, leadID)
 	tt.Frame()
 
 	if !swarmFloatPendingFor(leadID) {
@@ -1321,8 +1330,8 @@ func TestSwarmFloatPendingLead(t *testing.T) {
 	s.mu.Lock()
 	s.threads[0].IsRunning = true
 	s.mu.Unlock()
-	markSwarmFloatPending(leadID)
-	markSwarmFloatPendingSent(leadID)
+	markSwarmFloatPending(s, leadID)
+	markSwarmFloatPendingSent(s, leadID)
 	tt.Frame()
 
 	if !swarmFloatPendingFor(leadID) || !frame.scene.has() {
@@ -1332,6 +1341,7 @@ func TestSwarmFloatPendingLead(t *testing.T) {
 	s.mu.Lock()
 	s.threads[0].IsRunning = false
 	s.mu.Unlock()
+	s.publishCatalog()
 	tt.Frame()
 
 	if swarmFloatPendingFor(leadID) {
@@ -1342,7 +1352,7 @@ func TestSwarmFloatPendingLead(t *testing.T) {
 	}
 
 	// 用户点击关闭浮窗时应一并清除 pending。
-	markSwarmFloatPending(leadID)
+	markSwarmFloatPending(s, leadID)
 	tt.Frame()
 	if err := tt.Click("关闭编排面板"); err != nil {
 		t.Fatalf("点击关闭面板失败: %v", err)

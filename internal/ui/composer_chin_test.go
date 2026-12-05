@@ -9,12 +9,9 @@ import (
 )
 
 func hasExactQuotaText(tt *ui.Tester, want string) bool {
-	for _, text := range tt.Texts() {
-		if text == want {
-			return true
-		}
-	}
-	return false
+	// 滚动数字逐位渲染，百分比行的标签才包含完整读数。
+	_, ok := tt.Find(want)
+	return ok
 }
 
 func TestComposerChinTier(t *testing.T) {

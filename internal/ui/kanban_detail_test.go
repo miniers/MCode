@@ -2,12 +2,16 @@ package mcodeui
 
 import (
 	"context"
+	"log"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"mcode/internal/config"
+	"mcode/internal/locale"
 )
 
 type blockedReviewClient struct {
@@ -168,6 +172,111 @@ func TestKanbanDetailMissingTaskIsVisible(t *testing.T) {
 	tt, s := newWorkspaceTester(t, fake, "tasks")
 	s.openTaskDetail(KanbanTask{ID: "missing"})
 	waitFor(t, tt, func() bool { return hasText(tt, "任务已不存在") })
+}
+
+func TestKanbanDetailHeaderKeyOnMissingTask(t *testing.T) {
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+	ks := getKanbanState(s)
+	ks.detailTaskID = "task"
+	ks.detailTab = "result"
+	ks.board.Tasks = []KanbanTask{{ID: "task", Title: "任务标题", Status: "todo"}}
+	tt := ui.NewTester(func() { renderTaskDetailContent(s, ks) }, 700, 800)
+	if !hasText(tt, "任务标题") {
+		t.Fatal("缺少任务标题")
+	}
+
+	var logs strings.Builder
+	func() {
+		previous := log.Writer()
+		log.SetOutput(&logs)
+		defer log.SetOutput(previous)
+		kanbanMu.Lock()
+		ks.board.Tasks = nil
+		kanbanMu.Unlock()
+		s.invalidateKanban()
+		tt.Frame()
+	}()
+	if !hasText(tt, "任务已不存在") {
+		t.Fatal("缺少任务空态")
+	}
+	if strings.Contains(logs.String(), "ui: key kanban-detail-header given twice under one parent") {
+		t.Fatal("任务消失时看板详情标题的 key 重复")
+	}
+}
+
+func TestKanbanDetailDraftSurvivesThemeSwitch(t *testing.T) {
+	task := KanbanTask{ID: "draft", Title: "原标题", Notes: "原备注", Status: "todo", Column: "todo", Revision: 1}
+	for _, tc := range []struct {
+		field, original, label, draft string
+	}{
+		{"title", task.Title, locale.T("swmKanbanTaskTitle"), "标题草稿"},
+		{"notes", task.Notes, locale.T("swmKanbanTaskNotes"), "备注草稿"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			resetRuntimeTheme(t)
+			setActiveTheme(config.AppearanceConfig{Theme: config.ThemeDark})
+			fake := newKanbanEditFakeClient()
+			fake.SetKanbanBoard(KanbanBoard{Tasks: []KanbanTask{task}})
+			s := newChatState(fake)
+			t.Cleanup(s.close)
+			ks := getKanbanState(s)
+			ks.board.Tasks = []KanbanTask{task}
+			s.openTaskDetail(task)
+
+			renders := 0
+			tt := ui.NewTester(func() {
+				applyAppTheme()
+				themedRoot(func() {
+					renders++
+					renderTaskDetailContent(s, ks)
+				})
+			}, 900, 700)
+			if err := tt.Click(tc.original); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, tt, func() bool { return tt.Focused(tc.label) })
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Type(tc.draft)
+			assertDraft := func() {
+				t.Helper()
+				for _, node := range tt.Access().Nodes {
+					if node.Role == ui.RoleTextField && node.Label == tc.label {
+						if node.Value != tc.draft {
+							t.Fatalf("%s = %q，期望 %q", tc.label, node.Value, tc.draft)
+						}
+						return
+					}
+				}
+				t.Fatalf("缺少输入框 %q", tc.label)
+			}
+			assertDraft()
+
+			before := renders
+			setActiveTheme(config.AppearanceConfig{Theme: config.ThemeLight})
+			tt.Advance(250 * time.Millisecond)
+			tt.Frame()
+			if renders <= before {
+				t.Fatal("切换主题后根视图未重建")
+			}
+			assertDraft()
+			if kanbanTaskBusy(ks, task.ID) {
+				t.Fatal("切换主题时开始提交草稿")
+			}
+			fake.mu.Lock()
+			calls := len(fake.updateCalls)
+			fake.mu.Unlock()
+			if calls != 0 {
+				t.Fatalf("切换主题时调用 UpdateTask %d 次", calls)
+			}
+			kanbanMu.Lock()
+			got := ks.board.Tasks[0]
+			kanbanMu.Unlock()
+			if got.Title != task.Title || got.Notes != task.Notes {
+				t.Fatalf("任务内容改变：标题 %q，备注 %q", got.Title, got.Notes)
+			}
+		})
+	}
 }
 
 func TestKanbanDetailSheetAndPanelShareContent(t *testing.T) {

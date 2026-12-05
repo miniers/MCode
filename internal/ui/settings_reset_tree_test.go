@@ -22,14 +22,12 @@ func TestSettingsResetTree_ThemeApplied(t *testing.T) {
 	tt.Frame()
 
 	prevApply := applyThemeSource
-	prevApplied := appearanceThemeApplied
 	applied := make([]mygo.ThemeSource, 0, 1)
 	applyThemeSource = func(src mygo.ThemeSource) { applied = append(applied, src) }
-	appearanceThemeApplied = config.ThemeDark
-	t.Cleanup(func() {
-		applyThemeSource = prevApply
-		appearanceThemeApplied = prevApplied
-	})
+	st.cfgMu.Lock()
+	_, st.appliedThemeKey = appearanceThemeKey(st.cfg.Appearance)
+	st.cfgMu.Unlock()
+	t.Cleanup(func() { applyThemeSource = prevApply })
 
 	applySettingsPageReset(st, "appearance")
 
@@ -43,10 +41,10 @@ func TestSettingsResetTree_ThemeApplied(t *testing.T) {
 	if len(applied) != 1 || applied[0] != mygo.ThemeSource(def.Appearance.Theme) {
 		t.Fatalf("重置后应立即应用默认主题 %q，实际应用 %v", def.Appearance.Theme, applied)
 	}
-	synced := appearanceThemeApplied
+	synced := st.appliedThemeKey
 	syncAppearanceTheme(st)
-	if appearanceThemeApplied != synced || len(applied) != 1 {
-		t.Fatalf("重置后的主题缓存应避免重复应用：%q %v", appearanceThemeApplied, applied)
+	if st.appliedThemeKey != synced || len(applied) != 1 {
+		t.Fatalf("重置后的主题缓存应避免重复应用：%q %v", st.appliedThemeKey, applied)
 	}
 }
 

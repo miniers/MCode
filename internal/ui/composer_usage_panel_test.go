@@ -20,8 +20,9 @@ func TestComposerQuotaPopoverHorizontalPadding(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"ui.Column(c.Key(\"composer-quota-popover-panel\")).\n\t\tLabel(locale.T(\"cmpUsageDetails\")).\n\t\tFillWidth().\n\t\tPadding(Space4, 0)",
-		"ui.Row(c.Key(\"composer-quota-popover-header\")).\n\t\t\tFillWidth().\n\t\t\tPadding(0, Space4)",
+		"panelStyle := style.Of(style.Width(style.Fill), style.Padding(Space4, 0), style.Gap(Space4))",
+		"ui.Column().Key(\"composer-quota-popover-panel\").\n\t\tLabel(locale.T(\"cmpUsageDetails\")).\n\t\tStyle(panelStyle)",
+		"ui.Row().Key(\"composer-quota-popover-header\").\n\t\t\tStyle(style.Width(style.Fill), style.Padding(0, Space4),",
 	} {
 		if !strings.Contains(strings.ReplaceAll(string(src), "\r\n", "\n"), want) {
 			t.Errorf("额度浮层水平内边距约定缺失: %s", want)
@@ -773,6 +774,16 @@ func TestGroupQuotaWindowsByProvider(t *testing.T) {
 	}
 }
 
+// renderTestQuotaAccountPopover 模拟生产浮层随会话、额度与消息快照更新。
+func renderTestQuotaAccountPopover(s *chatState, th Thread, groups ...quotaStripGroup) {
+	ui.Dynamic(func() {
+		_ = s.catalogSignal().Get()
+		_ = s.composerQuotaDataSignal().Get()
+		_ = s.timelineSignal().Get()
+		renderComposerQuotaPopover(s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0, groups...)
+	})
+}
+
 func TestComposerQuotaPopoverAccountsMergedIntoList(t *testing.T) {
 	th := Thread{ID: "t1", ProjectID: "p1", Provider: "agy"}
 	fake, s := newAgyAccountTestState(t, th, agyAccountTestWindows(32))
@@ -780,37 +791,16 @@ func TestComposerQuotaPopoverAccountsMergedIntoList(t *testing.T) {
 	s.composerView.quotaPopoverKey = "agy"
 
 	tt := ui.NewTester(func() {
-		renderComposerQuotaPopover(s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0)
+		renderTestQuotaAccountPopover(s, th)
 	}, 480, 480)
 
-	// 账号与额度列表合并后，每个账号只在「额度列表」内出现（ButtonBase.Label + 文本各 1 次，共 2 次），
-	// 「额度列表」之前的顶部区域只有顶栏分段「自动选号」「指定」，不再有逐账号 menuRow 或独立「自动」行。
-	texts := tt.Texts()
-	listIdx := -1
-	for i, txt := range texts {
-		if txt == "额度列表" {
-			listIdx = i
-			break
-		}
+	// 每个账号只有一个按钮和一处文字，按钮必须在额度列表内。
+	list, ok := tt.Find("额度列表")
+	if !ok || list.H <= 0 {
+		t.Fatalf("未找到「额度列表」滚动容器: %+v", list)
 	}
-	if listIdx < 0 {
-		t.Fatalf("未找到「额度列表」滚动容器，texts=%q", texts)
-	}
-	for _, accountName := range []string{"个人账号", "工作账号"} {
-		for _, txt := range texts[:listIdx] {
-			if txt == accountName {
-				t.Fatalf("「额度列表」之前不应再有逐账号菜单行 %q，texts=%q", accountName, texts)
-			}
-		}
-		count := 0
-		for _, txt := range texts {
-			if txt == accountName {
-				count++
-			}
-		}
-		if count != 2 {
-			t.Fatalf("账号 %q 应仅在合并后的额度块中出现（Label + 文本共 2 次），实际=%d，texts=%q", accountName, count, texts)
-		}
+	coversVertically := func(outer, inner ui.Rect) bool {
+		return inner.H > 0 && outer.Y <= inner.Y && inner.Y+inner.H <= outer.Y+outer.H
 	}
 	btnCounts := map[string]int{}
 	for _, node := range tt.AccessAll() {
@@ -821,6 +811,12 @@ func TestComposerQuotaPopoverAccountsMergedIntoList(t *testing.T) {
 	for _, label := range []string{"自动选号", "指定", "个人账号", "工作账号"} {
 		if btnCounts[label] != 1 {
 			t.Fatalf("按钮 %q 应恰好有 1 个，实际=%d", label, btnCounts[label])
+		}
+	}
+	for _, name := range []string{"个人账号", "工作账号"} {
+		btn, _ := tt.AccessByRole(ui.RoleButton, name)
+		if countExactText(tt.Texts(), name) != 1 || !coversVertically(list, btn.Bounds) {
+			t.Fatalf("账号 %q 应仅在额度列表内出现: list=%+v btn=%+v texts=%q", name, list, btn.Bounds, tt.Texts())
 		}
 	}
 	workBtn, ok := tt.AccessByRole(ui.RoleButton, "工作账号")
@@ -838,9 +834,6 @@ func TestComposerQuotaPopoverAccountsMergedIntoList(t *testing.T) {
 	p40, ok := tt.Find("40%")
 	if !ok {
 		t.Fatalf("找不到「工作账号」的 7d 额度读数 40%%")
-	}
-	coversVertically := func(outer, inner ui.Rect) bool {
-		return inner.H > 0 && outer.Y <= inner.Y && inner.Y+inner.H <= outer.Y+outer.H
 	}
 	if !coversVertically(workBtn.Bounds, workName) || !coversVertically(workBtn.Bounds, p32) || !coversVertically(workBtn.Bounds, p40) {
 		t.Fatalf("「工作账号」按钮应在纵向上覆盖账号名与同行额度条: btn=%+v name=%+v p32=%+v p40=%+v", workBtn.Bounds, workName, p32, p40)
@@ -878,15 +871,14 @@ func TestComposerQuotaPopoverAccountsMergedIntoList(t *testing.T) {
 	s.mu.Lock()
 	s.messages = []Message{{ID: "m1", Role: "user", Text: "hello"}}
 	s.mu.Unlock()
+	s.publishTimeline()
 	tt.Frame()
 
 	personalBtn, ok := tt.AccessByRole(ui.RoleButton, "个人账号")
 	if !ok || !personalBtn.Disabled {
 		t.Fatalf("locked 时「个人账号」额度块应禁用: ok=%v node=%+v", ok, personalBtn)
 	}
-	if err := tt.Click("个人账号"); err != nil {
-		t.Fatalf("点击禁用额度块失败: %v", err)
-	}
+	tt.ClickAt(personalBtn.Bounds.Center())
 	if got := currentTestThreadSnapshot(s, th.ID, th).Account; got != "acc-2" {
 		t.Fatalf("locked 时点击不应修改线程 Account，实际=%q", got)
 	}
@@ -917,7 +909,7 @@ func TestComposerQuotaPopoverBeesAccountSelect(t *testing.T) {
 
 	beeGroup := quotaStripGroup{provider: "agy", model: "gemini-2.5-pro"}
 	tt := ui.NewTester(func() {
-		renderComposerQuotaPopover(s, currentTestThreadSnapshot(s, th.ID, th), "agy", 0, beeGroup)
+		renderTestQuotaAccountPopover(s, th, beeGroup)
 	}, 480, 480)
 
 	autoBtn, ok := tt.AccessByRole(ui.RoleButton, "自动选号")

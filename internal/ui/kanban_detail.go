@@ -108,11 +108,15 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 	if s != nil {
 		s.bindUIContext(c)
 	}
-	moreOpen := ui.NewSignal(false)
-	deleteOpen := ui.NewSignal(false)
-	cancelOpen := ui.NewSignal(false)
-	titleSig := ui.NewSignal("")
-	notesSig := ui.NewSignal("")
+	kanbanMu.Lock()
+	moreOpen := ui.NewSignal(ks.detailMoreOpen)
+	deleteOpen := ui.NewSignal(ks.detailDeleteOpen)
+	cancelOpen := ui.NewSignal(ks.detailCancelOpen)
+	titleSig := ui.NewSignal(ks.detailEditTitle)
+	notesSig := ui.NewSignal(ks.detailEditNotes)
+	// 重建后的输入框必须先获得焦点，失焦时才提交。
+	ks.detailEditHadFocus = false
+	kanbanMu.Unlock()
 
 	ui.Watch(moreOpen.Get, func(v, _ bool) {
 		kanbanMu.Lock()
@@ -232,7 +236,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 							return
 						}
 						renderTaskDetailDrawerHeader(taskDetailDrawerHeaderOpts{
-							Key:           "kanban-detail-header",
+							Key:           "kanban-detail-empty-header",
 							Leading:       headerLeading(goalBack, goals),
 							FallbackTitle: locale.T("swmKanbanDetailTitle"),
 							CloseKey:      "kanban-task-detail-close",

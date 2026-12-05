@@ -143,7 +143,7 @@ func TestStewardSettings_NoProgress(t *testing.T) {
 	if !hasText(tt, "45 分钟") {
 		t.Fatalf("默认应显示 45 分钟: %v", tt.Texts())
 	}
-	if err := tt.Click("45 分钟"); err != nil {
+	if err := tt.Click("无进展提醒"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("关闭"); err != nil {
@@ -152,7 +152,7 @@ func TestStewardSettings_NoProgress(t *testing.T) {
 	if !st.cfg.Orchestration.Steward.NoProgressOff {
 		t.Fatal("选择关闭后提醒仍然开启")
 	}
-	if err := tt.Click("关闭"); err != nil {
+	if err := tt.Click("无进展提醒"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("30 分钟"); err != nil {
@@ -162,6 +162,7 @@ func TestStewardSettings_NoProgress(t *testing.T) {
 		t.Fatalf("选择 30 分钟后配置不正确: %+v", st.cfg.Orchestration.Steward)
 	}
 	st.cfg.Orchestration.Steward.NoProgressMinutes = 37
+	st.publish(settingsDomainCfg)
 	tt.Frame()
 	if !hasText(tt, "37 分钟") {
 		t.Fatalf("自定义值应显示在选择框中: %v", tt.Texts())
@@ -264,7 +265,7 @@ func TestStewardSettings_QuietHours(t *testing.T) {
 		t.Fatalf("打开后应显示时间范围: %v", tt.Texts())
 	}
 	for _, label := range []string{"安静时段开始", "安静时段结束"} {
-		if textIndex(tt, label) < 0 {
+		if _, ok := tt.AccessByRole(ui.RolePopUpButton, label); !ok {
 			t.Fatalf("缺少 %q 选择框: %v", label, tt.Texts())
 		}
 	}

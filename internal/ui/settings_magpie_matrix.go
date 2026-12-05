@@ -26,6 +26,7 @@ const magpieBuiltinAgent = "mcode"
 var magpieMatrixAgents = []string{magpieBuiltinAgent, "claude", "codex", "pi"}
 
 func magpieInstalledAgents(st *SettingsState) []string {
+	st.domainSignal(settingsDomainProviders).Get()
 	st.domainSignal(settingsDomainCfg).Get()
 	st.mu.Lock()
 	cfg := st.cfg
@@ -445,10 +446,10 @@ func renderMagpieModelMatrix(st *SettingsState) {
 			}
 			if anyLoading {
 				ui.Text(locale.T("setExtLoadingEllipsis")).
-					Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Padding(0, settingsRowPadX, 0, settingsRowPadX))
+					Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Padding(Space0, settingsRowPadX, Space0, settingsRowPadX))
 			}
 			if lines := magpieMatrixErrorLines(curAgents, loadErrs); len(lines) > 0 {
-				ui.Row().Key("magpie-matrix-load-err").Style(s.Gap(Space2), s.Padding(0, settingsRowPadX, 0, settingsRowPadX)).Children(func() {
+				ui.Row().Key("magpie-matrix-load-err").Style(s.Gap(Space2), s.Padding(Space0, settingsRowPadX, Space0, settingsRowPadX)).Children(func() {
 					ui.Column().Key("magpie-matrix-load-err-lines").Style(s.Gap(Space1)).Children(func() {
 						for _, line := range lines {
 							ui.Text(line).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()))
@@ -471,7 +472,7 @@ func renderMagpieModelMatrix(st *SettingsState) {
 			}
 			for _, line := range magpieMatrixErrorLines(curAgents, matrixErrs) {
 				ui.Text(line).
-					Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.Padding(0, settingsRowPadX, 0, settingsRowPadX))
+					Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.Padding(Space0, settingsRowPadX, Space0, settingsRowPadX))
 			}
 			ui.Row().Key("magpie-matrix-head").
 				Style(s.Width(s.Fill), s.Gap(Space2), s.Align(s.Center), s.Padding(Space2, settingsRowPadX)).
@@ -490,7 +491,7 @@ func renderMagpieModelMatrix(st *SettingsState) {
 			if len(gateways) == 0 {
 				if len(curAgents) > 0 && allLoaded && len(loadErrs) == 0 && strings.TrimSpace(q) == "" {
 					ui.Text(locale.T("setExtMagpieMatrixEmpty")).
-						Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Padding(0, settingsRowPadX, 0, settingsRowPadX))
+						Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Padding(Space0, settingsRowPadX, Space0, settingsRowPadX))
 				}
 				return
 			}
@@ -511,7 +512,7 @@ func renderMagpieModelMatrix(st *SettingsState) {
 						}
 						for _, line := range magpieMatrixErrorLines(curAgents, epErrs) {
 							ui.Text(line).
-								Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.Padding(0, settingsRowPadX, 0, settingsRowPadX))
+								Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.Padding(Space0, settingsRowPadX, Space0, settingsRowPadX))
 						}
 						for _, family := range gateway.families {
 							renderMagpieMatrixFamily(st, curAgents, gateway, family, q, !firstFamily)

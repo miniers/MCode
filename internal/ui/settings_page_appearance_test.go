@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -10,15 +11,13 @@ import (
 )
 
 func TestSettingsDetail_SyncAppearanceTheme(t *testing.T) {
-	previousApply, previousTheme := applyThemeSource, appearanceThemeApplied
+	previousApply := applyThemeSource
 	t.Cleanup(func() {
 		applyThemeSource = previousApply
-		appearanceThemeApplied = previousTheme
 		resetThemeGlobals()
 	})
 	var applied []mygo.ThemeSource
 	applyThemeSource = func(source mygo.ThemeSource) { applied = append(applied, source) }
-	appearanceThemeApplied = ""
 
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	st.currentPage = "appearance"
@@ -62,15 +61,13 @@ func TestSettingsDetail_SyncAppearanceTheme(t *testing.T) {
 }
 
 func TestSettingsFirstOpenSkipsThemeReapply(t *testing.T) {
-	previousApply, previousTheme := applyThemeSource, appearanceThemeApplied
+	previousApply := applyThemeSource
 	t.Cleanup(func() {
 		applyThemeSource = previousApply
-		appearanceThemeApplied = previousTheme
 		resetThemeGlobals()
 	})
 	var calls int
 	applyThemeSource = func(mygo.ThemeSource) { calls++ }
-	appearanceThemeApplied = ""
 
 	chat := newChatState(NewFakeClient())
 	t.Cleanup(chat.close)
@@ -86,6 +83,66 @@ func TestSettingsFirstOpenSkipsThemeReapply(t *testing.T) {
 	syncAppearanceTheme(st)
 	if calls != 1 {
 		t.Fatalf("修改主题后应应用 1 次，实际调用 %d 次", calls)
+	}
+}
+
+func TestReduceMotionSurvivesSettingsThemeSync(t *testing.T) {
+	resetRuntimeTheme(t)
+	setAppReduceMotion(t, true)
+	st := NewSettingsState(settingsTestDir(t), nil, nil)
+	st.cfg.Appearance.Theme = config.ThemeDark
+	syncAppearanceTheme(st)
+	if !reduceMotionPeek() {
+		t.Fatal("同步主题时应保留当前的减少动效设置")
+	}
+}
+
+func TestProviderInitializationPreservesRuntimeAppearance(t *testing.T) {
+	resetRuntimeTheme(t)
+	dataDir := settingsTestDir(t)
+	chat := newChatState(NewFakeClient())
+	t.Cleanup(chat.close)
+	WithSettings(dataDir, nil)(chat)
+	setActiveTheme(config.AppearanceConfig{Theme: config.ThemeDark, ReduceMotion: true})
+	appearance := activeThemePeek()
+
+	chat.initNewThreadProvider([]ProviderInfo{{ID: "claude", Available: true}})
+
+	if cfg, err := config.Load(dataDir); err != nil || !cfg.Models.ProviderSelected || cfg.Models.Provider != "claude" {
+		t.Fatalf("默认供应商未落盘: provider=%q selected=%v err=%v", cfg.Models.Provider, cfg.Models.ProviderSelected, err)
+	}
+	if !reduceMotionPeek() || activeThemePeek() != appearance {
+		t.Fatal("初始化默认供应商时应保留运行时主题和减少动效设置")
+	}
+}
+
+func TestSettingsThemeSyncIgnoresOtherInstance(t *testing.T) {
+	resetRuntimeTheme(t)
+	previousApply := applyThemeSource
+	t.Cleanup(func() { applyThemeSource = previousApply })
+	var applied []mygo.ThemeSource
+	applyThemeSource = func(source mygo.ThemeSource) { applied = append(applied, source) }
+
+	first := NewSettingsState(settingsTestDir(t), nil, nil)
+	second := NewSettingsState(settingsTestDir(t), nil, nil)
+	first.cfg.Appearance.Theme = config.ThemeLight
+	second.cfg.Appearance.Theme = config.ThemeDark
+	for range 3 {
+		syncAppearanceTheme(first)
+		syncAppearanceTheme(second)
+	}
+	want := []mygo.ThemeSource{config.ThemeLight, config.ThemeDark}
+	if !slices.Equal(applied, want) {
+		t.Fatalf("交替同步主题调用 = %v，想要 %v", applied, want)
+	}
+
+	first.cfg.Appearance.Theme = config.ThemeSystem
+	syncAppearanceTheme(first)
+	syncAppearanceTheme(second)
+	syncAppearanceTheme(first)
+	want = append(want, config.ThemeSystem)
+	if !slices.Equal(applied, want) {
+		t.Fatalf("修改一个实例后主题调用 = %v，想要 %v", applied, want)
 	}
 }
 

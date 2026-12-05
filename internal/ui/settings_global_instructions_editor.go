@@ -175,10 +175,50 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 	})
 
 	modalDragModal(modalDragGlobalInstructionsEditor, openSig, func() {
-		_, _, ed, _, path, _ := snapshot()
-		if ed == nil || ed.Buffer == nil {
+		st.mu.Lock()
+		current := &st.globalInstructionsEditor
+		old := current.state
+		if old == nil || old.Buffer == nil {
+			st.mu.Unlock()
 			return
 		}
+		ed := old
+		if current.mounted {
+			// 主题切换先挂载新视图，旧视图清理时会清空 Editor State 的挂载数据。
+			ed = &editor.State{
+				Buffer:      old.Buffer,
+				Font:        old.Font,
+				LineNumbers: old.LineNumbers,
+				ReadOnly:    old.ReadOnly,
+				SoftWrap:    old.SoftWrap,
+				Label:       old.Label,
+			}
+			current.state = ed
+		}
+		current.mounted = true
+		path := st.globalInstructions.path
+		st.mu.Unlock()
+
+		if ed != old {
+			ui.Untrack(func() struct{} {
+				ed.SetSelections(old.Selections()...)
+				if y := old.ScrollY(); y != 0 {
+					ed.SetScrollY(y)
+				}
+				if x := old.ScrollX(); x != 0 {
+					ed.SetScrollX(x)
+				}
+				return struct{}{}
+			})
+		}
+		ui.OnCleanup(func() {
+			st.mu.Lock()
+			defer st.mu.Unlock()
+			if st.globalInstructionsEditor.state == ed {
+				st.globalInstructionsEditor.mounted = false
+			}
+		})
+
 		ui.Shortcut(ui.Cmd, ui.KeyS, func() {
 			_, confirmOpen, _, _, _, _ := snapshot()
 			if !confirmOpen {
@@ -219,6 +259,7 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 					if curEd == nil || curEd.Buffer == nil {
 						return false
 					}
+					curEd.Version()
 					return curEd.Buffer.String() != base || inlineDirty
 				}, func() {
 					dotStatus := StatusAttention

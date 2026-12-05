@@ -268,7 +268,7 @@ func renderDownloadsPanel(s *chatState, onDone func()) {
 				}))
 		})
 
-		motionUnfoldBody("composer-downloads-body", expandedSig, func() {
+		list := func() {
 			ui.Dynamic(func() {
 				if s != nil {
 					_ = s.composerDownloadsSignal().Get()
@@ -353,6 +353,14 @@ func renderDownloadsPanel(s *chatState, onDone func()) {
 						})
 				})
 			})
+		}
+		ui.Show(expandedSig, func() {
+			ui.Column().Key("composer-downloads-body").Style(style.Width(style.Fill), style.NoShrink(true), style.Dynamic(func() style.Attr {
+				if reduceMotion() {
+					return style.Attr{}
+				}
+				return motionUnfoldStyle
+			})).Children(list)
 		})
 	})
 }

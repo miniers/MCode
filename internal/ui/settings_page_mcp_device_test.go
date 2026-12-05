@@ -216,6 +216,7 @@ func TestMCPAuthLinkStillShownForLoopback(t *testing.T) {
 		return tt.Clipboard() == authURL && hasText(tt, "已复制")
 	})
 
+	waitFor(t, tt, func() bool { return client.signInAuth() != nil })
 	auth := client.signInAuth()
 	if auth == nil || auth.Mode != agentconf.MCPAuthModeLoopback || auth.ClientID != "client-abc" {
 		t.Fatalf("登录应收到 loopback 声明，实际 %+v", auth)

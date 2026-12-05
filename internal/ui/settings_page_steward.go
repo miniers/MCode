@@ -274,18 +274,15 @@ var stewardQuietSection = settingsSection{ID: "sec-steward-quiet", Title: "值�
 		Control: toggleFunc(
 			func(st *SettingsState) (bool, bool) { return stewardQuietOn(st), false },
 			func(st *SettingsState, on bool) {
-				st.mu.Lock()
-				st.cfgMu.Lock()
-				if on {
-					st.cfg.Orchestration.Steward.QuietStart = stewardQuietDefaultStart
-					st.cfg.Orchestration.Steward.QuietEnd = stewardQuietDefaultEnd
-				} else {
-					st.cfg.Orchestration.Steward.QuietStart = ""
-					st.cfg.Orchestration.Steward.QuietEnd = ""
-				}
-				st.cfgMu.Unlock()
-				st.mu.Unlock()
-				st.save()
+				commitSettingsControl(st, func(cfg *config.Config) {
+					if on {
+						cfg.Orchestration.Steward.QuietStart = stewardQuietDefaultStart
+						cfg.Orchestration.Steward.QuietEnd = stewardQuietDefaultEnd
+					} else {
+						cfg.Orchestration.Steward.QuietStart = ""
+						cfg.Orchestration.Steward.QuietEnd = ""
+					}
+				})
 			})},
 	{ID: "row-steward-quiet-range", TitleKey: "setPageStewardQuietRange",
 		Aliases: []string{"总管", "免打扰", "本地时间", "午夜"},
@@ -294,14 +291,27 @@ var stewardQuietSection = settingsSection{ID: "sec-steward-quiet", Title: "值�
 }}
 
 func renderStewardNoProgress(st *SettingsState) {
-	minutes := st.cfg.Orchestration.Steward.NoProgressMinutes
+	type progressSetting struct {
+		minutes int
+		off     bool
+	}
+	ui.DynamicOn(func() progressSetting {
+		st.domainSignal(settingsDomainCfg).Get()
+		cfg := st.cfg.Orchestration.Steward
+		return progressSetting{cfg.NoProgressMinutes, cfg.NoProgressOff}
+	}, func(value progressSetting) {
+		renderStewardNoProgressSelect(st, value.minutes, value.off)
+	})
+}
+
+func renderStewardNoProgressSelect(st *SettingsState, minutes int, off bool) {
 	if minutes <= 0 {
 		minutes = config.DefaultNoProgressMinutes
 	}
 	offLabel := locale.T("setPageOff")
 	minuteLabel := locale.T("setPageMinutesCount", "count", minutes)
 	current := minuteLabel
-	if st.cfg.Orchestration.Steward.NoProgressOff {
+	if off {
 		current = offLabel
 	}
 	options := []string{

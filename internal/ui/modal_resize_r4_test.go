@@ -9,6 +9,7 @@ import (
 )
 
 func TestTablePopup_PublicResize(t *testing.T) {
+	setAppReduceMotion(t, true)
 	s := newChatState(NewFakeClient())
 	t.Cleanup(s.close)
 	t.Cleanup(func() { closeTablePopup(nil, "table") })

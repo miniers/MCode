@@ -191,12 +191,20 @@ func renderStewardComposerModel(s *chatState) {
 		return
 	}
 	st.bindUI(c)
-	catalog := frontdeskModelPickerCatalog(settingsModelPickerCatalog(st), st.cfg)
-	sel := stewardModelSelection(st.cfg, catalog)
-	renderSwarmModelCapsuleCatalog(st, "composer-steward-model", "composer-steward-model", sel, st.stewardAutoLabel(catalog, sel), locale.T("tlStewardSelectFrontModel"), func(next ModelSelection) {
-		st.cfg.Orchestration.Steward.Provider = next.Provider
-		st.cfg.Orchestration.Steward.Model = next.Model
-		st.cfg.Orchestration.Steward.Effort = next.Effort
-		st.save()
-	}, catalog, false)
+	props := ui.NewMemoFunc(func() ModelPickerProps {
+		st.domainSignal(settingsDomainCfg).Get()
+		st.domainSignal(settingsDomainProviders).Get()
+		s.catalogSignal().Get()
+		catalog := frontdeskModelPickerCatalog(settingsModelPickerCatalog(st), st.cfg)
+		sel := stewardModelSelection(st.cfg, catalog)
+		label := st.stewardAutoLabel(catalog, sel)
+		return catalog.apply(swarmModelCapsuleProps(st, "composer-steward-model", "composer-steward-model", sel, label, locale.T("tlStewardSelectFrontModel"), func(next ModelSelection) {
+			commitSettingsControl(st, func(cfg *config.Config) {
+				cfg.Orchestration.Steward.Provider = next.Provider
+				cfg.Orchestration.Steward.Model = next.Model
+				cfg.Orchestration.Steward.Effort = next.Effort
+			})
+		}, catalog, false))
+	}, nil)
+	renderModelPickerReactive(props.Peek(), props)
 }

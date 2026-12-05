@@ -1706,6 +1706,7 @@ func TestApprovalTypingHoldAndHighRiskEnter(t *testing.T) {
 	s.composerFocused = true
 	s.draft = ""
 	s.mu.Unlock()
+	s.publishTimeline()
 	tt.Frame()
 	waitFor(t, tt, func() bool { return hasText(tt, "运行测试") })
 

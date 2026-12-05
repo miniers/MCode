@@ -80,6 +80,16 @@ func modalDragStateFor(key string) *modalDragState {
 // clamped 返回把面板限制在窗口里的偏移（追踪 dx、dy）；窗口缩小后也要把面板拉回可视区域。
 func (st *modalDragState) clamped(win ui.Size) (dx, dy float32) {
 	box := st.panel.LayoutBounds()
+	// During a resize the style runs before layout. Use the requested size
+	// and keep the untransformed panel centered while clamping its offset.
+	if w := st.rw.Get(); w > 0 {
+		w = min(w, max(0, win.Width-modalDragPanelInset))
+		box.X, box.W = (win.Width-w)/2, w
+	}
+	if h := st.rh.Get(); h > 0 {
+		h = min(h, max(0, win.Height-modalDragPanelInset))
+		box.Y, box.H = (win.Height-h)/2, h
+	}
 	return clampModalDrag(st.dx.Get(), box.X, box.W, win.Width), clampModalDrag(st.dy.Get(), box.Y, box.H, win.Height)
 }
 
@@ -202,6 +212,12 @@ func modalDragHandle(key string, handle ui.Element) ui.Element {
 func modalResizeSize(key string, defW, defH, minW, minH, winW, winH float32) (w, h float32) {
 	st := modalDragStateFor(key)
 	return modalResizeClamp(defW, defH, st.rw.Get(), st.rh.Get(), minW, minH, winW, winH)
+}
+
+// modalResizeSheetContentSize converts the Sheet card's outer size to its child's size.
+func modalResizeSheetContentSize(key string, defW, defH, minW, minH, winW, winH float32) (w, h float32) {
+	w, h = modalResizeSize(key, defW, defH, minW, minH, winW, winH)
+	return max(0, w-2*Hairline), max(0, h-2*Hairline)
 }
 
 func modalResizeClamp(defW, defH, userW, userH, minW, minH, winW, winH float32) (w, h float32) {

@@ -34,7 +34,7 @@ func testDraggableSheet(key string, open *ui.Signal[bool], title string, width f
 		if resizable {
 			col.Style(s.Dynamic(func() s.Attr {
 				sz := size.Get()
-				w, h := modalResizeSize(key, width, 420, 360, 240, sz.Width, sz.Height)
+				w, h := modalResizeSheetContentSize(key, width, 420, 360, 240, sz.Width, sz.Height)
 				return s.Of(s.Width(w), s.Height(h), s.Grow(1), s.Padding(Space6), s.Gap(Space4))
 			}))
 		} else {
@@ -65,6 +65,7 @@ func testDraggableSheet(key string, open *ui.Signal[bool], title string, width f
 }
 
 func TestModalResize_Integration(t *testing.T) {
+	setAppReduceMotion(t, true)
 	for _, tc := range []struct {
 		name                 string
 		x, y, dx, dy, dw, dh float32
@@ -179,12 +180,10 @@ func TestModalResize_Integration(t *testing.T) {
 			t.Fatalf("双击前未缩放：%v", resized)
 		}
 		x, y = resized.X+resized.W-4, resized.Y+resized.H-4
-		tt.ClickAt(ui.Point{X: x, Y: y})
-		tt.Frame()
-		tt.ClickAt(ui.Point{X: x, Y: y})
+		tt.ClickCount(ui.Point{X: x, Y: y}, 2)
 		tt.Frame()
 		reset, ok := tt.Find("dialog-card-" + key.Peek())
-		if !ok || reset.W != initial.W || reset.H != initial.H {
+		if !ok || reset != initial {
 			t.Fatalf("双击角后未复位：%v", reset)
 		}
 	})

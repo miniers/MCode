@@ -207,6 +207,7 @@ func TestUIReview28_RevertDialogClosesByUser(t *testing.T) {
 			Files:  []RevertFile{{Path: "a.go", Additions: 1}},
 		}
 		st.mu.Unlock()
+		publishRevertDialog(s, st)
 	}
 
 	openDialog()

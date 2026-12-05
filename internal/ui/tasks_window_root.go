@@ -115,14 +115,16 @@ func tasksRootView(s *chatState) func() {
 					kanbanMu.Unlock()
 					s.invalidateKanban()
 				}
-			} else {
-				consumeKanbanEscape(s)
+			} else if consumeKanbanEscape(s) {
+				s.invalidateKanban()
 			}
 		})
-		ui.Column().Key("root-shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-			renderTasksShell(s)
-			renderKanbanNewTaskSheet(s)
-			renderKanbanNewGoalSheet(s)
+		themedRoot(func() {
+			ui.Column().Key("root-shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				renderTasksShell(s)
+				renderKanbanNewTaskSheet(s)
+				renderKanbanNewGoalSheet(s)
+			})
 		})
 	}
 }

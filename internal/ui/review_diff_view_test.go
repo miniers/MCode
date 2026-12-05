@@ -57,9 +57,11 @@ func TestReviewUnifiedSplitSharedState(t *testing.T) {
 	content := benchReviewContent(200)
 	view := newReviewDiffView(content, "go")
 	old, next := view.state.Old, view.state.New
-	split, width := false, float32(800)
+	split, width := ui.NewSignal(false), ui.NewSignal(float32(800))
 	tt := ui.NewTester(func() {
-		renderReviewDiffView("diff", view, split, width, false).Style(style.Width(style.Fill), style.Height(style.Fill))
+		ui.Dynamic(func() {
+			renderReviewDiffView("diff", view, split.Get(), width.Get(), false).Style(style.Width(style.Fill), style.Height(style.Fill))
+		})
 	}, 800, 300)
 	tt.Frame()
 	view.state.SetScrollY(1000)
@@ -70,18 +72,18 @@ func TestReviewUnifiedSplitSharedState(t *testing.T) {
 		t.Fatal("未滚动")
 	}
 	view.state.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 50, End: 51}, true)
-	split = true
+	split.Set(true)
 	tt.Frame()
 	tt.Frame()
 	tt.Frame()
 	if view.state.Layout != editor.DiffSplit || view.state.New != next || view.state.Old != old {
 		t.Fatal("布局切换替换了全文状态")
 	}
-	width = 400
+	width.Set(400)
 	tt.Frame()
 	tt.Frame()
 	tt.Frame()
-	if view.state.Layout != editor.DiffUnified || !split {
+	if view.state.Layout != editor.DiffUnified || !split.Peek() {
 		t.Fatal("窄栏应临时统一且保留并排偏好")
 	}
 	if math.Abs(view.state.ScrollY()-anchorY) > 50 {
@@ -90,7 +92,7 @@ func TestReviewUnifiedSplitSharedState(t *testing.T) {
 	if selection, ok := view.state.SelectedLines(); !ok || selection.Start != 50 {
 		t.Fatal("切换丢失行选区")
 	}
-	width = 800
+	width.Set(800)
 	tt.Frame()
 	tt.Frame()
 	if view.state.Layout != editor.DiffSplit {

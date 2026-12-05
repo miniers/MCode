@@ -224,12 +224,15 @@ func TestCommandCardStalled(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			now := time.Unix(1000, 0)
 			m := commandCardTestMessage("card-stalled-"+tc.name, "go test ./...", "running", 5*time.Minute)
+			m.CreatedAt = now.Add(-5 * time.Minute).Format(time.RFC3339Nano)
 			st := commandCardTestActivity("go test ./...", tc.sampled)
-			st.lastBusyAt = time.Now().Add(-2 * time.Minute)
+			st.lastBusyAt = now.Add(-2 * time.Minute)
 			s := commandCardTestState(m, st)
-			s.toolRunIdle = map[string]toolRunIdleState{m.ID: {textLen: len(m.Text), changedAt: time.Now().Add(-2 * time.Minute)}}
-			tt := ui.NewTester(func() { renderSingleToolItem(s, m) }, 900, 500)
+			t.Cleanup(s.close)
+			s.toolRunIdle = map[string]toolRunIdleState{m.ID: {textLen: len(m.Text), changedAt: now.Add(-2 * time.Minute)}}
+			tt := ui.NewTesterWith(func() { renderSingleToolItem(s, m) }, 900, 500, ui.TesterOptions{Now: now})
 			for i := 0; i < 3; i++ {
 				tt.Frame()
 			}

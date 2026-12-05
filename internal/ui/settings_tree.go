@@ -355,7 +355,7 @@ func renderSettingsTreeSectionItem(st *SettingsState, section settingsSection, i
 			if len(rows) == 0 {
 				return
 			}
-			renderSettingsTreeSectionRows(st, section, settingsSectionTitle(st, section), rows)
+			renderSettingsTreeSectionRows(st, section, section.resolvedTitle(), rows)
 		})
 		return
 	}
@@ -363,7 +363,7 @@ func renderSettingsTreeSectionItem(st *SettingsState, section settingsSection, i
 	if len(rows) == 0 {
 		return
 	}
-	renderSettingsTreeSectionRows(st, section, settingsSectionTitle(st, section), rows)
+	renderSettingsTreeSectionRows(st, section, section.resolvedTitle(), rows)
 }
 
 // renderSettingsTreeSheet 用 DialogBase 画面板：只允许从打开状态渲染，关闭时清空状态。
@@ -376,7 +376,6 @@ func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 	openID, _ := settingsTreeSheetState(st)
 	openSig := ui.NewSignal(openID == sh.ID)
 	fitHeightSig := ui.NewSignal(float32(0))
-	fitVersion := ui.NewSignal(0)
 
 	ui.Watch(func() bool {
 		st.domainSignal(settingsDomainShell).Get()
@@ -421,11 +420,11 @@ func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 	}
 
 	resolveDims := func() (float32, float32) {
-		sz := size.Peek()
-		w, h := modalResizeClamp(defaultWidth, 640, 0, 0, minWidth, 240, sz.Width, sz.Height)
+		sz := size.Get()
+		w, h := modalResizeSize(key, defaultWidth, 640, minWidth, 240, sz.Width, sz.Height)
 		if sh.FitContent && !modalResizeUserHeight(key) {
-			if fh := fitHeightSig.Peek(); fh > 0 {
-				h = fh
+			if fh := fitHeightSig.Get(); fh > 0 {
+				h = min(h, fh)
 			} else {
 				settingsSheetMeasureMu.Lock()
 				measure := settingsSheetMeasures[sh.ID]
@@ -447,121 +446,129 @@ func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 	tr := settingsSheetTransition()
 
 	ui.Show(openSig, func() {
-		ui.Dynamic(func() {
-			_ = fitVersion.Get()
-			width, height := resolveDims()
-			var headHeight, contentHeight, footerHeight float32
-			updateMeasure := func() {
-				settingsSheetMeasureMu.Lock()
-				measure := settingsSheetMeasures[sh.ID]
-				if measure == nil {
-					measure = &settingsSheetMeasure{}
-					settingsSheetMeasures[sh.ID] = measure
-				}
-				previous := *measure
-				measure.head, measure.footer, measure.height = headHeight, footerHeight, height
-				if !sh.BodyOwnsScroll {
-					measure.content = contentHeight
-				}
-				changed := *measure != previous
-				curContent := measure.content
-				settingsSheetMeasureMu.Unlock()
-				if sh.FitContent && changed && headHeight > 0 && curContent > 0 && !modalResizeUserHeight(key) {
-					sz := size.Peek()
-					nextH := max(float32(240), min(headHeight+curContent+footerHeight, min(float32(640), sz.Height-modalDragPanelInset)))
-					if nextH != height && c != nil {
-						c.Post(func() {
-							fitHeightSig.Set(nextH)
-							fitVersion.Set(fitVersion.Peek() + 1)
-						})
-					}
+		var headHeight, contentHeight, footerHeight float32
+		updateMeasure := func() {
+			height := ui.Untrack(func() float32 { _, h := resolveDims(); return h })
+			settingsSheetMeasureMu.Lock()
+			measure := settingsSheetMeasures[sh.ID]
+			if measure == nil {
+				measure = &settingsSheetMeasure{}
+				settingsSheetMeasures[sh.ID] = measure
+			}
+			previous := *measure
+			measure.head, measure.footer, measure.height = headHeight, footerHeight, height
+			if !sh.BodyOwnsScroll {
+				measure.content = contentHeight
+			}
+			changed := *measure != previous
+			curContent := measure.content
+			settingsSheetMeasureMu.Unlock()
+			if sh.FitContent && changed && headHeight > 0 && curContent > 0 && !modalResizeUserHeight(key) {
+				sz := size.Peek()
+				nextH := max(float32(240), min(headHeight+curContent+footerHeight, min(float32(640), sz.Height-modalDragPanelInset)))
+				if nextH != height && c != nil {
+					c.Post(func() {
+						fitHeightSig.Set(nextH)
+					})
 				}
 			}
+		}
 
-			Sheet(SheetProps{Key: key, CardKey: "settings-sheet-card-" + sh.ID, Label: locale.T("setCoreSheetLabel", "title", shTitle), Open: openSig, Width: width, Height: height, Transition: tr}, func() {
-				ui.Column().Key("settings-sheet-clip-"+sh.ID).Style(style.Width(style.Fill), style.Grow(1), style.Overflow(style.Clip)).Children(func() {
-					head := modalDragHandle(key, ui.Row().Key("settings-sheet-head-"+sh.ID).
-						Style(style.Padding(Space4, Space5), style.Align(style.Center), style.Gap(Space4), style.NoShrink(true), modalDragHandleStyle))
-					head.Children(func() {
-						if sh.Header != nil {
-							sh.Header(st)
-						} else {
-							ui.Text(shTitle).
-								Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
-						}
-						IconButton(IconButtonProps{
-							Key: "settings-sheet-close-" + sh.ID, Icon: IconX(), Label: locale.T("setCoreSheetClose", "title", shTitle),
-							Size: ControlSM, Variant: ButtonGhost, OnClick: func() { requestCloseSettingsSheet(st) },
-						})
+		card := Sheet(SheetProps{Key: key, CardKey: "settings-sheet-card-" + sh.ID, Label: locale.T("setCoreSheetLabel", "title", shTitle), Open: openSig, Transition: tr}, func() {
+			ui.Column().Key("settings-sheet-clip-"+sh.ID).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
+				head := modalDragHandle(key, ui.Row().Key("settings-sheet-head-"+sh.ID).
+					Style(style.Padding(Space4, Space5), style.Align(style.Center), style.Gap(Space4), style.NoShrink(true), modalDragHandleStyle))
+				head.Children(func() {
+					if sh.Header != nil {
+						sh.Header(st)
+					} else {
+						ui.Text(shTitle).
+							Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+					}
+					IconButton(IconButtonProps{
+						Key: "settings-sheet-close-" + sh.ID, Icon: IconX(), Label: locale.T("setCoreSheetClose", "title", shTitle),
+						Size: ControlSM, Variant: ButtonGhost, OnClick: func() { requestCloseSettingsSheet(st) },
 					})
-					head.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-						h := r.H + Hairline
-						if h != headHeight {
-							headHeight = h
-							updateMeasure()
-						}
-					})
-					ui.Box().Key("settings-sheet-head-rule-"+sh.ID).
-						Style(style.Height(Hairline), style.Background(ThemeHairline()), style.NoShrink(true))
-					ui.Column().Key("settings-sheet-body-"+sh.ID).
-						Style(style.Grow(1), style.Overflow(style.Clip)).
-						Children(func() {
-							// BodyOwnsScroll 时正文列自己滚动（已 Grow(1).Clip()）。
-							if sh.Body != nil && sh.BodyOwnsScroll {
-								sh.Body(st)
-								return
-							}
-							// 快捷键表这类内容比面板高，正文必须能滚动，否则下半截被裁掉。
-							ui.ScrollView().Key("settings-sheet-scroll-"+sh.ID).
-								Style(style.Width(style.Fill), style.Height(style.Fill)).
-								Children(func() {
-									content := ui.Column().Key("settings-sheet-content-"+sh.ID).Style(style.Width(style.Fill), style.Gap(settingsSectionGap), style.Padding(Space5))
-									content.Children(func() {
-										if sh.Body != nil {
-											sh.Body(st)
-											return
-										}
-										for _, section := range sh.Sections {
-											section := section
-											renderSettingsTreeSection(st, section, true)
-										}
-									})
-									content.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-										if r.H != contentHeight {
-											contentHeight = r.H
-											updateMeasure()
-										}
-									})
-								})
-						})
-					if sh.Footer != nil {
-						showFooter := func() bool {
-							if sh.FooterVisible == nil {
-								return true
-							}
-							st.domainSignal(settingsDomainPage).Get()
-							return sh.FooterVisible(st)
-						}
-						ui.Show(showFooter, func() {
-							ui.Box().Key("settings-sheet-footer-rule-"+sh.ID).
-								Style(style.Height(Hairline), style.Background(ThemeHairline()), style.NoShrink(true))
-							footer := ui.Row().Key("settings-sheet-footer-"+sh.ID).
-								Label(locale.T("setCoreSheetFooterLabel", "title", shTitle)).
-								Style(style.Padding(Space4, Space5), style.Align(style.Center), style.Gap(Space4), style.NoShrink(true))
-							footer.Children(func() { sh.Footer(st) })
-							footer.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-								h := Hairline + r.H
-								if h != footerHeight {
-									footerHeight = h
-									updateMeasure()
-								}
-							})
-						})
+				})
+				head.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+					h := r.H + Hairline
+					if h != headHeight {
+						headHeight = h
+						updateMeasure()
 					}
 				})
-				modalResizeGripsMin(key, width, height, minWidth, 240)
+				ui.Box().Key("settings-sheet-head-rule-"+sh.ID).
+					Style(style.Height(Hairline), style.Background(ThemeHairline()), style.NoShrink(true))
+				ui.Column().Key("settings-sheet-body-"+sh.ID).
+					Style(style.Grow(1), style.MinHeight(0), style.Overflow(style.Clip)).
+					Children(func() {
+						// BodyOwnsScroll 时由正文提供滚动区。
+						if sh.Body != nil && sh.BodyOwnsScroll {
+							sh.Body(st)
+							return
+						}
+						// 快捷键表这类内容比面板高，正文必须能滚动，否则下半截被裁掉。
+						ui.ScrollView().Key("settings-sheet-scroll-"+sh.ID).
+							Style(style.Width(style.Fill), style.Height(style.Fill)).
+							Children(func() {
+								content := ui.Column().Key("settings-sheet-content-"+sh.ID).Style(style.Width(style.Fill), style.Gap(settingsSectionGap), style.Padding(Space5))
+								content.Children(func() {
+									if sh.Body != nil {
+										sh.Body(st)
+										return
+									}
+									for _, section := range sh.Sections {
+										section := section
+										renderSettingsTreeSection(st, section, true)
+									}
+								})
+								content.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+									if r.H != contentHeight {
+										contentHeight = r.H
+										updateMeasure()
+									}
+								})
+							})
+					})
+				if sh.Footer != nil {
+					showFooter := func() bool {
+						if sh.FooterVisible == nil {
+							return true
+						}
+						st.domainSignal(settingsDomainPage).Get()
+						return sh.FooterVisible(st)
+					}
+					ui.Show(showFooter, func() {
+						ui.Box().Key("settings-sheet-footer-rule-"+sh.ID).
+							Style(style.Height(Hairline), style.Background(ThemeHairline()), style.NoShrink(true))
+						footer := ui.Row().Key("settings-sheet-footer-"+sh.ID).
+							Label(locale.T("setCoreSheetFooterLabel", "title", shTitle)).
+							Style(style.Padding(Space4, Space5), style.Align(style.Center), style.Gap(Space4), style.NoShrink(true))
+						footer.Children(func() { sh.Footer(st) })
+						footer.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+							h := Hairline + r.H
+							if h != footerHeight {
+								footerHeight = h
+								updateMeasure()
+							}
+						})
+					})
+				}
+			})
+			ui.Dynamic(func() {
+				size.Get()
+				fitHeightSig.Get()
+				dims := ui.Untrack(func() [2]float32 {
+					w, h := resolveDims()
+					return [2]float32{w, h}
+				})
+				modalResizeGripsMin(key, dims[0], dims[1], minWidth, 240)
 			})
 		})
+		card.Style(style.Dynamic(func() style.Attr {
+			w, h := resolveDims()
+			return style.Of(style.Width(w), style.Height(h))
+		}))
 	})
 	renderSettingsSheetDiscardConfirm(st)
 }
@@ -570,27 +577,32 @@ func renderSettingsTreeSheet(st *SettingsState, sh settingsSheet) {
 // 标题不做吸顶：详情区的行定位（ScrollIntoView）会把目标行对到滚动区顶边，
 // 吸顶标题会盖住它对不齐的那一段，而 mygo 没有 scroll-padding 之类的避让机制。
 func renderSettingsSection(key string, title string, content func()) {
-	renderSettingsSectionWithAction(key, title, nil, content)
+	renderSettingsSectionWithAction(key, title, nil, nil, content)
 }
 
-func renderSettingsSectionHeading(key any, title string) {
-	SectionHeading(key, title).
-		Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.Margin(0, 0, 0, Space3))
+func renderSettingsSectionHeading[V ui.StringValue](key any, title V) {
+	el := ui.Text(title).Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.Margin(Space0, Space0, Space0, Space3))
+	if key != nil {
+		el.Key(key)
+	}
 }
 
-func renderSettingsSectionWithAction(key string, title string, headerAction func(), content func()) {
+func renderSettingsSectionWithAction(key, title string, titleFunc func() string, headerAction func(), content func()) {
+	if titleFunc == nil {
+		titleFunc = func() string { return title }
+	}
 	ui.Column().Key(key).Style(style.Gap(settingsSectionTitleGap)).Children(func() {
 		if title != "" {
 			if headerAction != nil {
 				ui.Row().Key(key+"-head").
 					Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
 					Children(func() {
-						renderSettingsSectionHeading(nil, title)
+						renderSettingsSectionHeading(nil, titleFunc)
 						ui.Spacer()
 						headerAction()
 					})
 			} else {
-				renderSettingsSectionHeading(nil, title)
+				renderSettingsSectionHeading(nil, titleFunc)
 			}
 		}
 		SectionCard(key+"-card", "", content).Label(locale.T("setCoreSectionCard", "key", key))
@@ -823,6 +835,16 @@ func renderCollapsedSettingsSection(st *SettingsState, section settingsSection, 
 		}
 	}
 	expanded := ui.NewSignal(initialExpanded)
+	ui.Watch(func() bool {
+		st.domainSignal(settingsDomainShell).Get()
+		jumpID, highlightID := settingsSectionTargetIDs(st)
+		return settingsSectionContainsRow(rows, jumpID) || settingsSectionContainsRow(rows, highlightID)
+	}, func(targeted, _ bool) {
+		if targeted {
+			expanded.Set(true)
+			setSettingsSectionExpanded(section.ID, true)
+		}
+	})
 
 	ui.Column().Key(section.ID).Style(style.Width(style.Fill)).Children(func() {
 		SectionCard(section.ID+"-card", "", func() {
@@ -907,9 +929,7 @@ func renderSettingsTreeSectionRows(st *SettingsState, section settingsSection, t
 	}
 	var headerAction func()
 	if section.HeaderAction != nil && st != nil {
-		headerAction = func() {
-			section.HeaderAction(st)
-		}
+		headerAction = func() { section.HeaderAction(st) }
 	} else if section.ID == "project.skills" && st != nil {
 		headerAction = func() {
 			viewInExt := locale.T("setCoreViewInExtensions")
@@ -925,7 +945,16 @@ func renderSettingsTreeSectionRows(st *SettingsState, section settingsSection, t
 			})
 		}
 	}
-	renderSettingsSectionWithAction(section.ID, title, headerAction, func() {
+	var titleFunc func() string
+	if section.TitleFunc != nil && st != nil {
+		titleFunc = func() string {
+			st.domainSignal(settingsDomainPage).Get()
+			st.domainSignal(settingsDomainSkills).Get()
+			st.domainSignal(settingsDomainMCP).Get()
+			return settingsSectionTitle(st, section)
+		}
+	}
+	renderSettingsSectionWithAction(section.ID, title, titleFunc, headerAction, func() {
 		for i, s := range rows {
 			if i > 0 {
 				renderSettingsDivider(section.ID + "-divider-" + s.ID)
@@ -1095,6 +1124,36 @@ func settingsTreeSheetState(st *SettingsState) (string, string) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return st.openSheet, st.sheetJumpRow
+}
+
+// settingsTreeActiveSheetID 在信号追踪上下文内订阅壳层域信号并返回当前打开的面板 ID。
+func settingsTreeActiveSheetID(st *SettingsState) string {
+	if st == nil {
+		return ""
+	}
+	st.domainSignal(settingsDomainShell).Get()
+	id, _ := settingsTreeSheetState(st)
+	return id
+}
+
+// renderActiveSettingsTreeSheet 按面板打开信号动态渲染当前二级面板，供单页设置测试复用。
+func renderActiveSettingsTreeSheet(st *SettingsState) {
+	if st == nil {
+		return
+	}
+	if c := ui.Current(); c != nil {
+		st.bindUI(c)
+	}
+	sheetID := ui.NewMemo(func() string {
+		return settingsTreeActiveSheetID(st)
+	})
+	ui.Dynamic(func() {
+		if id := sheetID.Get(); id != "" {
+			if sheet, ok := settingsTreeSheetOf(id); ok {
+				renderSettingsTreeSheet(st, sheet)
+			}
+		}
+	})
 }
 
 // settingsSheetOpenHook 仅供测试统计面板打开次数（生产为 nil）：面板正文渲染期间
@@ -1432,7 +1491,7 @@ func closeSettingsSheet(st *SettingsState) {
 	if sourceKey != "" {
 		// 同一行重复回焦时也要重播描边脉冲；到期后叫醒界面一次把高亮清掉。
 		settingsRowFocus.pulseSeq++
-		time.AfterFunc(settingsItemHighlightDuration, st.invalidate)
+		time.AfterFunc(settingsItemHighlightDuration, st.invalidateIfBound)
 	}
 	st.invalidate()
 }

@@ -180,6 +180,17 @@ var (
 
 // motionPopover 是浮层升起并淡入；同一个 offsetY 复用同一份样式。
 func motionPopover(offsetY float32) s.Attr {
+	return motionStyle(popoverTransition(offsetY))
+}
+
+func reactiveMotionPopover(offsetY float32) s.Attr {
+	if reduceMotion() {
+		return s.Attr{}
+	}
+	return popoverTransition(offsetY)
+}
+
+func popoverTransition(offsetY float32) s.Attr {
 	motionPopoverMu.Lock()
 	defer motionPopoverMu.Unlock()
 	st, ok := motionPopoverStyles[offsetY]
@@ -194,7 +205,7 @@ func motionPopover(offsetY float32) s.Attr {
 		)
 		motionPopoverStyles[offsetY] = st
 	}
-	return motionStyle(st)
+	return st
 }
 
 func motionDialog() s.Attr { return motionStyle(motionDialogStyle) }

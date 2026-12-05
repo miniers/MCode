@@ -43,6 +43,7 @@ func TestUIReview16_MagpieMatrixCacheAndSingleLoading(t *testing.T) {
 
 	// 递增版本号后再渲染一帧应触发重建。
 	magpieMatrixVersion.Add(1)
+	st.publish(settingsDomainProviders)
 	tt.Frame()
 	afterBump := magpieMatrixBuilds.Load()
 	if afterBump != afterSteady+1 {
@@ -268,6 +269,7 @@ func TestUIReview16_RemoteLANIPCache(t *testing.T) {
 	st.mu.Lock()
 	st.remote.lanIPFetchedAt = time.Now().Add(-remoteLANIPCacheTTL - time.Second)
 	st.mu.Unlock()
+	st.publish(settingsDomainRemote)
 
 	tt.Frame()
 	tt.Frame()
@@ -279,9 +281,9 @@ func TestUIReview16_RemoteLANIPCache(t *testing.T) {
 	if got := calls.Load(); got != 2 {
 		t.Fatalf("缓存过期后连续渲染应再刷新 1 次，总调用期望 2，实际 %d", got)
 	}
-	if chat.invalidateGen.Load() <= genBefore {
-		t.Fatal("局域网 IP 变化后应调用 invalidate")
-	}
+	waitFor(t, tt, func() bool {
+		return hasText(tt, "http://192.168.50.20:43117") && chat.invalidateGen.Load() > genBefore
+	})
 }
 
 func TestRemoteEntryStatusWaitsFirstLANProbe(t *testing.T) {

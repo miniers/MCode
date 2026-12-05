@@ -17,11 +17,7 @@ func TestSettingsPageGeneral_Tree(t *testing.T) {
 	// 页面与面板是两个独立渲染入口：面板由外壳叠在页面之上，测试里自己补一遍。
 	tt := ui.NewTester(func() {
 		renderPageGeneral(st)
-		if openSheet, _ := settingsTreeSheetState(st); openSheet != "" {
-			if sheet, ok := settingsTreeSheetOf(openSheet); ok {
-				renderSettingsTreeSheet(st, sheet)
-			}
-		}
+		renderActiveSettingsTreeSheet(st)
 	}, 1000, 2400)
 
 	// 节标题与行标题都是独立文案，用精确匹配确认页面结构。
@@ -57,7 +53,7 @@ func TestSettingsPageGeneral_Tree(t *testing.T) {
 	if countLabel == "" {
 		t.Fatalf("找不到快捷键数量: %v", tt.Texts())
 	}
-	if err := tt.Click(countLabel); err != nil {
+	if err := tt.Click("全部快捷键 " + countLabel); err != nil {
 		t.Fatalf("click %q failed: %v", countLabel, err)
 	}
 	waitFor(t, tt, func() bool {

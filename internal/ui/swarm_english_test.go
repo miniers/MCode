@@ -90,14 +90,13 @@ func TestSwarmEnglish_KanbanRender(t *testing.T) {
 	tt, _ := newWorkspaceTester(t, fake, "tasks")
 	waitFor(t, tt, func() bool { return hasText(tt, "Task Alpha") && hasText(tt, "To Do") })
 
-	texts := collectTesterTexts(tt)
 	for _, want := range []string{"To Do", "In Progress", "Needs You", "In Review", "Done", "New Task", "In Progress is empty"} {
-		if !texts[want] {
+		if _, ok := tt.Find(want); !ok {
 			t.Fatalf("英文看板缺少 %q: %v", want, tt.Texts())
 		}
 	}
 	for _, forbid := range []string{"待办", "进行中", "待审阅", "已完成", "新建任务", "进行中为空"} {
-		if texts[forbid] {
+		if _, ok := tt.Find(forbid); ok {
 			t.Fatalf("英文看板不应出现中文 %q: %v", forbid, tt.Texts())
 		}
 	}

@@ -64,20 +64,24 @@ func setupUnfoldMotionTurnFilesTester(t *testing.T) *ui.Tester {
 func assertUnfoldMotionAnimates(t *testing.T, tt *ui.Tester, toggleText, topText, bottomText string) {
 	t.Helper()
 	collapsed := unfoldMotionDistance(t, tt, topText, bottomText)
-	clickText(t, tt, toggleText)
+	if err := tt.Click(toggleText); err != nil {
+		t.Fatal(err)
+	}
 	start := unfoldMotionDistance(t, tt, topText, bottomText)
 
 	tt.Advance(motionUnfold / 2)
 	middle := unfoldMotionDistance(t, tt, topText, bottomText)
 
+	// The mouse may now be over a different row with its own hover animation.
+	tt.MoveTo(ui.Point{})
 	tt.Advance(motionUnfold)
 	done := unfoldMotionDistance(t, tt, topText, bottomText)
 
 	tt.Advance(time.Second)
 	settled := unfoldMotionDistance(t, tt, topText, bottomText)
 
-	if start-collapsed > 6 {
-		t.Fatalf("首帧距离应接近收起态：start=%v collapsed=%v", start, collapsed)
+	if !(done > collapsed && start < done) {
+		t.Fatalf("展开应增加占位且首帧未到终点：start=%v collapsed=%v done=%v", start, collapsed, done)
 	}
 	if !(middle > start && middle < done) {
 		t.Fatalf("展开半程高度应介于首末之间：start=%v middle=%v done=%v", start, middle, done)

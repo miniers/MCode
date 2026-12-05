@@ -122,7 +122,7 @@ func Test设置面板_长内容封顶且正文可滚动(t *testing.T) {
 			ui.Text("固定操作")
 		},
 		Body: func(st *SettingsState) {
-			scroll = ui.ScrollView().Key("fit-long-scroll").Style(s.Grow(1), s.Width(s.Fill), s.Overflow(s.Clip))
+			scroll = ui.ScrollView().Key("fit-long-scroll").Style(s.Grow(1), s.Width(s.Fill))
 			scroll.Children(func() {
 				column = ui.Column().Key("fit-long-content").Style(s.Width(s.Fill))
 				column.DrawOver(func(_ *ui.Painter, r ui.Rect) {
@@ -137,9 +137,7 @@ func Test设置面板_长内容封顶且正文可滚动(t *testing.T) {
 		},
 	}
 	tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sh) }, 1200, 1000)
-	for i := 0; i < 5; i++ {
-		tt.Frame()
-	}
+	tt.Advance(DurSheet)
 	viewport := scroll.Bounds()
 	content := column.Bounds()
 	card, ok := tt.Find("设置面板 长内容")
@@ -163,18 +161,18 @@ func Test设置面板_长内容封顶且正文可滚动(t *testing.T) {
 }
 
 func Test供应商面板_用户高度优先于内容高度(t *testing.T) {
-	tt, st := openProvidersPageTest(t, NewFakeClient())
+	resetProviderSheetLayoutForTest()
+	t.Cleanup(resetProviderSheetLayoutForTest)
+	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
+	openProviderSheet(st, "cli", "claude")
 	t.Cleanup(func() { closeSettingsSheet(st) })
-	t.Cleanup(func() { modalDragReset("settings-sheet-provider") })
-	clickProviderDetailTabForTest(t, tt, "claude", "")
+	tt := ui.NewTester(func() { renderActiveSettingsTreeSheet(st) }, 1200, 1000)
 	waitFor(t, tt, func() bool {
 		_, ok := tt.Find("设置面板 供应商")
 		return ok && hasText(tt, "可执行文件路径")
 	})
 	modalDragStateFor("settings-sheet-provider").rh.Set(600)
-	for i := 0; i < 5; i++ {
-		tt.Frame()
-	}
+	tt.Advance(DurSheet)
 	card, ok := tt.Find("设置面板 供应商")
 	if !ok {
 		t.Fatal("未找到供应商面板")
@@ -200,6 +198,7 @@ func Test设置面板_用户高度优先且其他面板保持固定高度(t *tes
 			const id = "fit-size-fixture"
 			const key = "settings-sheet-" + id
 			modalDragReset(key)
+			t.Cleanup(func() { modalDragReset(key) })
 			modalDragStateFor(key).rh.Set(tc.userHeight)
 			st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 			openSettingsSheet(st, id, "")
@@ -213,7 +212,7 @@ func Test设置面板_用户高度优先且其他面板保持固定高度(t *tes
 				},
 			}
 			tt := ui.NewTester(func() { renderSettingsTreeSheet(st, sh) }, 1200, tc.windowHeight)
-			tt.Frame()
+			tt.Advance(DurSheet)
 			card, ok := tt.Find("设置面板 尺寸测试")
 			if !ok || card.H != tc.want {
 				t.Fatalf("固定高度未保留：card=%+v，found=%v，期望高度=%v", card, ok, tc.want)

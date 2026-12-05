@@ -327,7 +327,7 @@ func openInAppsConfigFingerprint(wb config.WorkbenchConfig, goos string) string 
 }
 
 // cachedOpenInApps 读取内存缓存的可用「打开方式」列表；缓存未命中或超过 30 秒 TTL 时
-// 仅派发一次后台 goroutine 探测本机应用并调用 s.invalidate()，不在渲染路径同步执行 os.Stat。
+// 仅派发一次后台 goroutine 探测本机应用，完成后发布结果。
 func cachedOpenInApps(s *chatState, wb config.WorkbenchConfig) []openInApp {
 	fp := openInAppsConfigFingerprint(wb, openInGOOS)
 	now := time.Now()
@@ -351,18 +351,17 @@ func cachedOpenInApps(s *chatState, wb config.WorkbenchConfig) []openInApp {
 		go func() {
 			probed := installedOpenInApps(wb, statFn)
 			openInAppsCacheMu.Lock()
-			if openInAppsCacheGen == gen {
-				if cur := openInAppsCache[s]; cur == entry {
-					cur.fingerprint = fp
-					cur.apps = probed
-					cur.hasValue = true
-					cur.updatedAt = time.Now()
-					cur.probing = false
-				}
+			current := openInAppsCacheGen == gen && openInAppsCache[s] == entry
+			if current {
+				entry.fingerprint = fp
+				entry.apps = probed
+				entry.hasValue = true
+				entry.updatedAt = time.Now()
+				entry.probing = false
 			}
 			openInAppsCacheMu.Unlock()
-			if s != nil {
-				s.invalidate()
+			if current {
+				publishOpenInApps(s)
 			}
 		}()
 	}
@@ -457,7 +456,7 @@ func renderHeaderOpenInButton(s *chatState, threadID string) {
 // renderHeaderOpenInMenuRows 渲染「在其它应用中打开」的菜单行，供标题栏按钮弹层与窄屏「…」弹层共用。
 func renderHeaderOpenInMenuRows(s *chatState, dir string, closeMenu func()) {
 	c := ui.Current()
-	apps := cachedOpenInApps(s, currentWorkbenchConfig(s))
+	revision := getChatHeaderState(s).openInAppsSignal()
 	openSettings := func() {
 		if closeMenu != nil {
 			closeMenu()
@@ -495,8 +494,10 @@ func renderHeaderOpenInMenuRows(s *chatState, dir string, closeMenu func()) {
 			s.invalidate()
 		},
 	})
-	for _, app := range apps {
-		a := app
+	ui.For(func() []openInApp {
+		revision.Get()
+		return cachedOpenInApps(s, currentWorkbenchConfig(s))
+	}, func(app openInApp) openInApp { return app }, func(a openInApp) {
 		menuRow(menuRowProps{
 			Key:   "chat-header-open-in-unified-" + a.Name,
 			Label: a.Name,
@@ -510,7 +511,7 @@ func renderHeaderOpenInMenuRows(s *chatState, dir string, closeMenu func()) {
 				s.invalidate()
 			},
 		})
-	}
+	})
 	ui.Box().Key("chat-header-open-in-unified-divider").
 		Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeDivider()), style.Margin(4, 4, 4, 4))
 	menuRow(menuRowProps{

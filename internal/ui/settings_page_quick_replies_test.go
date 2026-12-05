@@ -236,6 +236,7 @@ func TestQuickReplies_SyncsExternalChange(t *testing.T) {
 		t.Fatalf("config.Save failed: %v", err)
 	}
 	st.cfg.QuickReplies = append([]config.QuickReply(nil), cfg.QuickReplies...)
+	st.publish(settingsDomainCfg)
 
 	tt.Frame()
 	page := getQuickRepliesPage(st)

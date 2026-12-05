@@ -957,7 +957,7 @@ func previewSubmitAnnotationsInternal(s *chatState, token previewPageToken, send
 	pendingLeadID := ""
 	if send && !isBee && ownerThreadID != "" && s.previewSwarmLeadEnabled(ownerThreadID) {
 		pendingLeadID = ownerThreadID
-		markSwarmFloatPending(pendingLeadID)
+		markSwarmFloatPending(s, pendingLeadID)
 	}
 	s.previewInvalidate()
 	go func() {
@@ -975,7 +975,7 @@ func previewSubmitAnnotationsInternal(s *chatState, token previewPageToken, send
 		pendingSent := false
 		defer func() {
 			if pendingLeadID != "" && !pendingSent {
-				clearSwarmFloatPending(pendingLeadID)
+				clearSwarmFloatPending(s, pendingLeadID)
 			}
 		}()
 		previewMu.Lock()
@@ -1101,7 +1101,7 @@ func previewSubmitAnnotationsInternal(s *chatState, token previewPageToken, send
 			s.publishComposerInput()
 			if pendingLeadID != "" {
 				pendingSent = true
-				markSwarmFloatPendingSent(pendingLeadID)
+				markSwarmFloatPendingSent(s, pendingLeadID)
 			}
 			previewMu.Lock()
 			if token.state != nil && token.state.feedbackText == feedbackText {
@@ -1135,7 +1135,7 @@ func previewSubmitAnnotationsInternal(s *chatState, token previewPageToken, send
 		s.sendDraft(ownerThreadID, plan.draftText)
 		if pendingLeadID != "" {
 			pendingSent = true
-			markSwarmFloatPendingSent(pendingLeadID)
+			markSwarmFloatPendingSent(s, pendingLeadID)
 		}
 		s.setToast(plan.toast)
 	}()
@@ -1188,7 +1188,7 @@ func previewSubmitFeedback(s *chatState, token previewPageToken) {
 		s.revealPreviewFeedbackBee(ownerThreadID, feedbackThreadID)
 	} else if s.previewSwarmLeadEnabled(ownerThreadID) {
 		pendingLeadID = ownerThreadID
-		markSwarmFloatPending(pendingLeadID)
+		markSwarmFloatPending(s, pendingLeadID)
 	}
 	s.previewInvalidate()
 
@@ -1196,9 +1196,9 @@ func previewSubmitFeedback(s *chatState, token previewPageToken) {
 		err := s.sendToTargetThread(feedbackThreadID, text, nil)
 		if pendingLeadID != "" {
 			if err == nil {
-				markSwarmFloatPendingSent(pendingLeadID)
+				markSwarmFloatPendingSent(s, pendingLeadID)
 			} else {
-				clearSwarmFloatPending(pendingLeadID)
+				clearSwarmFloatPending(s, pendingLeadID)
 			}
 		}
 		previewMu.Lock()

@@ -116,12 +116,13 @@ func TestAboutDataDirMigrationError(t *testing.T) {
 	if _, err := datadir.ApplyPending(); err != nil {
 		t.Fatal(err)
 	}
+	st.publish(settingsDomainPage)
 	tt.Frame()
 	if hasText(tt, "迁移失败："+err.Error()) {
 		t.Fatal("错误清除后不应显示迁移失败")
 	}
-	if _, ok := tt.Find("about-data-dir-path"); ok {
-		t.Fatal("没有错误时应保留原有路径布局")
+	if _, ok := tt.Find(old); !ok {
+		t.Fatal("错误清除后应继续显示当前数据目录")
 	}
 }
 
@@ -356,14 +357,21 @@ func TestSettingsNavUpdateDot(t *testing.T) {
 		renderSettingsNavItem(st, settingsNavDef{id: "about", title: "关于", icon: IconInfo()}, nil)
 	}, 400, 100)
 	tt.Frame()
-	if _, ok := tt.Find("settings-nav-update-dot"); ok {
+	if _, ok := tt.Find("有新版本"); ok {
 		t.Fatal("没有新版本时不应显示圆点")
 	}
 	fc.latest.Available = true
+	st.handleConfigChanged()
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
 	if _, ok := tt.Find("有新版本"); !ok {
 		t.Fatal("发现新版本时应显示圆点")
+	}
+	fc.latest.Available = false
+	st.handleConfigChanged()
+	tt.Frame()
+	if _, ok := tt.Find("有新版本"); ok {
+		t.Fatal("更新状态清除后应隐藏圆点")
 	}
 }
 
@@ -468,6 +476,7 @@ func TestUIReview14_AboutButtonsAndChangelogA11y(t *testing.T) {
 	globalAboutState.checking = true
 	globalAboutState.exporting = true
 	globalAboutState.mu.Unlock()
+	st.publish(settingsDomainPage)
 	tt.Frame()
 	checkInfo, ok := tt.AccessByRole(ui.RoleButton, "检查更新")
 	if !ok || !checkInfo.Disabled {

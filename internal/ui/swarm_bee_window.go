@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -179,17 +180,29 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 		}
 	})
 
-	// 跟踪父窗口 Swarm 状态与本窗口子会话状态，决定是否需要每秒刷新计时。
-	beeSnap := func() (SwarmBee, bool, bool, int) {
+	type windowBee struct {
+		bee   SwarmBee
+		found bool
+	}
+	beeMemo := ui.NewMemoFunc(func() windowBee {
 		if parent != nil {
 			_ = swarmStateSignal(parent).Get()
+			_ = parent.catalogSignal().Get()
 		}
-		_ = swarmStateSignal(child).Get()
-		tickSig.Get()
 		bee, found := findBeeForWindow(parent, beeID)
-		if found {
-			syncEmbeddedBeeState(parent, child, bee)
+		return windowBee{bee, found}
+	}, nil)
+	ui.WatchFunc(beeMemo.Get, func(snapshot, _ windowBee) {
+		if snapshot.found {
+			syncEmbeddedBeeState(parent, child, snapshot.bee)
 		}
+	}, nil)
+	// 跟踪父窗口 Swarm 状态与本窗口子会话状态，决定是否需要每秒刷新顶栏。
+	beeSnap := func() (SwarmBee, bool, bool, int) {
+		_ = child.timelineSignal().Get()
+		_ = tickSig.Get()
+		snapshot := beeMemo.Get()
+		bee, found := snapshot.bee, snapshot.found
 		childRunning := beeWindowChildRunning(child, bee.ThreadID)
 		background := 0
 		if found {
@@ -203,54 +216,55 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 		return bee, found, childRunning, background
 	}
 
-	ui.Column().Key("bee-window-root").Style(s.Dynamic(func() s.Attr {
-		return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(ThemeWindowBg()), s.Overflow(s.Clip))
-	})).Children(func() {
-		ui.Row().Key("bee-window-strip").
-			DragWindow().
-			Style(s.Dynamic(func() s.Attr {
-				stripLeading, stripTrailing := beeWindowStripInsets(titleBarGOOS, bar.Get())
-				return s.Of(
-					s.Width(s.Fill), s.Height(beeWindowStripHeight), s.Align(s.Center),
-					s.Padding(0, stripTrailing, 0, stripLeading), s.Gap(Space3), s.BorderColor(ThemeBorder()),
-					s.BorderWidth(0, 0, 1, 0),
-				)
-			})).
-			Children(func() {
-				ui.Dynamic(func() {
-					bee, found, childRunning, background := beeSnap()
-					if !found {
-						ui.Text(locale.T("swmBee")).Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+	render := func() {
+		ui.Column().Key("bee-window-root").Style(s.Dynamic(func() s.Attr {
+			return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(ThemeWindowBg()), s.Overflow(s.Clip))
+		})).Children(func() {
+			ui.Row().Key("bee-window-strip").
+				DragWindow().
+				Style(s.Dynamic(func() s.Attr {
+					stripLeading, stripTrailing := beeWindowStripInsets(titleBarGOOS, bar.Get())
+					return s.Of(
+						s.Width(s.Fill), s.Height(beeWindowStripHeight), s.Align(s.Center),
+						s.Padding(0, stripTrailing, 0, stripLeading), s.Gap(Space3), s.BorderColor(ThemeBorder()),
+						s.BorderWidth(0, 0, 1, 0),
+					)
+				})).
+				Children(func() {
+					ui.Dynamic(func() {
+						bee, found, childRunning, background := beeSnap()
+						if !found {
+							ui.Text(locale.T("swmBee")).Style(s.Dynamic(func() s.Attr {
+								return s.Of(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+							}))
+							return
+						}
+						persona := findSwarmPersona(bee.Name)
+						statusText := beeStatusText(bee, childRunning, background)
+						statusColor := ThemeSecondaryText()
+						// 等待后台时用强调色，和仍在工作的 bee 区分开。
+						if beeWaitingBackground(bee.Status, childRunning, background) {
+							statusColor = ThemeAccent()
+						}
+						renderSwarmGlyph("bee-window-glyph-"+bee.ThreadID, bee, 18)
+						ui.Text(bee.Name).Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(persona.Color), s.MaxLines(1))
 						}))
-						return
-					}
-					persona := findSwarmPersona(bee.Name)
-					statusText := beeStatusText(bee, childRunning, background)
-					statusColor := ThemeSecondaryText()
-					// 等待后台时用强调色，和仍在工作的 bee 区分开。
-					if beeWaitingBackground(bee.Status, childRunning, background) {
-						statusColor = ThemeAccent()
-					}
-					renderSwarmGlyph("bee-window-glyph-"+bee.ThreadID, bee, 18)
-					ui.Text(bee.Name).Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(persona.Color), s.MaxLines(1))
-					}))
-					ui.Text(statusText).Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(uiFont(TypeCaption)), s.FontWeight(500), s.TextColor(statusColor))
-					}))
-					if d := formatSwarmDuration(bee.StartedAt, bee.FinishedAt); d != "" {
-						ui.Text(d).Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText().Alpha(0.8)))
+						ui.Text(statusText).Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.FontSize(uiFont(TypeCaption)), s.FontWeight(500), s.TextColor(statusColor))
 						}))
-					}
+						if d := formatSwarmDuration(bee.StartedAt, bee.FinishedAt); d != "" {
+							ui.Text(d).Style(s.Dynamic(func() s.Attr {
+								return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText().Alpha(0.8)))
+							}))
+						}
+					})
 				})
-			})
 
-		ui.Column().Key("bee-window-body").Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Overflow(s.Clip)).Children(func() {
-			ui.Dynamic(func() {
-				bee, found, _, _ := beeSnap()
-				if !found {
+			ui.Column().Key("bee-window-body").Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Overflow(s.Clip)).Children(func() {
+				ui.Show(func() bool { return beeMemo.Get().found }, func() {
+					renderBeeTimeline(child, ui.Untrack(beeMemo.Get).bee)
+				}, func() {
 					ui.Column().Key("bee-window-empty").
 						Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center)).
 						Children(func() {
@@ -258,17 +272,25 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 								return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 							}))
 						})
-					return
-				}
-				renderBeeTimeline(child, bee)
+				})
 			})
-		})
 
-		ui.Dynamic(func() {
-			bee, _, _, _ := beeSnap()
-			renderAcceptanceProgress(bee)
+			renderAcceptanceProgressReactive(func() SwarmBee { return beeMemo.Get().bee })
+			renderComposer(child)
 		})
-		renderComposer(child)
+	}
+	themedRoot(render)
+}
+
+func renderAcceptanceProgressReactive(bee func() SwarmBee) {
+	progress := ui.NewMemoFunc(bee, func(a, b SwarmBee) bool {
+		return a.ThreadID == b.ThreadID && a.AcceptanceStep == b.AcceptanceStep &&
+			a.AcceptanceStartedAt.Equal(b.AcceptanceStartedAt) && slices.Equal(a.Acceptance, b.Acceptance)
+	})
+	ui.Dynamic(func() {
+		b := progress.Get()
+		_ = reduceMotion()
+		renderAcceptanceProgress(b)
 	})
 }
 

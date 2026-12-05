@@ -39,15 +39,18 @@ func TestAttachTrayEmbeddedInComposerCard(t *testing.T) {
 		Size:     18 * 1024,
 	}}
 	s.mu.Unlock()
-	s.invalidate()
+	s.publishComposerInput()
 
-	var chipRect, cardWithAtt ui.Rect
 	waitFor(t, tt, func() bool {
-		var okChip, okCard bool
-		chipRect, okChip = tt.Find("附件 composer.go")
-		cardWithAtt, okCard = tt.Find("消息输入框")
-		return okChip && okCard && chipRect.H > 0
+		chip, ok := tt.Find("附件 composer.go")
+		return ok && chip.H > 0
 	})
+	tt.Advance(DurBase)
+	chipRect, okChip := tt.Find("附件 composer.go")
+	cardWithAtt, okCard := tt.Find("消息输入框")
+	if !okChip || !okCard {
+		t.Fatalf("附件条展开后应显示附件和输入卡片: chip=%v card=%v", okChip, okCard)
+	}
 
 	if chipRect.X < cardWithAtt.X || chipRect.X+chipRect.W > cardWithAtt.X+cardWithAtt.W {
 		t.Fatalf("附件胶囊不在输入卡片横向范围内: chip=%+v card=%+v", chipRect, cardWithAtt)
@@ -186,7 +189,7 @@ func TestAttachTrayOverflowMoreModalAndClear(t *testing.T) {
 		Size:     10 * 1024,
 	})
 	s.mu.Unlock()
-	s.invalidate()
+	s.publishComposerInput()
 	waitFor(t, tt, func() bool { return hasText(tt, "清空") })
 
 	// 10 个附件超出两行：显示「+N 个」，且 N 与可见附件数之和等于总数 10。
@@ -201,7 +204,7 @@ func TestAttachTrayOverflowMoreModalAndClear(t *testing.T) {
 		})
 	}
 	s.mu.Unlock()
-	s.invalidate()
+	s.publishComposerInput()
 
 	moreRe := regexp.MustCompile(`^\+(\d+) 个$`)
 	var moreText string
@@ -226,7 +229,7 @@ func TestAttachTrayOverflowMoreModalAndClear(t *testing.T) {
 	s.mu.Unlock()
 	visibleCount := 0
 	for _, a := range allAtts {
-		if hasText(tt, a.Name) {
+		if _, ok := tt.Find("附件 " + a.Name); ok {
 			visibleCount++
 		}
 	}
@@ -235,12 +238,13 @@ func TestAttachTrayOverflowMoreModalAndClear(t *testing.T) {
 	}
 
 	// 点开「+N 个」弹出管理弹窗（全部附件），可逐个移除或清空全部。
-	if err := tt.Click(moreText); err != nil {
+	if err := tt.Click("查看全部 10 个附件"); err != nil {
 		t.Fatalf("点击 %q 失败: %v", moreText, err)
 	}
 	waitFor(t, tt, func() bool {
 		return hasText(tt, "全部附件（10）") && hasText(tt, "module-handler-10.go")
 	})
+	tt.Advance(DurSlow)
 
 	if err := tt.Click("移除 file-01-alpha.go"); err != nil {
 		t.Fatalf("管理弹窗移除单个附件失败: %v", err)
@@ -266,7 +270,7 @@ func TestAttachTrayOverflowMoreModalAndClear(t *testing.T) {
 		{LocalID: "c2", ID: "a2", Name: "two.go", MimeType: "text/plain", Size: 1024},
 	}
 	s.mu.Unlock()
-	s.invalidate()
+	s.publishComposerInput()
 	waitFor(t, tt, func() bool { return hasText(tt, "清空") })
 	if err := tt.Click("清空附件"); err != nil {
 		t.Fatalf("点击清空按钮失败: %v", err)
@@ -327,7 +331,7 @@ func TestAttachTraySendBlockHint(t *testing.T) {
 	s.mu.Lock()
 	s.attachments[0].Err = ""
 	s.mu.Unlock()
-	s.invalidate()
+	s.publishComposerInput()
 	waitFor(t, tt, func() bool {
 		return !hasText(tt, "有附件上传失败")
 	})

@@ -73,17 +73,20 @@ func animateDuration(d time.Duration) time.Duration {
 	return d
 }
 
-// motionAnimateTo 返回跟随 target 的动画值：每次目标变化时才看开关，
-// 减少动效下直接跳到目标，所以开关切换后无需重建。在组件里创建一次。
+// motionAnimateTo 返回跟随 target 的动画值。开启减少动效时跳到目标。
 func motionAnimateTo(target func() float32, d time.Duration, ease ui.Easing) *ui.Animated {
 	a := ui.Animation{Duration: d, Ease: ease}
 	x := ui.NewAnimated(ui.Untrack(target), a)
-	ui.Watch(target, func(v, _ float32) {
-		if reduceMotionPeek() {
-			x.Jump(v)
+	type state struct {
+		target  float32
+		reduced bool
+	}
+	ui.Watch(func() state { return state{target(), reduceMotion()} }, func(v, _ state) {
+		if v.reduced {
+			x.Jump(v.target)
 			return
 		}
-		x.Animate(v, a)
+		x.Animate(v.target, a)
 	})
 	return x
 }
@@ -98,9 +101,11 @@ func staggerDelayFor(i int, step time.Duration) time.Duration {
 	return time.Duration(i) * step
 }
 
+var unfoldTransition = ui.Transition{Animation: ui.Animation{Duration: motionUnfold, Ease: motionEaseStandard}, Opacity: true}
+
 // motionUnfoldStyle 是折叠区块展开/收起的样式：占位在 0 与内容高度之间过渡并淡入淡出。
 var motionUnfoldStyle = s.Of(
-	ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: motionUnfold, Ease: motionEaseStandard}, Opacity: true}),
+	ui.Animate(&unfoldTransition),
 	s.Enter(motionCollapsed),
 	s.Exit(motionCollapsed),
 )
@@ -109,10 +114,36 @@ var motionUnfoldStyle = s.Of(
 // （省掉布局与测量，也让已经收起的文字搜不到）。open 是 bool 信号、Memo 或函数。
 func motionUnfoldBody[V ui.BoolValue](key string, open V, fn func()) {
 	ui.Show(open, func() {
-		st := s.Of(s.Width(s.Fill), s.NoShrink(true))
-		if !reduceMotionPeek() {
-			st = s.Of(st, motionUnfoldStyle)
+		base := s.Of(s.Width(s.Fill), s.NoShrink(true))
+		ui.Column().Key(key).Style(s.Dynamic(func() s.Attr {
+			if reduceMotion() {
+				return base
+			}
+			return s.Of(base, motionUnfoldStyle)
+		})).Children(fn)
+	})
+}
+
+// mygo does not play Enter inside the subtree of a newly mounted list row.
+func motionUnfoldNewRow(row ui.Element) s.Attr {
+	open := ui.NewSignal(false)
+	waitForLayout := true
+	ui.OnFrame(func(ui.Frame) bool {
+		if waitForLayout && row.LayoutBounds().H == 0 && !reduceMotionPeek() {
+			waitForLayout = false
+			return true
 		}
-		ui.Column().Key(key).Style(st).Children(fn)
+		open.Set(true)
+		return false
+	})
+	return s.Dynamic(func() s.Attr {
+		if reduceMotion() {
+			return s.Attr{}
+		}
+		st := ui.Animate(&unfoldTransition)
+		if !open.Get() {
+			return s.Of(st, motionCollapsed)
+		}
+		return st
 	})
 }

@@ -485,6 +485,7 @@ const (
 )
 
 func extensionsScopeState(st *SettingsState) (currentFilter string, showGlobal bool, projsToShow []Project, labels []string, labelToFilter map[string]string, filterToLabel map[string]string) {
+	st.domainSignal(settingsDomainSkills).Get()
 	projects := st.projects()
 	nameCounts := make(map[string]int, len(projects))
 	for _, p := range projects {
@@ -551,14 +552,30 @@ func renderExtensionsScopeSelect(st *SettingsState, key, currentFilter string, l
 	ui.Select(sig, labels).Key(key).
 		Label(locale.T("setExtFilterByScope")).
 		Style(style.Width(extensionsScopeSelectWidth), style.MinWidth(96), style.MaxWidth(extensionsScopeSelectWidth))
+	ui.Watch(func() string {
+		st.domainSignal(settingsDomainSkills).Get()
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.extensionsScopeFilter
+	}, func(filter, _ string) {
+		label := filterToLabel[filter]
+		if label == "" {
+			label = filterToLabel[extensionsScopeAll]
+		}
+		sig.Set(label)
+	})
 	mounted := false
 	ui.Watch(sig.Get, func(cur, _ string) {
 		if !mounted {
 			mounted = true
 			return
 		}
-		if next, ok := labelToFilter[cur]; ok && next != currentFilter {
+		if next, ok := labelToFilter[cur]; ok {
 			st.mu.Lock()
+			if st.extensionsScopeFilter == next || st.extensionsScopeFilter == "" && next == extensionsScopeAll {
+				st.mu.Unlock()
+				return
+			}
 			st.extensionsScopeFilter = next
 			st.extensionsJumpHighlightProjectID = ""
 			st.mu.Unlock()
@@ -875,10 +892,14 @@ func renderShortcutTable(st *SettingsState, hint string) {
 
 // renderShortcutKeysBadge 渲染快捷键键位小标签。
 func renderShortcutKeysBadge(sc appShortcut) {
-	ui.Box().Key("badge-shortcut-"+sc.id).
+	renderShortcutKeysBadgeText(sc.id, func() string { return sc.keys })
+}
+
+func renderShortcutKeysBadgeText(id string, keys func() string) {
+	ui.Box().Key("badge-shortcut-"+id).
 		Style(style.Padding(settingsBadgePadY, Space3), style.Radius(RadiusSM), style.Background(ThemeHover())).
 		Children(func() {
-			ui.Text(sc.keys).
+			ui.Text(keys).
 				Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
 		})
 }
@@ -886,6 +907,13 @@ func renderShortcutKeysBadge(sc appShortcut) {
 // renderShortcutOverrideControl 渲染可自定义快捷键行的输入框、当前有效键位、重置按钮与冲突/错误提示。
 func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts []string) {
 	draft := shortcutDraftFor(sc.id)
+	defaultKeys := sc.keys
+	for _, item := range shortcutDefaults() {
+		if item.id == sc.id {
+			defaultKeys = defaultShortcutKeys(item)
+			break
+		}
+	}
 	shortcutDraftsMu.Lock()
 	initVal := *draft
 	shortcutDraftsMu.Unlock()
@@ -910,7 +938,7 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 						Key:         "input-shortcut-" + sc.id,
 						Value:       sig,
 						Label:       locale.T("setExtShortcutA11y", "title", sc.title),
-						Placeholder: defaultShortcutKeys(sc),
+						Placeholder: defaultKeys,
 						Width:       160,
 						OnChange: func(text string) {
 							shortcutDraftsMu.Lock()
@@ -927,7 +955,18 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 						},
 					})
 
-					renderShortcutKeysBadge(sc)
+					renderShortcutKeysBadgeText(sc.id, func() string {
+						st.domainSignal(settingsDomainSave).Get()
+						overrides := shortcutOverridesSnapshot()
+						if !sc.bound {
+							if overrideMods, overrideKey, err := parseShortcutSpec(overrides[sc.id]); err == nil {
+								return formatShortcutKeys(overrideMods, overrideKey)
+							}
+							return defaultKeys
+						}
+						mods, key := resolveShortcutBinding(sc, overrides)
+						return formatShortcutKeys(mods, key)
+					})
 
 					ui.Show(func() bool {
 						st.domainSignal(settingsDomainSave).Get()
@@ -1067,7 +1106,7 @@ func (st *SettingsState) noteShortcutDraftEdit(id string) {
 	st.shortcutSaveDue = time.Now().Add(settingsShortcutSaveDebounce)
 	st.mu.Unlock()
 
-	time.AfterFunc(settingsShortcutSaveDebounce+settingsTextSaveGrace, func() { st.publish(settingsDomainSave) })
+	time.AfterFunc(settingsShortcutSaveDebounce+settingsTextSaveGrace, func() { st.publishIfBound(settingsDomainSave) })
 }
 
 // trackShortcutDraftFocus 记录输入框的焦点状态，返回是否刚刚失焦（获得过焦点后失去）。

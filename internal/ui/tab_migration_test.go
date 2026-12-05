@@ -85,9 +85,11 @@ func TestFileManagerSameNameTabsKeepSeparateState(t *testing.T) {
 	if active != "two/file.txt" {
 		t.Fatalf("选中的同名文件 = %q", active)
 	}
-	tester.ClickAt(ui.Point{X: x, Y: y})
-	tester.Frame()
-	tester.ClickAt(ui.Point{X: x, Y: y})
+	p := ui.Point{X: x, Y: y}
+	tester.PressButton(p, 0, 1)
+	tester.ReleaseButton(p, 0)
+	tester.PressButton(p, 0, 2)
+	tester.ReleaseButton(p, 0)
 	tester.Frame()
 	if temporary, ok := fileManagerTabTemporaryForTest(s, "two/file.txt"); !ok || temporary {
 		t.Fatalf("双击后临时状态 = %v，存在 = %v", temporary, ok)

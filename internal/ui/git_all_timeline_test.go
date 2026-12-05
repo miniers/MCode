@@ -156,14 +156,16 @@ func TestGitAllTimeline_OffsetPaginationAndSubmitted(t *testing.T) {
 	tt.Scroll(ui.Point{X: 350, Y: 250}, 0, -20000)
 	tt.Frame()
 	waitFor(t, tt, func() bool {
-		return hasText(tt, "提交 000") && hasText(tt, "提交 001")
+		first, firstOK := tt.AccessByRole(ui.RoleListItem, "提交 000")
+		second, secondOK := tt.AccessByRole(ui.RoleListItem, "提交 001")
+		return firstOK && secondOK && !first.Offscreen && !second.Offscreen
 	})
 	if err := tt.Click("提交 000"); err != nil {
 		t.Fatal(err)
 	}
 	const commitOffset = 6 // 节点头(1) + 2*2文件(4) + 提交框(1)
-	if h.selected != commitOffset {
-		t.Fatalf("选中第 0 条提交行索引=%d，期望 %d", h.selected, commitOffset)
+	if row, ok := tt.AccessByRole(ui.RoleListItem, "提交 000"); !ok || !row.Selected || row.PosInSet != commitOffset+1 {
+		t.Fatalf("第 0 条提交应选中，且位于第 %d 行：%+v", commitOffset+1, row)
 	}
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)

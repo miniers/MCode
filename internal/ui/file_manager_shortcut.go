@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"slices"
 
+	"github.com/egoist/mygo/ui"
 	"mcode/internal/locale"
 )
 
@@ -144,6 +145,19 @@ func fileManagerStepTab(s *chatState, delta int) bool {
 	if st == nil || delta == 0 {
 		return false
 	}
+	keepContentFocus := false
+	if st.panel.Valid() && st.panel.FocusWithin() {
+		fileManagerMu.Lock()
+		var treeEl, changedTreeEl *ui.TreeElement[string, string]
+		if st.tree != nil {
+			treeEl = st.tree.treeEl
+			changedTreeEl = st.tree.changedTreeEl
+		}
+		fileManagerMu.Unlock()
+		treeFocused := (treeEl != nil && treeEl.Valid() && treeEl.FocusWithin()) ||
+			(changedTreeEl != nil && changedTreeEl.Valid() && changedTreeEl.FocusWithin())
+		keepContentFocus = !treeFocused
+	}
 	fileManagerMu.Lock()
 	n := len(st.tabs)
 	if n == 0 {
@@ -154,6 +168,9 @@ func fileManagerStepTab(s *chatState, delta int) bool {
 		target := ""
 		if st.active == "" {
 			target = st.tabs[0].path
+		}
+		if target != "" && keepContentFocus {
+			st.pendingPaneFocus = true
 		}
 		fileManagerMu.Unlock()
 		if target != "" {
@@ -170,6 +187,9 @@ func fileManagerStepTab(s *chatState, delta int) bool {
 		}
 	}
 	target := st.tabs[((idx+delta)%n+n)%n].path
+	if keepContentFocus {
+		st.pendingPaneFocus = true
+	}
 	fileManagerMu.Unlock()
 	s.activateFileManagerTab(target)
 	return true

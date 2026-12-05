@@ -153,9 +153,10 @@ func TestChatHeaderActionsStayTopRightWithInspectorOnWindows(t *testing.T) {
 		s.mu.Lock()
 		s.sidebarCollapsed = true
 		s.mu.Unlock()
-		s.invalidate()
+		s.publishSidebarLayout()
 		tt.Resize(1000, 700)
 		tt.SetTitleBar(ui.TitleBar{Height: HeaderHeight, Right: trailing})
+		tt.Advance(sidebarSlideDuration + 50*time.Millisecond)
 		if err := tt.Click("右栏"); err != nil {
 			t.Fatalf("窄窗点击右栏按钮失败: %v", err)
 		}
@@ -196,6 +197,12 @@ func TestChatHeaderActionsStayTopRightWithInspectorOnWindows(t *testing.T) {
 		}
 		if _, ok := tt.Find("文件"); ok {
 			t.Fatal("再次点击右栏按钮后右栏应关闭")
+		}
+		tt.SetTitleBar(ui.TitleBar{})
+		tt.Advance(DurSheet + 100*time.Millisecond)
+		fullScreenInspector, ok := tt.Find("右栏")
+		if !ok || math.Abs(float64(fullScreenInspector.X+fullScreenInspector.W-(1000-chatHeaderBaseInset))) > 0.5 {
+			t.Fatalf("全屏时工具组应贴到标题栏右侧: %+v, ok=%v", fullScreenInspector, ok)
 		}
 	})
 

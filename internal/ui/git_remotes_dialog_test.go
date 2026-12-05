@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/git"
+	"mcode/internal/locale"
 )
 
 type gitRemotesFake struct {
@@ -157,7 +158,7 @@ func TestGitRemotesDialog(t *testing.T) {
 	if !hasText(tt, "origin") || !hasText(tt, "https://example.com/repo") {
 		t.Fatal("未显示远端")
 	}
-	if err := tt.Click("添加远端"); err != nil {
+	if err := tt.Click(locale.T("gitRemoteAddButton")); err != nil {
 		t.Fatal(err)
 	}
 	checkDisabled := func(want bool) {

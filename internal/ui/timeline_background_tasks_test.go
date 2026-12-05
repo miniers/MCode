@@ -44,6 +44,7 @@ func backgroundTasksTestBackgroundAt(id, description string, createdAt time.Time
 
 // TestBackgroundTaskExpandAndStop 验证展开拉日志、收起，以及任务停止失败时保留行。
 func TestBackgroundTaskExpandAndStop(t *testing.T) {
+	setAppReduceMotion(t, true)
 	client := NewFakeClient()
 	client.backgroundTaskLogText = "日志内容"
 	client.backgroundTaskLogAvailable = true
@@ -52,7 +53,10 @@ func TestBackgroundTaskExpandAndStop(t *testing.T) {
 	s.selectedThreadID = "t1"
 	s.composerView.backgroundTasksOpen = true
 	data := backgroundTasksItem{threadID: "t1", tasks: []Message{backgroundTasksTestBackground("bg1")}, commands: []Message{backgroundTasksTestCommandLine("c1", 1, "running", "echo command")}}
-	tt := ui.NewTester(func() { renderBackgroundTasksPanel(s, "tasks", data, nil) }, 800, 500)
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderBackgroundTasksPanel(s, "tasks", data, nil)
+	}, 800, 500)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	clickText(t, tt, "npm run build")
@@ -87,7 +91,7 @@ func TestBackgroundTaskExpandAndStop(t *testing.T) {
 	s.mu.Lock()
 	s.composerView.backgroundTaskLogNext = time.Time{}
 	s.mu.Unlock()
-	tt.Frame()
+	tt.Advance(time.Second)
 	client.mu.Lock()
 	after := len(client.backgroundTaskLogCalls)
 	client.mu.Unlock()
@@ -154,6 +158,7 @@ func TestBackgroundTaskExpandAndStop(t *testing.T) {
 
 // TestBackgroundTaskSingleLogScroll 验证切换任务时只有当前任务绑定日志滚动句柄。
 func TestBackgroundTaskSingleLogScroll(t *testing.T) {
+	setAppReduceMotion(t, true)
 	client := NewFakeClient()
 	client.backgroundTaskLogText = "日志内容"
 	client.backgroundTaskLogAvailable = true
@@ -176,7 +181,10 @@ func TestBackgroundTaskSingleLogScroll(t *testing.T) {
 	if _, ok := emptyTester.Find("暂无输出"); ok {
 		t.Fatal("空日志不应显示暂无输出")
 	}
-	tt := ui.NewTester(func() { renderBackgroundTasksPanel(s, "tasks", data, nil) }, 800, 500)
+	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
+		renderBackgroundTasksPanel(s, "tasks", data, nil)
+	}, 800, 500)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 	clickText(t, tt, "first task")
@@ -187,8 +195,8 @@ func TestBackgroundTaskSingleLogScroll(t *testing.T) {
 			s.mu.Lock()
 			ready := s.composerView.backgroundTaskLogID == id && s.composerView.backgroundTaskLog != ""
 			s.mu.Unlock()
-			if ready {
-				tt.Frame()
+			tt.Frame()
+			if _, shown := tt.Find("后台任务日志 " + id); ready && shown {
 				return
 			}
 			if time.Now().After(deadline) {
@@ -672,6 +680,7 @@ func TestRenderBackgroundTasksPanelReduceMotion(t *testing.T) {
 // TestRenderBackgroundTasksPanelBeeShowsElapsed 验证 bee 行右侧显示运行时长：
 // 90 秒前启动的 bee 渲染成「1m 30s」这类文本，减少动效时也能看到，不依赖扫光。
 func TestRenderBackgroundTasksPanelBeeShowsElapsed(t *testing.T) {
+	setAppReduceMotion(t, true)
 	s := newChatState(NewFakeClient())
 	s.selectedThreadID = "t1"
 	data := backgroundTasksItem{
@@ -685,13 +694,14 @@ func TestRenderBackgroundTasksPanelBeeShowsElapsed(t *testing.T) {
 		}},
 	}
 
-	tt := ui.NewTester(func() {
+	tt := ui.NewTesterWith(func() {
 		renderBackgroundTasksPanel(s, "background-tasks-t1", data, nil)
-	}, 800, 400)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
-	for i := 0; i < 3; i++ {
-		tt.Frame()
-	}
+	}, 800, 400, ui.TesterOptions{
+		Now:         time.Unix(0, 0),
+		Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1},
+	})
+	// 虚拟时钟触发刷新，bee 的运行时长仍按真实时间计算。
+	tt.Advance(2 * time.Minute)
 
 	// 按可见文字定位，不用 c.Key。
 	if !hasText(tt, "Birch") {

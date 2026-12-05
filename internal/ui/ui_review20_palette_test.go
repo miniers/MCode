@@ -47,25 +47,15 @@ func TestUIReview20PaletteFilterCache(t *testing.T) {
 	fake := NewFakeClient()
 	state := newChatState(fake)
 	t.Cleanup(state.close)
+	state.projects = []Project{{ID: "p1", Name: "缓存项目"}}
+	state.threads = []Thread{{ID: "t1", ProjectID: "p1", Title: "缓存会话"}}
+	state.selectedThreadID = "t1"
 
-	tt := ui.NewTester(func() {
-		state.init()
-		state.applyWorkspaceUpdates()
-		renderCommandPalette(state)
-	}, 1000, 700)
+	tt := ui.NewTester(func() { renderCommandPalette(state) }, 1000, 700)
 
-	tt.Frame()
-	waitFor(t, tt, func() bool {
-		state.mu.Lock()
-		defer state.mu.Unlock()
-		return len(state.projects) > 0 &&
-			state.catalogAppliedSeq > 0 &&
-			state.selectedThreadID != "" &&
-			state.timelineLoadingThread == ""
-	})
-
-	openPalette(state)
 	paletteVisibleBuildCount.Store(0)
+	openPalette(state)
+	waitFor(t, tt, func() bool { return tt.Focused("搜索会话、任务、自动化、项目或消息") })
 
 	for i := 0; i < 5; i++ {
 		tt.Frame()
@@ -77,8 +67,7 @@ func TestUIReview20PaletteFilterCache(t *testing.T) {
 		t.Fatalf("query 不变连续渲染多帧及上下键后重算次数 = %d，期望 1", got)
 	}
 
-	p := getPaletteState(state)
-	p.query = "新建"
+	tt.Type("新建")
 	tt.Frame()
 	tt.Frame()
 	if got := paletteVisibleBuildCount.Load(); got != 2 {

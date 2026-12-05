@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -234,9 +235,6 @@ func renderTasksShell(s *chatState) {
 		return
 	}
 	s.bindUIContext(c)
-	if s.tasksWindowView != "" && !kanbanModalOpen(s) {
-		s.openWorkspace("tasks")
-	}
 	ks := getKanbanState(s)
 	if ks == nil {
 		return
@@ -345,7 +343,7 @@ func renderTasksShell(s *chatState) {
 					Children(func() {
 						ui.Column().Key("kanban-automations-embed").Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), motionDialog()).Children(func() {
 							ui.DynamicOn(autoScopeMemo.Get, func(scopeID string) {
-								renderAutomationWorkspaceInScope(s, automationWorkspaceProps{
+								renderAutomationScopedBody(s, automationWorkspaceProps{
 									ScopeID:          scopeID,
 									SearchTextGetter: autoSearchMemo.Get,
 									AvailWidthGetter: autoWidthMemo.Get,
@@ -383,18 +381,17 @@ func renderTasksShell(s *chatState) {
 		data := computeTasksShellViewData(s, ks, false)
 		return !data.wideDetail && data.p.destination != "automations" && data.hasDetail
 	}, func() {
-		ui.Dynamic(func() {
+		ui.DynamicOn(func() string {
 			kanbanStateSignal(s).Get()
 			data := computeTasksShellViewData(s, ks, false)
-			if data.wideDetail || data.p.destination == "automations" || !data.hasDetail {
-				return
-			}
-			key := "kanban-goal-sheet"
 			if data.detailTaskID != "" {
-				key = "kanban-detail-sheet"
-			} else if data.detailDecisionID != "" {
-				key = "kanban-decision-sheet"
+				return "kanban-detail-sheet"
 			}
+			if data.detailDecisionID != "" {
+				return "kanban-decision-sheet"
+			}
+			return "kanban-goal-sheet"
+		}, func(key string) {
 			renderTaskDetailDrawerSheet(taskDetailDrawerSheetOpts{
 				SheetKey: key,
 				OnEscape: func() {
@@ -406,8 +403,8 @@ func renderTasksShell(s *chatState) {
 						ks.detailDecisionID = ""
 						kanbanMu.Unlock()
 						s.invalidateKanban()
-					} else {
-						consumeKanbanEscape(s)
+					} else if consumeKanbanEscape(s) {
+						s.invalidateKanban()
 					}
 				},
 				OnClose: func() {
@@ -457,10 +454,7 @@ func tasksWindowToolbarTitle(s *chatState, ks *kanbanState, p kanbanModalBodyPro
 }
 
 func renderTasksWindowToolbar(s *chatState, ks *kanbanState, searchQuerySig *ui.Signal[string]) {
-	trailingPad := Space5
-	if s != nil && s.tasksWindowView != "" {
-		trailingPad += titleBarTrailingInset()
-	}
+	c := ui.Current()
 	initViewIdx := 0
 	kanbanMu.Lock()
 	if ks.viewMode == config.KanbanViewList {
@@ -492,7 +486,13 @@ func renderTasksWindowToolbar(s *chatState, ks *kanbanState, searchQuerySig *ui.
 		}
 	}, nil)
 
-	ui.Row().Key("tasks-window-toolbar").Label("tasks-window-toolbar").Style(style.Width(style.Fill), style.Height(TasksToolbarHeight), style.NoShrink(true), style.Padding(0, trailingPad, 0, Space5), style.Align(style.Center), style.Gap(Space4), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).Children(func() {
+	ui.Row().Key("tasks-window-toolbar").Label("tasks-window-toolbar").Style(style.Width(style.Fill), style.Height(TasksToolbarHeight), style.NoShrink(true), style.Align(style.Center), style.Gap(Space4), style.BorderWidth(0, 0, Hairline, 0), style.Dynamic(func() style.Attr {
+		trailingPad := Space5
+		if s.tasksWindowView != "" {
+			trailingPad += titleBarInsetsFor(c).Trailing
+		}
+		return style.Of(style.Padding(0, trailingPad, 0, Space5), style.BorderColor(ThemeBorder()))
+	})).Children(func() {
 		ui.Row().Key("tasks-window-toolbar-title-wrap").Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 			ui.Dynamic(func() {
 				kanbanStateSignal(s).Get()
@@ -572,21 +572,8 @@ type kanbanModalBodyProps struct {
 
 func renderTasksAutomationCreate(s *chatState, ks *kanbanState) {
 	as := getAutomationState(s)
-	chooseOpenSig := ui.NewSignal(as.chooseProjectOpen)
-	ui.Watch(chooseOpenSig.Get, func(v, _ bool) {
-		as.chooseProjectOpen = v
-		if !v {
-			as.pendingProjectChoice = nil
-		}
-	})
-	ui.WatchFunc(func() bool {
-		kanbanStateSignal(s).Get()
-		return as.chooseProjectOpen
-	}, func(open, _ bool) {
-		if chooseOpenSig.Peek() != open {
-			chooseOpenSig.Set(open)
-		}
-	}, nil)
+	chooseOpenSig := ui.NewSignal(false)
+	watchAutomationProjectPicker(s, as, chooseOpenSig)
 	button := Button(ButtonOpts{
 		Text:     locale.T("swmTasksNew"),
 		Label:    locale.T("swmAutoNewA11y"),
@@ -597,14 +584,18 @@ func renderTasksAutomationCreate(s *chatState, ks *kanbanState) {
 			scopeID := ks.scopeID
 			kanbanMu.Unlock()
 			requestNewAutomation(s, scopeID, func(onChosen func(string)) {
+				automationMu.Lock()
 				as.pendingProjectChoice = onChosen
 				as.chooseProjectOpen = true
+				automationMu.Unlock()
 				chooseOpenSig.Set(true)
 				as.projectListState().reset()
 			})
 		},
 	})
-	appPopover(button, chooseOpenSig, nil, func() {
+	background := ThemeSurfacePopover()
+	native := flyoutHostWindow(ui.Current()) != nil
+	appFlyoutPopover("automation-choose-project", button, chooseOpenSig, nil, appFlyoutProps{Width: 320, Placement: mygo.PlacementBottomEnd, Background: &background}, func() {
 		ui.Dynamic(func() {
 			kanbanStateSignal(s).Get()
 			s.mu.Lock()
@@ -614,8 +605,11 @@ func renderTasksAutomationCreate(s *chatState, ks *kanbanState) {
 			for _, project := range projects {
 				items = append(items, searchListItem{ID: project.ID, Title: project.Name})
 			}
-			popoverCard(ui.Column().Key("tasks-automation-project-menu")).
-				Style(style.Width(320), style.Padding(Space2), style.Gap(Space1)).
+			card := ui.Column().Key("tasks-automation-project-menu")
+			if !native {
+				card = popoverCard(card)
+			}
+			card.Style(style.Width(320), style.Padding(Space2), style.Gap(Space1)).
 				Children(func() {
 					searchList(searchListProps{
 						Key:         "tasks-automation-project",
@@ -625,19 +619,18 @@ func renderTasksAutomationCreate(s *chatState, ks *kanbanState) {
 						Items:       items,
 						State:       as.projectListState(),
 						OnSelect: func(id string) {
+							automationMu.Lock()
 							choose := as.pendingProjectChoice
 							as.pendingProjectChoice = nil
 							as.chooseProjectOpen = false
+							automationMu.Unlock()
 							chooseOpenSig.Set(false)
 							if choose != nil {
 								choose(id)
 							}
 						},
 						OnDismiss: func() {
-							as.chooseProjectOpen = false
-							as.pendingProjectChoice = nil
 							chooseOpenSig.Set(false)
-							s.invalidateKanban()
 						},
 					})
 				})
@@ -814,7 +807,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 			// 2. 自动化视图：直接嵌入现有的自动化工作区
 			if p.destination == "automations" {
 				ui.Column().Key("kanban-automations-embed").Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), motionDialog()).Children(func() {
-					renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: p.scopeID, SearchText: p.automationSearch, AvailableWidth: max(0, p.boardWidth-Space5*2), ClearSearch: func() {
+					renderAutomationScopedBody(s, automationWorkspaceProps{ScopeID: p.scopeID, SearchText: p.automationSearch, AvailableWidth: max(0, p.boardWidth-Space5*2), ClearSearch: func() {
 						kanbanMu.Lock()
 						ks.automationSearch = ""
 						kanbanMu.Unlock()

@@ -1728,10 +1728,18 @@ func TestCompletionWheelScrollKeepsOffset(t *testing.T) {
 	tt.Advance(DurBase + 50*time.Millisecond)
 	tt.Frame()
 
-	if r15, ok := tt.Find("/cmd15"); ok && r15.H > 0 {
+	shownBounds := func(name string) (ui.Rect, bool) {
+		info, ok := tt.AccessNamed(name)
+		if !ok {
+			return ui.Rect{}, false
+		}
+		return info.Bounds, true
+	}
+
+	if r15, ok := shownBounds("/cmd15"); ok && r15.H > 0 {
 		t.Fatalf("初始未滚动时 /cmd15 不应有可见高度: %+v", r15)
 	}
-	rect0, ok := tt.Find("/cmd01")
+	rect0, ok := shownBounds("/cmd01")
 	if !ok {
 		t.Fatalf("未找到列表项 /cmd01，Texts=%v", tt.Texts())
 	}
@@ -1743,15 +1751,15 @@ func TestCompletionWheelScrollKeepsOffset(t *testing.T) {
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 
-	r02Scrolled, _ := tt.Find("/cmd02")
-	r15Scrolled, ok15 := tt.Find("/cmd15")
+	r02Scrolled, _ := shownBounds("/cmd02")
+	r15Scrolled, ok15 := shownBounds("/cmd15")
 	if !ok15 || r15Scrolled.H <= 0 || r02Scrolled.H > 0 {
 		t.Fatalf("滚轮向下后列表未滚动到下方区域: cmd15=(%v,%+v) cmd02=%+v", ok15, r15Scrolled, r02Scrolled)
 	}
 
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
-	r15Settled, ok15Settled := tt.Find("/cmd15")
+	r15Settled, ok15Settled := shownBounds("/cmd15")
 	if !ok15Settled || r15Settled.H <= 0 || math.Abs(float64(r15Settled.Y-r15Scrolled.Y)) > 0.5 {
 		t.Fatalf("列表滚动位置发生回弹: ok=%v before=%+v after=%+v", ok15Settled, r15Scrolled, r15Settled)
 	}
@@ -1759,7 +1767,7 @@ func TestCompletionWheelScrollKeepsOffset(t *testing.T) {
 	tt.Key(0, ui.KeyDown)
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
-	r02AfterDown, ok02 := tt.Find("/cmd02")
+	r02AfterDown, ok02 := shownBounds("/cmd02")
 	if !ok02 || r02AfterDown.H <= 0 {
 		t.Fatalf("按 Down 后未把选中行 /cmd02 滚回可见区域: ok=%v rect=%+v", ok02, r02AfterDown)
 	}

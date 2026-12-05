@@ -162,7 +162,9 @@ func TestVisualIOP1OpenInAndDownloadsNoSyncIOInRender(t *testing.T) {
 		tt := ui.NewTester(root, 1200, 700)
 		waitFor(t, tt, func() bool { return hasText(tt, "feature/login") })
 
-		getChatHeaderState(s).openInMenuOpen = true
+		if err := tt.Click("在其它应用中打开"); err != nil {
+			t.Fatal(err)
+		}
 		for i := 0; i < 5; i++ {
 			tt.Frame()
 		}

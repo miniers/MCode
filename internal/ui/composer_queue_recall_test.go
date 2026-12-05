@@ -494,6 +494,7 @@ func TestComposerQueue_IntentLabels(t *testing.T) {
 }
 
 func TestComposerQueue_RecallAllLabelUnique(t *testing.T) {
+	resetRuntimeTheme(t)
 	testenv.TempHome(t)
 	fake := NewFakeClient()
 	s, view := buildRoot(fake)
@@ -515,8 +516,14 @@ func TestComposerQueue_RecallAllLabelUnique(t *testing.T) {
 		return hasText(tt, "全部退回编辑")
 	})
 
-	// 一个按钮会同时登记 a11y Label 与子 Text（各一次）；若被其它按钮复用，计数会继续增加。
-	if got := countExactText(tt.Texts(), "全部退回编辑"); got != 2 {
-		t.Fatalf("全部退回编辑出现 %d 次，want 2（Label + 可见文字）；texts: %q", got, tt.Texts())
+	const label = "全部退回编辑"
+	buttons := 0
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleButton && node.Name == label {
+			buttons++
+		}
+	}
+	if visible := countExactText(tt.Texts(), label); buttons != 1 || visible != 1 {
+		t.Fatalf("%s 应有一个按钮和一处可见文字，实际按钮=%d 文字=%d", label, buttons, visible)
 	}
 }

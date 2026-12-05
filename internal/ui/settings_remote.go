@@ -1185,6 +1185,7 @@ func (remotePairControl) render(st *SettingsState, s setting) {
 type remoteEntryControl struct{}
 
 func (remoteEntryControl) render(st *SettingsState, s setting) {
+	st.bindUI(ui.Current())
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainRemote).Get()
 		st.domainSignal(settingsDomainCfg).Get()
@@ -1378,6 +1379,8 @@ func (remoteHostsControl) reset(cfg *config.Config) { cfg.Remote.ExtraHosts = ni
 type remotePushToggleControl struct{}
 
 func (remotePushToggleControl) render(st *SettingsState, s setting) {
+	// 保存失败时配置值已经回滚，但控件仍持有用户刚选的值。
+	rollback := ui.NewSignal(uint64(0))
 	toggleFunc(
 		func(st *SettingsState) (bool, bool) {
 			st.mu.Lock()
@@ -1406,14 +1409,16 @@ func (remotePushToggleControl) render(st *SettingsState, s setting) {
 			if pushErr != "" {
 				st.remote.pushErr = pushErr
 				st.mu.Unlock()
-				st.publish(settingsDomainRemote, settingsDomainCfg)
+				rollback.Set(rollback.Peek() + 1)
+				st.publish(settingsDomainRemote, settingsDomainCfg, settingsDomainSave)
 				return
 			}
+			st.remote.pushErr = ""
 			st.mu.Unlock()
-			st.publish(settingsDomainRemote, settingsDomainCfg)
+			st.publish(settingsDomainRemote, settingsDomainCfg, settingsDomainSave)
 			restartRemoteAfterPushChange(st)
 		},
-	).render(st, s)
+	).renderWithRevision(st, s, false, rollback)
 }
 
 func (remotePushToggleControl) reset(cfg *config.Config) { cfg.Remote.PushOn = nil }

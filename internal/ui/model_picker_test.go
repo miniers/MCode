@@ -273,7 +273,7 @@ func TestRenderModelPickerCard_DefaultIdentityVisible(t *testing.T) {
 	if !ok || info.Value != "High" {
 		t.Fatalf("expected slider value High, got (%+v, %v)", info, ok)
 	}
-	if hasText(tt, "当前：") || hasText(tt, "低") || hasText(tt, "超高") || hasText(tt, "Low") || hasText(tt, "High") {
+	if tt.HasTextContaining("当前：") || tt.HasTextContaining("低") || tt.HasTextContaining("超高") || tt.HasTextContaining("Low") || tt.HasTextContaining("High") {
 		t.Fatalf("unexpected tier list text in card, got %v", tt.Texts())
 	}
 }
@@ -344,6 +344,72 @@ func TestModelPickerFlyoutSelection(t *testing.T) {
 	host.Frame()
 	if !picked || state.MenuOpen || len(capture.destroyedWindows) != 1 {
 		t.Fatal("选模型后浮层未关闭")
+	}
+}
+
+func TestModelPickerFlyoutListScroll(t *testing.T) {
+	testenv.TempHome(t)
+	setAppReduceMotion(t, true)
+	entry, capture := setupPopoverFlyoutTest(t)
+	providers := modelPickerTestProviders()
+	providers[0].Models[0].Efforts = []string{"xhigh"}
+	for i := len(providers[0].Models); i < 80; i++ {
+		providers[0].Models = append(providers[0].Models, ModelInfo{
+			ID: fmt.Sprintf("model-%02d", i), Name: fmt.Sprintf("Model %02d", i),
+		})
+	}
+	var picked ModelInfo
+	props := ModelPickerProps{
+		Mode:      ModelPickerSwarm,
+		SwarmOn:   true,
+		KeyPrefix: "flyout-list-",
+		ScopeKey:  "flyout-list",
+		State:     &ModelPickerState{},
+		Providers: providers,
+		Selection: ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet", Effort: "xhigh"},
+		Bees:      ModelSelection{Provider: "codex", Model: "o3-mini", Effort: "medium"},
+		OnPickModel: func(_ ModelPickerSide, _ ProviderInfo, model ModelInfo) {
+			picked = model
+		},
+	}
+	const hostHeight = 420
+	host := ui.NewTester(func() {
+		entry.ctx = ui.Current()
+		renderModelPicker(props)
+	}, 600, hostHeight)
+	if err := host.Click("选择模型"); err != nil {
+		t.Fatal(err)
+	}
+	if len(capture.options) != 1 || capture.options[0].MaxHeight != int(modelPickerPanelMaxHeight) {
+		t.Fatalf("原生浮层高度上限错误: %+v", capture.options)
+	}
+	// 测试窗口故意更高，确保卡片自己的布局仍受宿主高度限制。
+	menu := ui.NewTester(popoverTestView(t, entry.ctx, "flyout-list-model-popover"), modelPickerPanelWidth, 650)
+	if err := menu.Click("选择其他模型"); err != nil {
+		t.Fatal(err)
+	}
+	settleModelPickerPage(menu)
+	scroll, ok := menu.AccessByRole(ui.RoleScroll, "")
+	if r := scroll.Bounds; !ok || r.H <= 0 || r.H > modelPickerListMaxHeight || r.Y+r.H+Space2 > hostHeight+0.5 {
+		t.Fatalf("模型列表超出浮层: %+v", scroll.Bounds)
+	}
+	tab, tabOK := menu.Find("主 · Extra High")
+	search, searchOK := menu.Find("model-list-search-input")
+	if !tabOK || !searchOK || tab.H <= 0 || search.H <= 0 || tab.Y+tab.H > search.Y || search.Y+search.H > scroll.Bounds.Y {
+		t.Fatalf("分段与搜索框应在滚动区上方: tab=%+v search=%+v scroll=%+v", tab, search, scroll.Bounds)
+	}
+	if err := menu.Click("Model 79"); err == nil {
+		t.Fatal("末项应在初始视口外")
+	}
+	menu.Scroll(scroll.Bounds.Center(), 0, 10000)
+	if after, ok := menu.Find("主 · Extra High"); !ok || after != tab {
+		t.Fatalf("滚动后分段位置改变: %+v → %+v", tab, after)
+	}
+	if after, ok := menu.Find("model-list-search-input"); !ok || after != search {
+		t.Fatalf("滚动后搜索框位置改变: %+v → %+v", search, after)
+	}
+	if err := menu.Click("Model 79"); err != nil || picked.ID != "model-79" {
+		t.Fatalf("滚动到底后应选中末项: %+v, %v", picked, err)
 	}
 }
 
@@ -548,7 +614,7 @@ func TestProviderHasPinnedModelAllowsCustomModel(t *testing.T) {
 // 卡片页点击顶栏「编排开关」异步开启编排：设置拉回窗口，待 SwarmOn 生效后子代理槽展开。
 func TestModelPickerMenuBody_KeepsBeesTabUntilSwarmOn(t *testing.T) {
 	state := &ModelPickerState{MenuOpen: true}
-	swarmOn := false
+	swarmOn := ui.NewSignal(false)
 	toggled := false
 	props := func() ModelPickerProps {
 		return ModelPickerProps{
@@ -558,12 +624,13 @@ func TestModelPickerMenuBody_KeepsBeesTabUntilSwarmOn(t *testing.T) {
 			State:         state,
 			Providers:     modelPickerTestProviders(),
 			Selection:     ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
-			SwarmOn:       swarmOn,
+			SwarmOn:       swarmOn.Get(),
 			OnToggleSwarm: func(on bool) { toggled = on },
 		}
 	}
 	tt := ui.NewTester(func() {
-		renderModelPickerMenuBody(props(), state)
+		live := ui.NewMemoFunc(props, nil)
+		renderModelPickerMenuBodyWithProps(live.Peek(), state, live)
 	}, modelPickerPanelWidth, 400)
 	tt.Frame()
 	if magpieTestHasExactText(tt, "子") {
@@ -579,7 +646,10 @@ func TestModelPickerMenuBody_KeepsBeesTabUntilSwarmOn(t *testing.T) {
 	if !state.reopenAfterSwarm {
 		t.Fatal("点编排开关开启时应记录 reopenAfterSwarm 拉回意图")
 	}
-	swarmOn = true
+	if magpieTestHasExactText(tt, "子") {
+		t.Fatalf("Swarm 开启请求等待时不应渲染子代理槽: %v", tt.Texts())
+	}
+	swarmOn.Set(true)
 	tt.Frame()
 	if !magpieTestHasExactText(tt, "子") {
 		t.Fatalf("Swarm 生效后应展示子代理槽: %v", tt.Texts())
@@ -1993,11 +2063,14 @@ func TestModelPickerCardToggleAnimationSettles(t *testing.T) {
 			t.Fatal("初始入场落位后不应继续请求帧")
 		}
 
-		if err := tt.Click("Codex"); err != nil {
+		if err := tt.Click("展开 Codex"); err != nil {
 			t.Fatalf("点击 Codex 标题失败：%v", err)
 		}
 		if !tt.FrameRequested() {
 			t.Fatal("切换展开卡片后应启动折叠与旋转动效")
+		}
+		if _, ok := tt.AccessNamed("折叠 Codex"); !ok {
+			t.Fatal("展开后应更新 Codex 卡片的无障碍名称")
 		}
 
 		// 逐帧推进时钟，等待弹簧与退出过渡完全落位。
@@ -2018,36 +2091,35 @@ func TestModelPickerCardToggleAnimationSettles(t *testing.T) {
 		open := ui.NewSignal(true)
 		tt := ui.NewTester(func() {
 			ui.Column().Key("single-card-host").Style(style.Width(300), style.Background(modelPickerPanelBg)).Children(func() {
-				ui.Dynamic(func() {
-					isOpen := open.Get()
-					renderModelPickerCollapsibleCard("single-", "-claude", "Claude", isOpen, nil, nil,
-						func() { open.Set(!open.Peek()) },
-						func() {
-							ui.Text("Claude 3.7 Sonnet").Style(style.FontSize(uiFont(TypeBody)), style.TextColor(modelPickerTextPrimary))
-						},
-					)
-				})
+				renderModelPickerCollapsibleCard("single-", "-claude", "Claude", open.Get, nil, nil,
+					func() { open.Set(!open.Peek()) },
+					func() {
+						ui.Text("Claude 3.7 Sonnet").Style(style.FontSize(uiFont(TypeBody)), style.TextColor(modelPickerTextPrimary))
+					},
+				)
+				ui.Box().Label("卡片下方探针").Style(style.Height(1))
 			})
 		}, 320, 200)
 		tt.Frame()
 		if tt.FrameRequested() {
 			t.Fatal("初始展开静止时不应请求帧")
 		}
+		openY := mustFindRect(t, tt, "卡片下方探针").Y
 		open.Set(false)
 		tt.Frame()
 		if !tt.FrameRequested() {
 			t.Fatal("收起卡片后应播放 Exit 收起与箭头旋转动效")
 		}
 		tt.Advance(DurSnap / 2)
-		midImg := tt.Image()
+		midY := mustFindRect(t, tt, "卡片下方探针").Y
 		tt.Advance(DurSlow + 200*time.Millisecond)
 		tt.Frame()
 		if tt.FrameRequested() {
 			t.Fatal("收起动画结束后不应继续请求下一帧")
 		}
-		endImg := tt.Image()
-		if midImg.Bounds() == endImg.Bounds() && slices.Equal(midImg.Pix, endImg.Pix) {
-			t.Fatal("收起过渡途中帧与结束后帧像素完全一致，说明未播放过渡动画")
+		endY := mustFindRect(t, tt, "卡片下方探针").Y
+		if !(openY > midY && midY > endY) {
+			t.Fatalf("收起动效应逐步释放正文占位：展开=%v，途中=%v，结束=%v", openY, midY, endY)
 		}
 	})
 
@@ -2072,7 +2144,7 @@ func TestModelPickerCardToggleAnimationSettles(t *testing.T) {
 		if tt.FrameRequested() {
 			t.Fatal("减少动效下初始静止时不应请求帧")
 		}
-		if err := tt.Click("Codex"); err != nil {
+		if err := tt.Click("展开 Codex"); err != nil {
 			t.Fatalf("点击 Codex 标题失败：%v", err)
 		}
 		if tt.FrameRequested() {
@@ -2889,7 +2961,7 @@ func TestModelPickerSimpleUsesSingleCard(t *testing.T) {
 	if resetRect.Y+resetRect.H <= titleRect.Y || resetRect.X < titleRect.X+titleRect.W-1 {
 		t.Fatalf("单卡重置按钮应与标题同处一行右侧，不应落在顶部独立工具栏: title=%+v reset=%+v", titleRect, resetRect)
 	}
-	if hasText(tt, "Med") || magpieTestHasExactText(tt, "主") {
+	if tt.HasTextContaining("Med") || magpieTestHasExactText(tt, "主") {
 		t.Fatalf("Simple 模式不应渲染 Roster 槽位文本: %v", tt.Texts())
 	}
 	if _, ok := tt.Find("打开模型列表"); ok {

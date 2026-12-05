@@ -375,11 +375,9 @@ func TestExpandableTableCentersAndButtonHugsTable(t *testing.T) {
 		s := &chatState{}
 		installTableExpandHook(o, s)
 
-		var mdWidth float32
 		tt := ui.NewTester(func() {
 			ui.Column().Style(style.Width(containerW), style.Align(style.Start)).Label("wide-table-container").Children(func() {
-				el := markdown.View(wideSrc, o)
-				mdWidth = el.LayoutBounds().W
+				markdown.View(wideSrc, o).Label("wide-table-markdown")
 			})
 		}, 600, 300)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -389,6 +387,10 @@ func TestExpandableTableCentersAndButtonHugsTable(t *testing.T) {
 		containerRect, ok := tt.Find("wide-table-container")
 		if !ok {
 			t.Fatal("未找到宽表格外层容器")
+		}
+		mdRect, ok := tt.Find("wide-table-markdown")
+		if !ok {
+			t.Fatal("未找到 Markdown 视图")
 		}
 		tableAcc, ok := tt.AccessByRole(ui.RoleTable, "")
 		if !ok {
@@ -409,8 +411,8 @@ func TestExpandableTableCentersAndButtonHugsTable(t *testing.T) {
 		if tableAcc.Bounds.W > containerRect.W+0.5 {
 			t.Fatalf("宽表格可视区宽度超出容器: tableW=%.2f containerW=%.2f", tableAcc.Bounds.W, containerRect.W)
 		}
-		if mdWidth <= 0 || mdWidth > containerRect.W+0.5 {
-			t.Fatalf("宽表格外层宽度超出容器: mdWidth=%.2f containerW=%.2f", mdWidth, containerRect.W)
+		if mdRect.W <= 0 || mdRect.W > containerRect.W+0.5 {
+			t.Fatalf("宽表格外层宽度超出容器: mdWidth=%.2f containerW=%.2f", mdRect.W, containerRect.W)
 		}
 		if btnRect.X+btnRect.W > containerRect.X+containerRect.W+0.5 {
 			t.Fatalf("宽表格展开按钮超出容器右边缘: btn=%+v container=%+v", btnRect, containerRect)

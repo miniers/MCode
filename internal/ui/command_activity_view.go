@@ -134,8 +134,9 @@ func renderCommandProcessRow(key string, i int, p commandProcessView, stalled bo
 		ui.Text(p.name).Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1)).Selectable()
 		objText := ui.Text(p.object).Key(fmt.Sprintf("%s-process-%d-object", key, i)).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…")).Selectable()
 		if p.object != "" {
+			trunc := objText.Truncated()
 			objText.Tooltip(func() string {
-				if objText.Truncated().Get() {
+				if trunc.Get() {
 					return p.object
 				}
 				return ""
@@ -149,6 +150,7 @@ func renderCommandProcessRow(key string, i int, p commandProcessView, stalled bo
 // 加可收起的主体（多步命令的步骤列表与实时输出）。点标题行展开或收起，展开状态与普通工具胶囊共用。
 func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 	c := ui.Current()
+	s.bindUIContext(c)
 	badge, stalled := s.runningCommandBadge(c, m)
 	s.mu.Lock()
 	ensureCommandActivityLocked(s, m)
@@ -156,7 +158,10 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 	s.mu.Unlock()
 	st := commandActivitySnapshot(s, m.ID)
 	background := isToolBackground(m)
-	open := s.toolMessageExpanded(m)
+	open := func() bool {
+		s.timelineSignal().Get()
+		return s.toolMessageExpanded(m)
+	}
 	verb, target, detail := toolCallTitle(m)
 	title := toolChipFullTitle(m, verb, target)
 	rawCmd := commandActivityCommand(m)
@@ -209,8 +214,9 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 					return ui.Text(title).Style(nameStyle)
 				})
 			})
-			renderCommandGauge("command-gauge-"+m.ID, st, stalled)
+			// Keep the gauge under the pointer when hovering reveals the actions.
 			renderCommandCardActions(s, m, rawCmd, killing, background, showActions)
+			renderCommandGauge("command-gauge-"+m.ID, st, stalled)
 			if badge != "" {
 				ui.Text(badge).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(metaColor), style.MaxLines(1), style.NoShrink(true))
 			}
@@ -280,9 +286,9 @@ func renderCommandCardActions(s *chatState, m Message, rawCmd string, killing, b
 // 任一步超出三行时右侧给「展开命令」按钮。
 func renderCommandCardSteps(s *chatState, m Message, st commandActivityState, fontFam string) {
 	s.mu.Lock()
-	expanded := s.expandedCommandSteps[m.ID]
+	expanded := ui.NewSignal(s.expandedCommandSteps[m.ID])
 	s.mu.Unlock()
-	hasOverflowSig := ui.NewSignal(expanded)
+	hasOverflowSig := ui.NewSignal(expanded.Peek())
 	ui.Row().Key("command-header-"+m.ID).Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Start)).Children(func() {
 		ui.Column().Key("command-steps-"+m.ID).Style(style.Grow(1), style.MinWidth(0), style.Gap(Space1)).Children(func() {
 			fontSize := scaledFont(TypeCaption)
@@ -303,27 +309,30 @@ func renderCommandCardSteps(s *chatState, m Message, st commandActivityState, fo
 					if status == "in_progress" {
 						weight = 500
 					}
-					labelStyle := style.Of(style.Font(fontFam), style.FontSize(fontSize), style.FontWeight(style.Weight(weight)), style.Grow(1), style.MinWidth(0), style.TextColor(color))
-					if !expanded {
-						labelStyle = style.Of(labelStyle, style.MaxLines(3))
-						labelStyle = style.Of(labelStyle, style.Ellipsis("…"))
-					}
-					label := ui.Text(step).Key(fmt.Sprintf("command-step-text-%s-%d", m.ID, i)).Style(labelStyle).Selectable()
-					if !expanded {
-						trunc := label.Truncated()
-						ui.Watch(trunc.Get, func(over, _ bool) {
-							if over {
-								hasOverflowSig.Set(true)
-							}
-						})
-					}
+					base := style.Of(style.Font(fontFam), style.FontSize(fontSize), style.FontWeight(style.Weight(weight)), style.Grow(1), style.MinWidth(0), style.TextColor(color))
+					label := ui.Text(step).Key(fmt.Sprintf("command-step-text-%s-%d", m.ID, i)).Style(base, style.Dynamic(func() style.Attr {
+						if expanded.Get() {
+							return style.Attr{}
+						}
+						return style.Of(style.MaxLines(3), style.Ellipsis("…"))
+					})).Selectable()
+					trunc := label.Truncated()
+					ui.Watch(trunc.Get, func(over, _ bool) {
+						if over {
+							hasOverflowSig.Set(true)
+						}
+					})
 				})
 			}
 		})
-		ui.Show(hasOverflowSig.Get, func() {
+		ui.Dynamic(func() {
+			if !hasOverflowSig.Get() {
+				return
+			}
+			isExpanded := expanded.Get()
 			toggleIcon := IconChevronRight()
 			toggleLabel := locale.T("miscExpandCommand")
-			if expanded {
+			if isExpanded {
 				toggleIcon = IconChevronDown()
 				toggleLabel = locale.T("miscCollapseCommand")
 			}
@@ -339,9 +348,9 @@ func renderCommandCardSteps(s *chatState, m Message, st commandActivityState, fo
 					if s.expandedCommandSteps == nil {
 						s.expandedCommandSteps = make(map[string]bool)
 					}
-					s.expandedCommandSteps[m.ID] = !expanded
+					s.expandedCommandSteps[m.ID] = !isExpanded
 					s.mu.Unlock()
-					s.invalidate()
+					expanded.Set(!isExpanded)
 				},
 			}).Style(style.NoShrink(true))
 		})

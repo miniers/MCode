@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"mcode/internal/locale"
 )
 
 func TestMagpiePersonaFormLayout(t *testing.T) {
@@ -25,8 +26,8 @@ func TestMagpiePersonaFormLayout(t *testing.T) {
 		return r
 	}
 	card := find("设置卡片 sec-magpie-form-persona")
-	address := find("编辑人设 web 管理地址")
-	key := find("编辑人设 web key")
+	address := find(locale.T("setExtEditItem", "name", locale.T("setExtMagpiePersonaWebURLA11y")))
+	key := find(locale.T("setExtEditItem", "name", locale.T("setExtMagpiePersonaWebKeyA11y")))
 	for name, r := range map[string]ui.Rect{"地址": address, "密钥": key} {
 		if r.X < card.X || r.X+r.W > card.X+card.W || r.Y < card.Y || r.Y+r.H > card.Y+card.H {
 			t.Errorf("%s 输入框不在卡片内: %+v, 卡片 %+v", name, r, card)

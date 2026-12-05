@@ -106,6 +106,7 @@ func TestRenderUsagePanel_ForwardAction(t *testing.T) {
 
 	fake := NewFakeClient()
 	s := newChatState(fake)
+	t.Cleanup(s.close)
 	th := &Thread{ID: "t1", ProjectID: "p1", Provider: "claude", Model: "claude-sonnet-4-6"}
 	s.mu.Lock()
 	s.selectedThreadID = "t1"
@@ -124,6 +125,7 @@ func TestRenderUsagePanel_ForwardAction(t *testing.T) {
 	s.mu.Lock()
 	s.messages = []Message{{ID: "m1", Role: "user", Text: "hello"}}
 	s.mu.Unlock()
+	s.publishTimeline()
 	tt.Frame()
 
 	if !hasText(tt, "转发到新会话") {

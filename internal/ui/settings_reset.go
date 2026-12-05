@@ -128,7 +128,7 @@ func renderSettingsResetArea(st *SettingsState, page string) {
 					bg := ThemeSurfaceMain()
 					return style.Of(
 						style.Height(ControlMD),
-						style.Padding(0, Space4, 0, Space4),
+						style.Padding(Space0, Space4, Space0, Space4),
 						style.Radius(RadiusSM),
 						style.BorderWidth(Hairline),
 						style.BorderColor(ThemeBorder()),

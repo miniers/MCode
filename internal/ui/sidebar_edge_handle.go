@@ -113,7 +113,7 @@ func renderSidebarResizeHandle(s *chatState) {
 	var lastX float32
 
 	handle := ui.Box().Key(sidebarResizeHandleKey).
-		Style(style.Width(sidePaneHandleWidth), style.NoShrink(true), style.Cursor(style.CursorResizeEW)).Focusable().
+		Style(style.Width(sidePaneHandleWidth), style.Height(style.Fill), style.NoShrink(true), style.Cursor(style.CursorResizeEW)).Focusable().
 		Role(ui.RoleSplitter).
 		Label(locale.T("sideSidebarResizeHandle"))
 
@@ -125,6 +125,7 @@ func renderSidebarResizeHandle(s *chatState) {
 				return
 			}
 			lastX = ev.Window.X
+			handle.Focus(ui.FocusOptions{PreventScroll: true})
 			held.Set(true)
 			sidePaneHandles.setDragging(sidebarResizeHandleKey, true)
 		case ui.PointerMove:

@@ -1465,11 +1465,9 @@ func TestSwarmReview_RenderSmoke(t *testing.T) {
 	}
 
 	// 切换选中 bee-2（带冲突文件与 MergeError）
-	swarmPanelMu.Lock()
-	hp.reviewBeeID = "bee-2"
-	hp.reviewFiles = nil
-	swarmPanelMu.Unlock()
-
+	if err := tt.Click("Bee2"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 
 	if !hasText(tt, "冲突文件: main.go, util.go") {

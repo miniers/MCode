@@ -89,10 +89,14 @@ func TestSettingsP2Slim_SwarmReviewCheckAutoSave(t *testing.T) {
 	testenv.TempHome(t)
 	dataDir := settingsTestDir(t)
 	projectDir := t.TempDir()
+	cfg := config.Defaults()
+	cfg.Orchestration.ReviewMode = config.ReviewModeAI
+	if err := config.Save(dataDir, cfg); err != nil {
+		t.Fatal(err)
+	}
 	st := newSwarmReviewSettingsWithProject(t, dataDir, projectDir)
 	st.open = true
 	st.currentPage = "project"
-	st.cfg.Orchestration.ReviewMode = config.ReviewModeAI
 
 	tt := ui.NewTester(func() { renderSettingsWindow(st) }, 1100, 7000)
 	tt.Frame()
@@ -117,6 +121,10 @@ func TestSettingsP2Slim_SwarmReviewCheckAutoSave(t *testing.T) {
 	if !st.savedBadgeVisible() {
 		t.Fatal("保存检查命令后应点亮顶部「已保存」徽标")
 	}
+	waitFor(t, tt, func() bool {
+		field, ok := tt.AccessByRole(ui.RoleTextField, "编辑审查检查命令")
+		return ok && !field.Disabled && field.Value == "go vet ./..."
+	})
 
 	// 防抖自动保存同样能在不点任何按钮的情况下落盘并点亮「已保存」徽标。
 	st.cfgMu.Lock()
@@ -137,10 +145,16 @@ func TestSettingsP2Slim_SwarmReviewCheckAutoSave(t *testing.T) {
 }
 
 func TestSettingsP2Slim_SheetUnsavedCloseConfirm(t *testing.T) {
+	resetRuntimeTheme(t)
+	setAppReduceMotion(t, true)
 	testenv.TempHome(t)
-	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
+	// 用预置快照验证关闭流程，后台目录更新会重建表单并移走输入焦点。
+	st := NewSettingsState(settingsTestDir(t), nil, nil)
+	t.Cleanup(st.Close)
+	st.cfg.Appearance.ReduceMotion = true
 	st.open = true
 	st.currentPage = "models"
+	modelsPageStateOf(st).loaded = true
 	st.mu.Lock()
 	st.presets.loaded = true
 	st.presets.items = []ProviderSetting{{ID: "deepseek", Name: "DeepSeek", Kind: "api"}}
@@ -169,6 +183,9 @@ func TestSettingsP2Slim_SheetUnsavedCloseConfirm(t *testing.T) {
 	waitFor(t, tt, func() bool { return hasText(tt, "DeepSeek") && hasText(tt, "编辑预设 API Key") })
 	if err := tt.Click("编辑预设 API Key"); err != nil {
 		t.Fatalf("点击预设 API Key 输入框失败: %v", err)
+	}
+	if !tt.Focused("编辑预设 API Key") {
+		t.Fatal("预设 API Key 输入框未保留焦点")
 	}
 	tt.Type("sk-draft-unsaved")
 	waitFor(t, tt, func() bool {

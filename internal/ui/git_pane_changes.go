@@ -266,10 +266,13 @@ func renderGitChangesDialogsFor(s *chatState, threadID string, ps *gitPaneState)
 	if !ok || ps == nil {
 		return
 	}
-	ps.mu.Lock()
-	entries := append([]git.StatusEntry(nil), ps.entries...)
-	ps.mu.Unlock()
-	renderGitChangesDialogs(ps, gitChangesStateFor(ps), client, threadID, gitChangesGroups(entries))
+	ui.Dynamic(func() {
+		gitPaneAreaSignal(s, "changes").Get()
+		ps.mu.Lock()
+		entries := append([]git.StatusEntry(nil), ps.entries...)
+		ps.mu.Unlock()
+		renderGitChangesDialogs(ps, gitChangesStateFor(ps), client, threadID, gitChangesGroups(entries))
+	})
 }
 
 func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState, host ui.Element, withDialogs bool) {
@@ -500,7 +503,9 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 		cardModeSig.Set(mode)
 	}
 
-	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "changes").Get() }, func(_, _ uint64) { syncComposer() })
+	ui.Watch(func() [2]uint64 {
+		return [2]uint64{gitPaneAreaSignal(s, "changes").Get(), gitPaneAreaSignal(s, "pane").Get()}
+	}, func(_, _ [2]uint64) { syncComposer() })
 	ui.Watch(st.draftSig.Get, func(v, _ string) {
 		st.mu.Lock()
 		changed := st.draft != v
@@ -516,17 +521,7 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 	})
 
 	if withDialogs {
-		ui.Dynamic(func() {
-			gitPaneAreaSignal(s, "changes").Get()
-			client, ok := s.client.(gitChangesClient)
-			if !ok {
-				return
-			}
-			ps.mu.Lock()
-			entries := append([]git.StatusEntry(nil), ps.entries...)
-			ps.mu.Unlock()
-			renderGitChangesDialogs(ps, st, client, threadID, gitChangesGroups(entries))
-		})
+		renderGitChangesDialogsFor(s, threadID, ps)
 	}
 
 	host.OnKey(func(k ui.KeyEvent) bool {

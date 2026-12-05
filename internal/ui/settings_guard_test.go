@@ -196,19 +196,17 @@ func countSettingsNumericSpacing(_ string, file *ast.File) int {
 // TestSettingsGuard_NoNumericSpacing 的现有基线只减不增。
 func TestSettingsGuard_NoNumericSpacing(t *testing.T) {
 	allowed := map[string]int{
-		"settings.go":                       10,
+		"settings.go":                       1,
 		"settings_agy.go":                   9,
 		"settings_archive_worktrees.go":     5,
 		"settings_extra.go":                 2,
 		"settings_magpie_hub.go":            1,
-		"settings_mcp_controls.go":          1,
 		"settings_page_archive.go":          3,
 		"settings_page_mcp_catalog.go":      9,
 		"settings_page_models.go":           6,
 		"settings_page_providers_agents.go": 1,
 		"settings_page_remote.go":           1,
-		"settings_pi_magpie.go":             2,
-		"settings_tree.go":                  6,
+		"settings_tree.go":                  3,
 	}
 	checkSettingsGuardBaseline(t, "NumericSpacing", settingsGuardCounts(t, countSettingsNumericSpacing), allowed)
 }
@@ -274,7 +272,7 @@ func countSettingsRenderPurity(name string, file *ast.File) int {
 // TestSettingsGuard_RenderPurity 统计渲染函数里的副作用，移除阶段：P5。
 func TestSettingsGuard_RenderPurity(t *testing.T) {
 	allowed := map[string]int{
-		"settings_page_providers_agents.go": 13,
+		"settings_page_providers_agents.go": 11,
 		"settings_page_archive.go":          13,
 		"settings_page_models.go":           6,
 		"settings_page_about.go":            5,
@@ -378,6 +376,7 @@ func sample(c *ui.Context) {
 	ui.Text(c, "这里是一段很长的说明文字。")
 	ui.Switch(c, "x", true, nil)
 	ui.Column(c).Padding(0, 1+2).Gap(Space2).Margin(0)
+	go func() {}()
 }
 `
 
@@ -394,6 +393,7 @@ func TestSettingsGuard_DetectsViolation(t *testing.T) {
 	}{
 		{"ProseText", countSettingsProseText},
 		{"RawControls", countSettingsRawControls},
+		{"RenderPurity", countSettingsRenderPurity},
 	}
 	for _, check := range checks {
 		if got := check.count("settings_page_selftest.go", file); got != 1 {

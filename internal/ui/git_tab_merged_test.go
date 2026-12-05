@@ -136,10 +136,14 @@ func TestGitTabMerged_AllAndTurnScopesRender(t *testing.T) {
 
 	tt := ui.NewTester(func() { renderGitPane(s) }, 480, 720)
 	// 工作区有改动（all 范围）：上部渲染改动卡片与提交框，下部渲染历史区。
-	histClient.entries = []git.StatusEntry{{Path: "dirty.go", Worktree: 'M'}}
+	entries := []git.StatusEntry{{Path: "dirty.go", Worktree: 'M'}}
+	histClient.paneMu.Lock()
+	histClient.entries = slices.Clone(entries)
+	histClient.paneMu.Unlock()
 	ps.mu.Lock()
-	ps.entries = slices.Clone(histClient.entries)
+	ps.entries = entries
 	ps.mu.Unlock()
+	invalidateGitPane(ps)
 	dp := getDiffPanelState(s)
 	s.selectReviewScope(dp, "all")
 	waitFor(t, tt, func() bool {
@@ -163,11 +167,14 @@ func TestGitTabMerged_AllAndTurnScopesRender(t *testing.T) {
 	}
 
 	// 工作区干净切回 all 范围：只显示历史，不显示提交框和「暂无改动」。
+	histClient.paneMu.Lock()
 	histClient.entries = nil
+	histClient.paneMu.Unlock()
 	histClient.SetReviewSnapshot("git-test", "uncommitted", "", "", ReviewSnapshot{Scope: "uncommitted", HeadRevision: "clean"})
 	ps.mu.Lock()
 	ps.entries = nil
 	ps.mu.Unlock()
+	invalidateGitPane(ps)
 	s.selectReviewScope(dp, "all")
 	waitFor(t, tt, func() bool { return hasText(tt, "初始提交") && !hasText(tt, "turn.go") })
 	if hasText(tt, "提交信息") || hasText(tt, diffEmptyTitle) {
@@ -175,10 +182,13 @@ func TestGitTabMerged_AllAndTurnScopesRender(t *testing.T) {
 	}
 
 	// 非 Git 仓库：all 范围显示「当前目录不是 Git 仓库」，turn 范围仍可用。
+	histClient.paneMu.Lock()
 	histClient.state = GitState{WorkDir: ""}
+	histClient.paneMu.Unlock()
 	ps.mu.Lock()
 	ps.state = GitState{}
 	ps.mu.Unlock()
+	invalidateGitPane(ps)
 	tt.Frame()
 	if !hasText(tt, "当前目录不是 Git 仓库") {
 		t.Fatalf("非仓库 all 范围缺少空态，texts=%v", tt.Texts())

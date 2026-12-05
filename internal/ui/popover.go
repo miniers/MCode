@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,14 +30,22 @@ func popoverRiseOffset(align PopoverAlign) float32 {
 //
 // 按钮自己的 OnClick 里切换开合状态请调用 togglePopoverOpen(open)。
 func appPopover(anchor ui.Element, open *ui.Signal[bool], onDismiss func(), fn func()) {
-	anchoredPopover(anchor, anchoredPopoverProps{Open: open, OnDismiss: onDismiss}, func(_ ui.Element) { fn() })
+	anchoredPopover(anchor, anchoredPopoverProps{Open: open, OnDismiss: onDismiss}, func(panel ui.Element) {
+		holdPopoverShortcuts(panel)
+		panel.Style(s.FontFeatures("tnum"))
+		fn()
+	})
 }
 
 // appPopoverAbove 是 appPopover 的向上展开版本：面板的左下角贴在锚点左上角，
 // 用于输入框上方的胶囊，避免浮层遮住输入框；空间不够时由框架翻转或夹紧位置。
 // 除落点外与 appPopover 完全一致，外观仍由 fn 内容中的卡片承担。
 func appPopoverAbove(anchor ui.Element, open *ui.Signal[bool], onDismiss func(), fn func()) {
-	anchoredPopover(anchor, anchoredPopoverProps{Open: open, Align: AboveStart, OnDismiss: onDismiss}, func(_ ui.Element) { fn() })
+	anchoredPopover(anchor, anchoredPopoverProps{Open: open, Align: AboveStart, OnDismiss: onDismiss}, func(panel ui.Element) {
+		holdPopoverShortcuts(panel)
+		panel.Style(s.FontFeatures("tnum"))
+		fn()
+	})
 }
 
 // anchoredMenu 在 Overlay 里渲染锚定在 trigger 下方的菜单面板：与触发按钮左对齐，
@@ -47,9 +56,26 @@ func appPopoverAbove(anchor ui.Element, open *ui.Signal[bool], onDismiss func(),
 // 点外部或 Esc 关闭时写回 open 并调用 onDismiss（可为 nil）。
 func anchoredMenu(key string, trigger ui.Element, open *ui.Signal[bool], onDismiss func(), minWidth, maxWidth, maxHeight float32, children func()) {
 	anchoredPopover(trigger, anchoredPopoverProps{Key: key, Open: open, MinWidth: minWidth, MaxWidth: maxWidth, MaxHeight: maxHeight, OnDismiss: onDismiss}, func(panel ui.Element) {
-		panel.Label(key).FocusGroup(ui.Vertical)
+		holdPopoverShortcuts(panel)
+		panel.Style(s.FontFeatures("tnum")).Label(key).FocusGroup(ui.Vertical)
 		children()
 	})
+}
+
+func holdPopoverShortcuts(panel ui.Element) {
+	for _, binding := range effectiveShortcutBindings() {
+		switch binding.id {
+		case "toggle-sidebar", "command-palette", "find-in-thread":
+		default:
+			if !binding.registered {
+				continue
+			}
+		}
+		if binding.key == ui.KeyEscape && binding.mods == 0 {
+			continue
+		}
+		panel.OverlayShortcut(binding.mods, binding.key, func() {})
+	}
 }
 
 // popoverCard 给直接由菜单项拼成的弹出层内容套上唯一的一层卡片外观

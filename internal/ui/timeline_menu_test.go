@@ -156,12 +156,18 @@ func TestMessageContextMenusCopySelection(t *testing.T) {
 			_, tt := newMenuTestState(t, fake, 1)
 			r, ok := tt.Find("alpha target omega")
 			if !ok {
+				var text ui.AccessInfo
+				text, ok = tt.AccessNamed("alpha target omega")
+				r = text.Bounds
+			}
+			if !ok {
 				t.Fatal("找不到消息正文")
 			}
 			x, y := r.X+40, r.Y+r.H/2
-			tt.ClickAt(ui.Point{X: x, Y: y})
-			tt.ClickAt(ui.Point{X: x, Y: y})
-			tt.RightClickAt(ui.Point{X: x, Y: y})
+			at := ui.Point{X: x, Y: y}
+			tt.ClickAt(at)
+			tt.ClickCount(at, 2)
+			tt.RightClickAt(at)
 			if err := tt.ChooseMenuItem("复制"); err != nil {
 				t.Fatal(err)
 			}
@@ -276,9 +282,10 @@ func TestInlineEditSendsEditedTextToNewThread(t *testing.T) {
 	}
 	waitFor(t, tt, func() bool { st, ok := inlineEditOf(s); return ok && st.msgID == "u2" })
 
-	st, _ := inlineEditOf(s)
-	st.draft = "第二问（已改）"
-	tt.Frame()
+	if !tt.Command("selectAll") {
+		t.Fatal("就地编辑输入框未获得焦点")
+	}
+	tt.Type("第二问（已改）")
 	clickText(t, tt, "发送编辑")
 
 	waitFor(t, tt, func() bool { return len(sendCallsOf(fake)) == 1 })

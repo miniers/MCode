@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -74,7 +75,6 @@ type gitHistoryState struct {
 	searchSig      *ui.Signal[string]
 	dialogOpenSig  *ui.Signal[bool]
 	dialogNameSig  *ui.Signal[string]
-	selected       int
 	viewSeq        uint64
 	diffViews      []*editor.DiffState
 }
@@ -83,7 +83,6 @@ func gitHistoryStateFor(ps *gitPaneState) *gitHistoryState {
 	value, _ := gitHistoryStates.LoadOrStore(ps, &gitHistoryState{
 		ps:             ps,
 		dirty:          true,
-		selected:       -1,
 		selectedSHASig: ui.NewSignal(""),
 		searchSig:      ui.NewSignal(""),
 		dialogOpenSig:  ui.NewSignal(false),
@@ -538,7 +537,9 @@ func renderGitPaneHistory(s *chatState, threadID string, ps *gitPaneState) {
 		})
 	}
 
-	ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "history").Get() }, func(_, _ uint64) { syncState() })
+	ui.Watch(func() [2]uint64 {
+		return [2]uint64{gitPaneAreaSignal(s, "history").Get(), gitPaneAreaSignal(s, "pane").Get()}
+	}, func(_, _ [2]uint64) { syncState() })
 	ui.Watch(widthSig.Get, func(_, _ float32) { syncState() })
 	ui.Watch(heightSig.Get, func(_, _ float32) { syncState() })
 
@@ -831,28 +832,35 @@ func renderGitHistoryFilters(ps *gitPaneState, h *gitHistoryState) {
 }
 
 type gitHistoryRowItem struct {
-	commit     git.LogCommit
-	graph      git.GraphRow
-	connectTop bool
+	commit git.LogCommit
+	graph  git.GraphRow
 }
 
-func renderGitHistoryRow(s *chatState, ps *gitPaneState, h *gitHistoryState, client gitHistoryClient, branch string, width, graphWidth float32, commit git.LogCommit, graphRow git.GraphRow, selectedFn func() bool, connectTop bool) {
+func gitHistorySelectedBackground() style.Color {
+	return buttonOverlay(ThemeWindowBg(), ThemeSelected())
+}
+
+func renderGitHistoryRow(s *chatState, ps *gitPaneState, h *gitHistoryState, client gitHistoryClient, branch string, showTime bool, graphWidth float32, commit git.LogCommit, graphRow git.GraphRow, selectedFn func() bool, connectTop bool) {
 	hoveredSig := ui.NewSignal(false)
-	row := ui.Row().Key("git-history-row-" + commit.SHA).Style(style.Dynamic(func() style.Attr {
-		bg := ThemeWindowBg()
-		selected := selectedFn != nil && selectedFn()
-		if h.selectedSHASig.Get() == commit.SHA || selected {
-			bg = ThemeSelected()
+	chosen := ui.NewMemo(func() bool {
+		return h.selectedSHASig.Get() == commit.SHA || (selectedFn != nil && selectedFn())
+	})
+	background := func() style.Color {
+		if chosen.Get() {
+			return gitHistorySelectedBackground()
 		}
+		return ThemeWindowBg()
+	}
+	row := ui.Row().Key("git-history-row-" + commit.SHA).Style(style.Dynamic(func() style.Attr {
 		st := style.Of(
 			style.Width(style.Fill),
 			style.Height(RowHeight),
 			style.Align(style.Center),
 			style.Gap(Space2),
 			style.Padding(0, Space2, 0, 0),
-			style.Background(bg), motionFeedback(),
+			style.Background(background()), motionFeedback(),
 		)
-		if h.selectedSHASig.Get() != commit.SHA && !selected {
+		if !chosen.Get() {
 			st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 		}
 		return st
@@ -860,12 +868,7 @@ func renderGitHistoryRow(s *chatState, ps *gitPaneState, h *gitHistoryState, cli
 	menu := gitHistoryMenu(s, ps, h, client, commit)
 	row.ContextMenu(menu)
 	row.Children(func() {
-		bg := ThemeWindowBg()
-		selected := selectedFn != nil && ui.Untrack(selectedFn)
-		if h.selectedSHASig.Peek() == commit.SHA || selected {
-			bg = ThemeSelected()
-		}
-		renderGitGraphRow(graphRow, graphWidth, commit.Unpushed, bg, connectTop)
+		renderGitGraphRow(graphRow, graphWidth, commit.Unpushed, background, connectTop)
 		ui.Text(commit.Subject).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Grow(1), style.MinWidth(0))
 		refs, extra := gitHistoryRefs(commit.Refs, branch)
 		for n, ref := range refs {
@@ -884,7 +887,7 @@ func renderGitHistoryRow(s *chatState, ps *gitPaneState, h *gitHistoryState, cli
 		if extra > 0 {
 			ui.Textf("+%d", extra).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()))
 		}
-		ui.Show(func() bool { return gitHistoryTimeVisible(width) && !hoveredSig.Get() }, func() {
+		ui.Show(func() bool { return showTime && !hoveredSig.Get() }, func() {
 			ui.Text(formatRelativeTime(commit.AuthorTime)).Style(style.FontSize(uiFont(TypeCaption)), style.Font("monospace"), style.TextColor(ThemeTertiaryText()), style.NoShrink(true))
 		})
 		ui.Show(hoveredSig.Get, func() {
@@ -893,83 +896,52 @@ func renderGitHistoryRow(s *chatState, ps *gitPaneState, h *gitHistoryState, cli
 	})
 }
 
-type gitHistoryListSnap struct {
-	commitCount int
-	firstSHA    string
-	lastSHA     string
-	loading     bool
-	indicator   bool
-	query       string
-	more        bool
-	showTime    bool
-	branch      string
-}
-
 func renderGitHistoryList(s *chatState, ps *gitPaneState, h *gitHistoryState, client gitHistoryClient, width float32, branch string) {
 	renderGitHistoryListWith(s, ps, h, client, func() float32 { return width }, func() string { return branch })
 }
 
 func renderGitHistoryListWith(s *chatState, ps *gitPaneState, h *gitHistoryState, client gitHistoryClient, widthFn func() float32, branchFn func() string) {
 	c := ui.Current()
-	if s != nil {
-		s.bindUIContext(c)
+	bindGitPaneUIContext(s, c)
+	rev := gitPaneAreaSignal(s, "history")
+	type historyRows struct {
+		order []string
+		bySHA map[string]gitHistoryRowItem
+		width float32
 	}
-	readSnap := func() (gitHistoryListSnap, bool) {
+	rows := ui.NewMemoFunc(func() historyRows {
+		rev.Get()
 		h.mu.Lock()
-		commits, loading, indicator, query, reset, more := h.commits, h.loading, h.showLoading, h.opts.Query, h.resetList, h.more
+		defer h.mu.Unlock()
+		rows := historyRows{
+			order: make([]string, len(h.commits)),
+			bySHA: make(map[string]gitHistoryRowItem, len(h.commits)),
+			width: gitGraphWidth(h.graph),
+		}
+		for i, commit := range h.commits {
+			rows.order[i] = commit.SHA
+			rows.bySHA[commit.SHA] = gitHistoryRowItem{commit: commit, graph: h.graph[i]}
+		}
+		return rows
+	}, nil)
+	// 图线变化只更新行的内容，不替换用于位移动画的列表行。
+	items := ui.NewMemoFunc(func() []string { return rows.Get().order }, slices.Equal)
+	ui.Watch(rev.Get, func(_, _ uint64) {
+		h.mu.Lock()
+		reset := h.resetList
 		h.resetList = false
 		h.mu.Unlock()
-		firstSHA, lastSHA := "", ""
-		if len(commits) > 0 {
-			firstSHA = commits[0].SHA
-			lastSHA = commits[len(commits)-1].SHA
+		if reset {
+			h.selectedSHASig.Set("")
 		}
-		return gitHistoryListSnap{
-			commitCount: len(commits),
-			firstSHA:    firstSHA,
-			lastSHA:     lastSHA,
-			loading:     loading,
-			indicator:   indicator,
-			query:       query,
-			more:        more,
-			showTime:    gitHistoryTimeVisible(ui.Untrack(widthFn)),
-			branch:      ui.Untrack(branchFn),
-		}, reset
-	}
-	var snapSig *ui.Signal[gitHistoryListSnap]
-	if s != nil {
-		snapSig = ui.NewSignal(gitHistoryListSnap{})
-		type listWatchKey struct {
-			rev    uint64
-			width  float32
-			branch string
-		}
-		ui.Watch(func() listWatchKey {
-			return listWatchKey{
-				rev:    gitPaneAreaSignal(s, "history").Get(),
-				width:  widthFn(),
-				branch: branchFn(),
-			}
-		}, func(_, _ listWatchKey) {
-			snap, reset := readSnap()
-			if reset {
-				h.selectedSHASig.Set("")
-				h.selected = -1
-			}
-			snapSig.Set(snap)
-		})
-	} else {
-		initSnap, _ := readSnap()
-		snapSig = ui.NewSignal(initSnap)
-	}
+	})
 
-	ui.Dynamic(func() {
-		snap := snapSig.Get()
-		curWidth := ui.Untrack(widthFn)
-		h.mu.Lock()
-		commits, graph, loading, indicator, query, more := h.commits, h.graph, h.loading, h.showLoading, h.opts.Query, h.more
-		h.mu.Unlock()
-		if len(commits) == 0 {
+	ui.Show(func() bool { return len(items.Get()) == 0 }, func() {
+		ui.Dynamic(func() {
+			rev.Get()
+			h.mu.Lock()
+			loading, indicator, query := h.loading, h.showLoading, h.opts.Query
+			h.mu.Unlock()
 			if indicator {
 				LoadingIndicator("git-history-loading", "", IconSM)
 			} else if !loading {
@@ -979,36 +951,45 @@ func renderGitHistoryListWith(s *chatState, ps *gitPaneState, h *gitHistoryState
 				}
 				renderGitPaneEmpty(label, IconGitBranch())
 			}
-			return
-		}
-		graphWidth := gitGraphWidth(graph)
-		items := make([]gitHistoryRowItem, len(commits))
-		for i := range commits {
-			items[i] = gitHistoryRowItem{commit: commits[i], graph: graph[i]}
-		}
-		list := ui.List(items, func(it gitHistoryRowItem) string { return it.commit.SHA }, func(it gitHistoryRowItem, r ui.ListRow) {
-			renderGitHistoryRow(s, ps, h, client, snap.branch, curWidth, graphWidth, it.commit, it.graph, r.Selected, it.connectTop)
 		})
-		applyQuietChosen(list)
+	}, func() {
+		showTime := ui.NewMemo(func() bool { return gitHistoryTimeVisible(widthFn()) })
+		list := ui.List(items, func(sha string) string { return sha }, func(sha string, r ui.ListRow) {
+			ui.Dynamic(func() {
+				current := rows.Get()
+				if it, ok := current.bySHA[sha]; ok {
+					renderGitHistoryRow(s, ps, h, client, branchFn(), showTime.Get(), current.width, it.commit, it.graph, r.Selected, false)
+				}
+			})
+		})
+		applyQuietChosen(list, gitHistorySelectedBackground())
 		list.Select(h.selectedSHASig)
-		list.RowLabel(func(it gitHistoryRowItem) string { return it.commit.Subject })
+		list.RowLabel(func(sha string) string { return rows.Peek().bySHA[sha].commit.Subject })
 		if !reduceMotion() {
 			list.MoveAnimation(springGentle)
 		}
-		list.OnActivate(func(it gitHistoryRowItem) {
-			openGitCommitDetail(ps, it.commit.SHA)
+		list.OnActivate(func(sha string) {
+			openGitCommitDetail(ps, sha)
 		})
 		el := list.Key("git-history-list").
 			Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
 		el.Draw(func(_ *ui.Painter, _ ui.Rect) {
+			h.mu.Lock()
+			more, loading, count := h.more, h.loading, len(h.commits)
+			h.mu.Unlock()
 			_, last := list.Visible()
-			if more && !loading && last >= len(commits)-20 {
+			if more && !loading && last >= count-20 {
 				c.Post(func() { h.load(ps, client, false) })
 			}
 		})
-		if indicator || snap.indicator {
+		ui.Show(func() bool {
+			rev.Get()
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			return h.showLoading
+		}, func() {
 			LoadingIndicator("git-history-more", "", IconSM)
-		}
+		})
 	})
 }
 

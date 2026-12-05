@@ -115,6 +115,7 @@ func renderAutomationSidebarSection(s *chatState) {
 }
 
 func renderAutomationWorkspaceInScope(s *chatState, p automationWorkspaceProps) {
+	s.bindUIContext(ui.Current())
 	renderAutomationScopedBody(s, p)
 }
 
@@ -125,6 +126,27 @@ func automationCanCreate(s *chatState) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.projects) > 0
+}
+
+func watchAutomationProjectPicker(s *chatState, as *automationState, open *ui.Signal[bool]) {
+	watchChange(open.Get, func(v, _ bool) {
+		if !v {
+			automationMu.Lock()
+			as.chooseProjectOpen = false
+			as.pendingProjectChoice = nil
+			automationMu.Unlock()
+		}
+	})
+	ui.WatchFunc(func() bool {
+		kanbanStateSignal(s).Get()
+		automationMu.Lock()
+		defer automationMu.Unlock()
+		return as.chooseProjectOpen
+	}, func(v, _ bool) {
+		if !v && open.Peek() {
+			open.Set(false)
+		}
+	}, nil)
 }
 
 func requestNewAutomation(s *chatState, scopeID string, chooseProject func(onChosen func(projectID string))) {
@@ -314,7 +336,6 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 	if s == nil {
 		return
 	}
-	s.bindUIContext(c)
 	ui.Watch(kanbanStateSignal(s).Get, func(_, _ uint64) {
 		s.applyWorkspaceUpdates()
 	})
@@ -622,40 +643,21 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 						Icon:  IconCalendarClock(),
 						Title: label,
 						Action: func() {
-							automationMu.Lock()
-							initChooseOpen := as.chooseProjectOpen
-							automationMu.Unlock()
-							chooseOpenSig := ui.NewSignal(initChooseOpen)
-							ui.Watch(chooseOpenSig.Get, func(v, _ bool) {
-								automationMu.Lock()
-								as.chooseProjectOpen = v
-								if !v {
-									as.pendingProjectChoice = nil
-								}
-								automationMu.Unlock()
-							})
-							ui.Watch(func() bool {
-								kanbanStateSignal(s).Get()
-								automationMu.Lock()
-								open := as.chooseProjectOpen
-								automationMu.Unlock()
-								return open
-							}, func(open, _ bool) {
-								if chooseOpenSig.Peek() != open {
-									chooseOpenSig.Set(open)
-								}
-							})
+							chooseOpenSig := ui.NewSignal(false)
+							watchAutomationProjectPicker(s, as, chooseOpenSig)
 							button := Button(ButtonOpts{Text: locale.T("swmAutoNew"), Disabled: func() bool { kanbanStateSignal(s).Get(); return !automationCanCreate(s) }, Variant: ButtonPrimary, OnClick: func() {
 								requestNewAutomation(s, p.ScopeID, func(onChosen func(string)) {
+									automationMu.Lock()
 									as.pendingProjectChoice = onChosen
 									as.chooseProjectOpen = true
+									automationMu.Unlock()
 									chooseOpenSig.Set(true)
 									as.projectListState().reset()
 								})
 							}})
 							background := ThemeSurfacePopover()
 							native := isAppFlyoutServices(c)
-							appFlyoutPopover("automation-choose-project", button, chooseOpenSig, nil, appFlyoutProps{Width: 320, Background: &background}, func() {
+							appFlyoutPopover("automation-empty-choose-project", button, chooseOpenSig, nil, appFlyoutProps{Width: 320, Background: &background}, func() {
 								s.mu.Lock()
 								projects := slices.Clone(s.projects)
 								s.mu.Unlock()
@@ -677,9 +679,11 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 											Items:       items,
 											State:       as.projectListState(),
 											OnSelect: func(id string) {
+												automationMu.Lock()
 												choose := as.pendingProjectChoice
 												as.pendingProjectChoice = nil
 												as.chooseProjectOpen = false
+												automationMu.Unlock()
 												chooseOpenSig.Set(false)
 												s.invalidateKanban()
 												if choose != nil {
@@ -687,10 +691,7 @@ func renderAutomationScopedBody(s *chatState, p automationWorkspaceProps) {
 												}
 											},
 											OnDismiss: func() {
-												as.chooseProjectOpen = false
-												as.pendingProjectChoice = nil
 												chooseOpenSig.Set(false)
-												s.invalidateKanban()
 											},
 										})
 									})

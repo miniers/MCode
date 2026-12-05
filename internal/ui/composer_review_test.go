@@ -152,7 +152,10 @@ type composerQuotaClient struct {
 
 func (f *composerQuotaClient) ProviderQuota(ctx context.Context, provider string) ([]ProviderQuotaWindow, error) {
 	f.calls <- provider
-	return []ProviderQuotaWindow{{Label: provider + " quota", UsedPercent: 25}}, nil
+	if provider == "agy" {
+		return []ProviderQuotaWindow{{Label: "Gemini Models", Period: "5h", UsedPercent: 25}}, nil
+	}
+	return []ProviderQuotaWindow{{Label: "5 hours", Period: "5h", UsedPercent: 60}}, nil
 }
 
 func (f *composerQuotaClient) ProviderCredits(ctx context.Context, provider string) (ProviderCredits, error) {
@@ -164,19 +167,21 @@ func TestComposer_QuotaLoadsFromClientAndChangesProvider(t *testing.T) {
 	fake := &composerQuotaClient{NewFakeClient(), make(chan string, 2)}
 	s := newChatState(fake)
 	t.Cleanup(s.close)
-	th := &Thread{ID: "t1", Provider: "agy"}
-	tt := ui.NewTester(func() { renderComposerQuotaStrip(s, th) }, 400, 400)
+	provider := ui.NewSignal("agy")
+	tt := ui.NewTester(func() {
+		ui.DynamicOn(provider.Get, func(id string) {
+			renderComposerQuotaStrip(s, &Thread{ID: "t1", Provider: id})
+		})
+	}, 400, 400)
 	waitFor(t, tt, func() bool {
-		windows := getChatQuotaWindowsForProvider(s, "agy")
-		return len(windows) == 1 && windows[0].Label == "agy quota"
+		return hasExactQuotaText(tt, "25%")
 	})
 	if provider := <-fake.calls; provider != "agy" {
 		t.Fatalf("unexpected provider: %s", provider)
 	}
-	th.Provider = "claude"
+	provider.Set("claude")
 	waitFor(t, tt, func() bool {
-		windows := getChatQuotaWindowsForProvider(s, "claude")
-		return len(windows) == 1 && windows[0].Label == "claude quota"
+		return hasExactQuotaText(tt, "60%") && !hasExactQuotaText(tt, "25%")
 	})
 	if provider := <-fake.calls; provider != "claude" {
 		t.Fatalf("unexpected provider: %s", provider)

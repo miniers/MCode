@@ -95,6 +95,10 @@ func (a *chatAnchor) release() {
 	a.resetPad()
 }
 
+func (a *chatAnchor) reset(threadID string) {
+	*a = chatAnchor{threadID: threadID, row: -1, revSig: a.revSig, revSeq: a.revSeq}
+}
+
 // resetPad 清掉底部垫高动画的状态，让下一段锚定从零重新滑起。
 // 留着 padHeld 会让下一段锚定一上来就“已到位”，动画不会启动。
 func (a *chatAnchor) resetPad() {
@@ -140,7 +144,7 @@ func (s *chatState) armChatAnchor(selectedThreadID string) {
 	a := getChatAnchorState(s)
 	if a.threadID != selectedThreadID {
 		// 切了会话：上一个会话的锚定直接作废，只留下这次的发送窗口。
-		*a = chatAnchor{threadID: selectedThreadID}
+		a.reset(selectedThreadID)
 	}
 	a.sendWindow = true
 }
@@ -291,7 +295,7 @@ func (s *chatState) syncChatAnchorLocked(selectedThreadID string, enabled bool) 
 	a := getChatAnchorState(s)
 	if a.threadID != selectedThreadID {
 		// 切了会话：上一个会话的锚定直接作废。
-		*a = chatAnchor{threadID: selectedThreadID}
+		a.reset(selectedThreadID)
 	}
 	// 计划沿用同一套垫高、贴顶和 ReduceMotion 逻辑，避免与发送锚定同时争夺滚动。
 	for _, approval := range s.approvals {
@@ -305,7 +309,9 @@ func (s *chatState) syncChatAnchorLocked(selectedThreadID string, enabled bool) 
 		}
 		if !s.planAnchorSeen[approval.RequestID] {
 			s.planAnchorSeen[approval.RequestID] = true
-			*a = chatAnchor{threadID: selectedThreadID, messageID: key, row: -1, holding: true}
+			a.reset(selectedThreadID)
+			a.messageID = key
+			a.holding = true
 		}
 		if a.messageID == key {
 			return a.holding
@@ -463,8 +469,8 @@ func (s *chatState) applyChatAnchor(selectedThreadID string, items []timelineIte
 	}
 	first, last := s.chatList.Visible()
 	visibleRows := anchorVisibleRowsFallback
-	if last >= first {
-		visibleRows = last - first + 1
+	if last > first {
+		visibleRows = last - first
 	}
 	if anchorShouldRelease(row, len(items)-1, visibleRows) {
 		// 回复已经超过一屏：停在这里看不到新内容，直接回到底部跟随。
@@ -477,8 +483,14 @@ func (s *chatState) applyChatAnchor(selectedThreadID string, items []timelineIte
 	// 却会把可见首行顶到更上面，先数出来交给贴顶判定当余量。
 	a.lead = anchorLeadPlaceholders(items, row)
 	switch {
-	case a.pinnedAtTop(first, last, row):
+	case !a.padAnimating && a.pinnedAtTop(first, last-1, row):
 		// 已经停在锚点行顶部：记下行号，之后只等用户滚动或回复满屏。
+		if !a.pinned {
+			s.chatList.SetFollowEnd(false)
+			if l := s.chatList.list; l != nil {
+				l.HoldPlace()
+			}
+		}
 		a.pinned = true
 		a.row = row
 		a.tries = 0
@@ -486,7 +498,7 @@ func (s *chatState) applyChatAnchor(selectedThreadID string, items []timelineIte
 		// 停稳过又离开锚点行：用户自己滚走了，解除锚定但不再强行回到底部
 		// （这里不能 ScrollToEnd，否则会把用户刚滚到的位置又拽回末尾）。
 		a.release()
-		s.chatList.SetFollowEnd(true)
+		s.chatList.followEnd = true
 	case a.tries >= anchorPinTries:
 		// 试了这么多次还顶不到（内容不足一屏时列表会把整段内容贴底）：交还给跟随到底。
 		a.release()
@@ -562,6 +574,9 @@ func (s *chatState) chatSelectedThreadID() string {
 	return s.selectedThreadID
 }
 
+// chatJumpEndTolerance 是跳到最新时可以直接收口的剩余距离（DIP）。
+const chatJumpEndTolerance float32 = 0.5
+
 // jumpChatToLatest 回到时间线最新处：清空未读并解除锚定后，减少动效时直接到底，
 // 否则平滑滚到底；「跳到最新」按钮与同名快捷键共用这一条路径。
 func (s *chatState) jumpChatToLatest(selectedThreadID string) {
@@ -569,10 +584,15 @@ func (s *chatState) jumpChatToLatest(selectedThreadID string) {
 		return
 	}
 	s.clearTimelineUnread(selectedThreadID)
-	s.releaseChatAnchor(selectedThreadID, false)
 	if reduceMotionPeek() {
-		s.chatList.ScrollToEnd()
+		s.releaseChatAnchor(selectedThreadID, true)
 		return
+	}
+	s.clearChatAnchor(selectedThreadID)
+	// 保留跟随模式；调用 FollowEnd() 会立即滚到底。
+	s.chatList.followEnd = true
+	if l := s.chatList.list; l != nil {
+		l.HoldPlace()
 	}
 	s.chatScroll.ScrollTo(0, math.MaxFloat32, springGentle)
 }
@@ -614,19 +634,25 @@ func (s *chatState) bumpChatAnchorSignal() {
 }
 
 // releaseChatAnchor 解除锚定并恢复跟随；toEnd 为真时顺手直接滚到底。
-func (s *chatState) releaseChatAnchor(selectedThreadID string, toEnd bool) {
-	if s == nil {
-		return
-	}
+func (s *chatState) clearChatAnchor(selectedThreadID string) {
 	chatAnchorMu.Lock()
 	a := getChatAnchorState(s)
 	if a.threadID == selectedThreadID {
 		a.release()
 	}
 	chatAnchorMu.Unlock()
-	s.chatList.SetFollowEnd(true)
+	s.bumpChatAnchorSignal()
+}
+
+func (s *chatState) releaseChatAnchor(selectedThreadID string, toEnd bool) {
+	if s == nil {
+		return
+	}
+	s.clearChatAnchor(selectedThreadID)
 	if toEnd {
 		s.chatList.ScrollToEnd()
+		return
 	}
-	s.bumpChatAnchorSignal()
+	// 解除锚定后保留当前位置。用户滚到底时，列表会恢复跟随。
+	s.chatList.followEnd = true
 }

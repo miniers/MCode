@@ -234,7 +234,7 @@ func renderMemoryModal(s *chatState) {
 		ui.Column().
 			Style(style.Dynamic(func() style.Attr {
 				sz := winSize.Get()
-				width, height := modalResizeSize(modalDragMemoryPanel, min(MemoryPanelWidth, sz.Width-80), min(MemoryPanelHeight, sz.Height-80), min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
+				width, height := modalResizeSheetContentSize(modalDragMemoryPanel, min(MemoryPanelWidth, sz.Width-80), min(MemoryPanelHeight, sz.Height-80), min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
 				return style.Of(style.Width(width), style.Height(height), style.Overflow(style.Clip))
 			})).
 			Children(func() {

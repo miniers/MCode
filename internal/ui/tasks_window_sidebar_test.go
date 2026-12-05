@@ -76,6 +76,35 @@ func TestTasksSidebarPlanReviewOpensDetail(t *testing.T) {
 	}
 }
 
+func TestTasksSidebarBackgroundKanbanLoadPostsToWindow(t *testing.T) {
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+	ks := getKanbanState(s)
+	ks.destination = "tasks"
+	tt := ui.NewTester(func() {
+		renderTasksWindowSidebar(s, ks, kanbanModalBodyProps{destination: "tasks"})
+	}, 840, 720)
+	tt.Frame()
+	signal := kanbanStateSignal(s)
+	before := signal.Peek()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.invalidateKanban()
+	}()
+	<-done
+	if got := signal.Peek(); got != before {
+		t.Fatalf("窗口刷新前看板修订号 = %d，期望 %d", got, before)
+	}
+	tt.Frame()
+	if s.uiContext() == nil {
+		t.Fatal("侧栏未绑定窗口上下文")
+	}
+	if got := signal.Peek(); got != before+1 {
+		t.Fatalf("看板修订号 = %d，期望 %d", got, before+1)
+	}
+}
+
 func TestTasksSidebarAutomationUnreadBadge(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	t.Cleanup(s.close)
@@ -87,6 +116,7 @@ func TestTasksSidebarAutomationUnreadBadge(t *testing.T) {
 	ks := getKanbanState(s)
 	ks.destination = "tasks"
 	tt := ui.NewTester(func() {
+		s.bindUIContext(ui.Current())
 		renderTasksWindowSidebar(s, ks, kanbanModalBodyProps{destination: "tasks"})
 	}, 840, 720)
 	for _, tc := range []struct {
@@ -105,6 +135,7 @@ func TestTasksSidebarAutomationUnreadBadge(t *testing.T) {
 			automationMu.Lock()
 			automationStates[s] = &automationState{initialized: tc.initialized, unreadKnown: tc.known, unread: map[string]int{"a": tc.unread}}
 			automationMu.Unlock()
+			s.invalidateKanban()
 			tt.Frame()
 			if got := hasText(tt, "7"); got != tc.want {
 				t.Fatalf("未读数字显示 = %v，期望 %v", got, tc.want)
@@ -176,7 +207,7 @@ func TestTruncatedTitleTooltip(t *testing.T) {
 
 			tip, hasTip := tt.AccessByRole(ui.RoleTooltip, "")
 			if tc.wantTip {
-				if !hasTip || tip.Name != tc.title {
+				if !hasTip || !tooltipHasText(tt, tc.title) {
 					t.Fatalf("长标题截断后应显示完整 Tooltip %q, got hasTip=%v tip=%+v", tc.title, hasTip, tip)
 				}
 			} else if hasTip {

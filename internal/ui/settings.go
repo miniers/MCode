@@ -111,13 +111,12 @@ func (st *SettingsState) clearNumberError(id string) {
 
 // SettingsState 维护桌面端设置面板的交互状态。
 type SettingsState struct {
-	updateDotVisible bool
 	// modelsPage 在各模型页面节之间共享状态。
 	modelsPage *modelsPageState
 	// magpieMatrixSearch 是 Magpie 页模型矩阵的搜索词，切换页面时保留。
 	magpieMatrixSearch string
 	mu                 sync.Mutex
-	// cfgMu 单独保护 cfg / base：渲染路径大量无锁直读 st.cfg，save 也可能被后台 goroutine
+	// cfgMu 单独保护 cfg、base 和 appliedThemeKey：渲染路径大量无锁直读 st.cfg，save 也可能被后台 goroutine
 	// 调用（如 loadProjects → rememberUsedProvider），两边的快照与回写都靠它排序；
 	// 不复用 mu，是因为设置页多处「改完就地保存」是在 mu 里调 save 的，重入会自锁。
 	// 加锁顺序固定为 mu → cfgMu，不得反过来。
@@ -184,7 +183,8 @@ type SettingsState struct {
 	highlightItemID    string
 	highlightStartedAt time.Time
 
-	cfg config.Config
+	cfg             config.Config
+	appliedThemeKey string
 	// saveConfigFn 仅供测试替换 config.Update 落盘逻辑（默认 nil 走 config.Update）。
 	saveConfigFn    func(dataDir string, fn func(*config.Config) error) error
 	stewardLabelMu  sync.Mutex
@@ -299,7 +299,7 @@ type SettingsState struct {
 	swarmTiersPage        *swarmTiersUIState
 	swarmPage             *swarmPairsUIState
 	skillsPage            *skillsPageState
-	skillsSearch          *string
+	skillsSearch          *ui.Signal[string]
 	openInPage            *openInPageState
 	quickRepliesPage      *quickRepliesPageState
 	nowledgePage          *nowledgeSpacePageState
@@ -382,6 +382,7 @@ func (s *SettingsState) handleConfigChanged() {
 		// 后台更新检查也复用配置通知；草稿待保存时仍需刷新版本胶囊。
 		bumpSidebarSettingsSignal(chat)
 	}
+	s.publish(settingsDomainShell)
 	s.refreshFromDisk()
 	s.cfgMu.Lock()
 	appearance := s.cfg.Appearance
@@ -436,16 +437,18 @@ func WithSettings(dataDir string, lockedKeys map[string]bool) Option {
 			return
 		}
 		st := NewSettingsState(dataDir, lockedKeys, s)
-		setChatSettings(s, st)
+		st.cfgMu.Lock()
 		shortcuts := st.cfg.Shortcuts.ShortcutOverrides
 		appearance := st.cfg.Appearance
+		// main 已在 App.Run 前应用主题。记录此实例加载的主题，避免首次打开设置时重复应用。
+		_, st.appliedThemeKey = appearanceThemeKey(appearance)
+		st.cfgMu.Unlock()
+		setChatSettings(s, st)
 		// 启动即应用持久化的快捷键覆盖（此处是 UI 启动时唯一加载 config.Config 的位置），
 		// 避免必须先打开一次设置面板才生效。
 		setShortcutOverrides(shortcuts)
 		// 主题与区域字号在启动时同步，无需先打开设置页。
 		setActiveTheme(appearance)
-		// main 已在 App.Run 前应用主题，这里只记录已应用的值，避免首次打开设置时重新应用主题、让所有窗口重建。
-		_, appearanceThemeApplied = appearanceThemeKey(appearance)
 	}
 }
 
@@ -512,6 +515,7 @@ type globalInstructionsState struct {
 type globalInstructionsEditorState struct {
 	open    bool
 	state   *editor.State
+	mounted bool
 	base    string
 	confirm bool
 }
@@ -672,6 +676,10 @@ func (s *SettingsState) invalidate() {
 	s.publish(settingsAllDomains...)
 }
 
+func (s *SettingsState) invalidateIfBound() {
+	s.publishIfBound(settingsAllDomains...)
+}
+
 func (s *SettingsState) notifySettingsDependents() {
 	s.mu.Lock()
 	chat := s.chat
@@ -737,7 +745,7 @@ func (s *SettingsState) markSavedLocked(invalidateNow bool) {
 		}
 		s.showSaved = false
 		s.cfgMu.Unlock()
-		s.invalidate()
+		s.invalidateIfBound()
 	})
 }
 
@@ -825,10 +833,11 @@ func (s *SettingsState) saveSnapshot(cfg, base config.Config) bool {
 	appearance := s.cfg.Appearance
 	s.noteErrorLocked("")
 	s.cfgMu.Unlock()
-	// 发布整份主题快照，颜色与区域字号在下一帧生效。
-	setActiveTheme(appearance)
-	// 语言切换会让全窗重建，放在锁外应用。
-	applyAppLanguage(appearance)
+	// 后台保存默认供应商等无关设置时，避免旧快照覆盖当前运行时外观。
+	if !reflect.DeepEqual(base.Appearance, merged.Appearance) {
+		setActiveTheme(appearance)
+		applyAppLanguage(appearance)
+	}
 
 	if s.chat != nil {
 		if syncer, ok := s.chat.client.(interface{ SyncDefaultProvider(string) }); ok {
@@ -880,7 +889,7 @@ func (s *SettingsState) noteTextEdit() {
 	s.textSavePending = true
 	s.mu.Unlock()
 
-	time.AfterFunc(settingsTextSaveDebounce+settingsTextSaveGrace, s.invalidate)
+	time.AfterFunc(settingsTextSaveDebounce+settingsTextSaveGrace, s.invalidateIfBound)
 }
 
 // flushTextSave 在界面线程把到期的文本改动落盘；force 忽略剩余防抖时间（关闭面板前调用）。
@@ -1533,7 +1542,7 @@ resolved:
 	}
 	// 同一行再次命中也要重播描边脉冲：换一个新 key 让 Keyframes 从 0 重新开始。
 	settingsRowFocus.pulseSeq++
-	time.AfterFunc(settingsItemHighlightDuration, s.invalidate)
+	time.AfterFunc(settingsItemHighlightDuration, s.invalidateIfBound)
 	s.invalidate()
 }
 
@@ -1603,9 +1612,9 @@ func renderSettingsNavHits(st *SettingsState, hits []settingsItemHit) {
 	}
 	// 由 renderSettingsNav 的 Dynamic 区域调用，随修订号与搜索词重建。
 	for _, hit := range shown {
-		hitRow := ui.Row().Key("settings-nav-hit-"+hit.Item.ID).
-			Style(style.Height(ControlSM), style.Padding(0, Space2, 0, Space7), style.Margin(0, 0, 0, 0), style.Radius(RowCornerRadius), style.Gap(Space2), style.Align(style.Center), style.Cursor(style.CursorPointer),
-				style.Hover(style.Background(ThemeHover())), motionFeedback()).Focusable().
+		hitRow := ui.ButtonBase().Key("settings-nav-hit-"+hit.Item.ID).
+			Style(style.Height(ControlSM), style.Padding(Space0, Space2, Space0, Space7), style.Radius(RowCornerRadius), style.Gap(Space2), style.Align(style.Center), style.Cursor(style.CursorPointer),
+				style.Hover(style.Background(ThemeHover())), motionFeedback()).
 			Label(hit.Item.Title)
 
 		focusRing(hitRow)
@@ -1630,7 +1639,6 @@ func renderSettingsNavHits(st *SettingsState, hits []settingsItemHit) {
 
 // settingsNavVisible 算出左侧导航当前可见的页与每页的命中项；在 Dynamic 内调用，随修订号与搜索词重算。
 func settingsNavVisible(st *SettingsState) ([]settingsNavDef, map[string][]settingsItemHit) {
-	st.domainSignal(settingsDomainShell).Get()
 	pages := settingsPages()
 
 	search := st.navSearch.Get()
@@ -1640,6 +1648,7 @@ func settingsNavVisible(st *SettingsState) ([]settingsNavDef, map[string][]setti
 	// 本地记忆后端下部分行不渲染，搜索结果也要滤掉，否则点进去没有对应行。
 	var hitsByPage map[string][]settingsItemHit
 	if q != "" {
+		st.domainSignal(settingsDomainShell).Get()
 		localBackend := settingsMemoryBackend(st) == config.MemoryBackendLocal
 		hitsByPage = map[string][]settingsItemHit{}
 		items := settingsItems()
@@ -1720,6 +1729,7 @@ func renderSettingsNav(st *SettingsState) {
 	}
 	// 搜索把当前页滤掉时在 Watch 的 apply 阶段登记切页，避免在渲染或 Dynamic 内同步 publish。
 	ui.Watch(func() string {
+		st.domainSignal(settingsDomainShell).Get()
 		visible, _ := settingsNavVisible(st)
 		return settingsNavEnsureTarget(st, visible)
 	}, func(target, _ string) {
@@ -1798,16 +1808,18 @@ func renderSettingsNavItem(st *SettingsState, item settingsNavDef, hits []settin
 	if c := ui.Current(); c != nil {
 		st.bindUI(c)
 	}
-	isSelected := st.currentPage == item.id
-	// 行高 RowHeight 加上下各 1 的外边距：10 项加三处组间空隙约 400pt，700 高的窗口里最后一项仍完整可见可点。
-	rowStyle := style.Of(style.Height(RowHeight), style.Padding(0, Space3), style.Margin(Hairline, 0, Hairline, 0), style.Radius(RowCornerRadius), style.Gap(Space3), style.Align(style.Center), style.Cursor(style.CursorPointer))
-	if isSelected {
-		rowStyle = style.Of(rowStyle, style.Background(ThemeSelected()))
-	} else {
-		rowStyle = style.Of(rowStyle, style.Hover(style.Background(ThemeHover())))
+	isSelected := func() bool {
+		st.domainSignal(settingsDomainShell).Get()
+		return st.currentPage == item.id
 	}
-	row := ui.Row().Key("settings-nav-item-"+item.id).
-		Style(rowStyle, motionFeedback()).Focusable().
+	// 行高 RowHeight 加上下各 1 的外边距：10 项加三处组间空隙约 400pt，700 高的窗口里最后一项仍完整可见可点。
+	row := ui.ButtonBase().Key("settings-nav-item-"+item.id).
+		Style(style.Height(RowHeight), style.Padding(Space0, Space3), style.Margin(Hairline, Space0, Hairline, Space0), style.Radius(RowCornerRadius), style.Gap(Space3), style.Align(style.Center), style.Cursor(style.CursorPointer), motionFeedback(), style.Dynamic(func() style.Attr {
+			if isSelected() {
+				return style.Background(ThemeSelected())
+			}
+			return style.Hover(style.Background(ThemeHover()))
+		})).
 		Label(item.displayTitle())
 	focusRing(row)
 
@@ -1816,19 +1828,20 @@ func renderSettingsNavItem(st *SettingsState, item settingsNavDef, hits []settin
 	})
 
 	row.Children(func() {
-		iconColor := ThemeTertiaryText()
-		if isSelected {
-			iconColor = ThemeAccent()
-		}
-		ui.Icon(item.icon).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(iconColor))
+		ui.Icon(item.icon).Style(style.Width(IconMD), style.Height(IconMD), style.Dynamic(func() style.Attr {
+			if isSelected() {
+				return style.TextColor(ThemeAccent())
+			}
+			return style.TextColor(ThemeTertiaryText())
+		}))
 
 		title := item.displayTitle()
-		titleStyle := style.Of(style.FontSize(uiFont(settingsNavTitleFontSize)), style.MaxLines(1), style.Grow(1), style.TextColor(ThemeSecondaryText()))
-		if isSelected {
-			titleStyle = style.Of(titleStyle, style.FontWeight(500))
-			titleStyle = style.Of(titleStyle, style.TextColor(ThemePrimaryText()))
-		}
-		ui.Text(title).Style(titleStyle)
+		ui.Text(title).Style(style.FontSize(uiFont(settingsNavTitleFontSize)), style.MaxLines(1), style.Grow(1), style.Dynamic(func() style.Attr {
+			if isSelected() {
+				return style.Of(style.FontWeight(500), style.TextColor(ThemePrimaryText()))
+			}
+			return style.TextColor(ThemeSecondaryText())
+		}))
 		if item.id == "magpie" {
 			ui.Show(func() bool {
 				st.domainSignal(settingsDomainProviders).Get()
@@ -1845,11 +1858,12 @@ func renderSettingsNavItem(st *SettingsState, item settingsNavDef, hits []settin
 			})
 		}
 		if item.id == "about" {
-			available := updateAvailable(archiveClient(st))
-			if available {
-				renderUpdateDot("settings-nav-update-dot", !st.updateDotVisible)
-			}
-			st.updateDotVisible = available
+			ui.Show(func() bool {
+				st.domainSignal(settingsDomainShell).Get()
+				return updateAvailable(archiveClient(st))
+			}, func() {
+				renderUpdateDot("settings-nav-update-dot", true)
+			})
 		}
 	})
 
@@ -1862,9 +1876,12 @@ func renderSettingsDetail(st *SettingsState) {
 	c := ui.Current()
 	st.bindUI(c)
 	scrollState := ui.NewScrollState()
-	pageMemo := ui.NewMemo(func() string {
+	type detailTarget struct{ page, highlight string }
+	pageMemo := ui.NewMemo(func() detailTarget {
 		st.domainSignal(settingsDomainShell).Get()
-		return normalizeSettingsPageID(st.currentPage)
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return detailTarget{normalizeSettingsPageID(st.currentPage), st.highlightItemID}
 	})
 	ui.Watch(func() [3]uint64 {
 		return [3]uint64{
@@ -1886,8 +1903,8 @@ func renderSettingsDetail(st *SettingsState) {
 			c.Toast(toast)
 		}
 	})
-	ui.Watch(pageMemo.Get, func(next, prev string) {
-		if next != prev {
+	ui.Watch(pageMemo.Get, func(next, prev detailTarget) {
+		if next.page != prev.page {
 			st.mu.Lock()
 			jumping := st.jumpToItemID != ""
 			st.mu.Unlock()
@@ -1925,7 +1942,7 @@ func renderSettingsDetail(st *SettingsState) {
 			setSwarmTierEditorViewport(st, r)
 		})
 		detailScroll.Children(func() {
-			ui.Row().Key("settings-detail-outer").Style(style.Width(style.Fill), style.Justify(style.Center), style.Padding(Space5, Space7, Space8, Space7)).Children(func() {
+			ui.Row().Key("settings-detail-outer").Style(style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Start), style.Padding(Space5, Space7, Space8, Space7)).Children(func() {
 				ui.Column().Key("settings-detail-container").
 					Label(locale.T("setCoreSettingsDetailLabel")).
 					Style(style.MaxWidth(settingsContentMaxWidth), style.Width(style.Fill), style.Gap(settingsSectionGap)).
@@ -2005,9 +2022,9 @@ func renderSettingsDetail(st *SettingsState) {
 						})
 
 						// 页面树里的页面由声明式渲染器画，重置也按行派生；其余页面走原有实现。
-						// 只追踪当前页 id，避免每次 invalidate 重建整页导致页内输入框失焦。
+						// 只有切页或搜索目标变化时才重新挂载正文，保留输入焦点。
 						ui.Dynamic(func() {
-							page := pageMemo.Get()
+							page := pageMemo.Get().page
 							st.syncSettingsRowFocus()
 							if page == "extensions" || page == "project" {
 								st.ensureAgentConfCurrent()
@@ -2056,6 +2073,10 @@ func renderSettingsWindow(st *SettingsState) {
 			closeSettingsWindowForOwner(chat)
 		}
 	})
+	themedRoot(func() { renderSettingsWindowContent(st, chat) })
+}
+
+func renderSettingsWindowContent(st *SettingsState, chat *chatState) {
 	savedFade := style.Opacity(0)
 	savedMotion := motionTransition(ui.Transition{
 		Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap}, Opacity: true, ExitDuration: DurSnap,

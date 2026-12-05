@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"reflect"
 	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"mcode/internal/git"
 	"mcode/internal/locale"
 )
 
@@ -28,6 +30,7 @@ type reviewContentEntry struct {
 }
 type reviewDiffView struct {
 	state   *editor.DiffState
+	element ui.Element
 	restore bool
 	anchor  int
 	side    editor.DiffSide
@@ -105,6 +108,8 @@ func (v *reviewDiffView) layout(split bool, width float32) bool {
 // fit 为真时视图与内容等高、由外层列表滚动（改动卡片）；否则自己滚动并占满父容器（时间线）。
 func renderReviewDiffView(key string, view *reviewDiffView, split bool, width float32, fit bool) ui.Element {
 	c := ui.Current()
+	hadEditor := view.element.Valid()
+	scrollY := view.state.ScrollY()
 	if view.restore {
 		view.state.SetScrollY(view.state.LineTop(view.side, view.anchor) + view.offset)
 		view.restore = false
@@ -117,19 +122,36 @@ func renderReviewDiffView(key string, view *reviewDiffView, split bool, width fl
 		st = style.Of(st, style.Grow(1))
 		st = style.Of(st, style.MinHeight(0))
 	}
-	el := editor.DiffView(view.state).Key(key).Style(st)
-	if changedLayout {
-		view.state.Refresh()
+	mount := func() {
+		view.element = editor.DiffView(view.state).Style(st)
+		if changedLayout {
+			view.state.SetScrollY(scrollY)
+		}
+		if view.restore {
+			view.element.Draw(func(_ *ui.Painter, _ ui.Rect) {
+				if !view.restore {
+					return
+				}
+				c.Post(func() {
+					if !view.restore {
+						return
+					}
+					view.state.SetScrollY(view.state.LineTop(view.side, view.anchor) + view.offset)
+					view.restore = false
+				})
+			})
+		}
 	}
-	if view.restore {
-		c.Post(func() {
-			if view.restore {
-				view.state.SetScrollY(view.state.LineTop(view.side, view.anchor) + view.offset)
-				view.restore = false
-			}
-		})
-	}
-	return el
+	return ui.Column().Key(key).Style(st).Children(func() {
+		if !hadEditor {
+			mount()
+			return
+		}
+		// Dynamic 先构建新视图，再卸载旧编辑器；等待卸载后再挂载。
+		ready := ui.NewSignal(false)
+		ui.Show(ready, mount)
+		c.Post(func() { ready.Set(true) })
+	})
 }
 
 func reviewKey(s *chatState, threadID string, snapshot ReviewSnapshot, path string) reviewDiffKey {
@@ -172,11 +194,30 @@ func touchReviewKey(order []reviewDiffKey, key reviewDiffKey) []reviewDiffKey {
 	return append(order, key)
 }
 
-// 此缓存只由 UI 线程使用；隐藏面板不会创建或保留无上限的 Buffer。
+// 调用方持有 diffPanelMu。保留挂载中的正文和最近用过的未挂载正文。
+func trimReviewCache[V any](dp *diffPanelState, store map[reviewDiffKey]V, order []reviewDiffKey) []reviewDiffKey {
+	remaining := reviewDiffCacheLimit
+	for i := len(order) - 1; i >= 0; i-- {
+		key := order[i]
+		if dp.mountedBodies[key] != 0 {
+			continue
+		}
+		if remaining > 0 {
+			remaining--
+			continue
+		}
+		delete(store, key)
+		order = append(order[:i], order[i+1:]...)
+	}
+	return order
+}
+
 func reviewViewFor(dp *diffPanelState, key reviewDiffKey, content ReviewFileContent, language string) *reviewDiffView {
 	if reviewFileReason(content) != "" {
 		return nil
 	}
+	diffPanelMu.Lock()
+	defer diffPanelMu.Unlock()
 	if dp.views == nil {
 		dp.views = map[reviewDiffKey]*reviewDiffView{}
 	}
@@ -186,10 +227,7 @@ func reviewViewFor(dp *diffPanelState, key reviewDiffKey, content ReviewFileCont
 		dp.views[key] = view
 	}
 	dp.viewOrder = touchReviewKey(dp.viewOrder, key)
-	for len(dp.viewOrder) > max(reviewDiffCacheLimit, dp.cacheLimit) {
-		delete(dp.views, dp.viewOrder[0])
-		dp.viewOrder = dp.viewOrder[1:]
-	}
+	dp.viewOrder = trimReviewCache(dp, dp.views, dp.viewOrder)
 	return view
 }
 
@@ -208,10 +246,7 @@ func reviewContentFor(s *chatState, dp *diffPanelState, key reviewDiffKey) revie
 	entry := &reviewContentEntry{loading: true}
 	dp.contents[key] = entry
 	dp.contentOrder = touchReviewKey(dp.contentOrder, key)
-	for len(dp.contentOrder) > max(reviewDiffCacheLimit, dp.cacheLimit) {
-		delete(dp.contents, dp.contentOrder[0])
-		dp.contentOrder = dp.contentOrder[1:]
-	}
+	dp.contentOrder = trimReviewCache(dp, dp.contents, dp.contentOrder)
 	gen, number := dp.requestGen, dp.prNumber
 	diffPanelMu.Unlock()
 	client, ok := s.client.(reviewClient)
@@ -362,6 +397,27 @@ func renderReviewPanelWithHeader(s *chatState, dp *diffPanelState, showHeader bo
 	}
 	paneSig := gitPaneAreaSignal(s, "pane")
 	ui.Watch(paneSig.Get, func(_, _ uint64) { syncPanel() })
+	type bodyState struct {
+		meta     reviewPanelMeta
+		snapshot ReviewSnapshot
+		err      string
+		entries  []git.StatusEntry
+	}
+	body := ui.NewMemoFunc(func() bodyState {
+		paneSig.Get()
+		m := metaSig.Get()
+		if m.hasGit && m.detail != "" && gitPaneDiffView != nil {
+			// 评审列表的加载与刷新不重挂当前文件的编辑器。
+			return bodyState{meta: reviewPanelMeta{tid: m.tid, detail: m.detail, hasGit: true, ps: m.ps}}
+		}
+		diffPanelMu.Lock()
+		state := bodyState{meta: m, snapshot: dp.snapshot, err: dp.err}
+		diffPanelMu.Unlock()
+		if m.hasGit && m.detail == "" {
+			state.entries = gitPaneSnapshotSignal(m.ps).Get().entries
+		}
+		return state
+	}, func(a, b bodyState) bool { return reflect.DeepEqual(a, b) })
 
 	panel := ui.Column().Key("review-panel").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeWindowBg()))
 	panel.Draw(func(_ *ui.Painter, r ui.Rect) {
@@ -376,37 +432,44 @@ func renderReviewPanelWithHeader(s *chatState, dp *diffPanelState, showHeader bo
 				renderDiffHeader(s, dp, m.tid, m.turn, reviewTurns(s), m.loading)
 			})
 		}
-		ui.Show(func() bool { return metaSig.Get().scope == "pr" }, func() {
-			ui.Dynamic(func() {
-				paneSig.Get()
-				renderReviewPRAction(s, dp, metaSig.Get().tid)
-			})
+		ui.DynamicOn(func() string {
+			m := metaSig.Get()
+			if m.scope == "pr" {
+				return m.tid
+			}
+			return ""
+		}, func(tid string) {
+			if tid != "" {
+				renderReviewPRAction(s, dp, tid)
+			}
 		})
 		ui.Dynamic(func() {
-			paneSig.Get()
-			m := metaSig.Get()
-			if m.hasGit && m.ps != nil {
-				ui.Column().Key("review-git-banners").Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(0, Space3), style.Gap(Space2)).Children(func() {
-					renderGitPaneOpBanner(s, m.ps)
-					renderGitPaneFailure(m.ps)
-				})
-				if m.detail != "" && gitPaneDiffView != nil {
-					gitPaneDiffView(s, m.tid, m.ps, m.detail, false, func() {
-						diffPanelMu.Lock()
-						dp.gitDetail = ""
-						diffPanelMu.Unlock()
-						s.loadDiff(m.tid, "")
+			m := body.Get().meta
+			ui.Untrack(func() struct{} {
+				if m.hasGit && m.ps != nil {
+					ui.Column().Key("review-git-banners").Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(0, Space3), style.Gap(Space2)).Children(func() {
+						renderGitPaneOpBanner(s, m.ps)
+						renderGitPaneFailure(m.ps)
 					})
+					if m.detail != "" && gitPaneDiffView != nil {
+						gitPaneDiffView(s, m.tid, m.ps, m.detail, false, func() {
+							diffPanelMu.Lock()
+							dp.gitDetail = ""
+							diffPanelMu.Unlock()
+							s.loadDiff(m.tid, "")
+						})
+						renderGitPaneUndo(m.ps)
+						renderGitPaneForceConfirm(m.ps)
+						return struct{}{}
+					}
+				}
+				renderReviewBody(s, dp, panel, m.tid, reviewHost{})
+				if m.hasGit && m.ps != nil {
 					renderGitPaneUndo(m.ps)
 					renderGitPaneForceConfirm(m.ps)
-					return
 				}
-			}
-			renderReviewBody(s, dp, panel, m.tid, reviewHost{})
-			if m.hasGit && m.ps != nil {
-				renderGitPaneUndo(m.ps)
-				renderGitPaneForceConfirm(m.ps)
-			}
+				return struct{}{}
+			})
 		})
 		ui.Dynamic(func() {
 			m := metaSig.Get()

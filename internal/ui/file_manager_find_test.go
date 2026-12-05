@@ -265,6 +265,7 @@ func TestFileManagerFind_SplitPaneTargetsActivePane(t *testing.T) {
 		sess.Width = fileTreeSplitMinWidth + 80
 	}
 	s.mu.Unlock()
+	publishInspectorTabs(s)
 	tt.Advance(DurSheet + 50*time.Millisecond)
 
 	openTestFileManagerFileExternal(t, s, "a.txt")

@@ -36,7 +36,6 @@ func TestSwarmCapsuleFlyout(t *testing.T) {
 	t.Cleanup(func() {
 		swarmFloatMu.Lock()
 		delete(swarmCapsuleOpen, key)
-		delete(swarmCapsuleDismissed, key)
 		swarmFloatMu.Unlock()
 	})
 
@@ -76,17 +75,14 @@ func TestSwarmCapsuleFlyout(t *testing.T) {
 	capture.closed[0]()
 	host.Frame()
 	swarmFloatMu.Lock()
-	dismissed := swarmCapsuleDismissed[key]
+	open := swarmCapsuleOpen[key]
 	swarmFloatMu.Unlock()
-	if !dismissed {
-		t.Fatal("系统关闭后未记录 dismissed")
+	if open {
+		t.Fatal("系统关闭后胶囊仍处于展开状态")
 	}
 	host.Frame()
-	swarmFloatMu.Lock()
-	dismissed = swarmCapsuleDismissed[key]
-	swarmFloatMu.Unlock()
-	if dismissed {
-		t.Fatal("dismissed 不应在后续帧重复出现")
+	if len(capture.options) != 1 {
+		t.Fatal("系统关闭后浮层不应在后续帧重新打开")
 	}
 	if err := host.Click("子线程 Aspen 已完成"); err != nil {
 		t.Fatal(err)
@@ -97,7 +93,7 @@ func TestSwarmCapsuleFlyout(t *testing.T) {
 	}
 	host.Frame()
 	swarmFloatMu.Lock()
-	open := swarmCapsuleOpen[key]
+	open = swarmCapsuleOpen[key]
 	swarmFloatMu.Unlock()
 	if open || len(capture.destroyedWindows) != 1 {
 		t.Fatal("打开子线程浮窗后胶囊浮层未关闭")
@@ -200,7 +196,6 @@ func TestSwarmReportPopoverFooterLayout(t *testing.T) {
 		t.Cleanup(func() {
 			swarmFloatMu.Lock()
 			delete(swarmCapsuleOpen, key)
-			delete(swarmCapsuleDismissed, key)
 			swarmFloatMu.Unlock()
 		})
 

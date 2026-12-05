@@ -89,6 +89,7 @@ type fileManagerState struct {
 	previewFocusPath   string // 当前拥有键盘焦点的可搜索预览栏 tab 路径
 	previewFocusPrefix string // 当前拥有键盘焦点的可搜索预览栏 keyPrefix
 	pendingFindKey     string // 切回源码或等待编辑器状态建立后待打开的查找栏 keyPrefix+path
+	pendingPaneFocus   bool   // 快捷键切标签后把焦点保持在内容栏
 
 	// tree 是文件树导航状态；宽栏并排时与内容共用右栏，窄栏与内容二选一。
 	tree *fileTreeState
@@ -458,6 +459,7 @@ func fileManagerResetForThreadLocked(st *fileManagerState, threadID string) bool
 	st.previewFocusPath = ""
 	st.previewFocusPrefix = ""
 	st.pendingFindKey = ""
+	st.pendingPaneFocus = false
 	st.panelFocused = false
 	// 新会话的树从空缓存开始；若刚由会话偏好初始化且未加载数据，保留其恢复字段与排序设置。
 	var seeded *fileTreeState
@@ -710,9 +712,11 @@ func renderFileManagerPanel(s *chatState) {
 		}
 		fileManagerMu.Unlock()
 	})
-	panel.OnFocusLeave(func() {
+	ui.Watch(panel.FocusWithin, func(on, _ bool) {
 		fileManagerMu.Lock()
-		st.panelFocused = false
+		if st.panel == panel {
+			st.panelFocused = on
+		}
 		fileManagerMu.Unlock()
 	})
 	panel.OnKey(func(k ui.KeyEvent) bool {
@@ -739,8 +743,7 @@ func renderFileManagerPanel(s *chatState) {
 	}
 
 	type fileManagerContentKey struct {
-		narrow  bool
-		navOpen bool
+		narrow bool
 	}
 	navVisible := func() bool {
 		lk := layoutMemo.Get()
@@ -760,23 +763,28 @@ func renderFileManagerPanel(s *chatState) {
 				Style(style.Width(style.Fill), style.Height(style.Fill)).
 				Children(func() {
 					ui.Show(navVisible, func() {
-						ui.Column().Key("file-manager-nav-column").
-							Label(locale.T("sideFileNavLabel")).
-							Style(style.Dynamic(func() style.Attr {
-								lk, _, curW, curNavW := readLayout()
-								if lk.treeOnly {
-									return style.Of(style.Width(style.Fill), style.Height(style.Fill))
+						navCol := ui.Column().Key("file-manager-nav-column").
+							Label(locale.T("sideFileNavLabel"))
+						if !layoutMemo.Peek().treeOnly {
+							navCol.Style(motionCollapse())
+						}
+						navCol.Style(style.Dynamic(func() style.Attr {
+							lk, _, curW, curNavW := readLayout()
+							if lk.treeOnly {
+								return style.Of(style.Width(style.Fill), style.Height(style.Fill))
+							}
+							if st.tree != nil && st.tree.navWidthSig != nil {
+								if sigNavW := st.tree.navWidthSig.Get(); sigNavW > 0 {
+									curNavW = sigNavW
 								}
-								if curNavW <= 0 && st.tree != nil && st.tree.navWidthSig != nil {
-									curNavW = st.tree.navWidthSig.Get()
-								}
-								return style.Of(
-									style.Width(fileTreeClampNavWidth(curNavW, curW)),
-									style.NoShrink(true),
-									style.Height(style.Fill),
-									style.Overflow(style.Clip), motionCollapse(),
-								)
-							})).
+							}
+							return style.Of(
+								style.Width(fileTreeClampNavWidth(curNavW, curW)),
+								style.NoShrink(true),
+								style.Height(style.Fill),
+								style.Overflow(style.Clip),
+							)
+						})).
 							Children(func() {
 								renderFileManagerNavigation(s, td.threadID, td.workDir)
 							})
@@ -793,9 +801,9 @@ func renderFileManagerPanel(s *chatState) {
 							Children(func() {
 								ui.DynamicOn(func() fileManagerContentKey {
 									lk := layoutMemo.Get()
-									return fileManagerContentKey{narrow: lk.narrow, navOpen: lk.navOpen}
+									return fileManagerContentKey{narrow: lk.narrow}
 								}, func(ck fileManagerContentKey) {
-									renderFileManagerContent(s, peekSnap(), ck.narrow, ck.navOpen)
+									renderFileManagerContent(s, peekSnap(), ck.narrow, layoutMemo.Peek().navOpen)
 								})
 							})
 					})

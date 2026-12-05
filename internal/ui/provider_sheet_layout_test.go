@@ -88,8 +88,8 @@ func Test供应商面板_模型节顶部Magpie接入(t *testing.T) {
 	fake.SetAgentMagpie(setting)
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
 	openProviderSheet(st, "cli", "claude")
-	body := ui.NewTester(func() { renderProviderSheetBody(st) }, 1200, 4000)
-	waitFor(t, body, func() bool { value, known := magpieAgentRouteValue(st, "claude"); return known && value == "仅 mcode" })
+	body := ui.NewTester(func() { renderActiveSettingsTreeSheet(st) }, 1200, 4000)
+	waitFor(t, body, func() bool { return hasText(body, "Magpie 接入") && hasText(body, "仅 mcode") })
 	if !hasText(body, "Magpie 接入") {
 		t.Fatalf("模型节缺少 Magpie 接入行：%v", body.Texts())
 	}

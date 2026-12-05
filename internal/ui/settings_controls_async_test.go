@@ -86,6 +86,7 @@ func TestSettingsControls_AsyncFuncs(t *testing.T) {
 
 	// 忙碌时三个控件都禁用：点击与输入都不调用 set。
 	asyncBusy, modeBusy, draftBusy = true, true, true
+	st.publish(settingsDomainCfg)
 	tt.Frame()
 	busySwitch, busyMode, busyText := asyncSets, modeSets, draftSets
 	_ = tt.Click("切换异步开关")
@@ -100,6 +101,7 @@ func TestSettingsControls_AsyncFuncs(t *testing.T) {
 
 	// 忙碌结束后恢复可写：分段换档、文本改写、开关翻回去都交付新值。
 	asyncBusy, modeBusy, draftBusy = false, false, false
+	st.publish(settingsDomainCfg)
 	tt.Frame()
 	if err := tt.Click("标准"); err != nil {
 		t.Fatalf("点击未选中的分段失败: %v", err)

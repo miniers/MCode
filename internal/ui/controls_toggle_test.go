@@ -119,14 +119,14 @@ func TestSwitchTrackColor(t *testing.T) {
 }
 
 func TestSegmentedSelectedBackgroundContrastsTrack(t *testing.T) {
+	resetRuntimeTheme(t)
 	for _, dark := range []bool{false, true} {
 		var got, overlaySelected, surface s.Color
-		tester := ui.NewTester(func() {
+		tester := ui.NewTesterWith(func() {
 			got = segmentSelectedBackground()
 			overlaySelected = ThemeOverlaySelected()
 			surface = ThemeSurface()
-		}, 100, 100)
-		tester.SetDark(dark)
+		}, 100, 100, ui.TesterOptions{Dark: dark})
 		tester.Frame()
 		if dark {
 			if got != overlaySelected {

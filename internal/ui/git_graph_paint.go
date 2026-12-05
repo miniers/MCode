@@ -45,9 +45,15 @@ func gitGraphWidth(rows []git.GraphRow) float32 {
 	return float32(lanes)*gitGraphLaneWidth + Space1*2
 }
 
-func renderGitGraphRow(row git.GraphRow, width float32, unpushed bool, background style.Color, connectTop bool) {
+func renderGitGraphRow(row git.GraphRow, width float32, unpushed bool, background func() style.Color, connectTop bool) {
 	colors := gitLaneColors()
-	ui.Box().Style(style.Width(width), style.Height(RowHeight), style.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
+	graph := ui.Box().Style(style.Width(width), style.Height(RowHeight), style.NoShrink(true))
+	var bg style.Color
+	ui.Watch(background, func(next, _ style.Color) {
+		bg = next
+		graph.Repaint()
+	})
+	graph.Draw(func(p *ui.Painter, r ui.Rect) {
 		x, y := r.X+gitGraphLaneX(row.Lane), r.Y+r.H/2
 		if connectTop {
 			x0 := r.X + gitGraphLaneX(0)
@@ -77,7 +83,7 @@ func renderGitGraphRow(row git.GraphRow, width float32, unpushed bool, backgroun
 		}
 		var halo, node ui.Path
 		halo.Circle(x, y, gitGraphNodeRadius+Space0)
-		p.FillPath(&halo, background)
+		p.FillPath(&halo, bg)
 		if unpushed {
 			node.Circle(x, y, gitGraphNodeRadius-Space0/2)
 			p.StrokePath(&node, Space0, colors[row.Color%len(colors)])

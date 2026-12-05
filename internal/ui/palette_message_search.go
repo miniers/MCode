@@ -111,7 +111,7 @@ func scheduleMessageSearch(s *chatState, p *paletteState, query string) {
 		if c := s.uiContext(); c != nil {
 			c.Post(apply)
 		} else {
-			s.updateWorkspace(apply)
+			s.queueWorkspaceUpdate(apply)
 		}
 	})
 }

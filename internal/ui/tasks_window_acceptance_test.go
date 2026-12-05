@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -53,27 +54,35 @@ func TestTasksAcceptanceAttentionIgnoresSearch(t *testing.T) {
 	ks.board = KanbanBoard{Tasks: []KanbanTask{{ID: "a", Title: "审批任务", Status: "failed"}}, Goals: []KanbanGoal{{ID: "g", Title: "目标", Status: "plan_review"}}}
 	tt := ui.NewTester(view, 840, 520)
 	tt.Frame()
-	if !hasText(tt, "2") {
+	if exactTextCount(tt, "2") != 2 {
 		t.Fatal("未显示待处理计数")
 	}
-	ks.searchText = "不匹配"
-	tt.Frame()
-	if !hasText(tt, "2") {
+	if err := tt.Click("筛选任务"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("不匹配")
+	if ks.searchText != "不匹配" {
+		t.Fatalf("搜索词未更新: %q", ks.searchText)
+	}
+	if exactTextCount(tt, "2") != 2 {
 		t.Fatal("搜索影响待处理计数")
 	}
 	ks.board.Tasks[0].Status = "done"
+	s.invalidateKanban()
 	tt.Frame()
-	if !hasText(tt, "1") || hasText(tt, "2") {
+	if exactTextCount(tt, "1") != 2 || exactTextCount(tt, "2") != 0 {
 		t.Fatal("处理后计数未下降")
 	}
 	ks.board.Goals[0].Status = "running"
+	s.invalidateKanban()
 	tt.Frame()
-	if hasText(tt, "0") || hasText(tt, "1") {
+	if exactTextCount(tt, "0") != 0 || exactTextCount(tt, "1") != 0 {
 		t.Fatal("零计数不应显示")
 	}
 }
 
 func TestTasksAcceptanceDetailWidthPersistence(t *testing.T) {
+	setAppReduceMotion(t, true)
 	resetLastSelectionMergeState(t)
 	initial := &kanbanState{persistTasksDetailWidth: true}
 	rememberTasksDetailWidth(initial, 500)
@@ -208,8 +217,8 @@ func TestTasksAcceptanceMatrix(t *testing.T) {
 						t.Fatal("存在旧顶栏")
 					}
 					bars := 0
-					for _, text := range tt.Texts() {
-						if text == "tasks-window-toolbar" {
+					for _, node := range tt.AccessAll() {
+						if node.Name == "tasks-window-toolbar" {
 							bars++
 						}
 					}
@@ -228,13 +237,16 @@ func TestTasksAcceptanceMatrix(t *testing.T) {
 					if !ok || card.X+card.W > column.X+column.W {
 						t.Fatalf("任务卡越过列: card=%+v column=%+v", card, column)
 					}
-					// Tester.Find 仅返回首个同名元素（卡片容器），无法单独定位内层标题 Text；对两者均保留不越过卡片及列边界的断言。
-					titleBounds, ok := tt.Find(title)
+					titleNode, ok := tt.AccessByRole(ui.RoleText, title)
+					titleBounds := titleNode.Bounds
 					if !ok || titleBounds.X+titleBounds.W > card.X+card.W || titleBounds.X+titleBounds.W > column.X+column.W {
 						t.Fatalf("任务标题越过内容区: title=%+v card=%+v column=%+v", titleBounds, card, column)
 					}
 					if err := tt.Click(title); err != nil {
 						t.Fatal(err)
+					}
+					if !reduced {
+						tt.Advance(time.Second)
 					}
 					detail, ok := tt.Find("kanban-task-detail")
 					if !ok {
@@ -247,8 +259,7 @@ func TestTasksAcceptanceMatrix(t *testing.T) {
 							}
 							return
 						}
-						// 详情内容填满 sheet；测试器只能查找文本或 Label，不能查找 key。
-						sheet, ok := tt.Find("kanban-task-detail")
+						sheet, ok := tt.Find("kanban-detail-sheet")
 						if !ok || sheet.X < 0 || sheet.Y < 0 || sheet.X+sheet.W > float32(size[0]) || sheet.Y+sheet.H > float32(size[1]) {
 							t.Fatalf("详情 sheet 不在窗口内: sheet=%+v found=%t", sheet, ok)
 						}
@@ -256,8 +267,8 @@ func TestTasksAcceptanceMatrix(t *testing.T) {
 							t.Fatal("sheet 打开时出现详情分栏")
 						}
 						details := 0
-						for _, text := range tt.Texts() {
-							if text == "kanban-task-detail" {
+						for _, node := range tt.AccessAll() {
+							if node.Name == "kanban-task-detail" {
 								details++
 							}
 						}
@@ -286,6 +297,9 @@ func TestTasksAcceptanceMatrix(t *testing.T) {
 									tt.ClickAt(ui.Point{X: 1, Y: 1})
 								}
 								tt.Frame()
+								if !reduced {
+									tt.Advance(time.Second)
+								}
 								if _, ok := tt.Find("kanban-task-detail"); ok {
 									t.Fatal("详情 sheet 未关闭")
 								}
@@ -325,6 +339,7 @@ func TestTasksAcceptanceEmptyAndNoResults(t *testing.T) {
 	}
 	ks.board.Tasks = []KanbanTask{{ID: "a", Title: "现有任务", Status: "todo"}}
 	ks.searchText = "无匹配"
+	s.invalidateKanban()
 	tt.Frame()
 	if !hasText(tt, "未找到任务") {
 		t.Fatal("未显示搜索无结果状态")

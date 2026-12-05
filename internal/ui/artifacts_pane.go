@@ -118,9 +118,7 @@ func (s *chatState) artifactsMarkStale() {
 	a.stale = true
 	a.err = ""
 	a.mu.Unlock()
-	if inspectorPaneOpen(s, sidePaneArtifactsID) {
-		s.artifactInvalidate()
-	}
+	s.artifactInvalidate()
 }
 
 func (s *chatState) artifactsReset() {
@@ -146,7 +144,9 @@ func (s *chatState) artifactsEnsureLoaded(oa OpenArtifactClient) {
 					a.mu.Lock()
 					a.timer = false
 					a.mu.Unlock()
-					s.artifactInvalidate()
+					if c := s.uiContext(); c != nil {
+						c.Post(s.artifactInvalidate)
+					}
 				})
 			}
 		}
@@ -460,10 +460,15 @@ func artifactsRowMenu(s *chatState, it openartifact.ArtifactSummary) func(*ui.Me
 func renderArtifactsPane(s *chatState) {
 	oa, _ := s.client.(OpenArtifactClient)
 	a := &s.artifacts
-	root := ui.Column().Key("artifacts-pane").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0))
-	wideSig := ui.NewMemo(func() bool {
-		return root.LayoutBounds().W >= artifactsWideWidth
-	})
+	c := ui.Current()
+	wideSig := ui.NewSignal(false)
+	root := ui.Column().Key("artifacts-pane").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0)).
+		Draw(func(_ *ui.Painter, bounds ui.Rect) {
+			wide := bounds.W >= artifactsWideWidth
+			if wide != wideSig.Peek() {
+				c.Post(func() { wideSig.Set(wide) })
+			}
+		})
 
 	if oa != nil {
 		s.artifactsEnsureLoaded(oa)

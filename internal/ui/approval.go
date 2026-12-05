@@ -379,29 +379,35 @@ func scheduleQuestionAutoAdvance(s *chatState, approval Approval, qi int) {
 	questionAutoAdvanceNextGen++
 	gen := questionAutoAdvanceNextGen
 	timer := time.AfterFunc(delay, func() {
-		runQuestionAutoAdvance(s, approval.RequestID, qi, gen)
+		if c := s.uiContext(); c != nil {
+			c.Post(func() { runQuestionAutoAdvance(s, approval.RequestID, qi, gen) })
+		} else {
+			clearQuestionAutoAdvance(s, approval.RequestID, gen)
+		}
 	})
 	byReq[approval.RequestID] = questionAutoAdvanceEntry{timer: timer, gen: gen}
 	questionAutoAdvanceMu.Unlock()
 }
 
-func runQuestionAutoAdvance(s *chatState, requestID string, qi int, gen uint64) {
-	if s == nil || requestID == "" {
-		return
-	}
+func clearQuestionAutoAdvance(s *chatState, requestID string, gen uint64) bool {
 	questionAutoAdvanceMu.Lock()
+	defer questionAutoAdvanceMu.Unlock()
 	byReq := questionAutoAdvanceEntries[s]
 	entry, ok := byReq[requestID]
 	if !ok || entry.gen != gen {
-		questionAutoAdvanceMu.Unlock()
-		return
+		return false
 	}
 	delete(byReq, requestID)
 	if len(byReq) == 0 {
 		delete(questionAutoAdvanceEntries, s)
 	}
-	questionAutoAdvanceMu.Unlock()
+	return true
+}
 
+func runQuestionAutoAdvance(s *chatState, requestID string, qi int, gen uint64) {
+	if !clearQuestionAutoAdvance(s, requestID, gen) {
+		return
+	}
 	var (
 		changedDraft *questionDraft
 		found        Approval

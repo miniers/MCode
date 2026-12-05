@@ -318,7 +318,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 					return style.Of(
 						style.Height(ControlMD),
 						style.Radius(RadiusMD),
-						style.Padding(0, Space3, 0, Space3),
+						style.Padding(Space0, Space3, Space0, Space3),
 						style.Gap(Space2),
 						style.Align(style.Center),
 						style.NoShrink(true),
@@ -438,7 +438,6 @@ func renderPageProject(st *SettingsState) {
 	})
 
 	ui.Dynamic(func() {
-		st.domainSignal(settingsDomainCfg).Get()
 		if stateSig.Get() == "" {
 			SectionCard("project-empty-card", "", func() {
 				ui.Box().Style(style.Width(style.Fill), style.Padding(Space8, Space5)).Children(func() {
@@ -615,20 +614,25 @@ func renderProjectScriptsHeaderAction(st *SettingsState) {
 	st.mu.Lock()
 	chat := st.chat
 	st.mu.Unlock()
-	scripts, _, _ := ensureProjectScriptsPreview(chat, selected.ID, false, func() { st.publish(settingsDomainPage) })
-	btnText := locale.T("setExtProjectAddScript")
-	if len(scripts) > 0 {
-		btnText = locale.T("setExtProjectEditScripts")
-	}
-	Button(ButtonOpts{
-		Key:     "btn-project-scripts-header",
-		Text:    btnText,
-		Label:   btnText,
-		Variant: ButtonSecondary,
-		Size:    ControlSM,
-		OnClick: func() {
-			openScriptsSheetForProject(chat, selected.ID)
-		},
+	ui.DynamicOn(func() bool {
+		st.domainSignal(settingsDomainPage).Get()
+		scripts, _, _ := ensureProjectScriptsPreview(chat, selected.ID, false, func() { st.publish(settingsDomainPage) })
+		return len(scripts) > 0
+	}, func(hasScripts bool) {
+		btnText := locale.T("setExtProjectAddScript")
+		if hasScripts {
+			btnText = locale.T("setExtProjectEditScripts")
+		}
+		Button(ButtonOpts{
+			Key:     "btn-project-scripts-header",
+			Text:    btnText,
+			Label:   btnText,
+			Variant: ButtonSecondary,
+			Size:    ControlSM,
+			OnClick: func() {
+				openScriptsSheetForProject(chat, selected.ID)
+			},
+		})
 	})
 }
 

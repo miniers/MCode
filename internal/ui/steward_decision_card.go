@@ -197,6 +197,8 @@ func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
 	readState := func() (res stewardDecisionCachedResult, lastInteractiveID string, draftEmpty bool, submitting bool, selected string, answerError string) {
 		if s != nil {
 			_ = stewardStateSignal(s).Get()
+			_ = s.timelineSignal().Get().messagesRev
+			_ = s.composerInputSignal().Get().draft
 		}
 		res, lastInteractiveID, draftEmpty = s.stewardDecisionState(decision)
 		st.mu.Lock()

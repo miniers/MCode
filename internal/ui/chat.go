@@ -1129,10 +1129,10 @@ func renderChatActive(s *chatState) {
 							ui.Effect(func() {
 								tv := timelineViewSig.Get()
 								if s.chatScroll != nil {
-									s.chatScroll.Y()
-									s.chatScroll.MaxY()
+									y, maxY := s.chatScroll.Y(), s.chatScroll.MaxY()
 									if s.chatScroll.Scrolling() {
-										if reduceMotion() {
+										if reduceMotion() || listEl.AtEnd() || maxY-y <= chatJumpEndTolerance {
+											// 取消滚动动画，并让虚拟列表按末行的实测高度落位。
 											s.chatScroll.ScrollTo(0, math.MaxFloat32)
 											s.chatList.ScrollToEnd()
 										} else {
@@ -1237,21 +1237,23 @@ func renderChatActive(s *chatState) {
 					})
 
 					dockMoveStyle := motionTransition(
-						ui.Transition{Animation: composerDockTravelAnimation, Pose: true},
+						ui.Transition{Animation: composerDockTravelAnimation, Position: true},
 						style.Attr{},
 						style.Attr{},
 					)
-					dock := ui.Column().Key("chat-bottom-dock").
-						Style(style.Dynamic(func() style.Attr {
-							docked := isDockedSig.Get()
-							if docked {
-								return style.Of(
-									style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), dockMoveStyle,
-								)
+					dock := ui.Column().Key("chat-bottom-dock").PassThrough(true)
+					dockMoving := dock.Transitioning()
+					dock.Style(style.Dynamic(func() style.Attr {
+						docked := isDockedSig.Get()
+						if docked {
+							st := style.Of(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0))
+							if dockPromoteSig.Get() || dockMoving.Get() {
+								st = style.Of(st, dockMoveStyle)
 							}
-							return style.Of(style.Position(style.Relative), style.Width(style.Fill), motionFeedback())
-						})).
-						PassThrough(true)
+							return st
+						}
+						return style.Of(style.Position(style.Relative), style.Width(style.Fill), motionFeedback())
+					}))
 					dockEl = dock
 					dock.Children(func() {
 						ui.Show(isDockedSig, func() {
@@ -1278,7 +1280,7 @@ func renderChatActive(s *chatState) {
 						})
 
 						// 底部输入框区域（Hero 与 Docked 共用同一个节点，切换时不丢焦点）
-						renderComposer(s)
+						renderComposerWithDockPromotion(s, dockPromoteSig)
 					})
 
 					ui.Show(isHero, func() {
@@ -1315,14 +1317,14 @@ func renderChatActive(s *chatState) {
 							_ = inspTabsSig.Get()
 						}
 						if !isDockedSig.Get() {
-							s.composerView.dockTransitioning = false
 							if s.setChatBottomDockMetrics(0, ui.Rect{}, ui.Rect{}, ui.Rect{}) {
 								postFileManagerUI(s, c, func() { dockHeightSig.Set(0) })
 								s.invalidate()
 							}
 							return
 						}
-						s.composerView.dockTransitioning = dockPromoteSig.Get() || dockEl.Transitioning().Get()
+						// 滑动结束时重测卡片收缩后的高度，供时间线保留底距。
+						_ = dockMoving.Get()
 						dockBounds := dockEl.Bounds()
 						roundedDockH := float32(math.Round(float64(dockBounds.H)))
 						var tlBounds ui.Rect

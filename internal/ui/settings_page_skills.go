@@ -350,13 +350,12 @@ func filterSkillEntries(entries []skillEntry, query string) []skillEntry {
 	return out
 }
 
-// getSkillsSearchText 返回技能页搜索框的文本指针：首次访问时在 st.mu 锁内创建，
-// SettingsState.Close 收尾时清空，页面状态不再常驻进程。调用方不要持有 st.mu。
-func getSkillsSearchText(st *SettingsState) *string {
+// getSkillsSearchText 返回输入框和列表共享的搜索信号。SettingsState.Close 会清空该信号的引用。
+func getSkillsSearchText(st *SettingsState) *ui.Signal[string] {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if st.skillsSearch == nil {
-		st.skillsSearch = new(string)
+		st.skillsSearch = ui.NewSignal("")
 	}
 	return st.skillsSearch
 }
@@ -445,7 +444,7 @@ func renderSkillsContent(st *SettingsState) {
 		ui.Row().Key("skills-search-row").
 			Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
 			Children(func() {
-				renderSkillsSearchBox(st, searchText)
+				renderSkillsSearchBox(searchText)
 				renderExtensionsScopeSelect(st, "sel-skills-scope", currentFilter, scopeLabels, labelToFilter, filterToLabel)
 				importLabel := locale.T("setExtImport")
 				Button(ButtonOpts{
@@ -500,7 +499,7 @@ func renderSkillsContent(st *SettingsState) {
 			jumpSeq := st.extensionsJumpHighlightSeq
 			st.mu.Unlock()
 
-			searchQuery := strings.TrimSpace(*searchText)
+			searchQuery := strings.TrimSpace(searchText.Get())
 
 			if snap.loading || snap.operating || (anyProjLoading && filterNow != extensionsScopeAll) {
 				LoadingIndicator("skills-loading", "", IconSM)

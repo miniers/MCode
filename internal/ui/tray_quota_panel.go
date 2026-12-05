@@ -860,8 +860,8 @@ func buildTrayQuotaModel(groups []TrayQuotaGroup, refreshedAt, now time.Time, lo
 func (p *TrayQuotaPanel) renderView() {
 	applyAppTheme()
 	c := ui.Current()
-	c.Root().Style(s.Background(trayPanelRootBackground(runtime.GOOS)))
-	ui.Dynamic(func() {
+	c.Root().Style(s.Dynamic(func() s.Attr { return s.Background(trayPanelRootBackground(runtime.GOOS)) }))
+	render := func() {
 		p.dataSignal.Get()
 		p.mu.Lock()
 		groups := make([]TrayQuotaGroup, len(p.groups))
@@ -875,6 +875,9 @@ func (p *TrayQuotaPanel) renderView() {
 		m := buildTrayQuotaModel(groups, refreshedAt, now, loading)
 		m.StaleNote = lastErr
 		p.renderModelView(m)
+	}
+	themedRoot(func() {
+		ui.Dynamic(render)
 	})
 }
 

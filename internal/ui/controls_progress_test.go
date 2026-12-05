@@ -57,4 +57,9 @@ func TestProgressBarReduceMotionUsesTarget(t *testing.T) {
 			t.Fatalf("减少动效后的填充 = %+v，目标 = %v", fill, target)
 		}
 	}
+	ratio.Set(0)
+	tt.Frame()
+	if _, ok := tt.Find("进度 填充"); ok {
+		t.Fatal("归零后应移除填充")
+	}
 }

@@ -10,13 +10,9 @@ import (
 
 func newUIReview25SettingsTester(t *testing.T, page string, width, height float32, setup func(*FakeClient, *chatState, *SettingsState)) (*ui.Tester, *SettingsState) {
 	t.Helper()
-	previousApply, previousTheme := applyThemeSource, appearanceThemeApplied
-	t.Cleanup(func() {
-		applyThemeSource = previousApply
-		appearanceThemeApplied = previousTheme
-	})
+	previousApply := applyThemeSource
+	t.Cleanup(func() { applyThemeSource = previousApply })
 	applyThemeSource = func(mygo.ThemeSource) {}
-	appearanceThemeApplied = ""
 
 	fc := NewFakeClient()
 	chat := newChatState(fc)
@@ -51,8 +47,18 @@ func uiReview25AccessOnScreen(t *testing.T, tt *ui.Tester, role ui.AccessRole, n
 		if !ok {
 			t.Fatalf("找不到设置详情列: %v", tt.Texts())
 		}
-		vpTop := max(detail.Y, float32(0))
-		vpBot := min(detail.Y+detail.H, winH)
+		var viewport ui.Rect
+		for _, scroll := range tt.AccessAll() {
+			if scroll.Role == ui.RoleScroll && scroll.Bounds.X <= detail.X && scroll.Bounds.X+scroll.Bounds.W >= detail.X+detail.W {
+				viewport = scroll.Bounds
+				break
+			}
+		}
+		if viewport.H <= 0 {
+			t.Fatal("找不到详情滚动区")
+		}
+		vpTop := max(viewport.Y, float32(0))
+		vpBot := min(viewport.Y+viewport.H, winH)
 		fullyInWindow := !info.Offscreen && info.Bounds.W > 0 && info.Bounds.H > 0 &&
 			info.Bounds.Y >= 0 && info.Bounds.Y+info.Bounds.H <= winH
 		if fullyInWindow && ((info.Bounds.Y > vpTop+0.5 && info.Bounds.Y+info.Bounds.H < vpBot-0.5) || (i > 0 && info.Bounds == prevBounds)) {
@@ -67,8 +73,9 @@ func uiReview25AccessOnScreen(t *testing.T, tt *ui.Tester, role ui.AccessRole, n
 		var dy float32
 		switch {
 		case info.Offscreen || info.Bounds.W <= 0 || info.Bounds.H <= 0:
-			if info.Bounds.Y >= vpBot {
-				dy = min(info.Bounds.Y-vpMid, maxStep)
+			bounds, found := tt.Find(name)
+			if found && bounds.Y >= vpBot {
+				dy = min(bounds.Y-vpMid, maxStep)
 			} else {
 				dy = -max(vpH*0.5, float32(160))
 			}
@@ -82,7 +89,7 @@ func uiReview25AccessOnScreen(t *testing.T, tt *ui.Tester, role ui.AccessRole, n
 		}
 		dy *= scale
 		prevDY = dy
-		tt.Scroll(ui.Point{X: detail.X + detail.W/2, Y: detail.Y + detail.H/2}, 0, dy)
+		tt.Scroll(ui.Point{X: viewport.X + viewport.W/2, Y: vpMid}, 0, dy)
 		tt.Frame()
 	}
 	t.Fatalf("滚动后元素仍未完全进入可见区 (role=%v name=%q): %+v", role, name, last)

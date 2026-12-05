@@ -135,7 +135,7 @@ func TestMotionPanelsModelPageRapidReverse(t *testing.T) {
 }
 
 func TestMotionPanelsSwarmReduced(t *testing.T) {
-	setAppReduceMotion(t, true)
+	setAppReduceMotion(t, false)
 	const lead = "motion-panels-test"
 	key := lead + "|" + string(teamPanelID)
 	defer func() {
@@ -163,11 +163,13 @@ func TestMotionPanelsSwarmReduced(t *testing.T) {
 				renderSwarmPanelCard(s, frameMemo, teamPanelID)
 			})
 		})
-	}, 800, 600, ui.TesterOptions{ReduceMotion: true})
+	}, 800, 600, ui.TesterOptions{})
 	initial, ok := tester.Find("编排")
 	if !ok {
 		t.Fatal("浮窗未显示")
 	}
+	storeReduceMotion(true)
+	tester.Frame()
 	swarmFloatMu.Lock()
 	swarmDragPos[key] = panelPoint{x: 100, y: 150}
 	swarmFloatMu.Unlock()

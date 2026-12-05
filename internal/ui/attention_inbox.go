@@ -278,9 +278,12 @@ func (s *chatState) loadAttentionInboxWithInterval(queued bool, refreshInterval 
 		pending := st.pending
 		st.pending = false
 		st.mu.Unlock()
-		st.publish(s)
-
-		s.invalidate()
+		if c := s.uiContext(); c != nil {
+			c.Post(func() {
+				st.publish(s)
+				s.invalidate()
+			})
+		}
 		if pending {
 			// 加载期间又来了变更：补拉一次，仍受节流窗口约束。
 			s.loadAttentionInboxWithInterval(true, refreshInterval)

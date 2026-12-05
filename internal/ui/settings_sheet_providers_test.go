@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"mcode/internal/locale"
 )
 
 func TestProviderSheet_OpensOnClick(t *testing.T) {
@@ -26,10 +27,11 @@ func TestProviderSheet_OpensOnClick(t *testing.T) {
 }
 
 func TestProviderSheet_ProvidersSingleCard(t *testing.T) {
+	resetRuntimeTheme(t)
 	tt, _ := openProvidersPageTest(t, NewFakeClient())
 	count := 0
-	for _, text := range tt.Texts() {
-		if text == "设置卡片 sec-providers" {
+	for _, node := range tt.AccessAll() {
+		if node.Name == locale.T("setCoreSectionCard", "key", "sec-providers") {
 			count++
 		}
 	}

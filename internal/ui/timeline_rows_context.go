@@ -71,70 +71,74 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 			turnDur = d
 		}
 	}
-	return ui.Row().Key("timeline-row-" + item.id).
-		Style(style.Dynamic(flashTimelineRowStyle(s, item, style.Of(style.Width(style.Fill), style.Justify(style.Center), style.Padding(topGap, 0, 0, 0))))).
-		Children(func() {
-			ui.Column().Key("timeline-col-"+item.id).Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Padding(0, colPadX)).Children(func() {
-				switch item.kind {
-				case timelineItemLoadError:
-					renderTimelineLoadError(s, item)
-				case timelineItemStewardTask:
-					renderStewardTaskCard(s, item.id, item.stewardTask)
-				case timelineItemStewardAmend:
-					renderStewardTaskChip(s, item.id, item.stewardTask)
-				case timelineItemStewardTaskChips:
-					renderStewardTaskChips(s, item.id, item.stewardTasks)
-				case timelineItemTurnTime:
-					renderTurnTimeRow(s, item)
-				case timelineItemToolGroup:
-					renderToolGroupItem(s, item.tools, item.id, liveID, item.groupExpanded)
-				case timelineItemToolBeat:
-					renderToolBeatItem(s, item, liveID)
-				case timelineItemTurnWork:
-					// 回合的工作过程折叠成一行：运行中只显示「已处理 Ns」，结束后显示可展开的「用时」。
-					renderTurnWorkItem(s, item, turnUsage, hasUsage)
-				case timelineItemSwarmReport:
-					// 合并后的汇报行：相邻汇报消息在同一个胶囊行里流式排列。
-					msgs := item.reportMsgs
-					if len(msgs) == 0 {
-						msgs = []Message{item.msg}
-					}
-					renderSwarmReportRow(s, msgs...)
-				case timelineItemSwarmCapsules:
-					renderSwarmTimelineCapsules(s, item.id, capsuleLeadID, capsuleBees)
-				case timelineItemSwarmDispatch:
-					renderSwarmDispatchPlaceholder(item.id, dispatchView)
-				case timelineItemPendingPlan:
-					renderTimelinePlanCard(s, item.resolvedPlan, true)
-				case timelineItemResolvedPlan:
-					renderResolvedPlanCard(s, item.resolvedPlan)
-				case timelineItemAnsweredQuestion:
-					renderAnsweredQuestionCard(s, item.answeredQuestion)
-				case timelineItemRunning:
-					renderRunningIndicator(item.id + "-row")
-				case timelineItemBackgroundWait:
-					renderBackgroundWaitBar(s, item.id)
-				case timelineItemSessionUsage:
-					renderSessionUsageRow(s, item.threadID, item.id)
-				case timelineItemForkOrigin:
-					renderForkOriginRow(s, item)
-				case timelineItemForwardedContext:
-					renderForwardedContextRow(s, item)
-				default:
-					// 有折叠头承载完成信息时，收尾答复不再单独画完成行（只保留改动文件卡片）。
-					suppressTurnEnd := item.workHeaderID != ""
-					renderMessageItem(s, item.msg, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, turnDur, suppressTurnEnd)
+	row := ui.Row().Key("timeline-row-" + item.id)
+	rowStyle := flashTimelineRowStyle(s, item, style.Of(style.Width(style.Fill), style.Justify(style.Center), style.Padding(topGap, 0, 0, 0)))
+	var enterStyle style.Attr
+	if item.kind == timelineItemToolBeat && toolBeatEnters(s, item) {
+		enterStyle = motionUnfoldNewRow(row)
+	}
+	return row.Style(style.Dynamic(rowStyle), enterStyle).Children(func() {
+		ui.Column().Key("timeline-col-"+item.id).Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Padding(0, colPadX)).Children(func() {
+			switch item.kind {
+			case timelineItemLoadError:
+				renderTimelineLoadError(s, item)
+			case timelineItemStewardTask:
+				renderStewardTaskCard(s, item.id, item.stewardTask)
+			case timelineItemStewardAmend:
+				renderStewardTaskChip(s, item.id, item.stewardTask)
+			case timelineItemStewardTaskChips:
+				renderStewardTaskChips(s, item.id, item.stewardTasks)
+			case timelineItemTurnTime:
+				renderTurnTimeRow(s, item)
+			case timelineItemToolGroup:
+				renderToolGroupItem(s, item.tools, item.id, liveID, item.groupExpanded)
+			case timelineItemToolBeat:
+				renderToolBeatItem(s, item, liveID)
+			case timelineItemTurnWork:
+				// 回合的工作过程折叠成一行：运行中只显示「已处理 Ns」，结束后显示可展开的「用时」。
+				renderTurnWorkItem(s, item, turnUsage, hasUsage)
+			case timelineItemSwarmReport:
+				// 合并后的汇报行：相邻汇报消息在同一个胶囊行里流式排列。
+				msgs := item.reportMsgs
+				if len(msgs) == 0 {
+					msgs = []Message{item.msg}
 				}
-				// 工具组的行也可能承载回合完成块（例如以思考行收尾的工具组）：
-				// 流式中的最后一条消息还在组内时不渲染，等它定稿后再算。
-				if isGroupRowKind(item.kind) && isLastAssistant && hasUsage &&
-					!containsMessageID(item.tools, liveID) {
-					if m, ok := groupTurnEndMessage(item.tools); ok {
-						renderTurnFinishedBlock(s, m, turnUsage, turnDur)
-					}
+				renderSwarmReportRow(s, msgs...)
+			case timelineItemSwarmCapsules:
+				renderSwarmTimelineCapsules(s, item.id, capsuleLeadID, capsuleBees)
+			case timelineItemSwarmDispatch:
+				renderSwarmDispatchPlaceholder(item.id, dispatchView)
+			case timelineItemPendingPlan:
+				renderTimelinePlanCard(s, item.resolvedPlan, true)
+			case timelineItemResolvedPlan:
+				renderResolvedPlanCard(s, item.resolvedPlan)
+			case timelineItemAnsweredQuestion:
+				renderAnsweredQuestionCard(s, item.answeredQuestion)
+			case timelineItemRunning:
+				renderRunningIndicator(item.id + "-row")
+			case timelineItemBackgroundWait:
+				renderBackgroundWaitBar(s, item.id)
+			case timelineItemSessionUsage:
+				renderSessionUsageRow(s, item.threadID, item.id)
+			case timelineItemForkOrigin:
+				renderForkOriginRow(s, item)
+			case timelineItemForwardedContext:
+				renderForwardedContextRow(s, item)
+			default:
+				// 有折叠头承载完成信息时，收尾答复不再单独画完成行（只保留改动文件卡片）。
+				suppressTurnEnd := item.workHeaderID != ""
+				renderMessageItem(s, item.msg, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, turnDur, suppressTurnEnd)
+			}
+			// 工具组的行也可能承载回合完成块（例如以思考行收尾的工具组）：
+			// 流式中的最后一条消息还在组内时不渲染，等它定稿后再算。
+			if isGroupRowKind(item.kind) && isLastAssistant && hasUsage &&
+				!containsMessageID(item.tools, liveID) {
+				if m, ok := groupTurnEndMessage(item.tools); ok {
+					renderTurnFinishedBlock(s, m, turnUsage, turnDur)
 				}
-			})
+			}
 		})
+	})
 }
 
 // flashTimelineRowStyle 返回带跳转高亮状态的响应式行样式，保留调用方的布局字段。
@@ -162,7 +166,7 @@ func flashTimelineRowStyle(s *chatState, item timelineItem, base style.Attr) fun
 			lastSeq = 0
 			return base
 		}
-		if reduceMotionPeek() {
+		if reduceMotion() {
 			st := base
 			st = style.Of(st, style.Background(ThemeAccent().Alpha(0.14)))
 			st = style.Of(st, style.BorderWidth(2))

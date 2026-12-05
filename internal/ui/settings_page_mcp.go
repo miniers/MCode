@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"context"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -1012,7 +1013,7 @@ func renderMCPDetailFooter(st *SettingsState) {
 				pressed := motionPressScale(true)
 				return style.Of(
 					style.Height(ControlMD),
-					style.Padding(0, Space4, 0, Space4),
+					style.Padding(Space0, Space4, Space0, Space4),
 					style.Radius(RadiusSM),
 					style.BorderWidth(Hairline),
 					style.BorderColor(ThemeBorder()),
@@ -1055,48 +1056,48 @@ func renderMCPAddFooter(st *SettingsState) {
 
 func renderMCPDetailSheet(st *SettingsState) {
 	st.bindUI(ui.Current())
-	selectedProbeKey := func() string {
+	type detailSnapshot struct {
+		mcpSnapshot
+		server     agentconf.MCPServer
+		projectDir string
+		ok         bool
+	}
+	// 编辑与工具开关共用 MCP 信号。数据相同时保留详情外层，让折叠区从当前高度过渡。
+	detail := ui.NewMemoFunc(func() detailSnapshot {
 		st.domainSignal(settingsDomainMCP).Get()
 		srv, projectDir, ok := mcpSelectedServerWithDir(st)
 		if !ok {
-			return ""
+			return detailSnapshot{}
 		}
-		return mcpProbeKey(projectDir, srv)
-	}
-	selectedSig := ui.NewSignal(ui.Untrack(selectedProbeKey))
-	ui.Watch(selectedProbeKey, func(k, _ string) {
-		selectedSig.Set(k)
+		snap := mcpPageSnapshot(st)
+		if projectDir != "" {
+			if servers, staticAuth, loaded, _, _ := st.projectMCPSnapshot(projectDir); loaded {
+				snap.servers, snap.staticAuth = servers, staticAuth
+			}
+		}
+		return detailSnapshot{snap, srv, projectDir, true}
+	}, func(a, b detailSnapshot) bool {
+		return reflect.DeepEqual(a, b)
 	})
 
 	ui.Dynamic(func() {
-		if selectedSig.Get() == "" {
+		snap := detail.Get()
+		if !snap.ok {
 			return
 		}
-		snap := mcpPageSnapshot(st)
-		srv, projectDir, ok := mcpSelectedServerWithDir(st)
-		if !ok {
-			return
-		}
-		serverList := snap.servers
-		staticAuth := snap.staticAuth
-		if projectDir != "" {
-			if projServers, projStaticAuth, loaded, _, _ := st.projectMCPSnapshot(projectDir); loaded {
-				serverList = projServers
-				staticAuth = projStaticAuth
-			}
-		}
+		srv, projectDir := snap.server, snap.projectDir
 		key := mcp.EndpointKey(srv.Agent, srv.Scope, srv.Name)
 		probeKey := mcpProbeKey(projectDir, srv)
 		renderSettingsSection("sec-mcp-detail", "", func() {
 			row := ui.Column().Key("mcp-detail-server")
-			for _, other := range serverList {
+			for _, other := range snap.servers {
 				if mcp.EndpointKey(other.Agent, other.Scope, other.Name) != key && other.Name == srv.Name {
 					row.Tooltip(locale.T("setExtMcpSharedToolFlagsTip"))
 					break
 				}
 			}
 			row.Children(func() {
-				renderMCPServerRowIn(st, snap.uiSt, projectDir, srv, 0, snap.client, snap.authBusy, snap.authErr, staticAuth, strings.EqualFold(srv.Agent, "custom") || strings.EqualFold(srv.Agent, "mcode"))
+				renderMCPServerRowIn(st, snap.uiSt, projectDir, srv, 0, snap.client, snap.authBusy, snap.authErr, snap.staticAuth, strings.EqualFold(srv.Agent, "custom") || strings.EqualFold(srv.Agent, "mcode"))
 				motionUnfoldBody("mcp-detail-edit-unfold-"+probeKey, func() bool {
 					st.domainSignal(settingsDomainMCP).Get()
 					if srv.ReadOnly {
@@ -1339,7 +1340,7 @@ func markMCPAuthURLCopied(st *SettingsState, uiSt *mcpPageUIState, serverID stri
 		if c := ui.Current(); c != nil {
 			c.After(1500*time.Millisecond, reset)
 		} else {
-			time.AfterFunc(1500*time.Millisecond, reset)
+			time.AfterFunc(1500*time.Millisecond, func() { st.publishIfBound(settingsDomainMCP) })
 		}
 	}
 }

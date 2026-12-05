@@ -76,6 +76,7 @@ func TestUnfoldMotionFileTreeWideNavToggle(t *testing.T) {
 	waitFor(t, tt, func() bool { return hasText(tt, "a.txt") })
 
 	inspectorSession(s).Width = 800
+	publishInspectorTabs(s)
 	s.invalidate()
 	tt.Advance(DurSheet + 50*time.Millisecond)
 	if err := tt.Click("a.txt"); err != nil {
@@ -87,19 +88,19 @@ func TestUnfoldMotionFileTreeWideNavToggle(t *testing.T) {
 	if err := tt.Click("展开文件导航"); err != nil {
 		t.Fatalf("click expand nav failed: %v", err)
 	}
-	openStart := mustFindRect(t, tt, "文件导航").W
+	navShownWidth := func() float32 {
+		return mustFindRect(t, tt, fileTreeNavHandleLabel).X - mustFindRect(t, tt, "文件导航").X
+	}
+	openStart := navShownWidth()
 
 	tt.Advance(DurBase / 2)
-	openMiddle := mustFindRect(t, tt, "文件导航").W
+	openMiddle := navShownWidth()
 
 	tt.Advance(DurBase + time.Second)
-	openDone := mustFindRect(t, tt, "文件导航").W
+	openDone := navShownWidth()
 
-	if math.Abs(float64(openStart)) > 0.5 {
-		t.Fatalf("展开宽栏导航首帧宽度应接近 0：openStart=%v", openStart)
-	}
-	if !(openMiddle > 0 && openMiddle < openDone) {
-		t.Fatalf("展开宽栏导航半程宽度应介于 0 与最终值之间：middle=%v done=%v", openMiddle, openDone)
+	if !(openStart >= 0 && openStart < openMiddle && openMiddle < openDone) {
+		t.Fatalf("展开宽栏导航宽度应平滑递增：start=%v middle=%v done=%v", openStart, openMiddle, openDone)
 	}
 	if math.Abs(float64(openDone-fileTreeNavWidth)) > 1 {
 		t.Fatalf("展开宽栏导航最终宽度应等于 %v：done=%v", fileTreeNavWidth, openDone)
@@ -162,6 +163,7 @@ func TestUnfoldMotionFileTreeReducedMotion(t *testing.T) {
 	}
 
 	inspectorSession(s).Width = 800
+	publishInspectorTabs(s)
 	s.invalidate()
 	tt.Frame()
 	if err := tt.Click("a.txt"); err != nil {

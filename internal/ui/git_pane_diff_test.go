@@ -272,6 +272,7 @@ func TestGitDiffHunkStageAndDiscard(t *testing.T) {
 func TestGitDiffSpaceAndEscape(t *testing.T) {
 	_, ps, f, tt := newGitDiffTester(t, gitDiffFixture(t), "")
 	d := gitDiffStateFor(ps).view
+	d.Focus()
 	d.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 2}, true)
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
@@ -279,6 +280,7 @@ func TestGitDiffSpaceAndEscape(t *testing.T) {
 	if _, ok := d.SelectedLines(); ok {
 		t.Fatal("Esc 没有清空选择")
 	}
+	d.Focus()
 	d.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffOld, Start: 1, End: 1}, true)
 	tt.Frame()
 	tt.Key(0, ui.KeySpace)

@@ -27,6 +27,7 @@ func TestKanbanModal_Resize(t *testing.T) {
 }
 
 func TestContextAndMemoryDialogs_Resize(t *testing.T) {
+	setAppReduceMotion(t, true)
 	for _, tc := range []struct {
 		name, key, label string
 		render           func(*chatState)
@@ -51,6 +52,19 @@ func TestContextAndMemoryDialogs_Resize(t *testing.T) {
 			}
 			if _, ok := tt.Find("调整弹窗大小"); !ok {
 				t.Fatal("未找到缩放抓手")
+			}
+			st.rw.Set(730)
+			st.rh.Set(680)
+			tt.Frame()
+			resized, ok := tt.Find(tc.label)
+			if !ok || resized.W != 730 || resized.H != 680 {
+				t.Fatalf("更新后面板尺寸 = %v，找到 = %v", resized, ok)
+			}
+			tt.Resize(640, 560)
+			tt.Frame()
+			clamped, ok := tt.Find(tc.label)
+			if !ok || clamped.W != 640-modalDragPanelInset || clamped.H != 560-modalDragPanelInset {
+				t.Fatalf("窗口缩小后面板尺寸 = %v，找到 = %v", clamped, ok)
 			}
 		})
 	}

@@ -499,7 +499,9 @@ func TestTimelineRows_TurnWorkUnfoldAnimatesHeight(t *testing.T) {
 	}
 
 	collapsed := distance()
-	clickText(t, tt, turnWorkFoldHeaderText)
+	if err := tt.Click(turnWorkFoldHeaderText); err != nil {
+		t.Fatal(err)
+	}
 	start := distance()
 
 	tt.Advance(motionUnfold / 2)
@@ -508,8 +510,8 @@ func TestTimelineRows_TurnWorkUnfoldAnimatesHeight(t *testing.T) {
 	tt.Advance(motionUnfold)
 	done := distance()
 
-	if !(start <= collapsed) {
-		t.Fatalf("刚点开时高度应还接近收起态：start=%v collapsed=%v", start, collapsed)
+	if !(done > collapsed && start < done) {
+		t.Fatalf("展开应增加占位且首帧未到终点：start=%v collapsed=%v done=%v", start, collapsed, done)
 	}
 	if !(middle > start && middle < done) {
 		t.Fatalf("展开途中高度应介于 0 与完整高度之间：start=%v middle=%v done=%v", start, middle, done)

@@ -141,7 +141,7 @@ func (as *automationState) updateSchedulePreview(s *chatState) {
 		if as.previewEpoch != epoch {
 			return
 		}
-		s.updateWorkspace(func() {
+		s.queueWorkspaceUpdate(func() {
 			automationMu.Lock()
 			defer automationMu.Unlock()
 			current, errs := automationScheduleFromDraft(as)
@@ -157,6 +157,9 @@ func (as *automationState) updateSchedulePreview(s *chatState) {
 			as.previewVisible = err == nil && (len(result.Times) > 0 || result.Exhausted)
 			s.invalidateKanban()
 		})
+		if c := s.uiContext(); c != nil {
+			c.Post(s.invalidateKanban)
+		}
 	})
 }
 
@@ -320,7 +323,9 @@ func formatIntervalMinutesText(seconds int) string {
 
 func renderAutomationScheduleFields(s *chatState, as *automationState) {
 	if s != nil {
-		s.bindUIContext(ui.Current())
+		if s.uiContext() == nil {
+			s.bindUIContext(ui.Current())
+		}
 		ui.Watch(kanbanStateSignal(s).Get, func(_, _ uint64) {
 			s.applyWorkspaceUpdates()
 		})

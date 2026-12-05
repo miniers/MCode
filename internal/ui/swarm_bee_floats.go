@@ -126,8 +126,8 @@ func swarmBeePulseInfo(s *chatState, leadID, threadID string) (bool, uint64, tim
 			s.mu.Lock()
 			closed := s.closed
 			s.mu.Unlock()
-			if !closed {
-				invalidateSwarmState(s)
+			if c := s.uiContext(); !closed && c != nil {
+				c.Post(func() { invalidateSwarmState(s) })
 			}
 		})
 	}
@@ -347,7 +347,7 @@ func swarmFloatVisible(leadID string, bees []SwarmBee) bool {
 }
 
 // markSwarmFloatPending 标记主会话正在等待派发子代理，同时清除该主会话的浮窗关闭记录。
-func markSwarmFloatPending(leadID string) {
+func markSwarmFloatPending(s *chatState, leadID string) {
 	leadID = strings.TrimSpace(leadID)
 	if leadID == "" {
 		return
@@ -356,10 +356,11 @@ func markSwarmFloatPending(leadID string) {
 	delete(swarmFloatPanelDismissed, leadID)
 	swarmFloatPending[leadID] = &swarmFloatPendingState{}
 	swarmFloatMu.Unlock()
+	publishSwarmState(s)
 }
 
 // markSwarmFloatPendingSent 标记发往主会话的消息已成功发出。
-func markSwarmFloatPendingSent(leadID string) {
+func markSwarmFloatPendingSent(s *chatState, leadID string) {
 	leadID = strings.TrimSpace(leadID)
 	if leadID == "" {
 		return
@@ -369,10 +370,11 @@ func markSwarmFloatPendingSent(leadID string) {
 		p.sent = true
 	}
 	swarmFloatMu.Unlock()
+	publishSwarmState(s)
 }
 
 // clearSwarmFloatPending 清除主会话的待派发状态。
-func clearSwarmFloatPending(leadID string) {
+func clearSwarmFloatPending(s *chatState, leadID string) {
 	leadID = strings.TrimSpace(leadID)
 	if leadID == "" {
 		return
@@ -380,6 +382,7 @@ func clearSwarmFloatPending(leadID string) {
 	swarmFloatMu.Lock()
 	delete(swarmFloatPending, leadID)
 	swarmFloatMu.Unlock()
+	publishSwarmState(s)
 }
 
 // swarmFloatPendingFor 返回指定主会话当前是否处于待派发状态。
@@ -429,7 +432,12 @@ func settleSwarmFloatPending(s *chatState, leadID string, beeCount int) bool {
 	sent := p.sent
 	swarmFloatMu.Unlock()
 
-	if !sent || swarmFloatLeadRunning(s, leadID) {
+	if !sent {
+		return true
+	}
+	_ = s.catalogSignal().Get()
+	_ = s.composerInputSignal().Get()
+	if swarmFloatLeadRunning(s, leadID) {
 		return true
 	}
 	swarmFloatMu.Lock()
@@ -727,7 +735,9 @@ func trackSwarmAutoHide(s *chatState, leadID string, bees []SwarmBee, precompute
 					return
 				}
 				// 到期只唤醒一帧：是否收起由这一帧按当时的子线程状态重新判定。
-				invalidateSwarmState(s)
+				if c := s.uiContext(); c != nil {
+					c.Post(func() { invalidateSwarmState(s) })
+				}
 			})
 		}
 		swarmFloatMu.Unlock()
@@ -1149,12 +1159,11 @@ func renderSwarmBeeFloats(s *chatState) {
 		return
 	}
 	reserveSig := swarmFloatReserveSignal(s)
+	winSize := ui.Current().Size()
 
 	frameMemo := ui.NewMemoFunc(func() swarmFloatFrame {
 		_ = swarmStateSignal(s).Get()
-		if c := ui.Current(); c != nil {
-			_ = c.Size().Get()
-		}
+		_ = winSize.Get()
 		// 子线程列表与运行状态都读派生视图（状态变化时才算一次），不再每帧拷贝整份 SwarmState。
 		view := swarmStateViewFor(s)
 		leadID := ""
@@ -1213,11 +1222,17 @@ func renderSwarmBeeFloats(s *chatState) {
 
 // swarmPanelExitStyle 是浮窗卡片收起或关闭时轻微下沉并淡出的样式：
 // 显式只开 Colors 与 Opacity/Pose 过渡，不参与位置插值，以免与停靠滑动、拖拽缩放打架。
-var swarmPanelExitStyle = motionTransition(
-	ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Colors: true, Opacity: true, Pose: true},
-	style.Attr{},
-	style.Of(style.Y(motionRiseOffset*2), style.Scale(0.98), style.Opacity(0)),
+var swarmPanelExitTransition = style.Of(
+	ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Colors: true, Opacity: true, Pose: true}),
+	style.Exit(style.Of(style.Y(motionRiseOffset*2), style.Scale(0.98), style.Opacity(0))),
 )
+
+func swarmPanelExitStyle() style.Attr {
+	if reduceMotion() {
+		return style.Attr{}
+	}
+	return swarmPanelExitTransition
+}
 
 // swarmPanelBees 返回面板 id 在 frame 中对应的子代理切片。
 func swarmPanelBees(f swarmFloatFrame, id panelID) []SwarmBee {
@@ -1266,7 +1281,14 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 	xAnim := ui.NewAnimated(initFrame.mainLeft+initPos.x, restAnim)
 	yAnim := ui.NewAnimated(initPos.y, restAnim)
 
-	ui.WatchFunc(frameMemo.Get, func(f, _ swarmFloatFrame) {
+	type panelMotion struct {
+		frame   swarmFloatFrame
+		reduced bool
+	}
+	ui.WatchFunc(func() panelMotion {
+		return panelMotion{frameMemo.Get(), reduceMotion()}
+	}, func(m, _ panelMotion) {
+		f := m.frame
 		rest, _ := f.scene.restOrigin(id)
 		key := f.leadID + "|" + string(id)
 		swarmFloatMu.Lock()
@@ -1276,7 +1298,7 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 		if dragging {
 			pos = dragAt
 		}
-		if dragging || reduceMotionPeek() {
+		if dragging || m.reduced {
 			xAnim.Jump(f.mainLeft + pos.x)
 			yAnim.Jump(pos.y)
 		} else {
@@ -1321,7 +1343,7 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 				style.Background(ThemeSurface()),
 				style.BorderWidth(Hairline),
 				style.BorderColor(borderColor),
-				elevationShadowAttr(ElevFloat), swarmPanelExitStyle,
+				elevationShadowAttr(ElevFloat), swarmPanelExitStyle(),
 			)
 		}))
 
@@ -1373,6 +1395,18 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 			}
 			bee := *cur
 			child := beeChatState(s, bee)
+			currentBee := func() SwarmBee {
+				f := frameMemo.Get()
+				if current := swarmPanelCurBee(f, id, swarmPanelBees(f, id)); current != nil && current.ThreadID == tid {
+					return *current
+				}
+				return SwarmBee{}
+			}
+			ui.Watch(func() string { return currentBee().Status }, func(status, previous string) {
+				if status != "" && (previous != "" || status != bee.Status) {
+					syncEmbeddedBeeState(s, child, ui.Untrack(currentBee))
+				}
+			})
 			renderSwarmPanelStrip(s, frameMemo, id, bee, child)
 			// 以子代理 ID 为键的容器：切换所选子代理时，输入框与列表的内部状态不串到另一个子代理。
 			ui.Column().Key("swarm-bee-"+bee.ThreadID).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill)).Children(func() {
@@ -1381,7 +1415,7 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 				})
 				// 子线程的提问与审批卡片停靠在嵌入输入框的正上方。
 				renderApproval(child)
-				renderAcceptanceProgress(bee)
+				renderAcceptanceProgressReactive(currentBee)
 				renderComposer(child)
 			})
 		})
@@ -2065,6 +2099,7 @@ func renderBeesMenu(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelI
 
 // renderBeeTimeline 渲染面板的对话视图，复用主会话的时间线行渲染。
 func renderBeeTimeline(s *chatState, bee SwarmBee) {
+	s.bindUIContext(ui.Current())
 	// 视图刚挂载即重置揭示基线：浮窗关闭重开、切换子代理时，旧正文直接整段出现。
 	s.resetRevealBaseline()
 
@@ -2094,6 +2129,13 @@ func renderBeeTimeline(s *chatState, bee SwarmBee) {
 			s.mu.Unlock()
 		}
 		expandedRev := s.expandedRev
+		running := bee.Status == "running"
+		for _, thread := range s.threads {
+			if thread.ID == bee.ThreadID {
+				running = thread.IsRunning || thread.SwarmBusy
+				break
+			}
+		}
 		needRebuild := s.messagesRev != s.timelineCacheRev || s.timelineCacheMsgs == nil || expandedRev != s.timelineCacheExpandedRev || selectedID != s.timelineSnapshotThreadID || runningTurnKey != s.timelineSnapshotRunningTurn || groupsOpenChanged
 		rev := s.messagesRev
 		var messages []Message
@@ -2112,7 +2154,7 @@ func renderBeeTimeline(s *chatState, bee SwarmBee) {
 		}
 
 		if needRebuild {
-			items, fps := s.rebuildTimelineIncremental(selectedID, messages, expanded, liveToolGroupID(messages, bee.Status == "running"))
+			items, fps := s.rebuildTimelineIncremental(selectedID, messages, expanded, liveToolGroupID(messages, running))
 			s.mu.Lock()
 			s.timelineCacheRev = rev
 			s.timelineCacheMsgs = messages
@@ -2128,11 +2170,11 @@ func renderBeeTimeline(s *chatState, bee SwarmBee) {
 		}
 
 		if len(messages) == 0 {
-			return beeSnap{running: bee.Status == "running"}
+			return beeSnap{running: running}
 		}
 
 		var liveID string
-		if bee.Status == "running" {
+		if running {
 			if last := messages[len(messages)-1]; last.Role == "assistant" || last.Kind == "reasoning" {
 				liveID = last.ID
 			}
@@ -2148,13 +2190,12 @@ func renderBeeTimeline(s *chatState, bee SwarmBee) {
 
 		// 只在运行中复制时间线缓存并补“回复中”指示项。
 		items := s.timelineCacheItems
-		if bee.Status == "running" {
+		if running {
 			items = append(slices.Clone(items), runningIndicatorItem(selectedID))
 		}
 		lastAssistantPerTurn := s.lastAssistantPerTurn()
-		turnRunning := bee.Status == "running"
 		latestTurn := -1
-		if turnRunning {
+		if running {
 			latestTurn = s.maxMessagesTurn()
 		}
 
@@ -2164,7 +2205,7 @@ func renderBeeTimeline(s *chatState, bee SwarmBee) {
 			rowIDs[i] = item.id
 			turnUsage, hasUsage := curUsage.Turns[item.turnIndex]
 			isLastAssistant := itemHoldsTurnEnd(item, lastAssistantPerTurn) &&
-				!turnRunSuppressesEnd(turnRunning, latestTurn, item.turnIndex)
+				!turnRunSuppressesEnd(running, latestTurn, item.turnIndex)
 			rows[item.id] = timelineRowData{
 				item:            item,
 				liveID:          liveID,
@@ -2177,7 +2218,7 @@ func renderBeeTimeline(s *chatState, bee SwarmBee) {
 		}
 		return beeSnap{
 			hasMessages: true,
-			running:     bee.Status == "running",
+			running:     running,
 			rowIDs:      rowIDs,
 			rows:        rows,
 		}
@@ -2185,16 +2226,19 @@ func renderBeeTimeline(s *chatState, bee SwarmBee) {
 
 	initSnap := compute()
 	hasMessagesSig := ui.NewSignal(initSnap.hasMessages)
+	runningSig := ui.NewSignal(initSnap.running)
 	rowIDsSig := ui.NewSignalFunc(initSnap.rowIDs, slices.Equal[[]string])
 	latestRows := initSnap.rows
 	rowSigs := make(map[string]*ui.Signal[timelineRowData])
 
-	ui.Watch(func() uint64 {
-		return swarmStateSignal(s).Get()
-	}, func(_, _ uint64) {
+	type beeTimelineRevision struct{ timeline, swarm uint64 }
+	ui.Watch(func() beeTimelineRevision {
+		return beeTimelineRevision{s.timelineSignal().Get().rev, swarmStateSignal(s).Get()}
+	}, func(_, _ beeTimelineRevision) {
 		snap := compute()
 		latestRows = snap.rows
 		hasMessagesSig.Set(snap.hasMessages)
+		runningSig.Set(snap.running)
 		rowIDsSig.Set(snap.rowIDs)
 		for id, sig := range rowSigs {
 			if data, ok := latestRows[id]; ok {
@@ -2241,12 +2285,12 @@ func renderBeeTimeline(s *chatState, bee SwarmBee) {
 			})
 		}, func() {
 			ui.Column().Key("swarm-timeline-empty").Style(style.Grow(1), style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center), style.Gap(Space2)).Children(func() {
-				if bee.Status == "running" {
+				ui.Show(runningSig, func() {
 					renderRunningGlyph("bee-float-run-timeline-empty-"+bee.ThreadID, 14, ThemeAccent())
 					ui.Text(locale.T("swmFloatRunningTask")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-				} else {
+				}, func() {
 					ui.Text(locale.T("swmFloatNoRecords")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
-				}
+				})
 			})
 		})
 	})

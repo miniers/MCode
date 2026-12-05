@@ -209,38 +209,38 @@ func TestSettings_CreateThreadIgnoresRoles(t *testing.T) {
 
 	dataDir := settingsTestDir(t)
 	cfg := config.Defaults()
+	cfg.Models.Provider = "claude"
+	cfg.Models.ProviderSelected = true
 	cfg.Models.Roles.Lead = config.ModelRoleConfig{Provider: "codex", Model: "gpt-5.5"}
 	cfg.Models.Roles.Coder = config.ModelRoleConfig{Provider: "claude", Model: "sonnet"}
 	if err := config.Save(dataDir, cfg); err != nil {
 		t.Fatalf("config.Save failed: %v", err)
 	}
 
-	var chat *chatState
-	tt := ui.NewTester(Root(fake, WithSettings(dataDir, nil), func(s *chatState) {
-		chat = s
-	}), 1000, 700)
+	chat, view := buildRoot(fake, WithSettings(dataDir, nil))
+	t.Cleanup(chat.close)
+	tt := ui.NewTester(view, 1000, 700)
 
+	// initialized 只表示启动了后台加载。新建会话在发请求前就读取默认供应商。
 	waitFor(t, tt, func() bool {
 		chat.mu.Lock()
 		defer chat.mu.Unlock()
-		return chat.initialized
+		return chat.newThreadProvider != ""
 	})
 
 	chat.createThread("p1")
-
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		opts := fake.LastNewThreadOptions()
-		if opts.Provider == "claude" {
-			if opts.Model == "gpt-5.5" || opts.BeesProvider == "claude" || opts.BeesModel == "sonnet" {
-				t.Fatalf("新建会话不应采用 Roles 配置，got %+v", opts)
-			}
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+	waitFor(t, tt, func() bool {
+		chat.mu.Lock()
+		defer chat.mu.Unlock()
+		return !chat.creatingThread
+	})
+	opts := fake.LastNewThreadOptions()
+	if opts.Provider != "claude" {
+		t.Fatalf("expected lastNewThreadOpts to follow default provider claude, got %+v", opts)
 	}
-
-	t.Fatalf("expected lastNewThreadOpts to follow default provider claude, got %+v", fake.LastNewThreadOptions())
+	if opts.Model == "gpt-5.5" || opts.BeesProvider == "claude" || opts.BeesModel == "sonnet" {
+		t.Fatalf("新建会话不应采用 Roles 配置，got %+v", opts)
+	}
 }
 
 func TestModelPureFunctions_ReorderPins(t *testing.T) {
@@ -1641,6 +1641,8 @@ func TestSettings_ModelsPage_EmptyCatalogUnavailableStaysHidden(t *testing.T) {
 }
 
 func TestSettingsModelsPinDragReduceMotion(t *testing.T) {
+	resetRuntimeTheme(t)
+	setAppReduceMotion(t, true)
 	testenv.TempHome(t)
 	fake := NewFakeClient()
 	for _, id := range []string{"first", "second"} {
@@ -1648,16 +1650,26 @@ func TestSettingsModelsPinDragReduceMotion(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tt, st := modelsPageTester(t, fake, nil)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	chat := newChatState(fake)
+	t.Cleanup(chat.close)
+	st := NewSettingsState(settingsTestDir(t), nil, chat)
+	state := observeModelsPageState(t)
+	// 只挂载收藏区，供应商探测发布的更新会在拖动中重建收藏行。
+	tt := ui.NewTester(func() { renderPinnedModels(st) }, 1000, 4000)
+	waitModelsPageLoaded(t, tt, state)
 	tt.Frame()
 	before, ok := tt.Find("Claude Second")
 	if !ok {
 		t.Fatal("缺少第二个收藏模型")
 	}
-	st.modelsPage.dragFrom = 0
-	st.modelsPage.dragDy = 59
-	tt.Frame()
+	handle, ok := tt.Find("拖动排序 Claude First")
+	if !ok {
+		t.Fatal("缺少拖动手柄")
+	}
+	start := handle.Center()
+	end := ui.Point{X: start.X, Y: start.Y + 59}
+	tt.Press(start, 0)
+	tt.MoveTo(end)
 	after, ok := tt.Find("Claude Second")
 	if !ok || before.Y-after.Y < 58 || before.Y-after.Y > 60 {
 		t.Fatalf("减少动效时相邻行应立即移动 59: %+v -> %+v", before, after)

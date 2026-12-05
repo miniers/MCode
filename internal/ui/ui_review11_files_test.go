@@ -273,45 +273,43 @@ func TestUIReview11TreeEnterOpensFile(t *testing.T) {
 }
 
 func TestUIReview11RootFileHeaderHidesPath(t *testing.T) {
-	s := &chatState{}
+	s := newChatState(NewFakeClient())
 	defer inspectorDisposeAllSessions(s)
+	t.Cleanup(s.close)
+	s.selectedThreadID = "t1"
+	files := getFileManagerState(s)
+	root := &fileManagerTab{path: "README.md", kind: "text", fileErr: "root preview"}
+	sub := &fileManagerTab{path: "docs/README.md", kind: "text", fileErr: "subdirectory preview"}
+	files.tabs = []*fileManagerTab{root}
+	files.active = root.path
 	tester := ui.NewTester(func() {
-		renderFileManagerPanes(s, fileManagerPanelSnapshot{
-			tabs:   []fileManagerTabSnapshot{{path: "README.md", kind: "text", content: "body", mdPreview: true}},
-			active: "README.md",
-		}, true)
-	}, 480, 160)
+		s.bindUIContext(ui.Current())
+		renderFileManagerPanes(s, fileManagerPanelSnapshot{}, true)
+	}, 680, 200)
 	tester.Frame()
 
-	if hasText(tester, "README.md") {
+	if hasText(tester, "README.md") || !hasText(tester, "root preview") {
 		t.Fatalf("未拆分时窗格顶部不应显示文件头或路径条，Texts=%v", tester.Texts())
 	}
 
-	testerSub := ui.NewTester(func() {
-		renderFileManagerContent(s, fileManagerPanelSnapshot{
-			tabs:   []fileManagerTabSnapshot{{path: "docs/README.md", kind: "text", content: "body", mdPreview: true}},
-			active: "docs/README.md",
-		}, false, false)
-	}, 480, 160)
-	testerSub.Frame()
-	if hasText(testerSub, "docs/README.md") {
-		t.Fatalf("未拆分时不应显示路径副标题，Texts=%v", testerSub.Texts())
+	fileManagerMu.Lock()
+	files.tabs = append(files.tabs, sub)
+	files.active = sub.path
+	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
+	tester.Frame()
+	if hasText(tester, "docs/README.md") || !hasText(tester, "subdirectory preview") {
+		t.Fatalf("未拆分时应显示正文且不显示路径副标题，Texts=%v", tester.Texts())
 	}
 
-	testerSplit := ui.NewTester(func() {
-		renderFileManagerContent(s, fileManagerPanelSnapshot{
-			tabs: []fileManagerTabSnapshot{
-				{path: "README.md", kind: "text", content: "root", mdPreview: true},
-				{path: "docs/README.md", kind: "text", content: "sub", mdPreview: true},
-			},
-			active:      "docs/README.md",
-			splitAnchor: "README.md",
-			splitSide:   "docs/README.md",
-		}, false, false)
-	}, 680, 200)
-	testerSplit.Frame()
-	if !hasText(testerSplit, "docs/README.md") {
-		t.Fatalf("拆分双栏时窗格路径条应显示相对路径，Texts=%v", testerSplit.Texts())
+	fileManagerMu.Lock()
+	files.splitAnchor = root.path
+	files.splitSide = sub.path
+	fileManagerMu.Unlock()
+	fileManagerTabsChanged(s)
+	tester.Frame()
+	if !hasText(tester, "docs/README.md") {
+		t.Fatalf("拆分双栏时窗格路径条应显示相对路径，Texts=%v", tester.Texts())
 	}
 }
 

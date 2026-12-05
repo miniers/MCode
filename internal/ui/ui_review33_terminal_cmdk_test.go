@@ -101,6 +101,10 @@ func TestUIReview33TerminalCmdK(t *testing.T) {
 		}
 		tt.Frame()
 
+		tt.Key(ui.Cmd, ui.KeyK)
+		if getPaletteState(state).open {
+			t.Fatal("设置自定义绑定后旧快捷键不应打开命令面板")
+		}
 		tt.Key(mods, key)
 		tt.Frame()
 		if !getPaletteState(state).open {

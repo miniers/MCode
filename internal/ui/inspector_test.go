@@ -175,14 +175,15 @@ func TestInspectorNarrowLayout(t *testing.T) {
 	inspectorSelect(s, sidePaneFileID, false)
 	st := inspectorSession(s)
 	st.Width = 620
-	var chatWidth float32
+	var chat ui.Element
 	tester := ui.NewTester(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.Box().Style(style.Width(160), style.Height(style.Fill)).Label("项目侧栏")
 			ui.Box().Style(style.Grow(1)).Children(func() {
-				renderSidePaneSplit(s, func() {
-					chatWidth = ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Label("聊天").Bounds().W
-				})
+				win := ui.Current().Size()
+				renderSidePaneSplitInArea(s, func() {
+					chat = ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Label("聊天")
+				}, func() float32 { return win.Get().Width - 160 })
 			})
 		})
 	}, 760, 600)
@@ -194,7 +195,7 @@ func TestInspectorNarrowLayout(t *testing.T) {
 	if _, ok := tester.Find(sidePaneHandleLabel); ok {
 		t.Fatal("窄窗口仍挤占聊天宽度")
 	}
-	if chatWidth < 599 || st.Width != 620 {
+	if chatWidth := chat.LayoutBounds().W; chatWidth < 599 || st.Width != 620 {
 		t.Fatalf("覆盖布局改写了聊天或偏好宽度: chat=%v pref=%v", chatWidth, st.Width)
 	}
 	panel, ok := tester.Find("关闭右栏")

@@ -200,6 +200,7 @@ func TestRootOnUpdateAssistantMessage(t *testing.T) {
 
 // 场景 7：流式接收中文文本时按字符逐步展示（非整段一次性出现）
 func TestRootStreamingChineseRevealsPartially(t *testing.T) {
+	setAppReduceMotion(t, false)
 	fake := NewFakeClient()
 	tt := ui.NewTester(Root(fake), 1000, 700)
 
@@ -238,7 +239,10 @@ func TestRootStreamingChineseRevealsPartially(t *testing.T) {
 		t.Fatalf("expected text to reveal partially at 100ms, but full text is already visible: %q", tt.Texts())
 	}
 
-	tt.Advance(500 * time.Millisecond)
+	// Markdown bounds reveal progress per frame; one large clock step runs only one tick.
+	for range 25 {
+		tt.Advance(16 * time.Millisecond)
+	}
 
 	if !hasText(tt, chineseText) {
 		t.Fatalf("expected full text %q to be visible after advance, current texts: %q", chineseText, tt.Texts())
@@ -795,6 +799,7 @@ func TestRootSidebarToggleKeepsMainState(t *testing.T) {
 
 // TestRootSidebarResizeHandle 验证侧边栏调宽手柄支持向右拖拽增宽（受上限夹取）与键盘右箭头调宽。
 func TestRootSidebarResizeHandle(t *testing.T) {
+	setAppReduceMotion(t, false)
 	withShortcutGOOS(t, "darwin")
 	t.Setenv("MCODE_DATA", t.TempDir())
 	t.Cleanup(waitUIStateWrites)
@@ -803,7 +808,8 @@ func TestRootSidebarResizeHandle(t *testing.T) {
 	t.Cleanup(state.close)
 	tt := ui.NewTester(view, 1000, 700)
 
-	waitFor(t, tt, func() bool { return hasText(tt, "测试会话1") })
+	waitChatReady(t, tt)
+	waitForThreadReady(t, tt, state)
 
 	info, ok := tt.AccessByRole(ui.RoleSplitter, sidebarResizeHandleLabel)
 	if !ok {
@@ -828,6 +834,12 @@ func TestRootSidebarResizeHandle(t *testing.T) {
 	afterDrag := state.sidebarWidth
 	if afterDrag <= before || afterDrag > maxAllowed {
 		t.Fatalf("向右拖拽 40 DIP 后宽度 = %v, 应在 (%v, %v] 内", afterDrag, before, maxAllowed)
+	}
+	tt.MoveTo(ui.Point{X: hx + 80, Y: hy})
+	tt.Advance(2 * motionFast)
+	tt.Frame()
+	if state.sidebarWidth != afterDrag || tt.FrameRequested() {
+		t.Fatalf("松手后移开指针应保持宽度并结束高亮过渡: width=%v want=%v frame=%v", state.sidebarWidth, afterDrag, tt.FrameRequested())
 	}
 
 	if !tt.Focused(sidebarResizeHandleLabel) {

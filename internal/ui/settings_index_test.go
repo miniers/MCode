@@ -103,7 +103,7 @@ func TestSettingsIndex_HiddenRows(t *testing.T) {
 }
 
 // settingsRowCall 是源码里一次行渲染调用的静态信息。
-// 行渲染原语（renderSettingRow / renderStackedSettingRow）前三个参数都是 c、key、title，扫描时按位置取用。
+// 行渲染原语（renderSettingRow / renderStackedSettingRow）前两个参数是 key、title，扫描时按位置取用。
 type settingsRowCall struct {
 	file  string
 	line  int
@@ -170,11 +170,11 @@ func collectSettingsRowCalls(t *testing.T) []settingsRowCall {
 			if len(call.Args) < 3 {
 				return true
 			}
-			key, keyLiteral, keyConcat := settingsStringPrefix(call.Args[1])
+			key, keyLiteral, keyConcat := settingsStringPrefix(call.Args[0])
 			if key == "" {
 				return true
 			}
-			title, titleLiteral, titleConcat := settingsTitlePrefix(call.Args[2])
+			title, titleLiteral, titleConcat := settingsTitlePrefix(call.Args[1])
 			calls = append(calls, settingsRowCall{
 				file:         name,
 				line:         fset.Position(call.Pos()).Line,

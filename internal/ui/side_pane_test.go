@@ -20,7 +20,9 @@ func TestSidePaneWindowsChatBounds(t *testing.T) {
 	defer s.close()
 	message := strings.Repeat("长消息", 100)
 	s.mu.Lock()
-	s.messages = []Message{{ID: "m1", Role: "user", Text: message, TurnIndex: 1}}
+	s.messages = []Message{{ID: "m1", Role: "user", Text: message, TurnIndex: 1, IsFinal: true}}
+	s.messagesRev++
+	s.markRevealBaselineLocked(s.messages)
 	s.mu.Unlock()
 	stubSidePanePanelRender(t, sidePaneFileID)
 	openFilePaneForTest(t, s)
@@ -28,7 +30,7 @@ func TestSidePaneWindowsChatBounds(t *testing.T) {
 		renderSidePaneSplit(s, func() { renderChat(s) })
 	}, 900, 700)
 	tt.SetTitleBar(ui.TitleBar{Height: HeaderHeight, Right: 138})
-	tt.Frame()
+	tt.Advance(DurSheet + 50*time.Millisecond)
 	handle, ok := tt.Find(sidePaneHandleLabel)
 	if !ok {
 		t.Fatal("找不到分栏手柄")
@@ -752,6 +754,9 @@ func TestSidePaneSplit_DragPersistsWidth(t *testing.T) {
 	width := inspectorSession(s).Width
 	if width != start+40 {
 		t.Fatalf("拖动 40 DIP 后面板宽度应为 %v, got %v", start+40, width)
+	}
+	if gotX, _ := sidePaneHandlePoint(t, tt); gotX != hx-40 {
+		t.Fatalf("拖动后分栏手柄中心应为 %v, got %v", hx-40, gotX)
 	}
 
 	waitUIStateWrites()

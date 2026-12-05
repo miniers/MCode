@@ -33,8 +33,11 @@ func TestSettingsSearchHighlightVisibleWithReduceMotion(t *testing.T) {
 	}, 300, 100, opts)
 	expected := ui.NewTesterWith(func() {
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			ui.Row().Key("target-row").Style(s.Width(s.Fill), s.Height(ControlMD), s.BorderWidth(settingsSearchPulseBorder), s.BorderColor(ThemeAccent().Alpha(settingsSearchPulseMaxAlpha)), s.Radius(settingsSearchPulseRadius)).
-				Children(func() { ui.Text("命中行") })
+			accent := ThemeAccent().Alpha(settingsSearchPulseMaxAlpha)
+			ui.Row().Key("target-row").Style(s.Width(s.Fill), s.Height(ControlMD)).
+				DrawOver(func(p *ui.Painter, r ui.Rect) {
+					p.Border(r, accent, settingsSearchPulseBorder, settingsSearchPulseRadius)
+				}).Children(func() { ui.Text("命中行") })
 		})
 	}, 300, 100, opts)
 	noHighlight := ui.NewTesterWith(func() {

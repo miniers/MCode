@@ -15,6 +15,7 @@ type swarmTierEditorSession struct {
 	hostCtx  *ui.Context
 	ctx      *ui.Context
 	viewport ui.Rect
+	trigger  ui.Element
 	key      string
 	view     func()
 	model    *swarmTierModelSession
@@ -32,10 +33,16 @@ func setSwarmTierEditorViewport(st *SettingsState, viewport ui.Rect) {
 		return
 	}
 	st.mu.Lock()
+	var trigger ui.Element
+	var key string
 	if state := st.swarmTiersPage; state != nil && state.editor != nil && state.editor.hostCtx == c {
 		state.editor.viewport = viewport
+		trigger, key = state.editor.trigger, state.editor.key
 	}
 	st.mu.Unlock()
+	if trigger.Valid() {
+		updateSwarmTierEditorAnchor(st, trigger, key)
+	}
 }
 
 func swarmTierModelProps(st *SettingsState, state *swarmTiersUIState, key string, catalog modelPickerCatalog) ModelPickerProps {
@@ -43,6 +50,8 @@ func swarmTierModelProps(st *SettingsState, state *swarmTiersUIState, key string
 	return swarmModelCapsuleProps(st, "swarm-tier-model-capsule", "tier-model-"+key, sel, locale.T("setPageTierFollowChatBee"), locale.T("setPageTierSelectModel"), func(next ModelSelection) {
 		state.draft.Provider, state.draft.Model = next.Provider, next.Model
 		state.draft.Effort, state.draft.FastMode = next.Effort, next.Fast
+		// 设置页和浮窗共用状态，其他窗口重绘后可能成为当前发布目标。
+		st.bindUI(ui.Current())
 		st.publish(settingsDomainSwarm)
 	}, catalog, false)
 }
@@ -71,8 +80,11 @@ func closeSwarmTierModel(st *SettingsState, state *swarmTiersUIState, session *s
 	if destroy {
 		dispose = model.destroyLocked()
 	}
+	editorCtx := session.ctx
 	resetSwarmTierModelPicker(session.key)
 	st.mu.Unlock()
+	// 子窗口销毁后，仍要在档位编辑器中发布选中的模型。
+	st.bindUI(editorCtx)
 	if dispose != nil {
 		dispose()
 	}
@@ -130,7 +142,7 @@ func createSwarmTierModelFlyout(st *SettingsState, state *swarmTiersUIState, ses
 			return
 		}
 		renderAppFlyout("swarm-tier-model-flyout-root", "swarm-tier-model-flyout-scroll", 330, &modelPickerPanelBg, 0, func() {
-			ui.Dynamic(func() {
+			propsMemo := ui.NewMemoFunc(func() ModelPickerProps {
 				st.domainSignal(settingsDomainSwarm).Get()
 				st.domainSignal(settingsDomainCfg).Get()
 				st.domainSignal(settingsDomainProviders).Get()
@@ -142,8 +154,10 @@ func createSwarmTierModelFlyout(st *SettingsState, state *swarmTiersUIState, ses
 					pick(side, provider, item)
 					closeSwarmTierModel(st, state, session, model, true)
 				}
-				renderModelPickerMenuBody(props, props.State)
-			})
+				return props
+			}, nil)
+			props := propsMemo.Peek()
+			renderModelPickerMenuBodyWithProps(props, props.State, propsMemo)
 		})
 	}
 	st.mu.Lock()
@@ -213,6 +227,7 @@ func updateSwarmTierEditorAnchor(st *SettingsState, element ui.Element, key stri
 		st.mu.Unlock()
 		return
 	}
+	session.trigger = element
 	sz := c.Size().Peek()
 	width, height := sz.Width, sz.Height
 	viewport := session.viewport

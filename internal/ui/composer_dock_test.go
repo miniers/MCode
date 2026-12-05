@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"mcode/internal/testenv"
 )
 
 // TestComposerThreadEmpty 验证「会话内容为空」的唯一口径：三者都为空才算 Hero。
@@ -143,6 +145,7 @@ func setTestThreadMessages(s *chatState, msgs []Message) {
 	s.messages = msgs
 	s.messagesRev++
 	s.mu.Unlock()
+	s.publishTimeline()
 }
 
 // testDockMessages 是一对最小的问答消息，足以让会话进入停靠布局。
@@ -157,12 +160,16 @@ func testDockMessages() []Message {
 // 空会话时输入框居中；发送首条消息当帧切到停靠布局，y 经过若干中间值才到底部；
 // 而「切到已有消息的会话」第一帧就在终点，没有中间帧。
 func TestComposerHeroToDockSlidesDown(t *testing.T) {
+	testenv.TempHome(t)
+	setAppReduceMotion(t, false)
 	var s *chatState
 	tt := ui.NewTester(Root(NewFakeClient(), func(cs *chatState) { s = cs }), 1000, 700)
+	t.Cleanup(s.close)
 	waitChatReady(t, tt)
 	if err := tt.Click("测试会话1"); err != nil {
 		t.Fatalf("打开空会话失败: %v", err)
 	}
+	waitForThreadReady(t, tt, s)
 	waitFor(t, tt, func() bool { return hasText(tt, "构建") })
 	// Hero 静置：等进场动画结束再记起点。
 	tt.Advance(600 * time.Millisecond)
@@ -183,8 +190,12 @@ func TestComposerHeroToDockSlidesDown(t *testing.T) {
 	if dockedY <= heroY+40 {
 		t.Fatalf("停靠位应明显在居中位下方：hero=%.1f docked=%.1f", heroY, dockedY)
 	}
+	dockedCard, ok := tt.Find("消息输入框")
+	if !ok {
+		t.Fatal("停靠布局里找不到输入卡片")
+	}
 
-	// 回到空会话：反向翻转是瞬时的，不播位移；只剩容器底距 10pt 的停靠间距动画（AnimateWith("composer-dock-pad")），
+	// 回到空会话：反向翻转是瞬时的，不播位移；只剩容器底距 10pt 的停靠间距动画，
 	// 所以第一帧允许差这 10pt，超过就不是瞬时落位而是长距离滑动了。
 	setTestThreadMessages(s, nil)
 	tt.Frame()
@@ -232,13 +243,22 @@ func TestComposerHeroToDockSlidesDown(t *testing.T) {
 		t.Fatalf("回到 Hero 应当落位到起点：期望约 %.1f，实际 %.1f", heroY, y)
 	}
 
-	// 发送首条消息：发送当帧就切到停靠布局（打标 → promote）。
+	// 发送时卡片一边下滑一边收缩，用卡片顶边衡量位移，不用受高度影响的底栏。
+	heroCard, ok := tt.Find("消息输入框")
+	if !ok {
+		t.Fatal("Hero 布局里找不到输入卡片")
+	}
 	s.mu.Lock()
 	s.armComposerDockPromote("t1")
 	s.mu.Unlock()
+	s.publishComposerInput()
 	tt.Frame()
-	if y, ok := composerToggleY(tt); !ok || y < heroY-1 || y > heroY+1 {
-		t.Fatalf("切换当帧应当还在起点附近（动画刚起步）：期望约 %.1f，实际 %.1f", heroY, y)
+	card, ok := tt.Find("消息输入框")
+	if !ok || card.Y < heroCard.Y-1 || card.Y > heroCard.Y+1 {
+		t.Fatalf("切换当帧应当还在起点附近：期望约 %.1f，实际 %.1f", heroCard.Y, card.Y)
+	}
+	if card.H <= dockedCard.H || card.H > heroCard.H {
+		t.Fatalf("下滑开始时卡片应保留收缩余量：hero=%.1f start=%.1f docked=%.1f", heroCard.H, card.H, dockedCard.H)
 	}
 
 	// 逐帧采样：必须出现严格位于起点和终点之间的中间帧，否则证明不了有位移。
@@ -246,20 +266,20 @@ func TestComposerHeroToDockSlidesDown(t *testing.T) {
 	sawDocked := false
 	for i := 0; i < 40; i++ {
 		tt.Advance(20 * time.Millisecond)
-		y, ok := composerToggleY(tt)
+		card, ok := tt.Find("消息输入框")
 		if !ok {
-			t.Fatalf("位移过程中丢失了输入框的构建胶囊")
+			t.Fatal("位移过程中丢失了输入卡片")
 		}
-		if y > heroY+4 && y < dockedY-4 {
-			mids = append(mids, y)
+		if card.Y > heroCard.Y+4 && card.Y < dockedCard.Y-4 {
+			mids = append(mids, card.Y)
 		}
-		if y >= dockedY-1 {
+		if card.Y >= dockedCard.Y-1 {
 			sawDocked = true
 			break
 		}
 	}
 	if len(mids) == 0 {
-		t.Fatalf("没有测到起点与终点之间的中间帧，说明输入框是瞬移而非滑动：hero=%.1f docked=%.1f", heroY, dockedY)
+		t.Fatalf("没有测到起点与终点之间的中间帧，说明输入框是瞬移而非滑动：hero=%.1f docked=%.1f", heroCard.Y, dockedCard.Y)
 	}
 	// 中间帧要落在起点和终点连成的线段上，且逐帧递增（弹簧不回弹）。
 	for i, y := range mids {
@@ -269,12 +289,12 @@ func TestComposerHeroToDockSlidesDown(t *testing.T) {
 	}
 	if !sawDocked {
 		tt.Advance(800 * time.Millisecond)
-		finalY, ok := composerToggleY(tt)
+		final, ok := tt.Find("消息输入框")
 		if !ok {
 			t.Fatalf("动画结束后找不到输入框的构建胶囊")
 		}
-		if finalY < dockedY-1 || finalY > dockedY+1 {
-			t.Fatalf("动画结束应停在停靠位：期望约 %.1f，实际 %.1f", dockedY, finalY)
+		if final.Y < dockedCard.Y-1 || final.Y > dockedCard.Y+1 {
+			t.Fatalf("动画结束应停在停靠位：期望约 %.1f，实际 %.1f", dockedCard.Y, final.Y)
 		}
 	}
 }

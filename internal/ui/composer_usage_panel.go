@@ -2656,6 +2656,7 @@ func renderComposerQuotaRouteSeg(acct composerQuotaAccountState) {
 			hovered := ui.NewSignal(false)
 			item := ui.ButtonBase().Key("composer-quota-route-" + seg.key).
 				Label(seg.label).
+				Checked(seg.selected).
 				Disabled(acct.locked).
 				Style(style.Dynamic(func() style.Attr {
 					bg := style.Transparent

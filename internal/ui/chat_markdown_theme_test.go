@@ -15,13 +15,12 @@ func TestChatMarkdownThemeSwitch(t *testing.T) {
 	setAppReduceMotion(t, true)
 	s := &chatState{}
 	var expected style.Color
-	tester := ui.NewTester(func() {
-		ensureChatMarkdown(s)
-		expected = ThemePrimaryText()
-	}, 100, 100)
-
-	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tester.SetDark(true)
+	tester := ui.NewTesterWith(func() {
+		ui.Effect(func() {
+			ensureChatMarkdown(s)
+			expected = ThemePrimaryText()
+		})
+	}, 100, 100, ui.TesterOptions{Dark: true, ReduceMotion: true, Preferences: ui.Preferences{ReduceMotion: true}})
 	tester.Frame()
 	dark := s.mdOpts.Theme
 	if dark == nil || dark.Text != expected || dark.Text != ColorTextPrimaryDark {
@@ -84,9 +83,7 @@ func TestMarkdownCodeColorsFollowTheme(t *testing.T) {
 		setActiveTheme(tc.cfg)
 		storeReduceMotion(true)
 		var mdTheme *markdown.Theme
-		tt := ui.NewTester(func() { mdTheme = buildMarkdownTheme(13, "", 12) }, 100, 100)
-		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-		tt.SetDark(tc.dark)
+		tt := ui.NewTesterWith(func() { mdTheme = buildMarkdownTheme(13, "", 12) }, 100, 100, ui.TesterOptions{Dark: tc.dark, ReduceMotion: true, Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 		cc := mdTheme.CodeColors
 		if cc == nil {

@@ -126,6 +126,7 @@ func TestModelPicker_AddAndSearch(t *testing.T) {
 
 func TestModelPicker_Flyout(t *testing.T) {
 	testenv.TempHome(t)
+	setAppReduceMotion(t, true)
 	entry, capture := setupPopoverFlyoutTest(t)
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	ps := newModelsPageState()
@@ -139,17 +140,17 @@ func TestModelPicker_Flyout(t *testing.T) {
 		c := ui.Current()
 		entry.ctx = c
 		st.bindUI(c)
-		ui.Dynamic(func() {
+		anchor := renderModelPickerAddButton(st, &ps, "test-picker", "打开模型")
+		renderModelPickerPopover(st, &ps, "test-picker", anchor, func() modelPickerPopoverData {
 			st.domainSignal(settingsDomainProviders).Get()
-			anchor := renderModelPickerAddButton(st, &ps, "test-picker", "打开模型")
-			renderModelPickerPopover(st, &ps, "test-picker", anchor, items, "空", func(_ modelPickerItem, checked bool) {
+			return modelPickerPopoverData{items: items, onToggle: func(_ modelPickerItem, checked bool) {
 				selected = checked
 				items[0].Checked = checked
 				if !checked {
 					ps.openPopoverKey = ""
 				}
-			}, modelPickerCustom{})
-		})
+			}}
+		}, "空", modelPickerCustom{})
 	}, 600, 300)
 	if err := host.Click("打开模型"); err != nil {
 		t.Fatal(err)
@@ -177,15 +178,27 @@ func TestModelPicker_Flyout(t *testing.T) {
 	if err := menu.Click("Model 00"); err != nil {
 		t.Fatal(err)
 	}
+	host.Frame()
+	menu.Frame()
 	if !selected || ps.openPopoverKey != "test-picker" || len(capture.destroyedWindows) != 0 {
 		t.Fatal("勾选模型后状态未更新或浮层未保持打开")
 	}
-	menu.Frame()
+	if info, ok := menu.AccessByRole(ui.RoleCheckBox, "Model 00"); !ok || !info.Checked {
+		t.Fatalf("刷新后模型应保持勾选: %+v", info)
+	}
 	if err := menu.Click("Model 00"); err != nil {
 		t.Fatal(err)
 	}
+	host.Frame()
+	menu.Frame()
 	if selected || ps.openPopoverKey != "test-picker" || len(capture.destroyedWindows) != 0 {
 		t.Fatal("取消勾选模型后状态未更新或浮层未保持打开")
+	}
+	if len(capture.options) != 1 {
+		t.Fatalf("搜索与勾选应保留同一个浮层，创建次数 = %d", len(capture.options))
+	}
+	if info, ok := menu.AccessNamed("input-provider-models-search-test-picker"); !ok || info.Value != "Model 00" {
+		t.Fatalf("刷新后搜索词应保持不变: %+v", info)
 	}
 }
 
@@ -268,6 +281,7 @@ func TestModelPicker_PopoverClosesOnEscapeAndOutsideClick(t *testing.T) {
 
 func TestModelPickerPopoverScroll(t *testing.T) {
 	testenv.TempHome(t)
+	setAppReduceMotion(t, true)
 	entry, _ := setupPopoverFlyoutTest(t)
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	ps := newModelsPageState()
@@ -280,11 +294,10 @@ func TestModelPickerPopoverScroll(t *testing.T) {
 		c := ui.Current()
 		entry.ctx = c
 		st.bindUI(c)
-		ui.Dynamic(func() {
-			st.domainSignal(settingsDomainProviders).Get()
-			anchor := renderModelPickerAddButton(st, &ps, "scroll-picker", "打开模型")
-			renderModelPickerPopover(st, &ps, "scroll-picker", anchor, items, "空", func(_ modelPickerItem, _ bool) {}, modelPickerCustom{})
-		})
+		anchor := renderModelPickerAddButton(st, &ps, "scroll-picker", "打开模型")
+		renderModelPickerPopover(st, &ps, "scroll-picker", anchor, func() modelPickerPopoverData {
+			return modelPickerPopoverData{items: items}
+		}, "空", modelPickerCustom{})
 	}, 600, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 	if err := host.Click("打开模型"); err != nil {
 		t.Fatal(err)
@@ -309,8 +322,10 @@ func TestModelPickerPopoverScroll(t *testing.T) {
 	}
 	menu.Scroll(ui.Point{X: scrollRect.X + scrollRect.W/2, Y: scrollRect.Y + scrollRect.H/2}, 0, 10000)
 	menu.Frame()
-	lastRect, ok := menu.Find("Model 39")
-	if !ok || lastRect.H <= 0 {
-		t.Fatalf("滚动到底后最后一个模型不可见: ok=%v rect=%+v", ok, lastRect)
+	if err := menu.Click("Model 39"); err != nil {
+		t.Fatalf("滚动到底后最后一个模型应可点击: %v", err)
+	}
+	if after, ok := menu.Find("input-provider-models-search-scroll-picker"); !ok || after != searchRect {
+		t.Fatalf("滚动模型列表时搜索框应留在原位: %+v → %+v", searchRect, after)
 	}
 }

@@ -47,6 +47,7 @@ func TestShimmerTitleRepaintsWithoutRebuild(t *testing.T) {
 }
 
 func TestSecondTimerKeepsPaceWithRepaintAnimation(t *testing.T) {
+	setAppReduceMotion(t, false)
 	terminalFontFamily()
 	var start time.Time
 	view := func() {
@@ -56,8 +57,8 @@ func TestSecondTimerKeepsPaceWithRepaintAnimation(t *testing.T) {
 		}
 		ui.Column().Children(func() {
 			StatusDot(nil, StatusRunning, "状态")
-			ui.Textf("%d", int(c.Now().Sub(start)/time.Second))
-			afterNextSecond()
+			tick := timelineSecond(c)
+			ui.Text(func() string { return fmt.Sprint(int(tick.Get().Sub(start) / time.Second)) })
 		})
 	}
 	tt := ui.NewTesterWith(view, 200, 100, ui.TesterOptions{
@@ -68,7 +69,7 @@ func TestSecondTimerKeepsPaceWithRepaintAnimation(t *testing.T) {
 	tt.Frame()
 	tt.Advance(500 * time.Millisecond)
 	if _, ok := tt.Find("1"); !ok {
-		t.Fatalf("中途重建后第 1 秒未刷新：%v", tt.Texts())
+		t.Fatalf("第 1 秒未刷新：%v", tt.Texts())
 	}
 	for second := 2; second <= 5; second++ {
 		tt.Advance(time.Second)

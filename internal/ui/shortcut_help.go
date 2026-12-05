@@ -237,10 +237,8 @@ func renderShortcutHelp(s *chatState) {
 		focusSig.Set(v.fp)
 	}, nil)
 
-	winSz := c.Size().Peek()
-	width, height := modalResizeSize(shortcutHelpKey, shortcutHelpWidth, shortcutHelpHeight, 360, 240, winSz.Width, winSz.Height)
-
-	Sheet(SheetProps{Key: shortcutHelpKey, CardKey: "shortcut-help-card", Label: "shortcut-help-card", Open: openSig, Width: width, Height: height}, func() {
+	winSize := c.Size()
+	renderBody := func() {
 		modalDragHandle(shortcutHelpKey, ui.Row().Key("shortcut-help-header").
 			Style(style.Width(style.Fill), style.Height(shortcutHelpHeaderHeight), style.Padding(0, Space5), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).
 			Children(func() {
@@ -301,7 +299,16 @@ func renderShortcutHelp(s *chatState) {
 					})
 				}
 			})
+		sz := winSize.Peek()
+		width, height := modalResizeClamp(shortcutHelpWidth, shortcutHelpHeight, 0, 0, 360, 240, sz.Width, sz.Height)
 		modalResizeGrips(shortcutHelpKey, width, height)
+	}
+	Sheet(SheetProps{Key: shortcutHelpKey, CardKey: "shortcut-help-card", Label: "shortcut-help-card", Open: openSig}, func() {
+		ui.Column().Style(style.Dynamic(func() style.Attr {
+			sz := winSize.Get()
+			width, height := modalResizeSheetContentSize(shortcutHelpKey, shortcutHelpWidth, shortcutHelpHeight, 360, 240, sz.Width, sz.Height)
+			return style.Of(style.Width(width), style.Height(height))
+		})).Children(renderBody)
 	})
 }
 

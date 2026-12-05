@@ -163,15 +163,19 @@ func TestMCPServerDeleteModalRenderedOnce(t *testing.T) {
 	}
 
 	tt := newThreadDefaultsTestTester(t, dataDir)
-	openMCPDetail(t, tt, "single-modal-mcp")
+	label := "打开 MCP 服务 custom:global:single-modal-mcp"
+	waitFor(t, tt, func() bool { _, ok := tt.Find(label); return ok })
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
 	waitFor(t, tt, func() bool { return hasText(tt, "删除服务") })
 	if err := tt.Click("删除服务"); err != nil {
 		t.Fatalf("click '删除服务' failed: %v", err)
 	}
 	waitFor(t, tt, func() bool { return hasText(tt, "取消删除 MCP 服务") })
 	count := 0
-	for _, text := range tt.Texts() {
-		if text == "取消删除 MCP 服务" {
+	for _, info := range tt.AccessAll() {
+		if info.Role == ui.RoleButton && info.Name == "取消删除 MCP 服务" {
 			count++
 		}
 	}
@@ -835,6 +839,11 @@ func TestMCPDetailCollapsed(t *testing.T) {
 			setAppReduceMotion(t, reduced)
 			home := testenv.TempHome(t)
 			dataDir := settingsTestDir(t)
+			cfg := config.Defaults()
+			cfg.Appearance.ReduceMotion = reduced
+			if err := config.Save(dataDir, cfg); err != nil {
+				t.Fatal(err)
+			}
 			memSecrets := config.NewMemorySecretStore()
 			agentconf.SetSecretStore(memSecrets)
 			defer func() {
@@ -857,7 +866,10 @@ func TestMCPDetailCollapsed(t *testing.T) {
 				Preferences: ui.Preferences{ReduceMotion: reduced},
 			})
 			openMCPPage(t, tt)
-			openMCPDetail(t, tt, "collapse-mcp")
+			waitFor(t, tt, func() bool { _, ok := tt.Find("打开 MCP 服务 custom:global:collapse-mcp"); return ok })
+			if err := tt.Click("打开 MCP 服务 custom:global:collapse-mcp"); err != nil {
+				t.Fatal(err)
+			}
 			waitFor(t, tt, func() bool {
 				return hasText(tt, "支持的工具 (1):") && hasText(tt, "切换启用 collapse-mcp") && hasText(tt, "新会话与批量策略")
 			})
@@ -905,7 +917,9 @@ func TestMCPDetailCollapsed(t *testing.T) {
 				t.Fatalf("关闭详情失败: %v", err)
 			}
 			settleFrames(t, tt)
-			openMCPDetail(t, tt, "other-mcp")
+			if err := tt.Click("打开 MCP 服务 custom:global:other-mcp"); err != nil {
+				t.Fatal(err)
+			}
 			waitFor(t, tt, func() bool { return hasText(tt, "切换启用 other-mcp") })
 			settleFrames(t, tt)
 			if hasText(tt, "新会话默认启用") {
@@ -915,7 +929,9 @@ func TestMCPDetailCollapsed(t *testing.T) {
 				t.Fatalf("关闭详情失败: %v", err)
 			}
 			settleFrames(t, tt)
-			openMCPDetail(t, tt, "collapse-mcp")
+			if err := tt.Click("打开 MCP 服务 custom:global:collapse-mcp"); err != nil {
+				t.Fatal(err)
+			}
 			waitFor(t, tt, func() bool { return hasText(tt, "切换启用 collapse-mcp") })
 			settleFrames(t, tt)
 			if !hasText(tt, "新会话默认启用") {

@@ -142,6 +142,7 @@ var (
 	mentionPreviewDismissed = map[string]bool{}
 	mentionPreviewDigests   = map[string]*mentionPreviewDigest{}
 	mentionPreviewActive    string // 当前允许展示浮层的胶囊 Key，保证同时只有一张浮层
+	mentionPreviewRevision  = ui.NewSignal(uint64(0))
 )
 
 // mentionPreviewKey 返回一枚引用胶囊的稳定 Key：消息 ID 与片段序号的组合。
@@ -235,6 +236,9 @@ func startMentionPreviewLoad(s *chatState, threadID string) {
 		}
 		mentionPreviewDigests[threadID] = digest
 		mentionPreviewMu.Unlock()
+		postFileManagerUI(s, nil, func() {
+			mentionPreviewRevision.Update(func(v uint64) uint64 { return v + 1 })
+		})
 		s.publishTimeline()
 		s.invalidate()
 	}()
@@ -341,8 +345,9 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 		}
 	}, func() {
 		ui.Dynamic(func() {
+			_ = mentionPreviewRevision.Get()
 			if s != nil {
-				_ = s.timelineSignal().Get()
+				_ = s.catalogSignal().Get()
 			}
 			winHeight := sizeR.Get().Height
 			maxH := max(160, winHeight-200)

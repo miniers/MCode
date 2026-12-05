@@ -7,42 +7,15 @@ import (
 )
 
 // 技能搜索的文本不在 config.Config 里，由 SettingsState 持有（见 getSkillsSearchText）。
-func renderSkillsSearchBox(st *SettingsState, query *string) {
-	initial := ""
-	if query != nil {
-		initial = *query
-	}
-	querySig := ui.NewSignal(initial)
-	mounted := false
-	ui.Watch(func() string {
-		st.domainSignal(settingsDomainSkills).Get()
-		if query != nil {
-			return *query
-		}
-		return ""
-	}, func(v, _ string) {
-		if !mounted {
-			mounted = true
-			return
-		}
-		if querySig.Peek() != v {
-			querySig.Set(v)
-		}
-	})
+func renderSkillsSearchBox(query *ui.Signal[string]) {
 	SearchField(TextFieldProps{
 		Key:         "input-skills-search",
-		Value:       querySig,
+		Value:       query,
 		Label:       locale.T("setCoreSearchSkillsLabel"),
 		Placeholder: locale.T("setCoreSearchSkillsPlaceholder"),
 		Grow:        true,
 		Clearable:   true,
 		ClearLabel:  locale.T("setCoreClearSearch"),
-		OnChange: func(v string) {
-			if query != nil {
-				*query = v
-			}
-			st.publish(settingsDomainSkills)
-		},
 	})
 }
 

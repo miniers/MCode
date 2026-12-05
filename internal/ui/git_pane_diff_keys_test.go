@@ -21,10 +21,9 @@ func TestGitDiffHunkKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, ps, f, tt := newGitDiffTester(t, files[0], "")
-	if err := tt.Click("文件差异"); err != nil {
-		t.Fatal(err)
-	}
 	st := gitDiffStateFor(ps)
+	st.view.Focus()
+	tt.Frame()
 	tt.Key(0, ui.KeyK)
 	tt.Frame()
 	if st.currentHunk != 0 {

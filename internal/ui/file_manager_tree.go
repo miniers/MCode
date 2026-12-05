@@ -1343,15 +1343,36 @@ func renderFileManagerNavHandle(s *chatState, panelWidth float32) {
 	held := ui.NewSignal(false)
 	handle.OnHover(func(in bool) { hovered.Set(in) })
 
+	currentPanelWidth := func() float32 {
+		st := getFileManagerState(s)
+		if st == nil {
+			return panelWidth
+		}
+		fileManagerMu.Lock()
+		w := st.width
+		wSig := st.widthSig
+		fileManagerMu.Unlock()
+		if wSig != nil {
+			if sw := wSig.Peek(); sw > 0 {
+				w = sw
+			}
+		}
+		if w > 0 {
+			return w
+		}
+		return panelWidth
+	}
+
 	updateWidth := func(delta float32, persist bool) {
 		st := getFileManagerState(s)
 		if st == nil {
 			return
 		}
+		pw := currentPanelWidth()
 		fileManagerMu.Lock()
 		tree := ensureFileTreeLocked(st)
-		cur := fileTreeClampNavWidth(tree.navWidth, panelWidth)
-		next := fileTreeClampNavWidth(cur+delta, panelWidth)
+		cur := fileTreeClampNavWidth(tree.navWidth, pw)
+		next := fileTreeClampNavWidth(cur+delta, pw)
 		tree.navWidth = next
 		notify := fileTreePrepareNotifyLocked(tree)
 		fileManagerMu.Unlock()
@@ -1383,10 +1404,11 @@ func renderFileManagerNavHandle(s *chatState, panelWidth float32) {
 				held.Set(false)
 				st := getFileManagerState(s)
 				if st != nil {
+					pw := currentPanelWidth()
 					fileManagerMu.Lock()
 					tree := ensureFileTreeLocked(st)
 					if tree.navWidth > 0 {
-						tree.navWidth = fileTreeClampNavWidth(tree.navWidth, panelWidth)
+						tree.navWidth = fileTreeClampNavWidth(tree.navWidth, pw)
 					}
 					notify := fileTreePrepareNotifyLocked(tree)
 					fileManagerMu.Unlock()
@@ -1539,6 +1561,7 @@ func renderFileManagerTreeHeader(s *chatState, querySig *ui.Signal[string], sear
 		Style(
 			style.Width(style.Fill),
 			style.Height(fileManagerHeaderHeight),
+			style.NoShrink(true),
 			style.Padding(Space2, Space3),
 			style.BorderColor(ThemeBorder()),
 			style.Align(style.Center),
@@ -1546,21 +1569,24 @@ func renderFileManagerTreeHeader(s *chatState, querySig *ui.Signal[string], sear
 			style.BorderWidth(0, 0, Hairline, 0),
 		).
 		Children(func() {
-			SearchField(TextFieldProps{
-				Key: "file-manager-search-input", Value: querySig, Label: locale.T("sideFileSearchLabel"), Placeholder: locale.T("sideFileSearchPlaceholder"),
-				Grow: true, Clearable: true, ClearLabel: locale.T("sideFileClearSearch"), Focused: focusedFn,
-				OnFocusChange: func(focused bool) {
+			renderFileManagerTreeSearchField(
+				querySig,
+				locale.T("sideFileSearchLabel"),
+				locale.T("sideFileSearchPlaceholder"),
+				locale.T("sideFileClearSearch"),
+				focusedFn,
+				func(focused bool) {
 					if !focused && searchFocusSig != nil && searchFocusSig.Peek() {
 						searchFocusSig.Set(false)
 					}
 				},
-				OnChange: func(value string) {
+				func(value string) {
 					s.fileManagerSearch(threadID, value)
 				},
-				OnKeyDown: func(k ui.TextKey) bool {
+				func(k ui.TextKey) bool {
 					return handleFileManagerSearchKey(s, threadID, k)
 				},
-			}).Style(style.MinWidth(0))
+			)
 			if _, ok := fileOpsClient(s); ok {
 				newBtn := ui.ButtonBase().Key("file-manager-new-btn").
 					Label(locale.T("sideFileNewA11y")).
@@ -1721,6 +1747,82 @@ func renderFileManagerTreeHeader(s *chatState, querySig *ui.Signal[string], sear
 		})
 }
 
+// renderFileManagerTreeSearchField 渲染树导航头部的紧凑搜索框：
+// 与共用 SearchField 视觉一致，但允许内部输入框窄于 80 DIP，避免在 200 DIP 导航栏里把清除按钮挤出裁剪区。
+func renderFileManagerTreeSearchField(
+	value *ui.Signal[string],
+	label, placeholder, clearLabel string,
+	focusedFn func() bool,
+	onFocusChange func(bool),
+	onChange func(string),
+	onKeyDown func(ui.TextKey) bool,
+) {
+	focused := ui.NewSignal(false)
+	winActive := ui.Current().WindowActive()
+	var in *ui.TextInputElement
+	overAccessory := false
+	row := ui.Row().Key("file-manager-search-input").Style(style.Dynamic(func() style.Attr {
+		active := winActive.Get()
+		colors := inputColors{border: ThemeBorder(), strong: ThemeOverlay(inputBorderStrongOpacity), accent: ThemeAccent()}
+		return style.Of(
+			style.Height(ControlMD),
+			style.Radius(RadiusPill),
+			style.Padding(0, Space2),
+			style.Gap(Space1),
+			style.Align(style.Center),
+			style.Background(ThemeSurfaceRaised()),
+			style.BorderWidth(1),
+			style.BorderColor(inputBorderColor(focused.Get(), false, false, active, colors)),
+			style.Hover(style.BorderColor(inputBorderColor(focused.Get(), true, false, active, colors))),
+			style.Grow(1),
+			style.MinWidth(0),
+		)
+	}))
+	row.Children(func() {
+		ui.Icon(IconSearch()).Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true), style.TextColor(ThemeSecondaryText()))
+		}))
+		in = ui.TextInputBase(value).Placeholder(placeholder)
+		if onKeyDown != nil {
+			in.OnTextKey(onKeyDown)
+		}
+		in.OnFocus(func(on bool) {
+			focused.Set(on)
+			if onFocusChange != nil {
+				onFocusChange(on)
+			}
+		}).Style(style.Dynamic(func() style.Attr {
+			return style.Of(
+				style.PlaceholderColor(ThemeTertiaryText()),
+				style.FontSize(uiFont(TypeFootnote)),
+				style.TextColor(ThemePrimaryText()),
+				style.Grow(1),
+				style.MinWidth(0),
+				style.Overflow(style.Clip),
+			)
+		}))
+		if label != "" {
+			in.Label(label)
+		}
+		in.Key("input")
+		watchFocusRequest(focusedFn, func() { in.AutoFocus() }, func() { in.Focus() })
+		watchValue(value, onChange)
+		ui.Show(func() bool { return value.Get() != "" }, func() {
+			IconButton(IconButtonProps{
+				Key: "clear", Icon: IconX(), Label: clearLabel, Size: ControlXS,
+				Variant: ButtonGhost,
+				OnClick: func() { value.Set("") },
+			}).OnHover(func(over bool) { overAccessory = over })
+			ui.OnCleanup(func() { overAccessory = false })
+		})
+	})
+	row.OnClick(func() {
+		if !overAccessory {
+			in.Focus()
+		}
+	})
+}
+
 // handleFileManagerSearchKey 处理搜索框聚焦时的 ↑/↓/Enter/⌘Enter 键盘导航。
 func handleFileManagerSearchKey(s *chatState, threadID string, k ui.TextKey) bool {
 	st := getFileManagerState(s)
@@ -1778,11 +1880,11 @@ func handleFileManagerSearchKey(s *chatState, threadID string, k ui.TextKey) boo
 }
 
 // applyQuietChosen 为列表选中行设置安静的主题选中底色与主文字色，替代默认强调色。
-func applyQuietChosen[T any, K comparable](list *ui.ListElement[T, K]) *ui.ListElement[T, K] {
+func applyQuietChosen[T any, K comparable](list *ui.ListElement[T, K], background style.Color) *ui.ListElement[T, K] {
 	if list == nil {
 		return nil
 	}
-	return list.SelectionColor(ThemeSelected()).SelectionTextColor(ThemePrimaryText())
+	return list.SelectionColor(background).SelectionTextColor(ThemePrimaryText())
 }
 
 type fileTreeSelBarProps struct {
@@ -1848,9 +1950,14 @@ func renderFileManagerTree(s *chatState, threadID string) {
 		selBar.Set(computeSelBar())
 	}
 	// 选区集合会在持有 fileManagerMu 时修改，因此必须在同步 flush 之外计算统计信息以避免死锁。
+	selBarMounted := false
 	ui.Effect(func() {
 		tree.treeRev.Get()
 		activeSelSet.Len()
+		if !selBarMounted {
+			selBarMounted = true
+			return
+		}
 		if c != nil {
 			c.Post(recompute)
 		}
@@ -1940,6 +2047,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 		}
 
 		rootDropValid := ui.NewSignal(false)
+		rootDropInvalid := ui.NewSignal(false)
 		treeFocusedSig := ui.NewSignal(false)
 
 		treeEl := ui.TreeBase(rootsFn, func(p string) string { return p }, childrenFn, func(path string, r ui.TreeRow) {
@@ -1978,6 +2086,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 			}
 
 			dropValidSig := ui.NewSignal(false)
+			dropInvalidSig := ui.NewSignal(false)
 
 			canDropRow := func() bool {
 				_, canEdit := fileOpsClient(s)
@@ -1996,7 +2105,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 					rowDragInvalid := tree.dragInvalidPaths[path]
 					fileManagerMu.Unlock()
 					st := clipStyle
-					if !deleted && rowDragInvalid {
+					if !deleted && (rowDragInvalid || dropInvalidSig.Get()) {
 						st = style.Of(st, style.Cursor(style.CursorNotAllowed))
 					}
 					return st
@@ -2006,6 +2115,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 				clip.OnDragOver(func(payload fileTreeDragPayload, over bool) {
 					if !over || !canDropRow() {
 						dropValidSig.Set(false)
+						dropInvalidSig.Set(false)
 						fileManagerMu.Lock()
 						if tree.dragHoverDir == path {
 							if tree.dragHoverCancel != nil {
@@ -2025,6 +2135,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 					}
 					if _, reason, valid, matched := fileTreeEvaluateDrop(s, threadID, payload, path); matched {
 						dropValidSig.Set(valid)
+						dropInvalidSig.Set(!valid && reason != "")
 						fileManagerMu.Lock()
 						changed := fileTreeUpdateDragInvalidPathsLocked(tree, !valid && reason != "", payload.Paths)
 						if valid && !openSet.PeekHas(path) {
@@ -2066,6 +2177,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 				})
 				clip.OnDrop(func(payload fileTreeDragPayload, _ ui.Point) {
 					dropValidSig.Set(false)
+					dropInvalidSig.Set(false)
 					fileManagerMu.Lock()
 					if tree.dragHoverCancel != nil {
 						tree.dragHoverCancel()
@@ -2117,7 +2229,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 								style.Align(style.Center),
 								style.Justify(style.Center),
 							)
-							if !deleted && rowDragInvalid {
+							if !deleted && (rowDragInvalid || dropInvalidSig.Get()) {
 								st = style.Of(st, style.Cursor(style.CursorNotAllowed))
 							} else if entry.IsDir && !dirLoading {
 								st = style.Of(st, style.Cursor(style.CursorPointer))
@@ -2197,7 +2309,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 								fileManagerMu.Lock()
 								rowDragInvalid := tree.dragInvalidPaths[path]
 								fileManagerMu.Unlock()
-								if rowDragInvalid {
+								if rowDragInvalid || dropInvalidSig.Get() {
 									return style.Cursor(style.CursorNotAllowed)
 								}
 								return style.Attr{}
@@ -2266,6 +2378,8 @@ func renderFileManagerTree(s *chatState, threadID string) {
 					bottomPad = fileTreeSelectionBottomPad
 				}
 				st := style.Of(
+					style.Overflow(style.Scroll),
+					style.MinHeight(0),
 					style.Grow(1),
 					style.Width(style.Fill),
 					style.Padding(Space2, Space2, bottomPad, Space2),
@@ -2278,6 +2392,9 @@ func renderFileManagerTree(s *chatState, threadID string) {
 					if rootDropValid.Get() {
 						st = style.Of(st, style.BorderColor(ThemeAccent()))
 						st = style.Of(st, style.Background(ThemeAccent().Alpha(OverlayFaint)))
+					}
+					if rootDropInvalid.Get() {
+						st = style.Of(st, style.Cursor(style.CursorNotAllowed))
 					}
 				}
 				return st
@@ -2298,7 +2415,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 			fileManagerMu.Unlock()
 			return fileTreeDragLabelFromRows(s, threadID, visible, rows)
 		})
-		applyQuietChosen(treeEl.ListElement)
+		applyQuietChosen(treeEl.ListElement, ThemeSelected())
 		treeEl.ContextMenu(fileManagerDirMenu(s))
 		treeEl.OnFocus(func(on bool) {
 			treeFocusedSig.Set(on)
@@ -2321,16 +2438,19 @@ func renderFileManagerTree(s *chatState, threadID string) {
 		treeEl.OnDragOver(func(payload fileTreeDragPayload, over bool) {
 			if onlyChanged || !over {
 				rootDropValid.Set(false)
+				rootDropInvalid.Set(false)
 				return
 			}
 			_, canEdit := fileOpsClient(s)
 			renaming := st.renameSignal().Peek().active
 			if renaming || !canEdit {
 				rootDropValid.Set(false)
+				rootDropInvalid.Set(false)
 				return
 			}
 			if _, reason, valid, matched := fileTreeEvaluateDrop(s, threadID, payload, ""); matched {
 				rootDropValid.Set(valid)
+				rootDropInvalid.Set(!valid && reason != "")
 				fileManagerMu.Lock()
 				changed := fileTreeUpdateDragInvalidPathsLocked(tree, !valid && reason != "", payload.Paths)
 				notify := fileTreePrepareNotifyLocked(tree)
@@ -2342,6 +2462,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 		})
 		treeEl.OnDrop(func(payload fileTreeDragPayload, _ ui.Point) {
 			rootDropValid.Set(false)
+			rootDropInvalid.Set(false)
 			fileManagerMu.Lock()
 			changed := fileTreeUpdateDragInvalidPathsLocked(tree, false, nil)
 			notify := fileTreePrepareNotifyLocked(tree)
@@ -2369,12 +2490,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 		if !onlyChanged {
 			// 箭头与键盘操作由 ui.Tree 内部直接修改 openSet，监听 Keys 变化即可接上懒加载与落盘。
 			prevOpen := fileTreeOpenSnapshot(tree)
-			firstOpenWatch := true
 			ui.WatchFunc(openSet.Keys, func(keys, _ []string) {
-				if firstOpenWatch {
-					firstOpenWatch = false
-					return
-				}
 				var opened []string
 				nextMap := make(map[string]struct{}, len(keys))
 				for _, k := range keys {
@@ -2435,7 +2551,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 			}
 		})
 
-		ui.Watch(tree.treeRev.Get, func(_, _ uint64) {
+		syncTreeEffects := func() {
 			fileManagerMu.Lock()
 			reveal := tree.revealPath
 			restoreAnc := tree.restoreAnchor
@@ -2477,7 +2593,13 @@ func renderFileManagerTree(s *chatState, threadID string) {
 			}
 			fileManagerMu.Unlock()
 
-			tree.focusPendingSig.Set(false)
+			if tree.focusPendingSig.Peek() {
+				if c != nil {
+					c.Post(func() { tree.focusPendingSig.Set(false) })
+				} else {
+					tree.focusPendingSig.Set(false)
+				}
+			}
 			if revealIdx >= 0 && activeTreeEl != nil && activeTreeEl.Valid() {
 				activeTreeEl.ScrollTo(revealIdx, 0)
 			}
@@ -2490,6 +2612,10 @@ func renderFileManagerTree(s *chatState, threadID string) {
 			if pendingOpen != "" {
 				s.openFileManagerFile(threadID, pendingOpen, true)
 			}
+		}
+		syncTreeEffects()
+		ui.Watch(tree.treeRev.Get, func(_, _ uint64) {
+			syncTreeEffects()
 		})
 
 		ui.OnCleanup(func() {
@@ -2500,10 +2626,11 @@ func renderFileManagerTree(s *chatState, threadID string) {
 			}
 			tree.dragHoverDir = ""
 			tree.dragHoverStarted = time.Time{}
-			if !onlyChanged && activeTreeEl != nil && activeTreeEl.Valid() {
+			if !onlyChanged && activeTreeEl != nil {
 				visible := fileTreeVisiblePathsLocked(tree)
 				if first, _ := activeTreeEl.Visible(); first >= 0 && first < len(visible) {
 					tree.anchor = visible[first]
+					tree.restoreAnchor = visible[first]
 				}
 			}
 			fileManagerMu.Unlock()

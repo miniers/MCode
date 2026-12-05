@@ -104,7 +104,6 @@ func TestSwarmReportDetailFold(t *testing.T) {
 	t.Cleanup(func() {
 		swarmFloatMu.Lock()
 		delete(swarmCapsuleOpen, key)
-		delete(swarmCapsuleDismissed, key)
 		delete(swarmReportDetailOpen, detailKey)
 		swarmFloatMu.Unlock()
 	})

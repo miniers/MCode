@@ -139,11 +139,9 @@ func renderAssistantMessage(s *chatState, m Message, liveID, lastLiveID string, 
 	}
 	m.Text = s.stripSwarmFenceCached(m)
 	ensureCodeBlockContainer(s)
-	isStreamingNow := liveID != "" && m.ID == liveID
-	// 读上一帧记下的完全显示状态：头部与操作栏跟正文同帧渲染，晚一帧补上可以接受。
-	revealed := s.assistantRevealed(m.ID)
-	// 流式中先不播；IsFinal 一置位就算完成态，即便 liveID 还没切走也补播一次。
-	enter := s.beginMessageEnter(m, isStreamingNow && !m.IsFinal, c.Now())
+	isStreamingNow := liveID != "" && m.ID == liveID && !m.IsFinal
+	// 正文已经可见时，补上头部不得重新播放整行入场。
+	enter := s.beginMessageEnter(m, isStreamingNow, c.Now()) && m.ID != lastLiveID
 
 	var enterAnim *ui.Animated
 	if enter && !reduceMotionPeek() {
@@ -162,7 +160,7 @@ func renderAssistantMessage(s *chatState, m Message, liveID, lastLiveID string, 
 
 	col.Children(func() {
 		// 最终回复上方的元信息行：模型图标、模型名、耗时与时间戳
-		renderAssistantHeader(s, m, revealed)
+		renderAssistantHeader(s, m)
 
 		contentRevealed := renderAssistantContentWithMentions(s, m, isStreamingNow, lastLiveID)
 		// 本会话里流式输出过的消息先记下「以流式状态渲染过」，正文显示完才露出时间与操作栏。
@@ -321,8 +319,8 @@ func assistantMetaSource(s *chatState, m Message) (provider, model string, at ti
 
 // renderAssistantHeader 渲染助手最终回复上方的供应商图标与时间戳：正文完全显示后才出现，
 // 不在打字动画进行中途弹出来。
-func renderAssistantHeader(s *chatState, m Message, revealed bool) {
-	if !m.IsFinal || !revealed {
+func renderAssistantHeader(s *chatState, m Message) {
+	if !m.IsFinal {
 		return
 	}
 	provider, _, at := assistantMetaSource(s, m)
@@ -331,13 +329,18 @@ func renderAssistantHeader(s *chatState, m Message, revealed bool) {
 	if provider == "" && meta == "" {
 		return
 	}
-	ui.Row().Key("msg-meta-"+m.ID).Style(style.Gap(Space2), style.Align(style.Center), style.Margin(0, 0, 2, 0)).Children(func() {
-		if provider != "" {
-			renderProviderIcon(provider, 11)
-		}
-		if meta != "" {
-			ui.Text(meta).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
-		}
+	ui.Show(func() bool {
+		_ = s.timelineSignal().Get()
+		return s.assistantRevealed(m.ID)
+	}, func() {
+		ui.Row().Key("msg-meta-"+m.ID).Style(style.Gap(Space2), style.Align(style.Center), style.Margin(0, 0, 2, 0)).Children(func() {
+			if provider != "" {
+				renderProviderIcon(provider, 11)
+			}
+			if meta != "" {
+				ui.Text(meta).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+			}
+		})
 	})
 }
 

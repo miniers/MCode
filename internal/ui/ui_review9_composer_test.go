@@ -160,6 +160,34 @@ func TestUIReview9ModelPickerResetOnSwitch(t *testing.T) {
 	}
 }
 
+func TestUIReview9QueueToggleRetainsTab(t *testing.T) {
+	setAppReduceMotion(t, true)
+	testenv.TempHome(t)
+	s := newChatState(NewFakeClient())
+	t.Cleanup(s.close)
+	s.selectedThreadID = "t1"
+	s.threads = []Thread{{ID: "t1"}}
+	s.queue["t1"] = []QueuedFollowUp{{ID: "q1", Text: "第一条排队消息"}, {ID: "q2", Text: "第二条排队消息"}}
+
+	tt := ui.NewTester(func() { renderComposer(s) }, 900, 500)
+	tabID := func() uint64 {
+		for _, node := range tt.Access().Nodes {
+			if node.Label == "排队 2" {
+				return node.ID
+			}
+		}
+		t.Fatal("未找到排队标签")
+		return 0
+	}
+	before := tabID()
+	if err := tt.Click("排队 2"); err != nil {
+		t.Fatal(err)
+	}
+	if tabID() != before || !hasText(tt, "第二条排队消息") {
+		t.Fatal("展开时应保留排队标签并显示第二条消息")
+	}
+}
+
 func TestUIReview9PlanPillCached(t *testing.T) {
 	testenv.TempHome(t)
 	s := newChatState(NewFakeClient())
@@ -167,20 +195,24 @@ func TestUIReview9PlanPillCached(t *testing.T) {
 
 	s.selectedThreadID = "t1"
 	s.threads = []Thread{{ID: "t1", IsRunning: true}}
-	s.messages = []Message{{
+	plan := Message{
 		ID:        "m1",
 		Role:      "tool",
 		ToolName:  "todo_write",
 		ToolInput: `{"todos":[{"content":"第一项","status":"in_progress"},{"content":"第二项","status":"pending"}]}`,
-	}}
-	s.messagesRev = 1
+	}
+	setTestThreadMessages(s, []Message{plan})
 
 	tt := ui.NewTester(func() {
 		renderComposer(s)
 	}, 900, 500)
 	tt.Frame()
+	if !hasText(tt, "第一项") || !hasText(tt, "0/2") {
+		t.Fatalf("初始待办胶囊文案错误: %v", tt.Texts())
+	}
 
 	before := planPillBuilds.Load()
+	s.publishTimeline()
 	for i := 0; i < 5; i++ {
 		tt.Frame()
 	}
@@ -188,10 +220,8 @@ func TestUIReview9PlanPillCached(t *testing.T) {
 		t.Fatalf("messagesRev 未变化时构建计数不应增长: before=%d, got=%d", before, got)
 	}
 
-	s.mu.Lock()
-	s.messages[0].ToolInput = `{"todos":[{"content":"第一项","status":"completed"},{"content":"第二项","status":"in_progress"}]}`
-	s.messagesRev++
-	s.mu.Unlock()
+	plan.ToolInput = `{"todos":[{"content":"第一项","status":"completed"},{"content":"第二项","status":"in_progress"}]}`
+	setTestThreadMessages(s, []Message{plan})
 	tt.Frame()
 
 	afterMsg := planPillBuilds.Load()

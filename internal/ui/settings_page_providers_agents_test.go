@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"mcode/internal/locale"
 	"mcode/internal/providers/agy/accounts"
 	"mcode/internal/testenv"
 )
@@ -589,10 +590,8 @@ func TestProviders_AnthropicAPIKeyOnly(t *testing.T) {
 		t.Fatalf("anthropic 面板应只有 API Key 行：%v", panel.Texts())
 	}
 
-	st.mu.Lock()
-	st.presets.apiKeyDraft = "sk-ant-ui"
-	st.mu.Unlock()
-	panel.Frame()
+	clickWhenSettled(t, panel, locale.T("setCoreEditLabel", "title", locale.T("setExtPresetAPIKey")))
+	panel.Type("sk-ant-ui")
 	clickWhenSettled(t, panel, "保存")
 	waitFor(t, panel, func() bool {
 		fake.mu.Lock()
@@ -834,12 +833,9 @@ func TestProviders_CheckUpdateNotImplemented(t *testing.T) {
 	fake := NewFakeClient()
 	fake.checkProviderUpdateErr = ErrNotImplemented
 
-	tt, st := openProvidersPageTest(t, fake)
-
-	clickProviderDetailTabForTest(t, tt, "codex", "")
-	// 检查更新行在命令行节。
-	selectProviderSheetSectionForTest(t, tt, st, "sec-provider-cli")
-	waitFor(t, tt, func() bool { return hasText(tt, "检查更新") })
+	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
+	openProviderSheet(st, "cli", "codex")
+	tt := ui.NewTester(func() { renderActiveSettingsTreeSheet(st) }, 1200, 2400)
 
 	// 点击“检查更新”
 	clickWhenSettled(t, tt, "检查更新")
@@ -1668,15 +1664,11 @@ func TestSettingsPageProviders_AgentMagpieSettingsLink(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(&routeTestClient{FakeClient: fake}))
 	lib := &modelsLibraryView{providers: []ProviderInfo{{ID: "claude", Name: "Claude", Models: []ModelInfo{{ID: "claude-test", Name: "Claude 测试模型"}}}}}
 	id := "claude"
-	panel := ui.NewTester(func() {
-		for _, def := range cliProviderSheetSections(st, id, lib) {
-			def.Render(st)
-		}
-	}, 1000, 4000)
+	panel := ui.NewTester(func() { renderCLIProviderSheetSections(st, id, lib) }, 1000, 4000)
 	waitMagpie(t, panel, func() bool {
 		connected, known := magpieConnected(st)
 		value, routeKnown := magpieAgentRouteValue(st, "claude")
-		return known && connected && routeKnown && value == "直连"
+		return known && connected && routeKnown && value == "直连" && hasText(panel, "直连")
 	})
 	panel.Frame()
 	if !hasText(panel, "Magpie 接入") || !hasText(panel, "直连") || !hasText(panel, "Claude 测试模型") {
@@ -1714,7 +1706,7 @@ func TestSettingsPageProviders_CodexMagpieSettingsRow(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(fake))
 	openProviderSheet(st, "cli", "codex")
 	panel := ui.NewTester(func() { renderCLIProviderSheetSections(st, "codex", nil) }, 1000, 4000)
-	waitFor(t, panel, func() bool { value, known := magpieAgentRouteValue(st, "codex"); return known && value == "直连" })
+	waitFor(t, panel, func() bool { return hasText(panel, "Magpie 接入") && hasText(panel, "直连") })
 	if !hasText(panel, "Magpie 接入") || !hasText(panel, "直连") || hasText(panel, "全局") || hasText(panel, "仅 mcode") {
 		t.Fatalf("Codex 模型节应显示只读 Magpie 接入行：%v", panel.Texts())
 	}

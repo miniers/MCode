@@ -63,7 +63,7 @@ func startGitInit(s *chatState, threadID string) {
 	chatHeaderMu.Unlock()
 	publishHeaderGit(s)
 	publishHeaderMenus(s)
-	s.invalidate()
+	invalidateGitPaneState(s)
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -72,6 +72,7 @@ func startGitInit(s *chatState, threadID string) {
 		chatHeaderMu.Lock()
 		delete(hs.initBusy, threadID)
 		chatHeaderMu.Unlock()
+		invalidateGitPaneState(s)
 		if err != nil {
 			publishHeaderGit(s)
 			s.setToast(locale.T("gitInitFailed", "err", err.Error()))

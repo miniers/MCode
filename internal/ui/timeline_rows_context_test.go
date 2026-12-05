@@ -23,8 +23,8 @@ func TestUIReview3FlashTimelineRowReduceMotion(t *testing.T) {
 
 	view := func() {
 		s.bindUIContext(ui.Current())
-		row := ui.Row().Key("timeline-row-"+item.id).Style(style.Width(120), style.Height(40))
-		flashTimelineRow(s, item, row)
+		base := style.Of(style.Width(120), style.Height(40))
+		ui.Row().Key("timeline-row-" + item.id).Style(style.Dynamic(flashTimelineRowStyle(s, item, base)))
 	}
 	expectedView := func() {
 		ui.Row().Key("timeline-row-"+item.id).
@@ -39,7 +39,7 @@ func TestUIReview3FlashTimelineRowReduceMotion(t *testing.T) {
 	s.flashMessageID = "m1"
 	s.flashSeq = 1
 	s.mu.Unlock()
-	s.invalidate()
+	s.publishTimeline()
 
 	tester.Frame()
 	if tester.FrameRequested() {

@@ -569,6 +569,7 @@ func TestAutomationCardStatusCompleted(t *testing.T) {
 
 // U-012：表单能保存「最多运行次数」和「错过时补跑」，保存后草稿同步。
 func TestAutomationWorkspace_MaxRunsAndCatchUp(t *testing.T) {
+	setAppReduceMotion(t, true)
 	fake := NewFakeClient()
 	auto := testAutomation("auto-1", "p1")
 	auto.MaxRuns = 3
@@ -581,13 +582,14 @@ func TestAutomationWorkspace_MaxRunsAndCatchUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	openAutomationEditor(t, tt)
+	tt.Resize(1320, 1100)
 
 	if err := tt.Click("automation-max-runs-input"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Command("selectAll")
 	tt.Type("5")
-	if err := tt.Click("automation-catch-up-check"); err != nil {
+	if err := tt.Click("错过后补跑一次"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, tt, func() bool {

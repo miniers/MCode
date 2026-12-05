@@ -676,8 +676,12 @@ func (s *chatState) scheduleLastBulkExpiry() {
 			s.lastBulk = nil
 		}
 		s.mu.Unlock()
-		s.publishLastBulk()
-		s.invalidate()
+		if c := s.uiContext(); c != nil {
+			c.Post(func() {
+				s.publishLastBulk()
+				s.invalidate()
+			})
+		}
 	})
 }
 

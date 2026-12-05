@@ -70,11 +70,7 @@ func seedArchiveState(t *testing.T, threads []Thread, projects map[string]string
 func archivePageTester(st *SettingsState) *ui.Tester {
 	return ui.NewTester(func() {
 		renderPageConversation(st)
-		if id, _ := settingsTreeSheetState(st); id != "" {
-			if sheet, ok := settingsTreeSheetOf(id); ok {
-				renderSettingsTreeSheet(st, sheet)
-			}
-		}
+		renderActiveSettingsTreeSheet(st)
 	}, 1000, 4000)
 }
 
@@ -161,6 +157,7 @@ func TestArchiveSearchFiltersByTitle(t *testing.T) {
 	globalArchiveState.mu.Lock()
 	globalArchiveState.query = "fix login"
 	globalArchiveState.mu.Unlock()
+	st.invalidate()
 	tt.Frame()
 	if !hasText(tt, "Fix Login Bug") {
 		t.Fatalf("搜索应不区分大小写，texts: %v", tt.Texts())
@@ -173,6 +170,7 @@ func TestArchiveSearchFiltersByTitle(t *testing.T) {
 	globalArchiveState.mu.Lock()
 	globalArchiveState.query = "项目甲"
 	globalArchiveState.mu.Unlock()
+	st.invalidate()
 	tt.Frame()
 	if !hasText(tt, "Fix Login Bug") {
 		t.Fatal("搜索词命中项目名时该项目的会话应保留")
@@ -182,6 +180,7 @@ func TestArchiveSearchFiltersByTitle(t *testing.T) {
 	globalArchiveState.mu.Lock()
 	globalArchiveState.query = "不存在的关键字"
 	globalArchiveState.mu.Unlock()
+	st.invalidate()
 	tt.Frame()
 	if _, ok := tt.Find("row-archive-no-match"); !ok {
 		t.Fatalf("搜索无匹配时应显示提示行，texts: %v", tt.Texts())

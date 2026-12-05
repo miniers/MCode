@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unicode/utf8"
 
@@ -1745,6 +1746,35 @@ func TestCopyFeedbackActive(t *testing.T) {
 	}
 }
 
+func TestCopyFeedbackTimerSkipsPublishWithoutUIContext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newChatState(NewFakeClient())
+		defer s.close()
+
+		sig := s.timelineSignal()
+		before := sig.Peek().rev
+		key := t.Name()
+		markCopyFeedback(s, key)
+		published := sig.Peek().rev
+		if published == before {
+			t.Fatal("复制时未发布时间线信号")
+		}
+
+		time.Sleep(copyFeedbackDuration + time.Nanosecond)
+		synctest.Wait()
+
+		copyFeedbackMu.Lock()
+		_, exists := copyFeedbackAt[key]
+		copyFeedbackMu.Unlock()
+		if exists {
+			t.Fatal("定时器未清理过期的复制反馈")
+		}
+		if got := sig.Peek().rev; got != published {
+			t.Errorf("定时器在无界面上下文时发布时间线信号，版本从 %d 变为 %d", published, got)
+		}
+	})
+}
+
 // TestClassifyNotice 验证系统通知的类型判定（错误 / 警告 / 工作树 / 模型 / 压缩 / 普通信息）。
 func TestClassifyNotice(t *testing.T) {
 	cases := []struct {
@@ -3185,7 +3215,7 @@ func TestAssistantHeaderOmitsModelName(t *testing.T) {
 	s.selectedThreadID = "thread"
 	s.threads = []Thread{{ID: "thread", Provider: "openai", Model: "unique-model-name"}}
 	s.messages = []Message{m}
-	tt := ui.NewTester(func() { renderAssistantHeader(s, m, true) }, 800, 600)
+	tt := ui.NewTester(func() { renderAssistantHeader(s, m) }, 800, 600)
 	if hasText(tt, "unique-model-name") {
 		t.Fatal("助手元信息行不应显示模型名")
 	}
@@ -3291,7 +3321,7 @@ func TestAssistantRevealGate(t *testing.T) {
 		t.Fatalf("正文未完全显示时不应显示操作栏")
 	}
 	tt := ui.NewTester(func() {
-		renderAssistantHeader(s, m, s.assistantRevealed(m.ID))
+		renderAssistantHeader(s, m)
 	}, 800, 600)
 	if hasText(tt, "03:04") {
 		t.Fatalf("正文未完全显示时不应显示时间: %q", tt.Texts())

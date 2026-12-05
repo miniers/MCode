@@ -100,6 +100,8 @@ func openWideFileTreeForSelectionTest(t *testing.T, client Client) (*chatState, 
 	fileManagerMu.Lock()
 	st.treeNavOpen = true
 	fileManagerMu.Unlock()
+	publishInspectorTabs(s)
+	fileManagerTabsChanged(s)
 	s.invalidate()
 	tt.Advance(DurSheet + 50*time.Millisecond)
 	return s, tt

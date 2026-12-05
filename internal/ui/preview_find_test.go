@@ -265,6 +265,7 @@ func TestPreviewFindButtonVisibilityAndCounter(t *testing.T) {
 	tab.url = "https://example.test/fail"
 	tab.webFailed = true
 	previewMu.Unlock()
+	s.previewInvalidate()
 	tt.Frame()
 	if _, ok := tt.Find("页内查找"); ok {
 		t.Fatal("WebView 创建失败时不应显示查找按钮")
@@ -276,6 +277,7 @@ func TestPreviewFindButtonVisibilityAndCounter(t *testing.T) {
 	previewNextPageID++
 	tab.page, tab.pageID = page, previewNextPageID
 	previewMu.Unlock()
+	s.previewInvalidate()
 	tt.Frame()
 	if _, ok := tt.Find("页内查找"); !ok {
 		t.Fatal("存在页面内容且未失败时应显示查找按钮")

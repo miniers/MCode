@@ -492,42 +492,33 @@ func turnWorkFooterText(s *chatState, turnIndex int, usage TokenUsage, task task
 	return appendTurnEndClock(text, end)
 }
 
-// renderToolBeatItem 渲染工具组内的一个节拍：上方是思考叙事（这节拍没有前置思考时省略），
-// 下方胶囊竖排，一行一个，点开后详情紧跟在该胶囊下方。
-// 整段没有竖线、圆点或图标，只剩“叙事 + 动作胶囊”。
-// 刚点开工具组的入场窗口内，用 AnimateTo 从 0 展开高度并渐显，避免 List 顶层及回合头内瞬间满高导致遮挡或闪现。
+func toolBeatEnters(s *chatState, item timelineItem) bool {
+	if s == nil || item.groupID == "" || reduceMotionPeek() {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if item.groupID != s.toolGroupEnterID || time.Since(s.toolGroupEnterAt) >= toolGroupEnterWindow {
+		return false
+	}
+	if _, mounted := s.toolGroupEnterMounted[item.id]; mounted {
+		return false
+	}
+	if s.toolGroupEnterMounted == nil {
+		s.toolGroupEnterMounted = make(map[string]struct{})
+	}
+	s.toolGroupEnterMounted[item.id] = struct{}{}
+	return true
+}
+
+// renderToolBeatItem 渲染节拍中的思考文字、工具胶囊与详情。
 func renderToolBeatItem(s *chatState, item timelineItem, liveID string) ui.Element {
 	beatTools := item.beatTools
-	enterAnim := false
-	_ = s.toolGroupEnterMounted // keep field semantics
-	if s != nil {
-		s.mu.Lock()
-		if item.groupID != "" && item.groupID == s.toolGroupEnterID &&
-			!s.toolGroupEnterAt.IsZero() && time.Since(s.toolGroupEnterAt) < toolGroupEnterWindow {
-			enterAnim = true
-			if s.toolGroupEnterMounted == nil {
-				s.toolGroupEnterMounted = make(map[string]struct{})
-			}
-			s.toolGroupEnterMounted[item.id] = struct{}{}
-		} else if s.toolGroupEnterID != "" && (s.toolGroupEnterAt.IsZero() || time.Since(s.toolGroupEnterAt) >= toolGroupEnterWindow) {
-			s.toolGroupEnterID = ""
-			s.toolGroupEnterAt = time.Time{}
-			s.toolGroupEnterMounted = nil
-		}
-		s.mu.Unlock()
-	}
-
 	clipStyle := style.Of(
 		style.Width(style.Fill),
 		style.MaxWidth(timelineContentMaxWidth(s)),
 		style.NoShrink(true),
 	)
-	if enterAnim && !reduceMotionPeek() {
-		clipStyle = style.Of(clipStyle, motionTransition(ui.Transition{
-			Animation: ui.Animation{Duration: animateDuration(motionUnfold), Ease: motionEaseStandard},
-			Opacity:   true,
-		}, style.Of(style.Collapse(true), style.Opacity(0)), style.Attr{}))
-	}
 	clip := ui.Column().Key("tool-beat-" + item.id).Style(clipStyle)
 	clip.Children(func() {
 		inner := ui.Column().Key("tool-beat-body-"+item.id).

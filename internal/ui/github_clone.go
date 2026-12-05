@@ -456,13 +456,16 @@ func renderGitHubClonePanel(s *chatState) {
 	}
 	openSig := ui.NewSignal(cs.open)
 	searchSig := ui.NewSignal(cs.search)
-	ui.Watch(func() bool {
-		gitHubCloneTrack(s)
+	type cloneRevision struct {
+		tid string
+		rev uint64
+	}
+	ui.Watch(func() cloneRevision {
+		return cloneRevision{s.selectionSignal().Get(), gitPaneAreaSignal(s, "clone").Get()}
+	}, func(_, _ cloneRevision) {
 		drainGitHubCloneResults(s, cs)
-		return cs.open
-	}, func(open, _ bool) {
-		openSig.Set(open)
-		if open && searchSig.Peek() != cs.search {
+		openSig.Set(cs.open)
+		if cs.open && searchSig.Peek() != cs.search {
 			searchSig.Set(cs.search)
 		}
 	})

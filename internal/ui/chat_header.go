@@ -91,6 +91,7 @@ type chatHeaderState struct {
 	branchConfirmPub snapPub[uint64]
 	editPub          snapPub[uint64]
 	menuPub          snapPub[uint64]
+	openInAppsPub    snapPub[uint64]
 	scriptsPub       snapPub[uint64]
 	parentPub        snapPub[uint64]
 	memoryBadgePub   snapPub[uint64]
@@ -248,6 +249,16 @@ func publishHeaderEdit(s *chatState) {
 func publishHeaderMenus(s *chatState) {
 	if hs := existingChatHeaderState(s); hs != nil {
 		bumpHeaderUint64(s, &chatHeaderMu, &hs.menuPub)
+	}
+}
+
+func (hs *chatHeaderState) openInAppsSignal() *ui.Signal[uint64] {
+	return headerUint64Signal(&chatHeaderMu, &hs.openInAppsPub)
+}
+
+func publishOpenInApps(s *chatState) {
+	if hs := existingChatHeaderState(s); hs != nil {
+		bumpHeaderUint64(s, &chatHeaderMu, &hs.openInAppsPub)
 	}
 }
 
@@ -509,7 +520,7 @@ func renderChatHeaderTitleReactive(s *chatState, threadMemo *ui.Memo[headerThrea
 			Placeholder(locale.T("cmpHeaderChatTitlePlaceholder")).
 			OnTextKey(func(k ui.TextKey) bool {
 				if s != nil && s.isComposing {
-					return false
+					return k.Key == ui.KeyEnter || k.Key == ui.KeyEscape
 				}
 				if k.Key == ui.KeyEnter && k.Mods == 0 {
 					chatHeaderMu.Lock()
@@ -1861,6 +1872,8 @@ func gitChangeBadgeVisible(s *chatState) bool {
 	if cs == nil {
 		return true
 	}
+	cs.cfgMu.Lock()
+	defer cs.cfgMu.Unlock()
 	return cs.cfg.SourceControl.ShowChangeBadgeEnabled()
 }
 
@@ -2360,7 +2373,7 @@ func (s *chatState) requestPushPRConfirm() {
 	hs.pushConfirm = true
 	chatHeaderMu.Unlock()
 	publishHeaderGit(s)
-	s.invalidate()
+	invalidateGitPaneArea(s, "pane")
 }
 
 // cancelPushPRConfirm 退出「推送并建 PR/MR」的二次确认态，不触发推送。
@@ -2370,10 +2383,14 @@ func (s *chatState) cancelPushPRConfirm() {
 	}
 	hs := getChatHeaderState(s)
 	chatHeaderMu.Lock()
+	if !hs.pushConfirm {
+		chatHeaderMu.Unlock()
+		return
+	}
 	hs.pushConfirm = false
 	chatHeaderMu.Unlock()
 	publishHeaderGit(s)
-	s.invalidate()
+	invalidateGitPaneArea(s, "pane")
 }
 
 // triggerManualPushPR 异步触发当前分支的推送与 PR/MR 创建；执行中置 pushBusy 防止重复点击。
@@ -2390,7 +2407,7 @@ func (s *chatState) triggerManualPushPR(leadThreadID string) {
 	hs.pushBusy = true
 	chatHeaderMu.Unlock()
 	publishHeaderGit(s)
-	s.invalidate()
+	invalidateGitPaneArea(s, "pane")
 
 	go func() {
 		err := s.client.TriggerAutoMerge(context.Background(), leadThreadID)
@@ -2399,6 +2416,7 @@ func (s *chatState) triggerManualPushPR(leadThreadID string) {
 		hs.pushConfirm = false
 		chatHeaderMu.Unlock()
 		publishHeaderGit(s)
+		invalidateGitPaneArea(s, "pane")
 		if err != nil {
 			s.setToast(locale.T("cmpHeaderPushPRFailed", "err", err.Error()))
 			s.invalidate()
@@ -2557,7 +2575,7 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 	collapseLeftFn := func() bool { return collapseLevelMemo.Get() >= 2 }
 
 	slot := getSidePaneHeaderSlot()
-	floatingRight := slot != nil && slot.active
+	floatingRight := func() bool { return slot != nil && titleBarInsetsFor(c).Trailing > 0 }
 
 	header := ui.Row().Key("chat-header").DragWindow().Style(style.Dynamic(func() style.Attr {
 		tid := curThreadID()
@@ -2573,7 +2591,7 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 		}
 		collapsed := collapsedFn()
 		rightInset := chatHeaderBaseInset
-		if floatingRight {
+		if floatingRight() {
 			effectiveRightSpace := slot.rightColumnWidth.Get()
 			if stewardSelected(s, tid) {
 				_ = hs.stewardSignal().Get()
@@ -2810,11 +2828,19 @@ func renderChatHeader(s *chatState, selectedID string, _ ThreadUsage, sidebarSli
 				})
 			})
 		}
-		if floatingRight {
-			slot.renderTopRight = renderRight
-		} else {
-			renderRight()
+		if slot != nil {
+			actions := &sidePaneHeaderActions{render: renderRight}
+			slot.currentActions = actions
+			publish := func() { slot.actions.Set(slot.currentActions) }
+			c.Post(publish)
+			ui.OnCleanup(func() {
+				if slot.currentActions == actions {
+					slot.currentActions = nil
+					c.Post(publish)
+				}
+			})
 		}
+		ui.Show(func() bool { return !floatingRight() }, renderRight)
 	})
 	branchConfirmMemo := ui.NewMemo(func() headerBranchConfirmKey {
 		tid := curThreadID()

@@ -42,7 +42,7 @@ func renderModelPickerAddButton(st *SettingsState, ps *modelsPageState, popoverK
 		} else {
 			ps.openPopoverKey = popoverKey
 		}
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	})
 	btn.Children(func() {
 		ui.Row().Key(popoverKey+"-button-inner").
@@ -63,30 +63,43 @@ type modelPickerCustom struct {
 	Add       func(id string)                         // 点击后的写入动作
 }
 
-// renderModelPickerPopover 渲染通用模型选择浮层：搜索、分段、按系列分组、勾选切换。
-func renderModelPickerPopover(st *SettingsState, ps *modelsPageState, popoverKey string, anchor ui.Element, items []modelPickerItem, emptyHint string, onToggle func(item modelPickerItem, checked bool), custom modelPickerCustom) {
-	renderModelPickerPopoverWithNotice(st, ps, popoverKey, anchor, items, emptyHint, "", onToggle, custom)
+type modelPickerPopoverData struct {
+	items    []modelPickerItem
+	notice   string
+	onToggle func(item modelPickerItem, checked bool)
 }
 
-// renderModelPickerPopoverWithNotice 与 renderModelPickerPopover 相同，额外在列表上方
-// 显示一条提示（例如模型数量已达上限）。
-func renderModelPickerPopoverWithNotice(st *SettingsState, ps *modelsPageState, popoverKey string, anchor ui.Element, items []modelPickerItem, emptyHint, notice string, onToggle func(item modelPickerItem, checked bool), custom modelPickerCustom) {
+// renderModelPickerPopover 保留已挂载的浮层与搜索框，只在目录或搜索词变化时更新列表。
+func renderModelPickerPopover(st *SettingsState, ps *modelsPageState, popoverKey string, anchor ui.Element, data func() modelPickerPopoverData, emptyHint string, custom modelPickerCustom) {
 	c := ui.Current()
 	open := ui.NewSignal(ps.openPopoverKey == popoverKey)
+	ui.Watch(func() bool {
+		st.domainSignal(settingsDomainProviders).Get()
+		return ps.openPopoverKey == popoverKey
+	}, func(wantOpen, _ bool) {
+		open.Set(wantOpen)
+	})
+	// 目录的加载与操作结果留在宿主窗口，独立浮窗只订阅快照。
+	latest := ui.NewSignalFunc(modelPickerPopoverData{}, nil)
+	ui.WatchFunc(data, func(cur, _ modelPickerPopoverData) {
+		latest.Set(cur)
+	}, nil)
 	key := "popover-" + popoverKey
 	native := flyoutHostWindow(c) != nil
 	background := ThemeSurfacePopover()
 	appFlyoutPopover(key, anchor, open, func() {
 		if ps.openPopoverKey == popoverKey {
 			ps.openPopoverKey = ""
+			st.publish(settingsDomainProviders)
 		}
-	}, appFlyoutProps{Width: 420, Background: &background}, func() {
+	}, appFlyoutProps{Width: 420, Background: &background, DisableScroll: true}, func() {
 		query := ps.providerSearchInput(popoverKey)
-		card := ui.Column().Key("model-picker-"+popoverKey).Style(s.Width(420), s.Padding(Space3), s.Gap(Space3))
+		notice := ui.NewMemo(func() string { return latest.Get().notice })
+		card := ui.Column().Key("model-picker-" + popoverKey)
 		if !native {
 			card = popoverCard(card)
 		}
-		card.
+		card.Style(s.Width(420), s.Padding(Space3), s.Gap(Space3)).
 			Children(func() {
 				ui.Row().Key("model-picker-search-" + popoverKey).
 					Style(s.Width(s.Fill)).
@@ -116,19 +129,20 @@ func renderModelPickerPopoverWithNotice(st *SettingsState, ps *modelsPageState, 
 						}
 					})
 				}
-				if notice != "" {
+				ui.Show(func() bool { return notice.Get() != "" }, func() {
 					ui.Text(notice).
 						Style(s.Dynamic(func() s.Attr {
 							return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Padding(0, Space1))
 						}))
-				}
+				})
 				ui.ScrollView().Key(popoverKey+"-scroll").
 					Label(popoverKey+"-scroll").
 					Style(s.Width(s.Fill), s.MaxHeight(360)).
 					Children(func() {
 						ui.Column().Key(popoverKey + "-list").Style(s.Width(s.Fill)).Children(func() {
 							ui.Dynamic(func() {
-								renderModelPickerSections(st, ps, popoverKey, items, strings.TrimSpace(query.Get()), emptyHint, onToggle)
+								cur := latest.Get()
+								renderModelPickerSections(st, ps, popoverKey, cur.items, strings.TrimSpace(query.Get()), emptyHint, cur.onToggle)
 							})
 						})
 					})
@@ -364,7 +378,7 @@ func renderModelPickerRow(st *SettingsState, ps *modelsPageState, popoverKey str
 		if ps.openPopoverKey == "" {
 			ps.openPopoverKey = popoverKey
 		}
-		st.invalidate()
+		st.publish(settingsDomainProviders)
 	})
 	ui.Row().Key("row-"+item.Key).
 		Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space2), s.Padding(Space0, Space1)).

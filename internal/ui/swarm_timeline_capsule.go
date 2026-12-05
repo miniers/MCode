@@ -69,12 +69,9 @@ const swarmCapsulePopoverWidth float32 = 460
 
 // 胶囊浮窗的开合状态，均由 swarmFloatMu 保护（与浮窗状态同一把锁）：
 //   - swarmCapsuleOpen 键为 leadID + "|" + bee 标识，值为浮窗是否展开；
-//   - swarmCapsuleDismissed 记录上一帧浮窗是否被点外部或 Esc 关闭，
-//     避免同一轮里胶囊按钮的 Clicked 又把刚关掉的浮窗打开；
 //   - swarmCapsuleDiscardBee 记录待二次确认放弃改动的 bee ThreadID。
 var (
 	swarmCapsuleOpen       = make(map[string]bool)
-	swarmCapsuleDismissed  = make(map[string]bool)
 	swarmCapsuleDiscardBee = make(map[string]string)
 )
 
@@ -590,12 +587,7 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 		TierColor:    swarmTierColor(h.Tier),
 		TierReadOnly: h.ReadOnly,
 		Elapsed:      swarmCapsuleElapsed(h),
-	}, openSig, func() {
-		swarmFloatMu.Lock()
-		swarmCapsuleOpen[key] = false
-		swarmCapsuleDismissed[key] = true
-		swarmFloatMu.Unlock()
-	}, func() {
+	}, openSig, nil, func() {
 		bodyKey := "swarm-capsule-popover-body-" + key
 		renderSwarmReportPopoverLayout(bodyKey, bodyKey+"-scroll", func() {
 			renderSwarmCapsuleHeader(s, h, key)

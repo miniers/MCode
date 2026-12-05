@@ -32,6 +32,23 @@ func afterNextSecondWith(c *ui.Context) {
 	c.After(time.Second-time.Duration(c.Now().UnixNano()%int64(time.Second)), func() {})
 }
 
+// timelineSecond supplies a reactive clock aligned to whole seconds.
+func timelineSecond(c *ui.Context) *ui.Signal[time.Time] {
+	now := ui.NewSignal(c.Now())
+	var cancel func()
+	var schedule func()
+	schedule = func() {
+		at := c.Now()
+		cancel = c.After(time.Second-time.Duration(at.UnixNano()%int64(time.Second)), func() {
+			schedule()
+			now.Set(c.Now())
+		})
+	}
+	schedule()
+	ui.OnCleanup(func() { cancel() })
+	return now
+}
+
 // toolBackgroundRunDuration 计算后台任务从创建到现在的运行时长，并按秒请求下一帧，
 // 让时长像运行中的命令一样每秒刷新；时间戳缺失或解析失败时 ok 为 false。
 func toolBackgroundRunDuration(m Message) (string, bool) {

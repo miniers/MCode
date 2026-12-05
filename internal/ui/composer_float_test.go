@@ -145,7 +145,8 @@ func TestComposerDockNoOpaqueMask(t *testing.T) {
 		state.mu.Lock()
 		dockH := state.chatBottomDockH
 		state.mu.Unlock()
-		return dockH > 0 && state.chatList.AtEnd() && hasText(tt, "消息-79")
+		_, hasLast := tt.Find(msgs[len(msgs)-1].Text)
+		return dockH > 0 && state.chatList.AtEnd() && hasLast
 	})
 
 	tt.Advance(3 * time.Second)
@@ -158,8 +159,8 @@ func TestComposerDockNoOpaqueMask(t *testing.T) {
 		t.Fatalf("时间线几何矩形未就绪: %+v", timelineRect)
 	}
 
-	// 向上滚动离开底部，使时间线内容穿过悬浮区下方。
-	tt.Scroll(ui.Point{X: timelineRect.X + timelineRect.W/2, Y: timelineRect.Y + timelineRect.H/2}, 0, -500)
+	// 从末尾向上滚动，使时间线内容进入底部留白并经过悬浮区。
+	tt.Scroll(timelineRect.Center(), 0, -500)
 	tt.Advance(500 * time.Millisecond)
 	tt.Frame()
 	if state.chatList.AtEnd() {
@@ -171,14 +172,15 @@ func TestComposerDockNoOpaqueMask(t *testing.T) {
 		t.Fatalf("找不到消息输入框")
 	}
 
-	// (b) 至少有一个时间线行的纵向范围与 composer-card 的纵向范围相交，且优先选取在卡片左侧有足够交叠的一行。
+	// (b) 找到与卡片同高、且在卡片左侧外有正文可取样的时间线行。
 	var bestHit ui.Rect
 	var bestOverlap float32
 	for _, m := range msgs {
 		r, ok := tt.Find(m.Text)
-		if !ok {
+		if !ok || int(r.X) >= int(composerRect.X)-32 {
 			continue
 		}
+		r = r.Intersect(timelineRect)
 		overlap := min(r.Y+r.H, composerRect.Y+composerRect.H) - max(r.Y, composerRect.Y)
 		if overlap > bestOverlap {
 			bestOverlap = overlap

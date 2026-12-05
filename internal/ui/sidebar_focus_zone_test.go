@@ -33,6 +33,7 @@ func countExactSidebarLabel(tt *ui.Tester, exact string) int {
 func buildSidebarFocusZoneFixture(t *testing.T, reduceMotion bool) (*ui.Tester, *chatState) {
 	t.Helper()
 	testenv.TempHome(t)
+	setAppReduceMotion(t, reduceMotion)
 	resetSidebarStateGroupLatch()
 	resetSidebarHoverCardForTest()
 	t.Cleanup(func() {
@@ -290,6 +291,7 @@ func TestSidebarFocusZoneFallbackModes(t *testing.T) {
 func TestSidebarFocusZoneHoverLatchAndSettle(t *testing.T) {
 	t.Run("hover_on_focus_row", func(t *testing.T) {
 		tt, state := buildSidebarFocusZoneFixture(t, false)
+		settleSidebarUnfoldMotion(tt)
 
 		chatsHeader, ok := tt.Find("临时会话")
 		if !ok {
@@ -344,6 +346,7 @@ func TestSidebarFocusZoneHoverLatchAndSettle(t *testing.T) {
 
 	t.Run("hover_on_project_row", func(t *testing.T) {
 		tt, state := buildSidebarFocusZoneFixture(t, false)
+		settleSidebarUnfoldMotion(tt)
 
 		chatsHeader, ok := tt.Find("临时会话")
 		if !ok {
@@ -567,6 +570,7 @@ func TestSidebarRunningThreadStaysInProjectFolder(t *testing.T) {
 func TestSidebarCollapsedProjectShowsRunningGlyph(t *testing.T) {
 	setAppReduceMotion(t, false)
 	tt, state := buildSidebarFocusZoneFixture(t, false)
+	settleSidebarUnfoldMotion(tt)
 
 	// 展开状态下文件夹头显示静态文件夹图标，不显示运行点阵。
 	expandedHeader, ok := tt.Find("收起项目 项目乙")

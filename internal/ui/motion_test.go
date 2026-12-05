@@ -133,18 +133,21 @@ func TestAnimateDurationReduceMotion(t *testing.T) {
 
 // 折叠内容展开后可见、展开途中有中间高度、收起完成后不再渲染。
 func TestMotionUnfoldBodyExpandsAndCollapses(t *testing.T) {
+	setAppReduceMotion(t, false)
 	open := ui.NewSignal(false)
 	tt := ui.NewTester(func() {
 		ui.Column().Key("unfold-shell").Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			motionUnfoldBody("unfold-test", open, func() {
 				ui.Text("折叠内容")
 			})
+			ui.Text("下方标记")
 		})
 	}, 300, 200)
 
 	if _, ok := tt.Find("折叠内容"); ok {
 		t.Fatal("收起状态下不应渲染折叠内容")
 	}
+	collapsed, _ := tt.Find("下方标记")
 
 	open.Set(true)
 	tt.Frame()
@@ -154,22 +157,25 @@ func TestMotionUnfoldBodyExpandsAndCollapses(t *testing.T) {
 
 	// 推进一半时长：内容应露出中间高度，既不是 0 也不是完整高度。
 	tt.Advance(motionUnfold / 2)
-	mid, ok := tt.Find("折叠内容")
-	if !ok || mid.H <= 0 {
+	mid, ok := tt.Find("下方标记")
+	if !ok || mid.Y <= collapsed.Y {
 		t.Fatalf("展开途中应显示部分内容，got %+v ok=%v", mid, ok)
 	}
 
 	tt.Advance(motionUnfold/2 + 40*time.Millisecond)
-	full, ok := tt.Find("折叠内容")
-	if !ok || full.H <= 0 {
+	full, ok := tt.Find("下方标记")
+	if !ok || full.Y <= collapsed.Y {
 		t.Fatalf("展开后应显示完整内容，got %+v ok=%v", full, ok)
 	}
-	if mid.H >= full.H {
-		t.Fatalf("展开途中高度应小于完整高度，got 途中 %v / 完整 %v", mid.H, full.H)
+	if mid.Y >= full.Y {
+		t.Fatalf("展开途中高度应小于完整高度，got 途中 %v / 完整 %v", mid.Y, full.Y)
 	}
 
 	open.Set(false)
 	tt.Frame()
+	if !tt.FrameRequested() {
+		t.Fatal("收起过程中应请求动画帧")
+	}
 	tt.Advance(motionUnfold + 40*time.Millisecond)
 	if _, ok := tt.Find("折叠内容"); ok {
 		t.Fatal("收起完成后不应再渲染折叠内容")

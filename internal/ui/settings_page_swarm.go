@@ -287,7 +287,7 @@ func renderSwarmPairGroupCard(key string, children func()) {
 
 func renderSwarmPairGroupDivider(key string) {
 	ui.Box().Key(key).
-		Style(style.Width(style.Fill), style.Padding(0, Space3, 0, Space3)).
+		Style(style.Width(style.Fill), style.Padding(Space0, Space3, Space0, Space3)).
 		Children(func() {
 			ui.Box().Key(key+"-line").
 				Style(style.Height(Hairline), style.Width(style.Fill), style.Background(ThemeDivider()))

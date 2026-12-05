@@ -10,7 +10,7 @@ import (
 
 // TestChatListAppendDoesNotSlideRows 验证主聊天列表禁用 MoveAnimation：
 // 正常动效下向溢出视口并贴底跟随的列表追加用户消息后，MoveAnimation 必须为 nil，
-// 列表不再为行位移动画请求后续帧，且原有可见行直接位于最终位置。
+// 列表不播放行位移动画，且原有可见行直接位于最终位置。
 func TestChatListAppendDoesNotSlideRows(t *testing.T) {
 	t.Setenv("MCODE_DATA", t.TempDir())
 	t.Cleanup(waitUIStateWrites)
@@ -31,6 +31,7 @@ func TestChatListAppendDoesNotSlideRows(t *testing.T) {
 	s.mu.Lock()
 	s.messages = msgs
 	s.messagesRev = 1
+	s.scrollToEnd = true
 	s.markRevealBaselineLocked(msgs)
 	s.mu.Unlock()
 
@@ -53,7 +54,7 @@ func TestChatListAppendDoesNotSlideRows(t *testing.T) {
 		t.Fatal("找不到追加前的最后一条助手消息 回答-20")
 	}
 
-	// 追加新用户消息后渲染一帧：禁用 MoveAnimation 后既不请求动画续帧，旧行也立即落到最终位置。
+	// 追加新用户消息后渲染一帧：旧行应立即落到最终位置。
 	s.mu.Lock()
 	s.messages = append(s.messages, Message{
 		ID:        "u21",
@@ -64,11 +65,12 @@ func TestChatListAppendDoesNotSlideRows(t *testing.T) {
 	})
 	s.messagesRev++
 	s.mu.Unlock()
-	s.invalidate()
+	s.publishTimeline()
 	tt.Frame()
 
-	if tt.FrameRequested() {
-		t.Fatal("追加消息后不应为行位移动画请求下一帧")
+	// FrameRequested 也会计入布局与后台回调，Animating 才报告动画续帧。
+	if tt.Animating() {
+		t.Fatal("追加消息后不应播放行位移动画")
 	}
 	if !hasText(tt, "新问题-21") {
 		t.Fatal("追加后应立即显示新消息 新问题-21")
@@ -83,6 +85,9 @@ func TestChatListAppendDoesNotSlideRows(t *testing.T) {
 
 	tt.Advance(3 * time.Second)
 	tt.Frame()
+	if tt.FrameRequested() {
+		t.Fatal("追加消息并完成布局后不应持续请求帧")
+	}
 	settledRect, ok := tt.Find("回答-20")
 	if !ok {
 		t.Fatal("推进时钟后应仍能找到 回答-20")

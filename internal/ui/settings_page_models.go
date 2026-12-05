@@ -587,8 +587,7 @@ func init() { settingsTreePageDefs = append(settingsTreePageDefs, pageModels) }
 
 func renderAddModelPin(st *SettingsState) {
 	st.bindUI(ui.Current())
-	lib := modelsPageLibrary(st)
-	ps := lib.ps
+	ps := modelsPageStateOf(st)
 	const key = "models-add-pin"
 	// 外层自定义行已经提供 settingsRowPadX，按钮不再叠加水平内边距。
 	pressed := motionPressScale(true)
@@ -613,7 +612,7 @@ func renderAddModelPin(st *SettingsState) {
 			return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
 		}))
 	})
-	ui.Dynamic(func() {
+	renderModelPickerPopover(st, ps, key, btn, func() modelPickerPopoverData {
 		st.domainSignal(settingsDomainProviders).Get()
 		st.domainSignal(settingsDomainCfg).Get()
 		curLib := modelsPageLibrary(st)
@@ -646,15 +645,19 @@ func renderAddModelPin(st *SettingsState) {
 				items = append(items, item)
 			}
 		}
-		renderModelPickerPopoverWithNotice(st, curPS, key, btn, items, locale.T("setExtNoModelsToAdd"), providerModelLimitHint(curPS), func(item modelPickerItem, checked bool) {
-			pin := pins[item.Key]
-			if checked {
-				magpieAddModelPin(st, curPS, curClient, pin)
-			} else {
-				curPS.removePin(st, curClient, pin)
-			}
-		}, modelPickerCustom{})
-	})
+		return modelPickerPopoverData{
+			items:  items,
+			notice: providerModelLimitHint(curPS),
+			onToggle: func(item modelPickerItem, checked bool) {
+				pin := pins[item.Key]
+				if checked {
+					magpieAddModelPin(st, curPS, curClient, pin)
+				} else {
+					curPS.removePin(st, curClient, pin)
+				}
+			},
+		}
+	}, locale.T("setExtNoModelsToAdd"), modelPickerCustom{})
 }
 
 func renderPinnedModels(st *SettingsState) {

@@ -372,14 +372,12 @@ func TestSettingsDependentControls(t *testing.T) {
 	if !hasText(tt, "退出应用") {
 		t.Fatal("关闭窗口选项缺少退出应用")
 	}
-	if err := tt.Click("切换Api Design"); err != nil {
-		t.Fatalf("点击文档开关失败: %v", err)
-	}
-	if err := tt.Click("切换普通会话可用看板"); err != nil {
-		t.Fatalf("点击看板入口开关失败: %v", err)
-	}
-	if err := tt.Click("退出应用"); err != nil {
-		t.Fatalf("点击退出应用失败: %v", err)
+	for _, label := range []string{"切换Api Design", "切换普通会话可用看板", "退出应用"} {
+		info, ok := tt.AccessNamed(label)
+		if !ok || !info.Disabled || info.Offscreen {
+			t.Fatalf("%q 应可见且禁用: %+v", label, info)
+		}
+		tt.ClickAt(info.Bounds.Center())
 	}
 	tt.Frame()
 	if contextInjectDocEnabled(st.cfg.Workbench.ContextInjectCustomDocs, "docs/api-design.md") {
@@ -393,6 +391,7 @@ func TestSettingsDependentControls(t *testing.T) {
 	}
 	*st.cfg.Workbench.KanbanMCPEnabled = true
 	*st.cfg.Workbench.ContextInjectsGuidance = true
+	st.publish(settingsDomainCfg)
 	tt.Frame()
 	if err := tt.Click("切换普通会话可用看板"); err != nil {
 		t.Fatalf("点击已启用的看板入口开关失败: %v", err)
@@ -414,18 +413,14 @@ func TestSettingsSheetOpenIn(t *testing.T) {
 	}
 	tt := ui.NewTester(func() {
 		renderPageWorkbench(st)
-		if openSheet, _ := settingsTreeSheetState(st); openSheet != "" {
-			if sheet, ok := settingsTreeSheetOf(openSheet); ok {
-				renderSettingsTreeSheet(st, sheet)
-			}
-		}
+		renderActiveSettingsTreeSheet(st)
 	}, 1000, 4000)
 
 	count := fmt.Sprintf("%d 个应用", len(st.cfg.Workbench.OpenInApps))
 	if !hasText(tt, "打开方式") || !hasText(tt, count) || hasText(tt, "Cursor") {
 		t.Fatalf("打开方式入口或初始面板状态不正确: %v", tt.Texts())
 	}
-	if err := tt.Click(count); err != nil {
+	if err := tt.Click("打开方式 " + count); err != nil {
 		t.Fatalf("点击打开方式入口失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
@@ -619,11 +614,7 @@ func TestSettingsWorkbench_WorktreeSheetAndSourceControl(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	tt := ui.NewTester(func() {
 		renderPageSourceControl(st)
-		if id, _ := settingsTreeSheetState(st); id != "" {
-			if sh, ok := settingsTreeSheetOf(id); ok {
-				renderSettingsTreeSheet(st, sh)
-			}
-		}
+		renderActiveSettingsTreeSheet(st)
 	}, 1000, 5000)
 	wbPage, ok := settingsTreePageOf("workbench")
 	if !ok {
@@ -746,6 +737,7 @@ func TestGlobalInstructionsEditor_StackedLayoutAndInlineControls(t *testing.T) {
 }
 
 func TestGlobalInstructionsEditor_SaveUpdatesDiskAndState(t *testing.T) {
+	setAppReduceMotion(t, true)
 	home := t.TempDir()
 	testenv.SetHome(t, home)
 	path := filepath.Join(home, ".agents", "AGENTS.md")
@@ -765,7 +757,7 @@ func TestGlobalInstructionsEditor_SaveUpdatesDiskAndState(t *testing.T) {
 	}, 1200, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 
-	if err := tt.Click("展开编辑"); err != nil {
+	if err := settingsClick(t, tt, "展开编辑"); err != nil {
 		t.Fatalf("点击展开编辑失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
@@ -815,12 +807,69 @@ func TestGlobalInstructionsEditor_SaveUpdatesDiskAndState(t *testing.T) {
 
 	st.globalInstructions.value = "行内草稿"
 	st.globalInstructions.dirty = true
-	if err := tt.Click("展开编辑"); err != nil {
+	if err := settingsClick(t, tt, "展开编辑"); err != nil {
 		t.Fatalf("再次点击展开编辑失败: %v", err)
 	}
 	waitFor(t, tt, func() bool { return st.globalInstructionsEditor.open })
 	if st.globalInstructionsEditor.base != "行内草稿" || st.globalInstructionsEditor.state.Buffer.String() != "行内草稿" {
 		t.Fatalf("打开弹窗未同步行内改动: base=%q buf=%q", st.globalInstructionsEditor.base, st.globalInstructionsEditor.state.Buffer.String())
+	}
+}
+
+func TestGlobalInstructionsEditorSurvivesThemeSwitch(t *testing.T) {
+	resetRuntimeTheme(t)
+	setActiveTheme(config.AppearanceConfig{Theme: config.ThemeLight, ReduceMotion: true})
+	home := t.TempDir()
+	testenv.SetHome(t, home)
+	path := filepath.Join(home, ".agents", "AGENTS.md")
+
+	st := NewSettingsState(settingsTestDir(t), nil, nil)
+	st.Open()
+	st.selectSettingsPage("workbench")
+	tt := ui.NewTesterWith(func() {
+		applyAppTheme()
+		renderSettingsWindow(st)
+	}, 1200, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+
+	if err := settingsClick(t, tt, "展开编辑"); err != nil {
+		t.Fatalf("点击展开编辑失败: %v", err)
+	}
+	editorInfo := func() (ui.AccessInfo, bool) {
+		return tt.AccessByRole(ui.RoleTextField, "全局指令编辑器")
+	}
+	typeInEditor := func(text string) {
+		var info ui.AccessInfo
+		waitFor(t, tt, func() bool {
+			var ok bool
+			info, ok = editorInfo()
+			return ok && info.Bounds.W > 0 && info.Bounds.H > 0
+		})
+		tt.ClickAt(ui.Point{X: info.Bounds.Center().X, Y: info.Bounds.Y + min(float32(12), info.Bounds.H/2)})
+		tt.Type(text)
+	}
+	const before, after = "切换前", "切换后"
+	typeInEditor(before)
+
+	setActiveTheme(config.AppearanceConfig{Theme: config.ThemeDark, ReduceMotion: true})
+	waitFor(t, tt, func() bool { return themeDark.Load() })
+	typeInEditor(after)
+	const want = before + after
+	waitFor(t, tt, func() bool {
+		info, ok := editorInfo()
+		return ok && info.Value == want
+	})
+
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存失败: %v", err)
+	}
+	waitFor(t, tt, func() bool { return st.globalInstructionsEditor.base == want })
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != want {
+		t.Fatalf("磁盘内容 = %q，期望 %q", data, want)
 	}
 }
 

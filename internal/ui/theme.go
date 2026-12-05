@@ -2,10 +2,12 @@ package mcodeui
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -302,14 +304,20 @@ var (
 	activeThemeSig = ui.NewSignal[*resolvedTheme](nil)
 	// activeThemeNow 是同一个值的原子镜像，写入即生效，供非响应式和跨线程读取。
 	activeThemeNow atomic.Pointer[resolvedTheme]
-	// themeHost 是最近一个窗口的上下文，后台线程写主题时用它的 Post 切回主线程。
+	// themeHost 是最近一个窗口的上下文，供窗口外读取系统偏好与 Tester 投递主题。
 	themeHost atomic.Pointer[ui.Context]
 )
 var themeDark atomic.Bool
+var requestedReduceMotion atomic.Bool
 
 // activeTheme 在 Style 函数、Effect、Watch 里读取并被追踪，切换主题会触发更新；
 // 视图体里不要直接读，Draw 回调和后台线程用 activeThemePeek。
 func activeTheme() *resolvedTheme { return activeThemeSig.Get() }
+
+// shortcut: 主题切换时整窗重建，会丢失滚动位置等瞬时状态；把视图里的静态主题读取迁到 style.Dynamic 后去掉
+func themedRoot(render func()) {
+	ui.DynamicOn(activeTheme, func(*resolvedTheme) { render() })
+}
 
 // activeThemePeek 读取当前主题但不追踪，任何线程都可调用。
 func activeThemePeek() *resolvedTheme { return activeThemeNow.Load() }
@@ -360,8 +368,26 @@ func resolvePalette(cfg config.AppearanceConfig, id string) themePalette {
 	return p
 }
 
-// setActiveTheme 可在任何线程调用：原子镜像立即更新，信号写入切到主线程（没有窗口时直接写）。
+func publishActiveAppearance() {
+	if rm := requestedReduceMotion.Load(); appReduceMotionNow.Load() != rm {
+		storeReduceMotion(rm)
+	}
+	publishActiveTheme()
+}
+
+func publishActiveTheme() {
+	if latest := activeThemeNow.Load(); activeThemeSig.Peek() != latest {
+		activeThemeSig.Set(latest)
+	}
+}
+
+// setActiveTheme 应用配置中的主题与动效设置。
 func setActiveTheme(cfg config.AppearanceConfig) {
+	setActiveThemeWithMotion(cfg, true)
+}
+
+// setActiveThemeWithMotion 可在任何线程调用：原子镜像立即更新，信号在主线程发布。
+func setActiveThemeWithMotion(cfg config.AppearanceConfig, syncMotion bool) {
 	next := &resolvedTheme{
 		light: resolvePalette(cfg, config.ThemeLight), dark: resolvePalette(cfg, config.ThemeDark),
 		lightFonts: resolveThemeFonts(cfg, config.ThemeLight), darkFonts: resolveThemeFonts(cfg, config.ThemeDark),
@@ -377,12 +403,20 @@ func setActiveTheme(cfg config.AppearanceConfig) {
 			next.fixedDark = base != config.ThemeLight && base != config.ThemeColorfulLight
 		}
 	}
-	activeThemeNow.Store(next)
-	publish := func() {
-		storeReduceMotion(cfg.ReduceMotion)
-		activeThemeSig.Set(next)
+	if cur := activeThemeNow.Load(); cur != nil && reflect.DeepEqual(*cur, *next) {
+		next = cur
+	} else {
+		activeThemeNow.Store(next)
 	}
-	if c := themeHost.Load(); c != nil {
+	publish := publishActiveTheme
+	if syncMotion {
+		requestedReduceMotion.Store(cfg.ReduceMotion)
+		publish = publishActiveAppearance
+	}
+	if mygo.App != nil && mygo.App.IsReady() {
+		// 窗口关闭后，它的 Post 会丢弃回调。主题发布由应用的主线程队列处理。
+		mygo.App.WhenReady(publish)
+	} else if c := themeHost.Load(); c != nil {
 		c.Post(publish)
 	} else {
 		publish()
@@ -573,7 +607,7 @@ func nativeTheme(base ui.Theme, colors ui.Theme, highContrast bool) ui.Theme {
 
 func nativeThemeColors() ui.Theme {
 	var sysAccent s.Color
-	if c := themeHost.Load(); c != nil {
+	if c := themeContext(); c != nil {
 		sysAccent = c.Preferences().Accent
 	}
 	return nativeThemeColorsFor(paletteOf(), sysAccent)
@@ -678,9 +712,26 @@ func applyAppTheme() {
 	})
 }
 
+// shortcut: 窗口外取当前上下文靠 recover，若热路径出现窗口外大量调用再改为显式传入上下文
+func currentUIContext() (c *ui.Context) {
+	defer func() {
+		if recover() != nil {
+			c = nil
+		}
+	}()
+	return ui.Current()
+}
+
+func themeContext() *ui.Context {
+	if c := themeHost.Load(); c != nil {
+		return c
+	}
+	return currentUIContext()
+}
+
 // isDark 辅助判断当前上下文是否处于深色模式。
 func isDark() bool {
-	c := themeHost.Load()
+	c := themeContext()
 	if c == nil || c.Theme() == nil {
 		return false // 未应用应用主题时跟随 mygo 默认浅色主题
 	}
@@ -797,7 +848,7 @@ func ThemeSecondaryText() s.Color {
 
 // ThemeAccent 返回当前模式的强调色 (#0A84FF 深色 / #0062CC 浅色)。
 func ThemeAccent() s.Color {
-	c := themeHost.Load()
+	c := themeContext()
 	p := paletteOf()
 	if p.AccentSystem && c != nil {
 		if accent := c.Preferences().Accent; accent.A != 0 {

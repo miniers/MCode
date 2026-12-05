@@ -731,22 +731,11 @@ func renderGitPRWindow(s *chatState) {
 	s.bindUIContext(c)
 	applyAppTheme()
 	st := getGitPRDialogState(s)
-
-	ui.Show(func() bool {
-		gitPaneAreaSignal(s, "pr").Get()
-		st.mu.Lock()
-		on := st.open
-		st.mu.Unlock()
-		return on
-	}, func() {
-		size := c.Size()
-		contentH := func() float32 {
-			return max(0, size.Get().Height-beeWindowStripHeight-2*Space5)
-		}
-		ui.Shortcut(0, ui.KeyEscape, func() {
-			s.closeGitPRDialog()
-		})
-
+	size := c.Size()
+	contentH := func() float32 {
+		return max(0, size.Get().Height-beeWindowStripHeight-2*Space5)
+	}
+	render := func() {
 		ui.Column().Key("git-pr-window-root").
 			Label(locale.T("gitPRWindow")).
 			Style(style.Dynamic(func() style.Attr {
@@ -802,6 +791,18 @@ func renderGitPRWindow(s *chatState) {
 							})
 					})
 			})
+	}
+	ui.Show(func() bool {
+		gitPaneAreaSignal(s, "pr").Get()
+		st.mu.Lock()
+		on := st.open
+		st.mu.Unlock()
+		return on
+	}, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() {
+			s.closeGitPRDialog()
+		})
+		themedRoot(render)
 	})
 }
 

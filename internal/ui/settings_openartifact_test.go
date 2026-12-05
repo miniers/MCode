@@ -378,7 +378,8 @@ func TestSettingsOpenArtifact_ToggleSyncsDraftAndShowsBridgeError(t *testing.T) 
 		t.Fatalf("点击启用开关失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return len(client.recordedEnabledCalls()) == 1
+		sw, ok := tt.AccessByRole(ui.RoleSwitch, "切换启用")
+		return len(client.recordedEnabledCalls()) == 1 && ok && !sw.Disabled && sw.Checked
 	})
 	if calls := client.recordedEnabledCalls(); !calls[0] {
 		t.Fatalf("期望调用 SetOpenArtifactEnabled(true)，实际 %v", calls)
@@ -476,6 +477,7 @@ func TestSettingsOpenArtifact_PrewarmSwitch(t *testing.T) {
 	st.cfg.OpenArtifact.Enabled = true
 	st.base.OpenArtifact.Enabled = true
 	st.cfgMu.Unlock()
+	st.publish(settingsDomainCfg)
 	tt.Frame()
 
 	waitFor(t, tt, func() bool {
@@ -555,7 +557,9 @@ func TestSettingsOpenArtifact_VersionAndCheckUpdate(t *testing.T) {
 	if err := tt.Click("检查更新"); err != nil {
 		t.Fatalf("点击检查更新失败: %v", err)
 	}
-	waitFor(t, tt, func() bool { return hasText(tt, "检查中…") })
+	waitFor(t, tt, func() bool {
+		return hasText(tt, "检查中…") && client.updateCalls.Load() > 0
+	})
 	// 正在检查时重复点击无效。
 	_ = tt.Click("检查中…")
 	if got := client.updateCalls.Load(); got != 1 {

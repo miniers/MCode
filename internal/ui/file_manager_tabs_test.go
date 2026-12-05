@@ -478,6 +478,7 @@ func TestFileManagerMergedHeader(t *testing.T) {
 		sess.Width = fileTreeSplitMinWidth + 80
 	}
 	s.mu.Unlock()
+	publishInspectorTabs(s)
 	tt.Advance(DurSheet + 50*time.Millisecond)
 
 	openTestFileManagerFile(t, s, "dir1/a.go", true)
@@ -627,6 +628,7 @@ func TestFileManagerTabDragReorder(t *testing.T) {
 		t.Fatalf("拖动重排后激活标签应不变，got %q", active)
 	}
 
+	tt.MoveTo(ui.Point{X: 0, Y: 0})
 	tt.Advance(DurBase + time.Second)
 	if tt.FrameRequested() {
 		t.Fatal("标签重排动画结束后不应继续请求下一帧")

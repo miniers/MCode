@@ -1390,12 +1390,22 @@ func renderModelPickerWithProps(initP ModelPickerProps, propsMemo *ui.Memo[Model
 				return
 			}
 			if flyoutHostWindow(c) != nil {
-				appFlyoutPopover(p.KeyPrefix+"model-popover", anchor, menuOpen, nil, appFlyoutProps{Width: modelPickerPanelWidth, Placement: mygo.PlacementTop, Background: &modelPickerPanelBg, RiseY: Space4}, func() {
-					renderModelPickerMenuBodyWithProps(p, state, propsMemo)
+				hostSize := c.Size()
+				appFlyoutPopover(p.KeyPrefix+"model-popover", anchor, menuOpen, nil, appFlyoutProps{
+					Width:         modelPickerPanelWidth,
+					MaxHeight:     int(modelPickerPanelMaxHeight),
+					Placement:     mygo.PlacementTop,
+					Background:    &modelPickerPanelBg,
+					RiseY:         Space4,
+					DisableScroll: true,
+				}, func() {
+					renderModelPickerMenuBodyWithProps(p, state, propsMemo).
+						Style(style.MaxHeight(func() float32 { return min(modelPickerPanelMaxHeight, hostSize.Get().Height) }))
 				})
 				return
 			}
 			ui.PopoverBase(anchor, menuOpen, func(panel ui.Element) {
+				holdPopoverShortcuts(panel)
 				panel.Key(p.KeyPrefix + "model-popover")
 				panelBg := modelPickerPanelBg
 				borderColor := ColorBorderDark
@@ -1463,6 +1473,9 @@ var (
 // modelPickerPanelWidth 是模型选择面板的宽度。
 const modelPickerPanelWidth = 368
 
+// modelPickerPanelMaxHeight 为列表、分段栏、搜索框和内边距预留空间。
+const modelPickerPanelMaxHeight = modelPickerListMaxHeight + 2*ControlMD + Space3 + Space0 + 3*Space2 + Space1
+
 // modelPickerPanelRadius 是模型选择面板的圆角：面板宽 368、内容成组，取比浮层常规圆角更大的一档。
 const modelPickerPanelRadius = float32(22)
 
@@ -1493,7 +1506,7 @@ func renderModelPickerMenuBody(p ModelPickerProps, state *ModelPickerState) {
 	renderModelPickerMenuBodyWithProps(p, state, nil)
 }
 
-func renderModelPickerMenuBodyWithProps(p ModelPickerProps, state *ModelPickerState, propsMemo *ui.Memo[ModelPickerProps]) {
+func renderModelPickerMenuBodyWithProps(p ModelPickerProps, state *ModelPickerState, propsMemo *ui.Memo[ModelPickerProps]) ui.Element {
 	menuStyle := style.Width(modelPickerPanelWidth)
 	if p.NativeMenu != nil {
 		menuStyle = style.Of(style.MaxWidth(modelPickerPanelWidth), style.Width(style.Fill))
@@ -1532,10 +1545,10 @@ func renderModelPickerMenuBodyWithProps(p ModelPickerProps, state *ModelPickerSt
 		}
 		return fmt.Sprintf("%d:%d:%s", depth, curSide(curP), curP.ScopeKey)
 	})
-	ui.Column().Key(p.KeyPrefix + "model-menu-list").Style(menuStyle).Children(func() {
+	return ui.Column().Key(p.KeyPrefix + "model-menu-list").Style(menuStyle).Children(func() {
 		ui.Show(tabsVisible.Get, func() {
 			ui.Row().Key(p.KeyPrefix+"model-tabs-wrap").
-				Style(style.Padding(Space3, Space4, Space0, Space4), style.AlignSelf(style.Stretch)).
+				Style(style.Padding(Space3, Space4, Space0, Space4), style.AlignSelf(style.Stretch), style.NoShrink(true)).
 				Children(func() {
 					ui.Dynamic(func() {
 						if !tabsVisible.Get() {
@@ -1877,7 +1890,14 @@ func renderModelPickerCard(p ModelPickerProps, state *ModelPickerState, side Mod
 
 	// 配对时顶栏右侧渲染收藏按钮：无论当前激活主代理还是子代理，收藏星均稳定可见。
 	if paired {
-		props.PairFav = swarmPairFavProps(p, lead, bees)
+		if fav := swarmPairFavProps(p, lead, bees); fav != nil {
+			toggle := fav.OnToggle
+			fav.OnToggle = func() {
+				toggle()
+				state.bump()
+			}
+			props.PairFav = fav
+		}
 	}
 
 	renderEffortSliderCard(props)

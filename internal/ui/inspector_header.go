@@ -28,6 +28,10 @@ func toggleInspector(s *chatState) {
 }
 
 func renderInspectorHeader(s *chatState, st *inspectorSessionState, topAligned bool) {
+	renderInspectorHeaderAligned(s, st, func() bool { return topAligned })
+}
+
+func renderInspectorHeaderAligned(s *chatState, st *inspectorSessionState, topAligned func() bool) {
 	if s != nil {
 		if c := ui.Current(); c != nil {
 			s.bindUIContext(c)
@@ -66,23 +70,22 @@ func renderInspectorHeader(s *chatState, st *inspectorSessionState, topAligned b
 		snapSig = ui.NewSignalFunc(initSnap, inspectorTabsSnapshotEqual)
 	}
 
-	height := diffHeaderHeight
-	if topAligned {
-		height = HeaderHeight
+	height := func() float32 {
+		if topAligned() {
+			return HeaderHeight
+		}
+		return diffHeaderHeight
 	}
 	header := ui.Row().Key("inspector-header").
 		Style(style.Dynamic(func() style.Attr {
 			return style.Of(
 				style.NoShrink(true),
 				style.Width(style.Fill),
-				style.Height(height),
+				style.Height(height()),
 				style.Padding(0, Space3, 0, 0),
 				style.Align(style.Center),
 			)
 		}))
-	if topAligned {
-		header.DragWindow()
-	}
 
 	selectedIdx := ui.NewSignal(initSnap.indexOf(initSnap.active))
 	ui.Watch(func() string {
@@ -120,6 +123,9 @@ func renderInspectorHeader(s *chatState, st *inspectorSessionState, topAligned b
 	})
 
 	header.Children(func() {
+		ui.Show(topAligned, func() {
+			ui.Box().Key("inspector-header-drag").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Bottom(0)).DragWindow()
+		})
 		ui.Row().Key("inspector-tabs").
 			Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center)).
 			Children(func() {
@@ -154,7 +160,7 @@ func renderInspectorHeader(s *chatState, st *inspectorSessionState, topAligned b
 								tab := tabs.Tab().
 									Label(paneTitle).
 									Style(
-										style.Height(height),
+										style.Dynamic(func() style.Attr { return style.Height(height()) }),
 										style.Padding(0, Space4),
 										style.Gap(Space2),
 										style.Align(style.Center),

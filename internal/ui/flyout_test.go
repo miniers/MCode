@@ -499,6 +499,9 @@ func TestFlyoutPopoverNestedLifecycle(t *testing.T) {
 	}
 	childOpen.Set(true)
 	parent.Frame()
+	if len(capture.options) != 3 || capture.options[2].Parent != parentWindow {
+		t.Fatal("重新打开子浮层后应创建一个新窗口")
+	}
 	appFlyoutPopoverMu.Lock()
 	for _, e := range appFlyoutPopovers {
 		if e.parent == parentWindow {
@@ -675,6 +678,7 @@ func TestFlyoutSessionStatsFallbackTicksAndStops(t *testing.T) {
 }
 
 func TestFlyoutAutomationProject(t *testing.T) {
+	setAppReduceMotion(t, true)
 	t.Setenv("MCODE_DATA", t.TempDir())
 	entry, capture := setupPopoverFlyoutTest(t)
 	s, view := buildTasksRoot(nil, WithTasksWindowMode("automations"))
@@ -696,9 +700,11 @@ func TestFlyoutAutomationProject(t *testing.T) {
 	settingsWindowMu.Lock()
 	settingsWindow = nil
 	settingsWindowMu.Unlock()
-	if err := host.Click("新建自动化"); err != nil {
-		t.Fatal(err)
+	trigger, ok := host.AccessByRole(ui.RoleButton, "新建自动化")
+	if !ok || trigger.Bounds.Y >= TasksToolbarHeight {
+		t.Fatalf("找不到顶栏新建自动化按钮: %+v", trigger)
 	}
+	host.ClickAt(trigger.Bounds.Center())
 	if len(capture.options) != 1 || capture.options[0].Parent != entry.win || capture.options[0].Content == nil {
 		t.Fatal("未创建任务窗口项目浮层")
 	}
@@ -709,6 +715,7 @@ func TestFlyoutAutomationProject(t *testing.T) {
 	if err := menu.Click("项目二"); err != nil {
 		t.Fatal(err)
 	}
+	host.Frame()
 	as := getAutomationState(s)
 	if as.chooseProjectOpen || !as.editorOpen || as.editorProjectID != "p2" || len(capture.destroyedWindows) != 1 {
 		t.Fatal("选择项目后未关闭浮层或打开编辑器")

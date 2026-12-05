@@ -226,6 +226,7 @@ func TestUIReview26_QuotaGroupErrorDangerColorAndPercentWidth(t *testing.T) {
 	}
 
 	// 放大界面字号后，半格 100% 与 20% 仍能完整放下且右对齐一致。
+	resetThemeGlobals()
 	setActiveTheme(config.AppearanceConfig{
 		Theme: "custom",
 		Themes: []config.ThemeDef{{

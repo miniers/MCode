@@ -169,24 +169,24 @@ func TestCommandActivityHistoryAndRSS(t *testing.T) {
 
 func TestCommandActivityBackgroundCandidate(t *testing.T) {
 	m := backgroundTasksTestBackground("bg-candidate")
+	now := time.Unix(1000, 0)
+	m.CreatedAt = now.Add(-90 * time.Second).Format(time.RFC3339)
 	client := NewFakeClient()
 	client.SetRunningCommandActivity("t1", map[string][]CommandProc{m.ID: {{PID: 1, Command: "go build", RSS: 42}}})
 	s := newChatState(client)
 	s.messages = []Message{m}
 	s.selectedThreadID = "t1"
-	tt := ui.NewTester(func() { c := ui.Current(); requestCommandActivity(s, "t1", c.Now()) }, 400, 200)
-	tt.Frame()
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		if st := commandActivitySnapshot(s, m.ID); st.sampleCount > 0 {
-			if st.rss != 42 {
-				t.Fatalf("RSS = %d", st.rss)
-			}
-			return
-		}
-		time.Sleep(time.Millisecond)
+	t.Cleanup(s.close)
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
+		s.bindUIContext(c)
+		requestCommandActivity(s, "t1", c.Now())
+	}, 400, 200, ui.TesterOptions{Now: now})
+	waitFor(t, tt, func() bool { return commandActivitySnapshot(s, m.ID).sampleCount > 0 })
+	st := commandActivitySnapshot(s, m.ID)
+	if st.rss != 42 || st.previousAt.Before(now) || st.previousAt.After(now.Add(time.Minute)) {
+		t.Fatalf("RSS = %d，采样时刻 = %v，窗口起始时刻 = %v", st.rss, st.previousAt, now)
 	}
-	t.Fatal("后台命令未采样")
 }
 
 func TestRunningCommandCardUsesActivityLayout(t *testing.T) {
@@ -303,6 +303,12 @@ func TestRunningCommandStepsCollapse(t *testing.T) {
 	s.mu.Unlock()
 	if !expanded {
 		t.Fatal("点击展开后 s.expandedCommandSteps[m.ID] 应为 true")
+	}
+	if err := tt.Click("收起命令"); err != nil {
+		t.Fatalf("点击「收起命令」失败: %v", err)
+	}
+	if _, ok := tt.Find("展开命令"); !ok {
+		t.Fatal("收起后应恢复「展开命令」按钮")
 	}
 
 	mShort := Message{

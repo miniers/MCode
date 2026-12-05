@@ -308,6 +308,7 @@ func TestKanbanWorkspace_ReplanStates(t *testing.T) {
 }
 
 func TestKanbanWorkspace_DragTransitions(t *testing.T) {
+	setAppReduceMotion(t, true)
 	for _, tc := range []struct {
 		name, column string
 		canStart     bool
@@ -325,14 +326,9 @@ func TestKanbanWorkspace_DragTransitions(t *testing.T) {
 				CanMove: true, CanStart: tc.canStart, Revision: 3,
 			}}})
 			tt, _ := newWorkspaceTester(t, fake, "tasks")
+			// 同时显示拖拽源和所有目标列，包含折叠的已完成列。
+			tt.Resize(1500, 860)
 			waitFor(t, tt, func() bool { return hasText(tt, "拖动任务") })
-			if tc.column == "done" {
-				column, ok := tt.Find("kanban-column-needs_you")
-				if !ok {
-					t.Fatal("middle column missing")
-				}
-				tt.Scroll(ui.Point{X: column.X + column.W/2, Y: column.Y + 20}, 200, 0)
-			}
 			from, ok := tt.Find("拖动任务")
 			if !ok {
 				t.Fatal("task card missing")
@@ -341,12 +337,8 @@ func TestKanbanWorkspace_DragTransitions(t *testing.T) {
 			if !ok {
 				t.Fatal("target column missing")
 			}
-			tt.Press(ui.Point{X: from.X + 5, Y: from.Y + 5}, 0)
-			for step := 1; step <= 4; step++ {
-				fraction := float32(step) / 4
-				tt.MoveTo(ui.Point{X: from.X + 5 + (to.X+20-from.X-5)*fraction, Y: from.Y + 5 + (to.Y+20-from.Y-5)*fraction})
-			}
-			tt.Release(ui.Point{X: to.X + 20, Y: to.Y + 20})
+			end := ui.Point{X: to.X + to.W/2, Y: to.Y + 20}
+			tt.Drag(from.Center(), end)
 			if tc.invalid {
 				if len(fake.StartTaskCalls()) != 0 || len(fake.MoveTaskCalls()) != 0 {
 					t.Fatal("invalid drop changed the task")

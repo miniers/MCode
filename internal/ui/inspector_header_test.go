@@ -171,7 +171,7 @@ func TestInspectorHeaderAccessibleTabs(t *testing.T) {
 	if st := inspectorSession(s); st.Active != sidePaneGitID {
 		t.Fatalf("右方向键后标签：%s", st.Active)
 	}
-	if node, ok := tt.AccessByRole(ui.RoleTab, "Git"); !ok || !node.Checked {
+	if node, ok := tt.AccessByRole(ui.RoleTab, "Git"); !ok || !node.Selected {
 		t.Fatalf("Git 标签的无障碍状态：%+v %v", node, ok)
 	}
 	tt.Key(0, ui.KeyRight)
@@ -217,11 +217,11 @@ func TestInspectorTabsNotRebuiltByUnrelatedInvalidate(t *testing.T) {
 		t.Fatalf("切换 Active 不应重建标签区：before=%d after=%d", countBefore, renderCount)
 	}
 	gitNode, ok := tt.AccessByRole(ui.RoleTab, "Git")
-	if !ok || !gitNode.Checked {
+	if !ok || !gitNode.Selected {
 		t.Fatalf("切换 Active 后 Git 标签选中态未更新：%+v %v", gitNode, ok)
 	}
 	fileNode, ok := tt.AccessByRole(ui.RoleTab, "文件")
-	if !ok || fileNode.Checked {
+	if !ok || fileNode.Selected {
 		t.Fatalf("切换 Active 后文件标签应取消选中态：%+v %v", fileNode, ok)
 	}
 }

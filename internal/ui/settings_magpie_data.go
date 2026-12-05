@@ -267,6 +267,7 @@ func renderMagpieGatewaySheetBody(st *SettingsState, gatewayID string) {
 				enabledSetting := setting{ID: "row-magpie-gateway-enabled", Title: locale.T("setExtEnableItem", "name", gateway.Name)}
 				toggleFunc(
 					func(*SettingsState) (bool, bool) {
+						st.domainSignal(settingsDomainProviders).Get()
 						g, busy, _ := gatewayByID()
 						return g.Enabled, busy
 					},

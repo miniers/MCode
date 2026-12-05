@@ -656,6 +656,8 @@ func (s *chatState) updateCompletion(threadID string) {
 
 	// 技能候选来自磁盘扫描（带 60 秒缓存），不走后端请求；未就绪时面板显示 loading 行。
 	if kind == completionSkill {
+		wasLoading := s.completionLoading
+		wasLoaded := s.completionLoaded
 		skills, ready := s.skillsForProject(s.projectPathForThreadLocked(threadID))
 		if changed || !s.completionLoaded || s.completionItems == nil || !ready {
 			if ready {
@@ -668,7 +670,7 @@ func (s *chatState) updateCompletion(threadID string) {
 		s.completionLoading = !ready
 		s.completionLoaded = ready
 		s.mu.Unlock()
-		if changed {
+		if changed || wasLoading != !ready || wasLoaded != ready {
 			s.publishComposerCompletion()
 			s.invalidate()
 		}
@@ -1762,6 +1764,23 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 	})
 
 	ui.Show(visibleMemo, func() {
+		gridSlide := ui.NewAnimated(0, ui.Animation{Duration: DurFast, Ease: ui.EaseOut})
+		watchChange(func() bool {
+			_ = s.composerCompletionSignal().Get()
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return s.completionArtifactGrid
+		}, func(inGrid, _ bool) {
+			if inGrid && !reduceMotionPeek() {
+				gridSlide.Jump(12)
+				gridSlide.Set(0)
+			} else {
+				gridSlide.Jump(0)
+			}
+		})
+		if s != nil && s.composerView.completionScroll == nil {
+			s.composerView.completionScroll = ui.NewScrollState()
+		}
 		ui.OnCleanup(func() {
 			if s == nil {
 				return
@@ -1777,6 +1796,11 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 			s.composerView.mentionTabIndicatorReady = false
 			s.composerView.lastCompletionKind = completionNone
 			s.composerView.lastArtifactGrid = false
+			s.composerView.keepingCompletionFocus = false
+			s.composerView.completionScrollKey = ""
+			if s.composerView.completionScroll != nil {
+				s.composerView.completionScroll.ScrollTo(0, 0)
+			}
 			resetCompletionLevelKey()
 		})
 
@@ -1785,7 +1809,23 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 		ui.AttachTo(card, ui.Placement{Side: ui.SideTop, Align: style.Start, Offset: Space2}, func(panel ui.Element) {
 			panel.Style(style.Dynamic(func() style.Attr {
 				return panelMotion
-			}))
+			})).ObserveInput(func(ev ui.InputEvent) {
+				if s == nil {
+					return
+				}
+				switch ev.Kind {
+				case ui.InputPointerDown:
+					s.mu.Lock()
+					s.composerView.keepingCompletionFocus = true
+					s.mu.Unlock()
+				case ui.InputPointerUp:
+					c.Post(func() {
+						s.mu.Lock()
+						s.composerView.keepingCompletionFocus = false
+						s.mu.Unlock()
+					})
+				}
+			})
 			ui.Dynamic(func() {
 				if s == nil {
 					return
@@ -1862,6 +1902,14 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 				draft := s.draft
 				s.mu.Unlock()
 
+				if visible && s.composerView.completionScroll != nil {
+					scrollKey := fmt.Sprintf("%d|%s|%s|%s|%s", activeKind, mentionQuery, skillScope, mentionTab, mentionDir)
+					if s.composerView.completionScrollKey != scrollKey {
+						s.composerView.completionScrollKey = scrollKey
+						s.composerView.completionScroll.ScrollTo(0, 0)
+					}
+				}
+
 				isMention := activeKind == completionMention
 				width := float32(composerCompleteWidth)
 				var rows int
@@ -1919,7 +1967,11 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 					colStyle = style.Of(colStyle, style.Gap(Space0))
 				}
 
-				ui.Column().Style(style.Attr{}).Children(func() {
+				body := ui.Column()
+				if isArtifactGrid {
+					body.Style(style.X(gridSlide.Get))
+				}
+				body.Children(func() {
 					col := ui.Column().Key(fmt.Sprintf("composer-complete-menu-%p", s)).Style(colStyle)
 					col.Children(func() {
 						if isMention {
@@ -2075,11 +2127,14 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 									})
 							} else if scrollable {
-								ui.ScrollView().Key("composer-complete-scroll").
-									Style(style.MaxHeight(float32(composerCompleteMaxRows) * composerCompleteRowH)).
-									Children(func() {
-										ui.Column().Key("composer-complete-list").Style(style.Gap(Space0)).Children(list)
-									})
+								sv := ui.ScrollView().Key("composer-complete-scroll").
+									Style(style.MaxHeight(float32(composerCompleteMaxRows) * composerCompleteRowH))
+								if s.composerView.completionScroll != nil {
+									sv.TrackScroll(s.composerView.completionScroll)
+								}
+								sv.Children(func() {
+									ui.Column().Key("composer-complete-list").Style(style.Gap(Space0)).Children(list)
+								})
 							} else {
 								list()
 							}

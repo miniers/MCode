@@ -994,8 +994,8 @@ func TestSettings_AppearanceSectionsUseCards(t *testing.T) {
 	}
 
 	cards := 0
-	for _, text := range tt.Texts() {
-		if strings.HasPrefix(text, "设置卡片 ") {
+	for _, info := range tt.AccessAll() {
+		if strings.HasPrefix(info.Name, "设置卡片 ") {
 			cards++
 		}
 	}
@@ -1081,6 +1081,7 @@ func TestSettingsCompactSuggestRows(t *testing.T) {
 	st.cfgMu.Lock()
 	st.cfg.Session.AskCompactBeforeResume = &disabled
 	st.cfgMu.Unlock()
+	st.publish(settingsDomainCfg)
 	tt.Frame()
 	if hasText(tt, "建议压缩比例") || hasText(tt, "建议压缩上限") {
 		t.Fatalf("关闭「恢复旧会话前询问压缩」后不应显示阈值设置行: %v", tt.Texts())

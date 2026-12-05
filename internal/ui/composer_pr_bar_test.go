@@ -450,6 +450,7 @@ func TestComposerPRBarArchivedMergedShowsStatusBanner(t *testing.T) {
 		s.mu.Lock()
 		s.selectedThreadID = "arch-1"
 		s.mu.Unlock()
+		s.publishSelection()
 		tt.Frame()
 
 		if !hasText(tt, "已合并 #42") || !hasText(tt, "新建会话") {

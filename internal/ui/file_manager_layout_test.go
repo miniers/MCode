@@ -19,6 +19,8 @@ func TestFileManagerSplitThreshold(t *testing.T) {
 	fileManagerMu.Lock()
 	st.treeNavOpen = true
 	fileManagerMu.Unlock()
+	publishInspectorTabs(s)
+	fileManagerTabsChanged(s)
 	s.invalidate()
 	tt.Advance(DurSheet + 50*time.Millisecond)
 
@@ -35,6 +37,7 @@ func TestFileManagerSplitThreshold(t *testing.T) {
 
 	// 宽度 560：树与正文并排显示。
 	inspectorSession(s).Width = 560
+	publishInspectorTabs(s)
 	s.invalidate()
 	tt.Advance(DurSheet + DurBase + 50*time.Millisecond)
 	if _, ok := tt.Find("文件导航"); !ok {
@@ -59,6 +62,8 @@ func TestFileManagerNavWidthDragAndPersist(t *testing.T) {
 	fileManagerMu.Lock()
 	st.treeNavOpen = true
 	fileManagerMu.Unlock()
+	publishInspectorTabs(s)
+	fileManagerTabsChanged(s)
 	s.invalidate()
 	tt.Frame()
 
@@ -116,6 +121,7 @@ func TestFileManagerNavWidthDragAndPersist(t *testing.T) {
 
 	// 面板 560 时上限受正文至少留 320 限制。
 	inspectorSession(s).Width = 560
+	publishInspectorTabs(s)
 	s.invalidate()
 	tt.Frame()
 	dragHandle(300)
@@ -210,6 +216,8 @@ func TestFileTreeMoreMenuRevealActive(t *testing.T) {
 	fileManagerMu.Lock()
 	st.treeNavOpen = true
 	fileManagerMu.Unlock()
+	publishInspectorTabs(s)
+	fileManagerTabsChanged(s)
 	s.invalidate()
 	tt.Advance(DurSheet + 50*time.Millisecond)
 
@@ -228,30 +236,21 @@ func TestFileTreeMoreMenuRevealActive(t *testing.T) {
 	if err := tt.Click("清除搜索"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return hasText(tt, "sub") })
+	hasNavText := func(text string) bool {
+		navRect, ok := tt.Find("文件导航")
+		if !ok {
+			return false
+		}
+		r, ok := tt.Find(text)
+		return ok && r.X >= navRect.X && r.X < navRect.X+navRect.W
+	}
 	if err := tt.Click("sub"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, tt, func() bool { return hasText(tt, "deep") })
+	waitFor(t, tt, func() bool { return hasNavText("deep") })
 	s.fileTreeCollapseAll()
-	waitFor(t, tt, func() bool { return !hasText(tt, "deep") })
+	waitFor(t, tt, func() bool { return !hasNavText("deep") })
 
-	hasNavText := func(text string) bool {
-		inNav := false
-		for _, item := range tt.Texts() {
-			if item == "文件导航" {
-				inNav = true
-				continue
-			}
-			if item == "调整文件导航宽度" {
-				break
-			}
-			if inNav && item == text {
-				return true
-			}
-		}
-		return false
-	}
 	if hasNavText("c.go") {
 		t.Fatal("全部折叠后导航树不应看到深层文件 c.go")
 	}
@@ -264,7 +263,7 @@ func TestFileTreeMoreMenuRevealActive(t *testing.T) {
 		t.Fatalf("选择「定位当前文件」失败: %v", err)
 	}
 	waitFor(t, tt, func() bool {
-		return hasText(tt, "deep") && hasNavText("c.go") && treeSelectionSnapshotForTest(s)["sub/deep/c.go"]
+		return hasNavText("deep") && hasNavText("c.go") && treeSelectionSnapshotForTest(s)["sub/deep/c.go"]
 	})
 }
 

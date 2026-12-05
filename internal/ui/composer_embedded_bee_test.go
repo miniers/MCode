@@ -51,6 +51,7 @@ func TestEmbeddedBeeComposerHidesModePermission(t *testing.T) {
 	bee.mu.Lock()
 	bee.composerFocusRequest = true
 	bee.mu.Unlock()
+	bee.publishComposerExternal()
 	waitFor(t, beeTT, func() bool {
 		bee.mu.Lock()
 		focused := bee.composerFocused

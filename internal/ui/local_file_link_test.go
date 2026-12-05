@@ -226,6 +226,15 @@ func TestLocalFilePreviewLineWindow(t *testing.T) {
 	}
 }
 
+func rightClickLocalFileLink(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	link, ok := tt.AccessByRole(ui.RoleLink, name)
+	if !ok || link.Bounds.W <= 0 || link.Bounds.H <= 0 {
+		t.Fatalf("未找到可见链接 %q：%+v", name, link)
+	}
+	tt.RightClickAt(link.Bounds.Center())
+}
+
 // TestLocalFileLinkContextMenu 校验右键本地文件链接弹出文件菜单，右键普通文字不弹。
 func TestLocalFileLinkContextMenu(t *testing.T) {
 	dir := t.TempDir()
@@ -236,18 +245,15 @@ func TestLocalFileLinkContextMenu(t *testing.T) {
 	// 真实消息里两种写法都会出现：绝对路径与 file:// URL。
 	for _, dest := range []string{file, fsutil.FileURL(file).String()} {
 		t.Run(dest, func(t *testing.T) {
-			// 链接文字不能是整段文字：Tester.RightClick 取第一个文字相同的元素，
-			// 段落文字与链接文字相同时会点到段落的宽标签上，落点在链接外。
-			src := "附件见 [报告](" + dest + ")，请查收。\n\n普通文字\n"
+			src := "附件见 [报告](" + dest + ")，请查收。"
 			o := &markdown.Options{}
 			installLocalFileLinkHook(o, &chatState{})
 			tt := ui.NewTester(func() {
 				markdown.View(src, o)
+				markdown.View("普通文字", o).Label("普通文字")
 			}, 900, 400)
 
-			if err := tt.RightClick("报告"); err != nil {
-				t.Fatalf("右键链接失败: %v", err)
-			}
+			rightClickLocalFileLink(t, tt, "报告")
 			tt.Frame()
 			menu := tt.Menu()
 			for _, want := range []string{revealInFileManagerLabel(), "复制路径"} {
@@ -313,9 +319,7 @@ func TestLocalFileLinkMarkdownIntegration(t *testing.T) {
 		markdown.View(src, o)
 	}, 900, 400)
 
-	if err := tt.RightClick("文件"); err != nil {
-		t.Fatalf("右键链接失败: %v", err)
-	}
+	rightClickLocalFileLink(t, tt, "文件")
 	tt.Frame()
 	menu := tt.Menu()
 	for _, want := range []string{revealInFileManagerLabel(), "复制路径", "侧边栏预览"} {

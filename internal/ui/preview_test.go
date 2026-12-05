@@ -693,6 +693,7 @@ func TestBrowserToolbarRedesign(t *testing.T) {
 			{id: 3, PageID: 3, Selector: "#c"},
 		}
 		previewMu.Unlock()
+		s.previewInvalidate()
 		tester.Frame()
 		tester.Advance(time.Second)
 
@@ -733,6 +734,7 @@ func TestBrowserToolbarRedesign(t *testing.T) {
 			{Sequence: 3, Kind: "error", Message: "err2"},
 		}
 		previewMu.Unlock()
+		s.previewInvalidate()
 		tester.Frame()
 		tester.Advance(time.Second)
 

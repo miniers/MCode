@@ -1226,7 +1226,7 @@ func renderPreviewPanel(s *chatState) {
 												viewportMenuOpen.Set(false)
 												setPreviewViewport(s, cur, m)
 											},
-										})
+										}).Checked(selected)
 									}
 								})
 							})

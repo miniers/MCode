@@ -356,7 +356,7 @@ func TestInlineToolDiffParseOnce(t *testing.T) {
 // TestInlineToolDiffReparsesWhenPatchChanges 验证补丁内容变化后重新解析并更新显示。
 func TestInlineToolDiffReparsesWhenPatchChanges(t *testing.T) {
 	s := newChatState(NewFakeClient())
-	msg := inlineToolDiffMsg("patch-change", inlineToolDiffTinyPatch("AAA"))
+	msg := ui.NewSignalFunc(inlineToolDiffMsg("patch-change", inlineToolDiffTinyPatch("AAA")), nil)
 
 	orig := toolDiffParse
 	var parses int
@@ -367,7 +367,9 @@ func TestInlineToolDiffReparsesWhenPatchChanges(t *testing.T) {
 	t.Cleanup(func() { toolDiffParse = orig })
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderInlineToolDiff(s, msg) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Dynamic(func() { renderInlineToolDiff(s, msg.Get()) })
+		})
 	}, 900, 700)
 	tt.Frame()
 	tt.Frame()
@@ -376,7 +378,7 @@ func TestInlineToolDiffReparsesWhenPatchChanges(t *testing.T) {
 	}
 
 	// 长度相同、只有内容不同，也必须重新解析（不能只按长度判定缓存有效）
-	msg.Text = "apply_patch {}\n" + inlineToolDiffTinyPatch("BBB")
+	msg.Set(inlineToolDiffMsg("patch-change", inlineToolDiffTinyPatch("BBB")))
 	tt.Frame()
 	if parses != 2 {
 		t.Fatalf("补丁内容变化后应重新解析，实际解析 %d 次", parses)
