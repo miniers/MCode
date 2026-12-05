@@ -74,14 +74,15 @@ func themeColorBases(palette themePalette) map[string]ui.Color {
 
 // renderColorSectionRows 按索引登记的顺序渲染一组颜色行，行之间用细线分隔。
 func renderColorSectionRows(c *ui.Context, st *SettingsState, page *themesSheetState, id string, section themeColorSection) {
-	bases := themeColorBases(resolvePalette(st.cfg.Appearance, id))
+	palette := resolvePalette(st.cfg.Appearance, id)
+	bases := themeColorBases(palette)
 	for i, key := range section.keys {
 		if i > 0 {
 			renderSettingsDivider(c, "theme-divider-"+key)
 		}
 		title := themeColorTitle(key)
 		renderThemeColorRow(c, themeColorRowPrefix+key, "theme-color-row-"+key, title, func() {
-			renderThemeColor(c, st, page, id, key, title, bases[key])
+			renderThemeColor(c, st, page, id, key, title, bases[key], palette.AccentSystem)
 		})
 	}
 }
@@ -101,9 +102,9 @@ func renderThemeColorRow(c *ui.Context, rowKey, controlKey, title string, body f
 	row.Label(rowKey).Role(ui.RoleGroup)
 }
 
-func renderThemeColor(c *ui.Context, st *SettingsState, page *themesSheetState, id, key, title string, color ui.Color) {
+func renderThemeColor(c *ui.Context, st *SettingsState, page *themesSheetState, id, key, title string, color ui.Color, accentSystem bool) {
 	theme, _ := st.cfg.Appearance.ThemeByID(id)
-	follows := theme.Colors[key] == config.ThemeAccentSystem
+	follows := key == "accent" && accentSystem
 	_, changed := theme.Colors[key]
 	renderThemeReset(c, "theme-reset-color-"+key, title, changed, func() { mutateTheme(st, func(a *config.AppearanceConfig) { a.ResetThemeColor(id, key) }) })
 	label := formatThemeColor(color)

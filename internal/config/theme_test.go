@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	"mcode/internal/locale"
 )
 
 func TestBuiltinThemes(t *testing.T) {
@@ -22,9 +24,20 @@ func TestBuiltinThemes(t *testing.T) {
 			t.Errorf("主题 %s 的 base = %q，期望 %q", id, theme.Base, base)
 		}
 	}
-	for id, name := range map[string]string{ThemeLight: "浅色", ThemeDark: "深色", ThemeColorfulLight: "多彩浅色", ThemeColorfulDark: "多彩深色"} {
-		if got := (AppearanceConfig{}).ThemeDisplayName(id); got != name {
-			t.Errorf("主题 %s 名称 = %q，期望 %q", id, got, name)
+	prev := locale.Current()
+	t.Cleanup(func() { locale.SetLocaleFunc(func() string { return prev }) })
+	for _, tc := range []struct{ locale, light, dark, colorfulLight, colorfulDark string }{
+		{"zh-Hans", "浅色", "深色", "多彩浅色", "多彩深色"},
+		{"en", "Light", "Dark", "Colorful Light", "Colorful Dark"},
+	} {
+		locale.SetLocaleFunc(func() string { return tc.locale })
+		got := map[string]string{}
+		for _, id := range []string{ThemeLight, ThemeDark, ThemeColorfulLight, ThemeColorfulDark} {
+			got[id] = (AppearanceConfig{}).ThemeDisplayName(id)
+		}
+		want := map[string]string{ThemeLight: tc.light, ThemeDark: tc.dark, ThemeColorfulLight: tc.colorfulLight, ThemeColorfulDark: tc.colorfulDark}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("locale=%s 内置显示名 = %v，期望 %v", tc.locale, got, want)
 		}
 	}
 }
@@ -72,6 +85,65 @@ func TestBuiltinThemeColorsComplete(t *testing.T) {
 	}
 }
 
+func TestAddThemeCopiesBuiltinColors(t *testing.T) {
+	for _, id := range []string{ThemeLight, ThemeDark, ThemeColorfulLight, ThemeColorfulDark} {
+		a := AppearanceConfig{}
+		theme, ok := a.AddTheme(id)
+		if !ok {
+			t.Fatalf("复制内置主题 %s 失败", id)
+		}
+		want, _ := BuiltinThemeColors(id)
+		if !reflect.DeepEqual(theme.Defaults, want) || len(theme.Colors) != 0 {
+			t.Fatalf("复制内置主题 %s 应把当时的颜色冻结为初始值且不带修改项：%+v", id, theme)
+		}
+		if theme.Base != ThemeLight && theme.Base != ThemeDark {
+			t.Fatalf("副本 base 应为亮暗族：%+v", theme)
+		}
+		if err := a.SetThemeColor(theme.ID, "canvas", "#123456"); err != nil {
+			t.Fatal(err)
+		}
+		if after, _ := BuiltinThemeColors(id); after["canvas"] == "#123456" {
+			t.Fatalf("修改副本改动了内置主题 %s", id)
+		}
+		a.ResetThemeColor(theme.ID, "canvas")
+		reset, _ := a.ThemeByID(theme.ID)
+		if _, changed := reset.Colors["canvas"]; changed || a.ResolvedThemeColors(theme.ID)["canvas"] != want["canvas"] {
+			t.Fatalf("还原未回到复制时的颜色：%+v", reset)
+		}
+	}
+}
+
+func TestAddThemeChainsDefaults(t *testing.T) {
+	a := AppearanceConfig{}
+	first, ok := a.AddTheme(ThemeColorfulLight)
+	if !ok {
+		t.Fatal("复制多彩浅色失败")
+	}
+	if err := a.SetThemeColor(first.ID, "canvas", "#123456"); err != nil {
+		t.Fatal(err)
+	}
+	second, ok := a.AddTheme(first.ID)
+	if !ok {
+		t.Fatal("二级复制失败")
+	}
+	if second.Defaults["canvas"] != "#123456" || len(second.Colors) != 0 {
+		t.Fatalf("二级副本的初始值应是上一级当时的颜色：%+v", second)
+	}
+	if err := a.SetThemeColor(first.ID, "canvas", "#654321"); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.ResolvedThemeColors(second.ID)["canvas"]; got != "#123456" {
+		t.Fatalf("源主题后续修改不应影响副本：%s", got)
+	}
+	if err := a.SetThemeColor(second.ID, "canvas", "#abcdef"); err != nil {
+		t.Fatal(err)
+	}
+	a.ResetThemeColor(second.ID, "canvas")
+	if got := a.ResolvedThemeColors(second.ID)["canvas"]; got != "#123456" {
+		t.Fatalf("还原应回到复制时的颜色，而不是内置调色板：%s", got)
+	}
+}
+
 func TestThemeAddRenameRemove(t *testing.T) {
 	a := AppearanceConfig{Theme: ThemeSystem}
 	if _, ok := a.AddTheme("missing"); ok {
@@ -83,6 +155,9 @@ func TestThemeAddRenameRemove(t *testing.T) {
 	if err := a.SetThemeFont(ThemeLight, "code", 18); err != nil {
 		t.Fatal(err)
 	}
+	prev := locale.Current()
+	t.Cleanup(func() { locale.SetLocaleFunc(func() string { return prev }) })
+	locale.SetLocaleFunc(func() string { return "zh-Hans" })
 	for _, name := range []string{"浅色 副本", "浅色 副本 2", "浅色 副本 3"} {
 		theme, ok := a.AddTheme(ThemeLight)
 		if !ok || theme.Name != name || theme.Base != ThemeLight {
@@ -118,6 +193,33 @@ func TestThemeAddRenameRemove(t *testing.T) {
 	}
 	if _, ok := a.ThemeByID(id); ok {
 		t.Fatal("主题未删除")
+	}
+}
+
+func TestAddThemeCopyNameFollowsLocale(t *testing.T) {
+	prev := locale.Current()
+	t.Cleanup(func() { locale.SetLocaleFunc(func() string { return prev }) })
+	for _, tc := range []struct {
+		locale string
+		want   string
+	}{
+		{"en", "Light Copy"},
+		{"zh-Hans", "浅色 副本"},
+	} {
+		locale.SetLocaleFunc(func() string { return tc.locale })
+		a := AppearanceConfig{}
+		theme, ok := a.AddTheme(ThemeLight)
+		if !ok || theme.Name != tc.want {
+			t.Fatalf("locale=%s 复制名 = %q，期望 %q", tc.locale, theme.Name, tc.want)
+		}
+		again, _ := a.AddTheme(ThemeLight)
+		if again.Name != tc.want+" 2" {
+			t.Fatalf("locale=%s 重名序号 = %q，期望 %q", tc.locale, again.Name, tc.want+" 2")
+		}
+		fromCopy, _ := a.AddTheme(theme.ID)
+		if fromCopy.Name != locale.T("setCoreThemeCopy", "name", theme.Name) {
+			t.Fatalf("locale=%s 自定义主题的副本名 = %q", tc.locale, fromCopy.Name)
+		}
 	}
 }
 
@@ -200,7 +302,7 @@ func TestThemeFontsAndActiveID(t *testing.T) {
 			t.Errorf("ActiveThemeID(%q) 结果错误", tt.selected)
 		}
 	}
-	if a.ThemeDisplayName(ThemeLight) != "浅色" || a.ThemeDisplayName(ThemeDark) != "深色" {
+	if a.ThemeDisplayName(ThemeLight) != locale.T("setCoreThemeLight") || a.ThemeDisplayName(ThemeDark) != locale.T("setCoreThemeDark") {
 		t.Fatal("内置显示名错误")
 	}
 }
@@ -299,15 +401,30 @@ func TestThemeExportImport(t *testing.T) {
 		!reflect.DeepEqual(imported.Colors, theme.Colors) || !reflect.DeepEqual(imported.Fonts, theme.Fonts) {
 		t.Fatalf("往返结果不一致：%+v", imported)
 	}
-	data, err = a.ExportTheme(ThemeLight)
-	if err != nil || !strings.Contains(string(data), `"name": "浅色"`) {
+	data, err = a.ExportTheme(ThemeColorfulDark)
+	if err != nil || !strings.Contains(string(data), `"name": "`+locale.T("setCoreThemeColorfulDark")+`"`) {
 		t.Fatalf("内置导出错误：%s, %v", data, err)
+	}
+	builtin, err := a.ImportTheme(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := BuiltinThemeColors(ThemeColorfulDark)
+	if builtin.Base != ThemeDark || !reflect.DeepEqual(builtin.Defaults, want) || len(builtin.Colors) != 0 {
+		t.Fatalf("导出内置主题再导入应只带调色板、不带覆盖项：base=%s defaults=%v colors=%v", builtin.Base, builtin.Defaults, builtin.Colors)
+	}
+	legacy, err := a.ImportTheme([]byte(`{"base":"colorful-dark","name":"旧多彩","colors":{"canvas":"#123456"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if legacy.Base != ThemeDark || !reflect.DeepEqual(legacy.Defaults, want) || legacy.Colors["canvas"] != "#123456" {
+		t.Fatalf("旧格式多彩文件应按原调色板导入：base=%s defaults=%v colors=%v", legacy.Base, legacy.Defaults, legacy.Colors)
 	}
 	if _, err := a.ExportTheme("missing"); err == nil {
 		t.Fatal("不存在的主题导出应失败")
 	}
 	imported, err = a.ImportTheme([]byte(`{"base":"light","name":" ","colors":{"future":"invalid","accent":"system"},"fonts":{"future":1,"sidebar":127,"code":999,"editor":12}}`))
-	if err != nil || imported.Name != "导入的主题" || !reflect.DeepEqual(imported.Colors, map[string]string{"accent": "system"}) ||
+	if err != nil || imported.Name != locale.T("setCoreThemeImported") || !reflect.DeepEqual(imported.Colors, map[string]string{"accent": "system"}) ||
 		!reflect.DeepEqual(imported.Fonts, map[string]int{"sidebar": 127, "code": 24}) {
 		t.Fatalf("导入归一化错误：%+v, %v", imported, err)
 	}
@@ -443,7 +560,7 @@ func TestValidateThemes(t *testing.T) {
 
 func TestBorderDividerColorKeysLoad(t *testing.T) {
 	cfg := Defaults()
-	cfg.Appearance.Themes = []ThemeDef{{ID: "custom", Base: ThemeLight, Name: "自定义主题", Colors: map[string]string{"border": "#3d8eb3", "divider": "#123456"}}}
+	cfg.Appearance.Themes = []ThemeDef{{ID: "custom", Base: ThemeLight, Name: "自定义主题", Defaults: map[string]string{"canvas": "#F5F5F3"}, Colors: map[string]string{"border": "#3d8eb3", "divider": "#123456"}}}
 	cfg.Appearance.Theme = "custom"
 	if err := Validate(cfg); err != nil {
 		t.Fatalf("border 与 divider 应通过校验：%v", err)
@@ -474,8 +591,8 @@ func TestRepairThemes(t *testing.T) {
 		t.Fatalf("修复结果：%+v, warnings=%v", cfg.Appearance, warnings)
 	}
 	custom, _ := cfg.Appearance.ThemeByID("custom")
-	if custom.Base != ThemeDark || custom.Name != "未命名主题" || !reflect.DeepEqual(custom.Colors, map[string]string{"accent": "system"}) ||
-		!reflect.DeepEqual(custom.Fonts, map[string]int{"sidebar": 127, "code": 24}) {
+	if custom.Base != ThemeDark || custom.Name != locale.T("setCoreThemeUnnamed") || !reflect.DeepEqual(custom.Colors, map[string]string{"accent": "system"}) ||
+		!reflect.DeepEqual(custom.Fonts, map[string]int{"sidebar": 127, "code": 24}) || len(custom.Defaults) == 0 {
 		t.Fatalf("用户主题未修复：%+v", custom)
 	}
 	if dark, _ := cfg.Appearance.ThemeByID(ThemeDark); dark.Base != ThemeDark {
@@ -484,9 +601,43 @@ func TestRepairThemes(t *testing.T) {
 	if err := Validate(cfg); err != nil {
 		t.Fatal(err)
 	}
-	cfg.Appearance.Theme = "custom"
-	if warnings := repairInvalidFields(&cfg); len(warnings) != 0 || cfg.Appearance.Theme != "custom" {
+	// 已有初始值但 base 仍是旧内置 ID 的自定义主题，base 也要折成亮暗。
+	cfg.Appearance.Themes = []ThemeDef{{ID: "c", Name: "c", Base: ThemeColorfulDark, Defaults: map[string]string{"canvas": "#ffffff"}}}
+	if warnings := repairInvalidFields(&cfg); cfg.Appearance.Themes[0].Base != ThemeDark || cfg.Appearance.Themes[0].Defaults["canvas"] != "#ffffff" {
+		t.Fatalf("有初始值的旧 base 未被归一化：%+v warnings=%v", cfg.Appearance.Themes[0], warnings)
+	}
+	if err := Validate(cfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg = Defaults()
+	theme, _ := cfg.Appearance.AddTheme(ThemeDark)
+	cfg.Appearance.Theme = theme.ID
+	if warnings := repairInvalidFields(&cfg); len(warnings) != 0 || cfg.Appearance.Theme != theme.ID {
 		t.Fatalf("有效用户主题被修复：%v", warnings)
+	}
+}
+
+func TestRepairLegacyThemeFillsDefaults(t *testing.T) {
+	cfg := Defaults()
+	cfg.Appearance.Themes = []ThemeDef{
+		{ID: "legacy-colorful", Name: "旧多彩", Base: ThemeColorfulDark},
+		{ID: "legacy-light", Name: "旧浅色", Base: ThemeLight, Colors: map[string]string{"canvas": "#123456"}},
+	}
+	warnings := repairInvalidFields(&cfg)
+	colorful, _ := cfg.Appearance.ThemeByID("legacy-colorful")
+	want, _ := BuiltinThemeColors(ThemeColorfulDark)
+	if colorful.Base != ThemeDark || !reflect.DeepEqual(colorful.Defaults, want) {
+		t.Fatalf("旧多彩主题应按原调色板补初始值：base=%s defaults=%v", colorful.Base, colorful.Defaults)
+	}
+	light, _ := cfg.Appearance.ThemeByID("legacy-light")
+	if light.Defaults["canvas"] == "#123456" || light.Colors["canvas"] != "#123456" {
+		t.Fatalf("旧覆盖项不应写进初始值：%+v", light)
+	}
+	if len(warnings) == 0 {
+		t.Fatal("补初始值应产生警告")
+	}
+	if err := Validate(cfg); err != nil {
+		t.Fatal(err)
 	}
 }
 

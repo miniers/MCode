@@ -9,15 +9,20 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+
+	"mcode/internal/locale"
 )
 
-// ThemeDef 仅保存主题覆盖项，颜色默认值由界面层提供。
+// ThemeDef 保存主题。内置主题只存覆盖项，还原回到代码里的默认调色板。
+// 自定义主题自带一份初始颜色 Defaults：复制时把源主题当时解析出来的颜色冻结进去，
+// Colors 只记之后的修改，还原回到这份初始值，不再引用源主题。
 type ThemeDef struct {
-	ID     string            `json:"id"`
-	Name   string            `json:"name,omitempty"`
-	Base   string            `json:"base"`
-	Colors map[string]string `json:"colors,omitempty"`
-	Fonts  map[string]int    `json:"fonts,omitempty"`
+	ID       string            `json:"id"`
+	Name     string            `json:"name,omitempty"`
+	Base     string            `json:"base"`
+	Defaults map[string]string `json:"defaults,omitempty"`
+	Colors   map[string]string `json:"colors,omitempty"`
+	Fonts    map[string]int    `json:"fonts,omitempty"`
 }
 
 // ThemeColorKeys 按界面顺序列出颜色覆盖项。
@@ -74,8 +79,10 @@ func ValidThemeColor(key, value string) bool {
 
 type builtinTheme struct {
 	Base   string
-	Name   string
+	Name   string // locale 键。显示名由 ThemeDisplayName 按当前界面语言取。
 	Colors map[string]string
+	// Dark 是这个内置主题的亮暗。复制时记到副本的 base 上，之后不再从调色板 ID 推断。
+	Dark bool
 }
 
 func mergeThemeColors(base, overrides map[string]string) map[string]string {
@@ -106,10 +113,10 @@ var builtinThemes = func() map[string]builtinTheme {
 		"accent": "#e9c1ff", "code_background": "#0a1b00", "code_heading": "#D3B147", "code_link": "#82aaff", "code_muted": "#e9c1ff", "code_strong": "#F4D69F", "code_text": "#e9c1ff", "danger": "#ff8288", "quote_bar": "#F4D69F", "quote_text": "#81b1be", "success": "#b4e88d", "table_header": "#2D4985", "text_secondary": "#81b1be", "text_tertiary": "#5b8c98", "user_message_background": "#043844", "warning": "#f4d69f",
 	}
 	return map[string]builtinTheme{
-		ThemeLight:         {Base: ThemeLight, Name: "浅色", Colors: lightColors},
-		ThemeDark:          {Base: ThemeDark, Name: "深色", Colors: darkColors},
-		ThemeColorfulLight: {Base: ThemeLight, Name: "多彩浅色", Colors: mergeThemeColors(lightColors, colorfulLightOverrides)},
-		ThemeColorfulDark:  {Base: ThemeDark, Name: "多彩深色", Colors: mergeThemeColors(darkColors, colorfulDarkOverrides)},
+		ThemeLight:         {Base: ThemeLight, Name: "setCoreThemeLight", Colors: lightColors},
+		ThemeDark:          {Base: ThemeDark, Name: "setCoreThemeDark", Colors: darkColors, Dark: true},
+		ThemeColorfulLight: {Base: ThemeLight, Name: "setCoreThemeColorfulLight", Colors: mergeThemeColors(lightColors, colorfulLightOverrides)},
+		ThemeColorfulDark:  {Base: ThemeDark, Name: "setCoreThemeColorfulDark", Colors: mergeThemeColors(darkColors, colorfulDarkOverrides), Dark: true},
 	}
 }()
 
@@ -154,9 +161,10 @@ func (a AppearanceConfig) ThemeFonts(id string) map[string]int {
 	return fonts
 }
 
+// ThemeDisplayName 返回当前界面语言下的显示名。内置主题取 locale 键，自定义主题用落盘的名字。
 func (a AppearanceConfig) ThemeDisplayName(id string) string {
 	if theme, ok := builtinThemes[id]; ok {
-		return theme.Name
+		return locale.T(theme.Name)
 	}
 	theme, _ := a.ThemeByID(id)
 	return theme.Name
@@ -185,14 +193,73 @@ func (a AppearanceConfig) uniqueThemeName(name string) string {
 	return candidate
 }
 
+// ThemeDarkAppearance 判断主题是不是深色。内置主题看自己声明的 Dark，
+// 自定义主题只看 base 这个亮暗标记。
+func ThemeDarkAppearance(id, base string) bool {
+	return themeAppearance(id, base) == ThemeDark
+}
+
+// themeAppearance 是主题的亮暗：light 或 dark。
+func themeAppearance(id, base string) string {
+	if builtin, ok := builtinThemes[id]; ok {
+		base = id
+		if builtin.Dark {
+			return ThemeDark
+		}
+		return ThemeLight
+	}
+	if base == ThemeLight {
+		return ThemeLight
+	}
+	return ThemeDark
+}
+
+// defaultsForBase 是旧主题的初始调色板。旧数据的 base 可以是四个内置主题之一，
+// 颜色按相对这个调色板的覆盖项解释。
+func defaultsForBase(base string) map[string]string {
+	colors, ok := BuiltinThemeColors(base)
+	if !ok {
+		colors, _ = BuiltinThemeColors(ThemeDark)
+	}
+	return colors
+}
+
+// ResolvedThemeColors 返回主题当前显示的全部颜色。内置主题取自己的调色板，
+// 自定义主题的颜色全部在初始值与修改项里，不从 base 取色。
+func (a AppearanceConfig) ResolvedThemeColors(id string) map[string]string {
+	def, _ := a.ThemeByID(id)
+	var colors map[string]string
+	if IsBuiltinTheme(id) {
+		colors, _ = BuiltinThemeColors(id)
+	}
+	if colors == nil {
+		colors = map[string]string{}
+	}
+	maps.Copy(colors, def.Defaults)
+	maps.Copy(colors, def.Colors)
+	return colors
+}
+
+// fillThemeDefaults 给没有初始值的自定义主题补上 base 指向的调色板。
+// 必须在把 base 折成亮暗之前调用，否则多彩主题会退化成普通深浅色。
+func fillThemeDefaults(theme *ThemeDef) bool {
+	if IsBuiltinTheme(theme.ID) || len(theme.Defaults) > 0 {
+		return false
+	}
+	theme.Defaults = defaultsForBase(theme.Base)
+	return true
+}
+
 func (a *AppearanceConfig) AddTheme(sourceID string) (ThemeDef, bool) {
 	source, ok := a.ThemeByID(sourceID)
 	if !ok {
 		return ThemeDef{}, false
 	}
+	// 复制把源主题当时的颜色冻结成副本的初始值，并把源主题的亮暗记到 base。
+	// 之后源主题怎么改都与副本无关，副本上的还原回到这一份初始值。
 	theme := ThemeDef{
-		ID: uuid.NewString(), Name: a.uniqueThemeName(a.ThemeDisplayName(sourceID) + " 副本"),
-		Base: source.Base, Colors: maps.Clone(source.Colors), Fonts: maps.Clone(source.Fonts),
+		ID: uuid.NewString(), Name: a.uniqueThemeName(locale.T("setCoreThemeCopy", "name", a.ThemeDisplayName(sourceID))),
+		Base: themeAppearance(sourceID, source.Base), Defaults: a.ResolvedThemeColors(sourceID), Fonts: maps.Clone(source.Fonts),
 	}
 	a.Themes = append(a.Themes, theme)
 	return theme, true
@@ -230,6 +297,9 @@ func (a *AppearanceConfig) RemoveTheme(id string) bool {
 
 // storeTheme 清理空覆盖项，内置主题没有覆盖时不落盘。
 func (a *AppearanceConfig) storeTheme(theme ThemeDef) {
+	if len(theme.Defaults) == 0 {
+		theme.Defaults = nil
+	}
 	if len(theme.Colors) == 0 {
 		theme.Colors = nil
 	}
@@ -259,10 +329,15 @@ func (a *AppearanceConfig) SetThemeColor(id, key, value string) error {
 	if !ok {
 		return fmt.Errorf("主题 %q 不存在", id)
 	}
-	if theme.Colors == nil {
-		theme.Colors = make(map[string]string)
+	// 改回初始值就不再算修改。自定义主题的初始值是复制时冻结的那份，内置主题没有这份，回到默认即删除覆盖。
+	if !IsBuiltinTheme(id) && theme.Defaults[key] == value {
+		delete(theme.Colors, key)
+	} else {
+		if theme.Colors == nil {
+			theme.Colors = make(map[string]string)
+		}
+		theme.Colors[key] = value
 	}
-	theme.Colors[key] = value
 	a.storeTheme(theme)
 	return nil
 }
@@ -311,10 +386,11 @@ func (a *AppearanceConfig) ResetTheme(id string) {
 }
 
 type themeTransfer struct {
-	Name   string            `json:"name"`
-	Base   string            `json:"base"`
-	Colors map[string]string `json:"colors,omitempty"`
-	Fonts  map[string]int    `json:"fonts,omitempty"`
+	Name     string            `json:"name"`
+	Base     string            `json:"base"`
+	Defaults map[string]string `json:"defaults,omitempty"`
+	Colors   map[string]string `json:"colors,omitempty"`
+	Fonts    map[string]int    `json:"fonts,omitempty"`
 }
 
 func (a AppearanceConfig) ExportTheme(id string) ([]byte, error) {
@@ -322,7 +398,12 @@ func (a AppearanceConfig) ExportTheme(id string) ([]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf("主题 %q 不存在", id)
 	}
-	return json.MarshalIndent(themeTransfer{a.ThemeDisplayName(id), theme.Base, theme.Colors, theme.Fonts}, "", "  ")
+	// 内置主题没有 defaults。导出时只冻结解析出的颜色，覆盖项不再重复写出。
+	defaults, colors := theme.Defaults, theme.Colors
+	if IsBuiltinTheme(id) {
+		defaults, colors = a.ResolvedThemeColors(id), nil
+	}
+	return json.MarshalIndent(themeTransfer{a.ThemeDisplayName(id), themeAppearance(id, theme.Base), defaults, colors, theme.Fonts}, "", "  ")
 }
 
 // ParseThemeTransfer 只解析 mcode 自有主题格式。pi 主题走 parsePiThemeTransfer。
@@ -335,8 +416,22 @@ func parseMcodeThemeTransfer(data []byte) (ThemeDef, error) {
 	if err := json.Unmarshal(data, &imported); err != nil {
 		return ThemeDef{}, fmt.Errorf("解析主题失败：%w", err)
 	}
-	if !IsBuiltinTheme(imported.Base) {
+	// 旧文件没有 defaults，base 可以是内置调色板 ID。先按原 base 取调色板，再折成亮暗。
+	if len(imported.Defaults) == 0 && IsBuiltinTheme(imported.Base) {
+		imported.Defaults = defaultsForBase(imported.Base)
+	}
+	if IsBuiltinTheme(imported.Base) {
+		imported.Base = themeAppearance(imported.Base, "")
+	}
+	if imported.Base != ThemeLight && imported.Base != ThemeDark {
 		return ThemeDef{}, fmt.Errorf("主题 base %q 非法", imported.Base)
+	}
+	for key, value := range imported.Defaults {
+		if !slices.Contains(ThemeColorKeys, key) {
+			delete(imported.Defaults, key)
+		} else if !ValidThemeColor(key, value) {
+			return ThemeDef{}, fmt.Errorf("主题初始颜色 %q 的值 %q 非法", key, value)
+		}
 	}
 	for key, value := range imported.Colors {
 		if !slices.Contains(ThemeColorKeys, key) {
@@ -354,7 +449,7 @@ func parseMcodeThemeTransfer(data []byte) (ThemeDef, error) {
 			imported.Fonts[key] = value
 		}
 	}
-	return ThemeDef{Name: imported.Name, Base: imported.Base, Colors: imported.Colors, Fonts: imported.Fonts}, nil
+	return ThemeDef{Name: imported.Name, Base: imported.Base, Defaults: imported.Defaults, Colors: imported.Colors, Fonts: imported.Fonts}, nil
 }
 
 func (a *AppearanceConfig) ImportTheme(data []byte) (ThemeDef, error) {
@@ -362,21 +457,22 @@ func (a *AppearanceConfig) ImportTheme(data []byte) (ThemeDef, error) {
 	if err != nil {
 		return ThemeDef{}, err
 	}
-	return a.addTransfer(themeTransfer{Name: parsed.Name, Base: parsed.Base, Colors: parsed.Colors, Fonts: parsed.Fonts}), nil
+	return a.addTransfer(themeTransfer{Name: parsed.Name, Base: parsed.Base, Defaults: parsed.Defaults, Colors: parsed.Colors, Fonts: parsed.Fonts}), nil
 }
 
 // AddThemeTransfer 把已解析的导入项加入主题列表。
 func (a *AppearanceConfig) AddThemeTransfer(imported ThemeDef) ThemeDef {
-	return a.addTransfer(themeTransfer{Name: imported.Name, Base: imported.Base, Colors: imported.Colors, Fonts: imported.Fonts})
+	return a.addTransfer(themeTransfer{Name: imported.Name, Base: imported.Base, Defaults: imported.Defaults, Colors: imported.Colors, Fonts: imported.Fonts})
 }
 
 // addTransfer 把已校验的导入项加入主题列表，所有导入入口共用这一条路径。
 func (a *AppearanceConfig) addTransfer(imported themeTransfer) ThemeDef {
 	name := strings.TrimSpace(imported.Name)
 	if name == "" {
-		name = "导入的主题"
+		name = locale.T("setCoreThemeImported")
 	}
-	theme := ThemeDef{uuid.NewString(), a.uniqueThemeName(name), imported.Base, imported.Colors, imported.Fonts}
+	theme := ThemeDef{uuid.NewString(), a.uniqueThemeName(name), imported.Base, imported.Defaults, imported.Colors, imported.Fonts}
+	fillThemeDefaults(&theme)
 	if len(theme.Colors) == 0 {
 		theme.Colors = nil
 	}
@@ -394,15 +490,24 @@ func (a AppearanceConfig) validateThemes() error {
 			return fmt.Errorf("appearance.themes 含非法或重复的 ID %q", theme.ID)
 		}
 		seen[theme.ID] = true
-		if !IsBuiltinTheme(theme.Base) || (IsBuiltinTheme(theme.ID) && theme.Base != builtinThemes[theme.ID].Base) {
+		if (IsBuiltinTheme(theme.ID) && theme.Base != builtinThemes[theme.ID].Base) ||
+			(!IsBuiltinTheme(theme.ID) && theme.Base != ThemeLight && theme.Base != ThemeDark) {
 			return fmt.Errorf("appearance.themes[%q].base %q 非法", theme.ID, theme.Base)
+		}
+		if IsBuiltinTheme(theme.ID) && len(theme.Defaults) > 0 {
+			return fmt.Errorf("appearance.themes[%q].defaults 只属于自定义主题", theme.ID)
 		}
 		if !IsBuiltinTheme(theme.ID) && strings.TrimSpace(theme.Name) == "" {
 			return fmt.Errorf("appearance.themes[%q].name 不能为空", theme.ID)
 		}
-		for key, value := range theme.Colors {
-			if !ValidThemeColor(key, value) {
-				return fmt.Errorf("appearance.themes[%q].colors[%q] %q 非法", theme.ID, key, value)
+		for _, colors := range []struct {
+			name   string
+			colors map[string]string
+		}{{"defaults", theme.Defaults}, {"colors", theme.Colors}} {
+			for key, value := range colors.colors {
+				if !ValidThemeColor(key, value) {
+					return fmt.Errorf("appearance.themes[%q].%s[%q] %q 非法", theme.ID, colors.name, key, value)
+				}
 			}
 		}
 		for key, value := range theme.Fonts {
@@ -432,21 +537,40 @@ func (a *AppearanceConfig) repairThemes() []string {
 		base := theme.Base
 		if IsBuiltinTheme(theme.ID) {
 			theme.Base = builtinThemes[theme.ID].Base
-		} else if !IsBuiltinTheme(theme.Base) {
-			theme.Base = ThemeDark
+			if len(theme.Defaults) > 0 {
+				theme.Defaults = nil
+				warnings = append(warnings, fmt.Sprintf("appearance.themes[%q].defaults 只属于自定义主题，已丢弃", theme.ID))
+			}
+		} else {
+			if fillThemeDefaults(&theme) {
+				warnings = append(warnings, fmt.Sprintf("appearance.themes[%q] 缺少初始颜色，已按 base %q 补齐", theme.ID, base))
+			}
+			if IsBuiltinTheme(theme.Base) {
+				theme.Base = themeAppearance(theme.Base, "")
+			} else if theme.Base != ThemeLight && theme.Base != ThemeDark {
+				theme.Base = ThemeDark
+			}
 		}
 		if base != theme.Base {
 			warnings = append(warnings, fmt.Sprintf("appearance.themes[%q].base %q 非法，已重置为 %q", theme.ID, base, theme.Base))
 		}
 		if !IsBuiltinTheme(theme.ID) && strings.TrimSpace(theme.Name) == "" {
-			theme.Name = "未命名主题"
-			warnings = append(warnings, fmt.Sprintf("appearance.themes[%q].name 为空，已设为未命名主题", theme.ID))
+			theme.Name = locale.T("setCoreThemeUnnamed")
+			warnings = append(warnings, fmt.Sprintf("appearance.themes[%q].name 为空，已设为 %s", theme.ID, theme.Name))
 		}
-		for key, value := range theme.Colors {
-			if !ValidThemeColor(key, value) {
-				delete(theme.Colors, key)
-				warnings = append(warnings, fmt.Sprintf("appearance.themes[%q].colors[%q] %q 非法，已丢弃", theme.ID, key, value))
+		for _, colors := range []struct {
+			name   string
+			colors map[string]string
+		}{{"defaults", theme.Defaults}, {"colors", theme.Colors}} {
+			for key, value := range colors.colors {
+				if !ValidThemeColor(key, value) {
+					delete(colors.colors, key)
+					warnings = append(warnings, fmt.Sprintf("appearance.themes[%q].%s[%q] %q 非法，已丢弃", theme.ID, colors.name, key, value))
+				}
 			}
+		}
+		if len(theme.Defaults) == 0 {
+			theme.Defaults = nil
 		}
 		for key, value := range theme.Fonts {
 			normalized, ok := NormalizeThemeFont(key, value)

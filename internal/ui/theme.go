@@ -234,10 +234,7 @@ func paletteFields(p *themePalette) map[string]*ui.Color {
 	}
 }
 
-func paletteFromColors(colors map[string]string) themePalette {
-	var p themePalette
-	// 循环内 p 的地址不变，预先构造字段映射表避免每个 key 重复分配 map。
-	fields := paletteFields(&p)
+func applyThemeColors(p *themePalette, fields map[string]*ui.Color, colors map[string]string) {
 	for key, value := range colors {
 		if key == "accent" && value == config.ThemeAccentSystem {
 			p.AccentSystem = true
@@ -249,6 +246,12 @@ func paletteFromColors(colors map[string]string) themePalette {
 			}
 		}
 	}
+}
+
+func paletteFromColors(colors map[string]string) themePalette {
+	var p themePalette
+	// 循环内 p 的地址不变，预先构造字段映射表避免每个 key 重复分配 map。
+	applyThemeColors(&p, paletteFields(&p), colors)
 	return p
 }
 
@@ -322,29 +325,17 @@ func parseThemeColor(value string) (ui.Color, bool) {
 
 func resolvePalette(cfg config.AppearanceConfig, id string) themePalette {
 	def, _ := cfg.ThemeByID(id)
-	base := def.Base
-	if !config.IsBuiltinTheme(base) {
-		base = config.ThemeDark
-	}
-	paletteID := base
+	// 内置主题取自己的调色板。自定义主题的颜色全部在初始值与修改项里，base 只表示亮暗。
+	var colors map[string]string
 	if config.IsBuiltinTheme(id) {
-		paletteID = id
+		colors, _ = config.BuiltinThemeColors(id)
 	}
-	colors, _ := config.BuiltinThemeColors(paletteID)
 	p := paletteFromColors(colors)
 	// 循环内 p 的地址不变，预先构造字段映射表避免每个 key 重复分配 map。
 	fields := paletteFields(&p)
-	for key, value := range def.Colors {
-		if key == "accent" && value == config.ThemeAccentSystem {
-			p.AccentSystem = true
-			continue
-		}
-		if field := fields[key]; field != nil {
-			if color, ok := parseThemeColor(value); ok {
-				*field = color
-			}
-		}
-	}
+	// 初始值先于修改项。两层共用同一套应用，system 强调色在任一层都生效。
+	applyThemeColors(&p, fields, def.Defaults)
+	applyThemeColors(&p, fields, def.Colors)
 	derivePalette(&p)
 	return p
 }
@@ -358,12 +349,8 @@ func setActiveTheme(cfg config.AppearanceConfig) {
 	if cfg.Theme != config.ThemeSystem && cfg.Theme != "" {
 		if def, ok := cfg.ThemeByID(cfg.Theme); ok {
 			palette, fonts := resolvePalette(cfg, cfg.Theme), resolveThemeFonts(cfg, cfg.Theme)
-			base := def.Base
-			if !config.IsBuiltinTheme(base) {
-				base = config.ThemeDark
-			}
 			next.fixed, next.fixedFonts = &palette, &fonts
-			next.fixedDark = base != config.ThemeLight && base != config.ThemeColorfulLight
+			next.fixedDark = config.ThemeDarkAppearance(cfg.Theme, def.Base)
 		}
 	}
 	activeTheme.Store(next)

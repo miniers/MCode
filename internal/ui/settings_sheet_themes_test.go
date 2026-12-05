@@ -144,11 +144,86 @@ func TestThemesSheet_BuiltinAndAdd(t *testing.T) {
 	tt.Frame()
 	page := getThemesSheetState(st)
 	theme, ok := st.cfg.Appearance.ThemeByID(page.editingID)
-	if !ok || config.IsBuiltinTheme(theme.ID) || theme.Base != config.ThemeDark || !tt.HasText("删除主题") {
+	if !ok || config.IsBuiltinTheme(theme.ID) || theme.Base != config.ThemeDark || len(theme.Defaults) == 0 || !tt.HasText("删除主题") {
 		t.Fatalf("新增后未进入副本编辑：id=%q, theme=%+v", page.editingID, theme)
 	}
 	if _, ok := tt.Find("主题名称"); !ok {
 		t.Fatal("新增主题后缺少名称输入框")
+	}
+	if !tt.HasText("#2B2B2B") || !tt.HasText("#0A1B00") {
+		t.Fatal("副本未带上多彩深色的颜色")
+	}
+	if _, ok := tt.Find("还原窗口"); ok {
+		t.Fatal("刚复制的主题不应显示还原按钮")
+	}
+	if err := tt.Click("编辑窗口"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("十六进制"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("#123456")
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if err := tt.Click("还原窗口"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestThemesSheet_CopySystemAccentCanTurnOff(t *testing.T) {
+	st, tt := newThemesTester(t)
+	mutateTheme(st, func(a *config.AppearanceConfig) {
+		if err := a.SetThemeColor(config.ThemeLight, "accent", config.ThemeAccentSystem); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if err := tt.Click("添加主题"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("新增"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	page := getThemesSheetState(st)
+	if st.cfg.Appearance.ResolvedThemeColors(page.editingID)["accent"] != config.ThemeAccentSystem {
+		t.Fatal("副本未继承跟随系统的强调色")
+	}
+	if err := tt.Click("强调色跟随系统"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	copied, _ := st.cfg.Appearance.ThemeByID(page.editingID)
+	if copied.Colors["accent"] == "" || copied.Colors["accent"] == config.ThemeAccentSystem ||
+		st.cfg.Appearance.ResolvedThemeColors(page.editingID)["accent"] == config.ThemeAccentSystem {
+		t.Fatalf("关闭跟随系统后仍是 system：colors=%v resolved=%s", copied.Colors, st.cfg.Appearance.ResolvedThemeColors(page.editingID)["accent"])
+	}
+	if _, ok := tt.Find("编辑强调色"); !ok {
+		t.Fatal("关闭跟随系统后强调色仍不可编辑")
+	}
+}
+
+func TestThemesSheet_BuiltinAccentFollowsSystemRoundTrip(t *testing.T) {
+	st, tt := newThemesTester(t)
+	if err := tt.Click("深色"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("强调色跟随系统"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("强调色跟随系统"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	theme, _ := st.cfg.Appearance.ThemeByID(config.ThemeDark)
+	if len(theme.Colors) != 0 || st.cfg.Appearance.ResolvedThemeColors(config.ThemeDark)["accent"] != "#0A84FF" {
+		t.Fatalf("关闭跟随系统后未回到深色强调色：colors=%v accent=%s", theme.Colors, st.cfg.Appearance.ResolvedThemeColors(config.ThemeDark)["accent"])
+	}
+	if _, ok := tt.Find("还原强调色"); ok {
+		t.Fatal("回到主题自己的强调色后不应显示还原按钮")
 	}
 }
 
@@ -215,7 +290,9 @@ func TestThemesSheet_ExportImport(t *testing.T) {
 	}
 	tt.Frame()
 	after, ok := st.cfg.Appearance.ThemeByID(page.editingID)
-	if !ok || after.ID == before.ID || after.Base != before.Base || !reflect.DeepEqual(after.Colors, before.Colors) || !reflect.DeepEqual(after.Fonts, before.Fonts) {
+	resolved := st.cfg.Appearance.ResolvedThemeColors(page.editingID)
+	if !ok || after.ID == before.ID || after.Base != before.Base || len(after.Colors) != 0 ||
+		resolved["accent"] != "#12345680" || resolved["canvas"] != "#ABCDEF" || !reflect.DeepEqual(after.Fonts, before.Fonts) {
 		t.Fatalf("导入导出内容不一致：before=%+v, after=%+v", before, after)
 	}
 	count, editingID := len(st.cfg.Appearance.Themes), page.editingID

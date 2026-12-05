@@ -60,7 +60,7 @@ func TestMarkdownCodeColorsFollowTheme(t *testing.T) {
 	resetRuntimeTheme(t)
 	setAppReduceMotion(t, true)
 	custom := func(base string, colors map[string]string) config.AppearanceConfig {
-		return config.AppearanceConfig{Theme: "custom", Themes: []config.ThemeDef{{ID: "custom", Base: base, Colors: colors}}}
+		return config.AppearanceConfig{Theme: "custom", Themes: []config.ThemeDef{customTheme(base, colors, nil)}}
 	}
 	cases := []struct {
 		name   string
