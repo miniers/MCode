@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,7 +21,7 @@ func providerSheetForTest(t *testing.T, st *SettingsState, kind, id string) *ui.
 			renderSettingsTreeSheet(st, sheet)
 			return
 		}
-		ui.Text("settings-sheet-closed").Style(ui.Style{FontSize: 13})
+		ui.Text("settings-sheet-closed").Style(s.FontSize(13))
 	}, 1000, 4000)
 	tt.Frame()
 	return tt
@@ -259,7 +260,7 @@ func TestSettingsSheets_MaxDepth(t *testing.T) {
 			renderSettingsTreeSheet(st, sheet)
 			return
 		}
-		ui.Text("settings-sheet-closed").Style(ui.Style{FontSize: 13})
+		ui.Text("settings-sheet-closed").Style(s.FontSize(13))
 	}, 1000, 4000)
 
 	sheets := settingsTreeSheets()

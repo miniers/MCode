@@ -257,7 +257,7 @@ func TestRenderModelPickerCard_DefaultIdentityVisible(t *testing.T) {
 		Selection: ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet", Effort: "high"},
 	}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 300}).Children(func() {
+		ui.Column().Style(style.Width(300)).Children(func() {
 			renderModelPickerCard(props, props.State, ModelPickerSideLead)
 		})
 	}, 320, 640)
@@ -474,7 +474,7 @@ func TestRenderModelRow_DefaultIdentity(t *testing.T) {
 	providers := modelPickerTestProviders()
 	props := ModelPickerProps{KeyPrefix: "t-row-"}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 300}).Children(func() {
+		ui.Column().Style(style.Width(300)).Children(func() {
 			renderModelPickerListRow(props, modelRowOptions{
 				Provider: providers[0],
 				Model:    providers[0].Models[0],
@@ -631,7 +631,7 @@ func TestModelPickerCard_PiSlashModelIDKeepsEfforts(t *testing.T) {
 			}
 
 			tt := ui.NewTester(func() {
-				ui.Column().Style(ui.Style{Width: 300}).Children(func() {
+				ui.Column().Style(style.Width(300)).Children(func() {
 					renderModelPickerCard(props, props.State, ModelPickerSideLead)
 				})
 			}, 320, 640)
@@ -747,7 +747,7 @@ func TestModelPickerListPageSkipsMissingPinnedModel(t *testing.T) {
 				},
 			}
 			tt := ui.NewTester(func() {
-				ui.Column().Style(ui.Style{Width: 300}).Children(func() {
+				ui.Column().Style(style.Width(300)).Children(func() {
 					renderModelPickerListPage(props, &ModelPickerState{}, ModelPickerSideLead)
 				})
 			}, 320, 640)
@@ -825,7 +825,7 @@ func TestModelCapsuleTwoLine(t *testing.T) {
 
 	render := func(props ModelPickerProps) *ui.Tester {
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: 420}).Children(func() {
+			ui.Column().Style(style.Width(420)).Children(func() {
 				renderModelPicker(props)
 				ui.Text("胶囊高度探针")
 			})
@@ -1093,7 +1093,7 @@ func TestModelPickerListRowPinnedAndGroupStar(t *testing.T) {
 
 	render := func(m ModelInfo, showGroup bool) *ui.Tester {
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: 300, Background: modelPickerPanelBg}).Children(func() {
+			ui.Column().Style(style.Width(300), style.Background(modelPickerPanelBg)).Children(func() {
 				renderModelPickerListRow(props, modelRowOptions{KeyPrefix: "lead-", Provider: prov, Model: m, ShowGroup: showGroup})
 			})
 		}, 320, 120)
@@ -1215,7 +1215,7 @@ func TestModelPickerReopensBeesAfterSwarmEnable(t *testing.T) {
 	}
 	render := func() *ui.Tester {
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: 420}).Children(func() {
+			ui.Column().Style(style.Width(420)).Children(func() {
 				renderModelPicker(props)
 				ui.Text("列表关闭探针")
 			})
@@ -1276,7 +1276,7 @@ func TestModelPickerSwarmReopenExpires(t *testing.T) {
 		CapsuleLabel: "Sonnet 3.7",
 	}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 420}).Children(func() {
+		ui.Column().Style(style.Width(420)).Children(func() {
 			renderModelPicker(props)
 			ui.Text("列表关闭探针")
 		})
@@ -1693,8 +1693,8 @@ func TestModelPickerGrouped_PopoverDrawOverDuringExpand(t *testing.T) {
 		},
 	}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 420, Height: 740}).Children(func() {
-			ui.Box().Style(ui.Style{Grow: 1})
+		ui.Column().Style(style.Width(420), style.Height(740)).Children(func() {
+			ui.Box().Style(style.Grow(1))
 			renderModelPicker(props)
 		})
 	}, 460, 760)
@@ -1779,7 +1779,7 @@ func TestModelPickerListRowShowsTrimmedName(t *testing.T) {
 	}
 	props := ModelPickerProps{KeyPrefix: "row-trim-auto-"}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 300, Background: modelPickerPanelBg}).Children(func() {
+		ui.Column().Style(style.Width(300), style.Background(modelPickerPanelBg)).Children(func() {
 			renderModelPickerListRow(props, modelRowOptions{
 				KeyPrefix: "lead-",
 				Provider:  prov,
@@ -2017,13 +2017,13 @@ func TestModelPickerCardToggleAnimationSettles(t *testing.T) {
 		setAppReduceMotion(t, false)
 		open := ui.NewSignal(true)
 		tt := ui.NewTester(func() {
-			ui.Column().Key("single-card-host").Style(ui.Style{Width: 300, Background: modelPickerPanelBg}).Children(func() {
+			ui.Column().Key("single-card-host").Style(style.Width(300), style.Background(modelPickerPanelBg)).Children(func() {
 				ui.Dynamic(func() {
 					isOpen := open.Get()
 					renderModelPickerCollapsibleCard("single-", "-claude", "Claude", isOpen, nil, nil,
 						func() { open.Set(!open.Peek()) },
 						func() {
-							ui.Text("Claude 3.7 Sonnet").Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: modelPickerTextPrimary})
+							ui.Text("Claude 3.7 Sonnet").Style(style.FontSize(uiFont(TypeBody)), style.TextColor(modelPickerTextPrimary))
 						},
 					)
 				})
@@ -2146,7 +2146,7 @@ func TestModelPickerListRowGroupNameOptIn(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			props := ModelPickerProps{KeyPrefix: "row-group-", Pins: nil}
 			tt := ui.NewTester(func() {
-				ui.Column().Style(ui.Style{Width: 300, Background: modelPickerPanelBg}).Children(func() {
+				ui.Column().Style(style.Width(300), style.Background(modelPickerPanelBg)).Children(func() {
 					renderModelPickerListRow(props, modelRowOptions{
 						KeyPrefix:     "lead-",
 						Provider:      prov,
@@ -2213,7 +2213,7 @@ func TestModelPickerGroupedListShowsGroupName(t *testing.T) {
 			Providers: providers, Pins: pins, Selection: selection,
 		}
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: 320}).Children(func() {
+			ui.Column().Style(style.Width(320)).Children(func() {
 				renderModelPickerGroupedList(props, state, ModelPickerSideLead, selection, providers, modelPickerPinnedEntries(pins, providers), "", nil)
 			})
 		}, 340, 640)
@@ -2354,7 +2354,7 @@ func TestModelPickerListRow5BInlineGroupLayout(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			props := ModelPickerProps{KeyPrefix: "row-5b-"}
 			tt := ui.NewTester(func() {
-				ui.Column().Style(ui.Style{Width: 330, Background: modelPickerPanelBg}).Children(func() {
+				ui.Column().Style(style.Width(330), style.Background(modelPickerPanelBg)).Children(func() {
 					renderModelPickerListRow(props, modelRowOptions{
 						KeyPrefix:     "lead-",
 						Provider:      prov,
@@ -2470,7 +2470,7 @@ func TestModelPickerGroupNameExtractionAndStripPrefix(t *testing.T) {
 	for _, tc := range tipCases {
 		t.Run(tc.name, func(t *testing.T) {
 			tt := ui.NewTester(func() {
-				ui.Column().Style(ui.Style{Width: 320}).Children(func() {
+				ui.Column().Style(style.Width(320)).Children(func() {
 					renderModelPickerListRow(ModelPickerProps{KeyPrefix: "tip-"}, modelRowOptions{
 						Provider:      prov,
 						Model:         tc.model,
@@ -2629,7 +2629,7 @@ func TestMaxBeesMenuSelection(t *testing.T) {
 		},
 	}
 	tt := ui.NewTester(func() {
-		ui.Column().Key("max-bees-test-wrap").Style(ui.Style{Width: 320, Padding: style.Pad(Space4)}).Children(func() {
+		ui.Column().Key("max-bees-test-wrap").Style(style.Width(320), style.Padding(Space4)).Children(func() {
 			renderModelPickerMaxBeesCapsule(props, state)
 		})
 	}, 360, 400)
@@ -2738,7 +2738,7 @@ func TestModelPickerPairedRosterShowsBothModelsAndToolbarStar(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Px(modelPickerPanelWidth), Background: modelPickerPanelBg}).Children(func() {
+		ui.Column().Style(style.Width(modelPickerPanelWidth), style.Background(modelPickerPanelBg)).Children(func() {
 			renderModelPickerMenuBody(props(), state)
 		})
 	}, modelPickerPanelWidth, 400)
@@ -2861,8 +2861,8 @@ func TestModelPickerSimpleUsesSingleCard(t *testing.T) {
 		OnReset:   func(ModelPickerSide) {},
 	}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 420, Height: 700}).Children(func() {
-			ui.Box().Style(ui.Style{Grow: 1})
+		ui.Column().Style(style.Width(420), style.Height(700)).Children(func() {
+			ui.Box().Style(style.Grow(1))
 			renderModelPicker(props)
 		})
 	}, 460, 740)

@@ -11,6 +11,11 @@ import (
 	"time"
 )
 
+const (
+	timelineTodoIconBoxWidth float32 = 11
+	timelineTodoDotSize      float32 = 9
+)
+
 // toolInputFields 解析工具消息中的完整输入 JSON 为 map[string]any，结果按消息 ID 缓存。
 // 返回的 map 只读，调用方不得修改；m.ID 为空时不走缓存。
 func toolInputFields(m Message) map[string]any {
@@ -466,6 +471,9 @@ func (s *chatState) toggleTodoCard(msgID string, open bool) {
 // renderTodoCard 在回合头正下方渲染逐行打勾的清单卡片：展开/收起走 motionUnfoldBody，
 // 每步一行（左侧状态图标 + 步骤文本），不放标题行、摘要与进度条。
 func renderTodoCard(s *chatState, m Message, items []todoItem) {
+	if s != nil {
+		s.bindUIContext(ui.Current())
+	}
 	running := s.isThreadRunning(selectedThreadIDSnapshot(s))
 	expandedFn := func() bool {
 		if s == nil {
@@ -476,19 +484,16 @@ func renderTodoCard(s *chatState, m Message, items []todoItem) {
 	}
 
 	motionUnfoldBody("todo-body-"+m.ID, expandedFn, func() {
-		ui.Column().Key("msg-todo-" + m.ID).
-			Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
-				timelineContentMaxWidth(s)), Padding: style.Pad(
-
-				Space3, Space4), Radius: RadiusLG, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Gap: Space2}).
+		ui.Column().Key("msg-todo-"+m.ID).
+			Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Padding(Space3, Space4), style.Radius(RadiusLG), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Gap(Space2)).
 			Children(func() {
 				for i, it := range items {
 					ui.Row().Key(fmt.Sprintf("todo-item-%s-%d", m.ID, i)).
-						Style(ui.Style{Gap: Space3, Align: style.Start}).
+						Style(style.Gap(Space3), style.Align(style.Start)).
 						Children(func() {
 							renderTodoStatusIcon(fmt.Sprintf("todo-icon-%s-%d", m.ID, i), it.Status, running)
 							ui.Text(it.Text).
-								Style(ui.Style{FontSize: scaledFont(TypeFootnote), LineHeight: 1.4, TextColor: ThemePrimaryText()})
+								Style(style.FontSize(scaledFont(TypeFootnote)), style.LineHeight(1.4), style.TextColor(ThemePrimaryText()))
 						})
 				}
 			})
@@ -500,20 +505,20 @@ func renderTodoCard(s *chatState, m Message, items []todoItem) {
 func renderTodoStatusIcon(key, status string, run bool) {
 	switch status {
 	case "completed":
-		ui.Box().Key(key + "-box").Style(ui.Style{Width: 11, Height: 16, Align: style.Center, Justify: style.Center}).Children(func() {
-			ui.Icon(IconCircleCheck()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeSuccess()})
+		ui.Box().Key(key+"-box").Style(style.Width(timelineTodoIconBoxWidth), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			ui.Icon(IconCircleCheck()).Style(style.Width(timelineTodoIconBoxWidth), style.Height(timelineTodoIconBoxWidth), style.TextColor(ThemeSuccess()))
 		})
 	case "in_progress":
-		ui.Box().Key(key + "-box").Style(ui.Style{Width: 11, Height: 16, Align: style.Center, Justify: style.Center}).Children(func() {
+		ui.Box().Key(key+"-box").Style(style.Width(timelineTodoIconBoxWidth), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			if run {
-				renderRunningGlyph(key+"-run", 9, ThemeAccent())
+				renderRunningGlyph(key+"-run", timelineTodoDotSize, ThemeAccent())
 				return
 			}
-			ui.Box().Key(key + "-dot").Style(ui.Style{Width: 9, Height: 9, Radius: RadiusPill, Background: ThemeAccent()})
+			ui.Box().Key(key+"-dot").Style(style.Width(timelineTodoDotSize), style.Height(timelineTodoDotSize), style.Radius(RadiusPill), style.Background(ThemeAccent()))
 		})
 	default:
-		ui.Box().Key(key + "-box").Style(ui.Style{Width: 11, Height: 16, Align: style.Center, Justify: style.Center}).Children(func() {
-			ui.Box().Key(key + "-ring").Style(ui.Style{Width: 9, Height: 9, Radius: RadiusPill, BorderWidth: 1.5, BorderColor: ThemeBorder()})
+		ui.Box().Key(key+"-box").Style(style.Width(timelineTodoIconBoxWidth), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			ui.Box().Key(key+"-ring").Style(style.Width(timelineTodoDotSize), style.Height(timelineTodoDotSize), style.Radius(RadiusPill), style.BorderWidth(1.5), style.BorderColor(ThemeBorder()))
 		})
 	}
 }

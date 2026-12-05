@@ -189,8 +189,8 @@ func TestShortcutHelpRowWithoutKey(t *testing.T) {
 		t.Fatal("未渲染标题")
 	}
 	baseline := ui.NewTester(func() {
-		ui.Row().Key("baseline").Style(ui.Style{Width: s.Fill, Height: s.Px(ControlMD), Gap: Space3, Align: s.Center}).Children(func() {
-			ui.Text("无绑定").Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+		ui.Row().Key("baseline").Style(s.Width(s.Fill), s.Height(ControlMD), s.Gap(Space3), s.Align(s.Center)).Children(func() {
+			ui.Text("无绑定").Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()), s.Grow(1), s.MaxLines(1))
 		})
 	}, 400, 50)
 	if !bytes.Equal(tt.Image().Pix, baseline.Image().Pix) {

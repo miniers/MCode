@@ -9,10 +9,10 @@ import (
 
 func renderSkeletonRows(key string, rows int, rowHeight, gap float32) {
 	widths := [...]float32{78, 56, 70}
-	ui.Column().Key(key).Style(ui.Style{Width: style.Fill, Gap: gap}).Children(func() {
+	ui.Column().Key(key).Style(style.Width(style.Fill), style.Gap(gap)).Children(func() {
 		for i := 0; i < rows; i++ {
-			line := ui.Box().Key(key + "-" + strconv.Itoa(i)).
-				Style(ui.Style{Width: style.Percent(widths[i%len(widths)]), Height: style.Px(rowHeight), Radius: timelineSkeletonRadius})
+			line := ui.Box().Key(key+"-"+strconv.Itoa(i)).
+				Style(style.Width(style.Percent(widths[i%len(widths)])), style.Height(rowHeight), style.Radius(timelineSkeletonRadius))
 			drawSkeletonLine(line)
 		}
 	})
@@ -53,7 +53,7 @@ func renderTimelineSkeleton() {
 		key    string
 		width  float32
 		height float32
-		align  style.Align
+		align  style.Alignment
 	}{
 		{key: "user", width: timelineSkeletonUserWidth, height: timelineSkeletonLineHeight, align: style.End},
 		{key: "assistant", width: timelineSkeletonAssistantWidth, height: timelineSkeletonLineHeight, align: style.Start},
@@ -61,11 +61,11 @@ func renderTimelineSkeleton() {
 	}
 
 	ui.Column().Key("timeline-skeleton").
-		Style(ui.Style{Gap: blockGap}).
+		Style(style.Gap(blockGap)).
 		Children(func() {
 			for _, row := range rows {
-				line := ui.Box().Key("timeline-skeleton-" + row.key).
-					Style(ui.Style{Width: style.Percent(row.width), Height: style.Px(row.height), Radius: timelineSkeletonRadius, AlignSelf: row.align})
+				line := ui.Box().Key("timeline-skeleton-"+row.key).
+					Style(style.Width(style.Percent(row.width)), style.Height(row.height), style.Radius(timelineSkeletonRadius), style.AlignSelf(row.align))
 				drawSkeletonLine(line)
 			}
 		})
@@ -97,7 +97,7 @@ func renderTimelineSkeletonLayer(s *chatState, threadID string, hasMessages bool
 	}
 
 	initAlpha := float32(0)
-	if isVisible() {
+	if ui.Untrack(isVisible) {
 		initAlpha = 1
 	}
 	alphaAnim := ui.NewAnimated(initAlpha, ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard})
@@ -115,16 +115,16 @@ func renderTimelineSkeletonLayer(s *chatState, threadID string, hasMessages bool
 
 	ui.Show(func() bool { return isVisible() || alphaAnim.Get() > 0.01 }, func() {
 		ui.Column().Key("timeline-skeleton-layer").
-			Style(func() ui.Style {
-				return ui.Style{
-					Position: style.Absolute,
-					Left:     style.Px(0),
-					Top:      style.Px(0),
-					Right:    style.Px(0),
-					Padding:  style.Pad(Space5, Space7),
-					Opacity:  style.Frac(alphaAnim.Get()),
-				}
-			}).
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.Position(style.Absolute),
+					style.Left(0),
+					style.Top(0),
+					style.Right(0),
+					style.Padding(Space5, Space7),
+					style.Opacity(alphaAnim.Get()),
+				)
+			})).
 			PassThrough(true).
 			IgnoreInput(true).
 			Children(func() {

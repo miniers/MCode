@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/agentconf"
-	"mcode/internal/config"
 )
 
 func TestSettingsVisual_RowSpacing(t *testing.T) {
@@ -67,7 +66,7 @@ func TestSettingsVisual_SwarmNoDoubleInset(t *testing.T) {
 }
 
 func TestSettingsVisual_RowHeightsUniform(t *testing.T) {
-	t.Cleanup(func() { setActiveTheme(config.AppearanceConfig{}) })
+	t.Cleanup(resetThemeGlobals)
 
 	tt, st := newSettingsAdvancedTester(t)
 	openSettingsAdvancedPage(t, tt, st, "appearance")

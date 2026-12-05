@@ -13,6 +13,12 @@ import (
 	"unicode/utf8"
 )
 
+const (
+	timelineUserWarnIconSize      float32 = 18
+	timelineUserFileIconSize      float32 = 11
+	timelineUserExpandChevronSize float32 = 10
+)
+
 // userCollapseLimits 返回当前会话的折叠阈值（行数、字数）。
 func userCollapseLimits(s *chatState) (maxLines, maxRunes int) {
 	if s != nil && s.embeddedBee {
@@ -125,8 +131,8 @@ func renderUserMessageAttachments(s *chatState, m Message) {
 
 	threadID := selectedThreadIDSnapshot(s)
 
-	ui.Row().Key("msg-user-attachments-" + m.ID).
-		Style(ui.Style{Gap: Space2, Padding: style.Pad(Space0, 0, Space1, 0), Wrap: true, Align: style.Center}).
+	ui.Row().Key("msg-user-attachments-"+m.ID).
+		Style(style.Gap(Space2), style.Padding(Space0, 0, Space1, 0), style.Wrap(true), style.Align(style.Center)).
 		Children(func() {
 			for i, med := range m.Media {
 				idx := i
@@ -161,16 +167,16 @@ func renderUserMessageAttachments(s *chatState, m Message) {
 						// 位图尺寸未知时退回消息自带的宽高比。
 						w, h = float32(media.Width), float32(media.Height)
 					}
-					st := ui.Style{
-						MaxWidth:    160,
-						MaxHeight:   160,
-						Radius:      RadiusMD,
-						BorderWidth: 1,
-						BorderColor: ThemeBorder(),
-						Cursor:      style.CursorPointer,
-					}
+					st := style.Of(
+						style.MaxWidth(160),
+						style.MaxHeight(160),
+						style.Radius(RadiusMD),
+						style.BorderWidth(1),
+						style.BorderColor(ThemeBorder()),
+						style.Cursor(style.CursorPointer),
+					)
 					if w > 0 && h > 0 {
-						st.AspectRatio = w / h
+						st = style.Of(st, style.AspectRatio(w/h))
 					}
 					thumbSrc := thumb
 					ui.Image(func() ui.ImageSource { return thumbSrc }).
@@ -229,18 +235,18 @@ func renderUserMessageImagePlaceholder(s *chatState, m Message, idx int, med Mes
 			tip = name + "\n" + errText
 		}
 		ui.Row().Key(key).
-			Style(ui.Style{
-				Gap:         Space1,
-				Width:       style.Px(w),
-				Height:      style.Px(h),
-				Radius:      RadiusMD,
-				Justify:     style.Center,
-				Align:       style.Center,
-				Background:  ThemeDanger().Alpha(0.06),
-				BorderWidth: 1,
-				BorderColor: ThemeDanger(),
-				Cursor:      style.CursorPointer,
-			}).
+			Style(
+				style.Gap(Space1),
+				style.Width(w),
+				style.Height(h),
+				style.Radius(RadiusMD),
+				style.Justify(style.Center),
+				style.Align(style.Center),
+				style.Background(ThemeDanger().Alpha(0.06)),
+				style.BorderWidth(1),
+				style.BorderColor(ThemeDanger()),
+				style.Cursor(style.CursorPointer),
+			).
 			Label(locale.T("tlImageRetryLabel")).
 			Tooltip(tip).
 			OnClick(func() {
@@ -249,31 +255,31 @@ func renderUserMessageImagePlaceholder(s *chatState, m Message, idx int, med Mes
 				s.invalidate()
 			}).
 			Children(func() {
-				ui.Column().Key(key + "-failed").
-					Style(ui.Style{Align: style.Center, Gap: Space0}).
+				ui.Column().Key(key+"-failed").
+					Style(style.Align(style.Center), style.Gap(Space0)).
 					Children(func() {
-						ui.Icon(IconAlertTriangle()).Style(ui.Style{Width: 18, Height: 18, TextColor: ThemeDanger()})
+						ui.Icon(IconAlertTriangle()).Style(style.Width(timelineUserWarnIconSize), style.Height(timelineUserWarnIconSize), style.TextColor(ThemeDanger()))
 						ui.Text(locale.T("tlImageLoadFailed")).
-							Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeDanger()})
+							Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeDanger()))
 						ui.Text(locale.T("tlClickToRetry")).
-							Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
+							Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 					})
 			})
 		return
 	}
 
 	ui.Row().Key(key).
-		Style(ui.Style{
-			Gap:         Space1,
-			Width:       style.Px(w),
-			Height:      style.Px(h),
-			Radius:      RadiusMD,
-			Justify:     style.Center,
-			Align:       style.Center,
-			Background:  ThemeHover(),
-			BorderWidth: 1,
-			BorderColor: ThemeBorder(),
-		}).
+		Style(
+			style.Gap(Space1),
+			style.Width(w),
+			style.Height(h),
+			style.Radius(RadiusMD),
+			style.Justify(style.Center),
+			style.Align(style.Center),
+			style.Background(ThemeHover()),
+			style.BorderWidth(1),
+			style.BorderColor(ThemeBorder()),
+		).
 		Label(name).
 		Tooltip(name).
 		Children(func() {
@@ -294,8 +300,7 @@ func renderUserMessageFileCapsule(s *chatState, threadID string, m Message, idx 
 		label = locale.T("tlOpenFolder", "name", name)
 	}
 	row := ui.Row().Key(fmt.Sprintf("msg-user-attach-%s-%d", m.ID, idx)).
-		Style(ui.Style{Gap: Space2, Padding: style.Pad(
-			Space0, Space3, Space0, Space3), Radius: RadiusLG, Background: ThemeHover(), BorderWidth: 1, BorderColor: ThemeBorder(), Align: style.Center, Cursor: style.CursorPointer}).Label(label).
+		Style(style.Gap(Space2), style.Padding(Space0, Space3, Space0, Space3), style.Radius(RadiusLG), style.Background(ThemeHover()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Align(style.Center), style.Cursor(style.CursorPointer)).Label(label).
 		Tooltip(name).
 		OnClick(func() {
 			if isDir {
@@ -310,9 +315,9 @@ func renderUserMessageFileCapsule(s *chatState, threadID string, m Message, idx 
 		if isDir {
 			icon = IconFolder()
 		}
-		ui.Icon(icon).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeSecondaryText()})
+		ui.Icon(icon).Style(style.Width(timelineUserFileIconSize), style.Height(timelineUserFileIconSize), style.TextColor(ThemeSecondaryText()))
 		ui.Text(truncateAttachmentName(name, 18)).
-			Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemePrimaryText()})
+			Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
 	})
 }
 
@@ -356,14 +361,12 @@ func (s *chatState) beginMessageEnter(m Message, streaming bool, now time.Time) 
 }
 
 // messageEnterStyle 把消息入场进度应用到基础样式上，保留调用方的宽度/对齐等布局样式。
-func messageEnterStyle(base ui.Style, anim *ui.Animated) ui.Style {
+func messageEnterStyle(base style.Attr, anim *ui.Animated) style.Attr {
 	if anim == nil {
 		return base
 	}
 	k := anim.Get()
-	base.Pose.Y += (1 - k) * messageEnterShift
-	base.Opacity = style.Frac(k)
-	return base
+	return style.Of(base, style.Y((1-k)*messageEnterShift), style.Opacity(k))
 }
 
 // animateMessageEnter 给消息行挂入场动画：Y 方向从 messageEnterShift 上落到 0、透明度从 0 淡入到 1。
@@ -372,10 +375,10 @@ func animateMessageEnter(el ui.Element, msgID string, play bool) ui.Element {
 		return el
 	}
 	anim := motionEnter(0)
-	return el.Style(func() ui.Style {
+	return el.Style(style.Dynamic(func() style.Attr {
 		k := anim.Get()
-		return ui.Style{Pose: style.Pose{Y: (1 - k) * messageEnterShift}, Opacity: style.Frac(k)}
-	})
+		return style.Of(style.Y((1-k)*messageEnterShift), style.Opacity(k))
+	}))
 }
 
 var userMentionThreadsSnapshot = mentionThreadsSnapshot
@@ -396,7 +399,7 @@ func renderUserMessage(s *chatState, m Message) ui.Element {
 		return nil
 	})
 	return ui.Column().Key("msg-user-slot-" + m.ID).
-		Style(ui.Style{Width: style.Fill}).
+		Style(style.Width(style.Fill)).
 		Children(func() {
 			ui.Dynamic(func() {
 				if st := editingMemo.Get(); st != nil {
@@ -428,30 +431,30 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 	if enter && !reduceMotionPeek() {
 		enterAnim = motionEnter(0)
 	}
-	baseRowStyle := ui.Style{Width: style.Fill, Justify: style.End}
-	row := ui.Row().Key("msg-user-" + m.ID).Style(func() ui.Style {
+	baseRowStyle := style.Of(style.Width(style.Fill), style.Justify(style.End))
+	row := ui.Row().Key("msg-user-" + m.ID).Style(style.Dynamic(func() style.Attr {
 		return messageEnterStyle(baseRowStyle, enterAnim)
-	}).ContextMenu(messageContextMenu(s, m))
+	})).ContextMenu(messageContextMenu(s, m))
 	// 整行 hover 或键盘焦点进入：指针停在这个消息行上，或键盘聚焦其中按钮时，操作栏据此显隐
 	rowHovered := ui.NewSignal(false)
 	row.OnHover(func(in bool) { rowHovered.Set(in) })
 
 	row.Children(func() {
 		ui.Spacer()
-		ui.Column().Key("msg-user-box-" + m.ID).Style(ui.Style{Align: style.End, Gap: Space1, MaxWidth: style.Px(userBubbleMaxWidth(s))}).Children(func() {
+		ui.Column().Key("msg-user-box-"+m.ID).Style(style.Align(style.End), style.Gap(Space1), style.MaxWidth(userBubbleMaxWidth(s))).Children(func() {
 			// 顶部图片附件缩略图条
 			renderUserMessageAttachments(s, m)
 
 			// 保留用户气泡自身的对齐与间距。
-			bubble := ui.Column().Key("msg-user-bubble-" + m.ID).
-				Style(ui.Style{Align: style.End, Gap: Space1, MaxWidth: style.Px(userBubbleMaxWidth(s)), Padding: style.Pad(Space4, Space5), Radius: RadiusLG, Background: userBubbleColor()})
+			bubble := ui.Column().Key("msg-user-bubble-"+m.ID).
+				Style(style.Align(style.End), style.Gap(Space1), style.MaxWidth(userBubbleMaxWidth(s)), style.Padding(Space4, Space5), style.Radius(RadiusLG), style.Background(userBubbleColor()))
 			bubble.Children(func() {
 				// 正文包一层，方便把渐隐层错定在正文底部（而不是气泡底部，那里是胶囊）。
 				// MaxWidthPercent(100)：气泡是 AlignItems(End) 的列，子元素不拉伸，只按固有宽度排版，
 				// 固有宽度又是 min-content（最长不可断词）算的；含超宽表格行、长行内代码的正文
 				// min-content 远大于气泡宽度，展开后会按那个宽度排版并因右对齐而向左溢出气泡。
 				// 用百分比上限把正文宽度压回气泡内容宽度，随气泡/窗口变窄一起缩小。
-				body := ui.Column().Key("msg-user-body-" + m.ID).Style(ui.Style{Align: style.End, MaxWidth: style.Percent(100)}).Selectable()
+				body := ui.Column().Key("msg-user-body-"+m.ID).Style(style.Align(style.End), style.MaxWidth(style.Percent(100))).Selectable()
 				body = body.ContextMenu(messageContextMenuWithSelection(s, m, func() []ui.SelectedText {
 					return body.SelectedTexts()
 				}))
@@ -471,19 +474,19 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 							renderUserMentionParagraph(s, m, segments)
 						} else {
 							ui.Text(displayText).
-								Style(ui.Style{MaxWidth: style.Percent(100), FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemePrimaryText()})
+								Style(style.MaxWidth(style.Percent(100)), style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(ThemePrimaryText()))
 						}
 
 						// 折叠态在正文底部叠一层渐隐：左右负偏移越过气泡内边距，和气泡内框对齐；
 						// PassThrough 让指针落到底下的文字上，不影响选中。
 						if collapsible && !expanded {
 							fadeColor := userBubbleColor()
-							ui.Box().Key("msg-user-fade-" + m.ID).
-								Style(ui.Style{Position: style.Absolute, Left: style.Px(-Space5), Right: style.Px(-Space5), Bottom: style.Px(0), Height: style.Px(userFadeHeight), Gradient: &ui.LinearGradient{
+							ui.Box().Key("msg-user-fade-"+m.ID).
+								Style(style.Position(style.Absolute), style.Left(-Space5), style.Right(-Space5), style.Bottom(0), style.Height(userFadeHeight), ui.GradientFill(&ui.LinearGradient{
 									Angle: 180,
 									From:  fadeColor.Alpha(0),
 									To:    fadeColor,
-								}}).
+								})).
 								PassThrough(true)
 						}
 					})
@@ -507,16 +510,16 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 			// 与助手操作栏一样默认隐藏、hover 这一行才显示，
 			// 隐藏时只把不透明度置零以保留占位。
 			copyKey := "copy-btn-" + m.ID
-			bar := ui.Row().Key("msg-user-actions-" + m.ID).Style(func() ui.Style {
+			bar := ui.Row().Key("msg-user-actions-" + m.ID).Style(style.Dynamic(func() style.Attr {
 				if s != nil {
 					_ = s.timelineSignal().Get()
 				}
-				st := ui.Style{Align: style.Center, Gap: Space3}
+				st := style.Of(style.Align(style.Center), style.Gap(Space3))
 				if !messageActionBarVisible(rowHovered.Get() || row.FocusWithin(), copyFeedbackActive(copyKey, time.Now())) {
-					st.Opacity = style.Frac(0)
+					st = style.Of(st, style.Opacity(0))
 				}
 				return st
-			})
+			}))
 			bar.Children(func() {
 				renderCopyMessageButton(s, m, copyKey)
 				renderEditMessageButton(s, m)
@@ -543,41 +546,41 @@ func renderUserMessageToggle(s *chatState, m Message, expanded bool, hiddenLines
 		label = locale.T("tlExpandMoreLines", "count", hiddenLines)
 	}
 
-	ui.ButtonBase().Key("msg-user-toggle-" + m.ID).
+	ui.ButtonBase().Key("msg-user-toggle-"+m.ID).
 		Label(label).
 		Tooltip(label).
-		Style(ui.Style{
-			Padding:    style.Pad(Space0, Space3),
-			Radius:     RadiusMD,
-			Background: ThemePrimaryText().Alpha(0.06),
-			Hover:      &ui.Style{Background: ThemePrimaryText().Alpha(0.12)},
-			Cursor:     style.CursorPointer,
-		}).
+		Style(
+			style.Padding(Space0, Space3),
+			style.Radius(RadiusMD),
+			style.Background(ThemePrimaryText().Alpha(0.06)),
+			style.Hover(style.Background(ThemePrimaryText().Alpha(0.12))),
+			style.Cursor(style.CursorPointer),
+		).
 		OnClick(func() {
 			toggleUserMessageExpanded(s, m.ID)
 		}).
 		Children(func() {
-			ui.Row().Key("msg-user-toggle-row-" + m.ID).Style(ui.Style{Gap: Space1, Align: style.Center}).Children(func() {
+			ui.Row().Key("msg-user-toggle-row-"+m.ID).Style(style.Gap(Space1), style.Align(style.Center)).Children(func() {
 				ui.Text(label).
-					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
-				ui.Icon(IconChevronDown()).Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText(), Pose: style.Pose{Rotate: chevron}})
+					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+				ui.Icon(IconChevronDown()).Style(style.Width(timelineUserExpandChevronSize), style.Height(timelineUserExpandChevronSize), style.TextColor(ThemeSecondaryText()), style.Rotate(chevron))
 			})
 		})
 }
 
 // renderUserMessageCollapseButton 渲染用户消息操作栏里的「收起」按钮，样式与 renderEditMessageButton 一致。
 func renderUserMessageCollapseButton(s *chatState, m Message) {
-	ui.ButtonBase().Key("msg-user-collapse-" + m.ID).
+	ui.ButtonBase().Key("msg-user-collapse-"+m.ID).
 		Label(locale.T("tlCollapse")).
 		Tooltip(locale.T("tlCollapsePromptTooltip")).
-		Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeHover()}).
+		Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeHover())).
 		OnClick(func() {
 			toggleUserMessageExpanded(s, m.ID)
 		}).
 		Children(func() {
-			ui.Row().Key("msg-user-collapse-row-" + m.ID).Style(ui.Style{Gap: Space1, Align: style.Center}).Children(func() {
-				ui.Icon(IconChevronDown()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeSecondaryText(), Pose: style.Pose{Rotate: 180}})
-				ui.Text(locale.T("tlCollapse")).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
+			ui.Row().Key("msg-user-collapse-row-"+m.ID).Style(style.Gap(Space1), style.Align(style.Center)).Children(func() {
+				ui.Icon(IconChevronDown()).Style(style.Width(timelineUserFileIconSize), style.Height(timelineUserFileIconSize), style.TextColor(ThemeSecondaryText()), style.Rotate(180))
+				ui.Text(locale.T("tlCollapse")).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 			})
 		})
 }
@@ -607,9 +610,9 @@ func renderUserMessageInlineEdit(s *chatState, m Message, st *inlineEditState) u
 	minH := 2*lineH + 2*Space3
 	maxH := 8*lineH + 2*Space3
 
-	return ui.Row().Key("msg-user-edit-" + m.ID).Style(ui.Style{Width: style.Fill, Justify: style.End}).Children(func() {
+	return ui.Row().Key("msg-user-edit-"+m.ID).Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
 		ui.Spacer()
-		ui.Column().Key("msg-user-edit-box-" + m.ID).Style(ui.Style{Align: style.End, Gap: Space2, Width: style.Fill, MaxWidth: style.Px(userBubbleMaxWidth(s))}).Children(func() {
+		ui.Column().Key("msg-user-edit-box-"+m.ID).Style(style.Align(style.End), style.Gap(Space2), style.Width(style.Fill), style.MaxWidth(userBubbleMaxWidth(s))).Children(func() {
 			ui.TextArea(draftSig).
 				OnTextKey(func(k ui.TextKey) bool {
 					st.draft = k.Text()
@@ -623,24 +626,24 @@ func renderUserMessageInlineEdit(s *chatState, m Message, st *inlineEditState) u
 					}
 					return false
 				}).
-				Key("msg-user-edit-input-" + m.ID).
-				Style(ui.Style{
-					FontSize:    scaledFont(TypeBody),
-					LineHeight:  1.45,
-					TextColor:   ThemePrimaryText(),
-					Background:  ThemeSurface(),
-					BorderWidth: 1,
-					BorderColor: ThemeBorder(),
-					Radius:      RadiusLG,
-					Padding:     style.Pad(Space3, Space4),
-					Width:       style.Fill,
-					MinHeight:   style.Px(minH),
-					MaxHeight:   style.Px(maxH),
-				}).
+				Key("msg-user-edit-input-"+m.ID).
+				Style(
+					style.FontSize(scaledFont(TypeBody)),
+					style.LineHeight(1.45),
+					style.TextColor(ThemePrimaryText()),
+					style.Background(ThemeSurface()),
+					style.BorderWidth(1),
+					style.BorderColor(ThemeBorder()),
+					style.Radius(RadiusLG),
+					style.Padding(Space3, Space4),
+					style.Width(style.Fill),
+					style.MinHeight(minH),
+					style.MaxHeight(maxH),
+				).
 				AutoFocus()
 
-			ui.Row().Key("msg-user-edit-actions-" + m.ID).Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
-				ui.Text(locale.T("tlInlineEditHint", "shortcut", shortcutDisplay("⌘Enter"))).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
+			ui.Row().Key("msg-user-edit-actions-"+m.ID).Style(style.Gap(Space3), style.Align(style.Center)).Children(func() {
+				ui.Text(locale.T("tlInlineEditHint", "shortcut", shortcutDisplay("⌘Enter"))).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 				ui.Spacer()
 				Button(ButtonOpts{
 					Key:     "msg-user-edit-cancel-" + m.ID,

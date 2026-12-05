@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -60,7 +61,7 @@ func TestMentionPreviewRefresh(t *testing.T) {
 				mentionPreviewMu.Unlock()
 			})
 			tt := ui.NewTester(func() {
-				anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 50, Height: 30})
+				anchor := ui.Box().Key("anchor").Style(style.Width(50), style.Height(30))
 				renderMentionPreview(s, anchor, key, mentionSegment{ThreadID: id, Text: "@目标会话"})
 			}, 800, 600)
 			startMentionPreviewLoad(s, id)
@@ -256,7 +257,7 @@ func TestUIReview4MentionPreviewOmitsSubtitle(t *testing.T) {
 	})
 
 	tt := ui.NewTester(func() {
-		anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 50, Height: 30})
+		anchor := ui.Box().Key("anchor").Style(style.Width(50), style.Height(30))
 		renderMentionPreview(s, anchor, key, mentionSegment{ThreadID: id, Text: "@目标会话"})
 	}, 800, 600)
 	tt.Frame()

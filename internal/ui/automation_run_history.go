@@ -178,7 +178,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 		useStateOpen = openRunID == as.openRunID
 		automationMu.Unlock()
 	}
-	ui.Column().Key("automation-runs-section").Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+	ui.Column().Key("automation-runs-section").Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 		ui.Dynamic(func() {
 			if s != nil {
 				kanbanStateSignal(s).Get()
@@ -199,8 +199,8 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 			}
 			automationMu.Unlock()
 			if errText != "" {
-				ui.Row().Key("automation-runs-action-error").Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
-					ui.Text(errText).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), Grow: 1})
+				ui.Row().Key("automation-runs-action-error").Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
+					ui.Text(errText).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.Grow(1))
 					Button(ButtonOpts{Text: locale.T("commonRetry"), Label: locale.T("commonRetry"), OnClick: retry, Variant: ButtonSecondary, Size: ControlXS})
 				})
 			}
@@ -213,12 +213,12 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 			}
 			if selected != nil {
 				run := *selected
-				fadeEnter := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true}, &ui.Style{Opacity: style.Frac(0)}, nil)
-				ui.Column().Key("automation-run-detail-" + run.ID).Style(ui.Style{Width: style.Fill, Gap: Space3}.With(fadeEnter)).Children(func() {
-					ui.Row().Key("run-detail-header").Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).Children(func() {
+				fadeEnter := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true}, style.Opacity(0), style.Attr{})
+				ui.Column().Key("automation-run-detail-"+run.ID).Style(style.Width(style.Fill), style.Gap(Space3), fadeEnter).Children(func() {
+					ui.Row().Key("run-detail-header").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).Children(func() {
 						Button(ButtonOpts{Text: locale.T("swmAutoBackToRuns"), Label: locale.T("swmAutoBackToRunsA11y"), OnClick: func() { automationMu.Lock(); as.openRunID = ""; automationMu.Unlock(); s.invalidateKanban() }, Variant: ButtonGhost, Size: ControlXS})
 						status, kind := automationRunStatus(run.Status)
-						ui.Text(status).Style(ui.Style{TextColor: automationCardStatusColor(kind), Grow: 1})
+						ui.Text(status).Style(style.TextColor(automationCardStatusColor(kind)), style.Grow(1))
 						Button(ButtonOpts{Text: locale.T("swmAutoRunAgain"), Disabled: func() bool { return running }, OnClick: func() { s.requestAutomationRun(selectedID) }, Variant: ButtonSecondary, Size: ControlXS})
 						if run.ThreadID != "" {
 							Button(ButtonOpts{Text: locale.T("swmOpenThread"), Label: "run-open-thread-" + run.ID, OnClick: func() { s.revealThread(run.ThreadID) }, Variant: ButtonSecondary, Size: ControlXS})
@@ -235,32 +235,32 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 					} else if run.Status != "running" {
 						end = "—"
 					}
-					ui.Text(run.StartedAt.Local().Format("2006-01-02 15:04:05") + " → " + end + " · " + automationRunDuration(run)).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+					ui.Text(run.StartedAt.Local().Format("2006-01-02 15:04:05")+" → "+end+" · "+automationRunDuration(run)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 					if badge := automationRunTriggerBadge(run); badge != "" {
-						ui.Text(badge).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+						ui.Text(badge).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 					} else if run.Trigger == "scheduled" {
-						ui.Text(locale.T("swmAutoSectionSchedule")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+						ui.Text(locale.T("swmAutoSectionSchedule")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 					}
 					for _, part := range []struct{ key, label, text string }{{"summary", locale.T("swmAutoRunSummary"), run.Summary}, {"error", locale.T("swmAutoRunError"), run.Error}} {
 						if part.text == "" {
 							continue
 						}
 						part := part
-						ui.Column().Key("run-detail-" + part.key).Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
-							ui.Row().Style(ui.Style{Width: style.Fill, Align: style.Center}).Children(func() {
+						ui.Column().Key("run-detail-"+part.key).Style(style.Width(style.Fill), style.Gap(Space1)).Children(func() {
+							ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
 								if part.key == "error" {
-									ui.Icon(IconCircleX()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
+									ui.Icon(IconCircleX()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger()))
 								}
-								ui.Text(part.label).Style(ui.Style{Grow: 1, FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+								ui.Text(part.label).Style(style.Grow(1), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 								CopyButton(CopyButtonProps{Key: "run-copy-" + part.key, Label: locale.T("swmAutoCopyPartA11y", "part", part.label), Text: locale.T("commonCopy"), Value: func() string { return part.text }})
 							})
-							ui.Text(part.text).Style(ui.Style{Width: style.Fill, FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()}).Selectable()
+							ui.Text(part.text).Style(style.Width(style.Fill), style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText())).Selectable()
 						})
 					}
 				})
 				return
 			}
-			ui.Row().Key("automation-runs-header").Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).Children(func() {
+			ui.Row().Key("automation-runs-header").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).Children(func() {
 				filterLabel := locale.T("swmAll")
 				if failedOnly {
 					filterLabel = locale.T("swmAutoRunStatusFailed")
@@ -290,7 +290,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 					s.loadAutomationRuns(selectedID)
 				})
 				appPopover(filter, filterOpenSig, nil, func() {
-					popoverCard(ui.Column().Key("automation-runs-filters")).Style(ui.Style{Padding: style.Pad(Space2), Gap: Space1}).Children(func() {
+					popoverCard(ui.Column().Key("automation-runs-filters")).Style(style.Padding(Space2), style.Gap(Space1)).Children(func() {
 						for _, f := range []struct {
 							keySuffix, label string
 							active           bool
@@ -306,10 +306,10 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 							Button(ButtonOpts{Text: f.label, Label: locale.T("swmAutoFilterOptionA11y", "label", f.label), OnClick: func() { automationMu.Lock(); f.click(); automationMu.Unlock(); s.invalidateKanban() }, Variant: variant, Size: ControlXS})
 						}
 						ui.Switch(includeArchivedSig, locale.T("swmAutoShowArchived")).Key("automation-runs-include-archived")
-						ui.Text(locale.T("swmAutoShowArchived")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+						ui.Text(locale.T("swmAutoShowArchived")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 					})
 				})
-				ui.Box().Style(ui.Style{Grow: 1})
+				ui.Box().Style(style.Grow(1))
 				moreOpenSig := ui.NewSignal(popovers.more)
 				watchChange(moreOpenSig.Get, func(v, _ bool) {
 					automationMu.Lock()
@@ -323,7 +323,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 					moreOpenSig.Set(true)
 				}})
 				appPopover(more, moreOpenSig, nil, func() {
-					popoverCard(ui.Column().Key("automation-runs-more-menu")).Style(ui.Style{Padding: style.Pad(Space2), Gap: Space1}).Children(func() {
+					popoverCard(ui.Column().Key("automation-runs-more-menu")).Style(style.Padding(Space2), style.Gap(Space1)).Children(func() {
 						Button(ButtonOpts{Text: locale.T("swmAutoMarkAllRead"), Label: locale.T("swmAutoMarkAllRead"), Disabled: func() bool { return selectedUnread == 0 }, OnClick: func() {
 							automationMu.Lock()
 							popovers.more = false
@@ -346,18 +346,18 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 				return
 			}
 			if runsErr != "" {
-				ui.Text(locale.T("swmAutoLoadRunsFailed", "err", runsErr)).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
+				ui.Text(locale.T("swmAutoLoadRunsFailed", "err", runsErr)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
 				Button(ButtonOpts{Text: locale.T("commonRetry"), OnClick: func() { s.loadAutomationRuns(selectedID) }, Variant: ButtonSecondary, Size: ControlXS})
 				return
 			}
 			if len(runs) == 0 {
-				ui.Text(locale.T("swmAutoNoRuns")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+				ui.Text(locale.T("swmAutoNoRuns")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 				return
 			}
 			ordered := sortedAutomationRuns(selectedID, runs)
 			shown, lastDay := 0, ""
-			listFadeEnter := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true}, &ui.Style{Opacity: style.Frac(0)}, nil)
-			ui.Column().Key("runs-list-col").Style(ui.Style{Width: style.Fill, Gap: Space0}.With(listFadeEnter)).Children(func() {
+			listFadeEnter := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true}, style.Opacity(0), style.Attr{})
+			ui.Column().Key("runs-list-col").Style(style.Width(style.Fill), style.Gap(Space0), listFadeEnter).Children(func() {
 				for _, run := range ordered {
 					run := run
 					unread := automationRunUnread(runRead, run.ID)
@@ -369,7 +369,7 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 					shown++
 					day := automationRunDate(run.StartedAt, time.Now())
 					if day != lastDay {
-						ui.Text(day).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(500)), TextColor: ThemeSecondaryText(), Margin: style.Pad(Space5, 0, Space2, 0)})
+						ui.Text(day).Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemeSecondaryText()), style.Margin(Space5, 0, Space2, 0))
 						lastDay = day
 					}
 					open := func() {
@@ -381,11 +381,11 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 							s.markAutomationRunRead(selectedID, run.ID)
 						}
 					}
-					row := ui.Column().Key("run-item-" + run.ID).Focusable().Label(locale.T("swmAutoRunItemA11y", "id", run.ID)).
-						Style(ui.Style{
-							Width: style.Fill, Padding: style.Pad(Space2, Space3), Radius: RadiusSM, Gap: Space1,
-							Hover: &ui.Style{Background: ThemeHover()},
-						}.With(motionListItem()))
+					row := ui.Column().Key("run-item-"+run.ID).Focusable().Label(locale.T("swmAutoRunItemA11y", "id", run.ID)).
+						Style(
+							style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusSM), style.Gap(Space1),
+							style.Hover(style.Background(ThemeHover())), motionListItem(),
+						)
 					row.OnClick(func() {
 						open()
 					})
@@ -403,12 +403,12 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 						}
 						renderSummary := func() {
 							if summary != "" {
-								ui.Text(summary).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+								ui.Text(summary).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
 							}
 						}
-						ui.Row().Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).Children(func() {
+						ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).Children(func() {
 							status, kind := automationRunStatus(run.Status)
-							ui.Row().Key("run-status-" + run.ID).Style(ui.Style{NoShrink: true, Align: style.Center, Gap: Space2}).Children(func() {
+							ui.Row().Key("run-status-"+run.ID).Style(style.NoShrink(true), style.Align(style.Center), style.Gap(Space2)).Children(func() {
 								if unread {
 									StatusDot("run-unread-dot-"+run.ID, StatusAttention, locale.T("swmAutoUnreadRunA11y"))
 								}
@@ -423,25 +423,25 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 								case "stopped":
 									icon = IconCircleStop()
 								}
-								ui.Icon(icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: automationCardStatusColor(kind)})
+								ui.Icon(icon).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(automationCardStatusColor(kind)))
 								weight := 400
 								if unread {
 									weight = weightFor(500)
 								}
-								ui.Text(status).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(weight), TextColor: ThemePrimaryText(), MaxLines: 1})
+								ui.Text(status).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weight)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 							})
-							ui.Row().Key("run-start-" + run.ID).Style(ui.Style{NoShrink: true}).Children(func() {
-								ui.Text(run.StartedAt.Local().Format("15:04")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+							ui.Row().Key("run-start-" + run.ID).Style(style.NoShrink(true)).Children(func() {
+								ui.Text(run.StartedAt.Local().Format("15:04")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 							})
 							duration := automationRunDuration(run)
 							if run.FinishedAt.IsZero() && run.Status == "running" {
 								duration = "—"
 							}
-							ui.Row().Key("run-duration-" + run.ID).Style(ui.Style{NoShrink: true}).Children(func() {
-								ui.Text(duration).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+							ui.Row().Key("run-duration-" + run.ID).Style(style.NoShrink(true)).Children(func() {
+								ui.Text(duration).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 							})
 							ui.Show(func() bool { return isNarrow() || summary == "" }, func() {
-								ui.Box().Style(ui.Style{Grow: 1})
+								ui.Box().Style(style.Grow(1))
 							})
 							ui.Show(func() bool { return !isNarrow() && summary != "" }, renderSummary)
 							IconButton(IconButtonProps{Icon: IconMoreHorizontal(), Label: locale.T("swmAutoRunMoreItemA11y", "id", run.ID), Variant: ButtonGhost, Size: ControlXS}).Menu(func(m *ui.Menu) {
@@ -457,15 +457,15 @@ func renderAutomationRunHistory(s *chatState, as *automationState, isNew bool, s
 							})
 						})
 						ui.Show(func() bool { return isNarrow() && summary != "" }, func() {
-							ui.Row().Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space5)}).Children(renderSummary)
+							ui.Row().Style(style.Width(style.Fill), style.Padding(0, Space5)).Children(renderSummary)
 						})
 					})
 				}
 				if shown == 0 {
-					ui.Text(locale.T("swmAutoNoMatchingRuns")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+					ui.Text(locale.T("swmAutoNoMatchingRuns")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 				}
 				if len(runs) >= 100 {
-					ui.Text(locale.T("swmAutoRecentLimitHint")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+					ui.Text(locale.T("swmAutoRecentLimitHint")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 				}
 			})
 		})

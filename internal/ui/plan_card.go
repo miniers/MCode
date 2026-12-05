@@ -111,5 +111,5 @@ func renderPlanMarkdown(s *chatState, key, plan string, maxHeight float32) {
 		renderBody()
 		return
 	}
-	ui.ScrollView().Key(key).Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(maxHeight)}).Children(renderBody)
+	ui.ScrollView().Key(key).Style(style.Width(style.Fill), style.MaxHeight(maxHeight)).Children(renderBody)
 }

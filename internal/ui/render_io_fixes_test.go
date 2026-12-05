@@ -94,7 +94,7 @@ func TestRenderDoesNotLoadConfigSync(t *testing.T) {
 	tt := ui.NewTester(func() {
 		s.bindUIContext(ui.Current())
 		renderGID.Store(testGoroutineID())
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderComposer(s)
 		})
 	}, 1000, 700)

@@ -277,7 +277,7 @@ func TestSettingsTreeRowJumpOnce(t *testing.T) {
 		count++
 	}
 	tt := ui.NewTester(func() {
-		ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			renderSettingRow("jump-row", "跳转标题", func() { ui.Text("跳转控件") })
 		})
 	}, 320, 200)
@@ -373,8 +373,8 @@ func TestSettingsLayout_Tokens(t *testing.T) {
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	page, _ := settingsTreeFixture()
 	tt := ui.NewTester(func() {
-		ui.ScrollView().Key("layout-scroll").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-			ui.Column().Key("layout-content").Style(ui.Style{Width: s.Fill, MaxWidth: s.Px(settingsContentMaxWidth)}).Children(func() {
+		ui.ScrollView().Key("layout-scroll").Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Column().Key("layout-content").Style(s.Width(s.Fill), s.MaxWidth(settingsContentMaxWidth)).Children(func() {
 				renderSettingsTreePage(st, page)
 			})
 		})
@@ -585,7 +585,7 @@ func TestSettingsSectionCollapsed_SearchJumpAndHighlight(t *testing.T) {
 
 			tt := ui.NewTester(func() {
 				st.syncSettingsRowFocus()
-				ui.ScrollView().Key("test-collapsed-scroll").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+				ui.ScrollView().Key("test-collapsed-scroll").Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					renderSettingsTreePage(st, page)
 				})
 			}, 800, 600)

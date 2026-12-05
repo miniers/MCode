@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/apisource"
 	"mcode/internal/config"
@@ -83,7 +84,7 @@ func newSwarmCapsuleTester(t *testing.T) (*SettingsState, *ui.Tester) {
 	}
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 1100}).Children(func() {
+		ui.Column().Style(s.Width(1100)).Children(func() {
 			renderPageSwarm(st)
 		})
 	}, 1200, 6000)
@@ -323,7 +324,7 @@ func TestSwarmModelCapsule_TierEditor(t *testing.T) {
 		}
 	}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 360}).Children(func() {
+		ui.Column().Style(s.Width(360)).Children(func() {
 			renderSwarmTierEditorForm(st, uiSt, "edit-read")
 		})
 	}, 400, 1200)
@@ -488,7 +489,7 @@ func TestSwarmModelCapsuleListOnly(t *testing.T) {
 
 	t.Run("noEffort_selected_opens_list_directly", func(t *testing.T) {
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: 420, Height: 700}).Children(func() {
+			ui.Column().Style(s.Width(420), s.Height(700)).Children(func() {
 				renderSwarmModelCapsuleCatalog(
 					st, "list-only-no-effort", "list-only-no-effort",
 					ModelSelection{Provider: "claude", Model: "claude-3-7-sonnet"},
@@ -517,7 +518,7 @@ func TestSwarmModelCapsuleListOnly(t *testing.T) {
 
 	t.Run("empty_selection_opens_list_directly", func(t *testing.T) {
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: 420, Height: 700}).Children(func() {
+			ui.Column().Style(s.Width(420), s.Height(700)).Children(func() {
 				renderSwarmModelCapsuleCatalog(
 					st, "list-only-empty", "list-only-empty",
 					ModelSelection{},

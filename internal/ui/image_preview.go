@@ -366,7 +366,7 @@ func renderMarkdownImages(s *chatState, items []markdownImageItem) {
 		return
 	}
 	c := ui.Current()
-	ui.Row().Style(ui.Style{Wrap: true, Gap: Space2, AlignSelf: style.Stretch}).Children(func() {
+	ui.Row().Style(style.Wrap(true), style.Gap(Space2), style.AlignSelf(style.Stretch)).Children(func() {
 		for _, item := range items {
 			item := item
 			readyMemo := ui.NewMemo(func() bool {
@@ -380,14 +380,14 @@ func renderMarkdownImages(s *chatState, items []markdownImageItem) {
 					if label == "" {
 						label = locale.T("miscImageFallback")
 					}
-					ph := ui.Row().Style(ui.Style{Padding: style.Pad(Space1, Space2), Radius: RadiusXS, Background: ThemeOverlay(0.06)})
+					ph := ui.Row().Style(style.Padding(Space1, Space2), style.Radius(RadiusXS), style.Background(ThemeOverlay(0.06)))
 					ph.Role(ui.RoleImage).Label(item.alt)
 					ph.Children(func() {
-						ui.Text(label).Style(ui.Style{TextColor: ThemeSecondaryText(), FontSize: uiFont(TypeBody)})
+						ui.Text(label).Style(style.TextColor(ThemeSecondaryText()), style.FontSize(uiFont(TypeBody)))
 					})
 					return
 				}
-				imgStyle := ui.Style{Radius: RadiusXS, MaxWidth: style.Percent(100)}
+				imgStyle := style.Of(style.Radius(RadiusXS), style.MaxWidth(style.Percent(100)))
 				var w, h float32
 				switch v := src.(type) {
 				case *ui.Bitmap:
@@ -397,10 +397,10 @@ func renderMarkdownImages(s *chatState, items []markdownImageItem) {
 					w, h = v.Size()
 				}
 				if w > 0 && h > 0 {
-					imgStyle.AspectRatio = w / h
+					imgStyle = style.Of(imgStyle, style.AspectRatio(w/h))
 				}
 				if s != nil {
-					imgStyle.Cursor = style.CursorPointer
+					imgStyle = style.Of(imgStyle, style.Cursor(style.CursorPointer))
 				}
 				img := ui.Image(func() ui.ImageSource { return src }).Style(imgStyle).Label(item.alt)
 				if item.title != "" {
@@ -491,7 +491,10 @@ func renderImagePreviewOverlay(s *chatState) {
 		return snap, true
 	}
 
-	_, initOpen := readSnap()
+	initOpen := ui.Untrack(func() bool {
+		_, on := readSnap()
+		return on
+	})
 	openSig := ui.NewSignal(initOpen)
 	ui.Watch(func() bool {
 		_, on := readSnap()
@@ -512,16 +515,16 @@ func renderImagePreviewOverlay(s *chatState) {
 	winSize := c.Size()
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 		// 半透明遮罩铺满窗口；点击遮罩与 Esc 由 DialogBase 写回 openSig。
-		backdrop.Style(ui.Style{
-			Position:   style.Absolute,
-			Left:       style.Px(0),
-			Top:        style.Px(0),
-			Right:      style.Px(0),
-			Bottom:     style.Px(0),
-			Align:      style.Center,
-			Justify:    style.Center,
-			Background: imagePreviewScrimColor,
-		})
+		backdrop.Style(
+			style.Position(style.Absolute),
+			style.Left(0),
+			style.Top(0),
+			style.Right(0),
+			style.Bottom(0),
+			style.Align(style.Center),
+			style.Justify(style.Center),
+			style.Background(imagePreviewScrimColor),
+		)
 
 		goTo := func(i int) {
 			snap, ok := readSnap()
@@ -541,7 +544,7 @@ func renderImagePreviewOverlay(s *chatState) {
 
 		// 面板不加外观，图片与说明文字直接居中显示。
 		panel.Key("image-preview-panel").
-			Style(ui.Style{Padding: style.Pad(0), Gap: Space3}).
+			Style(style.Padding(0), style.Gap(Space3)).
 			OverlayShortcut(0, ui.KeyLeft, func() {
 				snap, ok := readSnap()
 				if !ok {
@@ -619,16 +622,16 @@ func renderImagePreviewOverlay(s *chatState) {
 
 				ui.Column().Key("image-preview-content").
 					Label("image-preview-content").
-					Style(ui.Style{Align: style.Center, Justify: style.Center, Gap: Space3}).
+					Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(Space3)).
 					Children(func() {
 						if hasGallery {
 							ui.Textf("%d / %d", sk.index+1, sk.total).Key("image-preview-counter").
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: imagePreviewMutedTextColor})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(imagePreviewMutedTextColor))
 						}
 						renderImagePreviewStage(s, readSnap, &snap, sk.src, sk.player, sk.dispW, sk.dispH, sk.index, sk.total, goTo)
 						if sk.alt != "" {
 							ui.Text(sk.alt).Key("image-preview-caption").
-								Style(ui.Style{MaxWidth: style.Px(maxW), MaxLines: 2, FontSize: uiFont(TypeBody), TextColor: imagePreviewTextColor})
+								Style(style.MaxWidth(maxW), style.MaxLines(2), style.FontSize(uiFont(TypeBody)), style.TextColor(imagePreviewTextColor))
 						}
 						renderImagePreviewActions(s, &snap)
 					})
@@ -641,12 +644,12 @@ func renderImagePreviewOverlay(s *chatState) {
 // 画廊有多张时在两侧叠加上一张与下一张按钮。
 func renderImagePreviewStage(s *chatState, readSnap func() (imagePreviewState, bool), pv *imagePreviewState, src ui.ImageSource, player *ui.VideoPlayer, dispW, dispH float32, index, total int, goTo func(int)) {
 	stage := ui.Box().Key("image-preview-stage").
-		Style(ui.Style{Width: style.Px(dispW), Height: style.Px(dispH), Overflow: style.Clip, Align: style.Center, Justify: style.Center})
+		Style(style.Width(dispW), style.Height(dispH), style.Overflow(style.Clip), style.Align(style.Center), style.Justify(style.Center))
 	stage.Children(func() {
 		if src == nil && player == nil {
 			if pv.url != "" && previewImageError(pv.url) != nil {
-				ui.Column().Key("image-preview-error").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
-					ui.Text(locale.T("miscImageLoadFailed")).Key("image-preview-error-text").Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+				ui.Column().Key("image-preview-error").Style(style.Align(style.Center), style.Gap(Space3)).Children(func() {
+					ui.Text(locale.T("miscImageLoadFailed")).Key("image-preview-error-text").Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
 					closeText := locale.T("commonClose")
 					previewActionButton("image-preview-close", closeText, closeText, func() { closeImagePreview(s) })
 				})
@@ -654,13 +657,13 @@ func renderImagePreviewStage(s *chatState, readSnap func() (imagePreviewState, b
 			}
 			// 原图或缩略图还没加载好，先给一行提示，加载完成后由重绘换成图片。
 			ui.Text(locale.T("miscImageLoading")).Key("image-preview-loading").
-				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: imagePreviewWeakTextColor})
+				Style(style.FontSize(uiFont(TypeBody)), style.TextColor(imagePreviewWeakTextColor))
 			return
 		}
 		var dragging bool
 		var lastX, lastY float32
 		img := previewStageElement(src, player).
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				cur, ok := readSnap()
 				zoom := previewMinZoom
 				var ox, oy float32
@@ -668,11 +671,11 @@ func renderImagePreviewStage(s *chatState, readSnap func() (imagePreviewState, b
 					zoom = previewClampZoom(cur.zoom)
 					ox, oy = cur.offsetX, cur.offsetY
 				}
-				return ui.Style{
-					Width: style.Px(dispW), Height: style.Px(dispH), Cursor: style.CursorPointer,
-					Pose: style.Pose{OriginX: style.Frac(0.5), OriginY: style.Frac(0.5), Scale: zoom, X: ox, Y: oy},
-				}
-			}).Label(pv.alt).
+				return style.Of(
+					style.Width(dispW), style.Height(dispH), style.Cursor(style.CursorPointer),
+					style.Pose(style.Transform{OriginX: style.Frac(0.5), OriginY: style.Frac(0.5), Scale: zoom, X: ox, Y: oy}),
+				)
+			})).Label(pv.alt).
 			// 空点击处理器让图片本身成为点击目标，点图片不会落到遮罩上关掉浮层。
 			OnClick(func() {}).
 			OnPinch(func(p ui.Pinch) {
@@ -746,29 +749,29 @@ func renderImagePreviewNavButton(key, glyph, tip string, left bool, dispH float3
 		top = 0
 	}
 	pressed := motionPressScale(true)
-	st := ui.Style{
-		Position:   style.Absolute,
-		Top:        style.Px(top),
-		Width:      style.Px(imagePreviewNavSize),
-		Height:     style.Px(imagePreviewNavSize),
-		Radius:     RadiusPill,
-		Align:      style.Center,
-		Justify:    style.Center,
-		Background: imagePreviewNavBgColor,
-		Cursor:     style.CursorPointer,
-		Hover:      &ui.Style{Background: imagePreviewNavHoverBg},
-		Pressed:    &pressed,
-	}.With(motionPressScale(false))
+	st := style.Of(
+		style.Position(style.Absolute),
+		style.Top(top),
+		style.Width(imagePreviewNavSize),
+		style.Height(imagePreviewNavSize),
+		style.Radius(RadiusPill),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.Background(imagePreviewNavBgColor),
+		style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(imagePreviewNavHoverBg)),
+		style.Pressed(pressed), motionPressScale(false),
+	)
 	if left {
-		st.Left = style.Px(Space3)
+		st = style.Of(st, style.Left(Space3))
 	} else {
-		st.Right = style.Px(Space3)
+		st = style.Of(st, style.Right(Space3))
 	}
 	btn := ui.ButtonBase().Key(key).
 		Style(st).Label(tip).
 		Tooltip(tip)
 	btn.Children(func() {
-		ui.Text(glyph).Style(ui.Style{FontSize: imagePreviewNavGlyphSize, TextColor: imagePreviewTextColor})
+		ui.Text(glyph).Style(style.FontSize(imagePreviewNavGlyphSize), style.TextColor(imagePreviewTextColor))
 	})
 	btn.OnClick(onClick)
 }
@@ -783,7 +786,7 @@ func renderImagePreviewActions(s *chatState, pv *imagePreviewState) {
 	if localPath == "" && pv.full == nil {
 		return
 	}
-	ui.Row().Key("image-preview-actions").Style(ui.Style{Gap: Space3, Align: style.Center, Justify: style.Center}).Children(func() {
+	ui.Row().Key("image-preview-actions").Style(style.Gap(Space3), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 		if localPath != "" {
 			previewActionButton("image-preview-reveal", revealInFileManagerLabel(), revealInFileManagerLabel(), func() {
 				openItemInFinder(localPath)
@@ -802,20 +805,20 @@ func renderImagePreviewActions(s *chatState, pv *imagePreviewState) {
 func previewActionButton(key, label, tip string, onClick func()) {
 	pressed := motionPressScale(true)
 	btn := ui.ButtonBase().Key(key).
-		Style(ui.Style{
-			Height:     style.Px(RowHeightCompact),
-			Padding:    style.Pad(0, Space3),
-			Radius:     RadiusSM,
-			Align:      style.Center,
-			Justify:    style.Center,
-			Background: imagePreviewBtnBgColor,
-			Cursor:     style.CursorPointer,
-			Hover:      &ui.Style{Background: imagePreviewBtnHoverBg},
-			Pressed:    &pressed,
-		}.With(motionPressScale(false))).Label(label).
+		Style(
+			style.Height(RowHeightCompact),
+			style.Padding(0, Space3),
+			style.Radius(RadiusSM),
+			style.Align(style.Center),
+			style.Justify(style.Center),
+			style.Background(imagePreviewBtnBgColor),
+			style.Cursor(style.CursorPointer),
+			style.Hover(style.Background(imagePreviewBtnHoverBg)),
+			style.Pressed(pressed), motionPressScale(false),
+		).Label(label).
 		Tooltip(tip)
 	btn.Children(func() {
-		ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: imagePreviewTextColor})
+		ui.Text(label).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(imagePreviewTextColor))
 	})
 	btn.OnClick(onClick)
 }

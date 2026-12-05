@@ -34,7 +34,7 @@ func TestProviderSheetContentInsets(t *testing.T) {
 			st.providerRows.quotaErr = map[string]string{"pi": "unsupported"}
 			lib := &modelsLibraryView{providers: []ProviderInfo{{ID: tc.id, Models: []ModelInfo{{ID: "test-model", Name: "测试模型"}}}}}
 			tt := ui.NewTester(func() {
-				ui.Column().Key("test-provider-sheet").Style(ui.Style{Width: s.Fill}).Children(func() {
+				ui.Column().Key("test-provider-sheet").Style(s.Width(s.Fill)).Children(func() {
 					if tc.kind == "cli" {
 						renderCLIProviderSheetSections(st, tc.id, lib)
 					} else {

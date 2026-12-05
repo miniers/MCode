@@ -17,11 +17,11 @@ func TestMotionControlsReducedFeedback(t *testing.T) {
 	selected := ui.NewSignal(0)
 	count := ui.NewSignal(4)
 	tester := ui.NewTesterWith(func() {
-		ui.Column().Style(ui.Style{Width: s.Px(200)}).Children(func() {
+		ui.Column().Style(s.Width(200)).Children(func() {
 			CopyButton(CopyButtonProps{Key: "copy", Label: "复制按钮", Copied: copied.Get})
 			ProgressBar(ProgressBarProps{Key: "progress", Label: "进度", Ratio: ratio.Get, Height: Space1})
 			TabButton(TabButtonProps{Key: "tab", Label: "标签", Active: active.Get}, func() {
-				ui.Box().Style(ui.Style{Width: s.Px(100), Height: s.Px(30)})
+				ui.Box().Style(s.Width(100), s.Height(30))
 			})
 			ui.Dynamic(func() {
 				Segmented("segments", selected, []Segment{{Label: "甲", Count: 3}, {Label: "乙", Count: count.Get()}}, nil)
@@ -73,7 +73,7 @@ func TestMotionControlsFeedbackStops(t *testing.T) {
 	active := ui.NewSignal(false)
 	ratio := ui.NewSignal(float32(0))
 	tester := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: s.Px(200)}).Children(func() {
+		ui.Column().Style(s.Width(200)).Children(func() {
 			CopyButton(CopyButtonProps{Key: "copy", Label: "复制", Copied: copied.Get})
 			ProgressBar(ProgressBarProps{Key: "progress", Label: "进度", Ratio: ratio.Get, Height: Space1})
 			TabButton(TabButtonProps{Key: "tab", Label: "标签", Active: active.Get}, nil)
@@ -102,8 +102,8 @@ func TestMotionControlsPopoverDismissOnce(t *testing.T) {
 			open := ui.NewSignal(true)
 			dismissed := 0
 			tester := ui.NewTesterWith(func() {
-				ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-					anchor := ui.Box().Style(ui.Style{Position: s.Absolute, Left: s.Px(20), Top: s.Px(20), Width: s.Px(80), Height: s.Px(24)})
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					anchor := ui.Box().Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Width(80), s.Height(24))
 					appPopover(anchor, open, func() { dismissed++ }, func() { ui.Text("浮层内容") })
 				})
 			}, 400, 300, ui.TesterOptions{ReduceMotion: true})
@@ -146,8 +146,8 @@ func TestMotionControlsDisabledAndLoadingButtons(t *testing.T) {
 func TestMotionControlsSettingTitleWithWideControl(t *testing.T) {
 	tester := ui.NewTesterWith(func() {
 		SettingRow("wide-setting", "设置标题", func() {
-			ui.Box().Style(ui.Style{Width: 300, Height: s.Px(ControlMD)})
-		}).Style(ui.Style{Width: s.Fill})
+			ui.Box().Style(s.Width(300), s.Height(ControlMD))
+		}).Style(s.Width(s.Fill))
 	}, 400, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	title, ok := tester.Find("设置标题")
 	if !ok || title.W <= 0 {

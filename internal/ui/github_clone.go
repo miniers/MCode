@@ -438,6 +438,11 @@ func drainGitHubCloneResults(s *chatState, cs *githubCloneState) {
 	}
 }
 
+func gitHubCloneTrack(s *chatState) {
+	s.selectionSignal().Get()
+	gitPaneAreaSignal(s, "clone").Get()
+}
+
 // renderGitHubClonePanel 渲染 GitHub 克隆面板：
 // 居中不透明浮动卡片（宽 460），支持粘贴 Git URL 或从 gh 仓库列表选择，选择目录后克隆。
 func renderGitHubClonePanel(s *chatState) {
@@ -451,7 +456,7 @@ func renderGitHubClonePanel(s *chatState) {
 	openSig := ui.NewSignal(cs.open)
 	searchSig := ui.NewSignal(cs.search)
 	ui.Watch(func() bool {
-		gitPaneAreaSignal(s, "clone").Get()
+		gitHubCloneTrack(s)
 		drainGitHubCloneResults(s, cs)
 		return cs.open
 	}, func(open, _ bool) {
@@ -473,27 +478,27 @@ func renderGitHubClonePanel(s *chatState) {
 	size := ui.Current().Size()
 	modalDragModal(modalDragGitHubClone, openSig, func() {
 		ui.Column().Key("github-clone-card").
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				sz := size.Get()
 				width, height := modalResizeSize(modalDragGitHubClone, githubCloneCardWidth, 500, 360, 240, sz.Width, sz.Height)
-				return ui.Style{
-					Width: style.Px(width), Height: style.Px(height),
-					Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(),
-					Radius: RadiusXL, Padding: style.Pad(Space5), Gap: Space4,
-				}.With(motionDialog())
-			}).
+				return style.Of(
+					style.Width(width), style.Height(height),
+					style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()),
+					style.Radius(RadiusXL), style.Padding(Space5), style.Gap(Space4), motionDialog(),
+				)
+			})).
 			Children(func() {
 				// 标题行：GitHub 图标 + 标题说明 + 关闭按钮，整行兼作弹窗的拖拽把手
 				modalDragHandle(modalDragGitHubClone, ui.Row().Key("github-clone-header").
-					Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}.With(modalDragHandleStyle)).
+					Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center), modalDragHandleStyle).
 					Children(func() {
-						ui.Icon(IconGitFork()).Style(func() ui.Style {
-							return ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemePrimaryText()}
-						})
+						ui.Icon(IconGitFork()).Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemePrimaryText()))
+						}))
 						ui.Text(locale.T("miscCloneTitle")).
-							Style(func() ui.Style {
-								return ui.Style{Grow: 1, FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.Grow(1), style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+							}))
 						IconButton(IconButtonProps{
 							Icon:  IconX(),
 							Label: locale.T("commonClose"),
@@ -516,29 +521,29 @@ func renderGitHubClonePanel(s *chatState) {
 					}).
 					AutoFocus()
 				in.Key("github-clone-search").
-					Style(func() ui.Style {
-						return ui.Style{
-							FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(),
-							Background: ThemeHover().Alpha(0.25), BorderColor: ThemeBorder(),
-							BorderWidth: Hairline, Radius: RadiusMD,
-							Padding: style.Pad(Space3, Space3), Width: style.Fill,
-						}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()),
+							style.Background(ThemeHover().Alpha(0.25)), style.BorderColor(ThemeBorder()),
+							style.BorderWidth(Hairline), style.Radius(RadiusMD),
+							style.Padding(Space3, Space3), style.Width(style.Fill),
+						)
+					}))
 
 				// 仓库候选列表（gh 可用时），高度固定，避免面板跳动
 				ui.Column().Key("github-clone-repos").
-					Style(func() ui.Style {
-						return ui.Style{
-							Width: style.Fill, Grow: 1, MinHeight: style.Px(0),
-							BorderWidth: Hairline, BorderColor: ThemeBorder(),
-							Radius: RadiusMD, Overflow: style.Clip,
-						}
-					}).
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.Width(style.Fill), style.Grow(1), style.MinHeight(0),
+							style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()),
+							style.Radius(RadiusMD), style.Overflow(style.Clip),
+						)
+					})).
 					Children(func() {
-						ui.ScrollView().Key("github-clone-repos-scroll").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-							ui.Column().Key("github-clone-repos-col").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1), Gap: Space0}).Children(func() {
+						ui.ScrollView().Key("github-clone-repos-scroll").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+							ui.Column().Key("github-clone-repos-col").Style(style.Width(style.Fill), style.Padding(Space1), style.Gap(Space0)).Children(func() {
 								ui.Dynamic(func() {
-									gitPaneAreaSignal(s, "clone").Get()
+									gitHubCloneTrack(s)
 									query := strings.TrimSpace(searchSig.Get())
 									hasPasted, _ := parseGitHubRepo(query)
 									matches := 0
@@ -566,9 +571,9 @@ func renderGitHubClonePanel(s *chatState) {
 											hint = locale.T("miscCloneListErrPasteURL", "err", cs.reposErr)
 										}
 										ui.Text(hint).
-											Style(func() ui.Style {
-												return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: style.Pad(Space3)}
-											})
+											Style(style.Dynamic(func() style.Attr {
+												return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space3))
+											}))
 									}
 								})
 							})
@@ -577,25 +582,25 @@ func renderGitHubClonePanel(s *chatState) {
 
 				// 克隆目标目录 + 底部操作
 				ui.Row().Key("github-clone-footer").
-					Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
+					Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).
 					Children(func() {
 						ui.Column().Key("github-clone-dir-col").
-							Style(ui.Style{Grow: 1, Gap: Space0}).
+							Style(style.Grow(1), style.Gap(Space0)).
 							Children(func() {
 								ui.Text(locale.T("miscCloneTo")).
-									Style(func() ui.Style {
-										return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()}
-									})
+									Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
+									}))
 								ui.Text(func() string {
-									gitPaneAreaSignal(s, "clone").Get()
+									gitHubCloneTrack(s)
 									if cs.parentDir == "" {
 										return locale.T("miscCloneNoDir")
 									}
 									return cs.parentDir
 								}).
-									Style(func() ui.Style {
-										return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1}
-									})
+									Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+									}))
 							})
 						Button(ButtonOpts{
 							Text: locale.T("miscChangeEllipsis"),
@@ -607,15 +612,15 @@ func renderGitHubClonePanel(s *chatState) {
 					})
 
 				ui.Row().Key("github-clone-actions").
-					Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
+					Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).
 					Children(func() {
 						ui.Dynamic(func() {
-							gitPaneAreaSignal(s, "clone").Get()
+							gitHubCloneTrack(s)
 							if cs.errMsg != "" {
 								ui.Text(cs.errMsg).
-									Style(func() ui.Style {
-										return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Grow: 1, MaxLines: 1}
-									})
+									Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Grow(1), style.MaxLines(1))
+									}))
 							} else {
 								ui.Spacer()
 							}
@@ -636,11 +641,11 @@ func renderGitHubClonePanel(s *chatState) {
 						})
 
 						canClone := func() bool {
-							gitPaneAreaSignal(s, "clone").Get()
+							gitHubCloneTrack(s)
 							return !cs.cloning && strings.TrimSpace(searchSig.Get()) != "" && strings.TrimSpace(cs.parentDir) != ""
 						}
 						isCloning := func() bool {
-							gitPaneAreaSignal(s, "clone").Get()
+							gitHubCloneTrack(s)
 							return cs.cloning
 						}
 						ui.Show(isCloning, func() {
@@ -670,26 +675,26 @@ func renderGitHubClonePanel(s *chatState) {
 func renderGitHubRepoRow(s *chatState, cs *githubCloneState, searchSig *ui.Signal[string], fullName, title string) {
 	row := ui.ButtonBase().Key("github-clone-repo-" + fullName).
 		Label(title).
-		Style(func() ui.Style {
-			gitPaneAreaSignal(s, "clone").Get()
+		Style(style.Dynamic(func() style.Attr {
+			gitHubCloneTrack(s)
 			selected := cloneNameFromInput(searchSig.Get()) == fullName
-			st := ui.Style{Padding: style.Pad(Space2, Space3), Radius: RadiusSM, Width: style.Fill}
+			st := style.Of(style.Padding(Space2, Space3), style.Radius(RadiusSM), style.Width(style.Fill))
 			if selected {
-				st.Background = ThemeSelected().Alpha(0.4)
+				st = style.Of(st, style.Background(ThemeSelected().Alpha(0.4)))
 			} else {
-				st.Hover = &ui.Style{Background: ThemeHover()}
+				st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 			}
 			if !reduceMotion() {
-				st = st.With(motionStyle(buttonMotionStyle))
-				st.Pose = style.Pose{Scale: 1}
+				st = style.Of(st, motionStyle(buttonMotionStyle))
+				st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
 				if !cs.cloning {
-					st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+					st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
 				}
 			}
 			return st
-		}).
+		})).
 		Disabled(func() bool {
-			gitPaneAreaSignal(s, "clone").Get()
+			gitHubCloneTrack(s)
 			return cs.cloning
 		})
 	row.OnClick(func() {
@@ -708,8 +713,8 @@ func renderGitHubRepoRow(s *chatState, cs *githubCloneState, searchSig *ui.Signa
 	})
 	row.Children(func() {
 		ui.Text(title).
-			Style(func() ui.Style {
-				return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1}
-			})
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+			}))
 	})
 }

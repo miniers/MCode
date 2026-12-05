@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,7 +15,7 @@ func TestSettingsSheetHeaderFooterHooks(t *testing.T) {
 		MinWidth:       720,
 		BodyOwnsScroll: true,
 		Header: func(st *SettingsState) {
-			ui.Text("身份区").Style(ui.Style{Grow: 1, MaxLines: 1})
+			ui.Text("身份区").Style(s.Grow(1), s.MaxLines(1))
 		},
 		Footer: func(st *SettingsState) {
 			ui.Text("底栏")

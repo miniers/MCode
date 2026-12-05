@@ -31,17 +31,17 @@ func ProgressBar(p ProgressBarProps) ui.Element {
 	}
 	// 减少动效时 motionAnimateTo 直接跳到目标。
 	shown := motionAnimateTo(ratio, DurBase, EaseOut)
-	track := ui.Row().Style(ui.Style{Width: s.Fill, Height: s.Px(p.Height), Radius: RadiusPill, Background: p.Track}).
+	track := ui.Row().Style(s.Width(s.Fill), s.Height(p.Height), s.Radius(RadiusPill), s.Background(p.Track)).
 		Label(func() string { return fmt.Sprintf("%s %.0f%%", p.Label, ratio()*100) })
 	if p.Key != nil {
 		track.Key(p.Key)
 	}
 	return track.Children(func() {
-		ui.Box().Label(locale.T("miscProgressFillLabel", "label", p.Label)).Style(func() ui.Style {
-			return ui.Style{Height: s.Px(p.Height), Radius: RadiusPill, Grow: max(0, min(1, shown.Get())), Background: p.Fill}
-		})
-		ui.Box().Style(func() ui.Style {
-			return ui.Style{Height: s.Px(p.Height), Grow: 1 - max(0, min(1, shown.Get()))}
-		})
+		ui.Box().Label(locale.T("miscProgressFillLabel", "label", p.Label)).Style(s.Dynamic(func() s.Attr {
+			return s.Of(s.Height(p.Height), s.Radius(RadiusPill), s.Grow(max(0, min(1, shown.Get()))), s.Background(p.Fill))
+		}))
+		ui.Box().Style(s.Dynamic(func() s.Attr {
+			return s.Of(s.Height(p.Height), s.Grow(1-max(0, min(1, shown.Get()))))
+		}))
 	})
 }

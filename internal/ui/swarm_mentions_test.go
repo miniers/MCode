@@ -355,7 +355,7 @@ func TestRenderMentionParagraphInline(t *testing.T) {
 	iconSize := swarmMentionIconSize()
 	// 与 renderMentionLine 一致：一行只建一个段落，普通文本与 bee 名字都作为它的行内子元素。
 	view := func() {
-		ui.Column().Key("mention-inline-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10)}).Children(func() {
+		ui.Column().Key("mention-inline-shell").Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Children(func() {
 			pieces := splitLineByMentions(line, matchSwarmMentions(line, bees))
 			renderMentionParagraph(nil, "mention-inline", pieces, scaledFont(13), 0)
 		})
@@ -623,7 +623,7 @@ func TestSwarmMentionClickOpensFloat(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() {
-		ui.Column().Key("mention-click-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(10)}).Children(func() {
+		ui.Column().Key("mention-click-shell").Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Children(func() {
 			renderAssistantContentWithMentions(s, Message{
 				ID:   "m-mention-float",
 				Role: "assistant",

@@ -245,7 +245,7 @@ func TestCommandCardBadgeHasNoStepsOrCPU(t *testing.T) {
 	s := commandCardTestState(m, commandCardTestActivity(commandCardTestMultiStep, true))
 	var badge string
 	var stalled bool
-	tt := ui.NewTester(func() { badge, stalled = s.runningCommandBadge(m) }, 400, 200)
+	tt := ui.NewTester(func() { badge, stalled = s.runningCommandBadge(ui.Current(), m) }, 400, 200)
 	tt.Frame()
 	if stalled || badge == "" || strings.Contains(badge, "CPU") || strings.Contains(badge, "/3") {
 		t.Fatalf("badge = %q, stalled = %v", badge, stalled)
@@ -298,4 +298,18 @@ func TestCommandCardTitleNotRuneTruncated(t *testing.T) {
 	if got := toolChipShortTitle(cmdMsg, verb, target); got != truncateRunes(longCmd, 48) || !strings.Contains(got, "…") {
 		t.Fatalf("toolChipShortTitle(cmd) = %q, want %q", got, truncateRunes(longCmd, 48))
 	}
+}
+
+func TestCommandCardToolChipThemeResetDoesNotPanic(t *testing.T) {
+	resetRuntimeTheme(t)
+	runMsg := commandCardTestMessage("chip-theme-run", "go test ./...", "running", 2*time.Second)
+	bgMsg := commandCardTestMessage("chip-theme-bg", "go test ./...", "background", 2*time.Second)
+	s := commandCardTestState(runMsg, commandCardTestActivity("go test ./...", true))
+	s.messages = []Message{runMsg, bgMsg}
+	tt := ui.NewTester(func() {
+		renderToolChip(s, runMsg, s.messages)
+		renderToolChip(s, bgMsg, s.messages)
+	}, 600, 200)
+	tt.Frame()
+	resetThemeGlobals()
 }

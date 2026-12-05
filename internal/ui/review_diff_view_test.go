@@ -59,7 +59,7 @@ func TestReviewUnifiedSplitSharedState(t *testing.T) {
 	old, next := view.state.Old, view.state.New
 	split, width := false, float32(800)
 	tt := ui.NewTester(func() {
-		renderReviewDiffView("diff", view, split, width, false).Style(ui.Style{Width: style.Fill, Height: style.Fill})
+		renderReviewDiffView("diff", view, split, width, false).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}, 800, 300)
 	tt.Frame()
 	view.state.SetScrollY(1000)
@@ -457,7 +457,7 @@ func TestTimelineReviewOpensInspectorPath(t *testing.T) {
 	m := Message{ID: "tool", Role: "tool", ToolName: "edit", ToolInput: `{"path":"a.go"}`, TurnID: "turn-1"}
 	dp := getDiffPanelState(s)
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderTimelineReview(s, m) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderTimelineReview(s, m) })
 	}, 800, 600)
 	waitFor(t, tt, func() bool { return len(dp.views) == 1 && hasText(tt, "在改动中打开") })
 	clickText(t, tt, "在改动中打开")
@@ -487,7 +487,7 @@ func TestTimelineReviewFallsBackToToolInput(t *testing.T) {
 	s.mu.Unlock()
 	m := Message{ID: "tool", Role: "tool", ToolName: "Edit", ToolInput: `{"file_path":"/tmp/a.md","old_string":"keep\nOLD-LINE","new_string":"keep\nNEW-LINE"}`, TurnID: "turn-1"}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderTimelineReview(s, m) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderTimelineReview(s, m) })
 	}, 800, 600)
 	waitFor(t, tt, func() bool { return hasText(tt, "NEW-LINE") })
 	if !hasText(tt, "OLD-LINE") || hasText(tt, "not a git repository") || hasText(tt, "在改动中打开") {

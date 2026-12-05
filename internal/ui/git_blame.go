@@ -165,7 +165,7 @@ func renderGitBlameView(s *chatState, threadID string, ps *gitPaneState, path st
 		go loadGitBlame(s, ps, st, threadID, path, seq)
 	}
 
-	ui.Column().Key("git-blame-content").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinHeight: style.Px(0)}).Children(func() {
+	ui.Column().Key("git-blame-content").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
 		ui.Show(func() bool { return viewSig.Get().err != "" }, func() {
 			ui.Dynamic(func() { renderGitPaneEmpty(viewSig.Get().err, IconGitBranch()) })
 		})
@@ -183,7 +183,7 @@ func renderGitBlameView(s *chatState, threadID string, ps *gitPaneState, path st
 			}
 			return false
 		}, func() { renderGitPaneEmpty(locale.T("gitBinaryFile"), IconGitBranch()) })
-		ui.ScrollView().Key("git-blame-lines-" + path).Style(ui.Style{Width: style.Fill, Height: style.Fill, MinHeight: style.Px(0)}).Children(func() {
+		ui.ScrollView().Key("git-blame-lines-"+path).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
 			ui.For(func() []git.BlameLine { return viewSig.Get().lines }, func(line git.BlameLine) int { return line.Line }, func(line git.BlameLine) {
 				snapshot := viewSig.Peek()
 				index := slices.IndexFunc(snapshot.lines, func(candidate git.BlameLine) bool { return candidate.Line == line.Line })
@@ -261,24 +261,23 @@ func renderGitBlameLine(st *gitBlameState, line git.BlameLine, blockByRow []int,
 	blockIndex := blockByRow[i]
 	first := line.Line == blocks[blockIndex].Start
 	uncommitted := strings.Trim(line.SHA, "0") == ""
-	row := ui.Row().Key(fmt.Sprintf("git-blame-line-%d", line.Line)).Style(ui.Style{Width: style.Fill, Height: style.Px(Space6), Align: style.Center})
+	row := ui.Row().Key(fmt.Sprintf("git-blame-line-%d", line.Line)).Style(style.Width(style.Fill), style.Height(Space6), style.Align(style.Center))
 	row.Children(func() {
-		ui.Row().Style(ui.Style{Width: style.Px(Space0), Height: style.Px(Space6), Background: ThemeAccent().Alpha(gitBlameTimeAlpha(earliest, latest, line.AuthorTime))})
-		info := ui.ButtonBase().Key(fmt.Sprintf("git-blame-info-%d", line.Line)).Label(fmt.Sprintf("%s %d", line.SHA, line.Line)).Style(func() ui.Style {
-			s := ui.Style{
-				Width:   style.Px(168),
-				Height:  style.Px(Space6),
-				Padding: style.Pad(0),
-			}.With(motionFeedback())
+		ui.Row().Style(style.Width(Space0), style.Height(Space6), style.Background(ThemeAccent().Alpha(gitBlameTimeAlpha(earliest, latest, line.AuthorTime))))
+		info := ui.ButtonBase().Key(fmt.Sprintf("git-blame-info-%d", line.Line)).Label(fmt.Sprintf("%s %d", line.SHA, line.Line)).Style(style.Dynamic(func() style.Attr {
+			s := style.Of(
+				style.Width(168),
+				style.Height(Space6),
+				style.Padding(0), motionFeedback(),
+			)
 			if hoverBlockSig.Get() == blockIndex {
-				s.Background = ThemeHover()
+				s = style.Of(s, style.Background(ThemeHover()))
 			}
 			if first && i > 0 {
-				s.BorderColor = ThemeBorder()
-				s.Borders = style.Pad(Hairline, 0, 0, 0)
+				s = style.Of(s, style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline, 0, 0, 0))
 			}
 			return s
-		}).OnHover(func(in bool) {
+		})).OnHover(func(in bool) {
 			if in {
 				st.hoverRow = i
 				hoverBlockSig.Set(blockIndex)
@@ -298,15 +297,15 @@ func renderGitBlameLine(st *gitBlameState, line git.BlameLine, blockByRow []int,
 				return
 			}
 			if uncommitted {
-				ui.Text(locale.T("gitUncommitted")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+				ui.Text(locale.T("gitUncommitted")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 				return
 			}
-			ui.Text(blameInitials(line.Author)).Style(ui.Style{Width: style.Px(Space5), Height: style.Px(Space5), Radius: RadiusPill, Background: ThemeAccent().Alpha(0.2), FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
-			ui.Text(formatRelativeTime(line.AuthorTime)).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
-			ui.Text(line.Summary).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+			ui.Text(blameInitials(line.Author)).Style(style.Width(Space5), style.Height(Space5), style.Radius(RadiusPill), style.Background(ThemeAccent().Alpha(0.2)), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()))
+			ui.Text(formatRelativeTime(line.AuthorTime)).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
+			ui.Text(line.Summary).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 		})
-		ui.Textf("%d", line.Line).Style(ui.Style{Width: style.Px(Space8 + Space4), Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemeTertiaryText(), TextAlign: style.End, MaxLines: 1})
-		ui.Text(line.Text).Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemePrimaryText(), MaxLines: 1, MinWidth: style.Px(0)})
+		ui.Textf("%d", line.Line).Style(style.Width(Space8+Space4), style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeTertiaryText()), style.TextAlign(style.End), style.MaxLines(1))
+		ui.Text(line.Text).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.MinWidth(0))
 	})
 }
 

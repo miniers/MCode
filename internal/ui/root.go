@@ -113,7 +113,7 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 
 		// 侧边栏显隐过渡：0 为完全展开、1 为完全折叠，按 ease-out 约 220ms 插值；
 		// 展开、动画、折叠三种状态共用同一棵根布局树。
-		shell := ui.Column().Key("root-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill})
+		shell := ui.Column().Key("root-shell").Style(style.Width(style.Fill), style.Height(style.Fill))
 		collapse := motionAnimateTo(func() float32 {
 			if sidebarCollapsedSig.Get() {
 				return 1
@@ -145,31 +145,31 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 		// renderShell 渲染外壳布局：主区始终挂在 root-shell → root-row → root-main 同一路径下，
 		// 外层 Row 必须设 Align(style.Stretch)（Row 默认 Center 会让子项按内容算高、使主区与调宽手柄高度塌缩）。
 		renderShell := func(renderSidebarPane, renderMainPane func()) {
-			ui.Row().Key("root-row").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Stretch}).Children(func() {
+			ui.Row().Key("root-row").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch)).Children(func() {
 				ui.Show(func() bool { return sidebarSlideWidth() > 0.5 }, func() {
 					// 侧边栏内容按目标宽度排版，只有外层裁切宽度随动画变化；
 					// 右对齐让内容随宽度收缩向左滑出，而不是被逐帧重新换行。
 					ui.Row().Key("root-sidebar").
-						Style(func() ui.Style {
-							return ui.Style{
-								Width:    style.Px(sidebarSlideWidth()),
-								MinWidth: style.Px(0),
-								NoShrink: true,
-								Overflow: style.Clip,
-								Justify:  style.End,
-							}
-						}).
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(
+								style.Width(sidebarSlideWidth()),
+								style.MinWidth(0),
+								style.NoShrink(true),
+								style.Overflow(style.Clip),
+								style.Justify(style.End),
+							)
+						})).
 						Children(func() {
 							ui.Column().Key("root-sidebar-inner").
-								Style(func() ui.Style {
-									return ui.Style{Width: style.Px(sidebarWidthSig.Get()), Height: style.Fill}
-								}).
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.Width(sidebarWidthSig.Get()), style.Height(style.Fill))
+								})).
 								Children(renderSidebarPane)
 						})
 					renderSidebarResizeHandle(state)
 				})
 				ui.Column().Key("root-main").
-					Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).
+					Style(style.Grow(1), style.MinWidth(0)).
 					Role(ui.RoleMain).
 					Label(locale.T("miscMainWorkspaceLabel")).
 					Children(renderMainPane)
@@ -438,12 +438,12 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 
 			// 整体主工作区内容
 			renderMainArea := func() {
-				ui.Column().Key("chat-wrapper").Style(func() ui.Style {
-					return ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeSurfaceMain()}
-				}).Children(func() {
+				ui.Column().Key("chat-wrapper").Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeSurfaceMain()))
+				})).Children(func() {
 					renderChatArea := func() {
-						ui.Column().Key("chat-terminal-col").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-							ui.Column().Key("chat-pane").Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
+						ui.Column().Key("chat-terminal-col").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+							ui.Column().Key("chat-pane").Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 								renderChat(state)
 							})
 							renderTerminalDock(state)
@@ -470,9 +470,9 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 			ui.Dynamic(func() {
 				if st := inlineSettingsSig.Get(); st != nil {
 					ui.Untrack(func() struct{} {
-						ui.Box().Key("settings-inline-window").Style(func() ui.Style {
-							return ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Background: ThemeWindowBg()}
-						}).Children(func() { renderSettingsWindow(st) })
+						ui.Box().Key("settings-inline-window").Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Background(ThemeWindowBg()))
+						})).Children(func() { renderSettingsWindow(st) })
 						return struct{}{}
 					})
 				}

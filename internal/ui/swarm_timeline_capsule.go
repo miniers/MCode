@@ -23,6 +23,8 @@ import (
 // swarmCapsuleRowID 是时间线末尾（最后一段）胶囊行的固定 Key；按段归位的行在它后面加边界条目的 id。
 const swarmCapsuleRowID = "swarm-timeline-capsules"
 
+const swarmCapsuleChevronSize float32 = 9
+
 // swarmCapsuleTurnSpan 描述一条胶囊行负责哪些子线程：StartedAt 落在 [From, Until) 内的子线程归这一行。
 // From 为零值表示不设下界（第一段行用它兜住更早启动的子线程）；Latest 为 true 的行代表最后一段，
 // 不设上界，并兜住 StartedAt 为零值、无法按时间归入任何段的子线程。
@@ -442,7 +444,7 @@ func swarmCapsuleTint(status string) style.Color {
 // 运行中的子线程行与已完成的汇报行共用这一套对齐与间距。
 func renderSwarmCapsuleFlow(key string, children func()) ui.Element {
 	return ui.Row().Key(key).
-		Style(ui.Style{Width: style.Fill, Wrap: true, Gap: Space2, Align: style.Center}).
+		Style(style.Width(style.Fill), style.Wrap(true), style.Gap(Space2), style.Align(style.Center)).
 		Children(children)
 }
 
@@ -453,70 +455,70 @@ func renderSwarmCapsuleButton(key string, view swarmCapsuleView, open *ui.Signal
 	native := flyoutHostWindow(c) != nil
 	btn := ui.ButtonBase().Key("swarm-capsule-" + key).
 		Label(view.Label).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			isOpen := open != nil && open.Get()
-			st := ui.Style{
-				MaxWidth: style.Percent(100), Radius: RadiusXL,
-				Padding:     style.Pad(Space1, Space3, Space1, Space3),
-				BorderWidth: 1, BorderColor: ThemeBorder(),
-			}
+			st := style.Of(
+				style.MaxWidth(style.Percent(100)), style.Radius(RadiusXL),
+				style.Padding(Space1, Space3, Space1, Space3),
+				style.BorderWidth(1), style.BorderColor(ThemeBorder()),
+			)
 			if view.Tint.A > 0 {
 				hoverTint := view.Tint
 				hoverTint.A = 255
 				hoverBg := hoverTint.Alpha(0.2)
 				if isOpen {
-					st.Background = hoverBg
+					st = style.Of(st, style.Background(hoverBg))
 				} else {
-					st.Background = view.Tint
-					st.Hover = &ui.Style{Background: hoverBg}
+					st = style.Of(st, style.Background(view.Tint))
+					st = style.Of(st, style.Hover(style.Background(hoverBg)))
 				}
 			} else if isOpen {
-				st.Background = ThemeSelected()
+				st = style.Of(st, style.Background(ThemeSelected()))
 			} else {
-				st.Background = ThemeSurface()
-				st.Hover = &ui.Style{Background: ThemeHover()}
+				st = style.Of(st, style.Background(ThemeSurface()))
+				st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 			}
 			if !native && !reduceMotion() {
-				st = st.With(motionStyle(buttonMotionStyle))
-				st.Pose = style.Pose{Scale: 1}
-				st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+				st = style.Of(st, motionStyle(buttonMotionStyle))
+				st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
+				st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
 			}
 			return st
-		}).
+		})).
 		OnClick(func() {
 			togglePopoverOpen(open)
 		})
 	focusRing(btn)
 
 	btn.Children(func() {
-		ui.Row().Key("swarm-capsule-content-" + key).
-			Style(ui.Style{MaxWidth: style.Percent(100), MinWidth: style.Px(0), Align: style.Center, Gap: Space2}).
+		ui.Row().Key("swarm-capsule-content-"+key).
+			Style(style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Align(style.Center), style.Gap(Space2)).
 			Children(func() {
-				ui.Box().Key("swarm-capsule-avatar-wrap-" + key).Style(ui.Style{NoShrink: true}).Children(func() {
+				ui.Box().Key("swarm-capsule-avatar-wrap-" + key).Style(style.NoShrink(true)).Children(func() {
 					renderSwarmPersonaIcon("swarm-capsule-avatar-"+key, view.Name, swarmMentionIconSize())
 				})
-				ui.Box().Key("swarm-capsule-dot-" + key).
-					Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: view.StatusColor, NoShrink: true})
+				ui.Box().Key("swarm-capsule-dot-"+key).
+					Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(view.StatusColor), style.NoShrink(true))
 				ui.Text(view.Text).
-					Style(func() ui.Style {
-						return ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+					}))
 
 				// 档位徽章紧跟主文案，和 web 端子代理胶囊的信息顺序一致。
 				if view.TierName != "" {
-					ui.Box().Key("swarm-capsule-tier-wrap-" + key).Style(ui.Style{NoShrink: true}).Children(func() {
+					ui.Box().Key("swarm-capsule-tier-wrap-" + key).Style(style.NoShrink(true)).Children(func() {
 						renderSwarmTierChipColored("swarm-capsule-tier-"+key, view.TierName, view.TierColor, view.TierReadOnly)
 					})
 				}
 				if view.Elapsed != "" {
 					ui.Text(view.Elapsed).
-						Style(func() ui.Style {
-							return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true}
-						})
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
+						}))
 				}
-				ui.Icon(IconChevronRight()).Style(func() ui.Style {
-					return ui.Style{Width: 9, Height: 9, TextColor: ThemeSecondaryText(), NoShrink: true}
-				})
+				ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(swarmCapsuleChevronSize), style.Height(swarmCapsuleChevronSize), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
+				}))
 			})
 	})
 
@@ -537,7 +539,7 @@ func renderSwarmCapsuleButton(key string, view swarmCapsuleView, open *ui.Signal
 			return
 		}
 		card := popoverCard(ui.Column().Key("swarm-capsule-popover-card-" + key)).
-			Style(ui.Style{Width: style.Px(swarmCapsulePopoverWidth)})
+			Style(style.Width(swarmCapsulePopoverWidth))
 		card.Children(body)
 	})
 }
@@ -597,19 +599,19 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 		bodyKey := "swarm-capsule-popover-body-" + key
 		renderSwarmReportPopoverLayout(bodyKey, bodyKey+"-scroll", func() {
 			renderSwarmCapsuleHeader(s, h, key)
-			ui.Column().Key(bodyKey + "-content").
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5, Space5, Space5), Gap: Space3}).
+			ui.Column().Key(bodyKey+"-content").
+				Style(style.Width(style.Fill), style.Padding(Space4, Space5, Space5, Space5), style.Gap(Space3)).
 				Children(func() {
 					renderSwarmReportTaskQuote("swarm-capsule-task-"+key, h.Task)
 					report := swarmCapsuleReport(h)
 					if report == "" {
 						ui.Text(locale.T("swmNoReport")).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText()}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+							}))
 					} else {
-						ui.Column().Key("swarm-capsule-report-" + key).
-							Style(ui.Style{Width: style.Fill, Gap: Space2}).
+						ui.Column().Key("swarm-capsule-report-"+key).
+							Style(style.Width(style.Fill), style.Gap(Space2)).
 							Children(func() {
 								// 汇报正文按 Markdown 渲染（粗体、列表、表格、行内代码都还原）：
 								// 静态整段呈现，字号与原来的正文一致，Markdown 视图自带选区复制。
@@ -620,9 +622,9 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 					}
 					if strings.TrimSpace(h.MergeError) != "" {
 						ui.Text(locale.T("swmMergeErrorLine", "err", h.MergeError)).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeDanger()}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeDanger()))
+							}))
 					}
 				})
 		}, func() {
@@ -687,10 +689,13 @@ func renderSwarmCapsuleOpenFloatButton(s *chatState, leadID string, h SwarmBee, 
 }
 
 func renderSwarmCapsuleActions(s *chatState, leadID string, h SwarmBee, key string, onOpened func(), inlineConfirm bool, discardOpen *ui.Signal[bool]) {
+	if s != nil {
+		s.bindUIContext(ui.Current())
+	}
 	beeThreadID := strings.TrimSpace(h.ThreadID)
 	report := swarmCapsuleReport(h)
-	ui.Row().Key("swarm-capsule-actions-" + key).
-		Style(ui.Style{Grow: 1, Width: style.Fill, Align: style.Center, Gap: Space2, NoShrink: true}).
+	ui.Row().Key("swarm-capsule-actions-"+key).
+		Style(style.Grow(1), style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2), style.NoShrink(true)).
 		Children(func() {
 			openFloatLabel := locale.T("swmOpenFloat")
 			Button(ButtonOpts{
@@ -796,7 +801,7 @@ func renderSwarmCapsuleActions(s *chatState, leadID string, h SwarmBee, key stri
 			}
 
 			if report != "" {
-				ui.Box().Key("swarm-capsule-actions-spacer-" + key).Style(ui.Style{Grow: 1})
+				ui.Box().Key("swarm-capsule-actions-spacer-" + key).Style(style.Grow(1))
 				renderSwarmReportCopyTextButton(s, "swarm-capsule-"+key, report)
 			}
 		})

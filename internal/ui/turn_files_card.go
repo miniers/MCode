@@ -368,7 +368,7 @@ func turnFileStatusInk(status string) style.Color {
 // turnFileStatColumnWidth 返回右侧增删数字列的宽度：按 4 个数字字符测量，
 // 各行共用同一宽度，右对齐后上下自然成列。
 func turnFileStatColumnWidth() float32 {
-	width, _ := cachedMeasureText(0, ui.Span{Text: "0000", Style: ui.Style{FontSize: scaledFont(11)}})
+	width, _ := cachedMeasureText(0, ui.Span{Text: "0000", Style: style.FontSize(scaledFont(11))})
 	if width < 24 {
 		return 24
 	}
@@ -381,17 +381,17 @@ func turnFileStatColumnWidth() float32 {
 func renderTurnFileRow(s *chatState, threadID, workDir, turnID string, f turnEditedFile, key string, statusShown bool) {
 	rowHovered := ui.NewSignal(false)
 	row := ui.Row().Key("turn-file-" + key).
-		Style(func() ui.Style {
-			st := ui.Style{
-				Width: style.Fill, Height: style.Px(ControlSM),
-				Padding: style.Pad(0, Space2, 0, Space2), Gap: Space2,
-				Radius: RadiusSM, Align: style.Center, Cursor: style.CursorPointer,
-			}
+		Style(style.Dynamic(func() style.Attr {
+			st := style.Of(
+				style.Width(style.Fill), style.Height(ControlSM),
+				style.Padding(0, Space2, 0, Space2), style.Gap(Space2),
+				style.Radius(RadiusSM), style.Align(style.Center), style.Cursor(style.CursorPointer),
+			)
 			if rowHovered.Get() {
-				st.Background = ThemeHover().Alpha(0.5)
+				st = style.Of(st, style.Background(ThemeHover().Alpha(0.5)))
 			}
 			return st
-		}).
+		})).
 		Tooltip(f.abs).
 		OnHover(rowHovered.Set).
 		OnClick(func() {
@@ -406,20 +406,20 @@ func renderTurnFileRow(s *chatState, threadID, workDir, turnID string, f turnEdi
 		if statusShown {
 			if f.status != "" {
 				ink := turnFileStatusInk(f.status)
-				ui.Row().Key("turn-file-status-" + key).
-					Style(ui.Style{Width: 16, Height: style.Px(IconMD), Radius: RadiusXS, Align: style.Center, Background: ThemeSurface().Mix(ink, 0.08)}).
+				ui.Row().Key("turn-file-status-"+key).
+					Style(style.Width(16), style.Height(IconMD), style.Radius(RadiusXS), style.Align(style.Center), style.Background(ThemeSurface().Mix(ink, 0.08))).
 					Children(func() {
 						ui.Text(f.status).
-							Style(ui.Style{Width: style.Fill, TextAlign: style.Center, FontSize: scaledFont(TypeCaption), TextColor: ink})
+							Style(style.Width(style.Fill), style.TextAlign(style.Center), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ink))
 					})
 			} else {
 				// 未知状态也占同样的宽度，避免同一列里图标左右跳。
-				ui.Row().Key("turn-file-status-empty-" + key).Style(ui.Style{Width: 16})
+				ui.Row().Key("turn-file-status-empty-" + key).Style(style.Width(16))
 			}
 		}
-		ui.Icon(IconFile()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+		ui.Icon(IconFile()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 		ui.Text(f.name).
-			Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+			Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 		ui.Spacer()
 		statWidth := turnFileStatColumnWidth()
 		adds, dels := "", ""
@@ -432,19 +432,17 @@ func renderTurnFileRow(s *chatState, threadID, workDir, turnID string, f turnEdi
 			}
 		}
 		// 每列都用定宽容器占位：文件没有可信统计时也保留列宽，上下行才不会错位。
-		ui.Row().Key("turn-file-adds-" + key).
-			Style(ui.Style{Width: style.Px(statWidth), Height: style.Px(
-				ControlSM), Align: style.Center}).
+		ui.Row().Key("turn-file-adds-"+key).
+			Style(style.Width(statWidth), style.Height(ControlSM), style.Align(style.Center)).
 			Children(func() {
 				ui.Text(adds).
-					Style(ui.Style{Width: style.Fill, TextAlign: style.End, FontSize: scaledFont(TypeCaption), TextColor: ThemeSuccess()})
+					Style(style.Width(style.Fill), style.TextAlign(style.End), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSuccess()))
 			})
-		ui.Row().Key("turn-file-dels-" + key).
-			Style(ui.Style{Width: style.Px(statWidth), Height: style.Px(
-				ControlSM), Align: style.Center}).
+		ui.Row().Key("turn-file-dels-"+key).
+			Style(style.Width(statWidth), style.Height(ControlSM), style.Align(style.Center)).
 			Children(func() {
 				ui.Text(dels).
-					Style(ui.Style{Width: style.Fill, TextAlign: style.End, FontSize: scaledFont(TypeCaption), TextColor: ThemeDanger()})
+					Style(style.Width(style.Fill), style.TextAlign(style.End), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeDanger()))
 			})
 	})
 }
@@ -452,11 +450,11 @@ func renderTurnFileRow(s *chatState, threadID, workDir, turnID string, f turnEdi
 // renderTurnFilesToggleCapsule 渲染卡片底部的「还有 N 个」/「收起」胶囊。
 func renderTurnFilesToggleCapsule(key, label string, onClick func()) {
 	ui.Row().Key(key).
-		Style(ui.Style{Padding: style.Pad(Space0, Space3, Space0, Space3), Radius: RadiusLG, BorderWidth: Hairline, BorderColor: ThemeBorder(), Align: style.Center, Cursor: style.CursorPointer}).
+		Style(style.Padding(Space0, Space3, Space0, Space3), style.Radius(RadiusLG), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Align(style.Center), style.Cursor(style.CursorPointer)).
 		OnClick(onClick).
 		Children(func() {
 			ui.Text(label).
-				Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
+				Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 		})
 }
 
@@ -558,35 +556,32 @@ func renderTurnFilesCard(s *chatState, m Message) {
 			return s.turnFilesExpanded(m.ID)
 		})
 
-		ui.Column().Key("turn-files-card-" + m.ID).
-			Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
-				timelineContentMaxWidth(s)), Padding: style.Pad(
-
-				Space3, Space3), Radius: RadiusMD, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Gap: Space2}).
+		ui.Column().Key("turn-files-card-"+m.ID).
+			Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Gap(Space2)).
 			Children(func() {
-				titleRow := ui.Row().Key("turn-files-card-title-" + m.ID).
-					Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2})
+				titleRow := ui.Row().Key("turn-files-card-title-"+m.ID).
+					Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2))
 				if titleTooltip != "" {
 					titleRow = titleRow.Tooltip(titleTooltip)
 				}
 				titleRow.Children(func() {
 					ui.Text(title).
-						Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
+						Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 					// 每个文件都拿到统计时才给总计，避免小计被误读为全量。
 					if totalAdds > 0 || totalDels > 0 {
 						ui.Spacer()
 						if totalAdds > 0 {
 							ui.Textf("+%d", totalAdds).
-								Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSuccess()})
+								Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSuccess()))
 						}
 						if totalDels > 0 {
 							ui.Textf("-%d", totalDels).
-								Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeDanger()})
+								Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeDanger()))
 						}
 					}
 				})
-				ui.Column().Key("turn-files-rows-" + m.ID).
-					Style(ui.Style{Width: style.Fill, Gap: Space0}).
+				ui.Column().Key("turn-files-rows-"+m.ID).
+					Style(style.Width(style.Fill), style.Gap(Space0)).
 					Children(func() {
 						head := len(files)
 						if head > turnFilesDisplayLimit {
@@ -598,8 +593,8 @@ func renderTurnFilesCard(s *chatState, m Message) {
 						}
 						if len(files) > turnFilesDisplayLimit {
 							motionUnfoldBody("turn-files-extra-"+m.ID, expandedMemo.Get, func() {
-								ui.Column().Key("turn-files-extra-rows-" + m.ID).
-									Style(ui.Style{Width: style.Fill, Gap: Space0}).
+								ui.Column().Key("turn-files-extra-rows-"+m.ID).
+									Style(style.Width(style.Fill), style.Gap(Space0)).
 									Children(func() {
 										for i := turnFilesDisplayLimit; i < len(files); i++ {
 											renderTurnFileRow(s, threadID, workDir, m.TurnID, files[i],
@@ -614,7 +609,7 @@ func renderTurnFilesCard(s *chatState, m Message) {
 					_, hidden := turnFilesPlan(len(files), expanded)
 					if hidden > 0 {
 						ui.Row().Key("turn-files-toggle-" + m.ID).
-							Style(ui.Style{Padding: style.Pad(Space0, 0, 0, 0)}).
+							Style(style.Padding(Space0, 0, 0, 0)).
 							Children(func() {
 								renderTurnFilesToggleCapsule("turn-files-more-"+m.ID,
 									locale.T("tlMoreCount", "count", hidden), func() {
@@ -623,7 +618,7 @@ func renderTurnFilesCard(s *chatState, m Message) {
 							})
 					} else if expanded && len(files) > turnFilesDisplayLimit {
 						ui.Row().Key("turn-files-toggle-" + m.ID).
-							Style(ui.Style{Padding: style.Pad(Space0, 0, 0, 0)}).
+							Style(style.Padding(Space0, 0, 0, 0)).
 							Children(func() {
 								renderTurnFilesToggleCapsule("turn-files-less-"+m.ID, locale.T("tlCollapse"), func() {
 									s.toggleTurnFilesCard(m.ID)

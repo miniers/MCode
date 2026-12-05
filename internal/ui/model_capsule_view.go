@@ -277,7 +277,7 @@ func renderModelBrandIcon(providerID, brand string, size float32) {
 func renderModelPairIcons(key string, providers []ProviderInfo, leadProvider, leadModel, beesProvider, beesModel string, size float32) {
 	beesProvider = strings.TrimSpace(beesProvider)
 	beesModel = strings.TrimSpace(beesModel)
-	row := ui.Row().Key(key).Style(ui.Style{Gap: Space0, Align: style.Center})
+	row := ui.Row().Key(key).Style(style.Gap(Space0), style.Align(style.Center))
 	row.Children(func() {
 		renderModelBrandIcon(leadProvider, modelBrandForModel(providers, leadProvider, leadModel), size)
 		if beesModel == "" {
@@ -366,23 +366,22 @@ func renderEffortSignal(key string, props EffortSliderCardProps) {
 	heights := effortSignalHeights(n)
 	colors := effortTitleGradient(props)
 
-	row := ui.Row().Key(key).Style(ui.Style{Height: style.Px(IconSM), Gap: Space0, Align: style.End})
+	row := ui.Row().Key(key).Style(style.Height(IconSM), style.Gap(Space0), style.Align(style.End))
 	progress := motionAnimateTo(func() float32 { return float32(filled) }, effortSignalDuration, ui.EaseOut)
 	row.Children(func() {
 		for i := 0; i < n; i++ {
 			idx := i
 			ui.Box().Key(fmt.Sprintf("%s/bar-%d", key, idx)).
-				Style(func() ui.Style {
-					st := ui.Style{Width: 3, Height: style.Px(heights[idx]), Radius: RadiusXS, BorderWidth: 1}.With(motionFeedback())
+				Style(style.Dynamic(func() style.Attr {
+					st := style.Of(style.Width(3), style.Height(heights[idx]), style.Radius(RadiusXS), style.BorderWidth(1), motionFeedback())
 					if progress.Get() >= float32(idx)+0.5 {
 						col := effortSignalThemeColor(effortSignalSampleColor(colors, idx, n))
-						st.Background = col
-						st.BorderColor = col
+						st = style.Of(st, style.Background(col), style.BorderColor(col))
 					} else {
-						st.BorderColor = ThemeSecondaryText().Alpha(0.4)
+						st = style.Of(st, style.BorderColor(ThemeSecondaryText().Alpha(0.4)))
 					}
 					return st
-				})
+				}))
 		}
 	})
 }

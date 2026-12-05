@@ -11,6 +11,8 @@ import (
 // 总管段左侧圆形头像的直径，比侧栏 bee 头像大一圈，作为常驻会话的识别点。
 const stewardSectionAvatarSize float32 = 22
 
+const stewardSectionBusyDotSize float32 = 9
+
 // sidebarStewardSectionVisible 判断顶部总管/待处理入口是否会渲染出可见行，
 // 供聚焦区决定在没有任何可聚焦项时跳过空容器与底部分隔线。
 func sidebarStewardSectionVisible(s *chatState) bool {
@@ -87,17 +89,17 @@ func renderSidebarStewardDisabledRow(s *chatState, nickname, avatar string) {
 	label := locale.T("sideStewardDisabledLabel", "name", stewardLabel(nickname))
 
 	row := ui.Row().Key("sidebar-steward-disabled").
-		Style(func() ui.Style {
-			return ui.Style{
-				MinHeight: style.Px(HeightThreadRow),
-				Padding:   style.Pad(Space1, ListInset, Space1, ListInset),
-				Margin:    style.Pad(Space0, ListInset, 0, ListInset),
-				Gap:       Space3,
-				Align:     style.Center,
-				Radius:    RowCornerRadius,
-				Hover:     &ui.Style{Background: ThemeHover()},
-			}
-		}).
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(
+				style.MinHeight(HeightThreadRow),
+				style.Padding(Space1, ListInset, Space1, ListInset),
+				style.Margin(Space0, ListInset, 0, ListInset),
+				style.Gap(Space3),
+				style.Align(style.Center),
+				style.Radius(RowCornerRadius),
+				style.Hover(style.Background(ThemeHover())),
+			)
+		})).
 		Label(label).
 		Focusable()
 	focusRing(row)
@@ -109,7 +111,7 @@ func renderSidebarStewardDisabledRow(s *chatState, nickname, avatar string) {
 	row.Children(func() {
 		renderStewardSectionAvatar("sidebar-steward-avatar-disabled", avatar)
 		ui.Text(label).
-			Style(ui.Style{FontSize: sidebarFont(FontSizeThreadTitle), TextColor: ThemeSecondaryText(), Grow: 1, MaxLines: 1})
+			Style(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MaxLines(1))
 	})
 }
 
@@ -149,7 +151,6 @@ func stewardSelected(s *chatState, threadID string) bool {
 
 // renderSidebarStewardRow 渲染合并后的总管行。
 func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
-
 	// 待处理数据与「待处理」行同源：同一份数量、同一套订阅与同一张浮层，
 	// 合并成一行后不需要第二套状态。
 	var st *attentionInboxState
@@ -179,22 +180,22 @@ func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 
 	label := stewardLabel(nickname)
 	row := ui.Row().Key("sidebar-steward").
-		Style(func() ui.Style {
-			rs := ui.Style{
-				MinHeight: style.Px(HeightThreadRow),
-				Padding:   style.Pad(Space1, ListInset, Space1, ListInset),
-				Margin:    style.Pad(Space0, ListInset, 0, ListInset),
-				Gap:       Space3,
-				Align:     style.Center,
-				Radius:    RowCornerRadius,
-			}
+		Style(style.Dynamic(func() style.Attr {
+			rs := style.Of(
+				style.MinHeight(HeightThreadRow),
+				style.Padding(Space1, ListInset, Space1, ListInset),
+				style.Margin(Space0, ListInset, 0, ListInset),
+				style.Gap(Space3),
+				style.Align(style.Center),
+				style.Radius(RowCornerRadius),
+			)
 			if selected.Get() || attnOpen.Get() {
-				rs.Background = ThemeSelected()
+				rs = style.Of(rs, style.Background(ThemeSelected()))
 			} else {
-				rs.Hover = &ui.Style{Background: ThemeHover()}
+				rs = style.Of(rs, style.Hover(style.Background(ThemeHover())))
 			}
 			return rs
-		}).
+		})).
 		Label(label).
 		Focusable()
 	focusRing(row)
@@ -216,7 +217,7 @@ func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 			}
 		})
 		ui.Text(label).
-			Style(ui.Style{FontSize: sidebarFont(FontSizeThreadTitle), TextColor: ThemePrimaryText().Alpha(0.92), Grow: 1, MaxLines: 1})
+			Style(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.TextColor(ThemePrimaryText().Alpha(0.92)), style.Grow(1), style.MaxLines(1))
 		// 未读点与普通会话行同款：总管回复完而用户没看时能一眼看出来（可与待处理徽标共存）。
 		ui.Show(func() bool {
 			_ = catalogSig.Get()
@@ -224,8 +225,7 @@ func renderSidebarStewardRow(s *chatState, threadID, nickname, avatar string) {
 			return !selected.Get() && s.stewardThreadUnread(threadID)
 		}, func() {
 			StatusDot("unread-dot-"+threadID, StatusIdle, locale.T("sideStewardUnreadMsg")).
-				Style(ui.Style{Background: ThemeAccent(), Margin: style.Pad(
-					0, Space0, 0, Space0)})
+				Style(style.Background(ThemeAccent()), style.Margin(0, Space0, 0, Space0))
 		})
 		decisionCountMemo := ui.NewMemo(func() int {
 			_ = stewardStateSignal(s).Get()
@@ -401,12 +401,12 @@ func (s *chatState) stewardRowBusy(threadID string) bool {
 // 换成点阵会丢掉识别点，所以改成角标叠加、不动布局。
 func renderStewardSectionAvatarBusy(key, avatar string, color style.Color) {
 	ui.Row().Key(key).
-		Style(ui.Style{Width: style.Px(stewardSectionAvatarSize), Height: style.Px(stewardSectionAvatarSize), NoShrink: true}).
+		Style(style.Width(stewardSectionAvatarSize), style.Height(stewardSectionAvatarSize), style.NoShrink(true)).
 		Children(func() {
 			renderStewardSectionAvatar(key+"-img", avatar)
-			dot := ui.Box().Key(key + "-busy").
-				Style(ui.Style{Width: 9, Height: 9, Attach: style.Attach(
-					style.AnchorTopRight, style.AnchorTopRight)}).
+			dot := ui.Box().Key(key+"-busy").
+				Style(style.Width(stewardSectionBusyDotSize), style.Height(stewardSectionBusyDotSize), style.Attach(
+					style.AnchorTopRight, style.AnchorTopRight)).
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					// 1000ms 一轮、约 120ms 一帧：只重绘这颗点，与点阵图标的省帧口径一致。
 					alpha := float32(1)
@@ -477,9 +477,7 @@ func renderStewardStarterCapsules(s *chatState) {
 			return
 		}
 		ui.Row().Key("steward-starter-capsules").
-			Style(ui.Style{Width: style.Fill, Justify: style.Center, Gap: Space3, Margin: style.Pad(
-
-				0, 0, Space3, 0)}).
+			Style(style.Width(style.Fill), style.Justify(style.Center), style.Gap(Space3), style.Margin(0, 0, Space3, 0)).
 			PassThrough(true).
 			Children(func() {
 				for i, key := range stewardStarterPromptKeys {

@@ -23,6 +23,8 @@ import (
 // modalDragMargin 是面板离窗口边缘至少保留的间距（pt）。
 const modalDragMargin float32 = 8
 
+const modalDragCornerSize float32 = 12
+
 // 各弹窗的拖拽 key：同一个弹窗的面板与标题行用同一个 key。
 const (
 	modalDragScriptsSheet      = "modal-drag-scripts-sheet"
@@ -112,7 +114,7 @@ const modalDragPanelInset float32 = 40
 
 // modalDragHandleStyle 是拖拽把手的光标样式，调用方并进标题行自己的 Style：
 // modalDragHandle 只接线指针事件，不碰元素样式（再调 .Style 会覆盖调用方的）。
-var modalDragHandleStyle = ui.Style{Cursor: s.CursorGrab, Pressed: &ui.Style{Cursor: s.CursorGrabbing}}
+var modalDragHandleStyle = s.Of(s.Cursor(s.CursorGrab), s.Pressed(s.Cursor(s.CursorGrabbing)))
 
 // modalDragModal 渲染弹窗并给整块面板套上按 key 记录的拖拽偏移，弹窗关闭时（open 变 false）自动复位偏移；
 // 这里用 DialogBase 而不是 Dialog，因为 Dialog 给面板自带背景与内边距，卡片外会多出一圈黑框，
@@ -130,11 +132,11 @@ func modalDragModal(key string, open *ui.Signal[bool], fn func()) {
 	})
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
 		// DialogBase 的遮罩没有自带外观，居中要自己写。
-		backdrop.Style(ui.Style{Align: s.Center, Justify: s.Center, Background: s.RGBA(0, 0, 0, ScrimOpacity)})
+		backdrop.Style(s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, ScrimOpacity)))
 		// 保留 ui.Modal 原本的窗口尺寸限制：只限制面板大小，不额外添加任何外观。
-		modalDragPanel(key, panel, func() ui.Style {
+		modalDragPanel(key, panel, func() s.Attr {
 			sz := size.Get()
-			return ui.Style{MaxWidth: s.Px(max(0, sz.Width-modalDragPanelInset)), MaxHeight: s.Px(max(0, sz.Height-modalDragPanelInset))}
+			return s.Of(s.MaxWidth(max(0, sz.Width-modalDragPanelInset)), s.MaxHeight(max(0, sz.Height-modalDragPanelInset)))
 		})
 		fn()
 	})
@@ -143,21 +145,21 @@ func modalDragModal(key string, open *ui.Signal[bool], fn func()) {
 // modalDragPanel 登记面板并给它套上拖拽偏移（Pose 位移，偏移为零时不动）。
 // 用 ui.DialogBase 自己搭遮罩的弹窗直接对 panel 调用，panel 自己的样式从 style 传入
 // （可为 nil）：一个元素只有一份 Style，再单独调 panel.Style 会覆盖这里的位移。
-func modalDragPanel(key string, panel ui.Element, style func() ui.Style) {
+func modalDragPanel(key string, panel ui.Element, style func() s.Attr) {
 	if key == "" {
 		return
 	}
 	st := modalDragStateFor(key)
 	st.panel = panel
 	size := ui.Current().Size()
-	panel.Style(func() ui.Style {
-		var out ui.Style
+	panel.Style(s.Dynamic(func() s.Attr {
+		var out s.Attr
 		if style != nil {
 			out = style()
 		}
 		dx, dy := st.clamped(size.Get())
-		return out.With(ui.Style{Pose: s.Pose{X: dx, Y: dy}})
-	})
+		return s.Of(out, s.Translate(dx, dy))
+	}))
 }
 
 // modalDragHandle 把弹窗的标题行变成拖拽把手：按住拖动累加偏移，
@@ -264,23 +266,23 @@ func modalResizeGripsMin(key string, w, h, minW, minH float32) {
 	// 抓手贴着卡片四边四角用 Top/Right/Bottom/Left 定位，不依赖卡片当前尺寸，缩放时不用重建。
 	grips := []struct {
 		edge   string
-		pos    ui.Style
-		cursor s.Cursor
+		pos    s.Attr
+		cursor s.CursorShape
 		corner bool
 	}{
-		{"left", ui.Style{Left: s.Px(0), Top: s.Px(12), Bottom: s.Px(12), Width: s.Px(6)}, s.CursorResizeEW, false},
-		{"right", ui.Style{Right: s.Px(0), Top: s.Px(12), Bottom: s.Px(12), Width: s.Px(6)}, s.CursorResizeEW, false},
-		{"top", ui.Style{Top: s.Px(0), Left: s.Px(12), Right: s.Px(12), Height: s.Px(6)}, s.CursorResizeNS, false},
-		{"bottom", ui.Style{Bottom: s.Px(0), Left: s.Px(12), Right: s.Px(12), Height: s.Px(6)}, s.CursorResizeNS, false},
-		{"top-left", ui.Style{Left: s.Px(0), Top: s.Px(0), Width: s.Px(12), Height: s.Px(12)}, s.CursorResizeNWSE, true},
-		{"top-right", ui.Style{Right: s.Px(0), Top: s.Px(0), Width: s.Px(12), Height: s.Px(12)}, s.CursorResizeNESW, true},
-		{"bottom-left", ui.Style{Left: s.Px(0), Bottom: s.Px(0), Width: s.Px(12), Height: s.Px(12)}, s.CursorResizeNESW, true},
-		{"bottom-right", ui.Style{Right: s.Px(0), Bottom: s.Px(0), Width: s.Px(12), Height: s.Px(12)}, s.CursorResizeNWSE, true},
+		{"left", s.Of(s.Left(0), s.Top(modalDragCornerSize), s.Bottom(modalDragCornerSize), s.Width(Space2)), s.CursorResizeEW, false},
+		{"right", s.Of(s.Right(0), s.Top(modalDragCornerSize), s.Bottom(modalDragCornerSize), s.Width(Space2)), s.CursorResizeEW, false},
+		{"top", s.Of(s.Top(0), s.Left(modalDragCornerSize), s.Right(modalDragCornerSize), s.Height(Space2)), s.CursorResizeNS, false},
+		{"bottom", s.Of(s.Bottom(0), s.Left(modalDragCornerSize), s.Right(modalDragCornerSize), s.Height(Space2)), s.CursorResizeNS, false},
+		{"top-left", s.Of(s.Left(0), s.Top(0), s.Width(modalDragCornerSize), s.Height(modalDragCornerSize)), s.CursorResizeNWSE, true},
+		{"top-right", s.Of(s.Right(0), s.Top(0), s.Width(modalDragCornerSize), s.Height(modalDragCornerSize)), s.CursorResizeNESW, true},
+		{"bottom-left", s.Of(s.Left(0), s.Bottom(0), s.Width(modalDragCornerSize), s.Height(modalDragCornerSize)), s.CursorResizeNESW, true},
+		{"bottom-right", s.Of(s.Right(0), s.Bottom(0), s.Width(modalDragCornerSize), s.Height(modalDragCornerSize)), s.CursorResizeNWSE, true},
 	}
 	for _, g := range grips {
 		held := false
 		var last ui.Point
-		look := g.pos.With(ui.Style{Position: s.Absolute, Cursor: g.cursor})
+		look := s.Of(g.pos, s.Position(s.Absolute), s.Cursor(g.cursor))
 		ui.Box().Key(key + "-resize-" + g.edge).Style(look).Label(locale.T("miscResizeDialogLabel")).OnPointer(func(ev ui.PointerEvent) {
 			if ev.Button != 0 {
 				return

@@ -2,7 +2,9 @@ package mcodeui
 
 import (
 	"os"
+	"path"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -206,6 +208,12 @@ func TestFileManagerCloseTabActivatesNeighbor(t *testing.T) {
 		t.Fatal("关完最后一个 tab 后文件面板应保持打开")
 	}
 	waitFor(t, tt, func() bool { return hasText(tt, "sub") })
+	for _, loc := range tt.OwnedWrites() {
+		file, _, _ := strings.Cut(loc, ":")
+		if strings.HasPrefix(path.Base(file), "file_manager") {
+			t.Errorf("OwnedWrites=%s", loc)
+		}
+	}
 }
 
 // 外部入口打开的最后一个 tab 关掉后回到文件树，侧栏保持打开。
@@ -224,6 +232,12 @@ func TestFileManagerCloseLastExternalTabReturnsToTree(t *testing.T) {
 		t.Fatalf("关掉最后一个 tab 后应回到树，得到 %v / showList=%v", paths, showList)
 	}
 	waitFor(t, tt, func() bool { return hasText(tt, "sub") })
+	for _, loc := range tt.OwnedWrites() {
+		file, _, _ := strings.Cut(loc, ":")
+		if strings.HasPrefix(path.Base(file), "file_manager") {
+			t.Errorf("OwnedWrites=%s", loc)
+		}
+	}
 }
 
 // 从侧栏打开的最后一个 tab 关掉后回到目录列表，面板保持打开。

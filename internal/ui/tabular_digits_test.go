@@ -14,21 +14,22 @@ func TestTabularDigits(t *testing.T) {
 			name = "popover"
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Cleanup(resetThemeGlobals)
 			open := ui.NewSignal(true)
 			tt := ui.NewTester(func() {
 				applyAppTheme()
-				ui.Column().Style(ui.Style{Align: s.Start}).Children(func() {
+				ui.Column().Style(s.Align(s.Start)).Children(func() {
 					if overlay {
-						anchor := ui.Box().Style(ui.Style{Width: 20, Height: 20})
+						anchor := ui.Box().Style(s.Width(20), s.Height(20))
 						appPopover(anchor, open, nil, func() {
-							ui.Column().Style(ui.Style{Align: s.Start}).Children(func() {
-								ui.Text("111").Style(ui.Style{FontSize: 32})
-								ui.Text("888").Style(ui.Style{FontSize: 32})
+							ui.Column().Style(s.Align(s.Start)).Children(func() {
+								ui.Text("111").Style(s.FontSize(32))
+								ui.Text("888").Style(s.FontSize(32))
 							})
 						})
 					} else {
-						ui.Text("111").Style(ui.Style{FontSize: 32})
-						ui.Text("888").Style(ui.Style{FontSize: 32})
+						ui.Text("111").Style(s.FontSize(32))
+						ui.Text("888").Style(s.FontSize(32))
 					}
 				})
 			}, 400, 300)

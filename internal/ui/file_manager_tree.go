@@ -79,6 +79,8 @@ type fileTreeState struct {
 	// onlyChanged 打开时用 Git 改动列表生成独立树；changedOpen 与完整树状态互不影响。
 	onlyChanged             bool
 	changedOpen             *ui.Set[string]
+	changedOpenPendingReset bool
+	changedOpenPendingDirs  []string
 	changedSig              string
 	changedSelected         int
 	changedSelectedKey      *ui.Signal[string]
@@ -167,12 +169,64 @@ func fileTreeBumpOutlineGenLocked(tree *fileTreeState) {
 	}
 }
 
+// fileTreeFlushChangedOpen 将延后记录的「只看改动」默认展开目录同步到 changedOpen。
+func fileTreeFlushChangedOpen(tree *fileTreeState) {
+	if tree == nil {
+		return
+	}
+	fileManagerMu.Lock()
+	reset := tree.changedOpenPendingReset
+	openDirs := tree.changedOpenPendingDirs
+	tree.changedOpenPendingReset = false
+	tree.changedOpenPendingDirs = nil
+	openSet := tree.changedOpen
+	if reset && openSet == nil {
+		openSet = ui.NewSet[string]()
+		tree.changedOpen = openSet
+	}
+	fileManagerMu.Unlock()
+	if !reset || openSet == nil {
+		return
+	}
+	openSet.Clear()
+	for _, dir := range openDirs {
+		openSet.Add(dir)
+	}
+}
+
+// fileTreeBindContextLocked 首次绑定窗口上下文时设置 tree.uiCtx，并将未绑定期间累积的状态变化投递到主线程。
+// 调用方持 fileManagerMu。
+func fileTreeBindContextLocked(tree *fileTreeState, c *ui.Context) {
+	if tree == nil || c == nil {
+		return
+	}
+	prev := tree.uiCtx
+	tree.uiCtx = c
+	if prev == c {
+		return
+	}
+	stale := (tree.treeRev != nil && tree.treeRev.Peek() != tree.outlineGen) ||
+		(tree.navRev != nil && tree.navRev.Peek() != tree.outlineGen) ||
+		(tree.onlyChangedSig != nil && tree.onlyChangedSig.Peek() != tree.onlyChanged) ||
+		(tree.sortSig != nil && tree.sortSig.Peek() != tree.sort) ||
+		(tree.hideIgnoredSig != nil && tree.hideIgnoredSig.Peek() != tree.hideIgnored) ||
+		(tree.focusPending && tree.focusPendingSig != nil && !tree.focusPendingSig.Peek()) ||
+		(tree.navWidthSig != nil && tree.navWidthSig.Peek() != tree.navWidth)
+	if stale {
+		fileTreePrepareNotifyLocked(tree)()
+	}
+}
+
 // fileTreePrepareNotifyLocked 返回解锁后在 UI 线程同步响应式信号的回调；调用方持 fileManagerMu。
+// 未绑定窗口上下文时跳过信号写入，避免后台 goroutine 并发写响应式图；视图挂载绑定上下文后会补同步。
 func fileTreePrepareNotifyLocked(tree *fileTreeState) func() {
 	if tree == nil {
 		return func() {}
 	}
 	c := tree.uiCtx
+	if c == nil {
+		return func() {}
+	}
 	gen := tree.outlineGen
 	onlyChanged := tree.onlyChanged
 	sortCfg := tree.sort
@@ -180,6 +234,14 @@ func fileTreePrepareNotifyLocked(tree *fileTreeState) func() {
 	focusPending := tree.focusPending
 	navWidth := tree.navWidth
 	apply := func() {
+		if onlyChanged {
+			fileManagerMu.Lock()
+			if tree.onlyChanged {
+				fileTreeChangedRowsLocked(tree)
+			}
+			fileManagerMu.Unlock()
+		}
+		fileTreeFlushChangedOpen(tree)
 		if tree.treeRev != nil {
 			tree.treeRev.Set(gen)
 		}
@@ -201,9 +263,6 @@ func fileTreePrepareNotifyLocked(tree *fileTreeState) func() {
 		if tree.navWidthSig != nil {
 			tree.navWidthSig.Set(navWidth)
 		}
-	}
-	if c == nil {
-		return apply
 	}
 	return func() {
 		c.Post(apply)
@@ -1276,7 +1335,7 @@ func fileManagerMoreMenu(s *chatState, threadID string, hasActive, hasOpen, hide
 // 复用侧栏手柄的悬停高亮、拖动与左右方向键语义，并在拖动结束或按键调整时持久化。
 func renderFileManagerNavHandle(s *chatState, panelWidth float32) {
 	handle := ui.Box().Key(fileTreeNavHandleKey).
-		Style(ui.Style{Width: style.Px(sidePaneHandleWidth), Height: style.Fill, NoShrink: true, Cursor: style.CursorResizeEW}).Focusable().
+		Style(style.Width(sidePaneHandleWidth), style.Height(style.Fill), style.NoShrink(true), style.Cursor(style.CursorResizeEW)).Focusable().
 		Role(ui.RoleSplitter).
 		Label(locale.T("sideFileNavResizeHandle"))
 
@@ -1368,9 +1427,12 @@ func renderFileManagerNavigation(s *chatState, threadID, workDir string) {
 		return
 	}
 	c := ui.Current()
+	if s != nil {
+		s.bindUIContext(c)
+	}
 	fileManagerMu.Lock()
 	tree := ensureFileTreeLocked(st)
-	tree.uiCtx = c
+	fileTreeBindContextLocked(tree, c)
 	fileManagerMu.Unlock()
 	querySig := st.querySignal()
 	searchFocusSig := st.searchFocusSignal()
@@ -1405,17 +1467,17 @@ func renderFileManagerNavigation(s *chatState, threadID, workDir string) {
 	})
 
 	ui.Column().Key("file-manager-nav").
-		Style(ui.Style{Width: style.Fill, Height: style.Fill}).
+		Style(style.Width(style.Fill), style.Height(style.Fill)).
 		Children(func() {
 			renderFileManagerTreeHeader(s, querySig, searchFocusSig, threadID)
 
 			if workDir == "" {
-				EmptyState(EmptyStateProps{Icon: IconFolder(), Title: locale.T("sideFileNoWorkspace")}).Style(ui.Style{Margin: style.Pad(style.AutoMargin)})
+				EmptyState(EmptyStateProps{Icon: IconFolder(), Title: locale.T("sideFileNoWorkspace")}).Style(style.Margin(style.AutoMargin))
 				return
 			}
 			ui.Show(func() bool { return navModeMemo.Get().searchMode }, func() {
 				ui.ScrollView().Key("file-manager-search-scroll").
-					Style(ui.Style{Grow: 1, Width: style.Fill, Padding: style.Pad(Space3, Space3)}).
+					Style(style.Grow(1), style.Width(style.Fill), style.Padding(Space3, Space3)).
 					Children(func() { renderFileManagerSearchResults(s, st, threadID) })
 			})
 			ui.For(func() []fileTreeNavMode {
@@ -1427,19 +1489,19 @@ func renderFileManagerNavigation(s *chatState, threadID, workDir string) {
 			}, func(fileTreeNavMode) int { return 0 }, func(mode fileTreeNavMode) {
 				switch mode.kind {
 				case "git-loading":
-					LoadingIndicator("file-manager-only-changed-loading", locale.T("sideFileLoadingChanges"), IconSM).Style(ui.Style{Margin: style.Pad(style.AutoMargin)})
+					LoadingIndicator("file-manager-only-changed-loading", locale.T("sideFileLoadingChanges"), IconSM).Style(style.Margin(style.AutoMargin))
 				case "git-err":
 					renderFileManagerError(s, "", mode.errMsg, func() { fileTreeRefreshGit(s, threadID) })
 				case "no-changes":
-					EmptyState(EmptyStateProps{Icon: IconFileDiff(), Title: locale.T("sideFileNoChanges"), Compact: true}).Style(ui.Style{Margin: style.Pad(style.AutoMargin)})
+					EmptyState(EmptyStateProps{Icon: IconFileDiff(), Title: locale.T("sideFileNoChanges"), Compact: true}).Style(style.Margin(style.AutoMargin))
 				case "root-err":
 					renderFileManagerError(s, "", mode.errMsg, func() {
 						fileTreeInvalidate(s, threadID, []string{""})
 					})
 				case "root-loading":
-					LoadingIndicator("file-manager-loading", locale.T("sideFileLoadingDir"), IconSM).Style(ui.Style{Margin: style.Pad(style.AutoMargin)})
+					LoadingIndicator("file-manager-loading", locale.T("sideFileLoadingDir"), IconSM).Style(style.Margin(style.AutoMargin))
 				case "empty":
-					EmptyState(EmptyStateProps{Icon: IconFolder(), Title: locale.T("sideFileEmptyDir"), Compact: true}).Style(ui.Style{Margin: style.Pad(style.AutoMargin)})
+					EmptyState(EmptyStateProps{Icon: IconFolder(), Title: locale.T("sideFileEmptyDir"), Compact: true}).Style(style.Margin(style.AutoMargin))
 				default:
 					renderFileManagerTree(s, threadID)
 				}
@@ -1455,7 +1517,7 @@ func renderFileManagerNavigation(s *chatState, threadID, workDir string) {
 				return show
 			}, func() {
 				ui.Text(locale.T("sideFileDirTruncated")).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning(), Padding: style.Pad(Space2, Space3, Space3, Space3)})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeWarning()), style.Padding(Space2, Space3, Space3, Space3))
 			})
 		})
 }
@@ -1474,15 +1536,15 @@ func renderFileManagerTreeHeader(s *chatState, querySig *ui.Signal[string], sear
 		focusedFn = searchFocusSig.Get
 	}
 	ui.Row().Key("file-manager-tree-header").
-		Style(ui.Style{
-			Width:       style.Fill,
-			Height:      style.Px(fileManagerHeaderHeight),
-			Padding:     style.Pad(Space2, Space3),
-			Borders:     style.Pad(0, 0, Hairline, 0),
-			BorderColor: ThemeBorder(),
-			Align:       style.Center,
-			Gap:         Space1,
-		}).
+		Style(
+			style.Width(style.Fill),
+			style.Height(fileManagerHeaderHeight),
+			style.Padding(Space2, Space3),
+			style.BorderColor(ThemeBorder()),
+			style.Align(style.Center),
+			style.Gap(Space1),
+			style.BorderWidth(0, 0, Hairline, 0),
+		).
 		Children(func() {
 			SearchField(TextFieldProps{
 				Key: "file-manager-search-input", Value: querySig, Label: locale.T("sideFileSearchLabel"), Placeholder: locale.T("sideFileSearchPlaceholder"),
@@ -1498,52 +1560,52 @@ func renderFileManagerTreeHeader(s *chatState, querySig *ui.Signal[string], sear
 				OnKeyDown: func(k ui.TextKey) bool {
 					return handleFileManagerSearchKey(s, threadID, k)
 				},
-			}).Style(ui.Style{MinWidth: style.Px(0)})
+			}).Style(style.MinWidth(0))
 			if _, ok := fileOpsClient(s); ok {
 				newBtn := ui.ButtonBase().Key("file-manager-new-btn").
 					Label(locale.T("sideFileNewA11y")).
 					Tooltip(locale.T("sideFileNewTooltip")).
-					Style(ui.Style{
-						Width:    style.Px(ControlSM),
-						Height:   style.Px(ControlSM),
-						Radius:   RadiusSM,
-						Align:    style.Center,
-						Justify:  style.Center,
-						NoShrink: true,
-						Hover:    &ui.Style{Background: ThemeHover()},
-						Pressed:  &ui.Style{Pose: style.Pose{Scale: 0.975}},
-					}.With(motionPressScale(false)))
+					Style(
+						style.Width(ControlSM),
+						style.Height(ControlSM),
+						style.Radius(RadiusSM),
+						style.Align(style.Center),
+						style.Justify(style.Center),
+						style.NoShrink(true),
+						style.Hover(style.Background(ThemeHover())),
+						style.Pressed(style.Scale(0.975)), motionPressScale(false),
+					)
 				focusRing(newBtn)
 				newBtn.Menu(fileManagerDirMenu(s))
 				newBtn.Children(func() {
-					ui.Icon(IconPlus()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+					ui.Icon(IconPlus()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 				})
 			}
 			if threadID != "" {
 				onlyBtn := ui.ButtonBase().Key("file-manager-only-changed").
 					Label(locale.T("sideFileOnlyChanged")).
 					Tooltip(locale.T("sideFileOnlyChanged")).
-					Style(func() ui.Style {
+					Style(style.Dynamic(func() style.Attr {
 						onlyChanged := false
 						if tree != nil && tree.onlyChangedSig != nil {
 							onlyChanged = tree.onlyChangedSig.Get()
 						}
-						st := ui.Style{
-							Width:    style.Px(ControlSM),
-							Height:   style.Px(ControlSM),
-							Radius:   RadiusSM,
-							Align:    style.Center,
-							Justify:  style.Center,
-							NoShrink: true,
-							Pressed:  &ui.Style{Pose: style.Pose{Scale: 0.975}},
-						}.With(motionPressScale(false))
+						st := style.Of(
+							style.Width(ControlSM),
+							style.Height(ControlSM),
+							style.Radius(RadiusSM),
+							style.Align(style.Center),
+							style.Justify(style.Center),
+							style.NoShrink(true),
+							style.Pressed(style.Scale(0.975)), motionPressScale(false),
+						)
 						if onlyChanged {
-							st.Background = ThemeSelected()
+							st = style.Of(st, style.Background(ThemeSelected()))
 						} else {
-							st.Hover = &ui.Style{Background: ThemeHover()}
+							st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 						}
 						return st
-					})
+					}))
 				focusRing(onlyBtn)
 				onlyBtn.OnClick(func() {
 					s.fileTreeToggleOnlyChanged(threadID)
@@ -1555,46 +1617,46 @@ func renderFileManagerTreeHeader(s *chatState, querySig *ui.Signal[string], sear
 					}
 				})
 				onlyBtn.Children(func() {
-					ui.Icon(IconFileDiff()).Style(func() ui.Style {
+					ui.Icon(IconFileDiff()).Style(style.Dynamic(func() style.Attr {
 						color := ThemeSecondaryText()
 						if tree != nil && tree.onlyChangedSig != nil && tree.onlyChangedSig.Get() {
 							color = ThemeAccent()
 						}
-						return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: color}
-					})
+						return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(color))
+					}))
 				})
 
 				sortBtn := ui.ButtonBase().Key("file-manager-sort").
 					Label(locale.T("sideFileSort")).
 					Tooltip(locale.T("sideFileSort")).
-					Style(func() ui.Style {
+					Style(style.Dynamic(func() style.Attr {
 						sortActive := false
 						if tree != nil && tree.sortSig != nil {
 							sortCfg := tree.sortSig.Get()
 							sortActive = !sortCfg.isDefault()
 						}
-						st := ui.Style{
-							Width:    style.Px(ControlSM),
-							Height:   style.Px(ControlSM),
-							Radius:   RadiusSM,
-							Align:    style.Center,
-							Justify:  style.Center,
-							NoShrink: true,
-							Pressed:  &ui.Style{Pose: style.Pose{Scale: 0.975}},
-						}.With(motionPressScale(false))
+						st := style.Of(
+							style.Width(ControlSM),
+							style.Height(ControlSM),
+							style.Radius(RadiusSM),
+							style.Align(style.Center),
+							style.Justify(style.Center),
+							style.NoShrink(true),
+							style.Pressed(style.Scale(0.975)), motionPressScale(false),
+						)
 						if sortActive {
-							st.Background = ThemeSelected()
+							st = style.Of(st, style.Background(ThemeSelected()))
 						} else {
-							st.Hover = &ui.Style{Background: ThemeHover()}
+							st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 						}
 						return st
-					})
+					}))
 				focusRing(sortBtn)
 				sortBtn.Menu(func(m *ui.Menu) {
 					fileManagerSortMenu(s, fileTreeCurrentSort(getFileManagerState(s)))(m)
 				})
 				sortBtn.Children(func() {
-					ui.Icon(IconSort()).Style(func() ui.Style {
+					ui.Icon(IconSort()).Style(style.Dynamic(func() style.Attr {
 						color := ThemeSecondaryText()
 						if tree != nil && tree.sortSig != nil {
 							sortCfg := tree.sortSig.Get()
@@ -1602,34 +1664,34 @@ func renderFileManagerTreeHeader(s *chatState, querySig *ui.Signal[string], sear
 								color = ThemeAccent()
 							}
 						}
-						return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: color}
-					})
+						return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(color))
+					}))
 				})
 
 				moreBtn := ui.ButtonBase().Key("file-manager-more").
 					Label(locale.T("commonMore")).
 					Tooltip(locale.T("commonMore")).
-					Style(func() ui.Style {
+					Style(style.Dynamic(func() style.Attr {
 						moreActive := false
 						if tree != nil && tree.hideIgnoredSig != nil {
 							moreActive = tree.hideIgnoredSig.Get()
 						}
-						st := ui.Style{
-							Width:    style.Px(ControlSM),
-							Height:   style.Px(ControlSM),
-							Radius:   RadiusSM,
-							Align:    style.Center,
-							Justify:  style.Center,
-							NoShrink: true,
-							Pressed:  &ui.Style{Pose: style.Pose{Scale: 0.975}},
-						}.With(motionPressScale(false))
+						st := style.Of(
+							style.Width(ControlSM),
+							style.Height(ControlSM),
+							style.Radius(RadiusSM),
+							style.Align(style.Center),
+							style.Justify(style.Center),
+							style.NoShrink(true),
+							style.Pressed(style.Scale(0.975)), motionPressScale(false),
+						)
 						if moreActive {
-							st.Background = ThemeSelected()
+							st = style.Of(st, style.Background(ThemeSelected()))
 						} else {
-							st.Hover = &ui.Style{Background: ThemeHover()}
+							st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 						}
 						return st
-					})
+					}))
 				focusRing(moreBtn)
 				moreBtn.Menu(func(m *ui.Menu) {
 					hasActive := false
@@ -1647,13 +1709,13 @@ func renderFileManagerTreeHeader(s *chatState, querySig *ui.Signal[string], sear
 					fileManagerMoreMenu(s, threadID, hasActive, hasOpen, hideIgnored)(m)
 				})
 				moreBtn.Children(func() {
-					ui.Icon(IconMoreHorizontal()).Style(func() ui.Style {
+					ui.Icon(IconMoreHorizontal()).Style(style.Dynamic(func() style.Attr {
 						color := ThemeSecondaryText()
 						if tree != nil && tree.hideIgnoredSig != nil && tree.hideIgnoredSig.Get() {
 							color = ThemeAccent()
 						}
-						return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: color}
-					})
+						return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(color))
+					}))
 				})
 			}
 		})
@@ -1735,6 +1797,9 @@ type fileTreeSelBarProps struct {
 // renderFileManagerTree 渲染虚拟文件树。children 回调只读缓存，目录加载在构建前触发。
 func renderFileManagerTree(s *chatState, threadID string) {
 	c := ui.Current()
+	if s != nil {
+		s.bindUIContext(c)
+	}
 	st := getFileManagerState(s)
 	if st == nil {
 		return
@@ -1742,7 +1807,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 
 	fileManagerMu.Lock()
 	tree := ensureFileTreeLocked(st)
-	tree.uiCtx = c
+	fileTreeBindContextLocked(tree, c)
 	if tree.outlineGen == 0 {
 		tree.outlineGen = 1
 	}
@@ -1792,7 +1857,7 @@ func renderFileManagerTree(s *chatState, threadID string) {
 	})
 
 	wrap := ui.Column().Key("file-manager-tree-wrap").
-		Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0)}).
+		Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).
 		ObserveInput(func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyA && ev.Mods == ui.Cmd {
 				fileManagerMu.Lock()
@@ -1839,15 +1904,26 @@ func renderFileManagerTree(s *chatState, threadID string) {
 		selSet := activeSelSet
 		selKey := activeSelKey
 
+		ui.Watch(tree.treeRev.Get, func(_, _ uint64) {
+			fileTreeFlushChangedOpen(tree)
+		})
+
 		rootsFn := func() []string {
 			tree.treeRev.Get()
 			fileManagerMu.Lock()
-			defer fileManagerMu.Unlock()
 			if onlyChanged {
 				roots, _, _ := fileTreeChangedRowsLocked(tree)
-				return append([]string(nil), roots...)
+				pending := tree.changedOpenPendingReset
+				out := append([]string(nil), roots...)
+				fileManagerMu.Unlock()
+				if pending && c != nil {
+					c.Post(func() { fileTreeFlushChangedOpen(tree) })
+				}
+				return out
 			}
-			return append([]string(nil), tree.children[""]...)
+			out := append([]string(nil), tree.children[""]...)
+			fileManagerMu.Unlock()
+			return out
 		}
 		childrenFn := func(path string) []string {
 			fileManagerMu.Lock()
@@ -1909,22 +1985,22 @@ func renderFileManagerTree(s *chatState, threadID string) {
 				return !onlyChanged && !renaming && canEdit
 			}
 
-			clipStyle := ui.Style{Grow: 1, MinWidth: style.Px(0), NoShrink: true}
+			clipStyle := style.Of(style.Grow(1), style.MinWidth(0), style.NoShrink(true))
 			if enterAnim && needJump && !reduceMotionPeek() {
-				clipStyle = clipStyle.With(motionUnfoldStyle)
+				clipStyle = style.Of(clipStyle, motionUnfoldStyle)
 			}
 			clip := ui.Column().Key("file-tree-row-clip-" + path).
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					tree.treeRev.Get()
 					fileManagerMu.Lock()
 					rowDragInvalid := tree.dragInvalidPaths[path]
 					fileManagerMu.Unlock()
 					st := clipStyle
 					if !deleted && rowDragInvalid {
-						st.Cursor = style.CursorNotAllowed
+						st = style.Of(st, style.Cursor(style.CursorNotAllowed))
 					}
 					return st
-				})
+				}))
 
 			if entry.IsDir {
 				clip.OnDragOver(func(payload fileTreeDragPayload, over bool) {
@@ -2021,33 +2097,33 @@ func renderFileManagerTree(s *chatState, threadID string) {
 			}
 
 			clip.Children(func() {
-				inner := ui.Row().Key("file-tree-row-inner-" + path).
-					Style(ui.Style{Width: style.Fill, Align: style.Center, NoShrink: true})
+				inner := ui.Row().Key("file-tree-row-inner-"+path).
+					Style(style.Width(style.Fill), style.Align(style.Center), style.NoShrink(true))
 				inner.Children(func() {
 					if depth := strings.Count(path, "/"); depth > 0 {
-						ui.Box().Style(ui.Style{Width: style.Px(float32(depth) * Space3), NoShrink: true})
+						ui.Box().Style(style.Width(float32(depth)*Space3), style.NoShrink(true))
 					}
 					arrow := ui.Box().Key("file-tree-arrow-box-" + path).
-						Style(func() ui.Style {
+						Style(style.Dynamic(func() style.Attr {
 							tree.treeRev.Get()
 							fileManagerMu.Lock()
 							dirLoading := !onlyChanged && entry.IsDir && tree.loading[path]
 							rowDragInvalid := tree.dragInvalidPaths[path]
 							fileManagerMu.Unlock()
-							st := ui.Style{
-								Width:    style.Px(IconSM),
-								Height:   style.Px(IconSM),
-								NoShrink: true,
-								Align:    style.Center,
-								Justify:  style.Center,
-							}
+							st := style.Of(
+								style.Width(IconSM),
+								style.Height(IconSM),
+								style.NoShrink(true),
+								style.Align(style.Center),
+								style.Justify(style.Center),
+							)
 							if !deleted && rowDragInvalid {
-								st.Cursor = style.CursorNotAllowed
+								st = style.Of(st, style.Cursor(style.CursorNotAllowed))
 							} else if entry.IsDir && !dirLoading {
-								st.Cursor = style.CursorPointer
+								st = style.Of(st, style.Cursor(style.CursorPointer))
 							}
 							return st
-						})
+						}))
 					if entry.IsDir {
 						arrow.OnClick(func() {
 							fileManagerMu.Lock()
@@ -2068,31 +2144,30 @@ func renderFileManagerTree(s *chatState, threadID string) {
 								LoadingIndicator("file-tree-loading-"+path, "", IconSM, ThemeAccent())
 							}, func() {
 								ui.Icon(IconChevronRight()).
-									Style(func() ui.Style {
+									Style(style.Dynamic(func() style.Attr {
 										angle := float32(0)
 										if r.Expanded() {
 											angle = 90
 										}
-										st := ui.Style{
-											Width:     style.Px(IconSM),
-											Height:    style.Px(IconSM),
-											TextColor: ThemeSecondaryText(),
-											Pose:      style.Pose{Rotate: angle},
-										}
+										st := style.Of(
+											style.Width(IconSM),
+											style.Height(IconSM),
+											style.TextColor(ThemeSecondaryText()),
+											style.Rotate(angle),
+										)
 										if !reduceMotion() {
-											st = st.With(motionPressStyle)
-											st.Pose.Rotate = angle
+											st = style.Of(st, motionPressStyle)
 										}
 										return st
-									})
+									}))
 							})
 						})
 					}
-					ui.Box().Style(ui.Style{Width: style.Px(Space1), NoShrink: true})
+					ui.Box().Style(style.Width(Space1), style.NoShrink(true))
 
 					var contentRow ui.Element
-					row := ui.Row().Key("file-tree-content-" + path).
-						Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Align: style.Center})
+					row := ui.Row().Key("file-tree-content-"+path).
+						Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center))
 					rowFocusedMemo := ui.NewMemo(func() bool {
 						return treeFocusedSig.Get() && selKey.Get() == path
 					})
@@ -2117,16 +2192,16 @@ func renderFileManagerTree(s *chatState, threadID string) {
 						}
 						contentRow = renderFileManagerRow(s, props)
 						if !deleted && contentRow.Valid() {
-							contentRow.Style(func() ui.Style {
+							contentRow.Style(style.Dynamic(func() style.Attr {
 								tree.treeRev.Get()
 								fileManagerMu.Lock()
 								rowDragInvalid := tree.dragInvalidPaths[path]
 								fileManagerMu.Unlock()
 								if rowDragInvalid {
-									return ui.Style{Cursor: style.CursorNotAllowed}
+									return style.Cursor(style.CursorNotAllowed)
 								}
-								return ui.Style{}
-							})
+								return style.Attr{}
+							}))
 						}
 					})
 					if !entry.Protected && !deleted {
@@ -2185,28 +2260,28 @@ func renderFileManagerTree(s *chatState, threadID string) {
 			OnActivate(func(_ string) {
 				fileTreeOpenSelected(s, threadID)
 			}).
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				bottomPad := Space2
 				if selBar.Get().show {
 					bottomPad = fileTreeSelectionBottomPad
 				}
-				st := ui.Style{
-					Grow:    1,
-					Width:   style.Fill,
-					Padding: style.Pad(Space2, Space2, bottomPad, Space2),
-				}
+				st := style.Of(
+					style.Grow(1),
+					style.Width(style.Fill),
+					style.Padding(Space2, Space2, bottomPad, Space2),
+				)
 				if !onlyChanged {
-					st.Radius = RadiusXS
-					st.BorderWidth = 1.5
-					st.BorderColor = style.Transparent
-					st = st.With(motionFeedback())
+					st = style.Of(st, style.Radius(RadiusXS))
+					st = style.Of(st, style.BorderWidth(1.5))
+					st = style.Of(st, style.BorderColor(style.Transparent))
+					st = style.Of(st, motionFeedback())
 					if rootDropValid.Get() {
-						st.BorderColor = ThemeAccent()
-						st.Background = ThemeAccent().Alpha(OverlayFaint)
+						st = style.Of(st, style.BorderColor(ThemeAccent()))
+						st = style.Of(st, style.Background(ThemeAccent().Alpha(OverlayFaint)))
 					}
 				}
 				return st
-			})
+			}))
 		treeEl.Key("file-manager-tree")
 		treeEl.DragRows(func(rows []int) any {
 			fileManagerMu.Lock()
@@ -2560,44 +2635,43 @@ func renderFileTreeSelectionBar(s *chatState, threadID string, count int, totalS
 	}
 
 	bar := ui.Row().Key("file-tree-selection-bar").
-		Style(ui.Style{
-			Position:    style.Absolute,
-			Left:        style.Px(Space2),
-			Right:       style.Px(Space2),
-			Bottom:      style.Px(Space2),
-			Height:      style.Px(fileTreeSelectionBarHeight),
-			Padding:     style.Pad(0, Space2, 0, Space3),
-			Radius:      RadiusMD,
-			Background:  ThemeSurfacePopover(),
-			BorderWidth: Hairline,
-			BorderColor: ThemeBorder(),
-			Align:       style.Center,
-			Gap:         Space1,
-		}.With(motionPopover(motionRiseOffset)))
+		Style(
+			style.Position(style.Absolute),
+			style.Left(Space2),
+			style.Right(Space2),
+			style.Bottom(Space2),
+			style.Height(fileTreeSelectionBarHeight),
+			style.Padding(0, Space2, 0, Space3),
+			style.Radius(RadiusMD),
+			style.Background(ThemeSurfacePopover()),
+			style.BorderWidth(Hairline),
+			style.BorderColor(ThemeBorder()),
+			style.Align(style.Center),
+			style.Gap(Space1), motionPopover(motionRiseOffset),
+		)
 	bar = applyElevation(bar, ElevPopover)
 
 	bar.Children(func() {
 		ui.Text(summary).
-			Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, FontFeatures: "tnum", TextColor: ThemePrimaryText(), MaxLines: 1, MinWidth: style.Px(0), Grow: 1})
+			Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.MinWidth(0), style.Grow(1))
 
 		renderBarBtn := func(key, label, tooltip string, icon *ui.SVG, danger, disabled bool, onClick func()) {
-			st := ui.Style{
-				Width:    style.Px(ControlSM),
-				Height:   style.Px(ControlSM),
-				Radius:   RadiusSM,
-				Align:    style.Center,
-				Justify:  style.Center,
-				NoShrink: true,
-			}
+			st := style.Of(
+				style.Width(ControlSM),
+				style.Height(ControlSM),
+				style.Radius(RadiusSM),
+				style.Align(style.Center),
+				style.Justify(style.Center),
+				style.NoShrink(true),
+			)
 			if !disabled {
 				hoverBg := ThemeHover()
 				if danger {
 					hoverBg = ThemeDanger().Alpha(0.10)
 				}
-				st = st.With(motionPressScale(false)).With(ui.Style{
-					Hover:   &ui.Style{Background: hoverBg},
-					Pressed: &ui.Style{Pose: style.Pose{Scale: 0.975}},
-				})
+				st = style.Of(st, motionPressScale(false),
+					style.Hover(style.Background(hoverBg)),
+					style.Pressed(style.Scale(0.975)))
 			}
 			btn := ui.ButtonBase().Key(key).
 				Label(label).
@@ -2615,20 +2689,20 @@ func renderFileTreeSelectionBar(s *chatState, threadID string, count int, totalS
 				})
 			}
 			btn.Children(func() {
-				ui.Icon(icon).Style(func() ui.Style {
+				ui.Icon(icon).Style(style.Dynamic(func() style.Attr {
 					color := ThemeSecondaryText()
 					if disabled {
 						color = ThemeTertiaryText()
 					} else if danger && hovered.Get() {
 						color = ThemeDanger()
 					}
-					return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: color}
-				})
+					return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(color))
+				}))
 			})
 		}
 
 		ui.Row().Key("file-tree-selection-actions").
-			Style(ui.Style{NoShrink: true, Align: style.Center, Gap: Space0}).
+			Style(style.NoShrink(true), style.Align(style.Center), style.Gap(Space0)).
 			Children(func() {
 				renderBarBtn("file-tree-sel-ref", locale.T("sideFileRefShort"), locale.T("sideFileReferenceToInput"), IconPaperclip(), false, false, func() {
 					if payload, ok := fileTreeSelectionDragReference(s, threadID); ok {

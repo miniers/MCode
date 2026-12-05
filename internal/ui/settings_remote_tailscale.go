@@ -289,25 +289,25 @@ func renderRemoteTailscaleRetryButton(busy bool, tooltip string, onClick func())
 		Label(retryLabel).
 		Tooltip(tooltip).
 		Disabled(busy).
-		Style(func() ui.Style {
-			st := ui.Style{
-				Radius:     RadiusSM,
-				Padding:    style.Pad(Space1, settingsCompactPadX),
-				Background: ThemeHover(),
-			}
+		Style(style.Dynamic(func() style.Attr {
+			st := style.Of(
+				style.Radius(RadiusSM),
+				style.Padding(Space1, settingsCompactPadX),
+				style.Background(ThemeHover()),
+			)
 			if !busy {
-				st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
-				st = st.With(motionPressScale(false))
+				st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
+				st = style.Of(st, motionPressScale(false))
 			}
 			return st
-		})
+		}))
 	btn.OnClick(func() {
 		if !busy {
 			onClick()
 		}
 	})
 	btn.Children(func() {
-		ui.Text(retryLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+		ui.Text(retryLabel).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
 	})
 }
 
@@ -563,23 +563,23 @@ func (remoteTailscaleStateControl) render(st *SettingsState, s setting) {
 		errText := st.remote.tailscaleErr
 		st.mu.Unlock()
 
-		ui.Row().Key("row-remote-tailscale-state-actions").Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
+		ui.Row().Key("row-remote-tailscale-state-actions").Style(style.Gap(Space3), style.Align(style.Center)).Children(func() {
 			if status.State == RemoteTailscaleNeedsHTTPS {
 				consoleLabel := locale.T("setPageRemoteTSOpenConsole")
 				btn := ui.ButtonBase().Key("btn-remote-tailscale-console").
 					Label(consoleLabel).
 					Tooltip(locale.T("setPageRemoteTSOpenConsoleTip")).
-					Style(ui.Style{
-						Radius:     RadiusSM,
-						Padding:    style.Pad(Space1, settingsCompactPadX),
-						Background: ThemeHover(),
-						Pressed:    &ui.Style{Pose: style.Pose{Scale: buttonPressScale}},
-					}.With(motionPressScale(false)))
+					Style(
+						style.Radius(RadiusSM),
+						style.Padding(Space1, settingsCompactPadX),
+						style.Background(ThemeHover()),
+						style.Pressed(style.Scale(buttonPressScale)), motionPressScale(false),
+					)
 				btn.OnClick(func() {
 					c.OpenURL(tailscaleAdminConsoleURL)
 				})
 				btn.Children(func() {
-					ui.Text(consoleLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+					ui.Text(consoleLabel).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
 				})
 			}
 
@@ -615,22 +615,22 @@ func (remoteTailscaleLoginControl) render(st *SettingsState, s setting) {
 			return
 		}
 
-		ui.Row().Key("row-remote-tailscale-login-actions").Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
+		ui.Row().Key("row-remote-tailscale-login-actions").Style(style.Gap(Space3), style.Align(style.Center)).Children(func() {
 			openAuthLabel := locale.T("setPageRemoteTSOpenAuth")
 			openBtn := ui.ButtonBase().Key("btn-remote-tailscale-login-open").
 				Label(openAuthLabel).
 				Tooltip(locale.T("setPageRemoteTSOpenAuthTip")).
-				Style(ui.Style{
-					Radius:     RadiusSM,
-					Padding:    style.Pad(Space1, settingsCompactPadX),
-					Background: ThemeHover(),
-					Pressed:    &ui.Style{Pose: style.Pose{Scale: buttonPressScale}},
-				}.With(motionPressScale(false)))
+				Style(
+					style.Radius(RadiusSM),
+					style.Padding(Space1, settingsCompactPadX),
+					style.Background(ThemeHover()),
+					style.Pressed(style.Scale(buttonPressScale)), motionPressScale(false),
+				)
 			openBtn.OnClick(func() {
 				c.OpenURL(authURL)
 			})
 			openBtn.Children(func() {
-				ui.Text(openAuthLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+				ui.Text(openAuthLabel).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
 			})
 
 			renderRemoteCopyButton(st, "btn-remote-tailscale-login-copy", locale.T("setPageRemoteTSCopyAuthLink"), locale.T("setPageRemoteCopiedLink"), locale.T("setPageRemoteTSCopyAuthLinkTip"), authURL, copiedKey, copiedAt)
@@ -746,20 +746,20 @@ func (remoteTailscaleResetControl) render(st *SettingsState, s setting) {
 			st.domainSignal(settingsDomainRemote).Get()
 			return isDisabled()
 		}).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			st.domainSignal(settingsDomainRemote).Get()
 			off := isDisabled()
-			st := ui.Style{
-				Radius:     RadiusSM,
-				Padding:    style.Pad(Space1, settingsCompactPadX),
-				Background: ThemeHover(),
-			}
+			st := style.Of(
+				style.Radius(RadiusSM),
+				style.Padding(Space1, settingsCompactPadX),
+				style.Background(ThemeHover()),
+			)
 			if !off {
-				st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
-				st = st.With(motionPressScale(false))
+				st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
+				st = style.Of(st, motionPressScale(false))
 			}
 			return st
-		})
+		}))
 	btn.OnClick(func() {
 		if !isDisabled() {
 			st.mu.Lock()
@@ -769,7 +769,7 @@ func (remoteTailscaleResetControl) render(st *SettingsState, s setting) {
 		}
 	})
 	btn.Children(func() {
-		ui.Text(resetLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+		ui.Text(resetLabel).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 	})
 
 	ui.Show(func() bool {

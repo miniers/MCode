@@ -103,7 +103,7 @@ func TestSettingHintCopy(t *testing.T) {
 
 func TestSettingHintTooltipOnHover(t *testing.T) {
 	tt := ui.NewTesterWith(func() {
-		ui.Column().Key("test-hint-rows").Style(ui.Style{Width: s.Fill}).Children(func() {
+		ui.Column().Key("test-hint-rows").Style(s.Width(s.Fill)).Children(func() {
 			SettingRow("row-motion", "动效", func() {})
 			SettingRow("row-no-hint-test", "无说明项", func() {})
 		})

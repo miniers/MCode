@@ -58,14 +58,14 @@ func TestSettingsSearchFocusReduced(t *testing.T) {
 	settingsRowFocus.onJump = func(string) { jumps++ }
 	options := ui.TesterOptions{ReduceMotion: true}
 	actual := ui.NewTesterWith(func() {
-		ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-			row := ui.Row().Key("target").Style(ui.Style{Width: s.Fill, Height: s.Px(ControlMD), Background: ThemeSelected()})
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			row := ui.Row().Key("target").Style(s.Width(s.Fill), s.Height(ControlMD), s.Background(ThemeSelected()))
 			applySettingsRowFocus(row, "target").Children(func() { ui.Text("目标") })
 		})
 	}, 300, 100, options)
 	expected := ui.NewTesterWith(func() {
-		ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-			ui.Row().Key("target").Style(ui.Style{Width: s.Fill, Height: s.Px(ControlMD), Background: ThemeSelected(), BorderWidth: settingsSearchPulseBorder, BorderColor: ThemeAccent().Alpha(settingsSearchPulseMaxAlpha), Radius: settingsSearchPulseRadius}).
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Row().Key("target").Style(s.Width(s.Fill), s.Height(ControlMD), s.Background(ThemeSelected()), s.BorderWidth(settingsSearchPulseBorder), s.BorderColor(ThemeAccent().Alpha(settingsSearchPulseMaxAlpha)), s.Radius(settingsSearchPulseRadius)).
 				Children(func() { ui.Text("目标") })
 		})
 	}, 300, 100, options)

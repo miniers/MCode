@@ -462,8 +462,8 @@ func (s *chatState) toggleMermaidSource(key string) {
 }
 
 func renderMermaidFallbackCodeBlock(s *chatState, b *markdown.CodeBlockView, code string) {
-	ui.Column().Style(ui.Style{AlignSelf: style.Stretch}).Children(func() {
-		ui.Row().Style(ui.Style{Align: style.Center, Justify: style.End, Padding: style.Pad(0, 0, Space1, 0)}).Children(func() {
+	ui.Column().Style(style.AlignSelf(style.Stretch)).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Justify(style.End), style.Padding(0, 0, Space1, 0)).Children(func() {
 			Button(ButtonOpts{
 				Text:    locale.T("miscPreview"),
 				Label:   locale.T("miscPreviewMermaid"),
@@ -509,12 +509,12 @@ func renderMermaidCodeBlock(s *chatState, b *markdown.CodeBlockView) {
 
 		ui.Column().Key(cardKey).
 			Direction(ui.LeftToRight).
-			Style(ui.Style{AlignSelf: style.Stretch, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusLG, Overflow: style.Clip}).
+			Style(style.AlignSelf(style.Stretch), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Radius(RadiusLG), style.Overflow(style.Clip)).
 			Children(func() {
-				ui.Row().Key(cardKey + "-header").
-					Style(ui.Style{Height: style.Px(codeBlockHeaderHeight), Align: style.Center, Padding: style.Pad(Space1, Space2), Gap: Space1, Background: ThemeHover(), Borders: style.Pad(0, 0, 1, 0), BorderColor: ThemeBorder()}).
+				ui.Row().Key(cardKey+"-header").
+					Style(style.Height(codeBlockHeaderHeight), style.Align(style.Center), style.Padding(Space1, Space2), style.Gap(Space1), style.Background(ThemeHover()), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, 1, 0)).
 					Children(func() {
-						ui.Text("mermaid").Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}).Unselectable()
+						ui.Text("mermaid").Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText())).Unselectable()
 						ui.Spacer()
 						toggleText, toggleLabel := locale.T("miscMermaidSource"), locale.T("miscShowMermaidSource")
 						if showSource {
@@ -544,15 +544,15 @@ func renderMermaidCodeBlock(s *chatState, b *markdown.CodeBlockView) {
 					b.Body()
 					return
 				}
-				ui.Column().Key(cardKey + "-body").
-					Style(ui.Style{AlignSelf: style.Stretch, Align: style.Center, Padding: style.Pad(Space3), Cursor: style.CursorPointer}).
+				ui.Column().Key(cardKey+"-body").
+					Style(style.AlignSelf(style.Stretch), style.Align(style.Center), style.Padding(Space3), style.Cursor(style.CursorPointer)).
 					OnClick(func() {
 						openPreviewMermaid(s, code)
 					}).
 					Children(func() {
-						imgStyle := ui.Style{MaxWidth: style.Percent(100)}
+						imgStyle := style.MaxWidth(style.Percent(100))
 						if w, h := entry.svg.Size(); w > 0 && h > 0 {
-							imgStyle.AspectRatio = w / h
+							imgStyle = style.Of(imgStyle, style.AspectRatio(w/h))
 						}
 						ui.Image(entry.svg).Style(imgStyle).Role(ui.RoleImage).Label(locale.T("miscMermaidDiagramLabel"))
 					})

@@ -533,7 +533,7 @@ func TestSettingsProviders_FooterButtonsRightAligned(t *testing.T) {
 	st.endpoints.loaded = true
 	st.endpoints.endpoints = []CustomEndpoint{ep}
 	tt := ui.NewTester(func() {
-		ui.Row().Key("footer-align-test").Style(ui.Style{Width: s.Fill}).Children(func() { renderAPIProviderSheetFooter(st, "custom", ep.ID) })
+		ui.Row().Key("footer-align-test").Style(s.Width(s.Fill)).Children(func() { renderAPIProviderSheetFooter(st, "custom", ep.ID) })
 	}, 720, 600)
 	waitFor(t, tt, func() bool { return hasText(tt, "保存") })
 

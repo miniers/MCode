@@ -179,7 +179,7 @@ func renderQuickReplies(s *chatState) {
 
 	ui.Show(func() bool { return len(itemsMemo.Get()) > 0 }, func() {
 		ui.Row().Key("composer-quick-replies").
-			Style(ui.Style{Wrap: true, Gap: Space3}).
+			Style(style.Wrap(true), style.Gap(Space3)).
 			PassThrough(true).
 			Children(func() {
 				ui.For(itemsMemo.Get, func(entry indexedQuickReply) string {
@@ -193,25 +193,25 @@ func renderQuickReplies(s *chatState) {
 						OnClick(func() {
 							s.applyQuickReply(item.Message)
 						})
-					btn.Style(func() ui.Style {
+					btn.Style(style.Dynamic(func() style.Attr {
 						surface := ThemeSurface()
 						hoverBg := buttonOverlay(surface, ThemeHover())
-						return ui.Style{
-							Height:      style.Px(ControlLG),
-							Radius:      RadiusPill,
-							Padding:     style.Pad(0, Space4),
-							MaxWidth:    style.Px(composerQuickReplyMaxWidth),
-							Background:  surface,
-							BorderWidth: Hairline,
-							BorderColor: ThemeBorder(),
-							Hover:       &ui.Style{Background: hoverBg},
-						}.With(composerPressStyle(true))
-					})
+						return style.Of(
+							style.Height(ControlLG),
+							style.Radius(RadiusPill),
+							style.Padding(0, Space4),
+							style.MaxWidth(composerQuickReplyMaxWidth),
+							style.Background(surface),
+							style.BorderWidth(Hairline),
+							style.BorderColor(ThemeBorder()),
+							style.Hover(style.Background(hoverBg)), composerPressStyle(true),
+						)
+					}))
 					btn.Children(func() {
 						ui.Text(item.Label).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, TextColor: ThemeSecondaryText()}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.MaxLines(1), style.TextColor(ThemeSecondaryText()))
+							}))
 					})
 				})
 			})

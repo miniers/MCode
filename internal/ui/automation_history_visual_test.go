@@ -24,7 +24,7 @@ func historyVisualTester(runs []AutomationRun) (*ui.Tester, *chatState, *automat
 			reads[id] = at
 		}
 		automationMu.Unlock()
-		ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderAutomationRunHistory(s, as, false, "auto-1", 1, false, false, "", runs, reads, nil, open)
 		})
 	}, 620, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

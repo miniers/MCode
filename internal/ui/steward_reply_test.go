@@ -17,7 +17,7 @@ func TestRenderStewardReplyPlainLine(t *testing.T) {
 	s.threads = []Thread{{ID: "thread", Provider: "claude", UpdatedAt: time.Date(2024, 1, 2, 3, 4, 5, 0, time.Local)}}
 	s.messages = []Message{msg}
 	tt := ui.NewTester(func() {
-		ui.Column().Key("steward-reply-test-col").Style(ui.Style{Width: style.Px(timelineContentMaxWidth(s))}).Children(func() {
+		ui.Column().Key("steward-reply-test-col").Style(style.Width(timelineContentMaxWidth(s))).Children(func() {
 			// 容器的 key 只是身份，不是 Tester.Find 的查找标签；给整行补一个测试用 label。
 			row := renderMessageItem(s, msg, "", "", true, false, TokenUsage{}, 0, false)
 			row.Label("steward-reply-" + msg.ID)
@@ -44,7 +44,7 @@ func TestStewardReplyWrapsInNarrowWindow(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	msg := Message{ID: "long", Role: "assistant", Kind: stewardReplyKind, Text: text}
 	tt := ui.NewTester(func() {
-		ui.Column().Key("narrow").Style(ui.Style{Width: 180}).Children(func() {
+		ui.Column().Key("narrow").Style(style.Width(180)).Children(func() {
 			renderStewardReply(s, msg).Label("long-reply")
 		})
 	}, 180, 400)

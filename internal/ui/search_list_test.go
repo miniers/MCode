@@ -12,8 +12,7 @@ func newSearchListTester(items []searchListItem, propsMod func(*searchListProps)
 	st := &searchListState{}
 	tt := ui.NewTester(func() {
 		ui.Column().Key("search-list-test-wrap").
-			Style(ui.Style{Width: 320, Padding: s.Pad(
-				Space2), Gap: Space1}).
+			Style(s.Width(320), s.Padding(Space2), s.Gap(Space1)).
 			Children(func() {
 				p := searchListProps{
 					Key:         "test-search-list",

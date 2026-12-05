@@ -13,7 +13,7 @@ func TestMotionContentReducedAttachment(t *testing.T) {
 	setAppReduceMotion(t, true)
 	show := ui.NewSignal(false)
 	tester := ui.NewTesterWith(func() {
-		ui.Column().Key("attachment-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Key("attachment-shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.Show(show, func() {
 				renderImageAttachmentCard(&chatState{}, composerAttachment{LocalID: "motion-content", Name: "图片"}, false)
 			})

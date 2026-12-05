@@ -16,10 +16,10 @@ func TestSettingsRedesignShell_SwarmIconDistinctFromMagpie(t *testing.T) {
 		t.Fatal("IconSwarm 与 IconNetwork 不应指向同一图标")
 	}
 	swarmTT := ui.NewTester(func() {
-		ui.Icon(IconSwarm()).Style(ui.Style{Width: s.Px(IconLG), Height: s.Px(IconLG), TextColor: ThemePrimaryText()})
+		ui.Icon(IconSwarm()).Style(s.Width(IconLG), s.Height(IconLG), s.TextColor(ThemePrimaryText()))
 	}, 48, 48)
 	networkTT := ui.NewTester(func() {
-		ui.Icon(IconNetwork()).Style(ui.Style{Width: s.Px(IconLG), Height: s.Px(IconLG), TextColor: ThemePrimaryText()})
+		ui.Icon(IconNetwork()).Style(s.Width(IconLG), s.Height(IconLG), s.TextColor(ThemePrimaryText()))
 	}, 48, 48)
 	swarmTT.Frame()
 	networkTT.Frame()
@@ -212,17 +212,17 @@ func TestSettingsRedesignShell_DisabledRowTitleHalfOpacity(t *testing.T) {
 
 	st := NewSettingsState(settingsTestDir(t), nil, nil)
 	disabledTT := ui.NewTesterWith(func() {
-		ui.Column().Style(ui.Style{Width: s.Fill}).Children(func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			renderSettingsTreeSetting(st, disabledRow)
 		})
 	}, 500, 120, opts)
 	enabledTT := ui.NewTesterWith(func() {
-		ui.Column().Style(ui.Style{Width: s.Fill}).Children(func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			renderSettingsTreeSetting(st, enabledRow)
 		})
 	}, 500, 120, opts)
 	refHalfTT := ui.NewTesterWith(func() {
-		ui.Column().Style(ui.Style{Width: s.Fill, Opacity: s.Frac(0.5)}).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Opacity(0.5)).Children(func() {
 			renderSettingsTreeSetting(st, enabledRow)
 		})
 	}, 500, 120, opts)

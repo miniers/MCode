@@ -249,30 +249,27 @@ func renderRevertDialog(s *chatState) {
 			winW, winH := sz.Width, sz.Height
 			width, height := modalResizeSize(modalDragRevert, 480, max(440, winH-120), 360, 240, winW, winH)
 			ui.Column().Key("modal-revert-card").
-				Style(ui.Style{Width: style.Px(width), Height: style.Px(
-					height), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: Hairline, Radius: RadiusLG, Padding: style.Pad(
-
-					Space5), Gap: Space4}).
+				Style(style.Width(width), style.Height(height), style.Background(ThemeSurface()), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline), style.Radius(RadiusLG), style.Padding(Space5), style.Gap(Space4)).
 				Children(func() {
 					// 标题行同时是弹窗的拖拽把手。
-					modalDragHandle(modalDragRevert, ui.Row().Key("modal-revert-title-row").Style(ui.Style{Width: style.Fill}).Children(func() {
+					modalDragHandle(modalDragRevert, ui.Row().Key("modal-revert-title-row").Style(style.Width(style.Fill)).Children(func() {
 						ui.Text(locale.T("miscRevertTitle")).
-							Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
+							Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 					}))
 
 					switch {
 					case loading:
 						ui.Row().Key("modal-revert-loading").
-							Style(ui.Style{Gap: Space2, Align: style.Center}).
+							Style(style.Gap(Space2), style.Align(style.Center)).
 							Children(func() {
 								LoadingIndicator(nil, locale.T("miscRevertPreviewLoading"), IconSM)
 							})
 					case errText != "":
 						ui.Text(errText).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
 					case preview == nil || len(preview.Files) == 0:
 						ui.Text(locale.T("miscRevertEmpty")).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
 					default:
 						renderRevertFileList(preview, height)
 					}
@@ -287,11 +284,11 @@ func renderRevertDialog(s *chatState) {
 // renderRevertDialogActions 渲染弹窗底部：加载与错误态只提供关闭入口，其余展示统计与“取消 / 还原”。
 func renderRevertDialogActions(s *chatState, loading bool, errText string, executing bool, preview *RevertPreview) {
 	ui.Row().Key("modal-revert-actions").
-		Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).
+		Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).
 		Children(func() {
 			switch {
 			case errText != "":
-				ui.Box().Key("modal-revert-actions-spacer").Style(ui.Style{Grow: 1})
+				ui.Box().Key("modal-revert-actions-spacer").Style(style.Grow(1))
 				Button(ButtonOpts{
 					Text:    locale.T("commonClose"),
 					Variant: ButtonSecondary,
@@ -300,7 +297,7 @@ func renderRevertDialogActions(s *chatState, loading bool, errText string, execu
 					},
 				})
 			case loading:
-				ui.Box().Key("modal-revert-actions-spacer").Style(ui.Style{Grow: 1})
+				ui.Box().Key("modal-revert-actions-spacer").Style(style.Grow(1))
 				Button(ButtonOpts{
 					Text:    locale.T("commonCancel"),
 					Variant: ButtonSecondary,
@@ -311,7 +308,7 @@ func renderRevertDialogActions(s *chatState, loading bool, errText string, execu
 			default:
 				revert, kept := revertCounts(preview)
 				ui.Text(locale.T("miscRevertSummary", "revert", revert, "kept", kept)).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Grow: 1})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Grow(1))
 
 				Button(ButtonOpts{
 					Text:    locale.T("commonCancel"),
@@ -348,12 +345,10 @@ func renderRevertFileList(preview *RevertPreview, height float32) {
 		}
 	}
 	ui.ScrollView().Key("modal-revert-scroll").
-		Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(
-
-			0)}).
+		Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).
 		Children(func() {
 			ui.Column().Key("modal-revert-list").
-				Style(ui.Style{Width: style.Fill, Gap: Space0}).
+				Style(style.Width(style.Fill), style.Gap(Space0)).
 				Children(func() {
 					for _, f := range append(revertable, kept...) {
 						renderRevertFileRow(f)
@@ -364,24 +359,23 @@ func renderRevertFileList(preview *RevertPreview, height float32) {
 
 // renderRevertFileRow 渲染单个文件行：路径、增删行数，被保留的文件用次要色标注。
 func renderRevertFileRow(f RevertFile) {
-	ui.Row().Key("modal-revert-row-" + f.Path).
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			Space1, Space3), Gap: Space3, Align: style.Center}).
+	ui.Row().Key("modal-revert-row-"+f.Path).
+		Style(style.Width(style.Fill), style.Padding(Space1, Space3), style.Gap(Space3), style.Align(style.Center)).
 		Children(func() {
 			ui.Text(f.Path).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
 
 			if f.Additions > 0 {
 				ui.Textf("+%d", f.Additions).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSuccess(), NoShrink: true})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSuccess()), style.NoShrink(true))
 			}
 			if f.Deletions > 0 {
 				ui.Textf("-%d", f.Deletions).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeDanger(), NoShrink: true})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeDanger()), style.NoShrink(true))
 			}
 			if f.IsKept {
 				ui.Text(locale.T("miscRevertKept")).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), NoShrink: true})
+					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
 			}
 		})
 }

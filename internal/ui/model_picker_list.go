@@ -11,6 +11,11 @@ import (
 	"mcode/internal/locale"
 )
 
+const (
+	modelPickerMiniIconSize float32 = 10
+	modelPickerFastIconSize float32 = 12
+)
+
 // modelPickerSideFromTab 把分段 ID 换算成侧别；空串按主导侧处理（与默认分段一致）。
 func modelPickerSideFromTab(tab string) ModelPickerSide {
 	if tab == "bees" {
@@ -121,12 +126,12 @@ func renderModelPickerListPageWithProps(p ModelPickerProps, state *ModelPickerSt
 		modelPickerInvalidate(curP)
 	}
 
-	body := ui.Column().Key(p.KeyPrefix + "model-list-column").
-		Style(ui.Style{MinWidth: s.Px(0), Width: s.Fill}.With(modelPickerPageTransitionStyle(state, modelPickerPageDepth(p, state, side))))
+	body := ui.Column().Key(p.KeyPrefix+"model-list-column").
+		Style(s.MinWidth(0), s.Width(s.Fill), modelPickerPageTransitionStyle(state, modelPickerPageDepth(p, state, side)))
 	body.Children(func() {
 		// 搜索框固定在正文顶部：列表滚动时返回按钮与搜索框都不动。
-		ui.Row().Key(p.KeyPrefix + "model-list-search-row").
-			Style(ui.Style{Align: s.Center, Gap: Space2, Padding: s.Pad(Space2, Space3, Space1, Space1), Width: s.Fill}).
+		ui.Row().Key(p.KeyPrefix+"model-list-search-row").
+			Style(s.Align(s.Center), s.Gap(Space2), s.Padding(Space2, Space3, Space1, Space1), s.Width(s.Fill)).
 			Children(func() {
 				if !p.ListOnly {
 					renderModelPickerBackButton(p.KeyPrefix, onBack)
@@ -166,10 +171,10 @@ func renderModelPickerListRegionWithProps(p ModelPickerProps, state *ModelPicker
 	c := ui.Current()
 	var list ui.Element
 	if isAppFlyoutServices(c) && p.NativeMenu == nil {
-		list = ui.Column().Key(p.KeyPrefix + "model-list-rows").Style(ui.Style{MinWidth: s.Px(0), Width: s.Fill})
+		list = ui.Column().Key(p.KeyPrefix+"model-list-rows").Style(s.MinWidth(0), s.Width(s.Fill))
 	} else {
-		list = ui.ScrollView().Key(p.KeyPrefix + "model-list-rows").
-			Style(ui.Style{MinWidth: s.Px(0), Width: s.Fill, MaxHeight: s.Px(400)}).
+		list = ui.ScrollView().Key(p.KeyPrefix+"model-list-rows").
+			Style(s.MinWidth(0), s.Width(s.Fill), s.MaxHeight(400)).
 			ScrollbarInsets(s.Pad(4, 0, 4, 0))
 	}
 	list.Children(func() {
@@ -186,7 +191,7 @@ func renderModelPickerListRegionWithProps(p ModelPickerProps, state *ModelPicker
 			selection, providers, pinned, onPick := modelPickerListPageData(curP, state, side)
 			query := querySig.Get()
 			// 搜索态复用同一套分组卡片：保留 Agent 标题行，只显示命中的模型。
-			ui.Column().Style(ui.Style{MinWidth: s.Px(0), Width: s.Fill}).Children(func() {
+			ui.Column().Style(s.MinWidth(0), s.Width(s.Fill)).Children(func() {
 				renderModelPickerGroupedList(curP, state, side, selection, providers, pinned, query, onPick)
 			})
 		})
@@ -228,8 +233,7 @@ func modelPickerDefaultOpenCard(providers []ProviderInfo, pinned []modelPickerPi
 // renderModelPickerListCard 渲染列表页的分组卡片容器，用于分隔收藏与各 Agent 分组。
 func renderModelPickerListCard(key string, body func()) {
 	ui.Column().Key(key).
-		Style(ui.Style{Gap: Space0, Padding: s.Pad(
-			Space1), Radius: RadiusLG, Background: modelPickerCardBg, Width: s.Fill}).
+		Style(s.Gap(Space0), s.Padding(Space1), s.Radius(RadiusLG), s.Background(modelPickerCardBg), s.Width(s.Fill)).
 		Children(body)
 }
 
@@ -241,11 +245,10 @@ func renderModelPickerCollapsibleCard(keyPrefix, keySuffix, title string, open b
 		if !open {
 			return
 		}
-		ui.Box().Key(keyPrefix + "-divider" + keySuffix).
-			Style(ui.Style{Height: s.Px(Hairline), Margin: s.Pad(
-				0, Space3), Background: modelPickerDivider, Width: s.Fill})
-		ui.Column().Key(keyPrefix + "-body" + keySuffix).
-			Style(ui.Style{Gap: Space0, Width: s.Fill}.With(motionCollapse())).
+		ui.Box().Key(keyPrefix+"-divider"+keySuffix).
+			Style(s.Height(Hairline), s.Margin(0, Space3), s.Background(modelPickerDivider), s.Width(s.Fill))
+		ui.Column().Key(keyPrefix+"-body"+keySuffix).
+			Style(s.Gap(Space0), s.Width(s.Fill), motionCollapse()).
 			Children(body)
 	})
 }
@@ -257,8 +260,8 @@ func renderModelPickerGroupedList(p ModelPickerProps, state *ModelPickerState, s
 	selection ModelSelection, providers []ProviderInfo, pinned []modelPickerPinnedEntry,
 	query string, onPick func(ProviderInfo, ModelInfo)) {
 	searching := strings.TrimSpace(query) != ""
-	ui.Column().Key(p.KeyPrefix + "model-list-items").
-		Style(ui.Style{Gap: Space3, MinWidth: s.Px(0), Padding: s.Pad(0, 0, Space2, 0), Width: s.Fill}).
+	ui.Column().Key(p.KeyPrefix+"model-list-items").
+		Style(s.Gap(Space3), s.MinWidth(0), s.Padding(0, 0, Space2, 0), s.Width(s.Fill)).
 		Children(func() {
 			if side == ModelPickerSideBees && state != nil && state.TierEditing != "" {
 				renderTierEditingBanner(p, state)
@@ -318,7 +321,7 @@ func renderModelPickerGroupedList(p ModelPickerProps, state *ModelPickerState, s
 				renderModelPickerCollapsibleCard(p.KeyPrefix+"pinned-group", "", locale.T("cmpModelPinnedGroup"), open,
 					func() {
 						ui.Icon(IconByName("star-filled")).
-							Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: modelPickerTextSecondary})
+							Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(modelPickerTextSecondary))
 					},
 					nil,
 					onToggle,
@@ -402,7 +405,7 @@ func renderModelPickerGroupedList(p ModelPickerProps, state *ModelPickerState, s
 					emptyText = locale.T("cmpModelNoneMatching")
 				}
 				ui.Text(emptyText).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: modelPickerTextSecondary, Padding: s.Pad(Space2, Space3)})
+					Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(modelPickerTextSecondary), s.Padding(Space2, Space3))
 			}
 		})
 }
@@ -432,26 +435,26 @@ func renderModelPickerQuotaPercent(quotaUsed func(string) (float64, bool), provi
 	if lowRemaining {
 		Badge("model-picker-quota-low-"+providerID, text, ToneDanger).
 			Tooltip(tooltip).
-			Style(ui.Style{NoShrink: true})
+			Style(s.NoShrink(true))
 		return
 	}
 	ui.Text(text).
-		Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: quotaPercentColor(clamped), MaxLines: 1, NoShrink: true}).Tooltip(tooltip)
+		Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(quotaPercentColor(clamped)), s.MaxLines(1), s.NoShrink(true)).Tooltip(tooltip)
 
 }
 
 // renderModelPickerAgentHeader 渲染列表页分组标题：可折叠时为可点击按钮（带悬停底与折叠箭头），不可折叠时为静态容器。
 func renderModelPickerAgentHeader(key string, icon func(), title string, collapsed bool, trailing func(), onToggle func()) {
 	renderContent := func() {
-		ui.Box().Key(key + "-icon-slot").
-			Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), Align: s.Center, Justify: s.Center, NoShrink: true}).
+		ui.Box().Key(key+"-icon-slot").
+			Style(s.Width(IconSM), s.Height(IconSM), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).
 			Children(func() {
 				if icon != nil {
 					icon()
 				}
 			})
 		ui.Text(title).
-			Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: modelPickerTextPrimary, MaxLines: 1, MinWidth: s.Px(0), Ellipsis: "…", Grow: 1})
+			Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(600), s.TextColor(modelPickerTextPrimary), s.MaxLines(1), s.MinWidth(0), s.Ellipsis("…"), s.Grow(1))
 
 		if trailing != nil {
 			trailing()
@@ -461,17 +464,17 @@ func renderModelPickerAgentHeader(key string, icon func(), title string, collaps
 			if collapsed {
 				angle = 0
 			}
-			arrowStyle := ui.Style{
-				Width: 10, Height: 10, TextColor: modelPickerTextSecondary, NoShrink: true,
-				Pose: s.Pose{Rotate: angle},
-			}.With(motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Pose: true}, nil, nil))
+			arrowStyle := s.Of(
+				s.Width(modelPickerMiniIconSize), s.Height(modelPickerMiniIconSize), s.TextColor(modelPickerTextSecondary), s.NoShrink(true),
+				s.Rotate(angle), motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Pose: true}, s.Attr{}, s.Attr{}),
+			)
 			ui.Icon(IconChevronRight()).Key(key + "-arrow").Style(arrowStyle)
 		}
 	}
 
 	if onToggle == nil {
 		ui.Row().Key(key).
-			Style(ui.Style{Height: s.Px(ControlMD), Padding: s.Pad(Space0, Space3), Radius: RadiusMD, Width: s.Fill, Align: s.Center, Gap: Space2}).
+			Style(s.Height(ControlMD), s.Padding(Space0, Space3), s.Radius(RadiusMD), s.Width(s.Fill), s.Align(s.Center), s.Gap(Space2)).
 			Children(renderContent)
 		return
 	}
@@ -483,14 +486,14 @@ func renderModelPickerAgentHeader(key string, icon func(), title string, collaps
 	btn := ui.ButtonBase().Key(key).
 		Label(label).
 		Tooltip(label).
-		Style(ui.Style{
-			Height: s.Px(ControlMD), Padding: s.Pad(Space0, Space3), Radius: RadiusMD, Width: s.Fill,
-			Background: s.Transparent, Hover: &ui.Style{Background: ColorHoverSubtleDark},
-		})
+		Style(
+			s.Height(ControlMD), s.Padding(Space0, Space3), s.Radius(RadiusMD), s.Width(s.Fill),
+			s.Background(s.Transparent), s.Hover(s.Background(ColorHoverSubtleDark)),
+		)
 	btn.OnClick(onToggle)
 	btn.Children(func() {
-		ui.Row().Key(key + "-content").
-			Style(ui.Style{Align: s.Center, Gap: Space2, Width: s.Fill}).
+		ui.Row().Key(key+"-content").
+			Style(s.Align(s.Center), s.Gap(Space2), s.Width(s.Fill)).
 			Children(renderContent)
 	})
 }
@@ -524,7 +527,7 @@ func renderModelPickerFollowLeadRow(p ModelPickerProps, state *ModelPickerState)
 		},
 	}).Tooltip(tip)
 	if disabled {
-		row.Style(ui.Style{Opacity: s.Frac(0.45)})
+		row.Style(s.Opacity(0.45))
 	}
 }
 
@@ -562,17 +565,17 @@ func renderModelPickerPairsSection(p ModelPickerProps, state *ModelPickerState) 
 
 // renderModelPickerBackButton 渲染搜索框左侧的返回按钮：回到该侧的推理强度卡片。
 func renderModelPickerBackButton(keyPrefix string, onBack func()) {
-	btn := ui.ButtonBase().Key(keyPrefix + "model-list-back").
+	btn := ui.ButtonBase().Key(keyPrefix+"model-list-back").
 		Label(locale.T("cmpBack")).
 		Tooltip(locale.T("cmpBack")).
-		Style(ui.Style{
-			Width: s.Px(ControlMD), Height: s.Px(ControlMD), Radius: RadiusSM, NoShrink: true,
-			Align: s.Center, Justify: s.Center, Background: s.Transparent,
-			Hover: &ui.Style{Background: ColorHoverDark},
-		})
+		Style(
+			s.Width(ControlMD), s.Height(ControlMD), s.Radius(RadiusSM), s.NoShrink(true),
+			s.Align(s.Center), s.Justify(s.Center), s.Background(s.Transparent),
+			s.Hover(s.Background(ColorHoverDark)),
+		)
 	btn.OnClick(onBack)
 	btn.Children(func() {
-		ui.Icon(iconChevronLeft).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: modelPickerTextSecondary})
+		ui.Icon(iconChevronLeft).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(modelPickerTextSecondary))
 	})
 }
 
@@ -665,7 +668,7 @@ func renderModelPickerListRow(p ModelPickerProps, opt modelRowOptions) {
 	if groupName != "" && name != groupName && !strings.HasPrefix(name, groupName+"/") {
 		tip = name + " · " + groupName
 	}
-	baseStyle := ui.Style{Height: s.Px(modelPickerRowHeight), Padding: s.Pad(Space2, Space3), Radius: RadiusMD, Width: s.Fill}
+	baseStyle := s.Of(s.Height(modelPickerRowHeight), s.Padding(Space2, Space3), s.Radius(RadiusMD), s.Width(s.Fill))
 	btn := ui.ButtonBase().Key(rowKey).
 		Label(name).
 		Tooltip(tip).
@@ -676,16 +679,16 @@ func renderModelPickerListRow(p ModelPickerProps, opt modelRowOptions) {
 			tip = locale.T("cmpModelSameAgentOnly")
 		}
 		btn.Disabled(true).
-			Style(baseStyle.With(ui.Style{Opacity: s.Frac(0.45), Background: s.Transparent})).
+			Style(baseStyle, s.Opacity(0.45), s.Background(s.Transparent)).
 			Tooltip(tip)
 	} else {
 		bg := s.Transparent
 		if opt.IsChecked {
 			bg = ColorSelectedDark
 		}
-		st := baseStyle.With(ui.Style{Background: bg})
+		st := s.Of(baseStyle, s.Background(bg))
 		if !opt.IsChecked {
-			st.Hover = &ui.Style{Background: ColorHoverSubtleDark}
+			st = s.Of(st, s.Hover(s.Background(ColorHoverSubtleDark)))
 		}
 		btn.Style(st).OnClick(func() {
 			if opt.OnPick != nil {
@@ -694,12 +697,12 @@ func renderModelPickerListRow(p ModelPickerProps, opt modelRowOptions) {
 		})
 	}
 	btn.Children(func() {
-		ui.Row().Key(rowKey + "-content").
-			Style(ui.Style{Align: s.Center, Gap: Space2, Width: s.Fill}).
+		ui.Row().Key(rowKey+"-content").
+			Style(s.Align(s.Center), s.Gap(Space2), s.Width(s.Fill)).
 			Children(func() {
 				pinnedStar := !opt.ShowGroup && providerHasPinnedModel(prov.ID, modelItem.ID, p.Pins)
-				iconSlot := ui.Box().Key(rowKey + "-icon-slot").
-					Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), Align: s.Center, Justify: s.Center, NoShrink: true})
+				iconSlot := ui.Box().Key(rowKey+"-icon-slot").
+					Style(s.Width(IconSM), s.Height(IconSM), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
 				if pinnedStar {
 					iconSlot.Label(locale.T("cmpModelPinned")).Tooltip(locale.T("cmpModelPinned"))
 				}
@@ -709,26 +712,26 @@ func renderModelPickerListRow(p ModelPickerProps, opt modelRowOptions) {
 						renderProviderIcon(prov.ID, IconSM)
 					} else if pinnedStar {
 						ui.Icon(IconByName("star-filled")).
-							Style(ui.Style{Width: 10, Height: 10, TextColor: modelPickerTextSecondary})
+							Style(s.Width(modelPickerMiniIconSize), s.Height(modelPickerMiniIconSize), s.TextColor(modelPickerTextSecondary))
 					}
 				})
-				ui.Row().Key(rowKey + "-label-wrap").
-					Style(ui.Style{Align: s.Center, Gap: Space1, Grow: 1, MinWidth: s.Px(0)}).
+				ui.Row().Key(rowKey+"-label-wrap").
+					Style(s.Align(s.Center), s.Gap(Space1), s.Grow(1), s.MinWidth(0)).
 					Children(func() {
 						ui.Text(displayName).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: modelPickerTextPrimary, MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(0)})
+							Style(s.FontSize(uiFont(TypeBody)), s.TextColor(modelPickerTextPrimary), s.MaxLines(1), s.Ellipsis("…"), s.MinWidth(0))
 
 						if groupName != "" {
-							ui.Text("· " + groupName).
-								Style(ui.Style{FontSize: uiFont(TypeMicro), TextColor: modelPickerTextSecondary, MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(0)})
+							ui.Text("· "+groupName).
+								Style(s.FontSize(uiFont(TypeMicro)), s.TextColor(modelPickerTextSecondary), s.MaxLines(1), s.Ellipsis("…"), s.MinWidth(0))
 						}
 					})
 				if opt.IsChecked {
 					ui.Icon(IconCheck()).
-						Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: modelPickerTextPrimary, NoShrink: true})
+						Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(modelPickerTextPrimary), s.NoShrink(true))
 				} else if modelItem.SupportsFast {
 					ui.Icon(IconByName("zap")).
-						Style(ui.Style{Width: 12, Height: 12, TextColor: modelPickerTextSecondary, NoShrink: true})
+						Style(s.Width(modelPickerFastIconSize), s.Height(modelPickerFastIconSize), s.TextColor(modelPickerTextSecondary), s.NoShrink(true))
 				}
 			})
 	})

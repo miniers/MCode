@@ -25,8 +25,9 @@ var (
 
 // 可替换时钟与延时，便于测试打字期防误触与单选自动推进。
 var (
-	approvalNow              = time.Now
-	questionAutoAdvanceDelay = 200 * time.Millisecond
+	approvalNow                      = time.Now
+	questionAutoAdvanceDelay         = 200 * time.Millisecond
+	questionIdleIconSize     float32 = IconSM - 2
 )
 
 type approvalGuardState struct {
@@ -946,20 +947,20 @@ func renderApproval(s *chatState) {
 			return batchApprovals(approvals)
 		}
 
-		ui.Row().Key("approval-container").Style(ui.Style{Justify: style.Center, Padding: style.Pad(0, Space6, Space3, Space6)}).PassThrough(true).Children(func() {
+		ui.Row().Key("approval-container").Style(style.Justify(style.Center), style.Padding(0, Space6, Space3, Space6)).PassThrough(true).Children(func() {
 			ui.Column().Key("approval-stack").
-				Style(ui.Style{Grow: 1, MaxWidth: style.Px(composerDockMaxWidth), Gap: Space4}.With(motionListItem())).
+				Style(style.Grow(1), style.MaxWidth(composerDockMaxWidth), style.Gap(Space4), motionListItem()).
 				PassThrough(true).
 				Children(func() {
 					ui.Show(func() bool { return len(currentBatch()) >= 2 }, func() {
-						ui.Row().Key("approval-batch-row").Style(ui.Style{Width: style.Fill, Wrap: true, Gap: Space2, Align: style.Center}).Children(func() {
+						ui.Row().Key("approval-batch-row").Style(style.Width(style.Fill), style.Wrap(true), style.Gap(Space2), style.Align(style.Center)).Children(func() {
 							ui.Text(func() string {
 								return locale.T("tlApprovalPendingCount", "count", len(currentBatch()))
-							}).Style(func() ui.Style {
-								return ui.Style{FontWeight: style.Bold, FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()}
-							})
+							}).Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontWeight(style.Bold), style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
+							}))
 							ui.Spacer()
-							ui.Row().Key("approval-batch-actions").Style(ui.Style{Wrap: true, Gap: Space3, Align: style.Center}).Children(func() {
+							ui.Row().Key("approval-batch-actions").Style(style.Wrap(true), style.Gap(Space3), style.Align(style.Center)).Children(func() {
 								allowKey := "approval-batch-allow"
 								allowLoading := func() bool { return isResponding() && activeApprovalKey(s) == allowKey }
 								Button(ButtonOpts{
@@ -1049,10 +1050,10 @@ func renderApprovalCard(s *chatState, reqID string) {
 		renderTypedApprovalCard(s, approval, IconSquarePen(), func() {
 			// 路径取自 Title，等宽显示
 			if approval.Title != "" {
-				ui.Row().Key("approval-path-" + id).Style(ui.Style{Width: style.Fill}).Children(func() {
-					ui.Text(approval.Title).Style(func() ui.Style {
-						return ui.Style{Font: "monospace", FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)}
-					}).Selectable()
+				ui.Row().Key("approval-path-" + id).Style(style.Width(style.Fill)).Children(func() {
+					ui.Text(approval.Title).Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0))
+					})).Selectable()
 				})
 			}
 			if approval.Diff != "" {
@@ -1063,17 +1064,17 @@ func renderApprovalCard(s *chatState, reqID string) {
 				files, err := git.ParseUnifiedDiff(diffData)
 				if err == nil && len(files) > 0 {
 					ui.ScrollView().Key("approval-diff-scroll-" + id).
-						Style(func() ui.Style {
-							return ui.Style{
-								Width: style.Fill, MaxHeight: style.Px(180), Radius: RadiusMD,
-								Background: ThemeHover(), BorderWidth: Hairline, BorderColor: ThemeBorder(),
-								Padding: style.Pad(Space3, Space3),
-							}
-						}).
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(
+								style.Width(style.Fill), style.MaxHeight(180), style.Radius(RadiusMD),
+								style.Background(ThemeHover()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()),
+								style.Padding(Space3, Space3),
+							)
+						})).
 						Selectable().
 						Children(func() {
-							ui.Column().Key("approval-diff-list-" + id).
-								Style(ui.Style{Width: style.Fill, Gap: Space3}).
+							ui.Column().Key("approval-diff-list-"+id).
+								Style(style.Width(style.Fill), style.Gap(Space3)).
 								Selectable().
 								Children(func() {
 									for idx, file := range files {
@@ -1095,9 +1096,9 @@ func renderApprovalCard(s *chatState, reqID string) {
 	case ApprovalKindCommit:
 		renderTypedApprovalCard(s, approval, IconGitBranch(), func() {
 			ui.Row().Key("approval-commit-prompt-" + id).Children(func() {
-				ui.Text(locale.T("tlApprovalCommitPrompt")).Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()}
-				}).Selectable()
+				ui.Text(locale.T("tlApprovalCommitPrompt")).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
+				})).Selectable()
 			})
 			ui.Column().Key("approval-commit-" + id).Children(func() {
 				renderApprovalCode("approval-detail-"+id, approval.Detail)
@@ -1118,14 +1119,14 @@ func renderApprovalCode(key, text string) {
 	ui.TextArea(detail).
 		ReadOnly(true).
 		Key(key).
-		Style(func() ui.Style {
-			return ui.Style{
-				Font: "monospace", FontSize: uiFont(TypeFootnote), LineHeight: 1.3,
-				MinHeight: style.Px(lineH + 2*Space3), MaxHeight: style.Px(lineH*8 + 2*Space3),
-				Padding: style.Pad(Space3, Space3), Radius: RadiusMD,
-				Background: ThemeHover(), BorderWidth: Hairline, BorderColor: ThemeBorder(),
-			}
-		})
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(
+				style.Font("monospace"), style.FontSize(uiFont(TypeFootnote)), style.LineHeight(1.3),
+				style.MinHeight(lineH+2*Space3), style.MaxHeight(lineH*8+2*Space3),
+				style.Padding(Space3, Space3), style.Radius(RadiusMD),
+				style.Background(ThemeHover()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()),
+			)
+		}))
 }
 
 func approvalReasonText(a Approval) string {
@@ -1186,7 +1187,7 @@ func renderLiveApprovalBanner(s *chatState, fallback Approval, text func(Approva
 		return bannerView{text(cur), tone(cur)}
 	})
 	ui.Show(func() bool { return view.Get().text != "" }, func() {
-		ui.Column().Key("approval-banner-" + fallback.RequestID).Style(ui.Style{Width: style.Fill}).Children(func() {
+		ui.Column().Key("approval-banner-" + fallback.RequestID).Style(style.Width(style.Fill)).Children(func() {
 			ui.Dynamic(func() {
 				v := view.Get()
 				Banner(BannerProps{Tone: v.tone, Text: v.text})
@@ -1199,14 +1200,14 @@ func renderLiveApprovalBanner(s *chatState, fallback Approval, text func(Approva
 // 卡片需要左侧色条，因此这里用同一套令牌自绘。
 func approvalCardFrame(key string, accent func() style.Color, body func()) {
 	ui.Row().Key(key).
-		Style(func() ui.Style {
-			return ui.Style{Overflow: style.Clip, Align: style.Stretch, Radius: RadiusLG, Background: ThemeSurfaceCard(), Gap: Space3}
-		}).
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Overflow(style.Clip), style.Align(style.Stretch), style.Radius(RadiusLG), style.Background(ThemeSurfaceCard()), style.Gap(Space3))
+		})).
 		Children(func() {
-			ui.Box().Key(key + "-accent").Style(func() ui.Style {
-				return ui.Style{Width: style.Px(Space0), AlignSelf: style.Stretch, Background: accent()}
-			})
-			ui.Column().Key(key + "-content").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space3, Padding: style.Pad(Space5)}).Children(body)
+			ui.Box().Key(key + "-accent").Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(Space0), style.AlignSelf(style.Stretch), style.Background(accent()))
+			}))
+			ui.Column().Key(key+"-content").Style(style.Grow(1), style.MinWidth(0), style.Gap(Space3), style.Padding(Space5)).Children(body)
 		})
 }
 
@@ -1221,15 +1222,15 @@ func renderTypedApprovalCard(s *chatState, approval Approval, icon *ui.SVG, body
 	}
 
 	approvalCardFrame("approval-"+approval.RequestID, accentColor, func() {
-		ui.Row().Key("approval-header-" + approval.RequestID).Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
-			ui.Icon(icon).Style(func() ui.Style {
-				return ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: accentColor(), NoShrink: true}
-			})
-			ui.Text(approvalCardTitle(approval)).Style(func() ui.Style {
-				return ui.Style{FontWeight: style.Bold, FontSize: uiFont(TypeProse), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)}
-			}).Selectable()
+		ui.Row().Key("approval-header-"+approval.RequestID).Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).Children(func() {
+			ui.Icon(icon).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(IconMD), style.Height(IconMD), style.TextColor(accentColor()), style.NoShrink(true))
+			}))
+			ui.Text(approvalCardTitle(approval)).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.FontWeight(style.Bold), style.FontSize(uiFont(TypeProse)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0))
+			})).Selectable()
 			if label != "" {
-				Badge("approval-risk-"+approval.RequestID, label, tone).Style(ui.Style{NoShrink: true})
+				Badge("approval-risk-"+approval.RequestID, label, tone).Style(style.NoShrink(true))
 			}
 		})
 		body()
@@ -1246,7 +1247,7 @@ func renderApprovalOptions(s *chatState, approval Approval) {
 		}
 		return s.approvalResponding()
 	}
-	ui.Row().Key("approval-options-" + approval.RequestID).Style(ui.Style{Width: style.Fill, Wrap: true, Justify: style.End, Gap: Space3, Align: style.Center}).Children(func() {
+	ui.Row().Key("approval-options-"+approval.RequestID).Style(style.Width(style.Fill), style.Wrap(true), style.Justify(style.End), style.Gap(Space3), style.Align(style.Center)).Children(func() {
 		for idx, opt := range approval.Options {
 			optID := opt.ID
 			shortcutHint := ""
@@ -1307,7 +1308,7 @@ func renderApprovalOptionButton(key, reqID, optID, title, tooltip, shortcutHint 
 		btn := ui.ButtonBase().
 			Label(title).
 			Disabled(disabled).
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				off := isOn(disabled)
 				colors := buttonColors{
 					accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
@@ -1315,30 +1316,32 @@ func renderApprovalOptionButton(key, reqID, optID, title, tooltip, shortcutHint 
 					overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 				}
 				win := winActive.Get()
-				st := ui.Style{
-					Height:     style.Px(ControlSM),
-					Padding:    style.Pad(0, Space3),
-					Radius:     RadiusSM,
-					Gap:        Space2,
-					Background: buttonBackground(variant, false, win, 0, 0, colors),
-				}
+				st := style.Of(
+					style.Height(ControlSM),
+					style.Padding(0, Space3),
+					style.Radius(RadiusSM),
+					style.Gap(Space2),
+					style.Background(buttonBackground(variant, false, win, 0, 0, colors)),
+				)
 				if variant == ButtonSecondary {
-					st.BorderWidth, st.BorderColor = 1, ThemeBorder()
+					st = style.Of(st, style.BorderWidth(1), style.BorderColor(ThemeBorder()))
 				}
 				still := reduceMotion()
 				if !still {
-					st = st.With(motionStyle(buttonMotionStyle))
-					st.Pose = style.Pose{Scale: 1}
+					st = style.Of(st, motionStyle(buttonMotionStyle))
+					st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
 				}
 				if !off {
-					st.Hover = &ui.Style{Background: buttonBackground(variant, false, win, 1, 0, colors)}
-					st.Pressed = &ui.Style{Background: buttonBackground(variant, false, win, 1, 1, colors)}
+					pressedBg := style.Background(buttonBackground(variant, false, win, 1, 1, colors))
+					st = style.Of(st, style.Hover(style.Background(buttonBackground(variant, false, win, 1, 0, colors))))
 					if !still {
-						st.Pressed.Pose = style.Pose{Scale: buttonPressScale}
+						st = style.Of(st, style.Pressed(pressedBg, style.Scale(buttonPressScale)))
+					} else {
+						st = style.Of(st, style.Pressed(pressedBg))
 					}
 				}
 				return st
-			})
+			}))
 		if wrapDisabledTooltip {
 			btn.Description(func() string {
 				if isOn(disabled) {
@@ -1358,19 +1361,19 @@ func renderApprovalOptionButton(key, reqID, optID, title, tooltip, shortcutHint 
 		}
 		focusRing(btn)
 		btn.Children(func() {
-			ui.Row().Key("approval-opt-row-" + reqID + "-" + optID).Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
+			ui.Row().Key("approval-opt-row-"+reqID+"-"+optID).Style(style.Gap(Space2), style.Align(style.Center)).Children(func() {
 				if loading != nil {
 					ui.Show(loading, func() {
 						ui.Dynamic(func() { LoadingIndicator(nil, "", IconSM, fg()) })
 					})
 				}
-				ui.Text(title).Style(func() ui.Style {
-					st := ui.Style{FontSize: uiFont(TypeFootnote), TextColor: fg()}
+				ui.Text(title).Style(style.Dynamic(func() style.Attr {
+					st := style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(fg()))
 					if primary {
-						st.FontWeight = style.Bold
+						st = style.Of(st, style.FontWeight(style.Bold))
 					}
 					return st
-				})
+				}))
 				if shortcutHint != "" {
 					if primary {
 						accentKeyBadge("approval-opt-badge-"+reqID+"-"+optID, shortcutHint)
@@ -1386,7 +1389,7 @@ func renderApprovalOptionButton(key, reqID, optID, title, tooltip, shortcutHint 
 		buildBtn().Key(key)
 		return
 	}
-	ui.Box().Key(key).Style(ui.Style{NoShrink: true}).Tooltip(tooltip).Children(func() {
+	ui.Box().Key(key).Style(style.NoShrink(true)).Tooltip(tooltip).Children(func() {
 		buildBtn()
 	})
 }
@@ -1395,9 +1398,9 @@ func renderApprovalOptionButton(key, reqID, optID, title, tooltip, shortcutHint 
 // 半透明白底，保证键帽在强调色上仍有清晰边界；通用样式仍由 Kbd 负责。
 func accentKeyBadge(key, text string) ui.Element {
 	return ui.Row().Key(key).
-		Style(func() ui.Style {
-			return ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeOnAccent().Alpha(0.18)}
-		}).
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Padding(Space0, Space1), style.Radius(RadiusXS), style.Background(ThemeOnAccent().Alpha(0.18)))
+		})).
 		Children(func() {
 			Kbd(key+"-cap", text)
 		})
@@ -1407,13 +1410,13 @@ func accentKeyBadge(key, text string) ui.Element {
 func renderLegacyApprovalCard(s *chatState, approval Approval) {
 	approvalCardFrame("approval-"+approval.RequestID, ThemeWarning, func() {
 		// 头部：警告图标加标题/工具名
-		ui.Row().Key("approval-header-" + approval.RequestID).Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
-			ui.Icon(IconOctagonAlert()).Style(func() ui.Style {
-				return ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeWarning(), NoShrink: true}
-			})
-			ui.Text(approval.Title).Style(func() ui.Style {
-				return ui.Style{FontWeight: style.Bold, FontSize: uiFont(TypeProse), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)}
-			}).Selectable()
+		ui.Row().Key("approval-header-"+approval.RequestID).Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).Children(func() {
+			ui.Icon(IconOctagonAlert()).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeWarning()), style.NoShrink(true))
+			}))
+			ui.Text(approval.Title).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.FontWeight(style.Bold), style.FontSize(uiFont(TypeProse)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0))
+			})).Selectable()
 		})
 
 		// Detail：等宽代码框，最多显示 8 行，超长截断并支持滚动
@@ -1466,19 +1469,19 @@ func renderPlanCard(s *chatState, approval Approval, responding bool) {
 	}
 	declineLoading := func() bool { return isResponding() && activeApprovalKey(s) == declineKey }
 	approveLoading := func() bool { return isResponding() && activeApprovalKey(s) == approveKey }
-	ui.Column().Key("approval-" + id).Style(func() ui.Style {
-		return ui.Style{
-			Width: style.Fill, Radius: RadiusLG, Background: ThemeSurface(),
-			BorderWidth: Hairline, BorderColor: ThemeBorder(), Padding: style.Pad(Space3), Gap: Space2,
-		}
-	}).Children(func() {
-		ui.Row().Key("plan-row-" + id).Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
-			ui.Icon(IconClipboardList()).Style(func() ui.Style {
-				return ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeAccent(), NoShrink: true}
-			})
-			ui.Text(title).Key("plan-title-" + id).Style(func() ui.Style {
-				return ui.Style{FontWeight: style.Bold, FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}
-			}).TooltipTruncated()
+	ui.Column().Key("approval-" + id).Style(style.Dynamic(func() style.Attr {
+		return style.Of(
+			style.Width(style.Fill), style.Radius(RadiusLG), style.Background(ThemeSurface()),
+			style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Padding(Space3), style.Gap(Space2),
+		)
+	})).Children(func() {
+		ui.Row().Key("plan-row-"+id).Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).Children(func() {
+			ui.Icon(IconClipboardList()).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeAccent()), style.NoShrink(true))
+			}))
+			ui.Text(title).Key("plan-title-" + id).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.FontWeight(style.Bold), style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+			})).TooltipTruncated()
 			ui.Spacer()
 			Button(ButtonOpts{
 				Key:      declineKey,
@@ -1553,6 +1556,9 @@ func questionChoiceA11yLabel(title, detail string, recommended bool) string {
 
 // renderQuestionCard 渲染提问卡片（设计稿 A 版紧凑列表）：题目与进度、选项列表，底栏为补充要求、跳过与提交。
 func renderQuestionCard(s *chatState, approval Approval) {
+	if s != nil {
+		s.bindUIContext(ui.Current())
+	}
 	id := approval.RequestID
 	qs := approval.Questions
 	s.mu.Lock()
@@ -1591,15 +1597,15 @@ func renderQuestionCard(s *chatState, approval Approval) {
 	}
 
 	ui.Column().Key("approval-" + id).
-		Style(func() ui.Style {
-			return ui.Style{Radius: RadiusLG, Background: ThemeSurfaceCard(), BorderWidth: Hairline, BorderColor: ThemeBorder()}
-		}).
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Radius(RadiusLG), style.Background(ThemeSurfaceCard()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()))
+		})).
 		Children(func() {
 			if len(qs) == 0 && approval.Detail != "" {
-				ui.Row().Key("question-detail-" + id).Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5, Space2, Space5)}).Children(func() {
-					ui.Text(approval.Detail).Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MinWidth: style.Px(0), Grow: 1}
-					}).Selectable()
+				ui.Row().Key("question-detail-"+id).Style(style.Width(style.Fill), style.Padding(Space4, Space5, Space2, Space5)).Children(func() {
+					ui.Text(approval.Detail).Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MinWidth(0), style.Grow(1))
+					})).Selectable()
 				})
 			}
 			// 仅随题号信号重建题目体：同题内选中选项或输入框打字不重建，避免丢失焦点。
@@ -1610,16 +1616,16 @@ func renderQuestionCard(s *chatState, approval Approval) {
 				}
 			})
 			renderLiveApprovalAuxBanner(s, approval)
-			ui.Box().Key("question-divider-" + id).Style(func() ui.Style {
-				return ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeHairline()}
-			})
+			ui.Box().Key("question-divider-" + id).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeHairline()))
+			}))
 
 			skipKey := "question-skip-" + id
 			skipLoading := func() bool { return isResponding() && activeApprovalKey(s) == skipKey }
 			submitKey := "question-submit-" + id
 			submitLoading := func() bool { return isResponding() && activeApprovalKey(s) == submitKey }
 
-			ui.Row().Key("question-actions-" + id).Style(ui.Style{Width: style.Fill, Wrap: true, Gap: Space3, Align: style.Center, Padding: style.Pad(Space3, Space4)}).Children(func() {
+			ui.Row().Key("question-actions-"+id).Style(style.Width(style.Fill), style.Wrap(true), style.Gap(Space3), style.Align(style.Center), style.Padding(Space3, Space4)).Children(func() {
 				ui.Show(func() bool {
 					qi := currentSig.Get()
 					return len(qs) > 0 && qi >= 0 && qi < len(qs) && !questionShowsOther(qs[qi])
@@ -1727,16 +1733,16 @@ func renderQuestionBody(s *chatState, approval Approval, draft *questionDraft, q
 	}
 
 	enter := motionEnter(0)
-	body := ui.Column().Key(fmt.Sprintf("question-body-%s-%d", id, qi)).Style(func() ui.Style {
-		return ui.Style{Width: style.Fill, Opacity: style.Frac(enter.Get())}
-	})
+	body := ui.Column().Key(fmt.Sprintf("question-body-%s-%d", id, qi)).Style(style.Dynamic(func() style.Attr {
+		return style.Of(style.Width(style.Fill), style.Opacity(enter.Get()))
+	}))
 	body.Children(func() {
 		renderQuestionHead(s, approval, draft, qi, responding)
 
 		listMaxHeight := questionRowHeight*questionListMaxRows + Space4
-		ui.ScrollView().Key(fmt.Sprintf("question-list-scroll-%s-%d", id, qi)).Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(listMaxHeight)}).Children(func() {
+		ui.ScrollView().Key(fmt.Sprintf("question-list-scroll-%s-%d", id, qi)).Style(style.Width(style.Fill), style.MaxHeight(listMaxHeight)).Children(func() {
 			list := ui.Column().Key(fmt.Sprintf("question-list-%s-%d", id, qi)).
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1, Space2, Space3, Space2)}).
+				Style(style.Width(style.Fill), style.Padding(Space1, Space2, Space3, Space2)).
 				Role(ui.RoleListBox).
 				FocusGroup(ui.Vertical)
 			if q.AllowsMultiple {
@@ -1777,13 +1783,13 @@ func renderQuestionHead(s *chatState, approval Approval, draft *questionDraft, q
 	}
 	lineHeight := uiFont(TypeProse) * questionTextLineHeight
 	// 顶对齐：题目多行时触发器贴在右上，与题目首行对齐。
-	ui.Row().Key(fmt.Sprintf("question-head-%s-%d", id, qi)).Style(ui.Style{Width: style.Fill, Align: style.Start, Gap: Space4, Padding: style.Pad(Space4, Space5, Space2, Space5)}).Children(func() {
+	ui.Row().Key(fmt.Sprintf("question-head-%s-%d", id, qi)).Style(style.Width(style.Fill), style.Align(style.Start), style.Gap(Space4), style.Padding(Space4, Space5, Space2, Space5)).Children(func() {
 		if title != "" {
-			ui.ScrollView().Key(fmt.Sprintf("question-title-scroll-%s-%d", id, qi)).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), MaxHeight: style.Px(lineHeight * questionPromptMaxLines)}).Children(func() {
-				ui.Column().Key(fmt.Sprintf("question-title-%s-%d", id, qi)).Style(ui.Style{Width: style.Fill}).Children(func() {
-					ui.Text(title).Style(func() ui.Style {
-						return ui.Style{FontWeight: style.Bold, FontSize: uiFont(TypeProse), LineHeight: questionTextLineHeight, TextColor: ThemePrimaryText()}
-					}).Selectable()
+			ui.ScrollView().Key(fmt.Sprintf("question-title-scroll-%s-%d", id, qi)).Style(style.Grow(1), style.MinWidth(0), style.MaxHeight(lineHeight*questionPromptMaxLines)).Children(func() {
+				ui.Column().Key(fmt.Sprintf("question-title-%s-%d", id, qi)).Style(style.Width(style.Fill)).Children(func() {
+					ui.Text(title).Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontWeight(style.Bold), style.FontSize(uiFont(TypeProse)), style.LineHeight(questionTextLineHeight), style.TextColor(ThemePrimaryText()))
+					})).Selectable()
 				})
 			})
 		} else {
@@ -1866,26 +1872,26 @@ func renderQuestionProgress(s *chatState, approval Approval, draft *questionDraf
 		HasPopup(ui.PopupDialog).
 		Expanded(pickerOpen.Get).
 		Disabled(responding).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			off := isOn(responding)
 			bg := style.Transparent
 			if pickerOpen.Get() {
 				bg = ThemeOverlaySelected()
 			}
-			st := ui.Style{
-				Height:     style.Px(ControlXS),
-				Padding:    style.Pad(0, Space2, 0, Space3),
-				Radius:     RadiusSM,
-				NoShrink:   true,
-				Background: bg,
-			}
+			st := style.Of(
+				style.Height(ControlXS),
+				style.Padding(0, Space2, 0, Space3),
+				style.Radius(RadiusSM),
+				style.NoShrink(true),
+				style.Background(bg),
+			)
 			if off {
-				st.Opacity = style.Frac(0.4)
+				st = style.Of(st, style.Opacity(0.4))
 			} else {
-				st.Hover = &ui.Style{Background: buttonOverlay(bg, ThemeOverlayHover())}
+				st = style.Of(st, style.Hover(style.Background(buttonOverlay(bg, ThemeOverlayHover()))))
 			}
-			return st.With(motionFeedback())
-		}).
+			return style.Of(st, motionFeedback())
+		})).
 		OnClick(func() {
 			if togglePopoverOpen(pickerOpen) {
 				s.mu.Lock()
@@ -1898,25 +1904,25 @@ func renderQuestionProgress(s *chatState, approval Approval, draft *questionDraf
 	// 数字区宽度按总题数的字符数定死（「10/12」为 5 个字符，按 0.6 倍字号估宽），换题时不抖、不挤题目。
 	numWidth := float32(2*len(strconv.Itoa(total))+1) * uiFont(TypeFootnote) * 0.6
 	trigger.Children(func() {
-		ui.Row().Key("question-progress-row-" + id).Style(ui.Style{Align: style.Center, Gap: Space1}).Children(func() {
-			ui.Row().Key("question-progress-num-" + id).Style(ui.Style{Width: style.Px(numWidth), Justify: style.Center}).Children(func() {
+		ui.Row().Key("question-progress-row-"+id).Style(style.Align(style.Center), style.Gap(Space1)).Children(func() {
+			ui.Row().Key("question-progress-num-"+id).Style(style.Width(numWidth), style.Justify(style.Center)).Children(func() {
 				ui.RichText(func() {
-					ui.Text(strconv.Itoa(current + 1)).Style(func() ui.Style {
-						return ui.Style{FontWeight: 600, TextColor: ThemePrimaryText().Mix(ThemeAccent(), okK.Get())}
-					})
-					ui.Text("/" + strconv.Itoa(total)).Style(func() ui.Style {
-						return ui.Style{TextColor: ThemeTertiaryText()}
-					})
+					ui.Text(strconv.Itoa(current + 1)).Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontWeight(600), style.TextColor(ThemePrimaryText().Mix(ThemeAccent(), okK.Get())))
+					}))
+					ui.Text("/" + strconv.Itoa(total)).Style(style.Dynamic(func() style.Attr {
+						return style.TextColor(ThemeTertiaryText())
+					}))
 				}).Key("question-progress-text-" + id).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote)})
+					Style(style.FontSize(uiFont(TypeFootnote)))
 			})
-			ui.Icon(IconChevronDown()).Style(func() ui.Style {
-				return ui.Style{
-					Width: style.Px(IconSM), Height: style.Px(IconSM),
-					TextColor: ThemeTertiaryText(), NoShrink: true,
-					Pose: style.Pose{Rotate: 180 * openK.Get()},
-				}
-			})
+			ui.Icon(IconChevronDown()).Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.Width(IconSM), style.Height(IconSM),
+					style.TextColor(ThemeTertiaryText()), style.NoShrink(true),
+					style.Rotate(180*openK.Get()),
+				)
+			}))
 		})
 	})
 	anchoredPopover(trigger, anchoredPopoverProps{Key: "question-picker-" + id, Open: pickerOpen, Align: BelowEnd}, func(_ ui.Element) {
@@ -1932,11 +1938,11 @@ func renderQuestionPicker(s *chatState, approval Approval, draft *questionDraft,
 	gridWidth := float32(cols)*ControlMD + float32(cols-1)*Space1
 	maxHeight := float32(questionPickerRows)*ControlMD + float32(questionPickerRows-1)*Space1
 	cells := make([]ui.Element, total)
-	popoverCard(ui.Column().Key("question-picker-card-" + id)).Style(ui.Style{Padding: style.Pad(Space3)}).Children(func() {
-		ui.ScrollView().Key("question-picker-scroll-" + id).Style(ui.Style{MaxHeight: style.Px(maxHeight)}).Children(func() {
-			ui.Column().Key("question-picker-grid-" + id).Style(ui.Style{Width: style.Px(gridWidth), Gap: Space1}).Role(ui.RoleGroup).Label(locale.T("tlApprovalQuestionPickerLabel")).Children(func() {
+	popoverCard(ui.Column().Key("question-picker-card-" + id)).Style(style.Padding(Space3)).Children(func() {
+		ui.ScrollView().Key("question-picker-scroll-" + id).Style(style.MaxHeight(maxHeight)).Children(func() {
+			ui.Column().Key("question-picker-grid-"+id).Style(style.Width(gridWidth), style.Gap(Space1)).Role(ui.RoleGroup).Label(locale.T("tlApprovalQuestionPickerLabel")).Children(func() {
 				for start := 0; start < total; start += cols {
-					ui.Row().Key(fmt.Sprintf("question-picker-row-%s-%d", id, start/cols)).Style(ui.Style{Gap: Space1}).Children(func() {
+					ui.Row().Key(fmt.Sprintf("question-picker-row-%s-%d", id, start/cols)).Style(style.Gap(Space1)).Children(func() {
 						for n := start; n < min(start+cols, total); n++ {
 							cells[n] = renderQuestionPickerCell(s, approval, draft, pickerOpen, n, current, cols, total, isAnswered, cells)
 						}
@@ -1954,7 +1960,7 @@ func renderQuestionPickerCell(s *chatState, approval Approval, draft *questionDr
 	cell := ui.ButtonBase().Key(fmt.Sprintf("question-picker-cell-%s-%d", id, n)).
 		Label(label).
 		Tooltip(label).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			done := isAnswered(n)
 			cur := n == current
 			accent := ThemeAccent()
@@ -1967,13 +1973,13 @@ func renderQuestionPickerCell(s *chatState, approval Approval, draft *questionDr
 			if cur {
 				borderColor = accent
 			}
-			return ui.Style{
-				Width: style.Px(ControlMD), Height: style.Px(ControlMD), Radius: RadiusMD, NoShrink: true,
-				Background: bg, BorderWidth: Hairline, BorderColor: borderColor,
-				Hover:   &ui.Style{Background: buttonOverlay(bg, ThemeOverlayHover())},
-				Pressed: &ui.Style{Background: buttonOverlay(bg, ThemeOverlayPressed())},
-			}.With(motionFeedback())
-		}).
+			return style.Of(
+				style.Width(ControlMD), style.Height(ControlMD), style.Radius(RadiusMD), style.NoShrink(true),
+				style.Background(bg), style.BorderWidth(Hairline), style.BorderColor(borderColor),
+				style.Hover(style.Background(buttonOverlay(bg, ThemeOverlayHover()))),
+				style.Pressed(style.Background(buttonOverlay(bg, ThemeOverlayPressed()))), motionFeedback(),
+			)
+		})).
 		OnClick(func() {
 			cancelQuestionAutoAdvance(s, id)
 			s.mu.Lock()
@@ -2011,8 +2017,8 @@ func renderQuestionPickerCell(s *chatState, approval Approval, draft *questionDr
 	})
 	focusRing(cell)
 	cell.Children(func() {
-		ui.Row().Key(fmt.Sprintf("question-picker-num-%s-%d", id, n)).Style(ui.Style{Width: style.Fill, Height: style.Fill, Justify: style.Center, Align: style.Center}).Children(func() {
-			ui.Text(strconv.Itoa(n + 1)).Style(func() ui.Style {
+		ui.Row().Key(fmt.Sprintf("question-picker-num-%s-%d", id, n)).Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
+			ui.Text(strconv.Itoa(n + 1)).Style(style.Dynamic(func() style.Attr {
 				tc := ThemeSecondaryText()
 				if n == current {
 					tc = ThemePrimaryText()
@@ -2020,12 +2026,12 @@ func renderQuestionPickerCell(s *chatState, approval Approval, draft *questionDr
 				if isAnswered(n) {
 					tc = ThemeAccent()
 				}
-				st := ui.Style{FontSize: uiFont(TypeFootnote), TextColor: tc}
+				st := style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(tc))
 				if n == current {
-					st.FontWeight = style.Bold
+					st = style.Of(st, style.FontWeight(style.Bold))
 				}
 				return st
-			})
+			}))
 		})
 	})
 	return cell
@@ -2047,15 +2053,15 @@ func renderQuestionSlot(key string, digit string, glyph *ui.SVG, multi bool, res
 		radius = RadiusXS
 	}
 	ui.Row().Key(key).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			k := sel.Get()
 			accent := ThemeAccent()
-			return ui.Style{
-				Width: style.Px(questionSlotSize), Height: style.Px(questionSlotSize), NoShrink: true,
-				Justify: style.Center, Align: style.Center, Radius: radius,
-				Background: accent.Alpha(k), BorderWidth: Hairline, BorderColor: ThemeOverlay(0.22).Mix(accent, k),
-			}
-		}).
+			return style.Of(
+				style.Width(questionSlotSize), style.Height(questionSlotSize), style.NoShrink(true),
+				style.Justify(style.Center), style.Align(style.Center), style.Radius(radius),
+				style.Background(accent.Alpha(k)), style.BorderWidth(Hairline), style.BorderColor(ThemeOverlay(0.22).Mix(accent, k)),
+			)
+		})).
 		Children(func() {
 			ui.Show(func() bool { return sel.Get() < 0.5 }, func() {
 				idleColor := func() style.Color {
@@ -2068,24 +2074,24 @@ func renderQuestionSlot(key string, digit string, glyph *ui.SVG, multi bool, res
 				}
 				switch {
 				case glyph != nil:
-					ui.Icon(glyph).Style(func() ui.Style {
-						return ui.Style{Width: style.Px(IconSM - 2), Height: style.Px(IconSM - 2), TextColor: idleColor()}
-					})
+					ui.Icon(glyph).Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.Width(questionIdleIconSize), style.Height(questionIdleIconSize), style.TextColor(idleColor()))
+					}))
 				case digit != "":
-					ui.Text(digit).Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeCaption), TextColor: idleColor()}
-					})
+					ui.Text(digit).Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(idleColor()))
+					}))
 				}
 			}, func() {
-				ui.Icon(IconCheck()).Style(func() ui.Style {
+				ui.Icon(IconCheck()).Style(style.Dynamic(func() style.Attr {
 					grow := 2*sel.Get() - 1
 					sc := 0.5 + 0.5*grow
-					return ui.Style{
-						Width: style.Px(IconSM), Height: style.Px(IconSM),
-						TextColor: ThemeOnAccent().Alpha(grow),
-						Pose:      style.Pose{Scale: sc},
-					}
-				})
+					return style.Of(
+						style.Width(IconSM), style.Height(IconSM),
+						style.TextColor(ThemeOnAccent().Alpha(grow)),
+						style.Scale(sc),
+					)
+				}))
 			})
 		})
 }
@@ -2093,12 +2099,12 @@ func renderQuestionSlot(key string, digit string, glyph *ui.SVG, multi bool, res
 // renderQuestionRecommendedBadge 画设计稿里的「推荐」小标：accent-subtle 底、accent 字。
 // 与 renderRecommendedBadge 的底色透明度和内边距不同，那个函数还被其他卡片使用，所以这里单独画。
 func renderQuestionRecommendedBadge(key string) {
-	ui.Row().Key(key).Style(func() ui.Style {
-		return ui.Style{Padding: style.Pad(0, Space2), Radius: RadiusXS, Background: ThemeAccentSubtle(), NoShrink: true}
-	}).Children(func() {
-		ui.Text(locale.T("tlApprovalRecommended")).Style(func() ui.Style {
-			return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()}
-		})
+	ui.Row().Key(key).Style(style.Dynamic(func() style.Attr {
+		return style.Of(style.Padding(0, Space2), style.Radius(RadiusXS), style.Background(ThemeAccentSubtle()), style.NoShrink(true))
+	})).Children(func() {
+		ui.Text(locale.T("tlApprovalRecommended")).Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()))
+		}))
 	})
 }
 
@@ -2123,22 +2129,22 @@ func renderQuestionChoice(s *chatState, approval Approval, draft *questionDraft,
 		Role(ui.RoleOption).
 		Checked(isSel).
 		Disabled(responding).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			off := isOn(responding)
 			k := questionStep(isSel())
-			st := ui.Style{
-				Width:      style.Fill,
-				MinHeight:  style.Px(questionRowHeight),
-				Padding:    pad,
-				Radius:     RadiusMD,
-				Background: questionRowBackground(0, k, 0),
-			}
+			st := style.Of(
+				style.Width(style.Fill),
+				style.MinHeight(questionRowHeight),
+				style.Padding(pad),
+				style.Radius(RadiusMD),
+				style.Background(questionRowBackground(0, k, 0)),
+			)
 			if !off {
-				st.Hover = &ui.Style{Background: questionRowBackground(1, k, 0)}
-				st.Pressed = &ui.Style{Background: questionRowBackground(1, k, 1)}
+				st = style.Of(st, style.Hover(style.Background(questionRowBackground(1, k, 0))))
+				st = style.Of(st, style.Pressed(style.Background(questionRowBackground(1, k, 1))))
 			}
-			return st.With(motionFeedback())
-		})
+			return style.Of(st, motionFeedback())
+		}))
 	if detail != "" {
 		btn.Tooltip(detail)
 	} else {
@@ -2186,25 +2192,25 @@ func renderQuestionChoice(s *chatState, approval Approval, draft *questionDraft,
 		if stacked {
 			align = style.Start
 		}
-		ui.Row().Key("question-choice-row-" + key).Style(ui.Style{Width: style.Fill, Gap: Space4, Align: align}).Children(func() {
+		ui.Row().Key("question-choice-row-"+key).Style(style.Width(style.Fill), style.Gap(Space4), style.Align(align)).Children(func() {
 			renderQuestionSlot("question-slot-"+key, digit, nil, q.AllowsMultiple, responding, sel)
 			titleText := func() {
-				ui.Text(title).Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeBody), TextColor: titleColor(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}
-				})
+				ui.Text(title).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(titleColor()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+				}))
 			}
 			if stacked {
-				ui.Column().Key("question-choice-text-" + key).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space1}).Children(func() {
-					ui.Row().Key("question-choice-title-" + key).Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
+				ui.Column().Key("question-choice-text-"+key).Style(style.Grow(1), style.MinWidth(0), style.Gap(Space1)).Children(func() {
+					ui.Row().Key("question-choice-title-"+key).Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).Children(func() {
 						titleText()
 						if recommended {
 							renderQuestionRecommendedBadge("question-choice-recommended-" + key)
 						}
 					})
 					if detail != "" {
-						ui.Text(detail).Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: detailColor(), MaxLines: questionDetailMaxLines, Ellipsis: "…", MinWidth: style.Px(0)}
-						})
+						ui.Text(detail).Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(detailColor()), style.MaxLines(questionDetailMaxLines), style.Ellipsis("…"), style.MinWidth(0))
+						}))
 					}
 				})
 				return
@@ -2214,9 +2220,9 @@ func renderQuestionChoice(s *chatState, approval Approval, draft *questionDraft,
 				renderQuestionRecommendedBadge("question-choice-recommended-" + key)
 			}
 			if detail != "" {
-				ui.Text(detail).Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: detailColor(), MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)}
-				})
+				ui.Text(detail).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(detailColor()), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+				}))
 			} else {
 				ui.Spacer()
 			}
@@ -2265,24 +2271,24 @@ func renderQuestionOtherRow(s *chatState, approval Approval, draft *questionDraf
 	var in ui.Element
 
 	row := ui.Row().Key("question-other-row-" + key).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			off := isOn(responding)
 			k := questionStep(strings.TrimSpace(otherSig.Get()) != "")
 			bc := style.Transparent
 			if !off && in.Valid() && in.Focused() {
 				bc = ThemeAccent().Alpha(0.6)
 			}
-			st := ui.Style{
-				Width: style.Fill, MinHeight: style.Px(questionRowHeight), Padding: style.Pad(0, Space3),
-				Gap: Space4, Align: style.Center, Radius: RadiusMD,
-				BorderWidth: Hairline, BorderColor: bc,
-				Background: questionRowBackground(0, k, 0),
-			}
+			st := style.Of(
+				style.Width(style.Fill), style.MinHeight(questionRowHeight), style.Padding(0, Space3),
+				style.Gap(Space4), style.Align(style.Center), style.Radius(RadiusMD),
+				style.BorderWidth(Hairline), style.BorderColor(bc),
+				style.Background(questionRowBackground(0, k, 0)),
+			)
 			if !off {
-				st.Hover = &ui.Style{Background: questionRowBackground(1, k, 0)}
+				st = style.Of(st, style.Hover(style.Background(questionRowBackground(1, k, 0))))
 			}
-			return st.With(motionFeedback())
-		})
+			return style.Of(st, motionFeedback())
+		}))
 	row.Children(func() {
 		renderQuestionSlot("question-slot-other-"+key, "", IconPencilLine(), q.AllowsMultiple, responding, sel)
 		ti := ui.TextInputBase(otherSig).
@@ -2291,9 +2297,9 @@ func renderQuestionOtherRow(s *chatState, approval Approval, draft *questionDraf
 		in = ti.Key("question-other-" + key).
 			Label(label).
 			Disabled(responding).
-			Style(func() ui.Style {
-				return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)}
-			})
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0))
+			}))
 	})
 
 	ui.Effect(func() {
@@ -2313,11 +2319,11 @@ func renderQuestionOtherRow(s *chatState, approval Approval, draft *questionDraf
 
 // renderRecommendedBadge 渲染选项的「推荐」小胶囊：强调色文字配低透明度强调底色。
 func renderRecommendedBadge(key string) {
-	ui.Row().Key(key).Style(func() ui.Style {
-		return ui.Style{Padding: style.Pad(Hairline, Space2), Radius: RadiusXS, Background: ThemeAccent().Alpha(0.15), NoShrink: true}
-	}).Label(locale.T("tlApprovalRecommended")).Children(func() {
-		ui.Text(locale.T("tlApprovalRecommended")).Style(func() ui.Style {
-			return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()}
-		})
+	ui.Row().Key(key).Style(style.Dynamic(func() style.Attr {
+		return style.Of(style.Padding(Hairline, Space2), style.Radius(RadiusXS), style.Background(ThemeAccent().Alpha(0.15)), style.NoShrink(true))
+	})).Label(locale.T("tlApprovalRecommended")).Children(func() {
+		ui.Text(locale.T("tlApprovalRecommended")).Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()))
+		}))
 	})
 }

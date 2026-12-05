@@ -36,7 +36,7 @@ func stewardQuietClockOptions(current string) []string {
 func renderStewardQuietClock(st *SettingsState, key, label, initial, other string, write func(*config.Config, string)) {
 	curSig := ui.NewSignal(initial)
 	ui.Select(curSig, func() []string { return stewardQuietClockOptions(curSig.Get()) }).Key(key).
-		Label(label).Style(ui.Style{Width: s.Px(settingsFieldNarrowWidth)})
+		Label(label).Style(s.Width(settingsFieldNarrowWidth))
 	mounted := false
 	ui.Watch(curSig.Get, func(next, _ string) {
 		if !mounted {
@@ -161,7 +161,7 @@ func renderStewardTaskModelControl(st *SettingsState) {
 			sel = ModelSelection{}
 		}
 		ui.Row().Key("wrap-steward-task-model").
-			Style(ui.Style{Align: s.Center, Gap: Space1}).
+			Style(s.Align(s.Center), s.Gap(Space1)).
 			Children(func() {
 				props := swarmModelCapsuleProps(st, "steward-task-model", "steward-task-model", sel, locale.T("setPageAuto"), locale.T("setPageStewardSelectTaskModel"), func(next ModelSelection) {
 					commitSettingsControl(st, func(cfg *config.Config) {
@@ -190,14 +190,14 @@ func renderStewardTaskModelControl(st *SettingsState) {
 				if hasPair || !swarmEmptySelection(sel) {
 					btnClear := ui.ButtonBase().Key("btn-steward-task-model-clear").
 						Label(locale.T("setPageAuto")).
-						Style(ui.Style{
-							Padding:    s.Pad(settingsBadgePadY, Space3),
-							Radius:     RadiusSM,
-							Background: s.Transparent,
-							Hover:      &ui.Style{Background: ThemeHover()},
-							Pressed:    &ui.Style{Pose: s.Pose{Scale: buttonPressScale}},
-							Cursor:     s.CursorPointer,
-						}.With(motionPressScale(false)))
+						Style(
+							s.Padding(settingsBadgePadY, Space3),
+							s.Radius(RadiusSM),
+							s.Background(s.Transparent),
+							s.Hover(s.Background(ThemeHover())),
+							s.Pressed(s.Scale(buttonPressScale)),
+							s.Cursor(s.CursorPointer), motionPressScale(false),
+						)
 					focusRing(btnClear)
 					btnClear.OnClick(func() {
 						commitSettingsControl(st, func(cfg *config.Config) {
@@ -209,7 +209,7 @@ func renderStewardTaskModelControl(st *SettingsState) {
 					})
 					btnClear.Children(func() {
 						ui.Text(locale.T("setPageAuto")).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
 					})
 				}
 			})
@@ -225,7 +225,7 @@ func renderStewardModelControl(st *SettingsState) {
 		catalog := frontdeskModelPickerCatalog(settingsModelPickerCatalog(st), st.cfg)
 		sel := stewardModelSelection(st.cfg, catalog)
 		ui.Row().Key("wrap-steward-model").
-			Style(ui.Style{Align: s.Center, Gap: Space1}).
+			Style(s.Align(s.Center), s.Gap(Space1)).
 			Children(func() {
 				renderSwarmModelCapsuleCatalog(st, "steward-model", "steward-model", sel, st.stewardAutoLabel(catalog, sel), locale.T("setPageStewardSelectFrontModel"), func(next ModelSelection) {
 					commitSettingsControl(st, func(cfg *config.Config) {
@@ -239,14 +239,14 @@ func renderStewardModelControl(st *SettingsState) {
 				if !swarmEmptySelection(sel) {
 					btnClear := ui.ButtonBase().Key("btn-steward-model-clear").
 						Label(locale.T("setPageAuto")).
-						Style(ui.Style{
-							Padding:    s.Pad(settingsBadgePadY, Space3),
-							Radius:     RadiusSM,
-							Background: s.Transparent,
-							Hover:      &ui.Style{Background: ThemeHover()},
-							Pressed:    &ui.Style{Pose: s.Pose{Scale: buttonPressScale}},
-							Cursor:     s.CursorPointer,
-						}.With(motionPressScale(false)))
+						Style(
+							s.Padding(settingsBadgePadY, Space3),
+							s.Radius(RadiusSM),
+							s.Background(s.Transparent),
+							s.Hover(s.Background(ThemeHover())),
+							s.Pressed(s.Scale(buttonPressScale)),
+							s.Cursor(s.CursorPointer), motionPressScale(false),
+						)
 					focusRing(btnClear)
 					btnClear.OnClick(func() {
 						commitSettingsControl(st, func(cfg *config.Config) {
@@ -257,7 +257,7 @@ func renderStewardModelControl(st *SettingsState) {
 					})
 					btnClear.Children(func() {
 						ui.Text(locale.T("setPageAuto")).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
 					})
 				}
 			})
@@ -317,7 +317,7 @@ func renderStewardNoProgress(st *SettingsState) {
 	}
 	curSig := ui.NewSignal(current)
 	ui.Select(curSig, options).Key("row-steward-no-progress-select").
-		Label(locale.T("setPageStewardNoProgress")).Style(ui.Style{MinWidth: s.Px(settingsFieldNarrowWidth), MaxWidth: 160})
+		Label(locale.T("setPageStewardNoProgress")).Style(s.MinWidth(settingsFieldNarrowWidth), s.MaxWidth(160))
 	mounted := false
 	ui.Watch(curSig.Get, func(next, _ string) {
 		if !mounted {
@@ -352,12 +352,12 @@ func renderStewardQuietRange(st *SettingsState) {
 	st.cfgMu.Unlock()
 	st.mu.Unlock()
 	ui.Row().Key("wrap-steward-quiet-range").
-		Style(ui.Style{Gap: Space3, Align: s.Center}).
+		Style(s.Gap(Space3), s.Align(s.Center)).
 		Children(func() {
 			renderStewardQuietClock(st, "sel-steward-quiet-start", locale.T("setPageStewardQuietStart"), quietStart, quietEnd, func(cfg *config.Config, v string) {
 				cfg.Orchestration.Steward.QuietStart = v
 			})
-			ui.Text(locale.T("setPageStewardQuietTo")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+			ui.Text(locale.T("setPageStewardQuietTo")).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 			renderStewardQuietClock(st, "sel-steward-quiet-end", locale.T("setPageStewardQuietEnd"), quietEnd, quietStart, func(cfg *config.Config, v string) {
 				cfg.Orchestration.Steward.QuietEnd = v
 			})

@@ -118,26 +118,26 @@ func renderSettingsResetArea(st *SettingsState, page string) {
 		st.resetPendingPage = ""
 	}
 
-	ui.Row().Key("settings-reset-row-" + page).
-		Style(ui.Style{Width: style.Fill, Justify: style.End, Align: style.Center, Gap: Space4}).
+	ui.Row().Key("settings-reset-row-"+page).
+		Style(style.Width(style.Fill), style.Justify(style.End), style.Align(style.Center), style.Gap(Space4)).
 		Children(func() {
 			resetText := locale.T("setCoreResetPageButton")
 			btn := ui.ButtonBase().Key("btn-settings-reset-" + page).
 				Label(resetText).
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					bg := ThemeSurfaceMain()
-					return ui.Style{
-						Height:      style.Px(ControlMD),
-						Padding:     style.Pad(0, Space4, 0, Space4),
-						Radius:      RadiusSM,
-						BorderWidth: Hairline,
-						BorderColor: ThemeBorder(),
-						Cursor:      style.CursorPointer,
-						Background:  bg,
-						Hover:       &ui.Style{Background: buttonOverlay(bg, ThemeOverlayHover())},
-						Pressed:     &ui.Style{Background: buttonOverlay(bg, ThemeOverlayPressed()), Pose: style.Pose{Scale: buttonPressScale}},
-					}.With(motionPressScale(false))
-				})
+					return style.Of(
+						style.Height(ControlMD),
+						style.Padding(0, Space4, 0, Space4),
+						style.Radius(RadiusSM),
+						style.BorderWidth(Hairline),
+						style.BorderColor(ThemeBorder()),
+						style.Cursor(style.CursorPointer),
+						style.Background(bg),
+						style.Hover(style.Background(buttonOverlay(bg, ThemeOverlayHover()))),
+						style.Pressed(style.Background(buttonOverlay(bg, ThemeOverlayPressed())), style.Scale(buttonPressScale)), motionPressScale(false),
+					)
+				}))
 			focusRing(btn)
 			btn.OnClick(func() {
 				st.resetPendingPage = page
@@ -145,9 +145,9 @@ func renderSettingsResetArea(st *SettingsState, page string) {
 			})
 			btn.Children(func() {
 				ui.Text(resetText).
-					Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
+					}))
 			})
 		})
 

@@ -238,7 +238,7 @@ func TestFileJumpBusReviewCommentAndConsoleJump(t *testing.T) {
 	diffPanelMu.Unlock()
 
 	reviewTT := ui.NewTester(func() {
-		ui.Column().Key("review-jump-host").Style(ui.Style{Width: style.Fill}).Children(func() {
+		ui.Column().Key("review-jump-host").Style(style.Width(style.Fill)).Children(func() {
 			renderReviewComment(s, dp, normal)
 			renderReviewOrphanComments(s, dp, key, content)
 		})

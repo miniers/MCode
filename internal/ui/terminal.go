@@ -23,6 +23,8 @@ import (
 // terminalViewMounted is set by tests to observe terminal view lifetimes.
 var terminalViewMounted func(ui.Element)
 
+const terminalActionIconSize float32 = 12
+
 var (
 	terminalMu     sync.Mutex
 	terminalStates = make(map[*chatState]*terminalState)
@@ -1194,7 +1196,7 @@ func renderTerminalSearchBar(s *chatState, st *terminalState, getActTab func() *
 		terminalMu.Unlock()
 		return search
 	}
-	initSearch := readSearch()
+	initSearch := ui.Untrack(readSearch)
 	textSig := ui.NewSignal(initSearch.text)
 	lastText := initSearch.text
 	ui.Watch(func() string {
@@ -1223,10 +1225,10 @@ func renderTerminalSearchBar(s *chatState, st *terminalState, getActTab func() *
 	})
 
 	ui.Row().Key("terminal-search-bar").
-		Style(ui.Style{Width: style.Fill, Height: style.Px(ControlLG), Padding: style.Pad(0, Space4), Gap: Space3, Align: style.Center, Borders: style.Pad(0, 0, 1, 0), BorderColor: ThemeBorder()}).
+		Style(style.Width(style.Fill), style.Height(ControlLG), style.Padding(0, Space4), style.Gap(Space3), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, 1, 0)).
 		Children(func() {
 			ui.Icon(IconSearch()).
-				Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText(), NoShrink: true})
+				Style(style.Width(terminalActionIconSize), style.Height(terminalActionIconSize), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
 
 			in := ui.TextInput(textSig)
 			in.Placeholder(locale.T("sideTermSearchLabel")).
@@ -1248,15 +1250,15 @@ func renderTerminalSearchBar(s *chatState, st *terminalState, getActTab func() *
 				AutoFocus()
 			in.Key("terminal-search-input").
 				Label(locale.T("sideTermSearchLabel")).
-				Style(ui.Style{
-					FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(),
-					Background: style.Transparent, BorderColor: style.Transparent,
-					Padding: style.Pad(0), Grow: 1, MaxWidth: 220, MinWidth: style.Px(0),
-				})
+				Style(
+					style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()),
+					style.Background(style.Transparent), style.BorderColor(style.Transparent),
+					style.Padding(0), style.Grow(1), style.MaxWidth(220), style.MinWidth(0),
+				)
 
 			ui.Show(func() bool { return readSearch().matchLabel() != "" }, func() {
 				ui.Text(func() string { return readSearch().matchLabel() }).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxWidth: 72, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxWidth(72), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
 			})
 
 			Button(ButtonOpts{
@@ -1270,7 +1272,7 @@ func renderTerminalSearchBar(s *chatState, st *terminalState, getActTab func() *
 					invalidateTerminalState(s, st)
 				},
 				Variant: ButtonSecondary,
-			}).Style(ui.Style{NoShrink: true})
+			}).Style(style.NoShrink(true))
 			Button(ButtonOpts{
 				Key:   "terminal-search-next",
 				Text:  locale.T("sideTermNextShort"),
@@ -1282,7 +1284,7 @@ func renderTerminalSearchBar(s *chatState, st *terminalState, getActTab func() *
 					invalidateTerminalState(s, st)
 				},
 				Variant: ButtonSecondary,
-			}).Style(ui.Style{NoShrink: true})
+			}).Style(style.NoShrink(true))
 
 			// 不提供「区分大小写」开关：mygo 终端搜索固定忽略 ASCII 大小写，上游支持后再加。
 
@@ -1296,7 +1298,7 @@ func renderTerminalSearchBar(s *chatState, st *terminalState, getActTab func() *
 					closeTerminalSearch(s, st)
 				},
 				Variant: ButtonGhost,
-			}).Style(ui.Style{NoShrink: true})
+			}).Style(style.NoShrink(true))
 		})
 }
 
@@ -1337,7 +1339,7 @@ func renderTerminalDockResizer(s *chatState, st *terminalState, winHeight func()
 	var lastY float32
 	moved := false
 	resizer := ui.Box().Key("terminal-dock-resizer").
-		Style(ui.Style{Width: style.Fill, Height: style.Px(terminalDockResizerHeight), NoShrink: true, Cursor: style.CursorResizeNS}).
+		Style(style.Width(style.Fill), style.Height(terminalDockResizerHeight), style.NoShrink(true), style.Cursor(style.CursorResizeNS)).
 		Label(locale.T("sideTermDragHeight")).
 		OnHover(hovered.Set).
 		OnPointer(func(ev ui.PointerEvent) {
@@ -1520,12 +1522,12 @@ func renderTerminalDock(s *chatState) {
 		}
 
 		ui.Column().Key("terminal-dock").
-			Style(func() ui.Style {
-				return ui.Style{
-					Width: style.Fill, Height: style.Px(dockHeight()),
-					Background: ThemeWindowBg(), Borders: style.Pad(1, 0, 0, 0), BorderColor: ThemeBorder(),
-				}.With(motionCollapse())
-			}).
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.Width(style.Fill), style.Height(dockHeight()),
+					style.Background(ThemeWindowBg()), style.BorderColor(ThemeBorder()), style.BorderWidth(1, 0, 0, 0), motionCollapse(),
+				)
+			})).
 			Children(func() {
 				renderTerminalDockResizer(s, st, func() float32 { return winSize.Get().Height })
 
@@ -1554,19 +1556,19 @@ func renderTerminalDock(s *chatState) {
 
 				// 顶栏
 				ui.Row().Key("terminal-dock-header").
-					Style(ui.Style{Width: style.Fill, Height: style.Px(terminalHeaderHeight), Padding: style.Pad(0, Space4), Borders: style.Pad(0, 0, 1, 0), BorderColor: ThemeBorder(), Align: style.Center, Gap: Space3}).
+					Style(style.Width(style.Fill), style.Height(terminalHeaderHeight), style.Padding(0, Space4), style.BorderColor(ThemeBorder()), style.Align(style.Center), style.Gap(Space3), style.BorderWidth(0, 0, 1, 0)).
 					Children(func() {
 						ui.Icon(IconTerminal()).
-							Style(ui.Style{Width: 14, Height: 14, TextColor: ThemeSecondaryText()})
+							Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 
 						// 标签栏水平滚动容器
 						ui.Row().Key("terminal-tabs-scroll").
-							Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Overflow: style.ScrollX}).
+							Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.ScrollX)).
 							Children(func() {
 								ui.Dynamic(func() {
 									snap := header.Get()
 									ui.Row().Key("terminal-tabs").
-										Style(ui.Style{Gap: Space1, Align: style.Center}).
+										Style(style.Gap(Space1), style.Align(style.Center)).
 										Children(func() {
 											for i, tab := range snap.tabs {
 												idx := i
@@ -1595,10 +1597,10 @@ func renderTerminalDock(s *chatState) {
 													Key: fmt.Sprintf("terminal-tab-%d", tb.id), Label: label, Tooltip: tb.dir, Active: func() bool { return isActive },
 												}, func() {
 													ui.Row().Key(fmt.Sprintf("terminal-tab-inner-%d", tb.id)).
-														Style(ui.Style{Gap: Space1, Align: style.Center}).
+														Style(style.Gap(Space1), style.Align(style.Center)).
 														Children(func() {
 															ui.Text(label).
-																Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: textColor})
+																Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(textColor))
 
 															IconButton(IconButtonProps{
 																Key:     fmt.Sprintf("terminal-tab-close-%d", tb.id),
@@ -1642,18 +1644,18 @@ func renderTerminalDock(s *chatState) {
 												trigger := ui.ButtonBase().Key("terminal-tab-new").
 													Label(locale.T("sideTermNew")).
 													Tooltip(locale.T("sideTermNew")).
-													Style(func() ui.Style {
+													Style(style.Dynamic(func() style.Attr {
 														pressed := motionPressScale(true)
-														styleVal := ui.Style{
-															Radius:  RowCornerRadius,
-															Padding: style.Pad(Space1, Space1),
-															Pressed: &pressed,
-														}.With(motionPressScale(false))
+														styleVal := style.Of(
+															style.Radius(RowCornerRadius),
+															style.Padding(Space1, Space1),
+															style.Pressed(pressed), motionPressScale(false),
+														)
 														if triggerHovered.Get() {
-															styleVal.Background = ThemeHover()
+															styleVal = style.Of(styleVal, style.Background(ThemeHover()))
 														}
 														return styleVal
-													}).
+													})).
 													OnHover(triggerHovered.Set).
 													OnClick(func() {
 														terminalMu.Lock()
@@ -1665,7 +1667,7 @@ func renderTerminalDock(s *chatState) {
 													})
 												trigger.Children(func() {
 													ui.Icon(IconPlus()).
-														Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText()})
+														Style(style.Width(terminalActionIconSize), style.Height(terminalActionIconSize), style.TextColor(ThemeSecondaryText()))
 												})
 
 												appPopover(trigger, newTabOpenSig, func() {
@@ -1674,7 +1676,7 @@ func renderTerminalDock(s *chatState) {
 													terminalMu.Unlock()
 												}, func() {
 													popoverCard(ui.Column().Key("terminal-tab-new-menu")).
-														Style(ui.Style{Gap: Space0, Padding: style.Pad(Space1), MinWidth: 140}).
+														Style(style.Gap(Space0), style.Padding(Space1), style.MinWidth(140)).
 														FocusGroup(ui.Vertical).
 														Children(func() {
 															menuRow(menuRowProps{
@@ -1710,13 +1712,13 @@ func renderTerminalDock(s *chatState) {
 												newBtn := ui.ButtonBase().Key("terminal-tab-new").
 													Label(locale.T("sideTermNew")).
 													Tooltip(locale.T("sideTermNew")).
-													Style(func() ui.Style {
-														styleVal := ui.Style{Radius: RowCornerRadius, Padding: style.Pad(Space1, Space1)}
+													Style(style.Dynamic(func() style.Attr {
+														styleVal := style.Of(style.Radius(RowCornerRadius), style.Padding(Space1, Space1))
 														if newHovered.Get() {
-															styleVal.Background = ThemeHover()
+															styleVal = style.Of(styleVal, style.Background(ThemeHover()))
 														}
 														return styleVal
-													}).
+													})).
 													OnHover(newHovered.Set).
 													OnClick(func() {
 														targetDir := snap.dir.workDir
@@ -1728,7 +1730,7 @@ func renderTerminalDock(s *chatState) {
 													})
 												newBtn.Children(func() {
 													ui.Icon(IconPlus()).
-														Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText()})
+														Style(style.Width(terminalActionIconSize), style.Height(terminalActionIconSize), style.TextColor(ThemeSecondaryText()))
 												})
 											}
 										})
@@ -1774,7 +1776,7 @@ func renderTerminalDock(s *chatState) {
 				}, func() {
 					ui.Text(func() string {
 						return locale.T("sideTermNewFailedPrefix", "err", readSnap().errText)
-					}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: style.Pad(Space1, Space4)})
+					}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Padding(Space1, Space4))
 				})
 
 				// 主体只随当前终端实例或占位状态切换。
@@ -1797,16 +1799,16 @@ func renderTerminalDock(s *chatState) {
 					switch {
 					case snap.threadID == "":
 						ui.Column().Key("terminal-dock-empty").
-							Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Align: style.Center}).
+							Style(style.Grow(1), style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center)).
 							Children(func() {
 								EmptyState(EmptyStateProps{Icon: IconTerminal(), Title: locale.T("sideTermErrNoChat"), Compact: true})
 							})
 					case snap.errText != "":
 						ui.Column().Key("terminal-dock-error").
-							Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Align: style.Center}).
+							Style(style.Grow(1), style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center)).
 							Children(func() {
 								ui.Text(snap.errText).
-									Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+									Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
 								Button(ButtonOpts{
 									Key:   "terminal-retry",
 									Text:  locale.T("commonRetry"),
@@ -1822,12 +1824,12 @@ func renderTerminalDock(s *chatState) {
 							})
 					case snap.tabErr != "":
 						ui.Column().Key("terminal-dock-tab-error").
-							Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Align: style.Center, Gap: Space3}).
+							Style(style.Grow(1), style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center), style.Gap(Space3)).
 							Children(func() {
 								ui.Text(snap.tabErr).
-									Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+									Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
 								ui.Row().Key("terminal-dock-tab-actions").
-									Style(ui.Style{Gap: Space3}).
+									Style(style.Gap(Space3)).
 									Children(func() {
 										Button(ButtonOpts{
 											Key:   "terminal-tab-restart",
@@ -1852,7 +1854,7 @@ func renderTerminalDock(s *chatState) {
 					case snap.term != nil:
 						termView := terminal.View(snap.term).
 							Key(fmt.Sprintf("terminal-view-%d", snap.tabID)).
-							Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)})
+							Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
 						if terminalViewMounted != nil {
 							terminalViewMounted(termView)
 						}
@@ -1869,13 +1871,13 @@ func renderTerminalDock(s *chatState) {
 						})
 					case snap.restoring:
 						ui.Column().Key("terminal-dock-restoring").
-							Style(ui.Style{Grow: 1, Width: style.Fill})
+							Style(style.Grow(1), style.Width(style.Fill))
 					default:
 						ui.Column().Key("terminal-dock-empty-dir").
-							Style(ui.Style{Grow: 1, Width: style.Fill, Justify: style.Center, Align: style.Center}).
+							Style(style.Grow(1), style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center)).
 							Children(func() {
 								ui.Text(locale.T("sideTermNoWorkspaceDir")).
-									Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+									Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
 							})
 					}
 				})

@@ -341,7 +341,7 @@ func (s *chatState) resetProjectIcon(projectID string) {
 // renderProjectIconRow 是项目设置页「项目图标」行右侧：选择图片，有手动图标时可恢复自动。
 // 只读 chatState 缓存，不做文件 IO。
 func renderProjectIconRow(st *SettingsState) {
-	ui.Row().Key("project-icon-actions").Style(ui.Style{Align: style.Center, Gap: Space2}).Children(func() {
+	ui.Row().Key("project-icon-actions").Style(style.Align(style.Center), style.Gap(Space2)).Children(func() {
 		ui.Dynamic(func() {
 			st.domainSignal(settingsDomainPage).Get()
 			st.mu.Lock()
@@ -361,7 +361,7 @@ func renderProjectIconRow(st *SettingsState) {
 			errText := chat.projectIconErr[selected.ID]
 			chat.mu.Unlock()
 			if errText != "" {
-				ui.Text(errText).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1})
+				ui.Text(errText).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(1))
 			}
 			if manual {
 				Button(ButtonOpts{

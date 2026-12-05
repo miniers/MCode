@@ -301,59 +301,59 @@ func renderComposerContextDraftModal(s *chatState) {
 	size := c.Size()
 	dialogMotion := motionDialog()
 	ui.DialogBase(st.openSig, func(backdrop, panel ui.Element) {
-		backdrop.Style(ui.Style{
-			Position:   style.Absolute,
-			Left:       style.Px(0),
-			Top:        style.Px(0),
-			Right:      style.Px(0),
-			Bottom:     style.Px(0),
-			Align:      style.Center,
-			Justify:    style.Center,
-			Background: style.RGBA(0, 0, 0, ScrimOpacity),
-		})
-		panel.Style(func() ui.Style {
+		backdrop.Style(
+			style.Position(style.Absolute),
+			style.Left(0),
+			style.Top(0),
+			style.Right(0),
+			style.Bottom(0),
+			style.Align(style.Center),
+			style.Justify(style.Center),
+			style.Background(style.RGBA(0, 0, 0, ScrimOpacity)),
+		)
+		panel.Style(style.Dynamic(func() style.Attr {
 			sz := size.Get()
-			return ui.Style{
-				MaxWidth:  style.Px(max(0, sz.Width-Space8)),
-				MaxHeight: style.Px(max(0, sz.Height-Space8)),
-				Padding:   style.Pad(0),
-			}
-		})
+			return style.Of(
+				style.MaxWidth(max(0, sz.Width-Space8)),
+				style.MaxHeight(max(0, sz.Height-Space8)),
+				style.Padding(0),
+			)
+		}))
 
 		ui.Column().Key("composer-context-draft-modal").
 			Label(locale.T("cmpDraftModalTitle")).
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				sz := size.Get()
 				cardW := min(composerContextDraftModalWidth, max(composerContextDraftModalMinWidth, sz.Width-Space8))
 				cardH := min(composerContextDraftModalHeight, max(composerContextDraftModalMinHeight, sz.Height-Space8))
-				return ui.Style{
-					Width:       style.Px(cardW),
-					Height:      style.Px(cardH),
-					Background:  ThemeSurface(),
-					BorderWidth: Hairline,
-					BorderColor: ThemeBorder(),
-					Radius:      RadiusLG,
-					Overflow:    style.Clip,
-				}.With(dialogMotion)
-			}).
+				return style.Of(
+					style.Width(cardW),
+					style.Height(cardH),
+					style.Background(ThemeSurface()),
+					style.BorderWidth(Hairline),
+					style.BorderColor(ThemeBorder()),
+					style.Radius(RadiusLG),
+					style.Overflow(style.Clip), dialogMotion,
+				)
+			})).
 			Children(func() {
 				// 顶栏
 				ui.Row().Key("composer-context-draft-header").
-					Style(func() ui.Style {
-						return ui.Style{
-							Width:       style.Fill,
-							Padding:     style.Pad(Space3, Space5),
-							Gap:         Space3,
-							Align:       style.Center,
-							Borders:     style.Pad(0, 0, Hairline, 0),
-							BorderColor: ThemeBorder(),
-						}
-					}).
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.Width(style.Fill),
+							style.Padding(Space3, Space5),
+							style.Gap(Space3),
+							style.Align(style.Center),
+							style.BorderColor(ThemeBorder()),
+							style.BorderWidth(0, 0, Hairline, 0),
+						)
+					})).
 					Children(func() {
 						ui.Text(locale.T("cmpDraftModalTitle")).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+							}))
 						ui.Text(func() string {
 							var totalCount int
 							if s != nil {
@@ -362,9 +362,9 @@ func renderComposerContextDraftModal(s *chatState) {
 							}
 							return locale.T("cmpDraftTotalCount", "count", totalCount)
 						}).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), Grow: 1}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Grow(1))
+							}))
 						IconButton(IconButtonProps{
 							Key:     "composer-context-draft-header-close",
 							Icon:    IconX(),
@@ -378,11 +378,11 @@ func renderComposerContextDraftModal(s *chatState) {
 
 				// 内容列表
 				ui.ScrollView().Key("composer-context-draft-scroll").
-					Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}).
+					Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).
 					TrackScroll(st.scroll).
 					Children(func() {
 						ui.Column().Key("composer-context-draft-list").
-							Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space3}).
+							Style(style.Width(style.Fill), style.Padding(Space4, Space5), style.Gap(Space3)).
 							Children(func() {
 								ui.Dynamic(func() {
 									if st.draftSignal() != nil {
@@ -404,12 +404,12 @@ func renderComposerContextDraftModal(s *chatState) {
 									}
 									snap := snapshotContextDraftState(st, currentThreadID)
 									totalCount := len(attachments) + len(snippets)
-									ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+									ui.Column().Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 										if totalCount == 0 {
 											ui.Text(locale.T("cmpDraftEmpty")).
-												Style(func() ui.Style {
-													return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}
-												})
+												Style(style.Dynamic(func() style.Attr {
+													return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+												}))
 											return
 										}
 										for _, att := range attachments {
@@ -425,16 +425,16 @@ func renderComposerContextDraftModal(s *chatState) {
 
 				// 底栏操作区
 				ui.Row().Key("composer-context-draft-footer").
-					Style(func() ui.Style {
-						return ui.Style{
-							Width:       style.Fill,
-							Padding:     style.Pad(Space3, Space5),
-							Gap:         Space2,
-							Align:       style.Center,
-							Borders:     style.Pad(Hairline, 0, 0, 0),
-							BorderColor: ThemeBorder(),
-						}
-					}).
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.Width(style.Fill),
+							style.Padding(Space3, Space5),
+							style.Gap(Space2),
+							style.Align(style.Center),
+							style.BorderColor(ThemeBorder()),
+							style.BorderWidth(Hairline, 0, 0, 0),
+						)
+					})).
 					Children(func() {
 						ui.Dynamic(func() {
 							var attachments []composerAttachment
@@ -455,7 +455,7 @@ func renderComposerContextDraftModal(s *chatState) {
 								}
 							}
 							totalCount := len(attachments) + len(snippets)
-							ui.Row().Style(ui.Style{Gap: Space2, Align: style.Center, Grow: 1}).Children(func() {
+							ui.Row().Style(style.Gap(Space2), style.Align(style.Center), style.Grow(1)).Children(func() {
 								if len(mergeableIDs) >= 2 {
 									Button(ButtonOpts{
 										Key:      "composer-context-draft-merge",
@@ -484,7 +484,7 @@ func renderComposerContextDraftModal(s *chatState) {
 										},
 									})
 								}
-								ui.Box().Style(ui.Style{Grow: 1})
+								ui.Box().Style(style.Grow(1))
 								if totalCount > 0 {
 									Button(ButtonOpts{
 										Key:      "composer-context-draft-clear",
@@ -516,10 +516,10 @@ func renderComposerContextDraftModal(s *chatState) {
 
 func renderContextDraftBadge(key, label string) {
 	ui.Row().Key(key).
-		Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusSM, Background: ThemeHover(), Align: style.Center}).
+		Style(style.Padding(Space0, Space2), style.Radius(RadiusSM), style.Background(ThemeHover()), style.Align(style.Center)).
 		Children(func() {
 			ui.Text(label).
-				Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+				Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 		})
 }
 
@@ -548,40 +548,39 @@ func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftStat
 
 	itemKey := "composer-context-draft-att-" + a.LocalID
 	ui.Column().Key(itemKey).
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			Space3), Gap: Space2, Radius: RadiusMD, Background: ThemeSurfaceRaised(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).
+		Style(style.Width(style.Fill), style.Padding(Space3), style.Gap(Space2), style.Radius(RadiusMD), style.Background(ThemeSurfaceRaised()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder())).
 		Children(func() {
-			ui.Row().Key(itemKey + "-header").
-				Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
+			ui.Row().Key(itemKey+"-header").
+				Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
 				Children(func() {
 					if isImage && a.Thumb != nil {
-						thumbBtn := ui.ButtonBase().Key(itemKey + "-thumb-btn").
+						thumbBtn := ui.ButtonBase().Key(itemKey+"-thumb-btn").
 							Label(locale.T("cmpAttachZoomPreview", "name", a.Name)).
-							Style(ui.Style{Width: style.Px(composerAttachThumbSize), Height: style.Px(composerAttachThumbSize), Radius: RadiusSM, Overflow: style.Clip, Cursor: style.CursorPointer}).
+							Style(style.Width(composerAttachThumbSize), style.Height(composerAttachThumbSize), style.Radius(RadiusSM), style.Overflow(style.Clip), style.Cursor(style.CursorPointer)).
 							Tooltip(locale.T("cmpDraftClickToZoom")).
 							OnClick(func() { openComposerAttachmentPreview(s, a) })
 						focusRing(thumbBtn)
 						thumbBtn.Children(func() {
 							ui.Image(a.Thumb).
-								Key(itemKey + "-thumb").
-								Style(ui.Style{Width: style.Px(composerAttachThumbSize), Height: style.Px(composerAttachThumbSize)})
+								Key(itemKey+"-thumb").
+								Style(style.Width(composerAttachThumbSize), style.Height(composerAttachThumbSize))
 						})
 					}
 
 					renderContextDraftBadge(itemKey+"-badge", sourceLabel)
 
-					titleCol := ui.Column().Key(itemKey + "-meta").
-						Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space0}).
+					titleCol := ui.Column().Key(itemKey+"-meta").
+						Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 						Children(func() {
 							ui.Text(a.Name).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"))
 							if stats != "" {
 								statsColor := ThemeSecondaryText()
 								if a.Err != "" {
 									statsColor = ThemeDanger()
 								}
 								ui.Text(stats).
-									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: statsColor, MaxLines: 1})
+									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(statsColor), style.MaxLines(1))
 							}
 						})
 					_ = titleCol
@@ -689,19 +688,16 @@ func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftStat
 			}
 
 			motionUnfoldBody(itemKey+"-preview-unfold", expanded && hasPreview, func() {
-				ui.Column().Key(itemKey + "-preview-wrap").Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
+				ui.Column().Key(itemKey+"-preview-wrap").Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
 					if truncated {
 						ui.Text(locale.T("cmpDraftTooLargeReadOnly")).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+							Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 					}
-					ui.ScrollView().Key(itemKey + "-preview-scroll").
-						Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(
-							composerContextDraftPreviewMaxHeight), Padding: style.Pad(
-
-							Space2), Radius: RadiusSM, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).
+					ui.ScrollView().Key(itemKey+"-preview-scroll").
+						Style(style.Width(style.Fill), style.MaxHeight(composerContextDraftPreviewMaxHeight), style.Padding(Space2), style.Radius(RadiusSM), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder())).
 						Children(func() {
 							ui.Text(snippetPreview(a.PreviewText)).
-								Style(ui.Style{Width: style.Fill, FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()}).
+								Style(style.Width(style.Fill), style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText())).
 								Selectable()
 						})
 				})
@@ -709,7 +705,7 @@ func renderContextDraftAttachmentItem(s *chatState, st *composerContextDraftStat
 			if !expanded && hasPreview {
 				if summary := snippetTitle(a.PreviewText); summary != "" {
 					ui.Text(summary).
-						Style(ui.Style{Width: style.Fill, FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…"})
+						Style(style.Width(style.Fill), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"))
 				}
 			}
 		})
@@ -725,21 +721,19 @@ func renderContextDraftSnippetItem(s *chatState, st *composerContextDraftState, 
 	itemKey := "composer-context-draft-snippet-" + strconv.Itoa(sn.ID)
 
 	ui.Column().Key(itemKey).
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			Space3), Gap: Space2, Radius: RadiusMD, Background: ThemeSurfaceRaised(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).
+		Style(style.Width(style.Fill), style.Padding(Space3), style.Gap(Space2), style.Radius(RadiusMD), style.Background(ThemeSurfaceRaised()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder())).
 		Children(func() {
-			ui.Row().Key(itemKey + "-header").
-				Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
+			ui.Row().Key(itemKey+"-header").
+				Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
 				Children(func() {
 					renderContextDraftBadge(itemKey+"-badge", locale.T("cmpDraftSnippetBadge"))
-					ui.Column().Key(itemKey + "-meta").
-						Style(ui.Style{Grow: 1, MinWidth: style.Px(
-							0), Gap: Space0}).
+					ui.Column().Key(itemKey+"-meta").
+						Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 						Children(func() {
 							ui.Text(title).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"))
 							ui.Text(formatContextTextStats(sn.Text)).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 						})
 					toggleText := locale.T("cmpExpand")
 					if expanded {
@@ -852,14 +846,11 @@ func renderContextDraftSnippetItem(s *chatState, st *composerContextDraftState, 
 			}
 
 			motionUnfoldBody(itemKey+"-preview-unfold", expanded, func() {
-				ui.ScrollView().Key(itemKey + "-preview-scroll").
-					Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(
-						composerContextDraftPreviewMaxHeight), Padding: style.Pad(
-
-						Space2), Radius: RadiusSM, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).
+				ui.ScrollView().Key(itemKey+"-preview-scroll").
+					Style(style.Width(style.Fill), style.MaxHeight(composerContextDraftPreviewMaxHeight), style.Padding(Space2), style.Radius(RadiusSM), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder())).
 					Children(func() {
 						ui.Text(snippetPreview(sn.Text)).
-							Style(ui.Style{Width: style.Fill, FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()}).
+							Style(style.Width(style.Fill), style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText())).
 							Selectable()
 					})
 			})
@@ -874,7 +865,7 @@ func renderContextDraftEditor(s *chatState, st *composerContextDraftState, key, 
 		st.mu.Unlock()
 	})
 	ui.Column().Key(key).
-		Style(ui.Style{Width: style.Fill, Gap: Space2}).
+		Style(style.Width(style.Fill), style.Gap(Space2)).
 		Children(func() {
 			area := ui.TextAreaBase(draft).
 				OnTextKey(func(k ui.TextKey) bool {
@@ -887,25 +878,25 @@ func renderContextDraftEditor(s *chatState, st *composerContextDraftState, key, 
 			area.Key(key + "-textarea").
 				Label(label).
 				AutoFocus().
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					font := uiFont(TypeFootnote)
 					pad := 2 * Space2
-					return ui.Style{
-						Width:       style.Fill,
-						FontSize:    font,
-						LineHeight:  textAreaLineHeight,
-						MinHeight:   style.Px(5*font*textAreaLineHeight + pad),
-						MaxHeight:   style.Px(12*font*textAreaLineHeight + pad),
-						TextColor:   ThemePrimaryText(),
-						Background:  ThemeSurface(),
-						BorderWidth: Hairline,
-						BorderColor: ThemeBorder(),
-						Radius:      RadiusSM,
-						Padding:     style.Pad(Space2, Space3),
-					}
-				})
-			ui.Row().Key(key + "-actions").
-				Style(ui.Style{Width: style.Fill, Gap: Space2, Justify: style.End}).
+					return style.Of(
+						style.Width(style.Fill),
+						style.FontSize(font),
+						style.LineHeight(textAreaLineHeight),
+						style.MinHeight(5*font*textAreaLineHeight+pad),
+						style.MaxHeight(12*font*textAreaLineHeight+pad),
+						style.TextColor(ThemePrimaryText()),
+						style.Background(ThemeSurface()),
+						style.BorderWidth(Hairline),
+						style.BorderColor(ThemeBorder()),
+						style.Radius(RadiusSM),
+						style.Padding(Space2, Space3),
+					)
+				}))
+			ui.Row().Key(key+"-actions").
+				Style(style.Width(style.Fill), style.Gap(Space2), style.Justify(style.End)).
 				Children(func() {
 					Button(ButtonOpts{
 						Key:     key + "-cancel",

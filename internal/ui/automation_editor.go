@@ -222,7 +222,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 
 	// 标题与操作栏
 	ui.Row().Key("automation-detail-header").
-		Style(ui.Style{Width: style.Fill, Wrap: true, Align: style.Center}).
+		Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center)).
 		Children(func() {
 			ui.Dynamic(func() {
 				title := nameSig.Get()
@@ -230,7 +230,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 					title = locale.T("swmAutoNew")
 				}
 				ui.Text(title).
-					Style(ui.Style{FontSize: uiFont(TypePageTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1})
+					Style(style.FontSize(uiFont(TypePageTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1))
 			})
 		})
 	ui.Show(func() bool {
@@ -240,7 +240,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 		automationMu.Unlock()
 		return cr
 	}, func() {
-		ui.Row().Key("automation-confirm-run").Style(ui.Style{Gap: Space2, Wrap: true}).Children(func() {
+		ui.Row().Key("automation-confirm-run").Style(style.Gap(Space2), style.Wrap(true)).Children(func() {
 			Button(ButtonOpts{Text: locale.T("swmAutoSaveAndRun"), Label: "automation-save-run", Disabled: isSaving, OnClick: func() { as.confirmRun = false; as.runAfterSave = true; s.saveAutomation() }, Variant: ButtonPrimary})
 			Button(ButtonOpts{Text: locale.T("swmAutoRunSavedConfig"), Label: "automation-saved-run", Disabled: isSaving, OnClick: func() {
 				as.confirmRun = false
@@ -258,8 +258,8 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 		automationMu.Unlock()
 		return cf
 	}, func() {
-		ui.Row().Key("automation-conflict-banner").Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
-			ui.Text(locale.T("swmAutoConflictModified")).Style(ui.Style{TextColor: ThemeWarning(), Grow: 1})
+		ui.Row().Key("automation-conflict-banner").Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).Children(func() {
+			ui.Text(locale.T("swmAutoConflictModified")).Style(style.TextColor(ThemeWarning()), style.Grow(1))
 			Button(ButtonOpts{Text: locale.T("swmRefresh"), Label: "automation-conflict-refresh", Variant: ButtonPrimary, OnClick: func() {
 				automationMu.Lock()
 				as.conflict = false
@@ -282,51 +282,50 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 		}
 		if curErr != "" {
 			ui.Row().Key("automation-form-err-banner").
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-					Space2, Space3), Radius: RadiusSM, Background: ThemeDanger().Alpha(0.12), Gap: Space2, Align: style.Center}).
+				Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusSM), style.Background(ThemeDanger().Alpha(0.12)), style.Gap(Space2), style.Align(style.Center)).
 				Children(func() {
 					ui.Icon(IconOctagonAlert()).
-						Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
+						Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger()))
 					ui.Text(curErr).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				})
 		}
 	})
 
 	// 滚动表单主体与运行记录
 	ui.ScrollView().Key("automation-form-scroll").
-		Style(ui.Style{Grow: 1, Width: style.Fill}).
+		Style(style.Grow(1), style.Width(style.Fill)).
 		Children(func() {
 			ui.Column().Key("automation-form-fields").
-				Style(ui.Style{Width: style.Fill, Gap: Space4}).
+				Style(style.Width(style.Fill), style.Gap(Space4)).
 				Children(func() {
 					// 名称输入
 					ui.Column().Key("form-name-group").
-						Style(ui.Style{Width: style.Fill, Gap: Space1}).
+						Style(style.Width(style.Fill), style.Gap(Space1)).
 						Children(func() {
 							ui.Text(locale.T("swmAutoFieldName")).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSecondaryText()})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()))
 							nameEl = ui.TextInput(nameSig)
 							nameEl.Key("automation-name-input").
 								Label("automation-name-input").
-								Style(ui.Style{Width: style.Fill}).AutoFocus()
+								Style(style.Width(style.Fill)).AutoFocus()
 						})
 
 					// Prompt 多行输入
 					ui.Column().Key("form-prompt-group").
-						Style(ui.Style{Width: style.Fill, Gap: Space1}).
+						Style(style.Width(style.Fill), style.Gap(Space1)).
 						Children(func() {
 							ui.Text(locale.T("swmAutoFieldTask")).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSecondaryText()})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()))
 							promptArea = ui.TextArea(promptSig)
 							promptArea.Key("automation-prompt-input").
 								Label("automation-prompt-input").
-								Style(ui.Style{Height: style.Px(automationPromptMinHeight), Width: style.Fill})
+								Style(style.Height(automationPromptMinHeight), style.Width(style.Fill))
 						})
 
-					ui.Text(locale.T("swmAutoSectionSchedule")).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
+					ui.Text(locale.T("swmAutoSectionSchedule")).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
 					renderAutomationScheduleFields(s, as)
-					ui.Text(locale.T("swmAutoSectionExecution")).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
+					ui.Text(locale.T("swmAutoSectionExecution")).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
 
 					// 模型与权限：只在每次运行新建会话时生效，心跳模式沿用原会话设置
 					catalog := modelPickerCatalogFor(s)
@@ -339,14 +338,14 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 						return hb
 					}
 					ui.Row().Key("form-run-settings-row").
-						Style(ui.Style{Width: style.Fill, Wrap: true, Align: style.Center, Gap: Space5}).
+						Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(Space5)).
 						Children(func() {
 							// 模型：复用公共模型选择组件，未选时显示「跟随默认」
 							ui.Row().Key("form-model-row").
-								Style(ui.Style{Gap: Space2, Align: style.Center}).
+								Style(style.Gap(Space2), style.Align(style.Center)).
 								Children(func() {
 									ui.Text(locale.T("swmAutoFieldModel")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 									ui.Dynamic(func() {
 										kanbanStateSignal(s).Get()
 										automationMu.Lock()
@@ -407,74 +406,74 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 
 							// 权限：空值表示跟随默认
 							ui.Row().Key("form-runtime-mode-row").
-								Style(ui.Style{Gap: Space2, Align: style.Center}).
+								Style(style.Gap(Space2), style.Align(style.Center)).
 								Children(func() {
 									ui.Text(locale.T("swmAutoFieldPermission")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 									labels := make([]string, 0, len(automationRuntimeModeOptions))
 									for _, opt := range automationRuntimeModeOptions {
 										labels = append(labels, locale.T(opt.LabelKey))
 									}
 									ui.Select(modeSig, labels).Key("automation-runtime-mode-select").
 										Label(locale.T("swmAutoPermModeA11y")).
-										Style(ui.Style{MinWidth: 150}).
+										Style(style.MinWidth(150)).
 										Disabled(isHeartbeat)
 								})
 						})
 
-					ui.Text(locale.T("swmAutoSectionLimits")).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
-					ui.Column().Key("form-stop-when-group").Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
-						ui.Text(locale.T("swmAutoStopWhenField")).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSecondaryText()})
+					ui.Text(locale.T("swmAutoSectionLimits")).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
+					ui.Column().Key("form-stop-when-group").Style(style.Width(style.Fill), style.Gap(Space1)).Children(func() {
+						ui.Text(locale.T("swmAutoStopWhenField")).Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()))
 						stopWhenEl = ui.TextInput(stopWhenSig)
-						stopWhenEl.Key("automation-stop-when-input").Label("automation-stop-when-input").Style(ui.Style{Width: style.Fill})
+						stopWhenEl.Key("automation-stop-when-input").Label("automation-stop-when-input").Style(style.Width(style.Fill))
 					})
 					ui.Row().Key("form-limits-row").
-						Style(ui.Style{Width: style.Fill, Wrap: true, Align: style.Center, Gap: Space5}).
+						Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(Space5)).
 						Children(func() {
 							// 最多连续失败次数：1–10 步进器
 							ui.Row().Key("form-max-failures-row").
-								Style(ui.Style{Gap: Space2, Align: style.Center}).
+								Style(style.Gap(Space2), style.Align(style.Center)).
 								Children(func() {
 									ui.Text(locale.T("swmAutoMaxConsecutiveFailures")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 									ui.Stepper(maxFailuresSig, 1, 10, 1).Key("automation-max-failures-stepper").
 										Label(locale.T("swmAutoMaxConsecutiveFailuresA11y"))
 									ui.Dynamic(func() {
 										ui.Text(strconv.Itoa(int(maxFailuresSig.Get()))).
-											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
+											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
 									})
 								})
 
 							// 最大运行次数
 							ui.Row().Key("form-max-runs-row").
-								Style(ui.Style{Gap: Space2, Align: style.Center}).
+								Style(style.Gap(Space2), style.Align(style.Center)).
 								Children(func() {
 									ui.Text(locale.T("swmAutoMaxRunsField")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 									maxRunsEl = ui.TextInput(maxRunsSig)
 									maxRunsEl.Key("automation-max-runs-input").
-										Style(ui.Style{Width: 110}).
+										Style(style.Width(110)).
 										Label("automation-max-runs-input")
 								})
 						})
 
 					// 错过触发时补跑
 					ui.Row().Key("form-catch-up-row").
-						Style(ui.Style{Gap: Space2, Align: style.Center}).
+						Style(style.Gap(Space2), style.Align(style.Center)).
 						Children(func() {
 							ui.Switch(catchUpSig, locale.T("swmAutoCatchUpOnce")).Key("automation-catch-up-check")
 							ui.Text(locale.T("swmAutoCatchUpOnce")).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 						})
 					if isNew {
-						ui.Row().Key("automation-create-mode-row").Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
-							ui.Select(choiceSig, []string{createEnable, createPaused}).Key("automation-create-mode").Label(locale.T("swmAutoCreateStatusA11y")).Style(ui.Style{MinWidth: 140})
+						ui.Row().Key("automation-create-mode-row").Style(style.Gap(Space2), style.Align(style.Center)).Children(func() {
+							ui.Select(choiceSig, []string{createEnable, createPaused}).Key("automation-create-mode").Label(locale.T("swmAutoCreateStatusA11y")).Style(style.MinWidth(140))
 						})
 					}
 
 				})
 		})
-	ui.Row().Key("automation-editor-footer").Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
+	ui.Row().Key("automation-editor-footer").Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).Children(func() {
 		if !isNew {
 			Button(ButtonOpts{
 				Text: locale.T("swmAutoRunNow"),
@@ -490,7 +489,7 @@ func renderAutomationEditor(s *chatState, as *automationState, isNew bool, selec
 				Variant: ButtonSecondary,
 			})
 		}
-		ui.Box().Key("automation-editor-footer-spacer").Style(ui.Style{Grow: 1})
+		ui.Box().Key("automation-editor-footer-spacer").Style(style.Grow(1))
 		Button(ButtonOpts{Text: locale.T("commonCancel"), Label: locale.T("swmAutoCancelEditA11y"), OnClick: func() {
 			automationMu.Lock()
 			if as.dirty() {

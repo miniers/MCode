@@ -38,13 +38,13 @@ var (
 	elevDialogShadows  = buildElevationShadows(ElevDialog)
 )
 
-func buildElevationShadows(e Elevation) *s.Shadows {
+func buildElevationShadows(e Elevation) *[]s.BoxShadow {
 	if e == ElevNone {
 		return nil
 	}
-	sh := make(s.Shadows, len(e))
+	sh := make([]s.BoxShadow, len(e))
 	for i, layer := range e {
-		sh[i] = s.Shadow{
+		sh[i] = s.BoxShadow{
 			Y:     layer.Y,
 			Blur:  layer.Blur,
 			Color: s.LightDark(s.RGBA(0, 0, 0, elevationAlpha(layer.Alpha, i, false)), s.RGBA(0, 0, 0, elevationAlpha(layer.Alpha, i, true))),
@@ -53,8 +53,8 @@ func buildElevationShadows(e Elevation) *s.Shadows {
 	return &sh
 }
 
-// elevationShadows 返回与层级对应的阴影列表，供 ui.Style{Shadows: ...} 直接使用。
-func elevationShadows(e Elevation) *s.Shadows {
+// elevationShadows 返回与层级对应的阴影列表，供 s.Shadow(...) 或 elevationShadowAttr(...) 使用。
+func elevationShadows(e Elevation) *[]s.BoxShadow {
 	switch e {
 	case ElevNone:
 		return nil
@@ -67,10 +67,18 @@ func elevationShadows(e Elevation) *s.Shadows {
 	}
 }
 
-func applyElevation(el ui.Element, e Elevation) ui.Element {
+func elevationShadowAttr(e Elevation) s.Attr {
 	shadows := elevationShadows(e)
-	if shadows == nil {
+	if shadows == nil || len(*shadows) == 0 {
+		return s.Attr{}
+	}
+	return s.Shadow((*shadows)[0], (*shadows)[1:]...)
+}
+
+func applyElevation(el ui.Element, e Elevation) ui.Element {
+	attr := elevationShadowAttr(e)
+	if attr == (s.Attr{}) {
 		return el
 	}
-	return el.Style(ui.Style{Shadows: shadows})
+	return el.Style(attr)
 }

@@ -550,7 +550,7 @@ func renderExtensionsScopeSelect(st *SettingsState, key, currentFilter string, l
 	sig := ui.NewSignal(current)
 	ui.Select(sig, labels).Key(key).
 		Label(locale.T("setExtFilterByScope")).
-		Style(ui.Style{Width: style.Px(extensionsScopeSelectWidth), MinWidth: style.Px(96), MaxWidth: style.Px(extensionsScopeSelectWidth)})
+		Style(style.Width(extensionsScopeSelectWidth), style.MinWidth(96), style.MaxWidth(extensionsScopeSelectWidth))
 	mounted := false
 	ui.Watch(sig.Get, func(cur, _ string) {
 		if !mounted {
@@ -615,15 +615,15 @@ func renderHighlightableSectionCard(key, label string, highlightActive bool, seq
 		}
 	}
 	ui.Column().Key(key).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			borderColor := ThemeHairline()
 			if progress != nil {
 				if p := progress.Get(); p > 0 {
 					borderColor = borderColor.Mix(ThemeAccent(), p)
 				}
 			}
-			return ui.Style{Width: style.Fill, Radius: RadiusLG, Background: ThemeSurfaceCard(), BorderWidth: Hairline, BorderColor: borderColor}
-		}).
+			return style.Of(style.Width(style.Fill), style.Radius(RadiusLG), style.Background(ThemeSurfaceCard()), style.BorderWidth(Hairline), style.BorderColor(borderColor))
+		})).
 		Label(locale.T("setCoreSectionCard", "key", label)).
 		Children(func() {
 			if body != nil {
@@ -678,10 +678,10 @@ func (s *SettingsState) setAgentConfWriteErr(msg string) {
 // renderBadge 渲染小号圆角浅底标签
 func renderBadge(key string, text string) {
 	ui.Box().Key(key).
-		Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeOverlay(0.08)}).
+		Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeOverlay(0.08))).
 		Children(func() {
 			ui.Text(text).
-				Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+				Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 		})
 }
 
@@ -689,7 +689,7 @@ func renderBadge(key string, text string) {
 func renderGlobalShortcutControl(st *SettingsState) {
 	st.bindUI(ui.Current())
 	ui.Row().Key("global-shortcut-control").
-		Style(ui.Style{Gap: Space4, Align: style.Center}).
+		Style(style.Gap(Space4), style.Align(style.Center)).
 		Children(func() {
 			toggle(val(func(cfg *config.Config) *bool { return &cfg.Shortcuts.GlobalShortcutEnabled }, false)).
 				render(st, setting{ID: "sw-global-shortcut", Title: locale.T("setExtGlobalShortcut")})
@@ -796,14 +796,14 @@ func renderShortcutResetAll(st *SettingsState) {
 	pressed := motionPressScale(true)
 	resetAll := ui.ButtonBase().Key("btn-reset-all-shortcuts").
 		Label(resetAllLabel).
-		Style(func() ui.Style {
-			return ui.Style{
-				Radius: RadiusSM, Padding: style.Pad(settingsPillPadX, Space4),
-				Background: ThemeHover(), Cursor: style.CursorPointer,
-				Hover:   &ui.Style{Background: ThemeOverlay(0.15)},
-				Pressed: &pressed,
-			}.With(motionPressScale(false))
-		})
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(
+				style.Radius(RadiusSM), style.Padding(settingsPillPadX, Space4),
+				style.Background(ThemeHover()), style.Cursor(style.CursorPointer),
+				style.Hover(style.Background(ThemeOverlay(0.15))),
+				style.Pressed(pressed), motionPressScale(false),
+			)
+		}))
 	focusRing(resetAll)
 	resetAll.OnClick(func() {
 		st.mu.Lock()
@@ -813,7 +813,7 @@ func renderShortcutResetAll(st *SettingsState) {
 	})
 	resetAll.Children(func() {
 		ui.Text(resetAllLabel).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()})
+			Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
 	})
 }
 
@@ -826,10 +826,10 @@ func renderShortcutTable(st *SettingsState, hint string) {
 
 	if hint != "" {
 		ui.Row().Key("shortcuts-toolbar").
-			Style(ui.Style{Justify: style.SpaceBetween, Align: style.Center, Margin: style.Pad(Space4, 0, Space1, 0)}).
+			Style(style.Justify(style.SpaceBetween), style.Align(style.Center), style.Margin(Space4, 0, Space1, 0)).
 			Children(func() {
 				ui.Text(hint).
-					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Grow: 1})
+					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.Grow(1))
 			})
 	}
 
@@ -875,11 +875,11 @@ func renderShortcutTable(st *SettingsState, hint string) {
 
 // renderShortcutKeysBadge 渲染快捷键键位小标签。
 func renderShortcutKeysBadge(sc appShortcut) {
-	ui.Box().Key("badge-shortcut-" + sc.id).
-		Style(ui.Style{Padding: style.Pad(settingsBadgePadY, Space3), Radius: RadiusSM, Background: ThemeHover()}).
+	ui.Box().Key("badge-shortcut-"+sc.id).
+		Style(style.Padding(settingsBadgePadY, Space3), style.Radius(RadiusSM), style.Background(ThemeHover())).
 		Children(func() {
 			ui.Text(sc.keys).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()})
+				Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
 		})
 }
 
@@ -900,11 +900,11 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 		sig.Set(v)
 	})
 
-	ui.Column().Key("ctl-shortcut-" + sc.id).
-		Style(ui.Style{Gap: Space1, Align: style.End}).
+	ui.Column().Key("ctl-shortcut-"+sc.id).
+		Style(style.Gap(Space1), style.Align(style.End)).
 		Children(func() {
-			ui.Row().Key("ctl-shortcut-row-" + sc.id).
-				Style(ui.Style{Gap: Space3, Align: style.Center}).
+			ui.Row().Key("ctl-shortcut-row-"+sc.id).
+				Style(style.Gap(Space3), style.Align(style.Center)).
 				Children(func() {
 					TextField(TextFieldProps{
 						Key:         "input-shortcut-" + sc.id,
@@ -940,21 +940,21 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 						pressed := motionPressScale(true)
 						reset := ui.ButtonBase().Key("btn-reset-shortcut-" + sc.id).
 							Label(locale.T("setExtResetItem", "title", sc.title)).
-							Style(func() ui.Style {
-								return ui.Style{
-									Radius: RadiusSM, Padding: style.Pad(settingsBadgePadY, settingsCompactPadX),
-									Background: ThemeOverlay(0.06), Cursor: style.CursorPointer,
-									Hover:   &ui.Style{Background: ThemeHover()},
-									Pressed: &pressed,
-								}.With(motionPressScale(false))
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(
+									style.Radius(RadiusSM), style.Padding(settingsBadgePadY, settingsCompactPadX),
+									style.Background(ThemeOverlay(0.06)), style.Cursor(style.CursorPointer),
+									style.Hover(style.Background(ThemeHover())),
+									style.Pressed(pressed), motionPressScale(false),
+								)
+							}))
 						focusRing(reset)
 						reset.OnClick(func() {
 							st.applyShortcutOverride(sc.id, "")
 						})
 						reset.Children(func() {
 							ui.Text(locale.T("setExtReset")).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 						})
 					})
 				})
@@ -963,13 +963,13 @@ func renderShortcutOverrideControl(st *SettingsState, sc appShortcut, conflicts 
 				st.domainSignal(settingsDomainSave).Get()
 				if msg := shortcutOverrideError(sig.Get()); msg != "" {
 					ui.Text(msg).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
+						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
 				} else if curConflicts := shortcutConflicts(effectiveShortcutBindings())[sc.id]; len(curConflicts) > 0 {
 					ui.Text(shortcutConflictMessage(curConflicts)).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeWarning()})
+						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeWarning()))
 				} else if len(conflicts) > 0 && strings.TrimSpace(sig.Get()) == initVal {
 					ui.Text(shortcutConflictMessage(conflicts)).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeWarning()})
+						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeWarning()))
 				}
 			})
 		})

@@ -48,7 +48,7 @@ func TestComposerWidths(t *testing.T) {
 			s.messages = []Message{{ID: "m1", Role: "user", Text: "你好"}}
 		}
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderComposer(s) })
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderComposer(s) })
 		}, 1200, 700)
 		rect, ok := tt.Find("消息输入框")
 		if !ok || rect.W != composerDockMaxWidth {

@@ -62,7 +62,7 @@ func BenchmarkInlineToolDiffFrame10msgs(b *testing.B) {
 	s := newChatState(NewFakeClient())
 	msgs := benchInlineToolDiffMessages(10, 2000)
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			for _, m := range msgs {
 				renderInlineToolDiff(s, m)
 			}

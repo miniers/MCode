@@ -434,10 +434,10 @@ func renderTasksAttentionView(s *chatState, ks *kanbanState, p kanbanModalBodyPr
 		return buildTaskCenterAttentionItems(s, p.board, p.scopeID, p.searchText)
 	}, slices.Equal)
 	hasItems := func() bool { return len(items.Get()) > 0 }
-	ui.Column().Key("tasks-attention-root").Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0)}).Children(func() {
+	ui.Column().Key("tasks-attention-root").Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
 		ui.Show(hasItems, func() {
-			ui.ScrollView().Key("tasks-attention-scroll").Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0)}).Children(func() {
-				ui.Column().Key("tasks-attention-list").Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
+			ui.ScrollView().Key("tasks-attention-scroll").Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+				ui.Column().Key("tasks-attention-list").Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
 					ui.For(items, func(item taskCenterAttentionItem) string { return item.Key }, func(item taskCenterAttentionItem) {
 						renderTasksAttentionItemRow(s, ks, p.board, item)
 					})
@@ -448,7 +448,7 @@ func renderTasksAttentionView(s *chatState, ks *kanbanState, p kanbanModalBodyPr
 				Key:     "tasks-attention-empty",
 				Title:   locale.T("sideTasksAttentionEmpty"),
 				Compact: true,
-			}).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center})
+			}).Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center))
 		})
 	})
 }
@@ -465,57 +465,56 @@ func renderTasksAttentionItemRow(s *chatState, ks *kanbanState, board KanbanBoar
 			(item.Kind == "goal" && ks.goalDetailOpen && ks.goalID == item.EntityID)
 	}
 	row := ui.Row().Key("tasks-attention-item-" + item.Key).
-		Style(func() ui.Style {
-			st := ui.Style{
-				Width: style.Fill, Padding: style.Pad(Space2, Space3), Radius: RadiusMD,
-				BorderWidth: Hairline, BorderColor: ThemeBorder(), Gap: Space3, Align: style.Center,
-			}.With(motionListItem())
+		Style(style.Dynamic(func() style.Attr {
+			st := style.Of(
+				style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusMD),
+				style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Gap(Space3), style.Align(style.Center), motionListItem(),
+			)
 			if selected() {
-				st.Background = ThemeSelected()
+				st = style.Of(st, style.Background(ThemeSelected()))
 			} else {
-				st.Background = ThemeSurface()
-				st.Hover = &ui.Style{Background: ThemeHover()}
+				st = style.Of(st, style.Background(ThemeSurface()), style.Hover(style.Background(ThemeHover())))
 			}
 			return st
-		})
+		}))
 
 	row.Children(func() {
-		btn := ui.ButtonBase().Key("tasks-attention-select-" + item.Key).
+		btn := ui.ButtonBase().Key("tasks-attention-select-"+item.Key).
 			Label(item.Title).
-			Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).
+			Style(style.Grow(1), style.MinWidth(0)).
 			OnClick(func() {
 				activateTasksAttentionItem(s, ks, board, item)
 			})
 		focusRing(btn)
 		btn.Children(func() {
-			ui.Column().Key("tasks-attention-body-" + item.Key).Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Gap: Space1}).Children(func() {
-				ui.Row().Key("tasks-attention-top-" + item.Key).Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Align: style.Center, Gap: Space2}).Children(func() {
+			ui.Column().Key("tasks-attention-body-"+item.Key).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(Space1)).Children(func() {
+				ui.Row().Key("tasks-attention-top-"+item.Key).Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(Space2)).Children(func() {
 					if item.FromSteward {
 						renderStewardOriginBadge("tasks-attention-steward-" + item.Key)
 					}
 					if item.SourceLabel != "" {
-						Badge("tasks-attention-source-"+item.Key, item.SourceLabel, ToneNeutral).Style(ui.Style{NoShrink: true})
+						Badge("tasks-attention-source-"+item.Key, item.SourceLabel, ToneNeutral).Style(style.NoShrink(true))
 					}
 					if item.StatusLabel != "" {
 						renderSemanticStatusBadge("tasks-attention-status-"+item.Key, item.StatusLabel, item.StatusSemantic)
 					}
 					ui.Text(item.Title).
-						Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)}
-						}).Tooltip(item.Title)
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+						})).Tooltip(item.Title)
 
 					if item.ProjectName != "" {
 						ui.Text(item.ProjectName).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
+							}))
 					}
 				})
 				if item.Subtitle != "" {
 					ui.Text(item.Subtitle).
-						Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", Width: style.Fill}
-						})
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.Width(style.Fill))
+						}))
 				}
 			})
 		})
@@ -531,7 +530,7 @@ func renderTasksAttentionItemRow(s *chatState, ks *kanbanState, board KanbanBoar
 				OnClick: func() {
 					s.resolveAttentionItem(evID)
 				},
-			}).Style(ui.Style{NoShrink: true})
+			}).Style(style.NoShrink(true))
 		}
 	})
 }
@@ -540,10 +539,9 @@ func renderSemanticStatusBadge(key, text string, status semanticStatus) {
 	color := semanticStatusColor(status)
 	ui.Row().Key(key).
 		Label(text).
-		Style(ui.Style{NoShrink: true, Padding: style.Pad(
-			Space0, Space2), Radius: RadiusXS, Background: color.Alpha(0.12)}).
+		Style(style.NoShrink(true), style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(color.Alpha(0.12))).
 		Children(func() {
-			ui.Text(text).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: color, MaxLines: 1})
+			ui.Text(text).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(color), style.MaxLines(1))
 		})
 }
 
@@ -698,7 +696,7 @@ func renderStewardDecisionDetailContent(s *chatState, ks *kanbanState) {
 
 		return decisionView{decision, found, decisionErr, projectName}
 	}, func(a, b decisionView) bool { return reflect.DeepEqual(a, b) })
-	ui.Column().Key("kanban-decision-detail").Label("kanban-decision-detail").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0)}).Children(func() {
+	ui.Column().Key("kanban-decision-detail").Label("kanban-decision-detail").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0)).Children(func() {
 		type headerView struct{ threadID, projectName string }
 		header := ui.NewMemo(func() headerView {
 			v := view.Get()
@@ -734,32 +732,32 @@ func renderStewardDecisionDetailContent(s *chatState, ks *kanbanState) {
 
 		})
 		ui.Show(func() bool { return !view.Get().found }, func() {
-			ui.Column().Key("kanban-decision-detail-empty-wrap").Style(ui.Style{Grow: 1, Width: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(Space5)}).Children(func() {
+			ui.Column().Key("kanban-decision-detail-empty-wrap").Style(style.Grow(1), style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(Space5)).Children(func() {
 				renderTaskDetailDrawerEmpty("kanban-decision-detail-empty", locale.T("sideTasksDecisionHandled"))
 			})
 		})
 		ui.Show(func() bool { return view.Get().found }, func() {
-			ui.ScrollView().Key("kanban-decision-detail-scroll").Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0)}).Children(func() {
+			ui.ScrollView().Key("kanban-decision-detail-scroll").Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
 				decisionMemo := ui.NewMemoFunc(func() StewardDecisionItem { return view.Get().decision }, func(a, b StewardDecisionItem) bool {
 					return reflect.DeepEqual(a, b)
 				})
 				ui.For(func() []StewardDecisionItem { return []StewardDecisionItem{decisionMemo.Get()} }, func(d StewardDecisionItem) string { return d.ID }, func(decision StewardDecisionItem) {
-					ui.Column().Key("kanban-decision-detail-body").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space4}).Children(func() {
+					ui.Column().Key("kanban-decision-detail-body").Style(style.Width(style.Fill), style.Padding(Space4, Space5), style.Gap(Space4)).Children(func() {
 						ui.Text(decision.Question).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Width: style.Fill}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Width(style.Fill))
+							}))
 
 						if strings.TrimSpace(decision.Context) != "" {
 							ui.Column().Key("kanban-decision-detail-context").
-								Style(func() ui.Style {
-									return ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space4), Radius: RadiusMD, Background: ThemeHover()}
-								}).
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(ThemeHover()))
+								})).
 								Children(func() {
 									ui.Text(decision.Context).
-										Style(func() ui.Style {
-											return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Width: style.Fill}
-										})
+										Style(style.Dynamic(func() style.Attr {
+											return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Width(style.Fill))
+										}))
 								})
 						}
 
@@ -772,42 +770,42 @@ func renderStewardDecisionDetailContent(s *chatState, ks *kanbanState) {
 						}
 						ui.Show(func() bool { return errorText() != "" }, func() {
 							ui.Text(errorText).
-								Style(func() ui.Style {
-									return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Width: style.Fill}
-								})
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Width(style.Fill))
+								}))
 						})
 
-						ui.Column().Key("kanban-decision-detail-options").Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
+						ui.Column().Key("kanban-decision-detail-options").Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
 							for i, opt := range decision.Options {
 								opt := opt
 								recommended := decision.Recommended != "" && opt == decision.Recommended
 								btn := ui.ButtonBase().Key(fmt.Sprintf("kanban-decision-option-%s-%d", decision.ID, i)).
 									Label(opt).
-									Style(func() ui.Style {
+									Style(style.Dynamic(func() style.Attr {
 										bg := ThemeSurface()
 										border := ThemeBorder()
 										if recommended {
 											bg = ThemeAccent().Alpha(0.08)
 											border = ThemeAccent()
 										}
-										return ui.Style{
-											Width: style.Fill, Padding: style.Pad(Space2, Space3), Radius: RadiusSM,
-											BorderWidth: Hairline, BorderColor: border, Background: bg,
-											Hover: &ui.Style{Background: ThemeHover()},
-										}
-									}).
+										return style.Of(
+											style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusSM),
+											style.BorderWidth(Hairline), style.BorderColor(border), style.Background(bg),
+											style.Hover(style.Background(ThemeHover())),
+										)
+									})).
 									OnClick(func() {
 										answerStewardDecisionFromTasksCenter(s, decision.ID, opt)
 									})
 								focusRing(btn)
 								btn.Children(func() {
 									ui.Row().Key(fmt.Sprintf("kanban-decision-option-row-%s-%d", decision.ID, i)).
-										Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
+										Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
 										Children(func() {
 											ui.Text(opt).
-												Style(func() ui.Style {
-													return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)}
-												})
+												Style(style.Dynamic(func() style.Attr {
+													return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0))
+												}))
 											if recommended {
 												renderRecommendedBadge(fmt.Sprintf("kanban-decision-recommended-%s-%d", decision.ID, i))
 											}
@@ -827,9 +825,9 @@ func renderStewardDecisionDetailContent(s *chatState, ks *kanbanState) {
 			return nil
 		}, func(id string) string { return id }, func(threadID string) {
 			ui.Row().Key("kanban-decision-detail-footer").
-				Style(func() ui.Style {
-					return ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space2, Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeBorder()}
-				}).
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(style.Fill), style.Padding(Space4, Space5), style.Gap(Space2), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline, 0, 0, 0))
+				})).
 				Children(func() {
 					Button(ButtonOpts{
 						Key:     "kanban-decision-open-thread",

@@ -108,20 +108,20 @@ func renderQuotaBar(keyPrefix string, props func() quotaBarProps, markerLabel st
 		if slot.kind == quotaBarSegmentMarker {
 			ui.Box().Key(slot.key).
 				Label(markerLabel).
-				Style(func() ui.Style {
-					return ui.Style{Width: s.Px(quotaMarkerWidth), Height: s.Fill, Background: ThemePrimaryText().Alpha(markerAlpha.Get())}
-				})
+				Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.Width(quotaMarkerWidth), s.Height(s.Fill), s.Background(ThemePrimaryText().Alpha(markerAlpha.Get())))
+				}))
 			continue
 		}
-		ui.Box().Key(slot.key).Style(func() ui.Style {
-			st := ui.Style{Width: s.Px(0), Height: s.Fill, Grow: slots.Get()[i].grow}
+		ui.Box().Key(slot.key).Style(s.Dynamic(func() s.Attr {
+			st := s.Of(s.Width(0), s.Height(s.Fill), s.Grow(slots.Get()[i].grow))
 			switch slot.kind {
 			case quotaBarSegmentNormal, quotaBarSegmentOver:
-				st.Background = cur.Get().Fill
+				st = s.Of(st, s.Background(cur.Get().Fill))
 			case quotaBarSegmentGhost, quotaBarSegmentGhostOver:
-				st.Background = cur.Get().Fill.Alpha(0.35)
+				st = s.Of(st, s.Background(cur.Get().Fill.Alpha(0.35)))
 			}
 			return st
-		})
+		}))
 	}
 }

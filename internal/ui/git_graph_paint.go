@@ -47,7 +47,7 @@ func gitGraphWidth(rows []git.GraphRow) float32 {
 
 func renderGitGraphRow(row git.GraphRow, width float32, unpushed bool, background style.Color, connectTop bool) {
 	colors := gitLaneColors()
-	ui.Box().Style(ui.Style{Width: style.Px(width), Height: style.Px(RowHeight), NoShrink: true}).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box().Style(style.Width(width), style.Height(RowHeight), style.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
 		x, y := r.X+gitGraphLaneX(row.Lane), r.Y+r.H/2
 		if connectTop {
 			x0 := r.X + gitGraphLaneX(0)
@@ -91,7 +91,7 @@ func renderGitGraphRow(row git.GraphRow, width float32, unpushed bool, backgroun
 func renderGitTimelineRailNode(width float32, background style.Color, connectDown bool) {
 	colors := gitLaneColors()
 	laneColor := colors[0]
-	ui.Box().Style(ui.Style{Width: style.Px(width), AlignSelf: style.Stretch, NoShrink: true}).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box().Style(style.Width(width), style.AlignSelf(style.Stretch), style.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.H <= 0 {
 			return
 		}
@@ -110,7 +110,7 @@ func renderGitTimelineRailNode(width float32, background style.Color, connectDow
 func renderGitTimelineRailLine(width float32) {
 	colors := gitLaneColors()
 	laneColor := colors[0]
-	ui.Box().Style(ui.Style{Width: style.Px(width), AlignSelf: style.Stretch, NoShrink: true}).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box().Style(style.Width(width), style.AlignSelf(style.Stretch), style.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.H <= 0 {
 			return
 		}

@@ -62,7 +62,7 @@ func setupSwarmTierFlyoutTest(t *testing.T) (*SettingsState, *ui.Tester, *swarmT
 		if capture.viewport != nil {
 			setSwarmTierEditorViewport(st, *capture.viewport)
 		}
-		ui.Column().Style(ui.Style{Width: s.Fill, MaxWidth: s.Px(settingsContentMaxWidth)}).Children(func() { renderSwarmTiersBody(st) })
+		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(settingsContentMaxWidth)).Children(func() { renderSwarmTiersBody(st) })
 	}, 1100, 3000)
 	host.Frame()
 	return st, host, capture, parent
@@ -259,7 +259,7 @@ func TestSwarmTierFlyoutInlineHost(t *testing.T) {
 	var hostCtx *ui.Context
 	tester := ui.NewTester(func() {
 		hostCtx = ui.Current()
-		ui.Box().Style(ui.Style{Width: 10, Height: 10})
+		ui.Box().Style(s.Width(10), s.Height(10))
 	}, 20, 20)
 	tester.Frame()
 	chat := &chatState{}

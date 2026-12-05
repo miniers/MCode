@@ -188,7 +188,7 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 
 		displayPath := formatDisplayPathHome(path)
 		cardMotion := settingsSheetTransition()
-		card := ui.Column().Key("global-instructions-editor-card").Label(locale.T("setExtGlobalInstrEditor")).Style(func() ui.Style {
+		card := ui.Column().Key("global-instructions-editor-card").Label(locale.T("setExtGlobalInstrEditor")).Style(s.Dynamic(func() s.Attr {
 			sz := winSize.Get()
 			w, h := modalResizeSize(
 				modalDragGlobalInstructionsEditor,
@@ -199,20 +199,20 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 				sz.Width,
 				sz.Height,
 			)
-			return ui.Style{
-				Width: s.Px(w), Height: s.Px(h),
-				Radius: RadiusLG, Background: ThemeWindowBg(), BorderWidth: Hairline, BorderColor: ThemeHairline(),
-				Shadows: elevationShadows(ElevDialog), Overflow: s.Clip,
-			}.With(cardMotion)
-		})
+			return s.Of(
+				s.Width(w), s.Height(h),
+				s.Radius(RadiusLG), s.Background(ThemeWindowBg()), s.BorderWidth(Hairline), s.BorderColor(ThemeHairline()), s.Overflow(s.Clip),
+				elevationShadowAttr(ElevDialog), cardMotion,
+			)
+		}))
 
 		card.Children(func() {
 			modalDragHandle(modalDragGlobalInstructionsEditor, ui.Row().Key("global-instructions-editor-head").
-				Style(ui.Style{Padding: s.Pad(Space4, Space5), Align: s.Center, Gap: Space3, NoShrink: true}.With(modalDragHandleStyle))).Children(func() {
+				Style(s.Padding(Space4, Space5), s.Align(s.Center), s.Gap(Space3), s.NoShrink(true), modalDragHandleStyle)).Children(func() {
 				ui.Text("AGENTS.md").
-					Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1}
-					})
+					Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.MaxLines(1))
+					}))
 				ui.Show(func() bool {
 					st.domainSignal(settingsDomainPage).Get()
 					_, _, curEd, base, _, inlineDirty := snapshot()
@@ -249,11 +249,11 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 					Size:    ControlSM,
 					Variant: ButtonGhost,
 					OnClick: func() { requestCloseGlobalInstructionsEditor(st) },
-				}).Style(ui.Style{NoShrink: true, Cursor: s.CursorPointer})
+				}).Style(s.NoShrink(true), s.Cursor(s.CursorPointer))
 			})
 
 			ui.Box().Key("global-instructions-editor-head-rule").
-				Style(func() ui.Style { return ui.Style{Height: s.Px(Hairline), Background: ThemeHairline(), NoShrink: true} })
+				Style(s.Dynamic(func() s.Attr { return s.Of(s.Height(Hairline), s.Background(ThemeHairline()), s.NoShrink(true)) }))
 
 			errMsgFn := func() string {
 				st.domainSignal(settingsDomainPage).Get()
@@ -264,29 +264,29 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 			}
 			ui.Show(func() bool { return errMsgFn() != "" }, func() {
 				ui.Row().Key("global-instructions-editor-error").
-					Style(func() ui.Style {
-						return ui.Style{Width: s.Fill, Padding: s.Pad(Space2, Space5), Background: ThemeDanger().Alpha(0.15), NoShrink: true}
-					}).
+					Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.Width(s.Fill), s.Padding(Space2, Space5), s.Background(ThemeDanger().Alpha(0.15)), s.NoShrink(true))
+					})).
 					Children(func() {
 						ui.Text(errMsgFn).
-							Style(func() ui.Style { return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()} })
+							Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger())) }))
 					})
 			})
 
 			ui.Column().Key("global-instructions-editor-body").
-				Style(func() ui.Style {
-					return ui.Style{Grow: 1, Width: s.Fill, MinWidth: s.Px(0), MinHeight: s.Px(0), Background: ThemeSurfaceCanvas(), Overflow: s.Clip}
-				}).
+				Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Background(ThemeSurfaceCanvas()), s.Overflow(s.Clip))
+				})).
 				Children(func() {
 					editor.View(ed).Key("global-instructions-editor-view").
-						Style(ui.Style{Grow: 1, Width: s.Fill, MinWidth: s.Px(0), MinHeight: s.Px(0)})
+						Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0))
 				})
 
 			ui.Box().Key("global-instructions-editor-foot-rule").
-				Style(func() ui.Style { return ui.Style{Height: s.Px(Hairline), Background: ThemeHairline(), NoShrink: true} })
+				Style(s.Dynamic(func() s.Attr { return s.Of(s.Height(Hairline), s.Background(ThemeHairline()), s.NoShrink(true)) }))
 
 			ui.Row().Key("global-instructions-editor-footer").
-				Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space3, Space5), Align: s.Center, Gap: Space3, NoShrink: true}).
+				Style(s.Width(s.Fill), s.Padding(Space3, Space5), s.Align(s.Center), s.Gap(Space3), s.NoShrink(true)).
 				Children(func() {
 					ui.Spacer()
 					Button(ButtonOpts{

@@ -28,6 +28,11 @@ var (
 // modalDragSwarmDiscard 是「放弃这些改动？」二次确认框的拖拽 key。
 const modalDragSwarmDiscard = "modal-drag-swarm-discard"
 
+const (
+	swarmRunningDotRingSize  float32 = 9
+	swarmCredibilityIconSize float32 = 10
+)
+
 // swarmPanelFilter 表示汇总面板中的成员状态分段筛选。
 type swarmPanelFilter int
 
@@ -1261,7 +1266,7 @@ func renderSwarmHeaderButton(s *chatState) {
 
 	ui.Show(func() bool { return readSnap().selected != "" }, func() {
 		ui.Box().Key("chat-header-swarm-btn-wrap").
-			Style(ui.Style{NoShrink: true}).
+			Style(style.NoShrink(true)).
 			Children(func() {
 				hovered := ui.NewSignal(false)
 				winActive := ui.Current().WindowActive()
@@ -1275,9 +1280,9 @@ func renderSwarmHeaderButton(s *chatState) {
 					}).
 					Tooltip(func() string { return readSnap().tooltip }).
 					OnHover(func(in bool) { hovered.Set(in) }).
-					Style(func() ui.Style {
+					Style(style.Dynamic(func() style.Attr {
 						snap := readSnap()
-						st := ui.Style{Width: style.Px(ControlMD), Height: style.Px(ControlMD), Radius: RadiusPill, Align: style.Center, Justify: style.Center}
+						st := style.Of(style.Width(ControlMD), style.Height(ControlMD), style.Radius(RadiusPill), style.Align(style.Center), style.Justify(style.Center))
 						if !snap.on {
 							colors := buttonColors{
 								accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
@@ -1285,20 +1290,15 @@ func renderSwarmHeaderButton(s *chatState) {
 								overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 							}
 							win := winActive.Get()
-							st.Background = buttonBackground(ButtonGhost, false, win, 0, 0, colors)
-							st.Hover = &ui.Style{Background: buttonBackground(ButtonGhost, false, win, 1, 0, colors)}
-							st.Pressed = &ui.Style{Background: buttonBackground(ButtonGhost, false, win, 1, 1, colors)}
+							st = style.Of(st, style.Background(buttonBackground(ButtonGhost, false, win, 0, 0, colors)))
+							st = style.Of(st, style.Hover(style.Background(buttonBackground(ButtonGhost, false, win, 1, 0, colors))))
+							st = style.Of(st, style.Pressed(style.Background(buttonBackground(ButtonGhost, false, win, 1, 1, colors))))
 						}
 						if !reduceMotion() {
-							st = st.With(motionStyle(buttonMotionStyle))
-							st.Pose = style.Pose{Scale: 1}
-							if st.Pressed == nil {
-								st.Pressed = &ui.Style{}
-							}
-							st.Pressed.Pose = style.Pose{Scale: buttonPressScale}
+							st = style.Of(st, motionStyle(buttonMotionStyle), style.Pose(style.Transform{Scale: 1}), style.Pressed(style.Scale(buttonPressScale)))
 						}
 						return st
-					})
+					}))
 
 				ui.Effect(func() {
 					readSnap()
@@ -1365,13 +1365,13 @@ func renderSwarmHeaderButton(s *chatState) {
 				})
 
 				btn.Children(func() {
-					ui.Icon(IconSwarm()).Style(func() ui.Style {
+					ui.Icon(IconSwarm()).Style(style.Dynamic(func() style.Attr {
 						fg := ThemeSecondaryText()
 						if readSnap().on {
 							fg = ThemePrimaryText()
 						}
-						return ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: fg}
-					})
+						return style.Of(style.Width(IconMD), style.Height(IconMD), style.TextColor(fg))
+					}))
 				})
 
 				ui.Dynamic(func() {
@@ -1392,14 +1392,14 @@ func renderSwarmHeaderButton(s *chatState) {
 					if !snap.isBee && snap.runningCount > 0 {
 						ui.Box().Key("chat-header-swarm-running-dot").
 							Label(locale.T("swmFilterRunning")).
-							Style(func() ui.Style {
-								return ui.Style{Position: style.Absolute, Bottom: 1.5, Right: 1.5, Width: 9, Height: 9, Radius: RadiusPill, Background: ThemeSurfaceMain(), Align: style.Center, Justify: style.Center}
-							}).
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.Position(style.Absolute), style.Bottom(1.5), style.Right(1.5), style.Width(swarmRunningDotRingSize), style.Height(swarmRunningDotRingSize), style.Radius(RadiusPill), style.Background(ThemeSurfaceMain()), style.Align(style.Center), style.Justify(style.Center))
+							})).
 							Children(func() {
 								ui.Box().Key("chat-header-swarm-running-dot-core").
-									Style(func() ui.Style {
-										return ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: ThemeSuccess()}
-									})
+									Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(ThemeSuccess()))
+									}))
 							})
 					}
 				})
@@ -1415,12 +1415,8 @@ func renderSwarmHeaderBadge(key string, count int, bg style.Color) {
 		text = "99+"
 	}
 	fg, bg := swarmHeaderBadgeColors(bg)
-	ui.Row().Key(key).Label(text).Style(ui.Style{Position: style.Absolute, Top: -4, Right: -6, Height: style.Px(
-
-		IconSM), MinWidth: 14, Padding: style.Pad(
-
-		0, Space1), Radius: CapsuleRadius, Align: style.Center, Justify: style.Center, Background: bg}).Children(func() {
-		ui.Text(text).Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: fg, MaxLines: 1})
+	ui.Row().Key(key).Label(text).Style(style.Position(style.Absolute), style.Top(-4), style.Right(-6), style.Height(IconSM), style.MinWidth(14), style.Padding(0, Space1), style.Radius(CapsuleRadius), style.Align(style.Center), style.Justify(style.Center), style.Background(bg)).Children(func() {
+		ui.Text(text).Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(fg), style.MaxLines(1))
 	})
 }
 
@@ -1529,19 +1525,19 @@ func renderSwarmMergeReview(s *chatState, st SwarmState) {
 	adds, dels := changeReviewTotalStats(reviewFiles)
 
 	ui.Column().Key("swarm-review-root").
-		Style(ui.Style{Width: style.Fill, Gap: Space3}).
+		Style(style.Width(style.Fill), style.Gap(Space3)).
 		Children(func() {
 			// 顶部标题栏与关闭按钮；整行兼作浮动面板的拖拽手柄
 			reviewHeader := ui.Row().Key("swarm-review-header").
-				Style(ui.Style{
-					Width: style.Fill, Align: style.Center, Margin: style.Pad(0, 0, Space1, 0),
-					Cursor: style.CursorGrab, Pressed: &ui.Style{Cursor: style.CursorGrabbing},
-				}).
+				Style(
+					style.Width(style.Fill), style.Align(style.Center), style.Margin(0, 0, Space1, 0),
+					style.Cursor(style.CursorGrab), style.Pressed(style.Cursor(style.CursorGrabbing)),
+				).
 				Children(func() {
 					ui.Text(locale.T("swmMergeReviewTitle")).
-						Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText()}
-						})
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+						}))
 
 					ui.Spacer()
 
@@ -1563,19 +1559,19 @@ func renderSwarmMergeReview(s *chatState, st SwarmState) {
 
 			if len(reviewBees) == 0 {
 				ui.Row().Key("swarm-review-no-bees").
-					Style(ui.Style{Padding: style.Pad(Space3, 0)}).
+					Style(style.Padding(Space3, 0)).
 					Children(func() {
 						ui.Text(locale.T("swmNoReviewBees")).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+							}))
 					})
 				return
 			}
 
 			// bee 切换条：窄宽下允许自动换行并收缩长名字
 			ui.Row().Key("swarm-review-tabs").
-				Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Wrap: true, Gap: Space2, Align: style.Center}).
+				Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(Space2), style.Align(style.Center)).
 				Children(func() {
 					for _, h := range reviewBees {
 						beeItem := h
@@ -1589,40 +1585,40 @@ func renderSwarmMergeReview(s *chatState, st SwarmState) {
 						tabBtn := ui.ButtonBase().Key("swarm-review-tab-" + beeItem.ThreadID).
 							Label(displayName).
 							Tooltip(displayName + " · " + tagText).
-							Style(func() ui.Style {
-								st := ui.Style{
-									MinWidth: style.Px(0), MaxWidth: style.Percent(100),
-									Radius: RadiusSM, Padding: style.Pad(Space1, Space3),
-								}
+							Style(style.Dynamic(func() style.Attr {
+								st := style.Of(
+									style.MinWidth(0), style.MaxWidth(style.Percent(100)),
+									style.Radius(RadiusSM), style.Padding(Space1, Space3),
+								)
 								if isSelected {
-									st.Background = ThemeSelected()
+									st = style.Of(st, style.Background(ThemeSelected()))
 								} else {
-									st.Hover = &ui.Style{Background: ThemeHover()}
+									st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 								}
 								if !reduceMotion() {
-									st = st.With(motionStyle(buttonMotionStyle))
-									st.Pose = style.Pose{Scale: 1}
-									st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+									st = style.Of(st, motionStyle(buttonMotionStyle))
+									st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
+									st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
 								}
 								return st
-							})
+							}))
 						focusRing(tabBtn)
 						tabBtn.OnClick(func() {
 							s.selectSwarmReviewBee(beeItem.ThreadID)
 						})
 						tabBtn.Children(func() {
-							ui.Row().Key("swarm-review-tab-inner-" + beeItem.ThreadID).
-								Style(ui.Style{MinWidth: style.Px(0), Gap: Space1, Align: style.Center}).
+							ui.Row().Key("swarm-review-tab-inner-"+beeItem.ThreadID).
+								Style(style.MinWidth(0), style.Gap(Space1), style.Align(style.Center)).
 								Children(func() {
 									titleColor := ThemePrimaryText()
 									if isSelected {
 										titleColor = ThemeAccent()
 									}
 									ui.Text(displayName).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: titleColor, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(titleColor), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 
 									ui.Text(tagText).
-										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: tagColor, MaxLines: 1, NoShrink: true})
+										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(tagColor), style.MaxLines(1), style.NoShrink(true))
 								})
 						})
 					}
@@ -1683,20 +1679,19 @@ func renderSwarmMergeReview(s *chatState, st SwarmState) {
 				renderChangeReviewBanner("swarm-review-bee-info", changeReviewBannerOpts{
 					SummaryRow: func() {
 						ui.Row().Key("swarm-review-action-row").
-							Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
-								0), Wrap: true, Align: style.Center, Gap: Space2}).
+							Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(Space2)).
 							Children(func() {
 								fileCountText := locale.T("swmChangedFilesCount", "count", len(reviewFiles))
 								ui.Text(fileCountText).
-									Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, NoShrink: true})
+									Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.NoShrink(true))
 
 								if adds > 0 {
 									ui.Textf("+%d", adds).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSuccess(), MaxLines: 1, NoShrink: true})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSuccess()), style.MaxLines(1), style.NoShrink(true))
 								}
 								if dels > 0 {
 									ui.Textf("-%d", dels).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeDanger(), MaxLines: 1, NoShrink: true})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeDanger()), style.MaxLines(1), style.NoShrink(true))
 								}
 
 								ui.Spacer()
@@ -1704,23 +1699,23 @@ func renderSwarmMergeReview(s *chatState, st SwarmState) {
 								switch {
 								case beeSnapshot.ReviewState == "running":
 									ui.Text(locale.T("swmReviewModelReviewing")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent(), NoShrink: true})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()), style.NoShrink(true))
 								case beeSnapshot.ReviewState == "rejected":
 									ui.Text(locale.T("swmReviewRejected")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeDanger(), NoShrink: true})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeDanger()), style.NoShrink(true))
 								case beeSnapshot.PendingMerge:
 									// 审批操作按钮由下方共享审批栏统一渲染
 								case beeSnapshot.Merged:
 									ui.Text(locale.T("swmReviewMerged")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSuccess(), NoShrink: true})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSuccess()), style.NoShrink(true))
 								case beeSnapshot.MergeDiscarded:
 									ui.Text(locale.T("swmMergeDiscarded")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), NoShrink: true})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
 								default:
 									beeStatus := MapSwarmBeeStatus(beeSnapshot)
 									_, statusColor := swarmStatusTone(beeStatus)
 									ui.Text(swarmStatusLabel(beeStatus)).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: statusColor, NoShrink: true})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(statusColor), style.NoShrink(true))
 								}
 
 								// 把当前选中的 bee 弹出为独立窗口
@@ -1885,19 +1880,19 @@ func swarmPanelHeaderSummary(st SwarmState) string {
 func renderSwarmPanelHeader(s *chatState, isLoading bool, errMsg string, st SwarmState, reviewOpen bool) {
 	normalReady := !isLoading && errMsg == "" && st.Available && !st.IsBee
 	header := ui.Row().Key("swarm-panel-header").
-		Style(ui.Style{
-			Width: style.Fill, MinWidth: style.Px(0), NoShrink: true, Align: style.Center, Gap: Space2,
-			Padding: style.Pad(Space3, Space4), Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder(),
-			Cursor: style.CursorGrab, Pressed: &ui.Style{Cursor: style.CursorGrabbing},
-		}).
+		Style(
+			style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.Align(style.Center), style.Gap(Space2),
+			style.Padding(Space3, Space4), style.BorderColor(ThemeBorder()),
+			style.Cursor(style.CursorGrab), style.Pressed(style.Cursor(style.CursorGrabbing)), style.BorderWidth(0, 0, Hairline, 0),
+		).
 		Children(func() {
 			ui.Text(locale.T("swmPanelTitle")).
-				Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, NoShrink: true})
+				Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.NoShrink(true))
 
 			if normalReady {
 				if summary := swarmPanelHeaderSummary(st); summary != "" {
 					ui.Text(summary).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 				}
 			}
 
@@ -1951,16 +1946,10 @@ func renderSwarmPanelToolbar(s *chatState, hp *swarmPanelState, st SwarmState, f
 	}
 
 	ui.Column().Key("swarm-panel-toolbar").
-		Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
-			0), NoShrink: true, Gap: Space2, Padding: style.Pad(
-
-			Space2, Space4, Space3, Space4), Borders: style.Pad(
-
-			0, 0, Hairline, 0), BorderColor: ThemeBorder()}).
+		Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.Gap(Space2), style.Padding(Space2, Space4, Space3, Space4), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).
 		Children(func() {
 			ui.Row().Key("swarm-panel-actions").
-				Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
-					0), Wrap: true, Align: style.Center, Gap: Space2}).
+				Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(Space2)).
 				Children(func() {
 					if st.Enabled {
 						plansVariant := ButtonGhost
@@ -2129,7 +2118,7 @@ func renderSwarmPanel(s *chatState) {
 			}
 
 			isInitialLoading := loading && !loaded
-			cardStyle := func() ui.Style {
+			cardStyle := func() style.Attr {
 				sz := winSize.Get()
 				winW, winH := sz.Width, sz.Height
 				availW := max(0, winW-2*swarmPanelMargin)
@@ -2150,18 +2139,18 @@ func renderSwarmPanel(s *chatState) {
 				swarmPanelMu.Lock()
 				hp.offsetX, hp.offsetY = x-baseX, y-swarmPanelAnchorY
 				swarmPanelMu.Unlock()
-				return ui.Style{
-					Position: style.Absolute, Left: style.Px(x), Top: style.Px(y),
-					Width: style.Px(panelW), MaxWidth: style.Px(availW), MaxHeight: style.Px(panelMaxH),
-					Radius: swarmPanelRadius, Background: ThemeSurface(),
-					BorderWidth: 1, BorderColor: ThemeBorder(), Overflow: style.Clip,
-				}
+				return style.Of(
+					style.Position(style.Absolute), style.Left(x), style.Top(y),
+					style.Width(panelW), style.MaxWidth(availW), style.MaxHeight(panelMaxH),
+					style.Radius(swarmPanelRadius), style.Background(ThemeSurface()),
+					style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Overflow(style.Clip),
+				)
 			}
 
 			ui.Overlay(func() {
 				card := ui.Column().Key("swarm-panel-root").
-					BaseStyle(ui.Style{Shadows: elevationShadows(ElevDialog)}).
-					Style(cardStyle).
+					BaseStyle(elevationShadowAttr(ElevDialog)).
+					Style(style.Dynamic(cardStyle)).
 					Children(func() {
 						// 1. 固定顶栏：所有状态分支统一共用固定顶栏与关闭按钮
 						renderSwarmPanelHeader(s, isInitialLoading, errMsg, st, reviewOpen)
@@ -2173,7 +2162,7 @@ func renderSwarmPanel(s *chatState) {
 
 						// 3. 独立内容滚动区
 						ui.ScrollView().Key("swarm-panel-scroll").
-							Style(ui.Style{Width: style.Fill, MinHeight: style.Px(0), Padding: style.Pad(Space3, Space4)}).
+							Style(style.Width(style.Fill), style.MinHeight(0), style.Padding(Space3, Space4)).
 							Children(func() {
 								if isInitialLoading {
 									renderSkeletonRows("swarm-skeleton", 3, uiFont(TypeBody)+2*Space3, Space2)
@@ -2182,10 +2171,10 @@ func renderSwarmPanel(s *chatState) {
 
 								if errMsg != "" {
 									ui.Row().Key("swarm-error-row").
-										Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Wrap: true, Gap: Space3, Align: style.Center, Padding: style.Pad(Space2, Space3), Radius: RadiusSM, Background: ThemeDanger().Alpha(0.12)}).
+										Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(Space3), style.Align(style.Center), style.Padding(Space2, Space3), style.Radius(RadiusSM), style.Background(ThemeDanger().Alpha(0.12))).
 										Children(func() {
 											ui.Text(errMsg).
-												Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), MinWidth: style.Px(0)})
+												Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()), style.MinWidth(0))
 											retryLabel := locale.T("commonRetry")
 											Button(ButtonOpts{
 												Key:     "swarm-retry-btn",
@@ -2204,10 +2193,10 @@ func renderSwarmPanel(s *chatState) {
 
 								if !st.Available {
 									ui.Row().Key("swarm-unavailable-row").
-										Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space2, Space3), Radius: RadiusSM, Background: ThemeHover()}).
+										Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusSM), style.Background(ThemeHover())).
 										Children(func() {
 											ui.Text(locale.T("swmUnavailableNoGit")).
-												Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+												Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
 										})
 									return
 								}
@@ -2222,10 +2211,10 @@ func renderSwarmPanel(s *chatState) {
 										desc = locale.T("swmIsBeeNoticeWithLead", "lead", leadShort)
 									}
 									ui.Row().Key("swarm-is-bee-row").
-										Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space2, Space3), Radius: RadiusSM, Background: ThemeHover()}).
+										Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusSM), style.Background(ThemeHover())).
 										Children(func() {
 											ui.Text(desc).
-												Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), MinWidth: style.Px(0)})
+												Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.MinWidth(0))
 										})
 									return
 								}
@@ -2292,10 +2281,10 @@ func renderSwarmNormal(s *chatState, st SwarmState) {
 
 	if len(st.Bees) == 0 {
 		ui.Row().Key("swarm-empty-bees").
-			Style(ui.Style{Padding: style.Pad(Space3, 0)}).
+			Style(style.Padding(Space3, 0)).
 			Children(func() {
 				ui.Text(locale.T("swmNoBees")).
-					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
 			})
 		return
 	}
@@ -2310,16 +2299,16 @@ func renderSwarmNormal(s *chatState, st SwarmState) {
 	filtered := swarmFilterBees(st.Bees, filter)
 	if len(filtered) == 0 {
 		ui.Row().Key("swarm-filter-empty").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, 0)}).
+			Style(style.Width(style.Fill), style.Padding(Space3, 0)).
 			Children(func() {
 				ui.Text(swarmFilterEmptyText(filter)).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 			})
 		return
 	}
 
 	ui.Column().Key("swarm-bees-list").
-		Style(ui.Style{Width: style.Fill, Gap: Space2}).
+		Style(style.Width(style.Fill), style.Gap(Space2)).
 		Children(func() {
 			for i, h := range filtered {
 				renderSwarmBeeRow(s, h, i)
@@ -2349,25 +2338,28 @@ func swarmTierName(s *chatState, tierID string) string {
 
 // renderSwarmBeeRow 渲染单个可点击的 bee 卡片行。
 func renderSwarmBeeRow(s *chatState, h SwarmBee, idx int) {
+	if s != nil {
+		s.bindUIContext(ui.Current())
+	}
 	key := fmt.Sprintf("swarm-bee-%d-%s", h.Index, h.ThreadID)
 	rowLabel := fmt.Sprintf("#%d %s", h.Index, h.Name)
 	rowHovered := ui.NewSignal(false)
 	row := ui.Row().Key(key).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			bg := ThemeSurface()
 			if rowHovered.Get() {
 				bg = ThemeHover()
 			}
-			return ui.Style{
-				Width: style.Fill, MinWidth: style.Px(0), Padding: style.Pad(Space3, Space3),
-				Gap: Space2, Align: style.Start, Radius: RadiusSM,
-				Background: bg, BorderWidth: 1, BorderColor: ThemeBorder(),
-			}
-		})
+			return style.Of(
+				style.Width(style.Fill), style.MinWidth(0), style.Padding(Space3, Space3),
+				style.Gap(Space2), style.Align(style.Start), style.Radius(RadiusSM),
+				style.Background(bg), style.BorderWidth(1), style.BorderColor(ThemeBorder()),
+			)
+		}))
 	row.Children(func() {
-		openBtn := ui.ButtonBase().Key(key + "-open").
+		openBtn := ui.ButtonBase().Key(key+"-open").
 			Label(rowLabel).
-			Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).
+			Style(style.Grow(1), style.MinWidth(0)).
 			OnHover(func(in bool) { rowHovered.Set(in) })
 		focusRing(openBtn)
 		openBtn.OnClick(func() {
@@ -2381,16 +2373,16 @@ func renderSwarmBeeRow(s *chatState, h SwarmBee, idx int) {
 			}
 		})
 		openBtn.Children(func() {
-			ui.Column().Key(key + "-body").
-				Style(ui.Style{Width: style.Fill, Grow: 1, MinWidth: style.Px(0), Gap: Space1}).
+			ui.Column().Key(key+"-body").
+				Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.Gap(Space1)).
 				Children(func() {
-					ui.Row().Key(key + "-meta").
-						Style(ui.Style{Width: style.Fill, MinWidth: style.Px(0), Wrap: true, Align: style.Center, Gap: Space2}).
+					ui.Row().Key(key+"-meta").
+						Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(Space2)).
 						Children(func() {
 							// #Index Name
 							title := fmt.Sprintf("#%d %s", h.Index, h.Name)
 							ui.Text(title).
-								Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+								Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 
 							if h.Tier != "" {
 								renderSwarmTierChip("bee-tier-"+h.ThreadID, swarmTierName(s, h.Tier), h.Tier, h.ReadOnly)
@@ -2400,7 +2392,7 @@ func renderSwarmBeeRow(s *chatState, h SwarmBee, idx int) {
 							beeStatus := MapSwarmBeeStatus(h)
 							_, statusColor := swarmStatusTone(beeStatus)
 							ui.Text(swarmStatusLabel(beeStatus)).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: statusColor})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(statusColor))
 
 							// provider/model small (show short model name: last path segment of Model)
 							provModel := strings.TrimSpace(h.Provider)
@@ -2420,34 +2412,32 @@ func renderSwarmBeeRow(s *chatState, h SwarmBee, idx int) {
 							}
 							if provModel != "" {
 								ui.Text(provModel).
-									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 							}
 
 							if h.DirectModel {
-								ui.Row().Key(key + "-direct-model-tag").
-									Style(ui.Style{BorderWidth: 1, BorderColor: ThemeAccent().Alpha(0.5), Radius: RadiusXS, Padding: style.Pad(
-
-										Space0, Space1)}).
+								ui.Row().Key(key+"-direct-model-tag").
+									Style(style.BorderWidth(1), style.BorderColor(ThemeAccent().Alpha(0.5)), style.Radius(RadiusXS), style.Padding(Space0, Space1)).
 									Tooltip(locale.T("swmDirectModelTip")).
 									Children(func() {
 										ui.Text(locale.T("swmDirectModelTag")).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
+											Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()))
 									})
 							}
 
 							// tokens & toolCalls
 							usageText := locale.T("swmUsageTools", "tokens", formatTokenCount(int64(h.Tokens)), "tools", h.ToolCalls)
 							ui.Text(usageText).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 
 							// 越权写入 tag when ReadOnlyViolation
 							if h.ReadOnlyViolation {
-								ui.Row().Key(key + "-read-only-violation-tag").
-									Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeDanger().Alpha(0.15)}).
+								ui.Row().Key(key+"-read-only-violation-tag").
+									Style(style.Padding(Space0, Space1), style.Radius(RadiusXS), style.Background(ThemeDanger().Alpha(0.15))).
 									Tooltip(locale.T("swmReadOnlyViolationTip")).
 									Children(func() {
 										ui.Text(locale.T("swmReadOnlyViolationTag")).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeDanger()})
+											Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeDanger()))
 									})
 							} else if h.Credibility != nil && h.Credibility.Cited > 0 {
 								badgeColor := ThemeSuccess()
@@ -2457,58 +2447,58 @@ func renderSwarmBeeRow(s *chatState, h SwarmBee, idx int) {
 									badgeColor = ThemeWarning()
 									badgeIcon = IconOctagonAlert()
 								}
-								ui.Row().Key(key + "-credibility-badge").
-									Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Gap: Space1, Align: style.Center, Background: badgeColor.Alpha(0.15)}).
+								ui.Row().Key(key+"-credibility-badge").
+									Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Gap(Space1), style.Align(style.Center), style.Background(badgeColor.Alpha(0.15))).
 									Tooltip(locale.T("swmCredibilityTooltip", "summary", swarmCredibilityText(h.Credibility.Summary))).
 									Children(func() {
 										ui.Icon(badgeIcon).
-											Style(ui.Style{Width: 10, Height: 10, TextColor: badgeColor})
+											Style(style.Width(swarmCredibilityIconSize), style.Height(swarmCredibilityIconSize), style.TextColor(badgeColor))
 										ui.Textf("%d/%d", h.Credibility.Verified, h.Credibility.Cited).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: badgeColor})
+											Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(badgeColor))
 									})
 							}
 
 							// 审查状态 tag：审查中、审查未通过或待审查
 							if h.ReviewState == "running" {
-								ui.Row().Key(key + "-review-running-tag").
-									Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeAccent().Alpha(0.15)}).
+								ui.Row().Key(key+"-review-running-tag").
+									Style(style.Padding(Space0, Space1), style.Radius(RadiusXS), style.Background(ThemeAccent().Alpha(0.15))).
 									Children(func() {
 										ui.Text(locale.T("swmReviewRunning")).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
+											Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()))
 									})
 							} else if h.ReviewState == "rejected" {
-								ui.Row().Key(key + "-review-rejected-tag").
-									Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeDanger().Alpha(0.15)}).
+								ui.Row().Key(key+"-review-rejected-tag").
+									Style(style.Padding(Space0, Space1), style.Radius(RadiusXS), style.Background(ThemeDanger().Alpha(0.15))).
 									Children(func() {
 										ui.Text(locale.T("swmReviewRejected")).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
+											Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
 									})
 							} else if h.PendingMerge {
-								ui.Row().Key(key + "-pending-merge-tag").
-									Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeAccent().Alpha(0.15)}).
+								ui.Row().Key(key+"-pending-merge-tag").
+									Style(style.Padding(Space0, Space1), style.Radius(RadiusXS), style.Background(ThemeAccent().Alpha(0.15))).
 									Children(func() {
 										ui.Text(locale.T("swmStatusWaitingReview")).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
+											Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()))
 									})
 							}
 
 							// 已合并 tag when Merged
 							if h.Merged {
-								ui.Row().Key(key + "-merged-tag").
-									Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeSuccess().Alpha(0.15)}).
+								ui.Row().Key(key+"-merged-tag").
+									Style(style.Padding(Space0, Space1), style.Radius(RadiusXS), style.Background(ThemeSuccess().Alpha(0.15))).
 									Children(func() {
 										ui.Text(locale.T("swmReviewMerged")).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSuccess()})
+											Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSuccess()))
 									})
 							}
 
 							// 已放弃合并 tag when MergeDiscarded
 							if h.MergeDiscarded {
-								ui.Row().Key(key + "-discarded-tag").
-									Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeSecondaryText().Alpha(0.15)}).
+								ui.Row().Key(key+"-discarded-tag").
+									Style(style.Padding(Space0, Space1), style.Radius(RadiusXS), style.Background(ThemeSecondaryText().Alpha(0.15))).
 									Children(func() {
 										ui.Text(locale.T("swmMergeDiscarded")).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+											Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 									})
 							}
 						})
@@ -2517,26 +2507,26 @@ func renderSwarmBeeRow(s *chatState, h SwarmBee, idx int) {
 					preview := swarmBeePreview(h)
 					if preview != "" {
 						ui.Text(preview).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MinWidth: style.Px(0)})
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MinWidth(0))
 					}
 
 					// conflict files line in error color
 					if len(h.ConflictFiles) > 0 {
 						conflictText := locale.T("swmConflictFilesLine", "files", strings.Join(h.ConflictFiles, ", "))
 						ui.Text(conflictText).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: style.Px(0)})
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MinWidth(0))
 					}
 
 					// MergeError in error color
 					if h.MergeError != "" {
 						ui.Text(locale.T("swmMergeErrorLine", "err", h.MergeError)).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: style.Px(0)})
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MinWidth(0))
 					}
 				})
 		})
 
-		ui.Row().Key(key + "-actions").
-			Style(ui.Style{Align: style.Center, Gap: Space1}).
+		ui.Row().Key(key+"-actions").
+			Style(style.Align(style.Center), style.Gap(Space1)).
 			Children(func() {
 				// 审查 / 查看改动 / 停止 / 独立窗口 按钮
 				if h.PendingMerge || h.ReviewState == "rejected" {
@@ -3174,7 +3164,7 @@ func renderSwarmAvatarStack(keyPrefix string, entries []swarmReportEntry) {
 	}
 
 	ui.Row().Key(keyPrefix + "-avatars").
-		Style(ui.Style{Align: style.Center}).
+		Style(style.Align(style.Center)).
 		Children(func() {
 			for i := 0; i < showCount; i++ {
 				entry := entries[i]
@@ -3187,14 +3177,14 @@ func renderSwarmAvatarStack(keyPrefix string, entries []swarmReportEntry) {
 					Key: avatarKey, Name: entry.Name, Size: 22, FontSize: TypeCaption,
 					Foreground: ThemeOnAccent(), Background: findSwarmPersona(entry.Name).Color, Border: ThemeSurface(),
 					Gradient: true,
-				}).Style(ui.Style{Margin: style.Pad(0, 0, 0, margin)})
+				}).Style(style.Margin(0, 0, 0, margin))
 			}
 			if hasMore {
 				moreKey := fmt.Sprintf("%s-avatar-more", keyPrefix)
 				Avatar(AvatarProps{
 					Key: moreKey, Text: fmt.Sprintf("+%d", moreCount), Size: 22, FontSize: TypeCaption,
 					Foreground: ThemeSecondaryText(), Background: ThemeSecondaryText().Alpha(0.18), Border: ThemeSurface(),
-				}).Style(ui.Style{Margin: style.Pad(0, 0, 0, -4)})
+				}).Style(style.Margin(0, 0, 0, -4))
 			}
 		})
 }
@@ -3438,11 +3428,10 @@ func renderSwarmReportMessageCapsules(s *chatState, hp *swarmPanelState, m Messa
 			Text:        label,
 			StatusColor: ThemeSecondaryText(),
 		}, func() {
-			ui.Column().Key("swarm-report-fallback-" + m.ID).
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-					Space4, Space5)}).
+			ui.Column().Key("swarm-report-fallback-"+m.ID).
+				Style(style.Width(style.Fill), style.Padding(Space4, Space5)).
 				Children(func() {
-					ui.Text(swarmStripNoticePrefix(m.Text)).Selectable().Style(ui.Style{TextColor: ThemePrimaryText()})
+					ui.Text(swarmStripNoticePrefix(m.Text)).Selectable().Style(style.TextColor(ThemePrimaryText()))
 				})
 		})
 		return
@@ -3629,26 +3618,23 @@ type swarmReportPopoverHeaderProps struct {
 // renderSwarmReportPopoverHeader 渲染统一的报告浮层顶栏：全宽信息、不放操作按钮，
 // 统计项自动换行不截断，模型名超长时允许单独截断。
 func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
-	ui.Column().Key(p.KeyPrefix + "-header").
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			Space4, Space5, Space3, Space5), Gap: Space2}).
+	ui.Column().Key(p.KeyPrefix+"-header").
+		Style(style.Width(style.Fill), style.Padding(Space4, Space5, Space3, Space5), style.Gap(Space2)).
 		Children(func() {
-			ui.Row().Key(p.KeyPrefix + "-title").
-				Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3, MinWidth: style.Px(
-
-					0)}).
+			ui.Row().Key(p.KeyPrefix+"-title").
+				Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3), style.MinWidth(0)).
 				Children(func() {
 					if p.Avatar != nil {
 						p.Avatar()
 					}
-					ui.Row().Key(p.KeyPrefix + "-identity").
-						Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Align: style.Center, Gap: Space2}).
+					ui.Row().Key(p.KeyPrefix+"-identity").
+						Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(Space2)).
 						Children(func() {
 							ui.Text(p.Name).
-								Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+								Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 
 							if p.TierName != "" {
-								ui.Box().Key(p.KeyPrefix + "-tier-wrap").Style(ui.Style{NoShrink: true}).Children(func() {
+								ui.Box().Key(p.KeyPrefix + "-tier-wrap").Style(style.NoShrink(true)).Children(func() {
 									renderSwarmTierChipColored(p.KeyPrefix+"-tier-chip", p.TierName, p.TierColor, p.TierReadOnly)
 								})
 							}
@@ -3656,17 +3642,17 @@ func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
 				})
 
 			if p.Status != "" || p.Duration != "" || p.ToolCalls > 0 || p.FileCount > 0 || p.LinesAdded+p.LinesDeleted > 0 {
-				ui.Row().Key(p.KeyPrefix + "-caption").
-					Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, 0, 0, swarmReportPopoverHeaderIndent), Wrap: true, Align: style.Center, GapY: Space1}).
+				ui.Row().Key(p.KeyPrefix+"-caption").
+					Style(style.Width(style.Fill), style.Padding(0, 0, 0, swarmReportPopoverHeaderIndent), style.Wrap(true), style.Align(style.Center), style.GapY(Space1)).
 					Children(func() {
 						captionText := func(text string, color style.Color) {
 							ui.Text(text).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color, MaxLines: 1, NoShrink: true})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(color), style.MaxLines(1), style.NoShrink(true))
 						}
 						hasPrev := false
 						renderSeg := func(segKey string, fn func()) {
-							ui.Row().Key(p.KeyPrefix + "-cap-" + segKey).
-								Style(ui.Style{Align: style.Center, NoShrink: true}).
+							ui.Row().Key(p.KeyPrefix+"-cap-"+segKey).
+								Style(style.Align(style.Center), style.NoShrink(true)).
 								Children(func() {
 									if hasPrev {
 										captionText(" · ", ThemeSecondaryText())
@@ -3678,7 +3664,7 @@ func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
 						if p.Status != "" {
 							renderSeg("status", func() {
 								ui.Text(p.Status).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: p.StatusColor, MaxLines: 1, NoShrink: true})
+									Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(p.StatusColor), style.MaxLines(1), style.NoShrink(true))
 							})
 						}
 						if p.Duration != "" {
@@ -3707,40 +3693,37 @@ func renderSwarmReportPopoverHeader(p swarmReportPopoverHeaderProps) {
 			}
 
 			if p.Model != "" || p.DirectModel || p.Violation != "" {
-				ui.Row().Key(p.KeyPrefix + "-meta").
-					Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, 0, 0, swarmReportPopoverHeaderIndent), Align: style.Center, Gap: Space2, MinWidth: style.Px(0)}).
+				ui.Row().Key(p.KeyPrefix+"-meta").
+					Style(style.Width(style.Fill), style.Padding(0, 0, 0, swarmReportPopoverHeaderIndent), style.Align(style.Center), style.Gap(Space2), style.MinWidth(0)).
 					Children(func() {
 						if p.Model != "" {
 							ui.Text(p.Model).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 						}
 						if p.DirectModel {
-							ui.Row().Key(p.KeyPrefix + "-direct-model-tag").
-								Style(ui.Style{BorderWidth: 1, BorderColor: ThemeAccent().Alpha(0.5), Radius: RadiusXS, Padding: style.Pad(
-
-									Space0, Space1), NoShrink: true}).
+							ui.Row().Key(p.KeyPrefix+"-direct-model-tag").
+								Style(style.BorderWidth(1), style.BorderColor(ThemeAccent().Alpha(0.5)), style.Radius(RadiusXS), style.Padding(Space0, Space1), style.NoShrink(true)).
 								Tooltip(locale.T("swmDirectModelTip")).
 								Children(func() {
 									ui.Text(locale.T("swmDirectModelTag")).
-										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent(), MaxLines: 1, NoShrink: true})
+										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()), style.MaxLines(1), style.NoShrink(true))
 								})
 						}
 						if p.Violation != "" {
-							ui.Row().Key(p.KeyPrefix + "-violation-tag").
-								Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Background: ThemeDanger().Alpha(0.15), NoShrink: true}).
+							ui.Row().Key(p.KeyPrefix+"-violation-tag").
+								Style(style.Padding(Space0, Space1), style.Radius(RadiusXS), style.Background(ThemeDanger().Alpha(0.15)), style.NoShrink(true)).
 								Tooltip(p.Violation).
 								Children(func() {
 									ui.Text(locale.T("swmReadOnlyViolationTag")).
-										Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeDanger(), MaxLines: 1, NoShrink: true})
+										Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeDanger()), style.MaxLines(1), style.NoShrink(true))
 								})
 						}
 					})
 			}
 		})
 
-	ui.Row().Key(p.KeyPrefix + "-divider").
-		Style(ui.Style{Width: style.Fill, Height: style.Px(
-			Hairline), Background: ThemeBorder()})
+	ui.Row().Key(p.KeyPrefix+"-divider").
+		Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeBorder()))
 }
 
 // renderSwarmReportTaskQuote 用浅色左边框引用条渲染任务描述（不带「任务目标: 」前缀）。
@@ -3750,13 +3733,10 @@ func renderSwarmReportTaskQuote(key, task string) {
 		return
 	}
 	ui.Column().Key(key).
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			Space2, Space3), Radius: RadiusMD, Background: ThemeHover().Alpha(0.35), Borders: style.Pad(
-
-			0, 0, 0, 2), BorderColor: ThemeBorder()}).
+		Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusMD), style.Background(ThemeHover().Alpha(0.35)), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, 0, 2)).
 		Children(func() {
 			ui.Text(task).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 		})
 }
 
@@ -3776,24 +3756,24 @@ func renderSwarmReportPopoverLayout(keyPrefix, scrollKey string, renderTopAndBod
 	native := flyoutHostWindow(c) != nil
 	winSize := c.Size()
 	ui.Column().Key(keyPrefix).
-		Style(ui.Style{Width: style.Fill, MaxHeight: style.Percent(100)}).
+		Style(style.Width(style.Fill), style.MaxHeight(style.Percent(100))).
 		Children(func() {
 			scroll := ui.ScrollView().Key(scrollKey).
 				Label(scrollKey).
-				Style(func() ui.Style {
-					st := ui.Style{Width: style.Fill, MinHeight: style.Px(0)}
+				Style(style.Dynamic(func() style.Attr {
+					st := style.Of(style.Width(style.Fill), style.MinHeight(0))
 					if !native {
-						st.MaxHeight = style.Px(swarmReportPopoverScrollMaxHeight(winSize.Get().Height))
+						st = style.Of(st, style.MaxHeight(swarmReportPopoverScrollMaxHeight(winSize.Get().Height)))
 					}
 					return st
-				})
+				}))
 			scroll.Children(renderTopAndBody)
 
 			if renderActions != nil {
-				ui.Box().Key(keyPrefix + "-footer-divider").
-					Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), NoShrink: true, Background: ThemeBorder()})
-				ui.Row().Key(keyPrefix + "-actions").
-					Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(Space2, Space4), Gap: Space2, Align: style.Center}).
+				ui.Box().Key(keyPrefix+"-footer-divider").
+					Style(style.Width(style.Fill), style.Height(Hairline), style.NoShrink(true), style.Background(ThemeBorder()))
+				ui.Row().Key(keyPrefix+"-actions").
+					Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(Space2, Space4), style.Gap(Space2), style.Align(style.Center)).
 					Children(renderActions)
 			}
 		})
@@ -3923,7 +3903,7 @@ func renderSwarmReportEntryCard(s *chatState, hp *swarmPanelState, msgID string,
 				})
 			}
 			if hasSummary {
-				ui.Box().Key(cardKey + "-actions-spacer").Style(ui.Style{Grow: 1})
+				ui.Box().Key(cardKey + "-actions-spacer").Style(style.Grow(1))
 				renderSwarmReportCopyTextButton(s, cardKey, summary)
 			}
 		}
@@ -3951,9 +3931,8 @@ func renderSwarmReportEntryCard(s *chatState, hp *swarmPanelState, msgID string,
 			Violation:    violation,
 		})
 
-		ui.Column().Key(cardKey + "-body").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-				Space4, Space5, Space5, Space5), Gap: Space3}).
+		ui.Column().Key(cardKey+"-body").
+			Style(style.Width(style.Fill), style.Padding(Space4, Space5, Space5, Space5), style.Gap(Space3)).
 			Children(func() {
 				renderSwarmReportTaskQuote(cardKey+"-task", e.Task)
 
@@ -3968,39 +3947,39 @@ func renderSwarmReportEntryCard(s *chatState, hp *swarmPanelState, msgID string,
 						credText = locale.T("swmCredibilityLine", "summary", credText)
 					}
 					ui.Text(credText).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: credColor})
+						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(credColor))
 				}
 
 				// 合并结果
 				if e.MergeResult != "" {
 					ui.Text(locale.T("swmMergeResultLine", "result", swarmMergeResultText(e.MergeResult))).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 				}
 
 				// 改动文件与冲突文件
 				if matchedBee != nil {
 					if len(matchedBee.ChangedFiles) > 0 {
 						ui.Column().Key(cardKey + "-changed-files").
-							Style(ui.Style{Gap: Space1}).
+							Style(style.Gap(Space1)).
 							Children(func() {
 								ui.Text(locale.T("swmChangedFilesHeader", "count", len(matchedBee.ChangedFiles))).
-									Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText()})
+									Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()))
 								for _, f := range matchedBee.ChangedFiles {
 									ui.Text(f).
-										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 								}
 							})
 					}
 
 					if len(matchedBee.ConflictFiles) > 0 {
 						ui.Column().Key(cardKey + "-conflict-files").
-							Style(ui.Style{Gap: Space1}).
+							Style(style.Gap(Space1)).
 							Children(func() {
 								ui.Text(locale.T("swmConflictFilesHeader", "count", len(matchedBee.ConflictFiles))).
-									Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeDanger()})
+									Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeDanger()))
 								for _, f := range matchedBee.ConflictFiles {
 									ui.Text(f).
-										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
+										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
 								}
 							})
 					}
@@ -4008,8 +3987,8 @@ func renderSwarmReportEntryCard(s *chatState, hp *swarmPanelState, msgID string,
 
 				// 汇报总结全文沿用聊天区的 Markdown 样式；消息里被截断的总结从存档读全文。
 				if hasSummary {
-					ui.Column().Key(cardKey + "-summary").
-						Style(ui.Style{Width: style.Fill, Gap: Space2}).
+					ui.Column().Key(cardKey+"-summary").
+						Style(style.Width(style.Fill), style.Gap(Space2)).
 						Selectable().
 						Children(func() {
 							renderSwarmReportSplitMarkdown(cardKey, summary, func(text string) {
@@ -4018,13 +3997,13 @@ func renderSwarmReportEntryCard(s *chatState, hp *swarmPanelState, msgID string,
 								} else {
 									ui.Text(text).
 										Selectable().
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
 								}
 							})
 						})
 				} else {
 					ui.Text(locale.T("swmNoReportYet")).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 				}
 			})
 	}, renderActions)

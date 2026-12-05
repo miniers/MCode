@@ -11,9 +11,10 @@ import (
 )
 
 const (
-	previewFindHighlightAllName     = "mcode-find-all"
-	previewFindHighlightCurrentName = "mcode-find-current"
-	previewFindStyleElementID       = "__mcode-find-style"
+	previewFindHighlightAllName             = "mcode-find-all"
+	previewFindHighlightCurrentName         = "mcode-find-current"
+	previewFindStyleElementID               = "__mcode-find-style"
+	previewFindClearIconSize        float32 = 12
 )
 
 type previewFindResult struct {
@@ -462,28 +463,36 @@ func renderPreviewFindBar(s *chatState, st *browserTab, snap previewSnapshot) {
 		cur, _ := readSnap()
 		return cur.findOpen && previewSnapshotCanSearch(cur)
 	}, func() {
-		curSnap, curTab := readSnap()
+		type findBarInit struct {
+			snap previewSnapshot
+			tab  *browserTab
+		}
+		init := ui.Untrack(func() findBarInit {
+			curSnap, curTab := readSnap()
+			return findBarInit{snap: curSnap, tab: curTab}
+		})
+		curSnap, curTab := init.snap, init.tab
 		querySig := ui.NewSignal(curSnap.findQuery)
 		lastSyncedQuery := curSnap.findQuery
 		ui.Row().Key("preview-find-bar").
-			Style(func() ui.Style {
-				return ui.Style{
-					Width:       style.Fill,
-					Height:      style.Px(previewToolbarHeight),
-					Padding:     style.Pad(0, Space2),
-					Gap:         Space1,
-					NoShrink:    true,
-					Align:       style.Center,
-					Background:  ThemeSurfaceMain(),
-					Borders:     style.Pad(0, 0, Hairline, 0),
-					BorderColor: ThemeHairline(),
-				}.With(motionCollapse())
-			}).
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.Width(style.Fill),
+					style.Height(previewToolbarHeight),
+					style.Padding(0, Space2),
+					style.Gap(Space1),
+					style.NoShrink(true),
+					style.Align(style.Center),
+					style.Background(ThemeSurfaceMain()),
+					style.BorderColor(ThemeHairline()),
+					style.BorderWidth(0, 0, Hairline, 0), motionCollapse(),
+				)
+			})).
 			Children(func() {
 				ui.Icon(IconSearch()).
-					Style(func() ui.Style {
-						return ui.Style{Width: style.Px(12), Height: style.Px(12), TextColor: ThemeSecondaryText(), NoShrink: true}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.Width(previewFindClearIconSize), style.Height(previewFindClearIconSize), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
+					}))
 				in := ui.TextInput(querySig).
 					Placeholder(locale.T("sidePreviewFindInPage")).
 					OnTextKey(func(k ui.TextKey) bool {
@@ -503,18 +512,18 @@ func renderPreviewFindBar(s *chatState, st *browserTab, snap previewSnapshot) {
 					})
 				in.Key(fmt.Sprintf("preview-find-input-%p-%d", curTab.owner, curTab.tabID)).
 					Label(locale.T("sidePreviewFindInPage")).
-					Style(func() ui.Style {
-						return ui.Style{
-							FontSize:         uiFont(TypeFootnote),
-							TextColor:        ThemePrimaryText(),
-							PlaceholderColor: ThemeTertiaryText(),
-							Background:       style.Transparent,
-							Borders:          style.Pad(0),
-							Padding:          style.Pad(0),
-							Grow:             1,
-							MinWidth:         style.Px(0),
-						}
-					}).
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.FontSize(uiFont(TypeFootnote)),
+							style.TextColor(ThemePrimaryText()),
+							style.PlaceholderColor(ThemeTertiaryText()),
+							style.Background(style.Transparent),
+							style.Padding(0),
+							style.Grow(1),
+							style.MinWidth(0),
+							style.BorderWidth(0),
+						)
+					})).
 					AutoFocus()
 				watchChange(querySig.Get, func(q, _ string) {
 					if q == lastSyncedQuery {
@@ -556,9 +565,9 @@ func renderPreviewFindBar(s *chatState, st *browserTab, snap previewSnapshot) {
 					ui.Text(func() string {
 						latest, _ := readSnap()
 						return previewFindCounterText(latest.findQuery, latest.findIndex, latest.findTotal)
-					}).Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true}
-					})
+					}).Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
+					}))
 				})
 				IconButton(IconButtonProps{
 					Key:     "preview-find-prev-btn",
@@ -574,7 +583,7 @@ func renderPreviewFindBar(s *chatState, st *browserTab, snap previewSnapshot) {
 						}
 						stepPreviewFind(s, activeTab, true)
 					},
-				}).Style(ui.Style{NoShrink: true})
+				}).Style(style.NoShrink(true))
 				IconButton(IconButtonProps{
 					Key:     "preview-find-next-btn",
 					Icon:    IconChevronDown(),
@@ -589,7 +598,7 @@ func renderPreviewFindBar(s *chatState, st *browserTab, snap previewSnapshot) {
 						}
 						stepPreviewFind(s, activeTab, false)
 					},
-				}).Style(ui.Style{NoShrink: true})
+				}).Style(style.NoShrink(true))
 				IconButton(IconButtonProps{
 					Key:     "preview-find-close-btn",
 					Icon:    IconX(),
@@ -604,7 +613,7 @@ func renderPreviewFindBar(s *chatState, st *browserTab, snap previewSnapshot) {
 						}
 						closePreviewFind(s, activeTab)
 					},
-				}).Style(ui.Style{NoShrink: true})
+				}).Style(style.NoShrink(true))
 			})
 	})
 }

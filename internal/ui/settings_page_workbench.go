@@ -303,8 +303,8 @@ func (globalInstructionsControl) renderDisabled(st *SettingsState, s setting, di
 	path := st.globalInstructions.path
 	displayPath := formatDisplayPathHome(path)
 
-	ui.Column().Key(s.ID + "-stack").Style(ui.Style{Width: style.Fill, Grow: 1, Gap: Space2}).Children(func() {
-		ui.Row().Key(s.ID + "-actions").Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).Children(func() {
+	ui.Column().Key(s.ID+"-stack").Style(style.Width(style.Fill), style.Grow(1), style.Gap(Space2)).Children(func() {
+		ui.Row().Key(s.ID+"-actions").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).Children(func() {
 			ui.Spacer()
 			if displayPath != "" {
 				Button(ButtonOpts{
@@ -390,7 +390,7 @@ func (d workbenchDocsControl) renderDisabled(st *SettingsState, s setting, disab
 			settingStatus(s.ID+"-empty", locale.T("setPageWbNoProjectDocs"))
 			return
 		}
-		ui.Column().Key(s.ID + "-list").Style(ui.Style{Gap: settingsCompactPadX}).Children(func() {
+		ui.Column().Key(s.ID + "-list").Style(style.Gap(settingsCompactPadX)).Children(func() {
 			for _, doc := range docs {
 				doc := doc
 				always := doc.refID == projctx.DocInstructions || doc.refID == projctx.DocOverview
@@ -409,8 +409,8 @@ func (d workbenchDocsControl) renderDisabled(st *SettingsState, s setting, disab
 						invalidateWorkbenchContextCache(st)
 					},
 				)
-				ui.Row().Key(rowID).Style(ui.Style{Gap: Space4, Align: style.Center}).Children(func() {
-					ui.Text(doc.title).Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Grow: 1})
+				ui.Row().Key(rowID).Style(style.Gap(Space4), style.Align(style.Center)).Children(func() {
+					ui.Text(doc.title).Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Grow(1))
 					ctl.renderDisabled(st, setting{ID: rowID, Title: doc.title}, disabled || always)
 					if always {
 						settingBadge(rowID+"-always", locale.T("setPageWbAlwaysInject"))
@@ -488,9 +488,9 @@ func (t terminalShellControl) render(st *SettingsState, s setting) {
 func (t terminalShellControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	options, current := terminalAppOptions(st.cfg.Workbench.TerminalShell)
 	curSig := ui.NewSignal(current)
-	ui.Select(curSig, options).Key(s.ID + "-select").
+	ui.Select(curSig, options).Key(s.ID+"-select").
 		Label(s.Title).
-		Style(ui.Style{Width: style.Px(settingsSidePanelWidth), MinWidth: 96, MaxWidth: style.Px(settingsSidePanelWidth)}).
+		Style(style.Width(settingsSidePanelWidth), style.MinWidth(96), style.MaxWidth(settingsSidePanelWidth)).
 		Disabled(disabled)
 	mounted := false
 	ui.Watch(curSig.Get, func(next, _ string) {
@@ -520,7 +520,7 @@ func (t commandShellControl) renderDisabled(st *SettingsState, s setting, disabl
 	curSig := ui.NewSignal(current)
 	ui.Select(curSig, options).Key(s.ID + "-select").
 		Label(s.Title).
-		Style(ui.Style{Width: style.Px(settingsSidePanelWidth)}).
+		Style(style.Width(settingsSidePanelWidth)).
 		Disabled(disabled)
 	mounted := false
 	ui.Watch(curSig.Get, func(next, _ string) {

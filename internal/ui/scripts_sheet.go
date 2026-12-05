@@ -893,6 +893,9 @@ func scriptsSheetProjectName(s *chatState, projectID, dir string) string {
 }
 
 func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool) {
+	if s != nil {
+		s.bindUIContext(ui.Current())
+	}
 	snapSig := st.ensureSnapSig(s)
 	initSnap := snapSig.Peek()
 	initOpen := scriptsSheetSnapIsOpen(initSnap, inSettings)
@@ -968,32 +971,32 @@ func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool
 		})
 		sortableScope := fmt.Sprintf("scripts-sheet-%p", st)
 
-		ui.Column().Style(func() ui.Style {
+		ui.Column().Style(style.Dynamic(func() style.Attr {
 			sz := winSize.Get()
 			maxH := min(scriptsSheetMaxHeight, max(scriptsSheetMinHeight, sz.Height-scriptsSheetWindowHeightInset))
 			minH := min(scriptsSheetMinHeight, maxH)
 			width, height := modalResizeSize(modalDragScriptsSheet, scriptsSheetDefaultWidth, minH, 360, scriptsSheetMinHeight, sz.Width, sz.Height)
-			st := ui.Style{
-				Width:     style.Px(width),
-				MinHeight: style.Px(minH),
-				MaxHeight: style.Px(maxH),
-			}
+			st := style.Of(
+				style.Width(width),
+				style.MinHeight(minH),
+				style.MaxHeight(maxH),
+			)
 			if modalResizeUserHeight(modalDragScriptsSheet) {
-				st.Height = style.Px(height)
+				st = style.Of(st, style.Height(height))
 			}
 			return st
-		}).Children(func() {
+		})).Children(func() {
 			// 标题行同时是弹窗的拖拽把手。
 			modalDragHandle(modalDragScriptsSheet, ui.Row().Key("scripts-sheet-header").
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Align: style.Center, Gap: Space3, NoShrink: true}).
+				Style(style.Width(style.Fill), style.Padding(Space4, Space5), style.Align(style.Center), style.Gap(Space3), style.NoShrink(true)).
 				Children(func() {
 					ui.Row().Key("scripts-sheet-header-left").
-						Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Align: style.Center, Gap: Space2}).
+						Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(Space2)).
 						Children(func() {
 							ui.Text(locale.T("sideScriptsTitle")).
-								Style(func() ui.Style {
-									return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1}
-								})
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+								}))
 							ui.Dynamic(func() {
 								if projectName := projectNameMemo.Get(); projectName != "" {
 									Badge("scripts-sheet-project-badge", projectName, ToneNeutral)
@@ -1009,45 +1012,45 @@ func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool
 						OnClick: func() {
 							closeScriptsSheet(s)
 						},
-					}).Style(ui.Style{NoShrink: true})
+					}).Style(style.NoShrink(true))
 				}))
-			ui.Box().Key("scripts-sheet-head-rule").Style(func() ui.Style {
-				return ui.Style{Height: style.Px(Hairline), Background: ThemeHairline(), NoShrink: true}
-			})
+			ui.Box().Key("scripts-sheet-head-rule").Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Height(Hairline), style.Background(ThemeHairline()), style.NoShrink(true))
+			}))
 
 			ui.ScrollView().Key("scripts-sheet-scroll").
-				Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}).
+				Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).
 				Children(func() {
 					ui.Column().Key("scripts-sheet-content").
-						Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space3}).
+						Style(style.Width(style.Fill), style.Padding(Space4, Space5), style.Gap(Space3)).
 						Children(func() {
 							ui.Dynamic(func() {
 								switch contentModeMemo.Get() {
 								case scriptsSheetModeLoading:
 									ui.Row().Key("scripts-sheet-loading-wrap").
-										Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, 0), Align: style.Center}).
+										Style(style.Width(style.Fill), style.Padding(Space4, 0), style.Align(style.Center)).
 										Children(func() {
 											LoadingIndicator("scripts-sheet-loading", locale.T("sideScriptsLoading"), IconSM, ThemeSecondaryText())
 										})
 								case scriptsSheetModeEmpty:
 									ui.Column().Key("scripts-sheet-empty-card").
-										Style(func() ui.Style {
-											return ui.Style{Width: style.Fill, Padding: style.Pad(Space7, Space5), Radius: RadiusMD, BorderWidth: Hairline, BorderColor: ThemeBorder(), BorderStyle: style.Dashed, Align: style.Center, Gap: Space3}
-										}).
+										Style(style.Dynamic(func() style.Attr {
+											return style.Of(style.Width(style.Fill), style.Padding(Space7, Space5), style.Radius(RadiusMD), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.BorderStyle(style.Dashed), style.Align(style.Center), style.Gap(Space3))
+										})).
 										Children(func() {
 											ui.Row().Key("scripts-sheet-empty-icon").
-												Style(func() ui.Style {
-													return ui.Style{Width: style.Px(scriptsSheetEmptyIconBoxSize), Height: style.Px(scriptsSheetEmptyIconBoxSize), Radius: RadiusMD, Background: ThemeHover(), Justify: style.Center, Align: style.Center}
-												}).
+												Style(style.Dynamic(func() style.Attr {
+													return style.Of(style.Width(scriptsSheetEmptyIconBoxSize), style.Height(scriptsSheetEmptyIconBoxSize), style.Radius(RadiusMD), style.Background(ThemeHover()), style.Justify(style.Center), style.Align(style.Center))
+												})).
 												Children(func() {
-													ui.Icon(IconTerminal()).Style(func() ui.Style {
-														return ui.Style{Width: style.Px(IconLG), Height: style.Px(IconLG), TextColor: ThemeTertiaryText()}
-													})
+													ui.Icon(IconTerminal()).Style(style.Dynamic(func() style.Attr {
+														return style.Of(style.Width(IconLG), style.Height(IconLG), style.TextColor(ThemeTertiaryText()))
+													}))
 												})
 											ui.Text(locale.T("sideScriptsEmpty")).
-												Style(func() ui.Style {
-													return ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemeSecondaryText()}
-												})
+												Style(style.Dynamic(func() style.Attr {
+													return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()))
+												}))
 											Button(ButtonOpts{
 												Icon:    IconPlus(),
 												Text:    locale.T("sideScriptsAdd"),
@@ -1061,9 +1064,9 @@ func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool
 										})
 								case scriptsSheetModeList:
 									listBox := ui.Column().Key("scripts-sheet-list").
-										Style(func() ui.Style {
-											return ui.Style{Width: style.Fill, Radius: RadiusMD, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeHairline(), Overflow: style.Clip}
-										})
+										Style(style.Dynamic(func() style.Attr {
+											return style.Of(style.Width(style.Fill), style.Radius(RadiusMD), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline()), style.Overflow(style.Clip))
+										}))
 									SortableTarget(listBox, sortableScope, "", nil, func(draggedID string) {
 										st.mu.Lock()
 										before := st.dropBeforeLocalID
@@ -1080,18 +1083,18 @@ func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool
 											renderScriptsSheetRow(s, st, snapSig, sortableScope, localID)
 										})
 										ui.Box().Key("scripts-sheet-add-divider").
-											Style(func() ui.Style {
-												return ui.Style{Height: style.Px(Hairline), Width: style.Fill, Background: ThemeHairline()}
-											})
+											Style(style.Dynamic(func() style.Attr {
+												return style.Of(style.Height(Hairline), style.Width(style.Fill), style.Background(ThemeHairline()))
+											}))
 										addHovered := ui.NewSignal(false)
 										addRow := ui.ButtonBase().Key("scripts-sheet-add").
-											Style(func() ui.Style {
-												st := ui.Style{Width: style.Fill, Height: style.Px(scriptsSheetAddRowHeight), Padding: style.Pad(0, Space4), Gap: Space2, Align: style.Center, Justify: style.Start, Cursor: style.CursorPointer}
+											Style(style.Dynamic(func() style.Attr {
+												st := style.Of(style.Width(style.Fill), style.Height(scriptsSheetAddRowHeight), style.Padding(0, Space4), style.Gap(Space2), style.Align(style.Center), style.Justify(style.Start), style.Cursor(style.CursorPointer))
 												if addHovered.Get() {
-													st.Background = ThemeHover()
+													st = style.Of(st, style.Background(ThemeHover()))
 												}
 												return st
-											}).Label(locale.T("sideScriptsAdd")).
+											})).Label(locale.T("sideScriptsAdd")).
 											OnHover(addHovered.Set)
 										focusRing(addRow)
 										addRow.OnClick(func() {
@@ -1104,12 +1107,12 @@ func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool
 												}
 												return ThemeSecondaryText()
 											}
-											ui.Icon(IconPlus()).Style(func() ui.Style {
-												return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: addFg()}
-											})
-											ui.Text(locale.T("sideScriptsAdd")).Style(func() ui.Style {
-												return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: addFg()}
-											})
+											ui.Icon(IconPlus()).Style(style.Dynamic(func() style.Attr {
+												return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(addFg()))
+											}))
+											ui.Text(locale.T("sideScriptsAdd")).Style(style.Dynamic(func() style.Attr {
+												return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(addFg()))
+											}))
 										})
 									})
 								}
@@ -1117,15 +1120,15 @@ func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool
 						})
 				})
 
-			ui.Box().Key("scripts-sheet-footer-rule").Style(func() ui.Style {
-				return ui.Style{Height: style.Px(Hairline), Background: ThemeHairline(), NoShrink: true}
-			})
+			ui.Box().Key("scripts-sheet-footer-rule").Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Height(Hairline), style.Background(ThemeHairline()), style.NoShrink(true))
+			}))
 			ui.Row().Key("scripts-sheet-footer").
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space5), Align: style.Center, Gap: Space3, NoShrink: true}).
+				Style(style.Width(style.Fill), style.Padding(Space3, Space5), style.Align(style.Center), style.Gap(Space3), style.NoShrink(true)).
 				Children(func() {
 					ui.Text(func() string {
 						return footerMemo.Get().statusText
-					}).Style(func() ui.Style {
+					}).Style(style.Dynamic(func() style.Attr {
 						color := ThemeTertiaryText()
 						switch footerMemo.Get().statusKind {
 						case scriptsSheetStatusErr:
@@ -1133,8 +1136,8 @@ func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool
 						case scriptsSheetStatusDirty:
 							color = ThemeWarning()
 						}
-						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color, Grow: 1, MinWidth: style.Px(0), MaxLines: 1}
-					})
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(color), style.Grow(1), style.MinWidth(0), style.MaxLines(1))
+					}))
 
 					Button(ButtonOpts{
 						Text:    locale.T("commonCancel"),
@@ -1191,9 +1194,9 @@ func renderScriptsSheetBody(s *chatState, st *scriptsSheetState, inSettings bool
 
 func renderScriptsDropIndicator(key string) {
 	ui.Box().Key(key).
-		Style(func() ui.Style {
-			return ui.Style{Width: style.Fill, Height: style.Px(Space0), Background: ThemeAccent()}
-		})
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(style.Fill), style.Height(Space0), style.Background(ThemeAccent()))
+		}))
 }
 
 func renderScriptsSheetTextInput(key string, sig *ui.Signal[string], label, placeholder, monoFont string, autoFocus bool) ui.Element {
@@ -1201,18 +1204,18 @@ func renderScriptsSheetTextInput(key string, sig *ui.Signal[string], label, plac
 	focused := ui.NewSignal(false)
 	winActive := ui.Current().WindowActive()
 	row := ui.Row().Key(key + "-wrap").
-		Style(func() ui.Style {
-			return ui.Style{
-				Width: style.Fill, Height: style.Px(ControlMD), Radius: RadiusMD,
-				Padding: style.Pad(0, Space3), Align: style.Center,
-				Background: ThemeSurfaceRaised(), BorderWidth: Hairline,
-				BorderColor: inputBorderColor(focused.Get(), hovered.Get(), false, winActive.Get(), inputColors{
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(
+				style.Width(style.Fill), style.Height(ControlMD), style.Radius(RadiusMD),
+				style.Padding(0, Space3), style.Align(style.Center),
+				style.Background(ThemeSurfaceRaised()), style.BorderWidth(Hairline),
+				style.BorderColor(inputBorderColor(focused.Get(), hovered.Get(), false, winActive.Get(), inputColors{
 					border: ThemeBorder(),
 					strong: ThemeOverlay(0.22),
 					accent: ThemeAccent(),
-				}),
-			}
-		}).OnHover(hovered.Set)
+				})),
+			)
+		})).OnHover(hovered.Set)
 
 	var in *ui.TextInputElement
 	var inEl ui.Element
@@ -1223,22 +1226,22 @@ func renderScriptsSheetTextInput(key string, sig *ui.Signal[string], label, plac
 			in.AutoFocus()
 		}
 		inEl = in.Key(key)
-		inEl.Style(func() ui.Style {
-			st := ui.Style{
-				PlaceholderColor: ThemeTertiaryText(),
-				TextColor:        ThemePrimaryText(),
-				Background:       style.Transparent,
-				BorderColor:      style.Transparent,
-				Padding:          style.Pad(0),
-				Grow:             1,
-				FontSize:         uiFont(TypeBody),
-			}
+		inEl.Style(style.Dynamic(func() style.Attr {
+			st := style.Of(
+				style.PlaceholderColor(ThemeTertiaryText()),
+				style.TextColor(ThemePrimaryText()),
+				style.Background(style.Transparent),
+				style.BorderColor(style.Transparent),
+				style.Padding(0),
+				style.Grow(1),
+				style.FontSize(uiFont(TypeBody)),
+			)
 			if monoFont != "" {
-				st.Font = monoFont
-				st.FontSize = uiFont(TypeCode)
+				st = style.Of(st, style.Font(monoFont))
+				st = style.Of(st, style.FontSize(uiFont(TypeCode)))
 			}
 			return st
-		})
+		}))
 		if label != "" {
 			inEl.Label(label)
 		}
@@ -1342,13 +1345,13 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 	dropTargetSig := ui.NewSignal(false)
 	wasDraggingSig := ui.NewSignal(false)
 	item := ui.Column().Key("scripts-sheet-row-" + localID).
-		Style(func() ui.Style {
-			st := ui.Style{Width: style.Fill}
+		Style(style.Dynamic(func() style.Attr {
+			st := style.Width(style.Fill)
 			if wasDraggingSig.Get() {
-				st.Opacity = style.Frac(KanbanDragSourceOpacity)
+				st = style.Of(st, style.Opacity(KanbanDragSourceOpacity))
 			}
 			return st
-		})
+		}))
 	SortableTarget(item, sortableScope, localID, func(draggedID string, over bool) {
 		if draggedID == localID {
 			dropTargetSig.Set(false)
@@ -1376,9 +1379,9 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 			return rowSnapMemo.Get().notFirst
 		}, func() {
 			ui.Box().Key("scripts-sheet-divider-" + localID).
-				Style(func() ui.Style {
-					return ui.Style{Height: style.Px(Hairline), Width: style.Fill, Background: ThemeHairline()}
-				})
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Height(Hairline), style.Width(style.Fill), style.Background(ThemeHairline()))
+				}))
 		})
 		ui.Show(dropTargetSig.Get, func() {
 			renderScriptsDropIndicator("scripts-sheet-drop-top-" + localID)
@@ -1386,17 +1389,17 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 
 		summaryHovered := ui.NewSignal(false)
 		summary := ui.Row().Key("scripts-sheet-row-summary-" + localID).
-			Style(func() ui.Style {
-				st := ui.Style{
-					Width: style.Fill, MinHeight: style.Px(scriptsSheetRowMinHeight),
-					Padding: style.Pad(Space3, Space4), Gap: Space3,
-					Align: style.Center, Cursor: style.CursorPointer,
-				}
+			Style(style.Dynamic(func() style.Attr {
+				st := style.Of(
+					style.Width(style.Fill), style.MinHeight(scriptsSheetRowMinHeight),
+					style.Padding(Space3, Space4), style.Gap(Space3),
+					style.Align(style.Center), style.Cursor(style.CursorPointer),
+				)
 				if expandedFn() || summaryHovered.Get() {
-					st.Background = ThemeHover()
+					st = style.Of(st, style.Background(ThemeHover()))
 				}
 				return st
-			}).OnHover(summaryHovered.Set)
+			})).OnHover(summaryHovered.Set)
 
 		gripHovered := ui.NewSignal(false)
 		gripDragging := ui.NewSignal(false)
@@ -1412,16 +1415,16 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 
 		summary.Children(func() {
 			grip := ui.Row().Key("scripts-sheet-grip-" + localID).
-				Style(func() ui.Style {
-					st := ui.Style{
-						Width: style.Px(scriptsSheetDragHandleWidth), Height: style.Px(ControlSM),
-						Justify: style.Center, Align: style.Center, Cursor: style.CursorGrab, NoShrink: true,
-					}
+				Style(style.Dynamic(func() style.Attr {
+					st := style.Of(
+						style.Width(scriptsSheetDragHandleWidth), style.Height(ControlSM),
+						style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorGrab), style.NoShrink(true),
+					)
 					if !(gripHovered.Get() || expandedFn() || summaryHovered.Get()) {
-						st.Opacity = style.Frac(scriptsSheetDragHandleRestOpacity)
+						st = style.Of(st, style.Opacity(scriptsSheetDragHandleRestOpacity))
 					}
 					return st
-				}).Label(func() string {
+				})).Label(func() string {
 				if name := strings.TrimSpace(nameSig.Get()); name != "" {
 					return locale.T("sideScriptsReorderNamed", "name", name)
 				}
@@ -1444,29 +1447,29 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 				st.publish(s)
 			})
 			grip.Children(func() {
-				ui.Icon(iconQueueGrip).Style(func() ui.Style {
+				ui.Icon(iconQueueGrip).Style(style.Dynamic(func() style.Attr {
 					color := ThemeTertiaryText()
 					if gripHovered.Get() || expandedFn() || summaryHovered.Get() {
 						color = ThemeSecondaryText()
 					}
-					return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: color}
-				})
+					return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(color))
+				}))
 			})
 
-			ui.Column().Key("scripts-sheet-row-main-" + localID).
-				Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space0}).
+			ui.Column().Key("scripts-sheet-row-main-"+localID).
+				Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 				Children(func() {
-					ui.Row().Key("scripts-sheet-row-top-" + localID).
-						Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
+					ui.Row().Key("scripts-sheet-row-top-"+localID).
+						Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
 						Children(func() {
 							ui.Text(func() string {
 								if d := strings.TrimSpace(nameSig.Get()); d != "" {
 									return d
 								}
 								return locale.T("sideScriptsUnnamed")
-							}).Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1}
-							})
+							}).Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+							}))
 							ui.Show(runSig.Get, func() {
 								Badge("scripts-sheet-wt-"+localID, locale.T("sideScriptsRunOnWorktreeBadge"), ToneAccent)
 							})
@@ -1482,26 +1485,26 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 							return d
 						}
 						return locale.T("sideScriptsNoCommand")
-					}).Style(func() ui.Style {
+					}).Style(style.Dynamic(func() style.Attr {
 						cmdColor := ThemeSecondaryText()
 						if strings.TrimSpace(cmdSig.Get()) == "" {
 							cmdColor = ThemeTertiaryText()
 						}
-						return ui.Style{Font: monoFont, FontSize: uiFont(TypeCode), TextColor: cmdColor, MaxLines: 1}
-					})
+						return style.Of(style.Font(monoFont), style.FontSize(uiFont(TypeCode)), style.TextColor(cmdColor), style.MaxLines(1))
+					}))
 				})
 
-			ui.Row().Key("scripts-sheet-row-actions-" + localID).
-				Style(ui.Style{Align: style.Center, Gap: Space1, NoShrink: true}).
+			ui.Row().Key("scripts-sheet-row-actions-"+localID).
+				Style(style.Align(style.Center), style.Gap(Space1), style.NoShrink(true)).
 				Children(func() {
 					delWrap := ui.Box().Key("scripts-sheet-remove-wrap-" + localID).
-						Style(func() ui.Style {
-							st := ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), NoShrink: true}
+						Style(style.Dynamic(func() style.Attr {
+							st := style.Of(style.Width(ControlSM), style.Height(ControlSM), style.NoShrink(true))
 							if !(summaryHovered.Get() || (summary.Valid() && summary.FocusWithin()) || expandedFn()) {
-								st.Opacity = style.Frac(0)
+								st = style.Of(st, style.Opacity(0))
 							}
 							return st
-						})
+						}))
 					delWrap.Children(func() {
 						delFg := func() style.Color {
 							if delPressed.Get() || delHovered.Get() {
@@ -1510,7 +1513,7 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 							return ThemeSecondaryText()
 						}
 						delBtn := ui.ButtonBase().Key("scripts-sheet-remove-" + localID).
-							Style(func() ui.Style {
+							Style(style.Dynamic(func() style.Attr {
 								bg := style.Transparent
 								switch {
 								case delPressed.Get():
@@ -1518,8 +1521,8 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 								case delHovered.Get():
 									bg = ThemeDanger().Alpha(dangerHoverAlpha)
 								}
-								return ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), Radius: RadiusSM, Align: style.Center, Justify: style.Center, Cursor: style.CursorPointer, Background: bg}
-							}).Label(locale.T("sideScriptsDelete")).
+								return style.Of(style.Width(ControlSM), style.Height(ControlSM), style.Radius(RadiusSM), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer), style.Background(bg))
+							})).Label(locale.T("sideScriptsDelete")).
 							Tooltip(locale.T("sideScriptsDelete")).
 							OnHover(delHovered.Set).
 							OnPointer(func(ev ui.PointerEvent) {
@@ -1535,19 +1538,19 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 							removeScriptsSheetRow(s, localID)
 						})
 						delBtn.Children(func() {
-							ui.Icon(IconTrash2()).Style(func() ui.Style {
-								return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: delFg()}
-							})
+							ui.Icon(IconTrash2()).Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(delFg()))
+							}))
 						})
 					})
 					ui.Show(expandedFn, func() {
-						ui.Icon(IconChevronDown()).Style(func() ui.Style {
-							return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()}
-						})
+						ui.Icon(IconChevronDown()).Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()))
+						}))
 					}, func() {
-						ui.Icon(IconChevronRight()).Style(func() ui.Style {
-							return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()}
-						})
+						ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()))
+						}))
 					})
 				})
 		})
@@ -1561,46 +1564,46 @@ func renderScriptsSheetRow(s *chatState, st *scriptsSheetState, snapSig *ui.Sign
 			st.mu.Unlock()
 
 			ui.Column().Key("scripts-sheet-editor-" + localID).
-				Style(func() ui.Style {
-					return ui.Style{
-						Width: style.Fill, Padding: style.Pad(Space3, Space4, Space4, Space4),
-						Gap: Space3, Background: ThemeSurfaceCanvas(),
-						Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeHairline(),
-					}.With(motionCollapse())
-				}).
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(
+						style.Width(style.Fill), style.Padding(Space3, Space4, Space4, Space4),
+						style.Gap(Space3), style.Background(ThemeSurfaceCanvas()), style.BorderColor(ThemeHairline()),
+						style.BorderWidth(Hairline, 0, 0, 0), motionCollapse(),
+					)
+				})).
 				Children(func() {
-					ui.Column().Key("scripts-sheet-name-group-" + localID).Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
-						nameLabel := ui.Text(locale.T("sideScriptsNameLabel")).Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSecondaryText()}
-						})
+					ui.Column().Key("scripts-sheet-name-group-"+localID).Style(style.Width(style.Fill), style.Gap(Space1)).Children(func() {
+						nameLabel := ui.Text(locale.T("sideScriptsNameLabel")).Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()))
+						}))
 						nameIn := renderScriptsSheetTextInput("scripts-sheet-name-"+localID, nameSig, "scripts-sheet-name-input", locale.T("sideScriptsNamePlaceholder"), "", focusName)
 						nameIn.LabelledBy(nameLabel)
 						ui.Show(func() bool { return rowSnapMemo.Get().err.name != "" }, func() {
 							ui.Text(func() string { return rowSnapMemo.Get().err.name }).
-								Style(func() ui.Style {
-									return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()}
-								})
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
+								}))
 						})
 					})
-					ui.Column().Key("scripts-sheet-cmd-group-" + localID).Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
-						cmdLabel := ui.Text(locale.T("sideScriptsCommandLabel")).Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSecondaryText()}
-						})
+					ui.Column().Key("scripts-sheet-cmd-group-"+localID).Style(style.Width(style.Fill), style.Gap(Space1)).Children(func() {
+						cmdLabel := ui.Text(locale.T("sideScriptsCommandLabel")).Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()))
+						}))
 						cmdIn := renderScriptsSheetTextInput("scripts-sheet-command-"+localID, cmdSig, locale.T("sideScriptsCommandA11y"), locale.T("sideScriptsCommandPlaceholder"), monoFont, false)
 						cmdIn.LabelledBy(cmdLabel)
 						ui.Show(func() bool { return rowSnapMemo.Get().err.command != "" }, func() {
 							ui.Text(func() string { return rowSnapMemo.Get().err.command }).
-								Style(func() ui.Style {
-									return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()}
-								})
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
+								}))
 						})
 					})
-					ui.Row().Key("scripts-sheet-row-flags-" + localID).
-						Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1, 0, 0, 0), Align: style.Center, Justify: style.SpaceBetween, Gap: Space3}).
+					ui.Row().Key("scripts-sheet-row-flags-"+localID).
+						Style(style.Width(style.Fill), style.Padding(Space1, 0, 0, 0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(Space3)).
 						Children(func() {
-							ui.Text(locale.T("sideScriptsRunOnCreate")).Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()}
-							})
+							ui.Text(locale.T("sideScriptsRunOnCreate")).Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
+							}))
 							Switch("scripts-sheet-run-on-create-"+localID, runSig, locale.T("sideScriptsRunOnCreateToggle"), nil)
 						})
 				})

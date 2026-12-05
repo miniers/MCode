@@ -511,12 +511,12 @@ func magpieAgentRouteValue(st *SettingsState, agent string) (value string, known
 type magpieAgentRouteControl struct{ agent string }
 
 func (r magpieAgentRouteControl) render(st *SettingsState, s setting) {
-	ui.Column().Key(s.ID).Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space1}).Children(func() {
-		ui.Row().Key(s.ID + "-mode").Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3}).Children(func() {
+	ui.Column().Key(s.ID).Style(style.Width(style.Fill), style.Padding(settingsRowPadY, settingsRowPadX), style.Gap(Space1)).Children(func() {
+		ui.Row().Key(s.ID+"-mode").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3)).Children(func() {
 			titleEl := ui.Text(s.Title).
-				Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1, Grow: 1}
-				})
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Grow(1))
+				}))
 			if h := settingHint(s.ID); h != "" {
 				titleEl.Tooltip(h)
 			}
@@ -532,13 +532,13 @@ func (r magpieAgentRouteControl) render(st *SettingsState, s setting) {
 			st.mu.Unlock()
 			endpoints, _, loaded, _, _ := magpieEndpointsFor(st, r.agent)
 			if !loaded && !known {
-				ui.Text(locale.T("setExtLoadingEllipsis")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+				ui.Text(locale.T("setExtLoadingEllipsis")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 			}
 			if loaded {
 				renderMagpieAgentDefaultPicker(st, r.agent, endpoints, snapshot)
 			}
 			if defaultErr != "" {
-				ui.Text(defaultErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				ui.Text(defaultErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 			}
 			renderMagpieAgentRouteExtras(st, r.agent)
 		})
@@ -770,68 +770,66 @@ func renderAgentMagpieGlobalStatus(st *SettingsState, agent string, g AgentMagpi
 
 	if statusText != "" {
 		ui.Text(statusText).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: statusColor, Padding: style.Pad(Space0, settingsRowPadX)})
+			Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(statusColor), style.Padding(Space0, settingsRowPadX))
 	}
 	if actionErr != "" {
 		ui.Text(locale.T("setExtActionFailed", "err", actionErr)).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: style.Pad(Space0, settingsRowPadX)})
+			Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Padding(Space0, settingsRowPadX))
 	}
 
 	if state == "drifted" {
-		ui.Row().Key("row-agent-magpie-global-actions-" + agent).
-			Style(ui.Style{Padding: style.Pad(Space0, settingsRowPadX), Gap: Space3, Align: style.Center}).
+		ui.Row().Key("row-agent-magpie-global-actions-"+agent).
+			Style(style.Padding(Space0, settingsRowPadX), style.Gap(Space3), style.Align(style.Center)).
 			Children(func() {
 				pressed := motionPressScale(true)
 				reapplyLabel := locale.T("setExtMagpieGlobalReapply")
 				reapply := ui.ButtonBase().Key("btn-agent-magpie-reapply-" + agent).
 					Label(reapplyLabel).
-					Style(func() ui.Style {
-						return ui.Style{
-							Radius: RadiusSM, Padding: style.Pad(Space1, Space4),
-							Hover: &ui.Style{Background: ThemeHover()}, Pressed: &pressed,
-						}.With(motionPressScale(false))
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.Radius(RadiusSM), style.Padding(Space1, Space4),
+							style.Hover(style.Background(ThemeHover())), style.Pressed(pressed), motionPressScale(false),
+						)
+					}))
 				reapply.OnClick(func() {
 					st.runAgentMagpieGlobalAction(agent, "reapply")
 				})
 				reapply.Children(func() {
 					ui.Text(reapplyLabel).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
 				})
 
 				keepLabel := locale.T("setExtMagpieGlobalKeep")
 				keep := ui.ButtonBase().Key("btn-agent-magpie-keep-" + agent).
 					Label(keepLabel).
-					Style(func() ui.Style {
-						return ui.Style{
-							Radius: RadiusSM, Padding: style.Pad(Space1, Space4), Background: ThemeHover(),
-							Hover: &ui.Style{Background: ThemeOverlay(0.12)}, Pressed: &pressed,
-						}.With(motionPressScale(false))
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.Radius(RadiusSM), style.Padding(Space1, Space4), style.Background(ThemeHover()),
+							style.Hover(style.Background(ThemeOverlay(0.12))), style.Pressed(pressed), motionPressScale(false),
+						)
+					}))
 				keep.OnClick(func() {
 					st.runAgentMagpieGlobalAction(agent, "keep")
 				})
 				keep.Children(func() {
 					ui.Text(keepLabel).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
 				})
 			})
 	}
 
 	if managed := strings.TrimSpace(g.ManagedPath); managed != "" {
 		ui.Text(locale.T("setExtMagpieGlobalManaged", "path", managed)).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning(), Padding: style.Pad(
-
-				Space0, settingsRowPadX)})
+			Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeWarning()), style.Padding(Space0, settingsRowPadX))
 	}
 }
 
 // renderAgentMagpieNotice 渲染区块内的一行提示文字（加载中、加载失败或没有端点）。
 func renderAgentMagpieNotice(key, text string, color style.Color) {
 	ui.Row().Key("row-" + key).
-		Style(ui.Style{Padding: style.Pad(Space0, settingsRowPadX)}).
+		Style(style.Padding(Space0, settingsRowPadX)).
 		Children(func() {
 			ui.Text(text).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color})
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(color))
 		})
 }

@@ -495,25 +495,25 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 		ui.Dynamic(func() {
 			kanbanStateSignal(s).Get()
 			if msg := as.scheduleErrors[key]; msg != "" {
-				ui.Text(msg).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
+				ui.Text(msg).Style(style.TextColor(ThemeDanger()), style.FontSize(uiFont(TypeFootnote)))
 			}
 		})
 	}
 
 	// 调度类型选择
 	ui.Row().Key("form-sched-type-group").
-		Style(ui.Style{Width: style.Fill, Wrap: true, Gap: Space2}).
+		Style(style.Width(style.Fill), style.Wrap(true), style.Gap(Space2)).
 		Children(func() {
-			ui.Select(typeSig, typeLabels).Key("automation-sched-type-select").Label(locale.T("swmAutoSchedTypeA11y")).Style(ui.Style{MinWidth: 150})
+			ui.Select(typeSig, typeLabels).Key("automation-sched-type-select").Label(locale.T("swmAutoSchedTypeA11y")).Style(style.MinWidth(150))
 			ui.Column().Key("form-sched-params").
 				Children(func() {
 					ui.Show(func() bool { kanbanStateSignal(s).Get(); return as.scheduleType == "interval" }, func() {
 						ui.Column().Key("sched-interval-group").
-							Style(ui.Style{Gap: Space1}).
+							Style(style.Gap(Space1)).
 							Children(func() {
-								ui.Row().Key("automation-interval-row").Style(ui.Style{Wrap: true, Gap: Space2}).Children(func() {
-									ui.TextInput(intervalSig).Key("automation-interval-input").Label(locale.T("swmAutoIntervalA11y")).Style(ui.Style{Width: 110})
-									ui.Select(unitSig, []string{locale.T("swmAutoUnitSeconds"), locale.T("swmAutoUnitMinutes"), locale.T("swmAutoUnitHours")}).Key("automation-interval-unit").Label(locale.T("swmAutoIntervalUnitA11y")).Style(ui.Style{MinWidth: 100})
+								ui.Row().Key("automation-interval-row").Style(style.Wrap(true), style.Gap(Space2)).Children(func() {
+									ui.TextInput(intervalSig).Key("automation-interval-input").Label(locale.T("swmAutoIntervalA11y")).Style(style.Width(110))
+									ui.Select(unitSig, []string{locale.T("swmAutoUnitSeconds"), locale.T("swmAutoUnitMinutes"), locale.T("swmAutoUnitHours")}).Key("automation-interval-unit").Label(locale.T("swmAutoIntervalUnitA11y")).Style(style.MinWidth(100))
 								})
 								schedErrText("interval")
 							})
@@ -524,35 +524,35 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 						return as.scheduleType == "daily" || as.scheduleType == "weekdays"
 					}, func() {
 						ui.Column().Key("sched-time-group").
-							Style(ui.Style{Width: 150, Gap: Space1}).
+							Style(style.Width(150), style.Gap(Space1)).
 							Children(func() {
 								ui.TextInput(timeSig).
 									Placeholder(locale.T("swmAutoTimePlaceholder")).
 									Key("automation-time-input").
 									Label("automation-time-input").
-									Style(ui.Style{Width: style.Fill})
+									Style(style.Width(style.Fill))
 								schedErrText("time")
 							})
 					})
 
 					ui.Show(func() bool { kanbanStateSignal(s).Get(); return as.scheduleType == "weekly" }, func() {
 						ui.Row().Key("sched-weekly-group").
-							Style(ui.Style{Wrap: true, Gap: Space2}).
+							Style(style.Wrap(true), style.Gap(Space2)).
 							Children(func() {
 								ui.Column().Key("sched-weekly-day-group").
-									Style(ui.Style{Gap: Space1}).
+									Style(style.Gap(Space1)).
 									Children(func() {
-										ui.Select(daySig, dayLabels).Key("automation-sched-day").Label(locale.T("swmAutoDayA11y")).Style(ui.Style{MinWidth: 110})
+										ui.Select(daySig, dayLabels).Key("automation-sched-day").Label(locale.T("swmAutoDayA11y")).Style(style.MinWidth(110))
 									})
 
 								ui.Column().Key("sched-weekly-time-group").
-									Style(ui.Style{Width: 120, Gap: Space1}).
+									Style(style.Width(120), style.Gap(Space1)).
 									Children(func() {
 										ui.TextInput(timeSig).
 											Placeholder(locale.T("swmAutoWeeklyTimePlaceholder")).
 											Key("automation-time-input").
 											Label("automation-time-input").
-											Style(ui.Style{Width: style.Fill})
+											Style(style.Width(style.Fill))
 										schedErrText("time")
 									})
 							})
@@ -560,48 +560,48 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 
 					ui.Show(func() bool { kanbanStateSignal(s).Get(); return as.scheduleType == "cron" }, func() {
 						ui.Column().Key("sched-cron-group").
-							Style(ui.Style{Width: 210, Gap: Space1}).
+							Style(style.Width(210), style.Gap(Space1)).
 							Children(func() {
 								ui.TextInput(cronSig).
 									Placeholder(locale.T("swmAutoCronPlaceholder")).
 									Key("automation-cron-input").
 									Label("automation-cron-input").
-									Style(ui.Style{Width: style.Fill})
+									Style(style.Width(style.Fill))
 								schedErrText("cron")
 							})
 					})
 
 					ui.Show(func() bool { kanbanStateSignal(s).Get(); return as.scheduleType == "once" }, func() {
 						ui.Column().Key("sched-once-group").
-							Style(ui.Style{Width: 200, Gap: Space1}).
+							Style(style.Width(200), style.Gap(Space1)).
 							Children(func() {
 								ui.TextInput(onceSig).
 									Placeholder(locale.T("swmAutoOncePlaceholder")).
 									Key("automation-once-input").
 									Label("automation-once-input").
-									Style(ui.Style{Width: style.Fill})
+									Style(style.Width(style.Fill))
 								schedErrText("once")
 							})
 					})
 				})
 		})
-	ui.Row().Key("automation-timezone-row").Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
-		ui.Text(locale.T("swmAutoTimezone")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-		ui.TextInput(tzSig).Placeholder(locale.T("swmAutoTimezonePlaceholder")).Key("automation-timezone-input").Label(locale.T("swmAutoTimezone")).Style(ui.Style{Grow: 1})
+	ui.Row().Key("automation-timezone-row").Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).Children(func() {
+		ui.Text(locale.T("swmAutoTimezone")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+		ui.TextInput(tzSig).Placeholder(locale.T("swmAutoTimezonePlaceholder")).Key("automation-timezone-input").Label(locale.T("swmAutoTimezone")).Style(style.Grow(1))
 	})
 	ui.Dynamic(func() {
 		kanbanStateSignal(s).Get()
 		if msg := as.scheduleErrors["timezone"]; msg != "" {
-			ui.Text(msg).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
+			ui.Text(msg).Style(style.TextColor(ThemeDanger()), style.FontSize(uiFont(TypeFootnote)))
 		}
 		as.updateSchedulePreview(s)
 		if as.previewErr != "" {
-			ui.Text(as.previewErr).Style(ui.Style{TextColor: ThemeDanger(), FontSize: uiFont(TypeFootnote)})
+			ui.Text(as.previewErr).Style(style.TextColor(ThemeDanger()), style.FontSize(uiFont(TypeFootnote)))
 		}
 		if as.previewVisible {
-			fadeEnter := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true}, &ui.Style{Opacity: style.Frac(0)}, nil)
-			ui.Column().Key("automation-preview").Style(ui.Style{Gap: Space1}.With(fadeEnter)).Children(func() {
-				ui.Text(locale.T("swmAutoNextRuns")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+			fadeEnter := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true}, style.Opacity(0), style.Attr{})
+			ui.Column().Key("automation-preview").Style(style.Gap(Space1), fadeEnter).Children(func() {
+				ui.Text(locale.T("swmAutoNextRuns")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 				loc := time.Local
 				if as.timezone != "" {
 					if zone, err := cachedLoadLocation(as.timezone); err == nil {
@@ -612,10 +612,10 @@ func renderAutomationScheduleFields(s *chatState, as *automationState) {
 					if i >= 3 || (as.scheduleType == "once" && i >= 1) {
 						break
 					}
-					ui.Text(automationShortTime(t.In(loc), time.Now().In(loc))).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
+					ui.Text(automationShortTime(t.In(loc), time.Now().In(loc))).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
 				}
 				if len(as.preview.Times) == 0 && as.preview.Exhausted {
-					ui.Text(locale.T("swmAutoNoUpcomingRuns")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+					ui.Text(locale.T("swmAutoNoUpcomingRuns")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 				}
 			})
 		}

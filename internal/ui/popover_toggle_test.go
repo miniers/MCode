@@ -21,7 +21,7 @@ func TestPopoverAnchorToggle(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			open := ui.NewSignal(false)
 			tt := ui.NewTester(func() {
-				ui.Box().Key("toggle-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+				ui.Box().Key("toggle-shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 					anchor := Button(ButtonOpts{
 						Key:     "toggle-anchor",
 						Text:    "触发浮层",
@@ -46,7 +46,7 @@ func TestPopoverAnchorToggle(t *testing.T) {
 						appPopover(anchor, open, func() {
 							open.Set(false)
 						}, func() {
-							popoverCard(ui.Column().Style(ui.Style{Width: style.Px(140), Padding: style.Pad(Space2)}).Children(func() {
+							popoverCard(ui.Column().Style(style.Width(140), style.Padding(Space2)).Children(func() {
 								ui.Text("浮层内容")
 							}))
 						})

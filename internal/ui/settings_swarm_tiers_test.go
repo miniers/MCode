@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/testenv"
@@ -16,7 +17,7 @@ func TestSwarmTiers_DefaultRender(t *testing.T) {
 	st := NewSettingsState(dataDir, nil, nil)
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 1100}).Children(func() {
+		ui.Column().Style(s.Width(1100)).Children(func() {
 			renderPageSwarm(st)
 		})
 	}, 1200, 6000)
@@ -108,7 +109,7 @@ func TestSwarmTiers_AddTierPersists(t *testing.T) {
 
 	// 验证界面渲染新增的档位
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 1100}).Children(func() {
+		ui.Column().Style(s.Width(1100)).Children(func() {
 			renderPageSwarm(st)
 		})
 	}, 1200, 6000)
@@ -141,7 +142,7 @@ func TestSwarmTiers_DeleteDefaultTierBlocked(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 1100}).Children(func() {
+		ui.Column().Style(s.Width(1100)).Children(func() {
 			renderPageSwarm(st)
 		})
 	}, 1200, 6000)
@@ -217,7 +218,7 @@ func TestSwarmTiers_PairOverridePersistenceAndReset(t *testing.T) {
 	pairUISt.draft = saved
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 1100}).Children(func() {
+		ui.Column().Style(s.Width(1100)).Children(func() {
 			renderPageSwarm(st)
 		})
 	}, 1200, 6000)

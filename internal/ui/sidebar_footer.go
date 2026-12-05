@@ -92,7 +92,7 @@ func sidebarKanbanCountReader(s *chatState, fs *sidebarFooterState) func() int {
 // renderUnreadDot 渲染 6x6 的强调色圆点；样式与侧边栏会话行的未读点一致，返回元素以便调用方继续定位。
 func renderUnreadDot(key string) ui.Element {
 	return ui.Box().Key(key).
-		Style(ui.Style{Width: 6, Height: 6, Radius: RadiusXS, Background: ThemeAccent()})
+		Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusXS), style.Background(ThemeAccent()))
 }
 
 // renderSidebarBottomBar 渲染底部常驻工具栏：
@@ -113,12 +113,7 @@ func renderSidebarBottomBar(s *chatState) {
 	}
 
 	ui.Row().Key("sidebar-bottom-bar").
-		Style(ui.Style{Width: style.Fill, MinWidth: style.Px(
-			0), NoShrink: true, Padding: style.Pad(
-
-			Space2, ListInset), Borders: style.Pad(
-
-			Hairline, 0, 0, 0), BorderColor: ThemeHairline(), Gap: Space2, Align: style.Center}).
+		Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.Padding(Space2, ListInset), style.BorderColor(ThemeHairline()), style.Gap(Space2), style.Align(style.Center), style.BorderWidth(Hairline, 0, 0, 0)).
 		Children(func() {
 			// 点击展开「选择文件夹 / 从 GitHub 克隆」浮层。
 			ui.DynamicOn(localeKey, func(string) {
@@ -142,11 +137,11 @@ func renderSidebarBottomBar(s *chatState) {
 			ui.Spacer()
 
 			ui.Row().Key("sidebar-footer-actions").
-				Style(ui.Style{Gap: Space0, Align: style.Center, NoShrink: true}).
+				Style(style.Gap(Space0), style.Align(style.Center), style.NoShrink(true)).
 				Children(func() {
 					// 任务与看板入口：待处理或待审阅数大于 0 时在右上角显示纯数字角标
 					ui.Row().Key("sidebar-kanban-wrapper").
-						Style(ui.Style{Align: style.Center}).
+						Style(style.Align(style.Center)).
 						Children(func() {
 							ui.DynamicOn(localeKey, func(string) {
 								IconButton(IconButtonProps{
@@ -165,15 +160,12 @@ func renderSidebarBottomBar(s *chatState) {
 								return readKanbanCount() > 0
 							}, func() {
 								ui.Row().Key("sidebar-kanban-review-dot").
-									Style(ui.Style{Height: style.Px(IconSM), MinWidth: style.Px(
-										IconSM), Padding: style.Pad(
+									Style(style.Height(IconSM), style.MinWidth(IconSM), style.Padding(0, Space1), style.Radius(RadiusPill), style.Align(style.Center), style.Justify(style.Center), style.Background(ThemeAccent()), style.Attach(
 
-										0, Space1), Radius: RadiusPill, Align: style.Center, Justify: style.Center, Background: ThemeAccent(), Attach: style.Attach(
-
-										style.AnchorTopRight, style.AnchorCenter)}).
+										style.AnchorTopRight, style.AnchorCenter)).
 									Children(func() {
 										rollingNumber(fmt.Sprintf("sidebar-kanban-count-%p", s), readKanbanCount).
-											Style(ui.Style{FontSize: sidebarFont(TypeMicro), FontWeight: 600, TextColor: ThemeOnAccent()})
+											Style(style.FontSize(sidebarFont(TypeMicro)), style.FontWeight(600), style.TextColor(ThemeOnAccent()))
 									})
 							})
 						})
@@ -236,8 +228,7 @@ func renderSidebarBottomBar(s *chatState) {
 func renderAddProjectPopover(s *chatState) {
 	fs := getSidebarFooterState(s)
 	popoverCard(ui.Column().Key("sidebar-add-project-menu")).
-		Style(ui.Style{Gap: Space0, Padding: style.Pad(
-			Space1), MinWidth: 190}).
+		Style(style.Gap(Space0), style.Padding(Space1), style.MinWidth(190)).
 		FocusGroup(ui.Vertical).
 		Children(func() {
 			menuRow(menuRowProps{

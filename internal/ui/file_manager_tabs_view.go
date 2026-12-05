@@ -140,21 +140,13 @@ type fileManagerTabDragPayload struct {
 	path  string
 }
 
-func fileManagerTabMoveTransition() ui.Style {
-	list := motionListItem()
-	if reduceMotion() {
-		return list
-	}
-	tr, ok := list.Transition.(*ui.Transition)
-	if !ok || tr == nil {
-		return list
-	}
+func fileManagerTabMoveTransition() style.Attr {
 	return motionTransition(ui.Transition{
-		Animation: tr.Animation,
+		Animation: ui.Animation{Duration: DurBase, Ease: EaseSnap},
 		Colors:    true,
 		Opacity:   true,
 		Pose:      true,
-	}, list.Enter, list.Exit)
+	}, motionListItemEnter, motionListItemExit)
 }
 
 func fileManagerTabInsertIndex(wrappers []ui.Element, pointerX float32) int {
@@ -199,9 +191,7 @@ func renderFileManagerContent(s *chatState, snap fileManagerPanelSnapshot, narro
 		fileManagerContentRenderHook()
 	}
 	ui.Column().Key("file-manager-content").
-		Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(
-
-			0)}).
+		Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0)).
 		Children(func() {
 			renderFileManagerTabBar(s, snap, narrow, navOpen)
 			renderFileManagerPanes(s, snap, !narrow)
@@ -236,31 +226,31 @@ func renderFileManagerNavToggle(s *chatState, narrow, navOpen bool) {
 	btn := ui.ButtonBase().Key("file-manager-nav-toggle").
 		Label(label).
 		Tooltip(label).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			pressed := motionPressScale(true)
-			stBtn := ui.Style{
-				Width:    style.Px(ControlSM),
-				Height:   style.Px(ControlSM),
-				Radius:   RadiusSM,
-				Align:    style.Center,
-				Justify:  style.Center,
-				NoShrink: true,
-				Hover:    &ui.Style{Background: ThemeHover()},
-				Pressed:  &pressed,
-			}
+			stBtn := style.Of(
+				style.Width(ControlSM),
+				style.Height(ControlSM),
+				style.Radius(RadiusSM),
+				style.Align(style.Center),
+				style.Justify(style.Center),
+				style.NoShrink(true),
+				style.Hover(style.Background(ThemeHover())),
+				style.Pressed(pressed),
+			)
 			if !reduceMotion() {
-				stBtn.Pose = style.Pose{Scale: 1}
+				stBtn = style.Of(stBtn, style.Pose(style.Transform{Scale: 1}))
 			}
-			return stBtn.With(motionPressScale(false))
-		}).
+			return style.Of(stBtn, motionPressScale(false))
+		})).
 		OnClick(func() {
 			action()
 		})
 	focusRing(btn)
 	btn.Children(func() {
-		ui.Icon(icon).Style(func() ui.Style {
-			return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()}
-		})
+		ui.Icon(icon).Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+		}))
 	})
 }
 
@@ -287,17 +277,17 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 	}
 
 	ui.Row().Key("file-manager-tab-bar").
-		Style(func() ui.Style {
-			return ui.Style{
-				Width:       style.Fill,
-				Height:      style.Px(fileManagerHeaderHeight),
-				Padding:     style.Pad(Space1, Space3),
-				Borders:     style.Pad(0, 0, Hairline, 0),
-				BorderColor: ThemeBorder(),
-				Align:       style.Center,
-				Gap:         Space1,
-			}
-		}).
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(
+				style.Width(style.Fill),
+				style.Height(fileManagerHeaderHeight),
+				style.Padding(Space1, Space3),
+				style.BorderColor(ThemeBorder()),
+				style.Align(style.Center),
+				style.Gap(Space1),
+				style.BorderWidth(0, 0, Hairline, 0),
+			)
+		})).
 		Children(func() {
 			renderFileManagerNavToggle(s, narrow, navOpen)
 
@@ -306,7 +296,7 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 			dragFromIdx := -1
 			var tabsScroll ui.Element
 			tabsScroll = ui.Row().Key("file-manager-tabs-scroll").
-				Style(ui.Style{Grow: 1, Height: style.Px(RowHeightCompact), MinWidth: style.Px(0), Overflow: style.ScrollX, Align: style.Center})
+				Style(style.Grow(1), style.Height(RowHeightCompact), style.MinWidth(0), style.Overflow(style.ScrollX), style.Align(style.Center))
 			if st != nil && st.tabsScroll != nil {
 				tabsScroll.TrackScroll(st.tabsScroll)
 			}
@@ -354,7 +344,7 @@ func renderFileManagerTabBar(s *chatState, snap fileManagerPanelSnapshot, narrow
 					curSnap := readSnap()
 					wrappers = make([]ui.Element, 0, len(curSnap.tabs))
 					ui.Row().Key("file-manager-tabs").
-						Style(ui.Style{Gap: Space0, Align: style.Center}).
+						Style(style.Gap(Space0), style.Align(style.Center)).
 						Children(func() {
 							for i, tab := range curSnap.tabs {
 								idx := i
@@ -459,14 +449,14 @@ func renderFileManagerHeaderActions(s *chatState, snap fileManagerPanelSnapshot,
 	ref := inspectorFileReference(s, threadID, activeTab.path, activeTab.hlFirst, activeTab.hlLast)
 
 	ui.Row().Key("file-manager-header-actions").
-		Style(ui.Style{NoShrink: true, Align: style.Center, Gap: Space0}.With(motionFeedback())).
+		Style(style.NoShrink(true), style.Align(style.Center), style.Gap(Space0), motionFeedback()).
 		Children(func() {
 			hasKindAction := isMarkdownPath(activeTab.path) ||
 				(isInspectorSVGPath(activeTab.path) && activeTab.svg != nil) ||
 				(isInspectorHTMLPath(activeTab.path) && inspectorPreviewAvailable(s))
 			if hasKindAction {
 				ui.Row().Key("file-manager-header-kind-actions").
-					Style(ui.Style{NoShrink: true, Align: style.Center, Gap: Space0}.With(motionFeedback())).
+					Style(style.NoShrink(true), style.Align(style.Center), style.Gap(Space0), motionFeedback()).
 					Children(func() {
 						if isMarkdownPath(activeTab.path) {
 							renderFileManagerMarkdownToggle(s, activeTab, "file-manager-header-")
@@ -539,10 +529,7 @@ func renderFileManagerHeaderActions(s *chatState, snap fileManagerPanelSnapshot,
 			})
 
 			ui.Box().Key("file-manager-header-sep").
-				Style(ui.Style{Width: style.Px(Hairline), Height: style.Px(
-					IconSM), Margin: style.Pad(
-
-					0, Space1), Background: ThemeBorder(), NoShrink: true})
+				Style(style.Width(Hairline), style.Height(IconSM), style.Margin(0, Space1), style.Background(ThemeBorder()), style.NoShrink(true))
 
 			splitLabel := locale.T("sideFileSplit")
 			if snap.splitAnchor != "" {
@@ -604,17 +591,17 @@ func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab f
 	dragging := ui.NewSignal(false)
 	hovered := ui.NewSignal(false)
 	wrapper := ui.Row().Key("file-manager-tab-wrapper-" + tab.path).
-		Style(func() ui.Style {
-			stWrap := ui.Style{NoShrink: true}
+		Style(style.Dynamic(func() style.Attr {
+			stWrap := style.NoShrink(true)
 			if dragging.Get() {
-				stWrap.Opacity = style.Frac(fileManagerTabDragOpacity)
+				stWrap = style.Of(stWrap, style.Opacity(fileManagerTabDragOpacity))
 			}
 			if inOtherPane {
-				stWrap.Background = ThemeHover()
-				stWrap.Radius = RadiusSM
+				stWrap = style.Of(stWrap, style.Background(ThemeHover()))
+				stWrap = style.Of(stWrap, style.Radius(RadiusSM))
 			}
-			return stWrap.With(fileManagerTabMoveTransition())
-		}).
+			return style.Of(stWrap, fileManagerTabMoveTransition())
+		})).
 		Drag(fileManagerTabDragPayload{owner: s, path: tab.path}).
 		OnDragging(dragging.Set).
 		OnHover(hovered.Set)
@@ -624,8 +611,8 @@ func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab f
 		btn := TabButton(TabButtonProps{
 			Key: "file-manager-tab-" + tab.path, Label: name, Tooltip: tooltip, Active: func() bool { return active },
 		}, func() {
-			ui.Row().Key("file-manager-tab-inner-" + tab.path).
-				Style(ui.Style{Gap: Space0, Align: style.Center}).
+			ui.Row().Key("file-manager-tab-inner-"+tab.path).
+				Style(style.Gap(Space0), style.Align(style.Center)).
 				Children(func() {
 					color := ThemeSecondaryText()
 					if active {
@@ -635,38 +622,38 @@ func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab f
 						color = color.Alpha(0.75)
 					}
 					ui.Text(name).
-						Style(ui.Style{
-							FontSize:  uiFont(TypeFootnote),
-							MaxLines:  1,
-							MaxWidth:  style.Px(fileManagerTabMaxWidth),
-							TextColor: color,
-							Italic:    tab.temporary,
-						})
+						Style(
+							style.FontSize(uiFont(TypeFootnote)),
+							style.MaxLines(1),
+							style.MaxWidth(fileManagerTabMaxWidth),
+							style.TextColor(color),
+							style.Italic(tab.temporary),
+						)
 					if tab.dirty {
-						ui.Box().Key("file-manager-tab-dirty-" + tab.path).
-							Style(ui.Style{Width: style.Px(6), Height: style.Px(6), Radius: RadiusPill, Background: ThemeSecondaryText(), NoShrink: true}).
+						ui.Box().Key("file-manager-tab-dirty-"+tab.path).
+							Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(ThemeSecondaryText()), style.NoShrink(true)).
 							Label(locale.T("sideFileUnsaved"))
 					}
 
 					closeBtn := ui.ButtonBase().Key("file-manager-tab-close-" + tab.path).
-						Style(func() ui.Style {
+						Style(style.Dynamic(func() style.Attr {
 							pressed := motionPressScale(true)
-							stClose := ui.Style{
-								Width:     style.Px(IconSM),
-								Height:    style.Px(IconSM),
-								Radius:    RadiusSM,
-								Align:     style.Center,
-								Justify:   style.Center,
-								Cursor:    style.CursorPointer,
-								Hover:     &ui.Style{Background: ThemeOverlay(0.20)},
-								Pressed:   &pressed,
-								Invisible: !showClose(),
-							}
+							stClose := style.Of(
+								style.Width(IconSM),
+								style.Height(IconSM),
+								style.Radius(RadiusSM),
+								style.Align(style.Center),
+								style.Justify(style.Center),
+								style.Cursor(style.CursorPointer),
+								style.Hover(style.Background(ThemeOverlay(0.20))),
+								style.Pressed(pressed),
+								style.Invisible(!showClose()),
+							)
 							if !reduceMotion() {
-								stClose.Pose = style.Pose{Scale: 1}
+								stClose = style.Of(stClose, style.Pose(style.Transform{Scale: 1}))
 							}
-							return stClose.With(motionPressScale(false))
-						}).
+							return style.Of(stClose, motionPressScale(false))
+						})).
 						Label(locale.T("sideFileCloseTab", "name", name)).
 						Tooltip(locale.T("sideFileCloseTab", "name", name)).
 						OnClick(func() {
@@ -677,7 +664,7 @@ func renderFileManagerTabItem(s *chatState, snap fileManagerPanelSnapshot, tab f
 						})
 					closeBtn.Children(func() {
 						ui.Icon(IconX()).
-							Style(ui.Style{Width: style.Px(fileManagerIconTiny), Height: style.Px(fileManagerIconTiny), TextColor: ThemeSecondaryText()})
+							Style(style.Width(fileManagerIconTiny), style.Height(fileManagerIconTiny), style.TextColor(ThemeSecondaryText()))
 					})
 				})
 		})
@@ -830,7 +817,7 @@ func renderFileManagerPanes(s *chatState, snap fileManagerPanelSnapshot, splitVi
 			container = ui.Column
 		}
 		container().Key("file-manager-split").
-			Style(ui.Style{Grow: 1, Width: style.Fill}).
+			Style(style.Grow(1), style.Width(style.Fill)).
 			Children(func() {
 				pane0 := renderFileManagerPane(s, curSnap, anchor, 0, true, readSnap)
 				pane0.OnFocus(func(on bool) {
@@ -841,10 +828,10 @@ func renderFileManagerPanes(s *chatState, snap fileManagerPanelSnapshot, splitVi
 
 				if lk.splitVertical {
 					ui.Row().Key("file-manager-split-divider").
-						Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), NoShrink: true, Background: ThemeBorder()})
+						Style(style.Width(style.Fill), style.Height(Hairline), style.NoShrink(true), style.Background(ThemeBorder()))
 				} else {
 					ui.Column().Key("file-manager-split-divider").
-						Style(ui.Style{Height: style.Fill, Width: style.Px(Hairline), NoShrink: true, Background: ThemeBorder()})
+						Style(style.Height(style.Fill), style.Width(Hairline), style.NoShrink(true), style.Background(ThemeBorder()))
 				}
 
 				pane1 := renderFileManagerPane(s, curSnap, pane1Tab, 1, true, readSnap)
@@ -866,25 +853,25 @@ func renderFileManagerSplitPathBar(snap fileManagerPanelSnapshot, tab fileManage
 		}
 		return tab.path == curSnap.active && !(index == 1 && curSnap.splitAnchor == curSnap.splitSide)
 	}
-	ui.Row().Key(keyPrefix + "split-path-bar").
-		Style(ui.Style{
-			Width:       style.Fill,
-			Height:      style.Px(RowHeight),
-			Padding:     style.Pad(0, Space3),
-			Borders:     style.Pad(0, 0, Hairline, 0),
-			BorderColor: ThemeBorder(),
-			Align:       style.Center,
-			NoShrink:    true,
-		}.With(motionFeedback())).
+	ui.Row().Key(keyPrefix+"split-path-bar").
+		Style(
+			style.Width(style.Fill),
+			style.Height(RowHeight),
+			style.Padding(0, Space3),
+			style.BorderColor(ThemeBorder()),
+			style.Align(style.Center),
+			style.NoShrink(true),
+			style.BorderWidth(0, 0, Hairline, 0), motionFeedback(),
+		).
 		Children(func() {
 			ui.Text(tab.path).
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					color := ThemeSecondaryText()
 					if isActivePane() {
 						color = ThemePrimaryText()
 					}
-					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color, MaxLines: 1, Grow: 1, MinWidth: style.Px(0)}
-				}).TruncateMiddle().
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(color), style.MaxLines(1), style.Grow(1), style.MinWidth(0))
+				})).TruncateMiddle().
 				Tooltip(tab.path)
 		})
 }
@@ -893,11 +880,11 @@ func renderFileManagerSplitPathBar(snap fileManagerPanelSnapshot, tab fileManage
 // keyPrefix 按栏区分（file-manager-pane-0- / file-manager-pane-1-），两栏同时渲染时键不冲突。
 func renderFileManagerPane(s *chatState, snap fileManagerPanelSnapshot, tab fileManagerTabSnapshot, index int, split bool, readSnap func() fileManagerPanelSnapshot) ui.Element {
 	prefix := fmt.Sprintf("file-manager-pane-%d-", index)
-	stPane := ui.Style{Grow: 1, MinWidth: style.Px(0), MinHeight: style.Px(0)}
+	stPane := style.Of(style.Grow(1), style.MinWidth(0), style.MinHeight(0))
 	if !split || snap.splitVertical {
-		stPane.Width = style.Fill
+		stPane = style.Of(stPane, style.Width(style.Fill))
 	} else {
-		stPane.Height = style.Fill
+		stPane = style.Of(stPane, style.Height(style.Fill))
 	}
 	pane := ui.Column().Key(prefix + "pane").Style(stPane)
 	if split {
@@ -935,16 +922,16 @@ func renderFileManagerPane(s *chatState, snap fileManagerPanelSnapshot, tab file
 
 		// 代码预览自带滚动与选区，直接占满剩余空间；再套 ui.Scroll 会出现两层滚动。
 		if fileManagerCodePreviewTab(tab) {
-			ui.Column().Key(prefix + "code-body").
-				Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0), Padding: style.Pad(Space2, Space3)}).
+			ui.Column().Key(prefix+"code-body").
+				Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0), style.Padding(Space2, Space3)).
 				Children(func() {
 					renderFileManagerFileBody(s, tab, prefix)
 				})
 			return
 		}
 
-		scroll := ui.ScrollView().Key(prefix + "scroll").
-			Style(ui.Style{Grow: 1, Width: style.Fill, Padding: style.Pad(Space3, Space3)})
+		scroll := ui.ScrollView().Key(prefix+"scroll").
+			Style(style.Grow(1), style.Width(style.Fill), style.Padding(Space3, Space3))
 		if tab.mdPreview && isMarkdownPath(tab.path) && tab.fileErr == "" && tab.kind != "image" && tab.kind != "binary" {
 			scroll.Focusable().FocusRing(false)
 		}

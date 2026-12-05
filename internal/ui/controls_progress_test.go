@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,7 +19,7 @@ func TestProgressBarRatio(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tester := ui.NewTester(func() {
-				ui.Column().Style(ui.Style{Width: 200}).Children(func() {
+				ui.Column().Style(s.Width(200)).Children(func() {
 					ProgressBar(ProgressBarProps{Label: "进度", Ratio: func() float32 { return tc.ratio }, Height: Space1})
 				})
 			}, 300, 100)
@@ -44,7 +45,7 @@ func TestProgressBarReduceMotionUsesTarget(t *testing.T) {
 	setAppReduceMotion(t, true)
 	ratio := ui.NewSignal(float32(0.2))
 	tt := ui.NewTesterWith(func() {
-		ui.Column().Style(ui.Style{Width: 200}).Children(func() {
+		ui.Column().Style(s.Width(200)).Children(func() {
 			ProgressBar(ProgressBarProps{Key: "reduced-progress", Label: "进度", Ratio: ratio.Get, Height: Space0})
 		})
 	}, 300, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

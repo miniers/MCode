@@ -188,7 +188,7 @@ func (remoteTLSPortControl) renderDisabled(st *SettingsState, s setting, disable
 		}
 	})
 
-	ui.Column().Key("col-remote-tls-port-control").Style(ui.Style{Gap: Space1}).Children(func() {
+	ui.Column().Key("col-remote-tls-port-control").Style(style.Gap(Space1)).Children(func() {
 		TextField(TextFieldProps{
 			Key:         s.ID + "-input",
 			Value:       portSig,
@@ -226,7 +226,7 @@ func (remoteTLSPortControl) renderDisabled(st *SettingsState, s setting, disable
 			ui.Text(func() string {
 				st.domainSignal(settingsDomainRemote).Get()
 				return remoteTLSPortErrorText(portSig.Get(), true)
-			}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+			}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 		})
 	})
 }
@@ -273,7 +273,7 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 	}
 
 	ui.Row().Key("row-remote-tls-token-controls").
-		Style(ui.Style{Gap: Space3, Align: style.Center}).
+		Style(style.Gap(Space3), style.Align(style.Center)).
 		Children(func() {
 			ui.Show(func() bool {
 				st.domainSignal(settingsDomainRemote).Get()
@@ -281,7 +281,7 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 				return hasToken
 			}, func() {
 				ui.Text(locale.T("setPageSaved")).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 			})
 
 			TextField(TextFieldProps{
@@ -341,20 +341,20 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 						st.domainSignal(settingsDomainRemote).Get()
 						return isClearOff()
 					}).
-					Style(func() ui.Style {
+					Style(style.Dynamic(func() style.Attr {
 						st.domainSignal(settingsDomainRemote).Get()
 						off := isClearOff()
-						st := ui.Style{
-							Radius:     RadiusSM,
-							Padding:    style.Pad(Space1, settingsCompactPadX),
-							Background: ThemeHover(),
-						}
+						st := style.Of(
+							style.Radius(RadiusSM),
+							style.Padding(Space1, settingsCompactPadX),
+							style.Background(ThemeHover()),
+						)
 						if !off {
-							st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
-							st = st.With(motionPressScale(false))
+							st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
+							st = style.Of(st, motionPressScale(false))
 						}
 						return st
-					})
+					}))
 				clearBtn.OnClick(func() {
 					if !isClearOff() {
 						st.mu.Lock()
@@ -364,7 +364,7 @@ func (remoteTLSTokenControl) renderDisabled(st *SettingsState, s setting, disabl
 					}
 				})
 				clearBtn.Children(func() {
-					ui.Text(locale.T("setPageClear")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+					ui.Text(locale.T("setPageClear")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				})
 			})
 		})
@@ -416,8 +416,8 @@ func (remoteTLSEntryControl) render(st *SettingsState, s setting) {
 	if startedURL == "" {
 		return
 	}
-	ui.Row().Key("row-remote-tls-entry-control").Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
-		ui.Text(startedURL).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+	ui.Row().Key("row-remote-tls-entry-control").Style(style.Gap(Space3), style.Align(style.Center)).Children(func() {
+		ui.Text(startedURL).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 		copyLabel := locale.T("setPageRemoteTLSCopyEntry")
 		CopyButton(CopyButtonProps{Key: "btn-copy-tls-entry", Label: copyLabel, Tooltip: copyLabel, Text: locale.T("commonCopy"), Mode: CopyText, Value: func() string { return startedURL }})
 	})
@@ -488,7 +488,7 @@ func (remoteTLSActionsControl) render(st *SettingsState, s setting) {
 	}
 
 	ui.Row().Key("row-remote-tls-action-buttons").
-		Style(ui.Style{Gap: Space3, Align: style.Center}).
+		Style(style.Gap(Space3), style.Align(style.Center)).
 		Children(func() {
 			issueDisabled := func() bool {
 				tlsBusy, hasToken, _, _, cfgDomain := readActions()
@@ -502,28 +502,28 @@ func (remoteTLSActionsControl) render(st *SettingsState, s setting) {
 					st.domainSignal(settingsDomainCfg).Get()
 					return issueDisabled()
 				}).
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					st.domainSignal(settingsDomainRemote).Get()
 					st.domainSignal(settingsDomainCfg).Get()
 					off := issueDisabled()
-					st := ui.Style{
-						Radius:     RadiusSM,
-						Padding:    style.Pad(Space1, settingsCompactPadX),
-						Background: ThemeHover(),
-					}
+					st := style.Of(
+						style.Radius(RadiusSM),
+						style.Padding(Space1, settingsCompactPadX),
+						style.Background(ThemeHover()),
+					)
 					if !off {
-						st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
-						st = st.With(motionPressScale(false))
+						st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
+						st = style.Of(st, motionPressScale(false))
 					}
 					return st
-				})
+				}))
 			issueBtn.OnClick(func() {
 				if !issueDisabled() {
 					issueRemoteTLSCertificate(st)
 				}
 			})
 			issueBtn.Children(func() {
-				ui.Text(locale.T("setPageRemoteTLSIssue")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+				ui.Text(locale.T("setPageRemoteTLSIssue")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
 			})
 
 			importDisabled := func() bool {
@@ -537,27 +537,27 @@ func (remoteTLSActionsControl) render(st *SettingsState, s setting) {
 					st.domainSignal(settingsDomainRemote).Get()
 					return importDisabled()
 				}).
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					st.domainSignal(settingsDomainRemote).Get()
 					off := importDisabled()
-					st := ui.Style{
-						Radius:     RadiusSM,
-						Padding:    style.Pad(Space1, settingsCompactPadX),
-						Background: ThemeHover(),
-					}
+					st := style.Of(
+						style.Radius(RadiusSM),
+						style.Padding(Space1, settingsCompactPadX),
+						style.Background(ThemeHover()),
+					)
 					if !off {
-						st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
-						st = st.With(motionPressScale(false))
+						st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
+						st = style.Of(st, motionPressScale(false))
 					}
 					return st
-				})
+				}))
 			importBtn.OnClick(func() {
 				if !importDisabled() {
 					importRemoteTLSCertificate(st)
 				}
 			})
 			importBtn.Children(func() {
-				ui.Text(locale.T("setPageRemoteTLSImport")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+				ui.Text(locale.T("setPageRemoteTLSImport")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
 			})
 
 			removeDisabled := func() bool {
@@ -572,20 +572,20 @@ func (remoteTLSActionsControl) render(st *SettingsState, s setting) {
 					st.domainSignal(settingsDomainCfg).Get()
 					return removeDisabled()
 				}).
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					st.domainSignal(settingsDomainRemote).Get()
 					off := removeDisabled()
-					st := ui.Style{
-						Radius:     RadiusSM,
-						Padding:    style.Pad(Space1, settingsCompactPadX),
-						Background: ThemeHover(),
-					}
+					st := style.Of(
+						style.Radius(RadiusSM),
+						style.Padding(Space1, settingsCompactPadX),
+						style.Background(ThemeHover()),
+					)
 					if !off {
-						st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
-						st = st.With(motionPressScale(false))
+						st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
+						st = style.Of(st, motionPressScale(false))
 					}
 					return st
-				})
+				}))
 			removeBtn.OnClick(func() {
 				if !removeDisabled() {
 					// 移除后 HTTPS 入口立即下线，与撤销设备一样先二次确认。
@@ -596,7 +596,7 @@ func (remoteTLSActionsControl) render(st *SettingsState, s setting) {
 				}
 			})
 			removeBtn.Children(func() {
-				ui.Text(locale.T("setPageRemoteTLSRemove")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				ui.Text(locale.T("setPageRemoteTLSRemove")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 			})
 		})
 

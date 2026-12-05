@@ -26,7 +26,7 @@ type CopyButtonProps struct {
 func CopyButton(p CopyButtonProps) ui.Element {
 	c := ui.Current()
 	disabled := func() bool { return isOn(p.Disabled) }
-	button := ui.ButtonBase().Label(p.Label).Tooltip(p.Tooltip).Disabled(disabled).Style(func() ui.Style {
+	button := ui.ButtonBase().Label(p.Label).Tooltip(p.Tooltip).Disabled(disabled).Style(s.Dynamic(func() s.Attr {
 		color := ThemeSecondaryText()
 		if p.Mode == CopyText && !disabled() {
 			color = ThemeAccent()
@@ -34,18 +34,18 @@ func CopyButton(p CopyButtonProps) ui.Element {
 		if isOn(p.Copied) {
 			color = ThemeSuccess()
 		}
-		st := ui.Style{
-			Height: s.Px(uiSize(ControlXS)), Padding: s.Pad(Space0, Space2), Radius: RadiusSM, Gap: Space1, Align: s.Center,
-			TextColor: color,
-		}
+		st := s.Of(
+			s.Height(uiSize(ControlXS)), s.Padding(Space0, Space2), s.Radius(RadiusSM), s.Gap(Space1), s.Align(s.Center),
+			s.TextColor(color),
+		)
 		if p.Mode == CopyIcon {
-			st.Width, st.Justify = s.Px(ControlXS), s.Center
+			st = s.Of(st, s.Width(ControlXS), s.Justify(s.Center))
 		}
 		if !disabled() {
-			st.Hover = &ui.Style{Background: ThemeHover()}
+			st = s.Of(st, s.Hover(s.Background(ThemeHover())))
 		}
-		return st.With(motionFeedback())
-	})
+		return s.Of(st, motionFeedback())
+	}))
 	if p.Key != nil {
 		button.Key(p.Key)
 	}
@@ -62,22 +62,22 @@ func CopyButton(p CopyButtonProps) ui.Element {
 			// 复制成功的对勾淡入；减少动效时 motionTransition 返回零样式。
 			copiedIn := motionTransition(ui.Transition{
 				Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap}, Colors: true, Opacity: true,
-			}, &ui.Style{Opacity: s.Frac(0)}, nil)
-			iconSize := ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM)}
+			}, s.Opacity(0), s.Attr{})
+			iconSize := s.Of(s.Width(IconSM), s.Height(IconSM))
 			if p.Copied == nil {
 				ui.Icon(IconCopy()).Key("复制图标").Style(iconSize).Label(locale.T("miscCopyIconLabel"))
 			} else {
 				ui.Show(p.Copied, func() {
-					ui.Icon(IconCheck()).Key("复制成功").Style(iconSize.With(copiedIn)).Label(locale.T("miscCopiedIconLabel"))
+					ui.Icon(IconCheck()).Key("复制成功").Style(iconSize, copiedIn).Label(locale.T("miscCopiedIconLabel"))
 				}, func() {
-					ui.Icon(IconCopy()).Key("复制图标").Style(iconSize.With(motionFeedback())).Label(locale.T("miscCopyIconLabel"))
+					ui.Icon(IconCopy()).Key("复制图标").Style(iconSize, motionFeedback()).Label(locale.T("miscCopyIconLabel"))
 				})
 			}
 		}
 		if p.Mode != CopyIcon && p.Text != "" {
-			ui.Text(p.Text).Style(func() ui.Style {
-				return ui.Style{FontSize: uiFont(TypeCaption)}.With(motionFeedback())
-			})
+			ui.Text(p.Text).Style(s.Dynamic(func() s.Attr {
+				return s.Of(s.FontSize(uiFont(TypeCaption)), motionFeedback())
+			}))
 		}
 	})
 }

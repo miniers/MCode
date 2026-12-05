@@ -628,13 +628,13 @@ type appThemeWatchKey struct {
 func applyAppTheme() {
 	c := ui.Current()
 	themeHost.Store(c)
-	c.Root().Style(ui.Style{FontFeatures: "tnum"})
+	c.Root().Style(s.FontFeatures("tnum"))
 	ui.Watch(reduceMotion, func(on, _ bool) {
 		if on {
-			c.SetTooltipStyle(ui.Style{Enter: &ui.Style{}, Exit: &ui.Style{}})
+			c.SetTooltipStyle(s.Of(s.Enter(), s.Exit()))
 			return
 		}
-		c.SetTooltipStyle(ui.Style{})
+		c.SetTooltipStyle(s.Attr{})
 	})
 	ui.Watch(func() appThemeWatchKey {
 		t := c.Theme()

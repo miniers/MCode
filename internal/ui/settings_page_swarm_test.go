@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/reviewcheck"
@@ -190,7 +191,7 @@ func TestSwarmAutoMergeAndAutoPush_Independent(t *testing.T) {
 
 func newSwarmPageTester(st *SettingsState) *ui.Tester {
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 1100}).Children(func() { renderPageSwarm(st) })
+		ui.Column().Style(style.Width(1100)).Children(func() { renderPageSwarm(st) })
 	}, 1200, 7000)
 	tt.Frame()
 	return tt
@@ -765,7 +766,7 @@ func TestSwarmSettings_PairEditorRedesignLayoutAndReset(t *testing.T) {
 	}
 
 	tt := ui.NewTesterWith(func() {
-		ui.Column().Style(ui.Style{Width: 1100}).Children(func() { renderPageSwarm(st) })
+		ui.Column().Style(style.Width(1100)).Children(func() { renderPageSwarm(st) })
 	}, 1200, 7000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 

@@ -26,20 +26,20 @@ func TestSettingsSearchHighlightVisibleWithReduceMotion(t *testing.T) {
 
 	opts := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
 	actual := ui.NewTesterWith(func() {
-		ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-			row := ui.Row().Key("target-row").Style(ui.Style{Width: s.Fill, Height: s.Px(ControlMD)})
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			row := ui.Row().Key("target-row").Style(s.Width(s.Fill), s.Height(ControlMD))
 			applySettingsRowFocus(row, "target-row").Children(func() { ui.Text("命中行") })
 		})
 	}, 300, 100, opts)
 	expected := ui.NewTesterWith(func() {
-		ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-			ui.Row().Key("target-row").Style(ui.Style{Width: s.Fill, Height: s.Px(ControlMD), BorderWidth: settingsSearchPulseBorder, BorderColor: ThemeAccent().Alpha(settingsSearchPulseMaxAlpha), Radius: settingsSearchPulseRadius}).
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Row().Key("target-row").Style(s.Width(s.Fill), s.Height(ControlMD), s.BorderWidth(settingsSearchPulseBorder), s.BorderColor(ThemeAccent().Alpha(settingsSearchPulseMaxAlpha)), s.Radius(settingsSearchPulseRadius)).
 				Children(func() { ui.Text("命中行") })
 		})
 	}, 300, 100, opts)
 	noHighlight := ui.NewTesterWith(func() {
-		ui.ScrollView().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-			ui.Row().Key("target-row").Style(ui.Style{Width: s.Fill, Height: s.Px(ControlMD)}).
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Row().Key("target-row").Style(s.Width(s.Fill), s.Height(ControlMD)).
 				Children(func() { ui.Text("命中行") })
 		})
 	}, 300, 100, opts)

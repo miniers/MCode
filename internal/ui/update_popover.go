@@ -100,14 +100,13 @@ func renderUpdateCapsule(s *chatState, st *SettingsState, fs *sidebarFooterState
 		}
 	})
 
-	btnStyle := composerPressStyle(true).With(ui.Style{
-		Radius: RadiusSM, Padding: style.Pad(Space1, Space2), Background: ThemeAccentSubtle(),
-	})
+	btnStyle := style.Of(composerPressStyle(true),
+		style.Radius(RadiusSM), style.Padding(Space1, Space2), style.Background(ThemeAccentSubtle()))
 	if !fs.updateVisible {
-		btnStyle = btnStyle.With(motionTransition(
+		btnStyle = style.Of(btnStyle, motionTransition(
 			ui.Transition{Animation: ui.Animation{Duration: animateDuration(DurBase), Ease: motionEaseStandard}, Opacity: true, Pose: true},
-			&ui.Style{Pose: style.Pose{Y: motionRiseOffset, Scale: 0.95}, Opacity: style.Frac(0)},
-			nil,
+			style.Of(style.Y(motionRiseOffset), style.Scale(0.95), style.Opacity(0)),
+			style.Attr{},
 		))
 	}
 	btn := ui.ButtonBase().Key("sidebar-update-capsule").
@@ -115,7 +114,7 @@ func renderUpdateCapsule(s *chatState, st *SettingsState, fs *sidebarFooterState
 		Style(btnStyle).
 		OnClick(func() { openSig.Set(!openSig.Peek()) })
 	btn.Children(func() {
-		ui.Text(func() string { return status.Get().Latest }).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
+		ui.Text(func() string { return status.Get().Latest }).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()))
 	})
 	appPopoverAbove(btn, openSig, nil, func() {
 		settingsSig := sidebarSettingsSignal(s)
@@ -140,13 +139,11 @@ func renderUpdatePopover(s *chatState, st *SettingsState, title, notes string, s
 
 func renderUpdatePopoverContent(s *chatState, st *SettingsState, title, notes func() string, status func() AppUpdateStatus) {
 	popoverCard(ui.Column().Key("update-popover-card")).
-		Style(ui.Style{Width: 360, MaxWidth: 360, Padding: style.Pad(
-
-			Space4), Gap: Space3}).
+		Style(style.Width(360), style.MaxWidth(360), style.Padding(Space4), style.Gap(Space3)).
 		Children(func() {
-			ui.Text(title).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText()})
+			ui.Text(title).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 			ui.Show(func() bool { return strings.TrimSpace(notes()) != "" }, func() {
-				ui.ScrollView().Key("update-popover-notes").Style(ui.Style{Width: style.Fill, MaxHeight: 320}).Children(func() {
+				ui.ScrollView().Key("update-popover-notes").Style(style.Width(style.Fill), style.MaxHeight(320)).Children(func() {
 					markdown.View(notes, swarmReportMarkdownOptions(s, TypeBody)).Key("update-popover-markdown")
 				})
 			})
@@ -166,7 +163,7 @@ func renderUpdatePopoverContent(s *chatState, st *SettingsState, title, notes fu
 				return installView{globalAboutState.installing, globalAboutState.progress, globalAboutState.errMsg}
 			})
 			ui.Show(func() bool { return install.Get().err != "" }, func() {
-				ui.Text(func() string { return install.Get().err }).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				ui.Text(func() string { return install.Get().err }).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 			})
 			actionText := ui.NewMemo(func() string {
 				if v := install.Get(); v.installing {
@@ -188,7 +185,7 @@ func renderUpdatePopoverContent(s *chatState, st *SettingsState, title, notes fu
 					}
 				},
 			}).Label(actionText.Get).Children(func() {
-				ui.Text(actionText.Get).Style(func() ui.Style { return ui.Style{FontSize: uiFont(TypeFootnote)} })
+				ui.Text(actionText.Get).Style(style.Dynamic(func() style.Attr { return style.FontSize(uiFont(TypeFootnote)) }))
 			})
 		})
 }

@@ -112,10 +112,10 @@ func renderReviewDiffView(key string, view *reviewDiffView, split bool, width fl
 	changedLayout := view.layout(split, width)
 	view.state.Font.Size = TypeCode
 	view.state.FitContent = fit
-	st := ui.Style{Width: style.Fill}
+	st := style.Width(style.Fill)
 	if !fit {
-		st.Grow = 1
-		st.MinHeight = style.Px(0)
+		st = style.Of(st, style.Grow(1))
+		st = style.Of(st, style.MinHeight(0))
 	}
 	el := editor.DiffView(view.state).Key(key).Style(st)
 	if changedLayout {
@@ -248,7 +248,7 @@ func reviewContentFor(s *chatState, dp *diffPanelState, key reviewDiffKey) revie
 
 func reviewBusy(key string) {
 	if reduceMotion() {
-		ui.Icon(IconFile()).Key(key).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM)}).Label(locale.T("gitDiffLoadingLabel"))
+		ui.Icon(IconFile()).Key(key).Style(style.Width(IconSM), style.Height(IconSM)).Label(locale.T("gitDiffLoadingLabel"))
 		return
 	}
 	LoadingIndicator(key, "", IconSM)
@@ -289,7 +289,7 @@ func renderReviewBody(s *chatState, dp *diffPanelState, host ui.Element, tid str
 	if !rh.dialog {
 		g = reviewGitFor(s, scope)
 	}
-	ui.Column().Key("review-body").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill}).Children(func() {
+	ui.Column().Key("review-body").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill)).Children(func() {
 		switch {
 		case tid == "":
 			renderDiffEmptyState()
@@ -360,11 +360,10 @@ func renderReviewPanelWithHeader(s *chatState, dp *diffPanelState, showHeader bo
 			loading: loading,
 		})
 	}
-	syncPanel()
 	paneSig := gitPaneAreaSignal(s, "pane")
 	ui.Watch(paneSig.Get, func(_, _ uint64) { syncPanel() })
 
-	panel := ui.Column().Key("review-panel").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeWindowBg()})
+	panel := ui.Column().Key("review-panel").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeWindowBg()))
 	panel.Draw(func(_ *ui.Painter, r ui.Rect) {
 		if updateReviewPanelWidth(dp, r.W) {
 			c.Post(func() { invalidateGitPaneArea(s, "pane") })
@@ -387,7 +386,7 @@ func renderReviewPanelWithHeader(s *chatState, dp *diffPanelState, showHeader bo
 			paneSig.Get()
 			m := metaSig.Get()
 			if m.hasGit && m.ps != nil {
-				ui.Column().Key("review-git-banners").Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(0, Space3), Gap: Space2}).Children(func() {
+				ui.Column().Key("review-git-banners").Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(0, Space3), style.Gap(Space2)).Children(func() {
 					renderGitPaneOpBanner(s, m.ps)
 					renderGitPaneFailure(m.ps)
 				})

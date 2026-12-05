@@ -1442,25 +1442,22 @@ func completionSourceLabel(scope string) string {
 
 // renderCompletionFooterHint 渲染页脚的一组键帽加说明文字，整组带无障碍标签便于测试与读屏。
 func renderCompletionFooterHint(key, kbd, label string) {
-	ui.Row().Key(key).Style(ui.Style{Gap: Space1, Align: style.Center}).Label(kbd + " " + label).Children(func() {
+	ui.Row().Key(key).Style(style.Gap(Space1), style.Align(style.Center)).Label(kbd + " " + label).Children(func() {
 		Kbd(key+"-kbd", kbd)
-		ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+		ui.Text(label).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 	})
 }
 
 // renderCompletionFooter 渲染面板底部键位页脚：24pt 高，顶部 1pt 分隔线。
 func renderCompletionFooter(kind completionKind, artifactGrid bool) {
-	ui.Column().Key("composer-complete-footer").Style(ui.Style{Width: style.Fill}).Children(func() {
-		ui.Box().Key("composer-complete-footer-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
+	ui.Column().Key("composer-complete-footer").Style(style.Width(style.Fill)).Children(func() {
+		ui.Box().Key("composer-complete-footer-divider").Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeBorder()))
 		gap := Space4
 		if kind == completionMention || artifactGrid {
 			gap = Space3
 		}
 		ui.Row().Key("composer-complete-footer-row").
-			Style(ui.Style{Width: style.Fill, Height: style.Px(
-				composerCompleteFooterH), Padding: style.Pad(
-
-				0, Space3), Align: style.Center, Gap: gap}).
+			Style(style.Width(style.Fill), style.Height(composerCompleteFooterH), style.Padding(0, Space3), style.Align(style.Center), style.Gap(gap)).
 			Children(func() {
 				if artifactGrid {
 					renderCompletionFooterHint("composer-complete-footer-nav", "↑↓←→", locale.T("cmpFooterSelect"))
@@ -1586,12 +1583,12 @@ func renderCompletionScopeTabs(keyPrefix string, tabs []scopeTabSpec, activeID, 
 			break
 		}
 	}
-	ui.Column().Key(keyPrefix + "-head").Style(ui.Style{Width: style.Fill}).Children(func() {
-		ui.Row().Key(keyPrefix + "-head-row").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1, Space2), Align: style.Center, Gap: Space2}).
+	ui.Column().Key(keyPrefix + "-head").Style(style.Width(style.Fill)).Children(func() {
+		ui.Row().Key(keyPrefix+"-head-row").
+			Style(style.Width(style.Fill), style.Padding(Space1, Space2), style.Align(style.Center), style.Gap(Space2)).
 			Children(func() {
-				ui.Row().Key(keyPrefix + "-track").
-					Style(ui.Style{Padding: style.Pad(Space0), Gap: Space0, Radius: RadiusSM, Background: ThemeOverlayHover()}).
+				ui.Row().Key(keyPrefix+"-track").
+					Style(style.Padding(Space0), style.Gap(Space0), style.Radius(RadiusSM), style.Background(ThemeOverlayHover())).
 					Children(func() {
 						for i, tab := range tabs {
 							tabID := tab.ID
@@ -1604,13 +1601,13 @@ func renderCompletionScopeTabs(keyPrefix string, tabs []scopeTabSpec, activeID, 
 							hovered := ui.NewSignal(false)
 							btn := ui.ButtonBase().Key(keyPrefix + "-" + keySuffix).
 								Label(tabLabel).
-								Style(func() ui.Style {
-									st := ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(0, Space2), Radius: RadiusXS}
+								Style(style.Dynamic(func() style.Attr {
+									st := style.Of(style.Height(ControlSM), style.Padding(0, Space2), style.Radius(RadiusXS))
 									if isSel {
-										st.Background = segmentSelectedBackground()
+										st = style.Of(st, style.Background(segmentSelectedBackground()))
 									}
-									return st.With(motionFeedback())
-								}).
+									return style.Of(st, motionFeedback())
+								})).
 								OnHover(func(in bool) { hovered.Set(in) }).
 								OnClick(func() {
 									if onSelect != nil {
@@ -1619,25 +1616,25 @@ func renderCompletionScopeTabs(keyPrefix string, tabs []scopeTabSpec, activeID, 
 								})
 							btn.Children(func() {
 								ui.Text(tabLabel).
-									Style(func() ui.Style {
+									Style(style.Dynamic(func() style.Attr {
 										color := ThemeSecondaryText()
 										if isSel || hovered.Get() {
 											color = ThemePrimaryText()
 										}
-										st := ui.Style{FontSize: uiFont(TypeCaption), TextColor: color, MaxLines: 1}
+										st := style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(color), style.MaxLines(1))
 										if isSel {
-											st.FontWeight = style.Weight(weightFor(500))
+											st = style.Of(st, style.FontWeight(style.Weight(weightFor(500))))
 										}
 										return st
-									})
+									}))
 							})
 						}
 					})
 				ui.Spacer()
 				ui.Text(countText).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText()})
+					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()))
 			})
-		ui.Box().Key(keyPrefix + "-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
+		ui.Box().Key(keyPrefix+"-divider").Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeBorder()))
 	})
 }
 
@@ -1699,7 +1696,7 @@ func completionPreviewHeight(kind completionKind, items []completionItem, width 
 		if t == "" {
 			continue
 		}
-		_, h := cachedMeasureText(maxW, ui.Span{Text: t, Style: ui.Style{FontSize: uiFont(TypeFootnote)}})
+		_, h := cachedMeasureText(maxW, ui.Span{Text: t, Style: style.FontSize(uiFont(TypeFootnote))})
 		if h > maxTextH {
 			maxTextH = h
 		}
@@ -1707,7 +1704,7 @@ func completionPreviewHeight(kind completionKind, items []completionItem, width 
 	if maxTextH <= 0 {
 		return 0
 	}
-	_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: ui.Style{FontSize: uiFont(TypeFootnote)}})
+	_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: style.FontSize(uiFont(TypeFootnote))})
 	if threeLineH > 0 && maxTextH > threeLineH {
 		maxTextH = threeLineH
 	}
@@ -1786,9 +1783,9 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 		panelMotion := motionPopover(-6)
 		// 浮层挂在输入卡片上沿，向上展开，不占用聊天区布局空间。
 		ui.AttachTo(card, ui.Placement{Side: ui.SideTop, Align: style.Start, Offset: Space2}, func(panel ui.Element) {
-			panel.Style(func() ui.Style {
-				return ui.Style{}.With(panelMotion)
-			})
+			panel.Style(style.Dynamic(func() style.Attr {
+				return panelMotion
+			}))
 			ui.Dynamic(func() {
 				if s == nil {
 					return
@@ -1908,21 +1905,21 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 					showFooter = empty || len(items) > 0
 				}
 
-				colStyle := ui.Style{
-					Width:       style.Px(width),
-					BorderWidth: Hairline,
-					BorderColor: ThemeBorder(),
-					Radius:      RadiusLG,
-					Background:  ThemeSurfacePopover(),
-					Shadows:     elevationShadows(ElevPopover),
-					Overflow:    style.Clip,
-				}
+				colStyle := style.Of(
+					style.Width(width),
+					style.BorderWidth(Hairline),
+					style.BorderColor(ThemeBorder()),
+					style.Radius(RadiusLG),
+					style.Background(ThemeSurfacePopover()),
+					style.Overflow(style.Clip),
+					elevationShadowAttr(ElevPopover),
+				)
 				if !isMention && !isArtifactGrid {
-					colStyle.Padding = style.Pad(Space1)
-					colStyle.Gap = Space0
+					colStyle = style.Of(colStyle, style.Padding(Space1))
+					colStyle = style.Of(colStyle, style.Gap(Space0))
 				}
 
-				ui.Column().Style(ui.Style{}).Children(func() {
+				ui.Column().Style(style.Attr{}).Children(func() {
 					col := ui.Column().Key(fmt.Sprintf("composer-complete-menu-%p", s)).Style(colStyle)
 					col.Children(func() {
 						if isMention {
@@ -1962,10 +1959,10 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 									it := item
 									if it.Header {
 										ui.Row().Key(fmt.Sprintf("composer-complete-header-%d", idx)).
-											Style(ui.Style{Padding: style.Pad(Space1, Space3), Align: style.Center}).
+											Style(style.Padding(Space1, Space3), style.Align(style.Center)).
 											Children(func() {
 												ui.Text(it.Label).
-													Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(weightFor(600)), TextColor: ThemeTertiaryText()})
+													Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemeTertiaryText()))
 											})
 										continue
 									}
@@ -1973,12 +1970,12 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 									if idx < len(reasons) {
 										reason = reasons[idx]
 									}
-									rowStyle := ui.Style{Padding: style.Pad(Space1, Space3), Radius: RadiusSM, Align: style.Center, Gap: Space3}
+									rowStyle := style.Of(style.Padding(Space1, Space3), style.Radius(RadiusSM), style.Align(style.Center), style.Gap(Space3))
 									if idx == selected {
-										rowStyle.Background = ThemeHover()
+										rowStyle = style.Of(rowStyle, style.Background(ThemeHover()))
 									}
 									if reason == "" {
-										rowStyle.Cursor = style.CursorPointer
+										rowStyle = style.Of(rowStyle, style.Cursor(style.CursorPointer))
 									}
 									row := ui.Row().Key(fmt.Sprintf("composer-complete-%d", idx)).Style(rowStyle)
 									if reason == "" {
@@ -2014,7 +2011,7 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 
 									row.Children(func() {
 										ui.Icon(completionItemIcon(activeKind, it)).
-											Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+											Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 										label := it.Label
 										if reason != "" {
 											// 失效行带上原因，便于定位；标题用次要色表示不可用。
@@ -2025,78 +2022,78 @@ func renderCompletionMenu(s *chatState, card ui.Element) {
 											labelColor = ThemeSecondaryText()
 										}
 										ui.Text(label).
-											Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: labelColor, NoShrink: true, MaxWidth: style.Px(width * 0.45), MaxLines: 1, Ellipsis: "…"})
+											Style(style.FontSize(uiFont(TypeBody)), style.TextColor(labelColor), style.NoShrink(true), style.MaxWidth(width*0.45), style.MaxLines(1), style.Ellipsis("…"))
 
 										if reason != "" {
 											// 右侧说明换成失效原因，用危险色提示。
 											ui.Spacer()
 											ui.Text(reason).
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 										} else if activeKind == completionSkill {
 											ui.Spacer()
 											// '$' 技能行保持单行：右侧只展示来源胶囊，详细描述见底部预览条。
 											if source := completionSourceLabel(it.Source); source != "" {
 												ui.Row().Key(fmt.Sprintf("composer-complete-source-%d", idx)).
-													Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeHover().Alpha(0.6)}).
+													Style(style.Padding(0, Space1), style.Radius(RadiusXS), style.Background(ThemeHover().Alpha(0.6))).
 													Children(func() {
 														ui.Text(source).
-															Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+															Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 													})
 											}
 										} else if it.Detail != "" || it.Source != "" {
 											ui.Spacer()
 											if source := completionSourceLabel(it.Source); source != "" {
 												ui.Row().Key(fmt.Sprintf("composer-complete-source-%d", idx)).
-													Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeHover().Alpha(0.6)}).
+													Style(style.Padding(0, Space1), style.Radius(RadiusXS), style.Background(ThemeHover().Alpha(0.6))).
 													Children(func() {
 														ui.Text(source).
-															Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+															Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 													})
 											}
 											if it.Detail != "" {
 												ui.Text(it.Detail).
-													Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+													Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 											}
 										}
 									})
 								}
 								if loading {
 									ui.Row().Key("composer-complete-loading").
-										Style(ui.Style{Padding: style.Pad(Space1, Space3)}).
+										Style(style.Padding(Space1, Space3)).
 										Children(func() {
 											ui.Text(locale.T("cmpAttachReadingText")).
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 										})
 								}
 							}
 							if empty {
 								// 没有候选时保留面板，用 44pt 空态说明「搜过但是没有结果」。
 								ui.Row().Key("composer-complete-empty").
-									Style(ui.Style{Height: style.Px(composerCompleteEmptyH), Padding: style.Pad(Space1, Space3), Align: style.Center}).
+									Style(style.Height(composerCompleteEmptyH), style.Padding(Space1, Space3), style.Align(style.Center)).
 									Children(func() {
 										ui.Text(completionEmptyLabel(activeKind, "")).
-											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 									})
 							} else if scrollable {
 								ui.ScrollView().Key("composer-complete-scroll").
-									Style(ui.Style{MaxHeight: style.Px(float32(composerCompleteMaxRows) * composerCompleteRowH)}).
+									Style(style.MaxHeight(float32(composerCompleteMaxRows) * composerCompleteRowH)).
 									Children(func() {
-										ui.Column().Key("composer-complete-list").Style(ui.Style{Gap: Space0}).Children(list)
+										ui.Column().Key("composer-complete-list").Style(style.Gap(Space0)).Children(list)
 									})
 							} else {
 								list()
 							}
 							if showPreview {
 								previewRowH := previewH - Hairline // 去掉顶部分隔线
-								ui.Column().Key("composer-complete-preview").Style(ui.Style{Width: style.Fill}).Children(func() {
-									ui.Box().Key("composer-complete-preview-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
+								ui.Column().Key("composer-complete-preview").Style(style.Width(style.Fill)).Children(func() {
+									ui.Box().Key("composer-complete-preview-divider").Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeBorder()))
 									ui.Row().Key("composer-complete-preview-row").
-										Style(ui.Style{Width: style.Fill, Height: style.Px(previewRowH), Padding: style.Pad(Space1, Space3), Align: style.Center, Background: ThemeOverlay(OverlayFaint)}).
+										Style(style.Width(style.Fill), style.Height(previewRowH), style.Padding(Space1, Space3), style.Align(style.Center), style.Background(ThemeOverlay(OverlayFaint))).
 										Label(locale.T("cmpCompleteSelectedDesc")).
 										Children(func() {
 											if previewText != "" {
 												ui.Text(previewText).
-													Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Width: style.Fill, MinWidth: style.Px(0), MaxLines: 3, Ellipsis: "…"})
+													Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Width(style.Fill), style.MinWidth(0), style.MaxLines(3), style.Ellipsis("…"))
 											}
 										})
 								})
@@ -2158,9 +2155,9 @@ func renderSlashArgHintBar(s *chatState, card ui.Element) {
 		})
 		panelMotion := motionPopover(-motionRiseOffset)
 		ui.AttachTo(card, ui.Placement{Side: ui.SideTop, Align: style.Start, Offset: Space1}, func(panel ui.Element) {
-			panel.Style(func() ui.Style {
-				return ui.Style{}.With(panelMotion)
-			})
+			panel.Style(style.Dynamic(func() style.Attr {
+				return panelMotion
+			}))
 			ui.Dynamic(func() {
 				if s == nil {
 					return
@@ -2181,31 +2178,31 @@ func renderSlashArgHintBar(s *chatState, card ui.Element) {
 				if cmd == "" {
 					return
 				}
-				ui.Row().Style(ui.Style{}).Children(func() {
+				ui.Row().Style(style.Attr{}).Children(func() {
 					ui.Row().Key(fmt.Sprintf("composer-slash-arg-hint-%p", s)).
-						Style(ui.Style{
-							Padding:     style.Pad(Space1, Space3),
-							Gap:         Space2,
-							Align:       style.Center,
-							Radius:      RadiusMD,
-							BorderWidth: Hairline,
-							BorderColor: ThemeBorder(),
-							Background:  ThemeSurfacePopover(),
-							Shadows:     elevationShadows(ElevPopover),
-						}).
+						Style(
+							style.Padding(Space1, Space3),
+							style.Gap(Space2),
+							style.Align(style.Center),
+							style.Radius(RadiusMD),
+							style.BorderWidth(Hairline),
+							style.BorderColor(ThemeBorder()),
+							style.Background(ThemeSurfacePopover()),
+							elevationShadowAttr(ElevPopover),
+						).
 						Label(cmd + " " + hint).
 						Children(func() {
 							ui.Row().Key("composer-arg-hint-cmd").
-								Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeAccentSubtle()}).
+								Style(style.Padding(0, Space1), style.Radius(RadiusXS), style.Background(ThemeAccentSubtle())).
 								Children(func() {
 									ui.Text(cmd).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(600)), Font: "monospace", TextColor: ThemeAccent()})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(600))), style.Font("monospace"), style.TextColor(ThemeAccent()))
 								})
 							ui.Row().Key("composer-arg-hint-sig").
-								Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeOverlayHover()}).
+								Style(style.Padding(0, Space1), style.Radius(RadiusXS), style.Background(ThemeOverlayHover())).
 								Children(func() {
 									ui.Text(hint).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), Font: "monospace", TextColor: ThemePrimaryText()})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.Font("monospace"), style.TextColor(ThemePrimaryText()))
 								})
 						})
 				})
@@ -2538,22 +2535,22 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 	if len(recentItems) > artifactRecentLimit {
 		recentItems = recentItems[:artifactRecentLimit]
 	}
-	ui.Column().Key("composer-artifact-grid").Style(ui.Style{Width: style.Fill}).Children(func() {
+	ui.Column().Key("composer-artifact-grid").Style(style.Width(style.Fill)).Children(func() {
 		ui.Row().Key("composer-artifact-grid-head").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1, Space2), Align: style.Center, Gap: Space2}).
+			Style(style.Width(style.Fill), style.Padding(Space1, Space2), style.Align(style.Center), style.Gap(Space2)).
 			Children(func() {
 				backHovered := ui.NewSignal(false)
 				backBtn := ui.ButtonBase().Key("composer-artifact-grid-back").
 					Label(locale.T("cmpArtifactBackToSlash")).
-					Style(func() ui.Style {
-						return ui.Style{
-							Width:  style.Px(ControlSM),
-							Height: style.Px(ControlSM),
-							Radius: RadiusSM,
-							Cursor: style.CursorPointer,
-							Hover:  &ui.Style{Background: ThemeHover()},
-						}.With(motionFeedback())
-					}).
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.Width(ControlSM),
+							style.Height(ControlSM),
+							style.Radius(RadiusSM),
+							style.Cursor(style.CursorPointer),
+							style.Hover(style.Background(ThemeHover())), motionFeedback(),
+						)
+					})).
 					OnHover(func(in bool) { backHovered.Set(in) }).
 					OnClick(func() {
 						s.mu.Lock()
@@ -2565,31 +2562,31 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 						s.invalidate()
 					})
 				backBtn.Children(func() {
-					ui.Icon(IconArrowLeft()).Style(func() ui.Style {
+					ui.Icon(IconArrowLeft()).Style(style.Dynamic(func() style.Attr {
 						backColor := ThemeSecondaryText()
 						if backHovered.Get() {
 							backColor = ThemePrimaryText()
 						}
-						return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: backColor}
-					})
+						return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(backColor))
+					}))
 				})
 				ui.Text(locale.T("cmpArtifactCreateTitle")).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(600)), TextColor: ThemePrimaryText()})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemePrimaryText()))
 			})
-		ui.Box().Key("composer-artifact-grid-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
+		ui.Box().Key("composer-artifact-grid-divider").Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeBorder()))
 
 		if len(recentItems) > 0 {
 			ui.Column().Key("composer-artifact-recent").
-				Style(ui.Style{Width: style.Fill}.With(motionCollapse())).
+				Style(style.Width(style.Fill), motionCollapse()).
 				Children(func() {
 					ui.Row().Key("composer-artifact-recent-head").
-						Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1, Space3), Align: style.Center}).
+						Style(style.Width(style.Fill), style.Padding(Space1, Space3), style.Align(style.Center)).
 						Children(func() {
 							ui.Text(locale.T("cmpArtifactRecentTitle")).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(weightFor(600)), TextColor: ThemeTertiaryText()})
+								Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemeTertiaryText()))
 						})
 					ui.Column().Key("composer-artifact-recent-list").
-						Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space2, Space1, Space2), Gap: Space0}).
+						Style(style.Width(style.Fill), style.Padding(0, Space2, Space1, Space2), style.Gap(Space0)).
 						Children(func() {
 							for i, it := range recentItems {
 								idx := i
@@ -2603,23 +2600,23 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 								relTime := formatRelativeTime(art.UpdatedAt)
 								row := ui.Row().Key(fmt.Sprintf("composer-artifact-recent-%d", idx)).
 									Label(title).
-									Style(func() ui.Style {
-										st := ui.Style{
-											Width:   style.Fill,
-											Height:  style.Px(RowHeight),
-											Padding: style.Pad(0, Space2),
-											Radius:  RadiusSM,
-											Align:   style.Center,
-											Gap:     Space2,
-											Cursor:  style.CursorPointer,
-										}
+									Style(style.Dynamic(func() style.Attr {
+										st := style.Of(
+											style.Width(style.Fill),
+											style.Height(RowHeight),
+											style.Padding(0, Space2),
+											style.Radius(RadiusSM),
+											style.Align(style.Center),
+											style.Gap(Space2),
+											style.Cursor(style.CursorPointer),
+										)
 										if active {
-											st.Background = ThemeOverlaySelected()
+											st = style.Of(st, style.Background(ThemeOverlaySelected()))
 										} else {
-											st.Hover = &ui.Style{Background: ThemeHover()}
+											st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 										}
-										return st.With(motionFeedback())
-									}).
+										return style.Of(st, motionFeedback())
+									})).
 									OnPointerMove(func(_, _ float32) {
 										s.mu.Lock()
 										changed := s.artifactRecentSelected != idx || s.artifactGridSelected != -1
@@ -2657,67 +2654,67 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 								}
 								row.Children(func() {
 									ui.Icon(artifactTypeIcon(strings.ToLower(strings.TrimSpace(art.Type)))).
-										Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: iconColor, NoShrink: true})
+										Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(iconColor), style.NoShrink(true))
 									ui.Text(title).
-										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+										Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 									ui.Spacer()
 									if typeLabel != "" {
 										ui.Row().Key(fmt.Sprintf("composer-artifact-recent-type-%d", idx)).
-											Style(ui.Style{Padding: style.Pad(0, Space1), Radius: RadiusXS, Background: ThemeHover().Alpha(0.6), NoShrink: true}).
+											Style(style.Padding(0, Space1), style.Radius(RadiusXS), style.Background(ThemeHover().Alpha(0.6)), style.NoShrink(true)).
 											Children(func() {
 												ui.Text(typeLabel).
-													Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+													Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 											})
 									}
 									if relTime != "" {
 										ui.Text(relTime).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, NoShrink: true})
+											Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.NoShrink(true))
 									}
 								})
 							}
 						})
-					ui.Box().Key("composer-artifact-recent-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
+					ui.Box().Key("composer-artifact-recent-divider").Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeBorder()))
 				})
 		}
 
 		tileW := (width - 2*Hairline - 2*Space2 - 2*Space1) / 3
 		if len(items) > 0 {
 			ui.Column().Key("composer-artifact-grid-body").
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space2), Gap: Space1}).
+				Style(style.Width(style.Fill), style.Padding(Space2), style.Gap(Space1)).
 				Children(func() {
 					rows := (len(items) + 2) / 3
 					for r := 0; r < rows; r++ {
 						ui.Row().Key(fmt.Sprintf("composer-artifact-grid-row-%d", r)).
-							Style(ui.Style{Width: style.Fill, Gap: Space1}).
+							Style(style.Width(style.Fill), style.Gap(Space1)).
 							Children(func() {
 								for colIdx := 0; colIdx < 3; colIdx++ {
 									idx := r*3 + colIdx
 									if idx >= len(items) {
 										ui.Box().Key(fmt.Sprintf("composer-artifact-grid-pad-%d", idx)).
-											Style(ui.Style{Width: style.Px(tileW), Height: style.Px(ControlLG)})
+											Style(style.Width(tileW), style.Height(ControlLG))
 										continue
 									}
 									it := items[idx]
 									active := idx == selected
 									tile := ui.Row().Key("composer-artifact-tile-" + it.ID).
 										Label(it.Label).
-										Style(func() ui.Style {
-											st := ui.Style{
-												Width:   style.Px(tileW),
-												Height:  style.Px(ControlLG),
-												Padding: style.Pad(0, Space2),
-												Radius:  RadiusSM,
-												Align:   style.Center,
-												Gap:     Space2,
-												Cursor:  style.CursorPointer,
-											}
+										Style(style.Dynamic(func() style.Attr {
+											st := style.Of(
+												style.Width(tileW),
+												style.Height(ControlLG),
+												style.Padding(0, Space2),
+												style.Radius(RadiusSM),
+												style.Align(style.Center),
+												style.Gap(Space2),
+												style.Cursor(style.CursorPointer),
+											)
 											if active {
-												st.Background = ThemeOverlaySelected()
+												st = style.Of(st, style.Background(ThemeOverlaySelected()))
 											} else {
-												st.Hover = &ui.Style{Background: ThemeHover()}
+												st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 											}
-											return st.With(motionFeedback())
-										}).
+											return style.Of(st, motionFeedback())
+										})).
 										OnPointerMove(func(_, _ float32) {
 											s.mu.Lock()
 											changed := s.artifactGridSelected != idx || s.artifactRecentSelected >= 0
@@ -2745,9 +2742,9 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 										iconColor = ThemeAccent()
 									}
 									tile.Children(func() {
-										ui.Icon(it.Icon).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: iconColor, NoShrink: true})
+										ui.Icon(it.Icon).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(iconColor), style.NoShrink(true))
 										ui.Text(it.Label).
-											Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(weightFor(500)), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+											Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 									})
 								}
 							})
@@ -2762,28 +2759,28 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 			skipPadTop = Space2
 		}
 		ui.Row().Key("composer-artifact-skip-wrap").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(skipPadTop, Space2, Space2, Space2)}).
+			Style(style.Width(style.Fill), style.Padding(skipPadTop, Space2, Space2, Space2)).
 			Children(func() {
 				skipHovered := ui.NewSignal(false)
 				skipBtn := ui.Row().Key("composer-artifact-skip").
 					Label(locale.T("cmpArtifactSkipType")).
-					Style(func() ui.Style {
-						st := ui.Style{
-							Width:   style.Fill,
-							Height:  style.Px(RowHeight),
-							Padding: style.Pad(0, Space2),
-							Radius:  RadiusSM,
-							Align:   style.Center,
-							Gap:     Space2,
-							Cursor:  style.CursorPointer,
-						}
+					Style(style.Dynamic(func() style.Attr {
+						st := style.Of(
+							style.Width(style.Fill),
+							style.Height(RowHeight),
+							style.Padding(0, Space2),
+							style.Radius(RadiusSM),
+							style.Align(style.Center),
+							style.Gap(Space2),
+							style.Cursor(style.CursorPointer),
+						)
 						if skipActive {
-							st.Background = ThemeOverlaySelected()
+							st = style.Of(st, style.Background(ThemeOverlaySelected()))
 						} else {
-							st.Hover = &ui.Style{Background: ThemeHover()}
+							st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 						}
-						return st.With(motionFeedback())
-					}).
+						return style.Of(st, motionFeedback())
+					})).
 					OnHover(func(in bool) { skipHovered.Set(in) }).
 					OnPointerMove(func(_, _ float32) {
 						s.mu.Lock()
@@ -2812,15 +2809,15 @@ func renderArtifactGrid(s *chatState, width float32, items []artifactGridItem, s
 					iconColor = ThemeAccent()
 				}
 				skipBtn.Children(func() {
-					ui.Icon(IconSparkles()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: iconColor, NoShrink: true})
+					ui.Icon(IconSparkles()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(iconColor), style.NoShrink(true))
 					ui.Text(locale.T("cmpArtifactSkipType")).
-						Style(func() ui.Style {
+						Style(style.Dynamic(func() style.Attr {
 							textColor := ThemeSecondaryText()
 							if skipActive || skipHovered.Get() {
 								textColor = ThemePrimaryText()
 							}
-							return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: textColor, MaxLines: 1}
-						})
+							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(textColor), style.MaxLines(1))
+						}))
 				})
 			})
 	})

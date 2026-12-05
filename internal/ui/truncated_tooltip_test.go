@@ -73,7 +73,7 @@ func TestTruncatedTooltip(t *testing.T) {
 				t.Helper()
 				s := &chatState{}
 				tester := ui.NewTester(func() {
-					ui.Box().Style(ui.Style{Width: style.Px(width)}).Children(func() {
+					ui.Box().Style(style.Width(width)).Children(func() {
 						tc.render(s)
 					})
 				}, width+80, 120)

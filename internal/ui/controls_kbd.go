@@ -9,16 +9,16 @@ import (
 
 // Kbd 渲染单个键帽。
 func Kbd(key any, text string) ui.Element {
-	row := ui.Row().Style(func() ui.Style {
-		return ui.Style{
-			Height: s.Px(uiSize(ControlKbd)), MinWidth: s.Px(ControlKbd), Padding: s.Pad(Space1, Space2),
-			Radius: RadiusXS, BorderWidth: Space1 / 4, BorderColor: ThemeBorder(), Background: ThemeHover().Alpha(0.5),
-			Justify: s.Center, Align: s.Center,
-		}
-	}).Children(func() {
-		ui.Text(text).Style(func() ui.Style {
-			return ui.Style{FontSize: uiFont(TypeCaption), Font: "monospace", TextColor: ThemeSecondaryText()}
-		})
+	row := ui.Row().Style(s.Dynamic(func() s.Attr {
+		return s.Of(
+			s.Height(uiSize(ControlKbd)), s.MinWidth(ControlKbd), s.Padding(Space1, Space2),
+			s.Radius(RadiusXS), s.BorderWidth(Space1/4), s.BorderColor(ThemeBorder()), s.Background(ThemeHover().Alpha(0.5)),
+			s.Justify(s.Center), s.Align(s.Center),
+		)
+	})).Children(func() {
+		ui.Text(text).Style(s.Dynamic(func() s.Attr {
+			return s.Of(s.FontSize(uiFont(TypeCaption)), s.Font("monospace"), s.TextColor(ThemeSecondaryText()))
+		}))
 	})
 	if key != nil {
 		row.Key(key)
@@ -28,7 +28,7 @@ func Kbd(key any, text string) ui.Element {
 
 // KbdRow 将快捷键按键依次渲染为键帽。
 func KbdRow(key any, keys ...string) ui.Element {
-	row := ui.Row().Style(ui.Style{Gap: Space1, Align: s.Center}).Children(func() {
+	row := ui.Row().Style(s.Gap(Space1), s.Align(s.Center)).Children(func() {
 		index := 0
 		for _, shortcut := range keys {
 			for _, label := range kbdKeys(shortcut) {

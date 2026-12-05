@@ -27,7 +27,7 @@ func TestTerminalDockTransition(t *testing.T) {
 			defer s.close()
 			tt := ui.NewTesterWith(func() {
 				s.bindUIContext(ui.Current())
-				ui.Column().Key("shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderTerminalDock(s) })
+				ui.Column().Key("shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderTerminalDock(s) })
 			}, 800, 600, ui.TesterOptions{ReduceMotion: reduced})
 			toggleTerminal(s)
 			tt.Frame()
@@ -1573,8 +1573,8 @@ func TestTerminalDock_ResizerDrag(t *testing.T) {
 	// 顶部垫一块空白，让拖拽条不贴窗口上缘，向上拖时指针仍在窗口内。
 	tt := ui.NewTester(func() {
 		s.bindUIContext(ui.Current())
-		ui.Column().Key("terminal-dock-test-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			ui.Box().Key("terminal-dock-test-spacer").Style(ui.Style{Width: style.Fill, Height: 200})
+		ui.Column().Key("terminal-dock-test-shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Box().Key("terminal-dock-test-spacer").Style(style.Width(style.Fill), style.Height(200))
 			renderTerminalDock(s)
 		})
 	}, 800, 600)

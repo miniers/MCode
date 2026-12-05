@@ -85,11 +85,11 @@ func renderHeaderScriptsMenuButton(s *chatState, threadID string) {
 	}, func() {
 		popoverCard(ui.Column().Key("chat-header-scripts-menu-unified")).
 			Label("chat-header-scripts-menu-unified").
-			Style(ui.Style{Gap: Space0, Padding: style.Pad(Space1), MinWidth: 220, MaxWidth: 320}).
+			Style(style.Gap(Space0), style.Padding(Space1), style.MinWidth(220), style.MaxWidth(320)).
 			Children(func() {
 				ui.ScrollView().Key("chat-header-scripts-scroll").
 					Label("chat-header-scripts-scroll").
-					Style(ui.Style{Width: style.Fill, MaxHeight: 360}).
+					Style(style.Width(style.Fill), style.MaxHeight(360)).
 					Children(func() {
 						renderHeaderScriptsMenuRows(s, threadID, func() {
 							scriptsOpenSig.Set(false)
@@ -109,7 +109,7 @@ func renderHeaderScriptsMenuRows(s *chatState, threadID string, closeMenu func()
 	mn := headerScriptsViewState(s)
 
 	ui.Column().Key("chat-header-scripts-menu-list").
-		Style(ui.Style{Gap: Space0, Width: style.Fill}).
+		Style(style.Gap(Space0), style.Width(style.Fill)).
 		FocusGroup(ui.Vertical).
 		Children(func() {
 			ui.Dynamic(func() {
@@ -136,7 +136,7 @@ func renderHeaderScriptsMenuRows(s *chatState, threadID string, closeMenu func()
 
 				if loaded && len(scripts) == 0 {
 					ui.Text(locale.T("cmpToolsNoScripts")).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: style.Pad(Space1, Space3)})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space1, Space3))
 				}
 				visible := scripts
 				if len(scripts) > headerScriptsCollapseThreshold && !mn.expanded {
@@ -169,7 +169,7 @@ func renderHeaderScriptsMenuRows(s *chatState, threadID string, closeMenu func()
 
 				if len(scripts) > 0 {
 					ui.Box().Key("chat-header-scripts-divider").
-						Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeDivider(), Margin: style.Pad(4, 4, 4, 4)})
+						Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeDivider()), style.Margin(4, 4, 4, 4))
 				}
 
 				// 只有项目脚本能在弹窗里编辑，package.json 脚本只读展示。
@@ -199,14 +199,14 @@ func renderHeaderScriptsMenuRows(s *chatState, threadID string, closeMenu func()
 // renderHeaderScriptsExpandRow 渲染脚本菜单的「全部脚本（n）」折叠行；点击只展开/收起，不关闭菜单。
 func renderHeaderScriptsExpandRow(s *chatState, mn *headerScriptsState, total int) {
 	label := locale.T("cmpToolsAllScriptsCount", "count", total)
-	st := ui.Style{
-		Padding: style.Pad(Space2, Space3),
-		Radius:  RadiusPill,
-		Width:   style.Fill,
-		Hover:   &ui.Style{Background: ThemeHover()},
-	}.With(motionPressStyle)
+	st := style.Of(
+		style.Padding(Space2, Space3),
+		style.Radius(RadiusPill),
+		style.Width(style.Fill),
+		style.Hover(style.Background(ThemeHover())), motionPressStyle,
+	)
 	if !reduceMotionPeek() {
-		st.Pressed = &ui.Style{Pose: style.Pose{Scale: 0.975}}
+		st = style.Of(st, style.Pressed(style.Scale(0.975)))
 	}
 	more := ui.ButtonBase().Key("chat-header-script-toggle-all").
 		Label(label).
@@ -218,14 +218,14 @@ func renderHeaderScriptsExpandRow(s *chatState, mn *headerScriptsState, total in
 	})
 	more.Children(func() {
 		ui.Row().Key("chat-header-script-toggle-all-row").
-			Style(ui.Style{Gap: Space3, Align: style.Center}).
+			Style(style.Gap(Space3), style.Align(style.Center)).
 			Children(func() {
 				chevron := IconChevronRight()
 				if mn.expanded {
 					chevron = IconChevronDown()
 				}
-				ui.Icon(chevron).Style(ui.Style{Width: 14, Height: 14, TextColor: ThemeSecondaryText()})
-				ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+				ui.Icon(chevron).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+				ui.Text(label).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
 			})
 	})
 }
@@ -444,7 +444,7 @@ func renderHeaderOpenInButton(s *chatState, threadID string) {
 		openInSig.Set(false)
 	}, func() {
 		popoverCard(ui.Column().Key("chat-header-open-in-menu-unified")).
-			Style(ui.Style{Gap: Space0, Padding: style.Pad(Space1), MinWidth: 200, MaxWidth: 300}).
+			Style(style.Gap(Space0), style.Padding(Space1), style.MinWidth(200), style.MaxWidth(300)).
 			FocusGroup(ui.Vertical).
 			Children(func() {
 				renderHeaderOpenInMenuRows(s, dir, func() {
@@ -512,10 +512,7 @@ func renderHeaderOpenInMenuRows(s *chatState, dir string, closeMenu func()) {
 		})
 	}
 	ui.Box().Key("chat-header-open-in-unified-divider").
-		Style(ui.Style{Width: style.Fill, Height: style.Px(
-			Hairline), Background: ThemeDivider(), Margin: style.Pad(
-
-			4, 4, 4, 4)})
+		Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeDivider()), style.Margin(4, 4, 4, 4))
 	menuRow(menuRowProps{
 		Key:   "chat-header-open-in-unified-copy-path",
 		Label: locale.T("cmpToolsCopyPath"),

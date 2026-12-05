@@ -71,15 +71,15 @@ func renderInspectorHeader(s *chatState, st *inspectorSessionState, topAligned b
 		height = HeaderHeight
 	}
 	header := ui.Row().Key("inspector-header").
-		Style(func() ui.Style {
-			return ui.Style{
-				NoShrink: true,
-				Width:    style.Fill,
-				Height:   style.Px(height),
-				Padding:  style.Pad(0, Space3, 0, 0),
-				Align:    style.Center,
-			}
-		})
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(
+				style.NoShrink(true),
+				style.Width(style.Fill),
+				style.Height(height),
+				style.Padding(0, Space3, 0, 0),
+				style.Align(style.Center),
+			)
+		}))
 	if topAligned {
 		header.DragWindow()
 	}
@@ -121,7 +121,7 @@ func renderInspectorHeader(s *chatState, st *inspectorSessionState, topAligned b
 
 	header.Children(func() {
 		ui.Row().Key("inspector-tabs").
-			Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Align: style.Center}).
+			Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center)).
 			Children(func() {
 				ui.Dynamic(func() {
 					_ = paneListKey.Get()
@@ -131,7 +131,7 @@ func renderInspectorHeader(s *chatState, st *inspectorSessionState, topAligned b
 					paneIDs := ui.Untrack(func() []string { return snapSig.Peek().panes })
 					tabs := ui.TabsBase(selectedIdx)
 					tabs.List.
-						Style(ui.Style{Direction: style.Horizontal, Grow: 1, MinWidth: style.Px(0), Overflow: style.ScrollX}).
+						Style(style.Direction(style.Horizontal), style.Grow(1), style.MinWidth(0), style.Overflow(style.ScrollX)).
 						Children(func() {
 							for i, paneID := range paneIDs {
 								p := findSidePaneByID(paneID)
@@ -153,13 +153,13 @@ func renderInspectorHeader(s *chatState, st *inspectorSessionState, topAligned b
 								}
 								tab := tabs.Tab().
 									Label(paneTitle).
-									Style(ui.Style{
-										Height:   style.Px(height),
-										Padding:  style.Pad(0, Space4),
-										Gap:      Space2,
-										Align:    style.Center,
-										MinWidth: style.Px(0),
-									}).
+									Style(
+										style.Height(height),
+										style.Padding(0, Space4),
+										style.Gap(Space2),
+										style.Align(style.Center),
+										style.MinWidth(0),
+									).
 									OnClick(func() {
 										if selectedIdx.Peek() != idx {
 											selectedIdx.Set(idx)
@@ -178,29 +178,29 @@ func renderInspectorHeader(s *chatState, st *inspectorSessionState, topAligned b
 									})
 								focusRing(tab)
 								tab.Children(func() {
-									ui.Text(paneTitle).Style(ui.Style{FontSize: uiFont(TypeBody), MaxLines: 1, MinWidth: style.Px(0)})
+									ui.Text(paneTitle).Style(style.FontSize(uiFont(TypeBody)), style.MaxLines(1), style.MinWidth(0))
 									ui.Show(func() bool { return badgeCount() > 0 }, func() {
 										rollingNumber(fmt.Sprintf("inspector-follow-%p-%p-%s", s, st, id), badgeCount).
-											Style(func() ui.Style {
-												return ui.Style{
-													Padding:    style.Pad(0, Space1),
-													Radius:     RadiusSM,
-													Background: ThemeAccentSubtle(),
-													TextColor:  ThemeAccent(),
-													NoShrink:   true,
-												}
-											})
+											Style(style.Dynamic(func() style.Attr {
+												return style.Of(
+													style.Padding(0, Space1),
+													style.Radius(RadiusSM),
+													style.Background(ThemeAccentSubtle()),
+													style.TextColor(ThemeAccent()),
+													style.NoShrink(true),
+												)
+											}))
 									})
-									ui.Box().Style(func() ui.Style {
-										return ui.Style{
-											Position:   style.Absolute,
-											Left:       style.Px(Space4),
-											Right:      style.Px(Space4),
-											Bottom:     style.Px(0),
-											Height:     style.Px(Space0),
-											Background: ThemeAccent().Alpha(ink.Get()),
-										}
-									})
+									ui.Box().Style(style.Dynamic(func() style.Attr {
+										return style.Of(
+											style.Position(style.Absolute),
+											style.Left(Space4),
+											style.Right(Space4),
+											style.Bottom(0),
+											style.Height(Space0),
+											style.Background(ThemeAccent().Alpha(ink.Get())),
+										)
+									}))
 								})
 							}
 						})
@@ -211,10 +211,10 @@ func renderInspectorHeader(s *chatState, st *inspectorSessionState, topAligned b
 			Tooltip: shortcutTitleWithKey("toggle-inspector", locale.T("commonClose")),
 			Size:    ControlXS, Variant: ButtonGhost,
 			OnClick: func() { inspectorClose(s) },
-		}).Style(ui.Style{NoShrink: true})
+		}).Style(style.NoShrink(true))
 		ui.Box().Key("inspector-header-border").
-			Style(func() ui.Style {
-				return ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Height: style.Px(Hairline), Background: ThemeBorder()}
-			})
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(Hairline), style.Background(ThemeBorder()))
+			}))
 	})
 }

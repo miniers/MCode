@@ -15,6 +15,8 @@ type bulkUndoOp struct {
 	projectID, token string
 }
 
+const sidebarBulkCheckIconSize float32 = 10
+
 // lastBulkInfo 记录最近一次批量或单条操作的信息，用于侧边栏撤销条与项目右键菜单。
 type lastBulkInfo struct {
 	projectID string
@@ -119,16 +121,15 @@ func renderBulkPopover(s *chatState, projectID string) {
 	}
 
 	card := ui.Column().Key("bulk-popover-card").
-		Style(ui.Style{Width: 320, Padding: style.Pad(
-			Space4), Gap: Space3, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusMD}).
+		Style(style.Width(320), style.Padding(Space4), style.Gap(Space3), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Radius(RadiusMD)).
 		Children(func() {
 			// 标题
 			ui.Text(locale.T("sideBulkTitle")).
-				Style(ui.Style{FontSize: sidebarFont(TypeProse), FontWeight: 600, TextColor: primaryText})
+				Style(style.FontSize(sidebarFont(TypeProse)), style.FontWeight(600), style.TextColor(primaryText))
 
 			// 时间范围分段选择器
 			ui.Text(locale.T("sideBulkLastActive")).
-				Style(ui.Style{FontSize: sidebarFont(TypeFootnote), TextColor: secondaryText})
+				Style(style.FontSize(sidebarFont(TypeFootnote)), style.TextColor(secondaryText))
 
 			segments := make([]Segment, len(ranges))
 			for i, r := range ranges {
@@ -147,17 +148,16 @@ func renderBulkPopover(s *chatState, projectID string) {
 
 			// 包含置顶与包含已休眠复选项
 			ui.Column().Key("bulk-checkboxes").
-				Style(ui.Style{Gap: Space2, Padding: style.Pad(
-					Space0, 0)}).
+				Style(style.Gap(Space2), style.Padding(Space0, 0)).
 				Children(func() {
 					renderBulkCheckRow := func(key, label string, checked func() bool, toggle func()) {
 						checkRow := ui.Row().Key(key).
-							Style(ui.Style{
-								Gap:    Space3,
-								Align:  style.Center,
-								Radius: RadiusXS,
-								Hover:  &ui.Style{Background: ThemeHover().Alpha(0.2)},
-							}).
+							Style(
+								style.Gap(Space3),
+								style.Align(style.Center),
+								style.Radius(RadiusXS),
+								style.Hover(style.Background(ThemeHover().Alpha(0.2))),
+							).
 							Label(label).
 							Role(ui.RoleCheckBox).
 							Checked(checked).
@@ -168,25 +168,25 @@ func renderBulkPopover(s *chatState, projectID string) {
 						})
 						checkRow.Children(func() {
 							ui.Box().Key(key + "-box").
-								Style(func() ui.Style {
-									st := ui.Style{Width: 14, Height: 14, Radius: RadiusXS, Align: style.Center, Justify: style.Center}
+								Style(style.Dynamic(func() style.Attr {
+									st := style.Of(style.Width(IconSM), style.Height(IconSM), style.Radius(RadiusXS), style.Align(style.Center), style.Justify(style.Center))
 									if checked() {
-										st.Background = ThemeAccent()
+										st = style.Of(st, style.Background(ThemeAccent()))
 									} else {
-										st.BorderWidth = 1
-										st.BorderColor = ThemeBorder()
-										st.Background = ThemeHover().Alpha(0.1)
+										st = style.Of(st, style.BorderWidth(1))
+										st = style.Of(st, style.BorderColor(ThemeBorder()))
+										st = style.Of(st, style.Background(ThemeHover().Alpha(0.1)))
 									}
 									return st
-								}).
+								})).
 								Children(func() {
 									ui.Show(checked, func() {
 										ui.Icon(IconCheck()).
-											Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeOnAccent()})
+											Style(style.Width(sidebarBulkCheckIconSize), style.Height(sidebarBulkCheckIconSize), style.TextColor(ThemeOnAccent()))
 									})
 								})
 							ui.Text(label).
-								Style(ui.Style{FontSize: sidebarFont(TypeFootnote), TextColor: primaryText})
+								Style(style.FontSize(sidebarFont(TypeFootnote)), style.TextColor(primaryText))
 						})
 					}
 
@@ -227,14 +227,12 @@ func renderBulkPopover(s *chatState, projectID string) {
 					previewText = locale.T("sideBulkPreviewSkipped", "count", len(preview.affected), "skipped", preview.skippedRunning)
 				}
 				ui.Text(previewText).
-					Style(ui.Style{FontSize: sidebarFont(TypeFootnote), TextColor: secondaryText, Padding: style.Pad(
-
-						Space0, 0)})
+					Style(style.FontSize(sidebarFont(TypeFootnote)), style.TextColor(secondaryText), style.Padding(Space0, 0))
 			})
 
 			// 底部操作按钮：标为已读与归档
 			ui.Row().Key("bulk-popover-actions").
-				Style(ui.Style{Width: style.Fill, Justify: style.End, Gap: Space3}).
+				Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(Space3)).
 				Children(func() {
 					Button(ButtonOpts{
 						Key:      "bulk-mark-read",
@@ -327,13 +325,10 @@ func renderBulkUndoNotice(s *chatState) {
 		}
 
 		ui.Row().Key("sidebar-bulk-undo-notice").
-			Style(ui.Style{Height: style.Px(ControlLG), Margin: style.Pad(
-				Space0, ListInset, Space1, ListInset), Padding: style.Pad(
-
-				0, Space3), Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusSM, Align: style.Center}).
+			Style(style.Height(ControlLG), style.Margin(Space0, ListInset, Space1, ListInset), style.Padding(0, Space3), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Radius(RadiusSM), style.Align(style.Center)).
 			Children(func() {
 				ui.Text(noticeText).
-					Style(ui.Style{FontSize: sidebarFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+					Style(style.FontSize(sidebarFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
 
 				ui.Show(func() bool {
 					lb := sig.Get()

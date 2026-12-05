@@ -41,31 +41,26 @@ func rollingNumber(key string, value func() int) ui.Element {
 	row := ui.Row().Key(key).Label(func() string { return strconv.Itoa(value()) })
 	num := newMotionNumber()
 	var (
-		first  = true
-		cur    []byte  // 当前显示的字符
-		shown  []byte  // 变化前显示的字符，滚动期间就是离场的那一份
-		last   int     // 上一次的数值，用来判断变大还是变小
-		dir    float32 = 1
-		serial         = ui.NewSignal(0)
+		first = true
+		cur   []byte  // 当前显示的字符
+		shown []byte  // 变化前显示的字符，滚动期间就是离场的那一份
+		last  int     // 上一次的数值，用来判断变大还是变小
+		dir   float32 = 1
 	)
-	ui.Watch(value, func(v, _ int) {
-		cur = rollingDigits(v)
-		if first {
-			first, last, shown = false, v, cur
-			return
-		}
-		shown = rollingDigits(last)
-		dir = 1
-		if v < last {
-			dir = -1
-		}
-		last = v
-		num.Play()
-		serial.Set(serial.Peek() + 1)
-	})
 	row.Children(func() {
-		ui.Dynamic(func() {
-			serial.Get()
+		ui.DynamicOn(value, func(v int) {
+			cur = rollingDigits(v)
+			if first {
+				first, last, shown = false, v, cur
+			} else {
+				shown = rollingDigits(last)
+				dir = 1
+				if v < last {
+					dir = -1
+				}
+				last = v
+				num.Play()
+			}
 			digits, aligned := cur, rollingAlign(shown, cur)
 			for i := range digits {
 				rollingDigitCell(key, i, aligned[i], digits[i], dir, num)
@@ -80,21 +75,21 @@ func rollingNumber(key string, value func() int) ui.Element {
 // 单元按自然行高裁剪，所以不需要测量数字高度。
 func rollingDigitCell(key string, idx int, from, to byte, dir float32, num *motionNumber) ui.Element {
 	rolling := from != 0 && from != to
-	cell := ui.Box().Key(key + "/digit/" + strconv.Itoa(idx)).Style(ui.Style{Overflow: s.Clip})
+	cell := ui.Box().Key(key + "/digit/" + strconv.Itoa(idx)).Style(s.Overflow(s.Clip))
 	return cell.Children(func() {
 		in := ui.Text(string(to))
 		if !rolling {
 			return
 		}
-		in.Style(func() ui.Style {
+		in.Style(s.Dynamic(func() s.Attr {
 			inShift, _ := rollingShift(num.roll.Get(), dir, 100)
-			return ui.Style{Pose: s.Pose{YPercent: inShift}, Opacity: s.Frac(num.fade.Get())}
-		})
+			return s.Of(s.TranslatePercent(0, inShift), s.Opacity(num.fade.Get()))
+		}))
 		ui.Show(func() bool { return num.roll.Get() < 1 }, func() {
-			ui.Text(string(from)).Style(func() ui.Style {
+			ui.Text(string(from)).Style(s.Dynamic(func() s.Attr {
 				_, outShift := rollingShift(num.roll.Get(), dir, 100)
-				return ui.Style{Position: s.Absolute, Top: s.Px(0), Pose: s.Pose{YPercent: outShift}, Opacity: s.Frac(1 - num.fade.Get())}
-			})
+				return s.Of(s.Position(s.Absolute), s.Top(0), s.TranslatePercent(0, outShift), s.Opacity(1-num.fade.Get()))
+			}))
 		})
 	})
 }

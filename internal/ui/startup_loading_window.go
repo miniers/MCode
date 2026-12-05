@@ -162,23 +162,21 @@ func renderStartupLoading(done, total int64) {
 	}
 
 	ui.Column().Key("startup-loading-root").
-		Style(ui.Style{Width: s.Fill, Height: s.Fill, Background: ThemeWindowBg(), Padding: s.Pad(
-
-			Space6, startupCardPaddingX), Justify: s.Center}).
+		Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(ThemeWindowBg()), s.Padding(Space6, startupCardPaddingX), s.Justify(s.Center)).
 		Children(func() {
 			ui.Column().Key("startup-loading-text").
-				Style(ui.Style{Width: s.Fill, Gap: Space1}).
+				Style(s.Width(s.Fill), s.Gap(Space1)).
 				Children(func() {
-					ui.Text(locale.T("miscStartupCompactingDB")).Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText()})
-					ui.Text(locale.T("miscStartupUpgradeHint")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+					ui.Text(locale.T("miscStartupCompactingDB")).Style(s.FontSize(uiFont(TypeProse)), s.FontWeight(600), s.TextColor(ThemePrimaryText()))
+					ui.Text(locale.T("miscStartupUpgradeHint")).Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
 				})
 
 			// 进度条：高 6、圆角 3，轨道是低透明度主文本色，填充用强调色。
 			ProgressBar(ProgressBarProps{
 				Key: "startup-loading-bar", Label: locale.T("miscStartupProgressLabel"), Ratio: func() float32 { return ratio }, Height: Space2,
 				Track: ThemeOverlay(0.1), Fill: ThemeAccent(),
-			}).Style(ui.Style{Margin: s.Pad(12, 0, 12, 0), Overflow: s.Clip})
+			}).Style(s.Margin(12, 0, 12, 0), s.Overflow(s.Clip))
 
-			ui.Text(startupProgressLabel(done, total)).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+			ui.Text(startupProgressLabel(done, total)).Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
 		})
 }

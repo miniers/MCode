@@ -1,6 +1,9 @@
 package mcodeui
 
 import (
+	"path"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,6 +79,31 @@ func TestChatHeaderNotRebuiltByUnrelatedInvalidate(t *testing.T) {
 	// 状态方法切换会话：对话头更新到新会话标题。
 	s.selectThread("t2")
 	waitFor(t, tt, func() bool { return hasText(tt, "第二个会话") })
+
+	isTarget := func(loc string) bool {
+		file, _, _ := strings.Cut(loc, ":")
+		switch path.Base(filepath.ToSlash(file)) {
+		case "automation_shell.go", "chat_header.go", "command_activity_view.go",
+			"content_width.go", "image_preview.go", "kanban_modal.go",
+			"memory_panel_views.go", "preview.go", "preview_annotate.go",
+			"preview_console.go", "preview_find.go", "swarm_bee_floats.go",
+			"table_popup.go", "terminal.go", "timeline_answered_question.go",
+			"timeline_rows_tool.go", "timeline_rows_turn_work.go", "timeline_skeleton.go",
+			"model_picker_anim.go", "rolling_number.go":
+			return true
+		}
+		return false
+	}
+	for _, loc := range tt.Untracked() {
+		if isTarget(loc) {
+			t.Errorf("Untracked=%s", loc)
+		}
+	}
+	for _, loc := range tt.StaticEffects() {
+		if isTarget(loc) {
+			t.Errorf("StaticEffects=%s", loc)
+		}
+	}
 }
 
 func TestChatHeaderSignalsZeroValueSafe(t *testing.T) {

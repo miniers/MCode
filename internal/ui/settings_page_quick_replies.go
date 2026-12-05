@@ -221,10 +221,10 @@ func renderPageQuickReplies(st *SettingsState) {
 		deleteAt := page.deleteAt
 		page.mu.Unlock()
 
-		ui.Column().Key("quick-replies-container").Style(ui.Style{Gap: Space5}).Children(func() {
+		ui.Column().Key("quick-replies-container").Style(s.Gap(Space5)).Children(func() {
 			renderSettingsSection("sec-quick-replies", "", func() {
 				if len(rows) == 0 {
-					ui.Column().Key("quick-replies-empty").Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX), Gap: Space1}).Children(func() {
+					ui.Column().Key("quick-replies-empty").Style(s.Padding(settingsRowPadY, settingsRowPadX), s.Gap(Space1)).Children(func() {
 						settingStatus("quick-replies-empty-status", locale.T("setExtQuickRepliesEmpty"))
 					})
 				}
@@ -260,9 +260,9 @@ func quickReplyActionLabel(action, title string, idx int) string {
 // renderQuickReplyRow 渲染一行快捷回复：标题、正文两个输入框，加上移/下移/删除按钮。
 func renderQuickReplyRow(st *SettingsState, page *quickRepliesPageState, i int, row *quickReplyRow, errText string, total int) {
 	idx := i + 1
-	ui.Column().Key("quick-replies-row-" + strconv.Itoa(i)).Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX), Gap: Space3}).Children(func() {
-		ui.Column().Key("quick-reply-label-field-" + strconv.Itoa(i)).Style(ui.Style{Gap: Space1}).Children(func() {
-			ui.Text(locale.T("setExtQuickReplyLabelField")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+	ui.Column().Key("quick-replies-row-"+strconv.Itoa(i)).Style(s.Padding(settingsRowPadY, settingsRowPadX), s.Gap(Space3)).Children(func() {
+		ui.Column().Key("quick-reply-label-field-" + strconv.Itoa(i)).Style(s.Gap(Space1)).Children(func() {
+			ui.Text(locale.T("setExtQuickReplyLabelField")).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 			textFunc(
 				func(*SettingsState) (string, bool) { return row.Label, false },
 				func(st *SettingsState, v string) {
@@ -273,8 +273,8 @@ func renderQuickReplyRow(st *SettingsState, page *quickRepliesPageState, i int, 
 			).render(st, setting{ID: "quick-reply-label-" + strconv.Itoa(i), Title: locale.T("setExtQuickReplyRowLabelA11y", "index", idx)})
 		})
 
-		ui.Column().Key("quick-reply-message-field-" + strconv.Itoa(i)).Style(ui.Style{Gap: Space1}).Children(func() {
-			ui.Text(locale.T("setExtQuickReplyMessageField")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+		ui.Column().Key("quick-reply-message-field-" + strconv.Itoa(i)).Style(s.Gap(Space1)).Children(func() {
+			ui.Text(locale.T("setExtQuickReplyMessageField")).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 			msgSig := ui.NewSignal(row.Message)
 			TextField(TextFieldProps{
 				Key:         "quick-reply-message-" + strconv.Itoa(i) + "-input",
@@ -294,10 +294,10 @@ func renderQuickReplyRow(st *SettingsState, page *quickRepliesPageState, i int, 
 		})
 
 		if errText != "" {
-			ui.Text(errText).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+			ui.Text(errText).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()))
 		}
 
-		ui.Row().Key("quick-replies-row-actions-" + strconv.Itoa(i)).Style(ui.Style{Gap: Space1, Align: s.Center}).Children(func() {
+		ui.Row().Key("quick-replies-row-actions-"+strconv.Itoa(i)).Style(s.Gap(Space1), s.Align(s.Center)).Children(func() {
 			moveUpLabel := locale.T("setExtMoveUp")
 			quickReplyIconButton("btn-quick-reply-up-"+strconv.Itoa(i), quickReplyActionLabel(moveUpLabel, row.Label, idx), moveUpLabel, IconArrowUp(), false, i == 0, func() {
 				moveQuickReplyRow(st, page, i, -1)
@@ -320,23 +320,23 @@ func renderQuickRepliesSheetFooter(st *SettingsState) {
 	addLabel := locale.T("setExtQuickReplyAdd")
 	addBtn := ui.ButtonBase().Key("btn-quick-reply-add").
 		Label(addLabel).
-		Style(ui.Style{
-			Padding:     s.Pad(settingsBadgePadY, settingsCompactPadX),
-			Radius:      RadiusSM,
-			BorderWidth: Hairline,
-			BorderColor: ThemeBorder(),
-			Hover:       &ui.Style{Background: ThemeHover()},
-			Pressed:     &ui.Style{Pose: s.Pose{Scale: buttonPressScale}},
-			Cursor:      s.CursorPointer,
-		}.With(motionPressScale(false)))
+		Style(
+			s.Padding(settingsBadgePadY, settingsCompactPadX),
+			s.Radius(RadiusSM),
+			s.BorderWidth(Hairline),
+			s.BorderColor(ThemeBorder()),
+			s.Hover(s.Background(ThemeHover())),
+			s.Pressed(s.Scale(buttonPressScale)),
+			s.Cursor(s.CursorPointer), motionPressScale(false),
+		)
 	focusRing(addBtn)
 	addBtn.OnClick(func() {
 		addQuickReplyRow(st, page)
 	})
 	addBtn.Children(func() {
-		ui.Row().Key("btn-quick-reply-add-row").Style(ui.Style{Gap: Space2, Align: s.Center}).Children(func() {
-			ui.Icon(IconPlus()).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemePrimaryText()})
-			ui.Text(addLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
+		ui.Row().Key("btn-quick-reply-add-row").Style(s.Gap(Space2), s.Align(s.Center)).Children(func() {
+			ui.Icon(IconPlus()).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemePrimaryText()))
+			ui.Text(addLabel).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemePrimaryText()))
 		})
 	})
 
@@ -404,16 +404,16 @@ func quickReplyIconButton(key, label, tooltip string, icon *ui.SVG, danger, disa
 		Label(label).
 		Tooltip(tooltip).
 		Disabled(disabled).
-		Style(ui.Style{
-			Width:   s.Px(ControlSM),
-			Height:  s.Px(ControlSM),
-			Radius:  RadiusSM,
-			Align:   s.Center,
-			Justify: s.Center,
-			Hover:   &ui.Style{Background: hoverBg},
-			Pressed: &ui.Style{Pose: s.Pose{Scale: buttonPressScale}},
-			Cursor:  cursor,
-		}.With(motionPressScale(false)))
+		Style(
+			s.Width(ControlSM),
+			s.Height(ControlSM),
+			s.Radius(RadiusSM),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+			s.Hover(s.Background(hoverBg)),
+			s.Pressed(s.Scale(buttonPressScale)),
+			s.Cursor(cursor), motionPressScale(false),
+		)
 	focusRing(btn)
 	if !disabled {
 		btn.OnClick(onClick)
@@ -426,6 +426,6 @@ func quickReplyIconButton(key, label, tooltip string, icon *ui.SVG, danger, disa
 		color = color.Alpha(0.35)
 	}
 	btn.Children(func() {
-		ui.Icon(icon).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: color})
+		ui.Icon(icon).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(color))
 	})
 }

@@ -321,14 +321,14 @@ func TestSidebarCompactTitleEllipsis(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			actual := ui.NewTester(func() {
-				ui.Row().Style(ui.Style{Width: 100}).Children(func() {
+				ui.Row().Style(s.Width(100)).Children(func() {
 					renderSidebarScrollingTitle("title", tc.title, false, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
 				})
 			}, 120, 40)
 			expected := ui.NewTester(func() {
-				ui.Row().Style(ui.Style{Width: 100}).Children(func() {
-					ui.Row().Key("title").Style(ui.Style{Grow: 1, MinWidth: s.Px(0), Overflow: s.Clip}).Children(func() {
-						ui.Text(tc.title).Style(ui.Style{MaxLines: 1, Grow: 1, MinWidth: s.Px(0), Ellipsis: "…", FontSize: sidebarFont(FontSizeThreadTitle), TextColor: ThemePrimaryText()})
+				ui.Row().Style(s.Width(100)).Children(func() {
+					ui.Row().Key("title").Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip)).Children(func() {
+						ui.Text(tc.title).Style(s.MaxLines(1), s.Grow(1), s.MinWidth(0), s.Ellipsis("…"), s.FontSize(sidebarFont(FontSizeThreadTitle)), s.TextColor(ThemePrimaryText()))
 
 					})
 				})
@@ -349,7 +349,7 @@ func TestSidebarHoverCardFullTitle(t *testing.T) {
 	title := strings.Repeat("这是可以换行的完整会话标题 ", 12)
 	th := Thread{ID: "title-test", Title: title}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: s.Px(sidebarHoverCardWidth)}).Children(func() {
+		ui.Column().Style(s.Width(sidebarHoverCardWidth)).Children(func() {
 			renderSidebarHoverCardBody(state, th)
 		})
 	}, 400, 900)
@@ -537,7 +537,7 @@ func TestSidebarMarqueeDrawDrivenAndStopsWhenIdle(t *testing.T) {
 		builds := 0
 		tt := ui.NewTesterWith(func() {
 			builds++
-			ui.Row().Style(ui.Style{Width: 100}).Children(func() {
+			ui.Row().Style(s.Width(100)).Children(func() {
 				renderSidebarScrollingTitle("marquee-test", longTitle, true, 0, FontSizeThreadTitle, 0, ThemeDanger())
 			})
 		}, 120, 40, ui.TesterOptions{
@@ -578,7 +578,7 @@ func TestSidebarMarqueeDrawDrivenAndStopsWhenIdle(t *testing.T) {
 			builds := 0
 			tt := ui.NewTesterWith(func() {
 				builds++
-				ui.Row().Style(ui.Style{Width: 100}).Children(func() {
+				ui.Row().Style(s.Width(100)).Children(func() {
 					renderSidebarScrollingTitle("marquee-idle", longTitle, tc.hovered, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
 				})
 			}, 120, 40, ui.TesterOptions{
@@ -607,7 +607,7 @@ func TestSidebarMarqueeDrawDrivenAndStopsWhenIdle(t *testing.T) {
 		hovered := ui.NewSignal(true)
 		builds := 0
 		tt := ui.NewTesterWith(func() {
-			ui.Row().Style(ui.Style{Width: 100}).Children(func() {
+			ui.Row().Style(s.Width(100)).Children(func() {
 				ui.Dynamic(func() {
 					builds++
 					renderSidebarScrollingTitle("marquee-leave", longTitle, hovered.Get(), 0, FontSizeThreadTitle, 0, ThemeDanger())
@@ -672,7 +672,7 @@ func TestSidebarScrollingTitleUsesCallerStyle(t *testing.T) {
 
 	measureWidth := func(size float32, weight int) float32 {
 		tt := ui.NewTester(func() {
-			ui.Row().Style(ui.Style{Width: 800}).Children(func() {
+			ui.Row().Style(s.Width(800)).Children(func() {
 				renderSidebarScrollingTitle("measure", title, true, 0, size, weight, ThemeDanger())
 			})
 		}, 820, 40)
@@ -695,7 +695,7 @@ func TestSidebarScrollingTitleUsesCallerStyle(t *testing.T) {
 	checkOverflow := func(size float32) bool {
 		resetSidebarHoverCardForTest()
 		tt := ui.NewTesterWith(func() {
-			ui.Row().Style(ui.Style{Width: s.Px(dormantW)}).Children(func() {
+			ui.Row().Style(s.Width(dormantW)).Children(func() {
 				renderSidebarScrollingTitle("overflow", title, true, 0, size, 500, ThemeDanger())
 			})
 		}, dormantW+20, 40, ui.TesterOptions{
@@ -718,7 +718,7 @@ func TestSidebarScrollingTitleUsesCallerStyle(t *testing.T) {
 	renderMarqueeImage := func(pickColor func() s.Color) *image.RGBA {
 		resetSidebarHoverCardForTest()
 		tt := ui.NewTester(func() {
-			ui.Row().Style(ui.Style{Width: 100}).Children(func() {
+			ui.Row().Style(s.Width(100)).Children(func() {
 				renderSidebarScrollingTitle("color-test", title, true, 0, FontSizeDormantTitle, 500, pickColor())
 			})
 		}, 120, 40)

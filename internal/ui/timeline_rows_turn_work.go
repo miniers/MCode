@@ -131,7 +131,7 @@ func runningTurnHasRunningTool(s *chatState, item timelineItem) bool {
 // renderTurnWorkHeaderText 渲染折叠组头的摘要文字：结束态只显示用时，组头的计数与完成明细
 // 已经移到 Tooltip 与展开体尾部，这里不再需要滚动数字。
 func renderTurnWorkHeaderText(item timelineItem, counts toolGroupCounts, color style.Color) {
-	ui.Text(turnWorkHeaderLabel(item, counts)).Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: color, MaxLines: 1})
+	ui.Text(turnWorkHeaderLabel(item, counts)).Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(color), style.MaxLines(1))
 }
 
 // turnWorkSummaryTools 返回用于组头计数的消息：关闭「显示思考过程」时不再统计思考次数，
@@ -257,23 +257,22 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 	todoItems, hasTodo := todoItemsFromMessage(item.msg)
 	canToggleFold := !running
 
-	return ui.Column().Key("msg-" + item.id).
-		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
-			timelineContentMaxWidth(s))}).
+	return ui.Column().Key("msg-"+item.id).
+		Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s))).
 		Children(func() {
 			renderHeader := func() {
 				hovered := ui.NewSignal(false)
-				headerBase := ui.Style{
-					Gap:       Space2,
-					Align:     style.Center,
-					Padding:   style.Pad(Space0, Space2),
-					Radius:    RadiusSM,
-					MinHeight: style.Px(ControlSM),
-				}
+				headerBase := style.Of(
+					style.Gap(Space2),
+					style.Align(style.Center),
+					style.Padding(Space0, Space2),
+					style.Radius(RadiusSM),
+					style.MinHeight(ControlSM),
+				)
 				if canToggleFold {
-					headerBase.Cursor = style.CursorPointer
-					headerBase.Hover = &ui.Style{Background: ThemeOverlayHover()}
-					headerBase = headerBase.With(motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Colors: true}, nil, nil))
+					headerBase = style.Of(headerBase, style.Cursor(style.CursorPointer))
+					headerBase = style.Of(headerBase, style.Hover(style.Background(ThemeOverlayHover())))
+					headerBase = style.Of(headerBase, motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Colors: true}, style.Attr{}, style.Attr{}))
 				}
 				header := ui.Row().Key("turnwork-header-" + item.id).
 					Style(headerBase).
@@ -299,35 +298,35 @@ func renderTurnWorkItem(s *chatState, item timelineItem, usage TokenUsage, hasUs
 				}, motionFast, motionEaseStandard)
 				header.Children(func() {
 					if item.workAttention {
-						ui.Icon(IconAlertTriangle()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()}).Label(locale.T("tlToolExecFailed"))
+						ui.Icon(IconAlertTriangle()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger())).Label(locale.T("tlToolExecFailed"))
 					}
 					if running {
 						// 运行中的头只扫一道光；本回合已有工具胶囊在扫光时让位，避免同一屏两处同步高光。
 						renderShimmerTitle(item.id+"/turn-header-shimmer", locale.T("tlTurnHeaderShimmer"),
 							!runningTurnHasRunningTool(s, item), func() ui.Element {
-								return ui.Text(runningLabelFn).Style(func() ui.Style {
-									return ui.Style{FontSize: scaledFont(TypeBody), TextColor: textColorFn(), MaxLines: 1}
-								})
+								return ui.Text(runningLabelFn).Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.FontSize(scaledFont(TypeBody)), style.TextColor(textColorFn()), style.MaxLines(1))
+								}))
 							})
 						return
 					}
 					renderTurnWorkHeaderText(item, counts, ThemeSecondaryText())
 					if canToggleFold {
-						ui.Icon(IconChevronRight()).Style(func() ui.Style {
-							return ui.Style{
-								Width:     style.Px(IconSM),
-								Height:    style.Px(IconSM),
-								TextColor: textColorFn(),
-								Pose:      style.Pose{Rotate: chevronAnim.Get()},
-							}
-						}).Label(locale.T("tlCollapseArrow"))
+						ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
+							return style.Of(
+								style.Width(IconSM),
+								style.Height(IconSM),
+								style.TextColor(textColorFn()),
+								style.Rotate(chevronAnim.Get()),
+							)
+						})).Label(locale.T("tlCollapseArrow"))
 					}
 				})
 			}
 
 			if hasTodo {
-				ui.Row().Key("turnwork-header-line-" + item.id).
-					Style(ui.Style{Align: style.Center, Gap: Space1}).
+				ui.Row().Key("turnwork-header-line-"+item.id).
+					Style(style.Align(style.Center), style.Gap(Space1)).
 					Children(func() {
 						renderHeader()
 						renderTurnChecklistToggle(s, item.msg, todoItems)
@@ -358,36 +357,37 @@ func renderTurnChecklistToggle(s *chatState, m Message, items []todoItem) {
 	}
 	done, total := todoProgress(items)
 	allDone := total > 0 && done == total
-	label := locale.T("tlChecklistA11y", "action", func() string {
+	labelFn := func() string {
+		action := locale.T("tlExpand")
 		if expandedFn() {
-			return locale.T("tlCollapse")
+			action = locale.T("tlCollapse")
 		}
-		return locale.T("tlExpand")
-	}(), "done", done, "total", total)
+		return locale.T("tlChecklistA11y", "action", action, "done", done, "total", total)
+	}
 
 	hovered := ui.NewSignal(false)
-	toggleMotion := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Colors: true}, nil, nil)
+	toggleMotion := motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurFast, Ease: EaseOut}, Colors: true}, style.Attr{}, style.Attr{})
 	btn := ui.Row().Key("turnwork-todo-toggle-" + m.ID).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			bg := ThemeOverlayHover()
 			if hovered.Get() || expandedFn() {
 				bg = ThemeOverlaySelected()
 			}
-			return ui.Style{
-				Gap:        Space2,
-				Align:      style.Center,
-				Padding:    style.Pad(Space0, Space3, Space0, Space2),
-				Radius:     RadiusPill,
-				Height:     style.Px(ControlXS),
-				Background: bg,
-				Cursor:     style.CursorPointer,
-			}.With(toggleMotion)
-		}).
+			return style.Of(
+				style.Gap(Space2),
+				style.Align(style.Center),
+				style.Padding(Space0, Space3, Space0, Space2),
+				style.Radius(RadiusPill),
+				style.Height(ControlXS),
+				style.Background(bg),
+				style.Cursor(style.CursorPointer), toggleMotion,
+			)
+		})).
 		OnHover(func(in bool) { hovered.Set(in) }).
 		Focusable().
 		Role(ui.RoleButton).
-		Label(label).
-		Tooltip(label).
+		Label(labelFn).
+		Tooltip(labelFn).
 		OnClick(func() {
 			s.toggleTodoCard(m.ID, !expandedFn())
 		})
@@ -400,17 +400,17 @@ func renderTurnChecklistToggle(s *chatState, m Message, items []todoItem) {
 	}
 	btn.Children(func() {
 		if allDone {
-			ui.Icon(IconCircleCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()})
+			ui.Icon(IconCircleCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSuccess()))
 		} else {
 			arc := ThemeSecondaryText()
 			if running {
 				arc = ThemeAccent()
 			}
-			ui.Image(turnChecklistRingSVG(done, total, ThemeDivider(), arc)).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM)})
+			ui.Image(turnChecklistRingSVG(done, total, ThemeDivider(), arc)).Style(style.Width(IconSM), style.Height(IconSM))
 		}
-		ui.Textf("%d/%d", done, total).Style(func() ui.Style {
-			return ui.Style{FontSize: scaledFont(TypeBody), FontFeatures: "tnum", TextColor: textColorFn(), MaxLines: 1}
-		})
+		ui.Textf("%d/%d", done, total).Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.FontSize(scaledFont(TypeBody)), style.FontFeatures("tnum"), style.TextColor(textColorFn()), style.MaxLines(1))
+		}))
 	})
 }
 
@@ -471,9 +471,7 @@ func renderTurnWorkFooter(s *chatState, item timelineItem, usage TokenUsage, has
 		return
 	}
 	ui.Text(text).
-		Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), Margin: style.Pad(
-
-			4, 0, 0, 0)})
+		Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Margin(4, 0, 0, 0))
 }
 
 // turnWorkFooterText 拼装展开体尾部的完成详情：模型、用时、工具数、改动、token 与输出速度，
@@ -519,28 +517,28 @@ func renderToolBeatItem(s *chatState, item timelineItem, liveID string) ui.Eleme
 		s.mu.Unlock()
 	}
 
-	clipStyle := ui.Style{
-		Width:    style.Fill,
-		MaxWidth: style.Px(timelineContentMaxWidth(s)),
-		NoShrink: true,
-	}
+	clipStyle := style.Of(
+		style.Width(style.Fill),
+		style.MaxWidth(timelineContentMaxWidth(s)),
+		style.NoShrink(true),
+	)
 	if enterAnim && !reduceMotionPeek() {
-		clipStyle = clipStyle.With(motionTransition(ui.Transition{
+		clipStyle = style.Of(clipStyle, motionTransition(ui.Transition{
 			Animation: ui.Animation{Duration: animateDuration(motionUnfold), Ease: motionEaseStandard},
 			Opacity:   true,
-		}, &ui.Style{Collapse: true, Opacity: style.Frac(0)}, nil))
+		}, style.Of(style.Collapse(true), style.Opacity(0)), style.Attr{}))
 	}
 	clip := ui.Column().Key("tool-beat-" + item.id).Style(clipStyle)
 	clip.Children(func() {
-		inner := ui.Column().Key("tool-beat-body-" + item.id).
-			Style(ui.Style{Width: style.Fill, Gap: Space1, NoShrink: true})
+		inner := ui.Column().Key("tool-beat-body-"+item.id).
+			Style(style.Width(style.Fill), style.Gap(Space1), style.NoShrink(true))
 		inner.Children(func() {
 			if isReasoningMessage(item.msg) && isShowReasoningEnabled(s) {
 				renderToolBeatReasoning(s, item.msg, liveID)
 			}
 			if len(beatTools) > 0 {
-				ui.Column().Key("tool-beat-chips-" + item.id).
-					Style(ui.Style{Width: style.Fill, Gap: Space1, Align: style.Start}).
+				ui.Column().Key("tool-beat-chips-"+item.id).
+					Style(style.Width(style.Fill), style.Gap(Space1), style.Align(style.Start)).
 					Children(func() {
 						openFnFor := func(idx int, tm Message) func() bool {
 							return func() bool {
@@ -572,15 +570,15 @@ func renderToolBeatItem(s *chatState, item timelineItem, liveID string) ui.Eleme
 								continue
 							}
 							if isCommandCard(tm) {
-								ui.Column().Key("tool-beat-chip-row-" + tm.ID).
-									Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, 0, 0, toolBeatPadLeft)}).
+								ui.Column().Key("tool-beat-chip-row-"+tm.ID).
+									Style(style.Width(style.Fill), style.Padding(0, 0, 0, toolBeatPadLeft)).
 									Children(func() {
 										renderCommandCard(s, tm, beatTools)
 									})
 								continue
 							}
-							ui.Row().Key("tool-beat-chip-row-" + tm.ID).
-								Style(ui.Style{Padding: style.Pad(0, 0, 0, toolBeatPadLeft), Align: style.Center}).
+							ui.Row().Key("tool-beat-chip-row-"+tm.ID).
+								Style(style.Padding(0, 0, 0, toolBeatPadLeft), style.Align(style.Center)).
 								Children(func() {
 									renderToolChip(s, tm, beatTools)
 								})
@@ -617,26 +615,26 @@ func renderToolBeatReasoning(s *chatState, m Message, liveID string) {
 	autoCollapse := isAutoCollapseReasoningEnabled(s)
 	long := toolBeatReasoningNeedsTruncation(m.Text)
 
-	ui.Column().Key("tool-beat-think-" + m.ID).
-		Style(ui.Style{Width: style.Fill, Gap: Space0}).
+	ui.Column().Key("tool-beat-think-"+m.ID).
+		Style(style.Width(style.Fill), style.Gap(Space0)).
 		Children(func() {
 			if isLive {
-				live := ui.Row().Key("tool-beat-think-live-" + m.ID).Style(ui.Style{Align: style.Center})
+				live := ui.Row().Key("tool-beat-think-live-" + m.ID).Style(style.Align(style.Center))
 				live.Children(func() {
 					ui.Text(reasoningHeaderLabel(true)).
-						Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
+						Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 				})
 			}
 
 			// 流式输出时不折叠：和独立思考行一样把正在生成的正文整段渲染出来
 			if long && !full && !isLive && autoCollapse {
 				ui.Text(strings.TrimSpace(m.Text)).
-					Style(ui.Style{FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemeSecondaryText(), MaxLines: 2, Ellipsis: "…"})
+					Style(style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(ThemeSecondaryText()), style.MaxLines(2), style.Ellipsis("…"))
 				renderToolBeatReasoningToggle(s, m, false)
 				return
 			}
 
-			timelineGutter(ui.Column().Key("tool-beat-think-body-"+m.ID).Selectable().Style(ui.Style{Width: style.Fill}), 0).Children(func() {
+			timelineGutter(ui.Column().Key("tool-beat-think-body-"+m.ID).Selectable().Style(style.Width(style.Fill)), 0).Children(func() {
 				if isLive {
 					renderLiveMarkdown(s, m, toolBeatMarkdownOptions(s))
 				} else {
@@ -657,18 +655,18 @@ func renderToolBeatReasoningToggle(s *chatState, m Message, expanded bool) {
 		text = locale.T("tlCollapse")
 		label = locale.T("tlToggleThinkingCollapse")
 	}
-	btn := ui.ButtonBase().Key("tool-beat-think-toggle-" + m.ID).
+	btn := ui.ButtonBase().Key("tool-beat-think-toggle-"+m.ID).
 		Focusable().
 		Role(ui.RoleButton).
 		Label(label).
 		Tooltip(label).
-		Style(ui.Style{Padding: style.Pad(0, Space0), Cursor: style.CursorPointer}).
+		Style(style.Padding(0, Space0), style.Cursor(style.CursorPointer)).
 		OnClick(func() {
 			s.toggleReasoning("beat-full:" + m.ID)
 		})
 	focusRing(btn)
 	btn.Children(func() {
 		ui.Text(text).
-			Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText().Alpha(0.75)})
+			Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText().Alpha(0.75)))
 	})
 }

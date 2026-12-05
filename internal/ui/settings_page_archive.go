@@ -349,11 +349,11 @@ func archiveDeleteAllResultText(deleted int, failed []string) string {
 // renderArchiveOpError 在「已归档会话」区块内展示单条写操作的失败原因（S-109）。
 func renderArchiveOpError(msg string) {
 	ui.Row().Key("row-archive-op-error").
-		Style(ui.Style{Padding: s.Pad(Space3, Space5), Gap: Space2, Align: s.Center}).
+		Style(s.Padding(Space3, Space5), s.Gap(Space2), s.Align(s.Center)).
 		Children(func() {
-			ui.Icon(IconOctagonAlert()).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemeDanger()})
+			ui.Icon(IconOctagonAlert()).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeDanger()))
 			ui.Text(msg).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Grow: 1})
+				Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.Grow(1))
 		})
 }
 
@@ -367,13 +367,13 @@ func renderArchiveDeleteAllResult(text string, deleted int, failed []string) {
 		color = ThemeWarning()
 	}
 	ui.Column().Key("row-archive-delete-all-result").
-		Style(ui.Style{Padding: s.Pad(Space3, Space5), Gap: Space1}).
+		Style(s.Padding(Space3, Space5), s.Gap(Space1)).
 		Children(func() {
 			ui.Text(text).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: color})
+				Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(color))
 			for _, line := range failed {
 				ui.Text(line).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
+					Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeDanger()))
 			}
 		})
 }
@@ -534,9 +534,9 @@ func requestArchiveBulkDelete(st *SettingsState) {
 
 // renderArchiveThreadRow 渲染一条归档会话：小号灰字归档时间 + 多选 + 恢复 + 删除。
 func renderArchiveThreadRow(st *SettingsState, client Client, th Thread, picked map[string]bool, busy string) {
-	ui.Row().Key("row-archive-actions-" + th.ID).Style(ui.Style{Gap: Space3, Align: s.Center}).Children(func() {
+	ui.Row().Key("row-archive-actions-"+th.ID).Style(s.Gap(Space3), s.Align(s.Center)).Children(func() {
 		ui.Text(th.UpdatedAt.Local().Format("2006-01-02 15:04")).
-			Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+			Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
 
 		// 行首复选框：勾选状态存在 picked 里，批量操作失败项会保持勾选。
 		checkedSig := ui.NewSignal(picked[th.ID])
@@ -577,7 +577,7 @@ func renderPageArchive(st *SettingsState) {
 
 	// 页头与操作栏
 	ui.Row().Key("archive-header-row").
-		Style(ui.Style{Justify: s.SpaceBetween, Align: s.Center, Margin: s.Pad(0, 0, Space3, 0)}).
+		Style(s.Justify(s.SpaceBetween), s.Align(s.Center), s.Margin(0, 0, Space3, 0)).
 		Children(func() {
 			querySig := ui.NewSignal(initialView.query)
 			ui.Watch(func() string {
@@ -633,7 +633,7 @@ func renderPageArchive(st *SettingsState) {
 
 			if view.deletingAll {
 				ui.Row().Key("row-archive-deleting-all").
-					Style(ui.Style{Padding: s.Pad(settingsCompactPadX, Space5), Gap: Space2, Align: s.Center}).
+					Style(s.Padding(settingsCompactPadX, Space5), s.Gap(Space2), s.Align(s.Center)).
 					Children(func() {
 						LoadingIndicator(nil, locale.T("setExtArchiveDeletingAll"), IconSM)
 					})
@@ -654,10 +654,10 @@ func renderPageArchive(st *SettingsState) {
 			renderLoadError := func() {
 				ui.Row().Key("row-archive-load-error").
 					Label("row-archive-load-error").
-					Style(ui.Style{Padding: s.Pad(Space7, Space5), Gap: settingsCompactPadX, Align: s.Center, Justify: s.Center}).
+					Style(s.Padding(Space7, Space5), s.Gap(settingsCompactPadX), s.Align(s.Center), s.Justify(s.Center)).
 					Children(func() {
 						ui.Text(locale.T("setExtLoadFailed", "err", view.loadErr)).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1})
+							Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.MaxLines(1))
 						Button(ButtonOpts{
 							Key:     "btn-archive-load-retry",
 							Text:    locale.T("commonRetry"),
@@ -672,7 +672,7 @@ func renderPageArchive(st *SettingsState) {
 			if !view.loaded {
 				if view.loadErr == "" {
 					ui.Row().Key("row-archive-loading").
-						Style(ui.Style{Padding: s.Pad(Space7, Space5), Gap: Space3, Align: s.Center, Justify: s.Center}).
+						Style(s.Padding(Space7, Space5), s.Gap(Space3), s.Align(s.Center), s.Justify(s.Center)).
 						Children(func() {
 							LoadingIndicator(nil, locale.T("commonLoading"), IconSM)
 						})
@@ -687,7 +687,7 @@ func renderPageArchive(st *SettingsState) {
 			}
 
 			if len(view.threads) == 0 {
-				ui.Box().Style(ui.Style{Padding: s.Pad(Space7, Space5)}).Children(func() {
+				ui.Box().Style(s.Padding(Space7, Space5)).Children(func() {
 					EmptyState(EmptyStateProps{Key: "row-archive-empty", Icon: IconArchive(), Title: locale.T("setExtArchiveEmpty")})
 				})
 				return
@@ -788,7 +788,7 @@ func renderAutoDormantControl(st *SettingsState) {
 		curSig.Set(next)
 	})
 	ui.Select(curSig, options).Key("sel-auto-dormant-days").
-		Label(locale.T("setExtAutoDormantA11y")).Style(ui.Style{Width: s.Px(settingsFieldWidth)})
+		Label(locale.T("setExtAutoDormantA11y")).Style(s.Width(settingsFieldWidth))
 	ui.Watch(curSig.Get, func(next, _ string) {
 		val := 0
 		if next != offLabel {
@@ -1044,14 +1044,14 @@ func archiveGroupByProject(threads []Thread, projects map[string]string) []archi
 
 // renderArchiveProjectGroupHeader 渲染项目分组标题行：项目名 + 会话数量（12 号次要色）。
 func renderArchiveProjectGroupHeader(projectID, name string, count int) {
-	ui.Row().Key("archive-group-" + projectID).
-		Label("archive-group-" + projectID).
-		Style(ui.Style{Padding: s.Pad(settingsCompactPadX, Space5), Gap: Space3, Align: s.Center}).
+	ui.Row().Key("archive-group-"+projectID).
+		Label("archive-group-"+projectID).
+		Style(s.Padding(settingsCompactPadX, Space5), s.Gap(Space3), s.Align(s.Center)).
 		Children(func() {
 			ui.Text(name).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
+				Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
 			ui.Text(locale.T("setExtArchiveGroupChats", "count", count)).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+				Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
 		})
 }
 
@@ -1059,10 +1059,10 @@ func renderArchiveProjectGroupHeader(projectID, name string, count int) {
 func renderArchiveNoMatch() {
 	ui.Row().Key("row-archive-no-match").
 		Label("row-archive-no-match").
-		Style(ui.Style{Padding: s.Pad(Space7, Space5), Align: s.Center}).
+		Style(s.Padding(Space7, Space5), s.Align(s.Center)).
 		Children(func() {
 			ui.Text(locale.T("setExtArchiveNoMatch")).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+				Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 		})
 }
 
@@ -1123,10 +1123,10 @@ func renderArchiveBulkBar(st *SettingsState, threads []Thread, count int, runnin
 
 	ui.Row().Key("archive-bulk-bar").
 		Label("archive-bulk-bar").
-		Style(ui.Style{Padding: s.Pad(Space3, Space5), Gap: Space3, Align: s.Center}).
+		Style(s.Padding(Space3, Space5), s.Gap(Space3), s.Align(s.Center)).
 		Children(func() {
 			ui.Text(locale.T("setExtPickedCount", "count", count)).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Grow: 1})
+				Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Grow(1))
 
 			Button(ButtonOpts{
 				Key:      "btn-archive-bulk-select-all",
@@ -1185,13 +1185,13 @@ func renderArchiveBulkResult(text string, failed []string) {
 	}
 	ui.Column().Key("row-archive-bulk-result").
 		Label("row-archive-bulk-result").
-		Style(ui.Style{Padding: s.Pad(Space3, Space5), Gap: Space1}).
+		Style(s.Padding(Space3, Space5), s.Gap(Space1)).
 		Children(func() {
 			ui.Text(text).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: color})
+				Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(color))
 			for _, line := range failed {
 				ui.Text(line).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
+					Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeDanger()))
 			}
 		})
 }

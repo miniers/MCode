@@ -219,49 +219,49 @@ func renderSnippetChip(s *chatState, sn composerSnippet, previewOpen, sending bo
 		OnClick(func() {
 			openAttachmentPreviewForComposer(s, "", sn.ID)
 		})
-	chip.Style(func() ui.Style {
+	chip.Style(style.Dynamic(func() style.Attr {
 		surface := ThemeSurface()
 		hoverBg := buttonOverlay(surface, ThemeBorder())
 		bg := buttonOverlay(surface, ThemeHover())
 		if previewOpen {
 			bg = hoverBg
 		}
-		return ui.Style{
-			Padding:     style.Pad(Space0, Space3, Space0, Space3),
-			Radius:      RadiusLG,
-			BorderWidth: Hairline,
-			BorderColor: ThemeBorder(),
-			Background:  bg,
-			Hover:       &ui.Style{Background: hoverBg},
-		}.With(composerPressStyle(true)).With(listMotion)
-	})
+		return style.Of(
+			style.Padding(Space0, Space3, Space0, Space3),
+			style.Radius(RadiusLG),
+			style.BorderWidth(Hairline),
+			style.BorderColor(ThemeBorder()),
+			style.Background(bg),
+			style.Hover(style.Background(hoverBg)), composerPressStyle(true), listMotion,
+		)
+	}))
 	chip.Children(func() {
-		ui.Row().Key(key + "-content").
-			Style(ui.Style{Gap: Space2, Align: style.Center}).
+		ui.Row().Key(key+"-content").
+			Style(style.Gap(Space2), style.Align(style.Center)).
 			Children(func() {
-				ui.Icon(IconFile()).Style(func() ui.Style {
-					return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()}
-				})
-				ui.Text(title).Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1}
-				})
+				ui.Icon(IconFile()).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+				}))
+				ui.Text(title).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+				}))
 				var removeBtn ui.Element
 				removeBtn = ui.ButtonBase().Key(key + "-remove").
 					Label(locale.T("cmpPasteRemoveLabel", "title", title)).
 					Disabled(sending).
 					OnClick(func() { s.removeSnippet(sn.ID) })
-				removeBtn.Style(func() ui.Style {
-					return ui.Style{
-						Width:      style.Px(IconMD),
-						Height:     style.Px(IconMD),
-						Radius:     RadiusMD,
-						Background: style.Transparent,
-					}.With(composerPressStyle(!sending))
-				})
+				removeBtn.Style(style.Dynamic(func() style.Attr {
+					return style.Of(
+						style.Width(IconMD),
+						style.Height(IconMD),
+						style.Radius(RadiusMD),
+						style.Background(style.Transparent), composerPressStyle(!sending),
+					)
+				}))
 				removeBtn.Children(func() {
-					ui.Text("×").Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}
-					})
+					ui.Text("×").Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+					}))
 				})
 			})
 	})

@@ -57,7 +57,7 @@ func routeControlTesterWith(t *testing.T, client *routeTestClient, agent string)
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(client))
 	row := magpieAgentRouteRow(agent)
 	tt := ui.NewTester(func() {
-		ui.Column().Key("route-section-test").Style(ui.Style{Width: style.Fill}).Children(func() {
+		ui.Column().Key("route-section-test").Style(style.Width(style.Fill)).Children(func() {
 			renderSettingsTreeSetting(st, row)
 		})
 	}, 1000, 4000)

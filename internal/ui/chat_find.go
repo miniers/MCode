@@ -704,6 +704,7 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 	if s == nil || snap == nil {
 		return
 	}
+	s.bindUIContext(ui.Current())
 	// 命令面板点进来的跨会话消息跳转在这里落地：必须放在任何提前返回之前，
 	// 否则查找条没展开时跳转永远不会被消费。
 	ui.Effect(func() {
@@ -732,17 +733,17 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 		var inEl *ui.TextInputElement
 
 		ui.Row().Key("chat-find-bar").
-			Style(func() ui.Style {
-				return ui.Style{
-					Position: style.Absolute, Right: style.Px(minimapRailWidth + 12), Top: 8, Width: 248,
-					Height: style.Px(ControlLG), Radius: RadiusMD, Padding: style.Pad(0, Space2), Gap: Space2,
-					Align: style.Center, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(),
-				}.With(motionPopover(-motionRiseOffset))
-			}).
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.Position(style.Absolute), style.Right(minimapRailWidth+12), style.Top(8), style.Width(248),
+					style.Height(ControlLG), style.Radius(RadiusMD), style.Padding(0, Space2), style.Gap(Space2),
+					style.Align(style.Center), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), motionPopover(-motionRiseOffset),
+				)
+			})).
 			Children(func() {
-				ui.Icon(IconSearch()).Style(func() ui.Style {
-					return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()}
-				})
+				ui.Icon(IconSearch()).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+				}))
 
 				in := ui.TextInputBase(querySig).
 					Placeholder(locale.T("cmpFindInChat")).
@@ -779,12 +780,12 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 					})
 				in.Key("chat-find-input").
 					Label(locale.T("cmpFindInChat")).
-					Style(func() ui.Style {
-						return ui.Style{
-							FontSize: uiFont(FontSizeCapsuleText), TextColor: ThemePrimaryText(),
-							Background: style.Transparent, Padding: style.Pad(0), Grow: 1,
-						}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.FontSize(uiFont(FontSizeCapsuleText)), style.TextColor(ThemePrimaryText()),
+							style.Background(style.Transparent), style.Padding(0), style.Grow(1),
+						)
+					}))
 				inEl = in
 
 				ui.Watch(querySig.Get, func(q, _ string) {
@@ -851,13 +852,13 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 						_ = s.timelineSignal().Get()
 						_ = chatFindSignal(s).Get()
 						return chatFindCounterText(f)
-					}).Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(FontSizeCapsuleText), TextColor: ThemeSecondaryText(), MaxLines: 1}
-					})
+					}).Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(uiFont(FontSizeCapsuleText)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					}))
 				})
 
 				// 上一个 / 下一个命中
-				ui.Box().Style(ui.Style{NoShrink: true}).Children(func() {
+				ui.Box().Style(style.NoShrink(true)).Children(func() {
 					IconButton(IconButtonProps{
 						Icon:    IconArrowUp(),
 						Label:   locale.T("cmpFindPrevMatch", "key", shortcutDisplay("⇧↩")),
@@ -873,7 +874,7 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 					})
 				})
 
-				ui.Box().Style(ui.Style{NoShrink: true}).Children(func() {
+				ui.Box().Style(style.NoShrink(true)).Children(func() {
 					IconButton(IconButtonProps{
 						Icon:    IconChevronDown(),
 						Label:   locale.T("cmpFindNextMatch", "key", shortcutDisplay("↩")),
@@ -890,7 +891,7 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 				})
 
 				// 区分大小写开关
-				ui.Box().Style(ui.Style{NoShrink: true}).Children(func() {
+				ui.Box().Style(style.NoShrink(true)).Children(func() {
 					ui.Dynamic(func() {
 						_ = chatFindSignal(s).Get()
 						caseVariant := ButtonGhost
@@ -913,7 +914,7 @@ func renderChatFindBar(s *chatState, snap func() chatFindSnapshot) {
 					})
 				})
 
-				ui.Box().Style(ui.Style{NoShrink: true}).Children(func() {
+				ui.Box().Style(style.NoShrink(true)).Children(func() {
 					IconButton(IconButtonProps{
 						Icon:  IconX(),
 						Label: locale.T("cmpFindCloseEsc"),

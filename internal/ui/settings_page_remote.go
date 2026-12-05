@@ -406,11 +406,11 @@ func renderRemotePairingBlock(st *SettingsState) {
 			btn := ui.ButtonBase().Key("btn-remote-pair-new").
 				Label(locale.T("setPageRemotePairNew")).
 				Disabled(busy).
-				Style(remotePairingBtnStyle(ui.Style{
-					Radius:     RadiusSM,
-					Padding:    s.Pad(Space1, Space4),
-					Background: ThemeAccent().Alpha(0.12),
-				}, busy))
+				Style(remotePairingBtnStyle(s.Of(
+					s.Radius(RadiusSM),
+					s.Padding(Space1, Space4),
+					s.Background(ThemeAccent().Alpha(0.12)),
+				), busy))
 			focusRing(btn)
 			btn.OnClick(func() {
 				if !busy {
@@ -422,7 +422,7 @@ func renderRemotePairingBlock(st *SettingsState) {
 				if busy {
 					label = locale.T("setPageRemotePairingBusy")
 				}
-				ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
+				ui.Text(label).Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeAccent()))
 			})
 		}
 
@@ -450,17 +450,17 @@ func renderRemotePairingBlock(st *SettingsState) {
 			}
 
 			ui.Column().Key("card-remote-pairing").
-				Style(ui.Style{Padding: s.Pad(Space1, 0), Gap: Space4, Align: s.Center}).
+				Style(s.Padding(Space1, 0), s.Gap(Space4), s.Align(s.Center)).
 				Children(func() {
 					if qr != nil {
-						ui.Image(qr).Style(ui.Style{Width: s.Px(settingsQRCodeSize), Height: s.Px(settingsQRCodeSize)})
+						ui.Image(qr).Style(s.Width(settingsQRCodeSize), s.Height(settingsQRCodeSize))
 					}
 
 					ui.Row().Key("row-remote-shortcode").
-						Style(ui.Style{Gap: Space4, Align: s.Center}).
+						Style(s.Gap(Space4), s.Align(s.Center)).
 						Children(func() {
 							ui.Text(formatShortCode(pairing.ShortCode)).
-								Style(ui.Style{Font: "monospace", FontSize: settingsRemoteHeadlineFont, FontWeight: 600, TextColor: ThemePrimaryText()})
+								Style(s.Font("monospace"), s.FontSize(settingsRemoteHeadlineFont), s.FontWeight(600), s.TextColor(ThemePrimaryText()))
 
 							copyCode := locale.T("setPageRemoteCopyCode")
 							renderRemoteCopyButton(st, "btn-remote-copy-code", copyCode, locale.T("setPageRemoteCopiedCode"), copyCode, pairing.ShortCode, copiedKey, copiedAt)
@@ -476,14 +476,14 @@ func renderRemotePairingBlock(st *SettingsState) {
 							countdownText = locale.T("setPageRemoteExpiredRefresh")
 						}
 						ui.Text(countdownText).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+							Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()))
 					}
 
 					if availableTargets >= 2 {
 						ui.Row().Key("row-remote-pairing-target").
-							Style(ui.Style{Gap: Space3, Align: s.Center}).
+							Style(s.Gap(Space3), s.Align(s.Center)).
 							Children(func() {
-								ui.Text(locale.T("setPageRemoteQRTarget")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}).Tooltip(settingHint("row-remote-pairing-target"))
+								ui.Text(locale.T("setPageRemoteQRTarget")).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText())).Tooltip(settingHint("row-remote-pairing-target"))
 								for _, opt := range targetOptions {
 									optVal := opt
 									selected := optVal.Value == selectedTarget
@@ -492,21 +492,21 @@ func renderRemotePairingBlock(st *SettingsState) {
 										Label(optVal.Label).
 										Tooltip(locale.T("setPageRemoteQRTargetTip", "target", optVal.Label)).
 										Disabled(disabled).
-										Style(func() ui.Style {
-											st := ui.Style{Padding: s.Pad(Space1, settingsCompactPadX), Radius: RadiusSM}
+										Style(s.Dynamic(func() s.Attr {
+											st := s.Of(s.Padding(Space1, settingsCompactPadX), s.Radius(RadiusSM))
 											if selected {
-												st.Background = buttonOverlay(ThemeSurface(), ThemeAccent().Alpha(0.14))
+												st = s.Of(st, s.Background(buttonOverlay(ThemeSurface(), ThemeAccent().Alpha(0.14))))
 											} else {
-												st.Background = ThemeHover()
+												st = s.Of(st, s.Background(ThemeHover()))
 											}
 											if !disabled {
-												st.Cursor = s.CursorPointer
+												st = s.Of(st, s.Cursor(s.CursorPointer))
 												if !selected {
-													st.Hover = &ui.Style{Background: ThemeSelected()}
+													st = s.Of(st, s.Hover(s.Background(ThemeSelected())))
 												}
 											}
 											return st
-										})
+										}))
 									focusRing(btn)
 									btn.OnClick(func() {
 										if !disabled && !selected {
@@ -518,7 +518,7 @@ func renderRemotePairingBlock(st *SettingsState) {
 										if selected {
 											color = ThemeAccent()
 										}
-										ui.Text(optVal.Label).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: color})
+										ui.Text(optVal.Label).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(color))
 									})
 								}
 							})
@@ -529,27 +529,27 @@ func renderRemotePairingBlock(st *SettingsState) {
 					if tailscaleFQDN != "" {
 						fqdn := tailscaleFQDN
 						ui.Row().Key("row-remote-pairing-magicdns").
-							Style(ui.Style{Gap: Space3, Align: s.Center}).
+							Style(s.Gap(Space3), s.Align(s.Center)).
 							Children(func() {
-								ui.Text(locale.T("setPageRemoteMagicDNSDomain")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-								ui.Text(fqdn).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+								ui.Text(locale.T("setPageRemoteMagicDNSDomain")).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
+								ui.Text(fqdn).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
 								copyFQDN := locale.T("setPageRemoteCopyFQDN")
 								renderRemoteCopyButton(st, "btn-remote-pairing-copy-fqdn", copyFQDN, locale.T("setPageRemoteCopiedFQDN"), copyFQDN, fqdn, copiedKey, copiedAt)
 							})
 					}
 
 					ui.Row().Key("row-remote-pairing-actions").
-						Style(ui.Style{Gap: Space3, Align: s.Center}).
+						Style(s.Gap(Space3), s.Align(s.Center)).
 						Children(func() {
 							btnRefresh := ui.ButtonBase().Key("btn-remote-pair-refresh").
 								Label(locale.T("setPageRemoteRefreshCode")).
 								Tooltip(locale.T("setPageRemoteRefreshTip")).
 								Disabled(busy).
-								Style(remotePairingBtnStyle(ui.Style{
-									Padding:    s.Pad(Space1, settingsCompactPadX),
-									Radius:     RadiusSM,
-									Background: ThemeHover(),
-								}, busy))
+								Style(remotePairingBtnStyle(s.Of(
+									s.Padding(Space1, settingsCompactPadX),
+									s.Radius(RadiusSM),
+									s.Background(ThemeHover()),
+								), busy))
 							focusRing(btnRefresh)
 							btnRefresh.OnClick(func() {
 								if !busy {
@@ -564,7 +564,7 @@ func renderRemotePairingBlock(st *SettingsState) {
 								if busy {
 									label = locale.T("setPageRemoteRefreshing")
 								}
-								ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+								ui.Text(label).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeAccent()))
 							})
 
 							copyLink := locale.T("setPageRemoteCopyLink")
@@ -583,7 +583,7 @@ func renderRemotePairingBlock(st *SettingsState) {
 						})
 
 					if pairingErr != "" {
-						ui.Text(pairingErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+						ui.Text(pairingErr).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()))
 					}
 				})
 
@@ -616,13 +616,13 @@ func renderRemoteDevicesBlock(st *SettingsState) {
 		return err != ""
 	}, func() {
 		ui.Row().Key("row-remote-devices-err").
-			Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX)}).
+			Style(s.Padding(settingsRowPadY, settingsRowPadX)).
 			Children(func() {
 				ui.Text(func() string {
 					st.domainSignal(settingsDomainRemote).Get()
 					_, _, err, _ := readDevices()
 					return locale.T("setPageRemoteDevicesLoadErr", "err", err)
-				}).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+				}).Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()))
 			})
 	}, func() {
 		ui.Show(func() bool {
@@ -631,7 +631,7 @@ func renderRemoteDevicesBlock(st *SettingsState) {
 			return !loaded
 		}, func() {
 			ui.Row().Key("row-remote-devices-loading").
-				Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX)}).
+				Style(s.Padding(settingsRowPadY, settingsRowPadX)).
 				Children(func() {
 					LoadingIndicator("remote-devices-loading-indicator", locale.T("setPageRemoteLoadingDevices"), IconSM)
 				})
@@ -641,7 +641,7 @@ func renderRemoteDevicesBlock(st *SettingsState) {
 				devices, _, _, _ := readDevices()
 				return len(devices) == 0
 			}, func() {
-				ui.Column().Key("remote-devices-empty").Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX)}).Children(func() {
+				ui.Column().Key("remote-devices-empty").Style(s.Padding(settingsRowPadY, settingsRowPadX)).Children(func() {
 					settingStatus("row-remote-devices-empty-status", locale.T("setPageRemoteNoDevices"))
 				})
 			}, func() {
@@ -651,13 +651,13 @@ func renderRemoteDevicesBlock(st *SettingsState) {
 					return actionErr != ""
 				}, func() {
 					ui.Row().Key("row-remote-device-action-err").
-						Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX)}).
+						Style(s.Padding(settingsRowPadY, settingsRowPadX)).
 						Children(func() {
 							ui.Text(func() string {
 								st.domainSignal(settingsDomainRemote).Get()
 								_, _, _, actionErr := readDevices()
 								return actionErr
-							}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+							}).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()))
 						})
 				})
 
@@ -686,7 +686,7 @@ func renderRemoteDevicesBlock(st *SettingsState) {
 						}, func() {
 							renderSettingsDivider("remote-device-divider-" + id)
 						})
-						ui.Column().Key("remote-device-wrapper-" + id).Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX)}).Children(func() {
+						ui.Column().Key("remote-device-wrapper-" + id).Style(s.Padding(settingsRowPadY, settingsRowPadX)).Children(func() {
 							renderRemoteDeviceRow(st, dev, "", "", "", "")
 						})
 					})

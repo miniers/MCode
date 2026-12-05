@@ -538,33 +538,33 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 	})
 
 	ui.Show(func() bool { return cardModeSig.Get() == "sync" }, func() {
-		ui.Column().Key("git-changes-sync-card").Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(Space3), Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeBorder()}.With(motionCollapse())).Children(func() {
-			b := ui.ButtonBase().Key("git-changes-sync").Label(syncLabelSig.Get).Disabled(syncingSig.Get).Style(func() ui.Style {
+		ui.Column().Key("git-changes-sync-card").Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(Space3), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline, 0, 0, 0), motionCollapse()).Children(func() {
+			b := ui.ButtonBase().Key("git-changes-sync").Label(syncLabelSig.Get).Disabled(syncingSig.Get).Style(style.Dynamic(func() style.Attr {
 				off := syncingSig.Get()
-				stStyle := ui.Style{
-					Width:      style.Fill,
-					Height:     style.Px(ControlLG),
-					Gap:        Space2,
-					Align:      style.Center,
-					Radius:     RadiusSM,
-					Background: ThemeAccent(),
-				}
+				stStyle := style.Of(
+					style.Width(style.Fill),
+					style.Height(ControlLG),
+					style.Gap(Space2),
+					style.Align(style.Center),
+					style.Radius(RadiusSM),
+					style.Background(ThemeAccent()),
+				)
 				still := reduceMotion()
 				if !still {
-					stStyle = stStyle.With(motionStyle(buttonMotionStyle))
-					stStyle.Pose = style.Pose{Scale: 1}
+					stStyle = style.Of(stStyle, motionStyle(buttonMotionStyle))
+					stStyle = style.Of(stStyle, style.Pose(style.Transform{Scale: 1}))
 				}
 				if !off && !still {
-					stStyle.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+					stStyle = style.Of(stStyle, style.Pressed(style.Scale(buttonPressScale)))
 				}
 				return stStyle
-			})
+			}))
 			b.OnClick(func() { ps.run(syncActionSig.Peek()) })
 			b.Children(func() {
 				ui.Show(syncingSig.Get, func() {
 					LoadingIndicator("git-changes-sync-loading", "", IconSM, ThemeOnAccent())
 				})
-				ui.Text(syncLabelSig.Get).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeOnAccent()})
+				ui.Text(syncLabelSig.Get).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeOnAccent()))
 			})
 		})
 	})
@@ -586,24 +586,24 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 			}
 			return gitChangesCommitLabel(stagedLenSig.Get(), changedLenSig.Get(), amendSig.Get())
 		}
-		ui.Column().Key("git-changes-commit-card").Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(Space3), Gap: Space2, Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeBorder()}.With(motionCollapse())).Children(func() {
+		ui.Column().Key("git-changes-commit-card").Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(Space3), style.Gap(Space2), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline, 0, 0, 0), motionCollapse()).Children(func() {
 			ui.Show(amendSig.Get, func() {
 				chip := ui.ButtonBase().Key("git-changes-amend-chip").Label(locale.T("gitCloseAmendCommit")).Tooltip(func() string {
 					if pushedSig.Get() {
 						return locale.T("gitAmendPushedTip")
 					}
 					return locale.T("gitAmendCommit")
-				}).Style(ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(0, Space2), Gap: Space1, Radius: RadiusSM, Align: style.Center, Background: ThemeHover()})
+				}).Style(style.Height(ControlSM), style.Padding(0, Space2), style.Gap(Space1), style.Radius(RadiusSM), style.Align(style.Center), style.Background(ThemeHover()))
 				chip.OnClick(func() { st.mu.Lock(); st.amend = false; st.mu.Unlock(); invalidateGitPaneArea(s, "changes") })
 				chip.Children(func() {
 					ui.Show(pushedSig.Get, func() {
-						ui.Icon(IconAlertTriangle()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeWarning()})
+						ui.Icon(IconAlertTriangle()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeWarning()))
 					})
-					ui.Text(locale.T("gitAmendCommit")).Style(ui.Style{FontSize: uiFont(TypeCaption)})
-					ui.Icon(IconX()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+					ui.Text(locale.T("gitAmendCommit")).Style(style.FontSize(uiFont(TypeCaption)))
+					ui.Icon(IconX()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 				})
 			})
-			areaRow := ui.Column().Key("git-changes-input-row").Style(ui.Style{Width: style.Fill})
+			areaRow := ui.Column().Key("git-changes-input-row").Style(style.Width(style.Fill))
 			areaRow.Draw(func(_ *ui.Painter, r ui.Rect) {
 				w := float32(int(r.W))
 				if w > 0 && w != inputWidthSig.Peek() {
@@ -668,7 +668,7 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 					})
 					return true
 				})
-				ta.Key("git-changes-message").Label(locale.T("gitCommitMessage")).Style(func() ui.Style {
+				ta.Key("git-changes-message").Label(locale.T("gitCommitMessage")).Style(style.Dynamic(func() style.Attr {
 					w := inputWidthSig.Get()
 					if w <= 0 {
 						if hs := inspectorSession(s); hs != nil {
@@ -677,17 +677,17 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 					}
 					textWidth := max(ControlLG, w-Space8*2)
 					lineHeight := uiFont(TypeBody) * 1.4
-					_, textHeight := cachedMeasureText(textWidth, ui.Span{Text: st.draftSig.Get() + "\n", Style: ui.Style{FontSize: uiFont(TypeBody)}})
+					_, textHeight := cachedMeasureTextWith(c, textWidth, ui.Span{Text: st.draftSig.Get() + "\n", Style: style.FontSize(uiFont(TypeBody))})
 					h := min(max(textHeight+Space5, lineHeight*2+Space5), lineHeight*6+Space5)
-					return ui.Style{
-						FontSize:   uiFont(TypeBody),
-						Width:      style.Fill,
-						Height:     style.Px(h),
-						MinWidth:   style.Px(0),
-						LineHeight: textAreaLineHeight,
-						Padding:    style.Pad(Space2, messageRightPadding, Space2, Space3),
-					}
-				})
+					return style.Of(
+						style.FontSize(uiFont(TypeBody)),
+						style.Width(style.Fill),
+						style.Height(h),
+						style.MinWidth(0),
+						style.LineHeight(textAreaLineHeight),
+						style.Padding(Space2, messageRightPadding, Space2, Space3),
+					)
+				}))
 				aiLabel := func() string {
 					if generatingSig.Get() {
 						return locale.T("gitCancelGenerate")
@@ -711,11 +711,11 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 						Size:     ControlSM,
 						Disabled: func() bool { return !generatingSig.Get() && !isGenerateCommitMessageEnabled(s) },
 						OnClick:  generate,
-					}).Style(ui.Style{Position: style.Absolute, Right: style.Px(Space2), Bottom: style.Px(Space2)})
+					}).Style(style.Position(style.Absolute), style.Right(Space2), style.Bottom(Space2))
 				})
 			})
 
-			ui.Row().Key("git-changes-commit-actions").Style(ui.Style{Width: style.Fill, Gap: Hairline}).Children(func() {
+			ui.Row().Key("git-changes-commit-actions").Style(style.Width(style.Fill), style.Gap(Hairline)).Children(func() {
 				b := ui.ButtonBase().Key("git-changes-commit").Label(commitLabel).Disabled(commitDisabled).Tooltip(func() string {
 					d := st.draftSig.Get()
 					if strings.TrimSpace(d) == "" && !generatingSig.Get() {
@@ -731,75 +731,75 @@ func renderGitCommitComposerBody(s *chatState, threadID string, ps *gitPaneState
 						return locale.T("gitOpInProgress")
 					}
 					return ""
-				}).Style(func() ui.Style {
+				}).Style(style.Dynamic(func() style.Attr {
 					off := commitDisabled()
-					stStyle := ui.Style{
-						Grow:       1,
-						Height:     style.Px(ControlLG),
-						Gap:        Space2,
-						Align:      style.Center,
-						Radius:     RadiusSM,
-						Background: ThemeAccent(),
-					}
+					stStyle := style.Of(
+						style.Grow(1),
+						style.Height(ControlLG),
+						style.Gap(Space2),
+						style.Align(style.Center),
+						style.Radius(RadiusSM),
+						style.Background(ThemeAccent()),
+					)
 					still := reduceMotion()
 					if !still {
-						stStyle = stStyle.With(motionStyle(buttonMotionStyle))
-						stStyle.Pose = style.Pose{Scale: 1}
+						stStyle = style.Of(stStyle, motionStyle(buttonMotionStyle))
+						stStyle = style.Of(stStyle, style.Pose(style.Transform{Scale: 1}))
 					}
 					if !off && !still {
-						stStyle.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+						stStyle = style.Of(stStyle, style.Pressed(style.Scale(buttonPressScale)))
 					}
 					return stStyle
-				})
+				}))
 				b.OnClick(func() { commit(false) })
 				b.Children(func() {
 					ui.Dynamic(func() {
 						switch {
 						case successSig.Get():
-							ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeOnAccent()})
+							ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeOnAccent()))
 							return
 						case queuedSig.Get() || pendingSig.Get() == "commit" || pendingSig.Get() == "push":
 							LoadingIndicator("git-changes-commit-loading", "", IconSM, ThemeOnAccent())
 						}
-						ui.Text(commitLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeOnAccent()})
+						ui.Text(commitLabel).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeOnAccent()))
 						ui.Show(func() bool { return !queuedSig.Get() }, func() {
-							ui.Text(shortcutDisplay("⌘⏎")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeOnAccent().Alpha(0.7)})
+							ui.Text(shortcutDisplay("⌘⏎")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeOnAccent().Alpha(0.7)))
 						})
 					})
 				})
-				more := ui.ButtonBase().Key("git-changes-commit-more").Label(locale.T("gitCommitOptions")).Disabled(busySig.Get).Style(func() ui.Style {
+				more := ui.ButtonBase().Key("git-changes-commit-more").Label(locale.T("gitCommitOptions")).Disabled(busySig.Get).Style(style.Dynamic(func() style.Attr {
 					off := busySig.Get()
-					stStyle := ui.Style{
-						Height:     style.Px(ControlLG),
-						Width:      style.Px(ControlLG),
-						Radius:     RadiusSM,
-						Background: ThemeAccent(),
-					}
+					stStyle := style.Of(
+						style.Height(ControlLG),
+						style.Width(ControlLG),
+						style.Radius(RadiusSM),
+						style.Background(ThemeAccent()),
+					)
 					still := reduceMotion()
 					if !still {
-						stStyle = stStyle.With(motionStyle(buttonMotionStyle))
-						stStyle.Pose = style.Pose{Scale: 1}
+						stStyle = style.Of(stStyle, motionStyle(buttonMotionStyle))
+						stStyle = style.Of(stStyle, style.Pose(style.Transform{Scale: 1}))
 					}
 					if !off {
-						stStyle.Hover = &ui.Style{Background: ThemeAccent().Alpha(gitCommitMoreHoverOpacity)}
+						stStyle = style.Of(stStyle, style.Hover(style.Background(ThemeAccent().Alpha(gitCommitMoreHoverOpacity))))
 						if !still {
-							stStyle.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+							stStyle = style.Of(stStyle, style.Pressed(style.Scale(buttonPressScale)))
 						}
 					}
 					return stStyle
-				})
+				}))
 				more.OnClick(func() { st.menu.Set(true) })
 				more.Children(func() {
 					ui.Dynamic(func() {
 						if pendingSig.Get() == "amend" && pendingShownSig.Get() {
 							LoadingIndicator("git-changes-amend-loading", "", IconSM, ThemeOnAccent())
 						} else {
-							ui.Icon(IconChevronDown()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeOnAccent()})
+							ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeOnAccent()))
 						}
 					})
 				})
 				appPopover(more, st.menu, nil, func() {
-					popoverCard(ui.Column().Key("git-changes-commit-menu")).Style(ui.Style{Padding: style.Pad(Space1)}).FocusGroup(ui.Vertical).Children(func() {
+					popoverCard(ui.Column().Key("git-changes-commit-menu")).Style(style.Padding(Space1)).FocusGroup(ui.Vertical).Children(func() {
 						ui.Dynamic(func() {
 							menuRow(menuRowProps{
 								Key:      "git-changes-commit-push",

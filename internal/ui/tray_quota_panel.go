@@ -860,7 +860,7 @@ func buildTrayQuotaModel(groups []TrayQuotaGroup, refreshedAt, now time.Time, lo
 func (p *TrayQuotaPanel) renderView() {
 	applyAppTheme()
 	c := ui.Current()
-	c.Root().Style(ui.Style{Background: trayPanelRootBackground(runtime.GOOS)})
+	c.Root().Style(s.Background(trayPanelRootBackground(runtime.GOOS)))
 	ui.Dynamic(func() {
 		p.dataSignal.Get()
 		p.mu.Lock()
@@ -888,10 +888,10 @@ func trayPanelRootBackground(goos string) s.Color {
 func renderTrayQuotaRefreshSpin() {
 	color := ThemeSecondaryText()
 	if reduceMotion() {
-		ui.Icon(IconRefreshCw()).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: color})
+		ui.Icon(IconRefreshCw()).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(color))
 		return
 	}
-	ui.Box().Key("tray-quota-refresh-spin").Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM)}).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box().Key("tray-quota-refresh-spin").Style(s.Width(IconSM), s.Height(IconSM)).Draw(func(p *ui.Painter, r ui.Rect) {
 		const period = 900
 		angle := float32(p.Now().UnixMilli()%period) / float32(period) * 360
 		p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
@@ -903,16 +903,14 @@ func renderTrayQuotaRefreshSpin() {
 
 func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 	ui.Column().Key("tray-quota-panel-root").
-		Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(
-			Space4, 0), Gap: Space3}).
+		Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(Space4, 0), s.Gap(Space3)).
 		Children(func() {
 			// 顶部：标题『额度』，右侧更新时间与纯图标刷新按钮
 			ui.Row().Key("tray-quota-header").
-				Style(ui.Style{Width: s.Fill, Padding: s.Pad(
-					0, Space4), Align: s.Center, Gap: Space2}).
+				Style(s.Width(s.Fill), s.Padding(0, Space4), s.Align(s.Center), s.Gap(Space2)).
 				Children(func() {
 					ui.Text(locale.T("miscQuotaTitle")).
-						Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: s.Bold, TextColor: ThemePrimaryText()})
+						Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(s.Bold), s.TextColor(ThemePrimaryText()))
 
 					ui.Spacer()
 
@@ -922,13 +920,13 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 							textColor = ThemeWarning()
 						}
 						ui.Text(m.UpdatedText).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: textColor})
+							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(textColor))
 					}
 
 					refreshLabel := locale.T("miscQuotaRefresh")
 					if m.Loading {
 						ui.ButtonBase().Key("tray-quota-refresh-btn").
-							Style(ui.Style{Width: s.Px(Space7), Height: s.Px(Space7), Radius: RadiusSM, Align: s.Center, Justify: s.Center}).
+							Style(s.Width(Space7), s.Height(Space7), s.Radius(RadiusSM), s.Align(s.Center), s.Justify(s.Center)).
 							Disabled(true).
 							Label(refreshLabel).
 							Tooltip(locale.T("miscQuotaRefreshing")).
@@ -952,34 +950,29 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 
 			// 顶部与列表的分隔线
 			ui.Row().Key("tray-quota-header-divider-wrap").
-				Style(ui.Style{Width: s.Fill, Padding: s.Pad(
-					0, Space4)}).
+				Style(s.Width(s.Fill), s.Padding(0, Space4)).
 				Children(func() {
 					ui.Row().Key("tray-quota-header-divider").
-						Style(ui.Style{Width: s.Fill, Height: s.Px(
-							Hairline), Background: ThemeDivider()})
+						Style(s.Width(s.Fill), s.Height(Hairline), s.Background(ThemeDivider()))
 				})
 
 			// 上次刷新失败时保留旧数据，这里用次要文字提示数据不是最新的
 			if m.StaleNote != "" {
 				ui.Text(m.StaleNote).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), Padding: s.Pad(
-
-						0, Space4)})
+					Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.Padding(0, Space4))
 			}
 
 			// 内容区域（超高滚动）
 			ui.ScrollView().Key("tray-quota-scroll").
-				Style(ui.Style{Grow: 1, Width: s.Fill}).
+				Style(s.Grow(1), s.Width(s.Fill)).
 				Children(func() {
 					if len(m.Groups) == 0 {
 						ui.Row().Key("tray-quota-empty").
-							Style(ui.Style{Width: s.Fill, Padding: s.Pad(
-								Space8, Space4), Align: s.Center}).
+							Style(s.Width(s.Fill), s.Padding(Space8, Space4), s.Align(s.Center)).
 							Children(func() {
 								ui.Spacer()
 								ui.Text(locale.T("miscQuotaEmpty")).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+									Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 								ui.Spacer()
 							})
 						return
@@ -990,18 +983,15 @@ func (p *TrayQuotaPanel) renderModelView(m trayQuotaPanelModel) {
 
 			// 底部与列表的分隔线
 			ui.Row().Key("tray-quota-footer-divider-wrap").
-				Style(ui.Style{Width: s.Fill, Padding: s.Pad(
-					0, Space4)}).
+				Style(s.Width(s.Fill), s.Padding(0, Space4)).
 				Children(func() {
 					ui.Row().Key("tray-quota-footer-divider").
-						Style(ui.Style{Width: s.Fill, Height: s.Px(
-							Hairline), Background: ThemeDivider()})
+						Style(s.Width(s.Fill), s.Height(Hairline), s.Background(ThemeDivider()))
 				})
 
 			// 底部操作按钮
 			ui.Row().Key("tray-quota-footer").
-				Style(ui.Style{Width: s.Fill, Padding: s.Pad(
-					0, Space4), Align: s.Center}).
+				Style(s.Width(s.Fill), s.Padding(0, Space4), s.Align(s.Center)).
 				Children(func() {
 					showLabel := locale.T("miscQuotaShowWindow")
 					Button(ButtonOpts{

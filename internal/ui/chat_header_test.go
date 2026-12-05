@@ -1659,7 +1659,7 @@ func TestUIReview2BranchPopoverSingleCard(t *testing.T) {
 	defer s.close()
 	open := ui.NewSignal(true)
 	paneTT := ui.NewTesterWith(func() {
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill, Padding: style.Pad(24)}).Children(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24)).Children(func() {
 			gitPaneBranchPopover(s, "t1", 320, open)
 		})
 	}, 600, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})

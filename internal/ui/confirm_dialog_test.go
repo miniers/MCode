@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,7 +19,7 @@ type confirmCounters struct {
 // 供像素断言拿主色做对照，避免在测试里硬编码主题色。
 func accentSwatch() {
 	ui.Box().Key("confirm-test-accent-swatch").
-		Style(ui.Style{Width: 12, Height: 12, Background: ThemeAccent()}).
+		Style(s.Width(12), s.Height(12), s.Background(ThemeAccent())).
 		Label("accent-swatch")
 }
 
@@ -212,7 +213,7 @@ func TestConfirmDialogEnterAndEsc(t *testing.T) {
 		d := enterDialog
 		d.Footer = func() {
 			ui.Box().Key("confirm-test-focus-target").
-				Style(ui.Style{Width: 40, Height: 12}).
+				Style(s.Width(40), s.Height(12)).
 				Focusable().
 				Label("focus-target")
 		}
@@ -422,7 +423,7 @@ func TestConfirmDialogCancelAutoFocus(t *testing.T) {
 			cur := d
 			cur.Footer = func() {
 				ui.Box().Key("confirm-test-cancel-autofocus-target").
-					Style(ui.Style{Width: 40, Height: 12}).
+					Style(s.Width(40), s.Height(12)).
 					Focusable().
 					Label("focus-target")
 			}

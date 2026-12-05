@@ -16,38 +16,37 @@ func TestContainScrollKeepsWheelInside(t *testing.T) {
 	clicks := 0
 	tt := ui.NewTester(func() {
 		ui.Column().Key("contain-page").
-			Style(ui.Style{Width: s.Fill, Height: s.Fill, Padding: s.Pad(
-				20)}).
+			Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).
 			Children(func() {
 				ui.ScrollView().Key("contain-outer").
 					TrackScroll(outer).
-					Style(ui.Style{Width: 320, Height: 400}).
+					Style(s.Width(320), s.Height(400)).
 					Children(func() {
 						ui.Column().Key("contain-outer-content").
-							Style(ui.Style{Gap: 12}).
+							Style(s.Gap(12)).
 							Children(func() {
 								ui.Text("外层空白").
-									Style(ui.Style{FontSize: 12})
+									Style(s.FontSize(12))
 								scroll := ui.ScrollView().Key("contain-inner").
-									Style(ui.Style{Width: 300, MaxHeight: 100})
+									Style(s.Width(300), s.MaxHeight(100))
 								containScroll(scroll, inner).Children(func() {
 									ui.Column().Key("contain-inner-content").
-										Style(ui.Style{Gap: 4}).
+										Style(s.Gap(4)).
 										Children(func() {
 											for i := 0; i < 15; i++ {
 												name := fmt.Sprintf("内层按钮 %d", i)
 												ui.ButtonBase().Key(fmt.Sprintf("contain-item-%d", i)).
 													Label(name).
-													Style(ui.Style{Height: 20}).
+													Style(s.Height(20)).
 													OnClick(func() { clicks++ }).
 													Children(func() {
-														ui.Text(name).Style(ui.Style{FontSize: 12})
+														ui.Text(name).Style(s.FontSize(12))
 													})
 											}
 										})
 								})
 								ui.Box().Key("contain-filler").
-									Style(ui.Style{Width: 300, Height: 800, Background: ThemeSurface()})
+									Style(s.Width(300), s.Height(800), s.Background(ThemeSurface()))
 							})
 					})
 			})

@@ -650,13 +650,13 @@ func (s *chatState) projectNameForThreadLocked(threadID string) string {
 
 // renderMentionBreadcrumbs 渲染方案 B 顶部固定高度的路径面包屑；「会话」页签下也保留同高度。
 func renderMentionBreadcrumbs(s *chatState, tab, dir, rootName string) {
-	ui.Column().Key("mention-breadcrumbs-wrap").Style(ui.Style{Width: style.Fill}).Children(func() {
+	ui.Column().Key("mention-breadcrumbs-wrap").Style(style.Width(style.Fill)).Children(func() {
 		ui.Row().Key("mention-breadcrumbs").
-			Style(ui.Style{Width: style.Fill, Height: style.Px(ControlMD), Padding: style.Pad(0, Space3), Gap: Space0, Align: style.Center, Overflow: style.Clip}).
+			Style(style.Width(style.Fill), style.Height(ControlMD), style.Padding(0, Space3), style.Gap(Space0), style.Align(style.Center), style.Overflow(style.Clip)).
 			Children(func() {
 				if tab == mentionTabThread {
 					ui.Text(locale.T("cmpMentionRecentChats")).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(weightFor(500)), TextColor: ThemePrimaryText(), MaxLines: 1})
+						Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(500))), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 					return
 				}
 				parts := []string(nil)
@@ -674,11 +674,11 @@ func renderMentionBreadcrumbs(s *chatState, tab, dir, rootName string) {
 					targetDir := acc
 					isLast := i == len(parts)-1
 					ui.Icon(IconChevronRight()).
-						Style(ui.Style{Width: style.Px(mentionMenuCrumbSepSize), Height: style.Px(mentionMenuCrumbSepSize), TextColor: ThemeTertiaryText()})
+						Style(style.Width(mentionMenuCrumbSepSize), style.Height(mentionMenuCrumbSepSize), style.TextColor(ThemeTertiaryText()))
 					renderMentionCrumbButton(s, fmt.Sprintf("mention-crumb-%d", i), part, targetDir, isLast)
 				}
 			})
-		ui.Box().Key("mention-breadcrumbs-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
+		ui.Box().Key("mention-breadcrumbs-divider").Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeBorder()))
 	})
 }
 
@@ -686,16 +686,16 @@ func renderMentionCrumbButton(s *chatState, key, label, targetDir string, curren
 	hovered := ui.NewSignal(false)
 	btn := ui.ButtonBase().Key(key).
 		Label(label).
-		Style(func() ui.Style {
-			st := ui.Style{Height: style.Px(ControlXS), Padding: style.Pad(0, Space1), Radius: RadiusXS}
+		Style(style.Dynamic(func() style.Attr {
+			st := style.Of(style.Height(ControlXS), style.Padding(0, Space1), style.Radius(RadiusXS))
 			if !current {
-				st.Cursor = style.CursorPointer
+				st = style.Of(st, style.Cursor(style.CursorPointer))
 				if hovered.Get() {
-					st.Background = ThemeOverlayHover()
+					st = style.Of(st, style.Background(ThemeOverlayHover()))
 				}
 			}
 			return st
-		})
+		}))
 	if !current {
 		btn.OnHover(func(in bool) { hovered.Set(in) }).
 			OnClick(func() {
@@ -711,17 +711,17 @@ func renderMentionCrumbButton(s *chatState, key, label, targetDir string, curren
 	}
 	btn.Children(func() {
 		ui.Text(label).
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				color := ThemeSecondaryText()
 				if current || hovered.Get() {
 					color = ThemePrimaryText()
 				}
-				st := ui.Style{FontSize: uiFont(TypeCaption), TextColor: color, MaxLines: 1}
+				st := style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(color), style.MaxLines(1))
 				if current {
-					st.FontWeight = style.Weight(weightFor(500))
+					st = style.Of(st, style.FontWeight(style.Weight(weightFor(500))))
 				}
 				return st
-			})
+			}))
 	})
 }
 
@@ -834,21 +834,21 @@ func lowerRunes(s string) []rune {
 }
 
 // renderMentionHighlightedText 用 ui.Spans 对命中字符分段着色；无命中时直接渲染 ui.Text。
-func renderMentionHighlightedText(text string, hits []int, mono bool, size float32, baseColor style.Color, maxW float32, extra ui.Style) ui.Element {
-	st := ui.Style{
-		FontSize:  size,
-		TextColor: baseColor,
-		MaxLines:  1,
-		NoWrap:    true,
-		Ellipsis:  "…",
-	}
+func renderMentionHighlightedText(text string, hits []int, mono bool, size float32, baseColor style.Color, maxW float32, extra style.Attr) ui.Element {
+	st := style.Of(
+		style.FontSize(size),
+		style.TextColor(baseColor),
+		style.MaxLines(1),
+		style.NoWrap(true),
+		style.Ellipsis("…"),
+	)
 	if mono {
-		st.Font = "monospace"
+		st = style.Of(st, style.Font("monospace"))
 	}
 	if maxW > 0 {
-		st.MaxWidth = style.Px(maxW)
+		st = style.Of(st, style.MaxWidth(maxW))
 	}
-	st = st.With(extra)
+	st = style.Of(st, extra)
 
 	if len(hits) == 0 {
 		return ui.Text(text).Style(st)
@@ -870,11 +870,11 @@ func renderMentionHighlightedText(text string, hits []int, mono bool, size float
 			chunk := string(runes[start:i])
 			sp := ui.Span{Text: chunk}
 			if curHit {
-				sp.Style = ui.Style{
-					TextColor:  hlColor,
-					Background: hlBg,
-					FontWeight: hlWeight,
-				}
+				sp.Style = style.Of(
+					style.TextColor(hlColor),
+					style.Background(hlBg),
+					style.FontWeight(hlWeight),
+				)
 			}
 			spans = append(spans, sp)
 			start = i
@@ -908,15 +908,15 @@ func renderMentionBody(
 	}
 
 	ui.Row().Key("mention-body").
-		Style(ui.Style{Width: style.Fill, Height: style.Px(mentionMenuBodyHeight), Overflow: style.Clip}).
+		Style(style.Width(style.Fill), style.Height(mentionMenuBodyHeight), style.Overflow(style.Clip)).
 		Children(func() {
-			listStyle := ui.Style{Height: style.Fill, Overflow: style.Clip}
+			listStyle := style.Of(style.Height(style.Fill), style.Overflow(style.Clip))
 			if showPreview {
-				listStyle.Width = style.Px(listW)
-				listStyle.NoShrink = true
+				listStyle = style.Of(listStyle, style.Width(listW))
+				listStyle = style.Of(listStyle, style.NoShrink(true))
 			} else {
-				listStyle.Grow = 1
-				listStyle.MinWidth = style.Px(0)
+				listStyle = style.Of(listStyle, style.Grow(1))
+				listStyle = style.Of(listStyle, style.MinWidth(0))
 			}
 			ui.Column().Key("mention-list-pane").
 				Style(listStyle).
@@ -924,7 +924,7 @@ func renderMentionBody(
 					renderMentionListPane(s, listW, items, reasons, selected, scrollSelection, tab, query, errMsg, loading, dirAnim, dirAnimRun, draft)
 				})
 			if showPreview {
-				ui.Box().Key("mention-split-divider").Style(ui.Style{Width: style.Px(Hairline), Height: style.Fill, Background: ThemeBorder()})
+				ui.Box().Key("mention-split-divider").Style(style.Width(Hairline), style.Height(style.Fill), style.Background(ThemeBorder()))
 				var selItem *completionItem
 				var selReason string
 				previewErr := errMsg
@@ -960,25 +960,25 @@ func renderMentionListPane(
 ) {
 	if errMsg != "" && tab != mentionTabThread {
 		ui.Column().Key("mention-error-state").
-			Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(Space4), Gap: Space2}).
+			Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(Space4), style.Gap(Space2)).
 			Children(func() {
-				ui.Icon(IconAlertTriangle()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeDanger()})
-				ui.Text(locale.T("cmpMentionSearchError")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				ui.Icon(IconAlertTriangle()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeDanger()))
+				ui.Text(locale.T("cmpMentionSearchError")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				ui.Text(errMsg).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), Font: "monospace", TextColor: ThemeSecondaryText(), MaxLines: 2, Ellipsis: "…"})
+					Style(style.FontSize(uiFont(TypeCaption)), style.Font("monospace"), style.TextColor(ThemeSecondaryText()), style.MaxLines(2), style.Ellipsis("…"))
 			})
 		return
 	}
 	if loading && len(items) == 0 {
 		ui.Column().Key("mention-loading-state").
-			Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(Space4), Gap: Space2}).
+			Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(Space4), style.Gap(Space2)).
 			Children(func() {
 				if reduceMotion() {
-					ui.Icon(IconLoader()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText()})
+					ui.Icon(IconLoader()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeSecondaryText()))
 				} else {
 					renderRunningGlyph("mention-loading-glyph", IconMD, ThemeSecondaryText())
 				}
-				ui.Text(locale.T("cmpMentionSearching")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+				ui.Text(locale.T("cmpMentionSearching")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 			})
 		return
 	}
@@ -988,19 +988,19 @@ func renderMentionListPane(
 			emptyMsg = locale.T("cmpCompleteNoChatMatch")
 		}
 		ui.Column().Key("mention-empty-state").
-			Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(Space4), Gap: Space2}).
+			Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(Space4), style.Gap(Space2)).
 			Children(func() {
-				ui.Icon(IconSearch()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText()})
-				ui.Text(emptyMsg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+				ui.Icon(IconSearch()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeSecondaryText()))
+				ui.Text(emptyMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 			})
 		return
 	}
 
 	ui.ScrollView().Key("composer-complete-scroll").
-		Style(ui.Style{Width: style.Fill, Height: style.Fill}).
+		Style(style.Width(style.Fill), style.Height(style.Fill)).
 		Children(func() {
 			listKey := "composer-complete-list"
-			var slideStyle ui.Style
+			var slideStyle style.Attr
 			if !reduceMotion() && dirAnimRun > 0 && dirAnim != "" {
 				listKey = fmt.Sprintf("composer-complete-list-%d", dirAnimRun)
 				startX := mentionMenuDirSlideOffset
@@ -1010,20 +1010,20 @@ func renderMentionListPane(
 				slideStyle = motionTransition(ui.Transition{
 					Animation: ui.Animation{Duration: DurFast, Ease: EaseOut},
 					Pose:      true,
-				}, &ui.Style{Pose: style.Pose{X: startX}}, nil)
+				}, style.X(startX), style.Attr{})
 			}
 			ui.Column().Key(listKey).
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1), Gap: Space0}.With(slideStyle)).
+				Style(style.Width(style.Fill), style.Padding(Space1), style.Gap(Space0), slideStyle).
 				Children(func() {
 					for i, item := range items {
 						idx := i
 						it := item
 						if it.Header {
 							ui.Row().Key(fmt.Sprintf("composer-complete-header-%d", idx)).
-								Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1, Space3), Align: style.Center}).
+								Style(style.Width(style.Fill), style.Padding(Space1, Space3), style.Align(style.Center)).
 								Children(func() {
 									ui.Text(it.Label).
-										Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(weightFor(600)), TextColor: ThemeTertiaryText()})
+										Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemeTertiaryText()))
 								})
 							continue
 						}
@@ -1035,10 +1035,10 @@ func renderMentionListPane(
 					}
 					if loading {
 						ui.Row().Key("composer-complete-loading").
-							Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1, Space3)}).
+							Style(style.Width(style.Fill), style.Padding(Space1, Space3)).
 							Children(func() {
 								ui.Text(locale.T("cmpAttachReadingText")).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 							})
 					}
 				})
@@ -1056,12 +1056,12 @@ func renderMentionRow(
 	query string,
 	draft string,
 ) {
-	rowStyle := ui.Style{Width: style.Fill, Padding: style.Pad(Space1, Space3), Radius: RadiusSM, Align: style.Center, Gap: Space2}
+	rowStyle := style.Of(style.Width(style.Fill), style.Padding(Space1, Space3), style.Radius(RadiusSM), style.Align(style.Center), style.Gap(Space2))
 	if isSelected {
-		rowStyle.Background = ThemeOverlaySelected()
+		rowStyle = style.Of(rowStyle, style.Background(ThemeOverlaySelected()))
 	}
 	if reason == "" {
-		rowStyle.Cursor = style.CursorPointer
+		rowStyle = style.Of(rowStyle, style.Cursor(style.CursorPointer))
 	}
 	row := ui.Row().Key(fmt.Sprintf("composer-complete-%d", idx)).Style(rowStyle)
 	if reason == "" {
@@ -1100,25 +1100,25 @@ func renderMentionRow(
 		} else if it.Ignored && reason == "" {
 			iconColor = ThemeSecondaryText().Alpha(mentionMenuIgnoredOpacity)
 		}
-		ui.Icon(icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: iconColor})
+		ui.Icon(icon).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(iconColor))
 
 		if reason != "" {
 			ui.Text(locale.T("cmpMentionExpiredChat", "reason", reason)).
-				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), NoShrink: true, MaxWidth: style.Px(listW * mentionMenuNameMaxRatio), MaxLines: 1, Ellipsis: "…"})
+				Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.NoShrink(true), style.MaxWidth(listW*mentionMenuNameMaxRatio), style.MaxLines(1), style.Ellipsis("…"))
 			ui.Spacer()
 			ui.Text(reason).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 			return
 		}
 
 		nameHits, dirHits := mentionMatchHits(query, it)
 		if it.ThreadID != "" {
 			nameColor := ThemePrimaryText()
-			renderMentionHighlightedText(it.Label, nameHits, false, uiFont(TypeBody), nameColor, 0, ui.Style{MinWidth: style.Px(0)})
+			renderMentionHighlightedText(it.Label, nameHits, false, uiFont(TypeBody), nameColor, 0, style.MinWidth(0))
 			ui.Spacer()
 			if it.Detail != "" {
 				ui.Text(it.Detail).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, NoShrink: true})
+					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.NoShrink(true))
 			}
 			return
 		}
@@ -1130,25 +1130,25 @@ func renderMentionRow(
 			hintColor = ThemeSecondaryText().Alpha(mentionMenuIgnoredOpacity)
 		}
 		if it.Detail != "" {
-			renderMentionHighlightedText(it.Label, nameHits, true, uiFont(TypeBody), nameColor, listW*mentionMenuNameMaxRatio, ui.Style{NoShrink: true})
-			renderMentionHighlightedText(it.Detail, dirHits, true, uiFont(TypeFootnote), hintColor, 0, ui.Style{MinWidth: style.Px(0)})
+			renderMentionHighlightedText(it.Label, nameHits, true, uiFont(TypeBody), nameColor, listW*mentionMenuNameMaxRatio, style.NoShrink(true))
+			renderMentionHighlightedText(it.Detail, dirHits, true, uiFont(TypeFootnote), hintColor, 0, style.MinWidth(0))
 		} else {
-			renderMentionHighlightedText(it.Label, nameHits, true, uiFont(TypeBody), nameColor, listW*mentionMenuNameMaxRatio, ui.Style{MinWidth: style.Px(0)})
+			renderMentionHighlightedText(it.Label, nameHits, true, uiFont(TypeBody), nameColor, listW*mentionMenuNameMaxRatio, style.MinWidth(0))
 		}
 		ui.Spacer()
 		if it.IsDir {
-			ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()})
+			ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()))
 		}
 	})
 }
 
 func renderMentionPreviewPane(s *chatState, threadID string, item *completionItem, unavailableReason string, listLoading bool, listErr string) {
 	ui.Column().Key("mention-preview-pane").
-		Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill, Padding: style.Pad(Space3), Gap: Space2, Background: ThemeSurfaceMain(), Overflow: style.Clip}).
+		Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Padding(Space3), style.Gap(Space2), style.Background(ThemeSurfaceMain()), style.Overflow(style.Clip)).
 		Children(func() {
 			if listLoading || listErr != "" || item == nil {
-				ui.Column().Key("mention-preview-empty").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center}).Children(func() {
-					ui.Text("—").Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText()})
+				ui.Column().Key("mention-preview-empty").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Text("—").Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()))
 				})
 				return
 			}
@@ -1174,48 +1174,46 @@ func renderMentionPreviewPane(s *chatState, threadID string, item *completionIte
 }
 
 func renderMentionItemPreviewHeader(icon *ui.SVG, title, meta string, mono bool) {
-	ui.Column().Key("mention-preview-head-wrap").Style(ui.Style{Width: style.Fill}).Children(func() {
+	ui.Column().Key("mention-preview-head-wrap").Style(style.Width(style.Fill)).Children(func() {
 		ui.Row().Key("mention-preview-head").
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, 0, Space2, 0), Gap: Space2, Align: style.Center}).
+			Style(style.Width(style.Fill), style.Padding(0, 0, Space2, 0), style.Gap(Space2), style.Align(style.Center)).
 			Children(func() {
-				ui.Icon(icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
-				st := ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: style.Weight(weightFor(600)), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}
+				ui.Icon(icon).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+				st := style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 				if mono {
-					st.Font = "monospace"
+					st = style.Of(st, style.Font("monospace"))
 				}
 				ui.Text(title).Style(st)
 				ui.Spacer()
 				if meta != "" {
 					ui.Text(meta).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, NoShrink: true})
+						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.NoShrink(true))
 				}
 			})
-		ui.Box().Key("mention-preview-head-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
+		ui.Box().Key("mention-preview-head-divider").Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeBorder()))
 	})
 }
 
 func renderMentionThreadPreview(s *chatState, item *completionItem, unavailableReason string) {
 	renderMentionItemPreviewHeader(IconMessageSquarePlus(), item.Label, item.Detail, false)
 	if unavailableReason != "" {
-		ui.Text(unavailableReason).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+		ui.Text(unavailableReason).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 		return
 	}
 	digest := mentionPreviewDigestOf(item.ThreadID)
 	switch {
 	case digest == nil || digest.loading:
-		ui.Text(locale.T("cmpAttachReadingText")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+		ui.Text(locale.T("cmpAttachReadingText")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 	case digest.err != "":
 		ui.Text(locale.T("cmpLoadFailedWithErr", "err", digest.err)).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 4, Ellipsis: "…"})
+			Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(4), style.Ellipsis("…"))
 	default:
 		summary := mentionThreadPreviewSummary(digest)
 		if summary == "" {
 			summary = locale.T("cmpMentionChatNoContent")
 		}
 		ui.Text(summary).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), LineHeight: 1.5, TextColor: ThemeSecondaryText(), Width: style.Fill, MinWidth: style.Px(
-
-				0), MaxLines: 8, Ellipsis: "…"})
+			Style(style.FontSize(uiFont(TypeFootnote)), style.LineHeight(1.5), style.TextColor(ThemeSecondaryText()), style.Width(style.Fill), style.MinWidth(0), style.MaxLines(8), style.Ellipsis("…"))
 	}
 }
 
@@ -1247,12 +1245,12 @@ func renderMentionDirPreview(item *completionItem, preview *mentionItemPreview) 
 	renderMentionItemPreviewHeader(IconFolderOpen(), item.Path+"/", meta, true)
 	switch {
 	case preview == nil || preview.loading:
-		ui.Text(locale.T("cmpAttachReadingText")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+		ui.Text(locale.T("cmpAttachReadingText")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 	case preview.err != "":
 		ui.Text(locale.T("cmpLoadFailedWithErr", "err", preview.err)).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 4, Ellipsis: "…"})
+			Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(4), style.Ellipsis("…"))
 	case len(preview.dirEntries) == 0:
-		ui.Text(locale.T("cmpMentionEmptyDir")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeTertiaryText()})
+		ui.Text(locale.T("cmpMentionEmptyDir")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()))
 	default:
 		shown := preview.dirEntries
 		extra := 0
@@ -1260,7 +1258,7 @@ func renderMentionDirPreview(item *completionItem, preview *mentionItemPreview) 
 			extra = len(shown) - mentionPreviewMaxDirRows
 			shown = shown[:mentionPreviewMaxDirRows]
 		}
-		ui.Column().Key("mention-preview-dir-list").Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
+		ui.Column().Key("mention-preview-dir-list").Style(style.Width(style.Fill), style.Gap(Space1)).Children(func() {
 			for i, entry := range shown {
 				icon := IconFile()
 				name := entry.Name
@@ -1271,16 +1269,16 @@ func renderMentionDirPreview(item *completionItem, preview *mentionItemPreview) 
 					}
 				}
 				ui.Row().Key(fmt.Sprintf("mention-preview-dir-item-%d", i)).
-					Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
+					Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
 					Children(func() {
-						ui.Icon(icon).Style(ui.Style{Width: style.Px(mentionMenuCrumbSepSize), Height: style.Px(mentionMenuCrumbSepSize), TextColor: ThemeTertiaryText()})
+						ui.Icon(icon).Style(style.Width(mentionMenuCrumbSepSize), style.Height(mentionMenuCrumbSepSize), style.TextColor(ThemeTertiaryText()))
 						ui.Text(name).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), Font: "monospace", TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+							Style(style.FontSize(uiFont(TypeCaption)), style.Font("monospace"), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 					})
 			}
 			if extra > 0 {
 				ui.Text(locale.T("cmpMentionMoreItems", "count", extra)).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), Font: "monospace", TextColor: ThemeTertiaryText()})
+					Style(style.FontSize(uiFont(TypeCaption)), style.Font("monospace"), style.TextColor(ThemeTertiaryText()))
 			}
 		})
 	}
@@ -1313,28 +1311,28 @@ func renderMentionFilePreview(item *completionItem, preview *mentionItemPreview)
 	renderMentionItemPreviewHeader(IconFile(), item.Path, meta, true)
 	switch {
 	case preview == nil || preview.loading:
-		ui.Text(locale.T("cmpAttachReadingText")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+		ui.Text(locale.T("cmpAttachReadingText")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 	case preview.err != "":
 		ui.Text(locale.T("cmpLoadFailedWithErr", "err", preview.err)).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 4, Ellipsis: "…"})
+			Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(4), style.Ellipsis("…"))
 	case preview.kind == "binary":
-		ui.Text(locale.T("cmpMentionBinaryNoPreview")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeTertiaryText()})
+		ui.Text(locale.T("cmpMentionBinaryNoPreview")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()))
 	case preview.kind == "image":
-		ui.Text(locale.T("cmpMentionImageNoPreview")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeTertiaryText()})
+		ui.Text(locale.T("cmpMentionImageNoPreview")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()))
 	case preview.kind == "" && len(preview.lines) == 0 && preview.totalSize == 0 && preview.err == "":
 		// 客户端不支持或空响应时保持空白。
 	case len(preview.lines) == 0:
-		ui.Text(locale.T("cmpMentionEmptyFile")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeTertiaryText()})
+		ui.Text(locale.T("cmpMentionEmptyFile")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()))
 	default:
-		ui.Column().Key("mention-preview-code").Style(ui.Style{Width: style.Fill, Overflow: style.Clip}).Children(func() {
+		ui.Column().Key("mention-preview-code").Style(style.Width(style.Fill), style.Overflow(style.Clip)).Children(func() {
 			for i, line := range preview.lines {
 				ui.Row().Key(fmt.Sprintf("mention-preview-code-line-%d", i)).
-					Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
+					Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
 					Children(func() {
-						ui.Text(strconv.Itoa(i + 1)).
-							Style(ui.Style{Width: style.Px(mentionPreviewLineNumW), FontSize: uiFont(TypeCaption), Font: "monospace", TextColor: ThemeTertiaryText(), NoShrink: true})
+						ui.Text(strconv.Itoa(i+1)).
+							Style(style.Width(mentionPreviewLineNumW), style.FontSize(uiFont(TypeCaption)), style.Font("monospace"), style.TextColor(ThemeTertiaryText()), style.NoShrink(true))
 						ui.Text(line).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), Font: "monospace", TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+							Style(style.FontSize(uiFont(TypeCaption)), style.Font("monospace"), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 					})
 			}
 		})

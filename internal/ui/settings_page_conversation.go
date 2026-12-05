@@ -269,7 +269,7 @@ func renderLogRetentionControl(st *SettingsState) {
 		curSig.Set(next)
 	})
 	ui.Select(curSig, options).Key("sel-log-retention-days").
-		Label(locale.T("setPageConvLogRetention")).Style(ui.Style{MinWidth: s.Px(settingsFieldWidth), MaxWidth: 180})
+		Label(locale.T("setPageConvLogRetention")).Style(s.MinWidth(settingsFieldWidth), s.MaxWidth(180))
 	ui.Watch(curSig.Get, func(next, _ string) {
 		val := 0
 		if next != offLabel {

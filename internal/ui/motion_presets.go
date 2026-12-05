@@ -7,9 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 预设返回 ui.Style 片段（Transition + Enter + Exit），调用方用 Style.With 合并：
+// 预设返回 s.Attr 片段（Animate + Enter + Exit），调用方传给 .Style(...) 或 s.Of(...) 合并：
 //
-//	ui.Style{Width: s.Fill}.With(motionCollapse())
+//	.Style(s.Width(s.Fill), motionCollapse())
 //
 // 减少动效开启时返回零 Style：没有过渡，状态与挂载卸载直接到终点。
 // 预设按构建时的开关值生成（reduceMotionPeek），可以在视图体里直接调用。
@@ -21,104 +21,113 @@ var (
 )
 
 // motionCollapsed 是折叠入场/离场的样式：占位收到 0 并淡出。
-var motionCollapsed = &ui.Style{Collapse: true, Opacity: s.Frac(0)}
+var motionCollapsed = s.Of(s.Collapse(true), s.Opacity(0))
 
 var (
-	motionPressStyle = ui.Style{Transition: &ui.Transition{Animation: springSnappy, Pose: true}}
-	motionHoverStyle = ui.Style{Transition: &ui.Transition{Animation: springGentle, Pose: true}}
+	motionPressStyle = ui.Animate(&ui.Transition{Animation: springSnappy, Pose: true})
+	motionHoverStyle = ui.Animate(&ui.Transition{Animation: springGentle, Pose: true})
 
-	motionDialogStyle = ui.Style{
-		Transition: &ui.Transition{
+	motionDialogStyle = s.Of(
+		ui.Animate(&ui.Transition{
 			Animation: springGentle, Colors: true, Opacity: true, Pose: true, ExitDuration: DurSnap, ExitEase: EaseOut,
-		},
-		Enter: &ui.Style{Pose: s.Pose{Y: motionRiseOffset, Scale: 0.98}, Opacity: s.Frac(0)},
-		Exit:  &ui.Style{Pose: s.Pose{Y: motionRiseOffset, Scale: 0.99}, Opacity: s.Frac(0)},
-	}
-	motionCollapseStyle = ui.Style{
-		Transition: &ui.Transition{
+		}),
+		s.Enter(s.Y(motionRiseOffset), s.Scale(0.98), s.Opacity(0)),
+		s.Exit(s.Y(motionRiseOffset), s.Scale(0.99), s.Opacity(0)),
+	)
+	motionCollapseStyle = s.Of(
+		ui.Animate(&ui.Transition{
 			Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Colors: true, Opacity: true,
 			ExitDuration: DurSnap, ExitEase: EaseOut,
-		},
-		Enter: motionCollapsed,
-		Exit:  motionCollapsed,
-	}
-	motionListItemStyle = ui.Style{
-		Transition: &ui.Transition{
+		}),
+		s.Enter(motionCollapsed),
+		s.Exit(motionCollapsed),
+	)
+	motionListItemEnter = s.Of(s.Y(motionRiseOffset), s.Opacity(0), s.Collapse(true))
+	motionListItemExit  = s.Of(s.Y(-motionRiseOffset), s.Opacity(0), s.Collapse(true))
+	motionListItemStyle = s.Of(
+		ui.Animate(&ui.Transition{
 			Animation: ui.Animation{Duration: DurBase, Ease: EaseSnap}, Colors: true, Opacity: true, Pose: true,
 			ExitDuration: DurSnap, ExitEase: EaseOut,
-		},
-		Enter: &ui.Style{Pose: s.Pose{Y: motionRiseOffset}, Opacity: s.Frac(0), Collapse: true},
-		Exit:  &ui.Style{Pose: s.Pose{Y: -motionRiseOffset}, Opacity: s.Frac(0), Collapse: true},
-	}
-	motionToastStyle = ui.Style{
-		Transition: &ui.Transition{
+		}),
+		s.Enter(motionListItemEnter),
+		s.Exit(motionListItemExit),
+	)
+	motionToastStyle = s.Of(
+		ui.Animate(&ui.Transition{
 			Animation: ui.Animation{Duration: DurSheet, Ease: EaseOut}, Colors: true, Opacity: true, Pose: true,
 			ExitDuration: DurSnap, ExitEase: EaseOut,
-		},
-		Enter: &ui.Style{Pose: s.Pose{Y: 2 * motionRiseOffset}, Opacity: s.Frac(0)},
-		Exit:  &ui.Style{Pose: s.Pose{Y: motionRiseOffset}, Opacity: s.Frac(0)},
-	}
-	motionFeedbackStyle = ui.Style{
-		Transition: &ui.Transition{Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap}, Colors: true},
-	}
-	motionCapsuleStyle = ui.Style{
-		Transition: &ui.Transition{
+		}),
+		s.Enter(s.Y(2*motionRiseOffset), s.Opacity(0)),
+		s.Exit(s.Y(motionRiseOffset), s.Opacity(0)),
+	)
+	motionFeedbackStyle = ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap}, Colors: true})
+	motionCapsuleStyle  = s.Of(
+		ui.Animate(&ui.Transition{
 			Animation: ui.Animation{Duration: DurBase, Ease: EaseSnap}, Colors: true, Opacity: true, Pose: true,
 			ExitDuration: DurSnap, ExitEase: EaseOut,
-		},
-		Enter: &ui.Style{Pose: s.Pose{Scale: 0.96}, Opacity: s.Frac(0)},
-		Exit:  &ui.Style{Pose: s.Pose{Scale: 0.96}, Opacity: s.Frac(0)},
-	}
-	motionSidePanelStyles = [2]ui.Style{motionSidePanelStyle(100), motionSidePanelStyle(-100)}
+		}),
+		s.Enter(s.Scale(0.96), s.Opacity(0)),
+		s.Exit(s.Scale(0.96), s.Opacity(0)),
+	)
+	motionSidePanelStyles = [2]s.Attr{motionSidePanelStyle(100), motionSidePanelStyle(-100)}
 )
 
-func motionSidePanelStyle(x float32) ui.Style {
-	edge := &ui.Style{Pose: s.Pose{XPercent: x}}
-	return ui.Style{
-		Transition: &ui.Transition{
+func motionSidePanelStyle(x float32) s.Attr {
+	edge := s.TranslatePercent(x, 0)
+	return s.Of(
+		ui.Animate(&ui.Transition{
 			Animation: ui.Animation{Duration: DurSheet, Ease: EaseSnap}, Colors: true, Pose: true,
 			ExitDuration: DurBase, ExitEase: EaseOut,
-		},
-		Enter: edge,
-		Exit:  edge,
-	}
+		}),
+		s.Enter(edge),
+		s.Exit(edge),
+	)
 }
 
 // motionStyle 返回减少动效下为零值的预设。
-func motionStyle(st ui.Style) ui.Style {
+func motionStyle(st s.Attr) s.Attr {
 	if reduceMotionPeek() {
-		return ui.Style{}
+		return s.Attr{}
 	}
 	return st
 }
 
 // motionTransition 把调用方自定义的过渡和入场/离场样式包成预设（减少动效下为零 Style）。
 // 每次调用都新建指针；调用方应只在构建时调用一次，不要放进会重复执行的 Style 函数。
-func motionTransition(t ui.Transition, enter, exit *ui.Style) ui.Style {
-	return motionStyle(ui.Style{Transition: &t, Enter: enter, Exit: exit})
+func motionTransition(t ui.Transition, enter, exit s.Attr) s.Attr {
+	if reduceMotionPeek() {
+		return s.Attr{}
+	}
+	var e1, e2 s.Attr
+	if enter != (s.Attr{}) {
+		e1 = s.Enter(enter)
+	}
+	if exit != (s.Attr{}) {
+		e2 = s.Exit(exit)
+	}
+	return s.Of(ui.Animate(&t), e1, e2)
 }
 
 // motionPressScale 按按下状态给出缩放：放进 Style 函数里，随 pressed 重新求值。
 //
 //	btn.Style(func() ui.Style { return base.With(motionPressScale(!busy && btn.Pressed())) })
-func motionPressScale(pressed bool) ui.Style {
+func motionPressScale(pressed bool) s.Attr {
 	return motionScale(motionPressStyle, pressed, 0.975)
 }
 
 // motionHoverScale 按悬停状态给出缩放，用法同 motionPressScale。
-func motionHoverScale(hovered bool) ui.Style {
+func motionHoverScale(hovered bool) s.Attr {
 	return motionScale(motionHoverStyle, hovered, 1.015)
 }
 
-func motionScale(base ui.Style, on bool, scale float32) ui.Style {
+func motionScale(base s.Attr, on bool, scale float32) s.Attr {
 	if reduceMotionPeek() {
-		return ui.Style{}
+		return s.Attr{}
 	}
-	base.Pose = s.Pose{Scale: 1}
 	if on {
-		base.Pose.Scale = scale
+		return s.Of(base, s.Pose(s.Transform{Scale: scale}))
 	}
-	return base
+	return s.Of(base, s.Pose(s.Transform{Scale: 1}))
 }
 
 // motionNumber 是数字滚动的两条进度：roll 管位移，fade 管进出字符的淡入淡出。
@@ -166,43 +175,43 @@ func motionKeyframes(frames []ui.Keyframe, opts ...ui.KeyframeOptions) *ui.Anima
 
 var (
 	motionPopoverMu     sync.Mutex
-	motionPopoverStyles = map[float32]ui.Style{}
+	motionPopoverStyles = map[float32]s.Attr{}
 )
 
 // motionPopover 是浮层升起并淡入；同一个 offsetY 复用同一份样式。
-func motionPopover(offsetY float32) ui.Style {
+func motionPopover(offsetY float32) s.Attr {
 	motionPopoverMu.Lock()
 	defer motionPopoverMu.Unlock()
 	st, ok := motionPopoverStyles[offsetY]
 	if !ok {
-		st = ui.Style{
-			Transition: &ui.Transition{
+		st = s.Of(
+			ui.Animate(&ui.Transition{
 				Animation: ui.Animation{Duration: DurBase, Ease: EaseSnap}, Colors: true, Opacity: true, Pose: true,
 				ExitDuration: DurFast, ExitEase: EaseOut,
-			},
-			Enter: &ui.Style{Pose: s.Pose{Y: offsetY, Scale: 0.98}, Opacity: s.Frac(0)},
-			Exit:  &ui.Style{Pose: s.Pose{Y: offsetY, Scale: 0.99}, Opacity: s.Frac(0)},
-		}
+			}),
+			s.Enter(s.Y(offsetY), s.Scale(0.98), s.Opacity(0)),
+			s.Exit(s.Y(offsetY), s.Scale(0.99), s.Opacity(0)),
+		)
 		motionPopoverStyles[offsetY] = st
 	}
 	return motionStyle(st)
 }
 
-func motionDialog() ui.Style { return motionStyle(motionDialogStyle) }
+func motionDialog() s.Attr { return motionStyle(motionDialogStyle) }
 
-func motionSidePanel(fromLeft bool) ui.Style {
+func motionSidePanel(fromLeft bool) s.Attr {
 	if fromLeft {
 		return motionStyle(motionSidePanelStyles[1])
 	}
 	return motionStyle(motionSidePanelStyles[0])
 }
 
-func motionCollapse() ui.Style { return motionStyle(motionCollapseStyle) }
+func motionCollapse() s.Attr { return motionStyle(motionCollapseStyle) }
 
-func motionListItem() ui.Style { return motionStyle(motionListItemStyle) }
+func motionListItem() s.Attr { return motionStyle(motionListItemStyle) }
 
-func motionToast() ui.Style { return motionStyle(motionToastStyle) }
+func motionToast() s.Attr { return motionStyle(motionToastStyle) }
 
-func motionFeedback() ui.Style { return motionStyle(motionFeedbackStyle) }
+func motionFeedback() s.Attr { return motionStyle(motionFeedbackStyle) }
 
-func motionCapsule() ui.Style { return motionStyle(motionCapsuleStyle) }
+func motionCapsule() s.Attr { return motionStyle(motionCapsuleStyle) }

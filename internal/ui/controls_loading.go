@@ -19,9 +19,9 @@ func LoadingIndicator(key any, text string, size float32, colors ...s.Color) ui.
 		}
 		return ThemeSecondaryText()
 	}
-	st := ui.Style{Align: s.Center}
+	st := s.Align(s.Center)
 	if text != "" {
-		st.Gap = Space3
+		st = s.Of(st, s.Gap(Space3))
 	}
 	row := ui.Row().Style(st)
 	if key != nil {
@@ -32,24 +32,24 @@ func LoadingIndicator(key any, text string, size float32, colors ...s.Color) ui.
 	}
 	row.Children(func() {
 		ui.Show(reduceMotion, func() {
-			dot := ui.Box().Style(ui.Style{Width: s.Px(size), Height: s.Px(size), Justify: s.Center, Align: s.Center})
+			dot := ui.Box().Style(s.Width(size), s.Height(size), s.Justify(s.Center), s.Align(s.Center))
 			if text == "" {
 				dot.Label(locale.T("miscLoadingLabel"))
 			}
 			dot.Children(func() {
-				ui.Box().Style(func() ui.Style {
-					return ui.Style{Width: s.Px(size / 3), Height: s.Px(size / 3), Radius: size / 6, Background: staticColor()}
-				})
+				ui.Box().Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.Width(size/3), s.Height(size/3), s.Radius(size/6), s.Background(staticColor()))
+				}))
 			})
 		}, func() {
-			ui.Spinner().Style(func() ui.Style {
-				return ui.Style{Width: s.Px(size), Height: s.Px(size), TextColor: color()}
-			}).Label(locale.T("miscLoadingLabel"))
+			ui.Spinner().Style(s.Dynamic(func() s.Attr {
+				return s.Of(s.Width(size), s.Height(size), s.TextColor(color()))
+			})).Label(locale.T("miscLoadingLabel"))
 		})
 		if text != "" {
-			ui.Text(text).Style(func() ui.Style {
-				return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()}
-			})
+			ui.Text(text).Style(s.Dynamic(func() s.Attr {
+				return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()))
+			}))
 		}
 	})
 	return row

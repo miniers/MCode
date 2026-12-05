@@ -386,7 +386,7 @@ func TestFileManagerPreviewCloseButton(t *testing.T) {
 
 // 预览字号跟随设置里的编辑器字号，未设置回退默认值，越界时被夹到上下限。
 func TestFileManagerPreviewFontSize(t *testing.T) {
-	t.Cleanup(func() { setActiveTheme(config.AppearanceConfig{}) })
+	t.Cleanup(resetThemeGlobals)
 	tests := []struct {
 		name       string
 		configured int

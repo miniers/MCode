@@ -19,8 +19,8 @@ func TestSegmentedHorizontalPadding(t *testing.T) {
 	textTester := ui.NewTester(func() {
 		ui.Column().Children(func() {
 			for _, segment := range segments {
-				ui.Row().Style(ui.Style{Align: s.Start}).Children(func() {
-					ui.Text(segment.Label).Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1})
+				ui.Row().Style(s.Align(s.Start)).Children(func() {
+					ui.Text(segment.Label).Style(s.FontSize(uiFont(TypeFootnote)), s.MaxLines(1))
 				})
 			}
 		})

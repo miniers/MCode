@@ -29,6 +29,8 @@ const chatHeaderBaseInset float32 = 20
 // chatHeaderHeight 为内容 28、上下内边距各 8 与底部分隔线 1 之和。
 const chatHeaderHeight = HeaderHeight
 
+const chatHeroAppIconSize float32 = 72
+
 // chatHeroFontSize 是空态引导大标语的字号：字阶最高到 TypePageTitle，这一处展示标题单独取值。
 const chatHeroFontSize float32 = 28
 
@@ -57,7 +59,7 @@ type chatListHandle struct {
 	pendingScrollToEnd bool
 	hasPendingRow      bool
 	pendingRow         int
-	pendingAlign       style.Align
+	pendingAlign       style.Alignment
 }
 
 func newChatListHandle() chatListHandle {
@@ -118,7 +120,7 @@ func (h *chatListHandle) ScrollToEnd() {
 	h.pendingScrollToEnd = true
 }
 
-func (h *chatListHandle) ScrollTo(row int, align style.Align, a ...ui.Animation) {
+func (h *chatListHandle) ScrollTo(row int, align style.Alignment, a ...ui.Animation) {
 	if h == nil {
 		return
 	}
@@ -477,8 +479,7 @@ func renderChat(s *chatState) {
 func renderChatAddProjectPopover(s *chatState, open *ui.Signal[bool]) {
 	fs := getSidebarFooterState(s)
 	popoverCard(ui.Column().Key("chat-add-project-menu")).
-		Style(ui.Style{Gap: Space0, Padding: style.Pad(
-			Space1), MinWidth: 190}).
+		Style(style.Gap(Space0), style.Padding(Space1), style.MinWidth(190)).
 		FocusGroup(ui.Vertical).
 		Children(func() {
 			menuRow(menuRowProps{
@@ -530,11 +531,11 @@ func renderChatEmpty(s *chatState) {
 		return len(s.catalogSignal().Get().projects) > 0
 	})
 
-	ui.Column().Key("chat-empty").Style(ui.Style{Grow: 1, Height: style.Fill, Justify: style.Center, Align: style.Center}).Children(func() {
+	ui.Column().Key("chat-empty").Style(style.Grow(1), style.Height(style.Fill), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
 		ui.Show(hasProjects, func() {
-			ui.Text(locale.T("cmpChatSelectOrNew")).Style(func() ui.Style {
-				return ui.Style{TextColor: ThemeSecondaryText(), FontSize: TypePageTitle}
-			})
+			ui.Text(locale.T("cmpChatSelectOrNew")).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.TextColor(ThemeSecondaryText()), style.FontSize(TypePageTitle))
+			}))
 			Button(ButtonOpts{Key: "chat-onboarding", Text: locale.T("cmpChatOnboarding"), Variant: ButtonSecondary, OnClick: func() { openOnboarding(s) }})
 		}, func() {
 			btn := Button(ButtonOpts{
@@ -970,8 +971,8 @@ func renderChatActive(s *chatState) {
 		}
 	})
 
-	ui.Row().Key("steward-chat-layout").Style(ui.Style{Grow: 1, Height: style.Fill}).Children(func() {
-		ui.Column().Key("chat-main").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
+	ui.Row().Key("steward-chat-layout").Style(style.Grow(1), style.Height(style.Fill)).Children(func() {
+		ui.Column().Key("chat-main").Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
 			// 子代理面板停靠在聊天列两侧：先算出它们让出的宽度，再渲染面板（先于头部构建，避免浮窗覆盖标题栏下拉菜单）
 			renderSwarmBeeFloats(s)
 
@@ -983,12 +984,12 @@ func renderChatActive(s *chatState) {
 
 			// 消息列表与输入框布局（两侧为停靠的子代理面板让出宽度，聊天内容在剩余空间里居中）
 			chatBody := ui.Column().Key("chat-body-container").
-				Style(func() ui.Style {
-					return ui.Style{
-						Grow: 1, MinHeight: style.Px(0), Width: style.Fill,
-						Padding: style.Pad(0, reserveTrailing.Get(), 0, reserveLeading.Get()),
-					}
-				}).
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(
+						style.Grow(1), style.MinHeight(0), style.Width(style.Fill),
+						style.Padding(0, reserveTrailing.Get(), 0, reserveLeading.Get()),
+					)
+				})).
 				OnFileDragOver(func(over bool) {
 					setComposerFileDragOver(s, over)
 				}).
@@ -1005,7 +1006,7 @@ func renderChatActive(s *chatState) {
 			chatBody.Children(func() {
 				// chatStage 位于 chatBody 的水平让位内边距之内：Absolute 定位（底部悬浮区与渐变遮罩）
 				// 相对 chatStage 排版，才会跟着 swarmReserve 的左右让位一起收窄或移动。
-				chatStage := ui.Column().Key("chat-stage").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill})
+				chatStage := ui.Column().Key("chat-stage").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill))
 				chatStage.Children(func() {
 					// Hero 顶部区：空态时输入框垂直居中，上方展示审批与引导屏。
 					ui.Show(isHero, func() {
@@ -1014,14 +1015,14 @@ func renderChatActive(s *chatState) {
 						ui.Spacer()
 						heroExit := motionTransition(
 							ui.Transition{Animation: ui.Animation{Duration: composerHeroExitDuration, Ease: EaseOut}, Colors: true, Opacity: true},
-							nil,
-							&ui.Style{Opacity: style.Frac(0)},
+							style.Attr{},
+							style.Opacity(0),
 						)
 						ui.Column().Key("chat-hero-container").
-							Style(ui.Style{Width: style.Fill, Align: style.Center}.With(heroExit)).
+							Style(style.Width(style.Fill), style.Align(style.Center), heroExit).
 							Children(func() {
 								ui.Column().Key("chat-new-thread-prompt").
-									Style(ui.Style{Width: style.Fill, Align: style.Center}).
+									Style(style.Width(style.Fill), style.Align(style.Center)).
 									Children(func() {
 										ui.Dynamic(func() {
 											k := heroPromptMemo.Get()
@@ -1053,11 +1054,11 @@ func renderChatActive(s *chatState) {
 						s.setChatBottomDockMetrics(0, ui.Rect{}, ui.Rect{}, ui.Rect{})
 						timelineEnter := motionTransition(
 							ui.Transition{Animation: ui.Animation{Duration: composerHeroExitDuration, Ease: EaseOut}, Colors: true, Opacity: true},
-							&ui.Style{Opacity: style.Frac(0)},
-							nil,
+							style.Opacity(0),
+							style.Attr{},
 						)
 						timeline := ui.Row().Key("timeline-container").
-							Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Align: style.Stretch}.With(timelineEnter))
+							Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Align(style.Stretch), timelineEnter)
 						timelineEl = timeline
 
 						anchorPadAnim := ui.NewAnimated(0, ui.Smooth)
@@ -1076,25 +1077,25 @@ func renderChatActive(s *chatState) {
 									delete(rowSigs, id)
 									delete(rowEls, id)
 								})
-								ui.Column().Style(ui.Style{Width: style.Fill}).Children(func() {
+								ui.Column().Style(style.Width(style.Fill)).Children(func() {
 									ui.Dynamic(func() {
 										d := rowSig.Get()
 										renderTimelineItem(s, d.item, d.liveID, d.lastLiveID, d.isLastAssistant, d.hasUsage, d.turnUsage, d.topGap)
 									})
 									// 锚定期间在末行底部垫出空白，把刚发出的消息顶到视口顶部；不改变 List 视口高度。
-									ui.Box().Style(func() ui.Style {
+									ui.Box().Style(style.Dynamic(func() style.Attr {
 										if anchorSig != nil {
 											_ = anchorSig.Get()
 										}
 										if r.Index() != len(rowIDsSig.Get())-1 {
-											return ui.Style{}
+											return style.Attr{}
 										}
 										extra := s.chatAnchorPadExtra(anchorPadAnim)
 										if extra <= 0 {
-											return ui.Style{}
+											return style.Attr{}
 										}
-										return ui.Style{Height: style.Px(extra), NoShrink: true}
-									})
+										return style.Of(style.Height(extra), style.NoShrink(true))
+									}))
 								})
 							})
 							listEl.FollowEnd().HoldRow(func() (int, float32, bool) {
@@ -1112,12 +1113,12 @@ func renderChatActive(s *chatState) {
 							})
 							listEl.Key("message-list").
 								TrackScroll(s.chatScroll).
-								Style(func() ui.Style {
+								Style(style.Dynamic(func() style.Attr {
 									_ = paletteOf()
 									dens := currentDensity(s)
 									listPadBottom := dens.PadY + dockHeightSig.Get()
-									return ui.Style{Grow: 1, MinHeight: style.Px(0), Padding: style.Pad(dens.PadY, 0, listPadBottom, 0)}
-								})
+									return style.Of(style.Grow(1), style.MinHeight(0), style.Padding(dens.PadY, 0, listPadBottom, 0))
+								}))
 							s.chatList.attach(listEl)
 							ui.OnCleanup(func() {
 								s.chatList.detach(listEl)
@@ -1204,14 +1205,14 @@ func renderChatActive(s *chatState) {
 						})
 						ui.Show(func() bool { return jumpState.Get().show }, func() {
 							ui.Box().Key("chat-jump-latest-wrap").
-								Style(func() ui.Style {
+								Style(style.Dynamic(func() style.Attr {
 									dockPad := dockHeightSig.Get()
-									return ui.Style{
-										Position: style.Absolute,
-										Right:    style.Px(24),
-										Bottom:   style.Px(10 + dockPad),
-									}.With(motionPopover(motionRiseOffset))
-								}).
+									return style.Of(
+										style.Position(style.Absolute),
+										style.Right(24),
+										style.Bottom(10+dockPad), motionPopover(motionRiseOffset),
+									)
+								})).
 								Children(func() {
 									ui.Dynamic(func() {
 										st := jumpState.Get()
@@ -1237,19 +1238,19 @@ func renderChatActive(s *chatState) {
 
 					dockMoveStyle := motionTransition(
 						ui.Transition{Animation: composerDockTravelAnimation, Pose: true},
-						nil,
-						nil,
+						style.Attr{},
+						style.Attr{},
 					)
 					dock := ui.Column().Key("chat-bottom-dock").
-						Style(func() ui.Style {
+						Style(style.Dynamic(func() style.Attr {
 							docked := isDockedSig.Get()
 							if docked {
-								return ui.Style{
-									Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Bottom: style.Px(0),
-								}.With(dockMoveStyle)
+								return style.Of(
+									style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), dockMoveStyle,
+								)
 							}
-							return ui.Style{Position: style.Relative, Width: style.Fill}.With(motionFeedback())
-						}).
+							return style.Of(style.Position(style.Relative), style.Width(style.Fill), motionFeedback())
+						})).
 						PassThrough(true)
 					dockEl = dock
 					dock.Children(func() {
@@ -1450,15 +1451,14 @@ func renderCompactSuggestionCard(s *chatState, threadID string) bool {
 		return false
 	}
 
-	ui.Column().Key("chat-compact-offer").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space7), Align: style.Center}.With(motionCollapse())).PassThrough(true).Children(func() {
+	ui.Column().Key("chat-compact-offer").Style(style.Width(style.Fill), style.Padding(Space3, Space7), style.Align(style.Center), motionCollapse()).PassThrough(true).Children(func() {
 		ui.Column().Key("chat-compact-offer-card").
-			Style(ui.Style{Align: style.End, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusXL, Padding: style.Pad(
-				Space5), Gap: Space4}).
+			Style(style.Align(style.End), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Radius(RadiusXL), style.Padding(Space5), style.Gap(Space4)).
 			Children(func() {
 				ui.Text(locale.T("cmpChatCompactPrompt")).
-					Style(ui.Style{FontSize: TypeBody, TextColor: ThemeSecondaryText()})
+					Style(style.FontSize(TypeBody), style.TextColor(ThemeSecondaryText()))
 
-				ui.Row().Key("chat-compact-offer-actions").Style(ui.Style{Gap: Space3}).Children(func() {
+				ui.Row().Key("chat-compact-offer-actions").Style(style.Gap(Space3)).Children(func() {
 					Button(ButtonOpts{
 						Text:    locale.T("cmpChatNoThanks"),
 						Variant: ButtonSecondary,
@@ -1524,16 +1524,14 @@ func renderForwardSuggestionCard(s *chatState, threadID string, running bool) {
 		return
 	}
 
-	ui.Column().Key("chat-forward-offer").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space7), Align: style.Center}).PassThrough(true).Children(func() {
+	ui.Column().Key("chat-forward-offer").Style(style.Width(style.Fill), style.Padding(Space3, Space7), style.Align(style.Center)).PassThrough(true).Children(func() {
 		ui.Column().Key("chat-forward-offer-card").
-			Style(ui.Style{Align: style.End, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusXL, Padding: style.Pad(
-
-				Space5), Gap: Space4}).
+			Style(style.Align(style.End), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Radius(RadiusXL), style.Padding(Space5), style.Gap(Space4)).
 			Children(func() {
 				ui.Text(locale.T("cmpChatContextUsedForward", "pct", int(math.Round(contextUsagePercent(used, limit))))).
-					Style(ui.Style{FontSize: TypeBody, TextColor: ThemeSecondaryText()})
+					Style(style.FontSize(TypeBody), style.TextColor(ThemeSecondaryText()))
 
-				ui.Row().Key("chat-forward-offer-actions").Style(ui.Style{Gap: Space3}).Children(func() {
+				ui.Row().Key("chat-forward-offer-actions").Style(style.Gap(Space3)).Children(func() {
 					Button(ButtonOpts{
 						Key:     "chat-forward-offer-dismiss-btn",
 						Text:    locale.T("cmpChatNoThanks"),
@@ -1636,27 +1634,27 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 	projectName, projectID := currentThreadProject(s, selectedID)
 
 	ui.Column().
-		Style(ui.Style{Align: style.Center, Margin: style.Pad(0, 0, 22, 0)}).
+		Style(style.Align(style.Center), style.Margin(0, 0, 22, 0)).
 		Children(func() {
 			// 应用图标（约 72pt）；解码失败时回退为品牌图标
 			if bmp := appIconBitmap(); bmp != nil {
-				ui.Image(bmp).Style(ui.Style{Width: 72, Height: 72})
+				ui.Image(bmp).Style(style.Width(chatHeroAppIconSize), style.Height(chatHeroAppIconSize))
 			} else {
 				ui.Icon(IconBoxes()).
-					Style(ui.Style{Width: 72, Height: 72, TextColor: ThemeSecondaryText().Alpha(0.55)})
+					Style(style.Width(chatHeroAppIconSize), style.Height(chatHeroAppIconSize), style.TextColor(ThemeSecondaryText().Alpha(0.55)))
 			}
 
-			ui.Row().Key("chat-new-thread-question-" + selectedID).
-				Style(ui.Style{Align: style.Center, Margin: style.Pad(20, 0, 0, 0)}).
+			ui.Row().Key("chat-new-thread-question-"+selectedID).
+				Style(style.Align(style.Center), style.Margin(20, 0, 0, 0)).
 				Children(func() {
 					if projectName == "" {
 						ui.Text(locale.T("cmpChatWhatToBuild")).
-							Style(ui.Style{FontSize: chatHeroFontSize, TextColor: ThemePrimaryText(), MaxLines: 1})
+							Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 						return
 					}
 
 					ui.Text(locale.T("cmpChatBuildInPrefix")).
-						Style(ui.Style{FontSize: chatHeroFontSize, TextColor: ThemePrimaryText(), MaxLines: 1})
+						Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 
 					us := getChatUIState(s)
 					projectOpen := ui.NewSignal(us.projectPopoverOpen)
@@ -1667,13 +1665,13 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 					triggerHovered := ui.NewSignal(false)
 					trigger := ui.ButtonBase().Key("chat-new-thread-project-btn-" + selectedID).
 						Label(locale.T("cmpChatSwitchProject")).
-						Style(func() ui.Style {
+						Style(style.Dynamic(func() style.Attr {
 							pressed := motionPressScale(true)
-							return ui.Style{
-								Padding: style.Pad(0),
-								Pressed: &pressed,
-							}.With(motionPressScale(false))
-						}).
+							return style.Of(
+								style.Padding(0),
+								style.Pressed(pressed), motionPressScale(false),
+							)
+						})).
 						OnHover(func(in bool) { triggerHovered.Set(in) }).
 						OnClick(func() {
 							on := togglePopoverOpen(projectOpen)
@@ -1684,24 +1682,24 @@ func renderNewThreadPrompt(s *chatState, selectedID string) {
 						})
 					trigger.Children(func() {
 						ui.Text(projectName).
-							Style(func() ui.Style {
+							Style(style.Dynamic(func() style.Attr {
 								nameColor := ThemeSecondaryText()
 								if triggerHovered.Get() {
 									nameColor = ThemeAccent()
 								}
-								return ui.Style{FontSize: chatHeroFontSize, TextColor: nameColor, Underline: true, MaxLines: 1}
-							})
+								return style.Of(style.FontSize(chatHeroFontSize), style.TextColor(nameColor), style.Underline(true), style.MaxLines(1))
+							}))
 					})
 					background := ThemeSurfacePopover()
 					native := flyoutHostWindow(c) != nil
 					appFlyoutPopover("chat-new-thread-project-popover", trigger, projectOpen, func() {
 						us.projectPopoverOpen = false
 					}, appFlyoutProps{Width: 320, Background: &background}, func() {
-						renderProjectChoicesPopover(s, projectID, native, c, projectOpen)
+						renderProjectChoicesPopover(s, projectID, native, projectOpen)
 					})
 
 					ui.Text(locale.T("cmpChatBuildInSuffix")).
-						Style(ui.Style{FontSize: chatHeroFontSize, TextColor: ThemePrimaryText(), MaxLines: 1})
+						Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 				})
 		})
 }
@@ -1712,26 +1710,27 @@ func renderStewardEmptyPrompt(s *chatState) {
 	nickname, _ := s.stewardIdentity()
 
 	ui.Column().Key("chat-steward-empty-prompt").
-		Style(ui.Style{Align: style.Center, Margin: style.Pad(0, 0, 22, 0)}).
+		Style(style.Align(style.Center), style.Margin(0, 0, 22, 0)).
 		Children(func() {
 			// 应用图标（约 72pt）；解码失败时回退为品牌图标
 			if bmp := appIconBitmap(); bmp != nil {
-				ui.Image(bmp).Style(ui.Style{Width: 72, Height: 72})
+				ui.Image(bmp).Style(style.Width(chatHeroAppIconSize), style.Height(chatHeroAppIconSize))
 			} else {
 				ui.Icon(IconBoxes()).
-					Style(ui.Style{Width: 72, Height: 72, TextColor: ThemeSecondaryText().Alpha(0.55)})
+					Style(style.Width(chatHeroAppIconSize), style.Height(chatHeroAppIconSize), style.TextColor(ThemeSecondaryText().Alpha(0.55)))
 			}
 
 			ui.Text(locale.T("cmpChatStewardHere", "name", stewardName(nickname))).
-				Style(ui.Style{FontSize: chatHeroFontSize, TextColor: ThemePrimaryText(), MaxLines: 1, Margin: style.Pad(20, 0, 0, 0)})
+				Style(style.FontSize(chatHeroFontSize), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Margin(20, 0, 0, 0))
 
 			ui.Text(locale.T("cmpChatStewardCapabilities")).
-				Style(ui.Style{FontSize: TypeProse, TextColor: ThemeSecondaryText(), MaxWidth: 420, Margin: style.Pad(8, 0, 0, 0)})
+				Style(style.FontSize(TypeProse), style.TextColor(ThemeSecondaryText()), style.MaxWidth(420), style.Margin(8, 0, 0, 0))
 		})
 }
 
 // renderProjectChoicesPopover 渲染空态项目切换浮层：项目列表、添加项目与从 GitHub 克隆入口。
-func renderProjectChoicesPopover(s *chatState, currentProjectID string, native bool, host *ui.Context, open *ui.Signal[bool]) {
+func renderProjectChoicesPopover(s *chatState, currentProjectID string, native bool, open *ui.Signal[bool]) {
+	c := ui.Current()
 	s.mu.Lock()
 	projects := make([]Project, len(s.projects))
 	copy(projects, s.projects)
@@ -1758,7 +1757,7 @@ func renderProjectChoicesPopover(s *chatState, currentProjectID string, native b
 		card = popoverCard(card)
 	}
 	card.
-		Style(ui.Style{Width: 320, Padding: style.Pad(Space2), Gap: Space1}).
+		Style(style.Width(320), style.Padding(Space2), style.Gap(Space1)).
 		Children(func() {
 			searchList(searchListProps{
 				Key:         "chat-new-thread-project",
@@ -1768,7 +1767,7 @@ func renderProjectChoicesPopover(s *chatState, currentProjectID string, native b
 				Items:       items,
 				State:       listState,
 				OnSelect: func(id string) {
-					closeAppFlyoutPopover(host, "chat-new-thread-project-popover")
+					closeAppFlyoutPopover(c, "chat-new-thread-project-popover")
 					if open != nil {
 						open.Set(false)
 					}
@@ -1776,7 +1775,7 @@ func renderProjectChoicesPopover(s *chatState, currentProjectID string, native b
 					s.invalidate()
 				},
 				OnDismiss: func() {
-					closeAppFlyoutPopover(host, "chat-new-thread-project-popover")
+					closeAppFlyoutPopover(c, "chat-new-thread-project-popover")
 					if open != nil {
 						open.Set(false)
 					}
@@ -1788,7 +1787,7 @@ func renderProjectChoicesPopover(s *chatState, currentProjectID string, native b
 			})
 
 			ui.Box().Key("chat-new-thread-project-divider").
-				Style(ui.Style{Height: style.Px(DividerWidth), Width: style.Fill, Background: ThemeBorder(), Margin: style.Pad(4, 4)})
+				Style(style.Height(DividerWidth), style.Width(style.Fill), style.Background(ThemeBorder()), style.Margin(4, 4))
 
 			menuRow(menuRowProps{
 				Key:   "chat-new-thread-add-project-btn",
@@ -1796,7 +1795,7 @@ func renderProjectChoicesPopover(s *chatState, currentProjectID string, native b
 				Icon:  IconPlus(),
 				Title: locale.T("cmpChatAddProjectEllipsis"),
 				OnClick: func() {
-					closeAppFlyoutPopover(host, "chat-new-thread-project-popover")
+					closeAppFlyoutPopover(c, "chat-new-thread-project-popover")
 					if open != nil {
 						open.Set(false)
 					}
@@ -1810,16 +1809,16 @@ func renderProjectChoicesPopover(s *chatState, currentProjectID string, native b
 
 			cloneBtn := ui.ButtonBase().Key("chat-new-thread-clone-github-btn").
 				Label(locale.T("cmpChatCloneGitHub")).
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					pressed := motionPressScale(true)
-					return ui.Style{
-						Padding: style.Pad(Space2, Space3), Radius: RadiusSM, Width: style.Fill,
-						Hover:   &ui.Style{Background: ThemeHover()},
-						Pressed: &pressed,
-					}.With(motionPressScale(false))
-				})
+					return style.Of(
+						style.Padding(Space2, Space3), style.Radius(RadiusSM), style.Width(style.Fill),
+						style.Hover(style.Background(ThemeHover())),
+						style.Pressed(pressed), motionPressScale(false),
+					)
+				}))
 			cloneBtn.OnClick(func() {
-				closeAppFlyoutPopover(host, "chat-new-thread-project-popover")
+				closeAppFlyoutPopover(c, "chat-new-thread-project-popover")
 				if open != nil {
 					open.Set(false)
 				}
@@ -1831,11 +1830,11 @@ func renderProjectChoicesPopover(s *chatState, currentProjectID string, native b
 			})
 			cloneBtn.Children(func() {
 				ui.Row().Key("chat-new-thread-clone-github-row").
-					Style(ui.Style{Gap: Space3, Align: style.Center}).
+					Style(style.Gap(Space3), style.Align(style.Center)).
 					Children(func() {
-						ui.Icon(IconGitFork()).Style(ui.Style{Width: 14, Height: 14, TextColor: ThemeSecondaryText()})
+						ui.Icon(IconGitFork()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 						ui.Text(locale.T("cmpChatCloneGitHub")).
-							Style(ui.Style{FontSize: TypeBody, TextColor: ThemePrimaryText(), MaxLines: 1})
+							Style(style.FontSize(TypeBody), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 					})
 			})
 		})

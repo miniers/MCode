@@ -23,13 +23,13 @@ func modelPickerPageDepth(p ModelPickerProps, state *ModelPickerState, side Mode
 // modelPickerPageTransitionStyle 返回二级页内容换页时的横向滑入与淡入样式片段：
 // depth 变化时记录方向（变深视为进入、变浅视为返回），新挂载页从偏移 modelPickerPageSlide 与透明态过渡到终点；
 // 首次渲染（depth == state.pageDepth）或减少动效时返回零 Style，不播放动画。
-func modelPickerPageTransitionStyle(state *ModelPickerState, depth int) ui.Style {
+func modelPickerPageTransitionStyle(state *ModelPickerState, depth int) s.Attr {
 	if state == nil {
-		return ui.Style{}
+		return s.Attr{}
 	}
 	if reduceMotionPeek() {
 		state.pageDepth = depth
-		return ui.Style{}
+		return s.Attr{}
 	}
 	if depth != state.pageDepth {
 		if depth < state.pageDepth {
@@ -41,11 +41,11 @@ func modelPickerPageTransitionStyle(state *ModelPickerState, depth int) ui.Style
 		dir := state.pageDir
 		return motionTransition(
 			ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true, Pose: true},
-			&ui.Style{Pose: s.Pose{X: dir * modelPickerPageSlide}, Opacity: s.Frac(0)},
-			nil,
+			s.Of(s.X(dir*modelPickerPageSlide), s.Opacity(0)),
+			s.Attr{},
 		)
 	}
-	return ui.Style{}
+	return s.Attr{}
 }
 
 // modelPickerTabSlide 创建跟随 target（0 为主导段、1 为执行段）的主导/执行分段指示块动画值：

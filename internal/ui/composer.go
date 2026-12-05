@@ -40,7 +40,7 @@ type composerViewState struct {
 	backgroundTaskGeneration  uint64               // 展开状态变更时递增，用于丢弃过期回包。
 	backgroundTaskStopping    map[string]bool      // 正在停止的消息。
 	backgroundTaskStopped     map[string]time.Time // 已停止消息的动画起始时间。
-	backgroundTaskScroll      ui.ScrollState       // 日志滚动位置。
+	backgroundTaskScroll      *ui.ScrollState      // 日志滚动位置。
 	backgroundTaskScrollOwner string               // 当前或最后展开的日志所属消息。
 	backgroundTaskScrolledLog string               // 上次滚动到底部时的日志。
 	downloadsOpen             bool
@@ -238,6 +238,13 @@ func (v *composerViewState) planBarScrollState() *ui.ScrollState {
 	return v.planBarScroll
 }
 
+func (v *composerViewState) backgroundTaskScrollState() *ui.ScrollState {
+	if v.backgroundTaskScroll == nil {
+		v.backgroundTaskScroll = ui.NewScrollState()
+	}
+	return v.backgroundTaskScroll
+}
+
 func (v *composerViewState) attachManageScrollState() *ui.ScrollState {
 	if v.attachManageScroll == nil {
 		v.attachManageScroll = ui.NewScrollState()
@@ -343,7 +350,7 @@ func composerKeyPrefix(s *chatState, threadID string) string {
 // 有排队消息时优先显示排队 Tab，否则显示当前会话的改动统计 Tab。
 // 只有真正渲染了改动统计行时才把 capsules 传进去并返回 true，表示状态胶囊已并入那一行；
 // 其余路径返回 false，由调用方另行渲染胶囊行。
-func composerHoverBgStyle(active, floating bool) ui.Style {
+func composerHoverBgStyle(active, floating bool) style.Attr {
 	if floating {
 		return composerFloatingTabBgStyle(active, true)
 	}
@@ -351,10 +358,10 @@ func composerHoverBgStyle(active, floating bool) ui.Style {
 	if active {
 		bg = ThemeHover()
 	}
-	return ui.Style{Background: bg, Hover: &ui.Style{Background: ThemeHover()}}
+	return style.Of(style.Background(bg), style.Hover(style.Background(ThemeHover())))
 }
 
-func composerFloatingTabBgStyle(active, floating bool) ui.Style {
+func composerFloatingTabBgStyle(active, floating bool) style.Attr {
 	if !floating {
 		return composerHoverBgStyle(active, false)
 	}
@@ -364,17 +371,16 @@ func composerFloatingTabBgStyle(active, floating bool) ui.Style {
 	if active {
 		bg = hoverBg
 	}
-	return ui.Style{Background: bg, Hover: &ui.Style{Background: hoverBg}}
+	return style.Of(style.Background(bg), style.Hover(style.Background(hoverBg)))
 }
 
-func composerPressStyle(enabled bool) ui.Style {
+func composerPressStyle(enabled bool) style.Attr {
 	if !enabled || reduceMotion() {
-		return ui.Style{}
+		return style.Attr{}
 	}
-	return motionStyle(buttonMotionStyle).With(ui.Style{
-		Pose:    style.Pose{Scale: 1},
-		Pressed: &ui.Style{Pose: style.Pose{Scale: buttonPressScale}},
-	})
+	return style.Of(motionStyle(buttonMotionStyle),
+		style.Pose(style.Transform{Scale: 1}),
+		style.Pressed(style.Scale(buttonPressScale)))
 }
 
 func renderComposerTabSlot(s *chatState, threadID string, items []QueuedFollowUp, isRunning bool, capsules []composerCapsule) bool {
@@ -409,7 +415,7 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 	provider := s.queuedThreadProvider(threadID)
 	canSteer := provider == "" || providerSupportsSteer(provider)
 
-	ui.Column().Key("composer-tab-slot").Style(ui.Style{Gap: Space2}).PassThrough(true).Children(func() {
+	ui.Column().Key("composer-tab-slot").Style(style.Gap(Space2)).PassThrough(true).Children(func() {
 		// D-14：排队区默认折叠成 28pt 单行——数量 + 首条 12pt 摘要 + 展开箭头。
 		// 展开状态按会话记住，点这一行切换。
 		expanded := queueExpandedFor(s, threadID)
@@ -424,87 +430,87 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 		tabBtn := ui.ButtonBase().Key("composer-queue-tab").
 			Label(tabText).
 			Tooltip(locale.T("miscQueueMessages")).
-			Style(func() ui.Style {
-				return ui.Style{
-					Height:      style.Px(uiSize(ControlMD)),
-					Radius:      RadiusXL,
-					Padding:     style.Pad(Space1, Space3),
-					BorderWidth: Hairline,
-					BorderColor: ThemeBorder(),
-				}.With(composerFloatingTabBgStyle(expanded, docked)).With(composerPressStyle(true))
-			}).
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.Height(uiSize(ControlMD)),
+					style.Radius(RadiusXL),
+					style.Padding(Space1, Space3),
+					style.BorderWidth(Hairline),
+					style.BorderColor(ThemeBorder()), composerFloatingTabBgStyle(expanded, docked), composerPressStyle(true),
+				)
+			})).
 			OnClick(func() {
 				toggleQueueExpanded(s, threadID)
 			})
 		tabBtn.Children(func() {
 			ui.Row().Key("composer-queue-tab-content").
-				Style(ui.Style{Gap: Space2, Align: style.Center}).
+				Style(style.Gap(Space2), style.Align(style.Center)).
 				Children(func() {
 					ui.Icon(iconClock).
-						Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+						Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 					ui.Text(tabText).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
 					if summary := queueCollapsedSummary(items); summary != "" {
 						ui.Text("·").
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 						ui.Text(summary).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, TextColor: ThemeSecondaryText()})
+							Style(style.FontSize(uiFont(TypeFootnote)), style.MaxLines(1), style.TextColor(ThemeSecondaryText()))
 					}
 					ui.Icon(iconChevronDown).
-						Style(func() ui.Style {
-							return ui.Style{
-								Width:     style.Px(IconSM),
-								Height:    style.Px(IconSM),
-								TextColor: ThemeSecondaryText(),
-								Pose:      style.Pose{Rotate: chevronRot.Get()},
-							}
-						})
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(
+								style.Width(IconSM),
+								style.Height(IconSM),
+								style.TextColor(ThemeSecondaryText()),
+								style.Rotate(chevronRot.Get()),
+							)
+						}))
 				})
 		})
 
 		// 展开时渲染排队消息抽屉面板
 		motionUnfoldBody("composer-queue-body", func() bool { return expanded }, func() {
 			ui.Column().Key("composer-queue-panel").
-				Style(ui.Style{Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Radius: RadiusXL, Padding: style.Pad(Space3, Space4, Space3, Space4), Gap: Space3}).
+				Style(style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Radius(RadiusXL), style.Padding(Space3, Space4, Space3, Space4), style.Gap(Space3)).
 				Children(func() {
 					// 顶部操作栏与编辑提示
 					ui.Row().Key("composer-queue-panel-header").
-						Style(ui.Style{Align: style.Center, Justify: style.SpaceBetween}).
+						Style(style.Align(style.Center), style.Justify(style.SpaceBetween)).
 						Children(func() {
 							ui.Row().Key("composer-queue-header-left").
-								Style(ui.Style{Gap: Space3, Align: style.Center}).
+								Style(style.Gap(Space3), style.Align(style.Center)).
 								Children(func() {
 									ui.Text(locale.T("miscQueueTitle")).
-										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+										Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
 									if isEditing {
 										ui.Text(locale.T("miscEditingQueuedEsc")).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
+											Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()))
 									}
 								})
 
 							ui.Row().Key("composer-queue-header-actions").
-								Style(ui.Style{Gap: Space3, Align: style.Center}).
+								Style(style.Gap(Space3), style.Align(style.Center)).
 								Children(func() {
 									clearAllText := locale.T("miscClearAll")
 									pressButton0 := ui.ButtonBase().Key("composer-queue-clear-all").
 										Label(clearAllText).
 										Tooltip(clearAllText).
-										Style(func() ui.Style {
-											return ui.Style{
-												Height:      style.Px(uiSize(ControlXS)),
-												Radius:      RadiusPill,
-												Padding:     style.Pad(0, Space3),
-												Background:  ThemeHover(),
-												BorderWidth: Hairline,
-												BorderColor: ThemeBorder(),
-											}.With(composerPressStyle(true))
-										}).
+										Style(style.Dynamic(func() style.Attr {
+											return style.Of(
+												style.Height(uiSize(ControlXS)),
+												style.Radius(RadiusPill),
+												style.Padding(0, Space3),
+												style.Background(ThemeHover()),
+												style.BorderWidth(Hairline),
+												style.BorderColor(ThemeBorder()), composerPressStyle(true),
+											)
+										})).
 										OnClick(func() {
 											s.clearQueue()
 										})
 									pressButton0.Children(func() {
 										ui.Text(clearAllText).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+											Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 									})
 
 									// 正在编辑排队项时不提供全部退回，避免编辑态与草稿合并互相覆盖。
@@ -514,16 +520,16 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 											Label(recallAllText).
 											Tooltip(locale.T("miscRecallAllTooltip")).
 											Disabled(recalling).
-											Style(func() ui.Style {
-												return ui.Style{
-													Height:      style.Px(uiSize(ControlXS)),
-													Radius:      RadiusPill,
-													Padding:     style.Pad(0, Space3),
-													Background:  ThemeHover(),
-													BorderWidth: Hairline,
-													BorderColor: ThemeBorder(),
-												}.With(composerPressStyle(!recalling))
-											}).
+											Style(style.Dynamic(func() style.Attr {
+												return style.Of(
+													style.Height(uiSize(ControlXS)),
+													style.Radius(RadiusPill),
+													style.Padding(0, Space3),
+													style.Background(ThemeHover()),
+													style.BorderWidth(Hairline),
+													style.BorderColor(ThemeBorder()), composerPressStyle(!recalling),
+												)
+											})).
 											OnClick(func() {
 												s.recallAllQueued()
 											})
@@ -533,7 +539,7 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 												return
 											}
 											ui.Text(recallAllText).
-												Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+												Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 										})
 									}
 								})
@@ -541,9 +547,9 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 
 					// 排队项列表：展开后最多约 3 行高（132pt）就滚动。
 					ui.ScrollView().Key("composer-queue-items-scroll").
-						Style(ui.Style{MaxHeight: style.Px(composerQueueScrollMaxHeight)}).
+						Style(style.MaxHeight(composerQueueScrollMaxHeight)).
 						Children(func() {
-							queueList := ui.Column().Key("composer-queue").Style(ui.Style{Gap: Space2})
+							queueList := ui.Column().Key("composer-queue").Style(style.Gap(Space2))
 							// 拖到行与行之间的空隙时，按最近一次悬停的落点重排。
 							SortableTarget(queueList, sortableScope, "", nil, func(draggedID string) {
 								if before := queueDropBeforeFor(s, draggedID); before != "" && before != draggedID {
@@ -561,8 +567,8 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 									if isCurEditing {
 										rowBg = ThemeAccentSubtle()
 									}
-									row := ui.Row().Key("composer-queue-" + item.ID).
-										Style(ui.Style{Align: style.Center, Background: rowBg, Radius: RadiusMD, Padding: style.Pad(Space2, Space3, Space2, Space3), Gap: Space3})
+									row := ui.Row().Key("composer-queue-"+item.ID).
+										Style(style.Align(style.Center), style.Background(rowBg), style.Radius(RadiusMD), style.Padding(Space2, Space3, Space2, Space3), style.Gap(Space3))
 
 									// 拖拽排队顺序：只有行首手柄是拖拽源（Drag 挂手柄），
 									// DragOver/Drop 仍挂在整行上，落点画成目标行上沿的 2pt 插入线。
@@ -591,21 +597,21 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 											if item.Intent == "insert" {
 												labelColor = ThemeWarning()
 											}
-											ui.Row().Key("composer-queue-intent-" + item.ID).
-												Style(ui.Style{Background: ThemeSurface(), Radius: RadiusSM, Padding: style.Pad(Space0, Space2, Space0, Space2)}).
+											ui.Row().Key("composer-queue-intent-"+item.ID).
+												Style(style.Background(ThemeSurface()), style.Radius(RadiusSM), style.Padding(Space0, Space2, Space0, Space2)).
 												Children(func() {
 													ui.Text(label).
-														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: labelColor})
+														Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(labelColor))
 												})
 										}
 
 										// 系统条目（priority 汇报/提问/通知）只读：显示标签，不提供编辑与删除。
 										if item.System {
-											ui.Row().Key("composer-queue-system-" + item.ID).
-												Style(ui.Style{Background: ThemeSurface(), Radius: RadiusSM, Padding: style.Pad(Space0, Space2, Space0, Space2)}).
+											ui.Row().Key("composer-queue-system-"+item.ID).
+												Style(style.Background(ThemeSurface()), style.Radius(RadiusSM), style.Padding(Space0, Space2, Space0, Space2)).
 												Children(func() {
 													ui.Text(locale.T("miscSystemMessage")).
-														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+														Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 												})
 										}
 
@@ -616,7 +622,7 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 
 										// 消息文本摘要
 										ui.Text(item.Text).
-											Style(ui.Style{TextColor: ThemePrimaryText(), FontSize: uiFont(TypeFootnote), MaxLines: 1, Grow: 1})
+											Style(style.TextColor(ThemePrimaryText()), style.FontSize(uiFont(TypeFootnote)), style.MaxLines(1), style.Grow(1))
 
 										ui.Spacer()
 
@@ -626,22 +632,22 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 											pressButton1 := ui.ButtonBase().Key("composer-queue-edit-" + item.ID).
 												Label(editText).
 												Tooltip(editText).
-												Style(func() ui.Style {
-													return ui.Style{
-														Height:      style.Px(uiSize(ControlXS)),
-														Radius:      RadiusPill,
-														Padding:     style.Pad(0, Space3),
-														Background:  ThemeSurface(),
-														BorderWidth: Hairline,
-														BorderColor: ThemeBorder(),
-													}.With(composerPressStyle(true))
-												}).
+												Style(style.Dynamic(func() style.Attr {
+													return style.Of(
+														style.Height(uiSize(ControlXS)),
+														style.Radius(RadiusPill),
+														style.Padding(0, Space3),
+														style.Background(ThemeSurface()),
+														style.BorderWidth(Hairline),
+														style.BorderColor(ThemeBorder()), composerPressStyle(true),
+													)
+												})).
 												OnClick(func() {
 													s.beginEditQueued(item.ID)
 												})
 											pressButton1.Children(func() {
 												ui.Text(editText).
-													Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemePrimaryText()})
+													Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemePrimaryText()))
 											})
 										}
 
@@ -652,22 +658,22 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 											pressButton2 := ui.ButtonBase().Key("composer-queue-steer-" + item.ID).
 												Label(locale.T("miscSteerQueuedLabel", "text", item.Text)).
 												Tooltip(locale.T("miscSteerQueuedTooltip")).
-												Style(func() ui.Style {
-													return ui.Style{
-														Height:      style.Px(uiSize(ControlXS)),
-														Radius:      RadiusPill,
-														Padding:     style.Pad(0, Space3),
-														Background:  ThemeSurface(),
-														BorderWidth: Hairline,
-														BorderColor: ThemeBorder(),
-													}.With(composerPressStyle(true))
-												}).
+												Style(style.Dynamic(func() style.Attr {
+													return style.Of(
+														style.Height(uiSize(ControlXS)),
+														style.Radius(RadiusPill),
+														style.Padding(0, Space3),
+														style.Background(ThemeSurface()),
+														style.BorderWidth(Hairline),
+														style.BorderColor(ThemeBorder()), composerPressStyle(true),
+													)
+												})).
 												OnClick(func() {
 													s.steerQueued(item)
 												})
 											pressButton2.Children(func() {
 												ui.Text(locale.T("miscInsert")).
-													Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
+													Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()))
 											})
 										}
 
@@ -676,22 +682,22 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 										pressButton3 := ui.ButtonBase().Key("composer-queue-send-" + item.ID).
 											Label(sendNowText).
 											Tooltip(sendNowText).
-											Style(func() ui.Style {
-												return ui.Style{
-													Height:      style.Px(uiSize(ControlXS)),
-													Radius:      RadiusPill,
-													Padding:     style.Pad(0, Space3),
-													Background:  ThemeSurface(),
-													BorderWidth: Hairline,
-													BorderColor: ThemeBorder(),
-												}.With(composerPressStyle(true))
-											}).
+											Style(style.Dynamic(func() style.Attr {
+												return style.Of(
+													style.Height(uiSize(ControlXS)),
+													style.Radius(RadiusPill),
+													style.Padding(0, Space3),
+													style.Background(ThemeSurface()),
+													style.BorderWidth(Hairline),
+													style.BorderColor(ThemeBorder()), composerPressStyle(true),
+												)
+											})).
 											OnClick(func() {
 												s.sendQueuedNow(item.ID)
 											})
 										pressButton3.Children(func() {
 											ui.Text(sendNowText).
-												Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemePrimaryText()})
+												Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemePrimaryText()))
 										})
 
 										// 删除按钮：系统条目只读，不提供。
@@ -700,22 +706,22 @@ func renderComposerTabSlotWithDock(s *chatState, threadID string, items []Queued
 											pressButton4 := ui.ButtonBase().Key("composer-queue-remove-" + item.ID).
 												Label(deleteText).
 												Tooltip(deleteText).
-												Style(func() ui.Style {
-													return ui.Style{
-														Height:      style.Px(uiSize(ControlXS)),
-														Radius:      RadiusPill,
-														Padding:     style.Pad(0, Space3),
-														Background:  ThemeSurface(),
-														BorderWidth: Hairline,
-														BorderColor: ThemeBorder(),
-													}.With(composerPressStyle(true))
-												}).
+												Style(style.Dynamic(func() style.Attr {
+													return style.Of(
+														style.Height(uiSize(ControlXS)),
+														style.Radius(RadiusPill),
+														style.Padding(0, Space3),
+														style.Background(ThemeSurface()),
+														style.BorderWidth(Hairline),
+														style.BorderColor(ThemeBorder()), composerPressStyle(true),
+													)
+												})).
 												OnClick(func() {
 													s.removeQueued(item.ID)
 												})
 											pressButton4.Children(func() {
 												ui.Text(deleteText).
-													Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+													Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 											})
 										}
 									})
@@ -810,7 +816,7 @@ func renderDraftThreadMentions(s *chatState, mentions []ThreadMention) {
 		return
 	}
 	ui.Row().Key("composer-mention-row").
-		Style(ui.Style{Gap: Space2, Wrap: true, Align: style.Center, Padding: style.Pad(0, 0, Space0, 0)}).
+		Style(style.Gap(Space2), style.Wrap(true), style.Align(style.Center), style.Padding(0, 0, Space0, 0)).
 		Children(func() {
 			for _, m := range mentions {
 				mention := m
@@ -818,24 +824,23 @@ func renderDraftThreadMentions(s *chatState, mentions []ThreadMention) {
 				if title == "" {
 					title = locale.T("miscUntitledChat")
 				}
-				ui.Row().Key("composer-mention-" + mention.ThreadID).
-					Style(ui.Style{Gap: Space1, Padding: style.Pad(
-						Space0, Space3, Space0, Space1), Radius: RadiusLG, Background: ThemeHover(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Align: style.Center}).
+				ui.Row().Key("composer-mention-"+mention.ThreadID).
+					Style(style.Gap(Space1), style.Padding(Space0, Space3, Space0, Space1), style.Radius(RadiusLG), style.Background(ThemeHover()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Align(style.Center)).
 					Children(func() {
 						ui.Icon(IconMessageSquarePlus()).
-							Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+							Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 						ui.Text(draftThreadMentionLabel(title)).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
-						ui.ButtonBase().Key("composer-mention-remove-" + mention.ThreadID).
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
+						ui.ButtonBase().Key("composer-mention-remove-"+mention.ThreadID).
 							Label(locale.T("miscRemoveMentionLabel", "title", title)).
 							Tooltip(locale.T("miscRemoveMention")).
-							Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), Radius: RadiusMD, Background: style.Transparent}).
+							Style(style.Width(IconMD), style.Height(IconMD), style.Radius(RadiusMD), style.Background(style.Transparent)).
 							OnClick(func() {
 								s.removeDraftThreadMention(mention.ThreadID)
 							}).
 							Children(func() {
 								ui.Text("✕").
-									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 							})
 					})
 			}
@@ -1170,7 +1175,8 @@ func renderComposer(s *chatState) {
 		return wantFocus, wantCaret, caretTarget
 	}
 
-	initFocus, initCaret, initCaretTarget := syncExternal()
+	var initFocus, initCaret bool
+	initCaretTarget := -1
 
 	type composerSyncKey struct {
 		sel   string
@@ -1180,7 +1186,7 @@ func renderComposer(s *chatState) {
 		ext   uint64
 		queue uint64
 	}
-	watchChange(func() composerSyncKey {
+	ui.Watch(func() composerSyncKey {
 		if s == nil {
 			return composerSyncKey{}
 		}
@@ -1193,7 +1199,10 @@ func renderComposer(s *chatState) {
 			queue: s.composerQueueExpandSignal().Get(),
 		}
 	}, func(_, _ composerSyncKey) {
-		syncExternal()
+		wantFocus, wantCaret, caretTarget := syncExternal()
+		if textarea == nil {
+			initFocus, initCaret, initCaretTarget = wantFocus, wantCaret, caretTarget
+		}
 	})
 
 	// 输入框内容由用户键盘编辑时，回写 s.draft、草稿落盘与补全列表。
@@ -1271,27 +1280,27 @@ func renderComposer(s *chatState) {
 	dockTravelStyle := motionTransition(ui.Transition{
 		Position:  true,
 		Animation: composerDockTravelAnimation,
-	}, nil, nil)
+	}, style.Attr{}, style.Attr{})
 
 	// Hero 和停靠模式均以标准宽度居中。PassThrough 让两侧留白与子行间隙把点击和滚轮透传给下方时间线。
 	var container ui.Element
 	container = ui.Row().Key("composer-container").
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			snap := snapMemo.Get()
-			st := ui.Style{Width: style.Fill, Justify: style.Center}
+			st := style.Of(style.Width(style.Fill), style.Justify(style.Center))
 			if s.embeddedBee {
-				st.Padding = style.Pad(0, Space3, composerEmbeddedPadBottom, Space3)
+				st = style.Of(st, style.Padding(0, Space3, composerEmbeddedPadBottom, Space3))
 				return st
 			}
-			st.Padding = style.Pad(0, Space6, padBottomAnim.Get(), Space6)
+			st = style.Of(st, style.Padding(0, Space6, padBottomAnim.Get(), Space6))
 			switch {
 			case snap.promote || container.Transitioning().Get():
-				return st.With(dockTravelStyle)
+				return style.Of(st, dockTravelStyle)
 			case !snap.docked:
-				return st.With(motionFeedback())
+				return style.Of(st, motionFeedback())
 			}
 			return st
-		}).
+		})).
 		PassThrough(true)
 
 	if !s.embeddedBee {
@@ -1326,13 +1335,13 @@ func renderComposer(s *chatState) {
 
 	container.Children(func() {
 		outerCol := ui.Column().Key("composer-outer-col").
-			Style(func() ui.Style {
-				st := ui.Style{Gap: Space3, Grow: 1}
+			Style(style.Dynamic(func() style.Attr {
+				st := style.Of(style.Gap(Space3), style.Grow(1))
 				if !s.embeddedBee {
-					st.MaxWidth = style.Px(composerDockMaxWidth)
+					st = style.Of(st, style.MaxWidth(composerDockMaxWidth))
 				}
 				return st
-			}).
+			})).
 			PassThrough(true)
 
 		outerCol.Children(func() {
@@ -1388,7 +1397,7 @@ func renderComposer(s *chatState) {
 					}
 					capsules := composerCapsules(s, snap.currentThreadID, pillKind, snap.continueState.lastMessageID, snap.isRunning, snap.isEditingQueued, snap.hasContent)
 					// 无 key 包装列隔离新旧交替，避免 composer-tab-slot / composer-capsule-row 同父重复 key。
-					ui.Column().Style(ui.Style{Width: style.Fill}).PassThrough(true).Children(func() {
+					ui.Column().Style(style.Width(style.Fill)).PassThrough(true).Children(func() {
 						merged := renderComposerTabSlotWithDock(s, snap.currentThreadID, snap.queueItems, snap.isRunning, capsules, snap.docked)
 						if !merged {
 							renderComposerCapsuleRow(s, capsules)
@@ -1405,7 +1414,7 @@ func renderComposer(s *chatState) {
 				})
 				ui.Dynamic(func() {
 					tid := threadKeyMemo.Get()
-					ui.Column().Style(ui.Style{Width: style.Fill}).PassThrough(true).Children(func() {
+					ui.Column().Style(style.Width(style.Fill)).PassThrough(true).Children(func() {
 						renderComposerPlanBar(s, tid)
 						renderComposerPRBar(s, tid)
 					})
@@ -1414,29 +1423,29 @@ func renderComposer(s *chatState) {
 				// 悬浮卡片主体（外层持久，内部的 composer-textarea 不随 s.invalidate 重建）。
 				cardEl := ui.Column().Key("composer-card").
 					Label(locale.T("miscComposerCardLabel")).
-					Style(func() ui.Style {
+					Style(style.Dynamic(func() style.Attr {
 						snap := snapMemo.Get()
 						viewportHeight := c.Size().Get().Height
 						cardRadius, _ := composerShellRadii(!snap.docked)
-						st := ui.Style{
-							Radius:      cardRadius,
-							MaxHeight:   style.Px(composerCardMaxHeight(viewportHeight)),
-							Background:  ThemeComposerBackground(),
-							Padding:     style.Pad(0, 0, Space2, 0),
-							BorderWidth: Hairline,
-							BorderColor: ThemeBorder(),
-						}
+						st := style.Of(
+							style.Radius(cardRadius),
+							style.MaxHeight(composerCardMaxHeight(viewportHeight)),
+							style.Background(ThemeComposerBackground()),
+							style.Padding(0, 0, Space2, 0),
+							style.BorderWidth(Hairline),
+							style.BorderColor(ThemeBorder()),
+						)
 						if !snap.docked {
-							st.Width = style.Fill
+							st = style.Of(st, style.Width(style.Fill))
 						} else {
-							st.Grow = 1
-							st.Shadows = elevationShadows(ElevPopover)
+							st = style.Of(st, style.Grow(1))
+							st = style.Of(st, elevationShadowAttr(ElevPopover))
 						}
 						if minH := minHAnim.Get(); minH > 0 {
-							st.MinHeight = style.Px(minH)
+							st = style.Of(st, style.MinHeight(minH))
 						}
 						return st
-					})
+					}))
 
 				cardEl.Children(func() {
 					// 附件条内嵌在输入卡片顶部（文本框之上）；没有附件和提示时不占高度。
@@ -1447,23 +1456,23 @@ func renderComposer(s *chatState) {
 						snap := snapMemo.Get()
 						return snap.disabledReason != "" && snap.trimmedDraft != ""
 					}, func() {
-						ui.Row().Key("composer-disabled-hint").Style(ui.Style{Padding: style.Pad(Space0, Space1, 0, Space1)}).Children(func() {
+						ui.Row().Key("composer-disabled-hint").Style(style.Padding(Space0, Space1, 0, Space1)).Children(func() {
 							ui.Text(func() string {
 								return snapMemo.Get().disabledReason
-							}).Style(ui.Style{TextColor: ThemeSecondaryText(), FontSize: uiFont(TypeFootnote)})
+							}).Style(style.TextColor(ThemeSecondaryText()), style.FontSize(uiFont(TypeFootnote)))
 						})
 					})
 
 					// 顶行：文本输入列（textarea 持久构建在 Dynamic 之外）。
-					ui.Row().Key("composer-top-row").Style(ui.Style{Padding: style.Pad(0, Space4), Gap: Space2, Align: style.Start, Grow: 1}).Children(func() {
-						ui.Column().Key("composer-text-col").Style(ui.Style{Grow: 1}).Children(func() {
+					ui.Row().Key("composer-top-row").Style(style.Padding(0, Space4), style.Gap(Space2), style.Align(style.Start), style.Grow(1)).Children(func() {
+						ui.Column().Key("composer-text-col").Style(style.Grow(1)).Children(func() {
 							// 会话引用胶囊行位于输入框上方：引用的会话不再写进正文，而是排成独立胶囊。
 							ui.Dynamic(func() {
 								snap := snapMemo.Get()
 								if len(snap.draftMentions) == 0 {
 									return
 								}
-								ui.Column().Style(ui.Style{Width: style.Fill}).Children(func() {
+								ui.Column().Style(style.Width(style.Fill)).Children(func() {
 									renderDraftThreadMentions(s, snap.draftMentions)
 								})
 							})
@@ -1704,21 +1713,21 @@ func renderComposer(s *chatState) {
 
 							textareaEl := textarea.Key("composer-textarea").
 								Label(locale.T("miscComposerCardLabel")).
-								Style(func() ui.Style {
+								Style(style.Dynamic(func() style.Attr {
 									_ = snapMemo.Get()
 									viewportHeight := c.Size().Get().Height
 									textMaxHeight := max(composerTextMinHeight, composerCardMaxHeight(viewportHeight)-ControlMD-Space2)
-									return ui.Style{
-										FontSize:   uiFont(TypeProse),
-										LineHeight: 1.3,
-										MinHeight:  style.Px(composerTextMinHeight),
-										MaxHeight:  style.Px(textMaxHeight),
-										TextColor:  ThemePrimaryText(),
-										Background: style.Transparent,
-										Padding:    style.Pad(Space4, 0, Space4, 0),
-										Grow:       1,
-									}
-								}).
+									return style.Of(
+										style.FontSize(uiFont(TypeProse)),
+										style.LineHeight(1.3),
+										style.MinHeight(composerTextMinHeight),
+										style.MaxHeight(textMaxHeight),
+										style.TextColor(ThemePrimaryText()),
+										style.Background(style.Transparent),
+										style.Padding(Space4, 0, Space4, 0),
+										style.Grow(1),
+									)
+								})).
 								Disabled(func() bool {
 									return snapMemo.Get().isInputDisabled
 								}).
@@ -1759,29 +1768,29 @@ func renderComposer(s *chatState) {
 
 					// 底行：左侧配额槽位（低优先级）+ 右侧控制按钮组
 					bottomRow := ui.Row().Key("composer-bottom-row").
-						Style(ui.Style{Padding: style.Pad(Space0, Space2), Align: style.Center, Overflow: style.Clip})
+						Style(style.Padding(Space0, Space2), style.Align(style.Center), style.Overflow(style.Clip))
 					bottomRow.Children(func() {
 						attachLabel := locale.T("miscAddAttachment")
 						attachBtn := ui.ButtonBase().Key("composer-attach-btn").
 							Label(attachLabel).
 							Tooltip(attachLabel).
 							Disabled(func() bool { return snapMemo.Get().isSendingDisabled }).
-							Style(func() ui.Style {
+							Style(style.Dynamic(func() style.Attr {
 								snap := snapMemo.Get()
 								_, buttonRadius := composerShellRadii(!snap.docked)
-								return ui.Style{
-									Width:  style.Px(composerActionBtnSize),
-									Height: style.Px(composerActionBtnSize),
-									Radius: buttonRadius,
-								}.With(composerHoverBgStyle(s.composerView.downloadsOpenSignal().Get(), false)).With(composerPressStyle(!snap.isSendingDisabled))
-							}).
+								return style.Of(
+									style.Width(composerActionBtnSize),
+									style.Height(composerActionBtnSize),
+									style.Radius(buttonRadius), composerHoverBgStyle(s.composerView.downloadsOpenSignal().Get(), false), composerPressStyle(!snap.isSendingDisabled),
+								)
+							})).
 							OnClick(func() {
 								s.composerView.setDownloadsOpen(!s.composerView.downloadsOpenSignal().Peek())
 								s.publishComposerDownloads()
 								s.invalidate()
 							})
 						attachBtn.Children(func() {
-							ui.Icon(IconPaperclip()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+							ui.Icon(IconPaperclip()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 						})
 
 						bg := ui.Untrack(ThemeSurface)
@@ -1817,13 +1826,13 @@ func renderComposer(s *chatState) {
 							return fmt.Sprintf("quota|%s|%s|%s|%d", snap.currentThreadID, prov, acct, tier)
 						})
 						ui.Row().Key("composer-quota-slot").
-							Style(ui.Style{Align: style.Center, Overflow: style.Clip}).
+							Style(style.Align(style.Center), style.Overflow(style.Clip)).
 							Children(func() {
 								ui.Dynamic(func() {
 									_ = quotaSlotKey.Get()
 									snap := snapMemo.Get()
 									tier := composerChinTierFor(s, bottomRow.Bounds().W)
-									ui.Row().Style(ui.Style{Align: style.Center}).Children(func() {
+									ui.Row().Style(style.Align(style.Center)).Children(func() {
 										if snap.isEditingQueued {
 											renderEditQueuedPill(s, tier)
 											return
@@ -1836,7 +1845,7 @@ func renderComposer(s *chatState) {
 						ui.Spacer()
 
 						// 右侧控制按钮组：用 ui.Show 按会话身份挂载各子控件，保持权限/模型/上下文节点持久不重建。
-						ui.Row().Key("composer-controls").Style(ui.Style{Align: style.Center, NoShrink: true, Gap: composerControlGap}).Children(func() {
+						ui.Row().Key("composer-controls").Style(style.Align(style.Center), style.NoShrink(true), style.Gap(composerControlGap)).Children(func() {
 							isStewardMemo := ui.NewMemo(func() bool {
 								snap := snapMemo.Get()
 								stewardID := s.stewardThreadID()
@@ -1861,10 +1870,10 @@ func renderComposer(s *chatState) {
 								return snap.sendState != sendStateStop && snap.sendState != sendStateContinue && snap.sendState != sendStateSaveEdit && snap.hasFailedAttachment
 							}, func() {
 								ui.Row().Key("composer-send-block-hint").
-									Style(ui.Style{Padding: style.Pad(0, Space1), Align: style.Center}.With(motionCapsule())).
+									Style(style.Padding(0, Space1), style.Align(style.Center), motionCapsule()).
 									Children(func() {
 										ui.Text(locale.T("miscAttachmentUploadFailed")).
-											Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1})
+											Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(1))
 									})
 							})
 
@@ -1920,32 +1929,32 @@ func renderComposer(s *chatState) {
 								Disabled(func() bool {
 									return sendMetaMemo.Get().disabled
 								}).
-								Style(func() ui.Style {
+								Style(style.Dynamic(func() style.Attr {
 									snap := snapMemo.Get()
 									_, buttonRadius := composerShellRadii(!snap.docked)
 									meta := sendMetaMemo.Get()
-									st := ui.Style{
-										Width:  style.Px(composerActionBtnSize),
-										Height: style.Px(composerActionBtnSize),
-										Radius: buttonRadius,
-									}
+									st := style.Of(
+										style.Width(composerActionBtnSize),
+										style.Height(composerActionBtnSize),
+										style.Radius(buttonRadius),
+									)
 									switch {
 									case meta.isDanger:
 										danger := ThemeDanger()
-										st.Background = danger
-										st.Hover = &ui.Style{Background: danger.Mix(ThemeOnAccent(), 0.16)}
+										st = style.Of(st, style.Background(danger))
+										st = style.Of(st, style.Hover(style.Background(danger.Mix(ThemeOnAccent(), 0.16))))
 									case !meta.disabled:
 										accent := ThemeAccent()
-										st.Background = accent
-										st.Hover = &ui.Style{Background: accent.Mix(ThemeOnAccent(), 0.16)}
+										st = style.Of(st, style.Background(accent))
+										st = style.Of(st, style.Hover(style.Background(accent.Mix(ThemeOnAccent(), 0.16))))
 									default:
-										st = st.With(composerHoverBgStyle(false, false))
+										st = style.Of(st, composerHoverBgStyle(false, false))
 									}
 									if meta.state == sendStateStop && snap.stopping {
-										st.Opacity = style.Frac(0.6)
+										st = style.Of(st, style.Opacity(0.6))
 									}
-									return st.With(motionFeedback()).With(composerPressStyle(!meta.disabled))
-								}).
+									return style.Of(st, motionFeedback(), composerPressStyle(!meta.disabled))
+								})).
 								OnClick(func() {
 									snap := s.composerSnapshot()
 									switch snap.sendState {
@@ -1995,7 +2004,7 @@ func renderComposer(s *chatState) {
 									return ThemeSecondaryText()
 								}
 								ui.Row().Key("composer-send-icon-layer").
-									Style(ui.Style{Width: style.Px(composerActionBtnSize), Height: style.Px(composerActionBtnSize), Align: style.Center, Justify: style.Center}).
+									Style(style.Width(composerActionBtnSize), style.Height(composerActionBtnSize), style.Align(style.Center), style.Justify(style.Center)).
 									Children(func() {
 										ui.Show(func() bool {
 											return iconFadeAnim.Get() < 1 && !reduceMotion()
@@ -2003,34 +2012,34 @@ func renderComposer(s *chatState) {
 											ui.Icon(func() *ui.SVG {
 												prevIcon, _ := composerSendIconFor(s.composerView.sendIconPrevState)
 												return prevIcon
-											}).Style(func() ui.Style {
+											}).Style(style.Dynamic(func() style.Attr {
 												_, prevSize := composerSendIconFor(s.composerView.sendIconPrevState)
-												return ui.Style{
-													Width:     style.Px(prevSize),
-													Height:    style.Px(prevSize),
-													TextColor: iconColor(),
-													Attach:    style.Attach(style.AnchorCenter, style.AnchorCenter),
-													Opacity:   style.Frac(1 - iconFadeAnim.Get()),
-												}
-											})
+												return style.Of(
+													style.Width(prevSize),
+													style.Height(prevSize),
+													style.TextColor(iconColor()),
+													style.Attach(style.AnchorCenter, style.AnchorCenter),
+													style.Opacity(1-iconFadeAnim.Get()),
+												)
+											}))
 										})
 										ui.Icon(func() *ui.SVG {
 											curIcon, _ := composerSendIconFor(sendMetaMemo.Get().state)
 											return curIcon
-										}).Style(func() ui.Style {
+										}).Style(style.Dynamic(func() style.Attr {
 											_, curSize := composerSendIconFor(sendMetaMemo.Get().state)
 											fade := iconFadeAnim.Get()
-											st := ui.Style{
-												Width:     style.Px(curSize),
-												Height:    style.Px(curSize),
-												TextColor: iconColor(),
-											}
+											st := style.Of(
+												style.Width(curSize),
+												style.Height(curSize),
+												style.TextColor(iconColor()),
+											)
 											if fade < 1 && !reduceMotion() {
-												st.Attach = style.Attach(style.AnchorCenter, style.AnchorCenter)
-												st.Opacity = style.Frac(fade)
+												st = style.Of(st, style.Attach(style.AnchorCenter, style.AnchorCenter))
+												st = style.Of(st, style.Opacity(fade))
 											}
 											return st
-										})
+										}))
 									})
 							})
 						})
@@ -2081,14 +2090,14 @@ func renderEditQueuedPill(s *chatState, tier composerChinSize) {
 	pill := ui.ButtonBase().Key("composer-editing-pill").
 		Label(fullText).
 		Tooltip(locale.T("miscCancelEditTooltip")).
-		Style(func() ui.Style {
-			return ui.Style{
-				Height:     style.Px(uiSize(ControlSM)),
-				Radius:     RadiusPill,
-				Padding:    style.Pad(0, Space3),
-				Background: ThemeAccent().Alpha(0.14),
-			}.With(composerPressStyle(true))
-		}).
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(
+				style.Height(uiSize(ControlSM)),
+				style.Radius(RadiusPill),
+				style.Padding(0, Space3),
+				style.Background(ThemeAccent().Alpha(0.14)), composerPressStyle(true),
+			)
+		})).
 		OnClick(func() {
 			if s != nil {
 				s.cancelQueuedEdit()
@@ -2096,7 +2105,7 @@ func renderEditQueuedPill(s *chatState, tier composerChinSize) {
 		})
 	pill.Children(func() {
 		ui.Text(text).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+			Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
 	})
 }
 
@@ -2227,12 +2236,6 @@ func renderModePermissionComboWith(s *chatState,
 		tid, mode, permission, _ := liveState()
 		return initialPermissionState{tid, mode, permission}
 	})
-	modeTitle := locale.T("miscModeBuild")
-	if initial.mode == "plan" {
-		modeTitle = locale.T("miscModePlan")
-	}
-	permTooltip := locale.T("miscPermissionsLabel", "mode", runtimeModeTitle(initial.permission))
-
 	var permBtn ui.Element
 	modeHovered := ui.NewSignal(false)
 	permHovered := ui.NewSignal(false)
@@ -2240,47 +2243,46 @@ func renderModePermissionComboWith(s *chatState,
 	openSig := s.composerView.permissionMenuOpenSignal()
 
 	ui.Row().Key("composer-mode-perm-combo").
-		Style(ui.Style{Align: style.Center, Gap: Space1}).
+		Style(style.Align(style.Center), style.Gap(Space1)).
 		Children(func() {
+			modeLabel := func() string {
+				_, mode, _, _ := liveState()
+				if mode == "plan" {
+					return locale.T("miscModePlan")
+				}
+				return locale.T("miscModeBuild")
+			}
 			modeBtn := ui.ButtonBase().Key("composer-interaction-toggle").
-				Label(modeTitle).
+				Label(modeLabel).
 				Disabled(func() bool { _, _, _, dis := liveState(); return dis }).
-				Tooltip(modeTitle + " · " + shortcutDisplay("⇧⌘M")).
-				Style(func() ui.Style {
+				Tooltip(func() string { return modeLabel() + " · " + shortcutDisplay("⇧⌘M") }).
+				Style(style.Dynamic(func() style.Attr {
 					_, mode, _, dis := liveState()
-					st := ui.Style{
-						Width:  style.Px(composerActionBtnSize),
-						Height: style.Px(composerActionBtnSize),
-						Radius: liveButtonRadius(),
-					}
+					st := style.Of(
+						style.Width(composerActionBtnSize),
+						style.Height(composerActionBtnSize),
+						style.Radius(liveButtonRadius()),
+					)
 					if mode == "plan" {
 						plan := ThemePlan()
-						st.Background = plan.Alpha(0.18)
+						st = style.Of(st, style.Background(plan.Alpha(0.18)))
 						if !dis {
-							st.Hover = &ui.Style{Background: plan.Alpha(0.26)}
+							st = style.Of(st, style.Hover(style.Background(plan.Alpha(0.26))))
 						}
 					} else {
-						st = st.With(composerHoverBgStyle(false, false))
+						st = style.Of(st, composerHoverBgStyle(false, false))
 					}
-					return st.With(motionFeedback()).With(composerPressStyle(!dis))
-				}).
+					return style.Of(st, motionFeedback(), composerPressStyle(!dis))
+				})).
 				OnHover(func(in bool) { modeHovered.Set(in) }).
 				OnClick(func() {
 					s.toggleInteractionMode()
 				})
-			ui.Effect(func() {
-				_, mode, _, _ := liveState()
-				t := locale.T("miscModeBuild")
-				if mode == "plan" {
-					t = locale.T("miscModePlan")
-				}
-				modeBtn.Label(t).Tooltip(t + " · " + shortcutDisplay("⇧⌘M"))
-			})
 			modeBtn.Children(func() {
 				ui.Icon(func() *ui.SVG {
 					_, mode, _, _ := liveState()
 					return interactionModeIcon(mode)
-				}).Style(func() ui.Style {
+				}).Style(style.Dynamic(func() style.Attr {
 					_, mode, _, dis := liveState()
 					modeColor := ThemeTertiaryText()
 					if mode == "plan" {
@@ -2288,45 +2290,44 @@ func renderModePermissionComboWith(s *chatState,
 					} else if modeHovered.Get() && !dis {
 						modeColor = ThemePrimaryText()
 					}
-					return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: modeColor}
-				})
+					return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(modeColor))
+				}))
 			})
 
+			permTip := func() string {
+				_, _, pm, _ := liveState()
+				return locale.T("miscPermissionsLabel", "mode", runtimeModeTitle(pm))
+			}
 			permBtn = ui.ButtonBase().Key("composer-permission-btn").
-				Label(permTooltip).
-				Tooltip(permTooltip).
+				Label(permTip).
+				Tooltip(permTip).
 				Disabled(func() bool { _, _, _, dis := liveState(); return dis }).
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					_, _, _, dis := liveState()
-					return ui.Style{
-						Width:  style.Px(composerActionBtnSize),
-						Height: style.Px(composerActionBtnSize),
-						Radius: liveButtonRadius(),
-					}.With(composerHoverBgStyle(openSig.Get(), false)).With(motionFeedback()).With(composerPressStyle(!dis))
-				}).
+					return style.Of(
+						style.Width(composerActionBtnSize),
+						style.Height(composerActionBtnSize),
+						style.Radius(liveButtonRadius()), composerHoverBgStyle(openSig.Get(), false), motionFeedback(), composerPressStyle(!dis),
+					)
+				})).
 				OnHover(func(in bool) { permHovered.Set(in) }).
 				OnClick(func() {
 					on := togglePopoverOpen(openSig)
 					s.composerView.setPermissionMenuOpen(on)
 					s.invalidate()
 				})
-			ui.Effect(func() {
-				_, _, pm, _ := liveState()
-				tip := locale.T("miscPermissionsLabel", "mode", runtimeModeTitle(pm))
-				permBtn.Label(tip).Tooltip(tip)
-			})
 			permBtn.Children(func() {
 				ui.Icon(func() *ui.SVG {
 					_, _, pm, _ := liveState()
 					return composerPermissionIcon(pm)
-				}).Style(func() ui.Style {
+				}).Style(style.Dynamic(func() style.Attr {
 					_, _, _, dis := liveState()
 					permColor := ThemeTertiaryText()
 					if (permHovered.Get() && !dis) || openSig.Get() {
 						permColor = ThemePrimaryText()
 					}
-					return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: permColor}
-				})
+					return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(permColor))
+				}))
 			})
 		})
 
@@ -2334,7 +2335,7 @@ func renderModePermissionComboWith(s *chatState,
 		s.composerView.setPermissionMenuOpen(false)
 	}, func() {
 		popoverCard(ui.Column().Key("composer-permission-menu")).
-			Style(ui.Style{Padding: style.Pad(Space1), MinWidth: style.Px(168), Gap: Space0}).
+			Style(style.Padding(Space1), style.MinWidth(168), style.Gap(Space0)).
 			FocusGroup(ui.Vertical).
 			Children(func() {
 				ui.Dynamic(func() {
@@ -2342,7 +2343,7 @@ func renderModePermissionComboWith(s *chatState,
 					if tid == "" {
 						tid = initial.threadID
 					}
-					ui.Column().Style(ui.Style{Gap: Space0}).Children(func() {
+					ui.Column().Style(style.Gap(Space0)).Children(func() {
 						for _, opt := range runtimeModeOptions {
 							o := opt
 							targetTID := tid
@@ -3650,35 +3651,27 @@ func renderContextMeterWith(s *chatState, initThread *Thread, liveThread func() 
 	}
 	openSig := s.composerView.usageOpenSignal()
 
-	used, limit, ok := currentThreadContextTokens(s, initThread)
-	tooltip := contextUsageTooltip(used, limit)
-	if !ok || limit <= 0 {
-		tooltip = locale.T("miscContextUsageEmpty")
-	}
-
 	meter := ui.ButtonBase().Key("composer-context-meter").
 		Label(locale.T("miscContextUsageLabel")).
-		Tooltip(tooltip).
-		Style(func() ui.Style {
-			return ui.Style{
-				Width:  style.Px(composerActionBtnSize),
-				Height: style.Px(composerActionBtnSize),
-				Radius: RadiusMD,
-			}.With(composerHoverBgStyle(openSig.Get(), false)).With(composerPressStyle(true))
+		Tooltip(func() string {
+			usedNow, limitNow, okNow := currentThreadContextTokens(s, liveThread())
+			if !okNow || limitNow <= 0 {
+				return locale.T("miscContextUsageEmpty")
+			}
+			return contextUsageTooltip(usedNow, limitNow)
 		}).
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(
+				style.Width(composerActionBtnSize),
+				style.Height(composerActionBtnSize),
+				style.Radius(RadiusMD), composerHoverBgStyle(openSig.Get(), false), composerPressStyle(true),
+			)
+		})).
 		OnClick(func() {
 			on := togglePopoverOpen(openSig)
 			s.composerView.setUsageOpen(on)
 			s.invalidate()
 		})
-	ui.Effect(func() {
-		usedNow, limitNow, okNow := currentThreadContextTokens(s, liveThread())
-		tip := contextUsageTooltip(usedNow, limitNow)
-		if !okNow || limitNow <= 0 {
-			tip = locale.T("miscContextUsageEmpty")
-		}
-		meter.Tooltip(tip)
-	})
 	meter.Children(func() {
 		ui.Image(func() ui.ImageSource {
 			usedNow, limitNow, _ := currentThreadContextTokens(s, liveThread())
@@ -3686,12 +3679,12 @@ func renderContextMeterWith(s *chatState, initThread *Thread, liveThread func() 
 			return makeContextMeterSVG(isDark(), frac, frac > 0.85)
 		}).
 			Fit(ui.Contain).
-			Style(ui.Style{Width: style.Px(composerContextMeterImageSize), Height: style.Px(composerContextMeterImageSize)})
+			Style(style.Width(composerContextMeterImageSize), style.Height(composerContextMeterImageSize))
 	})
 	appPopover(meter, openSig, func() {
 		s.composerView.setUsageOpen(false)
 	}, func() {
-		renderUsagePanel(s, liveThread())
+		renderUsagePanel(s, ui.Untrack(liveThread))
 	})
 }
 

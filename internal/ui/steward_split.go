@@ -32,16 +32,14 @@ func splitDividerText(text string) (title, detail string) {
 // splitDividerRow 是左右两条淡色横线夹一段小字的那一行；单行与带说明两种排版共用。
 func splitDividerRow(key, id, text string, marginBottom float32) ui.Element {
 	return ui.Row().Key(key).
-		Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space3, Margin: s.Pad(
-
-			0, 0, marginBottom, 0)}).
+		Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space3), s.Margin(0, 0, marginBottom, 0)).
 		Children(func() {
-			ui.Box().Key("split-divider-left-" + id).
-				Style(ui.Style{Height: s.Px(Hairline), Grow: 1, Background: ThemeDivider()})
+			ui.Box().Key("split-divider-left-"+id).
+				Style(s.Height(Hairline), s.Grow(1), s.Background(ThemeDivider()))
 			ui.Text(text).
-				Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
-			ui.Box().Key("split-divider-right-" + id).
-				Style(ui.Style{Height: s.Px(Hairline), Grow: 1, Background: ThemeDivider()})
+				Style(s.FontSize(scaledFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+			ui.Box().Key("split-divider-right-"+id).
+				Style(s.Height(Hairline), s.Grow(1), s.Background(ThemeDivider()))
 		})
 }
 
@@ -54,13 +52,11 @@ func renderSplitDivider(m Message) ui.Element {
 	if detail == "" {
 		return splitDividerRow("split-divider-"+m.ID, m.ID, title, 10)
 	}
-	return ui.Column().Key("split-divider-" + m.ID).
-		Style(ui.Style{Width: s.Fill, Align: s.Center, Margin: s.Pad(
-
-			0, 0, Space3, 0)}).
+	return ui.Column().Key("split-divider-"+m.ID).
+		Style(s.Width(s.Fill), s.Align(s.Center), s.Margin(0, 0, Space3, 0)).
 		Children(func() {
 			splitDividerRow("split-divider-row-"+m.ID, m.ID, title, 0)
 			ui.Text(detail).
-				Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+				Style(s.FontSize(scaledFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
 		})
 }

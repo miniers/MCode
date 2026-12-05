@@ -261,10 +261,9 @@ func isStewardAutomationOrigin(origin string) bool {
 func renderStewardOriginBadge(key string) {
 	ui.Row().Key(key).
 		Label(key).
-		Style(ui.Style{NoShrink: true, Padding: s.Pad(
-			Space0, Space2), Radius: RadiusPill, Background: ThemeHover(), Align: s.Center}).
+		Style(s.NoShrink(true), s.Padding(Space0, Space2), s.Radius(RadiusPill), s.Background(ThemeHover()), s.Align(s.Center)).
 		Children(func() {
 			ui.Text(locale.T("sideStewardBadge")).
-				Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+				Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
 		})
 }

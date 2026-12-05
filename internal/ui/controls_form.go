@@ -6,7 +6,7 @@ import (
 )
 
 func FormActions(key any, body func()) ui.Element {
-	row := ui.Row().Style(ui.Style{Width: s.Fill, Justify: s.End, Align: s.Center, Gap: Space3})
+	row := ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Align(s.Center), s.Gap(Space3))
 	if key != nil {
 		row.Key(key)
 	}

@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -12,7 +13,7 @@ func TestSheetDismissAndBounds(t *testing.T) {
 			open := ui.NewSignal(true)
 			tt := ui.NewTester(func() {
 				Sheet(SheetProps{Key: "sheet-test", Label: "测试卡片", Open: open, Width: 800, Height: 600}, func() {
-					ui.ButtonBase().Label("卡片内容").Style(ui.Style{Width: 80, Height: 40})
+					ui.ButtonBase().Label("卡片内容").Style(s.Width(80), s.Height(40))
 				})
 			}, 400, 300)
 			t.Cleanup(func() { modalDragReset("sheet-test") })

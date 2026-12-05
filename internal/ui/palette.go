@@ -1213,18 +1213,18 @@ func renderCommandPalette(s *chatState) {
 	// 这里用 DialogBase 而不是 Modal，因为 Modal 给面板自带背景与内边距，卡片外会多出一圈黑框，
 	// 面板只负责限制大小，外观全部由卡片自己负责。
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
-		backdrop.Style(ui.Style{
-			Align:      style.Center,
-			Justify:    style.Center,
-			Background: style.Color{}.Alpha(ScrimOpacity),
-		})
-		panel.Style(func() ui.Style {
+		backdrop.Style(
+			style.Align(style.Center),
+			style.Justify(style.Center),
+			style.Background(style.Color{}.Alpha(ScrimOpacity)),
+		)
+		panel.Style(style.Dynamic(func() style.Attr {
 			sz := winSize.Get()
-			return ui.Style{
-				MaxWidth:  style.Px(sz.Width - paletteWindowInset),
-				MaxHeight: style.Px(sz.Height - paletteWindowInset),
-			}
-		})
+			return style.Of(
+				style.MaxWidth(sz.Width-paletteWindowInset),
+				style.MaxHeight(sz.Height-paletteWindowInset),
+			)
+		}))
 		if mods, key, ok := shortcutBindingFor("command-palette"); ok {
 			backdrop.OverlayShortcut(mods, key, func() {
 				closePalette(s)
@@ -1254,27 +1254,26 @@ func renderCommandPalette(s *chatState) {
 		}, nil)
 
 		ui.Column().Key("command-palette-card").
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				sz := winSize.Get()
-				return ui.Style{
-					Width:       style.Px(paletteWidth),
-					MaxWidth:    style.Px(sz.Width - paletteCardInset),
-					Background:  ThemeSurface(),
-					BorderColor: ThemeBorder(),
-					BorderWidth: Hairline,
-					Radius:      RadiusLG,
-					Padding:     style.Pad(Space3),
-					Gap:         Space3,
-				}
-			}).
+				return style.Of(
+					style.Width(paletteWidth),
+					style.MaxWidth(sz.Width-paletteCardInset),
+					style.Background(ThemeSurface()),
+					style.BorderColor(ThemeBorder()),
+					style.BorderWidth(Hairline),
+					style.Radius(RadiusLG),
+					style.Padding(Space3),
+					style.Gap(Space3),
+				)
+			})).
 			Children(func() {
 				// 顶部搜索输入框
 				ui.Row().Key("palette-input-wrapper").
-					Style(ui.Style{Width: style.Fill, Radius: RadiusMD, Background: ThemeHover().Alpha(0.25), BorderColor: ThemeBorder(), BorderWidth: Hairline, Padding: style.Pad(
-						Space2, Space3), Align: style.Center, Gap: Space3}).
+					Style(style.Width(style.Fill), style.Radius(RadiusMD), style.Background(ThemeHover().Alpha(0.25)), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline), style.Padding(Space2, Space3), style.Align(style.Center), style.Gap(Space3)).
 					Children(func() {
 						ui.Icon(IconSearch()).
-							Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+							Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 
 						in := ui.TextInput(querySig).
 							Placeholder(locale.T("sidePalSearchPlaceholder")).
@@ -1308,7 +1307,7 @@ func renderCommandPalette(s *chatState) {
 							})
 						in.Key("palette-query-input").
 							Label(locale.T("sidePalSearchPlaceholder")).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Background: style.Transparent, Grow: 1}).
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Background(style.Transparent), style.Grow(1)).
 							AutoFocus()
 					})
 
@@ -1318,8 +1317,7 @@ func renderCommandPalette(s *chatState) {
 					ui.Dynamic(func() {
 						resultsRev.Get()
 						ui.Row().Key("palette-empty-row").
-							Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-								Space7, 0), Justify: style.Center}).
+							Style(style.Width(style.Fill), style.Padding(Space7, 0), style.Justify(style.Center)).
 							Children(func() {
 								title := locale.T("sidePalNoMatches")
 								color := ThemeSecondaryText()
@@ -1330,19 +1328,19 @@ func renderCommandPalette(s *chatState) {
 									color = ThemeDanger()
 								}
 								ui.Text(title).
-									Style(ui.Style{MaxLines: 1, MinWidth: style.Px(0), Ellipsis: "…", FontSize: uiFont(TypeFootnote), TextColor: color})
+									Style(style.MaxLines(1), style.MinWidth(0), style.Ellipsis("…"), style.FontSize(uiFont(TypeFootnote)), style.TextColor(color))
 							})
 					})
 				})
 				ui.Show(hasItems.Get, func() {
 					ui.ScrollView().Key("palette-scroll").
-						Style(ui.Style{MaxHeight: style.Px(paletteListMaxHeight), Width: style.Fill}).
+						Style(style.MaxHeight(paletteListMaxHeight), style.Width(style.Fill)).
 						Children(func() {
 							ui.Dynamic(func() {
 								filtered := currentItems()
 								shortcutBindingsSignal.Get()
 								ui.Column().Key("palette-items-list").
-									Style(ui.Style{Width: style.Fill, Gap: Space0}).
+									Style(style.Width(style.Fill), style.Gap(Space0)).
 									Children(func() {
 										for i, it := range filtered {
 											idx := i
@@ -1350,23 +1348,23 @@ func renderCommandPalette(s *chatState) {
 
 											row := ui.ButtonBase().Key("palette-item-" + item.id).
 												Label(item.title).
-												Style(func() ui.Style {
-													st := ui.Style{
-														Width:   style.Fill,
-														Padding: style.Pad(Space3, Space3),
-														Radius:  RadiusSM,
-														Align:   style.Center,
-														Justify: style.Start,
-														Gap:     Space3,
-														Cursor:  style.CursorPointer,
-													}
+												Style(style.Dynamic(func() style.Attr {
+													st := style.Of(
+														style.Width(style.Fill),
+														style.Padding(Space3, Space3),
+														style.Radius(RadiusSM),
+														style.Align(style.Center),
+														style.Justify(style.Start),
+														style.Gap(Space3),
+														style.Cursor(style.CursorPointer),
+													)
 													if selSig.Get() == idx {
-														st.Background = ThemeSelected()
+														st = style.Of(st, style.Background(ThemeSelected()))
 													} else {
-														st.Hover = &ui.Style{Background: ThemeHover()}
+														st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 													}
 													return st
-												}).
+												})).
 												OnHover(func(in bool) {
 													if in && selSig.Peek() != idx {
 														p.selected = idx
@@ -1405,15 +1403,15 @@ func renderCommandPalette(s *chatState) {
 											}
 
 											row.Children(func() {
-												ui.Box().Key("palette-kind-tag-" + item.id).
-													Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeHover()}).
+												ui.Box().Key("palette-kind-tag-"+item.id).
+													Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeHover())).
 													Children(func() {
 														ui.Text(kindLabel).
-															Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+															Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 													})
 
 												ui.Text(item.title).
-													Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+													Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
 
 												if item.statusText != "" {
 													statusCol := ThemeSecondaryText()
@@ -1421,12 +1419,12 @@ func renderCommandPalette(s *chatState) {
 														statusCol = item.statusColor()
 													}
 													ui.Text(item.statusText).
-														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: statusCol, NoShrink: true, MaxLines: 1})
+														Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(statusCol), style.NoShrink(true), style.MaxLines(1))
 												}
 
 												if item.subtitle != "" {
 													ui.Text(item.subtitle).
-														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+														Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
 												}
 												if mods, key, ok := shortcutBindingFor(item.shortcutID); ok {
 													Kbd("palette-kbd-"+item.id, formatShortcutKeys(mods, key))
@@ -1444,11 +1442,10 @@ func renderCommandPalette(s *chatState) {
 				})
 
 				// 面板页脚：左侧按键提示，右侧当前可见结果数。
-				ui.Column().Key("palette-footer").Style(ui.Style{Width: style.Fill}).Children(func() {
-					ui.Box().Key("palette-footer-divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder()})
+				ui.Column().Key("palette-footer").Style(style.Width(style.Fill)).Children(func() {
+					ui.Box().Key("palette-footer-divider").Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeBorder()))
 					ui.Row().Key("palette-footer-row").
-						Style(ui.Style{Width: style.Fill, Height: style.Px(
-							ControlMD), Align: style.Center, Gap: Space4}).
+						Style(style.Width(style.Fill), style.Height(ControlMD), style.Align(style.Center), style.Gap(Space4)).
 						Children(func() {
 							renderPaletteFooterHint("palette-footer-nav", "↑↓", locale.T("sidePalFooterSelect"))
 							renderPaletteFooterHint("palette-footer-enter", "↵", locale.T("sidePalFooterRun"))
@@ -1456,7 +1453,7 @@ func renderCommandPalette(s *chatState) {
 							ui.Spacer()
 							ui.Dynamic(func() {
 								ui.Text(locale.T("sidePalResultsCount", "count", len(currentItems()))).
-									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 							})
 						})
 				})
@@ -1467,19 +1464,18 @@ func renderCommandPalette(s *chatState) {
 // renderPaletteStatusRow 在命令面板列表末尾渲染非交互的状态/错误提示行。
 func renderPaletteStatusRow(key, text string, color style.Color) {
 	ui.Row().Key(key).
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			Space3, Space3), Radius: RadiusSM, Align: style.Center, Justify: style.Start, Gap: Space3}).
+		Style(style.Width(style.Fill), style.Padding(Space3, Space3), style.Radius(RadiusSM), style.Align(style.Center), style.Justify(style.Start), style.Gap(Space3)).
 		Children(func() {
 			ui.Text(text).
-				Style(ui.Style{MaxLines: 1, MinWidth: style.Px(0), Ellipsis: "…", FontSize: uiFont(TypeFootnote), TextColor: color})
+				Style(style.MaxLines(1), style.MinWidth(0), style.Ellipsis("…"), style.FontSize(uiFont(TypeFootnote)), style.TextColor(color))
 		})
 }
 
 // renderPaletteFooterHint 渲染页脚的一组键帽加说明文字，整组带无障碍标签便于测试与读屏。
 func renderPaletteFooterHint(key, kbd, label string) {
-	ui.Row().Key(key).Style(ui.Style{Gap: Space1, Align: style.Center}).Label(kbd + " " + label).Children(func() {
+	ui.Row().Key(key).Style(style.Gap(Space1), style.Align(style.Center)).Label(kbd + " " + label).Children(func() {
 		Kbd(key+"-kbd", kbd)
-		ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+		ui.Text(label).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 	})
 }
 

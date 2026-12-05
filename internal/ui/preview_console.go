@@ -232,7 +232,15 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 		cur, _ := readSnap()
 		return cur.consoleOpen
 	}, func() {
-		initSnap, initTab := readSnap()
+		type consoleDrawerInit struct {
+			snap previewSnapshot
+			tab  *browserTab
+		}
+		drawerInit := ui.Untrack(func() consoleDrawerInit {
+			initSnap, initTab := readSnap()
+			return consoleDrawerInit{snap: initSnap, tab: initTab}
+		})
+		initSnap, initTab := drawerInit.snap, drawerInit.tab
 		levels := []string{"", "log", "info", "debug", "warn", "error"}
 		segments := []Segment{
 			{Label: locale.T("sideChatsFilterAll")},
@@ -279,18 +287,18 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 		})
 
 		ui.Column().Key("preview-console-drawer").
-			Style(func() ui.Style {
-				return ui.Style{
-					Height:      style.Px(previewConsoleDrawerHeight),
-					Width:       style.Fill,
-					NoShrink:    true,
-					Background:  ThemeWindowBg(),
-					Borders:     style.Pad(Hairline, 0, 0, 0),
-					BorderColor: ThemeBorder(),
-				}.With(motionCollapse())
-			}).
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.Height(previewConsoleDrawerHeight),
+					style.Width(style.Fill),
+					style.NoShrink(true),
+					style.Background(ThemeWindowBg()),
+					style.BorderColor(ThemeBorder()),
+					style.BorderWidth(Hairline, 0, 0, 0), motionCollapse(),
+				)
+			})).
 			Children(func() {
-				ui.Row().Key("preview-console-header").Style(ui.Style{Height: style.Px(ControlMD), Align: style.Center}).Children(func() {
+				ui.Row().Key("preview-console-header").Style(style.Height(ControlMD), style.Align(style.Center)).Children(func() {
 					Segmented("preview-console-filter-", filterIdx, segments, func(idx int) {
 						if idx < 0 || idx >= len(levels) {
 							return
@@ -306,17 +314,17 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 						}
 					})
 				})
-				ui.Row().Key("preview-console-actions").Style(ui.Style{Height: style.Px(ControlMD), Gap: Space2, Padding: style.Pad(0, Space2), Align: style.Center}).Children(func() {
+				ui.Row().Key("preview-console-actions").Style(style.Height(ControlMD), style.Gap(Space2), style.Padding(0, Space2), style.Align(style.Center)).Children(func() {
 					ui.Spacer()
 					copyBtn := ui.ButtonBase().Key("preview-console-copy").Label(locale.T("commonCopy")).Disabled(func() bool { return !hasSelected() }).
-						Style(func() ui.Style {
+						Style(style.Dynamic(func() style.Attr {
 							pressed := motionPressScale(true)
-							stBtn := ui.Style{Pressed: &pressed}
+							stBtn := style.Pressed(pressed)
 							if !reduceMotion() {
-								stBtn.Pose = style.Pose{Scale: 1}
+								stBtn = style.Of(stBtn, style.Pose(style.Transform{Scale: 1}))
 							}
-							return stBtn.With(motionPressScale(false))
-						}).
+							return style.Of(stBtn, motionPressScale(false))
+						})).
 						OnClick(func() {
 							cur, _ := readSnap()
 							selected := previewConsoleSelectedEntries(cur)
@@ -327,17 +335,17 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 							c.WriteClipboard(strings.Join(lines, "\n"))
 							s.setToast(locale.T("commonCopied"))
 						})
-					copyBtn.Children(func() { ui.Text(locale.T("commonCopy")).Style(ui.Style{FontSize: uiFont(TypeCaption)}) })
+					copyBtn.Children(func() { ui.Text(locale.T("commonCopy")).Style(style.FontSize(uiFont(TypeCaption))) })
 
 					add := ui.ButtonBase().Key("preview-console-add").Label(locale.T("sidePreviewAddToChat")).Disabled(func() bool { return !hasSelected() }).
-						Style(func() ui.Style {
+						Style(style.Dynamic(func() style.Attr {
 							pressed := motionPressScale(true)
-							stBtn := ui.Style{Pressed: &pressed}
+							stBtn := style.Pressed(pressed)
 							if !reduceMotion() {
-								stBtn.Pose = style.Pose{Scale: 1}
+								stBtn = style.Of(stBtn, style.Pose(style.Transform{Scale: 1}))
 							}
-							return stBtn.With(motionPressScale(false))
-						}).
+							return style.Of(stBtn, motionPressScale(false))
+						})).
 						OnClick(func() {
 							cur, _ := readSnap()
 							var threadID string
@@ -350,17 +358,17 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 								s.setToast(locale.T("sidePreviewConsoleAddFailed"))
 							}
 						})
-					add.Children(func() { ui.Text(locale.T("sidePreviewAddToChat")).Style(ui.Style{FontSize: uiFont(TypeCaption)}) })
+					add.Children(func() { ui.Text(locale.T("sidePreviewAddToChat")).Style(style.FontSize(uiFont(TypeCaption))) })
 
 					clear := ui.ButtonBase().Key("preview-console-clear").Label(locale.T("sideFileClearShort")).
-						Style(func() ui.Style {
+						Style(style.Dynamic(func() style.Attr {
 							pressed := motionPressScale(true)
-							stBtn := ui.Style{Pressed: &pressed}
+							stBtn := style.Pressed(pressed)
 							if !reduceMotion() {
-								stBtn.Pose = style.Pose{Scale: 1}
+								stBtn = style.Of(stBtn, style.Pose(style.Transform{Scale: 1}))
 							}
-							return stBtn.With(motionPressScale(false))
-						}).
+							return style.Of(stBtn, motionPressScale(false))
+						})).
 						OnClick(func() {
 							_, activeTab := readSnap()
 							if activeTab == nil {
@@ -368,14 +376,17 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 							}
 							clearPreviewConsoleErrors(s, activeTab)
 						})
-					clear.Children(func() { ui.Text(locale.T("sideFileClearShort")).Style(ui.Style{FontSize: uiFont(TypeCaption)}) })
+					clear.Children(func() { ui.Text(locale.T("sideFileClearShort")).Style(style.FontSize(uiFont(TypeCaption))) })
 				})
 				threadID, workDir := getSelectedThreadWorkDir(s)
 				list := ui.List(visibleSig, func(entry previewConsoleError) previewConsoleRowKey {
 					cur, _ := readSnap()
 					return previewConsoleRowKey{generation: cur.token.generation, sequence: entry.Sequence}
 				}, func(entry previewConsoleError, _ ui.ListRow) {
-					cur, _ := readSnap()
+					cur := ui.Untrack(func() previewSnapshot {
+						snap, _ := readSnap()
+						return snap
+					})
 					checked := ui.NewSignal(cur.consoleSelected[entry.Sequence])
 					mounted := false
 					ui.Watch(checked.Get, func(on, _ bool) {
@@ -409,8 +420,8 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 						}
 					})
 					absPath, resolvedLine, canJump := parseConsoleSourceLocation(entry.Source, entry.Line, workDir)
-					ui.Row().Key(fmt.Sprintf("preview-console-row-%d-%d", cur.token.generation, entry.Sequence)).Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
-						ui.Checkbox(checked, entry.Time+" "+previewConsoleEntryLine(entry)).Key(fmt.Sprintf("preview-console-entry-%d-%d", cur.token.generation, entry.Sequence)).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)})
+					ui.Row().Key(fmt.Sprintf("preview-console-row-%d-%d", cur.token.generation, entry.Sequence)).Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).Children(func() {
+						ui.Checkbox(checked, entry.Time+" "+previewConsoleEntryLine(entry)).Key(fmt.Sprintf("preview-console-entry-%d-%d", cur.token.generation, entry.Sequence)).Style(style.Grow(1), style.MinWidth(0))
 						if canJump {
 							relPath := filepath.ToSlash(turnFilePreviewPath(workDir, turnEditedFile{path: absPath, abs: absPath}))
 							if relPath == "" {
@@ -440,7 +451,7 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 										})
 									}
 								},
-							}).Style(ui.Style{NoShrink: true})
+							}).Style(style.NoShrink(true))
 						}
 					})
 				}).FollowEnd()
@@ -452,7 +463,7 @@ func renderPreviewConsoleDrawer(s *chatState, st *browserTab, snap previewSnapsh
 					}
 				})
 				list.Key("preview-console-scroll").
-					Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0)})
+					Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0))
 			})
 	})
 }

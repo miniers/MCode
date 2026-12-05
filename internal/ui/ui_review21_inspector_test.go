@@ -44,7 +44,7 @@ func TestUIReview21ConcurrentInspectorReadWrite(t *testing.T) {
 			return
 		}
 		inspectorSyncVisibility(st)
-		ui.Column().Key("repro-root").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Key("repro-root").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderInspectorHeader(s, st, false)
 			inspectorFollowCodePreview(s, tabSnap, "repro-")
 		})

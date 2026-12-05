@@ -778,6 +778,7 @@ func TestContextPanel_GlobalPathUnavailable(t *testing.T) {
 
 // 点「在编辑器中打开」时通过 openContextDocInEditor 传入当前 *chatState 与文档绝对路径。
 func TestContextPanel_OpenDocInDefaultEditor(t *testing.T) {
+	t.Cleanup(resetThemeGlobals)
 	fake := NewFakeClient()
 	fake.SetContextDoc("instructions.md", "# Rules")
 	s := newChatState(fake)
@@ -863,6 +864,7 @@ func TestContextModalSidebarNav(t *testing.T) {
 }
 
 func TestContextModalHeadingJump(t *testing.T) {
+	t.Cleanup(resetThemeGlobals)
 	// 纯函数解析：普通 ##、### 不算、代码块里的 ## 不算、没有标题时返回空。
 	cases := []struct {
 		name    string
@@ -956,6 +958,7 @@ func TestContextModalHeadingJump(t *testing.T) {
 
 // TestContextPanelPreviewScrollResetsToTop 验证切换文档时预览滚动位置重置回顶部，且之后仍可继续滚动。
 func TestContextPanelPreviewScrollResetsToTop(t *testing.T) {
+	t.Cleanup(resetThemeGlobals)
 	fake := NewFakeClient()
 	filler := strings.Repeat("这是一段用于撑开文档高度的占位正文。\n\n", 30)
 	fake.SetContextDoc("instructions.md", "# Rules\n\n"+filler+"## Target Section\n\n到达目标章节。\n")

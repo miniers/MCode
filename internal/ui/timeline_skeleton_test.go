@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -82,7 +83,7 @@ func TestLoadingSkeletonViews(t *testing.T) {
 			mentionPreviewMu.Unlock()
 		})
 		tt := ui.NewTester(func() {
-			anchor := ui.Box().Key("anchor").Style(ui.Style{Width: 50, Height: 30})
+			anchor := ui.Box().Key("anchor").Style(style.Width(50), style.Height(30))
 			renderMentionPreview(s, anchor, key, mentionSegment{ThreadID: "skeleton-thread", Text: "@目标会话"})
 		}, 800, 600)
 		tt.Advance(50 * time.Millisecond)

@@ -133,7 +133,7 @@ func TestComposer_HeroFitsNarrowViewport(t *testing.T) {
 	s.selectedThreadID = "t1"
 	for _, width := range []int{480, 800} {
 		tt := ui.NewTester(func() {
-			ui.Column().Key("hero-host").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center}).Children(func() {
+			ui.Column().Key("hero-host").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center)).Children(func() {
 				renderComposer(s)
 			})
 		}, float32(width), 500)

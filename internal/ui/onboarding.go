@@ -237,7 +237,7 @@ func onboardingStatusTone(status providerRowStatus, missing bool) Tone {
 func onboardingProviderRow(s *chatState, readSettings func() *SettingsState, id string, index int) {
 	onboardingSig := s.revisionSignal(&s.onboardingPub)
 	row := ui.Column().Key("onboarding-provider-" + id).
-		Style(onboardingEntryStyle(ui.Style{Width: style.Fill, Gap: Space1, Padding: style.Pad(Space3), Radius: RadiusMD, Background: ThemeSurfaceCard()}, index))
+		Style(onboardingEntryStyle(style.Of(style.Width(style.Fill), style.Gap(Space1), style.Padding(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceCard())), index))
 	readRow := func() (*SettingsState, providerRowStatus, bool, bool, bool, bool, bool, bool, string) {
 		_ = onboardingSig.Get()
 		st := readSettings()
@@ -258,9 +258,9 @@ func onboardingProviderRow(s *chatState, readSettings func() *SettingsState, id 
 		return st, status, isChecking, isDetectFailed, missing, node, npm, probing, msg
 	}
 	row.Children(func() {
-		ui.Row().Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).Children(func() {
 			renderProviderRowIcon(id, IconMD)
-			ui.Text(providerDisplayName(id)).Style(ui.Style{FontSize: uiFont(TypeBody), Grow: 1})
+			ui.Text(providerDisplayName(id)).Style(style.FontSize(uiFont(TypeBody)), style.Grow(1))
 			ui.Dynamic(func() {
 				st, status, isChecking, isDetectFailed, missing, node, npm, probing, _ := readRow()
 				onboardingBadge("onboarding-status-"+id, status.Summary, onboardingStatusTone(status, missing))
@@ -293,10 +293,10 @@ func onboardingProviderRow(s *chatState, readSettings func() *SettingsState, id 
 		ui.Dynamic(func() {
 			_, _, _, _, missing, node, npm, probing, msg := readRow()
 			if msg != "" {
-				ui.Text(msg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				ui.Text(msg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 			}
 			if missing && onboardingNeedsNode(id) && !probing && (!node || !npm) {
-				ui.Text(locale.T("miscOnboardingNeedNode")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeWarning()})
+				ui.Text(locale.T("miscOnboardingNeedNode")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeWarning()))
 			}
 		})
 	})
@@ -305,11 +305,11 @@ func onboardingProviderRow(s *chatState, readSettings func() *SettingsState, id 
 // onboardingMagpieRow 渲染引导列表中的 Magpie 就绪状态行。
 func onboardingMagpieRow(s *chatState, readSettings func() *SettingsState, index int) {
 	row := ui.Column().Key("onboarding-magpie-row").
-		Style(onboardingEntryStyle(ui.Style{Width: style.Fill, Gap: Space1, Padding: style.Pad(Space3), Radius: RadiusMD, Background: ThemeSurfaceCard()}, index))
+		Style(onboardingEntryStyle(style.Of(style.Width(style.Fill), style.Gap(Space1), style.Padding(Space3), style.Radius(RadiusMD), style.Background(ThemeSurfaceCard())), index))
 	row.Children(func() {
-		ui.Row().Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
-			ui.Icon(IconNetwork()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText()})
-			ui.Text("Magpie").Style(ui.Style{FontSize: uiFont(TypeBody), Grow: 1})
+		ui.Row().Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).Children(func() {
+			ui.Icon(IconNetwork()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeSecondaryText()))
+			ui.Text("Magpie").Style(style.FontSize(uiFont(TypeBody)), style.Grow(1))
 			ui.Dynamic(func() {
 				st := readSettings()
 				status, connected := onboardingMagpieStatus(st)
@@ -382,16 +382,16 @@ func renderOnboardingDialog(s *chatState) {
 
 	winSize := ui.Current().Size()
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
-		backdrop.Style(ui.Style{
-			Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0),
-			Align: style.Center, Justify: style.Center, Background: style.Color{}.Alpha(ScrimOpacity),
-		})
-		panel.Style(func() ui.Style {
+		backdrop.Style(
+			style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+			style.Align(style.Center), style.Justify(style.Center), style.Background(style.Color{}.Alpha(ScrimOpacity)),
+		)
+		panel.Style(style.Dynamic(func() style.Attr {
 			sz := winSize.Get()
 			w := min(float32(640), max(float32(0), sz.Width-32))
 			h := max(float32(0), sz.Height-32)
-			return ui.Style{MaxWidth: style.Px(w), MaxHeight: style.Px(h)}
-		})
+			return style.Of(style.MaxWidth(w), style.MaxHeight(h))
+		}))
 
 		u := onboardingState(s)
 		u.mu.Lock()
@@ -411,28 +411,28 @@ func renderOnboardingDialog(s *chatState) {
 		}
 
 		card := ui.Column().Key("onboarding-card").Label(locale.T("miscOnboardingCardLabel")).
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				sz := winSize.Get()
 				w := min(float32(640), max(float32(0), sz.Width-32))
 				h := max(float32(0), sz.Height-32)
 				p := pop.Get()
-				return ui.Style{
-					Width: style.Px(w), MaxHeight: style.Px(h), Radius: RadiusLG,
-					Background: ThemeWindowBg(), BorderWidth: Hairline, BorderColor: ThemeBorder(),
-					Overflow: style.Clip, Shadows: elevationShadows(ElevDialog),
-					Opacity: style.Frac(p), Pose: style.Pose{Scale: 0.96 + 0.04*p},
-				}
-			})
+				return style.Of(
+					style.Width(w), style.MaxHeight(h), style.Radius(RadiusLG),
+					style.Background(ThemeWindowBg()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()),
+					style.Overflow(style.Clip),
+					style.Opacity(p), style.Scale(0.96+0.04*p), elevationShadowAttr(ElevDialog),
+				)
+			}))
 		panel.Children(func() {
 			card.Children(func() {
-				ui.Row().Key("onboarding-header").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5, 0, Space5), Align: style.Center, Justify: style.End}).Children(func() {
+				ui.Row().Key("onboarding-header").Style(style.Width(style.Fill), style.Padding(Space4, Space5, 0, Space5), style.Align(style.Center), style.Justify(style.End)).Children(func() {
 					IconButton(IconButtonProps{Key: "onboarding-close", Icon: IconX(), Label: locale.T("commonClose"), Variant: ButtonGhost, OnClick: func() { closeOnboarding(s, true) }})
 				})
-				ui.ScrollView().Key("onboarding-scroll").Style(ui.Style{Grow: 1, Padding: style.Pad(Space4, Space5)}).Children(func() {
-					ui.Column().Key("onboarding-body").Style(ui.Style{Width: style.Fill, Gap: Space4}).Children(func() {
+				ui.ScrollView().Key("onboarding-scroll").Style(style.Grow(1), style.Padding(Space4, Space5)).Children(func() {
+					ui.Column().Key("onboarding-body").Style(style.Width(style.Fill), style.Gap(Space4)).Children(func() {
 						renderOnboardingHero()
-						ui.Text(locale.T("miscOnboardingWelcome")).Style(ui.Style{FontSize: uiFont(TypePageTitle), TextColor: ThemePrimaryText()})
-						ui.Column().Key("onboarding-list").Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
+						ui.Text(locale.T("miscOnboardingWelcome")).Style(style.FontSize(uiFont(TypePageTitle)), style.TextColor(ThemePrimaryText()))
+						ui.Column().Key("onboarding-list").Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
 							onboardingProviderRow(s, readSettings, "claude", 0)
 							onboardingProviderRow(s, readSettings, "codex", 1)
 							onboardingProviderRow(s, readSettings, "agy", 2)
@@ -447,14 +447,14 @@ func renderOnboardingDialog(s *chatState) {
 					return u.saveError
 				})
 				ui.Show(func() bool { return saveError.Get() != "" }, func() {
-					ui.Text(saveError.Get).Style(ui.Style{Padding: style.Pad(0, Space5, Space2, Space5), FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+					ui.Text(saveError.Get).Style(style.Padding(0, Space5, Space2, Space5), style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				})
-				ui.Row().Key("onboarding-footer").Style(ui.Style{Width: style.Fill, Gap: Space2, Padding: style.Pad(Space3, Space5, Space5, Space5), Align: style.Center}).Children(func() {
-					ui.Box().Style(ui.Style{Grow: 1})
+				ui.Row().Key("onboarding-footer").Style(style.Width(style.Fill), style.Gap(Space2), style.Padding(Space3, Space5, Space5, Space5), style.Align(style.Center)).Children(func() {
+					ui.Box().Style(style.Grow(1))
 					ui.Text(func() string {
 						readyCount := onboardingReadyCount(readSettings())
 						return locale.T("miscOnboardingReadyCount", "count", readyCount)
-					}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+					}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 					onboardingButton("onboarding-start", locale.T("miscOnboardingGetStarted"), true, func() { closeOnboarding(s, true) })
 				})
 			})

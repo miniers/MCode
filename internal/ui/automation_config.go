@@ -51,17 +51,17 @@ func automationConfigLines(a Automation) []string {
 }
 
 func renderAutomationConfig(a Automation) {
-	ui.Column().Key("automation-config").Style(ui.Style{Width: s.Fill, Gap: Space7}.With(motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true}, &ui.Style{Opacity: s.Frac(0)}, nil))).Children(func() {
-		ui.Text(a.Prompt).Style(ui.Style{FontSize: uiFont(TypeBody), Width: s.Fill, TextColor: ThemePrimaryText()}).Selectable()
+	ui.Column().Key("automation-config").Style(s.Width(s.Fill), s.Gap(Space7), motionTransition(ui.Transition{Animation: ui.Animation{Duration: DurBase, Ease: EaseOut}, Opacity: true}, s.Opacity(0), s.Attr{})).Children(func() {
+		ui.Text(a.Prompt).Style(s.FontSize(uiFont(TypeBody)), s.Width(s.Fill), s.TextColor(ThemePrimaryText())).Selectable()
 		section := func(key, title string, body func()) {
-			ui.Column().Key(key).Style(ui.Style{Width: s.Fill, Gap: Space3}).Children(func() {
-				ui.Text(title).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
+			ui.Column().Key(key).Style(s.Width(s.Fill), s.Gap(Space3)).Children(func() {
+				ui.Text(title).Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(500), s.TextColor(ThemePrimaryText()))
 				body()
 			})
 		}
 		field := func(name, value string) {
 			if strings.TrimSpace(value) != "" {
-				ui.Text(locale.T("swmFieldKV", "name", name, "value", value)).Style(ui.Style{FontSize: uiFont(TypeFootnote), Width: s.Fill, TextColor: ThemePrimaryText()}).Selectable()
+				ui.Text(locale.T("swmFieldKV", "name", name, "value", value)).Style(s.FontSize(uiFont(TypeFootnote)), s.Width(s.Fill), s.TextColor(ThemePrimaryText())).Selectable()
 			}
 		}
 		section("automation-config-schedule", locale.T("swmAutoSectionSchedule"), func() {

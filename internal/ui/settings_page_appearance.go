@@ -18,6 +18,9 @@ func (themeControl) render(st *SettingsState, s setting) {
 }
 
 func (themeControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
+	if st != nil {
+		st.bindUI(ui.Current())
+	}
 	ids := []string{config.ThemeSystem, config.ThemeLight, config.ThemeDark}
 	currentIdx := func() int {
 		st.domainSignal(settingsDomainCfg).Get()
@@ -35,7 +38,7 @@ func (themeControl) renderDisabled(st *SettingsState, s setting, disabled bool) 
 	ui.Watch(currentIdx, func(idx, _ int) {
 		selected.Set(idx)
 	})
-	ui.Column().Key(s.ID + "-choices").Style(ui.Style{Gap: Space2, Align: style.End}).Children(func() {
+	ui.Column().Key(s.ID+"-choices").Style(style.Gap(Space2), style.Align(style.End)).Children(func() {
 		Segmented(s.ID+"-seg", selected, []Segment{
 			{Label: locale.T("commonSystem"), Disabled: disabled},
 			{Label: locale.T("setCoreThemeLight"), Disabled: disabled},
@@ -49,7 +52,7 @@ func (themeControl) renderDisabled(st *SettingsState, s setting, disabled bool) 
 				return
 			}
 			appCfg := st.cfg.Appearance
-			ui.Row().Key(s.ID + "-custom").Style(ui.Style{Wrap: true, Gap: Space2}).Children(func() {
+			ui.Row().Key(s.ID+"-custom").Style(style.Wrap(true), style.Gap(Space2)).Children(func() {
 				for _, id := range builtinThemeOrder()[2:] {
 					id := id
 					Capsule(CapsuleProps{

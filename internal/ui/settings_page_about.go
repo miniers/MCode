@@ -49,17 +49,17 @@ func renderUpdateDot(key string, appearing bool) ui.Element {
 	}
 	anim := motionKeyframes([]ui.Keyframe{{Value: 0}, {At: DurFast, Value: 1, Ease: motionEaseStandard}})
 	return ui.Box().Key(key).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			p := anim.Get()
-			return ui.Style{
-				Width:      6,
-				Height:     6,
-				Radius:     RadiusXS,
-				Background: ThemeAccent(),
-				Opacity:    style.Frac(p),
-				Pose:       style.Pose{Scale: p},
-			}
-		}).
+			return style.Of(
+				style.Width(Space2),
+				style.Height(Space2),
+				style.Radius(RadiusXS),
+				style.Background(ThemeAccent()),
+				style.Opacity(p),
+				style.Scale(p),
+			)
+		})).
 		Label(locale.T("setExtUpdateAvailableLabel"))
 }
 
@@ -266,19 +266,19 @@ func renderPageAbout(st *SettingsState) { renderSettingsTreePage(st, pageAbout) 
 var aboutChangelogExpanded = map[string]bool{}
 
 func renderAboutChangelog(st *SettingsState) {
-	ui.Column().Key("about-changelog-content").Style(ui.Style{Width: style.Fill}).Children(func() {
+	ui.Column().Key("about-changelog-content").Style(style.Width(style.Fill)).Children(func() {
 		for _, version := range changelogVersions() {
 			ver := version
 			expSig := ui.NewSignal(aboutChangelogExpanded[ver.Version])
-			header := ui.ButtonBase().Key("about-changelog-header-" + ver.Version).
+			header := ui.ButtonBase().Key("about-changelog-header-"+ver.Version).
 				Label(locale.T("setExtAboutVersionA11y", "version", ver.Version)).
 				Expanded(expSig.Get).
-				Style(ui.Style{
-					Padding:    style.Pad(settingsRowPadY, settingsRowPadX),
-					Radius:     RadiusLG,
-					Background: style.Transparent,
-					Hover:      &ui.Style{Background: ThemeHover()},
-				})
+				Style(
+					style.Padding(settingsRowPadY, settingsRowPadX),
+					style.Radius(RadiusLG),
+					style.Background(style.Transparent),
+					style.Hover(style.Background(ThemeHover())),
+				)
 			focusRing(header)
 			header.OnClick(func() {
 				next := !expSig.Get()
@@ -286,21 +286,21 @@ func renderAboutChangelog(st *SettingsState) {
 				expSig.Set(next)
 			})
 			header.Children(func() {
-				ui.Row().Key("about-changelog-row-" + ver.Version).
-					Style(ui.Style{Grow: 1, Align: style.Center, Justify: style.SpaceBetween}).
+				ui.Row().Key("about-changelog-row-"+ver.Version).
+					Style(style.Grow(1), style.Align(style.Center), style.Justify(style.SpaceBetween)).
 					Children(func() {
-						ui.Text(ver.Version).Style(ui.Style{FontSize: uiFont(TypeProse), TextColor: ThemePrimaryText()})
+						ui.Text(ver.Version).Style(style.FontSize(uiFont(TypeProse)), style.TextColor(ThemePrimaryText()))
 						ui.Dynamic(func() {
 							icon := IconChevronRight()
 							if expSig.Get() {
 								icon = IconChevronDown()
 							}
-							ui.Icon(icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+							ui.Icon(icon).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 						})
 					})
 			})
 			motionUnfoldBody("about-changelog-unfold-"+ver.Version, expSig.Get, func() {
-				ui.Column().Key("about-changelog-body-" + ver.Version).Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX)}).Children(func() {
+				ui.Column().Key("about-changelog-body-"+ver.Version).Style(style.Width(style.Fill), style.Padding(settingsRowPadY, settingsRowPadX)).Children(func() {
 					markdown.View(ver.Body, swarmReportMarkdownOptions(st.chat, TypeBody)).Key("about-changelog-markdown-" + ver.Version)
 				})
 			})
@@ -376,7 +376,7 @@ func renderAboutVersionValue(st *SettingsState) {
 	ui.Text(func() string {
 		st.domainSignal(settingsDomainPage).Get()
 		return aboutVersion(st)
-	}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+	}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 }
 
 func renderAboutDataDirValue(st *SettingsState) {
@@ -384,14 +384,14 @@ func renderAboutDataDirValue(st *SettingsState) {
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainPage).Get()
 		migrationErr := datadir.MigrationError()
-		ui.Row().Key("about-data-dir-value").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
+		ui.Row().Key("about-data-dir-value").Style(style.Align(style.Center), style.Gap(Space3)).Children(func() {
 			if migrationErr != nil {
-				ui.Column().Key("about-data-dir-path").Style(ui.Style{Grow: 1, Gap: Space1}).Children(func() {
-					ui.Text(st.dataDir).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
-					ui.Text(locale.T("setExtMigrationFailed", "err", migrationErr.Error())).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Width: style.Fill})
+				ui.Column().Key("about-data-dir-path").Style(style.Grow(1), style.Gap(Space1)).Children(func() {
+					ui.Text(st.dataDir).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					ui.Text(locale.T("setExtMigrationFailed", "err", migrationErr.Error())).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Width(style.Fill))
 				})
 			} else {
-				ui.Text(st.dataDir).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Grow: 1, MinWidth: style.Px(0)}).Tooltip(st.dataDir)
+				ui.Text(st.dataDir).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Grow(1), style.MinWidth(0)).Tooltip(st.dataDir)
 			}
 			if datadir.Pinned() {
 				return
@@ -423,7 +423,7 @@ func renderAboutDataDirValue(st *SettingsState) {
 			ConfirmLabel: locale.T("setExtSheetDataDirMoveBtn"),
 			Footer: func() {
 				if errMsg != "" {
-					ui.Text(errMsg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+					ui.Text(errMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				}
 			},
 			OnCancel: func() {
@@ -493,19 +493,19 @@ func renderAboutUpdateControls(st *SettingsState) {
 		installer, canInstall := archiveClient(st).(appUpdateInstallClient)
 
 		ui.Row().Key("row-about-update-controls").
-			Style(ui.Style{Align: style.Center, Gap: Space3}).
+			Style(style.Align(style.Center), style.Gap(Space3)).
 			Children(func() {
 				switch {
 				case installing:
-					ui.Text(locale.T("setExtDownloadingPct", "pct", fmt.Sprintf("%.0f", progress*100))).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+					ui.Text(locale.T("setExtDownloadingPct", "pct", fmt.Sprintf("%.0f", progress*100))).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 				case checking:
-					ui.Text(locale.T("setExtChecking")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+					ui.Text(locale.T("setExtChecking")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 				case errMsg != "":
-					ui.Text(errMsg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+					ui.Text(errMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				case done && status.Available:
-					ui.Text(locale.T("setExtNewVersionFound", "version", status.Latest)).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
+					ui.Text(locale.T("setExtNewVersionFound", "version", status.Latest)).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
 				case done:
-					ui.Text(locale.T("setExtUpToDate")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+					ui.Text(locale.T("setExtUpToDate")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 				}
 
 				if installing {
@@ -552,15 +552,15 @@ func renderAboutDiagnosticsControls(st *SettingsState) {
 		globalAboutState.mu.Unlock()
 
 		ui.Row().Key("row-about-diag-controls").
-			Style(ui.Style{Align: style.Center, Gap: Space3}).
+			Style(style.Align(style.Center), style.Gap(Space3)).
 			Children(func() {
 				switch {
 				case exporting:
-					ui.Text(locale.T("setExtExporting")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+					ui.Text(locale.T("setExtExporting")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 				case diagErr != "":
-					ui.Text(diagErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+					ui.Text(diagErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				case diagMsg != "":
-					ui.Text(diagMsg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(0)}).Tooltip(diagMsg)
+					ui.Text(diagMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.MinWidth(0)).Tooltip(diagMsg)
 				}
 
 				Button(ButtonOpts{
@@ -654,13 +654,13 @@ func renderAboutCLIControls(st *SettingsState) {
 		globalAboutState.mu.Unlock()
 
 		ui.Row().Key("row-about-cli-controls").
-			Style(ui.Style{Align: style.Center, Gap: Space3}).
+			Style(style.Align(style.Center), style.Gap(Space3)).
 			Children(func() {
 				switch {
 				case cliErr != "":
-					ui.Text(cliErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+					ui.Text(cliErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				case cliMsg != "":
-					ui.Text(cliMsg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(0)}).Tooltip(cliMsg)
+					ui.Text(cliMsg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.MinWidth(0)).Tooltip(cliMsg)
 				}
 
 				Button(ButtonOpts{

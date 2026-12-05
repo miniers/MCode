@@ -33,10 +33,9 @@ type modelPickerGroup struct {
 // renderModelPickerAddButton 渲染模型区的「添加模型」按钮，返回按钮元素作为浮层锚点。
 // label 是按钮的无障碍名称，可见文字仍是「添加模型」。
 func renderModelPickerAddButton(st *SettingsState, ps *modelsPageState, popoverKey, label string) ui.Element {
-	btn := ui.ButtonBase().Key(popoverKey + "-button").
+	btn := ui.ButtonBase().Key(popoverKey+"-button").
 		Label(label).
-		Style(ui.Style{Radius: RadiusXS, Padding: s.Pad(
-			Space0, Space2)})
+		Style(s.Radius(RadiusXS), s.Padding(Space0, Space2))
 	btn.OnClick(func() {
 		if ps.openPopoverKey == popoverKey {
 			ps.openPopoverKey = ""
@@ -46,13 +45,13 @@ func renderModelPickerAddButton(st *SettingsState, ps *modelsPageState, popoverK
 		st.invalidate()
 	})
 	btn.Children(func() {
-		ui.Row().Key(popoverKey + "-button-inner").
-			Style(ui.Style{Gap: Space1, Align: s.Center}).
+		ui.Row().Key(popoverKey+"-button-inner").
+			Style(s.Gap(Space1), s.Align(s.Center)).
 			Children(func() {
 				ui.Icon(IconPlus()).
-					Style(ui.Style{Width: 14, Height: 14, TextColor: ThemeAccent()})
+					Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeAccent()))
 				ui.Text(locale.T("cmpAddModel")).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+					Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeAccent()))
 			})
 	})
 	return btn
@@ -83,28 +82,28 @@ func renderModelPickerPopoverWithNotice(st *SettingsState, ps *modelsPageState, 
 		}
 	}, appFlyoutProps{Width: 420, Background: &background}, func() {
 		query := ps.providerSearchInput(popoverKey)
-		card := ui.Column().Key("model-picker-" + popoverKey).Style(ui.Style{Width: 420, Padding: s.Pad(Space3), Gap: Space3})
+		card := ui.Column().Key("model-picker-"+popoverKey).Style(s.Width(420), s.Padding(Space3), s.Gap(Space3))
 		if !native {
 			card = popoverCard(card)
 		}
 		card.
 			Children(func() {
 				ui.Row().Key("model-picker-search-" + popoverKey).
-					Style(ui.Style{Width: s.Fill}).
+					Style(s.Width(s.Fill)).
 					Children(func() {
-						renderProviderModelSearchBox(st, popoverKey, query).Style(ui.Style{Width: s.Fill, Margin: s.Pad(0)})
+						renderProviderModelSearchBox(st, popoverKey, query).Style(s.Width(s.Fill), s.Margin(0))
 					})
 				if custom.Candidate != nil {
 					ui.Dynamic(func() {
 						if id, ok := custom.Candidate(strings.TrimSpace(query.Get())); ok {
 							label := locale.T("cmpAddCustomModel", "id", id)
-							btn := ui.ButtonBase().Key("model-picker-custom-" + popoverKey).
+							btn := ui.ButtonBase().Key("model-picker-custom-"+popoverKey).
 								Label(label).
-								Style(ui.Style{
-									Width: s.Fill, Align: s.Start, Padding: s.Pad(Space3, Space3),
-									Radius: RadiusXS, Background: s.Transparent,
-									Hover: &ui.Style{Background: ThemeHover()},
-								})
+								Style(
+									s.Width(s.Fill), s.Align(s.Start), s.Padding(Space3, Space3),
+									s.Radius(RadiusXS), s.Background(s.Transparent),
+									s.Hover(s.Background(ThemeHover())),
+								)
 							btn.OnClick(func() {
 								if custom.Add != nil {
 									custom.Add(id)
@@ -112,22 +111,22 @@ func renderModelPickerPopoverWithNotice(st *SettingsState, ps *modelsPageState, 
 							})
 							btn.Children(func() {
 								ui.Text(label).
-									Style(func() ui.Style { return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()} })
+									Style(s.Dynamic(func() s.Attr { return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeAccent())) }))
 							})
 						}
 					})
 				}
 				if notice != "" {
 					ui.Text(notice).
-						Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: s.Pad(0, Space1)}
-						})
+						Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Padding(0, Space1))
+						}))
 				}
-				ui.ScrollView().Key(popoverKey + "-scroll").
-					Label(popoverKey + "-scroll").
-					Style(ui.Style{Width: s.Fill, MaxHeight: s.Px(360)}).
+				ui.ScrollView().Key(popoverKey+"-scroll").
+					Label(popoverKey+"-scroll").
+					Style(s.Width(s.Fill), s.MaxHeight(360)).
 					Children(func() {
-						ui.Column().Key(popoverKey + "-list").Style(ui.Style{Width: s.Fill}).Children(func() {
+						ui.Column().Key(popoverKey + "-list").Style(s.Width(s.Fill)).Children(func() {
 							ui.Dynamic(func() {
 								renderModelPickerSections(st, ps, popoverKey, items, strings.TrimSpace(query.Get()), emptyHint, onToggle)
 							})
@@ -289,39 +288,33 @@ func renderModelPickerSections(st *SettingsState, ps *modelsPageState, popoverKe
 			if rendered {
 				renderSettingsDivider("model-picker-provider-div-" + section)
 			}
-			ui.Row().Key("model-picker-provider-" + section).
-				Style(ui.Style{Align: s.Center, Gap: Space2, Padding: s.Pad(
-
-					Space2, Space1, Space1, Space1)}).
+			ui.Row().Key("model-picker-provider-"+section).
+				Style(s.Align(s.Center), s.Gap(Space2), s.Padding(Space2, Space1, Space1, Space1)).
 				Children(func() {
-					ui.Box().Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), NoShrink: true}).Children(func() {
+					ui.Box().Style(s.Width(IconSM), s.Height(IconSM), s.NoShrink(true)).Children(func() {
 						renderProviderRowIcon(section, IconSM)
 					})
 					ui.Text(sec.sectionName).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
+						Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
 				})
 		}
 		rendered = true
 		if !layout.byProvider && layout.multi && section != "" {
 			ui.Text(section).
-				Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText(), Padding: s.Pad(
-
-					Space1, Space1, Space0, Space1)})
+				Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.Padding(Space1, Space1, Space0, Space1))
 		}
 		for _, group := range sec.groups {
 			if !layout.byProvider {
 				ui.Row().
-					Style(ui.Style{Align: s.Center, Gap: Space2, Padding: s.Pad(
-
-						Space1, Space1, Space0, Space1)}).
+					Style(s.Align(s.Center), s.Gap(Space2), s.Padding(Space1, Space1, Space0, Space1)).
 					Children(func() {
 						if key := modelFamilyIconKey(group.title); key != "" {
-							ui.Box().Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), NoShrink: true}).Children(func() {
+							ui.Box().Style(s.Width(IconSM), s.Height(IconSM), s.NoShrink(true)).Children(func() {
 								renderProviderRowIcon(key, IconSM)
 							})
 						}
 						ui.Text(group.title).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText()})
+							Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()))
 					})
 			}
 			for _, item := range group.items {
@@ -337,9 +330,7 @@ func renderModelPickerSections(st *SettingsState, ps *modelsPageState, popoverKe
 		text = emptyHint
 	}
 	ui.Text(text).
-		Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: s.Pad(
-
-			Space2, Space1)})
+		Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Padding(Space2, Space1))
 }
 
 func modelFamilyIconKey(title string) string {
@@ -375,16 +366,16 @@ func renderModelPickerRow(st *SettingsState, ps *modelsPageState, popoverKey str
 		}
 		st.invalidate()
 	})
-	ui.Row().Key("row-" + item.Key).
-		Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space2, Padding: s.Pad(Space0, Space1)}).
+	ui.Row().Key("row-"+item.Key).
+		Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space2), s.Padding(Space0, Space1)).
 		Children(func() {
 			cb := ui.Checkbox(checked, name).Key(item.Key)
 			cb.Disabled(item.Disabled)
 			if strings.TrimSpace(item.ID) != "" && item.ID != name {
 				ui.Text(item.ID).
-					Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(0)}
-					})
+					Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1), s.Ellipsis("…"), s.MinWidth(0))
+					}))
 			}
 		})
 }

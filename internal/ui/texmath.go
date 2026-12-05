@@ -153,7 +153,7 @@ func mathTextRun(s string, size float32) mathBox {
 	return mathBox{
 		w: w, asc: mathAscent * size, desc: mathDescent * size,
 		draw: func(p *ui.Painter, x, baseline float32, ink style.Color) {
-			p.Text(cachedShapeText(s, ui.Style{FontSize: size}, 0), x, baseline+y, ink)
+			p.Text(cachedShapeText(s, style.FontSize(size), 0), x, baseline+y, ink)
 		},
 	}
 }
@@ -546,22 +546,20 @@ func installMathHooks(o *markdown.Options) {
 		box, ok := cachedTypesetTeX(tex, size)
 		if !ok || box.w <= 0 {
 			// 排不出（或不支持的语法）：等宽小字显示原文，不画空白。
-			elStyle := ui.Style{
-				FontSize: size * 0.875,
-				NoWrap:   true,
-				Margin:   style.Pad(0.15*size, 0),
-			}
+			elStyle := style.Of(
+				style.FontSize(size*0.875),
+				style.NoWrap(true),
+				style.Margin(0.15*size, 0),
+			)
 			if o.Theme != nil && o.Theme.CodeFont != "" {
-				elStyle.Font = o.Theme.CodeFont
+				elStyle = style.Of(elStyle, style.Font(o.Theme.CodeFont))
 			}
 			ui.Text(tex).Style(elStyle)
 			return
 		}
 		// 铺满整行后自己把公式画在中间，避免依赖父容器的对齐方式。
 		ui.Box().
-			Style(ui.Style{Height: style.Px(box.asc + box.desc), AlignSelf: style.Stretch, Margin: style.Pad(
-
-				0.2*size, 0)}).
+			Style(style.Height(box.asc+box.desc), style.AlignSelf(style.Stretch), style.Margin(0.2*size, 0)).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				x := r.X + (r.W-box.w)/2
 				if x < r.X {

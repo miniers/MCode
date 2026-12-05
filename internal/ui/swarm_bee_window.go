@@ -26,10 +26,11 @@ const (
 	// beeWindowStripBaseInset 是顶栏在系统窗口按钮之外保留的常规水平内边距。
 	beeWindowStripBaseInset float32 = 14
 	// macOS 交通灯的标准几何：关闭按钮左上角离窗口左上角 (18, 16)，按钮直径 14、相邻间距 20。
-	beeWindowTrafficX    float32 = 18
-	beeWindowTrafficY    float32 = 16
-	beeWindowTrafficSize float32 = 14
-	beeWindowTrafficGap  float32 = 20
+	beeWindowTrafficX           float32 = 18
+	beeWindowTrafficY           float32 = 16
+	beeWindowAcceptanceIconSize float32 = 11
+	beeWindowTrafficSize        float32 = 14
+	beeWindowTrafficGap         float32 = 20
 	// beeWindowTrafficRight 是绿灯（缩放按钮）右边缘的 x。
 	beeWindowTrafficRight = beeWindowTrafficX + 2*beeWindowTrafficGap + beeWindowTrafficSize
 	// beeWindowTrafficInset 是 macOS 顶栏左侧要给红绿灯让出的宽度：绿灯右边缘再留一个常规内边距。
@@ -202,26 +203,26 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 		return bee, found, childRunning, background
 	}
 
-	ui.Column().Key("bee-window-root").Style(func() ui.Style {
-		return ui.Style{Width: s.Fill, Height: s.Fill, Background: ThemeWindowBg(), Overflow: s.Clip}
-	}).Children(func() {
+	ui.Column().Key("bee-window-root").Style(s.Dynamic(func() s.Attr {
+		return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(ThemeWindowBg()), s.Overflow(s.Clip))
+	})).Children(func() {
 		ui.Row().Key("bee-window-strip").
 			DragWindow().
-			Style(func() ui.Style {
+			Style(s.Dynamic(func() s.Attr {
 				stripLeading, stripTrailing := beeWindowStripInsets(titleBarGOOS, bar.Get())
-				return ui.Style{
-					Width: s.Fill, Height: s.Px(beeWindowStripHeight), Align: s.Center,
-					Padding: s.Pad(0, stripTrailing, 0, stripLeading), Gap: Space3,
-					Borders: s.Pad(0, 0, 1, 0), BorderColor: ThemeBorder(),
-				}
-			}).
+				return s.Of(
+					s.Width(s.Fill), s.Height(beeWindowStripHeight), s.Align(s.Center),
+					s.Padding(0, stripTrailing, 0, stripLeading), s.Gap(Space3), s.BorderColor(ThemeBorder()),
+					s.BorderWidth(0, 0, 1, 0),
+				)
+			})).
 			Children(func() {
 				ui.Dynamic(func() {
 					bee, found, childRunning, background := beeSnap()
 					if !found {
-						ui.Text(locale.T("swmBee")).Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1}
-						})
+						ui.Text(locale.T("swmBee")).Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+						}))
 						return
 					}
 					persona := findSwarmPersona(bee.Name)
@@ -232,30 +233,30 @@ func renderBeeWindow(parent *chatState, beeID string, child *chatState) {
 						statusColor = ThemeAccent()
 					}
 					renderSwarmGlyph("bee-window-glyph-"+bee.ThreadID, bee, 18)
-					ui.Text(bee.Name).Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: persona.Color, MaxLines: 1}
-					})
-					ui.Text(statusText).Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: statusColor}
-					})
+					ui.Text(bee.Name).Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(persona.Color), s.MaxLines(1))
+					}))
+					ui.Text(statusText).Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.FontSize(uiFont(TypeCaption)), s.FontWeight(500), s.TextColor(statusColor))
+					}))
 					if d := formatSwarmDuration(bee.StartedAt, bee.FinishedAt); d != "" {
-						ui.Text(d).Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText().Alpha(0.8)}
-						})
+						ui.Text(d).Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText().Alpha(0.8)))
+						}))
 					}
 				})
 			})
 
-		ui.Column().Key("bee-window-body").Style(ui.Style{Grow: 1, MinHeight: s.Px(0), Width: s.Fill, Overflow: s.Clip}).Children(func() {
+		ui.Column().Key("bee-window-body").Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Overflow(s.Clip)).Children(func() {
 			ui.Dynamic(func() {
 				bee, found, _, _ := beeSnap()
 				if !found {
 					ui.Column().Key("bee-window-empty").
-						Style(ui.Style{Grow: 1, Width: s.Fill, Justify: s.Center, Align: s.Center}).
+						Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center)).
 						Children(func() {
-							ui.Text(locale.T("swmBeeWindowMissing")).Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}
-							})
+							ui.Text(locale.T("swmBeeWindowMissing")).Style(s.Dynamic(func() s.Attr {
+								return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
+							}))
 						})
 					return
 				}
@@ -324,13 +325,13 @@ func renderAcceptanceProgress(b SwarmBee) ui.Element {
 		commands[i] = prefix + command
 	}
 	key := "bee-acceptance-" + b.ThreadID
-	return ui.Row().Key(key).Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space0, Space4)}).
+	return ui.Row().Key(key).Style(s.Width(s.Fill), s.Padding(Space0, Space4)).
 		Label(locale.T("swmAcceptanceProgressA11y")).Tooltip(strings.Join(commands, "\n")).Children(func() {
 		renderShimmerTitle(key+"/shimmer", locale.T("swmAcceptanceShimmerA11y"), true, func() ui.Element {
-			return ui.Row().Key(key + "/line").Style(ui.Style{Width: s.Fill, Gap: Space2, Align: s.Center}).Children(func() {
-				ui.Icon(IconClock()).Style(func() ui.Style {
-					return ui.Style{Width: 11, Height: 11, TextColor: ThemeAccent()}
-				})
+			return ui.Row().Key(key+"/line").Style(s.Width(s.Fill), s.Gap(Space2), s.Align(s.Center)).Children(func() {
+				ui.Icon(IconClock()).Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.Width(beeWindowAcceptanceIconSize), s.Height(beeWindowAcceptanceIconSize), s.TextColor(ThemeAccent()))
+				}))
 				ui.Text(func() string {
 					var cur time.Duration
 					if !b.AcceptanceStartedAt.IsZero() {
@@ -340,11 +341,11 @@ func renderAcceptanceProgress(b SwarmBee) ui.Element {
 					}
 					text, _ := acceptanceProgressText(b, cur)
 					return text
-				}).Style(func() ui.Style {
-					return ui.Style{Grow: 1, MinWidth: s.Px(0), FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1}
-				})
+				}).Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(scaledFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
+				}))
 			})
-		}).Style(ui.Style{Grow: 1, MinWidth: s.Px(0)})
+		}).Style(s.Grow(1), s.MinWidth(0))
 	})
 }
 

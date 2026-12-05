@@ -14,7 +14,7 @@ func TestSettingsDetail_SyncAppearanceTheme(t *testing.T) {
 	t.Cleanup(func() {
 		applyThemeSource = previousApply
 		appearanceThemeApplied = previousTheme
-		setActiveTheme(config.AppearanceConfig{})
+		resetThemeGlobals()
 	})
 	var applied []mygo.ThemeSource
 	applyThemeSource = func(source mygo.ThemeSource) { applied = append(applied, source) }
@@ -66,7 +66,7 @@ func TestSettingsFirstOpenSkipsThemeReapply(t *testing.T) {
 	t.Cleanup(func() {
 		applyThemeSource = previousApply
 		appearanceThemeApplied = previousTheme
-		setActiveTheme(config.AppearanceConfig{})
+		resetThemeGlobals()
 	})
 	var calls int
 	applyThemeSource = func(mygo.ThemeSource) { calls++ }
@@ -92,7 +92,7 @@ func TestSettingsFirstOpenSkipsThemeReapply(t *testing.T) {
 // TestSettingsPageAppearance_Tree 验证「外观」页已经走声明式页面树：
 // 两节标题都在、原高级区三行直接可见、锁定档位显示徽标、切换主题写回配置。
 func TestSettingsPageAppearance_Tree(t *testing.T) {
-	t.Cleanup(func() { setActiveTheme(config.AppearanceConfig{}) })
+	t.Cleanup(resetThemeGlobals)
 
 	dataDir := settingsTestDir(t)
 	st := NewSettingsState(dataDir, map[string]bool{"code-font": true}, newChatState(NewFakeClient()))
@@ -146,6 +146,7 @@ func TestSettingsAppearance_FontSettingsMoved(t *testing.T) {
 }
 
 func TestSettingsAppearanceMotion(t *testing.T) {
+	t.Cleanup(resetThemeGlobals)
 	setAppReduceMotion(t, false)
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	var reduced bool

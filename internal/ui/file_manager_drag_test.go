@@ -357,8 +357,8 @@ func TestFileManagerRowOnClickAllowsDragAndPassesModifiers(t *testing.T) {
 	var dropped []string
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Px(240), Gap: 8}).Children(func() {
-			ui.Box().Style(ui.Style{Width: style.Fill}).Drag("tree-item").Children(func() {
+		ui.Column().Style(style.Width(240), style.Gap(8)).Children(func() {
+			ui.Box().Style(style.Width(style.Fill)).Drag("tree-item").Children(func() {
 				renderFileManagerRow(s, fileManagerRowProps{
 					key:   "tree-row",
 					icon:  IconFile(),
@@ -369,7 +369,7 @@ func TestFileManagerRowOnClickAllowsDragAndPassesModifiers(t *testing.T) {
 					},
 				})
 			})
-			ui.Box().Style(ui.Style{Width: style.Fill}).Drag("search-item").Children(func() {
+			ui.Box().Style(style.Width(style.Fill)).Drag("search-item").Children(func() {
 				renderFileManagerRow(s, fileManagerRowProps{
 					key:          "search-row",
 					icon:         IconFile(),
@@ -379,7 +379,7 @@ func TestFileManagerRowOnClickAllowsDragAndPassesModifiers(t *testing.T) {
 					onOpen:       func(bool, ui.Modifiers) {},
 				})
 			})
-			ui.Box().Label("drop-target").Style(ui.Style{Width: style.Fill, Height: style.Px(40)}).
+			ui.Box().Label("drop-target").Style(style.Width(style.Fill), style.Height(40)).
 				OnDrop(func(v string, _ ui.Point) {
 					dropped = append(dropped, v)
 				})
@@ -421,9 +421,9 @@ func TestTreeBaseDragRowsWithFileManagerRow(t *testing.T) {
 	openSet := ui.NewSet[string]()
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Px(260), Height: style.Px(200)}).Children(func() {
+		ui.Column().Style(style.Width(260), style.Height(200)).Children(func() {
 			ui.TreeBase([]string{"a.txt"}, func(p string) string { return p }, func(string) []string { return nil }, func(path string, r ui.TreeRow) {
-				col := ui.Column().Style(ui.Style{Grow: 1})
+				col := ui.Column().Style(style.Grow(1))
 				col.Children(func() {
 					renderFileManagerRow(s, fileManagerRowProps{
 						key:    "tree-row-" + path,
@@ -435,10 +435,10 @@ func TestTreeBaseDragRowsWithFileManagerRow(t *testing.T) {
 					})
 				})
 			}).Expanded(openSet).SelectMany(selSet).Select(selKey).
-				Style(ui.Style{Grow: 1, Width: style.Fill}).
+				Style(style.Grow(1), style.Width(style.Fill)).
 				DragRows(func(rows []int) any { return "tree-payload" })
 
-			ui.Box().Label("tree-drop").Style(ui.Style{Width: style.Fill, Height: style.Px(40)}).
+			ui.Box().Label("tree-drop").Style(style.Width(style.Fill), style.Height(40)).
 				OnDrop(func(v string, _ ui.Point) {
 					dropped = append(dropped, v)
 				})

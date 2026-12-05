@@ -1371,7 +1371,7 @@ func TestCompletionRowKeepsLabelWidth(t *testing.T) {
 
 	var naturalLabelW float32
 	tt := ui.NewTester(func() {
-		naturalLabelW, _ = cachedMeasureText(0, ui.Span{Text: label, Style: ui.Style{FontSize: uiFont(TypeBody)}})
+		naturalLabelW, _ = cachedMeasureText(0, ui.Span{Text: label, Style: style.FontSize(uiFont(TypeBody))})
 		renderComposer(s)
 	}, 900, 500)
 
@@ -1401,7 +1401,7 @@ func TestCompletionPreviewWrapsLongText(t *testing.T) {
 	tt := ui.NewTester(func() {
 		shortH = completionPreviewHeight(completionSlash, shortItems, composerCompleteWidth)
 		longH = completionPreviewHeight(completionSlash, longItems, composerCompleteWidth)
-		_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: ui.Style{FontSize: uiFont(TypeFootnote)}})
+		_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: style.FontSize(uiFont(TypeFootnote))})
 		maxAllowed = threeLineH + 2*Space1 + Hairline
 	}, 400, 200)
 	tt.Frame()
@@ -1869,7 +1869,7 @@ func TestCompletionHidesWhenComposerBlurred(t *testing.T) {
 	s.commandsCache["t1"] = []SlashCommand{{Name: "plan", Detail: "制定计划"}}
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill)).Children(func() {
 			ui.Button("外部按钮").OnClick(func() {})
 			renderComposer(s)
 		})

@@ -1114,6 +1114,15 @@ func TestPreviewFeedbackSendsToBee(t *testing.T) {
 					t.Fatalf("点击「发送」失败: %v", err)
 				}
 				waitSent(t, client, 1)
+				waitFor(t, tester, func() bool {
+					previewMu.Lock()
+					sending := tab.feedbackSending
+					previewMu.Unlock()
+					s.mu.Lock()
+					toast := s.toastMessage
+					s.mu.Unlock()
+					return !sending && toast != ""
+				})
 				tester.Frame()
 				tester.Advance(time.Second)
 				if tester.FrameRequested() {

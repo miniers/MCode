@@ -324,7 +324,7 @@ func TestExpandableTableCentersAndButtonHugsTable(t *testing.T) {
 		installTableExpandHook(o, s)
 
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: style.Px(containerW)}).Label("table-container").Children(func() {
+			ui.Column().Style(style.Width(containerW)).Label("table-container").Children(func() {
 				markdown.View(src, o)
 			})
 		}, containerW+40, 300)
@@ -377,7 +377,7 @@ func TestExpandableTableCentersAndButtonHugsTable(t *testing.T) {
 
 		var mdWidth float32
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: style.Px(containerW), Align: style.Start}).Label("wide-table-container").Children(func() {
+			ui.Column().Style(style.Width(containerW), style.Align(style.Start)).Label("wide-table-container").Children(func() {
 				el := markdown.View(wideSrc, o)
 				mdWidth = el.LayoutBounds().W
 			})

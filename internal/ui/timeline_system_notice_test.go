@@ -25,7 +25,7 @@ func renderSystemNoticeForTest(t *testing.T, id, text string) (*ui.Tester, syste
 	t.Helper()
 	s := &chatState{}
 	tt := ui.NewTester(func() {
-		ui.Column().Key("sys-notice-test-col").Style(ui.Style{Width: style.Px(systemNoticeTestWidth)}).Children(func() {
+		ui.Column().Key("sys-notice-test-col").Style(style.Width(systemNoticeTestWidth)).Children(func() {
 			renderSystemMessage(s, Message{ID: id, Role: "system", Text: text})
 		})
 	}, 800, 200)

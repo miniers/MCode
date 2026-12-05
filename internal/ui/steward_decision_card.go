@@ -11,6 +11,8 @@ import (
 	"mcode/internal/locale"
 )
 
+const stewardDecisionRemoteIconSize float32 = 12
+
 type stewardDecisionOption struct {
 	Key  string `json:"key"`
 	Text string `json:"text"`
@@ -184,6 +186,9 @@ func (s *chatState) stewardDecisionState(decision stewardDecision) (res stewardD
 }
 
 func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
+	if s != nil {
+		s.bindUIContext(ui.Current())
+	}
 	decision, ok := parseStewardDecision(m.Text)
 	if !ok {
 		return renderStewardReply(s, m)
@@ -228,54 +233,54 @@ func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
 		return 0
 	}, DurFast, EaseOut)
 
-	card := ui.Column().Key("steward-decision-" + m.ID).Style(func() ui.Style {
+	card := ui.Column().Key("steward-decision-" + m.ID).Style(style.Dynamic(func() style.Attr {
 		accent := ThemeAccent()
-		return ui.Style{
-			Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), AlignSelf: style.Center,
-			Radius: RadiusLG, Background: buttonOverlay(ThemeSurface(), accent.Alpha(0.06)),
-			Padding: style.Pad(Space5), Gap: Space3,
-			BorderWidth: Hairline, BorderColor: accent.Alpha(0.25).Mix(ThemeBorder(), answeredBorder.Get()),
-		}
-	})
+		return style.Of(
+			style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.AlignSelf(style.Center),
+			style.Radius(RadiusLG), style.Background(buttonOverlay(ThemeSurface(), accent.Alpha(0.06))),
+			style.Padding(Space5), style.Gap(Space3),
+			style.BorderWidth(Hairline), style.BorderColor(accent.Alpha(0.25).Mix(ThemeBorder(), answeredBorder.Get())),
+		)
+	}))
 	return card.Children(func() {
-		ui.Row().Key("steward-decision-title-" + m.ID).Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
-			ui.Text(decision.ID).Style(func() ui.Style {
-				return ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText()}
-			})
-			ui.Text(decision.Question).Style(func() ui.Style {
-				return ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)}
-			})
+		ui.Row().Key("steward-decision-title-"+m.ID).Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).Children(func() {
+			ui.Text(decision.ID).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+			}))
+			ui.Text(decision.Question).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0))
+			}))
 			if decision.Task != "" {
 				if decision.TaskID != "" {
 					hovered := ui.NewSignal(false)
 					btn := ui.ButtonBase().Key("steward-decision-task-" + m.ID).Label(decision.Task).
-						Style(func() ui.Style {
-							st := ui.Style{Radius: RadiusSM, MinWidth: style.Px(0), Hover: &ui.Style{Background: ThemeHover()}}
+						Style(style.Dynamic(func() style.Attr {
+							st := style.Of(style.Radius(RadiusSM), style.MinWidth(0), style.Hover(style.Background(ThemeHover())))
 							if !reduceMotion() {
-								st = st.With(motionStyle(buttonMotionStyle))
-								st.Pose = style.Pose{Scale: 1}
-								st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+								st = style.Of(st, motionStyle(buttonMotionStyle))
+								st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
+								st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
 							}
 							return st
-						}).
+						})).
 						OnHover(func(in bool) { hovered.Set(in) }).
 						OnClick(func() {
 							openStewardTaskDetail(s, KanbanTask{ID: decision.TaskID, Title: decision.Task, ThreadID: decision.Thread})
 						})
 					focusRing(btn)
 					btn.Children(func() {
-						ui.Text(decision.Task).Style(func() ui.Style {
+						ui.Text(decision.Task).Style(style.Dynamic(func() style.Attr {
 							color := ThemeSecondaryText()
 							if hovered.Get() {
 								color = ThemePrimaryText()
 							}
-							return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: color, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}
-						}).TooltipTruncated()
+							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(color), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+						})).TooltipTruncated()
 					})
 				} else {
-					ui.Text(decision.Task).Style(func() ui.Style {
-						return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}
-					})
+					ui.Text(decision.Task).Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
+					}))
 				}
 			}
 		})
@@ -286,14 +291,14 @@ func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
 		ui.Show(isAnswered, func() {
 			ui.Dynamic(func() {
 				res, _, _, _, _, _ := readState()
-				ui.Row().Key("steward-decision-result-" + m.ID).Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
-					ui.Text(res.text).Style(func() ui.Style {
-						return ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText()}
-					})
+				ui.Row().Key("steward-decision-result-"+m.ID).Style(style.Gap(Space2), style.Align(style.Center)).Children(func() {
+					ui.Text(res.text).Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+					}))
 					if res.remote {
-						ui.Icon(IconSmartphone()).Style(func() ui.Style {
-							return ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText()}
-						}).Tooltip(locale.T("tlStewardDecisionRemoteTooltip"))
+						ui.Icon(IconSmartphone()).Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Width(stewardDecisionRemoteIconSize), style.Height(stewardDecisionRemoteIconSize), style.TextColor(ThemeSecondaryText()))
+						})).Tooltip(locale.T("tlStewardDecisionRemoteTooltip"))
 					}
 				})
 			})
@@ -305,9 +310,9 @@ func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
 				ui.Text(func() string {
 					_, _, _, _, _, answerError := readState()
 					return answerError
-				}).Style(func() ui.Style {
-					return ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemeDanger(), Width: style.Fill}
-				})
+				}).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemeDanger()), style.Width(style.Fill))
+				}))
 			})
 			isSubmitting := func() bool {
 				_, _, _, submitting, _, _ := readState()
@@ -318,32 +323,32 @@ func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
 				label := option.Key + " " + option.Text
 				btn := ui.ButtonBase().Key("steward-decision-option-" + m.ID + "-" + option.Key).
 					Label(label).Disabled(isSubmitting).
-					Style(func() ui.Style {
+					Style(style.Dynamic(func() style.Attr {
 						off := isSubmitting()
 						fg := ThemePrimaryText()
 						if off {
 							fg = ThemeTertiaryText()
 						}
-						st := ui.Style{
-							Width: style.Fill, Padding: style.Pad(Space2, Space3), Radius: RadiusSM,
-							BorderWidth: Hairline, BorderColor: ThemeBorder(),
-							Background: ThemeSurface(), TextColor: fg,
-						}
+						st := style.Of(
+							style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusSM),
+							style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()),
+							style.Background(ThemeSurface()), style.TextColor(fg),
+						)
 						if !off {
-							st.Hover = &ui.Style{Background: ThemeHover()}
-							st.Pressed = &ui.Style{Background: ThemeHover()}
+							st = style.Of(st, style.Hover(style.Background(ThemeHover())))
+							st = style.Of(st, style.Pressed(style.Background(ThemeHover())))
 						}
-						return st.With(motionFeedback())
-					}).
+						return style.Of(st, motionFeedback())
+					})).
 					OnClick(func() {
 						s.answerStewardDecision(decision.ID, option.Key)
 					})
 				focusRing(btn)
 				btn.Children(func() {
-					ui.Row().Key("steward-decision-option-row-" + m.ID + "-" + option.Key).Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).Children(func() {
-						ui.Text(label).Style(func() ui.Style {
-							return ui.Style{FontSize: scaledFont(TypeBody), Grow: 1, MinWidth: style.Px(0)}
-						})
+					ui.Row().Key("steward-decision-option-row-"+m.ID+"-"+option.Key).Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).Children(func() {
+						ui.Text(label).Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(scaledFont(TypeBody)), style.Grow(1), style.MinWidth(0))
+						}))
 						ui.Dynamic(func() {
 							_, _, _, submitting, selected, _ := readState()
 							if submitting && option.Key == selected {
@@ -355,7 +360,7 @@ func renderStewardDecisionCard(s *chatState, m Message) ui.Element {
 					})
 				})
 			}
-			ui.Row().Key("steward-decision-actions-" + m.ID).Style(ui.Style{Gap: Space2}).Children(func() {
+			ui.Row().Key("steward-decision-actions-" + m.ID).Style(style.Gap(Space2)).Children(func() {
 				Button(ButtonProps{
 					Key:      "steward-decision-ignore-" + m.ID,
 					Text:     locale.T("tlStewardDecisionIgnore"),

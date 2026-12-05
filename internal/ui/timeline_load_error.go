@@ -18,8 +18,8 @@ func (s *chatState) withTimelineLoadError(items []timelineItem) []timelineItem {
 }
 
 func renderTimelineLoadError(s *chatState, item timelineItem) {
-	ui.Row().Key("timeline-load-error-" + item.threadID).Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
-		ui.Text(item.msg.Text).Key("timeline-load-error-text").Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+	ui.Row().Key("timeline-load-error-"+item.threadID).Style(style.Gap(Space3), style.Align(style.Center)).Children(func() {
+		ui.Text(item.msg.Text).Key("timeline-load-error-text").Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
 		Button(ButtonOpts{Key: "timeline-load-error-retry-" + item.threadID, Text: locale.T("commonRetry"), Label: locale.T("commonRetry"), Variant: ButtonGhost, OnClick: func() { s.selectThread(item.threadID) }})
 	})
 }

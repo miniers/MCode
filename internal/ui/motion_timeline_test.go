@@ -14,7 +14,7 @@ func TestMotionTimelineMessageEnter(t *testing.T) {
 	options := ui.TesterOptions{ReduceMotion: true}
 	view := func(animate bool) func() {
 		return func() {
-			row := ui.Box().Key("message").Style(ui.Style{Width: style.Px(40), Height: style.Px(20), Background: style.Color{R: 255, A: 255}}).Label("message")
+			row := ui.Box().Key("message").Style(style.Width(40), style.Height(20), style.Background(style.Color{R: 255, A: 255})).Label("message")
 			animateMessageEnter(row, "new", animate)
 		}
 	}
@@ -103,7 +103,7 @@ func TestMotionTimelineSkeletonDisappears(t *testing.T) {
 	s := newChatState(NewFakeClient())
 	s.timelineLoadingThread = "motion-skeleton"
 	tester := ui.NewTesterWith(func() {
-		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Key("host").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderTimelineSkeletonLayer(s, "motion-skeleton", false)
 		})
 	}, 300, 200, ui.TesterOptions{ReduceMotion: true})
@@ -126,11 +126,11 @@ func TestMotionTimelineSkeletonLoadError(t *testing.T) {
 	s.timelineLoadingThread = "motion-skeleton"
 	s.timelineLoadErrors = map[string]string{"motion-skeleton": "加载失败"}
 	view := func() {
-		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Key("host").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderTimelineSkeletonLayer(s, "motion-skeleton", false)
 		})
 	}
-	empty := func() { ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}) }
+	empty := func() { ui.Column().Key("host").Style(style.Width(style.Fill), style.Height(style.Fill)) }
 	options := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
 	tester := ui.NewTesterWith(view, 300, 200, options)
 	baseline := ui.NewTesterWith(empty, 300, 200, options)

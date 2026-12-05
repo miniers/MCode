@@ -270,7 +270,7 @@ func backupStateSnapshot() (working bool, operation, message string, messageErr 
 
 func renderBackupControl(st *SettingsState) {
 	st.bindUI(ui.Current())
-	ui.Row().Key("backup-controls").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
+	ui.Row().Key("backup-controls").Style(style.Align(style.Center), style.Gap(Space3)).Children(func() {
 		ui.Show(func() bool {
 			st.domainSignal(settingsDomainPage).Get()
 			_, _, msg, _, _, _, _ := backupStateSnapshot()
@@ -281,12 +281,12 @@ func renderBackupControl(st *SettingsState) {
 				_, _, msg, _, _, _, _ := backupStateSnapshot()
 				return msg
 			}
-			ui.Text(msgFn).Style(func() ui.Style {
+			ui.Text(msgFn).Style(style.Dynamic(func() style.Attr {
 				st.domainSignal(settingsDomainPage).Get()
 				_, _, msg, msgErr, _, _, _ := backupStateSnapshot()
 				isErr := msgErr || msg != locale.T("setExtBackupSaved")
-				return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: backupResultColor(isErr), MaxLines: 1, MinWidth: style.Px(0)}
-			}).Tooltip(msgFn)
+				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(backupResultColor(isErr)), style.MaxLines(1), style.MinWidth(0))
+			})).Tooltip(msgFn)
 		})
 		ui.Dynamic(func() {
 			st.domainSignal(settingsDomainPage).Get()
@@ -316,7 +316,7 @@ func renderBackupControl(st *SettingsState) {
 
 func renderRestoreControl(st *SettingsState) {
 	st.bindUI(ui.Current())
-	ui.Row().Key("restore-controls").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
+	ui.Row().Key("restore-controls").Style(style.Align(style.Center), style.Gap(Space3)).Children(func() {
 		ui.Show(func() bool {
 			st.domainSignal(settingsDomainPage).Get()
 			_, _, _, _, msg, _, _ := backupStateSnapshot()
@@ -326,9 +326,9 @@ func renderRestoreControl(st *SettingsState) {
 				st.domainSignal(settingsDomainPage).Get()
 				_, _, _, _, msg, _, _ := backupStateSnapshot()
 				return msg
-			}).Style(func() ui.Style {
-				return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()}
-			})
+			}).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+			}))
 		})
 		ui.Dynamic(func() {
 			st.domainSignal(settingsDomainPage).Get()
@@ -427,18 +427,18 @@ func renderBackupPasswordDialog(st *SettingsState) {
 	}
 
 	modalDragModal("backup-password", openSig, func() {
-		ui.Column().Key("backup-password-card").Style(func() ui.Style {
-			return ui.Style{Width: style.Px(400), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: 1, Radius: RadiusLG, Padding: style.Pad(Space5), Gap: Space4}
-		}).Children(func() {
-			modalDragHandle("backup-password", ui.Row().Key("backup-password-title").Style(ui.Style{Width: style.Fill}.With(modalDragHandleStyle)).Children(func() {
+		ui.Column().Key("backup-password-card").Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(400), style.Background(ThemeSurface()), style.BorderColor(ThemeBorder()), style.BorderWidth(1), style.Radius(RadiusLG), style.Padding(Space5), style.Gap(Space4))
+		})).Children(func() {
+			modalDragHandle("backup-password", ui.Row().Key("backup-password-title").Style(style.Width(style.Fill), modalDragHandleStyle).Children(func() {
 				ui.Text(func() string {
 					if modeSig.Get() == "restore" {
 						return locale.T("setExtBackupEnterPasswordTitle")
 					}
 					return locale.T("setExtBackupSetPasswordTitle")
-				}).Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()}
-				})
+				}).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+				}))
 			}))
 			TextField(TextFieldProps{
 				Key: "backup-password-input", Value: pwSig, Placeholder: locale.T("setExtPasswordPlaceholder"), Password: true, FillWidth: true, AutoFocus: true,
@@ -446,29 +446,29 @@ func renderBackupPasswordDialog(st *SettingsState) {
 				OnSubmit: func(string) { submit() },
 			})
 			ui.Show(func() bool { return modeSig.Get() == "backup" }, func() {
-				ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space4}).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Gap(Space4)).Children(func() {
 					TextField(TextFieldProps{
 						Key: "backup-password-repeat", Value: repSig, Placeholder: locale.T("setExtConfirmPasswordPlaceholder"), Password: true, FillWidth: true,
 						OnChange: func(v string) { backupPasswordDraft.repeat = v },
 						OnSubmit: func(string) { submit() },
 					})
 					ui.Show(func() bool { return repSig.Get() != "" && pwSig.Get() != repSig.Get() }, func() {
-						ui.Text(locale.T("setExtPasswordsDoNotMatch")).Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()}
-						})
+						ui.Text(locale.T("setExtPasswordsDoNotMatch")).Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
+						}))
 					})
 					includeHistoryLabel := locale.T("setExtBackupIncludeHistory")
-					ui.Row().Key("backup-history-row").Style(ui.Style{Width: style.Fill, Align: style.Center}).Children(func() {
-						ui.Text(includeHistoryLabel).Style(func() ui.Style {
-							return ui.Style{Grow: 1, TextColor: ThemePrimaryText()}
-						}).Tooltip(settingHint("backup-include-history"))
+					ui.Row().Key("backup-history-row").Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+						ui.Text(includeHistoryLabel).Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Grow(1), style.TextColor(ThemePrimaryText()))
+						})).Tooltip(settingHint("backup-include-history"))
 						Switch("backup-history", histSig, includeHistoryLabel, func(on bool) {
 							backupPasswordDraft.history = on
 						})
 					})
 				})
 			})
-			ui.Row().Key("backup-password-actions").Style(ui.Style{Width: style.Fill, Justify: style.End, Gap: Space3}).Children(func() {
+			ui.Row().Key("backup-password-actions").Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(Space3)).Children(func() {
 				Button(ButtonOpts{Key: "backup-password-cancel", Text: locale.T("commonCancel"), Variant: ButtonSecondary, OnClick: func() { openSig.Set(false) }})
 				Button(ButtonOpts{
 					Key:      "backup-password-confirm",

@@ -1,7 +1,6 @@
 package mcodeui
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -19,7 +18,7 @@ func TestSettingsSwarmDomainRefresh(t *testing.T) {
 			st.cfgMu.Lock()
 			pairCount := len(st.cfg.Orchestration.Pairs)
 			st.cfgMu.Unlock()
-			ui.Text(fmt.Sprintf("pairs:%d", pairCount))
+			ui.Textf("pairs:%d", pairCount)
 		})
 	}, 400, 300)
 	tt.Frame()

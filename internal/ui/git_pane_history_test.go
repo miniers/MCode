@@ -218,7 +218,7 @@ func TestGitHistoryOpenFilePassesPath(t *testing.T) {
 func TestGitHistoryHardResetRequiresConfirmation(t *testing.T) {
 	s, ps, h, client := gitHistoryTestState(t)
 	tt := ui.NewTester(func() {
-		ui.ButtonBase().Key("reset-test-row").Label("提交行").Style(ui.Style{Width: 300, Height: style.Px(RowHeight)}).ContextMenu(gitHistoryMenu(s, ps, h, client, git.LogCommit{SHA: "abcdef012345"})).Children(func() { ui.Text("提交行") })
+		ui.ButtonBase().Key("reset-test-row").Label("提交行").Style(style.Width(300), style.Height(RowHeight)).ContextMenu(gitHistoryMenu(s, ps, h, client, git.LogCommit{SHA: "abcdef012345"})).Children(func() { ui.Text("提交行") })
 		renderGitHistoryDialog(s, ps, h, client)
 	}, 600, 360)
 	if err := tt.RightClick("提交行"); err != nil {
@@ -279,7 +279,7 @@ func TestGitHistoryNarrowHidesTime(t *testing.T) {
 			h.graph = git.ComputeGraph(h.commits, 6)
 			h.mu.Unlock()
 			tt := ui.NewTester(func() {
-				ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderGitHistoryList(s, ps, h, client, width, "") })
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderGitHistoryList(s, ps, h, client, width, "") })
 			}, width, 240)
 			if got := hasText(tt, formatRelativeTime(at)); got != (width >= 400) {
 				t.Fatalf("宽度=%v，显示时间=%v", width, got)
@@ -421,7 +421,7 @@ func TestGitHistoryDetailAndDiffNavigation(t *testing.T) {
 func TestGitHistoryMenuExplainFillsDraft(t *testing.T) {
 	s, ps, h, client := gitHistoryTestState(t)
 	tt := ui.NewTester(func() {
-		ui.ButtonBase().Label("提交行").Style(ui.Style{Width: 300, Height: style.Px(RowHeight)}).ContextMenu(gitHistoryMenu(s, ps, h, client, git.LogCommit{SHA: "abcdef0", Subject: "示例提交"})).Children(func() { ui.Text("提交行") })
+		ui.ButtonBase().Label("提交行").Style(style.Width(300), style.Height(RowHeight)).ContextMenu(gitHistoryMenu(s, ps, h, client, git.LogCommit{SHA: "abcdef0", Subject: "示例提交"})).Children(func() { ui.Text("提交行") })
 	}, 600, 500)
 	if err := tt.RightClick("提交行"); err != nil {
 		t.Fatal(err)
@@ -594,7 +594,7 @@ func TestGitHistorySearchShortcutAndEscape(t *testing.T) {
 
 func TestGitHistoryDiffViewPreservesPatchCoordinates(t *testing.T) {
 	view := newGitHistoryDiffView(git.FileDiff{OldPath: "file.go", NewPath: "file.go", Hunks: []git.Hunk{{OldStart: 40, OldLines: 1, NewStart: 41, NewLines: 1, Header: "@@ -40 +41 @@ 函数", Lines: []git.Line{{Kind: '-', Text: "旧内容"}, {Kind: '+', Text: "新内容"}}}}})
-	tt := ui.NewTester(func() { editor.DiffView(view).Style(ui.Style{Width: style.Fill, Height: style.Fill}) }, 500, 300)
+	tt := ui.NewTester(func() { editor.DiffView(view).Style(style.Width(style.Fill), style.Height(style.Fill)) }, 500, 300)
 	tt.Frame()
 	if view.Editable || view.HunkActions || view.Old.String() != "旧内容" || view.New.String() != "新内容" {
 		t.Fatal("补丁内容或只读设置错误")

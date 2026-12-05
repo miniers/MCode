@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -23,9 +24,9 @@ func TestSortableNativeDrop(t *testing.T) {
 			var moves []string
 			tt := ui.NewTester(func() {
 				ui.Column().Children(func() {
-					source := ui.Row().Key("source").Label("拖拽源").Style(ui.Style{Width: 200, Height: 50})
+					source := ui.Row().Key("source").Label("拖拽源").Style(s.Width(200), s.Height(50))
 					SortableSource(source, tc.sourceScope, "a")
-					target := ui.Row().Key("target").Label("拖拽目标").Style(ui.Style{Width: 200, Height: 50})
+					target := ui.Row().Key("target").Label("拖拽目标").Style(s.Width(200), s.Height(50))
 					SortableTarget(target, tc.targetScope, tc.targetID, nil, func(id string) {
 						moves = append(moves, id)
 					})
@@ -72,9 +73,9 @@ func TestSortableQueueWindowScopes(t *testing.T) {
 			var crossScopeOver bool
 			tt := ui.NewTester(func() {
 				ui.Column().Children(func() {
-					source := ui.Row().Label("拖拽源").Style(ui.Style{Width: 200, Height: 50})
+					source := ui.Row().Label("拖拽源").Style(s.Width(200), s.Height(50))
 					SortableSource(source, tc.source, "a")
-					target := ui.Row().Label("队列容器").Style(ui.Style{Width: 200, Height: 50})
+					target := ui.Row().Label("队列容器").Style(s.Width(200), s.Height(50))
 					SortableTarget(target, tc.target, "", func(draggedID string, over bool) {
 						if over && tc.source != tc.target {
 							crossScopeOver = true

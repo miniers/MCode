@@ -4,6 +4,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -53,19 +54,19 @@ var textMeasureCacheStore = &textMeasureCache{
 	measure: make(map[measureTextCacheKey]measureTextCacheValue, 256),
 }
 
-func newShapeTextCacheKey(text string, st ui.Style, maxWidth float32) shapeTextCacheKey {
+func newShapeTextCacheKey(text string, st s.Attr, maxWidth float32) shapeTextCacheKey {
 	return shapeTextCacheKey{
 		text:       text,
 		maxWidth:   maxWidth,
-		family:     st.Font,
-		size:       st.FontSize,
-		weight:     int(st.FontWeight),
-		italic:     st.Italic,
-		lineHeight: st.LineHeight,
+		family:     s.Resolve(st).Font(),
+		size:       s.Resolve(st).FontSize(),
+		weight:     int(s.Resolve(st).FontWeight()),
+		italic:     s.Resolve(st).Italic(),
+		lineHeight: s.Resolve(st).LineHeight(),
 	}
 }
 
-func newMeasureTextCacheKey(maxWidth float32, themeFont string, themeFontSize float32, locale string, text string, st ui.Style) measureTextCacheKey {
+func newMeasureTextCacheKey(maxWidth float32, themeFont string, themeFontSize float32, locale string, text string, st s.Attr) measureTextCacheKey {
 	return measureTextCacheKey{
 		shape:         newShapeTextCacheKey(text, st, maxWidth),
 		themeFont:     themeFont,
@@ -87,8 +88,8 @@ func evictHalfMap[K comparable, V any](m map[K]V) {
 
 // newShapeTextCache 返回缓存 shape 结果的函数：避免悬停跑马灯与列表重绘时重复做文本整形。
 // shape 的返回类型 L（*text.Layout）在 mygo 的 internal 包里，只能靠类型推断拿到，所以缓存函数是包级变量而不是普通函数。
-func newShapeTextCache[L any](shape func(string, ui.Style, float32) L) func(string, ui.Style, float32) L {
-	return func(text string, st ui.Style, maxWidth float32) L {
+func newShapeTextCache[L any](shape func(string, s.Attr, float32) L) func(string, s.Attr, float32) L {
+	return func(text string, st s.Attr, maxWidth float32) L {
 		if len(text) > textMeasureCacheMaxTextLen {
 			textMeasureCacheStore.shapeMisses.Add(1)
 			return shape(text, st, maxWidth)
@@ -139,11 +140,11 @@ func cachedMeasureTextWith(c *ui.Context, maxWidth float32, span ui.Span) (float
 		return 0, 0
 	}
 	st := span.Style
-	if st.Font == "" {
-		st.Font = t.Font
+	if s.Resolve(st).Font() == "" {
+		st = s.Of(st, s.Font(t.Font))
 	}
-	if st.FontSize == 0 {
-		st.FontSize = t.FontSize
+	if s.Resolve(st).FontSize() == 0 {
+		st = s.Of(st, s.FontSize(t.FontSize))
 	}
 	if len(span.Text) > textMeasureCacheMaxTextLen {
 		textMeasureCacheStore.measureMisses.Add(1)

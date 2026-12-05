@@ -232,7 +232,7 @@ func TestAutomationRunHistoryDetailsAndFilters(t *testing.T) {
 			kanbanStateSignal(s).Get()
 			s.applyWorkspaceUpdates()
 		})
-		ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.Dynamic(func() {
 				kanbanStateSignal(s).Get()
 				automationMu.Lock()
@@ -298,7 +298,7 @@ func TestAutomationRunHistorySummaryAndUnread(t *testing.T) {
 			kanbanStateSignal(s).Get()
 			s.applyWorkspaceUpdates()
 		})
-		ui.ScrollView().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.Dynamic(func() {
 				kanbanStateSignal(s).Get()
 				automationMu.Lock()

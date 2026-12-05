@@ -63,15 +63,15 @@ func renderMCPNewThreadDefaultRow(st *SettingsState, uiSt *mcpPageUIState, srv a
 	renderMCPNewThreadDefaultRowIn(st, uiSt, st.agentConfWriteOptions().ProjectDir, srv, key)
 }
 
-func mcpSmallBtnStyle() ui.Style {
+func mcpSmallBtnStyle() style.Attr {
 	pressed := motionPressScale(true)
-	return ui.Style{
-		Radius:  RadiusSM,
-		Padding: style.Pad(Space1, Space3),
-		Cursor:  style.CursorPointer,
-		Hover:   &ui.Style{Background: ThemeHover()},
-		Pressed: &pressed,
-	}.With(motionPressScale(false))
+	return style.Of(
+		style.Radius(RadiusSM),
+		style.Padding(Space1, Space3),
+		style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(ThemeHover())),
+		style.Pressed(pressed), motionPressScale(false),
+	)
 }
 
 func renderMCPNewThreadDefaultRowIn(st *SettingsState, uiSt *mcpPageUIState, projectDir string, srv agentconf.MCPServer, key string) {
@@ -89,7 +89,7 @@ func renderMCPNewThreadDefaultRowIn(st *SettingsState, uiSt *mcpPageUIState, pro
 			uiSt.mu.Lock()
 			defer uiSt.mu.Unlock()
 			return uiSt.newThreadDisabledErr
-		}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Margin: style.Pad(0, Space5, Space3, Space5)})
+		}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Margin(0, Space5, Space3, Space5))
 	})
 
 	srvKey := key + "-0"
@@ -171,7 +171,7 @@ func renderMCPCustomForm(st *SettingsState, uiSt *mcpPageUIState) {
 					editingName := uiSt.editingServer
 					uiSt.mu.Unlock()
 					return locale.T("setExtMcpEditServer", "name", editingName)
-				}).Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText()})
+				}).Style(style.Padding(settingsRowPadY, settingsRowPadX), style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 				renderSettingsDivider("div-form-title")
 			})
 
@@ -182,7 +182,7 @@ func renderMCPCustomForm(st *SettingsState, uiSt *mcpPageUIState) {
 					err := uiSt.formError
 					uiSt.mu.Unlock()
 					return err
-				}).Style(ui.Style{Padding: style.Pad(Space2, settingsRowPadX), FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				}).Style(style.Padding(Space2, settingsRowPadX), style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				renderSettingsDivider("div-form-err")
 			})
 
@@ -257,7 +257,7 @@ func renderMCPCustomForm(st *SettingsState, uiSt *mcpPageUIState) {
 			ui.Show(isEditing, func() {
 				renderSettingsDivider("div-form-actions")
 				ui.Row().Key("row-form-actions").
-					Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Align: style.Center, Gap: Space4}).
+					Style(style.Padding(settingsRowPadY, settingsRowPadX), style.Align(style.Center), style.Gap(Space4)).
 					Children(func() {
 						uiSt.mu.Lock()
 						editingName := uiSt.editingServer
@@ -272,21 +272,21 @@ func renderMCPFormActions(st *SettingsState, uiSt *mcpPageUIState, editingName s
 	cancelLabel := locale.T("commonCancel")
 	cancelBtn := ui.ButtonBase().Key("btn-mcp-form-cancel").
 		Label(cancelLabel).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			cancelBg := ThemeSurfaceMain()
 			pressed := motionPressScale(true)
-			return ui.Style{
-				Height:      style.Px(ControlMD),
-				Padding:     style.Pad(0, Space4, 0, Space4),
-				Radius:      RadiusSM,
-				BorderWidth: Hairline,
-				BorderColor: ThemeBorder(),
-				Cursor:      style.CursorPointer,
-				Background:  cancelBg,
-				Hover:       &ui.Style{Background: buttonOverlay(cancelBg, ThemeOverlayHover())},
-				Pressed:     &ui.Style{Background: buttonOverlay(cancelBg, ThemeOverlayPressed()), Pose: pressed.Pose},
-			}.With(motionPressScale(false))
-		})
+			return style.Of(
+				style.Height(ControlMD),
+				style.Padding(0, Space4, 0, Space4),
+				style.Radius(RadiusSM),
+				style.BorderWidth(Hairline),
+				style.BorderColor(ThemeBorder()),
+				style.Cursor(style.CursorPointer),
+				style.Background(cancelBg),
+				style.Hover(style.Background(buttonOverlay(cancelBg, ThemeOverlayHover()))),
+				style.Pressed(style.Background(buttonOverlay(cancelBg, ThemeOverlayPressed())), pressed), motionPressScale(false),
+			)
+		}))
 	focusRing(cancelBtn)
 	cancelBtn.OnClick(func() {
 		uiSt.mu.Lock()
@@ -318,31 +318,31 @@ func renderMCPFormActions(st *SettingsState, uiSt *mcpPageUIState, editingName s
 	})
 	cancelBtn.Children(func() {
 		ui.Text(cancelLabel).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()})
+			Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
 	})
 
 	saveLabel := locale.T("commonSave")
 	saveBtn := ui.ButtonBase().Key("btn-mcp-form-save").
 		Label(saveLabel).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			pressed := motionPressScale(true)
-			return ui.Style{
-				Height:     style.Px(ControlMD),
-				Padding:    style.Pad(0, Space4, 0, Space4),
-				Radius:     RadiusSM,
-				Cursor:     style.CursorPointer,
-				Background: ThemeAccent(),
-				Hover:      &ui.Style{Background: ThemeAccentHover()},
-				Pressed:    &ui.Style{Background: ThemeAccentPressed(), Pose: pressed.Pose},
-			}.With(motionPressScale(false))
-		})
+			return style.Of(
+				style.Height(ControlMD),
+				style.Padding(0, Space4, 0, Space4),
+				style.Radius(RadiusSM),
+				style.Cursor(style.CursorPointer),
+				style.Background(ThemeAccent()),
+				style.Hover(style.Background(ThemeAccentHover())),
+				style.Pressed(style.Background(ThemeAccentPressed()), pressed), motionPressScale(false),
+			)
+		}))
 	focusRing(saveBtn)
 	saveBtn.OnClick(func() {
 		saveMCPCustomForm(st, uiSt)
 	})
 	saveBtn.Children(func() {
 		ui.Text(saveLabel).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeOnAccent()})
+			Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeOnAccent()))
 	})
 }
 
@@ -568,18 +568,18 @@ func renderMCPServerRowIn(
 		renderSettingsDivider(mcpKey + "-div-enabled")
 
 		advPolicyLabel := locale.T("setExtMcpAdvancedPolicy")
-		advToggleBtn := ui.ButtonBase().Key(mcpKey + "-adv-toggle").
+		advToggleBtn := ui.ButtonBase().Key(mcpKey+"-adv-toggle").
 			Label(advPolicyLabel).
 			Expanded(advSig.Get).
-			Style(ui.Style{
-				Width:     style.Fill,
-				Padding:   style.Pad(settingsRowPadY, settingsRowPadX),
-				MinHeight: style.Px(settingsRowMinHeight),
-				Gap:       Space4,
-				Align:     style.Center,
-				Cursor:    style.CursorPointer,
-				Hover:     &ui.Style{Background: ThemeHover()},
-			})
+			Style(
+				style.Width(style.Fill),
+				style.Padding(settingsRowPadY, settingsRowPadX),
+				style.MinHeight(settingsRowMinHeight),
+				style.Gap(Space4),
+				style.Align(style.Center),
+				style.Cursor(style.CursorPointer),
+				style.Hover(style.Background(ThemeHover())),
+			)
 		focusRing(advToggleBtn)
 		advToggleBtn.OnClick(func() {
 			next := !advSig.Get()
@@ -599,17 +599,17 @@ func renderMCPServerRowIn(
 		}, DurFast, EaseOut)
 		advToggleBtn.Children(func() {
 			ui.Text(advPolicyLabel).
-				Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 400, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+				Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
 			ui.Icon(IconChevronRight()).Key(mcpKey + "-adv-arrow").
-				Style(func() ui.Style {
-					return ui.Style{
-						Width:     style.Px(IconSM),
-						Height:    style.Px(IconSM),
-						TextColor: ThemeSecondaryText(),
-						NoShrink:  true,
-						Pose:      style.Pose{Rotate: arrowAngle.Get()},
-					}
-				})
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(
+						style.Width(IconSM),
+						style.Height(IconSM),
+						style.TextColor(ThemeSecondaryText()),
+						style.NoShrink(true),
+						style.Rotate(arrowAngle.Get()),
+					)
+				}))
 		})
 
 		motionUnfoldBody(mcpKey+"-adv-body", advSig.Get, func() {
@@ -662,7 +662,7 @@ func renderMCPServerRowIn(
 	}
 
 	ui.Column().Key(mcpKey).
-		Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space1}).
+		Style(style.Padding(settingsRowPadY, settingsRowPadX), style.Gap(Space1)).
 		Children(func() {
 			ui.Dynamic(func() {
 				st.domainSignal(settingsDomainMCP).Get()
@@ -722,8 +722,8 @@ func renderMCPServerRowIn(
 				}
 
 				// 徽标与操作行：作用域徽标 + 传输方式徽标 + 授权状态/按钮 + 工具展开 + 编辑
-				ui.Row().Key(mcpKey + "-header").
-					Style(ui.Style{Align: style.Center, Gap: Space3}).
+				ui.Row().Key(mcpKey+"-header").
+					Style(style.Align(style.Center), style.Gap(Space3)).
 					Children(func() {
 						scopeLabel := locale.T("setExtScopeGlobal")
 						if strings.EqualFold(curSrv.Scope, "project") {
@@ -766,8 +766,8 @@ func renderMCPServerRowIn(
 
 								if curClient != nil {
 									if busy {
-										btn := ui.ButtonBase().Key(mcpKey + "-btn-busy").
-											Style(ui.Style{Radius: RadiusSM, Padding: style.Pad(Space1, Space3)}.With(motionPressScale(false))).
+										btn := ui.ButtonBase().Key(mcpKey+"-btn-busy").
+											Style(style.Radius(RadiusSM), style.Padding(Space1, Space3), motionPressScale(false)).
 											Disabled(true)
 										btn.Children(func() {
 											busyLabel := locale.T("setExtAuthorizing")
@@ -775,7 +775,7 @@ func renderMCPServerRowIn(
 												busyLabel = locale.T("setExtWaitingAuth")
 											}
 											ui.Text(busyLabel).
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 										})
 
 										// 等待中随时可以放弃：否则用户只能干等最长五分钟。
@@ -789,7 +789,7 @@ func renderMCPServerRowIn(
 											})
 											cancelBtn.Children(func() {
 												ui.Text(locale.T("commonCancel")).
-													Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+													Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 											})
 										}
 									} else if !signedIn {
@@ -803,7 +803,7 @@ func renderMCPServerRowIn(
 										})
 										btn.Children(func() {
 											ui.Text(locale.T("setExtSignIn")).
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
 										})
 									} else {
 										reauthBtn := ui.ButtonBase().Key(mcpKey + "-btn-reauth").
@@ -816,7 +816,7 @@ func renderMCPServerRowIn(
 										})
 										reauthBtn.Children(func() {
 											ui.Text(locale.T("setExtReauthorize")).
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
 										})
 
 										signoutBtn := ui.ButtonBase().Key(mcpKey + "-btn-signout").
@@ -829,7 +829,7 @@ func renderMCPServerRowIn(
 										})
 										signoutBtn.Children(func() {
 											ui.Text(locale.T("setExtSignOut")).
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+												Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 										})
 									}
 								}
@@ -860,7 +860,7 @@ func renderMCPServerRowIn(
 								btnText = locale.T("setExtCollapseTools")
 							}
 							ui.Text(btnText).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 						})
 
 						// 编辑只适用于自定义服务。
@@ -923,7 +923,7 @@ func renderMCPServerRowIn(
 							})
 							editBtn.Children(func() {
 								ui.Text(locale.T("commonEdit")).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 							})
 						}
 					})
@@ -940,35 +940,35 @@ func renderMCPServerRowIn(
 				}
 				if detailLine != "" {
 					ui.Text(detailLine).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 				}
 
 				// 环境变量提示
 				if len(curSrv.EnvKeys) > 0 {
 					ui.Text(locale.T("setExtMcpEnvPrefix", "vars", strings.Join(curSrv.EnvKeys, ", "))).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 				}
 
 				// 仓库内配置未信任时提示用户：启用开关即代表确认信任该命令
 				if curSrv.Untrusted {
 					ui.Text(locale.T("setExtMcpUntrustedHint")).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 				}
 
 				// 配置文件路径
 				if curSrv.Source != "" {
 					ui.Text(curSrv.Source).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText().Alpha(0.8), MaxLines: 1})
+						Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText().Alpha(0.8)), style.MaxLines(1))
 				}
 
 				// 授权中把链接摆出来：用户要自己到浏览器里完成授权，只写「授权中…」等于干等。
 				// 设备流已在下面单独展示验证码，这里隐藏链接行避免重复。
 				if authLink != "" && !hasDevice {
-					ui.Row().Key(mcpKey + "-auth-link-row").
-						Style(ui.Style{Align: style.Center, Gap: Space3}).
+					ui.Row().Key(mcpKey+"-auth-link-row").
+						Style(style.Align(style.Center), style.Gap(Space3)).
 						Children(func() {
 							ui.Text(mcpAuthLinkDisplay(authLink)).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 
 							copiedLabel := locale.T("commonCopied")
 							label := mcpAuthURLCopyLabel(uiSt, serverID, locale.T("setExtCopyLink"), copiedLabel)
@@ -989,17 +989,17 @@ func renderMCPServerRowIn(
 				// 设备流把验证码直接摆在行内：用户要在别的设备上输入，只写「等待授权…」等于干等。
 				// 验证码用等宽字体；复制回执的缓存键加 #device，与链接复制互不影响。
 				if hasDevice {
-					ui.Row().Key(mcpKey + "-device-code-row").
-						Style(ui.Style{Align: style.Center, Gap: Space3}).
+					ui.Row().Key(mcpKey+"-device-code-row").
+						Style(style.Align(style.Center), style.Gap(Space3)).
 						Children(func() {
 							ui.Text(locale.T("setExtDeviceCode")).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 
 							ui.Text(userCode).
-								Style(ui.Style{FontSize: uiFont(TypeBody), Font: codeFontFamily(st.cfg.Appearance), TextColor: ThemePrimaryText(), MaxLines: 1})
+								Style(style.FontSize(uiFont(TypeBody)), style.Font(codeFontFamily(st.cfg.Appearance)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 
 							ui.Text(locale.T("setExtDeviceCodeEnterAt", "uri", verifyURI)).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 
 							copiedLabel := locale.T("commonCopied")
 							label := mcpAuthURLCopyLabel(uiSt, serverID+"#device", locale.T("setExtCopyCode"), copiedLabel)
@@ -1022,7 +1022,7 @@ func renderMCPServerRowIn(
 				if curAuthErr != nil {
 					if errStr, ok := curAuthErr[serverID]; ok && errStr != "" {
 						ui.Text(errStr).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 					}
 				}
 			})
@@ -1041,8 +1041,8 @@ func renderMCPServerToolsSectionIn(st *SettingsState, uiSt *mcpPageUIState, proj
 	serverKey := mcpProbeKey(projectDir, srvVal)
 
 	renderSettingsSection("sec-mcp-tools", "", func() {
-		ui.Column().Key(mcpKey + "-tools-panel").
-			Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space1}).
+		ui.Column().Key(mcpKey+"-tools-panel").
+			Style(style.Padding(settingsRowPadY, settingsRowPadX), style.Gap(Space1)).
 			Children(func() {
 				ui.Dynamic(func() {
 					st.domainSignal(settingsDomainMCP).Get()
@@ -1060,11 +1060,11 @@ func renderMCPServerToolsSectionIn(st *SettingsState, uiSt *mcpPageUIState, proj
 						autoApproveFlags := uiSt.autoApproveTools[srvVal.Name]
 						uiSt.mu.Unlock()
 
-						ui.Row().Key(mcpKey + "-tools-header-row").
-							Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).
+						ui.Row().Key(mcpKey+"-tools-header-row").
+							Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).
 							Children(func() {
 								ui.Text(locale.T("setExtMcpSupportedTools", "count", len(tools))).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()})
+									Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
 								ui.Spacer()
 
 								if srvVal.ReadOnly {
@@ -1072,12 +1072,12 @@ func renderMCPServerToolsSectionIn(st *SettingsState, uiSt *mcpPageUIState, proj
 								}
 								mcpToolColumn(mcpKey+"-col-disable", func() {
 									ui.Text(locale.T("setExtDisable")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}).
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText())).
 										Tooltip(settingHint("mcp-tool-disable"))
 								})
 								mcpToolColumn(mcpKey+"-col-approve", func() {
 									ui.Text(locale.T("setExtAutoApprove")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}).
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText())).
 										Tooltip(settingHint("mcp-tool-approve"))
 								})
 							})
@@ -1087,13 +1087,13 @@ func renderMCPServerToolsSectionIn(st *SettingsState, uiSt *mcpPageUIState, proj
 							toolDisabled := disabledFlags[t.Name]
 							toolAutoApprove := autoApproveFlags[t.Name]
 							ui.Row().Key(toolKey).
-								Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).
+								Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).
 								Children(func() {
-									ui.Text("• " + t.Name).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()})
+									ui.Text("• "+t.Name).
+										Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
 									if t.Description != "" {
-										ui.Text("- " + t.Description).
-											Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+										ui.Text("- "+t.Description).
+											Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 									}
 
 									ui.Spacer()
@@ -1124,7 +1124,7 @@ func renderMCPServerToolsSectionIn(st *SettingsState, uiSt *mcpPageUIState, proj
 						}
 					} else if toolsErr != "" {
 						ui.Text(locale.T("setExtMcpProbeFailed", "err", toolsErr)).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 						ui.Row().Key(mcpKey + "-tools-retry-row").
 							Children(func() {
 								reprobeLabel := locale.T("setExtMcpReprobe")
@@ -1139,15 +1139,15 @@ func renderMCPServerToolsSectionIn(st *SettingsState, uiSt *mcpPageUIState, proj
 								})
 								retryBtn.Children(func() {
 									ui.Text(reprobeLabel).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
 								})
 							})
 					} else if toolsProbed {
 						ui.Text(locale.T("setExtMcpNoTools")).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 					} else {
 						ui.Text(locale.T("setExtMcpVisibleAfterConnect")).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 					}
 				})
 			})
@@ -1159,7 +1159,7 @@ const mcpToolColWidth = float32(88)
 // mcpToolColumn 为工具列表的表头、批量行与各工具行提供固定宽度的居中列，保证开关与表头纵向对齐。
 func mcpToolColumn(key string, content func()) ui.Element {
 	return ui.Row().Key(key).
-		Style(ui.Style{Width: style.Px(mcpToolColWidth), NoShrink: true, Justify: style.Center, Align: style.Center}).
+		Style(style.Width(mcpToolColWidth), style.NoShrink(true), style.Justify(style.Center), style.Align(style.Center)).
 		Children(content)
 }
 

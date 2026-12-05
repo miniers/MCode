@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,12 +23,12 @@ func TestUIReview3FlashTimelineRowReduceMotion(t *testing.T) {
 
 	view := func() {
 		s.bindUIContext(ui.Current())
-		row := ui.Row().Key("timeline-row-" + item.id).Style(ui.Style{Width: 120, Height: 40})
+		row := ui.Row().Key("timeline-row-"+item.id).Style(style.Width(120), style.Height(40))
 		flashTimelineRow(s, item, row)
 	}
 	expectedView := func() {
-		ui.Row().Key("timeline-row-" + item.id).
-			Style(ui.Style{Width: 120, Height: 40, Background: ThemeAccent().Alpha(0.14), BorderWidth: 2, BorderColor: ThemeAccent().Alpha(0.5)})
+		ui.Row().Key("timeline-row-"+item.id).
+			Style(style.Width(120), style.Height(40), style.Background(ThemeAccent().Alpha(0.14)), style.BorderWidth(2), style.BorderColor(ThemeAccent().Alpha(0.5)))
 	}
 
 	tester := ui.NewTesterWith(view, 160, 80, options)

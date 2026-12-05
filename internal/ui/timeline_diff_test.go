@@ -67,7 +67,7 @@ func TestInlineToolDiffLineLimitAndBinary(t *testing.T) {
 		lines[i] = git.Line{Kind: '+', Text: fmt.Sprintf("LINE-%d", i)}
 	}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderInlineToolDiffFile(nil, "m1", 0, git.FileDiff{
 				NewPath: "large.go", Hunks: []git.Hunk{{Lines: lines}},
 			})
@@ -335,7 +335,7 @@ func TestInlineToolDiffParseOnce(t *testing.T) {
 	t.Cleanup(func() { toolDiffParse = orig })
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderInlineToolDiff(s, msg) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderInlineToolDiff(s, msg) })
 	}, 900, 700)
 
 	tt.Frame()
@@ -367,7 +367,7 @@ func TestInlineToolDiffReparsesWhenPatchChanges(t *testing.T) {
 	t.Cleanup(func() { toolDiffParse = orig })
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderInlineToolDiff(s, msg) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderInlineToolDiff(s, msg) })
 	}, 900, 700)
 	tt.Frame()
 	tt.Frame()
@@ -411,7 +411,7 @@ func TestInlineToolDiffPatchContext(t *testing.T) {
 	msg := inlineToolDiffMsg("fold-1", inlineToolDiffFoldPatch)
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderInlineToolDiff(s, msg) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderInlineToolDiff(s, msg) })
 	}, 900, 700)
 	tt.Frame()
 	if !hasText(tt, "CTX-A2") || !hasText(tt, "CTX-A9") || !hasText(tt, "在改动中打开") {

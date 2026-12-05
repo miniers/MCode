@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -320,7 +321,7 @@ func TestUIReview11TruncatedRowTooltip(t *testing.T) {
 	longName := "very_long_component_filename_that_must_truncate_in_narrow_sidebar.tsx"
 	entry := FileEntry{Name: longName, Path: "src/components/" + longName}
 	tester := ui.NewTester(func() {
-		ui.Box().Style(ui.Style{Width: 120}).Children(func() {
+		ui.Box().Style(style.Width(120)).Children(func() {
 			renderFileManagerRow(s, fileManagerRowProps{
 				key:   "trunc-row",
 				icon:  IconFile(),

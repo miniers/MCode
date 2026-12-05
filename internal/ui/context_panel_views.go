@@ -69,11 +69,11 @@ func renderContextModal(s *chatState) {
 	winSize := ui.Current().Size()
 	Sheet(SheetProps{Key: modalDragContextPanel, CardKey: "context-modal-card", Label: "context-modal-card", Open: openSig}, func() {
 		ui.Column().
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				sz := winSize.Get()
 				width, height := modalResizeSize(modalDragContextPanel, min(ContextPanelWidth, sz.Width-80), min(ContextPanelHeight, sz.Height-80), min(360, max(0, sz.Width-modalDragPanelInset)), min(240, max(0, sz.Height-modalDragPanelInset)), sz.Width, sz.Height)
-				return ui.Style{Width: style.Px(width), Height: style.Px(height), Overflow: style.Clip}
-			}).
+				return style.Of(style.Width(width), style.Height(height), style.Overflow(style.Clip))
+			})).
 			Children(func() {
 				// 与命令面板一致，弹窗打开时也在此处理 ⇧⌘K 关闭。
 				ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyK, func() {
@@ -91,7 +91,7 @@ func renderContextModal(s *chatState) {
 					}
 				})
 				ui.Row().Key("context-body").
-					Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0), Background: ThemeSurfaceMain()}).
+					Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Background(ThemeSurfaceMain())).
 					Children(func() {
 						renderContextNav(s)
 						renderContextDocView(s)
@@ -136,14 +136,14 @@ func (s *chatState) completeContextPanel() {
 }
 
 // contextBaseButtonStyle 返回弹窗内无背景按钮基座的基础样式，含按压缩放反馈。
-func contextBaseButtonStyle() ui.Style {
+func contextBaseButtonStyle() style.Attr {
 	pressed := motionPressScale(true)
-	return ui.Style{
-		Radius:  RadiusSM,
-		Gap:     Space2,
-		Align:   style.Center,
-		Pressed: &pressed,
-	}.With(motionPressScale(false))
+	return style.Of(
+		style.Radius(RadiusSM),
+		style.Gap(Space2),
+		style.Align(style.Center),
+		style.Pressed(pressed), motionPressScale(false),
+	)
 }
 
 // contextBaseButton 是弹窗内不带外观的按钮基座。
@@ -356,25 +356,23 @@ func renderContextHeader(s *chatState) {
 	})
 	// 标题行同时是弹窗的拖拽把手。
 	modalDragHandle(modalDragContextPanel, ui.Row().Key("context-modal-header").
-		Style(ui.Style{Height: style.Px(panelHeaderHeight), Width: style.Fill, Padding: style.Pad(
-			0, contextModalPadding), Gap: Space4, Align: style.Center, Borders: style.Pad(
-			0, 0, Hairline, 0), BorderColor: ThemeBorder()}).
+		Style(style.Height(panelHeaderHeight), style.Width(style.Fill), style.Padding(0, contextModalPadding), style.Gap(Space4), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).
 		Children(func() {
 			ui.Row().Key("context-header-icon").
-				Style(ui.Style{Width: style.Px(ControlLG), Height: style.Px(ControlLG), Radius: RadiusMD, Align: style.Center, Justify: style.Center, Background: ThemeAccent().Alpha(0.18)}).
+				Style(style.Width(ControlLG), style.Height(ControlLG), style.Radius(RadiusMD), style.Align(style.Center), style.Justify(style.Center), style.Background(ThemeAccent().Alpha(0.18))).
 				Children(func() {
-					ui.Icon(IconBookOpen()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeAccent()})
+					ui.Icon(IconBookOpen()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeAccent()))
 				})
 
 			ui.Column().Key("context-header-titles").
-				Style(ui.Style{Justify: style.Center}).
+				Style(style.Justify(style.Center)).
 				Children(func() {
 					ui.Text(func() string {
 						if globalMemo.Get() {
 							return locale.T("cmpCtxGlobalMemory")
 						}
 						return locale.T("cmpHeaderProjectDocs")
-					}).Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText()})
+					}).Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 				})
 
 			ui.Spacer()
@@ -400,7 +398,7 @@ func renderContextHeader(s *chatState) {
 					{Label: locale.T("cmpScopeGlobal")},
 				}, func(idx int) {
 					s.switchContextLayer(idx == 1)
-				}).Label(locale.T("cmpCtxTierLabel")).Style(ui.Style{NoShrink: true})
+				}).Label(locale.T("cmpCtxTierLabel")).Style(style.NoShrink(true))
 			})
 
 			Button(ButtonOpts{
@@ -442,18 +440,17 @@ func renderContextNav(s *chatState) {
 	})
 	ui.Column().Key("context-nav").
 		Label("context-nav").
-		Style(ui.Style{Width: style.Px(contextNavWidth), NoShrink: true, Height: style.Fill, Background: ThemeSidebarBg(), Borders: style.Pad(
-			0, Hairline, 0, 0), BorderColor: ThemeHairline()}).
+		Style(style.Width(contextNavWidth), style.NoShrink(true), style.Height(style.Fill), style.Background(ThemeSidebarBg()), style.BorderColor(ThemeHairline()), style.BorderWidth(0, Hairline, 0, 0)).
 		Children(func() {
 			ui.ScrollView().Key("context-nav-scroll").
 				Label("context-nav-scroll").
-				Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Padding: style.Pad(Space3, Space2)}).
+				Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space3, Space2)).
 				Children(func() {
 					ui.Column().Key("context-nav-groups").
-						Style(ui.Style{Width: style.Fill, Gap: Space4}).
+						Style(style.Width(style.Fill), style.Gap(Space4)).
 						Children(func() {
 							ui.Column().Key("context-nav-group-standard").
-								Style(ui.Style{Width: style.Fill, Gap: Space0}).
+								Style(style.Width(style.Fill), style.Gap(Space0)).
 								Children(func() {
 									ui.Dynamic(func() {
 										if contextPanelRenderHook != nil {
@@ -464,7 +461,7 @@ func renderContextNav(s *chatState) {
 									})
 								})
 							ui.Column().Key("context-nav-group-custom").
-								Style(ui.Style{Width: style.Fill, Gap: Space0}).
+								Style(style.Width(style.Fill), style.Gap(Space0)).
 								Children(func() {
 									ui.Dynamic(func() {
 										if contextPanelRenderHook != nil {
@@ -482,25 +479,24 @@ func renderContextNav(s *chatState) {
 				})
 
 			ui.Column().Key("context-nav-footer").
-				Style(ui.Style{Width: style.Fill, NoShrink: true, Padding: style.Pad(Space2), Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeHairline()}).
+				Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(Space2), style.BorderColor(ThemeHairline()), style.BorderWidth(Hairline, 0, 0, 0)).
 				Children(func() {
 					hovered := ui.NewSignal(false)
 					newBtn := contextBaseButton("context-nav-new-doc-btn", locale.T("cmpCtxNewCustomDoc")).
-						Style(func() ui.Style {
+						Style(style.Dynamic(func() style.Attr {
 							hasPath := !noPathMemo.Get()
-							st := contextBaseButtonStyle().With(ui.Style{
-								Width:   style.Fill,
-								Height:  style.Px(ControlLG),
-								Padding: style.Pad(0, Space2),
-							}).With(motionFeedback())
+							st := style.Of(contextBaseButtonStyle(),
+								style.Width(style.Fill),
+								style.Height(ControlLG),
+								style.Padding(0, Space2), motionFeedback())
 							if hasPath {
-								st.Cursor = style.CursorPointer
+								st = style.Of(st, style.Cursor(style.CursorPointer))
 								if hovered.Get() {
-									st.Background = ThemeOverlayHover()
+									st = style.Of(st, style.Background(ThemeOverlayHover()))
 								}
 							}
 							return st
-						}).
+						})).
 						Tooltip(locale.T("cmpCtxNewCustomDoc")).
 						Disabled(noPathMemo.Get).
 						OnHover(hovered.Set).
@@ -510,9 +506,9 @@ func renderContextNav(s *chatState) {
 							}
 						})
 					newBtn.Children(func() {
-						ui.Icon(IconPlus()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), NoShrink: true, TextColor: ThemeAccent()})
+						ui.Icon(IconPlus()).Style(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true), style.TextColor(ThemeAccent()))
 						ui.Text(locale.T("cmpCtxNewCustomDoc")).
-							Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: style.Weight(weightFor(500)), MaxLines: 1, TextColor: ThemeAccent()})
+							Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(style.Weight(weightFor(500))), style.MaxLines(1), style.TextColor(ThemeAccent()))
 					})
 				})
 		})
@@ -520,17 +516,17 @@ func renderContextNav(s *chatState) {
 
 func renderContextNavGroupBody(s *chatState, nav contextNavKey, key, title string, docs []projctx.DocInfo, emptyText string) {
 	ui.Column().
-		Style(ui.Style{Width: style.Fill, Gap: Space0}).
+		Style(style.Width(style.Fill), style.Gap(Space0)).
 		Children(func() {
-			ui.Row().Key("context-nav-head-" + key).
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space2, Space1, Space2), Align: style.Center}).
+			ui.Row().Key("context-nav-head-"+key).
+				Style(style.Width(style.Fill), style.Padding(0, Space2, Space1, Space2), style.Align(style.Center)).
 				Children(func() {
 					ui.Text(title).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(weightFor(600)), TextColor: ThemeTertiaryText()})
+						Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(weightFor(600))), style.TextColor(ThemeTertiaryText()))
 				})
 			if len(docs) == 0 {
 				ui.Text(emptyText).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), Padding: style.Pad(Space2)})
+					Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.Padding(Space2))
 				return
 			}
 			for _, doc := range docs {
@@ -552,23 +548,23 @@ func renderContextNavRow(s *chatState, nav contextNavKey, doc projctx.DocInfo) {
 
 	hovered := ui.NewSignal(false)
 	row := ui.Row().Key("context-nav-doc-" + doc.File).
-		Style(func() ui.Style {
-			st := ui.Style{
-				Width:     style.Fill,
-				MinHeight: style.Px(ControlLG),
-				Padding:   style.Pad(Space1, Space2),
-				Radius:    RadiusSM,
-				Gap:       Space2,
-				Align:     style.Center,
-				Cursor:    style.CursorPointer,
-			}.With(motionFeedback())
+		Style(style.Dynamic(func() style.Attr {
+			st := style.Of(
+				style.Width(style.Fill),
+				style.MinHeight(ControlLG),
+				style.Padding(Space1, Space2),
+				style.Radius(RadiusSM),
+				style.Gap(Space2),
+				style.Align(style.Center),
+				style.Cursor(style.CursorPointer), motionFeedback(),
+			)
 			if selected {
-				st.Background = ThemeOverlaySelected()
+				st = style.Of(st, style.Background(ThemeOverlaySelected()))
 			} else if hovered.Get() {
-				st.Background = ThemeOverlayHover()
+				st = style.Of(st, style.Background(ThemeOverlayHover()))
 			}
 			return st
-		}).Focusable().
+		})).Focusable().
 		OnHover(hovered.Set).
 		Tooltip(tooltip).
 		Label(doc.Title)
@@ -583,37 +579,37 @@ func renderContextNavRow(s *chatState, nav contextNavKey, doc projctx.DocInfo) {
 		if selected {
 			iconColor = ThemeAccent()
 		}
-		ui.Icon(mapContextIcon(doc.Icon)).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), NoShrink: true, TextColor: iconColor})
+		ui.Icon(mapContextIcon(doc.Icon)).Style(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true), style.TextColor(iconColor))
 
-		ui.Column().Key("context-nav-main-" + doc.File).
-			Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).
+		ui.Column().Key("context-nav-main-"+doc.File).
+			Style(style.Grow(1), style.MinWidth(0)).
 			Children(func() {
 				titleColor := ThemePrimaryText()
 				if !doc.Exists && !selected {
 					titleColor = ThemeSecondaryText()
 				}
-				titleStyle := ui.Style{FontSize: uiFont(TypeBody), MaxLines: 1, TextColor: titleColor}
+				titleStyle := style.Of(style.FontSize(uiFont(TypeBody)), style.MaxLines(1), style.TextColor(titleColor))
 				if selected {
-					titleStyle.FontWeight = style.Weight(weightFor(600))
+					titleStyle = style.Of(titleStyle, style.FontWeight(style.Weight(weightFor(600))))
 				}
 				ui.Text(doc.Title).Style(titleStyle)
 				ui.Text(doc.File).
-					Style(ui.Style{FontSize: uiFont(TypeMicro), MaxLines: 1, TextColor: ThemeTertiaryText()})
+					Style(style.FontSize(uiFont(TypeMicro)), style.MaxLines(1), style.TextColor(ThemeTertiaryText()))
 			})
 
 		switch {
 		case hasConflict:
-			ui.Box().Key("context-nav-conflict-" + doc.File).
-				Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: ThemeDanger(), NoShrink: true})
+			ui.Box().Key("context-nav-conflict-"+doc.File).
+				Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(ThemeDanger()), style.NoShrink(true))
 		case hasDraft:
-			ui.Box().Key("context-nav-dirty-" + doc.File).
-				Style(ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, Background: ThemeWarning(), NoShrink: true})
+			ui.Box().Key("context-nav-dirty-"+doc.File).
+				Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.Background(ThemeWarning()), style.NoShrink(true))
 		case !doc.Exists:
-			ui.Row().Key("context-nav-tpl-" + doc.File).
-				Style(ui.Style{Height: style.Px(Space5), Padding: style.Pad(0, Space1), Radius: RadiusPill, Background: ThemeOverlayHover(), Align: style.Center, Justify: style.Center, NoShrink: true}).
+			ui.Row().Key("context-nav-tpl-"+doc.File).
+				Style(style.Height(Space5), style.Padding(0, Space1), style.Radius(RadiusPill), style.Background(ThemeOverlayHover()), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).
 				Children(func() {
 					ui.Text(locale.T("cmpCtxTemplates")).
-						Style(ui.Style{FontSize: uiFont(TypeMicro), TextColor: ThemeTertiaryText()})
+						Style(style.FontSize(uiFont(TypeMicro)), style.TextColor(ThemeTertiaryText()))
 				})
 		}
 	})
@@ -652,7 +648,7 @@ func renderContextModeSwitch(s *chatState, editing bool) {
 			publishContextPanel(s)
 		}
 		s.invalidate()
-	}).Label(locale.T("cmpCtxEditOrPreview")).Style(ui.Style{NoShrink: true})
+	}).Label(locale.T("cmpCtxEditOrPreview")).Style(style.NoShrink(true))
 }
 
 // renderContextConflictBanner 渲染并发冲突横幅（danger 12% 背景）。
@@ -664,21 +660,21 @@ func renderContextConflictBanner(s *chatState, conflict bool, msg string) {
 		msg = locale.T("cmpCtxConflictMsg")
 	}
 	ui.Row().Key("context-conflict-banner").
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, contextModalPadding), Gap: Space4, Align: style.Center, Background: ThemeDanger().Alpha(0.12)}).
+		Style(style.Width(style.Fill), style.Padding(Space3, contextModalPadding), style.Gap(Space4), style.Align(style.Center), style.Background(ThemeDanger().Alpha(0.12))).
 		Children(func() {
-			ui.Icon(IconOctagonAlert()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), NoShrink: true, TextColor: ThemeDanger()})
-			ui.Text(msg).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: style.Px(0)})
+			ui.Icon(IconOctagonAlert()).Style(style.Width(IconSM), style.Height(IconSM), style.NoShrink(true), style.TextColor(ThemeDanger()))
+			ui.Text(msg).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MinWidth(0))
 			ui.Spacer()
 			Button(ButtonOpts{
 				Text:    locale.T("cmpCtxReloadFromDisk"),
 				OnClick: func() { s.reloadContextDoc() },
 				Variant: ButtonSecondary,
-			}).Key("context-conflict-reload-btn").Style(ui.Style{NoShrink: true})
+			}).Key("context-conflict-reload-btn").Style(style.NoShrink(true))
 			Button(ButtonOpts{
 				Text:    locale.T("cmpCtxOverwriteDisk"),
 				OnClick: func() { s.overwriteContextDoc() },
 				Variant: ButtonDanger,
-			}).Key("context-conflict-overwrite-btn").Style(ui.Style{NoShrink: true})
+			}).Key("context-conflict-overwrite-btn").Style(style.NoShrink(true))
 		})
 }
 
@@ -718,8 +714,8 @@ func renderContextDocView(s *chatState) {
 		}
 		selected := selectedMemo.Get()
 		if selected == "" {
-			ui.Column().Key("context-doc-empty").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill, Align: style.Center, Justify: style.Center}).Children(func() {
-				ui.Text(locale.T("cmpCtxSelectDoc")).Style(ui.Style{TextColor: ThemeSecondaryText()})
+			ui.Column().Key("context-doc-empty").Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Text(locale.T("cmpCtxSelectDoc")).Style(style.TextColor(ThemeSecondaryText()))
 			})
 			return
 		}
@@ -736,13 +732,13 @@ func renderContextDocView(s *chatState) {
 		}
 		filePath := filepath.Join(initSnap.path, filepath.FromSlash(doc.RelativePath()))
 
-		ui.Column().Key("context-doc-view-" + selected).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
+		ui.Column().Key("context-doc-view-"+selected).Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
 			renderContextDocDetails(s, doc, filePath)
 			ui.Show(hasHeadingsMemo, func() {
 				renderContextHeadingBar(s)
 			})
 
-			ui.Column().Key("context-doc-body").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Padding: style.Pad(contextModalPadding)}).Children(func() {
+			ui.Column().Key("context-doc-body").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(contextModalPadding)).Children(func() {
 				ui.Dynamic(func() {
 					if contextPanelRenderHook != nil {
 						contextPanelRenderHook()
@@ -771,12 +767,12 @@ func renderContextDocView(s *chatState) {
 						})
 						ta := ui.TextArea(draftSig)
 						ta.AutoFocus().
-							Key("context-editor-textarea-" + doc.File).
+							Key("context-editor-textarea-"+doc.File).
 							Label(locale.T("cmpCtxContentLabel")).
-							Style(ui.Style{
-								Grow: 1, Width: style.Fill, FontSize: uiFont(TypeFootnote), Font: "monospace", LineHeight: 1.4,
-								TextColor: ThemePrimaryText(), Background: style.Transparent, BorderColor: style.Transparent, Padding: style.Pad(0),
-							})
+							Style(
+								style.Grow(1), style.Width(style.Fill), style.FontSize(uiFont(TypeFootnote)), style.Font("monospace"), style.LineHeight(1.4),
+								style.TextColor(ThemePrimaryText()), style.Background(style.Transparent), style.BorderColor(style.Transparent), style.Padding(0),
+							)
 						ui.Effect(func() {
 							_ = jumpSeqMemo.Get()
 							if offset, ok := s.consumeContextEditorJump(draftSig.Peek()); ok {
@@ -786,7 +782,7 @@ func renderContextDocView(s *chatState) {
 						})
 					} else {
 						mdOpts, scrollState := contextPreviewMarkdownOpts(s, curFilePath, snap)
-						scroll := ui.ScrollView().Key("context-preview-scroll").Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill})
+						scroll := ui.ScrollView().Key("context-preview-scroll").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill))
 						if scrollState != nil {
 							scroll = scroll.TrackScroll(scrollState)
 						}
@@ -832,49 +828,48 @@ func renderContextHeadingBar(s *chatState) {
 	}, slices.Equal)
 	ui.Row().Key("context-heading-bar").
 		Label("context-heading-bar").
-		Style(ui.Style{Width: style.Fill, NoShrink: true, Background: ThemeSidebarBg(), Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeHairline()}).
+		Style(style.Width(style.Fill), style.NoShrink(true), style.Background(ThemeSidebarBg()), style.BorderColor(ThemeHairline()), style.BorderWidth(0, 0, Hairline, 0)).
 		Children(func() {
 			ui.Row().Key("context-heading-scroll").
-				Style(ui.Style{Width: style.Fill, Overflow: style.ScrollX, Padding: style.Pad(Space2, contextModalPadding)}).
+				Style(style.Width(style.Fill), style.Overflow(style.ScrollX), style.Padding(Space2, contextModalPadding)).
 				Children(func() {
 					ui.Row().Key("context-heading-row").
-						Style(ui.Style{Gap: Space1, Align: style.Center}).
+						Style(style.Gap(Space1), style.Align(style.Center)).
 						Children(func() {
 							ui.For(itemsMemo, func(item indexedHeading) int { return item.index }, func(item indexedHeading) {
 								idx := item.index
 								heading := item.heading
 								hovered := ui.NewSignal(false)
 								btn := contextBaseButton(fmt.Sprintf("context-heading-btn-%d", idx), heading.title).
-									Style(func() ui.Style {
+									Style(style.Dynamic(func() style.Attr {
 										active := jumpIdxMemo.Get() == idx
-										st := contextBaseButtonStyle().With(ui.Style{
-											Height:   style.Px(ControlXS),
-											Padding:  style.Pad(0, Space2),
-											Radius:   RadiusPill,
-											NoShrink: true,
-											Cursor:   style.CursorPointer,
-										}).With(motionFeedback())
+										st := style.Of(contextBaseButtonStyle(),
+											style.Height(ControlXS),
+											style.Padding(0, Space2),
+											style.Radius(RadiusPill),
+											style.NoShrink(true),
+											style.Cursor(style.CursorPointer), motionFeedback())
 										if active {
-											st.Background = ThemeAccentSubtle()
+											st = style.Of(st, style.Background(ThemeAccentSubtle()))
 										} else if hovered.Get() {
-											st.Background = ThemeOverlayHover()
+											st = style.Of(st, style.Background(ThemeOverlayHover()))
 										}
 										return st
-									}).
+									})).
 									OnHover(hovered.Set).
 									OnClick(func() { s.jumpToContextHeading(idx) })
 								btn.Children(func() {
-									ui.Text(heading.title).Style(func() ui.Style {
+									ui.Text(heading.title).Style(style.Dynamic(func() style.Attr {
 										active := jumpIdxMemo.Get() == idx
-										st := ui.Style{FontSize: uiFont(TypeCaption), MaxLines: 1, TextColor: ThemeSecondaryText()}
+										st := style.Of(style.FontSize(uiFont(TypeCaption)), style.MaxLines(1), style.TextColor(ThemeSecondaryText()))
 										if active {
-											st.TextColor = ThemeAccent()
-											st.FontWeight = style.Weight(weightFor(600))
+											st = style.Of(st, style.TextColor(ThemeAccent()))
+											st = style.Of(st, style.FontWeight(style.Weight(weightFor(600))))
 										} else if hovered.Get() {
-											st.TextColor = ThemePrimaryText()
+											st = style.Of(st, style.TextColor(ThemePrimaryText()))
 										}
 										return st
-									})
+									}))
 								})
 							})
 						})
@@ -948,16 +943,16 @@ func renderContextDocDetails(s *chatState, doc projctx.DocInfo, filePath string)
 		}
 	})
 	ui.Row().Key("context-doc-details").
-		Style(ui.Style{Height: style.Px(contextDocRowHeight), Width: style.Fill, Padding: style.Pad(0, contextModalPadding), Gap: Space3, Align: style.Center, Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder()}).
+		Style(style.Height(contextDocRowHeight), style.Width(style.Fill), style.Padding(0, contextModalPadding), style.Gap(Space3), style.Align(style.Center), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).
 		Children(func() {
 			ui.Row().Key("context-doc-details-title").
-				Style(ui.Style{Align: style.Center, Gap: Space2, Grow: 1, MinWidth: style.Px(0)}).
+				Style(style.Align(style.Center), style.Gap(Space2), style.Grow(1), style.MinWidth(0)).
 				Children(func() {
 					ui.Text(doc.File).
-						Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 700, Font: "monospace", MaxLines: 1, NoShrink: true, TextColor: ThemePrimaryText()})
-					ui.Text("•").Style(ui.Style{FontSize: uiFont(TypeFootnote), NoShrink: true, TextColor: ThemeSecondaryText()})
+						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(700), style.Font("monospace"), style.MaxLines(1), style.NoShrink(true), style.TextColor(ThemePrimaryText()))
+					ui.Text("•").Style(style.FontSize(uiFont(TypeFootnote)), style.NoShrink(true), style.TextColor(ThemeSecondaryText()))
 					ui.Text(doc.Subtitle).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1, MinWidth: style.Px(0), TextColor: ThemeSecondaryText()})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.MaxLines(1), style.MinWidth(0), style.TextColor(ThemeSecondaryText()))
 				})
 
 			ui.Show(showSavedMemo, func() {
@@ -1003,19 +998,18 @@ func renderContextDocDetails(s *chatState, doc projctx.DocInfo, filePath string)
 				return ThemeSecondaryText()
 			}
 			b := contextBaseButton("context-save-btn", locale.T("commonSave")).
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					st := saveBtnMemo.Get()
 					saveBg := ThemeHover()
 					if st.dirty || st.conflict {
 						saveBg = ThemeAccent()
 					}
-					return contextBaseButtonStyle().With(ui.Style{
-						Height:     style.Px(ControlSM),
-						Padding:    style.Pad(0, Space4),
-						NoShrink:   true,
-						Background: saveBg,
-					})
-				}).
+					return style.Of(contextBaseButtonStyle(),
+						style.Height(ControlSM),
+						style.Padding(0, Space4),
+						style.NoShrink(true),
+						style.Background(saveBg))
+				})).
 				Disabled(func() bool { return !canSave() }).
 				OnClick(func() {
 					cur := snapshotContextPanel(s)
@@ -1024,12 +1018,12 @@ func renderContextDocDetails(s *chatState, doc projctx.DocInfo, filePath string)
 					}
 				})
 			b.Children(func() {
-				ui.Icon(IconCheck()).Style(func() ui.Style {
-					return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: saveColor()}
-				})
-				ui.Text(locale.T("commonSave")).Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: saveColor()}
-				})
+				ui.Icon(IconCheck()).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(saveColor()))
+				}))
+				ui.Text(locale.T("commonSave")).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(saveColor()))
+				}))
 			})
 		})
 }
@@ -1111,15 +1105,15 @@ func renderContextCreateDialog(s *chatState) {
 			}
 		})
 		ui.Column().
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				sz := winSize.Get()
 				width, height := modalResizeSize(modalDragContextCreate, 360, contextCreateDialogHeight, 360, 160, sz.Width, sz.Height)
-				return ui.Style{Width: style.Px(width), Height: style.Px(height), Grow: 1, Padding: style.Pad(Space5), Gap: Space4}
-			}).
+				return style.Of(style.Width(width), style.Height(height), style.Grow(1), style.Padding(Space5), style.Gap(Space4))
+			})).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
-				modalDragHandle(modalDragContextCreate, ui.Row().Key("context-create-title-row").Style(ui.Style{Width: style.Fill}).Children(func() {
-					ui.Text(locale.T("cmpCtxNewCustomDoc")).Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
+				modalDragHandle(modalDragContextCreate, ui.Row().Key("context-create-title-row").Style(style.Width(style.Fill)).Children(func() {
+					ui.Text(locale.T("cmpCtxNewCustomDoc")).Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 				}))
 				TextField(TextFieldProps{
 					Key:         "context-new-name",
@@ -1143,7 +1137,7 @@ func renderContextCreateDialog(s *chatState) {
 				ui.Show(func() bool {
 					return errMemo.Get() != ""
 				}, func() {
-					ui.Text(errMemo.Get).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Width: style.Fill})
+					ui.Text(errMemo.Get).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Width(style.Fill))
 				})
 				FormActions("context-create-actions", func() {
 					Button(ButtonOpts{

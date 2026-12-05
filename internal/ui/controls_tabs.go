@@ -13,25 +13,25 @@ type TabButtonProps struct {
 }
 
 // tabButtonMotionStyle 是页签按钮的过渡：颜色用反馈时长，进出场沿用列表项的位移与淡入淡出。
-var tabButtonMotionStyle = ui.Style{
-	Transition: &ui.Transition{
+var tabButtonMotionStyle = s.Of(
+	ui.Animate(&ui.Transition{
 		Animation: ui.Animation{Duration: DurSnap, Ease: EaseSnap}, Colors: true, Opacity: true, Pose: true,
 		ExitDuration: DurSnap, ExitEase: EaseOut,
-	},
-	Enter: motionListItemStyle.Enter,
-	Exit:  motionListItemStyle.Exit,
-}
+	}),
+	s.Enter(motionListItemEnter),
+	s.Exit(motionListItemExit),
+)
 
 func TabButton(p TabButtonProps, body func()) ui.Element {
-	btn := ui.ButtonBase().Label(p.Label).Style(func() ui.Style {
-		st := ui.Style{Radius: RadiusSM, Padding: s.Pad(Space1, Space2), NoShrink: true}
+	btn := ui.ButtonBase().Label(p.Label).Style(motionStyle(tabButtonMotionStyle), s.Dynamic(func() s.Attr {
+		st := s.Of(s.Radius(RadiusSM), s.Padding(Space1, Space2), s.NoShrink(true))
 		if isOn(p.Active) {
-			st.Background = ThemeSelected()
+			st = s.Of(st, s.Background(ThemeSelected()))
 		} else {
-			st.Hover = &ui.Style{Background: ThemeHover()}
+			st = s.Of(st, s.Hover(s.Background(ThemeHover())))
 		}
-		return st.With(motionStyle(tabButtonMotionStyle))
-	})
+		return st
+	}))
 	if p.Key != nil {
 		btn.Key(p.Key)
 	}
@@ -43,9 +43,9 @@ func TabButton(p TabButtonProps, body func()) ui.Element {
 			body()
 			return
 		}
-		ui.Text(p.Label).Style(func() ui.Style {
-			return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1}
-		})
+		ui.Text(p.Label).Style(s.Dynamic(func() s.Attr {
+			return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemePrimaryText()), s.MaxLines(1))
+		}))
 	})
 	return btn
 }

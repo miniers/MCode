@@ -249,9 +249,9 @@ func (ch choiceControl) renderDisabled(st *SettingsState, s setting, disabled bo
 	}, func(v, _ string) {
 		selSig.Set(v)
 	})
-	ui.Select(selSig, labels).Key(s.ID + "-select").
+	ui.Select(selSig, labels).Key(s.ID+"-select").
 		Label(s.Title).
-		Style(ui.Style{Width: style.Px(160), MinWidth: style.Px(96), MaxWidth: style.Px(160), Height: style.Px(RowHeight)}).
+		Style(style.Width(160), style.MinWidth(96), style.MaxWidth(160), style.Height(RowHeight)).
 		Disabled(disabled)
 	mounted := false
 	ui.Watch(selSig.Get, func(sel, _ string) {
@@ -281,7 +281,7 @@ func (ch choiceControl) reset(cfg *config.Config) { ch.b.reset(cfg) }
 // ---------------------------------------------------------------------------
 
 func settingsSlider(key string, value *ui.Signal[float64], min, max float64, label string, onChange func(float64)) ui.Element {
-	el := ui.StepSlider(value, min, max, 1).Key(key).Style(ui.Style{Width: style.Px(settingsPreviewTileW * 2)}).Label(label)
+	el := ui.StepSlider(value, min, max, 1).Key(key).Style(style.Width(settingsPreviewTileW * 2)).Label(label)
 	if onChange != nil {
 		mounted := false
 		ui.Watch(value.Get, func(v, _ float64) {
@@ -340,8 +340,8 @@ func (n numberControl) renderDisabled(st *SettingsState, s setting, disabled boo
 	}, func(v, _ string) {
 		errSig.Set(v)
 	})
-	ui.Column().Key(s.ID + "-wrap").Style(ui.Style{Align: style.End, Gap: Space1}).Children(func() {
-		ui.Row().Key(s.ID + "-value").Style(ui.Style{Align: style.Center, Gap: Space2}).Children(func() {
+	ui.Column().Key(s.ID+"-wrap").Style(style.Align(style.End), style.Gap(Space1)).Children(func() {
+		ui.Row().Key(s.ID+"-value").Style(style.Align(style.Center), style.Gap(Space2)).Children(func() {
 			TextField(TextFieldProps{
 				Key:         s.ID + "-input",
 				Value:       txtSig,
@@ -377,11 +377,11 @@ func (n numberControl) renderDisabled(st *SettingsState, s setting, disabled boo
 				},
 			})
 			if n.unit != "" {
-				ui.Text(n.unit).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+				ui.Text(n.unit).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
 			}
 		})
 		ui.Show(func() bool { return errSig.Get() != "" }, func() {
-			ui.Text(errSig).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
+			ui.Text(errSig).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
 		})
 	})
 }
@@ -672,9 +672,9 @@ func (ch choiceFuncControl) renderDisabled(st *SettingsState, s setting, disable
 		_, busy := ch.get(st)
 		return disabled || busy || (ch.disabled != nil && ch.disabled(st))
 	}
-	ui.Select(selSig, ch.options).Key(s.ID + "-select").
+	ui.Select(selSig, ch.options).Key(s.ID+"-select").
 		Label(s.Title).
-		Style(ui.Style{Width: style.Px(160), MinWidth: style.Px(96), MaxWidth: style.Px(160), Height: style.Px(RowHeight)}).
+		Style(style.Width(160), style.MinWidth(96), style.MaxWidth(160), style.Height(RowHeight)).
 		Disabled(isOff)
 	mounted := false
 	ui.Watch(selSig.Get, func(sel, _ string) {
@@ -812,16 +812,16 @@ func link(value func(st *SettingsState) string, sheet string) linkControl {
 }
 
 func (l linkControl) render(st *SettingsState, s setting) {
-	ui.Row().Key(s.ID + "-link-body").Style(ui.Style{Align: style.Center, Gap: Space1}).Children(func() {
-		ui.Text(func() string { st.domainSignal(settingsDomainCfg).Get(); return l.value(st) }).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
-		ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+	ui.Row().Key(s.ID+"-link-body").Style(style.Align(style.Center), style.Gap(Space1)).Children(func() {
+		ui.Text(func() string { st.domainSignal(settingsDomainCfg).Get(); return l.value(st) }).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+		ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 	})
 }
 
 func (l linkControl) renderValue(s setting, val func() string) {
-	ui.Row().Key(s.ID + "-link-body").Style(ui.Style{Align: style.Center, Gap: Space1}).Children(func() {
-		ui.Text(val).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
-		ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+	ui.Row().Key(s.ID+"-link-body").Style(style.Align(style.Center), style.Gap(Space1)).Children(func() {
+		ui.Text(val).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+		ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 	})
 }
 
@@ -846,7 +846,7 @@ func list(prefix string, rows func(st *SettingsState) []settingListRow) listCont
 }
 
 func (l listControl) render(st *SettingsState, s setting) {
-	ui.Column().Key(s.ID + "-list").Style(ui.Style{Gap: Space0}).Children(func() {
+	ui.Column().Key(s.ID + "-list").Style(style.Gap(Space0)).Children(func() {
 		ui.Dynamic(func() {
 			st.domainSignal(settingsDomainCfg).Get()
 			for _, r := range l.rows(st) {
@@ -879,7 +879,7 @@ func (cc customControl) render(st *SettingsState, s setting) {
 		// 没有行标题时内容占满整行，不留一列空白去挤压右侧内容。
 		row := ui.Column().Key(s.ID)
 		if !cc.fullWidth {
-			row.Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)})
+			row.Style(style.Padding(settingsRowPadY, settingsRowPadX))
 		}
 		applySettingsRowFocus(row, s.ID).Children(func() {
 			cc.renderFn(st)

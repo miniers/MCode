@@ -234,7 +234,7 @@ func TestKanbanQuickAddUsesSelectedScope(t *testing.T) {
 	s.setKanbanScope("p2", false)
 	defer stopKanbanWatch(s)
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderTodoQuickAdd(s, ks) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderTodoQuickAdd(s, ks) })
 	}, 840, 520)
 	tt.Frame()
 	if err := tt.Click("kanban-quick-add-toggle"); err != nil {
@@ -257,7 +257,7 @@ func TestKanbanQuickAddAllProjectsRequiresSelection(t *testing.T) {
 	s.setKanbanScope("", true)
 	defer stopKanbanWatch(s)
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderTodoQuickAdd(s, ks) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderTodoQuickAdd(s, ks) })
 		renderKanbanNewTaskSheet(s)
 	}, 840, 520)
 	tt.Frame()

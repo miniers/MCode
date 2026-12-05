@@ -123,7 +123,7 @@ func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title 
 			return locale.T("setCoreThemeColorSystemValue")
 		}
 		return formatThemeColor(cur)
-	}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+	}).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 	// 颜色地址必须跨帧保留，供拾色面板持续写入；开关地址同样取自参数求值，
 	// 不经过随后就地改写过的局部变量，面板才能跨帧保持打开。
 	valueKey := id + "/" + key
@@ -157,17 +157,17 @@ func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title 
 		return sys
 	}
 	// 按钮与色块都取 Space6 并量在色块自身：行高由 SettingRowKeyedTall 的右侧控件决定，按钮始终落在行内。
-	trigger := ui.ButtonBase().Key("theme-color-" + id + "-" + key).
+	trigger := ui.ButtonBase().Key("theme-color-"+id+"-"+key).
 		Label(locale.T("setCoreEditLabel", "title", title)).
 		Disabled(isFollows).
-		Style(ui.Style{
-			Width:   s.Px(Space6),
-			Height:  s.Px(Space6),
-			Radius:  RadiusXS,
-			Cursor:  s.CursorPointer,
-			Hover:   &ui.Style{Background: ThemeHover()},
-			Pressed: &ui.Style{Pose: s.Pose{Scale: buttonPressScale}},
-		}.With(motionPressScale(false))).
+		Style(
+			s.Width(Space6),
+			s.Height(Space6),
+			s.Radius(RadiusXS),
+			s.Cursor(s.CursorPointer),
+			s.Hover(s.Background(ThemeHover())),
+			s.Pressed(s.Scale(buttonPressScale)), motionPressScale(false),
+		).
 		OnClick(func() {
 			if isFollows() {
 				return
@@ -177,12 +177,12 @@ func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title 
 		})
 	focusRing(trigger)
 	trigger.Children(func() {
-		ui.Box().Key("theme-color-swatch-" + key).Style(func() ui.Style {
+		ui.Box().Key("theme-color-swatch-" + key).Style(s.Dynamic(func() s.Attr {
 			st.domainSignal(settingsDomainPage).Get()
 			st.domainSignal(settingsDomainCfg).Get()
 			cur, _, _ := currentColor()
-			return ui.Style{Width: s.Px(Space6), Height: s.Px(Space6), Radius: RadiusXS, Background: cur, BorderWidth: Hairline, BorderColor: ThemeBorder()}
-		})
+			return s.Of(s.Width(Space6), s.Height(Space6), s.Radius(RadiusXS), s.Background(cur), s.BorderWidth(Hairline), s.BorderColor(ThemeBorder()))
+		}))
 	})
 	PopoverCard(trigger, PopoverProps{Key: "theme-color-picker-" + id + "/" + key, Open: openSig}, func() {
 		mountedColor := false

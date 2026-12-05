@@ -207,7 +207,7 @@ func TestFileManagerCodeRevealBounded(t *testing.T) {
 	before := s.invalidateGen.Load()
 	tt := ui.NewTester(func() {
 		s.bindUIContext(ui.Current())
-		ui.Box().Style(ui.Style{Width: 400, Height: style.Px(0)}).Children(func() {
+		ui.Box().Style(style.Width(400), style.Height(0)).Children(func() {
 			ui.Dynamic(func() {
 				curTab := tab
 				curTab.revealSeq = seqSig.Get()

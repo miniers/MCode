@@ -10,6 +10,8 @@ import (
 	"mcode/internal/locale"
 )
 
+const sidebarChatsPinIconSize float32 = 12
+
 // chatsClient 是「对话」内置项目的可选客户端能力，只返回内置对话项目 ID。
 type chatsClient interface {
 	ChatsProjectID() string
@@ -222,17 +224,17 @@ func renderSidebarChatsSectionTree(s *chatState, frameMemo *ui.Memo[*sidebarFram
 
 		// 一级标题行：气泡图标 + 「临时会话」（与项目标题行同字号字重），右侧是会话计数与常驻「+」图标按钮。
 		headerRow := ui.Row().Key("chats-section-header").
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				hm := headerMemo.Get()
-				return ui.Style{
-					Height:  style.Px(hm.rowHeight),
-					Padding: style.Pad(0, hm.padX),
-					Margin:  style.Pad(1, ListInset, 1, ListInset),
-					Radius:  RowCornerRadius,
-					Align:   style.Center,
-					Hover:   &ui.Style{Background: ThemeOverlayHover()},
-				}
-			})
+				return style.Of(
+					style.Height(hm.rowHeight),
+					style.Padding(0, hm.padX),
+					style.Margin(1, ListInset, 1, ListInset),
+					style.Radius(RowCornerRadius),
+					style.Align(style.Center),
+					style.Hover(style.Background(ThemeOverlayHover())),
+				)
+			}))
 
 		headerRow.ContextMenu(func(menu *ui.Menu) {
 			menu.Item(locale.T("sideChatsNewChat")).OnClick(func() {
@@ -245,7 +247,7 @@ func renderSidebarChatsSectionTree(s *chatState, frameMemo *ui.Memo[*sidebarFram
 
 		headerRow.Children(func() {
 			titleArea := ui.Row().Key("chats-section-toggle").
-				Style(ui.Style{Align: style.Center, Grow: 1, Gap: Space3, Radius: RadiusXS}).
+				Style(style.Align(style.Center), style.Grow(1), style.Gap(Space3), style.Radius(RadiusXS)).
 				Label(func() string {
 					if headerMemo.Get().isCollapsed {
 						return locale.T("sideChatsExpand")
@@ -271,20 +273,22 @@ func renderSidebarChatsSectionTree(s *chatState, frameMemo *ui.Memo[*sidebarFram
 
 			titleArea.Children(func() {
 				ui.Icon(IconMessageCircle()).
-					Style(func() ui.Style { return ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText()} })
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.Width(sidebarChatsPinIconSize), style.Height(sidebarChatsPinIconSize), style.TextColor(ThemeSecondaryText()))
+					}))
 
 				ui.Text(locale.T("sideChatsTitle")).
-					Style(func() ui.Style {
-						return ui.Style{FontSize: sidebarFont(FontSizeThreadTitle), FontWeight: 500, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+					}))
 			})
 
 			ui.Show(hasCountMemo, func() {
 				ui.Text(func() string {
 					return "(" + strconv.Itoa(headerMemo.Get().totalCount) + ")"
-				}).Style(func() ui.Style {
-					return ui.Style{FontSize: sidebarFont(TypeCaption), TextColor: ThemeTertiaryText(), Margin: style.Pad(0, Space1, 0, 0)}
-				})
+				}).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(sidebarFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.Margin(0, Space1, 0, 0))
+				}))
 			})
 
 			IconButton(IconButtonProps{
@@ -449,9 +453,9 @@ func renderSidebarChatsSectionTree(s *chatState, frameMemo *ui.Memo[*sidebarFram
 					ui.Show(hasEarlierActiveMemo, func() {
 						ui.For(earlierActiveVisibleIDsMemo, func(tid string) string { return tid }, func(tid string) {
 							cd0 := frameMemo.Peek().chatsData
-							colStyle := ui.Style{Width: style.Fill}
+							colStyle := style.Width(style.Fill)
 							if cd0.pageEnter {
-								colStyle = colStyle.With(motionCollapse())
+								colStyle = style.Of(colStyle, motionCollapse())
 							}
 							ui.Column().Key("thread-enter-" + tid).
 								Style(colStyle).
@@ -501,13 +505,13 @@ func renderSidebarChatsSectionTree(s *chatState, frameMemo *ui.Memo[*sidebarFram
 		})
 
 		ui.Box().Key("chats-section-divider").
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				dividerPadY := Space2
 				if headerMemo.Get().compact {
 					dividerPadY = Space1
 				}
-				return ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeHairline(), Margin: style.Pad(dividerPadY, ListInset, dividerPadY, ListInset)}
-			})
+				return style.Of(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeHairline()), style.Margin(dividerPadY, ListInset, dividerPadY, ListInset))
+			}))
 	})
 }
 
@@ -559,7 +563,7 @@ func renderSidebarFilterControl(s *chatState) {
 	})
 	appPopover(trigger, filterOpen, nil, func() {
 		popoverCard(ui.Column().Key("chats-filter-menu")).
-			Style(ui.Style{Padding: style.Pad(Space1), Gap: Space0, MinWidth: 210}).
+			Style(style.Padding(Space1), style.Gap(Space0), style.MinWidth(210)).
 			FocusGroup(ui.Vertical).
 			Children(func() {
 				s.mu.Lock()

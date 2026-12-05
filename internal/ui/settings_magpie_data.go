@@ -177,12 +177,12 @@ func magpieOpenGatewayDraft(st *SettingsState, gatewayID string) bool {
 
 func renderMagpieGatewayListRow(st *SettingsState, gw CustomEndpoint, onOpen func()) {
 	row := ui.ButtonBase().Key("row-magpie-gateway-" + gw.ID).Label(locale.T("setExtOpenItem", "name", gw.Name)).
-		Style(func() ui.Style {
-			return ui.Style{
-				Width: s.Fill, Padding: s.Pad(settingsRowPadY, settingsRowPadX), MinHeight: s.Px(settingsRowMinHeight),
-				Hover: &ui.Style{Background: ThemeHover()},
-			}
-		})
+		Style(s.Dynamic(func() s.Attr {
+			return s.Of(
+				s.Width(s.Fill), s.Padding(settingsRowPadY, settingsRowPadX), s.MinHeight(settingsRowMinHeight),
+				s.Hover(s.Background(ThemeHover())),
+			)
+		}))
 	if onOpen != nil {
 		row.OnClick(onOpen)
 	}
@@ -195,24 +195,24 @@ func renderMagpieGatewayListRow(st *SettingsState, gw CustomEndpoint, onOpen fun
 			if status.Kind == magpieGatewayStatusDanger {
 				pill.Text = locale.T("setExtConnectFailed")
 			}
-			ui.Column().Key("content-magpie-gateway-" + gw.ID).Style(ui.Style{Width: s.Fill, Gap: Space1}).Children(func() {
-				ui.Row().Key("head-magpie-gateway-" + gw.ID).Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space4}).Children(func() {
-					ui.Column().Key("name-magpie-gateway-" + gw.ID).Style(ui.Style{Grow: 1}).Children(func() {
-						ui.Text(gw.Name).Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1}
-						})
+			ui.Column().Key("content-magpie-gateway-"+gw.ID).Style(s.Width(s.Fill), s.Gap(Space1)).Children(func() {
+				ui.Row().Key("head-magpie-gateway-"+gw.ID).Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space4)).Children(func() {
+					ui.Column().Key("name-magpie-gateway-" + gw.ID).Style(s.Grow(1)).Children(func() {
+						ui.Text(gw.Name).Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()), s.MaxLines(1))
+						}))
 					})
-					ui.Row().Key("actions-magpie-gateway-" + gw.ID).Style(ui.Style{NoShrink: true, Align: s.Center, Gap: Space4}).Children(func() {
+					ui.Row().Key("actions-magpie-gateway-"+gw.ID).Style(s.NoShrink(true), s.Align(s.Center), s.Gap(Space4)).Children(func() {
 						renderMagpieHubStatusPill("pill-magpie-gateway-"+gw.ID, pill)
-						ui.Icon(IconChevronRight()).Key("chevron-magpie-gateway-" + gw.ID).Style(func() ui.Style {
-							return ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemeSecondaryText()}
-						})
+						ui.Icon(IconChevronRight()).Key("chevron-magpie-gateway-" + gw.ID).Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeSecondaryText()))
+						}))
 					})
 				})
 				if status.Kind == magpieGatewayStatusDanger {
-					ui.Text(status.Text).Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()}
-					})
+					ui.Text(status.Text).Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()))
+					}))
 				}
 			})
 		})
@@ -278,7 +278,7 @@ func renderMagpieGatewaySheetBody(st *SettingsState, gatewayID string) {
 			})
 			renderSettingsDivider("div-magpie-gateway-operations")
 			renderSettingRow("row-magpie-gateway-operations", locale.T("setExtManage"), func() {
-				ui.Row().Key("magpie-sheet-operations").Style(ui.Style{Gap: settingsCompactPadX}).Children(func() {
+				ui.Row().Key("magpie-sheet-operations").Style(s.Gap(settingsCompactPadX)).Children(func() {
 					refreshLabel := locale.T("setExtRefresh")
 					isBusy := func() bool {
 						st.domainSignal(settingsDomainProviders).Get()

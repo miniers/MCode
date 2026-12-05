@@ -474,7 +474,7 @@ func TestOpenArtifactThemeSyncDeduplicatesAndUpdates(t *testing.T) {
 	t.Cleanup(resetOpenArtifactThemeSyncForTest)
 	prevDark := themeDark.Load()
 	t.Cleanup(func() {
-		setActiveTheme(config.AppearanceConfig{})
+		resetThemeGlobals()
 		themeDark.Store(prevDark)
 	})
 

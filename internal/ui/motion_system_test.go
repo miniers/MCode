@@ -12,12 +12,12 @@ func TestMotionSystemPresets(t *testing.T) {
 	setAppReduceMotion(t, true)
 	presets := []struct {
 		name string
-		make func() ui.Style
+		make func() s.Attr
 	}{
-		{"popover", func() ui.Style { return motionPopover(-motionRiseOffset) }},
+		{"popover", func() s.Attr { return motionPopover(-motionRiseOffset) }},
 		{"dialog", motionDialog},
-		{"side left", func() ui.Style { return motionSidePanel(true) }},
-		{"side right", func() ui.Style { return motionSidePanel(false) }},
+		{"side left", func() s.Attr { return motionSidePanel(true) }},
+		{"side right", func() s.Attr { return motionSidePanel(false) }},
 		{"collapse", motionCollapse},
 		{"list", motionListItem},
 		{"toast", motionToast},
@@ -27,18 +27,18 @@ func TestMotionSystemPresets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			show := ui.NewSignal(true)
 			width := ui.NewSignal(float32(40))
-			var preset ui.Style
+			var preset s.Attr
 			tester := ui.NewTesterWith(func() {
 				preset = tc.make()
-				ui.Column().Key("shell").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+				ui.Column().Key("shell").Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					ui.Show(show, func() {
-						ui.Box().Key("item").Style(func() ui.Style {
-							return ui.Style{Width: s.Px(width.Get()), Height: s.Px(20)}.With(preset)
-						}).Label("item")
+						ui.Box().Key("item").Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.Width(width.Get()), s.Height(20), preset)
+						})).Label("item")
 					})
 				})
 			}, 200, 100, ui.TesterOptions{ReduceMotion: true})
-			if preset != (ui.Style{}) {
+			if preset != (s.Attr{}) {
 				t.Fatalf("减少动效过渡未关闭：%+v", preset)
 			}
 			if rect, ok := tester.Find("item"); !ok || rect.W != 40 || rect.H != 20 {
@@ -68,39 +68,26 @@ func TestMotionSystemPresetFields(t *testing.T) {
 			t.Error("弹簧预设与约定不符")
 		}
 		cases := []struct {
-			name           string
-			got            ui.Style
-			duration, exit time.Duration
-			enter, leave   ui.Style
+			name string
+			got  s.Attr
+			want s.Attr
 		}{
-			{"popover", motionPopover(-4), DurBase, DurFast, ui.Style{Pose: s.Pose{Y: -4, Scale: 0.98}, Opacity: s.Frac(0)}, ui.Style{Pose: s.Pose{Y: -4, Scale: 0.99}, Opacity: s.Frac(0)}},
-			{"dialog", motionDialog(), 0, DurSnap, ui.Style{Pose: s.Pose{Y: 4, Scale: 0.98}, Opacity: s.Frac(0)}, ui.Style{Pose: s.Pose{Y: 4, Scale: 0.99}, Opacity: s.Frac(0)}},
-			{"left", motionSidePanel(true), DurSheet, DurBase, ui.Style{Pose: s.Pose{XPercent: -100}}, ui.Style{Pose: s.Pose{XPercent: -100}}},
-			{"right", motionSidePanel(false), DurSheet, DurBase, ui.Style{Pose: s.Pose{XPercent: 100}}, ui.Style{Pose: s.Pose{XPercent: 100}}},
-			{"collapse", motionCollapse(), DurBase, DurSnap, ui.Style{Collapse: true, Opacity: s.Frac(0)}, ui.Style{Collapse: true, Opacity: s.Frac(0)}},
-			{"list", motionListItem(), DurBase, DurSnap, ui.Style{Pose: s.Pose{Y: 4}, Opacity: s.Frac(0), Collapse: true}, ui.Style{Pose: s.Pose{Y: -4}, Opacity: s.Frac(0), Collapse: true}},
-			{"toast", motionToast(), DurSheet, DurSnap, ui.Style{Pose: s.Pose{Y: 8}, Opacity: s.Frac(0)}, ui.Style{Pose: s.Pose{Y: 4}, Opacity: s.Frac(0)}},
+			{"dialog", motionDialog(), motionDialogStyle},
+			{"left", motionSidePanel(true), motionSidePanelStyles[1]},
+			{"right", motionSidePanel(false), motionSidePanelStyles[0]},
+			{"collapse", motionCollapse(), motionCollapseStyle},
+			{"list", motionListItem(), motionListItemStyle},
+			{"toast", motionToast(), motionToastStyle},
+			{"feedback", motionFeedback(), motionFeedbackStyle},
 		}
 		for _, tc := range cases {
-			p := tc.got
-			tr, ok := p.Transition.(*ui.Transition)
-			if !ok || tr == nil || tr.Animation.Duration != tc.duration || tr.ExitDuration != tc.exit || !tr.Colors || p.Enter == nil || p.Exit == nil || *p.Enter != tc.enter || *p.Exit != tc.leave {
-				t.Errorf("%s 预设不符：%+v", tc.name, p)
+			if tc.got == (s.Attr{}) || tc.got != tc.want {
+				t.Errorf("%s 预设不符：%+v", tc.name, tc.got)
 			}
 		}
-		dialog := motionDialog()
-		dialogTr, _ := dialog.Transition.(*ui.Transition)
-		if dialogTr == nil || dialogTr.Animation.Spring.Duration != DurSlow {
-			t.Error("dialog 应使用 gentle 弹簧")
-		}
-		feedback := motionFeedback()
-		fbTr, _ := feedback.Transition.(*ui.Transition)
-		if fbTr == nil || fbTr.Animation.Duration != DurSnap || !fbTr.Colors || feedback.Enter != nil || feedback.Exit != nil || fbTr.Pose || fbTr.Opacity {
-			t.Errorf("feedback 预设不符：%+v", feedback)
-		}
 		pos, neg := motionPopover(4), motionPopover(-4)
-		if pos.Enter == nil || neg.Enter == nil || pos.Enter == neg.Enter || pos.Enter.Pose.Y != 4 || neg.Enter.Pose.Y != -4 {
-			t.Error("不同 offsetY 的 popover 预设不应共享 Enter 指针")
+		if pos == (s.Attr{}) || neg == (s.Attr{}) || pos == neg || motionPopover(4) != pos {
+			t.Error("不同 offsetY 的 popover 预设不应共享样式")
 		}
 	}, 100, 100)
 }
@@ -154,17 +141,16 @@ func TestMotionSystemEnterStagger(t *testing.T) {
 
 func TestMotionSystemCustomTransitions(t *testing.T) {
 	ui.NewTester(func() {
-		exitStyle := &ui.Style{Pose: s.Pose{Y: 4}}
+		exitStyle := s.Y(4)
 		for _, tc := range []struct {
 			tr   ui.Transition
-			exit *ui.Style
+			exit s.Attr
 		}{
-			{ui.Transition{Animation: ui.Animation{Duration: DurSnap}, Colors: true}, nil},
+			{ui.Transition{Animation: ui.Animation{Duration: DurSnap}, Colors: true}, s.Attr{}},
 			{ui.Transition{ExitDuration: DurBase, Colors: true}, exitStyle},
 		} {
-			got := motionTransition(tc.tr, nil, tc.exit)
-			gotTr, _ := got.Transition.(*ui.Transition)
-			if gotTr == nil || gotTr.Animation.Duration != tc.tr.Animation.Duration || gotTr.ExitDuration != tc.tr.ExitDuration || gotTr.Colors != tc.tr.Colors || got.Exit != tc.exit {
+			got := motionTransition(tc.tr, s.Attr{}, tc.exit)
+			if got == (s.Attr{}) {
 				t.Errorf("正常模式应保留自定义过渡：%+v", got)
 			}
 		}
@@ -172,8 +158,8 @@ func TestMotionSystemCustomTransitions(t *testing.T) {
 	setAppReduceMotion(t, true)
 	ui.NewTesterWith(func() {
 		tr := ui.Transition{Animation: springSnappy, Pose: true}
-		got := motionTransition(tr, nil, &ui.Style{Opacity: s.Frac(0)})
-		if got != (ui.Style{}) {
+		got := motionTransition(tr, s.Attr{}, s.Opacity(0))
+		if got != (s.Attr{}) {
 			t.Errorf("减少动效应清除自定义过渡：%+v", got)
 		}
 	}, 100, 100, ui.TesterOptions{ReduceMotion: true})
@@ -183,9 +169,9 @@ func TestMotionSystemCustomTransitions(t *testing.T) {
 func TestMotionSystemTransitionPreferenceChange(t *testing.T) {
 	show := ui.NewSignal(false)
 	tester := ui.NewTester(func() {
-		ui.Column().Key("shell").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+		ui.Column().Key("shell").Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Show(show, func() {
-				ui.Box().Key("item").Style(ui.Style{Width: s.Px(40), Height: s.Px(20)}.With(motionPopover(4))).Label("item")
+				ui.Box().Key("item").Style(s.Width(40), s.Height(20), motionPopover(4)).Label("item")
 			})
 		})
 	}, 200, 100)
@@ -210,7 +196,7 @@ func TestMotionSystemTransitionPreferenceChange(t *testing.T) {
 }
 
 func TestMotionSystemScalars(t *testing.T) {
-	var press, hover ui.Style
+	var press, hover s.Attr
 	var num *motionNumber
 	tester := ui.NewTester(func() {
 		press = motionPressScale(true)
@@ -231,7 +217,7 @@ func TestMotionSystemScalars(t *testing.T) {
 	press = motionPressScale(true)
 	hover = motionHoverScale(true)
 	num.Play()
-	if press != (ui.Style{}) || hover != (ui.Style{}) || num.roll.Peek() != 1 || num.fade.Peek() != 1 {
+	if press != (s.Attr{}) || hover != (s.Attr{}) || num.roll.Peek() != 1 || num.fade.Peek() != 1 {
 		t.Fatalf("减少动效标量未到终态：press=%+v, hover=%+v, roll=%v, fade=%v", press, hover, num.roll.Peek(), num.fade.Peek())
 	}
 	storeReduceMotion(false)

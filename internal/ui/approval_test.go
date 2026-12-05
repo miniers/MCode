@@ -1201,10 +1201,10 @@ func TestApprovalCardSurfaceBackground(t *testing.T) {
 		Options:   allowDenyOptions(),
 	}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
-			ui.Row().Style(ui.Style{Gap: Space3}).Children(func() {
-				ui.Box().Key("surface-swatch").Style(ui.Style{Width: 12, Height: 12, Background: ThemeSurfaceCard()}).Label("surface-swatch")
-				ui.Box().Key("tint-swatch").Style(ui.Style{Width: style.Px(12), Height: style.Px(12), Background: ThemeSurface().Mix(ThemeWarning(), 0.08)}).
+		ui.Column().Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
+			ui.Row().Style(style.Gap(Space3)).Children(func() {
+				ui.Box().Key("surface-swatch").Style(style.Width(12), style.Height(12), style.Background(ThemeSurfaceCard())).Label("surface-swatch")
+				ui.Box().Key("tint-swatch").Style(style.Width(12), style.Height(12), style.Background(ThemeSurface().Mix(ThemeWarning(), 0.08))).
 					Label("tint-swatch")
 			})
 			renderTypedApprovalCard(nil, appr, IconTerminal(), func() {
@@ -1311,8 +1311,8 @@ func TestUIReview4_DeliveryErrorUsesDangerTone(t *testing.T) {
 				case ApprovalKindPlan:
 					cardBg = ThemeSurface()
 				}
-				ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
-					ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space1, Background: cardBg}).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
+					ui.Column().Style(style.Width(style.Fill), style.Gap(Space1), style.Background(cardBg)).Children(func() {
 						Banner(BannerProps{Key: "ref-danger", Tone: ToneDanger, Text: "ref-danger"})
 						Banner(BannerProps{Key: "ref-warning", Tone: ToneWarning, Text: "ref-warning"})
 					})
@@ -1379,7 +1379,7 @@ func TestUIReview4_NarrowLayoutAndRespondingLock(t *testing.T) {
 	}
 	s.approvals = []Approval{plan, fileAppr}
 	ttNarrow := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3, Padding: style.Pad(Space2)}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(Space3), style.Padding(Space2)).Children(func() {
 			renderApprovalCard(s, plan.RequestID)
 			renderApprovalCard(s, fileAppr.RequestID)
 		})
@@ -1563,10 +1563,10 @@ func TestApprovalRiskGrading(t *testing.T) {
 	}
 	s.approvals = []Approval{highAppr, netAppr, fileAppr, roAppr}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
-			ui.Row().Style(ui.Style{Gap: Space3}).Children(func() {
-				ui.Box().Key("danger-swatch").Style(ui.Style{Width: 12, Height: 12, Background: ThemeDanger()}).Label("danger-swatch")
-				ui.Box().Key("warning-swatch").Style(ui.Style{Width: 12, Height: 12, Background: ThemeWarning()}).Label("warning-swatch")
+		ui.Column().Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
+			ui.Row().Style(style.Gap(Space3)).Children(func() {
+				ui.Box().Key("danger-swatch").Style(style.Width(12), style.Height(12), style.Background(ThemeDanger())).Label("danger-swatch")
+				ui.Box().Key("warning-swatch").Style(style.Width(12), style.Height(12), style.Background(ThemeWarning())).Label("warning-swatch")
 			})
 			renderApprovalCard(s, highAppr.RequestID)
 			renderApprovalCard(s, netAppr.RequestID)
@@ -1958,6 +1958,7 @@ func TestQuestionBodyShowsPromptOnly(t *testing.T) {
 // compactQuestionTester 渲染一张只含提问卡的 Tester，返回它与 chatState，便于读草稿。
 func compactQuestionTester(t *testing.T, a Approval, reduced bool) (*chatState, *ui.Tester) {
 	t.Helper()
+	t.Cleanup(resetThemeGlobals)
 	setAppReduceMotion(t, reduced)
 	s := newChatState(NewFakeClient())
 	tt := ui.NewTesterWith(func() {

@@ -43,7 +43,7 @@ func TestQuotaBarMotion(t *testing.T) {
 			setAppReduceMotion(t, reduced)
 			used := ui.NewSignal(0.2)
 			tt := ui.NewTesterWith(func() {
-				ui.Row().Key("bar").Style(ui.Style{Width: style.Px(200), Height: style.Px(4)}).Children(func() {
+				ui.Row().Key("bar").Style(style.Width(200), style.Height(4)).Children(func() {
 					renderQuotaBar("motion-quota", func() quotaBarProps {
 						return quotaBarProps{Used: used.Get(), Elapsed: 0.5, Fill: ThemeAccent()}
 					}, "marker")
@@ -143,7 +143,7 @@ func TestQuotaBarSettlesWhileClockAdvances(t *testing.T) {
 			elapsed := ui.NewSignal(0.4)
 			used := ui.NewSignal(20.0)
 			tt := ui.NewTester(func() {
-				ui.Row().Key("bar").Style(ui.Style{Width: style.Px(barW), Height: style.Px(quotaBarHeight)}).Children(func() {
+				ui.Row().Key("bar").Style(style.Width(barW), style.Height(quotaBarHeight)).Children(func() {
 					renderQuotaBar("test-", func() quotaBarProps {
 						return quotaBarProps{
 							Used:      math.Round(used.Get()/100*pixels) / pixels,
@@ -175,7 +175,7 @@ func TestQuotaBarSettlesWhileClockAdvances(t *testing.T) {
 // TestUIReview26_QuotaGroupErrorDangerColorAndPercentWidth 验证分组报错使用危险色、
 // 完整报错保留在模型里，且 100% 百分比列随字号缩放并能完整放下。
 func TestUIReview26_QuotaGroupErrorDangerColorAndPercentWidth(t *testing.T) {
-	t.Cleanup(func() { setActiveTheme(config.AppearanceConfig{}) })
+	t.Cleanup(resetThemeGlobals)
 
 	longErr := "dial tcp 127.0.0.1:8080: connect: connection refused by upstream gateway"
 	model := buildTrayQuotaModel([]TrayQuotaGroup{
@@ -333,7 +333,7 @@ func TestQuotaBarHoverSettles(t *testing.T) {
 			setAppReduceMotion(t, reduced)
 			projected := ui.NewSignal(false)
 			tt := ui.NewTesterWith(func() {
-				ui.Row().Key("bar").Style(ui.Style{Width: style.Px(200), Height: style.Px(4)}).Children(func() {
+				ui.Row().Key("bar").Style(style.Width(200), style.Height(4)).Children(func() {
 					renderQuotaBar("hover", func() quotaBarProps {
 						return quotaBarProps{Used: 0.2, Elapsed: 0.4, PaceKnown: true, Projected: projected.Get(), Fill: ThemeAccent()}
 					}, "marker")
@@ -556,7 +556,7 @@ func TestQuotaRedesign_HoverAndExpandMotionSettles(t *testing.T) {
 		t.Run(fmt.Sprintf("reduced=%v", reduced), func(t *testing.T) {
 			setAppReduceMotion(t, reduced)
 			tt := ui.NewTesterWith(func() {
-				ui.ScrollView().Key("scroll").Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(260)}).Children(func() {
+				ui.ScrollView().Key("scroll").Style(style.Width(style.Fill), style.MaxHeight(260)).Children(func() {
 					renderQuotaGroupList("redesign-motion-", model.Groups, quotaGroupListOptions{})
 				})
 			}, 456, 320, ui.TesterOptions{ReduceMotion: reduced})
@@ -676,7 +676,7 @@ func TestQuotaGroupList_TableColumnsAlign(t *testing.T) {
 		OnSelectAccount:      func(string) {},
 	}
 	tt := ui.NewTesterWith(func() {
-		ui.Box().Style(ui.Style{Width: style.Px(quotaPopoverWidth)}).Children(func() {
+		ui.Box().Style(style.Width(quotaPopoverWidth)).Children(func() {
 			renderQuotaGroupList("align-", model.Groups, opts)
 		})
 	}, 480, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

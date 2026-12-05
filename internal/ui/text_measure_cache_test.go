@@ -12,7 +12,7 @@ import (
 func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 	t.Run("ShapeText命中、失效与超长文本透传", func(t *testing.T) {
 		resetTextMeasureCache()
-		baseFont := ui.Style{FontSize: 13, FontWeight: 500}
+		baseFont := style.Of(style.FontSize(13), style.FontWeight(500))
 		l1 := cachedShapeText("hello cache", baseFont, 0)
 		l2 := cachedShapeText("hello cache", baseFont, 0)
 		if l1 == nil || l2 == nil {
@@ -33,13 +33,13 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 		variants := []struct {
 			name     string
 			text     string
-			font     ui.Style
+			font     style.Attr
 			maxWidth float32
 		}{
-			{"字号变化", "hello cache", ui.Style{FontSize: 16, FontWeight: 500}, 0},
-			{"字体变化", "hello cache", ui.Style{Font: "monospace", FontSize: 13, FontWeight: 500}, 0},
+			{"字号变化", "hello cache", style.Of(style.FontSize(16), style.FontWeight(500)), 0},
+			{"字体变化", "hello cache", style.Of(style.Font("monospace"), style.FontSize(13), style.FontWeight(500)), 0},
 			{"文本变化", "hello cache updated", baseFont, 0},
-			{"字重变化", "hello cache", ui.Style{FontSize: 13, FontWeight: 700}, 0},
+			{"字重变化", "hello cache", style.Of(style.FontSize(13), style.FontWeight(700)), 0},
 			{"限宽变化", "hello cache", baseFont, 40},
 		}
 		prevMisses := shapeMisses
@@ -85,7 +85,7 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 		}
 		cur := ui.NewSignal(&step{
 			maxWidth: 0,
-			span:     ui.Span{Text: "100% 文本测量", Style: ui.Style{FontSize: 13}},
+			span:     ui.Span{Text: "100% 文本测量", Style: style.FontSize(13)},
 		})
 		tick := ui.NewSignal(0)
 		var gotW, gotH, wantW, wantH float32
@@ -97,11 +97,11 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 				gotW, gotH = cachedMeasureText(s.maxWidth, s.span)
 				th := c.Theme()
 				st := s.span.Style
-				if st.Font == "" {
-					st.Font = th.Font
+				if style.Resolve(st).Font() == "" {
+					st = style.Of(st, style.Font(th.Font))
 				}
-				if st.FontSize == 0 {
-					st.FontSize = th.FontSize
+				if style.Resolve(st).FontSize() == 0 {
+					st = style.Of(st, style.FontSize(th.FontSize))
 				}
 				l := ui.ShapeText(s.span.Text, st, s.maxWidth)
 				wantW, wantH = l.Width, l.Height
@@ -130,10 +130,10 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 			name string
 			next step
 		}{
-			{"宽度变化", step{maxWidth: 36, span: ui.Span{Text: "100% 文本测量", Style: ui.Style{FontSize: 13}}}},
-			{"字号变化", step{maxWidth: 36, span: ui.Span{Text: "100% 文本测量", Style: ui.Style{FontSize: 17}}}},
-			{"文本变化", step{maxWidth: 36, span: ui.Span{Text: "100% 新文本", Style: ui.Style{FontSize: 17}}}},
-			{"斜体变化", step{maxWidth: 0, span: ui.Span{Text: "100%", Style: ui.Style{FontSize: 13, Italic: true}}}},
+			{"宽度变化", step{maxWidth: 36, span: ui.Span{Text: "100% 文本测量", Style: style.FontSize(13)}}},
+			{"字号变化", step{maxWidth: 36, span: ui.Span{Text: "100% 文本测量", Style: style.FontSize(17)}}},
+			{"文本变化", step{maxWidth: 36, span: ui.Span{Text: "100% 新文本", Style: style.FontSize(17)}}},
+			{"斜体变化", step{maxWidth: 0, span: ui.Span{Text: "100%", Style: style.Of(style.FontSize(13), style.Italic(true))}}},
 		}
 		prevMisses := misses3
 		for _, tc := range invalidations {
@@ -152,7 +152,7 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 
 	t.Run("容量上限约束", func(t *testing.T) {
 		resetTextMeasureCache()
-		font := ui.Style{FontSize: 13}
+		font := style.FontSize(13)
 		var ctx *ui.Context
 		tt := ui.NewTester(func() {
 			c := ui.Current()
@@ -160,7 +160,7 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 			for i := 0; i < textMeasureCacheMaxEntries+200; i++ {
 				text := fmt.Sprintf("row-%d", i)
 				cachedShapeText(text, font, 0)
-				cachedMeasureText(0, ui.Span{Text: text, Style: ui.Style{FontSize: 13}})
+				cachedMeasureText(0, ui.Span{Text: text, Style: style.FontSize(13)})
 			}
 		}, 200, 80)
 		tt.Frame()
@@ -185,7 +185,7 @@ func TestTextMeasureCacheShapeAndMeasureHitInvalidation(t *testing.T) {
 		tt := ui.NewTester(func() {
 			ui.Dynamic(func() {
 				_ = tick.Get()
-				ui.Row().Style(ui.Style{Width: style.Px(100)}).Children(func() {
+				ui.Row().Style(style.Width(100)).Children(func() {
 					renderSidebarScrollingTitle("cache-marquee", longTitle, true, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
 				})
 			})

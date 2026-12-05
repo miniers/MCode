@@ -159,7 +159,7 @@ func TestTruncatedTitleTooltip(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			tt := ui.NewTester(func() {
-				ui.Box().Style(ui.Style{Width: style.Px(tc.width)}).Children(func() {
+				ui.Box().Style(style.Width(tc.width)).Children(func() {
 					tasksSidebarRow("tasks-sidebar-trunc-row", tc.title, 0, false, nil, func() {})
 				})
 			}, tc.width+80, 120)

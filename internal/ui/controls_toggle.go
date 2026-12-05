@@ -55,40 +55,40 @@ func segmentedControl(key any, selected *ui.Signal[int], segments []Segment, onC
 		selected = ui.NewSignal(0)
 	}
 	parts := ui.SegmentedBase(selected)
-	track := parts.Group.Style(func() ui.Style {
-		return ui.Style{Direction: s.Horizontal, Radius: RadiusSM, Background: ThemeOverlayHover()}
-	})
+	track := parts.Group.Style(s.Dynamic(func() s.Attr {
+		return s.Of(s.Direction(s.Horizontal), s.Radius(RadiusSM), s.Background(ThemeOverlayHover()))
+	}))
 	if key != nil {
 		track.Key(key)
 	}
 	track.Children(func() {
 		for _, segment := range segments {
 			item := parts.Segment().Label(segment.Label).Disabled(segment.Disabled)
-			item.Style(func() ui.Style {
-				st := ui.Style{Height: s.Px(ControlSM), Padding: s.Pad(0, settingsCompactPadX), Radius: RadiusXS, TextColor: ThemeSecondaryText()}
+			item.Style(s.Dynamic(func() s.Attr {
+				st := s.Of(s.Height(ControlSM), s.Padding(0, settingsCompactPadX), s.Radius(RadiusXS), s.TextColor(ThemeSecondaryText()))
 				if fill {
-					st.Grow = 1
+					st = s.Of(st, s.Grow(1))
 				}
-				checked := &ui.Style{Background: segmentSelectedBackground(), Shadow: s.Shadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.08)}}
+				checked := s.Of(s.Background(segmentSelectedBackground()), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.08)}))
 				if segment.Disabled {
-					st.TextColor = ThemeTertiaryText()
+					st = s.Of(st, s.TextColor(ThemeTertiaryText()))
 				} else {
-					st.Hover = &ui.Style{Background: ThemeOverlay(OverlayFaint), TextColor: ThemePrimaryText()}
-					checked.TextColor = ThemePrimaryText()
+					st = s.Of(st, s.Hover(s.Background(ThemeOverlay(OverlayFaint)), s.TextColor(ThemePrimaryText())))
+					checked = s.Of(checked, s.TextColor(ThemePrimaryText()))
 				}
-				checked.FontWeight = 500
-				st.Checked = checked
-				return st.With(motionFeedback())
-			})
+				checked = s.Of(checked, s.FontWeight(500))
+				st = s.Of(st, s.Checked(checked))
+				return s.Of(st, motionFeedback())
+			}))
 			focusRing(item)
 			item.Children(func() {
-				ui.Text(segment.Label).Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1}
-				})
+				ui.Text(segment.Label).Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.FontSize(uiFont(TypeFootnote)), s.MaxLines(1))
+				}))
 				if segment.Count > 0 {
-					ui.Text(strconv.Itoa(segment.Count)).Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeCaption), MaxLines: 1}.With(motionFeedback())
-					})
+					ui.Text(strconv.Itoa(segment.Count)).Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.FontSize(uiFont(TypeCaption)), s.MaxLines(1), motionFeedback())
+					}))
 				}
 			})
 		}
@@ -110,11 +110,11 @@ const switchKnobDuration = 140 * time.Millisecond
 
 // switchControl 是 mygo 原生开关的外观加窗口失焦降级：轨道与滑块自绘，轨道的强调色在窗口失焦时退为三级文本色。
 // extra 并进根元素的样式（一个元素只有一份 Style，调用方不能再单独调 .Style）。
-func switchControl(on *ui.Signal[bool], label string, extra ui.Style) ui.Element {
+func switchControl(on *ui.Signal[bool], label string, extra s.Attr) ui.Element {
 	winActive := ui.Current().WindowActive()
-	el := ui.SwitchBase(on).Label(label).Style(ui.Style{Direction: s.Horizontal, Align: s.Center, Gap: 8}.With(extra))
+	el := ui.SwitchBase(on).Label(label).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), extra)
 	el.Children(func() {
-		track := ui.Box().Style(ui.Style{Width: s.Px(36), Height: s.Px(20), NoShrink: true})
+		track := ui.Box().Style(s.Width(36), s.Height(ControlXS), s.NoShrink(true))
 		knob := motionAnimateTo(func() float32 {
 			if on.Get() {
 				return 1
@@ -153,7 +153,7 @@ func Switch(key any, on *ui.Signal[bool], label string, onChange func(bool)) ui.
 	if on == nil {
 		on = ui.NewSignal(false)
 	}
-	switcher := switchControl(on, label, ui.Style{})
+	switcher := switchControl(on, label, s.Attr{})
 	if key != nil {
 		switcher.Key(key)
 	}
@@ -190,7 +190,7 @@ func SwitchDisabled[V ui.BoolValue](key any, on V, label string) ui.Element {
 	}
 	shown := ui.NewSignal(ui.Untrack(read))
 	ui.Watch(read, func(v, _ bool) { shown.Set(v) })
-	switcher := switchControl(shown, label, ui.Style{Opacity: s.Frac(switchDisabledOpacity)}).Disabled(true)
+	switcher := switchControl(shown, label, s.Opacity(switchDisabledOpacity)).Disabled(true)
 	if key != nil {
 		switcher.Key(key)
 	}

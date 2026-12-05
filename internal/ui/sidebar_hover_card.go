@@ -196,32 +196,31 @@ func renderSidebarHoverCard(s *chatState, row ui.Element, hovered func() bool, o
 	popMotion := motionPopover(0)
 	ui.PopoverBase(row, panelOpen, func(panel ui.Element) {
 		panel.Key("hover-card-" + thVal.ID)
-		panel.Style(func() ui.Style {
+		panel.Style(style.Dynamic(func() style.Attr {
 			sz := winSize.Get()
 			maxW := max(1, sz.Width-Space8)
 			maxH := max(1, sz.Height-Space8)
-			return ui.Style{
-				MaxWidth:  style.Px(maxW),
-				MaxHeight: style.Px(maxH),
-			}.With(popMotion)
-		})
-		ui.Column().Style(func() ui.Style {
+			return style.Of(
+				style.MaxWidth(maxW),
+				style.MaxHeight(maxH), popMotion,
+			)
+		}))
+		ui.Column().Style(style.Dynamic(func() style.Attr {
 			sz := winSize.Get()
 			maxW := max(1, sz.Width-Space8)
 			maxH := max(1, sz.Height-Space8)
-			return popoverCardLook().With(ui.Style{
-				Padding:   style.Pad(Space2),
-				Width:     lengthOrZero(sidebarHoverCardWidth),
-				MaxWidth:  style.Px(maxW),
-				MaxHeight: style.Px(maxH),
-			})
-		}).Children(func() {
-			ui.ScrollView().Key("hover-card-scroll-" + thVal.ID).Style(func() ui.Style {
+			return style.Of(popoverCardLook(),
+				style.Padding(Space2),
+				style.Width(lengthOrZero(sidebarHoverCardWidth)),
+				style.MaxWidth(maxW),
+				style.MaxHeight(maxH))
+		})).Children(func() {
+			ui.ScrollView().Key("hover-card-scroll-" + thVal.ID).Style(style.Dynamic(func() style.Attr {
 				maxH := max(1, winSize.Get().Height-Space8)
-				return ui.Style{MaxHeight: style.Px(max(1, maxH-Space4))}
-			}).Children(func() {
-				ui.Column().Key("hover-card-body-" + thVal.ID).
-					Style(ui.Style{Width: style.Fill, Gap: Space2}).
+				return style.MaxHeight(max(1, maxH-Space4))
+			})).Children(func() {
+				ui.Column().Key("hover-card-body-"+thVal.ID).
+					Style(style.Width(style.Fill), style.Gap(Space2)).
 					Children(func() {
 						renderSidebarHoverCardBody(s, thVal)
 					})
@@ -239,11 +238,11 @@ func renderSidebarHoverCardBody(s *chatState, thVal Thread) {
 		title = locale.T("sideThreadNew")
 	}
 	winSize := c.Size()
-	ui.ScrollView().Key("hover-card-title-scroll-" + thVal.ID).Style(func() ui.Style {
-		return ui.Style{Width: style.Fill, MaxHeight: style.Px(max(1, winSize.Get().Height/3))}
-	}).Children(func() {
+	ui.ScrollView().Key("hover-card-title-scroll-" + thVal.ID).Style(style.Dynamic(func() style.Attr {
+		return style.Of(style.Width(style.Fill), style.MaxHeight(max(1, winSize.Get().Height/3)))
+	})).Children(func() {
 		ui.Text(title).
-			Style(ui.Style{FontSize: sidebarFont(FontSizeThreadTitle), FontWeight: 500, TextColor: ThemePrimaryText()})
+			Style(style.FontSize(sidebarFont(FontSizeThreadTitle)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
 	})
 
 	if thVal.ForkedFromThreadID != "" {
@@ -281,10 +280,10 @@ func renderSidebarHoverCardBody(s *chatState, thVal Thread) {
 
 	statusKey, dot := sidebarHoverCardStatusInfo(s, thVal)
 	status := locale.T(statusKey)
-	ui.Row().Key("hover-card-status-" + thVal.ID).Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
-		ui.Text(locale.T("sideHoverStatus")).Style(ui.Style{FontSize: sidebarFont(FontSizeProjectName), TextColor: ThemeSecondaryText(), MinWidth: 76})
+	ui.Row().Key("hover-card-status-"+thVal.ID).Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).Children(func() {
+		ui.Text(locale.T("sideHoverStatus")).Style(style.FontSize(sidebarFont(FontSizeProjectName)), style.TextColor(ThemeSecondaryText()), style.MinWidth(76))
 		StatusDot(nil, dot, status)
-		ui.Text(status).Style(ui.Style{FontSize: sidebarFont(FontSizeCallout), TextColor: ThemePrimaryText(), MaxLines: 1})
+		ui.Text(status).Style(style.FontSize(sidebarFont(FontSizeCallout)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 	})
 	if thVal.AIDuration > 0 {
 		hoverCardField("hover-card-ai-duration-"+thVal.ID, locale.T("sideHoverAITime"), formatLiveStatsDuration(thVal.AIDuration))
@@ -307,11 +306,11 @@ func hoverCardField(key, label, value string) {
 	if value == "" {
 		return
 	}
-	ui.Row().Key(key).Style(ui.Style{Width: style.Fill, Gap: 8}).Children(func() {
+	ui.Row().Key(key).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 		ui.Text(label).
-			Style(ui.Style{FontSize: sidebarFont(FontSizeProjectName), TextColor: ThemeSecondaryText(), MinWidth: 76})
+			Style(style.FontSize(sidebarFont(FontSizeProjectName)), style.TextColor(ThemeSecondaryText()), style.MinWidth(76))
 		ui.Text(value).
-			Style(ui.Style{FontSize: sidebarFont(FontSizeCallout), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 2})
+			Style(style.FontSize(sidebarFont(FontSizeCallout)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(2))
 	})
 }
 
@@ -400,35 +399,35 @@ func renderSidebarScrollingTitle(key, title string, hovered bool, reserved, size
 	if t := c.Theme(); t != nil {
 		family = t.Font
 	}
-	shapeStyle := ui.Style{
-		Font:       family,
-		FontSize:   sidebarFont(size),
-		FontWeight: style.Weight(weight),
-	}
+	shapeStyle := style.Of(
+		style.Font(family),
+		style.FontSize(sidebarFont(size)),
+		style.FontWeight(style.Weight(weight)),
+	)
 	layout := cachedShapeText(title, shapeStyle, 0)
 	natural, textH := layout.Width, layout.Height
 
-	clip := ui.Row().Key(key).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Overflow: style.Clip})
+	clip := ui.Row().Key(key).Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.Clip))
 	clip.Children(func() {
-		text = ui.Text(title).Style(func() ui.Style {
-			st := ui.Style{
-				MaxLines:   1,
-				FontSize:   sidebarFont(size),
-				TextColor:  color,
-				FontWeight: style.Weight(weight),
-			}
+		text = ui.Text(title).Style(style.Dynamic(func() style.Attr {
+			st := style.Of(
+				style.MaxLines(1),
+				style.FontSize(sidebarFont(size)),
+				style.TextColor(color),
+				style.FontWeight(style.Weight(weight)),
+			)
 			if hovered && !reduceMotion() {
-				st.NoShrink = true
+				st = style.Of(st, style.NoShrink(true))
 			} else {
-				st.Grow = 1
-				st.MinWidth = style.Px(0)
-				st.Ellipsis = "…"
+				st = style.Of(st, style.Grow(1))
+				st = style.Of(st, style.MinWidth(0))
+				st = style.Of(st, style.Ellipsis("…"))
 			}
 			if marqueeActive.Get() {
-				st.Opacity = style.Frac(0)
+				st = style.Of(st, style.Opacity(0))
 			}
 			return st
-		}).Tooltip(title)
+		})).Tooltip(title)
 	})
 	if !hovered || reduceMotionPeek() {
 		sidebarMarqueeClear(key)

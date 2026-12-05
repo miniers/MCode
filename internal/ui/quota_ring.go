@@ -110,8 +110,8 @@ func renderComposerQuotaRing(key, label string, rings func() (outer, inner *quot
 	}
 	outerAnim := motionAnimateTo(func() float32 { outer, _ := rings(); return usedOf(outer) }, DurSlow, ui.EaseOut)
 	innerAnim := motionAnimateTo(func() float32 { _, inner := rings(); return usedOf(inner) }, DurSlow, ui.EaseOut)
-	ui.Box().Key("composer-quota-ring-" + key).Label(label).
-		Style(ui.Style{Width: s.Px(IconMD), Height: s.Px(IconMD)}).
+	ui.Box().Key("composer-quota-ring-"+key).Label(label).
+		Style(s.Width(IconMD), s.Height(IconMD)).
 		Children(func() {
 			ui.Image(func() ui.ImageSource {
 				outer, inner := rings()
@@ -123,6 +123,6 @@ func renderComposerQuotaRing(key, label string, rings func() (outer, inner *quot
 					innerColor = quotaLevelColor(inner.used)
 				}
 				return makeQuotaRingSVG(isDark(), float64(outerAnim.Get()), float64(innerAnim.Get()), outer != nil, inner != nil, outerColor, innerColor)
-			}).Style(ui.Style{Width: s.Px(IconMD), Height: s.Px(IconMD)})
+			}).Style(s.Width(IconMD), s.Height(IconMD))
 		})
 }

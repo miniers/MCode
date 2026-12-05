@@ -122,32 +122,34 @@ func renderToolOutputDialog(s *chatState) {
 	modalDragModal(toolOutputDialogKey, open, func() {
 		ui.Column().Key(toolOutputDialogKey + "-card").
 			Label(toolOutputDialogKey + "-card").
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				width, height := cardSize()
-				return ui.Style{Width: style.Px(width), Height: style.Px(height), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: Hairline, Radius: RadiusLG, Padding: style.Pad(Space6), Gap: Space4}
-			}).
+				return style.Of(style.Width(width), style.Height(height), style.Background(ThemeSurface()), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline), style.Radius(RadiusLG), style.Padding(Space6), style.Gap(Space4))
+			})).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
-				modalDragHandle(toolOutputDialogKey, ui.Row().Key(toolOutputDialogKey+"-title-row").Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+				modalDragHandle(toolOutputDialogKey, ui.Row().Key(toolOutputDialogKey+"-title-row").Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 					ui.Text(dlg.title).
-						Style(func() ui.Style {
-							return ui.Style{MaxLines: 1, MinWidth: style.Px(0), Ellipsis: "…", FontSize: scaledFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()}
-						})
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.MaxLines(1), style.MinWidth(0), style.Ellipsis("…"), style.FontSize(scaledFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+						}))
 
 					ui.Text(locale.T("miscToolOutputLines", "count", strings.Count(dlg.text, "\n")+1)).
-						Style(func() ui.Style { return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()} })
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+						}))
 				}))
-				ui.ScrollView().Key(toolOutputDialogKey + "-scroll").
-					Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}).
+				ui.ScrollView().Key(toolOutputDialogKey+"-scroll").
+					Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).
 					Children(func() {
 						ui.Text(dlg.text).
-							Style(func() ui.Style {
-								return ui.Style{Font: fontFam, FontSize: scaledFont(codeSz), LineHeight: 1.4, TextColor: ThemeSecondaryText()}
-							}).
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.Font(fontFam), style.FontSize(scaledFont(codeSz)), style.LineHeight(1.4), style.TextColor(ThemeSecondaryText()))
+							})).
 							Selectable()
 					})
-				ui.Row().Key(toolOutputDialogKey + "-actions").
-					Style(ui.Style{Width: style.Fill, Justify: style.End, Gap: Space3}).
+				ui.Row().Key(toolOutputDialogKey+"-actions").
+					Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(Space3)).
 					Children(func() {
 						// 「复制输出」全页唯一，免得按可见文字或无障碍名定位时撞到时间线里的「复制」。
 						Button(ButtonOpts{

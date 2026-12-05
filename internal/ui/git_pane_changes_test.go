@@ -16,7 +16,7 @@ import (
 
 // renderGitComposerForTest 把提交框放进一个占满窗口的宿主，⌘⏎ 注册在宿主上。
 func renderGitComposerForTest(s *chatState, ps *gitPaneState) {
-	host := ui.Column().Key("composer-host").Style(ui.Style{Width: style.Fill, Height: style.Fill})
+	host := ui.Column().Key("composer-host").Style(style.Width(style.Fill), style.Height(style.Fill))
 	host.Children(func() {
 		ui.Spacer()
 		renderGitCommitComposer(s, ps.threadID, ps, host)

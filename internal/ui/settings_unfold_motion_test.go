@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/agentconf"
 	"mcode/internal/mcp"
@@ -110,7 +111,7 @@ func TestUnfoldMotionSettingsMCPTools(t *testing.T) {
 	setAppReduceMotion(t, false)
 	st, _ := newMCPDetailUnfoldTestSetup(t, false)
 	tt := ui.NewTester(func() {
-		ui.Column().Key("test-mcp-tools-shell").Style(ui.Style{Width: 900}).Children(func() {
+		ui.Column().Key("test-mcp-tools-shell").Style(style.Width(900)).Children(func() {
 			renderMCPDetailSheet(st)
 			ui.Text("mcp-tools-below")
 		})
@@ -146,7 +147,7 @@ func TestUnfoldMotionSettingsMCPCatalogForm(t *testing.T) {
 		},
 	}
 	tt := ui.NewTester(func() {
-		ui.Column().Key("test-mcp-catalog-shell").Style(ui.Style{Width: 900}).Children(func() {
+		ui.Column().Key("test-mcp-catalog-shell").Style(style.Width(900)).Children(func() {
 			renderMCPCatalogCard(st, catSt, uiSt, row, nil)
 			ui.Text("mcp-catalog-below")
 		})
@@ -192,7 +193,7 @@ func TestUnfoldMotionSettingsOpenInAddForm(t *testing.T) {
 	setAppReduceMotion(t, false)
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	tt := ui.NewTester(func() {
-		ui.Column().Key("test-openin-shell").Style(ui.Style{Width: 800}).Children(func() {
+		ui.Column().Key("test-openin-shell").Style(style.Width(800)).Children(func() {
 			renderPageOpenIn(st)
 			ui.Text("openin-below")
 		})
@@ -311,7 +312,7 @@ func TestUnfoldMotionSettingsReduceMotion(t *testing.T) {
 		setAppReduceMotion(t, true)
 		st, _ := newMCPDetailUnfoldTestSetup(t, false)
 		tt := ui.NewTesterWith(func() {
-			ui.Column().Key("test-mcp-tools-reduced").Style(ui.Style{Width: 900}).Children(func() {
+			ui.Column().Key("test-mcp-tools-reduced").Style(style.Width(900)).Children(func() {
 				renderMCPDetailSheet(st)
 				ui.Text("mcp-tools-below")
 			})

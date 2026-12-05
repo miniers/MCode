@@ -115,7 +115,7 @@ func TestPlanMarkdownExecutionDetailsFold(t *testing.T) {
 		setAppReduceMotion(t, false)
 		s := newChatState(nil)
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 				renderPlanMarkdown(s, "plan-fold-test", plan, 0)
 			})
 		}, 800, 600)
@@ -154,7 +154,7 @@ func TestPlanMarkdownExecutionDetailsFold(t *testing.T) {
 		setAppReduceMotion(t, true)
 		s := newChatState(nil)
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 				renderPlanMarkdown(s, "plan-fold-reduce", plan, 0)
 			})
 		}, 800, 600)

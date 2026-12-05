@@ -11,7 +11,7 @@ func TestAutomationEditorVisualFooterAtMinimumWindow(t *testing.T) {
 	as := &automationState{isNew: true, name: "名称", prompt: "任务", scheduleType: "daily", timeOfDay: "09:00"}
 	defer as.stopSchedulePreview()
 	tt := ui.NewTester(func() {
-		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Key("host").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderAutomationEditor(s, as, true, "", "", false, false, nil, nil, 0, false, false, "", nil, nil, nil, "")
 		})
 	}, 840, 520)
@@ -29,7 +29,7 @@ func TestAutomationEditorVisualTabOrder(t *testing.T) {
 	as := &automationState{isNew: true, scheduleType: "daily", timeOfDay: "09:00"}
 	defer as.stopSchedulePreview()
 	tt := ui.NewTester(func() {
-		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Key("host").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderAutomationEditor(s, as, true, "", "", false, false, nil, nil, 0, false, false, "", nil, nil, nil, "")
 		})
 	}, 840, 520)

@@ -254,45 +254,43 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 	_, _, idToLabel := projectPickerOptions(projects)
 
 	ui.Row().Key("project-info-header").
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			Space4, Space5), Radius: RadiusLG, Background: ThemeSurfaceCard(), BorderWidth: Hairline, BorderColor: ThemeHairline(), Align: style.Center, Gap: Space4}).
+		Style(style.Width(style.Fill), style.Padding(Space4, Space5), style.Radius(RadiusLG), style.Background(ThemeSurfaceCard()), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline()), style.Align(style.Center), style.Gap(Space4)).
 		Children(func() {
 			ui.Row().Key("project-info-left").
-				Style(ui.Style{Grow: 1, MinWidth: style.Px(
-					0), Align: style.Center, Gap: Space3}).
+				Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(Space3)).
 				Children(func() {
 					ui.Row().Key("project-info-avatar").
-						Style(ui.Style{Width: style.Px(projectHeroAvatarSize), Height: style.Px(projectHeroAvatarSize), Radius: RadiusMD, Background: ThemeAccentSubtle(), Justify: style.Center, Align: style.Center, NoShrink: true}).
+						Style(style.Width(projectHeroAvatarSize), style.Height(projectHeroAvatarSize), style.Radius(RadiusMD), style.Background(ThemeAccentSubtle()), style.Justify(style.Center), style.Align(style.Center), style.NoShrink(true)).
 						Children(func() {
 							ui.Dynamic(func() {
 								st.domainSignal(settingsDomainPage).Get()
 								if icon := projectIconOf(chat, selected.ID); icon != nil {
 									ui.Image(func() ui.ImageSource { return icon }).
 										Fit(ui.Contain).
-										Style(ui.Style{Width: style.Px(projectHeroAvatarImageSize), Height: style.Px(projectHeroAvatarImageSize)})
+										Style(style.Width(projectHeroAvatarImageSize), style.Height(projectHeroAvatarImageSize))
 									return
 								}
-								ui.Icon(IconFolder()).Style(ui.Style{Width: style.Px(projectHeroAvatarIconSize), Height: style.Px(projectHeroAvatarIconSize), TextColor: ThemeAccent()})
+								ui.Icon(IconFolder()).Style(style.Width(projectHeroAvatarIconSize), style.Height(projectHeroAvatarIconSize), style.TextColor(ThemeAccent()))
 							})
 						})
 
-					ui.Column().Key("project-info-meta").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space1}).Children(func() {
+					ui.Column().Key("project-info-meta").Style(style.Grow(1), style.MinWidth(0), style.Gap(Space1)).Children(func() {
 						ui.Text(displayName).
-							Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
+							Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 
 						ui.Row().Key("project-info-sub-row").
-							Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
+							Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
 							Children(func() {
 								ui.Dynamic(func() {
 									st.domainSignal(settingsDomainPage).Get()
 									curBranch := cachedProjectBranch(chat, selected.ID)
 									if curBranch != "" {
 										ui.Row().Key("project-info-branch").
-											Style(ui.Style{Align: style.Center, Gap: Space1, Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeHover(), NoShrink: true}).
+											Style(style.Align(style.Center), style.Gap(Space1), style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeHover()), style.NoShrink(true)).
 											Children(func() {
-												ui.Icon(IconGitBranch()).Style(ui.Style{Width: style.Px(projectBranchIconSize), Height: style.Px(projectBranchIconSize), TextColor: ThemeTertiaryText()})
+												ui.Icon(IconGitBranch()).Style(style.Width(projectBranchIconSize), style.Height(projectBranchIconSize), style.TextColor(ThemeTertiaryText()))
 												ui.Text(curBranch).
-													Style(ui.Style{Font: monoFont, FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+													Style(style.Font(monoFont), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 											})
 									}
 								})
@@ -300,9 +298,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 									Badge("project-info-current-session", locale.T("setExtCurrentChat"), ToneAccent)
 								}
 								ui.Text(selected.Path).
-									Style(ui.Style{Font: monoFont, FontSize: uiFont(TypeFootnote), TextColor: ThemeTertiaryText(), MaxLines: 1, Grow: 1, MinWidth: style.Px(
-
-										0)})
+									Style(style.Font(monoFont), style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.Grow(1), style.MinWidth(0))
 							})
 					})
 				})
@@ -310,7 +306,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 			switchProjLabel := locale.T("setExtSwitchProject")
 			winActive := ui.Current().WindowActive()
 			pickerBtn := ui.ButtonBase().Key("btn-project-picker").
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					colors := buttonColors{
 						accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
 						tertiary: ThemeTertiaryText(), overlaySelected: ThemeOverlaySelected(),
@@ -318,23 +314,22 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 					}
 					win := winActive.Get()
 					active := openSig.Get()
-					pressed := motionPressScale(true)
-					pressed.Background = buttonBackground(ButtonSecondary, active, win, 1, 1, colors)
-					return ui.Style{
-						Height:      style.Px(ControlMD),
-						Radius:      RadiusMD,
-						Padding:     style.Pad(0, Space3, 0, Space3),
-						Gap:         Space2,
-						Align:       style.Center,
-						NoShrink:    true,
-						BorderWidth: Hairline,
-						BorderColor: ThemeBorder(),
-						Cursor:      style.CursorPointer,
-						Background:  buttonBackground(ButtonSecondary, active, win, 0, 0, colors),
-						Hover:       &ui.Style{Background: buttonBackground(ButtonSecondary, active, win, 1, 0, colors)},
-						Pressed:     &pressed,
-					}.With(motionPressScale(false))
-				}).Label(switchProjLabel)
+					pressed := style.Of(motionPressScale(true), style.Background(buttonBackground(ButtonSecondary, active, win, 1, 1, colors)))
+					return style.Of(
+						style.Height(ControlMD),
+						style.Radius(RadiusMD),
+						style.Padding(0, Space3, 0, Space3),
+						style.Gap(Space2),
+						style.Align(style.Center),
+						style.NoShrink(true),
+						style.BorderWidth(Hairline),
+						style.BorderColor(ThemeBorder()),
+						style.Cursor(style.CursorPointer),
+						style.Background(buttonBackground(ButtonSecondary, active, win, 0, 0, colors)),
+						style.Hover(style.Background(buttonBackground(ButtonSecondary, active, win, 1, 0, colors))),
+						style.Pressed(pressed), motionPressScale(false),
+					)
+				})).Label(switchProjLabel)
 
 			focusRing(pickerBtn)
 			pickerBtn.OnClick(func() {
@@ -342,8 +337,8 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 				st.publish(settingsDomainPage)
 			})
 			pickerBtn.Children(func() {
-				ui.Text(switchProjLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1})
-				ui.Icon(IconChevronDown()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText(), NoShrink: true})
+				ui.Text(switchProjLabel).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+				ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
 			})
 
 			anchoredPopover(pickerBtn, anchoredPopoverProps{
@@ -353,17 +348,13 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 				OnDismiss: func() { st.publish(settingsDomainPage) },
 			}, func(_ ui.Element) {
 				popoverCard(ui.Column().Key("project-picker-menu")).
-					Style(ui.Style{MinWidth: style.Px(projectPopoverMinWidth), MaxWidth: style.Px(
-						projectPopoverMaxWidth), Padding: style.Pad(
-
-						Space1), Gap: Space0}).
+					Style(style.MinWidth(projectPopoverMinWidth), style.MaxWidth(projectPopoverMaxWidth), style.Padding(Space1), style.Gap(Space0)).
 					FocusGroup(ui.Vertical).
 					Children(func() {
 						ui.ScrollView().Key("project-picker-scroll").
-							Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(
-								projectPopoverMaxH)}).
+							Style(style.Width(style.Fill), style.MaxHeight(projectPopoverMaxH)).
 							Children(func() {
-								ui.Column().Key("project-picker-list").Style(ui.Style{Width: style.Fill, Gap: Space0}).Children(func() {
+								ui.Column().Key("project-picker-list").Style(style.Width(style.Fill), style.Gap(Space0)).Children(func() {
 									for _, p := range projects {
 										proj := p
 										isSelected := proj.ID == selected.ID
@@ -371,22 +362,22 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 										optBranch := cachedProjectBranch(chat, proj.ID)
 
 										opt := ui.ButtonBase().Key("project-picker-opt-" + proj.ID).
-											Style(func() ui.Style {
-												st := ui.Style{
-													Width:   style.Fill,
-													Radius:  RadiusMD,
-													Padding: style.Pad(Space2, Space3),
-													Gap:     Space2,
-													Align:   style.Center,
-													Cursor:  style.CursorPointer,
-												}
+											Style(style.Dynamic(func() style.Attr {
+												st := style.Of(
+													style.Width(style.Fill),
+													style.Radius(RadiusMD),
+													style.Padding(Space2, Space3),
+													style.Gap(Space2),
+													style.Align(style.Center),
+													style.Cursor(style.CursorPointer),
+												)
 												if isSelected {
-													st.Background = ThemeSelected()
+													st = style.Of(st, style.Background(ThemeSelected()))
 												} else {
-													st.Hover = &ui.Style{Background: ThemeHover()}
+													st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 												}
 												return st
-											}).Label(optLabel)
+											})).Label(optLabel)
 
 										focusRing(opt)
 										opt.OnClick(func() {
@@ -394,19 +385,18 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 											switchProjectPageSelection(st, chat, selected.ID, proj.ID)
 										})
 										opt.Children(func() {
-											ui.Column().Key("project-picker-opt-main-" + proj.ID).
-												Style(ui.Style{Grow: 1, MinWidth: style.Px(
-													0), Gap: Space0}).
+											ui.Column().Key("project-picker-opt-main-"+proj.ID).
+												Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 												Children(func() {
-													ui.Row().Key("project-picker-opt-top-" + proj.ID).
-														Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
+													ui.Row().Key("project-picker-opt-top-"+proj.ID).
+														Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
 														Children(func() {
 															name := strings.TrimSpace(proj.Name)
 															if name == "" {
 																name = proj.Path
 															}
 															ui.Text(name).
-																Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
+																Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 															if optBranch != "" {
 																Badge("project-picker-opt-branch-"+proj.ID, optBranch, ToneNeutral)
 															}
@@ -415,10 +405,10 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 															}
 														})
 													ui.Text(proj.Path).
-														Style(ui.Style{Font: monoFont, FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1})
+														Style(style.Font(monoFont), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1))
 												})
 											if isSelected {
-												ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeAccent(), NoShrink: true})
+												ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeAccent()), style.NoShrink(true))
 											}
 										})
 									}
@@ -451,7 +441,7 @@ func renderPageProject(st *SettingsState) {
 		st.domainSignal(settingsDomainCfg).Get()
 		if stateSig.Get() == "" {
 			SectionCard("project-empty-card", "", func() {
-				ui.Box().Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space8, Space5)}).Children(func() {
+				ui.Box().Style(style.Width(style.Fill), style.Padding(Space8, Space5)).Children(func() {
 					EmptyState(EmptyStateProps{
 						Key:   "project-empty",
 						Icon:  IconFolder(),
@@ -472,24 +462,24 @@ func renderPageProject(st *SettingsState) {
 		switchSeq := st.projectPageSwitchSeq
 		st.mu.Unlock()
 
-		ui.Column().Key("project-page").Style(ui.Style{Width: style.Fill, Gap: settingsSectionGap}).Children(func() {
+		ui.Column().Key("project-page").Style(style.Width(style.Fill), style.Gap(settingsSectionGap)).Children(func() {
 			renderProjectInfoHeader(st, chat, projects, selected)
 
 			var enterAnim *ui.Animated
 			if switchSeq > 0 {
 				enterAnim = motionEnter(0)
 			}
-			content := ui.Column().Key("project-page-content").Style(func() ui.Style {
-				colStyle := ui.Style{Width: style.Fill, Gap: settingsSectionGap}
+			content := ui.Column().Key("project-page-content").Style(style.Dynamic(func() style.Attr {
+				colStyle := style.Of(style.Width(style.Fill), style.Gap(settingsSectionGap))
 				if enterAnim != nil {
 					alpha := enterAnim.Get()
 					if alpha < 1 {
-						colStyle.Opacity = style.Frac(alpha)
-						colStyle.Pose = style.Pose{Y: (1 - alpha) * motionRiseOffset}
+						colStyle = style.Of(colStyle, style.Opacity(alpha))
+						colStyle = style.Of(colStyle, style.Y((1-alpha)*motionRiseOffset))
 					}
 				}
 				return colStyle
-			})
+			}))
 			content.Children(func() {
 				renderSettingsTreePage(st, pageProject)
 			})
@@ -649,7 +639,7 @@ func (projectScriptsControl) render(st *SettingsState, s setting) {
 }
 
 func renderProjectScriptsControl(st *SettingsState, rowID string) {
-	col := ui.Column().Key(rowID).Style(ui.Style{Width: style.Fill})
+	col := ui.Column().Key(rowID).Style(style.Width(style.Fill))
 	applySettingsRowFocus(col, rowID).Children(func() {
 		ui.Dynamic(func() {
 			st.domainSignal(settingsDomainPage).Get()
@@ -671,7 +661,7 @@ func renderProjectScriptsControl(st *SettingsState, rowID string) {
 
 			if loading && len(scripts) == 0 {
 				ui.Row().Key("project-scripts-loading-row").
-					Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX), MinHeight: style.Px(settingsRowMinHeight), Align: style.Center}).
+					Style(style.Width(style.Fill), style.Padding(settingsRowPadY, settingsRowPadX), style.MinHeight(settingsRowMinHeight), style.Align(style.Center)).
 					Children(func() {
 						LoadingIndicator("project-scripts-loading", locale.T("setExtReading"), IconSM, ThemeSecondaryText())
 					})
@@ -679,10 +669,10 @@ func renderProjectScriptsControl(st *SettingsState, rowID string) {
 			}
 			if errText != "" && len(scripts) == 0 {
 				ui.Row().Key("project-scripts-error-row").
-					Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX), MinHeight: style.Px(settingsRowMinHeight), Align: style.Center, Gap: Space3}).
+					Style(style.Width(style.Fill), style.Padding(settingsRowPadY, settingsRowPadX), style.MinHeight(settingsRowMinHeight), style.Align(style.Center), style.Gap(Space3)).
 					Children(func() {
 						ui.Text(errText).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Grow: 1, MinWidth: style.Px(0)})
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Grow(1), style.MinWidth(0))
 						editScriptsLabel := locale.T("setExtProjectEditScripts")
 						Button(ButtonOpts{
 							Key:     "btn-project-edit-scripts",
@@ -697,13 +687,13 @@ func renderProjectScriptsControl(st *SettingsState, rowID string) {
 			}
 			if len(scripts) == 0 {
 				ui.Row().Key("project-scripts-empty").
-					Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space5, settingsRowPadX), Align: style.Center, Justify: style.SpaceBetween, Gap: Space3}).
+					Style(style.Width(style.Fill), style.Padding(Space5, settingsRowPadX), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(Space3)).
 					Children(func() {
 						ui.Row().Key("project-scripts-empty-left").
-							Style(ui.Style{Align: style.Center, Gap: Space3}).
+							Style(style.Align(style.Center), style.Gap(Space3)).
 							Children(func() {
-								ui.Icon(IconTerminal()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeTertiaryText()})
-								ui.Text(locale.T("setExtNoProjectScripts")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeTertiaryText()})
+								ui.Icon(IconTerminal()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeTertiaryText()))
+								ui.Text(locale.T("setExtNoProjectScripts")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeTertiaryText()))
 							})
 						addLabel := locale.T("commonAdd")
 						Button(ButtonOpts{
@@ -728,35 +718,35 @@ func renderProjectScriptsControl(st *SettingsState, rowID string) {
 					name = locale.T("setExtUnnamedScript")
 				}
 				rowBtn := ui.ButtonBase().Key(fmt.Sprintf("project-script-row-%d", i)).
-					Style(ui.Style{
-						Width:     style.Fill,
-						Padding:   style.Pad(settingsRowPadY, settingsRowPadX),
-						MinHeight: style.Px(settingsRowMinHeight),
-						Align:     style.Center,
-						Gap:       Space4,
-						Cursor:    style.CursorPointer,
-						Hover:     &ui.Style{Background: ThemeHover()},
-					}).Label(name)
+					Style(
+						style.Width(style.Fill),
+						style.Padding(settingsRowPadY, settingsRowPadX),
+						style.MinHeight(settingsRowMinHeight),
+						style.Align(style.Center),
+						style.Gap(Space4),
+						style.Cursor(style.CursorPointer),
+						style.Hover(style.Background(ThemeHover())),
+					).Label(name)
 
 				focusRing(rowBtn)
 				rowBtn.OnClick(openEditor)
 				rowBtn.Children(func() {
 					ui.Column().Key(fmt.Sprintf("project-script-left-%d", i)).
-						Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space0}).
+						Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 						Children(func() {
 							ui.Row().Key(fmt.Sprintf("project-script-top-%d", i)).
-								Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
+								Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
 								Children(func() {
 									ui.Text(name).
-										Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
+										Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 									if sc.RunOnWorktreeCreate {
 										Badge(fmt.Sprintf("project-script-wt-%d", i), locale.T("setExtRunOnWorktreeCreate"), ToneAccent)
 									}
 								})
 							ui.Text(sc.Command).
-								Style(ui.Style{Font: monoFont, FontSize: uiFont(TypeCode), TextColor: ThemeSecondaryText(), MaxLines: 1})
+								Style(style.Font(monoFont), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 						})
-					ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText(), NoShrink: true})
+					ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()), style.NoShrink(true))
 				})
 			}
 		})
@@ -767,7 +757,7 @@ type projectMemorySpaceControl struct{}
 
 func (projectMemorySpaceControl) render(st *SettingsState, s setting) {
 	row := ui.Row().Key(s.ID).
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX), MinHeight: style.Px(settingsRowMinHeight), Gap: Space5, Align: style.Center}).Label(s.ID)
+		Style(style.Width(style.Fill), style.Padding(settingsRowPadY, settingsRowPadX), style.MinHeight(settingsRowMinHeight), style.Gap(Space5), style.Align(style.Center)).Label(s.ID)
 
 	applySettingsRowFocus(row, s.ID).Children(func() {
 		ui.Dynamic(func() {
@@ -786,7 +776,7 @@ func (projectMemorySpaceControl) render(st *SettingsState, s setting) {
 			syncNowledgeSpaceState(st, ps, client, projects, overrides)
 
 			if ps.loadErr != "" {
-				ui.Text(ps.loadErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Grow: 1})
+				ui.Text(ps.loadErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Grow(1))
 				Button(ButtonOpts{
 					Key:     "btn-nowledge-space-retry",
 					Text:    locale.T("commonRetry"),
@@ -803,16 +793,16 @@ func (projectMemorySpaceControl) render(st *SettingsState, s setting) {
 			}
 			rowTitle := s.resolved().Title
 			if !ps.loaded {
-				ui.Column().Key(s.ID + "-left").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: settingsBadgePadY}).Children(func() {
+				ui.Column().Key(s.ID+"-left").Style(style.Grow(1), style.MinWidth(0), style.Gap(settingsBadgePadY)).Children(func() {
 					ui.Text(rowTitle).
-						Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 400, TextColor: ThemePrimaryText()}).
+						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText())).
 						Tooltip(settingHint(s.ID))
 					LoadingIndicator("memory-space-loading", locale.T("setExtMatchingMemorySpace"), IconSM, ThemeSecondaryText())
 				})
 				return
 			}
 			if !hasSelected {
-				ui.Text(locale.T("setExtNoProjectsYet")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+				ui.Text(locale.T("setExtNoProjectsYet")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 				return
 			}
 
@@ -839,23 +829,23 @@ func (projectMemorySpaceControl) render(st *SettingsState, s setting) {
 				options = append(options, override)
 			}
 
-			ui.Column().Key(s.ID + "-left").
-				Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: settingsBadgePadY}).
+			ui.Column().Key(s.ID+"-left").
+				Style(style.Grow(1), style.MinWidth(0), style.Gap(settingsBadgePadY)).
 				Children(func() {
 					ui.Text(rowTitle).
-						Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 400, TextColor: ThemePrimaryText()}).
+						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText())).
 						Tooltip(settingHint(s.ID))
 					ui.Text(subtitle).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 				})
-			ui.Row().Key(s.ID + "-right").
-				Style(ui.Style{MinWidth: style.Px(0), Align: style.Center}).
+			ui.Row().Key(s.ID+"-right").
+				Style(style.MinWidth(0), style.Align(style.Center)).
 				Children(func() {
 					initial := current
 					curSig := ui.NewSignal(current)
 					ui.Select(curSig, options).Key("sel-project-memory-space").
 						Label(rowTitle).
-						Style(ui.Style{Width: style.Px(settingsFieldMediumWidth), MinWidth: 96, MaxWidth: style.Px(settingsFieldMediumWidth)})
+						Style(style.Width(settingsFieldMediumWidth), style.MinWidth(96), style.MaxWidth(settingsFieldMediumWidth))
 					ui.Watch(curSig.Get, func(next, _ string) {
 						if next != initial {
 							st.setProjectSpaceOverride(selected.Path, next)

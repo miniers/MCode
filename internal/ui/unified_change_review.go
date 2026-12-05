@@ -16,10 +16,11 @@ import (
 )
 
 const (
-	changeReviewSplitMinWidth     float32 = 520
-	changeReviewDefaultMaxExpand          = 3
-	changeReviewFitMaxLines               = 300
-	changeReviewMaxViewportHeight float32 = 420
+	changeReviewSplitMinWidth      float32 = 520
+	changeReviewDefaultMaxExpand           = 3
+	changeReviewFitMaxLines                = 300
+	changeReviewMaxViewportHeight  float32 = 420
+	changeReviewAcceptanceIconSize float32 = 11
 )
 
 var changeReviewHashSeed = maphash.MakeSeed()
@@ -326,7 +327,7 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 		if loadingText == "" {
 			loadingText = locale.T("gitLoadingChanges")
 		}
-		ui.Row().Key(keyPrefix + "-loading-row").Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space3, 0)}).Children(func() {
+		ui.Row().Key(keyPrefix+"-loading-row").Style(s.Width(s.Fill), s.Padding(Space3, 0)).Children(func() {
 			LoadingIndicator(keyPrefix+"-loading", loadingText, IconSM)
 		})
 		return
@@ -334,11 +335,11 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 
 	if opts.Err != "" {
 		errText := opts.ErrPrefix + opts.Err
-		ui.Row().Key(keyPrefix + "-err").
-			Style(ui.Style{Width: s.Fill, MinWidth: s.Px(0), Wrap: true, Gap: Space3, Align: s.Center, Padding: s.Pad(Space3, Space3), Radius: RadiusSM, Background: ThemeDanger().Alpha(0.12)}).
+		ui.Row().Key(keyPrefix+"-err").
+			Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(Space3), s.Align(s.Center), s.Padding(Space3, Space3), s.Radius(RadiusSM), s.Background(ThemeDanger().Alpha(0.12))).
 			Children(func() {
 				ui.Text(errText).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: s.Px(0)})
+					Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.MinWidth(0))
 				if opts.OnRetry != nil {
 					retryKey := opts.RetryKey
 					if retryKey == "" {
@@ -366,16 +367,16 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 		if emptyText == "" {
 			emptyText = locale.T("gitNoDiffChanges")
 		}
-		ui.Row().Key(keyPrefix + "-empty").
-			Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space4, 0)}).
+		ui.Row().Key(keyPrefix+"-empty").
+			Style(s.Width(s.Fill), s.Padding(Space4, 0)).
 			Children(func() {
 				ui.Text(emptyText).
-					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+					Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()))
 			})
 		return
 	}
 
-	root := ui.Column().Key(keyPrefix + "-root").Style(ui.Style{Width: s.Fill, MinWidth: s.Px(0), Gap: Space2})
+	root := ui.Column().Key(keyPrefix+"-root").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(Space2))
 	root.Draw(func(_ *ui.Painter, r ui.Rect) {
 		w := float32(math.Round(float64(r.W)))
 		if w <= 0 {
@@ -446,32 +447,32 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 			totalAdds, totalDels := changeReviewTotalStats(resolved)
 
 			if opts.Truncated {
-				ui.Row().Key(keyPrefix + "-truncated").
-					Style(ui.Style{Width: s.Fill, MinWidth: s.Px(0), Gap: Space2, Align: s.Center, Padding: s.Pad(Space2, Space3), Radius: RadiusSM, Background: ThemeWarning().Alpha(0.12)}).
+				ui.Row().Key(keyPrefix+"-truncated").
+					Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(Space2), s.Align(s.Center), s.Padding(Space2, Space3), s.Radius(RadiusSM), s.Background(ThemeWarning().Alpha(0.12))).
 					Children(func() {
-						ui.Icon(IconOctagonAlert()).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemeWarning(), NoShrink: true})
+						ui.Icon(IconOctagonAlert()).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeWarning()), s.NoShrink(true))
 						ui.Text(locale.T("gitDiffTruncated")).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning(), MinWidth: s.Px(0)})
+							Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeWarning()), s.MinWidth(0))
 					})
 			}
 
 			// 紧凑共享工具条
-			ui.Row().Key(keyPrefix + "-toolbar").
-				Style(ui.Style{Width: s.Fill, MinWidth: s.Px(0), Wrap: true, Align: s.Center, Gap: Space2, Padding: s.Pad(Space1, 0)}).
+			ui.Row().Key(keyPrefix+"-toolbar").
+				Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(Space2), s.Padding(Space1, 0)).
 				Children(func() {
 					ui.Text(locale.T("gitFilesCount", "count", len(opts.Files))).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, NoShrink: true})
+						Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(ThemePrimaryText()), s.MaxLines(1), s.NoShrink(true))
 					if totalAdds > 0 {
 						ui.Textf("+%d", totalAdds).
-							Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSuccess(), MaxLines: 1, NoShrink: true})
+							Style(s.Font("monospace"), s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(ThemeSuccess()), s.MaxLines(1), s.NoShrink(true))
 					}
 					if totalDels > 0 {
 						ui.Textf("-%d", totalDels).
-							Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeDanger(), MaxLines: 1, NoShrink: true})
+							Style(s.Font("monospace"), s.FontSize(uiFont(TypeFootnote)), s.FontWeight(500), s.TextColor(ThemeDanger()), s.MaxLines(1), s.NoShrink(true))
 					}
 					if opts.ShowReadToggle {
 						ui.Text(locale.T("gitViewedCount", "viewed", viewedCount, "total", len(opts.Files))).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
+							Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1), s.NoShrink(true))
 					}
 
 					ui.Spacer()
@@ -565,21 +566,21 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 				cardKey := fmt.Sprintf("%s-card-%d-%s", keyPrefix, i, path)
 
 				ui.Column().Key(cardKey).
-					Style(ui.Style{Width: s.Fill, MinWidth: s.Px(0), Radius: RadiusMD, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Overflow: s.Clip}).
+					Style(s.Width(s.Fill), s.MinWidth(0), s.Radius(RadiusMD), s.Background(ThemeSurface()), s.BorderWidth(Hairline), s.BorderColor(ThemeBorder()), s.Overflow(s.Clip)).
 					Children(func() {
 						hoveredSig := ui.NewSignal(false)
-						headStyle := ui.Style{
-							Width:    s.Fill,
-							MinWidth: s.Px(0),
-							Height:   s.Px(reviewCardHeadHeight),
-							Padding:  s.Pad(0, Space2, 0, Space2),
-							Gap:      Space2,
-							Align:    s.Center,
-							Hover:    &ui.Style{Background: ThemeSurface().Mix(ThemePrimaryText(), 0.04)},
-						}
+						headStyle := s.Of(
+							s.Width(s.Fill),
+							s.MinWidth(0),
+							s.Height(reviewCardHeadHeight),
+							s.Padding(0, Space2, 0, Space2),
+							s.Gap(Space2),
+							s.Align(s.Center),
+							s.Hover(s.Background(ThemeSurface().Mix(ThemePrimaryText(), 0.04))),
+						)
 						if isOpen {
-							headStyle.Borders = s.Pad(0, 0, Hairline, 0)
-							headStyle.BorderColor = ThemeBorder()
+							headStyle = s.Of(headStyle, s.BorderWidth(0, 0, Hairline, 0))
+							headStyle = s.Of(headStyle, s.BorderColor(ThemeBorder()))
 						}
 						head := ui.Row().Key(cardKey + "-head").
 							Label(path).
@@ -602,9 +603,9 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 						if isOpen {
 							deg = 90
 						}
-						chevStyle := ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemeTertiaryText(), NoShrink: true, Pose: s.Pose{Rotate: deg}}
+						chevStyle := s.Of(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeTertiaryText()), s.NoShrink(true), s.Rotate(deg))
 						if !reduceMotion() {
-							chevStyle.Transition = &ui.Transition{Animation: ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard}, Pose: true}
+							chevStyle = s.Of(chevStyle, ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: animateDuration(motionFast), Ease: motionEaseStandard}, Pose: true}))
 						}
 
 						head.Children(func() {
@@ -612,7 +613,7 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 
 							if statusText, statusColor := changeReviewStatusBadge(file.Status); statusText != "" {
 								ui.Text(statusText).
-									Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: statusColor, MaxLines: 1, NoShrink: true})
+									Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(500), s.TextColor(statusColor), s.MaxLines(1), s.NoShrink(true))
 							}
 
 							pathColor := ThemePrimaryText()
@@ -620,16 +621,16 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 								pathColor = ThemeTertiaryText()
 							}
 							ui.Text(path).
-								Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeFootnote), TextColor: pathColor, MaxLines: 1, MinWidth: s.Px(0), Grow: 1, Ellipsis: "…"}).
+								Style(s.Font("monospace"), s.FontSize(uiFont(TypeFootnote)), s.TextColor(pathColor), s.MaxLines(1), s.MinWidth(0), s.Grow(1), s.Ellipsis("…")).
 								Tooltip(path)
 
 							if adds > 0 {
 								ui.Textf("+%d", adds).
-									Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCaption), TextColor: ThemeSuccess(), MaxLines: 1, NoShrink: true})
+									Style(s.Font("monospace"), s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSuccess()), s.MaxLines(1), s.NoShrink(true))
 							}
 							if dels > 0 {
 								ui.Textf("-%d", dels).
-									Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1, NoShrink: true})
+									Style(s.Font("monospace"), s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeDanger()), s.MaxLines(1), s.NoShrink(true))
 							}
 
 							if opts.ShowReadToggle {
@@ -648,18 +649,18 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 						motionUnfoldBody(cardKey+"-body", isOpen, func() {
 							switch {
 							case file.Binary:
-								ui.Row().Key(cardKey + "-binary").Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space3, Space4)}).Children(func() {
+								ui.Row().Key(cardKey+"-binary").Style(s.Width(s.Fill), s.Padding(Space3, Space4)).Children(func() {
 									ui.Text(locale.T("gitBinaryFile")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+										Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 								})
 							case file.IsDeferred:
-								ui.Row().Key(cardKey + "-deferred").Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space3, Space4), Gap: Space2, Align: s.Center}).Children(func() {
+								ui.Row().Key(cardKey+"-deferred").Style(s.Width(s.Fill), s.Padding(Space3, Space4), s.Gap(Space2), s.Align(s.Center)).Children(func() {
 									if isExpanding {
 										LoadingIndicator(cardKey+"-expanding", locale.T("gitExpandingChanges"), IconSM)
 										return
 									}
 									ui.Text(locale.T("gitLargeDiffDeferred")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: s.Px(0)})
+										Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Grow(1), s.MinWidth(0))
 									Button(ButtonOpts{
 										Key:     cardKey + "-expand-btn",
 										Text:    locale.T("gitDiffExpand"),
@@ -672,9 +673,9 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 									})
 								})
 							case len(file.Hunks) == 0:
-								ui.Row().Key(cardKey + "-no-hunks").Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space3, Space4)}).Children(func() {
+								ui.Row().Key(cardKey+"-no-hunks").Style(s.Width(s.Fill), s.Padding(Space3, Space4)).Children(func() {
 									ui.Text(locale.T("gitNoContentChanges")).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+										Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 								})
 							default:
 								st.mu.Lock()
@@ -692,9 +693,9 @@ func renderChangeReviewDiff(keyPrefix string, st *changeReviewState, opts change
 								view.Font.Size = codeFontSize()
 								fit := diffFileLineCount(file) <= changeReviewFitMaxLines
 								view.FitContent = fit
-								diffStyle := ui.Style{Width: s.Fill}
+								diffStyle := s.Width(s.Fill)
 								if !fit {
-									diffStyle.Height = s.Px(changeReviewMaxViewportHeight)
+									diffStyle = s.Of(diffStyle, s.Height(changeReviewMaxViewportHeight))
 								}
 								editor.DiffView(view).Key(cardKey + "-diffview").Style(diffStyle)
 								if changedLayout {
@@ -724,57 +725,43 @@ type changeReviewBannerOpts struct {
 // 验收命令进度或结果摘要、以及错误与辅助操作入口。
 func renderChangeReviewBanner(key string, opts changeReviewBannerOpts) {
 	ui.Column().Key(key).
-		Style(ui.Style{Width: s.Fill, MinWidth: s.Px(
-			0), Padding: s.Pad(
-
-			Space3, Space3), Radius: RadiusSM, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Gap: Space2}).
+		Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(Space3, Space3), s.Radius(RadiusSM), s.Background(ThemeSurface()), s.BorderWidth(1), s.BorderColor(ThemeBorder()), s.Gap(Space2)).
 		Children(func() {
 			if opts.SummaryRow != nil {
 				opts.SummaryRow()
 			}
 			if opts.WarningNotice != "" {
 				ui.Text(opts.WarningNotice).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: s.Px(
-
-						0)})
+					Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.MinWidth(0))
 			}
 			if opts.MetaText != "" {
 				ui.Text(opts.MetaText).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MinWidth: s.Px(
-
-						0)})
+					Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MinWidth(0))
 			}
 			if opts.ReasonText != "" {
 				ui.Text(opts.ReasonText).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MinWidth: s.Px(
-
-						0)})
+					Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MinWidth(0))
 			}
 			if len(opts.Concerns) > 0 {
 				if opts.ConcernsTitle != "" {
 					ui.Text(opts.ConcernsTitle).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+						Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
 				}
 				for _, concern := range opts.Concerns {
-					ui.Text("· " + concern).
-						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MinWidth: s.Px(
-
-							0)})
+					ui.Text("· "+concern).
+						Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MinWidth(0))
 				}
 			}
 			if opts.AcceptanceBee != nil && len(opts.AcceptanceBee.Acceptance) > 0 {
 				if opts.AcceptanceBee.AcceptanceStep > 0 && opts.AcceptanceBee.AcceptanceStep <= len(opts.AcceptanceBee.Acceptance) {
 					renderAcceptanceProgress(*opts.AcceptanceBee)
 				} else {
-					ui.Row().Key(key + "-acceptance-summary").
-						Style(ui.Style{Width: s.Fill, MinWidth: s.Px(
-							0), Gap: Space1, Align: s.Center}).
+					ui.Row().Key(key+"-acceptance-summary").
+						Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(Space1), s.Align(s.Center)).
 						Children(func() {
-							ui.Icon(IconTerminal()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeSecondaryText(), NoShrink: true})
+							ui.Icon(IconTerminal()).Style(s.Width(changeReviewAcceptanceIconSize), s.Height(changeReviewAcceptanceIconSize), s.TextColor(ThemeSecondaryText()), s.NoShrink(true))
 							ui.Text(locale.T("gitAcceptanceCommands", "count", len(opts.AcceptanceBee.Acceptance), "commands", strings.Join(opts.AcceptanceBee.Acceptance, " · "))).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MinWidth: s.Px(
-
-									0)})
+								Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MinWidth(0))
 						})
 				}
 			}
@@ -786,9 +773,7 @@ func renderChangeReviewBanner(key string, opts changeReviewBannerOpts) {
 					continue
 				}
 				ui.Text(errLine).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: s.Px(
-
-						0)})
+					Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.MinWidth(0))
 			}
 		})
 }
@@ -822,25 +807,22 @@ type changeReviewApprovalBarOpts struct {
 
 // renderChangeReviewApprovalBar 渲染统一的底部审批动作条：可选反馈输入框、错误行与主/次操作按钮。
 func renderChangeReviewApprovalBar(key string, opts changeReviewApprovalBarOpts) {
-	ui.Column().Key(key + "-approval-bar").
-		Style(ui.Style{Width: s.Fill, MinWidth: s.Px(
-			0), Gap: Space3}).
+	ui.Column().Key(key+"-approval-bar").
+		Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(Space3)).
 		Children(func() {
 			if opts.ShowFeedback && opts.Feedback != nil {
 				in := ui.TextInput(opts.Feedback)
 				if opts.FeedbackPlaceholder != "" {
 					in = in.Placeholder(opts.FeedbackPlaceholder)
 				}
-				el := in.Key(opts.FeedbackKey).Style(ui.Style{Width: s.Fill})
+				el := in.Key(opts.FeedbackKey).Style(s.Width(s.Fill))
 				if opts.FeedbackLabel != "" {
 					el.Label(opts.FeedbackLabel)
 				}
 			}
 			if opts.ErrorText != "" {
 				ui.Text(opts.ErrorText).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MinWidth: s.Px(
-
-						0)})
+					Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.MinWidth(0))
 			}
 			if opts.Busy {
 				busyText := opts.BusyText
@@ -851,12 +833,12 @@ func renderChangeReviewApprovalBar(key string, opts changeReviewApprovalBarOpts)
 				if busyKey == "" {
 					busyKey = key + "-approval-busy"
 				}
-				ui.Row().Key(key + "-busy-row").
-					Style(ui.Style{Gap: Space1, Align: s.Center, NoShrink: true}).
+				ui.Row().Key(key+"-busy-row").
+					Style(s.Gap(Space1), s.Align(s.Center), s.NoShrink(true)).
 					Children(func() {
 						renderRunningGlyph(busyKey, 12, ThemeAccent())
 						ui.Text(busyText).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+							Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 					})
 				return
 			}
@@ -878,8 +860,8 @@ func renderChangeReviewApprovalBar(key string, opts changeReviewApprovalBarOpts)
 						OnClick:  cur.OnClick,
 					})
 				}
-				ui.Row().Key(key + "-review-actions").
-					Style(ui.Style{Gap: Space3, Align: s.Center, Wrap: true}).
+				ui.Row().Key(key+"-review-actions").
+					Style(s.Gap(Space3), s.Align(s.Center), s.Wrap(true)).
 					Children(func() {
 						if opts.PrimaryFirst {
 							renderAction(opts.Primary)

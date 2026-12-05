@@ -140,47 +140,47 @@ func RenderConfirmDialog(d ConfirmDialog) {
 
 		var cancelBtn, extraBtn, confirmBtn ui.Element
 		ui.Column().Key("confirm-" + key + "-card").
-			Style(func() ui.Style {
+			Style(s.Dynamic(func() s.Attr {
 				w := winSize.Get().Width
-				return ui.Style{
-					Width:       s.Px(panelWidth),
-					MaxWidth:    s.Px(max(0, w-confirmDialogWindowInset)),
-					Background:  ThemeSurface(),
-					BorderColor: ThemeBorder(),
-					BorderWidth: Hairline,
-					Radius:      RadiusLG,
-					Padding:     s.Pad(Space6),
-					Gap:         Space4,
-				}
-			}).
+				return s.Of(
+					s.Width(panelWidth),
+					s.MaxWidth(max(0, w-confirmDialogWindowInset)),
+					s.Background(ThemeSurface()),
+					s.BorderColor(ThemeBorder()),
+					s.BorderWidth(Hairline),
+					s.Radius(RadiusLG),
+					s.Padding(Space6),
+					s.Gap(Space4),
+				)
+			})).
 			Children(func() {
 				// 标题行同时是弹窗的拖拽把手。
-				modalDragHandle(key, ui.Row().Key("confirm-"+key+"-title-row").Style(ui.Style{Width: s.Fill}.With(modalDragHandleStyle)).Children(func() {
+				modalDragHandle(key, ui.Row().Key("confirm-"+key+"-title-row").Style(s.Width(s.Fill), modalDragHandleStyle).Children(func() {
 					ui.Text(d.Title).
-						Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()}
-						})
+						Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()))
+						}))
 				}))
 				if d.Body != "" {
 					ui.Text(d.Body).
-						Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeBody), LineHeight: 1.45, TextColor: ThemeSecondaryText()}
-						})
+						Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.FontSize(uiFont(TypeBody)), s.LineHeight(1.45), s.TextColor(ThemeSecondaryText()))
+						}))
 				}
 				if len(d.Detail) > 0 {
-					ui.ScrollView().Key("confirm-" + key + "-detail-scroll").
-						Style(ui.Style{Width: s.Fill, MaxHeight: s.Px(240)}).
+					ui.ScrollView().Key("confirm-"+key+"-detail-scroll").
+						Style(s.Width(s.Fill), s.MaxHeight(240)).
 						Children(func() {
-							ui.Column().Key("confirm-" + key + "-detail").
-								Style(ui.Style{Width: s.Fill, Gap: Space2}).
+							ui.Column().Key("confirm-"+key+"-detail").
+								Style(s.Width(s.Fill), s.Gap(Space2)).
 								Children(func() {
 									for i, line := range d.Detail {
 										itemKey := fmt.Sprintf("confirm-%s-detail-%d", key, i)
-										ui.Row().Key(itemKey).Style(ui.Style{Width: s.Fill}).Children(func() {
+										ui.Row().Key(itemKey).Style(s.Width(s.Fill)).Children(func() {
 											ui.Text(line).
-												Style(func() ui.Style {
-													return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()}
-												})
+												Style(s.Dynamic(func() s.Attr {
+													return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemePrimaryText()))
+												}))
 										})
 									}
 								})
@@ -190,8 +190,8 @@ func RenderConfirmDialog(d ConfirmDialog) {
 					d.Footer()
 				}
 
-				ui.Row().Key("confirm-" + key + "-actions").
-					Style(ui.Style{Width: s.Fill, Justify: s.End, Gap: Space3}).
+				ui.Row().Key("confirm-"+key+"-actions").
+					Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(Space3)).
 					Children(func() {
 						// 提示态没有取消与第三个动作，只有「知道了」。
 						if d.Tone != ConfirmNotice {

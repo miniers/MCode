@@ -91,24 +91,24 @@ func Capsule(p CapsuleProps) ui.Element {
 		capsule = ui.Row().Label(p.Text)
 	}
 	// 前景色写在容器上，图标与文字继承。
-	capsule.Style(func() ui.Style {
+	capsule.Style(s.Dynamic(func() s.Attr {
 		selected := isOn(p.Selected)
 		fg, bg, _ := toneColors(p.Tone)
 		if selected {
 			fg, bg = capsuleSelectedColors(winActive.Get())
 		}
-		st := ui.Style{
-			Height: s.Px(uiSize(height)), Radius: RadiusPill, Padding: s.Pad(0, Space2), Gap: Space1, Align: s.Center,
-			Background: bg, TextColor: fg,
-		}
+		st := s.Of(
+			s.Height(uiSize(height)), s.Radius(RadiusPill), s.Padding(0, Space2), s.Gap(Space1), s.Align(s.Center),
+			s.Background(bg), s.TextColor(fg),
+		)
 		if p.Interactive {
-			st.Pressed = &ui.Style{Background: ThemeOverlayPressed()}
+			st = s.Of(st, s.Pressed(s.Background(ThemeOverlayPressed())))
 			if !selected {
-				st.Hover = &ui.Style{Background: ThemeOverlayHover()}
+				st = s.Of(st, s.Hover(s.Background(ThemeOverlayHover())))
 			}
 		}
 		return st
-	})
+	}))
 	if p.Key != nil {
 		capsule.Key(p.Key)
 	}
@@ -119,20 +119,20 @@ func Capsule(p CapsuleProps) ui.Element {
 		if p.LeadingDot != nil {
 			StatusDot(nil, *p.LeadingDot, p.Text)
 		} else if p.Icon != nil {
-			ui.Icon(p.Icon).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM)})
+			ui.Icon(p.Icon).Style(s.Width(IconSM), s.Height(IconSM))
 		}
-		ui.Text(p.Text).Style(func() ui.Style {
-			return ui.Style{FontSize: uiFont(font), MaxLines: 1}
-		})
+		ui.Text(p.Text).Style(s.Dynamic(func() s.Attr {
+			return s.Of(s.FontSize(uiFont(font)), s.MaxLines(1))
+		}))
 		if p.Dismissible {
 			ui.ButtonBase().Label(locale.T("miscDismissChipLabel", "text", p.Text)).
-				Style(func() ui.Style {
-					return ui.Style{
-						Width: s.Px(ControlSM), Height: s.Px(ControlSM), Radius: RadiusPill,
-						Hover: &ui.Style{Background: ThemeOverlayHover()},
-					}
-				}).OnClick(p.OnDismiss).Children(func() {
-				ui.Icon(IconX()).Style(ui.Style{Width: s.Px(Space4), Height: s.Px(Space4)})
+				Style(s.Dynamic(func() s.Attr {
+					return s.Of(
+						s.Width(ControlSM), s.Height(ControlSM), s.Radius(RadiusPill),
+						s.Hover(s.Background(ThemeOverlayHover())),
+					)
+				})).OnClick(p.OnDismiss).Children(func() {
+				ui.Icon(IconX()).Style(s.Width(Space4), s.Height(Space4))
 			})
 		}
 	})
@@ -140,13 +140,13 @@ func Capsule(p CapsuleProps) ui.Element {
 
 // Badge 渲染紧凑的方角标记。
 func Badge(key any, text string, tone Tone) ui.Element {
-	row := ui.Row().Label(text).Style(func() ui.Style {
+	row := ui.Row().Label(text).Style(s.Dynamic(func() s.Attr {
 		fg, bg, _ := toneColors(tone)
-		return ui.Style{Padding: s.Pad(Space0, Space2), Radius: RadiusXS, Background: bg, TextColor: fg}
-	}).Children(func() {
-		ui.Text(text).Style(func() ui.Style {
-			return ui.Style{FontSize: uiFont(TypeCaption), MaxLines: 1}
-		})
+		return s.Of(s.Padding(Space0, Space2), s.Radius(RadiusXS), s.Background(bg), s.TextColor(fg))
+	})).Children(func() {
+		ui.Text(text).Style(s.Dynamic(func() s.Attr {
+			return s.Of(s.FontSize(uiFont(TypeCaption)), s.MaxLines(1))
+		}))
 	})
 	if key != nil {
 		row.Key(key)
@@ -179,11 +179,11 @@ func StatusDot(key any, st Status, label string) ui.Element {
 	if key != nil {
 		dot.Key(key)
 	}
-	size := ui.Style{Width: s.Px(Space2), Height: s.Px(Space2), Radius: RadiusPill}
+	size := s.Of(s.Width(Space2), s.Height(Space2), s.Radius(RadiusPill))
 	if st != StatusRunning {
-		return dot.Style(func() ui.Style {
-			return size.With(ui.Style{Background: statusDotColor(st)})
-		})
+		return dot.Style(s.Dynamic(func() s.Attr {
+			return s.Of(size, s.Background(statusDotColor(st)))
+		}))
 	}
 	dot.Style(size)
 	// Draw 不追踪信号：减少动效切换时由 Effect 重画，运行中按固定帧率请求下一帧。

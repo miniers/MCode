@@ -4,6 +4,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"golang.org/x/net/html"
@@ -68,7 +69,7 @@ func renderRawHTMLFallback(o *markdown.Options, raw string) {
 			muted = o.Theme.Muted
 		}
 	}
-	ui.Text(raw).Style(ui.Style{Font: codeFont, FontSize: fontSize * codeSize, TextColor: muted})
+	ui.Text(raw).Style(style.Font(codeFont), style.FontSize(fontSize*codeSize), style.TextColor(muted))
 }
 
 // htmlImageRefs 从 HTML 片段里按出现顺序提取图片引用（支持 <img> 与 <picture> 深浅色切换）。

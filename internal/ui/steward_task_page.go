@@ -61,12 +61,12 @@ func renderStewardResult(s *chatState, m Message, liveID, lastLiveID string, isL
 		text = result.Summary
 	}
 	m.Text = text
-	return ui.Column().Key("steward-result-" + m.ID).
-		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), AlignSelf: style.Center}).
+	return ui.Column().Key("steward-result-"+m.ID).
+		Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.AlignSelf(style.Center)).
 		Children(func() {
 			renderAssistantMessage(s, m, liveID, lastLiveID, isLastAssistant, hasUsage, turnUsage, turnDur, suppressTurnEnd)
 			if result.Thread != "" {
-				ui.Row().Key("steward-result-actions-" + m.ID).Style(ui.Style{Margin: style.Pad(Space0, 0, 0, 0)}).Children(func() {
+				ui.Row().Key("steward-result-actions-" + m.ID).Style(style.Margin(Space0, 0, 0, 0)).Children(func() {
 					if result.Owner {
 						task := KanbanTask{ID: result.Task, ThreadID: result.Thread, Title: result.Title, Status: result.Status, ResultSummary: result.Summary}
 						if live, ok := s.stewardBoardTaskByID(result.Task); ok {
@@ -265,22 +265,22 @@ func renderStewardTaskBand(s *chatState, selectedID string) {
 			return false
 		}
 		band := ui.Row().Key("steward-task-band-" + snapshot.ID).
-			Style(func() ui.Style {
-				return ui.Style{
-					Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)),
-					AlignSelf: style.Center, Align: style.Center, Gap: Space3,
-					Padding: style.Pad(Space2, Space3), Radius: RadiusSM,
-					Background: ThemeHover(), Opacity: style.Frac(alpha.Get()),
-				}
-			})
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)),
+					style.AlignSelf(style.Center), style.Align(style.Center), style.Gap(Space3),
+					style.Padding(Space2, Space3), style.Radius(RadiusSM),
+					style.Background(ThemeHover()), style.Opacity(alpha.Get()),
+				)
+			}))
 		band.Children(func() {
 			kanbanToneBadge("steward-task-status-"+snapshot.ID, label, kanbanStatusColor(snapshot.Status))
 			if reason != "" {
-				ui.Text(reason).Style(func() ui.Style {
-					return ui.Style{Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…", FontSize: scaledFont(TypeBody), TextColor: ThemeSecondaryText()}
-				}).TooltipTruncated()
+				ui.Text(reason).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"), style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+				})).TooltipTruncated()
 			} else if canCancel {
-				ui.Box().Key("steward-task-band-spacer-" + snapshot.ID).Style(ui.Style{Grow: 1})
+				ui.Box().Key("steward-task-band-spacer-" + snapshot.ID).Style(style.Grow(1))
 			}
 			if canCancel {
 				Button(ButtonOpts{

@@ -102,7 +102,7 @@ func localFileLinkPreview(dest string) func(tip ui.Element) {
 			}
 			card.Children(func() {
 				ui.Image(func() ui.ImageSource { return entry.src }).
-					Style(ui.Style{MaxWidth: s.Px(localPreviewThumbWidth), Radius: RadiusXS})
+					Style(s.MaxWidth(localPreviewThumbWidth), s.Radius(RadiusXS))
 			})
 		}
 	case localPreviewText:
@@ -119,17 +119,17 @@ func localFileLinkPreview(dest string) func(tip ui.Element) {
 				return
 			}
 			card.Children(func() {
-				ui.Column().Style(ui.Style{Gap: Space0}).Children(func() {
+				ui.Column().Style(s.Gap(Space0)).Children(func() {
 					for i, line := range lines {
-						rowStyle := ui.Style{Width: s.Fill}
+						rowStyle := s.Width(s.Fill)
 						if first > 0 && start+i >= first && start+i <= last {
-							rowStyle.Background = ThemeAccentSubtle()
+							rowStyle = s.Of(rowStyle, s.Background(ThemeAccentSubtle()))
 						}
 						ui.Row().Style(rowStyle).Children(func() {
 							// 按字符截到 72 仍可能比卡片宽（中文与 ASCII 宽度不同），
 							// SingleLine 在布局宽度处再截一次并补省略号。
 							ui.Text(line).
-								Style(ui.Style{Font: "monospace", FontSize: codeFontSize(), MaxLines: 1, TextColor: ThemePrimaryText()})
+								Style(s.Font("monospace"), s.FontSize(codeFontSize()), s.MaxLines(1), s.TextColor(ThemePrimaryText()))
 						})
 					}
 				})
@@ -141,23 +141,23 @@ func localFileLinkPreview(dest string) func(tip ui.Element) {
 
 // localPreviewCard 给 TooltipBase 交来的卡片加上统一的底色、描边与内边距。
 func localPreviewCard(tip ui.Element) ui.Element {
-	return tip.Style(ui.Style{
-		MaxWidth:    s.Px(localPreviewMaxWidth),
-		Padding:     s.Pad(Space2),
-		Gap:         Space2,
-		Radius:      RadiusSM,
-		Background:  ThemeSurfacePopover(),
-		BorderWidth: Hairline,
-		BorderColor: ThemeBorder(),
-		Shadows:     elevationShadows(ElevPopover),
-	})
+	return tip.Style(
+		s.MaxWidth(localPreviewMaxWidth),
+		s.Padding(Space2),
+		s.Gap(Space2),
+		s.Radius(RadiusSM),
+		s.Background(ThemeSurfacePopover()),
+		s.BorderWidth(Hairline),
+		s.BorderColor(ThemeBorder()),
+		elevationShadowAttr(ElevPopover),
+	)
 }
 
 // localPreviewPathText 渲染悬停卡片中的完整路径。
 func localPreviewPathText(card ui.Element, path string) {
 	card.Children(func() {
 		ui.Text(path).
-			Style(ui.Style{MaxWidth: s.Px(localPreviewMaxWidth - 2*Space2), FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+			Style(s.MaxWidth(localPreviewMaxWidth-2*Space2), s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 	})
 }
 

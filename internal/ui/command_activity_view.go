@@ -57,7 +57,7 @@ func renderCommandGauge(key string, st commandActivityState, stalled bool) {
 	}
 	gaugeHovered := ui.NewSignal(false)
 	gaugeFocused := ui.NewSignal(false)
-	gauge := ui.Row().Key(key).Style(ui.Style{NoShrink: true, Gap: Space2, Align: style.Center, Radius: RadiusXS}).Focusable().Label(locale.T("miscResourceUsage"))
+	gauge := ui.Row().Key(key).Style(style.NoShrink(true), style.Gap(Space2), style.Align(style.Center), style.Radius(RadiusXS)).Focusable().Label(locale.T("miscResourceUsage"))
 	focusRing(gauge)
 	gauge.OnHover(gaugeHovered.Set).OnFocus(gaugeFocused.Set)
 	openSig := ui.NewSignal(false)
@@ -70,29 +70,29 @@ func renderCommandGauge(key string, st commandActivityState, stalled bool) {
 	})
 	barsHeight := scaledFont(TypeFootnote)
 	gauge.Children(func() {
-		ui.Row().Key(key + "-bars").Style(ui.Style{Height: style.Px(barsHeight), Gap: Hairline, Align: style.End}).Children(func() {
+		ui.Row().Key(key+"-bars").Style(style.Height(barsHeight), style.Gap(Hairline), style.Align(style.End)).Children(func() {
 			for i, value := range st.history {
 				target := commandGaugeBarHeight(value, peak, barsHeight)
 				barHeight := motionAnimateTo(func() float32 { return target }, DurBase, ui.EaseOut)
 				ui.Box().Key(fmt.Sprintf("%s-bar-%d", key, i)).
-					Style(func() ui.Style {
-						return ui.Style{Width: style.Px(Space0), Height: style.Px(barHeight.Get()), Background: color}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.Width(Space0), style.Height(barHeight.Get()), style.Background(color))
+					}))
 			}
 		})
-		ui.Textf("%.0f%%", st.cpu).Style(ui.Style{Font: terminalFontFamily(), FontSize: scaledFont(TypeCaption), TextColor: color, MaxLines: 1})
+		ui.Textf("%.0f%%", st.cpu).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(color), style.MaxLines(1))
 	})
 	if len(st.processes) == 0 && st.rss <= 0 {
 		return
 	}
 	PopoverCard(gauge, PopoverProps{Key: key + "-popover", Open: openSig, Align: BelowEnd, Width: commandGaugePopoverWidth}, func() {
-		ui.Column().Key(key + "-processes").Style(ui.Style{Width: style.Fill, Gap: Hairline}).Children(func() {
+		ui.Column().Key(key+"-processes").Style(style.Width(style.Fill), style.Gap(Hairline)).Children(func() {
 			for i, p := range st.processes {
 				renderCommandProcessRow(key, i, p, stalled)
 			}
 			if st.rss > 0 {
-				ui.Row().Key(key + "-memory").Style(ui.Style{Width: style.Fill, Justify: style.End, Padding: style.Pad(0, Space2)}).Children(func() {
-					ui.Text(formatFileSize(st.rss)).Style(ui.Style{Font: terminalFontFamily(), FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+				ui.Row().Key(key+"-memory").Style(style.Width(style.Fill), style.Justify(style.End), style.Padding(0, Space2)).Children(func() {
+					ui.Text(formatFileSize(st.rss)).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 				})
 			}
 		})
@@ -103,17 +103,17 @@ func renderCommandGauge(key string, st commandActivityState, stalled bool) {
 func renderCommandProcessRow(key string, i int, p commandProcessView, stalled bool) {
 	opacityAnim := motionEnter(i)
 	row := ui.Row().Key(fmt.Sprintf("%s-process-%d", key, i)).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			op := opacityAnim.Get()
 			if p.cpu < 1 {
 				op *= 0.5
 			}
-			return ui.Style{
-				Width: style.Fill, Height: style.Px(ControlXS), Radius: RadiusXS,
-				Overflow: style.Clip, Padding: style.Pad(0, Space2), Gap: Space2,
-				Align: style.Center, Opacity: style.Frac(op),
-			}
-		})
+			return style.Of(
+				style.Width(style.Fill), style.Height(ControlXS), style.Radius(RadiusXS),
+				style.Overflow(style.Clip), style.Padding(0, Space2), style.Gap(Space2),
+				style.Align(style.Center), style.Opacity(op),
+			)
+		}))
 	tone := ThemeAccent()
 	cpuColor := ThemeSecondaryText()
 	if stalled {
@@ -125,14 +125,14 @@ func renderCommandProcessRow(key string, i int, p commandProcessView, stalled bo
 			return commandActivityFillWidth(row.LayoutBounds().W, p.cpu)
 		}, DurBase, ui.EaseOut)
 		ui.Box().Key(fmt.Sprintf("%s-fill-%d", key, i)).
-			Style(func() ui.Style {
-				return ui.Style{
-					Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Bottom: style.Px(0),
-					Width: style.Px(fillWidth.Get()), Radius: RadiusXS, Background: tone.Alpha(0.12),
-				}
-			}).PassThrough(true)
-		ui.Text(p.name).Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1}).Selectable()
-		objText := ui.Text(p.object).Key(fmt.Sprintf("%s-process-%d-object", key, i)).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"}).Selectable()
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.Position(style.Absolute), style.Left(0), style.Top(0), style.Bottom(0),
+					style.Width(fillWidth.Get()), style.Radius(RadiusXS), style.Background(tone.Alpha(0.12)),
+				)
+			})).PassThrough(true)
+		ui.Text(p.name).Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1)).Selectable()
+		objText := ui.Text(p.object).Key(fmt.Sprintf("%s-process-%d-object", key, i)).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…")).Selectable()
 		if p.object != "" {
 			objText.Tooltip(func() string {
 				if objText.Truncated().Get() {
@@ -141,14 +141,15 @@ func renderCommandProcessRow(key string, i int, p commandProcessView, stalled bo
 				return ""
 			})
 		}
-		ui.Textf("%.0f%%", p.cpu).Style(ui.Style{Font: terminalFontFamily(), FontSize: scaledFont(TypeCaption), TextColor: cpuColor, MaxLines: 1})
+		ui.Textf("%.0f%%", p.cpu).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(cpuColor), style.MaxLines(1))
 	})
 }
 
 // renderCommandCard 渲染运行中命令或后台命令的卡片：标题行（状态图标、标题、CPU 仪表、悬停才出现的复制与终止、耗时）
 // 加可收起的主体（多步命令的步骤列表与实时输出）。点标题行展开或收起，展开状态与普通工具胶囊共用。
 func renderCommandCard(s *chatState, m Message, beatTools []Message) {
-	badge, stalled := s.runningCommandBadge(m)
+	c := ui.Current()
+	badge, stalled := s.runningCommandBadge(c, m)
 	s.mu.Lock()
 	ensureCommandActivityLocked(s, m)
 	killing := s.killingTools[m.ID]
@@ -171,17 +172,17 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 		tone, metaColor = ThemeWarning(), ThemeWarning()
 	}
 
-	ui.Column().Key("command-card-" + m.ID).Style(ui.Style{Width: style.Fill, Radius: RadiusMD, Background: ThemeSurfaceCard(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).Children(func() {
+	ui.Column().Key("command-card-"+m.ID).Style(style.Width(style.Fill), style.Radius(RadiusMD), style.Background(ThemeSurfaceCard()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder())).Children(func() {
 		headHovered := ui.NewSignal(false)
 		headFocused := ui.NewSignal(false)
 		head := ui.Row().Key("command-card-head-" + m.ID).
-			Style(func() ui.Style {
-				st := ui.Style{Width: style.Fill, Height: style.Px(ControlLG), Radius: RadiusMD, Padding: style.Pad(0, Space3), Gap: Space3, Align: style.Center, Cursor: style.CursorPointer}
+			Style(style.Dynamic(func() style.Attr {
+				st := style.Of(style.Width(style.Fill), style.Height(ControlLG), style.Radius(RadiusMD), style.Padding(0, Space3), style.Gap(Space3), style.Align(style.Center), style.Cursor(style.CursorPointer))
 				if headHovered.Get() {
-					st.Background = ThemeHover()
+					st = style.Of(st, style.Background(ThemeHover()))
 				}
 				return st
-			}).Focusable().Label(toolCallRowLabel(verb, target, detail))
+			})).Focusable().Label(toolCallRowLabel(verb, target, detail))
 		showActions := func() bool { return headHovered.Get() || (head.Valid() && head.FocusWithin()) }
 		focusRing(head)
 		head.OnHover(headHovered.Set).
@@ -199,11 +200,11 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 		head.Children(func() {
 			renderRunningGlyph("command-card-run-"+m.ID, Space4, tone)
 			// 标题外包一层可伸缩的行：运行中扫光的包裹行不带 Grow，由这一层把仪表与耗时推到右侧。
-			ui.Row().Key("command-card-title-" + m.ID).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
+			ui.Row().Key("command-card-title-"+m.ID).Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 				renderToolChipTitle(m, func() ui.Element {
-					nameStyle := ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)}
+					nameStyle := style.Of(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 					if toolChipDescription(m) == "" {
-						nameStyle.Font = fontFam
+						nameStyle = style.Of(nameStyle, style.Font(fontFam))
 					}
 					return ui.Text(title).Style(nameStyle)
 				})
@@ -211,7 +212,7 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 			renderCommandGauge("command-gauge-"+m.ID, st, stalled)
 			renderCommandCardActions(s, m, rawCmd, killing, background, showActions)
 			if badge != "" {
-				ui.Text(badge).Style(ui.Style{Font: terminalFontFamily(), FontSize: scaledFont(TypeCaption), TextColor: metaColor, MaxLines: 1, NoShrink: true})
+				ui.Text(badge).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(metaColor), style.MaxLines(1), style.NoShrink(true))
 			}
 		})
 
@@ -226,7 +227,7 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 			if dens.isCompact() {
 				outputMax = toolOutputMaxHeightCompact
 			}
-			ui.Column().Key("command-card-content-" + m.ID).Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space3, Space3, Space3), Gap: Space2}).Children(func() {
+			ui.Column().Key("command-card-content-"+m.ID).Style(style.Width(style.Fill), style.Padding(0, Space3, Space3, Space3), style.Gap(Space2)).Children(func() {
 				if hasSteps {
 					renderCommandCardSteps(s, m, st, fontFam)
 				}
@@ -251,10 +252,10 @@ func renderCommandCardActions(s *chatState, m Message, rawCmd string, killing, b
 		return 0
 	}, DurSnap, ui.EaseOut)
 	acts := ui.Row().Key("command-card-actions-" + m.ID).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			w := widthAnim.Get()
-			return ui.Style{NoShrink: true, Overflow: style.Clip, Gap: Space1, Align: style.Center, Width: style.Px(w), Opacity: style.Frac(w / full)}
-		})
+			return style.Of(style.NoShrink(true), style.Overflow(style.Clip), style.Gap(Space1), style.Align(style.Center), style.Width(w), style.Opacity(w/full))
+		}))
 	acts.Children(func() {
 		copyKey := "command-copy-" + m.ID
 		copyCmdLabel := locale.T("miscCopyCommand")
@@ -267,10 +268,10 @@ func renderCommandCardActions(s *chatState, m Message, rawCmd string, killing, b
 			Disabled: func() bool { return rawCmd == "" },
 			Value:    func() string { return rawCmd },
 			OnCopy:   func() { markCopyFeedback(s, copyKey) },
-		}).Style(ui.Style{NoShrink: true})
+		}).Style(style.NoShrink(true))
 		if !background {
 			stopCmdLabel := locale.T("miscStopCommand")
-			IconButton(IconButtonProps{Key: "tool-kill-" + m.ID, Icon: IconCircleStop(), Label: stopCmdLabel, Tooltip: stopCmdLabel, Size: ControlXS, Variant: ButtonGhost, Loading: func() bool { return killing }, Disabled: func() bool { return killing }, OnClick: func() { s.killRunningCommand(m.ID) }}).Style(ui.Style{NoShrink: true})
+			IconButton(IconButtonProps{Key: "tool-kill-" + m.ID, Icon: IconCircleStop(), Label: stopCmdLabel, Tooltip: stopCmdLabel, Size: ControlXS, Variant: ButtonGhost, Loading: func() bool { return killing }, Disabled: func() bool { return killing }, OnClick: func() { s.killRunningCommand(m.ID) }}).Style(style.NoShrink(true))
 		}
 	})
 }
@@ -281,15 +282,15 @@ func renderCommandCardSteps(s *chatState, m Message, st commandActivityState, fo
 	s.mu.Lock()
 	expanded := s.expandedCommandSteps[m.ID]
 	s.mu.Unlock()
-	hasOverflowSig := ui.NewSignal(false)
-	ui.Row().Key("command-header-" + m.ID).Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Start}).Children(func() {
-		ui.Column().Key("command-steps-" + m.ID).Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space1}).Children(func() {
+	hasOverflowSig := ui.NewSignal(expanded)
+	ui.Row().Key("command-header-"+m.ID).Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Start)).Children(func() {
+		ui.Column().Key("command-steps-"+m.ID).Style(style.Grow(1), style.MinWidth(0), style.Gap(Space1)).Children(func() {
 			fontSize := scaledFont(TypeCaption)
 			for i, step := range st.steps {
 				step := step
 				status := commandStepStatus(i, st.maxStep)
-				ui.Row().Key(fmt.Sprintf("command-step-%s-%d", m.ID, i)).Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Start}).Children(func() {
-					ui.Box().Key(fmt.Sprintf("command-step-icon-wrap-%s-%d", m.ID, i)).Style(ui.Style{Padding: style.Pad(Space0, 0, 0, 0), NoShrink: true}).Children(func() {
+				ui.Row().Key(fmt.Sprintf("command-step-%s-%d", m.ID, i)).Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Start)).Children(func() {
+					ui.Box().Key(fmt.Sprintf("command-step-icon-wrap-%s-%d", m.ID, i)).Style(style.Padding(Space0, 0, 0, 0), style.NoShrink(true)).Children(func() {
 						renderTodoStatusIcon(fmt.Sprintf("command-step-icon-%s-%d", m.ID, i), status, true)
 					})
 					color := ThemeSecondaryText()
@@ -302,28 +303,20 @@ func renderCommandCardSteps(s *chatState, m Message, st commandActivityState, fo
 					if status == "in_progress" {
 						weight = 500
 					}
-					labelStyle := ui.Style{Font: fontFam, FontSize: fontSize, FontWeight: style.Weight(weight), Grow: 1, MinWidth: style.Px(0), TextColor: color}
+					labelStyle := style.Of(style.Font(fontFam), style.FontSize(fontSize), style.FontWeight(style.Weight(weight)), style.Grow(1), style.MinWidth(0), style.TextColor(color))
 					if !expanded {
-						labelStyle.MaxLines = 3
-						labelStyle.Ellipsis = "…"
+						labelStyle = style.Of(labelStyle, style.MaxLines(3))
+						labelStyle = style.Of(labelStyle, style.Ellipsis("…"))
 					}
 					label := ui.Text(step).Key(fmt.Sprintf("command-step-text-%s-%d", m.ID, i)).Style(labelStyle).Selectable()
-					ui.Watch(func() bool {
-						if hasOverflowSig.Peek() {
-							return true
-						}
-						if w := label.LayoutBounds().W; w > 0 {
-							spanStyle := ui.Style{Font: fontFam, FontSize: fontSize, FontWeight: style.Weight(weight)}
-							_, stepH := cachedMeasureText(w, ui.Span{Text: step, Style: spanStyle})
-							_, threeLineH := cachedMeasureText(0, ui.Span{Text: "A\nA\nA", Style: spanStyle})
-							return stepH > threeLineH+Hairline
-						}
-						return false
-					}, func(over, _ bool) {
-						if over {
-							hasOverflowSig.Set(true)
-						}
-					})
+					if !expanded {
+						trunc := label.Truncated()
+						ui.Watch(trunc.Get, func(over, _ bool) {
+							if over {
+								hasOverflowSig.Set(true)
+							}
+						})
+					}
 				})
 			}
 		})
@@ -350,7 +343,7 @@ func renderCommandCardSteps(s *chatState, m Message, st commandActivityState, fo
 					s.mu.Unlock()
 					s.invalidate()
 				},
-			}).Style(ui.Style{NoShrink: true})
+			}).Style(style.NoShrink(true))
 		})
 	})
 }
@@ -361,12 +354,14 @@ func renderCommandCardOutput(s *chatState, m Message, text, fontFam string, outp
 		return
 	}
 	stScroll := s.toolOutputScrollStateFor(m.ID)
-	if stScroll.MaxY() <= 0 || stScroll.Y() >= stScroll.MaxY()-toolOutputFollowThreshold {
+	if ui.Untrack(func() bool {
+		return stScroll.MaxY() <= 0 || stScroll.Y() >= stScroll.MaxY()-toolOutputFollowThreshold
+	}) {
 		stScroll.ScrollTo(0, math.MaxFloat32)
 	}
-	ui.Box().Key("tool-output-wrap-" + m.ID).Style(ui.Style{Width: style.Fill}).Children(func() {
-		ui.ScrollView().Key("tool-output-scroll-" + m.ID).Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(outputMax)}).TrackScroll(stScroll).Children(func() {
-			ui.Text(text).Style(ui.Style{Font: fontFam, FontSize: scaledFont(codeFontSize()), LineHeight: 1.4, TextColor: ThemeSecondaryText()}).Selectable()
+	ui.Box().Key("tool-output-wrap-" + m.ID).Style(style.Width(style.Fill)).Children(func() {
+		ui.ScrollView().Key("tool-output-scroll-"+m.ID).Style(style.Width(style.Fill), style.MaxHeight(outputMax)).TrackScroll(stScroll).Children(func() {
+			ui.Text(text).Style(style.Font(fontFam), style.FontSize(scaledFont(codeFontSize())), style.LineHeight(1.4), style.TextColor(ThemeSecondaryText())).Selectable()
 		})
 	})
 }

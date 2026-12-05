@@ -239,23 +239,11 @@ func (s *chatState) sidebarLayoutSnapshotLocked(rev uint64) sidebarLayoutSnapsho
 	}
 }
 
-// initChatSignals 在 chatState 初始化时创建全部 5 组快照信号，不在视图体或持锁路径 Set。
-func (s *chatState) initChatSignals() {
-	if s == nil {
-		return
-	}
-	s.selectionPub = newComparableSnapPub(s.selectedThreadID)
-	s.catalogPub = newSnapPub(s.catalogSnapshotLocked(0), catalogSnapshotEqual)
-	s.timelinePub = newSnapPub(s.timelineSnapshotLocked(0), timelineSnapshotEqual)
-	s.composerInputPub = newSnapPub(s.composerInputSnapshotLocked(0), composerInputSnapshotEqual)
-	s.sidebarLayoutPub = newSnapPub(s.sidebarLayoutSnapshotLocked(0), sidebarLayoutSnapshotEqual)
-}
-
 func (s *chatState) selectionSignal() *ui.Signal[string] {
 	s.mu.Lock()
 	sig := s.selectionPub.sig
 	if sig == nil {
-		s.selectionPub = newComparableSnapPub(s.selectedThreadID)
+		s.selectionPub.sig = ui.NewSignal(s.selectedThreadID)
 		sig = s.selectionPub.sig
 	}
 	s.mu.Unlock()
@@ -266,7 +254,7 @@ func (s *chatState) catalogSignal() *ui.Signal[catalogSnapshot] {
 	s.mu.Lock()
 	sig := s.catalogPub.sig
 	if sig == nil {
-		s.catalogPub = newSnapPub(s.catalogSnapshotLocked(0), catalogSnapshotEqual)
+		s.catalogPub.sig = ui.NewSignalFunc(s.catalogSnapshotLocked(s.catalogPub.seq), catalogSnapshotEqual)
 		sig = s.catalogPub.sig
 	}
 	s.mu.Unlock()
@@ -277,7 +265,7 @@ func (s *chatState) timelineSignal() *ui.Signal[timelineSnapshot] {
 	s.mu.Lock()
 	sig := s.timelinePub.sig
 	if sig == nil {
-		s.timelinePub = newSnapPub(s.timelineSnapshotLocked(0), timelineSnapshotEqual)
+		s.timelinePub.sig = ui.NewSignalFunc(s.timelineSnapshotLocked(s.timelinePub.seq), timelineSnapshotEqual)
 		sig = s.timelinePub.sig
 	}
 	s.mu.Unlock()
@@ -288,7 +276,7 @@ func (s *chatState) composerInputSignal() *ui.Signal[composerInputSnapshot] {
 	s.mu.Lock()
 	sig := s.composerInputPub.sig
 	if sig == nil {
-		s.composerInputPub = newSnapPub(s.composerInputSnapshotLocked(0), composerInputSnapshotEqual)
+		s.composerInputPub.sig = ui.NewSignalFunc(s.composerInputSnapshotLocked(s.composerInputPub.seq), composerInputSnapshotEqual)
 		sig = s.composerInputPub.sig
 	}
 	s.mu.Unlock()
@@ -299,7 +287,7 @@ func (s *chatState) sidebarLayoutSignal() *ui.Signal[sidebarLayoutSnapshot] {
 	s.mu.Lock()
 	sig := s.sidebarLayoutPub.sig
 	if sig == nil {
-		s.sidebarLayoutPub = newSnapPub(s.sidebarLayoutSnapshotLocked(0), sidebarLayoutSnapshotEqual)
+		s.sidebarLayoutPub.sig = ui.NewSignalFunc(s.sidebarLayoutSnapshotLocked(s.sidebarLayoutPub.seq), sidebarLayoutSnapshotEqual)
 		sig = s.sidebarLayoutPub.sig
 	}
 	s.mu.Unlock()
@@ -307,10 +295,13 @@ func (s *chatState) sidebarLayoutSignal() *ui.Signal[sidebarLayoutSnapshot] {
 }
 
 func (s *chatState) publishSelectionLocked() func() {
-	if s == nil || s.closed || s.selectionPub.sig == nil {
+	if s == nil || s.closed {
 		return nil
 	}
 	seq := s.selectionPub.nextLocked()
+	if s.selectionPub.sig == nil {
+		return nil
+	}
 	v := s.selectedThreadID
 	return func() {
 		s.selectionPub.post(s, seq, v)
@@ -340,10 +331,13 @@ func (s *chatState) afterSelectionChange() {
 }
 
 func (s *chatState) publishCatalogLocked() func() {
-	if s == nil || s.closed || s.catalogPub.sig == nil {
+	if s == nil || s.closed {
 		return nil
 	}
 	seq := s.catalogPub.nextLocked()
+	if s.catalogPub.sig == nil {
+		return nil
+	}
 	snap := s.catalogSnapshotLocked(seq)
 	return func() {
 		s.catalogPub.post(s, seq, snap)
@@ -363,10 +357,13 @@ func (s *chatState) publishCatalog() {
 }
 
 func (s *chatState) publishTimelineLocked() func() {
-	if s == nil || s.closed || s.timelinePub.sig == nil {
+	if s == nil || s.closed {
 		return nil
 	}
 	seq := s.timelinePub.nextLocked()
+	if s.timelinePub.sig == nil {
+		return nil
+	}
 	snap := s.timelineSnapshotLocked(seq)
 	return func() {
 		s.timelinePub.post(s, seq, snap)
@@ -386,10 +383,13 @@ func (s *chatState) publishTimeline() {
 }
 
 func (s *chatState) publishComposerInputLocked() func() {
-	if s == nil || s.closed || s.composerInputPub.sig == nil {
+	if s == nil || s.closed {
 		return nil
 	}
 	seq := s.composerInputPub.nextLocked()
+	if s.composerInputPub.sig == nil {
+		return nil
+	}
 	snap := s.composerInputSnapshotLocked(seq)
 	return func() {
 		s.composerInputPub.post(s, seq, snap)
@@ -409,10 +409,13 @@ func (s *chatState) publishComposerInput() {
 }
 
 func (s *chatState) publishSidebarLayoutLocked() func() {
-	if s == nil || s.closed || s.sidebarLayoutPub.sig == nil {
+	if s == nil || s.closed {
 		return nil
 	}
 	seq := s.sidebarLayoutPub.nextLocked()
+	if s.sidebarLayoutPub.sig == nil {
+		return nil
+	}
 	snap := s.sidebarLayoutSnapshotLocked(seq)
 	return func() {
 		s.sidebarLayoutPub.post(s, seq, snap)

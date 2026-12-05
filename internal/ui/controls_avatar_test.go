@@ -41,7 +41,7 @@ func TestAvatarContent(t *testing.T) {
 func TestAvatarInsideButton(t *testing.T) {
 	clicks := 0
 	tester := ui.NewTester(func() {
-		ui.ButtonBase().Style(ui.Style{Width: 40, Height: 40}).Label("头像按钮").OnClick(func() { clicks++ }).Children(func() {
+		ui.ButtonBase().Style(s.Width(40), s.Height(40)).Label("头像按钮").OnClick(func() { clicks++ }).Children(func() {
 			Avatar(AvatarProps{Name: "中文", Size: 30, FontSize: 14})
 		})
 	}, 100, 100)

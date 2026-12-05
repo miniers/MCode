@@ -355,7 +355,7 @@ func TestSettingsModuleDividers_MergedPages(t *testing.T) {
 			st.agentConfLoaded = true
 
 			tt := ui.NewTester(func() {
-				ui.Column().Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(settingsContentMaxWidth)}).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(settingsContentMaxWidth)).Children(func() {
 					renderSettingsTreePage(st, page)
 				})
 			}, 1000, 4000)
@@ -401,7 +401,7 @@ func TestSettingsModuleDividers_MergedPages(t *testing.T) {
 			}
 
 			ttNarrow := ui.NewTester(func() {
-				ui.Column().Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(settingsContentMaxWidth)}).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(settingsContentMaxWidth)).Children(func() {
 					renderSettingsTreePage(st, page)
 				})
 			}, 640, 4000)

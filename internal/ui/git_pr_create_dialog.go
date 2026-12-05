@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	modalDragGitPRCreate         = "modal-drag-git-pr-create"
-	gitPRCreateWidth     float32 = 560
+	modalDragGitPRCreate                = "modal-drag-git-pr-create"
+	gitPRCreateWidth            float32 = 560
+	gitPRCreateSuccessBadgeSize float32 = 44
 )
 
 type gitPRCreateClient interface {
@@ -399,14 +400,14 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 
 	size := ui.Current().Size()
 	modalDragModal(modalDragGitPRCreate, openSig, func() {
-		ui.Column().Key("git-pr-create-card").Style(func() ui.Style {
+		ui.Column().Key("git-pr-create-card").Style(style.Dynamic(func() style.Attr {
 			sz := size.Get()
 			width := min(gitPRCreateWidth, max(0, sz.Width-modalDragPanelInset))
-			return ui.Style{
-				Width: style.Px(width), Padding: style.Pad(Space5), Gap: Space4,
-				Radius: RadiusLG, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(),
-			}.With(motionDialog())
-		}).Children(func() {
+			return style.Of(
+				style.Width(width), style.Padding(Space5), style.Gap(Space4),
+				style.Radius(RadiusLG), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), motionDialog(),
+			)
+		})).Children(func() {
 			hasCreated := func() bool {
 				gitPaneAreaSignal(d.s, "pr-create").Get()
 				d.mu.Lock()
@@ -425,23 +426,23 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 						statusText = locale.T("gitPRNumberCreated", "number", createdNumber)
 					}
 					modalDragHandle(modalDragGitPRCreate, ui.Column().Key("git-pr-create-success").
-						Style(ui.Style{Width: style.Fill, MinHeight: 200, Align: style.Center, Justify: style.Center, Gap: Space4}.With(motionFeedback())).
+						Style(style.Width(style.Fill), style.MinHeight(200), style.Align(style.Center), style.Justify(style.Center), style.Gap(Space4), motionFeedback()).
 						Children(func() {
 							ui.Box().Key("git-pr-create-success-badge").
-								Style(func() ui.Style {
-									return ui.Style{Width: 44, Height: 44, Radius: RadiusPill, Align: style.Center, Justify: style.Center, Background: ThemeSuccess().Alpha(0.14)}
-								}).
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.Width(gitPRCreateSuccessBadgeSize), style.Height(gitPRCreateSuccessBadgeSize), style.Radius(RadiusPill), style.Align(style.Center), style.Justify(style.Center), style.Background(ThemeSuccess().Alpha(0.14)))
+								})).
 								Children(func() {
-									ui.Icon(IconCheck()).Style(func() ui.Style {
-										return ui.Style{Width: style.Px(IconLG), Height: style.Px(IconLG), TextColor: ThemeSuccess()}
-									})
+									ui.Icon(IconCheck()).Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.Width(IconLG), style.Height(IconLG), style.TextColor(ThemeSuccess()))
+									}))
 								})
 							ui.Text(statusText).
-								Style(func() ui.Style {
-									return ui.Style{FontSize: uiFont(TypeTitle), TextColor: ThemePrimaryText()}
-								})
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.FontSize(uiFont(TypeTitle)), style.TextColor(ThemePrimaryText()))
+								}))
 							ui.Row().Key("git-pr-create-success-actions").
-								Style(ui.Style{Align: style.Center, Justify: style.Center, Gap: Space3}).
+								Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(Space3)).
 								Children(func() {
 									Button(ButtonOpts{
 										Key:     "git-pr-create-success-close",
@@ -485,7 +486,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 					d.mu.Unlock()
 					return g
 				}
-				ui.Column().Key("git-pr-create-form").Style(ui.Style{Width: style.Fill, Gap: Space4}.With(motionFeedback())).Children(func() {
+				ui.Column().Key("git-pr-create-form").Style(style.Width(style.Fill), style.Gap(Space4), motionFeedback()).Children(func() {
 					headDisplay := func() string {
 						gitPaneAreaSignal(d.s, "pr-create").Get()
 						d.mu.Lock()
@@ -509,29 +510,29 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 					}
 
 					modalDragHandle(modalDragGitPRCreate, ui.Row().Key("git-pr-create-header").
-						Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}.With(modalDragHandleStyle)).
+						Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2), modalDragHandleStyle).
 						Children(func() {
 							ui.Text(headDisplay).
-								Style(func() ui.Style {
-									return ui.Style{Font: monoFont, FontSize: uiFont(TypeCode), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…"}
-								})
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.Font(monoFont), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"))
+								}))
 							ui.Text("→").
-								Style(func() ui.Style {
-									return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), NoShrink: true}
-								})
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
+								}))
 							baseBtn := ui.ButtonBase().Key("git-pr-create-base-btn").
 								Label(locale.T("gitTargetBranch")).
-								Style(func() ui.Style {
-									st := ui.Style{
-										Height: style.Px(ControlSM), Padding: style.Pad(0, Space2), Gap: Space1,
-										Radius: RadiusSM, Align: style.Center, NoShrink: true,
-										BorderWidth: Hairline, BorderColor: ThemeBorder(), Background: ThemeOverlay(OverlaySubtle),
-									}.With(motionFeedback())
+								Style(style.Dynamic(func() style.Attr {
+									st := style.Of(
+										style.Height(ControlSM), style.Padding(0, Space2), style.Gap(Space1),
+										style.Radius(RadiusSM), style.Align(style.Center), style.NoShrink(true),
+										style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Background(ThemeOverlay(OverlaySubtle)), motionFeedback(),
+									)
 									if !isBusy() {
-										st.Hover = &ui.Style{Background: ThemeHover()}
+										st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 									}
 									return st
-								}).
+								})).
 								Disabled(isBusy).
 								OnClick(func() {
 									togglePopoverOpen(baseMenuOpenSig)
@@ -539,19 +540,19 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 							focusRing(baseBtn)
 							baseBtn.Children(func() {
 								ui.Text(baseDisplay).
-									Style(func() ui.Style {
-										return ui.Style{Font: monoFont, FontSize: uiFont(TypeCode), TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"}
-									})
+									Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.Font(monoFont), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"))
+									}))
 								ui.Icon(IconChevronDown()).
-									Style(func() ui.Style {
-										return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()}
-									})
+									Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+									}))
 							})
 							appPopover(baseBtn, baseMenuOpenSig, func() {
 								invalidateGitPaneArea(d.s, "pr-create")
 							}, func() {
 								popoverCard(ui.Column().Key("git-pr-create-base-menu")).
-									Style(ui.Style{Width: 220, Padding: style.Pad(Space1), Gap: Space0}).
+									Style(style.Width(220), style.Padding(Space1), style.Gap(Space0)).
 									FocusGroup(ui.Vertical).
 									Children(func() {
 										ui.Dynamic(func() {
@@ -559,13 +560,13 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 											base := baseSig.Get()
 											if len(branches) == 0 {
 												ui.Text(locale.T("gitNoBranchesAvailable")).
-													Style(func() ui.Style {
-														return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), Padding: style.Pad(Space2, Space3)}
-													})
+													Style(style.Dynamic(func() style.Attr {
+														return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.Padding(Space2, Space3))
+													}))
 												return
 											}
-											ui.ScrollView().Key("git-pr-create-base-scroll").Style(ui.Style{Width: style.Fill, MaxHeight: 240}).Children(func() {
-												ui.Column().Key("git-pr-create-base-list").Style(ui.Style{Width: style.Fill}).Children(func() {
+											ui.ScrollView().Key("git-pr-create-base-scroll").Style(style.Width(style.Fill), style.MaxHeight(240)).Children(func() {
+												ui.Column().Key("git-pr-create-base-list").Style(style.Width(style.Fill)).Children(func() {
 													for _, branch := range branches {
 														branch := branch
 														menuRow(menuRowProps{
@@ -607,23 +608,23 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 						},
 					})
 
-					ui.Column().Key("git-pr-create-body-wrap").Style(ui.Style{Width: style.Fill}).Children(func() {
+					ui.Column().Key("git-pr-create-body-wrap").Style(style.Width(style.Fill)).Children(func() {
 						const bodyRightPadding = ControlSM + Space3
 						bodyFont := uiFont(TypeBody)
 						bodyPad := 2 * Space2
 						ui.TextArea(bodySig).
 							Placeholder(locale.T("gitPRBodyPlaceholder")).
 							Key("git-pr-create-body").
-							Style(func() ui.Style {
-								return ui.Style{
-									FontSize: bodyFont, TextColor: ThemePrimaryText(),
-									Background: ThemeHover(), BorderWidth: Hairline, BorderColor: ThemeBorder(),
-									Radius: RadiusSM, Padding: style.Pad(Space2, bodyRightPadding, Space2, Space3),
-									Width: style.Fill, LineHeight: textAreaLineHeight,
-									MinHeight: style.Px(4*bodyFont*textAreaLineHeight + bodyPad),
-									MaxHeight: style.Px(10*bodyFont*textAreaLineHeight + bodyPad),
-								}
-							}).
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(
+									style.FontSize(bodyFont), style.TextColor(ThemePrimaryText()),
+									style.Background(ThemeHover()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()),
+									style.Radius(RadiusSM), style.Padding(Space2, bodyRightPadding, Space2, Space3),
+									style.Width(style.Fill), style.LineHeight(textAreaLineHeight),
+									style.MinHeight(4*bodyFont*textAreaLineHeight+bodyPad),
+									style.MaxHeight(10*bodyFont*textAreaLineHeight+bodyPad),
+								)
+							})).
 							Disabled(isBusy)
 						IconButton(IconButtonProps{
 							Key:      "git-pr-create-ai",
@@ -635,7 +636,7 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 							Loading:  isGenerating,
 							Disabled: func() bool { return isBusy() || !isGenerateCommitMessageEnabled(d.s) },
 							OnClick:  d.generate,
-						}).Style(ui.Style{Position: style.Absolute, Top: style.Px(Space2), Right: style.Px(Space2)})
+						}).Style(style.Position(style.Absolute), style.Top(Space2), style.Right(Space2))
 					})
 
 					ui.Dynamic(func() {
@@ -645,9 +646,9 @@ func renderGitPRCreateDialog(d *gitPRCreateDialog) {
 						d.mu.Unlock()
 						if errText != "" {
 							ui.Text(errText).
-								Style(func() ui.Style {
-									return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), Width: style.Fill, MaxLines: 3}
-								})
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.Width(style.Fill), style.MaxLines(3))
+								}))
 						}
 					})
 

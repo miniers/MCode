@@ -236,7 +236,7 @@ func searchHasAnyMatch(projects []Project, threadsByProj map[string][]Thread, qu
 // 放大镜图标 + 「无结果」标题，在列表区居中展示。
 func renderSidebarNoResultsCard() {
 	ui.Column().Key("sidebar-no-results").
-		Style(ui.Style{Padding: style.Pad(sidebarNoResultsPadY, Space5), Align: style.Center}).
+		Style(style.Padding(sidebarNoResultsPadY, Space5), style.Align(style.Center)).
 		Children(func() {
 			EmptyState(EmptyStateProps{
 				Icon: IconSearch(), Title: locale.T("sideActivityNoResults"),
@@ -282,7 +282,7 @@ func renderActivityThreadList(s *chatState, o sidebarActivityListOptions) {
 			renderSidebarNoResultsCard()
 			return
 		}
-		EmptyState(EmptyStateProps{Title: locale.T("sideActivityEmptyChats"), Compact: true}).Style(ui.Style{Padding: style.Pad(Space1, sidebarEmptyPadX)})
+		EmptyState(EmptyStateProps{Title: locale.T("sideActivityEmptyChats"), Compact: true}).Style(style.Padding(Space1, sidebarEmptyPadX))
 		return
 	}
 
@@ -322,10 +322,10 @@ func renderActivityGroupHeader(title, keyID string, isFirst bool, padX float32) 
 	if isFirst {
 		top = Space0
 	}
-	ui.Row().Key("activity-header-" + keyID).
-		Style(ui.Style{Padding: style.Pad(top, padX, Space1, padX), Align: style.Center}).
+	ui.Row().Key("activity-header-"+keyID).
+		Style(style.Padding(top, padX, Space1, padX), style.Align(style.Center)).
 		Children(func() {
 			ui.Text(title).
-				Style(ui.Style{FontSize: sidebarFont(FontSizeDormantTitle), FontWeight: 600, TextColor: ThemeSecondaryText(), Grow: 1, MaxLines: 1})
+				Style(style.FontSize(sidebarFont(FontSizeDormantTitle)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MaxLines(1))
 		})
 }

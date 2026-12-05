@@ -58,7 +58,7 @@ func renderComposerCapsuleRow(s *chatState, capsules []composerCapsule) {
 	}
 	ui.Row().Key("composer-capsule-row").
 		Label(locale.T("cmpCapsulesRegionLabel")).
-		Style(ui.Style{Wrap: true, Gap: composerCapsuleGap, Align: style.Center}).
+		Style(style.Wrap(true), style.Gap(composerCapsuleGap), style.Align(style.Center)).
 		PassThrough(true).
 		Children(func() {
 			for _, capsule := range capsules {
@@ -77,7 +77,7 @@ func renderComposerCapsule(s *chatState, capsule composerCapsule) {
 	var btn ui.Element
 	btn = ui.ButtonBase().Key(capsule.Key).
 		Label(capsule.Label)
-	btn.Style(func() ui.Style {
+	btn.Style(style.Dynamic(func() style.Attr {
 		// 弹层展开时保持高亮，避免指针移进浮层后胶囊看起来被选中又落空。
 		open := capsule.PopoverOpen != nil && capsule.PopoverOpen.Get()
 		surface := ThemeSurface()
@@ -90,20 +90,20 @@ func renderComposerCapsule(s *chatState, capsule composerCapsule) {
 		if capsule.Live {
 			borderColor = ThemeAccent()
 		}
-		st := ui.Style{
-			Height:      style.Px(composerCapsuleHeight),
-			Radius:      composerCapsuleRadius,
-			Padding:     style.Pad(0, Space3),
-			Background:  bg,
-			BorderWidth: Hairline,
-			BorderColor: borderColor,
-			Hover:       &ui.Style{Background: hoverBg},
-		}
+		st := style.Of(
+			style.Height(composerCapsuleHeight),
+			style.Radius(composerCapsuleRadius),
+			style.Padding(0, Space3),
+			style.Background(bg),
+			style.BorderWidth(Hairline),
+			style.BorderColor(borderColor),
+			style.Hover(style.Background(hoverBg)),
+		)
 		if capsule.MaxWidth > 0 {
-			st.MaxWidth = style.Px(capsule.MaxWidth)
+			st = style.Of(st, style.MaxWidth(capsule.MaxWidth))
 		}
-		return st.With(composerPressStyle(true)).With(feedbackMotion)
-	})
+		return style.Of(st, composerPressStyle(true), feedbackMotion)
+	}))
 	if capsule.Tooltip != "" {
 		btn.Tooltip(capsule.Tooltip)
 	}
@@ -111,21 +111,21 @@ func renderComposerCapsule(s *chatState, capsule composerCapsule) {
 		btn.OnClick(capsule.OnClick)
 	}
 	btn.Children(func() {
-		ui.Row().Key(capsule.Key + "-content").
-			Style(ui.Style{Gap: composerCapsuleGap, Align: style.Center}).
+		ui.Row().Key(capsule.Key+"-content").
+			Style(style.Gap(composerCapsuleGap), style.Align(style.Center)).
 			Children(func() {
 				if capsule.Live {
 					renderComposerCapsuleLiveDot(capsule)
 				} else if capsule.Icon != nil {
 					ui.Icon(capsule.Icon).
-						Style(func() ui.Style {
-							return ui.Style{Width: style.Px(composerCapsuleIconSize), Height: style.Px(composerCapsuleIconSize), TextColor: ThemeSecondaryText(), NoShrink: true}
-						})
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Width(composerCapsuleIconSize), style.Height(composerCapsuleIconSize), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
+						}))
 				}
 				ui.Text(capsule.Text).
-					Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+					}))
 				if capsule.OnDismiss != nil {
 					renderComposerCapsuleDismiss(capsule)
 				}
@@ -138,8 +138,8 @@ func renderComposerCapsule(s *chatState, capsule composerCapsule) {
 
 // renderComposerCapsuleLiveDot 以派发占位胶囊的三角波重绘圆点，不重建视图。
 func renderComposerCapsuleLiveDot(capsule composerCapsule) {
-	dot := ui.Box().Key(capsule.Key + "-live-dot").
-		Style(ui.Style{Width: style.Px(composerCapsuleLiveDotSize), Height: style.Px(composerCapsuleLiveDotSize), Radius: RadiusPill})
+	dot := ui.Box().Key(capsule.Key+"-live-dot").
+		Style(style.Width(composerCapsuleLiveDotSize), style.Height(composerCapsuleLiveDotSize), style.Radius(RadiusPill))
 	ui.Effect(func() {
 		reduceMotion()
 		ThemeAccent()
@@ -163,18 +163,18 @@ func renderComposerCapsuleDismiss(capsule composerCapsule) {
 	closeBtn = ui.ButtonBase().Key(capsule.Key + "-dismiss").
 		Label(capsule.DismissLabel).
 		OnClick(capsule.OnDismiss)
-	closeBtn.Style(func() ui.Style {
-		return ui.Style{
-			Width:  style.Px(composerCapsuleDismissSize),
-			Height: style.Px(composerCapsuleDismissSize),
-			Radius: RadiusPill,
-		}.With(composerHoverBgStyle(false, false)).With(composerPressStyle(true))
-	})
+	closeBtn.Style(style.Dynamic(func() style.Attr {
+		return style.Of(
+			style.Width(composerCapsuleDismissSize),
+			style.Height(composerCapsuleDismissSize),
+			style.Radius(RadiusPill), composerHoverBgStyle(false, false), composerPressStyle(true),
+		)
+	}))
 	closeBtn.Children(func() {
 		ui.Icon(IconX()).
-			Style(func() ui.Style {
-				return ui.Style{Width: style.Px(composerCapsuleIconSize), Height: style.Px(composerCapsuleIconSize), TextColor: ThemeSecondaryText()}
-			})
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(composerCapsuleIconSize), style.Height(composerCapsuleIconSize), style.TextColor(ThemeSecondaryText()))
+			}))
 	})
 }
 

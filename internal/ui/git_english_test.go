@@ -25,7 +25,7 @@ func TestGitEnglishPaneRender(t *testing.T) {
 		}
 
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 				renderGitPaneToolbar(s, ps, ui.NewSignal(float32(600)))
 				renderGitPaneOpBanner(s, ps)
 			})

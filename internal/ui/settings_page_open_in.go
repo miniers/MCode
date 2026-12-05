@@ -139,20 +139,20 @@ func openInIconButton(key, label, tooltip string, icon *ui.SVG, danger bool, onC
 	btn := ui.ButtonBase().Key(key).
 		Label(label).
 		Tooltip(tooltip).
-		Style(ui.Style{
-			Width:   s.Px(ControlSM),
-			Height:  s.Px(ControlSM),
-			Radius:  RadiusSM,
-			Align:   s.Center,
-			Justify: s.Center,
-			Cursor:  s.CursorPointer,
-			Hover:   &ui.Style{Background: hoverBg},
-			Pressed: &pressed,
-		}.With(motionPressScale(false)))
+		Style(
+			s.Width(ControlSM),
+			s.Height(ControlSM),
+			s.Radius(RadiusSM),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+			s.Cursor(s.CursorPointer),
+			s.Hover(s.Background(hoverBg)),
+			s.Pressed(pressed), motionPressScale(false),
+		)
 	focusRing(btn)
 	btn.OnClick(onClick)
 	btn.Children(func() {
-		ui.Icon(icon).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: color})
+		ui.Icon(icon).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(color))
 	})
 }
 
@@ -169,7 +169,7 @@ func renderOpenInSheetFooter(st *SettingsState) {
 func renderPageOpenIn(st *SettingsState) {
 	st.bindUI(ui.Current())
 	ps := getOpenInPageState(st)
-	ui.Column().Key("openin-sections-container").Style(ui.Style{Gap: Space5}).Children(func() {
+	ui.Column().Key("openin-sections-container").Style(s.Gap(Space5)).Children(func() {
 		renderSettingsSection("sec-openin-apps", "", func() {
 			ui.Dynamic(func() {
 				st.domainSignal(settingsDomainPage).Get()
@@ -290,13 +290,13 @@ func renderOpenInAppRow(st *SettingsState, ps *openInPageState, apps []config.Op
 	}
 	rowKey := "row-openin-" + app.Name
 	row := applySettingsRowFocus(ui.Row().Key(rowKey).
-		Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX), MinHeight: s.Px(settingsRowMinHeight), Gap: Space4, Align: s.Center}), rowKey)
+		Style(s.Padding(settingsRowPadY, settingsRowPadX), s.MinHeight(settingsRowMinHeight), s.Gap(Space4), s.Align(s.Center)), rowKey)
 	row.Children(func() {
-		ui.Row().Key(rowKey + "-left").Style(ui.Style{MinWidth: s.Px(0), Grow: 1, Gap: Space2, Align: s.Center}).Children(func() {
-			ui.Text(app.Name).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 400, TextColor: ThemePrimaryText()})
+		ui.Row().Key(rowKey+"-left").Style(s.MinWidth(0), s.Grow(1), s.Gap(Space2), s.Align(s.Center)).Children(func() {
+			ui.Text(app.Name).Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(400), s.TextColor(ThemePrimaryText()))
 			Badge("badge-openin-default-"+app.Name, locale.T("setExtDefault"), ToneAccent)
 		})
-		ui.Row().Key(rowKey + "-right").Style(ui.Style{MinWidth: s.Px(0), Align: s.Center, Gap: Space3}).Children(controls)
+		ui.Row().Key(rowKey+"-right").Style(s.MinWidth(0), s.Align(s.Center), s.Gap(Space3)).Children(controls)
 	})
 }
 
@@ -316,21 +316,21 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 		st.mu.Unlock()
 		return v != ""
 	}
-	ui.Column().Key("openin-add").Style(ui.Style{Padding: s.Pad(settingsCardPad, Space5), Gap: Space3}).Children(func() {
+	ui.Column().Key("openin-add").Style(s.Padding(settingsCardPad, Space5), s.Gap(Space3)).Children(func() {
 		ui.Show(func() bool { return !isAdding() }, func() {
 			addAppLabel := locale.T("setExtOpenInAddApp")
 			pressed := motionPressScale(true)
 			addBtn := ui.ButtonBase().Key("btn-openin-add").
 				Label(addAppLabel).
-				Style(ui.Style{
-					Padding:     s.Pad(Space2, Space4),
-					Radius:      RadiusSM,
-					BorderWidth: Hairline,
-					BorderColor: ThemeBorder(),
-					Cursor:      s.CursorPointer,
-					Hover:       &ui.Style{Background: ThemeHover()},
-					Pressed:     &pressed,
-				}.With(motionPressScale(false)))
+				Style(
+					s.Padding(Space2, Space4),
+					s.Radius(RadiusSM),
+					s.BorderWidth(Hairline),
+					s.BorderColor(ThemeBorder()),
+					s.Cursor(s.CursorPointer),
+					s.Hover(s.Background(ThemeHover())),
+					s.Pressed(pressed), motionPressScale(false),
+				)
 			focusRing(addBtn)
 			addBtn.OnClick(func() {
 				st.mu.Lock()
@@ -340,18 +340,18 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 				st.publish(settingsDomainPage)
 			})
 			addBtn.Children(func() {
-				ui.Row().Key("btn-openin-add-row").Style(ui.Style{Gap: Space2, Align: s.Center}).Children(func() {
-					ui.Icon(IconPlus()).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemePrimaryText()})
-					ui.Text(addAppLabel).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+				ui.Row().Key("btn-openin-add-row").Style(s.Gap(Space2), s.Align(s.Center)).Children(func() {
+					ui.Icon(IconPlus()).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemePrimaryText()))
+					ui.Text(addAppLabel).Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()))
 				})
 			})
 		})
 
 		motionUnfoldBody("openin-add-body", isAdding, func() {
-			ui.Column().Key("openin-add-form").Style(ui.Style{Width: s.Fill, Gap: Space3}).Children(func() {
+			ui.Column().Key("openin-add-form").Style(s.Width(s.Fill), s.Gap(Space3)).Children(func() {
 				appNameLabel := locale.T("setExtOpenInAppName")
-				ui.Column().Key("field-openin-name").Style(ui.Style{Gap: Space1}).Children(func() {
-					ui.Text(appNameLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+				ui.Column().Key("field-openin-name").Style(s.Gap(Space1)).Children(func() {
+					ui.Text(appNameLabel).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 					textFunc(
 						func(st *SettingsState) (string, bool) {
 							st.domainSignal(settingsDomainPage).Get()
@@ -369,9 +369,9 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 					).render(st, setting{ID: "input-openin-name", Title: appNameLabel})
 				})
 				appPathLabel := locale.T("setExtOpenInAppPath")
-				ui.Column().Key("field-openin-path").Style(ui.Style{Gap: Space1}).Children(func() {
-					ui.Text(appPathLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
-					ui.Row().Key("row-openin-path").Style(ui.Style{Gap: Space2, Align: s.Center}).Children(func() {
+				ui.Column().Key("field-openin-path").Style(s.Gap(Space1)).Children(func() {
+					ui.Text(appPathLabel).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
+					ui.Row().Key("row-openin-path").Style(s.Gap(Space2), s.Align(s.Center)).Children(func() {
 						textFunc(
 							func(st *SettingsState) (string, bool) {
 								st.domainSignal(settingsDomainPage).Get()
@@ -393,15 +393,15 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 						pressed := motionPressScale(true)
 						chooseBtn := ui.ButtonBase().Key("btn-openin-choose").
 							Label(chooseLabel).
-							Style(ui.Style{
-								Padding:     s.Pad(Space2, settingsCompactPadX),
-								Radius:      RadiusSM,
-								BorderWidth: Hairline,
-								BorderColor: ThemeBorder(),
-								Cursor:      s.CursorPointer,
-								Hover:       &ui.Style{Background: ThemeHover()},
-								Pressed:     &pressed,
-							}.With(motionPressScale(false)))
+							Style(
+								s.Padding(Space2, settingsCompactPadX),
+								s.Radius(RadiusSM),
+								s.BorderWidth(Hairline),
+								s.BorderColor(ThemeBorder()),
+								s.Cursor(s.CursorPointer),
+								s.Hover(s.Background(ThemeHover())),
+								s.Pressed(pressed), motionPressScale(false),
+							)
 						focusRing(chooseBtn)
 						chooseBtn.OnClick(func() {
 							go func() {
@@ -427,7 +427,7 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 							}()
 						})
 						chooseBtn.Children(func() {
-							ui.Text(chooseLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
+							ui.Text(chooseLabel).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemePrimaryText()))
 						})
 					})
 				})
@@ -439,22 +439,22 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 						v := ps.err
 						st.mu.Unlock()
 						return v
-					}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+					}).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()))
 				})
 
-				ui.Row().Key("row-openin-add-actions").Style(ui.Style{Gap: Space3, Align: s.Center}).Children(func() {
+				ui.Row().Key("row-openin-add-actions").Style(s.Gap(Space3), s.Align(s.Center)).Children(func() {
 					addLabel := locale.T("commonAdd")
 					pressedAdd := motionPressScale(true)
 					add := ui.ButtonBase().Key("btn-openin-add-confirm").
 						Label(addLabel).
-						Style(ui.Style{
-							Padding:    s.Pad(Space2, Space4),
-							Radius:     RadiusSM,
-							Background: ThemeAccent(),
-							Cursor:     s.CursorPointer,
-							Hover:      &ui.Style{Background: ThemeAccent().Alpha(0.85)},
-							Pressed:    &pressedAdd,
-						}.With(motionPressScale(false)))
+						Style(
+							s.Padding(Space2, Space4),
+							s.Radius(RadiusSM),
+							s.Background(ThemeAccent()),
+							s.Cursor(s.CursorPointer),
+							s.Hover(s.Background(ThemeAccent().Alpha(0.85))),
+							s.Pressed(pressedAdd), motionPressScale(false),
+						)
 					focusRing(add)
 					add.OnClick(func() {
 						st.mu.Lock()
@@ -496,20 +496,20 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 						}
 					})
 					add.Children(func() {
-						ui.Text(addLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemeOnAccent()})
+						ui.Text(addLabel).Style(s.FontSize(uiFont(TypeFootnote)), s.FontWeight(600), s.TextColor(ThemeOnAccent()))
 					})
 
 					cancelLabel := locale.T("commonCancel")
 					pressedCancel := motionPressScale(true)
 					cancel := ui.ButtonBase().Key("btn-openin-add-cancel").
 						Label(cancelLabel).
-						Style(ui.Style{
-							Padding: s.Pad(Space2, Space4),
-							Radius:  RadiusSM,
-							Cursor:  s.CursorPointer,
-							Hover:   &ui.Style{Background: ThemeHover()},
-							Pressed: &pressedCancel,
-						}.With(motionPressScale(false)))
+						Style(
+							s.Padding(Space2, Space4),
+							s.Radius(RadiusSM),
+							s.Cursor(s.CursorPointer),
+							s.Hover(s.Background(ThemeHover())),
+							s.Pressed(pressedCancel), motionPressScale(false),
+						)
 					focusRing(cancel)
 					cancel.OnClick(func() {
 						st.mu.Lock()
@@ -519,7 +519,7 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 						st.publish(settingsDomainPage)
 					})
 					cancel.Children(func() {
-						ui.Text(cancelLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+						ui.Text(cancelLabel).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 					})
 				})
 			})

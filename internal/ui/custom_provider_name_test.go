@@ -52,7 +52,7 @@ func TestCustomProviderName(t *testing.T) {
 			Model:    "claude-sonnet-4",
 		}
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: 420}).Children(func() {
+			ui.Column().Style(style.Width(420)).Children(func() {
 				renderSwarmCapsuleHeader(s, bee, "lead|bee-custom-1")
 			})
 		}, 480, 320)
@@ -69,7 +69,7 @@ func TestCustomProviderName(t *testing.T) {
 			Model:    "claude-sonnet-4",
 		}
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: style.Px(sidebarHoverCardWidth)}).Children(func() {
+			ui.Column().Style(style.Width(sidebarHoverCardWidth)).Children(func() {
 				renderSidebarHoverCardBody(s, th)
 			})
 		}, 400, 600)

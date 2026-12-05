@@ -592,13 +592,13 @@ func renderAddModelPin(st *SettingsState) {
 	const key = "models-add-pin"
 	// 外层自定义行已经提供 settingsRowPadX，按钮不再叠加水平内边距。
 	pressed := motionPressScale(true)
-	btn := ui.ButtonBase().Key(key + "-button").Label(locale.T("setExtAddPin")).Style(func() ui.Style {
-		return ui.Style{
-			Padding: style.Pad(Space4, 0), Radius: RadiusSM, Cursor: style.CursorPointer,
-			Hover:   &ui.Style{Background: ThemeHover()},
-			Pressed: &pressed,
-		}.With(motionPressScale(false))
-	})
+	btn := ui.ButtonBase().Key(key + "-button").Label(locale.T("setExtAddPin")).Style(style.Dynamic(func() style.Attr {
+		return style.Of(
+			style.Padding(Space4, 0), style.Radius(RadiusSM), style.Cursor(style.CursorPointer),
+			style.Hover(style.Background(ThemeHover())),
+			style.Pressed(pressed), motionPressScale(false),
+		)
+	}))
 	focusRing(btn)
 	btn.OnClick(func() {
 		if ps.openPopoverKey == key {
@@ -609,9 +609,9 @@ func renderAddModelPin(st *SettingsState) {
 		st.publish(settingsDomainProviders)
 	})
 	btn.Children(func() {
-		ui.Text(locale.T("setExtAddPinBtn")).Style(func() ui.Style {
-			return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()}
-		})
+		ui.Text(locale.T("setExtAddPinBtn")).Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
+		}))
 	})
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainProviders).Get()
@@ -681,10 +681,10 @@ func renderPinnedModels(st *SettingsState) {
 			loadErrText = ps.catalogErr
 		}
 		if loadErrText != "" || ps.opErr != "" || (refreshDone && refreshErr != "") {
-			status := ui.Column().Key("models-pinned-status").Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)})
+			status := ui.Column().Key("models-pinned-status").Style(style.Padding(settingsRowPadY, settingsRowPadX))
 			status.Children(func() {
 				if loadErrText != "" {
-					ui.Text(loadErrText).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+					ui.Text(loadErrText).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 					ui.Button(locale.T("setExtReload")).Key("models-retry").OnClick(func() {
 						ps.loaded = false
 						ps.loadErr = ""
@@ -693,10 +693,10 @@ func renderPinnedModels(st *SettingsState) {
 					})
 				}
 				if ps.opErr != "" {
-					ui.Text(ps.opErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+					ui.Text(ps.opErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				}
 				if refreshDone && refreshErr != "" {
-					ui.Text(refreshErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+					ui.Text(refreshErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				}
 			})
 		}
@@ -713,7 +713,7 @@ func renderPinnedModels(st *SettingsState) {
 				Key:     "row-models-none",
 				Title:   locale.T("setExtNoPinnedModels"),
 				Compact: true,
-			}).Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX)})
+			}).Style(style.Width(style.Fill), style.Padding(settingsRowPadY, settingsRowPadX))
 		} else {
 			for i, pin := range visiblePins {
 				if i > 0 {
@@ -724,7 +724,7 @@ func renderPinnedModels(st *SettingsState) {
 		}
 
 		if hint := providerModelLimitHint(ps); hint != "" {
-			ui.Text(hint).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Padding: style.Pad(0, settingsRowPadX)})
+			ui.Text(hint).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Padding(0, settingsRowPadX))
 		}
 	})
 }
@@ -790,33 +790,33 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 	animOffset := motionAnimateTo(targetOffset, DurSnap, EaseSnap)
 
 	row := ui.Row().Key(rowKey).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			from := dragFromSig.Get()
-			st := ui.Style{
-				Height: style.Px(settingsModelRowHeight), Padding: style.Pad(Space4, Space5),
-				Gap: Space4, Align: style.Center,
-			}
+			st := style.Of(
+				style.Height(settingsModelRowHeight), style.Padding(Space4, Space5),
+				style.Gap(Space4), style.Align(style.Center),
+			)
 			y := animOffset.Get()
 			if from == idx {
-				st.Background = ThemeSurface()
-				st.Radius = RadiusMD
+				st = style.Of(st, style.Background(ThemeSurface()))
+				st = style.Of(st, style.Radius(RadiusMD))
 				y = dragDySig.Get()
 			}
-			st.Pose = style.Pose{Y: y}
+			st = style.Of(st, style.Y(y))
 			return st
-		}).
+		})).
 		Children(func() {
 			handleHovered := ui.NewSignal(false)
 			handle := ui.Row().Key("handle-" + pinKey).
 				Label(locale.T("setExtDragReorderItem", "name", accessibleName)).
 				Tooltip(locale.T("setExtDragReorder")).
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					cur := style.CursorGrab
 					if dragFromSig.Get() == idx {
 						cur = style.CursorGrabbing
 					}
-					return ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), Align: style.Center, Justify: style.Center, Cursor: cur}
-				})
+					return style.Of(style.Width(ControlSM), style.Height(ControlSM), style.Align(style.Center), style.Justify(style.Center), style.Cursor(cur))
+				}))
 			handle.OnHover(handleHovered.Set)
 
 			dragging := false
@@ -866,18 +866,18 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 				}
 			})
 			handle.Children(func() {
-				ui.Icon(iconGrip).Style(func() ui.Style {
+				ui.Icon(iconGrip).Style(style.Dynamic(func() style.Attr {
 					opacity := float32(0.7)
 					if handleHovered.Get() {
 						opacity = 1
 					}
-					return ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText(), Opacity: style.Frac(opacity)}
-				})
+					return style.Of(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeSecondaryText()), style.Opacity(opacity))
+				}))
 			})
 
 			// agent 图标：固定 16×16 槽位，没有原色图标的 provider 用通用图标保持对齐。
-			ui.Row().Key("icon-" + pinKey).
-				Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), Align: style.Center, Justify: style.Center}).
+			ui.Row().Key("icon-"+pinKey).
+				Style(style.Width(IconMD), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center)).
 				Children(func() {
 					renderProviderRowIcon(pin.Provider, 16)
 				})
@@ -885,14 +885,14 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 			// 2. 行主体（点击打开 Popover）
 			rowBody := ui.ButtonBase().Key("body-" + pinKey).
 				Label(accessibleName).
-				Style(func() ui.Style {
-					return ui.Style{
-						Grow: 1, Justify: style.Start, Align: style.Center,
-						Padding: style.Pad(Space1, Space2), Radius: RadiusSM, Cursor: style.CursorPointer,
-						Background: style.Transparent,
-						Hover:      &ui.Style{Background: ThemeHover()},
-					}
-				})
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(
+						style.Grow(1), style.Justify(style.Start), style.Align(style.Center),
+						style.Padding(Space1, Space2), style.Radius(RadiusSM), style.Cursor(style.CursorPointer),
+						style.Background(style.Transparent),
+						style.Hover(style.Background(ThemeHover())),
+					)
+				}))
 
 			focusRing(rowBody)
 
@@ -913,20 +913,20 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 
 			rowBody.Children(func() {
 				ui.Column().Key("col-" + pinKey).
-					Style(ui.Style{Gap: Space0}).
+					Style(style.Gap(Space0)).
 					Children(func() {
-						ui.Row().Key("pin-name-" + pinKey).Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
-							ui.Text(modelName).Tooltip(pin.ModelID).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
+						ui.Row().Key("pin-name-"+pinKey).Style(style.Gap(Space2), style.Align(style.Center)).Children(func() {
+							ui.Text(modelName).Tooltip(pin.ModelID).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
 							ui.Show(func() bool {
 								st.domainSignal(settingsDomainProviders).Get()
 								_, ok := magpieModelSource(st, pin.Provider, pin.ModelID)
 								return ok
 							}, func() {
-								ui.Text("Magpie").Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+								ui.Text("Magpie").Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 							})
 						})
 						ui.Text(summary).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+							Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 					})
 			})
 
@@ -935,8 +935,8 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 					ps.openPopoverKey = ""
 				}
 			}, func() {
-				popoverCard(ui.Column().Key("popover-content-" + pinKey)).
-					Style(ui.Style{Width: style.Px(settingsModelsPanelWidth), Padding: style.Pad(Space2), Radius: RadiusLG, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder()}).
+				popoverCard(ui.Column().Key("popover-content-"+pinKey)).
+					Style(style.Width(settingsModelsPanelWidth), style.Padding(Space2), style.Radius(RadiusLG), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder())).
 					Children(func() {
 						pref := ps.preferences[pinKey]
 						var curEffort string
@@ -977,18 +977,18 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 			pressed := motionPressScale(true)
 			btnRemove := ui.ButtonBase().Key("models-pin-remove-" + pinKey).
 				Label(locale.T("setExtRemovePinItem", "name", accessibleName)).
-				Style(func() ui.Style {
-					st := ui.Style{
-						Width: style.Px(ControlSM), Height: style.Px(ControlSM), Align: style.Center, Justify: style.Center, Radius: RadiusXS,
-						Background: style.Transparent,
-					}
+				Style(style.Dynamic(func() style.Attr {
+					st := style.Of(
+						style.Width(ControlSM), style.Height(ControlSM), style.Align(style.Center), style.Justify(style.Center), style.Radius(RadiusXS),
+						style.Background(style.Transparent),
+					)
 					if !disabled {
-						st.Cursor = style.CursorPointer
-						st.Hover = &ui.Style{Background: ThemeHover()}
-						st.Pressed = &pressed
+						st = style.Of(st, style.Cursor(style.CursorPointer))
+						st = style.Of(st, style.Hover(style.Background(ThemeHover())))
+						st = style.Of(st, style.Pressed(pressed))
 					}
-					return st.With(motionPressScale(false))
-				}).
+					return style.Of(st, motionPressScale(false))
+				})).
 				Disabled(disabled)
 
 			focusRing(btnRemove)
@@ -1004,7 +1004,7 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 					return
 				}
 				ui.Icon(iconMinusCircle).
-					Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText()})
+					Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeSecondaryText()))
 			})
 		})
 	_ = row
@@ -1013,8 +1013,8 @@ func renderPinnedModelRow(st *SettingsState, ps *modelsPageState, client Client,
 // renderProviderModelSearchBox 渲染某个供应商模型列表顶部的局部搜索框：左侧放大镜图标，
 // 右侧在搜索词非空时显示清除按钮。返回节点，便于调用方按需控制宽度（如 Grow）。
 func renderProviderModelSearchBox(st *SettingsState, id string, query *ui.Signal[string]) ui.Element {
-	return ui.Row().Key("wrap-provider-models-search-" + id).
-		Style(ui.Style{Width: style.Fill, Margin: style.Pad(0, 0, Space3, 0)}).
+	return ui.Row().Key("wrap-provider-models-search-"+id).
+		Style(style.Width(style.Fill), style.Margin(0, 0, Space3, 0)).
 		Children(func() {
 			SearchField(TextFieldProps{
 				Key:         "input-provider-models-search-" + id,
@@ -1144,20 +1144,20 @@ func renderProviderModelRowExt(st *SettingsState, ps *modelsPageState, client Cl
 	busy := ps.pinBusy(pin)
 	canAdd := !busy && ps.canEdit() && ps.loadErr == "" && client != nil && canAddModel(ps.pins, ps.limit, pin)
 
-	ui.Row().Key("row-provider-model-" + pinKey).
-		Style(ui.Style{Padding: style.Pad(Space4, providerModelRowInset(extras.inset)), Gap: Space4, Align: style.Center}).
+	ui.Row().Key("row-provider-model-"+pinKey).
+		Style(style.Padding(Space4, providerModelRowInset(extras.inset)), style.Gap(Space4), style.Align(style.Center)).
 		Children(func() {
 			if extras.leading != nil {
 				extras.leading()
 			}
-			ui.Column().Key("col-provider-model-" + pinKey).
-				Style(ui.Style{Grow: 1, Gap: Space0}).
+			ui.Column().Key("col-provider-model-"+pinKey).
+				Style(style.Grow(1), style.Gap(Space0)).
 				Children(func() {
 					ui.Text(dispName).
-						Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
+						Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
 					if desc != "" {
 						ui.Text(desc).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+							Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 					}
 				})
 
@@ -1170,19 +1170,19 @@ func renderProviderModelRowExt(st *SettingsState, ps *modelsPageState, client Cl
 				pressed := motionPressScale(true)
 				btnAdded := ui.ButtonBase().Key("models-added-" + pinKey).
 					Label("models-added-" + pinKey).
-					Style(func() ui.Style {
-						st := ui.Style{
-							Width: style.Px(max(settingsModelPickerWidth, 84)), Height: style.Px(ControlSM),
-							Padding: style.Pad(0, Space2), Align: style.Center, Justify: style.End,
-							Gap: Space1, Radius: RadiusXS, Background: style.Transparent,
-						}
+					Style(style.Dynamic(func() style.Attr {
+						st := style.Of(
+							style.Width(max(settingsModelPickerWidth, 84)), style.Height(ControlSM),
+							style.Padding(0, Space2), style.Align(style.Center), style.Justify(style.End),
+							style.Gap(Space1), style.Radius(RadiusXS), style.Background(style.Transparent),
+						)
 						if canRemove {
-							st.Cursor = style.CursorPointer
-							st.Hover = &ui.Style{Background: ThemeHover()}
-							st.Pressed = &pressed
+							st = style.Of(st, style.Cursor(style.CursorPointer))
+							st = style.Of(st, style.Hover(style.Background(ThemeHover())))
+							st = style.Of(st, style.Pressed(pressed))
 						}
-						return st.With(motionPressScale(false))
-					}).
+						return style.Of(st, motionPressScale(false))
+					})).
 					Disabled(!canRemove)
 
 				btnAdded.OnHover(addedHovered.Set)
@@ -1201,18 +1201,18 @@ func renderProviderModelRowExt(st *SettingsState, ps *modelsPageState, client Cl
 					}
 					// 悬停且可移除时显示危险色的「移除」，其余时候保持静态的「已收藏」。
 					ui.Show(func() bool { return canRemove && addedHovered.Get() }, func() {
-						ui.Row().Style(ui.Style{Align: style.Center, Gap: Space1}).Children(func() {
+						ui.Row().Style(style.Align(style.Center), style.Gap(Space1)).Children(func() {
 							ui.Icon(iconMinusCircle).
-								Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
+								Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger()))
 							ui.Text(locale.T("setExtRemove")).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 						})
 					}, func() {
-						ui.Row().Style(ui.Style{Align: style.Center, Gap: Space1}).Children(func() {
+						ui.Row().Style(style.Align(style.Center), style.Gap(Space1)).Children(func() {
 							ui.Icon(IconCheck()).
-								Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+								Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 							ui.Text(locale.T("setExtPinned")).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 						})
 					})
 				})
@@ -1220,19 +1220,19 @@ func renderProviderModelRowExt(st *SettingsState, ps *modelsPageState, client Cl
 				pressed := motionPressScale(true)
 				btnAdd := ui.ButtonBase().Key("models-add-" + pinKey).
 					Label("models-add-" + pinKey).
-					Style(func() ui.Style {
-						st := ui.Style{
-							Width: style.Px(ControlSM), Height: style.Px(ControlSM),
-							Align: style.Center, Justify: style.Center, Radius: RadiusXS,
-							Background: style.Transparent,
-						}
+					Style(style.Dynamic(func() style.Attr {
+						st := style.Of(
+							style.Width(ControlSM), style.Height(ControlSM),
+							style.Align(style.Center), style.Justify(style.Center), style.Radius(RadiusXS),
+							style.Background(style.Transparent),
+						)
 						if canAdd {
-							st.Cursor = style.CursorPointer
-							st.Hover = &ui.Style{Background: ThemeHover()}
-							st.Pressed = &pressed
+							st = style.Of(st, style.Cursor(style.CursorPointer))
+							st = style.Of(st, style.Hover(style.Background(ThemeHover())))
+							st = style.Of(st, style.Pressed(pressed))
 						}
-						return st.With(motionPressScale(false))
-					}).Disabled(!canAdd)
+						return style.Of(st, motionPressScale(false))
+					})).Disabled(!canAdd)
 
 				if extras.addTooltip != "" {
 					btnAdd.Tooltip(extras.addTooltip)
@@ -1267,7 +1267,7 @@ func renderProviderModelRowExt(st *SettingsState, ps *modelsPageState, client Cl
 						op = 0.35
 					}
 					ui.Icon(IconPlus()).
-						Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: col, Opacity: style.Frac(op)})
+						Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(col), style.Opacity(op))
 				})
 			}
 		})

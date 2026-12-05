@@ -396,10 +396,10 @@ func addSwarmPreset(st *SettingsState, r swarmPreset) config.SwarmPair {
 // renderPresetBadge 渲染预设组合项状态胶囊标签。
 func renderPresetBadge(key string, text string, textColor style.Color, bgColor style.Color) {
 	ui.Box().Key(key).
-		Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: bgColor}).
+		Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(bgColor)).
 		Children(func() {
 			ui.Text(text).
-				Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: textColor})
+				Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(textColor))
 		})
 }
 
@@ -415,20 +415,20 @@ func renderSwarmPresetsPanel(st *SettingsState, providers []ProviderInfo) {
 
 	trigger := ui.ButtonBase().Key("swarm-preset-trigger-btn").
 		Label(locale.T("setPageSwarmPresets")).
-		Style(func() ui.Style {
-			return ui.Style{Padding: style.Pad(settingsBadgePadY, settingsCompactPadX), Radius: RadiusSM, Background: ThemeOverlay(0.08)}
-		})
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Padding(settingsBadgePadY, settingsCompactPadX), style.Radius(RadiusSM), style.Background(ThemeOverlay(0.08)))
+		}))
 
 	trigger.OnClick(func() {
 		togglePopoverOpen(presetOpenSig)
 	})
 
 	trigger.Children(func() {
-		ui.Row().Key("swarm-preset-trigger-row").Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
+		ui.Row().Key("swarm-preset-trigger-row").Style(style.Gap(Space2), style.Align(style.Center)).Children(func() {
 			ui.Text(locale.T("setPageSwarmPresets")).
-				Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText()}
-				})
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
+				}))
 		})
 	})
 
@@ -443,34 +443,34 @@ func renderSwarmPresetsPanel(st *SettingsState, providers []ProviderInfo) {
 	appFlyoutPopover("swarm-preset-popover", trigger, presetOpenSig, func() {
 		uiSt.presetOpen = false
 	}, appFlyoutProps{Width: int(settingsPresetPopoverWidth), Background: &background}, func() {
-		panelStyle := ui.Style{Width: style.Px(settingsPresetPopoverWidth), Padding: style.Pad(Space5), Gap: Space4}
+		panelStyle := style.Of(style.Width(settingsPresetPopoverWidth), style.Padding(Space5), style.Gap(Space4))
 		if !native {
-			panelStyle.Radius = RadiusMD
-			panelStyle.Background = ThemeSurface()
-			panelStyle.BorderWidth = Hairline
-			panelStyle.BorderColor = ThemeBorder()
-			panelStyle.Shadows = &style.Shadows{{Y: 6, Blur: 20, Color: ThemeOverlay(0.18)}}
+			panelStyle = style.Of(panelStyle, style.Radius(RadiusMD))
+			panelStyle = style.Of(panelStyle, style.Background(ThemeSurface()))
+			panelStyle = style.Of(panelStyle, style.BorderWidth(Hairline))
+			panelStyle = style.Of(panelStyle, style.BorderColor(ThemeBorder()))
+			panelStyle = style.Of(panelStyle, style.Shadow(style.BoxShadow{Y: 6, Blur: 20, Color: ThemeOverlay(0.18)}))
 		}
 		panel := ui.Column().Key("swarm-preset-panel").Style(panelStyle)
 		panel.
 			Children(func() {
 				// 头部：标题与关闭按钮
 				ui.Row().Key("swarm-preset-header").
-					Style(ui.Style{Align: style.Center}).
+					Style(style.Align(style.Center)).
 					Children(func() {
 						ui.Column().Key("swarm-preset-header-text").
-							Style(ui.Style{Gap: Space0, Grow: 1}).
+							Style(style.Gap(Space0), style.Grow(1)).
 							Children(func() {
 								ui.Text(locale.T("setPageSwarmPresetsTitle")).
-									Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
+									Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 							})
 
 						closeBtn := ui.ButtonBase().Key("swarm-preset-close-btn").
 							Label(locale.T("commonClose")).
-							Style(ui.Style{Padding: style.Pad(settingsBadgePadY, settingsCompactPadX), Radius: RadiusXS, Background: ThemeOverlay(0.05)}).
+							Style(style.Padding(settingsBadgePadY, settingsCompactPadX), style.Radius(RadiusXS), style.Background(ThemeOverlay(0.05))).
 							Children(func() {
 								ui.Text(locale.T("commonClose")).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 							})
 						closeBtn.OnClick(func() {
 							closePreset()
@@ -479,10 +479,10 @@ func renderSwarmPresetsPanel(st *SettingsState, providers []ProviderInfo) {
 
 				// 分隔线
 				ui.Box().Key("swarm-preset-header-div").
-					Style(ui.Style{Height: style.Px(Hairline), Background: ThemeDivider()})
+					Style(style.Height(Hairline), style.Background(ThemeDivider()))
 
 				ui.Column().Key("swarm-preset-list").
-					Style(ui.Style{Gap: Space3}).
+					Style(style.Gap(Space3)).
 					Children(func() {
 						ui.Dynamic(func() {
 							st.domainSignal(settingsDomainSwarm).Get()
@@ -500,19 +500,19 @@ func renderSwarmPresetsPanel(st *SettingsState, providers []ProviderInfo) {
 								rowKey := fmt.Sprintf("swarm-preset-row-%d-%s", i, preset.ID)
 
 								ui.Box().Key(rowKey).
-									Style(ui.Style{Padding: style.Pad(settingsCompactPadX, Space4), Radius: RadiusSM, Background: ThemeOverlay(0.03)}).
+									Style(style.Padding(settingsCompactPadX, Space4), style.Radius(RadiusSM), style.Background(ThemeOverlay(0.03))).
 									Children(func() {
 										ui.Row().Key(rowKey + "-content").
-											Style(ui.Style{Align: style.Start}).
+											Style(style.Align(style.Start)).
 											Children(func() {
-												ui.Column().Key(rowKey + "-info").
-													Style(ui.Style{Grow: 1, Gap: Space1}).
+												ui.Column().Key(rowKey+"-info").
+													Style(style.Grow(1), style.Gap(Space1)).
 													Children(func() {
-														ui.Row().Key(rowKey + "-title-row").
-															Style(ui.Style{Align: style.Center, Gap: Space3}).
+														ui.Row().Key(rowKey+"-title-row").
+															Style(style.Align(style.Center), style.Gap(Space3)).
 															Children(func() {
 																ui.Text(preset.Title).
-																	Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText()})
+																	Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 
 																if !item.Added {
 																	if item.Ready {
@@ -524,36 +524,36 @@ func renderSwarmPresetsPanel(st *SettingsState, providers []ProviderInfo) {
 															})
 
 														ui.Text(preset.SummaryFunc()).
-															Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+															Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 
 														if !item.Ready && len(item.Missing) > 0 {
 															ui.Column().Key(rowKey + "-missing-list").
-																Style(ui.Style{Gap: Space0}).
+																Style(style.Gap(Space0)).
 																Children(func() {
 																	for mIdx, msg := range item.Missing {
 																		missKey := fmt.Sprintf("%s-missing-%d", rowKey, mIdx)
-																		ui.Text("• " + msg).Key(missKey).
-																			Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+																		ui.Text("• "+msg).Key(missKey).
+																			Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 																	}
 																})
 														}
 													})
 
 												if item.Added {
-													ui.ButtonBase().Key(rowKey + "-btn-added").
+													ui.ButtonBase().Key(rowKey+"-btn-added").
 														Label(locale.T("setPageSwarmPresetAdded")).
-														Style(ui.Style{Padding: style.Pad(settingsBadgePadY, settingsCompactPadX), Radius: RadiusSM, Background: ThemeOverlay(0.04)}).Disabled(true).
+														Style(style.Padding(settingsBadgePadY, settingsCompactPadX), style.Radius(RadiusSM), style.Background(ThemeOverlay(0.04))).Disabled(true).
 														Children(func() {
 															ui.Text(locale.T("setPageSwarmPresetAdded")).
-																Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+																Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 														})
 												} else if item.Ready {
-													addBtn := ui.ButtonBase().Key(rowKey + "-btn-add").
+													addBtn := ui.ButtonBase().Key(rowKey+"-btn-add").
 														Label(locale.T("setPageSwarmAddPairBtn")).
-														Style(ui.Style{Padding: style.Pad(settingsBadgePadY, settingsCompactPadX), Radius: RadiusSM, Background: ThemeAccent()}).
+														Style(style.Padding(settingsBadgePadY, settingsCompactPadX), style.Radius(RadiusSM), style.Background(ThemeAccent())).
 														Children(func() {
 															ui.Text(locale.T("setPageSwarmAddPairBtn")).
-																Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeOnAccent()})
+																Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeOnAccent()))
 														})
 													addBtn.OnClick(func() {
 														addSwarmPreset(st, preset)

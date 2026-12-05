@@ -158,25 +158,25 @@ func renderFileManagerBrowserOpenButton(s *chatState, tab fileManagerTabSnapshot
 		Label(locale.T("sideFileOpenInBrowser")).
 		Disabled(isLoading).
 		Tooltip(locale.T("sideFileOpenInBrowser")).
-		Style(func() ui.Style {
-			st := ui.Style{
-				Width:    style.Px(ControlSM),
-				Height:   style.Px(ControlSM),
-				Radius:   RadiusSM,
-				Align:    style.Center,
-				Justify:  style.Center,
-				NoShrink: true,
-				Hover:    &ui.Style{Background: ThemeHover()},
-			}
+		Style(style.Dynamic(func() style.Attr {
+			st := style.Of(
+				style.Width(ControlSM),
+				style.Height(ControlSM),
+				style.Radius(RadiusSM),
+				style.Align(style.Center),
+				style.Justify(style.Center),
+				style.NoShrink(true),
+				style.Hover(style.Background(ThemeHover())),
+			)
 			if !isLoading() {
 				pressed := motionPressScale(true)
-				st.Pressed = &pressed
+				st = style.Of(st, style.Pressed(pressed))
 				if !reduceMotion() {
-					st.Pose = style.Pose{Scale: 1}
+					st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
 				}
 			}
-			return st.With(motionPressScale(false))
-		}).
+			return style.Of(st, motionPressScale(false))
+		})).
 		OnClick(func() {
 			if tid := fileManagerThreadID(s); tid != "" {
 				s.openInspectorPreview(tid, tab.path)
@@ -186,9 +186,9 @@ func renderFileManagerBrowserOpenButton(s *chatState, tab fileManagerTabSnapshot
 		ui.Show(isLoading, func() {
 			LoadingIndicator(nil, "", IconSM)
 		}, func() {
-			ui.Icon(IconExternalLink()).Style(func() ui.Style {
-				return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()}
-			})
+			ui.Icon(IconExternalLink()).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
+			}))
 		})
 	})
 }
@@ -249,14 +249,12 @@ func renderFileManagerSVGPreview(tab fileManagerTabSnapshot, keyPrefix string) {
 	if tab.svg == nil {
 		return
 	}
-	ui.Column().Key(keyPrefix + "file-manager-svg-col").
-		Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(
-
-			Space3)}).
+	ui.Column().Key(keyPrefix+"file-manager-svg-col").
+		Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(Space3)).
 		Children(func() {
-			stImg := ui.Style{MaxWidth: style.Percent(100), MaxHeight: style.Percent(100)}
+			stImg := style.Of(style.MaxWidth(style.Percent(100)), style.MaxHeight(style.Percent(100)))
 			if w, h := tab.svg.Size(); w > 0 && h > 0 {
-				stImg.AspectRatio = w / h
+				stImg = style.Of(stImg, style.AspectRatio(w/h))
 			}
 			ui.Image(tab.svg).Key(keyPrefix + "file-manager-svg").Style(stImg)
 		})

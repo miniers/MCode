@@ -148,7 +148,7 @@ func TestComposerEscWhileComposing(t *testing.T) {
 		s.threads = []Thread{{ID: "t1", ProjectID: "p1", Title: "当前会话", IsRunning: true}}
 
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderComposer(s) })
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderComposer(s) })
 		}, 800, 600)
 		tt.Frame()
 		tt.Frame()
@@ -185,7 +185,7 @@ func TestComposerEscWhileComposing(t *testing.T) {
 		s.editingFollowUpThread = "t1"
 
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderComposer(s) })
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderComposer(s) })
 		}, 800, 600)
 		tt.Frame()
 		tt.Frame()
@@ -221,7 +221,7 @@ func TestChatHeaderEnterWhileComposing(t *testing.T) {
 	chatHeaderMu.Unlock()
 
 	tt := ui.NewTester(func() {
-		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderChatHeaderTitle(s, th) })
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderChatHeaderTitle(s, th) })
 	}, 600, 120)
 	tt.Frame()
 	tt.Frame()
@@ -275,7 +275,7 @@ func TestChatFindEnterWhileComposing(t *testing.T) {
 	f.query = "keyword"
 
 	tt := ui.NewTester(func() {
-		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Key("host").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderChatFindBar(s, func() chatFindSnapshot { return chatFindSnapshot{threadID: "t1", rev: 1, messages: msgs, items: items} })
 		})
 	}, 600, 200)

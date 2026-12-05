@@ -94,18 +94,17 @@ func renderPlanLimitsView(key, planName string, limits []planLimit, bankedResets
 	}
 
 	ui.Column().Key(key).
-		Style(ui.Style{Width: s.Fill, Padding: s.Pad(
-			settingsRowPadY, settingsRowPadX), Gap: settingsCardPad}).
+		Style(s.Width(s.Fill), s.Padding(settingsRowPadY, settingsRowPadX), s.Gap(settingsCardPad)).
 		Children(func() {
 			// 标题行
-			ui.Row().Key(key + "-header").
-				Style(ui.Style{Width: s.Fill, Align: s.Center}).
+			ui.Row().Key(key+"-header").
+				Style(s.Width(s.Fill), s.Align(s.Center)).
 				Children(func() {
 					ui.Text(headerText).
-						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+						Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()))
 
 					if refreshing {
-						ui.Box().Key(key + "-header-spacer").Style(ui.Style{Grow: 1})
+						ui.Box().Key(key + "-header-spacer").Style(s.Grow(1))
 						LoadingIndicator(nil, "", IconSM, ThemeSecondaryText())
 					}
 				})
@@ -118,30 +117,30 @@ func renderPlanLimitsView(key, planName string, limits []planLimit, bankedResets
 				status := usageStatusForData(limit.Err, true, limit.RefreshedAt, now)
 
 				ui.Column().Key(fmt.Sprintf("%s-limit-%d", key, idx)).
-					Style(ui.Style{Width: s.Fill, Gap: Space3}).
+					Style(s.Width(s.Fill), s.Gap(Space3)).
 					Children(func() {
 						// 文本行：左侧 Label 主色 13 号字，右侧重置时间与百分比 次要色 11 号字
 						ui.Row().Key(fmt.Sprintf("%s-limit-%d-row", key, idx)).
-							Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space3}).
+							Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space3)).
 							Children(func() {
 								ui.Text(limit.Label).
-									Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+									Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()))
 
-								ui.Box().Key(fmt.Sprintf("%s-limit-%d-spacer", key, idx)).Style(ui.Style{Grow: 1})
+								ui.Box().Key(fmt.Sprintf("%s-limit-%d-spacer", key, idx)).Style(s.Grow(1))
 
 								resetStr := formatLimitReset(now, limit.ResetsAt)
 								if resetStr != "" {
 									ui.Text(resetStr).
-										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+										Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
 								}
 
 								percentStr := fmt.Sprintf("%d%%", int(math.Round(limit.UsedPercent)))
 								ui.Text(percentStr).
-									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: quotaPercentColor(limit.UsedPercent)})
+									Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(quotaPercentColor(limit.UsedPercent)))
 
 								if usageStatusForData("", true, limit.RefreshedAt, now).Stale() {
 									ui.Text(usageStaleSuffix()).
-										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+										Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()))
 								}
 							})
 
@@ -154,17 +153,15 @@ func renderPlanLimitsView(key, planName string, limits []planLimit, bankedResets
 						barColor := limitBarColor(limit.UsedPercent)
 
 						ui.Row().Key(fmt.Sprintf("%s-limit-%d-bar", key, idx)).
-							Style(ui.Style{Width: s.Fill, Height: s.Px(
-								quotaBarHeight), Radius: quotaBarRadius, Background: quotaBarTrackColor(), Overflow: s.Clip}).
+							Style(s.Width(s.Fill), s.Height(quotaBarHeight), s.Radius(quotaBarRadius), s.Background(quotaBarTrackColor()), s.Overflow(s.Clip)).
 							Children(func() {
 								if ratio > 0 {
 									ui.Box().Key(fmt.Sprintf("%s-limit-%d-fill", key, idx)).
-										Style(ui.Style{Height: s.Fill, Width: s.Px(
-											0), Grow: ratio, Radius: quotaBarRadius, Background: barColor})
+										Style(s.Height(s.Fill), s.Width(0), s.Grow(ratio), s.Radius(quotaBarRadius), s.Background(barColor))
 								}
 								if ratio < 1 {
 									ui.Box().Key(fmt.Sprintf("%s-limit-%d-empty", key, idx)).
-										Style(ui.Style{Width: s.Px(0), Grow: 1 - ratio})
+										Style(s.Width(0), s.Grow(1-ratio))
 								}
 							})
 					})
@@ -172,13 +169,13 @@ func renderPlanLimitsView(key, planName string, limits []planLimit, bankedResets
 
 			// 储存的重置次数（BankedResetsView 只读版）
 			if bankedResets > 0 {
-				ui.Row().Key(key + "-banked-resets").
-					Style(ui.Style{Align: s.Center, Gap: Space2}).
+				ui.Row().Key(key+"-banked-resets").
+					Style(s.Align(s.Center), s.Gap(Space2)).
 					Children(func() {
 						ui.Text(locale.T("setExtPlanBankedResets")).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+							Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemePrimaryText()))
 						ui.Textf("%d", bankedResets).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+							Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()))
 					})
 			}
 		})

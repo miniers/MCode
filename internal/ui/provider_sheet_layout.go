@@ -46,12 +46,10 @@ func renderProviderSheetBody(st *SettingsState) {
 	// 高级设置已全部平铺展开，直接消费一次性跳转行标记即可。
 	consumeProviderSheetJumpRow(st)
 	ui.ScrollView().Key("settings-sheet-provider-scroll").
-		Style(ui.Style{Grow: 1, Width: s.Fill, Overflow: s.Clip}).
+		Style(s.Grow(1), s.Width(s.Fill), s.Overflow(s.Clip)).
 		Children(func() {
 			content := ui.Column().Key("settings-sheet-provider-content").
-				Style(ui.Style{Width: s.Fill, Gap: settingsSectionGap, Padding: s.Pad(
-
-					0, Space5, Space5, Space5)})
+				Style(s.Width(s.Fill), s.Gap(settingsSectionGap), s.Padding(0, Space5, Space5, Space5))
 			content.Children(func() {
 				if kind == "cli" && providerSheetHasStatusRow(st, kind, id) {
 					renderSettingsSection("sec-provider-status", "", func() {
@@ -59,13 +57,11 @@ func renderProviderSheetBody(st *SettingsState) {
 					})
 				}
 				renderSection := func(def providerSheetSection) {
-					ui.Column().Key("provider-sheet-section-" + def.ID).Style(ui.Style{Width: s.Fill, Gap: Space2}).Children(func() {
+					ui.Column().Key("provider-sheet-section-"+def.ID).Style(s.Width(s.Fill), s.Gap(Space2)).Children(func() {
 						// agy 与 API 供应商卡片不重复画小节外标题；仅普通 CLI 保留节标题以便区分账号/模型/命令行。
 						if kind == "cli" && id != "agy" {
 							ui.Text(def.Title).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeTertiaryText(), Margin: s.Pad(
-
-									0, 0, 0, settingsRowPadX)})
+								Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(500), s.TextColor(ThemeTertiaryText()), s.Margin(0, 0, 0, settingsRowPadX))
 						}
 						def.Render(st)
 					})
@@ -165,7 +161,7 @@ func renderProviderSheetHero(st *SettingsState) {
 		}
 	}
 	ui.Text(name).
-		Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+		Style(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.Grow(1), s.MaxLines(1))
 }
 
 // providerSheetHasStatusRow 判断供应商面板正文第一行是否需要渲染状态与主操作。
@@ -185,33 +181,32 @@ func renderProviderSheetStatusRow(st *SettingsState, kind, id string) {
 		return
 	}
 	ui.Row().Key("row-provider-status").
-		Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX), MinHeight: s.Px(
-			settingsRowMinHeight), Gap: Space4, Align: s.Center}).
+		Style(s.Padding(settingsRowPadY, settingsRowPadX), s.MinHeight(settingsRowMinHeight), s.Gap(Space4), s.Align(s.Center)).
 		Children(func() {
 			ui.Row().Key("row-provider-status-left").
-				Style(ui.Style{MinWidth: s.Px(0), Grow: 1, Gap: Space3, Align: s.Center}).
+				Style(s.MinWidth(0), s.Grow(1), s.Gap(Space3), s.Align(s.Center)).
 				Children(func() {
 					renderProviderSheetStatusPill(entry.Status)
 					if subtitle != "" {
 						ui.Text(subtitle).
-							Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+							Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
 					}
 				})
 			if ok {
-				btn := ui.ButtonBase().Key("provider-action-" + id).
+				btn := ui.ButtonBase().Key("provider-action-"+id).
 					Label(label).
-					Style(ui.Style{
-						Radius: RadiusSM, Padding: s.Pad(settingsPillPadX, Space4),
-						Background: ThemeHover(), Cursor: s.CursorPointer, NoShrink: true,
-						Hover: &ui.Style{Background: ThemeOverlay(0.15)},
-					})
+					Style(
+						s.Radius(RadiusSM), s.Padding(settingsPillPadX, Space4),
+						s.Background(ThemeHover()), s.Cursor(s.CursorPointer), s.NoShrink(true),
+						s.Hover(s.Background(ThemeOverlay(0.15))),
+					)
 				focusRing(btn)
 				btn.OnClick(func() {
 					launchProviderTerminalAction(st, id, action)
 				})
 				btn.Children(func() {
 					ui.Text(label).
-						Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
+						Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeAccent()))
 				})
 			}
 		})
@@ -272,12 +267,10 @@ func renderProviderSheetStatusPill(status string) {
 		color = ThemeDanger()
 	}
 	ui.Box().Key("settings-sheet-provider-status").
-		Style(ui.Style{NoShrink: true, Background: ThemeHover(), Radius: RadiusPill, Padding: s.Pad(
-
-			settingsPillPadX, Space2)}).
+		Style(s.NoShrink(true), s.Background(ThemeHover()), s.Radius(RadiusPill), s.Padding(settingsPillPadX, Space2)).
 		Children(func() {
 			ui.Text(status).
-				Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: color, MaxLines: 1})
+				Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(color), s.MaxLines(1))
 		})
 }
 

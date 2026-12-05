@@ -11,6 +11,8 @@ import (
 	"time"
 )
 
+const timelineNoticeIconSize float32 = 11
+
 // classifyNotice 依据关键词把系统通知归类；未命中任何关键词时为普通信息。
 func classifyNotice(text string) noticeKind {
 	lower := strings.ToLower(text)
@@ -79,41 +81,40 @@ func renderSystemMessage(s *chatState, m Message) ui.Element {
 	}
 	kind := classifyNotice(m.Text)
 	icon, fg := noticeStyle(kind)
-	return ui.Row().Key("msg-sys-" + m.ID).
-		Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(
-			timelineContentMaxWidth(s)), Align: style.Center, Gap: Space4}).
+	return ui.Row().Key("msg-sys-"+m.ID).
+		Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Align(style.Center), style.Gap(Space4)).
 		Children(func() {
-			ui.Box().Key("sys-rule-left-" + m.ID).Label("sys-rule-left-" + m.ID).
-				Style(ui.Style{Height: style.Px(Hairline), Grow: 1, MinWidth: style.Px(0), Background: ThemeDivider()})
+			ui.Box().Key("sys-rule-left-"+m.ID).Label("sys-rule-left-"+m.ID).
+				Style(style.Height(Hairline), style.Grow(1), style.MinWidth(0), style.Background(ThemeDivider()))
 			// 药丸要能被压缩到行宽以内：MinWidth(0) 让自动最小宽度不再等于整段文本的宽度，
 			// MinWidth: 0 与自动收缩让它与两条发丝线一起分配剩余空间；文本单行截断，完整内容放进 tooltip。
 			// 药丸必须在行的 Children 里创建：mygo 在元素创建那一刻就把它挂到当前父节点，
 			// 在 return 之前创建会变成通知行的前一个兄弟节点，进不了行内布局。
-			pillStyle := ui.Style{
-				Align:       style.Center,
-				Gap:         Space2,
-				Height:      style.Px(ControlSM),
-				Padding:     style.Pad(0, Space4),
-				Radius:      RadiusLG,
-				BorderWidth: 1,
-				BorderColor: ThemeBorder(),
-				MinWidth:    style.Px(0),
-				Background:  systemNoticePillBackground(kind, false),
-			}
+			pillStyle := style.Of(
+				style.Align(style.Center),
+				style.Gap(Space2),
+				style.Height(ControlSM),
+				style.Padding(0, Space4),
+				style.Radius(RadiusLG),
+				style.BorderWidth(1),
+				style.BorderColor(ThemeBorder()),
+				style.MinWidth(0),
+				style.Background(systemNoticePillBackground(kind, false)),
+			)
 			// 可操作的通知 hover 时药丸上底色；纯提示不加 hover。
 			if systemNoticeActionable(m.Text) {
-				pillStyle.Hover = &ui.Style{Background: systemNoticePillBackground(kind, true)}
+				pillStyle = style.Of(pillStyle, style.Hover(style.Background(systemNoticePillBackground(kind, true))))
 			}
 			pill := ui.Row().Key("sys-pill-" + m.ID).
 				Label("sys-pill-" + m.ID).
 				Style(pillStyle).
 				Tooltip(m.Text)
 			pill.Children(func() {
-				ui.Icon(icon).Style(ui.Style{Width: 11, Height: 11, TextColor: fg})
-				ui.Text(m.Text).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(0)}).Selectable()
+				ui.Icon(icon).Style(style.Width(timelineNoticeIconSize), style.Height(timelineNoticeIconSize), style.TextColor(fg))
+				ui.Text(m.Text).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.MinWidth(0)).Selectable()
 			})
-			ui.Box().Key("sys-rule-right-" + m.ID).Label("sys-rule-right-" + m.ID).
-				Style(ui.Style{Height: style.Px(Hairline), Grow: 1, MinWidth: style.Px(0), Background: ThemeDivider()})
+			ui.Box().Key("sys-rule-right-"+m.ID).Label("sys-rule-right-"+m.ID).
+				Style(style.Height(Hairline), style.Grow(1), style.MinWidth(0), style.Background(ThemeDivider()))
 		})
 }
 
@@ -308,17 +309,15 @@ func renderTurnFinishedBlockWithDuration(s *chatState, m Message, usage TokenUsa
 	if task.ok {
 		tooltip = taskFinishedTooltip(info, duration)
 	}
-	row := ui.Row().Key("turn-finished-" + m.ID).
-		Style(ui.Style{Align: style.Center, Gap: Space3, Margin: style.Pad(
-
-			4, 0, 0, 0)})
+	row := ui.Row().Key("turn-finished-"+m.ID).
+		Style(style.Align(style.Center), style.Gap(Space3), style.Margin(4, 0, 0, 0))
 	if tooltip != "" {
 		row = row.Tooltip(tooltip)
 	}
 	row.Children(func() {
-		ui.Box().Key("turn-finished-line-" + m.ID).Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeBorder()})
-		ui.Icon(IconCheck()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeSuccess()})
-		ui.Text(text).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
+		ui.Box().Key("turn-finished-line-"+m.ID).Style(style.Height(Hairline), style.Grow(1), style.Background(ThemeBorder()))
+		ui.Icon(IconCheck()).Style(style.Width(timelineNoticeIconSize), style.Height(timelineNoticeIconSize), style.TextColor(ThemeSuccess()))
+		ui.Text(text).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 	})
 	// 「已完成」行下面补一张本回合改动文件卡片，没有改动时它什么都不画。
 	renderTurnFilesCard(s, m)

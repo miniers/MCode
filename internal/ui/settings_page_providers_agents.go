@@ -1295,21 +1295,21 @@ func renderProviderBalancePanel(st *SettingsState, id string) {
 			}
 			depleted := credits.Depleted()
 			renderSettingRow("row-provider-balance", locale.T("setExtBalance"), func() {
-				ui.Row().Key("balance-" + id).
-					Style(ui.Style{Align: style.Center, Gap: Space3}).
+				ui.Row().Key("balance-"+id).
+					Style(style.Align(style.Center), style.Gap(Space3)).
 					Children(func() {
 						amountColor := ThemePrimaryText()
 						if depleted {
 							amountColor = ThemeWarning()
 						}
 						ui.Text(amount).
-							Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: amountColor})
+							Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(amountColor))
 						if depleted {
-							ui.Row().Key("badge-balance-depleted-" + id).
-								Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeWarning().Alpha(0.12)}).
+							ui.Row().Key("badge-balance-depleted-"+id).
+								Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeWarning().Alpha(0.12))).
 								Children(func() {
 									ui.Text(locale.T("setExtLowBalance")).
-										Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeWarning()})
+										Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeWarning()))
 								})
 						}
 					})
@@ -1366,9 +1366,9 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 
 	if !accountSection {
 		if providerNeedsRestart(id) {
-			ui.Column().Key("provider-restart-hint-" + id).Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX)}).Tooltip(locale.T("setExtRestartRequiredTip")).Children(func() {
+			ui.Column().Key("provider-restart-hint-"+id).Style(style.Width(style.Fill), style.Padding(settingsRowPadY, settingsRowPadX)).Tooltip(locale.T("setExtRestartRequiredTip")).Children(func() {
 				ui.Text(locale.T("setExtRestartRequired")).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 			})
 		}
 
@@ -1402,8 +1402,8 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 			return s || locked
 		}
 		renderSettingRow("row-provider-bin", locale.T("setExtExecutablePath"), func() {
-			ui.Row().Key("provider-bin-controls-" + id).
-				Style(ui.Style{Align: style.Center, Gap: Space3}).
+			ui.Row().Key("provider-bin-controls-"+id).
+				Style(style.Align(style.Center), style.Gap(Space3)).
 				Children(func() {
 					TextField(TextFieldProps{
 						Key:         "input-provider-bin-" + id,
@@ -1423,16 +1423,16 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 						},
 					})
 
-					saveBtn := ui.ButtonBase().Key("btn-provider-bin-save-" + id).
+					saveBtn := ui.ButtonBase().Key("btn-provider-bin-save-"+id).
 						Label(locale.T("commonSave")).
 						Disabled(isBinSaveDisabled).
-						Style(ui.Style{
-							Radius:     RadiusSM,
-							Padding:    style.Pad(settingsPillPadX, Space4),
-							Background: ThemeHover(),
-							Hover:      &ui.Style{Background: ThemeOverlay(0.15)},
-							Pressed:    &ui.Style{Pose: style.Pose{Scale: buttonPressScale}},
-						}.With(motionPressScale(false))).
+						Style(
+							style.Radius(RadiusSM),
+							style.Padding(settingsPillPadX, Space4),
+							style.Background(ThemeHover()),
+							style.Hover(style.Background(ThemeOverlay(0.15))),
+							style.Pressed(style.Scale(buttonPressScale)), motionPressScale(false),
+						).
 						OnClick(func() {
 							if !isBinSaveDisabled() {
 								saveProviderRowBin(st, id)
@@ -1449,7 +1449,7 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 							}
 							return locale.T("commonSave")
 						}).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
+							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeAccent()))
 					})
 				})
 		})
@@ -1501,8 +1501,8 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 				return s || locked
 			}
 			renderSettingRow("row-provider-pi-vision", locale.T("setExtPiVisionModel"), func() {
-				ui.Row().Key("provider-vision-controls-" + id).
-					Style(ui.Style{Align: style.Center, Gap: Space3}).
+				ui.Row().Key("provider-vision-controls-"+id).
+					Style(style.Align(style.Center), style.Gap(Space3)).
 					Children(func() {
 						TextField(TextFieldProps{
 							Key:         "input-provider-vision-" + id,
@@ -1522,16 +1522,16 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 							},
 						})
 
-						saveBtn := ui.ButtonBase().Key("btn-provider-vision-save-" + id).
+						saveBtn := ui.ButtonBase().Key("btn-provider-vision-save-"+id).
 							Label(locale.T("setExtSaveVisionModel")).
 							Disabled(isVisionSaveDisabled).
-							Style(ui.Style{
-								Radius:     RadiusSM,
-								Padding:    style.Pad(settingsPillPadX, Space4),
-								Background: ThemeHover(),
-								Hover:      &ui.Style{Background: ThemeOverlay(0.15)},
-								Pressed:    &ui.Style{Pose: style.Pose{Scale: buttonPressScale}},
-							}.With(motionPressScale(false))).
+							Style(
+								style.Radius(RadiusSM),
+								style.Padding(settingsPillPadX, Space4),
+								style.Background(ThemeHover()),
+								style.Hover(style.Background(ThemeOverlay(0.15))),
+								style.Pressed(style.Scale(buttonPressScale)), motionPressScale(false),
+							).
 							OnClick(func() {
 								if !isVisionSaveDisabled() {
 									saveProviderRowVision(st, id)
@@ -1548,7 +1548,7 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 								}
 								return locale.T("commonSave")
 							}).
-								Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
+								Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeAccent()))
 						})
 					})
 			})
@@ -1572,11 +1572,11 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 		}
 		renderStackedSettingRow("row-provider-version", locale.T("setExtVersionInfo"), func() {
 			ui.Column().Key("provider-version-info-" + id).
-				Style(ui.Style{Gap: Space1}).
+				Style(style.Gap(Space1)).
 				Children(func() {
 					settingStatus("provider-version-status-"+id, locale.T("setExtVersionStatusLine", "installed", installed, "latest", latest, "bin", binPath))
-					ui.Row().Key("provider-version-actions-" + id).
-						Style(ui.Style{Align: style.Center, Gap: Space3}).
+					ui.Row().Key("provider-version-actions-"+id).
+						Style(style.Align(style.Center), style.Gap(Space3)).
 						Children(func() {
 							ui.Dynamic(func() {
 								st.domainSignal(settingsDomainProviders).Get()
@@ -1587,15 +1587,15 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 									curMsg = st.providerRows.updateMsg[id]
 								}
 								st.mu.Unlock()
-								checkBtn := ui.ButtonBase().Key("btn-provider-check-update-" + id).
+								checkBtn := ui.ButtonBase().Key("btn-provider-check-update-"+id).
 									Label(locale.T("setExtCheckUpdate")).
 									Disabled(curBusy).
-									Style(ui.Style{
-										Radius:     RadiusSM,
-										Padding:    style.Pad(settingsPillPadX, Space4),
-										Background: ThemeHover(),
-										Hover:      &ui.Style{Background: ThemeOverlay(0.12)},
-									}).
+									Style(
+										style.Radius(RadiusSM),
+										style.Padding(settingsPillPadX, Space4),
+										style.Background(ThemeHover()),
+										style.Hover(style.Background(ThemeOverlay(0.12))),
+									).
 									OnClick(func() {
 										if !curBusy {
 											st.checkProviderUpdate(id)
@@ -1607,7 +1607,7 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 										label = locale.T("setExtCheckingUpdates")
 									}
 									ui.Text(label).
-										Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+										Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
 								})
 
 								if curMsg != "" {
@@ -1618,7 +1618,7 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 										msgColor = ThemeAccent()
 									}
 									ui.Text(curMsg).
-										Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: msgColor})
+										Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(msgColor))
 								}
 							})
 						})
@@ -1650,35 +1650,35 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 			if hasAccount && acc.Email != "" {
 				renderStackedSettingRow("row-provider-copilot-account", locale.T("setExtCopilotSignIn"), func() {
 					ui.Column().Key("provider-copilot-account-" + id).
-						Style(ui.Style{Gap: Space0}).
+						Style(style.Gap(Space0)).
 						Children(func() {
 							settingStatus("provider-copilot-account-status-"+id, locale.T("setExtSignedInColon", "email", acc.Email))
 							if acc.Plan != "" {
 								ui.Text(acc.Plan).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 							}
 						})
 				})
 			} else {
 				renderStackedSettingRow("row-provider-copilot-login", locale.T("setExtCopilotSignIn"), func() {
 					ui.Column().Key("provider-copilot-login-" + id).
-						Style(ui.Style{Gap: Space1}).
+						Style(style.Gap(Space1)).
 						Children(func() {
 							settingStatus("provider-copilot-login-status-"+id, locale.T("setExtCopilotNotSignedIn"))
 							loginBtn := ui.ButtonBase().Key("btn-provider-copilot-login").
 								Label(locale.T("setExtSignInInTerminal")).
-								Style(ui.Style{
-									Radius:     RadiusSM,
-									Padding:    style.Pad(settingsPillPadX, Space4),
-									Background: ThemeHover(),
-									Hover:      &ui.Style{Background: ThemeOverlay(0.15)},
-								}).
+								Style(
+									style.Radius(RadiusSM),
+									style.Padding(settingsPillPadX, Space4),
+									style.Background(ThemeHover()),
+									style.Hover(style.Background(ThemeOverlay(0.15))),
+								).
 								OnClick(func() {
 									launchProviderTerminalAction(st, "copilot", "login")
 								})
 							loginBtn.Children(func() {
 								ui.Text(locale.T("setExtSignInInTerminal")).
-									Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
+									Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeAccent()))
 							})
 						})
 				})
@@ -1700,10 +1700,10 @@ func renderProviderCLIExpanded(st *SettingsState, id string, accountSection bool
 			st.mu.Unlock()
 			if errStr != "" {
 				ui.Row().Key("row-provider-save-err-" + id).
-					Style(ui.Style{Padding: style.Pad(0, settingsRowPadX)}).
+					Style(style.Padding(0, settingsRowPadX)).
 					Children(func() {
 						ui.Text(errStr).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 					})
 			}
 		})
@@ -1772,15 +1772,14 @@ func renderProvidersCard(st *SettingsState, lib *modelsLibraryView) {
 			})
 		}
 		if loadErr != "" {
-			ui.Text(loadErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Margin: style.Pad(Space2, settingsRowPadX)})
+			ui.Text(loadErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Margin(Space2, settingsRowPadX))
 		}
 		if endpointsErr != "" {
 			ui.Row().Key("row-providers-endpoints-err").
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-					Space2, settingsRowPadX), Align: style.Center, Gap: Space3}).
+				Style(style.Width(style.Fill), style.Padding(Space2, settingsRowPadX), style.Align(style.Center), style.Gap(Space3)).
 				Children(func() {
 					ui.Text(endpointsErr).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Grow: 1})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Grow(1))
 					Button(ButtonOpts{
 						Key:     "btn-providers-endpoints-retry",
 						Text:    locale.T("commonRetry"),
@@ -1797,7 +1796,7 @@ func renderProvidersCard(st *SettingsState, lib *modelsLibraryView) {
 		}{{locale.T("setExtAgents"), agents}, {"API Key", api}} {
 			renderSkillGroupTitle(group.title)
 			if groupIndex == 1 && presetErr != "" {
-				ui.Text(presetErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Margin: style.Pad(Space2, settingsRowPadX)})
+				ui.Text(presetErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Margin(Space2, settingsRowPadX))
 			}
 			for i, entry := range group.entries {
 				if i > 0 {
@@ -1807,15 +1806,15 @@ func renderProvidersCard(st *SettingsState, lib *modelsLibraryView) {
 				rowKey := "provider-row-" + e.Kind + "-" + e.ID
 				row := applySettingsRowFocus(ui.Row().Key(rowKey).
 					Label(e.Name).
-					Style(ui.Style{
-						Padding:   style.Pad(Space3, settingsRowPadX),
-						MinHeight: style.Px(settingsRowMinHeight),
-						Align:     style.Center,
-						Gap:       Space4,
-						Width:     style.Fill,
-						Cursor:    style.CursorPointer,
-						Hover:     &ui.Style{Background: ThemeHover()},
-					}).Focusable(), rowKey)
+					Style(
+						style.Padding(Space3, settingsRowPadX),
+						style.MinHeight(settingsRowMinHeight),
+						style.Align(style.Center),
+						style.Gap(Space4),
+						style.Width(style.Fill),
+						style.Cursor(style.CursorPointer),
+						style.Hover(style.Background(ThemeHover())),
+					).Focusable(), rowKey)
 				focusRing(row)
 				var route string
 				var routeKnown bool
@@ -1825,14 +1824,14 @@ func renderProvidersCard(st *SettingsState, lib *modelsLibraryView) {
 				var childClickAt time.Time
 				row.Children(func() {
 					renderProviderRowIcon(e.ID, 16)
-					ui.Text(e.Name).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText()})
-					ui.Box().Key("provider-list-spacer-" + e.Kind + "-" + e.ID).Style(ui.Style{Grow: 1})
-					ui.Text(e.Status).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+					ui.Text(e.Name).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()))
+					ui.Box().Key("provider-list-spacer-" + e.Kind + "-" + e.ID).Style(style.Grow(1))
+					ui.Text(e.Status).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 					if routeKnown && (route == locale.T("setExtMagpieRouteMcode") || route == locale.T("setExtMagpieRouteGlobal")) {
-						ui.Text(locale.T("setExtRouteMagpieBadge")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeAccent()})
+						ui.Text(locale.T("setExtRouteMagpieBadge")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeAccent()))
 					}
 					if e.Locked {
-						ui.Text(locale.T("setExtLocked")).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+						ui.Text(locale.T("setExtLocked")).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 					}
 					if e.CanToggle {
 						valueSig := ui.NewSignal(e.Enabled)
@@ -1850,7 +1849,7 @@ func renderProvidersCard(st *SettingsState, lib *modelsLibraryView) {
 							}
 						}
 					}
-					ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+					ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 				})
 				row.OnClick(func() {
 					if time.Since(childClickAt) > 50*time.Millisecond {
@@ -1862,19 +1861,19 @@ func renderProvidersCard(st *SettingsState, lib *modelsLibraryView) {
 		if len(agents)+len(api) > 0 || loadErr != "" || endpointsErr != "" {
 			renderSettingsDivider("div-provider-add")
 		}
-		row := applySettingsRowFocus(ui.Row().Key("row-provider-add").Label(locale.T("setExtAddProvider")).Style(ui.Style{
-			Padding:   style.Pad(Space3, settingsRowPadX),
-			MinHeight: style.Px(settingsRowMinHeight),
-			Align:     style.Center,
-			Width:     style.Fill,
-			Cursor:    style.CursorPointer,
-			Hover:     &ui.Style{Background: ThemeHover()},
-		}).Focusable(), "row-provider-add")
+		row := applySettingsRowFocus(ui.Row().Key("row-provider-add").Label(locale.T("setExtAddProvider")).Style(
+			style.Padding(Space3, settingsRowPadX),
+			style.MinHeight(settingsRowMinHeight),
+			style.Align(style.Center),
+			style.Width(style.Fill),
+			style.Cursor(style.CursorPointer),
+			style.Hover(style.Background(ThemeHover())),
+		).Focusable(), "row-provider-add")
 		focusRing(row)
 		row.Children(func() {
-			ui.Text(locale.T("setExtAddProvider")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
-			ui.Box().Key("provider-add-spacer").Style(ui.Style{Grow: 1})
-			ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+			ui.Text(locale.T("setExtAddProvider")).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
+			ui.Box().Key("provider-add-spacer").Style(style.Grow(1))
+			ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 		})
 		row.OnClick(func() {
 			openSettingsSheet(st, "provider-add", "")
@@ -1959,18 +1958,18 @@ func cliProviderSheetSections(st *SettingsState, id string, lib *modelsLibraryVi
 						renderSettingRow("row-provider-magpie", locale.T("setExtMagpieIntegration"), func() {
 							btn := ui.ButtonBase().Key("row-provider-magpie-open").
 								Label(locale.T("setExtMagpieIntegration")).
-								Style(ui.Style{
-									Padding:    style.Pad(Space1, Space2),
-									Radius:     RadiusSM,
-									Background: style.Transparent,
-									Hover:      &ui.Style{Background: ThemeHover()},
-								}).
+								Style(
+									style.Padding(Space1, Space2),
+									style.Radius(RadiusSM),
+									style.Background(style.Transparent),
+									style.Hover(style.Background(ThemeHover())),
+								).
 								OnClick(func() {
 									openMagpieSettingsPage(st)
 								})
 							btn.Children(func() {
 								ui.Row().Key("row-provider-magpie-open-body").
-									Style(ui.Style{Align: style.Center, Gap: Space1}).
+									Style(style.Align(style.Center), style.Gap(Space1)).
 									Children(func() {
 										ui.Text(func() string {
 											st.domainSignal(settingsDomainProviders).Get()
@@ -1979,8 +1978,8 @@ func cliProviderSheetSections(st *SettingsState, id string, lib *modelsLibraryVi
 												return "…"
 											}
 											return v
-										}).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
-										ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+										}).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+										ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 									})
 							})
 						})
@@ -1999,7 +1998,7 @@ func cliProviderSheetSections(st *SettingsState, id string, lib *modelsLibraryVi
 						}
 						renderSettingRow("provider-model-"+model.ID, title, func() {
 							if strings.TrimSpace(model.ID) != strings.TrimSpace(title) {
-								ui.Text(model.ID).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1})
+								ui.Text(model.ID).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1))
 							}
 						})
 					}
@@ -2098,7 +2097,7 @@ func renderProviderTrayQuotaRowLocked(st *SettingsState, id string, locked bool)
 		ui.Watch(readShown, func(v, _ bool) {
 			shownSig.Set(v)
 		})
-		ui.Box().Key("sw-tray-quota-wrap-" + id).Style(ui.Style{NoShrink: true}).Children(func() {
+		ui.Box().Key("sw-tray-quota-wrap-" + id).Style(style.NoShrink(true)).Children(func() {
 			if locked {
 				SwitchDisabled("sw-tray-quota-"+id, shownSig, locale.T("setExtShowMenuBarQuotaA11y"))
 			} else {
@@ -2158,18 +2157,18 @@ func renderProviderQuotaPanel(st *SettingsState, id string, quotaWindows []Provi
 
 // renderProviderCheckUpdateRow 渲染 claude/codex 的「检查更新」行与结果文案。
 func renderProviderCheckUpdateRow(st *SettingsState, id string, updateBusy bool, updateMsg string) {
-	ui.Row().Key("row-check-update-" + id).
-		Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Align: style.Center, Gap: Space4}).
+	ui.Row().Key("row-check-update-"+id).
+		Style(style.Padding(settingsRowPadY, settingsRowPadX), style.Align(style.Center), style.Gap(Space4)).
 		Children(func() {
-			checkBtn := ui.ButtonBase().Key("btn-check-update-" + id).
+			checkBtn := ui.ButtonBase().Key("btn-check-update-"+id).
 				Label(locale.T("setExtCheckUpdate")).
 				Disabled(updateBusy).
-				Style(ui.Style{
-					Radius:     RadiusSM,
-					Padding:    style.Pad(settingsPillPadX, Space4),
-					Background: ThemeHover(),
-					Hover:      &ui.Style{Background: ThemeOverlay(0.12)},
-				}).
+				Style(
+					style.Radius(RadiusSM),
+					style.Padding(settingsPillPadX, Space4),
+					style.Background(ThemeHover()),
+					style.Hover(style.Background(ThemeOverlay(0.12))),
+				).
 				OnClick(func() {
 					if !updateBusy {
 						st.checkProviderUpdate(id)
@@ -2181,7 +2180,7 @@ func renderProviderCheckUpdateRow(st *SettingsState, id string, updateBusy bool,
 					btnLabel = locale.T("setExtCheckingUpdates")
 				}
 				ui.Text(btnLabel).
-					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
 			})
 
 			if updateMsg != "" {
@@ -2194,7 +2193,7 @@ func renderProviderCheckUpdateRow(st *SettingsState, id string, updateBusy bool,
 					msgColor = ThemeAccent()
 				}
 				ui.Text(updateMsg).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: msgColor})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(msgColor))
 			}
 		})
 }
@@ -2228,7 +2227,7 @@ func renderProviderAccountTab(st *SettingsState, id string, view providerDetailS
 			loading = view.loading
 		}
 		if len(quota) == 0 && quotaErr != "" {
-			ui.Column().Key("provider-quota-status-" + id).Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX)}).Children(func() {
+			ui.Column().Key("provider-quota-status-"+id).Style(style.Width(style.Fill), style.Padding(settingsRowPadY, settingsRowPadX)).Children(func() {
 				renderUsageStatusLine(usageStatusForData(quotaErr, false, time.Time{}, time.Now()), 11)
 			})
 		}
@@ -2281,31 +2280,31 @@ func renderProviderAccountsSection(st *SettingsState, id string) {
 		}
 
 		ui.Column().Key("sec-accounts-" + id).Children(func() {
-			ui.Row().Key("row-acc-" + id).
-				Style(ui.Style{Padding: style.Pad(Space4, settingsRowPadX), Align: style.Center, Gap: Space4}).
+			ui.Row().Key("row-acc-"+id).
+				Style(style.Padding(Space4, settingsRowPadX), style.Align(style.Center), style.Gap(Space4)).
 				Children(func() {
-					ui.Column().Key("col-acc-info-" + id).
-						Style(ui.Style{Grow: 1, Gap: Space0}).
+					ui.Column().Key("col-acc-info-"+id).
+						Style(style.Grow(1), style.Gap(Space0)).
 						Children(func() {
 							email := acc.Email
 							if email == "" {
 								email = locale.T("setExtConnected")
 							}
 							ui.Text(email).
-								Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
+								Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 							if acc.Plan != "" {
 								ui.Text(acc.Plan).
-									Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+									Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 							}
 						})
 
 					// 本机登录标签：这里的账号/套餐来自本机 Codex/Claude 登录，
 					// 与 Magpie 网关额度里的账号无关，不能看成同一个账号。
-					ui.Row().Key("badge-current-" + id).
-						Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeAccent().Alpha(0.12)}).
+					ui.Row().Key("badge-current-"+id).
+						Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeAccent().Alpha(0.12))).
 						Children(func() {
 							ui.Text(locale.T("setExtLocalSignInBadge")).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeAccent()})
+								Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeAccent()))
 						})
 				})
 		})

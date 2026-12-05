@@ -52,22 +52,17 @@ func renderFileManagerMetaBar(tab fileManagerTabSnapshot, keyPrefix string) {
 	if len(segments) == 0 && !tab.hasGit {
 		return
 	}
-	ui.Row().Key(keyPrefix + "meta-bar").
-		Style(ui.Style{Width: s.Fill, Height: s.Px(
-			RowHeightCompact), Padding: s.Pad(
-
-			0, Space3), Borders: s.Pad(
-
-			0, 0, Hairline, 0), BorderColor: ThemeBorder(), Align: s.Center, Gap: Space2, Overflow: s.Clip, NoShrink: true}).
+	ui.Row().Key(keyPrefix+"meta-bar").
+		Style(s.Width(s.Fill), s.Height(RowHeightCompact), s.Padding(0, Space3), s.BorderColor(ThemeBorder()), s.Align(s.Center), s.Gap(Space2), s.Overflow(s.Clip), s.NoShrink(true), s.BorderWidth(0, 0, Hairline, 0)).
 		Children(func() {
 			if len(segments) > 0 {
 				ui.Text(strings.Join(segments, " · ")).
-					Style(ui.Style{FontSize: uiFont(TypeCaption), FontFeatures: "tnum", TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: s.Px(0)})
+					Style(s.FontSize(uiFont(TypeCaption)), s.FontFeatures("tnum"), s.TextColor(ThemeSecondaryText()), s.MaxLines(1), s.MinWidth(0))
 			}
 			if tab.hasGit {
 				if len(segments) > 0 {
 					ui.Text("·").
-						Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, NoShrink: true})
+						Style(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeTertiaryText()), s.MaxLines(1), s.NoShrink(true))
 				}
 				renderFileTreeGitTag(keyPrefix+"meta-git-"+tab.path, tab.git)
 			}

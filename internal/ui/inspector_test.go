@@ -177,11 +177,11 @@ func TestInspectorNarrowLayout(t *testing.T) {
 	st.Width = 620
 	var chatWidth float32
 	tester := ui.NewTester(func() {
-		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			ui.Box().Style(ui.Style{Width: 160, Height: style.Fill}).Label("项目侧栏")
-			ui.Box().Style(ui.Style{Grow: 1}).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Box().Style(style.Width(160), style.Height(style.Fill)).Label("项目侧栏")
+			ui.Box().Style(style.Grow(1)).Children(func() {
 				renderSidePaneSplit(s, func() {
-					chatWidth = ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Label("聊天").Bounds().W
+					chatWidth = ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Label("聊天").Bounds().W
 				})
 			})
 		})

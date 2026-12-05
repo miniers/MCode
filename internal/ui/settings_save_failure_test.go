@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/agentconf"
 	"mcode/internal/config"
@@ -86,7 +87,7 @@ func TestSwarmPairSaveRollsBackOnFailure(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 1100}).Children(func() {
+		ui.Column().Style(s.Width(1100)).Children(func() {
 			renderSwarmPairsBody(st)
 		})
 	}, 1200, 1200)

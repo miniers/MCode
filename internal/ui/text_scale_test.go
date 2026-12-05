@@ -9,7 +9,7 @@ import (
 
 func TestInterfaceScaleHeights(t *testing.T) {
 	previousDark := themeDark.Load()
-	t.Cleanup(func() { setActiveTheme(config.AppearanceConfig{}); themeDark.Store(previousDark) })
+	t.Cleanup(func() { resetThemeGlobals(); themeDark.Store(previousDark) })
 	for _, dark := range []bool{false, true} {
 		for _, percent := range []int{100, 150, 200} {
 			cfg := config.AppearanceConfig{}

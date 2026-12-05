@@ -967,9 +967,9 @@ func renderProviderIconColor(id string, size float32, fallback s.Color) {
 			}
 		}
 		ui.Image(providerIconColorFor(id)).
-			Style(ui.Style{Width: s.Px(boxW), Height: s.Px(boxH)})
+			Style(s.Width(boxW), s.Height(boxH))
 		return
 	}
 	ui.Icon(ProviderIcon(id)).
-		Style(ui.Style{Width: s.Px(size), Height: s.Px(size), TextColor: fallback})
+		Style(s.Width(size), s.Height(size), s.TextColor(fallback))
 }

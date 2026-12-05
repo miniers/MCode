@@ -106,11 +106,11 @@ func TestSettingsNav_SearchSkipsPinnedMagpie(t *testing.T) {
 		return ui.NewTester(func() {
 			st.bindUI(ui.Current())
 			// 与设置面板真实布局一致：左导航、右详情，导航的切页请求下一帧由详情区执行。
-			ui.Row().Key("test-settings-split").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-				ui.Column().Key("test-settings-nav").Style(ui.Style{Width: 300, Height: style.Fill}).Children(func() {
+			ui.Row().Key("test-settings-split").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				ui.Column().Key("test-settings-nav").Style(style.Width(300), style.Height(style.Fill)).Children(func() {
 					renderSettingsNav(st)
 				})
-				ui.Column().Key("test-settings-main").Style(ui.Style{Grow: 1}).Children(func() {
+				ui.Column().Key("test-settings-main").Style(style.Grow(1)).Children(func() {
 					renderSettingsDetail(st)
 				})
 			})

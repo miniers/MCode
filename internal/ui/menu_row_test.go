@@ -11,8 +11,7 @@ import (
 func newMenuRowTester(build func()) *ui.Tester {
 	tt := ui.NewTester(func() {
 		ui.Column().Key("menu-row-test-wrap").
-			Style(ui.Style{Width: 280, Padding: s.Pad(
-				Space2), Gap: Space1}).
+			Style(s.Width(280), s.Padding(Space2), s.Gap(Space1)).
 			Children(func() {
 				build()
 			})
@@ -155,7 +154,7 @@ func TestMenuRowLongTrailingKeepsTitle(t *testing.T) {
 		t.Helper()
 		var naturalTitleW float32
 		tt := ui.NewTester(func() {
-			naturalTitleW, _ = cachedMeasureText(0, ui.Span{Text: title, Style: ui.Style{FontSize: uiFont(TypeBody)}})
+			naturalTitleW, _ = cachedMeasureText(0, ui.Span{Text: title, Style: s.FontSize(uiFont(TypeBody))})
 			wrap(func() {
 				menuRow(menuRowProps{
 					Key:      "row-long-trailing",
@@ -193,8 +192,7 @@ func TestMenuRowLongTrailingKeepsTitle(t *testing.T) {
 	t.Run("MaxWidth320", func(t *testing.T) {
 		assertRow(t, func(child func()) {
 			ui.Column().Key("menu-row-long-trailing-wrap").
-				Style(ui.Style{MaxWidth: 320, Padding: s.Pad(
-					Space1)}).
+				Style(s.MaxWidth(320), s.Padding(Space1)).
 				Children(child)
 		})
 	})
@@ -202,8 +200,7 @@ func TestMenuRowLongTrailingKeepsTitle(t *testing.T) {
 	t.Run("NarrowWidth180", func(t *testing.T) {
 		assertRow(t, func(child func()) {
 			ui.Column().Key("menu-row-long-trailing-narrow").
-				Style(ui.Style{Width: 180, Padding: s.Pad(
-					Space1)}).
+				Style(s.Width(180), s.Padding(Space1)).
 				Children(child)
 		})
 	})
@@ -214,15 +211,14 @@ func TestUIReview8MenuFocusGroupArrows(t *testing.T) {
 	clicked2 := 0
 	tt := ui.NewTester(func() {
 		ui.Column().Key("menu-focus-group-wrap").
-			Style(ui.Style{Width: 320, Padding: s.Pad(
-				Space2)}).
+			Style(s.Width(320), s.Padding(Space2)).
 			Children(func() {
 				trigger := Button(ButtonOpts{
 					Text:  "菜单",
 					Label: "菜单",
 				}).Key("menu-focus-group-trigger")
 				anchoredMenu("menu-focus-group", trigger, open, nil, 180, 240, 200, func() {
-					popoverCard(ui.Column().Key("menu-focus-group-card").Style(ui.Style{Padding: s.Pad(Space1), Gap: Space0}).Children(func() {
+					popoverCard(ui.Column().Key("menu-focus-group-card").Style(s.Padding(Space1), s.Gap(Space0)).Children(func() {
 						menuRow(menuRowProps{Key: "row-1", Title: "第一项"})
 						menuRow(menuRowProps{
 							Key:   "row-2",

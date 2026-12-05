@@ -123,7 +123,7 @@ func TestCodeFontFamilyFallback(t *testing.T) {
 
 // TestCodeFontSizeClamp 验证代码字号在非法值或边界外的正确钳位逻辑。
 func TestCodeFontSizeClamp(t *testing.T) {
-	t.Cleanup(func() { setActiveTheme(config.AppearanceConfig{}) })
+	t.Cleanup(resetThemeGlobals)
 	tests := []struct {
 		name     string
 		input    int
@@ -152,11 +152,16 @@ func TestCodeFontSizeClamp(t *testing.T) {
 	}
 }
 
-func resetRuntimeTheme(t *testing.T) {
-	t.Helper()
+func resetThemeGlobals() {
+	themeHost.Store(nil)
 	setActiveTheme(config.AppearanceConfig{})
 	themeDark.Store(false)
-	t.Cleanup(func() { setActiveTheme(config.AppearanceConfig{}); themeDark.Store(false) })
+}
+
+func resetRuntimeTheme(t *testing.T) {
+	t.Helper()
+	resetThemeGlobals()
+	t.Cleanup(resetThemeGlobals)
 }
 
 func TestThemeRuntimeDefaultPalette(t *testing.T) {
@@ -406,6 +411,7 @@ func TestThemeRuntimeMarkdownRefresh(t *testing.T) {
 
 func TestThemeRuntimeConcurrentSnapshot(t *testing.T) {
 	resetRuntimeTheme(t)
+	host := ui.NewTester(func() { applyAppTheme() }, 100, 100)
 	cfg := config.AppearanceConfig{Theme: "custom", Themes: []config.ThemeDef{{ID: "custom", Base: config.ThemeLight, Colors: map[string]string{"accent": "#123456"}, Fonts: map[string]int{"sidebar": 130}}}}
 	setActiveTheme(cfg)
 	var wg sync.WaitGroup
@@ -426,6 +432,7 @@ func TestThemeRuntimeConcurrentSnapshot(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+	host.Frame()
 }
 
 func TestThemeRuntimeExternalConfigRefresh(t *testing.T) {
@@ -861,8 +868,6 @@ func TestUserMessageBackgroundColor(t *testing.T) {
 }
 
 func TestApplyAppThemeReactsToPreferencesAndActiveTheme(t *testing.T) {
-	prevHost := themeHost.Load()
-	t.Cleanup(func() { themeHost.Store(prevHost) })
 	resetRuntimeTheme(t)
 	setAppReduceMotion(t, true)
 	setActiveTheme(config.AppearanceConfig{
@@ -920,9 +925,6 @@ func TestApplyAppThemeReactsToPreferencesAndActiveTheme(t *testing.T) {
 }
 
 func TestIsDarkDefaultsToLightWithoutThemeHost(t *testing.T) {
-	prevHost := themeHost.Load()
-	t.Cleanup(func() { themeHost.Store(prevHost) })
-	themeHost.Store(nil)
 	resetRuntimeTheme(t)
 	if isDark() {
 		t.Fatal("themeHost 为空时 isDark() 应默认浅色")

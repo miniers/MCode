@@ -123,13 +123,13 @@ func renderPageNowledge(st *SettingsState) {
 // renderExtensionsMemoryTab 渲染扩展页「记忆」页签：范围筛选工具栏、全局记忆设置、项目记忆空间与高级设置。
 func renderExtensionsMemoryTab(st *SettingsState) {
 	st.bindUI(ui.Current())
-	ui.Column().Key("extensions-memory-content").Style(ui.Style{Width: style.Fill, Gap: settingsSectionGap}).Children(func() {
+	ui.Column().Key("extensions-memory-content").Style(style.Width(style.Fill), style.Gap(settingsSectionGap)).Children(func() {
 		ui.Dynamic(func() {
 			st.domainSignal(settingsDomainPage).Get()
 			st.domainSignal(settingsDomainCfg).Get()
 			currentFilter, showGlobal, projsToShow, scopeLabels, labelToFilter, filterToLabel := extensionsScopeState(st)
 			ui.Row().Key("memory-toolbar-row").
-				Style(ui.Style{Width: style.Fill, Align: style.Center}).
+				Style(style.Width(style.Fill), style.Align(style.Center)).
 				Children(func() {
 					renderExtensionsScopeSelect(st, "sel-memory-scope", currentFilter, scopeLabels, labelToFilter, filterToLabel)
 				})
@@ -311,9 +311,9 @@ func renderNowledgeSpaceList(st *SettingsState) {
 		ui.Column().Key("nowledge-space-list").Children(func() {
 			if ps.loadErr != "" {
 				ui.Row().Key("row-nowledge-space-error").
-					Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX), Gap: Space3, Align: style.Center}).
+					Style(style.Padding(settingsRowPadY, settingsRowPadX), style.Gap(Space3), style.Align(style.Center)).
 					Children(func() {
-						ui.Text(ps.loadErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Grow: 1})
+						ui.Text(ps.loadErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Grow(1))
 						Button(ButtonOpts{
 							Key:     "btn-nowledge-space-retry",
 							Text:    locale.T("commonRetry"),
@@ -331,13 +331,13 @@ func renderNowledgeSpaceList(st *SettingsState) {
 			}
 			if !ps.loaded {
 				// 加载中用转圈代替说明句；结果回来前不列项目行，免得先闪出错的解析结果。
-				ui.Box().Style(ui.Style{Margin: style.Pad(settingsRowPadY, settingsRowPadX)}).Children(func() {
+				ui.Box().Style(style.Margin(settingsRowPadY, settingsRowPadX)).Children(func() {
 					LoadingIndicator(nil, "", IconSM, ThemeSecondaryText())
 				})
 				return
 			}
 			if len(projects) == 0 {
-				ui.Text(locale.T("setExtNoProjectsYet")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Margin: style.Pad(settingsRowPadY, settingsRowPadX)})
+				ui.Text(locale.T("setExtNoProjectsYet")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Margin(settingsRowPadY, settingsRowPadX))
 				return
 			}
 			if currentFilter != extensionsScopeAll {
@@ -373,21 +373,21 @@ func renderNowledgeSpaceList(st *SettingsState) {
 			autoTitle := locale.T("setExtMemoryAutoCount", "count", len(auto))
 			autoSig := ui.NewSignal(ps.autoExpanded)
 			header := ui.ButtonBase().Key("row-memory-space-auto-toggle").
-				Style(func() ui.Style {
-					st := ui.Style{
-						Width:     style.Fill,
-						MinHeight: style.Px(settingsRowMinHeight),
-						Padding:   style.Pad(settingsRowPadY, settingsRowPadX),
-						Align:     style.Center,
-						Gap:       Space4,
-						Cursor:    style.CursorPointer,
-						Hover:     &ui.Style{Background: ThemeHover()},
-					}
+				Style(style.Dynamic(func() style.Attr {
+					st := style.Of(
+						style.Width(style.Fill),
+						style.MinHeight(settingsRowMinHeight),
+						style.Padding(settingsRowPadY, settingsRowPadX),
+						style.Align(style.Center),
+						style.Gap(Space4),
+						style.Cursor(style.CursorPointer),
+						style.Hover(style.Background(ThemeHover())),
+					)
 					if len(manual) == 0 && !autoSig.Get() {
-						st.Radius = RadiusLG
+						st = style.Of(st, style.Radius(RadiusLG))
 					}
 					return st
-				}).Label(autoTitle).
+				})).Label(autoTitle).
 				Expanded(autoSig.Get)
 
 			focusRing(header)
@@ -404,20 +404,20 @@ func renderNowledgeSpaceList(st *SettingsState) {
 			}, DurFast, EaseSnap)
 			header.Children(func() {
 				ui.Text(autoTitle).
-					Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 400, TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1})
+					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(400), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1))
 				ui.Icon(IconChevronRight()).Key("row-memory-space-auto-chevron").
-					Style(func() ui.Style {
-						return ui.Style{
-							Width:     style.Px(IconSM),
-							Height:    style.Px(IconSM),
-							TextColor: ThemeSecondaryText(),
-							NoShrink:  true,
-							Pose:      style.Pose{Rotate: arrowAngle.Get()},
-						}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.Width(IconSM),
+							style.Height(IconSM),
+							style.TextColor(ThemeSecondaryText()),
+							style.NoShrink(true),
+							style.Rotate(arrowAngle.Get()),
+						)
+					}))
 			})
 			motionUnfoldBody("row-memory-space-auto-body", autoSig.Get, func() {
-				ui.Column().Style(ui.Style{Width: style.Fill, Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeHairline()}).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.BorderColor(ThemeHairline()), style.BorderWidth(Hairline, 0, 0, 0)).Children(func() {
 					for idx, item := range auto {
 						if idx > 0 {
 							renderSettingsDivider(fmt.Sprintf("div-rgfwhs-tmoxl-%d", item.origIndex))
@@ -459,25 +459,25 @@ func renderNowledgeSpaceRow(st *SettingsState, ps *nowledgeSpacePageState, index
 	}
 
 	ui.Row().Key(key).
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(settingsRowPadY, settingsRowPadX), MinHeight: style.Px(settingsRowMinHeight), Gap: Space5, Align: style.Center}).Label(key).
+		Style(style.Width(style.Fill), style.Padding(settingsRowPadY, settingsRowPadX), style.MinHeight(settingsRowMinHeight), style.Gap(Space5), style.Align(style.Center)).Label(key).
 		Children(func() {
-			ui.Column().Key(key + "-left").
-				Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: settingsBadgePadY}).
+			ui.Column().Key(key+"-left").
+				Style(style.Grow(1), style.MinWidth(0), style.Gap(settingsBadgePadY)).
 				Children(func() {
 					ui.Text(p.Name).
-						Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"}).
+						Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…")).
 						Tooltip(settingHint("row-nowledge-project-spaces"))
 					ui.Text(subtitle).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…"})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"))
 				})
-			ui.Row().Key(key + "-right").
-				Style(ui.Style{MinWidth: style.Px(0), Align: style.Center}).
+			ui.Row().Key(key+"-right").
+				Style(style.MinWidth(0), style.Align(style.Center)).
 				Children(func() {
 					initial := current
 					curSig := ui.NewSignal(current)
 					ui.Select(curSig, options).Key(fmt.Sprintf("sel-rgfwhs-tmoxl-%d", index)).
 						Label(locale.T("setExtMemorySpaceA11y", "name", p.Name)).
-						Style(ui.Style{Width: style.Px(settingsFieldMediumWidth), MinWidth: 96, MaxWidth: style.Px(settingsFieldMediumWidth)})
+						Style(style.Width(settingsFieldMediumWidth), style.MinWidth(96), style.MaxWidth(settingsFieldMediumWidth))
 					ui.Watch(curSig.Get, func(next, _ string) {
 						if next != initial {
 							st.setProjectSpaceOverride(p.Path, next)

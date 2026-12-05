@@ -351,27 +351,27 @@ func renderMentionPreview(s *chatState, anchor ui.Element, key string, seg menti
 			}
 			exists := mentionThreadExists(s, seg.ThreadID)
 			digest := mentionPreviewDigestOf(seg.ThreadID)
-			card := ui.Column().Key("mention-preview-card-" + key).
-				Style(ui.Style{
-					Width:       style.Px(mentionPreviewWidth),
-					Padding:     style.Pad(Space4, Space5, Space4, Space5),
-					Gap:         Space3,
-					Radius:      RadiusLG,
-					Background:  ThemeSurface(),
-					BorderWidth: Hairline,
-					BorderColor: ThemeBorder(),
-					Shadows:     elevationShadows(ElevPopover),
-				})
+			card := ui.Column().Key("mention-preview-card-"+key).
+				Style(
+					style.Width(mentionPreviewWidth),
+					style.Padding(Space4, Space5, Space4, Space5),
+					style.Gap(Space3),
+					style.Radius(RadiusLG),
+					style.Background(ThemeSurface()),
+					style.BorderWidth(Hairline),
+					style.BorderColor(ThemeBorder()),
+					elevationShadowAttr(ElevPopover),
+				)
 			card.Children(func() {
 				renderMentionPreviewHeader(s, seg)
 				switch {
 				case !exists || (digest != nil && digest.missing):
-					ui.Text(locale.T("tlMentionChatMissing")).Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+					ui.Text(locale.T("tlMentionChatMissing")).Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 				case digest == nil || digest.loading:
 					renderSkeletonRows("mention-preview-skeleton-"+key, 3, scaledFont(TypeCaption)+scaledFont(TypeFootnote)*1.45, Space3)
 				case digest.err != "":
 					ui.Text(locale.T("tlMentionLoadFailed", "err", digest.err)).
-						Style(ui.Style{FontSize: scaledFont(TypeFootnote), LineHeight: 1.4, TextColor: ThemeDanger()})
+						Style(style.FontSize(scaledFont(TypeFootnote)), style.LineHeight(1.4), style.TextColor(ThemeDanger()))
 				default:
 					renderMentionPreviewBody(key, digest, maxH)
 				}
@@ -390,31 +390,31 @@ func renderMentionPreviewHeader(s *chatState, seg mentionSegment) {
 		title = strings.TrimPrefix(seg.Text, "@")
 	}
 	ui.Text(title).
-		Style(ui.Style{FontSize: scaledFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
+		Style(style.FontSize(scaledFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 }
 
 // renderMentionPreviewBody 渲染三段式摘要正文：目标、近期对话与结论，超出高度上限时内部滚动。
 func renderMentionPreviewBody(key string, digest *mentionPreviewDigest, maxH float32) {
 	if strings.TrimSpace(digest.goal) == "" && strings.TrimSpace(digest.conclusion) == "" && len(digest.recent) == 0 {
-		ui.Text(locale.T("tlMentionEmpty")).Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+		ui.Text(locale.T("tlMentionEmpty")).Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 		return
 	}
-	ui.ScrollView().Key("mention-preview-scroll-" + key).Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(maxH)}).Children(func() {
-		ui.Column().Key("mention-preview-body-" + key).Style(ui.Style{Width: style.Fill, Gap: Space3}).Children(func() {
+	ui.ScrollView().Key("mention-preview-scroll-"+key).Style(style.Width(style.Fill), style.MaxHeight(maxH)).Children(func() {
+		ui.Column().Key("mention-preview-body-"+key).Style(style.Width(style.Fill), style.Gap(Space3)).Children(func() {
 			renderMentionPreviewSection(key+"-goal", locale.T("tlMentionGoal"), digest.goal)
 			if len(digest.recent) > 0 {
 				ui.Text(locale.T("tlMentionRecent")).
-					Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 600, TextColor: ThemeAccent()})
-				ui.Column().Key("mention-preview-recent-" + key).Style(ui.Style{Width: style.Fill, Gap: Space2}).Children(func() {
+					Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeAccent()))
+				ui.Column().Key("mention-preview-recent-"+key).Style(style.Width(style.Fill), style.Gap(Space2)).Children(func() {
 					for i, line := range digest.recent {
 						ui.Column().Key(fmt.Sprintf("mention-preview-recent-%s-%d", key, i)).
-							Style(ui.Style{Width: style.Fill, Gap: Space0}).
+							Style(style.Width(style.Fill), style.Gap(Space0)).
 							Children(func() {
 								ui.Text(line.role).
-									Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText()})
+									Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()))
 								ui.Text(line.text).
 									Selectable().
-									Style(ui.Style{FontSize: scaledFont(TypeFootnote), LineHeight: 1.4, TextColor: ThemePrimaryText().Alpha(0.9)})
+									Style(style.FontSize(scaledFont(TypeFootnote)), style.LineHeight(1.4), style.TextColor(ThemePrimaryText().Alpha(0.9)))
 							})
 					}
 				})
@@ -429,25 +429,25 @@ func renderMentionPreviewSection(key, label, text string) {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
-	ui.Column().Key("mention-preview-" + key).Style(ui.Style{Width: style.Fill, Gap: Space0}).Children(func() {
+	ui.Column().Key("mention-preview-"+key).Style(style.Width(style.Fill), style.Gap(Space0)).Children(func() {
 		ui.Text(label).
-			Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 600, TextColor: ThemeAccent()})
+			Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeAccent()))
 		ui.Text(text).
 			Selectable().
-			Style(ui.Style{FontSize: scaledFont(TypeFootnote), LineHeight: 1.45, TextColor: ThemePrimaryText()})
+			Style(style.FontSize(scaledFont(TypeFootnote)), style.LineHeight(1.45), style.TextColor(ThemePrimaryText()))
 	})
 }
 
 // renderMentionPreviewJump 渲染浮层底部的「跳转到该会话」按钮：切换会话并收起浮层。
 func renderMentionPreviewJump(s *chatState, key string, seg mentionSegment, onJumped func()) {
-	btn := ui.ButtonBase().Key("mention-preview-jump-" + key).
+	btn := ui.ButtonBase().Key("mention-preview-jump-"+key).
 		Label(locale.T("tlMentionJump")).
-		Style(ui.Style{
-			Radius:     RadiusSM,
-			Padding:    style.Pad(Space1, Space3),
-			Background: ThemeAccent().Alpha(0.14),
-			Hover:      &ui.Style{Background: ThemeAccent().Alpha(0.24)},
-		})
+		Style(
+			style.Radius(RadiusSM),
+			style.Padding(Space1, Space3),
+			style.Background(ThemeAccent().Alpha(0.14)),
+			style.Hover(style.Background(ThemeAccent().Alpha(0.24))),
+		)
 	btn.OnClick(func() {
 		if onJumped != nil {
 			onJumped()
@@ -456,7 +456,7 @@ func renderMentionPreviewJump(s *chatState, key string, seg mentionSegment, onJu
 	})
 	btn.Children(func() {
 		ui.Text(locale.T("tlMentionJump")).
-			Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemeAccent()})
+			Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeAccent()))
 	})
 }
 
@@ -478,15 +478,15 @@ func renderUserMentionParagraph(s *chatState, m Message, segments []mentionSegme
 			key := mentionPreviewKey(m.ID, i)
 			segCopy := seg
 			ui.Text(seg.Text).
-				Style(ui.Style{
-					Padding:    style.Pad(1, Space1),
-					TextColor:  ThemeAccent(),
-					FontWeight: 500,
-					Background: ThemeAccent().Alpha(0.18),
-					Radius:     RadiusSM,
-					Cursor:     style.CursorPointer,
-					Hover:      &ui.Style{Background: ThemeAccent().Alpha(0.24)},
-				}).
+				Style(
+					style.Padding(Hairline, Space1),
+					style.TextColor(ThemeAccent()),
+					style.FontWeight(500),
+					style.Background(ThemeAccent().Alpha(0.18)),
+					style.Radius(RadiusSM),
+					style.Cursor(style.CursorPointer),
+					style.Hover(style.Background(ThemeAccent().Alpha(0.24))),
+				).
 				OnClick(func() {
 					open, dismissed := mentionPreviewState(key)
 					// 浮层展开时点胶囊，PopoverBase 已先把状态置为关闭并把这次按下传给胶囊，
@@ -499,7 +499,7 @@ func renderUserMentionParagraph(s *chatState, m Message, segments []mentionSegme
 					s.invalidate()
 				})
 		}
-	}).Style(ui.Style{MaxWidth: style.Percent(100), FontSize: scaledFont(TypeBody), LineHeight: 1.45, TextColor: ThemePrimaryText()})
+	}).Style(style.MaxWidth(style.Percent(100)), style.FontSize(scaledFont(TypeBody)), style.LineHeight(1.45), style.TextColor(ThemePrimaryText()))
 
 	for i, seg := range segments {
 		if seg.ThreadID == "" {

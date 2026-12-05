@@ -509,9 +509,9 @@ func inspectorFollowCodePreview(s *chatState, tab fileManagerTabSnapshot, keyPre
 func inspectorFollowSurface(s *chatState, tid, key string) ui.Element {
 	st := inspectorSession(s)
 	if st == nil {
-		return ui.Column().Key(key).Style(ui.Style{Width: style.Fill, Height: style.Fill})
+		return ui.Column().Key(key).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}
-	return ui.Column().Key(key).Style(ui.Style{Width: style.Fill, Height: style.Fill}).ObserveInput(func(ev ui.InputEvent) {
+	return ui.Column().Key(key).Style(style.Width(style.Fill), style.Height(style.Fill)).ObserveInput(func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
 			inspectorFollowPause(s, tid)
 		}

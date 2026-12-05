@@ -1,12 +1,15 @@
 package mcodeui
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // settingStatus 渲染一行次要色小字，只用于运行时值，不写说明句。
 func settingStatus(key string, value string) {
 	ui.Row().Key(key).Children(func() {
 		ui.Text(value).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+			Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
 	})
 }
 

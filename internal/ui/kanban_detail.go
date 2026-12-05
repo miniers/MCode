@@ -105,6 +105,9 @@ func kanbanDetailTaskSnapshot(s *chatState, ks *kanbanState) (taskID, threadID s
 
 func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 	c := ui.Current()
+	if s != nil {
+		s.bindUIContext(c)
+	}
 	moreOpen := ui.NewSignal(false)
 	deleteOpen := ui.NewSignal(false)
 	cancelOpen := ui.NewSignal(false)
@@ -215,7 +218,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 		taskID, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
 		return taskID != ""
 	}, func() {
-		ui.Column().Key("kanban-task-detail").Label("kanban-task-detail").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0)}).
+		ui.Column().Key("kanban-task-detail").Label("kanban-task-detail").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0)).
 			Children(func() {
 				ui.Show(func() bool {
 					kanbanStateSignal(s).Get()
@@ -237,7 +240,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 							CloseTooltip:  locale.T("swmKanbanDetailCloseA11y"),
 							OnClose:       closeDetail,
 						})
-						ui.Column().Key("kanban-task-detail-empty-wrap").Style(ui.Style{Grow: 1, Width: style.Fill, Align: style.Center, Justify: style.Center, Padding: style.Pad(Space5)}).Children(func() {
+						ui.Column().Key("kanban-task-detail-empty-wrap").Style(style.Grow(1), style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(Space5)).Children(func() {
 							renderTaskDetailDrawerEmpty("kanban-task-detail-empty", locale.T("swmKanbanDetailNotFound"))
 						})
 					})
@@ -302,7 +305,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 											kanbanStateSignal(s).Get()
 											return kanbanTaskBusy(ks, curTask.ID)
 										}
-										popoverCard(ui.Column().Key("kanban-detail-more-menu")).Style(ui.Style{Padding: style.Pad(Space2), Gap: Space1}).Children(func() {
+										popoverCard(ui.Column().Key("kanban-detail-more-menu")).Style(style.Padding(Space2), style.Gap(Space1)).Children(func() {
 											for _, opt := range kanbanActions(*curTask, busy).menu {
 												opt := opt
 												if opt.status == "in_progress" && curTask.CanStart || opt.status == "done" && curTask.Status == "review" {
@@ -374,7 +377,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 							}
 							return false
 						})
-						in.Key("kanban-detail-title-edit").Label(locale.T("swmKanbanTaskTitle")).Style(ui.Style{Width: style.Fill}).AutoFocus()
+						in.Key("kanban-detail-title-edit").Label(locale.T("swmKanbanTaskTitle")).Style(style.Width(style.Fill)).AutoFocus()
 						ui.Effect(func() {
 							focused := in.Focused()
 							if focused && !ks.detailEditHadFocus {
@@ -410,7 +413,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 								return
 							}
 							t := *task
-							ui.Text(t.Title).Key("kanban-detail-title").Style(ui.Style{Padding: style.Pad(0, Space5), FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()}).Focusable().OnClick(func() {
+							ui.Text(t.Title).Key("kanban-detail-title").Style(style.Padding(0, Space5), style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText())).Focusable().OnClick(func() {
 								if !s.kanbanEditAvailable() {
 									return
 								}
@@ -493,7 +496,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 							}
 						}
 						if goalLink != nil || task.ReviewStatus == "merge_failed" {
-							ui.Row().Key("kanban-detail-meta").Style(ui.Style{Padding: style.Pad(Space3, Space5), Gap: Space3}).Children(func() {
+							ui.Row().Key("kanban-detail-meta").Style(style.Padding(Space3, Space5), style.Gap(Space3)).Children(func() {
 								if goalLink != nil {
 									goal := *goalLink
 									Button(ButtonOpts{Text: goal.Title, Label: locale.T("swmGoalOpenA11y"), Variant: ButtonGhost, OnClick: func() {
@@ -509,11 +512,11 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 									if reason == "" {
 										reason = task.ReviewFeedback
 									}
-									ui.Text(locale.T("swmMergeFailedErr", "err", reason)).Style(ui.Style{TextColor: ThemeDanger()})
+									ui.Text(locale.T("swmMergeFailedErr", "err", reason)).Style(style.TextColor(ThemeDanger()))
 								}
 							})
 						}
-						ui.Row().Key("kanban-detail-tabs").Style(ui.Style{Padding: style.Pad(Space3, Space5, 0, Space5), Gap: Space2}).Children(func() {
+						ui.Row().Key("kanban-detail-tabs").Style(style.Padding(Space3, Space5, 0, Space5), style.Gap(Space2)).Children(func() {
 							for _, item := range []struct{ id, label string }{{"result", locale.T("swmKanbanTabResult")}, {"diff", locale.T("swmKanbanTabDiff")}, {"session", locale.T("swmKanbanTabSession")}} {
 								item := item
 								variant := ButtonGhost
@@ -532,21 +535,21 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 						})
 					})
 
-					ui.ScrollView().Key("kanban-task-detail-scroll").Style(ui.Style{Grow: 1, Width: style.Fill}).Children(func() {
-						ui.Column().Key("kanban-task-detail-body").Style(func() ui.Style {
-							return ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space5), Gap: Space3}.With(motionFeedback())
-						}).Children(func() {
+					ui.ScrollView().Key("kanban-task-detail-scroll").Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
+						ui.Column().Key("kanban-task-detail-body").Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Width(style.Fill), style.Padding(Space3, Space5), style.Gap(Space3), motionFeedback())
+						})).Children(func() {
 							ui.Dynamic(func() {
 								kanbanStateSignal(s).Get()
 								_, _, _, _, _, _, _, _, _, _, _, conflict, boardLoading, boardErr, _, _, _, _ := kanbanDetailTaskSnapshot(s, ks)
 								if !conflict {
 									return
 								}
-								ui.Text(locale.T("swmKanbanDetailConflict")).Style(ui.Style{TextColor: ThemeDanger()})
+								ui.Text(locale.T("swmKanbanDetailConflict")).Style(style.TextColor(ThemeDanger()))
 								if boardLoading {
-									ui.Text(locale.T("swmKanbanRefreshing")).Style(ui.Style{TextColor: ThemeSecondaryText()})
+									ui.Text(locale.T("swmKanbanRefreshing")).Style(style.TextColor(ThemeSecondaryText()))
 								} else if boardErr != "" {
-									ui.Text(locale.T("swmRefreshFailed", "err", boardErr)).Style(ui.Style{TextColor: ThemeDanger()})
+									ui.Text(locale.T("swmRefreshFailed", "err", boardErr)).Style(style.TextColor(ThemeDanger()))
 									Button(ButtonOpts{Text: locale.T("swmKanbanRefreshRetry"), Label: "kanban-task-detail-refresh", Variant: ButtonSecondary, OnClick: s.refreshKanban})
 								}
 							})
@@ -645,11 +648,11 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 									if loading {
 										LoadingIndicator(nil, locale.T("swmKanbanLoadingLogs"), IconSM)
 									} else if detailErr != "" {
-										ui.Text(locale.T("swmKanbanLogLoadErr", "err", detailErr)).Style(ui.Style{TextColor: ThemeDanger()})
+										ui.Text(locale.T("swmKanbanLogLoadErr", "err", detailErr)).Style(style.TextColor(ThemeDanger()))
 										Button(ButtonOpts{Text: locale.T("commonRetry"), Label: locale.T("swmKanbanRetryLogA11y"), OnClick: func() { s.loadTaskDetail(t, false) }})
 									} else {
 										for i, msg := range messages {
-											ui.Text(msg.Text).Key(fmt.Sprintf("kanban-detail-msg-%d", i)).Style(ui.Style{TextColor: ThemePrimaryText()})
+											ui.Text(msg.Text).Key(fmt.Sprintf("kanban-detail-msg-%d", i)).Style(style.TextColor(ThemePrimaryText()))
 										}
 									}
 								})
@@ -689,12 +692,12 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 										return false
 									})
 									notesPad := 2 * Space2
-									in.Key("kanban-detail-notes-edit").Label(locale.T("swmKanbanTaskNotes")).Style(ui.Style{
-										Width:      style.Fill,
-										LineHeight: textAreaLineHeight,
-										MinHeight:  style.Px(3*uiFont(TypeBody)*textAreaLineHeight + notesPad),
-										MaxHeight:  style.Px(8*uiFont(TypeBody)*textAreaLineHeight + notesPad),
-									}).AutoFocus()
+									in.Key("kanban-detail-notes-edit").Label(locale.T("swmKanbanTaskNotes")).Style(
+										style.Width(style.Fill),
+										style.LineHeight(textAreaLineHeight),
+										style.MinHeight(3*uiFont(TypeBody)*textAreaLineHeight+notesPad),
+										style.MaxHeight(8*uiFont(TypeBody)*textAreaLineHeight+notesPad),
+									).AutoFocus()
 									ui.Effect(func() {
 										focused := in.Focused()
 										if focused {
@@ -758,7 +761,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 										{locale.T("swmKanbanSecWakeAt"), task.WakeAt},
 									} {
 										if section.text != "" {
-											ui.Text(locale.T("swmFieldKVColon", "name", section.title, "value", section.text)).Style(ui.Style{TextColor: ThemePrimaryText()})
+											ui.Text(locale.T("swmFieldKVColon", "name", section.title, "value", section.text)).Style(style.TextColor(ThemePrimaryText()))
 										}
 									}
 									for _, id := range task.DependsOn {
@@ -772,7 +775,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 											}
 										}
 										if !found {
-											ui.Text(locale.T("swmKanbanMissingDep", "id", id)).Style(ui.Style{TextColor: ThemeDanger()})
+											ui.Text(locale.T("swmKanbanMissingDep", "id", id)).Style(style.TextColor(ThemeDanger()))
 										}
 									}
 								})
@@ -808,7 +811,7 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 							return
 						}
 						t := *task
-						ui.Column().Key("kanban-task-detail-footer").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space4, Space5), Gap: Space3}).Children(func() {
+						ui.Column().Key("kanban-task-detail-footer").Style(style.Width(style.Fill), style.Padding(Space4, Space5), style.Gap(Space3)).Children(func() {
 							if t.CanReview || t.Column == "review" {
 								busy := kanbanTaskBusy(ks, t.ID) || (conflict && boardErr != "")
 								renderChangeReviewApprovalBar("kanban-task-detail", changeReviewApprovalBarOpts{

@@ -137,7 +137,7 @@ func TestKanbanDoneRailVerticalTitle(t *testing.T) {
 		t.Fatal("窄轨缺少完整的无障碍标签")
 	}
 	baseline := ui.NewTester(func() {
-		ui.Text("已").Style(ui.Style{FontSize: uiFont(TypeCaption)})
+		ui.Text("已").Style(style.FontSize(uiFont(TypeCaption)))
 	}, 400, 300)
 	singleLine, ok := baseline.Find("已")
 	if !ok {
@@ -210,7 +210,7 @@ func visualColumnTester(t *testing.T, task KanbanTask, target string) (*ui.Teste
 	t.Cleanup(s.close)
 	ks := getKanbanState(s)
 	tt := ui.NewTesterWith(func() {
-		ui.Row().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			for _, def := range kanbanColumnDefs {
 				if def.key == task.Column || def.key == target {
 					renderKanbanColumn(s, ks, def, []KanbanTask{task}, nil, false, 280, kanbanTaskCardState{})

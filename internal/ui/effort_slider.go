@@ -23,6 +23,11 @@ var (
 	effortAccentBright = ColorAccentDark.Mix(effortOnDark, 0.22)
 )
 
+const (
+	effortCardMiniIconSize float32 = 12
+	effortResetIconSize    float32 = 13
+)
+
 // EffortRosterSlot 定义双槽配对卡片中单侧（主代理或子代理）的行配置。
 type EffortRosterSlot struct {
 	Key         string
@@ -236,18 +241,17 @@ const effortResetButtonSize = float32(24)
 // renderEffortResetButton 渲染标题右侧的圆形重置按钮：
 // 24x24、静止透明，悬停时白 10% 圆底，图标为次要色。
 func renderEffortResetButton(p EffortSliderCardProps) {
-	st := ui.Style{
-		Width:   style.Px(effortResetButtonSize),
-		Height:  style.Px(effortResetButtonSize),
-		Radius:  RadiusPill,
-		Align:   style.Center,
-		Justify: style.Center,
-	}
+	st := style.Of(
+		style.Width(effortResetButtonSize),
+		style.Height(effortResetButtonSize),
+		style.Radius(RadiusPill),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+	)
 	if !p.Disabled {
-		st = st.With(motionPressScale(false)).With(ui.Style{
-			Hover:   &ui.Style{Background: effortOnDark.Alpha(0.10)},
-			Pressed: &ui.Style{Pose: style.Pose{Scale: 0.975}},
-		})
+		st = style.Of(st, motionPressScale(false),
+			style.Hover(style.Background(effortOnDark.Alpha(0.10))),
+			style.Pressed(style.Scale(0.975)))
 	}
 	btn := ui.ButtonBase().Key(p.KeyPrefix + "effort-reset-btn").
 		Label(locale.T("cmpEffortResetLabel")).
@@ -261,7 +265,7 @@ func renderEffortResetButton(p EffortSliderCardProps) {
 
 	btn.Children(func() {
 		ui.Icon(iconRotateCcw).
-			Style(ui.Style{Width: 13, Height: 13, TextColor: ColorTextSecondaryDark})
+			Style(style.Width(effortResetIconSize), style.Height(effortResetIconSize), style.TextColor(ColorTextSecondaryDark))
 	})
 }
 
@@ -278,7 +282,7 @@ type pairFavProps struct {
 func renderPairFavButton(p EffortSliderCardProps) {
 	fav := p.PairFav
 	if fav == nil || fav.OnToggle == nil {
-		ui.Icon(IconSwarm()).Style(ui.Style{Width: 12, Height: 12, TextColor: effortOnDark.Alpha(0.75)})
+		ui.Icon(IconSwarm()).Style(style.Width(effortCardMiniIconSize), style.Height(effortCardMiniIconSize), style.TextColor(effortOnDark.Alpha(0.75)))
 		return
 	}
 	icon := IconStar()
@@ -292,15 +296,15 @@ func renderPairFavButton(p EffortSliderCardProps) {
 		color = ColorAccentDark
 	}
 
-	st := ui.Style{
-		Width:   style.Px(effortPairFavSize),
-		Height:  style.Px(effortPairFavSize),
-		Radius:  RadiusPill,
-		Align:   style.Center,
-		Justify: style.Center,
-		Hover:   &ui.Style{Background: effortOnDark.Alpha(0.10)},
-		Pressed: &ui.Style{Pose: style.Pose{Scale: 0.975}},
-	}.With(motionPressScale(false))
+	st := style.Of(
+		style.Width(effortPairFavSize),
+		style.Height(effortPairFavSize),
+		style.Radius(RadiusPill),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.Hover(style.Background(effortOnDark.Alpha(0.10))),
+		style.Pressed(style.Scale(0.975)), motionPressScale(false),
+	)
 	btn := ui.ButtonBase().Key(p.KeyPrefix + "effort-pair-fav-btn").
 		Label(label).
 		Value(map[bool]string{true: locale.T("cmpModelPinned"), false: locale.T("cmpModelUnpinned")}[fav.Matched]).
@@ -309,7 +313,7 @@ func renderPairFavButton(p EffortSliderCardProps) {
 		Style(st)
 	btn.OnClick(fav.OnToggle)
 	btn.Children(func() {
-		ui.Icon(icon).Style(ui.Style{Width: 12, Height: 12, TextColor: color})
+		ui.Icon(icon).Style(style.Width(effortCardMiniIconSize), style.Height(effortCardMiniIconSize), style.TextColor(color))
 	})
 }
 
@@ -344,16 +348,16 @@ func renderEffortSubtitleRow(p EffortSliderCardProps) {
 		return
 	}
 
-	ui.Row().Key(p.KeyPrefix + "effort-subtitle-row").
-		Style(ui.Style{Align: style.Center, Justify: style.Center, Gap: Space1, MinWidth: style.Px(0)}).
+	ui.Row().Key(p.KeyPrefix+"effort-subtitle-row").
+		Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(Space1), style.MinWidth(0)).
 		Children(func() {
 			if hasPair {
 				renderPairFavButton(p)
 				ui.Text("+").
-					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: effortTextSoft, NoShrink: true})
+					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(effortTextSoft), style.NoShrink(true))
 				renderEffortBrandIcon(p.PairBrandID, p.PairProviderID)
 				ui.Text(p.SubtitlePair).
-					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: effortTextSoft, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(effortTextSoft), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 				if hasAcc {
 					p.SubtitleAccessory()
 				}
@@ -361,7 +365,7 @@ func renderEffortSubtitleRow(p EffortSliderCardProps) {
 			}
 			if hasNote {
 				ui.Text(sub).
-					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: effortTextSoft, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0)})
+					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(effortTextSoft), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0))
 			}
 			if hasAcc {
 				p.SubtitleAccessory()
@@ -398,24 +402,24 @@ func renderFastModeButton(p EffortSliderCardProps) {
 	if p.FastMode {
 		bg = effortBoltYellow.Alpha(0.18)
 	}
-	st := ui.Style{
-		Width:      style.Px(effortCardButtonSize),
-		Height:     style.Px(effortCardButtonSize),
-		Radius:     effortCardButtonSize / 2,
-		Align:      style.Center,
-		Justify:    style.Center,
-		Background: bg,
-	}
+	st := style.Of(
+		style.Width(effortCardButtonSize),
+		style.Height(effortCardButtonSize),
+		style.Radius(effortCardButtonSize/2),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.Background(bg),
+	)
 	if !p.FastMode && !p.Disabled {
-		st.Hover = &ui.Style{Background: effortOnDark.Alpha(0.10)}
+		st = style.Of(st, style.Hover(style.Background(effortOnDark.Alpha(0.10))))
 	}
 	if !p.Disabled {
-		st.Pose = style.Pose{Scale: 1}
-		st.Pressed = &ui.Style{Pose: style.Pose{Scale: 0.975}}
+		st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
+		st = style.Of(st, style.Pressed(style.Scale(0.975)))
 		// Colors 与 Pose 同步过渡：开/关切换时底色在系统黄与白色微光之间渐变，按下时弹性微缩。
-		st = st.With(motionTransition(ui.Transition{Animation: springSnappy, Colors: true, Pose: true}, nil, nil))
+		st = style.Of(st, motionTransition(ui.Transition{Animation: springSnappy, Colors: true, Pose: true}, style.Attr{}, style.Attr{}))
 	} else {
-		st = st.With(motionFeedback())
+		st = style.Of(st, motionFeedback())
 	}
 	btn := ui.ButtonBase().Key(p.KeyPrefix + "fast-mode-btn").
 		Label(locale.T("cmpFastMode")).
@@ -436,7 +440,7 @@ func renderFastModeButton(p EffortSliderCardProps) {
 			iconOn = 1
 			icon = iconFastBoltFilled
 		}
-		ui.Icon(icon).Style(ui.Style{Width: 14, Height: 14, TextColor: ColorTextSecondaryDark.Mix(effortBoltYellow, iconOn)})
+		ui.Icon(icon).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ColorTextSecondaryDark.Mix(effortBoltYellow, iconOn)))
 	})
 }
 
@@ -452,23 +456,22 @@ var swarmRosterColors = []style.Color{
 // 标记为主文字色；关闭时只是白 6%（悬停 10%）圆底，标记 60% 不透明。
 func renderProviderRainbowAvatar(p EffortSliderCardProps) {
 	interactive := p.OnToggleSwarm != nil && !p.Disabled
-	st := ui.Style{
-		Width:   style.Px(effortCardButtonSize),
-		Height:  style.Px(effortCardButtonSize),
-		Radius:  effortCardButtonSize / 2,
-		Align:   style.Center,
-		Justify: style.Center,
-	}
+	st := style.Of(
+		style.Width(effortCardButtonSize),
+		style.Height(effortCardButtonSize),
+		style.Radius(effortCardButtonSize/2),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+	)
 	if !p.SwarmOn {
-		st.Background = effortOnDark.Alpha(0.06)
+		st = style.Of(st, style.Background(effortOnDark.Alpha(0.06)))
 		if interactive {
-			st.Hover = &ui.Style{Background: effortOnDark.Alpha(0.10)}
+			st = style.Of(st, style.Hover(style.Background(effortOnDark.Alpha(0.10))))
 		}
 	}
 	if interactive {
-		st = st.With(motionPressScale(false)).With(ui.Style{
-			Pressed: &ui.Style{Pose: style.Pose{Scale: 0.975}},
-		})
+		st = style.Of(st, motionPressScale(false),
+			style.Pressed(style.Scale(0.975)))
 	}
 	btn := ui.ButtonBase().Key(p.KeyPrefix + "avatar-btn").
 		Label(locale.T("cmpSwarmToggle")).
@@ -501,13 +504,13 @@ func renderProviderRainbowAvatar(p EffortSliderCardProps) {
 	}
 
 	btn.Children(func() {
-		ui.Icon(IconSwarm()).Style(func() ui.Style {
+		ui.Icon(IconSwarm()).Style(style.Dynamic(func() style.Attr {
 			alpha := float32(0.6)
 			if p.SwarmOn || (interactive && hovered.Get()) {
 				alpha = 1
 			}
-			return ui.Style{Width: 16, Height: 16, TextColor: effortOnDark.Alpha(alpha)}
-		})
+			return style.Of(style.Width(IconMD), style.Height(IconMD), style.TextColor(effortOnDark.Alpha(alpha)))
+		}))
 	})
 }
 
@@ -784,16 +787,15 @@ func renderEffortSlider(p EffortSliderCardProps) {
 		return effortSliderSnapIndex(float32(value.Get()), float32(n-1), n)
 	})
 
-	slider := ui.SliderBase(value, 0, float64(n-1)).Key(p.KeyPrefix + "effort-slider").
-		Step(1).
+	slider := ui.SliderBase(value, 0, float64(n-1), ui.SliderOptions{Step: 1}).Key(p.KeyPrefix+"effort-slider").
 		Label(locale.T("cmpReasoningEffort")).
 		Value(func() string { return effortThumbLabel(p.Efforts[idxMemo.Get()]) }).
 		Disabled(p.Disabled).
-		Style(ui.Style{
-			Height:    style.Px(effortThumbD),
-			Padding:   style.Pad(0, inset, 0, inset),
-			AlignSelf: style.Stretch,
-		})
+		Style(
+			style.Height(effortThumbD),
+			style.Padding(0, inset, 0, inset),
+			style.AlignSelf(style.Stretch),
+		)
 
 	slider.OnPointer(func(ev ui.PointerEvent) {
 		if p.Disabled {
@@ -906,7 +908,7 @@ func drawEffortTrack(painter *ui.Painter, r ui.Rect, n, curIdx int, look effortT
 				if stopX <= curX+0.5 {
 					col = passed
 				}
-				layout := ui.ShapeText(label, ui.Style{FontSize: 11, FontWeight: 500}, 0)
+				layout := ui.ShapeText(label, style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500)), 0)
 				tw, th := layout.Width, layout.Height
 				painter.Text(layout, stopX-tw/2, midY-th/2, col)
 				continue
@@ -955,7 +957,7 @@ func drawEffortTrack(painter *ui.Painter, r ui.Rect, n, curIdx int, look effortT
 		if look.light {
 			textColor = ColorTextPrimaryLight
 		}
-		layout := ui.ShapeText(thumbText, ui.Style{FontSize: 12, FontWeight: 600}, 0)
+		layout := ui.ShapeText(thumbText, style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600)), 0)
 		tw, th := layout.Width, layout.Height
 		painter.Text(layout, knob.X+(knob.W-tw)/2, knob.Y+(knob.H-th)/2, textColor)
 	}
@@ -1001,7 +1003,7 @@ func effortTitleColors(p EffortSliderCardProps) (style.Color, style.Color) {
 
 // fitEffortGradientText 将多色渐变标题裁剪到 maxW 以内（超出时末尾加省略号），
 // 保持与 SingleLine().Ellipsis("…") 一致的截断行为。
-func fitEffortGradientText(s string, st ui.Style, maxW float32) string {
+func fitEffortGradientText(s string, st style.Attr, maxW float32) string {
 	if maxW <= 0 {
 		return s
 	}
@@ -1042,20 +1044,20 @@ func renderEffortTitleWithStyle(p EffortSliderCardProps, title string, fontSize 
 	if effortTrackEffect(effortIsMax(p), p.SupportsFast && p.FastMode, effortCardPaired(p)) == "plain" {
 		colors = []style.Color{ColorTextPrimaryDark}
 	}
-	textStyle := ui.Style{
-		FontSize:   fontSize,
-		FontWeight: style.Weight(fontWeight),
-		MaxLines:   1,
-		Ellipsis:   "…",
-		MinWidth:   style.Px(0),
-	}
+	textStyle := style.Of(
+		style.FontSize(fontSize),
+		style.FontWeight(style.Weight(fontWeight)),
+		style.MaxLines(1),
+		style.Ellipsis("…"),
+		style.MinWidth(0),
+	)
 
 	if len(colors) == 1 {
 		col := colors[0]
 		if col != ColorTextPrimaryDark {
 			col = col.Mix(effortOnDark, 0.20)
 		}
-		textStyle.TextColor = col
+		textStyle = style.Of(textStyle, style.TextColor(col))
 		ui.Text(title).Style(textStyle)
 		return
 	}
@@ -1063,9 +1065,9 @@ func renderEffortTitleWithStyle(p EffortSliderCardProps, title string, fontSize 
 	for i, col := range colors {
 		soft[i] = col.Mix(effortOnDark, 0.20)
 	}
-	textStyle.TextColor = style.Transparent
+	textStyle = style.Of(textStyle, style.TextColor(style.Transparent))
 	ui.Text(title).Style(textStyle).Draw(func(painter *ui.Painter, r ui.Rect) {
-		st := ui.Style{FontSize: fontSize, FontWeight: style.Weight(fontWeight)}
+		st := style.Of(style.FontSize(fontSize), style.FontWeight(style.Weight(fontWeight)))
 		display := fitEffortGradientText(title, st, r.W)
 		// MyGo 无原生渐变文本 API：按 rune 序号着色绘制渐变文本。
 		runes := []rune(display)
@@ -1098,20 +1100,19 @@ func effortTitleCaption(p EffortSliderCardProps) string {
 // renderEffortTitleRow 渲染模型名标题行：14px 品牌图标 + 模型名 + 次要色“›”组成的标题按钮
 // （点击进入模型列表），OnReset 非空时右侧紧跟 24x24 重置按钮。
 func renderEffortTitleRow(p EffortSliderCardProps) {
-	ui.Row().Key(p.KeyPrefix + "title-row").
-		Style(ui.Style{Align: style.Center, Justify: style.Center, Gap: Space1, MinWidth: style.Px(0)}).
+	ui.Row().Key(p.KeyPrefix+"title-row").
+		Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(Space1), style.MinWidth(0)).
 		Children(func() {
 			canOpen := p.OnOpenModelList != nil
-			titleStyle := ui.Style{
-				Padding:  style.Pad(Space0, Space2),
-				Radius:   RadiusSM,
-				MinWidth: style.Px(0),
-			}
+			titleStyle := style.Of(
+				style.Padding(Space0, Space2),
+				style.Radius(RadiusSM),
+				style.MinWidth(0),
+			)
 			if canOpen && !p.Disabled {
-				titleStyle = titleStyle.With(motionPressScale(false)).With(ui.Style{
-					Hover:   &ui.Style{Background: ColorHoverDark},
-					Pressed: &ui.Style{Pose: style.Pose{Scale: 0.975}},
-				})
+				titleStyle = style.Of(titleStyle, motionPressScale(false),
+					style.Hover(style.Background(ColorHoverDark)),
+					style.Pressed(style.Scale(0.975)))
 			}
 			titleBtn := ui.ButtonBase().Key(p.KeyPrefix + "title-btn").
 				Label(locale.T("cmpSelectOtherModel")).
@@ -1124,8 +1125,8 @@ func renderEffortTitleRow(p EffortSliderCardProps) {
 			}
 
 			titleBtn.Children(func() {
-				ui.Row().Key(p.KeyPrefix + "title-content").
-					Style(ui.Style{Align: style.Center, Gap: Space1, MinWidth: style.Px(0)}).
+				ui.Row().Key(p.KeyPrefix+"title-content").
+					Style(style.Align(style.Center), style.Gap(Space1), style.MinWidth(0)).
 					Children(func() {
 						if strings.TrimSpace(p.BrandID) != "" || strings.TrimSpace(p.ProviderID) != "" {
 							renderEffortBrandIconSize(p.BrandID, p.ProviderID, 14)
@@ -1133,7 +1134,7 @@ func renderEffortTitleRow(p EffortSliderCardProps) {
 						renderEffortTitle(p)
 						if canOpen {
 							ui.Icon(IconChevronRight()).
-								Style(ui.Style{Width: 12, Height: 12, TextColor: ColorTextSecondaryDark})
+								Style(style.Width(effortCardMiniIconSize), style.Height(effortCardMiniIconSize), style.TextColor(ColorTextSecondaryDark))
 						}
 					})
 			})
@@ -1152,21 +1153,20 @@ func renderEffortSliderCard(p EffortSliderCardProps) {
 		renderEffortRosterCard(p)
 		return
 	}
-	ui.Column().Key(p.KeyPrefix + "effort-slider-card").
-		Style(ui.Style{Gap: Space3, Padding: style.Pad(
-			Space3, Space4, Space4, Space4)}).
+	ui.Column().Key(p.KeyPrefix+"effort-slider-card").
+		Style(style.Gap(Space3), style.Padding(Space3, Space4, Space4, Space4)).
 		Children(func() {
-			ui.Row().Key(p.KeyPrefix + "card-head-row").
-				Style(ui.Style{Align: style.Center, Gap: Space4, AlignSelf: style.Stretch}).
+			ui.Row().Key(p.KeyPrefix+"card-head-row").
+				Style(style.Align(style.Center), style.Gap(Space4), style.AlignSelf(style.Stretch)).
 				Children(func() {
 					if p.SupportsFast {
 						renderFastModeButton(p)
 					} else {
-						ui.Box().Key(p.KeyPrefix + "fast-spacer").Style(ui.Style{Width: style.Px(effortCardButtonSize), Height: style.Px(effortCardButtonSize)})
+						ui.Box().Key(p.KeyPrefix+"fast-spacer").Style(style.Width(effortCardButtonSize), style.Height(effortCardButtonSize))
 					}
 
-					ui.Column().Key(p.KeyPrefix + "card-head-center").
-						Style(ui.Style{Align: style.Center, Grow: 1, MinWidth: style.Px(0), Gap: Space0}).
+					ui.Column().Key(p.KeyPrefix+"card-head-center").
+						Style(style.Align(style.Center), style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 						Children(func() {
 							renderEffortTitleRow(p)
 							renderEffortSubtitleRow(p)
@@ -1178,7 +1178,7 @@ func renderEffortSliderCard(p EffortSliderCardProps) {
 					case p.OnToggleSwarm != nil:
 						renderProviderRainbowAvatar(p)
 					default:
-						ui.Box().Key(p.KeyPrefix + "swarm-spacer").Style(ui.Style{Width: style.Px(effortCardButtonSize), Height: style.Px(effortCardButtonSize)})
+						ui.Box().Key(p.KeyPrefix+"swarm-spacer").Style(style.Width(effortCardButtonSize), style.Height(effortCardButtonSize))
 					}
 				})
 
@@ -1206,8 +1206,8 @@ func renderEffortSliderSection(p EffortSliderCardProps) {
 }
 
 func renderEffortRosterCard(p EffortSliderCardProps) {
-	ui.Column().Key(p.KeyPrefix + "effort-slider-card").
-		Style(ui.Style{Padding: style.Pad(Space3, Space4, Space4, Space4), Gap: Space3}).
+	ui.Column().Key(p.KeyPrefix+"effort-slider-card").
+		Style(style.Padding(Space3, Space4, Space4, Space4), style.Gap(Space3)).
 		Children(func() {
 			hasPersona := p.OnPersona != nil && len(p.Personas) > 0
 			if p.OnToggleSwarm != nil || p.PairFav != nil || p.SupportsFast || p.OnReset != nil || p.TrailingAccessory != nil || hasPersona {
@@ -1219,8 +1219,8 @@ func renderEffortRosterCard(p EffortSliderCardProps) {
 }
 
 func renderEffortRosterToolbar(p EffortSliderCardProps) {
-	ui.Row().Key(p.KeyPrefix + "card-toolbar").
-		Style(ui.Style{MinHeight: style.Px(ControlMD), Align: style.Center, Justify: style.SpaceBetween, AlignSelf: style.Stretch}).
+	ui.Row().Key(p.KeyPrefix+"card-toolbar").
+		Style(style.MinHeight(ControlMD), style.Align(style.Center), style.Justify(style.SpaceBetween), style.AlignSelf(style.Stretch)).
 		Children(func() {
 			switch {
 			case p.OnToggleSwarm != nil:
@@ -1231,8 +1231,8 @@ func renderEffortRosterToolbar(p EffortSliderCardProps) {
 				ui.Box().Key(p.KeyPrefix + "toolbar-spacer")
 			}
 
-			ui.Row().Key(p.KeyPrefix + "toolbar-actions").
-				Style(ui.Style{Align: style.Center, Gap: Space2}).
+			ui.Row().Key(p.KeyPrefix+"toolbar-actions").
+				Style(style.Align(style.Center), style.Gap(Space2)).
 				Children(func() {
 					if p.OnPersona != nil && len(p.Personas) > 0 {
 						renderToolbarPersonaButton(p)
@@ -1287,7 +1287,7 @@ func renderToolbarPersonaButton(p EffortSliderCardProps) {
 		Tooltip(effortLockedTip(p, locale.T("cmpPersonaTooltip", "title", displayTitle))).
 		Disabled(p.Disabled).
 		Checked(personaActive).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			bg := effortOnDark.Alpha(0.05)
 			borderColor := effortOnDark.Alpha(0.06)
 			hoverBg := effortOnDark.Alpha(0.10)
@@ -1299,24 +1299,23 @@ func renderToolbarPersonaButton(p EffortSliderCardProps) {
 			if openSig.Get() {
 				bg = hoverBg
 			}
-			st := ui.Style{
-				Width:       style.Px(effortToolbarBtnSize),
-				Height:      style.Px(effortToolbarBtnSize),
-				Radius:      RadiusMD,
-				Align:       style.Center,
-				Justify:     style.Center,
-				Background:  bg,
-				BorderWidth: 1,
-				BorderColor: borderColor,
-			}
+			st := style.Of(
+				style.Width(effortToolbarBtnSize),
+				style.Height(effortToolbarBtnSize),
+				style.Radius(RadiusMD),
+				style.Align(style.Center),
+				style.Justify(style.Center),
+				style.Background(bg),
+				style.BorderWidth(1),
+				style.BorderColor(borderColor),
+			)
 			if !p.Disabled {
-				st = st.With(motionPressScale(false)).With(ui.Style{
-					Hover:   &ui.Style{Background: hoverBg},
-					Pressed: &ui.Style{Pose: style.Pose{Scale: 0.975}},
-				})
+				st = style.Of(st, motionPressScale(false),
+					style.Hover(style.Background(hoverBg)),
+					style.Pressed(style.Scale(0.975)))
 			}
 			return st
-		})
+		}))
 
 	if !p.Disabled {
 		btn.OnClick(func() {
@@ -1328,22 +1327,22 @@ func renderToolbarPersonaButton(p EffortSliderCardProps) {
 		})
 	}
 	btn.Children(func() {
-		ui.Icon(IconUserRoundCheck()).Style(ui.Style{Width: style.Px(effortToolbarIconSize), Height: style.Px(effortToolbarIconSize), TextColor: iconColor})
+		ui.Icon(IconUserRoundCheck()).Style(style.Width(effortToolbarIconSize), style.Height(effortToolbarIconSize), style.TextColor(iconColor))
 	})
 
 	appFlyoutPopover(p.KeyPrefix+"persona-popover", btn, openSig, func() {
 		*personaOpen = false
 	}, appFlyoutProps{Width: 156, Background: &ColorSurfacePopoverDark}, func() {
-		optionsCol := ui.Column().Key(p.KeyPrefix + "persona-options").
-			Style(ui.Style{
-				Width:       156,
-				Padding:     style.Pad(Space1),
-				Gap:         Space0,
-				Radius:      RadiusMD,
-				Background:  ColorSurfacePopoverDark,
-				BorderWidth: 1,
-				BorderColor: ColorBorderDark,
-			}).
+		optionsCol := ui.Column().Key(p.KeyPrefix+"persona-options").
+			Style(
+				style.Width(156),
+				style.Padding(Space1),
+				style.Gap(Space0),
+				style.Radius(RadiusMD),
+				style.Background(ColorSurfacePopoverDark),
+				style.BorderWidth(1),
+				style.BorderColor(ColorBorderDark),
+			).
 			FocusGroup(ui.Vertical)
 		optionsCol = applyElevation(optionsCol, ElevPopover)
 		optionsCol.Children(func() {
@@ -1368,18 +1367,18 @@ func renderEffortPersonaOption(p EffortSliderCardProps, personaOpen *bool, openS
 	if checked {
 		bg = effortOnDark.Alpha(0.05)
 	}
-	btn := ui.ButtonBase().Key(p.KeyPrefix + "persona-opt-" + id).
+	btn := ui.ButtonBase().Key(p.KeyPrefix+"persona-opt-"+id).
 		Label(title).
 		Checked(checked).
-		Style(ui.Style{
-			Height:     style.Px(RowHeightCompact),
-			Padding:    style.Pad(0, Space2),
-			Radius:     RadiusXS,
-			Width:      style.Fill,
-			Justify:    style.Start,
-			Background: bg,
-			Hover:      &ui.Style{Background: ColorHoverDark},
-		})
+		Style(
+			style.Height(RowHeightCompact),
+			style.Padding(0, Space2),
+			style.Radius(RadiusXS),
+			style.Width(style.Fill),
+			style.Justify(style.Start),
+			style.Background(bg),
+			style.Hover(style.Background(ColorHoverDark)),
+		)
 
 	btn.OnClick(func() {
 		*personaOpen = false
@@ -1392,14 +1391,14 @@ func renderEffortPersonaOption(p EffortSliderCardProps, personaOpen *bool, openS
 		}
 	})
 	btn.Children(func() {
-		ui.Row().Key(p.KeyPrefix + "persona-opt-row-" + id).
-			Style(ui.Style{Align: style.Center, Gap: Space2, Grow: 1}).
+		ui.Row().Key(p.KeyPrefix+"persona-opt-row-"+id).
+			Style(style.Align(style.Center), style.Gap(Space2), style.Grow(1)).
 			Children(func() {
 				ui.Text(title).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ColorTextPrimaryDark, Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ColorTextPrimaryDark), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
 
 				if checked {
-					ui.Icon(IconCheck()).Style(ui.Style{Width: 12, Height: 12, TextColor: effortAccentBright})
+					ui.Icon(IconCheck()).Style(style.Width(effortCardMiniIconSize), style.Height(effortCardMiniIconSize), style.TextColor(effortAccentBright))
 				}
 			})
 	})
@@ -1416,21 +1415,20 @@ func renderEffortSwarmCapsule(p EffortSliderCardProps) {
 		hoverBg = effortOnDark.Alpha(0.11)
 		borderColor = effortOnDark.Alpha(0.10)
 	}
-	st := ui.Style{
-		Height:      style.Px(effortToolbarBtnSize),
-		Radius:      RadiusXL,
-		Padding:     style.Pad(0, Space3, 0, Space1),
-		Align:       style.Center,
-		Justify:     style.Center,
-		Background:  bg,
-		BorderWidth: 1,
-		BorderColor: borderColor,
-	}
+	st := style.Of(
+		style.Height(effortToolbarBtnSize),
+		style.Radius(RadiusXL),
+		style.Padding(0, Space3, 0, Space1),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.Background(bg),
+		style.BorderWidth(1),
+		style.BorderColor(borderColor),
+	)
 	if interactive {
-		st = st.With(motionPressScale(false)).With(ui.Style{
-			Hover:   &ui.Style{Background: hoverBg},
-			Pressed: &ui.Style{Pose: style.Pose{Scale: 0.975}},
-		})
+		st = style.Of(st, motionPressScale(false),
+			style.Hover(style.Background(hoverBg)),
+			style.Pressed(style.Scale(0.975)))
 	}
 	btn := ui.ButtonBase().Key(p.KeyPrefix + "avatar-btn").
 		Label(locale.T("cmpSwarmToggle")).
@@ -1445,16 +1443,16 @@ func renderEffortSwarmCapsule(p EffortSliderCardProps) {
 	}
 
 	btn.Children(func() {
-		ui.Row().Key(p.KeyPrefix + "swarm-capsule-row").
-			Style(ui.Style{Align: style.Center, Gap: Space2}).
+		ui.Row().Key(p.KeyPrefix+"swarm-capsule-row").
+			Style(style.Align(style.Center), style.Gap(Space2)).
 			Children(func() {
-				badgeStyle := ui.Style{
-					Width:   style.Px(effortSwarmBadgeSize),
-					Height:  style.Px(effortSwarmBadgeSize),
-					Radius:  effortSwarmBadgeSize / 2,
-					Align:   style.Center,
-					Justify: style.Center,
-				}
+				badgeStyle := style.Of(
+					style.Width(effortSwarmBadgeSize),
+					style.Height(effortSwarmBadgeSize),
+					style.Radius(effortSwarmBadgeSize/2),
+					style.Align(style.Center),
+					style.Justify(style.Center),
+				)
 				if p.SwarmOn {
 					badge := ui.Box().Key(p.KeyPrefix + "swarm-badge").Style(badgeStyle)
 					badge.Draw(func(painter *ui.Painter, r ui.Rect) {
@@ -1473,18 +1471,18 @@ func renderEffortSwarmCapsule(p EffortSliderCardProps) {
 						painter.Fill(inner, modelPickerPanelBg, inner.W/2)
 					})
 					badge.Children(func() {
-						ui.Icon(IconSwarm()).Style(ui.Style{Width: style.Px(effortSwarmIconSize), Height: style.Px(effortSwarmIconSize), TextColor: effortOnDark})
+						ui.Icon(IconSwarm()).Style(style.Width(effortSwarmIconSize), style.Height(effortSwarmIconSize), style.TextColor(effortOnDark))
 					})
 					ui.Text(locale.T("cmpSwarm")).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ColorTextPrimaryDark})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ColorTextPrimaryDark))
 				} else {
-					badgeStyle.Background = effortOnDark.Alpha(0.08)
+					badgeStyle = style.Of(badgeStyle, style.Background(effortOnDark.Alpha(0.08)))
 					badge := ui.Box().Key(p.KeyPrefix + "swarm-badge").Style(badgeStyle)
 					badge.Children(func() {
-						ui.Icon(IconSwarm()).Style(ui.Style{Width: style.Px(effortSwarmIconSize), Height: style.Px(effortSwarmIconSize), TextColor: effortOnDark.Alpha(0.55)})
+						ui.Icon(IconSwarm()).Style(style.Width(effortSwarmIconSize), style.Height(effortSwarmIconSize), style.TextColor(effortOnDark.Alpha(0.55)))
 					})
 					ui.Text(locale.T("cmpSwarm")).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ColorTextSecondaryDark})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ColorTextSecondaryDark))
 				}
 			})
 	})
@@ -1513,21 +1511,20 @@ func renderToolbarPairFavButton(p EffortSliderCardProps) {
 		borderColor = effortBoltYellow.Alpha(0.28)
 	}
 
-	st := ui.Style{
-		Width:       style.Px(effortToolbarBtnSize),
-		Height:      style.Px(effortToolbarBtnSize),
-		Radius:      RadiusMD,
-		Align:       style.Center,
-		Justify:     style.Center,
-		Background:  bg,
-		BorderWidth: 1,
-		BorderColor: borderColor,
-	}
+	st := style.Of(
+		style.Width(effortToolbarBtnSize),
+		style.Height(effortToolbarBtnSize),
+		style.Radius(RadiusMD),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.Background(bg),
+		style.BorderWidth(1),
+		style.BorderColor(borderColor),
+	)
 	if canToggle {
-		st = st.With(motionPressScale(false)).With(ui.Style{
-			Hover:   &ui.Style{Background: hoverBg},
-			Pressed: &ui.Style{Pose: style.Pose{Scale: 0.975}},
-		})
+		st = style.Of(st, motionPressScale(false),
+			style.Hover(style.Background(hoverBg)),
+			style.Pressed(style.Scale(0.975)))
 	}
 	btn := ui.ButtonBase().Key(p.KeyPrefix + "effort-pair-fav-btn").
 		Label(label).
@@ -1541,7 +1538,7 @@ func renderToolbarPairFavButton(p EffortSliderCardProps) {
 		btn.OnClick(fav.OnToggle)
 	}
 	btn.Children(func() {
-		ui.Icon(icon).Style(ui.Style{Width: style.Px(effortToolbarIconSize), Height: style.Px(effortToolbarIconSize), TextColor: iconColor})
+		ui.Icon(icon).Style(style.Width(effortToolbarIconSize), style.Height(effortToolbarIconSize), style.TextColor(iconColor))
 	})
 }
 
@@ -1556,25 +1553,25 @@ func renderToolbarFastModeButton(p EffortSliderCardProps) {
 		bg = effortBoltYellow.Alpha(0.18)
 		borderColor = effortBoltYellow.Alpha(0.32)
 	}
-	st := ui.Style{
-		Width:       style.Px(effortToolbarBtnSize),
-		Height:      style.Px(effortToolbarBtnSize),
-		Radius:      RadiusMD,
-		Align:       style.Center,
-		Justify:     style.Center,
-		Background:  bg,
-		BorderWidth: 1,
-		BorderColor: borderColor,
-	}
+	st := style.Of(
+		style.Width(effortToolbarBtnSize),
+		style.Height(effortToolbarBtnSize),
+		style.Radius(RadiusMD),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.Background(bg),
+		style.BorderWidth(1),
+		style.BorderColor(borderColor),
+	)
 	if !p.FastMode && !p.Disabled {
-		st.Hover = &ui.Style{Background: effortOnDark.Alpha(0.10)}
+		st = style.Of(st, style.Hover(style.Background(effortOnDark.Alpha(0.10))))
 	}
 	if !p.Disabled {
-		st.Pose = style.Pose{Scale: 1}
-		st.Pressed = &ui.Style{Pose: style.Pose{Scale: 0.975}}
-		st = st.With(motionTransition(ui.Transition{Animation: springSnappy, Colors: true, Pose: true}, nil, nil))
+		st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
+		st = style.Of(st, style.Pressed(style.Scale(0.975)))
+		st = style.Of(st, motionTransition(ui.Transition{Animation: springSnappy, Colors: true, Pose: true}, style.Attr{}, style.Attr{}))
 	} else {
-		st = st.With(motionFeedback())
+		st = style.Of(st, motionFeedback())
 	}
 	btn := ui.ButtonBase().Key(p.KeyPrefix + "fast-mode-btn").
 		Label(locale.T("cmpFastMode")).
@@ -1594,26 +1591,25 @@ func renderToolbarFastModeButton(p EffortSliderCardProps) {
 			iconOn = 1
 			icon = iconFastBoltFilled
 		}
-		ui.Icon(icon).Style(ui.Style{Width: style.Px(effortToolbarIconSize), Height: style.Px(effortToolbarIconSize), TextColor: ColorTextSecondaryDark.Mix(effortBoltYellow, iconOn)})
+		ui.Icon(icon).Style(style.Width(effortToolbarIconSize), style.Height(effortToolbarIconSize), style.TextColor(ColorTextSecondaryDark.Mix(effortBoltYellow, iconOn)))
 	})
 }
 
 func renderToolbarResetButton(p EffortSliderCardProps) {
-	st := ui.Style{
-		Width:       style.Px(effortToolbarBtnSize),
-		Height:      style.Px(effortToolbarBtnSize),
-		Radius:      RadiusMD,
-		Align:       style.Center,
-		Justify:     style.Center,
-		Background:  effortOnDark.Alpha(0.05),
-		BorderWidth: 1,
-		BorderColor: effortOnDark.Alpha(0.06),
-	}
+	st := style.Of(
+		style.Width(effortToolbarBtnSize),
+		style.Height(effortToolbarBtnSize),
+		style.Radius(RadiusMD),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.Background(effortOnDark.Alpha(0.05)),
+		style.BorderWidth(1),
+		style.BorderColor(effortOnDark.Alpha(0.06)),
+	)
 	if !p.Disabled {
-		st = st.With(motionPressScale(false)).With(ui.Style{
-			Hover:   &ui.Style{Background: effortOnDark.Alpha(0.10)},
-			Pressed: &ui.Style{Pose: style.Pose{Scale: 0.975}},
-		})
+		st = style.Of(st, motionPressScale(false),
+			style.Hover(style.Background(effortOnDark.Alpha(0.10))),
+			style.Pressed(style.Scale(0.975)))
 	}
 	btn := ui.ButtonBase().Key(p.KeyPrefix + "effort-reset-btn").
 		Label(locale.T("cmpEffortResetLabel")).
@@ -1626,18 +1622,18 @@ func renderToolbarResetButton(p EffortSliderCardProps) {
 	}
 	btn.Children(func() {
 		ui.Icon(iconRotateCcw).
-			Style(ui.Style{Width: style.Px(effortToolbarIconSize), Height: style.Px(effortToolbarIconSize), TextColor: effortTextSoft})
+			Style(style.Width(effortToolbarIconSize), style.Height(effortToolbarIconSize), style.TextColor(effortTextSoft))
 	})
 }
 
 func renderEffortRosterSlots(p EffortSliderCardProps) {
-	ui.Column().Key(p.KeyPrefix + "roster-card").
-		Style(ui.Style{Radius: RadiusLG, Background: effortOnDark.Alpha(0.035), BorderWidth: 1, BorderColor: effortOnDark.Alpha(0.08), Overflow: style.Clip, AlignSelf: style.Stretch}).
+	ui.Column().Key(p.KeyPrefix+"roster-card").
+		Style(style.Radius(RadiusLG), style.Background(effortOnDark.Alpha(0.035)), style.BorderWidth(1), style.BorderColor(effortOnDark.Alpha(0.08)), style.Overflow(style.Clip), style.AlignSelf(style.Stretch)).
 		Children(func() {
 			for i, slot := range p.Roster {
 				if i > 0 {
-					ui.Box().Key(p.KeyPrefix + "roster-div-" + strconv.Itoa(i)).
-						Style(ui.Style{Height: style.Px(Hairline), Background: effortOnDark.Alpha(0.065), Width: style.Fill})
+					ui.Box().Key(p.KeyPrefix+"roster-div-"+strconv.Itoa(i)).
+						Style(style.Height(Hairline), style.Background(effortOnDark.Alpha(0.065)), style.Width(style.Fill))
 				}
 				renderEffortRosterSlot(p, i, slot)
 			}
@@ -1650,15 +1646,15 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 		rowKey = strconv.Itoa(index)
 	}
 
-	rowStyle := ui.Style{
-		MinHeight: style.Px(effortRosterRowMinH),
-		Padding:   style.Pad(Space2, Space2, Space2, Space3),
-		Align:     style.Center,
-		Gap:       Space2,
-		AlignSelf: style.Stretch,
-	}
+	rowStyle := style.Of(
+		style.MinHeight(effortRosterRowMinH),
+		style.Padding(Space2, Space2, Space2, Space3),
+		style.Align(style.Center),
+		style.Gap(Space2),
+		style.AlignSelf(style.Stretch),
+	)
 	if slot.Active {
-		rowStyle.Background = ColorAccentDark.Alpha(0.11)
+		rowStyle = style.Of(rowStyle, style.Background(ColorAccentDark.Alpha(0.11)))
 	}
 	row := ui.Row().Key(p.KeyPrefix + "roster-row-" + rowKey).Style(rowStyle)
 	if slot.Active {
@@ -1702,18 +1698,17 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 			}
 		}
 		canClickMain := onMainClick != nil
-		mainStyle := ui.Style{
-			Padding:  style.Pad(Space0, Space1),
-			Radius:   RadiusSM,
-			Grow:     1,
-			MinWidth: style.Px(0),
-			Justify:  style.Start,
-		}
+		mainStyle := style.Of(
+			style.Padding(Space0, Space1),
+			style.Radius(RadiusSM),
+			style.Grow(1),
+			style.MinWidth(0),
+			style.Justify(style.Start),
+		)
 		if canClickMain {
-			mainStyle = mainStyle.With(motionPressScale(false)).With(ui.Style{
-				Hover:   &ui.Style{Background: effortOnDark.Alpha(0.05)},
-				Pressed: &ui.Style{Pose: style.Pose{Scale: 0.975}},
-			})
+			mainStyle = style.Of(mainStyle, motionPressScale(false),
+				style.Hover(style.Background(effortOnDark.Alpha(0.05))),
+				style.Pressed(style.Scale(0.975)))
 		}
 		mainBtn := ui.ButtonBase().Key(p.KeyPrefix + "roster-main-" + rowKey).
 			Label(mainLabel).
@@ -1726,8 +1721,8 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 		}
 
 		mainBtn.Children(func() {
-			ui.Row().Key(p.KeyPrefix + "roster-main-row-" + rowKey).
-				Style(ui.Style{Align: style.Center, Gap: Space2, MinWidth: style.Px(0)}).
+			ui.Row().Key(p.KeyPrefix+"roster-main-row-"+rowKey).
+				Style(style.Align(style.Center), style.Gap(Space2), style.MinWidth(0)).
 				Children(func() {
 					if strings.TrimSpace(slot.Role) != "" {
 						badgeBg := effortOnDark.Alpha(0.06)
@@ -1738,19 +1733,19 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 							badgeFg = effortAccentBright
 							badgeWeight = 600
 						}
-						ui.Box().Key(p.KeyPrefix + "roster-role-" + rowKey).
-							Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: badgeBg, NoShrink: true}).
+						ui.Box().Key(p.KeyPrefix+"roster-role-"+rowKey).
+							Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(badgeBg), style.NoShrink(true)).
 							Children(func() {
 								ui.Text(slot.Role).
-									Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(badgeWeight), MaxLines: 1, TextColor: badgeFg})
+									Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(badgeWeight)), style.MaxLines(1), style.TextColor(badgeFg))
 							})
 					}
 
 					hasBrand := strings.TrimSpace(slot.BrandID) != "" || strings.TrimSpace(slot.ProviderID) != ""
 					if strings.TrimSpace(slot.Placeholder) == "" && hasBrand {
-						iconStyle := ui.Style{NoShrink: true}
+						iconStyle := style.NoShrink(true)
 						if !slot.Active {
-							iconStyle.Opacity = style.Frac(0.80)
+							iconStyle = style.Of(iconStyle, style.Opacity(0.80))
 						}
 						ui.Box().Key(p.KeyPrefix + "roster-icon-" + rowKey).Style(iconStyle).Children(func() {
 							renderEffortBrandIconSize(slot.BrandID, slot.ProviderID, 14)
@@ -1760,7 +1755,7 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 					switch {
 					case strings.TrimSpace(slot.Placeholder) != "":
 						ui.Text(slot.Placeholder).
-							Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 500, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0), TextColor: ColorTextSecondaryDark})
+							Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0), style.TextColor(ColorTextSecondaryDark))
 
 					case slot.Active:
 						renderEffortTitleWithStyle(p, slot.ModelTitle, uiFont(TypeProse), 600)
@@ -1770,7 +1765,7 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 							title = locale.T("cmpEffortStandard")
 						}
 						ui.Text(title).
-							Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 500, MaxLines: 1, Ellipsis: "…", MinWidth: style.Px(0), TextColor: ColorTextPrimaryDark.Alpha(0.76)})
+							Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.MaxLines(1), style.Ellipsis("…"), style.MinWidth(0), style.TextColor(ColorTextPrimaryDark.Alpha(0.76)))
 					}
 				})
 		})
@@ -1798,18 +1793,17 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 					trailTip = locale.T("cmpSelectModel")
 				}
 			}
-			trailStyle := ui.Style{
-				Padding:  style.Pad(Space0, Space1),
-				Radius:   RadiusSM,
-				NoShrink: true,
-				Align:    style.Center,
-				Justify:  style.Center,
-			}
+			trailStyle := style.Of(
+				style.Padding(Space0, Space1),
+				style.Radius(RadiusSM),
+				style.NoShrink(true),
+				style.Align(style.Center),
+				style.Justify(style.Center),
+			)
 			if canOpen {
-				trailStyle = trailStyle.With(motionPressScale(false)).With(ui.Style{
-					Hover:   &ui.Style{Background: effortOnDark.Alpha(0.06)},
-					Pressed: &ui.Style{Pose: style.Pose{Scale: 0.975}},
-				})
+				trailStyle = style.Of(trailStyle, motionPressScale(false),
+					style.Hover(style.Background(effortOnDark.Alpha(0.06))),
+					style.Pressed(style.Scale(0.975)))
 			}
 			trailBtn := ui.ButtonBase().Key(p.KeyPrefix + "roster-trail-" + rowKey).
 				Label(trailLabel).
@@ -1821,8 +1815,8 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 				trailBtn.OnClick(slot.OnOpenList)
 			}
 			trailBtn.Children(func() {
-				ui.Row().Key(p.KeyPrefix + "roster-trail-row-" + rowKey).
-					Style(ui.Style{Align: style.Center, Gap: Space1}).
+				ui.Row().Key(p.KeyPrefix+"roster-trail-row-"+rowKey).
+					Style(style.Align(style.Center), style.Gap(Space1)).
 					Children(func() {
 						if strings.TrimSpace(slot.EffortLabel) != "" {
 							effColor := ColorTextSecondaryDark
@@ -1832,11 +1826,11 @@ func renderEffortRosterSlot(p EffortSliderCardProps, index int, slot EffortRoste
 								effWeight = 600
 							}
 							ui.Text(slot.EffortLabel).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: style.Weight(effWeight), MaxLines: 1, TextColor: effColor})
+								Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(style.Weight(effWeight)), style.MaxLines(1), style.TextColor(effColor))
 						}
 						if slot.OnOpenList != nil {
 							ui.Icon(IconChevronRight()).
-								Style(ui.Style{Width: 12, Height: 12, TextColor: ColorTextSecondaryDark})
+								Style(style.Width(effortCardMiniIconSize), style.Height(effortCardMiniIconSize), style.TextColor(ColorTextSecondaryDark))
 						}
 					})
 			})

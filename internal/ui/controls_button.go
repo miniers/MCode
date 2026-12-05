@@ -168,9 +168,9 @@ func IconButton(p IconButtonProps) ui.Element {
 }
 
 // buttonMotionStyle 让按钮的底色与按下缩放一起过渡；减少动效时用 motionStyle 清零。
-var buttonMotionStyle = ui.Style{Transition: &ui.Transition{
+var buttonMotionStyle = ui.Animate(&ui.Transition{
 	Animation: ui.Animation{Duration: DurFast, Ease: EaseSnap}, Colors: true, Pose: true,
-}}
+})
 
 const buttonPressScale = 0.975
 
@@ -203,7 +203,7 @@ func renderButton(p ButtonOpts, iconOnly bool, active func() bool) ui.Element {
 	// mygo 没有不占布局的扩展命中区，所以命中区只能等于 Size。
 	build := func() ui.Element {
 		winActive := ui.Current().WindowActive()
-		b := ui.ButtonBase().Label(label).Disabled(disabled).Style(func() ui.Style {
+		b := ui.ButtonBase().Label(label).Disabled(disabled).Style(style.Dynamic(func() style.Attr {
 			off := disabled()
 			colors := buttonColors{
 				accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed(),
@@ -211,32 +211,34 @@ func renderButton(p ButtonOpts, iconOnly bool, active func() bool) ui.Element {
 				overlayHover: ThemeOverlayHover(), overlayPressed: ThemeOverlayPressed(), danger: ThemeDanger(),
 			}
 			on, win := isOn(active), winActive.Get()
-			st := ui.Style{
-				Height: style.Px(size), Radius: radius, Gap: Space2, TextColor: fg(),
-				Background: buttonBackground(p.Variant, on, win, 0, 0, colors),
-			}
+			st := style.Of(
+				style.Height(size), style.Radius(radius), style.Gap(Space2), style.TextColor(fg()),
+				style.Background(buttonBackground(p.Variant, on, win, 0, 0, colors)),
+			)
 			if iconOnly {
-				st.Width = style.Px(size)
+				st = style.Of(st, style.Width(size))
 			} else {
-				st.Padding = style.Pad(0, pad)
+				st = style.Of(st, style.Padding(0, pad))
 			}
 			if p.Variant == ButtonSecondary {
-				st.BorderWidth, st.BorderColor = 1, ThemeBorder()
+				st = style.Of(st, style.BorderWidth(1), style.BorderColor(ThemeBorder()))
 			}
 			still := reduceMotion()
 			if !still {
-				st = st.With(motionStyle(buttonMotionStyle))
-				st.Pose = style.Pose{Scale: 1}
+				st = style.Of(st, motionStyle(buttonMotionStyle))
+				st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
 			}
 			if !off {
-				st.Hover = &ui.Style{Background: buttonBackground(p.Variant, on, win, 1, 0, colors)}
-				st.Pressed = &ui.Style{Background: buttonBackground(p.Variant, on, win, 1, 1, colors)}
+				pressedBg := style.Background(buttonBackground(p.Variant, on, win, 1, 1, colors))
+				st = style.Of(st, style.Hover(style.Background(buttonBackground(p.Variant, on, win, 1, 0, colors))))
 				if !still {
-					st.Pressed.Pose = style.Pose{Scale: buttonPressScale}
+					st = style.Of(st, style.Pressed(pressedBg, style.Scale(buttonPressScale)))
+				} else {
+					st = style.Of(st, style.Pressed(pressedBg))
 				}
 			}
 			return st
-		})
+		}))
 		switch {
 		case wrapTooltip:
 			b.Description(func() string {
@@ -257,7 +259,7 @@ func renderButton(p ButtonOpts, iconOnly bool, active func() bool) ui.Element {
 		b.Children(func() {
 			icon := func() {
 				if p.Icon != nil {
-					ui.Icon(p.Icon).Style(ui.Style{Width: style.Px(iconSize), Height: style.Px(iconSize)})
+					ui.Icon(p.Icon).Style(style.Width(iconSize), style.Height(iconSize))
 				}
 			}
 			if p.Loading != nil {
@@ -268,7 +270,7 @@ func renderButton(p ButtonOpts, iconOnly bool, active func() bool) ui.Element {
 				icon()
 			}
 			if p.Text != "" {
-				ui.Text(p.Text).Style(ui.Style{FontSize: font})
+				ui.Text(p.Text).Style(style.FontSize(font))
 			}
 		})
 		return b
@@ -280,9 +282,9 @@ func renderButton(p ButtonOpts, iconOnly bool, active func() bool) ui.Element {
 		}
 		return b
 	}
-	wrapStyle := ui.Style{NoShrink: true}
+	wrapStyle := style.NoShrink(true)
 	if iconOnly {
-		wrapStyle.Width = style.Px(size)
+		wrapStyle = style.Of(wrapStyle, style.Width(size))
 	}
 	wrap := ui.Box().Style(wrapStyle).Tooltip(p.Tooltip)
 	if p.Key != nil {

@@ -20,6 +20,7 @@ func (h *hangingRevertPreviewClient) PreviewRevert(ctx context.Context, threadID
 
 // TestUIReview28RevertDialogConcurrentCloseAndRender 验证撤销弹窗后台关闭与渲染并发执行时无数据竞争。
 func TestUIReview28RevertDialogConcurrentCloseAndRender(t *testing.T) {
+	t.Cleanup(resetThemeGlobals)
 	t.Cleanup(func() { modalDragReset(modalDragRevert) })
 
 	fake := NewFakeClient()
@@ -68,6 +69,7 @@ func TestUIReview28RevertDialogConcurrentCloseAndRender(t *testing.T) {
 
 // TestUIReview28RevertPreviewTimeout 验证预览请求超时后弹窗离开加载态并显示错误。
 func TestUIReview28RevertPreviewTimeout(t *testing.T) {
+	t.Cleanup(resetThemeGlobals)
 	t.Cleanup(func() { modalDragReset(modalDragRevert) })
 
 	oldTimeout := revertPreviewTimeout
@@ -119,6 +121,7 @@ func TestUIReview28RevertPreviewTimeout(t *testing.T) {
 
 // TestUIReview28LongPathTruncationAndButtonBounds 验证窄容器下超长路径截断且右侧状态与按钮仍在容器内。
 func TestUIReview28LongPathTruncationAndButtonBounds(t *testing.T) {
+	t.Cleanup(resetThemeGlobals)
 	t.Cleanup(func() { modalDragReset(modalDragRevert) })
 
 	// 400 宽窗口减去 40 留白，撤销弹窗卡片实际宽度为 360（居于 [20, 380]）。
@@ -186,6 +189,7 @@ func TestUIReview28LongPathTruncationAndButtonBounds(t *testing.T) {
 
 // TestUIReview28_RevertDialogClosesByUser 验证撤销弹窗打开后可通过 Esc 与点击“取消”按钮关闭。
 func TestUIReview28_RevertDialogClosesByUser(t *testing.T) {
+	t.Cleanup(resetThemeGlobals)
 	t.Cleanup(func() { modalDragReset(modalDragRevert) })
 
 	s := newChatState(NewFakeClient())

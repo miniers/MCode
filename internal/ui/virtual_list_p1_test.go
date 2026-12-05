@@ -46,7 +46,7 @@ func TestVirtualListP1ConflictAndConsole(t *testing.T) {
 		result := &gitDiffResult{conflict: cs}
 
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0), MinHeight: style.Px(0)}).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 				renderGitConflict(s, ps, st, f, key, result, false, 640, nil)
 			})
 		}, 640, 320)

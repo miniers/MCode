@@ -55,7 +55,7 @@ func TestUnifiedChangeReviewSplitToggleExpandCollapseAndRead(t *testing.T) {
 	files := testUnifiedReviewFiles()
 	st := newChangeReviewState()
 	tt := ui.NewTester(func() {
-		ui.ScrollView().Key("test-review-scroll").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.ScrollView().Key("test-review-scroll").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderChangeReviewDiff("test-review", st, changeReviewDiffOpts{
 				Files:              files,
 				MaxExpandedDefault: 3,
@@ -231,7 +231,7 @@ func TestUnifiedChangeReviewSwarmAndKanbanIntegration(t *testing.T) {
 						next.Bees[0].AcceptanceStartedAt = c.Now().Truncate(time.Second)
 						stSig.Set(next)
 					}
-					ui.ScrollView().Key("swarm-test-scroll").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+					ui.ScrollView().Key("swarm-test-scroll").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 						ui.Dynamic(func() {
 							builds++
 							renderSwarmMergeReview(s, stSig.Get())

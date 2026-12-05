@@ -99,19 +99,19 @@ func staggerDelayFor(i int, step time.Duration) time.Duration {
 }
 
 // motionUnfoldStyle 是折叠区块展开/收起的样式：占位在 0 与内容高度之间过渡并淡入淡出。
-var motionUnfoldStyle = ui.Style{
-	Transition: &ui.Transition{Animation: ui.Animation{Duration: motionUnfold, Ease: motionEaseStandard}, Opacity: true},
-	Enter:      motionCollapsed,
-	Exit:       motionCollapsed,
-}
+var motionUnfoldStyle = s.Of(
+	ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: motionUnfold, Ease: motionEaseStandard}, Opacity: true}),
+	s.Enter(motionCollapsed),
+	s.Exit(motionCollapsed),
+)
 
 // motionUnfoldBody 渲染可折叠内容：open 为真时按内容高度展开并淡入，为假时收起到 0 高并卸载内容
 // （省掉布局与测量，也让已经收起的文字搜不到）。open 是 bool 信号、Memo 或函数。
 func motionUnfoldBody[V ui.BoolValue](key string, open V, fn func()) {
 	ui.Show(open, func() {
-		st := ui.Style{Width: s.Fill, NoShrink: true}
+		st := s.Of(s.Width(s.Fill), s.NoShrink(true))
 		if !reduceMotionPeek() {
-			st = st.With(motionUnfoldStyle)
+			st = s.Of(st, motionUnfoldStyle)
 		}
 		ui.Column().Key(key).Style(st).Children(fn)
 	})

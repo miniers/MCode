@@ -768,7 +768,6 @@ func newChatState(client Client) *chatState {
 		stewardTaskSeen:        make(map[string]time.Time),
 	}
 	s.windowActive.Store(true)
-	s.initChatSignals()
 	s.inspector.Persist = func(tid string, st *inspectorSessionState) { inspectorPersistSession(s, tid, st) }
 	previewCodeRenderer := func(label string, hideWhileOpen bool, onPreview func(string)) func(b *markdown.CodeBlockView) {
 		return func(b *markdown.CodeBlockView) {
@@ -779,8 +778,8 @@ func newChatState(client Client) *chatState {
 				markdown.DefaultCodeBlock(b)
 				return
 			}
-			ui.Column().Style(ui.Style{AlignSelf: style.Stretch}).Children(func() {
-				ui.Row().Style(ui.Style{Align: style.Center, Justify: style.End, Padding: style.Pad(0, 0, Space1, 0)}).Children(func() {
+			ui.Column().Style(style.AlignSelf(style.Stretch)).Children(func() {
+				ui.Row().Style(style.Align(style.Center), style.Justify(style.End), style.Padding(0, 0, Space1, 0)).Children(func() {
 					Button(ButtonOpts{
 						Text:    locale.T("cmpPreview"),
 						Label:   label,

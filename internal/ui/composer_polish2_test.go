@@ -81,7 +81,7 @@ func TestQueueCollapsedSummary(t *testing.T) {
 func TestComposerDropOverlayPillFollowsDragState(t *testing.T) {
 	s := &chatState{}
 	tt := ui.NewTester(func() {
-		ui.Column().Key("composer-drop-overlay-test-root").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Key("composer-drop-overlay-test-root").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderComposerDropOverlay(s)
 		})
 	}, 600, 300)

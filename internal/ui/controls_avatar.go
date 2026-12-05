@@ -18,12 +18,12 @@ type AvatarProps struct {
 }
 
 func Avatar(p AvatarProps) ui.Element {
-	st := ui.Style{Width: s.Px(p.Size), Height: s.Px(p.Size), Radius: p.Size / 2, Justify: s.Center, Align: s.Center}
+	st := s.Of(s.Width(p.Size), s.Height(p.Size), s.Radius(p.Size/2), s.Justify(s.Center), s.Align(s.Center))
 	gradient := p.Gradient && p.Background.A > 0
 	if !gradient {
-		st.Background = p.Background
+		st = s.Of(st, s.Background(p.Background))
 		if p.Border.A != 0 {
-			st.BorderWidth, st.BorderColor = 1, p.Border
+			st = s.Of(st, s.BorderWidth(1), s.BorderColor(p.Border))
 		}
 	}
 	box := ui.Box().Style(st)
@@ -51,7 +51,7 @@ func Avatar(p AvatarProps) ui.Element {
 	}
 	box.Children(func() {
 		if p.Icon != nil {
-			ui.Icon(p.Icon).Style(ui.Style{Width: s.Px(p.Size * 0.66), Height: s.Px(p.Size * 0.66), TextColor: p.Foreground})
+			ui.Icon(p.Icon).Style(s.Width(p.Size*0.66), s.Height(p.Size*0.66), s.TextColor(p.Foreground))
 			return
 		}
 		text := p.Text
@@ -62,7 +62,7 @@ func Avatar(p AvatarProps) ui.Element {
 			}
 		}
 		if text != "" {
-			ui.Text(text).Style(ui.Style{FontSize: p.FontSize, FontWeight: 600, TextColor: p.Foreground})
+			ui.Text(text).Style(s.FontSize(p.FontSize), s.FontWeight(600), s.TextColor(p.Foreground))
 		}
 	})
 	return box

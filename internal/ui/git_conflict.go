@@ -184,7 +184,7 @@ func renderGitConflict(s *chatState, ps *gitPaneState, st *gitDiffViewState, cli
 	st.mu.Lock()
 	pendingAction := st.pendingAction
 	st.mu.Unlock()
-	ui.Row().Key("git-conflict-toolbar").Style(ui.Style{Width: style.Fill, Height: style.Px(diffHeaderHeight), Gap: Space2, Align: style.Center, Padding: style.Pad(0, Space3)}).Children(func() {
+	ui.Row().Key("git-conflict-toolbar").Style(style.Width(style.Fill), style.Height(diffHeaderHeight), style.Gap(Space2), style.Align(style.Center), style.Padding(0, Space3)).Children(func() {
 		if onBack != nil {
 			IconButton(IconButtonProps{Key: "git-conflict-back", Icon: IconArrowLeft(), Label: locale.T("gitBack"), Variant: ButtonGhost, Size: ControlSM, OnClick: onBack})
 		}
@@ -251,8 +251,8 @@ func renderGitConflict(s *chatState, ps *gitPaneState, st *gitDiffViewState, cli
 		row := item.row
 		if row.isRegionBar {
 			regionIdx := row.regionIdx
-			ui.Row().Key(fmt.Sprintf("git-conflict-region-%d", regionIdx)).Style(ui.Style{Width: style.Fill, Height: style.Px(gitGroupHeaderHeight), Gap: Space1, Align: style.Center}).Children(func() {
-				ui.Text(locale.T("gitConflictRegionIndex", "current", regionIdx+1, "total", len(cs.regions))).Style(ui.Style{FontSize: uiFont(TypeFootnote)})
+			ui.Row().Key(fmt.Sprintf("git-conflict-region-%d", regionIdx)).Style(style.Width(style.Fill), style.Height(gitGroupHeaderHeight), style.Gap(Space1), style.Align(style.Center)).Children(func() {
+				ui.Text(locale.T("gitConflictRegionIndex", "current", regionIdx+1, "total", len(cs.regions))).Style(style.FontSize(uiFont(TypeFootnote)))
 				for _, choice := range []struct {
 					value git.ConflictChoice
 					label string
@@ -283,9 +283,9 @@ func renderGitConflict(s *chatState, ps *gitPaneState, st *gitDiffViewState, cli
 			})
 			return
 		}
-		ui.Text(row.text).Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), MinHeight: style.Px(ControlXS), MaxLines: 1}).Selectable()
+		ui.Text(row.text).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.MinHeight(ControlXS), style.MaxLines(1)).Selectable()
 	}).Key("git-conflict-content").
-		Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0)})
+		Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0))
 	renderGitConflictConfirm(s, ps, st, client, key, disabled)
 }
 

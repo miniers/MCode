@@ -22,7 +22,7 @@ func TestWatchChangeSkipsMountRun(t *testing.T) {
 		})
 		ui.ButtonBase().Key("watch-change-toggle").
 			Label("Toggle").
-			Style(ui.Style{Width: s.Px(80), Height: s.Px(30)}).
+			Style(s.Width(80), s.Height(30)).
 			OnClick(func() {
 				sig.Set(false)
 			})
@@ -51,7 +51,7 @@ func TestUpdateCapsuleOpenDoesNotRebuildLoop(t *testing.T) {
 	fs.updateOpen.Set(true)
 
 	tt := ui.NewTesterWith(func() {
-		ui.Column().Key("update-capsule-loop-root").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+		ui.Column().Key("update-capsule-loop-root").Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Spacer()
 			renderSidebarBottomBar(chat)
 		})

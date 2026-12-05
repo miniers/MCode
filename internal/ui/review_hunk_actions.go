@@ -76,6 +76,9 @@ func configureReviewHunkActions(s *chatState, dp *diffPanelState, tid string, sn
 	}
 	view.state.HunkActions = true
 	view.state.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
+		if s != nil {
+			s.bindUIContext(ui.Current())
+		}
 		state := reviewHunkState(view, a.Index)
 		isPending := func() bool {
 			if s != nil {
@@ -87,20 +90,20 @@ func configureReviewHunkActions(s *chatState, dp *diffPanelState, tid string, sn
 			return p
 		}
 		bar.Children(func() {
-			btn := ui.ButtonBase().Key(fmt.Sprintf("review-revert-hunk-%d", a.Index)).Label(locale.T("gitRevertHunk")).Disabled(isPending).Style(func() ui.Style {
+			btn := ui.ButtonBase().Key(fmt.Sprintf("review-revert-hunk-%d", a.Index)).Label(locale.T("gitRevertHunk")).Disabled(isPending).Style(style.Dynamic(func() style.Attr {
 				off := isPending()
-				st := ui.Style{Padding: style.Pad(Space1, Space2), Radius: RadiusXS}
+				st := style.Of(style.Padding(Space1, Space2), style.Radius(RadiusXS))
 				still := reduceMotion()
 				if !still {
-					st = st.With(motionStyle(buttonMotionStyle))
-					st.Pose = style.Pose{Scale: 1}
+					st = style.Of(st, motionStyle(buttonMotionStyle))
+					st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
 				}
 				if !off && !still {
-					st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+					st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
 				}
 				return st
-			})
-			btn.Children(func() { ui.Icon(iconRotateCcw).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM)}) })
+			}))
+			btn.Children(func() { ui.Icon(iconRotateCcw).Style(style.Width(IconSM), style.Height(IconSM)) })
 			btn.OnClick(func() {
 				if isPending() {
 					return
@@ -190,7 +193,7 @@ func configureReviewHunkActions(s *chatState, dp *diffPanelState, tid string, sn
 					}})
 			}
 			if actionErr != "" {
-				ui.Text(actionErr).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()})
+				ui.Text(actionErr).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
 			}
 		}
 	})

@@ -46,12 +46,7 @@ func TestGitBlameView(t *testing.T) {
 	path := "first"
 	var opened string
 	tt := ui.NewTester(func() { renderGitBlameView(s, "thread", ps, path, func(sha string) { opened = sha }) }, 600, 300)
-	st := gitBlameStateFor(ps)
-	gitPaneWait(t, func() bool { st.mu.Lock(); defer st.mu.Unlock(); return len(st.lines) == 3 })
-	tt = ui.NewTester(func() { renderGitBlameView(s, "thread", ps, path, func(sha string) { opened = sha }) }, 600, 300)
-	if !hasText(tt, "first") {
-		t.Fatal("缺少提交标题")
-	}
+	waitFor(t, tt, func() bool { return hasText(tt, "first") })
 	if err := tt.Click(strings.Repeat("a", 40) + " 2"); err != nil {
 		t.Fatal(err)
 	}

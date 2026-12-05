@@ -182,7 +182,8 @@ func applyImportedTheme(a *config.AppearanceConfig, data string) (string, bool) 
 	return theme.ID, true
 }
 
-func themesPage(c *ui.Context, st *SettingsState) *themesSheetState {
+func themesPage(st *SettingsState) *themesSheetState {
+	c := ui.Current()
 	page := getThemesSheetState(st)
 	// 文件导入的 atomic 标记与待应用主题在主线程消费。
 	if atomic.CompareAndSwapInt32(&page.fileImportFailed, 1, 0) {
@@ -213,7 +214,7 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainPage).Get()
 		st.domainSignal(settingsDomainCfg).Get()
-		ui.Row().Key("theme-list").Style(ui.Style{Width: s.Fill, Gap: Space3, Wrap: true, Align: s.Start}).Children(func() {
+		ui.Row().Key("theme-list").Style(s.Width(s.Fill), s.Gap(Space3), s.Wrap(true), s.Align(s.Start)).Children(func() {
 			ids := builtinThemeOrder()
 			for _, theme := range st.cfg.Appearance.Themes {
 				if !config.IsBuiltinTheme(theme.ID) {
@@ -226,12 +227,12 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 			// 两个菜单共用 trigger 作锚点，不能同时打开（mygo#2634）
 			trigger := ui.ButtonBase().Key("theme-add-menu").
 				Label(locale.T("setCoreThemeAddMenu")).
-				Style(ui.Style{
-					Radius:  RadiusMD,
-					Cursor:  s.CursorPointer,
-					Hover:   &ui.Style{Background: ThemeHover()},
-					Pressed: &ui.Style{Pose: s.Pose{Scale: buttonPressScale}},
-				}.With(motionPressScale(false))).
+				Style(
+					s.Radius(RadiusMD),
+					s.Cursor(s.CursorPointer),
+					s.Hover(s.Background(ThemeHover())),
+					s.Pressed(s.Scale(buttonPressScale)), motionPressScale(false),
+				).
 				OnClick(func() {
 					page.menuOpen = true
 					page.piMenuOpen = false
@@ -240,7 +241,7 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 				})
 			focusRing(trigger)
 			trigger.Children(func() {
-				ui.Box().Style(ui.Style{Width: s.Px(settingsPreviewTileW), Height: s.Px(settingsPreviewTileH), Radius: RadiusMD, BorderWidth: Hairline, BorderColor: ThemeBorder(), Align: s.Center, Justify: s.Center}).Children(func() { ui.Text("+").Style(ui.Style{FontSize: uiFont(TypeHeading), TextColor: ThemeSecondaryText()}) })
+				ui.Box().Style(s.Width(settingsPreviewTileW), s.Height(settingsPreviewTileH), s.Radius(RadiusMD), s.BorderWidth(Hairline), s.BorderColor(ThemeBorder()), s.Align(s.Center), s.Justify(s.Center)).Children(func() { ui.Text("+").Style(s.FontSize(uiFont(TypeHeading)), s.TextColor(ThemeSecondaryText())) })
 			})
 			PopoverCard(trigger, PopoverProps{Key: "theme-add-popover", Open: page.menuOpenSig}, func() {
 				Button(ButtonOpts{Key: "theme-add", Text: locale.T("setCoreThemeAddNew"), Variant: ButtonGhost, OnClick: func() {
@@ -304,14 +305,14 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 func renderThemesSheet(st *SettingsState) {
 	c := ui.Current()
 	st.bindUI(c)
-	page := themesPage(c, st)
+	page := themesPage(st)
 	idMemo := ui.NewMemo(func() string {
 		st.domainSignal(settingsDomainPage).Get()
 		st.domainSignal(settingsDomainCfg).Get()
-		return themesPage(c, st).editingID
+		return themesPage(st).editingID
 	})
 
-	ui.Column().Key("themes-editor").Style(ui.Style{Width: s.Fill, Gap: settingsSectionGap}).Children(func() {
+	ui.Column().Key("themes-editor").Style(s.Width(s.Fill), s.Gap(settingsSectionGap)).Children(func() {
 		renderThemeTiles(st, page)
 		ui.Dynamic(func() {
 			id := idMemo.Get()
@@ -370,22 +371,22 @@ func renderThemesSheet(st *SettingsState) {
 	})
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainPage).Get()
-		renderThemeConfirm(st, themesPage(c, st))
+		renderThemeConfirm(st, themesPage(st))
 	})
 }
 
-var themeFeedbackFadeStyle = ui.Style{
-	Transition: &ui.Transition{
+var themeFeedbackFadeStyle = s.Of(
+	ui.Animate(&ui.Transition{
 		Animation:    ui.Animation{Duration: DurFast, Ease: EaseOut},
 		Opacity:      true,
 		ExitDuration: DurFast,
 		ExitEase:     EaseOut,
-	},
-	Enter: &ui.Style{Opacity: s.Frac(0)},
-	Exit:  &ui.Style{Opacity: s.Frac(0)},
-}
+	}),
+	s.Enter(s.Opacity(0)),
+	s.Exit(s.Opacity(0)),
+)
 
-func themeFeedbackFade() ui.Style {
+func themeFeedbackFade() s.Attr {
 	return motionStyle(themeFeedbackFadeStyle)
 }
 
@@ -393,32 +394,32 @@ func renderThemeListItem(st *SettingsState, page *themesSheetState, id string) {
 	name := themeDisplayName(st.cfg.Appearance, id)
 	palette := resolvePalette(st.cfg.Appearance, id)
 	selected := page.editingID == id
-	button := ui.ButtonBase().Key("theme-list-" + id).Label(name).AccessSelected(selected).
-		Style(ui.Style{
-			Radius: RadiusMD,
-			Cursor: s.CursorPointer,
-			Hover:  &ui.Style{Background: ThemeHover()},
-		}.With(motionFeedback())).
+	button := ui.ButtonBase().Key("theme-list-"+id).Label(name).AccessSelected(selected).
+		Style(
+			s.Radius(RadiusMD),
+			s.Cursor(s.CursorPointer),
+			s.Hover(s.Background(ThemeHover())), motionFeedback(),
+		).
 		OnClick(func() { page.editingID = id; st.publish(settingsDomainPage) })
 	focusRing(button)
 	button.Children(func() {
-		ui.Column().Style(ui.Style{Gap: Space2, Align: s.Center}).Children(func() {
-			tileStyle := ui.Style{Width: s.Px(settingsPreviewTileW), Height: s.Px(settingsPreviewTileH), Radius: RadiusMD, Background: palette.Canvas, BorderWidth: Hairline, BorderColor: ThemeBorder(), Padding: s.Pad(Space2)}
+		ui.Column().Style(s.Gap(Space2), s.Align(s.Center)).Children(func() {
+			tileStyle := s.Of(s.Width(settingsPreviewTileW), s.Height(settingsPreviewTileH), s.Radius(RadiusMD), s.Background(palette.Canvas), s.BorderWidth(Hairline), s.BorderColor(ThemeBorder()), s.Padding(Space2))
 			if selected {
-				tileStyle.BorderWidth = settingsSelectedBorder
-				tileStyle.BorderColor = ThemeAccent()
+				tileStyle = s.Of(tileStyle, s.BorderWidth(settingsSelectedBorder))
+				tileStyle = s.Of(tileStyle, s.BorderColor(ThemeAccent()))
 			}
 			tile := ui.Box().Key("theme-preview-" + id).Style(tileStyle)
 			tile.Children(func() {
-				ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill, Radius: RadiusSM, Background: palette.Card, Padding: s.Pad(Space2), Gap: Space1}).Children(func() {
-					ui.Row().Style(ui.Style{Gap: Space2, Align: s.Center}).Children(func() {
-						ui.Box().Style(ui.Style{Width: s.Px(Space2), Height: s.Px(Space2), Radius: RadiusPill, Background: palette.Accent})
-						ui.Box().Style(ui.Style{Width: s.Px(Space7), Height: s.Px(Space0), Background: palette.Text})
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(RadiusSM), s.Background(palette.Card), s.Padding(Space2), s.Gap(Space1)).Children(func() {
+					ui.Row().Style(s.Gap(Space2), s.Align(s.Center)).Children(func() {
+						ui.Box().Style(s.Width(Space2), s.Height(Space2), s.Radius(RadiusPill), s.Background(palette.Accent))
+						ui.Box().Style(s.Width(Space7), s.Height(Space0), s.Background(palette.Text))
 					})
-					ui.Box().Style(ui.Style{Width: s.Px(Space8), Height: s.Px(Space0), Background: palette.TextSecondary})
+					ui.Box().Style(s.Width(Space8), s.Height(Space0), s.Background(palette.TextSecondary))
 				})
 			})
-			ui.Text(name).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+			ui.Text(name).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1))
 		})
 	})
 }
@@ -501,13 +502,13 @@ func renderThemeFont(st *SettingsState, page *themesSheetState, id, key, title s
 			return fmt.Sprintf("%d%%", v)
 		}
 		return fmt.Sprintf("%d pt", v)
-	}).Style(ui.Style{MinWidth: s.Px(settingsPreviewTileW), FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+	}).Style(s.MinWidth(settingsPreviewTileW), s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
 }
 
 func renderThemeReset(key, title string, changed func() bool, reset func()) {
 	ui.Dynamic(func() {
 		if changed == nil || !changed() {
-			ui.Box().Key(key + "-spacer").Style(ui.Style{Width: s.Px(Space6), Height: s.Px(Space6), NoShrink: true})
+			ui.Box().Key(key+"-spacer").Style(s.Width(Space6), s.Height(Space6), s.NoShrink(true))
 			return
 		}
 		ui.Box().Key(key + "-wrap").Style(themeFeedbackFade()).Children(func() {
@@ -524,9 +525,9 @@ func renderThemeActions(st *SettingsState, page *themesSheetState) {
 		st.domainSignal(settingsDomainCfg).Get()
 		id := page.editingID
 		theme, _ := st.cfg.Appearance.ThemeByID(id)
-		ui.Row().Key("theme-actions").Style(ui.Style{Grow: 1, Gap: Space2, Wrap: true}).Children(func() {
+		ui.Row().Key("theme-actions").Style(s.Grow(1), s.Gap(Space2), s.Wrap(true)).Children(func() {
 			if page.message != "" && c.Now().Before(page.messageUntil) {
-				ui.Text(page.message).Key("theme-import-error").Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()}.With(themeFeedbackFade()))
+				ui.Text(page.message).Key("theme-import-error").Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), themeFeedbackFade())
 				cancel := c.After(page.messageUntil.Sub(c.Now()), func() { st.publish(settingsDomainPage) })
 				ui.OnCleanup(cancel)
 			}

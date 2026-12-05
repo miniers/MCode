@@ -75,8 +75,16 @@ func tasksRootView(s *chatState) func() {
 				s.loadAutomations(scopeID)
 			}
 		}
-		ui.Effect(func() {
-			kanbanStateSignal(s).Get()
+		type tasksRootSyncKey struct {
+			kanban uint64
+			toast  uint64
+		}
+		ui.Watch(func() tasksRootSyncKey {
+			return tasksRootSyncKey{
+				kanban: kanbanStateSignal(s).Get(),
+				toast:  s.revisionSignal(&s.rootActionsPub).Get(),
+			}
+		}, func(_, _ tasksRootSyncKey) {
 			s.applyWorkspaceUpdates()
 			s.mu.Lock()
 			msg := s.toastMessage
@@ -111,7 +119,7 @@ func tasksRootView(s *chatState) func() {
 				consumeKanbanEscape(s)
 			}
 		})
-		ui.Column().Key("root-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Key("root-shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderTasksShell(s)
 			renderKanbanNewTaskSheet(s)
 			renderKanbanNewGoalSheet(s)

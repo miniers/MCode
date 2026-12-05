@@ -630,11 +630,11 @@ func renderBranchActionButton(s *chatState, m Message) {
 	})
 
 	appPopover(btn, open, nil, func() {
-		popoverCard(ui.Column().Key("branch-popover-body-" + m.ID).Style(ui.Style{Gap: Space3, Padding: style.Pad(Space3), MaxWidth: style.Px(branchPopoverMaxWidth)})).Children(func() {
-			ui.Text(locale.T("tlBranchConfirmTitle")).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText()})
+		popoverCard(ui.Column().Key("branch-popover-body-"+m.ID).Style(style.Gap(Space3), style.Padding(Space3), style.MaxWidth(branchPopoverMaxWidth))).Children(func() {
+			ui.Text(locale.T("tlBranchConfirmTitle")).Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 			ui.Text(locale.T("tlBranchConfirmDesc")).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), LineHeight: 1.4, TextColor: ThemeSecondaryText()})
-			ui.Row().Key("branch-popover-actions-" + m.ID).Style(ui.Style{Gap: Space3, Justify: style.End}).Children(func() {
+				Style(style.FontSize(uiFont(TypeFootnote)), style.LineHeight(1.4), style.TextColor(ThemeSecondaryText()))
+			ui.Row().Key("branch-popover-actions-"+m.ID).Style(style.Gap(Space3), style.Justify(style.End)).Children(func() {
 				Button(ButtonOpts{
 					Key:     "branch-cancel-" + m.ID,
 					Text:    locale.T("commonCancel"),

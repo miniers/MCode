@@ -421,9 +421,9 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 			d.HunkActions, d.LineSelection = true, true
 			d.OnLineSelection = func(editor.DiffLineRange) { invalidateGitPaneArea(s, "diff") }
 			d.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
-				barStyle := ui.Style{Direction: style.Horizontal, Gap: Space1, Cursor: style.CursorDefault}
+				barStyle := style.Of(style.Direction(style.Horizontal), style.Gap(Space1), style.Cursor(style.CursorDefault))
 				if a.Index == st.currentHunk {
-					barStyle.Background = ThemeSelected()
+					barStyle = style.Of(barStyle, style.Background(ThemeSelected()))
 				}
 				bar.Style(barStyle)
 				renderGitHunkActions(s, ps, st, client, key, f, a.Hunk, disabledSig.Peek())
@@ -449,7 +449,7 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 		}
 	}, func(_, _ diffWatchKey) { syncView() })
 
-	container := ui.Column().Key("git-pane-diff").Style(ui.Style{Width: style.Fill, Height: style.Fill, MinWidth: style.Px(0), MinHeight: style.Px(0)})
+	container := ui.Column().Key("git-pane-diff").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0))
 	container.Draw(func(_ *ui.Painter, r ui.Rect) {
 		w := float32(int(r.W))
 		if w > 0 && w != st.widthSig.Peek() {
@@ -544,7 +544,7 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 				return
 			}
 			toolbarKey := fmt.Sprintf("git-diff-toolbar-%s-%t-%d", path, staged, version)
-			ui.Row().Key(toolbarKey).Style(ui.Style{Width: style.Fill, Height: style.Px(diffHeaderHeight), Gap: Space2, Align: style.Center, Padding: style.Pad(0, Space3)}).Children(func() {
+			ui.Row().Key(toolbarKey).Style(style.Width(style.Fill), style.Height(diffHeaderHeight), style.Gap(Space2), style.Align(style.Center), style.Padding(0, Space3)).Children(func() {
 				if onBack != nil {
 					IconButton(IconButtonProps{Key: "git-diff-back", Icon: IconArrowLeft(), Label: locale.T("gitBack"), Variant: ButtonGhost, Size: ControlSM, OnClick: onBack})
 				}
@@ -553,10 +553,10 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 				})
 				ui.Text(func() string {
 					return fmt.Sprintf("+%d", statsSig.Get()[0])
-				}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSuccess()})
+				}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSuccess()))
 				ui.Text(func() string {
 					return fmt.Sprintf("−%d", statsSig.Get()[1])
-				}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				}).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 				modeKey := fmt.Sprintf("git-diff-unified-%s-%t-%d", path, staged, version)
 				ui.Dynamic(func() {
 					wide := st.widthSig.Get() >= gitDiffSplitWidth
@@ -569,7 +569,7 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 							st.split = nextSplit
 							syncView()
 						}
-					}).Style(ui.Style{NoShrink: true})
+					}).Style(style.NoShrink(true))
 				})
 				client, _ := s.client.(gitDiffClient)
 				key, _, _, _ := gitDiffIdentity(ps, threadID, path, staged)
@@ -589,7 +589,7 @@ func renderGitPaneDiff(s *chatState, threadID string, ps *gitPaneState, path str
 				case b.view != nil:
 					d := b.view
 					viewKey := fmt.Sprintf("git-diff-view-%s", b.path)
-					editor.DiffView(d).Key(viewKey).Style(ui.Style{Grow: 1, Width: style.Fill, MinHeight: style.Px(0)}).Label(locale.T("gitFileDiff"))
+					editor.DiffView(d).Key(viewKey).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Label(locale.T("gitFileDiff"))
 					ui.Dynamic(func() {
 						gitPaneAreaSignal(s, "diff").Get()
 						f := git.FileDiff{}
@@ -709,7 +709,7 @@ func gitDiffPath(path string, width float32) {
 	if len(r) > limit {
 		path = "…" + string(r[len(r)-limit+1:])
 	}
-	ui.Text(path).Style(ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), MaxLines: 1, Grow: 1, MinWidth: style.Px(0)})
+	ui.Text(path).Style(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.MaxLines(1), style.Grow(1), style.MinWidth(0))
 }
 
 func renderGitHunkActions(s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, file git.FileDiff, h editor.DiffHunk, disabled bool) {
@@ -868,7 +868,7 @@ func renderGitSelectionBar(s *chatState, ps *gitPaneState, st *gitDiffViewState,
 	for _, sel := range sels {
 		n += sel.End - sel.Start + 1
 	}
-	ui.Row().Key("git-diff-selection").Style(ui.Style{Radius: RadiusPill, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Padding: style.Pad(Space2, Space3), Gap: Space2, Align: style.Center}.With(motionPopover(motionRiseOffset))).Children(func() {
+	ui.Row().Key("git-diff-selection").Style(style.Radius(RadiusPill), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Padding(Space2, Space3), style.Gap(Space2), style.Align(style.Center), motionPopover(motionRiseOffset)).Children(func() {
 		s.mu.Lock()
 		current := s.selectedThreadID == key.threadID
 		s.mu.Unlock()
@@ -877,7 +877,7 @@ func renderGitSelectionBar(s *chatState, ps *gitPaneState, st *gitDiffViewState,
 				st.view.SetSelectedLines(editor.DiffLineRange{}, false)
 			}
 		}})
-		ui.Text(locale.T("gitSelectedLines", "count", selectedCount)).Style(ui.Style{FontSize: uiFont(TypeFootnote)})
+		ui.Text(locale.T("gitSelectedLines", "count", selectedCount)).Style(style.FontSize(uiFont(TypeFootnote)))
 		label := locale.T("gitStage")
 		if key.staged {
 			label = locale.T("gitUnstage")
@@ -909,7 +909,7 @@ func renderGitSelectionBar(s *chatState, ps *gitPaneState, st *gitDiffViewState,
 func renderGitDiffMenu(s *chatState, ps *gitPaneState, st *gitDiffViewState, client gitDiffClient, key gitDiffKey, conflict *gitConflictState, disabled bool) {
 	trigger := Button(ButtonOpts{Key: "git-diff-menu-btn", Text: "⋯", Label: locale.T("gitDiffMenu"), Variant: ButtonGhost, Size: ControlSM, OnClick: func() { st.menuOpen.Set(true) }})
 	appPopover(trigger, st.menuOpen, nil, func() {
-		popoverCard(ui.Column()).Style(ui.Style{Padding: style.Pad(Space1)}).Children(func() {
+		popoverCard(ui.Column()).Style(style.Padding(Space1)).Children(func() {
 			Button(ButtonOpts{Text: locale.T("gitFileHistory"), Variant: ButtonGhost, OnClick: func() {
 				st.menuOpen.Set(false)
 				openGitFileHistory(ps, key.path)

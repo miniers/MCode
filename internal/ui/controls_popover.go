@@ -76,11 +76,11 @@ func anchoredPopover(anchor ui.Element, p anchoredPopoverProps, content func(ui.
 			panel.Key(p.Key)
 		}
 		// 写进底座样式，content 里对 panel 再调 .Style 会合并其上而不是覆盖。
-		panel.BaseStyle(ui.Style{
-			MinWidth:  lengthOrZero(p.MinWidth),
-			MaxWidth:  lengthOrZero(p.MaxWidth),
-			MaxHeight: lengthOrZero(p.MaxHeight),
-		}.With(motionPopover(popoverRiseOffset(p.Align))))
+		panel.BaseStyle(
+			s.MinWidth(lengthOrZero(p.MinWidth)),
+			s.MaxWidth(lengthOrZero(p.MaxWidth)),
+			s.MaxHeight(lengthOrZero(p.MaxHeight)), motionPopover(popoverRiseOffset(p.Align)),
+		)
 		if content != nil {
 			content(panel)
 		}
@@ -96,14 +96,14 @@ func lengthOrZero(v float32) s.Length {
 }
 
 // popoverCardLook 是弹出层卡片的外观（圆角、表面底色、边框与阴影）。
-func popoverCardLook() ui.Style {
-	return ui.Style{
-		Radius:      RadiusLG,
-		Background:  ThemeSurfacePopover(),
-		BorderWidth: Hairline,
-		BorderColor: ThemeHairline(),
-		Shadows:     elevationShadows(ElevPopover),
-	}
+func popoverCardLook() s.Attr {
+	return s.Of(
+		s.Radius(RadiusLG),
+		s.Background(ThemeSurfacePopover()),
+		s.BorderWidth(Hairline),
+		s.BorderColor(ThemeHairline()),
+		elevationShadowAttr(ElevPopover),
+	)
 }
 
 // popoverCardStyle 把卡片外观写进元素的底座样式；先于元素自己的 .Style 调用（见 popoverCard）。
@@ -113,12 +113,11 @@ func popoverCardStyle(card ui.Element) ui.Element {
 
 func PopoverCard(anchor ui.Element, p PopoverProps, content func()) {
 	anchoredPopover(anchor, anchoredPopoverProps{Key: p.Key, Open: p.Open, Align: p.Align, MaxWidth: p.MaxWidth, MaxHeight: p.MaxHeight, OnDismiss: p.OnDismiss}, func(_ ui.Element) {
-		look := popoverCardLook().With(ui.Style{
-			Padding:   s.Pad(Space2),
-			Width:     lengthOrZero(p.Width),
-			MaxWidth:  lengthOrZero(p.MaxWidth),
-			MaxHeight: lengthOrZero(p.MaxHeight),
-		})
+		look := s.Of(popoverCardLook(),
+			s.Padding(Space2),
+			s.Width(lengthOrZero(p.Width)),
+			s.MaxWidth(lengthOrZero(p.MaxWidth)),
+			s.MaxHeight(lengthOrZero(p.MaxHeight)))
 		ui.Column().Style(look).Children(func() {
 			if content != nil {
 				content()

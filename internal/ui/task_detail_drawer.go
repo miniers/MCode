@@ -49,17 +49,17 @@ func renderTaskDetailDrawerSplit(opts taskDetailDrawerSplitOpts) {
 
 	detailWidthSig := ui.NewSignal(detailWidth)
 
-	ui.Row().Key(splitKey).Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-		ui.Column().Key(boardKey).Style(func() ui.Style {
+	ui.Row().Key(splitKey).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Column().Key(boardKey).Style(s.Dynamic(func() s.Attr {
 			_, bw, _ := kanbanDetailLayout(opts.AvailableWidth, detailWidthSig.Get())
-			return ui.Style{Width: s.Px(bw), Height: s.Fill, NoShrink: true}
-		}).Children(func() {
+			return s.Of(s.Width(bw), s.Height(s.Fill), s.NoShrink(true))
+		})).Children(func() {
 			if opts.Board != nil {
 				_, bw, _ := kanbanDetailLayout(opts.AvailableWidth, detailWidthSig.Peek())
 				opts.Board(bw)
 			}
 		})
-		handle := ui.Box().Key(handleKey).Label(locale.T("sideTaskResizeDetail")).Style(ui.Style{Width: s.Px(sidePaneHandleWidth), Height: s.Fill, NoShrink: true, Cursor: s.CursorResizeEW}).Focusable().Role(ui.RoleSplitter)
+		handle := ui.Box().Key(handleKey).Label(locale.T("sideTaskResizeDetail")).Style(s.Width(sidePaneHandleWidth), s.Height(s.Fill), s.NoShrink(true), s.Cursor(s.CursorResizeEW)).Focusable().Role(ui.RoleSplitter)
 		hovered := ui.NewSignal(false)
 		held := ui.NewSignal(false)
 		handle.OnHover(func(in bool) { hovered.Set(in) })
@@ -112,18 +112,18 @@ func renderTaskDetailDrawerSplit(opts taskDetailDrawerSplitOpts) {
 			return false
 		})
 		handle.Children(func() {
-			ui.Box().Key(handleKey + "-line").Style(func() ui.Style {
+			ui.Box().Key(handleKey + "-line").Style(s.Dynamic(func() s.Attr {
 				color := ThemeDivider()
 				if held.Get() || hovered.Get() {
 					color = ThemeAccent()
 				}
-				return ui.Style{Position: s.Absolute, Top: s.Px(0), Bottom: s.Px(0), Left: s.Px((sidePaneHandleWidth - Hairline) / 2), Width: s.Px(Hairline), Background: color}
-			})
+				return s.Of(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left((sidePaneHandleWidth-Hairline)/2), s.Width(Hairline), s.Background(color))
+			}))
 		})
-		ui.Column().Key(paneKey).Style(func() ui.Style {
+		ui.Column().Key(paneKey).Style(s.Dynamic(func() s.Attr {
 			_, _, dw := kanbanDetailLayout(opts.AvailableWidth, detailWidthSig.Get())
-			return ui.Style{Width: s.Px(dw), Height: s.Fill, NoShrink: true, Background: ThemeSurfaceRaised()}.With(motionSidePanel(false))
-		}).Children(func() {
+			return s.Of(s.Width(dw), s.Height(s.Fill), s.NoShrink(true), s.Background(ThemeSurfaceRaised()), motionSidePanel(false))
+		})).Children(func() {
 			if opts.Detail != nil {
 				opts.Detail()
 			}
@@ -158,31 +158,31 @@ func renderTaskDetailDrawerSheet(opts taskDetailDrawerSheetOpts) {
 		}
 	})
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
-		backdrop.Style(ui.Style{
-			Align: s.Center, Justify: s.Center, Background: s.RGBA(0, 0, 0, ScrimOpacity),
-		})
-		panel.Style(func() ui.Style {
+		backdrop.Style(
+			s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, ScrimOpacity)),
+		)
+		panel.Style(s.Dynamic(func() s.Attr {
 			sz := winSize.Get()
-			return ui.Style{
-				MaxWidth:  s.Px(max(0, sz.Width-Space8)),
-				MaxHeight: s.Px(max(0, sz.Height-Space8)),
-				Padding:   s.Pad(0),
-			}
-		})
+			return s.Of(
+				s.MaxWidth(max(0, sz.Width-Space8)),
+				s.MaxHeight(max(0, sz.Height-Space8)),
+				s.Padding(0),
+			)
+		}))
 		if opts.OnEscape != nil {
 			ui.Shortcut(0, ui.KeyEscape, func() {
 				escaped = true
 				open.Set(false)
 			})
 		}
-		ui.Column().Key(sheetKey).Label(sheetKey).Style(func() ui.Style {
+		ui.Column().Key(sheetKey).Label(sheetKey).Style(s.Dynamic(func() s.Attr {
 			sz := winSize.Get()
 			sheetWidth, sheetHeight := min(settingsSheetWidth, sz.Width-Space8), sz.Height-Space8
-			return ui.Style{
-				Width: s.Px(sheetWidth), Height: s.Px(sheetHeight),
-				Background: ThemeSurface(), Radius: RadiusLG,
-			}.With(motionDialog())
-		}).Children(func() {
+			return s.Of(
+				s.Width(sheetWidth), s.Height(sheetHeight),
+				s.Background(ThemeSurface()), s.Radius(RadiusLG), motionDialog(),
+			)
+		})).Children(func() {
 			if opts.Content != nil {
 				opts.Content()
 			}
@@ -221,12 +221,12 @@ func renderTaskDetailDrawerHeader(opts taskDetailDrawerHeaderOpts) {
 	projectName := strings.TrimSpace(opts.ProjectName)
 	hasMeta := opts.OriginSteward || opts.StatusLabel != "" || projectName != ""
 
-	ui.Column().Key(key).Style(ui.Style{Width: s.Fill, Padding: s.Pad(Space4, Space5), Gap: Space2}).Children(func() {
-		ui.Row().Key(key + "-bar").Style(ui.Style{Width: s.Fill, Align: s.Center, Gap: Space2}).Children(func() {
+	ui.Column().Key(key).Style(s.Width(s.Fill), s.Padding(Space4, Space5), s.Gap(Space2)).Children(func() {
+		ui.Row().Key(key+"-bar").Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(Space2)).Children(func() {
 			if opts.Leading != nil {
 				opts.Leading()
 			}
-			ui.Row().Key(key + "-meta").Style(ui.Style{Grow: 1, MinWidth: s.Px(0), Align: s.Center, Gap: Space2}).Children(func() {
+			ui.Row().Key(key+"-meta").Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(Space2)).Children(func() {
 				if opts.OriginSteward {
 					renderStewardOriginBadge(key + "-origin")
 				}
@@ -235,18 +235,18 @@ func renderTaskDetailDrawerHeader(opts taskDetailDrawerHeaderOpts) {
 				}
 				if projectName != "" {
 					ui.Text(projectName).Key(key + "-project").
-						Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", MinWidth: s.Px(0)}
-						}).Tooltip(projectName)
+						Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxLines(1), s.Ellipsis("…"), s.MinWidth(0))
+						})).Tooltip(projectName)
 				}
 				if !hasMeta && displayTitle != "" {
 					ui.Text(displayTitle).Key(key + "-title").
-						Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeHeading), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: s.Px(0)}
-						}).Tooltip(displayTitle)
+						Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.FontSize(uiFont(TypeHeading)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.MaxLines(1), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+						})).Tooltip(displayTitle)
 				}
 			})
-			ui.Row().Key(key + "-actions").Style(ui.Style{NoShrink: true, Align: s.Center, Gap: Space1}).Children(func() {
+			ui.Row().Key(key+"-actions").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(Space1)).Children(func() {
 				if opts.ThreadID != "" && opts.OnOpenThread != nil {
 					Button(ButtonOpts{
 						Key:     key + "-open-thread",
@@ -286,9 +286,9 @@ func renderTaskDetailDrawerHeader(opts taskDetailDrawerHeaderOpts) {
 		})
 		if hasMeta && displayTitle != "" {
 			ui.Text(displayTitle).Key(key + "-title").
-				Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", Width: s.Fill, MinWidth: s.Px(0)}
-				}).Tooltip(displayTitle)
+				Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.FontSize(uiFont(TypeTitle)), s.FontWeight(600), s.TextColor(ThemePrimaryText()), s.MaxLines(1), s.Ellipsis("…"), s.Width(s.Fill), s.MinWidth(0))
+				})).Tooltip(displayTitle)
 		}
 	})
 }

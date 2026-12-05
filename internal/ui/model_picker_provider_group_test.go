@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mcode/internal/testenv"
@@ -13,7 +14,7 @@ func modelPickerProviderGroupTester(t *testing.T, items []modelPickerItem, query
 	st := &SettingsState{}
 	ps := &modelsPageState{}
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 420}).Children(func() {
+		ui.Column().Style(s.Width(420)).Children(func() {
 			renderModelPickerSections(st, ps, "provider-groups", items, query, "暂无可添加的模型", nil)
 		})
 	}, 440, 800)
@@ -155,7 +156,7 @@ func Test添加收藏浮层_隐藏关闭和空模型供应商(t *testing.T) {
 	st.mu.Unlock()
 	state := observeModelsPageState(t)
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 600}).Children(func() {
+		ui.Column().Style(s.Width(600)).Children(func() {
 			renderAddModelPin(st)
 		})
 	}, 640, 800)

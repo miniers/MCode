@@ -12,6 +12,8 @@ import (
 	"mcode/internal/locale"
 )
 
+const swarmReportChevronSize float32 = 10
+
 // 子线程汇报正文（「工作汇报」）的 Markdown 配置：按基准字号缓存，
 // 避免每帧重建（markdown.Options 内部带图片缓存，每帧新建会让图片反复重新加载）。
 var (
@@ -240,14 +242,14 @@ func renderDetailFold(key, label string, open bool, onToggle func(bool), body fu
 		Children(func() {
 			btn := ui.ButtonBase().Key(key + "-detail-toggle").
 				Label(label).
-				Style(func() ui.Style {
-					return ui.Style{
-						Padding: style.Pad(Space0, Space3, Space0, Space3), Radius: RadiusLG,
-						BorderWidth: Hairline, BorderColor: ThemeBorder(),
-						Align: style.Center, Gap: Space1, Cursor: style.CursorPointer,
-						Hover: &ui.Style{Background: ThemeHover()},
-					}
-				})
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(
+						style.Padding(Space0, Space3, Space0, Space3), style.Radius(RadiusLG),
+						style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()),
+						style.Align(style.Center), style.Gap(Space1), style.Cursor(style.CursorPointer),
+						style.Hover(style.Background(ThemeHover())),
+					)
+				}))
 			focusRing(btn)
 			btn.OnClick(func() {
 				next := !openSig.Peek()
@@ -258,18 +260,18 @@ func renderDetailFold(key, label string, open bool, onToggle func(bool), body fu
 			})
 			btn.Children(func() {
 				ui.Show(openSig, func() {
-					ui.Icon(IconChevronDown()).Style(func() ui.Style {
-						return ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()}
-					})
+					ui.Icon(IconChevronDown()).Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.Width(swarmReportChevronSize), style.Height(swarmReportChevronSize), style.TextColor(ThemeSecondaryText()))
+					}))
 				}, func() {
-					ui.Icon(IconChevronRight()).Style(func() ui.Style {
-						return ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()}
-					})
+					ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.Width(swarmReportChevronSize), style.Height(swarmReportChevronSize), style.TextColor(ThemeSecondaryText()))
+					}))
 				})
 				ui.Text(label).
-					Style(func() ui.Style {
-						return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+					}))
 			})
 		})
 

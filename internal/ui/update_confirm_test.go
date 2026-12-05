@@ -196,7 +196,7 @@ func TestAppUpdateInstallConfirmsWhenBusy(t *testing.T) {
 		chat.mu.Unlock()
 
 		tt := ui.NewTester(func() {
-			ui.Column().Key("update-popover-test-root").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+			ui.Column().Key("update-popover-test-root").Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Spacer()
 				renderSidebarBottomBar(chat)
 			})

@@ -773,7 +773,7 @@ func TestSwarmCapsuleUnifiedAppearance(t *testing.T) {
 	tt := ui.NewTester(func() {
 		s.init()
 		ui.Column().Key("capsule-compare").
-			Style(ui.Style{Width: style.Fill}).
+			Style(style.Width(style.Fill)).
 			Children(func() {
 				renderSwarmTimelineCapsules(s, swarmCapsuleRowID, "t1", []SwarmBee{{ThreadID: "h1", Name: "Ives", Status: "completed"}})
 				renderSwarmReportRow(s, report)
@@ -1893,7 +1893,7 @@ func TestSwarmHeaderButtonRainbowRing(t *testing.T) {
 		var winBg style.Color
 		tt := ui.NewTester(func() {
 			winBg = ThemeWindowBg()
-			ui.Box().Key("swarm-ring-test-root").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: winBg, Padding: style.Pad(16)}).Children(func() {
+			ui.Box().Key("swarm-ring-test-root").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(winBg), style.Padding(16)).Children(func() {
 				renderSwarmHeaderButton(s)
 			})
 		}, 200, 120)

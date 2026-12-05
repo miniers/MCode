@@ -612,7 +612,7 @@ func renderMCPCustomBody(st *SettingsState) {
 		st.domainSignal(settingsDomainMCP).Get()
 		snap := mcpPageSnapshot(st)
 		if snap.loading {
-			ui.Text(locale.T("setExtMcpScanning")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Margin: style.Pad(Space2, settingsRowPadX, Space1, settingsRowPadX)})
+			ui.Text(locale.T("setExtMcpScanning")).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.Margin(Space2, settingsRowPadX, Space1, settingsRowPadX))
 			return
 		}
 		renderExtensionsMCPContent(st, snap, false)
@@ -622,7 +622,7 @@ func renderMCPCustomBody(st *SettingsState) {
 // renderExtensionsMCPTab 渲染扩展页「MCP 服务」页签：工具栏、全局与项目分组卡片及工具策略。
 func renderExtensionsMCPTab(st *SettingsState) {
 	st.bindUI(ui.Current())
-	ui.Column().Key("mcp-extensions-tab").Style(ui.Style{Width: style.Fill, Gap: settingsSectionGap}).Children(func() {
+	ui.Column().Key("mcp-extensions-tab").Style(style.Width(style.Fill), style.Gap(settingsSectionGap)).Children(func() {
 		ui.Dynamic(func() {
 			st.domainSignal(settingsDomainMCP).Get()
 			snap := mcpPageSnapshot(st)
@@ -666,9 +666,9 @@ func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot, inStandalon
 	uiSt.mu.Unlock()
 
 	// 工具栏：左侧范围筛选 Select、弹性留白、右侧「+ 添加服务」按钮。
-	headerStyle := ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}
+	headerStyle := style.Of(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center))
 	if !inStandaloneTab {
-		headerStyle.Padding = style.Pad(settingsRowPadY, settingsRowPadX)
+		headerStyle = style.Of(headerStyle, style.Padding(settingsRowPadY, settingsRowPadX))
 	}
 	header := ui.Row().Key("row-mcp-custom-header").Style(headerStyle)
 	header.Children(func() {
@@ -676,19 +676,19 @@ func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot, inStandalon
 		ui.Spacer()
 
 		addBtn := ui.ButtonBase().Key("btn-mcp-add-server").
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				pressed := motionPressScale(true)
-				return ui.Style{
-					Radius:     RadiusSM,
-					Height:     style.Px(ControlMD),
-					Padding:    style.Pad(Space0, Space3),
-					Align:      style.Center,
-					Background: ThemeOverlay(0.08),
-					Cursor:     style.CursorPointer,
-					Hover:      &ui.Style{Background: ThemeHover()},
-					Pressed:    &pressed,
-				}.With(motionPressScale(false))
-			})
+				return style.Of(
+					style.Radius(RadiusSM),
+					style.Height(ControlMD),
+					style.Padding(Space0, Space3),
+					style.Align(style.Center),
+					style.Background(ThemeOverlay(0.08)),
+					style.Cursor(style.CursorPointer),
+					style.Hover(style.Background(ThemeHover())),
+					style.Pressed(pressed), motionPressScale(false),
+				)
+			}))
 		focusRing(addBtn)
 		addBtn.OnClick(func() {
 			uiSt.mu.Lock()
@@ -709,27 +709,27 @@ func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot, inStandalon
 		})
 		addBtn.Children(func() {
 			ui.Text(locale.T("setExtMcpAddServerBtn")).
-				Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemeAccent()})
+				Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemeAccent()))
 		})
 	})
 
 	if snap.loading {
-		ui.Text(locale.T("setExtMcpScanning")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+		ui.Text(locale.T("setExtMcpScanning")).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
 	}
 	if snap.errMsg != "" {
-		ui.Text(snap.errMsg).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+		ui.Text(snap.errMsg).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
 	}
 	if snap.policyErr != "" {
-		ui.Text(snap.policyErr).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+		ui.Text(snap.policyErr).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
 	}
 
 	if showGlobal {
-		ui.Column().Key("sec-mcp-global").Style(ui.Style{Width: style.Fill, Gap: settingsSectionTitleGap}).Children(func() {
+		ui.Column().Key("sec-mcp-global").Style(style.Width(style.Fill), style.Gap(settingsSectionTitleGap)).Children(func() {
 			renderSettingsSectionHeading("sec-mcp-global-title", locale.T("setExtMcpGlobalCount", "count", len(globalServers)))
 			SectionCard("mcp.custom-card", "", func() {
 				if len(globalServers) == 0 {
 					if !snap.loading && !isFormOpen {
-						ui.Box().Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space5, settingsRowPadX)}).Children(func() {
+						ui.Box().Style(style.Width(style.Fill), style.Padding(Space5, settingsRowPadX)).Children(func() {
 							EmptyState(EmptyStateProps{
 								Key:     "mcp-custom-empty",
 								Icon:    IconNetwork(),
@@ -755,20 +755,20 @@ func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot, inStandalon
 				continue
 			}
 		}
-		ui.Column().Key("sec-mcp-proj-" + psVal.proj.ID).Style(ui.Style{Width: style.Fill, Gap: settingsSectionTitleGap}).Children(func() {
+		ui.Column().Key("sec-mcp-proj-"+psVal.proj.ID).Style(style.Width(style.Fill), style.Gap(settingsSectionTitleGap)).Children(func() {
 			renderSettingsSectionHeading("sec-mcp-proj-title-"+psVal.proj.ID, locale.T("setExtScopeProjectCount", "name", psVal.proj.Name, "count", len(psVal.servers)))
 			SectionCard("sec-mcp-proj-"+psVal.proj.ID+"-card", "", func() {
 				if psVal.loading && !psVal.loaded {
-					ui.Text(locale.T("setExtMcpScanning")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Padding: style.Pad(settingsRowPadY, settingsRowPadX)})
+					ui.Text(locale.T("setExtMcpScanning")).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.Padding(settingsRowPadY, settingsRowPadX))
 					return
 				}
 				if psVal.errMsg != "" {
-					ui.Text(psVal.errMsg).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Padding: style.Pad(settingsRowPadY, settingsRowPadX)})
+					ui.Text(psVal.errMsg).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()), style.Padding(settingsRowPadY, settingsRowPadX))
 					return
 				}
 				if len(psVal.servers) == 0 {
-					ui.Row().Key("mcp-empty-" + psVal.proj.ID).
-						Style(ui.Style{Width: style.Fill, MinHeight: style.Px(settingsRowMinHeight), Padding: style.Pad(settingsRowPadY, settingsRowPadX), Align: style.Center}).
+					ui.Row().Key("mcp-empty-"+psVal.proj.ID).
+						Style(style.Width(style.Fill), style.MinHeight(settingsRowMinHeight), style.Padding(settingsRowPadY, settingsRowPadX), style.Align(style.Center)).
 						Children(func() {
 							EmptyState(EmptyStateProps{
 								Key:     "mcp-empty-state-" + psVal.proj.ID,
@@ -783,7 +783,7 @@ func renderExtensionsMCPContent(st *SettingsState, snap mcpSnapshot, inStandalon
 		})
 	}
 	if currentFilter == extensionsScopeAll && anyProjLoading {
-		ui.Box().Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)}).Children(func() {
+		ui.Box().Style(style.Padding(settingsRowPadY, settingsRowPadX)).Children(func() {
 			LoadingIndicator("mcp-projects-loading", locale.T("setExtScanningProjects"), IconSM, ThemeSecondaryText())
 		})
 	}
@@ -803,17 +803,17 @@ func renderProjectMCPBody(st *SettingsState) {
 		}
 
 		if snap.loading || projLoading || staleProject {
-			ui.Text(locale.T("setExtMcpScanning")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Margin: style.Pad(Space2, settingsRowPadX, Space1, settingsRowPadX)})
+			ui.Text(locale.T("setExtMcpScanning")).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()), style.Margin(Space2, settingsRowPadX, Space1, settingsRowPadX))
 		}
 		errMsg := snap.errMsg
 		if errMsg == "" {
 			errMsg = projErr
 		}
 		if errMsg != "" {
-			ui.Text(errMsg).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Margin: style.Pad(Space2, settingsRowPadX, Space1, settingsRowPadX)})
+			ui.Text(errMsg).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()), style.Margin(Space2, settingsRowPadX, Space1, settingsRowPadX))
 		}
 		if snap.policyErr != "" {
-			ui.Text(snap.policyErr).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Margin: style.Pad(Space2, settingsRowPadX, Space1, settingsRowPadX)})
+			ui.Text(snap.policyErr).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()), style.Margin(Space2, settingsRowPadX, Space1, settingsRowPadX))
 		}
 		if staleProject {
 			return
@@ -822,7 +822,7 @@ func renderProjectMCPBody(st *SettingsState) {
 		if len(projServers) == 0 {
 			if !snap.loading && !projLoading {
 				ui.Row().Key("project-mcp-empty").
-					Style(ui.Style{Width: style.Fill, MinHeight: style.Px(settingsRowMinHeight), Padding: style.Pad(settingsRowPadY, settingsRowPadX), Align: style.Center}).
+					Style(style.Width(style.Fill), style.MinHeight(settingsRowMinHeight), style.Padding(settingsRowPadY, settingsRowPadX), style.Align(style.Center)).
 					Children(func() {
 						EmptyState(EmptyStateProps{
 							Key:     "project-mcp-empty-state",
@@ -872,15 +872,15 @@ func renderMCPServerList(
 		rowKey := groupKey + "-" + key
 		dotColor, dotLabel := mcpListStatusDot(st, snap, staticAuth, srvVal, key, probeKey)
 		subText := mcpRowSubText(mcpSourceLabel(srvVal.Agent), scopeLabel, dotLabel)
-		row := ui.ButtonBase().Key("mcp-list-" + rowKey).
+		row := ui.ButtonBase().Key("mcp-list-"+rowKey).
 			Label(locale.T("setExtMcpOpenA11y", "key", key)).
-			Style(ui.Style{
-				Width:     style.Fill,
-				MinHeight: style.Px(settingsRowMinHeight),
-				Padding:   style.Pad(settingsRowPadY, settingsRowPadX),
-				Cursor:    style.CursorPointer,
-				Hover:     &ui.Style{Background: ThemeHover()},
-			})
+			Style(
+				style.Width(style.Fill),
+				style.MinHeight(settingsRowMinHeight),
+				style.Padding(settingsRowPadY, settingsRowPadX),
+				style.Cursor(style.CursorPointer),
+				style.Hover(style.Background(ThemeHover())),
+			)
 		focusRing(row)
 		childClicked := false
 		row.OnClick(func() {
@@ -889,26 +889,26 @@ func renderMCPServerList(
 			}
 		})
 		row.Children(func() {
-			ui.Row().Key("mcp-list-content-" + rowKey).Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Center}).Children(func() {
-				ui.Column().Key("mcp-list-main-" + rowKey).
-					Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space0}).
+			ui.Row().Key("mcp-list-content-"+rowKey).Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Center)).Children(func() {
+				ui.Column().Key("mcp-list-main-"+rowKey).
+					Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 					Children(func() {
-						ui.Row().Key("mcp-list-title-row-" + rowKey).
-							Style(ui.Style{Align: style.Center, Gap: Space2}).
+						ui.Row().Key("mcp-list-title-row-"+rowKey).
+							Style(style.Align(style.Center), style.Gap(Space2)).
 							Children(func() {
 								ui.Text(srvVal.Name).
-									Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…"})
+									Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"))
 								if srvVal.ReadOnly {
 									Badge("mcp-list-readonly-"+rowKey, locale.T("setExtReadOnly"), ToneNeutral)
 								}
 							})
 						if subText != "" {
 							ui.Text(subText).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…"})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"))
 						}
 					})
-				ui.Box().Key("mcp-list-dot-" + rowKey).
-					Style(ui.Style{Width: style.Px(mcpStatusDotSize), Height: style.Px(mcpStatusDotSize), Radius: RadiusPill, Background: dotColor, NoShrink: true}).Label(dotLabel).
+				ui.Box().Key("mcp-list-dot-"+rowKey).
+					Style(style.Width(mcpStatusDotSize), style.Height(mcpStatusDotSize), style.Radius(RadiusPill), style.Background(dotColor), style.NoShrink(true)).Label(dotLabel).
 					Tooltip(dotLabel)
 
 				if !srvVal.ReadOnly {
@@ -988,7 +988,7 @@ func renderMCPDetailHeader(st *SettingsState) {
 	ui.Text(func() string {
 		st.domainSignal(settingsDomainMCP).Get()
 		return mcpDetailSheetTitle(st)
-	}).Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+	}).Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
 }
 
 func mcpDetailFooterVisible(st *SettingsState) bool {
@@ -1007,21 +1007,21 @@ func renderMCPDetailFooter(st *SettingsState) {
 		delBtnLabel := locale.T("setExtMcpDeleteServerBtn")
 		delBtn := ui.ButtonBase().Key("btn-mcp-detail-delete").
 			Label(delBtnLabel).
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				bg := ThemeSurfaceMain()
 				pressed := motionPressScale(true)
-				return ui.Style{
-					Height:      style.Px(ControlMD),
-					Padding:     style.Pad(0, Space4, 0, Space4),
-					Radius:      RadiusSM,
-					BorderWidth: Hairline,
-					BorderColor: ThemeBorder(),
-					Cursor:      style.CursorPointer,
-					Background:  bg,
-					Hover:       &ui.Style{Background: buttonOverlay(bg, ThemeDanger().Alpha(dangerHoverAlpha))},
-					Pressed:     &ui.Style{Background: buttonOverlay(bg, ThemeOverlayPressed()), Pose: pressed.Pose},
-				}.With(motionPressScale(false))
-			})
+				return style.Of(
+					style.Height(ControlMD),
+					style.Padding(0, Space4, 0, Space4),
+					style.Radius(RadiusSM),
+					style.BorderWidth(Hairline),
+					style.BorderColor(ThemeBorder()),
+					style.Cursor(style.CursorPointer),
+					style.Background(bg),
+					style.Hover(style.Background(buttonOverlay(bg, ThemeDanger().Alpha(dangerHoverAlpha)))),
+					style.Pressed(style.Background(buttonOverlay(bg, ThemeOverlayPressed())), pressed), motionPressScale(false),
+				)
+			}))
 		focusRing(delBtn)
 		delBtn.OnClick(func() {
 			deleteOpts := st.agentConfWriteOptionsFor(projectDir)
@@ -1033,7 +1033,7 @@ func renderMCPDetailFooter(st *SettingsState) {
 		})
 		delBtn.Children(func() {
 			ui.Text(delBtnLabel).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeDanger()})
+				Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeDanger()))
 		})
 	})
 }

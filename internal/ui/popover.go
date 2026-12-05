@@ -8,7 +8,7 @@ import (
 // 阴影写进元素的底座样式，所以要先于该元素自己的 .Style 调用：.Style 在底座之上合并，
 // 而 BaseStyle 会重置此前设置的 Style。
 func popoverCardShadow(card ui.Element) ui.Element {
-	return card.BaseStyle(ui.Style{Shadows: elevationShadows(ElevPopover)})
+	return card.BaseStyle(elevationShadowAttr(ElevPopover))
 }
 
 // popoverRiseOffset 返回浮层出现时该移开的距离（DIP）：向下展开（Below*）时从下往上抬，

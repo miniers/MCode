@@ -10,8 +10,8 @@ import (
 func TestPopoverCardDismissedAfterOutsideClick(t *testing.T) {
 	open, dismissed := ui.NewSignal(true), 0
 	tt := ui.NewTester(func() {
-		ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-			anchor := ui.Box().Style(ui.Style{Position: s.Absolute, Left: 20, Top: 20, Width: 80, Height: 24})
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			anchor := ui.Box().Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Width(80), s.Height(24))
 			PopoverCard(anchor, PopoverProps{Open: open, Width: 120, OnDismiss: func() { dismissed++ }}, func() {
 				ui.Text("浮层内容")
 			})
@@ -29,7 +29,7 @@ func TestPopoverCardDismissedAfterOutsideClick(t *testing.T) {
 func TestPopoverCardClosedDoesNotRender(t *testing.T) {
 	open, rendered := ui.NewSignal(false), 0
 	tt := ui.NewTester(func() {
-		anchor := ui.Box().Style(ui.Style{Width: 80, Height: 24})
+		anchor := ui.Box().Style(s.Width(80), s.Height(24))
 		PopoverCard(anchor, PopoverProps{Open: open}, func() { rendered++ })
 		PopoverCard(anchor, PopoverProps{}, func() { rendered++ })
 	}, 400, 300)

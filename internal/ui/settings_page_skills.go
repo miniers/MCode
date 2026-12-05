@@ -440,10 +440,10 @@ func renderSkillsContent(st *SettingsState) {
 		renderSkillDeleteDialog(st)
 	})
 
-	ui.Column().Key("skills-content").Style(ui.Style{Width: style.Fill, Gap: settingsSectionGap}).Children(func() {
+	ui.Column().Key("skills-content").Style(style.Width(style.Fill), style.Gap(settingsSectionGap)).Children(func() {
 		// 工具栏：搜索框（占满剩余宽度）、范围 Select、「导入」。
 		ui.Row().Key("skills-search-row").
-			Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
+			Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2)).
 			Children(func() {
 				renderSkillsSearchBox(st, searchText)
 				renderExtensionsScopeSelect(st, "sel-skills-scope", currentFilter, scopeLabels, labelToFilter, filterToLabel)
@@ -507,18 +507,18 @@ func renderSkillsContent(st *SettingsState) {
 			}
 			if snap.errMsg != "" {
 				ui.Text(snap.errMsg).
-					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
 			}
 			if snap.writeErr != "" {
 				ui.Text(snap.writeErr).
-					Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+					Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
 			}
 
 			isFiltered := searchQuery != ""
 			if showGlobal {
 				filteredGlobal := filterSkillEntries(globalEntries, searchQuery)
 				globalTitle := locale.T("setExtSkillsGlobalCount", "count", len(filteredGlobal))
-				ui.Column().Key("sec-skills-global").Style(ui.Style{Width: style.Fill, Gap: settingsSectionTitleGap}).Children(func() {
+				ui.Column().Key("sec-skills-global").Style(style.Width(style.Fill), style.Gap(settingsSectionTitleGap)).Children(func() {
 					renderSettingsSectionHeading("sec-skills-global-title", globalTitle)
 					SectionCard("skills.list-card", "", func() {
 						if len(filteredGlobal) == 0 && !snap.loading {
@@ -531,7 +531,7 @@ func renderSkillsContent(st *SettingsState) {
 								Icon:    IconSparkles(),
 								Title:   emptyTitle,
 								Compact: true,
-							}).Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space5, settingsRowPadX)})
+							}).Style(style.Width(style.Fill), style.Padding(Space5, settingsRowPadX))
 							return
 						}
 						if len(filteredGlobal) > 0 {
@@ -556,7 +556,7 @@ func renderSkillsContent(st *SettingsState) {
 				title := locale.T("setExtScopeProjectCount", "name", psVal.proj.Name, "count", len(filteredProj))
 				highlightActive := jumpProjectID != "" && jumpProjectID == psVal.proj.ID
 
-				ui.Column().Key("sec-skills-" + groupKey).Style(ui.Style{Width: style.Fill, Gap: settingsSectionTitleGap}).Children(func() {
+				ui.Column().Key("sec-skills-"+groupKey).Style(style.Width(style.Fill), style.Gap(settingsSectionTitleGap)).Children(func() {
 					renderSettingsSectionHeading("sec-skills-"+groupKey+"-title", title)
 					renderHighlightableSectionCard(
 						"sec-skills-"+groupKey+"-card",
@@ -566,12 +566,12 @@ func renderSkillsContent(st *SettingsState) {
 						func() { clearExtensionsJumpHighlight(st, psVal.proj.ID, jumpSeq) },
 						func() {
 							if psVal.loading && !psVal.loaded {
-								LoadingIndicator("skills-loading-"+groupKey, "", IconSM).Style(ui.Style{Margin: style.Pad(settingsRowPadY, settingsRowPadX)})
+								LoadingIndicator("skills-loading-"+groupKey, "", IconSM).Style(style.Margin(settingsRowPadY, settingsRowPadX))
 								return
 							}
 							if psVal.errMsg != "" {
 								ui.Text(psVal.errMsg).
-									Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Margin: style.Pad(settingsRowPadY, settingsRowPadX)})
+									Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()), style.Margin(settingsRowPadY, settingsRowPadX))
 								return
 							}
 							if len(filteredProj) == 0 {
@@ -579,8 +579,8 @@ func renderSkillsContent(st *SettingsState) {
 								if len(psVal.entries) > 0 && isFiltered {
 									emptyTitle = locale.T("setExtSkillsNoMatch")
 								}
-								ui.Row().Key("skills-empty-" + groupKey).
-									Style(ui.Style{Width: style.Fill, MinHeight: style.Px(settingsRowMinHeight), Padding: style.Pad(settingsRowPadY, settingsRowPadX), Align: style.Center}).
+								ui.Row().Key("skills-empty-"+groupKey).
+									Style(style.Width(style.Fill), style.MinHeight(settingsRowMinHeight), style.Padding(settingsRowPadY, settingsRowPadX), style.Align(style.Center)).
 									Children(func() {
 										EmptyState(EmptyStateProps{
 											Key:     "skills-empty-state-" + groupKey,
@@ -596,7 +596,7 @@ func renderSkillsContent(st *SettingsState) {
 				})
 			}
 			if filterNow == extensionsScopeAll && anyProjLoading {
-				LoadingIndicator("skills-projects-loading", locale.T("setExtScanningProjects"), IconSM, ThemeSecondaryText()).Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)})
+				LoadingIndicator("skills-projects-loading", locale.T("setExtScanningProjects"), IconSM, ThemeSecondaryText()).Style(style.Padding(settingsRowPadY, settingsRowPadX))
 			}
 		})
 	})
@@ -614,7 +614,7 @@ func renderProjectSkillsBody(st *SettingsState) {
 		staleProject := currentDir != "" && !projLoaded && snap.scannedDir != currentDir
 
 		if snap.loading || snap.operating || projLoading || staleProject {
-			LoadingIndicator("project-skills-loading", "", IconSM).Style(ui.Style{Margin: style.Pad(Space3, settingsRowPadX, Space1, settingsRowPadX)})
+			LoadingIndicator("project-skills-loading", "", IconSM).Style(style.Margin(Space3, settingsRowPadX, Space1, settingsRowPadX))
 		}
 		errMsg := snap.errMsg
 		if errMsg == "" {
@@ -622,11 +622,11 @@ func renderProjectSkillsBody(st *SettingsState) {
 		}
 		if errMsg != "" {
 			ui.Text(errMsg).
-				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Margin: style.Pad(Space3, settingsRowPadX, Space1, settingsRowPadX)})
+				Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()), style.Margin(Space3, settingsRowPadX, Space1, settingsRowPadX))
 		}
 		if snap.writeErr != "" {
 			ui.Text(snap.writeErr).
-				Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger(), Margin: style.Pad(Space3, settingsRowPadX, Space1, settingsRowPadX)})
+				Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()), style.Margin(Space3, settingsRowPadX, Space1, settingsRowPadX))
 		}
 		if staleProject {
 			return
@@ -636,7 +636,7 @@ func renderProjectSkillsBody(st *SettingsState) {
 		if len(projectEntries) == 0 {
 			if !snap.loading && !projLoading {
 				ui.Row().Key("project-skills-empty").
-					Style(ui.Style{Width: style.Fill, MinHeight: style.Px(settingsRowMinHeight), Padding: style.Pad(settingsRowPadY, settingsRowPadX), Align: style.Center}).
+					Style(style.Width(style.Fill), style.MinHeight(settingsRowMinHeight), style.Padding(settingsRowPadY, settingsRowPadX), style.Align(style.Center)).
 					Children(func() {
 						EmptyState(EmptyStateProps{
 							Key:     "project-skills-empty-state",
@@ -655,7 +655,7 @@ func renderProjectSkillsBody(st *SettingsState) {
 // renderSkillGroupTitle 渲染卡片内的来源标题。
 func renderSkillGroupTitle(title string) {
 	SectionHeading(nil, title).
-		Style(ui.Style{Margin: style.Pad(Space3, Space0, Space0, settingsRowPadX)})
+		Style(style.Margin(Space3, Space0, Space0, settingsRowPadX))
 }
 
 // setSkillsEnabled 批量设置一组技能的启用状态：沿用默认写选项，供测试和单项目入口调用。
@@ -828,18 +828,18 @@ func renderSkillAgentMenu(st *SettingsState, page *skillsPageState, skillKey, pr
 	if page.agentMenuOpen && page.agentMenuKey == skillKey {
 		baseBg = ThemeOverlaySelected()
 	}
-	btn := ui.ButtonBase().Key(skillKey + "-btn-agent").
-		Style(ui.Style{
-			Height:     style.Px(ControlSM),
-			Padding:    style.Pad(Space0, Space2),
-			Radius:     RadiusSM,
-			Gap:        Space1,
-			Align:      style.Center,
-			Cursor:     style.CursorPointer,
-			Background: baseBg,
-			Hover:      &ui.Style{Background: ThemeOverlayHover()},
-			Pressed:    &ui.Style{Background: ThemeOverlayPressed(), Pose: style.Pose{Scale: buttonPressScale}},
-		}.With(motionFeedback()).With(motionPressScale(false))).
+	btn := ui.ButtonBase().Key(skillKey+"-btn-agent").
+		Style(
+			style.Height(ControlSM),
+			style.Padding(Space0, Space2),
+			style.Radius(RadiusSM),
+			style.Gap(Space1),
+			style.Align(style.Center),
+			style.Cursor(style.CursorPointer),
+			style.Background(baseBg),
+			style.Hover(style.Background(ThemeOverlayHover())),
+			style.Pressed(style.Background(ThemeOverlayPressed()), style.Scale(buttonPressScale)), motionFeedback(), motionPressScale(false),
+		).
 		Label(locale.T("setExtSkillsAgentMenuA11y", "name", entryVal.Name)).
 		Tooltip(locale.T("setExtSkillsAgentMenuTip"))
 	focusRing(btn)
@@ -858,9 +858,9 @@ func renderSkillAgentMenu(st *SettingsState, page *skillsPageState, skillKey, pr
 	})
 	btn.Children(func() {
 		ui.Text(btnText).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSecondaryText(), MaxLines: 1})
+			Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 		ui.Icon(IconChevronDown()).
-			Style(ui.Style{Width: style.Px(skillAgentChevronSize), Height: style.Px(skillAgentChevronSize), TextColor: ThemeSecondaryText(), NoShrink: true})
+			Style(style.Width(skillAgentChevronSize), style.Height(skillAgentChevronSize), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
 	})
 	if page.agentMenuKey != skillKey {
 		return
@@ -869,11 +869,8 @@ func renderSkillAgentMenu(st *SettingsState, page *skillsPageState, skillKey, pr
 		page.agentMenuOpen = false
 		st.publish(settingsDomainSkills)
 	}, func() {
-		popoverCard(ui.Column().Key(skillKey + "-agent-menu")).
-			Style(ui.Style{MinWidth: style.Px(skillAgentMenuMinWidth), MaxWidth: style.Px(
-				skillAgentMenuMaxWidth), Padding: style.Pad(
-
-				Space1), Gap: Space0}).
+		popoverCard(ui.Column().Key(skillKey+"-agent-menu")).
+			Style(style.MinWidth(skillAgentMenuMinWidth), style.MaxWidth(skillAgentMenuMaxWidth), style.Padding(Space1), style.Gap(Space0)).
 			FocusGroup(ui.Vertical).
 			Children(func() {
 				for j, m := range entryVal.Members {
@@ -893,23 +890,23 @@ func renderSkillAgentMenu(st *SettingsState, page *skillsPageState, skillKey, pr
 					optKey := fmt.Sprintf("%s-agent-%d-%s-%s-%s", skillKey, j, mVal.Agent, mVal.Scope, mVal.Plugin)
 					optBtn := ui.ButtonBase().Key(optKey).
 						Label(a11yLabel).
-						Style(ui.Style{
-							Padding: style.Pad(Space2, Space3),
-							Radius:  RadiusSM,
-							Width:   style.Fill,
-							Justify: style.SpaceBetween,
-							Align:   style.Center,
-							Gap:     Space3,
-							Cursor:  style.CursorPointer,
-							Hover:   &ui.Style{Background: ThemeHover()},
-						}.With(motionFeedback()))
+						Style(
+							style.Padding(Space2, Space3),
+							style.Radius(RadiusSM),
+							style.Width(style.Fill),
+							style.Justify(style.SpaceBetween),
+							style.Align(style.Center),
+							style.Gap(Space3),
+							style.Cursor(style.CursorPointer),
+							style.Hover(style.Background(ThemeHover())), motionFeedback(),
+						)
 					focusRing(optBtn)
 					optBtn.OnClick(func() {
 						applySkillEnabledIn(st, projectDir, mVal, !enabled)
 					})
 					optBtn.Children(func() {
 						ui.Text(agentText).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
 
 						Badge(optKey+"-state", stateText, tone)
 					})
@@ -960,27 +957,24 @@ func renderSkillList(st *SettingsState, page *skillsPageState, groupKey, project
 		subText := skillRowSubText(scopeLabel, opts.ProjectDir, opts.Home, entryVal.Members)
 
 		ui.Row().Key(skillKey).
-			Style(ui.Style{Width: style.Fill, MinHeight: style.Px(
-				settingsRowMinHeight), Padding: style.Pad(
-
-				settingsRowPadY, settingsRowPadX), Align: style.Center, Gap: Space3}).
+			Style(style.Width(style.Fill), style.MinHeight(settingsRowMinHeight), style.Padding(settingsRowPadY, settingsRowPadX), style.Align(style.Center), style.Gap(Space3)).
 			Children(func() {
 				// 左侧展示技能名与精简状态摘要，窄窗下自动截断。
-				ui.Column().Key(skillKey + "-main").
-					Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space0}).
+				ui.Column().Key(skillKey+"-main").
+					Style(style.Grow(1), style.MinWidth(0), style.Gap(Space0)).
 					Children(func() {
 						ui.Text(entryVal.Name).
-							Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 500, TextColor: ThemePrimaryText(), MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"}).
+							Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…")).
 							Tooltip(entryVal.Name)
 						if subText != "" {
 							ui.Text(subText).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MinWidth(0), style.MaxLines(1), style.Ellipsis("…"))
 						}
 					})
 
 				settingRowRight(skillKey+"-actions", func() {
-					ui.Row().Key(skillKey + "-controls").
-						Style(ui.Style{NoShrink: true, Align: style.Center, Gap: Space2}).
+					ui.Row().Key(skillKey+"-controls").
+						Style(style.NoShrink(true), style.Align(style.Center), style.Gap(Space2)).
 						Children(func() {
 							renderSkillAgentMenu(st, page, skillKey, projectDir, entryVal)
 							renderSkillRowMenu(st, page, skillKey, projectDir, entryVal)
@@ -1034,8 +1028,8 @@ func renderSkillRowMenu(st *SettingsState, page *skillsPageState, skillKey, proj
 		page.rowMenuLinks = nil
 		st.publish(settingsDomainSkills)
 	}, func() {
-		popoverCard(ui.Column().Key(skillKey + "-menu")).
-			Style(ui.Style{MinWidth: 240, MaxWidth: 360, Padding: style.Pad(Space1), Gap: Space0}).
+		popoverCard(ui.Column().Key(skillKey+"-menu")).
+			Style(style.MinWidth(240), style.MaxWidth(360), style.Padding(Space1), style.Gap(Space0)).
 			FocusGroup(ui.Vertical).
 			Children(func() {
 				hasMeta := false
@@ -1046,9 +1040,8 @@ func renderSkillRowMenu(st *SettingsState, page *skillsPageState, skillKey, proj
 					}
 				}
 				if hasMeta {
-					ui.Column().Key(skillKey + "-menu-meta").
-						Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-							Space1, Space3), Gap: Space2}).
+					ui.Column().Key(skillKey+"-menu-meta").
+						Style(style.Width(style.Fill), style.Padding(Space1, Space3), style.Gap(Space2)).
 						Children(func() {
 							for j, m := range entryVal.Members {
 								agentText := skillMemberAgentLabel(m)
@@ -1057,37 +1050,34 @@ func renderSkillRowMenu(st *SettingsState, page *skillsPageState, skillKey, proj
 									continue
 								}
 								ui.Column().Key(fmt.Sprintf("%s-menu-meta-%d", skillKey, j)).
-									Style(ui.Style{Width: style.Fill, Gap: Space0}).
+									Style(style.Width(style.Fill), style.Gap(Space0)).
 									Children(func() {
 										if agentText != "" || m.Plugin != "" {
 											ui.Row().Key(fmt.Sprintf("%s-menu-agent-%d", skillKey, j)).
-												Style(ui.Style{Align: style.Center, Gap: Space1}).
+												Style(style.Align(style.Center), style.Gap(Space1)).
 												Children(func() {
 													if agentText != "" {
 														settingBadge(fmt.Sprintf("%s-menu-badge-%d", skillKey, j), agentText)
 													}
 													if m.Plugin != "" {
 														ui.Text(m.Plugin).
-															Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+															Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 													}
 												})
 										}
 										if m.Path != "" {
 											ui.Text(m.Path).
-												Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), Width: style.Fill})
+												Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.Width(style.Fill))
 										}
 										if hasLink {
 											ui.Text(locale.T("setExtSkillsRealDir", "dir", page.rowMenuLinks[j].realDir)).
-												Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), Width: style.Fill})
+												Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.Width(style.Fill))
 										}
 									})
 							}
 						})
-					ui.Box().Key(skillKey + "-menu-div").
-						Style(ui.Style{Width: style.Fill, Height: style.Px(
-							Hairline), Background: ThemeHairline(), Margin: style.Pad(
-
-							Space1, Space0)})
+					ui.Box().Key(skillKey+"-menu-div").
+						Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeHairline()), style.Margin(Space1, Space0))
 				}
 
 				for j, m := range entryVal.Members {

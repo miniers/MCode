@@ -593,9 +593,7 @@ func attentionToneColor(tone Tone) style.Color {
 func renderAttentionKindMark(kind string) {
 	symbol, tone := attentionKindMark(kind)
 	ui.Text(symbol).
-		Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: attentionToneColor(tone), Width: style.Px(
-
-			IconSM), TextAlign: style.Center, MaxLines: 1, NoShrink: true})
+		Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(attentionToneColor(tone)), style.Width(IconSM), style.TextAlign(style.Center), style.MaxLines(1), style.NoShrink(true))
 }
 
 func attentionInboxShortcutLabel() string {
@@ -646,20 +644,20 @@ func renderAttentionInboxEntry(s *chatState) {
 	var row ui.Element
 	row = ui.Row().Key("sidebar-attention-inbox").
 		OnHover(func(in bool) { hoverSig.Set(in) }).
-		Style(func() ui.Style {
-			base := ui.Style{
-				MinHeight: style.Px(HeightThreadRow),
-				Padding:   style.Pad(Space1, ListInset, Space1, ListInset),
-				Margin:    style.Pad(Space0, ListInset, 0, ListInset),
-				Gap:       Space3, Align: style.Center, Radius: RowCornerRadius,
-			}
+		Style(style.Dynamic(func() style.Attr {
+			base := style.Of(
+				style.MinHeight(HeightThreadRow),
+				style.Padding(Space1, ListInset, Space1, ListInset),
+				style.Margin(Space0, ListInset, 0, ListInset),
+				style.Gap(Space3), style.Align(style.Center), style.Radius(RowCornerRadius),
+			)
 			if openSig.Get() {
-				base.Background = ThemeSelected()
+				base = style.Of(base, style.Background(ThemeSelected()))
 			} else if hoverSig.Get() {
-				base.Background = ThemeHover()
+				base = style.Of(base, style.Background(ThemeHover()))
 			}
 			return base
-		}).
+		})).
 		Label(locale.T("miscAttentionTitle")).
 		Focusable()
 
@@ -668,13 +666,13 @@ func renderAttentionInboxEntry(s *chatState) {
 	row.OnClick(s.toggleAttentionInbox)
 
 	row.Children(func() {
-		ui.Icon(IconTray()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+		ui.Icon(IconTray()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 		ui.Text(locale.T("miscAttentionTitle")).
-			Style(ui.Style{FontSize: scaledFont(TypeBody), TextColor: ThemePrimaryText().Alpha(0.92), Grow: 1, MaxLines: 1})
+			Style(style.FontSize(scaledFont(TypeBody)), style.TextColor(ThemePrimaryText().Alpha(0.92)), style.Grow(1), style.MaxLines(1))
 		ui.Show(func() bool {
 			return hoverSig.Get() || row.FocusWithin()
 		}, func() {
-			Kbd("sidebar-attention-inbox-kbd", attentionInboxShortcutLabel()).Style(ui.Style{NoShrink: true})
+			Kbd("sidebar-attention-inbox-kbd", attentionInboxShortcutLabel()).Style(style.NoShrink(true))
 		})
 		ui.Dynamic(func() {
 			counts := badge.Get()
@@ -685,10 +683,10 @@ func renderAttentionInboxEntry(s *chatState) {
 				ui.Row().Key("sidebar-attention-inbox-info-dot").
 					Label(locale.T("miscAttentionNewResults")).
 					Tooltip(locale.T("miscAttentionNewResultsTooltip")).
-					Style(ui.Style{Align: style.Center, NoShrink: true}).
+					Style(style.Align(style.Center), style.NoShrink(true)).
 					Children(func() {
 						ui.Text("○").
-							Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+							Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 					})
 			}
 		})
@@ -713,22 +711,17 @@ func renderAttentionInboxPopover(s *chatState) {
 	})
 
 	popoverCard(ui.Column().Key("sidebar-attention-inbox-menu").
-		Style(ui.Style{MinWidth: style.Px(attentionInboxMinWidth), MaxWidth: style.Px(
-			attentionInboxMaxWidth), Padding: style.Pad(
-
-			Space2), Gap: Space0})).
+		Style(style.MinWidth(attentionInboxMinWidth), style.MaxWidth(attentionInboxMaxWidth), style.Padding(Space2), style.Gap(Space0))).
 		Children(func() {
 			headerHoverSig := ui.NewSignal(false)
 			header := ui.Row().Key("sidebar-attention-inbox-header").
 				OnHover(func(in bool) { headerHoverSig.Set(in) }).
-				Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2, Padding: style.Pad(
-
-					Space0, Space2, Space1, Space2)})
+				Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2), style.Padding(Space0, Space2, Space1, Space2))
 			header.Children(func() {
 				ui.Text(locale.T("miscAttentionTitle")).
-					Style(ui.Style{FontSize: scaledFont(TypeBody), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1})
+					Style(style.FontSize(scaledFont(TypeBody)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1))
 				ui.Show(headerHoverSig.Get, func() {
-					Kbd("sidebar-attention-inbox-header-kbd", attentionInboxShortcutLabel()).Style(ui.Style{NoShrink: true})
+					Kbd("sidebar-attention-inbox-header-kbd", attentionInboxShortcutLabel()).Style(style.NoShrink(true))
 				})
 				// 总管入口：只用于查看已存在的总管会话，还没有会话时不显示。
 				steward := ui.NewMemo(func() string {
@@ -751,19 +744,17 @@ func renderAttentionInboxPopover(s *chatState) {
 								st.openSignal().Set(false)
 								s.openStewardThread()
 							},
-						}).Style(ui.Style{Margin: style.Pad(0, Space2, 0, 0)})
+						}).Style(style.Margin(0, Space2, 0, 0))
 					}
 				})
 			})
 
 			ui.Show(func() bool { return view.Get().err != "" }, func() {
 				ui.Row().Key("sidebar-attention-inbox-error").
-					Style(ui.Style{Width: style.Fill, Align: style.Center, Padding: style.Pad(
-
-						Space0, Space2, Space1, Space2)}).
+					Style(style.Width(style.Fill), style.Align(style.Center), style.Padding(Space0, Space2, Space1, Space2)).
 					Children(func() {
 						ui.Text(func() string { return view.Get().err }).
-							Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeDanger(), Grow: 1})
+							Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeDanger()), style.Grow(1))
 						Button(ButtonOpts{
 							Text:    locale.T("commonRetry"),
 							Label:   locale.T("miscAttentionRetryLabel"),
@@ -787,17 +778,17 @@ func renderAttentionInboxPopover(s *chatState) {
 				return v.loaded && len(v.items) == 0
 			}, func() {
 				ui.Text(locale.T("miscAttentionEmpty")).
-					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), Padding: style.Pad(Space2, Space2)})
+					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Padding(Space2, Space2))
 			})
 			ui.Show(func() bool {
 				v := view.Get()
 				return v.loaded && len(v.items) > 0
 			}, func() {
 				ui.ScrollView().Key("sidebar-attention-inbox-scroll").
-					Style(ui.Style{MaxHeight: style.Px(attentionInboxPopoverMaxHeight)}).
+					Style(style.MaxHeight(attentionInboxPopoverMaxHeight)).
 					Children(func() {
 						ui.Column().Key("sidebar-attention-inbox-list").
-							Style(ui.Style{Gap: Space0}).
+							Style(style.Gap(Space0)).
 							Children(func() {
 								for _, group := range attentionInboxGroups {
 									renderAttentionInboxGroup(s, group.kind, attentionKindTitle(group.kind), func() []AttentionItem {
@@ -812,7 +803,7 @@ func renderAttentionInboxPopover(s *chatState) {
 			})
 			ui.Show(func() bool { return len(view.Get().items) >= attentionInboxLimit }, func() {
 				ui.Text(locale.T("miscAttentionLimitHint", "limit", attentionInboxLimit)).
-					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), Padding: style.Pad(Space1, Space2, Space0, Space2)})
+					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Padding(Space1, Space2, Space0, Space2))
 			})
 		})
 }
@@ -821,16 +812,14 @@ func renderAttentionInboxPopover(s *chatState) {
 func renderAttentionInboxGroup(s *chatState, key, title string, items func() []AttentionItem) {
 	list := ui.NewMemoFunc(items, slices.Equal)
 	ui.Show(func() bool { return len(list.Get()) > 0 }, func() {
-		ui.Row().Key("attention-group-" + key).
-			Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2, Padding: style.Pad(
-
-				Space1, Space2, Space0, Space2)}).
+		ui.Row().Key("attention-group-"+key).
+			Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2), style.Padding(Space1, Space2, Space0, Space2)).
 			Children(func() {
 				renderAttentionKindMark(key)
 				ui.Text(title).
-					Style(ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText(), Grow: 1})
+					Style(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.Grow(1))
 				ui.Text(func() string { return strconv.Itoa(len(list.Get())) }).
-					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
+					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 			})
 		ui.For(list, func(item AttentionItem) string { return item.ID }, func(item AttentionItem) {
 			renderAttentionInboxItem(s, item)
@@ -848,14 +837,14 @@ func renderAttentionInboxItem(s *chatState, item AttentionItem) {
 
 	hoverSig := ui.NewSignal(false)
 	focusSig := ui.NewSignal(false)
-	row := ui.Row().Key("attention-item-" + item.ID).
+	row := ui.Row().Key("attention-item-"+item.ID).
 		OnHover(func(in bool) { hoverSig.Set(in) }).
 		OnFocus(focusSig.Set).
-		Style(ui.Style{
-			Width: style.Fill, Padding: style.Pad(Space1, Space2),
-			Radius: RadiusSM, Gap: Space3, Align: style.Center,
-			Hover: &ui.Style{Background: ThemeHover()},
-		}.With(motionListItem())).
+		Style(
+			style.Width(style.Fill), style.Padding(Space1, Space2),
+			style.Radius(RadiusSM), style.Gap(Space3), style.Align(style.Center),
+			style.Hover(style.Background(ThemeHover())), motionListItem(),
+		).
 		Focusable().
 		Label(locale.T("miscAttentionItemLabel", "title", title))
 	focusRing(row)
@@ -865,21 +854,21 @@ func renderAttentionInboxItem(s *chatState, item AttentionItem) {
 
 	row.Children(func() {
 		renderAttentionKindMark(item.Kind)
-		ui.Column().Key("attention-item-text-" + item.ID).
-			Style(ui.Style{Gap: Space0, Grow: 1}).
+		ui.Column().Key("attention-item-text-"+item.ID).
+			Style(style.Gap(Space0), style.Grow(1)).
 			Children(func() {
 				ui.Text(title).
-					Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
-				ui.Row().Key("attention-item-meta-" + item.ID).
-					Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
+					Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+				ui.Row().Key("attention-item-meta-"+item.ID).
+					Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
 					Children(func() {
 						if item.Detail != "" {
 							ui.Text(item.Detail).
-								Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), Grow: 1, MaxLines: 1})
+								Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.Grow(1), style.MaxLines(1))
 						}
 						if rel := formatRelativeTime(item.CreatedAt); rel != "" {
 							ui.Text(rel).
-								Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
+								Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 						}
 					})
 			})

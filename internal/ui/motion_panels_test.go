@@ -41,8 +41,8 @@ func TestMotionPanelsQuotaReducedJump(t *testing.T) {
 		actual.Frame()
 		expected := ui.NewTesterWith(func() {
 			color := quotaLevelColor(u)
-			ui.Box().Key("expected").Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD)}).Children(func() {
-				ui.Image(makeQuotaRingSVG(isDark(), u/100, 0, true, false, color, ThemeSecondaryText())).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD)})
+			ui.Box().Key("expected").Style(style.Width(IconMD), style.Height(IconMD)).Children(func() {
+				ui.Image(makeQuotaRingSVG(isDark(), u/100, 0, true, false, color, ThemeSecondaryText())).Style(style.Width(IconMD), style.Height(IconMD))
 			})
 		}, 40, 40, options)
 		expected.Frame()
@@ -61,15 +61,15 @@ func TestMotionPanelsReducedFeedback(t *testing.T) {
 	color := ui.NewSignal(style.Color{R: 255, A: 255})
 	options := ui.TesterOptions{ReduceMotion: true}
 	actual := ui.NewTesterWith(func() {
-		ui.Box().Key("item").Style(func() ui.Style {
-			return ui.Style{Position: style.Absolute, Left: style.Px(x.Get()), Top: style.Px(0), Width: style.Px(20), Height: style.Px(20), Background: color.Get()}.With(motionFeedback())
-		}).Label("item")
+		ui.Box().Key("item").Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Position(style.Absolute), style.Left(x.Get()), style.Top(0), style.Width(20), style.Height(20), style.Background(color.Get()), motionFeedback())
+		})).Label("item")
 	}, 100, 40, options)
 	x.Set(50)
 	color.Set(style.Color{B: 255, A: 255})
 	actual.Frame()
 	expected := ui.NewTesterWith(func() {
-		ui.Box().Key("item").Style(ui.Style{Position: style.Absolute, Left: style.Px(50), Top: style.Px(0), Width: style.Px(20), Height: style.Px(20), Background: style.Color{B: 255, A: 255}}).Label("item")
+		ui.Box().Key("item").Style(style.Position(style.Absolute), style.Left(50), style.Top(0), style.Width(20), style.Height(20), style.Background(style.Color{B: 255, A: 255})).Label("item")
 	}, 100, 40, options)
 	expected.Frame()
 	if !bytes.Equal(actual.Image().Pix, expected.Image().Pix) {
@@ -158,7 +158,7 @@ func TestMotionPanelsSwarmReduced(t *testing.T) {
 			rev.Get()
 			return frame
 		}, func(a, b swarmFloatFrame) bool { return false })
-		ui.Column().Key("shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Key("shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.Show(show, func() {
 				renderSwarmPanelCard(s, frameMemo, teamPanelID)
 			})

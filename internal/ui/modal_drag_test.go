@@ -32,27 +32,27 @@ func testDraggableSheet(key string, open *ui.Signal[bool], title string, width f
 	Sheet(SheetProps{Key: key, Label: "dialog-card-" + key, Open: open, Width: staticWidth}, func() {
 		col := ui.Column()
 		if resizable {
-			col.Style(func() ui.Style {
+			col.Style(s.Dynamic(func() s.Attr {
 				sz := size.Get()
 				w, h := modalResizeSize(key, width, 420, 360, 240, sz.Width, sz.Height)
-				return ui.Style{Width: s.Px(w), Height: s.Px(h), Grow: 1, Padding: s.Pad(Space6), Gap: Space4}
-			})
+				return s.Of(s.Width(w), s.Height(h), s.Grow(1), s.Padding(Space6), s.Gap(Space4))
+			}))
 		} else {
-			col.Style(ui.Style{Width: s.Fill, Grow: 1, Padding: s.Pad(Space6), Gap: Space4})
+			col.Style(s.Width(s.Fill), s.Grow(1), s.Padding(Space6), s.Gap(Space4))
 		}
 		col.Children(func() {
-			titleRow := ui.Row().Style(func() ui.Style {
-				st := ui.Style{Width: s.Fill}
+			titleRow := ui.Row().Style(s.Dynamic(func() s.Attr {
+				st := s.Width(s.Fill)
 				if draggable {
-					st = st.With(modalDragHandleStyle)
+					st = s.Of(st, modalDragHandleStyle)
 				}
 				return st
-			})
+			}))
 			if draggable {
 				titleRow = modalDragHandle(key, titleRow)
 			}
 			titleRow.Children(func() {
-				ui.Text(title).Style(ui.Style{FontSize: TypeTitle, FontWeight: s.Weight(weightFor(600)), TextColor: ThemePrimaryText()})
+				ui.Text(title).Style(s.FontSize(TypeTitle), s.FontWeight(s.Weight(weightFor(600))), s.TextColor(ThemePrimaryText()))
 			})
 			if body != nil {
 				body()

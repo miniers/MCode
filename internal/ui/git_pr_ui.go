@@ -749,26 +749,26 @@ func renderGitPRWindow(s *chatState) {
 
 		ui.Column().Key("git-pr-window-root").
 			Label(locale.T("gitPRWindow")).
-			Style(func() ui.Style {
-				return ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeWindowBg(), Overflow: style.Clip}
-			}).
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeWindowBg()), style.Overflow(style.Clip))
+			})).
 			Children(func() {
 				titleBar := c.TitleBar()
 				ui.Row().Key("git-pr-window-strip").
 					DragWindow().
-					Style(func() ui.Style {
+					Style(style.Dynamic(func() style.Attr {
 						stripLeading, stripTrailing := beeWindowStripInsets(titleBarGOOS, titleBar.Get())
-						return ui.Style{
-							Width: style.Fill, Height: style.Px(beeWindowStripHeight), Align: style.Center,
-							Padding: style.Pad(0, stripTrailing, 0, stripLeading), Gap: Space2,
-							Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder(),
-						}
-					}).
+						return style.Of(
+							style.Width(style.Fill), style.Height(beeWindowStripHeight), style.Align(style.Center),
+							style.Padding(0, stripTrailing, 0, stripLeading), style.Gap(Space2), style.BorderColor(ThemeBorder()),
+							style.BorderWidth(0, 0, Hairline, 0),
+						)
+					})).
 					Children(func() {
 						ui.Text("Pull Request").
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+							}))
 						ui.Spacer()
 						IconButton(IconButtonProps{
 							Key:     "modal-git-pr-refresh",
@@ -787,17 +787,17 @@ func renderGitPRWindow(s *chatState) {
 					})
 
 				ui.Column().Key("git-pr-window-body").
-					Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Padding: style.Pad(Space5)}).
+					Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space5)).
 					Children(func() {
 						ui.Row().Key("modal-git-pr-body").
 							Label(locale.T("gitPRContentArea")).
-							Style(ui.Style{Width: style.Fill, Gap: Space4, Align: style.Start}).
+							Style(style.Width(style.Fill), style.Gap(Space4), style.Align(style.Start)).
 							Children(func() {
 								renderGitPRListPaneLive(s, st, contentH)
 								ui.Column().Key("modal-git-pr-divider").
-									Style(func() ui.Style {
-										return ui.Style{Width: style.Px(Hairline), Height: style.Px(contentH()), NoShrink: true, Background: ThemeHairline()}
-									})
+									Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.Width(Hairline), style.Height(contentH()), style.NoShrink(true), style.Background(ThemeHairline()))
+									}))
 								renderGitPRDetailPaneLive(s, st, contentH)
 							})
 					})
@@ -812,7 +812,7 @@ func renderGitPREmptyState(s *chatState, threadID string) {
 	if repoURL == "" {
 		tip = locale.T("gitNoRemoteURL")
 	}
-	ui.Column().Key("modal-git-pr-empty").Style(ui.Style{Width: style.Fill, Grow: 1, Align: style.Center, Justify: style.Center}).Children(func() {
+	ui.Column().Key("modal-git-pr-empty").Style(style.Width(style.Fill), style.Grow(1), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 		EmptyState(EmptyStateProps{
 			Icon:  IconGitPullRequestCreate(),
 			Title: locale.T("gitPRNoneOpen"),
@@ -868,7 +868,7 @@ func renderGitPRListPaneLive(s *chatState, st *gitPRDialogState, contentHFn func
 		})
 	}
 	ui.Column().Key("modal-git-pr-list-pane").
-		Style(ui.Style{Width: style.Px(gitPRListPaneWidth), NoShrink: true, Gap: Space2}).
+		Style(style.Width(gitPRListPaneWidth), style.NoShrink(true), style.Gap(Space2)).
 		Children(func() {
 			renderGitPRListControls(s, st, querySig, filterOpenSig)
 			ui.Dynamic(func() {
@@ -897,7 +897,7 @@ func renderGitPRListPaneLive(s *chatState, st *gitPRDialogState, contentHFn func
 
 				switch {
 				case loading && len(prs) == 0:
-					ui.Column().Key("modal-git-pr-list-loading").Style(ui.Style{Width: style.Fill}).Label(locale.T("gitPRLoadingList")).Children(func() {
+					ui.Column().Key("modal-git-pr-list-loading").Style(style.Width(style.Fill)).Label(locale.T("gitPRLoadingList")).Children(func() {
 						renderSkeletonRows("modal-git-pr-list-skeleton", 6, uiFont(TypeBody)+Space2, Space2)
 					})
 				case errText != "" && len(prs) == 0:
@@ -915,10 +915,10 @@ func renderGitPRListPaneLive(s *chatState, st *gitPRDialogState, contentHFn func
 						break
 					}
 					ui.ScrollView().Key("modal-git-pr-list-scroll").
-						Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(listH)}).
+						Style(style.Width(style.Fill), style.MaxHeight(listH)).
 						Children(func() {
 							ui.Column().Key("modal-git-pr-list").
-								Style(ui.Style{Width: style.Fill, Gap: Space1}).
+								Style(style.Width(style.Fill), style.Gap(Space1)).
 								Children(func() {
 									for _, pr := range filtered {
 										renderGitPRListRow(s, pr, pr.Number == selected)
@@ -960,13 +960,13 @@ func renderGitPRListPane(s *chatState, prs []git.PRSummary, selected int, loadin
 		listH = max(0, listH-ControlSM-Space2)
 	}
 	ui.Column().Key("modal-git-pr-list-pane").
-		Style(ui.Style{Width: style.Px(gitPRListPaneWidth), NoShrink: true, Gap: Space2}).
+		Style(style.Width(gitPRListPaneWidth), style.NoShrink(true), style.Gap(Space2)).
 		Children(func() {
 			renderGitPRListControls(s, st, ui.NewSignal(query), ui.NewSignal(false))
 
 			switch {
 			case loading && len(prs) == 0:
-				ui.Column().Key("modal-git-pr-list-loading").Style(ui.Style{Width: style.Fill}).Label(locale.T("gitPRLoadingList")).Children(func() {
+				ui.Column().Key("modal-git-pr-list-loading").Style(style.Width(style.Fill)).Label(locale.T("gitPRLoadingList")).Children(func() {
 					renderSkeletonRows("modal-git-pr-list-skeleton", 6, uiFont(TypeBody)+Space2, Space2)
 				})
 			case errText != "" && len(prs) == 0:
@@ -984,10 +984,10 @@ func renderGitPRListPane(s *chatState, prs []git.PRSummary, selected int, loadin
 					break
 				}
 				ui.ScrollView().Key("modal-git-pr-list-scroll").
-					Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(listH)}).
+					Style(style.Width(style.Fill), style.MaxHeight(listH)).
 					Children(func() {
 						ui.Column().Key("modal-git-pr-list").
-							Style(ui.Style{Width: style.Fill, Gap: Space1}).
+							Style(style.Width(style.Fill), style.Gap(Space1)).
 							Children(func() {
 								for _, pr := range filtered {
 									renderGitPRListRow(s, pr, pr.Number == selected)
@@ -1006,10 +1006,10 @@ func renderGitPRListPane(s *chatState, prs []git.PRSummary, selected int, loadin
 // renderGitPRListError 渲染列表错误：一行灰字加「重试」。
 func renderGitPRListError(s *chatState, errText string) {
 	ui.Row().Key("modal-git-pr-list-error").
-		Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
+		Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
 		Children(func() {
 			ui.Text(errText).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, Grow: 1}).Tooltip(errText)
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Grow(1)).Tooltip(errText)
 
 			Button(ButtonOpts{
 				Key:     "modal-git-pr-list-retry",
@@ -1050,20 +1050,20 @@ func renderGitPRListRow(s *chatState, pr git.PRSummary, active bool) {
 	key := fmt.Sprintf("modal-git-pr-row-%d", pr.Number)
 	row := ui.ButtonBase().Key(key).
 		Label(locale.T("gitPRViewItemAria", "number", pr.Number, "title", pr.Title)).
-		Style(func() ui.Style {
-			st := ui.Style{Padding: style.Pad(Space2, Space3), Radius: RadiusMD, Width: style.Fill, Justify: style.Start, Align: style.Start}
+		Style(style.Dynamic(func() style.Attr {
+			st := style.Of(style.Padding(Space2, Space3), style.Radius(RadiusMD), style.Width(style.Fill), style.Justify(style.Start), style.Align(style.Start))
 			if active {
-				st.Background = ThemeSelected()
+				st = style.Of(st, style.Background(ThemeSelected()))
 			} else {
-				st.Hover = &ui.Style{Background: ThemeHover()}
+				st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 			}
 			if !reduceMotion() {
-				st = st.With(motionStyle(buttonMotionStyle))
-				st.Pose = style.Pose{Scale: 1}
-				st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+				st = style.Of(st, motionStyle(buttonMotionStyle))
+				st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
+				st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
 			}
 			return st
-		}).
+		})).
 		OnClick(func() {
 			s.selectGitPR(pr.Number)
 		})
@@ -1080,44 +1080,44 @@ func renderGitPRListRow(s *chatState, pr git.PRSummary, active bool) {
 	}
 
 	row.Children(func() {
-		ui.Column().Key(key + "-content").
-			Style(ui.Style{Width: style.Fill, Gap: Space1}).
+		ui.Column().Key(key+"-content").
+			Style(style.Width(style.Fill), style.Gap(Space1)).
 			Children(func() {
-				ui.Row().Key(key + "-line1").
-					Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
+				ui.Row().Key(key+"-line1").
+					Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
 					Children(func() {
 						ui.Box().Key(key + "-dot").
-							Style(func() ui.Style {
-								return ui.Style{Width: style.Px(Space2), Height: style.Px(Space2), Radius: RadiusPill, NoShrink: true, Background: dotColor()}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.Width(Space2), style.Height(Space2), style.Radius(RadiusPill), style.NoShrink(true), style.Background(dotColor()))
+							}))
 						ui.Text(pr.Title).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+							}))
 
 						if icon, colorFn, tip := gitPRCIIconFn(pr.ChecksState); icon != nil {
-							ui.Icon(icon).Style(func() ui.Style {
-								return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: colorFn()}
-							}).Tooltip(tip)
+							ui.Icon(icon).Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(colorFn()))
+							})).Tooltip(tip)
 						}
 					})
-				ui.Row().Key(key + "-line2").
-					Style(ui.Style{Width: style.Fill, Gap: Space2, Padding: style.Pad(0, 0, 0, Space4), Align: style.Center}).
+				ui.Row().Key(key+"-line2").
+					Style(style.Width(style.Fill), style.Gap(Space2), style.Padding(0, 0, 0, Space4), style.Align(style.Center)).
 					Children(func() {
 						ui.Text(gitPRListSecondLine(pr)).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, Ellipsis: "…", Grow: 1, MinWidth: style.Px(0)}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+							}))
 
 						switch strings.ToUpper(strings.TrimSpace(pr.ReviewDecision)) {
 						case "APPROVED":
-							ui.Icon(IconUserRoundCheck()).Style(func() ui.Style {
-								return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()}
-							}).Tooltip(locale.T("gitPRApproved"))
+							ui.Icon(IconUserRoundCheck()).Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSuccess()))
+							})).Tooltip(locale.T("gitPRApproved"))
 						case "CHANGES_REQUESTED":
-							ui.Icon(IconPencilLine()).Style(func() ui.Style {
-								return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeWarning()}
-							}).Tooltip(locale.T("gitPRChangesRequested"))
+							ui.Icon(IconPencilLine()).Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeWarning()))
+							})).Tooltip(locale.T("gitPRChangesRequested"))
 						}
 					})
 			})
@@ -1198,21 +1198,21 @@ func renderGitPRDetailPaneLive(s *chatState, st *gitPRDialogState, contentHFn fu
 		}
 	})
 	ui.Column().Key("modal-git-pr-detail-pane").
-		Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space3}).
+		Style(style.Grow(1), style.MinWidth(0), style.Gap(Space3)).
 		Children(func() {
 			ui.Dynamic(func() {
 				k := keyMemo.Get()
 				switch k.mode {
 				case "empty", "nil":
 				case "loading":
-					ui.Column().Key("modal-git-pr-detail-loading").Style(ui.Style{Width: style.Fill}).Label(locale.T("gitPRLoadingDetail")).Children(func() {
+					ui.Column().Key("modal-git-pr-detail-loading").Style(style.Width(style.Fill)).Label(locale.T("gitPRLoadingDetail")).Children(func() {
 						renderSkeletonRows("modal-git-pr-detail-skeleton", 5, uiFont(TypeBody)+Space2, Space3)
 					})
 				case "err":
 					ui.Text(k.errText).
-						Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 4}
-						})
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(4))
+						}))
 				case "detail":
 					st.mu.Lock()
 					var detailCopy git.PRDetail
@@ -1234,9 +1234,9 @@ func renderGitPRDetailPaneLive(s *chatState, st *gitPRDialogState, contentHFn fu
 				st.mu.Unlock()
 				if errText != "" && hasDetail {
 					ui.Text(errText).
-						Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1}
-						}).
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(1))
+						})).
 						Tooltip(errText)
 				}
 			})
@@ -1251,20 +1251,20 @@ func renderGitPRDetailPane(s *chatState, detail *git.PRDetail, selected int, loa
 		detailH = max(0, contentH-ControlSM-Space3)
 	}
 	ui.Column().Key("modal-git-pr-detail-pane").
-		Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space3}).
+		Style(style.Grow(1), style.MinWidth(0), style.Gap(Space3)).
 		Children(func() {
 			switch {
 			case selected == 0:
 				// 列表加载完成后会自动选中第一条；这里只在极短的过渡帧里留空。
 			case loading && detail == nil:
-				ui.Column().Key("modal-git-pr-detail-loading").Style(ui.Style{Width: style.Fill}).Label(locale.T("gitPRLoadingDetail")).Children(func() {
+				ui.Column().Key("modal-git-pr-detail-loading").Style(style.Width(style.Fill)).Label(locale.T("gitPRLoadingDetail")).Children(func() {
 					renderSkeletonRows("modal-git-pr-detail-skeleton", 5, uiFont(TypeBody)+Space2, Space3)
 				})
 			case errText != "" && detail == nil:
 				ui.Text(errText).
-					Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 4}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(4))
+					}))
 			case detail == nil:
 				// 没有可显示的详情：保持空白，不占用位文字。
 			default:
@@ -1273,9 +1273,9 @@ func renderGitPRDetailPane(s *chatState, detail *git.PRDetail, selected int, loa
 
 			if errText != "" && detail != nil {
 				ui.Text(errText).
-					Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1}
-					}).
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(1))
+					})).
 					Tooltip(errText)
 			}
 		})
@@ -1444,7 +1444,7 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 	}
 
 	ui.Column().Key("modal-git-pr-detail").
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			h := contentHFn()
 			gitPaneAreaSignal(s, "pr").Get()
 			st.mu.Lock()
@@ -1453,15 +1453,15 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 			if hasErr {
 				h = max(0, h-ControlSM-Space3)
 			}
-			return ui.Style{Width: style.Fill, Height: style.Px(h), Gap: Space3}
-		}).
+			return style.Of(style.Width(style.Fill), style.Height(h), style.Gap(Space3))
+		})).
 		Children(func() {
 			// 头部：标题、元信息与右上操作。
 			ui.Column().Key("modal-git-pr-detail-head").
-				Style(ui.Style{Width: style.Fill, NoShrink: true, Gap: Space2}).
+				Style(style.Width(style.Fill), style.NoShrink(true), style.Gap(Space2)).
 				Children(func() {
 					ui.Row().Key("modal-git-pr-detail-title-row").
-						Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Start}).
+						Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Start)).
 						Children(func() {
 							ui.Text(func() string {
 								d := detailNow()
@@ -1471,12 +1471,12 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 								}
 								return t
 							}).
-								Style(func() ui.Style {
-									return ui.Style{FontSize: uiFont(TypePageTitle), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)}
-								})
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.FontSize(uiFont(TypePageTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0))
+								}))
 
 							ui.Row().Key("modal-git-pr-head-actions").
-								Style(ui.Style{Gap: Space1, NoShrink: true, Align: style.Center}).
+								Style(style.Gap(Space1), style.NoShrink(true), style.Align(style.Center)).
 								Children(func() {
 									Button(ButtonOpts{
 										Key:      "modal-git-pr-ai-review",
@@ -1527,42 +1527,44 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 										st.mu.Unlock()
 										invalidateGitPaneArea(s, "pr")
 									}, func() {
-										popoverCard(ui.Column().Key("modal-git-pr-more-menu").Style(ui.Style{Width: 216})).Style(ui.Style{Padding: style.Pad(Space1), Gap: Space0}).Children(func() {
-											d := detailNow()
-											busy := busySig.Peek()
-											checkoutDisabled := busy != "" || !canCheckout || !gitPRActionsVisible(d)
-											checkoutTip := gitPRActionTip(busy, "checkout", "")
-											elCheckout := menuRow(menuRowProps{
-												Key:      "modal-git-pr-more-checkout",
-												Icon:     IconGitBranch(),
-												Title:    locale.T("gitPRCheckoutWorktree"),
-												Disabled: checkoutDisabled,
-												OnClick: func() {
-													st.mu.Lock()
-													st.moreMenuOpen = false
-													st.mu.Unlock()
-													moreOpenSig.Set(false)
-													s.runGitPRCheckout()
-												},
-											})
-											if checkoutTip != "" {
-												elCheckout.Tooltip(checkoutTip)
-											}
+										popoverCard(ui.Column().Key("modal-git-pr-more-menu").Style(style.Width(216))).Style(style.Padding(Space1), style.Gap(Space0)).Children(func() {
+											ui.Dynamic(func() {
+												d := detailNow()
+												busy := busySig.Get()
+												checkoutDisabled := busy != "" || !canCheckout || !gitPRActionsVisible(d)
+												checkoutTip := gitPRActionTip(busy, "checkout", "")
+												elCheckout := menuRow(menuRowProps{
+													Key:      "modal-git-pr-more-checkout",
+													Icon:     IconGitBranch(),
+													Title:    locale.T("gitPRCheckoutWorktree"),
+													Disabled: checkoutDisabled,
+													OnClick: func() {
+														st.mu.Lock()
+														st.moreMenuOpen = false
+														st.mu.Unlock()
+														moreOpenSig.Set(false)
+														s.runGitPRCheckout()
+													},
+												})
+												if checkoutTip != "" {
+													elCheckout.Tooltip(checkoutTip)
+												}
 
-											menuRow(menuRowProps{
-												Key:      "modal-git-pr-more-copy",
-												Icon:     IconCopy(),
-												Title:    locale.T("gitCopyLink"),
-												Disabled: d.URL == "",
-												OnClick: func() {
-													st.mu.Lock()
-													st.moreMenuOpen = false
-													st.mu.Unlock()
-													moreOpenSig.Set(false)
-													c.WriteClipboard(d.URL)
-													s.setToast(locale.T("gitCopiedLink"))
-													invalidateGitPaneArea(s, "pr")
-												},
+												menuRow(menuRowProps{
+													Key:      "modal-git-pr-more-copy",
+													Icon:     IconCopy(),
+													Title:    locale.T("gitCopyLink"),
+													Disabled: d.URL == "",
+													OnClick: func() {
+														st.mu.Lock()
+														st.moreMenuOpen = false
+														st.mu.Unlock()
+														moreOpenSig.Set(false)
+														c.WriteClipboard(d.URL)
+														s.setToast(locale.T("gitCopiedLink"))
+														invalidateGitPaneArea(s, "pr")
+													},
+												})
 											})
 										})
 									})
@@ -1576,9 +1578,9 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 					renderGitPRStatusStripLive(s, st, detailNow, busySig, mergeMethodSig, mergeConfirmSig, mergeOpenSig, statusDetailsOpenSig, canAction, canReview, canResolve)
 					ui.Show(func() bool { return actionErrSig.Get() != "" }, func() {
 						ui.Text(actionErrSig).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 3}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(3))
+							}))
 					})
 				})
 
@@ -1588,14 +1590,14 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 				changesLabel = locale.T("gitPRTabChangesCount", "count", detail.ChangedFiles)
 			}
 			ui.Row().Key("modal-git-pr-tabs").
-				Style(func() ui.Style {
-					return ui.Style{
-						Width: style.Fill, NoShrink: true, Gap: Space3,
-						Padding:     style.Pad(0, 0, Space2, 0),
-						Borders:     style.Pad(0, 0, Hairline, 0),
-						BorderColor: ThemeHairline(), Align: style.Center,
-					}
-				}).
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(
+						style.Width(style.Fill), style.NoShrink(true), style.Gap(Space3),
+						style.Padding(0, 0, Space2, 0),
+						style.BorderColor(ThemeHairline()), style.Align(style.Center),
+						style.BorderWidth(0, 0, Hairline, 0),
+					)
+				})).
 				Children(func() {
 					TabButton(TabButtonProps{
 						Key:    "modal-git-pr-tab-overview",
@@ -1624,7 +1626,7 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 				dp := getDiffPanelState(s)
 				tid := s.gitPRThreadID()
 				changesPane := ui.Column().Key("modal-git-pr-changes").
-					Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0), Gap: Space3})
+					Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Gap(Space3))
 				changesPane.Draw(func(_ *ui.Painter, r ui.Rect) {
 					if updateReviewPanelWidth(dp, r.W) {
 						c.Post(s.invalidate)
@@ -1641,14 +1643,14 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 						renderReviewBody(s, dp, changesPane, tid, reviewHost{dialog: true})
 					})
 					ui.Column().Key("modal-git-pr-review-bar").
-						Style(func() ui.Style {
-							return ui.Style{
-								Width: style.Fill, NoShrink: true,
-								Padding:     style.Pad(Space3, 0, 0, 0),
-								Borders:     style.Pad(Hairline, 0, 0, 0),
-								BorderColor: ThemeHairline(),
-							}
-						}).
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(
+								style.Width(style.Fill), style.NoShrink(true),
+								style.Padding(Space3, 0, 0, 0),
+								style.BorderColor(ThemeHairline()),
+								style.BorderWidth(Hairline, 0, 0, 0),
+							)
+						})).
 						Children(func() {
 							ui.Dynamic(func() {
 								gitPaneAreaSignal(s, "pr").Get()
@@ -1659,10 +1661,10 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 			}, func() {
 				// 概览滚动正文。
 				ui.ScrollView().Key("modal-git-pr-detail-scroll").
-					Style(ui.Style{Width: style.Fill, Grow: 1, MinHeight: style.Px(0)}).
+					Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).
 					Children(func() {
 						ui.Column().Key("modal-git-pr-overview").
-							Style(ui.Style{Width: style.Fill, Gap: Space4}).
+							Style(style.Width(style.Fill), style.Gap(Space4)).
 							Children(func() {
 								ui.Dynamic(func() {
 									d := detailNow()
@@ -1674,7 +1676,7 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 									}
 									if len(d.Comments) > 0 {
 										ui.Column().Key("modal-git-pr-detail-comments").
-											Style(ui.Style{Width: style.Fill, Gap: Space3}).
+											Style(style.Width(style.Fill), style.Gap(Space3)).
 											Children(func() {
 												for i, comment := range d.Comments {
 													renderGitPRCommentRow(s, fmt.Sprintf("modal-git-pr-detail-comment-%d", i), comment)
@@ -1690,54 +1692,54 @@ func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git
 
 func renderGitPRDetailMetaRow(detail git.PRDetail) {
 	ui.Row().Key("modal-git-pr-detail-meta").
-		Style(ui.Style{Width: style.Fill, Wrap: true, Gap: Space2, Align: style.Center}).
+		Style(style.Width(style.Fill), style.Wrap(true), style.Gap(Space2), style.Align(style.Center)).
 		Children(func() {
 			hasPrev := false
 			if author := strings.TrimSpace(detail.Author); author != "" {
 				ui.Text(author).
-					Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					}))
 				hasPrev = true
 			}
 			head := strings.TrimSpace(detail.HeadBranch)
 			base := strings.TrimSpace(detail.BaseBranch)
 			if head != "" || base != "" {
 				if hasPrev {
-					ui.Text("·").Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1}
-					})
+					ui.Text("·").Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					}))
 				}
 				if head != "" {
 					ui.Text(head).
-						Style(func() ui.Style {
-							return ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemePrimaryText(), Background: ThemeHover(), Padding: style.Pad(0, Space1), Radius: RadiusXS, MaxLines: 1}
-						})
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemePrimaryText()), style.Background(ThemeHover()), style.Padding(0, Space1), style.Radius(RadiusXS), style.MaxLines(1))
+						}))
 				}
-				ui.Text("→").Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1}
-				})
+				ui.Text("→").Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+				}))
 				if base != "" {
 					ui.Text(base).
-						Style(func() ui.Style {
-							return ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemePrimaryText(), Background: ThemeHover(), Padding: style.Pad(0, Space1), Radius: RadiusXS, MaxLines: 1}
-						})
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemePrimaryText()), style.Background(ThemeHover()), style.Padding(0, Space1), style.Radius(RadiusXS), style.MaxLines(1))
+						}))
 				}
 				hasPrev = true
 			}
 			if hasPrev {
-				ui.Text("·").Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1}
-				})
+				ui.Text("·").Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+				}))
 			}
 			ui.Textf("+%d", detail.Additions).
-				Style(func() ui.Style {
-					return ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemeSuccess(), MaxLines: 1}
-				})
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeSuccess()), style.MaxLines(1))
+				}))
 			ui.Textf("−%d", detail.Deletions).
-				Style(func() ui.Style {
-					return ui.Style{Font: "monospace", FontSize: uiFont(TypeCode), TextColor: ThemeDanger(), MaxLines: 1}
-				})
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCode)), style.TextColor(ThemeDanger()), style.MaxLines(1))
+				}))
 		})
 }
 
@@ -1749,6 +1751,15 @@ func renderGitPRStatusStripLive(
 	mergeOpenSig, statusDetailsOpenSig *ui.Signal[bool],
 	canAction, canReview, canResolve bool,
 ) {
+	if s != nil {
+		c := ui.Current()
+		s.bindUIContext(c)
+		if ps := getGitPaneState(s); ps != nil {
+			ps.mu.Lock()
+			ps.uiContext = c
+			ps.mu.Unlock()
+		}
+	}
 	statusInfo := func() (kind, tone, text string) {
 		detail := detailNow()
 		gitPaneAreaSignal(s, "pr").Get()
@@ -1762,17 +1773,17 @@ func renderGitPRStatusStripLive(
 	}
 
 	ui.Column().Key("modal-git-pr-status-bar").
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			_, tone, _ := statusInfo()
 			fg := gitPRStatusColor(tone)
-			return ui.Style{
-				Width: style.Fill, Padding: style.Pad(Space2, Space3), Radius: RadiusMD,
-				Background: fg.Alpha(0.12),
-			}.With(motionFeedback())
-		}).
+			return style.Of(
+				style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusMD),
+				style.Background(fg.Alpha(0.12)), motionFeedback(),
+			)
+		})).
 		Children(func() {
 			ui.Row().Key("modal-git-pr-status-main").
-				Style(ui.Style{Width: style.Fill, MinHeight: style.Px(ControlMD), Gap: Space3, Justify: style.SpaceBetween, Align: style.Center}).
+				Style(style.Width(style.Fill), style.MinHeight(ControlMD), style.Gap(Space3), style.Justify(style.SpaceBetween), style.Align(style.Center)).
 				Children(func() {
 					ui.Dynamic(func() {
 						kind, tone, text := statusInfo()
@@ -1793,24 +1804,24 @@ func renderGitPRStatusStripLive(
 						}
 						renderLabel := func() {
 							if statusIcon != nil {
-								ui.Icon(statusIcon).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: fg})
+								ui.Icon(statusIcon).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(fg))
 							} else {
-								ui.Box().Key("modal-git-pr-status-dot").Style(ui.Style{Width: style.Px(Space3), Height: style.Px(Space3), Radius: RadiusPill, NoShrink: true, Background: fg})
+								ui.Box().Key("modal-git-pr-status-dot").Style(style.Width(Space3), style.Height(Space3), style.Radius(RadiusPill), style.NoShrink(true), style.Background(fg))
 							}
 							ui.Text(text).
-								Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: fg, MaxLines: 1})
+								Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(fg), style.MaxLines(1))
 							if expandable {
 								ui.Show(statusDetailsOpenSig, func() {
-									ui.Icon(IconChevronDown()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fg})
+									ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(fg))
 								}, func() {
-									ui.Icon(IconChevronRight()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fg})
+									ui.Icon(IconChevronRight()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(fg))
 								})
 							}
 						}
 						if expandable {
 							ui.ButtonBase().Key("modal-git-pr-status-toggle").
 								Label(text).
-								Style(ui.Style{Padding: style.Pad(Space0, Space1), Radius: RadiusXS, Gap: Space2, Align: style.Center}).
+								Style(style.Padding(Space0, Space1), style.Radius(RadiusXS), style.Gap(Space2), style.Align(style.Center)).
 								OnClick(func() {
 									st.mu.Lock()
 									st.statusDetailsOpen = !st.statusDetailsOpen
@@ -1820,7 +1831,7 @@ func renderGitPRStatusStripLive(
 								Children(renderLabel)
 						} else {
 							ui.Row().Key("modal-git-pr-status-msg").
-								Style(ui.Style{Gap: Space2, Align: style.Center}).
+								Style(style.Gap(Space2), style.Align(style.Center)).
 								Children(renderLabel)
 						}
 					})
@@ -1835,7 +1846,7 @@ func renderGitPRStatusStripLive(
 							return
 						}
 						ui.Row().Key("modal-git-pr-status-actions").
-							Style(ui.Style{Gap: Space2, NoShrink: true, Align: style.Center}).
+							Style(style.Gap(Space2), style.NoShrink(true), style.Align(style.Center)).
 							Children(func() {
 								switch kind {
 								case "ready", "checks-pending", "checks-failure", "changes-requested":
@@ -1878,7 +1889,7 @@ func renderGitPRStatusStripLive(
 									if pendingChecks {
 										pendingTip = locale.T("gitPRChecksPending")
 									}
-									ui.Row().Key("modal-git-pr-merge-split").Style(ui.Style{Align: style.Center, Gap: 1}).Children(func() {
+									ui.Row().Key("modal-git-pr-merge-split").Style(style.Align(style.Center), style.Gap(1)).Children(func() {
 										Button(ButtonOpts{
 											Key:      "modal-git-pr-merge",
 											Text:     gitPRMergeMethodShortLabel(mergeMethod),
@@ -1919,7 +1930,7 @@ func renderGitPRStatusStripLive(
 											st.mu.Unlock()
 											invalidateGitPaneArea(s, "pr")
 										}, func() {
-											popoverCard(ui.Column().Key("modal-git-pr-merge-menu").Style(ui.Style{Width: 176})).Style(ui.Style{Padding: style.Pad(Space1), Gap: Space0}).Children(func() {
+											popoverCard(ui.Column().Key("modal-git-pr-merge-menu").Style(style.Width(176))).Style(style.Padding(Space1), style.Gap(Space0)).Children(func() {
 												cur := mergeMethodSig.Peek()
 												for _, item := range []struct{ label, method string }{{locale.T("gitPRSquashMerge"), "squash"}, {locale.T("gitPRMergeCommit"), "merge"}, {locale.T("gitPRRebaseMerge"), "rebase"}} {
 													methodVal := item.method
@@ -1991,7 +2002,7 @@ func renderGitPRStatusStripLive(
 					ui.Dynamic(func() {
 						detail := detailNow()
 						kind, _, _ := statusInfo()
-						ui.Column().Key("modal-git-pr-status-expand").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space2, 0, 0, 0), Gap: Space1}).Children(func() {
+						ui.Column().Key("modal-git-pr-status-expand").Style(style.Width(style.Fill), style.Padding(Space2, 0, 0, 0), style.Gap(Space1)).Children(func() {
 							if kind == "conflict" {
 								renderGitPRConflicts(s, detail)
 								return
@@ -2017,13 +2028,13 @@ func renderGitPRChecksCardLive(s *chatState, st *gitPRDialogState, detail git.PR
 	}
 	summaryText := locale.T("gitPRChecksRatio", "passed", passed, "total", len(detail.Checks))
 	ui.Column().Key("modal-git-pr-checks-card").
-		Style(func() ui.Style {
-			return ui.Style{Width: style.Fill, Radius: RadiusMD, BorderWidth: Hairline, BorderColor: ThemeHairline()}
-		}).
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(style.Fill), style.Radius(RadiusMD), style.BorderWidth(Hairline), style.BorderColor(ThemeHairline()))
+		})).
 		Children(func() {
 			ui.ButtonBase().Key("modal-git-pr-checks-toggle").
 				Label(summaryText).
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space4), Justify: style.SpaceBetween, Align: style.Center}).
+				Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Justify(style.SpaceBetween), style.Align(style.Center)).
 				OnClick(func() {
 					st.mu.Lock()
 					st.checksOpen = !st.checksOpen
@@ -2031,36 +2042,36 @@ func renderGitPRChecksCardLive(s *chatState, st *gitPRDialogState, detail git.PR
 					invalidateGitPaneArea(s, "pr")
 				}).
 				Children(func() {
-					ui.Row().Key("modal-git-pr-checks-summary-left").Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
+					ui.Row().Key("modal-git-pr-checks-summary-left").Style(style.Gap(Space2), style.Align(style.Center)).Children(func() {
 						if icon, colorFn, _ := gitPRCIIconFn(detail.ChecksState); icon != nil {
-							ui.Icon(icon).Style(func() ui.Style {
-								return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: colorFn()}
-							})
+							ui.Icon(icon).Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(colorFn()))
+							}))
 						}
 						ui.Text(summaryText).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+							}))
 					})
 					ui.Show(checksOpenSig, func() {
-						ui.Icon(IconChevronDown()).Style(func() ui.Style {
-							return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()}
-						})
+						ui.Icon(IconChevronDown()).Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()))
+						}))
 					}, func() {
-						ui.Icon(IconChevronRight()).Style(func() ui.Style {
-							return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()}
-						})
+						ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()))
+						}))
 					})
 				})
 
 			motionUnfoldBody("modal-git-pr-checks-unfold", checksOpenSig, func() {
 				ui.Column().Key("modal-git-pr-detail-checks").
-					Style(func() ui.Style {
-						return ui.Style{
-							Width: style.Fill, Padding: style.Pad(Space2, Space3, Space3, Space3),
-							Gap: Space0, Borders: style.Pad(Hairline, 0, 0, 0), BorderColor: ThemeHairline(),
-						}
-					}).
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.Width(style.Fill), style.Padding(Space2, Space3, Space3, Space3),
+							style.Gap(Space0), style.BorderColor(ThemeHairline()), style.BorderWidth(Hairline, 0, 0, 0),
+						)
+					})).
 					Children(func() {
 						for i, check := range detail.Checks {
 							renderGitPRCheckRow(fmt.Sprintf("modal-git-pr-detail-check-%d", i), check)
@@ -2142,37 +2153,37 @@ func renderGitPRConflicts(s *chatState, detail git.PRDetail) {
 		loading = true
 	}
 	ui.Column().Key("modal-git-pr-detail-conflicts").
-		Style(ui.Style{Width: style.Fill, Gap: Space1}).
+		Style(style.Width(style.Fill), style.Gap(Space1)).
 		Children(func() {
 			switch {
 			case loading:
 				LoadingIndicator(nil, "", IconSM)
 			case errText != "":
 				ui.Text(errText).
-					Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 3}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(3))
+					}))
 			default:
 				ui.Text(locale.T("gitPRConflictFilesCount", "count", len(files))).
-					Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+					}))
 				shown := files
 				if len(shown) > gitPRConflictFilesShown {
 					shown = shown[:gitPRConflictFilesShown]
 				}
 				for _, path := range shown {
 					ui.Text(path).
-						Style(func() ui.Style {
-							return ui.Style{Font: "monospace", FontSize: uiFont(TypeCaption), TextColor: ThemePrimaryText(), MaxLines: 1}
-						}).
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+						})).
 						Tooltip(path)
 				}
 				if rest := len(files) - len(shown); rest > 0 {
 					ui.Text(locale.T("gitMoreCount", "count", rest)).
-						Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1}
-						})
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+						}))
 				}
 			}
 		})
@@ -2181,7 +2192,7 @@ func renderGitPRConflicts(s *chatState, detail git.PRDetail) {
 // renderGitPRSectionTitle 渲染小节标题。
 func renderGitPRSectionTitle(text string) {
 	ui.Text(text).
-		Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: ThemeSecondaryText(), MaxLines: 1})
+		Style(style.FontSize(uiFont(TypeCaption)), style.FontWeight(600), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 }
 
 // gitPRCheckURLSafe 判断 CI 检查链接是否允许在浏览器中打开。
@@ -2201,13 +2212,13 @@ func renderGitPRCheckRow(key string, check git.PRCheck) {
 		name = locale.T("gitPRUnnamedCheck")
 	}
 	row := ui.Row().Key(key).
-		Style(func() ui.Style {
-			st := ui.Style{Width: style.Fill, Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeHover().Alpha(0.4), Gap: Space3, Align: style.Center}
+		Style(style.Dynamic(func() style.Attr {
+			st := style.Of(style.Width(style.Fill), style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeHover().Alpha(0.4)), style.Gap(Space3), style.Align(style.Center))
 			if _, ok := gitPRCheckURLSafe(check.URL); ok {
-				st.Hover = &ui.Style{Background: ThemeHover()}
+				st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 			}
 			return st
-		})
+		}))
 	if url, ok := gitPRCheckURLSafe(check.URL); ok {
 		row.Label(locale.T("gitPROpenCheck", "name", name))
 		row.OnClick(func() {
@@ -2216,13 +2227,13 @@ func renderGitPRCheckRow(key string, check git.PRCheck) {
 	}
 	row.Children(func() {
 		ui.Text(name).
-			Style(func() ui.Style {
-				return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1}
-			})
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
+			}))
 		ui.Text(gitPRChecksLabel(check.State)).
-			Style(func() ui.Style {
-				return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1}
-			})
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+			}))
 	})
 }
 
@@ -2233,7 +2244,7 @@ func renderGitPRCommentRow(s *chatState, key string, comment git.PRComment) {
 		author = locale.T("gitAnonymous")
 	}
 	ui.Row().Key(key).
-		Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Start}).
+		Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Start)).
 		Children(func() {
 			Avatar(AvatarProps{
 				Key:        key + "-avatar",
@@ -2243,30 +2254,30 @@ func renderGitPRCommentRow(s *chatState, key string, comment git.PRComment) {
 				Foreground: ThemeSecondaryText(),
 				Background: ThemeSelected(),
 			})
-			ui.Column().Key(key + "-content").
-				Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space1}).
+			ui.Column().Key(key+"-content").
+				Style(style.Grow(1), style.MinWidth(0), style.Gap(Space1)).
 				Children(func() {
-					ui.Row().Key(key + "-head").
-						Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
+					ui.Row().Key(key+"-head").
+						Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
 						Children(func() {
 							ui.Text(author).
-								Style(func() ui.Style {
-									return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1}
-								})
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+								}))
 							if rel := gitPRUpdatedLabel(comment.CreatedAt); rel != "" {
 								ui.Text(rel).
-									Style(func() ui.Style {
-										return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1}
-									})
+									Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1))
+									}))
 							}
 						})
 					if s != nil {
 						markdown.View(comment.Body, &s.mdStaticOpts).Key(key + "-body")
 					} else {
 						ui.Text(comment.Body).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
+							}))
 					}
 				})
 		})

@@ -716,13 +716,12 @@ type fileManagerTrashView struct {
 
 func renderFileManagerOpsError(msg func() string) {
 	ui.Row().Key("file-manager-ops-error").
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			Space2, Space3), Radius: RadiusSM, Background: ThemeDanger().Alpha(0.12), Gap: Space2, Align: style.Center}).
+		Style(style.Width(style.Fill), style.Padding(Space2, Space3), style.Radius(RadiusSM), style.Background(ThemeDanger().Alpha(0.12)), style.Gap(Space2), style.Align(style.Center)).
 		Children(func() {
 			ui.Icon(IconOctagonAlert()).
-				Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
+				Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger()))
 			ui.Text(msg).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 
 		})
 }
@@ -831,19 +830,19 @@ func renderFileManagerOpsDialog(s *chatState) {
 			return opsSig.Get().err
 		})
 		ui.Column().
-			Style(func() ui.Style {
+			Style(style.Dynamic(func() style.Attr {
 				sz := winSize.Get()
 				width, height := modalResizeSize(modalDragFileManagerOp, fileManagerOpsCardWidth, fileManagerOpsCardHeight, 360, 160, sz.Width, sz.Height)
-				return ui.Style{
-					Width:   style.Px(width),
-					Height:  style.Px(height),
-					Padding: style.Pad(Space6),
-					Gap:     Space4,
-				}
-			}).
+				return style.Of(
+					style.Width(width),
+					style.Height(height),
+					style.Padding(Space6),
+					style.Gap(Space4),
+				)
+			})).
 			Children(func() {
 				ui.Text(title).
-					Style(ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()})
+					Style(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 
 				TextField(TextFieldProps{
 					Key:         "file-manager-ops-input",

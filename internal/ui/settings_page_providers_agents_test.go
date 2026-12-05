@@ -1840,7 +1840,7 @@ func TestProviders_TrayQuotaSwitchRespectsAccountCardInsets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 			panel := ui.NewTester(func() {
-				ui.Column().Key("test-provider-sheet").Style(ui.Style{Width: style.Fill}).Children(func() {
+				ui.Column().Key("test-provider-sheet").Style(style.Width(style.Fill)).Children(func() {
 					renderCLIProviderSheetSections(st, "claude", nil)
 				})
 			}, tc.width, 4000)

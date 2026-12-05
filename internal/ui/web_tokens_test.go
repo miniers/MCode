@@ -30,7 +30,7 @@ func TestWebTokensInSync(t *testing.T) {
 // TestWebTokenPaletteMatchesTheme 保证导出使用内置值，不受当前自定义主题影响。
 func TestWebTokenPaletteMatchesTheme(t *testing.T) {
 	before := webTokensCSS()
-	t.Cleanup(func() { setActiveTheme(config.AppearanceConfig{}) })
+	t.Cleanup(resetThemeGlobals)
 	setActiveTheme(config.AppearanceConfig{Themes: []config.ThemeDef{{ID: config.ThemeLight, Base: config.ThemeLight, Colors: map[string]string{"accent": "#123456"}}}})
 	if got := webTokensCSS(); got != before {
 		t.Fatal("自定义主题不应改变内置 Web 令牌")

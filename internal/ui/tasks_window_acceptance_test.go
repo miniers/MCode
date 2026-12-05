@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -184,7 +185,7 @@ func TestTasksAcceptanceMatrix(t *testing.T) {
 					pane, _, _ := kanbanDetailLayout(float32(size[0])-TasksSidebarWidth, ks.detailWidth)
 					title := "这是一个非常长的任务标题，用于检查标题是否越过内容区域边界"
 					ks.board = KanbanBoard{Tasks: []KanbanTask{{ID: "long", Title: title, Status: "todo", Column: "todo"}}}
-					var transition ui.Style
+					var transition style.Attr
 					tt := ui.NewTesterWith(func() {
 						if !pane {
 							transition = motionDialog()
@@ -298,7 +299,7 @@ func TestTasksAcceptanceMatrix(t *testing.T) {
 						}
 					})
 					if reduced {
-						if transition.Transition != nil || transition.Enter != nil || transition.Exit != nil {
+						if transition != (style.Attr{}) {
 							t.Errorf("减少动效时详情进入动画未立即结束: %+v", transition)
 						}
 						if pane && detail.X+detail.W != float32(size[0]) {

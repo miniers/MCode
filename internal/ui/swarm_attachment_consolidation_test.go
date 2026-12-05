@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -71,7 +72,7 @@ func TestSwarmEmptyPanelConsolidated(t *testing.T) {
 	})
 	s := &chatState{}
 	tester := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 300, Height: 200}).Children(func() {
+		ui.Column().Style(style.Width(300), style.Height(200)).Children(func() {
 			renderSwarmEmptyTeamPanel(s, ui.NewMemoFunc(func() swarmFloatFrame { return swarmFloatFrame{leadID: leadID} }, func(a, b swarmFloatFrame) bool { return a.leadID == b.leadID }))
 		})
 	}, 300, 200)
@@ -97,7 +98,7 @@ func TestAttachmentProgressConsolidated(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tester := ui.NewTester(func() {
-				ui.Box().Style(ui.Style{Width: 200, Height: 100}).Children(func() {
+				ui.Box().Style(style.Width(200), style.Height(100)).Children(func() {
 					renderAttachmentUploadBar(composerAttachment{LocalID: "progress", Progress: tc.progress})
 				})
 			}, 200, 100)

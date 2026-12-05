@@ -29,11 +29,11 @@ func assertVerticalGutterPixel(t *testing.T, tt *ui.Tester, borderX, padX int, b
 
 func TestTimelineGutterHelper(t *testing.T) {
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill}).Children(func() {
-			ui.Column().Key("plain").Style(ui.Style{Width: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill)).Children(func() {
+			ui.Column().Key("plain").Style(style.Width(style.Fill)).Children(func() {
 				ui.Text("PLAIN-TEXT")
 			})
-			timelineGutter(ui.Column().Key("gutter").Style(ui.Style{Width: style.Fill}), Space2).Children(func() {
+			timelineGutter(ui.Column().Key("gutter").Style(style.Width(style.Fill)), Space2).Children(func() {
 				ui.Text("GUTTER-TEXT")
 			})
 		})

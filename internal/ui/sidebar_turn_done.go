@@ -18,6 +18,8 @@ const (
 	turnDoneKindDone = "done"
 	// turnDoneKindFailed 表示这一轮以错误结束。
 	turnDoneKindFailed = "failed"
+	// turnDoneDotSize 是角标外圈点尺寸。
+	turnDoneDotSize float32 = 7
 )
 
 // turnDoneKindFromStatus 把后端给的回合终态映射成角标种类。
@@ -84,12 +86,12 @@ func renderProviderIconDone(key, provider string, size float32, kind string) {
 	ringColor := ThemeWindowBg()
 	dotColor := turnDoneColor(kind)
 	ui.Row().Key(key).
-		Style(ui.Style{Width: style.Px(size), Height: style.Px(size), NoShrink: true, Align: style.Center}).
+		Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Align(style.Center)).
 		Children(func() {
 			renderProviderIcon(provider, size)
-			ui.Box().Key(key + "-dot").
-				Style(ui.Style{Width: 7, Height: 7, Attach: style.Attach(
-					style.AnchorTopRight, style.AnchorTopRight)}).
+			ui.Box().Key(key+"-dot").
+				Style(style.Width(turnDoneDotSize), style.Height(turnDoneDotSize), style.Attach(
+					style.AnchorTopRight, style.AnchorTopRight)).
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					p.Fill(r, ringColor, 3.5)
 					p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: 5, H: 5}, dotColor, 2.5)

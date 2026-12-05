@@ -377,15 +377,14 @@ func TestComposerCapsulePopoverOpensAbove(t *testing.T) {
 			PopoverBody: func() {
 				ui.Column().Key("test-popover-body").
 					Label("测试浮层").
-					Style(ui.Style{Width: 200, Padding: style.Pad(
-						8)}).
+					Style(style.Width(200), style.Padding(8)).
 					Children(func() {
-						ui.Text("浮层内容").Style(ui.Style{FontSize: 12})
+						ui.Text("浮层内容").Style(style.FontSize(12))
 					})
 			},
 		}}
-		ui.Column().Key("test-host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			ui.Spacer().Style(ui.Style{Grow: 1})
+		ui.Column().Key("test-host").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Spacer().Style(style.Grow(1))
 			renderComposerCapsuleRow(nil, capsules)
 		})
 	}, 600, 600)

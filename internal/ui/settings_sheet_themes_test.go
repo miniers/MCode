@@ -16,12 +16,8 @@ import (
 
 func restoreActiveTheme(t *testing.T) {
 	t.Helper()
-	prev := activeThemePeek()
-	// t.Cleanup 按后进先出执行，需在 st.Close 之前注册，以在 Close 写入主题后再还原全局 activeTheme。
-	t.Cleanup(func() {
-		activeThemeNow.Store(prev)
-		activeThemeSig.Set(prev)
-	})
+	// t.Cleanup 按后进先出执行，需在 st.Close 之前注册，以在 Close 写入主题后再重置全局主题状态。
+	t.Cleanup(resetThemeGlobals)
 }
 
 func newThemesTester(t *testing.T) (*SettingsState, *ui.Tester) {
@@ -376,7 +372,7 @@ func TestThemesSheet_LayoutAndValues(t *testing.T) {
 		t.Fatal("字号未限制到上限")
 	}
 	reference := ui.NewTester(func() {
-		SettingRow("reference", "普通行", func() { ui.Box().Style(ui.Style{Width: style.Px(Space6), Height: style.Px(Space6)}) }).Label("reference")
+		SettingRow("reference", "普通行", func() { ui.Box().Style(style.Width(Space6), style.Height(Space6)) }).Label("reference")
 	}, 1000, 200)
 	normal, ok := reference.Find("reference")
 	if !ok {

@@ -530,8 +530,8 @@ func TestInspectorTopInsetByPlatform(t *testing.T) {
 			openFilePaneForTest(t, s)
 			tt := ui.NewTester(func() {
 				renderSidePaneSplit(s, func() {
-					ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-						ui.Row().Key("chat-header").Style(ui.Style{Width: style.Fill, Height: style.Px(HeaderHeight)}).Label("测试聊天标题栏")
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+						ui.Row().Key("chat-header").Style(style.Width(style.Fill), style.Height(HeaderHeight)).Label("测试聊天标题栏")
 					})
 				})
 			}, tc.width, 700)
@@ -774,7 +774,7 @@ func TestSidePaneSplit_DragKeepsChatMinimum(t *testing.T) {
 	var chatBox ui.Element
 	tt := ui.NewTester(func() {
 		renderSidePaneSplit(s, func() {
-			chatBox = ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Label("主对话区")
+			chatBox = ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Label("主对话区")
 		})
 	}, sidePaneSplitTestWidth, sidePaneSplitTestHeight)
 	tt.Frame()

@@ -366,7 +366,7 @@ func TestUIReview3OpenChatFindKeepsCursorWhenOpen(t *testing.T) {
 	f.query = "keyword"
 
 	tt := ui.NewTester(func() {
-		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Key("host").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderChatFindBar(s, func() chatFindSnapshot {
 				return chatFindSnapshot{threadID: "t1", rev: 1, messages: msgs, items: items}
 			})

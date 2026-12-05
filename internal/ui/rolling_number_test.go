@@ -62,7 +62,7 @@ func TestRollingDigitCellMovesOnlyChangedChar(t *testing.T) {
 	tt := ui.NewTester(func() {
 		num = newMotionNumber()
 		num.Play()
-		ui.Column().Key("digit-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Key("digit-shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			rollingDigitCell("digit-move", 0, '4', '5', 1, num)
 			rollingDigitCell("digit-still", 0, '0', '0', 1, num)
 		})
@@ -114,7 +114,7 @@ func TestRollingNumberKeepsUnchangedDigitsStill(t *testing.T) {
 	setAppReduceMotion(t, false)
 	value := ui.NewSignal(1234)
 	tt := ui.NewTester(func() {
-		ui.Column().Key("roll-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Key("roll-shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			rollingNumber("roll-int", value.Get)
 		})
 	}, 200, 100)

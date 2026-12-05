@@ -224,7 +224,7 @@ func TestModelCapsuleShortNames(t *testing.T) {
 
 	render := func(props ModelPickerProps) *ui.Tester {
 		tt := ui.NewTester(func() {
-			ui.Column().Style(ui.Style{Width: 420}).Children(func() {
+			ui.Column().Style(s.Width(420)).Children(func() {
 				renderModelPicker(props)
 			})
 		}, 460, 320)

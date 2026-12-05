@@ -123,6 +123,9 @@ func kanbanBatchRun(s *chatState, kind string, tasks []KanbanTask) {
 }
 
 func renderKanbanSelectionBar(s *chatState, ks *kanbanState) {
+	if s != nil {
+		s.bindUIContext(ui.Current())
+	}
 	ui.Dynamic(func() {
 		kanbanStateSignal(s).Get()
 		kanbanKeyboardMu.Lock()
@@ -149,13 +152,13 @@ func renderKanbanSelectionBar(s *chatState, ks *kanbanState) {
 		confirmDelete := st.confirmDelete
 		failures := append([]kanbanBatchFailure(nil), st.failures...)
 		kanbanBatchMu.Unlock()
-		ui.Column().Key("kanban-selection-wrap").Style(ui.Style{Width: style.Fill, Gap: Space2}.With(motionDialog())).Children(func() {
-			ui.Row().Key("kanban-selection-bar").Style(func() ui.Style {
-				return ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space4), Radius: RadiusMD, Background: ThemeHover(), Align: style.Center, Gap: Space3}
-			}).Children(func() {
-				ui.Text(locale.T("swmKanbanSelectedCount", "count", len(tasks))).Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1, NoShrink: true}
-				})
+		ui.Column().Key("kanban-selection-wrap").Style(style.Width(style.Fill), style.Gap(Space2), motionDialog()).Children(func() {
+			ui.Row().Key("kanban-selection-bar").Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(ThemeHover()), style.Align(style.Center), style.Gap(Space3))
+			})).Children(func() {
+				ui.Text(locale.T("swmKanbanSelectedCount", "count", len(tasks))).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.NoShrink(true))
+				}))
 				Button(ButtonOpts{
 					Text:     locale.T("swmKanbanMoveToTodoCount", "ready", len(moveable), "total", len(tasks)),
 					Label:    locale.T("swmKanbanMoveToTodoA11y"),
@@ -203,9 +206,9 @@ func renderKanbanSelectionBar(s *chatState, ks *kanbanState) {
 			})
 			if expanded {
 				for i, failure := range failures {
-					ui.Text(failure.Title + "：" + failure.Reason).Key(fmt.Sprintf("kanban-selection-failure-%d", i)).Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}
-					})
+					ui.Text(failure.Title + "：" + failure.Reason).Key(fmt.Sprintf("kanban-selection-failure-%d", i)).Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
+					}))
 				}
 			}
 		})

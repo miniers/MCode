@@ -18,11 +18,11 @@ func TestSettingRowLayout(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tt := ui.NewTester(func() {
-				control := func() { ui.ButtonBase().Label("测试控件").Style(ui.Style{Width: 60, Height: 24}) }
+				control := func() { ui.ButtonBase().Label("测试控件").Style(s.Width(60), s.Height(24)) }
 				if tc.stacked {
-					StackedSettingRow("test-row", tc.title, control).Style(ui.Style{Width: s.Fill}).Label("设置行")
+					StackedSettingRow("test-row", tc.title, control).Style(s.Width(s.Fill)).Label("设置行")
 				} else {
-					SettingRow("test-row", tc.title, control).Style(ui.Style{Width: s.Fill}).Label("设置行")
+					SettingRow("test-row", tc.title, control).Style(s.Width(s.Fill)).Label("设置行")
 				}
 			}, 320, 200)
 			title, titleOK := tt.Find(tc.title)

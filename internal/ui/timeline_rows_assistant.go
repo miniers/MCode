@@ -11,6 +11,11 @@ import (
 	"time"
 )
 
+const (
+	timelineThinkingBrainIconSize float32 = 12
+	timelineThinkingChevronSize   float32 = 11
+)
+
 // renderMessageItem 渲染单条时间线消息。
 func renderMessageItem(s *chatState, m Message, liveID, lastLiveID string, isLastAssistant bool, hasUsage bool, turnUsage TokenUsage, turnDur time.Duration, suppressTurnEnd bool) ui.Element {
 	switch {
@@ -62,17 +67,15 @@ func renderContextCompactedDivider(m Message) ui.Element {
 	if text == "" {
 		text = locale.T("tlContextCompacted")
 	}
-	return ui.Row().Key("context-compacted-" + m.ID).
-		Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space3, Margin: style.Pad(
-
-			0, 0, 10, 0)}).
+	return ui.Row().Key("context-compacted-"+m.ID).
+		Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space3), style.Margin(0, 0, 10, 0)).
 		Children(func() {
-			ui.Box().Key("context-compacted-left-" + m.ID).
-				Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeDivider()})
+			ui.Box().Key("context-compacted-left-"+m.ID).
+				Style(style.Height(Hairline), style.Grow(1), style.Background(ThemeDivider()))
 			ui.Text(text).
-				Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
-			ui.Box().Key("context-compacted-right-" + m.ID).
-				Style(ui.Style{Height: style.Px(Hairline), Grow: 1, Background: ThemeDivider()})
+				Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+			ui.Box().Key("context-compacted-right-"+m.ID).
+				Style(style.Height(Hairline), style.Grow(1), style.Background(ThemeDivider()))
 		})
 }
 
@@ -131,6 +134,9 @@ func (s *chatState) stripSwarmFenceCached(m Message) string {
 // renderAssistantMessage 渲染无气泡平铺、左对齐的助手 Markdown 回复（按 2.2、4.1 节）。
 func renderAssistantMessage(s *chatState, m Message, liveID, lastLiveID string, isLastAssistant bool, hasUsage bool, turnUsage TokenUsage, turnDur time.Duration, suppressTurnEnd bool) ui.Element {
 	c := ui.Current()
+	if s != nil {
+		s.bindUIContext(c)
+	}
 	m.Text = s.stripSwarmFenceCached(m)
 	ensureCodeBlockContainer(s)
 	isStreamingNow := liveID != "" && m.ID == liveID
@@ -143,10 +149,10 @@ func renderAssistantMessage(s *chatState, m Message, liveID, lastLiveID string, 
 	if enter && !reduceMotionPeek() {
 		enterAnim = motionEnter(0)
 	}
-	baseColStyle := ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), Gap: Space1}
-	col := ui.Column().Key("msg-md-" + m.ID).Style(func() ui.Style {
+	baseColStyle := style.Of(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Gap(Space1))
+	col := ui.Column().Key("msg-md-" + m.ID).Style(style.Dynamic(func() style.Attr {
 		return messageEnterStyle(baseColStyle, enterAnim)
-	}).Selectable()
+	})).Selectable()
 	col = col.ContextMenu(messageContextMenuWithSelection(s, m, func() []ui.SelectedText {
 		return col.SelectedTexts()
 	}))
@@ -173,16 +179,16 @@ func renderAssistantMessage(s *chatState, m Message, liveID, lastLiveID string, 
 		}, func() {
 			copyKey := "copy-btn-" + m.ID
 			bar := ui.Row().Key("msg-actions-" + m.ID).
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					if s != nil {
 						_ = s.timelineSignal().Get()
 					}
-					st := ui.Style{Align: style.Center, Gap: Space3, Margin: style.Pad(2, 0, 0, 0)}
+					st := style.Of(style.Align(style.Center), style.Gap(Space3), style.Margin(2, 0, 0, 0))
 					if !messageActionBarVisible(rowHovered.Get() || col.FocusWithin(), copyFeedbackActive(copyKey, time.Now())) {
-						st.Opacity = style.Frac(0)
+						st = style.Of(st, style.Opacity(0))
 					}
 					return st
-				})
+				}))
 			bar.Children(func() {
 				renderCopyMessageButton(s, m, copyKey)
 
@@ -235,14 +241,12 @@ func renderCodeBlockContainer(s *chatState, b *markdown.CodeBlockView) {
 
 	ui.Column().Key(key).
 		Direction(ui.LeftToRight).
-		Style(ui.Style{AlignSelf: style.Stretch, Background: ThemeSurface(), BorderWidth: 1, BorderColor: ThemeBorder(), Radius: RadiusLG, Overflow: style.Clip}).
+		Style(style.AlignSelf(style.Stretch), style.Background(ThemeSurface()), style.BorderWidth(1), style.BorderColor(ThemeBorder()), style.Radius(RadiusLG), style.Overflow(style.Clip)).
 		Children(func() {
-			ui.Row().Key(key + "-header").
-				Style(ui.Style{Height: style.Px(codeBlockHeaderHeight), Align: style.Center, Padding: style.Pad(
-					Space1, Space2), Background: ThemeHover(), Borders: style.Pad(
-					0, 0, 1, 0), BorderColor: ThemeBorder()}).
+			ui.Row().Key(key+"-header").
+				Style(style.Height(codeBlockHeaderHeight), style.Align(style.Center), style.Padding(Space1, Space2), style.Background(ThemeHover()), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, 1, 0)).
 				Children(func() {
-					ui.Text(lang).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()}).Unselectable()
+					ui.Text(lang).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText())).Unselectable()
 					ui.Spacer()
 					copyKey := key + "-copy"
 					CopyButton(CopyButtonProps{
@@ -327,12 +331,12 @@ func renderAssistantHeader(s *chatState, m Message, revealed bool) {
 	if provider == "" && meta == "" {
 		return
 	}
-	ui.Row().Key("msg-meta-" + m.ID).Style(ui.Style{Gap: Space2, Align: style.Center, Margin: style.Pad(0, 0, 2, 0)}).Children(func() {
+	ui.Row().Key("msg-meta-"+m.ID).Style(style.Gap(Space2), style.Align(style.Center), style.Margin(0, 0, 2, 0)).Children(func() {
 		if provider != "" {
 			renderProviderIcon(provider, 11)
 		}
 		if meta != "" {
-			ui.Text(meta).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
+			ui.Text(meta).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 		}
 	})
 }
@@ -446,11 +450,11 @@ func renderReasoningMessage(s *chatState, m Message, liveID string, isLastAssist
 		return 0
 	}, motionUnfold, motionEaseStandard)
 
-	return ui.Column().Key("msg-reasoning-" + m.ID).Style(ui.Style{Width: style.Fill, MaxWidth: style.Px(timelineContentMaxWidth(s)), Gap: Space2}).Children(func() {
+	return ui.Column().Key("msg-reasoning-"+m.ID).Style(style.Width(style.Fill), style.MaxWidth(timelineContentMaxWidth(s)), style.Gap(Space2)).Children(func() {
 		// 单行指示条：淡色、可点击展开
-		headerStyle := ui.Style{Gap: Space2, Align: style.Center}
+		headerStyle := style.Of(style.Gap(Space2), style.Align(style.Center))
 		if !isLive {
-			headerStyle.Cursor = style.CursorPointer
+			headerStyle = style.Of(headerStyle, style.Cursor(style.CursorPointer))
 		}
 		header := ui.Row().Key("think-header-" + m.ID).
 			Style(headerStyle).
@@ -472,26 +476,26 @@ func renderReasoningMessage(s *chatState, m Message, liveID string, isLastAssist
 			focusRing(header)
 		}
 		header.Children(func() {
-			ui.Icon(IconBrain()).Style(ui.Style{Width: 12, Height: 12, TextColor: ThemeSecondaryText()})
+			ui.Icon(IconBrain()).Style(style.Width(timelineThinkingBrainIconSize), style.Height(timelineThinkingBrainIconSize), style.TextColor(ThemeSecondaryText()))
 			// 摘要只占一行，超出宽度尾端省略：不抢正文的垂直空间。
-			ui.Text(headerText).Style(func() ui.Style {
-				return ui.Style{
-					FontSize: scaledFont(TypeFootnote), MaxLines: 1, Ellipsis: "…",
-					MinWidth: style.Px(0), TextColor: ThemeSecondaryText(),
-				}
-			})
-			ui.Icon(IconChevronRight()).Style(func() ui.Style {
-				return ui.Style{
-					Width: 11, Height: 11, TextColor: ThemeSecondaryText(),
-					Pose: style.Pose{Rotate: chevronRotation.Get()},
-				}
-			})
+			ui.Text(headerText).Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.FontSize(scaledFont(TypeFootnote)), style.MaxLines(1), style.Ellipsis("…"),
+					style.MinWidth(0), style.TextColor(ThemeSecondaryText()),
+				)
+			}))
+			ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.Width(timelineThinkingChevronSize), style.Height(timelineThinkingChevronSize), style.TextColor(ThemeSecondaryText()),
+					style.Rotate(chevronRotation.Get()),
+				)
+			}))
 		})
 
 		// 展开后正文左侧加发丝导引线并留出内边距，与助手正文一样走 Markdown 渲染（字号 12、次要文本色）；
 		// 展开/收起统一走 motionUnfoldBody：高度从 0 长到渲染后的完整高度，收起时反向收拢。
 		motionUnfoldBody("think-body-"+m.ID, openMemo, func() {
-			timelineGutter(ui.Column().Key("think-body-"+m.ID).Selectable().Style(ui.Style{Width: style.Fill}), Space2).Children(func() {
+			timelineGutter(ui.Column().Key("think-body-"+m.ID).Selectable().Style(style.Width(style.Fill)), Space2).Children(func() {
 				if isLive {
 					renderLiveMarkdown(s, m, reasoningMarkdownOptions(s))
 				} else {

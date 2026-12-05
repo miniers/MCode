@@ -713,41 +713,37 @@ func renderInlineToolDiff(s *chatState, m Message) {
 		}
 	}
 
-	ui.Column().Key("tool-diff-" + m.ID).
-		Style(ui.Style{Width: style.Fill, Gap: Space3}).
+	ui.Column().Key("tool-diff-"+m.ID).
+		Style(style.Width(style.Fill), style.Gap(Space3)).
 		Children(func() {
 			switch {
 			case entry.loading:
-				ui.Row().Key("tool-diff-loading-" + m.ID).
-					Style(ui.Style{Gap: Space3, Align: style.Center, Padding: style.Pad(
-
-						Space2, Space3)}).
+				ui.Row().Key("tool-diff-loading-"+m.ID).
+					Style(style.Gap(Space3), style.Align(style.Center), style.Padding(Space2, Space3)).
 					Children(func() {
 						LoadingIndicator(nil, locale.T("tlDiffLoading"), IconSM)
 					})
 				return
 			case entry.err != "":
-				ui.Row().Key("tool-diff-error-" + m.ID).
-					Style(ui.Style{Padding: style.Pad(Space3, Space3), Radius: RadiusMD, Background: ThemeDanger().Alpha(0.12)}).
+				ui.Row().Key("tool-diff-error-"+m.ID).
+					Style(style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(ThemeDanger().Alpha(0.12))).
 					Children(func() {
 						ui.Text(locale.T("tlDiffReadFailed", "err", entry.err)).
-							Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeDanger()}).
+							Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeDanger())).
 							Selectable()
 					})
 				return
 			case entry.failure != "":
-				ui.Row().Key("tool-diff-failure-" + m.ID).
-					Style(ui.Style{Padding: style.Pad(Space3, Space3), Radius: RadiusMD, Background: ThemeHover()}).
+				ui.Row().Key("tool-diff-failure-"+m.ID).
+					Style(style.Padding(Space3, Space3), style.Radius(RadiusMD), style.Background(ThemeHover())).
 					Children(func() {
 						ui.Text(entry.failure).
-							Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText()})
+							Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()))
 					})
 				return
 			case len(data.files) == 0:
 				ui.Text(locale.T("tlDiffEmptyStep")).
-					Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText(), Padding: style.Pad(
-
-						Space2, Space3)})
+					Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.Padding(Space2, Space3))
 				return
 			}
 
@@ -761,7 +757,7 @@ func renderInlineToolDiff(s *chatState, m Message) {
 			}
 			if entry.truncated {
 				ui.Text(locale.T("tlDiffTruncated")).
-					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeWarning()})
+					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeWarning()))
 			}
 		})
 }
@@ -847,7 +843,7 @@ func renderTimelineReview(s *chatState, m Message) {
 	if s != nil {
 		s.bindUIContext(ui.Current())
 	}
-	ui.Column().Key("timeline-review-" + m.ID).Style(ui.Style{Width: style.Fill}.With(motionCollapse())).Children(func() {
+	ui.Column().Key("timeline-review-"+m.ID).Style(style.Width(style.Fill), motionCollapse()).Children(func() {
 		ui.Dynamic(func() {
 			if s != nil {
 				_ = s.timelineSignal().Get()
@@ -902,10 +898,10 @@ func renderTimelineReview(s *chatState, m Message) {
 					continue
 				}
 				file := file
-				ui.Text(file.Path).Style(ui.Style{FontSize: TypeFootnote, MaxLines: 1})
+				ui.Text(file.Path).Style(style.FontSize(TypeFootnote), style.MaxLines(1))
 				if !shown {
 					shown = true
-					ui.Column().Key("timeline-review-file-" + m.ID).Style(ui.Style{Width: style.Fill, Height: style.Px(timelineReviewViewportHeight)}).Children(func() {
+					ui.Column().Key("timeline-review-file-"+m.ID).Style(style.Width(style.Fill), style.Height(timelineReviewViewportHeight)).Children(func() {
 						ui.Dynamic(func() {
 							if s != nil {
 								_ = gitPaneAreaSignal(s, "pane").Get()
@@ -917,7 +913,7 @@ func renderTimelineReview(s *chatState, m Message) {
 				Button(ButtonOpts{Key: "timeline-open-" + m.ID + file.Path, Text: locale.T("tlDiffOpenInChanges"), Variant: ButtonSecondary, OnClick: func() { openReviewPath(s, m.TurnID, file.Path) }})
 			}
 			if !shown {
-				ui.Text(locale.T("tlDiffEmptyStep")).Style(ui.Style{FontSize: TypeFootnote})
+				ui.Text(locale.T("tlDiffEmptyStep")).Style(style.FontSize(TypeFootnote))
 			}
 		})
 	})
@@ -1017,21 +1013,19 @@ func renderInlineToolDiffFileData(s *chatState, msgID string, fileIdx int, file 
 
 	adds, dels := stats.adds, stats.dels
 
-	ui.Column().Key("tool-diff-file-" + fileKey).
-		Style(ui.Style{Radius: RadiusMD, Background: ThemeSurface(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Overflow: style.Clip, Width: style.Fill}).
+	ui.Column().Key("tool-diff-file-"+fileKey).
+		Style(style.Radius(RadiusMD), style.Background(ThemeSurface()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Overflow(style.Clip), style.Width(style.Fill)).
 		Children(func() {
-			ui.Row().Key("tool-diff-file-hdr-" + fileKey).
-				Style(ui.Style{Gap: Space2, Align: style.Center, Width: style.Fill, Padding: style.Pad(
-
-					Space2, Space3)}).
+			ui.Row().Key("tool-diff-file-hdr-"+fileKey).
+				Style(style.Gap(Space2), style.Align(style.Center), style.Width(style.Fill), style.Padding(Space2, Space3)).
 				Children(func() {
-					ui.Icon(IconFile()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+					ui.Icon(IconFile()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 					ui.Text(filePath).
-						Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), Grow: 1, MaxLines: 1})
+						Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MaxLines(1))
 					ui.Textf("+%d", adds).
-						Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemeSuccess()})
+						Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeSuccess()))
 					ui.Textf("-%d", dels).
-						Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemeDanger()})
+						Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemeDanger()))
 				})
 
 			renderPatchSummary("tool-patch-"+fileKey, file)

@@ -482,19 +482,15 @@ func renderComposerPRMergedBar(s *chatState, threadID string, currentThread *Thr
 
 	banner := ui.Row().Key("composer-pr-merged-bar").
 		Label(label).
-		Style(ui.Style{Width: style.Fill, NoShrink: true, Align: style.Center, Justify: style.SpaceBetween, Gap: Space3, Padding: style.Pad(
-
-			Space3, Space4), Radius: RadiusLG, BorderWidth: Hairline, BorderColor: ThemePlan().Alpha(0.30), Background: ThemePlan().Alpha(0.12)})
+		Style(style.Width(style.Fill), style.NoShrink(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(Space3), style.Padding(Space3, Space4), style.Radius(RadiusLG), style.BorderWidth(Hairline), style.BorderColor(ThemePlan().Alpha(0.30)), style.Background(ThemePlan().Alpha(0.12)))
 
 	banner.Children(func() {
 		ui.Row().Key("composer-pr-merged-info").
-			Style(ui.Style{Align: style.Center, Gap: Space2, Grow: 1, MinWidth: style.Px(
-
-				0)}).
+			Style(style.Align(style.Center), style.Gap(Space2), style.Grow(1), style.MinWidth(0)).
 			Children(func() {
-				ui.Icon(IconMerge()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemePlan()})
+				ui.Icon(IconMerge()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemePlan()))
 				ui.Text(label).
-					Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
+					Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 			})
 
 		Button(ButtonOpts{
@@ -612,29 +608,28 @@ func renderComposerPRBar(s *chatState, threadID string) {
 	collapseMotion := motionCollapse()
 	ui.Show(visibleMemo, func() {
 		wrap := ui.Column().Key("composer-pr-bar").
-			Style(func() ui.Style {
-				return ui.Style{
-					Width:    style.Fill,
-					NoShrink: true,
-					Padding:  style.Pad(0, Space4),
-					Margin:   style.Pad(0, 0, -(Space3 + planBarOverlap), 0),
-					Overflow: style.Clip,
-				}.With(collapseMotion)
-			})
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.Width(style.Fill),
+					style.NoShrink(true),
+					style.Padding(0, Space4),
+					style.Margin(0, 0, -(Space3+planBarOverlap), 0),
+					style.Overflow(style.Clip), collapseMotion,
+				)
+			}))
 		wrap.Children(func() {
 			ui.Column().Key("composer-pr-bar-strip").
-				Style(func() ui.Style {
-					return ui.Style{
-						Width:       style.Fill,
-						NoShrink:    true,
-						Padding:     style.Pad(0, 0, planBarOverlap, 0),
-						Corners:     style.Round(RadiusLG, RadiusLG, 0, 0),
-						BorderWidth: Hairline,
-						BorderColor: ThemeBorder(),
-						Borders:     style.Pad(Hairline, Hairline, 0, Hairline),
-						Background:  buttonOverlay(ThemeSurface(), ThemeOverlayHover()),
-					}
-				}).
+				Style(style.Dynamic(func() style.Attr {
+					return style.Of(
+						style.Width(style.Fill),
+						style.NoShrink(true),
+						style.Padding(0, 0, planBarOverlap, 0),
+						style.BorderWidth(Hairline), style.BorderWidth(Hairline, Hairline, 0, Hairline),
+						style.BorderColor(ThemeBorder()),
+						style.Background(buttonOverlay(ThemeSurface(), ThemeOverlayHover())),
+						style.Radius(RadiusLG, RadiusLG, 0, 0),
+					)
+				})).
 				Children(func() {
 					modeMemo := ui.NewMemo(func() bool {
 						snap := prSig.Get()
@@ -663,10 +658,10 @@ func renderComposerPRIdleBar(s *chatState, threadID string) {
 
 	ui.Row().Key("composer-pr-bar-head").
 		Label(func() string { return fmt.Sprintf("PR #%d", snap().state.Number) }).
-		Style(ui.Style{Width: style.Fill, Height: style.Px(ControlLG), Padding: style.Pad(0, Space3, 0, Space4), Gap: Space2, Align: style.Center}).
+		Style(style.Width(style.Fill), style.Height(ControlLG), style.Padding(0, Space3, 0, Space4), style.Gap(Space2), style.Align(style.Center)).
 		Children(func() {
 			ui.Row().Key("composer-pr-bar-left").
-				Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Gap: Space2, Align: style.Center}).
+				Style(style.Grow(1), style.MinWidth(0), style.Gap(Space2), style.Align(style.Center)).
 				Children(func() {
 					ui.Dynamic(func() {
 						if composerPRIdleRenderHook != nil {
@@ -674,35 +669,35 @@ func renderComposerPRIdleBar(s *chatState, threadID string) {
 						}
 						cur := snap()
 						prNumText := fmt.Sprintf("#%d", cur.state.Number)
-						ui.Icon(IconGitPullRequest()).Style(func() ui.Style {
-							return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeAccent()}
-						})
+						ui.Icon(IconGitPullRequest()).Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeAccent()))
+						}))
 						ui.Text(prNumText).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1, NoShrink: true}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.NoShrink(true))
+							}))
 						if cur.state.LocalCommits > 0 {
 							ui.Row().
-								Style(func() ui.Style {
-									return ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusPill, Background: ThemeAccent().Alpha(0.12), NoShrink: true}
-								}).
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.Padding(Space0, Space2), style.Radius(RadiusPill), style.Background(ThemeAccent().Alpha(0.12)), style.NoShrink(true))
+								})).
 								Children(func() {
 									ui.Text(locale.T("cmpPRLocalCommitsBadge", "count", cur.state.LocalCommits)).
-										Style(func() ui.Style {
-											return ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeAccent(), MaxLines: 1}
-										})
+										Style(style.Dynamic(func() style.Attr {
+											return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeAccent()), style.MaxLines(1))
+										}))
 								})
 						}
 						if cur.state.CrossRepo {
 							ui.Row().
-								Style(func() ui.Style {
-									return ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusPill, Background: ThemeWarning().Alpha(0.12), NoShrink: true}
-								}).
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.Padding(Space0, Space2), style.Radius(RadiusPill), style.Background(ThemeWarning().Alpha(0.12)), style.NoShrink(true))
+								})).
 								Children(func() {
 									ui.Text("Fork").
-										Style(func() ui.Style {
-											return ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeWarning(), MaxLines: 1}
-										})
+										Style(style.Dynamic(func() style.Attr {
+											return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeWarning()), style.MaxLines(1))
+										}))
 								})
 						}
 					})
@@ -716,32 +711,33 @@ func renderComposerPRIdleBar(s *chatState, threadID string) {
 			windowActive := ui.Current().WindowActive()
 			mergeBtn := ui.ButtonBase().Key("composer-pr-merge-btn").
 				Label(buttonText).Disabled(isDirty).
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					_, off, variant := composerPRPrimaryButtonSpec(snap().state)
 					colors := buttonColors{accent: ThemeAccent(), accentHover: ThemeAccentHover(), accentPressed: ThemeAccentPressed()}
 					win := windowActive.Get()
-					st := ui.Style{Height: style.Px(ControlSM), Radius: RadiusSM, Padding: style.Pad(0, Space3), Align: style.Center}
-					st.TextColor = buttonForeground(variant, false, off, ThemePrimaryText(), ThemeSecondaryText(), ThemeTertiaryText(), ThemeOnAccent(), ThemeDanger())
-					st.Background = buttonBackground(variant, false, win, 0, 0, colors)
+					st := style.Of(style.Height(ControlSM), style.Radius(RadiusSM), style.Padding(0, Space3), style.Align(style.Center))
+					st = style.Of(st, style.TextColor(buttonForeground(variant, false, off, ThemePrimaryText(), ThemeSecondaryText(), ThemeTertiaryText(), ThemeOnAccent(), ThemeDanger())))
+					st = style.Of(st, style.Background(buttonBackground(variant, false, win, 0, 0, colors)))
 					if off {
-						st.BorderWidth, st.BorderColor = Hairline, ThemeBorder()
+						st = style.Of(st, style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()))
 					} else {
-						st.Hover = &ui.Style{Background: buttonBackground(variant, false, win, 1, 0, colors)}
-						st.Pressed = &ui.Style{Background: buttonBackground(variant, false, win, 1, 1, colors)}
+						pressedBg := style.Background(buttonBackground(variant, false, win, 1, 1, colors))
+						st = style.Of(st, style.Hover(style.Background(buttonBackground(variant, false, win, 1, 0, colors))))
 						if !reduceMotion() {
-							st.Pose = style.Pose{Scale: 1}
-							st.Pressed.Pose = style.Pose{Scale: buttonPressScale}
+							st = style.Of(st, style.Pose(style.Transform{Scale: 1}), style.Pressed(pressedBg, style.Scale(buttonPressScale)))
+						} else {
+							st = style.Of(st, style.Pressed(pressedBg))
 						}
 					}
-					return st.With(motionStyle(buttonMotionStyle))
-				}).OnClick(func() {
+					return style.Of(st, motionStyle(buttonMotionStyle))
+				})).OnClick(func() {
 				if togglePopoverOpen(confirmSig) {
 					refreshComposerPRThreadState(s, threadID)
 				}
 			})
 			focusRing(mergeBtn)
 			mergeBtn.Children(func() {
-				ui.Text(buttonText).Style(func() ui.Style { return ui.Style{FontSize: uiFont(TypeFootnote)} })
+				ui.Text(buttonText).Style(style.Dynamic(func() style.Attr { return style.FontSize(uiFont(TypeFootnote)) }))
 			})
 
 			anchoredPopover(mergeBtn, anchoredPopoverProps{
@@ -766,33 +762,33 @@ func renderComposerPRMergePopover(s *chatState, threadID string) {
 		method := gitPRCurrentMergeMethod(snap.mergeMethod)
 
 		popoverCard(ui.Column()).
-			Style(ui.Style{Width: style.Px(composerPRPopoverMaxWidth), Padding: style.Pad(Space4), Gap: Space3}).
+			Style(style.Width(composerPRPopoverMaxWidth), style.Padding(Space4), style.Gap(Space3)).
 			Children(func() {
 				ui.Row().Key("composer-pr-merge-popover-head").
-					Style(ui.Style{Width: style.Fill, Align: style.Center, Justify: style.SpaceBetween, Gap: Space2}).
+					Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(Space2)).
 					Children(func() {
 						ui.Text(locale.T("cmpPRMergeModalTitle", "number", snap.state.Number)).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeHeading), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeHeading)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+							}))
 						if snap.state.CrossRepo {
 							ui.Row().Key("composer-pr-merge-popover-fork").
-								Style(func() ui.Style {
-									return ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusPill, Background: ThemeWarning().Alpha(0.12)}
-								}).
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.Padding(Space0, Space2), style.Radius(RadiusPill), style.Background(ThemeWarning().Alpha(0.12)))
+								})).
 								Children(func() {
 									ui.Text("Fork").
-										Style(func() ui.Style {
-											return ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 500, TextColor: ThemeWarning(), MaxLines: 1}
-										})
+										Style(style.Dynamic(func() style.Attr {
+											return style.Of(style.FontSize(uiFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeWarning()), style.MaxLines(1))
+										}))
 								})
 						}
 					})
 
 				ui.Row().Key("composer-pr-merge-methods").
-					Style(func() ui.Style {
-						return ui.Style{Width: style.Fill, Padding: style.Pad(Space0), Gap: Space0, Radius: RadiusSM, Background: ThemeOverlayHover()}
-					}).
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(style.Width(style.Fill), style.Padding(Space0), style.Gap(Space0), style.Radius(RadiusSM), style.Background(ThemeOverlayHover()))
+					})).
 					Children(func() {
 						feedbackMotion := motionFeedback()
 						for _, m := range []string{"squash", "merge", "rebase"} {
@@ -800,23 +796,23 @@ func renderComposerPRMergePopover(s *chatState, threadID string) {
 							active := method == methodVal
 							btn := ui.ButtonBase().Key("composer-pr-method-" + methodVal).
 								Label(gitPRMergeMethodShortLabel(methodVal)).
-								Style(func() ui.Style {
-									st := ui.Style{
-										Grow:    1,
-										Height:  style.Px(ControlSM),
-										Align:   style.Center,
-										Justify: style.Center,
-										Radius:  RadiusXS,
-									}
+								Style(style.Dynamic(func() style.Attr {
+									st := style.Of(
+										style.Grow(1),
+										style.Height(ControlSM),
+										style.Align(style.Center),
+										style.Justify(style.Center),
+										style.Radius(RadiusXS),
+									)
 									if active {
-										st.Background = ThemeSurface()
-										st.BorderWidth = Hairline
-										st.BorderColor = ThemeHairline()
+										st = style.Of(st, style.Background(ThemeSurface()))
+										st = style.Of(st, style.BorderWidth(Hairline))
+										st = style.Of(st, style.BorderColor(ThemeHairline()))
 									} else {
-										st.Hover = &ui.Style{Background: ThemeOverlayHover()}
+										st = style.Of(st, style.Hover(style.Background(ThemeOverlayHover())))
 									}
-									return st.With(feedbackMotion)
-								}).
+									return style.Of(st, feedbackMotion)
+								})).
 								OnClick(func() {
 									composerPRBarMu.Lock()
 									st := getComposerPRBarStateLocked(s)
@@ -829,13 +825,13 @@ func renderComposerPRMergePopover(s *chatState, threadID string) {
 							focusRing(btn)
 							btn.Children(func() {
 								ui.Text(gitPRMergeMethodShortLabel(methodVal)).
-									Style(func() ui.Style {
+									Style(style.Dynamic(func() style.Attr {
 										fg := ThemeSecondaryText()
 										if active {
 											fg = ThemePrimaryText()
 										}
-										return ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: fg, MaxLines: 1}
-									})
+										return style.Of(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(fg), style.MaxLines(1))
+									}))
 							})
 						}
 					})
@@ -851,25 +847,25 @@ func renderComposerPRMergePopover(s *chatState, threadID string) {
 					commitSummary = locale.T("cmpPRSummaryPush", "count", snap.state.LocalCommits)
 				}
 				ui.Row().Key("composer-pr-merge-commits").
-					Style(func() ui.Style {
-						return ui.Style{
-							Width:       style.Fill,
-							Padding:     style.Pad(Space2, Space3),
-							Radius:      RadiusSM,
-							BorderWidth: Hairline,
-							BorderColor: ThemeHairline(),
-							Background:  ThemeSurface(),
-						}
-					}).
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.Width(style.Fill),
+							style.Padding(Space2, Space3),
+							style.Radius(RadiusSM),
+							style.BorderWidth(Hairline),
+							style.BorderColor(ThemeHairline()),
+							style.Background(ThemeSurface()),
+						)
+					})).
 					Children(func() {
 						ui.Text(commitSummary).
-							Style(func() ui.Style {
+							Style(style.Dynamic(func() style.Attr {
 								summaryColor := ThemeSecondaryText()
 								if isDirty {
 									summaryColor = ThemeWarning()
 								}
-								return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: summaryColor}
-							})
+								return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(summaryColor))
+							}))
 					})
 
 				confirmText := locale.T("cmpHeaderConfirmMerge")
@@ -877,7 +873,7 @@ func renderComposerPRMergePopover(s *chatState, threadID string) {
 					confirmText = locale.T("cmpPRConfirmPushAndMerge")
 				}
 				ui.Row().Key("composer-pr-merge-actions").
-					Style(ui.Style{Width: style.Fill, Justify: style.End, Gap: Space2}).
+					Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(Space2)).
 					Children(func() {
 						Button(ButtonOpts{
 							Key:     "composer-pr-merge-cancel",
@@ -909,19 +905,18 @@ func renderComposerPRFlowBar(s *chatState, threadID string, snap composerPRThrea
 	}
 
 	ui.Column().
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			Space2, Space3, Space2, Space4), Gap: Space2}).
+		Style(style.Width(style.Fill), style.Padding(Space2, Space3, Space2, Space4), style.Gap(Space2)).
 		Children(func() {
 			ui.Row().Key("composer-pr-flow-steps").
-				Style(ui.Style{Width: style.Fill, Align: style.Center, Justify: style.SpaceBetween, Gap: Space2}).
+				Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(Space2)).
 				Children(func() {
 					ui.Row().Key("composer-pr-flow-step-list").
-						Style(ui.Style{Align: style.Center, Wrap: true, Gap: Space2, Grow: 1, MinWidth: style.Px(0)}).
+						Style(style.Align(style.Center), style.Wrap(true), style.Gap(Space2), style.Grow(1), style.MinWidth(0)).
 						Children(func() {
 							for i, step := range composerPRMergeSteps {
 								if i > 0 {
 									ui.Text("→").
-										Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1})
+										Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1))
 								}
 								renderComposerPRStepItem(step.key, locale.T(step.labelKey), snap)
 							}
@@ -946,11 +941,11 @@ func renderComposerPRFlowBar(s *chatState, threadID string, snap composerPRThrea
 					errText = locale.T("cmpPRStepFailedWithErr", "step", composerPRStepLabel(snap.failedStep), "err", snap.mergeErr)
 				}
 				ui.Row().Key("composer-pr-flow-error").
-					Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2, Padding: style.Pad(Space1, Space2), Radius: RadiusSM, BorderWidth: Hairline, BorderColor: ThemeDanger().Alpha(0.30), Background: ThemeDanger().Alpha(0.12)}).
+					Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(Space2), style.Padding(Space1, Space2), style.Radius(RadiusSM), style.BorderWidth(Hairline), style.BorderColor(ThemeDanger().Alpha(0.30)), style.Background(ThemeDanger().Alpha(0.12))).
 					Children(func() {
-						ui.Icon(IconAlertTriangle()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
+						ui.Icon(IconAlertTriangle()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger()))
 						ui.Text(errText).
-							Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Grow: 1, MinWidth: style.Px(0)})
+							Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.Grow(1), style.MinWidth(0))
 					})
 			}
 		})
@@ -973,24 +968,24 @@ func renderComposerPRStepItem(stepKey, stepLabel string, snap composerPRThreadSn
 		state = stepFailed
 	}
 
-	ui.Row().Key("composer-pr-step-" + stepKey).
-		Style(ui.Style{Align: style.Center, Gap: Space1, NoShrink: true}).
+	ui.Row().Key("composer-pr-step-"+stepKey).
+		Style(style.Align(style.Center), style.Gap(Space1), style.NoShrink(true)).
 		Children(func() {
 			textColor := ThemeTertiaryText()
 			switch state {
 			case stepDone:
-				ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()})
+				ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSuccess()))
 				textColor = ThemeSecondaryText()
 			case stepRunning:
 				renderRunningGlyph("composer-pr-step-run-"+stepKey, IconSM, ThemeAccent())
 				textColor = ThemePrimaryText()
 			case stepFailed:
-				ui.Icon(IconCircleX()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeDanger()})
+				ui.Icon(IconCircleX()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeDanger()))
 				textColor = ThemeDanger()
 			default:
-				ui.Icon(IconCircleSmall()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeTertiaryText()})
+				ui.Icon(IconCircleSmall()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeTertiaryText()))
 			}
 			ui.Text(stepLabel).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), FontWeight: 500, TextColor: textColor, MaxLines: 1})
+				Style(style.FontSize(uiFont(TypeFootnote)), style.FontWeight(500), style.TextColor(textColor), style.MaxLines(1))
 		})
 }

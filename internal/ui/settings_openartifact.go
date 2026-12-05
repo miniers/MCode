@@ -578,9 +578,9 @@ func checkOpenArtifactUpdate(st *SettingsState) {
 func renderOpenArtifactErrorText(errFn func() string) {
 	ui.Show(func() bool { return errFn() != "" }, func() {
 		ui.Text(errFn).
-			Style(func() ui.Style {
-				return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1, MinWidth: style.Px(0)}
-			}).
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(1), style.MinWidth(0))
+			})).
 			Tooltip(errFn)
 	})
 }
@@ -730,8 +730,8 @@ func (openArtifactNodeControl) render(st *SettingsState, s setting) {
 
 		if downloading {
 			ui.Text(locale.T("setExtDownloadingPct", "pct", pct)).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
-			ui.Column().Key("artifact-node-progress-wrap").Style(ui.Style{Width: style.Px(96)}).Children(func() {
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
+			ui.Column().Key("artifact-node-progress-wrap").Style(style.Width(96)).Children(func() {
 				ProgressBar(ProgressBarProps{
 					Key:   "artifact-node-progress",
 					Label: locale.T("setExtDownloadNode"),
@@ -759,7 +759,7 @@ func (openArtifactNodeControl) render(st *SettingsState, s setting) {
 
 		if !loaded {
 			ui.Text(locale.T("setExtDetecting")).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 			return
 		}
 
@@ -769,10 +769,10 @@ func (openArtifactNodeControl) render(st *SettingsState, s setting) {
 				verText = "v" + ver
 			}
 			ui.Text(verText).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 			if status.Path != "" {
 				ui.Text(status.Path).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(0)}).
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.MinWidth(0)).
 					Tooltip(status.Path)
 			}
 			return
@@ -783,7 +783,7 @@ func (openArtifactNodeControl) render(st *SettingsState, s setting) {
 			statusText = locale.T("setExtNodeTooOld", "version", ver, "min", noderuntime.MinVersion)
 		}
 		ui.Text(statusText).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+			Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 		if downloadErr != "" {
 			renderOpenArtifactErrorText(func() string { return downloadErr })
 		}
@@ -813,12 +813,12 @@ func (openArtifactVersionControl) render(st *SettingsState, s setting) {
 		openArtifactUI.mu.Unlock()
 
 		if ver := strings.TrimPrefix(strings.TrimSpace(version), "v"); ver != "" {
-			ui.Text("v" + ver).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+			ui.Text("v"+ver).
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 		}
 		if upToDate && updateErr == "" && !updating {
 			ui.Text(locale.T("setExtLatestShort")).
-				Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+				Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 		}
 		if updateErr != "" {
 			renderOpenArtifactErrorText(func() string { return updateErr })

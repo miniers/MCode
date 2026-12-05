@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 )
@@ -265,7 +266,7 @@ func buildSnapshotArchive(t *testing.T) (func(), func(tt *ui.Tester)) {
 	globalArchiveState.mu.Unlock()
 	t.Cleanup(resetArchivePageStateForTest)
 	view := func() {
-		ui.Column().Key("snapshot-archive").Style(ui.Style{Width: 900}).Children(func() {
+		ui.Column().Key("snapshot-archive").Style(style.Width(900)).Children(func() {
 			renderPageArchive(st)
 		})
 	}

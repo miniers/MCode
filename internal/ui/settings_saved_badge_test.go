@@ -9,6 +9,7 @@ import (
 )
 
 func TestSettingsSavedBadge(t *testing.T) {
+	t.Cleanup(resetThemeGlobals)
 	t.Cleanup(settingsSaveWriters.Wait)
 	t.Run("设置保存成功", func(t *testing.T) {
 		st := NewSettingsState(settingsTestDir(t), nil, nil)

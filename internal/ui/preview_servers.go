@@ -311,27 +311,27 @@ func renderBrowserServerCandidates(s *chatState, threadID string, quickPorts []s
 		d.mu.Unlock()
 		render := func(key, label, target string) {
 			btn := ui.ButtonBase().Key(key).Label(label).Tooltip(target).
-				Style(func() ui.Style {
+				Style(style.Dynamic(func() style.Attr {
 					pressed := motionPressScale(true)
-					st := ui.Style{
-						Radius:     RadiusXS,
-						Padding:    style.Pad(Space0, Space2),
-						Background: ThemeOverlay(.06),
-						Hover:      &ui.Style{Background: ThemeHover()},
-						Pressed:    &pressed,
-					}
+					st := style.Of(
+						style.Radius(RadiusXS),
+						style.Padding(Space0, Space2),
+						style.Background(ThemeOverlay(.06)),
+						style.Hover(style.Background(ThemeHover())),
+						style.Pressed(pressed),
+					)
 					if !reduceMotion() {
-						st.Pose = style.Pose{Scale: 1}
+						st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
 					}
-					return st.With(motionListItem())
-				}).
+					return style.Of(st, motionListItem())
+				})).
 				OnClick(func() {
 					openPreviewURL(s, target)
 				})
 			btn.Children(func() {
-				ui.Text(label).Style(func() ui.Style {
-					return ui.Style{FontSize: codeFontSize(), Font: "monospace", FontWeight: 500, TextColor: ThemeSecondaryText()}
-				})
+				ui.Text(label).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(codeFontSize()), style.Font("monospace"), style.FontWeight(500), style.TextColor(ThemeSecondaryText()))
+				}))
 			})
 		}
 		for _, x := range discovered {
@@ -346,11 +346,11 @@ func renderBrowserServerCandidates(s *chatState, threadID string, quickPorts []s
 				prevCount = count
 				numAnim.Play()
 			}
-			ui.Row().Key("preview-server-discovery-badge").Style(ui.Style{Gap: Space1, Align: style.Center}).Children(func() {
-				ui.Text("+").Style(ui.Style{FontSize: uiFont(TypeCaption)})
-				ui.Text(strconv.Itoa(count)).Style(func() ui.Style {
-					return ui.Style{FontSize: codeFontSize(), TextColor: ThemeAccent().Alpha(numAnim.fade.Get())}
-				})
+			ui.Row().Key("preview-server-discovery-badge").Style(style.Gap(Space1), style.Align(style.Center)).Children(func() {
+				ui.Text("+").Style(style.FontSize(uiFont(TypeCaption)))
+				ui.Text(strconv.Itoa(count)).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(codeFontSize()), style.TextColor(ThemeAccent().Alpha(numAnim.fade.Get())))
+				}))
 			})
 		}
 	})

@@ -549,14 +549,23 @@ func fileTreeChangedRowsLocked(tree *fileTreeState) (roots []string, children ma
 
 	if signature := strings.Join(sig, "\n"); signature != tree.changedSig {
 		tree.changedSig = signature
-		if tree.changedOpen == nil {
-			tree.changedOpen = ui.NewSet[string]()
-		}
-		tree.changedOpen.Clear()
+		openDirs := make([]string, 0, len(dirs))
 		for dir := range dirs {
 			if dir != "" {
+				openDirs = append(openDirs, dir)
+			}
+		}
+		if tree.uiCtx == nil {
+			if tree.changedOpen == nil {
+				tree.changedOpen = ui.NewSet[string]()
+			}
+			tree.changedOpen.Clear()
+			for _, dir := range openDirs {
 				tree.changedOpen.Add(dir)
 			}
+		} else {
+			tree.changedOpenPendingReset = true
+			tree.changedOpenPendingDirs = openDirs
 		}
 	}
 	tree.changedRoots = children[""]
@@ -622,9 +631,9 @@ func fileTreeAccessibilityLabel(file GitChangedFile) string {
 func renderFileTreeGitTag(key string, file GitChangedFile) {
 	letter, _, color := fileTreeStatusPresentation(file.Status)
 	ui.Box().Key(key + "-status").
-		Style(func() ui.Style {
-			return ui.Style{NoShrink: true}.With(motionFeedback())
-		}).
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.NoShrink(true), motionFeedback())
+		})).
 		Label(fileTreeAccessibilityLabel(file)).
 		Children(func() {
 			renderFileManagerTag(key, letter, color)

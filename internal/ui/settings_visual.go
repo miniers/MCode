@@ -18,7 +18,7 @@ func renderVisualPicker(key string, selected *string, options []visualPickerOpti
 		initVal = *selected
 	}
 	selSig := ui.NewSignal(initVal)
-	ui.Row().Key(key).Style(ui.Style{Gap: Space3, Align: s.Start}).Children(func() {
+	ui.Row().Key(key).Style(s.Gap(Space3), s.Align(s.Start)).Children(func() {
 		for _, opt := range options {
 			optVal := opt
 			isSelected := func() bool { return selSig.Get() == optVal.value }
@@ -43,44 +43,44 @@ func renderVisualPicker(key string, selected *string, options []visualPickerOpti
 			}
 
 			col.Children(func() {
-				ui.Column().Key(key + "-col-" + optVal.value).
-					Style(ui.Style{Gap: Space2, Align: s.Center}).
+				ui.Column().Key(key+"-col-"+optVal.value).
+					Style(s.Gap(Space2), s.Align(s.Center)).
 					Children(func() {
 						// 上方约 64x44 的圆角方块，内含图标
 						tile := ui.Box().Key(key + "-box-" + optVal.value).
-							Style(func() ui.Style {
-								st := ui.Style{
-									Width:   s.Px(settingsPreviewTileW),
-									Height:  s.Px(settingsPreviewTileH),
-									Radius:  RadiusMD,
-									Align:   s.Center,
-									Justify: s.Center,
-								}
+							Style(s.Dynamic(func() s.Attr {
+								st := s.Of(
+									s.Width(settingsPreviewTileW),
+									s.Height(settingsPreviewTileH),
+									s.Radius(RadiusMD),
+									s.Align(s.Center),
+									s.Justify(s.Center),
+								)
 								switch {
 								case disabled:
-									st.Background = ThemeOverlay(0.03)
-									st.BorderWidth = Hairline
-									st.BorderColor = ThemeBorder().Alpha(0.5)
+									st = s.Of(st, s.Background(ThemeOverlay(0.03)))
+									st = s.Of(st, s.BorderWidth(Hairline))
+									st = s.Of(st, s.BorderColor(ThemeBorder().Alpha(0.5)))
 								case isSelected():
-									st.Background = ThemeAccent().Alpha(0.12)
-									st.BorderWidth = settingsSelectedBorder
-									st.BorderColor = ThemeAccent()
+									st = s.Of(st, s.Background(ThemeAccent().Alpha(0.12)))
+									st = s.Of(st, s.BorderWidth(settingsSelectedBorder))
+									st = s.Of(st, s.BorderColor(ThemeAccent()))
 								default:
-									st.Background = ThemeOverlay(0.05)
-									st.BorderWidth = Hairline
-									st.BorderColor = ThemeBorder()
-									st.Hover = &ui.Style{
-										Background:  ThemeHover(),
-										BorderWidth: Hairline,
-										BorderColor: ThemeBorder(),
-									}
+									st = s.Of(st, s.Background(ThemeOverlay(0.05)))
+									st = s.Of(st, s.BorderWidth(Hairline))
+									st = s.Of(st, s.BorderColor(ThemeBorder()))
+									st = s.Of(st, s.Hover(
+										s.Background(ThemeHover()),
+										s.BorderWidth(Hairline),
+										s.BorderColor(ThemeBorder()),
+									))
 								}
 								return st
-							})
+							}))
 
 						tile.Children(func() {
 							if optVal.icon != nil {
-								ui.Icon(optVal.icon).Style(func() ui.Style {
+								ui.Icon(optVal.icon).Style(s.Dynamic(func() s.Attr {
 									iconColor := ThemeSecondaryText()
 									switch {
 									case disabled:
@@ -88,29 +88,29 @@ func renderVisualPicker(key string, selected *string, options []visualPickerOpti
 									case isSelected():
 										iconColor = ThemeAccent()
 									}
-									return ui.Style{
-										Width:     s.Px(settingsSwatchIcon),
-										Height:    s.Px(settingsSwatchIcon),
-										TextColor: iconColor,
-									}
-								})
+									return s.Of(
+										s.Width(settingsSwatchIcon),
+										s.Height(settingsSwatchIcon),
+										s.TextColor(iconColor),
+									)
+								}))
 							}
 						})
 
 						// 下方文字：单行居中，选中时主色加粗
-						ui.Text(optVal.label).Style(func() ui.Style {
-							st := ui.Style{FontSize: uiFont(TypeFootnote), MaxLines: 1}
+						ui.Text(optVal.label).Style(s.Dynamic(func() s.Attr {
+							st := s.Of(s.FontSize(uiFont(TypeFootnote)), s.MaxLines(1))
 							switch {
 							case isSelected():
-								st.TextColor = ThemePrimaryText()
-								st.FontWeight = 600
+								st = s.Of(st, s.TextColor(ThemePrimaryText()))
+								st = s.Of(st, s.FontWeight(600))
 							case disabled:
-								st.TextColor = ThemeSecondaryText().Alpha(0.40)
+								st = s.Of(st, s.TextColor(ThemeSecondaryText().Alpha(0.40)))
 							default:
-								st.TextColor = ThemeSecondaryText()
+								st = s.Of(st, s.TextColor(ThemeSecondaryText()))
 							}
 							return st
-						})
+						}))
 					})
 			})
 		}

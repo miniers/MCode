@@ -77,12 +77,12 @@ func renderAutomationList(p automationListProps) {
 		return ids
 	}, slices.Equal)
 	rowsByID := make(map[string]ui.Element)
-	scroll := ui.ScrollView().Key("automation-scroll-list").Style(ui.Style{Grow: 1, Width: s.Fill})
+	scroll := ui.ScrollView().Key("automation-scroll-list").Style(s.Grow(1), s.Width(s.Fill))
 	if p.Scroll != nil {
 		scroll.TrackScroll(ensureScrollState(p.Scroll))
 	}
 	scroll.Children(func() {
-		ui.Column().Key("automation-items-col").Style(ui.Style{Width: s.Fill, Padding: s.Pad(0, Space3)}).Children(func() {
+		ui.Column().Key("automation-items-col").Style(s.Width(s.Fill), s.Padding(0, Space3)).Children(func() {
 			ui.For(idsMemo, func(id string) string { return id }, func(id string) {
 				row := ui.Column().Key("automation-item-" + id).Focusable().
 					Label(func() string {
@@ -93,16 +93,16 @@ func renderAutomationList(p automationListProps) {
 						}
 						return locale.T("swmAutoItemA11y", "name", id)
 					}).
-					Style(func() ui.Style {
+					Style(s.Dynamic(func() s.Attr {
 						cur := snap()
-						rowStyle := ui.Style{Width: s.Fill, MinWidth: s.Px(0), Padding: s.Pad(Space4, Space4), Radius: RadiusSM, Gap: Space1}.With(motionListItem())
+						rowStyle := s.Of(s.Width(s.Fill), s.MinWidth(0), s.Padding(Space4, Space4), s.Radius(RadiusSM), s.Gap(Space1), motionListItem())
 						if id == cur.SelectedID {
-							rowStyle.Background = ThemeSelected()
+							rowStyle = s.Of(rowStyle, s.Background(ThemeSelected()))
 						} else {
-							rowStyle.Hover = &ui.Style{Background: ThemeHover()}
+							rowStyle = s.Of(rowStyle, s.Hover(s.Background(ThemeHover())))
 						}
 						return rowStyle
-					}).
+					})).
 					OnClick(func() {
 						if p.OnSelect == nil {
 							return
@@ -185,22 +185,22 @@ func renderAutomationList(p automationListProps) {
 							return
 						}
 						fields := automationVisualRowFields(a, cur.ProjectNames[a.ProjectID], p.ScopeID, cur.RunningIDs[a.ID], p.Now)
-						ui.Row().Key("automation-item-row1-" + a.ID).Style(ui.Style{Width: s.Fill, MinWidth: s.Px(0), Align: s.Center, Gap: Space2}).Children(func() {
+						ui.Row().Key("automation-item-row1-"+a.ID).Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(Space2)).Children(func() {
 							icon, color := automationListIcon(fields)
-							ui.Icon(icon).Style(ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: color, NoShrink: true})
+							ui.Icon(icon).Style(s.Width(IconSM), s.Height(IconSM), s.TextColor(color), s.NoShrink(true))
 							weight := 400
 							if a.ID == cur.SelectedID || cur.Unread[a.ID] > 0 {
 								weight = weightFor(500)
 							}
-							ui.Text(fields.Name).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: s.Weight(weight), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: s.Px(0), MaxLines: 1, Ellipsis: "…"})
+							ui.Text(fields.Name).Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(s.Weight(weight)), s.TextColor(ThemePrimaryText()), s.Grow(1), s.MinWidth(0), s.MaxLines(1), s.Ellipsis("…"))
 							if isStewardAutomationOrigin(a.Origin) {
 								renderStewardOriginBadge("automation-origin-" + a.ID)
 							}
 							if cur.Unread[a.ID] > 0 {
-								ui.Box().Key("automation-unread-dot-" + a.ID).Style(ui.Style{Width: s.Px(Space2), Height: s.Px(Space2), Radius: RadiusPill, Background: ThemeAccent(), NoShrink: true}).Label(locale.T("swmAutoUnread"))
+								ui.Box().Key("automation-unread-dot-"+a.ID).Style(s.Width(Space2), s.Height(Space2), s.Radius(RadiusPill), s.Background(ThemeAccent()), s.NoShrink(true)).Label(locale.T("swmAutoUnread"))
 							}
 						})
-						ui.Text(fields.Schedule).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), Width: s.Fill, MinWidth: s.Px(0), MaxLines: 1, Ellipsis: "…"})
+						ui.Text(fields.Schedule).Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()), s.Width(s.Fill), s.MinWidth(0), s.MaxLines(1), s.Ellipsis("…"))
 						parts := []string{}
 						for _, part := range []string{fields.Next, fields.Plan, fields.Result} {
 							if part != "" {
@@ -208,7 +208,7 @@ func renderAutomationList(p automationListProps) {
 							}
 						}
 						if len(parts) > 0 {
-							ui.Text(strings.Join(parts, " · ")).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText(), Width: s.Fill, MinWidth: s.Px(0), MaxLines: 1, Ellipsis: "…"})
+							ui.Text(strings.Join(parts, " · ")).Style(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeSecondaryText()), s.Width(s.Fill), s.MinWidth(0), s.MaxLines(1), s.Ellipsis("…"))
 						}
 					})
 				})

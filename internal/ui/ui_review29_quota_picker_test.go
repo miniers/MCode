@@ -109,8 +109,8 @@ func TestUIReview29CreditsErrorAndRetry(t *testing.T) {
 	t.Cleanup(func() { SetChatQuotaWindowsForProvider(s, th.Provider, nil) })
 
 	tt := ui.NewTester(func() {
-		ui.Column().Key("host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			ui.Box().Key("spacer").Style(ui.Style{Grow: 1})
+		ui.Column().Key("host").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Box().Key("spacer").Style(style.Grow(1))
 			renderComposerQuotaStrip(s, th)
 		})
 	}, 520, 400)
@@ -185,10 +185,10 @@ func TestUIReview29ReduceMotionEndsImmediately(t *testing.T) {
 		expected := ui.NewTesterWith(func() {
 			u := used.Peek()
 			color := quotaLevelColor(u)
-			ui.Box().Key("expected").Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD)}).Children(func() {
+			ui.Box().Key("expected").Style(style.Width(IconMD), style.Height(IconMD)).Children(func() {
 				ui.Image(makeQuotaRingSVG(isDark(), u/100, 0, true, false, color, ThemeSecondaryText())).
 					Fit(ui.Contain).
-					Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD)})
+					Style(style.Width(IconMD), style.Height(IconMD))
 			})
 		}, 40, 40, options)
 		expected.Frame()
@@ -278,14 +278,14 @@ func TestUIReview29NarrowLayoutBounds(t *testing.T) {
 
 			tt := ui.NewTester(func() {
 				s.bindUIContext(ui.Current())
-				ui.Row().Key("shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+				ui.Row().Key("shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 					if float32(tc.winW) > tc.mainW {
-						ui.Box().Key("left-pane").Style(ui.Style{Grow: 1, Height: style.Fill})
+						ui.Box().Key("left-pane").Style(style.Grow(1), style.Height(style.Fill))
 					}
-					ui.Column().Key("main-pane").Style(ui.Style{Width: style.Px(tc.mainW), Height: style.Fill}).Children(func() {
-						ui.Box().Key("main-spacer").Style(ui.Style{Grow: 1})
-						ui.Row().Key("bottom-bar").Style(ui.Style{Width: style.Fill, Align: style.Center}).Children(func() {
-							ui.Row().Key("quota-slot").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Overflow: style.Clip}).Children(func() {
+					ui.Column().Key("main-pane").Style(style.Width(tc.mainW), style.Height(style.Fill)).Children(func() {
+						ui.Box().Key("main-spacer").Style(style.Grow(1))
+						ui.Row().Key("bottom-bar").Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+							ui.Row().Key("quota-slot").Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.Clip)).Children(func() {
 								renderComposerQuotaStrip(s, th)
 							})
 							renderContextMeter(s, th)

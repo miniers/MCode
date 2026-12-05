@@ -1,6 +1,7 @@
 package mcodeui
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/config"
 	"mcode/internal/locale"
@@ -70,9 +71,9 @@ var stewardAdvancedSection = settingsSection{
 				ui.Text(func() string {
 					st.domainSignal(settingsDomainCfg).Get()
 					return st.cfg.Orchestration.Steward.ResolvedHomeDir(st.dataDir)
-				}).Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()}
-				})
+				}).Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeSecondaryText()))
+				}))
 			}),
 		},
 	},

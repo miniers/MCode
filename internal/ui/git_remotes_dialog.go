@@ -248,13 +248,13 @@ func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]
 			confirmSig.Set(confirm)
 		})
 
-		ui.Column().Key("git-remotes-card").Style(func() ui.Style {
-			return ui.Style{Width: style.Px(gitStashCardWidth), Background: ThemeSurface(), BorderColor: ThemeBorder(), BorderWidth: Hairline, Radius: RadiusLG, Padding: style.Pad(Space5), Gap: Space4}
-		}).Children(func() {
-			modalDragHandle(modalDragGitRemotes, ui.Row().Key("git-remotes-title").Style(ui.Style{Width: style.Fill, Align: style.Center}.With(modalDragHandleStyle)).Children(func() {
-				ui.Text(locale.T("gitRemotesTitle")).Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText()}
-				})
+		ui.Column().Key("git-remotes-card").Style(style.Dynamic(func() style.Attr {
+			return style.Of(style.Width(gitStashCardWidth), style.Background(ThemeSurface()), style.BorderColor(ThemeBorder()), style.BorderWidth(Hairline), style.Radius(RadiusLG), style.Padding(Space5), style.Gap(Space4))
+		})).Children(func() {
+			modalDragHandle(modalDragGitRemotes, ui.Row().Key("git-remotes-title").Style(style.Width(style.Fill), style.Align(style.Center), modalDragHandleStyle).Children(func() {
+				ui.Text(locale.T("gitRemotesTitle")).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(uiFont(TypeTitle)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
+				}))
 				ui.Spacer()
 				ui.Show(busySig, func() {
 					LoadingIndicator(nil, "", IconSM)
@@ -268,12 +268,12 @@ func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]
 			ui.Show(func() bool {
 				return len(entriesSig.Get()) == 0 && !loadingSig.Get()
 			}, func() {
-				ui.Text(locale.T("gitRemotesEmpty")).Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()}
-				})
+				ui.Text(locale.T("gitRemotesEmpty")).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
+				}))
 			})
-			ui.ScrollView().Key("git-remotes-scroll").Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(gitRemotesListMaxHeight)}).Children(func() {
-				ui.Column().Key("git-remotes-list").Style(ui.Style{Width: style.Fill, Gap: Space1}).Children(func() {
+			ui.ScrollView().Key("git-remotes-scroll").Style(style.Width(style.Fill), style.MaxHeight(gitRemotesListMaxHeight)).Children(func() {
+				ui.Column().Key("git-remotes-list").Style(style.Width(style.Fill), style.Gap(Space1)).Children(func() {
 					ui.For(entriesSig, func(entry git.RemoteInfo) string {
 						return entry.Name + "\x00" + entry.FetchURL + "\x00" + entry.PushURL
 					}, func(entry git.RemoteInfo) {
@@ -281,7 +281,7 @@ func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]
 						rowHovered := ui.NewSignal(false)
 						editFocused := ui.NewSignal(false)
 						delFocused := ui.NewSignal(false)
-						row := ui.Row().Key(key).Style(ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Gap: Space2, Align: style.Center}.With(motionListItem()))
+						row := ui.Row().Key(key).Style(style.Width(style.Fill), style.Height(RowHeight), style.Gap(Space2), style.Align(style.Center), motionListItem())
 						row.OnHover(func(in bool) { rowHovered.Set(in) })
 						row.Children(func() {
 							ui.Show(func() bool { return editingSig.Get() == entry.Name }, func() {
@@ -295,9 +295,9 @@ func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]
 									}
 								})
 							}, func() {
-								ui.Text(entry.Name).Style(func() ui.Style {
-									return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText(), MaxLines: 1}
-								})
+								ui.Text(entry.Name).Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+								}))
 								tip := entry.FetchURL
 								if entry.PushURL != entry.FetchURL {
 									tip = "Fetch: " + entry.FetchURL + "\nPush: " + entry.PushURL
@@ -307,21 +307,21 @@ func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]
 								if len(urlRunes) > 42 {
 									shown = "…" + string(urlRunes[len(urlRunes)-41:])
 								}
-								ui.Text(shown).Tooltip(tip).Style(func() ui.Style {
-									return ui.Style{Font: "monospace", FontSize: uiFont(TypeCaption), TextColor: ThemeTertiaryText(), MaxLines: 1, Grow: 1, MinWidth: style.Px(0)}
-								})
-								edit := ui.ButtonBase().Key(key + "-edit").Label(locale.T("commonEdit")).Tooltip(locale.T("commonEdit")).Disabled(busySig).Style(func() ui.Style {
-									st := ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(Space0, Space2)}.With(motionFeedback())
+								ui.Text(shown).Tooltip(tip).Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.Font("monospace"), style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeTertiaryText()), style.MaxLines(1), style.Grow(1), style.MinWidth(0))
+								}))
+								edit := ui.ButtonBase().Key(key + "-edit").Label(locale.T("commonEdit")).Tooltip(locale.T("commonEdit")).Disabled(busySig).Style(style.Dynamic(func() style.Attr {
+									st := style.Of(style.Height(ControlSM), style.Padding(Space0, Space2), motionFeedback())
 									if !rowHovered.Get() && !editFocused.Get() && confirmSig.Get() != entry.Name {
-										st.Opacity = style.Frac(0)
+										st = style.Of(st, style.Opacity(0))
 									}
 									return st
-								})
+								}))
 								edit.OnFocus(func(on bool) { editFocused.Set(on) })
 								edit.Children(func() {
-									ui.Text(locale.T("commonEdit")).Style(func() ui.Style {
-										return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()}
-									})
+									ui.Text(locale.T("commonEdit")).Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+									}))
 								})
 								edit.OnClick(func() {
 									editingSig.Set(entry.Name)
@@ -335,18 +335,18 @@ func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]
 									}
 									return locale.T("commonDelete")
 								}
-								del := ui.ButtonBase().Key(key + "-delete").Label(delLabel).Disabled(busySig).Style(func() ui.Style {
-									st := ui.Style{Height: style.Px(ControlSM), Padding: style.Pad(Space0, Space2)}.With(motionFeedback())
+								del := ui.ButtonBase().Key(key + "-delete").Label(delLabel).Disabled(busySig).Style(style.Dynamic(func() style.Attr {
+									st := style.Of(style.Height(ControlSM), style.Padding(Space0, Space2), motionFeedback())
 									if !rowHovered.Get() && !delFocused.Get() && confirmSig.Get() != entry.Name {
-										st.Opacity = style.Frac(0)
+										st = style.Of(st, style.Opacity(0))
 									}
 									return st
-								})
+								}))
 								del.OnFocus(func(on bool) { delFocused.Set(on) })
 								del.Children(func() {
-									ui.Text(delLabel).Style(func() ui.Style {
-										return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger()}
-									})
+									ui.Text(delLabel).Style(style.Dynamic(func() style.Attr {
+										return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()))
+									}))
 								})
 								del.OnClick(func() {
 									st.deleteClick(s, client, threadID, entry.Name)
@@ -358,7 +358,7 @@ func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]
 			})
 			if supported {
 				ui.Show(addingSig, func() {
-					ui.Row().Key("git-remotes-add-form").Style(ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Gap: Space2, Align: style.Center}).Children(func() {
+					ui.Row().Key("git-remotes-add-form").Style(style.Width(style.Fill), style.Height(RowHeight), style.Gap(Space2), style.Align(style.Center)).Children(func() {
 						gitRemoteInputs(nameSig, urlSig, "git-remotes-add", busySig.Get, func() {
 							editingSig.Set("")
 							addingSig.Set(false)
@@ -395,9 +395,9 @@ func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]
 				})
 			}
 			ui.Show(func() bool { return errSig.Get() != "" }, func() {
-				ui.Text(errSig).Style(func() ui.Style {
-					return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), MaxLines: 1}
-				})
+				ui.Text(errSig).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()), style.MaxLines(1))
+				}))
 			})
 		})
 	})
@@ -418,8 +418,8 @@ func gitRemoteInputs(nameSig, urlSig *ui.Signal[string], key string, busy func()
 			return false
 		}
 	}
-	ui.TextInput(nameSig).Placeholder("origin").OnTextKey(keyHandler(nameSig)).Key(key + "-name").Label(locale.T("gitName")).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Disabled(busy)
-	ui.TextInput(urlSig).Placeholder(locale.T("gitRemoteURLPlaceholder")).OnTextKey(keyHandler(urlSig)).Key(key + "-url").Label("URL").Style(ui.Style{Grow: 2, MinWidth: style.Px(0)}).Disabled(busy)
+	ui.TextInput(nameSig).Placeholder("origin").OnTextKey(keyHandler(nameSig)).Key(key+"-name").Label(locale.T("gitName")).Style(style.Grow(1), style.MinWidth(0)).Disabled(busy)
+	ui.TextInput(urlSig).Placeholder(locale.T("gitRemoteURLPlaceholder")).OnTextKey(keyHandler(urlSig)).Key(key+"-url").Label("URL").Style(style.Grow(2), style.MinWidth(0)).Disabled(busy)
 }
 
 func init() { gitPaneRemotesDialog = renderGitRemotesDialog }

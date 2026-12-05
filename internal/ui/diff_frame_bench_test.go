@@ -25,7 +25,7 @@ func benchmarkReviewFrame(b *testing.B, lines int, changing, split bool) {
 	key := reviewDiffKey{workspace: "bench", scope: "turn", head: "0", path: content.Path}
 	view := reviewViewFor(dp, key, content, "go")
 	tt := ui.NewTester(func() {
-		renderReviewDiffView("bench", view, split, 800, false).Style(ui.Style{Width: s.Fill, Height: s.Fill})
+		renderReviewDiffView("bench", view, split, 800, false).Style(s.Width(s.Fill), s.Height(s.Fill))
 	}, 800, 600)
 	tt.Frame()
 	tt.Frame()

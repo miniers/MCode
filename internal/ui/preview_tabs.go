@@ -474,13 +474,13 @@ func renderBrowserHistory(s *chatState, tab *browserTab, snap previewSnapshot) {
 		Size: ControlXS, Variant: ButtonGhost,
 		Disabled: func() bool { return !readSnap().canGoBack },
 		OnClick:  func() { browserNavigateHistory(s, tab, false) },
-	}).Style(ui.Style{NoShrink: true})
+	}).Style(style.NoShrink(true))
 	IconButton(IconButtonProps{
 		Key: "preview-forward", Icon: IconArrowRight(), Label: locale.T("sidePreviewTabForward"), Tooltip: locale.T("sidePreviewTabForward"),
 		Size: ControlXS, Variant: ButtonGhost,
 		Disabled: func() bool { return !readSnap().canGoForward },
 		OnClick:  func() { browserNavigateHistory(s, tab, true) },
-	}).Style(ui.Style{NoShrink: true})
+	}).Style(style.NoShrink(true))
 	ui.Dynamic(func() {
 		cur := readSnap()
 		label, icon := locale.T("sideFileRefresh"), IconRefreshCw()
@@ -495,7 +495,7 @@ func renderBrowserHistory(s *chatState, tab *browserTab, snap previewSnapshot) {
 				return c.url == "" && c.html == ""
 			},
 			OnClick: func() { browserReloadOrStop(s, tab) },
-		}).Style(ui.Style{NoShrink: true})
+		}).Style(style.NoShrink(true))
 	})
 }
 
@@ -683,25 +683,25 @@ func renderBrowserTabs(s *chatState, st *previewState) {
 			}
 		})
 		ui.Row().Key("browser-tabs-row").
-			Style(func() ui.Style {
-				return ui.Style{
-					Width:       style.Fill,
-					Height:      style.Px(ControlLG),
-					Padding:     style.Pad(Space1, Space2, 0, Space2),
-					Gap:         Space1,
-					Align:       style.Center,
-					Background:  ThemeSurfaceCanvas(),
-					Borders:     style.Pad(0, 0, Hairline, 0),
-					BorderColor: ThemeHairline(),
-					NoShrink:    true,
-				}
-			}).
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.Width(style.Fill),
+					style.Height(ControlLG),
+					style.Padding(Space1, Space2, 0, Space2),
+					style.Gap(Space1),
+					style.Align(style.Center),
+					style.Background(ThemeSurfaceCanvas()),
+					style.BorderColor(ThemeHairline()),
+					style.NoShrink(true),
+					style.BorderWidth(0, 0, Hairline, 0),
+				)
+			})).
 			Children(func() {
 				ui.Dynamic(func() {
 					items := itemsMemo.Get()
 					tabs := ui.TabsBase(selection)
 					tabs.List.Key("browser-tabs").
-						Style(ui.Style{Direction: style.Horizontal, Gap: Space0, Height: style.Fill, Grow: 1, MinWidth: style.Px(0)}).
+						Style(style.Direction(style.Horizontal), style.Gap(Space0), style.Height(style.Fill), style.Grow(1), style.MinWidth(0)).
 						Children(func() {
 							for i, item := range items {
 								idx := i
@@ -715,70 +715,70 @@ func renderBrowserTabs(s *chatState, st *previewState) {
 									return 0
 								}, DurSheet, EaseOut)
 								tabRow := ui.Row().Key(fmt.Sprintf("browser-tab-%d", id)).
-									Style(func() ui.Style {
-										stRow := ui.Style{
-											Height:   style.Fill,
-											Align:    style.Center,
-											MinWidth: style.Px(0),
-											MaxWidth: style.Px(184),
-											Padding:  style.Pad(0, Space1, 0, 0),
-											Corners:  style.Round(RadiusSM, RadiusSM, 0, 0),
-										}
+									Style(style.Dynamic(func() style.Attr {
+										stRow := style.Of(
+											style.Height(style.Fill),
+											style.Align(style.Center),
+											style.MinWidth(0),
+											style.MaxWidth(184),
+											style.Padding(0, Space1, 0, 0),
+											style.Radius(RadiusSM, RadiusSM, 0, 0),
+										)
 										if isActive() {
-											stRow.Background = ThemeSurfaceMain()
-											stRow.Borders = style.Pad(Hairline, Hairline, 0, Hairline)
-											stRow.BorderColor = ThemeHairline()
+											stRow = style.Of(stRow, style.Background(ThemeSurfaceMain()))
+											stRow = style.Of(stRow, style.BorderWidth(Hairline, Hairline, 0, Hairline))
+											stRow = style.Of(stRow, style.BorderColor(ThemeHairline()))
 										} else {
-											stRow.Hover = &ui.Style{Background: ThemeOverlayHover()}
+											stRow = style.Of(stRow, style.Hover(style.Background(ThemeOverlayHover())))
 										}
-										return stRow.With(motionListItem())
-									}).
+										return style.Of(stRow, motionListItem())
+									})).
 									OnHover(hovered.Set)
 								tabRow.Children(func() {
 									tabs.Tab().
 										Label(item.title).
-										Style(ui.Style{
-											Height:   style.Fill,
-											Padding:  style.Pad(0, Space1, 0, Space2),
-											Gap:      Space1,
-											Align:    style.Center,
-											MinWidth: style.Px(0),
-										}).
+										Style(
+											style.Height(style.Fill),
+											style.Padding(0, Space1, 0, Space2),
+											style.Gap(Space1),
+											style.Align(style.Center),
+											style.MinWidth(0),
+										).
 										Children(func() {
-											ui.Box().Style(func() ui.Style {
+											ui.Box().Style(style.Dynamic(func() style.Attr {
 												dotColor := ThemeTertiaryText()
 												if item.hasErr {
 													dotColor = ThemeDanger()
 												} else if isActive() {
 													dotColor = ThemeSuccess()
 												}
-												return ui.Style{
-													Width:      style.Px(Space1 + Space0),
-													Height:     style.Px(Space1 + Space0),
-													Radius:     RadiusPill,
-													Background: dotColor,
-													NoShrink:   true,
-												}
-											})
+												return style.Of(
+													style.Width(Space2),
+													style.Height(Space2),
+													style.Radius(RadiusPill),
+													style.Background(dotColor),
+													style.NoShrink(true),
+												)
+											}))
 											ui.Text(item.title).
-												Style(func() ui.Style {
+												Style(style.Dynamic(func() style.Attr {
 													active := isActive()
 													textColor := ThemeSecondaryText()
 													if active || hovered.Get() {
 														textColor = ThemePrimaryText()
 													}
-													stText := ui.Style{
-														FontSize:  uiFont(TypeCaption),
-														TextColor: textColor,
-														MaxLines:  1,
-														Ellipsis:  "…",
-														MinWidth:  style.Px(0),
-													}
+													stText := style.Of(
+														style.FontSize(uiFont(TypeCaption)),
+														style.TextColor(textColor),
+														style.MaxLines(1),
+														style.Ellipsis("…"),
+														style.MinWidth(0),
+													)
 													if active {
-														stText.FontWeight = style.Weight(weightFor(500))
+														stText = style.Of(stText, style.FontWeight(style.Weight(weightFor(500))))
 													}
 													return stText
-												})
+												}))
 										})
 									IconButton(IconButtonProps{
 										Key:     fmt.Sprintf("browser-close-%d", id),
@@ -788,19 +788,19 @@ func renderBrowserTabs(s *chatState, st *previewState) {
 										Size:    ControlXS,
 										Variant: ButtonGhost,
 										OnClick: func() { browserCloseTab(s, st, id) },
-									}).Style(ui.Style{NoShrink: true})
+									}).Style(style.NoShrink(true))
 									ui.Box().
-										Style(func() ui.Style {
-											return ui.Style{
-												Position:   style.Absolute,
-												Left:       style.Px(Space2),
-												Right:      style.Px(Space2),
-												Bottom:     style.Px(0),
-												Height:     style.Px(Space0),
-												Radius:     RadiusPill,
-												Background: ThemeAccent().Alpha(ink.Get()),
-											}
-										})
+										Style(style.Dynamic(func() style.Attr {
+											return style.Of(
+												style.Position(style.Absolute),
+												style.Left(Space2),
+												style.Right(Space2),
+												style.Bottom(0),
+												style.Height(Space0),
+												style.Radius(RadiusPill),
+												style.Background(ThemeAccent().Alpha(ink.Get())),
+											)
+										}))
 								})
 							}
 						})
@@ -813,7 +813,7 @@ func renderBrowserTabs(s *chatState, st *previewState) {
 					Size:    ControlSM,
 					Variant: ButtonGhost,
 					OnClick: func() { browserNewTab(s) },
-				}).Style(ui.Style{NoShrink: true})
+				}).Style(style.NoShrink(true))
 			})
 	})
 }

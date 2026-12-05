@@ -291,9 +291,9 @@ func TestFlyoutComposerKeysAreIndependent(t *testing.T) {
 	mainOpen, beeOpen := ui.NewSignal(true), ui.NewSignal(false)
 	host := ui.NewTester(func() {
 		entry.ctx = ui.Current()
-		mainAnchor := ui.ButtonBase().Key("main-anchor").Style(ui.Style{Width: style.Px(100), Height: style.Px(30)})
+		mainAnchor := ui.ButtonBase().Key("main-anchor").Style(style.Width(100), style.Height(30))
 		appFlyoutPopover(mainKey, mainAnchor, mainOpen, nil, appFlyoutProps{Width: 120}, func() {})
-		beeAnchor := ui.ButtonBase().Key("bee-anchor").Style(ui.Style{Width: style.Px(100), Height: style.Px(30)})
+		beeAnchor := ui.ButtonBase().Key("bee-anchor").Style(style.Width(100), style.Height(30))
 		appFlyoutPopover(beeKey, beeAnchor, beeOpen, nil, appFlyoutProps{Width: 120}, func() {})
 	}, 400, 300)
 	host.Frame()
@@ -314,7 +314,7 @@ func TestFlyoutPopoverLifecycle(t *testing.T) {
 	var trigger ui.Element
 	host := ui.NewTester(func() {
 		entry.ctx = ui.Current()
-		trigger = ui.ButtonBase().Key("trigger").Label("打开").Style(ui.Style{Width: style.Px(100), Height: style.Px(30)}).OnClick(func() { open.Set(true) })
+		trigger = ui.ButtonBase().Key("trigger").Label("打开").Style(style.Width(100), style.Height(30)).OnClick(func() { open.Set(true) })
 		appFlyoutPopover("test-popover", trigger, open, func() { dismissed = version.Peek(); dismissCount++ }, appFlyoutProps{Width: 120}, func() {
 			ui.Dynamic(func() {
 				if version.Get() == 1 {
@@ -387,7 +387,7 @@ func TestFlyoutPopoverClosesWhenHostUnmounts(t *testing.T) {
 		host := ui.NewTester(func() {
 			entry.ctx = ui.Current()
 			ui.Show(show, func() {
-				trigger := ui.ButtonBase().Key("trigger").Label("打开").Style(ui.Style{Width: style.Px(100), Height: style.Px(30)}).OnClick(func() { open.Set(true) })
+				trigger := ui.ButtonBase().Key("trigger").Label("打开").Style(style.Width(100), style.Height(30)).OnClick(func() { open.Set(true) })
 				appFlyoutPopover("test-popover", trigger, open, nil, appFlyoutProps{Width: 120}, func() {})
 			})
 		}, 400, 300)
@@ -415,7 +415,7 @@ func TestFlyoutPopoverClosesWhenHostUnmounts(t *testing.T) {
 			entry.ctx = ui.Current()
 			ui.Dynamic(func() {
 				k := key.Get()
-				trigger := ui.ButtonBase().Key("trigger").Label("打开").Style(ui.Style{Width: style.Px(100), Height: style.Px(30)}).OnClick(func() { open.Set(true) })
+				trigger := ui.ButtonBase().Key("trigger").Label("打开").Style(style.Width(100), style.Height(30)).OnClick(func() { open.Set(true) })
 				appFlyoutPopover(k, trigger, open, nil, appFlyoutProps{Width: 120}, func() {})
 			})
 		}, 400, 300)
@@ -444,7 +444,7 @@ func TestFlyoutPopoverDismissWithoutCallback(t *testing.T) {
 	open := ui.NewSignal(true)
 	host := ui.NewTester(func() {
 		entry.ctx = ui.Current()
-		trigger := ui.ButtonBase().Key("trigger").Label("锚点").Style(ui.Style{Width: style.Px(100), Height: style.Px(30)})
+		trigger := ui.ButtonBase().Key("trigger").Label("锚点").Style(style.Width(100), style.Height(30))
 		appFlyoutPopover("nil-dismiss", trigger, open, nil, appFlyoutProps{Width: 120}, func() { ui.Text("内容") })
 	}, 400, 300)
 	host.Frame()
@@ -467,9 +467,9 @@ func TestFlyoutPopoverNestedLifecycle(t *testing.T) {
 	parentOpen, childOpen := ui.NewSignal(true), ui.NewSignal(true)
 	host := ui.NewTester(func() {
 		entry.ctx = ui.Current()
-		anchor := ui.ButtonBase().Key("parent-anchor").Style(ui.Style{Width: style.Px(100), Height: style.Px(30)})
+		anchor := ui.ButtonBase().Key("parent-anchor").Style(style.Width(100), style.Height(30))
 		appFlyoutPopover("parent", anchor, parentOpen, nil, appFlyoutProps{Width: 150}, func() {
-			anchor := ui.ButtonBase().Key("child-anchor").Style(ui.Style{Width: style.Px(80), Height: style.Px(30)})
+			anchor := ui.ButtonBase().Key("child-anchor").Style(style.Width(80), style.Height(30))
 			appFlyoutPopover("child", anchor, childOpen, nil, appFlyoutProps{Width: 100}, func() { ui.Text("子浮层") })
 		})
 	}, 300, 300)
@@ -644,7 +644,7 @@ func TestFlyoutSessionStatsFallbackTicksAndStops(t *testing.T) {
 			start := c.Now().Truncate(time.Second).Format(time.RFC3339Nano)
 			s.messages = []Message{{Role: "user", TurnIndex: 1, CreatedAt: start}}
 		}
-		ui.Box().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderSessionStatsButton(s, "t1", "fb")
 		})
 	}, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -718,7 +718,7 @@ func TestFlyoutAutomationProject(t *testing.T) {
 func TestFlyoutPopoverFallback(t *testing.T) {
 	open := ui.NewSignal(true)
 	host := ui.NewTester(func() {
-		trigger := ui.ButtonBase().Key("trigger").Label("锚点").Style(ui.Style{Width: style.Px(100), Height: style.Px(30)})
+		trigger := ui.ButtonBase().Key("trigger").Label("锚点").Style(style.Width(100), style.Height(30))
 		appFlyoutPopover("fallback", trigger, open, nil, appFlyoutProps{Width: 120}, func() { ui.Text("退回内容") })
 	}, 400, 300)
 	host.Frame()
@@ -790,7 +790,7 @@ func TestAppFlyoutReopensAtLastFitHeight(t *testing.T) {
 	open := ui.NewSignal(true)
 	host := ui.NewTester(func() {
 		entry.ctx = ui.Current()
-		anchor := ui.ButtonBase().Key("anchor").Style(ui.Style{Width: style.Px(100), Height: style.Px(30)})
+		anchor := ui.ButtonBase().Key("anchor").Style(style.Width(100), style.Height(30))
 		appFlyoutPopover(key, anchor, open, nil, appFlyoutProps{Width: 120}, func() {
 			ui.Text("内容")
 		})

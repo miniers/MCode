@@ -121,7 +121,7 @@ func composerPRTestHarness(t *testing.T, client Client, thread Thread, reduce bo
 	tt := ui.NewTesterWith(func() {
 		c := ui.Current()
 		s.bindUIContext(c)
-		ui.Column().Key("composer-pr-test-root").Style(ui.Style{Width: style.Fill, Height: style.Fill, Justify: style.End}).Children(func() {
+		ui.Column().Key("composer-pr-test-root").Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.End)).Children(func() {
 			renderComposer(s)
 		})
 	}, 900, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduce}})
@@ -183,7 +183,7 @@ func TestComposerPRBarNonPRHidden(t *testing.T) {
 		tt := ui.NewTesterWith(func() {
 			c := ui.Current()
 			s.bindUIContext(c)
-			ui.Column().Key("bee-root").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+			ui.Column().Key("bee-root").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 				renderComposer(s)
 			})
 		}, 600, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

@@ -448,29 +448,29 @@ func renderSwarmMentionInline(s *chatState, bee SwarmBee, label string) {
 	slot := mentionIconSlot{icon: safePersonaIcon(persona.Asset), color: color, size: size}
 	ui.Box().
 		Label("\uFFFC").
-		Style(ui.Style{
-			Width:    mygostyle.Px(size),
-			Height:   mygostyle.Px(size),
-			NoShrink: true,
-			Cursor:   mygostyle.CursorPointer,
-		}).
+		Style(
+			mygostyle.Width(size),
+			mygostyle.Height(size),
+			mygostyle.NoShrink(true),
+			mygostyle.Cursor(mygostyle.CursorPointer),
+		).
 		Draw(func(p *ui.Painter, b ui.Rect) {
 			slot.paint(p, b)
 		}).
 		Tooltip(openFloatTip).
 		OnClick(open)
 	ui.Text(label).
-		Style(func() ui.Style {
-			return ui.Style{
-				FontWeight: 700,
-				TextColor:  color,
-				Padding:    mygostyle.Pad(0, Space0),
-				Radius:     RadiusSM,
-				Background: color.Alpha(0.12),
-				Cursor:     mygostyle.CursorPointer,
-				Hover:      &ui.Style{Background: ThemeHover()},
-			}
-		}).
+		Style(mygostyle.Dynamic(func() mygostyle.Attr {
+			return mygostyle.Of(
+				mygostyle.FontWeight(700),
+				mygostyle.TextColor(color),
+				mygostyle.Padding(0, Space0),
+				mygostyle.Radius(RadiusSM),
+				mygostyle.Background(color.Alpha(0.12)),
+				mygostyle.Cursor(mygostyle.CursorPointer),
+				mygostyle.Hover(mygostyle.Background(ThemeHover())),
+			)
+		})).
 		Tooltip(openFloatTip).
 		OnClick(open)
 }
@@ -484,10 +484,10 @@ func renderSwarmPersonaIcon(key, name string, size float32) {
 		color = swarmAvatarColor(name)
 	}
 	if icon := safePersonaIcon(persona.Asset); icon != nil {
-		ui.Icon(icon).Key(key).Style(ui.Style{Width: mygostyle.Px(size), Height: mygostyle.Px(size), TextColor: color})
+		ui.Icon(icon).Key(key).Style(mygostyle.Width(size), mygostyle.Height(size), mygostyle.TextColor(color))
 		return
 	}
-	ui.Box().Key(key).Style(ui.Style{Width: mygostyle.Px(size), Height: mygostyle.Px(size), Radius: size / 2, Background: color})
+	ui.Box().Key(key).Style(mygostyle.Width(size), mygostyle.Height(size), mygostyle.Radius(size/2), mygostyle.Background(color))
 }
 
 // mentionPiece 表示单行富文本中的切图片段。
@@ -789,9 +789,9 @@ func renderAssistantContentWithMentions(s *chatState, m Message, isStreamingNow 
 	// 流式输出末尾光标
 	if isStreamingNow {
 		ui.Text(streamingCursor).Key("msg-cursor-" + m.ID).
-			Style(func() ui.Style {
-				return ui.Style{FontSize: scaledFont(13), TextColor: ThemePrimaryText()}
-			})
+			Style(mygostyle.Dynamic(func() mygostyle.Attr {
+				return mygostyle.Of(mygostyle.FontSize(scaledFont(13)), mygostyle.TextColor(ThemePrimaryText()))
+			}))
 	}
 	return revealed
 }
@@ -799,7 +799,7 @@ func renderAssistantContentWithMentions(s *chatState, m Message, isStreamingNow 
 // renderMentionBlock 渲染含 bee 提及的块：逐行做「正文+bee 名字」行内混排。
 func renderMentionBlock(s *chatState, blockKey, text string) {
 	lines := strings.Split(text, "\n")
-	ui.Column().Key(blockKey).Style(ui.Style{AlignSelf: mygostyle.Stretch, Gap: 4, Margin: mygostyle.Pad(2, 0)}).Children(func() {
+	ui.Column().Key(blockKey).Style(mygostyle.AlignSelf(mygostyle.Stretch), mygostyle.Gap(4), mygostyle.Margin(2, 0)).Children(func() {
 		for lineIdx, line := range lines {
 			if strings.TrimSpace(line) == "" {
 				continue
@@ -826,10 +826,10 @@ func renderMentionLine(s *chatState, lineKey, line string) {
 
 	pieces := splitLineByMentions(lineStyle.content, s.swarmMentionMatches(lineStyle.content))
 	if !lineStyle.list {
-		var extra ui.Style
+		var extra mygostyle.Attr
 		if lineStyle.heading > 0 {
 			// 标题上方留白略大，与 Markdown 标题一致
-			extra.Margin = mygostyle.Pad(baseSize*0.46, 0, 0, 0)
+			extra = mygostyle.Of(extra, mygostyle.Margin(baseSize*0.46, 0, 0, 0))
 		}
 		renderMentionParagraphStyled(s, lineKey, pieces, size, weight, extra)
 		return
@@ -837,27 +837,27 @@ func renderMentionLine(s *chatState, lineKey, line string) {
 
 	// 列表项：圆点占固定宽度、位于行首，正文是可伸缩的段落，
 	// 折行时留在圆点右侧，不会回到圆点下方。
-	row := ui.Row().Key(lineKey).Style(ui.Style{AlignSelf: mygostyle.Stretch, Gap: 2})
+	row := ui.Row().Key(lineKey).Style(mygostyle.AlignSelf(mygostyle.Stretch), mygostyle.Gap(2))
 	row.Children(func() {
 		ui.Text("•").
-			Style(func() ui.Style {
-				return ui.Style{
-					FontSize: baseSize, TextColor: ThemeSecondaryText(),
-					Width: mygostyle.Px(baseSize * mentionListIndentEm), TextAlign: mygostyle.Center, AlignSelf: mygostyle.Start,
-				}
-			})
-		renderMentionParagraphStyled(s, lineKey+"-text", pieces, size, weight, ui.Style{Grow: 1})
+			Style(mygostyle.Dynamic(func() mygostyle.Attr {
+				return mygostyle.Of(
+					mygostyle.FontSize(baseSize), mygostyle.TextColor(ThemeSecondaryText()),
+					mygostyle.Width(baseSize*mentionListIndentEm), mygostyle.TextAlign(mygostyle.Center), mygostyle.AlignSelf(mygostyle.Start),
+				)
+			}))
+		renderMentionParagraphStyled(s, lineKey+"-text", pieces, size, weight, mygostyle.Grow(1))
 	})
 }
 
 func renderMentionParagraph(s *chatState, key string, pieces []mentionPiece, size float32, weight int) ui.Element {
-	return renderMentionParagraphStyled(s, key, pieces, size, weight, ui.Style{})
+	return renderMentionParagraphStyled(s, key, pieces, size, weight, mygostyle.Attr{})
 }
 
 // renderMentionParagraphStyled 把一行的片段建成一个段落：普通文字按 ** 切分加粗，bee 名字是段落里的
 // 行内文字，名字前是 12pt 的行内头像 Box，与段落文字一起排版折行。
 // 字号、行高与字重由段落统一给出，行内片段只覆盖自己的颜色与粗细。
-func renderMentionParagraphStyled(s *chatState, key string, pieces []mentionPiece, size float32, weight int, extra ui.Style) ui.Element {
+func renderMentionParagraphStyled(s *chatState, key string, pieces []mentionPiece, size float32, weight int, extra mygostyle.Attr) ui.Element {
 	return ui.RichText(func() {
 		bold := false
 		for _, piece := range pieces {
@@ -867,16 +867,16 @@ func renderMentionParagraphStyled(s *chatState, key string, pieces []mentionPiec
 			}
 			bold = renderMentionTextRuns(piece.text, weight, bold)
 		}
-	}).Key(key).Style(func() ui.Style {
-		st := ui.Style{
-			AlignSelf:  mygostyle.Stretch,
-			FontSize:   size,
-			LineHeight: 1.45,
-			TextColor:  ThemePrimaryText(),
-			FontWeight: mygostyle.Weight(weight),
-		}
-		return st.With(extra)
-	})
+	}).Key(key).Style(mygostyle.Dynamic(func() mygostyle.Attr {
+		st := mygostyle.Of(
+			mygostyle.AlignSelf(mygostyle.Stretch),
+			mygostyle.FontSize(size),
+			mygostyle.LineHeight(1.45),
+			mygostyle.TextColor(ThemePrimaryText()),
+			mygostyle.FontWeight(mygostyle.Weight(weight)),
+		)
+		return mygostyle.Of(st, extra)
+	}))
 }
 
 // renderMentionTextRuns 在段落内构造一段不含 bee 名字的文本元素：** 粗体标记被剥离并按加粗渲染。
@@ -893,7 +893,7 @@ func renderMentionTextRuns(text string, weight int, bold bool) bool {
 		if bold && w < mentionStrongWeight {
 			w = mentionStrongWeight
 		}
-		ui.Text(seg).Style(ui.Style{FontWeight: mygostyle.Weight(w)})
+		ui.Text(seg).Style(mygostyle.FontWeight(mygostyle.Weight(w)))
 	}
 	return bold
 }

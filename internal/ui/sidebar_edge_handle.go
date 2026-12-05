@@ -55,6 +55,7 @@ func renderSidebarEdgeHandle(s *chatState) ui.Element {
 	if s == nil {
 		return ui.Element{}
 	}
+	s.bindUIContext(ui.Current())
 	layoutSig := s.sidebarLayoutSignal()
 	ui.Show(func() bool {
 		_ = layoutSig.Get()
@@ -66,12 +67,7 @@ func renderSidebarEdgeHandle(s *chatState) ui.Element {
 		var dragging bool
 		var lastX float32
 		ui.Box().Key("sidebar-edge-handle").
-			Style(ui.Style{Position: style.Absolute, Left: style.Px(
-				0), Top: style.Px(
-
-				0), Width: style.Px(
-
-				sidebarEdgeHandleWidth), Height: style.Fill, Cursor: style.CursorResizeEW}).
+			Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(sidebarEdgeHandleWidth), style.Height(style.Fill), style.Cursor(style.CursorResizeEW)).
 			Label(locale.T("sideSidebarExpand")).
 			Tooltip(locale.T("sideSidebarDragToExpand")).
 			OnPointer(func(ev ui.PointerEvent) {
@@ -117,7 +113,7 @@ func renderSidebarResizeHandle(s *chatState) {
 	var lastX float32
 
 	handle := ui.Box().Key(sidebarResizeHandleKey).
-		Style(ui.Style{Width: style.Px(sidePaneHandleWidth), NoShrink: true, Cursor: style.CursorResizeEW}).Focusable().
+		Style(style.Width(sidePaneHandleWidth), style.NoShrink(true), style.Cursor(style.CursorResizeEW)).Focusable().
 		Role(ui.RoleSplitter).
 		Label(locale.T("sideSidebarResizeHandle"))
 

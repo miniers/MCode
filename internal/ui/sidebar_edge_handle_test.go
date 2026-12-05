@@ -37,7 +37,7 @@ func TestSidebarEdgeHandleDrag(t *testing.T) {
 	s.sidebarCollapsed = true
 
 	tt := ui.NewTester(func() {
-		ui.Box().Key("edge-test-shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Box().Key("edge-test-shell").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			renderSidebarEdgeHandle(s)
 		})
 	}, 400, 300)

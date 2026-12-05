@@ -10,7 +10,7 @@ import (
 )
 
 func TestSettingsOpenWhileRenderedDoesNotDeadlock(t *testing.T) {
-	t.Cleanup(func() { setActiveTheme(config.AppearanceConfig{}) })
+	t.Cleanup(resetThemeGlobals)
 	dataDir := settingsTestDir(t)
 	chat := newChatState(NewFakeClient())
 	t.Cleanup(chat.close)

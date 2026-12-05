@@ -189,7 +189,7 @@ func renderThreadChangesTab(s *chatState, add, del, files int, capsules []compos
 
 func renderThreadChangesTabFloating(s *chatState, add, del, files int, capsules []composerCapsule, floating bool) {
 	ui.Row().Key("composer-changes-row").
-		Style(ui.Style{Width: style.Fill, Gap: Space3, Wrap: true, Align: style.Center}).
+		Style(style.Width(style.Fill), style.Gap(Space3), style.Wrap(true), style.Align(style.Center)).
 		PassThrough(true).
 		Children(func() {
 			tabText := locale.T("cmpFilesCount", "count", files)
@@ -200,32 +200,34 @@ func renderThreadChangesTabFloating(s *chatState, add, del, files int, capsules 
 				OnClick(func() {
 					s.toggleGitTabScope("session")
 				})
-			tab.Style(func() ui.Style {
-				return ui.Style{
-					Height:      style.Px(ControlSM),
-					Radius:      RadiusLG,
-					Padding:     style.Pad(Space0, Space3),
-					BorderWidth: Hairline,
-					BorderColor: ThemeBorder(),
-				}.With(composerFloatingTabBgStyle(false, floating)).With(composerPressStyle(true))
-			})
+			tab.Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.Height(ControlSM),
+					style.Radius(RadiusLG),
+					style.Padding(Space0, Space3),
+					style.BorderWidth(Hairline),
+					style.BorderColor(ThemeBorder()), composerFloatingTabBgStyle(false, floating), composerPressStyle(true),
+				)
+			}))
 			tab.Children(func() {
 				ui.Row().Key("composer-changes-tab-content").
-					Style(ui.Style{Gap: Space2, Align: style.Center}).
+					Style(style.Gap(Space2), style.Align(style.Center)).
 					Children(func() {
 						ui.Text(tabText).
-							Style(func() ui.Style { return ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemePrimaryText()} })
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemePrimaryText()))
+							}))
 						if add > 0 {
 							ui.Textf("+%d", add).
-								Style(func() ui.Style {
-									return ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 500, TextColor: ThemeSuccess()}
-								})
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeSuccess()))
+								}))
 						}
 						if del > 0 {
 							ui.Textf("-%d", del).
-								Style(func() ui.Style {
-									return ui.Style{FontSize: scaledFont(TypeCaption), FontWeight: 500, TextColor: ThemeDanger()}
-								})
+								Style(style.Dynamic(func() style.Attr {
+									return style.Of(style.FontSize(scaledFont(TypeCaption)), style.FontWeight(500), style.TextColor(ThemeDanger()))
+								}))
 						}
 					})
 			})

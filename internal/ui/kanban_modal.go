@@ -53,20 +53,20 @@ func renderKanbanWorkspace(s *chatState) {
 		}
 	})
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
-		backdrop.Style(ui.Style{Align: style.Center, Justify: style.Center})
-		ui.Box().Key("kanban-modal-backdrop").Style(ui.Style{Position: style.Absolute, Left: style.Px(0), Top: style.Px(0), Right: style.Px(0), Bottom: style.Px(0), Background: style.Transparent}).OnClick(func() {
+		backdrop.Style(style.Align(style.Center), style.Justify(style.Center))
+		ui.Box().Key("kanban-modal-backdrop").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Background(style.Transparent)).OnClick(func() {
 			open.Set(false)
 		})
 		panel.Key("kanban-modal-panel").Label("kanban-modal-panel")
-		modalDragPanel(modalDragKanbanWorkspace, panel, func() ui.Style {
+		modalDragPanel(modalDragKanbanWorkspace, panel, func() style.Attr {
 			width, height := panelSize(winSize.Get())
-			return ui.Style{Width: style.Px(width), Height: style.Px(height), Padding: style.Pad(0)}
+			return style.Of(style.Width(width), style.Height(height), style.Padding(0))
 		})
-		ui.Column().Key("kanban-modal-card").Label("kanban-modal-card").Style(ui.Style{
-			Width: style.Fill, Height: style.Fill, Radius: kanbanModalRadius,
-			Background: ThemeWindowBg(), BorderWidth: Hairline, BorderColor: ThemeBorder(),
-			Overflow: style.Clip, Shadows: elevationShadows(ElevDialog),
-		}.With(motionDialog())).Children(func() {
+		ui.Column().Key("kanban-modal-card").Label("kanban-modal-card").Style(
+			style.Width(style.Fill), style.Height(style.Fill), style.Radius(kanbanModalRadius),
+			style.Background(ThemeWindowBg()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()),
+			style.Overflow(style.Clip), elevationShadowAttr(ElevDialog), motionDialog(),
+		).Children(func() {
 			renderTasksShell(s)
 			ui.Dynamic(func() {
 				width, height := panelSize(winSize.Get())
@@ -87,7 +87,8 @@ type tasksShellViewData struct {
 	hasDetail        bool
 }
 
-func computeTasksShellViewData(c *ui.Context, s *chatState, ks *kanbanState, syncSideEffects bool) tasksShellViewData {
+func computeTasksShellViewData(s *chatState, ks *kanbanState, syncSideEffects bool) tasksShellViewData {
+	c := ui.Current()
 	defaultView := kanbanConfiguredDefaultView(s)
 	var curPID string
 	if s.tasksWindowView == "" {
@@ -242,11 +243,13 @@ func renderTasksShell(s *chatState) {
 	}
 	ensureScrollState(&ks.columnsScroll)
 
-	initial := computeTasksShellViewData(c, s, ks, true)
+	initial := ui.Untrack(func() tasksShellViewData {
+		return computeTasksShellViewData(s, ks, true)
+	})
 	ui.Effect(func() {
 		s.catalogSignal().Get()
 		kanbanStateSignal(s).Get()
-		computeTasksShellViewData(c, s, ks, true)
+		computeTasksShellViewData(s, ks, true)
 	})
 
 	initialQuery := initial.p.searchText
@@ -281,7 +284,7 @@ func renderTasksShell(s *chatState) {
 
 	ui.Show(func() bool {
 		kanbanStateSignal(s).Get()
-		data := computeTasksShellViewData(c, s, ks, false)
+		data := computeTasksShellViewData(s, ks, false)
 		return data.wideDetail && data.detailDecisionID != "" && data.detailTaskID == "" && !data.goalDetailOpen
 	}, func() {
 		ui.Shortcut(0, ui.KeyEscape, func() {
@@ -308,21 +311,21 @@ func renderTasksShell(s *chatState) {
 		})
 	}
 
-	ui.Row().Key("kanban-window-root").Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeWindowBg(), Overflow: style.Clip}).Children(func() {
+	ui.Row().Key("kanban-window-root").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeWindowBg()), style.Overflow(style.Clip)).Children(func() {
 		ui.Dynamic(func() {
 			kanbanStateSignal(s).Get()
-			data := computeTasksShellViewData(c, s, ks, false)
+			data := computeTasksShellViewData(s, ks, false)
 			renderTasksWindowSidebar(s, ks, data.p)
 		})
-		ui.Column().Key("tasks-window-content").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Height: style.Fill}).Children(func() {
+		ui.Column().Key("tasks-window-content").Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
 			renderTasksWindowToolbar(s, ks, searchQuerySig)
 			ui.Show(func() bool {
 				kanbanStateSignal(s).Get()
-				return computeTasksShellViewData(c, s, ks, false).p.destination == "automations"
+				return computeTasksShellViewData(s, ks, false).p.destination == "automations"
 			}, func() {
 				autoScopeMemo := ui.NewMemo(func() string {
 					kanbanStateSignal(s).Get()
-					return computeTasksShellViewData(c, s, ks, false).p.scopeID
+					return computeTasksShellViewData(s, ks, false).p.scopeID
 				})
 				autoSearchMemo := ui.NewMemo(func() string {
 					kanbanStateSignal(s).Get()
@@ -334,13 +337,13 @@ func renderTasksShell(s *chatState) {
 				autoWidthMemo := ui.NewMemo(func() float32 {
 					_ = c.Size().Get()
 					_ = kanbanStateSignal(s).Get()
-					data := computeTasksShellViewData(c, s, ks, false)
+					data := computeTasksShellViewData(s, ks, false)
 					return max(0, data.contentWidth-Space5*2)
 				})
 				ui.Column().Key("kanban-modal-body").
-					Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(0), Padding: style.Pad(Space5), Gap: Space3}).
+					Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), style.Padding(Space5), style.Gap(Space3)).
 					Children(func() {
-						ui.Column().Key("kanban-automations-embed").Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(0)}.With(motionDialog())).Children(func() {
+						ui.Column().Key("kanban-automations-embed").Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), motionDialog()).Children(func() {
 							ui.DynamicOn(autoScopeMemo.Get, func(scopeID string) {
 								renderAutomationWorkspaceInScope(s, automationWorkspaceProps{
 									ScopeID:          scopeID,
@@ -359,7 +362,7 @@ func renderTasksShell(s *chatState) {
 			}, func() {
 				ui.Dynamic(func() {
 					kanbanStateSignal(s).Get()
-					data := computeTasksShellViewData(c, s, ks, false)
+					data := computeTasksShellViewData(s, ks, false)
 					p := data.p
 					if !data.wideDetail {
 						p.boardWidth = data.contentWidth
@@ -377,12 +380,12 @@ func renderTasksShell(s *chatState) {
 
 	ui.Show(func() bool {
 		kanbanStateSignal(s).Get()
-		data := computeTasksShellViewData(c, s, ks, false)
+		data := computeTasksShellViewData(s, ks, false)
 		return !data.wideDetail && data.p.destination != "automations" && data.hasDetail
 	}, func() {
 		ui.Dynamic(func() {
 			kanbanStateSignal(s).Get()
-			data := computeTasksShellViewData(c, s, ks, false)
+			data := computeTasksShellViewData(s, ks, false)
 			if data.wideDetail || data.p.destination == "automations" || !data.hasDetail {
 				return
 			}
@@ -454,7 +457,6 @@ func tasksWindowToolbarTitle(s *chatState, ks *kanbanState, p kanbanModalBodyPro
 }
 
 func renderTasksWindowToolbar(s *chatState, ks *kanbanState, searchQuerySig *ui.Signal[string]) {
-	c := ui.Current()
 	trailingPad := Space5
 	if s != nil && s.tasksWindowView != "" {
 		trailingPad += titleBarTrailingInset()
@@ -490,13 +492,13 @@ func renderTasksWindowToolbar(s *chatState, ks *kanbanState, searchQuerySig *ui.
 		}
 	}, nil)
 
-	ui.Row().Key("tasks-window-toolbar").Label("tasks-window-toolbar").Style(ui.Style{Width: style.Fill, Height: style.Px(TasksToolbarHeight), NoShrink: true, Padding: style.Pad(0, trailingPad, 0, Space5), Align: style.Center, Gap: Space4, Borders: style.Pad(0, 0, Hairline, 0), BorderColor: ThemeBorder()}).Children(func() {
-		ui.Row().Key("tasks-window-toolbar-title-wrap").Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
+	ui.Row().Key("tasks-window-toolbar").Label("tasks-window-toolbar").Style(style.Width(style.Fill), style.Height(TasksToolbarHeight), style.NoShrink(true), style.Padding(0, trailingPad, 0, Space5), style.Align(style.Center), style.Gap(Space4), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, Hairline, 0)).Children(func() {
+		ui.Row().Key("tasks-window-toolbar-title-wrap").Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 			ui.Dynamic(func() {
 				kanbanStateSignal(s).Get()
-				data := computeTasksShellViewData(c, s, ks, false)
+				data := computeTasksShellViewData(s, ks, false)
 				title := tasksWindowToolbarTitle(s, ks, data.p)
-				ui.Text(title).Style(ui.Style{MaxLines: 1, FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0)})
+				ui.Text(title).Style(style.MaxLines(1), style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.Grow(1), style.MinWidth(0))
 			})
 		})
 		ui.Show(func() bool {
@@ -613,8 +615,7 @@ func renderTasksAutomationCreate(s *chatState, ks *kanbanState) {
 				items = append(items, searchListItem{ID: project.ID, Title: project.Name})
 			}
 			popoverCard(ui.Column().Key("tasks-automation-project-menu")).
-				Style(ui.Style{Width: 320, Padding: style.Pad(
-					Space2), Gap: Space1}).
+				Style(style.Width(320), style.Padding(Space2), style.Gap(Space1)).
 				Children(func() {
 					searchList(searchListProps{
 						Key:         "tasks-automation-project",
@@ -666,10 +667,10 @@ func kanbanCreateMenu(s *chatState, ks *kanbanState) {
 			newMenuOpenSig.Set(open)
 		}
 	}, nil)
-	ui.Row().Key("kanban-create-menu").Style(ui.Style{Align: style.Center, Gap: Space0}).Children(func() {
+	ui.Row().Key("kanban-create-menu").Style(style.Align(style.Center), style.Gap(Space0)).Children(func() {
 		IconButton(IconButtonProps{Icon: IconPlus(), Label: locale.T("swmKanbanNewTask"), OnClick: func() { kanbanNewTaskAction(s) }, Variant: ButtonSecondary})
 		btn := ui.ButtonBase().Key("kanban-create-toggle").Label(locale.T("swmKanbanNewMenuA11y")).
-			Style(composerPressStyle(true).With(ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), Align: style.Center, Justify: style.Center})).
+			Style(composerPressStyle(true), style.Width(ControlSM), style.Height(ControlSM), style.Align(style.Center), style.Justify(style.Center)).
 			OnClick(func() {
 				next := !newMenuOpenSig.Peek()
 				kanbanMu.Lock()
@@ -679,7 +680,7 @@ func kanbanCreateMenu(s *chatState, ks *kanbanState) {
 				s.invalidateKanban()
 			})
 		btn.Children(func() {
-			ui.Icon(IconChevronDown()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+			ui.Icon(IconChevronDown()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 		})
 		anchoredMenu("kanban-create-picker", btn, newMenuOpenSig, func() {
 			kanbanMu.Lock()
@@ -688,7 +689,7 @@ func kanbanCreateMenu(s *chatState, ks *kanbanState) {
 			newMenuOpenSig.Set(false)
 			s.invalidateKanban()
 		}, 180, 220, 200, func() {
-			popoverCard(ui.Column().Key("kanban-create-card").Style(ui.Style{Padding: style.Pad(Space1)}).Children(func() {
+			popoverCard(ui.Column().Key("kanban-create-card").Style(style.Padding(Space1)).Children(func() {
 				newGoalLabel := locale.T("swmKanbanNewGoal")
 				Button(ButtonOpts{Text: newGoalLabel, Label: newGoalLabel, Variant: ButtonGhost, OnClick: func() {
 					kanbanMu.Lock()
@@ -717,7 +718,7 @@ func kanbanViewSwitch(viewIdx *ui.Signal[int]) ui.Element {
 	return Segmented("kanban-view-switch", viewIdx, []Segment{
 		{Label: locale.T("swmKanbanViewBoard")},
 		{Label: locale.T("swmKanbanViewList")},
-	}, nil).Label(locale.T("swmKanbanViewSwitchA11y")).Style(ui.Style{NoShrink: true})
+	}, nil).Label(locale.T("swmKanbanViewSwitchA11y")).Style(style.NoShrink(true))
 }
 
 // kanbanSearchRow 渲染看板自有的小号搜索行：高 24、宽 140、1pt 细边框。
@@ -725,9 +726,7 @@ func kanbanViewSwitch(viewIdx *ui.Signal[int]) ui.Element {
 func kanbanSearchRow(s *chatState, ks *kanbanState, query *ui.Signal[string]) {
 	var in *ui.TextInputElement
 	row := ui.Row().Key("kanban-search-row").
-		Style(ui.Style{Width: style.Px(TasksSearchWidth), Height: style.Px(
-			ControlSM), Radius: RadiusSM, BorderWidth: Hairline, BorderColor: ThemeOverlay(0.10), Background: ThemeHover(), Padding: style.Pad(
-			0, Space3), Gap: Space2, Align: style.Center, MinWidth: style.Px(TasksSearchMinWidth)}).
+		Style(style.Width(TasksSearchWidth), style.Height(ControlSM), style.Radius(RadiusSM), style.BorderWidth(Hairline), style.BorderColor(ThemeOverlay(0.10)), style.Background(ThemeHover()), style.Padding(0, Space3), style.Gap(Space2), style.Align(style.Center), style.MinWidth(TasksSearchMinWidth)).
 		OnClick(func() {
 			if in != nil {
 				in.Focus()
@@ -735,12 +734,12 @@ func kanbanSearchRow(s *chatState, ks *kanbanState, query *ui.Signal[string]) {
 		})
 
 	row.Children(func() {
-		ui.Icon(IconSearch()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText(), NoShrink: true})
+		ui.Icon(IconSearch()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()), style.NoShrink(true))
 
 		in = ui.TextInput(query).Placeholder(locale.T("swmKanbanFilterTasksPlaceholder"))
 		in.Key("kanban-search-input").
 			Label(locale.T("swmKanbanFilterTasksA11y")).
-			Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Background: style.Transparent, Padding: style.Pad(0), Grow: 1, MinWidth: style.Px(0)})
+			Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.Background(style.Transparent), style.Padding(0), style.Grow(1), style.MinWidth(0))
 
 		ui.Shortcut(ui.Cmd, ui.KeyF, func() { in.Focus() })
 		ui.Effect(func() {
@@ -754,12 +753,11 @@ func kanbanSearchRow(s *chatState, ks *kanbanState, query *ui.Signal[string]) {
 			return query != nil && query.Get() != ""
 		}, func() {
 			clear := ui.ButtonBase().Key("kanban-search-clear").
-				Style(composerPressStyle(true).With(ui.Style{
-					Width: style.Px(IconSM), Height: style.Px(IconSM), Radius: RadiusSM,
-					Align: style.Center, Justify: style.Center, Cursor: style.CursorPointer,
-					Background: ThemeOverlay(0.10),
-					Hover:      &ui.Style{Background: ThemeOverlay(0.20)},
-				})).
+				Style(composerPressStyle(true),
+					style.Width(IconSM), style.Height(IconSM), style.Radius(RadiusSM),
+					style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
+					style.Background(ThemeOverlay(0.10)),
+					style.Hover(style.Background(ThemeOverlay(0.20)))).
 				Label(locale.T("swmClearSearch")).
 				Tooltip(locale.T("swmClearSearch")).
 				OnClick(func() {
@@ -776,7 +774,7 @@ func kanbanSearchRow(s *chatState, ks *kanbanState, query *ui.Signal[string]) {
 					s.invalidateKanban()
 				})
 			clear.Children(func() {
-				ui.Icon(IconX()).Style(ui.Style{Width: style.Px(microIconSize), Height: style.Px(microIconSize), TextColor: ThemeSecondaryText()})
+				ui.Icon(IconX()).Style(style.Width(microIconSize), style.Height(microIconSize), style.TextColor(ThemeSecondaryText()))
 			})
 		})
 	})
@@ -786,24 +784,19 @@ func kanbanSearchRow(s *chatState, ks *kanbanState, query *ui.Signal[string]) {
 func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps) {
 	c := ui.Current()
 	ui.Column().Key("kanban-modal-body").
-		Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(
-
-			0), Padding: style.Pad(
-
-			Space5), Gap: Space3}).
+		Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), style.Padding(Space5), style.Gap(Space3)).
 		Children(func() {
 			renderKanbanSelectionBar(s, ks)
 
 			// 1. 版本冲突横幅
 			if p.conflict {
 				ui.Row().Key("kanban-conflict-banner").
-					Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-						Space3, Space4), Radius: RadiusMD, Background: ThemeWarning().Alpha(0.16), Align: style.Center, Gap: Space4}).
+					Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(ThemeWarning().Alpha(0.16)), style.Align(style.Center), style.Gap(Space4)).
 					Children(func() {
 						ui.Icon(IconOctagonAlert()).
-							Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeWarning()})
+							Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeWarning()))
 						ui.Text(locale.T("swmAutoConflictModified")).
-							Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 500, TextColor: ThemeWarning(), Grow: 1})
+							Style(style.FontSize(uiFont(TypeBody)), style.FontWeight(500), style.TextColor(ThemeWarning()), style.Grow(1))
 						Button(ButtonOpts{
 							Text:  locale.T("swmRefresh"),
 							Label: "kanban-conflict-refresh",
@@ -820,7 +813,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 
 			// 2. 自动化视图：直接嵌入现有的自动化工作区
 			if p.destination == "automations" {
-				ui.Column().Key("kanban-automations-embed").Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(0)}.With(motionDialog())).Children(func() {
+				ui.Column().Key("kanban-automations-embed").Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), motionDialog()).Children(func() {
 					renderAutomationWorkspaceInScope(s, automationWorkspaceProps{ScopeID: p.scopeID, SearchText: p.automationSearch, AvailableWidth: max(0, p.boardWidth-Space5*2), ClearSearch: func() {
 						kanbanMu.Lock()
 						ks.automationSearch = ""
@@ -838,8 +831,8 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 			}
 
 			if p.errMsg != "" && (len(p.board.Tasks) > 0 || len(p.board.Goals) > 0) {
-				ui.Row().Key("kanban-refresh-error").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
-					ui.Text(locale.T("swmRefreshFailedTitle")).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+				ui.Row().Key("kanban-refresh-error").Style(style.Align(style.Center), style.Gap(Space3)).Children(func() {
+					ui.Text(locale.T("swmRefreshFailedTitle")).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 					retryLabel := locale.T("commonRetry")
 					Button(ButtonOpts{Text: retryLabel, Label: retryLabel, Variant: ButtonGhost, OnClick: func() { s.loadKanban(p.scopeID) }})
 				})
@@ -859,7 +852,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 					if title == "" {
 						title = goal.Prompt
 					}
-					ui.ButtonBase().Key("tasks-attention-goal-" + goal.ID).Label(locale.T("swmKanbanConfirmGoalPlanA11y", "id", goal.ID)).Style(ui.Style{Width: style.Fill, Height: style.Px(RowHeight), Align: style.Center, Gap: Space3}).OnClick(func() {
+					ui.ButtonBase().Key("tasks-attention-goal-"+goal.ID).Label(locale.T("swmKanbanConfirmGoalPlanA11y", "id", goal.ID)).Style(style.Width(style.Fill), style.Height(RowHeight), style.Align(style.Center), style.Gap(Space3)).OnClick(func() {
 						kanbanMu.Lock()
 						ks.goalID = goal.ID
 						ks.viewFilter = ""
@@ -867,8 +860,8 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 						kanbanMu.Unlock()
 						s.invalidateKanban()
 					}).Children(func() {
-						ui.Icon(IconOctagonAlert()).Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeWarning()})
-						ui.Text(title).Style(ui.Style{MaxLines: 1, TextColor: ThemePrimaryText()})
+						ui.Icon(IconOctagonAlert()).Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeWarning()))
+						ui.Text(title).Style(style.MaxLines(1), style.TextColor(ThemePrimaryText()))
 					})
 				}
 			}
@@ -881,8 +874,8 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 				if title == "" {
 					title = goal.Prompt
 				}
-				ui.ButtonBase().Key("kanban-selected-goal-" + goal.ID).Label(locale.T("swmGoalDetailA11y", "title", title)).Style(ui.Style{Width: style.Fill, Height: style.Px(ControlMD), NoShrink: true, Align: style.Center}.With(motionCollapse())).OnClick(func() { kanbanMu.Lock(); ks.goalDetailOpen = true; kanbanMu.Unlock(); s.invalidateKanban() }).Children(func() {
-					ui.Textf("%s · %d/%d", title, goal.Done, goal.Total).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+				ui.ButtonBase().Key("kanban-selected-goal-"+goal.ID).Label(locale.T("swmGoalDetailA11y", "title", title)).Style(style.Width(style.Fill), style.Height(ControlMD), style.NoShrink(true), style.Align(style.Center), motionCollapse()).OnClick(func() { kanbanMu.Lock(); ks.goalDetailOpen = true; kanbanMu.Unlock(); s.invalidateKanban() }).Children(func() {
+					ui.Textf("%s · %d/%d", title, goal.Done, goal.Total).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
 				})
 				break
 			}
@@ -892,7 +885,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 			// 5. 三态处理与看板五列主体
 			if p.loading && len(p.board.Tasks) == 0 && len(p.board.Goals) == 0 {
 				ui.Column().Key("kanban-loading-box").
-					Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Gap: Space3}).
+					Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(Space3)).
 					Children(func() {
 						LoadingIndicator(nil, locale.T("swmKanbanLoading"), IconLG)
 					})
@@ -901,12 +894,12 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 
 			if p.errMsg != "" && len(p.board.Tasks) == 0 && len(p.board.Goals) == 0 {
 				ui.Column().Key("kanban-error-box").
-					Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center, Gap: Space3}).
+					Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(Space3)).
 					Children(func() {
 						ui.Icon(IconOctagonAlert()).
-							Style(ui.Style{Width: style.Px(ControlSM), Height: style.Px(ControlSM), TextColor: ThemeDanger()})
+							Style(style.Width(ControlSM), style.Height(ControlSM), style.TextColor(ThemeDanger()))
 						ui.Text(p.errMsg).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
 						retryLabel := locale.T("commonRetry")
 						Button(ButtonOpts{
 							Text:  retryLabel,
@@ -925,7 +918,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 			s.mu.Unlock()
 			if !hasProjects {
 				addProj := locale.T("swmAddProject")
-				ui.Column().Key("kanban-no-projects").Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center}).Children(func() {
+				ui.Column().Key("kanban-no-projects").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 					Button(ButtonOpts{Text: addProj, Label: addProj, Variant: ButtonPrimary, OnClick: s.promptAddProject})
 				})
 				return
@@ -947,7 +940,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 							Variant: ButtonPrimary,
 						})
 					},
-				}).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center})
+				}).Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center))
 				return
 			}
 
@@ -972,7 +965,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 							s.invalidateKanban()
 						}})
 					},
-				}).Style(ui.Style{Width: style.Fill, Height: style.Fill, Align: style.Center, Justify: style.Center})
+				}).Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center))
 				return
 			}
 			if p.viewMode == config.KanbanViewList {
@@ -992,7 +985,7 @@ func renderKanbanModalBody(s *chatState, ks *kanbanState, p kanbanModalBodyProps
 			colWidth := kanbanColumnWidthFor(max(0, boardWidth-2*Space5), len(kanbanColumnDefs)-collapsed, collapsed)
 			ui.Row().Key("kanban-columns-row").
 				TrackScroll(ensureScrollState(&ks.columnsScroll)).
-				Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(0), Gap: kanbanColumnSpacing, Overflow: style.ScrollX}).
+				Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), style.Gap(kanbanColumnSpacing), style.Overflow(style.ScrollX)).
 				Children(func() {
 					for _, colDef := range kanbanColumnDefs {
 						colDefVal := colDef
@@ -1020,7 +1013,7 @@ func renderKanbanOriginFilterBar(s *chatState, ks *kanbanState, originFilter str
 		{key: "kanban-origin-goal", label: locale.T("swmKanbanOriginGoal"), value: "goal"},
 	}
 	ui.Row().Key("kanban-origin-filter").
-		Style(ui.Style{Width: style.Fill, NoShrink: true, Align: style.Center, Gap: Space2}).
+		Style(style.Width(style.Fill), style.NoShrink(true), style.Align(style.Center), style.Gap(Space2)).
 		Children(func() {
 			for _, opt := range options {
 				opt := opt

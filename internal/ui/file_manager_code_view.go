@@ -241,11 +241,11 @@ func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyP
 
 	syncEditor(tab)
 
-	e := ui.Column().Key(keyPrefix + "code-view-container").
-		Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(0), MinHeight: style.Px(0)})
+	e := ui.Column().Key(keyPrefix+"code-view-container").
+		Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), style.MinHeight(0))
 	e.Children(func() {
-		edEl = editor.View(st).Key(keyPrefix + "code-view").
-			Style(ui.Style{Grow: 1, Width: style.Fill, MinWidth: style.Px(0), MinHeight: style.Px(0)}).
+		edEl = editor.View(st).Key(keyPrefix+"code-view").
+			Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), style.MinHeight(0)).
 			OnKey(func(k ui.KeyEvent) bool {
 				cur := readLatestTab()
 				if fileManagerTabEditable(cur) && k.Mods == ui.Cmd && k.Key == ui.KeyS {

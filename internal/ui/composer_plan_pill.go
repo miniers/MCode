@@ -26,6 +26,8 @@ const (
 	planPillBadgeSize float32 = 16
 	// planPillMaxCurrentOps 是进行中待办项下最多展示的工具操作条数。
 	planPillMaxCurrentOps = 1
+	// planPillStatusIconSize 是已完成对勾图标的边长，宽度同时对齐待办图标槽。
+	planPillStatusIconSize float32 = 11
 )
 
 // planOpItem 是待办当前步下的一次工具操作摘要。
@@ -621,11 +623,11 @@ func renderComposerPlanBar(s *chatState, threadID string) {
 	wrapMotion := motionTransition(ui.Transition{
 		Animation: ui.Animation{Duration: DurBase, Ease: motionEaseStandard},
 		Opacity:   true,
-	}, nil, &ui.Style{
-		Collapse: true,
-		Opacity:  style.Frac(0),
-		Margin:   style.Pad(0, 0, -Space3, 0),
-	})
+	}, style.Attr{}, style.Of(
+		style.Collapse(true),
+		style.Opacity(0),
+		style.Margin(0, 0, -Space3, 0),
+	))
 
 	v := &s.composerView
 	ui.Show(showSig, func() {
@@ -636,33 +638,32 @@ func renderComposerPlanBar(s *chatState, threadID string) {
 			}
 		})
 		ui.Column().Key("composer-plan-bar").
-			Style(ui.Style{
-				Width:    style.Fill,
-				NoShrink: true,
-				Padding:  style.Pad(0, Space4),
-				Margin:   style.Pad(0, 0, -(Space3 + planBarOverlap), 0),
-			}.With(wrapMotion)).
+			Style(
+				style.Width(style.Fill),
+				style.NoShrink(true),
+				style.Padding(0, Space4),
+				style.Margin(0, 0, -(Space3+planBarOverlap), 0), wrapMotion,
+			).
 			Children(func() {
 				ui.Column().Key("composer-plan-bar-strip").
-					Style(func() ui.Style {
-						return ui.Style{
-							Width:       style.Fill,
-							NoShrink:    true,
-							Padding:     style.Pad(0, 0, planBarOverlap, 0),
-							Corners:     style.Round(RadiusLG, RadiusLG, 0, 0),
-							BorderWidth: Hairline,
-							BorderColor: ThemeBorder(),
-							Borders:     style.Pad(Hairline, Hairline, 0, Hairline),
-							Background:  buttonOverlay(ThemeSurface(), ThemeOverlayHover()),
-						}
-					}).
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.Width(style.Fill),
+							style.NoShrink(true),
+							style.Padding(0, 0, planBarOverlap, 0),
+							style.BorderWidth(Hairline), style.BorderWidth(Hairline, Hairline, 0, Hairline),
+							style.BorderColor(ThemeBorder()),
+							style.Background(buttonOverlay(ThemeSurface(), ThemeOverlayHover())),
+							style.Radius(RadiusLG, RadiusLG, 0, 0),
+						)
+					})).
 					Children(func() {
 						ui.Dynamic(func() {
 							cur := planMemo.Get()
 							if !cur.ok {
 								return
 							}
-							ui.Column().Style(ui.Style{Width: style.Fill}).Children(func() {
+							ui.Column().Style(style.Width(style.Fill)).Children(func() {
 								renderPlanBarHead(s, cur.view, openSig)
 								motionUnfoldBody("composer-plan-bar-body", openSig, func() {
 									renderPlanBarList(s, cur.view)
@@ -680,7 +681,7 @@ func renderPlanBarHead(s *chatState, view planPillView, openSig *ui.Signal[bool]
 	headMotion := motionTransition(ui.Transition{
 		Animation: ui.Animation{Duration: DurFast, Ease: EaseOut},
 		Colors:    true,
-	}, nil, nil)
+	}, style.Attr{}, style.Attr{})
 	turn := motionAnimateTo(func() float32 {
 		if openSig.Get() {
 			return 0
@@ -690,16 +691,16 @@ func renderPlanBarHead(s *chatState, view planPillView, openSig *ui.Signal[bool]
 
 	head := ui.ButtonBase().Key("composer-plan-bar-head").
 		Label(locale.T("cmpPlanProgress", "done", view.Done, "total", view.Total)).
-		Style(func() ui.Style {
-			return ui.Style{
-				Width:      style.Fill,
-				Height:     style.Px(ControlLG),
-				Padding:    style.Pad(0, Space3, 0, Space4),
-				Corners:    style.Round(RadiusLG, RadiusLG, 0, 0),
-				Background: style.Transparent,
-				Hover:      &ui.Style{Background: ThemeOverlayHover()},
-			}.With(headMotion)
-		}).
+		Style(style.Dynamic(func() style.Attr {
+			return style.Of(
+				style.Width(style.Fill),
+				style.Height(ControlLG),
+				style.Padding(0, Space3, 0, Space4),
+				style.Background(style.Transparent),
+				style.Hover(style.Background(ThemeOverlayHover())),
+				style.Radius(RadiusLG, RadiusLG, 0, 0), headMotion,
+			)
+		})).
 		OnClick(func() {
 			v.planPillOpen = !v.planPillOpen
 			openSig.Set(v.planPillOpen)
@@ -712,36 +713,36 @@ func renderPlanBarHead(s *chatState, view planPillView, openSig *ui.Signal[bool]
 		})
 	head.Children(func() {
 		ui.Row().Key("composer-plan-bar-head-content").
-			Style(ui.Style{Width: style.Fill, Gap: composerCapsuleGap, Align: style.Center}).
+			Style(style.Width(style.Fill), style.Gap(composerCapsuleGap), style.Align(style.Center)).
 			Children(func() {
 				if view.Complete {
-					ui.Box().Key("composer-plan-bar-done").Style(ui.Style{Width: style.Px(planPillBadgeSize), Height: style.Px(planPillBadgeSize), Align: style.Center, Justify: style.Center, NoShrink: true}).Children(func() {
-						ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()})
+					ui.Box().Key("composer-plan-bar-done").Style(style.Width(planPillBadgeSize), style.Height(planPillBadgeSize), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
+						ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSuccess()))
 					})
 				} else {
 					// 进度环复用输入框底栏上下文用量表的圆弧画法，尺寸缩到 16pt。
 					ui.Image(makeContextMeterSVG(isDark(), view.fraction(), false)).
 						Fit(ui.Contain).
-						Style(ui.Style{Width: style.Px(planPillBadgeSize), Height: style.Px(planPillBadgeSize), NoShrink: true})
+						Style(style.Width(planPillBadgeSize), style.Height(planPillBadgeSize), style.NoShrink(true))
 				}
 				ui.Textf("%d/%d", view.Done, view.Total).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), FontFeatures: "tnum", TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.FontFeatures("tnum"), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
 				current := view.Current
 				if view.Complete {
 					current = locale.T("cmpPlanAllDone")
 				}
 				ui.Text(current).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1, Grow: 1, MinWidth: style.Px(0), Ellipsis: "…"})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()), style.MaxLines(1), style.Grow(1), style.MinWidth(0), style.Ellipsis("…"))
 				ui.Icon(IconChevronDown()).
-					Style(func() ui.Style {
-						return ui.Style{
-							Width:     style.Px(IconSM),
-							Height:    style.Px(IconSM),
-							TextColor: ThemeSecondaryText(),
-							NoShrink:  true,
-							Pose:      style.Pose{Rotate: 180 * turn.Get()},
-						}
-					})
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.Width(IconSM),
+							style.Height(IconSM),
+							style.TextColor(ThemeSecondaryText()),
+							style.NoShrink(true),
+							style.Rotate(180*turn.Get()),
+						)
+					}))
 			})
 	})
 }
@@ -751,13 +752,13 @@ func renderPlanBarHead(s *chatState, view planPillView, openSig *ui.Signal[bool]
 func renderPlanBarList(s *chatState, view planPillView) {
 	v := &s.composerView
 	scroll := v.planBarScrollState()
-	ui.Column().Key("composer-plan-bar-list").Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space2, Space1, Space2)}).Children(func() {
-		ui.Column().Key("composer-plan-bar-list-host").Style(ui.Style{Width: style.Fill}).Children(func() {
+	ui.Column().Key("composer-plan-bar-list").Style(style.Width(style.Fill), style.Padding(0, Space2, Space1, Space2)).Children(func() {
+		ui.Column().Key("composer-plan-bar-list-host").Style(style.Width(style.Fill)).Children(func() {
 			ui.ScrollView().Key("composer-plan-bar-scroll").
-				Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(planBarListMaxHeight)}).
+				Style(style.Width(style.Fill), style.MaxHeight(planBarListMaxHeight)).
 				TrackScroll(scroll).
 				Children(func() {
-					ui.Column().Key("composer-plan-bar-rows").Style(ui.Style{Width: style.Fill}).Children(func() {
+					ui.Column().Key("composer-plan-bar-rows").Style(style.Width(style.Fill)).Children(func() {
 						shownOps := false
 						for i := range view.Items {
 							renderPlanBarRow(s, view, i, !shownOps)
@@ -779,13 +780,13 @@ func renderPlanBarList(s *chatState, view planPillView) {
 
 // renderPlanBarFade 在滚动区的上沿或下沿画一条渐隐遮罩（不拦截点击与滚轮）。
 func renderPlanBarFade(key string, top bool) {
-	st := ui.Style{Position: style.Absolute, Left: style.Px(0), Right: style.Px(0), Height: style.Px(planBarFadeHeight)}
+	st := style.Of(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Height(planBarFadeHeight))
 	angle := float32(0)
 	if top {
-		st.Top = style.Px(0)
+		st = style.Of(st, style.Top(0))
 		angle = 180
 	} else {
-		st.Bottom = style.Px(0)
+		st = style.Of(st, style.Bottom(0))
 	}
 	ui.Box().Key(key).Style(st).PassThrough(true).
 		Draw(func(p *ui.Painter, r ui.Rect) {
@@ -807,28 +808,28 @@ func renderPlanBarRow(s *chatState, view planPillView, i int, withOps bool) {
 	rowMotion := motionTransition(ui.Transition{
 		Animation: ui.Animation{Duration: DurFast, Ease: EaseOut},
 		Colors:    true,
-	}, nil, nil)
+	}, style.Attr{}, style.Attr{})
 
 	row := ui.ButtonBase().Key(fmt.Sprintf("composer-plan-bar-row-%d", i)).
 		Label(it.Text).
 		Tooltip(it.Text).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			bg := style.Transparent
-			var hover *ui.Style
+			var hover style.Attr
 			if doing {
 				bg = ThemeAccentSubtle()
 			} else {
-				hover = &ui.Style{Background: ThemeOverlayHover()}
+				hover = style.Background(ThemeOverlayHover())
 			}
-			return ui.Style{
-				Width:      style.Fill,
-				MinHeight:  style.Px(RowHeight),
-				Padding:    style.Pad(Space1, Space3),
-				Radius:     RadiusSM,
-				Background: bg,
-				Hover:      hover,
-			}.With(rowMotion)
-		}).
+			return style.Of(
+				style.Width(style.Fill),
+				style.MinHeight(RowHeight),
+				style.Padding(Space1, Space3),
+				style.Radius(RadiusSM),
+				style.Background(bg),
+				style.Hover(hover), rowMotion,
+			)
+		})).
 		OnClick(func() {
 			if v.planBarRowOpen == nil {
 				v.planBarRowOpen = map[int]bool{}
@@ -838,7 +839,7 @@ func renderPlanBarRow(s *chatState, view planPillView, i int, withOps bool) {
 		})
 	row.Children(func() {
 		ui.Row().Key(fmt.Sprintf("composer-plan-bar-row-content-%d", i)).
-			Style(ui.Style{Width: style.Fill, Gap: Space3, Align: style.Start}).
+			Style(style.Width(style.Fill), style.Gap(Space3), style.Align(style.Start)).
 			Children(func() {
 				renderPlanBarStatusIcon(fmt.Sprintf("composer-plan-bar-icon-%d", i), it.Status, view.Running)
 				textColor := ThemeSecondaryText()
@@ -848,17 +849,17 @@ func renderPlanBarRow(s *chatState, view planPillView, i int, withOps bool) {
 				case "in_progress":
 					textColor = ThemePrimaryText()
 				}
-				ui.Column().Key(fmt.Sprintf("composer-plan-bar-text-%d", i)).Style(ui.Style{Grow: 1, MinWidth: style.Px(0)}).Children(func() {
+				ui.Column().Key(fmt.Sprintf("composer-plan-bar-text-%d", i)).Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 					ui.Text(it.Text).
-						Style(func() ui.Style {
-							st := ui.Style{FontSize: uiFont(TypeFootnote), LineHeight: 1.4, TextColor: textColor, MinWidth: style.Px(0)}
+						Style(style.Dynamic(func() style.Attr {
+							st := style.Of(style.FontSize(uiFont(TypeFootnote)), style.LineHeight(1.4), style.TextColor(textColor), style.MinWidth(0))
 							if !expandedSig.Get() {
-								st.MaxLines = 1
-								st.NoWrap = true
-								st.Ellipsis = "…"
+								st = style.Of(st, style.MaxLines(1))
+								st = style.Of(st, style.NoWrap(true))
+								st = style.Of(st, style.Ellipsis("…"))
 							}
 							return st
-						})
+						}))
 					if doing && withOps {
 						for j, op := range view.CurrentOps {
 							renderPlanBarOp(j, op)
@@ -876,8 +877,8 @@ func renderPlanBarStatusIcon(key, status string, run bool) {
 		renderTodoStatusIcon(key, status, run)
 		return
 	}
-	ui.Box().Key(key + "-box").Style(ui.Style{Width: 11, Height: 16, Align: style.Center, Justify: style.Center}).Children(func() {
-		ui.Icon(IconCheck()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeSuccess()})
+	ui.Box().Key(key+"-box").Style(style.Width(planPillStatusIconSize), style.Height(IconMD), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Icon(IconCheck()).Style(style.Width(planPillStatusIconSize), style.Height(planPillStatusIconSize), style.TextColor(ThemeSuccess()))
 	})
 }
 
@@ -886,21 +887,21 @@ func renderPlanBarOp(idx int, op planOpItem) {
 	label := strings.TrimSpace(op.Name + " " + op.Target)
 	ui.Row().Key(fmt.Sprintf("composer-plan-bar-op-%d", idx)).
 		Label(label).
-		Style(ui.Style{Width: style.Fill, Gap: Space2, Align: style.Center}).
+		Style(style.Width(style.Fill), style.Gap(Space2), style.Align(style.Center)).
 		Children(func() {
 			renderToolChipCategoryMark(op.Category, op.Command, "monospace")
 			if op.Name != "" && !op.Command {
 				ui.Text(op.Name).
-					Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, NoShrink: true})
+					Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.NoShrink(true))
 			}
 			if op.Target != "" {
 				ui.Row().Key(fmt.Sprintf("composer-plan-bar-op-target-%d", idx)).
 					Label(op.Target).
-					Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeOverlayHover(), MinWidth: style.Px(0)}).
+					Style(style.Padding(Space0, Space2), style.Radius(RadiusXS), style.Background(ThemeOverlayHover()), style.MinWidth(0)).
 					Children(func() {
-						st := ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1, MinWidth: style.Px(0), Ellipsis: "…"}
+						st := style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1), style.MinWidth(0), style.Ellipsis("…"))
 						if op.Command {
-							st.Font = "monospace"
+							st = style.Of(st, style.Font("monospace"))
 						}
 						ui.Text(op.Target).Style(st)
 					})

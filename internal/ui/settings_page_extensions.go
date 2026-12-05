@@ -168,7 +168,7 @@ func renderPageExtensions(st *SettingsState) {
 	}, func(v, _ int) {
 		selected.Set(v)
 	})
-	ui.Column().Key("extensions-page").Style(ui.Style{Width: s.Fill, Gap: settingsSectionGap}).Children(func() {
+	ui.Column().Key("extensions-page").Style(s.Width(s.Fill), s.Gap(settingsSectionGap)).Children(func() {
 		SegmentedFill("extensions-tab", selected, []Segment{
 			{Label: locale.T("setExtTabSkills")},
 			{Label: locale.T("setExtTabMCP")},

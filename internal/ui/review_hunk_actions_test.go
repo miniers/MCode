@@ -29,7 +29,7 @@ func newReviewHunkTester(t *testing.T, client Client, snapshot ReviewSnapshot, f
 	fileManagerMu.Unlock()
 	view := newReviewDiffView(content, "go")
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			configureReviewHunkActions(s, dp, "t1", snapshot, file, content, view)
 			renderReviewDiffView("hunk-test", view, false, 800, false).Label("review-hunk-viewer")
 		})

@@ -4,13 +4,12 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mcode/internal/config"
 	"mcode/internal/locale"
 )
 
 func TestSettingsCoreEnglish_AppearancePage(t *testing.T) {
 	useTestLocale(t, "en")
-	t.Cleanup(func() { setActiveTheme(config.AppearanceConfig{}) })
+	t.Cleanup(resetThemeGlobals)
 
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	st.currentPage = "appearance"

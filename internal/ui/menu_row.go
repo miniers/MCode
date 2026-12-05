@@ -36,15 +36,15 @@ func menuRow(p menuRowProps) ui.Element {
 	btn := ui.ButtonBase().Key(p.Key).
 		Label(label).
 		Disabled(p.Disabled).
-		Style(func() ui.Style {
-			st := ui.Style{Padding: s.Pad(Space2, Space3), Radius: RadiusSM, Width: s.Fill, Justify: s.Start}
+		Style(s.Dynamic(func() s.Attr {
+			st := s.Of(s.Padding(Space2, Space3), s.Radius(RadiusSM), s.Width(s.Fill), s.Justify(s.Start))
 			if p.Highlighted != nil && p.Highlighted() {
-				st.Background = ThemeHover()
+				st = s.Of(st, s.Background(ThemeHover()))
 			} else if !p.Disabled {
-				st.Hover = &ui.Style{Background: ThemeHover()}
+				st = s.Of(st, s.Hover(s.Background(ThemeHover())))
 			}
 			return st
-		})
+		}))
 	if !p.Disabled {
 		focusRing(btn)
 	}
@@ -59,25 +59,25 @@ func menuRow(p menuRowProps) ui.Element {
 	}
 
 	btn.Children(func() {
-		ui.Row().Key(p.Key + "-row").
-			Style(ui.Style{Gap: Space2, Align: s.Center, Grow: 1}).
+		ui.Row().Key(p.Key+"-row").
+			Style(s.Gap(Space2), s.Align(s.Center), s.Grow(1)).
 			Children(func() {
 				if p.Icon != nil {
-					ui.Icon(p.Icon).Style(func() ui.Style { return ui.Style{Width: 14, Height: 14, TextColor: tint()} })
+					ui.Icon(p.Icon).Style(s.Dynamic(func() s.Attr { return s.Of(s.Width(IconSM), s.Height(IconSM), s.TextColor(tint())) }))
 				}
 				ui.Text(p.Title).
-					Style(func() ui.Style {
-						return ui.Style{FontSize: uiFont(TypeBody), TextColor: titleTint(), Grow: 1, MinWidth: s.Px(menuRowTitleMinWidth), MaxLines: 1, Ellipsis: "…"}
-					})
+					Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(titleTint()), s.Grow(1), s.MinWidth(menuRowTitleMinWidth), s.MaxLines(1), s.Ellipsis("…"))
+					}))
 
 				if p.Trailing != "" {
 					ui.Text(p.Trailing).
-						Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxWidth: s.Px(menuRowTrailingMaxWidth), MaxLines: 1, Ellipsis: "…"}
-						})
+						Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.FontSize(uiFont(TypeCaption)), s.TextColor(ThemeSecondaryText()), s.MaxWidth(menuRowTrailingMaxWidth), s.MaxLines(1), s.Ellipsis("…"))
+						}))
 				}
 				if p.Checked {
-					ui.Icon(IconCheck()).Style(func() ui.Style { return ui.Style{Width: 14, Height: 14, TextColor: ThemeAccent()} })
+					ui.Icon(IconCheck()).Style(s.Dynamic(func() s.Attr { return s.Of(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeAccent())) }))
 				}
 			})
 	})

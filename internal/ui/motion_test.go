@@ -135,7 +135,7 @@ func TestAnimateDurationReduceMotion(t *testing.T) {
 func TestMotionUnfoldBodyExpandsAndCollapses(t *testing.T) {
 	open := ui.NewSignal(false)
 	tt := ui.NewTester(func() {
-		ui.Column().Key("unfold-shell").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+		ui.Column().Key("unfold-shell").Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			motionUnfoldBody("unfold-test", open, func() {
 				ui.Text("折叠内容")
 			})

@@ -55,10 +55,10 @@ var pageMagpie = settingsPage{
 					_, _, _, errText, _ := magpieEndpointsFor(st, "pi")
 					if errText != "" {
 						ui.Row().Key("row-magpie-gateways-load-err").
-							Style(ui.Style{Width: s.Fill, Padding: s.Pad(settingsRowPadY, settingsRowPadX), Align: s.Center, Gap: Space3}).
+							Style(s.Width(s.Fill), s.Padding(settingsRowPadY, settingsRowPadX), s.Align(s.Center), s.Gap(Space3)).
 							Children(func() {
 								ui.Text(locale.T("setExtLoadFailed", "err", errText)).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger(), Grow: 1})
+									Style(s.FontSize(uiFont(TypeFootnote)), s.TextColor(ThemeDanger()), s.Grow(1))
 								retryLabel := locale.T("commonRetry")
 								Button(ButtonOpts{
 									Key:     "btn-magpie-gateways-retry",
@@ -72,7 +72,7 @@ var pageMagpie = settingsPage{
 						return
 					}
 					ui.Row().Key("row-magpie-gateways-loading").
-						Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX)}).
+						Style(s.Padding(settingsRowPadY, settingsRowPadX)).
 						Children(func() {
 							LoadingIndicator("magpie-gateways-loading-indicator", locale.T("setExtLoadingEllipsis"), IconSM)
 						})
@@ -98,23 +98,23 @@ var pageMagpie = settingsPage{
 				})
 				addGatewayLabel := locale.T("setExtMagpieAddGateway")
 				button := ui.ButtonBase().Key("row-magpie-gateway-add").Label(addGatewayLabel).
-					Style(func() ui.Style {
-						return ui.Style{
-							Width: s.Fill, Padding: s.Pad(settingsRowPadY, settingsRowPadX),
-							MinHeight: s.Px(settingsRowMinHeight), Cursor: s.CursorPointer,
-							Hover: &ui.Style{Background: ThemeHover()},
-						}
-					})
+					Style(s.Dynamic(func() s.Attr {
+						return s.Of(
+							s.Width(s.Fill), s.Padding(settingsRowPadY, settingsRowPadX),
+							s.MinHeight(settingsRowMinHeight), s.Cursor(s.CursorPointer),
+							s.Hover(s.Background(ThemeHover())),
+						)
+					}))
 				focusRing(button)
 				button.OnClick(func() {
 					openMagpieGatewaySheet(st, "")
 				})
 				button.Children(func() {
-					ui.Row().Key("row-magpie-gateway-add-content").Style(ui.Style{Width: s.Fill, Align: s.Center}).Children(func() {
-						ui.Text(addGatewayLabel).Style(func() ui.Style {
-							return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()}
-						})
-						ui.Box().Key("row-magpie-gateway-add-spacer").Style(ui.Style{Grow: 1})
+					ui.Row().Key("row-magpie-gateway-add-content").Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+						ui.Text(addGatewayLabel).Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.FontSize(uiFont(TypeBody)), s.TextColor(ThemeAccent()))
+						}))
+						ui.Box().Key("row-magpie-gateway-add-spacer").Style(s.Grow(1))
 					})
 				})
 			})

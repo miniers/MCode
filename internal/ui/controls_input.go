@@ -131,40 +131,40 @@ func renderTextField(p TextFieldProps, search bool) ui.Element {
 	var in *ui.TextInputElement
 	// 点清空或尾部内嵌控件时，不让整行的点击把焦点抢回输入框。
 	overAccessory := false
-	row := ui.Row().Style(func() ui.Style {
+	row := ui.Row().Style(s.Dynamic(func() s.Attr {
 		off, active := disabled(), winActive.Get()
 		colors := inputColors{border: ThemeBorder(), strong: ThemeOverlay(inputBorderStrongOpacity), accent: ThemeAccent()}
 		background := ThemeSurfaceRaised()
 		if off {
 			background = ThemeSurfaceCanvas()
 		}
-		st := ui.Style{
-			Height: s.Px(height), Radius: radius, Padding: s.Pad(0, Space3), Gap: Space2, Align: s.Center, Background: background,
-			BorderWidth: 1, BorderColor: inputBorderColor(focused.Get(), false, off, active, colors),
-			Hover: &ui.Style{BorderColor: inputBorderColor(focused.Get(), true, off, active, colors)},
-		}
+		st := s.Of(
+			s.Height(height), s.Radius(radius), s.Padding(0, Space3), s.Gap(Space2), s.Align(s.Center), s.Background(background),
+			s.BorderWidth(1), s.BorderColor(inputBorderColor(focused.Get(), false, off, active, colors)),
+			s.Hover(s.BorderColor(inputBorderColor(focused.Get(), true, off, active, colors))),
+		)
 		if p.Width > 0 {
-			st.Width = s.Px(p.Width)
+			st = s.Of(st, s.Width(p.Width))
 		}
 		if p.MinWidth > 0 {
-			st.MinWidth = s.Px(p.MinWidth)
+			st = s.Of(st, s.MinWidth(p.MinWidth))
 		}
 		if p.Grow {
-			st.Grow = 1
+			st = s.Of(st, s.Grow(1))
 		}
 		if p.FillWidth {
-			st.Width = s.Fill
+			st = s.Of(st, s.Width(s.Fill))
 		}
 		return st
-	})
+	}))
 	if p.Key != nil {
 		row.Key(p.Key)
 	}
 	row.Children(func() {
 		if p.Icon != nil {
-			ui.Icon(p.Icon).Style(func() ui.Style {
-				return ui.Style{Width: s.Px(IconSM), Height: s.Px(IconSM), TextColor: ThemeSecondaryText()}
-			})
+			ui.Icon(p.Icon).Style(s.Dynamic(func() s.Attr {
+				return s.Of(s.Width(IconSM), s.Height(IconSM), s.TextColor(ThemeSecondaryText()))
+			}))
 		}
 		// 外观由外层 row 负责：输入框本身没有底色与边框。
 		in = ui.TextInputBase(value).Placeholder(p.Placeholder)
@@ -180,16 +180,16 @@ func renderTextField(p TextFieldProps, search bool) ui.Element {
 			if p.OnFocusChange != nil {
 				p.OnFocusChange(on)
 			}
-		}).Style(func() ui.Style {
+		}).Style(s.Dynamic(func() s.Attr {
 			text := ThemePrimaryText()
 			if disabled() {
 				text = ThemeTertiaryText()
 			}
-			return ui.Style{
-				PlaceholderColor: ThemeTertiaryText(), FontSize: font, TextColor: text, Grow: 1,
-				MinWidth: s.Px(80), Overflow: s.Clip,
-			}
-		})
+			return s.Of(
+				s.PlaceholderColor(ThemeTertiaryText()), s.FontSize(font), s.TextColor(text), s.Grow(1),
+				s.MinWidth(80), s.Overflow(s.Clip),
+			)
+		}))
 		if label != "" {
 			// 标签挂在输入框上，让按 Label 定位的点击直接命中输入框。
 			in.Label(label)
@@ -215,7 +215,7 @@ func renderTextField(p TextFieldProps, search bool) ui.Element {
 			})
 		}
 		if p.Trailing != nil {
-			ui.Row().Key("trailing").Style(ui.Style{Gap: Space1, Align: s.Center, NoShrink: true}).
+			ui.Row().Key("trailing").Style(s.Gap(Space1), s.Align(s.Center), s.NoShrink(true)).
 				OnHover(func(over bool) { overAccessory = over }).Children(p.Trailing)
 		}
 	})
@@ -236,43 +236,43 @@ func renderTextArea(p TextFieldProps, value *ui.Signal[string], label string, ra
 	if p.ReadOnly {
 		area.ReadOnly(true)
 	}
-	area.Disabled(disabled).Style(func() ui.Style {
+	area.Disabled(disabled).Style(s.Dynamic(func() s.Attr {
 		background, text := ThemeSurfaceRaised(), ThemePrimaryText()
 		if disabled() {
 			background, text = ThemeSurfaceCanvas(), ThemeTertiaryText()
 		}
-		st := ui.Style{
-			Radius: radius, Padding: s.Pad(Space2, Space3), Background: background,
-			PlaceholderColor: ThemeTertiaryText(), FontSize: font, TextColor: text,
-		}
+		st := s.Of(
+			s.Radius(radius), s.Padding(Space2, Space3), s.Background(background),
+			s.PlaceholderColor(ThemeTertiaryText()), s.FontSize(font), s.TextColor(text),
+		)
 		pad := 2 * Space2
 		if p.MinLines > 0 || p.MaxLines > 0 {
-			st.LineHeight = textAreaLineHeight
+			st = s.Of(st, s.LineHeight(textAreaLineHeight))
 		}
 		minHeight := p.MinHeight
 		if p.MinLines > 0 {
 			minHeight = max(minHeight, float32(p.MinLines)*font*textAreaLineHeight+pad)
 		}
 		if minHeight > 0 {
-			st.MinHeight = s.Px(minHeight)
+			st = s.Of(st, s.MinHeight(minHeight))
 		}
 		if p.MaxLines > 0 {
-			st.MaxHeight = s.Px(float32(p.MaxLines)*font*textAreaLineHeight + pad)
+			st = s.Of(st, s.MaxHeight(float32(p.MaxLines)*font*textAreaLineHeight+pad))
 		}
 		if p.Width > 0 {
-			st.Width = s.Px(p.Width)
+			st = s.Of(st, s.Width(p.Width))
 		}
 		if p.MinWidth > 0 {
-			st.MinWidth = s.Px(p.MinWidth)
+			st = s.Of(st, s.MinWidth(p.MinWidth))
 		}
 		if p.Grow {
-			st.Grow = 1
+			st = s.Of(st, s.Grow(1))
 		}
 		if p.FillWidth {
-			st.Width = s.Fill
+			st = s.Of(st, s.Width(s.Fill))
 		}
 		return st
-	})
+	}))
 	if label != "" {
 		area.Label(label)
 	}

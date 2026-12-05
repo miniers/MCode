@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -94,7 +95,7 @@ func TestSettingsLayout_PageTitleSmallerThanLegacyTitle(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		ui.Column().Key("test-legacy-title-probe").Children(func() {
-			ui.Text("二十号字参照").Style(ui.Style{FontSize: 20})
+			ui.Text("二十号字参照").Style(s.FontSize(20))
 		})
 		renderSettingsDetail(st)
 	}, 1200, 1600)

@@ -277,26 +277,25 @@ func providerNoticeStyle(kind providerNoticeKind) (*ui.SVG, style.Color) {
 // 未命中分类的 warning、error 仍走原来的药丸样式，由调用方决定。
 func renderProviderNoticeBanner(s *chatState, m Message, kind providerNoticeKind, resetHint string) ui.Element {
 	icon, fg := providerNoticeStyle(kind)
-	return ui.Row().Key("msg-provider-banner-" + m.ID).Style(ui.Style{MaxWidth: style.Px(timelineContentMaxWidth(s))}).Children(func() {
-		ui.Column().Key("provider-banner-" + m.ID).
-			Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-				Space3, Space4), Radius: RadiusLG, Gap: Space1, Background: fg.Alpha(0.08), BorderWidth: Hairline, BorderColor: fg.Alpha(0.28)}).
+	return ui.Row().Key("msg-provider-banner-" + m.ID).Style(style.MaxWidth(timelineContentMaxWidth(s))).Children(func() {
+		ui.Column().Key("provider-banner-"+m.ID).
+			Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Radius(RadiusLG), style.Gap(Space1), style.Background(fg.Alpha(0.08)), style.BorderWidth(Hairline), style.BorderColor(fg.Alpha(0.28))).
 			Children(func() {
-				ui.Row().Key("provider-banner-head-" + m.ID).Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
-					ui.Icon(icon).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: fg})
+				ui.Row().Key("provider-banner-head-"+m.ID).Style(style.Gap(Space3), style.Align(style.Center)).Children(func() {
+					ui.Icon(icon).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(fg))
 					ui.Text(providerNoticeTitle(kind)).
-						Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: style.Bold, TextColor: fg})
+						Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(style.Bold), style.TextColor(fg))
 				})
 				ui.Text(strings.TrimSpace(m.Text)).
-					Style(ui.Style{FontSize: scaledFont(TypeFootnote), LineHeight: 1.45, TextColor: ThemeSecondaryText()}).
+					Style(style.FontSize(scaledFont(TypeFootnote)), style.LineHeight(1.45), style.TextColor(ThemeSecondaryText())).
 					Selectable()
 				if resetHint != "" {
 					ui.Text(locale.T("tlBannerResetHint", "hint", resetHint)).
-						Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
+						Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(fg.Alpha(0.85)))
 				}
 				if hint := providerNoticeActionHint(kind, m.ErrKind); hint != "" {
 					ui.Text(hint).
-						Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
+						Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(fg.Alpha(0.85)))
 				}
 				if s != nil && providerNoticeOpensSettings(kind, m.ErrKind) {
 					providerID := s.threadProvider(selectedThreadIDSnapshot(s))
@@ -348,6 +347,7 @@ func renderCapacityAutoRetry(s *chatState, m Message, fg style.Color) {
 	if s == nil {
 		return
 	}
+	s.bindUIContext(c)
 	tick := ui.NewSignal(0)
 	var cancelTimer func()
 	ui.Dynamic(func() {
@@ -365,9 +365,9 @@ func renderCapacityAutoRetry(s *chatState, m Message, fg style.Color) {
 				tick.Set(tick.Peek() + 1)
 			})
 			secs := capacityRetrySeconds(remaining)
-			ui.Row().Key("provider-banner-retry-" + m.ID).Style(ui.Style{Gap: Space3, Align: style.Center}).Children(func() {
+			ui.Row().Key("provider-banner-retry-"+m.ID).Style(style.Gap(Space3), style.Align(style.Center)).Children(func() {
 				ui.Text(locale.T("tlBannerAutoRetryIn", "secs", secs, "attempt", attempts+1, "max", capacityRetryMaxAttempts)).
-					Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
+					Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(fg.Alpha(0.85)))
 				Button(ButtonOpts{
 					Key:     "provider-banner-cancel-" + m.ID,
 					Text:    locale.T("tlBannerCancelAutoRetry"),
@@ -383,7 +383,7 @@ func renderCapacityAutoRetry(s *chatState, m Message, fg style.Color) {
 			// 额度窗口这类要几个小时才恢复：自动重发没有意义，直接说明并给手动「继续」。
 			if kind, _ := classifyMessageNotice(m); !capacityRetryWorthwhile(kind, m.Text) {
 				ui.Text(locale.T("tlBannerQuotaNoAutoRetry")).
-					Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
+					Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(fg.Alpha(0.85)))
 				renderErrorActionButton("err-retry-btn-"+m.ID, locale.T("tlContinue"), locale.T("tlContinueTooltip"), IconRefreshCw(), fg, func() {
 					retryErrorMessage(s, m)
 				})
@@ -392,7 +392,7 @@ func renderCapacityAutoRetry(s *chatState, m Message, fg style.Color) {
 		}
 		if attempts >= capacityRetryMaxAttempts && errorRetryVisible(isLast, running) {
 			ui.Text(locale.T("tlBannerAutoRetryExhausted")).
-				Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: fg.Alpha(0.85)})
+				Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(fg.Alpha(0.85)))
 			renderErrorActionButton("err-retry-btn-"+m.ID, locale.T("tlContinue"), locale.T("tlContinueTooltip"), IconRefreshCw(), fg, func() {
 				retryErrorMessage(s, m)
 			})

@@ -249,7 +249,7 @@ func TestWorkbenchP0DestructiveConfirm(t *testing.T) {
 		sha := "abcdef012345"
 
 		tt := ui.NewTester(func() {
-			ui.ButtonBase().Key("p0-history-row").Label("提交行").Style(ui.Style{Width: 300, Height: style.Px(RowHeight)}).
+			ui.ButtonBase().Key("p0-history-row").Label("提交行").Style(style.Width(300), style.Height(RowHeight)).
 				ContextMenu(gitHistoryMenu(s, ps, h, client, git.LogCommit{SHA: sha})).
 				Children(func() { ui.Text("提交行") })
 			renderGitHistoryDialog(s, ps, h, client)

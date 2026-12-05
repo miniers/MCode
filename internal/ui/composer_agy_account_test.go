@@ -81,8 +81,8 @@ func TestComposerAgyAccountPopoverListsAutoAndAccounts(t *testing.T) {
 	_, s := newAgyAccountTestState(t, th, agyAccountTestWindows(32))
 
 	tt := ui.NewTester(func() {
-		ui.Column().Key("agy-account-host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			ui.Box().Key("agy-account-spacer").Style(ui.Style{Grow: 1})
+		ui.Column().Key("agy-account-host").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Box().Key("agy-account-spacer").Style(style.Grow(1))
 			renderComposerQuotaStrip(s, currentTestThreadSnapshot(s, th.ID, th))
 		})
 	}, 520, 480)
@@ -121,8 +121,8 @@ func TestComposerAgyAccountSelectSwitchesAccountAndStripReadout(t *testing.T) {
 	fake, s := newAgyAccountTestState(t, th, agyAccountTestWindows(32))
 
 	tt := ui.NewTester(func() {
-		ui.Column().Key("agy-account-host").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() {
-			ui.Box().Key("agy-account-spacer").Style(ui.Style{Grow: 1})
+		ui.Column().Key("agy-account-host").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Box().Key("agy-account-spacer").Style(style.Grow(1))
 			renderComposerQuotaStrip(s, currentTestThreadSnapshot(s, th.ID, th))
 		})
 	}, 520, 480)

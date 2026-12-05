@@ -42,7 +42,7 @@ func TestSettingsStackedTextFieldFillsRow(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: s.Fill}).Children(func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			renderSettingsTreeSetting(st, webhookRow)
 			renderSettingsTreeSetting(st, lockedRow)
 			renderSettingsTreeSetting(st, narrowRow)
@@ -112,7 +112,7 @@ func TestSettingsClonePatternsFillsRow(t *testing.T) {
 	disabledRow.Enabled = func(*SettingsState) bool { return false }
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: s.Fill}).Children(func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			renderSettingsTreeSetting(st, cloneRow)
 			renderSettingsTreeSetting(st, disabledRow)
 		})

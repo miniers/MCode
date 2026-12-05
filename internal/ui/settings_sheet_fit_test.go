@@ -122,15 +122,15 @@ func Test设置面板_长内容封顶且正文可滚动(t *testing.T) {
 			ui.Text("固定操作")
 		},
 		Body: func(st *SettingsState) {
-			scroll = ui.ScrollView().Key("fit-long-scroll").Style(ui.Style{Grow: 1, Width: s.Fill, Overflow: s.Clip})
+			scroll = ui.ScrollView().Key("fit-long-scroll").Style(s.Grow(1), s.Width(s.Fill), s.Overflow(s.Clip))
 			scroll.Children(func() {
-				column = ui.Column().Key("fit-long-content").Style(ui.Style{Width: s.Fill})
+				column = ui.Column().Key("fit-long-content").Style(s.Width(s.Fill))
 				column.DrawOver(func(_ *ui.Painter, r ui.Rect) {
 					reportSettingsSheetContentHeight(id, r.H)
 				})
 				column.Children(func() {
 					for i := 0; i < 60; i++ {
-						ui.Textf("长正文第%d行", i+1).Style(ui.Style{Height: 32, NoShrink: true})
+						ui.Textf("长正文第%d行", i+1).Style(s.Height(32), s.NoShrink(true))
 					}
 				})
 			})

@@ -39,7 +39,7 @@ func TestMotionBusyLoops(t *testing.T) {
 			setAppReduceMotion(t, true)
 			visible := ui.NewSignal(true)
 			view := func() {
-				ui.Column().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					ui.Show(visible, func() {
 						ui.Column().Key("busy").Label("忙碌图形").Children(func() { tc.view() })
 					})
@@ -82,7 +82,7 @@ func TestMotionBusyLoops(t *testing.T) {
 func TestMotionBusyMarqueePreferenceChange(t *testing.T) {
 	setAppReduceMotion(t, false)
 	tester := ui.NewTesterWith(func() {
-		ui.Row().Style(ui.Style{Width: 100}).Children(func() {
+		ui.Row().Style(s.Width(100)).Children(func() {
 			renderSidebarScrollingTitle("title", "很长的会话标题很长的会话标题很长的会话标题", true, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
 		})
 	}, 120, 40, ui.TesterOptions{

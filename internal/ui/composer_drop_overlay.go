@@ -232,69 +232,69 @@ func renderComposerDropOverlay(s *chatState) {
 		Opacity:      true,
 		ExitDuration: motionFast,
 		ExitEase:     motionEaseStandard,
-	}, &ui.Style{Opacity: style.Frac(0)}, &ui.Style{Opacity: style.Frac(0)})
+	}, style.Opacity(0), style.Opacity(0))
 
 	ui.Show(st.fileDragOverSig, func() {
 		ui.Column().Key("composer-drop-overlay").
-			Style(func() ui.Style {
-				return ui.Style{
-					Position:    style.Absolute,
-					Left:        style.Px(composerDropOverlayInset),
-					Top:         style.Px(composerDropOverlayInset),
-					Right:       style.Px(composerDropOverlayInset),
-					Bottom:      style.Px(composerDropOverlayInset),
-					Radius:      composerDropOverlayRadius,
-					Background:  ThemeAccent().Alpha(composerDropOverlayFillA),
-					BorderWidth: composerDropOverlayBorder,
-					BorderColor: ThemeAccent().Alpha(composerDropOverlayBorderA),
-					Justify:     style.Center,
-					Align:       style.Center,
-					Gap:         Space3,
-				}.With(fadeMotion)
-			}).
+			Style(style.Dynamic(func() style.Attr {
+				return style.Of(
+					style.Position(style.Absolute),
+					style.Left(composerDropOverlayInset),
+					style.Top(composerDropOverlayInset),
+					style.Right(composerDropOverlayInset),
+					style.Bottom(composerDropOverlayInset),
+					style.Radius(composerDropOverlayRadius),
+					style.Background(ThemeAccent().Alpha(composerDropOverlayFillA)),
+					style.BorderWidth(composerDropOverlayBorder),
+					style.BorderColor(ThemeAccent().Alpha(composerDropOverlayBorderA)),
+					style.Justify(style.Center),
+					style.Align(style.Center),
+					style.Gap(Space3), fadeMotion,
+				)
+			})).
 			// 整层包括药丸都不接收指针：拖放事件由聊天区整体处理。
 			PassThrough(true).
 			IgnoreInput(true).
 			Children(func() {
 				ui.Row().Key("composer-drop-overlay-pill").
-					Style(func() ui.Style {
-						return ui.Style{
-							Height:      style.Px(composerDropOverlayPillHeight),
-							Radius:      RadiusPill,
-							Padding:     style.Pad(0, Space4),
-							Gap:         Space2,
-							Align:       style.Center,
-							Background:  ThemeSurface(),
-							BorderWidth: Hairline,
-							BorderColor: ThemeBorder(),
-						}
-					}).
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.Height(composerDropOverlayPillHeight),
+							style.Radius(RadiusPill),
+							style.Padding(0, Space4),
+							style.Gap(Space2),
+							style.Align(style.Center),
+							style.Background(ThemeSurface()),
+							style.BorderWidth(Hairline),
+							style.BorderColor(ThemeBorder()),
+						)
+					})).
 					Children(func() {
 						ui.Icon(iconPaperclip).
-							Style(func() ui.Style {
-								return ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeAccent()}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeAccent()))
+							}))
 						ui.Text(locale.T("cmpDropReleaseToAttach")).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
+							}))
 					})
 
 				ui.Row().Key("composer-drop-overlay-rules").
-					Style(func() ui.Style {
-						return ui.Style{
-							Padding:     style.Pad(Space1, Space3),
-							Radius:      RadiusPill,
-							Background:  ThemeSurface().Alpha(0.85),
-							BorderWidth: Hairline,
-							BorderColor: ThemeHairline(),
-						}
-					}).
+					Style(style.Dynamic(func() style.Attr {
+						return style.Of(
+							style.Padding(Space1, Space3),
+							style.Radius(RadiusPill),
+							style.Background(ThemeSurface().Alpha(0.85)),
+							style.BorderWidth(Hairline),
+							style.BorderColor(ThemeHairline()),
+						)
+					})).
 					Children(func() {
 						ui.Text(composerDropRulesText()).
-							Style(func() ui.Style {
-								return ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()}
-							})
+							Style(style.Dynamic(func() style.Attr {
+								return style.Of(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
+							}))
 					})
 			})
 	})
@@ -302,9 +302,8 @@ func renderComposerDropOverlay(s *chatState) {
 
 // renderQueueGrip 是排队行首的六点拖拽手柄，只有手柄是拖拽源。
 func renderQueueGrip(s *chatState, item QueuedFollowUp, scope string) {
-	grip := ui.Row().Key("composer-queue-grip-" + item.ID).
-		Style(ui.Style{Width: style.Px(Space4), Height: style.Px(
-			ControlKbd), Justify: style.Center, Align: style.Center, Cursor: style.CursorPointer}).
+	grip := ui.Row().Key("composer-queue-grip-"+item.ID).
+		Style(style.Width(Space4), style.Height(ControlKbd), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer)).
 		Tooltip(locale.T("cmpQueueDragReorderTip"))
 	SortableSource(grip, scope, item.ID)
 	grip.OnDragging(func(dragging bool) {
@@ -312,32 +311,26 @@ func renderQueueGrip(s *chatState, item QueuedFollowUp, scope string) {
 	})
 	grip.Children(func() {
 		ui.Icon(iconQueueGrip).
-			Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+			Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 	})
 }
 
 // renderQueueAttachmentThumb 画排队项行首的 20x20 占位缩略图。
 // 排队数据里只有附件数量、没有附件字节，因此这里用纸夹占位而不是真实图片。
 func renderQueueAttachmentThumb(item QueuedFollowUp) {
-	thumb := ui.Row().Key("composer-queue-thumb-" + item.ID).
-		Style(ui.Style{Width: style.Px(ControlXS), Height: style.Px(
-			ControlXS), Radius: RadiusXS, Background: ThemeHover(), BorderWidth: Hairline, BorderColor: ThemeBorder(), Justify: style.Center, Align: style.Center}).
+	thumb := ui.Row().Key("composer-queue-thumb-"+item.ID).
+		Style(style.Width(ControlXS), style.Height(ControlXS), style.Radius(RadiusXS), style.Background(ThemeHover()), style.BorderWidth(Hairline), style.BorderColor(ThemeBorder()), style.Justify(style.Center), style.Align(style.Center)).
 		Tooltip(locale.T("cmpAttachmentsCount", "count", item.AttachmentCount))
 	thumb.Children(func() {
 		ui.Icon(iconPaperclip).
-			Style(ui.Style{Width: style.Px(composerQueueThumbIconSize), Height: style.Px(composerQueueThumbIconSize), TextColor: ThemeSecondaryText()})
+			Style(style.Width(composerQueueThumbIconSize), style.Height(composerQueueThumbIconSize), style.TextColor(ThemeSecondaryText()))
 	})
 }
 
 // renderQueueDropLine 在目标行上沿画 2pt accent 插入线，提示松手后的落点。
 func renderQueueDropLine(itemID string) {
-	ui.Box().Key("composer-queue-drop-line-" + itemID).
-		Style(ui.Style{Position: style.Absolute, Left: style.Px(
-			0), Right: style.Px(
-
-			0), Top: -3, Height: style.Px(
-
-			Space0), Radius: RadiusPill, Background: ThemeAccent()})
+	ui.Box().Key("composer-queue-drop-line-"+itemID).
+		Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(-3), style.Height(Space0), style.Radius(RadiusPill), style.Background(ThemeAccent()))
 }
 
 // queueCollapsedSummary 返回折叠行里的首条排队消息摘要（12pt 单行）。

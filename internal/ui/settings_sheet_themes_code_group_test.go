@@ -404,17 +404,13 @@ func slicesContains(list []string, value string) bool {
 // sampleComposerCardBg 发布主题后用 100x100 画布铺满输入卡片底色并取左上角像素。
 func sampleComposerCardBg(t *testing.T, cfg config.AppearanceConfig, id string) [3]int {
 	t.Helper()
-	prev := activeThemePeek()
-	t.Cleanup(func() {
-		activeThemeNow.Store(prev)
-		activeThemeSig.Set(prev)
-	})
+	t.Cleanup(resetThemeGlobals)
 	setActiveTheme(cfg)
 	if _, ok := cfg.ThemeByID(id); !ok {
 		t.Fatalf("主题 %q 不存在", id)
 	}
 	tt := ui.NewTester(func() {
-		ui.Box().Style(ui.Style{Width: 10, Height: 10, Background: ThemeComposerBackground()})
+		ui.Box().Style(style.Width(10), style.Height(10), style.Background(ThemeComposerBackground()))
 	}, 100, 100)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()

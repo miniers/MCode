@@ -41,9 +41,9 @@ func settingRowPartsTall(rowKey, controlKey, title string, decorate func(ui.Elem
 func settingRowPartsOf(rowKey, controlKey, title string, stacked bool, decorate func(ui.Element) ui.Element, control func(), tall bool) ui.Element {
 	var row ui.Element
 	if stacked {
-		row = ui.Column().Key(rowKey).Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX), MinHeight: s.Px(settingsRowMinHeight), Gap: Space4})
+		row = ui.Column().Key(rowKey).Style(s.Padding(settingsRowPadY, settingsRowPadX), s.MinHeight(settingsRowMinHeight), s.Gap(Space4))
 	} else {
-		row = ui.Row().Key(rowKey).Style(ui.Style{Padding: s.Pad(settingsRowPadY, settingsRowPadX), MinHeight: s.Px(settingsRowMinHeight), Gap: Space4, Align: s.Center})
+		row = ui.Row().Key(rowKey).Style(s.Padding(settingsRowPadY, settingsRowPadX), s.MinHeight(settingsRowMinHeight), s.Gap(Space4), s.Align(s.Center))
 	}
 	if decorate != nil {
 		row = decorate(row)
@@ -53,13 +53,13 @@ func settingRowPartsOf(rowKey, controlKey, title string, stacked bool, decorate 
 			settingRowContentOf(controlKey, title, tall, control)
 			return
 		}
-		ui.Column().Key(controlKey + "-header").Style(ui.Style{Gap: Space1}).Children(func() {
-			titleEl := ui.Text(title).Style(ui.Style{FontSize: uiFont(TypeBody), FontWeight: 400, TextColor: ThemePrimaryText(), MaxLines: 1})
+		ui.Column().Key(controlKey + "-header").Style(s.Gap(Space1)).Children(func() {
+			titleEl := ui.Text(title).Style(s.FontSize(uiFont(TypeBody)), s.FontWeight(400), s.TextColor(ThemePrimaryText()), s.MaxLines(1))
 			if h := settingHint(controlKey); h != "" {
 				titleEl.Tooltip(h)
 			}
 		})
-		ui.Row().Key(controlKey + "-control").Style(ui.Style{Align: s.Center}).Children(control)
+		ui.Row().Key(controlKey + "-control").Style(s.Align(s.Center)).Children(control)
 	})
 	return row
 }
@@ -69,14 +69,14 @@ func settingRowContent(key, title string, control func()) {
 }
 
 func settingRowContentOf(key, title string, tall bool, control func()) {
-	leftStyle := ui.Style{MinWidth: s.Px(0), Grow: 1, Gap: Space1}
+	leftStyle := s.Of(s.MinWidth(0), s.Grow(1), s.Gap(Space1))
 	if tall {
-		leftStyle.Justify = s.Center
+		leftStyle = s.Of(leftStyle, s.Justify(s.Center))
 	}
 	ui.Column().Key(key + "-left").Style(leftStyle).Children(func() {
-		titleEl := ui.Text(title).Style(func() ui.Style {
-			return ui.Style{FontSize: uiFont(TypeBody), FontWeight: 400, TextColor: ThemePrimaryText()}
-		})
+		titleEl := ui.Text(title).Style(s.Dynamic(func() s.Attr {
+			return s.Of(s.FontSize(uiFont(TypeBody)), s.FontWeight(400), s.TextColor(ThemePrimaryText()))
+		}))
 		if h := settingHint(key); h != "" {
 			titleEl.Tooltip(h)
 		}
@@ -85,5 +85,5 @@ func settingRowContentOf(key, title string, tall bool, control func()) {
 }
 
 func settingRowRight(key string, control func()) {
-	ui.Row().Key(key).Style(ui.Style{MinWidth: s.Px(0), Wrap: true, Justify: s.End, Align: s.Center, Gap: Space3}).Children(control)
+	ui.Row().Key(key).Style(s.MinWidth(0), s.Wrap(true), s.Justify(s.End), s.Align(s.Center), s.Gap(Space3)).Children(control)
 }

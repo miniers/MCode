@@ -8,6 +8,8 @@ import (
 	"mcode/internal/locale"
 )
 
+const swarmTierLockIconSize float32 = 10
+
 // swarmTierColor 按档位 ID 返回对应的视觉强调色。
 // read 档位为蓝绿色 (teal 48, 176, 199)，edit 档位为系统强调色，deep 档位为紫色 (175, 82, 222)，
 // chore 档位取人设色里的琥珀，与前三档都能区分；
@@ -55,14 +57,14 @@ func renderSwarmTierChip(key string, name string, tierID string, readOnly bool) 
 // 只是颜色由调用方直接提供（例如汇报胶囊已解析出档位颜色，无需再按 ID 查一次）。
 func renderSwarmTierChipColored(key string, name string, col s.Color, readOnly bool) {
 	ui.Row().Key(key).
-		Style(ui.Style{Padding: s.Pad(Space0, Space2), Radius: RadiusMD, Background: col.Alpha(0.15), Align: s.Center, Gap: Space1}).
+		Style(s.Padding(Space0, Space2), s.Radius(RadiusMD), s.Background(col.Alpha(0.15)), s.Align(s.Center), s.Gap(Space1)).
 		Children(func() {
 			if readOnly {
 				ui.Icon(IconLock()).
-					Style(ui.Style{Width: 10, Height: 10, TextColor: col})
+					Style(s.Width(swarmTierLockIconSize), s.Height(swarmTierLockIconSize), s.TextColor(col))
 			}
 			ui.Text(name).
-				Style(ui.Style{FontSize: uiFont(TypeCaption), FontWeight: 600, TextColor: col, MaxLines: 1})
+				Style(s.FontSize(uiFont(TypeCaption)), s.FontWeight(600), s.TextColor(col), s.MaxLines(1))
 		})
 }
 

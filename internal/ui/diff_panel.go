@@ -403,7 +403,7 @@ func renderDiffPanelWithHeader(s *chatState, showHeader bool) {
 	}
 
 	inspectorFollowSurface(s, initTid, "diff-panel-root").
-		Style(ui.Style{Width: style.Fill, Height: style.Fill, Background: ThemeWindowBg(), Borders: style.Pad(0, 0, 0, Hairline), BorderColor: ThemeBorder()}).
+		Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(ThemeWindowBg()), style.BorderColor(ThemeBorder()), style.BorderWidth(0, 0, 0, Hairline)).
 		Children(func() {
 			threadID, turnID, _, _, data, _, _ := syncLegacyDiff()
 			renderDiffHeader(s, dp, threadID, turnID, data, false)
@@ -418,7 +418,7 @@ func renderDiffPanelWithHeader(s *chatState, showHeader bool) {
 
 				if showStatus {
 					ui.ScrollView().Key("diff-scroll").
-						Style(ui.Style{Grow: 1, Width: style.Fill, Padding: style.Pad(Space4, Space4)}).
+						Style(style.Grow(1), style.Width(style.Fill), style.Padding(Space4, Space4)).
 						Children(func() {
 							if threadID == "" {
 								renderDiffEmptyState()
@@ -426,7 +426,7 @@ func renderDiffPanelWithHeader(s *chatState, showHeader bool) {
 							}
 							switch viewState {
 							case "loading":
-								LoadingIndicator("diff-loading-row", locale.T("gitDiffLoading"), IconSM).Style(ui.Style{Margin: style.Pad(style.AutoMargin)})
+								LoadingIndicator("diff-loading-row", locale.T("gitDiffLoading"), IconSM).Style(style.Margin(style.AutoMargin))
 								return
 							case "error":
 								renderDiffStatusState("diff-error-state", IconOctagonAlert(),
@@ -441,10 +441,10 @@ func renderDiffPanelWithHeader(s *chatState, showHeader bool) {
 							}
 							if data.FailureReason != "" {
 								ui.Row().Key("diff-failure-row").
-									Style(ui.Style{Padding: style.Pad(Space3, Space4), Radius: RadiusMD, Background: ThemeHover()}).
+									Style(style.Padding(Space3, Space4), style.Radius(RadiusMD), style.Background(ThemeHover())).
 									Children(func() {
 										ui.Text(data.FailureReason).
-											Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+											Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
 									})
 								return
 							}
@@ -456,14 +456,14 @@ func renderDiffPanelWithHeader(s *chatState, showHeader bool) {
 				ui.List(files, diffRowFilePath, func(f git.FileDiff, _ ui.ListRow) {
 					renderLegacyDiffFile(s, dp, f)
 				}).Key("diff-rows").
-					Style(ui.Style{Grow: 1, MinHeight: style.Px(0), Width: style.Fill, Padding: style.Pad(Space4, Space4)})
+					Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Padding(Space4, Space4))
 
 				if data.Truncated {
 					ui.Row().Key("diff-truncated-banner").
-						Style(ui.Style{Padding: style.Pad(Space3, Space4), Radius: RadiusSM, Background: ThemeWarning().Alpha(0.12), Margin: style.Pad(0, Space4, Space3, Space4)}).
+						Style(style.Padding(Space3, Space4), style.Radius(RadiusSM), style.Background(ThemeWarning().Alpha(0.12)), style.Margin(0, Space4, Space3, Space4)).
 						Children(func() {
 							ui.Text(locale.T("gitDiffTruncated")).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeWarning()})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeWarning()))
 						})
 				}
 			})
@@ -512,19 +512,14 @@ func renderDiffStatusState(key string, icon *ui.SVG, title, subtitle string, onR
 		title = subtitle
 	}
 	EmptyState(EmptyStateProps{Key: key, Icon: icon, Title: title, Action: action}).
-		Style(ui.Style{Align: style.Center, Justify: style.Center, Margin: style.Pad(style.AutoMargin)})
+		Style(style.Align(style.Center), style.Justify(style.Center), style.Margin(style.AutoMargin))
 }
 
 // renderDiffHeader 渲染顶部标题栏：左侧范围（或旧接口的轮次），右侧评论、刷新与更多。
 func renderDiffHeader(s *chatState, dp *diffPanelState, threadID, turnID string, data ThreadDiff, loading bool) {
 	_, modern := s.client.(reviewClient)
 	ui.Row().Key("diff-panel-header").
-		Style(ui.Style{Width: style.Fill, Height: style.Px(
-			diffHeaderHeight), NoShrink: true, Padding: style.Pad(
-
-			0, Space2, 0, Space3), Borders: style.Pad(
-
-			0, 0, Hairline, 0), BorderColor: ThemeBorder(), Align: style.Center, Gap: Space1}).
+		Style(style.Width(style.Fill), style.Height(diffHeaderHeight), style.NoShrink(true), style.Padding(0, Space2, 0, Space3), style.BorderColor(ThemeBorder()), style.Align(style.Center), style.Gap(Space1), style.BorderWidth(0, 0, Hairline, 0)).
 		Children(func() {
 			if modern {
 				renderReviewScope(s, dp)
@@ -559,28 +554,28 @@ func renderDiffHeaderActions(s *chatState, dp *diffPanelState, threadID, turnID 
 		Label(locale.T("gitRefresh")).
 		Tooltip(locale.T("gitRefreshChanges")).
 		Disabled(isLoading).
-		Style(func() ui.Style {
+		Style(style.Dynamic(func() style.Attr {
 			off := isLoading()
-			st := ui.Style{
-				Width:   style.Px(ControlSM),
-				Height:  style.Px(ControlSM),
-				Radius:  RadiusSM,
-				Justify: style.Center,
-				Align:   style.Center,
-			}
+			st := style.Of(
+				style.Width(ControlSM),
+				style.Height(ControlSM),
+				style.Radius(RadiusSM),
+				style.Justify(style.Center),
+				style.Align(style.Center),
+			)
 			still := reduceMotion()
 			if !still {
-				st = st.With(motionStyle(buttonMotionStyle))
-				st.Pose = style.Pose{Scale: 1}
+				st = style.Of(st, motionStyle(buttonMotionStyle))
+				st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
 			}
 			if !off {
-				st.Hover = &ui.Style{Background: ThemeHover()}
+				st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 				if !still {
-					st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+					st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
 				}
 			}
 			return st
-		})
+		}))
 	refresh.OnClick(func() {
 		diffPanelMu.Lock()
 		tid, curTurn := dp.threadID, dp.turnID
@@ -596,7 +591,7 @@ func renderDiffHeaderActions(s *chatState, dp *diffPanelState, threadID, turnID 
 				renderGitSyncSpin()
 				return
 			}
-			ui.Icon(IconRefreshCw()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSecondaryText()})
+			ui.Icon(IconRefreshCw()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSecondaryText()))
 		})
 	})
 	if modern {
@@ -624,11 +619,10 @@ func renderDiffWorktreeNotice(worktreePath, turnID string) {
 		text = locale.T("gitDiffWorktreeTurnNotice", "name", filepath.Base(worktreePath))
 	}
 	ui.Row().Key("diff-worktree-notice").
-		Style(ui.Style{Width: style.Fill, Padding: style.Pad(
-			0, Space4, Space3, Space4)}).
+		Style(style.Width(style.Fill), style.Padding(0, Space4, Space3, Space4)).
 		Children(func() {
 			ui.Text(text).
-				Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1}).
+				Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1)).
 				Tooltip(worktreePath)
 		})
 }
@@ -684,7 +678,6 @@ func renderDiffTurnSelector(s *chatState, dp *diffPanelState, data ThreadDiff, c
 			turnMenuSig.Set(open)
 		}
 	}
-	syncTurnMenu()
 	if s != nil {
 		ui.Watch(paneSig.Get, func(_, _ uint64) { syncTurnMenu() })
 	}
@@ -701,15 +694,15 @@ func renderDiffTurnSelector(s *chatState, dp *diffPanelState, data ThreadDiff, c
 	trigger := ui.ButtonBase().Key("diff-turn-trigger").
 		Label(curTitleSig.Get).
 		Tooltip(locale.T("gitDiffSelectTurn")).
-		Style(func() ui.Style {
-			st := ui.Style{Padding: style.Pad(Space0, Space3), Radius: RadiusSM, Background: ThemeHover()}
+		Style(style.Dynamic(func() style.Attr {
+			st := style.Of(style.Padding(Space0, Space3), style.Radius(RadiusSM), style.Background(ThemeHover()))
 			if !reduceMotion() {
-				st = st.With(motionStyle(buttonMotionStyle))
-				st.Pose = style.Pose{Scale: 1}
-				st.Pressed = &ui.Style{Pose: style.Pose{Scale: buttonPressScale}}
+				st = style.Of(st, motionStyle(buttonMotionStyle))
+				st = style.Of(st, style.Pose(style.Transform{Scale: 1}))
+				st = style.Of(st, style.Pressed(style.Scale(buttonPressScale)))
 			}
 			return st
-		}).
+		})).
 		OnClick(func() {
 			next := !turnMenuSig.Peek()
 			turnMenuSig.Set(next)
@@ -717,12 +710,12 @@ func renderDiffTurnSelector(s *chatState, dp *diffPanelState, data ThreadDiff, c
 		})
 	trigger.Children(func() {
 		ui.Row().Key("diff-turn-trigger-content").
-			Style(ui.Style{Gap: Space1, Align: style.Center}).
+			Style(style.Gap(Space1), style.Align(style.Center)).
 			Children(func() {
 				ui.Text(curTitleSig.Get).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
 				ui.Icon(IconChevronDown()).
-					Style(ui.Style{Width: style.Px(diffTurnChevronSize), Height: style.Px(diffTurnChevronSize), TextColor: ThemeSecondaryText()})
+					Style(style.Width(diffTurnChevronSize), style.Height(diffTurnChevronSize), style.TextColor(ThemeSecondaryText()))
 			})
 	})
 
@@ -735,26 +728,26 @@ func renderDiffTurnSelector(s *chatState, dp *diffPanelState, data ThreadDiff, c
 		if !native {
 			card = popoverCard(card)
 		}
-		card.Style(ui.Style{
-			Gap:      Space0,
-			Padding:  style.Pad(Space1),
-			MinWidth: style.Px(diffTurnMenuMinWidth),
-		}).Children(func() {
+		card.Style(
+			style.Gap(Space0),
+			style.Padding(Space1),
+			style.MinWidth(diffTurnMenuMinWidth),
+		).Children(func() {
 			allLabel := locale.T("gitDiffWholeChat")
 			if modern {
 				allLabel = locale.T("gitScopeTurn")
 			}
 			allBtn := ui.ButtonBase().Key("diff-turn-opt-all").
 				Label(allLabel).
-				Style(func() ui.Style {
-					st := ui.Style{Padding: style.Pad(Space1, Space3), Radius: RadiusXS, Width: style.Fill}
+				Style(style.Dynamic(func() style.Attr {
+					st := style.Of(style.Padding(Space1, Space3), style.Radius(RadiusXS), style.Width(style.Fill))
 					if curTurnSig.Get() == "" {
-						st.Background = ThemeSelected()
+						st = style.Of(st, style.Background(ThemeSelected()))
 					} else {
-						st.Hover = &ui.Style{Background: ThemeHover()}
+						st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 					}
 					return st
-				}).
+				})).
 				OnClick(func() {
 					inspectorFollowPause(s, "")
 					closeAppFlyoutPopover(c, "diff-turn-popover")
@@ -764,7 +757,7 @@ func renderDiffTurnSelector(s *chatState, dp *diffPanelState, data ThreadDiff, c
 				})
 			allBtn.Children(func() {
 				ui.Text(allLabel).
-					Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
+					Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
 			})
 
 			ui.For(turnsSig, func(t turnListItem) string { return t.turnID }, func(t turnListItem) {
@@ -772,15 +765,15 @@ func renderDiffTurnSelector(s *chatState, dp *diffPanelState, data ThreadDiff, c
 				turnTitle := locale.T("gitDiffTurnN", "n", turnItem.index+1)
 				optBtn := ui.ButtonBase().Key("diff-turn-opt-" + turnItem.turnID).
 					Label(turnTitle).
-					Style(func() ui.Style {
-						st := ui.Style{Padding: style.Pad(Space1, Space3), Radius: RadiusXS, Width: style.Fill}
+					Style(style.Dynamic(func() style.Attr {
+						st := style.Of(style.Padding(Space1, Space3), style.Radius(RadiusXS), style.Width(style.Fill))
 						if curTurnSig.Get() == turnItem.turnID {
-							st.Background = ThemeSelected()
+							st = style.Of(st, style.Background(ThemeSelected()))
 						} else {
-							st.Hover = &ui.Style{Background: ThemeHover()}
+							st = style.Of(st, style.Hover(style.Background(ThemeHover())))
 						}
 						return st
-					}).
+					})).
 					OnClick(func() {
 						inspectorFollowPause(s, "")
 						closeAppFlyoutPopover(c, "diff-turn-popover")
@@ -790,7 +783,7 @@ func renderDiffTurnSelector(s *chatState, dp *diffPanelState, data ThreadDiff, c
 					})
 				optBtn.Children(func() {
 					ui.Text(turnTitle).
-						Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText()})
+						Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemePrimaryText()))
 				})
 			})
 		})

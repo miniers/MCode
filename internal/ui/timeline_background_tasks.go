@@ -23,6 +23,11 @@ const (
 	backgroundTaskLogLineHeight = 1.4
 	// backgroundWaitShimmerLabel 是时间线等待条扫光的无障碍名，供测试与调试定位这条装饰层。
 	backgroundWaitShimmerLabel = "等待后台任务扫光"
+
+	bgTaskWaitClockSize float32 = 11
+	bgTaskIconBoxSize   float32 = 18
+	bgTaskTermIconSize  float32 = 10
+	bgTaskChevronSize   float32 = 9
 )
 
 // backgroundTasksTooltipSuffix 返回后台任务胶囊 Tooltip 里的口径说明，讲清楚它统计哪些内容。
@@ -250,18 +255,18 @@ func renderBackgroundWaitBar(s *chatState, key string) ui.Element {
 	// 总数已经写在前面，状态文案不再带「+N」，避免重复计数。
 	text := locale.T("tlBgTasksWaitBar", "count", data.total(),
 		"status", backgroundTasksStatusText(name, elapsed, hasStart, 0))
-	return ui.Column().Key(key).Style(ui.Style{Width: style.Fill, Gap: Space0}).Children(func() {
-		btn := ui.ButtonBase().Key(key + "-button").
-			Style(ui.Style{
-				Width:     style.Fill,
-				MinHeight: style.Px(ControlSM),
-				Padding:   style.Pad(Space0, 0),
-				Radius:    RadiusMD,
-				Align:     style.Center,
-				Justify:   style.Start,
-				Cursor:    style.CursorPointer,
-				Hover:     &ui.Style{Background: ThemeHover().Alpha(0.5)},
-			}).
+	return ui.Column().Key(key).Style(style.Width(style.Fill), style.Gap(Space0)).Children(func() {
+		btn := ui.ButtonBase().Key(key+"-button").
+			Style(
+				style.Width(style.Fill),
+				style.MinHeight(ControlSM),
+				style.Padding(Space0, 0),
+				style.Radius(RadiusMD),
+				style.Align(style.Center),
+				style.Justify(style.Start),
+				style.Cursor(style.CursorPointer),
+				style.Hover(style.Background(ThemeHover().Alpha(0.5))),
+			).
 			Label(locale.T("tlBgTasksWaitLabel")).
 			Tooltip(locale.T("tlBgTasksViewTooltip"))
 		focusRing(btn)
@@ -283,11 +288,11 @@ func renderBackgroundWaitBar(s *chatState, key string) ui.Element {
 		})
 		btn.Children(func() {
 			renderShimmerTitle(key+"/shimmer", locale.T("tlBgWaitShimmer"), true, func() ui.Element {
-				return ui.Row().Key(key + "/line").Style(ui.Style{Gap: Space2, Align: style.Center}).Children(func() {
+				return ui.Row().Key(key+"/line").Style(style.Gap(Space2), style.Align(style.Center)).Children(func() {
 					// 时钟图标与后台工具胶囊保持同一套语义：还在等它跑完。
-					ui.Icon(IconClock()).Style(ui.Style{Width: 11, Height: 11, TextColor: ThemeAccent()})
+					ui.Icon(IconClock()).Style(style.Width(bgTaskWaitClockSize), style.Height(bgTaskWaitClockSize), style.TextColor(ThemeAccent()))
 					ui.Text(text).
-						Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+						Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 				})
 			})
 		})
@@ -308,26 +313,26 @@ func renderBackgroundTasksPanel(s *chatState, key string, data backgroundTasksIt
 		key = "background-tasks-panel"
 	}
 	return popoverCard(ui.Column().Key(key).
-		Style(ui.Style{Width: 360, Overflow: style.Clip}).Label(title),
+		Style(style.Width(360), style.Overflow(style.Clip)).Label(title),
 	).
 		Children(func() {
-			ui.Row().Key(key + "-header").
-				Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space3, Space4), Gap: Space3, Align: style.Center, Justify: style.Start}).
+			ui.Row().Key(key+"-header").
+				Style(style.Width(style.Fill), style.Padding(Space3, Space4), style.Gap(Space3), style.Align(style.Center), style.Justify(style.Start)).
 				Children(func() {
 					// 浮层存在就说明至少有一项在跑，状态点与标题扫光常驻；减少动效时只显示静态标题。
-					ui.Box().Key(key + "/dot").Style(ui.Style{Width: 6, Height: 6, Radius: RadiusXS, Background: ThemeAccent()})
+					ui.Box().Key(key+"/dot").Style(style.Width(Space2), style.Height(Space2), style.Radius(RadiusXS), style.Background(ThemeAccent()))
 					renderShimmerTitle(key+"/shimmer", locale.T("tlBgTasksShimmer"), true, func() ui.Element {
-						return ui.Text(locale.T("tlBgTasks")).Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText()})
+						return ui.Text(locale.T("tlBgTasks")).Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 					})
-					ui.Row().Key(key + "/count").
-						Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusMD, Background: ThemeHover().Alpha(0.6)}).
+					ui.Row().Key(key+"/count").
+						Style(style.Padding(Space0, Space2), style.Radius(RadiusMD), style.Background(ThemeHover().Alpha(0.6))).
 						Children(func() {
 							ui.Text(locale.T("tlBgTasksRunningCount", "count", data.total())).
-								Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+								Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 						})
 				})
-			ui.Box().Key(key + "/divider").Style(ui.Style{Width: style.Fill, Height: style.Px(Hairline), Background: ThemeBorder().Alpha(0.6)})
-			ui.Column().Key(key + "/body").Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space1, Space2, Space2, Space2)}).Children(func() {
+			ui.Box().Key(key+"/divider").Style(style.Width(style.Fill), style.Height(Hairline), style.Background(ThemeBorder().Alpha(0.6)))
+			ui.Column().Key(key+"/body").Style(style.Width(style.Fill), style.Padding(Space1, Space2, Space2, Space2)).Children(func() {
 				shown := 0
 				for _, m := range data.tasks {
 					if shown >= backgroundTasksMaxRows {
@@ -351,9 +356,9 @@ func renderBackgroundTasksPanel(s *chatState, key string, data backgroundTasksIt
 					shown++
 				}
 				if rest := data.total() - shown; rest > 0 {
-					ui.Row().Key(key + "/more").Style(ui.Style{Padding: style.Pad(Space1, Space3)}).Children(func() {
+					ui.Row().Key(key + "/more").Style(style.Padding(Space1, Space3)).Children(func() {
 						ui.Text(locale.T("tlMoreCount", "count", rest)).
-							Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText()})
+							Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 					})
 				}
 			})
@@ -504,35 +509,35 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 		initTarget = 0
 	}
 	fadeAnim := ui.NewAnimated(initTarget, ui.Animation{Duration: animateDuration(DurFast), Ease: ui.EaseOut})
-	row := ui.Column().Key(rowKey).Style(func() ui.Style {
+	row := ui.Column().Key(rowKey).Style(style.Dynamic(func() style.Attr {
 		fade := fadeAnim.Get()
-		st := ui.Style{
-			Width:    style.Fill,
-			Overflow: style.Clip,
-			Opacity:  style.Frac(fade),
-		}
+		st := style.Of(
+			style.Width(style.Fill),
+			style.Overflow(style.Clip),
+			style.Opacity(fade),
+		)
 		if stopped {
 			// 停止时展开已收起，行高就是 ControlMD；淡出同时把行高收到 0，避免动画结束后删行时列表跳一下。
 			// 插值结果先存到变量再交给 Height，与 motionUnfoldBody 的收起写法一致，避免令牌算术被计入设计字面量。
 			fadeHeight := fade * ControlMD
-			st.Height = style.Px(fadeHeight)
+			st = style.Of(st, style.Height(fadeHeight))
 		}
 		return st
-	})
+	}))
 	row.Children(func() {
-		ui.Row().Key(rowKey + "/header").Style(ui.Style{Width: style.Fill, Height: style.Px(ControlMD), Align: style.Center}).Children(func() {
-			btn := ui.ButtonBase().Key(rowKey + "/button").Style(ui.Style{
-				Grow:     1,
-				MinWidth: style.Px(0),
-				Height:   style.Px(ControlMD),
-				Padding:  style.Pad(0, Space3),
-				Radius:   RadiusMD,
-				Gap:      Space3,
-				Align:    style.Center,
-				Justify:  style.Start,
-				Cursor:   style.CursorPointer,
-				Hover:    &ui.Style{Background: ThemeHover().Alpha(0.5)},
-			}).Label(backgroundTaskDisplayTitle(m))
+		ui.Row().Key(rowKey+"/header").Style(style.Width(style.Fill), style.Height(ControlMD), style.Align(style.Center)).Children(func() {
+			btn := ui.ButtonBase().Key(rowKey+"/button").Style(
+				style.Grow(1),
+				style.MinWidth(0),
+				style.Height(ControlMD),
+				style.Padding(0, Space3),
+				style.Radius(RadiusMD),
+				style.Gap(Space3),
+				style.Align(style.Center),
+				style.Justify(style.Start),
+				style.Cursor(style.CursorPointer),
+				style.Hover(style.Background(ThemeHover().Alpha(0.5))),
+			).Label(backgroundTaskDisplayTitle(m))
 			focusRing(btn)
 			btn.OnClick(func() {
 				s.mu.Lock()
@@ -556,19 +561,19 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 			}
 			arrowAnim := ui.NewAnimated(angle, ui.Animation{Duration: animateDuration(DurFast), Ease: ui.EaseOut})
 			btn.Children(func() {
-				ui.Row().Key(rowKey + "/icon").Style(ui.Style{Width: 18, Height: 18, Radius: RadiusXS, Background: ThemeHover().Alpha(0.6), Justify: style.Center, Align: style.Center}).
+				ui.Row().Key(rowKey+"/icon").Style(style.Width(bgTaskIconBoxSize), style.Height(bgTaskIconBoxSize), style.Radius(RadiusXS), style.Background(ThemeHover().Alpha(0.6)), style.Justify(style.Center), style.Align(style.Center)).
 					Children(func() {
-						ui.Icon(IconTerminal()).Style(ui.Style{Width: 10, Height: 10, TextColor: ThemeSecondaryText()})
+						ui.Icon(IconTerminal()).Style(style.Width(bgTaskTermIconSize), style.Height(bgTaskTermIconSize), style.TextColor(ThemeSecondaryText()))
 					})
-				ui.Row().Key(rowKey + "/title").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Overflow: style.Clip, Align: style.Center}).Children(func() {
-					ui.Text(backgroundTaskDisplayTitle(m)).Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
+				ui.Row().Key(rowKey+"/title").Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.Clip), style.Align(style.Center)).Children(func() {
+					ui.Text(backgroundTaskDisplayTitle(m)).Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 				})
 				if duration, ok := toolBackgroundRunDuration(m); ok {
-					ui.Text(duration).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+					ui.Text(duration).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 				}
-				ui.Icon(IconChevronRight()).Style(func() ui.Style {
-					return ui.Style{Width: 9, Height: 9, TextColor: ThemeSecondaryText(), Pose: style.Pose{Rotate: arrowAnim.Get()}}
-				})
+				ui.Icon(IconChevronRight()).Style(style.Dynamic(func() style.Attr {
+					return style.Of(style.Width(bgTaskChevronSize), style.Height(bgTaskChevronSize), style.TextColor(ThemeSecondaryText()), style.Rotate(arrowAnim.Get()))
+				}))
 			})
 			if canStop {
 				_ = stopping
@@ -595,19 +600,20 @@ func renderBackgroundTaskRow(s *chatState, key, threadID string, m Message, canS
 			}
 		})
 		motionUnfoldBody(rowKey+"/details", expanded, func() {
-			ui.Column().Key(rowKey + "/content").Style(ui.Style{Width: style.Fill, Padding: style.Pad(0, Space3, Space2, Space3), Gap: Space2}).Children(func() {
+			ui.Column().Key(rowKey+"/content").Style(style.Width(style.Fill), style.Padding(0, Space3, Space2, Space3), style.Gap(Space2)).Children(func() {
 				if command, ok := toolFieldString(toolCallFields(m), "command"); ok && command != "" {
-					ui.Text(command).Style(ui.Style{Font: terminalFontFamily(), FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 3}).Selectable()
+					ui.Text(command).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(3)).Selectable()
 				}
 				renderCommandGauge(rowKey+"/gauge", commandActivitySnapshot(s, m.ID), false)
 				if scrollOwner && log != "" {
+					scroll := v.backgroundTaskScrollState()
 					if v.backgroundTaskScrolledLog != log {
-						v.backgroundTaskScroll.ScrollTo(0, math.MaxFloat32)
+						scroll.ScrollTo(0, math.MaxFloat32)
 						v.backgroundTaskScrolledLog = log
 					}
-					ui.ScrollView().Key(rowKey + "/log").Style(ui.Style{Width: style.Fill, MaxHeight: style.Px(backgroundTaskLogMaxLines * scaledFont(TypeCaption) * backgroundTaskLogLineHeight)}).Label(locale.T("tlBgTasksLogLabel", "id", m.ID)).
-						TrackScroll(&v.backgroundTaskScroll).Children(func() {
-						ui.Text(log).Style(ui.Style{Font: terminalFontFamily(), FontSize: scaledFont(TypeCaption), LineHeight: backgroundTaskLogLineHeight, TextColor: ThemeSecondaryText()}).Selectable()
+					ui.ScrollView().Key(rowKey+"/log").Style(style.Width(style.Fill), style.MaxHeight(backgroundTaskLogMaxLines*scaledFont(TypeCaption)*backgroundTaskLogLineHeight)).Label(locale.T("tlBgTasksLogLabel", "id", m.ID)).
+						TrackScroll(scroll).Children(func() {
+						ui.Text(log).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.LineHeight(backgroundTaskLogLineHeight), style.TextColor(ThemeSecondaryText())).Selectable()
 					})
 				}
 			})
@@ -629,17 +635,17 @@ func renderBackgroundBeeRow(s *chatState, key string, index int, leadID string, 
 
 	beeKey := fmt.Sprintf("%s/bee-%d", key, index)
 	btn := ui.ButtonBase().Key(beeKey).
-		Style(ui.Style{
-			Width:   style.Fill,
-			Height:  style.Px(ControlMD),
-			Padding: style.Pad(0, Space3),
-			Radius:  RadiusMD,
-			Gap:     Space3,
-			Align:   style.Center,
-			Justify: style.Start,
-			Cursor:  style.CursorPointer,
-			Hover:   &ui.Style{Background: ThemeHover().Alpha(0.5)},
-		}).
+		Style(
+			style.Width(style.Fill),
+			style.Height(ControlMD),
+			style.Padding(0, Space3),
+			style.Radius(RadiusMD),
+			style.Gap(Space3),
+			style.Align(style.Center),
+			style.Justify(style.Start),
+			style.Cursor(style.CursorPointer),
+			style.Hover(style.Background(ThemeHover().Alpha(0.5))),
+		).
 		Label(backgroundTasksBeeLabel(name)).
 		Tooltip(name + " · " + status)
 	focusRing(btn)
@@ -654,17 +660,17 @@ func renderBackgroundBeeRow(s *chatState, key string, index int, leadID string, 
 	})
 	btn.Children(func() {
 		renderSwarmPersonaIcon(beeKey+"-avatar", name, 18)
-		ui.Text(name).Style(ui.Style{FontSize: scaledFont(TypeFootnote), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1})
-		ui.Row().Key(beeKey + "/status").Style(ui.Style{Grow: 1, MinWidth: style.Px(0), Overflow: style.Clip, Align: style.Center, Justify: style.Start}).Children(func() {
-			ui.Text(status).Style(ui.Style{FontSize: scaledFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+		ui.Text(name).Style(style.FontSize(scaledFont(TypeFootnote)), style.FontWeight(600), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
+		ui.Row().Key(beeKey+"/status").Style(style.Grow(1), style.MinWidth(0), style.Overflow(style.Clip), style.Align(style.Center), style.Justify(style.Start)).Children(func() {
+			ui.Text(status).Style(style.FontSize(scaledFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 		})
 		if duration := formatSwarmShortDuration(h.StartedAt, nil); duration != "" {
 			// 按秒请求下一帧，让子智能体时长与后台任务一样每秒刷新：
 			// 减少动效时没有扫光也不会停住（做法同 timeline_rows.go 中 toolBackgroundRunDuration 的 afterNextSecond(c)）。
 			afterNextSecond()
-			ui.Text(duration).Style(ui.Style{FontSize: scaledFont(TypeCaption), TextColor: ThemeSecondaryText(), MaxLines: 1})
+			ui.Text(duration).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 		}
-		ui.Icon(IconChevronRight()).Style(ui.Style{Width: 9, Height: 9, TextColor: ThemeSecondaryText()})
+		ui.Icon(IconChevronRight()).Style(style.Width(bgTaskChevronSize), style.Height(bgTaskChevronSize), style.TextColor(ThemeSecondaryText()))
 	})
 }
 
@@ -679,13 +685,13 @@ func renderShimmerTitle(key, bandLabel string, running bool, fn func() ui.Elemen
 	if !running || reduceMotion() {
 		return fn()
 	}
-	row := ui.Row().Key(key).Style(ui.Style{Overflow: style.Clip})
+	row := ui.Row().Key(key).Style(style.Overflow(style.Clip))
 	row.Children(func() {
 		fn()
 		tint := ThemeAccent().Alpha(0.22)
-		ui.Box().Key(key + "/shimmer-band").
+		ui.Box().Key(key+"/shimmer-band").
 			Label(bandLabel).
-			Style(ui.Style{Position: style.Absolute, Top: style.Px(0), Left: style.Px(0), Right: style.Px(0), Height: style.Px(toolChipHeight)}).
+			Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(toolChipHeight)).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				k := float32(p.Now().UnixNano()%int64(motionSweep)) / float32(motionSweep)
 				x := k*(r.W+2*toolVerbShimmerWidth) - toolVerbShimmerWidth

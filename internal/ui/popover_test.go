@@ -13,8 +13,8 @@ import (
 func TestPopoverRisesFromFourDips(t *testing.T) {
 	open := ui.NewSignal(false)
 	tt := ui.NewTester(func() {
-		ui.Box().Key("pop-shell").Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-			anchor := ui.Box().Key("pop-anchor").Style(ui.Style{Position: s.Absolute, Left: s.Px(20), Top: s.Px(20), Width: s.Px(80), Height: s.Px(24)})
+		ui.Box().Key("pop-shell").Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			anchor := ui.Box().Key("pop-anchor").Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Width(80), s.Height(24))
 			appPopover(anchor, open, nil, func() {
 				popoverCard(ui.Column().Children(func() {
 					ui.Text("浮层内容")
@@ -81,11 +81,11 @@ func TestAnchoredPopoverPlacementAndWidth(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			open := ui.NewSignal(true)
 			tt := ui.NewTester(func() {
-				ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-					anchor := ui.Box().Label("锚点").Style(ui.Style{Position: s.Absolute, Left: s.Px(200), Top: s.Px(150), Width: s.Px(80), Height: s.Px(24)})
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					anchor := ui.Box().Label("锚点").Style(s.Position(s.Absolute), s.Left(200), s.Top(150), s.Width(80), s.Height(24))
 					anchoredPopover(anchor, anchoredPopoverProps{Open: open, Align: tc.align, MinWidth: tc.minWidth, MaxWidth: tc.maxWidth, MaxHeight: 90}, func(panel ui.Element) {
 						panel.Label("浮层面板")
-						ui.Box().Style(ui.Style{Width: s.Px(tc.width), Height: s.Px(60)})
+						ui.Box().Style(s.Width(tc.width), s.Height(60))
 					})
 				})
 			}, 600, 400)
@@ -125,8 +125,8 @@ func TestAnchoredPopoverDismiss(t *testing.T) {
 		t.Run(map[bool]string{false: "外部点击", true: "Escape"}[escape], func(t *testing.T) {
 			open, dismissed, rendered := ui.NewSignal(true), 0, 0
 			tt := ui.NewTester(func() {
-				ui.Box().Style(ui.Style{Width: s.Fill, Height: s.Fill}).Children(func() {
-					anchor := ui.Box().Style(ui.Style{Position: s.Absolute, Left: s.Px(20), Top: s.Px(20), Width: s.Px(80), Height: s.Px(24)})
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					anchor := ui.Box().Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Width(80), s.Height(24))
 					appPopover(anchor, open, func() { dismissed++ }, func() { rendered++; ui.Text("浮层内容") })
 				})
 			}, 400, 300)

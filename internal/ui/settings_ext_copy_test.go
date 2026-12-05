@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mcode/internal/agentconf"
 	"mcode/internal/mcp"
@@ -33,7 +34,7 @@ func TestMCPToolRowsNoRepeatedLabels(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 900}).Children(func() {
+		ui.Column().Style(s.Width(900)).Children(func() {
 			renderMCPServerRow(st, uiSt, srv, 0, nil, nil, nil, nil, true)
 			renderMCPServerToolsSection(st, uiSt, srv, 0)
 		})
@@ -86,7 +87,7 @@ func TestMCPProbedNoToolsShowsEmpty(t *testing.T) {
 	uiSt.expandedServers[key] = true
 
 	tt := ui.NewTester(func() {
-		ui.Column().Style(ui.Style{Width: 900}).Children(func() {
+		ui.Column().Style(s.Width(900)).Children(func() {
 			renderMCPServerRow(st, uiSt, srv, 0, nil, nil, nil, nil, true)
 			renderMCPServerToolsSection(st, uiSt, srv, 0)
 		})

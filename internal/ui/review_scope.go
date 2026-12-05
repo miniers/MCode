@@ -194,7 +194,6 @@ func renderReviewScope(s *chatState, dp *diffPanelState) {
 		}
 	}
 
-	syncScope()
 	if s != nil {
 		ui.Watch(func() uint64 { return gitPaneAreaSignal(s, "pane").Get() }, func(_, _ uint64) { syncScope() })
 	}

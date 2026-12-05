@@ -655,10 +655,10 @@ func renderPageCustomEndpoints(st *SettingsState) {
 			// 客户端全局错误显示在区块内
 			if errText != "" {
 				ui.Row().Key("custom-endpoints-err-row").
-					Style(ui.Style{Padding: style.Pad(Space4, Space5)}).
+					Style(style.Padding(Space4, Space5)).
 					Children(func() {
 						ui.Text(errText).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeDanger()})
+							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeDanger()))
 					})
 				renderSettingsDivider("div-custom-endpoints-err")
 			}
@@ -666,14 +666,14 @@ func renderPageCustomEndpoints(st *SettingsState) {
 			// 空列表提示
 			if len(eps) == 0 {
 				ui.Row().Key("custom-endpoints-empty-row").
-					Style(ui.Style{Padding: style.Pad(Space4, Space5)}).
+					Style(style.Padding(Space4, Space5)).
 					Children(func() {
 						text := locale.T("setExtCustomEndpointsEmpty")
 						if loading || !loaded {
 							text = locale.T("setExtLoadingEndpoints")
 						}
 						ui.Text(text).
-							Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+							Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
 					})
 			} else {
 				// 端点列表
@@ -687,16 +687,16 @@ func renderPageCustomEndpoints(st *SettingsState) {
 						func(enabled bool) { toggleCustomEndpointEnabled(st, epVal, enabled) },
 						func() {
 							// 编辑按钮
-							editBtn := ui.ButtonBase().Key("btn-edit-ep-" + epVal.ID).
+							editBtn := ui.ButtonBase().Key("btn-edit-ep-"+epVal.ID).
 								Label(locale.T("setExtEditItem", "name", epVal.Name)).
 								Disabled(busy).
-								Style(ui.Style{
-									Radius:     RadiusSM,
-									Padding:    style.Pad(Space1, Space4),
-									Background: ThemeHover(),
-									Hover:      &ui.Style{Background: ThemeOverlay(0.15)},
-									Cursor:     style.CursorPointer,
-								})
+								Style(
+									style.Radius(RadiusSM),
+									style.Padding(Space1, Space4),
+									style.Background(ThemeHover()),
+									style.Hover(style.Background(ThemeOverlay(0.15))),
+									style.Cursor(style.CursorPointer),
+								)
 							focusRing(editBtn)
 							editBtn.OnClick(func() {
 								epCopy := epVal
@@ -707,7 +707,7 @@ func renderPageCustomEndpoints(st *SettingsState) {
 							})
 							editBtn.Children(func() {
 								ui.Text(locale.T("commonEdit")).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeAccent()})
+									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeAccent()))
 							})
 
 							// 删除按钮（需二次确认）
@@ -738,17 +738,17 @@ func renderPageCustomEndpoints(st *SettingsState) {
 								baseBg = ThemeDanger().Alpha(0.12)
 								hoverBg = ThemeDanger().Alpha(0.2)
 							}
-							delBtn := ui.ButtonBase().Key("btn-del-ep-" + epVal.ID).
+							delBtn := ui.ButtonBase().Key("btn-del-ep-"+epVal.ID).
 								Label(delA11y).
 								Disabled(busy).
-								Style(ui.Style{
-									Radius:     RadiusSM,
-									Padding:    style.Pad(Space1, Space4),
-									Background: baseBg,
-									Hover:      &ui.Style{Background: hoverBg},
-									Pressed:    &ui.Style{Pose: style.Pose{Scale: buttonPressScale}},
-									Cursor:     style.CursorPointer,
-								}.With(motionPressScale(false)))
+								Style(
+									style.Radius(RadiusSM),
+									style.Padding(Space1, Space4),
+									style.Background(baseBg),
+									style.Hover(style.Background(hoverBg)),
+									style.Pressed(style.Scale(buttonPressScale)),
+									style.Cursor(style.CursorPointer), motionPressScale(false),
+								)
 							focusRing(delBtn)
 							delBtn.OnClick(func() {
 								if isConfirm {
@@ -766,7 +766,7 @@ func renderPageCustomEndpoints(st *SettingsState) {
 									delColor = ThemeDanger()
 								}
 								ui.Text(delLabel).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: delColor})
+									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(delColor))
 							})
 						})
 				}
@@ -776,18 +776,18 @@ func renderPageCustomEndpoints(st *SettingsState) {
 			if !editing {
 				renderSettingsDivider("div-custom-ep-add")
 				ui.Row().Key("row-custom-ep-add").
-					Style(ui.Style{Padding: style.Pad(Space4, Space5)}).
+					Style(style.Padding(Space4, Space5)).
 					Children(func() {
 						addBtn := ui.ButtonBase().Key("btn-add-custom-ep").
 							Label(locale.T("setExtAddEndpoint")).
 							Disabled(busy).
-							Style(ui.Style{
-								Radius:     RadiusSM,
-								Padding:    style.Pad(Space2, Space4),
-								Background: ThemeHover(),
-								Hover:      &ui.Style{Background: ThemeOverlay(0.15)},
-								Cursor:     style.CursorPointer,
-							})
+							Style(
+								style.Radius(RadiusSM),
+								style.Padding(Space2, Space4),
+								style.Background(ThemeHover()),
+								style.Hover(style.Background(ThemeOverlay(0.15))),
+								style.Cursor(style.CursorPointer),
+							)
 						focusRing(addBtn)
 						addBtn.OnClick(func() {
 							st.mu.Lock()
@@ -797,7 +797,7 @@ func renderPageCustomEndpoints(st *SettingsState) {
 						})
 						addBtn.Children(func() {
 							ui.Text(locale.T("setExtAddEndpoint")).
-								Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeAccent()})
+								Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeAccent()))
 						})
 					})
 			} else {
@@ -809,10 +809,10 @@ func renderPageCustomEndpoints(st *SettingsState) {
 					formTitle = locale.T("setExtEditCustomEndpoint")
 				}
 				ui.Row().Key("row-ep-form-title").
-					Style(ui.Style{Padding: style.Pad(Space4, Space5, Space1, Space5)}).
+					Style(style.Padding(Space4, Space5, Space1, Space5)).
 					Children(func() {
 						ui.Text(formTitle).
-							Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 600, TextColor: ThemePrimaryText()})
+							Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(600), style.TextColor(ThemePrimaryText()))
 					})
 
 				// 1. 名称
@@ -849,27 +849,27 @@ func renderPageCustomEndpoints(st *SettingsState) {
 				if testErr != "" {
 					renderSettingsDivider("div-ep-form-test-err")
 					ui.Row().Key("row-ep-form-test-err").
-						Style(ui.Style{Padding: style.Pad(Space3, Space5)}).
+						Style(style.Padding(Space3, Space5)).
 						Children(func() {
 							ui.Text(testErr).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 						})
 				} else if testResult != nil {
 					renderSettingsDivider("div-ep-form-test-res")
 					ui.Row().Key("row-ep-form-test-res").
-						Style(ui.Style{Padding: style.Pad(Space3, Space5)}).
+						Style(style.Padding(Space3, Space5)).
 						Children(func() {
 							if testResult.OK {
 								msg := locale.T("setExtConnectSuccessModels", "ms", testResult.Latency.Milliseconds(), "count", len(testResult.Models))
 								ui.Text(msg).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSuccess()})
+									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSuccess()))
 							} else {
 								msg := testResult.Message
 								if msg == "" {
 									msg = locale.T("setExtConnectFailed")
 								}
 								ui.Text(msg).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 							}
 						})
 				}
@@ -878,10 +878,10 @@ func renderPageCustomEndpoints(st *SettingsState) {
 				if editErr != "" {
 					renderSettingsDivider("div-ep-form-edit-err")
 					ui.Row().Key("row-ep-form-edit-err").
-						Style(ui.Style{Padding: style.Pad(Space3, Space5)}).
+						Style(style.Padding(Space3, Space5)).
 						Children(func() {
 							ui.Text(editErr).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 						})
 				}
 
@@ -889,7 +889,7 @@ func renderPageCustomEndpoints(st *SettingsState) {
 
 				// 操作按钮栏：“测试连接”“保存”“取消”
 				ui.Row().Key("row-ep-form-buttons").
-					Style(ui.Style{Padding: style.Pad(Space4, Space5), Gap: Space4}).
+					Style(style.Padding(Space4, Space5), style.Gap(Space4)).
 					Children(func() {
 						// 测试连接
 						testBtnText := locale.T("setExtTestConnection")
@@ -898,13 +898,13 @@ func renderPageCustomEndpoints(st *SettingsState) {
 						}
 						testBtn := ui.ButtonBase().Key("btn-ep-test").
 							Label(testBtnText).
-							Style(ui.Style{
-								Radius:     RadiusSM,
-								Padding:    style.Pad(Space2, Space4),
-								Background: ThemeHover(),
-								Hover:      &ui.Style{Background: ThemeOverlay(0.15)},
-								Cursor:     style.CursorPointer,
-							}).Disabled(busy).
+							Style(
+								style.Radius(RadiusSM),
+								style.Padding(Space2, Space4),
+								style.Background(ThemeHover()),
+								style.Hover(style.Background(ThemeOverlay(0.15))),
+								style.Cursor(style.CursorPointer),
+							).Disabled(busy).
 							OnClick(func() {
 								if !testing {
 									testCustomEndpoint(st)
@@ -913,7 +913,7 @@ func renderPageCustomEndpoints(st *SettingsState) {
 						focusRing(testBtn)
 						testBtn.Children(func() {
 							ui.Text(testBtnText).
-								Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemePrimaryText()})
+								Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemePrimaryText()))
 						})
 
 						// 保存按钮
@@ -923,13 +923,13 @@ func renderPageCustomEndpoints(st *SettingsState) {
 						}
 						saveBtn := ui.ButtonBase().Key("btn-ep-save").
 							Label(saveBtnText).
-							Style(ui.Style{
-								Radius:     RadiusSM,
-								Padding:    style.Pad(Space2, Space4),
-								Background: ThemeAccent(),
-								Hover:      &ui.Style{Background: ThemeAccent().Alpha(0.85)},
-								Cursor:     style.CursorPointer,
-							}).Disabled(busy).
+							Style(
+								style.Radius(RadiusSM),
+								style.Padding(Space2, Space4),
+								style.Background(ThemeAccent()),
+								style.Hover(style.Background(ThemeAccent().Alpha(0.85))),
+								style.Cursor(style.CursorPointer),
+							).Disabled(busy).
 							OnClick(func() {
 								if !saving {
 									saveCustomEndpoint(st)
@@ -938,19 +938,19 @@ func renderPageCustomEndpoints(st *SettingsState) {
 						focusRing(saveBtn)
 						saveBtn.Children(func() {
 							ui.Text(saveBtnText).
-								Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeOnAccent()})
+								Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeOnAccent()))
 						})
 
 						// 取消按钮
 						cancelBtn := ui.ButtonBase().Key("btn-ep-cancel").
 							Label(locale.T("commonCancel")).
-							Style(ui.Style{
-								Radius:     RadiusSM,
-								Padding:    style.Pad(Space2, Space4),
-								Background: ThemeHover(),
-								Hover:      &ui.Style{Background: ThemeOverlay(0.15)},
-								Cursor:     style.CursorPointer,
-							}).Disabled(busy)
+							Style(
+								style.Radius(RadiusSM),
+								style.Padding(Space2, Space4),
+								style.Background(ThemeHover()),
+								style.Hover(style.Background(ThemeOverlay(0.15))),
+								style.Cursor(style.CursorPointer),
+							).Disabled(busy)
 						focusRing(cancelBtn)
 						cancelBtn.OnClick(func() {
 							st.mu.Lock()
@@ -960,7 +960,7 @@ func renderPageCustomEndpoints(st *SettingsState) {
 						})
 						cancelBtn.Children(func() {
 							ui.Text(locale.T("commonCancel")).
-								Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+								Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
 						})
 					})
 			}
@@ -1046,33 +1046,33 @@ func providerSheetButton(key, label string, disabled bool, action func()) {
 }
 
 func providerSheetButtonWithColor(key, label string, disabled bool, textColor style.Color, action func()) {
-	b := ui.ButtonBase().Key(key).Label(label).Disabled(disabled).Style(ui.Style{
-		Radius:     RadiusSM,
-		Padding:    style.Pad(Space2, Space4),
-		Background: ThemeHover(),
-		Hover:      &ui.Style{Background: ThemeOverlay(0.15)},
-		Cursor:     style.CursorPointer,
-	})
+	b := ui.ButtonBase().Key(key).Label(label).Disabled(disabled).Style(
+		style.Radius(RadiusSM),
+		style.Padding(Space2, Space4),
+		style.Background(ThemeHover()),
+		style.Hover(style.Background(ThemeOverlay(0.15))),
+		style.Cursor(style.CursorPointer),
+	)
 	focusRing(b)
 	b.OnClick(func() {
 		action()
 	})
-	b.Children(func() { ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: textColor}) })
+	b.Children(func() { ui.Text(label).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(textColor)) })
 }
 
 func providerSheetPrimaryButton(key, label string, disabled bool, action func()) {
-	b := ui.ButtonBase().Key(key).Label(label).Disabled(disabled).Style(ui.Style{
-		Radius:     RadiusSM,
-		Padding:    style.Pad(Space2, Space4),
-		Background: ThemeAccent(),
-		Hover:      &ui.Style{Background: ThemeAccent().Alpha(0.85)},
-		Cursor:     style.CursorPointer,
-	})
+	b := ui.ButtonBase().Key(key).Label(label).Disabled(disabled).Style(
+		style.Radius(RadiusSM),
+		style.Padding(Space2, Space4),
+		style.Background(ThemeAccent()),
+		style.Hover(style.Background(ThemeAccent().Alpha(0.85))),
+		style.Cursor(style.CursorPointer),
+	)
 	focusRing(b)
 	b.OnClick(func() {
 		action()
 	})
-	b.Children(func() { ui.Text(label).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeOnAccent()}) })
+	b.Children(func() { ui.Text(label).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeOnAccent())) })
 }
 
 // apiProviderSheetState 是 API 供应商面板一帧的状态快照；草稿字段来自编辑态，避免与后台保存竞争。
@@ -1241,7 +1241,7 @@ func apiProviderSheetSections(st *SettingsState, kind, id string) []providerShee
 						}
 						renderSettingsDivider("div-provider-balance-breakdown")
 						renderSettingRow("row-provider-balance-breakdown", locale.T("setExtBalanceBreakdown"), func() {
-							ui.Text(cur.credits.BreakdownText).Style(ui.Style{FontSize: uiFont(TypeBody), TextColor: ThemeSecondaryText()})
+							ui.Text(cur.credits.BreakdownText).Style(style.FontSize(uiFont(TypeBody)), style.TextColor(ThemeSecondaryText()))
 						})
 					})
 				})
@@ -1262,27 +1262,27 @@ func renderAPIProviderSheetFooter(st *SettingsState, kind, id string) {
 			Children(func() {
 				switch {
 				case state.errText != "":
-					ui.Text(state.errText).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1})
+					ui.Text(state.errText).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(1))
 				case state.testErr != "":
-					ui.Text(state.testErr).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1})
+					ui.Text(state.testErr).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(1))
 				case state.result != nil && state.result.OK:
 					ui.Row().Key("provider-sheet-status-ok").
-						Style(ui.Style{Align: style.Center, Gap: Space2}).
+						Style(style.Align(style.Center), style.Gap(Space2)).
 						Children(func() {
-							ui.Icon(IconCheck()).Style(ui.Style{Width: style.Px(IconSM), Height: style.Px(IconSM), TextColor: ThemeSuccess()})
+							ui.Icon(IconCheck()).Style(style.Width(IconSM), style.Height(IconSM), style.TextColor(ThemeSuccess()))
 							ui.Text(locale.T("setExtLatencyModels", "ms", state.result.Latency.Milliseconds(), "count", len(state.result.Models))).
-								Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+								Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeSecondaryText()))
 						})
 				case state.result != nil:
 					msg := state.result.Message
 					if msg == "" {
 						msg = locale.T("setExtConnectFailed")
 					}
-					ui.Text(msg).Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeDanger(), MaxLines: 1})
+					ui.Text(msg).Style(style.FontSize(uiFont(TypeCaption)), style.TextColor(ThemeDanger()), style.MaxLines(1))
 				}
 			})
 		ui.Row().Key("provider-sheet-actions").
-			Style(ui.Style{Grow: 1, Align: style.Center, Gap: Space4}).
+			Style(style.Grow(1), style.Align(style.Center), style.Gap(Space4)).
 			Children(func() {
 				if kind == "custom" {
 					label := locale.T("commonDelete")
@@ -1300,7 +1300,7 @@ func renderAPIProviderSheetFooter(st *SettingsState, kind, id string) {
 						st.publish(settingsDomainProviders)
 					})
 				}
-				ui.Box().Key("provider-sheet-footer-spacer").Style(ui.Style{Grow: 1})
+				ui.Box().Key("provider-sheet-footer-spacer").Style(style.Grow(1))
 				providerSheetButton("provider-sheet-cancel", locale.T("commonCancel"), state.busy, func() {
 					st.mu.Lock()
 					if kind == "custom" {
@@ -1529,9 +1529,9 @@ func renderProviderAddSheetBody(st *SettingsState, cliCandidates []providerListE
 			if curErr != "" {
 				renderSettingsDivider("div-provider-add-err")
 				ui.Row().Key("row-provider-add-err").
-					Style(ui.Style{Padding: style.Pad(settingsRowPadY, settingsRowPadX)}).
+					Style(style.Padding(settingsRowPadY, settingsRowPadX)).
 					Children(func() {
-						ui.Text(curErr).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()})
+						ui.Text(curErr).Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeDanger()))
 					})
 			}
 		})
@@ -1553,7 +1553,7 @@ func renderProviderAddSheetFooter(st *SettingsState) {
 	}
 	st.mu.Unlock()
 
-	ui.Box().Key("provider-add-footer-spacer").Style(ui.Style{Grow: 1})
+	ui.Box().Key("provider-add-footer-spacer").Style(style.Grow(1))
 	if customMode {
 		providerSheetPrimaryButton("provider-add-custom-save", locale.T("commonAdd"), busy, func() { saveCustomEndpoint(st) })
 		return
@@ -1740,36 +1740,36 @@ func renderCustomEndpointRow(key, id, name string, ep CustomEndpoint, disabled b
 		endpointText += " · " + model
 	}
 	ui.Row().Key(key).
-		Style(ui.Style{Padding: style.Pad(Space4, Space5), Gap: Space5, Align: style.Center}).
+		Style(style.Padding(Space4, Space5), style.Gap(Space5), style.Align(style.Center)).
 		Children(func() {
-			ui.Row().Key(key + "-info").
-				Style(ui.Style{Grow: 1, MinWidth: 160, Gap: Space4, Align: style.Center}).
+			ui.Row().Key(key+"-info").
+				Style(style.Grow(1), style.MinWidth(160), style.Gap(Space4), style.Align(style.Center)).
 				Children(func() {
 					ui.Icon(ProviderIcon(id)).
-						Style(ui.Style{Width: style.Px(IconMD), Height: style.Px(IconMD), TextColor: ThemeSecondaryText()})
+						Style(style.Width(IconMD), style.Height(IconMD), style.TextColor(ThemeSecondaryText()))
 					ui.Column().Key(key + "-texts").
-						Style(ui.Style{Gap: Space1}).
+						Style(style.Gap(Space1)).
 						Children(func() {
 							ui.Text(name).
-								Style(ui.Style{FontSize: uiFont(TypeProse), FontWeight: 500, TextColor: ThemePrimaryText(), MaxLines: 1})
+								Style(style.FontSize(uiFont(TypeProse)), style.FontWeight(500), style.TextColor(ThemePrimaryText()), style.MaxLines(1))
 							ui.Text(providerSubtitleText(status)).
-								Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: summaryColor, MaxLines: 1})
+								Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(summaryColor), style.MaxLines(1))
 							if endpointText != "" {
 								ui.Text(endpointText).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 							}
 							for _, line := range extra {
 								if strings.TrimSpace(line) == "" {
 									continue
 								}
 								ui.Text(line).
-									Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText(), MaxLines: 1})
+									Style(style.FontSize(uiFont(TypeFootnote)), style.TextColor(ThemeSecondaryText()), style.MaxLines(1))
 							}
 						})
 				})
 
-			ui.Box().Key(key + "-switch-slot").
-				Style(ui.Style{Width: style.Px(providerSwitchSlotWidth), Align: style.Center}).
+			ui.Box().Key(key+"-switch-slot").
+				Style(style.Width(providerSwitchSlotWidth), style.Align(style.Center)).
 				Children(func() {
 					toggleFunc(
 						func(*SettingsState) (bool, bool) { return ep.Enabled, false },
@@ -1777,8 +1777,8 @@ func renderCustomEndpointRow(key, id, name string, ep CustomEndpoint, disabled b
 					).withDisabled(func(*SettingsState) bool { return disabled }).render(nil, setting{ID: key, Title: name})
 				})
 
-			ui.Row().Key(key + "-actions").
-				Style(ui.Style{Align: style.Center, Gap: Space4}).
+			ui.Row().Key(key+"-actions").
+				Style(style.Align(style.Center), style.Gap(Space4)).
 				Children(controls)
 		})
 }

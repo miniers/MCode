@@ -133,7 +133,7 @@ func chatAreaWidth(s *chatState) float32 {
 	if s == nil || c == nil {
 		return 0
 	}
-	winW := c.Size().Get().Width
+	winW := c.Size().Peek().Width
 	s.mu.Lock()
 	sidebarW, sidebarHidden := s.sidebarWidth, s.sidebarCollapsed
 	s.mu.Unlock()
