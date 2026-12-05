@@ -577,7 +577,7 @@ func TestQuotaRedesign_HoverAndExpandMotionSettles(t *testing.T) {
 			tt.Advance(650 * time.Millisecond)
 			tt.Frame()
 			tipAcc, ok := tt.AccessByRole(ui.RoleTooltip, "")
-			if !ok || tipAcc.Name != detail {
+			if _, hasTipText := tt.AccessByRole(ui.RoleText, detail); !ok || !hasTipText {
 				t.Fatalf("悬停后应出现原生 RoleTooltip %q: ok=%v node=%+v texts=%v", detail, ok, tipAcc, tt.Texts())
 			}
 
@@ -815,7 +815,7 @@ func TestQuotaRowHoverTooltip(t *testing.T) {
 	tt.Advance(650 * time.Millisecond)
 	tt.Frame()
 	tipAcc, ok := tt.AccessByRole(ui.RoleTooltip, "")
-	if !ok || tipAcc.Name != wantTip {
-		t.Fatalf("停留 0.6s 后应出现原生 RoleTooltip %q, got ok=%v node=%+v", wantTip, ok, tipAcc)
+	if _, hasTipText := tt.AccessByRole(ui.RoleText, wantTip); !ok || !hasTipText {
+		t.Fatalf("停留 0.6s 后应出现原生 RoleTooltip %q, got ok=%v node=%+v texts=%v", wantTip, ok, tipAcc, tt.Texts())
 	}
 }

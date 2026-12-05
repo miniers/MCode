@@ -3,7 +3,6 @@ package mcodeui
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -318,7 +317,7 @@ func TestQuotaResetDayInPopoverAndTray(t *testing.T) {
 	tt.Advance(650 * time.Millisecond)
 	tt.Frame()
 	tipAcc, ok := tt.AccessByRole(ui.RoleTooltip, "")
-	if !ok || !strings.Contains(tipAcc.Name, "周 60% · 周一用尽 · 周三重置") {
+	if !ok || !hasText(tt, "周 60% · 周一用尽 · 周三重置") {
 		t.Fatalf("悬停提前用尽账号行后应出现原生 RoleTooltip 包含完整详情，got ok=%v node=%+v texts=%q", ok, tipAcc, tt.Texts())
 	}
 

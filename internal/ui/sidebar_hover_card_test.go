@@ -298,6 +298,8 @@ func TestSidebarCompactTitleMarquee(t *testing.T) {
 		hoverRow(t, tt, shortTitle)
 		tt.Advance(time.Second)
 		tt.Frame()
+		tt.Advance(DurBase)
+		tt.Frame()
 		first := cloneImage(tt.Image())
 		tt.Advance(800 * time.Millisecond)
 		tt.Frame()
@@ -536,7 +538,7 @@ func TestSidebarMarqueeDrawDrivenAndStopsWhenIdle(t *testing.T) {
 		tt := ui.NewTesterWith(func() {
 			builds++
 			ui.Row().Style(ui.Style{Width: 100}).Children(func() {
-				renderSidebarScrollingTitle("marquee-test", longTitle, true, 0, FontSizeThreadTitle, 0, ThemePrimaryText())
+				renderSidebarScrollingTitle("marquee-test", longTitle, true, 0, FontSizeThreadTitle, 0, ThemeDanger())
 			})
 		}, 120, 40, ui.TesterOptions{
 			Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -608,7 +610,7 @@ func TestSidebarMarqueeDrawDrivenAndStopsWhenIdle(t *testing.T) {
 			ui.Row().Style(ui.Style{Width: 100}).Children(func() {
 				ui.Dynamic(func() {
 					builds++
-					renderSidebarScrollingTitle("marquee-leave", longTitle, hovered.Get(), 0, FontSizeThreadTitle, 0, ThemePrimaryText())
+					renderSidebarScrollingTitle("marquee-leave", longTitle, hovered.Get(), 0, FontSizeThreadTitle, 0, ThemeDanger())
 				})
 			})
 		}, 120, 40, ui.TesterOptions{

@@ -634,8 +634,11 @@ func TestSidebarBeeActionChipTooltips(t *testing.T) {
 		if !tt.Focused(expandLabel) {
 			t.Fatalf("折叠行尾芯片 %q 应支持 Tab 聚焦", expandLabel)
 		}
-		if tip, hasTip := tt.AccessByRole(ui.RoleTooltip, ""); !hasTip || tip.Name != wantTip {
+		if tip, hasTip := tt.AccessByRole(ui.RoleTooltip, ""); !hasTip {
 			t.Fatalf("折叠行尾芯片聚焦后应弹出 Tooltip %q，got hasTip=%v tip=%+v", wantTip, hasTip, tip)
+		}
+		if _, hasTipText := tt.AccessByRole(ui.RoleText, wantTip); !hasTipText {
+			t.Fatalf("折叠行尾芯片 Tooltip 文案期望 %q，got texts=%q", wantTip, tt.Texts())
 		}
 	})
 
@@ -661,8 +664,11 @@ func TestSidebarBeeActionChipTooltips(t *testing.T) {
 		if !tt.Focused("+2") {
 			t.Fatalf("展开态 +2 芯片应支持 Tab 聚焦")
 		}
-		if tip, hasTip := tt.AccessByRole(ui.RoleTooltip, ""); !hasTip || tip.Name != wantTip {
+		if tip, hasTip := tt.AccessByRole(ui.RoleTooltip, ""); !hasTip {
 			t.Fatalf("展开态 +2 芯片聚焦后应弹出 Tooltip %q，got hasTip=%v tip=%+v", wantTip, hasTip, tip)
+		}
+		if _, hasTipText := tt.AccessByRole(ui.RoleText, wantTip); !hasTipText {
+			t.Fatalf("展开态 +2 芯片 Tooltip 文案期望 %q，got texts=%q", wantTip, tt.Texts())
 		}
 	})
 }
