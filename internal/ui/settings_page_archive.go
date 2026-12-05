@@ -572,6 +572,7 @@ func renderArchiveThreadRow(st *SettingsState, client Client, th Thread, picked 
 
 // renderPageArchive 渲染归档面板正文，只读 archivePageData 的快照。
 func renderPageArchive(st *SettingsState) {
+	st.bindUI(ui.Current())
 	initialView := archivePageData(st)
 
 	// 页头与操作栏

@@ -280,6 +280,7 @@ func init() {
 
 // renderPageAppearance 渲染外观页；渲染器只认页面树，保留这个入口给既有调用方。
 func renderPageAppearance(st *SettingsState) {
+	st.bindUI(ui.Current())
 	syncAppearanceTheme(st)
 	renderSettingsTreePage(st, pageAppearance)
 }

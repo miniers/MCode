@@ -207,6 +207,7 @@ func renderRevertDialog(s *chatState) {
 	if s == nil {
 		return
 	}
+	s.bindUIContext(c)
 	st := getRevertDialogState(s)
 	st.mu.Lock()
 	initOpen := st.open

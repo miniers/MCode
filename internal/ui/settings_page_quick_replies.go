@@ -208,6 +208,7 @@ func confirmDeleteQuickReply(st *SettingsState, page *quickRepliesPageState) {
 
 // renderPageQuickReplies 渲染「快捷回复」设置页：列表里维护标题与正文，可增删和上下排序。
 func renderPageQuickReplies(st *SettingsState) {
+	st.bindUI(ui.Current())
 	page := getQuickRepliesPage(st)
 
 	ui.Dynamic(func() {

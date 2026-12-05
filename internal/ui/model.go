@@ -980,7 +980,7 @@ func (s *chatState) publishRootToast() {
 
 // bindUIContext 记录最近绑定的非空窗口上下文，可在持有 s.mu 时调用。
 func (s *chatState) bindUIContext(c *ui.Context) {
-	if c == nil {
+	if s == nil || c == nil {
 		return
 	}
 	s.uiContextMu.Lock()

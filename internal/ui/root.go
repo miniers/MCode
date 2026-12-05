@@ -79,6 +79,10 @@ func buildRoot(client Client, opts ...Option) (*chatState, func()) {
 	view := func() {
 		c := ui.Current()
 		applyAppTheme()
+		state.bindUIContext(c)
+		if st := getChatSettings(state); st != nil {
+			st.bindUI(c)
+		}
 		state.init()
 
 		winSize := c.Size()

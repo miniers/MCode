@@ -159,6 +159,7 @@ func setExtensionsTab(st *SettingsState, tab extensionsTab) {
 }
 
 func renderPageExtensions(st *SettingsState) {
+	st.bindUI(ui.Current())
 	tab := syncExtensionsTab(st)
 	selected := ui.NewSignal(int(tab))
 	ui.Watch(func() int {

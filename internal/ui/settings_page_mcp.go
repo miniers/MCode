@@ -607,6 +607,7 @@ type projectMCPSnapshotItem struct {
 
 // renderMCPCustomBody 兼容按单卡渲染的测试入口；扩展页主视图走 renderExtensionsMCPTab。
 func renderMCPCustomBody(st *SettingsState) {
+	st.bindUI(ui.Current())
 	ui.Dynamic(func() {
 		st.domainSignal(settingsDomainMCP).Get()
 		snap := mcpPageSnapshot(st)
@@ -620,6 +621,7 @@ func renderMCPCustomBody(st *SettingsState) {
 
 // renderExtensionsMCPTab 渲染扩展页「MCP 服务」页签：工具栏、全局与项目分组卡片及工具策略。
 func renderExtensionsMCPTab(st *SettingsState) {
+	st.bindUI(ui.Current())
 	ui.Column().Key("mcp-extensions-tab").Style(ui.Style{Width: style.Fill, Gap: settingsSectionGap}).Children(func() {
 		ui.Dynamic(func() {
 			st.domainSignal(settingsDomainMCP).Get()

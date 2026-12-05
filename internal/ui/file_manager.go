@@ -549,6 +549,7 @@ func renderFileManagerPanel(s *chatState) {
 	if s == nil {
 		return
 	}
+	s.bindUIContext(ui.Current())
 	st := getFileManagerState(s)
 	if st == nil {
 		return

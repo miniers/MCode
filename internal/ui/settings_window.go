@@ -192,6 +192,10 @@ func openSettingsWindowNative(owner *chatState, page string) *mygo.Window {
 			Content: ui.View(func() {
 				c := ui.Current()
 				applyAppTheme()
+				st.bindUI(c)
+				if owner != nil && owner.uiContext() == nil {
+					owner.bindUIContext(c)
+				}
 				settingsWindowMu.Lock()
 				entry.ctx = c
 				settingsWindowMu.Unlock()
@@ -215,6 +219,9 @@ func openSettingsWindowNative(owner *chatState, page string) *mygo.Window {
 			entry.ctx = nil
 			settingsWindowMu.Unlock()
 			st.Close()
+			if entry.owner != nil {
+				st.bindUI(entry.owner.uiContext())
+			}
 			for visitor := range entry.visitors {
 				visitor.invalidate()
 			}

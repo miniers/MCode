@@ -431,6 +431,7 @@ type projectSkillsSnapshotItem struct {
 }
 
 func renderSkillsContent(st *SettingsState) {
+	st.bindUI(ui.Current())
 	currentFilter, _, _, scopeLabels, labelToFilter, filterToLabel := extensionsScopeState(st)
 	searchText := getSkillsSearchText(st)
 

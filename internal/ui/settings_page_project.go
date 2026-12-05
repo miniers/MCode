@@ -430,6 +430,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 }
 
 func renderPageProject(st *SettingsState) {
+	st.bindUI(ui.Current())
 	stateKey := func() string {
 		st.domainSignal(settingsDomainPage).Get()
 		_, selected, _, hasProjects := projectPageSelection(st)

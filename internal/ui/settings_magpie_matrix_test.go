@@ -46,10 +46,14 @@ func catalogRefreshCount(st *SettingsState) int32 {
 
 func waitCatalogRefreshCycles(t *testing.T, st *SettingsState, before int32, cycles int32) {
 	t.Helper()
-	tt := ui.NewTester(func() {}, 100, 100)
-	waitMagpie(t, tt, func() bool {
-		return catalogRefreshCount(st) >= before+2*cycles
-	})
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if catalogRefreshCount(st) >= before+2*cycles {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("等待目录刷新超时: count=%d, want>=%d", catalogRefreshCount(st), before+2*cycles)
 }
 
 func TestMagpieMatrixPiRetryReloadsAgent(t *testing.T) {
@@ -63,8 +67,8 @@ func TestMagpieMatrixPiRetryReloadsAgent(t *testing.T) {
 	state.err = "失败"
 	state.loaded = true
 	st.mu.Unlock()
+	tt := ui.NewTester(func() { renderMagpieModelMatrix(st) }, 1000, 2000)
 	retryMagpieMatrixAgent(st, "pi")
-	tt := ui.NewTester(func() {}, 100, 100)
 	waitMagpie(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -108,9 +112,8 @@ func setGatewaySnapshotFixture(fake *FakeClient, endpoints []PiMagpieEndpoint) {
 	}
 }
 
-func waitGatewaySnapshots(t *testing.T, st *SettingsState, want []PiMagpieEndpoint) {
+func waitGatewaySnapshots(t *testing.T, tt *ui.Tester, st *SettingsState, want []PiMagpieEndpoint) {
 	t.Helper()
-	tt := ui.NewTester(func() {}, 100, 100)
 	waitMagpie(t, tt, func() bool {
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -158,16 +161,16 @@ func TestMagpieGatewaySaveRefreshesLoadedMatrix(t *testing.T) {
 				st.endpoints.editAPIKey = "key"
 			}
 			st.mu.Unlock()
+			tt := ui.NewTester(func() {
+				renderSettingsTreeSetting(st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
+			}, 1000, 2000)
 			beforeRefresh := catalogRefreshCount(st)
 			saveCustomEndpoint(st)
-			waitGatewaySnapshots(t, st, want)
+			waitGatewaySnapshots(t, tt, st, want)
 			waitCatalogRefreshCycles(t, st, beforeRefresh, 1)
 			if rows := matrixRows(magpieMatrixData(st, "")); len(rows) != 7 {
 				t.Fatalf("矩阵模型数 = %d，期望 7", len(rows))
 			}
-			tt := ui.NewTester(func() {
-				renderSettingsTreeSetting(st, setting{ID: "row-magpie-model-matrix", Control: customFullWidth(renderMagpieModelMatrix)})
-			}, 1000, 2000)
 			tt.Frame()
 			if hasText(tt, "网关没有返回模型") {
 				t.Fatal("刷新后不应显示空态")
@@ -195,6 +198,7 @@ func TestMagpieGatewayMutationRefreshesLoadedMatrix(t *testing.T) {
 				want = []PiMagpieEndpoint{{ID: "gw", Models: []PiMagpieModel{{ID: "new"}}}}
 			}
 			setGatewaySnapshotFixture(fake, want)
+			tt := ui.NewTester(func() { renderMagpieModelMatrix(st) }, 1000, 2000)
 			beforeRefresh := catalogRefreshCount(st)
 			switch action {
 			case "edit":
@@ -210,8 +214,9 @@ func TestMagpieGatewayMutationRefreshesLoadedMatrix(t *testing.T) {
 			case "enable":
 				toggleCustomEndpointEnabled(st, gateway, true)
 			}
-			waitGatewaySnapshots(t, st, want)
+			waitGatewaySnapshots(t, tt, st, want)
 			waitCatalogRefreshCycles(t, st, beforeRefresh, 1)
+			tt.Frame()
 			rows := matrixRows(magpieMatrixData(st, ""))
 			if len(rows) != len(want) || len(rows) > 0 && rows[0].model.ID != "new" {
 				t.Fatalf("刷新后的矩阵 = %+v", rows)
@@ -360,17 +365,20 @@ func TestSaveMagpieMatrixFamily(t *testing.T) {
 	if family.title != "Claude" || len(family.models) != 2 {
 		t.Fatalf("Claude 家族 = %+v", family)
 	}
+	tt := ui.NewTester(func() { renderMagpieModelMatrix(st) }, 1000, 2000)
 	beforeRefresh := catalogRefreshCount(st)
 	saveMagpieMatrixFamily(st, "claude", data[0], family, true, "")
 
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
+		tt.Frame()
 		if len(fake.SetAgentMagpieModelsCalls()) > 0 {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	waitCatalogRefreshCycles(t, st, beforeRefresh, 1)
+	tt.Frame()
 	calls := fake.SetAgentMagpieModelsCalls()
 	if len(calls) != 1 {
 		t.Fatalf("保存调用次数 = %d: %+v", len(calls), calls)
@@ -747,17 +755,20 @@ func TestSaveMagpieMatrixFamily_Mcode(t *testing.T) {
 	if family.title != "Claude" || len(family.models) != 2 {
 		t.Fatalf("Claude 家族 = %+v", family)
 	}
+	tt := ui.NewTester(func() { renderMagpieModelMatrix(st) }, 1000, 2000)
 	beforeRefresh := catalogRefreshCount(st)
 	saveMagpieMatrixFamily(st, magpieBuiltinAgent, data[0], family, true, "")
 
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
+		tt.Frame()
 		if len(fake.SetAgentMagpieModelsCalls()) > 0 {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	waitCatalogRefreshCycles(t, st, beforeRefresh, 1)
+	tt.Frame()
 	calls := fake.SetAgentMagpieModelsCalls()
 	if len(calls) != 1 {
 		t.Fatalf("保存调用次数 = %d: %+v", len(calls), calls)

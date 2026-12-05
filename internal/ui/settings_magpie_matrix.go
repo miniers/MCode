@@ -390,6 +390,7 @@ func retryMagpieMatrixAgent(st *SettingsState, agent string) {
 
 // renderMagpieModelMatrix 画 Magpie 页的模型矩阵：搜索框、每个网关的模型家族与逐列勾选。
 func renderMagpieModelMatrix(st *SettingsState) {
+	st.bindUI(ui.Current())
 	st.mu.Lock()
 	initQuery := st.magpieMatrixSearch
 	st.mu.Unlock()

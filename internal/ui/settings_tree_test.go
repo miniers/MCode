@@ -467,6 +467,11 @@ func TestSettingsSectionCollapsed_ToggleAndMotion(t *testing.T) {
 			t.Cleanup(func() { setSettingsSectionExpanded(secID, false) })
 
 			st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
+			if tc.reduced {
+				st.cfgMu.Lock()
+				st.cfg.Appearance.ReduceMotion = true
+				st.cfgMu.Unlock()
+			}
 			page := settingsPage{
 				ID:    "test-collapsed",
 				Title: "折叠测试",
@@ -484,7 +489,10 @@ func TestSettingsSectionCollapsed_ToggleAndMotion(t *testing.T) {
 
 			tt := ui.NewTesterWith(func() {
 				renderSettingsTreePage(st, page)
-			}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduced}})
+			}, 800, 600, ui.TesterOptions{
+				Preferences:  ui.Preferences{ReduceMotion: tc.reduced},
+				ReduceMotion: tc.reduced,
+			})
 			tt.Frame()
 			if tt.FrameRequested() {
 				t.Fatal("初始静止时不应请求下一帧")

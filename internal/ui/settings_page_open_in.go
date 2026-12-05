@@ -167,6 +167,7 @@ func renderOpenInSheetFooter(st *SettingsState) {
 }
 
 func renderPageOpenIn(st *SettingsState) {
+	st.bindUI(ui.Current())
 	ps := getOpenInPageState(st)
 	ui.Column().Key("openin-sections-container").Style(ui.Style{Gap: Space5}).Children(func() {
 		renderSettingsSection("sec-openin-apps", "", func() {

@@ -122,6 +122,7 @@ func renderPageNowledge(st *SettingsState) {
 
 // renderExtensionsMemoryTab 渲染扩展页「记忆」页签：范围筛选工具栏、全局记忆设置、项目记忆空间与高级设置。
 func renderExtensionsMemoryTab(st *SettingsState) {
+	st.bindUI(ui.Current())
 	ui.Column().Key("extensions-memory-content").Style(ui.Style{Width: style.Fill, Gap: settingsSectionGap}).Children(func() {
 		ui.Dynamic(func() {
 			st.domainSignal(settingsDomainPage).Get()
