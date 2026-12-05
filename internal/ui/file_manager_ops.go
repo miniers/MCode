@@ -667,8 +667,16 @@ func (s *chatState) duplicateFileManagerEntry(path string) {
 
 	fileManagerMu.Lock()
 	threadID := st.threadID
-	st.err = ""
+	var notify func()
+	if st.err != "" {
+		st.err = ""
+		fileTreeBumpOutlineGenLocked(st.tree)
+		notify = fileTreePrepareNotifyLocked(st.tree)
+	}
 	fileManagerMu.Unlock()
+	if notify != nil {
+		notify()
+	}
 
 	c := s.uiContext()
 	go func() {

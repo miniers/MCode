@@ -566,6 +566,9 @@ type chatState struct {
 	resumedTerminalBranches      map[string]bool
 	terminalOriginPreview        map[string][]TerminalTurn
 	terminalOriginPreviewLoading map[string]bool
+	sessionStatsOpenPub          snapPub[bool]
+	sessionStatsIsOpen           bool
+	terminalSessionsPub          snapPub[uint64]
 	terminalSessionsAllOpen      bool
 	terminalSessionsProject      string
 	toastMessage                 string

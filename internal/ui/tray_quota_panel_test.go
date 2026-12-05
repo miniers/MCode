@@ -1736,7 +1736,6 @@ func TestQuotaRedesign_TrayPanelWidthAndIconRefresh(t *testing.T) {
 
 	setAppReduceMotion(t, true)
 	tt := ui.NewTesterWith(func() {
-		panel.rev.bind(ui.Current())
 		panel.renderView()
 	}, trayQuotaPanelWidth, 480, ui.TesterOptions{
 		ReduceMotion: true,
@@ -1769,7 +1768,7 @@ func TestQuotaRedesign_TrayPanelWidthAndIconRefresh(t *testing.T) {
 	panel.mu.Lock()
 	panel.loading = true
 	panel.mu.Unlock()
-	panel.rev.bump()
+	panel.publishPanel()
 	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("减少动效下加载图标不应请求下一帧")
@@ -1778,7 +1777,7 @@ func TestQuotaRedesign_TrayPanelWidthAndIconRefresh(t *testing.T) {
 	panel.mu.Lock()
 	panel.loading = false
 	panel.mu.Unlock()
-	panel.rev.bump()
+	panel.publishPanel()
 	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("加载结束后不应继续请求下一帧")

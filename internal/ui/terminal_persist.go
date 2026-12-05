@@ -465,6 +465,7 @@ func applyTerminalRestoreTabs(s *chatState, st *terminalState, threadID string, 
 	if abort {
 		delete(st.restoring, threadID)
 		terminalMu.Unlock()
+		publishTerminalState(s, st)
 		for _, p := range prepared {
 			if p.term != nil {
 				_ = closeTerminal(p.term)
@@ -481,6 +482,7 @@ func applyTerminalRestoreTabs(s *chatState, st *terminalState, threadID string, 
 			st.errors[threadID] = lastErr
 		}
 		terminalMu.Unlock()
+		publishTerminalState(s, st)
 		return nil
 	}
 
@@ -505,6 +507,7 @@ func applyTerminalRestoreTabs(s *chatState, st *terminalState, threadID string, 
 	st.active[threadID] = created[activeIdx].id
 	delete(st.errors, threadID)
 	terminalMu.Unlock()
+	publishTerminalState(s, st)
 
 	for _, tab := range created {
 		attachTerminalListener(s, threadID, tab, tab.term)

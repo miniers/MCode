@@ -163,12 +163,10 @@ func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyP
 	}
 
 	readLatestTab := func() fileManagerTabSnapshot {
-		if s != nil {
-			s.track()
-		}
 		if manager == nil {
 			return tab
 		}
+		manager.tabsRevSignal().Get()
 		fileManagerMu.Lock()
 		defer fileManagerMu.Unlock()
 		if live := manager.findTabLocked(tab.path); live != nil {
@@ -264,18 +262,17 @@ func renderFileManagerCodePreview(s *chatState, tab fileManagerTabSnapshot, keyP
 	}
 
 	if s != nil {
-		var tabsRevSig *ui.Signal[uint64]
-		if manager != nil {
-			tabsRevSig = manager.tabsRevSignal()
+		type editorSync struct {
+			tabsRev  uint64
+			fontSize float32
 		}
-		ui.Watch(func() [2]uint64 {
-			s.track()
-			var trev uint64
-			if tabsRevSig != nil {
-				trev = tabsRevSig.Get()
+		ui.Watch(func() editorSync {
+			var rev uint64
+			if manager != nil {
+				rev = manager.tabsRevSignal().Get()
 			}
-			return [2]uint64{s.rev.n.Load(), trev}
-		}, func(_, _ [2]uint64) {
+			return editorSync{rev, fileManagerPreviewFontSize(s)}
+		}, func(_, _ editorSync) {
 			cur := readLatestTab()
 			relayout := syncEditor(cur)
 			if edEl.Valid() {

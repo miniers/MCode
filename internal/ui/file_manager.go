@@ -350,7 +350,9 @@ func (s *chatState) loadFileManagerDir(threadID, dir string) {
 	if threadID == "" {
 		reset := fileManagerResetForThreadLocked(st, "")
 		st.loadingResetLocked()
+		notify := fileTreePrepareNotifyLocked(st.tree)
 		fileManagerMu.Unlock()
+		notify()
 		if reset {
 			fileManagerResetSignals(st)
 			fileManagerTabsChanged(s)
@@ -464,7 +466,7 @@ func fileManagerResetForThreadLocked(st *fileManagerState, threadID string) bool
 // loadingResetLocked 清除根目录加载状态，用于没有工作区的空会话。
 func (st *fileManagerState) loadingResetLocked() {
 	if st.tree != nil {
-		if st.tree.loading[""] {
+		if st.tree.loading[""] || st.err != "" {
 			delete(st.tree.loading, "")
 			fileTreeBumpOutlineGenLocked(st.tree)
 		}
@@ -556,7 +558,9 @@ func renderFileManagerPanel(s *chatState) {
 		workDir  string
 	}
 	threadDirMemo := ui.NewMemo(func() fileManagerThreadDir {
-		s.track()
+		s.selectionSignal().Get()
+		s.catalogSignal().Get()
+		getChatHeaderState(s).gitSignal().Get()
 		tid, wdir := getSelectedThreadWorkDir(s)
 		return fileManagerThreadDir{threadID: tid, workDir: wdir}
 	})
@@ -679,8 +683,7 @@ func renderFileManagerPanel(s *chatState) {
 	}
 
 	panel.Children(func() {
-		ui.Dynamic(func() {
-			lk := layoutMemo.Get()
+		ui.For(func() []fileManagerLayoutKey { return []fileManagerLayoutKey{layoutMemo.Get()} }, func(fileManagerLayoutKey) int { return 0 }, func(lk fileManagerLayoutKey) {
 			switch {
 			case lk.treeOnly:
 				renderFileManagerNavigation(s, lk.threadID, lk.workDir)
@@ -1391,11 +1394,9 @@ func renderFileManagerFileBody(s *chatState, tab fileManagerTabSnapshot, keyPref
 			inspectorFollowCodePreview(s, tab, keyPrefix)
 		}
 		ui.Dynamic(func() {
-			if s != nil {
-				s.track()
-			}
 			cur := tab
 			if st := getFileManagerState(s); st != nil {
+				st.tabsRevSignal().Get()
 				fileManagerMu.Lock()
 				if live, ok := fileManagerSnapshotLocked(st).tabByPath(tab.path); ok {
 					cur = live

@@ -32,7 +32,6 @@ type magpieEnabledRow struct {
 func renderMagpieModelPanel(st *SettingsState, lib *modelsLibraryView, catalog ProviderInfo, agent string, opts magpieModelPanelOptions) {
 	ns := agent
 	ui.Effect(func() {
-		st.track()
 		_, loading, loaded, errMsg, _ := magpieEndpointsFor(st, agent)
 		if !loaded && !loading && errMsg == "" {
 			magpieLoadFor(st, agent)()
@@ -40,7 +39,6 @@ func renderMagpieModelPanel(st *SettingsState, lib *modelsLibraryView, catalog P
 	})
 
 	ui.Dynamic(func() {
-		st.track()
 		endpoints, loading, loaded, errMsg, saveErr := magpieEndpointsFor(st, agent)
 
 		var ps *modelsPageState

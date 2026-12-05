@@ -39,6 +39,8 @@ type paletteState struct {
 	prevQuery       string
 	selected        int
 	scrollSelection bool
+	openPub         snapPub[uint64]
+	resultsPub      snapPub[uint64]
 
 	// 消息正文搜索结果：msgHits 是 msgQuery 的命中，msgPending 是已经排上防抖的查询串，
 	// msgSeq 是请求序号（只有最新一次的异步结果会被采纳），msgTimer 是防抖定时器，
@@ -54,7 +56,7 @@ type paletteState struct {
 	// 候选列表缓存：只在面板打开、query 变化、语言变化或消息搜索结果到达时重算。
 	cachedItems  []paletteItem
 	cachedQuery  string
-	cachedGen    uint64
+	cachedInputs paletteInputs
 	cachedLocale string
 	cacheValid   bool
 
@@ -884,31 +886,56 @@ func paletteVisibleItems(s *chatState, p *paletteState, query string) []paletteI
 	return merged
 }
 
-// paletteCachedVisibleItems 返回缓存的可见条目，仅在缓存失效、任务缓存更新、数据变化（经 invalidate）或 query 变化时重算。
+type paletteInputs struct {
+	threadID                          string
+	catalog, tasks, steward, settings uint64
+	artifacts                         bool
+}
+
+// paletteInputState reads the domains that supply command candidates.
+func paletteInputState(s *chatState, tracked bool) paletteInputs {
+	if s == nil {
+		return paletteInputs{}
+	}
+	tasks := kanbanStateSignal(paletteTasksState(s))
+	catalog := s.catalogSignal()
+	selection := s.selectionSignal()
+	steward := stewardStateSignal(s)
+	settings := sidebarSettingsSignal(s)
+	if tracked {
+		tasks.Get()
+		catalog.Get()
+		selection.Get()
+		steward.Get()
+		settings.Get()
+	}
+	return paletteInputs{selection.Peek(), catalog.Peek().rev, tasks.Peek(), steward.Peek(), settings.Peek(), s.openArtifactEnabled()}
+}
+
+// paletteCachedVisibleItems recomputes candidates when a source or query changes.
 func paletteCachedVisibleItems(s *chatState, p *paletteState, query string) []paletteItem {
+	return paletteCachedItems(s, p, query, paletteInputState(s, false))
+}
+
+func paletteCachedItems(s *chatState, p *paletteState, query string, inputs paletteInputs) []paletteItem {
 	if p == nil {
 		return nil
 	}
 	paletteMu.Lock()
 	ver := p.taskCacheVer
 	paletteMu.Unlock()
-	var gen uint64
-	if s != nil {
-		gen = s.invalidateGen.Load()
-	}
 	loc := i18n.Locale()
-	if !p.cacheValid || p.cachedQuery != query || p.cachedTaskVer != ver || p.cachedGen != gen || p.cachedLocale != loc {
+	if !p.cacheValid || p.cachedQuery != query || p.cachedTaskVer != ver || p.cachedInputs != inputs || p.cachedLocale != loc {
 		p.cachedItems = paletteVisibleItems(s, p, query)
 		p.cachedQuery = query
 		p.cachedTaskVer = ver
-		p.cachedGen = gen
+		p.cachedInputs = inputs
 		p.cachedLocale = loc
 		p.cacheValid = true
 	}
 	return p.cachedItems
 }
 
-// move 移动选中的条目索引，并在 [0, n-1] 范围内 clamp。
 func (p *paletteState) move(delta, n int) {
 	p.scrollSelection = true
 	if n <= 0 {
@@ -1052,12 +1079,14 @@ func openPalette(s *chatState) {
 			paletteMu.Unlock()
 
 			if changed {
+				publishViewRevision(s, &paletteMu, &p.resultsPub)
 				s.invalidate()
 			}
 		}()
 	}
 
 	if s != nil {
+		publishViewRevision(s, &paletteMu, &p.openPub)
 		s.invalidate()
 	}
 }
@@ -1078,6 +1107,7 @@ func closePalette(s *chatState) {
 	paletteMu.Unlock()
 	clearMessageSearch(p)
 	if s != nil {
+		publishViewRevision(s, &paletteMu, &p.openPub)
 		s.invalidate()
 	}
 }
@@ -1122,6 +1152,12 @@ func renderCommandPalette(s *chatState) {
 		return
 	}
 
+	if s.uiContext() == nil {
+		s.bindUIContext(c)
+	}
+	openRev := headerUint64Signal(&paletteMu, &p.openPub)
+	resultsRev := headerUint64Signal(&paletteMu, &p.resultsPub)
+	inspectorSig, _ := s.inspectorTabsSignal(readInspectorTabsSnapshot(s, nil))
 	openSig := ui.NewSignal(p.open)
 	querySig := ui.NewSignal(p.query)
 	selSig := ui.NewSignal(p.selected)
@@ -1149,7 +1185,7 @@ func renderCommandPalette(s *chatState) {
 		selected int
 	}
 	ui.WatchFunc(func() paletteSync {
-		s.track()
+		openRev.Get()
 		return paletteSync{
 			open:     p.open,
 			query:    p.query,
@@ -1196,8 +1232,9 @@ func renderCommandPalette(s *chatState) {
 		}
 
 		currentItems := func() []paletteItem {
-			s.track()
-			return paletteCachedVisibleItems(s, p, querySig.Get())
+			resultsRev.Get()
+			inspectorSig.Get()
+			return paletteCachedItems(s, p, querySig.Get(), paletteInputState(s, true))
 		}
 		ui.WatchFunc(func() int {
 			return len(currentItems())
@@ -1251,14 +1288,12 @@ func renderCommandPalette(s *chatState) {
 								current := paletteCachedVisibleItems(s, p, k.Text())
 								if k.Key == ui.KeyUp {
 									p.move(-1, len(current))
-									// 选中项移动不是数据变化，不能递增 invalidateGen，否则候选缓存重算。
-									s.invalidate()
+									selSig.Set(p.selected)
 									return true
 								}
 								if k.Key == ui.KeyDown {
 									p.move(1, len(current))
-									// 选中项移动不是数据变化，不能递增 invalidateGen，否则候选缓存重算。
-									s.invalidate()
+									selSig.Set(p.selected)
 									return true
 								}
 								if k.Key == ui.KeyEnter {
@@ -1278,9 +1313,10 @@ func renderCommandPalette(s *chatState) {
 					})
 
 				// 候选项列表或空状态
-				ui.Dynamic(func() {
-					filtered := currentItems()
-					if len(filtered) == 0 {
+				hasItems := ui.NewMemo(func() bool { return len(currentItems()) != 0 })
+				ui.Show(func() bool { return !hasItems.Get() }, func() {
+					ui.Dynamic(func() {
+						resultsRev.Get()
 						ui.Row().Key("palette-empty-row").
 							Style(ui.Style{Width: style.Fill, Padding: style.Pad(
 								Space7, 0), Justify: style.Center}).
@@ -1296,109 +1332,114 @@ func renderCommandPalette(s *chatState) {
 								ui.Text(title).
 									Style(ui.Style{MaxLines: 1, MinWidth: style.Px(0), Ellipsis: "…", FontSize: uiFont(TypeFootnote), TextColor: color})
 							})
-						return
-					}
+					})
+				})
+				ui.Show(hasItems.Get, func() {
 					ui.ScrollView().Key("palette-scroll").
 						Style(ui.Style{MaxHeight: style.Px(paletteListMaxHeight), Width: style.Fill}).
 						Children(func() {
-							ui.Column().Key("palette-items-list").
-								Style(ui.Style{Width: style.Fill, Gap: Space0}).
-								Children(func() {
-									for i, it := range filtered {
-										idx := i
-										item := it
+							ui.Dynamic(func() {
+								filtered := currentItems()
+								shortcutBindingsSignal.Get()
+								ui.Column().Key("palette-items-list").
+									Style(ui.Style{Width: style.Fill, Gap: Space0}).
+									Children(func() {
+										for i, it := range filtered {
+											idx := i
+											item := it
 
-										row := ui.ButtonBase().Key("palette-item-" + item.id).
-											Label(item.title).
-											Style(func() ui.Style {
-												st := ui.Style{
-													Width:   style.Fill,
-													Padding: style.Pad(Space3, Space3),
-													Radius:  RadiusSM,
-													Align:   style.Center,
-													Justify: style.Start,
-													Gap:     Space3,
-													Cursor:  style.CursorPointer,
-												}
-												if selSig.Get() == idx {
-													st.Background = ThemeSelected()
-												} else {
-													st.Hover = &ui.Style{Background: ThemeHover()}
-												}
-												return st
-											}).
-											OnHover(func(in bool) {
-												if in && selSig.Peek() != idx {
+											row := ui.ButtonBase().Key("palette-item-" + item.id).
+												Label(item.title).
+												Style(func() ui.Style {
+													st := ui.Style{
+														Width:   style.Fill,
+														Padding: style.Pad(Space3, Space3),
+														Radius:  RadiusSM,
+														Align:   style.Center,
+														Justify: style.Start,
+														Gap:     Space3,
+														Cursor:  style.CursorPointer,
+													}
+													if selSig.Get() == idx {
+														st.Background = ThemeSelected()
+													} else {
+														st.Hover = &ui.Style{Background: ThemeHover()}
+													}
+													return st
+												}).
+												OnHover(func(in bool) {
+													if in && selSig.Peek() != idx {
+														p.selected = idx
+														selSig.Set(idx)
+													}
+												}).
+												OnClick(func() {
 													p.selected = idx
 													selSig.Set(idx)
-												}
-											}).
-											OnClick(func() {
-												p.selected = idx
-												selSig.Set(idx)
-												executePaletteSelection(s, paletteCachedVisibleItems(s, p, querySig.Peek()))
-											})
-
-										ui.Effect(func() {
-											if selSig.Get() == idx && p.scrollSelection {
-												p.scrollSelection = false
-												row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-											}
-										})
-
-										kindLabel := locale.T("sidePalKindCommand")
-										switch item.kind {
-										case "thread":
-											kindLabel = locale.T("sidePalKindChat")
-										case "decision":
-											kindLabel = locale.T("sidePalKindDecision")
-										case "task":
-											kindLabel = locale.T("sidePalKindTask")
-										case "goal":
-											kindLabel = locale.T("sidePalKindGoal")
-										case "automation":
-											kindLabel = locale.T("sidePalKindAutomation")
-										case "project":
-											kindLabel = locale.T("sidePalKindProject")
-										case "message":
-											kindLabel = locale.T("sidePalKindMessage")
-										}
-
-										row.Children(func() {
-											ui.Box().Key("palette-kind-tag-" + item.id).
-												Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeHover()}).
-												Children(func() {
-													ui.Text(kindLabel).
-														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+													executePaletteSelection(s, paletteCachedVisibleItems(s, p, querySig.Peek()))
 												})
 
-											ui.Text(item.title).
-												Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
-
-											if item.statusText != "" {
-												statusCol := ThemeSecondaryText()
-												if item.statusColor != nil {
-													statusCol = item.statusColor()
+											ui.Effect(func() {
+												if selSig.Get() == idx && p.scrollSelection {
+													p.scrollSelection = false
+													row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 												}
-												ui.Text(item.statusText).
-													Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: statusCol, NoShrink: true, MaxLines: 1})
+											})
+
+											kindLabel := locale.T("sidePalKindCommand")
+											switch item.kind {
+											case "thread":
+												kindLabel = locale.T("sidePalKindChat")
+											case "decision":
+												kindLabel = locale.T("sidePalKindDecision")
+											case "task":
+												kindLabel = locale.T("sidePalKindTask")
+											case "goal":
+												kindLabel = locale.T("sidePalKindGoal")
+											case "automation":
+												kindLabel = locale.T("sidePalKindAutomation")
+											case "project":
+												kindLabel = locale.T("sidePalKindProject")
+											case "message":
+												kindLabel = locale.T("sidePalKindMessage")
 											}
 
-											if item.subtitle != "" {
-												ui.Text(item.subtitle).
-													Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
-											}
-											if mods, key, ok := shortcutBindingFor(item.shortcutID); ok {
-												Kbd("palette-kbd-"+item.id, formatShortcutKeys(mods, key))
-											}
-										})
-									}
-									if p.msgSearching {
-										renderPaletteStatusRow("palette-msg-searching", locale.T("sidePalSearching"), ThemeSecondaryText())
-									} else if p.msgErr != "" {
-										renderPaletteStatusRow("palette-msg-error", locale.T("sidePalSearchFailed", "err", p.msgErr), ThemeDanger())
-									}
-								})
+											row.Children(func() {
+												ui.Box().Key("palette-kind-tag-" + item.id).
+													Style(ui.Style{Padding: style.Pad(Space0, Space2), Radius: RadiusXS, Background: ThemeHover()}).
+													Children(func() {
+														ui.Text(kindLabel).
+															Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText()})
+													})
+
+												ui.Text(item.title).
+													Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), Grow: 1, MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+
+												if item.statusText != "" {
+													statusCol := ThemeSecondaryText()
+													if item.statusColor != nil {
+														statusCol = item.statusColor()
+													}
+													ui.Text(item.statusText).
+														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: statusCol, NoShrink: true, MaxLines: 1})
+												}
+
+												if item.subtitle != "" {
+													ui.Text(item.subtitle).
+														Style(ui.Style{FontSize: uiFont(TypeCaption), TextColor: ThemeSecondaryText(), MinWidth: style.Px(0), MaxLines: 1, Ellipsis: "…"})
+												}
+												if mods, key, ok := shortcutBindingFor(item.shortcutID); ok {
+													Kbd("palette-kbd-"+item.id, formatShortcutKeys(mods, key))
+												}
+											})
+										}
+										if p.msgSearching {
+											renderPaletteStatusRow("palette-msg-searching", locale.T("sidePalSearching"), ThemeSecondaryText())
+										} else if p.msgErr != "" {
+											renderPaletteStatusRow("palette-msg-error", locale.T("sidePalSearchFailed", "err", p.msgErr), ThemeDanger())
+										}
+									})
+							})
 						})
 				})
 

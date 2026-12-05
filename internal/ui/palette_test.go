@@ -673,7 +673,7 @@ func TestPaletteFooterShowsKeyHintsAndResultCount(t *testing.T) {
 	})
 }
 
-// 验证数据未变化时静止渲染命中缓存，会话列表变化并 invalidate 后缓存刷新。
+// 验证静止渲染命中缓存，发布会话目录变化后缓存刷新。
 func TestPaletteCacheRefreshesOnThreadChange(t *testing.T) {
 	fake := NewFakeClient()
 	state := newChatState(fake)
@@ -710,7 +710,7 @@ func TestPaletteCacheRefreshesOnThreadChange(t *testing.T) {
 	state.mu.Lock()
 	state.threads = append(state.threads, Thread{ID: "t-new", ProjectID: "p1", Title: "缓存新会话"})
 	state.mu.Unlock()
-	state.invalidate()
+	state.publishCatalog()
 
 	waitFor(t, tt, func() bool { return hasText(tt, "缓存新会话") })
 

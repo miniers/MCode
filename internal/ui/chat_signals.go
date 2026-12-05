@@ -3,6 +3,7 @@ package mcodeui
 import (
 	"maps"
 	"slices"
+	"sync"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -42,6 +43,25 @@ func (p *snapPub[T]) post(s *chatState, seq uint64, v T) {
 			return
 		}
 		sig.Set(v)
+	})
+}
+
+// publishViewRevision wakes readers of locked state. The posted callback
+// reads the newest revision so out-of-order posts cannot roll it back.
+func publishViewRevision(s *chatState, mu *sync.Mutex, pub *snapPub[uint64]) {
+	mu.Lock()
+	sig := pub.sig
+	if sig == nil {
+		mu.Unlock()
+		return
+	}
+	pub.nextLocked()
+	mu.Unlock()
+	postFileManagerUI(s, nil, func() {
+		mu.Lock()
+		rev := pub.seq
+		mu.Unlock()
+		sig.Set(rev)
 	})
 }
 

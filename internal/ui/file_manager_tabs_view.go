@@ -782,8 +782,7 @@ func renderFileManagerPanes(s *chatState, snap fileManagerPanelSnapshot, splitVi
 		pruneFileManagerCodeViews(st, live)
 	})
 
-	ui.Dynamic(func() {
-		lk := layoutMemo.Get()
+	ui.For(func() []fileManagerPaneLayoutKey { return []fileManagerPaneLayoutKey{layoutMemo.Get()} }, func(fileManagerPaneLayoutKey) int { return 0 }, func(lk fileManagerPaneLayoutKey) {
 		curSnap := peekSnap()
 
 		setPreviewFocus := func(tab fileManagerTabSnapshot, prefix string) {

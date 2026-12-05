@@ -43,6 +43,7 @@ var (
 // memoryPanelState 维护单个聊天窗口下的记忆面板状态。
 // 提议列表来自本地表，搜索与 Working Memory 直接读 Nowledge Mem。
 type memoryPanelState struct {
+	viewPub     snapPub[uint64]
 	open        bool
 	tab         int
 	projectPath string
@@ -160,6 +161,16 @@ func (st *memoryPanelState) IsOpen() bool {
 	return st.open
 }
 
+func (s *chatState) invalidateMemoryPanel() {
+	memoryPanelMu.Lock()
+	st := memoryPanelStates[s]
+	memoryPanelMu.Unlock()
+	if st != nil {
+		publishViewRevision(s, &memoryPanelMu, &st.viewPub)
+	}
+	s.invalidate()
+}
+
 // toggleMemoryPanel 切换记忆面板；打开时刷新待审列表并触发一次角标计数。
 func (s *chatState) toggleMemoryPanel() {
 	if s == nil {
@@ -173,14 +184,14 @@ func (s *chatState) toggleMemoryPanel() {
 	if st.open {
 		st.open = false
 		memoryPanelMu.Unlock()
-		s.invalidate()
+		s.invalidateMemoryPanel()
 		return
 	}
 	st.open = true
 	st.err = ""
 	needAll := st.tab == memoryTabSearch && strings.TrimSpace(st.searchQuery) == ""
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 	s.reloadMemoryProposals()
 	s.refreshPendingMemoryCount(false)
 	if needAll {
@@ -198,7 +209,7 @@ func (s *chatState) closeMemoryPanel() {
 	st.open = false
 	st.creating = false
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 }
 
 // switchMemoryTab 切换标签页；切到「全部记忆」且查询为空时重载列表，Working Memory 首次进入时才拉取正文。
@@ -225,7 +236,7 @@ func (s *chatState) switchMemoryTab(tab int) {
 		s.reloadWorkingMemory()
 		return
 	}
-	s.invalidate()
+	s.invalidateMemoryPanel()
 }
 
 // resetMemoryProjectCachesLocked 在切换项目时清理旧项目的记忆缓存并标记列表滚动复位。
@@ -272,6 +283,7 @@ func (s *chatState) syncMemoryPanelProject() {
 	needAll := st.open && st.tab == memoryTabSearch && strings.TrimSpace(st.searchQuery) == ""
 	needWM := st.open && st.tab == memoryTabWorking
 	memoryPanelMu.Unlock()
+	publishViewRevision(s, &memoryPanelMu, &st.viewPub)
 	if needPending {
 		s.reloadMemoryProposals()
 	}
@@ -303,7 +315,7 @@ func (s *chatState) reloadMemoryProposals() {
 		st.proposals = nil
 	}
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 	if path == "" {
 		return
 	}
@@ -325,7 +337,7 @@ func (s *chatState) reloadMemoryProposals() {
 		if toastDelta > 0 {
 			s.setToast(locale.T("sideMemoryNewProposalsToast", "count", toastDelta))
 		}
-		s.invalidate()
+		s.invalidateMemoryPanel()
 	}()
 }
 
@@ -381,7 +393,7 @@ func (s *chatState) refreshPendingMemoryCount(force bool) {
 		}
 		if err == nil {
 			publishHeaderMemoryBadge(s)
-			s.invalidate()
+			s.invalidateMemoryPanel()
 		}
 	}(path)
 }
@@ -413,7 +425,7 @@ func (s *chatState) toggleMemoryProposalExpand(id string) {
 		st.condensing = false
 		st.condenseErr = ""
 		memoryPanelMu.Unlock()
-		s.invalidate()
+		s.invalidateMemoryPanel()
 		return
 	}
 	path := st.projectPath
@@ -442,7 +454,7 @@ func (s *chatState) toggleMemoryProposalExpand(id string) {
 	st.condensing = false
 	st.condenseErr = ""
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 	s.loadSimilarMemories(id, path, title)
 }
 
@@ -469,7 +481,7 @@ func (s *chatState) loadSimilarMemories(id, path, title string) {
 			}
 		}
 		memoryPanelMu.Unlock()
-		s.invalidate()
+		s.invalidateMemoryPanel()
 	}()
 }
 
@@ -487,7 +499,7 @@ func (s *chatState) setMemoryProposalTarget(id, targetID string) {
 	}
 	st.busyID = id
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 
 	go func() {
 		err := s.client.SetMemoryProposalTarget(id, targetID)
@@ -499,7 +511,7 @@ func (s *chatState) setMemoryProposalTarget(id, targetID string) {
 			st.err = err.Error()
 		}
 		memoryPanelMu.Unlock()
-		s.invalidate()
+		s.invalidateMemoryPanel()
 		if err == nil {
 			s.reloadMemoryProposals()
 		}
@@ -538,7 +550,7 @@ func (s *chatState) condenseMemoryDraft() {
 	if title == "" && strings.TrimSpace(content) == "" {
 		st.condenseErr = locale.T("sideMemoryCondenseEmptyErr")
 		memoryPanelMu.Unlock()
-		s.invalidate()
+		s.invalidateMemoryPanel()
 		return
 	}
 	st.condensing = true
@@ -547,7 +559,7 @@ func (s *chatState) condenseMemoryDraft() {
 	if path == "" {
 		path = s.getSelectedProjectPath()
 	}
-	s.invalidate()
+	s.invalidateMemoryPanel()
 
 	go func(p, t, body, merge string) {
 		newTitle, newContent, err := s.client.CondenseMemory(p, t, body, merge)
@@ -564,7 +576,7 @@ func (s *chatState) condenseMemoryDraft() {
 			}
 		}
 		memoryPanelMu.Unlock()
-		s.invalidate()
+		s.invalidateMemoryPanel()
 	}(path, title, content, mergeWith)
 }
 
@@ -607,7 +619,7 @@ func (s *chatState) saveMemoryProposalEdits() {
 	memoryPanelMu.Lock()
 	st.busyID = id
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 
 	go func(target MemoryProposal) {
 		err := s.client.UpdateMemoryProposal(target)
@@ -629,7 +641,7 @@ func (s *chatState) saveMemoryProposalEdits() {
 			}
 		}
 		memoryPanelMu.Unlock()
-		s.invalidate()
+		s.invalidateMemoryPanel()
 	}(p)
 }
 
@@ -656,7 +668,7 @@ func (s *chatState) acceptMemoryProposal(id string) {
 	}
 	st.busyID = id
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 
 	go func() {
 		p, err := s.client.AcceptMemoryProposal(id)
@@ -715,7 +727,7 @@ func (s *chatState) acceptMemoryProposal(id string) {
 			s.refreshAfterMemoryChange(reloadWM)
 		}
 		publishHeaderMemoryBadge(s)
-		s.invalidate()
+		s.invalidateMemoryPanel()
 	}()
 }
 
@@ -771,7 +783,7 @@ func (s *chatState) toggleMemoryProposalScope(id string) {
 	} else {
 		p.Scope = memoryScopeGlobal
 	}
-	s.invalidate()
+	s.invalidateMemoryPanel()
 
 	go func() {
 		err := s.client.UpdateMemoryProposal(p)
@@ -790,7 +802,7 @@ func (s *chatState) toggleMemoryProposalScope(id string) {
 			}
 		}
 		memoryPanelMu.Unlock()
-		s.invalidate()
+		s.invalidateMemoryPanel()
 	}()
 }
 
@@ -807,7 +819,7 @@ func (s *chatState) rejectMemoryProposal(id string) {
 	}
 	st.busyID = id
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 
 	go func() {
 		err := s.client.RejectMemoryProposal(id)
@@ -832,7 +844,7 @@ func (s *chatState) rejectMemoryProposal(id string) {
 		}
 		memoryPanelMu.Unlock()
 		publishHeaderMemoryBadge(s)
-		s.invalidate()
+		s.invalidateMemoryPanel()
 	}()
 }
 
@@ -846,7 +858,7 @@ func (s *chatState) requestCreateMemoryProposal() {
 	st.creating = true
 	st.newTitle, st.newContent, st.newUnitType, st.err = "", "", memoryDefaultUnitType, ""
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 }
 
 // cancelCreateMemoryProposal 关闭「新建记忆」表单。
@@ -859,7 +871,7 @@ func (s *chatState) cancelCreateMemoryProposal() {
 	st.creating = false
 	st.err = ""
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 }
 
 // createMemoryProposal 手动新建一条记忆提议（来源记为 user，仍需本人接受后才写入）。
@@ -879,7 +891,7 @@ func (s *chatState) createMemoryProposal() {
 		memoryPanelMu.Lock()
 		st.err = locale.T("sideMemoryTitleEmptyErr")
 		memoryPanelMu.Unlock()
-		s.invalidate()
+		s.invalidateMemoryPanel()
 		return
 	}
 	s.mu.Lock()
@@ -902,7 +914,7 @@ func (s *chatState) createMemoryProposal() {
 			st.err = err.Error()
 			if p.ID == "" {
 				memoryPanelMu.Unlock()
-				s.invalidate()
+				s.invalidateMemoryPanel()
 				return
 			}
 		} else {
@@ -931,7 +943,7 @@ func (s *chatState) createMemoryProposal() {
 			s.loadSimilarMemories(newID, path, strings.TrimSpace(newTitle))
 		}
 		publishHeaderMemoryBadge(s)
-		s.invalidate()
+		s.invalidateMemoryPanel()
 	}()
 }
 
@@ -965,7 +977,7 @@ func (s *chatState) reloadAllMemories() {
 		st.allLoaded = false
 	}
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 	if path == "" {
 		return
 	}
@@ -986,7 +998,7 @@ func (s *chatState) reloadAllMemories() {
 			}
 		}
 		memoryPanelMu.Unlock()
-		s.invalidate()
+		s.invalidateMemoryPanel()
 	}(path, gen)
 }
 
@@ -1011,6 +1023,7 @@ func (s *chatState) editMemorySearchQuery(query string) {
 		st.resetSearchList = true
 	}
 	memoryPanelMu.Unlock()
+	publishViewRevision(s, &memoryPanelMu, &st.viewPub)
 	if cleared {
 		s.reloadAllMemories()
 	}
@@ -1052,7 +1065,7 @@ func (s *chatState) searchMemories() {
 		st.projectPath = path
 		memoryPanelMu.Unlock()
 	}
-	s.invalidate()
+	s.invalidateMemoryPanel()
 
 	go func(p, q string, g uint64) {
 		items, err := s.client.SearchMemories(p, q)
@@ -1067,7 +1080,7 @@ func (s *chatState) searchMemories() {
 			}
 		}
 		memoryPanelMu.Unlock()
-		s.invalidate()
+		s.invalidateMemoryPanel()
 	}(path, query, gen)
 }
 
@@ -1092,7 +1105,7 @@ func (s *chatState) requestForgetMemory(id string) {
 	st.searchNotice = ""
 	st.searchErr = ""
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 }
 
 // cancelForgetMemory 退出「忘掉」的确认态，不发起任何请求。
@@ -1104,7 +1117,7 @@ func (s *chatState) cancelForgetMemory() {
 	memoryPanelMu.Lock()
 	st.forgetConfirmID = ""
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 }
 
 // confirmForgetMemory 在后台忘掉一条记忆：真删除或标记废弃都从当前结果里移除该行，
@@ -1131,7 +1144,7 @@ func (s *chatState) confirmForgetMemory(id string) {
 		st.projectPath = path
 		memoryPanelMu.Unlock()
 	}
-	s.invalidate()
+	s.invalidateMemoryPanel()
 
 	go func(p, target string) {
 		deleted, err := s.client.ForgetMemory(p, target)
@@ -1166,7 +1179,7 @@ func (s *chatState) confirmForgetMemory(id string) {
 		if err == nil {
 			s.refreshAfterMemoryChange(reloadWM)
 		}
-		s.invalidate()
+		s.invalidateMemoryPanel()
 	}(path, id)
 }
 
@@ -1218,11 +1231,11 @@ func (s *chatState) exportMemories() {
 		st.projectPath = path
 		memoryPanelMu.Unlock()
 	}
-	s.invalidate()
+	s.invalidateMemoryPanel()
 
 	go func(p string) {
 		// 无论成功、取消还是失败，结束时都复位按钮并刷新界面。
-		defer s.invalidate()
+		defer s.invalidateMemoryPanel()
 		setErr := func(msg string) {
 			memoryPanelMu.Lock()
 			st.exporting = false
@@ -1281,7 +1294,7 @@ func (s *chatState) reloadWorkingMemory() {
 	st.wmLoading = true
 	st.wmErr = ""
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 
 	go func(p string) {
 		text, err := s.client.WorkingMemory(p)
@@ -1294,7 +1307,7 @@ func (s *chatState) reloadWorkingMemory() {
 			st.wmText = text
 		}
 		memoryPanelMu.Unlock()
-		s.invalidate()
+		s.invalidateMemoryPanel()
 	}(path)
 }
 
@@ -1310,7 +1323,7 @@ func (s *chatState) dismissMemoryPanelError() {
 	st.searchErr = ""
 	st.wmErr = ""
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 }
 
 // setMemoryEdit 写入展开编辑区的字段（field 取 title / content / unit / importance）。
@@ -1376,7 +1389,7 @@ func (s *chatState) distillCurrentThread() {
 	st.distilling = true
 	st.err = ""
 	memoryPanelMu.Unlock()
-	s.invalidate()
+	s.invalidateMemoryPanel()
 
 	go func() {
 		added, err := s.client.DistillThreadMemories(path, threadID)
@@ -1392,6 +1405,6 @@ func (s *chatState) distillCurrentThread() {
 			s.reloadMemoryProposals()
 			s.refreshPendingMemoryCount(true)
 		}
-		s.invalidate()
+		s.invalidateMemoryPanel()
 	}()
 }

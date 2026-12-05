@@ -449,10 +449,13 @@ func TestFileManagerTruncatedNotice(t *testing.T) {
 
 	if st := getFileManagerState(s); st != nil {
 		fileManagerMu.Lock()
-		ensureFileTreeLocked(st).rootTruncated = true
+		tree := ensureFileTreeLocked(st)
+		tree.rootTruncated = true
+		fileTreeBumpOutlineGenLocked(tree)
+		notify := fileTreePrepareNotifyLocked(tree)
 		fileManagerMu.Unlock()
+		notify()
 	}
-	s.invalidate()
 
 	waitFor(t, tt, func() bool { return hasText(tt, "目录条目已截断（仅显示前 1000 个条目）") })
 }

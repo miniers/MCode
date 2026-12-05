@@ -150,6 +150,8 @@ var shortcutOverridesMu sync.RWMutex
 // shortcutOverrides 保存当前生效的快捷键覆盖（快捷键 id -> 按键规格字符串）。
 var shortcutOverrides map[string]string
 
+var shortcutBindingsSignal = ui.NewSignal(uint64(0))
+
 // effectiveShortcutBindingsList 保存应用覆盖后的有效绑定表，避免渲染与按键匹配每帧重建切片。
 var effectiveShortcutBindingsList = effectiveShortcutBindingsFor(nil)
 
@@ -172,6 +174,7 @@ func setShortcutOverrides(m map[string]string) {
 	effectiveShortcutBindingsList = effectiveShortcutBindingsFor(overrides)
 	registeredShortcutsList = registeredShortcutsFrom(effectiveShortcutBindingsList)
 	shortcutOverridesMu.Unlock()
+	shortcutBindingsSignal.Set(shortcutBindingsSignal.Peek() + 1)
 
 	// 设置页输入框跟随已应用的覆盖，避免展示过期内容。
 	syncShortcutDrafts(overrides)

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"sync"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -21,22 +20,20 @@ const (
 	sessionStatsMaxWidth float32 = 330
 )
 
-// sessionStatsOpens 记录各窗口「会话统计」浮层的开合状态，key 为窗口的 chatState。
-// 与 threadChangeStatsStates 一样用包级 map，避免为一次性视图状态改动 chatState 字段表；
-// 只在 UI 线程读写。
-var (
-	sessionStatsMu    sync.Mutex
-	sessionStatsOpens = make(map[*chatState]bool)
-)
-
-// sessionStatsOpen 读取指定窗口的会话统计浮层是否打开。
-func sessionStatsOpen(s *chatState) bool {
-	if s == nil {
-		return false
+func sessionStatsOpenSignal(s *chatState) *ui.Signal[bool] {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pub := &s.sessionStatsOpenPub
+	if pub.sig == nil {
+		*pub = newComparableSnapPub(s.sessionStatsIsOpen)
 	}
-	sessionStatsMu.Lock()
-	defer sessionStatsMu.Unlock()
-	return sessionStatsOpens[s]
+	return pub.sig
+}
+
+func sessionStatsOpen(s *chatState) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sessionStatsIsOpen
 }
 
 // setSessionStatsOpen 写入指定窗口的会话统计浮层开合状态。
@@ -44,13 +41,19 @@ func setSessionStatsOpen(s *chatState, open bool) {
 	if s == nil {
 		return
 	}
-	sessionStatsMu.Lock()
-	defer sessionStatsMu.Unlock()
-	if !open {
-		delete(sessionStatsOpens, s)
+	s.mu.Lock()
+	if s.sessionStatsIsOpen == open {
+		s.mu.Unlock()
 		return
 	}
-	sessionStatsOpens[s] = true
+	s.sessionStatsIsOpen = open
+	pub := &s.sessionStatsOpenPub
+	hasSignal := pub.sig != nil
+	seq := pub.nextLocked()
+	s.mu.Unlock()
+	if hasSignal {
+		pub.post(s, seq, open)
+	}
 }
 
 // sessionStatsRowInComposer 判断「会话统计」按钮是否由输入框上方的改动行承载：
@@ -79,16 +82,8 @@ func renderSessionStatsButton(s *chatState, threadID, key string) {
 
 func renderSessionStatsButtonFloating(s *chatState, threadID, key string, floating bool) {
 	c := ui.Current()
-	openSig := ui.NewSignal(sessionStatsOpen(s))
+	openSig := sessionStatsOpenSignal(s)
 	hoverSig := ui.NewSignal(false)
-	ui.WatchFunc(func() bool {
-		s.track()
-		return sessionStatsOpen(s)
-	}, func(cur, _ bool) {
-		if openSig.Peek() != cur {
-			openSig.Set(cur)
-		}
-	}, nil)
 	btn := ui.ButtonBase().Key(key + "-stats-btn").
 		Label(locale.T("tlStatsTitle")).
 		Tooltip(locale.T("tlStatsTooltip")).
@@ -116,8 +111,7 @@ func renderSessionStatsButtonFloating(s *chatState, threadID, key string, floati
 	appFlyoutPopover(key+"-stats-popover", btn, openSig, func() {
 		setSessionStatsOpen(s, false)
 	}, appFlyoutProps{Width: int(sessionStatsMaxWidth), Background: &background}, func() {
-		ui.Dynamic(func() {
-			s.track()
+		ui.Show(openSig.Get, func() {
 			renderSessionStatsPopover(s, threadID, key, native)
 		})
 	})
@@ -515,13 +509,29 @@ func formatLiveStatsDuration(d time.Duration) string {
 // 子代理与费用分组，没有数据的分组整组跳过。
 func renderSessionStatsPopover(s *chatState, threadID, key string, native bool) {
 	c := ui.Current()
-	st := collectSessionStats(s, threadID, c.Now())
-	// 主回合仍在执行时每秒重渲染读秒；起点 0 秒也要安排下一帧。
-	// 浮层关闭后内容不再渲染，终态不再续帧；读秒与 ReduceMotion 无关。
-	if st.liveRunning {
-		afterNextSecond()
-	}
+	tick := ui.NewSignal(uint64(0))
+	ui.Dynamic(func() {
+		tick.Get()
+		if s != nil {
+			s.selectionSignal().Get()
+			s.timelineSignal().Get()
+			s.catalogSignal().Get()
+			s.composerAuxSignal().Get()
+			swarmStateSignal(s).Get()
+		}
+		now := c.Now()
+		st := collectSessionStats(s, threadID, now)
+		if st.liveRunning {
+			cancel := c.After(time.Second-time.Duration(now.UnixNano()%int64(time.Second)), func() {
+				tick.Set(tick.Peek() + 1)
+			})
+			ui.OnCleanup(cancel)
+		}
+		renderSessionStatsCard(st, key, native)
+	})
+}
 
+func renderSessionStatsCard(st sessionStatsSummary, key string, native bool) {
 	var tokenRows, activityRows, toolRows, timeRows, changeRows, beeRows [][2]string
 	total := st.usage.Total
 	if total.Input > 0 || total.Output > 0 || total.Cached > 0 {

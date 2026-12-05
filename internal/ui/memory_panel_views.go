@@ -169,10 +169,14 @@ func renderMemoryModal(s *chatState) {
 	if st == nil {
 		return
 	}
+	if s.uiContext() == nil {
+		s.bindUIContext(ui.Current())
+	}
+	viewSig := headerUint64Signal(&memoryPanelMu, &st.viewPub)
 	readSnap := func() memoryPanelSnapshot {
-		if s != nil {
-			s.track()
-		}
+		viewSig.Get()
+		s.selectionSignal().Get()
+		sidebarSettingsSignal(s).Get()
 		return snapshotMemoryPanel(s)
 	}
 	syncProjectPath := func() {
@@ -194,21 +198,28 @@ func renderMemoryModal(s *chatState) {
 		}
 	}
 
-	initSnap := readSnap()
-	if initSnap.open {
-		syncProjectPath()
-	}
+	initSnap := snapshotMemoryPanel(s)
 	openSig := ui.NewSignal(initSnap.open)
 	ui.Watch(func() bool {
 		return readSnap().open
 	}, func(on, _ bool) {
 		if !on {
 			modalDragReset(modalDragMemoryPanel)
-		} else {
-			syncProjectPath()
 		}
 		if openSig.Peek() != on {
 			openSig.Set(on)
+		}
+	})
+	ui.Watch(func() string {
+		if !openSig.Get() {
+			return ""
+		}
+		s.selectionSignal().Get()
+		s.catalogSignal().Get()
+		return s.getSelectedProjectPath()
+	}, func(path, _ string) {
+		if path != "" {
+			syncProjectPath()
 		}
 	})
 	ui.Watch(openSig.Get, func(on, prev bool) {

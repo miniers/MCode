@@ -112,13 +112,11 @@ func TestSessionStatsLiveTotalGrowsWithoutMessages(t *testing.T) {
 }
 
 // TestSessionStatsLiveZeroStartTicks 验证起点 0 秒时也安排下一秒刷新并显示 0s，
-// 不用实时值 > 0 作守卫；读秒帧由渲染计数观察（Tester 的 FramePending 不含 After 定时器）。
+// 不用实时值 > 0 作守卫；推进虚拟时钟后直接检查文案。
 func TestSessionStatsLiveZeroStartTicks(t *testing.T) {
 	var s *chatState
-	renders := 0
 	tt := ui.NewTester(func() {
 		c := ui.Current()
-		renders++
 		if s == nil {
 			s, _ = newSessionStatsLiveFixture()
 			start := c.Now().Truncate(time.Second).Format(time.RFC3339Nano)
@@ -130,11 +128,7 @@ func TestSessionStatsLiveZeroStartTicks(t *testing.T) {
 	if !hasExactText(tt, "0s") {
 		t.Fatalf("起点 0 秒应显示 0s: %v", tt.Texts())
 	}
-	before := renders
 	tt.Advance(time.Second)
-	if renders <= before {
-		t.Fatal("起点 0 秒也应安排下一秒刷新")
-	}
 	if !hasExactText(tt, "1s") {
 		t.Fatalf("下一秒应读到 1s: %v", tt.Texts())
 	}
@@ -217,11 +211,8 @@ func TestSessionStatsLiveReplacesRunningTurnContribution(t *testing.T) {
 			}
 		}
 		s.bindUIContext(c)
-		ui.Dynamic(func() {
-			s.track()
-			renders++
-			renderSessionStatsPopover(s, "t1", "stats", true)
-		})
+		renders++
+		renderSessionStatsPopover(s, "t1", "stats", true)
 	}, 330, 400)
 	if !hasExactText(tt, "30s") {
 		t.Fatalf("运行轮 usage 25s 不应叠加到实时 30s 上: %v", tt.Texts())
@@ -233,7 +224,8 @@ func TestSessionStatsLiveReplacesRunningTurnContribution(t *testing.T) {
 	s.messages[0].TurnStartedAt = now.Add(-30 * time.Second).Format(time.RFC3339Nano)
 	s.messages[0].TurnCompletedAt = now.Add(-10 * time.Second).Format(time.RFC3339Nano)
 	s.mu.Unlock()
-	s.invalidate()
+	s.publishCatalog()
+	s.publishTimeline()
 	tt.Frame()
 	if !hasExactText(tt, "20s") {
 		t.Fatalf("完成后应按权威耗时 20s 冻结: %v", tt.Texts())

@@ -25,13 +25,11 @@ func TestTerminalDockTransition(t *testing.T) {
 			setAppReduceMotion(t, reduced)
 			s := newChatState(NewFakeClient())
 			defer s.close()
-			st := getTerminalState(s)
 			tt := ui.NewTesterWith(func() {
 				s.bindUIContext(ui.Current())
 				ui.Column().Key("shell").Style(ui.Style{Width: style.Fill, Height: style.Fill}).Children(func() { renderTerminalDock(s) })
 			}, 800, 600, ui.TesterOptions{ReduceMotion: reduced})
-			st.visible = true
-			s.invalidate()
+			toggleTerminal(s)
 			tt.Frame()
 			if !hasText(tt, "没有选中会话") {
 				t.Fatal("缺少终端空状态")
@@ -43,8 +41,7 @@ func TestTerminalDockTransition(t *testing.T) {
 				t.Fatal("减少动效时打开终端仍请求动画帧")
 			}
 			tt.Advance(DurSheet)
-			st.visible = false
-			s.invalidate()
+			toggleTerminal(s)
 			tt.Frame()
 			if reduced && tt.FrameRequested() {
 				t.Fatal("减少动效时关闭终端仍请求动画帧")

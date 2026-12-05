@@ -125,6 +125,10 @@ func (s *chatState) terminalSessionProjectLocked(threadID string) string {
 	return th.ProjectID
 }
 
+func (s *chatState) publishTerminalSessions() {
+	s.publishRevision(&s.terminalSessionsPub)
+}
+
 // refreshTerminalSessions 在后台刷新指定项目的终端会话列表并写入缓存。
 func (s *chatState) refreshTerminalSessions(projectID string) {
 	if s == nil || projectID == "" {
@@ -164,6 +168,7 @@ func (s *chatState) refreshTerminalSessions(projectID string) {
 		s.mu.Unlock()
 		if err == nil {
 			s.publishTimeline()
+			s.publishTerminalSessions()
 			s.invalidate()
 		}
 	}()
@@ -194,6 +199,7 @@ func (s *chatState) openTerminalSessionsModal(projectID string) {
 	s.terminalSessionsAllOpen = true
 	s.terminalSessionsProject = projectID
 	s.mu.Unlock()
+	s.publishTerminalSessions()
 	s.invalidate()
 }
 
@@ -205,6 +211,7 @@ func (s *chatState) closeTerminalSessionsModal() {
 	s.terminalSessionsAllOpen = false
 	s.terminalSessionsProject = ""
 	s.mu.Unlock()
+	s.publishTerminalSessions()
 	s.invalidate()
 }
 
@@ -229,6 +236,7 @@ func (s *chatState) resumeTerminalSession(projectID string, session TerminalSess
 	s.terminalResumeInflight[inflightKey] = true
 	seq := s.watchSeq
 	s.mu.Unlock()
+	s.publishTerminalSessions()
 	s.invalidate()
 
 	go func() {
@@ -236,6 +244,7 @@ func (s *chatState) resumeTerminalSession(projectID string, session TerminalSess
 			s.mu.Lock()
 			delete(s.terminalResumeInflight, inflightKey)
 			s.mu.Unlock()
+			s.publishTerminalSessions()
 			s.invalidate()
 		}()
 
@@ -267,6 +276,7 @@ func (s *chatState) resumeTerminalSession(projectID string, session TerminalSess
 			s.terminalSessionsProject = ""
 		}
 		s.mu.Unlock()
+		s.publishTerminalSessions()
 
 		if err := s.refreshProjectThreads(ctx, projectID); err != nil {
 			s.setToast(locale.T("cmpErrFetchChats", "err", err.Error()))
@@ -464,15 +474,22 @@ func renderTerminalSessionsModal(s *chatState) {
 	if s == nil {
 		return
 	}
+	if s.uiContext() == nil {
+		s.bindUIContext(ui.Current())
+	}
+	viewSig := s.revisionSignal(&s.terminalSessionsPub)
 	readOpen := func() (bool, string) {
-		s.track()
+		viewSig.Get()
+		s.selectionSignal().Get()
 		s.mu.Lock()
 		open := s.terminalSessionsAllOpen
 		projectID := s.terminalSessionsProject
 		s.mu.Unlock()
 		return open, projectID
 	}
-	initOpen, _ := readOpen()
+	s.mu.Lock()
+	initOpen := s.terminalSessionsAllOpen
+	s.mu.Unlock()
 	if !initOpen {
 		modalDragReset(modalDragTerminalSessions)
 	}

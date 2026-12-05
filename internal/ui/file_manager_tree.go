@@ -692,19 +692,20 @@ func fileTreeInvalidate(s *chatState, threadID string, dirs []string) {
 		}
 	}
 	// 让在途的旧请求失效，并允许这次重新请求同一个目录。
-	loadingCleared := false
+	navChanged := false
 	for _, dir := range targets {
 		tree.dirGen[dir]++
 		if tree.loading[dir] {
 			delete(tree.loading, dir)
-			loadingCleared = true
+			navChanged = true
 		}
 		tree.stale[dir] = true
-		if dir == "" {
+		if dir == "" && st.err != "" {
 			st.err = ""
+			navChanged = true
 		}
 	}
-	if loadingCleared {
+	if navChanged {
 		fileTreeBumpOutlineGenLocked(tree)
 	}
 	notify := fileTreePrepareNotifyLocked(tree)
@@ -1305,9 +1306,6 @@ func renderFileManagerNavigation(s *chatState, threadID, workDir string) {
 	searchFocusSig := st.searchFocusSignal()
 
 	navModeMemo := ui.NewMemo(func() fileTreeNavMode {
-		if s != nil {
-			s.track()
-		}
 		if querySig.Get() != "" {
 			return fileTreeNavMode{searchMode: true}
 		}
@@ -1345,17 +1343,18 @@ func renderFileManagerNavigation(s *chatState, threadID, workDir string) {
 				EmptyState(EmptyStateProps{Icon: IconFolder(), Title: locale.T("sideFileNoWorkspace")}).Style(ui.Style{Margin: style.Pad(style.AutoMargin)})
 				return
 			}
-			ui.Dynamic(func() {
+			ui.Show(func() bool { return navModeMemo.Get().searchMode }, func() {
+				ui.ScrollView().Key("file-manager-search-scroll").
+					Style(ui.Style{Grow: 1, Width: style.Fill, Padding: style.Pad(Space3, Space3)}).
+					Children(func() { renderFileManagerSearchResults(s, st, threadID) })
+			})
+			ui.For(func() []fileTreeNavMode {
 				mode := navModeMemo.Get()
 				if mode.searchMode {
-					ui.ScrollView().Key("file-manager-search-scroll").
-						Style(ui.Style{Grow: 1, Width: style.Fill, Padding: style.Pad(Space3, Space3)}).
-						Children(func() {
-							renderFileManagerSearchResults(s, st, threadID)
-						})
-					return
+					return nil
 				}
-
+				return []fileTreeNavMode{mode}
+			}, func(fileTreeNavMode) int { return 0 }, func(mode fileTreeNavMode) {
 				switch mode.kind {
 				case "git-loading":
 					LoadingIndicator("file-manager-only-changed-loading", locale.T("sideFileLoadingChanges"), IconSM).Style(ui.Style{Margin: style.Pad(style.AutoMargin)})
@@ -1376,9 +1375,6 @@ func renderFileManagerNavigation(s *chatState, threadID, workDir string) {
 				}
 			})
 			ui.Show(func() bool {
-				if s != nil {
-					s.track()
-				}
 				if querySig.Get() != "" {
 					return false
 				}

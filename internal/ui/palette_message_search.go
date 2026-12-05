@@ -76,10 +76,12 @@ func scheduleMessageSearch(s *chatState, p *paletteState, query string) {
 		p.msgHits = nil
 		p.msgQuery = ""
 		p.msgSearching = false
+		publishViewRevision(s, &paletteMu, &p.resultsPub)
 		return
 	}
 
 	p.msgSearching = true
+	publishViewRevision(s, &paletteMu, &p.resultsPub)
 	p.msgTimer = time.AfterFunc(paletteMessageSearchDebounce, func() {
 		ctx, cancel := context.WithTimeout(context.Background(), paletteMessageSearchTimeout)
 		defer cancel()
@@ -87,8 +89,8 @@ func scheduleMessageSearch(s *chatState, p *paletteState, query string) {
 		if err != nil {
 			hits = nil
 		}
-		// 搜索结果只能由 UI 线程写入面板状态：后台结果在下一次构建前应用。
-		s.updateWorkspace(func() {
+		// 搜索结果只能由 UI 线程写入面板状态。
+		apply := func() {
 			if p.msgSeq != seq {
 				return
 			}
@@ -104,7 +106,13 @@ func scheduleMessageSearch(s *chatState, p *paletteState, query string) {
 			if hadHits || len(hits) > 0 {
 				p.cacheValid = false
 			}
-		})
+			publishViewRevision(s, &paletteMu, &p.resultsPub)
+		}
+		if c := s.uiContext(); c != nil {
+			c.Post(apply)
+		} else {
+			s.updateWorkspace(apply)
+		}
 	})
 }
 

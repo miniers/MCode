@@ -307,6 +307,7 @@ func (s *chatState) setProjectIconError(projectID, msg string) {
 		s.projectIconErr[projectID] = msg
 	}
 	s.mu.Unlock()
+	s.publishCatalog()
 	s.invalidate()
 }
 
@@ -342,15 +343,19 @@ func (s *chatState) resetProjectIcon(projectID string) {
 func renderProjectIconRow(st *SettingsState) {
 	ui.Row().Key("project-icon-actions").Style(ui.Style{Align: style.Center, Gap: Space2}).Children(func() {
 		ui.Dynamic(func() {
-			st.track()
-			_, selected, _, ok := projectPageSelection(st)
+			st.domainSignal(settingsDomainPage).Get()
 			st.mu.Lock()
 			chat := st.chat
 			st.mu.Unlock()
-			if !ok || chat == nil {
+			if chat == nil {
 				return
 			}
-			chat.track()
+			chat.catalogSignal().Get()
+			chat.selectionSignal().Get()
+			_, selected, _, ok := projectPageSelection(st)
+			if !ok {
+				return
+			}
 			chat.mu.Lock()
 			manual := chat.projectIconManual[selected.ID]
 			errText := chat.projectIconErr[selected.ID]

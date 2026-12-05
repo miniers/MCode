@@ -596,7 +596,7 @@ func TestFlyoutSessionStatsTicksAndStopsNative(t *testing.T) {
 	s.messages[6].TurnStatus = "completed"
 	s.messages[6].TurnCompletedAt = done.Format(time.RFC3339Nano)
 	s.mu.Unlock()
-	s.invalidate()
+	s.publishTimeline()
 	menu.Frame()
 	if !hasExactText(menu, "1m 06s") {
 		t.Fatalf("主轮完成后应冻结在 1m 06s: %v", menu.Texts())

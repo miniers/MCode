@@ -66,8 +66,8 @@ type TrayQuotaPanel struct {
 	// lastErr 是上一次刷新没拿到数据时的提示；groups 仍保留上次的数据。
 	lastErr string
 
-	panel trayFlyoutWindow
-	rev   uiRev
+	panel      trayFlyoutWindow
+	dataSignal *ui.Signal[uint64]
 
 	ticker   *time.Ticker
 	stopCh   chan struct{}
@@ -77,8 +77,9 @@ type TrayQuotaPanel struct {
 // NewTrayQuotaPanel 创建托盘额度面板实例。
 func NewTrayQuotaPanel(opts TrayQuotaPanelOptions) *TrayQuotaPanel {
 	return &TrayQuotaPanel{
-		opts:   opts,
-		stopCh: make(chan struct{}),
+		opts:       opts,
+		stopCh:     make(chan struct{}),
+		dataSignal: ui.NewSignal(uint64(0)),
 	}
 }
 
@@ -198,15 +199,18 @@ func (p *TrayQuotaPanel) Close() {
 }
 
 func (p *TrayQuotaPanel) invalidatePanel() {
-	trayPanelRunOnMain(func() {
-		p.rev.bump()
-		p.mu.Lock()
-		panel := p.panel
-		p.mu.Unlock()
-		if panel != nil && !panel.IsDestroyed() {
-			panel.Invalidate()
-		}
-	})
+	trayPanelRunOnMain(p.publishPanel)
+}
+
+// publishPanel runs on the main thread after quota state has been updated.
+func (p *TrayQuotaPanel) publishPanel() {
+	p.dataSignal.Set(p.dataSignal.Peek() + 1)
+	p.mu.Lock()
+	panel := p.panel
+	p.mu.Unlock()
+	if panel != nil && !panel.IsDestroyed() {
+		panel.Invalidate()
+	}
 }
 
 func trayQuotaGroupsHaveAgy(groups []TrayQuotaGroup) bool {
@@ -315,13 +319,7 @@ func (p *TrayQuotaPanel) Refresh(force bool) {
 			if p.opts.OnSummary != nil {
 				p.opts.OnSummary(summary)
 			}
-			p.rev.bump()
-			p.mu.Lock()
-			panel := p.panel
-			p.mu.Unlock()
-			if panel != nil && !panel.IsDestroyed() {
-				panel.Invalidate()
-			}
+			p.publishPanel()
 		})
 	}()
 }
@@ -864,7 +862,7 @@ func (p *TrayQuotaPanel) renderView() {
 	c := ui.Current()
 	c.Root().Style(ui.Style{Background: trayPanelRootBackground(runtime.GOOS)})
 	ui.Dynamic(func() {
-		p.rev.subscribe()
+		p.dataSignal.Get()
 		p.mu.Lock()
 		groups := make([]TrayQuotaGroup, len(p.groups))
 		copy(groups, p.groups)
