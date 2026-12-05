@@ -273,15 +273,25 @@ func renderThemesSheet(c *ui.Context, st *SettingsState) {
 				if section.title == "强调" {
 					renderSettingsDivider(c, "theme-divider-system")
 					renderSettingRow(c, "row-theme-accent-system", locale.T("commonSystem"), func() {
-						theme, _ := st.cfg.Appearance.ThemeByID(id)
-						follows := theme.Colors["accent"] == config.ThemeAccentSystem
+						follows := st.cfg.Appearance.ResolvedThemeColors(id)["accent"] == config.ThemeAccentSystem
 						Switch(c, "theme-accent-system", &follows, locale.T("setCoreThemeAccentSystemA11y"), func(on bool) {
 							mutateTheme(st, func(a *config.AppearanceConfig) {
 								if on {
 									_ = a.SetThemeColor(id, "accent", config.ThemeAccentSystem)
-								} else {
-									a.ResetThemeColor(id, "accent")
+									return
 								}
+								// 初始值是具体颜色时，关闭就是还原到它。只有初始值本身是 system 才写具体色，
+								// 否则只删覆盖项解析结果仍是 system，开关会弹回打开。
+								theme, _ := a.ThemeByID(id)
+								if theme.Defaults["accent"] != config.ThemeAccentSystem {
+									a.ResetThemeColor(id, "accent")
+									return
+								}
+								accent := c.Preferences().Accent
+								if accent.A == 0 {
+									accent = resolvePalette(config.AppearanceConfig{}, theme.Base).Accent
+								}
+								_ = a.SetThemeColor(id, "accent", formatThemeColor(accent))
 							})
 						})
 					})
@@ -306,7 +316,7 @@ func themeFeedbackFade(c *ui.Context) ui.ElementTransition {
 }
 
 func renderThemeListItem(c *ui.Context, st *SettingsState, page *themesSheetState, id string) {
-	name := themeDisplayName(st.cfg.Appearance, id)
+	name := st.cfg.Appearance.ThemeDisplayName(id)
 	palette := resolvePalette(st.cfg.Appearance, id)
 	selected := page.editingID == id
 	button := ui.ButtonBase(c.Key("theme-list-" + id)).Label(name).AccessSelected(selected).Radius(RadiusMD).Cursor(ui.CursorPointer).OnClick(func() { page.editingID = id; st.invalidate() }).Transition(motionFeedback(c))

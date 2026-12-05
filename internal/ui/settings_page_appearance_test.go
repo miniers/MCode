@@ -39,7 +39,7 @@ func TestSettingsDetail_SyncAppearanceTheme(t *testing.T) {
 	}
 
 	st.cfg.Appearance.Theme = "custom"
-	st.cfg.Appearance.Themes = []config.ThemeDef{{ID: "custom", Base: config.ThemeLight, Colors: map[string]string{"accent": "#123456"}}}
+	st.cfg.Appearance.Themes = []config.ThemeDef{{ID: "custom", Base: config.ThemeLight, Defaults: map[string]string{"accent": "#000000"}, Colors: map[string]string{"accent": "#123456"}}}
 	tt.Frame()
 	if len(applied) != 3 || applied[2] != mygo.ThemeSource(config.ThemeLight) || activeTheme.Load().fixed.Accent != ui.Hex("#123456") {
 		t.Fatalf("用户主题未使用明暗基底: %v", applied)
@@ -52,6 +52,12 @@ func TestSettingsDetail_SyncAppearanceTheme(t *testing.T) {
 	tt.Frame()
 	if len(applied) != 4 {
 		t.Fatalf("主题内容未变却重复同步: %v", applied)
+	}
+
+	st.cfg.Appearance.Themes[0].Base = config.ThemeDark
+	tt.Frame()
+	if len(applied) != 5 || applied[4] != mygo.ThemeSource(config.ThemeDark) {
+		t.Fatalf("深色自定义主题应按深色主题源渲染: %v", applied)
 	}
 }
 
