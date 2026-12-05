@@ -275,6 +275,7 @@ func configureReviewComments(s *chatState, dp *diffPanelState, key reviewDiffKey
 }
 
 func renderReviewComment(s *chatState, dp *diffPanelState, comment reviewComment) {
+	bindGitPaneUIContext(s, ui.Current())
 	expandedSig := ui.NewSignal(comment.expanded)
 	confirmSig := ui.NewSignal(comment.confirmDelete)
 	staleSig := ui.NewSignal(comment.stale)
@@ -870,6 +871,7 @@ func renderReviewPRAction(s *chatState, dp *diffPanelState, tid string) {
 	if _, ok := s.client.(reviewPRClient); !ok {
 		return
 	}
+	bindGitPaneUIContext(s, ui.Current())
 	_, ai := s.client.(reviewPRAIClient)
 	workspace := reviewWorkspace(s, tid)
 	bodySig := ui.NewSignal("")

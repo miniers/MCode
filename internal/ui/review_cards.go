@@ -115,6 +115,7 @@ type reviewCardsController struct {
 
 // prepareReviewCards 准备审阅文件卡片列表的按行渲染与快捷键/滚动状态；可在独立列表或统一时间轴列表中按偏移量调用。
 func prepareReviewCards(s *chatState, dp *diffPanelState, host ui.Element, tid string, snapshot ReviewSnapshot, g *reviewGit, rh reviewHost, list *listController, rowOffset int, railWidth float32) reviewCardsController {
+	bindGitPaneUIContext(s, ui.Current())
 	files := snapshot.Files
 	base := reviewKey(s, tid, snapshot, "")
 	scope := reviewScope(snapshot.Scope)

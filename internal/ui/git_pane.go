@@ -172,6 +172,18 @@ func gitPaneAreaSignal(s *chatState, area string) *ui.Signal[uint64] {
 	return sig
 }
 
+func bindGitPaneUIContext(s *chatState, c *ui.Context) {
+	if s == nil || c == nil {
+		return
+	}
+	s.bindUIContext(c)
+	if ps := getGitPaneState(s); ps != nil {
+		ps.mu.Lock()
+		ps.uiContext = c
+		ps.mu.Unlock()
+	}
+}
+
 func publishGitPaneArea(ps *gitPaneState, area string) {
 	publishGitPaneAreaInContext(ps, area, nil)
 }
@@ -788,9 +800,7 @@ func (ps *gitPaneState) stopSyncAndRefresh(s *chatState, dp *diffPanelState) {
 
 func renderGitPane(s *chatState) {
 	c := ui.Current()
-	if s != nil {
-		s.bindUIContext(c)
-	}
+	bindGitPaneUIContext(s, c)
 	syncRoot := func() string {
 		if s == nil {
 			return "nil"
@@ -847,9 +857,6 @@ func renderGitPane(s *chatState) {
 		if ps == nil || dp == nil {
 			return
 		}
-		ps.mu.Lock()
-		ps.uiContext = c
-		ps.mu.Unlock()
 		_, hasGit := s.client.(gitPaneClient)
 		_, modern := s.client.(reviewClient)
 		_, hasHist := s.client.(gitHistoryClient)
@@ -1083,10 +1090,6 @@ func renderGitPaneFilterBar(s *chatState, ps *gitPaneState, dp *diffPanelState, 
 		return scopeSig.Get() == "all" && hasHist && workDirSig.Get() != ""
 	}
 
-	ui.Show(func() bool { return !showHist() }, func() {
-		renderReviewScope(s, dp)
-		ui.Spacer().Style(style.Grow(1), style.MinWidth(0))
-	})
 	ui.Show(showHist, func() {
 		ui.Show(searchOpenSig.Get, func() {
 			ui.Shortcut(0, ui.KeyEscape, closeSearch)
@@ -1112,6 +1115,9 @@ func renderGitPaneFilterBar(s *chatState, ps *gitPaneState, dp *diffPanelState, 
 				LoadingIndicator("git-history-writing", "", IconSM)
 			})
 		})
+	}, func() {
+		renderReviewScope(s, dp)
+		ui.Spacer().Style(style.Grow(1), style.MinWidth(0))
 	})
 }
 
@@ -2092,6 +2098,7 @@ func renderGitPaneEmpty(title string, icon *ui.SVG) {
 }
 
 func renderGitPaneNotRepoEmpty(s *chatState, threadID string) {
+	bindGitPaneUIContext(s, ui.Current())
 	ui.Column().Key("git-pane-empty").Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(Space3)).Children(func() {
 		var action func()
 		if canGitInit(s) {

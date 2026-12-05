@@ -449,6 +449,7 @@ func renderGitHubClonePanel(s *chatState) {
 	if s == nil {
 		return
 	}
+	bindGitPaneUIContext(s, ui.Current())
 	cs := getGitHubCloneState(s)
 	if cs == nil {
 		return

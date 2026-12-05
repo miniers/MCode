@@ -162,6 +162,7 @@ func (s *chatState) selectReviewScope(dp *diffPanelState, scope string) {
 
 // renderReviewScope 用分段控件切换范围：全部、本轮、会话，有 PR 时追加 PR。
 func renderReviewScope(s *chatState, dp *diffPanelState) {
+	bindGitPaneUIContext(s, ui.Current())
 	type scopeMeta struct {
 		hasPR  bool
 		number int

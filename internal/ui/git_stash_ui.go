@@ -300,6 +300,7 @@ func renderGitStashDialog(f *gitStashDialog) {
 	if f == nil {
 		return
 	}
+	bindGitPaneUIContext(f.s, ui.Current())
 	openSig := ui.NewSignal(false)
 	msgSig := ui.NewSignal(f.message)
 

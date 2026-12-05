@@ -1392,6 +1392,7 @@ func renderGitPRDetail(s *chatState, detail git.PRDetail, contentH float32) {
 
 func renderGitPRDetailLive(s *chatState, st *gitPRDialogState, initialDetail git.PRDetail, contentHFn func() float32) {
 	c := ui.Current()
+	bindGitPaneUIContext(s, c)
 	ensureChatMarkdown(s)
 
 	tabSig := ui.NewSignal("")
@@ -1751,15 +1752,7 @@ func renderGitPRStatusStripLive(
 	mergeOpenSig, statusDetailsOpenSig *ui.Signal[bool],
 	canAction, canReview, canResolve bool,
 ) {
-	if s != nil {
-		c := ui.Current()
-		s.bindUIContext(c)
-		if ps := getGitPaneState(s); ps != nil {
-			ps.mu.Lock()
-			ps.uiContext = c
-			ps.mu.Unlock()
-		}
-	}
+	bindGitPaneUIContext(s, ui.Current())
 	statusInfo := func() (kind, tone, text string) {
 		detail := detailNow()
 		gitPaneAreaSignal(s, "pr").Get()

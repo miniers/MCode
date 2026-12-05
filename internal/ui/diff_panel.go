@@ -334,6 +334,7 @@ func renderDiffPanelWithHeader(s *chatState, showHeader bool) {
 	if s == nil {
 		return
 	}
+	bindGitPaneUIContext(s, ui.Current())
 	dp := getDiffPanelState(s)
 	if dp == nil {
 		return

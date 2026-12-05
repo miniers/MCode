@@ -187,7 +187,7 @@ func renderGitRemotesDialog(s *chatState, threadID string, open *ui.Signal[bool]
 	if open == nil || s == nil {
 		return
 	}
-	s.bindUIContext(ui.Current())
+	bindGitPaneUIContext(s, ui.Current())
 	st := gitRemotesStateFor(open)
 	client, supported := s.client.(gitRemotesClient)
 	ui.Watch(open.Get, func(isOpen, wasOpen bool) {

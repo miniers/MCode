@@ -146,7 +146,7 @@ func TestSettingsAppearance_FontSettingsMoved(t *testing.T) {
 }
 
 func TestSettingsAppearanceMotion(t *testing.T) {
-	t.Cleanup(resetThemeGlobals)
+	resetRuntimeTheme(t)
 	setAppReduceMotion(t, false)
 	st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 	var reduced bool

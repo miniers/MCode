@@ -225,6 +225,7 @@ func clearGitPRAllFilters(s *chatState) {
 
 // renderGitPRListControls 渲染左列顶部的三段视图切换、搜索栏、筛选按钮与创建入口。
 func renderGitPRListControls(s *chatState, st *gitPRDialogState, querySig *ui.Signal[string], filterOpenSig *ui.Signal[bool]) {
+	bindGitPaneUIContext(s, ui.Current())
 	if querySig == nil {
 		querySig = ui.NewSignal("")
 	}
@@ -449,6 +450,7 @@ func renderGitPRFilterTrigger(s *chatState, st *gitPRDialogState, filterOpenSig 
 }
 
 func renderGitPRFilterPopover(s *chatState, st *gitPRDialogState) {
+	bindGitPaneUIContext(s, ui.Current())
 	stateIdxSig := ui.NewSignal(0)
 	hideDraftSig := ui.NewSignal(false)
 	ui.Watch(func() uint64 {

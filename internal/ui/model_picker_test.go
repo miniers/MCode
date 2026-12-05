@@ -2699,6 +2699,7 @@ func TestModelPickerQuotaLowRemainingHighlight(t *testing.T) {
 }
 
 func TestModelPickerPairedRosterShowsBothModelsAndToolbarStar(t *testing.T) {
+	resetRuntimeTheme(t)
 	testenv.TempHome(t)
 	t.Setenv("MCODE_DATA", t.TempDir())
 
