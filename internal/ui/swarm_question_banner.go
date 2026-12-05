@@ -95,6 +95,11 @@ func renderSwarmQuestionBanner(s *chatState) {
 			shown = shown[:swarmQuestionBannerMaxRows]
 		}
 
+		firstChild := beeChatState(s, shown[0])
+		if firstChild != nil {
+			_ = firstChild.timelineSignal().Get()
+		}
+
 		ui.Row().Key("swarm-question-banner-container").
 			Style(func() ui.Style {
 				return ui.Style{
@@ -108,7 +113,7 @@ func renderSwarmQuestionBanner(s *chatState) {
 					accent := ThemeWarning()
 					for i, h := range shown {
 						if i == 0 {
-							renderSwarmQuestionBannerInline(s, leadID, h, accent)
+							renderSwarmQuestionBannerInline(s, leadID, h, accent, firstChild)
 						} else {
 							renderSwarmQuestionBannerRow(s, leadID, h, accent)
 						}
@@ -249,7 +254,7 @@ func syncBeeQuestionApproval(child *chatState, h SwarmBee) (Approval, bool) {
 }
 
 // renderSwarmQuestionBannerInline 为排在第一位的待答 bee 渲染标题栏与内联提问卡。
-func renderSwarmQuestionBannerInline(s *chatState, leadID string, h SwarmBee, accent style.Color) {
+func renderSwarmQuestionBannerInline(s *chatState, leadID string, h SwarmBee, accent style.Color, child *chatState) {
 	key := "swarm-question-banner-" + h.ThreadID
 	rec := swarmQuestionBannerKey(leadID, h.ThreadID)
 
@@ -264,10 +269,6 @@ func renderSwarmQuestionBannerInline(s *chatState, leadID string, h SwarmBee, ac
 		name = locale.T("swmBeeThread")
 	}
 
-	child := beeChatState(s, h)
-	if child != nil {
-		_ = child.timelineSignal().Get()
-	}
 	appr, hasAppr := syncBeeQuestionApproval(child, h)
 	responding := false
 	if child != nil {

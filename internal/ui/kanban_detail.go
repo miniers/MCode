@@ -297,12 +297,13 @@ func renderTaskDetailContent(s *chatState, ks *kanbanState) {
 										if curTask == nil {
 											return
 										}
+										busy := kanbanTaskBusy(ks, curTask.ID)
 										curBusy := func() bool {
 											kanbanStateSignal(s).Get()
 											return kanbanTaskBusy(ks, curTask.ID)
 										}
 										popoverCard(ui.Column().Key("kanban-detail-more-menu")).Style(ui.Style{Padding: style.Pad(Space2), Gap: Space1}).Children(func() {
-											for _, opt := range kanbanActions(*curTask, curBusy()).menu {
+											for _, opt := range kanbanActions(*curTask, busy).menu {
 												opt := opt
 												if opt.status == "in_progress" && curTask.CanStart || opt.status == "done" && curTask.Status == "review" {
 													continue

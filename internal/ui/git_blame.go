@@ -185,7 +185,7 @@ func renderGitBlameView(s *chatState, threadID string, ps *gitPaneState, path st
 		}, func() { renderGitPaneEmpty(locale.T("gitBinaryFile"), IconGitBranch()) })
 		ui.ScrollView().Key("git-blame-lines-" + path).Style(ui.Style{Width: style.Fill, Height: style.Fill, MinHeight: style.Px(0)}).Children(func() {
 			ui.For(func() []git.BlameLine { return viewSig.Get().lines }, func(line git.BlameLine) int { return line.Line }, func(line git.BlameLine) {
-				snapshot := viewSig.Get()
+				snapshot := viewSig.Peek()
 				index := slices.IndexFunc(snapshot.lines, func(candidate git.BlameLine) bool { return candidate.Line == line.Line })
 				if index >= 0 && index < len(snapshot.blockByRow) {
 					renderGitBlameLine(st, line, snapshot.blockByRow, snapshot.blocks, snapshot.earliest, snapshot.latest, index, onOpenCommit)

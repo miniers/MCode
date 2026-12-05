@@ -744,48 +744,50 @@ func renderGitDiffDiscardConfirm(s *chatState, ps *gitPaneState, st *gitDiffView
 		pending := st.confirmDiscardSig.Get()
 		return pending != nil && pending.key == key
 	}, func() {
-		pending := st.confirmDiscardSig.Get()
-		if pending == nil || pending.key != key {
-			return
-		}
-		openSig := ui.NewSignal(true)
-		clear := func() {
-			openSig.Set(false)
-			st.mu.Lock()
-			st.confirmDiscard = nil
-			st.mu.Unlock()
-			st.confirmDiscardSig.Set(nil)
-			invalidateGitPaneArea(s, "diff")
-		}
-		busy := gitPaneAgentBusy(s, key.threadID)
-		tip := ""
-		if busy {
-			tip = locale.T("gitAgentBusy")
-		}
-		title := locale.T("gitDiscardLinesConfirmTitle")
-		body := locale.T("gitDiscardLinesConfirmBody", "path", key.path, "count", pending.count)
-		if pending.hunk {
-			title = locale.T("gitDiscardHunkConfirmTitle")
-			body = locale.T("gitDiscardHunkConfirmBody", "path", key.path)
-		}
-		sels := append([]git.LineSel(nil), pending.sels...)
-		hunk := pending.hunk
-		RenderConfirmDialog(ConfirmDialog{
-			Key:             "git-diff-discard-confirm",
-			Open:            openSig,
-			Tone:            ConfirmDanger,
-			Title:           title,
-			Body:            body,
-			ConfirmLabel:    locale.T("gitConfirmDiscardAction"),
-			CancelLabel:     locale.T("commonCancel"),
-			CancelAutoFocus: true,
-			ConfirmDisabled: disabled || busy,
-			ConfirmTooltip:  tip,
-			OnConfirm: func() {
-				clear()
-				applyGitSelections(s, ps, st, client, key, sels, true, hunk)
-			},
-			OnCancel: clear,
+		ui.Dynamic(func() {
+			pending := st.confirmDiscardSig.Get()
+			if pending == nil || pending.key != key {
+				return
+			}
+			openSig := ui.NewSignal(true)
+			clear := func() {
+				openSig.Set(false)
+				st.mu.Lock()
+				st.confirmDiscard = nil
+				st.mu.Unlock()
+				st.confirmDiscardSig.Set(nil)
+				invalidateGitPaneArea(s, "diff")
+			}
+			busy := gitPaneAgentBusy(s, key.threadID)
+			tip := ""
+			if busy {
+				tip = locale.T("gitAgentBusy")
+			}
+			title := locale.T("gitDiscardLinesConfirmTitle")
+			body := locale.T("gitDiscardLinesConfirmBody", "path", key.path, "count", pending.count)
+			if pending.hunk {
+				title = locale.T("gitDiscardHunkConfirmTitle")
+				body = locale.T("gitDiscardHunkConfirmBody", "path", key.path)
+			}
+			sels := append([]git.LineSel(nil), pending.sels...)
+			hunk := pending.hunk
+			RenderConfirmDialog(ConfirmDialog{
+				Key:             "git-diff-discard-confirm",
+				Open:            openSig,
+				Tone:            ConfirmDanger,
+				Title:           title,
+				Body:            body,
+				ConfirmLabel:    locale.T("gitConfirmDiscardAction"),
+				CancelLabel:     locale.T("commonCancel"),
+				CancelAutoFocus: true,
+				ConfirmDisabled: disabled || busy,
+				ConfirmTooltip:  tip,
+				OnConfirm: func() {
+					clear()
+					applyGitSelections(s, ps, st, client, key, sels, true, hunk)
+				},
+				OnCancel: clear,
+			})
 		})
 	})
 }

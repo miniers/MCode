@@ -277,10 +277,11 @@ func renderShortcutHelp(s *chatState) {
 					Children(func() {
 						ui.Dynamic(func() {
 							conflicts := shortcutConflicts(effectiveShortcutBindings())
+							groupList := groups.Get()
 							ui.Column().Key("shortcut-help-groups").
 								Style(ui.Style{Width: style.Fill, Gap: Space3}).
 								Children(func() {
-									for _, grp := range groups.Get() {
+									for _, grp := range groupList {
 										renderShortcutHelpGroup(grp, conflicts)
 									}
 								})
