@@ -58,7 +58,7 @@ func openGlobalInstructionsEditor(st *SettingsState) {
 	if loadErr != nil {
 		st.noteError(loadErr.Error())
 	}
-	st.invalidate()
+	st.publish(settingsDomainPage)
 }
 
 func saveGlobalInstructionsEditor(st *SettingsState) bool {
@@ -76,7 +76,7 @@ func saveGlobalInstructionsEditor(st *SettingsState) bool {
 		if err := st.loadGlobalInstructions(); err != nil {
 			st.mu.Unlock()
 			st.noteError(err.Error())
-			st.invalidate()
+			st.publish(settingsDomainPage)
 			return false
 		}
 	}
@@ -86,7 +86,7 @@ func saveGlobalInstructionsEditor(st *SettingsState) bool {
 
 	st.noteTextEdit()
 	if !st.flushTextSave(true) {
-		st.invalidate()
+		st.publish(settingsDomainPage)
 		return false
 	}
 
@@ -96,7 +96,7 @@ func saveGlobalInstructionsEditor(st *SettingsState) bool {
 		ed.Buffer.MarkSaved()
 	}
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage)
 	return true
 }
 
@@ -115,12 +115,12 @@ func requestCloseGlobalInstructionsEditor(st *SettingsState) {
 		st.globalInstructionsEditor = globalInstructionsEditorState{}
 		st.mu.Unlock()
 		modalDragReset(modalDragGlobalInstructionsEditor)
-		st.invalidate()
+		st.publish(settingsDomainPage)
 		return
 	}
 	st.globalInstructionsEditor.confirm = true
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage)
 }
 
 func closeGlobalInstructionsEditor(st *SettingsState) {
@@ -131,7 +131,7 @@ func closeGlobalInstructionsEditor(st *SettingsState) {
 	st.globalInstructionsEditor = globalInstructionsEditorState{}
 	st.mu.Unlock()
 	modalDragReset(modalDragGlobalInstructionsEditor)
-	st.invalidate()
+	st.publish(settingsDomainPage)
 }
 
 func renderGlobalInstructionsEditor(st *SettingsState) {
@@ -152,7 +152,7 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 			st.globalInstructions.dirty
 	}
 	syncOpen := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		open, _, ed, _, _, _ := snapshot()
 		return open && ed != nil && ed.Buffer != nil
 	}
@@ -214,7 +214,7 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 						return ui.Style{FontSize: uiFont(TypeTitle), FontWeight: 600, TextColor: ThemePrimaryText(), MaxLines: 1}
 					})
 				ui.Show(func() bool {
-					st.track()
+					st.domainSignal(settingsDomainPage).Get()
 					_, _, curEd, base, _, inlineDirty := snapshot()
 					if curEd == nil || curEd.Buffer == nil {
 						return false
@@ -256,7 +256,8 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 				Style(func() ui.Style { return ui.Style{Height: s.Px(Hairline), Background: ThemeHairline(), NoShrink: true} })
 
 			errMsgFn := func() string {
-				st.track()
+				st.domainSignal(settingsDomainPage).Get()
+				st.domainSignal(settingsDomainCfg).Get()
 				st.cfgMu.Lock()
 				defer st.cfgMu.Unlock()
 				return st.errorMessage
@@ -323,7 +324,7 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 	})
 
 	readConfirmOpen := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		open, confirmOpen, ed, _, _, _ := snapshot()
 		return open && ed != nil && ed.Buffer != nil && confirmOpen
 	}
@@ -344,7 +345,7 @@ func renderGlobalInstructionsEditor(st *SettingsState) {
 			st.mu.Lock()
 			st.globalInstructionsEditor.confirm = false
 			st.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainPage)
 		},
 		OnConfirm: func() {
 			confirmOpenSig.Set(false)

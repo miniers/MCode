@@ -89,11 +89,13 @@ var pageSourceControl = settingsPage{
 					Control: resettableCustomControl{
 						renderFn: func(st *SettingsState, s setting) {
 							ui.Dynamic(func() {
-								st.track()
+								st.domainSignal(settingsDomainPage).Get()
+								st.domainSignal(settingsDomainCfg).Get()
+								st.domainSignal(settingsDomainProviders).Get()
 								catalog := settingsModelPickerCatalog(st)
 								providers := catalog.Providers
 								sel := modelSelectionFromConfig(st.cfg.SourceControl.CommitMessageModel)
-								sel = resolveModelPickerSelection(providers, sel, st.invalidate)
+								sel = resolveModelPickerSelection(providers, sel, func() { st.publish(settingsDomainPage) })
 								renderModelPicker(catalog.apply(ModelPickerProps{
 									Mode:         ModelPickerSimple,
 									KeyPrefix:    "sc-commit-",
@@ -113,7 +115,7 @@ var pageSourceControl = settingsPage{
 									OnReset: func(ModelPickerSide) {
 										saveCommitMessageModel(st, ModelSelection{Provider: sel.Provider, Model: sel.Model})
 									},
-									Invalidate: st.invalidate,
+									Invalidate: func() { st.publish(settingsDomainPage) },
 								}))
 							})
 						},
@@ -335,5 +337,5 @@ func saveCommitMessageModel(st *SettingsState, sel ModelSelection) {
 	st.cfgMu.Unlock()
 	st.mu.Unlock()
 	st.save()
-	st.invalidate()
+	st.publish(settingsDomainPage, settingsDomainCfg)
 }

@@ -331,7 +331,7 @@ func (globalInstructionsControl) renderDisabled(st *SettingsState, s setting, di
 		valSig := ui.NewSignal(st.globalInstructions.value)
 		mounted := false
 		ui.Watch(func() string {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
 			return st.globalInstructions.value
 		}, func(v, _ string) {
 			if !mounted {
@@ -383,7 +383,8 @@ func (d workbenchDocsControl) renderDisabled(st *SettingsState, s setting, disab
 		st.workbenchCtx.mu.Unlock()
 	}
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		docs := workbenchContextInjectEntries(workbenchContextManifest(st))
 		if len(docs) == 0 {
 			settingStatus(s.ID+"-empty", locale.T("setPageWbNoProjectDocs"))

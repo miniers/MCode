@@ -81,11 +81,9 @@ func TestSettingsExtEnglishPages(t *testing.T) {
 		useTestLocale(t, "en")
 		st := NewSettingsState(settingsTestDir(t), nil, newChatState(NewFakeClient()))
 		tt := ui.NewTester(func() { renderSettingsTreePage(st, pageStorage) }, 1000, 3000)
-		for _, want := range []string{"Storage Cleanup", "Scan"} {
-			if !hasText(tt, want) {
-				t.Fatalf("missing English text %q: %v", want, tt.Texts())
-			}
-		}
+		waitFor(t, tt, func() bool {
+			return hasText(tt, "Storage Cleanup") && (hasText(tt, "Scanning") || hasText(tt, "Nothing to clean up"))
+		})
 		for _, zh := range []string{"存储清理", "扫描"} {
 			if hasText(tt, zh) {
 				t.Fatalf("unexpected Chinese text %q in English UI: %v", zh, tt.Texts())

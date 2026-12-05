@@ -60,11 +60,17 @@ func renderBackupStartupResult(s *chatState) {
 			backupResultUI.failures = result.SecretFailures
 			backupResultUI.errorText = result.Error
 			backupResultUI.mu.Unlock()
-			s.invalidate()
+			if st := getChatSettings(s); st != nil {
+				st.publish(settingsDomainPage)
+			} else {
+				s.invalidate()
+			}
 		}()
 	})
 	ui.Dynamic(func() {
-		s.track()
+		if st := getChatSettings(s); st != nil {
+			st.domainSignal(settingsDomainPage).Get()
+		}
 		backupResultUI.mu.Lock()
 		failures := append([]backup.SecretFailure(nil), backupResultUI.failures...)
 		errorText := backupResultUI.errorText
@@ -84,7 +90,11 @@ func renderBackupStartupResult(s *chatState) {
 			backupResultUI.failures = nil
 			backupResultUI.errorText = ""
 			backupResultUI.mu.Unlock()
-			s.invalidate()
+			if st := getChatSettings(s); st != nil {
+				st.publish(settingsDomainPage)
+			} else {
+				s.invalidate()
+			}
 		}})
 	})
 }
@@ -147,7 +157,7 @@ func startBackup(st *SettingsState, password []byte, history bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	backupUI.working, backupUI.operation, backupUI.cancel, backupUI.message, backupUI.messageErr = true, "backup", cancel, "", false
 	backupUI.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage)
 	go func() {
 		defer cancel()
 		path, err := backupSaveDialog(filepath.Join(downloadsDir(), "mcode-"+time.Now().Format("20060102")+".mcodebackup"))
@@ -166,7 +176,7 @@ func startBackup(st *SettingsState, password []byte, history bool) {
 			backupUI.message, backupUI.messageErr = locale.T("setExtBackupSaved"), false
 		}
 		backupUI.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}()
 }
 
@@ -178,7 +188,7 @@ func chooseBackupRestore(st *SettingsState) {
 	}
 	backupUI.working, backupUI.operation, backupUI.restoreMessage = true, "open", ""
 	backupUI.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage)
 	go func() {
 		paths, err := backupOpenDialog()
 		backupUI.mu.Lock()
@@ -189,7 +199,7 @@ func chooseBackupRestore(st *SettingsState) {
 			backupUI.source, backupUI.mode = paths[0], "restore"
 		}
 		backupUI.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}()
 }
 
@@ -203,7 +213,7 @@ func startBackupRestore(st *SettingsState, source string, password []byte) {
 	ctx, cancel := context.WithCancel(context.Background())
 	backupUI.working, backupUI.operation, backupUI.cancel, backupUI.restoreMessage = true, "restore", cancel, ""
 	backupUI.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage)
 	go func() {
 		defer cancel()
 		_, err := backupStage(ctx, backup.StageOptions{DataDir: archiveSettingsDataDir(st), Source: source, Password: password})
@@ -216,7 +226,7 @@ func startBackupRestore(st *SettingsState, source string, password []byte) {
 			backupUI.confirm = true
 		}
 		backupUI.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}()
 }
 
@@ -242,7 +252,7 @@ func finishBackupRestore(st *SettingsState, confirm bool) {
 	} else if confirm {
 		appRelaunch()
 	}
-	st.invalidate()
+	st.publish(settingsDomainPage)
 }
 
 func backupResultColor(isErr bool) style.Color {
@@ -261,24 +271,24 @@ func backupStateSnapshot() (working bool, operation, message string, messageErr 
 func renderBackupControl(st *SettingsState) {
 	ui.Row().Key("backup-controls").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
 		ui.Show(func() bool {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
 			_, _, msg, _, _, _, _ := backupStateSnapshot()
 			return msg != ""
 		}, func() {
 			msgFn := func() string {
-				st.track()
+				st.domainSignal(settingsDomainPage).Get()
 				_, _, msg, _, _, _, _ := backupStateSnapshot()
 				return msg
 			}
 			ui.Text(msgFn).Style(func() ui.Style {
-				st.track()
+				st.domainSignal(settingsDomainPage).Get()
 				_, _, msg, msgErr, _, _, _ := backupStateSnapshot()
 				isErr := msgErr || msg != locale.T("setExtBackupSaved")
 				return ui.Style{FontSize: uiFont(TypeFootnote), TextColor: backupResultColor(isErr), MaxLines: 1, MinWidth: style.Px(0)}
 			}).Tooltip(msgFn)
 		})
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
 			working, operation, _, _, _, _, _ := backupStateSnapshot()
 			label := locale.T("setExtBackupEllipsis")
 			if operation == "backup" {
@@ -295,7 +305,7 @@ func renderBackupControl(st *SettingsState) {
 					backupUI.mode = "backup"
 					backupUI.mu.Unlock()
 					backupPasswordDraft.password, backupPasswordDraft.repeat = "", ""
-					st.invalidate()
+					st.publish(settingsDomainPage)
 				},
 			})
 		})
@@ -306,12 +316,12 @@ func renderBackupControl(st *SettingsState) {
 func renderRestoreControl(st *SettingsState) {
 	ui.Row().Key("restore-controls").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
 		ui.Show(func() bool {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
 			_, _, _, _, msg, _, _ := backupStateSnapshot()
 			return msg != ""
 		}, func() {
 			ui.Text(func() string {
-				st.track()
+				st.domainSignal(settingsDomainPage).Get()
 				_, _, _, _, msg, _, _ := backupStateSnapshot()
 				return msg
 			}).Style(func() ui.Style {
@@ -319,7 +329,7 @@ func renderRestoreControl(st *SettingsState) {
 			})
 		})
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
 			working, operation, _, _, _, _, _ := backupStateSnapshot()
 			label := locale.T("setExtRestoreEllipsis")
 			if operation == "restore" {
@@ -336,7 +346,7 @@ func renderRestoreControl(st *SettingsState) {
 		})
 	})
 	readConfirm := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		_, _, _, _, _, confirm, _ := backupStateSnapshot()
 		return confirm
 	}
@@ -362,7 +372,7 @@ func renderBackupPasswordDialog(st *SettingsState) {
 	histSig := ui.NewSignal(backupPasswordDraft.history)
 
 	ui.Watch(func() string {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		_, _, _, _, _, _, m := backupStateSnapshot()
 		return m
 	}, func(m, _ string) {
@@ -384,7 +394,7 @@ func renderBackupPasswordDialog(st *SettingsState) {
 			backupUI.mode = ""
 			backupUI.mu.Unlock()
 			if wasOpen {
-				st.invalidate()
+				st.publish(settingsDomainPage)
 			}
 		}
 	})

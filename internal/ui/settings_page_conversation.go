@@ -234,7 +234,7 @@ func renderLogRetentionControl(st *SettingsState) {
 		locale.T("setPageDaysCount", "count", 365),
 	}
 	readOpt := func() (int, string) {
-		st.track()
+		st.domainSignal(settingsDomainCfg).Get()
 		st.cfgMu.Lock()
 		days := st.cfg.Retention.LogRetentionDays()
 		st.cfgMu.Unlock()

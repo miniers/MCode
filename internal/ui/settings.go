@@ -126,7 +126,7 @@ type SettingsState struct {
 	dataDir    string
 	lockedKeys map[string]bool
 	chat       *chatState
-	// rev 是设置面板的刷新修订号信号：invalidate 递增，视图用 track() 订阅；自带锁，不取 mu。
+	// rev 保留给未迁移的外围视图；设置页读点通过领域信号刷新。
 	rev            uiRev
 	signalsMu      sync.Mutex
 	domainSignals  map[settingsDomain]*ui.Signal[uint64]
@@ -785,6 +785,7 @@ func (s *SettingsState) updateAndSave(mutate func(cfg *config.Config)) {
 	s.cfgMu.Unlock()
 	s.mu.Unlock()
 	s.persist()
+	s.publish(settingsDomainCfg)
 }
 
 // saveSnapshot 用锁内拍下的快照完成校验、合并写盘与内存回写。
@@ -1872,6 +1873,8 @@ func renderSettingsDetail(st *SettingsState) {
 	})
 	ui.Effect(func() {
 		st.domainSignal(settingsDomainShell).Get()
+		st.domainSignal(settingsDomainSave).Get()
+		st.domainSignal(settingsDomainProviders).Get()
 		// 文本输入与快捷键输入的防抖落盘在主线程同步，由 noteTextEdit/noteShortcutDraftEdit 到期后的 invalidate 唤醒。
 		st.flushTextSave(false)
 		st.flushShortcutDrafts(false)
@@ -1948,6 +1951,7 @@ func renderSettingsDetail(st *SettingsState) {
 
 								ui.Dynamic(func() {
 									st.domainSignal(settingsDomainShell).Get()
+									st.domainSignal(settingsDomainProviders).Get()
 									if st.currentPage != "extensions" && st.currentPage != "models" {
 										return
 									}

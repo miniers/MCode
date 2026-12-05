@@ -231,8 +231,8 @@ func switchProjectPageSelection(st *SettingsState, chat *chatState, currentID, n
 	st.projectPageSwitchSeq++
 	st.mu.Unlock()
 	st.ensureAgentConfCurrent()
-	ensureProjectScriptsPreview(chat, nextID, true, func() { st.invalidate() })
-	st.invalidate()
+	ensureProjectScriptsPreview(chat, nextID, true, func() { st.publish(settingsDomainPage) })
+	st.publish(settingsDomainPage)
 }
 
 func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Project, selected Project) {
@@ -265,7 +265,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 						Style(ui.Style{Width: style.Px(projectHeroAvatarSize), Height: style.Px(projectHeroAvatarSize), Radius: RadiusMD, Background: ThemeAccentSubtle(), Justify: style.Center, Align: style.Center, NoShrink: true}).
 						Children(func() {
 							ui.Dynamic(func() {
-								st.track()
+								st.domainSignal(settingsDomainPage).Get()
 								if icon := projectIconOf(chat, selected.ID); icon != nil {
 									ui.Image(func() ui.ImageSource { return icon }).
 										Fit(ui.Contain).
@@ -284,7 +284,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 							Style(ui.Style{Width: style.Fill, Align: style.Center, Gap: Space2}).
 							Children(func() {
 								ui.Dynamic(func() {
-									st.track()
+									st.domainSignal(settingsDomainPage).Get()
 									curBranch := cachedProjectBranch(chat, selected.ID)
 									if curBranch != "" {
 										ui.Row().Key("project-info-branch").
@@ -339,7 +339,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 			focusRing(pickerBtn)
 			pickerBtn.OnClick(func() {
 				togglePopoverOpen(openSig)
-				st.invalidate()
+				st.publish(settingsDomainPage)
 			})
 			pickerBtn.Children(func() {
 				ui.Text(switchProjLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemePrimaryText(), MaxLines: 1})
@@ -350,7 +350,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 				Key:       "project-picker-popover",
 				Open:      openSig,
 				Align:     BelowEnd,
-				OnDismiss: func() { st.invalidate() },
+				OnDismiss: func() { st.publish(settingsDomainPage) },
 			}, func(_ ui.Element) {
 				popoverCard(ui.Column().Key("project-picker-menu")).
 					Style(ui.Style{MinWidth: style.Px(projectPopoverMinWidth), MaxWidth: style.Px(
@@ -431,7 +431,7 @@ func renderProjectInfoHeader(st *SettingsState, chat *chatState, projects []Proj
 
 func renderPageProject(st *SettingsState) {
 	stateKey := func() string {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		_, selected, _, hasProjects := projectPageSelection(st)
 		if !hasProjects {
 			return ""
@@ -447,6 +447,7 @@ func renderPageProject(st *SettingsState) {
 	})
 
 	ui.Dynamic(func() {
+		st.domainSignal(settingsDomainCfg).Get()
 		if stateSig.Get() == "" {
 			SectionCard("project-empty-card", "", func() {
 				ui.Box().Style(ui.Style{Width: style.Fill, Padding: style.Pad(Space8, Space5)}).Children(func() {
@@ -577,7 +578,7 @@ func projectScriptsSectionTitle(st *SettingsState) string {
 	st.mu.Lock()
 	chat := st.chat
 	st.mu.Unlock()
-	scripts, _, _ := ensureProjectScriptsPreview(chat, selected.ID, false, func() { st.invalidate() })
+	scripts, _, _ := ensureProjectScriptsPreview(chat, selected.ID, false, func() { st.publish(settingsDomainPage) })
 	if len(scripts) <= 0 {
 		return locale.T("setExtProjectScripts")
 	}
@@ -623,7 +624,7 @@ func renderProjectScriptsHeaderAction(st *SettingsState) {
 	st.mu.Lock()
 	chat := st.chat
 	st.mu.Unlock()
-	scripts, _, _ := ensureProjectScriptsPreview(chat, selected.ID, false, func() { st.invalidate() })
+	scripts, _, _ := ensureProjectScriptsPreview(chat, selected.ID, false, func() { st.publish(settingsDomainPage) })
 	btnText := locale.T("setExtProjectAddScript")
 	if len(scripts) > 0 {
 		btnText = locale.T("setExtProjectEditScripts")
@@ -650,7 +651,8 @@ func renderProjectScriptsControl(st *SettingsState, rowID string) {
 	col := ui.Column().Key(rowID).Style(ui.Style{Width: style.Fill})
 	applySettingsRowFocus(col, rowID).Children(func() {
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
+			st.domainSignal(settingsDomainCfg).Get()
 			_, selected, _, ok := projectPageSelection(st)
 			if !ok {
 				return
@@ -659,7 +661,7 @@ func renderProjectScriptsControl(st *SettingsState, rowID string) {
 			chat := st.chat
 			st.mu.Unlock()
 
-			scripts, loading, errText := ensureProjectScriptsPreview(chat, selected.ID, false, func() { st.invalidate() })
+			scripts, loading, errText := ensureProjectScriptsPreview(chat, selected.ID, false, func() { st.publish(settingsDomainPage) })
 			monoFont := codeFontFamily(st.cfg.Appearance)
 
 			openEditor := func() {
@@ -768,7 +770,8 @@ func (projectMemorySpaceControl) render(st *SettingsState, s setting) {
 
 	applySettingsRowFocus(row, s.ID).Children(func() {
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
+			st.domainSignal(settingsDomainCfg).Get()
 			ps := getNowledgeSpacePageState(st)
 
 			st.mu.Lock()
@@ -792,7 +795,7 @@ func (projectMemorySpaceControl) render(st *SettingsState, s setting) {
 						ps.loaded = false
 						ps.loadErr = ""
 						ps.load = nil
-						st.invalidate()
+						st.publish(settingsDomainPage)
 					},
 				})
 				return
@@ -857,7 +860,7 @@ func (projectMemorySpaceControl) render(st *SettingsState, s setting) {
 							st.setProjectSpaceOverride(selected.Path, next)
 							ps.loaded = false
 							ps.load = nil
-							st.invalidate()
+							st.publish(settingsDomainPage)
 						}
 					})
 				})

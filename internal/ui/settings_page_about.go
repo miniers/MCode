@@ -217,7 +217,7 @@ func runAppUpdateCheck(st *SettingsState, client appUpdateClient) {
 	globalAboutState.mu.Unlock()
 
 	if st != nil {
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}
 }
 
@@ -238,7 +238,7 @@ func startUpdateCheck(st *SettingsState) {
 	globalAboutState.errMsg = ""
 	globalAboutState.mu.Unlock()
 
-	st.invalidate()
+	st.publish(settingsDomainPage)
 
 	go runAppUpdateCheck(st, client)
 }
@@ -351,7 +351,7 @@ func aboutRowDivider(id string) string {
 
 func renderAboutFooter(st *SettingsState) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		loadAboutPageData(st)
 
 		globalAboutState.mu.Lock()
@@ -374,14 +374,14 @@ func renderAboutFooter(st *SettingsState) {
 
 func renderAboutVersionValue(st *SettingsState) {
 	ui.Text(func() string {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		return aboutVersion(st)
 	}).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 }
 
 func renderAboutDataDirValue(st *SettingsState) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		migrationErr := datadir.MigrationError()
 		ui.Row().Key("about-data-dir-value").Style(ui.Style{Align: style.Center, Gap: Space3}).Children(func() {
 			if migrationErr != nil {
@@ -428,7 +428,7 @@ func renderAboutDataDirValue(st *SettingsState) {
 			OnCancel: func() {
 				openSig.Set(false)
 				clearAboutDataDirChange()
-				st.invalidate()
+				st.publish(settingsDomainPage)
 			},
 			OnConfirm: func() {
 				confirmAboutDataDirMove(st, target)
@@ -442,7 +442,7 @@ func confirmAboutDataDirMove(st *SettingsState, target string) {
 		globalAboutState.mu.Lock()
 		globalAboutState.dataDirErr = err.Error()
 		globalAboutState.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainPage)
 		return
 	}
 	clearAboutDataDirChange()
@@ -465,7 +465,7 @@ func startAboutDataDirChange(st *SettingsState) {
 		globalAboutState.dataDirErr = ""
 		globalAboutState.dataDirConfirm = true
 		globalAboutState.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	})
 }
 
@@ -480,7 +480,7 @@ func clearAboutDataDirChange() {
 // renderAboutUpdateControls 渲染「检查更新」行的状态文本与按钮，只读快照。
 func renderAboutUpdateControls(st *SettingsState) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		globalAboutState.mu.Lock()
 		checking := globalAboutState.checking
 		done := globalAboutState.done
@@ -543,7 +543,7 @@ func renderAboutUpdateControls(st *SettingsState) {
 // renderAboutDiagnosticsControls 渲染「导出诊断日志」行的状态文本与按钮，只读快照。
 func renderAboutDiagnosticsControls(st *SettingsState) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		globalAboutState.mu.Lock()
 		exporting := globalAboutState.exporting
 		diagMsg := globalAboutState.diagMsg
@@ -612,7 +612,7 @@ func startDiagnosticsExport(st *SettingsState, client appDiagnosticsClient) {
 	globalAboutState.mu.Unlock()
 
 	if st != nil {
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}
 
 	go runDiagnosticsExport(st, client)
@@ -638,14 +638,14 @@ func runDiagnosticsExport(st *SettingsState, client appDiagnosticsClient) {
 	globalAboutState.mu.Unlock()
 
 	if st != nil {
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}
 }
 
 // renderAboutCLIControls 渲染「命令行工具」行的状态文本与安装按钮，只读快照。
 func renderAboutCLIControls(st *SettingsState) {
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		globalAboutState.mu.Lock()
 		installing := globalAboutState.installingCLI
 		cliMsg := globalAboutState.cliMsg

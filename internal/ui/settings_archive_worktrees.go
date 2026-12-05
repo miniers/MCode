@@ -187,7 +187,7 @@ func fetchArchiveWorktreesWorker(st *SettingsState, client Client) {
 	globalArchiveWorktreeState.mu.Unlock()
 
 	if st != nil {
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}
 }
 
@@ -263,7 +263,7 @@ func purgeArchiveWorktrees(st *SettingsState, targets []archiveWorktreeItem, all
 	globalArchiveWorktreeState.resultFailed = nil
 	globalArchiveWorktreeState.mu.Unlock()
 	if st != nil {
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}
 
 	go func() {
@@ -305,7 +305,7 @@ func purgeArchiveWorktrees(st *SettingsState, targets []archiveWorktreeItem, all
 		}
 		globalArchiveWorktreeState.mu.Unlock()
 		if st != nil {
-			st.invalidate()
+			st.publish(settingsDomainPage)
 		}
 
 		loadArchiveWorktrees(st)
@@ -319,7 +319,7 @@ func closeArchiveWorktreeConfirm(st *SettingsState) {
 	globalArchiveWorktreeState.confirmDirty = false
 	globalArchiveWorktreeState.mu.Unlock()
 	if st != nil {
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}
 }
 
@@ -333,7 +333,7 @@ func renderArchiveWorktreeSection(st *SettingsState) {
 func renderArchiveWorktreeSectionWithTitle(st *SettingsState, title string) {
 	renderSettingsSection("sec-archive-worktrees", title, func() {
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
 			globalArchiveWorktreeState.mu.Lock()
 			loaded := globalArchiveWorktreeState.loaded
 			scanning := globalArchiveWorktreeState.scanning
@@ -384,7 +384,7 @@ func renderArchiveWorktreeSectionWithTitle(st *SettingsState, title string) {
 							globalArchiveWorktreeState.confirmOpen = true
 							globalArchiveWorktreeState.mu.Unlock()
 							if st != nil {
-								st.invalidate()
+								st.publish(settingsDomainPage)
 							}
 						},
 					})
@@ -498,7 +498,7 @@ func renderArchiveWorktreeRow(st *SettingsState, it archiveWorktreeItem, checked
 				globalArchiveWorktreeState.selected[it.Path] = next
 				globalArchiveWorktreeState.mu.Unlock()
 				if st != nil {
-					st.invalidate()
+					st.publish(settingsDomainPage)
 				}
 			})
 
@@ -556,7 +556,7 @@ func renderArchiveWorktreeConfirmModal(st *SettingsState, targets []archiveWorkt
 	watchChange(dirtySig.Get, func(next, _ bool) {
 		*dirtyConfirmed = next
 		if st != nil {
-			st.invalidate()
+			st.publish(settingsDomainPage)
 		}
 	})
 

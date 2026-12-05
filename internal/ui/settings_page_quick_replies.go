@@ -135,22 +135,23 @@ func stageQuickReplies(st *SettingsState, page *quickRepliesPageState) (bool, st
 func persistQuickReplies(st *SettingsState, page *quickRepliesPageState) {
 	if ok, msg := stageQuickReplies(st, page); !ok {
 		st.noteError(msg)
-		st.invalidate()
+		st.publish(settingsDomainPage, settingsDomainCfg)
 		return
 	}
 	st.save()
-	st.invalidate()
+	st.publish(settingsDomainPage, settingsDomainCfg)
 }
 
 // quickReplyTextChanged 处理输入框改动：合法就走设置页统一的防抖落盘，非法只标红不写盘。
 func quickReplyTextChanged(st *SettingsState, page *quickRepliesPageState) {
 	if ok, msg := stageQuickReplies(st, page); ok {
 		st.noteTextEdit()
+		st.publish(settingsDomainCfg)
 		return
 	} else if msg != "" {
 		st.noteError(msg)
 	}
-	st.invalidate()
+	st.publish(settingsDomainPage, settingsDomainCfg)
 }
 
 // addQuickReplyRow 追加一条空行。空行还没填完，不写盘。
@@ -159,7 +160,7 @@ func addQuickReplyRow(st *SettingsState, page *quickRepliesPageState) {
 	page.rows = append(page.rows, &quickReplyRow{})
 	page.errs = append(page.errs, "")
 	page.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage)
 }
 
 // moveQuickReplyRow 把第 i 行上移（delta=-1）或下移（delta=1）；越界时什么都不做。
@@ -181,7 +182,7 @@ func requestDeleteQuickReply(st *SettingsState, page *quickRepliesPageState, i i
 	page.mu.Lock()
 	page.deleteAt = i
 	page.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage)
 }
 
 // cancelDeleteQuickReply 关掉删除确认，草稿保持原样。
@@ -189,7 +190,7 @@ func cancelDeleteQuickReply(st *SettingsState, page *quickRepliesPageState) {
 	page.mu.Lock()
 	page.deleteAt = -1
 	page.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage)
 }
 
 // confirmDeleteQuickReply 删除待确认的行，并按新顺序立即落盘。
@@ -208,10 +209,11 @@ func confirmDeleteQuickReply(st *SettingsState, page *quickRepliesPageState) {
 // renderPageQuickReplies 渲染「快捷回复」设置页：列表里维护标题与正文，可增删和上下排序。
 func renderPageQuickReplies(st *SettingsState) {
 	page := getQuickRepliesPage(st)
-	syncQuickRepliesPage(st, page)
 
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
+		syncQuickRepliesPage(st, page)
 		page.mu.Lock()
 		rows := append([]*quickReplyRow(nil), page.rows...)
 		errs := append([]string(nil), page.errs...)

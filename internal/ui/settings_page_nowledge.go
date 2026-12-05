@@ -124,7 +124,8 @@ func renderPageNowledge(st *SettingsState) {
 func renderExtensionsMemoryTab(st *SettingsState) {
 	ui.Column().Key("extensions-memory-content").Style(ui.Style{Width: style.Fill, Gap: settingsSectionGap}).Children(func() {
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
+			st.domainSignal(settingsDomainCfg).Get()
 			currentFilter, showGlobal, projsToShow, scopeLabels, labelToFilter, filterToLabel := extensionsScopeState(st)
 			ui.Row().Key("memory-toolbar-row").
 				Style(ui.Style{Width: style.Fill, Align: style.Center}).
@@ -280,7 +281,8 @@ func renderNowledgeSpaceList(st *SettingsState) {
 	ps := getNowledgeSpacePageState(st)
 
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		st.mu.Lock()
 		chat := st.chat
 		overrides := make(map[string]string, len(st.cfg.Memory.SpaceOverrides))
@@ -320,7 +322,7 @@ func renderNowledgeSpaceList(st *SettingsState) {
 								ps.loaded = false
 								ps.loadErr = ""
 								ps.load = nil
-								st.invalidate()
+								st.publish(settingsDomainPage)
 							},
 						})
 					})
@@ -481,7 +483,7 @@ func renderNowledgeSpaceRow(st *SettingsState, ps *nowledgeSpacePageState, index
 							// 解析结果要按新的覆盖重算：清掉加载标记，下一帧重新拉空间与解析结果。
 							ps.loaded = false
 							ps.load = nil
-							st.invalidate()
+							st.publish(settingsDomainPage)
 						}
 					})
 				})
@@ -557,7 +559,7 @@ func startNowledgeSpaceLoad(st *SettingsState, ps *nowledgeSpacePageState, clien
 			}
 		}
 		results <- r
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}()
 }
 

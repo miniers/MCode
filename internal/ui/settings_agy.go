@@ -257,6 +257,7 @@ func (st *SettingsState) updateAgyRouting(mutate func(cfg *multiaccount.Config))
 
 // renderAgyRefreshQuota 渲染顶部说明与“刷新额度”行及刷新错误提示。
 func renderAgyRefreshQuota(st *SettingsState) {
+	st.bindUI(ui.Current())
 	isBusy := func() bool {
 		st.domainSignal(settingsDomainAgy).Get()
 		st.mu.Lock()

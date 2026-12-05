@@ -20,7 +20,7 @@ func (themeControl) render(st *SettingsState, s setting) {
 func (themeControl) renderDisabled(st *SettingsState, s setting, disabled bool) {
 	ids := []string{config.ThemeSystem, config.ThemeLight, config.ThemeDark}
 	currentIdx := func() int {
-		st.track()
+		st.domainSignal(settingsDomainCfg).Get()
 		if st == nil {
 			return -1
 		}
@@ -44,7 +44,7 @@ func (themeControl) renderDisabled(st *SettingsState, s setting, disabled bool) 
 			commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = ids[i] })
 		}).Label(locale.T("setCoreRowTheme"))
 		ui.Dynamic(func() {
-			st.track()
+			st.domainSignal(settingsDomainCfg).Get()
 			if st == nil {
 				return
 			}
@@ -53,9 +53,12 @@ func (themeControl) renderDisabled(st *SettingsState, s setting, disabled bool) 
 				for _, id := range builtinThemeOrder()[2:] {
 					id := id
 					Capsule(CapsuleProps{
-						Key:         id,
-						Text:        themeDisplayName(appCfg, id),
-						Selected:    func() bool { st.track(); return st != nil && st.cfg.Appearance.Theme == id },
+						Key:  id,
+						Text: themeDisplayName(appCfg, id),
+						Selected: func() bool {
+							st.domainSignal(settingsDomainCfg).Get()
+							return st != nil && st.cfg.Appearance.Theme == id
+						},
 						Interactive: !disabled,
 						OnClick: func() {
 							commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = id })
@@ -68,9 +71,12 @@ func (themeControl) renderDisabled(st *SettingsState, s setting, disabled bool) 
 					}
 					id := theme.ID
 					Capsule(CapsuleProps{
-						Key:         id,
-						Text:        themeDisplayName(appCfg, id),
-						Selected:    func() bool { st.track(); return st != nil && st.cfg.Appearance.Theme == id },
+						Key:  id,
+						Text: themeDisplayName(appCfg, id),
+						Selected: func() bool {
+							st.domainSignal(settingsDomainCfg).Get()
+							return st != nil && st.cfg.Appearance.Theme == id
+						},
 						Interactive: !disabled,
 						OnClick: func() {
 							commitSettingsControl(st, func(cfg *config.Config) { cfg.Appearance.Theme = id })

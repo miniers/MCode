@@ -23,7 +23,7 @@ func runAppUpdateInstall(st *SettingsState, client appUpdateInstallClient) {
 		globalAboutState.progress = progress
 		globalAboutState.mu.Unlock()
 		if st != nil {
-			st.invalidate()
+			st.publish(settingsDomainPage)
 		}
 	})
 	globalAboutState.mu.Lock()
@@ -33,7 +33,7 @@ func runAppUpdateInstall(st *SettingsState, client appUpdateInstallClient) {
 	}
 	globalAboutState.mu.Unlock()
 	if st != nil {
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}
 }
 
@@ -59,7 +59,7 @@ func startAppUpdateInstall(st *SettingsState, client appUpdateInstallClient) {
 	globalAboutState.errMsg = ""
 	globalAboutState.mu.Unlock()
 	if st != nil {
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}
 	go runAppUpdateInstall(st, client)
 }
@@ -210,7 +210,7 @@ func requestAppUpdateInstallFromAbout(st *SettingsState, installer appUpdateInst
 	}
 	globalAboutState.mu.Unlock()
 	if st != nil {
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}
 }
 
@@ -234,6 +234,9 @@ func requestAppUpdateInstallFromPopover(s *chatState, st *SettingsState, install
 	sidebarFooterMu.Unlock()
 	fs.updateOpen.Set(false)
 	s.invalidate()
+	if st != nil {
+		st.publish(settingsDomainPage)
+	}
 }
 
 func renderAppUpdateConfirmDialog(key string, openSig *ui.Signal[bool], state appUpdateConfirmState, onClear, onConfirm func()) {
@@ -267,7 +270,7 @@ func renderAboutUpdateConfirmDialog(st *SettingsState) {
 		globalAboutState.updateConfirm = appUpdateConfirmState{}
 		globalAboutState.mu.Unlock()
 		if st != nil {
-			st.invalidate()
+			st.publish(settingsDomainPage)
 		}
 	}
 	renderAppUpdateConfirmDialog("about-update-confirm", openSig, confirm, clear, func() {
@@ -288,7 +291,9 @@ func renderSidebarUpdateConfirmModal(s *chatState) {
 		return
 	}
 	ui.Dynamic(func() {
-		s.track()
+		if st := getChatSettings(s); st != nil {
+			st.domainSignal(settingsDomainPage).Get()
+		}
 		sidebarFooterMu.Lock()
 		fs := sidebarFooterStates[s]
 		var confirm appUpdateConfirmState
@@ -308,7 +313,11 @@ func renderSidebarUpdateConfirmModal(s *chatState) {
 				fs.updateConfirm = appUpdateConfirmState{}
 			}
 			sidebarFooterMu.Unlock()
-			s.invalidate()
+			if st := getChatSettings(s); st != nil {
+				st.publish(settingsDomainPage)
+			} else {
+				s.invalidate()
+			}
 		}
 		renderAppUpdateConfirmDialog("sidebar-update-confirm", openSig, confirm, clear, func() {
 			targetSt := confirm.st

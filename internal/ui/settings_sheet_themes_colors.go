@@ -110,12 +110,14 @@ func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title 
 		return cur, t.Colors[key] == config.ThemeAccentSystem, chg
 	}
 	renderThemeReset("theme-reset-color-"+key, title, func() bool {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		_, _, chg := currentColor()
 		return chg
 	}, func() { mutateTheme(st, func(a *config.AppearanceConfig) { a.ResetThemeColor(id, key) }) })
 	ui.Text(func() string {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		cur, sys, _ := currentColor()
 		if sys {
 			return locale.T("setCoreThemeColorSystemValue")
@@ -149,7 +151,8 @@ func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title 
 		}
 	})
 	isFollows := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		_, sys, _ := currentColor()
 		return sys
 	}
@@ -175,7 +178,8 @@ func renderThemeColor(st *SettingsState, page *themesSheetState, id, key, title 
 	focusRing(trigger)
 	trigger.Children(func() {
 		ui.Box().Key("theme-color-swatch-" + key).Style(func() ui.Style {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
+			st.domainSignal(settingsDomainCfg).Get()
 			cur, _, _ := currentColor()
 			return ui.Style{Width: s.Px(Space6), Height: s.Px(Space6), Radius: RadiusXS, Background: cur, BorderWidth: Hairline, BorderColor: ThemeBorder()}
 		})

@@ -67,8 +67,10 @@ func (st *SettingsState) saveOpenInApps(apps []config.OpenInAppConfig) bool {
 		st.cfg.Workbench.OpenInApps = oldApps
 		st.cfgMu.Unlock()
 		st.mu.Unlock()
+		st.publish(settingsDomainCfg)
 		return false
 	}
+	st.publish(settingsDomainCfg)
 	return true
 }
 
@@ -169,7 +171,8 @@ func renderPageOpenIn(st *SettingsState) {
 	ui.Column().Key("openin-sections-container").Style(ui.Style{Gap: Space5}).Children(func() {
 		renderSettingsSection("sec-openin-apps", "", func() {
 			ui.Dynamic(func() {
-				st.track()
+				st.domainSignal(settingsDomainPage).Get()
+				st.domainSignal(settingsDomainCfg).Get()
 				apps := st.openInAppsDraft()
 				defaultIdx := -1
 				for i := range apps {
@@ -187,7 +190,8 @@ func renderPageOpenIn(st *SettingsState) {
 	})
 
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		apps := st.openInAppsDraft()
 		if ps.pendingDelete && (ps.pendingDeleteIdx < 0 || ps.pendingDeleteIdx >= len(apps)) {
 			ps.pendingDelete = false
@@ -219,14 +223,14 @@ func renderPageOpenIn(st *SettingsState) {
 					next = append(next, apps[idx+1:]...)
 					st.saveOpenInApps(next)
 				}
-				st.invalidate()
+				st.publish(settingsDomainPage)
 			},
 			OnCancel: func() {
 				openSig.Set(false)
 				ps.pendingDelete = false
 				ps.pendingDeleteIdx = 0
 				ps.pendingDeleteName = ""
-				st.invalidate()
+				st.publish(settingsDomainPage)
 			},
 		})
 	})
@@ -245,7 +249,7 @@ func renderOpenInAppRow(st *SettingsState, ps *openInPageState, apps []config.Op
 				next := append([]config.OpenInAppConfig(nil), apps...)
 				next[i].Enabled = on
 				st.saveOpenInApps(next)
-				st.invalidate()
+				st.publish(settingsDomainPage)
 			},
 		).render(st, setting{ID: "openin-" + app.Name, Title: app.Name})
 
@@ -257,7 +261,7 @@ func renderOpenInAppRow(st *SettingsState, ps *openInPageState, apps []config.Op
 			next := append([]config.OpenInAppConfig(nil), apps...)
 			next[i-1], next[i] = next[i], next[i-1]
 			st.saveOpenInApps(next)
-			st.invalidate()
+			st.publish(settingsDomainPage)
 		})
 
 		moveDownLabel := locale.T("setExtMoveDown")
@@ -268,7 +272,7 @@ func renderOpenInAppRow(st *SettingsState, ps *openInPageState, apps []config.Op
 			next := append([]config.OpenInAppConfig(nil), apps...)
 			next[i+1], next[i] = next[i], next[i+1]
 			st.saveOpenInApps(next)
-			st.invalidate()
+			st.publish(settingsDomainPage)
 		})
 
 		delLabel := locale.T("commonDelete")
@@ -276,7 +280,7 @@ func renderOpenInAppRow(st *SettingsState, ps *openInPageState, apps []config.Op
 			ps.pendingDelete = true
 			ps.pendingDeleteIdx = i
 			ps.pendingDeleteName = app.Name
-			st.invalidate()
+			st.publish(settingsDomainPage)
 		})
 	}
 	if !isDefault {
@@ -298,14 +302,14 @@ func renderOpenInAppRow(st *SettingsState, ps *openInPageState, apps []config.Op
 // renderOpenInAddApp 渲染「添加应用…」：展开后填写名称与 .app 路径，也可以从系统选择器挑选应用。
 func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 	isAdding := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		st.mu.Lock()
 		v := ps.adding
 		st.mu.Unlock()
 		return v
 	}
 	hasErr := func() bool {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		st.mu.Lock()
 		v := ps.err
 		st.mu.Unlock()
@@ -332,7 +336,7 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 				ps.adding = true
 				ps.err = ""
 				st.mu.Unlock()
-				st.invalidate()
+				st.publish(settingsDomainPage)
 			})
 			addBtn.Children(func() {
 				ui.Row().Key("btn-openin-add-row").Style(ui.Style{Gap: Space2, Align: s.Center}).Children(func() {
@@ -349,7 +353,7 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 					ui.Text(appNameLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})
 					textFunc(
 						func(st *SettingsState) (string, bool) {
-							st.track()
+							st.domainSignal(settingsDomainPage).Get()
 							st.mu.Lock()
 							v := ps.draftName
 							st.mu.Unlock()
@@ -369,7 +373,7 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 					ui.Row().Key("row-openin-path").Style(ui.Style{Gap: Space2, Align: s.Center}).Children(func() {
 						textFunc(
 							func(st *SettingsState) (string, bool) {
-								st.track()
+								st.domainSignal(settingsDomainPage).Get()
 								st.mu.Lock()
 								v := ps.draftPath
 								st.mu.Unlock()
@@ -405,7 +409,7 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 									st.mu.Lock()
 									ps.err = err.Error()
 									st.mu.Unlock()
-									st.invalidate()
+									st.publish(settingsDomainPage)
 									return
 								}
 								if !ok || strings.TrimSpace(path) == "" {
@@ -418,7 +422,7 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 								}
 								ps.err = ""
 								st.mu.Unlock()
-								st.invalidate()
+								st.publish(settingsDomainPage)
 							}()
 						})
 						chooseBtn.Children(func() {
@@ -429,7 +433,7 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 
 				ui.Show(hasErr, func() {
 					ui.Text(func() string {
-						st.track()
+						st.domainSignal(settingsDomainPage).Get()
 						st.mu.Lock()
 						v := ps.err
 						st.mu.Unlock()
@@ -460,7 +464,7 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 							st.mu.Lock()
 							ps.err = locale.T("setExtOpenInPathErr", "ext", openInAppPathSuffix())
 							st.mu.Unlock()
-							st.invalidate()
+							st.publish(settingsDomainPage)
 						} else {
 							if name == "" {
 								name = openInAppNameFromPath(path)
@@ -487,7 +491,7 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 								ps.err = saveErr
 								st.mu.Unlock()
 							}
-							st.invalidate()
+							st.publish(settingsDomainPage)
 						}
 					})
 					add.Children(func() {
@@ -511,7 +515,7 @@ func renderOpenInAddApp(st *SettingsState, ps *openInPageState) {
 						ps.adding = false
 						ps.err = ""
 						st.mu.Unlock()
-						st.invalidate()
+						st.publish(settingsDomainPage)
 					})
 					cancel.Children(func() {
 						ui.Text(cancelLabel).Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeSecondaryText()})

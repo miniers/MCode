@@ -142,7 +142,7 @@ func setStorageCategorySelected(st *SettingsState, cat StorageCategory, checked 
 	}
 	ps.selected[cat] = checked
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage)
 }
 
 func toggleStorageCategoryExpanded(st *SettingsState, cat StorageCategory) {
@@ -153,7 +153,7 @@ func toggleStorageCategoryExpanded(st *SettingsState, cat StorageCategory) {
 	}
 	ps.expanded[cat] = !ps.expanded[cat]
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage)
 }
 
 func openStorageConfirm(st *SettingsState) {
@@ -161,7 +161,7 @@ func openStorageConfirm(st *SettingsState) {
 	ps := storageStateLocked(st)
 	ps.confirmOpen = true
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage)
 }
 
 func closeStorageConfirm(st *SettingsState) {
@@ -170,7 +170,7 @@ func closeStorageConfirm(st *SettingsState) {
 		st.storagePage.confirmOpen = false
 	}
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage)
 }
 
 func groupStorageItems(items []StorageItem) []storageGroupView {
@@ -198,7 +198,7 @@ func groupStorageItems(items []StorageItem) []storageGroupView {
 func renderStorageCleanupSection(st *SettingsState) {
 	ensureStorageScan(st)
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		client := archiveClient(st)
 		snap := snapshotStoragePage(st)
 

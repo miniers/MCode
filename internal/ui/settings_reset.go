@@ -140,7 +140,7 @@ func renderSettingsResetArea(st *SettingsState, page string) {
 			focusRing(btn)
 			btn.OnClick(func() {
 				st.resetPendingPage = page
-				st.invalidate()
+				st.publish(settingsDomainPage)
 			})
 			btn.Children(func() {
 				ui.Text(resetText).
@@ -158,7 +158,7 @@ func renderSettingsResetConfirm(st *SettingsState) {
 		return
 	}
 	pending := ui.NewMemo(func() string {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		return st.resetPendingPage
 	})
 	ui.Dynamic(func() {
@@ -192,7 +192,7 @@ func renderSettingsResetConfirm(st *SettingsState) {
 			OnCancel: func() {
 				openSig.Set(false)
 				st.resetPendingPage = ""
-				st.invalidate()
+				st.publish(settingsDomainPage)
 			},
 		})
 	})

@@ -154,7 +154,7 @@ func setExtensionsTab(st *SettingsState, tab extensionsTab) {
 	}
 	st.mu.Unlock()
 	if changed {
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}
 }
 
@@ -162,7 +162,7 @@ func renderPageExtensions(st *SettingsState) {
 	tab := syncExtensionsTab(st)
 	selected := ui.NewSignal(int(tab))
 	ui.Watch(func() int {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		return int(syncExtensionsTab(st))
 	}, func(v, _ int) {
 		selected.Set(v)

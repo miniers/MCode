@@ -210,7 +210,7 @@ func loadOpenArtifactStatus(st *SettingsState, client OpenArtifactClient) {
 	applyOpenArtifactStateLocked(ready, stateErr)
 	openArtifactUI.mu.Unlock()
 
-	st.invalidate()
+	st.publish(settingsDomainPage)
 }
 
 func setOpenArtifactEnabled(st *SettingsState, enabled bool) {
@@ -245,7 +245,7 @@ func setOpenArtifactEnabled(st *SettingsState, enabled bool) {
 	st.base.OpenArtifact.Enabled = enabled
 	st.cfgMu.Unlock()
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage, settingsDomainCfg)
 
 	go func() {
 		if err := client.SetOpenArtifactEnabled(enabled); err != nil {
@@ -262,7 +262,7 @@ func setOpenArtifactEnabled(st *SettingsState, enabled bool) {
 				openArtifactUI.toggleErr = err.Error()
 			}
 			openArtifactUI.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainPage, settingsDomainCfg)
 			return
 		}
 
@@ -275,7 +275,7 @@ func setOpenArtifactEnabled(st *SettingsState, enabled bool) {
 		openArtifactUI.toggleBusy = false
 		applyOpenArtifactStateLocked(ready, stateErr)
 		openArtifactUI.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainPage, settingsDomainCfg)
 
 		if enabled && !ready && stateErr == nil && client.OpenArtifactStarting() {
 			pollOpenArtifactState(st, client, pollGen)
@@ -321,7 +321,7 @@ func setOpenArtifactPrewarm(st *SettingsState, enabled bool) {
 	st.base.OpenArtifact.Prewarm = enabled
 	st.cfgMu.Unlock()
 	st.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage, settingsDomainCfg)
 
 	go func() {
 		if err := client.SetOpenArtifactPrewarm(enabled); err != nil {
@@ -338,7 +338,7 @@ func setOpenArtifactPrewarm(st *SettingsState, enabled bool) {
 				openArtifactUI.prewarmErr = err.Error()
 			}
 			openArtifactUI.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainPage, settingsDomainCfg)
 			return
 		}
 
@@ -351,7 +351,7 @@ func setOpenArtifactPrewarm(st *SettingsState, enabled bool) {
 		openArtifactUI.prewarmBusy = false
 		applyOpenArtifactStateLocked(ready, stateErr)
 		openArtifactUI.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainPage, settingsDomainCfg)
 
 		if enabled && !ready && stateErr == nil && client.OpenArtifactStarting() {
 			pollOpenArtifactState(st, client, pollGen)
@@ -392,7 +392,7 @@ func pollOpenArtifactState(st *SettingsState, client OpenArtifactClient, pollGen
 		openArtifactUI.mu.Unlock()
 
 		if changed {
-			st.invalidate()
+			st.publish(settingsDomainPage)
 		}
 		if ready || stateErr != nil || !starting {
 			return
@@ -422,7 +422,7 @@ func startOpenArtifactNodeDownload(st *SettingsState) {
 	openArtifactUI.downloadCancel = cancel
 	openArtifactUI.downloadErr = ""
 	openArtifactUI.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage)
 
 	go func() {
 		defer cancel()
@@ -449,7 +449,7 @@ func startOpenArtifactNodeDownload(st *SettingsState) {
 			}
 			openArtifactUI.downloadPct = pct
 			openArtifactUI.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainPage)
 		})
 
 		openArtifactUI.mu.Lock()
@@ -465,7 +465,7 @@ func startOpenArtifactNodeDownload(st *SettingsState) {
 				openArtifactUI.downloadErr = err.Error()
 			}
 			openArtifactUI.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainPage)
 			return
 		}
 		openArtifactUI.downloadErr = ""
@@ -485,7 +485,7 @@ func startOpenArtifactNodeDownload(st *SettingsState) {
 		}
 		applyOpenArtifactStateLocked(ready, stateErr)
 		openArtifactUI.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainPage)
 
 		if enabled && !ready {
 			if startErr := client.SetOpenArtifactEnabled(true); startErr != nil {
@@ -494,7 +494,7 @@ func startOpenArtifactNodeDownload(st *SettingsState) {
 					openArtifactUI.toggleErr = startErr.Error()
 				}
 				openArtifactUI.mu.Unlock()
-				st.invalidate()
+				st.publish(settingsDomainPage)
 				return
 			}
 			ready, stateErr = client.OpenArtifactState()
@@ -507,7 +507,7 @@ func startOpenArtifactNodeDownload(st *SettingsState) {
 			openArtifactUI.pollGen++
 			pollGen := openArtifactUI.pollGen
 			openArtifactUI.mu.Unlock()
-			st.invalidate()
+			st.publish(settingsDomainPage)
 
 			if !ready && stateErr == nil && client.OpenArtifactStarting() {
 				pollOpenArtifactState(st, client, pollGen)
@@ -543,7 +543,7 @@ func checkOpenArtifactUpdate(st *SettingsState) {
 	openArtifactUI.updateUpToDate = false
 	openArtifactUI.updateErr = ""
 	openArtifactUI.mu.Unlock()
-	st.invalidate()
+	st.publish(settingsDomainPage)
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -571,7 +571,7 @@ func checkOpenArtifactUpdate(st *SettingsState) {
 			applyOpenArtifactStateLocked(ready, stateErr)
 		}
 		openArtifactUI.mu.Unlock()
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}()
 }
 
@@ -614,7 +614,8 @@ func (openArtifactEnabledControl) render(st *SettingsState, s setting) {
 	}
 
 	renderOpenArtifactErrorText(func() string {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		_, _, errText := readState()
 		return errText
 	})
@@ -623,19 +624,22 @@ func (openArtifactEnabledControl) render(st *SettingsState, s setting) {
 	initOn, _, _ := readState()
 	valSig := ui.NewSignal(initOn)
 	ui.Watch(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		on, _, _ := readState()
 		return on
 	}, func(on, _ bool) {
 		valSig.Set(on)
 	})
 	ui.Show(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		_, busy, _ := readState()
 		return busy
 	}, func() {
 		SwitchDisabled(s.ID+"-switch", func() bool {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
+			st.domainSignal(settingsDomainCfg).Get()
 			on, _, _ := readState()
 			return on
 		}, label)
@@ -669,7 +673,8 @@ func (openArtifactPrewarmControl) render(st *SettingsState, s setting) {
 	}
 
 	renderOpenArtifactErrorText(func() string {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		_, _, _, errText := readState()
 		return errText
 	})
@@ -678,19 +683,22 @@ func (openArtifactPrewarmControl) render(st *SettingsState, s setting) {
 	_, initPrewarm, _, _ := readState()
 	valSig := ui.NewSignal(initPrewarm)
 	ui.Watch(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		_, prewarm, _, _ := readState()
 		return prewarm
 	}, func(on, _ bool) {
 		valSig.Set(on)
 	})
 	ui.Show(func() bool {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		fe, _, busy, _ := readState()
 		return busy || !fe
 	}, func() {
 		SwitchDisabled(s.ID+"-switch", func() bool {
-			st.track()
+			st.domainSignal(settingsDomainPage).Get()
+			st.domainSignal(settingsDomainCfg).Get()
 			_, prewarm, _, _ := readState()
 			return prewarm
 		}, label)
@@ -710,7 +718,8 @@ func (openArtifactNodeControl) render(st *SettingsState, s setting) {
 	ensureOpenArtifactLoaded(st)
 
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		openArtifactUI.mu.Lock()
 		loaded := openArtifactUI.nodeLoaded
 		status := openArtifactUI.nodeStatus
@@ -727,7 +736,8 @@ func (openArtifactNodeControl) render(st *SettingsState, s setting) {
 					Key:   "artifact-node-progress",
 					Label: locale.T("setExtDownloadNode"),
 					Ratio: func() float32 {
-						st.track()
+						st.domainSignal(settingsDomainPage).Get()
+						st.domainSignal(settingsDomainCfg).Get()
 						openArtifactUI.mu.Lock()
 						p := openArtifactUI.downloadPct
 						openArtifactUI.mu.Unlock()
@@ -792,7 +802,8 @@ func (openArtifactVersionControl) render(st *SettingsState, s setting) {
 	ensureOpenArtifactLoaded(st)
 
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		openArtifactUI.mu.Lock()
 		nodeOK := openArtifactUI.nodeStatus.OK
 		version := openArtifactUI.version

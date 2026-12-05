@@ -87,7 +87,7 @@ func mutateTheme(st *SettingsState, write func(*config.AppearanceConfig)) {
 	st.cfgMu.Unlock()
 	st.mu.Unlock()
 	st.noteTextEdit()
-	st.invalidate()
+	st.publish(settingsDomainPage, settingsDomainCfg)
 }
 
 func formatThemeColor(color s.Color) string {
@@ -123,7 +123,7 @@ func importSheetThemeFromFile(st *SettingsState, page *themesSheetState) {
 	go func() {
 		fail := func() {
 			atomic.StoreInt32(&page.fileImportFailed, 1)
-			st.invalidate()
+			st.publish(settingsDomainPage)
 		}
 		path, ok, err := picker()
 		if !ok && err == nil {
@@ -150,7 +150,7 @@ func importSheetThemeFromFile(st *SettingsState, page *themesSheetState) {
 			return
 		}
 		page.pendingFileTheme.Store(&theme)
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}()
 }
 
@@ -208,7 +208,8 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 	ui.Watch(page.menuOpenSig.Get, func(v, _ bool) { page.menuOpen = v })
 	ui.Watch(page.piMenuOpenSig.Get, func(v, _ bool) { page.piMenuOpen = v })
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		ui.Row().Key("theme-list").Style(ui.Style{Width: s.Fill, Gap: Space3, Wrap: true, Align: s.Start}).Children(func() {
 			ids := builtinThemeOrder()
 			for _, theme := range st.cfg.Appearance.Themes {
@@ -250,11 +251,11 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 					if !importSheetTheme(st, page, mygo.Clipboard.ReadText()) {
 						page.message = locale.T("setCoreThemeImportFailed")
 						page.messageUntil = c.Now().Add(2 * time.Second)
-						c.After(2*time.Second, func() { st.invalidate() })
-						st.invalidate()
+						c.After(2*time.Second, func() { st.publish(settingsDomainPage) })
+						st.publish(settingsDomainPage)
 					} else {
 						page.message = ""
-						st.invalidate()
+						st.publish(settingsDomainPage)
 					}
 				}})
 				Button(ButtonOpts{Key: "theme-import-file", Text: locale.T("setCoreThemeImportFile"), Variant: ButtonGhost, OnClick: func() {
@@ -268,7 +269,7 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 					page.piThemes = listPiThemeFiles()
 					page.piMenuOpen = true
 					page.piMenuOpenSig.Set(true)
-					st.invalidate()
+					st.publish(settingsDomainPage)
 				}})
 			})
 			PopoverCard(trigger, PopoverProps{Key: "theme-import-pi-popover", Open: page.piMenuOpenSig}, func() {
@@ -284,11 +285,11 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 						if !importPiThemeFile(st, page, item.path) {
 							page.message = locale.T("setCoreThemeImportFailed")
 							page.messageUntil = c.Now().Add(2 * time.Second)
-							c.After(2*time.Second, func() { st.invalidate() })
-							st.invalidate()
+							c.After(2*time.Second, func() { st.publish(settingsDomainPage) })
+							st.publish(settingsDomainPage)
 						} else {
 							page.message = ""
-							st.invalidate()
+							st.publish(settingsDomainPage)
 						}
 					}})
 				}
@@ -300,7 +301,8 @@ func renderThemeTiles(st *SettingsState, page *themesSheetState) {
 func renderThemesSheet(st *SettingsState) {
 	page := themesPage(st)
 	idMemo := ui.NewMemo(func() string {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		return themesPage(st).editingID
 	})
 
@@ -323,7 +325,8 @@ func renderThemesSheet(st *SettingsState) {
 							followsSig := ui.NewSignal(theme.Colors["accent"] == config.ThemeAccentSystem)
 							updatingFromCfg := false
 							ui.Watch(func() bool {
-								st.track()
+								st.domainSignal(settingsDomainPage).Get()
+								st.domainSignal(settingsDomainCfg).Get()
 								t, _ := st.cfg.Appearance.ThemeByID(id)
 								return t.Colors["accent"] == config.ThemeAccentSystem
 							}, func(v, _ bool) {
@@ -361,7 +364,7 @@ func renderThemesSheet(st *SettingsState) {
 		})
 	})
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
 		renderThemeConfirm(st, themesPage(st))
 	})
 }
@@ -391,7 +394,7 @@ func renderThemeListItem(st *SettingsState, page *themesSheetState, id string) {
 			Cursor: s.CursorPointer,
 			Hover:  &ui.Style{Background: ThemeHover()},
 		}.With(motionFeedback())).
-		OnClick(func() { page.editingID = id; st.invalidate() })
+		OnClick(func() { page.editingID = id; st.publish(settingsDomainPage) })
 	focusRing(button)
 	button.Children(func() {
 		ui.Column().Style(ui.Style{Gap: Space2, Align: s.Center}).Children(func() {
@@ -450,7 +453,8 @@ func renderThemeFont(st *SettingsState, page *themesSheetState, id, key, title s
 	value := st.cfg.Appearance.ThemeFonts(id)[key]
 	lower, upper, _, _ := config.ThemeFontRange(key)
 	renderThemeReset("theme-reset-font-"+key, title, func() bool {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		theme, _ := st.cfg.Appearance.ThemeByID(id)
 		_, changed := theme.Fonts[key]
 		return changed
@@ -464,7 +468,8 @@ func renderThemeFont(st *SettingsState, page *themesSheetState, id, key, title s
 	}
 	updatingFromCfg := false
 	ui.Watch(func() float64 {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		return float64(st.cfg.Appearance.ThemeFonts(id)[key])
 	}, func(v, _ float64) {
 		if valSig.Peek() != v {
@@ -484,7 +489,8 @@ func renderThemeFont(st *SettingsState, page *themesSheetState, id, key, title s
 		mutateTheme(st, func(a *config.AppearanceConfig) { _ = a.SetThemeFont(id, key, next) })
 	})
 	ui.Text(func() string {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		v := st.cfg.Appearance.ThemeFonts(id)[key]
 		if config.IsThemeScaleFont(key) {
 			return fmt.Sprintf("%d%%", v)
@@ -508,33 +514,34 @@ func renderThemeReset(key, title string, changed func() bool, reset func()) {
 func renderThemeActions(st *SettingsState, page *themesSheetState) {
 	c := ui.Current()
 	ui.Dynamic(func() {
-		st.track()
+		st.domainSignal(settingsDomainPage).Get()
+		st.domainSignal(settingsDomainCfg).Get()
 		id := page.editingID
 		theme, _ := st.cfg.Appearance.ThemeByID(id)
 		ui.Row().Key("theme-actions").Style(ui.Style{Grow: 1, Gap: Space2, Wrap: true}).Children(func() {
 			if page.message != "" && c.Now().Before(page.messageUntil) {
 				ui.Text(page.message).Key("theme-import-error").Style(ui.Style{FontSize: uiFont(TypeFootnote), TextColor: ThemeDanger()}.With(themeFeedbackFade()))
-				cancel := c.After(page.messageUntil.Sub(c.Now()), func() { st.invalidate() })
+				cancel := c.After(page.messageUntil.Sub(c.Now()), func() { st.publish(settingsDomainPage) })
 				ui.OnCleanup(cancel)
 			}
 			if !config.IsBuiltinTheme(id) {
-				Button(ButtonOpts{Key: "theme-delete", Text: locale.T("setCoreThemeDelete"), Variant: ButtonDanger, OnClick: func() { page.confirm = "delete"; page.confirmID = id; st.invalidate() }})
+				Button(ButtonOpts{Key: "theme-delete", Text: locale.T("setCoreThemeDelete"), Variant: ButtonDanger, OnClick: func() { page.confirm = "delete"; page.confirmID = id; st.publish(settingsDomainPage) }})
 			}
 			ui.Spacer()
 			exportLabel := locale.T("setCoreThemeExport")
 			if c.Now().Before(page.copiedUntil) {
 				exportLabel = locale.T("commonCopied")
-				cancel := c.After(page.copiedUntil.Sub(c.Now()), func() { st.invalidate() })
+				cancel := c.After(page.copiedUntil.Sub(c.Now()), func() { st.publish(settingsDomainPage) })
 				ui.OnCleanup(cancel)
 			}
 			Button(ButtonOpts{Key: "theme-export", Text: exportLabel, Variant: ButtonSecondary, OnClick: func() {
 				if data, err := st.cfg.Appearance.ExportTheme(id); err == nil {
 					c.WriteClipboard(string(data))
 					page.copiedUntil = c.Now().Add(2 * time.Second)
-					st.invalidate()
+					st.publish(settingsDomainPage)
 				}
 			}})
-			Button(ButtonOpts{Key: "theme-reset", Text: locale.T("setCoreThemeResetAll"), Variant: ButtonSecondary, Disabled: func() bool { return len(theme.Colors) == 0 && len(theme.Fonts) == 0 }, OnClick: func() { page.confirm = "reset"; page.confirmID = id; st.invalidate() }})
+			Button(ButtonOpts{Key: "theme-reset", Text: locale.T("setCoreThemeResetAll"), Variant: ButtonSecondary, Disabled: func() bool { return len(theme.Colors) == 0 && len(theme.Fonts) == 0 }, OnClick: func() { page.confirm = "reset"; page.confirmID = id; st.publish(settingsDomainPage) }})
 		})
 	})
 }
@@ -560,7 +567,7 @@ func renderThemeConfirm(st *SettingsState, page *themesSheetState) {
 	RenderConfirmDialog(ConfirmDialog{Key: "theme-confirm", Open: openSig, Tone: tone, CancelAutoFocus: cancelAutoFocus, Title: title, Body: body, ConfirmLabel: label, OnCancel: func() {
 		openSig.Set(false)
 		page.confirm = ""
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}, OnConfirm: func() {
 		openSig.Set(false)
 		id := page.confirmID
@@ -573,6 +580,6 @@ func renderThemeConfirm(st *SettingsState, page *themesSheetState) {
 			}
 		})
 		page.confirm = ""
-		st.invalidate()
+		st.publish(settingsDomainPage)
 	}})
 }
