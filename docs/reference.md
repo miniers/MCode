@@ -336,7 +336,6 @@ Web 端覆盖以下 12 个功能模块：
 
 - 新用户指南：[user-guide.md](user-guide.md)
 - AI Agent 自动安装：[agent-install.md](agent-install.md)
-- 开发文档（基于 `v0.1.158` 整理；与代码不一致时以代码为准）：[dev/README.md](dev/README.md)
 - 远程控制契约与协议：[remote-control.schema.json](remote-control.schema.json)、[remote-control-protocol.md](remote-control-protocol.md)
 - 版本更新日志：[../CHANGELOG.md](../CHANGELOG.md)
 - 许可证与声明：[../LICENSE](../LICENSE)、[../NOTICE](../NOTICE)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)

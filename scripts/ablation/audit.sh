@@ -14,8 +14,9 @@ for log in "$out_root"/logs/*.jsonl; do
 	base="$(basename "$log" .jsonl)"
 	cond="${base#*-}"; cond="${cond%%-*}"
 	rep="${base##*-}"
+	sanitized="$(jq -c 'del(.memory_paths)' "$log")"
 	for marker in ponytail PONYTAIL RTK.md ASD-STE100 /Users/liukai/.claude /Users/liukai/.agents; do
-		if grep -Fq "$marker" "$log"; then printf 'LEAK\t%s\t%s\n' "$base" "$marker" >> "$leaks"; fi
+		if grep -Fq "$marker" <<< "$sanitized"; then printf 'LEAK\t%s\t%s\n' "$base" "$marker" >> "$leaks"; fi
 	done
 	while IFS=$'\t' read -r tool path; do
 		[[ -n "$path" ]] || continue

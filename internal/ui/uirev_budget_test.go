@@ -138,7 +138,7 @@ func TestUIRevBudget(t *testing.T) {
 
 	violations, lowerable := compareUIRevBudget(actual, budget)
 	for _, v := range violations {
-		t.Errorf("%s: 实际 .track()/rev.signal() 次数 %d 大于预算 %d；请改用原生 ui.Signal / ui.Memo（见 docs/mygo-1.0-migration.md 第 16 节）", v.File, v.Actual, v.Budget)
+		t.Errorf("%s: 实际 .track()/rev.signal() 次数 %d 大于预算 %d；请改用原生 ui.Signal / ui.Memo 驱动 Style/Text 闭包、ui.Show、ui.For、ui.Dynamic，后台更新先取 ui.Current() 再用 c.Post 写信号", v.File, v.Actual, v.Budget)
 	}
 	for _, d := range lowerable {
 		t.Logf("可下调 %s: actual=%d budget=%d", d.File, d.Actual, d.Budget)

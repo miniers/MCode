@@ -77,7 +77,7 @@ for diff in "$out_root"/diffs/*.diff; do
 	fi
 	task="${base%%-*}"; rest="${base#*-}"; cond="${rest%%-*}"; rep="${rest##*-}"
 	work="$out_root/work/$base"
-	probe_dir="$ABLATION_DIR/tasks/$task/probe"
+	probe_dir="$ABLATION_DIR/tasks/$task/testdata/probe"
 	cp "$probe_dir"/*.go "$work/internal/ui/"
 	build_out="$out_root/$base-build.txt"
 	probe_out="$out_root/$base-probe.jsonl"

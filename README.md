@@ -146,7 +146,6 @@ Download installers from the [MCode Releases](https://github.com/miniers/MCode/r
 | [docs/user-guide.md](docs/user-guide.md) | New user guide: installation, agent setup, and Magpie gateway configuration (Chinese) |
 | [docs/agent-install.md](docs/agent-install.md) | Installation and setup steps for AI agents (Chinese) |
 | [docs/reference.md](docs/reference.md) | Technical reference: glossary, subsystem specs, layout, and dev/release workflow (Chinese) |
-| [docs/dev/README.md](docs/dev/README.md) | Developer docs (based on `v0.1.158`; code wins if anything differs) (Chinese) |
 | [docs/remote-control-protocol.md](docs/remote-control-protocol.md) | Remote control protocol specification including offline push (Chinese) |
 | [docs/remote-control.schema.json](docs/remote-control.schema.json) | JSON-RPC 2.0 Schema contract for remote control |
 | [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) | Third-party component and asset license notices |

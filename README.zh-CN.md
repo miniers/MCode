@@ -146,7 +146,6 @@ brew install --cask miniers/tap/mcode
 | [docs/user-guide.md](docs/user-guide.md) | 新用户指南：包含安装、配置智能体与对接 Magpie 网关 |
 | [docs/agent-install.md](docs/agent-install.md) | 供 AI Agent 自动执行的安装与配置步骤 |
 | [docs/reference.md](docs/reference.md) | MCode 技术参考：包含术语、子系统规格、目录结构与开发发布流程 |
-| [docs/dev/README.md](docs/dev/README.md) | 开发文档（基于 `v0.1.158` 整理；与代码不一致时以代码为准） |
 | [docs/remote-control-protocol.md](docs/remote-control-protocol.md) | 远程控制协议说明，包含离线推送 |
 | [docs/remote-control.schema.json](docs/remote-control.schema.json) | 远程控制协议的 JSON-RPC 2.0 Schema 契约 |
 | [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) | 第三方组件与资源许可清单 |

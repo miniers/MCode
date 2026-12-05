@@ -183,7 +183,7 @@ func dynamicRegionViolations(file *ast.File, fset *token.FileSet) []renderViolat
 	return out
 }
 
-func checkRenderGuardBaseline(t *testing.T, label string, got map[string][]renderViolation, allowed map[string]int) {
+func checkRenderGuardBaseline(t *testing.T, label, hint string, got map[string][]renderViolation, allowed map[string]int) {
 	t.Helper()
 	var failures []string
 	for name, violations := range got {
@@ -199,7 +199,7 @@ func checkRenderGuardBaseline(t *testing.T, label string, got map[string][]rende
 		}
 	}
 	if len(failures) != 0 {
-		t.Errorf("%s 超出基线: %s", label, strings.Join(failures, ", "))
+		t.Errorf("%s 超出基线: %s；%s", label, strings.Join(failures, ", "), hint)
 	}
 }
 
@@ -221,7 +221,7 @@ func TestRenderPurityGuard(t *testing.T) {
 			got[pf.Name] = violations
 		}
 	}
-	checkRenderGuardBaseline(t, "RenderPurity", got, allowed)
+	checkRenderGuardBaseline(t, "RenderPurity", "渲染闭包在 UI 线程执行，把 IO 移到 go 协程或点击回调里，结果先取 ui.Current()，再用 ui.Current().Post 写回信号", got, allowed)
 	t.Run("fixture", func(t *testing.T) {
 		file, fset := parseRenderFixture(t, `package fixture
 import (
@@ -258,7 +258,7 @@ func TestDynamicRegionGuard(t *testing.T) {
 			got[pf.Name] = violations
 		}
 	}
-	checkRenderGuardBaseline(t, "DynamicRegion", got, allowed)
+	checkRenderGuardBaseline(t, "DynamicRegion", "ui.Dynamic 重建会丢焦点、滚动位置和原生视图状态，把输入框、滚动容器、列表、终端、WebView 移到 Dynamic 外，只包住需要随状态变化的小区域", got, allowed)
 	t.Run("fixture", func(t *testing.T) {
 		file, fset := parseRenderFixture(t, `package fixture
 import ui "github.com/egoist/mygo/ui"

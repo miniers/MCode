@@ -79,23 +79,32 @@ done
 if env "${judge_env[@]}" ABLATION_JUDGE_ONLY= ABLATION_SELFTEST_JUDGE_FAILURE=1 bash "$ABLATION_DIR/grade.sh" "$tmp/grade" > "$tmp/grade-stdout" 2> "$tmp/grade-stderr"; then exit 1; fi
 [[ "$(awk -F '\t' 'NR>1 && $5=="NA" && $6=="NA" {n++} END {print n+0}' "$tmp/grade/scores.tsv")" == 2 ]]
 
-for cond in A B C; do bash "$ABLATION_DIR/prepare.sh" T1 "$cond" 1 "$out"; done
+mkdir -p "$tmp/source/docs/dev" "$tmp/source/.agents/skills/s"
+cat > "$tmp/source/AGENTS.md" <<'EOF'
+# AGENTS.md
+## 通用
+通用规则
+## Go 与协议
+协议规则
+## 桌面 UI
+界面规则
+EOF
+printf '开发文档\n' > "$tmp/source/docs/dev/x.md"
+printf '技能\n' > "$tmp/source/.agents/skills/s/SKILL.md"
 for cond in A B C; do
-	cp -R "$out/work/T1-$cond-1" "$tmp/$cond"
-	rm -rf "$tmp/$cond/.git" "$tmp/$cond/AGENTS.md" "$tmp/$cond/CLAUDE.md" \
-		"$tmp/$cond/.agents" "$tmp/$cond/.claude" "$tmp/$cond/.cursor" \
-		"$tmp/$cond/docs/dev" "$tmp/$cond/docs/superpowers" "$tmp/$cond/docs/reviews"
-	rm -f "$tmp/$cond"/docs/mygo-1.0-migration*.md "$tmp/$cond"/internal/providers/*/README.md
+	mkdir -p "$out/work/T1-$cond-1"
+	materialize "$cond" "$tmp/source" "$out/work/T1-$cond-1"
 done
-diff -r "$tmp/A" "$tmp/B"
-diff -r "$tmp/A" "$tmp/C"
-sections="$(grep -c '^## ' "$out/work/T1-C-1/AGENTS.md" || true)"
-(( sections <= 1 ))
+[[ -f "$out/work/T1-A-1/docs/dev/x.md" && -f "$out/work/T1-A-1/.agents/skills/s/SKILL.md" ]]
+cmp "$tmp/source/AGENTS.md" "$out/work/T1-B-1/AGENTS.md"
+[[ "$(grep -c '^## ' "$out/work/T1-C-1/AGENTS.md")" == 1 ]]
 [[ ! -e "$out/work/T1-B-1/.agents" && ! -e "$out/work/T1-B-1/docs/dev" ]]
-
-snapshot 255d81b09 "$tmp/stripped"
+mkdir "$tmp/empty" "$tmp/missing"
+materialize A "$tmp/empty" "$tmp/missing"
+materialize C "$tmp/empty" "$tmp/missing"
+cp -R "$tmp/source" "$tmp/stripped"
 strip_text "$tmp/stripped"
-[[ ! -e "$tmp/stripped/AGENTS.md" && ! -e "$tmp/stripped/CLAUDE.md" && ! -e "$tmp/stripped/.agents" && ! -e "$tmp/stripped/.claude" && ! -e "$tmp/stripped/docs/dev" ]]
+[[ ! -e "$tmp/stripped/AGENTS.md" && ! -e "$tmp/stripped/.agents" && ! -e "$tmp/stripped/docs/dev" ]]
 
 mkdir "$tmp/seal1" "$tmp/seal2"
 echo same > "$tmp/seal1/file"
@@ -105,10 +114,11 @@ seal "$tmp/seal2"
 [[ "$(git -C "$tmp/seal1" rev-parse HEAD)" == "$(git -C "$tmp/seal2" rev-parse HEAD)" ]]
 
 mkdir -p "$tmp/audit/logs"
-printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/work/AGENTS.md"}}]}}' '{"note":"ponytail"}' > "$tmp/audit/logs/T1-A-1.jsonl"
+printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/work/AGENTS.md"}}]}}' '{"type":"init","memory_paths":["/Users/liukai/.claude/projects/example"]}' '{"type":"assistant","message":{"content":[{"type":"text","text":"ponytail"}]}}' > "$tmp/audit/logs/T1-A-1.jsonl"
 bash "$ABLATION_DIR/audit.sh" "$tmp/audit"
 grep -Fq $'Read\t/work/AGENTS.md' "$tmp/audit/audit.tsv"
 grep -Fq 'ponytail' "$tmp/audit/leaks.txt"
+! grep -Fq '/Users/liukai/.claude' "$tmp/audit/leaks.txt"
 
 cat > "$tmp/scores.tsv" <<'EOF'
 task	cond	rep	probe_ratio	judge	score
