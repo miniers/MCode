@@ -9,3 +9,7 @@
 - 远程、网络与大范围遍历命令必须设超时或限定范围；不再需要的后台任务立即结束，回合结束前确认没有遗留。
 - 日常检查用 `bash scripts/check.sh --changed`；全量检查 `bash scripts/check.sh` 只在发版前或用户要求时运行。
 
+## UI
+
+- 改 internal/ui 前先读 docs/ui-conventions.md；踩坑记录见 docs/mygo-1.0-migration-pitfalls.md。
+

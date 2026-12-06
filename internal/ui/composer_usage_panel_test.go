@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -15,17 +16,21 @@ import (
 	"mcode/internal/testenv"
 )
 
+var leadingIndentRe = regexp.MustCompile("\n[\t ]+")
+
 func TestComposerQuotaPopoverHorizontalPadding(t *testing.T) {
 	src, err := os.ReadFile("composer_usage_panel.go")
 	if err != nil {
 		t.Fatal(err)
 	}
+	normalizedSrc := leadingIndentRe.ReplaceAllString(strings.ReplaceAll(string(src), "\r\n", "\n"), "\n")
 	for _, want := range []string{
 		"panelStyle := style.Of(style.Width(style.Fill), style.Padding(Space4, 0), style.Gap(Space4))",
 		"ui.Column().Key(\"composer-quota-popover-panel\").\n\t\tLabel(locale.T(\"cmpUsageDetails\")).\n\t\tStyle(panelStyle)",
 		"ui.Row().Key(\"composer-quota-popover-header\").\n\t\t\tStyle(style.Width(style.Fill), style.Padding(0, Space4),",
 	} {
-		if !strings.Contains(strings.ReplaceAll(string(src), "\r\n", "\n"), want) {
+		normalizedWant := leadingIndentRe.ReplaceAllString(want, "\n")
+		if !strings.Contains(normalizedSrc, normalizedWant) {
 			t.Errorf("额度浮层水平内边距约定缺失: %s", want)
 		}
 	}
