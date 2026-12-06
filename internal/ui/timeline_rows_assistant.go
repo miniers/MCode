@@ -375,12 +375,13 @@ func reasoningMarkdownOptionsAt(s *chatState, baseSize float32) *markdown.Option
 	}
 	reasoningMDOptsMu.Unlock()
 
-	if opts.Theme == nil {
+	secondary := ThemeSecondaryText()
+	if opts.Theme == nil || opts.Theme.Text != secondary {
 		opts.Theme = &markdown.Theme{
 			FontSize:   baseSize,
 			LineHeight: 1.45,
-			Text:       ThemeSecondaryText(),
-			Muted:      ThemeSecondaryText().Alpha(0.75),
+			Text:       secondary,
+			Muted:      secondary.Alpha(0.75),
 		}
 	}
 	// 代码块跟随用户在设置里选择的等宽字体与字号（每帧同步，改动立即生效）
