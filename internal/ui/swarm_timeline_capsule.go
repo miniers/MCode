@@ -391,9 +391,14 @@ func swarmCapsuleTitle(h SwarmBee) string {
 }
 
 // swarmCapsuleElapsed 返回胶囊上的耗时文案：终态子线程取开始到结束，
-// 运行中的子线程取开始到当前（点一次即刷新），拿不到开始时间时返回空串。
+// 运行中的子线程取开始到当前，拿不到开始时间时返回空串。
 func swarmCapsuleElapsed(h SwarmBee) string {
-	if d := formatSwarmShortDuration(h.StartedAt, h.FinishedAt); d != "" {
+	return swarmCapsuleElapsedAt(h, time.Now())
+}
+
+// swarmCapsuleElapsedAt 按指定当前时刻返回胶囊上的耗时文案。
+func swarmCapsuleElapsedAt(h SwarmBee, now time.Time) string {
+	if d := formatSwarmShortDurationAt(h.StartedAt, h.FinishedAt, now); d != "" {
 		return locale.T("swmCapsuleElapsed", "dur", d)
 	}
 	return ""
@@ -413,15 +418,16 @@ func swarmCapsuleReport(h SwarmBee) string {
 // swarmCapsuleView 是一枚时间线胶囊要展示的内容。运行中的子线程胶囊与已完成的汇报胶囊
 // 共用同一套外观（高度、圆角、内边距、头像尺寸与字号），差别只在主文案、状态点颜色与浮窗正文。
 type swarmCapsuleView struct {
-	Label        string      // 无障碍标签，也用于按标签定位胶囊
-	Name         string      // 头像里的首字符来源
-	Text         string      // 主文案，如「Aspen 运行中」「Cove 已完成工作」
-	StatusColor  style.Color // 状态点颜色
-	Tint         style.Color // 结果底色：成功淡绿、失败淡红，零值表示用默认表面色
-	TierName     string      // 档位展示名，为空时不显示档位徽章
-	TierColor    style.Color // 档位徽章的强调色
-	TierReadOnly bool        // 档位是否只读，只读时徽章带锁图标
-	Elapsed      string      // 耗时文案，为空时不显示
+	Label        string        // 无障碍标签，也用于按标签定位胶囊
+	Name         string        // 头像里的首字符来源
+	Text         string        // 主文案，如「Aspen 运行中」「Cove 已完成工作」
+	StatusColor  style.Color   // 状态点颜色
+	Tint         style.Color   // 结果底色：成功淡绿、失败淡红，零值表示用默认表面色
+	TierName     string        // 档位展示名，为空时不显示档位徽章
+	TierColor    style.Color   // 档位徽章的强调色
+	TierReadOnly bool          // 档位是否只读，只读时徽章带锁图标
+	Elapsed      string        // 耗时文案，为空时不显示
+	ElapsedFunc  func() string // 可选的动态耗时函数，运行中子线程每秒刷新
 }
 
 // swarmCapsuleTint 根据中文状态词返回胶囊的结果底色：已完成用淡绿色、失败用淡红色，
@@ -507,7 +513,12 @@ func renderSwarmCapsuleButton(key string, view swarmCapsuleView, open *ui.Signal
 						renderSwarmTierChipColored("swarm-capsule-tier-"+key, view.TierName, view.TierColor, view.TierReadOnly)
 					})
 				}
-				if view.Elapsed != "" {
+				if view.ElapsedFunc != nil {
+					ui.Text(view.ElapsedFunc).
+						Style(style.Dynamic(func() style.Attr {
+							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
+						}))
+				} else if view.Elapsed != "" {
 					ui.Text(view.Elapsed).
 						Style(style.Dynamic(func() style.Attr {
 							return style.Of(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true), style.NoShrink(true))
@@ -577,6 +588,16 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 		tierName = swarmTierName(s, h.Tier)
 	}
 	beeStatus := MapSwarmBeeStatus(h)
+	var elapsed string
+	var elapsedFunc func() string
+	if !h.StartedAt.IsZero() && (h.FinishedAt == nil || h.FinishedAt.IsZero()) && c != nil {
+		tick := timelineSecond(c)
+		elapsedFunc = func() string {
+			return swarmCapsuleElapsedAt(h, tick.Get())
+		}
+	} else {
+		elapsed = swarmCapsuleElapsed(h)
+	}
 	renderSwarmCapsuleButton(key, swarmCapsuleView{
 		Label:        locale.T("swmCapsuleLabel", "name", swarmCapsuleName(h), "status", swarmStatusLabel(beeStatus)),
 		Name:         swarmCapsuleName(h),
@@ -586,7 +607,8 @@ func renderSwarmCapsule(s *chatState, leadID string, h SwarmBee, key string) {
 		TierName:     tierName,
 		TierColor:    swarmTierColor(h.Tier),
 		TierReadOnly: h.ReadOnly,
-		Elapsed:      swarmCapsuleElapsed(h),
+		Elapsed:      elapsed,
+		ElapsedFunc:  elapsedFunc,
 	}, openSig, nil, func() {
 		bodyKey := "swarm-capsule-popover-body-" + key
 		renderSwarmReportPopoverLayout(bodyKey, bodyKey+"-scroll", func() {

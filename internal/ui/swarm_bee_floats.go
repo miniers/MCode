@@ -1411,11 +1411,27 @@ func renderSwarmPanelCard(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id 
 			renderSwarmPanelStrip(s, frameMemo, id, bee, child)
 			// 以子代理 ID 为键的容器：切换所选子代理时，输入框与列表的内部状态不串到另一个子代理。
 			ui.Column().Key("swarm-bee-"+bee.ThreadID).Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill)).Children(func() {
+				var rowCount func() int
 				ui.Column().Key("swarm-body").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.Overflow(style.Clip)).Children(func() {
-					renderBeeTimeline(child, bee)
+					rowCount = renderBeeTimelineWithRowCount(child, bee)
 				})
 				// 子线程的提问与审批卡片停靠在嵌入输入框的正上方。
 				renderApproval(child)
+				ui.Watch(func() bool {
+					_, ok := acceptanceProgressText(currentBee(), 0)
+					return ok
+				}, func(visible, prev bool) {
+					if !visible || prev || rowCount == nil {
+						return
+					}
+					n := rowCount()
+					if n == 0 {
+						return
+					}
+					if _, last := child.chatList.Visible(); last >= n {
+						child.chatList.ScrollToEnd()
+					}
+				})
 				renderAcceptanceProgressReactive(currentBee)
 				renderComposer(child)
 			})
@@ -2100,6 +2116,10 @@ func renderBeesMenu(s *chatState, frameMemo *ui.Memo[swarmFloatFrame], id panelI
 
 // renderBeeTimeline 渲染面板的对话视图，复用主会话的时间线行渲染。
 func renderBeeTimeline(s *chatState, bee SwarmBee) {
+	renderBeeTimelineWithRowCount(s, bee)
+}
+
+func renderBeeTimelineWithRowCount(s *chatState, bee SwarmBee) func() int {
 	s.bindUIContext(ui.Current())
 	// 视图刚挂载即重置揭示基线：浮窗关闭重开、切换子代理时，旧正文直接整段出现。
 	s.resetRevealBaseline()
@@ -2292,6 +2312,12 @@ func renderBeeTimeline(s *chatState, bee SwarmBee) {
 			})
 		})
 	})
+	return func() int {
+		if !hasMessagesSig.Peek() {
+			return 0
+		}
+		return len(rowIDsSig.Peek())
+	}
 }
 
 // swarmPersonaInfo 记录 bee 的预设人设、图标与配色。
@@ -2405,10 +2431,15 @@ func formatSwarmDuration(started time.Time, finished *time.Time) string {
 
 // formatSwarmShortDuration 格式化短耗时（如“7m 45s”）。
 func formatSwarmShortDuration(started time.Time, finished *time.Time) string {
+	return formatSwarmShortDurationAt(started, finished, time.Now())
+}
+
+// formatSwarmShortDurationAt 按指定当前时刻格式化短耗时。
+func formatSwarmShortDurationAt(started time.Time, finished *time.Time, now time.Time) string {
 	if started.IsZero() {
 		return ""
 	}
-	end := time.Now()
+	end := now
 	if finished != nil && !finished.IsZero() {
 		end = *finished
 	}

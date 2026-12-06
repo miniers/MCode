@@ -441,13 +441,13 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 
 	row.Children(func() {
 		ui.Spacer()
-		ui.Column().Key("msg-user-box-"+m.ID).Style(style.Align(style.End), style.Gap(Space1), style.MaxWidth(userBubbleMaxWidth(s))).Children(func() {
+		ui.Column().Key("msg-user-box-"+m.ID).Style(style.Align(style.End), style.Gap(Space1), style.MinWidth(0), style.MaxWidth(userBubbleMaxWidth(s))).Children(func() {
 			// 顶部图片附件缩略图条
 			renderUserMessageAttachments(s, m)
 
 			// 保留用户气泡自身的对齐与间距。
 			bubble := ui.Column().Key("msg-user-bubble-"+m.ID).
-				Style(style.Align(style.End), style.Gap(Space1), style.MaxWidth(userBubbleMaxWidth(s)), style.Padding(Space4, Space5), style.Radius(RadiusLG), style.Background(userBubbleColor()))
+				Style(style.Align(style.End), style.Gap(Space1), style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.Padding(Space4, Space5), style.Radius(RadiusLG), style.Background(userBubbleColor()))
 			bubble.Children(func() {
 				// 正文包一层，方便把渐隐层错定在正文底部（而不是气泡底部，那里是胶囊）。
 				// MaxWidthPercent(100)：气泡是 AlignItems(End) 的列，子元素不拉伸，只按固有宽度排版，
@@ -514,7 +514,7 @@ func renderUserMessageBubble(s *chatState, m Message) ui.Element {
 				if s != nil {
 					_ = s.timelineCopyFeedbackSignal().Get()
 				}
-				st := style.Of(style.Align(style.Center), style.Gap(Space3))
+				st := style.Of(style.Align(style.Center), style.Gap(Space3), style.MaxWidth(style.Percent(100)), style.Wrap(true), style.Justify(style.End))
 				if !messageActionBarVisible(rowHovered.Get() || row.FocusWithin(), copyFeedbackActive(copyKey, time.Now())) {
 					st = style.Of(st, style.Opacity(0))
 				}

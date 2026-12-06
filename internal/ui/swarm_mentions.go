@@ -754,6 +754,25 @@ func mentionBlockUsesMarkdown(block mentionBlock) bool {
 	return block.kind == mentionBlockCode || block.kind == mentionBlockTable || !block.hasBee
 }
 
+// renderMentionBlocks 按分块结果渲染 Markdown 块与 bee 提及混排块，返回本帧 Markdown 块是否均已揭示。
+func renderMentionBlocks(s *chatState, msgID string, blocks []mentionBlock, trackReveal bool) bool {
+	// 只有走 Markdown 的块带揭示动画：所有块都显示完才算整条正文已完全显示。
+	revealed := true
+	for blockIdx, block := range blocks {
+		blockKey := fmt.Sprintf("mention-block-%s-%d", msgID, blockIdx)
+		if mentionBlockUsesMarkdown(block) {
+			md := markdown.View(block.text, &s.mdStaticOpts)
+			md.Key(blockKey)
+			if !observeMarkdownReveal(s, msgID, trackReveal, md) {
+				revealed = false
+			}
+			continue
+		}
+		renderMentionBlock(s, blockKey, block.text)
+	}
+	return revealed
+}
+
 // renderAssistantContentWithMentions 为助手回复正文渲染 Markdown 与 Swarm Bee 提及富文本，
 // 返回正文这一帧是否已完全显示（md.Revealed().Get()），供上层决定何时露出时间与操作栏。
 func renderAssistantContentWithMentions(s *chatState, m Message, isStreamingNow bool, lastLiveID string) bool {
@@ -770,20 +789,31 @@ func renderAssistantContentWithMentions(s *chatState, m Message, isStreamingNow 
 	if len(blocks) == 0 {
 		return renderAssistantMarkdownDefault(s, m, isStreamingNow, lastLiveID)
 	}
-	// 只有走 Markdown 的块带揭示动画：所有块都显示完才算整条正文已完全显示。
-	revealed := true
 	trackReveal := isStreamingNow || (lastLiveID != "" && m.ID == lastLiveID)
-	for blockIdx, block := range blocks {
-		blockKey := fmt.Sprintf("mention-block-%s-%d", m.ID, blockIdx)
-		if mentionBlockUsesMarkdown(block) {
-			md := markdown.View(block.text, &s.mdStaticOpts)
-			md.Key(blockKey)
-			if !observeMarkdownReveal(s, m.ID, trackReveal, md) {
-				revealed = false
+	src := lookupStreamRowSource(s, m.ID)
+	var revealed bool
+	if src != nil && !m.IsFinal {
+		if isStreamingNow {
+			// takeStreamReveal 会推进基线，每帧只调用一次；后续正文增量由 watchStreamRevealSource 同步推进。
+			s.takeStreamReveal(m)
+			if !src.done.Peek() {
+				watchStreamRevealSource(s, m, src)
 			}
-			continue
 		}
-		renderMentionBlock(s, blockKey, block.text)
+		revealed = true
+		ui.Dynamic(func() {
+			curBees := getSwarmBeesForChat(s)
+			curBlocks := splitMentionBlocks(src.text.Get(), curBees)
+			if len(curBlocks) == 0 {
+				return
+			}
+			revealed = renderMentionBlocks(s, m.ID, curBlocks, trackReveal)
+		})
+	} else {
+		if isStreamingNow {
+			s.takeStreamReveal(m)
+		}
+		revealed = renderMentionBlocks(s, m.ID, blocks, trackReveal)
 	}
 
 	// 流式输出末尾光标

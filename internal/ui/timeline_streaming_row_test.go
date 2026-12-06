@@ -71,6 +71,97 @@ func TestTimelineStreamingAppendKeepsRowMounted(t *testing.T) {
 	}
 }
 
+// TestTimelineStreamingMentionAppendKeepsRowMounted 验证带激活 bee 提及的流式助手消息
+// 连续追加文本时只重建正文块而不重建整行，且新文本可见、提及样式保持不变。
+func TestTimelineStreamingMentionAppendKeepsRowMounted(t *testing.T) {
+	t.Setenv("MCODE_DATA", t.TempDir())
+	t.Cleanup(waitUIStateWrites)
+	setAppReduceMotion(t, false)
+
+	var a1Rebuilds int
+	prevHook := timelineRowRenderHook
+	timelineRowRenderHook = func(item timelineItem) {
+		if item.id == "a1" {
+			a1Rebuilds++
+		}
+	}
+	t.Cleanup(func() { timelineRowRenderHook = prevHook })
+
+	bees := []SwarmBee{
+		{ThreadID: "b1", Name: "Birch", Status: "running"},
+	}
+	fake := NewFakeClient()
+	running := Thread{ID: "t1", ProjectID: "p1", Title: "StreamMentionKeepMounted", Provider: "claude", UpdatedAt: time.Now(), IsRunning: true}
+	fake.SetProjectsAndThreads(
+		[]Project{{ID: "p1", Name: "Proj1", Path: "/workspace"}},
+		map[string][]Thread{"p1": {running}},
+	)
+	fake.SetSwarmState("t1", SwarmState{
+		Available:    true,
+		Enabled:      true,
+		LeadThreadID: "t1",
+		Bees:         bees,
+	})
+	fake.messages["t1"] = []Message{
+		{ID: "u1", Role: "user", Text: "请流式输出", TurnIndex: 1, IsFinal: true},
+	}
+
+	tt := ui.NewTester(Root(fake), 1000, 700)
+	waitFor(t, tt, func() bool {
+		return hasText(tt, "请流式输出") && hasText(tt, "Birch 运行中")
+	})
+
+	initial := "先让 @Birch 检查"
+	paraText := mentionParagraphLabel(initial, bees)
+	iconSize := swarmMentionIconSize()
+
+	fake.TriggerUpdate(ThreadUpdate{
+		ThreadID: "t1",
+		Thread:   running,
+		Messages: []Message{{ID: "a1", Role: "assistant", Text: initial, TurnIndex: 1, IsFinal: false}},
+	})
+	waitFor(t, tt, func() bool {
+		return a1Rebuilds > 0 && hasText(tt, paraText) && hasText(tt, mentionIconPlaceholder)
+	})
+	advanceRevealFrames(tt)
+
+	before := a1Rebuilds
+	chunks := []string{
+		"第一段追加内容",
+		"第二段追加内容",
+		"第三段追加内容",
+	}
+	accumulated := initial
+	for i, chunk := range chunks {
+		accumulated += "\n\n" + chunk
+		fake.TriggerUpdate(ThreadUpdate{
+			ThreadID: "t1",
+			Thread:   running,
+			Messages: []Message{{ID: "a1", Role: "assistant", Text: accumulated, TurnIndex: 1, IsFinal: false}},
+		})
+		tt.Frame()
+		advanceRevealFrames(tt)
+
+		if a1Rebuilds != before {
+			t.Fatalf("第 %d 次流式追加不应重建行：before=%d after=%d", i+1, before, a1Rebuilds)
+		}
+		if !hasText(tt, chunk) {
+			t.Fatalf("第 %d 次流式追加后界面未出现 %q：%v", i+1, chunk, strings.Join(tt.Texts(), " | "))
+		}
+		if !hasText(tt, paraText) || !hasText(tt, mentionIconPlaceholder) {
+			t.Fatalf("第 %d 次流式追加后提及样式丢失：%v", i+1, strings.Join(tt.Texts(), " | "))
+		}
+		icon, ok := tt.Find(mentionIconPlaceholder)
+		if !ok || icon.W < iconSize-0.5 || icon.W > iconSize+0.5 {
+			t.Fatalf("第 %d 次流式追加后提及头像占位异常：ok=%v icon=%+v wantSize=%v", i+1, ok, icon, iconSize)
+		}
+		nameBox, ok := tt.Find("Birch")
+		if !ok || nameBox.W <= 0 {
+			t.Fatalf("第 %d 次流式追加后提及名字未显示：ok=%v name=%+v", i+1, ok, nameBox)
+		}
+	}
+}
+
 // TestTimelineStreamingAppendAdvancesRevealBaseline 验证流式助手消息保持挂载追加文本时，
 // revealProgress[id].shown 随当前可见正文同步推进，且不会触发整行重建。
 func TestTimelineStreamingAppendAdvancesRevealBaseline(t *testing.T) {

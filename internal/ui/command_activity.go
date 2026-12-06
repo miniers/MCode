@@ -518,6 +518,7 @@ func requestCommandActivity(s *chatState, threadID string, now time.Time) {
 			}
 			s.mu.Unlock()
 			if valid {
+				s.publishCommandActivity()
 				s.invalidate()
 			}
 		})

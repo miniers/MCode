@@ -614,6 +614,9 @@ func renderActiveBackgroundTaskRow(s *chatState, key, threadID string, m Message
 				}
 				renderCommandGauge(rowKey+"/gauge", func() commandActivityState {
 					_ = tick.Get()
+					if s != nil {
+						_ = s.commandActivitySignal().Get()
+					}
 					return commandActivitySnapshot(s, m.ID)
 				}, false)
 				renderBackgroundTaskLog(s, m.ID, rowKey)
@@ -696,7 +699,7 @@ func renderBackgroundBeeRow(s *chatState, key string, index int, leadID string, 
 			ui.Text(func() string {
 				// StartedAt 来自服务端，窗口时钟只驱动刷新。
 				_ = tick.Get()
-				return formatSwarmShortDuration(h.StartedAt, nil)
+				return formatSwarmShortDurationAt(h.StartedAt, nil, time.Now())
 			}).Style(style.FontSize(scaledFont(TypeCaption)), style.TextColor(ThemeSecondaryText()), style.SingleLine(true))
 		}
 		ui.Icon(IconChevronRight()).Style(style.Width(bgTaskChevronSize), style.Height(bgTaskChevronSize), style.TextColor(ThemeSecondaryText()))

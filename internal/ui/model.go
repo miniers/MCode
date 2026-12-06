@@ -291,6 +291,7 @@ type chatState struct {
 	// 窗口上下文使用独立的锁，因为调用方可能已持有 s.mu。
 	uiContextMu sync.Mutex
 	uiCtx       *ui.Context
+	flyoutCtx   *ui.Context
 
 	previewPub    previewSignalState
 	attachmentPub previewSignalState
@@ -299,15 +300,16 @@ type chatState struct {
 	mermaidPub    previewSignalState
 	imagePub      previewSignalState
 
-	selectionPub     snapPub[string]
-	catalogPub       snapPub[catalogSnapshot]
-	timelinePub      snapPub[timelineSnapshot]
-	timelineNarrow   *timelineNarrowSignals
-	composerInputPub snapPub[composerInputSnapshot]
-	sidebarLayoutPub snapPub[sidebarLayoutSnapshot]
-	rootActionsPub   snapPub[uint64]
-	onboardingPub    snapPub[uint64]
-	lastBulkPub      snapPub[*lastBulkInfo]
+	selectionPub       snapPub[string]
+	catalogPub         snapPub[catalogSnapshot]
+	timelinePub        snapPub[timelineSnapshot]
+	timelineNarrow     *timelineNarrowSignals
+	composerInputPub   snapPub[composerInputSnapshot]
+	sidebarLayoutPub   snapPub[sidebarLayoutSnapshot]
+	rootActionsPub     snapPub[uint64]
+	commandActivityPub snapPub[uint64]
+	onboardingPub      snapPub[uint64]
+	lastBulkPub        snapPub[*lastBulkInfo]
 
 	projects              []Project
 	projectPathsChecked   map[string]string
@@ -976,6 +978,20 @@ func (s *chatState) publishRevision(p *snapPub[uint64]) {
 
 func (s *chatState) publishRootActions() { s.publishRevision(&s.rootActionsPub) }
 
+func (s *chatState) commandActivitySignal() *ui.Signal[uint64] {
+	if s == nil {
+		return ui.NewSignal(uint64(0))
+	}
+	return s.revisionSignal(&s.commandActivityPub)
+}
+
+func (s *chatState) publishCommandActivity() {
+	if s == nil {
+		return
+	}
+	s.publishRevision(&s.commandActivityPub)
+}
+
 func (s *chatState) publishRootToast() {
 	s.mu.Lock()
 	pending := s.toastMessage != ""
@@ -990,16 +1006,35 @@ func (s *chatState) bindUIContext(c *ui.Context) {
 	if s == nil || c == nil {
 		return
 	}
+	// 单独记住浮层上下文：浮层开着时优先投递给它，关闭后退回 s.uiCtx，避免覆盖主窗口。
+	if isAppFlyoutServices(c) {
+		s.uiContextMu.Lock()
+		s.flyoutCtx = c
+		s.uiContextMu.Unlock()
+		return
+	}
 	s.uiContextMu.Lock()
 	s.uiCtx = c
 	s.uiContextMu.Unlock()
 }
 
-// uiContext 返回最近绑定的窗口上下文，未绑定时为 nil。
+// uiContext 返回当前有效的窗口上下文：浮层开着时优先返回浮层，关闭后退回主窗口；未绑定时为 nil。
 func (s *chatState) uiContext() *ui.Context {
 	s.uiContextMu.Lock()
-	defer s.uiContextMu.Unlock()
-	return s.uiCtx
+	flyoutCtx, uiCtx := s.flyoutCtx, s.uiCtx
+	s.uiContextMu.Unlock()
+	if flyoutCtx != nil {
+		if isAppFlyoutServices(flyoutCtx) {
+			return flyoutCtx
+		}
+		s.uiContextMu.Lock()
+		if s.flyoutCtx == flyoutCtx {
+			s.flyoutCtx = nil
+		}
+		uiCtx = s.uiCtx
+		s.uiContextMu.Unlock()
+	}
+	return uiCtx
 }
 
 // enqueueAction 把菜单派发的动作追加到待执行队列，并请求重绘让根视图出队执行。

@@ -99,17 +99,29 @@ func timelineRowHasReactiveText(s *chatState, d timelineRowData) bool {
 			m.Kind != stewardResultKind &&
 			m.Kind != splitSessionKind &&
 			m.Kind != contextCompactedKind {
-			if bees := getSwarmBeesForChat(s); len(bees) > 0 && len(s.swarmMentionMatches(s.stripSwarmFenceCached(m))) > 0 {
-				return false
-			}
 			return true
 		}
 	}
 	return false
 }
 
+func timelineRowHasActiveMention(s *chatState, d timelineRowData) bool {
+	if s == nil || d.item.kind != timelineItemSingle {
+		return false
+	}
+	m := d.item.msg
+	if m.Role != "assistant" || isReasoningMessage(m) || m.IsFinal {
+		return false
+	}
+	bees := getSwarmBeesForChat(s)
+	return len(bees) > 0 && len(s.swarmMentionMatches(s.stripSwarmFenceCached(m))) > 0
+}
+
 func timelineRowStructureEqual(s *chatState, a, b timelineRowData) bool {
 	if timelineRowHasReactiveText(s, a) && timelineRowHasReactiveText(s, b) {
+		if timelineRowHasActiveMention(s, a) != timelineRowHasActiveMention(s, b) {
+			return false
+		}
 		a.item.msg.Text = ""
 		b.item.msg.Text = ""
 	}
@@ -144,12 +156,18 @@ func mountTimelineRow(s *chatState, rowSig *ui.Signal[timelineRowData]) {
 
 	var hasPrev bool
 	var prev timelineRowData
+	var prevHasMention bool
 	var structRev uint64
 	ui.DynamicOn(func() timelineRowRenderKey {
 		d := rowSig.Get()
-		if !hasPrev || !timelineRowStructureEqual(s, prev, d) {
+		if s != nil && d.item.kind == timelineItemSingle && d.item.msg.Role == "assistant" && !isReasoningMessage(d.item.msg) && !d.item.msg.IsFinal {
+			_ = swarmStateSignal(s).Get()
+		}
+		hasMention := timelineRowHasActiveMention(s, d)
+		if !hasPrev || prevHasMention != hasMention || !timelineRowStructureEqual(s, prev, d) {
 			hasPrev = true
 			prev = d
+			prevHasMention = hasMention
 			structRev++
 		}
 		key := timelineRowRenderKey{structRev: structRev}
@@ -160,11 +178,16 @@ func mountTimelineRow(s *chatState, rowSig *ui.Signal[timelineRowData]) {
 		}
 		return key
 	}, func(timelineRowRenderKey) {
-		d := rowSig.Peek()
-		if timelineRowRenderHook != nil {
-			timelineRowRenderHook(d.item)
-		}
-		renderTimelineItem(s, d.item, d.liveID, d.lastLiveID, d.isLastAssistant, d.hasUsage, d.turnUsage, d.topGap)
+		ui.Dynamic(func() {
+			d := rowSig.Peek()
+			if s != nil && d.item.kind == timelineItemBackgroundWait {
+				_ = swarmStateSignal(s).Get()
+			}
+			if timelineRowRenderHook != nil {
+				timelineRowRenderHook(d.item)
+			}
+			renderTimelineItem(s, d.item, d.liveID, d.lastLiveID, d.isLastAssistant, d.hasUsage, d.turnUsage, d.topGap)
+		})
 	})
 }
 
@@ -193,6 +216,9 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 	var capsuleLeadID string
 	var capsuleBees []SwarmBee
 	if item.kind == timelineItemSwarmCapsules {
+		if s != nil {
+			_ = swarmStateSignal(s).Get()
+		}
 		capsuleLeadID, capsuleBees = swarmTimelineCapsuleData(s, item.capsuleSpan)
 		// 汇报已经出现在时间线里的子代理不再显示胶囊：普通会话里汇报行本身已有同名胶囊。
 		capsuleBees = swarmCapsuleHideReported(s, capsuleBees)
@@ -203,6 +229,9 @@ func renderTimelineItem(s *chatState, item timelineItem, liveID, lastLiveID stri
 	// 派发占位行在没有占位内容时整行不渲染：列表项仍在（Key 稳定），但既不占高度也不留间距。
 	var dispatchView swarmDispatchPlaceholderView
 	if item.kind == timelineItemSwarmDispatch {
+		if s != nil {
+			_ = swarmStateSignal(s).Get()
+		}
 		dispatchView = swarmDispatchPlaceholder(s, liveID)
 		if !dispatchView.Visible {
 			return ui.Element{}

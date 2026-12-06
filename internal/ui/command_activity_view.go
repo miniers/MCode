@@ -84,11 +84,11 @@ func renderCommandGauge(key string, readState func() commandActivityState, stall
 		st := readState()
 		return st.hasProcess && len(st.history) > 0
 	})
+	color := ThemeAccent()
+	if stalled {
+		color = ThemeWarning()
+	}
 	ui.Show(hasGauge, func() {
-		color := ThemeAccent()
-		if stalled {
-			color = ThemeWarning()
-		}
 		hasPopover := ui.NewMemo(func() bool {
 			st := readState()
 			return len(st.processes) > 0 || st.rss > 0
@@ -136,7 +136,9 @@ func renderCommandGauge(key string, readState func() commandActivityState, stall
 						}))
 				})
 			})
-			ui.Text(cpuText).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(color), style.SingleLine(true))
+			ui.Text(cpuText).Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(color), style.SingleLine(true))
+			}))
 		})
 		PopoverCard(gauge, PopoverProps{Key: key + "-popover", Open: openSig, Align: BelowEnd, Width: commandGaugePopoverWidth}, func() {
 			if commandGaugePopoverRenderHook != nil {
@@ -231,7 +233,7 @@ func renderCommandProcessRowStore(key string, item *ui.Store[commandGaugeProcess
 func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 	c := ui.Current()
 	s.bindUIContext(c)
-	badge, stalled := s.runningCommandBadge(c, m)
+	_, stalled := s.runningCommandBadge(c, m)
 	s.mu.Lock()
 	ensureCommandActivityLocked(s, m)
 	killing := s.killingTools[m.ID]
@@ -239,8 +241,28 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 	st := commandActivitySnapshot(s, m.ID)
 	background := isToolBackground(m)
 	open := func() bool {
-		s.timelineSignal().Get()
+		if s != nil {
+			_ = s.timelineExpandedRevSignal().Get()
+		}
 		return s.toolMessageExpanded(m)
+	}
+	var tick *ui.Signal[time.Time]
+	if c != nil {
+		tick = timelineSecond(c)
+		ui.Effect(func() {
+			_ = tick.Get()
+			s.runningCommandBadge(c, m)
+		})
+	}
+	badgeText := func() string {
+		if tick != nil {
+			_ = tick.Get()
+		}
+		if s != nil {
+			_ = s.commandActivitySignal().Get()
+		}
+		text, _ := s.runningCommandBadge(c, m)
+		return text
 	}
 	verb, target, detail := toolCallTitle(m)
 	title := toolChipFullTitle(m, verb, target)
@@ -296,10 +318,16 @@ func renderCommandCard(s *chatState, m Message, beatTools []Message) {
 			})
 			// Keep the gauge under the pointer when hovering reveals the actions.
 			renderCommandCardActions(s, m, rawCmd, killing, background, showActions)
-			renderCommandGauge("command-gauge-"+m.ID, func() commandActivityState { return st }, stalled)
-			if badge != "" {
-				ui.Text(badge).Style(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(metaColor), style.SingleLine(true), style.NoShrink(true))
-			}
+			renderCommandGauge("command-gauge-"+m.ID, func() commandActivityState {
+				if s != nil {
+					_ = s.commandActivitySignal().Get()
+				}
+				return commandActivitySnapshot(s, m.ID)
+			}, stalled)
+			badgeStyle := style.Of(style.Font(terminalFontFamily()), style.FontSize(scaledFont(TypeCaption)), style.TextColor(metaColor), style.SingleLine(true), style.NoShrink(true))
+			ui.Show(func() bool { return badgeText() != "" }, func() {
+				ui.Text(badgeText).Style(badgeStyle)
+			})
 		})
 
 		output := commandOutputText(m)

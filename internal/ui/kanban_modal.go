@@ -263,7 +263,6 @@ func renderTasksShell(s *chatState) {
 			ks.searchText = v
 		}
 		kanbanMu.Unlock()
-		s.invalidateKanban()
 	})
 	ui.WatchFunc(func() string {
 		kanbanStateSignal(s).Get()
@@ -327,6 +326,7 @@ func renderTasksShell(s *chatState) {
 				})
 				autoSearchMemo := ui.NewMemo(func() string {
 					kanbanStateSignal(s).Get()
+					searchQuerySig.Get()
 					kanbanMu.Lock()
 					q := ks.automationSearch
 					kanbanMu.Unlock()
@@ -360,6 +360,7 @@ func renderTasksShell(s *chatState) {
 			}, func() {
 				ui.Dynamic(func() {
 					kanbanStateSignal(s).Get()
+					searchQuerySig.Get()
 					data := computeTasksShellViewData(s, ks, false)
 					p := data.p
 					if !data.wideDetail {

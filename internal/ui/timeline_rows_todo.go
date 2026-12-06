@@ -505,7 +505,7 @@ func renderTodoCard(s *chatState, m Message, items []todoItem) {
 		if s == nil {
 			return false
 		}
-		_ = s.timelineSignal().Get()
+		_ = s.timelineExpandedRevSignal().Get()
 		return s.todoCardExpanded(m, running)
 	}
 
